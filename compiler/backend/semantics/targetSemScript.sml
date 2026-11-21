@@ -29,8 +29,6 @@ Datatype:
     (* major interference by FFI calls *)
     ; ffi_interfer : num -> num # word8 list # 'b -> 'b
     ; callee_saved_regs : num list
-    (* minor interference during execution *)
-    ; next_interfer : num -> 'b -> 'b
     (* program exits successfully at halt_pc *)
     ; halt_pc : 'a word
     (* entry point for calling install (code memcpy) *)
@@ -124,14 +122,12 @@ Definition evaluate_def:
             mc.target.config (mc.target.get_pc ms)
             (mc.target.get_byte ms) mc.prog_addresses then
           let ms1 = mc.target.next ms in
-          let (ms2,new_oracle) = apply_oracle mc.next_interfer ms1 in
-          let mc = mc with next_interfer := new_oracle in
-            if EVERY mc.target.state_ok [ms;ms1;ms2] ∧
+            if EVERY mc.target.state_ok [ms;ms1] ∧
                (∀x. x ∉ mc.prog_addresses ⇒
                    mc.target.get_byte ms1 x =
                    mc.target.get_byte ms x)
             then
-              evaluate mc ffi (k - 1) ms2
+              evaluate mc ffi (k - 1) ms1
             else
               (Error,ms,ffi)
         else (Error,ms,ffi)
@@ -455,7 +451,6 @@ Definition good_init_state_def:
     start_pc_ok mc_conf t.pc ∧
     (n2w (2 ** t.align - 1) && t.pc) = 0w /\
 
-    interference_ok mc_conf.next_interfer (mc_conf.target.proj mc_conf.prog_addresses) /\
     ffi_interfer_ok t.pc mc_conf ∧
     install_interfer_ok t.pc cbspace mc_conf ∧
 

@@ -142,8 +142,7 @@ Overload nxt = ``λmc n ms. FUNPOW mc.target.next n ms``
 
 Definition interference_implemented_def:
   interference_implemented mc ffi_rel md ms0 ⇔
-    ∃next_interfer install_interfer ffi_interfer.
-    (∀n. mc.next_interfer n = next_interfer) ∧
+    ∃install_interfer ffi_interfer.
     (∀n. mc.install_interfer n = install_interfer) ∧
     (∀n. mc.ffi_interfer n = ffi_interfer) ∧
     ∀ms k0.
@@ -156,14 +155,7 @@ Definition interference_implemented_def:
        (∀x. x ∉ mc.prog_addresses ⇒ (mc.target.get_byte (mc.target.next ms) x = mc.target.get_byte ms x)) ∧
        mc.target.state_ok ms
       ⇒
-        ∃k. (next_interfer (mc.target.next ms)
-             = FUNPOW mc.target.next k (mc.target.next ms)) ∧
-            (ffi_rel ms = ffi_rel (mc.target.next ms)) ∧
-            (ffi_rel (mc.target.next ms) =
-             ffi_rel (FUNPOW mc.target.next k (mc.target.next ms))) ∧
-            (∀x. x ∉ md ∨ x ∈ mc.prog_addresses DIFF set mc.ffi_entry_pcs ⇒
-                  (mc.target.get_byte (FUNPOW mc.target.next k (mc.target.next ms)) x =
-                   mc.target.get_byte (mc.target.next ms) x))) ∧
+        ffi_rel ms = ffi_rel (mc.target.next ms)) ∧
       ((mc.target.get_pc ms = mc.install_pc) ⇒
         ∀bytes.
           read_ffi_bytearray mc mc.ptr_reg mc.len_reg ms = SOME bytes ⇒
@@ -223,28 +215,12 @@ Proof
       fs[interference_implemented_def]
       \\ conj_tac >- (
         qx_gen_tac`k0`
-        \\ strip_tac
-        \\ first_assum(qspec_then`0`mp_tac)
-        \\ impl_tac >- fs[]
-        \\ disch_then(mp_tac o CONJUNCT1)
-        \\ impl_tac >- fs[]
-        \\ disch_then(qx_choose_then`k1`strip_assume_tac)
-        \\ fs[GSYM FUNPOW_ADD]
-        \\ first_x_assum(qspec_then`SUC(k0+k1)`mp_tac)
-        \\ simp[FUNPOW] \\ strip_tac
-        \\ rw[] \\ fs[ADD1,FUNPOW_ADD]
-        \\ metis_tac[])
+        \\ first_x_assum(qspec_then`SUC k0`mp_tac)
+        \\ rewrite_tac[FUNPOW])
       \\ first_x_assum(qspec_then`0`mp_tac)
-      \\ simp[] \\ rw[] \\ fs[]
-      \\ metis_tac[])
+      \\ simp[] \\ strip_tac \\ fs[])
     \\ disch_then(qx_choose_then`k1`strip_assume_tac)
-    \\ fs[interference_implemented_def]
-    \\ first_x_assum(qspec_then`0`mp_tac)
-    \\ impl_tac >- fs[]
-    \\ simp[]
-    \\ disch_then(qx_choose_then`k2`strip_assume_tac o CONJUNCT1)
-    \\ fs[GSYM FUNPOW_ADD]
-    \\ qexists_tac`k1+k2+1` \\ rw[FUNPOW_ADD])
+    \\ qexists_tac`SUC k1` \\ simp[FUNPOW])
   >- (
     last_x_assum mp_tac
     \\ impl_tac
@@ -6345,10 +6321,6 @@ Proof
     \\ qpat_x_assum`(_ && 3w) = _`mp_tac \\ fs[]
     \\ simp[ag32_init_asm_state_def] )
   \\ conj_tac >- (
-    rw[asmPropsTheory.interference_ok_def]
-    \\ simp[EVAL``(ag32_machine_config _ _ _).target``]
-    \\ simp[EVAL``(ag32_machine_config _ _ _).next_interfer``] )
-  \\ conj_tac >- (
     simp[targetSemTheory.ffi_interfer_ok_def]
     \\ simp[ag32_machine_config_def]
     \\ simp[lab_to_targetTheory.ffi_offset_def,heap_size_def]
@@ -7115,7 +7087,6 @@ Proof
             ``(ag32_machine_config _ _ _).ffi_entry_pcs``]
   \\ simp[Once ag32_machine_config_def]
   \\ simp[Once ag32_machine_config_def]
-  \\ simp[Once ag32_machine_config_def]
   \\ qx_gen_tac`k0`
   \\ strip_tac
   \\ imp_res_tac SUBSET_ffi_names_IMP_LENGTH_LESS_EQ
@@ -7123,7 +7094,6 @@ Proof
   >- (
     qmatch_goalsub_abbrev_tac`_ ∧ encoded_bytes_in_mem _ pc m md ∧ _ ⇒ _`
     \\ strip_tac
-    \\ qexists_tac`0`
     \\ simp[]
     \\ simp[ag32_ffi_rel_def, FUN_EQ_THM]
     \\ qmatch_goalsub_abbrev_tac`ms1.io_events`

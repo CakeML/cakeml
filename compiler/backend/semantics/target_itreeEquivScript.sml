@@ -21,14 +21,12 @@ Definition evaluate'_def:
             mc.target.config (mc.target.get_pc ms)
             (mc.target.get_byte ms) mc.prog_addresses then
           let ms1 = mc.target.next ms in
-          let (ms2,new_oracle) = apply_oracle mc.next_interfer ms1 in
-          let mc = mc with next_interfer := new_oracle in
-            if EVERY mc.target.state_ok [ms;ms1;ms2] ∧
+            if EVERY mc.target.state_ok [ms;ms1] ∧
                (∀x. x ∉ mc.prog_addresses ⇒
                    mc.target.get_byte ms1 x =
                    mc.target.get_byte ms x)
             then
-              evaluate' mc ffi (k - 1) ms2
+              evaluate' mc ffi (k - 1) ms1
             else
               (Error,mc,ms,ffi)
         else (Error,mc,ms,ffi)
@@ -126,7 +124,7 @@ Theorem evaluate_evaluate':
   ∀mc ffi k ms. evaluate mc ffi k ms = (λ(a,b,c,d).(a,c,d)) (evaluate' mc ffi k ms)
 Proof
   ho_match_mp_tac evaluate_ind >> rw[] >>
-  simp[Once evaluate_def, Once evaluate'_def] >>
+  once_rewrite_tac[evaluate_def, evaluate'_def] >>
   rpt (TOP_CASE_TAC >> gvs[apply_oracle_def]) >>
   rpt (pairarg_tac >> gvs[]) >> rpt (TOP_CASE_TAC >> gvs[])
 QED
@@ -400,7 +398,7 @@ Proof
     ho_match_mp_tac eval_to'_ind >> rw[] >>
     pop_assum mp_tac >> simp[Once eval_to'_def, Once evaluate'_def] >>
     IF_CASES_TAC >> gvs[] >> IF_CASES_TAC >> gvs[]
-    >- (IF_CASES_TAC >> gvs[] >> pairarg_tac >> gvs[] >> IF_CASES_TAC >> gvs[])
+    >- (IF_CASES_TAC >> gvs[] >> IF_CASES_TAC >> gvs[])
     >> (
       IF_CASES_TAC >> gvs[] >- (rw[] >> gvs[halt_rel_def]) >>
       IF_CASES_TAC >> gvs[]
@@ -438,7 +436,7 @@ Proof
     ho_match_mp_tac eval_to'_ind >> rw[] >>
     pop_assum mp_tac >> simp[Once eval_to'_def, Once evaluate'_def] >>
     IF_CASES_TAC >> gvs[] >> IF_CASES_TAC >> gvs[]
-    >- (IF_CASES_TAC >> gvs[] >> pairarg_tac >> gvs[] >> IF_CASES_TAC >> gvs[])
+    >- (IF_CASES_TAC >> gvs[] >> IF_CASES_TAC >> gvs[])
     >> (
       rpt (TOP_CASE_TAC >> gvs[]) >>
       rpt (pairarg_tac >> gvs[]) >>
@@ -472,7 +470,7 @@ Proof
     ho_match_mp_tac eval_to_ind >> rw[] >>
     pop_assum mp_tac >> simp[Once eval_to'_def, Once evaluate'_def] >>
     IF_CASES_TAC >> gvs[] >> IF_CASES_TAC >> gvs[]
-    >- (IF_CASES_TAC >> gvs[] >> pairarg_tac >> gvs[] >> IF_CASES_TAC >> gvs[])
+    >- (IF_CASES_TAC >> gvs[] >> IF_CASES_TAC >> gvs[])
     >> (
       rpt (TOP_CASE_TAC >> gvs[]) >>
       rpt (pairarg_tac >> gvs[AllCaseEqs()]) >>

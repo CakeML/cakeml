@@ -7,18 +7,6 @@ Ancestors
 Libs
   preamble
 
-Definition shift_interfer_def:
-  shift_interfer k s =
-    s with next_interfer := shift_seq k s.next_interfer
-End
-
-Theorem shift_interfer_intro[local]:
-  shift_interfer k1 (shift_interfer k2 c) =
-    shift_interfer (k1+k2) c
-Proof
-  full_simp_tac(srw_ss())[shift_interfer_def,shift_seq_def,ADD_ASSOC]
-QED
-
 Theorem bytes_in_memory_SUBSET:
   !p.
   dm SUBSET dm2 /\ bytes_in_memory p xs m dm ==>
@@ -118,14 +106,12 @@ Definition find_next_interference_def:
             mc.target.config (mc.target.get_pc ms)
             (mc.target.get_byte ms) mc.prog_addresses then
           let ms1 = mc.target.next ms in
-          let (ms2,new_oracle) = apply_oracle mc.next_interfer ms1 in
-          let mc = mc with next_interfer := new_oracle in
-            if EVERY mc.target.state_ok [ms;ms1;ms2] ∧
+            if EVERY mc.target.state_ok [ms;ms1] ∧
                (∀x. x ∉ mc.prog_addresses ⇒
                    mc.target.get_byte ms1 x =
                    mc.target.get_byte ms x)
             then
-              find_next_interference mc ffi (k - 1) ms2
+              find_next_interference mc ffi (k - 1) ms1
             else NONE
         else NONE
       else if mc.target.get_pc ms = mc.halt_pc then NONE
@@ -779,152 +765,73 @@ Theorem evaluate_EQ_evaluate_lemma:
       c.target.get_pc ms1 IN (c.prog_addresses DIFF (set c.ffi_entry_pcs)) /\
       c.target.state_ok ms1 /\
       (c.prog_addresses = dm) ∧
-      interference_ok c.next_interfer (c.target.proj dm) /\
       (!s ms. target_state_rel c.target s ms ==> c.target.state_ok ms) /\
-      (!ms1 ms2. (c.target.proj dm ms1 = c.target.proj dm ms2) ==>
-           (c.target.state_ok ms1 = c.target.state_ok ms2) /\
-           (c.target.get_pc ms1 = c.target.get_pc ms2) /\
-           (∀a. a ∈ dm ⇒ c.target.get_byte ms1 a = c.target.get_byte ms2 a)) /\
-      (!env.
-         interference_ok env (c.target.proj dm) ==>
-         asserts n (\k s. env k (c.target.next s)) ms1
-           (\ms'. c.target.state_ok ms' /\
-                  (∀pc. pc ∈ all_pcs (LENGTH (c.target.config.encode i)) init_pc 0 ⇒
-                   c.target.get_byte ms' pc = c.target.get_byte ms1 pc) /\
-                  c.target.get_pc ms' ∈
-                    all_pcs (LENGTH (c.target.config.encode i)) init_pc c.target.config.code_alignment)
-           (\ms'. target_state_rel c.target s2 ms')) /\
-      (asserts2 (n + 1) (λk. c.next_interfer (n + 1 - k)) c.target.next ms1
-        (λms1 ms2. ∀x. x ∉ dm ⇒ c.target.get_byte ms1 x = c.target.get_byte ms2 x)) ∧
+      asserts n (\k s. c.target.next s) ms1
+        (\ms'. c.target.state_ok ms' /\
+               (∀pc. pc ∈ all_pcs (LENGTH (c.target.config.encode i)) init_pc 0 ⇒
+                c.target.get_byte ms' pc = c.target.get_byte ms1 pc) /\
+               c.target.get_pc ms' ∈
+                 all_pcs (LENGTH (c.target.config.encode i)) init_pc c.target.config.code_alignment)
+        (\ms'. target_state_rel c.target s2 ms') /\
+      asserts2 (n + 1) (λk. I) c.target.next ms1
+        (λms1 ms2. ∀x. x ∉ dm ⇒ c.target.get_byte ms1 x = c.target.get_byte ms2 x) ∧
       (∃k.
         c.target.get_pc ms1 = init_pc + n2w (k * (2 ** c.target.config.code_alignment)) /\
         k * (2 ** c.target.config.code_alignment) < LENGTH (c.target.config.encode i) /\
         bytes_in_memory init_pc (c.target.config.encode i)
           (c.target.get_byte ms1) (c.prog_addresses DIFF set c.ffi_entry_pcs)) ==>
       ?ms2.
-        !k. (evaluate c io (k + (n + 1)) ms1 =
-             evaluate (shift_interfer (n+1) c) io k ms2) /\
+        !k. (evaluate c io (k + (n + 1)) ms1 = evaluate c io k ms2) /\
             (find_next_interference c io (k + (n + 1)) ms1 =
-             find_next_interference (shift_interfer (n+1) c) io k ms2) /\
+             find_next_interference c io k ms2) /\
             target_state_rel c.target s2 ms2
 Proof
-  Induct THEN1
-   (full_simp_tac(srw_ss())[] \\ REPEAT STRIP_TAC
-    \\ full_simp_tac(srw_ss())[asserts_def,LET_DEF]
-    \\ SIMP_TAC std_ss [Once evaluate_def, Once find_next_interference_def]
-    \\ full_simp_tac(srw_ss())[LET_DEF]
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPEC `K (c.next_interfer 0)`)
-    \\ full_simp_tac(srw_ss())[interference_ok_def] \\ RES_TAC \\ full_simp_tac(srw_ss())[]
-    \\ REPEAT STRIP_TAC \\ RES_TAC \\ full_simp_tac(srw_ss())[shift_interfer_def,apply_oracle_def]
-    \\ reverse TOP_CASE_TAC
-    >- (
-      `F` suffices_by fs[]
-      \\ pop_assum mp_tac
-      \\ fs[encoded_bytes_in_mem_def]
-      \\ asm_exists_tac
-      \\ qmatch_goalsub_abbrev_tac`DROP m ls`
-      \\ qmatch_goalsub_abbrev_tac`bytes_in_memory _ _ mm dm`
-      \\ Q.ISPECL_THEN[`TAKE m ls`,`DROP m ls`,`init_pc`,`mm`,`dm`]mp_tac bytes_in_memory_APPEND
-      \\ rfs[]
-      \\ metis_tac[DIFF_SUBSET,bytes_in_memory_SUBSET])
-    \\ reverse TOP_CASE_TAC
-    >- (
-      `F` suffices_by fs[]
-      \\ pop_assum mp_tac
-      \\ fs[Once asserts2_def]
-      \\ METIS_TAC[] )
-    \\ METIS_TAC [])
-  \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[]
-  \\ full_simp_tac(srw_ss())[arithmeticTheory.ADD_CLAUSES]
-  \\ SIMP_TAC std_ss [Once evaluate_def, Once find_next_interference_def]
-  \\ full_simp_tac(srw_ss())[ADD1] \\ full_simp_tac(srw_ss())[LET_DEF]
-  \\ Q.PAT_ASSUM `!i. bbb`(qspec_then`λi. c.next_interfer 0`mp_tac)
-  \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1 (full_simp_tac(srw_ss())[interference_ok_def])
-  \\ full_simp_tac(srw_ss())[]
-  \\ SIMP_TAC bool_ss [GSYM ADD1,asserts_def] \\ full_simp_tac(srw_ss())[LET_DEF]
-  \\ strip_tac
-  \\ `c.target.state_ok (c.target.next ms1)` by METIS_TAC [interference_ok_def]
-  \\ full_simp_tac(srw_ss())[]
-  \\ Q.PAT_X_ASSUM `!ms1 c. bbb ==> ?x. bb`
-        (MP_TAC o Q.SPECL [`(c.next_interfer 0 (c.target.next ms1))`,
-                    `(c with next_interfer := shift_seq 1 c.next_interfer)`])
-  \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
-   (full_simp_tac(srw_ss())[]
-    \\ conj_tac >- (
-      fs[all_pcs_thm,SUBSET_DEF,PULL_EXISTS]
-      \\ first_assum(mp_then Any mp_tac (GEN_ALL bytes_in_memory_all_pcs))
-      \\ fs[SUBSET_DEF]
-      \\ disch_then match_mp_tac
-      \\ simp[all_pcs_thm]
-      \\ METIS_TAC[])
-    \\ conj_tac THEN1 (full_simp_tac(srw_ss())[interference_ok_def,shift_seq_def])
-    \\ conj_tac THEN1 (rpt strip_tac \\ RES_TAC)
-    \\ conj_tac >- (
-      rpt strip_tac
-      \\ FIRST_ASSUM (MP_TAC o Q.SPEC
-           `\k. if k = SUC n then c.next_interfer 0 else env k`) \\ full_simp_tac(srw_ss())[]
-      \\ MATCH_MP_TAC IMP_IMP
-      \\ STRIP_TAC THEN1 (full_simp_tac(srw_ss())[interference_ok_def] \\ srw_tac[][])
-      \\ simp[GSYM ADD1, asserts_def]
-      \\ MATCH_MP_TAC asserts_WEAKEN
-      \\ simp_tac(srw_ss())[FUN_EQ_THM]
-      \\ rw[])
-    \\ conj_tac >-  (
-      qhdtm_x_assum`asserts2`mp_tac
-      \\ simp[Once asserts2_def, shift_seq_def]
-      \\ rw[]
-      \\ irule asserts2_change_interfer
-      \\ simp[]
-      \\ goal_assum(first_assum o mp_then Any mp_tac)
-      \\ simp[] )
-    \\ `c.target.proj dm (c.next_interfer 0 (c.target.next ms1)) =
-        c.target.proj dm (c.target.next ms1)` by fs[interference_ok_def]
-    \\ qpat_x_assum`∀ms1 ms2. _ ⇒ _` drule
-    \\ strip_tac \\ fs[]
-    \\ rfs[all_pcs_thm]
-    \\ qmatch_asmsub_rename_tac`x * _ < _`
-    \\ qexists_tac`x` \\ simp[]
-    \\ irule bytes_in_memory_change_mem
-    \\ goal_assum (first_assum o mp_then Any mp_tac)
-    \\ qx_gen_tac`j` \\ strip_tac
-    \\ first_x_assum(qspec_then`init_pc + n2w j`mp_tac)
-    \\ impl_tac
-    >- (
-      imp_res_tac bytes_in_memory_all_pcs
-      \\ first_x_assum(qspec_then`0`mp_tac)
-      \\ fs[all_pcs_thm,SUBSET_DEF,PULL_EXISTS] )
-    \\ rw[]
-    \\ first_x_assum(qspec_then`λi x. x`mp_tac)
-    \\ impl_tac >- fs[interference_ok_def]
-    \\ strip_tac
-    \\ drule asserts_IMP_FOLDR_COUNT_LIST_LESS
-    \\ disch_then(qspec_then`0`mp_tac)
-    \\ impl_tac >- fs[]
+  Induct
+  \\ rpt strip_tac
+  \\ fs[asserts_def, Once asserts2_def]
+  \\ `encoded_bytes_in_mem c.target.config (c.target.get_pc ms1)
+        (c.target.get_byte ms1) c.prog_addresses` by (
+    simp[encoded_bytes_in_mem_def]
+    \\ qexistsl [`i`, `k`] \\ simp[]
+    \\ qmatch_goalsub_abbrev_tac `DROP m ls`
+    \\ Q.ISPECL_THEN [`TAKE m ls`,`DROP m ls`,`init_pc`] mp_tac
+         bytes_in_memory_APPEND
     \\ simp[]
-    \\ strip_tac
-    \\ first_x_assum (match_mp_tac o GSYM)
-    \\ qexists_tac`j`
-    \\ simp[] )
-  \\ strip_tac \\ fs[]
-  \\ qexists_tac`ms2`
-  \\ reverse TOP_CASE_TAC
+    \\ metis_tac[DIFF_SUBSET,bytes_in_memory_SUBSET])
   >- (
-    `F` suffices_by fs[]
-    \\ pop_assum mp_tac
-    \\ simp[encoded_bytes_in_mem_def]
-    \\ qexists_tac`i`
-    \\ qmatch_assum_abbrev_tac`k * a < LENGTH bs`
-    \\ Q.ISPECL_THEN[`TAKE (k * a) bs`,`DROP (k * a) bs`,`init_pc`]mp_tac bytes_in_memory_APPEND
-    \\ simp[]
-    \\ METIS_TAC[MULT_COMM,bytes_in_memory_SUBSET,DIFF_SUBSET] )
-  \\ rw[]
-  \\ fs[GSYM shift_interfer_def, shift_interfer_intro,apply_oracle_def]
-  \\ fs[GSYM ADD1]
-  \\ simp[ADD1]
-  \\ TOP_CASE_TAC
-  \\ `F` suffices_by fs[]
-  \\ pop_assum mp_tac \\ simp[]
-  \\ imp_res_tac asserts2_first \\ fs[]
+    qexists_tac `c.target.next ms1`
+    \\ `c.target.state_ok (c.target.next ms1)` by metis_tac[]
+    \\ rw[]
+    \\ simp[Once evaluate_def, Once find_next_interference_def])
+  \\ first_x_assum (qspecl_then [`c.target.next ms1`,`c`] mp_tac)
+  \\ impl_tac
+  >- (
+    `all_pcs (LENGTH (c.target.config.encode i)) init_pc
+       c.target.config.code_alignment ⊆
+     c.prog_addresses DIFF set c.ffi_entry_pcs`
+      by metis_tac[bytes_in_memory_all_pcs]
+    \\ conj_tac >- fs[SUBSET_DEF]
+    \\ conj_tac >- simp[]
+    \\ conj_tac >- simp[]
+    \\ conj_tac >- first_assum ACCEPT_TAC
+    \\ conj_tac >- (
+      qpat_x_assum `asserts n _ _ _ _` mp_tac
+      \\ match_mp_tac asserts_WEAKEN
+      \\ rw[] \\ fs[])
+    \\ conj_tac >- (
+      qpat_x_assum `asserts2 _ _ _ _ _` mp_tac
+      \\ simp[Once asserts2_def])
+    \\ qpat_x_assum `c.target.get_pc (c.target.next ms1) ∈ _`
+         (strip_assume_tac o SIMP_RULE (srw_ss()) [all_pcs_thm])
+    \\ rename1 `c.target.get_pc (c.target.next ms1) = init_pc + n2w (j * _)`
+    \\ qexists_tac `j` \\ simp[]
+    \\ irule bytes_in_memory_change_mem
+    \\ qexists_tac `c.target.get_byte ms1`
+    \\ gvs[all_pcs_thm, PULL_EXISTS])
+  \\ strip_tac
+  \\ qexists_tac `ms2` \\ gen_tac
+  \\ simp[Once evaluate_def, Once find_next_interference_def]
+  \\ fs[ADD1]
 QED
 
 Theorem enc_ok_not_empty[local]:
@@ -938,14 +845,13 @@ Theorem asm_step_IMP_evaluate_step_find_next:
       encoder_correct c.target /\
       (c.prog_addresses = s1.mem_domain) /\
       ffi_entry_pcs_disjoint c s1 (LENGTH $ c.target.config.encode i) /\
-      interference_ok c.next_interfer (c.target.proj s1.mem_domain) /\
       asm_step c.target.config s1 i
         (asm i (s1.pc + n2w (LENGTH (c.target.config.encode i))) s1) /\
       target_state_rel c.target (s1:'a asm_state) (ms1:'state) ==>
       ?l ms2. !k. (evaluate c io (k + l) ms1 =
-                   evaluate (shift_interfer l c) io k ms2) /\
+                   evaluate c io k ms2) /\
                   (find_next_interference c io (k + l) ms1 =
-                   find_next_interference (shift_interfer l c) io k ms2) /\
+                   find_next_interference c io k ms2) /\
                   target_state_rel c.target
                     (asm i (s1.pc + n2w (LENGTH (c.target.config.encode i))) s1)
                     ms2 /\ l <> 0
@@ -991,20 +897,14 @@ Proof
     ))
   \\ conj_tac >- fs[target_state_rel_def]
   \\ conj_tac >- fs[target_state_rel_def]
-  \\ conj_tac >- METIS_TAC[]
+  \\ first_x_assum (qspec_then `K I` mp_tac)
+  \\ impl_tac >- fs[interference_ok_def]
+  \\ strip_tac
   \\ conj_tac >- (
-    ntac 2 strip_tac
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`\k. env (n - k)`])
-    \\ simp[]
-    \\ impl_tac
-    >- fs[interference_ok_def]
-    \\ disch_then(mp_tac o CONJUNCT1)
+    qpat_x_assum `asserts _ _ _ _ _` mp_tac
     \\ match_mp_tac asserts_WEAKEN
     \\ simp[] )
-  \\ conj_tac >- (
-    FIRST_X_ASSUM (MP_TAC o Q.SPECL [`c.next_interfer`])
-    \\ impl_tac >- fs[interference_ok_def]
-    \\ disch_then(MATCH_ACCEPT_TAC o CONJUNCT2) )
+  \\ conj_tac >- fs[]
   \\ qexists_tac`0`
   \\ conj_tac >- fs[target_state_rel_def]
   \\ conj_tac >- (
@@ -1036,13 +936,12 @@ Theorem asm_step_IMP_evaluate_step:
       encoder_correct c.target /\
       (c.prog_addresses = s1.mem_domain) /\
       ffi_entry_pcs_disjoint c s1 (LENGTH $ c.target.config.encode i) /\
-      interference_ok c.next_interfer (c.target.proj s1.mem_domain) /\
       asm_step c.target.config s1 i
         (asm i (s1.pc + n2w (LENGTH (c.target.config.encode i))) s1) /\
       target_state_rel c.target (s1:'a asm_state) (ms1:'state) ==>
       ?l ms2.
         (!k. evaluate c io (k + l) ms1 =
-             evaluate (shift_interfer l c) io k ms2) /\
+             evaluate c io k ms2) /\
         target_state_rel c.target
           (asm i (s1.pc + n2w (LENGTH (c.target.config.encode i))) s1) ms2 /\
         l <> 0

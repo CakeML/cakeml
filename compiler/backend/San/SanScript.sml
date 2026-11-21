@@ -97,7 +97,6 @@ Definition san_config_def:
    ; ffi_interfer := san_ffi_interfer
       (san_mmio_info: (num # (word8 # addr # num # word64)) list)
    ; callee_saved_regs := []
-   ; next_interfer := K I
    ; halt_pc := n2w ffi_offset
    ; install_pc := 0w
    ; install_interfer :=ARB

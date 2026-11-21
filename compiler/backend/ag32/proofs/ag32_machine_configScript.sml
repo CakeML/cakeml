@@ -117,7 +117,6 @@ Definition ag32_machine_config_def:
     prog_addresses := md ;
     shared_addresses := {} ;
     mmio_info := [];
-    next_interfer := K I ;
     install_interfer := K (ag32_install_interfer num_ffis) ;
     ffi_interfer := K (ag32_ffi_interfer ffi_names md)
   |>

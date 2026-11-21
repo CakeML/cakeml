@@ -25,14 +25,12 @@ Definition eval_to_def:
             mc.target.config (mc.target.get_pc ms)
             (mc.target.get_byte ms) mc.prog_addresses then
           let ms1 = mc.target.next ms in
-          let (ms2,new_oracle) = apply_oracle mc.next_interfer ms1 in
-          let mc = mc with next_interfer := new_oracle in
-            if EVERY mc.target.state_ok [ms;ms1;ms2] ∧
+            if EVERY mc.target.state_ok [ms;ms1] ∧
                (∀x. x ∉ mc.prog_addresses ⇒
                    mc.target.get_byte ms1 x =
                    mc.target.get_byte ms x)
             then
-              eval_to (k - 1) mc ms2
+              eval_to (k - 1) mc ms1
             else
               Ret' Error
         else Ret' Error

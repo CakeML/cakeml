@@ -127,24 +127,10 @@ val evaluate_nop_step =
     |> SIMP_RULE (srw_ss()) [asm_def,inst_def,asm_ok_def,inst_ok_def,
          Once upd_pc_def,GSYM CONJ_ASSOC]
 
-Theorem shift_interfer_0[local]:
-  shift_interfer 0 = I
-Proof
-  full_simp_tac(srw_ss())[shift_interfer_def,FUN_EQ_THM,shift_seq_def,
-      machine_config_component_equality]
-QED
-
 Theorem upd_pc_with_pc[local]:
   upd_pc s1.pc s1 = s1:'a asm_state
 Proof
   full_simp_tac(srw_ss())[asm_state_component_equality,upd_pc_def]
-QED
-
-Theorem shift_interfer_twice[simp]:
-   shift_interfer l' (shift_interfer l c) =
-    shift_interfer (l + l') c
-Proof
-  full_simp_tac(srw_ss())[shift_interfer_def,shift_seq_def,AC ADD_COMM ADD_ASSOC]
 QED
 
 Theorem evaluate_nop_steps[local]:
@@ -153,7 +139,6 @@ Theorem evaluate_nop_steps[local]:
       c.prog_addresses = s1.mem_domain /\
       ffi_entry_pcs_disjoint c s1
         (n * LENGTH (c.target.config.encode (Inst Skip))) /\
-      interference_ok c.next_interfer (c.target.proj s1.mem_domain) /\
       bytes_in_memory s1.pc
         (FLAT (REPLICATE n (c.target.config.encode (Inst Skip)))) s1.mem
         s1.mem_domain /\
@@ -164,9 +149,9 @@ Theorem evaluate_nop_steps[local]:
       ?l ms2.
         !k.
           (evaluate c io (k + l) ms1 =
-           evaluate (shift_interfer l c) io k ms2) /\
+           evaluate c io k ms2) /\
           (find_next_interference c io (k + l) ms1 =
-           find_next_interference (shift_interfer l c) io k ms2) /\
+           find_next_interference c io k ms2) /\
           target_state_rel c.target
             (upd_pc
               (s1.pc +
@@ -175,7 +160,7 @@ Theorem evaluate_nop_steps[local]:
 Proof
   Induct \\ full_simp_tac(srw_ss())[] THEN1
    (rpt strip_tac \\ Q.LIST_EXISTS_TAC [`0`,`ms1`]
-    \\ full_simp_tac(srw_ss())[shift_interfer_0,upd_pc_with_pc])
+    \\ full_simp_tac(srw_ss())[upd_pc_with_pc])
   \\ rpt strip_tac \\ full_simp_tac(srw_ss())[REPLICATE,bytes_in_memory_APPEND]
   \\ mp_tac evaluate_nop_step \\ full_simp_tac(srw_ss())[] \\ rpt strip_tac
   \\ full_simp_tac(srw_ss())[GSYM PULL_FORALL]
@@ -197,10 +182,10 @@ Proof
   \\ first_x_assum (mp_tac o
        Q.SPECL [`(upd_pc (s1.pc +
           n2w (LENGTH ((c:('a,'state,'b) machine_config).target.config.encode
-            (Inst Skip)))) s1)`,`ms2`,`shift_interfer l c`])
+            (Inst Skip)))) s1)`,`ms2`,`c`])
   \\ match_mp_tac IMP_IMP \\ strip_tac
   THEN1 (
-    fs[shift_interfer_def,upd_pc_def,interference_ok_def,shift_seq_def,
+    fs[upd_pc_def,
       ffi_entry_pcs_disjoint_def,IN_DISJOINT,DISJOINT_SUBSET]
     \\ strip_tac
     \\ last_x_assum $ qspec_then `x` assume_tac
@@ -213,7 +198,6 @@ Proof
     \\ rw[]
   )
   \\ rpt strip_tac
-  \\ `(shift_interfer l c).target = c.target` by full_simp_tac(srw_ss())[shift_interfer_def]
   \\ full_simp_tac(srw_ss())[upd_pc_def]
   \\ Q.LIST_EXISTS_TAC [`l'+l`,`ms2'`]
   \\ full_simp_tac std_ss [GSYM WORD_ADD_ASSOC,
@@ -249,7 +233,6 @@ Theorem asm_step_IMP_evaluate_step_nop:
       encoder_correct c.target /\
       c.prog_addresses = s1.mem_domain /\
       ffi_entry_pcs_disjoint c s1 (LENGTH bytes) /\
-      interference_ok c.next_interfer (c.target.proj s1.mem_domain) /\
       bytes_in_memory s1.pc bytes s2.mem s1.mem_domain /\
       asm_step_nop bytes c.target.config s1 i s2 /\
       s2 = asm i (s1.pc + n2w (LENGTH bytes)) s1 /\
@@ -258,9 +241,9 @@ Theorem asm_step_IMP_evaluate_step_nop:
       ?l ms2.
         !k.
           (evaluate c io (k + l) ms1 =
-           evaluate (shift_interfer l c) io k ms2) /\
+           evaluate c io k ms2) /\
           (find_next_interference c io (k + l) ms1 =
-           find_next_interference (shift_interfer l c) io k ms2) /\
+           find_next_interference c io k ms2) /\
           target_state_rel c.target s2 ms2 /\ l <> 0
 Proof
   full_simp_tac(srw_ss())[asm_step_nop_def] \\ rpt strip_tac
@@ -300,9 +283,9 @@ Proof
     \\ rev_full_simp_tac(srw_ss())[])
   \\ qspecl_then
       [`n`,`asm i (s1.pc + n2w (LENGTH (c.target.config.encode i))) s1`,`ms2`,
-       `shift_interfer l c`] mp_tac evaluate_nop_steps
+       `c`] mp_tac evaluate_nop_steps
   \\ match_mp_tac IMP_IMP \\ strip_tac
-  THEN1 (full_simp_tac(srw_ss())[shift_interfer_def] \\ rpt strip_tac
+  THEN1 (full_simp_tac(srw_ss())[] \\ rpt strip_tac
     THEN1 (
       fs[ffi_entry_pcs_disjoint_def,IN_DISJOINT]
       \\ Cases_on `i`
@@ -315,7 +298,6 @@ Proof
       \\ first_x_assum drule
       \\ gvs[]
     )
-    THEN1 (fs[interference_ok_def,shift_seq_def])
     THEN1
      (Q.ABBREV_TAC
         `mm = (asm i (s1.pc + n2w (LENGTH (c.target.config.encode i))) s1).mem`
@@ -329,7 +311,7 @@ Proof
   \\ qpat_x_assum `!k. evaluate _ io _ ms2 = _ /\ _` (mp_tac o Q.SPEC `k:num`)
   \\ qpat_x_assum `!k. evaluate _ io _ ms1 = _ /\ _` (mp_tac o Q.SPEC `k+l':num`)
   \\ rpt strip_tac \\ full_simp_tac(srw_ss())[AC ADD_COMM ADD_ASSOC]
-  \\ full_simp_tac(srw_ss())[shift_interfer_def]
+  \\ full_simp_tac(srw_ss())[]
   \\ qpat_x_assum `target_state_rel c.target xx yy` mp_tac
   \\ match_mp_tac (METIS_PROVE [] ``(x = z) ==> (f x y ==> f z y)``)
   \\ Cases_on `i` \\ full_simp_tac(srw_ss())[asm_def]
@@ -781,8 +763,8 @@ End
 (* The lab-level oracles record the register residues that the machine run
    starting from ms actually leaves behind: the k-th entry of each family is
    read off the k-th interference application of that family.
-   This is positional, so it is kept out of state_rel (which is closed under
-   shift_interfer) and threaded through compile_correct separately. *)
+   This is positional, so it is kept out of state_rel and threaded through
+   compile_correct separately. *)
 Definition oracle_tie_def:
   oracle_tie (mc_conf:('a,'state,'b) machine_config) ms
              (s1:('a,'c,'ffi) labSem$state) ⇔
@@ -792,18 +774,18 @@ Definition oracle_tie_def:
     s1.cc_fp_regs = target_cc_fp_regs mc_conf s1.ffi ms
 End
 
-Theorem oracle_tie_shift_interfer:
+Theorem oracle_tie_find_next:
   oracle_tie mc_conf ms1 s1 ∧
   (∀k. find_next_interference mc_conf s1.ffi (k + l) ms1 =
-       find_next_interference (shift_interfer l mc_conf) s1.ffi k ms2) ⇒
-  oracle_tie (shift_interfer l mc_conf) ms2 s1
+       find_next_interference mc_conf s1.ffi k ms2) ⇒
+  oracle_tie mc_conf ms2 s1
 Proof
   strip_tac
   \\ ‘next_interference mc_conf s1.ffi ms1 =
-      next_interference (shift_interfer l mc_conf) s1.ffi ms2’
+      next_interference mc_conf s1.ffi ms2’
        by (irule next_interference_shift \\ metis_tac[])
   \\ drule constructed_oracles_EQ
-  \\ simp[shift_interfer_def]
+  \\ simp[]
   \\ strip_tac
   \\ gvs[oracle_tie_def]
 QED
@@ -811,15 +793,15 @@ QED
 Theorem oracle_tie_step:
   oracle_tie mc_conf ms1 (s1:('a,'c,'ffi) labSem$state) ∧
   (∀k. find_next_interference mc_conf s1.ffi (k + l) ms1 =
-       find_next_interference (shift_interfer l mc_conf) s1.ffi k ms2) ∧
+       find_next_interference mc_conf s1.ffi k ms2) ∧
   (s2:('a,'c,'ffi) labSem$state).io_regs = s1.io_regs ∧
   s2.io_fp_regs = s1.io_fp_regs ∧
   s2.cc_regs = s1.cc_regs ∧ s2.cc_fp_regs = s1.cc_fp_regs ∧
   s2.ffi = s1.ffi ⇒
-  oracle_tie (shift_interfer l mc_conf) ms2 s2
+  oracle_tie mc_conf ms2 s2
 Proof
   strip_tac
-  \\ drule_all oracle_tie_shift_interfer
+  \\ drule_all oracle_tie_find_next
   \\ simp[oracle_tie_def]
 QED
 
@@ -901,9 +883,7 @@ Theorem oracle_tie_ExtCall_residues:
   ∀mc_conf ms1 s1 ms2 l index name bytes bytes2 new_ffi new_bytes t1.
   oracle_tie mc_conf ms1 (s1:('a,'c,'ffi) labSem$state) ∧
   (∀k. find_next_interference mc_conf s1.ffi (k + l) ms1 =
-       find_next_interference
-         (mc_conf with next_interfer := shift_seq l mc_conf.next_interfer)
-         s1.ffi k ms2) ∧
+       find_next_interference mc_conf s1.ffi k ms2) ∧
   mc_conf.target.get_pc ms2 ∉ mc_conf.prog_addresses DIFF set mc_conf.ffi_entry_pcs ∧
   mc_conf.target.get_pc ms2 ≠ mc_conf.halt_pc ∧
   mc_conf.target.get_pc ms2 ≠ mc_conf.install_pc ∧
@@ -925,25 +905,16 @@ Theorem oracle_tie_ExtCall_residues:
 Proof
   rpt gen_tac \\ strip_tac
   \\ `next_interference mc_conf s1.ffi ms1 =
-      next_interference
-        (mc_conf with next_interfer := shift_seq l mc_conf.next_interfer)
-        s1.ffi ms2` by (irule next_interference_shift \\ metis_tac[])
-  \\ `(mc_conf with next_interfer := shift_seq l mc_conf.next_interfer).ffi_interfer =
-      mc_conf.ffi_interfer` by simp[]
+      next_interference mc_conf s1.ffi ms2`
+       by (irule next_interference_shift \\ metis_tac[])
   \\ sg `next_interference mc_conf s1.ffi ms1 =
       SOME (FfiApp index new_bytes ms2
               (mc_conf.ffi_interfer 0 (index,new_bytes,ms2)),
-            (mc_conf with next_interfer := shift_seq l mc_conf.next_interfer)
-              with ffi_interfer := shift_seq 1 mc_conf.ffi_interfer, new_ffi)`
-  >- (pop_assum (fn th => rewrite_tac[GSYM th])
-      \\ pop_assum $ rewrite_tac o single
+            mc_conf with ffi_interfer := shift_seq 1 mc_conf.ffi_interfer,
+            new_ffi)`
+  >- (pop_assum $ rewrite_tac o single
       \\ irule next_interference_ExtCall
-      \\ simp[]
-      \\ conj_tac
-      >- gvs[]
-      \\ qexists_tac `bytes` \\ qexists_tac `bytes2`
-      \\ gvs[targetSemTheory.read_ffi_bytearrays_def,
-             targetSemTheory.read_ffi_bytearray_def])
+      \\ simp[])
   \\ drule_all oracle_tie_ffi_step
   \\ strip_tac
   \\ conj_tac
@@ -1049,8 +1020,6 @@ Definition state_rel_def:
     (* Halt/ClearCache are at the right positions *)
     (p - n2w ffi_offset = mc_conf.halt_pc) /\
     (p - n2w (2*ffi_offset) = mc_conf.install_pc) /\
-    (* Small interference oracle is okay *)
-    interference_ok mc_conf.next_interfer (mc_conf.target.proj t1.mem_domain) /\
     (!l1 l2 x2.
        (loc_to_pc l1 l2 s1.code = SOME x2) ==>
        (lab_lookup l1 l2 labs = SOME (pos_val x2 0 code2))) /\
@@ -1118,42 +1087,6 @@ Proof
     \\ qpat_x_assum `!bn. bn < _ ==> ~(MEM _ _)` mp_tac
     \\ simp[] )
   \\ metis_tac[]
-QED
-
-Theorem share_mem_state_rel_shift_interfer:
-  share_mem_state_rel mc_conf s1 t1 x ==>
-    share_mem_state_rel (mc_conf with next_interfer := (λi. mc_conf.next_interfer (i + l)))
-      s1 t1 x
-Proof
-  rpt strip_tac
-  \\ fs[share_mem_state_rel_def]
-  \\ metis_tac[]
-QED
-
-Theorem share_mem_domain_code_rel_shift_interfer:
-  share_mem_domain_code_rel mc_conf p code2 s1.shared_mem_domain ==>
-  share_mem_domain_code_rel
-    (mc_conf with next_interfer := (λi. mc_conf.next_interfer (i + l)))
-    p code2 s1.shared_mem_domain
-Proof
-  rpt strip_tac >> fs[share_mem_domain_code_rel_def] >>
-  metis_tac[]
-QED
-
-Theorem state_rel_shift_interfer:
-  state_rel (mc_conf,code2,labs,p) s1 t1 x ==>
-    state_rel (shift_interfer l mc_conf,code2,labs,p) s1 t1 x
-Proof
-  full_simp_tac(srw_ss())[state_rel_def,shift_interfer_def]
-  \\ rpt strip_tac \\ gvs[]
-  \\ gvs[interference_ok_def,shift_seq_def,
-    share_mem_state_rel_shift_interfer,share_mem_domain_code_rel_shift_interfer]
-  >- (first_x_assum irule
-    \\ fs[read_ffi_bytearrays_def, read_ffi_bytearray_def]
-    \\ metis_tac[])
-  >- (first_x_assum irule
-    \\ fs[read_ffi_bytearray_def])
-  >- metis_tac[]
 QED
 
 (* bytes_in_memory lemmas *)
@@ -2357,13 +2290,13 @@ Theorem Inst_lemma:
 Proof
   Cases_on `i` \\ full_simp_tac(srw_ss())[asm_inst_def,inst_def]
   THEN1
-   (full_simp_tac(srw_ss())[state_rel_def,inc_pc_def,shift_interfer_def,upd_pc_def,dec_clock_def]
+   (full_simp_tac(srw_ss())[state_rel_def,inc_pc_def,upd_pc_def,dec_clock_def]
     \\ rpt strip_tac \\ rfs[] \\ res_tac
     \\ fs[GSYM word_add_n2w]
     \\ gvs[Inst_share_mem_reg_update_helper]
     >- (drule_all Inst_share_mem_pc_update_helper >> fs[]))
   THEN1
-   (full_simp_tac(srw_ss())[state_rel_def,inc_pc_def,shift_interfer_def,upd_pc_def,
+   (full_simp_tac(srw_ss())[state_rel_def,inc_pc_def,upd_pc_def,
         dec_clock_def,asmSemTheory.upd_reg_def,labSemTheory.upd_reg_def]
     \\ rpt strip_tac \\ rfs[] \\ res_tac \\ fs[GSYM word_add_n2w]
     \\ full_simp_tac(srw_ss())[APPLY_UPDATE_THM] \\ srw_tac[][word_loc_val_def]
@@ -6678,35 +6611,10 @@ Proof
   metis_tac [MOD_0_aligned,pos_val_MOD_0]
 QED
 
-Theorem read_ffi_bytearrays_with_next_interfer[simp]:
-   read_ffi_bytearrays (mc with next_interfer := foo) =
-   read_ffi_bytearrays mc
-Proof
-  rw[FUN_EQ_THM, read_ffi_bytearrays_def, read_ffi_bytearray_def]
-QED
-
-Theorem read_ffi_bytearrays_shift_interfer[simp]:
-   read_ffi_bytearrays (shift_interfer x y) = read_ffi_bytearrays y
-Proof
-  rw[shift_interfer_def]
-QED
-
 Theorem read_ffi_bytearrays_ffi_interfer[simp]:
   read_ffi_bytearrays (mc with ffi_interfer := ffi) = read_ffi_bytearrays mc
 Proof
   rw[FUN_EQ_THM, read_ffi_bytearrays_def, read_ffi_bytearray_def]
-QED
-
-Theorem read_ffi_bytearray_with_next_interfer[simp]:
-   read_ffi_bytearray (mc with next_interfer := foo) = read_ffi_bytearray mc
-Proof
-  rw[FUN_EQ_THM, read_ffi_bytearray_def]
-QED
-
-Theorem read_ffi_bytearray_shift_interfer[simp]:
-   read_ffi_bytearray (shift_interfer x y) = read_ffi_bytearray y
-Proof
-  rw[shift_interfer_def]
 QED
 
 Theorem read_ffi_bytearray_ffi_interfer[simp]:
@@ -7151,7 +7059,7 @@ fun share_mem_load_compile_correct_tac ffi_name new_t1 nb new_ffi =
       \\ simp[] )
   \\ conj_tac
   >- (rpt gen_tac
-    \\ simp[apply_oracle_def,shift_interfer_def,shift_seq_def]
+    \\ simp[apply_oracle_def,shift_seq_def]
     \\ fs[IMP_CONJ_THM, AND_IMP_INTRO]
     \\ conj_tac
     \\ strip_tac
@@ -7167,7 +7075,7 @@ fun share_mem_load_compile_correct_tac ffi_name new_t1 nb new_ffi =
     \\ metis_tac[] )
   >- (
     rpt gen_tac
-    \\ simp[apply_oracle_def,shift_interfer_def,shift_seq_def]
+    \\ simp[apply_oracle_def,shift_seq_def]
     \\ conj_tac
     >- (
       rpt gen_tac
@@ -7184,7 +7092,7 @@ fun share_mem_load_compile_correct_tac ffi_name new_t1 nb new_ffi =
       \\ simp[call_FFI_def, AllCaseEqs()]
       \\ metis_tac[] )
     >- (
-      simp[apply_oracle_def,shift_interfer_def,shift_seq_def]
+      simp[apply_oracle_def,shift_seq_def]
       \\ first_x_assum $ qspecl_then
         [`ms1`, `0`,`index`,`v4`, `t1`, nb,`n''`,`c`,`n'`,
           `p + n2w (LENGTH bytes + pos_val s1.pc 0 code2)`,`s1.ffi`,
@@ -7240,7 +7148,7 @@ fun share_mem_store_compile_correct_tac ffi_name new_t1 (nb: term frag list) new
       \\ simp[] )
   \\ conj_tac
   >- (rpt gen_tac
-    \\ simp[apply_oracle_def,shift_interfer_def,shift_seq_def]
+    \\ simp[apply_oracle_def,shift_seq_def]
     \\ fs[IMP_CONJ_THM, AND_IMP_INTRO]
     \\ conj_tac
     \\ strip_tac
@@ -7260,7 +7168,7 @@ fun share_mem_store_compile_correct_tac ffi_name new_t1 (nb: term frag list) new
     \\ gvs[LENGTH_APPEND] )
   >- (
     rpt gen_tac
-    \\ simp[apply_oracle_def,shift_interfer_def,shift_seq_def]
+    \\ simp[apply_oracle_def,shift_seq_def]
     \\ conj_tac
     >- (
       rpt gen_tac
@@ -7281,7 +7189,7 @@ fun share_mem_store_compile_correct_tac ffi_name new_t1 (nb: term frag list) new
         `v4`, `ffi'`]
       \\ fs[LENGTH_APPEND] )
     >- (
-      simp[apply_oracle_def,shift_interfer_def,shift_seq_def]
+      simp[apply_oracle_def,shift_seq_def]
       \\ first_x_assum $ qspecl_then
         [`ms1`, `0`,`index`,`v4`, `t1`, wnb,`n''`,`c`,`n'`,
           `p + n2w (LENGTH bytes + pos_val s1.pc 0 code2)`,`s1.ffi`,
@@ -7735,7 +7643,7 @@ Resume compile_correct[Asm]:
        \\ match_mp_tac bytes_in_mem_IMP_memory \\ full_simp_tac(srw_ss())[])
      \\ rpt strip_tac \\ full_simp_tac(srw_ss())[]
      \\ rfs[] \\ fs[]
-     \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`shift_interfer l mc_conf`,
+     \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`mc_conf`,
           `code2`,`labs`,
           `(asm jj (t1.pc + n2w (LENGTH (bytes':word8 list))) t1)`,`ms2`])
      \\ impl_tac THEN1
@@ -7746,9 +7654,7 @@ Resume compile_correct[Asm]:
                    labSemTheory.upd_pc_def,asm_inst_consts]
            \\ metis_tac[])
        \\ unabbrev_all_tac \\ rpt strip_tac \\ full_simp_tac(srw_ss())[asm_def]
-       THEN1 (full_simp_tac(srw_ss())[shift_interfer_def])
        \\ full_simp_tac(srw_ss())[GSYM PULL_FORALL]
-       \\ match_mp_tac state_rel_shift_interfer
        \\ drule_then (qspecl_then [`t1`,`p`,`ms2`,`ms1`,`mc_conf`,`labs`,`code2`,`bytes'`] mp_tac)
             Inst_lemma
        \\ fs[])
@@ -7787,7 +7693,7 @@ Resume compile_correct[Asm]:
              asmSemTheory.assert_def]
       \\ imp_res_tac IMP_bytes_in_memory_JumpReg \\ full_simp_tac(srw_ss())[]
       \\ full_simp_tac(srw_ss())[asmSemTheory.read_reg_def]
-      \\ full_simp_tac(srw_ss())[interference_ok_def,shift_seq_def]
+      \\ full_simp_tac(srw_ss())[shift_seq_def]
       \\ FIRST_X_ASSUM (kall_tac o Q.SPEC `r1:num`)
       \\ qpat_x_assum `!n. n<s1.code_buffer.space_left ==> _` kall_tac
       \\ qpat_x_assum `!r. word_loc_val _ _ (read_reg r _) = _` (MP_TAC o Q.SPEC `r1:num`)
@@ -7816,7 +7722,7 @@ Resume compile_correct[Asm]:
       \\ metis_tac[has_odd_inst_alignment] )
     \\ rpt strip_tac
     \\ rfs[] \\ fs[] \\ rfs[]
-    \\ FIRST_X_ASSUM (qspecl_then [`shift_interfer l' mc_conf`,
+    \\ FIRST_X_ASSUM (qspecl_then [`mc_conf`,
          `code2`,`labs`,`(asm (JumpReg r1)
             (t1.pc + n2w (LENGTH (mc_conf.target.config.encode (JumpReg r1)))) t1)`,`ms2`] mp_tac)
     \\ impl_tac >-
@@ -7825,11 +7731,11 @@ Resume compile_correct[Asm]:
            \\ qpat_assum `oracle_tie _ _ _` (irule_at Any)
            \\ simp[labSemTheory.upd_pc_def,labSemTheory.dec_clock_def]
            \\ metis_tac[])
-      \\ full_simp_tac(srw_ss())[shift_interfer_def,state_rel_def,asm_def,LET_DEF] \\ rev_full_simp_tac(srw_ss())[]
+      \\ full_simp_tac(srw_ss())[state_rel_def,asm_def,LET_DEF] \\ rev_full_simp_tac(srw_ss())[]
       \\ full_simp_tac(srw_ss())[asmSemTheory.upd_pc_def,asmSemTheory.assert_def,
              asmSemTheory.read_reg_def,dec_clock_def,labSemTheory.upd_pc_def,
              labSemTheory.assert_def]
-      \\ full_simp_tac(srw_ss())[interference_ok_def,shift_seq_def]
+      \\ full_simp_tac(srw_ss())[shift_seq_def]
       \\ FIRST_X_ASSUM (K ALL_TAC o Q.SPEC `r1:num`)
       \\ FIRST_X_ASSUM (K ALL_TAC o Q.SPEC `r1:num`)
       \\ FIRST_X_ASSUM (K ALL_TAC o Q.SPEC `r1:num`)
@@ -7856,14 +7762,14 @@ Resume compile_correct[Asm]:
         \\ simp[]
         \\ qunabbrev_tac`pv`
         \\ match_mp_tac $ Q.GEN `ffi_names` pos_val_MOD_0 \\ fs[]
+        \\ qexists_tac `TAKE i mc_conf.ffi_names` \\ simp[]
         \\ metis_tac[has_odd_inst_alignment])
-      >- (fs[share_mem_state_rel_def] >> share_mem_state_rel_tac)
-      >- fs[share_mem_domain_code_rel_def] )
+      >- (fs[share_mem_state_rel_def] >> share_mem_state_rel_tac) )
     \\ rpt strip_tac
     \\ FIRST_X_ASSUM (Q.SPEC_THEN `s1.clock - 1 + k`MP_TAC) \\ srw_tac[][]
     \\ `s1.clock - 1 + k + l' = s1.clock + (k + l' - 1)` by DECIDE_TAC
     \\ Q.EXISTS_TAC `k + l' - 1` \\ full_simp_tac(srw_ss())[]
-    \\ Q.EXISTS_TAC `ms2'` \\ fs[state_rel_def,shift_interfer_def] )
+    \\ Q.EXISTS_TAC `ms2'` \\ fs[state_rel_def] )
 QED
 
 Resume compile_correct[ShareMemOp]:
@@ -8065,7 +7971,7 @@ Resume compile_correct[Jump]:
     \\ fs[]
   )
   \\ rpt strip_tac
-  \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`shift_interfer l' mc_conf`,
+  \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`mc_conf`,
        `code2`,`labs`,
        `(asm jj (t1.pc + n2w (LENGTH (mc_conf.target.config.encode jj))) t1)`,`ms2`])
   \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
@@ -8076,12 +7982,12 @@ Resume compile_correct[Jump]:
                  labSemTheory.upd_pc_def,labSemTheory.upd_reg_def,asm_inst_consts]
          \\ metis_tac[])
     \\ unabbrev_all_tac
-    \\ full_simp_tac(srw_ss())[shift_interfer_def,state_rel_def,asm_def,LET_DEF] \\ rev_full_simp_tac(srw_ss())[]
+    \\ full_simp_tac(srw_ss())[state_rel_def,asm_def,LET_DEF] \\ rev_full_simp_tac(srw_ss())[]
     \\ full_simp_tac(srw_ss())[asmSemTheory.upd_pc_def,asmSemTheory.assert_def,
            asmSemTheory.read_reg_def, dec_clock_def,labSemTheory.upd_pc_def,
            labSemTheory.assert_def,asm_def,
            jump_to_offset_def]
-    \\ full_simp_tac(srw_ss())[interference_ok_def,shift_seq_def,read_reg_def]
+    \\ full_simp_tac(srw_ss())[shift_seq_def,read_reg_def]
     \\ rewrite_tac [GSYM word_add_n2w,GSYM word_sub_def,WORD_SUB_PLUS,
           WORD_ADD_SUB] \\ full_simp_tac(srw_ss())[get_pc_value_def]
     \\ Cases_on `jtarget` \\ full_simp_tac(srw_ss())[]
@@ -8090,14 +7996,13 @@ Resume compile_correct[Jump]:
     \\ imp_res_tac lab_lookup_IMP \\ full_simp_tac(srw_ss())[]
     >- metis_tac[]
     >- metis_tac[]
-    >- (fs[share_mem_state_rel_def] >> share_mem_state_rel_tac)
-    >- fs[share_mem_domain_code_rel_def] )
+    >- (fs[share_mem_state_rel_def] >> share_mem_state_rel_tac) )
   \\ rpt strip_tac>>
   irule_at Any EQ_TRANS>>
   first_x_assum $ irule_at Any>>
   irule_at Any EQ_TRANS>>
   `!k. evaluate mc_conf s1.ffi (k + l') ms1 =
-       evaluate (shift_interfer l' mc_conf) s1.ffi k ms2` by metis_tac[]>>
+       evaluate mc_conf s1.ffi k ms2` by metis_tac[]>>
   first_x_assum $ irule_at (Pos last)>>
   `l' <> 0` by metis_tac[]>>
   `s1.clock - 1 + k + l' = s1.clock + (k + l' - 1)` by DECIDE_TAC>>
@@ -8156,7 +8061,7 @@ Resume compile_correct[JumpCmp]:
       \\ fs[]
     )
     \\ rpt strip_tac
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`shift_interfer l' mc_conf`,
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`mc_conf`,
          `code2`,`labs`,
          `(asm jj (t1.pc + n2w (LENGTH (mc_conf.target.config.encode jj))) t1)`,`ms2`])
     \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
@@ -8167,12 +8072,12 @@ Resume compile_correct[JumpCmp]:
                    labSemTheory.upd_pc_def,labSemTheory.upd_reg_def,asm_inst_consts]
            \\ metis_tac[])
       \\ unabbrev_all_tac
-      \\ full_simp_tac(srw_ss())[shift_interfer_def,state_rel_def,asm_def,LET_DEF] \\ rev_full_simp_tac(srw_ss())[]
+      \\ full_simp_tac(srw_ss())[state_rel_def,asm_def,LET_DEF] \\ rev_full_simp_tac(srw_ss())[]
       \\ full_simp_tac(srw_ss())[asmSemTheory.upd_pc_def,asmSemTheory.assert_def,
              asmSemTheory.read_reg_def, dec_clock_def,labSemTheory.upd_pc_def,
              labSemTheory.assert_def,asm_def,
              jump_to_offset_def]
-      \\ full_simp_tac(srw_ss())[interference_ok_def,shift_seq_def,read_reg_def]
+      \\ full_simp_tac(srw_ss())[shift_seq_def,read_reg_def]
       \\ rewrite_tac [GSYM word_add_n2w,GSYM word_sub_def,WORD_SUB_PLUS,
             WORD_ADD_SUB] \\ full_simp_tac(srw_ss())[get_pc_value_def]
       \\ Cases_on `jtarget` \\ full_simp_tac(srw_ss())[]
@@ -8181,14 +8086,13 @@ Resume compile_correct[JumpCmp]:
       \\ imp_res_tac lab_lookup_IMP \\ full_simp_tac(srw_ss())[]
       >- metis_tac []
       >- metis_tac []
-      >- (fs[share_mem_state_rel_def] >> share_mem_state_rel_tac)
-      >- fs[share_mem_domain_code_rel_def] )
+      >- (fs[share_mem_state_rel_def] >> share_mem_state_rel_tac) )
     \\ rpt strip_tac>>
     irule_at Any EQ_TRANS>>
     first_x_assum $ irule_at Any>>
     irule_at Any EQ_TRANS>>
     `!k. evaluate mc_conf s1.ffi (k + l') ms1 =
-         evaluate (shift_interfer l' mc_conf) s1.ffi k ms2` by metis_tac[]>>
+         evaluate mc_conf s1.ffi k ms2` by metis_tac[]>>
     first_x_assum $ irule_at (Pos last)>>
     `l' <> 0` by metis_tac[]>>
     `s1.clock - 1 + k + l' = s1.clock + (k + l' - 1)` by DECIDE_TAC>>
@@ -8217,7 +8121,7 @@ Resume compile_correct[JumpCmp]:
     \\ Cases_on `j`
     \\ gvs[line_similar_def,line_ok_def,line_length_def,line_bytes_def] )
   \\ rpt strip_tac
-  \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`shift_interfer l' mc_conf`,
+  \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`mc_conf`,
        `code2`,`labs`,
        `(asm jj (t1.pc + n2w (LENGTH (bytes':word8 list))) t1)`,`ms2`])
   \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
@@ -8228,18 +8132,17 @@ Resume compile_correct[JumpCmp]:
                  labSemTheory.upd_pc_def,labSemTheory.upd_reg_def,asm_inst_consts]
          \\ metis_tac[])
     \\ unabbrev_all_tac
-    \\ full_simp_tac(srw_ss())[shift_interfer_def,state_rel_def,asm_def,LET_DEF] \\ rev_full_simp_tac(srw_ss())[]
+    \\ full_simp_tac(srw_ss())[state_rel_def,asm_def,LET_DEF] \\ rev_full_simp_tac(srw_ss())[]
     \\ full_simp_tac(srw_ss())[asmSemTheory.upd_pc_def,asmSemTheory.assert_def,
            asmSemTheory.read_reg_def, dec_clock_def,labSemTheory.upd_pc_def,
            labSemTheory.assert_def,asm_def,
            jump_to_offset_def,inc_pc_def,asmSemTheory.upd_reg_def,
            labSemTheory.upd_reg_def]
-    \\ full_simp_tac(srw_ss())[interference_ok_def,shift_seq_def,read_reg_def]
+    \\ full_simp_tac(srw_ss())[shift_seq_def,read_reg_def]
     \\ rewrite_tac [GSYM word_add_n2w,GSYM word_sub_def,WORD_SUB_PLUS,
           WORD_ADD_SUB] \\ full_simp_tac(srw_ss())[get_pc_value_def]
     \\ rpt strip_tac \\ res_tac \\ full_simp_tac(srw_ss())[]
-    >- (fs[share_mem_state_rel_def] >> share_mem_state_rel_tac)
-    >- fs[share_mem_domain_code_rel_def] )
+    >- (fs[share_mem_state_rel_def] >> share_mem_state_rel_tac) )
   \\ rpt strip_tac \\ full_simp_tac(srw_ss())[inc_pc_def,dec_clock_def,labSemTheory.upd_reg_def]
   \\ FIRST_X_ASSUM (Q.SPEC_THEN `s1.clock - 1 + k`mp_tac)
   \\ rpt strip_tac>>
@@ -8304,7 +8207,7 @@ Resume compile_correct[LocValue]:
     \\ Cases_on `j`
     \\ gvs[line_similar_def,line_ok_def,line_length_def,line_bytes_def] )
   \\ rpt strip_tac
-  \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`shift_interfer l mc_conf`,
+  \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`mc_conf`,
        `code2`,`labs`,
        `(asm jj (t1.pc + n2w (LENGTH (bytes':word8 list))) t1)`,`ms2`])
   \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
@@ -8315,14 +8218,14 @@ Resume compile_correct[LocValue]:
                  labSemTheory.upd_pc_def,labSemTheory.upd_reg_def,asm_inst_consts]
          \\ metis_tac[])
     \\ unabbrev_all_tac
-    \\ full_simp_tac(srw_ss())[shift_interfer_def,state_rel_def,asm_def,LET_DEF]
+    \\ full_simp_tac(srw_ss())[state_rel_def,asm_def,LET_DEF]
     \\ rev_full_simp_tac(srw_ss())[]
     \\ full_simp_tac(srw_ss())[asmSemTheory.upd_pc_def,asmSemTheory.assert_def,
            asmSemTheory.read_reg_def, dec_clock_def,labSemTheory.upd_pc_def,
            labSemTheory.assert_def,asm_def,
            jump_to_offset_def,inc_pc_def,asmSemTheory.upd_reg_def,
            labSemTheory.upd_reg_def]
-    \\ full_simp_tac(srw_ss())[interference_ok_def,shift_seq_def,read_reg_def]
+    \\ full_simp_tac(srw_ss())[shift_seq_def,read_reg_def]
     \\ rewrite_tac [GSYM word_add_n2w,GSYM word_sub_def,WORD_SUB_PLUS,
           WORD_ADD_SUB] \\ full_simp_tac(srw_ss())[get_pc_value_def]
     \\ full_simp_tac(srw_ss())[APPLY_UPDATE_THM] \\ srw_tac[][word_loc_val_def]
@@ -8330,8 +8233,7 @@ Resume compile_correct[LocValue]:
     >- (
       Cases_on `lab_lookup l1 l2 labs` \\ full_simp_tac(srw_ss())[]
       \\ imp_res_tac lab_lookup_IMP \\ srw_tac[][] )
-    >- (fs[share_mem_state_rel_def] >> share_mem_state_rel_tac)
-    >- fs[share_mem_domain_code_rel_def] )
+    >- (fs[share_mem_state_rel_def] >> share_mem_state_rel_tac) )
   \\ rpt strip_tac>>
   gvs[inc_pc_def,dec_clock_def,labSemTheory.upd_reg_def]>>
   irule_at Any EQ_TRANS>>
@@ -8503,38 +8405,26 @@ Resume compile_correct[CallFFI]:
    FIRST_X_ASSUM (Q.SPEC_THEN `s1.clock`mp_tac) \\ rpt strip_tac
    \\ fs[] \\ rveq \\ fs[]
    \\ Q.EXISTS_TAC `l'` \\ full_simp_tac(srw_ss())[ADD_ASSOC]
+   \\ `ALOOKUP mc_conf.mmio_info (get_ffi_index ffi_names (ExtCall s)) = NONE` by (
+     fs[state_rel_def]
+     \\ `get_ffi_index ffi_names (ExtCall s) < i` by
+        (qpat_x_assum `get_ffi_index mc_conf.ffi_names _ = _`
+           (fn th => rewrite_tac[GSYM th])
+         \\ irule ffi_name_NOT_Mapped
+         \\ simp[]
+         \\ first_assum ACCEPT_TAC)
+     \\ qpat_x_assum `!index. if _ then _ else _`
+          (qspec_then `get_ffi_index ffi_names (ExtCall s)` mp_tac)
+     \\ rw[])
    \\ once_rewrite_tac [targetSemTheory.evaluate_def]
-   \\ PURE_TOP_CASE_TAC >- (fs[shift_interfer_def])
-   \\ simp[]
-   \\ PURE_TOP_CASE_TAC >- (fs[shift_interfer_def])
-   \\ simp[]
-   \\ PURE_TOP_CASE_TAC >- (fs[shift_interfer_def])
-   \\ simp[]
-   \\ PURE_TOP_CASE_TAC >- (fs[shift_interfer_def])
-   \\ simp[]
-   \\ PURE_TOP_CASE_TAC >- (fs[shift_interfer_def])
-   \\ simp[]
-   >> ‘EL x'' (shift_interfer l' mc_conf).ffi_names = ExtCall s’
-     by gvs[shift_interfer_def]>>
-   first_assum (fn h => simp[h])
-   \\ rpt (PURE_TOP_CASE_TAC \\ simp[])>>
-   TRY (fs[shift_interfer_def,read_ffi_bytearrays_def,read_ffi_bytearray_def]>>
-        gvs[]>>NO_TAC)>>
-
-   fs[shift_interfer_def]>>
-   fs[state_rel_def]>>
-   drule mmio_pcs_min_index_is_SOME>>
-   strip_tac>>fs[]>>
-   last_x_assum $ qspec_then ‘x''’ assume_tac>>fs[]>>
-   Cases_on ‘x'' < i’>>fs[NOT_LESS]>>
-   drule find_index_LESS_LENGTH>>strip_tac>>fs[]>>
-   first_x_assum $ qspec_then ‘x''’ assume_tac>>gvs[])
+   \\ fs[read_ffi_bytearrays_def, read_ffi_bytearray_def]
+   \\ qpat_x_assum `get_ffi_index mc_conf.ffi_names _ = _` (fn th => fs[GSYM th]))
   (* FFI_return *)
   \\ full_simp_tac(srw_ss())[]
   \\ qmatch_assum_rename_tac
        `call_FFI s1.ffi (ExtCall s) x x' = FFI_return new_ffi new_bytes`
   \\ FIRST_X_ASSUM (Q.SPECL_THEN [
-       `shift_interfer l' mc_conf with
+       `mc_conf with
         ffi_interfer := shift_seq 1 mc_conf.ffi_interfer`,
        `code2`,`labs`,
        `t1 with <| pc := p + n2w (pos_val new_pc 0 (code2:sec list)) ;
@@ -8545,49 +8435,23 @@ Resume compile_correct[CallFFI]:
   \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1 (
     (conj_tac
       >- (
-        sg `oracle_tie (shift_interfer l' mc_conf) ms2 s1`
+        sg `oracle_tie mc_conf ms2 s1`
         >- (
-          irule oracle_tie_shift_interfer
-          \\ qexists_tac `ms1`
-          \\ conj_tac
-          >- (gen_tac
-              \\ qpat_x_assum `!k. _ /\ _ /\ _ /\ _` (qspec_then `k` strip_assume_tac)
-              \\ first_assum ACCEPT_TAC)
-          \\ first_assum ACCEPT_TAC
+          irule oracle_tie_find_next
+          \\ qpat_assum `oracle_tie _ _ _` (irule_at Any)
+          \\ metis_tac[]
         )
-        \\ `(shift_interfer l' mc_conf).ffi_interfer = mc_conf.ffi_interfer` by
-             simp[shift_interfer_def]
-        \\ sg `next_interference (shift_interfer l' mc_conf) s1.ffi ms2 =
+        \\ sg `next_interference mc_conf s1.ffi ms2 =
             SOME (FfiApp (get_ffi_index mc_conf.ffi_names (ExtCall s)) new_bytes ms2
                     (mc_conf.ffi_interfer 0
                        (get_ffi_index mc_conf.ffi_names (ExtCall s),new_bytes,ms2)),
-                  shift_interfer l' mc_conf with
+                  mc_conf with
                     ffi_interfer := shift_seq 1 mc_conf.ffi_interfer, new_ffi)`
         >- (
-          qpat_x_assum `(shift_interfer l' mc_conf).ffi_interfer = mc_conf.ffi_interfer`
-            (fn th => rewrite_tac[GSYM th])
-          \\ irule next_interference_ExtCall
-          \\ full_simp_tac(srw_ss())[shift_interfer_def,state_rel_def,
+          irule next_interference_ExtCall
+          \\ full_simp_tac(srw_ss())[state_rel_def,
                read_ffi_bytearrays_def,read_ffi_bytearray_def]
-          \\ rpt conj_tac
-          >- (
-            qpat_x_assum `mc_conf.target.get_pc ms2 = _` (fn th => rewrite_tac[GSYM th])
-            \\ first_assum ACCEPT_TAC
-          )
-          >- (
-            qpat_x_assum `mc_conf.target.get_pc ms2 = _` (fn th => rewrite_tac[GSYM th])
-            \\ first_assum ACCEPT_TAC
-          )
-          >- (
-            disj1_tac
-            \\ qpat_x_assum `mc_conf.target.get_pc ms2 = _` (fn th => rewrite_tac[GSYM th])
-            \\ qpat_x_assum `mc_conf.prog_addresses = _` (fn th => rewrite_tac[GSYM th])
-            \\ first_assum ACCEPT_TAC
-          )
-          >- (
-            qpat_x_assum `mc_conf.target.get_pc ms2 = _` (fn th => rewrite_tac[GSYM th])
-            \\ first_assum ACCEPT_TAC
-          )
+          \\ conj_tac
           >- (
             `get_ffi_index ffi_names (ExtCall s) < i` by
                (qpat_x_assum `get_ffi_index mc_conf.ffi_names _ = _`
@@ -8599,37 +8463,32 @@ Resume compile_correct[CallFFI]:
                  (qspec_then `get_ffi_index ffi_names (ExtCall s)` mp_tac)
             \\ rw[]
           )
-          >- (
-            qexists_tac `x` \\ qexists_tac `x'` \\ qexists_tac `s`
-            \\ full_simp_tac(srw_ss())[]
-            \\ rev_full_simp_tac(srw_ss())[]
-          )
+          \\ qexists_tac `x` \\ qexists_tac `x'`
+          \\ full_simp_tac(srw_ss())[]
+          \\ rev_full_simp_tac(srw_ss())[]
         )
         >- (
           irule oracle_tie_ffi_next
-          \\ qpat_assum `next_interference (shift_interfer l' mc_conf) _ _ = _`
+          \\ qpat_assum `next_interference mc_conf _ _ = _`
                (irule_at Any)
           \\ simp[]
           \\ first_assum ACCEPT_TAC
         )
       )
      \\ rpt strip_tac
-     THEN1 (full_simp_tac(srw_ss())[encoder_correct_def,shift_interfer_def]
+     THEN1 (full_simp_tac(srw_ss())[encoder_correct_def]
             \\ metis_tac [])
      >- (
        unabbrev_all_tac
        \\ imp_res_tac bytes_in_mem_asm_write_bytearray
-       \\ full_simp_tac(srw_ss())[state_rel_def,shift_interfer_def,
+       \\ full_simp_tac(srw_ss())[state_rel_def,
               asm_def,jump_to_offset_def,
               asmSemTheory.upd_pc_def] \\ rev_full_simp_tac(srw_ss())[]
        \\ rewrite_tac [GSYM word_add_n2w,GSYM word_sub_def,WORD_SUB_PLUS,
              WORD_ADD_SUB] \\ full_simp_tac(srw_ss())[get_pc_value_def]
        \\ full_simp_tac bool_ss [GSYM word_add_n2w,GSYM word_sub_def,WORD_SUB_PLUS,
              WORD_ADD_SUB] \\ full_simp_tac(srw_ss())[get_pc_value_def]
-       \\ `interference_ok (shift_seq l' mc_conf.next_interfer)
-             (mc_conf.target.proj t1.mem_domain)` by
-                (full_simp_tac(srw_ss())[interference_ok_def,shift_seq_def]
-                 \\ NO_TAC) \\ full_simp_tac(srw_ss())[]
+       \\ full_simp_tac(srw_ss())[]
        \\ `p + n2w (pos_val new_pc 0 code2) = t1.regs s1.link_reg` by
         (Q.PAT_X_ASSUM `!r. word_loc_val p labs (s1.regs r) = SOME (t1.regs r)`
             (Q.SPEC_THEN `s1.link_reg`mp_tac)
@@ -8784,7 +8643,7 @@ Resume compile_correct[CallFFI]:
   \\ Q.LIST_EXISTS_TAC [`ms2'`] \\ full_simp_tac(srw_ss())[]
   \\ fs[]
   \\ simp_tac std_ss [Once evaluate_def]
-  \\ full_simp_tac(srw_ss())[shift_interfer_def]
+  \\ full_simp_tac(srw_ss())[]
   \\ full_simp_tac(srw_ss())[AC ADD_COMM ADD_ASSOC,AC MULT_COMM MULT_ASSOC]
   \\ rev_full_simp_tac(srw_ss())[LET_DEF]
   \\ rewrite_tac[read_ffi_bytearrays_def, read_ffi_bytearray_def]
@@ -8873,7 +8732,6 @@ Resume compile_correct[Install]:
     \\ Q.PAT_X_ASSUM `xx = s1.ptr2_reg` (ASSUME_TAC o GSYM)
     \\ full_simp_tac(srw_ss())[word_loc_val_def])
   \\ rfs[]
-  \\ qmatch_asmsub_abbrev_tac`evaluate mc_conf2 s1.ffi _ ms2`
   \\ fs[asm_def,Abbr`jj`,jump_to_offset_def,upd_pc_def,FORALL_AND_THM]
   \\ sg `(mc_conf.target.get_reg ms2 mc_conf.ptr_reg = t1.regs mc_conf.ptr_reg) /\
       (mc_conf.target.get_reg ms2 mc_conf.len_reg = t1.regs mc_conf.len_reg) /\
@@ -8901,11 +8759,11 @@ Resume compile_correct[Install]:
                     pc := t1.regs s1.link_reg |>)
       (mc_conf.install_interfer 0 (bytes,ms2))`
   >- (
-    qspecl_then [`mc_conf`,`mc_conf2`,`ms1`,`s1`,`ms2`,`l''`,`t1`,`bytes`] mp_tac
+    qspecl_then [`mc_conf`,`mc_conf`,`ms1`,`s1`,`ms2`,`l''`,`t1`,`bytes`] mp_tac
        oracle_tie_install_residues
     \\ impl_tac
     >- (
-      fs[Abbr`mc_conf2`,shift_interfer_def]
+      fs[]
       \\ rpt conj_tac
       >- (disj1_tac \\ fs[state_rel_def])
       \\ fs[state_rel_def]
@@ -8966,7 +8824,7 @@ Resume compile_correct[Install]:
   \\ split_pair_case_tac \\ fs[]
   \\ strip_tac
   \\ first_x_assum(qspecl_then
-      [`mc_conf2 with install_interfer := shift_seq 1 mc_conf.install_interfer`,
+      [`mc_conf with install_interfer := shift_seq 1 mc_conf.install_interfer`,
        `code2 ++ sec_list`,
        `new_cfg.labels`,`t2`,`ms12`]mp_tac)
   \\ impl_tac
@@ -8975,24 +8833,24 @@ Resume compile_correct[Install]:
      `n2w (LENGTH bytes) = lenw` by
        (qpat_x_assum `w2n lenw = _` (fn th => rewrite_tac[GSYM th]) \\ simp[]) \\
      conj_tac >- (
-       sg `oracle_tie mc_conf2 ms2 s1`
+       sg `oracle_tie mc_conf ms2 s1`
        >- (
-         qspecl_then [`mc_conf`,`mc_conf2`,`ms1`,`s1`,`ms2`,`l''`] mp_tac
+         qspecl_then [`mc_conf`,`mc_conf`,`ms1`,`s1`,`ms2`,`l''`] mp_tac
            oracle_tie_shift_gen
          \\ impl_tac
          >- (rpt conj_tac
              >- first_assum ACCEPT_TAC
              >- first_assum ACCEPT_TAC
-             \\ simp[Abbr`mc_conf2`,shift_interfer_def])
+             \\ simp[])
          \\ disch_then ACCEPT_TAC
        )
-       \\ sg `next_interference mc_conf2 s1.ffi ms2 =
-              SOME (InstallApp bytes ms2 (mc_conf2.install_interfer 0 (bytes,ms2)),
-                    mc_conf2 with install_interfer := shift_seq 1 mc_conf2.install_interfer,
+       \\ sg `next_interference mc_conf s1.ffi ms2 =
+              SOME (InstallApp bytes ms2 (mc_conf.install_interfer 0 (bytes,ms2)),
+                    mc_conf with install_interfer := shift_seq 1 mc_conf.install_interfer,
                     s1.ffi)`
        >- (
          irule next_interference_install
-         \\ simp[Abbr`mc_conf2`,shift_interfer_def]
+         \\ simp[]
          \\ conj_tac
          >- (fs[state_rel_def]
              \\ qpat_x_assum `p + -n2w (2 * ffi_offset) = _`
@@ -9004,19 +8862,14 @@ Resume compile_correct[Install]:
          \\ disj1_tac \\ fs[state_rel_def]
        )
        >- (
-         `mc_conf2.install_interfer = mc_conf.install_interfer` by
-            simp[Abbr`mc_conf2`,shift_interfer_def]
-         \\ qpat_x_assum `next_interference mc_conf2 _ _ = _` mp_tac
-         \\ qpat_x_assum `mc_conf2.install_interfer = _` $ rewrite_tac o single
-         \\ strip_tac
-         \\ simp[Abbr`ms12`]
+         simp[Abbr`ms12`]
          \\ irule oracle_tie_install_next
-         \\ qpat_assum `next_interference mc_conf2 _ _ = _` (irule_at Any)
+         \\ qpat_assum `next_interference mc_conf _ _ = _` (irule_at Any)
          \\ simp[]
          \\ first_assum ACCEPT_TAC
        )
      )
-     \\ fs[Abbr`mc_conf2`,shift_interfer_def,ELIM_UNCURRY]
+     \\ fs[ELIM_UNCURRY]
      \\ pop_assum $ assume_tac o GSYM
      \\ fs[state_rel_def,Abbr`t2`,Abbr`ms12`]
      \\ reverse $ rfs[no_install_or_no_share_mem_def]
@@ -9099,7 +8952,6 @@ Resume compile_correct[Install]:
     \\ conj_tac >- (
       fs[prog_to_bytes_APPEND,EVEN_ADD]>>
       metis_tac[all_enc_ok_prog_to_bytes_EVEN])
-    \\ conj_tac >- ( fs[interference_ok_def,shift_seq_def] )
     \\ conj_asm2_tac >- (
       `EVERY sec_labels_ok (s1.code++new_code)` by
         (fs[good_code_def]>>
@@ -9294,9 +9146,9 @@ Resume compile_correct[Install]:
          (qspec_then `s1.clock+k` assume_tac)
     \\ qmatch_asmsub_rename_tac`s1.clock + k + k0`
     \\ qexists_tac`k + k0` \\ fs[]
-    \\ simp[Abbr`mc_conf2`,Abbr`ms12`]
+    \\ simp[Abbr`ms12`]
     \\ simp[Once evaluate_def]
-    \\ fs[shift_interfer_def]
+    \\ fs[]
     \\ IF_CASES_TAC >- (
       fs[state_rel_def]
     )
@@ -9360,7 +9212,7 @@ Resume compile_correct[Halt]:
   \\ FIRST_X_ASSUM (Q.SPEC_THEN `s1.clock`mp_tac) \\ srw_tac[][]
   \\ Q.EXISTS_TAC `l'` \\ full_simp_tac(srw_ss())[]
   \\ once_rewrite_tac [evaluate_def] \\ full_simp_tac(srw_ss())[]
-  \\ full_simp_tac(srw_ss())[shift_interfer_def]
+  \\ full_simp_tac(srw_ss())[]
   \\ `mc_conf.target.get_pc ms2 = mc_conf.halt_pc` by
    (full_simp_tac(srw_ss())
       [encoder_correct_def,target_ok_def,target_state_rel_def]
