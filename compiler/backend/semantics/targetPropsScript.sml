@@ -82,16 +82,36 @@ Datatype:
   interference_app =
       FfiApp num (word8 list) 'state 'state
     | InstallApp (word8 list) 'state 'state
+    | MallocApp 'state 'state
+    | FreeApp 'state 'state
 End
 
 Definition is_ffi_app_def[simp]:
   (is_ffi_app (FfiApp index new_bytes ms_pre ms_post) = T) ∧
-  (is_ffi_app (InstallApp new_bytes ms_pre ms_post) = F)
+  (is_ffi_app (InstallApp new_bytes ms_pre ms_post) = F) ∧
+  (is_ffi_app (MallocApp ms_pre ms_post) = F) ∧
+  (is_ffi_app (FreeApp ms_pre ms_post) = F)
+End
+
+Definition is_install_app_def[simp]:
+  (is_install_app (FfiApp index new_bytes ms_pre ms_post) = F) ∧
+  (is_install_app (InstallApp new_bytes ms_pre ms_post) = T) ∧
+  (is_install_app (MallocApp ms_pre ms_post) = F) ∧
+  (is_install_app (FreeApp ms_pre ms_post) = F)
+End
+
+Definition is_mf_app_def[simp]:
+  (is_mf_app (FfiApp index new_bytes ms_pre ms_post) = F) ∧
+  (is_mf_app (InstallApp new_bytes ms_pre ms_post) = F) ∧
+  (is_mf_app (MallocApp ms_pre ms_post) = T) ∧
+  (is_mf_app (FreeApp ms_pre ms_post) = T)
 End
 
 Definition app_post_def[simp]:
   (app_post (FfiApp index new_bytes ms_pre ms_post) = ms_post) ∧
-  (app_post (InstallApp new_bytes ms_pre ms_post) = ms_post)
+  (app_post (InstallApp new_bytes ms_pre ms_post) = ms_post) ∧
+  (app_post (MallocApp ms_pre ms_post) = ms_post) ∧
+  (app_post (FreeApp ms_pre ms_post) = ms_post)
 End
 
 (* clocked clone of evaluate that stops at the first interference
@@ -101,13 +121,13 @@ Definition find_next_interference_def:
   find_next_interference (mc:('b,'a,'c) machine_config) (ffi:'ffi ffi_state) k (ms:'a) =
     if k = 0n then NONE
     else
-      if (mc.target.get_pc ms) IN (mc.prog_addresses DIFF (set mc.ffi_entry_pcs)) then
+      if (mc.target.get_pc ms) IN (mem_addresses mc DIFF (set mc.ffi_entry_pcs)) then
         if encoded_bytes_in_mem
             mc.target.config (mc.target.get_pc ms)
-            (mc.target.get_byte ms) mc.prog_addresses then
+            (mc.target.get_byte ms) (mem_addresses mc) then
           let ms1 = mc.target.next ms in
             if EVERY mc.target.state_ok [ms;ms1] ∧
-               (∀x. x ∉ mc.prog_addresses ⇒
+               (∀x. x ∉ mem_addresses mc ⇒
                    mc.target.get_byte ms1 x =
                    mc.target.get_byte ms x)
             then
@@ -123,6 +143,28 @@ Definition find_next_interference_def:
               SOME (InstallApp bytes ms ms1,
                     mc with install_interfer := new_oracle, ffi)
           | _ => NONE)
+      else if mc.target.get_pc ms = mc.malloc_pc then
+        (let sz = w2n (mc.target.get_reg ms mc.ptr_reg) in
+         let a = FST (mc.malloc_oracle 0) in
+         let ok = malloc_ok mc.malloc_arena (malloc_domain mc.malloc_state) a sz in
+         let (ms1,new_oracle) =
+           apply_oracle mc.malloc_interfer ((if ok then a else 0w),ms) in
+           SOME (MallocApp ms ms1,
+                 mc with <|
+                   malloc_interfer := new_oracle ;
+                   malloc_oracle := shift_seq 1 mc.malloc_oracle ;
+                   malloc_state := if ok then (a,sz) INSERT mc.malloc_state
+                                   else mc.malloc_state |>, ffi))
+      else if mc.target.get_pc ms = mc.free_pc then
+        (let a = mc.target.get_reg ms mc.ptr_reg in
+         case some n. (a,n) ∈ mc.malloc_state of
+         | NONE => NONE
+         | SOME n =>
+           let (ms1,new_oracle) = apply_oracle mc.free_interfer ms in
+             SOME (FreeApp ms ms1,
+                   mc with <|
+                     free_interfer := new_oracle ;
+                     malloc_state := mc.malloc_state DELETE (a,n) |>, ffi))
       else
         case find_index (mc.target.get_pc ms) mc.ffi_entry_pcs 0 of
         | NONE => NONE
@@ -263,7 +305,7 @@ End
 
 Definition target_cc_regs_def:
   target_cc_regs mc ffi ms k r =
-    case interference_pos (λapp. ¬is_ffi_app app) mc ffi ms k of
+    case interference_pos is_install_app mc ffi ms k of
     | NONE => NONE
     | SOME n =>
       (case interference_app_seq mc ffi ms n of
@@ -276,9 +318,35 @@ Definition target_cc_regs_def:
        | _ => NONE)
 End
 
+Definition target_mf_regs_def:
+  target_mf_regs mc ffi ms k r =
+    case interference_pos is_mf_app mc ffi ms k of
+    | NONE => NONE
+    | SOME n =>
+      (case interference_app_seq mc ffi ms n of
+       | SOME (app, mc', ffi') =>
+           (if ¬is_mf_app app ∨ MEM r mc.callee_saved_regs ∨
+               ¬(r < mc.target.config.reg_count) ∨
+               MEM r mc.target.config.avoid_regs
+            then NONE
+            else SOME (mc.target.get_reg (app_post app) r))
+       | _ => NONE)
+End
+
+Definition target_mf_fp_regs_def:
+  target_mf_fp_regs mc ffi ms k (i:num) =
+    case interference_pos is_mf_app mc ffi ms k of
+    | NONE => (0w:word64)
+    | SOME n =>
+      (case interference_app_seq mc ffi ms n of
+       | SOME (app, mc', ffi') =>
+           if is_mf_app app then mc.target.get_fp_reg (app_post app) i else 0w
+       | _ => 0w)
+End
+
 Definition target_cc_fp_regs_def:
   target_cc_fp_regs mc ffi ms k (i:num) =
-    case interference_pos (λapp. ¬is_ffi_app app) mc ffi ms k of
+    case interference_pos is_install_app mc ffi ms k of
     | NONE => (0w:word64)
     | SOME n =>
       (case interference_app_seq mc ffi ms n of
@@ -349,7 +417,7 @@ Proof
   \\ once_rewrite_tac [find_next_interference_def]
   \\ simp[apply_oracle_def]
   \\ rpt (TOP_CASE_TAC \\ simp[])
-  \\ rw[] \\ res_tac \\ simp[]
+  \\ rw[] \\ gvs[UNCURRY] \\ res_tac \\ simp[]
 QED
 
 Theorem next_interference_const:
@@ -523,24 +591,29 @@ Theorem constructed_oracles_ffi_step:
   target_io_fp_regs mc ffi ms (SUC k) i =
     target_io_fp_regs mc' ffi' ms_post k i ∧
   target_cc_regs mc ffi ms k r = target_cc_regs mc' ffi' ms_post k r ∧
-  target_cc_fp_regs mc ffi ms k i = target_cc_fp_regs mc' ffi' ms_post k i
+  target_cc_fp_regs mc ffi ms k i = target_cc_fp_regs mc' ffi' ms_post k i ∧
+  target_mf_regs mc ffi ms k r = target_mf_regs mc' ffi' ms_post k r ∧
+  target_mf_fp_regs mc ffi ms k i = target_mf_fp_regs mc' ffi' ms_post k i
 Proof
   strip_tac
   \\ imp_res_tac next_interference_const
+  \\ ‘∀k. interference_pos is_mf_app mc ffi ms k =
+          OPTION_MAP SUC (interference_pos is_mf_app mc' ffi' ms_post k)’
+       by (drule interference_pos_tail_miss \\ simp[])
   \\ ‘interference_pos is_ffi_app mc ffi ms 0 = SOME 0’
        by (drule interference_pos_head \\ simp[])
   \\ ‘∀k. interference_pos is_ffi_app mc ffi ms (SUC k) =
           OPTION_MAP SUC (interference_pos is_ffi_app mc' ffi' ms_post k)’
        by (drule interference_pos_tail_hit \\ simp[])
-  \\ ‘∀k. interference_pos (λapp. ¬is_ffi_app app) mc ffi ms k =
+  \\ ‘∀k. interference_pos is_install_app mc ffi ms k =
           OPTION_MAP SUC
-            (interference_pos (λapp. ¬is_ffi_app app) mc' ffi' ms_post k)’
+            (interference_pos is_install_app mc' ffi' ms_post k)’
        by (drule interference_pos_tail_miss \\ simp[])
   \\ ‘∀n. interference_app_seq mc ffi ms (SUC n) =
           interference_app_seq mc' ffi' ms_post n’
        by (drule interference_app_seq_tail \\ simp[])
   \\ rw[target_io_regs_def, target_io_fp_regs_def, target_cc_regs_def,
-        target_cc_fp_regs_def]
+        target_cc_fp_regs_def, target_mf_regs_def, target_mf_fp_regs_def]
   \\ simp[Once interference_app_seq_def]
   \\ rpt (CASE_TAC \\ gvs[])
 QED
@@ -559,15 +632,20 @@ Theorem constructed_oracles_cc_step:
     target_cc_fp_regs mc' ffi' ms_post k i ∧
   target_io_regs mc ffi ms k name r =
     target_io_regs mc' ffi' ms_post k name r ∧
-  target_io_fp_regs mc ffi ms k i = target_io_fp_regs mc' ffi' ms_post k i
+  target_io_fp_regs mc ffi ms k i = target_io_fp_regs mc' ffi' ms_post k i ∧
+  target_mf_regs mc ffi ms k r = target_mf_regs mc' ffi' ms_post k r ∧
+  target_mf_fp_regs mc ffi ms k i = target_mf_fp_regs mc' ffi' ms_post k i
 Proof
   strip_tac
   \\ imp_res_tac next_interference_const
-  \\ ‘interference_pos (λapp. ¬is_ffi_app app) mc ffi ms 0 = SOME 0’
+  \\ ‘∀k. interference_pos is_mf_app mc ffi ms k =
+          OPTION_MAP SUC (interference_pos is_mf_app mc' ffi' ms_post k)’
+       by (drule interference_pos_tail_miss \\ simp[])
+  \\ ‘interference_pos is_install_app mc ffi ms 0 = SOME 0’
        by (drule interference_pos_head \\ simp[])
-  \\ ‘∀k. interference_pos (λapp. ¬is_ffi_app app) mc ffi ms (SUC k) =
+  \\ ‘∀k. interference_pos is_install_app mc ffi ms (SUC k) =
           OPTION_MAP SUC
-            (interference_pos (λapp. ¬is_ffi_app app) mc' ffi' ms_post k)’
+            (interference_pos is_install_app mc' ffi' ms_post k)’
        by (drule interference_pos_tail_hit \\ simp[])
   \\ ‘∀k. interference_pos is_ffi_app mc ffi ms k =
           OPTION_MAP SUC (interference_pos is_ffi_app mc' ffi' ms_post k)’
@@ -576,7 +654,50 @@ Proof
           interference_app_seq mc' ffi' ms_post n’
        by (drule interference_app_seq_tail \\ simp[])
   \\ rw[target_io_regs_def, target_io_fp_regs_def, target_cc_regs_def,
-        target_cc_fp_regs_def]
+        target_cc_fp_regs_def, target_mf_regs_def, target_mf_fp_regs_def]
+  \\ simp[Once interference_app_seq_def]
+  \\ rpt (CASE_TAC \\ gvs[])
+QED
+
+Theorem constructed_oracles_mf_step:
+  next_interference mc ffi ms = SOME (app, mc', ffi') ∧ is_mf_app app ⇒
+  target_mf_regs mc ffi ms 0 r =
+    (if MEM r mc.callee_saved_regs ∨
+        ¬(r < mc.target.config.reg_count) ∨
+        MEM r mc.target.config.avoid_regs
+     then NONE else SOME (mc.target.get_reg (app_post app) r)) ∧
+  target_mf_fp_regs mc ffi ms 0 i = mc.target.get_fp_reg (app_post app) i ∧
+  target_mf_regs mc ffi ms (SUC k) r =
+    target_mf_regs mc' ffi' (app_post app) k r ∧
+  target_mf_fp_regs mc ffi ms (SUC k) i =
+    target_mf_fp_regs mc' ffi' (app_post app) k i ∧
+  target_io_regs mc ffi ms k name r =
+    target_io_regs mc' ffi' (app_post app) k name r ∧
+  target_io_fp_regs mc ffi ms k i =
+    target_io_fp_regs mc' ffi' (app_post app) k i ∧
+  target_cc_regs mc ffi ms k r = target_cc_regs mc' ffi' (app_post app) k r ∧
+  target_cc_fp_regs mc ffi ms k i =
+    target_cc_fp_regs mc' ffi' (app_post app) k i
+Proof
+  strip_tac
+  \\ imp_res_tac next_interference_const
+  \\ ‘interference_pos is_mf_app mc ffi ms 0 = SOME 0’
+       by (drule interference_pos_head \\ simp[])
+  \\ ‘∀k. interference_pos is_mf_app mc ffi ms (SUC k) =
+          OPTION_MAP SUC (interference_pos is_mf_app mc' ffi' (app_post app) k)’
+       by (drule interference_pos_tail_hit \\ simp[])
+  \\ ‘∀k. interference_pos is_ffi_app mc ffi ms k =
+          OPTION_MAP SUC (interference_pos is_ffi_app mc' ffi' (app_post app) k)’
+       by (drule interference_pos_tail_miss \\ Cases_on ‘app’ \\ gvs[])
+  \\ ‘∀k. interference_pos is_install_app mc ffi ms k =
+          OPTION_MAP SUC
+            (interference_pos is_install_app mc' ffi' (app_post app) k)’
+       by (drule interference_pos_tail_miss \\ Cases_on ‘app’ \\ gvs[])
+  \\ ‘∀n. interference_app_seq mc ffi ms (SUC n) =
+          interference_app_seq mc' ffi' (app_post app) n’
+       by (drule interference_app_seq_tail \\ simp[])
+  \\ rw[target_io_regs_def, target_io_fp_regs_def, target_cc_regs_def,
+        target_cc_fp_regs_def, target_mf_regs_def, target_mf_fp_regs_def]
   \\ simp[Once interference_app_seq_def]
   \\ rpt (CASE_TAC \\ gvs[])
 QED
@@ -599,7 +720,9 @@ Theorem constructed_oracles_EQ:
   target_io_regs mc1 ffi1 ms1 = target_io_regs mc2 ffi2 ms2 ∧
   target_io_fp_regs mc1 ffi1 ms1 = target_io_fp_regs mc2 ffi2 ms2 ∧
   target_cc_regs mc1 ffi1 ms1 = target_cc_regs mc2 ffi2 ms2 ∧
-  target_cc_fp_regs mc1 ffi1 ms1 = target_cc_fp_regs mc2 ffi2 ms2
+  target_cc_fp_regs mc1 ffi1 ms1 = target_cc_fp_regs mc2 ffi2 ms2 ∧
+  target_mf_regs mc1 ffi1 ms1 = target_mf_regs mc2 ffi2 ms2 ∧
+  target_mf_fp_regs mc1 ffi1 ms1 = target_mf_fp_regs mc2 ffi2 ms2
 Proof
   strip_tac
   \\ ‘∀n. interference_app_seq mc1 ffi1 ms1 n =
@@ -612,7 +735,8 @@ Proof
             interference_pos P mc2 ffi2 ms2 k’
        by (rw[interference_pos_def] \\ AP_TERM_TAC \\ simp[FUN_EQ_THM])
   \\ rw[FUN_EQ_THM, target_io_regs_def, target_io_fp_regs_def,
-        target_cc_regs_def, target_cc_fp_regs_def]
+        target_cc_regs_def, target_cc_fp_regs_def, target_mf_regs_def,
+        target_mf_fp_regs_def]
   \\ rpt (CASE_TAC \\ gvs[])
 QED
 
@@ -628,10 +752,18 @@ Proof
   rw[target_cc_regs_def] \\ rpt (CASE_TAC \\ gvs[])
 QED
 
+Theorem target_mf_regs_callee_saved:
+  MEM r mc.callee_saved_regs ⇒ target_mf_regs mc ffi ms k r = NONE
+Proof
+  rw[target_mf_regs_def] \\ rpt (CASE_TAC \\ gvs[])
+QED
+
 Theorem next_interference_ExtCall:
-  mc.target.get_pc ms ∉ mc.prog_addresses DIFF set mc.ffi_entry_pcs ∧
+  mc.target.get_pc ms ∉ mem_addresses mc DIFF set mc.ffi_entry_pcs ∧
   mc.target.get_pc ms ≠ mc.halt_pc ∧
   mc.target.get_pc ms ≠ mc.install_pc ∧
+  mc.target.get_pc ms ≠ mc.malloc_pc ∧
+  mc.target.get_pc ms ≠ mc.free_pc ∧
   find_index (mc.target.get_pc ms) mc.ffi_entry_pcs 0 = SOME index ∧
   EL index mc.ffi_names = ExtCall name ∧
   ALOOKUP mc.mmio_info index = NONE ∧
@@ -649,7 +781,7 @@ Proof
 QED
 
 Theorem next_interference_install:
-  mc.target.get_pc ms ∉ mc.prog_addresses DIFF set mc.ffi_entry_pcs ∧
+  mc.target.get_pc ms ∉ mem_addresses mc DIFF set mc.ffi_entry_pcs ∧
   mc.target.get_pc ms ≠ mc.halt_pc ∧
   mc.target.get_pc ms = mc.install_pc ∧
   read_ffi_bytearray mc mc.ptr_reg mc.len_reg ms = SOME bytes ⇒
@@ -664,10 +796,56 @@ Proof
   \\ simp[Once find_next_interference_def, apply_oracle_def]
 QED
 
-Theorem next_interference_MappedRead:
-  mc.target.get_pc ms ∉ mc.prog_addresses DIFF set mc.ffi_entry_pcs ∧
+Theorem next_interference_malloc:
+  mc.target.get_pc ms ∉ mem_addresses mc DIFF set mc.ffi_entry_pcs ∧
   mc.target.get_pc ms ≠ mc.halt_pc ∧
   mc.target.get_pc ms ≠ mc.install_pc ∧
+  mc.target.get_pc ms = mc.malloc_pc ∧
+  mc.malloc_oracle 0 = (a,c) ∧
+  sz = w2n (mc.target.get_reg ms mc.ptr_reg) ∧
+  ok = malloc_ok mc.malloc_arena (malloc_domain mc.malloc_state) a sz ⇒
+  next_interference mc ffi ms =
+    SOME (MallocApp ms (mc.malloc_interfer 0 ((if ok then a else 0w),ms)),
+          mc with <|
+            malloc_interfer := shift_seq 1 mc.malloc_interfer ;
+            malloc_oracle := shift_seq 1 mc.malloc_oracle ;
+            malloc_state := if ok then (a,sz) INSERT mc.malloc_state
+                            else mc.malloc_state |>,
+          ffi)
+Proof
+  rw[]
+  \\ irule next_interference_intro
+  \\ qexists_tac ‘1’
+  \\ simp[Once find_next_interference_def, apply_oracle_def]
+QED
+
+Theorem next_interference_free:
+  mc.target.get_pc ms ∉ mem_addresses mc DIFF set mc.ffi_entry_pcs ∧
+  mc.target.get_pc ms ≠ mc.halt_pc ∧
+  mc.target.get_pc ms ≠ mc.install_pc ∧
+  mc.target.get_pc ms ≠ mc.malloc_pc ∧
+  mc.target.get_pc ms = mc.free_pc ∧
+  (some n. (mc.target.get_reg ms mc.ptr_reg,n) ∈ mc.malloc_state) = SOME n ⇒
+  next_interference mc ffi ms =
+    SOME (FreeApp ms (mc.free_interfer 0 ms),
+          mc with <|
+            free_interfer := shift_seq 1 mc.free_interfer ;
+            malloc_state :=
+              mc.malloc_state DELETE (mc.target.get_reg ms mc.ptr_reg,n) |>,
+          ffi)
+Proof
+  rw[]
+  \\ irule next_interference_intro
+  \\ qexists_tac ‘1’
+  \\ simp[Once find_next_interference_def, apply_oracle_def]
+QED
+
+Theorem next_interference_MappedRead:
+  mc.target.get_pc ms ∉ mem_addresses mc DIFF set mc.ffi_entry_pcs ∧
+  mc.target.get_pc ms ≠ mc.halt_pc ∧
+  mc.target.get_pc ms ≠ mc.install_pc ∧
+  mc.target.get_pc ms ≠ mc.malloc_pc ∧
+  mc.target.get_pc ms ≠ mc.free_pc ∧
   find_index (mc.target.get_pc ms) mc.ffi_entry_pcs 0 = SOME index ∧
   EL index mc.ffi_names = SharedMem MappedRead ∧
   ALOOKUP mc.mmio_info index = SOME (nb,Addr r off,reg,pc') ∧
@@ -692,9 +870,11 @@ Proof
 QED
 
 Theorem next_interference_MappedWrite:
-  mc.target.get_pc ms ∉ mc.prog_addresses DIFF set mc.ffi_entry_pcs ∧
+  mc.target.get_pc ms ∉ mem_addresses mc DIFF set mc.ffi_entry_pcs ∧
   mc.target.get_pc ms ≠ mc.halt_pc ∧
   mc.target.get_pc ms ≠ mc.install_pc ∧
+  mc.target.get_pc ms ≠ mc.malloc_pc ∧
+  mc.target.get_pc ms ≠ mc.free_pc ∧
   find_index (mc.target.get_pc ms) mc.ffi_entry_pcs 0 = SOME index ∧
   EL index mc.ffi_names = SharedMem MappedWrite ∧
   ALOOKUP mc.mmio_info index = SOME (nb,Addr r off,reg,pc') ∧
@@ -722,9 +902,11 @@ Proof
 QED
 
 Theorem next_interference_SharedMem:
-  mc.target.get_pc ms ∉ mc.prog_addresses DIFF set mc.ffi_entry_pcs ∧
+  mc.target.get_pc ms ∉ mem_addresses mc DIFF set mc.ffi_entry_pcs ∧
   mc.target.get_pc ms ≠ mc.halt_pc ∧
   mc.target.get_pc ms ≠ mc.install_pc ∧
+  mc.target.get_pc ms ≠ mc.malloc_pc ∧
+  mc.target.get_pc ms ≠ mc.free_pc ∧
   find_index (mc.target.get_pc ms) mc.ffi_entry_pcs 0 = SOME index ∧
   EL index mc.ffi_names = SharedMem op ∧
   ALOOKUP mc.mmio_info index = SOME (nb,Addr r off,reg,pc') ∧
@@ -762,9 +944,9 @@ QED
 
 Theorem evaluate_EQ_evaluate_lemma:
   !n ms1 c.
-      c.target.get_pc ms1 IN (c.prog_addresses DIFF (set c.ffi_entry_pcs)) /\
+      c.target.get_pc ms1 IN (mem_addresses c DIFF (set c.ffi_entry_pcs)) /\
       c.target.state_ok ms1 /\
-      (c.prog_addresses = dm) ∧
+      (mem_addresses c = dm) ∧
       (!s ms. target_state_rel c.target s ms ==> c.target.state_ok ms) /\
       asserts n (\k s. c.target.next s) ms1
         (\ms'. c.target.state_ok ms' /\
@@ -779,7 +961,7 @@ Theorem evaluate_EQ_evaluate_lemma:
         c.target.get_pc ms1 = init_pc + n2w (k * (2 ** c.target.config.code_alignment)) /\
         k * (2 ** c.target.config.code_alignment) < LENGTH (c.target.config.encode i) /\
         bytes_in_memory init_pc (c.target.config.encode i)
-          (c.target.get_byte ms1) (c.prog_addresses DIFF set c.ffi_entry_pcs)) ==>
+          (c.target.get_byte ms1) (mem_addresses c DIFF set c.ffi_entry_pcs)) ==>
       ?ms2.
         !k. (evaluate c io (k + (n + 1)) ms1 = evaluate c io k ms2) /\
             (find_next_interference c io (k + (n + 1)) ms1 =
@@ -790,7 +972,7 @@ Proof
   \\ rpt strip_tac
   \\ fs[asserts_def, Once asserts2_def]
   \\ `encoded_bytes_in_mem c.target.config (c.target.get_pc ms1)
-        (c.target.get_byte ms1) c.prog_addresses` by (
+        (c.target.get_byte ms1) (mem_addresses c)` by (
     simp[encoded_bytes_in_mem_def]
     \\ qexistsl [`i`, `k`] \\ simp[]
     \\ qmatch_goalsub_abbrev_tac `DROP m ls`
@@ -808,7 +990,7 @@ Proof
   >- (
     `all_pcs (LENGTH (c.target.config.encode i)) init_pc
        c.target.config.code_alignment ⊆
-     c.prog_addresses DIFF set c.ffi_entry_pcs`
+     mem_addresses c DIFF set c.ffi_entry_pcs`
       by metis_tac[bytes_in_memory_all_pcs]
     \\ conj_tac >- fs[SUBSET_DEF]
     \\ conj_tac >- simp[]
@@ -843,7 +1025,7 @@ QED
 Theorem asm_step_IMP_evaluate_step_find_next:
   !c s1 ms1 io i.
       encoder_correct c.target /\
-      (c.prog_addresses = s1.mem_domain) /\
+      (mem_addresses c = s1.mem_domain) /\
       ffi_entry_pcs_disjoint c s1 (LENGTH $ c.target.config.encode i) /\
       asm_step c.target.config s1 i
         (asm i (s1.pc + n2w (LENGTH (c.target.config.encode i))) s1) /\
@@ -934,7 +1116,7 @@ QED
 Theorem asm_step_IMP_evaluate_step:
   !c s1 ms1 io i.
       encoder_correct c.target /\
-      (c.prog_addresses = s1.mem_domain) /\
+      (mem_addresses c = s1.mem_domain) /\
       ffi_entry_pcs_disjoint c s1 (LENGTH $ c.target.config.encode i) /\
       asm_step c.target.config s1 i
         (asm i (s1.pc + n2w (LENGTH (c.target.config.encode i))) s1) /\
@@ -982,7 +1164,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   simp[Once evaluate_def] >>
   IF_CASES_TAC >> full_simp_tac(srw_ss())[] >>
-  qabbrev_tac `pc_cond = (mc_conf.target.get_pc ms ∈ mc_conf.prog_addresses ∧
+  qabbrev_tac `pc_cond = (mc_conf.target.get_pc ms ∈ mem_addresses mc_conf ∧
                           (¬MEM (mc_conf.target.get_pc ms) mc_conf.ffi_entry_pcs))` >>
   IF_CASES_TAC >> fs[apply_oracle_def] >- (
   IF_CASES_TAC >> fs[] >>
@@ -1094,10 +1276,10 @@ Proof
   \\ metis_tac [machine_sem_unique]
 QED
 
-Theorem read_ffi_bytearray_IMP_SUBSET_prog_addresses:
+Theorem read_ffi_bytearray_IMP_SUBSET_mem_addresses:
    (read_ffi_bytearray mc a l ms = SOME bytes) ==>
     all_words (mc.target.get_reg ms a) (LENGTH bytes) SUBSET
-      mc.prog_addresses
+      mem_addresses mc
 Proof
   fs [targetSemTheory.read_ffi_bytearray_def]
   \\ qspec_tac (`mc.target.get_reg ms a`,`x`)
@@ -1187,12 +1369,13 @@ Theorem ffi_interfer_ok_post_ffi_asm:
   index < LENGTH mc_conf.ffi_names ∧
   mmio_pcs_min_index mc_conf.ffi_names = SOME i ∧
   index < i ∧
-  mc_conf.prog_addresses = t1.mem_domain ∧
-  read_ffi_bytearrays mc_conf ms2 = (SOME bytes, SOME bytes2) ∧
+  mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain ∧
+  read_ffi_bytearrays (mc_conf with malloc_state := mst) ms2 =
+    (SOME bytes, SOME bytes2) ∧
   LENGTH new_bytes = LENGTH bytes2 ∧
   (EL index mc_conf.ffi_names = ExtCall «» ⇒ new_bytes = bytes2) ∧
   target_state_rel mc_conf.target
-    (t1 with pc := -n2w ((3 + index) * ffi_offset) + pc) ms2 ∧
+    (t1 with pc := -n2w ((5 + index) * ffi_offset) + pc) ms2 ∧
   aligned mc_conf.target.config.code_alignment
     (t1.regs (case mc_conf.target.config.link_reg of NONE => 0 | SOME n => n))
   ⇒
@@ -1203,7 +1386,7 @@ Theorem ffi_interfer_ok_post_ffi_asm:
 Proof
   rw[ffi_interfer_ok_def]
   \\ first_x_assum (qspecl_then
-       [‘ms2’,‘k’,‘index’,‘new_bytes’,‘t1’,‘bytes’,‘bytes2’,‘i’] mp_tac)
+       [‘ms2’,‘k’,‘index’,‘new_bytes’,‘t1’,‘bytes’,‘bytes2’,‘i’,‘mst’] mp_tac)
   \\ simp[]
   \\ strip_tac
   \\ gvs[target_state_rel_def, post_ffi_asm_def]
@@ -1212,8 +1395,9 @@ QED
 
 Theorem install_interfer_ok_post_install_asm:
   install_interfer_ok pc cbspace mc_conf ∧
-  mc_conf.prog_addresses = t1.mem_domain ∧
-  read_ffi_bytearray mc_conf mc_conf.ptr_reg mc_conf.len_reg ms2 = SOME bytes ∧
+  mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain ∧
+  read_ffi_bytearray (mc_conf with malloc_state := mst)
+    mc_conf.ptr_reg mc_conf.len_reg ms2 = SOME bytes ∧
   LENGTH bytes ≤ cbspace ∧
   target_state_rel mc_conf.target
     (t1 with pc := -n2w (2 * ffi_offset) + pc) ms2 ∧
@@ -1225,7 +1409,7 @@ Theorem install_interfer_ok_post_install_asm:
     (mc_conf.install_interfer k (bytes,ms2))
 Proof
   rw[install_interfer_ok_def]
-  \\ first_x_assum (qspecl_then [‘ms2’,‘t1’,‘k’,‘bytes’] mp_tac)
+  \\ first_x_assum (qspecl_then [‘ms2’,‘t1’,‘k’,‘bytes’,‘mst’] mp_tac)
   \\ simp[]
   \\ strip_tac
   \\ gvs[target_state_rel_def, post_install_asm_def, post_ffi_asm_def]

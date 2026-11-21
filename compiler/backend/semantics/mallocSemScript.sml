@@ -162,3 +162,52 @@ Theorem malloc_inv_EMPTY[simp]:
 Proof
   rw[malloc_inv_def,DISJOINT_DEF]
 QED
+
+(* labLang memory domains are kept either at word granularity (all
+   addresses aligned) or at byte granularity (closed under byte_align).
+   Malloc and Free extend and shrink the domain at the same granularity. *)
+Definition malloc_extent_def:
+  malloc_extent (dom:'a word set) (span:'a word set) =
+    if (∀x. x ∈ dom ⇒ byte_aligned x) then span
+    else { b | byte_align b ∈ span }
+End
+
+Theorem malloc_extent_all_aligned:
+  (∀x. x ∈ dom ⇒ byte_aligned x) ⇒ malloc_extent dom span = span
+Proof
+  rw[malloc_extent_def]
+QED
+
+Theorem malloc_extent_INTER_byte_aligned:
+  malloc_extent dom span ∩ byte_aligned = span ∩ byte_aligned
+Proof
+  rw[malloc_extent_def,EXTENSION,IN_DEF]
+  \\ metis_tac[byte_aligned_def,byte_align_def,aligned_def]
+QED
+
+Theorem malloc_extent_UNION_INTER_byte_aligned:
+  good_dimindex (:'a) ∧ malloc_ok arena dom (a:'a word) n ⇒
+  (dom ∪ malloc_extent dom (malloc_span a n)) ∩ byte_aligned =
+  dom ∩ byte_aligned ∪ malloc_extent (dom ∩ byte_aligned) (malloc_span a n)
+Proof
+  strip_tac
+  \\ `malloc_extent (dom ∩ byte_aligned) (malloc_span a n) = malloc_span a n`
+       by (irule malloc_extent_all_aligned \\ rw[IN_DEF])
+  \\ `malloc_extent dom (malloc_span a n) ∩ byte_aligned =
+      malloc_span a n ∩ byte_aligned`
+       by simp[malloc_extent_INTER_byte_aligned]
+  \\ `∀x. x ∈ malloc_span a n ⇒ byte_aligned x`
+       by metis_tac[malloc_span_byte_aligned,malloc_ok_def]
+  \\ fs[EXTENSION] \\ metis_tac[IN_DEF]
+QED
+
+Theorem malloc_extent_DIFF_INTER_byte_aligned:
+  (dom DIFF malloc_extent dom span) ∩ byte_aligned =
+  dom ∩ byte_aligned DIFF malloc_extent (dom ∩ byte_aligned) span
+Proof
+  `malloc_extent (dom ∩ byte_aligned) span = span`
+    by (irule malloc_extent_all_aligned \\ rw[IN_DEF])
+  \\ `malloc_extent dom span ∩ byte_aligned = span ∩ byte_aligned`
+    by simp[malloc_extent_INTER_byte_aligned]
+  \\ fs[EXTENSION] \\ metis_tac[IN_DEF]
+QED

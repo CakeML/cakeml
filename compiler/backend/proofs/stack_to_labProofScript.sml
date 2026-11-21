@@ -2826,6 +2826,11 @@ Resume flatten_correct[Malloc]:
      t1.mem_domain = s.mdomain ∧ t1.mem = s.memory ∧
      t1.malloc_state = s.malloc_state ∧ t1.link_reg ≠ t1.ptr_reg` by
       fs[state_rel_def] >>
+    `∀sp. malloc_extent s.mdomain sp = sp` by
+      (rw[] >> irule mallocSemTheory.malloc_extent_all_aligned >>
+       fs[state_rel_def] >> rw[] >> res_tac >>
+       fs[alignmentTheory.byte_aligned_def,alignmentTheory.aligned_w2n] >>
+       gvs[good_dimindex_def]) >>
     qexists_tac `2` >>
     simp[Once labSemTheory.evaluate_def,asm_fetch_def,lab_to_loc_def,get_pc_value_def] >>
     simp[Once labSemTheory.evaluate_def,asm_fetch_def,upd_reg_def,dec_clock_def,
@@ -2853,6 +2858,11 @@ Resume flatten_correct[Free]:
     `t1.malloc_state = s.malloc_state ∧ t1.mem_domain = s.mdomain ∧
      t1.link_reg ≠ t1.ptr_reg` by
       fs[state_rel_def] >>
+    `∀sp. malloc_extent s.mdomain sp = sp` by
+      (rw[] >> irule mallocSemTheory.malloc_extent_all_aligned >>
+       fs[state_rel_def] >> rw[] >> res_tac >>
+       fs[alignmentTheory.byte_aligned_def,alignmentTheory.aligned_w2n] >>
+       gvs[good_dimindex_def]) >>
     qexists_tac `2` >>
     simp[Once labSemTheory.evaluate_def,asm_fetch_def,lab_to_loc_def,get_pc_value_def] >>
     simp[Once labSemTheory.evaluate_def,asm_fetch_def,upd_reg_def,dec_clock_def,

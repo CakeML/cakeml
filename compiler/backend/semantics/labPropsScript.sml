@@ -177,7 +177,22 @@ Theorem update_simps[simp]:
     ((labSem$inc_pc s).regs = s.regs) ∧
     ((labSem$inc_pc s).fp_regs = s.fp_regs) ∧
     ((labSem$inc_pc s).pc = s.pc + 1) ∧
-    ((labSem$inc_pc s).ffi = s.ffi)
+    ((labSem$inc_pc s).ffi = s.ffi) ∧
+    ((labSem$upd_pc x s).mf_regs = s.mf_regs) ∧
+    ((labSem$upd_pc x s).mf_fp_regs = s.mf_fp_regs) ∧
+    ((labSem$upd_pc x s).malloc_oracle = s.malloc_oracle) ∧
+    ((labSem$upd_pc x s).malloc_state = s.malloc_state) ∧
+    ((labSem$upd_pc x s).malloc_arena = s.malloc_arena) ∧
+    ((labSem$dec_clock s).mf_regs = s.mf_regs) ∧
+    ((labSem$dec_clock s).mf_fp_regs = s.mf_fp_regs) ∧
+    ((labSem$dec_clock s).malloc_oracle = s.malloc_oracle) ∧
+    ((labSem$dec_clock s).malloc_state = s.malloc_state) ∧
+    ((labSem$dec_clock s).malloc_arena = s.malloc_arena) ∧
+    ((labSem$inc_pc s).mf_regs = s.mf_regs) ∧
+    ((labSem$inc_pc s).mf_fp_regs = s.mf_fp_regs) ∧
+    ((labSem$inc_pc s).malloc_oracle = s.malloc_oracle) ∧
+    ((labSem$inc_pc s).malloc_state = s.malloc_state) ∧
+    ((labSem$inc_pc s).malloc_arena = s.malloc_arena)
 Proof
   EVAL_TAC
 QED
@@ -201,7 +216,12 @@ Theorem binop_upd_consts[simp]:
    (labSem$binop_upd a b c d x).compile_oracle = x.compile_oracle ∧
    (labSem$binop_upd a b c d x).code_buffer = x.code_buffer ∧
    (labSem$binop_upd a b c d x).pc = x.pc ∧
-   (labSem$binop_upd a b c d x).ffi = x.ffi
+   (labSem$binop_upd a b c d x).ffi = x.ffi ∧
+   (labSem$binop_upd a b c d x).mf_regs = x.mf_regs ∧
+   (labSem$binop_upd a b c d x).mf_fp_regs = x.mf_fp_regs ∧
+   (labSem$binop_upd a b c d x).malloc_oracle = x.malloc_oracle ∧
+   (labSem$binop_upd a b c d x).malloc_state = x.malloc_state ∧
+   (labSem$binop_upd a b c d x).malloc_arena = x.malloc_arena
 Proof
   Cases_on`b`>>EVAL_TAC
 QED
@@ -225,7 +245,12 @@ Theorem arith_upd_consts[simp]:
    (labSem$arith_upd a x).compile_oracle = x.compile_oracle ∧
    (labSem$arith_upd a x).code_buffer = x.code_buffer ∧
    (labSem$arith_upd a x).pc = x.pc ∧
-   (labSem$arith_upd a x).ffi = x.ffi
+   (labSem$arith_upd a x).ffi = x.ffi ∧
+   (labSem$arith_upd a x).mf_regs = x.mf_regs ∧
+   (labSem$arith_upd a x).mf_fp_regs = x.mf_fp_regs ∧
+   (labSem$arith_upd a x).malloc_oracle = x.malloc_oracle ∧
+   (labSem$arith_upd a x).malloc_state = x.malloc_state ∧
+   (labSem$arith_upd a x).malloc_arena = x.malloc_arena
 Proof
   Cases_on`a` >> EVAL_TAC >>
   every_case_tac >> EVAL_TAC >> rw[]
@@ -250,7 +275,12 @@ Theorem fp_upd_consts[simp]:
    (labSem$fp_upd f x).io_regs = x.io_regs ∧
    (labSem$fp_upd f x).io_fp_regs = x.io_fp_regs ∧
    (labSem$fp_upd f x).pc = x.pc ∧
-   (labSem$fp_upd f x).ffi = x.ffi
+   (labSem$fp_upd f x).ffi = x.ffi ∧
+   (labSem$fp_upd f x).mf_regs = x.mf_regs ∧
+   (labSem$fp_upd f x).mf_fp_regs = x.mf_fp_regs ∧
+   (labSem$fp_upd f x).malloc_oracle = x.malloc_oracle ∧
+   (labSem$fp_upd f x).malloc_state = x.malloc_state ∧
+   (labSem$fp_upd f x).malloc_arena = x.malloc_arena
 Proof
   Cases_on`f` >> EVAL_TAC >>
   every_case_tac >> EVAL_TAC >> rw[]
@@ -864,10 +894,10 @@ Proof
   \\ rveq \\ fs[]
   >~ [`malloc_ok`]
   >- (
-    drule_all malloc_span_UNION_INTER_byte_aligned \\ strip_tac
+    drule_all malloc_extent_UNION_INTER_byte_aligned \\ strip_tac
     \\ gvs[malloc_ok_INTER_byte_aligned])
   >~ [`malloc_ok`] >- gvs[malloc_ok_INTER_byte_aligned]
-  >~ [`_ DELETE _`] >- gvs[DIFF_INTER]
+  >~ [`_ DELETE _`] >- gvs[malloc_extent_DIFF_INTER_byte_aligned]
   \\ pairarg_tac \\ fs[] \\ rfs[]
 QED
 

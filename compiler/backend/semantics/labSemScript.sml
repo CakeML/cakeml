@@ -624,7 +624,7 @@ Definition evaluate_def:
                        ; clock := s.clock - 1 |> in
                 if malloc_ok s.malloc_arena s.mem_domain a (w2n sz) then
                   evaluate (s1 with <|
-                              mem_domain := s.mem_domain ∪ span
+                              mem_domain := s.mem_domain ∪ malloc_extent s.mem_domain span
                             ; mem := (λx. if x ∈ span then Word (c x) else s.mem x)
                             ; malloc_state := (a,w2n sz) INSERT s.malloc_state
                             ; regs := (s.ptr_reg =+ Word a) regs |>)
@@ -637,7 +637,8 @@ Definition evaluate_def:
            (case ((some n. (a,n) ∈ s.malloc_state), loc_to_pc n1 n2 s.code) of
             | (SOME n, SOME new_pc) =>
                 evaluate (s with <|
-                            mem_domain := s.mem_domain DIFF malloc_span a n
+                            mem_domain := s.mem_domain DIFF
+                                            malloc_extent s.mem_domain (malloc_span a n)
                           ; malloc_state := s.malloc_state DELETE (a,n)
                           ; mf_regs := shift_seq 1 s.mf_regs
                           ; mf_fp_regs := shift_seq 1 s.mf_fp_regs
