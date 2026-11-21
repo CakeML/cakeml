@@ -85,6 +85,8 @@ local val comp_quotation = `
     | FFI i r1 r2 r3 r4 r5 => FFI i (find_name f r1) (find_name f r2) (find_name f r3)
                                     (find_name f r4) (find_name f r5)
     | JumpLower r1 r2 dest => JumpLower (find_name f r1) (find_name f r2) dest
+    | Malloc r1 r2 => Malloc (find_name f r1) (find_name f r2)
+    | Free r1 r2 => Free (find_name f r1) (find_name f r2)
     | p => p`
 in
 val comp_def = Define comp_quotation

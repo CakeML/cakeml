@@ -1228,6 +1228,8 @@ Definition stack_prog_to_display_def:
                             num_to_hex_mlstring m;
                             «]»])] ∧
    stack_prog_to_display (SUC k) ns (Halt n) = item_with_num «halt» n  ∧
+   stack_prog_to_display (SUC k) ns (Malloc n1 n2) = item_with_nums «malloc» [n1; n2] ∧
+   stack_prog_to_display (SUC k) ns (Free n1 n2) = item_with_nums «free» [n1; n2] ∧
   (stack_prog_to_display_list k ns [] = []) ∧
   (stack_prog_to_display_list k ns (x::xs) =
     case k of 0 => []
@@ -1268,6 +1270,8 @@ Definition lab_asm_to_display_def:
     | CallFFI name => Item NONE «call_FFI» [string_imp name]
     | Install => empty_item «install»
     | Halt => empty_item «halt»
+    | Malloc => empty_item «malloc»
+    | Free => empty_item «free»
 End
 
 Definition lab_line_to_display_def:

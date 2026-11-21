@@ -3,7 +3,7 @@
 *)
 Theory labSem
 Ancestors
-  labLang wordSem alignment[qualified] targetSem[qualified]
+  labLang wordSem mallocSem alignment[qualified] targetSem[qualified]
 Libs
   preamble
 
@@ -30,6 +30,13 @@ Datatype:
                      counter is shared with ExtCall) *)
      ; io_fp_regs : num (* seq number *) -> num (* FP register *) -> word64
      ; cc_fp_regs : num -> num -> word64
+                  (* oracles: havoc on registers / FP registers at each
+                     Malloc or Free call *)
+     ; mf_regs    : num -> num -> 'a word option
+     ; mf_fp_regs : num -> num -> word64
+     ; malloc_oracle : num -> 'a word # ('a word -> 'a word)
+     ; malloc_state : ('a word # num) set
+     ; malloc_arena : 'a word set
      ; code       : labLang$prog
      ; compile    : 'c -> labLang$prog -> (word8 list # 'c) option
      ; compile_oracle : num -> 'c # labLang$prog
@@ -390,6 +397,11 @@ Theorem asm_inst_consts:
    ((asm_inst i s).io_fp_regs = s.io_fp_regs) ∧
    ((asm_inst i s).cc_regs = s.cc_regs) ∧
    ((asm_inst i s).cc_fp_regs = s.cc_fp_regs) ∧
+   ((asm_inst i s).mf_regs = s.mf_regs) ∧
+   ((asm_inst i s).mf_fp_regs = s.mf_fp_regs) ∧
+   ((asm_inst i s).malloc_oracle = s.malloc_oracle) ∧
+   ((asm_inst i s).malloc_state = s.malloc_state) ∧
+   ((asm_inst i s).malloc_arena = s.malloc_arena) ∧
    ((asm_inst i s).ptr_reg = s.ptr_reg) ∧
    ((asm_inst i s).len_reg = s.len_reg) ∧
    ((asm_inst i s).ptr2_reg = s.ptr2_reg) ∧
@@ -594,6 +606,47 @@ Definition evaluate_def:
                  | _ => (Error, s))
                  | _ => (Error, s))
         | _ => (Error, s))
+    | SOME (LabAsm Malloc _ _ _) =>
+       (case (s.regs s.ptr_reg, s.regs s.link_reg) of
+        | (Word sz, Loc n1 n2) =>
+           (case loc_to_pc n1 n2 s.code of
+            | NONE => (Error,s)
+            | SOME new_pc =>
+              let (a,c) = s.malloc_oracle 0 in
+              let span = malloc_span a (w2n sz) in
+              let regs = (λr. get_reg_value (s.mf_regs 0 r) (s.regs r) Word) in
+              let s1 = s with <|
+                         malloc_oracle := shift_seq 1 s.malloc_oracle
+                       ; mf_regs := shift_seq 1 s.mf_regs
+                       ; mf_fp_regs := shift_seq 1 s.mf_fp_regs
+                       ; fp_regs := (λn. s.mf_fp_regs 0 n)
+                       ; pc := new_pc
+                       ; clock := s.clock - 1 |> in
+                if malloc_ok s.malloc_arena s.mem_domain a (w2n sz) then
+                  evaluate (s1 with <|
+                              mem_domain := s.mem_domain ∪ span
+                            ; mem := (λx. if x ∈ span then Word (c x) else s.mem x)
+                            ; malloc_state := (a,w2n sz) INSERT s.malloc_state
+                            ; regs := (s.ptr_reg =+ Word a) regs |>)
+                else
+                  evaluate (s1 with regs := (s.ptr_reg =+ Word 0w) regs))
+        | _ => (Error,s))
+    | SOME (LabAsm Free _ _ _) =>
+       (case (s.regs s.ptr_reg, s.regs s.link_reg) of
+        | (Word a, Loc n1 n2) =>
+           (case ((some n. (a,n) ∈ s.malloc_state), loc_to_pc n1 n2 s.code) of
+            | (SOME n, SOME new_pc) =>
+                evaluate (s with <|
+                            mem_domain := s.mem_domain DIFF malloc_span a n
+                          ; malloc_state := s.malloc_state DELETE (a,n)
+                          ; mf_regs := shift_seq 1 s.mf_regs
+                          ; mf_fp_regs := shift_seq 1 s.mf_fp_regs
+                          ; regs := (λr. get_reg_value (s.mf_regs 0 r) (s.regs r) Word)
+                          ; fp_regs := (λn. s.mf_fp_regs 0 n)
+                          ; pc := new_pc
+                          ; clock := s.clock - 1 |>)
+            | _ => (Error,s))
+        | _ => (Error,s))
     | SOME (LabAsm (CallFFI ffi_index) _ _ _) =>
        (case (s.regs s.len_reg,s.regs s.ptr_reg,
               s.regs s.len2_reg,s.regs s.ptr2_reg,s.regs s.link_reg) of

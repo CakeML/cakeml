@@ -62,6 +62,8 @@ Datatype:
        | StackSetSize num       (* used by implementation of raise *)
        | BitmapLoad num num     (* load word from read-only region *)
        | Halt num
+       | Malloc num num         (* reg with size in and address out, ret_addr *)
+       | Free num num           (* reg with address, ret_addr *)
 End
 
 Overload While = “λcmp r ri c. Loop (If cmp r ri c (Break 0))”

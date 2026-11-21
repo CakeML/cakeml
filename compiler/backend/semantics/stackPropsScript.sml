@@ -1126,6 +1126,8 @@ Definition reg_bound_def:
   (reg_bound (Install ptr len cptr dptr dptr_end ret) k ⇔
     ptr < k ∧ len < k ∧ cptr < k ∧ dptr < k ∧ dptr_end < k ∧ ret < k) ∧
   (reg_bound (ShMemOp op r (Addr a _)) k ⇔ r < k ∧ a < k) ∧
+  (reg_bound (Malloc ptr ret) k ⇔ ptr < k ∧ ret < k) ∧
+  (reg_bound (Free ptr ret) k ⇔ ptr < k ∧ ret < k) ∧
   (reg_bound (DataBufferWrite r1 r2) k ⇔
     r1 < k ∧ r2 < k) ∧
   (reg_bound (BitmapLoad r v) k <=> r < k /\ v < k) /\
@@ -1161,6 +1163,10 @@ Definition call_args_def:
           (case x2 of SOME (y,_,_) => call_args y ptr len ptr2 len2 ret | NONE => T))) /\
   (call_args (Install ptr' len' ptr2' _ _ ret') ptr len ptr2 len2 ret <=>
      ptr' = ptr /\ len' = len /\ ptr2' = ptr2 /\ ret' = ret) /\
+  (call_args (Malloc ptr' ret') ptr len ptr2 len2 ret <=>
+     ptr' = ptr /\ ret' = ret) /\
+  (call_args (Free ptr' ret') ptr len ptr2 len2 ret <=>
+     ptr' = ptr /\ ret' = ret) /\
   (call_args _ ptr len ptr2 len2 ret <=> T)
 End
 

@@ -25,6 +25,8 @@ Definition lab_inst_def:
   (lab_inst w (LocValue r _) = Loc r w) /\
   (lab_inst w (Halt) = Jump w) /\
   (lab_inst w (Install) = Jump w) /\
+  (lab_inst w (Malloc) = Jump w) /\
+  (lab_inst w (Free) = Jump w) /\
   (lab_inst w (CallFFI n) = Jump w)
 End
 
@@ -106,7 +108,11 @@ End
 
 Definition get_jump_offset_def:
   (get_jump_offset (CallFFI s) ffis labs pos =
-     -&(pos + (3 + get_ffi_index ffis (ExtCall s)) * ffi_offset)) /\
+     -&(pos + (5 + get_ffi_index ffis (ExtCall s)) * ffi_offset)) /\
+  (get_jump_offset Free ffis labs pos =
+     -&(pos + 4 * ffi_offset)) /\
+  (get_jump_offset Malloc ffis labs pos =
+     -&(pos + 3 * ffi_offset)) /\
   (get_jump_offset Install ffis labs pos =
      -&(pos + 2 * ffi_offset)) /\
   (get_jump_offset Halt ffis labs pos =
@@ -169,6 +175,10 @@ Definition line_ok_light_def:
   (line_ok_light c (LabAsm Halt w bytes l) <=>
      asm_ok (Jump w) c) /\
   (line_ok_light c (LabAsm Install w bytes l) <=>
+     asm_ok (Jump w) c) /\
+  (line_ok_light c (LabAsm Malloc w bytes l) <=>
+     asm_ok (Jump w) c) /\
+  (line_ok_light c (LabAsm Free w bytes l) <=>
      asm_ok (Jump w) c) /\
   (line_ok_light c (LabAsm (CallFFI index) w bytes l) <=>
      asm_ok (Jump w) c) /\

@@ -106,6 +106,14 @@ local val flatten_quotation = `
       (List [LabAsm (LocValue ret (Lab n m)) 0 [] 0;
       LabAsm Install 0 [] 0;
       Label n m 0],F,m+1)
+    | Malloc _ ret =>
+      (List [LabAsm (LocValue ret (Lab n m)) 0 [] 0;
+      LabAsm Malloc 0 [] 0;
+      Label n m 0],F,m+1)
+    | Free _ ret =>
+      (List [LabAsm (LocValue ret (Lab n m)) 0 [] 0;
+      LabAsm Free 0 [] 0;
+      Label n m 0],F,m+1)
     | ShMemOp op r ad => (List [Asm (ShareMem op r ad) [] 0],F,m)
     | _  => (List [],F,m)`
 in

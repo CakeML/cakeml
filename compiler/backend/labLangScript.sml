@@ -29,6 +29,8 @@ Datatype:
                | CallFFI mlstring
                | Install
                | Halt
+               | Malloc
+               | Free
 End
 
 Datatype:

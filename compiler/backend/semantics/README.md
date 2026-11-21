@@ -54,6 +54,14 @@ Properties about labLang and its semantics
 [labSemScript.sml](labSemScript.sml):
 The formal semantics of labLang
 
+[mallocSemScript.sml](mallocSemScript.sml):
+Definitions shared by the semantics of Malloc and Free in stackLang,
+labLang and the target machine semantics.
+
+Malloc draws an address from an oracle and succeeds only if the
+allocated span of words is word-aligned, does not wrap around, lies
+inside a fixed arena and does not overlap the current memory domain.
+
 [stackPropsScript.sml](stackPropsScript.sml):
 Properties about stackLang and its semantics
 
