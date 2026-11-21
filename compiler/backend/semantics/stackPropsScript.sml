@@ -5,7 +5,7 @@ Theory stackProps
 Libs
   preamble
 Ancestors
-  stackSem stack_names backendProps
+  stackSem stack_names backendProps mallocSem
 
 
 Theorem case_eq_thms =
@@ -28,6 +28,9 @@ Theorem set_store_const[simp]:
    (set_store x y z).gc_fun = z.gc_fun ∧
    (set_store x y z).memory = z.memory ∧
    (set_store x y z).mdomain = z.mdomain ∧
+   (set_store x y z).malloc_arena = z.malloc_arena ∧
+   (set_store x y z).malloc_state = z.malloc_state ∧
+   (set_store x y z).malloc_oracle = z.malloc_oracle ∧
    (set_store x y z).sh_mdomain = z.sh_mdomain ∧
    (set_store x y z).bitmaps = z.bitmaps ∧
    (set_store x y z).data_buffer = z.data_buffer ∧
@@ -60,6 +63,9 @@ Theorem set_var_const[simp]:
    (set_var x y z).gc_fun = z.gc_fun ∧
    (set_var x y z).memory = z.memory ∧
    (set_var x y z).mdomain = z.mdomain ∧
+   (set_var x y z).malloc_arena = z.malloc_arena ∧
+   (set_var x y z).malloc_state = z.malloc_state ∧
+   (set_var x y z).malloc_oracle = z.malloc_oracle ∧
    (set_var x y z).sh_mdomain = z.sh_mdomain ∧
    (set_var x y z).bitmaps = z.bitmaps ∧
    (set_var x y z).compile = z.compile ∧
@@ -97,6 +103,9 @@ Theorem set_fp_var_const[local,simp]:
    (set_fp_var x y z).be = z.be ∧
    (set_fp_var x y z).gc_fun = z.gc_fun ∧
    (set_fp_var x y z).mdomain = z.mdomain ∧
+   (set_fp_var x y z).malloc_arena = z.malloc_arena ∧
+   (set_fp_var x y z).malloc_state = z.malloc_state ∧
+   (set_fp_var x y z).malloc_oracle = z.malloc_oracle ∧
    (set_fp_var x y z).sh_mdomain = z.sh_mdomain ∧
    (set_fp_var x y z).bitmaps = z.bitmaps ∧
    (set_fp_var x y z).compile = z.compile ∧
@@ -151,6 +160,9 @@ Theorem empty_env_const[simp]:
    (empty_env z).be = z.be ∧
    (empty_env z).gc_fun = z.gc_fun ∧
    (empty_env z).mdomain = z.mdomain ∧
+   (empty_env z).malloc_arena = z.malloc_arena ∧
+   (empty_env z).malloc_state = z.malloc_state ∧
+   (empty_env z).malloc_oracle = z.malloc_oracle ∧
    (empty_env z).sh_mdomain = z.sh_mdomain ∧
    (empty_env z).bitmaps = z.bitmaps ∧
    (empty_env z).data_buffer = z.data_buffer ∧
@@ -177,6 +189,8 @@ Theorem alloc_const:
     t.be = s.be ∧
     t.gc_fun = s.gc_fun ∧
     t.mdomain = s.mdomain ∧
+    t.malloc_arena = s.malloc_arena ∧
+    t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
@@ -198,6 +212,8 @@ Theorem store_const_sem_const:
     t.be = s.be ∧
     t.gc_fun = s.gc_fun ∧
     t.mdomain = s.mdomain ∧
+    t.malloc_arena = s.malloc_arena ∧
+    t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
@@ -331,6 +347,8 @@ Theorem inst_const:
     t.be = s.be ∧
     t.gc_fun = s.gc_fun ∧
     t.mdomain = s.mdomain ∧
+    t.malloc_arena = s.malloc_arena ∧
+    t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
@@ -363,6 +381,9 @@ Theorem dec_clock_const[simp]:
    (dec_clock z).gc_fun = z.gc_fun ∧
    (dec_clock z).memory = z.memory ∧
    (dec_clock z).mdomain = z.mdomain ∧
+   (dec_clock z).malloc_arena = z.malloc_arena ∧
+   (dec_clock z).malloc_state = z.malloc_state ∧
+   (dec_clock z).malloc_oracle = z.malloc_oracle ∧
    (dec_clock z).sh_mdomain = z.sh_mdomain ∧
    (dec_clock z).bitmaps = z.bitmaps ∧
    (dec_clock z).stack_space = z.stack_space ∧
@@ -383,6 +404,8 @@ Theorem sh_mem_op_const[simp]:
     t.be = s.be ∧
     t.gc_fun = s.gc_fun ∧
     t.mdomain = s.mdomain ∧
+    t.malloc_arena = s.malloc_arena ∧
+    t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
@@ -405,7 +428,7 @@ Theorem evaluate_consts:
       s1.use_stack = s.use_stack /\
       s1.be = s.be /\
       s1.gc_fun = s.gc_fun /\
-      s1.mdomain = s.mdomain /\
+      s1.malloc_arena = s.malloc_arena /\
       s1.sh_mdomain = s.sh_mdomain /\
       s1.compile = s.compile
 Proof
@@ -416,6 +439,38 @@ Proof
   gvs[AllCaseEqs(),UNCURRY_EQ] >>
   map_every imp_res_tac [alloc_const,inst_const,store_const_sem_const,sh_mem_op_const] >>
   fs[]
+QED
+
+(* The memory domain only changes by successful Malloc and Free calls *)
+Theorem evaluate_malloc_free_steps:
+   !c s r s1.
+      evaluate (c,s) = (r,s1) ==>
+      RTC (malloc_free_step s.malloc_arena)
+        (s.mdomain,s.malloc_state) (s1.mdomain,s1.malloc_state)
+Proof
+  recInduct evaluate_ind >>
+  rpt conj_tac >>
+  simp[evaluate_def] >>
+  rpt strip_tac >>
+  gvs[AllCaseEqs(),UNCURRY_EQ] >>
+  map_every imp_res_tac [alloc_const,inst_const,store_const_sem_const,sh_mem_op_const,evaluate_consts] >>
+  fs[] >>
+  imp_res_tac some_malloc_state >>
+  metis_tac[RTC_RTC,RTC_SINGLE,malloc_free_step_rules]
+QED
+
+Theorem evaluate_malloc_inv:
+   !c s r s1.
+      evaluate (c,s) = (r,s1) /\
+      malloc_inv s.malloc_arena s.mdomain s.malloc_state ==>
+      malloc_inv s1.malloc_arena s1.mdomain s1.malloc_state /\
+      s1.mdomain DIFF s1.malloc_arena = s.mdomain DIFF s.malloc_arena
+Proof
+  rpt gen_tac >> strip_tac >>
+  imp_res_tac evaluate_consts >>
+  imp_res_tac evaluate_malloc_free_steps >>
+  imp_res_tac RTC_malloc_free_step_inv >>
+  gvs[]
 QED
 
 Theorem evaluate_code_bitmaps:

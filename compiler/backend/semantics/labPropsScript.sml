@@ -3,7 +3,7 @@
 *)
 Theory labProps
 Ancestors
-  ffi wordSem labSem lab_to_target semanticsProps
+  ffi wordSem labSem lab_to_target semanticsProps mallocSem
 Libs
   preamble
 
@@ -303,6 +303,11 @@ Proof
   every_case_tac >> fs[] >> rfs[] >>
   rpt var_eq_tac >> fs[] >>
   fs[IS_PREFIX_APPEND]
+  >~ [`malloc_ok`]
+  >- (
+    Cases_on `s1.malloc_oracle 0` \\ gvs[]
+    \\ qpat_x_assum `(if _ then _ else _) = _` mp_tac
+    \\ IF_CASES_TAC \\ rw[] \\ res_tac \\ fs[])
   \\ Cases_on `s1.compile_oracle 0` \\ fs []
   \\ fs[case_eq_thms] \\ rveq \\ fs []
   \\ first_x_assum match_mp_tac
@@ -324,7 +329,9 @@ Proof
   gvs[asm_fetch_def] >>
   gvs[inc_pc_def,dec_clock_def,asm_inst_consts,upd_pc_def,get_pc_value_def,get_ret_Loc_def,upd_reg_def]
   >~ [`s.compile_oracle`]
-  >-(pairarg_tac >> fs[case_eq_thms] >> rw[]) >>
+  >-(pairarg_tac >> fs[case_eq_thms] >> rw[])
+  >~ [`malloc_ok`]
+  >- (Cases_on `s.malloc_oracle 0` >> gvs[] >> IF_CASES_TAC >> gvs[]) >>
   qpat_x_assum `share_mem_op _ _ _ _ = _` mp_tac >>
   Cases_on `m` >>
   Cases_on `ad` >>
@@ -854,7 +861,14 @@ Proof
   \\ simp[Once evaluate_def,SimpRHS]
   \\ simp[case_eq_thms]
   \\ rpt(pairarg_tac \\ fs[] \\ rveq \\ fs[]) \\ fs[align_dm_def,case_eq_thms]
-  \\ rveq \\ fs[] \\ pairarg_tac \\ fs[] \\ rfs[]
+  \\ rveq \\ fs[]
+  >~ [`malloc_ok`]
+  >- (
+    drule_all malloc_span_UNION_INTER_byte_aligned \\ strip_tac
+    \\ gvs[malloc_ok_INTER_byte_aligned])
+  >~ [`malloc_ok`] >- gvs[malloc_ok_INTER_byte_aligned]
+  >~ [`_ DELETE _`] >- gvs[DIFF_INTER]
+  \\ pairarg_tac \\ fs[] \\ rfs[]
 QED
 
 Theorem implements_align_dm:

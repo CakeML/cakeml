@@ -8,7 +8,7 @@
 *)
 Theory mallocSem
 Ancestors
-  alignment byte
+  alignment byte misc
 Libs
   preamble
 
@@ -32,8 +32,133 @@ Definition malloc_domain_def:
     BIGUNION (IMAGE (λ(a,n). malloc_span a n) mst)
 End
 
+Theorem IN_malloc_domain:
+  x ∈ malloc_domain mst ⇔ ∃a n. (a,n) ∈ mst ∧ x ∈ malloc_span a n
+Proof
+  rw[malloc_domain_def,PULL_EXISTS,EXISTS_PROD] \\ metis_tac[]
+QED
+
 (* All byte addresses that are currently allocated. *)
 Definition malloc_bytes_def:
   malloc_bytes (mst:('a word # num) set) =
     { b | byte_align b ∈ malloc_domain mst }
 End
+
+(* Invariant: the allocated part of the domain is exactly the spans
+   recorded in the malloc state, and these spans are pairwise disjoint. *)
+Definition malloc_inv_def:
+  malloc_inv (arena:'a word set) (dom:'a word set) mst ⇔
+    dom ∩ arena = malloc_domain mst ∧
+    ∀a1 n1 a2 n2.
+      (a1,n1) ∈ mst ∧ (a2,n2) ∈ mst ∧ (a1,n1) ≠ (a2,n2) ⇒
+      DISJOINT (malloc_span a1 n1) (malloc_span a2 n2)
+End
+
+Theorem malloc_inv_malloc:
+  malloc_inv arena dom mst ∧ malloc_ok arena dom a n ⇒
+  malloc_inv arena (dom ∪ malloc_span a n) ((a,n) INSERT mst) ∧
+  (dom ∪ malloc_span a n) DIFF arena = dom DIFF arena
+Proof
+  rw[malloc_inv_def,malloc_ok_def,EXTENSION,SUBSET_DEF,IN_DISJOINT,
+     IN_malloc_domain]
+  \\ metis_tac[]
+QED
+
+Theorem malloc_inv_free:
+  malloc_inv arena dom mst ∧ (a,n) ∈ mst ⇒
+  malloc_inv arena (dom DIFF malloc_span a n) (mst DELETE (a,n)) ∧
+  (dom DIFF malloc_span a n) DIFF arena = dom DIFF arena
+Proof
+  rw[malloc_inv_def,EXTENSION,IN_DISJOINT,IN_malloc_domain]
+  \\ metis_tac[]
+QED
+
+(* Free looks up the size of an allocation with some. *)
+Theorem some_malloc_state:
+  (some n. (a,n) ∈ mst) = SOME n ⇒ (a,n) ∈ mst
+Proof
+  DEEP_INTRO_TAC some_intro \\ simp[]
+QED
+
+(* One successful Malloc or Free, as a change to the domain and malloc state. *)
+Inductive malloc_free_step:
+[~malloc:]
+  malloc_ok arena dom a n ⇒
+  malloc_free_step arena (dom,mst) (dom ∪ malloc_span a n, (a,n) INSERT mst)
+[~free:]
+  (a,n) ∈ mst ⇒
+  malloc_free_step arena (dom,mst) (dom DIFF malloc_span a n, mst DELETE (a,n))
+End
+
+Theorem RTC_malloc_free_step_inv:
+  ∀x y. RTC (malloc_free_step arena) x y ⇒
+        malloc_inv arena (FST x) (SND x) ⇒
+        malloc_inv arena (FST y) (SND y) ∧ FST y DIFF arena = FST x DIFF arena
+Proof
+  ho_match_mp_tac RTC_INDUCT \\ simp[]
+  \\ rpt gen_tac \\ simp[malloc_free_step_cases] \\ rpt strip_tac
+  \\ gvs[] \\ imp_res_tac malloc_inv_malloc \\ imp_res_tac malloc_inv_free \\ gvs[]
+QED
+
+Theorem malloc_span_byte_aligned:
+  good_dimindex (:'a) ∧ byte_aligned (a:'a word) ∧ x ∈ malloc_span a n ⇒
+  byte_aligned x
+Proof
+  rw[malloc_span_def] \\ irule byte_aligned_add \\ simp[]
+  \\ fs[good_dimindex_def] \\ rw[]
+  \\ fs[byte_aligned_def,bytes_in_word_def]
+  \\ qspecl_then [`2`,`n2w j`] mp_tac aligned_mul_shift_1
+  \\ qspecl_then [`3`,`n2w j`] mp_tac aligned_mul_shift_1
+  \\ fs[WORD_MUL_LSL]
+QED
+
+Theorem malloc_ok_INTER_byte_aligned:
+  good_dimindex (:'a) ⇒
+  (malloc_ok arena (dom ∩ byte_aligned) (a:'a word) n ⇔ malloc_ok arena dom a n)
+Proof
+  rw[malloc_ok_def,IN_DISJOINT,EQ_IMP_THM]
+  \\ metis_tac[malloc_span_byte_aligned,IN_DEF]
+QED
+
+Theorem malloc_span_UNION_INTER_byte_aligned:
+  good_dimindex (:'a) ∧ malloc_ok arena dom (a:'a word) n ⇒
+  (dom ∪ malloc_span a n) ∩ byte_aligned = dom ∩ byte_aligned ∪ malloc_span a n
+Proof
+  rw[EXTENSION,malloc_ok_def] \\ metis_tac[malloc_span_byte_aligned,IN_DEF]
+QED
+
+(* Two domains with the same allocated part agree on which Mallocs succeed. *)
+Theorem malloc_ok_inv_eq:
+  malloc_inv arena dom1 mst ∧ malloc_inv arena dom2 mst ⇒
+  (malloc_ok arena dom1 a n ⇔ malloc_ok arena dom2 a n)
+Proof
+  rw[malloc_inv_def,malloc_ok_def,EXTENSION,IN_DISJOINT,SUBSET_DEF]
+  \\ metis_tac[]
+QED
+
+Theorem malloc_domain_EMPTY[simp]:
+  malloc_domain {} = {}
+Proof
+  rw[malloc_domain_def]
+QED
+
+Theorem malloc_inv_domain_SUBSET:
+  malloc_inv arena dom mst ⇒ malloc_domain mst ⊆ dom
+Proof
+  rw[malloc_inv_def,SUBSET_DEF,EXTENSION] \\ metis_tac[]
+QED
+
+(* The invariant carries over to a smaller domain that keeps the
+   allocated part. *)
+Theorem malloc_inv_SUBSET:
+  malloc_inv arena dom mst ∧ dom' ⊆ dom ∧ malloc_domain mst ⊆ dom' ⇒
+  malloc_inv arena dom' mst
+Proof
+  rw[malloc_inv_def,SUBSET_DEF,EXTENSION] \\ metis_tac[]
+QED
+
+Theorem malloc_inv_EMPTY[simp]:
+  malloc_inv arena dom {} ⇔ DISJOINT dom arena
+Proof
+  rw[malloc_inv_def,DISJOINT_DEF]
+QED

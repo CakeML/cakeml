@@ -1009,6 +1009,30 @@ Proof
       Cases_on`b`>>fs[filter_skip_MAP]>>
       Cases_on`h`>>fs[shift_seq_def]>>
       metis_tac[ADD_ASSOC])
+    >~ [`LabAsm Malloc _ _ _`]
+    >- (
+      Cases_on`read_reg t1.link_reg t1`>>full_simp_tac(srw_ss())[]>-same_inst_tac>>
+      reverse(Cases_on`read_reg t1.ptr_reg t1`>>full_simp_tac(srw_ss())[])>-same_inst_tac>>
+      qmatch_goalsub_rename_tac`loc_to_pc nn1 nn2 (filter_skip _)`>>
+      Cases_on`loc_to_pc nn1 nn2 (filter_skip t1.code)`>>full_simp_tac(srw_ss())[]
+      >- (imp_res_tac loc_to_pc_eq_NONE>>full_simp_tac(srw_ss())[]>>same_inst_tac)>>
+      imp_res_tac loc_to_pc_eq_SOME>>full_simp_tac(srw_ss())[]>>
+      Cases_on`t1.malloc_oracle 0`>>full_simp_tac(srw_ss())[]>>
+      IF_CASES_TAC>>full_simp_tac(srw_ss())[]>>srw_tac[][]>>
+      upd_pc_tac)
+    >~ [`LabAsm Free _ _ _`]
+    >- (
+      Cases_on`read_reg t1.link_reg t1`>>full_simp_tac(srw_ss())[]>-same_inst_tac>>
+      reverse(Cases_on`read_reg t1.ptr_reg t1`>>full_simp_tac(srw_ss())[])>-same_inst_tac>>
+      qmatch_goalsub_rename_tac`some nn. (fa,nn) ∈ t1.malloc_state`>>
+      Cases_on`some nn. (fa,nn) ∈ t1.malloc_state`>>full_simp_tac(srw_ss())[]
+      >- same_inst_tac>>
+      qmatch_goalsub_rename_tac`loc_to_pc nn1 nn2 (filter_skip _)`>>
+      Cases_on`loc_to_pc nn1 nn2 (filter_skip t1.code)`>>full_simp_tac(srw_ss())[]
+      >- (imp_res_tac loc_to_pc_eq_NONE>>full_simp_tac(srw_ss())[]>>same_inst_tac)>>
+      imp_res_tac loc_to_pc_eq_SOME>>full_simp_tac(srw_ss())[]>>
+      srw_tac[][]>>
+      upd_pc_tac)
     >>
       EVERY_CASE_TAC>>full_simp_tac(srw_ss())[]>>srw_tac[][]>>
       same_inst_tac

@@ -34,6 +34,9 @@ Theorem rename_state_const[simp]:
    (rename_state c f s).memory = s.memory ∧
    (rename_state c f s).be = s.be ∧
    (rename_state c f s).mdomain = s.mdomain ∧
+   (rename_state c f s).malloc_arena = s.malloc_arena ∧
+   (rename_state c f s).malloc_oracle = s.malloc_oracle ∧
+   (rename_state c f s).malloc_state = s.malloc_state ∧
    (rename_state c f s).sh_mdomain = s.sh_mdomain ∧
    (rename_state c f s).code_buffer = s.code_buffer ∧
    (rename_state c f s).clock = s.clock ∧
@@ -510,6 +513,27 @@ Proof
     fs[LET_THM] >>
     simp[EVAL``(rename_state c f s).ffi``] >>
     fs[] >> rveq >> fs[rename_state_def,state_component_equality] >>
+    dep_rewrite.DEP_REWRITE_TAC[DRESTRICT_MAP_KEYS_IMAGE] >>
+    metis_tac[BIJ_DEF])
+  >~ [‘Malloc’] >- (
+    simp[Once comp_def] >>
+    fs[evaluate_def] >>
+    rpt(BasicProvers.TOP_CASE_TAC >> fs[]) >>
+    Cases_on `s.malloc_oracle 0` >> fs[] >>
+    IF_CASES_TAC >> gvs[] >>
+    simp[rename_state_def,state_component_equality] >>
+    dep_rewrite.DEP_REWRITE_TAC[DRESTRICT_MAP_KEYS_IMAGE] >>
+    conj_tac >- metis_tac[BIJ_DEF] >>
+    dep_rewrite.DEP_REWRITE_TAC[MAP_KEYS_FUPDATE] >>
+    fs[INJ_DEF,BIJ_DEF])
+  >~ [‘Free’] >- (
+    simp[Once comp_def] >>
+    fs[evaluate_def] >>
+    rpt(BasicProvers.TOP_CASE_TAC >> fs[]) >>
+    simp[Once rename_state_def] >>
+    simp[Once rename_state_def] >>
+    simp[Once rename_state_def] >>
+    rw[] >> fs[] >> rveq >> fs[rename_state_def,state_component_equality] >>
     dep_rewrite.DEP_REWRITE_TAC[DRESTRICT_MAP_KEYS_IMAGE] >>
     metis_tac[BIJ_DEF])
   >~ [‘LocValue’] >- (

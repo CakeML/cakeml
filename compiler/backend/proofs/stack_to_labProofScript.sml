@@ -624,6 +624,10 @@ Definition state_rel_def:
     (!k i n. k ∈ s.ffi_save_regs ==> t.io_regs n i k = NONE) /\
     (* might need to be cc_save_regs *)
     (!k n. k ∈ s.ffi_save_regs ==> t.cc_regs n k = NONE) /\
+    (!k n. k ∈ s.ffi_save_regs ==> t.mf_regs n k = NONE) /\
+    t.malloc_oracle = s.malloc_oracle ∧
+    t.malloc_state = s.malloc_state ∧
+    t.malloc_arena = s.malloc_arena ∧
     (∀x. x ∈ s.mdomain ⇒ w2n x MOD (dimindex (:'a) DIV 8) = 0) ∧
     (∀x. x ∈ s.sh_mdomain ⇒ w2n x MOD (dimindex (:'a) DIV 8) = 0) ∧
     s.code_buffer = t.code_buffer ∧
@@ -1269,6 +1273,8 @@ Proof
   conj_tac >- suspend "ShMemOp" >>
   conj_tac >- suspend "DataBufferWrite" >>
   conj_tac >- suspend "FFI" >>
+  conj_tac >- suspend "Malloc" >>
+  conj_tac >- suspend "Free" >>
   conj_tac >- suspend "LocValue" >>
   srw_tac[][stackSemTheory.evaluate_def] >>
   full_simp_tac(srw_ss())[state_rel_def]
@@ -2808,6 +2814,56 @@ Resume flatten_correct[LocValue]:
     \\ srw_tac[][] \\ res_tac \\ fs [])
 QED
 
+Resume flatten_correct[Malloc]:
+    rename [`Malloc`] >>
+    srw_tac[][stackSemTheory.evaluate_def,flatten_def] >>
+    gvs[AllCaseEqs()] >>
+    pairarg_tac >> fs[] >>
+    full_simp_tac(srw_ss())[code_installed_def,call_args_def] >>
+    `read_reg t1.ptr_reg t1 = Word sz` by
+      (fs[state_rel_def,get_var_def] >> res_tac) >>
+    `t1.malloc_oracle = s.malloc_oracle ∧ t1.malloc_arena = s.malloc_arena ∧
+     t1.mem_domain = s.mdomain ∧ t1.mem = s.memory ∧
+     t1.malloc_state = s.malloc_state ∧ t1.link_reg ≠ t1.ptr_reg` by
+      fs[state_rel_def] >>
+    qexists_tac `2` >>
+    simp[Once labSemTheory.evaluate_def,asm_fetch_def,lab_to_loc_def,get_pc_value_def] >>
+    simp[Once labSemTheory.evaluate_def,asm_fetch_def,upd_reg_def,dec_clock_def,
+         inc_pc_def,APPLY_UPDATE_THM] >>
+    Cases_on `malloc_ok s.malloc_arena s.mdomain a (w2n sz)` >> gvs[] >>
+    (fn g => fn c => subterm (fn tm =>
+       qexists_tac `^tm with <| clock := t1.clock|>` g c) (#2 g)) >>
+    simp[] >>
+    fs[state_rel_def,FLOOKUP_DRESTRICT,FLOOKUP_UPDATE,APPLY_UPDATE_THM,shift_seq_def] >>
+    rw[] >> res_tac >> gvs[get_reg_value_def] >>
+    `byte_aligned x` by
+      (irule mallocSemTheory.malloc_span_byte_aligned >>
+       fs[mallocSemTheory.malloc_ok_def] >> metis_tac[]) >>
+    fs[alignmentTheory.byte_aligned_def,alignmentTheory.aligned_w2n] >>
+    gvs[good_dimindex_def]
+QED
+
+Resume flatten_correct[Free]:
+    rename [`Free`] >>
+    srw_tac[][stackSemTheory.evaluate_def,flatten_def] >>
+    gvs[AllCaseEqs()] >>
+    full_simp_tac(srw_ss())[code_installed_def,call_args_def] >>
+    `read_reg t1.ptr_reg t1 = Word a` by
+      (fs[state_rel_def,get_var_def] >> res_tac) >>
+    `t1.malloc_state = s.malloc_state ∧ t1.mem_domain = s.mdomain ∧
+     t1.link_reg ≠ t1.ptr_reg` by
+      fs[state_rel_def] >>
+    qexists_tac `2` >>
+    simp[Once labSemTheory.evaluate_def,asm_fetch_def,lab_to_loc_def,get_pc_value_def] >>
+    simp[Once labSemTheory.evaluate_def,asm_fetch_def,upd_reg_def,dec_clock_def,
+         inc_pc_def,APPLY_UPDATE_THM] >>
+    (fn g => fn c => subterm (fn tm =>
+       qexists_tac `^tm with <| clock := t1.clock|>` g c) (#2 g)) >>
+    simp[] >>
+    fs[state_rel_def,FLOOKUP_DRESTRICT,FLOOKUP_UPDATE,APPLY_UPDATE_THM,shift_seq_def] >>
+    rw[] >> res_tac >> gvs[get_reg_value_def]
+QED
+
 Finalise flatten_correct;
 
 Theorem flatten_call_correct:
@@ -3115,6 +3171,9 @@ Definition make_init_def:
      ; code    := code
      ; ffi     := s.ffi
      ; ffi_save_regs := save_regs
+     ; malloc_oracle := s.malloc_oracle
+     ; malloc_state := s.malloc_state
+     ; malloc_arena := s.malloc_arena
      ; be      := s.be |> :(α,'c,'ffi)stackSem$state
 End
 
@@ -3222,6 +3281,7 @@ Definition memory_assumption_def:
       t.mem (ptr2 + 4w * bytes_in_word) =
           Word (t.code_buffer.position + n2w t.code_buffer.space_left) ∧
       t.code_buffer.buffer = [] /\
+      t.malloc_state = {} /\ DISJOINT t.mem_domain t.malloc_arena /\
       ptr2 ≤₊ ptr4 ∧ byte_aligned ptr2 /\
       byte_aligned ptr4 /\ byte_aligned bitmap_ptr /\
       1024w * bytes_in_word ≤₊ ptr4 - ptr2 /\
@@ -3285,6 +3345,7 @@ Theorem state_rel_make_init:
     EVERY sec_labels_ok s.code ∧
     (∀k i n. k ∈ save_regs ⇒ s.io_regs n i k = NONE) ∧
     (∀k n. k ∈ save_regs ⇒ s.cc_regs n k = NONE) ∧
+    (∀k n. k ∈ save_regs ⇒ s.mf_regs n k = NONE) ∧
     (∀x. x ∈ s.mem_domain ⇒ w2n x MOD (dimindex (:α) DIV 8) = 0) ∧
     (∀x. x ∈ s.shared_mem_domain ⇒ w2n x MOD (dimindex (:α) DIV 8) = 0) ∧
     good_dimindex(:'a)
@@ -3462,6 +3523,7 @@ Theorem full_make_init_semantics:
    t.link_reg ∉ save_regs ∧ t.pc = 0 ∧
    (∀k i n. k ∈ save_regs ⇒ t.io_regs n i k = NONE) ∧
    (∀k n. k ∈ save_regs ⇒ t.cc_regs n k = NONE) ∧
+   (∀k n. k ∈ save_regs ⇒ t.mf_regs n k = NONE) ∧
    (∀x. x ∈ t.mem_domain ⇒ w2n x MOD (dimindex(:'a) DIV 8) = 0) ∧
    (∀x. x ∈ t.shared_mem_domain ⇒ w2n x MOD (dimindex(:'a) DIV 8) = 0) ∧
    good_code sp code ∧
