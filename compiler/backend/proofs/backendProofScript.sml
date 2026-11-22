@@ -8,7 +8,9 @@ Ancestors
   source_eval_initProof source_to_sourceProof source_to_flatProof flat_to_closProof clos_to_bvlProof
   bvl_to_bviProof bvi_inlineProof bvi_to_dataProof data_to_wordProof
   data_to_word_syntaxProof
-  word_to_stackProof stack_to_labProof lab_to_targetProof
+  word_to_stackProof stack_to_labProof
+  lab_to_target_stateProof lab_to_target_remove_labelsProof
+  lab_to_target_compileProof lab_to_targetProof
   backend_common backendProps word_to_stack dataProps[qualified]
   backend_passes[qualified]
 Libs
@@ -2439,7 +2441,7 @@ Theorem good_code_lab_oracle:
   asm_conf = mc.target.config /\
   lab_to_targetProof$mc_conf_ok (mc:('a,'b,'c) machine_config)
   ==>
-  lab_to_targetProof$good_code asm_conf cfg.labels code
+  lab_to_target_stateProof$good_code asm_conf cfg.labels code
 Proof
   simp [cake_orac_def, compile_inc_progs_defs]
   \\ rpt (pairarg_tac \\ fs [])
@@ -2740,7 +2742,7 @@ Theorem to_lab_good_code_lemma:
   stack_to_labProof$labels_ok code /\
   all_enc_ok_pre conf code
   ==>
-  lab_to_targetProof$good_code conf LN code
+  lab_to_target_stateProof$good_code conf LN code
 Proof
   (* start of 'good_code' proof for initial compilation *)
   rw []
@@ -4210,6 +4212,21 @@ Proof
   \\ MATCH_ACCEPT_TAC stack_to_labProofTheory.full_make_init_compile_oracle
 QED
 
+Theorem good_init_state_DISJOINT_arena[local]:
+  good_init_state mc ms bytes cbspace t m dm sdm ⇒
+  mc.malloc_state = ∅ ∧ DISJOINT (dm ∩ byte_aligned) mc.malloc_arena
+Proof
+  strip_tac
+  \\ fs[targetSemTheory.good_init_state_def,
+        targetSemTheory.target_configured_def]
+  \\ rw[IN_DISJOINT] \\ CCONTR_TAC \\ fs[]
+  \\ `byte_align x = x` by
+       fs[IN_DEF, alignmentTheory.byte_aligned_def,
+          alignmentTheory.byte_align_def, alignmentTheory.aligned_def]
+  \\ `x ∈ mc.prog_addresses` by metis_tac[SUBSET_DEF]
+  \\ metis_tac[]
+QED
+
 (* the main correctness theorem: the compiler is proved correct with
    respect to evalSem *)
 Theorem compile_correct_evalSem:
@@ -4743,7 +4760,20 @@ Resume compile_correct_evalSem[lab_target]:
       \\ fs [markerTheory.Abbrev_def]
       \\ metis_tac[])
    \\ conj_tac >- (
-      simp[lab_to_targetProofTheory.no_install_or_no_share_mem_def]
+      qunabbrev_tac `dm` \\ simp[EXTENSION] \\ disj1_tac
+      \\ qexists_tac `t.regs (find_name c.stack_conf.reg_names 2)` \\ simp[]
+      \\ `dimindex (:'a) = 32 ∨ dimindex (:'a) = 64` by
+           (qpat_x_assum `arch_width_bits c.data_conf.arch_width = _` mp_tac
+            \\ Cases_on `c.data_conf.arch_width`
+            \\ simp[asmTheory.arch_width_bits_def])
+      \\ qpat_x_assum `t.regs _ ≤₊ t.regs _` mp_tac
+      \\ rw[WORD_LOWER_OR_EQ]
+      \\ qpat_x_assum `1024w * bytes_in_word ≤₊ _` mp_tac
+      \\ qpat_x_assum `t.regs _ = t.regs _` (fn th => rewrite_tac[th])
+      \\ qpat_x_assum `dimindex _ = _` (fn th =>
+           simp[th, WORD_LS_word_0, bytes_in_word_def, word_mul_n2w, dimword_def]))
+   \\ conj_tac >- (
+      simp[lab_to_target_stateProofTheory.no_install_or_no_share_mem_def]
       \\ disj1_tac
       \\ drule mmio_pcs_min_index_is_SOME
       \\ rw[EVERY_MEM,MEM_EL]
@@ -4767,7 +4797,8 @@ Resume compile_correct_evalSem[stack_init]:
     qunabbrev_tac`stack_st` \\
     fs[Abbr`lab_st`,make_init_def] \\
     fs[targetPropsTheory.target_io_regs_callee_saved,
-       targetPropsTheory.target_cc_regs_callee_saved] \\
+       targetPropsTheory.target_cc_regs_callee_saved,
+       targetPropsTheory.target_mf_regs_callee_saved] \\
     fs[mc_init_ok_def, mc_conf_ok_def, Abbr`stk`,byte_aligned_MOD] \\
     `max_heap_limit (dimindex (:'a)) c4_data_conf = max_heap_limit (dimindex (:'a)) c.data_conf` by
       (simp[Abbr`c4_data_conf`] \\ EVAL_TAC) \\
@@ -4782,6 +4813,8 @@ Resume compile_correct_evalSem[stack_init]:
     `max_stack_alloc ≤ 2 * max_heap_limit (dimindex (:α)) c4_data_conf − 1` by
        fs [] \\ fs [] \\
     conj_tac >- (
+      drule_then strip_assume_tac good_init_state_DISJOINT_arena \\
+      qpat_x_assum `dm ≠ ∅` kall_tac \\
       rfs[memory_assumption_def,Abbr`dm`] \\
       `(w2n:'a word -> num) bytes_in_word = dimindex (:α) DIV 8` by
        rfs [good_dimindex_def,bytes_in_word_def,dimword_def]>>

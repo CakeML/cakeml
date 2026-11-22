@@ -5,7 +5,9 @@ composing semantics correctness from pan to target
 *)
 Theory pan_to_targetProof
 Ancestors
-  backendProof stackProps stack_to_labProof lab_to_targetProof
+  backendProof stackProps stack_to_labProof
+  lab_to_target_stateProof lab_to_target_remove_labelsProof
+  lab_to_target_compileProof lab_to_targetProof
   pan_to_wordProof pan_to_target wordConvsProof
 Libs
   preamble blastLib[qualified]
@@ -31,12 +33,12 @@ Theorem pan_to_lab_good_code_lemma:
   stack_to_labProof$labels_ok code ∧
   all_enc_ok_pre conf code
   ⇒
-  lab_to_targetProof$good_code conf LN code
+  lab_to_target_stateProof$good_code conf LN code
 Proof
   (* start of 'good_code' proof for initial compilation *)
   rw []
   \\ qmatch_asmsub_abbrev_tac `stack_to_labProof$labels_ok lab_prog`
-  \\ fs[lab_to_targetProofTheory.good_code_def]
+  \\ fs[lab_to_target_stateProofTheory.good_code_def]
   \\ CONJ_TAC >- fs[Abbr `lab_prog`, stack_to_labTheory.compile_def]
   \\ CONJ_ASM1_TAC >- (
   fs [stack_to_labProofTheory.labels_ok_def]
@@ -331,7 +333,7 @@ Definition pan_installed_def:
              (MAP (λrec. (rec.nbytes, Addr rec.addr_reg rec.addr_off, rec.reg,
                         n2w rec.exit_pc + mc_conf.target.get_pc ms))
                                                            shmem_extra)) ∧
-    cbspace + LENGTH bytes + ffi_offset * (i + 3) < dimword (:'a))
+    cbspace + LENGTH bytes + ffi_offset * (i + 5) < dimword (:'a))
 End
 
 Theorem pan_installed_imp_installed:
@@ -1281,6 +1283,34 @@ Proof
   EVAL_TAC
 QED
 
+Theorem heap_stack_dm_nonempty[local]:
+  good_dimindex (:'a) ∧ 1024w * bytes_in_word ≤₊ -1w * a + (b:'a word) ∧
+  a ≤₊ b ⇒
+  {w | a ≤₊ w ∧ w <₊ b} ≠ ∅
+Proof
+  rw[EXTENSION] \\ qexists_tac `a` \\ simp[]
+  \\ Cases_on `a = b` \\ fs[WORD_LOWER_OR_EQ]
+  \\ gvs[WORD_LS_word_0]
+  \\ qpat_x_assum `good_dimindex _`
+       (strip_assume_tac o REWRITE_RULE [good_dimindex_def])
+  \\ fs[bytes_in_word_def, word_mul_n2w, dimword_def]
+QED
+
+Theorem good_init_state_DISJOINT_arena[local]:
+  good_init_state mc ms bytes cbspace t m dm sdm ⇒
+  mc.malloc_state = ∅ ∧ DISJOINT (dm ∩ byte_aligned) mc.malloc_arena
+Proof
+  strip_tac
+  \\ fs[targetSemTheory.good_init_state_def,
+        targetSemTheory.target_configured_def]
+  \\ rw[IN_DISJOINT] \\ CCONTR_TAC \\ fs[]
+  \\ `byte_align x = x` by
+       fs[IN_DEF, alignmentTheory.byte_aligned_def,
+          alignmentTheory.byte_align_def, alignmentTheory.aligned_def]
+  \\ `x ∈ mc.prog_addresses` by metis_tac[SUBSET_DEF]
+  \\ metis_tac[]
+QED
+
 (* resource_limit' *)
 Theorem pan_to_target_compile_semantics:
   compile_prog_max c mc pan_code = (SOME (bytes, nbitmaps, c'), stack_max) ∧
@@ -1367,7 +1397,7 @@ Proof
      rpt (first_assum $ irule_at Any)>>
      metis_tac[mc_init_ok_def])>>
   ‘no_install_or_no_share_mem lprog mc.ffi_names’
-    by fs[lab_to_targetProofTheory.no_install_or_no_share_mem_def]>>
+    by fs[lab_to_target_stateProofTheory.no_install_or_no_share_mem_def]>>
 
   (* compiler_orackle_ok *)
   qmatch_asmsub_abbrev_tac ‘stack_to_lab_compile _ _ _ max_heap sp _ _’>>
@@ -1400,7 +1430,7 @@ Proof
           strip_tac>>gs[])>>gs[]>>
     gvs[stack_to_labTheory.compile_no_stubs_def]>>
     gs[stack_namesTheory.compile_def]>>
-    gs[lab_to_targetProofTheory.good_code_def]>>
+    gs[lab_to_target_stateProofTheory.good_code_def]>>
     gs[labPropsTheory.get_labels_def,backendPropsTheory.restrict_nonzero_def]>>
     fs[labPropsTheory.no_share_mem_inst_def,labSemTheory.asm_fetch_aux_def])>>
   first_assum $ irule_at Any>>gs[]>> (* no_install_or_no_share_mem *)
@@ -1457,7 +1487,12 @@ Proof
      gs[])>>
     gs[])>>
   gs[]>>
-  first_assum $ irule_at Any>>gs[]>>
+  first_assum $ irule_at Any>>
+  ‘{w | t.regs q ≤₊ w ∧ w <₊ t.regs r} ≠ ∅’
+    by (irule heap_stack_dm_nonempty>>
+        fs[lab_to_targetProofTheory.mc_conf_ok_def])>>
+  gs[]>>
+  qpat_x_assum ‘{w | t.regs q ≤₊ w ∧ w <₊ t.regs r} ≠ ∅’ kall_tac>>
   simp[Once SWAP_EXISTS_THM]>>
   qexists_tac ‘sorac’>>fs[]>>
   ‘ltconf = c'.lab_conf’ by gvs[]>>gs[]>>
@@ -1501,6 +1536,7 @@ Proof
   ‘¬MEM labst.link_reg mc.callee_saved_regs ∧ labst.pc = 0 ∧
    (∀k i n. MEM k mc.callee_saved_regs ⇒ labst.io_regs n i k = NONE) ∧
    (∀k n. MEM k mc.callee_saved_regs ⇒ labst.cc_regs n k = NONE) ∧
+   (∀k n. MEM k mc.callee_saved_regs ⇒ labst.mf_regs n k = NONE) ∧
    (∀x. x ∈ labst.mem_domain ⇒ w2n x MOD (dimindex (:α) DIV 8) = 0) ∧
    (∀x. x ∈ labst.shared_mem_domain ⇒ w2n x MOD (dimindex (:α) DIV 8) = 0) ∧
    good_code sp p ∧ (∀n. good_code sp (FST (SND (lorac n)))) ∧
@@ -1516,7 +1552,8 @@ Proof
     by (gs[Abbr ‘labst’, Abbr ‘sp’,
            lab_to_targetProofTheory.make_init_def,
            targetPropsTheory.target_io_regs_callee_saved,
-           targetPropsTheory.target_cc_regs_callee_saved]>>
+           targetPropsTheory.target_cc_regs_callee_saved,
+           targetPropsTheory.target_mf_regs_callee_saved]>>
         gs[Abbr ‘lorac’]>>
         drule backendProofTheory.byte_aligned_MOD>>gs[]>>
         strip_tac>>
@@ -1536,6 +1573,8 @@ Proof
                 labSemTheory.state_component_equality]>>
     simp[]>>strip_tac>>gs[]>>
     gs[backendProofTheory.heap_regs_def]>>
+    drule_then strip_assume_tac good_init_state_DISJOINT_arena>>
+    gs[]>>
 
     qpat_x_assum ‘_ (fun2set _)’ assume_tac>>
 
