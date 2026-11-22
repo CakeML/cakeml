@@ -202,6 +202,22 @@ void *cml_install(uint8_t *src, size_t len, uint8_t *dest) {
   return dest;
 }
 
+/* Host runtime: memory allocation for Malloc and Free */
+/* Called out to by the generated code. The contract is malloc_interfer_ok
+ * and free_interfer_ok in compiler/backend/semantics/targetSemScript.sml:
+ * Malloc of len bytes returns a word-aligned block covering len rounded up
+ * to whole words, or 0 on failure (always for len = 0); Free is only called
+ * on an address Malloc returned. */
+void *cml_malloc(size_t len) {
+  if (len == 0 || len > SIZE_MAX - (sizeof(void *) - 1)) return NULL;
+  size_t words = (len + sizeof(void *) - 1) / sizeof(void *);
+  return malloc(words * sizeof(void *));
+}
+
+void cml_free(void *p) {
+  free(p);
+}
+
 /* Host runtime: memory allocation and entry point */
 /* Heap and stack sizes are positive decimal numbers of mebibytes. */
 static size_t cml_memory_size(const char *name, const char *value,
