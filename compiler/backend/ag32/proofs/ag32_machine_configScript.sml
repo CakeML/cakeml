@@ -37,8 +37,22 @@ End
 Definition ag32_install_interfer_def:
   ag32_install_interfer num_ffis (_,ms) =
     ms with <| PC := (ms.R 0w) ;
-               R := (0w =+ n2w (ffi_jumps_offset + num_ffis * ffi_offset + 8))
+               R := (0w =+ n2w (ffi_jumps_offset + (num_ffis + 2) * ffi_offset + 8))
                       ((1w =+ ms.R 3w) ms.R) |>
+End
+
+Definition ag32_malloc_interfer_def:
+  ag32_malloc_interfer num_ffis (_:word32,ms) =
+    ms with <| PC := (ms.R 0w) ;
+               R := (0w =+ n2w (ffi_jumps_offset + (num_ffis + 1) * ffi_offset + 8))
+                      ((1w =+ 0w) ms.R) |>
+End
+
+Definition ag32_free_interfer_def:
+  ag32_free_interfer num_ffis ms =
+    ms with <| PC := (ms.R 0w) ;
+               R := (0w =+ n2w (ffi_jumps_offset + num_ffis * ffi_offset + 4))
+                      ms.R |>
 End
 
 Definition ag32_ffi_mem_update_def:
@@ -112,12 +126,19 @@ Definition ag32_machine_config_def:
     callee_saved_regs := [60; 61; 62];
     ffi_names := MAP ExtCall ffi_names ;
     ffi_entry_pcs := REVERSE (GENLIST (λi. n2w (ffi_jumps_offset + i * ffi_offset)) num_ffis);
-    install_pc    := n2w (ffi_jumps_offset + (num_ffis + 0) * ffi_offset);
-    halt_pc       := n2w (ffi_jumps_offset + (num_ffis + 1) * ffi_offset);
+    free_pc       := n2w (ffi_jumps_offset + (num_ffis + 0) * ffi_offset);
+    malloc_pc     := n2w (ffi_jumps_offset + (num_ffis + 1) * ffi_offset);
+    install_pc    := n2w (ffi_jumps_offset + (num_ffis + 2) * ffi_offset);
+    halt_pc       := n2w (ffi_jumps_offset + (num_ffis + 3) * ffi_offset);
+    malloc_oracle := K (0w, K 0w);
+    malloc_state  := {};
+    malloc_arena  := {};
     prog_addresses := md ;
     shared_addresses := {} ;
     mmio_info := [];
     install_interfer := K (ag32_install_interfer num_ffis) ;
+    malloc_interfer := K (ag32_malloc_interfer num_ffis) ;
+    free_interfer := K (ag32_free_interfer num_ffis) ;
     ffi_interfer := K (ag32_ffi_interfer ffi_names md)
   |>
 End

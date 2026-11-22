@@ -715,6 +715,7 @@ Definition share_mem_state_rel_def:
       call_FFI_rel^* s1.ffi st /\
       ALOOKUP mc_conf.mmio_info index = SOME (nb,Addr ad offs,re,pc') /\
       (mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain) ∧
+      malloc_domain mst ⊆ mc_conf.malloc_arena ∧
       ad' = mc_conf.target.get_reg ms2 ad + i2w offs /\ (* eval the address value *)
       target_state_rel mc_conf.target
         (t1 with pc := EL index mc_conf.ffi_entry_pcs) ms2 ==>
@@ -1128,6 +1129,7 @@ Definition state_rel_def:
        call_FFI_rel^* s1.ffi st ∧
        call_FFI st (EL index mc_conf.ffi_names) bytes bytes2 = FFI_return new_st new_bytes ∧
        (mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain) ∧
+       malloc_domain mst ⊆ mc_conf.malloc_arena ∧
        target_state_rel mc_conf.target
          (t1 with pc := p - n2w ((5 + index) * ffi_offset)) ms2 /\
        aligned mc_conf.target.config.code_alignment (t1.regs s1.link_reg) ==>

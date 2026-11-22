@@ -1353,6 +1353,15 @@ Proof
   \\ res_tac
 QED
 
+Theorem malloc_rel_malloc_domain_SUBSET[local]:
+  malloc_rel mc_conf p dl mst arena oracle pr lr ⇒
+  malloc_domain mc_conf.malloc_state ⊆ mc_conf.malloc_arena
+Proof
+  rw[malloc_rel_def, malloc_inv_def]
+  \\ qpat_x_assum `_ = malloc_domain _` (fn th => rewrite_tac[GSYM th])
+  \\ simp[SUBSET_DEF]
+QED
+
 Theorem state_rel_special_pcs[local]:
   state_rel (mc_conf,code2,labs,p) s1 t1 ms1 ⇒
   mc_conf.halt_pc ∉ t1.mem_domain ∧ mc_conf.install_pc ∉ t1.mem_domain ∧
@@ -2185,6 +2194,7 @@ Resume compile_correct[ShareMemOp]:
      fs[find_index_INDEX_OF, INDEX_OF_eq_SOME]>>
      `mc_conf.prog_addresses ∪ malloc_bytes mc_conf.malloc_state =
       t1.mem_domain` by fs[mem_addresses_def]>>
+     imp_res_tac malloc_rel_malloc_domain_SUBSET>>
      rpt (last_x_assum $ irule_at Any)>>fs[]))>>
   (conj_tac >-
     (qpat_x_assum `_ = new_oracle` (SUBST_ALL_TAC o SYM)
@@ -2199,8 +2209,9 @@ Resume compile_correct[ShareMemOp]:
   last_x_assum $ qspecl_then [‘ms1’, ‘0’, ‘new_bytes’, ‘t1’, ‘s1.ffi’, ‘new_ffi’,
                                ‘mc_conf.malloc_state’] mp_tac>>
   (impl_tac>-
-    fs[target_state_rel_def,find_index_INDEX_OF, INDEX_OF_eq_SOME,
-       mem_addresses_def])>>
+    (imp_res_tac malloc_rel_malloc_domain_SUBSET>>
+     fs[target_state_rel_def,find_index_INDEX_OF, INDEX_OF_eq_SOME,
+        mem_addresses_def]))>>
   strip_tac>>rfs[Abbr ‘nb’]>>
 
   qmatch_asmsub_abbrev_tac ‘target_state_rel mc_conf.target t1_new’>>
@@ -2881,6 +2892,7 @@ Resume compile_correct[CallFFI]:
              >- (qpat_x_assum `mc_conf.ffi_names❲_❳ = ExtCall s` $ rewrite_tac o single
                  \\ first_assum ACCEPT_TAC)
              >- metis_tac[mem_addresses_def]
+             >- metis_tac[malloc_rel_malloc_domain_SUBSET]
              >- (qpat_x_assum `!k. _ /\ _ /\ _ /\ _` (qspec_then `0` strip_assume_tac)
                  \\ first_assum ACCEPT_TAC)
              \\ `aligned mc_conf.target.config.code_alignment p` by

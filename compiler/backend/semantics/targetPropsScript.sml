@@ -1370,6 +1370,7 @@ Theorem ffi_interfer_ok_post_ffi_asm:
   mmio_pcs_min_index mc_conf.ffi_names = SOME i ∧
   index < i ∧
   mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain ∧
+  malloc_domain mst ⊆ mc_conf.malloc_arena ∧
   read_ffi_bytearrays (mc_conf with malloc_state := mst) ms2 =
     (SOME bytes, SOME bytes2) ∧
   LENGTH new_bytes = LENGTH bytes2 ∧

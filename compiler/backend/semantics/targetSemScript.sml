@@ -365,7 +365,8 @@ Definition ffi_interfer_ok_def:
     (∀ms2 k index new_bytes t1 bytes bytes2 i mst.
        index < LENGTH mc_conf.ffi_names ∧
        mmio_pcs_min_index mc_conf.ffi_names = SOME i /\
-       mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain ==>
+       mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain ∧
+       malloc_domain mst ⊆ mc_conf.malloc_arena ==>
          (index < i ==>
            read_ffi_bytearrays (mc_conf with malloc_state := mst) ms2 =
              (SOME bytes, SOME bytes2) ∧
