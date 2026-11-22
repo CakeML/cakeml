@@ -1296,21 +1296,6 @@ Proof
   \\ fs[bytes_in_word_def, word_mul_n2w, dimword_def]
 QED
 
-Theorem good_init_state_DISJOINT_arena[local]:
-  good_init_state mc ms bytes cbspace t m dm sdm ⇒
-  mc.malloc_state = ∅ ∧ DISJOINT (dm ∩ byte_aligned) mc.malloc_arena
-Proof
-  strip_tac
-  \\ fs[targetSemTheory.good_init_state_def,
-        targetSemTheory.target_configured_def]
-  \\ rw[IN_DISJOINT] \\ CCONTR_TAC \\ fs[]
-  \\ `byte_align x = x` by
-       fs[IN_DEF, alignmentTheory.byte_aligned_def,
-          alignmentTheory.byte_align_def, alignmentTheory.aligned_def]
-  \\ `x ∈ mc.prog_addresses` by metis_tac[SUBSET_DEF]
-  \\ metis_tac[]
-QED
-
 (* resource_limit' *)
 Theorem pan_to_target_compile_semantics:
   compile_prog_max c mc pan_code = (SOME (bytes, nbitmaps, c'), stack_max) ∧
@@ -1573,7 +1558,7 @@ Proof
                 labSemTheory.state_component_equality]>>
     simp[]>>strip_tac>>gs[]>>
     gs[backendProofTheory.heap_regs_def]>>
-    drule_then strip_assume_tac good_init_state_DISJOINT_arena>>
+    drule_then strip_assume_tac targetPropsTheory.good_init_state_DISJOINT_arena>>
     gs[]>>
 
     qpat_x_assum ‘_ (fun2set _)’ assume_tac>>

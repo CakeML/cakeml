@@ -4212,21 +4212,6 @@ Proof
   \\ MATCH_ACCEPT_TAC stack_to_labProofTheory.full_make_init_compile_oracle
 QED
 
-Theorem good_init_state_DISJOINT_arena[local]:
-  good_init_state mc ms bytes cbspace t m dm sdm ⇒
-  mc.malloc_state = ∅ ∧ DISJOINT (dm ∩ byte_aligned) mc.malloc_arena
-Proof
-  strip_tac
-  \\ fs[targetSemTheory.good_init_state_def,
-        targetSemTheory.target_configured_def]
-  \\ rw[IN_DISJOINT] \\ CCONTR_TAC \\ fs[]
-  \\ `byte_align x = x` by
-       fs[IN_DEF, alignmentTheory.byte_aligned_def,
-          alignmentTheory.byte_align_def, alignmentTheory.aligned_def]
-  \\ `x ∈ mc.prog_addresses` by metis_tac[SUBSET_DEF]
-  \\ metis_tac[]
-QED
-
 (* the main correctness theorem: the compiler is proved correct with
    respect to evalSem *)
 Theorem compile_correct_evalSem:
@@ -4813,7 +4798,7 @@ Resume compile_correct_evalSem[stack_init]:
     `max_stack_alloc ≤ 2 * max_heap_limit (dimindex (:α)) c4_data_conf − 1` by
        fs [] \\ fs [] \\
     conj_tac >- (
-      drule_then strip_assume_tac good_init_state_DISJOINT_arena \\
+      drule_then strip_assume_tac targetPropsTheory.good_init_state_DISJOINT_arena \\
       qpat_x_assum `dm ≠ ∅` kall_tac \\
       rfs[memory_assumption_def,Abbr`dm`] \\
       `(w2n:'a word -> num) bytes_in_word = dimindex (:α) DIV 8` by

@@ -1419,3 +1419,18 @@ Proof
   \\ Cases_on ‘MEM i mc_conf.callee_saved_regs’ \\ gvs[]
 QED
 
+
+Theorem good_init_state_DISJOINT_arena:
+  good_init_state mc ms bytes cbspace t m dm sdm ⇒
+  mc.malloc_state = ∅ ∧ DISJOINT (dm ∩ byte_aligned) mc.malloc_arena
+Proof
+  strip_tac
+  \\ fs[targetSemTheory.good_init_state_def,
+        targetSemTheory.target_configured_def]
+  \\ rw[IN_DISJOINT] \\ CCONTR_TAC \\ fs[]
+  \\ `byte_align x = x` by
+       fs[IN_DEF, alignmentTheory.byte_aligned_def,
+          alignmentTheory.byte_align_def, alignmentTheory.aligned_def]
+  \\ `x ∈ mc.prog_addresses` by metis_tac[SUBSET_DEF]
+  \\ metis_tac[]
+QED
