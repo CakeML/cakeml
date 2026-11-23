@@ -152,7 +152,20 @@ Correctness proof for flat_to_clos
 Correctness proof for lab_filter
 
 [lab_to_targetProofScript.sml](lab_to_targetProofScript.sml):
-Correctness proof for lab_to_target
+Correctness proof for lab_to_target: the initial state and the
+observable semantics
+
+[lab_to_target_compileProofScript.sml](lab_to_target_compileProofScript.sml):
+Correctness proof for lab_to_target: simulation of each labLang
+step by the target machine (compile_correct)
+
+[lab_to_target_remove_labelsProofScript.sml](lab_to_target_remove_labelsProofScript.sml):
+Correctness proof for lab_to_target: syntactic properties of
+remove_labels and the encoder
+
+[lab_to_target_stateProofScript.sml](lab_to_target_stateProofScript.sml):
+Correctness proof for lab_to_target: the state relation and the
+instruction-level simulation lemmas
 
 [source_adjust_decsProofScript.sml](source_adjust_decsProofScript.sml):
 In evalSem's EvalDecs mode, the declarations given to Eval are decoded
