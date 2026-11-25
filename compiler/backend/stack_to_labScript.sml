@@ -1,7 +1,7 @@
 (*
   This compiler phase maps stackLang programs, which have structure
-  such as If, While, Return etc, to labLang programs that are a soup
-  of goto-like jumps.
+  such as If, While, Return etc, to labLang programs: sections of
+  basic blocks connected by goto-like jumps.
 *)
 Theory stack_to_lab
 Ancestors
@@ -14,11 +14,16 @@ Libs
 
 val _ = patternMatchesSyntax.temp_enable_pmatch();
 
-Overload Asm[local] = ``λa. Asm (Asmi a)``
+(* flatten produces a list of items, which prog_to_section groups into
+   blocks: an instruction, a label (which starts a new block), or a
+   terminator (which ends the current block). *)
+Datatype:
+  item = Ins ('i instr) | Lbl num | Trm ('j term)
+End
 
 Definition compile_jump_def:
-  (compile_jump (INL n) = LabAsm (Jump (Lab n 0)) 0 [] 0) /\
-  (compile_jump (INR r) = Asm (JumpReg r) [] 0)
+  (compile_jump (INL n) = Trm (Goto (Lab n 0))) /\
+  (compile_jump (INR r) = Trm (GotoReg r))
 End
 
 Definition negate_def[simp]:
@@ -39,82 +44,102 @@ Definition find_lab_def:
     | SOME k => k
 End
 
+(* Break and Continue jump to a label of an enclosing Loop *)
+Definition is_loop_jump_def:
+  is_loop_jump (stackLang$Break k) = T ∧
+  is_loop_jump (stackLang$Continue k) = T ∧
+  is_loop_jump _ = F
+End
+
+Definition loop_jump_target_def:
+  loop_jump_target (stackLang$Break k) conts breaks = find_lab k breaks ∧
+  loop_jump_target (stackLang$Continue k) conts breaks = find_lab k conts ∧
+  loop_jump_target _ conts breaks = 0
+End
+
 Overload "++"[local] = ``misc$Append``
 
+(* The label counter m allocates the labels of If, Loop and handled
+   calls. Tick does not occur: stack_names removes it.
+   A branch of an If that is a Break or Continue becomes a conditional
+   jump straight to its label, so a While loop (Loop (If c body (Break 0)))
+   takes one jump per iteration. The back jump of a Loop is left out when its
+   body never falls through, and so is the jump over the handler of a
+   call whose return code never falls through. The return address of a
+   call is the label l2 of the current section (stackLang code has
+   l1 = n). *)
 local val flatten_quotation = `
   flatten t p n m conts breaks =
     case p of
-    | Tick => (List [Asm (Inst (Skip)) [] 0],F,m)
-    | Inst a => (List [Asm (Inst a) [] 0],F,m)
-    | Halt _ => (List [LabAsm Halt 0 [] 0],T,m)
+    | Inst Skip => (List [],F,m)
+    | Inst a => (List [Ins (Asm a)],F,m)
+    | Halt _ => (List [Trm Exit],T,m)
     | Seq p1 p2 =>
         let (xs,nr1,m) = flatten F p1 n m conts breaks in
         let (ys,nr2,m) = flatten F p2 n m conts breaks in
-          if t then (xs ++ List [Label n 1 0] ++ ys, nr1 ∨ nr2, m)
+          if t then (xs ++ List [Lbl 1] ++ ys, nr1 ∨ nr2, m)
           else (xs ++ ys, nr1 ∨ nr2, m)
     | If c r ri p1 p2 =>
         let (xs,nr1,m) = flatten F p1 n m conts breaks in
         let (ys,nr2,m) = flatten F p2 n m conts breaks in
           if (p1 = Skip) /\ (p2 = Skip) then (List [],F,m)
+          else if is_loop_jump p2 then
+            (List [Trm (CondGoto (negate c,r,ri)
+                          (Lab n (loop_jump_target p2 conts breaks)))] ++
+             xs,nr1,m)
+          else if is_loop_jump p1 then
+            (List [Trm (CondGoto (c,r,ri)
+                          (Lab n (loop_jump_target p1 conts breaks)))] ++
+             ys,nr2,m)
           else if p1 = Skip then
-            (List [LabAsm (JumpCmp c r ri (Lab n m)) 0 [] 0] ++ ys ++
-             List [Label n m 0],F,m+1)
+            (List [Trm (CondGoto (c,r,ri) (Lab n m))] ++ ys ++
+             List [Lbl m],F,m+1)
           else if p2 = Skip then
-            (List [LabAsm (JumpCmp (negate c) r ri (Lab n m)) 0 [] 0] ++ xs ++
-             List [Label n m 0],F,m+1)
+            (List [Trm (CondGoto (negate c,r,ri) (Lab n m))] ++ xs ++
+             List [Lbl m],F,m+1)
           else if nr1 then
-            (List [LabAsm (JumpCmp (negate c) r ri (Lab n m)) 0 [] 0] ++ xs ++
-             List [Label n m 0] ++ ys,nr2,m+1)
+            (List [Trm (CondGoto (negate c,r,ri) (Lab n m))] ++ xs ++
+             List [Lbl m] ++ ys,nr2,m+1)
           else if nr2 then
-            (List [LabAsm (JumpCmp c r ri (Lab n m)) 0 [] 0] ++ ys ++
-             List [Label n m 0] ++ xs,nr1,m+1)
+            (List [Trm (CondGoto (c,r,ri) (Lab n m))] ++ ys ++
+             List [Lbl m] ++ xs,nr1,m+1)
           else
-            (List [LabAsm (JumpCmp c r ri (Lab n m)) 0 [] 0] ++ ys ++
-             List [LabAsm (Jump (Lab n (m+1))) 0 [] 0; Label n m 0] ++ xs ++
-             List [Label n (m+1) 0],nr1 ∧ nr2,m+2)
+            (List [Trm (CondGoto (c,r,ri) (Lab n m))] ++ ys ++
+             List [Trm (Goto (Lab n (m+1))); Lbl m] ++ xs ++
+             List [Lbl (m+1)],nr1 ∧ nr2,m+2)
     | Loop p1 =>
         let cont_lab = m in
         let break_lab = m+1 in
-        let (xs,_,m) = flatten F p1 n (m+2) (cont_lab :: conts) (break_lab :: breaks) in
-          (List [Label n cont_lab 0] ++
-           xs ++
-           List [LabAsm (Jump (Lab n cont_lab)) 0 [] 0;
-                 Label n break_lab 0],F,m)
-    | Raise r => (List [Asm (JumpReg r) [] 0],T,m)
-    | Return r => (List [Asm (JumpReg r) [] 0],T,m)
-    | Break k => (List [LabAsm (Jump (Lab n (find_lab k breaks))) 0 [] 0],T,m)
-    | Continue k => (List [LabAsm (Jump (Lab n (find_lab k conts))) 0 [] 0],T,m)
-    | RawCall n => (List [LabAsm (Jump (Lab n 1)) 0 [] 0],T,m)
+        let (xs,nr,m) = flatten F p1 n (m+2) (cont_lab :: conts) (break_lab :: breaks) in
+          (List [Lbl cont_lab] ++ xs ++
+           (if nr then List [Lbl break_lab]
+            else List [Trm (Goto (Lab n cont_lab)); Lbl break_lab]),F,m)
+    | Raise r => (List [Trm (GotoReg r)],T,m)
+    | Return r => (List [Trm (GotoReg r)],T,m)
+    | Break k => (List [Trm (Goto (Lab n (find_lab k breaks)))],T,m)
+    | Continue k => (List [Trm (Goto (Lab n (find_lab k conts)))],T,m)
+    | RawCall n => (List [Trm (Goto (Lab n 1))],T,m)
     | Call NONE dest handler => (List [compile_jump dest],T,m)
     | Call (SOME (p1,lr,l1,l2)) dest handler =>
         let (xs,nr1,m) = flatten F p1 n m conts breaks in
-        let prefix = List [LabAsm (LocValue lr (Lab l1 l2)) 0 [] 0;
-                 compile_jump dest; Label l1 l2 0] ++ xs in
+        let prefix = List [Ins (LocValue lr (Lab n l2));
+                           compile_jump dest; Lbl l2] ++ xs in
         (case handler of
         | NONE => (prefix, nr1, m)
         | SOME (p2,k1,k2) =>
             let (ys,nr2,m) = flatten F p2 n m conts breaks in
-              (prefix ++ (List [LabAsm (Jump (Lab n m)) 0 [] 0; Label k1 k2 0] ++
-              ys ++ List [Label n m 0]), nr1 ∧ nr2, m+1))
+              if nr1 then (prefix ++ (List [Lbl k2] ++ ys), nr2, m+1)
+              else
+                (prefix ++ (List [Trm (Goto (Lab n m)); Lbl k2] ++
+                 ys ++ List [Lbl m]), F, m+1))
     | JumpLower r1 r2 target =>
-        (List [LabAsm (JumpCmp Lower r1 (Reg r2) (Lab target 0)) 0 [] 0],F,m)
-    | FFI ffi_index _ _ _ _ lr => (List [LabAsm (LocValue lr (Lab n m)) 0 [] 0;
-                                         LabAsm (CallFFI ffi_index) 0 [] 0;
-                                         Label n m 0],F,m+1)
-    | LocValue i l1 l2 => (List [LabAsm (LocValue i (Lab l1 l2)) 0 [] 0],F,m)
-    | Install _ _ _ _ _ ret =>
-      (List [LabAsm (LocValue ret (Lab n m)) 0 [] 0;
-      LabAsm Install 0 [] 0;
-      Label n m 0],F,m+1)
-    | Malloc _ ret =>
-      (List [LabAsm (LocValue ret (Lab n m)) 0 [] 0;
-      LabAsm Malloc 0 [] 0;
-      Label n m 0],F,m+1)
-    | Free _ ret =>
-      (List [LabAsm (LocValue ret (Lab n m)) 0 [] 0;
-      LabAsm Free 0 [] 0;
-      Label n m 0],F,m+1)
-    | ShMemOp op r ad => (List [Asm (ShareMem op r ad) [] 0],F,m)
+        (List [Trm (CondGoto (Lower,r1,Reg r2) (Lab target 0))],F,m)
+    | FFI ffi_index _ _ _ _ lr => (List [Ins (CallFFI ffi_index)],F,m)
+    | LocValue i l1 l2 => (List [Ins (LocValue i (Lab l1 l2))],F,m)
+    | Install _ _ _ _ _ ret => (List [Ins Install],F,m)
+    | Malloc _ ret => (List [Ins Malloc],F,m)
+    | Free _ ret => (List [Ins Free],F,m)
+    | ShMemOp op r ad => (List [Ins (ShareMem op r ad)],F,m)
     | _  => (List [],F,m)`
 in
 val flatten_def = Define flatten_quotation;
@@ -126,8 +151,23 @@ Theorem flatten_pmatch = Q.prove(
    rpt strip_tac
    >> CONV_TAC(patternMatchesLib.PMATCH_LIFT_BOOL_CONV true)
    >> rpt strip_tac
-   >> rw[Once flatten_def,pairTheory.ELIM_UNCURRY] >> every_case_tac >> fs[]);
+   >> rw[Once flatten_def,pairTheory.ELIM_UNCURRY] >> every_case_tac >> fs[] >> rfs[]);
 end
+
+(* Group items into blocks. A label closes the current block with
+   FallThrough and starts a labelled block; a terminator closes the
+   current block and starts an unlabelled one. An unlabelled block
+   with an empty body that falls through is not emitted. *)
+Definition blocks_aux_def:
+  blocks_aux lo acc [] = [Block lo (REVERSE acc) FallThrough] ∧
+  blocks_aux lo acc (Ins i :: xs) = blocks_aux lo (i::acc) xs ∧
+  blocks_aux lo acc (Lbl m :: xs) =
+    (let rest = blocks_aux (SOME m) [] xs in
+       if lo = NONE ∧ NULL acc then rest
+       else Block lo (REVERSE acc) FallThrough :: rest) ∧
+  blocks_aux lo acc (Trm t :: xs) =
+    Block lo (REVERSE acc) t :: blocks_aux NONE [] xs
+End
 
 Definition is_Seq_def:
   is_Seq (stackLang$Seq p1 p2) = T /\
@@ -136,9 +176,9 @@ End
 
 Definition prog_to_section_def:
   prog_to_section (n,p,md) =
-    let (lines,_,m) = (flatten T p n (next_lab p 2) [] []) in
-      Section n (append (Append lines
-        (List [Label n (if is_Seq p then m else 1) 0]))) md
+    let (items,_,m) = (flatten T p n (next_lab p 2) [] []) in
+      Section n (blocks_aux (SOME 0) [] (append (Append items
+        (List [Lbl (if is_Seq p then m else 1)])))) md
 End
 
 Definition is_gen_gc_def:
@@ -155,7 +195,7 @@ Datatype:
 End
 
 Definition compile_def:
- compile aw stack_conf data_conf max_heap sp offset prog =
+ compile aw stack_conf data_conf max_heap sp offset prog : labLang$prog =
    let prog = stack_rawcall$compile prog in
    let prog = stack_alloc$compile aw data_conf prog in
    let prog = stack_remove$compile aw stack_conf.jump offset (is_gen_gc data_conf.gc_kind)

@@ -1225,6 +1225,19 @@ Definition call_args_def:
   (call_args _ ptr len ptr2 len2 ret <=> T)
 End
 
+(* stack_to_lab requires a program without Tick; stack_names removes
+   them *)
+Definition no_ticks_def:
+  (no_ticks (Tick:stackLang$prog) <=> F) /\
+  (no_ticks (Seq p1 p2) <=> no_ticks p1 /\ no_ticks p2) /\
+  (no_ticks (If c r ri p1 p2) <=> no_ticks p1 /\ no_ticks p2) /\
+  (no_ticks (Loop p1) <=> no_ticks p1) /\
+  (no_ticks (Call x1 _ x2) <=>
+     (case x1 of NONE => T | SOME (y,_,_,_) => no_ticks y) /\
+     (case x2 of NONE => T | SOME (y,_,_) => no_ticks y)) /\
+  (no_ticks _ <=> T)
+End
+
 (* TODO: remove "stack_" prefix from these functions *)
 
 Definition stack_get_handler_labels_def[simp]:

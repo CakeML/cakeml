@@ -1,6 +1,7 @@
 (*
   This compiler phase renames the registers to fit with the target
-  architecture.
+  architecture. It also removes all Tick instructions, since labLang
+  has no Tick.
 *)
 Theory stack_names
 Ancestors
@@ -87,6 +88,7 @@ local val comp_quotation = `
     | JumpLower r1 r2 dest => JumpLower (find_name f r1) (find_name f r2) dest
     | Malloc r1 r2 => Malloc (find_name f r1) (find_name f r2)
     | Free r1 r2 => Free (find_name f r1) (find_name f r2)
+    | Tick => Skip
     | p => p`
 in
 val comp_def = Define comp_quotation

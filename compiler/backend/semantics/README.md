@@ -49,10 +49,10 @@ Properties about flatLang and its semantics
 The formal semantics of flatLang
 
 [labPropsScript.sml](labPropsScript.sml):
-Properties about labLang and its semantics
+Properties of labLang and its semantics.
 
 [labSemScript.sml](labSemScript.sml):
-The formal semantics of labLang
+The formal semantics of labLang.
 
 [mallocSemScript.sml](mallocSemScript.sml):
 Definitions shared by the semantics of Malloc and Free in stackLang,

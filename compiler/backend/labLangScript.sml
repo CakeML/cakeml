@@ -1,6 +1,14 @@
 (*
-  The labLang intermediate language is a target-neutral assembly
-  language at the bottom end of the compiler backend.
+  The labLang intermediate language is the assembly language at the
+  bottom end of the compiler backend. A program is a list of sections;
+  a section is a list of basic blocks. A block is a list of
+  non-branching instructions followed by exactly one terminator.
+
+  The language is parametric in two instance types: the type 'i of
+  instance instructions and the type 'j of branch conditions. The
+  target-neutral instance that stack_to_lab produces uses asm$inst and
+  register comparisons; a target-specific instance can use its own
+  instructions and conditions that test status flags.
 *)
 Theory labLang
 Ancestors
@@ -10,57 +18,65 @@ Libs
 
 Type reg = ``:num``
 
-(* A label refers to either a section name or a local label definition
-   within the current section. *)
-
+(* A code label: section name and label number within the section.
+   Label number 0 names the entry block of a section. *)
 Datatype:
   lab = Lab num num
 End
 
-(* Each line of a section consists of either a label, an assembly
-   instruction (without a label) or some labelled asm instruction. *)
-
+(* Non-branching instructions. Only Asm depends on the instance. The
+   calls (CallFFI, Install, Malloc, Free) return to the next
+   instruction of the same block; the assembler computes the return
+   address, so no label is needed for it. *)
 Datatype:
-  asm_with_lab = Jump lab
-               | JumpCmp cmp reg reg_imm lab
-               | Call lab
-               | LocValue reg lab
-               (* following have no label, but have similar semantics *)
-               | CallFFI mlstring
-               | Install
-               | Halt
-               | Malloc
-               | Free
+  instr = Asm 'i                    (* instance instruction *)
+        | LocValue reg lab          (* reg := code address of lab *)
+        | ShareMem memop reg addr   (* memory-mapped I/O operation *)
+        | CallFFI mlstring          (* external call *)
+        | Install                   (* install new code at run time *)
+        | Malloc
+        | Free
 End
 
+(* Terminators. FallThrough continues with the next block of the same
+   section; so does CondGoto when its condition is false. Goto, the
+   taken branch of CondGoto and GotoReg are the only ways to transfer
+   control to a label. Exit halts the program. The condition of
+   CondGoto comes from the instance. *)
 Datatype:
-  asm_or_shmem = Asmi asm | ShareMem memop reg (addr)
+  term = Goto lab
+       | CondGoto 'j lab
+       | FallThrough
+       | GotoReg reg
+       | Exit
 End
- (* Either an asm inst/jumpreg or code-buffer-write *)
 
+(* A block has an optional label (a block without a label can only be
+   reached by falling through from the previous block), a body and a
+   terminator. *)
 Datatype:
-  line = Label num num num (* section number, label number, length *)
-       | Asm asm_or_shmem (word8 list) num (* instruction, encoded instruction, length *)
-       | LabAsm asm_with_lab int (word8 list) num
+  block = Block (num option) ('i instr list) ('j term)
 End
-                                  (* position, encoded instruction, length *)
 
-(* A section consists a name (num) and a list of assembly lines. *)
-
+(* A program is a list of sections, of type ('i,'j) sec list. *)
 Datatype:
-  sec = Section num (line list) backend_common$metadata
+  sec = Section num (('i,'j) block list) backend_common$metadata
 End
 
 Definition Section_num_def[simp]:
   Section_num (Section k _ _) = k
 End
-Definition Section_lines_def[simp]:
-  Section_lines (Section _ lines _) = lines
+
+Definition Section_blocks_def[simp]:
+  Section_blocks (Section _ bs _) = bs
 End
+
 Definition Section_metadata_def[simp]:
   Section_metadata (Section _ _ md) = md
 End
 
-(* A full assembly program consists of a list of sections. *)
-
-Type prog = ``:sec list``
+(* The target-neutral instance, produced by stack_to_lab: asm
+   instructions, and conditions that compare a register with a
+   register or an immediate. *)
+Type asm_cond = ``:cmp # reg # reg_imm``
+Type prog = ``:(inst, asm_cond) sec list``
