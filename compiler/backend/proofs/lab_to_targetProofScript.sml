@@ -6,7 +6,7 @@ Theory lab_to_targetProof
 Ancestors
   ffi wordSem labSem labProps lab_to_target asm asmSem asmProps
   targetSem targetProps backendProps mallocSem semanticsProps
-  lab_to_target_layoutProof
+  lab_to_target_layoutProof lab_mapProps
 Libs
   preamble BasicProvers dep_rewrite
 
@@ -63,6 +63,18 @@ Theorem make_init_compile_oracle:
     compile_oracle := coracle
 Proof
   simp [make_init_def]
+QED
+
+(* the initial state of a transformed program (lab_mapProps) *)
+Theorem tr_state_make_init:
+  tr_state f cmp FEMPTY
+    (make_init mc_conf ffi t m dm sdm ms code comp cbpos cbspace coracle) =
+  make_init mc_conf ffi t m dm sdm ms (map_blocks f code) cmp cbpos cbspace
+    ((I ## map_blocks f) o coracle)
+Proof
+  simp[tr_state_def, make_init_def]
+  \\ Cases_on `code` \\ simp[map_blocks_def, start_pc_def]
+  \\ rename1 `map_sec f sec` \\ Cases_on `sec` \\ simp[map_sec_def, start_pc_def]
 QED
 
 (* -- conditions on the code and the configuration -- *)
@@ -363,27 +375,32 @@ End
 (* An instance instruction, together with the nop padding that may
    follow it, runs as its encoding: the machine reaches a state related
    to the new dstate, with only the data memory changed. The padding is
-   included because the flag relation fr must survive it. *)
+   included because the flag relation fr must survive it. The literals
+   of the instruction are in memory at the offsets of its encoding. *)
 Definition inst_correct_def:
   inst_correct (:'ffi) tg fr isa (A:('i,'j) assembler) ⇔
-    ∀(mc:('a,'state,'b) machine_config) i m ds ds' t ms p labs (ffi:'ffi ffi_state).
-      mc.target = tg ∧ A.iok i ∧ isa.inst i ds = SOME ds' ∧
+    ∀(mc:('a,'state,'b) machine_config) i offs m ds ds' t ms p labs
+     (ffi:'ffi ffi_state).
+      mc.target = tg ∧ A.iok i offs ∧ isa.inst i ds = SOME ds' ∧
       dstate_rel p labs ds t ∧ fr ds.flags ms ∧
       target_state_rel tg t ms ∧ ¬t.failed ∧ t.mem_domain = mem_addresses mc ∧
       t.be = tg.config.big_endian ∧ t.align = tg.config.code_alignment ∧
       (case tg.config.link_reg of NONE => T | SOME r => t.lr = r) ∧
       (∀n q. lab_lookup n 0 labs = SOME q ⇒ EVEN q) ∧ (1w && p) = 0w ∧
       bytes_in_memory t.pc
-        (A.ienc i ++ FLAT (REPLICATE m (tg.config.encode (Inst Skip))))
+        (A.ienc i offs ++ FLAT (REPLICATE m (tg.config.encode (Inst Skip))))
         t.mem t.mem_domain ∧
-      (∀k. k < LENGTH (A.ienc i) + m * LENGTH (tg.config.encode (Inst Skip)) ⇒
+      LIST_REL (λoff l. bytes_in_memory (t.pc + i2w off) l t.mem t.mem_domain)
+        offs (A.ilits i) ∧
+      (∀k. k < LENGTH (A.ienc i offs) +
+               m * LENGTH (tg.config.encode (Inst Skip)) ⇒
            ¬MEM (t.pc + n2w k) mc.ffi_entry_pcs ∧
            byte_align (t.pc + n2w k) ∉ ds.mem_domain) ∧
       encoder_correct tg ∧ good_dimindex (:'a) ⇒
       ∃n t' ms'.
         (∀k. evaluate mc ffi (k + n) ms = evaluate mc ffi k ms') ∧
         target_state_rel tg t' ms' ∧ ¬t'.failed ∧
-        t'.pc = t.pc + n2w (LENGTH (A.ienc i) +
+        t'.pc = t.pc + n2w (LENGTH (A.ienc i offs) +
                             m * LENGTH (tg.config.encode (Inst Skip))) ∧
         dstate_rel p labs ds' t' ∧ fr ds'.flags ms' ∧
         ds'.mem_domain = ds.mem_domain ∧ ds'.be = ds.be ∧
@@ -429,8 +446,8 @@ Definition instr_rel_def:
 End
 
 Definition term_rel_def:
-  term_rel (mc:('a,'state,'b) machine_config) A p labs allb q (t,a,bs) ⇔
-    term_good mc.target.config A labs allb q (t,a,bs) ∧
+  term_rel (mc:('a,'state,'b) machine_config) A p labs allb q (t,a,bs,pl) ⇔
+    term_good mc.target.config A labs allb q (t,a,bs,pl) ∧
     ∀k. k < LENGTH bs ⇒ ¬MEM (p + n2w (q + k)) mc.ffi_entry_pcs
 End
 
@@ -681,7 +698,7 @@ QED
 
 Theorem instr_code_labs_ext:
   EVERY (λl. lab_defined l labs) (instr_lab i) ∧ labs_ext labs labs' ⇒
-  instr_code c ffis labs' q slot i = instr_code c ffis labs q slot i
+  instr_code c ffis labs' q slot offs i = instr_code c ffis labs q slot offs i
 Proof
   Cases_on `i` \\ simp[instr_lab_def, instr_code_def]
   \\ metis_tac[lab_defined_labs_ext]
@@ -713,6 +730,13 @@ Proof
   \\ drule_all lab_defined_labs_ext \\ simp[]
 QED
 
+Theorem code_lits_at_mono:
+  code_lits_at A allb q a ⇒ code_lits_at A (allb ++ ext) q a
+Proof
+  rw[code_lits_at_def] \\ irule LIST_REL_mono
+  \\ first_assum (irule_at Any) \\ simp[code_at_mono]
+QED
+
 Theorem instr_rel_mono:
   instr_rel mc (A:('i,'j) assembler) ffis p labs allb q x ∧
   mc_same mc mc' ∧ labs_ext labs labs' ∧ allb ≼ allb' ⇒
@@ -721,11 +745,12 @@ Proof
   PairCases_on `x`
   \\ simp[instr_rel_def, instr_good_def, instr_chk_def, mc_same_def]
   \\ strip_tac
-  \\ `(instr_code mc.target.config ffis labs' q (LENGTH x2) x0 : ('i,'j) icode) =
-      instr_code mc.target.config ffis labs q (LENGTH x2) x0`
+  \\ `(instr_code mc.target.config ffis labs' q (LENGTH x2) (icode_offs x1) x0
+         : ('i,'j) icode) =
+      instr_code mc.target.config ffis labs q (LENGTH x2) (icode_offs x1) x0`
        by (irule instr_code_labs_ext \\ simp[])
   \\ drule_all instr_lab_labs_ext \\ strip_tac
-  \\ gvs[IS_PREFIX_APPEND, code_at_mono]
+  \\ gvs[IS_PREFIX_APPEND, code_at_mono, code_lits_at_mono]
 QED
 
 Theorem term_rel_mono:
@@ -779,7 +804,7 @@ QED
 
 Theorem fallthrough_sim:
   state_rel mc fr A ffis p labs allb (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) t ms ∧
-  term_rel mc A p labs allb q (FallThrough,a,bs) ∧ t.pc = p + n2w q ∧
+  term_rel mc A p labs allb q (FallThrough,a,bs,pl) ∧ t.pc = p + n2w q ∧
   (∀ms. fr FEMPTY ms) ⇒
   ∃n t' ms'.
     mreach mc s.ffi ms n mc s.ffi ms' ∧
@@ -855,7 +880,7 @@ QED
 
 Theorem goto_term_sim:
   state_rel mc fr A ffis p labs allb (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) t ms ∧
-  term_rel mc A p labs allb q (Goto l,a,bs) ∧ t.pc = p + n2w q ∧
+  term_rel mc A p labs allb q (Goto l,a,bs,pl) ∧ t.pc = p + n2w q ∧
   (∀ms. fr FEMPTY ms) ∧ goto l s = (res,s1) ⇒
   term_res_rel mc fr A ffis p labs allb q bs s ms res s1
 Proof
@@ -907,7 +932,7 @@ Theorem condgoto_term_sim:
   step_term isa (CondGoto j l) (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧
   res ≠ SOME (Stop Error) ∧
   state_rel (mc:('a,'state,'b) machine_config) fr A ffis p labs allb s t ms ∧
-  term_rel mc A p labs allb q (CondGoto j l,a,bs) ∧ t.pc = p + n2w q ∧
+  term_rel mc A p labs allb q (CondGoto j l,a,bs,pl) ∧ t.pc = p + n2w q ∧
   cond_correct (:'ffi) mc.target fr isa A ∧ (∀ms. fr FEMPTY ms) ⇒
   term_res_rel mc fr A ffis p labs allb q bs s ms res s1
 Proof
@@ -977,7 +1002,7 @@ Theorem gotoreg_term_sim:
   step_term isa (GotoReg r) (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧
   res ≠ SOME (Stop Error) ∧
   state_rel (mc:('a,'state,'b) machine_config) fr A ffis p labs allb s t ms ∧
-  term_rel mc A p labs allb q (GotoReg r,a,bs) ∧ t.pc = p + n2w q ∧
+  term_rel mc A p labs allb q (GotoReg r,a,bs,pl) ∧ t.pc = p + n2w q ∧
   (∀ms. fr FEMPTY ms) ⇒
   term_res_rel mc fr A ffis p labs allb q bs s ms res s1
 Proof
@@ -1043,7 +1068,7 @@ Theorem exit_term_sim:
   step_term isa Exit (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧
   res ≠ SOME (Stop Error) ∧
   state_rel (mc:('a,'state,'b) machine_config) fr A ffis p labs allb s t ms ∧
-  term_rel mc A p labs allb q (Exit,a,bs) ∧ t.pc = p + n2w q ∧
+  term_rel mc A p labs allb q (Exit,a,bs,pl) ∧ t.pc = p + n2w q ∧
   (∀ms. fr FEMPTY ms) ⇒
   term_res_rel mc fr A ffis p labs allb q bs s ms res s1
 Proof
@@ -1155,6 +1180,26 @@ Proof
   \\ irule bytes_in_mem_mono \\ first_assum (irule_at Any) \\ fs[]
 QED
 
+Theorem n2w_Num_add_i2w[local]:
+  0 ≤ &q + off ⇒ (n2w (Num (&q + off)) : 'a word) = n2w q + i2w off
+Proof
+  strip_tac
+  \\ `(n2w (Num (&q + off)) : 'a word) = i2w (&q + off)`
+       by gvs[integer_wordTheory.i2w_def, GSYM integerTheory.INT_NOT_LE]
+  \\ simp[GSYM integer_wordTheory.word_i2w_add, integer_wordTheory.i2w_pos]
+QED
+
+(* the literals of an instruction at q are in memory, relative to its pc *)
+Theorem state_rel_lits_in_mem:
+  state_rel mc fr A ffis p labs allb s t ms ∧
+  LIST_REL (λoff l. 0 ≤ &q + off ∧ code_at allb (Num (&q + off)) l) offs ls ⇒
+  LIST_REL (λoff l. bytes_in_memory (p + n2w q + i2w off) l t.mem t.mem_domain)
+    offs ls
+Proof
+  strip_tac \\ irule LIST_REL_mono \\ first_assum (irule_at Any)
+  \\ rw[] \\ drule_all state_rel_code_bytes \\ simp[n2w_Num_add_i2w]
+QED
+
 Theorem asm_instr_sim:
   exec_instr isa (Asm i) (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧
   res ≠ SOME Error ∧
@@ -1163,9 +1208,15 @@ Theorem asm_instr_sim:
   inst_correct (:'ffi) mc.target fr isa A ⇒
   instr_res_rel mc fr A ffis p labs allb q bs s ms res s1
 Proof
-  rw[instr_rel_def, instr_good_def, instr_chk_def, instr_code_def]
+  rw[instr_rel_def, instr_good_def, instr_chk_def]
+  \\ Cases_on `a` \\ gvs[instr_code_def, icode_offs_def]
+  \\ rename1 `IEnc i offs`
   \\ drule state_rel_facts \\ strip_tac
   \\ drule_all state_rel_code_bytes \\ strip_tac
+  \\ `LIST_REL (λoff l. bytes_in_memory (p + n2w q + i2w off) l t.mem t.mem_domain)
+        offs (A.ilits i)`
+       by (drule state_rel_lits_in_mem \\ disch_then irule
+           \\ fs[code_lits_at_def])
   \\ drule bytes_ok_split \\ simp[enc_code_def] \\ strip_tac
   \\ fs[code_ok_def]
   \\ qpat_x_assum `exec_instr _ _ _ = _` mp_tac
@@ -1173,7 +1224,8 @@ Proof
   \\ rename1 `isa.inst i s.ds = SOME ds'` \\ strip_tac \\ gvs[instr_res_rel_def]
   \\ qpat_x_assum `inst_correct _ _ _ _ _` mp_tac
   \\ simp[inst_correct_def]
-  \\ disch_then (qspecl_then [`mc`,`i`,`n`,`s.ds`,`ds'`,`t`,`ms`,`p`,`labs`,`s.ffi`] mp_tac)
+  \\ disch_then (qspecl_then [`mc`,`i`,`offs`,`n`,`s.ds`,`ds'`,`t`,`ms`,`p`,`labs`,
+                              `s.ffi`] mp_tac)
   \\ impl_tac
   >- (
     fs[] \\ rpt conj_tac
@@ -2527,8 +2579,8 @@ QED
 
 Theorem instrs_ok_labs_ext[local]:
   ∀xs pos.
-    SND (instrs_ok c A ffis labs pos xs) ∧ labs_ext labs labs' ⇒
-    instrs_ok c A ffis labs' pos xs = instrs_ok c A ffis labs pos xs
+    SND (instrs_ok c A ffis labs lits pos xs) ∧ labs_ext labs labs' ⇒
+    instrs_ok c A ffis labs' lits pos xs = instrs_ok c A ffis labs lits pos xs
 Proof
   Induct \\ simp[instrs_ok_def, FORALL_PROD, UNCURRY] \\ rpt gen_tac \\ strip_tac
   \\ drule_all instr_code_labs_ext \\ drule_all instr_lab_labs_ext \\ simp[]
@@ -2536,8 +2588,8 @@ QED
 
 Theorem blocks_ok_labs_ext[local]:
   ∀bs pos.
-    SND (blocks_ok c A ffis labs pos bs) ∧ labs_ext labs labs' ⇒
-    blocks_ok c A ffis labs' pos bs = blocks_ok c A ffis labs pos bs
+    SND (blocks_ok c A ffis labs lits pos bs) ∧ labs_ext labs labs' ⇒
+    blocks_ok c A ffis labs' lits pos bs = blocks_ok c A ffis labs lits pos bs
 Proof
   Induct \\ simp[blocks_ok_def] \\ Cases \\ rename1 `ABlock lo xs tt`
   \\ PairCases_on `tt` \\ simp[blocks_ok_def, UNCURRY] \\ rpt gen_tac \\ strip_tac
@@ -2547,9 +2599,9 @@ QED
 
 Theorem secs_ok_labs_ext[local]:
   ∀ss pos.
-    secs_ok c A ffis labs pos ss ∧ labs_ext labs labs' ∧
+    secs_ok c A ffis labs lits pos ss ∧ labs_ext labs labs' ∧
     (∀k. MEM k (MAP asec_num ss) ⇒ lookup k labs' = lookup k labs) ⇒
-    secs_ok c A ffis labs' pos ss
+    secs_ok c A ffis labs' lits pos ss
 Proof
   Induct \\ simp[secs_ok_def] \\ Cases \\ simp[secs_ok_def, UNCURRY]
   \\ rpt gen_tac \\ strip_tac \\ drule_all blocks_ok_labs_ext
@@ -2685,7 +2737,7 @@ Proof
                  \\ first_x_assum (qspec_then `q1 + k` mp_tac) \\ simp[])
         \\ Cases_on `i1` \\ fs[])
       \\ rpt gen_tac \\ PairCases_on `x` \\ simp[term_rel_def] \\ strip_tac
-      \\ rename1 `term_good _ _ _ _ q1 (t1,a1,bs1)`
+      \\ rename1 `term_good _ _ _ _ q1 (t1,a1,bs1,pl1)`
       \\ fs[term_good_def, code_at_def] \\ rpt strip_tac
       \\ first_x_assum (qspec_then `q1 + k` mp_tac) \\ simp[])
     \\ strip_tac
@@ -2800,12 +2852,13 @@ Theorem blocks_length_aligned_good[local]:
 Proof
   Induct \\ simp[blocks_length_def] \\ Cases \\ rename1 `ABlock lo xs tt`
   \\ PairCases_on `tt` \\ simp[blocks_lay_def, blocks_length_def, ablock_length_def]
-  \\ rw[term_good_def, term_chk_def]
-  \\ irule MOD_0_ADD \\ simp[ZERO_LT_EXP] \\ conj_tac
-  >- metis_tac[bytes_ok_LENGTH_aligned]
-  \\ irule MOD_0_ADD \\ simp[ZERO_LT_EXP] \\ conj_tac
-  >- (first_x_assum irule \\ metis_tac[])
-  \\ metis_tac[instrs_length_aligned_good]
+  \\ rw[term_good_def, term_chk_def, pool_ok_def]
+  \\ `instrs_length xs MOD 2 ** c.code_alignment = 0`
+       by metis_tac[instrs_length_aligned_good]
+  \\ `LENGTH tt2 MOD 2 ** c.code_alignment = 0` by metis_tac[bytes_ok_LENGTH_aligned]
+  \\ `blocks_length bs MOD 2 ** c.code_alignment = 0`
+       by (first_x_assum irule \\ metis_tac[])
+  \\ simp[MOD_0_ADD, ZERO_LT_EXP]
 QED
 
 Theorem prog_length_aligned_aux[local]:
@@ -3126,7 +3179,7 @@ QED
 Theorem step_term_sim:
   step_term isa tm (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧ res ≠ SOME (Stop Error) ∧
   state_rel (mc:('a,'state,'b) machine_config) fr A ffis p labs allb s t ms ∧
-  term_rel mc A p labs allb q (tm,a,bs) ∧ t.pc = p + n2w q ∧
+  term_rel mc A p labs allb q (tm,a,bs,pl) ∧ t.pc = p + n2w q ∧
   cond_correct (:'ffi) mc.target fr isa A ∧ (∀ms. fr FEMPTY ms) ⇒
   term_res_rel mc fr A ffis p labs allb q bs s ms res s1
 Proof
@@ -3196,6 +3249,14 @@ Proof
   \\ disch_then (qspec_then `s.clock` mp_tac) \\ simp[] \\ metis_tac[]
 QED
 
+(* control continues with the next block only after a terminator that
+   can fall through, which has no pool *)
+Theorem step_term_NONE_can_fall:
+  step_term isa t s = (NONE, s1) ⇒ can_fall t
+Proof
+  Cases_on `t` \\ rw[step_term_def, can_fall_def, goto_def, AllCaseEqs()]
+QED
+
 Theorem run_blocks_sim:
   ∀bs s nx s1 abs q mc labs allb t ms.
     run_blocks isa bs (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (nx,s1) ∧
@@ -3236,10 +3297,10 @@ Proof
   \\ rename1 `state_rel mc1 fr A ffis p labs1 allb1 s0 t1 ms1`
   \\ `cond_correct (:'ffi) mc1.target fr isa A ∧
       inst_correct (:'ffi) mc1.target fr isa A` by fs[mc_same_def]
-  \\ `term_rel mc1 A p labs1 allb1 (q + instrs_length xs) (tt0,tt1,tt2)`
+  \\ `term_rel mc1 A p labs1 allb1 (q + instrs_length xs) (tt0,tt1,tt2,tt3)`
        by metis_tac[term_rel_mono]
   \\ `blocks_lay (instr_rel mc1 A ffis p labs1 allb1) (term_rel mc1 A p labs1 allb1)
-        (q + instrs_length xs + LENGTH tt2) rest`
+        (q + instrs_length xs + LENGTH tt2 + LENGTH (FLAT tt3)) rest`
        by (irule blocks_lay_mono \\ qexistsl_tac
              [`instr_rel mc A ffis p labs allb`,`term_rel mc A p labs allb`]
            \\ fs[] \\ metis_tac[instr_rel_mono, term_rel_mono])
@@ -3251,6 +3312,9 @@ Proof
     strip_tac
     \\ rename1 `mreach mc1 s0.ffi ms1 n2 mc1 s2.ffi ms2`
     \\ rename1 `state_rel mc1 fr A ffis p labs1 allb1 (clear_flags s2) t2 ms2`
+    \\ `pool_ok mc1.target.config tt0 tt3`
+         by fs[term_rel_def, term_good_def, term_chk_def]
+    \\ `tt3 = []` by (drule step_term_NONE_can_fall \\ fs[pool_ok_def])
     \\ `mreach mc s.ffi ms (n1 + n2) mc1 s2.ffi ms2` by metis_tac[mreach_trans]
     \\ `no_install s2.code ⇒ no_install s.code`
          by (strip_tac \\ imp_res_tac step_term_code \\ drule run_body_no_install
@@ -3513,7 +3577,7 @@ End
 
 Definition item_len_def:
   item_len (q:num, INL (i,a,bs:word8 list)) = LENGTH bs ∧
-  item_len (q:num, INR (t,a,bs:word8 list)) = LENGTH bs
+  item_len (q:num, INR (t,a,bs:word8 list,pl:word8 list list)) = LENGTH bs
 End
 
 Definition item_shmem_def:
@@ -3542,10 +3606,12 @@ Theorem instrs_shmem_info_items[local]:
       (pos + instrs_length xs,
        REVERSE (MAP FST (FLAT (MAP item_shmem
          (instrs_items pos xs : (num # ('a instr # ('a,'b) icode # word8 list +
-                                       'b term # ('a,'b) icode # word8 list)) list)))) ++ names,
+                                       'b term # ('a,'b) icode # word8 list #
+                                       word8 list list)) list)))) ++ names,
        REVERSE (MAP SND (FLAT (MAP item_shmem
          (instrs_items pos xs : (num # ('a instr # ('a,'b) icode # word8 list +
-                                       'b term # ('a,'b) icode # word8 list)) list)))) ++ infos)
+                                       'b term # ('a,'b) icode # word8 list #
+                                       word8 list list)) list)))) ++ infos)
 Proof
   Induct \\ simp[instrs_shmem_info_def, instrs_items_def, instrs_length_def]
   \\ rpt gen_tac \\ PairCases_on `h` \\ Cases_on `h0`
@@ -3595,10 +3661,12 @@ Theorem instrs_items_sorted[local]:
   ∀xs q.
     SORTED item_before
       (instrs_items q xs : (num # ('a instr # ('a,'b) icode # word8 list +
-                                  'b term # ('a,'b) icode # word8 list)) list) ∧
+                                  'b term # ('a,'b) icode # word8 list #
+                                       word8 list list)) list) ∧
     EVERY (λit. q ≤ FST it ∧ FST it + item_len it ≤ q + instrs_length xs)
       (instrs_items q xs : (num # ('a instr # ('a,'b) icode # word8 list +
-                                  'b term # ('a,'b) icode # word8 list)) list)
+                                  'b term # ('a,'b) icode # word8 list #
+                                       word8 list list)) list)
 Proof
   Induct \\ simp[instrs_items_def] \\ rpt gen_tac \\ PairCases_on `h`
   \\ simp[instrs_items_def, instrs_length_def, SORTED_EQ, transitive_item_before,
@@ -3617,7 +3685,8 @@ Proof
   Induct \\ simp[blocks_items_def] \\ Cases \\ rename1 `ABlock lo xs tt`
   \\ PairCases_on `tt` \\ rpt gen_tac
   \\ qspecl_then [`xs`,`q`] strip_assume_tac instrs_items_sorted
-  \\ first_x_assum (qspec_then `q + instrs_length xs + LENGTH tt2` strip_assume_tac)
+  \\ first_x_assum (qspec_then `q + instrs_length xs + LENGTH tt2 + LENGTH (FLAT tt3)`
+                    strip_assume_tac)
   \\ simp[blocks_items_def, blocks_length_def, ablock_length_def, SORTED_APPEND,
           SORTED_EQ, transitive_item_before]
   \\ fs[EVERY_MEM, item_before_def, item_len_def]
@@ -3728,7 +3797,7 @@ Theorem code_rel_append_remove_labels_gen[local]:
   LENGTH allb MOD 2 ** mc.target.config.code_alignment = 0 ∧
   list_subset (find_ffi_names new []) ffis ∧
   EVERY (item_pred (entry_ok mc ffis p)
-           (λq (t,a,bs:word8 list). ∀k. k < LENGTH bs ⇒ ¬MEM (p + n2w (q + k)) mc.ffi_entry_pcs))
+           (λq (t,a,bs:word8 list,pl:word8 list list). ∀k. k < LENGTH bs ⇒ ¬MEM (p + n2w (q + k)) mc.ffi_entry_pcs))
         (prog_items (LENGTH allb) aprog) ⇒
   code_rel mc A ffis p labs' allb' (code ++ new) ∧ labs_ext labs labs'
 Proof
@@ -3838,7 +3907,7 @@ Theorem prog_items_entry_ok[local]:
   (∀e. MEM e (FLAT (MAP item_shmem (prog_items 0 aprog))) ⇒
        (SND e).entry_pc < LENGTH bytes) ∧
   EVERY (item_pred (entry_ok mc ffis p)
-           (λq (t,a,bs:word8 list). ∀k. k < LENGTH bs ⇒ ¬MEM (p + n2w (q + k)) mc.ffi_entry_pcs))
+           (λq (t,a,bs:word8 list,pl:word8 list list). ∀k. k < LENGTH bs ⇒ ¬MEM (p + n2w (q + k)) mc.ffi_entry_pcs))
         (prog_items 0 aprog)
 Proof
   strip_tac
@@ -4032,7 +4101,7 @@ Proof
     \\ drule find_index_SOME_EL \\ simp[] \\ strip_tac \\ fs[])
   \\ sg `(∀e. MEM e L ⇒ (SND e).entry_pc < LENGTH bytes) ∧
          EVERY (item_pred (entry_ok mc_conf ffis (mc_conf.target.get_pc ms))
-           (λq (t,a,bs:word8 list). ∀k. k < LENGTH bs ⇒
+           (λq (t,a,bs:word8 list,pl:word8 list list). ∀k. k < LENGTH bs ⇒
               ¬MEM (mc_conf.target.get_pc ms + n2w (q + k)) mc_conf.ffi_entry_pcs))
            (prog_items 0 aprog)`
   >- (

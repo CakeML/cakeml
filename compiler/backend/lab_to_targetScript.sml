@@ -9,6 +9,12 @@
   instance gives the encodings of instance instructions and of
   conditional branches. The core instructions are encoded through asm.
 
+  Instance instructions may read constants (literals) from code memory,
+  e.g. a pc-relative load. The assembler places such literals in
+  literal pools: every block whose terminator never falls through is
+  followed by a pool with the literals of the blocks since the previous
+  pool. An instruction is encoded given the offsets of its literals.
+
   The assembler validates its own output. Every item (instruction or
   terminator) of the annotated program carries the code (asm
   instructions, or an instance instruction or branch) that its bytes
@@ -43,39 +49,52 @@ End
 
 (* -- assembler instances -- *)
 
-(* The encodings of instance instructions and of conditional branches
-   (given the offset of the branch target), and when they are valid. *)
+(* The encodings of instance instructions (given the offsets of their
+   literals from the instruction) and of conditional branches (given the
+   offset of the branch target), when they are valid, and the literals
+   that an instance instruction reads. *)
 Datatype:
   assembler =
-    <| ienc : 'i -> word8 list
-     ; iok  : 'i -> bool
-     ; cenc : 'j -> int -> word8 list
-     ; cok  : 'j -> int -> bool
+    <| ienc  : 'i -> int list -> word8 list
+     ; iok   : 'i -> int list -> bool
+     ; ilits : 'i -> word8 list list
+     ; cenc  : 'j -> int -> word8 list
+     ; cok   : 'j -> int -> bool
      |>
 End
 
-(* the target-neutral instance: asm instructions and JumpCmp *)
+(* the target-neutral instance: asm instructions and JumpCmp, no
+   literals *)
 Definition asm_assembler_def:
   asm_assembler (c:asm_config) =
-    <| ienc := (λi. c.encode (Inst i))
-     ; iok  := (λi. asm_ok (Inst i) c)
-     ; cenc := (λ((cmp,r,ri):asm_cond) off. c.encode (JumpCmp cmp r ri off))
-     ; cok  := (λ((cmp,r,ri):asm_cond) off. asm_ok (JumpCmp cmp r ri off) c)
+    <| ienc  := (λi offs. c.encode (Inst i))
+     ; iok   := (λi offs. asm_ok (Inst i) c)
+     ; ilits := (λi. [])
+     ; cenc  := (λ((cmp,r,ri):asm_cond) off. c.encode (JumpCmp cmp r ri off))
+     ; cok   := (λ((cmp,r,ri):asm_cond) off. asm_ok (JumpCmp cmp r ri off) c)
      |>
 End
 
 (* the code that the bytes of an item encode *)
 Datatype:
-  icode = Asms (asm list)   (* core items *)
-        | IEnc 'i           (* an instance instruction *)
-        | CEnc 'j int       (* a conditional branch with its offset *)
+  icode = Asms (asm list)      (* core items *)
+        | IEnc 'i (int list)   (* an instance instruction, with the
+                                  offsets of its literals *)
+        | CEnc 'j int          (* a conditional branch with its offset *)
+End
+
+Definition icode_offs_def:
+  icode_offs (IEnc i offs) = offs ∧
+  icode_offs _ = []
 End
 
 (* -- annotated programs: every item with its code and bytes -- *)
 
+(* The terminator item also carries the literal pool that follows its
+   bytes: a list of literals, laid out one after the other. *)
 Datatype:
   ablock = ABlock (num option) (('i instr # ('i,'j) icode # word8 list) list)
-                  ('j term # ('i,'j) icode # word8 list)
+                  ('j term # ('i,'j) icode # word8 list # word8 list list)
 End
 
 (* A section has padding before its first block, which keeps the
@@ -90,7 +109,8 @@ Definition instrs_length_def:
 End
 
 Definition ablock_length_def:
-  ablock_length (ABlock lo xs (t,ta,tb)) = instrs_length xs + LENGTH tb
+  ablock_length (ABlock lo xs (t,ta,tb,pl)) =
+    instrs_length xs + LENGTH tb + LENGTH (FLAT pl)
 End
 
 Definition blocks_length_def:
@@ -115,8 +135,8 @@ End
 
 Definition blocks_bytes_def:
   blocks_bytes [] = Nil ∧
-  blocks_bytes (ABlock lo xs (t,ta,tb) :: bs) =
-    Append (Append (instrs_bytes xs) (List tb)) (blocks_bytes bs)
+  blocks_bytes (ABlock lo xs (t,ta,tb,pl) :: bs) =
+    Append (Append (instrs_bytes xs) (List (tb ++ FLAT pl))) (blocks_bytes bs)
 End
 
 Definition prog_bytes_def:
@@ -154,6 +174,28 @@ Definition compute_labels_def:
       compute_labels pos1 rest (insert k (fromAList ls) labs)
 End
 
+(* -- literal positions -- *)
+
+(* every literal of the pools, with its position *)
+Definition pool_lits_def:
+  pool_lits pos [] = [] ∧
+  pool_lits pos (l :: ls) = (pos, l) :: pool_lits (pos + LENGTH l) ls
+End
+
+Definition blocks_lits_def:
+  blocks_lits pos [] = [] ∧
+  blocks_lits pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
+    let pos1 = pos + instrs_length xs + LENGTH tb in
+      pool_lits pos1 pl ++ blocks_lits (pos1 + LENGTH (FLAT pl)) bs
+End
+
+Definition prog_lits_def:
+  prog_lits pos [] = [] ∧
+  prog_lits pos (ASec k pad bs md :: rest) =
+    blocks_lits (pos + LENGTH pad) bs ++
+    prog_lits (pos + LENGTH pad + blocks_length bs) rest
+End
+
 (* -- the code of a single item at a position -- *)
 
 (* the register that holds the return address of a call *)
@@ -172,19 +214,22 @@ Definition call_asm_def:
       [loc; Jump (-&(pos + LENGTH lb + k))]
 End
 
+(* the code of an instruction at pos with a slot of the given length;
+   offs are the offsets of the literals of an instance instruction *)
 Definition instr_code_def:
-  instr_code c ffis labs pos slot (Asm i) = IEnc i ∧
-  instr_code c ffis labs pos slot (LocValue r l) =
+  instr_code c ffis labs pos slot offs (Asm i) = IEnc i offs ∧
+  instr_code c ffis labs pos slot offs (LocValue r l) =
     Asms [Loc r (&lab_pos l labs - &pos)] ∧
-  instr_code c ffis labs pos slot (ShareMem m r a) = Asms [Inst (Mem m r a)] ∧
-  instr_code c ffis labs pos slot (CallFFI s) =
+  instr_code c ffis labs pos slot offs (ShareMem m r a) =
+    Asms [Inst (Mem m r a)] ∧
+  instr_code c ffis labs pos slot offs (CallFFI s) =
     Asms (call_asm c pos slot
             ((5 + get_ffi_index ffis (ExtCall s)) * ffi_offset)) ∧
-  instr_code c ffis labs pos slot Install =
+  instr_code c ffis labs pos slot offs Install =
     Asms (call_asm c pos slot (2 * ffi_offset)) ∧
-  instr_code c ffis labs pos slot Malloc =
+  instr_code c ffis labs pos slot offs Malloc =
     Asms (call_asm c pos slot (3 * ffi_offset)) ∧
-  instr_code c ffis labs pos slot Free =
+  instr_code c ffis labs pos slot offs Free =
     Asms (call_asm c pos slot (4 * ffi_offset))
 End
 
@@ -204,13 +249,13 @@ End
 
 Definition enc_code_def:
   enc_code c A (Asms as) = enc_asms c as ∧
-  enc_code c A (IEnc i) = A.ienc i ∧
+  enc_code c A (IEnc i offs) = A.ienc i offs ∧
   enc_code c A (CEnc j off) = A.cenc j off
 End
 
 Definition code_ok_def:
   code_ok c A (Asms as) = EVERY (λa. asm_ok a c) as ∧
-  code_ok c A (IEnc i) = A.iok i ∧
+  code_ok c A (IEnc i offs) = A.iok i offs ∧
   code_ok c A (CEnc j off) = A.cok j off
 End
 
@@ -236,25 +281,38 @@ End
    Every item keeps its length (its slot) if its encoding fits; otherwise
    it grows. The pass reports whether any position may have changed. *)
 
-Definition upd_instrs_def:
-  upd_instrs c A nop ffis labs pos [] = ([], pos, F) ∧
-  upd_instrs c A nop ffis labs pos ((i,a,bs)::xs) =
-    let a1 = instr_code c ffis labs pos (LENGTH bs) i in
-    let bs1 = upd_bytes c A nop a1 a bs in
-    let (xs1,pos1,ch1) =
-      upd_instrs c A nop ffis labs (pos + LENGTH bs1) xs in
-      ((i,a1,bs1)::xs1, pos1, ch1 ∨ LENGTH bs1 ≠ LENGTH bs)
+(* The offsets of the literals of an instruction at pos: the literals
+   of the program are at the positions lps, in the order in which the
+   instructions read them. Returns the positions not yet used. *)
+Definition lit_offsets_def:
+  lit_offsets A pos lps (Asm i) =
+    (let n = LENGTH (A.ilits i) in
+       (MAP (λq. &q - &pos) (TAKE n lps), DROP n lps)) ∧
+  lit_offsets A pos lps _ = ([]:int list, lps:num list)
 End
 
+Definition upd_instrs_def:
+  upd_instrs c A nop ffis labs lps pos [] = ([], lps, pos, F) ∧
+  upd_instrs c A nop ffis labs lps pos ((i,a,bs)::xs) =
+    let (offs,lps1) = lit_offsets A pos lps i in
+    let a1 = instr_code c ffis labs pos (LENGTH bs) offs i in
+    let bs1 = upd_bytes c A nop a1 a bs in
+    let (xs1,lps2,pos1,ch1) =
+      upd_instrs c A nop ffis labs lps1 (pos + LENGTH bs1) xs in
+      ((i,a1,bs1)::xs1, lps2, pos1, ch1 ∨ LENGTH bs1 ≠ LENGTH bs)
+End
+
+(* the pools are fixed; they follow the terminators *)
 Definition upd_blocks_def:
-  upd_blocks c A nop ffis labs pos [] = ([], pos, F) ∧
-  upd_blocks c A nop ffis labs pos (ABlock lo xs (t,ta,tb) :: bs) =
-    let (xs1,pos1,ch1) = upd_instrs c A nop ffis labs pos xs in
+  upd_blocks c A nop ffis labs lps pos [] = ([], lps, pos, F) ∧
+  upd_blocks c A nop ffis labs lps pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
+    let (xs1,lps1,pos1,ch1) = upd_instrs c A nop ffis labs lps pos xs in
     let ta1 = term_code labs pos1 t in
     let tb1 = upd_bytes c A nop ta1 ta tb in
-    let (bs1,pos2,ch2) =
-      upd_blocks c A nop ffis labs (pos1 + LENGTH tb1) bs in
-      (ABlock lo xs1 (t,ta1,tb1) :: bs1, pos2,
+    let (bs1,lps2,pos2,ch2) =
+      upd_blocks c A nop ffis labs lps1 (pos1 + LENGTH tb1 + LENGTH (FLAT pl))
+        bs in
+      (ABlock lo xs1 (t,ta1,tb1,pl) :: bs1, lps2, pos2,
        ch1 ∨ ch2 ∨ LENGTH tb1 ≠ LENGTH tb)
 End
 
@@ -264,33 +322,61 @@ Definition sec_pad_def:
 End
 
 Definition upd_secs_def:
-  upd_secs c A nop ffis labs pos [] = ([], F) ∧
-  upd_secs c A nop ffis labs pos (ASec k pad bs md :: rest) =
+  upd_secs c A nop ffis labs lps pos [] = ([], F) ∧
+  upd_secs c A nop ffis labs lps pos (ASec k pad bs md :: rest) =
     let pad1 = sec_pad nop pos in
-    let (bs1,pos1,ch1) =
-      upd_blocks c A nop ffis labs (pos + LENGTH pad1) bs in
-    let (rest1,ch2) = upd_secs c A nop ffis labs pos1 rest in
+    let (bs1,lps1,pos1,ch1) =
+      upd_blocks c A nop ffis labs lps (pos + LENGTH pad1) bs in
+    let (rest1,ch2) = upd_secs c A nop ffis labs lps1 pos1 rest in
       (ASec k pad1 bs1 md :: rest1, ch1 ∨ ch2 ∨ LENGTH pad1 ≠ LENGTH pad)
 End
 
 (* -- the unverified search for slot lengths -- *)
 
-(* initially, no item has code or bytes; the first pass encodes every
-   item *)
-Definition init_block_def:
-  init_block (Block lo xs t) =
-    ABlock lo (MAP (λi. (i,Asms [],[])) xs) (t,Asms [],[])
+(* the literals that the instance instructions of a body read, in order *)
+Definition instrs_lits_def:
+  instrs_lits A [] = [] ∧
+  instrs_lits A (Asm i :: xs) = A.ilits i ++ instrs_lits A xs ∧
+  instrs_lits A (_ :: xs) = instrs_lits A xs
+End
+
+(* the terminators after which control may continue with the next block *)
+Definition can_fall_def:
+  can_fall (CondGoto j l) = T ∧
+  can_fall FallThrough = T ∧
+  can_fall _ = F
+End
+
+Definition init_instrs_def:
+  init_instrs [] = [] ∧
+  init_instrs (i :: xs) = (i,Asms [],[]) :: init_instrs xs
+End
+
+(* Initially, no item has code or bytes; the first pass encodes every
+   item. Every block that never falls through gets a pool with the
+   literals ls of the blocks since the previous such block (including
+   itself). Literals after the last such block of a section get no
+   pool, so the check fails for them. *)
+Definition init_blocks_def:
+  init_blocks A ls [] = [] ∧
+  init_blocks A ls (Block lo xs t :: bs) =
+    let ls1 = ls ++ instrs_lits A xs in
+      if can_fall t then
+        ABlock lo (init_instrs xs) (t,Asms [],[],[]) :: init_blocks A ls1 bs
+      else
+        ABlock lo (init_instrs xs) (t,Asms [],[],ls1) :: init_blocks A [] bs
 End
 
 Definition init_sec_def:
-  init_sec (Section k bs md) = ASec k [] (MAP init_block bs) md
+  init_sec A (Section k bs md) = ASec k [] (init_blocks A [] bs) md
 End
 
 (* returns the final program and the label table its last pass used *)
 Definition remove_labels_loop_def:
   remove_labels_loop clock c A nop ffis pos init_labs aprog =
     let labs = compute_labels pos aprog init_labs in
-    let (aprog1,changed) = upd_secs c A nop ffis labs pos aprog in
+    let lps = MAP FST (prog_lits pos aprog) in
+    let (aprog1,changed) = upd_secs c A nop ffis labs lps pos aprog in
       if ¬changed then SOME (aprog1, labs)
       else if clock = 0:num then NONE
       else remove_labels_loop (clock - 1) c A nop ffis pos init_labs aprog1
@@ -309,26 +395,51 @@ Definition instr_lab_def:
   instr_lab _ = []
 End
 
+(* the literals ls are in the pools at the offsets offs from pos;
+   lits maps the position of every literal of the pools to the literal *)
+Definition lits_at_def:
+  lits_at lits pos [] [] = T ∧
+  lits_at lits pos (off::offs) (l::ls) =
+    (0 ≤ &pos + off ∧ lookup (Num (&pos + off)) lits = SOME l ∧
+     lits_at lits pos offs ls) ∧
+  lits_at lits pos _ _ = F
+End
+
+Definition code_lits_ok_def:
+  code_lits_ok A lits pos (IEnc i offs) = lits_at lits pos offs (A.ilits i) ∧
+  code_lits_ok A lits pos _ = T
+End
+
 (* every item has the code that belongs at its position, the code is
-   valid, and every label mentioned is defined *)
+   valid, the literals of an instance instruction are where its code
+   says, and every label mentioned is defined *)
 Definition instrs_ok_def:
-  instrs_ok c A ffis labs pos [] = (pos, T) ∧
-  instrs_ok c A ffis labs pos ((i,a,bs)::xs) =
-    let ok = (instr_code c ffis labs pos (LENGTH bs) i = a ∧
-              code_ok c A a ∧
+  instrs_ok c A ffis labs lits pos [] = (pos, T) ∧
+  instrs_ok c A ffis labs lits pos ((i,a,bs)::xs) =
+    let ok = (instr_code c ffis labs pos (LENGTH bs) (icode_offs a) i = a ∧
+              code_ok c A a ∧ code_lits_ok A lits pos a ∧
               EVERY (λl. lab_defined l labs) (instr_lab i)) in
-    let (pos1,ok1) = instrs_ok c A ffis labs (pos + LENGTH bs) xs in
+    let (pos1,ok1) = instrs_ok c A ffis labs lits (pos + LENGTH bs) xs in
       (pos1, ok ∧ ok1)
 End
 
+(* A pool follows only a terminator that never falls through, so it is
+   never executed, and its length keeps the next block aligned. *)
+Definition pool_ok_def:
+  pool_ok (c:asm_config) t pl ⇔
+    (can_fall t ⇒ pl = []) ∧ LENGTH (FLAT pl) MOD 2 ** c.code_alignment = 0
+End
+
 Definition blocks_ok_def:
-  blocks_ok c A ffis labs pos [] = (pos, T) ∧
-  blocks_ok c A ffis labs pos (ABlock lo xs (t,ta,tb) :: bs) =
-    let (pos1,ok1) = instrs_ok c A ffis labs pos xs in
+  blocks_ok c A ffis labs lits pos [] = (pos, T) ∧
+  blocks_ok c A ffis labs lits pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
+    let (pos1,ok1) = instrs_ok c A ffis labs lits pos xs in
     let ok2 = (term_code labs pos1 t = ta ∧
                code_ok c A ta ∧
-               EVERY (λl. lab_defined l labs) (term_lab t)) in
-    let (pos2,ok3) = blocks_ok c A ffis labs (pos1 + LENGTH tb) bs in
+               EVERY (λl. lab_defined l labs) (term_lab t) ∧
+               pool_ok c t pl) in
+    let (pos2,ok3) =
+      blocks_ok c A ffis labs lits (pos1 + LENGTH tb + LENGTH (FLAT pl)) bs in
       (pos2, ok1 ∧ ok2 ∧ ok3)
 End
 
@@ -339,12 +450,12 @@ Definition block_labels_def:
 End
 
 Definition secs_ok_def:
-  secs_ok c A ffis labs pos [] = T ∧
-  secs_ok c A ffis labs pos (ASec k pad bs md :: rest) =
-    let (pos1,ok) = blocks_ok c A ffis labs (pos + LENGTH pad) bs in
+  secs_ok c A ffis labs lits pos [] = T ∧
+  secs_ok c A ffis labs lits pos (ASec k pad bs md :: rest) =
+    let (pos1,ok) = blocks_ok c A ffis labs lits (pos + LENGTH pad) bs in
       ok ∧ EVEN (lab_pos (Lab k 0) labs) ∧
       ALL_DISTINCT (block_labels bs) ∧
-      secs_ok c A ffis labs pos1 rest
+      secs_ok c A ffis labs lits pos1 rest
 End
 
 Definition asec_num_def[simp]:
@@ -366,8 +477,9 @@ End
 Definition check_aprog_def:
   check_aprog c A ffis pos init_labs labs aprog ⇔
     let names = MAP asec_num aprog in
+    let lits = fromAList (prog_lits pos aprog) in
       compute_labels pos aprog init_labs = labs ∧
-      secs_ok c A ffis labs pos aprog ∧
+      secs_ok c A ffis labs lits pos aprog ∧
       first_sec_ok labs pos aprog ∧
       ALL_DISTINCT names ∧
       EVERY (λk. lookup k init_labs = NONE) names
@@ -377,7 +489,7 @@ Definition remove_labels_def:
   remove_labels init_clock c A pos init_labs ffis prog =
     let nop = c.encode (Inst Skip) in
     case remove_labels_loop init_clock c A nop ffis pos init_labs
-           (MAP init_sec prog) of
+           (MAP (init_sec A) prog) of
     | NONE => NONE
     | SOME (aprog,labs) =>
         if check_aprog c A ffis pos init_labs labs aprog then
@@ -467,9 +579,9 @@ End
 
 Definition blocks_shmem_info_def:
   blocks_shmem_info [] pos acc = (pos, acc) ∧
-  blocks_shmem_info (ABlock _ xs (_,_,tb) :: bs) pos acc =
+  blocks_shmem_info (ABlock _ xs (_,_,tb,pl) :: bs) pos acc =
     let (pos1, acc1) = instrs_shmem_info xs pos acc in
-      blocks_shmem_info bs (pos1 + LENGTH tb) acc1
+      blocks_shmem_info bs (pos1 + LENGTH tb + LENGTH (FLAT pl)) acc1
 End
 
 Definition secs_shmem_info_def:

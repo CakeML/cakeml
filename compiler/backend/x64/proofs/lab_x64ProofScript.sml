@@ -12,33 +12,6 @@ Libs
 
 (* -- x64_unpack preserves the semantics -- *)
 
-Theorem asm_isem_flags:
-  asm_isem i (ds with flags := fl) =
-  OPTION_MAP (λd. d with flags := fl) (asm_isem i (ds:'a dstate))
-Proof
-  Cases_on `i`
-  >~ [`Arith a`]
-  >- (
-    `∀ri. ri_val ri (ds with flags := fl) = ri_val ri ds`
-      by (Cases \\ simp[ri_val_def])
-    \\ Cases_on `a`
-    \\ simp[asm_isem_def, arith_sem_def, get_reg_def, get_word_def, set_reg_def]
-    \\ rw[] \\ rpt TOP_CASE_TAC \\ gvs[])
-  >~ [`Mem m _ a`]
-  >- (
-    Cases_on `m` \\ Cases_on `a`
-    \\ simp[asm_isem_def, mem_sem_def, eff_addr_def, get_reg_def, get_word_def,
-            set_reg_def]
-    \\ rw[] \\ rpt TOP_CASE_TAC \\ gvs[])
-  >~ [`FP f`]
-  >- (
-    Cases_on `f`
-    \\ simp[asm_isem_def, fp_sem_def, get_fp_def, set_fp_def, get_reg_def,
-            get_word_def, set_reg_def]
-    \\ rw[] \\ rpt TOP_CASE_TAC \\ gvs[])
-  \\ simp[asm_isem_def, set_reg_def]
-QED
-
 Theorem x64_isem_not_flags:
   ¬sets_flags x ∧ x ≠ XNop ⇒
   x64_isem x ds = OPTION_MAP (λd. d with flags := FEMPTY) (asm_isem (x64_to_asm x) ds)
@@ -386,17 +359,6 @@ QED
 
 (* -- the composition: assembling x64_unpack code with the x64 assembler
       implements the target-neutral semantics of code -- *)
-
-Theorem tr_state_make_init:
-  tr_state f cmp FEMPTY
-    (make_init mc_conf ffi t m dm sdm ms code comp cbpos cbspace coracle) =
-  make_init mc_conf ffi t m dm sdm ms (map_blocks f code) cmp cbpos cbspace
-    ((I ## map_blocks f) o coracle)
-Proof
-  simp[tr_state_def, make_init_def]
-  \\ Cases_on `code` \\ simp[map_blocks_def, start_pc_def]
-  \\ rename1 `map_sec f sec` \\ Cases_on `sec` \\ simp[map_sec_def, start_pc_def]
-QED
 
 Theorem x64_semantics_compile:
   mc_conf_ok mc_conf ∧

@@ -74,9 +74,10 @@ End
 
 Definition x64_assembler_def:
   x64_assembler =
-    <| ienc := asm_x64_enc
-     ; iok  := asm_x64_ok
-     ; cenc := x64_jcc_enc
-     ; cok  := (λcc off. x64_jcc_ok off)
+    <| ienc  := (λi offs. asm_x64_enc i)
+     ; iok   := (λi offs. asm_x64_ok i)
+     ; ilits := (λi. [])
+     ; cenc  := x64_jcc_enc
+     ; cok   := (λcc off. x64_jcc_ok off)
      |>
 End

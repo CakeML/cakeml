@@ -206,6 +206,43 @@ Definition inst_sim_def:
             OPTION_MAP (λd. d with flags := fl1) (IP.inst i ds)
 End
 
+(* the target-neutral instance ignores the flags *)
+Theorem asm_isem_flags:
+  asm_isem i (ds with flags := fl) =
+  OPTION_MAP (λd. d with flags := fl) (asm_isem i (ds:'a dstate))
+Proof
+  Cases_on `i`
+  >~ [`Arith a`]
+  >- (
+    `∀ri. ri_val ri (ds with flags := fl) = ri_val ri ds`
+      by (Cases \\ simp[ri_val_def])
+    \\ Cases_on `a`
+    \\ simp[asm_isem_def, arith_sem_def, get_reg_def, get_word_def, set_reg_def]
+    \\ rw[] \\ rpt TOP_CASE_TAC \\ gvs[])
+  >~ [`Mem m _ a`]
+  >- (
+    Cases_on `m` \\ Cases_on `a`
+    \\ simp[asm_isem_def, mem_sem_def, eff_addr_def, get_reg_def, get_word_def,
+            set_reg_def]
+    \\ rw[] \\ rpt TOP_CASE_TAC \\ gvs[])
+  >~ [`FP f`]
+  >- (
+    Cases_on `f`
+    \\ simp[asm_isem_def, fp_sem_def, get_fp_def, set_fp_def, get_reg_def,
+            get_word_def, set_reg_def]
+    \\ rw[] \\ rpt TOP_CASE_TAC \\ gvs[])
+  \\ simp[asm_isem_def, set_reg_def]
+QED
+
+Theorem asm_cond_flags:
+  asm_cond j (ds with flags := fl) = asm_cond j (ds:'a dstate)
+Proof
+  PairCases_on `j`
+  \\ `∀ri. ri_val ri (ds with flags := fl) = ri_val ri ds`
+       by (Cases \\ simp[ri_val_def])
+  \\ simp[asm_cond_def, get_reg_def]
+QED
+
 Theorem tr_state_clear_flags[simp]:
   clear_flags (tr_state f cmp fl s) = tr_state f cmp FEMPTY s ∧
   tr_state f cmp fl (clear_flags s) = tr_state f cmp fl s
@@ -299,6 +336,19 @@ Proof
   Cases_on `t`
   \\ rw[term_map_def, step_term_def, goto_def, dec_clock_def, get_reg_def,
         get_word_def]
+  \\ gvs[tr_state_def, AllCaseEqs()]
+QED
+
+(* a terminator of a pass that keeps the conditions, which mean the same
+   whatever the flags *)
+Theorem step_term_tr_cond:
+  (∀j ds fl. IQ.cond j (ds with flags := fl) = IP.cond j ds) ∧
+  step_term IQ t (tr_state f cmp fl s) = (res, t1) ⇒
+  ∃s1. step_term IP t (s:('a,'c,'ffi,'i,'j) labSem$state) = (res, s1) ∧
+       t1 = tr_state f cmp fl s1
+Proof
+  Cases_on `t`
+  \\ rw[step_term_def, goto_def, dec_clock_def, get_reg_def, get_word_def]
   \\ gvs[tr_state_def, AllCaseEqs()]
 QED
 

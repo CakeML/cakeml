@@ -18,7 +18,7 @@ Definition bytes_ok_def:
 End
 
 Definition ablock_wf_def:
-  ablock_wf c A (ABlock lo xs (t,ta,tb)) ⇔
+  ablock_wf c A (ABlock lo xs (t,ta,tb,pl)) ⇔
     EVERY (λ(i,a,bs). bytes_ok c A a bs) xs ∧ bytes_ok c A ta tb
 End
 
@@ -47,8 +47,8 @@ Proof
 QED
 
 Theorem upd_instrs_wf[local]:
-  ∀c A nop ffis labs pos xs xs1 pos1 ch.
-    upd_instrs c A nop ffis labs pos xs = (xs1,pos1,ch) ∧
+  ∀c A nop ffis labs lps pos xs xs1 lps1 pos1 ch.
+    upd_instrs c A nop ffis labs lps pos xs = (xs1,lps1,pos1,ch) ∧
     nop = c.encode (Inst Skip) ∧
     EVERY (λ(i,a,bs). bytes_ok c A a bs) xs ⇒
     EVERY (λ(i,a,bs). bytes_ok c A a bs) xs1
@@ -58,8 +58,8 @@ Proof
 QED
 
 Theorem upd_blocks_wf[local]:
-  ∀c A nop ffis labs pos bs bs1 pos1 ch.
-    upd_blocks c A nop ffis labs pos bs = (bs1,pos1,ch) ∧
+  ∀c A nop ffis labs lps pos bs bs1 lps1 pos1 ch.
+    upd_blocks c A nop ffis labs lps pos bs = (bs1,lps1,pos1,ch) ∧
     nop = c.encode (Inst Skip) ∧ EVERY (ablock_wf c A) bs ⇒
     EVERY (ablock_wf c A) bs1
 Proof
@@ -69,8 +69,8 @@ Proof
 QED
 
 Theorem upd_secs_wf[local]:
-  ∀c A nop ffis labs pos ss ss1 ch.
-    upd_secs c A nop ffis labs pos ss = (ss1,ch) ∧
+  ∀c A nop ffis labs lps pos ss ss1 ch.
+    upd_secs c A nop ffis labs lps pos ss = (ss1,ch) ∧
     nop = c.encode (Inst Skip) ∧ EVERY (asec_wf c A) ss ⇒
     EVERY (asec_wf c A) ss1
 Proof
@@ -89,22 +89,36 @@ Proof
   ho_match_mp_tac remove_labels_loop_ind \\ rpt gen_tac \\ strip_tac
   \\ rpt gen_tac
   \\ once_rewrite_tac [remove_labels_loop_def] \\ simp[]
-  \\ Cases_on `upd_secs c A nop ffis (compute_labels pos aprog init_labs) pos aprog`
+  \\ Cases_on `upd_secs c A nop ffis (compute_labels pos aprog init_labs)
+                 (MAP FST (prog_lits pos aprog)) pos aprog`
   \\ rename1 `_ = (aprog2, ch)`
   \\ strip_tac \\ drule upd_secs_wf \\ simp[]
   \\ strip_tac \\ gvs[AllCaseEqs()]
 QED
 
-Theorem init_sec_wf[local]:
-  asec_wf c A (init_sec s)
+Theorem bytes_ok_nil[local]:
+  bytes_ok c A (Asms []) []
 Proof
-  Cases_on `s` \\ simp[init_sec_def, asec_wf_def, EVERY_MAP]
-  \\ simp[EVERY_MEM] \\ Cases
-  \\ simp[init_block_def, ablock_wf_def, EVERY_MAP]
-  \\ `bytes_ok c A (Asms []) []`
-       by (simp[bytes_ok_def, enc_code_def, enc_asms_def]
-           \\ qexists_tac `0` \\ simp[])
-  \\ simp[]
+  simp[bytes_ok_def, enc_code_def, enc_asms_def] \\ qexists_tac `0` \\ simp[]
+QED
+
+Theorem init_instrs_wf[local]:
+  ∀xs. EVERY (λ(i,a,bs). bytes_ok c A a bs) (init_instrs xs)
+Proof
+  Induct \\ simp[init_instrs_def, bytes_ok_nil]
+QED
+
+Theorem init_blocks_wf[local]:
+  ∀ls bs. EVERY (ablock_wf c A) (init_blocks A ls bs)
+Proof
+  Induct_on `bs` \\ simp[init_blocks_def]
+  \\ Cases \\ rw[init_blocks_def, ablock_wf_def, init_instrs_wf, bytes_ok_nil]
+QED
+
+Theorem init_sec_wf[local]:
+  asec_wf c A (init_sec A s)
+Proof
+  Cases_on `s` \\ simp[init_sec_def, asec_wf_def, init_blocks_wf]
 QED
 
 Theorem remove_labels_wf:
@@ -119,7 +133,7 @@ QED
 (* -- erasing the bytes gives back the program -- *)
 
 Definition erase_ablock_def:
-  erase_ablock (ABlock lo xs (t,ta,tb)) = Block lo (MAP FST xs) t
+  erase_ablock (ABlock lo xs (t,ta,tb,pl)) = Block lo (MAP FST xs) t
 End
 
 Definition erase_asec_def:
@@ -133,16 +147,17 @@ Proof
 QED
 
 Theorem upd_instrs_erase[local]:
-  ∀c A nop ffis labs pos xs xs1 pos1 ch.
-    upd_instrs c A nop ffis labs pos xs = (xs1,pos1,ch) ⇒ MAP FST xs1 = MAP FST xs
+  ∀c A nop ffis labs lps pos xs xs1 lps1 pos1 ch.
+    upd_instrs c A nop ffis labs lps pos xs = (xs1,lps1,pos1,ch) ⇒
+    MAP FST xs1 = MAP FST xs
 Proof
   ho_match_mp_tac upd_instrs_ind \\ rw[upd_instrs_def]
   \\ rpt (pairarg_tac \\ gvs[])
 QED
 
 Theorem upd_blocks_erase[local]:
-  ∀c A nop ffis labs pos bs bs1 pos1 ch.
-    upd_blocks c A nop ffis labs pos bs = (bs1,pos1,ch) ⇒
+  ∀c A nop ffis labs lps pos bs bs1 lps1 pos1 ch.
+    upd_blocks c A nop ffis labs lps pos bs = (bs1,lps1,pos1,ch) ⇒
     MAP erase_ablock bs1 = MAP erase_ablock bs
 Proof
   ho_match_mp_tac upd_blocks_ind \\ rw[upd_blocks_def]
@@ -151,8 +166,8 @@ Proof
 QED
 
 Theorem upd_secs_erase[local]:
-  ∀c A nop ffis labs pos ss ss1 ch.
-    upd_secs c A nop ffis labs pos ss = (ss1,ch) ⇒
+  ∀c A nop ffis labs lps pos ss ss1 ch.
+    upd_secs c A nop ffis labs lps pos ss = (ss1,ch) ⇒
     MAP erase_asec ss1 = MAP erase_asec ss
 Proof
   ho_match_mp_tac upd_secs_ind \\ rw[upd_secs_def]
@@ -169,17 +184,30 @@ Proof
   ho_match_mp_tac remove_labels_loop_ind \\ rpt gen_tac \\ strip_tac
   \\ rpt gen_tac
   \\ once_rewrite_tac [remove_labels_loop_def] \\ simp[]
-  \\ Cases_on `upd_secs c A nop ffis (compute_labels pos aprog init_labs) pos aprog`
+  \\ Cases_on `upd_secs c A nop ffis (compute_labels pos aprog init_labs)
+                 (MAP FST (prog_lits pos aprog)) pos aprog`
   \\ rename1 `_ = (aprog2, ch)`
   \\ imp_res_tac upd_secs_erase
   \\ rw[] \\ gvs[]
 QED
 
-Theorem erase_init_sec[local,simp]:
-  erase_asec (init_sec s) = s
+Theorem MAP_FST_init_instrs[local]:
+  ∀xs. MAP FST (init_instrs xs) = xs
 Proof
-  Cases_on `s` \\ simp[init_sec_def, erase_asec_def, MAP_MAP_o, o_DEF, MAP_EQ_ID]
-  \\ Cases \\ simp[init_block_def, erase_ablock_def, MAP_MAP_o, o_DEF]
+  Induct \\ simp[init_instrs_def]
+QED
+
+Theorem erase_init_blocks[local]:
+  ∀ls bs. MAP erase_ablock (init_blocks A ls bs) = bs
+Proof
+  Induct_on `bs` \\ simp[init_blocks_def]
+  \\ Cases \\ rw[init_blocks_def, erase_ablock_def, MAP_FST_init_instrs]
+QED
+
+Theorem erase_init_sec[local,simp]:
+  erase_asec (init_sec A s) = s
+Proof
+  Cases_on `s` \\ simp[init_sec_def, erase_asec_def, erase_init_blocks]
 QED
 
 Theorem remove_labels_erase:
@@ -200,7 +228,9 @@ Proof
   \\ pairarg_tac \\ gvs[] \\ rw[EXTENSION] \\ metis_tac[]
 QED
 
-(* -- layouts: a predicate on every item, given its position -- *)
+(* -- layouts: a predicate on every item, given its position --
+
+   The predicate on a terminator item also sees the pool after it. *)
 
 Definition instrs_lay_def:
   (instrs_lay P q [] ⇔ T) ∧
@@ -210,9 +240,9 @@ End
 
 Definition blocks_lay_def:
   (blocks_lay P Q q [] ⇔ T) ∧
-  (blocks_lay P Q q (ABlock lo xs (t,ta,tb) :: bs) ⇔
-     instrs_lay P q xs ∧ Q (q + instrs_length xs) (t,ta,tb) ∧
-     blocks_lay P Q (q + instrs_length xs + LENGTH tb) bs)
+  (blocks_lay P Q q (ABlock lo xs (t,ta,tb,pl) :: bs) ⇔
+     instrs_lay P q xs ∧ Q (q + instrs_length xs) (t,ta,tb,pl) ∧
+     blocks_lay P Q (q + instrs_length xs + LENGTH tb + LENGTH (FLAT pl)) bs)
 End
 
 Definition secs_lay_def:
@@ -269,7 +299,8 @@ Proof
 QED
 
 Theorem ablock_length_ABlock[simp]:
-  ablock_length (ABlock lo xs (t,ta,tb)) = instrs_length xs + LENGTH tb
+  ablock_length (ABlock lo xs (t,ta,tb,pl)) =
+  instrs_length xs + LENGTH tb + LENGTH (FLAT pl)
 Proof
   simp[ablock_length_def]
 QED
@@ -290,32 +321,42 @@ QED
 
 Definition instr_chk_def:
   instr_chk c A ffis labs q (i,a,bs) ⇔
-    instr_code c ffis labs q (LENGTH bs) i = a ∧ code_ok c A a ∧
+    instr_code c ffis labs q (LENGTH bs) (icode_offs a) i = a ∧ code_ok c A a ∧
     EVERY (λl. lab_defined l labs) (instr_lab i)
 End
 
+(* the literals of an instruction, checked against the literal map *)
+Definition instr_lits_chk_def:
+  instr_lits_chk A lits q (i:'i instr,a,bs:word8 list) ⇔
+    code_lits_ok A lits q (a:('i,'j) icode)
+End
+
 Definition term_chk_def:
-  term_chk c A labs q (t,a,bs) ⇔
+  term_chk c A labs q (t,a,bs,pl) ⇔
     term_code labs q t = a ∧ code_ok c A a ∧
-    EVERY (λl. lab_defined l labs) (term_lab t)
+    EVERY (λl. lab_defined l labs) (term_lab t) ∧ pool_ok c t pl
 End
 
 Theorem instrs_ok_lay[local]:
-  ∀c A ffis labs pos xs pos1 ok.
-    instrs_ok c A ffis labs pos xs = (pos1, ok) ⇒
+  ∀c A ffis labs lits pos xs pos1 ok.
+    instrs_ok c A ffis labs lits pos xs = (pos1, ok) ⇒
     pos1 = pos + instrs_length xs ∧
-    (ok ⇔ instrs_lay (instr_chk c A ffis labs) pos xs)
+    (ok ⇔ instrs_lay (λq x. instr_chk c A ffis labs q x ∧
+                            instr_lits_chk A lits q x) pos xs)
 Proof
   ho_match_mp_tac instrs_ok_ind
   \\ rw[instrs_ok_def, instrs_lay_def, instrs_length_def]
-  \\ rpt (pairarg_tac \\ gvs[]) \\ gvs[instr_chk_def] \\ metis_tac[]
+  \\ rpt (pairarg_tac \\ gvs[]) \\ gvs[instr_chk_def, instr_lits_chk_def]
+  \\ metis_tac[]
 QED
 
 Theorem blocks_ok_lay[local]:
-  ∀c A ffis labs pos bs pos1 ok.
-    blocks_ok c A ffis labs pos bs = (pos1, ok) ⇒
+  ∀c A ffis labs lits pos bs pos1 ok.
+    blocks_ok c A ffis labs lits pos bs = (pos1, ok) ⇒
     pos1 = pos + blocks_length bs ∧
-    (ok ⇔ blocks_lay (instr_chk c A ffis labs) (term_chk c A labs) pos bs)
+    (ok ⇔ blocks_lay (λq x. instr_chk c A ffis labs q x ∧
+                            instr_lits_chk A lits q x)
+                     (term_chk c A labs) pos bs)
 Proof
   ho_match_mp_tac blocks_ok_ind
   \\ rw[blocks_ok_def, blocks_lay_def, blocks_length_def]
@@ -324,10 +365,12 @@ Proof
 QED
 
 Theorem secs_ok_lay:
-  ∀c A ffis labs pos ss.
-    secs_ok c A ffis labs pos ss ⇔
+  ∀c A ffis labs lits pos ss.
+    secs_ok c A ffis labs lits pos ss ⇔
     secs_lay (λq s. case s of ASec k pad bs md =>
-                blocks_lay (instr_chk c A ffis labs) (term_chk c A labs) q bs ∧
+                blocks_lay (λq x. instr_chk c A ffis labs q x ∧
+                                  instr_lits_chk A lits q x)
+                           (term_chk c A labs) q bs ∧
                 EVEN (lab_pos (Lab k 0) labs) ∧
                 ALL_DISTINCT (block_labels bs)) pos ss
 Proof
@@ -376,6 +419,7 @@ Theorem LENGTH_blocks_bytes:
 Proof
   Induct \\ simp[blocks_bytes_def, blocks_length_def]
   \\ Cases \\ PairCases_on `p` \\ simp[blocks_bytes_def, LENGTH_instrs_bytes]
+  \\ simp[ablock_length_def]
 QED
 
 Theorem LENGTH_prog_bytes:
@@ -396,7 +440,7 @@ QED
 Theorem blocks_bytes_code_at[local]:
   ∀bs q. code_at allb q (append (blocks_bytes bs)) ⇒
          blocks_lay (λq (i,a,bs). code_at allb q bs)
-                    (λq (t,a,bs). code_at allb q bs) q bs
+                    (λq (t,a,bs,pl). code_at allb q bs) q bs
 Proof
   Induct \\ simp[blocks_bytes_def, blocks_lay_def]
   \\ Cases \\ PairCases_on `p`
@@ -408,11 +452,44 @@ Theorem prog_bytes_code_at:
   ∀ss q. code_at allb q (append (prog_bytes ss)) ⇒
          secs_lay (λq s. case s of ASec k pad bs md =>
                      blocks_lay (λq (i,a,bs). code_at allb q bs)
-                                (λq (t,a,bs). code_at allb q bs) q bs) q ss
+                                (λq (t,a,bs,pl). code_at allb q bs) q bs) q ss
 Proof
   Induct \\ simp[prog_bytes_def, secs_lay_def]
   \\ Cases \\ simp[prog_bytes_def, secs_lay_def, code_at_APPEND,
                    LENGTH_blocks_bytes, blocks_bytes_code_at]
+QED
+
+(* -- literals: every literal of the pools is in the bytes -- *)
+
+Theorem pool_lits_code_at[local]:
+  ∀ls q. code_at allb q (FLAT ls) ⇒
+         EVERY (λ(q,l). code_at allb q l) (pool_lits q ls)
+Proof
+  Induct \\ simp[pool_lits_def, code_at_APPEND]
+QED
+
+Theorem blocks_lits_code_at[local]:
+  ∀bs q. code_at allb q (append (blocks_bytes bs)) ⇒
+         EVERY (λ(q,l). code_at allb q l) (blocks_lits q bs)
+Proof
+  Induct \\ simp[blocks_lits_def, blocks_bytes_def]
+  \\ Cases \\ PairCases_on `p`
+  \\ simp[blocks_lits_def, blocks_bytes_def, code_at_APPEND,
+          LENGTH_instrs_bytes, pool_lits_code_at]
+QED
+
+Theorem prog_lits_code_at:
+  ∀ss q. code_at allb q (append (prog_bytes ss)) ∧
+         lookup x (fromAList (prog_lits q ss)) = SOME l ⇒
+         code_at allb x l
+Proof
+  `∀ss q. code_at allb q (append (prog_bytes ss)) ⇒
+          EVERY (λ(q,l). code_at allb q l) (prog_lits q ss)`
+    by (Induct \\ simp[prog_lits_def, prog_bytes_def]
+        \\ Cases \\ simp[prog_lits_def, prog_bytes_def, code_at_APPEND,
+                         LENGTH_blocks_bytes, blocks_lits_code_at])
+  \\ rw[lookup_fromAList] \\ imp_res_tac ALOOKUP_MEM
+  \\ first_x_assum drule \\ simp[EVERY_MEM] \\ disch_then drule \\ simp[]
 QED
 
 (* -- labels -- *)
@@ -452,7 +529,8 @@ Proof
   \\ rpt gen_tac \\ IF_CASES_TAC \\ strip_tac \\ gvs[]
   >- (qexists_tac `0` \\ simp[blocks_length_def])
   \\ first_x_assum drule
-  \\ disch_then (qspec_then `q + (instrs_length xs + LENGTH tt2)` strip_assume_tac)
+  \\ disch_then (qspec_then `q + (instrs_length xs + LENGTH tt2 + LENGTH (FLAT tt3))`
+                  strip_assume_tac)
   \\ qexists_tac `SUC j` \\ simp[blocks_length_def]
   \\ Cases_on `lo` \\ gvs[]
 QED
@@ -518,7 +596,7 @@ QED
 
 Definition assembler_ok_def:
   assembler_ok c A ⇔
-    (∀i. A.iok i ⇒ LENGTH (A.ienc i) MOD 2 ** c.code_alignment = 0) ∧
+    (∀i offs. A.iok i offs ⇒ LENGTH (A.ienc i offs) MOD 2 ** c.code_alignment = 0) ∧
     (∀j off. A.cok j off ⇒ LENGTH (A.cenc j off) MOD 2 ** c.code_alignment = 0)
 End
 
@@ -550,7 +628,8 @@ QED
 
 Theorem blocks_lay_aligned[local]:
   ∀bs q. blocks_lay (λq (i,a,bs). LENGTH bs MOD d = 0)
-                    (λq (t,a,bs). LENGTH bs MOD d = 0) q bs ∧
+                    (λq (t,a,bs,pl). LENGTH bs MOD d = 0 ∧
+                                     LENGTH (FLAT pl) MOD d = 0) q bs ∧
          q MOD d = 0 ∧ 0 < d ⇒
          blocks_lay (λq x. q MOD d = 0) (λq x. q MOD d = 0) q bs ∧
          blocks_length bs MOD d = 0
@@ -560,7 +639,8 @@ Proof
   \\ simp[blocks_lay_def] \\ rpt gen_tac \\ strip_tac
   \\ drule_all instrs_lay_aligned \\ strip_tac
   \\ `(q + instrs_length xs) MOD d = 0` by simp[MOD_0_ADD]
-  \\ first_x_assum (qspec_then `q + instrs_length xs + LENGTH tt2` mp_tac)
+  \\ first_x_assum (qspec_then `q + instrs_length xs + LENGTH tt2 + LENGTH (FLAT tt3)`
+                    mp_tac)
   \\ impl_tac >- simp[MOD_0_ADD]
   \\ simp[MOD_0_ADD]
 QED
@@ -576,7 +656,7 @@ QED
 Theorem blocks_lay_wf[local]:
   ∀bs q. EVERY (ablock_wf c A) bs ⇔
          blocks_lay (λq (i,a,bs). bytes_ok c A a bs)
-                    (λq (t,a,bs). bytes_ok c A a bs) q bs
+                    (λq (t,a,bs,pl). bytes_ok c A a bs) q bs
 Proof
   Induct \\ simp[blocks_lay_def]
   \\ Cases \\ rename1 `ABlock lo xs tt` \\ PairCases_on `tt`
@@ -590,19 +670,37 @@ Proof
   Induct \\ simp[secs_lay_def] \\ Cases \\ simp[secs_lay_def]
 QED
 
+(* the literals of an instance instruction at q are in allb *)
+Definition code_lits_at_def:
+  code_lits_at A allb q a ⇔
+    ∀i offs. a = IEnc i offs ⇒
+      LIST_REL (λoff l. 0 ≤ &q + off ∧ code_at allb (Num (&q + off)) l)
+        offs (A.ilits i)
+End
+
 (* every item is checked, its bytes encode its code, the bytes are at
    its position in allb, and the position is aligned *)
 Definition instr_good_def:
   instr_good c A ffis labs allb q (i,a,bs) ⇔
-    instr_chk c A ffis labs q (i,a,bs) ∧ bytes_ok c A a bs ∧
-    code_at allb q bs ∧ q MOD 2 ** c.code_alignment = 0
+    instr_chk c A ffis labs q (i,a,bs) ∧ code_lits_at A allb q a ∧
+    bytes_ok c A a bs ∧ code_at allb q bs ∧ q MOD 2 ** c.code_alignment = 0
 End
 
 Definition term_good_def:
-  term_good c A labs allb q (t,a,bs) ⇔
-    term_chk c A labs q (t,a,bs) ∧ bytes_ok c A a bs ∧
+  term_good c A labs allb q (t,a,bs,pl) ⇔
+    term_chk c A labs q (t,a,bs,pl) ∧ bytes_ok c A a bs ∧
     code_at allb q bs ∧ q MOD 2 ** c.code_alignment = 0
 End
+
+Theorem lits_at_code_lits_at:
+  ∀offs ls. lits_at (fromAList (prog_lits pos aprog)) q offs ls ∧
+            code_at allb pos (append (prog_bytes aprog)) ⇒
+            LIST_REL (λoff l. 0 ≤ &q + off ∧ code_at allb (Num (&q + off)) l)
+              offs ls
+Proof
+  Induct \\ Cases_on `ls` \\ simp[lits_at_def]
+  \\ rpt strip_tac \\ metis_tac[prog_lits_code_at]
+QED
 
 Definition lab_lookup_def:
   lab_lookup k1 k2 labs =
@@ -635,9 +733,9 @@ End
 
 Definition blocks_items_def:
   blocks_items q [] = [] ∧
-  blocks_items q (ABlock lo xs (t,ta,tb) :: bs) =
-    instrs_items q xs ++ [(q + instrs_length xs, INR (t,ta,tb))] ++
-    blocks_items (q + instrs_length xs + LENGTH tb) bs
+  blocks_items q (ABlock lo xs (t,ta,tb,pl) :: bs) =
+    instrs_items q xs ++ [(q + instrs_length xs, INR (t,ta,tb,pl))] ++
+    blocks_items (q + instrs_length xs + LENGTH tb + LENGTH (FLAT pl)) bs
 End
 
 Definition item_pred_def:
@@ -687,17 +785,18 @@ Proof
 QED
 
 Theorem blocks_lay_chk_wf_aligned[local]:
-  blocks_lay (instr_chk c A ffis labs) (term_chk c A labs) q bs ∧
+  blocks_lay (λq x. instr_chk c A ffis labs q x ∧ R q x) (term_chk c A labs) q bs ∧
   EVERY (ablock_wf c A) bs ∧ enc_ok c ∧ assembler_ok c A ⇒
   blocks_lay (λq (i,a,bs). LENGTH bs MOD 2 ** c.code_alignment = 0)
-             (λq (t,a,bs). LENGTH bs MOD 2 ** c.code_alignment = 0) q bs
+             (λq (t,a,bs,pl). LENGTH bs MOD 2 ** c.code_alignment = 0 ∧
+                              LENGTH (FLAT pl) MOD 2 ** c.code_alignment = 0) q bs
 Proof
   rw[]
   \\ `blocks_lay (λq (i,a,bs). bytes_ok c A a bs)
-                 (λq (t,a,bs). bytes_ok c A a bs) q bs`
+                 (λq (t,a,bs,pl). bytes_ok c A a bs) q bs`
        by metis_tac[blocks_lay_wf]
   \\ gvs[blocks_lay_EVERY, EVERY_MEM, FORALL_PROD, sumTheory.FORALL_SUM,
-         item_pred_def, instr_chk_def, term_chk_def]
+         item_pred_def, instr_chk_def, term_chk_def, pool_ok_def]
   \\ rw[] \\ res_tac \\ metis_tac[bytes_ok_LENGTH_aligned]
 QED
 
@@ -705,7 +804,8 @@ Theorem secs_lay_aligned[local]:
   ∀ss pos.
     EVERY (asec_wf c A) ss ∧
     secs_lay (λq s. case s of ASec k pad bs md =>
-       blocks_lay (instr_chk c A ffis labs) (term_chk c A labs) q bs ∧
+       blocks_lay (λq x. instr_chk c A ffis labs q x ∧ instr_lits_chk A lits q x)
+                  (term_chk c A labs) q bs ∧
        EVEN (lab_pos (Lab k 0) labs) ∧ ALL_DISTINCT (block_labels bs)) pos ss ∧
     pos MOD 2 ** c.code_alignment = 0 ∧ enc_ok c ∧ assembler_ok c A ⇒
     secs_lay (λq s. case s of ASec k pad bs md =>
@@ -719,9 +819,12 @@ Proof
   \\ `(pos + LENGTH pad) MOD 2 ** c.code_alignment = 0`
        by simp[MOD_0_ADD, ZERO_LT_EXP]
   \\ `blocks_lay (λq (i,a,bs). LENGTH bs MOD 2 ** c.code_alignment = 0)
-                 (λq (t,a,bs). LENGTH bs MOD 2 ** c.code_alignment = 0)
+                 (λq (t,a,bs,pl). LENGTH bs MOD 2 ** c.code_alignment = 0 ∧
+                                  LENGTH (FLAT pl) MOD 2 ** c.code_alignment = 0)
                  (pos + LENGTH pad) bs`
-       by (irule blocks_lay_chk_wf_aligned \\ gvs[asec_wf_def] \\ metis_tac[])
+       by (irule blocks_lay_chk_wf_aligned \\ simp[]
+           \\ qexistsl_tac [`A`,`instr_lits_chk A lits`,`ffis`,`labs`]
+           \\ gvs[asec_wf_def])
   \\ drule blocks_lay_aligned \\ simp[ZERO_LT_EXP] \\ strip_tac
   \\ first_x_assum irule \\ simp[MOD_0_ADD, ZERO_LT_EXP]
 QED
@@ -748,11 +851,13 @@ Proof
   \\ `asec_wf c A (ASec k pad bs md)` by metis_tac[MEM_sec_positions]
   \\ rpt (first_x_assum drule) \\ rpt strip_tac \\ simp[]
   \\ `blocks_lay (λq (i,a,bs). bytes_ok c A a bs)
-                 (λq (t,a,bs). bytes_ok c A a bs) q bs`
+                 (λq (t,a,bs,pl). bytes_ok c A a bs) q bs`
        by metis_tac[blocks_lay_wf, asec_wf_def]
   \\ gvs[blocks_lay_EVERY, EVERY_MEM, FORALL_PROD, sumTheory.FORALL_SUM,
          item_pred_def, instr_good_def, term_good_def]
   \\ rw[] \\ res_tac
+  \\ gvs[code_lits_at_def, instr_lits_chk_def] \\ rpt strip_tac
+  \\ gvs[code_lits_ok_def] \\ drule_all lits_at_code_lits_at \\ simp[]
 QED
 
 Theorem check_aprog_fetch:
