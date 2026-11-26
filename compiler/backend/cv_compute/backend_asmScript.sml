@@ -182,7 +182,7 @@ Definition lab_to_target_def:
           if ¬EVEN (LENGTH bytes) then NONE else
           let (new_ffis,shmem_infos) = get_shmem_info aprog c.pos in
           SOME (bytes,
-                c with <| labels := labs;
+                c with <| labels := entry_labels labs;
                           pos := LENGTH bytes + c.pos;
                           sec_pos_len := get_symbols c.pos aprog;
                           ffi_names := SOME (ffis ++ new_ffis);

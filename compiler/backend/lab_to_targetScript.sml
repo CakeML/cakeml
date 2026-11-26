@@ -492,6 +492,16 @@ Definition get_symbols_def:
       (name, pos, len)::get_symbols (pos+len) secs)
 End
 
+(* The labels that code assembled later can refer to: the entry point
+   (label 0) of each section. The assembler returns only these, so the
+   label table kept between compilations (and stored in the compiler
+   configuration) has one entry per section; a later reference to any
+   other label of earlier code fails the check. *)
+Definition entry_labels_def:
+  entry_labels (labs : num num_map num_map) =
+    map (λl. case lookup 0 l of NONE => LN | SOME p => insert 0 p LN) labs
+End
+
 (* -- top-level assembler function -- *)
 
 Definition assemble_def:
@@ -513,7 +523,7 @@ Definition assemble_def:
           if ¬EVEN (LENGTH bytes) then NONE else
           let (new_ffis,shmem_infos) = get_shmem_info aprog c.pos in
           SOME (bytes,
-                c with <| labels := labs;
+                c with <| labels := entry_labels labs;
                           pos := LENGTH bytes + c.pos;
                           sec_pos_len := get_symbols c.pos aprog;
                           ffi_names := SOME (ffis ++ new_ffis);

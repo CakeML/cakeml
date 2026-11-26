@@ -501,6 +501,30 @@ val _ = cv_trans lab_to_targetTheory.asec_num_def;
 val _ = cv_auto_trans lab_to_targetTheory.first_sec_ok_def;
 val _ = cv_auto_trans lab_to_targetTheory.get_symbols_def;
 
+Definition entry_label_def:
+  entry_label (l:num num_map) =
+    case lookup 0 l of NONE => LN | SOME p => insert 0 p LN
+End
+
+Definition map_entry_label_def:
+  map_entry_label LN = LN ∧
+  map_entry_label (LS l) = LS (entry_label l) ∧
+  map_entry_label (BN t1 t2) = BN (map_entry_label t1) (map_entry_label t2) ∧
+  map_entry_label (BS t1 l t2) =
+    BS (map_entry_label t1) (entry_label l) (map_entry_label t2)
+End
+
+Theorem entry_labels_cv[cv_inline]:
+  entry_labels labs = map_entry_label labs
+Proof
+  Induct_on `labs`
+  \\ fs[lab_to_targetTheory.entry_labels_def, map_entry_label_def,
+        entry_label_def, sptreeTheory.map_def]
+QED
+
+val _ = cv_auto_trans entry_label_def;
+val _ = cv_trans map_entry_label_def;
+
 Theorem to_shmem_info_num[local]:
   <| entry_pc := ep ; nbytes := nb ; addr_reg := ar ; addr_off := ao ;
      reg := r ; exit_pc := ex |> = shmem_info_num ep nb ar ao r ex

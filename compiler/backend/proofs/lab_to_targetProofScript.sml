@@ -511,7 +511,7 @@ Definition state_rel_def:
     (no_install s.code ∨
      no_share_mem_inst s.code ∧ ffis = mc.ffi_names ∧
      (∀k. no_share_mem_inst (SND (s.compile_oracle k))) ∧
-     (FST (s.compile_oracle 0)).labels = labs ∧
+     (FST (s.compile_oracle 0)).labels = entry_labels labs ∧
      (FST (s.compile_oracle 0)).pos = LENGTH allb ∧
      (FST (s.compile_oracle 0)).ffi_names = SOME mc.ffi_names)
 End
@@ -2404,11 +2404,12 @@ QED
 
 Theorem assemble_SOME[local]:
   assemble A c cfg code = SOME (bytes,cfg') ⇒
-  ∃ffis aprog.
+  ∃ffis aprog all_labs.
     (case cfg.ffi_names of
      | SOME f => ffis = f ∧ list_subset (find_ffi_names code []) f
      | NONE => ffis = find_ffi_names code []) ∧
-    remove_labels cfg.init_clock c A cfg.pos cfg.labels ffis code = SOME (aprog,cfg'.labels) ∧
+    remove_labels cfg.init_clock c A cfg.pos cfg.labels ffis code = SOME (aprog,all_labs) ∧
+    cfg'.labels = entry_labels all_labs ∧
     bytes = append (if EVEN (prog_length aprog) then prog_bytes aprog
                     else Append (prog_bytes aprog) (List (c.encode (Inst Skip)))) ∧
     cfg'.pos = LENGTH bytes + cfg.pos ∧
@@ -2419,6 +2420,15 @@ Proof
   \\ rpt (pairarg_tac \\ gvs[]) \\ Cases_on `cfg.ffi_names` \\ gvs[]
 QED
 
+Theorem remove_labels_check:
+  remove_labels clock c A pos init_labs ffis code = SOME (aprog,labs) ⇒
+  check_aprog c A ffis pos init_labs labs aprog ∧ EVERY (asec_wf c A) aprog ∧
+  MAP erase_asec aprog = code
+Proof
+  strip_tac \\ drule remove_labels_wf \\ drule remove_labels_erase
+  \\ fs[remove_labels_def, AllCaseEqs()]
+QED
+
 Theorem check_aprog_labs_ext[local]:
   check_aprog c A ffis pos init_labs labs aprog ⇒ labs_ext init_labs labs
 Proof
@@ -2426,6 +2436,140 @@ Proof
   \\ drule_then (qspecl_then [`pos`,`init_labs`] strip_assume_tac) compute_labels_thm
   \\ `¬MEM n (MAP asec_num aprog)` by (strip_tac \\ fs[EVERY_MEM] \\ res_tac \\ fs[])
   \\ res_tac \\ simp[]
+QED
+
+(* -- assembling against the entry labels --
+
+   The assembler returns only the entry labels (entry_labels) of the
+   full label table, and code installed later is assembled against
+   them. Every label that the new code mentions is checked to be
+   defined, and the entry labels agree with the full table, so the
+   check passes against the full table too. *)
+
+Theorem lab_lookup_entry_labels:
+  lab_lookup n m (entry_labels labs) =
+  if m = 0 then lab_lookup n 0 labs else NONE
+Proof
+  simp[entry_labels_def, lab_lookup_def, lookup_map]
+  \\ Cases_on `lookup n labs` \\ simp[]
+  \\ CASE_TAC \\ rw[lookup_insert]
+QED
+
+Theorem domain_entry_labels[simp]:
+  domain (entry_labels labs) = domain labs
+Proof
+  simp[entry_labels_def, domain_map]
+QED
+
+Theorem labs_ext_entry_labels:
+  labs_ext (entry_labels labs) labs
+Proof
+  rw[labs_ext_def, lab_lookup_entry_labels]
+QED
+
+Theorem entry_labels_idem[simp]:
+  entry_labels (entry_labels labs) = entry_labels labs
+Proof
+  simp[entry_labels_def, map_map_o]
+  \\ AP_THM_TAC \\ AP_TERM_TAC
+  \\ rw[FUN_EQ_THM] \\ CASE_TAC \\ simp[lookup_insert]
+QED
+
+Theorem compute_labels_entry_labels[local]:
+  ∀aprog pos labs labs'.
+    entry_labels labs = entry_labels labs' ⇒
+    entry_labels (compute_labels pos aprog labs) =
+    entry_labels (compute_labels pos aprog labs')
+Proof
+  Induct \\ simp[compute_labels_def] \\ Cases
+  \\ simp[compute_labels_def, UNCURRY] \\ rpt strip_tac
+  \\ first_x_assum irule \\ fs[entry_labels_def, map_insert]
+QED
+
+Theorem entry_labels_compute_labels:
+  entry_labels (compute_labels pos aprog (entry_labels labs)) =
+  entry_labels (compute_labels pos aprog labs)
+Proof
+  irule compute_labels_entry_labels \\ simp[]
+QED
+
+Theorem compute_labels_lookup_not_MEM[local]:
+  ∀aprog pos labs k.
+    ¬MEM k (MAP asec_num aprog) ⇒
+    lookup k (compute_labels pos aprog labs) = lookup k labs
+Proof
+  Induct \\ simp[compute_labels_def] \\ Cases
+  \\ simp[compute_labels_def, UNCURRY, lookup_insert]
+QED
+
+Theorem compute_labels_lookup_MEM[local]:
+  ∀aprog pos labs labs' k.
+    MEM k (MAP asec_num aprog) ⇒
+    lookup k (compute_labels pos aprog labs) =
+    lookup k (compute_labels pos aprog labs')
+Proof
+  Induct \\ simp[compute_labels_def] \\ Cases
+  \\ simp[compute_labels_def, UNCURRY] \\ rw[]
+  \\ Cases_on `MEM k (MAP asec_num aprog)`
+  \\ gvs[compute_labels_lookup_not_MEM, lookup_insert]
+QED
+
+Theorem compute_labels_labs_ext[local]:
+  ∀aprog pos labs labs'.
+    labs_ext labs labs' ⇒
+    labs_ext (compute_labels pos aprog labs) (compute_labels pos aprog labs')
+Proof
+  Induct \\ simp[compute_labels_def] \\ Cases
+  \\ simp[compute_labels_def, UNCURRY] \\ rpt strip_tac
+  \\ first_x_assum irule
+  \\ fs[labs_ext_def, lab_lookup_def, lookup_insert] \\ rw[] \\ res_tac
+QED
+
+Theorem instrs_ok_labs_ext[local]:
+  ∀xs pos.
+    SND (instrs_ok c A ffis labs pos xs) ∧ labs_ext labs labs' ⇒
+    instrs_ok c A ffis labs' pos xs = instrs_ok c A ffis labs pos xs
+Proof
+  Induct \\ simp[instrs_ok_def, FORALL_PROD, UNCURRY] \\ rpt gen_tac \\ strip_tac
+  \\ drule_all instr_code_labs_ext \\ drule_all instr_lab_labs_ext \\ simp[]
+QED
+
+Theorem blocks_ok_labs_ext[local]:
+  ∀bs pos.
+    SND (blocks_ok c A ffis labs pos bs) ∧ labs_ext labs labs' ⇒
+    blocks_ok c A ffis labs' pos bs = blocks_ok c A ffis labs pos bs
+Proof
+  Induct \\ simp[blocks_ok_def] \\ Cases \\ rename1 `ABlock lo xs tt`
+  \\ PairCases_on `tt` \\ simp[blocks_ok_def, UNCURRY] \\ rpt gen_tac \\ strip_tac
+  \\ drule_all instrs_ok_labs_ext \\ drule_all term_lab_labs_ext \\ simp[]
+  \\ metis_tac[term_code_labs_ext]
+QED
+
+Theorem secs_ok_labs_ext[local]:
+  ∀ss pos.
+    secs_ok c A ffis labs pos ss ∧ labs_ext labs labs' ∧
+    (∀k. MEM k (MAP asec_num ss) ⇒ lookup k labs' = lookup k labs) ⇒
+    secs_ok c A ffis labs' pos ss
+Proof
+  Induct \\ simp[secs_ok_def] \\ Cases \\ simp[secs_ok_def, UNCURRY]
+  \\ rpt gen_tac \\ strip_tac \\ drule_all blocks_ok_labs_ext
+  \\ gvs[lab_pos_def, lookup_any_def]
+QED
+
+Theorem check_aprog_init_labs_ext:
+  check_aprog c A ffis pos init_labs labs aprog ∧
+  labs_ext init_labs init_labs' ∧ domain init_labs' = domain init_labs ⇒
+  check_aprog c A ffis pos init_labs' (compute_labels pos aprog init_labs') aprog
+Proof
+  rw[check_aprog_def]
+  \\ drule_then (qspecl_then [`aprog`,`pos`] assume_tac) compute_labels_labs_ext
+  >- (
+    irule secs_ok_labs_ext \\ first_assum (irule_at Any)
+    \\ simp[] \\ metis_tac[compute_labels_lookup_MEM])
+  >- (
+    Cases_on `aprog` \\ fs[first_sec_ok_def]
+    \\ drule_all lab_defined_labs_ext \\ simp[])
+  \\ fs[EVERY_MEM, lookup_NONE_domain]
 QED
 
 Theorem blocks_items_head[local]:
@@ -2488,9 +2632,10 @@ Proof
   \\ PairCases_on `y` \\ simp[term_good_def]
 QED
 
-Theorem code_rel_append_remove_labels:
+Theorem code_rel_append_check:
   code_rel mc (A:('i,'j) assembler) ffis p labs allb code ∧
-  remove_labels clock mc.target.config A (LENGTH allb) labs ffis new = SOME (aprog,labs') ∧
+  check_aprog mc.target.config A ffis (LENGTH allb) labs labs' aprog ∧
+  EVERY (asec_wf mc.target.config A) aprog ∧ MAP erase_asec aprog = new ∧
   allb ≼ allb' ∧ code_at allb' (LENGTH allb) (append (prog_bytes aprog)) ∧
   enc_ok mc.target.config ∧ assembler_ok mc.target.config A ∧
   LENGTH allb MOD 2 ** mc.target.config.code_alignment = 0 ∧
@@ -2499,11 +2644,6 @@ Theorem code_rel_append_remove_labels:
   code_rel mc A ffis p labs' allb' (code ++ new) ∧ labs_ext labs labs'
 Proof
   strip_tac
-  \\ `check_aprog mc.target.config A ffis (LENGTH allb) labs labs' aprog`
-       by fs[remove_labels_def, AllCaseEqs()]
-  \\ drule remove_labels_wf \\ strip_tac
-  \\ drule remove_labels_erase \\ strip_tac
-  \\ qpat_x_assum `labs' = _` kall_tac
   \\ drule check_aprog_labs_ext \\ strip_tac \\ simp[]
   \\ qpat_assum `check_aprog _ _ _ _ _ _ _` (strip_assume_tac o SIMP_RULE std_ss [LET_THM] o REWRITE_RULE [check_aprog_def])
   \\ drule_then (qspecl_then [`LENGTH allb`,`labs`] strip_assume_tac) compute_labels_thm
@@ -2751,7 +2891,7 @@ Proof
        map_every assume_tac (CONJUNCTS (REWRITE_RULE [state_rel_def] th)))
   \\ `no_share_mem_inst s.code ∧ ffis = mc.ffi_names ∧
       (∀k. no_share_mem_inst (SND (s.compile_oracle k))) ∧
-      (FST (s.compile_oracle 0)).labels = labs ∧
+      (FST (s.compile_oracle 0)).labels = entry_labels labs ∧
       (FST (s.compile_oracle 0)).pos = LENGTH allb ∧
       (FST (s.compile_oracle 0)).ffi_names = SOME mc.ffi_names`
        by (qpat_x_assum `no_install _ ∨ _` mp_tac \\ simp[])
@@ -2765,6 +2905,14 @@ Proof
   \\ `no_share_mem_inst nc`
        by (qpat_x_assum `∀k. no_share_mem_inst _` (qspec_then `0` mp_tac) \\ simp[])
   \\ drule assemble_SOME \\ simp[] \\ strip_tac
+  \\ qabbrev_tac `labs1 = compute_labels (LENGTH allb) aprog labs`
+  \\ `check_aprog mc.target.config A mc.ffi_names (LENGTH allb) labs labs1 aprog ∧
+      EVERY (asec_wf mc.target.config A) aprog ∧ MAP erase_asec aprog = nc ∧
+      cfg'.labels = entry_labels labs1`
+       by (drule remove_labels_check \\ drule remove_labels_erase \\ rpt strip_tac
+           \\ gvs[Abbr`labs1`, entry_labels_compute_labels]
+           \\ irule check_aprog_init_labs_ext \\ first_assum (irule_at Any)
+           \\ simp[labs_ext_entry_labels])
   \\ drule_all no_share_mem_IMP_get_shmem_info
   \\ disch_then (qspec_then `LENGTH allb` assume_tac) \\ fs[]
   \\ `t.regs mc.ptr_reg = ptrw ∧ t.regs mc.len_reg = lenw ∧
@@ -2808,11 +2956,11 @@ Proof
          (fn th => drule_all ret_addr_aligned \\ assume_tac th)
     \\ simp[])
   \\ simp[] \\ strip_tac
-  \\ sg `code_rel mc A mc.ffi_names p cfg'.labels (allb ++ bytes) (s.code ++ nc) ∧
-         labs_ext cfg.labels cfg'.labels`
+  \\ sg `code_rel mc A mc.ffi_names p labs1 (allb ++ bytes) (s.code ++ nc) ∧
+         labs_ext labs labs1`
   >- (
-    irule code_rel_append_remove_labels
-    \\ qpat_assum `remove_labels _ _ _ _ _ _ _ = _` (irule_at Any)
+    irule code_rel_append_check
+    \\ qpat_assum `check_aprog _ _ _ _ _ _ _` (irule_at Any)
     \\ `enc_ok mc.target.config` by fs[encoder_correct_def, target_ok_def]
     \\ simp[]
     \\ conj_tac
@@ -2840,7 +2988,7 @@ Proof
        mem := asm_write_bytearray (p + n2w (LENGTH allb)) bytes t.mem;
        pc := p + n2w (q + LENGTH bs) |>`
   \\ qexistsl_tac [`n + 1`, `mc with install_interfer := shift_seq 1 mc.install_interfer`,
-                   `cfg'.labels`, `allb ++ bytes`, `t3`, `ms3`]
+                   `labs1`, `allb ++ bytes`, `t3`, `ms3`]
   \\ rpt conj_tac
   >- (irule mreach_trans \\ qexistsl_tac [`s.ffi`, `mc`, `ms2`]
       \\ simp[mreach_def, Abbr`ms3`])
@@ -2863,14 +3011,9 @@ Proof
       \\ Cases_on `mc.ptr_reg = i` \\ Cases_on `MEM i mc.callee_saved_regs` \\ simp[])
     >- (qexists_tac `cbspace` \\ simp[install_interfer_ok_shift])
     >- (
-      sg `lab_lookup k 0 cfg'.labels = SOME (LENGTH allb)`
+      sg `lab_lookup k 0 labs1 = SOME (LENGTH allb)`
       >- (
-        `check_aprog mc.target.config A mc.ffi_names (LENGTH allb) cfg.labels cfg'.labels aprog`
-           by (qpat_x_assum `remove_labels _ _ _ _ _ _ _ = _` mp_tac
-               \\ simp[remove_labels_def, AllCaseEqs()] \\ strip_tac \\ gvs[])
-        \\ drule remove_labels_erase \\ strip_tac
-        \\ qpat_x_assum `_ = compute_labels _ _ _` kall_tac
-        \\ Cases_on `aprog` \\ fs[Abbr`nc`]
+        Cases_on `aprog` \\ fs[Abbr`nc`]
         \\ rename1 `erase_asec h = _` \\ Cases_on `h` \\ fs[erase_asec_def]
         \\ fs[check_aprog_def, first_sec_ok_def, lab_defined_lab_lookup]
         \\ imp_res_tac lab_lookup_lab_pos \\ fs[])
@@ -2885,7 +3028,7 @@ Proof
         \\ `MEM r mc.callee_saved_regs`
              by (qpat_x_assum `s.ffi_save_regs ⊆ _` mp_tac \\ simp[SUBSET_DEF])
         \\ simp[Abbr`t2`, APPLY_UPDATE_THM]
-        \\ irule word_loc_val_labs_ext \\ qexists_tac `cfg.labels` \\ simp[])
+        \\ irule word_loc_val_labs_ext \\ qexists_tac `labs` \\ simp[])
       \\ gen_tac \\ strip_tac
       \\ qpat_x_assum `∀a. byte_align a ∈ s.ds.mem_domain ⇒ _` drule \\ strip_tac
       \\ conj_tac >- (qpat_x_assum `a ∈ t.mem_domain` mp_tac \\ simp[])
@@ -2926,11 +3069,7 @@ Proof
       \\ qpat_x_assum `_ = p + n2w (i + LENGTH allb)` (once_rewrite_tac o single o GSYM)
       \\ irule asm_write_bytearray_EL \\ simp[])
     >- (
-      `check_aprog mc.target.config A mc.ffi_names (LENGTH allb) cfg.labels cfg'.labels aprog`
-         by (qpat_x_assum `remove_labels _ _ _ _ _ _ _ = _` mp_tac
-             \\ simp[remove_labels_def, AllCaseEqs()] \\ strip_tac \\ gvs[])
-      \\ drule remove_labels_wf \\ strip_tac
-      \\ `enc_ok mc.target.config` by fs[encoder_correct_def, target_ok_def]
+      `enc_ok mc.target.config` by fs[encoder_correct_def, target_ok_def]
       \\ `code_at (allb ++ B) (LENGTH allb) (append (prog_bytes aprog))`
            by (simp[Abbr`B`] \\ Cases_on `EVEN (prog_length aprog)` \\ simp[]
                >- (qspecl_then [`allb`,`append (prog_bytes aprog)`,`[]`] mp_tac
@@ -3853,7 +3992,7 @@ Proof
        by (drule get_shmem_info_MappedRead_or_MappedWrite \\ simp[Sh_not_Ext])
   \\ `mc_conf.ffi_names = ffis ++ MAP FST L` by simp[]
   \\ `i = LENGTH ffis` by (drule_all mmio_pcs_min_index_APPEND_thm \\ gvs[])
-  \\ `check_aprog mc_conf.target.config A ffis 0 LN c'.labels aprog`
+  \\ `check_aprog mc_conf.target.config A ffis 0 LN all_labs aprog`
        by fs[remove_labels_def, AllCaseEqs()]
   \\ drule remove_labels_wf \\ strip_tac
   \\ `code_at bytes 0 (append (prog_bytes aprog))`
@@ -3904,19 +4043,19 @@ Proof
     \\ qexists_tac `TAKE (LENGTH ffis) mc_conf.ffi_entry_pcs`
     \\ fs[])
   \\ pop_assum strip_assume_tac
-  \\ sg `code_rel mc_conf A ffis (mc_conf.target.get_pc ms) c'.labels bytes code`
+  \\ sg `code_rel mc_conf A ffis (mc_conf.target.get_pc ms) all_labs bytes code`
   >- (
     qpat_x_assum `bytes = _` kall_tac
     \\ `remove_labels c.init_clock mc_conf.target.config A (LENGTH ([]:word8 list)) LN ffis code =
-       SOME (aprog,c'.labels)` by simp[]
-    \\ `code_rel mc_conf A ffis (mc_conf.target.get_pc ms) c'.labels bytes ([] ++ code) ∧
-        labs_ext LN c'.labels` suffices_by simp[]
+       SOME (aprog,all_labs)` by simp[]
+    \\ `code_rel mc_conf A ffis (mc_conf.target.get_pc ms) all_labs bytes ([] ++ code) ∧
+        labs_ext LN all_labs` suffices_by simp[]
     \\ irule code_rel_append_remove_labels_gen
     \\ qpat_assum `remove_labels _ _ _ (LENGTH []) _ _ _ = _` (irule_at Any)
     \\ rewrite_tac[LENGTH]
     \\ qpat_assum `EVERY (item_pred _ _) _` (irule_at Any)
     \\ simp[code_rel_def, lab_lookup_def, fetch_def, find_section_def])
-  \\ qexistsl_tac [`ffis`, `c'.labels`, `0`]
+  \\ qexistsl_tac [`ffis`, `all_labs`, `0`]
   \\ conj_tac
   >- (
     `LENGTH bytes MOD 2 ** mc_conf.target.config.code_alignment = 0`
