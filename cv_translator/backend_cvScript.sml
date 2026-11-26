@@ -213,14 +213,7 @@ QED
 val _ = cv_trans (ml_progTheory.prog_syntax_ok_def
                     |> SRULE [ml_progTheory.init_env_def]);
 
-val _ = cv_trans lab_to_targetTheory.lab_inst_def;
 val _ = cv_auto_trans lab_to_targetTheory.get_ffi_index_def;
-val _ = cv_auto_trans lab_to_targetTheory.find_pos_def;
-val _ = cv_auto_trans lab_to_targetTheory.get_label_def;
-val _ = cv_trans lab_to_targetTheory.pad_bytes_def;
-val _ = cv_auto_trans lab_filterTheory.filter_skip_def;
-val _ = cv_auto_trans lab_to_targetTheory.prog_to_bytes_def;
-val _ = cv_auto_trans lab_to_targetTheory.zero_labs_acc_exist_def;
 val _ = cv_auto_trans lab_to_targetTheory.find_ffi_names_def;
 val _ = TypeBase.accessors_of “:lab_to_target$config” |> map cv_trans;
 val _ = cv_trans (lab_to_targetTheory.get_memop_info_def
@@ -477,28 +470,36 @@ Theorem asm_offset_ok_pre[cv_pre]:
 Proof
   simp [Once offset_ok_pre]
 QED
-val _ = cv_trans lab_to_targetTheory.section_labels_def;
-val _ = cv_trans lab_to_targetTheory.compute_labels_alt_def;
-val _ = cv_trans lab_to_targetTheory.lines_upd_lab_len_def;
-val _ = cv_auto_trans lab_to_targetTheory.get_jump_offset_def;
+val _ = cv_trans lab_to_targetTheory.ffi_offset_def;
+val _ = cv_auto_trans lab_to_targetTheory.prog_length_def;
+val _ = cv_auto_trans lab_to_targetTheory.prog_bytes_def;
+val _ = cv_auto_trans lab_to_targetTheory.lab_pos_def;
+val _ = cv_auto_trans lab_to_targetTheory.lab_defined_def;
+val _ = cv_auto_trans lab_to_targetTheory.compute_labels_def;
+val _ = cv_auto_trans lab_to_targetTheory.term_code_def;
+val _ = cv_trans lab_to_targetTheory.pad_nops_def;
+val _ = cv_trans lab_to_targetTheory.sec_pad_def;
+Definition init_instrs_def:
+  init_instrs [] = [] ∧
+  init_instrs (i::xs) =
+    (i,Asms [],[]) :: init_instrs xs : ('i instr # ('i,'j) icode # word8 list) list
+End
 
-val pre = cv_trans_pre "" lab_to_targetTheory.upd_lab_len_def;
-Theorem lab_to_target_upd_lab_len_pre[cv_pre]:
-  ∀pos v. lab_to_target_upd_lab_len_pre pos v
+Theorem init_instrs_thm[local]:
+  ∀xs. MAP (λi. (i,Asms [],[])) xs = init_instrs xs
 Proof
-  Induct_on ‘v’ \\ simp [Once pre]
+  Induct \\ simp [init_instrs_def]
 QED
 
-val _ = cv_trans lab_to_targetTheory.add_nop_def;
-
-val pre = cv_trans_pre "" lab_to_targetTheory.pad_section_def;
-Theorem lab_to_target_pad_section_pre[cv_pre,local]:
-  ∀nop v aux. lab_to_target_pad_section_pre nop v aux
-Proof
-  Induct_on ‘v’ \\ simp [Once pre]
-QED
-
-val _ = cv_trans lab_to_targetTheory.pad_code_def;
+val _ = cv_trans init_instrs_def;
+val _ = cv_trans (lab_to_targetTheory.init_block_def |> SRULE [init_instrs_thm]);
+val _ = cv_auto_trans lab_to_targetTheory.init_sec_def;
+val _ = cv_trans lab_to_targetTheory.term_lab_def;
+val _ = cv_trans lab_to_targetTheory.instr_lab_def;
+val _ = cv_trans lab_to_targetTheory.block_labels_def;
+val _ = cv_trans lab_to_targetTheory.asec_num_def;
+val _ = cv_auto_trans lab_to_targetTheory.first_sec_ok_def;
+val _ = cv_auto_trans lab_to_targetTheory.get_symbols_def;
 
 Theorem to_shmem_info_num[local]:
   <| entry_pc := ep ; nbytes := nb ; addr_reg := ar ; addr_off := ao ;
@@ -507,15 +508,17 @@ Proof
   gvs [lab_to_targetTheory.shmem_info_num_component_equality]
 QED
 
-val pre = cv_trans_pre "" (lab_to_targetTheory.get_shmem_info_def
+val pre = cv_trans_pre "" (lab_to_targetTheory.instrs_shmem_info_def
                           |> SRULE [to_shmem_info_num]);
-Theorem lab_to_target_get_shmem_info_pre[cv_pre]:
-  ∀v pos ffi_names shmem_info.
-    lab_to_target_get_shmem_info_pre v pos ffi_names shmem_info
+Theorem lab_to_target_instrs_shmem_info_pre[cv_pre]:
+  ∀v0 pos v. lab_to_target_instrs_shmem_info_pre v0 pos v
 Proof
-  ho_match_mp_tac lab_to_targetTheory.get_shmem_info_ind
-  \\ rw [] \\ simp [Once pre] \\ gvs [to_shmem_info_num]
+  Induct \\ simp [Once pre] \\ rw [] \\ fs []
 QED
+
+val _ = cv_trans lab_to_targetTheory.blocks_shmem_info_def;
+val _ = cv_trans lab_to_targetTheory.secs_shmem_info_def;
+val _ = cv_trans lab_to_targetTheory.get_shmem_info_def;
 
 Theorem shift_def[cv_inline] = backend_commonTheory.word_shift_def;
 
