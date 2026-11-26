@@ -4543,9 +4543,6 @@ Resume compile_correct_evalSem[stack_init]:
     simp_tac std_ss [Once EVERY_FST_SND] \\
     qunabbrev_tac`stack_st` \\
     fs[Abbr`lab_st`,make_init_def] \\
-    fs[targetPropsTheory.target_io_regs_callee_saved,
-       targetPropsTheory.target_cc_regs_callee_saved,
-       targetPropsTheory.target_mf_regs_callee_saved] \\
     fs[mc_init_ok_def, mc_conf_ok_def, Abbr`stk`,byte_aligned_MOD] \\
     `max_heap_limit (dimindex (:'a)) c4_data_conf = max_heap_limit (dimindex (:'a)) c.data_conf` by
       (simp[Abbr`c4_data_conf`] \\ EVAL_TAC) \\

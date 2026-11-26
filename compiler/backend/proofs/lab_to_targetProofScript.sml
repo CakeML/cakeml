@@ -516,13 +516,6 @@ Definition state_rel_def:
      (FST (s.compile_oracle 0)).ffi_names = SOME mc.ffi_names)
 End
 
-(* the machine runs from ms for n steps and reaches ms' *)
-Definition mreach_def:
-  mreach (mc:('a,'state,'b) machine_config) ffi ms n
-         (mc':('a,'state,'b) machine_config) ffi' ms' ⇔
-    ∀k. evaluate mc ffi (k + n) ms = evaluate mc' ffi' k ms'
-End
-
 Definition labs_ext_def:
   labs_ext labs labs' ⇔
     ∀n m q. lab_lookup n m labs = SOME q ⇒ lab_lookup n m labs' = SOME q
@@ -584,38 +577,6 @@ Proof
 QED
 
 (* -- machine runs and monotonicity of the code relation -- *)
-
-Theorem mreach_refl[simp]:
-  mreach mc ffi ms 0 mc ffi ms
-Proof
-  simp[mreach_def]
-QED
-
-Theorem mreach_trans:
-  mreach mc ffi ms n1 mc1 ffi1 ms1 ∧ mreach mc1 ffi1 ms1 n2 mc2 ffi2 ms2 ⇒
-  mreach mc ffi ms (n1 + n2) mc2 ffi2 ms2
-Proof
-  rw[mreach_def] \\ last_x_assum (qspec_then `k + n2` mp_tac)
-  \\ simp[]
-QED
-
-Theorem mreach_evaluate:
-  mreach mc ffi ms n mc1 ffi1 ms1 ∧
-  evaluate mc1 ffi1 k1 ms1 = res ∧ c0 ≤ k1 + n ⇒
-  ∃k'. evaluate mc ffi (c0 + k') ms = res
-Proof
-  rw[mreach_def] \\ qexists_tac `k1 + n - c0`
-  \\ first_x_assum (qspec_then `k1` mp_tac) \\ simp[]
-QED
-
-Theorem mreach_evaluate_res:
-  evaluate mc1 ffi1 c1 ms1 = (r,ms2,ffi2) ⇒
-  mreach mc ffi ms n mc1 ffi1 ms1 ⇒ c0 ≤ n + c1 ⇒
-  ∃k ms'. evaluate mc ffi (k + c0) ms = (r,ms',ffi2)
-Proof
-  rw[mreach_def] \\ qexistsl_tac [`c1 + n - c0`, `ms2`]
-  \\ first_x_assum (qspec_then `c1` mp_tac) \\ simp[]
-QED
 
 (* -- bytes in memory -- *)
 
@@ -684,73 +645,6 @@ Theorem i2w_neg_nat[local,simp]:
 Proof
   rw [GSYM integer_wordTheory.MULT_MINUS_ONE,integer_wordTheory.i2w_pos]
   \\ metis_tac [WORD_NEG_MUL]
-QED
-
-Theorem asm_step_mreach:
-  ∀mc t ms ffi a.
-  encoder_correct mc.target ∧ t.mem_domain = mem_addresses mc ∧
-  target_state_rel mc.target t ms ∧
-  t.be = mc.target.config.big_endian ∧
-  t.align = mc.target.config.code_alignment ∧
-  (case mc.target.config.link_reg of NONE => T | SOME r => t.lr = r) ∧
-  bytes_in_memory t.pc (mc.target.config.encode a) t.mem t.mem_domain ∧
-  (∀k. k < LENGTH (mc.target.config.encode a) ⇒
-       ¬MEM (t.pc + n2w k) mc.ffi_entry_pcs) ∧
-  asm_ok a mc.target.config ∧
-  ¬(asm a (t.pc + n2w (LENGTH (mc.target.config.encode a))) t).failed ⇒
-  ∃n ms'. 0 < n ∧ mreach mc ffi ms n mc ffi ms' ∧
-    target_state_rel mc.target
-      (asm a (t.pc + n2w (LENGTH (mc.target.config.encode a))) t) ms'
-Proof
-  rpt strip_tac
-  \\ Q.ISPECL_THEN [`mc`,`t`,`ms`,`ffi`,`a`] mp_tac asm_step_IMP_evaluate_step
-  \\ `ffi_entry_pcs_disjoint mc t (LENGTH (mc.target.config.encode a))`
-       by (fs[ffi_entry_pcs_disjoint_def, IN_DISJOINT] \\ metis_tac[])
-  \\ simp[asm_step_def]
-  \\ strip_tac \\ qexistsl_tac [`l`,`ms2`] \\ simp[mreach_def]
-QED
-
-Theorem nops_mreach:
-  ∀mc n t ms ffi.
-    encoder_correct mc.target ∧ t.mem_domain = mem_addresses mc ∧
-    target_state_rel mc.target t ms ∧ ¬t.failed ∧
-    t.be = mc.target.config.big_endian ∧
-    t.align = mc.target.config.code_alignment ∧
-    (case mc.target.config.link_reg of NONE => T | SOME r => t.lr = r) ∧
-    bytes_in_memory t.pc
-      (FLAT (REPLICATE n (mc.target.config.encode (Inst Skip)))) t.mem t.mem_domain ∧
-    (∀k. k < n * LENGTH (mc.target.config.encode (Inst Skip)) ⇒
-         ¬MEM (t.pc + n2w k) mc.ffi_entry_pcs) ⇒
-    ∃m ms'. mreach mc ffi ms m mc ffi ms' ∧
-      target_state_rel mc.target
-        (t with pc := t.pc + n2w (n * LENGTH (mc.target.config.encode (Inst Skip))))
-        ms'
-Proof
-  gen_tac \\ Induct
-  >- (rpt strip_tac \\ qexistsl_tac [`0`,`ms`] \\ simp[mreach_def])
-  \\ rpt strip_tac
-  \\ qpat_x_assum `bytes_in_memory _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [REPLICATE, FLAT, bytes_in_memory_APPEND])
-  \\ Q.ISPECL_THEN [`mc`,`t`,`ms`,`ffi`,`Inst Skip`] mp_tac asm_step_mreach
-  \\ simp[asm_ok_def, inst_ok_def, asm_def, inst_def, upd_pc_def]
-  \\ impl_tac
-  >- (
-    fs[MULT_SUC] \\ rpt strip_tac \\ first_x_assum irule \\ simp[])
-  \\ disch_then (qx_choosel_then [`n1`,`ms1`] strip_assume_tac)
-  \\ first_x_assum (qspecl_then
-       [`t with pc := n2w (LENGTH (mc.target.config.encode (Inst Skip))) + t.pc`,
-        `ms1`,`ffi`] mp_tac)
-  \\ simp[]
-  \\ impl_tac
-  >- (
-    conj_tac >- gvs[]
-    \\ fs[MULT_SUC] \\ rpt strip_tac
-    \\ first_x_assum (qspec_then
-         `LENGTH (mc.target.config.encode (Inst Skip)) + k` mp_tac)
-    \\ fs[word_add_n2w])
-  \\ disch_then (qx_choosel_then [`m`,`ms2`] strip_assume_tac)
-  \\ qexistsl_tac [`n1 + m`,`ms2`] \\ conj_tac >- metis_tac[mreach_trans]
-  \\ fs[MULT_SUC, word_add_n2w]
 QED
 
 Theorem mc_same_refl[simp]:
