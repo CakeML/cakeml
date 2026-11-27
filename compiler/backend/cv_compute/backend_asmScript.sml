@@ -52,14 +52,14 @@ QED
 
 Definition asm_enc_code_def:
   asm_enc_code (c:asm_config) (Asms as) = enc_asms c as ∧
-  asm_enc_code c (IEnc i) = c.encode (Inst i) ∧
+  asm_enc_code c (IEnc i offs) = c.encode (Inst i) ∧
   asm_enc_code c (CEnc ((cmp,r,ri):asm_cond) off) =
     c.encode (JumpCmp cmp r ri off)
 End
 
 Definition asm_code_ok_def:
   asm_code_ok (c:asm_config) (Asms as) = asm_asms_ok c as ∧
-  asm_code_ok c (IEnc i) = asm_ok (Inst i) c ∧
+  asm_code_ok c (IEnc i offs) = asm_ok (Inst i) c ∧
   asm_code_ok c (CEnc ((cmp,r,ri):asm_cond) off) =
     asm_ok (JumpCmp cmp r ri off) c
 End
@@ -74,7 +74,7 @@ End
 Definition asm_upd_instrs_def:
   asm_upd_instrs c nop ffis labs pos [] = ([], pos, F) ∧
   asm_upd_instrs c nop ffis labs pos ((i,a,bs)::xs) =
-    let a1 = instr_code c ffis labs pos (LENGTH bs) i in
+    let a1 = instr_code c ffis labs pos (LENGTH bs) [] i in
     let bs1 = asm_upd_bytes c nop a1 a bs in
     let (xs1,pos1,ch1) =
       asm_upd_instrs c nop ffis labs (pos + LENGTH bs1) xs in
@@ -83,13 +83,14 @@ End
 
 Definition asm_upd_blocks_def:
   asm_upd_blocks c nop ffis labs pos [] = ([], pos, F) ∧
-  asm_upd_blocks c nop ffis labs pos (ABlock lo xs (t,ta,tb) :: bs) =
+  asm_upd_blocks c nop ffis labs pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
     let (xs1,pos1,ch1) = asm_upd_instrs c nop ffis labs pos xs in
     let ta1 = term_code labs pos1 t in
     let tb1 = asm_upd_bytes c nop ta1 ta tb in
     let (bs1,pos2,ch2) =
-      asm_upd_blocks c nop ffis labs (pos1 + LENGTH tb1) bs in
-      (ABlock lo xs1 (t,ta1,tb1) :: bs1, pos2,
+      asm_upd_blocks c nop ffis labs (pos1 + LENGTH tb1 + LENGTH (FLAT pl))
+        bs in
+      (ABlock lo xs1 (t,ta1,tb1,pl) :: bs1, pos2,
        ch1 ∨ ch2 ∨ LENGTH tb1 ≠ LENGTH tb)
 End
 
@@ -112,11 +113,16 @@ Definition asm_remove_labels_loop_def:
       else asm_remove_labels_loop (clock - 1) c nop ffis pos init_labs aprog1
 End
 
+(* the asm instance has no literals *)
+Definition asm_code_lits_ok_def:
+  asm_code_lits_ok a = NULL (icode_offs a)
+End
+
 Definition asm_instrs_ok_def:
   asm_instrs_ok c ffis labs pos [] = (pos, T) ∧
   asm_instrs_ok c ffis labs pos ((i,a,bs)::xs) =
-    let ok = (instr_code c ffis labs pos (LENGTH bs) i = a ∧
-              asm_code_ok c a ∧
+    let ok = (instr_code c ffis labs pos (LENGTH bs) (icode_offs a) i = a ∧
+              asm_code_ok c a ∧ asm_code_lits_ok a ∧
               labs_defined labs (instr_lab i)) in
     let (pos1,ok1) = asm_instrs_ok c ffis labs (pos + LENGTH bs) xs in
       (pos1, ok ∧ ok1)
@@ -124,12 +130,14 @@ End
 
 Definition asm_blocks_ok_def:
   asm_blocks_ok c ffis labs pos [] = (pos, T) ∧
-  asm_blocks_ok c ffis labs pos (ABlock lo xs (t,ta,tb) :: bs) =
+  asm_blocks_ok c ffis labs pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
     let (pos1,ok1) = asm_instrs_ok c ffis labs pos xs in
     let ok2 = (term_code labs pos1 t = ta ∧
                asm_code_ok c ta ∧
-               labs_defined labs (term_lab t)) in
-    let (pos2,ok3) = asm_blocks_ok c ffis labs (pos1 + LENGTH tb) bs in
+               labs_defined labs (term_lab t) ∧
+               pool_ok c t pl) in
+    let (pos2,ok3) =
+      asm_blocks_ok c ffis labs (pos1 + LENGTH tb + LENGTH (FLAT pl)) bs in
       (pos2, ok1 ∧ ok2 ∧ ok3)
 End
 
@@ -152,12 +160,23 @@ Definition asm_check_aprog_def:
       fresh_names init_labs names
 End
 
+(* without literals, every pool is empty *)
+Definition asm_init_blocks_def:
+  asm_init_blocks [] = [] ∧
+  asm_init_blocks (Block lo xs t :: bs) =
+    ABlock lo (init_instrs xs) (t,Asms [],[],[]) :: asm_init_blocks bs
+End
+
+Definition asm_init_sec_def:
+  asm_init_sec (Section k bs md) = ASec k [] (asm_init_blocks bs) md
+End
+
 Definition asm_remove_labels_def:
   asm_remove_labels init_clock (c:asm_config) pos init_labs ffis
                     (prog:labLang$prog) =
     let nop = c.encode (Inst Skip) in
     case asm_remove_labels_loop init_clock c nop ffis pos init_labs
-           (MAP init_sec prog) of
+           (MAP asm_init_sec prog) of
     | NONE => NONE
     | SOME (aprog,labs) =>
         if asm_check_aprog c ffis pos init_labs labs aprog then
@@ -211,6 +230,20 @@ Proof
   \\ simp [code_ok_def,asm_code_ok_def,asm_assembler_def]
 QED
 
+Theorem asm_code_lits_ok_eq[local]:
+  ∀a. code_lits_ok (asm_assembler c) lits pos a = asm_code_lits_ok a
+Proof
+  Cases \\ simp [code_lits_ok_def,asm_code_lits_ok_def,icode_offs_def,
+                 asm_assembler_def]
+  \\ rename1 ‘lits_at _ _ offs’ \\ Cases_on ‘offs’ \\ simp [lits_at_def]
+QED
+
+Theorem asm_lit_offsets[local]:
+  lit_offsets (asm_assembler c) pos lps i = ([],lps)
+Proof
+  Cases_on ‘i’ \\ simp [lit_offsets_def,asm_assembler_def]
+QED
+
 Theorem asm_upd_bytes_eq[local]:
   upd_bytes c (asm_assembler c) nop a1 a bs = asm_upd_bytes c nop a1 a bs
 Proof
@@ -219,31 +252,52 @@ QED
 
 Theorem asm_upd_instrs_eq[local]:
   ∀xs pos.
-    upd_instrs c (asm_assembler c) nop ffis labs pos xs =
-    asm_upd_instrs c nop ffis labs pos xs
+    upd_instrs c (asm_assembler c) nop ffis labs lps pos xs =
+    (λ(xs1,pos1,ch). (xs1,lps,pos1,ch))
+      (asm_upd_instrs c nop ffis labs pos xs)
 Proof
   Induct \\ simp [upd_instrs_def,asm_upd_instrs_def]
-  \\ PairCases \\ simp [upd_instrs_def,asm_upd_instrs_def,asm_upd_bytes_eq]
+  \\ PairCases
+  \\ simp [upd_instrs_def,asm_upd_instrs_def,asm_upd_bytes_eq,
+           asm_lit_offsets]
+  \\ gen_tac \\ qmatch_goalsub_abbrev_tac ‘asm_upd_instrs _ _ _ _ p1 xs’
+  \\ ‘∃a b d. asm_upd_instrs c nop ffis labs p1 xs = (a,b,d)’
+       by metis_tac [pairTheory.PAIR]
+  \\ simp []
 QED
 
 Theorem asm_upd_blocks_eq[local]:
-  ∀bs pos.
-    upd_blocks c (asm_assembler c) nop ffis labs pos bs =
-    asm_upd_blocks c nop ffis labs pos bs
+  ∀bs pos lps.
+    upd_blocks c (asm_assembler c) nop ffis labs lps pos bs =
+    (λ(bs1,pos1,ch). (bs1,lps,pos1,ch))
+      (asm_upd_blocks c nop ffis labs pos bs)
 Proof
   Induct \\ simp [upd_blocks_def,asm_upd_blocks_def]
   \\ Cases \\ rename1 ‘ABlock lo xs tt’ \\ PairCases_on ‘tt’
   \\ simp [upd_blocks_def,asm_upd_blocks_def,asm_upd_bytes_eq,
            asm_upd_instrs_eq]
+  \\ rpt gen_tac
+  \\ ‘∃a b d. asm_upd_instrs c nop ffis labs pos xs = (a,b,d)’
+       by metis_tac [pairTheory.PAIR]
+  \\ simp []
+  \\ qmatch_goalsub_abbrev_tac ‘asm_upd_blocks _ _ _ _ p1 bs’
+  \\ ‘∃e f g. asm_upd_blocks c nop ffis labs p1 bs = (e,f,g)’
+       by metis_tac [pairTheory.PAIR]
+  \\ simp []
 QED
 
 Theorem asm_upd_secs_eq[local]:
-  ∀ss pos.
-    upd_secs c (asm_assembler c) nop ffis labs pos ss =
+  ∀ss pos lps.
+    upd_secs c (asm_assembler c) nop ffis labs lps pos ss =
     asm_upd_secs c nop ffis labs pos ss
 Proof
   Induct \\ simp [upd_secs_def,asm_upd_secs_def]
   \\ Cases \\ simp [upd_secs_def,asm_upd_secs_def,asm_upd_blocks_eq]
+  \\ rpt gen_tac
+  \\ qmatch_goalsub_abbrev_tac ‘asm_upd_blocks _ _ _ _ p1 l0’
+  \\ ‘∃a b d. asm_upd_blocks c nop ffis labs p1 l0 = (a,b,d)’
+       by metis_tac [pairTheory.PAIR]
+  \\ simp []
 QED
 
 Theorem asm_remove_labels_loop_eq[local]:
@@ -258,17 +312,18 @@ QED
 
 Theorem asm_instrs_ok_eq[local]:
   ∀xs pos.
-    instrs_ok c (asm_assembler c) ffis labs pos xs =
+    instrs_ok c (asm_assembler c) ffis labs lits pos xs =
     asm_instrs_ok c ffis labs pos xs
 Proof
   Induct \\ simp [instrs_ok_def,asm_instrs_ok_def]
   \\ PairCases
-  \\ simp [instrs_ok_def,asm_instrs_ok_def,asm_code_ok_eq,labs_defined_thm]
+  \\ simp [instrs_ok_def,asm_instrs_ok_def,asm_code_ok_eq,
+           asm_code_lits_ok_eq,labs_defined_thm]
 QED
 
 Theorem asm_blocks_ok_eq[local]:
   ∀bs pos.
-    blocks_ok c (asm_assembler c) ffis labs pos bs =
+    blocks_ok c (asm_assembler c) ffis labs lits pos bs =
     asm_blocks_ok c ffis labs pos bs
 Proof
   Induct \\ simp [blocks_ok_def,asm_blocks_ok_def]
@@ -279,11 +334,46 @@ QED
 
 Theorem asm_secs_ok_eq[local]:
   ∀ss pos.
-    secs_ok c (asm_assembler c) ffis labs pos ss =
+    secs_ok c (asm_assembler c) ffis labs lits pos ss =
     asm_secs_ok c ffis labs pos ss
 Proof
   Induct \\ simp [secs_ok_def,asm_secs_ok_def]
   \\ Cases \\ simp [secs_ok_def,asm_secs_ok_def,asm_blocks_ok_eq]
+QED
+
+Theorem asm_instrs_lits[local]:
+  ∀xs. instrs_lits (asm_assembler c) xs = []
+Proof
+  Induct \\ simp [instrs_lits_def]
+  \\ Cases \\ simp [instrs_lits_def,asm_assembler_def]
+QED
+
+Theorem asm_init_sec_eq[local]:
+  init_sec (asm_assembler c) = asm_init_sec
+Proof
+  simp [FUN_EQ_THM] \\ Cases
+  \\ simp [init_sec_def,asm_init_sec_def]
+  \\ rename1 ‘init_blocks _ _ bs’
+  \\ Induct_on ‘bs’ \\ simp [init_blocks_def,asm_init_blocks_def]
+  \\ Cases \\ simp [init_blocks_def,asm_init_blocks_def,asm_instrs_lits]
+  \\ rw []
+QED
+
+(* remove_labels for the asm instance, with the asm-specific
+   initialisation and check; used by the bootstrap translation *)
+Theorem remove_labels_asm:
+  remove_labels init_clock c (asm_assembler c) pos init_labs ffis prog =
+    let nop = c.encode (Inst Skip) in
+    case remove_labels_loop init_clock c (asm_assembler c) nop ffis pos
+           init_labs (MAP asm_init_sec prog) of
+    | NONE => NONE
+    | SOME (aprog,labs) =>
+        if asm_check_aprog c ffis pos init_labs labs aprog then
+          SOME (aprog, labs)
+        else NONE
+Proof
+  simp [remove_labels_def,check_aprog_def,asm_check_aprog_def,
+        asm_secs_ok_eq,fresh_names_thm,asm_init_sec_eq]
 QED
 
 Theorem lab_to_target_eq[local]:
@@ -292,7 +382,7 @@ Proof
   simp [lab_to_targetTheory.compile_def,compile_lab_def,assemble_def,
         lab_to_target_def,remove_labels_def,asm_remove_labels_def,
         check_aprog_def,asm_check_aprog_def,asm_remove_labels_loop_eq,
-        asm_secs_ok_eq,fresh_names_thm]
+        asm_secs_ok_eq,fresh_names_thm,asm_init_sec_eq]
 QED
 
 Definition attach_bitmaps_def:

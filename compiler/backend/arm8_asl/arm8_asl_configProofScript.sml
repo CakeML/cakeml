@@ -21,16 +21,12 @@ End
 Theorem arm8_asl_machine_config_ok:
   is_arm8_asl_machine_config mc ⇒ mc_conf_ok mc
 Proof
-  rw[lab_to_targetProofTheory.mc_conf_ok_def, is_arm8_asl_machine_config_def]
-  >- EVAL_TAC
-  >- simp[arm8_asl_encoder_correct]
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC >>
-  assume_tac arm8_asl_encoder_correct >>
-  gvs[asmPropsTheory.encoder_correct_def, asmPropsTheory.target_ok_def]
+  `enc_ok arm8_asl_target.config`
+    by metis_tac[asmPropsTheory.encoder_correct_def,asmPropsTheory.target_ok_def,
+                 arm8_asl_encoder_correct]
+  \\ rw[lab_to_targetProofTheory.mc_conf_ok_def,is_arm8_asl_machine_config_def,
+        arm8_asl_encoder_correct]
+  \\ EVAL_TAC
 QED
 
 Theorem arm8_asl_init_ok:

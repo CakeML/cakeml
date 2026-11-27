@@ -217,6 +217,31 @@ Proof
   irule mem_addresses_EMPTY_state \\ simp[ag32_machine_config_def]
 QED
 
+Theorem read_ffi_bytearray_interfer_upd[simp,local]:
+  read_ffi_bytearray (mc with install_interfer := f1) a l ms =
+    read_ffi_bytearray mc a l ms ∧
+  read_ffi_bytearray (mc with malloc_interfer := f2) a l ms =
+    read_ffi_bytearray mc a l ms ∧
+  read_ffi_bytearray (mc with ffi_interfer := f3) a l ms =
+    read_ffi_bytearray mc a l ms ∧
+  read_ffi_bytearrays (mc with install_interfer := f1) ms =
+    read_ffi_bytearrays mc ms ∧
+  read_ffi_bytearrays (mc with malloc_interfer := f2) ms =
+    read_ffi_bytearrays mc ms ∧
+  read_ffi_bytearrays (mc with ffi_interfer := f3) ms =
+    read_ffi_bytearrays mc ms
+Proof
+  simp[targetSemTheory.read_ffi_bytearrays_def,
+       targetSemTheory.read_ffi_bytearray_def,
+       targetSemTheory.mem_addresses_def]
+QED
+
+Theorem not_Sh_Ext[local]:
+  (∀s. x ≠ SharedMem s) ⇔ (∃s. x = ExtCall s)
+Proof
+  Cases_on ‘x’ \\ gvs[]
+QED
+
 Theorem evaluate_Halt_FUNPOW_next:
    ∀mc (ffi:'ffi ffi_state) k ms t ms' ffi'.
   interference_implemented mc ffi_rel md ms ∧ ffi_rel ms ffi ∧
@@ -242,7 +267,7 @@ Proof
   \\ simp[Once targetSemTheory.evaluate_def]
   \\ fs[CaseEq"bool",CaseEq"option",targetSemTheory.apply_oracle_def,shift_seq_def,
         mem_addresses_EMPTY_state,malloc_ok_EMPTY_arena]
-  \\ strip_tac \\ fs[GSYM lab_to_target_compileProofTheory.not_Sh_Ext] \\ rw[]
+  \\ strip_tac \\ fs[GSYM not_Sh_Ext] \\ rw[]
   \\ TRY (qexists_tac`0` \\ simp[] \\ NO_TAC)
    >- (
     last_x_assum mp_tac
@@ -6411,7 +6436,7 @@ Proof
     \\ fs[targetSemTheory.read_ffi_bytearrays_def,
           targetSemTheory.read_ffi_bytearray_def,
           targetSemTheory.mem_addresses_def]
-    \\ drule lab_to_target_compileProofTheory.mmio_pcs_min_index_is_SOME
+    \\ drule lab_to_targetProofTheory.mmio_pcs_min_index_is_SOME
     \\ strip_tac
     \\ reverse (Cases_on ‘index < i’) \\ fs[NOT_LESS]
     >- (
@@ -6828,7 +6853,7 @@ Proof
   fs[ag32_machine_config_def]>>
   strip_tac>>
   strip_tac>>
-  drule lab_to_target_compileProofTheory.mmio_pcs_min_index_is_SOME>>
+  drule lab_to_targetProofTheory.mmio_pcs_min_index_is_SOME>>
   strip_tac>>fs[]>>
   qpat_x_assum ‘_ ≤ LENGTH _’ $ assume_tac o SIMP_RULE std_ss [LESS_OR_EQ]>>
   fs[]>- (first_x_assum $ qspec_then ‘i’ assume_tac>>gvs[EL_MAP])>>

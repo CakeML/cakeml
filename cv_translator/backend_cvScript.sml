@@ -6,7 +6,7 @@ Libs
   preamble cv_transLib
 Ancestors
   mllist mergesort cv_std backend to_data_cv export unify_cv
-  infer_cv basis_cv
+  infer_cv basis_cv backend_asm
 
 val _ = cv_memLib.use_long_names := true;
 
@@ -479,21 +479,12 @@ val _ = cv_auto_trans lab_to_targetTheory.compute_labels_def;
 val _ = cv_auto_trans lab_to_targetTheory.term_code_def;
 val _ = cv_trans lab_to_targetTheory.pad_nops_def;
 val _ = cv_trans lab_to_targetTheory.sec_pad_def;
-Definition init_instrs_def:
-  init_instrs [] = [] ∧
-  init_instrs (i::xs) =
-    (i,Asms [],[]) :: init_instrs xs : ('i instr # ('i,'j) icode # word8 list) list
-End
-
-Theorem init_instrs_thm[local]:
-  ∀xs. MAP (λi. (i,Asms [],[])) xs = init_instrs xs
-Proof
-  Induct \\ simp [init_instrs_def]
-QED
-
-val _ = cv_trans init_instrs_def;
-val _ = cv_trans (lab_to_targetTheory.init_block_def |> SRULE [init_instrs_thm]);
-val _ = cv_auto_trans lab_to_targetTheory.init_sec_def;
+val _ = cv_trans lab_to_targetTheory.init_instrs_def;
+val _ = cv_trans backend_asmTheory.asm_init_blocks_def;
+val _ = cv_trans backend_asmTheory.asm_init_sec_def;
+val _ = cv_trans lab_to_targetTheory.can_fall_def;
+val _ = cv_trans lab_to_targetTheory.icode_offs_def;
+val _ = cv_trans backend_asmTheory.asm_code_lits_ok_def;
 val _ = cv_trans lab_to_targetTheory.term_lab_def;
 val _ = cv_trans lab_to_targetTheory.instr_lab_def;
 val _ = cv_trans lab_to_targetTheory.block_labels_def;

@@ -242,6 +242,7 @@ Proof
   Induct \\ rw [] \\ simp [Once pre]
 QED
 
+val _ = cv_auto_trans (pool_ok_x64_def |> arch_spec);
 val pre = cv_auto_trans_pre "" (asm_blocks_ok_x64_def |> arch_spec);
 
 Theorem asm_blocks_ok_x64_pre[cv_pre,local]:

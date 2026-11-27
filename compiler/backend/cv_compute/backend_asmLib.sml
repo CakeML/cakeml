@@ -82,6 +82,7 @@ fun define_target_specific_backend asm_config_def = let
   val th = asm_upd_secs_def |> asm_spec
   val th = asm_remove_labels_loop_def |> asm_spec
   val th = asm_instrs_ok_def |> asm_spec
+  val th = lab_to_targetTheory.pool_ok_def |> asm_spec
   val th = asm_blocks_ok_def |> asm_spec
   val th = asm_secs_ok_def |> asm_spec
   val th = asm_check_aprog_def |> asm_spec
