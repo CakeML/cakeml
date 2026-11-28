@@ -1265,7 +1265,6 @@ Proof
   \\ reverse $ Cases_on ‘x’ \\ gvs[]
   >- metis_tac[weak_bisim_upfrom_abs_rules, strip_tau_simps2]
   >- metis_tac[weak_bisim_upfrom_abs_rules, strip_tau_simps2]
-  \\ reverse $ Cases_on ‘w’ \\ gvs[]
   \\ FULL_CASE_TAC \\ gvs[]
   >- metis_tac[weak_bisim_upfrom_abs_rules, strip_tau_simps2]
   \\ last_x_assum $ qspec_then ‘s’ assume_tac
@@ -1560,7 +1559,6 @@ Theorem shape_of_eq_one_valword:
   shape_of x = One ⇔ ∃vx. x = ValWord vx
 Proof
   Cases_on ‘x’ \\ fs[shape_of_def]
-  \\ Cases_on ‘w’ \\ fs[shape_of_def]
 QED
 
 
@@ -2120,11 +2118,11 @@ Theorem eval_eq_SOME_strip_eval:
      (∃wa. eval s addr = SOME (ValWord wa)) ∧ (let wa = word_of_val (THE (eval s addr)) in wa ∈ s.memaddrs)) ∧
   ((∃w. eval s (Load32 addr) = SOME (ValWord w)) ⇔
      ((∃wa. eval s addr = SOME (ValWord wa)) ∧
-           (let wa = word_of_val (THE (eval s addr)) in aligned 2 wa ∧ (∃vb. s.memory (byte_align wa) = Word vb)
+           (let wa = word_of_val (THE (eval s addr)) in aligned 2 wa
                                                         ∧ byte_align wa ∈ s.memaddrs))) ∧
   ((∃w. eval s (LoadByte addr) = SOME (ValWord w)) ⇔
      ((∃wa. eval s addr = SOME (ValWord wa)) ∧
-              (let wa = word_of_val (THE (eval s addr)) in (∃vb. s.memory (byte_align wa) = Word vb) ∧ byte_align wa ∈ s.memaddrs))) ∧
+              (let wa = word_of_val (THE (eval s addr)) in byte_align wa ∈ s.memaddrs))) ∧
   ((∃w. eval s (Op Sub [exp1; exp2]) = SOME (ValWord w)) ⇔
      ((∃v1. eval s exp1 = SOME (ValWord v1)) ∧ (∃v2. eval s exp2 = SOME (ValWord v2)))) ∧
   ((∃w. eval s (Panop Mul [exp1; exp2]) = SOME (ValWord w)) ⇔
@@ -2205,10 +2203,6 @@ Proof
      )
 QED
 
-Definition word_of_Word_def:
-  word_of_Word (Word w) = w
-End
-
 Theorem eval_eq_SOME_eval_to_let:
   ((∃w. eval s (Load One addr) = SOME (ValWord w)) ⇒
    eval s (Load One addr) = LET (λwa. SOME (Val (s.memory wa))) (word_of_val (THE (eval s addr)))) ∧
@@ -2216,7 +2210,7 @@ Theorem eval_eq_SOME_eval_to_let:
    eval s (Load32 addr) =
    (let
       wa = word_of_val (THE (eval s addr));
-      v = word_of_Word (s.memory (byte_align wa));
+      v = s.memory (byte_align wa);
       b0 = get_byte wa v s.be;
       b1 = get_byte (wa + 1w) v s.be;
       b2 = get_byte (wa + 2w) v s.be;
@@ -2230,7 +2224,7 @@ Theorem eval_eq_SOME_eval_to_let:
    eval s (LoadByte addr) =
    (let
       wa = word_of_val (THE (eval s addr));
-      v = word_of_Word (s.memory (byte_align wa));
+      v = s.memory (byte_align wa);
       (v':word8) = get_byte wa v s.be
     in
       SOME (ValWord (w2w v')))) ∧
@@ -2272,31 +2266,31 @@ Proof
      )
   >- (rpt strip_tac
       \\ gvs[eval_def, word_of_val_def, mem_load_32_alt]
-      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def, word_of_Word_def]
+      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def]
       \\ rw[w2w_def]
      )
   >- (rpt strip_tac
       \\ gvs[eval_def, word_of_val_def, mem_load_byte_def]
-      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def, word_of_Word_def]
+      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def]
       \\ rw[]
      )
   >- (rpt strip_tac
       \\ gvs[eval_def, word_of_val_def, wordSemTheory.word_op_def]
-      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def, word_of_Word_def]
-      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def, word_of_Word_def]
+      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def]
+      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def]
      )
   >- (rpt strip_tac
       \\ gvs[eval_def, word_of_val_def, pan_op_def]
-      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def, word_of_Word_def, pan_op_def]
-      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def, word_of_Word_def]
+      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def, pan_op_def]
+      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def]
      )
   >- (rpt strip_tac
       \\ gvs[eval_def, word_of_val_def, asmTheory.word_cmp_def]
-      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def, word_of_Word_def]
+      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def]
      )
   >- (rpt strip_tac
       \\ gvs[eval_def, word_of_val_def, wordSemTheory.word_sh_def]
-      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def, word_of_Word_def]
+      \\ EVERY_CASE_TAC \\ gvs[word_of_val_def]
      )
 QED
 
@@ -2726,14 +2720,6 @@ Proof
 QED
 
 
-Theorem word_lab_case_wbisim_cong:
-  (∀x. (f1 x) ≈ (f2 x)) ⇒ ∀x. (word_lab_CASE x f1) ≈ (word_lab_CASE x f2)
-Proof
-  rpt strip_tac
-  \\ Cases_on ‘x’ \\ rw[]
-QED
-
-
 Theorem COND_wbisim_cong:
   (a ≈ b) ∧ (c ≈ d) ⇒ (COND x a c) ≈ (COND x b d)
 Proof
@@ -2750,13 +2736,6 @@ Proof
   \\ Cases_on ‘x’ \\ gvs[]
 QED
 
-
-Theorem word_lab_exists_word:
-  ∃wv. w = Word wv
-Proof
-  Cases_on ‘w’
-  \\ rw[]
-QED
 
 
 
