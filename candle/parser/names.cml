@@ -36,7 +36,7 @@ structure CandleNames = struct
         else if n = Inl NAddOp then op_name l "Impossible: nAddOp" True
           [(PlusT,"+"),(MinusT,"-"),(MinusFT,"-.")] tk
         else if n = Inl NRelOp then op_name l "Impossible: nRelOp" True
-          [(LessT,"<"),(GreaterT,">"),(EqualT,"=")] tk
+          [(LessT,"<"),(GreaterT,">"),(EqualT,"="),(NeqT,"!=")] tk
         else if n = Inl NAndOp then op_name l "Impossible: nAndOp" True
           [(AndalsoT,"&&"),(AmpT,"&")] tk
         else if n = Inl NOrOp then op_name l "Impossible: nOrOp" True
