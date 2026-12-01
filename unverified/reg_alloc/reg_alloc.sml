@@ -49,22 +49,44 @@ structure reg_alloc = struct
                                             then  0
                                              else  k
                                            end)));
-  fun  part v3 v6 v4 v5 =
-    case  v6
-    of  []  =>  (v4,v5)
-    |   v2::v1 =>  (if  (v3 v2)
-                    then  (part v3 v1 (v2::v4) v5)
-                    else  (part v3 v1 v4 (v2::v5)));
-  fun  partition v1 =  (fn  v2 => part v1 v2 [] [] );
-  fun  qsort v7 v8 =
-    case  v8
-    of  []  =>  []
-     |   v6::v5 =>  (let val  v3 = partition (fn  v4 => (v7 v4 v6)) v5
-                      in
-                       case  v3
-                       of  (v2,v1) =>  (qsort v7 v2) @ (v6::(qsort v7 v1))
-                     end);
-  val sort = qsort;
+  (* mllist$sort, which is mergesort$mergesort_tail *)
+  fun  sort2_tail neg r x y = if  (r x y <> neg) then  [x,y] else  [y,x];
+  fun  sort3_tail neg r x y z =
+    if  (r x y <> neg)
+    then  (if  (r y z <> neg) then  [x,y,z]
+           else  if  (r x z <> neg) then  [x,z,y] else  [z,x,y])
+    else  (if  (r y z <> neg)
+           then  (if  (r x z <> neg) then  [y,x,z] else  [y,z,x])
+           else  [z,y,x]);
+  fun  merge_tail negate r l1 l2 acc =
+    case  (l1, l2)
+    of  ([], []) =>  acc
+    |   (l, []) =>  List.revAppend (l, acc)
+    |   ([], l) =>  List.revAppend (l, acc)
+    |   (x::xs, y::ys) =>
+          if  (r x y <> negate)
+          then  merge_tail negate r xs (y::ys) (x::acc)
+          else  merge_tail negate r (x::xs) ys (y::acc);
+  fun  mergesortn_tail negate r n l =
+    case  (n, l)
+    of  (0, _) =>  []
+    |   (1, x::_) =>  [x]
+    |   (1, []) =>  []
+    |   (2, x::y::_) =>  sort2_tail negate r x y
+    |   (2, [x]) =>  [x]
+    |   (2, []) =>  []
+    |   (3, x::y::z::_) =>  sort3_tail negate r x y z
+    |   (3, [x,y]) =>  sort2_tail negate r x y
+    |   (3, [x]) =>  [x]
+    |   (3, []) =>  []
+    |   _ =>  let val  len1 = n div 2
+                  val  neg = not negate
+              in
+                merge_tail neg r (mergesortn_tail neg r len1 l)
+                                 (mergesortn_tail neg r (n - len1) (List.drop (l, len1) handle Subscript => []))
+                                 []
+              end;
+  fun  sort r l = mergesortn_tail false r (length l) l;
   fun  part_1 v3 v6 v4 v5 =
   case  v6
   of  []  =>  (v4,v5)
@@ -268,19 +290,46 @@ structure reg_alloc = struct
   else  (if  (v4 > v2)
   then  (0 < 0)
   else  (sorted_mem v4 v1)));
-  fun  sorted_insert v5 v3 v4 =
+  fun  sorted_split v1 v2 v3 v4 =
+  case  v2
+  of  []  =>  (v3,v4)
+  |   v6::v5 =>  (case  v1
+  of  []  =>  (sorted_split [] v5 v3 (v6::v4))
+  |   v8::v7 =>  (if  (v8 = v6)
+  then  (sorted_split v7 v5 (v6::v3) v4)
+  else  (if  (v8 > v6)
+  then  (sorted_split v7 v2 v3 v4)
+  else  (sorted_split v1 v5 v3 (v6::v4)))));
+  fun  sorted_diff v1 v2 =
+  case  v1
+  of  []  =>  []
+  |   v4::v3 =>  (case  v2
+  of  []  =>  v1
+  |   v6::v5 =>  (if  (v4 = v6)
+  then  (sorted_diff v3 v5)
+  else  (if  (v4 > v6)
+  then  (v4::(sorted_diff v3 v2))
+  else  (sorted_diff v1 v5))));
+  fun  sorted_insert v3 v4 =
   case  v4
-  of  []  =>  (rev (v5::v3))
-  |   v2::v1 =>  (if  (v5 = v2)
-  then  ((rev v3) @ (v2::v1))
-  else  (if  (v5 > v2)
-  then  ((rev v3) @ (v5::v2::v1))
-  else  (sorted_insert v5 (v2::v3) v1)));
-  fun  safe_div v2 =
-    (fn  v1 =>
-      if  (v1 = 0)
-      then  0
-       else  (v2 div v1));
+  of  []  =>  [v3]
+  |   v2::v1 =>  (if  (v3 = v2)
+  then  (v2::v1)
+  else  (if  (v3 > v2)
+  then  (v3::v2::v1)
+  else  (v2::(sorted_insert v3 v1))));
+  fun  ratio_lt v1 v2 =
+  case  v1
+  of  (v3,v4) =>  (case  v2
+  of  (v5,v6) =>  (if  (v4 = 0)
+  then  ((not (v6 = 0)) andalso  (0 < v5))
+  else  (if  (v6 = 0)
+  then  (0 < 0)
+  else  ((v3 * v6) < (v5 * v4)))));
+  fun  coalescable_moves v2 v1 =
+  if  (v2 = Simple)
+  then  []
+   else  v1;
   fun  lookup_any v4 =
     (fn  v3 =>
       (fn  v2 =>
@@ -695,9 +744,9 @@ structure reg_alloc = struct
                       let val  v3 = Array.sub ( adj_ls, v4)
                           val  v2 = Array.sub ( adj_ls, v5)
                           val  v1 =
-                        Array.update ( adj_ls, v4, (sorted_insert v5 [] v3))
+                        Array.update ( adj_ls, v4, (sorted_insert v5 v3))
                       in
-                        Array.update ( adj_ls, v5, (sorted_insert v4 [] v2))
+                        Array.update ( adj_ls, v5, (sorted_insert v4 v2))
                       end))
                     fun  list_insert_edge v5 v4 =
                 case  v4
@@ -771,7 +820,7 @@ structure reg_alloc = struct
                         let val  v26 = Array.sub ( adj_ls, v28)
                             val  v25 = Array.sub ( adj_ls, v29)
                             val  v23 =
-                          partition_2 (fn  v24 => (sorted_mem v24 v26)) v25
+                          sorted_split v26 v25 [] []
                          in
                           case  v23
                         of  (v22,v21) =>  (let val  v20 =
@@ -789,8 +838,7 @@ structure reg_alloc = struct
                           SOME(x)
                         end)
                         else  (let val  v14 =
-                          filter (fn  v15 =>
-                            ((sorted_mem v15 v25) = (0 < 0))) v26
+                          sorted_diff v26 v25
                             val  v13 =
                           st_ex_filter (fn  v4 => (considered_var v27 v4)) v14 []
                              val  v12 =
@@ -1008,9 +1056,9 @@ structure reg_alloc = struct
                 of  []  =>  (v8,v6)
                 |   v4::v3 =>  (if  (v4 < v7)
                 then  (let val  v2 = Array.sub ( degrees, v4)
-                    val  v1 = safe_div (lookup_any v4 v10 0) v2
+                    val  v1 = (lookup_any v4 v10 0,v2)
                  in
-                  if  (v5 > v1)
+                  if  (ratio_lt v1 v5)
                 then  (st_ex_list_min_cost v10 v3 v7 v4 v1 (v8::v6))
                 else  (st_ex_list_min_cost v10 v3 v7 v8 v5 (v4::v6))
                 end)
@@ -1038,7 +1086,7 @@ structure reg_alloc = struct
                           val  v8 =
                         case  v15
                         of  NONE =>  (st_ex_list_max_deg v10 v12 v11 v9 [] )
-                        |   SOME(v1) =>  (st_ex_list_min_cost v1 v10 v12 v11 (safe_div (lookup_any v11 v1 0) v9) [] )
+                        |   SOME(v1) =>  (st_ex_list_min_cost v1 v10 v12 v11 (lookup_any v11 v1 0,v9) [] )
                       in
                         case  v8
                       of  (v7,v6) =>  (let val  v5 = dec_degree v7
@@ -1439,11 +1487,16 @@ structure reg_alloc = struct
                                   st_ex_filter (fn  v5 =>
                                     (case  v5
                                     of  (v4,v3) =>  (case  v3
-                                    of  (v2,v1) =>  (full_consistency_ok v24 v2 v1)))) v11 []
+                                    of  (v2,v1) =>  (full_consistency_ok v24 v2 v1)))) (coalescable_moves v27 v11) []
+                                    val  nodecost =
+                                  case  v26
+                                  of  NONE =>  NONE
+                                  |   SOME(t) =>  SOME(foldi_1 (fn  v => (fn  c => (fn  acc =>
+                                        case  (lookup_1 v v16)
+                                        of  NONE =>  acc
+                                        |   SOME(i) =>  (insert_1 i c acc)))) 0 Ln t)
                                      val  v9 =
-                                  do_alloc1 (if  (v27 = Simple)
-                                  then  []
-                                   else  v10) v26 v24
+                                  do_alloc1 v10 nodecost v24
                                     val mvs = resort_moves (moves_to_sp v11 Ln)
                                     val  v8 =
                                   assign_atemps v24 v9 (biased_pref mvs)
