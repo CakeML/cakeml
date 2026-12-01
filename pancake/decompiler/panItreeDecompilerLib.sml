@@ -33,7 +33,7 @@ Overload "case" = “itree_CASE”;
 
 
 val tree_simp_rules = [integer_wordTheory.i2w_def, mem_stores_def, mem_store_def, pair_case_def, flatten_def, DOMSUB_FEMPTY, DOMSUB_FUPDATE,
-                       FUPDATE_EQ, DOMSUB_FUPDATE_THM, v_case_def, OPTION_BIND_def, word_lab_case_def,
+                       FUPDATE_EQ, DOMSUB_FUPDATE_THM, v_case_def, OPTION_BIND_def,
                        locals_emmpty_locals, empty_locals_with_locals, upds_multi_locals,
                        state_update_locals_locals, upds_multi_memory, DOMSUB_FEMPTY,
                        state_fupdcanon, state_accfupds, option_case_ID, FUPDATE_LIST,
@@ -53,7 +53,7 @@ val tree_simp_rules = [integer_wordTheory.i2w_def, mem_stores_def, mem_store_def
                        sum_CASE_and, COND_and, OPTION_EQ_AND_IMPL_simp, EXISTS_OR_THM, EXISTS_sum_CASE_THM, EXISTS_COND_THM,
                        option_case_NONE_F, sum_CASE_same, LET_concrete, exists_LET, word_of_val_LET_in, LET_AND,
                        val_mem_valword, val_mem_valword_LET, if_then_else_word_simp, COND_ID,
-                       eval_exists_strengthen, ret_satisfy_if, word_lab_exists_word, size_of_sh_with_ctxt_def, is_wf_shape_def]
+                       eval_exists_strengthen, ret_satisfy_if, size_of_sh_with_ctxt_def, is_wf_shape_def]
 
 
 fun mk_var_from_shape_once avoid_names [] ty_arg = []
@@ -87,14 +87,7 @@ fun mk_args_from_aexps avoid_names 0 abty = []
       arg::mk_args_from_aexps (arg::avoid_names) (n - 1) abty
       end
 
-fun strip_val_struct t =
-  let val (c, _) = t |> strip_comb
-  in
-    if same_const “Val” c then
-      t |> rand |> rand
-    else
-      t |> rand
-    end
+fun strip_val_struct t = rand t
 
 fun mk_eval_val_term vstv st exp =
   let val (c, _) = vstv |> strip_comb
@@ -392,21 +385,19 @@ fun mk_eval_word_op_exps trm_some =
           val biim_goal = mk_eq (eval_impl_hyps, list_mk_conj eval_biimpl_list)
           val biim_thm = prove (biim_goal, iff_tac
                                            \\ imp_res_tac eval_eq_SOME_strip_eval
-                                           \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_op_def, asmTheory.word_cmp_def,
-                                                  word_lab_exists_word]
+                                           \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_op_def, asmTheory.word_cmp_def]
                                            \\ rpt (FULL_CASE_TAC \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_sh_def,
-                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def, word_lab_exists_word])
+                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def])
                                            \\ rpt (FULL_CASE_TAC \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_sh_def,
-                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def, word_lab_exists_word]))
+                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def]))
           val impl_thm = prove (impl_goal, PURE_REWRITE_TAC[biim_thm]
                                            \\ rpt strip_tac
                                            \\ imp_res_tac eval_eq_SOME_eval_to_let
-                                           \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_op_def, asmTheory.word_cmp_def,
-                                                  word_lab_exists_word]
+                                           \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_op_def, asmTheory.word_cmp_def]
                                            \\ rpt (FULL_CASE_TAC \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_sh_def,
-                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def, word_lab_exists_word])
+                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def])
                                            \\ rpt (FULL_CASE_TAC \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_sh_def,
-                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def, word_lab_exists_word]))
+                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def]))
       in
         SOME (impl_thm, biim_thm)
         end
@@ -488,26 +479,26 @@ fun mk_eval_let_exps_thms exists_trm =
                                            \\ imp_res_tac eval_eq_SOME_strip_eval
                                            \\ rpt strip_tac
                                            \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_op_def, mem_load_byte_def, wordSemTheory.word_sh_def,
-                                                  word_of_Word_def, asmTheory.word_cmp_def, word_lab_exists_word, mem_load_def,
+                                                  asmTheory.word_cmp_def, mem_load_def,
                                                   is_wf_shape_def]
                                            \\ rpt (FULL_CASE_TAC \\ gvs[word_of_val_def, pan_op_def, eval_def, mem_load_byte_def,
-                                                                        word_of_Word_def, wordSemTheory.word_op_def, asmTheory.word_cmp_def,
-                                                                        word_lab_exists_word, mem_load_def, wordSemTheory.word_sh_def])
+                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def,
+                                                                        mem_load_def, wordSemTheory.word_sh_def])
                                            \\ rpt (FULL_CASE_TAC \\ gvs[word_of_val_def, pan_op_def, eval_def, mem_load_byte_def,
-                                                                        word_of_Word_def, wordSemTheory.word_op_def, asmTheory.word_cmp_def,
-                                                                        word_lab_exists_word, mem_load_def, wordSemTheory.word_sh_def]))
+                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def,
+                                                                        mem_load_def, wordSemTheory.word_sh_def]))
           val impl_thm = prove (impl_goal, PURE_REWRITE_TAC[biim_thm]
                                            \\ rpt strip_tac
                                            \\ imp_res_tac eval_eq_SOME_eval_to_let
                                            \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_op_def, mem_load_byte_def, wordSemTheory.word_sh_def,
-                                                  word_of_Word_def, asmTheory.word_cmp_def, word_lab_exists_word, mem_load_def,
+                                                  asmTheory.word_cmp_def, mem_load_def,
                                                   is_wf_shape_def]
                                            \\ rpt (FULL_CASE_TAC \\ gvs[word_of_val_def, pan_op_def, eval_def, mem_load_byte_def,
-                                                                        word_of_Word_def, wordSemTheory.word_op_def, asmTheory.word_cmp_def,
-                                                                        word_lab_exists_word, mem_load_def, wordSemTheory.word_sh_def])
+                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def,
+                                                                        mem_load_def, wordSemTheory.word_sh_def])
                                            \\ rpt (FULL_CASE_TAC \\ gvs[word_of_val_def, pan_op_def, eval_def, mem_load_byte_def,
-                                                                        word_of_Word_def, wordSemTheory.word_op_def, asmTheory.word_cmp_def,
-                                                                        word_lab_exists_word, mem_load_def, wordSemTheory.word_sh_def]))
+                                                                        wordSemTheory.word_op_def, asmTheory.word_cmp_def,
+                                                                        mem_load_def, wordSemTheory.word_sh_def]))
       in
         SOME (impl_thm, biim_thm)
       end
@@ -880,9 +871,6 @@ fun wbisim_cong_tactic thm_list (assms, concl) =
         rw (itree_wbisim_refl::thm_list) \\ wbisim_cong_tactic thm_list
       else if ((same_const “pair_CASE” lhs_func) andalso (same_const “pair_CASE” rhs_func)) then
         FULL_CASE_TAC \\ rpt strip_tac \\ BETA_TAC \\
-        rw (itree_wbisim_refl::thm_list) \\ wbisim_cong_tactic thm_list
-      else if ((same_const “word_lab_CASE” lhs_func) andalso (same_const “word_lab_CASE” rhs_func)) then
-        irule word_lab_case_wbisim_cong \\ rpt strip_tac \\ BETA_TAC \\
         rw (itree_wbisim_refl::thm_list) \\ wbisim_cong_tactic thm_list
       else if ((same_const “COND” lhs_func) andalso (same_const “COND” rhs_func)) then
         irule COND_wbisim_cong \\ rpt strip_tac \\ BETA_TAC \\

@@ -571,12 +571,6 @@ Proof
   \\ gvs[]
   \\ reverse $ conj_asm2_tac
   >- (conj_tac
-      >- (Cases_on ‘s.memory (base_addr + 8w * xt)’ >> gvs[shape_of_def]
-         )
-      \\ conj_tac
-      >- (Cases_on ‘s.memory (base_addr + 8w * yt)’ >> gvs[shape_of_def]
-         )
-      \\ conj_tac
       >- (irule WORD_LOWER_EQ_TRANS
           \\ last_assum $ irule_at (Pos last)
           \\ irule WORD_LOWER_IMP_LOWER_OR_EQ
