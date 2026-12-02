@@ -87,23 +87,13 @@ Definition look_through_th_def:
     | SOME y => y
 End
 
-(*Definition look_through_preserved_def:
-  look_through_preserved
-    (is_th :β -> bool)
-    (heap1 :(α, β) heap_element list)
-    (heap2 :(α, β) heap_element list) ⇔
-    ∀(x :α heap_address) (y :α heap_address).
-      (dest_evaluated_thunk is_th x heap1 = SOME y) ⇒
-      (dest_evaluated_thunk is_th x heap2 = SOME y)
-End*)
-
 Definition thunk_inv_def:
   thunk_inv
     (is_th :β -> bool)
     (heap :(α, β) heap_element list) =
-    ∀(x :α heap_address) (y :α heap_address).
-    (dest_evaluated_thunk is_th x heap = SOME y) ⇒
-      (dest_evaluated_thunk is_th y heap = NONE)
+    ∀(x :α heap_address) p k.
+    (dest_evaluated_thunk is_th x heap = SOME ((Pointer p k): α heap_address)) ⇒
+      (∀(k' :α). dest_evaluated_thunk is_th (Pointer p k') heap = NONE)
 End
 
 Definition look_through_preserved_def:
@@ -425,19 +415,13 @@ Theorem dest_evaluated_thunk_twice[local]:
   gc_inv (h1,h2,a,n,heap,c,limit,is_th) heap0 roots0 ∧
   (dest_evaluated_thunk is_th (Pointer ptr (d' :α)) heap = SOME (Pointer k (na :α))) ⇒
     (dest_evaluated_thunk is_th (Pointer k (ka :α)) heap = NONE)
-  (*
-  gc_inv (h1,h2,a,n,heap,c,limit,is_th) heap0 roots0 ∧
-  (dest_evaluated_thunk is_th (Pointer ptr (d' :α)) heap = SOME (Pointer k (na :α))) ⇒
-    (dest_evaluated_thunk is_th (Pointer k na) heap = NONE)
-  *)
 Proof
-  cheat
-  (*rw []
+  rw []
   \\ gvs [gc_inv_def]
   \\ qpat_x_assum `thunk_inv is_th heap` mp_tac
   \\ simp [thunk_inv_def]
   \\ disch_then irule
-  \\ simp [SF SFY_ss]*)
+  \\ simp [SF SFY_ss]
 QED
 
 Theorem thunk_inv_loop[local]:
@@ -710,7 +694,11 @@ Proof
     \\ `~(heap_length (h1 ++ h2) < heap_length h1)` by (full_simp_tac (srw_ss()) [heap_length_def,SUM_APPEND] \\ decide_tac)
     \\ full_simp_tac std_ss []
     \\ gvs [reachable_addresses_def]
-    \\ cheat)
+    \\ goal_assum drule \\ gvs []
+    \\ rw [Once RTC_CASES2] \\ disj2_tac
+    \\ goal_assum drule \\ gvs []
+    \\ simp [gc_edge_def]
+    \\ imp_res_tac heaps_similar_heap_lookup \\ gvs [])
   \\ `FLOOKUP ff i = SOME j` by full_simp_tac (srw_ss()) [FLOOKUP_DEF,FAPPLY_FUPDATE_THM]
   \\ qpat_x_assum `!i j:num. bbb` (mp_tac o Q.SPECL [`i:num`,`j`])
   \\ full_simp_tac std_ss [] \\ strip_tac
