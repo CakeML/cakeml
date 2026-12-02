@@ -2634,7 +2634,7 @@ QED
 Theorem mwi_and_neg_pos_lt_loop_imp[local]:
   ∀c xs ys zs ys'.
     mwi_and_neg_pos_lt_loop c xs ys = (zs, ys') ∧ LENGTH xs ≤ LENGTH ys  ⇒
-    LENGTH ys' = LENGTH ys - LENGTH xs
+    LENGTH zs = LENGTH xs ∧ ys' = DROP (LENGTH xs) ys
 Proof
   recInduct mwi_and_neg_pos_lt_loop_ind
   >> rw [mwi_and_neg_pos_lt_loop_def]
@@ -2747,11 +2747,12 @@ Theorem mwi_and_neg_pos_lt_pan_body_thm[local]:
      frame) (fun2set (s.memory, s.memaddrs)) ∧
     byte_dimindex (:α) ∧ 8 < dimindex (:α)
     ⇒
-    ∃m l.
-      evaluate (mwi_and_neg_pos_lt_pan_body,s) = (NONE,
+    ∃m l clk.
+      evaluate (mwi_and_neg_pos_lt_pan_body,s) = (
+         SOME (Return (ValWord (i2w 0))),
          s with <| memory := m;
                    locals := l;
-                   clock := s.clock - LENGTH xs |>) ∧
+                   clock := clk |>) ∧
       (ones x (MAP Word xs) *
        ones y (MAP Word ys) *
        ones z (MAP Word (mwi_and_neg_pos_lt c xs ys)) *
@@ -2782,5 +2783,9 @@ Proof
       ‘el_addr y (LENGTH xs)’]
      mp_tac copy_words_body_thm
   >> simp [Abbr ‘s'’, dec_clock_def, FLOOKUP_SIMP, FUPDATE_LIST_THM]
-  >> cheat
+  >> drule_all_then assume_tac mwi_and_neg_pos_lt_loop_imp >> simp []
+  >> strip_tac >> SEP_F_TAC >> strip_tac >> simp []
+  >> walk
+  >> gvs [stack_def, shape_of_ValWord, state_component_equality,
+          empty_locals_def, AC STAR_ASSOC STAR_COMM, TAKE_LENGTH_ID_rwt]
 QED
