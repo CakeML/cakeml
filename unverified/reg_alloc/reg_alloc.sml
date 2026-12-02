@@ -15,7 +15,6 @@ structure reg_alloc = struct
   |  Simple;
   fun  even v1 =  ((v1 mod 2) = 0);
   val filter = List.filter;
-  val concat = List.concat;
   val map = List.map
   fun  fst v3 =  case  v3 of  (v2,v1) =>  v2;
   fun  snd v3 =  case  v3 of  (v2,v1) =>  v1;
@@ -23,6 +22,11 @@ structure reg_alloc = struct
     case  v3
     of  []  =>  (0 < 0)
     |   v2::v1 =>  ((v4 = v2) orelse  (member v4 v1));
+  fun  list_list_to_set v3 v4 =
+    case  v3
+    of  []  =>  (0 < 0)
+    |   v2::v1 =>  ((v4 = v2) orelse  (list_list_to_set v1 v4));
+  fun  bool_in v2 v1 =  v1 v2;
   fun  genlist_aux v1 v3 v2 =
     if  (v3 = 0)
     then  v2
@@ -73,7 +77,6 @@ structure reg_alloc = struct
   then  (part_1 v3 v1 (v2::v4) v5)
   else  (part_1 v3 v1 v4 (v2::v5)));
   fun  partition_2 v1 =  (fn  v2 => part_1 v1 v2 [] [] );
-  exception  Fail of  char list;
   fun  lookup_1 v7 v8 =
   case  v8
   of  Ln =>  NONE
@@ -360,176 +363,6 @@ structure reg_alloc = struct
       then  (v6,(v2,v1))
       else  (v6,(v1,v2))
       end)));
-  datatype reg_alloc_ira_state =  Recordtypeira_state of  (int *  int list) *  (int *  reg_alloc_tag) *  (int *  int) *  int *  int list *  int list *  int list *  (int *  (int *  int)) list *  (int *  (int *  int)) list *  (int *  int) *  (int *  bool) *  int list;
-  fun  ira_state_adj_ls v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v12;
-  fun  ira_state_node_tag v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v11;
-  fun  ira_state_degrees v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v10;
-  fun  ira_state_dim v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v9;
-  fun  ira_state_simp_wl v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v8;
-  fun  ira_state_spill_wl v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v7;
-  fun  ira_state_freeze_wl v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v6;
-  fun  ira_state_avail_moves_wl v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v5;
-  fun  ira_state_unavail_moves_wl v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v4;
-  fun  ira_state_coalesced v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v3;
-  fun  ira_state_move_related v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v2;
-  fun  ira_state_stack v13 =
-    case  v13
-    of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v1;
-  fun  ira_state_adj_ls_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v13 v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1)));
-  fun  ira_state_node_tag_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v13 v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1)));
-  fun  ira_state_degrees_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v11,v13 v10,v9,v8,v7,v6,v5,v4,v3,v2,v1)));
-  fun  ira_state_dim_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v11,v10,v13 v9,v8,v7,v6,v5,v4,v3,v2,v1)));
-  fun  ira_state_simp_wl_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v11,v10,v9,v13 v8,v7,v6,v5,v4,v3,v2,v1)));
-  fun  ira_state_spill_wl_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v11,v10,v9,v8,v13 v7,v6,v5,v4,v3,v2,v1)));
-  fun  ira_state_freeze_wl_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v11,v10,v9,v8,v7,v13 v6,v5,v4,v3,v2,v1)));
-  fun  ira_state_avail_moves_wl_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v13 v5,v4,v3,v2,v1)));
-  fun  ira_state_unavail_moves_wl_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v13 v4,v3,v2,v1)));
-  fun  ira_state_coalesced_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v13 v3,v2,v1)));
-  fun  ira_state_move_related_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v13 v2,v1)));
-  fun  ira_state_stack_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypeira_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v13 v1)));
-  datatype reg_alloc_ra_state =  Recordtypera_state of  int list list *  reg_alloc_tag list *  int list *  int *  int list *  int list *  int list *  (int *  (int *  int)) list *  (int *  (int *  int)) list *  int list *  bool list *  int list;
-  fun  ra_state_adj_ls v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v12;
-  fun  ra_state_node_tag v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v11;
-  fun  ra_state_degrees v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v10;
-  fun  ra_state_dim v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v9;
-  fun  ra_state_simp_wl v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v8;
-  fun  ra_state_spill_wl v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v7;
-  fun  ra_state_freeze_wl v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v6;
-  fun  ra_state_avail_moves_wl v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v5;
-  fun  ra_state_unavail_moves_wl v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v4;
-  fun  ra_state_coalesced v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v3;
-  fun  ra_state_move_related v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v2;
-  fun  ra_state_stack v13 =
-    case  v13
-    of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  v1;
-  fun  ra_state_adj_ls_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v13 v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1)));
-  fun  ra_state_node_tag_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v13 v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1)));
-  fun  ra_state_degrees_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v11,v13 v10,v9,v8,v7,v6,v5,v4,v3,v2,v1)));
-  fun  ra_state_dim_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v11,v10,v13 v9,v8,v7,v6,v5,v4,v3,v2,v1)));
-  fun  ra_state_simp_wl_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v11,v10,v9,v13 v8,v7,v6,v5,v4,v3,v2,v1)));
-  fun  ra_state_spill_wl_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v11,v10,v9,v8,v13 v7,v6,v5,v4,v3,v2,v1)));
-  fun  ra_state_freeze_wl_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v11,v10,v9,v8,v7,v13 v6,v5,v4,v3,v2,v1)));
-  fun  ra_state_avail_moves_wl_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v13 v5,v4,v3,v2,v1)));
-  fun  ra_state_unavail_moves_wl_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v13 v4,v3,v2,v1)));
-  fun  ra_state_coalesced_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v13 v3,v2,v1)));
-  fun  ra_state_move_related_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v13 v2,v1)));
-  fun  ra_state_stack_fupd v13 =
-    (fn  v14 =>
-      case  v14
-      of  Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1) =>  (Recordtypera_state(v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v13 v1)));
   datatype ( 'a  ,  'b ) ml_monadBase_exc =  Failure of  'b
    |  Success of  'a ;
   fun  reg_alloc_aux alg =
@@ -666,7 +499,7 @@ structure reg_alloc = struct
                       partition_2 (fn  v11 =>
                         (case  v11
                         of  (v10,v9) =>  (case  v9
-                        of  (v8,v7) =>  ((List.exists (fn ls => sorted_mem v8 ls) v15) orelse  (List.exists (fn ls => sorted_mem v7 ls) v15))))) v14
+                        of  (v8,v7) =>  ((List.exists (sorted_mem v8) v15) orelse  (List.exists (sorted_mem v7) v15))))) v14
                      in
                       case  v6
                     of  (v5,v4) =>  (let val  v3 = smerge (sort_moves v5) v13
@@ -858,7 +691,7 @@ structure reg_alloc = struct
                           val  v2 = Array.sub ( move_related, v6)
                           val  v1 = Array.sub ( move_related, v7)
                       in
-                        (v4 orelse  v2) andalso  ((v3 orelse  v1) andalso  ((v4 = (0 < 0)) orelse  (v3 = (0 < 0))))
+                        (v4 orelse  v2) andalso  ((v3 orelse  v1) andalso  ((not v4) orelse  (not v3)))
                       end)
                       end)))
                     fun  coalesce_parent v5 =
@@ -910,7 +743,7 @@ structure reg_alloc = struct
                     val  v7 = coalesce_parent v9
                     val  v6 = v16 v8 v7
                  in
-                  if  (v6 = (0 < 0))
+                  if  (not v6)
                 then  (st_ex_first v16 v17 v14 v19)
                 else  (let val  v5 = canonize_move v8 v7
                  in
@@ -940,7 +773,7 @@ structure reg_alloc = struct
                       then  (let val  v2 = add_spill_wl (v6::[] )
                       in
                         freeze_wl := (filter (fn  v1 =>
-                        ((v1 = v6) = (0 < 0))) v3)
+                        (not (v1 = v6))) v3)
                       end)
                       else  ()
                       end)
@@ -985,9 +818,9 @@ structure reg_alloc = struct
                       of  (v6,v5) =>  (let val  v4 = is_fixed v6
                           val  v3 = is_fixed v5
                           val  v2 =
-                        Array.update ( move_related, v6, (v4 = (0 < 0)))
+                        Array.update ( move_related, v6, (not v4))
                       in
-                        Array.update ( move_related, v5, (v3 = (0 < 0)))
+                        Array.update ( move_related, v5, (not v3))
                       end))))
                     end)
                     val  do_prefreeze =
@@ -1127,7 +960,7 @@ structure reg_alloc = struct
                     val  v3 =
                   case  v4
                   of  Fixed(v2) =>  (remove_colours v5 (filter (fn  v1 =>
-                    ((v1 = v2) = (0 < 0))) (v8::v7)))
+                    (not (v1 = v2))) (v8::v7)))
                   |   Atemp =>  (remove_colours v5 (v8::v7))
                   |   Stemp =>  (remove_colours v5 (v8::v7))
                 in
@@ -1236,7 +1069,7 @@ structure reg_alloc = struct
                 in
                   case  v2
                 of  Fixed(v1) =>  (
-                if  (member v1 v5 orelse v1 < k)
+                if  ((bool_in v1 (list_list_to_set v5)) orelse  (v1 < k))
                 then (neg_first_match_col k v5 v3)
                 else (SOME(v1)))
                 |   Atemp =>  (neg_first_match_col k v5 v3)
@@ -1283,7 +1116,7 @@ structure reg_alloc = struct
                     val  v5 = map v26 v7
                     val  v4 = extend_clique v6 v24
                     val  v3 =
-                  filter (fn  v1 => ((member v1 v6) = (0 < 0))) v4
+                  filter (fn  v1 => (not (member v1 v6))) v4
                     val  v2 = extend_clique v5 v3
                  in
                   v2
@@ -1333,11 +1166,9 @@ structure reg_alloc = struct
                             val  v2 = v3 mod 4
                          in
                           if  (v2 = 1)
-                        then  (
-                          if lookup_1 v3 fs = NONE
-                          then Array.update ( node_tag, v4, Atemp)
-                          else Array.update ( node_tag, v4, Stemp)
-                        )
+                        then  (case  lookup_1 v3 fs
+                        of  NONE =>  Array.update ( node_tag, v4, Atemp)
+                        |   SOME(v1) =>  Array.update ( node_tag, v4, Stemp))
                         else  (if  (v2 = 3)
                         then  (Array.update ( node_tag, v4, Stemp))
                         else  (Array.update ( node_tag, v4, (Fixed(v3 div 2)))))
@@ -1437,7 +1268,7 @@ structure reg_alloc = struct
                             val  v2 = is_atemp v8
                             val  v1 = is_atemp v9
                          in
-                          (v4 orelse  v2) andalso  ((v3 orelse  v1) andalso  ((v4 = (0 < 0)) orelse  (v3 = (0 < 0))))
+                          (v4 orelse  v2) andalso  ((v3 orelse  v1) andalso  ((not v4) orelse  (not v3)))
                         end)
                         end)
                         end))))
@@ -1449,8 +1280,8 @@ structure reg_alloc = struct
                         (fn  v30 =>
                           (fn  v31 =>
                             (fn  v32 =>
-                              (fn  v33 =>
                               (fn fs =>
+                              (fn  v33 =>
                                 case  (v28,(v29,(v30,(v31,(v32,v33)))))
                                 of  (v26,v25) =>  (case  v25
                                 of  (v24,v23) =>  (case  v23
@@ -1486,7 +1317,7 @@ structure reg_alloc = struct
                                   v6
                                  end)))))))))))))))
                 in
-                  (Success(do_reg_alloc alg sc v5 v4 v3 v2 v1 fs))
+                  (Success(do_reg_alloc alg sc v5 v4 v3 v2 fs v1))
                 handle  e =>  Failure(e)
                 end)))))));
   fun  reg_alloc v1 =
