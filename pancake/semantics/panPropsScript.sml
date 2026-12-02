@@ -192,11 +192,11 @@ Proof
 QED
 
 Theorem mem_loads_some_shape_eq:
-  (∀sh adr dm (m: 'a word -> 'a word) stcs v.
+  (∀sh adr dm (m: 'a word -> 'a word option) stcs v.
   mem_load sh adr dm m stcs = SOME v ==> shape_of v = sh) /\
-  (∀shs adr dm (m: 'a word -> 'a word) stcs vs.
+  (∀shs adr dm (m: 'a word -> 'a word option) stcs vs.
    mem_loads shs adr dm m stcs = SOME vs ==> MAP shape_of vs = shs) /\
-  (∀flds adr dm (m: 'a word -> 'a word) stcs vs.
+  (∀flds adr dm (m: 'a word -> 'a word option) stcs vs.
    mem_load_flds flds adr dm m stcs = SOME vs ==>
     MAP (shape_of o SND) vs = MAP SND flds)
 Proof
@@ -210,7 +210,7 @@ Proof
 QED
 
 Theorem mem_load_some_shape_eq:
-  ∀sh adr dm (m: 'a word -> 'a word) stcs v.
+  ∀sh adr dm (m: 'a word -> 'a word option) stcs v.
   mem_load sh adr dm m stcs = SOME v ==>
   shape_of v = sh
 Proof
@@ -1095,6 +1095,20 @@ Theorem OPT_MMAP_update_locals_not_vars_eval_eq:
 Proof
   strip_tac >> Induct_on ‘es’ >>
   rw[update_locals_not_vars_eval_eq]
+QED
+
+Theorem write_bytearray_some:
+  ∀nb w sm dm be a v.
+    sm a = SOME v ⇒
+    ∃v'. write_bytearray w nb sm dm be a = SOME v'
+Proof
+  Induct >>
+  rw [write_bytearray_def] >>
+  last_x_assum drule >>
+  disch_then (qspecl_then [‘w+1w’, ‘dm’, ‘be’] strip_assume_tac) >>
+  TOP_CASE_TAC >>
+  gvs [mem_store_byte_def, AllCaseEqs (), APPLY_UPDATE_THM] >>
+  Cases_on ‘byte_align w = a’ >> simp []
 QED
 
 Theorem read_write_bytearray_lemma:

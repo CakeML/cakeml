@@ -300,7 +300,7 @@ Definition pan_installed_def:
   pan_installed bytes cbspace bitmaps data_sp ffi_names (r1,r2) (mc_conf:('a,'state,'b) machine_config) shmem_extra ms p_mem p_dom sdm' ⇔
   ∃t m bitmap_ptr bitmaps_dm sdm.
   let heap_stack_dm = { w | t.regs r1 <=+ w ∧ w <+ t.regs r2 } in
-    (∀a. a ∈ p_dom ⇒ m a = p_mem a) ∧
+    (∀a w. a ∈ p_dom ∧ p_mem a = SOME w ⇒ m a = Word w) ∧
     good_init_state mc_conf ms bytes cbspace t m (heap_stack_dm ∪ bitmaps_dm) sdm ∧ sdm' = sdm ∩ byte_aligned ∧
     byte_aligned (t.regs r1) /\
 
@@ -1318,7 +1318,7 @@ Theorem pan_to_target_compile_semantics:
   pan_installed bytes cbspace nbitmaps data_sp c'.lab_conf.ffi_names
                 (heap_regs c.stack_conf.reg_names) mc
                 c'.lab_conf.shmem_extra ms
-                (wlab_wloc o s.memory)
+                s.memory
                 s.memaddrs s.sh_memaddrs ∧
   start = «main» ∧
   semantics_decls s start pan_code ≠ Fail ⇒
@@ -2193,8 +2193,10 @@ Proof
          wordSemTheory.theWord_def] >>
       conj_tac
       >- (rpt strip_tac >>
+          simp[crep_to_loopProofTheory.wlab_wloc_def] >>
           irule EQ_TRANS >>
           first_x_assum $ irule_at (Pos last) >>
+          qexists ‘addr'’ >>
           simp[] >>
           irule EQ_TRANS >>
           irule_at (Pos hd) EQ_SYM >>

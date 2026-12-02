@@ -94,11 +94,12 @@ Proof
   ho_match_mp_tac mem_load_ind >>
   rw[] >>
   gvs[mem_load_def,AllCaseEqs()]
-  >- gvs[state_rel_def,SUBSET_DEF]
+  >- (gvs[state_rel_def,SUBSET_DEF] >>
+      qpat_x_assum ‘∀addr. addr ∈ s.memaddrs ⇒ _’
+        (drule_then (assume_tac o GSYM)) >>
+      gvs[])
   >- metis_tac[]
-  >- (conj_tac >- gvs[state_rel_def,SUBSET_DEF] >>
-      reverse conj_tac >- gvs[state_rel_def,SUBSET_DEF] >>
-      metis_tac[]) >>
+  >- metis_tac[] >>
   metis_tac[]
 QED
 
@@ -684,6 +685,14 @@ Proof
   simp[]
 QED
 
+Theorem state_rel_memory_eq[local]:
+  state_rel b ctxt s t ∧ a ∈ s.memaddrs ⇒
+  t.memory a = s.memory a ∧ t.be = s.be ∧ a ∈ t.memaddrs
+Proof
+  strip_tac >>
+  fs[state_rel_def,SUBSET_DEF]
+QED
+
 Theorem state_rel_memory_update:
   state_rel T ctxt s t ∧ addr' ∈ s.memaddrs ⇒
   state_rel T ctxt (s with memory := s.memory⦇addr' ↦ h⦈) (t with memory := t.memory⦇addr' ↦ h⦈)
@@ -729,21 +738,20 @@ Resume compile_correct[Store32]:
   simp[] >>
   qpat_x_assum ‘mem_store_32 _ _ _ _ _ = _’ (assume_tac o REWRITE_RULE [mem_store_32_alt]) >>
   gvs[AllCaseEqs(),good_res_def] >>
+  drule_all state_rel_memory_eq >> strip_tac >>
   drule_all state_rel_memory_update >>
   disch_then $ irule_at $ Pos last >>
-  gvs[state_rel_def,mem_store_32_alt,SUBSET_DEF]
+  gvs[mem_store_32_alt]
 QED
 
 Resume compile_correct[StoreByte]:
   rw[evaluate_def,compile_def,AllCaseEqs(),UNCURRY_eq_pair,SF DNF_ss, mem_store_byte_def,
      good_res_def] >>
   imp_res_tac compile_exp_correct >>
-  ‘s.be = t.be ∧ t.memory (byte_align adr) = s.memory (byte_align adr)’
-    by gvs[state_rel_def] >>
+  drule_all state_rel_memory_eq >> strip_tac >>
   simp[] >>
   irule_at (Pos last) state_rel_memory_update >>
-  simp[] >>
-  gvs[state_rel_def,SUBSET_DEF]
+  simp[]
 QED
 
 Theorem v_neq_v'[local]:
@@ -1591,7 +1599,10 @@ Proof
   Induct_on ‘nbw’ >>
   rw[write_bytearray_def,read_bytearray_def,mem_load_byte_def,AllCaseEqs()] >>
   TOP_CASE_TAC
-  >- gvs[mem_store_byte_def,AllCaseEqs()] >>
+  >- (qpat_x_assum ‘s.memory (byte_align sz) = SOME _’
+        (mp_then Any (qspecl_then [‘nbw’,‘sz + 1w’,‘s.memaddrs’,‘s.be’]
+                        strip_assume_tac) write_bytearray_some) >>
+      gvs[mem_store_byte_def,AllCaseEqs()]) >>
   first_x_assum drule >>
   disch_then $ qspec_then ‘sz + 1w’ mp_tac >>
   disch_then drule >>

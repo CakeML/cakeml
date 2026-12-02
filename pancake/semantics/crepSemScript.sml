@@ -22,7 +22,7 @@ Datatype:
     <| locals      : varname |-> 'a word
      ; globals     : 5 word  |-> 'a word
      ; code        : funname |-> (varname list # (crepLang$prog))
-     ; memory      : 'a word -> 'a word
+     ; memory      : 'a word -> ('a word) option
      ; memaddrs    : ('a word) set
      ; sh_memaddrs    : ('a word) set
      ; clock       : num
@@ -49,7 +49,7 @@ val s = ``(s:('a,'ffi) crepSem$state)``
 Definition mem_load_def:
   mem_load (addr:'a word) ^s =
     if addr IN s.memaddrs
-    then SOME (s.memory addr) else NONE
+    then s.memory addr else NONE
 End
 
 

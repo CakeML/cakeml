@@ -61,21 +61,21 @@ Proof
 QED
 
 Theorem mem_loads_flat_rel:
-  (∀sh adr dm (m: 'a word -> 'a word) stcs v.
+  (∀sh adr dm (m: 'a word -> 'a word option) stcs v.
        mem_load sh adr dm m stcs = SOME v ∧ is_wf_shape_nil sh ⇒
        ∀(s :(α, β) state) n.
            n < LENGTH (flatten v) ⇒
            dm = s.memaddrs ⇒
            m = s.memory ⇒
            mem_load (adr + bytes_in_word * n2w n) s = SOME (EL n (flatten v))) ∧
-  (∀shs adr dm (m: 'a word -> 'a word) stcs v.
+  (∀shs adr dm (m: 'a word -> 'a word option) stcs v.
        mem_loads shs adr dm m stcs = SOME v ∧ EVERY is_wf_shape_nil shs ⇒
        ∀(s :(α, β) state) n.
            n < LENGTH (FLAT (MAP flatten v)) ⇒
            dm = s.memaddrs ⇒
            m = s.memory ⇒
            mem_load (adr + bytes_in_word * n2w n) s = SOME (EL n (FLAT (MAP flatten v)))) ∧
-  (∀flds adr dm (m: 'a word -> 'a word) stcs vs.
+  (∀flds adr dm (m: 'a word -> 'a word option) stcs vs.
        mem_load_flds flds adr dm m stcs = SOME vs ⇒
        T)
 Proof
@@ -103,7 +103,7 @@ QED
 
 Theorem mem_load_flat_rel:
   ∀sh adr s v n.
-  panSem$mem_load sh adr s.memaddrs (s.memory: 'a word -> 'a word) stcs = SOME v ∧
+  panSem$mem_load sh adr s.memaddrs (s.memory: 'a word -> 'a word option) stcs = SOME v ∧
   n < LENGTH (flatten v) /\
   is_wf_shape_nil sh ==>
   crepSem$mem_load (adr + bytes_in_word * n2w (LENGTH (TAKE n (flatten v)))) s =
