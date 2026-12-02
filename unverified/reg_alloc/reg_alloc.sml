@@ -13,15 +13,7 @@ structure reg_alloc = struct
   |  Delta of  int list *  int list;
   datatype reg_alloc_algorithm =  Irc
   |  Simple;
-  fun  even v1 =
-    if  (v1 = 0)
-    then  (0 <= 0)
-    else  ((even (let val  k = v1 - 1
-                   in
-                    if  (k < 0)
-                    then  0
-                     else  k
-                   end)) = (0 < 0));
+  fun  even v1 =  ((v1 mod 2) = 0);
   val filter = List.filter;
   val concat = List.concat;
   val map = List.map
@@ -31,24 +23,11 @@ structure reg_alloc = struct
     case  v3
     of  []  =>  (0 < 0)
     |   v2::v1 =>  ((v4 = v2) orelse  (member v4 v1));
-  fun  snoc v4 v3 =
-    case  v3
-    of  []  =>  [v4]
-    |   v2::v1 =>  (v2::(snoc v4 v1));
-  fun  genlist v1 v2 =
-    if  (v2 = 0)
-    then  []
-     else  (snoc (v1 (let val  k = v2 - 1
-                       in
-                        if  (k < 0)
-                        then  0
-                         else  k
-                       end)) (genlist v1 (let val  k = v2 - 1
-                                           in
-                                            if  (k < 0)
-                                            then  0
-                                             else  k
-                                           end)));
+  fun  genlist_aux v1 v3 v2 =
+    if  (v3 = 0)
+    then  v2
+     else  (genlist_aux v1 (v3 - 1) ((v1 (v3 - 1))::v2));
+  fun  genlist v1 v2 =  genlist_aux v1 v2 [];
   (* mllist$sort, which is mergesort$mergesort_tail *)
   fun  sort2_tail neg r x y = if  (r x y <> neg) then  [x,y] else  [y,x];
   fun  sort3_tail neg r x y z =
@@ -1502,8 +1481,7 @@ structure reg_alloc = struct
                                   assign_atemps v24 v9 (biased_pref mvs)
                                     val  () = assign_stemps v24 (neg_biased_pref v24 mvs)
                                     val  v6 = extract_color v16
-                                    val  cols = apply_col (fn x => lookup_1 x v6) v30
-                                    val _ = if !verbose then print ("moves: "^Int.toString (length v30)^"\tcoalesceable: "^Int.toString (length v10) ^"\tcoalesced: "^Int.toString (length cols)^"\n") else ()
+                                    val _ = if !verbose then print ("moves: "^Int.toString (length v30)^"\tcoalesceable: "^Int.toString (length v10) ^"\tcoalesced: "^Int.toString (length (apply_col (fn x => lookup_1 x v6) v30))^"\n") else ()
                                  in
                                   v6
                                  end)))))))))))))))
