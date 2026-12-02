@@ -78,7 +78,7 @@ Theorem kvar_defs2 = LIST_CONJ [is_valid_value_defs,set_kvar_defs,set_var_defs,
                                   set_global_defs, lookup_kvar_defs];
 
 Definition eval_def:
-  (eval ^s (Const i) = SOME (ValWord (i2w i))) /\
+  (eval ^s (Const i) = SOME (Val (i2w i))) /\
   (eval s  (Var Local v) = FLOOKUP s.locals v) /\
   (eval s  (Var Global v) = FLOOKUP s.globals v) /\
   (eval s (RStruct es) =
@@ -115,52 +115,52 @@ Definition eval_def:
   (eval s (Load shape addr) =
     if is_wf_shape s.structs shape
     then (case eval s addr of
-     | SOME (ValWord w) => mem_load shape w s.memaddrs s.memory s.structs
+     | SOME (Val w) => mem_load shape w s.memaddrs s.memory s.structs
      | _ => NONE)
     else NONE) /\
   (eval s (Load32 addr) =
     case eval s addr of
-     | SOME (ValWord w) =>
+     | SOME (Val w) =>
         (case mem_load_32 s.memory s.memaddrs s.be w of
            | NONE => NONE
-           | SOME w => SOME (ValWord (w2w w)))
+           | SOME w => SOME (Val (w2w w)))
         | _ => NONE) /\
   (eval s (LoadByte addr) =
     case eval s addr of
-     | SOME (ValWord w) =>
+     | SOME (Val w) =>
         (case mem_load_byte s.memory s.memaddrs s.be w of
            | NONE => NONE
-           | SOME w => SOME (ValWord (w2w w)))
+           | SOME w => SOME (Val (w2w w)))
         | _ => NONE) /\
   (eval s (Op op es) =
     case (OPT_MMAP (eval s) es) of
      | SOME ws =>
-       if (EVERY (\w. case w of (ValWord _) => T | _ => F) ws)
-       then OPTION_MAP ValWord
-            (word_op op (MAP (\w. case w of ValWord n => n) ws)) else NONE
+       if (EVERY (\w. case w of (Val _) => T | _ => F) ws)
+       then OPTION_MAP Val
+            (word_op op (MAP (\w. case w of Val n => n) ws)) else NONE
       | _ => NONE) /\
   (eval s (Panop op es) =
     case (OPT_MMAP (eval s) es) of
      | SOME ws =>
-       if (EVERY (\w. case w of (ValWord _) => T | _ => F) ws)
-       then OPTION_MAP ValWord
-            (pan_op op (MAP (\w. case w of ValWord n => n) ws)) else NONE
+       if (EVERY (\w. case w of (Val _) => T | _ => F) ws)
+       then OPTION_MAP Val
+            (pan_op op (MAP (\w. case w of Val n => n) ws)) else NONE
       | _ => NONE) /\
   (eval s (Cmp cmp e1 e2) =
     case (eval s e1, eval s e2) of
-     | (SOME (ValWord w1), SOME (ValWord w2)) =>
-          SOME (ValWord (if word_cmp cmp w1 w2 then 1w else 0w))
+     | (SOME (Val w1), SOME (Val w2)) =>
+          SOME (Val (if word_cmp cmp w1 w2 then 1w else 0w))
      | _ => NONE) /\
   (eval s (Shift sh e1 e2) =
     case (eval s e1, eval s e2) of
-     | (SOME (ValWord w1), SOME (ValWord w2)) => OPTION_MAP ValWord (word_sh sh w1 (w2n w2))
+     | (SOME (Val w1), SOME (Val w2)) => OPTION_MAP Val (word_sh sh w1 (w2n w2))
      | _ => NONE) /\
   (eval s BaseAddr =
-        SOME (ValWord s.base_addr)) /\
+        SOME (Val s.base_addr)) /\
   (eval s TopAddr =
-        SOME (ValWord s.top_addr)) /\
+        SOME (Val s.top_addr)) /\
   (eval s BytesInWord =
-        SOME (ValWord bytes_in_word))
+        SOME (Val bytes_in_word))
 Termination
   wf_rel_tac `measure (exp_size o SND)`
   \\ rpt strip_tac \\ gs [UNZIP_MAP]
@@ -278,7 +278,7 @@ End
 Definition h_prog_store_def:
   h_prog_store dst src ^s =
   Ret (INR (case (eval s dst,eval s src) of
-            | (SOME (ValWord addr),SOME value) =>
+            | (SOME (Val addr),SOME value) =>
                 (case mem_stores addr (flatten value) s.memaddrs s.memory of
                  | SOME m => (NONE,s with memory := m)
                  | NONE => (SOME Error,s))
@@ -288,7 +288,7 @@ End
 Definition h_prog_store_byte_def:
   h_prog_store_byte dst src ^s =
   Ret (INR (case (eval s dst,eval s src) of
-            | (SOME (ValWord addr),SOME (ValWord w)) =>
+            | (SOME (Val addr),SOME (Val w)) =>
                 (case mem_store_byte s.memory s.memaddrs s.be addr (w2w w) of
                  | SOME m => (NONE,s with memory := m)
                  | NONE => (SOME Error,s))
@@ -298,7 +298,7 @@ End
 Definition h_prog_store_32_def:
   h_prog_store_32 dst src ^s =
   Ret (INR (case (eval s dst,eval s src) of
-            | (SOME (ValWord addr),SOME (ValWord w)) =>
+            | (SOME (Val addr),SOME (Val w)) =>
                 (case mem_store_32 s.memory s.memaddrs s.be addr (w2w w) of
                  | SOME m => (NONE,s with memory := m)
                  | NONE => (SOME Error,s))
@@ -308,7 +308,7 @@ End
 Definition h_prog_cond_def:
   h_prog_cond gexp p1 p2 ^s =
   case (eval s gexp) of
-   | SOME (ValWord g) =>
+   | SOME (Val g) =>
        Vis (INL (if g ≠ 0w then p1 else p2,s))
            (λa. Ret (INR (case a of
                           | INL _ => (SOME Error, s)
@@ -320,7 +320,7 @@ Definition h_prog_while_def:
   h_prog_while g p ^s =
   itree_iter
   (λ(p,s). case (eval s g) of
-           | SOME (ValWord w) =>
+           | SOME (Val w) =>
                if (w ≠ 0w)
                then (Vis (INL (p,s))
                          (λa. Ret (case a of
@@ -416,8 +416,8 @@ End
 Definition h_prog_ext_call_def:
   h_prog_ext_call ffi_name conf_ptr conf_len array_ptr array_len ^s =
   case (eval s conf_ptr,eval s conf_len,eval s array_ptr,eval s array_len) of
-    (SOME (ValWord conf_ptr_adr),SOME (ValWord conf_sz),
-     SOME (ValWord array_ptr_adr),SOME (ValWord array_sz)) =>
+    (SOME (Val conf_ptr_adr),SOME (Val conf_sz),
+     SOME (Val array_ptr_adr),SOME (Val array_sz)) =>
      (case (read_bytearray conf_ptr_adr (w2n conf_sz) (mem_load_byte s.memory s.memaddrs s.be),
             read_bytearray array_ptr_adr (w2n array_sz) (mem_load_byte s.memory s.memaddrs s.be)) of
         (SOME conf_bytes,SOME array_bytes) =>
@@ -464,7 +464,7 @@ End
 Definition h_prog_sh_mem_load_def:
   h_prog_sh_mem_load op vk v ad ^s =
   case eval s ad of
-    SOME (ValWord addr) =>
+    SOME (Val addr) =>
      (case lookup_kvar vk v s of
         SOME (Val _) =>
           (let nb = nb_op op in
@@ -482,7 +482,7 @@ Definition h_prog_sh_mem_load_def:
                                         | INR new_bytes =>
                                             (if LENGTH new_bytes = LENGTH bytes
                                              then
-                                               (NONE, (set_kvar vk v (ValWord (word_of_bytes F 0w new_bytes)) s))
+                                               (NONE, (set_kvar vk v (Val (word_of_bytes F 0w new_bytes)) s))
                                              else
                                                (SOME (FinalFFI (Final_event (SharedMem MappedRead) [n2w nb] bytes FFI_failed)),empty_locals s)))
                                    | INR _ => (SOME Error,s))))
@@ -499,7 +499,7 @@ Definition h_prog_sh_mem_load_def:
                                         | INR new_bytes =>
                                             (if LENGTH new_bytes = LENGTH bytes
                                              then
-                                               (NONE,(set_kvar vk v (ValWord (word_of_bytes F 0w new_bytes)) s))
+                                               (NONE,(set_kvar vk v (Val (word_of_bytes F 0w new_bytes)) s))
                                              else
                                                (SOME (FinalFFI (Final_event (SharedMem MappedRead) [n2w nb] bytes FFI_failed)),empty_locals s)))
                                    | INR _ => (SOME Error,s))))
@@ -511,7 +511,7 @@ End
 Definition h_prog_sh_mem_store_def:
   h_prog_sh_mem_store op ad e ^s =
   case (eval s ad, eval s e) of
-    (SOME (ValWord addr), SOME (ValWord w)) =>
+    (SOME (Val addr), SOME (Val w)) =>
       (let nb = nb_op op in
          if nb = 0 then
            (if addr IN s.sh_memaddrs then
@@ -809,7 +809,7 @@ QED
 Theorem mrec_While:
   (mrec h_prog (h_prog (While e p,s)):'a ptree) =
   case eval s e of
-    SOME (ValWord w) =>
+    SOME (Val w) =>
       if w = 0w then Ret (INR (NONE, s))
       else
         Tau (itree_bind
@@ -1158,7 +1158,7 @@ QED
 Theorem mrec_If:
   (mrec h_prog (h_prog (If e p q, s)):'a ptree) =
   case eval s e of
-    SOME (ValWord v) =>
+    SOME (Val v) =>
       Tau (itree_bind (mrec h_prog (h_prog (if v ≠ 0w then p else q,s)):'a ptree)
                       (λa. Ret (INR (case a of
                                        INL l => (SOME Error,s)
@@ -1176,8 +1176,8 @@ Theorem mrec_Store:
   (mrec h_prog (h_prog (Store dst src, s)):'a ptree) =
   Ret (INR (case (eval s dst, eval s src) of
     (NONE, v3) => (SOME Error, s)
-  | (SOME (ValWord ad), NONE) => (SOME Error, s)
-  | (SOME (ValWord ad), SOME v) =>
+  | (SOME (Val ad), NONE) => (SOME Error, s)
+  | (SOME (Val ad), SOME v) =>
       (case mem_stores ad (flatten v) s.memaddrs s.memory of
          NONE => (SOME Error, s)
        | SOME m => (NONE, s with memory := m))
@@ -1191,8 +1191,8 @@ Theorem mrec_StoreByte:
   (mrec h_prog (h_prog (StoreByte dst src, s)):'a ptree) =
   Ret (INR (case (eval s dst, eval s src) of
               (NONE, v3) => (SOME Error, s)
-            | (SOME (ValWord ad), NONE) => (SOME Error, s)
-            | (SOME (ValWord ad), SOME (ValWord v)) =>
+            | (SOME (Val ad), NONE) => (SOME Error, s)
+            | (SOME (Val ad), SOME (Val v)) =>
                 (case mem_store_byte s.memory s.memaddrs s.be ad (w2w v) of
                    NONE => (SOME Error, s)
                  | SOME m => (NONE, s with memory := m))
@@ -1206,8 +1206,8 @@ Theorem mrec_Store32:
   (mrec h_prog (h_prog (Store32 dst src, s)):'a ptree) =
   Ret (INR (case (eval s dst, eval s src) of
               (NONE, v3) => (SOME Error, s)
-            | (SOME (ValWord ad), NONE) => (SOME Error, s)
-            | (SOME (ValWord ad), SOME (ValWord v)) =>
+            | (SOME (Val ad), NONE) => (SOME Error, s)
+            | (SOME (Val ad), SOME (Val v)) =>
                 (case mem_store_32 s.memory s.memaddrs s.be ad (w2w v) of
                    NONE => (SOME Error, s)
                  | SOME m => (NONE, s with memory := m))
@@ -1220,7 +1220,7 @@ QED
 Theorem mrec_ShMemLoad:
   (mrec h_prog (h_prog (ShMemLoad op vk v addr, s)):'a ptree) =
   case (eval s addr, lookup_kvar vk v s) of
-    (SOME (ValWord ad), SOME (Val _)) =>
+    (SOME (Val ad), SOME (Val _)) =>
       (if nb_op op = 0 then
          (if ad ∈ s.sh_memaddrs then
             Vis (SharedMem MappedRead,[0w],word_to_bytes ad F)
@@ -1239,7 +1239,7 @@ Theorem mrec_ShMemLoad:
                               if LENGTH new_bytes = dimindex (:α) DIV 8 then
                                 (NONE,
                                  set_kvar vk v
-                                         (ValWord (word_of_bytes F 0w new_bytes)) s)
+                                         (Val (word_of_bytes F 0w new_bytes)) s)
                               else
                                 (SOME
                                  (FinalFFI
@@ -1265,7 +1265,7 @@ Theorem mrec_ShMemLoad:
                            if LENGTH new_bytes = dimindex (:α) DIV 8 then
                              (NONE,
                               set_kvar vk v
-                                      (ValWord (word_of_bytes F 0w new_bytes)) s)
+                                      (Val (word_of_bytes F 0w new_bytes)) s)
                            else
                              (SOME
                               (FinalFFI
@@ -1283,7 +1283,7 @@ QED
 Theorem mrec_ShMemStore:
   (mrec h_prog (h_prog (ShMemStore op addr e, s)):'a ptree) =
   case (eval s addr, eval s e) of
-    (SOME (ValWord ad), SOME (ValWord w)) =>
+    (SOME (Val ad), SOME (Val w)) =>
       if nb_op op = 0 then
         if ad ∈ s.sh_memaddrs then
           Vis
@@ -1484,7 +1484,7 @@ QED
 Theorem mrec_ExtCall:
   mrec h_prog (h_prog (ExtCall ffiname cptr clen aptr alen, s)) =
   case (eval s cptr, eval s clen, eval s aptr, eval s alen) of
-    (SOME (ValWord c3), SOME (ValWord c2), SOME (ValWord c'), SOME (ValWord c)) =>
+    (SOME (Val c3), SOME (Val c2), SOME (Val c'), SOME (Val c)) =>
       (case read_bytearray c3 (w2n c2) (mem_load_byte s.memory s.memaddrs s.be) of
          SOME x' =>
            (case read_bytearray c' (w2n c) (mem_load_byte s.memory s.memaddrs s.be) of

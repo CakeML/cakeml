@@ -1148,7 +1148,7 @@ Proof
           shape_of_def, compile_shape_def, v_flds_ok_def]
       >> irule every_convert_v_eq
       >> fs [EVERY_MEM] >> rw [] >> res_tac
-      >> rename1 `isValWord vv` >> Cases_on `vv` >> fs [isValWord_def]
+      >> rename1 `isVal vv` >> Cases_on `vv` >> fs [isVal_def]
     )
     >> fs [is_valid_value_simps, CasePred "option"]
     >> imp_res_tac FEVERY_FLOOKUP

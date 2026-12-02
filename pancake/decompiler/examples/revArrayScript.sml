@@ -436,16 +436,16 @@ Theorem reverse_while_correctness:
     yt ≠ -1w ∧
     set addrs ⊆ s.memaddrs ∧
     ALL_DISTINCT addrs ∧
-    FLOOKUP s.locals «base_addr» = SOME (ValWord base_addr) ∧
-    FLOOKUP s.locals «xt» = SOME (ValWord xt) ∧
-    FLOOKUP s.locals «yt» = SOME (ValWord yt) ∧
+    FLOOKUP s.locals «base_addr» = SOME (Val base_addr) ∧
+    FLOOKUP s.locals «xt» = SOME (Val xt) ∧
+    FLOOKUP s.locals «yt» = SOME (Val yt) ∧
     xt <=+ yt + 1w ⇒
     ∃new_xt new_yt.
       let
         addrs1 = MAP (\i. base_addr + (i * 8w)) (w_count xt new_xt);
         addrs2 = MAP (\i. base_addr + (i * 8w)) (w_count new_xt (new_yt + 1w));
         addrs3 = MAP (\i. base_addr + (i * 8w)) (w_count (new_yt + 1w) (yt + 1w));
-        s' = s with <| locals := s.locals |++ [(«xt», ValWord new_xt);(«yt», ValWord new_yt)];
+        s' = s with <| locals := s.locals |++ [(«xt», Val new_xt);(«yt», Val new_yt)];
                        memory := s.memory =++ ZIP (addrs1 ++ addrs3, REVERSE (MAP s.memory addrs3) ++ REVERSE (MAP s.memory addrs1))|>
       in
         reverse_while_2 s ≈ Ret (INR (NONE,s')) ∧
@@ -527,7 +527,7 @@ Proof
              <|locals :=
                  res_var_list
                    s.locals⟨
-                     «yt» ↦ ValWord (yt + -1w); «xt» ↦ ValWord (xt + 1w);
+                     «yt» ↦ Val (yt + -1w); «xt» ↦ Val (xt + 1w);
                      «yv» ↦ Val (s.memory (base_addr + 8w * yt));
                      «xv» ↦ Val (s.memory (base_addr + 8w * xt))
                    ⟩
@@ -558,13 +558,13 @@ Proof
   \\ gvs[Once itree_wbisim_cases, bstate_component_equality, FUPDATE_EQ_FUPDATE_LIST, GSYM FUPDATE_LIST_APPEND,
          res_var_list_def, res_var_FUPDATE_LIST]
   \\ ‘s.locals |++
-          [(«xt»,ValWord (xt + 1w)); («yt»,ValWord (yt + -1w));
-           («xt»,ValWord (new_xt));
-           («yt»,ValWord (new_yt))] =
+          [(«xt»,Val (xt + 1w)); («yt»,Val (yt + -1w));
+           («xt»,Val (new_xt));
+           («yt»,Val (new_yt))] =
           s.locals |++
-           [(«xt»,ValWord (xt + 1w)); («yt»,ValWord (yt + -1w))] |++
-           [(«xt»,ValWord (new_xt));
-            («yt»,ValWord(new_yt))]’ by rw[GSYM FUPDATE_LIST_APPEND]
+           [(«xt»,Val (xt + 1w)); («yt»,Val (yt + -1w))] |++
+           [(«xt»,Val (new_xt));
+            («yt»,Val(new_yt))]’ by rw[GSYM FUPDATE_LIST_APPEND]
   \\ pop_assum (fn x => PURE_REWRITE_TAC[x])
   \\ irule_at Any EQ_SYM
   \\ irule_at Any FUPDATE_LIST_CANCEL
@@ -789,13 +789,13 @@ Theorem reverse_correctness:
     MAP (\i. base_addr + (i * 8w)) (w_count 0w len) = addrs ∧
     set addrs ⊆ s.memaddrs ∧
     ALL_DISTINCT addrs ⇒
-    reverse_body [ValWord base_addr; ValWord len] s ≈
+    reverse_body [Val base_addr; Val len] s ≈
                  let
                    s' = if len <=+ 1w then s with locals := FEMPTY
                        else s with <| locals := FEMPTY;
                                       memory := s.memory =++ ZIP (addrs, REVERSE (MAP s.memory addrs))|>
                  in
-                   Ret (INR (SOME (Return (ValWord 0w)),s'))
+                   Ret (INR (SOME (Return (Val 0w)),s'))
 Proof
   rpt strip_tac
   \\ irule itree_wbisim_trans
@@ -804,8 +804,8 @@ Proof
   \\ FULL_CASE_TAC \\ gvs[itree_wbisim_refl]
   \\ assume_tac $ GEN_ALL reverse_while_correctness
   \\ pop_assum $ qspecl_then [‘base_addr’, ‘MAP (λi. base_addr + 8w * i) (w_count 0w len)’,
-                              ‘0w’, ‘len + -1w’, ‘s with locals := FEMPTY⟨«yt» ↦ ValWord (len + -1w); «xt» ↦ ValWord 0w;
-                                                  «len» ↦ ValWord len; «base_addr» ↦ ValWord base_addr⟩’] assume_tac
+                              ‘0w’, ‘len + -1w’, ‘s with locals := FEMPTY⟨«yt» ↦ Val (len + -1w); «xt» ↦ Val 0w;
+                                                  «len» ↦ Val len; «base_addr» ↦ Val base_addr⟩’] assume_tac
   \\ gvs[word_of_val_def, UPDATE_LIST_THM, res_var_list_def, panPropsTheory.FLOOKUP_pan_res_var_thm, FLOOKUP_SIMP, WORD_NOT_LOWER_EQUAL]
   \\ ‘len ≠ 0w’ by (CCONTR_TAC \\ gvs[])
   \\ gvs[]
@@ -958,7 +958,7 @@ Theorem reverse_twice_correctness:
     MAP (\i. base_addr + (i * 8w)) (w_count 0w len) = addrs ∧
     set addrs ⊆ s.memaddrs ∧
     ALL_DISTINCT addrs ⇒
-    reverse_twice_body [ValWord base_addr; ValWord len] s ≈ Ret (INR (SOME (Return (ValWord 0w)),s with locals := FEMPTY))
+    reverse_twice_body [Val base_addr; Val len] s ≈ Ret (INR (SOME (Return (Val 0w)),s with locals := FEMPTY))
 Proof
   rpt strip_tac
   \\ irule itree_wbisim_trans
@@ -966,7 +966,7 @@ Proof
   \\ assume_tac $ GEN_ALL reverse_correctness
   \\ pop_assum $ qspecl_then [‘len’, ‘base_addr’, ‘addrs’,
                               ‘s with locals :=
-                               FEMPTY⟨«len» ↦ ValWord len; «base_addr» ↦ ValWord base_addr⟩’] assume_tac
+                               FEMPTY⟨«len» ↦ Val len; «base_addr» ↦ Val base_addr⟩’] assume_tac
   \\ gvs[]
   \\ conj_tac
   >- (irule ret_satisfy_impl_bind_impl
@@ -989,7 +989,7 @@ Proof
   >- (assume_tac $ GEN_ALL reverse_correctness
       \\ pop_assum $ qspecl_then [‘len’, ‘base_addr’, ‘MAP (λi. base_addr + 8w * i) (w_count 0w len)’,
                                   ‘s with locals :=
-                                   FEMPTY⟨«len» ↦ ValWord len; «base_addr» ↦ ValWord base_addr⟩’] assume_tac
+                                   FEMPTY⟨«len» ↦ Val len; «base_addr» ↦ Val base_addr⟩’] assume_tac
       \\ gvs[]
       \\ irule itree_wbisim_trans
       \\ rw[itree_bind_assoc]
@@ -1005,7 +1005,7 @@ Proof
   \\ pop_assum $ qspecl_then [‘len’, ‘base_addr’, ‘MAP (λi. base_addr + 8w * i) (w_count 0w len)’,
                               ‘s with
                                <|locals :=
-                                 FEMPTY⟨«len» ↦ ValWord len; «base_addr» ↦ ValWord base_addr⟩;
+                                 FEMPTY⟨«len» ↦ Val len; «base_addr» ↦ Val base_addr⟩;
                                  memory :=
                                  s.memory =++
                                   ZIP

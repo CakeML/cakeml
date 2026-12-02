@@ -1134,12 +1134,12 @@ Proof
        LENGTH_EQ_NUM_compute, PULL_EXISTS] >>
   rename1 ‘flatten v0 ++ flatten v1 ++ flatten v2’ >>
   Cases_on ‘v0’ >> Cases_on ‘v1’ >> Cases_on ‘v2’ >>
-  gvs [panSemTheory.isValWord_def] >>
+  gvs [panSemTheory.isVal_def] >>
   rename1 ‘flatten (Val w0) ++ flatten (Val w1) ++ flatten (Val w2)’ >>
   Cases_on ‘w0’ >> Cases_on ‘w1’ >> Cases_on ‘w2’ >>
-  gvs [panSemTheory.isValWord_def] >>
+  gvs [panSemTheory.isVal_def] >>
   pairarg_tac >>
-  gvs [panSemTheory.theValWord_def, flatten_def,
+  gvs [panSemTheory.theVal_def, flatten_def,
        crep_primop_def, isWord_def, theWord_def]
 QED
 

@@ -95,7 +95,7 @@ Definition itree_call_handler_def:
 End
 
 Definition word_of_val_def:
-  word_of_val (ValWord w) = w ∧
+  word_of_val (Val w) = w ∧
   word_of_val _ = ARB
 End
 
@@ -109,7 +109,7 @@ QED
 Theorem itree_semantics_While:
   ((itree_semantics (While e p,s)):'a ptree) =
   case eval s e of
-    SOME (ValWord w) =>
+    SOME (Val w) =>
       if w = 0w then Ret (INR (NONE, s))
       else
         Tau ((((itree_semantics (p,s))):'a ptree) >>=
@@ -133,10 +133,10 @@ Proof
 QED
 
 Theorem itree_semantics_While_with_pre:
-  (∃w. eval s e = SOME (ValWord w)) ⇒
+  (∃w. eval s e = SOME (Val w)) ⇒
   ((itree_semantics (While e p,s)):'a ptree) =
-  let valword_w = THE (eval s e) in
-      if valword_w = ValWord 0w then Ret (INR (NONE, s))
+  let val_w = THE (eval s e) in
+      if val_w = Val 0w then Ret (INR (NONE, s))
       else
         Tau ((((itree_semantics (p,s))):'a ptree) >>=
              (λa.
@@ -270,7 +270,7 @@ QED
 Theorem itree_semantics_If:
   ((itree_semantics (If e p q, s)):'a ptree) =
   case eval s e of
-    SOME (ValWord v) =>
+    SOME (Val v) =>
       Tau (((itree_semantics (if v ≠ 0w then p else q,s)):'a ptree) >>=
                       (λa. Ret (INR (case a of
                                        INL l => (SOME Error,s)
@@ -285,10 +285,10 @@ Proof
 QED
 
 Theorem itree_semantics_If_with_pre:
-  (∃vw. eval s e = SOME (ValWord vw)) ⇒
+  (∃vw. eval s e = SOME (Val vw)) ⇒
   ((itree_semantics (If e p q, s)):'a ptree) =
-  let valword_v = THE (eval s e) in
-    if valword_v ≠ ValWord 0w then
+  let val_v = THE (eval s e) in
+    if val_v ≠ Val 0w then
       Tau (((itree_semantics (p,s)):'a ptree)
            >>= (λa. Ret (INR (case a of
                                 INL l => (SOME Error,s)
@@ -311,8 +311,8 @@ Theorem itree_semantics_Store:
   ((itree_semantics (Store dst src, s)):'a ptree) =
   Ret (INR (case (eval s dst, eval s src) of
     (NONE, v3) => (SOME Error, s)
-  | (SOME (ValWord ad), NONE) => (SOME Error, s)
-  | (SOME (ValWord ad), SOME v) =>
+  | (SOME (Val ad), NONE) => (SOME Error, s)
+  | (SOME (Val ad), SOME v) =>
       (case mem_stores ad (flatten v) s.memaddrs s.memory of
          NONE => (SOME Error, s)
        | SOME m => (NONE, s with memory := m))
@@ -324,7 +324,7 @@ Proof
 QED
 
 Theorem itree_semantics_Store_with_pre:
-  (∃ad. eval s dst = SOME (ValWord ad)) ⇒
+  (∃ad. eval s dst = SOME (Val ad)) ⇒
   (∃v. eval s src = SOME v) ⇒
   (let
      ad = word_of_val (THE (eval s dst));
@@ -351,7 +351,7 @@ Theorem itree_semantics_StoreByte:
        (case (eval s dst,eval s src) of
           (NONE,v3) => (SOME Error,s)
         | (SOME (Val v12),NONE) => (SOME Error,s)
-        | (SOME (ValWord ad),SOME (ValWord v)) =>
+        | (SOME (Val ad),SOME (Val v)) =>
           (case mem_store_byte s.memory s.memaddrs s.be ad (w2w v) of
              NONE => (SOME Error,s)
            | SOME m => (NONE,s with memory := m))
@@ -366,8 +366,8 @@ Proof
 QED
 
 Theorem itree_semantics_StoreByte_with_pre:
-  (∃ad. eval s dst = SOME (ValWord ad)) ⇒
-     (∃v. eval s src = SOME (ValWord v)) ⇒
+  (∃ad. eval s dst = SOME (Val ad)) ⇒
+     (∃v. eval s src = SOME (Val v)) ⇒
      (let
         ad = word_of_val (THE (eval s dst));
         v = word_of_val (THE (eval s src))
@@ -390,8 +390,8 @@ Theorem itree_semantics_Store32:
   ((itree_semantics (Store32 dst src, s)):'a ptree) =
   Ret (INR (case (eval s dst, eval s src) of
               (NONE, v3) => (SOME Error, s)
-            | (SOME (ValWord ad), NONE) => (SOME Error, s)
-            | (SOME (ValWord ad), SOME (ValWord v)) =>
+            | (SOME (Val ad), NONE) => (SOME Error, s)
+            | (SOME (Val ad), SOME (Val v)) =>
                 (case mem_store_32 s.memory s.memaddrs s.be ad (w2w v) of
                    NONE => (SOME Error, s)
                  | SOME m => (NONE, s with memory := m))
@@ -404,8 +404,8 @@ QED
 
 
 Theorem itree_semantics_Store32_with_pre:
-  (∃ad. eval s dst = SOME (ValWord ad)) ⇒
-  (∃v. eval s src = SOME (ValWord v)) ⇒
+  (∃ad. eval s dst = SOME (Val ad)) ⇒
+  (∃v. eval s src = SOME (Val v)) ⇒
   (let
      ad = word_of_val (THE (eval s dst));
      v = word_of_val (THE (eval s src))
@@ -426,7 +426,7 @@ QED
 
 
 Theorem itree_semantics_ShMemLoad_with_pre:
-  (∃ad. eval s addr = SOME (ValWord ad)) ⇒
+  (∃ad. eval s addr = SOME (Val ad)) ⇒
   (∃vl. lookup_kvar vk v s = SOME (Val vl)) ⇒
   (let ad = word_of_val (THE (eval s addr)) in
      if nb_op op = 0 then ad ∈ s.sh_memaddrs else byte_align ad ∈ s.sh_memaddrs) ⇒
@@ -448,7 +448,7 @@ Theorem itree_semantics_ShMemLoad_with_pre:
                       if LENGTH new_bytes = dimindex (:α) DIV 8 then
                         (NONE,
                          set_kvar vk v
-                           (ValWord (word_of_bytes F 0w new_bytes)) s)
+                           (Val (word_of_bytes F 0w new_bytes)) s)
                       else
                         (SOME
                            (FinalFFI
@@ -465,7 +465,7 @@ QED
 
 Theorem itree_semantics_ShMemLoad:
   ((itree_semantics (ShMemLoad op vk v addr, s)):'a ptree) =  case (eval s addr, lookup_kvar vk v s) of
-    (SOME (ValWord ad), SOME (Val _)) =>
+    (SOME (Val ad), SOME (Val _)) =>
       (if nb_op op = 0 then
          (if ad ∈ s.sh_memaddrs then
             Vis (SharedMem MappedRead,[0w],word_to_bytes ad F)
@@ -483,7 +483,7 @@ Theorem itree_semantics_ShMemLoad:
                               if LENGTH new_bytes = dimindex (:α) DIV 8 then
                                 (NONE,
                                  set_kvar vk v
-                                         (ValWord (word_of_bytes F 0w new_bytes)) s)
+                                         (Val (word_of_bytes F 0w new_bytes)) s)
                               else
                                 (SOME
                                  (FinalFFI
@@ -508,7 +508,7 @@ Theorem itree_semantics_ShMemLoad:
                            if LENGTH new_bytes = dimindex (:α) DIV 8 then
                              (NONE,
                               set_kvar vk v
-                                      (ValWord (word_of_bytes F 0w new_bytes)) s)
+                                      (Val (word_of_bytes F 0w new_bytes)) s)
                            else
                              (SOME
                               (FinalFFI
@@ -526,8 +526,8 @@ Proof
 QED
 
 Theorem itree_semantics_ShMemStore_with_pre:
-  (∃ad. eval s addr = SOME (ValWord ad)) ⇒
-  (∃w. eval s e = SOME (ValWord w)) ⇒
+  (∃ad. eval s addr = SOME (Val ad)) ⇒
+  (∃w. eval s e = SOME (Val w)) ⇒
   (let ad = word_of_val (THE (eval s addr)) in
      if nb_op op = 0 then ad ∈ s.sh_memaddrs else byte_align ad ∈ s.sh_memaddrs) ⇒
   ((itree_semantics (ShMemStore op addr e, s)):'a ptree) =
@@ -595,7 +595,7 @@ QED
 Theorem itree_semantics_ShMemStore:
   ((itree_semantics (ShMemStore op addr e, s)):'a ptree) =
   case (eval s addr, eval s e) of
-    (SOME (ValWord ad), SOME (ValWord w)) =>
+    (SOME (Val ad), SOME (Val w)) =>
       if nb_op op = 0 then
         if ad ∈ s.sh_memaddrs then
           Vis
@@ -828,11 +828,11 @@ QED
 
 Theorem itree_semantics_ExtCall_with_pre:
   (∃c3 c2 x'.
-        eval s cptr = SOME (ValWord c3) ∧ eval s clen = SOME (ValWord c2) ∧
+        eval s cptr = SOME (Val c3) ∧ eval s clen = SOME (Val c2) ∧
         read_bytearray c3 (w2n c2) (mem_load_byte s.memory s.memaddrs s.be) =
         SOME x') ⇒
      (∃c' c x.
-        eval s aptr = SOME (ValWord c') ∧ eval s alen = SOME (ValWord c) ∧
+        eval s aptr = SOME (Val c') ∧ eval s alen = SOME (Val c) ∧
         read_bytearray c' (w2n c) (mem_load_byte s.memory s.memaddrs s.be) =
         SOME x) ⇒
      itree_semantics (ExtCall ffiname cptr clen aptr alen,s) =
@@ -888,7 +888,7 @@ QED
 Theorem itree_semantics_ExtCall:
   (itree_semantics (ExtCall ffiname cptr clen aptr alen, s)) =
   case (eval s cptr, eval s clen, eval s aptr, eval s alen) of
-    (SOME (ValWord c3), SOME (ValWord c2), SOME (ValWord c'), SOME (ValWord c)) =>
+    (SOME (Val c3), SOME (Val c2), SOME (Val c'), SOME (Val c)) =>
       (case read_bytearray c3 (w2n c2) (mem_load_byte s.memory s.memaddrs s.be) of
          SOME x' =>
            (case read_bytearray c' (w2n c) (mem_load_byte s.memory s.memaddrs s.be) of
@@ -1555,8 +1555,8 @@ Proof
   \\ fs[itree_semantics_Skip, itree_semantics_Annot, itree_wbisim_refl]
 QED
 
-Theorem shape_of_eq_one_valword:
-  shape_of x = One ⇔ ∃vx. x = ValWord vx
+Theorem shape_of_eq_one_val:
+  shape_of x = One ⇔ ∃vx. x = Val vx
 Proof
   Cases_on ‘x’ \\ fs[shape_of_def]
 QED
@@ -1791,15 +1791,15 @@ QED
 
 Theorem itree_semantics_While_with_pre_T:
   (∀s. P_loop s ⇒ itree_semantics (p, s) = loop_t s) ⇒
-  (let valword_w = THE (eval s e) in
-     if valword_w = ValWord 0w then T
+  (let val_w = THE (eval s e) in
+     if val_w = Val 0w then T
      else P_loop s) ⇒
-  (∃w. eval s e = SOME (ValWord w)) ⇒
+  (∃w. eval s e = SOME (Val w)) ⇒
   itree_semantics (While e p,s) =
   (let
-     valword_w = THE (eval s e)
+     val_w = THE (eval s e)
    in
-     if valword_w = ValWord 0w then Ret (INR (NONE,s))
+     if val_w = Val 0w then Ret (INR (NONE,s))
      else
        Tau
          (loop_t s >>=
@@ -1825,15 +1825,15 @@ QED
 Theorem itree_semantics_If_with_pre_T:
   (∀s. P_p s ⇒ itree_semantics (p, s) = p_t s) ⇒
   (∀s. P_q s ⇒ itree_semantics (q, s) = q_t s) ⇒
-  (let valword_w = THE (eval s e) in
-     if valword_w ≠ ValWord 0w then P_p s
+  (let val_w = THE (eval s e) in
+     if val_w ≠ Val 0w then P_p s
      else P_q s) ⇒
-  (∃vw. eval s e = SOME (ValWord vw)) ⇒
+  (∃vw. eval s e = SOME (Val vw)) ⇒
   itree_semantics (If e p q,s) =
   (let
-     valword_v = THE (eval s e)
+     val_v = THE (eval s e)
    in
-     if valword_v ≠ ValWord 0w then
+     if val_v ≠ Val 0w then
        Tau
          (p_t s >>=
           (λa.
@@ -1940,8 +1940,8 @@ Proof
   rw[LET_THM]
 QED
 
-Theorem LET_ValWord:
-  LET f (ValWord v) = f (ValWord v)
+Theorem LET_Val:
+  LET f (Val v) = f (Val v)
 Proof
   rw[]
 QED
@@ -2034,7 +2034,7 @@ QED
 
 
 Theorem eval_SOME_Val_impl_eval_SOME:
-  (∃v. eval s e = SOME (ValWord v)) ⇒ (∃vv. eval s e = SOME vv)
+  (∃v. eval s e = SOME (Val v)) ⇒ (∃vv. eval s e = SOME vv)
 Proof
   metis_tac[]
 QED
@@ -2103,34 +2103,34 @@ QED
 
 
 Theorem eval_simps:
-  (∀w s. eval s (Const w) = SOME (ValWord (i2w w))) ∧
+  (∀w s. eval s (Const w) = SOME (Val (i2w w))) ∧
   (∀v s. eval s (Var Local v) = FLOOKUP s.locals v) ∧
   (∀v s. eval s (Var Global v) = FLOOKUP s.globals v) ∧
-  (∀s. eval s BaseAddr = SOME (ValWord s.base_addr)) ∧
-  (∀s. eval s TopAddr = SOME (ValWord s.top_addr)) ∧
-  ∀s. eval s BytesInWord = SOME (ValWord bytes_in_word)
+  (∀s. eval s BaseAddr = SOME (Val s.base_addr)) ∧
+  (∀s. eval s TopAddr = SOME (Val s.top_addr)) ∧
+  ∀s. eval s BytesInWord = SOME (Val bytes_in_word)
 Proof
   rw[eval_def]
 QED
 
 Theorem eval_eq_SOME_strip_eval:
-  ((∃w. eval s (Load One addr) = SOME (ValWord w)) ⇔
-     (∃wa. eval s addr = SOME (ValWord wa)) ∧ (let wa = word_of_val (THE (eval s addr)) in wa ∈ s.memaddrs)) ∧
-  ((∃w. eval s (Load32 addr) = SOME (ValWord w)) ⇔
-     ((∃wa. eval s addr = SOME (ValWord wa)) ∧
+  ((∃w. eval s (Load One addr) = SOME (Val w)) ⇔
+     (∃wa. eval s addr = SOME (Val wa)) ∧ (let wa = word_of_val (THE (eval s addr)) in wa ∈ s.memaddrs)) ∧
+  ((∃w. eval s (Load32 addr) = SOME (Val w)) ⇔
+     ((∃wa. eval s addr = SOME (Val wa)) ∧
            (let wa = word_of_val (THE (eval s addr)) in aligned 2 wa
                                                         ∧ byte_align wa ∈ s.memaddrs))) ∧
-  ((∃w. eval s (LoadByte addr) = SOME (ValWord w)) ⇔
-     ((∃wa. eval s addr = SOME (ValWord wa)) ∧
+  ((∃w. eval s (LoadByte addr) = SOME (Val w)) ⇔
+     ((∃wa. eval s addr = SOME (Val wa)) ∧
               (let wa = word_of_val (THE (eval s addr)) in byte_align wa ∈ s.memaddrs))) ∧
-  ((∃w. eval s (Op Sub [exp1; exp2]) = SOME (ValWord w)) ⇔
-     ((∃v1. eval s exp1 = SOME (ValWord v1)) ∧ (∃v2. eval s exp2 = SOME (ValWord v2)))) ∧
-  ((∃w. eval s (Panop Mul [exp1; exp2]) = SOME (ValWord w)) ⇔
-    ((∃v1. eval s exp1 = SOME (ValWord v1)) ∧ (∃v2. eval s exp2 = SOME (ValWord v2)))) ∧
-  ((∃w. eval s (Cmp cmp exp1 exp2) = SOME (ValWord w)) ⇔
-     ((∃v1. eval s exp1 = SOME (ValWord v1)) ∧ (∃v2. eval s exp2 = SOME (ValWord v2)))) ∧
-  ((∃w. eval (s:'a bstate) (Shift sh e1 e2) = SOME (ValWord w)) ⇔
-     ((∃v. eval s e1 = SOME (ValWord v)) ∧ (∃v. eval s e2 = SOME (ValWord v)) ∧
+  ((∃w. eval s (Op Sub [exp1; exp2]) = SOME (Val w)) ⇔
+     ((∃v1. eval s exp1 = SOME (Val v1)) ∧ (∃v2. eval s exp2 = SOME (Val v2)))) ∧
+  ((∃w. eval s (Panop Mul [exp1; exp2]) = SOME (Val w)) ⇔
+    ((∃v1. eval s exp1 = SOME (Val v1)) ∧ (∃v2. eval s exp2 = SOME (Val v2)))) ∧
+  ((∃w. eval s (Cmp cmp exp1 exp2) = SOME (Val w)) ⇔
+     ((∃v1. eval s exp1 = SOME (Val v1)) ∧ (∃v2. eval s exp2 = SOME (Val v2)))) ∧
+  ((∃w. eval (s:'a bstate) (Shift sh e1 e2) = SOME (Val w)) ⇔
+     ((∃v. eval s e1 = SOME (Val v)) ∧ (∃v. eval s e2 = SOME (Val v)) ∧
       (let w1 = word_of_val (THE (eval s e1));
            w2 = word_of_val (THE (eval s e2));
            n = w2n w2;
@@ -2204,9 +2204,9 @@ Proof
 QED
 
 Theorem eval_eq_SOME_eval_to_let:
-  ((∃w. eval s (Load One addr) = SOME (ValWord w)) ⇒
+  ((∃w. eval s (Load One addr) = SOME (Val w)) ⇒
    eval s (Load One addr) = LET (λwa. SOME (Val (s.memory wa))) (word_of_val (THE (eval s addr)))) ∧
-  ((∃w. eval s (Load32 addr) = SOME (ValWord w)) ⇒
+  ((∃w. eval s (Load32 addr) = SOME (Val w)) ⇒
    eval s (Load32 addr) =
    (let
       wa = word_of_val (THE (eval s addr));
@@ -2219,34 +2219,34 @@ Theorem eval_eq_SOME_eval_to_let:
       if s.be then w2w b0 ≪ 24 ‖ w2w b1 ≪ 16 ‖ w2w b2 ≪ 8 ‖ w2w b3
       else w2w b0 ‖ w2w b1 ≪ 8 ‖ w2w b2 ≪ 16 ‖ w2w b3 ≪ 24
     in
-      SOME (ValWord (w2w v')))) ∧
-  ((∃w. eval s (LoadByte addr) = SOME (ValWord w)) ⇒
+      SOME (Val (w2w v')))) ∧
+  ((∃w. eval s (LoadByte addr) = SOME (Val w)) ⇒
    eval s (LoadByte addr) =
    (let
       wa = word_of_val (THE (eval s addr));
       v = s.memory (byte_align wa);
       (v':word8) = get_byte wa v s.be
     in
-      SOME (ValWord (w2w v')))) ∧
-  ((∃w. eval s (Op Sub [exp1; exp2]) = SOME (ValWord w)) ⇒
+      SOME (Val (w2w v')))) ∧
+  ((∃w. eval s (Op Sub [exp1; exp2]) = SOME (Val w)) ⇒
    eval s (Op Sub [exp1; exp2]) =
    (let
       v1 = word_of_val (THE (eval s exp1));
       v2 = word_of_val (THE (eval s exp2))
-    in SOME (ValWord (v1 - v2)))) ∧
-  ((∃w. eval s (Panop Mul [exp1; exp2]) = SOME (ValWord w)) ⇒
+    in SOME (Val (v1 - v2)))) ∧
+  ((∃w. eval s (Panop Mul [exp1; exp2]) = SOME (Val w)) ⇒
      eval s (Panop Mul [exp1; exp2]) =
      (let
         v1 = word_of_val (THE (eval s exp1));
         v2 = word_of_val (THE (eval s exp2))
-      in SOME (ValWord (v1 * v2)))) ∧
-   ((∃w. eval s (Cmp cmp exp1 exp2) = SOME (ValWord w)) ⇒
+      in SOME (Val (v1 * v2)))) ∧
+   ((∃w. eval s (Cmp cmp exp1 exp2) = SOME (Val w)) ⇒
     eval s (Cmp cmp exp1 exp2) =
     (let
         v1 = word_of_val (THE (eval s exp1));
         v2 = word_of_val (THE (eval s exp2))
-     in SOME (ValWord (if word_cmp cmp v1 v2 then 1w else 0w)))) ∧
-   ((∃w. eval (s:'a bstate) (Shift sh e1 e2) = SOME (ValWord w)) ⇒
+     in SOME (Val (if word_cmp cmp v1 v2 then 1w else 0w)))) ∧
+   ((∃w. eval (s:'a bstate) (Shift sh e1 e2) = SOME (Val w)) ⇒
     eval s (Shift sh e1 e2) =
     (let
        w = word_of_val (THE (eval s e1));
@@ -2257,7 +2257,7 @@ Theorem eval_eq_SOME_eval_to_let:
            | Lsr => (w ⋙ n)
            | Asr => (w ≫ n)
            | Ror => (w ⇄ n)
-     in SOME (ValWord v)))
+     in SOME (Val v)))
 Proof
   rpt conj_tac
   >- (rpt strip_tac
@@ -2294,15 +2294,15 @@ Proof
      )
 QED
 
-Theorem val_mem_valword:
-  ∃wv. Val (s.memory wa) = ValWord wv
+Theorem val_mem_val:
+  ∃wv. Val (s.memory wa) = Val wv
 Proof
   Cases_on ‘s.memory wa’ \\ rw[]
 QED
 
-Theorem val_mem_valword_LET:
+Theorem val_mem_val_LET:
   let v = Val (s.memory wa) in
-    ∃wv. v = ValWord wv
+    ∃wv. v = Val wv
 Proof
   Cases_on ‘s.memory wa’ \\ rw[]
 QED
@@ -2354,16 +2354,16 @@ QED
 
 
 Theorem eval_exists_strengthen:
-  ((∃v. eval s (Const w) = SOME v) ⇔ (eval s (Const w) = SOME (ValWord (i2w w)))) ∧
+  ((∃v. eval s (Const w) = SOME v) ⇔ (eval s (Const w) = SOME (Val (i2w w)))) ∧
   ((∃v. eval s (RStruct es) = SOME v) ⇔ (∃es'. eval s (RStruct es) = SOME (RStruct es'))) ∧
   ((∃v. eval s (NStruct nm ls) = SOME v) ⇔ (∃ls'. eval s (NStruct nm ls) = SOME (NStruct nm ls'))) ∧
-  ((∃v. eval s (Load One addr) = SOME v) ⇔ (∃w. eval s (Load One addr) = SOME (ValWord w))) ∧
-  ((∃v. eval s (Load32 addr) = SOME v) ⇔ (∃w. eval s (Load32 addr) = SOME (ValWord w))) ∧
-  ((∃v. eval s (LoadByte addr) = SOME v) ⇔ (∃w. eval s (LoadByte addr) = SOME (ValWord w))) ∧
-  ((∃v. eval s (Op op es) = SOME v) ⇔ (∃w. eval s (Op op es) = SOME (ValWord w))) ∧
-  ((∃v. eval s (Panop p_op es) = SOME v) ⇔ (∃w. eval s (Panop p_op es) = SOME (ValWord w))) ∧
-  ((∃v. eval s (Cmp cmp e1 e2) = SOME v) ⇔ (∃w. eval s (Cmp cmp e1 e2) = SOME (ValWord w))) ∧
-  ((∃v. eval s (Shift sh e n) = SOME v) ⇔ (∃w. eval s (Shift sh e n) = SOME (ValWord w)))
+  ((∃v. eval s (Load One addr) = SOME v) ⇔ (∃w. eval s (Load One addr) = SOME (Val w))) ∧
+  ((∃v. eval s (Load32 addr) = SOME v) ⇔ (∃w. eval s (Load32 addr) = SOME (Val w))) ∧
+  ((∃v. eval s (LoadByte addr) = SOME v) ⇔ (∃w. eval s (LoadByte addr) = SOME (Val w))) ∧
+  ((∃v. eval s (Op op es) = SOME v) ⇔ (∃w. eval s (Op op es) = SOME (Val w))) ∧
+  ((∃v. eval s (Panop p_op es) = SOME v) ⇔ (∃w. eval s (Panop p_op es) = SOME (Val w))) ∧
+  ((∃v. eval s (Cmp cmp e1 e2) = SOME v) ⇔ (∃w. eval s (Cmp cmp e1 e2) = SOME (Val w))) ∧
+  ((∃v. eval s (Shift sh e n) = SOME v) ⇔ (∃w. eval s (Shift sh e n) = SOME (Val w)))
 Proof
   rpt conj_tac
   \\  iff_tac
@@ -2378,8 +2378,8 @@ Proof
 QED
 
 Theorem exists_val_struct_weakening:
-  ((∃w. P = SOME (ValWord w)) ⇒ (∃v. P = SOME v)) ∧
-  ((∃w. P = SOME (ValWord w)) ⇒ (∃v. P = SOME v ∧ shape_of v = One)) ∧
+  ((∃w. P = SOME (Val w)) ⇒ (∃v. P = SOME v)) ∧
+  ((∃w. P = SOME (Val w)) ⇒ (∃v. P = SOME v ∧ shape_of v = One)) ∧
   ((∃w. P = SOME (RStruct w)) ⇒ (∃v. P = SOME v)) ∧
   ((∃w. P = SOME (NStruct nm w)) ⇒ (∃v. P = SOME v))
 Proof
@@ -2450,10 +2450,10 @@ Proof
 QED
 
 Theorem eval_op_impl_let:
-  (∃wv. eval s (Op op es) = SOME (ValWord wv)) ⇒
+  (∃wv. eval s (Op op es) = SOME (Val wv)) ⇒
   eval s (Op op es) =
   let ws = THE (OPT_MMAP (eval s) es) in
-    (OPTION_MAP (λw. ValWord w) (word_op op (MAP (λw. case w of ValWord n => n | _ => ARB) ws)))
+    (OPTION_MAP (λw. Val w) (word_op op (MAP (λw. case w of Val n => n | _ => ARB) ws)))
 Proof
   rw[eval_def]
   \\ EVERY_CASE_TAC \\ gvs[word_of_val_def]
@@ -2464,17 +2464,17 @@ QED
 Theorem itree_semantics_While_with_pre_conj:
   (∀s. P_loop s ⇒ itree_semantics (p,s) = loop_t s) ⇒
   ((let
-      valword_w = THE (eval s e)
+      val_w = THE (eval s e)
     in
-      valword_w = ValWord 0w) ⇒
-   (∃w. eval s e = SOME (ValWord w)) ⇒
+      val_w = Val 0w) ⇒
+   (∃w. eval s e = SOME (Val w)) ⇒
    itree_semantics (While e p,s) = Ret (INR (NONE,s))) ∧
   ((let
-      valword_w = THE (eval s e)
+      val_w = THE (eval s e)
     in
-      valword_w ≠ ValWord 0w) ⇒
+      val_w ≠ Val 0w) ⇒
    P_loop s ⇒
-   (∃w. eval s e = SOME (ValWord w)) ⇒
+   (∃w. eval s e = SOME (Val w)) ⇒
    itree_semantics (While e p,s) =
    Tau
    (loop_t s >>=
@@ -2501,11 +2501,11 @@ Theorem itree_semantics_If_with_pre_conj:
   (∀s. P_p s ⇒ itree_semantics (p, s) = p_t s) ⇒
   (∀s. P_q s ⇒ itree_semantics (q, s) = q_t s) ⇒
   ((let
-      valword_w = THE (eval s e)
+      val_w = THE (eval s e)
     in
-      valword_w ≠ ValWord 0w) ⇒
+      val_w ≠ Val 0w) ⇒
    P_p s ⇒
-   (∃w. eval s e = SOME (ValWord w)) ⇒
+   (∃w. eval s e = SOME (Val w)) ⇒
    itree_semantics (If e p q,s) =
    Tau
    (p_t s >>=
@@ -2516,11 +2516,11 @@ Theorem itree_semantics_If_with_pre_conj:
                INL l => (SOME Error,s)
              | INR (res,s') => (res,s')))))) ∧
   ((let
-      valword_w = THE (eval s e)
+      val_w = THE (eval s e)
     in
-      valword_w = ValWord 0w) ⇒
+      val_w = Val 0w) ⇒
    P_q s ⇒
-   (∃w. eval s e = SOME (ValWord w)) ⇒
+   (∃w. eval s e = SOME (Val w)) ⇒
    itree_semantics (If e p q,s) =
    Tau
    (q_t s >>=
