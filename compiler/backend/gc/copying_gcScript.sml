@@ -80,19 +80,66 @@ End
 
 (* Invariant *)
 
+Definition look_through_th_def:
+  look_through_th is_th heap x =
+    case dest_evaluated_thunk is_th x heap of
+    | NONE   => x
+    | SOME y => y
+End
+
+(*Definition look_through_preserved_def:
+  look_through_preserved
+    (is_th :β -> bool)
+    (heap1 :(α, β) heap_element list)
+    (heap2 :(α, β) heap_element list) ⇔
+    ∀(x :α heap_address) (y :α heap_address).
+      (dest_evaluated_thunk is_th x heap1 = SOME y) ⇒
+      (dest_evaluated_thunk is_th x heap2 = SOME y)
+End*)
+
+Definition thunk_inv_def:
+  thunk_inv
+    (is_th :β -> bool)
+    (heap :(α, β) heap_element list) =
+    ∀(x :α heap_address) (y :α heap_address).
+    (dest_evaluated_thunk is_th x heap = SOME y) ⇒
+      (dest_evaluated_thunk is_th y heap = NONE)
+End
+
+Definition look_through_preserved_def:
+  look_through_preserved
+    (is_th :β -> bool)
+    (heap1 :(α, β) heap_element list)
+    (heap2 :(α, β) heap_element list) ⇔
+    ∀(x :α heap_address).
+      (dest_evaluated_thunk is_th x heap2 = dest_evaluated_thunk is_th x heap1)
+End
+
 val _ = augment_srw_ss [rewrites [LIST_REL_def]];
 
+Definition heaps_similar_th_def:
+  heaps_similar_th is_th (heap0 :('a, 'b) heap_element list) heap ⇔
+       LIST_REL
+         (λh0 h.
+            if isForwardPointer h then
+              (el_length h = el_length h0) ∧ isDataElement h0 ∧
+              (dest_evaluated_thunk is_th (Pointer 0 (ARB :'b)) [h0] = NONE)
+            else h = h0) heap0 heap
+End
+
 Definition gc_inv_def:
-  gc_inv (h1,h2,a,n,heap,c,limit) (heap0:('a, 'b) heap_element list)
-                                  (roots0:'a heap_address list) =
+  gc_inv (h1,h2,a,n,heap,c,limit,is_th) (heap0:('a, 'b) heap_element list)
+                                        (roots0:'a heap_address list) =
     (a + n = limit) /\
     (a = heap_length (h1 ++ h2)) /\
     (n = heap_length (FILTER (\h. ~(isForwardPointer h)) heap)) /\ c /\
     (heap_length heap = limit) /\
     (* the initial heap is well-formed *)
     heap_ok heap0 limit /\
+    thunk_inv is_th heap ∧
     (* the initial heap is related to the current heap *)
-    heaps_similar heap0 heap /\
+    (*heaps_similar_th is_th heap0 heap /\*)
+    heaps_similar heap0 heap ∧
     (* the new heap consists of only DataElements *)
     EVERY isDataElement h1 /\ EVERY isDataElement h2 /\
     (* the forward pointers consitute a bijection into the new heap *)
@@ -100,10 +147,13 @@ Definition gc_inv_def:
     !i j. (FLOOKUP (heap_map 0 heap) i = SOME j) ==>
           ?xs l d. (heap_lookup i heap0 = SOME (DataElement xs l d)) /\
                    (heap_lookup j (h1++h2) =
-                     SOME (DataElement (if j < heap_length h1 then
-                                          ADDR_MAP (heap_map1 heap) xs else xs) l d)) /\
+                     SOME (DataElement (if j < heap_length h1
+                                        then ADDR_MAP (heap_map1 heap)
+                                                      (MAP (look_through_th is_th heap) xs)
+                                        else xs) l d)) /\
                    reachable_addresses roots0 heap0 i /\
-                   !ptr d. MEM (Pointer ptr d) xs /\ j < heap_length h1 ==>
+                   !ptr d. MEM (Pointer ptr d) (MAP (look_through_th is_th heap) xs) /\
+                           j < heap_length h1 ==>
                            ptr IN FDOM (heap_map 0 heap)
 End
 
@@ -157,7 +207,7 @@ val NOT_IN_heap_addresses = Q.prove(
   |> Q.SPECL [`xs`,`0`] |> SIMP_RULE std_ss [];
 
 Theorem gc_move_thm[local]:
-  gc_inv (h1,h2,a,n,heap:('a,'b) heap_element list,c,limit) heap0 roots0 /\
+  gc_inv (h1,h2,a,n,heap:('a,'b) heap_element list,c,limit,is_th) heap0 roots0 /\
     (!ptr u. (x = Pointer ptr u) ==> isSomeDataOrForward (heap_lookup ptr heap) /\
                                      reachable_addresses roots0 heap0 ptr) ==>
     ?x3 h23 a3 n3 heap3 c3.
@@ -166,7 +216,7 @@ Theorem gc_move_thm[local]:
       (!ptr. isSomeDataOrForward (heap_lookup ptr heap) =
              isSomeDataOrForward (heap_lookup ptr heap3)) /\
       ((heap_map 0 heap) SUBMAP (heap_map 0 heap3)) /\
-      gc_inv (h1,h23,a3,n3,heap3,c3,limit) heap0 roots0
+      gc_inv (h1,h23,a3,n3,heap3,c3,limit,is_th) heap0 roots0
 Proof
   Cases_on `x` \\ simp_tac (srw_ss()) [gc_move_def,ADDR_APPLY_def]
   \\ simp_tac std_ss [Once isSomeDataOrForward_def] \\ rpt strip_tac
@@ -239,9 +289,470 @@ Proof
   \\ full_simp_tac std_ss [FAPPLY_FUPDATE_THM] \\ metis_tac []
 QED
 
-Theorem gc_move_list_thm[local]:
+Theorem heap_lookup_APPEND[local]:
+   !j xs ys.
+    heap_lookup j (xs ++ ys) =
+      if j < heap_length xs
+      then heap_lookup j xs
+      else heap_lookup (j - heap_length xs) ys
+Proof
+  Induct_on `xs`
+  \\ fs [heap_length_def,heap_lookup_def]
+  \\ rpt strip_tac
+  \\ IF_CASES_TAC \\ fs []
+  >- (rw [] \\ fs [el_length_NOT_0])
+  \\ IF_CASES_TAC \\ fs []
+  \\ IF_CASES_TAC \\ fs []
+QED
+
+Theorem dest_evaluated_thunk_exchange[local]:
+  (dest_evaluated_thunk is_th (Pointer (heap_length ha) a')
+          (ha ⧺ DataElement l n'' b::hb) = NONE) ⇒
+  (dest_evaluated_thunk is_th (Pointer (heap_length ha) a')
+                (ha ⧺ [ForwardPointer a a' n''] ⧺ hb) = NONE)
+Proof
+  simp [dest_evaluated_thunk_def]
+  \\ full_simp_tac std_ss
+       [heap_expand_def,APPEND,GSYM APPEND_ASSOC,heap_lookup_PREFIX]
+  \\ gvs []
+QED
+
+Theorem heap_map_exchange[local]:
+  heap_map 0 (ha ++ [ForwardPointer a a' n''] ++ hb) =
+  heap_map 0 (ha ++ DataElement l n'' b::hb) |+ (heap_length ha,a)
+Proof
+  once_rewrite_tac [GSYM (EVAL ``[x] ++ xs``)]
+  \\ simp_tac std_ss [APPEND_NIL,APPEND_ASSOC]
+  \\ full_simp_tac std_ss [heap_map_APPEND]
+  \\ full_simp_tac (srw_ss()) [heap_length_def,el_length_def]
+  \\ full_simp_tac (srw_ss()) [heap_map_def,SUM_APPEND]
+  \\ full_simp_tac (srw_ss()) [GSYM fmap_EQ_THM,heap_map_APPEND]
+  \\ full_simp_tac (srw_ss()) [EXTENSION] \\ strip_tac THEN1 metis_tac []
+  \\ full_simp_tac (srw_ss()) [FUNION_DEF,FAPPLY_FUPDATE_THM] \\ strip_tac
+  \\ Cases_on `x = SUM (MAP el_length ha)` \\ full_simp_tac std_ss []
+  \\ full_simp_tac std_ss [GSYM heap_length_def]
+  \\ full_simp_tac std_ss [FDOM_heap_map]
+QED
+
+Theorem MAP_ETA[local]:
+  MAP f xs = MAP (λx. f x) xs
+Proof
+  simp [SF ETA_ss]
+QED
+
+Theorem heap_length_LENGTH:
+  LENGTH x <= heap_length x
+Proof
+  Induct_on `x` >- fs[LENGTH]
+  >> Cases >> fs[LENGTH,heap_length_def,el_length_def]
+QED
+
+Theorem heaps_similar_heap_lookup[local]:
+  ∀heap0 heap ptr.
+  heaps_similar heap0 heap ∧
+  (heap_lookup ptr heap = SOME (DataElement xs l dd)) ⇒
+    (heap_lookup ptr heap0 = SOME (DataElement xs l dd))
+Proof
+  Induct \\ gvs [heaps_similar_def]
+  \\ simp [PULL_EXISTS]
+  \\ rpt strip_tac \\ gvs []
+  \\ pop_assum mp_tac
+  \\ once_rewrite_tac [heap_lookup_def]
+  \\ IF_CASES_TAC \\ gvs []
+  >- (rw [] \\ gvs [isForwardPointer_def])
+  \\ `el_length h = el_length h'` by metis_tac []
+  \\ gvs []
+  \\ res_tac \\ gvs []
+QED
+
+Theorem heaps_similar_heap_lookup_NONE[local]:
+  ∀heap0 heap ptr.
+  heaps_similar heap0 heap ⇒
+  ((heap_lookup ptr heap0 = NONE) ⇔ (heap_lookup ptr heap = NONE))
+Proof
+  Induct \\ gvs [heaps_similar_def]
+  \\ simp [PULL_EXISTS]
+  \\ rpt strip_tac \\ gvs []
+  \\ once_rewrite_tac [heap_lookup_def]
+  \\ rpt (IF_CASES_TAC \\ gvs [])
+  \\ `el_length h = el_length h'` by metis_tac []
+  \\ gvs []
+QED
+
+Theorem heaps_similar_heap_lookup_Unused[local]:
+  ∀heap0 heap ptr.
+  heaps_similar heap0 heap ⇒
+  ((heap_lookup ptr heap0 = SOME (Unused k)) ⇔
+   (heap_lookup ptr heap = SOME (Unused k)))
+Proof
+  Induct \\ gvs [heaps_similar_def]
+  \\ simp [PULL_EXISTS]
+  \\ rpt strip_tac \\ gvs []
+  \\ once_rewrite_tac [heap_lookup_def]
+  \\ IF_CASES_TAC \\ gvs []
+  >- (
+    Cases_on `h` \\ Cases_on `h'`
+    \\ gvs [isForwardPointer_def, el_length_def, isDataElement_def])
+  \\ `el_length h = el_length h'` by metis_tac []
+  \\ gvs []
+  \\ res_tac \\ gvs []
+QED
+
+Theorem dest_evaluated_thunk_exchange_SOME[local]:
+  (dest_evaluated_thunk is_th (Pointer ptr y)
+                        (ha ⧺ DataElement l n'' b::hb) = SOME x) ∧
+  heap_length ha ≠ ptr ⇒
+  (dest_evaluated_thunk is_th (Pointer ptr y)
+                        (ha ⧺ [ForwardPointer a a' n''] ⧺ hb) = SOME x)
+Proof
+  rw []
+  \\ gvs [dest_evaluated_thunk_def]
+  \\ full_simp_tac std_ss [APPEND,Once $ GSYM APPEND_ASSOC]
+  \\ gvs [heap_lookup_APPEND]
+  \\ IF_CASES_TAC \\ gvs []
+  \\ full_simp_tac std_ss [Once CONS_APPEND]
+  \\ gvs [heap_lookup_APPEND, heap_lookup_def, el_length_def, heap_length_def]
+QED
+
+Theorem heap_length_IN_heap_map[local]:
+  ¬(heap_length ha ∈ FDOM (heap_map 0 ha))
+Proof
+  assume_tac NOT_IN_heap_map
+  \\ gvs [heap_map_APPEND]
+QED
+
+Theorem dest_evaluated_thunk_twice[local]:
+  gc_inv (h1,h2,a,n,heap,c,limit,is_th) heap0 roots0 ∧
+  (dest_evaluated_thunk is_th (Pointer ptr (d' :α)) heap = SOME (Pointer k (na :α))) ⇒
+    (dest_evaluated_thunk is_th (Pointer k (ka :α)) heap = NONE)
+  (*
+  gc_inv (h1,h2,a,n,heap,c,limit,is_th) heap0 roots0 ∧
+  (dest_evaluated_thunk is_th (Pointer ptr (d' :α)) heap = SOME (Pointer k (na :α))) ⇒
+    (dest_evaluated_thunk is_th (Pointer k na) heap = NONE)
+  *)
+Proof
+  cheat
+  (*rw []
+  \\ gvs [gc_inv_def]
+  \\ qpat_x_assum `thunk_inv is_th heap` mp_tac
+  \\ simp [thunk_inv_def]
+  \\ disch_then irule
+  \\ simp [SF SFY_ss]*)
+QED
+
+Theorem thunk_inv_loop[local]:
+  is_th b ⇒
+  ¬(thunk_inv is_th
+    (ha ⧺ DataElement [Pointer (heap_length ha) a'] l b::hb))
+Proof
+  rpt strip_tac
+  \\ gvs [thunk_inv_def]
+  \\ first_x_assum $ qspecl_then [`Pointer (heap_length ha) a'`] mp_tac
+  \\ simp [dest_evaluated_thunk_def, heap_lookup_APPEND, heap_lookup_def]
+QED
+
+Theorem gc_smart_move_thm[local]:
+  gc_inv (h1,h2,a,n,heap:('a,'b) heap_element list,c,limit,is_th) heap0 roots0 /\
+    (!ptr u. (x = Pointer ptr u) ==> isSomeDataOrForward (heap_lookup ptr heap) /\
+                                     reachable_addresses roots0 heap0 ptr) ==>
+    ?x3 h23 a3 n3 heap3 c3.
+      (gc_smart_move is_th (x:'a heap_address,h2,a,n,heap,c,limit) =
+         (ADDR_APPLY (heap_map1 heap3) (look_through_th is_th heap3 x),h23,a3,n3,heap3,c3)) /\
+      (!ptr u. ((look_through_th is_th heap3 x) = Pointer ptr u) ⇒
+                 ptr IN FDOM (heap_map 0 heap3)) /\
+      (!ptr. isSomeDataOrForward (heap_lookup ptr heap) =
+             isSomeDataOrForward (heap_lookup ptr heap3)) /\
+      ((heap_map 0 heap) SUBMAP (heap_map 0 heap3)) /\
+      look_through_preserved is_th heap heap3 ∧
+      gc_inv (h1,h23,a3,n3,heap3,c3,limit,is_th) heap0 roots0
+Proof
+  simp [gc_smart_move_def]
+  \\ Cases_on `dest_evaluated_thunk is_th x heap` \\ rw []
+  >- (
+    reverse $ Cases_on `x` \\ simp [gc_move_def]
+    \\ simp [look_through_th_def, ADDR_APPLY_def]
+    >- simp [look_through_preserved_def]
+    \\ gvs []
+    \\ Cases_on `heap_lookup n' heap` \\ gvs []
+    >- gvs [isSomeDataOrForward_def, isSomeForwardPointer_def, isSomeDataElement_def]
+    \\ Cases_on `x` \\ gvs []
+    >- gvs [isSomeDataOrForward_def, isSomeForwardPointer_def, isSomeDataElement_def]
+    >- (
+      simp [ADDR_APPLY_def]
+      \\ gvs [isSomeDataOrForward_def, isSomeForwardPointer_def, isSomeDataElement_def]
+      \\ imp_res_tac heap_lookup_FLOOKUP \\ gvs [FLOOKUP_DEF, heap_map1_def]
+      \\ simp [look_through_preserved_def])
+    \\ pairarg_tac \\ gvs []
+    \\ imp_res_tac heap_lookup_SPLIT \\ gvs []
+    \\ gvs [gc_forward_ptr_thm]
+    \\ drule_then assume_tac dest_evaluated_thunk_exchange
+    \\ gvs []
+    \\ assume_tac heap_map_exchange \\ gvs []
+    \\ `~(heap_length ha IN FDOM (heap_map 0 (ha ++ DataElement l n'' b::hb)))`
+       by full_simp_tac std_ss [NOT_IN_heap_map]
+    \\ gvs []
+    \\ conj_tac
+    >- (simp [ADDR_APPLY_def] \\ gvs [heap_map1_def])
+    \\ conj_tac
+    >- (
+      full_simp_tac std_ss [APPEND,Once $ GSYM APPEND_ASSOC]
+      \\ simp [isSomeDataOrForward_lemma])
+    \\ conj_tac
+    >- (
+      full_simp_tac std_ss [APPEND,Once $ GSYM APPEND_ASSOC]
+      \\ full_simp_tac (srw_ss()) [SUBMAP_DEF,FAPPLY_FUPDATE_THM])
+    \\ conj_asm1_tac
+    >- (
+      rw [look_through_preserved_def]
+      \\ Cases_on `x` \\ simp [dest_evaluated_thunk_def]
+      \\ simp [heap_lookup_APPEND]
+      \\ rw []
+      \\ gvs [heap_length_APPEND, heap_length_def, el_length_def, NOT_LESS,
+              heap_lookup_def]
+      \\ TOP_CASE_TAC \\ gvs []
+      \\ gvs [dest_evaluated_thunk_def])
+    \\ gvs [gc_inv_def]
+    \\ full_simp_tac std_ss [gc_inv_def,heap_map1_def]
+    \\ Q.ABBREV_TAC `ff = heap_map 0 (ha ++ DataElement l n'' b::hb)`
+    \\ rpt (strip_tac THEN1
+     (full_simp_tac (srw_ss()) [heap_length_def,FILTER_APPEND,FILTER_APPEND,
+        isForwardPointer_def,SUM_APPEND,el_length_def] \\ decide_tac))
+    \\ strip_tac >- (
+      gvs [look_through_preserved_def]
+      \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC]
+      \\ gvs [thunk_inv_def]
+      \\ rw []
+      \\ res_tac \\ gvs [])
+    \\ conj_asm1_tac >- (metis_tac [heaps_similar_lemma])
+    \\ strip_tac
+    THEN1 (full_simp_tac std_ss [EVERY_APPEND] \\ EVAL_TAC \\ full_simp_tac std_ss [])
+    \\ full_simp_tac std_ss [APPEND_ASSOC,heap_addresses_SNOC]
+    \\ full_simp_tac std_ss [FDOM_FUPDATE]
+    \\ strip_tac THEN1
+     (`(heap_addresses 0 (h1 ++ h2) UNION {heap_length (h1 ++ h2)}) =
+       (heap_length (h1 ++ h2) INSERT heap_addresses 0 (h1 ++ h2))` by (full_simp_tac (srw_ss()) [EXTENSION] \\ metis_tac [])
+      \\ `~(heap_length (h1 ++ h2) IN heap_addresses 0 (h1 ++ h2))` by
+            full_simp_tac std_ss [NOT_IN_heap_addresses]
+      \\ imp_res_tac BIJ_UPDATE
+      \\ `(\a'. (ff |+ (heap_length ha,heap_length (h1 ++ h2))) ' a') =
+          ((heap_length ha =+ heap_length (h1 ++ h2)) (\a. ff ' a))` by
+       (full_simp_tac std_ss [FUN_EQ_THM,APPLY_UPDATE_THM,FAPPLY_FUPDATE_THM]
+        \\ SRW_TAC [] []) \\ full_simp_tac std_ss [])
+    \\ ntac 3 strip_tac
+    \\ Cases_on `i = heap_length ha` THEN1
+     (`j = heap_length (h1 ++ h2)` by full_simp_tac std_ss [FLOOKUP_DEF,FAPPLY_FUPDATE_THM]
+      \\ full_simp_tac std_ss []
+      \\ `heap_lookup (heap_length ha) heap0 = SOME (DataElement l n'' b)` by
+       (imp_res_tac heap_similar_Data_IMP
+        \\ full_simp_tac std_ss [heap_lookup_PREFIX])
+      \\ full_simp_tac (srw_ss()) [heap_lookup_PREFIX]
+      \\ `~(heap_length (h1 ++ h2) < heap_length h1)` by (full_simp_tac (srw_ss()) [heap_length_def,SUM_APPEND] \\ decide_tac)
+      \\ full_simp_tac std_ss [])
+    \\ `FLOOKUP ff i = SOME j` by full_simp_tac (srw_ss()) [FLOOKUP_DEF,FAPPLY_FUPDATE_THM]
+    \\ qpat_x_assum `!i j:num. bbb` (mp_tac o Q.SPECL [`i`,`j`])
+    \\ full_simp_tac std_ss [] \\ strip_tac
+    \\ full_simp_tac (srw_ss()) []
+    \\ imp_res_tac heap_lookup_EXTEND
+    \\ full_simp_tac (srw_ss()) []
+    \\ SRW_TAC [] [] \\ full_simp_tac std_ss []
+    >- (
+      irule EQ_TRANS
+      \\ qexists
+          `ADDR_MAP (λa. ff⟨heap_length ha ↦ heap_length (h1 ⧺ h2)⟩⟨a⟩)
+            (MAP (look_through_th is_th (ha ⧺ [DataElement l n'' b] ⧺ hb))
+                  xs)`
+      \\ reverse conj_tac
+      >- (
+        gvs [look_through_preserved_def]
+        \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC]
+        \\ once_rewrite_tac [MAP_ETA]
+        \\ gvs [look_through_th_def]
+        \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC])
+      \\ irule ADDR_MAP_EQ \\ gvs []
+      \\ rw []
+      \\ simp [FAPPLY_FUPDATE_THM]
+      \\ `p ≠ heap_length ha` suffices_by gvs []
+      \\ spose_not_then assume_tac \\ gvs []
+      \\ first_x_assum $ qspecl_then [`heap_length ha`, `d'`] assume_tac
+      \\ gvs []
+      \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC])
+    >- (
+      disj2_tac
+      \\ first_x_assum irule \\ gvs []
+      \\ gvs [MEM_MAP]
+      \\ once_rewrite_tac [EQ_SYM_EQ]
+      \\ qpat_x_assum `Pointer _ _ = look_through_th _ _ _` (assume_tac o GSYM)
+      \\ first_x_assum $ irule_at Any \\ gvs []
+      \\ gvs [look_through_preserved_def]
+      \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC]
+      \\ gvs [look_through_th_def]))
+  \\ qpat_assum `dest_evaluated_thunk _ _ _ = SOME _` mp_tac
+  \\ rewrite_tac [oneline dest_evaluated_thunk_def]
+  \\ simp [AllCaseEqs()]
+  \\ strip_tac \\ gvs [LENGTH_EQ_NUM_compute]
+  \\ reverse $ Cases_on `h` \\ simp [gc_move_def]
+  \\ simp [look_through_th_def, ADDR_APPLY_def]
+  >- simp [look_through_preserved_def]
+  \\ gvs []
+  \\ Cases_on `heap_lookup n' heap` \\ gvs []
+  >- (
+    gvs [gc_inv_def]
+    \\ drule_all_then assume_tac heaps_similar_heap_lookup
+    \\ gvs [heap_ok_def]
+    \\ drule_then assume_tac heap_lookup_MEM \\ gvs []
+    \\ last_x_assum $ drule_then assume_tac \\ gvs []
+    \\ gvs [isSomeDataElement_def]
+    \\ drule_then assume_tac heaps_similar_heap_lookup_NONE \\ gvs []
+    \\ res_tac \\ gvs [])
+  \\ Cases_on `x` \\ gvs []
+  >- (
+    gvs [gc_inv_def]
+    \\ drule_all_then assume_tac heaps_similar_heap_lookup
+    \\ gvs [heap_ok_def]
+    \\ drule_then assume_tac heap_lookup_MEM \\ gvs []
+    \\ last_x_assum $ drule_then assume_tac \\ gvs []
+    \\ gvs [isSomeDataElement_def]
+    \\ drule_then assume_tac heaps_similar_heap_lookup_Unused \\ gvs []
+    \\ res_tac \\ gvs [])
+  >- (
+    simp [ADDR_APPLY_def]
+    \\ imp_res_tac heap_lookup_FLOOKUP \\ gvs [FLOOKUP_DEF, heap_map1_def]
+    \\ simp [look_through_preserved_def])
+  \\ pairarg_tac \\ gvs []
+  \\ drule heap_lookup_SPLIT
+  \\ strip_tac \\ gvs []
+  \\ pop_assum mp_tac \\ pop_assum kall_tac \\ strip_tac
+  \\ gvs [gc_forward_ptr_thm]
+  \\ Cases_on `ptr = heap_length ha` \\ gvs []
+  >- (
+    spose_not_then kall_tac
+    \\ gvs [heap_lookup_APPEND, heap_lookup_def]
+    \\ gvs [gc_inv_def, thunk_inv_loop])
+  \\ drule_then assume_tac dest_evaluated_thunk_exchange_SOME \\ gvs []
+  \\ `heap_map 0 (ha ⧺ [ForwardPointer a a' n''] ⧺ hb) =
+      (heap_map 0 (ha ⧺ DataElement l' n'' b::hb))⟨heap_length ha ↦ a⟩` by
+    metis_tac [heap_map_exchange]
+  \\ `~(heap_length ha IN FDOM (heap_map 0 (ha ++ DataElement l' n'' b::hb)))`
+     by full_simp_tac std_ss [NOT_IN_heap_map]
+  \\ gvs []
+  \\ conj_tac
+  >- (simp [ADDR_APPLY_def] \\ gvs [heap_map1_def]
+      \\ simp [heap_map_APPEND, FUNION_DEF]
+      \\ simp [heap_map_def]
+      \\ gvs [heap_length_IN_heap_map])
+  \\ conj_tac >- (
+    full_simp_tac std_ss [APPEND,Once $ GSYM APPEND_ASSOC]
+    \\ simp [isSomeDataOrForward_lemma])
+  \\ conj_tac >- (
+    rename1 `DataElement ld nd bd`
+    \\ rename1 `ForwardPointer x1 x2`
+    \\ `heap_map 0 (ha ⧺ [ForwardPointer x1 x2 nd] ⧺ hb) =
+       (heap_map 0 (ha ⧺ DataElement ld nd bd::hb))⟨heap_length ha ↦ x1⟩`
+      by metis_tac [heap_map_exchange]
+    \\ asm_rewrite_tac []
+    \\ full_simp_tac std_ss [APPEND,Once $ GSYM APPEND_ASSOC]
+    \\ irule SUBMAP_FUPDATE_EXTENDED
+    \\ gvs [NOT_IN_heap_map])
+  \\ conj_asm1_tac
+  >- (
+    rw [look_through_preserved_def]
+    \\ reverse $ Cases_on `x`
+    >- simp [dest_evaluated_thunk_def]
+    \\ rename1 `Pointer nptr na`
+    \\ reverse $ Cases_on `nptr = heap_length ha` \\ gvs []
+    >- (
+      simp [dest_evaluated_thunk_def]
+      \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC]
+      \\ Cases_on `nptr < heap_length ha` \\ gvs []
+      \\ simp [heap_lookup_APPEND]
+      \\ simp [heap_lookup_def, el_length_def])
+    \\ drule_all dest_evaluated_thunk_twice \\ gvs []
+    \\ strip_tac \\ gvs []
+    \\ asm_rewrite_tac [GSYM APPEND_ASSOC, APPEND]
+    \\ simp [dest_evaluated_thunk_def]
+    \\ simp [heap_lookup_APPEND, heap_lookup_def])
+  \\ gvs [gc_inv_def]
+  \\ full_simp_tac std_ss [gc_inv_def,heap_map1_def]
+  \\ Q.ABBREV_TAC `ff = heap_map 0 (ha ++ DataElement l' n'' b::hb)`
+  \\ rpt (strip_tac THEN1
+   (full_simp_tac (srw_ss()) [heap_length_def,FILTER_APPEND,FILTER_APPEND,
+      isForwardPointer_def,SUM_APPEND,el_length_def] \\ decide_tac))
+  \\ strip_tac >- (
+    gvs [look_through_preserved_def]
+    \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC]
+    \\ gvs [thunk_inv_def]
+    \\ rw []
+    \\ res_tac \\ gvs [])
+  \\ conj_asm1_tac >- (metis_tac [heaps_similar_lemma])
+  \\ strip_tac
+  THEN1 (full_simp_tac std_ss [EVERY_APPEND] \\ EVAL_TAC \\ full_simp_tac std_ss [])
+  \\ full_simp_tac std_ss [APPEND_ASSOC,heap_addresses_SNOC]
+  \\ full_simp_tac std_ss [FDOM_FUPDATE]
+  \\ strip_tac THEN1
+   (`(heap_addresses 0 (h1 ++ h2) UNION {heap_length (h1 ++ h2)}) =
+     (heap_length (h1 ++ h2) INSERT heap_addresses 0 (h1 ++ h2))` by (full_simp_tac (srw_ss()) [EXTENSION] \\ metis_tac [])
+    \\ `~(heap_length (h1 ++ h2) IN heap_addresses 0 (h1 ++ h2))` by
+          full_simp_tac std_ss [NOT_IN_heap_addresses]
+    \\ imp_res_tac BIJ_UPDATE
+    \\ `(\a'. (ff |+ (heap_length ha,heap_length (h1 ++ h2))) ' a') =
+        ((heap_length ha =+ heap_length (h1 ++ h2)) (\a. ff ' a))` by
+     (full_simp_tac std_ss [FUN_EQ_THM,APPLY_UPDATE_THM,FAPPLY_FUPDATE_THM]
+      \\ SRW_TAC [] [])
+    \\ full_simp_tac std_ss [])
+  \\ ntac 3 strip_tac
+  \\ Cases_on `i = heap_length ha` THEN1
+   (`j = heap_length (h1 ++ h2)` by full_simp_tac std_ss [FLOOKUP_DEF,FAPPLY_FUPDATE_THM]
+    \\ full_simp_tac std_ss []
+    \\ `heap_lookup (heap_length ha) heap0 = SOME (DataElement l' n'' b)` by
+     (imp_res_tac heap_similar_Data_IMP
+      \\ full_simp_tac std_ss [heap_lookup_PREFIX])
+    \\ full_simp_tac (srw_ss()) [heap_lookup_PREFIX]
+    \\ `~(heap_length (h1 ++ h2) < heap_length h1)` by (full_simp_tac (srw_ss()) [heap_length_def,SUM_APPEND] \\ decide_tac)
+    \\ full_simp_tac std_ss []
+    \\ gvs [reachable_addresses_def]
+    \\ cheat)
+  \\ `FLOOKUP ff i = SOME j` by full_simp_tac (srw_ss()) [FLOOKUP_DEF,FAPPLY_FUPDATE_THM]
+  \\ qpat_x_assum `!i j:num. bbb` (mp_tac o Q.SPECL [`i:num`,`j`])
+  \\ full_simp_tac std_ss [] \\ strip_tac
+  \\ full_simp_tac (srw_ss()) []
+  \\ imp_res_tac heap_lookup_EXTEND
+  \\ full_simp_tac (srw_ss()) []
+  \\ SRW_TAC [] [] \\ full_simp_tac std_ss []
+  >- (
+    irule EQ_TRANS
+    \\ qexists
+        `ADDR_MAP (λa. ff⟨heap_length ha ↦ heap_length (h1 ⧺ h2)⟩⟨a⟩)
+          (MAP (look_through_th is_th (ha ⧺ [DataElement l' n'' b] ⧺ hb))
+                xs)`
+    \\ reverse conj_tac
+    >- (
+      gvs [look_through_preserved_def]
+      \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC]
+      \\ once_rewrite_tac [MAP_ETA]
+      \\ gvs [look_through_th_def]
+      \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC])
+    \\ irule ADDR_MAP_EQ \\ gvs []
+    \\ rw []
+    \\ simp [FAPPLY_FUPDATE_THM]
+    \\ `p ≠ heap_length ha` suffices_by gvs []
+    \\ spose_not_then assume_tac \\ gvs []
+    \\ first_x_assum $ qspecl_then [`heap_length ha`, `d''`] assume_tac
+    \\ gvs []
+    \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC])
+  \\ disj2_tac
+  \\ first_x_assum irule \\ gvs []
+  \\ gvs [MEM_MAP]
+  \\ once_rewrite_tac [EQ_SYM_EQ]
+  \\ qpat_x_assum `Pointer _ _ = look_through_th _ _ _` (assume_tac o GSYM)
+  \\ first_x_assum $ irule_at Any \\ gvs []
+  \\ gvs [look_through_preserved_def]
+  \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC]
+  \\ gvs [look_through_th_def]
+QED
+
+Theorem gc_move_list_thm_K_F[local]:
   !xs h2 a n heap c.
-    gc_inv (h1,h2,a,n,heap:('a,'b) heap_element list,c,limit) heap0 roots0 /\
+    gc_inv (h1,h2,a,n,heap:('a,'b) heap_element list,c,limit,is_th) heap0 roots0 /\
     (!ptr u. MEM (Pointer ptr u) (xs:'a heap_address list) ==>
              isSomeDataOrForward (heap_lookup ptr heap) /\
              reachable_addresses roots0 heap0 ptr) ==>
@@ -251,7 +762,7 @@ Theorem gc_move_list_thm[local]:
       (!ptr. isSomeDataOrForward (heap_lookup ptr heap) =
              isSomeDataOrForward (heap_lookup ptr heap3)) /\
       ((heap_map 0 heap) SUBMAP (heap_map 0 heap3)) /\
-      gc_inv (h1,h23,a3,n3,heap3,c3,limit) heap0 roots0
+      gc_inv (h1,h23,a3,n3,heap3,c3,limit,is_th) heap0 roots0
 Proof
   Induct THEN1 (full_simp_tac std_ss [gc_move_list_def,ADDR_MAP_def,MEM,SUBMAP_REFL])
   \\ full_simp_tac std_ss [MEM,gc_move_list_def,LET_DEF,gc_smart_move_K_F] \\ rpt strip_tac
@@ -267,6 +778,83 @@ Proof
    (Cases_on `x` \\ full_simp_tac (srw_ss()) [ADDR_APPLY_def,ADDR_MAP_def]
     \\ full_simp_tac std_ss [heap_map1_def,SUBMAP_DEF])
   \\ full_simp_tac std_ss [SUBMAP_DEF] \\ metis_tac []
+QED
+
+Theorem ADDR_MAP_ADDR_APPLY[local]:
+  ∀f xs. ADDR_MAP f xs = MAP (ADDR_APPLY f) xs
+Proof
+  Induct_on ‘xs’ \\ rw [ADDR_MAP_def]
+  \\ Cases_on ‘h’ \\ rw [ADDR_MAP_def, ADDR_APPLY_def]
+QED
+
+Theorem gc_move_list_thm[local]:
+  !xs h2 a n heap c.
+    gc_inv (h1,h2,a,n,heap:('a,'b) heap_element list,c,limit,is_th) heap0 roots0 /\
+    (!ptr u. MEM (Pointer ptr u) (xs:'a heap_address list) ==>
+             isSomeDataOrForward (heap_lookup ptr heap) /\
+             reachable_addresses roots0 heap0 ptr) ==>
+    ?h23 a3 n3 heap3 c3.
+      (gc_move_list is_th (xs,h2,a,n,heap,c,limit) =
+         (ADDR_MAP (heap_map1 heap3) (MAP (look_through_th is_th heap3) xs),h23,a3,n3,heap3,c3)) /\
+      (!ptr u. MEM (Pointer ptr u) (MAP (look_through_th is_th heap3) xs) ⇒
+                 ptr IN FDOM (heap_map 0 heap3)) /\
+      (!ptr. isSomeDataOrForward (heap_lookup ptr heap) =
+             isSomeDataOrForward (heap_lookup ptr heap3)) /\
+      ((heap_map 0 heap) SUBMAP (heap_map 0 heap3)) /\
+      look_through_preserved is_th heap heap3 ∧
+      gc_inv (h1,h23,a3,n3,heap3,c3,limit,is_th) heap0 roots0
+Proof
+  Induct
+  >- simp [gc_move_list_def, ADDR_MAP_def, look_through_preserved_def]
+  \\ simp [gc_move_list_def]
+  \\ rpt strip_tac
+  \\ rpt (pairarg_tac \\ gvs [])
+  \\ drule gc_smart_move_thm
+  \\ simp [PULL_FORALL]
+  \\ rpt gen_tac \\ gvs []
+  \\ disch_then $ qspec_then `h` mp_tac \\ simp []
+  \\ strip_tac \\ gvs [GSYM PULL_FORALL]
+  \\ last_x_assum drule \\ gvs []
+  \\ impl_tac
+  >- (
+    rpt gen_tac
+    \\ strip_tac
+    \\ first_x_assum irule
+    \\ metis_tac [])
+  \\ gvs []
+  \\ strip_tac
+  \\ irule_at Any SUBMAP_TRANS
+  \\ ntac 2 $ first_assum $ irule_at (Pos hd)
+  \\ `look_through_th is_th heap' h = look_through_th is_th heap'' h` by (
+    gvs [look_through_preserved_def]
+    \\ simp [look_through_th_def])
+  \\ gvs []
+  \\ reverse $ Cases_on `h`
+  >- (
+    gvs [ADDR_APPLY_def, ADDR_MAP_def, look_through_th_def,
+         dest_evaluated_thunk_def, look_through_preserved_def]
+    \\ metis_tac [])
+  \\ simp [ADDR_MAP_ADDR_APPLY]
+  \\ conj_tac \\ gvs []
+  >- (
+    qpat_x_assum `look_through_th _ _ _ = look_through_th _ _ _` kall_tac
+    \\ rename1 `Pointer p d`
+    \\ simp [look_through_th_def]
+    \\ TOP_CASE_TAC \\ gvs []
+    >- gvs [look_through_th_def, ADDR_APPLY_def, heap_map1_def, SUBMAP_DEF]
+    \\ fs [SF DNF_ss]
+    \\ gvs [look_through_th_def, dest_evaluated_thunk_def, AllCaseEqs()]
+    \\ gvs [LENGTH_EQ_NUM_compute]
+    \\ gvs [heap_map1_def]
+    \\ Cases_on `h` \\ gvs [ADDR_APPLY_def]
+    \\ gvs [heap_map1_def, SUBMAP_DEF])
+  \\ reverse strip_tac
+  >- gvs [look_through_preserved_def]
+  \\ qpat_x_assum `look_through_th _ _ _ = look_through_th _ _ _` kall_tac
+  \\ strip_tac
+  >- (pop_assum (assume_tac o GSYM) \\ gvs [SUBMAP_DEF])
+  \\ first_x_assum irule
+  \\ simp [SF SFY_ss]
 QED
 
 val APPEND_NIL_LEMMA = METIS_PROVE [APPEND_NIL] ``?xs1. xs = xs ++ xs1:'a list``
