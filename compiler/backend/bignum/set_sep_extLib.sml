@@ -248,7 +248,7 @@ fun ones_is_bounded (qa: term quotation) : tactic
       handle HOL_ERR _ =>
           err ("failed to show dimindex side-conditions: " ^
                term_to_string dimindex_side ^
-               ". Hint: add these as assumptions to your theorem.")
+               ". Hint: ensure these are assumptions to your theorem.")
     in
       strip_assume_tac (MP is_bounded is_bounded_thm) g c
     end
