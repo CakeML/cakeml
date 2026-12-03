@@ -211,6 +211,53 @@ val read_ones_at_auto = let
   val tac = asm_simp_tac arith_ss [LENGTH, LENGTH_MAP, LENGTH_SNOC]
   in read_ones_at_core (SOME tac) end
 
+(*
+val qa = ‘x’
+val (g as (asl ,w)) = top_goal ()
+val c = Context.snapshot ()
+*)
+
+(* Tries to prove that there are less than dimword (:α) elements at location
+   qa.
+   Requires a fun2set assumption mentioning ‘ones <qa>’, and the assumptions
+   byte_dimindex (:α) and 8 < dimindex (:α) (see ones_length_lt_dimword). *)
+fun ones_is_bounded (qa: term quotation) : tactic
+  =
+  let val discharge_tac = pure_asm_rewrite_tac [AND_CLAUSES] in
+    fn (g as (asl, w)) => fn c => let
+    fun err msg = raise ERR "ones_is_bounded" msg
+    (* Compute free variables for parsing *)
+    val fvsl = free_varsl (w::asl)
+    (* Find (... * ...) (fun2set (_, _)) in assumptions *)
+    val f2s = find_unique "fun2set in assumptions" (can dest_star_fun2set) asl
+    val dom_ty = star_fun2set_dom_ty f2s
+    (* Parse base as word *)
+    val tma = typed_parse_in_context_in c dom_ty fvsl qa
+      handle HOL_ERR herr => err (
+        "failed to parse base as " ^ type_to_string dom_ty ^ ": " ^
+         message_of herr)
+    val _ = check_no_new_fvs err "the base" fvsl tma
+    (* Instantiate ones_length_lt_dimword *)
+    val ones = find_ones_in_fun2set f2s tma
+    val pulled =
+      CONV_RULE (SEP_FUN2SET_CONV (PULL_STAR_CONV false [ones])) (ASSUME f2s)
+    val is_bounded = MATCH_MP ones_length_lt_dimword pulled
+    (* Deal with sidecondition, based on discharge *)
+    val dimindex_side = fst $ dest_imp_only $ concl is_bounded
+    val is_bounded_thm = TAC_PROOF_in c ((asl, dimindex_side), discharge_tac)
+      handle HOL_ERR _ =>
+          err ("failed to show dimindex side-conditions: " ^
+               term_to_string dimindex_side ^
+               ". Hint: add these as assumptions to your theorem.")
+    in
+      strip_assume_tac (MP is_bounded is_bounded_thm) g c
+    end
+    handle e as HOL_ERR herr =>
+      if IS_ERR "ones_is_bounded" herr
+      then raise e
+      else raise WRAP "ones_is_bounded" e
+  end
+
 (** (Dusty) Basement **********************************************************)
 
 (*
