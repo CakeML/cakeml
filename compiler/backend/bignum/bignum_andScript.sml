@@ -1053,6 +1053,37 @@ Proof
   >> IF_CASES_TAC >> gvs []
 QED
 
+Theorem evaluate_AssignCall_NONE_5:
+  eval s arg₀ = SOME argv₀ ∧
+  eval s arg₁ = SOME argv₁ ∧
+  eval s arg₂ = SOME argv₂ ∧
+  eval s arg₃ = SOME argv₃ ∧
+  eval s arg₄ = SOME argv₄ ∧
+  lookup_code s.code fname [argv₀; argv₁; argv₂; argv₃; argv₄] =
+    SOME (prog, newlocals, return_sh) ∧
+  s.clock ≠ 0 ∧
+  evaluate (prog, (dec_clock s) with locals:= newlocals) = (res₁, s₁) ∧
+  (case res₁ of
+   | SOME (Return retv) =>
+       if shape_of retv = return_sh ∧ is_valid_value s rk rt retv
+       then res = NONE ∧ s' = set_kvar rk rt retv (s₁ with locals := s.locals)
+       else res = SOME Error ∧ s' = s₁
+   | SOME (Exception _ _) =>
+       res = res₁ ∧ s' = empty_locals s₁
+   | NONE => res = SOME Error ∧ s' = s₁
+   | SOME Break => res = SOME Error ∧ s' = s₁
+   | SOME Continue => res = SOME Error ∧ s' = s₁
+   | _ => res = res₁ ∧ s' = empty_locals s₁)
+  ⇒
+  evaluate (AssignCall (rk,rt) NONE fname [arg₀; arg₁; arg₂; arg₃; arg₄], s) = (res, s')
+Proof
+  rw [evaluate_def]
+  >> CASE_TAC >> gvs []
+  >> CASE_TAC >> gvs []
+  >> IF_CASES_TAC >> gvs []
+  >> IF_CASES_TAC >> gvs []
+QED
+
 (* TODO Generalize to arbitrary number of arguments *)
 Theorem evaluate_TailCall_NONE_3:
   eval s arg₀ = SOME argv₀ ∧
@@ -1680,6 +1711,7 @@ val (step_imp_thl: thm list) =
    evaluate_Tick_NONE, evaluate_Break, evaluate_Return_no_error,
    evaluate_StandAloneCall_NONE_4, evaluate_StandAloneCall_NONE_8,
    evaluate_TailCall_NONE_3, evaluate_AssignCall_NONE_2,
+   evaluate_AssignCall_NONE_5,
    (* evaluate_DecCall_NONE_8, *) lookup_code_SOME]
   |> map stackify_imp_th
 
@@ -2130,7 +2162,7 @@ Proof
   >> simp [Once $ GSYM stack_evaluate]
   >> drule_all mw_fix_pan_loop_thm >> strip_tac
   >> simp [mw_fix_pan_body_def]
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> simp [shape_of_ValWord, size_of_sh_with_ctxt_def, stack_def,
            empty_locals_def, state_component_equality]
   >> qspecl_then [‘xs’] assume_tac mw_fix_thm
@@ -2406,11 +2438,11 @@ Proof
   >> hsimp [dec_clock_record]
   >> SEP_R_TAC
   (* TODO again, the walk/hsimp/walk/... pattern *)
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> Cases_on ‘rs’ >> gvs []
   >> fs [ones_def, dec_clock_record] >> SEP_R_TAC >> hsimp []
   (* TODO again, the walk/hsimp/walk/... pattern *)
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> simp [stack_evaluate]
   >> simp [Req0 $ GSYM mwi_and_neg_pos_geq_pan_loop_def]
   >> rename1 ‘evaluate (mwi_and_neg_pos_geq_pan_loop, _)’
@@ -2472,7 +2504,7 @@ Proof
   >> qspecl_then [‘ys’, ‘xs’, ‘rs’, ‘s’, ‘c’, ‘x’, ‘y’, ‘z’, ‘frame’]
                  mp_tac mwi_and_neg_pos_geq_pan_loop_thm
   >> simp [] >> strip_tac >> simp []
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> simp [shape_of_ValWord, size_of_sh_with_ctxt_def, stack_def,
            state_component_equality, empty_locals_def]
 QED
@@ -2541,11 +2573,11 @@ Proof
   >> hsimp [dec_clock_record]
   >> Cases_on ‘ys’ >> fs [ones_def]
   >> SEP_R_TAC
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> hsimp [dec_clock_record]
   >> Cases_on ‘rs’ >> fs [ones_def]
   >> SEP_R_TAC
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> simp [GSYM mwi_and_neg_neg_pan_loop0_def]
   >> gvs [mwi_and_neg_neg_loop0_def]
   >> rpt (pairarg_tac >> gvs [])
@@ -2630,11 +2662,11 @@ Proof
   >> hsimp [dec_clock_record]
   >> fs [ones_def]
   >> SEP_R_TAC
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> hsimp [dec_clock_record]
   >> Cases_on ‘rs’ >> fs [ones_def]
   >> SEP_R_TAC
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> simp [GSYM mwi_and_neg_neg_pan_loop1_def]
   >> gvs [mwi_and_neg_neg_loop1_def]
   >> rpt (pairarg_tac >> gvs [])
@@ -2691,7 +2723,8 @@ Proof
 QED
 
 Theorem LENGTH_mwi_and_neg_neg[local]:
-  LENGTH xs ≤ LENGTH ys ⇒ LENGTH (mwi_and_neg_neg c d e xs ys) = LENGTH ys + 1
+  ∀xs ys c d e.
+    LENGTH xs ≤ LENGTH ys ⇒ LENGTH (mwi_and_neg_neg c d e xs ys) = LENGTH ys + 1
 Proof
   rw [mwi_and_neg_neg_def]
   >> rpt (pairarg_tac >> gvs [])
@@ -2755,7 +2788,7 @@ Proof
   >> qpat_x_assum ‘_ (fun2set _)’ kall_tac
   >> strip_tac
   >> hsimp []
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
   >> qspecl_then
        [‘ys'’, ‘zs₂’,
@@ -2775,7 +2808,7 @@ Proof
   >> qpat_x_assum ‘_ (fun2set _)’ kall_tac
   >> strip_tac
   >> hsimp []
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> Cases_on ‘e₂’
   >> hsimp [b2n_def]
   >> walk
@@ -2836,7 +2869,7 @@ Proof
   >> walk
   >> hsimp [dec_clock_def]
   >> SEP_R_TAC >> simp []
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> simp [GSYM copy_words_loop_def]
   >> first_x_assum drule
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
@@ -2879,7 +2912,7 @@ Proof
   >> simp []
   >> strip_tac >> SEP_F_TAC >> simp []
   >> strip_tac >> simp []
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> simp [i2w_0, shape_of_ValWord, size_of_sh_with_ctxt_def, stack_def,
            state_component_equality, empty_locals_def]
 QED
@@ -2952,10 +2985,10 @@ Proof
   >> walk
   >> hsimp [dec_clock_record]
   >> Cases_on ‘ys’ >> fs [ones_def] >> SEP_R_TAC
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> hsimp [dec_clock_record]
   >> Cases_on ‘rs’ >> fs [ones_def] >> SEP_R_TAC
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> once_rewrite_tac [GSYM mwi_and_neg_pos_lt_pan_loop_def]
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
   >> fs [mwi_and_neg_pos_lt_loop_def]
@@ -3029,7 +3062,7 @@ Proof
   >> simp []
   >> strip_tac >> SEP_F_TAC
   >> strip_tac >> simp []
-  >> rpt (walk >> hsimp [])
+  >> rpt (walk >> hsimp []) (* TODO fix *)
   >> hsimp []
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
   >> fs [GSYM MAP_DROP]
@@ -3045,15 +3078,89 @@ Proof
           empty_locals_def, AC STAR_ASSOC STAR_COMM, TAKE_LENGTH_ID_rwt]
 QED
 
+(** mwi_and_neg_neg_fix_pan ***************************************************)
+
+Theorem mwi_and_neg_neg_fix_pan_body_thm[local]:
+  ∀(xs: α word list) ys rs (s: (α, 'ffi) state) x y z frame.
+    LENGTH xs ≤ LENGTH ys ∧
+    LENGTH rs = LENGTH ys + 1 ∧
+    2 * LENGTH rs + 2 ≤ s.clock ∧
+    FLOOKUP s.code «mwi_and_neg_neg_pan» = SOME ^mwi_and_neg_neg_pan_code ∧
+    FLOOKUP s.code «mw_fix_pan» = SOME ^mw_fix_pan_code ∧
+    FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
+    FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
+    FLOOKUP s.locals «ys_len» = SOME (Val (Word (n2w (LENGTH ys)))) ∧
+    FLOOKUP s.locals «ys» = SOME (Val (Word y)) ∧
+    FLOOKUP s.locals «zs» = SOME (Val (Word z)) ∧
+    (ones x (MAP Word xs) *
+     ones y (MAP Word ys) *
+     ones z rs *
+     frame) (fun2set (s.memory, s.memaddrs)) ∧
+    byte_dimindex (:α) ∧ 8 < dimindex (:α)
+    ⇒
+    ∃m l clk rs'.
+      evaluate (mwi_and_neg_neg_fix_pan_body,s) = (
+        SOME (Return (ValWord
+          (n2w (LENGTH (mw_fix (mwi_and_neg_neg F F T xs ys)))))),
+        s with <| memory := m;
+                  locals := l;
+                  clock := clk |>) ∧
+      LENGTH rs' = LENGTH rs - LENGTH (mw_fix (mwi_and_neg_neg F F T xs ys)) ∧
+      (ones x (MAP Word xs) *
+       ones y (MAP Word ys) *
+       ones z (MAP Word (mw_fix (mwi_and_neg_neg F F T xs ys))) *
+       ones (el_addr z (LENGTH (mw_fix (mwi_and_neg_neg F F T xs ys)))) rs' *
+       frame) (fun2set (m, s.memaddrs))
+Proof
+  rw [mwi_and_neg_neg_fix_pan_body_def]
+  >> once_rewrite_tac [GSYM stack_evaluate]
+  >> walk
+  >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+  >> qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s'’, ‘F’, ‘F’, ‘T’] mp_tac
+       mwi_and_neg_neg_pan_body_thm
+  >> simp [Abbr ‘s'’, dec_clock_def, FUPDATE_LIST_THM, FLOOKUP_SIMP,
+           i2w_0, i2w_one, b2w_ite]
+  (* TODO SEP_F_TAC swallows 8 < dimindex for some reason... *)
+  >> disch_then $ qspec_then ‘frame’ mp_tac >> simp []
+  >> strip_tac >> simp []
+  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+  >> qspecl_then [‘mwi_and_neg_neg F F T xs ys’, ‘s'’, ‘z’] mp_tac
+                 mw_fix_pan_body_thm
+  >> simp [Abbr ‘s'’, dec_clock_def, FUPDATE_LIST_THM, FLOOKUP_SIMP, i2w_one]
+  >> simp [Req0 LENGTH_mwi_and_neg_neg]
+  >> strip_tac >> SEP_F_TAC >> simp []
+  >> simp [el_addr_sub, word_add_n2w]
+  >> have ‘z + bytes_in_word * n2w (LENGTH ys) = el_addr z (LENGTH ys)’
+  >- simp [el_addr_def]
+  >> gvs []
+  >> strip_tac >> simp []
+  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> hsimp [shape_of_ValWord, is_valid_value_simps, FLOOKUP_SIMP]
+  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> hsimp [size_of_sh_with_ctxt_def, shape_of_ValWord]
+  >> walk
+  >> simp [stack_def, empty_locals_def, state_component_equality, set_var_record]
+  >> qexists ‘MAP Word rest’
+  >> have
+       ‘LENGTH (mw_fix (mwi_and_neg_neg F F T xs ys) ++ rest) = LENGTH ys + 1’
+  >- (
+    qpat_assum ‘mwi_and_neg_neg _ _ _ _ _ = _’ $ rewrite_tac o single o GSYM
+    >> match_mp_tac LENGTH_mwi_and_neg_neg >> simp []
+  )
+  >> gvs [AC STAR_ASSOC STAR_COMM]
+QED
+
 (** mwi_and_fused_pan *********************************************************)
 
 Theorem mwi_and_fused_pan_body_thm[local]:
   ∀sx xs sy ys rs (s: (α, 'ffi) state) x y z sz zs frame.
     LENGTH rs = MAX (LENGTH xs) (LENGTH ys) + 1 ∧
-    2 * LENGTH rs + 1 ≤ s.clock ∧
+    2 * LENGTH rs + 3 ≤ s.clock ∧
     mwi_and (sx, xs) (sy, ys) = (sz, zs) ∧
-    FLOOKUP s.code «mwi_and_neg_neg_pan» = SOME ^mwi_and_neg_neg_pan_code ∧
     FLOOKUP s.code «mw_fix_pan» = SOME ^mw_fix_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_neg_pan» = SOME ^mwi_and_neg_neg_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_neg_fix_pan» = SOME ^mwi_and_neg_neg_fix_pan_code ∧
     FLOOKUP s.locals «sx» = SOME (Val (Word (b2w sx))) ∧
     FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
     FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
@@ -3108,6 +3215,19 @@ Proof
     >> first_assum $ irule_at (Pos last)
     >> simp []
   )
+  >> have ‘LENGTH rs < dimword (:α)’
+  >- (
+    Cases_on ‘LENGTH rs = 0’ >> simp []
+    >> drule_all_then assume_tac byte_dimindex_leq
+    >> drule_then mp_tac $
+         INST_TYPE [“:β” |-> “:α word_lab”] ones_leq_dimword
+    >> disch_then $ qspec_then ‘rs’ assume_tac
+    >> SEP_F_TAC >> simp [] >> strip_tac
+    >> drule_all_then assume_tac one_lt_w2n_bytes_in_word
+    >> irule_at (Pos hd) LESS_LESS_EQ_TRANS
+    >> first_assum $ irule_at (Pos last)
+    >> simp []
+  )
   >> walk
   >> Cases_on ‘sx’
   >> Cases_on ‘sy’
@@ -3116,52 +3236,37 @@ Proof
 
   >- (
     IF_CASES_TAC >> walk
-
-    >- (cheat
-        (*
-      have ‘∃zs₁ zs₂. rs = zs₁ ++ zs₂ ∧ LENGTH zs₁ = LENGTH ys + 1’
-      >- (qexistsl [‘TAKE (LENGTH ys + 1) rs’, ‘DROP (LENGTH ys + 1) rs’] >> simp [])
-      >> gvs [ones_append]
-      >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
-      >> qspecl_then [‘xs’, ‘ys’, ‘zs₁’, ‘s'’, ‘F’, ‘F’, ‘T’] mp_tac
-           mwi_and_neg_neg_pan_body_thm
-      >> simp [Abbr ‘s'’, dec_clock_def, FUPDATE_LIST_THM, FLOOKUP_SIMP,
-               i2w_0, i2w_one, b2w_ite]
-      >> strip_tac >> SEP_F_TAC >> strip_tac >> simp []
-      >> rpt (walk >> hsimp [])
-      >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
-      >> qspecl_then [‘mwi_and_neg_neg F F T xs ys’, ‘s'’, ‘z’] mp_tac
-                     mw_fix_pan_body_thm
-      >> simp [Abbr ‘s'’, dec_clock_def, FUPDATE_LIST_THM, FLOOKUP_SIMP, i2w_one]
-      >> simp [Req0 LENGTH_mwi_and_neg_neg]
-      >> strip_tac >> SEP_F_TAC
-      >> simp [el_addr_sub, word_add_n2w]
-      >> have ‘z + bytes_in_word * n2w (LENGTH ys) = el_addr z (LENGTH ys)’
-      >- simp [el_addr_def]
-      >> gvs []
+    >- (
+      qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+      >> qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s'’] mp_tac
+           mwi_and_neg_neg_fix_pan_body_thm
+      >> gvs [Abbr ‘s'’, dec_clock_def, MAX_ALT]
+      >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
+      >> disch_then $ qspec_then ‘frame’ mp_tac (* TODO SEP_F_TAC *) >> simp []
       >> strip_tac >> simp []
-      >> rpt (walk >> hsimp [])
+      >> rpt (walk >> hsimp []) (* TODO fix *)
       >> hsimp [shape_of_ValWord, is_valid_value_simps, FLOOKUP_SIMP]
-      >> rpt (walk >> hsimp [])
+      >> rpt (walk >> hsimp []) (* TODO fix *)
       >> hsimp [size_of_sh_with_ctxt_def, shape_of_RStruct_One_One]
-      >> gvs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
-      >> simp [i2w_one, stack_def]
-      >> simp [empty_locals_def, state_component_equality, set_var_record]
-      >> gvs [AC STAR_ASSOC STAR_COMM]
-      >> qexists ‘MAP Word rest ++ zs₂’
-      >> simp [ones_append, el_addr_el_addr]
-      >> have ‘LENGTH rest + LENGTH zs = LENGTH ys + 1’
-      >- (
-        have ‘LENGTH rest + LENGTH zs = LENGTH (mwi_and_neg_neg F F T xs ys)’
-        >- simp []
-        >> pop_assum SUBST_ALL_TAC
-        >> match_mp_tac LENGTH_mwi_and_neg_neg
-        >> simp []
-      )
-      >> simp []
-        *)
+      >> fs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
+      >> simp [b2w_ite, stack_def, empty_locals_def, i2w_one]
+      >> simp [state_component_equality, set_var_record]
+      >> qexists ‘rs'’ >> gvs []
     )
-    >> cheat
+    >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+    >> qspecl_then [‘ys’, ‘xs’, ‘rs’, ‘s'’] mp_tac
+         mwi_and_neg_neg_fix_pan_body_thm
+    >> gvs [Abbr ‘s'’, dec_clock_def, MAX_ALT]
+    >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
+    >> strip_tac >> SEP_F_TAC >> strip_tac >> simp []
+    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> hsimp [shape_of_ValWord, is_valid_value_simps, FLOOKUP_SIMP]
+    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> hsimp [size_of_sh_with_ctxt_def, shape_of_RStruct_One_One]
+    >> fs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
+    >> simp [b2w_ite, stack_def, empty_locals_def, i2w_one]
+    >> simp [state_component_equality, set_var_record]
+    >> qexists ‘rs'’ >> gvs [AC STAR_ASSOC STAR_COMM]
   )
   >> cheat
 QED
