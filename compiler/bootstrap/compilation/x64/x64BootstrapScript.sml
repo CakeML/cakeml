@@ -34,7 +34,6 @@ Theorem compiler_compiled =
     { prefix               = ""
     , conf_def             = init_conf_eq
     , prog_def             = compiler_x64_prog_def
-    , run_as_explorer      = false
     , main_return          = false
     , output_filename      = "cake.S"
     , output_conf_filename = SOME "config_enc_str.txt" };

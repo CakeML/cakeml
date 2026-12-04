@@ -31,7 +31,6 @@ Theorem compiler_compiled =
     { prefix               = ""
     , conf_def             = init_conf_eq
     , prog_def             = pancake_compiler_x64_prog_def
-    , run_as_explorer      = false
     , main_return          = false
     , output_filename      = "pancake.S"
     , output_conf_filename = NONE };
