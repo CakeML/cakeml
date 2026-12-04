@@ -19,15 +19,13 @@ Datatype:
     | NStruct stcname ((fldname # v) list)
 End
 
-Overload ValWord  = “\w. Val w”
-
-Definition isValWord_def:
-  isValWord (Val _) = T ∧
-  isValWord _       = F
+Definition isVal_def:
+  isVal (Val _) = T ∧
+  isVal _       = F
 End
 
-Definition theValWord_def:
-  theValWord (Val w) = w
+Definition theVal_def:
+  theVal (Val w) = w
 End
 
 Datatype:
@@ -65,7 +63,7 @@ End
 val s = ``(s:('a,'ffi) panSem$state)``
 
 Definition shape_of_def:
-  shape_of (ValWord _) = One /\
+  shape_of (Val _) = One /\
   shape_of (RStruct vs) = Comb (MAP shape_of vs) /\
   shape_of (NStruct nm _) = Named nm
 End
@@ -179,19 +177,19 @@ End
 
 Definition pan_primop_def:
   pan_primop AddCarry args =
-  if LENGTH args = 3 ∧ EVERY isValWord args then
+  if LENGTH args = 3 ∧ EVERY isVal args then
     let
-      l  = theValWord (EL 0 args);
-      r  = theValWord (EL 1 args);
-      ci = theValWord (EL 2 args);
+      l  = theVal (EL 0 args);
+      r  = theVal (EL 1 args);
+      ci = theVal (EL 2 args);
       (res, co) = word_add_carry l r ci
     in
-      SOME (RStruct [ValWord res; ValWord co])
+      SOME (RStruct [Val res; Val co])
   else NONE
 End
 
 Definition eval_def:
-  (eval ^s (Const i) = SOME (ValWord (i2w i))) /\
+  (eval ^s (Const i) = SOME (Val (i2w i))) /\
   (eval s  (Var Local v) = FLOOKUP s.locals v) /\
   (eval s  (Var Global v) = FLOOKUP s.globals v) /\
   (eval s (RStruct es) =
@@ -228,52 +226,52 @@ Definition eval_def:
   (eval s (Load shape addr) =
     if is_wf_shape s.structs shape then
       case eval s addr of
-      | SOME (ValWord w) => mem_load shape w s.memaddrs s.memory s.structs
+      | SOME (Val w) => mem_load shape w s.memaddrs s.memory s.structs
       | _ => NONE
     else NONE) /\
   (eval s (Load32 addr) =
     case eval s addr of
-     | SOME (ValWord w) =>
+     | SOME (Val w) =>
         (case mem_load_32 s.memory s.memaddrs s.be w of
            | NONE => NONE
-           | SOME w => SOME (ValWord (w2w w)))
+           | SOME w => SOME (Val (w2w w)))
         | _ => NONE) /\
   (eval s (LoadByte addr) =
     case eval s addr of
-     | SOME (ValWord w) =>
+     | SOME (Val w) =>
         (case mem_load_byte s.memory s.memaddrs s.be w of
            | NONE => NONE
-           | SOME w => SOME (ValWord (w2w w)))
+           | SOME w => SOME (Val (w2w w)))
         | _ => NONE) /\
   (eval s (Op op es) =
     case (OPT_MMAP (eval s) es) of
      | SOME ws =>
-       if (EVERY (\w. case w of (ValWord _) => T | _ => F) ws)
-       then OPTION_MAP ValWord
-            (word_op op (MAP (\w. case w of ValWord n => n) ws)) else NONE
+       if (EVERY (\w. case w of (Val _) => T | _ => F) ws)
+       then OPTION_MAP Val
+            (word_op op (MAP (\w. case w of Val n => n) ws)) else NONE
       | _ => NONE) /\
   (eval s (Panop op es) =
     case (OPT_MMAP (eval s) es) of
      | SOME ws =>
-       if (EVERY (\w. case w of (ValWord _) => T | _ => F) ws)
-       then OPTION_MAP ValWord
-            (pan_op op (MAP (\w. case w of ValWord n => n) ws)) else NONE
+       if (EVERY (\w. case w of (Val _) => T | _ => F) ws)
+       then OPTION_MAP Val
+            (pan_op op (MAP (\w. case w of Val n => n) ws)) else NONE
       | _ => NONE) /\
   (eval s (Cmp cmp e1 e2) =
     case (eval s e1, eval s e2) of
-     | (SOME (ValWord w1), SOME (ValWord w2)) =>
-          SOME (ValWord (if word_cmp cmp w1 w2 then 1w else 0w))
+     | (SOME (Val w1), SOME (Val w2)) =>
+          SOME (Val (if word_cmp cmp w1 w2 then 1w else 0w))
      | _ => NONE) /\
   (eval s (Shift sh e1 e2) =
     case (eval s e1, eval s e2) of
-     | (SOME (ValWord w1), SOME (ValWord w2)) => OPTION_MAP ValWord (word_sh sh w1 (w2n w2))
+     | (SOME (Val w1), SOME (Val w2)) => OPTION_MAP Val (word_sh sh w1 (w2n w2))
      | _ => NONE) /\
   (eval s BaseAddr =
-        SOME (ValWord s.base_addr)) /\
+        SOME (Val s.base_addr)) /\
   (eval s TopAddr =
-        SOME (ValWord s.top_addr)) /\
+        SOME (Val s.top_addr)) /\
   (eval s BytesInWord =
-        SOME (ValWord bytes_in_word))
+        SOME (Val bytes_in_word))
 Termination
   wf_rel_tac `measure (exp_size o SND)`
   \\ rpt strip_tac \\ gs [UNZIP_MAP]
@@ -495,14 +493,14 @@ Definition sh_mem_load_def:
        (case call_FFI s.ffi (SharedMem MappedRead) [n2w nb] (word_to_bytes addr F) of
           FFI_final outcome => (SOME (FinalFFI outcome), empty_locals s)
         | FFI_return new_ffi new_bytes =>
-            (NONE, (set_kvar vk v (ValWord (word_of_bytes F 0w new_bytes)) s) with ffi := new_ffi))
+            (NONE, (set_kvar vk v (Val (word_of_bytes F 0w new_bytes)) s) with ffi := new_ffi))
      else (SOME Error, s))
   else
     (if (byte_align addr) IN s.sh_memaddrs then
        (case call_FFI s.ffi (SharedMem MappedRead) [n2w nb] (word_to_bytes addr F) of
           FFI_final outcome => (SOME (FinalFFI outcome), empty_locals s)
         | FFI_return new_ffi new_bytes =>
-            (NONE, (set_kvar vk v (ValWord (word_of_bytes F 0w new_bytes)) s) with ffi := new_ffi))
+            (NONE, (set_kvar vk v (Val (word_of_bytes F 0w new_bytes)) s) with ffi := new_ffi))
      else (SOME Error, s))
 End
 
@@ -563,49 +561,49 @@ Definition evaluate_def:
     | _ => (SOME Error, s)) /\
   (evaluate (Store dst src,s) =
     case (eval s dst, eval s src) of
-     | (SOME (ValWord addr), SOME value) =>
+     | (SOME (Val addr), SOME value) =>
        (case mem_stores addr (flatten value) s.memaddrs s.memory of
          | SOME m => (NONE, s with memory := m)
          | NONE => (SOME Error, s))
      | _ => (SOME Error, s)) /\
   (evaluate (Store32 dst src,s) =
     case (eval s dst, eval s src) of
-     | (SOME (ValWord adr), SOME (ValWord w)) =>
+     | (SOME (Val adr), SOME (Val w)) =>
         (case mem_store_32 s.memory s.memaddrs s.be adr (w2w w) of
           | SOME m => (NONE, s with memory := m)
           | NONE => (SOME Error, s))
      | _ => (SOME Error, s)) /\
   (evaluate (StoreByte dst src,s) =
     case (eval s dst, eval s src) of
-     | (SOME (ValWord adr), SOME (ValWord w)) =>
+     | (SOME (Val adr), SOME (Val w)) =>
         (case mem_store_byte s.memory s.memaddrs s.be adr (w2w w) of
           | SOME m => (NONE, s with memory := m)
           | NONE => (SOME Error, s))
      | _ => (SOME Error, s)) /\
   (evaluate (ShMemLoad op vk v ad,s) =
     case eval s ad of
-    | SOME (ValWord addr) =>
+    | SOME (Val addr) =>
         (case lookup_kvar vk v s of
-           SOME (ValWord _) => sh_mem_load vk v addr (nb_op op) s
+           SOME (Val _) => sh_mem_load vk v addr (nb_op op) s
          | _ => (SOME Error, s))
      | _ => (SOME Error, s)) /\
   (evaluate (ShMemStore op ad e,s) =
      case (eval s ad,eval s e) of
-     | (SOME (ValWord addr), SOME (ValWord bytes)) => sh_mem_store bytes addr (nb_op op) s
+     | (SOME (Val addr), SOME (Val bytes)) => sh_mem_store bytes addr (nb_op op) s
      | _ => (SOME Error, s)) /\
   (evaluate (Seq c1 c2,s) =
      let (res,s1) = fix_clock s (evaluate (c1,s)) in
      if res = NONE then evaluate (c2,s1) else (res,s1)) /\
   (evaluate (If e c1 c2,s) =
     case (eval s e) of
-     | SOME (ValWord w) =>
+     | SOME (Val w) =>
         evaluate (if w <> 0w then c1 else c2, s)  (* False is 0, True is everything else *)
      | _ => (SOME Error,s)) /\
   (evaluate (Break,s) = (SOME Break,s)) /\
   (evaluate (Continue,s) = (SOME Continue,s)) /\
   (evaluate (While e c,s) =
     case (eval s e) of
-     | SOME (ValWord w) =>
+     | SOME (Val w) =>
        if (w <> 0w) then
        (if s.clock = 0 then (SOME TimeOut,empty_locals s) else
          let (res,s1) = fix_clock (dec_clock s) (evaluate (c,dec_clock s)) in
@@ -693,7 +691,7 @@ Definition evaluate_def:
      | _ => (SOME Error,s)) /\
   (evaluate (ExtCall ffi_index ptr1 len1 ptr2 len2,s) =
    case (eval s ptr1, eval s len1, eval s ptr2, eval s len2) of
-      | SOME (ValWord sz1),SOME (ValWord ad1),SOME (ValWord sz2),SOME (ValWord ad2) =>
+      | SOME (Val sz1),SOME (Val ad1),SOME (Val sz2),SOME (Val ad2) =>
         (case (read_bytearray sz1 (w2n ad1) (mem_load_byte s.memory s.memaddrs s.be),
                read_bytearray sz2 (w2n ad2) (mem_load_byte s.memory s.memaddrs s.be)) of
          | SOME bytes,SOME bytes2 =>

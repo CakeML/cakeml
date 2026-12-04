@@ -42,7 +42,7 @@ val tree_simp_rules = [integer_wordTheory.i2w_def, mem_stores_def, mem_store_def
                        shape_of_def, size_of_shape_def, FLOOKUP_SIMP, FUPDATE_LIST_THM,
                        bool_case_ID, bool_case_rev_ID, nb_op_def, eval_simps, size_of_shape_def, shape_of_def,
                        itree_bind_assoc_tuple, itree_bind_v_case_assoc, itree_bind_option_case_assoc, itree_bind_cond_assoc,
-                       UNCURRY_DEF, set_kvar_def, lookup_kvar_defs, tau_let_assoc, LET_ValWord, ret_satisfy_LET, LET_v_LET_in,
+                       UNCURRY_DEF, set_kvar_def, lookup_kvar_defs, tau_let_assoc, LET_Val, ret_satisfy_LET, LET_v_LET_in,
                        set_kvar_defs, FLOOKUP_SIMP, o_DEF, set_var_defs,
                        itree_bind_ffi_result_CASE_assoc, itree_bind_let_assoc,
                        itree_bind_cond_assoc, shape_of_def, size_of_shape_def, pair_CASE_sum_CASE_assoc, pair_CASE_if_assoc,
@@ -52,7 +52,7 @@ val tree_simp_rules = [integer_wordTheory.i2w_def, mem_stores_def, mem_store_def
                        bstate_fupdfupds,bstate_fupdcanon,bstate_accfupds,bstate_accessors,empty_locals_def, THE_LET_in,
                        sum_CASE_and, COND_and, OPTION_EQ_AND_IMPL_simp, EXISTS_OR_THM, EXISTS_sum_CASE_THM, EXISTS_COND_THM,
                        option_case_NONE_F, sum_CASE_same, LET_concrete, exists_LET, word_of_val_LET_in, LET_AND,
-                       val_mem_valword, val_mem_valword_LET, if_then_else_word_simp, COND_ID,
+                       val_mem_val, val_mem_val_LET, if_then_else_word_simp, COND_ID,
                        eval_exists_strengthen, ret_satisfy_if, size_of_sh_with_ctxt_def, is_wf_shape_def]
 
 
@@ -62,7 +62,7 @@ fun mk_var_from_shape_once avoid_names [] ty_arg = []
       let val word_term = mk_var ("w", mk_type ("cart", [“:bool” ,ty_arg]))
           val new_word = variant avoid_names word_term
       in
-        “ValWord ^new_word”::mk_var_from_shape_once (new_word::avoid_names) shape_terms ty_arg
+        “Val ^new_word”::mk_var_from_shape_once (new_word::avoid_names) shape_terms ty_arg
       end
     else
       let val struct_term = mk_var ("vst", mk_type ("list", [mk_type ("v", [ty_arg])]))
@@ -199,7 +199,7 @@ fun mk_call_pre_thm_with_argexps scode fundecs code_thm te =
                             |> ASM_SIMP_RULE (srw_ss ()) (shape_of_def::pair_LET_pair::code_thm)
                             |> DISCH_ALL
                             |> eval_some_rw
-                            |> SIMP_RULE (srw_ss ()) [word_of_val_def, LET_ValWord, FUPDATE_LIST_THM, exists_LET]
+                            |> SIMP_RULE (srw_ss ()) [word_of_val_def, LET_Val, FUPDATE_LIST_THM, exists_LET]
   in
     code_tree_thm
     end
@@ -279,7 +279,7 @@ fun mk_deccall_pre_thm_with_argexps scode fundecs code_thm te =
                                      |> ASM_SIMP_RULE (srw_ss ()) (shape_of_def::pair_LET_pair::code_thm)
                                      |> DISCH_ALL
                                      |> eval_some_rw
-                                     |> ASM_SIMP_RULE (srw_ss ()) [word_of_val_def, LET_ValWord, FUPDATE_LIST_THM, exists_LET]
+                                     |> ASM_SIMP_RULE (srw_ss ()) [word_of_val_def, LET_Val, FUPDATE_LIST_THM, exists_LET]
       val asm_term_non_pre = list_mk_conj ([asm_flookup_term, asm_all_distinct_term]@shape_eq_terms)
       val asm_exists_term_non_pre = list_mk_conj (“^state.code = ^scode”::eval_some_exists_terms@[list_mk_exists (exists_terms, asm_term_non_pre)])
       val goal_term_non_pre = mk_imp (“(∀s. ^itc (^prog1,s) = t s)”, mk_imp (asm_exists_term_non_pre, concl_term))
@@ -295,7 +295,7 @@ fun mk_deccall_pre_thm_with_argexps scode fundecs code_thm te =
                                      |> ASM_SIMP_RULE (srw_ss ()) (shape_of_def::pair_LET_pair::code_thm)
                                      |> DISCH_ALL
                                      |> eval_some_rw
-                                     |> ASM_SIMP_RULE (srw_ss ()) [word_of_val_def, LET_ValWord, FUPDATE_LIST_THM, exists_LET]
+                                     |> ASM_SIMP_RULE (srw_ss ()) [word_of_val_def, LET_Val, FUPDATE_LIST_THM, exists_LET]
   in
     CONJ code_tree_thm_non_pre code_tree_thm_with_pre
     end
@@ -304,7 +304,7 @@ fun mk_deccall_pre_thm_with_argexps scode fundecs code_thm te =
 fun inst_match_concl_lhs th trm_some =
   let val (_, [trm, res]) = trm_some |> strip_comb
   in
-    if can (match_term “SOME (ValWord _)”) res orelse can (match_term “SOME (Struct _)”) res then
+    if can (match_term “SOME (Val _)”) res orelse can (match_term “SOME (Struct _)”) res then
       let val thm_concl_lhs = th |> concl |> lhs
       in
         if can (match_term thm_concl_lhs) trm then
@@ -333,7 +333,7 @@ fun inst_match_concl_lhs_list_list ths [] = []
 fun inst_match_concl_biim_lhs th trm_some =
   let val (_, [trm, res]) = trm_some |> strip_comb
   in
-    if can (match_term “SOME (ValWord _)”) res orelse can (match_term “SOME (Struct _)”) res then
+    if can (match_term “SOME (Val _)”) res orelse can (match_term “SOME (Struct _)”) res then
       let val thm_biim_lhs = th |> concl |> lhs |> boolSyntax.dest_exists |> snd |> lhs
       in
         if can (match_term thm_biim_lhs) trm then
@@ -362,15 +362,15 @@ fun inst_match_concl_biim_lhs_list_list ths [] = []
 fun mk_eval_word_op_exps trm_some =
   let val (_, [trm, res]) = trm_some |> strip_comb
   in
-    if can (match_term “SOME (ValWord _)”) res then
+    if can (match_term “SOME (Val _)”) res then
       let val (eval_call, [state, op_exp]) = strip_comb trm
           val (op_call, [w_op, exps]) = strip_comb op_exp
           val exp_terms = dest_list exps |> fst
           val [ty_arg] = state |> type_of |> dest_type |> snd
           val w_ty = mk_type ("cart", [“:bool”, ty_arg])
           val v_list = list_mk_var_ty "v" [] w_ty (length exp_terms)
-          val eval_biimpl_list = map (fn x => “∃wv. eval ^state ^x = SOME (ValWord wv)”) exp_terms
-          val eval_impl_hyps = “∃wv. ^trm = SOME (ValWord wv)”
+          val eval_biimpl_list = map (fn x => “∃wv. eval ^state ^x = SOME (Val wv)”) exp_terms
+          val eval_impl_hyps = “∃wv. ^trm = SOME (Val wv)”
           val v_op = if same_const w_op “asm$Add” then inst [alpha |-> ty_arg] “word_add”
                      else if same_const w_op “asm$And” then inst [alpha |-> ty_arg] “word_and”
                      else if same_const w_op “asm$Xor” then inst [alpha |-> ty_arg] “word_xor”
@@ -378,7 +378,7 @@ fun mk_eval_word_op_exps trm_some =
                      else if same_const w_op “asm$Sub” then inst [alpha |-> ty_arg] “word_sub”
                      else raise Domain
           val v_result = foldl (fn (v, accu_v) => “^v_op ^accu_v ^v”) (hd v_list) (tl v_list)
-          val some_v_result = “SOME (ValWord ^v_result)”
+          val some_v_result = “SOME (Val ^v_result)”
           val word_of_exps = map (fn x => “word_of_val (THE (eval ^state ^x))”) exp_terms
           val concl_rhs_term = foldr (fn ((x, v), t) => mk_let (mk_abs (x, t), v)) some_v_result (zip v_list word_of_exps)
           val impl_goal = mk_imp (eval_impl_hyps, mk_eq (trm, concl_rhs_term))
@@ -410,15 +410,15 @@ fun mk_eval_let_exps_term trm_some =
   if can (match_term “eval _ (Op _ _) = SOME _”) trm_some then
     let val (_, [trm, res]) = trm_some |> strip_comb
     in
-      if can (match_term “SOME (ValWord _)”) res then
+      if can (match_term “SOME (Val _)”) res then
         let val (eval_call, [state, op_exp]) = strip_comb trm
             val (op_call, [w_op, exps]) = strip_comb op_exp
             val exp_terms = dest_list exps |> fst
             val [ty_arg] = state |> type_of |> dest_type |> snd
             val w_ty = mk_type ("cart", [“:bool”, ty_arg])
             val v_list = list_mk_var_ty "v" [] w_ty (length exp_terms)
-            val eval_biimpl_list = map (fn x => “eval ^state ^x = SOME (ValWord wv)”) exp_terms
-            val eval_impl_hyps = “∃wv. ^trm = SOME (ValWord wv)”
+            val eval_biimpl_list = map (fn x => “eval ^state ^x = SOME (Val wv)”) exp_terms
+            val eval_impl_hyps = “∃wv. ^trm = SOME (Val wv)”
             val v_op = if same_const w_op “asm$Add” then inst [alpha |-> ty_arg] “word_add”
                        else if same_const w_op “asm$And” then inst [alpha |-> ty_arg] “word_and”
                        else if same_const w_op “asm$Xor” then inst [alpha |-> ty_arg] “word_xor”
@@ -426,7 +426,7 @@ fun mk_eval_let_exps_term trm_some =
                        else if same_const w_op “asm$Sub” then inst [alpha |-> ty_arg] “word_sub”
                        else raise Domain
             val v_result = foldl (fn (v, accu_v) => “^v_op ^accu_v ^v”) (hd v_list) (tl v_list)
-            val some_v_result = “SOME (ValWord ^v_result)”
+            val some_v_result = “SOME (Val ^v_result)”
             val word_of_exps = map (fn x => “word_of_val (THE (eval ^state ^x))”) exp_terms
             val concl_rhs_term = foldr (fn ((x, v), t) => mk_let (mk_abs (x, t), v)) some_v_result (zip v_list word_of_exps)
             val let_eq_term = mk_eq (trm, concl_rhs_term)
@@ -1095,7 +1095,7 @@ fun eq_val_struct_eq_some_simp th =
                            |> UNDISCH_ALL
                            |> Rules.FILTER_DISCH_ALL
                                    (fn x => not (boolSyntax.is_exists x andalso
-                                                           (fn t => can (match_term (“_ = SOME (ValWord _)”)) t
+                                                           (fn t => can (match_term (“_ = SOME (Val _)”)) t
                                                                         orelse can (match_term (“_ = SOME (Struct _)”)) t)
                                                            (snd (boolSyntax.dest_exists x))))
       val simp_rules = map UNDISCH_ALL (flatten (map (inst_exists_term_impl_lhs_list_th

@@ -8,7 +8,7 @@ Libs
   preamble
 
 Definition v2word_def:
-  v2word (ValWord v) = v
+  v2word (Val v) = v
 End
 
 Theorem shape_of_val:

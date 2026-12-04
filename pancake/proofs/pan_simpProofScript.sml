@@ -101,7 +101,7 @@ QED
 
 
 Theorem evaluate_while_no_error_imp:
-  eval s e = SOME (ValWord w) /\
+  eval s e = SOME (Val w) /\
   w <> 0w /\ s.clock <> 0 /\
   FST (evaluate (While e c,s)) <> SOME Error ==>
   FST (evaluate (c,dec_clock s)) <> SOME Error
