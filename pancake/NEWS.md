@@ -4,7 +4,7 @@ Pancake Changelog
 User-facing changes to the Pancake language and compiler are
 documented here when they are merged into `master`.
 
-xxx xxxth 2026
+Dec 4th 2026
 -------------------
 
 ### else if
