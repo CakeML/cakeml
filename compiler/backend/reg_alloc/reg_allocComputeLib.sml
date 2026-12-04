@@ -184,9 +184,9 @@ let
         let val  v3 = Array.sub ( adj_ls, v4)
             val  v2 = Array.sub ( adj_ls, v5)
             val  v1 =
-          Array.update ( adj_ls, v4, (sorted_insert v5 [] v3))
+          Array.update ( adj_ls, v4, (sorted_insert v5 v3))
         in
-          Array.update ( adj_ls, v5, (sorted_insert v4 [] v2))
+          Array.update ( adj_ls, v5, (sorted_insert v4 v2))
         end));
 
   fun list_insert_edge v5 v4 =
@@ -439,9 +439,12 @@ val add_reg_alloc_compset = extend_compset
     reg_allocTheory.reset_move_related_def,
     reg_allocTheory.do_prefreeze_def,
     reg_allocTheory.do_freeze_def,
-    reg_allocTheory.safe_div_def,
+    reg_allocTheory.ratio_lt_def,
     reg_allocTheory.sorted_insert_def,
     reg_allocTheory.sorted_mem_def,
+    reg_allocTheory.sorted_split_def,
+    reg_allocTheory.sorted_diff_def,
+    reg_allocTheory.coalescable_moves_def,
     reg_allocTheory.update_move_def,
     reg_allocTheory.coalesce_parent_def,
     reg_allocTheory.do_upd_coalesce_def,

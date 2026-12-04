@@ -983,7 +983,6 @@ val _ = word_allocTheory.get_coalescecost_def |> cv_trans;
 val _ = word_allocTheory.get_spillcost_def |> cv_trans;
 val _ = word_allocTheory.canonize_moves_aux_def |> cv_trans;
 val _ = word_allocTheory.heu_max_all_def |> cv_auto_trans;
-val _ = word_allocTheory.heu_merge_call_def |> cv_trans;
 
 val tm = word_allocTheory.canonize_moves_def
            |> concl |> find_term (can (match_term “sort _”)) |> rand;

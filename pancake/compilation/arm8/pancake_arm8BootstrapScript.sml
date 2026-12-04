@@ -19,7 +19,7 @@ Definition init_conf_def:
                         <| inline_size_limit := 3; exp_cut := 200 |>;
        word_to_word_conf :=
         (arm8_config$arm8_backend_config.word_to_word_conf with
-           reg_alg := 4) |>
+           reg_alg := 0) |>
 End
 
 val init_conf_eq =
