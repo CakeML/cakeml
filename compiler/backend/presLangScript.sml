@@ -1510,6 +1510,15 @@ Definition filter_funs_def:
     else filter_funs fs xs
 End
 
+(* closLang metadata has no names: the names come from clos_to_bvl *)
+Definition filter_clos_funs_def:
+  filter_clos_funs fs names [] = [] ∧
+  filter_clos_funs fs names ((n,a,e,md)::xs) =
+    if NULL fs ∨ any_substring fs (lookup_any n names «»)
+    then (n,a,e,md) :: filter_clos_funs fs names xs
+    else filter_clos_funs fs names xs
+End
+
 Definition filter_stack_funs_def:
   filter_stack_funs fs [] = [] ∧
   filter_stack_funs fs ((n,e,md)::xs) =
@@ -1554,7 +1563,8 @@ Definition clos_to_strs_def:
                             (if NULL fs then decs else []))
              (map_to_append (str_tree_to_strs «\n\n» o
                              display_to_str_tree o
-                             clos_fun_to_display names) (filter_funs fs funs))
+                             clos_fun_to_display names)
+                            (filter_clos_funs fs names funs))
 End
 
 Definition bvl_to_strs_def:

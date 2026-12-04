@@ -27,11 +27,8 @@ in
   val eval_cake_compile_arm8_with_conf =
       eval_cake_compile_with_conf arm8_arch_thms;
 
-  val eval_cake_compile_explore_arm8 =
-      eval_cake_compile_explore arm8_arch_thms;
-
-  val eval_cake_compile_explore_arm8_with_conf =
-      eval_cake_compile_explore_with_conf arm8_arch_thms;
+  val eval_cake_explore_arm8 =
+      eval_cake_explore arm8_arch_thms;
 
   val eval_cake_compile_arm8_general =
       eval_cake_compile_general arm8_arch_thms;

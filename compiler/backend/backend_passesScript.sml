@@ -538,12 +538,6 @@ Definition keep_pass_def:
      (NULL tc.explore_funs ∨ any_prog_has_funs p))
 End
 
-Definition pp_with_title_def:
-  pp_with_title pp (title,p) acc =
-    Append (List [«# »; title; «\n\n»]) $
-    Append (pp p) acc
-End
-
 (* pretty prints the intermediate forms selected by the tap_config *)
 Definition explore_pp_def:
   explore_pp tc [] = Nil ∧
