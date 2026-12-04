@@ -661,7 +661,7 @@ Definition any_pan_prog_pp_def:
     | Pan p => pan_to_strs p
     | Crep p => crep_to_strs p
     | Loop p ns => loop_to_strs ns p
-    | Cake p => backend_passes$any_prog_pp p
+    | Cake p => backend_passes$any_prog_pp [] p
 End
 
 Definition pan_compile_tap_def:

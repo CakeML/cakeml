@@ -497,16 +497,45 @@ Proof
 QED
 
 Definition any_prog_pp_def:
-  any_prog_pp p = case p of
+  any_prog_pp fs p = case p of
     | Source p => source_to_strs p
     | Flat p => flat_to_strs p
-    | Clos decs funs => clos_to_strs (decs,funs)
-    | Bvl p => bvl_to_strs p
-    | Bvi p => bvi_to_strs p
-    | Data p => data_to_strs p
-    | Word p => word_to_strs p
-    | Stack p => stack_to_strs p
-    | Lab p => lab_to_strs p
+    | Clos decs funs => clos_to_strs fs (decs,funs)
+    | Bvl p => bvl_to_strs fs p
+    | Bvi p => bvi_to_strs fs p
+    | Data p => data_to_strs fs p
+    | Word p => word_to_strs fs p
+    | Stack p => stack_to_strs fs p
+    | Lab p => lab_to_strs fs p
+End
+
+Definition any_prog_lang_def:
+  any_prog_lang p = case p of
+    | Source _ => «source»
+    | Flat _ => «flat»
+    | Clos _ _ => «clos»
+    | Bvl _ => «bvl»
+    | Bvi _ => «bvi»
+    | Data _ => «data»
+    | Word _ => «word»
+    | Stack _ => «stack»
+    | Lab _ => «lab»
+End
+
+(* intermediate forms that have functions with names *)
+Definition any_prog_has_funs_def:
+  any_prog_has_funs p = case p of
+    | Source _ => F
+    | Flat _ => F
+    | Clos _ funs => ¬NULL funs
+    | _ => T
+End
+
+Definition keep_pass_def:
+  keep_pass (tc:tap_config) title p =
+    ((NULL tc.explore_langs ∨ MEM (any_prog_lang p) tc.explore_langs) ∧
+     (NULL tc.explore_passes ∨ any_substring tc.explore_passes title) ∧
+     (NULL tc.explore_funs ∨ any_prog_has_funs p))
 End
 
 Definition pp_with_title_def:
@@ -515,11 +544,21 @@ Definition pp_with_title_def:
     Append (pp p) acc
 End
 
+(* pretty prints the intermediate forms selected by the tap_config *)
+Definition explore_pp_def:
+  explore_pp tc [] = Nil ∧
+  explore_pp tc ((title,p)::ps) =
+    if keep_pass tc title p then
+      Append (List [«# »; title; «\n\n»]) $
+      Append (any_prog_pp tc.explore_funs p) (explore_pp tc ps)
+    else explore_pp tc ps
+End
+
 Definition compile_tap_def:
   compile_tap asm_conf (c:config) p =
     if c.tap_conf.explore_flag then
       let (ps,out) = to_target_all asm_conf c p in
-        (out, FOLDR (pp_with_title any_prog_pp) Nil ps)
+        (out, explore_pp c.tap_conf ps)
     else (compile asm_conf c p, Nil)
 End
 
