@@ -54,16 +54,12 @@ QED
 Theorem ag32_machine_config_ok:
    is_ag32_machine_config mc ⇒ mc_conf_ok mc
 Proof
-  rw[lab_to_targetProofTheory.mc_conf_ok_def,is_ag32_machine_config_def]
-  >- EVAL_TAC
-  >- simp[ag32_encoder_correct]
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- metis_tac[asmPropsTheory.encoder_correct_def,
-       asmPropsTheory.target_ok_def,ag32_encoder_correct]
+  `enc_ok ag32_target.config`
+    by metis_tac[asmPropsTheory.encoder_correct_def,asmPropsTheory.target_ok_def,
+                 ag32_encoder_correct]
+  \\ rw[lab_to_targetProofTheory.mc_conf_ok_def,is_ag32_machine_config_def,
+        ag32_encoder_correct]
+  \\ EVAL_TAC
 QED
 
 Theorem ag32_init_ok:
@@ -86,31 +82,58 @@ Theorem ag32_compile_correct =
   |> CONV_RULE (ONCE_DEPTH_CONV(EVAL o (assert(same_const``heap_regs``o fst o strip_comb))))
   |> DISCH_ALL
 
-Theorem get_shmem_info_LENGTH:
-  ∀xs c l1 l2.
-    get_shmem_info xs c l1 l2 = (t1,t2) ∧ LENGTH l1 = LENGTH l2 ⇒
-    LENGTH t1 = LENGTH t2
+Theorem instrs_shmem_info_LENGTH[local]:
+  ∀xs pos acc pos1 acc1.
+    instrs_shmem_info xs pos acc = (pos1,acc1) ∧
+    LENGTH (FST acc) = LENGTH (SND acc) ⇒
+    LENGTH (FST acc1) = LENGTH (SND acc1)
 Proof
-  ho_match_mp_tac lab_to_targetTheory.get_shmem_info_ind \\ rw []
-  \\ gvs [lab_to_targetTheory.get_shmem_info_def]
+  ho_match_mp_tac lab_to_targetTheory.instrs_shmem_info_ind
+  \\ rw [lab_to_targetTheory.instrs_shmem_info_def] \\ gvs []
   \\ pairarg_tac \\ gvs []
+  \\ first_x_assum drule \\ simp []
 QED
 
-Theorem IMP_EVERY_list_add_if_fresh[local]:
-  ∀xs x p. p x ∧ EVERY p xs ⇒ EVERY p (list_add_if_fresh x xs)
+Theorem blocks_shmem_info_LENGTH[local]:
+  ∀bs pos acc pos1 acc1.
+    blocks_shmem_info bs pos acc = (pos1,acc1) ∧
+    LENGTH (FST acc) = LENGTH (SND acc) ⇒
+    LENGTH (FST acc1) = LENGTH (SND acc1)
 Proof
-  Induct \\ gvs [lab_to_targetTheory.list_add_if_fresh_def] \\ rw []
+  ho_match_mp_tac lab_to_targetTheory.blocks_shmem_info_ind
+  \\ rw [lab_to_targetTheory.blocks_shmem_info_def] \\ gvs []
+  \\ pairarg_tac \\ gvs []
+  \\ drule_all instrs_shmem_info_LENGTH \\ strip_tac
+  \\ first_x_assum drule_all \\ simp []
+QED
+
+Theorem secs_shmem_info_LENGTH[local]:
+  ∀aprog pos acc.
+    LENGTH (FST acc) = LENGTH (SND acc) ⇒
+    LENGTH (FST (secs_shmem_info aprog pos acc)) =
+    LENGTH (SND (secs_shmem_info aprog pos acc))
+Proof
+  ho_match_mp_tac lab_to_targetTheory.secs_shmem_info_ind
+  \\ rw [lab_to_targetTheory.secs_shmem_info_def]
+  \\ pairarg_tac \\ gvs []
+  \\ drule_all blocks_shmem_info_LENGTH \\ simp []
+QED
+
+Theorem get_shmem_info_LENGTH:
+  get_shmem_info aprog pos = (t1,t2) ⇒ LENGTH t1 = LENGTH t2
+Proof
+  rw [lab_to_targetTheory.get_shmem_info_def] \\ pairarg_tac \\ gvs []
+  \\ qspecl_then [`aprog`,`pos`,`([],[])`] mp_tac secs_shmem_info_LENGTH
+  \\ simp []
 QED
 
 Theorem find_ffi_names_ExtCall:
-  ∀xs. EVERY (λx. ∃i. ExtCall i = x) (find_ffi_names xs)
+  ∀xs. EVERY (λx. ∃i. ExtCall i = x) (find_ffi_names xs [])
 Proof
-  ho_match_mp_tac lab_to_targetTheory.find_ffi_names_ind
-  \\ rpt strip_tac
-  \\ asm_rewrite_tac [lab_to_targetTheory.find_ffi_names_def,EVERY_DEF]
-  \\ Cases_on ‘x’ \\ gvs []
-  \\ Cases_on ‘a’ \\ gvs []
-  \\ irule IMP_EVERY_list_add_if_fresh \\ gvs []
+  gen_tac
+  \\ qspecl_then [`xs`,`[]`,`find_ffi_names xs []`] mp_tac
+       lab_to_targetProofTheory.find_ffi_names_EVERY
+  \\ simp [] \\ match_mp_tac EVERY_MONOTONIC \\ metis_tac []
 QED
 
 Theorem MAP_ExtCall_ffinames:
@@ -136,7 +159,7 @@ Proof
   \\ gvs [oneline backendTheory.attach_bitmaps_def, AllCaseEqs()]
   \\ strip_tac \\ gvs []
   \\ gvs [lab_to_targetTheory.compile_def]
-  \\ gvs [lab_to_targetTheory.compile_lab_def]
+  \\ gvs [lab_to_targetTheory.compile_lab_def,lab_to_targetTheory.assemble_def]
   \\ rpt (pairarg_tac \\ gvs [])
   \\ gvs [AllCaseEqs()]
   \\ rpt (pairarg_tac \\ gvs [])

@@ -301,7 +301,7 @@ End
   +-------------------+  about 23MB left for these
   | * CakeML code     |
   +-------------------+
-  | * FFI call jumps  |  <= 176 ((9 + 2) * 16) bytes
+  | * FFI call jumps  |  <= 208 ((9 + 4) * 16) bytes
   +-------------------+
   | CakeML stack/heap |  heap_size bytes (~100Mb)
   +-------------------+  <- heap_start_offset
@@ -3581,9 +3581,22 @@ Definition halt_jump_ag32_code_def:
   halt_jump_ag32_code = [Encode (Jump (fAdd, 0w, Imm 0w)); 0w; 0w; 0w]
 End
 
+(* malloc always fails on ag32: return 0w in ptr_reg *)
+Definition malloc_jump_ag32_code_def:
+  malloc_jump_ag32_code =
+    [Encode (Normal (fSnd, 1w, Imm 0w, Imm 0w));
+     Encode (Jump (fSnd, 0w, Reg 0w)); 0w; 0w]
+End
+
+Definition free_jump_ag32_code_def:
+  free_jump_ag32_code = [Encode (Jump (fSnd, 0w, Reg 0w)); 0w; 0w; 0w]
+End
+
 Definition ag32_ffi_jumps_def:
   ag32_ffi_jumps ffi_names =
-    FLAT (MAP (mk_jump_ag32_code ffi_names) (REVERSE ffi_names)) ++ install_jump_ag32_code ++ halt_jump_ag32_code
+    FLAT (MAP (mk_jump_ag32_code ffi_names) (REVERSE ffi_names)) ++
+    free_jump_ag32_code ++ malloc_jump_ag32_code ++
+    install_jump_ag32_code ++ halt_jump_ag32_code
 End
 
 Theorem LENGTH_ag32_ffi_jumps =
@@ -3624,7 +3637,7 @@ Definition code_start_offset_def:
   code_start_offset num_ffis =
     ffi_jumps_offset +
     ffi_offset *
-    (2 (* halt and install *) + num_ffis)
+    (4 (* halt, install, malloc and free *) + num_ffis)
 End
 
 Definition startup_asm_code_def:

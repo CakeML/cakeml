@@ -11,125 +11,379 @@ Libs
 
 
 (*----------------------------------------------------------------*
-    Adjustments to lab_to_target
+    Adjustments to lab_to_target: the assembler for the asm instance,
+    with the encoders of asm_assembler taken from asm_conf
  *----------------------------------------------------------------*)
 
-Definition enc_line_def:
-  enc_line (c:asm_config) skip_len (Label n1 n2 n3) =
-    Label n1 n2 skip_len ∧
-  enc_line c skip_len (Asm a v0 v1) =
-    (let bs = c.encode (compile_shmem a) in Asm a bs (LENGTH bs)) ∧
-  enc_line c skip_len (LabAsm l v2 v3 v4) =
-    (let bs = c.encode (lab_inst 0 l) in LabAsm l 0 bs (LENGTH bs))
+(* recursive versions of EVERY instances, for the cv translator *)
+Definition asm_asms_ok_def:
+  asm_asms_ok (c:asm_config) [] = T ∧
+  asm_asms_ok c (a::as) = (asm_ok a c ∧ asm_asms_ok c as)
 End
 
-Definition enc_sec_def:
-  enc_sec (c:asm_config) skip_len (Section k xs md) =
-    Section k (MAP (enc_line c skip_len) xs) md
+Definition labs_defined_def:
+  labs_defined labs [] = T ∧
+  labs_defined labs (l::ls) = (lab_defined l labs ∧ labs_defined labs ls)
 End
 
-Definition enc_sec_list_def:
-  enc_sec_list (c:asm_config) xs =
-    let skip_len = LENGTH (c.encode (Inst Skip)) in
-      MAP (enc_sec c skip_len) xs
+Definition fresh_names_def:
+  fresh_names init_labs [] = T ∧
+  fresh_names init_labs (k::ks) =
+    (lookup k init_labs = NONE ∧ fresh_names init_labs ks)
 End
 
-Definition enc_lines_again_def:
-  (enc_lines_again labs ffis pos c [] (acc,ok) = (REVERSE acc,pos,ok:bool)) /\
-  (enc_lines_again labs ffis pos c ((Label k1 k2 l)::xs) (acc,ok) =
-     enc_lines_again labs ffis (pos+l) c xs ((Label k1 k2 l)::acc,ok)) /\
-  (enc_lines_again labs ffis pos c ((Asm x1 x2 l)::xs) (acc,ok) =
-     enc_lines_again labs ffis (pos+l) c xs ((Asm x1 x2 l) :: acc,ok)) /\
-  (enc_lines_again labs ffis pos c ((LabAsm a w bytes l)::xs) (acc,ok) =
-     let w1 = get_jump_offset a ffis labs pos in
-       if w = w1 then
-         enc_lines_again labs ffis (pos + l) c xs ((LabAsm a w bytes l)::acc,ok)
-       else
-         let bs = c.encode (lab_inst w1 a) in
-         let l1 = MAX (LENGTH bs) l in
-           enc_lines_again labs ffis (pos + l1) c xs
-                           ((LabAsm a w1 bs l1)::acc, ok /\ (l1 = l)))
+Theorem asm_asms_ok_thm[local]:
+  ∀as. EVERY (λa. asm_ok a c) as = asm_asms_ok c as
+Proof
+  Induct \\ simp [asm_asms_ok_def]
+QED
+
+Theorem labs_defined_thm[local]:
+  ∀ls. EVERY (λl. lab_defined l labs) ls = labs_defined labs ls
+Proof
+  Induct \\ simp [labs_defined_def]
+QED
+
+Theorem fresh_names_thm[local]:
+  ∀ks. EVERY (λk. lookup k init_labs = NONE) ks = fresh_names init_labs ks
+Proof
+  Induct \\ simp [fresh_names_def]
+QED
+
+Definition asm_enc_code_def:
+  asm_enc_code (c:asm_config) (Asms as) = enc_asms c as ∧
+  asm_enc_code c (IEnc i offs) = c.encode (Inst i) ∧
+  asm_enc_code c (CEnc ((cmp,r,ri):asm_cond) off) =
+    c.encode (JumpCmp cmp r ri off)
 End
 
-Definition enc_secs_again_def:
-  enc_secs_again pos labs ffis (c:asm_config) [] = ([],T) ∧
-  enc_secs_again pos labs ffis c (Section s lines md::rest) =
-    let (lines1,pos1,ok) = enc_lines_again labs ffis pos c lines ([],T);
-        (rest1,ok1) = enc_secs_again pos1 labs ffis c rest
-    in (Section s lines1 md::rest1,ok ∧ ok1)
+Definition asm_code_ok_def:
+  asm_code_ok (c:asm_config) (Asms as) = asm_asms_ok c as ∧
+  asm_code_ok c (IEnc i offs) = asm_ok (Inst i) c ∧
+  asm_code_ok c (CEnc ((cmp,r,ri):asm_cond) off) =
+    asm_ok (JumpCmp cmp r ri off) c
 End
 
-Theorem enc_line_eq[local]:
-  lab_to_target$enc_line c.encode skip_len l = enc_line c skip_len l
-Proof
-  Cases_on ‘l’ \\ gvs [enc_line_def,lab_to_targetTheory.enc_line_def]
-QED
+Definition asm_upd_bytes_def:
+  asm_upd_bytes c nop a1 a bs =
+    if a1 = a then bs else
+      let new = asm_enc_code c a1 in
+        if LENGTH new ≤ LENGTH bs then pad_nops nop (LENGTH bs) new else new
+End
 
-Theorem enc_sec_eq[local]:
-  lab_to_target$enc_sec c.encode skip_len l = enc_sec c skip_len l
-Proof
-  Induct_on ‘l’ \\ gvs [enc_sec_def,lab_to_targetTheory.enc_sec_def]
-  \\ Induct_on ‘l’ \\ gvs [enc_line_eq]
-QED
+Definition asm_upd_instrs_def:
+  asm_upd_instrs c nop ffis labs pos [] = ([], pos, F) ∧
+  asm_upd_instrs c nop ffis labs pos ((i,a,bs)::xs) =
+    let a1 = instr_code c ffis labs pos (LENGTH bs) [] i in
+    let bs1 = asm_upd_bytes c nop a1 a bs in
+    let (xs1,pos1,ch1) =
+      asm_upd_instrs c nop ffis labs (pos + LENGTH bs1) xs in
+      ((i,a1,bs1)::xs1, pos1, ch1 ∨ LENGTH bs1 ≠ LENGTH bs)
+End
 
-Theorem enc_sec_list_eq[local]:
-  lab_to_target$enc_sec_list c.encode l = enc_sec_list c l
-Proof
-  Induct_on ‘l’
-  \\ gvs [enc_sec_list_def,lab_to_targetTheory.enc_sec_list_def,enc_sec_eq]
-QED
+Definition asm_upd_blocks_def:
+  asm_upd_blocks c nop ffis labs pos [] = ([], pos, F) ∧
+  asm_upd_blocks c nop ffis labs pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
+    let (xs1,pos1,ch1) = asm_upd_instrs c nop ffis labs pos xs in
+    let ta1 = term_code labs pos1 t in
+    let tb1 = asm_upd_bytes c nop ta1 ta tb in
+    let (bs1,pos2,ch2) =
+      asm_upd_blocks c nop ffis labs (pos1 + LENGTH tb1 + LENGTH (FLAT pl))
+        bs in
+      (ABlock lo xs1 (t,ta1,tb1,pl) :: bs1, pos2,
+       ch1 ∨ ch2 ∨ LENGTH tb1 ≠ LENGTH tb)
+End
 
-Theorem enc_lines_again_eq[local]:
-  ∀xs pos acc ok.
-    lab_to_target$enc_lines_again labs ffis pos c.encode xs (acc,ok) =
-    enc_lines_again labs ffis pos c xs (acc,ok)
-Proof
-  Induct \\ gvs [enc_lines_again_def,lab_to_targetTheory.enc_lines_again_def]
-  \\ Cases \\ gvs [enc_lines_again_def,lab_to_targetTheory.enc_lines_again_def]
-QED
+Definition asm_upd_secs_def:
+  asm_upd_secs c nop ffis labs pos [] = ([], F) ∧
+  asm_upd_secs c nop ffis labs pos (ASec k pad bs md :: rest) =
+    let pad1 = sec_pad nop pos in
+    let (bs1,pos1,ch1) =
+      asm_upd_blocks c nop ffis labs (pos + LENGTH pad1) bs in
+    let (rest1,ch2) = asm_upd_secs c nop ffis labs pos1 rest in
+      (ASec k pad1 bs1 md :: rest1, ch1 ∨ ch2 ∨ LENGTH pad1 ≠ LENGTH pad)
+End
 
-Theorem enc_secs_again_eq[local]:
-  ∀xs pos labs ffis.
-    lab_to_target$enc_secs_again pos labs ffis c.encode xs =
-    enc_secs_again pos labs ffis c xs
-Proof
-  Induct \\ gvs [enc_secs_again_def,lab_to_targetTheory.enc_secs_again_def]
-  \\ Cases \\ gvs [enc_secs_again_def,lab_to_targetTheory.enc_secs_again_def]
-  \\ gvs [enc_lines_again_eq]
-QED
+Definition asm_remove_labels_loop_def:
+  asm_remove_labels_loop clock c nop ffis pos init_labs aprog =
+    let labs = compute_labels pos aprog init_labs in
+    let (aprog1,changed) = asm_upd_secs c nop ffis labs pos aprog in
+      if ¬changed then SOME (aprog1, labs)
+      else if clock = 0:num then NONE
+      else asm_remove_labels_loop (clock - 1) c nop ffis pos init_labs aprog1
+End
 
-Theorem remove_labels_def =
-  lab_to_targetTheory.remove_labels_def |> REWRITE_RULE [enc_sec_list_eq];
+(* the asm instance has no literals *)
+Definition asm_code_lits_ok_def:
+  asm_code_lits_ok a = NULL (icode_offs a)
+End
 
-Theorem remove_labels_loop_def =
-  lab_to_targetTheory.remove_labels_loop_def |> REWRITE_RULE [enc_secs_again_eq]
+Definition asm_instrs_ok_def:
+  asm_instrs_ok c ffis labs pos [] = (pos, T) ∧
+  asm_instrs_ok c ffis labs pos ((i,a,bs)::xs) =
+    let ok = (instr_code c ffis labs pos (LENGTH bs) (icode_offs a) i = a ∧
+              asm_code_ok c a ∧ asm_code_lits_ok a ∧
+              labs_defined labs (instr_lab i)) in
+    let (pos1,ok1) = asm_instrs_ok c ffis labs (pos + LENGTH bs) xs in
+      (pos1, ok ∧ ok1)
+End
 
-Definition compile_lab_def:
-  compile_lab asm_conf c sec_list =
-    let current_ffis = find_ffi_names sec_list in
+Definition asm_blocks_ok_def:
+  asm_blocks_ok c ffis labs pos [] = (pos, T) ∧
+  asm_blocks_ok c ffis labs pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
+    let (pos1,ok1) = asm_instrs_ok c ffis labs pos xs in
+    let ok2 = (term_code labs pos1 t = ta ∧
+               asm_code_ok c ta ∧
+               labs_defined labs (term_lab t) ∧
+               pool_ok c t pl) in
+    let (pos2,ok3) =
+      asm_blocks_ok c ffis labs (pos1 + LENGTH tb + LENGTH (FLAT pl)) bs in
+      (pos2, ok1 ∧ ok2 ∧ ok3)
+End
+
+Definition asm_secs_ok_def:
+  asm_secs_ok c ffis labs pos [] = T ∧
+  asm_secs_ok c ffis labs pos (ASec k pad bs md :: rest) =
+    let (pos1,ok) = asm_blocks_ok c ffis labs (pos + LENGTH pad) bs in
+      ok ∧ EVEN (lab_pos (Lab k 0) labs) ∧
+      ALL_DISTINCT (block_labels bs) ∧
+      asm_secs_ok c ffis labs pos1 rest
+End
+
+Definition asm_check_aprog_def:
+  asm_check_aprog c ffis pos init_labs labs aprog ⇔
+    let names = MAP asec_num aprog in
+      compute_labels pos aprog init_labs = labs ∧
+      asm_secs_ok c ffis labs pos aprog ∧
+      first_sec_ok labs pos aprog ∧
+      ALL_DISTINCT names ∧
+      fresh_names init_labs names
+End
+
+(* without literals, every pool is empty *)
+Definition asm_init_blocks_def:
+  asm_init_blocks [] = [] ∧
+  asm_init_blocks (Block lo xs t :: bs) =
+    ABlock lo (init_instrs xs) (t,Asms [],[],[]) :: asm_init_blocks bs
+End
+
+Definition asm_init_sec_def:
+  asm_init_sec (Section k bs md) = ASec k [] (asm_init_blocks bs) md
+End
+
+Definition asm_remove_labels_def:
+  asm_remove_labels init_clock (c:asm_config) pos init_labs ffis
+                    (prog:labLang$prog) =
+    let nop = c.encode (Inst Skip) in
+    case asm_remove_labels_loop init_clock c nop ffis pos init_labs
+           (MAP asm_init_sec prog) of
+    | NONE => NONE
+    | SOME (aprog,labs) =>
+        if asm_check_aprog c ffis pos init_labs labs aprog then
+          SOME (aprog, labs)
+        else NONE
+End
+
+Definition lab_to_target_def:
+  lab_to_target asm_conf c (prog:labLang$prog) =
+    let current_ffis = find_ffi_names prog [] in
     let (ffis,ffis_ok) =
         (case c.ffi_names of
          | SOME ffis => (ffis, list_subset current_ffis ffis)
          | _ => (current_ffis,T))
     in
     if ffis_ok then
-      case remove_labels c.init_clock asm_conf c.pos c.labels ffis sec_list of
-      | SOME (sec_list,l1) =>
-          let bytes = prog_to_bytes sec_list in
-          let (new_ffis,shmem_infos) = get_shmem_info sec_list c.pos [] [] in
+      case asm_remove_labels c.init_clock asm_conf c.pos c.labels ffis prog of
+      | SOME (aprog,labs) =>
+          let nop = asm_conf.encode (Inst Skip) in
+          let bytes = append (if EVEN (prog_length aprog) then prog_bytes aprog
+                              else Append (prog_bytes aprog) (List nop)) in
+          if ¬EVEN (LENGTH bytes) then NONE else
+          let (new_ffis,shmem_infos) = get_shmem_info aprog c.pos in
           SOME (bytes,
-                c with <| labels := l1;
+                c with <| labels := entry_labels labs;
                           pos := LENGTH bytes + c.pos;
-                          sec_pos_len := get_symbols c.pos sec_list;
-                          ffi_names := SOME (ffis ++ new_ffis) ;
+                          sec_pos_len := get_symbols c.pos aprog;
+                          ffi_names := SOME (ffis ++ new_ffis);
                           shmem_extra := shmem_infos |>)
       | NONE => NONE
     else NONE
 End
 
-Definition lab_to_target_def:
-  lab_to_target asm_conf c sec_list = compile_lab asm_conf c (filter_skip sec_list)
-End
+Theorem asm_enc_code_eq[local]:
+  ∀a. enc_code c (asm_assembler c) a = asm_enc_code c a
+Proof
+  Cases
+  >- simp [enc_code_def,asm_enc_code_def]
+  >- simp [enc_code_def,asm_enc_code_def,asm_assembler_def]
+  \\ rename1 ‘CEnc j off’ \\ PairCases_on ‘j’
+  \\ simp [enc_code_def,asm_enc_code_def,asm_assembler_def]
+QED
+
+Theorem asm_code_ok_eq[local]:
+  ∀a. code_ok c (asm_assembler c) a = asm_code_ok c a
+Proof
+  Cases
+  >- simp [code_ok_def,asm_code_ok_def,asm_asms_ok_thm]
+  >- simp [code_ok_def,asm_code_ok_def,asm_assembler_def]
+  \\ rename1 ‘CEnc j off’ \\ PairCases_on ‘j’
+  \\ simp [code_ok_def,asm_code_ok_def,asm_assembler_def]
+QED
+
+Theorem asm_code_lits_ok_eq[local]:
+  ∀a. code_lits_ok (asm_assembler c) lits pos a = asm_code_lits_ok a
+Proof
+  Cases \\ simp [code_lits_ok_def,asm_code_lits_ok_def,icode_offs_def,
+                 asm_assembler_def]
+  \\ rename1 ‘lits_at _ _ offs’ \\ Cases_on ‘offs’ \\ simp [lits_at_def]
+QED
+
+Theorem asm_lit_offsets[local]:
+  lit_offsets (asm_assembler c) pos lps i = ([],lps)
+Proof
+  Cases_on ‘i’ \\ simp [lit_offsets_def,asm_assembler_def]
+QED
+
+Theorem asm_upd_bytes_eq[local]:
+  upd_bytes c (asm_assembler c) nop a1 a bs = asm_upd_bytes c nop a1 a bs
+Proof
+  simp [upd_bytes_def,asm_upd_bytes_def,asm_enc_code_eq]
+QED
+
+Theorem asm_upd_instrs_eq[local]:
+  ∀xs pos.
+    upd_instrs c (asm_assembler c) nop ffis labs lps pos xs =
+    (λ(xs1,pos1,ch). (xs1,lps,pos1,ch))
+      (asm_upd_instrs c nop ffis labs pos xs)
+Proof
+  Induct \\ simp [upd_instrs_def,asm_upd_instrs_def]
+  \\ PairCases
+  \\ simp [upd_instrs_def,asm_upd_instrs_def,asm_upd_bytes_eq,
+           asm_lit_offsets]
+  \\ gen_tac \\ qmatch_goalsub_abbrev_tac ‘asm_upd_instrs _ _ _ _ p1 xs’
+  \\ ‘∃a b d. asm_upd_instrs c nop ffis labs p1 xs = (a,b,d)’
+       by metis_tac [pairTheory.PAIR]
+  \\ simp []
+QED
+
+Theorem asm_upd_blocks_eq[local]:
+  ∀bs pos lps.
+    upd_blocks c (asm_assembler c) nop ffis labs lps pos bs =
+    (λ(bs1,pos1,ch). (bs1,lps,pos1,ch))
+      (asm_upd_blocks c nop ffis labs pos bs)
+Proof
+  Induct \\ simp [upd_blocks_def,asm_upd_blocks_def]
+  \\ Cases \\ rename1 ‘ABlock lo xs tt’ \\ PairCases_on ‘tt’
+  \\ simp [upd_blocks_def,asm_upd_blocks_def,asm_upd_bytes_eq,
+           asm_upd_instrs_eq]
+  \\ rpt gen_tac
+  \\ ‘∃a b d. asm_upd_instrs c nop ffis labs pos xs = (a,b,d)’
+       by metis_tac [pairTheory.PAIR]
+  \\ simp []
+  \\ qmatch_goalsub_abbrev_tac ‘asm_upd_blocks _ _ _ _ p1 bs’
+  \\ ‘∃e f g. asm_upd_blocks c nop ffis labs p1 bs = (e,f,g)’
+       by metis_tac [pairTheory.PAIR]
+  \\ simp []
+QED
+
+Theorem asm_upd_secs_eq[local]:
+  ∀ss pos lps.
+    upd_secs c (asm_assembler c) nop ffis labs lps pos ss =
+    asm_upd_secs c nop ffis labs pos ss
+Proof
+  Induct \\ simp [upd_secs_def,asm_upd_secs_def]
+  \\ Cases \\ simp [upd_secs_def,asm_upd_secs_def,asm_upd_blocks_eq]
+  \\ rpt gen_tac
+  \\ qmatch_goalsub_abbrev_tac ‘asm_upd_blocks _ _ _ _ p1 l0’
+  \\ ‘∃a b d. asm_upd_blocks c nop ffis labs p1 l0 = (a,b,d)’
+       by metis_tac [pairTheory.PAIR]
+  \\ simp []
+QED
+
+Theorem asm_remove_labels_loop_eq[local]:
+  ∀clock aprog.
+    remove_labels_loop clock c (asm_assembler c) nop ffis pos init_labs aprog =
+    asm_remove_labels_loop clock c nop ffis pos init_labs aprog
+Proof
+  Induct
+  \\ ONCE_REWRITE_TAC [remove_labels_loop_def,asm_remove_labels_loop_def]
+  \\ simp [asm_upd_secs_eq]
+QED
+
+Theorem asm_instrs_ok_eq[local]:
+  ∀xs pos.
+    instrs_ok c (asm_assembler c) ffis labs lits pos xs =
+    asm_instrs_ok c ffis labs pos xs
+Proof
+  Induct \\ simp [instrs_ok_def,asm_instrs_ok_def]
+  \\ PairCases
+  \\ simp [instrs_ok_def,asm_instrs_ok_def,asm_code_ok_eq,
+           asm_code_lits_ok_eq,labs_defined_thm]
+QED
+
+Theorem asm_blocks_ok_eq[local]:
+  ∀bs pos.
+    blocks_ok c (asm_assembler c) ffis labs lits pos bs =
+    asm_blocks_ok c ffis labs pos bs
+Proof
+  Induct \\ simp [blocks_ok_def,asm_blocks_ok_def]
+  \\ Cases \\ rename1 ‘ABlock lo xs tt’ \\ PairCases_on ‘tt’
+  \\ simp [blocks_ok_def,asm_blocks_ok_def,asm_code_ok_eq,asm_instrs_ok_eq,
+           labs_defined_thm]
+QED
+
+Theorem asm_secs_ok_eq[local]:
+  ∀ss pos.
+    secs_ok c (asm_assembler c) ffis labs lits pos ss =
+    asm_secs_ok c ffis labs pos ss
+Proof
+  Induct \\ simp [secs_ok_def,asm_secs_ok_def]
+  \\ Cases \\ simp [secs_ok_def,asm_secs_ok_def,asm_blocks_ok_eq]
+QED
+
+Theorem asm_instrs_lits[local]:
+  ∀xs. instrs_lits (asm_assembler c) xs = []
+Proof
+  Induct \\ simp [instrs_lits_def]
+  \\ Cases \\ simp [instrs_lits_def,asm_assembler_def]
+QED
+
+Theorem asm_init_sec_eq[local]:
+  init_sec (asm_assembler c) = asm_init_sec
+Proof
+  simp [FUN_EQ_THM] \\ Cases
+  \\ simp [init_sec_def,asm_init_sec_def]
+  \\ rename1 ‘init_blocks _ _ bs’
+  \\ Induct_on ‘bs’ \\ simp [init_blocks_def,asm_init_blocks_def]
+  \\ Cases \\ simp [init_blocks_def,asm_init_blocks_def,asm_instrs_lits]
+  \\ rw []
+QED
+
+(* remove_labels for the asm instance, with the asm-specific
+   initialisation and check; used by the bootstrap translation *)
+Theorem remove_labels_asm:
+  remove_labels init_clock c (asm_assembler c) pos init_labs ffis prog =
+    let nop = c.encode (Inst Skip) in
+    case remove_labels_loop init_clock c (asm_assembler c) nop ffis pos
+           init_labs (MAP asm_init_sec prog) of
+    | NONE => NONE
+    | SOME (aprog,labs) =>
+        if asm_check_aprog c ffis pos init_labs labs aprog then
+          SOME (aprog, labs)
+        else NONE
+Proof
+  simp [remove_labels_def,check_aprog_def,asm_check_aprog_def,
+        asm_secs_ok_eq,fresh_names_thm,asm_init_sec_eq]
+QED
+
+Theorem lab_to_target_eq[local]:
+  lab_to_target$compile asm_conf c prog = lab_to_target asm_conf c prog
+Proof
+  simp [lab_to_targetTheory.compile_def,compile_lab_def,assemble_def,
+        lab_to_target_def,remove_labels_def,asm_remove_labels_def,
+        check_aprog_def,asm_check_aprog_def,asm_remove_labels_loop_eq,
+        asm_secs_ok_eq,fresh_names_thm,asm_init_sec_eq]
+QED
 
 Definition attach_bitmaps_def:
   attach_bitmaps (c:config) (data:num list) (SOME (code_bytes:word8 list,c')) =
@@ -246,14 +500,8 @@ Theorem from_lab_thm[local]:
     LENGTH c1.lab_conf.shmem_extra = shmem_len ∧
     conf_str = encode_backend_config c1
 Proof
-  gvs [from_lab_def,backendTheory.from_lab_def]
+  gvs [from_lab_def,backendTheory.from_lab_def,lab_to_target_eq]
   \\ gvs [attach_bitmaps_def |> DefnBase.one_line_ify NONE, AllCaseEqs()] \\ rw []
-  \\ gvs [compile_lab_def,lab_to_target_def,
-          lab_to_targetTheory.compile_def,lab_to_targetTheory.compile_lab_def]
-  \\ rpt (pairarg_tac \\ gvs [])
-  \\ pop_assum kall_tac
-  \\ gvs [AllCaseEqs()]
-  \\ rpt (pairarg_tac \\ gvs [])
   \\ gvs [backendTheory.attach_bitmaps_def]
 QED
 
@@ -398,15 +646,13 @@ Definition to_lab_all_def:
     let ps = ps ++ [(«after stack_names»,Stack prog)] in
     let p = MAP prog_to_section prog in
     let ps = ps ++ [(«after stack_to_lab»,Lab p)] in
-      ((ps: (mlstring # any_prog) list),bm:num list,c,p)
+      ((ps: (mlstring # any_prog) list),bm:num list,c,p:labLang$prog)
 End
 
 Definition compile_cake_explore_def:
   compile_cake_explore (asm_conf :asm_config) (c :config) p =
     let (ps:(mlstring # any_prog) list,bm:num list,c,p) =
         to_lab_all asm_conf c p in
-    let p = filter_skip p in
-    let ps = ps ++ [(«after filter_skip»,Lab p)] in
       concat (append (FOLDR (pp_with_title any_prog_pp) Nil ps))
 End
 

@@ -7,7 +7,7 @@ Libs
 Ancestors
   wordSem
   stack_remove stackLang stackSem stackProps set_sep
-  semanticsProps
+  semanticsProps mallocSem
 
 val _ = temp_delsimps ["NORMEQ_CONV"]
 val _ = diminish_srw_ss ["ABBREV"]
@@ -173,6 +173,11 @@ Definition state_rel_def:
     s2.fp_regs = s1.fp_regs /\
     s2.code_buffer = s1.code_buffer /\
     s2.sh_mdomain = s1.sh_mdomain ∧
+    s2.malloc_arena = s1.malloc_arena ∧
+    s2.malloc_oracle = s1.malloc_oracle ∧
+    s2.malloc_state = s1.malloc_state ∧
+    malloc_domain s1.malloc_state ⊆ s1.mdomain ∧
+    malloc_inv s2.malloc_arena s2.mdomain s2.malloc_state ∧
     s1.compile = (λc p. s2.compile c (MAP (prog_comp aw jump off k) p)) /\
     (* s2.data_buffer = empty_buffer /\ *)
     s2.compile_oracle = (λn. (I ## MAP (prog_comp aw jump off k) ## I (*K []*)) (s1.compile_oracle n)) /\
@@ -719,6 +724,7 @@ Proof
   \\ fs[state_rel_def]
   \\ conj_tac >- metis_tac[]
   \\ conj_tac >- metis_tac[]
+  \\ conj_tac >- metis_tac[]
   \\ every_case_tac \\ full_simp_tac(srw_ss())[]
   \\ full_simp_tac(srw_ss())[GSYM STAR_ASSOC]
   \\ match_mp_tac memory_write
@@ -910,6 +916,7 @@ Theorem state_rel_stack_store:
 Proof
   simp[state_rel_def]
   \\ strip_tac
+  \\ conj_tac >- metis_tac[]
   \\ conj_tac >- metis_tac[]
   \\ conj_tac >- metis_tac[]
   \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
@@ -1501,6 +1508,50 @@ Proof
   \\ metis_tac []
 QED
 
+Theorem memory_malloc_lemma[local]:
+  (memory m1 d1 * p) (fun2set (m,d)) /\ DISJOINT s d ==>
+  (memory (λx. if x ∈ s then f x else m1 x) (d1 ∪ s) * p)
+    (fun2set ((λx. if x ∈ s then f x else m x), d ∪ s))
+Proof
+  simp [STAR_def,set_sepTheory.SPLIT_EQ,memory_def]
+  \\ fs [fun2set_def,SUBSET_DEF,PULL_EXISTS,IN_DISJOINT] \\ strip_tac
+  \\ conj_tac >- (rw [] \\ metis_tac [])
+  \\ qpat_x_assum `p _` mp_tac
+  \\ match_mp_tac (METIS_PROVE [] ``(x=y)==>x==>y``) \\ AP_TERM_TAC
+  \\ rw [EXTENSION] \\ PairCases_on `x`
+  \\ Cases_on `x0 ∈ s` \\ fs [] \\ metis_tac []
+QED
+
+Theorem memory_free_lemma[local]:
+  (memory m1 d1 * p) (fun2set (m,d)) /\ s SUBSET d1 ==>
+  (memory m1 (d1 DIFF s) * p) (fun2set (m, d DIFF s))
+Proof
+  simp [STAR_def,set_sepTheory.SPLIT_EQ,memory_def]
+  \\ fs [fun2set_def,SUBSET_DEF,PULL_EXISTS] \\ strip_tac
+  \\ qpat_x_assum `p _` mp_tac
+  \\ match_mp_tac (METIS_PROVE [] ``(x=y)==>x==>y``) \\ AP_TERM_TAC
+  \\ rw [EXTENSION] \\ PairCases_on `x`
+  \\ Cases_on `x0 ∈ s` \\ fs [] \\ metis_tac []
+QED
+
+Theorem state_rel_malloc_inv[local]:
+  state_rel aw jump off k s t ⇒
+  t.malloc_arena = s.malloc_arena ∧ t.malloc_state = s.malloc_state ∧
+  t.malloc_oracle = s.malloc_oracle ∧ t.ffi_save_regs = s.ffi_save_regs ∧
+  malloc_inv s.malloc_arena s.mdomain s.malloc_state ∧
+  malloc_inv s.malloc_arena t.mdomain s.malloc_state
+Proof
+  simp [state_rel_def] \\ strip_tac \\ fs []
+  \\ `malloc_inv s.malloc_arena t.mdomain s.malloc_state` by metis_tac []
+  \\ fs []
+  \\ irule malloc_inv_SUBSET \\ fs []
+  \\ qexists_tac `t.mdomain` \\ fs []
+  \\ qpat_x_assum `option_CASE _ _ _` mp_tac
+  \\ TOP_CASE_TAC \\ fs [] \\ TOP_CASE_TAC \\ fs []
+  \\ rw [] \\ fs [GSYM STAR_ASSOC]
+  \\ drule memory_fun2set_SUBSET \\ fs []
+QED
+
 Theorem state_rel_lookup_code[local]:
   state_rel aw jump off k s t /\ lookup dest s.code = SOME (prog,md) ==>
   lookup dest t.code = SOME (comp aw jump off k prog,md) /\ reg_bound prog k
@@ -1962,7 +2013,7 @@ Proof
     \\ simp[] \\ ntac 2 strip_tac
     \\ qexists_tac`ck' + ck2` \\  simp[] )
   THEN1 ( (* Install *)
-    rw[comp_def]
+     rw[comp_def]
     \\ fs[evaluate_def]
     \\ fs[reg_bound_def]
     \\ imp_res_tac state_rel_get_var
@@ -1984,6 +2035,7 @@ Proof
     \\ qexists_tac`0`
     \\ simp[prog_comp_eta,shift_seq_def]
     \\ fs[state_rel_def]
+    \\ conj_tac >- metis_tac[]
     \\ conj_tac >- (
       simp[FUN_EQ_THM,prog_comp_eta] )
     \\ conj_tac >- metis_tac[]
@@ -2090,6 +2142,7 @@ Proof
         simp[WORD_LEFT_ADD_DISTRIB] ) \\
       rveq \\ SEP_R_TAC )
     \\ conj_tac >- metis_tac[]
+    \\ conj_tac >- metis_tac[]
     \\ fs[word_list_APPEND,word_list_def]
     \\ Cases_on`s.data_buffer.space_left` \\ fs[word_list_exists_thm] \\
     fs[SEP_CLAUSES,SEP_EXISTS_THM] \\
@@ -2119,6 +2172,46 @@ Proof
     \\ match_mp_tac write_bytearray_lemma \\ full_simp_tac(srw_ss())[]
     \\ imp_res_tac read_bytearray_LENGTH \\ full_simp_tac(srw_ss())[]
     \\ imp_res_tac call_FFI_LENGTH \\ full_simp_tac(srw_ss())[])
+  THEN1 (* Malloc *)
+   (simp [Once comp_def]
+    \\ qexists_tac`0`
+    \\ fs [reg_bound_def,evaluate_def]
+    \\ imp_res_tac state_rel_get_var \\ fs []
+    \\ gvs [AllCaseEqs()]
+    \\ pairarg_tac \\ fs []
+    \\ drule state_rel_malloc_inv \\ strip_tac
+    \\ `malloc_ok s.malloc_arena t1.mdomain a (w2n sz) ⇔
+        malloc_ok s.malloc_arena s.mdomain a (w2n sz)` by metis_tac [malloc_ok_inv_eq]
+    \\ Cases_on `malloc_ok s.malloc_arena s.mdomain a (w2n sz)` \\ gvs []
+    \\ qpat_x_assum `state_rel _ _ _ _ _ _` mp_tac
+    \\ simp [state_rel_def,FLOOKUP_UPDATE,FLOOKUP_DRESTRICT]
+    \\ strip_tac
+    \\ imp_res_tac malloc_inv_malloc \\ imp_res_tac malloc_inv_domain_SUBSET \\ fs []
+    \\ qpat_x_assum `option_CASE _ _ _` mp_tac
+    \\ TOP_CASE_TAC \\ fs []
+    \\ TOP_CASE_TAC \\ fs []
+    \\ rw [] \\ fs [GSYM STAR_ASSOC]
+    \\ ho_match_mp_tac memory_malloc_lemma \\ fs [malloc_ok_def]
+    \\ CONV_TAC (DEPTH_CONV ETA_CONV) \\ fs [])
+  THEN1 (* Free *)
+   (simp [Once comp_def]
+    \\ qexists_tac`0`
+    \\ fs [reg_bound_def,evaluate_def]
+    \\ imp_res_tac state_rel_get_var \\ fs []
+    \\ gvs [AllCaseEqs()]
+    \\ drule state_rel_malloc_inv \\ strip_tac
+    \\ imp_res_tac some_malloc_state \\ gvs []
+    \\ qpat_x_assum `state_rel _ _ _ _ _ _` mp_tac
+    \\ simp [state_rel_def,FLOOKUP_UPDATE,FLOOKUP_DRESTRICT]
+    \\ strip_tac
+    \\ imp_res_tac malloc_inv_free \\ imp_res_tac malloc_inv_domain_SUBSET \\ fs []
+    \\ qpat_x_assum `option_CASE _ _ _` mp_tac
+    \\ TOP_CASE_TAC \\ fs []
+    \\ TOP_CASE_TAC \\ fs []
+    \\ rw [] \\ fs [GSYM STAR_ASSOC]
+    \\ irule memory_free_lemma \\ fs []
+    \\ fs [malloc_inv_def,SUBSET_DEF,EXTENSION,IN_malloc_domain]
+    \\ metis_tac [])
   THEN1 (* LocValue *)
    (full_simp_tac(srw_ss())[evaluate_def,Once comp_def] \\ srw_tac[][]
     \\ last_x_assum mp_tac \\ IF_CASES_TAC \\ rw[] \\ rw[]
@@ -2438,6 +2531,7 @@ Proof
     \\ full_simp_tac(srw_ss())[good_dimindex_def,word_shift_def,FLOOKUP_UPDATE]
     \\ full_simp_tac(srw_ss())[mem_load_def] \\ full_simp_tac(srw_ss())[GSYM mem_load_def] \\ full_simp_tac(srw_ss())[GSYM set_var_def])
 QED
+
 
 Theorem compile_semantics:
    state_rel aw jump off k s1 s2 /\ semantics start s1 <> Fail ==>
@@ -2988,6 +3082,7 @@ Definition init_code_pre_def:
       8 <= k /\ 1 ∈ domain s.code /\
       {k; k + 1; k + 2} SUBSET s.ffi_save_regs /\
       ~s.use_stack /\ ~s.use_store /\ ~s.use_alloc /\
+      s.malloc_state = {} /\ DISJOINT s.mdomain s.malloc_arena /\
       FLOOKUP s.regs 2 = SOME (Word (ptr2:'a word)) /\
       FLOOKUP s.regs 3 = SOME (Word ptr3) /\
       FLOOKUP s.regs 4 = SOME (Word ptr4) /\
@@ -4190,6 +4285,7 @@ End
 Definition propagate_these_def:
   propagate_these s (bitmaps:'a word list) data_sp ⇔
   good_dimindex(:'a) /\
+  s.malloc_state = {} /\ DISJOINT s.mdomain s.malloc_arena /\
   ∃ptr2 ptr3 ptr4 bitmap_ptr.
        FLOOKUP s.regs 2 = SOME (Word ptr2) ∧
        FLOOKUP s.regs 3 = SOME (Word ptr3) ∧

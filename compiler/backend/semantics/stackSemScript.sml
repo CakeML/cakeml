@@ -4,7 +4,7 @@
 Theory stackSem
 Ancestors
   wordSem
-  stackLang
+  stackLang mallocSem
   wordSem[qualified] (* for word_loc and word_cmp *)
 Libs
   preamble
@@ -105,6 +105,10 @@ Datatype:
      ; code    : (stackLang$prog # metadata) num_map
      ; ffi     : 'ffi ffi_state
      ; ffi_save_regs : num set
+     ; malloc_oracle : num -> 'a word # ('a word -> 'a word)
+                       (* address to allocate at, contents of new words *)
+     ; malloc_state : ('a word # num) set (* allocated address, size *)
+     ; malloc_arena : 'a word set (* Malloc only allocates in here *)
      ; be      : bool (* is big-endian *) |>
 End
 
@@ -973,6 +977,35 @@ Definition evaluate_def:
                                      ffi := new_ffi |>))
           | _ => (SOME Error,s))
      | res => (SOME Error,s))) /\
+  (evaluate (Malloc ptr ret,s) =
+   (case get_var ptr s of
+    | SOME (Word sz) =>
+        let (a,c) = s.malloc_oracle 0 in
+        let span = malloc_span a (w2n sz) in
+        let s1 = s with <| malloc_oracle := shift_seq 1 s.malloc_oracle ;
+                           fp_regs := FEMPTY |> in
+          if malloc_ok s.malloc_arena s.mdomain a (w2n sz) then
+            (NONE, s1 with <|
+                     mdomain := s.mdomain ∪ span ;
+                     memory := (λx. if x ∈ span then Word (c x) else s.memory x) ;
+                     malloc_state := (a,w2n sz) INSERT s.malloc_state ;
+                     regs := DRESTRICT s.regs s.ffi_save_regs |+ (ptr,Word a) |>)
+          else
+            (NONE, s1 with
+                     regs := DRESTRICT s.regs s.ffi_save_regs |+ (ptr,Word 0w))
+    | _ => (SOME Error,s))) /\
+  (evaluate (Free ptr ret,s) =
+   (case get_var ptr s of
+    | SOME (Word a) =>
+        (case some n. (a,n) ∈ s.malloc_state of
+         | SOME n =>
+             (NONE, s with <|
+                      mdomain := s.mdomain DIFF malloc_span a n ;
+                      malloc_state := s.malloc_state DELETE (a,n) ;
+                      regs := DRESTRICT s.regs s.ffi_save_regs ;
+                      fp_regs := FEMPTY |>)
+         | NONE => (SOME Error,s))
+    | _ => (SOME Error,s))) /\
   (evaluate (LocValue r l1 l2,s) =
      if loc_check s.code (l1,l2) then
        (NONE,set_var r (Loc l1 l2) s)

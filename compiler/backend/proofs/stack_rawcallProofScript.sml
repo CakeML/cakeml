@@ -180,6 +180,12 @@ Proof
   >~ [‘Install’] >- suspend "Install"
   >~ [‘ShMemOp’] >- suspend "ShMemOp"
   >~ [‘Seq’] >- suspend "Seq"
+  >~ [‘Malloc’] >- (
+    simple_case
+    \\ pairarg_tac \\ fs[]
+    \\ Cases_on `malloc_ok s.malloc_arena s.mdomain a (w2n sz)` \\ gvs[]
+    \\ qexists_tac `t.code`
+    \\ gvs[state_component_equality])
   \\ simple_case
 QED
 

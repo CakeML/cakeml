@@ -1228,6 +1228,8 @@ Definition stack_prog_to_display_def:
                             num_to_hex_mlstring m;
                             «]»])] ∧
    stack_prog_to_display (SUC k) ns (Halt n) = item_with_num «halt» n  ∧
+   stack_prog_to_display (SUC k) ns (Malloc n1 n2) = item_with_nums «malloc» [n1; n2] ∧
+   stack_prog_to_display (SUC k) ns (Free n1 n2) = item_with_nums «free» [n1; n2] ∧
   (stack_prog_to_display_list k ns [] = []) ∧
   (stack_prog_to_display_list k ns (x::xs) =
     case k of 0 => []
@@ -1249,43 +1251,49 @@ End
 
 (* labLang *)
 
-Definition lab_asm_to_display_def:
-  lab_asm_to_display ns la = case la of
-    | labLang$Jump (Lab s n) =>
-        Item NONE «jump»
-          [String (attach_name ns (SOME s)); num_to_display n]
-    | JumpCmp c r ri (Lab s n) =>
-        Item NONE «jump_cmp»
-          [Tuple [asm_cmp_to_display c; num_to_display r;
-                  asm_reg_imm_to_display ri];
-           String (attach_name ns (SOME s)); num_to_display n]
-    | Call (Lab s n) =>
-        Item NONE «call»
-          [String (attach_name ns (SOME s)); num_to_display n]
-    | LocValue r (Lab s n) =>
-        Item NONE «loc_value»
-          [num_to_display r; String (attach_name ns (SOME s)); num_to_display n]
-    | CallFFI name => Item NONE «call_FFI» [string_imp name]
-    | Install => empty_item «install»
-    | Halt => empty_item «halt»
+Definition lab_lab_to_display_def:
+  lab_lab_to_display ns (Lab s n) =
+    [String (attach_name ns (SOME s)); num_to_display n]
 End
 
-Definition lab_line_to_display_def:
-  lab_line_to_display ns line = case line of
-    | Label s n le =>
-        Item NONE «label» [String (attach_name ns (SOME s)); num_to_display n]
-    | Asm aoc enc len => (case aoc of
-      | Asmi i => Item NONE «asm» [asm_asm_to_display i]
-      | ShareMem mop r a => Item NONE «share_mem» [asm_memop_to_display mop;
-                                                   num_to_display r;
-                                                   asm_addr_to_display a])
-    | LabAsm la pos enc len => lab_asm_to_display ns la
+Definition lab_instr_to_display_def:
+  lab_instr_to_display ns i = case i of
+    | labLang$Asm a => Item NONE «asm» [asm_inst_to_display a]
+    | LocValue r l =>
+        Item NONE «loc_value» (num_to_display r :: lab_lab_to_display ns l)
+    | ShareMem mop r a => Item NONE «share_mem» [asm_memop_to_display mop;
+                                                 num_to_display r;
+                                                 asm_addr_to_display a]
+    | CallFFI name => Item NONE «call_FFI» [string_imp name]
+    | Install => empty_item «install»
+    | Malloc => empty_item «malloc»
+    | Free => empty_item «free»
+End
+
+Definition lab_term_to_display_def:
+  lab_term_to_display ns t = case t of
+    | Goto l => Item NONE «goto» (lab_lab_to_display ns l)
+    | CondGoto (c,r,ri) l =>
+        Item NONE «cond_goto»
+          (Tuple [asm_cmp_to_display c; num_to_display r;
+                  asm_reg_imm_to_display ri] :: lab_lab_to_display ns l)
+    | FallThrough => empty_item «fall_through»
+    | GotoReg r => item_with_num «goto_reg» r
+    | Exit => empty_item «exit»
+End
+
+Definition lab_block_to_display_def:
+  lab_block_to_display ns (Block lo body t) =
+    Item NONE «block»
+      [(case lo of NONE => empty_item «none» | SOME l => num_to_display l);
+       List (MAP (lab_instr_to_display ns) body);
+       lab_term_to_display ns t]
 End
 
 Definition lab_fun_to_display_def:
-  lab_fun_to_display names (Section n lines _) =
+  lab_fun_to_display names (Section n blocks _) =
     List (String (attach_name names (SOME n))
-           :: MAP (lab_line_to_display names) lines)
+           :: MAP (lab_block_to_display names) blocks)
 End
 
 (* wordLang *)
@@ -1575,10 +1583,9 @@ End
 
 val lab_test =
   “concat $ append $ lab_to_strs
-     [Section 50 [Label 50 1 0;
-                  Asm (Asmi (Inst (Const 5 70))) [] 0;
-                  Label 50 2 0] (Metadata «foo» []);
-      Section 60 [Label 50 5 0] (Metadata «bar» [])]”
+     [Section 50 [Block (SOME 0) [Asm (Const 5 70)] (Goto (Lab 50 1));
+                  Block (SOME 1) [] Exit] (Metadata «foo» []);
+      Section 60 [Block (SOME 0) [] (GotoReg 3)] (Metadata «bar» [])]”
   |> EVAL |> concl |> rand |> rand |> stringSyntax.fromHOLstring
   |> (fn t => (print "\n\n"; print t; print "\n"));
 

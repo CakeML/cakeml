@@ -51,15 +51,12 @@ QED
 Theorem x64_machine_config_ok:
    is_x64_machine_config mc ⇒ mc_conf_ok mc
 Proof
-  rw[lab_to_targetProofTheory.mc_conf_ok_def,is_x64_machine_config_def]
-  >- EVAL_TAC
-  >- simp[x64_targetProofTheory.x64_encoder_correct]
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- metis_tac[asmPropsTheory.encoder_correct_def,asmPropsTheory.target_ok_def,x64_encoder_correct]
+  `enc_ok x64_target.config`
+    by metis_tac[asmPropsTheory.encoder_correct_def,asmPropsTheory.target_ok_def,
+                 x64_encoder_correct]
+  \\ rw[lab_to_targetProofTheory.mc_conf_ok_def,is_x64_machine_config_def,
+        x64_targetProofTheory.x64_encoder_correct]
+  \\ EVAL_TAC
 QED
 
 Theorem x64_init_ok:

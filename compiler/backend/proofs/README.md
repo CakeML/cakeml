@@ -148,11 +148,15 @@ which needs more clock to perform its ticks.
 [flat_to_closProofScript.sml](flat_to_closProofScript.sml):
 Correctness proof for flat_to_clos
 
-[lab_filterProofScript.sml](lab_filterProofScript.sml):
-Correctness proof for lab_filter
-
 [lab_to_targetProofScript.sml](lab_to_targetProofScript.sml):
-Correctness proof for lab_to_target
+Correctness proof for lab_to_target: the initial state and the
+observable semantics
+
+[lab_to_target_layoutProofScript.sml](lab_to_target_layoutProofScript.sml):
+Layout facts about the assembler (lab_to_target): the bytes of every
+item of the annotated program encode its code, padded with nops, and
+the final check fixes the code of every item at its position and the
+positions of all labels.
 
 [source_adjust_decsProofScript.sml](source_adjust_decsProofScript.sml):
 In evalSem's EvalDecs mode, the declarations given to Eval are decoded

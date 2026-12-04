@@ -18,7 +18,7 @@ Datatype:
            | Data ((num # num # dataLang$prog # metadata) list)
            | Word ((num # num # wordLang$prog # metadata) list)
            | Stack ((num # stackLang$prog # metadata) list)
-           | Lab (sec list)
+           | Lab labLang$prog
 End
 
 Definition to_flat_all_def:
@@ -337,8 +337,6 @@ QED
 Definition to_target_all_def:
   to_target_all asm_conf (c:config) p =
     let (ps,bm,c,p) = to_lab_all asm_conf c p in
-    let p = filter_skip p in
-    let ps = ps ++ [(«after filter_skip»,Lab p)] in
     let p = compile_lab asm_conf c.lab_conf p in
       ((ps: (mlstring # any_prog) list), attach_bitmaps c bm p)
 End
@@ -353,8 +351,6 @@ QED
 
 Definition from_lab_all_def:
   from_lab_all ps asm_conf (c:config) p (bm:num list) =
-    let p = filter_skip p in
-    let ps = ps ++ [(«after filter_skip»,Lab p)] in
     let p = compile_lab asm_conf c.lab_conf p in
       ((ps: (mlstring # any_prog) list), attach_bitmaps c bm p)
 End
@@ -483,7 +479,7 @@ Proof
 QED
 
 Theorem number_of_passes:
-  LENGTH (FST (to_target_all asm_conf c p)) = 44
+  LENGTH (FST (to_target_all asm_conf c p)) = 43
 Proof
   fs [to_target_all_def] \\ rpt (pairarg_tac \\ gvs [])
   \\ fs [to_lab_all_def] \\ rpt (pairarg_tac \\ gvs [])

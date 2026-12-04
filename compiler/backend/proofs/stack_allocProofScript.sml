@@ -5951,6 +5951,22 @@ Proof
     \\ fs[] \\ rveq \\ fs[]
     \\ match_mp_tac SUBMAP_DRESTRICT_MONOTONE
     \\ simp[])
+  \\ conj_tac (* Malloc *) >- (
+    rpt strip_tac
+    \\ qexists_tac `0` \\ full_simp_tac(srw_ss())[Once comp_def,evaluate_def,get_var_def]
+    \\ gvs [AllCaseEqs(),get_var_def]
+    \\ imp_res_tac FLOOKUP_SUBMAP \\ fs[]
+    \\ pairarg_tac \\ fs[]
+    \\ Cases_on `malloc_ok s.malloc_arena s.mdomain a (w2n sz)` \\ gvs[]
+    \\ simp[state_component_equality]
+    \\ fs[SUBMAP_DEF,FAPPLY_FUPDATE_THM,DRESTRICT_DEF] \\ rw[] \\ res_tac \\ fs[])
+  \\ conj_tac (* Free *) >- (
+    rpt strip_tac
+    \\ qexists_tac `0` \\ full_simp_tac(srw_ss())[Once comp_def,evaluate_def,get_var_def]
+    \\ gvs [AllCaseEqs(),get_var_def]
+    \\ imp_res_tac FLOOKUP_SUBMAP \\ fs[]
+    \\ simp[state_component_equality]
+    \\ match_mp_tac SUBMAP_DRESTRICT_MONOTONE \\ simp[])
   \\ rpt strip_tac
   \\ qexists_tac `0`
   \\ full_simp_tac(srw_ss())[Once comp_def,evaluate_def,get_var_def,set_var_def]

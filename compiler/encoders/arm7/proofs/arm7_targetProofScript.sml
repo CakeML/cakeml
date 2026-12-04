@@ -1,9 +1,10 @@
 (*
-  Prove `encoder_correct` for ARMv7
+  Prove `encoder_correct` for ARMv7, and the correctness of the literal
+  load of asm_arm7.
 *)
 Theory arm7_targetProof
 Ancestors
-  arm7_target asmSigned
+  arm7_target asmSigned asm_arm7
 Libs
   arm_stepLib asmLib
 
@@ -1667,3 +1668,59 @@ Resume arm7_encoder_correct[Loc]:
 QED
 
 Finalise arm7_encoder_correct;
+
+(* -------------------------------------------------------------------------
+   asm_arm7: the literal load
+   ------------------------------------------------------------------------- *)
+
+(* ldr r, [pc, #imm] loads the literal at the offset off from the
+   instruction, in the form of encoder_correct for arm7 *)
+Theorem arm7_ldr_lit_correct:
+  bytes_in_memory s1.pc (arm7_ldr_lit r off) s1.mem s1.mem_domain ∧
+  asm_arm7_ok (ArmLoadLit r w) [off] ∧ target_state_rel arm7_target s1 ms ∧
+  bytes_in_memory (s1.pc + i2w off) (arm7_lit w) s1.mem s1.mem_domain ⇒
+  ∃n. ∀env.
+    interference_ok env (arm7_proj s1.mem_domain) ⇒
+    asserts n (λk s. env (n - k) (arm7_next s)) ms
+      (λms'. arm7_ok ms' ∧
+             (∀pc. pc ∈ all_pcs 4 s1.pc 0 ⇒ ms'.MEM pc = ms.MEM pc) ∧
+             ms'.REG RName_PC ∈ all_pcs 4 s1.pc 2)
+      (λms'. target_state_rel arm7_target
+               (s1 with <| regs := (r =+ w) s1.regs; pc := s1.pc + 4w |>) ms') ∧
+    asserts2 (n + 1) (λk. env (n + 1 - k)) arm7_next ms
+      (λms1 ms2. ∀x. x ∉ s1.mem_domain ⇒ ms1.MEM x = ms2.MEM x)
+Proof
+  rw[asm_arm7_ok_def]
+  \\ drule_all arm7_ldr_lit_imm \\ strip_tac
+  \\ qabbrev_tac `c = (n2w (Num (ABS (off - 8))) : word32)`
+  \\ `r < 16 ∧ r ≠ 15` by fs[asmTheory.reg_ok_def, arm7_config]
+  \\ fs[arm7_ldr_lit_def, arm7_encode1_def, armTheory.encode_def,
+        armTheory.e_load_def, arm7_lit_def]
+  \\ exists_tac ``0:num``
+  \\ simp_tac (srw_ss()++boolSimps.CONJ_ss)
+       [asmPropsTheory.asserts_eval, asmPropsTheory.asserts2_eval, reg_mode_eq,
+        asmPropsTheory.interference_ok_def, arm7_proj_def]
+  \\ NTAC 2 strip_tac
+  \\ Cases_on `8 ≤ off` \\ fs[]
+  >- (
+    (* add: the literal is at pc + 8 + imm *)
+    `bytes_in_memory (s1.pc + (c + 8w))
+       [(7 >< 0) w; (15 >< 8) w; (23 >< 16) w; (31 >< 24) w] s1.mem s1.mem_domain`
+      by (qpat_x_assum `c + 8w = _` (SUBST_ALL_TAC o SYM)
+          \\ metis_tac[wordsTheory.WORD_ADD_COMM])
+    \\ imp_res_tac bytes_in_memory_thm2
+    \\ next_state_tac
+    \\ state_tac
+    \\ blastLib.BBLAST_TAC)
+  (* subtract: the literal is at pc + 8 - imm *)
+  \\ `bytes_in_memory (s1.pc + (-1w * c + 8w))
+        [(7 >< 0) w; (15 >< 8) w; (23 >< 16) w; (31 >< 24) w] s1.mem s1.mem_domain`
+       by (qpat_x_assum `-1w * c + 8w = _` (SUBST_ALL_TAC o SYM)
+           \\ metis_tac[wordsTheory.WORD_ADD_COMM])
+  \\ imp_res_tac bytes_in_memory_thm2
+  \\ next_state_tac
+  \\ `-1w * (c + 0xFFFFFFF8w) = -1w * c + 8w` by blastLib.BBLAST_TAC
+  \\ pop_assum SUBST1_TAC
+  \\ state_tac
+  \\ blastLib.BBLAST_TAC
+QED

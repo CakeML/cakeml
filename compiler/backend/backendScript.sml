@@ -539,7 +539,7 @@ Datatype:
    ; word_prog : (num # num # wordLang$prog # metadata) list
    ; stack_prog : (num # stackLang$prog # metadata) list
    ; cur_bm : num list
-   ; lab_prog : sec list
+   ; lab_prog : labLang$prog
    ; target_prog : (mlstring # num list) option
    |>
 End
