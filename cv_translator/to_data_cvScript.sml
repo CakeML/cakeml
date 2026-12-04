@@ -756,21 +756,27 @@ QED
 val _ = cv_trans $ GSYM $ cj 1 compile_pat_alt_thm;
 
 val pre = cv_auto_trans_pre ""
-             (source_to_flatTheory.compile_exp_def
+             (source_to_flatTheory.compile_exp_acc_def
                 |> PURE_REWRITE_RULE [oneline OPTION_MAP_DEF,o_THM]
                 |> measure_args [2,2,2,2]);
 
-Theorem source_to_flat_compile_exp_pre[cv_pre,local]:
-  (∀t env v. source_to_flat_compile_exp_pre t env v) ∧
-  (∀t env v. source_to_flat_compile_exps_pre t env v) ∧
-  (∀t env v. source_to_flat_compile_pes_pre t env v) ∧
-  (∀t env v. source_to_flat_compile_funs_pre t env v)
+Theorem source_to_flat_compile_exp_acc_pre[cv_pre,local]:
+  (∀t env v cs. source_to_flat_compile_exp_acc_pre t env v cs) ∧
+  (∀t env v. source_to_flat_compile_exps_acc_pre t env v) ∧
+  (∀t env v. source_to_flat_compile_pes_acc_pre t env v) ∧
+  (∀t env v. source_to_flat_compile_funs_acc_pre t env v)
 Proof
-  ho_match_mp_tac source_to_flatTheory.compile_exp_ind >>
+  ho_match_mp_tac source_to_flatTheory.compile_exp_acc_ind >>
   rw[] >>
   rw[Once pre] >>
   PURE_TOP_CASE_TAC >> gvs[source_to_flatTheory.environment_fn_updates]
 QED
+
+(* compile_exp and friends run as compile_exp_acc (compile_exp_acc_thm) *)
+val _ = cv_trans $ GSYM source_to_flatTheory.compile_exp_acc_nil;
+val _ = cv_trans $ GSYM $ cj 2 source_to_flatTheory.compile_exp_acc_thm;
+val _ = cv_trans $ GSYM $ cj 3 source_to_flatTheory.compile_exp_acc_thm;
+val _ = cv_trans $ GSYM $ cj 4 source_to_flatTheory.compile_exp_acc_thm;
 
 Definition make_varls_alt_def:
   (make_varls_alt idx [] = Con None NONE []) ∧

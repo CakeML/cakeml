@@ -53,6 +53,15 @@ Definition compile_var_def:
   compile_var t (Local _ s) = Var_local t s
 End
 
+(* the compiled form of a variable, from the result of looking it up *)
+Definition compile_var_res_def:
+  compile_var_res r =
+    case r of
+    | NONE => Var_local None «» (* Can't happen *)
+    | SOME (Glob _ _ (InfoLit l)) => Lit None l
+    | SOME x => compile_var None x
+End
+
 Definition compile_pat_def:
   (compile_pat env (ast$Pvar v) = flatLang$Pvar v) ∧
   (compile_pat env Pany = Pany) ∧
@@ -66,13 +75,6 @@ Definition compile_pat_def:
   (compile_pat env (Ptannot p t) = compile_pat env p)
 Termination
   WF_REL_TAC `measure (pat_size o SND)`
-End
-
-Definition pat_tups_def:
-  (pat_tups t [] = []) ∧
-  (pat_tups t (x::xs) =
-   let t' = mk_cons t ((LENGTH xs) + 1) in
-     (x, Local t' x)::pat_tups t xs)
 End
 
 Definition astOp_to_flatOp_def:
@@ -131,29 +133,67 @@ End
 
 Definition inline_op_def:
   inline_op op ⇔
-    op ≠ Opapp ∧ op ≠ Eval ∧ op ≠ ThunkOp ForceThunk ∧ op ≠ PtrEq ∧
+    op ≠ Opapp ∧ op ≠ Eval ∧ op ≠ ThunkOp ForceThunk ∧
     op ≠ AallocEmpty ∧ op ≠ Env_id
 End
 
-(* small numeric literals and wrappers around primitives, e.g. + *)
+(* the largest arity of an inlined primitive wrapper: the largest number of
+   operands of a primitive (5: CopyStrAw8, CopyAw8Aw8, CopyVecArr and
+   CopyArrArr in semanticPrimitives$do_app), plus one *)
+Definition max_wrapper_arity_def:
+  max_wrapper_arity = 6n
+End
+
+(* the parameters and body of nested functions fn x1 => … => fn xn => body *)
+Definition dest_funs_def:
+  dest_funs (Fun x e) = (let (xs, b) = dest_funs e in (x::xs, b)) ∧
+  dest_funs e = ([], e)
+End
+
+(* the names of a list of short variables *)
+Definition dest_short_vars_def:
+  dest_short_vars [] = SOME [] ∧
+  dest_short_vars (Var (Short x) :: es) =
+    OPTION_MAP (CONS x) (dest_short_vars es) ∧
+  dest_short_vars _ = NONE
+End
+
+(* small numeric literals, and wrappers fn x1 => … => fn xn => op x1 … xn
+   around primitives, e.g. + *)
 Definition exp_info_def:
   exp_info (e:ast$exp) =
     case e of
-    | Lit (IntLit i) =>
-        if small_enough_int i then InfoLit (IntLit i) else NoInfo
-    | Lit (Word8 w) => InfoLit (Word8 w)
-    | Fun x (App op [Var (Short x1)]) =>
-        if x1 = x ∧ inline_op op then InfoPrim 1 op else NoInfo
-    | Fun x (Fun y (App op [Var (Short x1); Var (Short y1)])) =>
-        if x1 = x ∧ y1 = y ∧ x ≠ y ∧ inline_op op then InfoPrim 2 op
-        else NoInfo
-    | Fun x (Fun y (Fun z (App op [Var (Short x1); Var (Short y1);
-                                   Var (Short z1)]))) =>
-        if x1 = x ∧ y1 = y ∧ z1 = z ∧ ALL_DISTINCT [x; y; z] ∧ inline_op op
-        then InfoPrim 3 op
-        else NoInfo
+    | Lit l =>
+        (case l of
+         | IntLit i => if small_enough_int i then InfoLit (IntLit i) else NoInfo
+         | Word8 w => InfoLit (Word8 w)
+         | _ => NoInfo)
+    | Fun _ _ =>
+        (case dest_funs e of
+         | (xs, App op args) =>
+             let n = LENGTH xs in
+               if n ≤ max_wrapper_arity ∧ ALL_DISTINCT xs ∧
+                  dest_short_vars args = SOME xs ∧ inline_op op
+               then InfoPrim n op else NoInfo
+         | _ => NoInfo)
     | _ => NoInfo
 End
+
+Theorem dest_funs_FOLDR:
+  ∀e xs b. dest_funs e = (xs, b) ⇒ e = FOLDR Fun b xs
+Proof
+  ho_match_mp_tac dest_funs_ind \\ rw [dest_funs_def]
+  \\ pairarg_tac \\ gvs []
+QED
+
+Theorem dest_short_vars_SOME:
+  ∀args xs. dest_short_vars args = SOME xs ⇔ args = MAP (λx. Var (Short x)) xs
+Proof
+  Induct \\ Cases_on ‘xs’ \\ simp [dest_short_vars_def]
+  \\ rw [] \\ simp [Once (oneline dest_short_vars_def)]
+  \\ rpt (TOP_CASE_TAC \\ gvs [])
+  \\ eq_tac \\ rw []
+QED
 
 (* evaluates e, then consumes n ticks, as the calls of a wrapper would *)
 Definition tick_n_def:
@@ -168,7 +208,9 @@ Definition dest_prim_call_def:
      | _ => NONE) ∧
   (dest_prim_call env k (App op cs) =
      case cs of
-     | [c; _] => if op = Opapp ∧ k < 3 then dest_prim_call env (k + 1) c else NONE
+     | [c; _] =>
+         if op = Opapp ∧ k < max_wrapper_arity then dest_prim_call env (k + 1) c
+         else NONE
      | _ => NONE) ∧
   (dest_prim_call env k _ = NONE)
 End
@@ -188,21 +230,48 @@ Definition dest_call_def:
   (dest_call _ = NONE)
 End
 
-(* turns the compiled call of a primitive wrapper into the primitive *)
+(* the arguments (innermost first) of a compiled call with n nested
+   applications *)
+Definition dest_calls_def:
+  dest_calls (n:num) e =
+    if n = 0 then SOME [] else
+    case dest_call e of
+    | NONE => NONE
+    | SOME (f, x) => OPTION_MAP (SNOC x) (dest_calls (n - 1) f)
+End
+
+(* turns c, the compiled call of a primitive wrapper of arity n, into the
+   primitive *)
 Definition inline_app_def:
-  inline_app p (n:num) xs =
-    case xs of
-    | [c; x3] =>
-        if n = 1 then App None (astOp_to_flatOp p) [tick_n 1 x3] else
-        (case dest_call c of
-         | NONE => App None (Src Opapp) xs
-         | SOME (c1, x2) =>
-           if n = 2 then App None (astOp_to_flatOp p) [tick_n 2 x2; x3] else
-           case dest_call c1 of
-           | NONE => App None (Src Opapp) xs
-           | SOME (_, x1) =>
-               App None (astOp_to_flatOp p) [tick_n 3 x1; x2; x3])
-    | _ => App None (Src Opapp) xs
+  inline_app p (n:num) c =
+    case dest_calls n c of
+    | SOME (a::as) => App None (astOp_to_flatOp p) (tick_n n a :: as)
+    | _ => c
+End
+
+(* the compiled application of op to the compiled arguments ces *)
+Definition compile_op_app_def:
+  compile_op_app op ces =
+    if op = AallocEmpty then
+      FOLDR (Let None NONE) (flatLang$App None (Src Aalloc) [Lit None (IntLit (&0));
+                                                       Lit None (IntLit (&0))])
+        (REVERSE ces)
+    else
+    if op = Eval then
+      flatLang$Mat None (Con None NONE ces)
+        [(Pcon NONE [Pany; Pany; Pany; Pany; Pvar «bytes»; Pvar «words»],
+            flatLang$Let None NONE (flatLang$App None (Src Eval)
+                    (MAP (Var_local None) [«bytes»; «words»]))
+                (Let None (SOME «r») (App None (GlobalVarLookup 0) [])
+                    (flatLang$App None (El 0) [Var_local None «r»])))]
+    else
+    if op = Env_id then
+      (case ces of
+       | [c] => c
+       (* possible only if one of the arguments raises an exception *)
+       | _ => App None (El 0) ces)
+    else
+      flatLang$App None (astOp_to_flatOp op) ces
 End
 
 Definition compile_exp_def:
@@ -214,40 +283,15 @@ Definition compile_exp_def:
   (compile_exp t env (Con cn es) =
     Con None (OPTION_JOIN (OPTION_MAP (type_group_id_type o nsLookup env.c) cn))
           (compile_exps t env es)) ∧
-  (compile_exp t env (Var x) =
-    case nsLookup env.v x of
-    | NONE => Var_local None «» (* Can't happen *)
-    | SOME (Glob _ _ (InfoLit l)) => Lit None l
-    | SOME x => compile_var None x) ∧
+  (compile_exp t env (Var x) = compile_var_res (nsLookup env.v x)) ∧
   (compile_exp t env (Fun x e) =
     Fun (join_all_names t) x
       (compile_exp t (env with v := nsBind x (Local None x) env.v) e)) ∧
   (compile_exp t env (ast$App op es) =
-    case dest_inline env op es of
-    | SOME (p, n) => inline_app p n (compile_exps t env es)
-    | NONE =>
-    if op = AallocEmpty then
-      FOLDR (Let None NONE) (flatLang$App None (Src Aalloc) [Lit None (IntLit (&0));
-                                                       Lit None (IntLit (&0))])
-        (REVERSE (compile_exps t env es))
-    else
-    if op = Eval then
-      flatLang$Mat None (Con None NONE (compile_exps t env es))
-        [(Pcon NONE [Pany; Pany; Pany; Pany; Pvar «bytes»; Pvar «words»],
-            flatLang$Let None NONE (flatLang$App None (Src Eval)
-                    (MAP (Var_local None) [«bytes»; «words»]))
-                (Let None (SOME «r») (App None (GlobalVarLookup 0) [])
-                    (flatLang$App None (El 0) [Var_local None «r»])))]
-    else
-    if op = Env_id then (case es of
-      | [_] => (case compile_exps t env es of
-                | x::xs => x
-                | _ => Var_local None «» (* Can't happen *))
-      (* possible only if one of es raises an exception *)
-      | _ => App None (El 0) (compile_exps t env es)
-      )
-    else
-      flatLang$App None (astOp_to_flatOp op) (compile_exps t env es)) ∧
+    let c = compile_op_app op (compile_exps t env es) in
+      case dest_inline env op es of
+      | SOME (p, n) => inline_app p n c
+      | NONE => c) ∧
   (compile_exp t env (Log lop e1 e2) =
       case lop of
       | Andalso =>
@@ -291,8 +335,7 @@ Definition compile_exp_def:
      compile_exp t env e :: compile_exps t env es) ∧
   (compile_pes t env [] = []) ∧
   (compile_pes t env ((p,e)::pes) =
-    let pbs = pat_bindings p in
-    let pts = pat_tups None pbs in
+    let pts = MAP (\x. (x, Local None x)) (pat_bindings p) in
     (compile_pat env p, compile_exp t (env with v := nsBindList pts env.v) e)
     :: compile_pes t env pes) ∧
   (compile_funs t env [] = []) ∧
@@ -326,6 +369,18 @@ Proof
   rw [compile_exp_def, compile_exps_append]
 QED
 
+Theorem compile_exps_SNOC:
+  compile_exps t env (SNOC e es) = SNOC (compile_exp t env e) (compile_exps t env es)
+Proof
+  simp [SNOC_APPEND, compile_exps_append, compile_exp_def]
+QED
+
+Theorem compile_exps_length:
+  ∀es. LENGTH (compile_exps t env es) = LENGTH es
+Proof
+  Induct \\ simp [compile_exp_def]
+QED
+
 Theorem compile_funs_map:
    !env funs.
     compile_funs t env funs =
@@ -348,6 +403,280 @@ Proof
    rw [compile_exp_def] >>
    PairCases_on `h` >>
    rw [compile_exp_def]
+QED
+
+(* An implementation of compile_exp that looks up the head of each application
+   spine once (compile_exp_acc_thm below proves it equal to compile_exp). *)
+
+(* h applied to the arguments as, innermost first *)
+Definition app_spine_def:
+  app_spine h [] = h ∧
+  app_spine h (a::as) = app_spine (flatLang$App None (Src Opapp) [h; a]) as
+End
+
+(* a head whose lookup result is r, compiled as h, applied to as (innermost
+   first): a primitive wrapper of arity n is inlined at the n-th application *)
+Definition prim_spine_def:
+  prim_spine r h as =
+    case (r, as) of
+    | (SOME (Glob _ _ (InfoPrim n p)), a::rest) =>
+        if 0 < n ∧ n ≤ max_wrapper_arity ∧ n ≤ LENGTH as then
+          app_spine (App None (astOp_to_flatOp p) (tick_n n a :: TAKE (n - 1) rest))
+            (DROP (n - 1) rest)
+        else app_spine h as
+    | _ => app_spine h as
+End
+
+(* compile_exp_acc t env e cs compiles e applied to the already compiled
+   arguments cs (innermost first). Only application nodes extend the spine. *)
+Definition compile_exp_acc_def:
+  (compile_exp_acc t env (Raise e) cs =
+    app_spine (Raise None (compile_exp_acc t env e [])) cs) ∧
+  (compile_exp_acc t env (Handle e pes) cs =
+    app_spine (Handle None (compile_exp_acc t env e []) (compile_pes_acc t env pes)) cs) ∧
+  (compile_exp_acc t env (ast$Lit l) cs = app_spine (flatLang$Lit None l) cs) ∧
+  (compile_exp_acc t env (Con cn es) cs =
+    app_spine
+      (Con None (OPTION_JOIN (OPTION_MAP (type_group_id_type o nsLookup env.c) cn))
+         (compile_exps_acc t env es)) cs) ∧
+  (compile_exp_acc t env (Var x) cs =
+    let r = nsLookup env.v x in prim_spine r (compile_var_res r) cs) ∧
+  (compile_exp_acc t env (Fun x e) cs =
+    app_spine
+      (Fun (join_all_names t) x
+         (compile_exp_acc t (env with v := nsBind x (Local None x) env.v) e [])) cs) ∧
+  (compile_exp_acc t env (ast$App op es) cs =
+    if op = Opapp then
+      (case es of
+       | [c; x] => compile_exp_acc t env c (compile_exp_acc t env x [] :: cs)
+       | _ => app_spine (compile_op_app op (compile_exps_acc t env es)) cs)
+    else app_spine (compile_op_app op (compile_exps_acc t env es)) cs) ∧
+  (compile_exp_acc t env (Log lop e1 e2) cs =
+    app_spine
+      (case lop of
+       | Andalso =>
+         If None
+            (compile_exp_acc t env e1 [])
+            (compile_exp_acc t env e2 [])
+            (Bool None F)
+       | Orelse =>
+         If None
+            (compile_exp_acc t env e1 [])
+            (Bool None T)
+            (compile_exp_acc t env e2 [])) cs) ∧
+  (compile_exp_acc t env (If e1 e2 e3) cs =
+    app_spine
+      (If None
+         (compile_exp_acc t env e1 [])
+         (compile_exp_acc t env e2 [])
+         (compile_exp_acc t env e3 [])) cs) ∧
+  (compile_exp_acc t env (Mat e pes) cs =
+    app_spine (Mat None (compile_exp_acc t env e []) (compile_pes_acc t env pes)) cs) ∧
+  (compile_exp_acc t env (Let (SOME x) e1 e2) cs =
+    app_spine
+      (Let None (SOME x) (compile_exp_acc (x::t) env e1 [])
+         (compile_exp_acc t (env with v := nsBind x (Local None x) env.v) e2 [])) cs) ∧
+  (compile_exp_acc t env (Let NONE e1 e2) cs =
+    app_spine
+      (Let None NONE (compile_exp_acc t env e1 []) (compile_exp_acc t env e2 [])) cs) ∧
+  (compile_exp_acc t env (ast$Letrec funs e) cs =
+    let fun_names = MAP FST funs in
+    let new_env = nsBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
+      app_spine
+        (flatLang$Letrec (join_all_names t)
+           (compile_funs_acc t (env with v := new_env) funs)
+           (compile_exp_acc t (env with v := new_env) e [])) cs) ∧
+  (* source_lift_consts removes type and location annotations before this
+     pass, except in declarations containing Open; arguments are not passed
+     through an annotation (compile_exp does not inline through one) *)
+  (compile_exp_acc t env (Tannot e _) cs = app_spine (compile_exp_acc t env e []) cs) ∧
+  (compile_exp_acc t env (Lannot e _) cs = app_spine (compile_exp_acc t env e []) cs) ∧
+  (* Assert compiles as its body; arguments are not passed through it
+     (compile_exp does not inline through it) *)
+  (compile_exp_acc t env (Assert e _) cs = app_spine (compile_exp_acc t env e []) cs) ∧
+  (* a call head under Open is looked up in the opened environment; arguments
+     are not passed through Open (compile_exp does not inline through it) *)
+  (compile_exp_acc t env (Open path e) cs =
+    app_spine
+      (case open_compile_env path env of
+       | NONE => Var_local None «»
+       | SOME opened => compile_exp_acc t (extend_env opened env) e []) cs) ∧
+  (compile_exps_acc t env [] = []) ∧
+  (compile_exps_acc t env (e::es) =
+     compile_exp_acc t env e [] :: compile_exps_acc t env es) ∧
+  (compile_pes_acc t env [] = []) ∧
+  (compile_pes_acc t env ((p,e)::pes) =
+    let pts = MAP (\x. (x, Local None x)) (pat_bindings p) in
+    (compile_pat env p, compile_exp_acc t (env with v := nsBindList pts env.v) e [])
+    :: compile_pes_acc t env pes) ∧
+  (compile_funs_acc t env [] = []) ∧
+  (compile_funs_acc t env ((f,x,e)::funs) =
+    (f,x,compile_exp_acc (f::t) (env with v := nsBind x (Local None x) env.v) e []) ::
+    compile_funs_acc t env funs)
+Termination
+  WF_REL_TAC `inv_image $< (\x. case x of INL (t,x,e,cs) => exp_size e
+   | INR (INL (t,x,es)) => list_size exp_size es
+   | INR (INR (INL (t,x,pes))) =>
+       list_size (pair_size pat_size exp_size) pes
+   | INR (INR (INR (t,x,funs))) =>
+       list_size (pair_size mlstring_size
+                  (pair_size mlstring_size exp_size)) funs)`
+End
+
+Theorem app_spine_SNOC:
+  ∀as h a. app_spine h (SNOC a as) = App None (Src Opapp) [app_spine h as; a]
+Proof
+  Induct \\ simp [app_spine_def]
+QED
+
+Theorem dest_prim_call_spine_Var:
+  ∀as k.
+    dest_prim_call env k (FOLDL (λg a. App Opapp [g; a]) (Var f) as) =
+    if as = [] ∨ k + LENGTH as ≤ max_wrapper_arity then
+      (case nsLookup env.v f of
+       | SOME (Glob _ _ (InfoPrim n p)) =>
+           if n = k + LENGTH as then SOME (p, n) else NONE
+       | _ => NONE)
+    else NONE
+Proof
+  ho_match_mp_tac SNOC_INDUCT \\ conj_tac
+  >- simp [dest_prim_call_def]
+  \\ rpt strip_tac
+  \\ simp [FOLDL_SNOC, dest_prim_call_def]
+  \\ rw [] \\ gvs [ADD1]
+QED
+
+Theorem dest_prim_call_spine_other:
+  ∀as k.
+    (∀f. c ≠ Var f) ∧ (∀c1 y. c ≠ App Opapp [c1; y]) ⇒
+    dest_prim_call env k (FOLDL (λg a. App Opapp [g; a]) c as) = NONE
+Proof
+  ho_match_mp_tac SNOC_INDUCT \\ rw []
+  >- (Cases_on ‘c’ \\ gvs [dest_prim_call_def]
+      \\ rpt TOP_CASE_TAC \\ gvs [])
+  \\ simp [FOLDL_SNOC, dest_prim_call_def]
+QED
+
+Theorem dest_calls_app_spine:
+  ∀as h. dest_calls (LENGTH as) (app_spine h as) = SOME as
+Proof
+  ho_match_mp_tac SNOC_INDUCT \\ rw []
+  >- simp [Once dest_calls_def]
+  \\ simp [app_spine_SNOC, Once dest_calls_def, dest_call_def]
+QED
+
+Theorem inline_app_spine:
+  n = LENGTH as + 1 ⇒
+  inline_app p n (app_spine h (a::as)) =
+  App None (astOp_to_flatOp p) (tick_n n a :: as)
+Proof
+  rw [inline_app_def]
+  \\ ‘dest_calls (LENGTH (a::as)) (app_spine h (a::as)) = SOME (a::as)’
+    by rewrite_tac [dest_calls_app_spine]
+  \\ gvs [ADD1]
+QED
+
+Theorem prim_spine_SNOC:
+  prim_spine r h (SNOC a as) =
+  case r of
+  | SOME (Glob _ _ (InfoPrim n p)) =>
+      if n = LENGTH as + 1 ∧ n ≤ max_wrapper_arity then
+        inline_app p n (App None (Src Opapp) [prim_spine r h as; a])
+      else App None (Src Opapp) [prim_spine r h as; a]
+  | _ => App None (Src Opapp) [prim_spine r h as; a]
+Proof
+  rpt TOP_CASE_TAC
+  \\ gvs [prim_spine_def, app_spine_SNOC]
+  >- (
+    Cases_on ‘as’
+    \\ gvs [GSYM app_spine_SNOC, inline_app_spine]
+    \\ simp [app_spine_def, TAKE_LENGTH_ID_rwt, DROP_LENGTH_NIL_rwt])
+  \\ Cases_on ‘as’ \\ gvs [SNOC_APPEND]
+  \\ rw [] \\ gvs [TAKE_APPEND1, DROP_APPEND1, REWRITE_RULE [SNOC_APPEND] app_spine_SNOC]
+QED
+
+Theorem compile_exp_spine_Var:
+  ∀as.
+    compile_exp t env (FOLDL (λg a. App Opapp [g; a]) (Var f) as) =
+    prim_spine (nsLookup env.v f) (compile_var_res (nsLookup env.v f))
+      (compile_exps t env as)
+Proof
+  ho_match_mp_tac SNOC_INDUCT \\ rw []
+  >- (simp [compile_exp_def, prim_spine_def, compile_var_res_def, app_spine_def]
+      \\ rpt TOP_CASE_TAC \\ gvs [])
+  \\ simp [FOLDL_SNOC, Once compile_exp_def, dest_inline_def, dest_prim_call_spine_Var,
+           compile_exps_SNOC, prim_spine_SNOC, compile_exps_length]
+  \\ Cases_on ‘nsLookup env.v f’
+  \\ gvs [compile_exp_def, compile_op_app_def, astOp_to_flatOp_def,
+          max_wrapper_arity_def]
+  \\ rpt TOP_CASE_TAC \\ gvs []
+QED
+
+Theorem compile_exp_spine_other:
+  ∀as.
+    (∀f. c ≠ Var f) ∧ (∀c1 y. c ≠ App Opapp [c1; y]) ⇒
+    compile_exp t env (FOLDL (λg a. App Opapp [g; a]) c as) =
+    app_spine (compile_exp t env c) (compile_exps t env as)
+Proof
+  ho_match_mp_tac SNOC_INDUCT \\ rw []
+  >- simp [compile_exp_def, app_spine_def]
+  \\ simp [FOLDL_SNOC, Once compile_exp_def, dest_inline_def,
+           dest_prim_call_spine_other, compile_exps_SNOC]
+  \\ gvs [app_spine_SNOC, compile_exp_def, compile_op_app_def,
+          astOp_to_flatOp_def]
+QED
+
+Theorem compile_exps_eq_nil:
+  (compile_exps t env as = [] ⇔ as = []) ∧
+  ([] = compile_exps t env as ⇔ as = [])
+Proof
+  Cases_on ‘as’ \\ simp [compile_exp_def]
+QED
+
+Theorem compile_exp_acc_spine[local]:
+  (∀t env e cs as.
+     cs = compile_exps t env as ⇒
+     compile_exp_acc t env e cs =
+     compile_exp t env (FOLDL (λg a. App Opapp [g; a]) e as)) ∧
+  (∀t env es. compile_exps_acc t env es = compile_exps t env es) ∧
+  (∀t env pes. compile_pes_acc t env pes = compile_pes t env pes) ∧
+  (∀t env funs. compile_funs_acc t env funs = compile_funs t env funs)
+Proof
+  ho_match_mp_tac compile_exp_acc_ind \\ rpt strip_tac
+  \\ gvs [compile_exp_acc_def, compile_exps_eq_nil, compile_exp_spine_Var,
+          compile_exp_spine_other]
+  \\ gvs [compile_exp_def]
+  >~ [‘open_compile_env path env’] >- (TOP_CASE_TAC \\ gvs [])
+  >~ [‘Andalso’] >- (Cases_on ‘lop’ \\ gvs [])
+  \\ Cases_on ‘∃c x. op = Opapp ∧ es = [c; x]’
+  >- (
+    gvs []
+    \\ qpat_x_assum ‘∀l. _ ⇒ compile_exp_acc t env c _ = _’
+         (qspec_then ‘x::as’ mp_tac)
+    \\ simp [compile_exp_def])
+  \\ ‘∀c1 y. App op es ≠ App Opapp [c1; y]’ by gvs []
+  \\ simp [compile_exp_spine_other, Once compile_exp_def, dest_inline_def]
+  \\ rpt TOP_CASE_TAC \\ gvs [compile_exp_acc_def, compile_exp_def]
+QED
+
+Theorem compile_exp_acc_thm:
+  (∀t env e as.
+     compile_exp_acc t env e (compile_exps t env as) =
+     compile_exp t env (FOLDL (λg a. App Opapp [g; a]) e as)) ∧
+  (∀t env es. compile_exps_acc t env es = compile_exps t env es) ∧
+  (∀t env pes. compile_pes_acc t env pes = compile_pes t env pes) ∧
+  (∀t env funs. compile_funs_acc t env funs = compile_funs t env funs)
+Proof
+  rw [compile_exp_acc_spine]
+  \\ irule (cj 1 compile_exp_acc_spine) \\ simp []
+QED
+
+Theorem compile_exp_acc_nil:
+  ∀t env e. compile_exp_acc t env e [] = compile_exp t env e
+Proof
+  rpt gen_tac
+  \\ qspecl_then [‘t’, ‘env’, ‘e’, ‘[]’] mp_tac (CONJUNCT1 compile_exp_acc_thm)
+  \\ simp [compile_exp_def]
 QED
 
 Definition om_tra_def:
