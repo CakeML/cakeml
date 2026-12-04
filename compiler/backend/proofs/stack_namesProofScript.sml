@@ -313,10 +313,28 @@ Proof
   \\ CONV_TAC (DEPTH_CONV ETA_CONV) \\ simp[]
 QED
 
+Theorem domain_live_find_name:
+  domain (live_find_name f live) = IMAGE (find_name f) (domain live)
+Proof
+  simp[live_find_name_def,domain_fromAList,MAP_MAP_o,o_DEF,LAMBDA_PROD,
+       EXTENSION,MEM_MAP,EXISTS_PROD,MEM_toAList]
+  \\ simp[domain_lookup]
+QED
+
+Theorem rename_state_cut_regs:
+  BIJ (find_name f) UNIV UNIV ⇒
+  rename_state c f s with regs :=
+    DRESTRICT (rename_state c f s).regs (domain (live_find_name f live)) =
+  rename_state c f (s with regs := DRESTRICT s.regs (domain live))
+Proof
+  rw[rename_state_def,domain_live_find_name,state_component_equality]
+  \\ irule DRESTRICT_MAP_KEYS_IMAGE \\ fs[BIJ_DEF]
+QED
+
 Overload names_leaf[local] =
   “λq. case q of
-       | Seq _ _ => F | If _ _ _ _ _ => F | Loop _ => F | Call _ _ _ => F
-       | JumpLower _ _ _ => F | RawCall _ => F | Tick => F | _ => T”
+       | Seq _ _ => F | If _ _ _ _ _ => F | Loop _ => F | Call _ _ _ _ => F
+       | JumpLower _ _ _ _ => F | RawCall _ _ => F | Tick => F | _ => T”
 
 (* the constructs that run in lock-step: no Tick and no subprogram *)
 Theorem comp_leaf[local]:
@@ -343,8 +361,10 @@ Proof
     fs [evaluate_def,Once comp_def] >>
       every_case_tac >> fs[] >> rveq >> fs[] >>
       imp_res_tac inst_rename >> fs[])
-  >~ [‘Return’] >- (fs [evaluate_def,Once comp_def] \\ rpt var_eq_tac \\ every_case_tac \\ fs [])
-  >~ [‘Raise’] >- (fs [evaluate_def,Once comp_def] \\ rpt var_eq_tac \\ every_case_tac \\ fs [])
+  >~ [‘Return’] >- (fs [evaluate_def,Once comp_def] \\ rpt var_eq_tac \\ every_case_tac
+                    \\ fs [rename_state_cut_regs])
+  >~ [‘Raise’] >- (fs [evaluate_def,Once comp_def] \\ rpt var_eq_tac \\ every_case_tac
+                   \\ fs [rename_state_cut_regs])
   >~ [‘Install’] >- (
     simp[Once comp_def] >>
       fs[evaluate_def] >>
@@ -567,9 +587,10 @@ Proof
     \\ qpat_x_assum `evaluate (Loop p,_) = _` mp_tac
     \\ `ck' + (u1.clock - 1) = ck' + u1.clock - 1` by decide_tac
     \\ simp[])
-  >~ [`evaluate (JumpLower _ _ _,_)`]
+  >~ [`evaluate (JumpLower _ _ _ _,_)`]
   >- (
-    qpat_x_assum `stackSem$evaluate _ = _` mp_tac
+    rename1 `JumpLower _ _ _ live`
+    \\ qpat_x_assum `stackSem$evaluate _ = _` mp_tac
     \\ simp[Once evaluate_def]
     \\ Cases_on `get_var n s0` \\ simp[]
     >- (
@@ -598,18 +619,27 @@ Proof
       strip_tac \\ rveq \\ qexists_tac `0` \\ qexists_tac `empty_env s0`
       \\ simp[Once evaluate_def, empty_env_rename_state]
       \\ simp[empty_env_def, state_component_equality])
-    \\ `∃res2 t2. evaluate (comp f q1, dec_clock (rename_state c f s0)) = (res2,t2)`
+    \\ `rename_state c f s0 with regs :=
+          DRESTRICT (rename_state c f s0).regs (domain (live_find_name f live)) =
+        rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live))`
+      by (irule rename_state_cut_regs \\ fs[])
+    \\ pop_assum (fn th => rewrite_tac [th] \\ RULE_ASSUM_TAC (REWRITE_RULE [th]))
+    \\ `∃res2 t2. evaluate (comp f q1,
+            dec_clock (rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live)))) =
+          (res2,t2)`
       by metis_tac[PAIR]
     \\ first_x_assum (qspecl_then [`w1`,`w2`,`comp f q1`] mp_tac) \\ simp[]
-    \\ disch_then (qspecl_then [`q1`,`dec_clock s0`] mp_tac)
+    \\ disch_then (qspecl_then [`q1`,
+         `dec_clock (s0 with regs := DRESTRICT s0.regs (domain live))`] mp_tac)
     \\ simp[dec_clock_rename_state, dec_clock_def]
     \\ strip_tac \\ rveq \\ strip_tac
     \\ qexists_tac `ck` \\ qexists_tac `s1`
     \\ simp[Once evaluate_def, dec_clock_def]
     \\ Cases_on `bad_fun_return res2` \\ gvs[])
-  >~ [`evaluate (RawCall _,_)`]
+  >~ [`evaluate (RawCall _ _,_)`]
   >- (
-    qpat_x_assum `stackSem$evaluate _ = _` mp_tac
+    rename1 `RawCall _ live`
+    \\ qpat_x_assum `stackSem$evaluate _ = _` mp_tac
     \\ simp[Once evaluate_def, lookup_rename_state_code, dest_Seq_comp]
     \\ Cases_on `lookup dest s0.code` \\ simp[]
     >- (
@@ -624,24 +654,33 @@ Proof
       strip_tac \\ rveq \\ qexists_tac `0` \\ qexists_tac `empty_env s0`
       \\ simp[Once evaluate_def, empty_env_rename_state]
       \\ simp[empty_env_def, state_component_equality])
-    \\ `∃res2 t2. evaluate (comp f pq1, dec_clock (rename_state c f s0)) = (res2,t2)`
+    \\ `rename_state c f s0 with regs :=
+          DRESTRICT (rename_state c f s0).regs (domain (live_find_name f live)) =
+        rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live))`
+      by (irule rename_state_cut_regs \\ fs[])
+    \\ pop_assum (fn th => rewrite_tac [th] \\ RULE_ASSUM_TAC (REWRITE_RULE [th]))
+    \\ `∃res2 t2. evaluate (comp f pq1,
+            dec_clock (rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live)))) =
+          (res2,t2)`
       by metis_tac[PAIR]
     \\ first_x_assum (qspecl_then [`comp f pm0`,`pm1`,`comp f pq0`,`comp f pq1`] mp_tac)
     \\ simp[lookup_rename_state_code, dest_Seq_comp]
-    \\ disch_then (qspecl_then [`pq1`,`dec_clock s0`] mp_tac)
+    \\ disch_then (qspecl_then [`pq1`,
+         `dec_clock (s0 with regs := DRESTRICT s0.regs (domain live))`] mp_tac)
     \\ simp[dec_clock_rename_state, dec_clock_def]
     \\ strip_tac \\ rveq \\ strip_tac
     \\ qexists_tac `ck` \\ qexists_tac `s1`
     \\ simp[Once evaluate_def, dec_clock_def]
     \\ Cases_on `bad_fun_return res2` \\ gvs[])
+  \\ rename1 `Call _ dest _ live`
   \\ Cases_on `o'` \\ fs[]
   >- (
     qpat_x_assum `stackSem$evaluate _ = _` mp_tac
     \\ simp[Once evaluate_def]
-    \\ Cases_on `find_code s s0.regs s0.code` \\ simp[]
+    \\ Cases_on `find_code dest s0.regs s0.code` \\ simp[]
     >- (
       strip_tac \\ rveq \\ qexists_tac `0` \\ qexists_tac `s0` \\ simp[Once evaluate_def])
-    \\ rename1 `find_code s s0.regs s0.code = SOME q1`
+    \\ rename1 `find_code dest s0.regs s0.code = SOME q1`
     \\ reverse (Cases_on `o0`) \\ simp[]
     >- (
       PairCases_on `x` \\ simp[] \\ strip_tac \\ rveq \\ qexists_tac `0` \\ qexists_tac `s0` \\ simp[Once evaluate_def])
@@ -650,11 +689,17 @@ Proof
       strip_tac \\ rveq \\ qexists_tac `0` \\ qexists_tac `empty_env s0`
       \\ simp[Once evaluate_def, empty_env_rename_state]
       \\ simp[empty_env_def, state_component_equality])
-    \\ `∃res2 t2. evaluate (comp f q1, dec_clock (rename_state c f s0)) = (res2,t2)`
+    \\ `rename_state c f s0 with regs :=
+          DRESTRICT (rename_state c f s0).regs (domain (live_find_name f live)) =
+        rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live))`
+      by (irule rename_state_cut_regs \\ fs[])
+    \\ pop_assum (fn th => rewrite_tac [th] \\ RULE_ASSUM_TAC (REWRITE_RULE [th]))
+    \\ `∃res2 t2. evaluate (comp f q1,
+            dec_clock (rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live)))) = (res2,t2)`
       by metis_tac[PAIR]
     \\ drule fix_clock_evaluate \\ strip_tac
     \\ first_x_assum (qspec_then `comp f q1` mp_tac) \\ simp[]
-    \\ disch_then (qspecl_then [`q1`,`dec_clock s0`] mp_tac)
+    \\ disch_then (qspecl_then [`q1`,`dec_clock (s0 with regs := DRESTRICT s0.regs (domain live))`] mp_tac)
     \\ simp[dec_clock_rename_state, dec_clock_def]
     \\ strip_tac \\ rveq \\ strip_tac
     \\ qexists_tac `ck` \\ qexists_tac `s1`
@@ -664,25 +709,30 @@ Proof
   \\ rename1 `SOME rr` \\ PairCases_on `rr` \\ fs[]
   \\ qpat_x_assum `stackSem$evaluate _ = _` mp_tac
   \\ simp[Once evaluate_def, find_code_rename_state_domsub]
-  \\ Cases_on `find_code s (s0.regs \\ rr1) s0.code` \\ simp[]
+  \\ Cases_on `find_code dest (s0.regs \\ rr1) s0.code` \\ simp[]
   >- (
     strip_tac \\ rveq \\ qexists_tac `0` \\ qexists_tac `s0` \\ simp[Once evaluate_def])
-  \\ rename1 `find_code s (s0.regs \\ rr1) s0.code = SOME q1`
+  \\ rename1 `find_code dest (s0.regs \\ rr1) s0.code = SOME q1`
   \\ Cases_on `s0.clock = 0` \\ simp[]
   >- (
     strip_tac \\ rveq \\ qexists_tac `0` \\ qexists_tac `empty_env s0`
     \\ simp[Once evaluate_def, empty_env_rename_state]
     \\ simp[empty_env_def, state_component_equality])
-  \\ `dec_clock (set_var (find_name f rr1) (Loc rr2 rr3) (rename_state c f s0)) =
-   rename_state c f (dec_clock (set_var rr1 (Loc rr2 rr3) s0))`
+  \\ `rename_state c f s0 with regs :=
+        DRESTRICT (rename_state c f s0).regs (domain (live_find_name f live)) =
+      rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live))`
+    by (irule rename_state_cut_regs \\ fs[])
+  \\ pop_assum (fn th => rewrite_tac [th] \\ RULE_ASSUM_TAC (REWRITE_RULE [th]))
+  \\ `dec_clock (set_var (find_name f rr1) (Loc rr2 rr3) (rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live)))) =
+   rename_state c f (dec_clock (set_var rr1 (Loc rr2 rr3) (s0 with regs := DRESTRICT s0.regs (domain live))))`
     by metis_tac[set_var_find_name, dec_clock_rename_state]
   \\ pop_assum (fn th => fs[th])
   \\ `∃res2 t2. evaluate (comp f q1,
-        rename_state c f (dec_clock (set_var rr1 (Loc rr2 rr3) s0))) = (res2,t2)`
+        rename_state c f (dec_clock (set_var rr1 (Loc rr2 rr3) (s0 with regs := DRESTRICT s0.regs (domain live))))) = (res2,t2)`
     by metis_tac[PAIR]
   \\ first_x_assum (qspec_then `comp f q1` mp_tac)
   \\ simp[find_code_rename_state_domsub]
-  \\ disch_then (qspecl_then [`q1`,`dec_clock (set_var rr1 (Loc rr2 rr3) s0)`] mp_tac)
+  \\ disch_then (qspecl_then [`q1`,`dec_clock (set_var rr1 (Loc rr2 rr3) (s0 with regs := DRESTRICT s0.regs (domain live)))`] mp_tac)
   \\ simp[dec_clock_def, set_var_def]
   \\ strip_tac \\ rveq
   \\ drule fix_clock_evaluate \\ strip_tac
@@ -763,25 +813,27 @@ Theorem compile_semantics:
    BIJ (find_name f) UNIV UNIV /\
     ~s.use_alloc /\ ~s.use_store /\ ~s.use_stack /\
     s.compile = (λcfg. c cfg o (compile f)) ==>
-    semantics start (rename_state c f s) = semantics start s
+    semantics (live_find_name f live) start (rename_state c f s) =
+    semantics live start s
 Proof
   strip_tac
-  \\ qabbrev_tac `P = Call NONE (INL start) NONE`
+  \\ qabbrev_tac `P = Call NONE (INL start) NONE live`
+  \\ qabbrev_tac `Q = Call NONE (INL start) NONE (live_find_name f live)`
   \\ sg `∀k. ∃ck s1.
         evaluate (P, s with clock := k + ck) =
-          (FST (evaluate (P, rename_state c f s with clock := k)), s1) ∧
-        SND (evaluate (P, rename_state c f s with clock := k)) = rename_state c f s1`
+          (FST (evaluate (Q, rename_state c f s with clock := k)), s1) ∧
+        SND (evaluate (Q, rename_state c f s with clock := k)) = rename_state c f s1`
   >- (
     gen_tac
-    \\ Cases_on `evaluate (P, rename_state c f s with clock := k)`
+    \\ Cases_on `evaluate (Q, rename_state c f s with clock := k)`
     \\ drule comp_correct
     \\ disch_then (qspecl_then [`f`, `c`, `P`, `s with clock := k`] mp_tac)
-    \\ simp[Abbr`P`, comp_def, dest_find_name_def, rename_state_with_clock])
+    \\ simp[Abbr`P`, Abbr`Q`, comp_def, dest_find_name_def, rename_state_with_clock])
   \\ pop_assum (ASSUME_NAMED_TAC "H1")
   \\ sg `∀k. FST (evaluate (P, s with clock := k)) ≠ SOME TimeOut ⇒
-        FST (evaluate (P, rename_state c f s with clock := k)) =
+        FST (evaluate (Q, rename_state c f s with clock := k)) =
           FST (evaluate (P, s with clock := k)) ∧
-        (SND (evaluate (P, rename_state c f s with clock := k))).ffi =
+        (SND (evaluate (Q, rename_state c f s with clock := k))).ffi =
           (SND (evaluate (P, s with clock := k))).ffi`
   >- (
     rpt gen_tac \\ strip_tac
@@ -811,7 +863,7 @@ Proof
       \\ simp[rename_state_def] \\ fs[])
     \\ LABEL_ASSUM "H2" (qspec_then `k` mp_tac)
     \\ impl_tac >- (Cases_on `r` \\ gvs[])
-    \\ Cases_on `evaluate (P, rename_state c f s with clock := k)` \\ gvs[] \\ strip_tac
+    \\ Cases_on `evaluate (Q, rename_state c f s with clock := k)` \\ gvs[] \\ strip_tac
     \\ qexists_tac `k` \\ simp[] \\ qexists_tac `outcome` \\ simp[])
   \\ sg `D1 = D2`
   >- (
@@ -836,7 +888,7 @@ Theorem compile_semantics_alt[local]:
       BIJ (find_name f) UNIV UNIV /\ (rename_state t.compile f s = t) /\
       s.compile = (λc. t.compile c o (compile f)) /\
       ~s.use_alloc /\ ~s.use_store /\ ~s.use_stack ==>
-      semantics start t = semantics start s
+      semantics (live_find_name f live) start t = semantics live start s
 Proof
   metis_tac [compile_semantics]
 QED
@@ -861,7 +913,8 @@ Theorem make_init_semantics:
    s.code = fromAList (compile f code) /\
    s.compile_oracle = (I ## compile f ## I) o oracle
    ==>
-   semantics start s = semantics start (make_init f (fromAList code) oracle s)
+   semantics (live_find_name f live) start s =
+   semantics live start (make_init f (fromAList code) oracle s)
 Proof
   fs [make_init_def] \\ rw []
   \\ match_mp_tac compile_semantics_alt \\ fs []

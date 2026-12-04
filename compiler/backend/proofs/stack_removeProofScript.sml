@@ -281,6 +281,15 @@ Proof
   metis_tac[]
 QED
 
+Theorem state_rel_cut_regs:
+  state_rel aw jump off k s t ⇒
+  state_rel aw jump off k (s with regs := DRESTRICT s.regs (domain live))
+    (t with regs := DRESTRICT t.regs (domain (add_reserved k live)))
+Proof
+  simp[state_rel_def,add_reserved_def,FLOOKUP_DRESTRICT] \\ strip_tac
+  \\ rw[] \\ metis_tac[]
+QED
+
 Theorem word_store_CurrHeap[local]:
   word_store base (s.store |+ (CurrHeap,x)) = word_store base s.store
 Proof
@@ -1750,7 +1759,7 @@ Proof
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
-    \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[])
+    \\ rveq \\ fs[state_rel_cut_regs])
   THEN1 (* Raise *)
    (full_simp_tac(srw_ss())[comp_def,evaluate_def,reg_bound_def]
     \\ qexists_tac`0`
@@ -1758,7 +1767,7 @@ Proof
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
-    \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[])
+    \\ rveq \\ fs[state_rel_cut_regs])
   >~ [‘Break’] >-
    (gvs [comp_def,evaluate_def] \\ gvs [state_rel_def,SF SFY_ss])
   >~ [‘Continue’] >-
@@ -1840,7 +1849,8 @@ Proof
     THEN1 (srw_tac[][] \\ qexists_tac`t1.clock` \\ full_simp_tac(srw_ss())[state_rel_def,code_rel_def])
     \\ split_pair_case_tac \\ gvs[CaseEq"bool"]
     \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
-    \\ `state_rel aw jump off k (dec_clock s) (dec_clock t1)` by metis_tac [state_rel_IMP]
+    \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
+          (dec_clock (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
     \\ res_tac \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
     \\ qexists_tac`ck`
     \\ fsrw_tac[ARITH_ss][get_var_def,dec_clock_def]
@@ -1857,8 +1867,8 @@ Proof
     \\ `t1.clock = s.clock` by fs [state_rel_def]
     \\ fs [CaseEq"bool",pair_case_eq,CaseEq"option"] \\ rveq \\ fs []
     THEN1 (qexists_tac `0` \\ fs [] \\ fs [state_rel_def])
-    \\ `state_rel aw jump off k (dec_clock s) (dec_clock t1)` by
-          (fs [state_rel_def,dec_clock_def] \\ metis_tac [])
+    \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
+          (dec_clock (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
     \\ first_x_assum drule \\ fs [dec_clock_def]
     \\ disch_then match_mp_tac
     \\ pop_assum kall_tac
@@ -1874,15 +1884,15 @@ Proof
         \\ full_simp_tac(srw_ss())[evaluate_def,Once comp_def,reg_bound_def]
         \\ imp_res_tac find_code_lemma \\ full_simp_tac(srw_ss())[] \\ pop_assum (K all_tac)
         \\ full_simp_tac(srw_ss())[state_rel_def,code_rel_def])
-      \\ Cases_on `evaluate (x,dec_clock s)` \\ full_simp_tac(srw_ss())[]
+      \\ Cases_on `evaluate (x,dec_clock (s with regs := DRESTRICT s.regs (domain live)))` \\ full_simp_tac(srw_ss())[]
       \\ Cases_on `bad_fun_return q` \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
       \\ simp [evaluate_def,Once comp_def,reg_bound_def]
       \\ full_simp_tac(srw_ss())[reg_bound_def]
       \\ `find_code dest t1.regs t1.code = SOME (comp aw jump off k x) /\ reg_bound x k` by
            (match_mp_tac find_code_lemma \\ full_simp_tac(srw_ss())[]) \\ full_simp_tac(srw_ss())[]
       \\ `t1.clock <> 0` by full_simp_tac(srw_ss())[state_rel_def] \\ full_simp_tac(srw_ss())[]
-      \\ `state_rel aw jump off k (dec_clock s) (dec_clock t1)` by
-       (full_simp_tac(srw_ss())[state_rel_def,dec_clock_def] \\ rev_full_simp_tac(srw_ss())[] \\ metis_tac [])
+      \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
+          (dec_clock (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
       \\ first_x_assum drule \\ full_simp_tac(srw_ss())[]
       \\ strip_tac \\ full_simp_tac(srw_ss())[]
       \\ qexists_tac`ck`
@@ -1912,106 +1922,126 @@ Proof
     \\ Cases_on`res = TimeOut` \\ fs[]
     >- (
       strip_tac \\ rveq \\ fs[]
-      \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ ss _`
-      \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-      >- (
-        simp[Abbr`ss`,dec_clock_def]
-        \\ match_mp_tac state_rel_with_clock
-        \\ match_mp_tac state_rel_set_var
-        \\ simp[] )
+      \\ `state_rel aw jump off k
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3)
+                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+           by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
-      \\ strip_tac
-      \\ fs[dec_clock_def]
-      \\ qexists_tac`ck'`\\simp[] )
+      \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+      \\ fs[dec_clock_def,set_var_def]
+      \\ qexists_tac `ckx`
+      \\ `ckx + s.clock − 1 = ckx + (t1.clock − 1)` by
+           (qpat_x_assum `t1.clock = s.clock` mp_tac
+            \\ qpat_x_assum `s.clock ≠ 0` mp_tac \\ decide_tac)
+      \\ pop_assum (rewrite_tac o single)
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` (rewrite_tac o single)
+      \\ simp[] )
     \\ Cases_on`∃w. res = Halt w` \\ fs[]
     >- (
       strip_tac \\ rveq \\ fs[]
-      \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ ss _`
-      \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-      >- (
-        simp[Abbr`ss`,dec_clock_def]
-        \\ match_mp_tac state_rel_with_clock
-        \\ match_mp_tac state_rel_set_var
-        \\ simp[] )
+      \\ `state_rel aw jump off k
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3)
+                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+           by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
-      \\ strip_tac
-      \\ fs[dec_clock_def]
-      \\ qexists_tac`ck'`\\simp[] )
+      \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+      \\ fs[dec_clock_def,set_var_def]
+      \\ qexists_tac `ckx`
+      \\ `ckx + s.clock − 1 = ckx + (t1.clock − 1)` by
+           (qpat_x_assum `t1.clock = s.clock` mp_tac
+            \\ qpat_x_assum `s.clock ≠ 0` mp_tac \\ decide_tac)
+      \\ pop_assum (rewrite_tac o single)
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` (rewrite_tac o single)
+      \\ simp[] )
     \\ Cases_on`∃l. res = Result l` \\ fs[]
     >- (
       BasicProvers.TOP_CASE_TAC \\ fs[]
       \\ strip_tac \\ fs[] \\ rfs[]
-      \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ (dec_clock sss) _`
-      \\ qabbrev_tac`ss = dec_clock sss`
-      \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-      >- (
-        simp[Abbr`ss`,dec_clock_def,Abbr`sss`]
-        \\ match_mp_tac state_rel_with_clock
-        \\ match_mp_tac state_rel_set_var
-        \\ simp[] )
-      \\ first_x_assum drule \\ simp[] \\ strip_tac
-      \\ first_x_assum drule \\ simp[] \\ strip_tac
-      \\ fs[dec_clock_def]
-      \\ qhdtm_x_assum`evaluate`mp_tac
-      \\ qmatch_goalsub_rename_tac`ck2 + t2.clock`
+      \\ `state_rel aw jump off k
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3)
+                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+           by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
+      \\ first_x_assum drule \\ simp[]
+      \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+      \\ first_x_assum drule \\ simp[]
+      \\ disch_then (qx_choosel_then [`cky`,`t2y`] strip_assume_tac)
+      \\ fs[dec_clock_def,set_var_def]
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` assume_tac
       \\ drule (GEN_ALL evaluate_add_clock)
-      \\ disch_then(qspec_then`ck2`mp_tac)
-      \\ simp[] \\ ntac 2 strip_tac
-      \\ qexists_tac`ck' + ck2` \\  simp[] )
+      \\ disch_then (qspec_then `cky` mp_tac) \\ simp[] \\ strip_tac
+      \\ qexists_tac `ckx + cky`
+      \\ `ckx + cky + s.clock − 1 = ckx + (cky + s.clock) − 1` by simp[]
+      \\ pop_assum (rewrite_tac o single)
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = (_,_ with clock := _)`
+           (rewrite_tac o single)
+      \\ qexists_tac `t2y` \\ fs[] )
     \\ Cases_on`∃f. res = FinalFFI f` \\ fs[]
     >- (
       strip_tac \\ rveq \\ fs[]
-      \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ ss _`
-      \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-      >- (
-        simp[Abbr`ss`,dec_clock_def]
-        \\ match_mp_tac state_rel_with_clock
-        \\ match_mp_tac state_rel_set_var
-        \\ simp[] )
+      \\ `state_rel aw jump off k
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3)
+                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+           by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
-      \\ strip_tac
-      \\ fs[dec_clock_def]
-      \\ qexists_tac`ck'`\\simp[] )
+      \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+      \\ fs[dec_clock_def,set_var_def]
+      \\ qexists_tac `ckx`
+      \\ `ckx + s.clock − 1 = ckx + (t1.clock − 1)` by
+           (qpat_x_assum `t1.clock = s.clock` mp_tac
+            \\ qpat_x_assum `s.clock ≠ 0` mp_tac \\ decide_tac)
+      \\ pop_assum (rewrite_tac o single)
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` (rewrite_tac o single)
+      \\ simp[] )
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     >- (
       strip_tac \\ rveq
-      \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ ss _`
-      \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-      >- (
-        simp[Abbr`ss`,dec_clock_def]
-        \\ match_mp_tac state_rel_with_clock
-        \\ match_mp_tac state_rel_set_var
-        \\ simp[] )
+      \\ `state_rel aw jump off k
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3)
+                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+           by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
-      \\ strip_tac
-      \\ fs[dec_clock_def]
-      \\ qexists_tac`ck'`\\simp[] )
+      \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+      \\ fs[dec_clock_def,set_var_def]
+      \\ qexists_tac `ckx`
+      \\ `ckx + s.clock − 1 = ckx + (t1.clock − 1)` by
+           (qpat_x_assum `t1.clock = s.clock` mp_tac
+            \\ qpat_x_assum `s.clock ≠ 0` mp_tac \\ decide_tac)
+      \\ pop_assum (rewrite_tac o single)
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` (rewrite_tac o single)
+      \\ simp[] )
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     \\ strip_tac \\ fs[] \\ rfs[]
-    \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ (dec_clock sss) _`
-    \\ qabbrev_tac`ss = dec_clock sss`
-    \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-    >- (
-      simp[Abbr`ss`,dec_clock_def,Abbr`sss`]
-      \\ match_mp_tac state_rel_with_clock
-      \\ match_mp_tac state_rel_set_var
-      \\ simp[] )
-    \\ first_x_assum drule \\ simp[] \\ strip_tac
-    \\ first_x_assum drule \\ simp[] \\ strip_tac
-    \\ fs[dec_clock_def]
-    \\ qhdtm_x_assum`evaluate`mp_tac
-    \\ qmatch_goalsub_rename_tac`ck2 + t2.clock`
+    \\ `state_rel aw jump off k
+              (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+              (dec_clock (set_var x1 (Loc x2 x3)
+                 (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+         by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
+    \\ first_x_assum drule \\ simp[]
+    \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+    \\ first_x_assum drule \\ simp[]
+    \\ disch_then (qx_choosel_then [`cky`,`t2y`] strip_assume_tac)
+    \\ fs[dec_clock_def,set_var_def]
+    \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` assume_tac
     \\ drule (GEN_ALL evaluate_add_clock)
-    \\ disch_then(qspec_then`ck2`mp_tac)
-    \\ simp[] \\ ntac 2 strip_tac
-    \\ qexists_tac`ck' + ck2` \\  simp[] )
+    \\ disch_then (qspec_then `cky` mp_tac) \\ simp[] \\ strip_tac
+    \\ qexists_tac `ckx + cky`
+    \\ `ckx + cky + s.clock − 1 = ckx + (cky + s.clock) − 1` by simp[]
+    \\ pop_assum (rewrite_tac o single)
+    \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = (_,_ with clock := _)`
+         (rewrite_tac o single)
+    \\ qexists_tac `t2y` \\ fs[])
   THEN1 ( (* Install *)
      rw[comp_def]
     \\ fs[evaluate_def]
@@ -2532,10 +2562,9 @@ Proof
     \\ full_simp_tac(srw_ss())[mem_load_def] \\ full_simp_tac(srw_ss())[GSYM mem_load_def] \\ full_simp_tac(srw_ss())[GSYM set_var_def])
 QED
 
-
 Theorem compile_semantics:
-   state_rel aw jump off k s1 s2 /\ semantics start s1 <> Fail ==>
-   semantics start s2 = semantics start s1
+   state_rel aw jump off k s1 s2 /\ semantics live start s1 <> Fail ==>
+   semantics (add_reserved k live) start s2 = semantics live start s1
 Proof
   simp[GSYM AND_IMP_INTRO] \\ strip_tac
   \\ simp[semantics_def]
@@ -3998,7 +4027,8 @@ End
 Definition init_pre_def:
   init_pre aw gen_gc max_heap bitmaps data_sp k start s <=>
     (?md. lookup 0 s.code = SOME (Seq (init_code aw gen_gc max_heap k)
-                                (Call NONE (INL start) NONE),md)) /\
+                                (Call NONE (INL start) NONE
+                                   (add_reserved k (insert 0 () LN))),md)) /\
     init_code_pre aw k bitmaps data_sp s /\ max_stack_alloc ≤ max_heap
 End
 
@@ -4077,7 +4107,16 @@ Proof
   \\ simp [init_reduce_def]
 QED
 
+Theorem cut_regs_id[local]:
+  FDOM s.regs ⊆ domain live ⇒
+  (s:('a,'c,'ffi) stackSem$state) with regs := DRESTRICT s.regs (domain live) = s
+Proof
+  rw[state_component_equality,fmap_EXT,DRESTRICT_DEF,EXTENSION]
+  \\ fs[SUBSET_DEF] \\ metis_tac[]
+QED
+
 Theorem init_semantics:
+   FDOM s.regs ⊆ domain live0 /\
    (?md. lookup stack_err_lab s.code = SOME (halt_inst 2,md)) /\
     code_rel aw jump off k code s.code /\
     init_pre aw gen_gc max_heap bitmaps data_sp k start s ∧
@@ -4086,7 +4125,7 @@ Theorem init_semantics:
     ==>
     case evaluate (init_code aw gen_gc max_heap k,s) of
     | (NONE,t) =>
-        (semantics 0 s = semantics start t) /\
+        (semantics live0 0 s = semantics (add_reserved k (insert 0 () LN)) start t) /\
         ?r. make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code s = SOME r /\
             state_rel aw jump off k r t
     | _ => F
@@ -4096,8 +4135,8 @@ Proof
   \\ simp_tac std_ss [init_pre_def] \\ rw []
   \\ imp_res_tac evaluate_init_code
   \\ every_case_tac \\ full_simp_tac(srw_ss())[]
-  \\ full_simp_tac(srw_ss())[semantics_def |> Q.SPEC `0`,LET_DEF]
-  \\ once_rewrite_tac [evaluate_def] \\ full_simp_tac(srw_ss())[find_code_def]
+  \\ full_simp_tac(srw_ss())[semantics_def |> Q.SPECL [`live0`,`0`],LET_DEF]
+  \\ once_rewrite_tac [evaluate_def] \\ full_simp_tac(srw_ss())[find_code_def,cut_regs_id]
   \\ once_rewrite_tac [evaluate_def] \\ full_simp_tac(srw_ss())[LET_DEF]
   \\ full_simp_tac(srw_ss())[dec_clock_def]
   \\ imp_res_tac evaluate_init_code_clock \\ full_simp_tac(srw_ss())[]
@@ -4126,7 +4165,8 @@ Proof
     \\ Cases_on `k' = 0` \\ full_simp_tac(srw_ss())[]
     THEN1 (srw_tac[][] \\ full_simp_tac(srw_ss())[empty_env_def]
            \\ rev_full_simp_tac(srw_ss())[])
-    \\ Cases_on `evaluate (Call NONE (INL start) NONE,r with clock := k' - 1)`
+    \\ Cases_on `evaluate (Call NONE (INL start) NONE (add_reserved k (insert 0 () LN)),
+                          r with clock := k' - 1)`
     \\ full_simp_tac(srw_ss())[] \\ Cases_on `q`
     \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
     \\ first_x_assum (qspec_then`k'-1`mp_tac) \\ full_simp_tac(srw_ss())[]
@@ -4145,6 +4185,7 @@ Proof
 QED
 
 Theorem make_init_opt_SOME_semantics:
+   FDOM s2.regs ⊆ domain live0 /\
    init_pre aw gen_gc max_heap bitmaps data_sp k start s2 /\
     s2.compile_oracle = ((I ## MAP (prog_comp aw jump off k) ## I) o coracle) /\
     (∀n i p md. MEM (i,p,md) (FST(SND(coracle n))) ⇒ reg_bound p k ∧ num_stubs ≤ i+1) ∧
@@ -4152,8 +4193,8 @@ Theorem make_init_opt_SOME_semantics:
     (?md. lookup stack_err_lab s2.code = SOME (halt_inst 2,md)) ==>
     ?s1.
       make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code s2 = SOME s1 /\
-      (semantics start s1 <> Fail ==>
-       semantics 0 s2 = semantics start s1)
+      (semantics (insert 0 () LN) start s1 <> Fail ==>
+       semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
 Proof
   srw_tac[][] \\ imp_res_tac init_semantics \\ pop_assum (assume_tac o SPEC_ALL)
   \\ every_case_tac \\ full_simp_tac(srw_ss())[] \\ fs [] \\ rw []
@@ -4312,13 +4353,14 @@ Definition propagate_these_def:
 End
 
 Theorem make_init_semantics:
+   FDOM s2.regs ⊆ domain live0 /\
    discharge_these aw jump off gen_gc max_heap k start coracle code s2 /\
    propagate_these s2 bitmaps data_sp ==>
    ?s1.
      make_init_opt aw gen_gc max_heap (bitmaps:'a word list) data_sp coracle jump off k (fromAList code) s2 = SOME s1 /\
-     (semantics start s1 <> Fail
+     (semantics (insert 0 () LN) start s1 <> Fail
       ==>
-      semantics 0 s2 = semantics start s1)
+      semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
 Proof
   rw[discharge_these_def]
   \\ match_mp_tac (GEN_ALL make_init_opt_SOME_semantics)

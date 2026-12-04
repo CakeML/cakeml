@@ -33,7 +33,7 @@ Theorem block_sim_arm7:
   block_sim (:'ffi) asm_instance arm7_instance arm7_block cmp
 Proof
   rw[block_sim_def] \\ qexists_tac `0` \\ simp[]
-  \\ Cases_on `bl` \\ rename1 `Block lo body t`
+  \\ Cases_on `bl` \\ rename1 `Block lo body t c`
   \\ fs[arm7_block_def, step_block_def]
   \\ Cases_on `run_body arm7_instance (MAP (instr_map asm_to_arm7) body)
                  (tr_state arm7_block cmp FEMPTY s)`

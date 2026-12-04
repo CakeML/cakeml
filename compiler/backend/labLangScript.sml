@@ -52,10 +52,12 @@ Datatype:
 End
 
 (* A block has an optional label (a block without a label can only be
-   reached by falling through from the previous block), a body and a
-   terminator. *)
+   reached by falling through from the previous block), a body, a
+   terminator and an optional cutset: when the terminator transfers
+   control to a label, only the registers in the cutset stay. NONE
+   keeps all registers. *)
 Datatype:
-  block = Block (num option) ('i instr list) ('j term)
+  block = Block (num option) ('i instr list) ('j term) (num_set option)
 End
 
 (* A program is a list of sections, of type ('i,'j) sec list. *)

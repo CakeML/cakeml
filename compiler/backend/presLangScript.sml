@@ -1153,7 +1153,7 @@ Definition stack_prog_to_display_def:
   stack_prog_to_display (SUC k) ns (OpCurrHeap b n1 n2) = Tuple
     [num_to_display n1; String «:=»; String «CurrHeap»;
      asm_binop_to_display b; num_to_display n2] ∧
-  stack_prog_to_display (SUC k) ns (Call rh tgt eh) =
+  stack_prog_to_display (SUC k) ns (Call rh tgt eh live) =
     Item NONE «call»
          [(case rh of
            | NONE => empty_item «tail»
@@ -1172,7 +1172,8 @@ Definition stack_prog_to_display_def:
               Item NONE «handler»
                    [String (attach_name ns (SOME l1));
                     num_to_display l2;
-                    stack_prog_to_display k ns p])] ∧
+                    stack_prog_to_display k ns p]);
+         num_set_to_display live] ∧
    stack_prog_to_display (SUC k) ns (Seq x y) =
         (let xs = append (Append (stack_seqs x) (stack_seqs y)) in
            separate_lines «seq» (stack_prog_to_display_list k ns xs)) ∧
@@ -1182,12 +1183,16 @@ Definition stack_prog_to_display_def:
          stack_prog_to_display k ns y] ∧
    stack_prog_to_display (SUC k) ns (Loop x) = Item NONE «loop»
         [stack_prog_to_display k ns x] ∧
-   stack_prog_to_display (SUC k) ns (JumpLower n1 n2 n3) =
-     item_with_nums «jump_lower» [n1; n2; n3] ∧
+   stack_prog_to_display (SUC k) ns (JumpLower n1 n2 n3 live) =
+     Item NONE «jump_lower»
+       [num_to_display n1; num_to_display n2; num_to_display n3;
+        num_set_to_display live] ∧
    stack_prog_to_display (SUC k) ns (Alloc n) = item_with_num «alloc» n ∧
    stack_prog_to_display (SUC k) ns (StoreConsts n1 n2 _) = item_with_nums «store_consts» [n1; n2] ∧
-   stack_prog_to_display (SUC k) ns (Raise n) = item_with_num «raise» n ∧
-   stack_prog_to_display (SUC k) ns (Return n) = item_with_num «return» n ∧
+   stack_prog_to_display (SUC k) ns (Raise n live) =
+     Item NONE «raise» [num_to_display n; num_set_to_display live] ∧
+   stack_prog_to_display (SUC k) ns (Return n live) =
+     Item NONE «return» [num_to_display n; num_set_to_display live] ∧
    stack_prog_to_display (SUC k) ns (Break n) = item_with_num «break» n ∧
    stack_prog_to_display (SUC k) ns (Continue n) = item_with_num «continue» n ∧
    stack_prog_to_display (SUC k) ns (FFI nm cp cl ap al ra) = Item NONE «ffi»
@@ -1204,8 +1209,9 @@ Definition stack_prog_to_display_def:
                                   num_to_display r; asm_addr_to_display a] ∧
    stack_prog_to_display (SUC k) ns (DataBufferWrite n1 n2) =
      item_with_nums «data_buffer_write» [n1; n2] ∧
-   stack_prog_to_display (SUC k) ns (RawCall n) =
-     Item NONE «raw_call» [String (attach_name ns (SOME n))] ∧
+   stack_prog_to_display (SUC k) ns (RawCall n live) =
+     Item NONE «raw_call»
+       [String (attach_name ns (SOME n)); num_set_to_display live] ∧
    stack_prog_to_display (SUC k) ns (StackAlloc n) = item_with_num «stack_alloc» n ∧
    stack_prog_to_display (SUC k) ns (StackFree n) = item_with_num «stack_free» n ∧
    stack_prog_to_display (SUC k) ns (StackStore n m) =
@@ -1283,11 +1289,12 @@ Definition lab_term_to_display_def:
 End
 
 Definition lab_block_to_display_def:
-  lab_block_to_display ns (Block lo body t) =
+  lab_block_to_display ns (Block lo body t c) =
     Item NONE «block»
       [(case lo of NONE => empty_item «none» | SOME l => num_to_display l);
        List (MAP (lab_instr_to_display ns) body);
-       lab_term_to_display ns t]
+       lab_term_to_display ns t;
+       (case c of NONE => empty_item «keep_all» | SOME live => num_set_to_display live)]
 End
 
 Definition lab_fun_to_display_def:
@@ -1583,9 +1590,9 @@ End
 
 val lab_test =
   “concat $ append $ lab_to_strs
-     [Section 50 [Block (SOME 0) [Asm (Const 5 70)] (Goto (Lab 50 1));
-                  Block (SOME 1) [] Exit] (Metadata «foo» []);
-      Section 60 [Block (SOME 0) [] (GotoReg 3)] (Metadata «bar» [])]”
+     [Section 50 [Block (SOME 0) [Asm (Const 5 70)] (Goto (Lab 50 1)) NONE;
+                  Block (SOME 1) [] Exit NONE] (Metadata «foo» []);
+      Section 60 [Block (SOME 0) [] (GotoReg 3) NONE] (Metadata «bar» [])]”
   |> EVAL |> concl |> rand |> rand |> stringSyntax.fromHOLstring
   |> (fn t => (print "\n\n"; print t; print "\n"));
 

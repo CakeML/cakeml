@@ -636,7 +636,7 @@ Definition word_gc_code_def:
 End
 
 Definition stubs_def:
-  stubs aw conf = [(gc_stub_location, Seq (word_gc_code aw conf) (Return 0),
+  stubs aw conf = [(gc_stub_location, Seq (word_gc_code aw conf) (Return 0 LN),
                  Metadata «_GC» [Stub])]
 End
 
@@ -653,10 +653,10 @@ val next_lab_quotation = `
     | Seq p1 p2 => next_lab p1 (next_lab p2 aux)
     | If _ _ _ p1 p2 => next_lab p1 (next_lab p2 aux)
     | Loop p => next_lab p aux
-    | Call NONE _ NONE => aux
-    | Call NONE _ (SOME (_,_,l2)) => MAX aux (l2 + 2)
-    | Call (SOME (p,_,_,l2)) _ NONE => next_lab p (MAX aux (l2 + 2))
-    | Call (SOME (p,_,_,l2)) _ (SOME (p',_,l3)) =>
+    | Call NONE _ NONE _ => aux
+    | Call NONE _ (SOME (_,_,l2)) _ => MAX aux (l2 + 2)
+    | Call (SOME (p,_,_,l2)) _ NONE _ => next_lab p (MAX aux (l2 + 2))
+    | Call (SOME (p,_,_,l2)) _ (SOME (p',_,l3)) _ =>
           next_lab p (next_lab p' ((MAX (MAX l2 l3 + 2) aux)))
     | _ => aux`
 in
@@ -689,16 +689,18 @@ val comp_quotation = `
     | Loop p1 =>
         let (q1,m) = comp n m p1 in
           (Loop q1,m)
-    | Call NONE dest exc => (Call NONE dest NONE,m)
-    | Call (SOME (p1,lr,l1,l2)) dest exc =>
+    | Call NONE dest exc live => (Call NONE dest NONE live,m)
+    | Call (SOME (p1,lr,l1,l2)) dest exc live =>
         let (q1,m) = comp n m p1 in
          (case exc of
-          | NONE => (Call (SOME (q1,lr,l1,l2)) dest NONE,m)
+          | NONE => (Call (SOME (q1,lr,l1,l2)) dest NONE live,m)
           | SOME (p2,k1,k2) =>
               let (q2,m) = comp n m p2 in
-                (Call (SOME (q1,lr,l1,l2)) dest (SOME (q2,k1,k2)),m))
-    | Alloc k => (Call (SOME (Skip,0,n,m)) (INL gc_stub_location) NONE,m+1)
-    | StoreConsts k1 k2 (SOME loc) => (Call (SOME (Skip,0,n,m)) (INL loc) NONE,m+1)
+                (Call (SOME (q1,lr,l1,l2)) dest (SOME (q2,k1,k2)) live,m))
+    | Alloc k =>
+        (Call (SOME (Skip,0,n,m)) (INL gc_stub_location) NONE (insert k () LN),m+1)
+    | StoreConsts k1 k2 (SOME loc) =>
+        (Call (SOME (Skip,0,n,m)) (INL loc) NONE (store_consts_live k2),m+1)
     | _ => (p,m) `
 in
 val comp_def = Define comp_quotation

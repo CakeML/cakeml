@@ -85,7 +85,7 @@ QED
 
 Theorem comp_seq_neq_IMP:
   comp_seq p1 p2 i default <> default ==>
-  ?k dest. p1 = StackFree k /\ p2 = Call NONE (INL dest) NONE
+  ?k dest live. p1 = StackFree k /\ p2 = Call NONE (INL dest) NONE live
 Proof
   fs [comp_seq_def,CaseEq"option",pair_case_eq,bool_case_eq]
   \\ rw []
@@ -168,8 +168,6 @@ Proof
   >~ [‘StoreConsts’] >-
    (simple_case \\ rw []
     \\ fs [unset_var_def,check_store_consts_opt_def,FORALL_PROD]
-    \\ Cases_on ‘stub_opt’
-    \\ fs [unset_var_def,check_store_consts_opt_def]
     \\ PairCases_on ‘z’ \\ gvs []
     \\ res_tac \\ fs [comp_top_def,Once comp_def])
   >~ [‘If’] >- suspend "If"
@@ -245,7 +243,8 @@ Resume comp_correct[RawCall]:
   \\ qpat_assum `state_rel i s t` (fn th => mp_tac (REWRITE_RULE [state_rel_thm] th))
   \\ strip_tac \\ fs [find_code_def]
   \\ res_tac
-  \\ `state_rel i' (dec_clock s) (dec_clock t)` by
+  \\ `state_rel i' (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
+                   (dec_clock (t with regs := DRESTRICT t.regs (domain live)))` by
         fs [state_rel_thm,dec_clock_def]
   \\ last_x_assum drule
   \\ strip_tac \\ fs [] \\ simp [comp_top_def,dest_Seq_def]
@@ -270,7 +269,8 @@ Resume comp_correct[JumpLower]:
     \\ qpat_assum `state_rel i s t` (fn th => mp_tac (REWRITE_RULE [state_rel_thm] th))
     \\ strip_tac \\ fs [find_code_def]
     \\ first_x_assum drule \\ strip_tac
-    \\ `state_rel i' (dec_clock s) (dec_clock t)` by
+    \\ `state_rel i' (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
+                   (dec_clock (t with regs := DRESTRICT t.regs (domain live)))` by
           fs [state_rel_thm,dec_clock_def]
     \\ first_x_assum drule \\ strip_tac \\ fs [dec_clock_def]
     \\ qexists_tac `ck` \\ fs [] \\ rfs []
@@ -484,7 +484,8 @@ Resume comp_correct[Call]:
     \\ fs [state_rel_thm,empty_env_def,evaluate_def] \\ rfs []
     \\ fs [state_component_equality])
   THEN1
-   (`state_rel i' (dec_clock s) (dec_clock t)` by fs [dec_clock_def,state_rel_thm]
+   (`state_rel i' (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
+                   (dec_clock (t with regs := DRESTRICT t.regs (domain live)))` by fs [dec_clock_def,state_rel_thm]
     \\ first_x_assum drule \\ strip_tac
     \\ qexists_tac `ck` \\ qexists_tac `t1`
     \\ fs [evaluate_def] \\ rfs [state_rel_thm,dec_clock_def]
@@ -502,7 +503,7 @@ Resume comp_correct[Call]:
       Call (SOME (comp i ret_handler,link_reg,l1,l2)) dest
         (case handler of
          | NONE => NONE
-         | SOME (p2,k1,k2) => SOME (comp i p2,k1,k2))` by
+         | SOME (p2,k1,k2) => SOME (comp i p2,k1,k2)) live` by
         (fs [Abbr`pp`] \\ every_case_tac \\ fs [])
   \\ simp [] \\ pop_assum kall_tac
   \\ fs [evaluate_def] \\ pop_assum kall_tac
@@ -510,7 +511,8 @@ Resume comp_correct[Call]:
   \\ strip_tac \\ rfs []
   \\ reverse (fs [CaseEq"result"]) \\ rveq \\ fs []
   \\ first_x_assum (qspecl_then
-       [`dec_clock (set_var link_reg (Loc l1 l2) t)`,`i'`] mp_tac)
+       [`dec_clock (set_var link_reg (Loc l1 l2)
+           (t with regs := DRESTRICT t.regs (domain live)))`,`i'`] mp_tac)
   \\ (impl_tac THEN1 fs [state_rel_thm,set_var_def,dec_clock_def])
   \\ strip_tac
   THEN1
@@ -631,10 +633,10 @@ QED
 Theorem compile_semantics:
    ALL_DISTINCT (MAP FST code) ∧ s.use_stack ∧
    s.code = fromAList code ∧
-   semantics start s <> Fail
+   semantics live start s <> Fail
    ==>
-   semantics start (s with code := fromAList (stack_rawcall$compile code)) =
-   semantics start s
+   semantics live start (s with code := fromAList (stack_rawcall$compile code)) =
+   semantics live start s
 Proof
   simp[GSYM AND_IMP_INTRO] >> ntac 3 strip_tac >>
   simp[semantics_def] >>

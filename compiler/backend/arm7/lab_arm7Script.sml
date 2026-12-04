@@ -26,7 +26,7 @@ End
 (* -- from the target-neutral instance to the arm7 instance -- *)
 
 Definition arm7_block_def:
-  arm7_block (Block lo body t) = Block lo (MAP (instr_map asm_to_arm7) body) t
+  arm7_block (Block lo body t c) = Block lo (MAP (instr_map asm_to_arm7) body) t c
 End
 
 Definition arm7_unpack_def:

@@ -18,12 +18,12 @@ val _ = patternMatchesSyntax.temp_enable_pmatch();
    blocks: an instruction, a label (which starts a new block), or a
    terminator (which ends the current block). *)
 Datatype:
-  item = Ins ('i instr) | Lbl num | Trm ('j term)
+  item = Ins ('i instr) | Lbl num | Trm ('j term) (num_set option)
 End
 
 Definition compile_jump_def:
-  (compile_jump (INL n) = Trm (Goto (Lab n 0))) /\
-  (compile_jump (INR r) = Trm (GotoReg r))
+  (compile_jump (INL n) c = Trm (Goto (Lab n 0)) c) /\
+  (compile_jump (INR r) c = Trm (GotoReg r) c)
 End
 
 Definition negate_def[simp]:
@@ -73,7 +73,7 @@ local val flatten_quotation = `
     case p of
     | Inst Skip => (List [],F,m)
     | Inst a => (List [Ins (Asm a)],F,m)
-    | Halt _ => (List [Trm Exit],T,m)
+    | Halt _ => (List [Trm Exit NONE],T,m)
     | Seq p1 p2 =>
         let (xs,nr1,m) = flatten F p1 n m conts breaks in
         let (ys,nr2,m) = flatten F p2 n m conts breaks in
@@ -85,27 +85,27 @@ local val flatten_quotation = `
           if (p1 = Skip) /\ (p2 = Skip) then (List [],F,m)
           else if is_loop_jump p2 then
             (List [Trm (CondGoto (negate c,r,ri)
-                          (Lab n (loop_jump_target p2 conts breaks)))] ++
+                          (Lab n (loop_jump_target p2 conts breaks))) NONE] ++
              xs,nr1,m)
           else if is_loop_jump p1 then
             (List [Trm (CondGoto (c,r,ri)
-                          (Lab n (loop_jump_target p1 conts breaks)))] ++
+                          (Lab n (loop_jump_target p1 conts breaks))) NONE] ++
              ys,nr2,m)
           else if p1 = Skip then
-            (List [Trm (CondGoto (c,r,ri) (Lab n m))] ++ ys ++
+            (List [Trm (CondGoto (c,r,ri) (Lab n m)) NONE] ++ ys ++
              List [Lbl m],F,m+1)
           else if p2 = Skip then
-            (List [Trm (CondGoto (negate c,r,ri) (Lab n m))] ++ xs ++
+            (List [Trm (CondGoto (negate c,r,ri) (Lab n m)) NONE] ++ xs ++
              List [Lbl m],F,m+1)
           else if nr1 then
-            (List [Trm (CondGoto (negate c,r,ri) (Lab n m))] ++ xs ++
+            (List [Trm (CondGoto (negate c,r,ri) (Lab n m)) NONE] ++ xs ++
              List [Lbl m] ++ ys,nr2,m+1)
           else if nr2 then
-            (List [Trm (CondGoto (c,r,ri) (Lab n m))] ++ ys ++
+            (List [Trm (CondGoto (c,r,ri) (Lab n m)) NONE] ++ ys ++
              List [Lbl m] ++ xs,nr1,m+1)
           else
-            (List [Trm (CondGoto (c,r,ri) (Lab n m))] ++ ys ++
-             List [Trm (Goto (Lab n (m+1))); Lbl m] ++ xs ++
+            (List [Trm (CondGoto (c,r,ri) (Lab n m)) NONE] ++ ys ++
+             List [Trm (Goto (Lab n (m+1))) NONE; Lbl m] ++ xs ++
              List [Lbl (m+1)],nr1 ∧ nr2,m+2)
     | Loop p1 =>
         let cont_lab = m in
@@ -113,27 +113,27 @@ local val flatten_quotation = `
         let (xs,nr,m) = flatten F p1 n (m+2) (cont_lab :: conts) (break_lab :: breaks) in
           (List [Lbl cont_lab] ++ xs ++
            (if nr then List [Lbl break_lab]
-            else List [Trm (Goto (Lab n cont_lab)); Lbl break_lab]),F,m)
-    | Raise r => (List [Trm (GotoReg r)],T,m)
-    | Return r => (List [Trm (GotoReg r)],T,m)
-    | Break k => (List [Trm (Goto (Lab n (find_lab k breaks)))],T,m)
-    | Continue k => (List [Trm (Goto (Lab n (find_lab k conts)))],T,m)
-    | RawCall n => (List [Trm (Goto (Lab n 1))],T,m)
-    | Call NONE dest handler => (List [compile_jump dest],T,m)
-    | Call (SOME (p1,lr,l1,l2)) dest handler =>
+            else List [Trm (Goto (Lab n cont_lab)) NONE; Lbl break_lab]),F,m)
+    | Raise r live => (List [Trm (GotoReg r) (SOME live)],T,m)
+    | Return r live => (List [Trm (GotoReg r) (SOME live)],T,m)
+    | Break k => (List [Trm (Goto (Lab n (find_lab k breaks))) NONE],T,m)
+    | Continue k => (List [Trm (Goto (Lab n (find_lab k conts))) NONE],T,m)
+    | RawCall n live => (List [Trm (Goto (Lab n 1)) (SOME live)],T,m)
+    | Call NONE dest handler live => (List [compile_jump dest (SOME live)],T,m)
+    | Call (SOME (p1,lr,l1,l2)) dest handler live =>
         let (xs,nr1,m) = flatten F p1 n m conts breaks in
         let prefix = List [Ins (LocValue lr (Lab n l2));
-                           compile_jump dest; Lbl l2] ++ xs in
+                           compile_jump dest (SOME (insert lr () live)); Lbl l2] ++ xs in
         (case handler of
         | NONE => (prefix, nr1, m)
         | SOME (p2,k1,k2) =>
             let (ys,nr2,m) = flatten F p2 n m conts breaks in
               if nr1 then (prefix ++ (List [Lbl k2] ++ ys), nr2, m+1)
               else
-                (prefix ++ (List [Trm (Goto (Lab n m)); Lbl k2] ++
+                (prefix ++ (List [Trm (Goto (Lab n m)) NONE; Lbl k2] ++
                  ys ++ List [Lbl m]), F, m+1))
-    | JumpLower r1 r2 target =>
-        (List [Trm (CondGoto (Lower,r1,Reg r2) (Lab target 0))],F,m)
+    | JumpLower r1 r2 target _ =>
+        (List [Trm (CondGoto (Lower,r1,Reg r2) (Lab target 0)) NONE],F,m)
     | FFI ffi_index _ _ _ _ lr => (List [Ins (CallFFI ffi_index)],F,m)
     | LocValue i l1 l2 => (List [Ins (LocValue i (Lab l1 l2))],F,m)
     | Install _ _ _ _ _ ret => (List [Ins Install],F,m)
@@ -159,14 +159,14 @@ end
    current block and starts an unlabelled one. An unlabelled block
    with an empty body that falls through is not emitted. *)
 Definition blocks_aux_def:
-  blocks_aux lo acc [] = [Block lo (REVERSE acc) FallThrough] ∧
+  blocks_aux lo acc [] = [Block lo (REVERSE acc) FallThrough NONE] ∧
   blocks_aux lo acc (Ins i :: xs) = blocks_aux lo (i::acc) xs ∧
   blocks_aux lo acc (Lbl m :: xs) =
     (let rest = blocks_aux (SOME m) [] xs in
        if lo = NONE ∧ NULL acc then rest
-       else Block lo (REVERSE acc) FallThrough :: rest) ∧
-  blocks_aux lo acc (Trm t :: xs) =
-    Block lo (REVERSE acc) t :: blocks_aux NONE [] xs
+       else Block lo (REVERSE acc) FallThrough NONE :: rest) ∧
+  blocks_aux lo acc (Trm t c :: xs) =
+    Block lo (REVERSE acc) t c :: blocks_aux NONE [] xs
 End
 
 Definition is_Seq_def:

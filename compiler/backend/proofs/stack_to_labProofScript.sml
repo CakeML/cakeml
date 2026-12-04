@@ -74,7 +74,7 @@ Definition item_labels_def:
   item_labels [] = [] ∧
   item_labels (Lbl m :: xs) = m :: item_labels xs ∧
   item_labels (Ins i :: xs) = item_labels xs ∧
-  item_labels (Trm t :: xs) = item_labels xs
+  item_labels (Trm t c :: xs) = item_labels xs
 End
 
 Theorem item_labels_append[simp]:
@@ -84,7 +84,7 @@ Proof
 QED
 
 Theorem item_labels_compile_jump[simp]:
-  item_labels (compile_jump d :: xs) = item_labels xs
+  item_labels (compile_jump d c :: xs) = item_labels xs
 Proof
   Cases_on `d` \\ simp[compile_jump_def, item_labels_def]
 QED
@@ -100,7 +100,7 @@ Proof
 QED
 
 Theorem blocks_aux_SOME:
-  ∀xs l acc. ∃b t rest. blocks_aux (SOME l) acc xs = Block (SOME l) b t :: rest
+  ∀xs l acc. ∃b t c rest. blocks_aux (SOME l) acc xs = Block (SOME l) b t c :: rest
 Proof
   Induct \\ simp[blocks_aux_def] \\ Cases \\ fs[blocks_aux_def]
 QED
@@ -157,7 +157,7 @@ Proof
     \\ rpt conj_tac \\ rpt strip_tac \\ res_tac
     \\ rpt (qpat_x_assum `_ ∨ _` mp_tac) \\ rw[]
     \\ imp_res_tac extract_labels_next_lab \\ fs[])
-  >~ [`Call ret dest handler`]
+  >~ [`Call ret dest handler live`]
   >- (
     strip_tac \\ gvs[]
     \\ qpat_x_assum `next_lab _ 2 ≤ _` mp_tac \\ simp[Once next_lab_thm] \\ strip_tac
@@ -241,8 +241,8 @@ QED
 
 (* -- running labLang code from a position --
 
-   A position (b,t,bs) is the rest of the current block's body, its
-   terminator, and the blocks after it. lab_cont runs from a position
+   A position (b,t,c,bs) is the rest of the current block's body, its
+   terminator, its cutset, and the blocks after it. lab_cont runs from a position
    and then continues at the top level. The target-neutral instance
    never sets a flag, so entering a block (which forgets the flags) is
    the identity in the states of this proof. *)
@@ -262,9 +262,9 @@ Proof
 QED
 
 Theorem lab_cont_Ins:
-  lab_cont (i::b,t,bs) (s:('a,'c,'ffi,inst,asm_cond) labSem$state) =
+  lab_cont (i::b,t,c,bs) (s:('a,'c,'ffi,inst,asm_cond) labSem$state) =
     case exec_instr asm_instance i s of
-    | (NONE, s1) => lab_cont (b,t,bs) s1
+    | (NONE, s1) => lab_cont (b,t,c,bs) s1
     | (SOME r, s1) => (r, s1)
 Proof
   simp[lab_cont_def, run_from_def, run_body_def]
@@ -274,30 +274,30 @@ QED
 
 Theorem lab_cont_enter:
   (s:('a,'c,'ffi,inst,asm_cond) labSem$state).ds.flags = FEMPTY ⇒
-  lab_cont ([],FallThrough,Block lo b t :: bs) s = lab_cont (b,t,bs) s
+  lab_cont ([],FallThrough,c0,Block lo b t c :: bs) s = lab_cont (b,t,c,bs) s
 Proof
   simp[lab_cont_def, run_from_def, run_body_def, step_term_def,
        run_blocks_Block, clear_flags_id]
 QED
 
 Theorem lab_cont_Trm:
-  lab_cont ([],tm,bs) (s:('a,'c,'ffi,inst,asm_cond) labSem$state) =
-    case step_term asm_instance tm s of
-    | (NONE, s2) => lab_cont ([],FallThrough,bs) s2
+  lab_cont ([],tm,c,bs) (s:('a,'c,'ffi,inst,asm_cond) labSem$state) =
+    case step_term asm_instance tm c s of
+    | (NONE, s2) => lab_cont ([],FallThrough,NONE,bs) s2
     | (SOME (NextBlock l), s2) => asm_evaluate (s2 with pc := l)
     | (SOME (Stop r), s2) => (r, s2)
 Proof
   simp[lab_cont_def, run_from_def, run_body_def]
-  \\ Cases_on `step_term asm_instance tm s` \\ rename1 `_ = (r0,s0)`
+  \\ Cases_on `step_term asm_instance tm c s` \\ rename1 `_ = (r0,s0)`
   \\ Cases_on `r0` \\ simp[step_term_def]
   \\ rename1 `SOME nx` \\ Cases_on `nx` \\ simp[]
 QED
 
 Theorem asm_evaluate_fetch:
-  fetch l code = SOME (Block lo b t :: bs) ∧
+  fetch l code = SOME (Block lo b t c :: bs) ∧
   (s:('a,'c,'ffi,inst,asm_cond) labSem$state).code = code ∧ s.pc = l ∧
   s.ds.flags = FEMPTY ⇒
-  asm_evaluate s = lab_cont (b,t,bs) s
+  asm_evaluate s = lab_cont (b,t,c,bs) s
 Proof
   rw[Once evaluate_def, run_blocks_Block, lab_cont_def, clear_flags_id]
 QED
@@ -308,22 +308,22 @@ QED
    two blocks. *)
 Definition installed_def:
   (installed n [] p q code ⇔ p = q) ∧
-  (installed n (Ins i :: xs) (b,t,bs) q code ⇔
-     (∃b'. b = i :: b' ∧ installed n xs (b',t,bs) q code) ∨
+  (installed n (Ins i :: xs) (b,t,c,bs) q code ⇔
+     (∃b'. b = i :: b' ∧ installed n xs (b',t,c,bs) q code) ∨
      (b = [] ∧ t = FallThrough ∧
-      ∃b1 t1 bs1. bs = Block NONE (i::b1) t1 :: bs1 ∧
-                  installed n xs (b1,t1,bs1) q code)) ∧
-  (installed n (Lbl m :: xs) (b,t,bs) q code ⇔
+      ∃b1 t1 c1 bs1. bs = Block NONE (i::b1) t1 c1 :: bs1 ∧
+                     installed n xs (b1,t1,c1,bs1) q code)) ∧
+  (installed n (Lbl m :: xs) (b,t,c,bs) q code ⇔
      b = [] ∧ t = FallThrough ∧
-     ∃b1 t1 bs1. bs = Block (SOME m) b1 t1 :: bs1 ∧
-                 fetch (Lab n m) code = SOME bs ∧
-                 installed n xs (b1,t1,bs1) q code) ∧
-  (installed n (Trm tm :: xs) (b,t,bs) q code ⇔
+     ∃b1 t1 c1 bs1. bs = Block (SOME m) b1 t1 c1 :: bs1 ∧
+                    fetch (Lab n m) code = SOME bs ∧
+                    installed n xs (b1,t1,c1,bs1) q code) ∧
+  (installed n (Trm tm tc :: xs) (b,t,c,bs) q code ⇔
      b = [] ∧
-     ((t = tm ∧ installed n xs ([],FallThrough,bs) q code) ∨
+     ((t = tm ∧ c = tc ∧ installed n xs ([],FallThrough,NONE,bs) q code) ∨
       (t = FallThrough ∧
-       ∃bs1. bs = Block NONE [] tm :: bs1 ∧
-             installed n xs ([],FallThrough,bs1) q code)))
+       ∃bs1. bs = Block NONE [] tm tc :: bs1 ∧
+             installed n xs ([],FallThrough,NONE,bs1) q code)))
 End
 
 Theorem installed_append:
@@ -385,7 +385,7 @@ QED
 Theorem installed_Lbl_run:
   installed n [Lbl m] p q code ∧ (s:('a,'c,'ffi,inst,asm_cond) labSem$state).ds.flags = FEMPTY ⇒
   lab_cont p s = lab_cont q s ∧
-  ∃b t bs. fetch (Lab n m) code = SOME (Block (SOME m) b t :: bs) ∧ q = (b,t,bs)
+  ∃b t c bs. fetch (Lab n m) code = SOME (Block (SOME m) b t c :: bs) ∧ q = (b,t,c,bs)
 Proof
   PairCases_on `p` \\ rw[installed_def] \\ simp[lab_cont_enter]
 QED
@@ -393,16 +393,16 @@ QED
 (* a label is entered by a jump to it *)
 Theorem installed_Lbl_CONS:
   installed n (Lbl m :: xs) p q code ⇒
-  ∃b t bs. fetch (Lab n m) code = SOME (Block (SOME m) b t :: bs) ∧
-           installed n xs (b,t,bs) q code
+  ∃b t c bs. fetch (Lab n m) code = SOME (Block (SOME m) b t c :: bs) ∧
+             installed n xs (b,t,c,bs) q code
 Proof
   PairCases_on `p` \\ rw[installed_def] \\ simp[]
 QED
 
 Theorem installed_Trm_run:
-  installed n [Trm tm] p q code ∧ (s:('a,'c,'ffi,inst,asm_cond) labSem$state).ds.flags = FEMPTY ⇒
+  installed n [Trm tm c] p q code ∧ (s:('a,'c,'ffi,inst,asm_cond) labSem$state).ds.flags = FEMPTY ⇒
   lab_cont p s =
-    case step_term asm_instance tm s of
+    case step_term asm_instance tm c s of
     | (NONE, s2) => lab_cont q s2
     | (SOME (NextBlock l), s2) => asm_evaluate (s2 with pc := l)
     | (SOME (Stop r), s2) => (r, s2)
@@ -413,14 +413,14 @@ QED
 
 (* the jump of a call reaches the first block of the callee *)
 Theorem installed_compile_jump:
-  installed n [compile_jump dest] p q code ∧
+  installed n [compile_jump dest c] p q code ∧
   find_code dest regs scode = SOME prog ⇒
   ∃d md. lookup d scode = SOME (prog,md) ∧
     ∀s:('a,'c,'ffi,inst,asm_cond) labSem$state.
       s.ds.flags = FEMPTY ∧
       (∀r v. FLOOKUP regs r = SOME v ⇒ FLOOKUP s.ds.regs r = SOME v) ⇒
       lab_cont p s = if s.clock = 0 then (TimeOut,s)
-                     else asm_evaluate (dec_clock s with pc := Lab d 0)
+                     else asm_evaluate (cut_regs c (dec_clock s) with pc := Lab d 0)
 Proof
   Cases_on `dest`
   \\ simp[compile_jump_def, stackSemTheory.find_code_def, AllCaseEqs(),
@@ -435,15 +435,15 @@ QED
 (* the position reached by blocks_aux after the instructions acc *)
 Definition blocks_pos_def:
   blocks_pos lo acc zs =
-    if lo = NONE ∧ acc = [] then ([], FallThrough, blocks_aux NONE [] zs)
+    if lo = NONE ∧ acc = [] then ([], FallThrough, NONE, blocks_aux NONE [] zs)
     else case blocks_aux lo acc zs of
-         | Block _ body t :: rest => (DROP (LENGTH acc) body, t, rest)
-         | [] => ([], FallThrough, [])
+         | Block _ body t c :: rest => (DROP (LENGTH acc) body, t, c, rest)
+         | [] => ([], FallThrough, NONE, [])
 End
 
 Theorem blocks_aux_shape:
   ∀zs lo acc. ¬(lo = NONE ∧ acc = []) ⇒
-    ∃b t rest. blocks_aux lo acc zs = Block lo (REVERSE acc ++ b) t :: rest
+    ∃b t c rest. blocks_aux lo acc zs = Block lo (REVERSE acc ++ b) t c :: rest
 Proof
   Induct \\ simp[blocks_aux_def] \\ Cases \\ rw[blocks_aux_def, NULL_EQ]
   \\ first_x_assum (qspecl_then [`lo`,`i::acc`] mp_tac) \\ simp[]
@@ -459,7 +459,7 @@ Proof
   >- (
     rpt gen_tac \\ Cases_on `lo = NONE ∧ acc = []`
     >- (qexists_tac `[]` \\ fs[blocks_aux_def, item_labels_def])
-    \\ qexists_tac `[Block lo (REVERSE acc) FallThrough]`
+    \\ qexists_tac `[Block lo (REVERSE acc) FallThrough NONE]`
     \\ Cases_on `lo` \\ fs[blocks_aux_def, NULL_EQ, item_labels_def])
   \\ Cases
   >- (
@@ -471,18 +471,19 @@ Proof
     \\ first_x_assum (qspecl_then [`SOME n`,`[]`] strip_assume_tac)
     \\ rw[blocks_aux_def, NULL_EQ, item_labels_def]
     >- (qexists_tac `bpre` \\ fs[])
-    \\ qexists_tac `Block lo (REVERSE acc) FallThrough :: bpre` \\ Cases_on `lo` \\ fs[])
+    \\ qexists_tac `Block lo (REVERSE acc) FallThrough NONE :: bpre` \\ Cases_on `lo` \\ fs[])
   \\ rpt gen_tac
   \\ first_x_assum (qspecl_then [`NONE`,`[]`] strip_assume_tac)
   \\ rw[blocks_aux_def, item_labels_def]
-  \\ qexists_tac `Block lo (REVERSE acc) t :: bpre` \\ Cases_on `lo` \\ fs[]
+  \\ rename1 `Block lo (REVERSE acc) t c`
+  \\ qexists_tac `Block lo (REVERSE acc) t c :: bpre` \\ Cases_on `lo` \\ fs[]
 QED
 
 Theorem find_block_append:
   ∀bpre. ¬MEM m (extract_labels bpre) ⇒
          find_block m (bpre ++ rest) = find_block m rest
 Proof
-  Induct \\ simp[] \\ Cases \\ rename1 `Block lo b t`
+  Induct \\ simp[] \\ Cases \\ rename1 `Block lo b t c`
   \\ Cases_on `lo` \\ rw[find_block_def]
 QED
 
@@ -568,10 +569,10 @@ Theorem installed_prog_to_section:
   find_section n code = SOME bs ∧
   Section n bs md = prog_to_section (n,prog,md) ∧
   ALL_DISTINCT (extract_labels bs) ⇒
-  ∃b t bs1 q.
-    fetch (Lab n 0) code = SOME (Block (SOME 0) b t :: bs1) ∧
+  ∃b t c bs1 q.
+    fetch (Lab n 0) code = SOME (Block (SOME 0) b t c :: bs1) ∧
     installed n (append (FST (flatten T prog n (next_lab prog 2) [] [])))
-      (b,t,bs1) q code
+      (b,t,c,bs1) q code
 Proof
   rw[prog_to_section_def] \\ pairarg_tac \\ fs[]
   \\ qmatch_asmsub_abbrev_tac `blocks_aux (SOME 0) [] (append items ++ [fl])`
@@ -583,7 +584,7 @@ Proof
   \\ impl_tac
   >- (
     qx_genl_tac [`pre`,`lab`,`post`] \\ strip_tac
-    \\ qpat_x_assum `blocks_aux (SOME 0) [] _ = Block _ _ _ :: _` kall_tac
+    \\ qpat_x_assum `blocks_aux (SOME 0) [] _ = Block _ _ _ _ :: _` kall_tac
     \\ qspecl_then [`lab`,`post ++ [fl]`,`pre`,`SOME 0`,`[]`] strip_assume_tac
          (Q.GENL [`m`,`post`] blocks_aux_split)
     \\ `append items ++ [fl] = pre ++ Lbl lab :: (post ++ [fl])` by simp[]
@@ -624,11 +625,11 @@ Theorem installed_MAP_prog_to_section:
   EVERY (λ(n,p,md). EVERY (λ(l1,l2). l1 = n ∧ l2 ≠ 0 ∧ l2 ≠ 1) (extract_labels p) ∧
                     ALL_DISTINCT (extract_labels p)) ps ∧
   ALOOKUP ps n = SOME (prog,md) ∧ ¬MEM n (MAP Section_num code) ⇒
-  ∃b t bs q.
+  ∃b t c bs q.
     fetch (Lab n 0) (code ++ MAP prog_to_section ps) =
-      SOME (Block (SOME 0) b t :: bs) ∧
+      SOME (Block (SOME 0) b t c :: bs) ∧
     installed n (append (FST (flatten T prog n (next_lab prog 2) [] [])))
-      (b,t,bs) q (code ++ MAP prog_to_section ps)
+      (b,t,c,bs) q (code ++ MAP prog_to_section ps)
 Proof
   strip_tac \\ irule installed_prog_to_section
   \\ drule find_section_MAP_prog_to_section \\ strip_tac
@@ -652,9 +653,9 @@ Definition state_rel_def:
     (∀n prog md. lookup n s.code = SOME (prog,md) ⇒
        call_args prog t.ptr_reg t.len_reg t.ptr2_reg t.len2_reg t.link_reg ∧
        EVERY (λ(l1,l2). l1 = n) (extract_labels prog) ∧ no_ticks prog ∧
-       ∃b tm bs q. fetch (Lab n 0) t.code = SOME (Block (SOME 0) b tm :: bs) ∧
+       ∃b tm c bs q. fetch (Lab n 0) t.code = SOME (Block (SOME 0) b tm c :: bs) ∧
          installed n (append (FST (flatten T prog n (next_lab prog 2) [] [])))
-           (b,tm,bs) q t.code) ∧
+           (b,tm,c,bs) q t.code) ∧
     domain s.code = set (MAP Section_num t.code) ∧
     t.link_reg ≠ t.len_reg ∧ t.link_reg ≠ t.ptr_reg ∧
     t.link_reg ≠ t.len2_reg ∧ t.link_reg ≠ t.ptr2_reg ∧
@@ -688,6 +689,36 @@ Proof
   rw[state_rel_def] \\ res_tac \\ fs[]
 QED
 
+Theorem state_rel_cut_regs:
+  state_rel s t ⇒ state_rel (s with regs := DRESTRICT s.regs X) t
+Proof
+  rw[state_rel_def,FLOOKUP_DRESTRICT] \\ res_tac \\ fs[]
+QED
+
+Theorem state_rel_cut_both:
+  state_rel s t ⇒
+  state_rel (s with regs := DRESTRICT s.regs (domain live))
+            (cut_regs (SOME live) t)
+Proof
+  rw[state_rel_def,FLOOKUP_DRESTRICT,cut_regs_def] \\ res_tac \\ fs[]
+QED
+
+Theorem state_rel_cut_set_var:
+  state_rel s t ⇒
+  state_rel (set_var r v (s with regs := DRESTRICT s.regs (domain live)))
+            (cut_regs (SOME (insert r () live)) (t with ds := set_reg r v t.ds))
+Proof
+  rw[state_rel_def, stackSemTheory.set_var_def, set_reg_def, cut_regs_def,
+     FLOOKUP_DRESTRICT, FLOOKUP_UPDATE]
+  \\ rw[] \\ res_tac \\ fs[]
+QED
+
+Theorem cut_regs_dec_clock:
+  cut_regs c (labSem$dec_clock t) = labSem$dec_clock (cut_regs c t)
+Proof
+  Cases_on `c` \\ simp[cut_regs_def, labSemTheory.dec_clock_def]
+QED
+
 Theorem state_rel_dec_clock:
   state_rel s t ⇒
   state_rel (stackSem$dec_clock s) (labSem$dec_clock t)
@@ -714,9 +745,9 @@ Theorem state_rel_code:
   state_rel s t ∧ lookup n s.code = SOME (prog,md) ⇒
   call_args prog t.ptr_reg t.len_reg t.ptr2_reg t.len2_reg t.link_reg ∧
   EVERY (λ(l1,l2). l1 = n) (extract_labels prog) ∧ no_ticks prog ∧
-  ∃b tm bs q. fetch (Lab n 0) t.code = SOME (Block (SOME 0) b tm :: bs) ∧
+  ∃b tm c bs q. fetch (Lab n 0) t.code = SOME (Block (SOME 0) b tm c :: bs) ∧
     installed n (append (FST (flatten T prog n (next_lab prog 2) [] [])))
-      (b,tm,bs) q t.code
+      (b,tm,c,bs) q t.code
 Proof
   rw[state_rel_def] \\ first_x_assum drule \\ simp[]
 QED
@@ -916,7 +947,7 @@ Proof
     \\ `(nr1 ∨ is_loop_jump p') ∧ (nr2 ∨ is_loop_jump p0)` by (every_case_tac \\ fs[])
     \\ rpt strip_tac \\ simp[stackSemTheory.evaluate_def]
     \\ every_case_tac \\ fs[])
-  >~ [`evaluate (Call _ _ _,_)`]
+  >~ [`evaluate (Call _ _ _ _,_)`]
   >- (
     Cases_on `o'` \\ fs[]
     >- (
@@ -991,7 +1022,7 @@ Definition view_def:
           state_rel s2 t2 ∧ lab_ext t1 t2
       | SOME (Vcont n1 n2) =>
           (∃bs'. ∀ck1. lab_cont P (t1 with clock := t1.clock + ck + ck1) =
-                       lab_cont ([],Goto (Lab n1 n2),bs')
+                       lab_cont ([],Goto (Lab n1 n2),NONE,bs')
                          (t2 with clock := t2.clock + ck1)) ∧
           state_rel s2 t2 ∧ lab_ext t1 t2
       | SOME Vtimeout =>
@@ -1053,7 +1084,7 @@ QED
 
 (* a conditional jump either falls through or jumps *)
 Theorem installed_CondGoto_run:
-  installed n [Trm (CondGoto (c,r,ri) l)] p q code ∧
+  installed n [Trm (CondGoto (c,r,ri) l) NONE] p q code ∧
   state_rel (s:('a,'c,'ffi) stackSem$state)
             (t:('a,'c,'ffi,inst,asm_cond) labSem$state) ∧
   get_var r s = SOME x ∧ get_var_imm ri s = SOME y ∧
@@ -1067,7 +1098,8 @@ Proof
   strip_tac \\ `t.ds.flags = FEMPTY` by fs[state_rel_def]
   \\ drule_all state_rel_asm_cond \\ strip_tac \\ gen_tac
   \\ drule_then (simp o single) installed_Trm_run
-  \\ simp[step_term_def, asm_instance_fields, goto_def, labSemTheory.dec_clock_def]
+  \\ simp[step_term_def, asm_instance_fields, goto_def, cut_regs_def,
+          labSemTheory.dec_clock_def]
   \\ rw[]
 QED
 
@@ -1075,15 +1107,15 @@ QED
    the block of L *)
 Theorem view_jump:
   fetch (Lab n L) (t:('a,'c,'ffi,inst,asm_cond) labSem$state).code =
-    SOME (Block (SOME L) b tm :: bs1) ∧
+    SOME (Block (SOME L) b tm c :: bs1) ∧
   t.ds.flags = FEMPTY ∧
   (∀x. lab_cont P (t with clock := t.clock + k + x) =
        asm_evaluate (t with <| clock := t.clock + x; pc := Lab n L |>)) ∧
-  view (b,tm,bs1) Q n cs bs r s2 (t with pc := Lab n L) ck t2 ⇒
+  view (b,tm,c,bs1) Q n cs bs r s2 (t with pc := Lab n L) ck t2 ⇒
   view P Q n cs bs r s2 t (k + ck) t2
 Proof
   strip_tac \\ irule view_prefix
-  \\ qexists_tac `(b,tm,bs1)` \\ qexists_tac `t with pc := Lab n L`
+  \\ qexists_tac `(b,tm,c,bs1)` \\ qexists_tac `t with pc := Lab n L`
   \\ simp[lab_ext_def] \\ gen_tac
   \\ drule_then (simp o single) asm_evaluate_fetch
 QED
@@ -1111,8 +1143,8 @@ Theorem view_exit_loop:
   view P Q' n (l::cs) (l+1::bs) res s2
     (t1:('a,'c,'ffi,inst,asm_cond) labSem$state) ck t2 ∧
   ¬cont_loop res ∧
-  fetch (Lab n (l+1)) t1.code = SOME (Block (SOME (l+1)) b tm :: bs1) ⇒
-  ∃t3. view P (b,tm,bs1) n cs bs (exit_loop res) s2 t1 ck t3
+  fetch (Lab n (l+1)) t1.code = SOME (Block (SOME (l+1)) b tm c :: bs1) ⇒
+  ∃t3. view P (b,tm,c,bs1) n cs bs (exit_loop res) s2 t1 ck t3
 Proof
   strip_tac
   \\ Cases_on `res = SOME (Break 0)`
@@ -1120,7 +1152,7 @@ Proof
     gvs[view_def, find_lab_def, oEL_def]
     \\ qexists_tac `t2 with pc := Lab n (l+1)`
     \\ `t2.ds.flags = FEMPTY` by fs[state_rel_def]
-    \\ `fetch (Lab n (l+1)) t2.code = SOME (Block (SOME (l+1)) b tm :: bs1)` by (
+    \\ `fetch (Lab n (l+1)) t2.code = SOME (Block (SOME (l+1)) b tm c :: bs1)` by (
       fs[lab_ext_def] \\ simp[fetch_append])
     \\ fs[lab_ext_def] \\ gen_tac
     \\ drule_then (simp o single) asm_evaluate_fetch)
@@ -1293,9 +1325,10 @@ Resume flatten_correct[Return]:
   \\ qpat_x_assum `installed _ _ _ _ _` mp_tac \\ simp[Once flatten_def] \\ strip_tac
   \\ `t1.ds.flags = FEMPTY` by fs[state_rel_def]
   \\ imp_res_tac state_rel_get_var
-  \\ qexists_tac `1` \\ qexists_tac `t1` \\ simp[lab_ext_def]
+  \\ qexists_tac `1` \\ qexists_tac `cut_regs (SOME live) t1`
+  \\ simp[state_rel_cut_both] \\ simp[lab_ext_def, cut_regs_def]
   \\ drule_then (simp o single) installed_Trm_run
-  \\ simp[step_term_def, goto_def, labSemTheory.dec_clock_def]
+  \\ simp[step_term_def, goto_def, labSemTheory.dec_clock_def, cut_regs_def]
 QED
 
 Resume flatten_correct[Raise]:
@@ -1306,9 +1339,10 @@ Resume flatten_correct[Raise]:
   \\ qpat_x_assum `installed _ _ _ _ _` mp_tac \\ simp[Once flatten_def] \\ strip_tac
   \\ `t1.ds.flags = FEMPTY` by fs[state_rel_def]
   \\ imp_res_tac state_rel_get_var
-  \\ qexists_tac `1` \\ qexists_tac `t1` \\ simp[lab_ext_def]
+  \\ qexists_tac `1` \\ qexists_tac `cut_regs (SOME live) t1`
+  \\ simp[state_rel_cut_both] \\ simp[lab_ext_def, cut_regs_def]
   \\ drule_then (simp o single) installed_Trm_run
-  \\ simp[step_term_def, goto_def, labSemTheory.dec_clock_def]
+  \\ simp[step_term_def, goto_def, labSemTheory.dec_clock_def, cut_regs_def]
 QED
 
 Resume flatten_correct[Break]:
@@ -1448,7 +1482,7 @@ Resume flatten_correct[If]:
     \\ dxrule installed_CONS_imp \\ strip_tac
     \\ fs[installed_append]
     \\ dxrule installed_Lbl_CONS \\ strip_tac
-    \\ rename1 `fetch (Lab n m2) t1.code = SOME (Block (SOME m2) bm tm :: bsm)`
+    \\ rename1 `fetch (Lab n m2) t1.code = SOME (Block (SOME m2) bm tm cm :: bsm)`
     \\ qpat_x_assum `installed n [] _ _ _` (assume_tac o REWRITE_RULE [installed_def])
     \\ rveq
     \\ rename1 `installed n (append xs) q qx t1.code`
@@ -1465,11 +1499,11 @@ Resume flatten_correct[If]:
       \\ qexists_tac `0 + ck` \\ qexists_tac `t2`
       \\ irule view_prefix \\ qexists_tac `q` \\ qexists_tac `t1` \\ simp[])
     \\ first_x_assum (qspecl_then [`F`,`n`,`m1`,`cs`,`bs`,`t1 with pc := Lab n m2`,
-         `(bm,tm,bsm)`,`Q`] mp_tac)
+         `(bm,tm,cm,bsm)`,`Q`] mp_tac)
     \\ simp[] \\ strip_tac
     \\ qexists_tac `1 + ck` \\ qexists_tac `t2`
     \\ irule view_jump \\ simp[]
-    \\ qexists_tac `m2` \\ qexists_tac `bm` \\ qexists_tac `bsm` \\ qexists_tac `tm`
+    \\ qexistsl_tac [`m2`,`bm`,`bsm`,`cm`,`tm`]
     \\ simp[])
   \\ Cases_on `nr2`
   >- (
@@ -1477,7 +1511,7 @@ Resume flatten_correct[If]:
     \\ dxrule installed_CONS_imp \\ strip_tac
     \\ fs[installed_append]
     \\ dxrule installed_Lbl_CONS \\ strip_tac
-    \\ rename1 `fetch (Lab n m2) t1.code = SOME (Block (SOME m2) bm tm :: bsm)`
+    \\ rename1 `fetch (Lab n m2) t1.code = SOME (Block (SOME m2) bm tm cm :: bsm)`
     \\ qpat_x_assum `installed n [] _ _ _` (assume_tac o REWRITE_RULE [installed_def])
     \\ rveq
     \\ rename1 `installed n (append ys) q qy t1.code`
@@ -1485,11 +1519,11 @@ Resume flatten_correct[If]:
     \\ Cases_on `v` \\ gvs[]
     >- (
       first_x_assum (qspecl_then [`F`,`n`,`l`,`cs`,`bs`,`t1 with pc := Lab n m2`,
-           `(bm,tm,bsm)`,`Q`] mp_tac)
+           `(bm,tm,cm,bsm)`,`Q`] mp_tac)
       \\ simp[] \\ strip_tac
       \\ qexists_tac `1 + ck` \\ qexists_tac `t2`
       \\ irule view_jump \\ simp[]
-      \\ qexists_tac `m2` \\ qexists_tac `bm` \\ qexists_tac `bsm` \\ qexists_tac `tm`
+      \\ qexistsl_tac [`m2`,`bm`,`bsm`,`cm`,`tm`]
       \\ simp[])
     \\ first_x_assum (qspecl_then [`F`,`n`,`m1`,`cs`,`bs`,`t1`,`q`,`qy`] mp_tac)
     \\ simp[] \\ strip_tac
@@ -1508,17 +1542,17 @@ Resume flatten_correct[If]:
        (strip_assume_tac o MATCH_MP installed_Lbl_CONS)
   \\ qpat_x_assum `installed n [] _ _ _` (assume_tac o REWRITE_RULE [installed_def])
   \\ rveq
-  \\ rename1 `fetch (Lab n m2) t1.code = SOME (Block (SOME m2) bm tm :: bsm)`
+  \\ rename1 `fetch (Lab n m2) t1.code = SOME (Block (SOME m2) bm tm cm :: bsm)`
   \\ drule_all installed_CondGoto_run \\ strip_tac
-  \\ qpat_x_assum `installed n [Trm (CondGoto _ _)] _ _ _` kall_tac
+  \\ qpat_x_assum `installed n [Trm (CondGoto _ _) _] _ _ _` kall_tac
   \\ Cases_on `v` \\ gvs[]
   >- (
     first_x_assum (qspecl_then [`F`,`n`,`l`,`cs`,`bs`,`t1 with pc := Lab n m2`,
-         `(bm,tm,bsm)`,`qx`] mp_tac)
+         `(bm,tm,cm,bsm)`,`qx`] mp_tac)
     \\ simp[] \\ strip_tac
     \\ `view P qx n cs bs r s2 t1 (1 + ck) t2` by (
       irule view_jump \\ simp[]
-      \\ qexists_tac `m2` \\ qexists_tac `bm` \\ qexists_tac `bsm` \\ qexists_tac `tm`
+      \\ qexistsl_tac [`m2`,`bm`,`bsm`,`cm`,`tm`]
       \\ simp[])
     \\ qpat_assum `view P qx _ _ _ _ _ _ _ _` (mp_tac o MATCH_MP view_suffix)
     \\ impl_tac
@@ -1545,8 +1579,8 @@ Resume flatten_correct[If]:
          (strip_assume_tac o MATCH_MP installed_Lbl_CONS)
     \\ qpat_x_assum `installed n [] _ _ _` (assume_tac o REWRITE_RULE [installed_def])
     \\ rveq
-    \\ rename1 `fetch (Lab n (m2 + 1)) t1.code = SOME (Block (SOME (m2 + 1)) bq tq :: bsq)`
-    \\ `fetch (Lab n (m2 + 1)) t2.code = SOME (Block (SOME (m2 + 1)) bq tq :: bsq)` by (
+    \\ rename1 `fetch (Lab n (m2 + 1)) t1.code = SOME (Block (SOME (m2 + 1)) bq tq cq :: bsq)`
+    \\ `fetch (Lab n (m2 + 1)) t2.code = SOME (Block (SOME (m2 + 1)) bq tq cq :: bsq)` by (
       fs[lab_ext_def] \\ simp[fetch_append])
     \\ qexists_tac `1` \\ qexists_tac `t2 with pc := Lab n (m2 + 1)` \\ simp[]
     \\ reverse conj_tac >- fs[lab_ext_def]
@@ -1564,11 +1598,11 @@ Resume flatten_correct[Loop]:
        by metis_tac[PAIR]
   \\ qpat_assum `installed _ _ _ _ _` (mp_tac o ONCE_REWRITE_RULE [flatten_def])
   \\ simp[] \\ PairCases_on `P` \\ simp[Once installed_def] \\ strip_tac \\ rveq
-  \\ rename1 `fetch (Lab n l) t1.code = SOME (Block (SOME l) b0 tm0 :: bs0)`
+  \\ rename1 `fetch (Lab n l) t1.code = SOME (Block (SOME l) b0 tm0 c0 :: bs0)`
   \\ fs[installed_append]
-  \\ rename1 `installed n (append xs) (b0,tm0,bs0) qx t1.code`
-  \\ `∃bq tq bsq. Q = (bq,tq,bsq) ∧
-        fetch (Lab n (l+1)) t1.code = SOME (Block (SOME (l+1)) bq tq :: bsq) ∧
+  \\ rename1 `installed n (append xs) (b0,tm0,c0,bs0) qx t1.code`
+  \\ `∃bq tq cq bsq. Q = (bq,tq,cq,bsq) ∧
+        fetch (Lab n (l+1)) t1.code = SOME (Block (SOME (l+1)) bq tq cq :: bsq) ∧
         (¬nr ⇒ ∀s:('a,'c,'ffi,inst,asm_cond) labSem$state. s.ds.flags = FEMPTY ⇒
                  lab_cont qx s = if s.clock = 0 then (TimeOut,s)
                                  else asm_evaluate (dec_clock s with pc := Lab n l))` by (
@@ -1581,20 +1615,20 @@ Resume flatten_correct[Loop]:
     \\ simp[step_term_def, goto_def] \\ rw[])
   \\ qpat_x_assum `installed n (append (if nr then _ else _)) _ _ _` kall_tac
   \\ `∀s':('a,'c,'ffi,inst,asm_cond) labSem$state. s'.ds.flags = FEMPTY ⇒
-        lab_cont ([],FallThrough,Block (SOME l) b0 tm0::bs0) s' =
-        lab_cont (b0,tm0,bs0) s'` by simp[lab_cont_enter]
+        lab_cont ([],FallThrough,P2,Block (SOME l) b0 tm0 c0::bs0) s' =
+        lab_cont (b0,tm0,c0,bs0) s'` by simp[lab_cont_enter]
   \\ qpat_x_assum `stackSem$evaluate (Loop c1,s) = _` mp_tac
   \\ simp[Once stackSemTheory.evaluate_def, stackSemTheory.fix_clock_evaluate]
   \\ Cases_on `evaluate (c1,s)` \\ rename1 `evaluate (c1,s) = (res,s1)` \\ simp[]
   \\ strip_tac
   \\ `res ≠ SOME Error` by (strip_tac \\ gvs[])
   \\ first_x_assum (qspecl_then [`res`,`s1`,`F`,`n`,`l+2`,`l::cs`,`l+1::bs`,`t1`,
-       `(b0,tm0,bs0)`,`qx`] mp_tac)
+       `(b0,tm0,c0,bs0)`,`qx`] mp_tac)
   \\ impl_tac >- simp[]
   \\ strip_tac
   \\ Cases_on `cont_loop res`
   >- (
-    `∃G. (∀ck1. lab_cont (b0,tm0,bs0) (t1 with clock := t1.clock + ck + ck1) =
+    `∃G. (∀ck1. lab_cont (b0,tm0,c0,bs0) (t1 with clock := t1.clock + ck + ck1) =
                 lab_cont G (t2 with clock := t2.clock + ck1)) ∧
          (∀s':('a,'c,'ffi,inst,asm_cond) labSem$state. s'.ds.flags = FEMPTY ⇒
             lab_cont G s' = if s'.clock = 0 then (TimeOut,s')
@@ -1609,7 +1643,7 @@ Resume flatten_correct[Loop]:
         \\ fs[view_def] \\ qexists_tac `qx` \\ simp[])
       \\ rename1 `cont_loop (SOME x)` \\ Cases_on `x` \\ fs[]
       \\ fs[view_def, find_lab_def, oEL_def]
-      \\ qexists_tac `([],Goto (Lab n l),bs')` \\ simp[]
+      \\ qexists_tac `([],Goto (Lab n l),NONE,bs')` \\ simp[]
       \\ rw[] \\ simp[Once lab_cont_Trm, step_term_def, goto_def])
     \\ gvs[]
     \\ `t2.clock = s1.clock ∧ t2.ds.flags = FEMPTY ∧ t2.ffi = s1.ffi`
@@ -1617,11 +1651,11 @@ Resume flatten_correct[Loop]:
     \\ Cases_on `s1.clock = 0` \\ gvs[]
     >- (
       simp[view_def, stackSemTheory.empty_env_def] \\ qexists_tac `ck`
-      \\ qpat_x_assum `∀ck1. lab_cont (b0,tm0,bs0) _ = _` (qspec_then `0` mp_tac)
+      \\ qpat_x_assum `∀ck1. lab_cont (b0,tm0,c0,bs0) _ = _` (qspec_then `0` mp_tac)
       \\ simp[])
     \\ first_x_assum (qspecl_then [`t`,`n`,`l`,`cs`,`bs`,
          `dec_clock t2 with pc := Lab n l`,
-         `([],FallThrough,Block (SOME l) b0 tm0::bs0)`,`(bq,tq,bsq)`] mp_tac)
+         `([],FallThrough,P2,Block (SOME l) b0 tm0 c0::bs0)`,`(bq,tq,cq,bsq)`] mp_tac)
     \\ impl_tac
     >- (
       fs[stackSemTheory.STOP_def, call_args_def, no_ticks_def,
@@ -1629,29 +1663,29 @@ Resume flatten_correct[Loop]:
       \\ simp[state_rel_dec_clock] \\ simp[labSemTheory.dec_clock_def]
       \\ fs[lab_ext_def] \\ irule installed_mono \\ simp[])
     \\ strip_tac
-    \\ rename1 `view _ (bq,tq,bsq) n cs bs r s2 _ ck2 t3`
+    \\ rename1 `view _ (bq,tq,cq,bsq) n cs bs r s2 _ ck2 t3`
     \\ `lab_ext t1 (dec_clock t2 with pc := Lab n l)` by
          fs[lab_ext_def, labSemTheory.dec_clock_def]
-    \\ `∀x. lab_cont ([],FallThrough,Block (SOME l) b0 tm0::bs0)
+    \\ `∀x. lab_cont ([],FallThrough,P2,Block (SOME l) b0 tm0 c0::bs0)
               (t1 with clock := t1.clock + ck + x) =
-            lab_cont ([],FallThrough,Block (SOME l) b0 tm0::bs0)
+            lab_cont ([],FallThrough,P2,Block (SOME l) b0 tm0 c0::bs0)
               ((dec_clock t2 with pc := Lab n l) with
                  clock := (dec_clock t2 with pc := Lab n l).clock + x)` by (
       gen_tac
-      \\ qpat_x_assum `∀ck1. lab_cont (b0,tm0,bs0) _ = _` (qspec_then `x` mp_tac)
-      \\ `fetch (Lab n l) t2.code = SOME (Block (SOME l) b0 tm0::bs0)` by (
+      \\ qpat_x_assum `∀ck1. lab_cont (b0,tm0,c0,bs0) _ = _` (qspec_then `x` mp_tac)
+      \\ `fetch (Lab n l) t2.code = SOME (Block (SOME l) b0 tm0 c0::bs0)` by (
         fs[lab_ext_def] \\ simp[fetch_append])
       \\ simp[labSemTheory.dec_clock_def]
       \\ drule_then (simp o single) asm_evaluate_fetch)
     \\ qexists_tac `ck + ck2` \\ qexists_tac `t3`
     \\ irule view_prefix
-    \\ qexists_tac `([],FallThrough,Block (SOME l) b0 tm0::bs0)`
+    \\ qexists_tac `([],FallThrough,P2,Block (SOME l) b0 tm0 c0::bs0)`
     \\ qexists_tac `dec_clock t2 with pc := Lab n l`
     \\ rpt conj_tac \\ first_assum ACCEPT_TAC)
   \\ gvs[]
   \\ drule_all view_exit_loop \\ strip_tac
   \\ qexists_tac `0 + ck` \\ qexists_tac `t3`
-  \\ irule view_prefix \\ qexists_tac `(b0,tm0,bs0)` \\ qexists_tac `t1` \\ simp[]
+  \\ irule view_prefix \\ qexists_tac `(b0,tm0,c0,bs0)` \\ qexists_tac `t1` \\ simp[]
 QED
 
 Resume flatten_correct[JumpLower]:
@@ -1675,16 +1709,16 @@ Resume flatten_correct[JumpLower]:
             wordSemTheory.word_cmp_def])
   \\ PairCases_on `z` \\ gvs[]
   \\ drule_all state_rel_code \\ strip_tac
-  \\ rename1 `installed dest _ (b0,tm0,bs0) q0 _`
+  \\ rename1 `installed dest _ (b0,tm0,c0,bs0) q0 _`
   \\ first_x_assum (qspecl_then [`T`,`dest`,`next_lab z0 2`,`[]`,`[]`,
-       `dec_clock t1 with pc := Lab dest 0`,`(b0,tm0,bs0)`,`q0`] mp_tac)
-  \\ impl_tac >- (simp[state_rel_dec_clock] \\ simp[labSemTheory.dec_clock_def])
+       `dec_clock t1 with pc := Lab dest 0`,`(b0,tm0,c0,bs0)`,`q0`] mp_tac)
+  \\ impl_tac >- (simp[state_rel_dec_clock,state_rel_cut_regs] \\ simp[labSemTheory.dec_clock_def])
   \\ strip_tac
-  \\ `view (b0,tm0,bs0) Q n cs bs r s2 (dec_clock t1 with pc := Lab dest 0) ck t2`
+  \\ `view (b0,tm0,c0,bs0) Q n cs bs r s2 (dec_clock t1 with pc := Lab dest 0) ck t2`
        by metis_tac[view_fun_return]
   \\ qexists_tac `0 + ck` \\ qexists_tac `t2`
   \\ irule view_prefix
-  \\ qexists_tac `(b0,tm0,bs0)` \\ qexists_tac `dec_clock t1 with pc := Lab dest 0`
+  \\ qexists_tac `(b0,tm0,c0,bs0)` \\ qexists_tac `dec_clock t1 with pc := Lab dest 0`
   \\ simp[] \\ simp[lab_ext_def, labSemTheory.dec_clock_def]
   \\ gen_tac \\ drule_then (simp o single) installed_Trm_run
   \\ simp[step_term_def, asm_instance_fields, asm_cond_def, get_reg_def, ri_val_def,
@@ -1713,19 +1747,28 @@ Resume flatten_correct[RawCall]:
   \\ qpat_x_assum `installed dest _ _ _ _` mp_tac
   \\ once_rewrite_tac [flatten_def] \\ simp[installed_append] \\ strip_tac
   \\ drule_all installed_Lbl_run \\ strip_tac \\ rveq
-  \\ rename1 `fetch (Lab dest 1) _ = SOME (Block (SOME 1) b1 tm1 :: bs1)`
+  \\ rename1 `fetch (Lab dest 1) _ = SOME (Block (SOME 1) b1 tm1 c1 :: bs1)`
   \\ first_x_assum (qspecl_then [`F`,`dest`,`m1`,`[]`,`[]`,
-       `dec_clock t1 with pc := Lab dest 1`,`(b1,tm1,bs1)`,`q`] mp_tac)
-  \\ impl_tac >- (simp[state_rel_dec_clock] \\ simp[labSemTheory.dec_clock_def])
+       `cut_regs (SOME live) (dec_clock t1) with pc := Lab dest 1`,`(b1,tm1,c1,bs1)`,`q`] mp_tac)
+  \\ impl_tac >- (
+    conj_tac >- (
+      `dec_clock (s with regs := DRESTRICT s.regs (domain live)) =
+       dec_clock s with regs := DRESTRICT (dec_clock s).regs (domain live)`
+        by simp[stackSemTheory.dec_clock_def]
+      \\ pop_assum SUBST1_TAC \\ rewrite_tac[state_rel_with_pc]
+      \\ irule state_rel_cut_both \\ irule state_rel_dec_clock \\ simp[])
+    \\ simp[cut_regs_def, labSemTheory.dec_clock_def])
   \\ strip_tac
-  \\ `view (b1,tm1,bs1) Q n cs bs r s2 (dec_clock t1 with pc := Lab dest 1) ck t2`
+  \\ `view (b1,tm1,c1,bs1) Q n cs bs r s2
+        (cut_regs (SOME live) (dec_clock t1) with pc := Lab dest 1) ck t2`
        by metis_tac[view_fun_return]
   \\ qexists_tac `0 + ck` \\ qexists_tac `t2`
   \\ irule view_prefix
-  \\ qexists_tac `(b1,tm1,bs1)` \\ qexists_tac `dec_clock t1 with pc := Lab dest 1`
-  \\ simp[] \\ simp[lab_ext_def, labSemTheory.dec_clock_def]
+  \\ qexistsl_tac [`(b1,tm1,c1,bs1)`,
+    `cut_regs (SOME live) (dec_clock t1) with pc := Lab dest 1`]
+  \\ simp[] \\ simp[lab_ext_def, cut_regs_def, labSemTheory.dec_clock_def]
   \\ gen_tac \\ drule_then (simp o single) installed_Trm_run
-  \\ simp[step_term_def, goto_def, labSemTheory.dec_clock_def]
+  \\ simp[step_term_def, goto_def, cut_regs_def, labSemTheory.dec_clock_def]
   \\ drule_then (simp o single) asm_evaluate_fetch
 QED
 
@@ -1746,17 +1789,26 @@ Resume flatten_correct[Call]:
       simp[view_def] \\ qexists_tac `0`
       \\ simp[stackSemTheory.empty_env_def])
     \\ drule_all state_rel_code \\ strip_tac
-    \\ rename1 `installed d _ (b0,tm0,bs0) q0 _`
+    \\ rename1 `installed d _ (b0,tm0,c0,bs0) q0 _`
+    \\ qabbrev_tac `tc = cut_regs (SOME live) (dec_clock t1) with pc := Lab d 0`
     \\ first_x_assum (qspecl_then [`T`,`d`,`next_lab prog 2`,`[]`,`[]`,
-         `dec_clock t1 with pc := Lab d 0`,`(b0,tm0,bs0)`,`q0`] mp_tac)
-    \\ impl_tac >- (simp[state_rel_dec_clock] \\ simp[labSemTheory.dec_clock_def])
+         `tc`,`(b0,tm0,c0,bs0)`,`q0`] mp_tac)
+    \\ impl_tac >- (
+      conj_tac >- (
+        simp[Abbr`tc`]
+        \\ `dec_clock (s with regs := DRESTRICT s.regs (domain live)) =
+            dec_clock s with regs := DRESTRICT (dec_clock s).regs (domain live)`
+             by simp[stackSemTheory.dec_clock_def]
+        \\ pop_assum SUBST1_TAC \\ irule state_rel_cut_both
+        \\ irule state_rel_dec_clock \\ simp[])
+      \\ simp[Abbr`tc`, cut_regs_def, labSemTheory.dec_clock_def])
     \\ strip_tac
-    \\ `view (b0,tm0,bs0) Q n cs bs r s2 (dec_clock t1 with pc := Lab d 0) ck t2`
+    \\ `view (b0,tm0,c0,bs0) Q n cs bs r s2 tc ck t2`
          by metis_tac[view_fun_return]
     \\ qexists_tac `0 + ck` \\ qexists_tac `t2`
     \\ irule view_prefix
-    \\ qexists_tac `(b0,tm0,bs0)` \\ qexists_tac `dec_clock t1 with pc := Lab d 0`
-    \\ simp[] \\ simp[lab_ext_def, labSemTheory.dec_clock_def]
+    \\ qexists_tac `(b0,tm0,c0,bs0)` \\ qexists_tac `tc`
+    \\ simp[] \\ simp[Abbr`tc`, lab_ext_def, cut_regs_def, labSemTheory.dec_clock_def]
     \\ drule_then (simp o single) asm_evaluate_fetch)
   \\ PairCases_on `x`
   \\ rename1 `Call (SOME (rp,lr,l1,l2)) dest handler`
@@ -1767,18 +1819,19 @@ Resume flatten_correct[Call]:
   \\ qpat_x_assum `stackSem$evaluate _ = _` mp_tac
   \\ simp[Once stackSemTheory.evaluate_def, stackSemTheory.fix_clock_evaluate]
   \\ strip_tac
-  \\ `∃P1 P2 Qx b3 t3 bs3.
+  \\ `∃P1 P2 Qx b3 t3 c3 bs3.
         installed n [Ins (LocValue t1.link_reg (Lab n l2))] P P1 t1.code ∧
-        installed n [compile_jump dest] P1 P2 t1.code ∧
-        fetch (Lab n l2) t1.code = SOME (Block (SOME l2) b3 t3 :: bs3) ∧
-        installed n (append xs) (b3,t3,bs3) Qx t1.code ∧
+        installed n [compile_jump dest (SOME (insert t1.link_reg () live))]
+          P1 P2 t1.code ∧
+        fetch (Lab n l2) t1.code = SOME (Block (SOME l2) b3 t3 c3 :: bs3) ∧
+        installed n (append xs) (b3,t3,c3,bs3) Qx t1.code ∧
         (handler = NONE ⇒ Qx = Q) ∧
         (∀p2 k1 k2. handler = SOME (p2,k1,k2) ⇒
-           ∃ys nr2 m2 bk tk bsk Qy. flatten F p2 n m1 cs bs = (ys,nr2,m2) ∧
-             fetch (Lab n k2) t1.code = SOME (Block (SOME k2) bk tk :: bsk) ∧
-             installed n (append ys) (bk,tk,bsk) Qy t1.code ∧
+           ∃ys nr2 m2 bk tk kc bsk Qy. flatten F p2 n m1 cs bs = (ys,nr2,m2) ∧
+             fetch (Lab n k2) t1.code = SOME (Block (SOME k2) bk tk kc :: bsk) ∧
+             installed n (append ys) (bk,tk,kc,bsk) Qy t1.code ∧
              (nr1 ⇒ Qy = Q) ∧
-             (¬nr1 ⇒ ∃Q1. installed n [Trm (Goto (Lab n m2))] Qx Q1 t1.code ∧
+             (¬nr1 ⇒ ∃Q1. installed n [Trm (Goto (Lab n m2)) NONE] Qx Q1 t1.code ∧
                           installed n [Lbl m2] Qy Q t1.code))` by (
     qpat_x_assum `installed _ _ _ _ _` (mp_tac o ONCE_REWRITE_RULE [flatten_def])
     \\ simp[] \\ Cases_on `handler` \\ simp[installed_append, installed_CONS]
@@ -1802,8 +1855,9 @@ Resume flatten_correct[Call]:
           if c = 0 then
             (TimeOut, t1 with <| ds := set_reg t1.link_reg (Loc n l2) t1.ds;
                                  clock := 0 |>)
-          else asm_evaluate (t1 with <| ds := set_reg t1.link_reg (Loc n l2) t1.ds;
-                                        clock := c - 1; pc := Lab d 0 |>)` by (
+          else asm_evaluate (cut_regs (SOME (insert t1.link_reg () live))
+                   (t1 with <| ds := set_reg t1.link_reg (Loc n l2) t1.ds;
+                               clock := c - 1 |>) with pc := Lab d 0)` by (
     gen_tac \\ drule_then (simp o single) installed_Ins_run
     \\ simp[exec_instr_def, clear_flags_id, set_reg_def]
     \\ first_x_assum (qspec_then
@@ -1814,24 +1868,28 @@ Resume flatten_correct[Call]:
     strip_tac \\ gvs[view_def] \\ qexists_tac `0`
     \\ simp[stackSemTheory.empty_env_def])
   \\ drule_all state_rel_code \\ strip_tac
-  \\ rename1 `installed d _ (b0,tm0,bs0) q0 _`
-  \\ qabbrev_tac `tc = dec_clock (t1 with ds := set_reg t1.link_reg (Loc n l2) t1.ds)
+  \\ rename1 `installed d _ (b0,tm0,c0,bs0) q0 _`
+  \\ qabbrev_tac `tc = cut_regs (SOME (insert t1.link_reg () live))
+                         (dec_clock (t1 with ds := set_reg t1.link_reg (Loc n l2) t1.ds))
                          with pc := Lab d 0`
   \\ `∀x. lab_cont P (t1 with clock := t1.clock + x) =
-          lab_cont (b0,tm0,bs0) (tc with clock := tc.clock + x)` by (
-    simp[Abbr`tc`, labSemTheory.dec_clock_def, set_reg_def]
+          lab_cont (b0,tm0,c0,bs0) (tc with clock := tc.clock + x)` by (
+    simp[Abbr`tc`, labSemTheory.dec_clock_def, set_reg_def, cut_regs_def]
     \\ drule_then (simp o single) asm_evaluate_fetch)
   \\ qpat_x_assum `∀c. lab_cont P (t1 with clock := c) = _` kall_tac
-  \\ Cases_on `evaluate (prog,dec_clock (set_var t1.link_reg (Loc n l2) s))`
+  \\ Cases_on `evaluate (prog,dec_clock (set_var t1.link_reg (Loc n l2)
+                 (s with regs := DRESTRICT s.regs (domain live))))`
   \\ rename1 `_ = (r1,s1)`
   \\ simp[] \\ strip_tac
   \\ `r1 ≠ SOME Error` by (strip_tac \\ gvs[])
   \\ gvs[]
   \\ first_x_assum (qspecl_then [`T`,`d`,`next_lab prog 2`,`[]`,`[]`,`tc`,
-       `(b0,tm0,bs0)`,`q0`] mp_tac)
+       `(b0,tm0,c0,bs0)`,`q0`] mp_tac)
   \\ impl_tac >- (
-    simp[Abbr`tc`, state_rel_dec_clock, state_rel_set_var]
-    \\ simp[labSemTheory.dec_clock_def])
+    conj_tac >- (
+      simp[Abbr`tc`, cut_regs_dec_clock] \\ irule state_rel_dec_clock
+      \\ irule state_rel_cut_set_var \\ simp[])
+    \\ simp[Abbr`tc`, cut_regs_def, labSemTheory.dec_clock_def])
   \\ strip_tac
   \\ `EVERY (λ(l1,l2). l1 = n) (extract_labels rp)` by (
     Cases_on `handler` \\ fs[] \\ PairCases_on `x` \\ fs[])
@@ -1841,27 +1899,27 @@ Resume flatten_correct[Call]:
   \\ Cases_on `res1` \\ gvs[AllCaseEqs()]
   >~ [`evaluate (rp,_)`]
   >- (
-    qpat_x_assum `view (b0,tm0,bs0) _ _ _ _ _ _ _ _ _`
+    qpat_x_assum `view (b0,tm0,c0,bs0) _ _ _ _ _ _ _ _ _`
       (strip_assume_tac o SIMP_RULE (srw_ss()) [view_def])
     \\ `lab_ext t1 t2` by (
       irule lab_ext_trans \\ qexists_tac `tc` \\ simp[]
-      \\ simp[Abbr`tc`, lab_ext_def, labSemTheory.dec_clock_def])
+      \\ simp[Abbr`tc`, lab_ext_def, cut_regs_def, labSemTheory.dec_clock_def])
     \\ `t2.ds.flags = FEMPTY` by fs[state_rel_def]
-    \\ `fetch (Lab n l2) t2.code = SOME (Block (SOME l2) b3 t3::bs3)` by (
+    \\ `fetch (Lab n l2) t2.code = SOME (Block (SOME l2) b3 t3 c3::bs3)` by (
       fs[lab_ext_def] \\ simp[fetch_append])
     \\ first_x_assum (qspecl_then [`F`,`n`,`l`,`cs`,`bs`,`t2 with pc := Lab n l2`,
-         `(b3,t3,bs3)`,`Qx`] mp_tac)
+         `(b3,t3,c3,bs3)`,`Qx`] mp_tac)
     \\ impl_tac >- (fs[lab_ext_def] \\ irule installed_mono \\ simp[])
     \\ strip_tac
-    \\ rename1 `view (b3,t3,bs3) Qx n cs bs r s2 _ ck2 t4`
+    \\ rename1 `view (b3,t3,c3,bs3) Qx n cs bs r s2 _ ck2 t4`
     \\ `view P Qx n cs bs r s2 t1 (ck + ck2) t4` by (
-      irule view_prefix \\ qexists_tac `(b3,t3,bs3)`
+      irule view_prefix \\ qexists_tac `(b3,t3,c3,bs3)`
       \\ qexists_tac `t2 with pc := Lab n l2`
       \\ rpt conj_tac
       >- (
         gen_tac
         \\ qpat_x_assum `∀x. lab_cont P _ = _` (qspec_then `ck + x` mp_tac)
-        \\ qpat_x_assum `∀ck1. lab_cont (b0,tm0,bs0) _ = _` (qspec_then `x` mp_tac)
+        \\ qpat_x_assum `∀ck1. lab_cont (b0,tm0,c0,bs0) _ = _` (qspec_then `x` mp_tac)
         \\ drule_then (simp o single) asm_evaluate_fetch)
       >- fs[lab_ext_def]
       \\ simp[])
@@ -1880,8 +1938,8 @@ Resume flatten_correct[Call]:
            (strip_assume_tac o SIMP_RULE (srw_ss()) [view_def])
       \\ `t4.ds.flags = FEMPTY` by fs[state_rel_def]
       \\ dxrule installed_Lbl_CONS \\ strip_tac \\ gvs[installed_def]
-      \\ rename1 `fetch (Lab n m2) t1.code = SOME (Block (SOME m2) bm tm :: bsm)`
-      \\ `fetch (Lab n m2) t4.code = SOME (Block (SOME m2) bm tm :: bsm)` by (
+      \\ rename1 `fetch (Lab n m2) t1.code = SOME (Block (SOME m2) bm tm cm :: bsm)`
+      \\ `fetch (Lab n m2) t4.code = SOME (Block (SOME m2) bm tm cm :: bsm)` by (
         fs[lab_ext_def] \\ simp[fetch_append])
       \\ qexists_tac `1` \\ qexists_tac `t4 with pc := Lab n m2` \\ simp[]
       \\ reverse conj_tac >- fs[lab_ext_def]
@@ -1891,27 +1949,27 @@ Resume flatten_correct[Call]:
     \\ strip_tac \\ first_assum (irule_at Any))
   >~ [`Exception (Loc _ _)`]
   >- (
-    qpat_x_assum `view (b0,tm0,bs0) _ _ _ _ _ _ _ _ _`
+    qpat_x_assum `view (b0,tm0,c0,bs0) _ _ _ _ _ _ _ _ _`
       (strip_assume_tac o SIMP_RULE (srw_ss()) [view_def])
     \\ `lab_ext t1 t2` by (
       irule lab_ext_trans \\ qexists_tac `tc` \\ simp[]
-      \\ simp[Abbr`tc`, lab_ext_def, labSemTheory.dec_clock_def])
+      \\ simp[Abbr`tc`, lab_ext_def, cut_regs_def, labSemTheory.dec_clock_def])
     \\ `t2.ds.flags = FEMPTY` by fs[state_rel_def]
-    \\ `fetch (Lab l1' l2') t2.code = SOME (Block (SOME l2') bk tk::bsk)` by (
+    \\ `fetch (Lab l1' l2') t2.code = SOME (Block (SOME l2') bk tk kc::bsk)` by (
       fs[lab_ext_def] \\ simp[fetch_append])
     \\ first_x_assum (qspecl_then [`F`,`l1'`,`m1`,`cs`,`bs`,
-         `t2 with pc := Lab l1' l2'`,`(bk,tk,bsk)`,`Qy`] mp_tac)
+         `t2 with pc := Lab l1' l2'`,`(bk,tk,kc,bsk)`,`Qy`] mp_tac)
     \\ impl_tac >- (fs[lab_ext_def] \\ irule installed_mono \\ simp[])
     \\ strip_tac
-    \\ rename1 `view (bk,tk,bsk) Qy _ cs bs r s2 _ ck2 t4`
+    \\ rename1 `view (bk,tk,kc,bsk) Qy _ cs bs r s2 _ ck2 t4`
     \\ `view P Qy l1' cs bs r s2 t1 (ck + ck2) t4` by (
-      irule view_prefix \\ qexists_tac `(bk,tk,bsk)`
+      irule view_prefix \\ qexists_tac `(bk,tk,kc,bsk)`
       \\ qexists_tac `t2 with pc := Lab l1' l2'`
       \\ rpt conj_tac
       >- (
         gen_tac
         \\ qpat_x_assum `∀x. lab_cont P _ = _` (qspec_then `ck + x` mp_tac)
-        \\ qpat_x_assum `∀ck1. lab_cont (b0,tm0,bs0) _ = _` (qspec_then `x` mp_tac)
+        \\ qpat_x_assum `∀ck1. lab_cont (b0,tm0,c0,bs0) _ = _` (qspec_then `x` mp_tac)
         \\ drule_then (simp o single) asm_evaluate_fetch)
       >- fs[lab_ext_def]
       \\ simp[])
@@ -1928,8 +1986,8 @@ Resume flatten_correct[Call]:
     \\ strip_tac \\ first_assum (irule_at Any))
   \\ drule view_fun_return \\ simp[] \\ strip_tac
   \\ qexists_tac `0 + ck` \\ qexists_tac `t2`
-  \\ irule view_prefix \\ qexists_tac `(b0,tm0,bs0)` \\ qexists_tac `tc`
-  \\ simp[] \\ simp[Abbr`tc`, lab_ext_def, labSemTheory.dec_clock_def]
+  \\ irule view_prefix \\ qexists_tac `(b0,tm0,c0,bs0)` \\ qexists_tac `tc`
+  \\ simp[] \\ simp[Abbr`tc`, lab_ext_def, cut_regs_def, labSemTheory.dec_clock_def]
 QED
 
 Resume flatten_correct[Install]:
@@ -2001,8 +2059,8 @@ Resume flatten_correct[Install]:
       \\ qpat_x_assum `EVERY _ ps` mp_tac
       \\ match_mp_tac EVERY_MONOTONIC \\ simp[FORALL_PROD])
     \\ first_x_assum drule \\ strip_tac \\ simp[]
-    \\ rename1 `installed n' _ (b0,tm0,bs0) q0 t1.code`
-    \\ qexists_tac `b0` \\ qexists_tac `tm0` \\ qexists_tac `bs0` \\ qexists_tac `q0`
+    \\ rename1 `installed n' _ (b0,tm0,c0,bs0) q0 t1.code`
+    \\ qexistsl_tac [`b0`,`tm0`,`c0`,`bs0`,`q0`]
     \\ conj_tac >- (irule fetch_append \\ simp[])
     \\ irule installed_mono \\ simp[])
   \\ simp[domain_union, domain_fromAList, MAP_prog_to_section_Section_num]
@@ -2136,7 +2194,7 @@ Finalise flatten_correct;
 
 (* the run from the label 0 of section start is a run of its body *)
 Theorem call_view:
-  stackSem$evaluate (Call NONE (INL start) NONE,s1) = (res,s2) ∧
+  stackSem$evaluate (Call NONE (INL start) NONE live,s1) = (res,s2) ∧
   res ≠ SOME Error ∧
   state_rel s1 (t1:('a,'c,'ffi,inst,asm_cond) labSem$state) ∧
   t1.pc = Lab start 0 ∧ s1.clock ≠ 0 ⇒
@@ -2150,16 +2208,18 @@ Proof
   \\ strip_tac \\ gvs[AllCaseEqs()]
   \\ rename1 `lookup start s1.code = SOME z` \\ PairCases_on `z` \\ fs[]
   \\ drule_all state_rel_code \\ strip_tac
+  \\ rename1 `Block (SOME 0) b tm cc :: bs`
   \\ `t1.ds.flags = FEMPTY` by fs[state_rel_def]
-  \\ qexists_tac `(b,tm,bs)` \\ qexists_tac `q`
-  \\ `∀c. asm_evaluate (t1 with clock := c) = lab_cont (b,tm,bs) (t1 with clock := c)`
+  \\ qexists_tac `(b,tm,cc,bs)` \\ qexists_tac `q`
+  \\ `∀c. asm_evaluate (t1 with clock := c) = lab_cont (b,tm,cc,bs) (t1 with clock := c)`
        by (gen_tac \\ drule_then (simp o single) asm_evaluate_fetch)
   \\ simp[]
   \\ drule flatten_correct
   \\ disch_then (qspecl_then [`T`,`start`,`next_lab z0 2`,`[]`,`[]`,
-       `t1 with clock := t1.clock - 1`,`(b,tm,bs)`,`q`] mp_tac)
+       `t1 with clock := t1.clock - 1`,`(b,tm,cc,bs)`,`q`] mp_tac)
   \\ impl_tac >- (
-    drule state_rel_dec_clock
+    drule_then (qspec_then `domain live` assume_tac) state_rel_cut_regs
+    \\ drule state_rel_dec_clock
     \\ simp[stackSemTheory.dec_clock_def, labSemTheory.dec_clock_def])
   \\ simp[]
 QED
@@ -2169,12 +2229,12 @@ Definition halt_assum_def:
   halt_assum (:(α#'ffi#'c)) code <=>
    !(s:(α,'c,'ffi)stackSem$state).
      subspt code s.code /\ s.clock <> 0 ==>
-     ∃t. evaluate (Call NONE (INL 1) NONE,s) = (SOME (Halt (Word 0w)),t) /\
+     ∃t. evaluate (Call NONE (INL 1) NONE LN,s) = (SOME (Halt (Word 0w)),t) /\
          t.ffi = s.ffi /\ t.clock = s.clock - 1
 End
 
 Theorem flatten_call_correct:
-  stackSem$evaluate (Call NONE (INL start) NONE,s1) = (res,s2) ∧
+  stackSem$evaluate (Call NONE (INL start) NONE live,s1) = (res,s2) ∧
   state_rel s1 (t1:('a,'c,'ffi,inst,asm_cond) labSem$state) ∧
   t1.pc = Lab start 0 ∧ s1.clock ≠ 0 ∧
   halt_assum (:'a#'ffi#'c) s1.code ∧
@@ -2198,7 +2258,7 @@ Proof
   >- (
     fs[view_def]
     \\ imp_res_tac stackPropsTheory.evaluate_mono
-    \\ qpat_x_assum `evaluate (Call NONE (INL start) NONE,_) = _` kall_tac
+    \\ qpat_x_assum `evaluate (Call NONE (INL start) NONE live,_) = _` kall_tac
     \\ qpat_x_assum `halt_assum _ _` (mp_tac o REWRITE_RULE [halt_assum_def])
     \\ disch_then (qspec_then `s2 with clock := s2.clock + 1` mp_tac) \\ simp[]
     \\ strip_tac
@@ -2219,15 +2279,15 @@ Proof
 QED
 
 Theorem stack_semantics_not_fail:
-  ∀start (s:('a,'c,'ffi) stackSem$state) k.
-    stackSem$semantics start s ≠ Fail ⇒
-    FST (stackSem$evaluate (Call NONE (INL start) NONE,s with clock := k)) =
+  ∀live start (s:('a,'c,'ffi) stackSem$state) k.
+    stackSem$semantics live start s ≠ Fail ⇒
+    FST (stackSem$evaluate (Call NONE (INL start) NONE live,s with clock := k)) =
       SOME TimeOut ∨
-    FST (stackSem$evaluate (Call NONE (INL start) NONE,s with clock := k)) =
+    FST (stackSem$evaluate (Call NONE (INL start) NONE live,s with clock := k)) =
       SOME (Result (Loc 1 0)) ∨
-    (∃w. FST (stackSem$evaluate (Call NONE (INL start) NONE,s with clock := k)) =
+    (∃w. FST (stackSem$evaluate (Call NONE (INL start) NONE live,s with clock := k)) =
            SOME (Halt (Word w))) ∨
-    (∃f. FST (stackSem$evaluate (Call NONE (INL start) NONE,s with clock := k)) =
+    (∃f. FST (stackSem$evaluate (Call NONE (INL start) NONE live,s with clock := k)) =
            SOME (FinalFFI f))
 Proof
   rpt gen_tac \\ simp[stackSemTheory.semantics_def] \\ IF_CASES_TAC \\ fs[]
@@ -2249,20 +2309,20 @@ Theorem flatten_semantics:
   halt_assum (:'a#'ffi#'c) (s1:('a,'c,'ffi) stackSem$state).code ∧
   state_rel s1 (t1:('a,'c,'ffi,inst,asm_cond) labSem$state) ∧
   t1.pc = Lab start 0 ∧
-  stackSem$semantics start s1 ≠ Fail ⇒
-  asm_semantics t1 = stackSem$semantics start s1
+  stackSem$semantics live start s1 ≠ Fail ⇒
+  asm_semantics t1 = stackSem$semantics live start s1
 Proof
   strip_tac
   \\ `∀k. FST (asm_evaluate (t1 with clock := k)) ≠ Error` by (
     rpt strip_tac
     \\ rename1 `FST (asm_evaluate (t1 with clock := k1)) = Error`
-    \\ Cases_on `stackSem$evaluate (Call NONE (INL start) NONE,
+    \\ Cases_on `stackSem$evaluate (Call NONE (INL start) NONE live,
                                    s1 with clock := k1 + 1)`
     \\ drule flatten_call_correct
     \\ disch_then (qspec_then `t1 with clock := k1 + 1` mp_tac)
     \\ impl_tac >- (
       simp[state_rel_with_clock]
-      \\ qspecl_then [`start`,`s1`,`k1 + 1`] mp_tac stack_semantics_not_fail
+      \\ qspecl_then [`live`,`start`,`s1`,`k1 + 1`] mp_tac stack_semantics_not_fail
       \\ simp[])
     \\ strip_tac
     \\ qpat_x_assum `asm_evaluate _ = (r2,t2)` mp_tac
@@ -2270,11 +2330,11 @@ Proof
     \\ drule (GEN_ALL labPropsTheory.evaluate_add_clock) \\ simp[]
     \\ disch_then (qspec_then `ck` mp_tac) \\ simp[]
     \\ rpt strip_tac \\ gvs[]
-    \\ qspecl_then [`start`,`s1`,`k1 + 1`] mp_tac stack_semantics_not_fail
+    \\ qspecl_then [`live`,`start`,`s1`,`k1 + 1`] mp_tac stack_semantics_not_fail
     \\ simp[] \\ strip_tac \\ gvs[])
   \\ simp[stackSemTheory.semantics_def]
   \\ IF_CASES_TAC
-  >- (gvs[] \\ qspecl_then [`start`,`s1`,`k`] mp_tac stack_semantics_not_fail \\ simp[])
+  >- (gvs[] \\ qspecl_then [`live`,`start`,`s1`,`k`] mp_tac stack_semantics_not_fail \\ simp[])
   \\ DEEP_INTRO_TAC some_intro \\ simp[]
   \\ conj_tac
   >- (
@@ -2285,7 +2345,7 @@ Proof
       rpt strip_tac \\ rveq
       \\ rename1 `asm_evaluate (t1 with clock := k2) = (Halt out2,t3)`
       \\ `k ≠ 0` by (strip_tac \\ gvs[stackSemTheory.evaluate_def, AllCaseEqs()])
-      \\ qspecl_then [`start`,`s1`,`k`] mp_tac stack_semantics_not_fail
+      \\ qspecl_then [`live`,`start`,`s1`,`k`] mp_tac stack_semantics_not_fail
       \\ simp[] \\ strip_tac \\ gvs[]
       \\ (
         drule flatten_call_correct
@@ -2295,7 +2355,7 @@ Proof
         \\ drule lab_evaluate_det
         \\ disch_then (qspecl_then [`t3`,`Halt out2`,`k2`] mp_tac) \\ gvs[]))
     \\ `k ≠ 0` by (strip_tac \\ gvs[stackSemTheory.evaluate_def, AllCaseEqs()])
-    \\ qspecl_then [`start`,`s1`,`k`] mp_tac stack_semantics_not_fail
+    \\ qspecl_then [`live`,`start`,`s1`,`k`] mp_tac stack_semantics_not_fail
     \\ simp[] \\ strip_tac \\ gvs[]
     \\ (
       drule flatten_call_correct
@@ -2303,12 +2363,12 @@ Proof
       \\ impl_tac >- simp[state_rel_with_clock]
       \\ strip_tac \\ gvs[] \\ metis_tac[]))
   \\ strip_tac
-  \\ `∀k. FST (stackSem$evaluate (Call NONE (INL start) NONE,
+  \\ `∀k. FST (stackSem$evaluate (Call NONE (INL start) NONE live,
                                  s1 with clock := k)) = SOME TimeOut` by (
     gen_tac
-    \\ Cases_on `stackSem$evaluate (Call NONE (INL start) NONE,
+    \\ Cases_on `stackSem$evaluate (Call NONE (INL start) NONE live,
                                    s1 with clock := k)`
-    \\ qspecl_then [`start`,`s1`,`k`] mp_tac stack_semantics_not_fail
+    \\ qspecl_then [`live`,`start`,`s1`,`k`] mp_tac stack_semantics_not_fail
     \\ qpat_x_assum `∀k t r outcome. _` (qspecl_then [`k`,`r`] mp_tac)
     \\ rw[] \\ gvs[])
   \\ simp[labSemTheory.semantics_def]
@@ -2319,7 +2379,7 @@ Proof
     \\ rename1 `asm_evaluate (t1 with clock := k1) = (Halt out1,t3)`
     \\ qpat_assum `∀k. FST (stackSem$evaluate _) = SOME TimeOut`
          (qspec_then `k1 + 1` mp_tac)
-    \\ Cases_on `stackSem$evaluate (Call NONE (INL start) NONE,
+    \\ Cases_on `stackSem$evaluate (Call NONE (INL start) NONE live,
                                    s1 with clock := k1 + 1)`
     \\ simp[] \\ strip_tac
     \\ drule flatten_call_correct
@@ -2330,12 +2390,12 @@ Proof
     \\ drule (GEN_ALL labPropsTheory.evaluate_add_clock) \\ simp[])
   \\ strip_tac
   \\ `∀k. ∃ck. (SND (asm_evaluate (t1 with clock := k + ck))).ffi =
-               (SND (stackSem$evaluate (Call NONE (INL start) NONE,
+               (SND (stackSem$evaluate (Call NONE (INL start) NONE live,
                                        s1 with clock := k + 1))).ffi` by (
     gen_tac
     \\ qpat_assum `∀k. FST (stackSem$evaluate _) = SOME TimeOut`
          (qspec_then `k + 1` mp_tac)
-    \\ Cases_on `stackSem$evaluate (Call NONE (INL start) NONE,
+    \\ Cases_on `stackSem$evaluate (Call NONE (INL start) NONE live,
                                    s1 with clock := k + 1)`
     \\ simp[] \\ strip_tac
     \\ drule flatten_call_correct
@@ -2348,7 +2408,7 @@ Proof
   >- (
     ho_match_mp_tac lprefix_chain_mono
     \\ qx_genl_tac [`k`,`p`]
-    \\ qspecl_then [`Call NONE (INL start) NONE`,`s1 with clock := k`] mp_tac
+    \\ qspecl_then [`Call NONE (INL start) NONE live`,`s1 with clock := k`] mp_tac
          (Q.INST [`extra` |-> `p`] stackPropsTheory.evaluate_add_clock_io_events_mono)
     \\ simp[])
   \\ simp[lprefix_rel_def, PULL_EXISTS, LPREFIX_fromList, from_toList]
@@ -2360,7 +2420,7 @@ Proof
     \\ simp[lab_evaluate_io_events_mono])
   \\ qexists_tac `k + ck`
   \\ pop_assum SUBST1_TAC
-  \\ qspecl_then [`Call NONE (INL start) NONE`,`s1 with clock := k`] mp_tac
+  \\ qspecl_then [`Call NONE (INL start) NONE live`,`s1 with clock := k`] mp_tac
        (Q.INST [`extra` |-> `1`] stackPropsTheory.evaluate_add_clock_io_events_mono)
   \\ simp[]
 QED
@@ -2530,9 +2590,9 @@ Theorem state_rel_make_init:
     (∀n prog md. lookup n code = SOME (prog,md) ⇒
        call_args prog t.ptr_reg t.len_reg t.ptr2_reg t.len2_reg t.link_reg ∧
        EVERY (λ(l1,l2). l1 = n) (extract_labels prog) ∧ no_ticks prog ∧
-       ∃b tm bs q. fetch (Lab n 0) t.code = SOME (Block (SOME 0) b tm :: bs) ∧
+       ∃b tm c bs q. fetch (Lab n 0) t.code = SOME (Block (SOME 0) b tm c :: bs) ∧
          installed n (append (FST (flatten T prog n (next_lab prog 2) [] [])))
-           (b,tm,bs) q t.code) ∧
+           (b,tm,c,bs) q t.code) ∧
     t.ds.flags = FEMPTY ∧
     domain code = set (MAP Section_num t.code) ∧
     t.link_reg ≠ t.len_reg ∧ t.link_reg ≠ t.ptr_reg ∧
@@ -2691,16 +2751,17 @@ Theorem full_make_init_semantics:
    find_name stack_conf.reg_names 0 = t.link_reg ∧
    BIJ (find_name stack_conf.reg_names) UNIV UNIV
    ⇒
-   Abbrev (opt <> NONE /\ (semantics InitGlobals_location s ≠ Fail ⇒
-   semantics asm_instance t = semantics InitGlobals_location s))
+   Abbrev (opt <> NONE /\ (semantics (insert 0 () LN) InitGlobals_location s ≠ Fail ⇒
+   semantics asm_instance t = semantics (insert 0 () LN) InitGlobals_location s))
 Proof
   srw_tac[][full_make_init_def,GSYM contain_def]
   \\ last_x_assum mp_tac \\ LET_ELIM_TAC
   \\ rewrite_tac [contain_def]
-  \\ `stackSem$semantics 0 s2 ≠ Fail ⇒
-         labSem$semantics asm_instance t = stackSem$semantics 0 s2` by (
+  \\ `stackSem$semantics (insert 2 () (insert 3 () (insert 4 () LN))) 0 s2 ≠ Fail ⇒
+         labSem$semantics asm_instance t = stackSem$semantics (insert 2 () (insert 3 () (insert 4 () LN))) 0 s2` by (
     strip_tac
-    \\ `stackSem$semantics 0 s3 = stackSem$semantics 0 s2` by (
+    \\ `stackSem$semantics (live_find_name stack_conf.reg_names (insert 2 () (insert 3 () (insert 4 () LN)))) 0 s3 =
+        stackSem$semantics (insert 2 () (insert 3 () (insert 4 () LN))) 0 s2` by (
       simp[Abbr`s2`]
       \\ irule stack_namesProofTheory.make_init_semantics
       \\ simp[Abbr`s3`, make_init_def, Abbr`code3`, Abbr`coracle3`]
@@ -2846,8 +2907,8 @@ Proof
     \\ fs[memory_assumption_def,FLOOKUP_DRESTRICT])
   \\ `t.ffi = s2.ffi` by (unabbrev_all_tac >> EVAL_TAC)
   \\ (stack_allocProofTheory.make_init_semantics
-      |> Q.GENL[`start`,`c`,`s`,`oracle`,`code`]
-      |> Q.ISPECL_THEN[`InitGlobals_location`,`data_conf`,`s1`,
+      |> Q.GENL[`live`,`start`,`c`,`s`,`oracle`,`code`]
+      |> Q.ISPECL_THEN[`insert 0 () LN`,`InitGlobals_location`,`data_conf`,`s1`,
                `coracle`,`stack_rawcall$compile code`]mp_tac)
   \\ `¬(stack_num_stubs ≤ gc_stub_location)` by EVAL_TAC
   \\ rewrite_tac [CONJ_ASSOC]
@@ -2874,8 +2935,19 @@ Proof
     \\ fs[make_init_opt_def,case_eq_thms,init_prop_def,init_reduce_def]
     \\ rw[] \\ fs [good_dimindex_def,dimword_def])
   \\ disch_then(assume_tac o GSYM)
-  \\ drule_then (qspecl_then [`data_sp`,`bitmaps`] mp_tac)
+  \\ `FDOM s2.regs ⊆ domain (insert 2 () (insert 3 () (insert 4 () LN)))` by (
+    `INJ (find_name stack_conf.reg_names) UNIV UNIV` by
+      (qpat_x_assum `BIJ (find_name _) _ _` mp_tac \\ simp[BIJ_DEF])
+    \\ drule_then assume_tac LINV_DEF
+    \\ qunabbrev_tac `s2` \\ qunabbrev_tac `s3`
+    \\ simp_tac (srw_ss()) [stack_namesProofTheory.make_init_def,make_init_def,
+         MAP_KEYS_def,FDOM_DRESTRICT,SUBSET_DEF,PULL_EXISTS]
+    \\ qpat_x_assum `∀x. _ ⇒ LINV _ _ _ = _`
+         (fn th => rpt strip_tac \\ rveq \\ simp_tac (srw_ss()) [th]))
+  \\ drule_at (Pat `discharge_these _ _ _ _ _ _ _ _ _ _`)
        stack_removeProofTheory.make_init_semantics
+  \\ disch_then (qspecl_then [`insert 2 () (insert 3 () (insert 4 () LN))`,
+       `data_sp`,`bitmaps`] mp_tac)
   \\ simp [] \\ strip_tac \\ simp []
   \\ fs [] \\ rveq \\ fs []
   \\ rewrite_tac [markerTheory.Abbrev_def] \\ rw []
@@ -2883,7 +2955,7 @@ Proof
   \\ first_assum (mp_then (Pos last) mp_tac stack_rawcallProofTheory.compile_semantics)
   \\ disch_then (qspec_then `code` mp_tac)
   \\ impl_tac THEN1 fs [stack_allocProofTheory.make_init_def,good_code_def]
-  \\ qmatch_goalsub_abbrev_tac `stackSem$semantics _ m1`
+  \\ qmatch_goalsub_abbrev_tac `stackSem$semantics _ _ m1`
   \\ rename [`(make_init data_conf (fromAList code) coracle s0)`]
   \\ `m1 = make_init data_conf (fromAList (stack_rawcall$compile code)) coracle s0` by
     simp [Abbr`m1`,stack_allocProofTheory.make_init_def]
@@ -2997,7 +3069,7 @@ QED
 Definition item_get_labels_def[simp]:
   item_get_labels (Ins i) = instr_labels i ∧
   item_get_labels (Lbl m) = {} ∧
-  item_get_labels (Trm t) = term_labels t
+  item_get_labels (Trm t c) = term_labels t
 End
 
 Theorem get_labels_blocks_aux:
@@ -3065,7 +3137,7 @@ Proof
     \\ fs[] \\ rw[]
     \\ fs[SUBSET_DEF, PULL_EXISTS, MEM_MAP, item_labels_def]
     \\ rw[] \\ res_tac \\ fs[] \\ metis_tac[])
-  >~ [`Call ret dest handler`]
+  >~ [`Call ret dest handler live`]
   >- (
     Cases_on `ret`
     >- (
@@ -3119,7 +3191,7 @@ Proof
          by metis_tac[PAIR]
     \\ fs[] \\ rw[] \\ fs[SUBSET_DEF, PULL_EXISTS, item_labels_def]
     \\ rw[] \\ res_tac \\ fs[])
-  >~ [`Call ret dest handler`]
+  >~ [`Call ret dest handler live`]
   >- (
     Cases_on `ret` >- simp[]
     \\ rename1 `stackLang$Call (SOME rr) _ _` \\ PairCases_on `rr`
@@ -3489,7 +3561,7 @@ Proof
   \\ rpt (pop_assum kall_tac)
   \\ simp [stack_rawcallTheory.comp_seq_def]
   \\ fs [CaseEq"option",pair_case_eq]
-  \\ Cases_on `dest_case (StackFree k) (Call NONE (INL dest) NONE)` \\ fs []
+  \\ Cases_on `dest_case (StackFree k) (Call NONE (INL dest) NONE live)` \\ fs []
   \\ PairCases_on `x` \\ fs []
   \\ Cases_on `lookup x1 i` \\ fs []
   \\ fs [stack_rawcallTheory.dest_case_def] \\ rveq
@@ -3570,7 +3642,7 @@ QED
 (* a property of all instructions survives the grouping into blocks *)
 Theorem blocks_aux_EVERY:
   ∀xs lo acc.
-    (∀lo ys t. EVERY P ys ⇒ Q (Block lo ys t)) ∧
+    (∀lo ys t c. EVERY P ys ⇒ Q (Block lo ys t c)) ∧
     EVERY P acc ∧ EVERY (λx. ∀i. x = Ins i ⇒ P i) xs ⇒
     EVERY Q (blocks_aux lo acc xs)
 Proof
@@ -3578,7 +3650,7 @@ Proof
 QED
 
 Theorem compile_jump_not_Ins[simp]:
-  compile_jump d ≠ Ins i
+  compile_jump d c ≠ Ins i
 Proof
   Cases_on `d` \\ simp[compile_jump_def]
 QED

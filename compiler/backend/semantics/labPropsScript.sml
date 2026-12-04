@@ -23,9 +23,23 @@ QED
 
 (* A block entered by run_blocks runs as its position, after the flags
    are forgotten. *)
+Theorem cut_regs_NONE[simp]:
+  cut_regs NONE s = s
+Proof
+  simp[cut_regs_def]
+QED
+
+Theorem cut_regs_simps[simp]:
+  (cut_regs c s).clock = s.clock ∧ (cut_regs c s).ffi = s.ffi ∧
+  (cut_regs c s).code = s.code ∧ (cut_regs c s).compile = s.compile ∧
+  (cut_regs c s).pc = s.pc ∧ (cut_regs c s).ds.flags = s.ds.flags
+Proof
+  Cases_on `c` \\ simp[cut_regs_def]
+QED
+
 Theorem run_blocks_Block:
-  run_blocks isa (Block lo b t :: bs) s =
-  run_from isa (b, t, bs) (clear_flags s)
+  run_blocks isa (Block lo b t c :: bs) s =
+  run_from isa (b, t, c, bs) (clear_flags s)
 Proof
   simp[run_blocks_def, step_block_def, run_from_def]
   \\ Cases_on `run_body isa b (clear_flags s)` \\ rename1 `_ = (r0, s0)`
@@ -107,7 +121,7 @@ Theorem step_block_add_clock:
   step_block isa b (s with clock := s.clock + k) =
     (nx, s1 with clock := s1.clock + k)
 Proof
-  Cases_on `b` \\ rename1 `Block lo body t`
+  Cases_on `b` \\ rename1 `Block lo body t c`
   \\ simp[step_block_def]
   \\ Cases_on `run_body isa body (clear_flags s)`
   \\ rename1 `run_body isa body (clear_flags s) = (r0, s0)`
@@ -116,7 +130,8 @@ Proof
       (r0, s0 with clock := s0.clock + k)`
        by (drule run_body_add_clock \\ Cases_on `r0` \\ gvs[])
   \\ Cases_on `r0` \\ gvs[]
-  \\ Cases_on `t` \\ gvs[step_term_def, goto_def, dec_clock_def, AllCaseEqs()]
+  \\ Cases_on `t` \\ Cases_on `c`
+  \\ gvs[step_term_def, goto_def, dec_clock_def, cut_regs_def, AllCaseEqs()]
 QED
 
 Theorem run_blocks_add_clock:
@@ -220,9 +235,10 @@ Proof
 QED
 
 Theorem step_term_ffi[local]:
-  step_term isa t s = (r,s1) ⇒ s1.ffi = s.ffi
+  step_term isa t c s = (r,s1) ⇒ s1.ffi = s.ffi
 Proof
-  Cases_on `t` \\ rw[step_term_def, goto_def, dec_clock_def] \\ gvs[AllCaseEqs()]
+  Cases_on `t` \\ Cases_on `c`
+  \\ rw[step_term_def, goto_def, dec_clock_def, cut_regs_def] \\ gvs[AllCaseEqs()]
 QED
 
 Theorem step_block_io_mono[local]:
@@ -283,7 +299,7 @@ Theorem step_block_timeout_io[local]:
   s1.ffi.io_events ≼
   (SND (step_block isa b (s with clock := s.clock + k))).ffi.io_events
 Proof
-  Cases_on `b` \\ rename1 `Block lo body t` \\ simp[step_block_def]
+  Cases_on `b` \\ rename1 `Block lo body t c` \\ simp[step_block_def]
   \\ Cases_on `run_body isa body (clear_flags s)` \\ rename1 `_ = (r0,s0)`
   \\ Cases_on `r0` \\ simp[]
   >- (
@@ -293,14 +309,14 @@ Proof
          by (drule run_body_add_clock \\ fs[])
     \\ fs[]
     \\ imp_res_tac step_term_ffi
-    \\ Cases_on `step_term isa t (s0 with clock := s0.clock + k)`
+    \\ Cases_on `step_term isa t c (s0 with clock := s0.clock + k)`
     \\ imp_res_tac step_term_ffi \\ fs[])
   \\ strip_tac \\ gvs[]
   \\ drule run_body_timeout_io \\ disch_then (qspec_then `k` assume_tac) \\ fs[]
   \\ Cases_on `run_body isa body (clear_flags s with clock := s.clock + k)`
   \\ rename1 `_ = (r1,s2)` \\ fs[]
   \\ Cases_on `r1` \\ simp[]
-  \\ Cases_on `step_term isa t s2` \\ imp_res_tac step_term_ffi \\ fs[]
+  \\ Cases_on `step_term isa t c s2` \\ imp_res_tac step_term_ffi \\ fs[]
 QED
 
 Theorem run_blocks_timeout_io[local]:
@@ -377,7 +393,7 @@ QED
 (* -- syntactic properties of programs -- *)
 
 Definition block_label_def[simp]:
-  block_label (Block lo _ _) = lo
+  block_label (Block lo _ _ _) = lo
 End
 
 (* the labels defined by a list of blocks *)
@@ -388,8 +404,8 @@ End
 
 Theorem extract_labels_simps[simp]:
   extract_labels [] = [] ∧
-  extract_labels (Block NONE xs t :: bs) = extract_labels bs ∧
-  extract_labels (Block (SOME l) xs t :: bs) = l :: extract_labels bs
+  extract_labels (Block NONE xs t _ :: bs) = extract_labels bs ∧
+  extract_labels (Block (SOME l) xs t _ :: bs) = l :: extract_labels bs
 Proof
   simp[extract_labels_def]
 QED
@@ -413,7 +429,7 @@ Definition term_labels_def[simp]:
 End
 
 Definition block_get_labels_def[simp]:
-  block_get_labels (Block _ xs t) =
+  block_get_labels (Block _ xs t _) =
     BIGUNION (IMAGE instr_labels (set xs)) ∪ term_labels t
 End
 
@@ -471,13 +487,13 @@ End
 
 Definition no_share_mem_inst_def:
   no_share_mem_inst code ⇔
-    EVERY (λs. EVERY (λb. case b of Block _ xs _ =>
+    EVERY (λs. EVERY (λb. case b of Block _ xs _ _ =>
                  EVERY (λi. ∀op r a. i ≠ ShareMem op r a) xs)
                (Section_blocks s)) code
 End
 
 Definition no_install_def:
   no_install code ⇔
-    EVERY (λs. EVERY (λb. case b of Block _ xs _ => ¬MEM Install xs)
+    EVERY (λs. EVERY (λb. case b of Block _ xs _ _ => ¬MEM Install xs)
                (Section_blocks s)) code
 End

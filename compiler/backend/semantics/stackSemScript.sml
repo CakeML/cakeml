@@ -193,6 +193,11 @@ Definition empty_env_def:
   empty_env (s:('a,'c,'ffi) stackSem$state) = s with <| regs := FEMPTY ; stack := [] |>
 End
 
+(* keep only the registers in the cutset live *)
+Overload cut_regs[local] =
+  “λ(live:num_set) (s:('a,'c,'ffi) stackSem$state).
+     s with regs := DRESTRICT s.regs (domain live)”
+
 Definition sh_mem_store_def:
   sh_mem_store r (a:'a word) (s:('a,'c,'ffi) stackSem$state):'a result option # ('a,'c,'ffi) stackSem$state =
   (case get_var r s of
@@ -689,7 +694,7 @@ Definition get_labels_def:
   (get_labels (Seq p1 p2) = get_labels p1 UNION get_labels p2) /\
   (get_labels (If _ _ _ p1 p2) = get_labels p1 UNION get_labels p2) /\
   (get_labels (Loop p) = get_labels p) /\
-  (get_labels (Call ret _ handler) =
+  (get_labels (Call ret _ handler _) =
      (case ret of
       | NONE => {}
       | SOME (r,_,l1,l2) => (l1,l2) INSERT get_labels r UNION
@@ -764,7 +769,8 @@ End
 Definition check_store_consts_opt_def:
   check_store_consts_opt t1 t2 NONE _ = T ∧
   check_store_consts_opt t1 t2 (SOME n) c =
-    (OPTION_MAP FST (lookup n c) = SOME (Seq (StoreConsts t1 t2 NONE) (Return 0)))
+    (OPTION_MAP FST (lookup n c) =
+       SOME (Seq (StoreConsts t1 t2 NONE) (Return 0 (store_consts_live t2))))
 End
 
 Definition dest_Seq_def:
@@ -806,7 +812,11 @@ Definition evaluate_def:
      if ~s.use_store then (SOME Error,s) else
      if ~s.use_alloc ∧ IS_SOME stub_opt then (SOME Error,s) else
      if ~check_store_consts_opt t1 t2 stub_opt s.code then (SOME Error,s) else
-       store_const_sem t1 t2 s) /\
+       case store_const_sem t1 t2 s of
+       | (NONE,s1) =>
+           (NONE, if IS_SOME stub_opt then cut_regs (store_consts_live t2) s1
+                  else s1)
+       | res => res) /\
   (evaluate (Inst i,s) =
      case inst i s of
      | SOME s1 => (NONE, s1)
@@ -832,13 +842,13 @@ Definition evaluate_def:
   (evaluate (Seq c1 c2,s) =
      let (res,s1) = fix_clock s (evaluate (c1,s)) in
        if res = NONE then evaluate (c2,s1) else (res,s1)) /\
-  (evaluate (Return n,s) =
+  (evaluate (Return n live,s) =
      case get_var n s of
-     | SOME (Loc l1 l2) => (SOME (Result (Loc l1 l2)),s)
+     | SOME (Loc l1 l2) => (SOME (Result (Loc l1 l2)),cut_regs live s)
      | _ => (SOME Error,s)) /\
-  (evaluate (Raise n,s) =
+  (evaluate (Raise n live,s) =
      case get_var n s of
-     | SOME (Loc l1 l2) => (SOME (Exception (Loc l1 l2)),s)
+     | SOME (Loc l1 l2) => (SOME (Exception (Loc l1 l2)),cut_regs live s)
      | _ => (SOME Error,s)) /\
   (evaluate (Break n,s) = (SOME (Break n),s)) /\
   (evaluate (Continue n,s) = (SOME (Continue n),s)) /\
@@ -856,7 +866,7 @@ Definition evaluate_def:
          (if s1.clock = 0 then (SOME TimeOut, empty_env s1) else
             evaluate (STOP (Loop c1), dec_clock s1))
        else (exit_loop res,s1))) /\
-  (evaluate (JumpLower r1 r2 dest,s) =
+  (evaluate (JumpLower r1 r2 dest live,s) =
     case (get_var r1 s, get_var r2 s) of
     | SOME (Word x),SOME (Word y) =>
       if word_cmp Lower x y then
@@ -864,22 +874,22 @@ Definition evaluate_def:
         | NONE => (SOME Error,s)
         | SOME prog =>
            if s.clock = 0 then (SOME TimeOut,empty_env s) else
-             (case evaluate (prog,dec_clock s) of
+             (case evaluate (prog,dec_clock (cut_regs live s)) of
               | (res,s) => if bad_fun_return res then (SOME Error,s) else (res,s)))
       else (NONE,s)
     | _ => (SOME Error,s)) /\
-  (evaluate (RawCall dest,s) =
+  (evaluate (RawCall dest live,s) =
     case sptree$lookup dest s.code of
     | NONE => (SOME Error,s)
     | SOME (prog,md) =>
        (case dest_Seq prog of
         | SOME (_,body) =>
            if s.clock = 0 then (SOME TimeOut,empty_env s) else
-             (case evaluate (body,dec_clock s) of
+             (case evaluate (body,dec_clock (cut_regs live s)) of
               | (res,s) => if bad_fun_return res then (SOME Error,s) else (res,s))
         | _ => (SOME Error,s))
     | _ => (SOME Error,s)) /\
-  (evaluate (Call ret dest handler,s) =
+  (evaluate (Call ret dest handler live,s) =
      case ret of
      (* tail call *)
      | NONE =>
@@ -888,7 +898,8 @@ Definition evaluate_def:
         | SOME prog =>
            if handler <> NONE then (SOME Error,s) else
            if s.clock = 0 then (SOME TimeOut,empty_env s) else
-             (case fix_clock (dec_clock s) (evaluate (prog,dec_clock s)) of
+             (case fix_clock (dec_clock (cut_regs live s))
+                     (evaluate (prog,dec_clock (cut_regs live s))) of
               | (res,s) => if bad_fun_return res then (SOME Error,s) else (res,s)))
      (* returning call, returns into var n *)
      | SOME (ret_handler,link_reg,l1,l2) =>
@@ -896,8 +907,8 @@ Definition evaluate_def:
         | NONE => (SOME Error,s)
         | SOME prog =>
            if s.clock = 0 then (SOME TimeOut,empty_env s) else
-             (case fix_clock (dec_clock (set_var link_reg (Loc l1 l2) s))
-             (evaluate (prog, dec_clock (set_var link_reg (Loc l1 l2) s))) of
+             (case fix_clock (dec_clock (set_var link_reg (Loc l1 l2) (cut_regs live s)))
+             (evaluate (prog, dec_clock (set_var link_reg (Loc l1 l2) (cut_regs live s)))) of
               | (SOME (Result x),s2) =>
                   if x <> Loc l1 l2 then (SOME Error,s2)
                   else evaluate(ret_handler,s2)
@@ -1161,9 +1172,11 @@ Theorem evaluate_ind[allow_rebind] =
 
 (* observational semantics *)
 
+(* The program starts with a call to start that keeps the registers in
+   live. *)
 Definition semantics_def:
-  semantics start s =
-  let prog = Call NONE (INL start) NONE in
+  semantics live start s =
+  let prog = Call NONE (INL start) NONE live in
   if ∃k. let res = FST (evaluate (prog, s with clock := k)) in
            res <> SOME TimeOut /\ res <> SOME (Result (Loc 1 0)) /\
            (!w. res <> SOME (Halt (Word w))) /\ !f. res <> SOME (FinalFFI f)

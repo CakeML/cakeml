@@ -287,7 +287,7 @@ QED
 Theorem blocks_shmem_info_no_share_mem[local]:
   ∀bs pos acc p1 a1.
     blocks_shmem_info bs pos acc = (p1,a1) ∧
-    EVERY (λb. case b of Block _ xs _ =>
+    EVERY (λb. case b of Block _ xs _ _ =>
              EVERY (λi. ∀op r a. i ≠ ShareMem op r a) xs)
           (MAP erase_ablock bs) ⇒
     a1 = acc
@@ -301,7 +301,7 @@ QED
 
 Theorem secs_shmem_info_no_share_mem[local]:
   ∀aprog pos acc.
-    EVERY (λs. EVERY (λb. case b of Block _ xs _ =>
+    EVERY (λs. EVERY (λb. case b of Block _ xs _ _ =>
                  EVERY (λi. ∀op r a. i ≠ ShareMem op r a) xs)
                (Section_blocks s)) (MAP erase_asec aprog) ⇒
     secs_shmem_info aprog pos acc = acc
@@ -846,8 +846,16 @@ Definition term_res_rel_def:
         ∃k ms'. evaluate mc s.ffi (s.clock + k) ms = (r, ms', s1.ffi)
 End
 
+Theorem state_rel_cut_regs:
+  state_rel mc fr A ffis p labs allb s t ms ⇒
+  state_rel mc fr A ffis p labs allb (cut_regs c s) t ms
+Proof
+  Cases_on `c` \\ rw[cut_regs_def, state_rel_def, dstate_rel_def, FLOOKUP_DRESTRICT]
+  \\ gvs[]
+QED
+
 Theorem goto_res:
-  goto (Lab n1 n2) s = (res,s1) ∧
+  goto (Lab n1 n2) c s = (res,s1) ∧
   state_rel mc fr A ffis p labs allb s t ms ∧
   lab_lookup n1 n2 labs = SOME q' ∧
   (∃n ms'. 0 < n ∧ mreach mc s.ffi ms n mc s.ffi ms' ∧
@@ -862,7 +870,7 @@ Proof
   >- simp[dec_clock_def]
   >- (simp[dec_clock_def] \\ decide_tac)
   >- (simp[dec_clock_def] \\ irule state_rel_pc \\ simp[]
-      \\ first_assum (irule_at Any))
+      \\ irule_at Any state_rel_cut_regs \\ simp[] \\ first_assum (irule_at Any))
   \\ simp[]
 QED
 
@@ -881,7 +889,7 @@ QED
 Theorem goto_term_sim:
   state_rel mc fr A ffis p labs allb (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) t ms ∧
   term_rel mc A p labs allb q (Goto l,a,bs,pl) ∧ t.pc = p + n2w q ∧
-  (∀ms. fr FEMPTY ms) ∧ goto l s = (res,s1) ⇒
+  (∀ms. fr FEMPTY ms) ∧ goto l c s = (res,s1) ⇒
   term_res_rel mc fr A ffis p labs allb q bs s ms res s1
 Proof
   Cases_on `l` \\ rename1 `Lab n1 n2`
@@ -929,7 +937,7 @@ Proof
 QED
 
 Theorem condgoto_term_sim:
-  step_term isa (CondGoto j l) (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧
+  step_term isa (CondGoto j l) c (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧
   res ≠ SOME (Stop Error) ∧
   state_rel (mc:('a,'state,'b) machine_config) fr A ffis p labs allb s t ms ∧
   term_rel mc A p labs allb q (CondGoto j l,a,bs,pl) ∧ t.pc = p + n2w q ∧
@@ -943,7 +951,7 @@ Proof
   \\ fs[lab_defined_lab_lookup] \\ imp_res_tac lab_lookup_lab_pos \\ fs[]
   \\ drule bytes_ok_split \\ simp[enc_code_def] \\ strip_tac
   \\ fs[code_ok_def]
-  \\ qpat_x_assum `step_term _ _ _ = _` mp_tac
+  \\ qpat_x_assum `step_term _ _ _ _ = _` mp_tac
   \\ simp[step_term_def] \\ Cases_on `isa.cond j s.ds` \\ simp[]
   \\ rename1 `isa.cond j s.ds = SOME b`
   \\ qpat_x_assum `cond_correct _ _ _ _ _` mp_tac
@@ -999,7 +1007,7 @@ Proof
 QED
 
 Theorem gotoreg_term_sim:
-  step_term isa (GotoReg r) (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧
+  step_term isa (GotoReg r) c (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧
   res ≠ SOME (Stop Error) ∧
   state_rel (mc:('a,'state,'b) machine_config) fr A ffis p labs allb s t ms ∧
   term_rel mc A p labs allb q (GotoReg r,a,bs,pl) ∧ t.pc = p + n2w q ∧
@@ -1011,7 +1019,7 @@ Proof
   \\ drule_all state_rel_code_bytes \\ strip_tac
   \\ drule bytes_ok_split \\ simp[enc_code_def, enc_asms_def] \\ strip_tac
   \\ fs[code_ok_def]
-  \\ qpat_x_assum `step_term _ _ _ = _` mp_tac
+  \\ qpat_x_assum `step_term _ _ _ _ = _` mp_tac
   \\ simp[step_term_def] \\ Cases_on `get_reg r s.ds` \\ simp[]
   \\ rename1 `get_reg r s.ds = SOME v` \\ Cases_on `v` \\ simp[]
   \\ rename1 `get_reg r s.ds = SOME (Loc n1 n2)`
@@ -1065,7 +1073,7 @@ Proof
 QED
 
 Theorem exit_term_sim:
-  step_term isa Exit (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧
+  step_term isa Exit c (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧
   res ≠ SOME (Stop Error) ∧
   state_rel (mc:('a,'state,'b) machine_config) fr A ffis p labs allb s t ms ∧
   term_rel mc A p labs allb q (Exit,a,bs,pl) ∧ t.pc = p + n2w q ∧
@@ -1078,7 +1086,7 @@ Proof
   \\ drule_all state_rel_code_bytes \\ strip_tac
   \\ drule bytes_ok_split \\ simp[enc_code_def, enc_asms_def] \\ strip_tac
   \\ fs[code_ok_def]
-  \\ qpat_x_assum `step_term _ _ _ = _` mp_tac
+  \\ qpat_x_assum `step_term _ _ _ _ = _` mp_tac
   \\ simp[step_term_def] \\ Cases_on `get_word s.ptr_reg s.ds` \\ simp[]
   \\ strip_tac \\ gvs[term_res_rel_def]
   \\ rename1 `get_word _ _ = SOME w`
@@ -2329,10 +2337,10 @@ QED
 
 Theorem fetch_no_install[local]:
   fetch l code = SOME bs ∧ no_install code ⇒
-  EVERY (λb. case b of Block _ xs _ => ¬MEM Install xs) bs
+  EVERY (λb. case b of Block _ xs _ _ => ¬MEM Install xs) bs
 Proof
   `∀n code bs0. find_section n code = SOME bs0 ∧ no_install code ⇒
-              EVERY (λb. case b of Block _ xs _ => ¬MEM Install xs) bs0`
+              EVERY (λb. case b of Block _ xs _ _ => ¬MEM Install xs) bs0`
     by (gen_tac \\ Induct \\ simp[find_section_def] \\ Cases
         \\ rw[find_section_def, labPropsTheory.no_install_def]
         \\ fs[labPropsTheory.no_install_def])
@@ -2361,9 +2369,10 @@ Proof
 QED
 
 Theorem step_term_code[local]:
-  step_term isa tm s = (r,s1) ⇒ s1.code = s.code
+  step_term isa tm c s = (r,s1) ⇒ s1.code = s.code
 Proof
-  Cases_on `tm` \\ rw[step_term_def, goto_def, AllCaseEqs()] \\ simp[dec_clock_def]
+  Cases_on `tm` \\ Cases_on `c`
+  \\ rw[step_term_def, goto_def, cut_regs_def, AllCaseEqs()] \\ simp[dec_clock_def]
 QED
 
 Theorem run_body_no_install[local]:
@@ -2394,7 +2403,7 @@ QED
 Theorem blocks_ffi_names_MEM[local]:
   ∀bs acc.
     (∀x. MEM x acc ⇒ MEM x (blocks_ffi_names bs acc)) ∧
-    EVERY (λb. case b of Block _ xs _ =>
+    EVERY (λb. case b of Block _ xs _ _ =>
              ∀s. MEM (CallFFI s) xs ⇒ MEM (ExtCall s) (blocks_ffi_names bs acc)) bs
 Proof
   ho_match_mp_tac blocks_ffi_names_ind
@@ -2404,7 +2413,7 @@ QED
 Theorem find_ffi_names_MEM[local]:
   ∀code acc.
     (∀x. MEM x acc ⇒ MEM x (find_ffi_names code acc)) ∧
-    EVERY (λs. EVERY (λb. case b of Block _ xs _ =>
+    EVERY (λs. EVERY (λb. case b of Block _ xs _ _ =>
              ∀s. MEM (CallFFI s) xs ⇒ MEM (ExtCall s) (find_ffi_names code acc))
            (Section_blocks s)) code
 Proof
@@ -2435,7 +2444,7 @@ QED
 
 Theorem blocks_lay_instr_prop[local]:
   ∀abs q.
-    EVERY (λb. case b of Block _ xs _ => EVERY P xs) (MAP erase_ablock abs) ⇒
+    EVERY (λb. case b of Block _ xs _ _ => EVERY P xs) (MAP erase_ablock abs) ⇒
     blocks_lay (λq (i,a,bs). P i) (λq x. T) q abs
 Proof
   Induct \\ simp[blocks_lay_def] \\ Cases \\ rename1 `ABlock lo xs tt`
@@ -2709,7 +2718,7 @@ Proof
       \\ qexistsl_tac [`abs`,`q`] \\ simp[]
       \\ qabbrev_tac `IP = λi:'i instr. (∀s. i = CallFFI s ⇒ MEM (ExtCall s) ffis) ∧
                                         ∀op r a. i ≠ ShareMem op r a`
-      \\ sg `EVERY (λs. EVERY (λb. case b of Block _ ys _ => EVERY IP ys)
+      \\ sg `EVERY (λs. EVERY (λb. case b of Block _ ys _ _ => EVERY IP ys)
                         (Section_blocks s)) new`
       >- (
         qspecl_then [`new`,`[]`] (assume_tac o CONJUNCT2) find_ffi_names_MEM
@@ -2719,7 +2728,7 @@ Proof
         \\ simp[no_share_mem_inst_def, list_subset_def, EVERY_MEM, Abbr`IP`]
         \\ rpt strip_tac \\ Cases_on `b` \\ fs[] \\ rpt strip_tac
         \\ res_tac \\ fs[] \\ res_tac \\ fs[])
-      \\ `EVERY (λb. case b of Block _ ys _ => EVERY IP ys) (MAP erase_ablock abs)`
+      \\ `EVERY (λb. case b of Block _ ys _ _ => EVERY IP ys) (MAP erase_ablock abs)`
            by (qpat_x_assum `MAP erase_ablock abs = bs` SUBST1_TAC
                \\ irule fetch_EVERY \\ metis_tac[])
       \\ drule_then (qspec_then `q` assume_tac) blocks_lay_instr_prop
@@ -3177,7 +3186,7 @@ QED
 
 
 Theorem step_term_sim:
-  step_term isa tm (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧ res ≠ SOME (Stop Error) ∧
+  step_term isa tm c (s:('a,lab_to_target$config,'ffi,'i,'j) labSem$state) = (res,s1) ∧ res ≠ SOME (Stop Error) ∧
   state_rel (mc:('a,'state,'b) machine_config) fr A ffis p labs allb s t ms ∧
   term_rel mc A p labs allb q (tm,a,bs,pl) ∧ t.pc = p + n2w q ∧
   cond_correct (:'ffi) mc.target fr isa A ∧ (∀ms. fr FEMPTY ms) ⇒
@@ -3252,9 +3261,10 @@ QED
 (* control continues with the next block only after a terminator that
    can fall through, which has no pool *)
 Theorem step_term_NONE_can_fall:
-  step_term isa t s = (NONE, s1) ⇒ can_fall t
+  step_term isa t c s = (NONE, s1) ⇒ can_fall t
 Proof
-  Cases_on `t` \\ rw[step_term_def, can_fall_def, goto_def, AllCaseEqs()]
+  Cases_on `t` \\ Cases_on `c`
+  \\ rw[step_term_def, can_fall_def, goto_def, cut_regs_def, AllCaseEqs()]
 QED
 
 Theorem run_blocks_sim:
@@ -3264,7 +3274,7 @@ Theorem run_blocks_sim:
     MAP erase_ablock abs = bs ∧
     blocks_lay (instr_rel mc A ffis p labs allb) (term_rel mc A p labs allb) q abs ∧
     state_rel (mc:('a,'state,'b) machine_config) fr A ffis p labs allb (clear_flags s) t ms ∧ t.pc = p + n2w q ∧
-    (no_install s.code ⇒ EVERY (λb. case b of Block _ xs _ => ¬MEM Install xs) bs) ∧
+    (no_install s.code ⇒ EVERY (λb. case b of Block _ xs _ _ => ¬MEM Install xs) bs) ∧
     inst_correct (:'ffi) mc.target fr isa A ∧ cond_correct (:'ffi) mc.target fr isa A ∧
     (∀ms. fr FEMPTY ms) ⇒
     case nx of
@@ -3279,14 +3289,14 @@ Proof
   Induct \\ simp[run_blocks_def]
   \\ rpt gen_tac \\ Cases_on `abs` \\ simp[]
   \\ rename1 `erase_ablock ab = h` \\ rename1 `MAP erase_ablock rest = bs`
-  \\ Cases_on `ab` \\ rename1 `ABlock lo xs tt` \\ PairCases_on `tt`
+  \\ Cases_on `ab` \\ rename1 `ABlock lo xs tt cs` \\ PairCases_on `tt`
   \\ simp[erase_ablock_def, blocks_lay_def] \\ strip_tac
   \\ Cases_on `run_body isa (MAP FST xs) (clear_flags s)`
   \\ rename1 `_ = (r0,s0)`
   \\ gvs[step_block_def]
   \\ `r0 ≠ SOME Error` by (Cases_on `r0` \\ gvs[])
   \\ `no_install s.code ⇒ ¬MEM Install (MAP FST xs) ∧
-      EVERY (λb. case b of Block _ ys _ => ¬MEM Install ys) (MAP erase_ablock rest)`
+      EVERY (λb. case b of Block _ ys _ _ => ¬MEM Install ys) (MAP erase_ablock rest)`
        by (strip_tac \\ fs[])
   \\ drule run_body_sim
   \\ disch_then (qspecl_then [`p`,`fr`,`ffis`,`A`,`xs`,`q`,`mc`,`labs`,`allb`,
@@ -3304,7 +3314,7 @@ Proof
        by (irule blocks_lay_mono \\ qexistsl_tac
              [`instr_rel mc A ffis p labs allb`,`term_rel mc A p labs allb`]
            \\ fs[] \\ metis_tac[instr_rel_mono, term_rel_mono])
-  \\ Cases_on `step_term isa tt0 s0` \\ rename1 `step_term isa tt0 s0 = (r1,s2)`
+  \\ Cases_on `step_term isa tt0 cs s0` \\ rename1 `step_term isa tt0 cs s0 = (r1,s2)`
   \\ `r1 ≠ SOME (Stop Error)` by (strip_tac \\ gvs[])
   \\ drule_all step_term_sim \\ simp[term_res_rel_def]
   \\ Cases_on `r1` \\ gvs[]
@@ -3334,7 +3344,7 @@ Proof
     \\ strip_tac
     \\ drule mreach_evaluate_res \\ disch_then drule
     \\ disch_then (qspec_then `s.clock` mp_tac) \\ simp[])
-  \\ rename1 `step_term isa tt0 s0 = (SOME nx1,s2)`
+  \\ rename1 `step_term isa tt0 cs s0 = (SOME nx1,s2)`
   \\ Cases_on `nx1` \\ gvs[]
   >- (
     Cases_on `l` \\ simp[] \\ strip_tac
@@ -3369,7 +3379,7 @@ Proof
   \\ `fetch (Lab n1 n2) s.code = SOME bs` by gvs[]
   \\ drule_all code_rel_fetch \\ strip_tac
   \\ `nx ≠ Stop Error` by (strip_tac \\ gvs[])
-  \\ `no_install s.code ⇒ EVERY (λb. case b of Block _ ys _ => ¬MEM Install ys) bs`
+  \\ `no_install s.code ⇒ EVERY (λb. case b of Block _ ys _ _ => ¬MEM Install ys) bs`
        by metis_tac[fetch_no_install]
   \\ drule run_blocks_sim
   \\ disch_then (qspecl_then [`p`,`fr`,`ffis`,`A`,`abs`,`q`,`mc`,`labs`,`allb`,
@@ -3819,7 +3829,7 @@ Proof
       \\ drule_all check_aprog_fetch_extra \\ strip_tac
       \\ qexistsl_tac [`abs`,`q`] \\ simp[]
       \\ qabbrev_tac `IP = λi:'i instr. ∀s. i = CallFFI s ⇒ MEM (ExtCall s) ffis`
-      \\ sg `EVERY (λs. EVERY (λb. case b of Block _ ys _ => EVERY IP ys)
+      \\ sg `EVERY (λs. EVERY (λb. case b of Block _ ys _ _ => EVERY IP ys)
                         (Section_blocks s)) new`
       >- (
         qspecl_then [`new`,`[]`] (assume_tac o CONJUNCT2) find_ffi_names_MEM
@@ -3828,7 +3838,7 @@ Proof
         \\ simp[list_subset_def, EVERY_MEM, Abbr`IP`]
         \\ rpt strip_tac \\ Cases_on `b` \\ fs[] \\ rpt strip_tac
         \\ res_tac \\ fs[] \\ res_tac \\ fs[])
-      \\ `EVERY (λb. case b of Block _ ys _ => EVERY IP ys) (MAP erase_ablock abs)`
+      \\ `EVERY (λb. case b of Block _ ys _ _ => EVERY IP ys) (MAP erase_ablock abs)`
            by (qpat_x_assum `MAP erase_ablock abs = bs` SUBST1_TAC
                \\ irule fetch_EVERY \\ metis_tac[])
       \\ drule_then (qspec_then `q` assume_tac) blocks_lay_instr_prop

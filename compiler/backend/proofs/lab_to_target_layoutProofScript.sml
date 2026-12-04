@@ -18,7 +18,7 @@ Definition bytes_ok_def:
 End
 
 Definition ablock_wf_def:
-  ablock_wf c A (ABlock lo xs (t,ta,tb,pl)) ⇔
+  ablock_wf c A (ABlock lo xs (t,ta,tb,pl) cs) ⇔
     EVERY (λ(i,a,bs). bytes_ok c A a bs) xs ∧ bytes_ok c A ta tb
 End
 
@@ -133,7 +133,7 @@ QED
 (* -- erasing the bytes gives back the program -- *)
 
 Definition erase_ablock_def:
-  erase_ablock (ABlock lo xs (t,ta,tb,pl)) = Block lo (MAP FST xs) t
+  erase_ablock (ABlock lo xs (t,ta,tb,pl) cs) = Block lo (MAP FST xs) t cs
 End
 
 Definition erase_asec_def:
@@ -240,7 +240,7 @@ End
 
 Definition blocks_lay_def:
   (blocks_lay P Q q [] ⇔ T) ∧
-  (blocks_lay P Q q (ABlock lo xs (t,ta,tb,pl) :: bs) ⇔
+  (blocks_lay P Q q (ABlock lo xs (t,ta,tb,pl) cs :: bs) ⇔
      instrs_lay P q xs ∧ Q (q + instrs_length xs) (t,ta,tb,pl) ∧
      blocks_lay P Q (q + instrs_length xs + LENGTH tb + LENGTH (FLAT pl)) bs)
 End
@@ -299,7 +299,7 @@ Proof
 QED
 
 Theorem ablock_length_ABlock[simp]:
-  ablock_length (ABlock lo xs (t,ta,tb,pl)) =
+  ablock_length (ABlock lo xs (t,ta,tb,pl) cs) =
   instrs_length xs + LENGTH tb + LENGTH (FLAT pl)
 Proof
   simp[ablock_length_def]
@@ -497,7 +497,7 @@ QED
 Definition blocks_labs_def:
   blocks_labs q [] = [] ∧
   blocks_labs q (b::bs) =
-    (case b of ABlock NONE _ _ => [] | ABlock (SOME l) _ _ => [(l,q)]) ++
+    (case b of ABlock NONE _ _ _ => [] | ABlock (SOME l) _ _ _ => [(l,q)]) ++
     blocks_labs (q + ablock_length b) bs
 End
 
@@ -733,7 +733,7 @@ End
 
 Definition blocks_items_def:
   blocks_items q [] = [] ∧
-  blocks_items q (ABlock lo xs (t,ta,tb,pl) :: bs) =
+  blocks_items q (ABlock lo xs (t,ta,tb,pl) cs :: bs) =
     instrs_items q xs ++ [(q + instrs_length xs, INR (t,ta,tb,pl))] ++
     blocks_items (q + instrs_length xs + LENGTH tb + LENGTH (FLAT pl)) bs
 End

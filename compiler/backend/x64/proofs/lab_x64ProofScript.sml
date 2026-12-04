@@ -67,7 +67,7 @@ Theorem block_sim_x64:
   block_sim (:'ffi) asm_instance x64_instance x64_block cmp
 Proof
   rw[block_sim_def] \\ qexists_tac `0` \\ simp[]
-  \\ Cases_on `bl` \\ rename1 `Block lo body t`
+  \\ Cases_on `bl` \\ rename1 `Block lo body t c`
   \\ fs[x64_block_def, step_block_def, run_body_append]
   \\ Cases_on `run_body x64_instance (MAP (instr_map asm_to_x64) body)
                  (tr_state x64_block cmp FEMPTY s)`
@@ -90,8 +90,9 @@ Proof
         \\ disch_then (qspec_then `fl1` assume_tac) \\ gvs[])
       \\ drule (CONJUNCT2 x64_cmp_inst_cond)
       \\ disch_then (qspec_then `fl1` strip_assume_tac) \\ gvs[x64_cond_def]
-      \\ Cases_on `x` \\ gvs[goto_def, dec_clock_def, AllCaseEqs()]
-      \\ metis_tac[])
+      \\ Cases_on `x` \\ Cases_on `c`
+      \\ gvs[goto_def, dec_clock_def, cut_regs_def, AllCaseEqs()]
+      \\ qexists_tac `fl1'` \\ simp[tr_state_def])
     \\ gvs[x64_term_pre_def, run_body_def]
     \\ drule_at (Pos last) (Q.ISPEC `asm_instance` (Q.GEN `IP` step_term_tr))
     \\ simp[] \\ metis_tac[])

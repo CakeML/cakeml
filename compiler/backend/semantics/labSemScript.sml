@@ -126,8 +126,8 @@ End
 (* the blocks from the one labelled m to the end of the section *)
 Definition find_block_def:
   find_block m [] = NONE ∧
-  find_block m (Block lo body t :: bs) =
-    if lo = SOME m then SOME (Block lo body t :: bs) else find_block m bs
+  find_block m (Block lo body t c :: bs) =
+    if lo = SOME m then SOME (Block lo body t c :: bs) else find_block m bs
 End
 
 Definition fetch_def:
@@ -336,27 +336,34 @@ End
 
 (* transfer of control to a label: the only place where a run of
    blocks hands control back to the top-level loop *)
+(* the cutset of a block: on a jump only its registers stay *)
+Definition cut_regs_def:
+  cut_regs NONE s = s ∧
+  cut_regs (SOME (live:num_set)) s =
+    s with ds := (s.ds with regs := DRESTRICT s.ds.regs (domain live))
+End
+
 Definition goto_def:
-  goto l s =
+  goto l c s =
     if s.clock = 0 then (SOME (Stop TimeOut), s)
-    else (SOME (NextBlock l), dec_clock s)
+    else (SOME (NextBlock l), cut_regs c (dec_clock s))
 End
 
 (* A terminator either continues with the next block of the list
    (NONE) or ends the run of blocks. *)
 Definition step_term_def:
-  step_term isa FallThrough s = (NONE, s) ∧
-  step_term isa (Goto l) s = goto l s ∧
-  step_term isa (CondGoto j l) s =
+  step_term isa FallThrough c s = (NONE, s) ∧
+  step_term isa (Goto l) c s = goto l c s ∧
+  step_term isa (CondGoto j l) c s =
     (case isa.cond j s.ds of
-     | SOME T => goto l s
+     | SOME T => goto l c s
      | SOME F => (NONE, s)
      | NONE => (SOME (Stop Error), s)) ∧
-  step_term isa (GotoReg r) s =
+  step_term isa (GotoReg r) c s =
     (case get_reg r s.ds of
-     | SOME (Loc n m) => goto (Lab n m) s
+     | SOME (Loc n m) => goto (Lab n m) c s
      | _ => (SOME (Stop Error), s)) ∧
-  step_term isa Exit s =
+  step_term isa Exit c s =
     (case get_word s.ptr_reg s.ds of
      | SOME w =>
          (SOME (Stop (Halt (if w = 0w then Success else Resource_limit_hit))),
@@ -365,10 +372,10 @@ Definition step_term_def:
 End
 
 Definition step_block_def:
-  step_block isa (Block lo body t) s =
+  step_block isa (Block lo body t c) s =
     case run_body isa body (clear_flags s) of
     | (SOME r, s1) => (SOME (Stop r), s1)
-    | (NONE, s1) => step_term isa t s1
+    | (NONE, s1) => step_term isa t c s1
 End
 
 Definition run_blocks_def:
@@ -382,11 +389,11 @@ End
 (* Running from a position (rest of a body, its terminator, the blocks
    after it); unlike run_blocks it does not forget the flags. *)
 Definition run_from_def:
-  run_from isa (body, t, bs) s =
+  run_from isa (body, t, c, bs) s =
     case run_body isa body s of
     | (SOME r, s1) => (Stop r, s1)
     | (NONE, s1) =>
-      case step_term isa t s1 of
+      case step_term isa t c s1 of
       | (NONE, s2) => run_blocks isa bs s2
       | (SOME nx, s2) => (nx, s2)
 End
@@ -444,12 +451,13 @@ Theorem step_block_clock[local]:
   step_block isa b s = (nx, s1) ⇒
   s1.clock ≤ s.clock ∧ ∀l. nx = SOME (NextBlock l) ⇒ s1.clock < s.clock
 Proof
-  Cases_on `b` \\ rename1 `Block lo body t`
+  Cases_on `b` \\ rename1 `Block lo body t c`
   \\ simp[step_block_def]
   \\ Cases_on `run_body isa body (clear_flags s)` \\ rename1 `_ = (r0, s0)`
   \\ drule run_body_clock \\ simp[] \\ rpt strip_tac
   \\ Cases_on `r0` \\ gvs[]
-  \\ Cases_on `t` \\ gvs[step_term_def, goto_def, dec_clock_def, AllCaseEqs()]
+  \\ Cases_on `t` \\ Cases_on `c`
+  \\ gvs[step_term_def, goto_def, dec_clock_def, cut_regs_def, AllCaseEqs()]
 QED
 
 Theorem run_blocks_clock:

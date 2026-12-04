@@ -100,8 +100,8 @@ Theorem find_block_MAP:
 Proof
   strip_tac \\ Induct \\ simp[find_block_def]
   \\ rpt gen_tac
-  \\ `∃lo b t. h = Block lo b t` by (Cases_on `h` \\ simp[])
-  \\ `∃lo' b' t'. f h = Block lo' b' t'` by (Cases_on `f h` \\ simp[])
+  \\ `∃lo b t c. h = Block lo b t c` by (Cases_on `h` \\ simp[])
+  \\ `∃lo' b' t' c'. f h = Block lo' b' t' c'` by (Cases_on `f h` \\ simp[])
   \\ first_x_assum (qspec_then `h` mp_tac)
   \\ rw[find_block_def] \\ gvs[]
 QED
@@ -160,12 +160,13 @@ QED
 Theorem step_block_compile[local]:
   step_block isa b s = (r, s1) ⇒ s1.compile = s.compile
 Proof
-  Cases_on `b` \\ rename1 `Block lo body t`
+  Cases_on `b` \\ rename1 `Block lo body t c`
   \\ simp[step_block_def]
   \\ Cases_on `run_body isa body (clear_flags s)` \\ rename1 `_ = (r0, s0)`
   \\ drule run_body_compile \\ simp[clear_flags_def]
   \\ Cases_on `r0` \\ rw[] \\ gvs[]
-  \\ Cases_on `t` \\ gvs[step_term_def, goto_def, dec_clock_def, AllCaseEqs()]
+  \\ Cases_on `t` \\ Cases_on `c`
+  \\ gvs[step_term_def, goto_def, dec_clock_def, cut_regs_def, AllCaseEqs()]
 QED
 
 Theorem run_blocks_compile[local]:
@@ -329,13 +330,13 @@ QED
 
 Theorem step_term_tr:
   (∀j l. t ≠ CondGoto j l) ∧
-  step_term IQ (term_map h t) (tr_state f cmp fl s) = (res, t1) ⇒
-  ∃s1. step_term IP t (s:('a,'c,'ffi,'i,'j) labSem$state) = (res, s1) ∧
+  step_term IQ (term_map h t) c (tr_state f cmp fl s) = (res, t1) ⇒
+  ∃s1. step_term IP t c (s:('a,'c,'ffi,'i,'j) labSem$state) = (res, s1) ∧
        t1 = tr_state f cmp fl s1
 Proof
-  Cases_on `t`
+  Cases_on `t` \\ Cases_on `c`
   \\ rw[term_map_def, step_term_def, goto_def, dec_clock_def, get_reg_def,
-        get_word_def]
+        get_word_def, cut_regs_def]
   \\ gvs[tr_state_def, AllCaseEqs()]
 QED
 
@@ -343,12 +344,13 @@ QED
    whatever the flags *)
 Theorem step_term_tr_cond:
   (∀j ds fl. IQ.cond j (ds with flags := fl) = IP.cond j ds) ∧
-  step_term IQ t (tr_state f cmp fl s) = (res, t1) ⇒
-  ∃s1. step_term IP t (s:('a,'c,'ffi,'i,'j) labSem$state) = (res, s1) ∧
+  step_term IQ t c (tr_state f cmp fl s) = (res, t1) ⇒
+  ∃s1. step_term IP t c (s:('a,'c,'ffi,'i,'j) labSem$state) = (res, s1) ∧
        t1 = tr_state f cmp fl s1
 Proof
-  Cases_on `t`
-  \\ rw[step_term_def, goto_def, dec_clock_def, get_reg_def, get_word_def]
+  Cases_on `t` \\ Cases_on `c`
+  \\ rw[step_term_def, goto_def, dec_clock_def, get_reg_def, get_word_def,
+        cut_regs_def]
   \\ gvs[tr_state_def, AllCaseEqs()]
 QED
 

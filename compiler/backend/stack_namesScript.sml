@@ -58,21 +58,26 @@ Definition dest_find_name_def:
   dest_find_name f x = x
 End
 
+Definition live_find_name_def:
+  live_find_name f (live:num_set) : num_set =
+    fromAList (MAP (λ(r,u). (find_name f r,u)) (toAList live))
+End
+
 local val comp_quotation = `
   comp f p =
     case p of
     | Halt r => Halt (find_name f r)
-    | Raise r => Raise (find_name f r)
+    | Raise r live => Raise (find_name f r) (live_find_name f live)
     | Break n => Break n
     | Continue n => Continue n
-    | Return r => Return (find_name f r)
+    | Return r live => Return (find_name f r) (live_find_name f live)
     | Inst i => Inst (inst_find_name f i)
     | LocValue i l1 l2 => LocValue (find_name f i) l1 l2
     | Seq p1 p2 => Seq (comp f p1) (comp f p2)
     | If c r ri p1 p2 =>
         If c (find_name f r) (ri_find_name f ri) (comp f p1) (comp f p2)
     | Loop p1 => Loop (comp f p1)
-    | Call ret dest exc =>
+    | Call ret dest exc live =>
         Call (case ret of
               | NONE => NONE
               | SOME (p1,lr,l1,l2) => SOME (comp f p1,find_name f lr,l1,l2))
@@ -80,12 +85,15 @@ local val comp_quotation = `
              (case exc of
               | NONE => NONE
               | SOME (p2,l1,l2) => SOME (comp f p2,l1,l2))
+             (live_find_name f live)
     | Install r1 r2 r3 r4 r5 r6 => Install (find_name f r1) (find_name f r2)
       (find_name f r3) (find_name f r4) (find_name f r5) (find_name f r6)
     | ShMemOp op r (Addr a w) => ShMemOp op (find_name f r) (Addr (find_name f a) w)
     | FFI i r1 r2 r3 r4 r5 => FFI i (find_name f r1) (find_name f r2) (find_name f r3)
                                     (find_name f r4) (find_name f r5)
-    | JumpLower r1 r2 dest => JumpLower (find_name f r1) (find_name f r2) dest
+    | JumpLower r1 r2 dest live =>
+        JumpLower (find_name f r1) (find_name f r2) dest (live_find_name f live)
+    | RawCall dest live => RawCall dest (live_find_name f live)
     | Malloc r1 r2 => Malloc (find_name f r1) (find_name f r2)
     | Free r1 r2 => Free (find_name f r1) (find_name f r2)
     | Tick => Skip

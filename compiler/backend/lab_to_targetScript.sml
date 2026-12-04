@@ -95,6 +95,7 @@ End
 Datatype:
   ablock = ABlock (num option) (('i instr # ('i,'j) icode # word8 list) list)
                   ('j term # ('i,'j) icode # word8 list # word8 list list)
+                  (num_set option)
 End
 
 (* A section has padding before its first block, which keeps the
@@ -109,7 +110,7 @@ Definition instrs_length_def:
 End
 
 Definition ablock_length_def:
-  ablock_length (ABlock lo xs (t,ta,tb,pl)) =
+  ablock_length (ABlock lo xs (t,ta,tb,pl) cs) =
     instrs_length xs + LENGTH tb + LENGTH (FLAT pl)
 End
 
@@ -135,7 +136,7 @@ End
 
 Definition blocks_bytes_def:
   blocks_bytes [] = Nil ∧
-  blocks_bytes (ABlock lo xs (t,ta,tb,pl) :: bs) =
+  blocks_bytes (ABlock lo xs (t,ta,tb,pl) cs :: bs) =
     Append (Append (instrs_bytes xs) (List (tb ++ FLAT pl))) (blocks_bytes bs)
 End
 
@@ -162,8 +163,8 @@ End
 Definition blocks_labels_def:
   blocks_labels pos [] acc = (pos, acc) ∧
   blocks_labels pos (b :: bs) acc =
-    let acc = (case b of ABlock NONE _ _ => acc
-                       | ABlock (SOME l) _ _ => (l,pos)::acc) in
+    let acc = (case b of ABlock NONE _ _ _ => acc
+                       | ABlock (SOME l) _ _ _ => (l,pos)::acc) in
       blocks_labels (pos + ablock_length b) bs acc
 End
 
@@ -184,7 +185,7 @@ End
 
 Definition blocks_lits_def:
   blocks_lits pos [] = [] ∧
-  blocks_lits pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
+  blocks_lits pos (ABlock lo xs (t,ta,tb,pl) cs :: bs) =
     let pos1 = pos + instrs_length xs + LENGTH tb in
       pool_lits pos1 pl ++ blocks_lits (pos1 + LENGTH (FLAT pl)) bs
 End
@@ -305,14 +306,14 @@ End
 (* the pools are fixed; they follow the terminators *)
 Definition upd_blocks_def:
   upd_blocks c A nop ffis labs lps pos [] = ([], lps, pos, F) ∧
-  upd_blocks c A nop ffis labs lps pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
+  upd_blocks c A nop ffis labs lps pos (ABlock lo xs (t,ta,tb,pl) cs :: bs) =
     let (xs1,lps1,pos1,ch1) = upd_instrs c A nop ffis labs lps pos xs in
     let ta1 = term_code labs pos1 t in
     let tb1 = upd_bytes c A nop ta1 ta tb in
     let (bs1,lps2,pos2,ch2) =
       upd_blocks c A nop ffis labs lps1 (pos1 + LENGTH tb1 + LENGTH (FLAT pl))
         bs in
-      (ABlock lo xs1 (t,ta1,tb1,pl) :: bs1, lps2, pos2,
+      (ABlock lo xs1 (t,ta1,tb1,pl) cs :: bs1, lps2, pos2,
        ch1 ∨ ch2 ∨ LENGTH tb1 ≠ LENGTH tb)
 End
 
@@ -359,12 +360,12 @@ End
    pool, so the check fails for them. *)
 Definition init_blocks_def:
   init_blocks A ls [] = [] ∧
-  init_blocks A ls (Block lo xs t :: bs) =
+  init_blocks A ls (Block lo xs t cs :: bs) =
     let ls1 = ls ++ instrs_lits A xs in
       if can_fall t then
-        ABlock lo (init_instrs xs) (t,Asms [],[],[]) :: init_blocks A ls1 bs
+        ABlock lo (init_instrs xs) (t,Asms [],[],[]) cs :: init_blocks A ls1 bs
       else
-        ABlock lo (init_instrs xs) (t,Asms [],[],ls1) :: init_blocks A [] bs
+        ABlock lo (init_instrs xs) (t,Asms [],[],ls1) cs :: init_blocks A [] bs
 End
 
 Definition init_sec_def:
@@ -432,7 +433,7 @@ End
 
 Definition blocks_ok_def:
   blocks_ok c A ffis labs lits pos [] = (pos, T) ∧
-  blocks_ok c A ffis labs lits pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
+  blocks_ok c A ffis labs lits pos (ABlock lo xs (t,ta,tb,pl) cs :: bs) =
     let (pos1,ok1) = instrs_ok c A ffis labs lits pos xs in
     let ok2 = (term_code labs pos1 t = ta ∧
                code_ok c A ta ∧
@@ -445,8 +446,8 @@ End
 
 Definition block_labels_def:
   block_labels [] = [] ∧
-  block_labels (ABlock NONE _ _ :: bs) = block_labels bs ∧
-  block_labels (ABlock (SOME l) _ _ :: bs) = l :: block_labels bs
+  block_labels (ABlock NONE _ _ _ :: bs) = block_labels bs ∧
+  block_labels (ABlock (SOME l) _ _ _ :: bs) = l :: block_labels bs
 End
 
 Definition secs_ok_def:
@@ -537,7 +538,7 @@ End
 
 Definition blocks_ffi_names_def:
   blocks_ffi_names [] acc = acc ∧
-  blocks_ffi_names (Block _ xs _ :: bs) acc =
+  blocks_ffi_names (Block _ xs _ _ :: bs) acc =
     blocks_ffi_names bs (instrs_ffi_names xs acc)
 End
 
@@ -579,7 +580,7 @@ End
 
 Definition blocks_shmem_info_def:
   blocks_shmem_info [] pos acc = (pos, acc) ∧
-  blocks_shmem_info (ABlock _ xs (_,_,tb,pl) :: bs) pos acc =
+  blocks_shmem_info (ABlock _ xs (_,_,tb,pl) cs :: bs) pos acc =
     let (pos1, acc1) = instrs_shmem_info xs pos acc in
       blocks_shmem_info bs (pos1 + LENGTH tb + LENGTH (FLAT pl)) acc1
 End

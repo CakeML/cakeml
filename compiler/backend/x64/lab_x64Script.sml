@@ -61,9 +61,9 @@ Definition x64_term_pre_def:
 End
 
 Definition x64_block_def:
-  x64_block (Block lo body t) =
+  x64_block (Block lo body t ct) =
     Block lo (MAP (instr_map asm_to_x64) body ++ x64_term_pre t)
-      (term_map (λ(c,r:num,ri:reg_imm). cmp_cc c) t)
+      (term_map (λ(c,r:num,ri:reg_imm). cmp_cc c) t) ct
 End
 
 Definition x64_unpack_def:

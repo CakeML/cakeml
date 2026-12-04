@@ -82,9 +82,40 @@ Theorem raise_stub_F:
    (Seq (Set Handler k)
    (Seq (StackLoad k 1)
    (Seq (StackFree 3)
-        (Raise k)))))))
+        (Raise k (live_regs F k [2]))))))))
 Proof
   simp [raise_stub_def, handler_slots_def]
+QED
+
+Theorem domain_live_regs:
+  x ∈ domain (live_regs perf k vs) ⇔
+    (perf ∧ (x = perf_rsp ∨ x = perf_rbp)) ∨
+    (x < k ∧ ∃v. MEM v vs ∧ v DIV 2 = x)
+Proof
+  rw[live_regs_def,domain_fromAList,MEM_MAP,MEM_FILTER,PULL_EXISTS]
+  \\ metis_tac[]
+QED
+
+(* a register argument of a returning call is in its live set *)
+Theorem live_regs_ret_arg[local]:
+  args = GENLIST (λx. 2 * (x + 1)) (LENGTH args) ∧
+  isPREFIX args1 (h::xs) ∧ LENGTH xs = LENGTH args ∧
+  lookup nn (fromList2 args1) = SOME v ∧ nn ≠ 0 ∧ nn DIV 2 < k ⇒
+  nn DIV 2 ∈ domain (live_regs perf k args)
+Proof
+  strip_tac \\ simp[domain_live_regs] \\ disj2_tac
+  \\ imp_res_tac IS_PREFIX_LENGTH
+  \\ qpat_x_assum `args = _` (once_rewrite_tac o single)
+  \\ fs[lookup_fromList2,lookup_fromList,EVEN_EXISTS] \\ rveq
+  \\ simp[MEM_GENLIST, PULL_EXISTS]
+  \\ qexists_tac `m - 1` \\ fs[]
+QED
+
+Theorem domain_store_consts_live[local]:
+  x ∈ domain (store_consts_live t2) ⇔ 0 < x ∧ x ≤ t2
+Proof
+  rw[store_consts_live_def,domain_fromAList,MAP_GENLIST,MEM_GENLIST]
+  \\ eq_tac \\ rw[] \\ qexists_tac `x - 1` \\ simp[]
 QED
 
 Theorem copy_ret_F:
@@ -1040,6 +1071,17 @@ Definition state_rel_def:
 End
 
 (* correctness proof *)
+
+(* cutting the stack registers keeps the relation as long as every
+   register that holds a local stays *)
+Theorem state_rel_cut_regs:
+  state_rel ac k f f' s t lens extra ∧
+  (∀n v. lookup n s.locals = SOME v ∧ n DIV 2 < k ⇒ n DIV 2 ∈ domain live) ⇒
+  state_rel ac k f f' s (t with regs := DRESTRICT t.regs (domain live)) lens extra
+Proof
+  rw[state_rel_def,FLOOKUP_DRESTRICT] \\ fs[]
+  \\ rpt strip_tac \\ res_tac \\ fs[]
+QED
 
 Theorem evaluate_SeqStackFree[local]:
   t.use_stack /\ t.stack_space <= LENGTH t.stack ==>
@@ -6328,7 +6370,7 @@ Resume comp_correct[StoreConsts]:
   \\ rpt (irule wf_insert)
   \\ rpt (irule wf_delete)
   \\ fs []\\ gvs [AllCaseEqs(),lookup_delete]
-  \\ gvs [DOMSUB_FLOOKUP_THM,FLOOKUP_UPDATE]
+  \\ gvs [DOMSUB_FLOOKUP_THM,FLOOKUP_UPDATE,FLOOKUP_DRESTRICT,domain_store_consts_live]
   \\ fs [DIV_LT_X]
   \\ once_rewrite_tac [EQ_SYM_EQ]
   \\ fs [DIV_EQ_X]
@@ -6345,7 +6387,7 @@ Resume comp_correct[StoreConsts]:
   \\ Cases_on ‘nn’ \\ fs []
   \\ rename1`SUC nn + 4 < 2 * k`
   \\ Cases_on ‘nn’ \\ fs [ADD1]
-  \\ rw [] \\ fs []
+  \\ rw [] \\ fs [] \\ fs [X_LT_DIV]
 QED
 
 (* ?
@@ -6793,7 +6835,13 @@ Resume comp_correct[Return]:
   fs[state_rel_def] \\
   first_x_assum drule \\
   simp[EVEN_DOUBLE] \\
-  IF_CASES_TAC >- simp[] >>
+  IF_CASES_TAC >- (
+    strip_tac \\ simp[FLOOKUP_DRESTRICT,domain_live_regs]
+    \\ qexists_tac `2 * (i + 1)` \\ simp[]
+    \\ imp_res_tac get_vars_length_lemma
+    \\ fs[convs_def]
+    \\ qpat_x_assum `ms = _` (once_rewrite_tac o single)
+    \\ simp[MEM_GENLIST]) >>
   strip_tac >> simp[] \\
   imp_res_tac LLOOKUP_TAKE_IMP \\
   fs[LLOOKUP_DROP,skip_free_def,num_stack_ret_def] \\
@@ -6958,7 +7006,8 @@ Resume comp_correct[Raise]:
   \\ reverse CONJ_TAC>- (
     fs [get_var_def,FLOOKUP_UPDATE,convs_def,lookup_def]>>
     `1 < k` by fs[state_rel_def]>>
-    res_tac>>qpat_x_assum`!n.P` kall_tac>>rfs[])
+    res_tac>>qpat_x_assum`!n.P` kall_tac>>rfs[]>>
+    rw[FLOOKUP_UPDATE,FLOOKUP_DRESTRICT,domain_live_regs])
   \\ rfs[FLOOKUP_SIMP,handler_val_def]
   \\ rw[]
   \\ Cases_on`h1+1 = SUC (LENGTH rest)`>- (
@@ -8289,9 +8338,15 @@ Resume comp_correct[Call_tail]:
             imp_res_tac lookup_fromList2_prefix >>
             res_tac) >>
         IF_CASES_TAC>-
-          (res_tac \\
+          (`n' DIV 2 ∈ domain (live_regs F k args)` by (
+             simp[domain_live_regs] \\ qexists_tac `n'` \\ simp[] \\
+             fs[convs_def,lookup_fromList2,lookup_fromList,EVEN_EXISTS] \\ rveq \\
+             qpat_x_assum `args = _` (once_rewrite_tac o single) \\
+             fs[MEM_GENLIST]) \\
+          res_tac \\
           rpt (PRED_ASSUM
-          (fn x => is_forall x orelse is_eq x orelse markerSyntax.is_abbrev x) kall_tac) \\ rfs[]) \\
+          (fn x => is_forall x orelse is_eq x orelse markerSyntax.is_abbrev x) kall_tac) \\
+          rfs[FLOOKUP_DRESTRICT]) \\
         fsrw_tac[][LLOOKUP_THM]>>
         `stack_var_count <> 0`
           by
@@ -8729,13 +8784,15 @@ Resume comp_correct[Call_returning]:
         qpat_x_assum`args=A` SUBST_ALL_TAC>>
         imp_res_tac get_vars_fromList2_eq_cons)>>
       IF_CASES_TAC>- (
+        `nn DIV 2 ∈ domain (live_regs F k args)` by
+          (imp_res_tac get_vars_length_lemma >> drule_all live_regs_ret_arg >> simp[]) >>
         `nn DIV 2 ≠ 0 ∧ nn DIV 2 ≠ k` by (
           fsrw_tac[][lookup_fromList2,lookup_fromList]>>
           full_simp_tac(srw_ss())[EVEN_EXISTS] >>
           rev_full_simp_tac(srw_ss())[] >>
           DECIDE_TAC) >>
         fsrw_tac[][FLOOKUP_UPDATE,stackSemTheory.set_var_def,
-        stackSemTheory.get_var_def]>>
+        stackSemTheory.get_var_def,FLOOKUP_DRESTRICT]>>
         metis_tac[])>>
        `f'' = stack_var_count + 1`
          by (
@@ -9566,13 +9623,15 @@ Resume comp_correct[Call_returning]:
       qpat_x_assum`args=A` SUBST_ALL_TAC>>
       imp_res_tac get_vars_fromList2_eq_cons)>>
     IF_CASES_TAC>- (
+      `nn DIV 2 ∈ domain (live_regs F k args)` by
+        (imp_res_tac get_vars_length_lemma >> drule_all live_regs_ret_arg >> simp[]) >>
       `nn DIV 2 ≠ 0 ∧ nn DIV 2 ≠ k` by (
         fsrw_tac[][lookup_fromList2,lookup_fromList]>>
         full_simp_tac(srw_ss())[EVEN_EXISTS] >>
         rev_full_simp_tac(srw_ss())[] >>
         DECIDE_TAC) >>
       fsrw_tac[][FLOOKUP_UPDATE,stackSemTheory.set_var_def,
-      stackSemTheory.get_var_def]>>
+      stackSemTheory.get_var_def,FLOOKUP_DRESTRICT]>>
       metis_tac[])>>
     `f'' = stack_var_count + 1` by (
       `k ≤ LENGTH args1` by (
@@ -10338,7 +10397,7 @@ Theorem comp_Call[local]:
       evaluate (Call NONE (SOME start) [0] NONE,s) = (res,s1) /\
       res ≠ SOME Error /\ state_rel ac k 0 0 s t lens 0 ⇒
       ∃ck t1:(α,'c,'ffi)stackSem$state res1.
-        evaluate (Call NONE (INL start) NONE,t with clock := t.clock + ck) =
+        evaluate (Call NONE (INL start) NONE (insert 0 () LN),t with clock := t.clock + ck) =
         (res1,t1) /\ 1w <> (0w:'a word) /\ 2w <> (0w:'a word) /\
         if OPTION_MAP compile_result res = res1 then
           s1.ffi = t1.ffi /\ s1.clock = t1.clock
@@ -10352,6 +10411,9 @@ Proof
   \\ disch_then(qspecl_then[`LENGTH t.bitmaps`,`Nil`] mp_tac)
   \\ fs [] \\ strip_tac
   \\ `0 < 2 * k` by (fs [state_rel_def] \\ decide_tac) \\ fs []
+  \\ `live_regs F k [0] = insert 0 () LN` by
+       (`0 < k` by fs [state_rel_def] \\ simp [live_regs_def,fromAList_def])
+  \\ fs []
   \\ fs[evaluate_Seq_Skip]
   \\ asm_exists_tac \\ fs []
   \\ conj_tac THEN1 (fs [state_rel_def,good_dimindex_def,dimword_def])
@@ -10389,7 +10451,7 @@ Proof
 QED
 
 Theorem stack_Call_NONE_not_Break_Continue[local]:
-  stackSem$evaluate (Call NONE dest handler, s) = (res, s') ⇒
+  stackSem$evaluate (Call NONE dest handler live, s) = (res, s') ⇒
   (∀n. res ≠ SOME (Break n)) ∧ (∀n. res ≠ SOME (Continue n))
 Proof
   simp[stackSemTheory.evaluate_def] >>
@@ -10399,7 +10461,7 @@ QED
 
 Theorem state_rel_IMP_semantics:
    state_rel ac k 0 0 ^s ^t lens 0 /\ semantics s start <> Fail ==>
-   semantics start t IN extend_with_resource_limit { semantics s start }
+   semantics (insert 0 () LN) start t IN extend_with_resource_limit { semantics s start }
 Proof
   simp[GSYM AND_IMP_INTRO] >> ntac 1 strip_tac >>
   `2 MOD (dimword(:'a)) ≠ 0` by (
@@ -10731,7 +10793,7 @@ val init_state_ok_semantics =
 Theorem state_rel_IMP_semantics':
    state_rel ac k 0 0 ^s ^t lens 0 /\ semantics s start <> Fail /\
    word_lang_safe_for_space ^s start ==>
-   semantics start t = semantics s start
+   semantics (insert 0 () LN) start t = semantics s start
 Proof
   rw [] >>
   `2 MOD (dimword(:'a)) ≠ 0` by (
@@ -10974,7 +11036,7 @@ Theorem compile_semantics:
     EVERY (λ(n,m,prog,md). flat_exp_conventions prog /\
     post_alloc_conventions (dimindex (:α)) (asm_conf.reg_count - (5 + LENGTH asm_conf.avoid_regs)) prog) code /\
     semantics (make_init asm_conf k t (fromAList code) coracle pe_rel) start <> Fail ==>
-    semantics start t IN
+    semantics (insert 0 () LN) start t IN
     extend_with_resource_limit' (word_lang_safe_for_space
                    (make_init asm_conf k t (fromAList code) coracle pe_rel) start)
         {semantics (make_init asm_conf k t (fromAList code) coracle pe_rel) start}

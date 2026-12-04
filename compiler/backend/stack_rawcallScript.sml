@@ -41,14 +41,14 @@ End
 Definition dest_case_def:
   dest_case (p1: stackLang$prog) (p2: stackLang$prog) =
     case p1 of
-    | StackFree k => (case p2 of Call NONE (INL d) NONE => SOME (k,d) | _ => NONE)
+    | StackFree k => (case p2 of Call NONE (INL d) NONE live => SOME (k,d,live) | _ => NONE)
     | _ => NONE
 End
 
 Theorem dest_case_pmatch:
   dest_case (p1: stackLang$prog) (p2: stackLang$prog) =
     pmatch p1 of
-    | StackFree k => (pmatch p2 of Call NONE (INL d) NONE => SOME (k,d) | _ => NONE)
+    | StackFree k => (pmatch p2 of Call NONE (INL d) NONE live => SOME (k,d,live) | _ => NONE)
     | _ => NONE
 Proof
   CONV_TAC(patternMatchesLib.PMATCH_LIFT_BOOL_CONV true) \\ rw []
@@ -58,13 +58,13 @@ QED
 Definition comp_seq_def:
   comp_seq (p1:stackLang$prog) (p2:stackLang$prog) i (default:stackLang$prog) =
   case dest_case p1 p2 of
-  | SOME (k,dest) =>
+  | SOME (k,dest,live) =>
       (case lookup dest i of
        | NONE => default
        | SOME l =>
-           if l = k then RawCall dest else
-           if l < k then Seq (StackFree (k - l)) (RawCall dest) else
-               Seq Tick (Seq (StackAlloc (l - k)) (RawCall dest)))
+           if l = k then RawCall dest live else
+           if l < k then Seq (StackFree (k - l)) (RawCall dest live) else
+               Seq Tick (Seq (StackAlloc (l - k)) (RawCall dest live)))
   | _ => default
 End
 
@@ -75,10 +75,10 @@ val q = `
     | Seq p1 p2 => comp_seq p1 p2 i (Seq (comp i p1) (comp i p2))
     | If c r ri p1 p2 => If c r ri (comp i p1) (comp i p2)
     | Loop p1 => Loop (comp i p1)
-    | Call (SOME (p1,lr,l1,l2)) dest NONE =>
-        Call (SOME (comp i p1,lr,l1,l2)) dest NONE
-    | Call (SOME (p1,lr,l1,l2)) dest (SOME (p2,k1,k2)) =>
-        Call (SOME (comp i p1,lr,l1,l2)) dest (SOME (comp i p2,k1,k2))
+    | Call (SOME (p1,lr,l1,l2)) dest NONE live =>
+        Call (SOME (comp i p1,lr,l1,l2)) dest NONE live
+    | Call (SOME (p1,lr,l1,l2)) dest (SOME (p2,k1,k2)) live =>
+        Call (SOME (comp i p1,lr,l1,l2)) dest (SOME (comp i p2,k1,k2)) live
     | _ => p`
 in
 val comp_def = Define q;

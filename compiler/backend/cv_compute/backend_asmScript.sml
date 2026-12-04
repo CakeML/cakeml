@@ -83,14 +83,14 @@ End
 
 Definition asm_upd_blocks_def:
   asm_upd_blocks c nop ffis labs pos [] = ([], pos, F) ∧
-  asm_upd_blocks c nop ffis labs pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
+  asm_upd_blocks c nop ffis labs pos (ABlock lo xs (t,ta,tb,pl) cs :: bs) =
     let (xs1,pos1,ch1) = asm_upd_instrs c nop ffis labs pos xs in
     let ta1 = term_code labs pos1 t in
     let tb1 = asm_upd_bytes c nop ta1 ta tb in
     let (bs1,pos2,ch2) =
       asm_upd_blocks c nop ffis labs (pos1 + LENGTH tb1 + LENGTH (FLAT pl))
         bs in
-      (ABlock lo xs1 (t,ta1,tb1,pl) :: bs1, pos2,
+      (ABlock lo xs1 (t,ta1,tb1,pl) cs :: bs1, pos2,
        ch1 ∨ ch2 ∨ LENGTH tb1 ≠ LENGTH tb)
 End
 
@@ -130,7 +130,7 @@ End
 
 Definition asm_blocks_ok_def:
   asm_blocks_ok c ffis labs pos [] = (pos, T) ∧
-  asm_blocks_ok c ffis labs pos (ABlock lo xs (t,ta,tb,pl) :: bs) =
+  asm_blocks_ok c ffis labs pos (ABlock lo xs (t,ta,tb,pl) cs :: bs) =
     let (pos1,ok1) = asm_instrs_ok c ffis labs pos xs in
     let ok2 = (term_code labs pos1 t = ta ∧
                asm_code_ok c ta ∧
@@ -163,8 +163,8 @@ End
 (* without literals, every pool is empty *)
 Definition asm_init_blocks_def:
   asm_init_blocks [] = [] ∧
-  asm_init_blocks (Block lo xs t :: bs) =
-    ABlock lo (init_instrs xs) (t,Asms [],[],[]) :: asm_init_blocks bs
+  asm_init_blocks (Block lo xs t cs :: bs) =
+    ABlock lo (init_instrs xs) (t,Asms [],[],[]) cs :: asm_init_blocks bs
 End
 
 Definition asm_init_sec_def:

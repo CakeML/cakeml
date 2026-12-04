@@ -63,12 +63,18 @@ End
     k+2 is CurrHeap (which is kept in a register for improved speed)
 *)
 
+(* the reserved registers k, k+1 and k+2 are live everywhere *)
+Definition add_reserved_def:
+  add_reserved k (live:num_set) =
+    insert k () (insert (k+1) () (insert (k+2) () live))
+End
+
 Definition single_stack_alloc_def:
   single_stack_alloc aw jump k n =
     if jump
     then
       Seq (Inst (Arith (Binop Sub k k (Imm (word_offset aw n)))))
-          (JumpLower k (k+1) stack_err_lab)
+          (JumpLower k (k+1) stack_err_lab LN)
     else
        Seq (Inst (Arith (Binop Sub k k (Imm (word_offset aw n)))))
           (If Lower k (Reg (k+1)) (halt_inst 2) Skip)
@@ -209,13 +215,18 @@ Definition comp_def:
     | Seq p1 p2 => Seq (comp aw jump off k p1) (comp aw jump off k p2)
     | If c r ri p1 p2 => If c r ri (comp aw jump off k p1) (comp aw jump off k p2)
     | Loop p1 => Loop (comp aw jump off k p1)
-    | Call ret dest exc =>
+    | Call ret dest exc live =>
         Call (case ret of
               | NONE => NONE
               | SOME (p1,lr,l1,l2) => SOME (comp aw jump off k p1,lr,l1,l2))
           dest (case exc of
                 | NONE => NONE
                 | SOME (p2,l1,l2) => SOME (comp aw jump off k p2,l1,l2))
+          (add_reserved k live)
+    | Return r live => Return r (add_reserved k live)
+    | Raise r live => Raise r (add_reserved k live)
+    | RawCall dest live => RawCall dest (add_reserved k live)
+    | JumpLower r1 r2 dest live => JumpLower r1 r2 dest (add_reserved k live)
     | p => p
 End
 
@@ -325,7 +336,8 @@ End
 
 Definition init_stubs_def:
   init_stubs aw gen_gc max_heap k start =
-    [(0n,Seq (init_code aw gen_gc max_heap k) (Call NONE (INL start) NONE),
+    [(0n,Seq (init_code aw gen_gc max_heap k)
+           (Call NONE (INL start) NONE (add_reserved k (insert 0 () LN))),
         Metadata (implode "_Init") [Stub]);
      (1n,halt_inst 0, Metadata (implode "_Halt0") [Stub]);
      (2n,halt_inst 2, Metadata (implode "_Halt2") [Stub])]
