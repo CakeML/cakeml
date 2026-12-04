@@ -34,16 +34,16 @@ Datatype:
      ; globals     : varname |-> 'a v
      ; structs     : (stcname # struct_info) list
      ; code        : funname |-> ((varname # shape) list # (panLang$prog) # shape)
-                     (* arguments (with shape), body, return shape *)
+                     (* name -> arguments (with shape), body, return shape *)
      ; eshapes     : eid |-> shape
-     ; memory      : 'a word -> 'a word
+     ; memory      : 'a word -> ('a word) option
      ; memaddrs    : ('a word) set
-     ; sh_memaddrs    : ('a word) set
+     ; sh_memaddrs : ('a word) set
      ; clock       : num
      ; be          : bool
      ; ffi         : 'ffi ffi_state
      ; base_addr   : 'a word
-     ; top_addr   : 'a word
+     ; top_addr    : 'a word
   (* ; gaddrs      : decname |-> ('a word) (* num? *) *)
   (* TODISC: this maps decname to its starting address in the memory and relative size *)|>
 End
@@ -70,31 +70,32 @@ End
 
 Definition mem_load_byte_def:
   mem_load_byte m dm be w =
-  let v = m (byte_align w) in
-       if byte_align w IN dm
-       then SOME (get_byte w v be) else NONE
+  if byte_align w IN dm then
+    case m (byte_align w) of
+    | SOME v => SOME (get_byte w v be)
+    | NONE => NONE
+  else NONE
 End
 
 Definition mem_load_32_def:
   mem_load_32 m dm be (w:'a word) =
-  if aligned 2 w
+  if aligned 2 w ∧ byte_align w IN dm
   then
-    let v = m (byte_align w) in
-        if byte_align w IN dm
-        then SOME (word_of_bytes be (0w:word32)
+    case m (byte_align w) of
+    | SOME v => SOME (word_of_bytes be (0w:word32)
           [get_byte w v be; get_byte (w + 1w) v be;
            get_byte (w + 2w) v be; get_byte (w + 3w) v be])
-        else NONE
+    | NONE => NONE
   else NONE
 End
 
 Theorem mem_load_32_alt:
   mem_load_32 m dm be (w:'a word) =
-  if aligned 2 w
+  if aligned 2 w ∧ byte_align w IN dm
   then
-    let v = m (byte_align w) in
-        if byte_align w IN dm
-        then
+    case m (byte_align w) of
+    | NONE => NONE
+    | SOME v =>
           let b0 = get_byte w v be in
           let b1 = get_byte (w + 1w) v be in
           let b2 = get_byte (w + 2w) v be in
@@ -106,7 +107,6 @@ Theorem mem_load_32_alt:
                else
                  (w2w b0) ‖ (w2w b1) ≪ 8 ‖ (w2w b2) ≪ 16 ‖ (w2w b3) ≪ 24)
           in SOME (v': word32)
-        else NONE
   else NONE
 Proof
   rw[mem_load_32_def] >>
@@ -117,11 +117,11 @@ Proof
 QED
 
 Definition mem_load_def:
-  (mem_load sh addr dm (m: 'a word -> 'a word) stcs =
+  (mem_load sh addr dm (m: 'a word -> 'a word option) stcs =
    case sh of
    | One =>
      if addr IN dm
-     then SOME (Val (m addr))
+     then OPTION_MAP Val (m addr)
      else NONE
    | Comb shapes =>
      (case mem_loads shapes addr dm m stcs of
@@ -281,10 +281,11 @@ End
 (* TODISC: why NONE is returned here on write failure *)
 Definition mem_store_byte_def:
   mem_store_byte m dm be w b =
-  let v = m (byte_align w) in
-     if byte_align w IN dm
-     then SOME ((byte_align w =+ set_byte w b v be) m)
-     else NONE
+  if byte_align w IN dm then
+    case m (byte_align w) of
+    | SOME v => SOME ((byte_align w =+ SOME (set_byte w b v be)) m)
+    | NONE => NONE
+  else NONE
 End
 
 Definition write_bytearray_def:
@@ -307,41 +308,39 @@ End
 
 Definition mem_store_32_def:
   mem_store_32 m dm be (w:'a word) (hw:word32) =
-  if aligned 2 w
+  if aligned 2 w ∧ byte_align w IN dm
   then
-    let v = m (byte_align w) in
-        if byte_align w IN dm
-        then
+    case m (byte_align w) of
+    | SOME v =>
           let v0 = set_byte w (get_byte (0w:word32) hw be) v be in
           let v1 = set_byte (w + 1w) (get_byte 1w hw be) v0 be in
           let v2 = set_byte (w + 2w) (get_byte 2w hw be) v1 be in
           let v3 = set_byte (w + 3w) (get_byte 3w hw be) v2 be in
-            SOME ((byte_align w =+ v3) m)
-        else NONE
+            SOME ((byte_align w =+ SOME v3) m)
+    | NONE => NONE
   else NONE
 End
 
 Theorem mem_store_32_alt:
   mem_store_32 m dm be (w:'a word) (hw:word32) =
-  if aligned 2 w
+  if aligned 2 w ∧ byte_align w IN dm
   then
-    let v = m (byte_align w) in
-        if byte_align w IN dm
-        then
+    case m (byte_align w) of
+    | NONE => NONE
+    | SOME v =>
           if be
           then
             let v0 = set_byte w (w2w (hw ⋙  24)) v be in
             let v1 = set_byte (w + 1w) (w2w (hw ⋙  16)) v0 be in
             let v2 = set_byte (w + 2w) (w2w (hw ⋙  8)) v1 be in
             let v3 = set_byte (w + 3w) (w2w hw) v2 be in
-              SOME ((byte_align w =+ v3) m)
+              SOME ((byte_align w =+ SOME v3) m)
           else
             let v0 = set_byte w (w2w hw) v be in
             let v1 = set_byte (w + 1w) (w2w (hw ⋙  8)) v0 be in
             let v2 = set_byte (w + 2w) (w2w (hw ⋙  16)) v1 be in
             let v3 = set_byte (w + 3w) (w2w (hw ⋙  24)) v2 be in
-              SOME ((byte_align w =+ v3) m)
-        else NONE
+              SOME ((byte_align w =+ SOME v3) m)
   else NONE
 Proof
   rw[mem_store_32_def] >>
@@ -352,7 +351,7 @@ QED
 Definition mem_store_def:
   mem_store (addr:'a word) (w:'a word) dm m =
     if addr IN dm then
-    SOME ((addr =+ w) m)
+    SOME ((addr =+ SOME w) m)
     else NONE
 End
 

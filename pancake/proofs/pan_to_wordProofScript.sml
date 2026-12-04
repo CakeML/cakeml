@@ -527,7 +527,8 @@ QED
 
 Theorem state_rel_imp_semantics:
   arch_width_bits (arch_wordsize c) = dimindex(:'a) ∧
-  (∀addr'. addr' ∈ s.memaddrs ⇒ t.memory addr' = wlab_wloc(s.memory addr')) ∧
+  (∀addr' w. addr' ∈ s.memaddrs ∧ s.memory addr' = SOME w ⇒
+             t.memory addr' = wlab_wloc w) ∧
   no_labels t.memory t.mdomain ∧
   start = «main» ∧
   globals_size = (let dec_shs = dec_shapes pan_code;
@@ -573,7 +574,7 @@ Proof
   gvs[] >>
   drule_at (Pos last) pan_globalsProofTheory.compile_top_semantics_decls >>
   simp[] >>
-  disch_then $ qspecl_then [‘wloc_wlab o t.memory’,‘s.locals’] mp_tac >>
+  disch_then $ qspecl_then [‘λa. if a ∈ s.memaddrs then s.memory a else NONE’,‘s.locals’] mp_tac >>
   simp[] >>
   disch_then (qspec_then ‘arch_wordsize c’ mp_tac) >>
   simp[] >>

@@ -480,7 +480,7 @@ fun mk_eval_let_exps_thms exists_trm =
                                            \\ rpt strip_tac
                                            \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_op_def, mem_load_byte_def, wordSemTheory.word_sh_def,
                                                   asmTheory.word_cmp_def, mem_load_def,
-                                                  is_wf_shape_def]
+                                                  is_wf_shape_def, IS_SOME_EXISTS]
                                            \\ rpt (FULL_CASE_TAC \\ gvs[word_of_val_def, pan_op_def, eval_def, mem_load_byte_def,
                                                                         wordSemTheory.word_op_def, asmTheory.word_cmp_def,
                                                                         mem_load_def, wordSemTheory.word_sh_def])
@@ -492,7 +492,7 @@ fun mk_eval_let_exps_thms exists_trm =
                                            \\ imp_res_tac eval_eq_SOME_eval_to_let
                                            \\ gvs[word_of_val_def, pan_op_def, eval_def, wordSemTheory.word_op_def, mem_load_byte_def, wordSemTheory.word_sh_def,
                                                   asmTheory.word_cmp_def, mem_load_def,
-                                                  is_wf_shape_def]
+                                                  is_wf_shape_def, IS_SOME_EXISTS]
                                            \\ rpt (FULL_CASE_TAC \\ gvs[word_of_val_def, pan_op_def, eval_def, mem_load_byte_def,
                                                                         wordSemTheory.word_op_def, asmTheory.word_cmp_def,
                                                                         mem_load_def, wordSemTheory.word_sh_def])

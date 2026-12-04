@@ -430,11 +430,18 @@ QED
 
 
 
+Theorem SOME_THE_IS_SOME[local]:
+  IS_SOME x ⇒ SOME (THE x) = x
+Proof
+  Cases_on ‘x’ \\ rw[]
+QED
+
 Theorem reverse_while_correctness:
   ∀xt yt s.
     MAP (\i. base_addr + (i * 8w)) (w_count xt (yt + 1w)) = addrs ∧
     yt ≠ -1w ∧
     set addrs ⊆ s.memaddrs ∧
+    EVERY (λa. IS_SOME (s.memory a)) addrs ∧
     ALL_DISTINCT addrs ∧
     FLOOKUP s.locals «base_addr» = SOME (Val base_addr) ∧
     FLOOKUP s.locals «xt» = SOME (Val xt) ∧
@@ -500,7 +507,8 @@ Proof
   \\ gvs[]
   \\ irule_at (Pos hd) itree_wbisim_trans
   \\ irule_at (Pos hd) $ cj 2 reverse_while
-  \\ gvs[word_of_val_def, UPDATE_LIST_THM, mem_stores_def, mem_store_def, flatten_def]
+  \\ gvs[word_of_val_def, UPDATE_LIST_THM, mem_stores_def, mem_store_def, flatten_def,
+         SOME_THE_IS_SOME]
   \\ subgoal ‘xt <+ yt’
   >- (last_x_assum $ kall_tac
       \\ gvs[w_count_def]
@@ -528,8 +536,8 @@ Proof
                  res_var_list
                    s.locals⟨
                      «yt» ↦ Val (yt + -1w); «xt» ↦ Val (xt + 1w);
-                     «yv» ↦ Val (s.memory (base_addr + 8w * yt));
-                     «xv» ↦ Val (s.memory (base_addr + 8w * xt))
+                     «yv» ↦ Val (THE (s.memory (base_addr + 8w * yt)));
+                     «xv» ↦ Val (THE (s.memory (base_addr + 8w * xt)))
                    ⟩
                    [(«yv»,FLOOKUP s.locals «yv»);
                     («xv»,FLOOKUP s.locals «xv»)];
@@ -539,7 +547,8 @@ Proof
                    base_addr + 8w * xt ↦ s.memory (base_addr + 8w * yt)
                  ⦈|>’] assume_tac
   \\ gvs[word_of_val_def, UPDATE_LIST_THM, mem_stores_def, mem_store_def, flatten_def, ALL_DISTINCT_APPEND,
-         res_var_list_def, panPropsTheory.FLOOKUP_pan_res_var_thm, FLOOKUP_SIMP]
+         res_var_list_def, panPropsTheory.FLOOKUP_pan_res_var_thm, FLOOKUP_SIMP,
+         SOME_THE_IS_SOME]
   \\ qmatch_asmsub_abbrev_tac ‘prog_asm ⇒ _’
   \\ subgoal ‘prog_asm’
   >- (unabbrev_all_tac
@@ -548,6 +557,9 @@ Proof
           \\ irule WORD_LOWER_EQ_LOWER_TRANS
           \\ metis_tac[WORD_0_LS]
          )
+      \\ conj_tac
+      >- (gvs[EVERY_MEM, APPLY_UPDATE_THM]
+          \\ rw[])
       \\ pop_assum $ kall_tac
       \\ irule word_plus_one_lower
       \\ gvs[]
@@ -788,6 +800,7 @@ Theorem reverse_correctness:
   ∀s.
     MAP (\i. base_addr + (i * 8w)) (w_count 0w len) = addrs ∧
     set addrs ⊆ s.memaddrs ∧
+    EVERY (λa. IS_SOME (s.memory a)) addrs ∧
     ALL_DISTINCT addrs ⇒
     reverse_body [Val base_addr; Val len] s ≈
                  let
@@ -931,6 +944,20 @@ Proof
   \\ rw[FUN_EQ_THM, APPLY_UPDATE_THM]
 QED
 
+Theorem EVERY_IS_SOME_update_list_reverse[local]:
+  EVERY (λa. IS_SOME (m a)) l ⇒
+  EVERY (λa. IS_SOME ((m =++ ZIP (l, REVERSE (MAP m l))) a)) l
+Proof
+  rw [EVERY_MEM, APPLY_UPDATE_LIST_IF_MEM]
+  \\ Cases_on ‘ALOOKUP (REVERSE (ZIP (l,REVERSE (MAP m l)))) a’
+  >- gvs [alistTheory.ALOOKUP_NONE, MAP_REVERSE, MAP_ZIP]
+  \\ imp_res_tac ALOOKUP_MEM
+  \\ gvs [MEM_REVERSE]
+  \\ imp_res_tac MEM_ZIP_IMP
+  \\ gvs [MEM_REVERSE, MEM_MAP]
+  \\ rw []
+QED
+
 
 Theorem UPDATE_LIST_CANCEL:
   ∀ls1 fm ls2.
@@ -957,6 +984,7 @@ Theorem reverse_twice_correctness:
     s.code = revArray_codes ∧
     MAP (\i. base_addr + (i * 8w)) (w_count 0w len) = addrs ∧
     set addrs ⊆ s.memaddrs ∧
+    EVERY (λa. IS_SOME (s.memory a)) addrs ∧
     ALL_DISTINCT addrs ⇒
     reverse_twice_body [Val base_addr; Val len] s ≈ Ret (INR (SOME (Return (Val 0w)),s with locals := FEMPTY))
 Proof
@@ -1026,6 +1054,8 @@ Proof
   \\ rw[Once itree_wbisim_cases, bstate_component_equality]
   \\ DEP_ONCE_REWRITE_TAC[UPDATE_LIST_CANCEL]
   \\ gvs[MAP_ZIP]
+  >- (irule EVERY_IS_SOME_update_list_reverse
+      \\ gvs[])
   \\ irule $ GSYM update_list_reverse_reverse
   \\ gvs[]
 QED

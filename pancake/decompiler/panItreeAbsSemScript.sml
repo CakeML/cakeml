@@ -2115,14 +2115,16 @@ QED
 
 Theorem eval_eq_SOME_strip_eval:
   ((∃w. eval s (Load One addr) = SOME (Val w)) ⇔
-     (∃wa. eval s addr = SOME (Val wa)) ∧ (let wa = word_of_val (THE (eval s addr)) in wa ∈ s.memaddrs)) ∧
+     (∃wa. eval s addr = SOME (Val wa)) ∧ (let wa = word_of_val (THE (eval s addr)) in wa ∈ s.memaddrs ∧ IS_SOME (s.memory wa))) ∧
   ((∃w. eval s (Load32 addr) = SOME (Val w)) ⇔
      ((∃wa. eval s addr = SOME (Val wa)) ∧
            (let wa = word_of_val (THE (eval s addr)) in aligned 2 wa
-                                                        ∧ byte_align wa ∈ s.memaddrs))) ∧
+                                                        ∧ byte_align wa ∈ s.memaddrs
+                                                        ∧ IS_SOME (s.memory (byte_align wa))))) ∧
   ((∃w. eval s (LoadByte addr) = SOME (Val w)) ⇔
      ((∃wa. eval s addr = SOME (Val wa)) ∧
-              (let wa = word_of_val (THE (eval s addr)) in byte_align wa ∈ s.memaddrs))) ∧
+              (let wa = word_of_val (THE (eval s addr)) in byte_align wa ∈ s.memaddrs
+                                                           ∧ IS_SOME (s.memory (byte_align wa))))) ∧
   ((∃w. eval s (Op Sub [exp1; exp2]) = SOME (Val w)) ⇔
      ((∃v1. eval s exp1 = SOME (Val v1)) ∧ (∃v2. eval s exp2 = SOME (Val v2)))) ∧
   ((∃w. eval s (Panop Mul [exp1; exp2]) = SOME (Val w)) ⇔
@@ -2146,7 +2148,7 @@ Proof
       \\ rpt strip_tac
       \\ gvs[word_of_val_def, eval_def, mem_load_def]
       \\ Cases_on ‘s.memory wa’
-      \\ rw[is_wf_shape_def]
+      \\ gvs[is_wf_shape_def]
      )
   >- (iff_tac
       >- (rpt strip_tac
@@ -2155,6 +2157,7 @@ Proof
          )
       \\ rpt strip_tac
       \\ gvs[word_of_val_def, eval_def, mem_load_32_def]
+      \\ Cases_on ‘s.memory (byte_align wa)’ \\ gvs[]
      )
   >- (iff_tac
       >- (rpt strip_tac
@@ -2163,6 +2166,7 @@ Proof
          )
       \\ rpt strip_tac
       \\ gvs[word_of_val_def, eval_def, mem_load_byte_def]
+      \\ Cases_on ‘s.memory (byte_align wa)’ \\ gvs[]
      )
   >- (iff_tac
       >- (rpt strip_tac
@@ -2205,12 +2209,12 @@ QED
 
 Theorem eval_eq_SOME_eval_to_let:
   ((∃w. eval s (Load One addr) = SOME (Val w)) ⇒
-   eval s (Load One addr) = LET (λwa. SOME (Val (s.memory wa))) (word_of_val (THE (eval s addr)))) ∧
+   eval s (Load One addr) = LET (λwa. SOME (Val (THE (s.memory wa)))) (word_of_val (THE (eval s addr)))) ∧
   ((∃w. eval s (Load32 addr) = SOME (Val w)) ⇒
    eval s (Load32 addr) =
    (let
       wa = word_of_val (THE (eval s addr));
-      v = s.memory (byte_align wa);
+      v = THE (s.memory (byte_align wa));
       b0 = get_byte wa v s.be;
       b1 = get_byte (wa + 1w) v s.be;
       b2 = get_byte (wa + 2w) v s.be;
@@ -2224,7 +2228,7 @@ Theorem eval_eq_SOME_eval_to_let:
    eval s (LoadByte addr) =
    (let
       wa = word_of_val (THE (eval s addr));
-      v = s.memory (byte_align wa);
+      v = THE (s.memory (byte_align wa));
       (v':word8) = get_byte wa v s.be
     in
       SOME (Val (w2w v')))) ∧
@@ -2295,13 +2299,13 @@ Proof
 QED
 
 Theorem val_mem_val:
-  ∃wv. Val (s.memory wa) = Val wv
+  ∃wv. Val (THE (s.memory wa)) = Val wv
 Proof
   Cases_on ‘s.memory wa’ \\ rw[]
 QED
 
 Theorem val_mem_val_LET:
-  let v = Val (s.memory wa) in
+  let v = Val (THE (s.memory wa)) in
     ∃wv. v = Val wv
 Proof
   Cases_on ‘s.memory wa’ \\ rw[]

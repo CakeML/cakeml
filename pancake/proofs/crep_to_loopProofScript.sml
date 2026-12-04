@@ -49,7 +49,7 @@ End
 
 Definition mem_rel_def:
   mem_rel smem tmem dom <=>
-  !ad. ad ∈ dom ⇒ wlab_wloc (smem ad) = tmem ad
+  !ad w. ad ∈ dom ∧ smem ad = SOME w ⇒ tmem ad = wlab_wloc w
 End
 
 Definition globals_rel_def:
@@ -203,7 +203,7 @@ QED
 
 Theorem mem_rel_intro:
   mem_rel smem tmem dm ==>
-   !ad. ad ∈ dm ⇒ wlab_wloc (smem ad) = tmem ad
+   !ad w. ad ∈ dm ∧ smem ad = SOME w ⇒ tmem ad = wlab_wloc w
 Proof
   rw [mem_rel_def] >>
   metis_tac []
@@ -249,59 +249,94 @@ Proof
   res_tac >> fs [] >> rveq >> fs []
 QED
 
+Theorem read_bytearray_mem_rel:
+  !n a sm tm dm be bs.
+   mem_rel sm tm dm ∧
+   read_bytearray a n (mem_load_byte sm dm be) = SOME bs ==>
+   read_bytearray a n (mem_load_byte_aux tm dm be) = SOME bs
+Proof
+  Induct >>
+  rw [miscTheory.read_bytearray_def, AllCaseEqs ()] >>
+  res_tac >>
+  gvs [panSemTheory.mem_load_byte_def, wordSemTheory.mem_load_byte_aux_def,
+       AllCaseEqs (), mem_rel_def, wlab_wloc_def] >>
+  qpat_x_assum ‘∀ad w. _ ∧ _ ⇒ _’ (drule_all_then assume_tac) >>
+  simp []
+QED
+
+Theorem mem_load_byte_mem_rel:
+  mem_rel sm tm dm ∧ panSem$mem_load_byte sm dm be a = SOME b ⇒
+  mem_load_byte_aux tm dm be a = SOME b
+Proof
+  rw [panSemTheory.mem_load_byte_def, wordSemTheory.mem_load_byte_aux_def,
+      AllCaseEqs ()] >>
+  drule_all mem_rel_intro >> simp [wlab_wloc_def]
+QED
+
+Theorem mem_load_32_mem_rel:
+  mem_rel sm tm dm ∧ panSem$mem_load_32 sm dm be a = SOME x ⇒
+  wordSem$mem_load_32 tm dm be a = SOME x
+Proof
+  rw [panSemTheory.mem_load_32_def, wordSemTheory.mem_load_32_def,
+      AllCaseEqs ()] >>
+  drule_all mem_rel_intro >> simp [wlab_wloc_def]
+QED
+
+Theorem mem_rel_update:
+  mem_rel sm tm dm ⇒
+  mem_rel ((a =+ SOME w) sm) ((a =+ Word w) tm) dm
+Proof
+  rw [mem_rel_def, APPLY_UPDATE_THM, wlab_wloc_def] >>
+  gvs [AllCaseEqs ()]
+QED
+
+Theorem mem_store_32_mem_rel:
+  mem_rel sm tm dm ∧ panSem$mem_store_32 sm dm be a hw = SOME sm' ⇒
+  ∃tm'. wordSem$mem_store_32 tm dm be a hw = SOME tm' ∧ mem_rel sm' tm' dm
+Proof
+  rw [panSemTheory.mem_store_32_def, wordSemTheory.mem_store_32_def,
+      AllCaseEqs ()] >>
+  drule_all mem_rel_intro >>
+  rw [wlab_wloc_def] >>
+  irule mem_rel_update >> simp []
+QED
+
+Theorem mem_store_byte_mem_rel:
+  mem_rel sm tm dm ∧ panSem$mem_store_byte sm dm be a b = SOME sm' ⇒
+  ∃tm'. mem_store_byte_aux tm dm be a b = SOME tm' ∧ mem_rel sm' tm' dm
+Proof
+  rw [panSemTheory.mem_store_byte_def, wordSemTheory.mem_store_byte_aux_def,
+      AllCaseEqs ()] >>
+  drule_all mem_rel_intro >>
+  rw [wlab_wloc_def] >>
+  irule mem_rel_update >> simp []
+QED
+
 Theorem write_bytearray_mem_rel:
-  !nb sm tm w dm be.
-   mem_rel sm tm dm ==>
+  !nb sm tm w dm be bs.
+   mem_rel sm tm dm ∧
+   read_bytearray w (LENGTH nb) (mem_load_byte sm dm be) = SOME bs ==>
    mem_rel (write_bytearray w nb sm dm be)
    (write_bytearray w nb tm dm be) dm
 Proof
   Induct >>
   rw [panSemTheory.write_bytearray_def,
-      wordSemTheory.write_bytearray_def] >>
-  TOP_CASE_TAC >> fs []
-  >- (
-   ‘mem_store_byte_aux (write_bytearray (w + 1w) nb tm dm be) dm be
-    w h = NONE’ suffices_by fs [] >>
-   fs [panSemTheory.mem_store_byte_def,
-       wordSemTheory.mem_store_byte_aux_def,
-       CaseEq "option"]
-   >- (TOP_CASE_TAC >> fs []) >>
-   first_x_assum drule >>
-   disch_then (qspecl_then [‘w+1w’, ‘dm’, ‘be’] mp_tac) >>
-   strip_tac >> fs [] >>
-   last_x_assum kall_tac >>
-   fs [mem_rel_def] >>
-   first_x_assum (qspec_then ‘byte_align w’ mp_tac) >>
-   strip_tac >>
-   rfs [] >> pop_assum mp_tac >>
-   pop_assum (mp_tac o GSYM) >>
-   rw [] >> fs [wlab_wloc_def]) >>
-  fs [panSemTheory.mem_store_byte_def,
-      wordSemTheory.mem_store_byte_aux_def,
-      CaseEq "option"] >>
-  rveq >>
-  first_x_assum drule >>
-  disch_then (qspecl_then [‘w+1w’, ‘be’] mp_tac) >>
-  strip_tac >> fs [] >>
-  fs [mem_rel_def] >>
+      wordSemTheory.write_bytearray_def,
+      miscTheory.read_bytearray_def, AllCaseEqs ()] >>
+  last_x_assum drule_all >>
+  gvs [panSemTheory.mem_load_byte_def, AllCaseEqs ()] >>
+  qabbrev_tac ‘sm1 = write_bytearray (w + 1w) nb sm dm be’ >>
+  qabbrev_tac ‘tm1 = write_bytearray (w + 1w) nb tm dm be’ >>
+  strip_tac >>
+  ‘∃v1. sm1 (byte_align w) = SOME v1’ by
+    metis_tac [panPropsTheory.write_bytearray_some] >>
+  ‘tm1 (byte_align w) = Word v1’ by
+    (qpat_x_assum ‘mem_rel sm1 tm1 dm’ mp_tac >>
+     simp [mem_rel_def, wlab_wloc_def]) >>
+  simp [panSemTheory.mem_store_byte_def,
+        wordSemTheory.mem_store_byte_aux_def] >>
+  gvs [mem_rel_def, APPLY_UPDATE_THM, wlab_wloc_def] >>
   rw []
-  >- (
-   fs [APPLY_UPDATE_THM] >>
-   TOP_CASE_TAC >> fs []
-   >- (
-    first_x_assum (qspec_then ‘ad’ assume_tac) >>
-    rfs [] >> pop_assum (assume_tac o GSYM) >>
-    fs [] >>
-    fs [wlab_wloc_def] >>
-    fs [APPLY_UPDATE_THM]) >>
-   TOP_CASE_TAC >> fs [CaseEq "word_loc", CaseEq "option"]
-   >- (
-    first_x_assum (qspec_then ‘byte_align w’ assume_tac) >>
-    rfs [wlab_wloc_def]) >>
-   rveq >> fs [APPLY_UPDATE_THM]) >>
-  fs [APPLY_UPDATE_THM] >>
-  FULL_CASE_TAC >> fs [] >>
-  res_tac >> fs []
 QED
 
 (*
@@ -990,9 +1025,10 @@ Proof
     fs [loopSemTheory.eval_def, wlab_wloc_def] >>
     fs [crepSemTheory.mem_load_def, loopSemTheory.mem_load_def] >> rveq >>
     imp_res_tac state_rel_intro >>
-    gvs[mem_rel_def, wlab_wloc_def])
-  >>~ [‘eval s (LoadByte e)’,‘eval s (Load32 e)’]
-  >- (fs [crepSemTheory.eval_def] >>
+    qpat_x_assum ‘mem_rel _ st.memory _’ assume_tac >>
+    drule_all mem_rel_intro >> gvs [wlab_wloc_def])
+  >~ [‘eval s (Load32 e)’] >-
+  (fs [crepSemTheory.eval_def] >>
       TOP_CASE_TAC >> fs [] >>
       rename1 ‘eval s e = SOME c’ >>
       TOP_CASE_TAC >> fs [] >>
@@ -1010,16 +1046,10 @@ Proof
       pop_assum kall_tac >>
       fs [nested_seq_def, loopSemTheory.evaluate_def] >>
       fs [set_var_def, wlab_wloc_def] >>
-      fs [panSemTheory.mem_load_byte_def,
-          wordSemTheory.mem_load_byte_aux_def,
-          panSemTheory.mem_load_32_alt, wordSemTheory.mem_load_32_alt] >>
-      drule mem_rel_intro >> strip_tac >>
-      last_x_assum (qspec_then ‘byte_align c’ (mp_tac o GSYM)) >>
-      strip_tac >> fs [] >>
-      rev_drule mem_rel_intro >> strip_tac >>
-      last_x_assum (qspec_then ‘byte_align c’ (mp_tac o GSYM)) >>
-      strip_tac >> fs [wlab_wloc_def] >>
-      rfs[] >>
+      ‘s.memaddrs = st.mdomain ∧ s.be = st.be’ by fs [state_rel_def] >>
+      qpat_x_assum ‘mem_rel _ st.memory _’ assume_tac >>
+      drule_all mem_load_32_mem_rel >> strip_tac >>
+      gvs [] >>
       imp_res_tac state_rel_intro >>
       fs [eval_def, state_rel_def] >>
       imp_res_tac compile_exp_out_rel >>
@@ -1031,7 +1061,8 @@ Proof
       TOP_CASE_TAC >> fs [] >>
       fs [ctxt_max_def] >>
       first_x_assum drule >> fs [])
-  >- (fs [crepSemTheory.eval_def] >>
+  >~ [‘eval s (LoadByte e)’] >-
+  (fs [crepSemTheory.eval_def] >>
       TOP_CASE_TAC >> fs [] >>
       rename1 ‘eval s e = SOME c’ >>
       TOP_CASE_TAC >> fs [] >>
@@ -1049,16 +1080,10 @@ Proof
       pop_assum kall_tac >>
       fs [nested_seq_def, loopSemTheory.evaluate_def] >>
       fs [set_var_def, wlab_wloc_def] >>
-      fs [panSemTheory.mem_load_byte_def,
-          wordSemTheory.mem_load_byte_aux_def,
-          panSemTheory.mem_load_32_alt, wordSemTheory.mem_load_32_alt] >>
-      drule mem_rel_intro >>
-      disch_then (qspec_then ‘byte_align c’ (mp_tac o GSYM)) >>
-      strip_tac >> fs [] >>
-      rev_drule mem_rel_intro >>
-      disch_then (qspec_then ‘byte_align c’ (mp_tac o GSYM)) >>
-      strip_tac >> fs [wlab_wloc_def] >>
-      rfs[] >>
+      ‘s.memaddrs = st.mdomain ∧ s.be = st.be’ by fs [state_rel_def] >>
+      qpat_x_assum ‘mem_rel _ st.memory _’ assume_tac >>
+      drule_all mem_load_byte_mem_rel >> strip_tac >>
+      gvs [] >>
       imp_res_tac state_rel_intro >>
       fs [eval_def, state_rel_def] >>
       imp_res_tac compile_exp_out_rel >>
@@ -1235,6 +1260,7 @@ Proof
   qexists_tac ‘0’ >>
   fs[state_rel_def, state_component_equality]
 QED
+
 
 Theorem comp_exps_preserves_eval:
   ∀es s vs (t :('a, 'b) loopSem$state) ctxt tmp l p les ntmp nl.
@@ -1833,10 +1859,7 @@ Resume ncompile_correct[Store]:
    fs [] >>
    match_mp_tac locals_rel_cutset_prop >>
    metis_tac []) >>
-  drule mem_rel_intro >>
-  rw [mem_rel_def] >>
-  rw [APPLY_UPDATE_THM] >>
-  gvs [wlab_wloc_def]
+  metis_tac [mem_rel_update]
 QED
 
 Resume ncompile_correct[Store32]:
@@ -1921,31 +1944,23 @@ Resume ncompile_correct[Store32]:
     imp_res_tac eval_some_var_cexp_local_lookup >>
     res_tac >> fs [] >> rveq >> rfs []) >>
   fs [] >> pop_assum kall_tac >>
-  fs [wordSemTheory.mem_store_32_alt, panSemTheory.mem_store_32_alt,
-      AllCaseEqs ()] >>
-  rveq >> fs [lookup_insert] >>
-  ‘st'.memory (byte_align adr) = Word (s.memory (byte_align adr))’ by (
-    gvs[mem_rel_def] >> res_tac >>
-    metis_tac[wlab_wloc_def]) >>
+  ‘s.memaddrs = st'.mdomain ∧ s.be = st'.be’ by fs [state_rel_def] >>
+  qpat_x_assum ‘mem_rel _ st'.memory _’ assume_tac >>
+  drule_all mem_store_32_mem_rel >> strip_tac >>
+  gvs [lookup_insert] >>
   fs [state_rel_def] >>
-  (reverse conj_tac
-   >- (
-    ‘subspt l sl’ by (
-      imp_res_tac compile_exp_out_rel >> fs [] >>
-      imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
-      rveq >> metis_tac [subspt_trans]) >>
-    match_mp_tac locals_rel_insert_gt_vmax >>
-    imp_res_tac compile_exp_out_rel >>
-    fs [] >>
-    match_mp_tac locals_rel_insert_gt_vmax >>
-    imp_res_tac compile_exp_out_rel >>
-    fs [] >>
-    match_mp_tac locals_rel_cutset_prop >>
-    metis_tac []) >>
-   drule mem_rel_intro >>
-   rw [mem_rel_def] >>
-   rw [APPLY_UPDATE_THM] >>
-   fs [wlab_wloc_def])
+  ‘subspt l sl’ by (
+    imp_res_tac compile_exp_out_rel >> fs [] >>
+    imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
+    rveq >> metis_tac [subspt_trans]) >>
+  match_mp_tac locals_rel_insert_gt_vmax >>
+  imp_res_tac compile_exp_out_rel >>
+  fs [] >>
+  match_mp_tac locals_rel_insert_gt_vmax >>
+  imp_res_tac compile_exp_out_rel >>
+  fs [] >>
+  match_mp_tac locals_rel_cutset_prop >>
+  metis_tac []
 QED
 
 Resume ncompile_correct[StoreByte]:
@@ -2030,31 +2045,23 @@ Resume ncompile_correct[StoreByte]:
     imp_res_tac eval_some_var_cexp_local_lookup >>
     res_tac >> fs [] >> rveq >> rfs []) >>
   fs [] >> pop_assum kall_tac >>
-  fs [wordSemTheory.mem_store_byte_aux_def, panSemTheory.mem_store_byte_def,
-      AllCaseEqs ()] >>
-  rveq >> fs [lookup_insert] >>
-  ‘st'.memory (byte_align adr) = Word (s.memory (byte_align adr))’ by (
-    gvs[mem_rel_def] >>
-    metis_tac [wlab_wloc_def]) >>
+  ‘s.memaddrs = st'.mdomain ∧ s.be = st'.be’ by fs [state_rel_def] >>
+  qpat_x_assum ‘mem_rel _ st'.memory _’ assume_tac >>
+  drule_all mem_store_byte_mem_rel >> strip_tac >>
+  gvs [lookup_insert] >>
   fs [state_rel_def] >>
-  reverse conj_tac
-  >- (
-   ‘subspt l sl’ by (
-     imp_res_tac compile_exp_out_rel >> fs [] >>
-     imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
-     rveq >> metis_tac [subspt_trans]) >>
-   match_mp_tac locals_rel_insert_gt_vmax >>
-   imp_res_tac compile_exp_out_rel >>
-   fs [] >>
-   match_mp_tac locals_rel_insert_gt_vmax >>
-   imp_res_tac compile_exp_out_rel >>
-   fs [] >>
-   match_mp_tac locals_rel_cutset_prop >>
-   metis_tac []) >>
-  imp_res_tac mem_rel_intro >>
-  rw [mem_rel_def] >>
-  rw [APPLY_UPDATE_THM] >>
-  gvs[wlab_wloc_def]
+  ‘subspt l sl’ by (
+    imp_res_tac compile_exp_out_rel >> fs [] >>
+    imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
+    rveq >> metis_tac [subspt_trans]) >>
+  match_mp_tac locals_rel_insert_gt_vmax >>
+  imp_res_tac compile_exp_out_rel >>
+  fs [] >>
+  match_mp_tac locals_rel_insert_gt_vmax >>
+  imp_res_tac compile_exp_out_rel >>
+  fs [] >>
+  match_mp_tac locals_rel_cutset_prop >>
+  metis_tac []
 QED
 
 Resume ncompile_correct[StoreGlob]:
@@ -2665,17 +2672,10 @@ Resume ncompile_correct[ExtCall]:
   res_tac >> rfs [] >>
   fs [evaluate_def, wlab_wloc_def] >>
   fs [cut_state_def] >>
-  ‘mem_load_byte_aux t.memory t.mdomain t.be =
-   mem_load_byte s.memory s.memaddrs s.be’ by (
-    match_mp_tac EQ_EXT >>
-    rw [] >>
-    fs [state_rel_def, panSemTheory.mem_load_byte_def,
-        wordSemTheory.mem_load_byte_aux_def] >>
-    gvs[mem_rel_def] >>
-    rpt(PURE_TOP_CASE_TAC >> gvs[]) >>
-    spose_not_then strip_assume_tac >>
-    first_x_assum $ drule_then assume_tac >>
-    gvs[wlab_wloc_def]) >>
+  ‘t.mdomain = s.memaddrs ∧ t.be = s.be’ by fs [state_rel_def] >>
+  qpat_x_assum ‘mem_rel _ t.memory _’ assume_tac >>
+  imp_res_tac read_bytearray_mem_rel >>
+  fs [] >>
   fs [state_rel_def]
   >- (
    fs [] >>
@@ -2687,6 +2687,9 @@ Resume ncompile_correct[ExtCall]:
     res_tac >> fs [] >> rveq >>
     rfs [lookup_inter, domain_lookup]) >>
    match_mp_tac write_bytearray_mem_rel >>
+   ‘LENGTH new_bytes = LENGTH bytes2’ by
+     gvs [ffiTheory.call_FFI_def, AllCaseEqs ()] >>
+   imp_res_tac miscTheory.read_bytearray_LENGTH >>
    gvs []) >>
   fs [call_env_def,mem_rel_def]
 QED
