@@ -25,7 +25,3 @@ Define riscv specialised backend functions.
 
 [backend_x64Script.sml](backend_x64Script.sml):
 Define x64 specialised backend functions.
-
-[explore_demo](explore_demo):
-A demo of the compiler explorer run by in-logic evaluation using
-cv_compute: it prints selected intermediate forms of a small program.

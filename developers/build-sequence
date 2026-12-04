@@ -85,7 +85,7 @@ compiler/backend/San
 compiler/backend/ag32/proofs
 compiler/backend/cv_compute
 cv_translator
-compiler/backend/cv_compute/explore_demo
+cv_translator/explore_demo
 
 # candle
 candle
