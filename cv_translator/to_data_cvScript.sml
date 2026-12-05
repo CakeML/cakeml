@@ -3,7 +3,7 @@
 *)
 Theory to_data_cv[no_sig_docs]
 Ancestors
-  cv_std basis_cv source_cv backend backend_asm
+  cv_std basis_cv source_cv backend backend_asm namespace_cv
 Libs
   preamble cv_transLib
 
@@ -719,20 +719,6 @@ val _ = cv_trans (source_eval_initTheory.compile_decs_def
 (* source_to_source *)
 
 val _ = cv_trans source_to_sourceTheory.compile_def;
-
-(* mlstring_namespace *)
-
-val _ = cv_auto_trans (mlstring_namespaceTheory.msLookup_def
-                         |> REWRITE_RULE [GSYM lookup_fast_compare_def]);
-val _ = cv_trans mlstring_namespaceTheory.msEmpty_def;
-val _ = cv_trans (mlstring_namespaceTheory.msBind_def
-                    |> REWRITE_RULE [GSYM insert_fast_compare_def]);
-val _ = cv_trans (mlstring_namespaceTheory.alist_to_ms_def
-                    |> REWRITE_RULE [fromList_fast_compare_thm]);
-val _ = cv_trans (mlstring_namespaceTheory.msAppend_def
-                    |> REWRITE_RULE [foldr_insert_fast_compare_thm]);
-val _ = cv_trans (mlstring_namespaceTheory.msSing_def
-                    |> REWRITE_RULE [balanced_mapTheory.singleton_def]);
 
 (* source_to_flat *)
 val _ = cv_auto_trans source_to_flatTheory.empty_env_def;

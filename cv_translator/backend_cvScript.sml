@@ -192,7 +192,6 @@ Proof
 QED
 
 val _ = cv_auto_trans semanticPrimitivesTheory.build_tdefs_def;
-val _ = cv_trans namespaceTheory.nsEmpty_def;
 
 val pre = cv_trans_pre "" (evaluate_decTheory.check_cons_dec_list_def
                           |> REWRITE_RULE [to_do_con_checks_list3]

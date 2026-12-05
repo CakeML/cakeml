@@ -479,3 +479,222 @@ Theorem nsOpen_ms_to_ns:
 Proof
   rw [nsOpen_def, msOpen_def, nsLookupMod_ms_to_ns]
 QED
+
+(* copies of namespaces: ns_copy, and the operations that maintain them *)
+
+Theorem fromList_fast[local]:
+  balanced_map$invariant fast_compare (balanced_map$fromList fast_compare l) ∧
+  balanced_map$lookup fast_compare k (balanced_map$fromList fast_compare l) =
+    ALOOKUP l k
+Proof
+  simp [balanced_mapTheory.fromList_def, balanced_mapTheory.empty_def,
+        balanced_mapTheory.invariant_def, FOLDR_insert_fast]
+  \\ CASE_TAC \\ simp [balanced_mapTheory.lookup_def]
+QED
+
+Theorem fromList_fast_Tip:
+  balanced_map$fromList fast_compare l = balanced_map$Tip ⇔ l = []
+Proof
+  Cases_on ‘l’
+  >- simp [balanced_mapTheory.fromList_def, balanced_mapTheory.empty_def]
+  \\ PairCases_on ‘h’ \\ simp [] \\ strip_tac
+  \\ ‘balanced_map$lookup fast_compare h0
+        (balanced_map$fromList fast_compare ((h0,h1)::t)) = SOME h1’
+    by simp [fromList_fast]
+  \\ gvs [balanced_mapTheory.lookup_def]
+QED
+
+Theorem ms_insert_insert:
+  balanced_map$invariant fast_compare t ⇒
+  ms_insert k x t = balanced_map$insert fast_compare k x t
+Proof
+  strip_tac
+  \\ ‘balanced_map$lookup fast_compare k
+        (balanced_map$insert fast_compare k x t) = SOME x’
+    by simp [lookup_insert_fast]
+  \\ simp [ms_insert_def]
+  \\ Cases_on ‘balanced_map$insert fast_compare k x t’
+  \\ gvs [balanced_mapTheory.lookup_def]
+QED
+
+Theorem ms_insert_list_FOLDR:
+  ∀l t.
+    balanced_map$invariant fast_compare t ⇒
+    ms_insert_list l t =
+      FOLDR (λ(k,x) t. balanced_map$insert fast_compare k x t) t l
+Proof
+  Induct \\ simp [ms_insert_list_def, FORALL_PROD]
+  \\ rpt strip_tac
+  \\ irule ms_insert_insert
+  \\ simp [FOLDR_insert_fast]
+QED
+
+Theorem ms_insert_list_Tip:
+  ms_insert_list l t = balanced_map$Tip ⇔ l = [] ∧ t = balanced_map$Tip
+Proof
+  Cases_on ‘l’ >- simp [ms_insert_list_def]
+  \\ PairCases_on ‘h’
+  \\ simp [ms_insert_list_def, ms_insert_def]
+  \\ CASE_TAC \\ simp [balanced_mapTheory.singleton_def]
+QED
+
+Theorem ms_insert_list_APPEND:
+  ∀l1 l2 t.
+    ms_insert_list (l1 ++ l2) t = ms_insert_list l1 (ms_insert_list l2 t)
+Proof
+  Induct \\ simp [ms_insert_list_def, FORALL_PROD]
+QED
+
+Theorem msBindList_MsBind:
+  ∀l t ms.
+    msBindList l (MsBind t ms) =
+      MsBind (FOLDR (λ(k,x) t. balanced_map$insert fast_compare k x t) t l) ms
+Proof
+  simp [msBindList_def]
+  \\ Induct \\ simp [FORALL_PROD, msBind_def]
+QED
+
+Theorem msAppendL_thm:
+  msAppendL (Bind v m) (MsBind ct cm) (MsBind t ms) =
+    if t = balanced_map$Tip ∧ ms = [] then MsBind ct cm
+    else MsBind (ms_insert_list v t) (cm ++ ms)
+Proof
+  simp [msAppendL_def]
+  \\ Cases_on ‘t’ \\ Cases_on ‘ms’ \\ simp []
+QED
+
+Theorem ns_copy_mods_MAP:
+  ∀m. ns_copy_mods m = MAP (λ(mn,e). (mn, ns_copy e)) m
+Proof
+  Induct \\ simp [ns_copy_def, FORALL_PROD]
+QED
+
+(* each namespace operation has an exact counterpart on copies *)
+Theorem ns_copy_ops[local]:
+  ns_copy nsEmpty = msEmpty ∧
+  ns_copy (nsBind k x ns) = msBind k x (ns_copy ns) ∧
+  ns_copy (nsOptBind n x ns) = msOptBind n x (ns_copy ns) ∧
+  ns_copy (nsLift mn ns) = msLift mn (ns_copy ns) ∧
+  ns_copy (alist_to_ns l) = alist_to_ms l ∧
+  ns_copy (nsSing k x) = msSing k x
+Proof
+  Cases_on ‘ns’
+  \\ Cases_on ‘n’
+  \\ simp [ns_copy_def, nsEmpty_def, msEmpty_def, nsBind_def, msBind_def,
+           nsOptBind_def, msOptBind_def, nsLift_def, msLift_def,
+           alist_to_ns_def, alist_to_ms_def, nsSing_def, msSing_def,
+           balanced_mapTheory.fromList_def, balanced_mapTheory.empty_def,
+           singleton_insert_fast]
+QED
+
+Theorem ns_copy_nsAppend[local]:
+  ns_copy (nsAppend a b) = msAppendL a (ns_copy a) (ns_copy b)
+Proof
+  namedCases_on ‘a’ ["va ma"] \\ namedCases_on ‘b’ ["vb mb"]
+  \\ simp [ns_copy_def, nsAppend_def, msAppendL_thm, fromList_fast_Tip,
+           ns_copy_mods_MAP]
+  \\ rw []
+  \\ simp [ms_insert_list_FOLDR, fromList_fast,
+           balanced_mapTheory.fromList_def, FOLDR_APPEND]
+QED
+
+Theorem msAppendL_ns_copy:
+  msAppendL a (ns_copy a) (ns_copy b) = ns_copy (nsAppend a b)
+Proof
+  simp [ns_copy_nsAppend]
+QED
+
+Theorem ns_copy_nsAppend_alist_to_ns[local]:
+  ns_copy (nsAppend (alist_to_ns l) ns) = msBindList l (ns_copy ns)
+Proof
+  namedCases_on ‘ns’ ["v m"]
+  \\ simp [ns_copy_def, nsAppend_def, alist_to_ns_def, msBindList_MsBind,
+           balanced_mapTheory.fromList_def, FOLDR_APPEND]
+QED
+
+Theorem msLookup_ns_copy[simp]:
+  ∀id ns. msLookup (ns_copy ns) id = nsLookup ns id
+Proof
+  Induct \\ rpt strip_tac \\ namedCases_on ‘ns’ ["v ms"]
+  \\ simp [Excl "msLookup_nsLookup", msLookup_def, nsLookup_def, ns_copy_def,
+           fromList_fast, ns_copy_mods_MAP, ALOOKUP_MAP]
+  \\ rename1 ‘ALOOKUP ms mn’
+  \\ Cases_on ‘ALOOKUP ms mn’ \\ simp [Excl "msLookup_nsLookup"]
+QED
+
+Theorem nsLookup_ms_to_ns_ns_copy[simp]:
+  nsLookup (ms_to_ns (ns_copy ns)) id = nsLookup ns id
+Proof
+  simp [GSYM msLookup_nsLookup, Excl "msLookup_nsLookup"]
+QED
+
+Theorem nsAll_ms_to_ns_ns_copy[simp]:
+  nsAll f (ms_to_ns (ns_copy ns)) ⇔ nsAll f ns
+Proof
+  simp [nsAll_def]
+QED
+
+Theorem msLookupMod_ns_copy:
+  ∀path ns. msLookupMod (ns_copy ns) path = OPTION_MAP ns_copy (nsLookupMod ns path)
+Proof
+  Induct \\ rpt strip_tac \\ namedCases_on ‘ns’ ["v ms"]
+  \\ simp [msLookupMod_def, nsLookupMod_def, ns_copy_def, ns_copy_mods_MAP,
+           ALOOKUP_MAP]
+  \\ rename1 ‘ALOOKUP ms mn’
+  \\ Cases_on ‘ALOOKUP ms mn’ \\ simp []
+QED
+
+Theorem msOpen_ns_copy:
+  msOpen path (ns_copy ns) = OPTION_MAP ns_copy (nsOpen path ns)
+Proof
+  rw [msOpen_def, nsOpen_def, msLookupMod_ns_copy]
+QED
+
+Theorem msAppendL_units:
+  msAppendL a ca msEmpty = ca ∧
+  msAppendL nsEmpty msEmpty c = c
+Proof
+  namedCases_on ‘a’ ["v m"] \\ namedCases_on ‘ca’ ["t ms"]
+  \\ namedCases_on ‘c’ ["t' ms'"]
+  \\ simp [msAppendL_thm, msEmpty_def, nsEmpty_def, balanced_mapTheory.empty_def,
+           ms_insert_list_def]
+  \\ rw []
+QED
+
+Theorem msAppendL_assoc:
+  msAppendL a ca (msAppendL b cb cc) =
+  msAppendL (nsAppend a b) (msAppendL a ca cb) cc
+Proof
+  namedCases_on ‘a’ ["va ma"] \\ namedCases_on ‘b’ ["vb mb"]
+  \\ namedCases_on ‘ca’ ["ta msa"] \\ namedCases_on ‘cb’ ["tb msb"]
+  \\ namedCases_on ‘cc’ ["tc msc"]
+  \\ Cases_on ‘tb’ \\ Cases_on ‘msb’ \\ Cases_on ‘tc’ \\ Cases_on ‘msc’
+  \\ simp [msAppendL_thm, nsAppend_def, ms_insert_list_Tip, ms_insert_list_APPEND]
+QED
+
+(* operations on copies, folded into the copy of the namespace operation *)
+Theorem ns_copy_folds:
+  msEmpty = ns_copy nsEmpty ∧
+  msBind k x (ns_copy ns) = ns_copy (nsBind k x ns) ∧
+  msOptBind n x (ns_copy ns) = ns_copy (nsOptBind n x ns) ∧
+  msLift mn (ns_copy ns) = ns_copy (nsLift mn ns) ∧
+  alist_to_ms l = ns_copy (alist_to_ns l) ∧
+  msSing k x = ns_copy (nsSing k x) ∧
+  msBindList l (ns_copy ns) = ns_copy (nsAppend (alist_to_ns l) ns)
+Proof
+  simp [ns_copy_ops, ns_copy_nsAppend_alist_to_ns]
+QED
+
+Theorem ns_copy_msAppendL_units:
+  msAppendL a ca (ns_copy nsEmpty) = ca ∧
+  msAppendL nsEmpty (ns_copy nsEmpty) c = c
+Proof
+  rewrite_tac [cj 1 ns_copy_ops, msAppendL_units]
+QED
+
+(* the normal form of terms built from copies: every operation on copies is
+   folded into the copy of the namespace operation.  It is not [simp], since
+   it also rewrites msEmpty, alist_to_ms and msSing wherever they occur;
+   theories reasoning about copies add it with augment_srw_ss *)
+Theorem ns_copy_simps =
+  LIST_CONJ [ns_copy_folds, msAppendL_ns_copy, ns_copy_msAppendL_units];

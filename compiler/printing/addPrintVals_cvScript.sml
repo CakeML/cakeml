@@ -7,6 +7,10 @@ Ancestors
 Libs
   cv_transLib
 
+(* this simp rule rewrites the efficient copy into its specification
+   (ms_to_ns); the equations translated here must keep the copy *)
+val _ = temp_delsimps ["msLookup_nsLookup"];
+
 val res = cv_auto_trans nsContents_def;
 val res = cv_auto_trans empty_type_names_def;
 val res = cv_auto_trans add_type_name_def;
