@@ -31,14 +31,16 @@ Datatype:
               (num + num) (* target of call *)
               ((stackLang$prog # num # num) option)
               (* handler: exception-handler code, labels l1,l2*)
+              num_set (* registers live on entry to the callee *)
        | Seq stackLang$prog stackLang$prog
        | If cmp num reg_imm stackLang$prog stackLang$prog
        | Loop stackLang$prog
-       | JumpLower num num num (* reg, reg, target name *)
+       | JumpLower num num num num_set
+           (* reg, reg, target name, registers live at the target *)
        | Alloc num
        | StoreConsts num num (num option) (* reg, reg, stub name to call *)
-       | Raise num
-       | Return num
+       | Raise num num_set  (* handler address, registers live at the handler *)
+       | Return num num_set (* return address, registers live at the return *)
        | Break num
        | Continue num
        | FFI mlstring num num num num num (* FFI index, conf_ptr, conf_len,
@@ -51,7 +53,8 @@ Datatype:
        | ShMemOp memop num (addr) (* share memory operation, register, addr to load/store *)
        | DataBufferWrite num num (* data buffer address, word to write *)
        (* new in stackLang, compared to wordLang, below *)
-       | RawCall num            (* tail-call into body of function (past stack alloc) *)
+       | RawCall num num_set    (* tail-call into body of function (past stack alloc),
+                                   registers live on entry *)
        | StackAlloc num         (* allocate n slots on the stack *)
        | StackFree num          (* free n slots on the stack *)
        | StackStore num num     (* offset, fast *)
@@ -62,6 +65,8 @@ Datatype:
        | StackSetSize num       (* used by implementation of raise *)
        | BitmapLoad num num     (* load word from read-only region *)
        | Halt num
+       | Malloc num num         (* reg with size in and address out, ret_addr *)
+       | Free num num           (* reg with address, ret_addr *)
 End
 
 Overload While = “λcmp r ri c. Loop (If cmp r ri c (Break 0))”
@@ -86,6 +91,13 @@ Definition list_Seq_def:
   (list_Seq [] = Skip) /\
   (list_Seq [x] = x) /\
   (list_Seq (x::y::xs) = Seq x (list_Seq (y::xs)))
+End
+
+(* The registers live across a call to the StoreConsts stub, whose code
+   is StoreConsts t1 t2 NONE followed by a return: all registers 1 to t2.
+   Register 0 holds the return address. *)
+Definition store_consts_live_def:
+  store_consts_live (t2:num) : num_set = fromAList (GENLIST (λi. (i+1,())) t2)
 End
 
 Definition gc_stub_location_def:

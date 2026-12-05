@@ -5,7 +5,7 @@ Theory stackProps
 Libs
   preamble
 Ancestors
-  stackSem stack_names backendProps
+  stackSem stack_names backendProps mallocSem
 
 
 Theorem case_eq_thms =
@@ -28,6 +28,9 @@ Theorem set_store_const[simp]:
    (set_store x y z).gc_fun = z.gc_fun ∧
    (set_store x y z).memory = z.memory ∧
    (set_store x y z).mdomain = z.mdomain ∧
+   (set_store x y z).malloc_arena = z.malloc_arena ∧
+   (set_store x y z).malloc_state = z.malloc_state ∧
+   (set_store x y z).malloc_oracle = z.malloc_oracle ∧
    (set_store x y z).sh_mdomain = z.sh_mdomain ∧
    (set_store x y z).bitmaps = z.bitmaps ∧
    (set_store x y z).data_buffer = z.data_buffer ∧
@@ -60,6 +63,9 @@ Theorem set_var_const[simp]:
    (set_var x y z).gc_fun = z.gc_fun ∧
    (set_var x y z).memory = z.memory ∧
    (set_var x y z).mdomain = z.mdomain ∧
+   (set_var x y z).malloc_arena = z.malloc_arena ∧
+   (set_var x y z).malloc_state = z.malloc_state ∧
+   (set_var x y z).malloc_oracle = z.malloc_oracle ∧
    (set_var x y z).sh_mdomain = z.sh_mdomain ∧
    (set_var x y z).bitmaps = z.bitmaps ∧
    (set_var x y z).compile = z.compile ∧
@@ -97,6 +103,9 @@ Theorem set_fp_var_const[local,simp]:
    (set_fp_var x y z).be = z.be ∧
    (set_fp_var x y z).gc_fun = z.gc_fun ∧
    (set_fp_var x y z).mdomain = z.mdomain ∧
+   (set_fp_var x y z).malloc_arena = z.malloc_arena ∧
+   (set_fp_var x y z).malloc_state = z.malloc_state ∧
+   (set_fp_var x y z).malloc_oracle = z.malloc_oracle ∧
    (set_fp_var x y z).sh_mdomain = z.sh_mdomain ∧
    (set_fp_var x y z).bitmaps = z.bitmaps ∧
    (set_fp_var x y z).compile = z.compile ∧
@@ -151,6 +160,9 @@ Theorem empty_env_const[simp]:
    (empty_env z).be = z.be ∧
    (empty_env z).gc_fun = z.gc_fun ∧
    (empty_env z).mdomain = z.mdomain ∧
+   (empty_env z).malloc_arena = z.malloc_arena ∧
+   (empty_env z).malloc_state = z.malloc_state ∧
+   (empty_env z).malloc_oracle = z.malloc_oracle ∧
    (empty_env z).sh_mdomain = z.sh_mdomain ∧
    (empty_env z).bitmaps = z.bitmaps ∧
    (empty_env z).data_buffer = z.data_buffer ∧
@@ -177,6 +189,8 @@ Theorem alloc_const:
     t.be = s.be ∧
     t.gc_fun = s.gc_fun ∧
     t.mdomain = s.mdomain ∧
+    t.malloc_arena = s.malloc_arena ∧
+    t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
@@ -198,6 +212,8 @@ Theorem store_const_sem_const:
     t.be = s.be ∧
     t.gc_fun = s.gc_fun ∧
     t.mdomain = s.mdomain ∧
+    t.malloc_arena = s.malloc_arena ∧
+    t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
@@ -331,6 +347,8 @@ Theorem inst_const:
     t.be = s.be ∧
     t.gc_fun = s.gc_fun ∧
     t.mdomain = s.mdomain ∧
+    t.malloc_arena = s.malloc_arena ∧
+    t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
@@ -363,6 +381,9 @@ Theorem dec_clock_const[simp]:
    (dec_clock z).gc_fun = z.gc_fun ∧
    (dec_clock z).memory = z.memory ∧
    (dec_clock z).mdomain = z.mdomain ∧
+   (dec_clock z).malloc_arena = z.malloc_arena ∧
+   (dec_clock z).malloc_state = z.malloc_state ∧
+   (dec_clock z).malloc_oracle = z.malloc_oracle ∧
    (dec_clock z).sh_mdomain = z.sh_mdomain ∧
    (dec_clock z).bitmaps = z.bitmaps ∧
    (dec_clock z).stack_space = z.stack_space ∧
@@ -383,6 +404,8 @@ Theorem sh_mem_op_const[simp]:
     t.be = s.be ∧
     t.gc_fun = s.gc_fun ∧
     t.mdomain = s.mdomain ∧
+    t.malloc_arena = s.malloc_arena ∧
+    t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
@@ -405,7 +428,7 @@ Theorem evaluate_consts:
       s1.use_stack = s.use_stack /\
       s1.be = s.be /\
       s1.gc_fun = s.gc_fun /\
-      s1.mdomain = s.mdomain /\
+      s1.malloc_arena = s.malloc_arena /\
       s1.sh_mdomain = s.sh_mdomain /\
       s1.compile = s.compile
 Proof
@@ -416,6 +439,38 @@ Proof
   gvs[AllCaseEqs(),UNCURRY_EQ] >>
   map_every imp_res_tac [alloc_const,inst_const,store_const_sem_const,sh_mem_op_const] >>
   fs[]
+QED
+
+(* The memory domain only changes by successful Malloc and Free calls *)
+Theorem evaluate_malloc_free_steps:
+   !c s r s1.
+      evaluate (c,s) = (r,s1) ==>
+      RTC (malloc_free_step s.malloc_arena)
+        (s.mdomain,s.malloc_state) (s1.mdomain,s1.malloc_state)
+Proof
+  recInduct evaluate_ind >>
+  rpt conj_tac >>
+  simp[evaluate_def] >>
+  rpt strip_tac >>
+  gvs[AllCaseEqs(),UNCURRY_EQ] >>
+  map_every imp_res_tac [alloc_const,inst_const,store_const_sem_const,sh_mem_op_const,evaluate_consts] >>
+  fs[] >>
+  imp_res_tac some_malloc_state >>
+  metis_tac[RTC_RTC,RTC_SINGLE,malloc_free_step_rules]
+QED
+
+Theorem evaluate_malloc_inv:
+   !c s r s1.
+      evaluate (c,s) = (r,s1) /\
+      malloc_inv s.malloc_arena s.mdomain s.malloc_state ==>
+      malloc_inv s1.malloc_arena s1.mdomain s1.malloc_state /\
+      s1.mdomain DIFF s1.malloc_arena = s.mdomain DIFF s.malloc_arena
+Proof
+  rpt gen_tac >> strip_tac >>
+  imp_res_tac evaluate_consts >>
+  imp_res_tac evaluate_malloc_free_steps >>
+  imp_res_tac RTC_malloc_free_step_inv >>
+  gvs[]
 QED
 
 Theorem evaluate_code_bitmaps:
@@ -503,7 +558,7 @@ Proof
   >-(srw_tac[][evaluate_def] >> full_simp_tac(srw_ss())[LET_THM] >>
     gvs[AllCaseEqs(),UNCURRY_EQ] >>
     imp_res_tac bad_fun_return_IMP >>
-    fsrw_tac[ARITH_ss][dec_clock_def] >>
+    fsrw_tac[ARITH_ss][dec_clock_def,set_var_def] >>
     rev_full_simp_tac(arith_ss)[] >>
     fs[])
   >~[`RawCall`]
@@ -612,13 +667,13 @@ Proof
       gvs[Ntimes (CONJ UNCURRY_EQ (AllCaseEqs())) 3]
       >-(
         imp_res_tac evaluate_add_clock >> fs[] >>
-        fsrw_tac[ARITH_ss][dec_clock_def] >>
+        fsrw_tac[ARITH_ss][dec_clock_def,set_var_def] >>
         gvs[] >> gvs[AllCaseEqs()])
       >-(
         imp_res_tac evaluate_add_clock >> fs[] >>
-        fsrw_tac[ARITH_ss][dec_clock_def] >>
+        fsrw_tac[ARITH_ss][dec_clock_def,set_var_def] >>
         gvs[] >> gvs[AllCaseEqs()]) >>
-      fsrw_tac[ARITH_ss][dec_clock_def] >>
+      fsrw_tac[ARITH_ss][dec_clock_def,set_var_def] >>
       gvs[Ntimes (CONJ UNCURRY_EQ (AllCaseEqs())) 3]
       >-(
         gvs[AllCaseEqs(),UNCURRY_EQ] >>
@@ -738,7 +793,7 @@ Proof
 QED
 
 Theorem semantics_Terminate_IMP_PREFIX:
-   semantics start s1 = Terminate x l ==> isPREFIX s1.ffi.io_events l
+   semantics live start s1 = Terminate x l ==> isPREFIX s1.ffi.io_events l
 Proof
   full_simp_tac(srw_ss())[semantics_def,LET_DEF] \\ IF_CASES_TAC \\ full_simp_tac(srw_ss())[]
   \\ DEEP_INTRO_TAC some_intro \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
@@ -746,7 +801,7 @@ Proof
 QED
 
 Theorem semantics_Diverge_IMP_LPREFIX:
-   semantics start s1 = Diverge l ==> LPREFIX (fromList s1.ffi.io_events) l
+   semantics live start s1 = Diverge l ==> LPREFIX (fromList s1.ffi.io_events) l
 Proof
   simp[semantics_def] >> IF_CASES_TAC >> full_simp_tac(srw_ss())[] >>
   DEEP_INTRO_TAC some_intro >> srw_tac[][] >>
@@ -801,7 +856,7 @@ Proof
 QED
 
 Definition extract_labels_def:
-  (extract_labels (Call ret dest h) =
+  (extract_labels (Call ret dest h _) =
     (case ret of
       NONE => []
     | SOME (ret_handler,_,l1,l2) =>
@@ -846,9 +901,9 @@ Definition stack_asm_ok_def:
   (stack_asm_ok c (Seq p1 p2) ⇔ stack_asm_ok c p1 ∧ stack_asm_ok c p2) ∧
   (stack_asm_ok c (If cmp n r p p') ⇔ stack_asm_ok c p ∧ stack_asm_ok c p') ∧
   (stack_asm_ok c (Loop p) ⇔ stack_asm_ok c p) ∧
-  (stack_asm_ok c (Raise n) ⇔ n < c.reg_count ∧ ¬MEM n c.avoid_regs) ∧
-  (stack_asm_ok c (Return n) ⇔ n < c.reg_count ∧ ¬MEM n c.avoid_regs) ∧
-  (stack_asm_ok c (Call r tar h) ⇔
+  (stack_asm_ok c (Raise n _) ⇔ n < c.reg_count ∧ ¬MEM n c.avoid_regs) ∧
+  (stack_asm_ok c (Return n _) ⇔ n < c.reg_count ∧ ¬MEM n c.avoid_regs) ∧
+  (stack_asm_ok c (Call r tar h _) ⇔
     (case tar of INR r => r < c.reg_count ∧ ¬MEM r c.avoid_regs | _ => T) ∧
     case r of
       (SOME (p,_,_,_) => stack_asm_ok c p ∧
@@ -982,9 +1037,9 @@ Definition stack_asm_name_def:
   (stack_asm_name c (Seq p1 p2) ⇔ stack_asm_name c p1 ∧ stack_asm_name c p2) ∧
   (stack_asm_name c (If cmp n r p p') ⇔ stack_asm_name c p ∧ stack_asm_name c p') ∧
   (stack_asm_name c (Loop p) ⇔ stack_asm_name c p) ∧
-  (stack_asm_name c (Raise n) ⇔ reg_name n c) ∧
-  (stack_asm_name c (Return n) ⇔ reg_name n c) ∧
-  (stack_asm_name c (Call r tar h) ⇔
+  (stack_asm_name c (Raise n _) ⇔ reg_name n c) ∧
+  (stack_asm_name c (Return n _) ⇔ reg_name n c) ∧
+  (stack_asm_name c (Call r tar h _) ⇔
     (case tar of INR r => reg_name r c | _ => T) ∧
     case r of
       (SOME (p,_,_,_) => stack_asm_name c p ∧
@@ -1019,7 +1074,7 @@ Definition stack_asm_remove_def:
   (stack_asm_remove c (Seq p1 p2) ⇔ stack_asm_remove c p1 ∧ stack_asm_remove c p2) ∧
   (stack_asm_remove c (If cmp n r p p') ⇔ stack_asm_remove c p ∧ stack_asm_remove c p') ∧
   (stack_asm_remove c (Loop p) ⇔ stack_asm_remove c p) ∧
-  (stack_asm_remove c (Call r tar h) ⇔
+  (stack_asm_remove c (Call r tar h _) ⇔
     (case r of
       (SOME (p,_,_,_) => stack_asm_remove c p ∧
       case h of
@@ -1046,7 +1101,7 @@ Definition alloc_arg_def:
      alloc_arg p1 /\ alloc_arg p2) /\
   (alloc_arg (Loop p1) <=>
      alloc_arg p1) /\
-  (alloc_arg (Call x1 _ x2) <=>
+  (alloc_arg (Call x1 _ x2 _) <=>
      (case x1 of | SOME (y,r,_,_) => alloc_arg y | NONE => T) /\
      (case x2 of SOME (y,_,_) => alloc_arg y | NONE => T)) /\
   (alloc_arg _ <=> T)
@@ -1091,7 +1146,7 @@ End
 Definition reg_bound_def:
   (reg_bound (Halt v1) k <=>
      v1 < k) /\
-  (reg_bound (Raise v1) k <=>
+  (reg_bound (Raise v1 _) k <=>
      v1 < k) /\
   (reg_bound (Get v1 n) k <=>
      v1 < k) /\
@@ -1103,9 +1158,9 @@ Definition reg_bound_def:
      v1 < k) /\
   (reg_bound (StoreConsts t1 t2 _) k <=>
      3 < k ∧ t1 < k ∧ t2 < k) /\
-  (reg_bound (Return v1) k <=>
+  (reg_bound (Return v1 _) k <=>
      v1 < k) /\
-  (reg_bound (JumpLower v1 v2 dest) k <=>
+  (reg_bound (JumpLower v1 v2 dest _) k <=>
      v1 < k /\ v2 < k) /\
   (reg_bound ((Seq p1 p2):stackLang$prog) k <=>
      reg_bound p1 k /\ reg_bound p2 k) /\
@@ -1117,7 +1172,7 @@ Definition reg_bound_def:
   (reg_bound (Halt n) k <=> n < k) /\
   (reg_bound (FFI ffi_index ptr' len' ptr2' len2' ret') k <=>
      ptr' < k /\ len' < k /\ ptr2' < k /\ len2' < k /\ ret' < k) /\
-  (reg_bound (Call x1 dest x2) k <=>
+  (reg_bound (Call x1 dest x2 _) k <=>
      (case dest of INR i => i < k | _ => T) /\
      (case x1 of
       | NONE => T
@@ -1126,6 +1181,8 @@ Definition reg_bound_def:
   (reg_bound (Install ptr len cptr dptr dptr_end ret) k ⇔
     ptr < k ∧ len < k ∧ cptr < k ∧ dptr < k ∧ dptr_end < k ∧ ret < k) ∧
   (reg_bound (ShMemOp op r (Addr a _)) k ⇔ r < k ∧ a < k) ∧
+  (reg_bound (Malloc ptr ret) k ⇔ ptr < k ∧ ret < k) ∧
+  (reg_bound (Free ptr ret) k ⇔ ptr < k ∧ ret < k) ∧
   (reg_bound (DataBufferWrite r1 r2) k ⇔
     r1 < k ∧ r2 < k) ∧
   (reg_bound (BitmapLoad r v) k <=> r < k /\ v < k) /\
@@ -1153,7 +1210,7 @@ Definition call_args_def:
   (call_args (Halt n) ptr len ptr2 len2 ret <=> (n = ptr)) /\
   (call_args (FFI ffi_index ptr' len' ptr2' len2' ret') ptr len ptr2 len2 ret <=>
      ptr' = ptr /\ len' = len /\ ptr2' = ptr2 /\ len2' = len2 /\ ret' = ret) /\
-  (call_args (Call x1 _ x2) ptr len ptr2 len2 ret <=>
+  (call_args (Call x1 _ x2 _) ptr len ptr2 len2 ret <=>
      (case x1 of
       | NONE => T
       | SOME (y,r,_,_) =>
@@ -1161,13 +1218,30 @@ Definition call_args_def:
           (case x2 of SOME (y,_,_) => call_args y ptr len ptr2 len2 ret | NONE => T))) /\
   (call_args (Install ptr' len' ptr2' _ _ ret') ptr len ptr2 len2 ret <=>
      ptr' = ptr /\ len' = len /\ ptr2' = ptr2 /\ ret' = ret) /\
+  (call_args (Malloc ptr' ret') ptr len ptr2 len2 ret <=>
+     ptr' = ptr /\ ret' = ret) /\
+  (call_args (Free ptr' ret') ptr len ptr2 len2 ret <=>
+     ptr' = ptr /\ ret' = ret) /\
   (call_args _ ptr len ptr2 len2 ret <=> T)
+End
+
+(* stack_to_lab requires a program without Tick; stack_names removes
+   them *)
+Definition no_ticks_def:
+  (no_ticks (Tick:stackLang$prog) <=> F) /\
+  (no_ticks (Seq p1 p2) <=> no_ticks p1 /\ no_ticks p2) /\
+  (no_ticks (If c r ri p1 p2) <=> no_ticks p1 /\ no_ticks p2) /\
+  (no_ticks (Loop p1) <=> no_ticks p1) /\
+  (no_ticks (Call x1 _ x2 _) <=>
+     (case x1 of NONE => T | SOME (y,_,_,_) => no_ticks y) /\
+     (case x2 of NONE => T | SOME (y,_,_) => no_ticks y)) /\
+  (no_ticks _ <=> T)
 End
 
 (* TODO: remove "stack_" prefix from these functions *)
 
 Definition stack_get_handler_labels_def[simp]:
-  (stack_get_handler_labels n (Call r d h) =
+  (stack_get_handler_labels n (Call r d h _) =
     (case r of SOME (x,_,_) => stack_get_handler_labels n x  ∪
       (case h of SOME (x,l1,l2) => (if l1 = n then {(l1,l2)} else {}) ∪ (stack_get_handler_labels n x) | _ => {})
     | _ => {})
@@ -1179,15 +1253,15 @@ Definition stack_get_handler_labels_def[simp]:
 End
 
 Definition get_code_labels_def[simp]:
-  (get_code_labels (Call r d h) =
+  (get_code_labels (Call r d h _) =
     (case d of INL x => {(x,0n)} | _ => {}) ∪
     (case r of SOME (x,_,_) => get_code_labels x | _ => {}) ∪
     (case h of SOME (x,_,_) => get_code_labels x | _ => {})) ∧
   (get_code_labels (Seq p1 p2) = get_code_labels p1 ∪ get_code_labels p2) ∧
   (get_code_labels (If _ _ _ p1 p2) = get_code_labels p1 ∪ get_code_labels p2) ∧
   (get_code_labels (Loop p) = get_code_labels p) ∧
-  (get_code_labels (JumpLower _ _ t) = {(t,0)}) ∧
-  (get_code_labels (RawCall t) = {(t,1)}) ∧
+  (get_code_labels (JumpLower _ _ t _) = {(t,0)}) ∧
+  (get_code_labels (RawCall t _) = {(t,1)}) ∧
   (get_code_labels (LocValue _ l1 l2) = {(l1,l2)}) ∧
   (get_code_labels (StoreConsts _ _ (SOME l)) = {(l,0)}) ∧
   (get_code_labels _ = {})
@@ -1210,7 +1284,7 @@ Definition stack_good_handler_labels_def:
 End
 
 Definition no_install_def:
-  (no_install (Call r d h) =
+  (no_install (Call r d h _) =
     ((case r of SOME (x,_,_) => no_install x | _ => T) /\
      (case h of SOME (x,_,_) => no_install x | _ => T))) /\
   (no_install (Seq p1 p2) = (no_install p1 /\ no_install p2)) /\
@@ -1221,7 +1295,7 @@ Definition no_install_def:
 End
 
 Definition no_shmemop_def:
-  (no_shmemop (Call r d h) =
+  (no_shmemop (Call r d h _) =
     ((case r of SOME (x,_,_) => no_shmemop x | _ => T) /\
      (case h of SOME (x,_,_) => no_shmemop x | _ => T))) /\
   (no_shmemop (Seq p1 p2) = (no_shmemop p1 /\ no_shmemop p2)) /\

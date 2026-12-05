@@ -5174,7 +5174,7 @@ Theorem alloc_correct[local]:
       arch_width_bits aw = dimindex (:'a) ==>
     ?ck l2.
        evaluate
-          (Call (SOME (Skip,0,n',m)) (INL gc_stub_location) NONE,
+          (Call (SOME (Skip,0,n',m)) (INL gc_stub_location) NONE (insert 1 () LN),
            s with
            <| use_store := T; use_stack := T; use_alloc := F;
               use_alloc := F; clock := s.clock + ck; regs := l; gc_fun := anything;
@@ -5186,14 +5186,16 @@ Theorem alloc_correct[local]:
               regs := l2; gc_fun := anything|>) /\ t.regs SUBMAP l2
 Proof
   `find_code (INL gc_stub_location) (l \\ 0) (fromAList (compile aw c (toAList s.code))) =
-      SOME (Seq (word_gc_code aw c) (Return 0))` by
+      SOME (Seq (word_gc_code aw c) (Return 0 LN))` by
      simp[find_code_def,lookup_fromAList,compile_def,ALOOKUP_APPEND,stubs_def]
   \\ tac \\ fs [] \\ strip_tac
   \\ mp_tac (Q.GENL [`conf`,`l`,`ret`] alloc_correct_lemma) \\ fs []
-  \\ disch_then (qspecl_then [`c`,`l |+ (0,Loc n' m)`] mp_tac)
-  \\ fs [FLOOKUP_UPDATE] \\ strip_tac
+  \\ disch_then (qspecl_then [`c`,`DRESTRICT l (domain (insert 1 () LN)) |+ (0,Loc n' m)`] mp_tac)
+  \\ fs [FLOOKUP_UPDATE,FLOOKUP_DRESTRICT] \\ strip_tac
   \\ qexists_tac `ck+1` \\ fs []
   \\ Cases_on `r` \\ fs [state_component_equality]
+  \\ qpat_x_assum `alloc _ _ = _` mp_tac
+  \\ simp[alloc_def,gc_def,set_store_def,AllCaseEqs()] \\ rw[] \\ fs[]
 QED
 
 Theorem find_code_IMP_lookup[local]:
@@ -5362,6 +5364,19 @@ Proof
   \\ fs [ALOOKUP_toAList]
 QED
 
+Theorem domain_store_consts_live[local]:
+  x ∈ domain (store_consts_live t2) ⇔ 0 < x ∧ x ≤ t2
+Proof
+  rw[store_consts_live_def,domain_fromAList,MAP_GENLIST,MEM_GENLIST]
+  \\ eq_tac \\ rw[] \\ qexists_tac `x - 1` \\ simp[]
+QED
+
+Theorem store_const_sem_SOME[local]:
+  store_const_sem t1 t2 s = (SOME r,s') ⇒ r = Error
+Proof
+  rw[store_const_sem_def,AllCaseEqs()]
+QED
+
 Theorem comp_correct:
    !p (s:('a,'c,'b)stackSem$state) r t m n c regs.
      evaluate (p,s) = (r,t) /\ r <> SOME Error /\ alloc_arg p /\
@@ -5429,11 +5444,34 @@ Proof
   \\ conj_tac THEN1 (* StoreConsts *)
    (rename [‘StoreConsts’] \\ rpt strip_tac
     \\ gvs[evaluate_def,get_var_def,AllCaseEqs()]
+    \\ imp_res_tac store_const_sem_SOME \\ gvs[]
     \\ fs[Once comp_def,evaluate_def,compile_def]
     \\ TOP_CASE_TAC \\ fs [evaluate_def,check_store_consts_opt_def]
     \\ fs [store_const_sem_def]
     THEN1
-     (qexists_tac ‘0’
+     (res_tac \\ fs [stubs_def,find_code_def,fromAList_def,lookup_insert]
+    \\ drule lookup_fromAList_prog_comp \\ fs []
+    \\ disch_then kall_tac
+    \\ qexists_tac ‘1’ \\ fs [dec_clock_def,set_var_def]
+    \\ PairCases_on ‘z’ \\ gvs []
+    \\ fs [EVAL “(comp x n (Seq (StoreConsts t1 t2 NONE) (Return 0 L)))”]
+    \\ qpat_x_assum `(if _ then _ else _) = _` mp_tac
+    \\ IF_CASES_TAC >- simp[]
+    \\ strip_tac
+    \\ `3 < t2` by decide_tac
+    \\ `1 ∈ domain (store_consts_live t2) ∧ 2 ∈ domain (store_consts_live t2) ∧
+        3 ∈ domain (store_consts_live t2) ∧ t2 ∈ domain (store_consts_live t2)`
+         by (simp[domain_store_consts_live] \\ decide_tac)
+    \\ fs [evaluate_def,store_const_sem_def,get_var_def,AllCaseEqs(),
+           check_store_consts_opt_def,FLOOKUP_UPDATE,FLOOKUP_DRESTRICT]
+    \\ gvs []
+    \\ imp_res_tac FLOOKUP_SUBMAP \\ fs [FLOOKUP_UPDATE,set_var_def]
+    \\ gvs [unset_var_def,state_component_equality]
+    \\ fs [SUBMAP_DEF,FAPPLY_FUPDATE_THM]
+    \\ rw [] \\ fs []
+    \\ fs [DOMSUB_FAPPLY_THM,FAPPLY_FUPDATE_THM,FDOM_DRESTRICT,DRESTRICT_DEF,
+           domain_store_consts_live] \\ gvs[])
+    \\ qexists_tac ‘0’
       \\ fs [dec_clock_def,set_var_def,AllCaseEqs(),get_var_def,PULL_EXISTS]
       \\ imp_res_tac FLOOKUP_SUBMAP \\ fs [FLOOKUP_UPDATE,set_var_def]
       \\ gvs [unset_var_def,state_component_equality]
@@ -5441,20 +5479,6 @@ Proof
       \\ rw [] \\ fs []
       \\ qpat_x_assum ‘_ = t.regs’ (fs o single o GSYM)
       \\ fs [DOMSUB_FAPPLY_THM,FAPPLY_FUPDATE_THM])
-    \\ res_tac \\ fs [stubs_def,find_code_def,fromAList_def,lookup_insert]
-    \\ drule lookup_fromAList_prog_comp \\ fs []
-    \\ disch_then kall_tac
-    \\ qexists_tac ‘1’ \\ fs [dec_clock_def,set_var_def]
-    \\ PairCases_on ‘z’ \\ gvs []
-    \\ fs [EVAL “(comp x n (Seq (StoreConsts t1 t2 NONE) (Return 0)))”]
-    \\ fs [evaluate_def,store_const_sem_def,get_var_def,AllCaseEqs(),
-           check_store_consts_opt_def,FLOOKUP_UPDATE]
-    \\ gvs []
-    \\ imp_res_tac FLOOKUP_SUBMAP \\ fs [FLOOKUP_UPDATE,set_var_def]
-    \\ gvs [unset_var_def,state_component_equality]
-    \\ fs [SUBMAP_DEF,FAPPLY_FUPDATE_THM]
-    \\ rw [] \\ fs []
-    \\ fs [DOMSUB_FAPPLY_THM,FAPPLY_FUPDATE_THM])
   \\ conj_tac (* Inst *) >- (
     rpt strip_tac
     \\ fs[Once comp_def,evaluate_def]
@@ -5551,13 +5575,15 @@ Proof
     \\ every_case_tac \\ fs[] \\ srw_tac[][] \\ fs[get_var_def]
     \\ fs[state_component_equality,empty_env_def]
     \\ imp_res_tac FLOOKUP_SUBMAP \\ fs[] \\ rw[]
-    \\ simp[state_component_equality] )
+    \\ simp[state_component_equality]
+    \\ irule SUBMAP_DRESTRICT_MONOTONE \\ simp[] )
   \\ conj_tac (* Raise *) >- (
     rpt strip_tac
     \\ qexists_tac `0` \\ fs[Once comp_def,evaluate_def,get_var_def]
     \\ every_case_tac \\ fs[] \\ srw_tac[][] \\ fs[get_var_def]
     \\ fs[state_component_equality,empty_env_def]
-    \\ imp_res_tac FLOOKUP_SUBMAP \\ fs[] )
+    \\ imp_res_tac FLOOKUP_SUBMAP \\ fs[]
+    \\ irule SUBMAP_DRESTRICT_MONOTONE \\ simp[] )
   \\ conj_tac (* Break *) >- (
     rpt strip_tac
     \\ qexists_tac `0` \\ fs[Once comp_def,evaluate_def,get_var_def]
@@ -5679,13 +5705,15 @@ Proof
     \\ rw[evaluate_def,get_var_def,find_code_def]
     \\ first_x_assum(qspecl_then[`c`,`aw`]strip_assume_tac) \\ fs[]
     \\ fs[PULL_FORALL,dec_clock_def]
-    \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`regs`]mp_tac)
+    \\ `DRESTRICT s.regs (domain live) ⊑ DRESTRICT regs (domain live)`
+         by (irule SUBMAP_DRESTRICT_MONOTONE \\ simp[])
+    \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live)`]mp_tac)
     \\ match_mp_tac IMP_IMP \\ conj_tac
     \\ TRY (srw_tac[][] \\ res_tac \\ full_simp_tac(srw_ss())[] \\ NO_TAC)
     \\ strip_tac \\ full_simp_tac(srw_ss())[]
     \\ `ck + s.clock - 1 = ck + (s.clock - 1)` by decide_tac
     \\ qexists_tac `ck` \\ full_simp_tac(srw_ss())[AC ADD_COMM ADD_ASSOC]
-    \\ simp[state_component_equality])
+    \\ simp[state_component_equality] )
   \\ conj_tac (* RawCall *) >- (
      rpt strip_tac
      \\ full_simp_tac(srw_ss())[evaluate_def]
@@ -5706,10 +5734,12 @@ Proof
        \\ rfs [] \\ fs [] \\ qpat_x_assum `[] = _` (assume_tac o GSYM) \\ fs [])
      \\ fs [CaseEq"option",pair_case_eq,CaseEq"bool"] \\ rveq \\ fs [dec_clock_def]
      \\ rename [`comp m4 m5 p0 = (q2,m6)`]
-     \\ last_x_assum (qspecl_then [`m5`,`m4`,`c`,`regs`] mp_tac) \\ fs []
+     \\ `DRESTRICT s.regs (domain live) ⊑ DRESTRICT regs (domain live)`
+          by (irule SUBMAP_DRESTRICT_MONOTONE \\ simp[])
+     \\ last_x_assum (qspecl_then [`m5`,`m4`,`c`,`DRESTRICT regs (domain live)`] mp_tac) \\ fs []
      \\ impl_tac THEN1 (res_tac \\ fs [alloc_arg_def] \\ rw [] \\ res_tac)
      \\ strip_tac \\ fs [] \\ qexists_tac `ck` \\ fs []
-     \\ fs [state_component_equality])
+     \\ fs [state_component_equality] )
   \\ conj_tac (* Call *) >- (
 
      rpt strip_tac
@@ -5727,17 +5757,25 @@ Proof
       THEN1 (qexists_tac `0` \\ full_simp_tac(srw_ss())[empty_env_def,state_component_equality])
       THEN1 (qexists_tac `0` \\ full_simp_tac(srw_ss())[empty_env_def,state_component_equality])
       \\ full_simp_tac(srw_ss())[dec_clock_def]
-      \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`regs`]mp_tac)
+      \\ `DRESTRICT s.regs (domain live) ⊑ DRESTRICT regs (domain live)`
+           by (irule SUBMAP_DRESTRICT_MONOTONE \\ simp[])
+      \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live)`]mp_tac)
       \\ match_mp_tac IMP_IMP \\ conj_tac
       \\ TRY (srw_tac[][] \\ res_tac \\ full_simp_tac(srw_ss())[] \\ NO_TAC) \\ strip_tac \\ full_simp_tac(srw_ss())[]
       \\ `ck + s.clock - 1 = ck + (s.clock - 1)` by decide_tac
       \\ qexists_tac `ck` \\ full_simp_tac(srw_ss())[AC ADD_COMM ADD_ASSOC]
       \\ simp[state_component_equality])
-    \\ qmatch_assum_rename_tac `alloc_arg (Call (SOME z) dest handler)`
+    \\ qmatch_assum_rename_tac `alloc_arg (Call (SOME z) dest handler live)`
     \\ PairCases_on `z` \\ full_simp_tac(srw_ss())[] \\ simp [Once comp_def] \\ full_simp_tac(srw_ss())[]
     \\ pairarg_tac \\ full_simp_tac(srw_ss())[]
     \\ Cases_on `find_code dest (s.regs \\ z1) s.code` \\ full_simp_tac(srw_ss())[]
     \\ `s.regs \\ z1 ⊑ regs \\ z1`
+    by (
+      simp[GSYM SUBMAP_DOMSUB_gen]
+      \\ metis_tac[SUBMAP_TRANS,SUBMAP_DOMSUB] )
+    \\ `DRESTRICT s.regs (domain live) ⊑ DRESTRICT regs (domain live)`
+    by (irule SUBMAP_DRESTRICT_MONOTONE \\ simp[])
+    \\ `DRESTRICT s.regs (domain live) \\ z1 ⊑ DRESTRICT regs (domain live) \\ z1`
     by (
       simp[GSYM SUBMAP_DOMSUB_gen]
       \\ metis_tac[SUBMAP_TRANS,SUBMAP_DOMSUB] )
@@ -5751,7 +5789,7 @@ Proof
       \\ TRY pairarg_tac \\ full_simp_tac(srw_ss())[evaluate_def]
       \\ qexists_tac `0` \\ full_simp_tac(srw_ss())[]
       \\ fs[empty_env_def,state_component_equality])
-    \\ Cases_on `evaluate (x,dec_clock (set_var z1 (Loc z2 z3) s))`
+    \\ Cases_on `evaluate (x,dec_clock (set_var z1 (Loc z2 z3) (s with regs := DRESTRICT s.regs (domain live))))`
     \\ Cases_on `q` \\ full_simp_tac(srw_ss())[]
     \\ Cases_on `x'` \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
     \\ TRY (
@@ -5760,7 +5798,7 @@ Proof
       every_case_tac \\ full_simp_tac(srw_ss())[] \\ TRY pairarg_tac
       \\ full_simp_tac(srw_ss())[evaluate_def,dec_clock_def,set_var_def]
       \\ qpat_abbrev_tac`pp = (z1,_)`
-      \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`regs |+ pp`]mp_tac)
+      \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live) |+ pp`]mp_tac)
       \\ match_mp_tac IMP_IMP \\ conj_tac
       \\ TRY (srw_tac[][] \\ res_tac \\ full_simp_tac(srw_ss())[]
         \\ qunabbrev_tac`pp`
@@ -5773,7 +5811,7 @@ Proof
       \\ NO_TAC))
     THEN1
      (Cases_on `w = Loc z2 z3` \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
-      \\ last_x_assum (qspecl_then[`n1`,`m1`,`c`,`regs |+ (z1,Loc z2 z3) `]mp_tac)
+      \\ last_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live) |+ (z1,Loc z2 z3) `]mp_tac)
       \\ impl_tac
       >- (
         imp_res_tac evaluate_consts \\ fs[]
@@ -5817,7 +5855,7 @@ Proof
     \\ Cases_on `handler` \\ full_simp_tac(srw_ss())[]
     \\ full_simp_tac(srw_ss())[evaluate_def,dec_clock_def,set_var_def]
     THEN1
-     (first_x_assum (qspecl_then[`n1`,`m1`,`c`,`regs |+ (z1,Loc z2 z3)`]mp_tac)
+     (first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live) |+ (z1,Loc z2 z3)`]mp_tac)
       \\ impl_tac
       >- (
         imp_res_tac evaluate_consts \\ full_simp_tac(srw_ss())[]
@@ -5834,7 +5872,7 @@ Proof
     \\ pairarg_tac \\ full_simp_tac(srw_ss())[]
     \\ full_simp_tac(srw_ss())[evaluate_def,dec_clock_def,set_var_def]
     \\ Cases_on `w = Loc x'1 x'2` \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
-    \\ last_x_assum (qspecl_then[`n1`,`m1`,`c`,`regs |+ (z1,Loc z2 z3)`]mp_tac)
+    \\ last_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live) |+ (z1,Loc z2 z3)`]mp_tac)
     \\ impl_tac
     >- (
       imp_res_tac evaluate_consts \\ full_simp_tac(srw_ss())[]
@@ -5951,6 +5989,22 @@ Proof
     \\ fs[] \\ rveq \\ fs[]
     \\ match_mp_tac SUBMAP_DRESTRICT_MONOTONE
     \\ simp[])
+  \\ conj_tac (* Malloc *) >- (
+    rpt strip_tac
+    \\ qexists_tac `0` \\ full_simp_tac(srw_ss())[Once comp_def,evaluate_def,get_var_def]
+    \\ gvs [AllCaseEqs(),get_var_def]
+    \\ imp_res_tac FLOOKUP_SUBMAP \\ fs[]
+    \\ pairarg_tac \\ fs[]
+    \\ Cases_on `malloc_ok s.malloc_arena s.mdomain a (w2n sz)` \\ gvs[]
+    \\ simp[state_component_equality]
+    \\ fs[SUBMAP_DEF,FAPPLY_FUPDATE_THM,DRESTRICT_DEF] \\ rw[] \\ res_tac \\ fs[])
+  \\ conj_tac (* Free *) >- (
+    rpt strip_tac
+    \\ qexists_tac `0` \\ full_simp_tac(srw_ss())[Once comp_def,evaluate_def,get_var_def]
+    \\ gvs [AllCaseEqs(),get_var_def]
+    \\ imp_res_tac FLOOKUP_SUBMAP \\ fs[]
+    \\ simp[state_component_equality]
+    \\ match_mp_tac SUBMAP_DRESTRICT_MONOTONE \\ simp[])
   \\ rpt strip_tac
   \\ qexists_tac `0`
   \\ full_simp_tac(srw_ss())[Once comp_def,evaluate_def,get_var_def,set_var_def]
@@ -5993,9 +6047,9 @@ Theorem compile_semantics:
    s.use_stack ∧ s.use_alloc ∧
    s.compile = (λc. compile_rest c o (MAP prog_comp)) /\
    arch_width_bits aw = dimindex (:'a) /\
-   semantics start s <> Fail
+   semantics live start s <> Fail
    ==>
-   semantics start (s with <|
+   semantics live start (s with <|
                       code := fromAList (stack_alloc$compile aw c (toAList s.code));
                       gc_fun := anything;
                       compile := compile_rest;
@@ -6003,7 +6057,7 @@ Theorem compile_semantics:
                       use_store := T;
                       use_stack := T;
                       use_alloc := F |>) =
-   semantics start s
+   semantics live start s
 Proof
   simp[GSYM AND_IMP_INTRO] >> ntac 8 strip_tac >>
   simp[semantics_def] >>
@@ -6172,9 +6226,9 @@ Theorem make_init_semantics:
    LENGTH s.stack * (dimindex (:α) DIV 8) < dimword (:α) ∧
    ALL_DISTINCT (MAP FST code) /\
    arch_width_bits aw = dimindex (:'a) /\
-   semantics start (make_init c (fromAList code) oracle s) <> Fail ==>
-   semantics start (s:('a,'c,'ffi) stackSem$state) =
-   semantics start (make_init c (fromAList code) oracle s)
+   semantics live start (make_init c (fromAList code) oracle s) <> Fail ==>
+   semantics live start (s:('a,'c,'ffi) stackSem$state) =
+   semantics live start (make_init c (fromAList code) oracle s)
 Proof
   srw_tac[][]
   \\ drule_then (drule_at (Pat `arch_width_bits _ = _`))
@@ -6217,10 +6271,10 @@ Theorem next_lab_thm:
       | Seq p1 p2 => MAX (next_lab p1 2) (next_lab p2 2)
       | If _ _ _ p1 p2 => MAX (next_lab p1 2) (next_lab p2 2)
       | Loop p => next_lab p 2
-      | Call NONE _ NONE => 2
-      | Call NONE _ (SOME (_,_,l2)) => MAX (l2 + 2) 2
-      | Call (SOME (p,_,_,l2)) _ NONE => MAX (next_lab p 2) (l2 + 2)
-      | Call (SOME (p,_,_,l2)) _ (SOME (p',_,l3)) =>
+      | Call NONE _ NONE _ => 2
+      | Call NONE _ (SOME (_,_,l2)) _ => MAX (l2 + 2) 2
+      | Call (SOME (p,_,_,l2)) _ NONE _ => MAX (next_lab p 2) (l2 + 2)
+      | Call (SOME (p,_,_,l2)) _ (SOME (p',_,l3)) _ =>
            MAX (MAX (next_lab p 2) (next_lab p' 2)) (MAX l2 l3 + 2)
       | _ => 2
 Proof

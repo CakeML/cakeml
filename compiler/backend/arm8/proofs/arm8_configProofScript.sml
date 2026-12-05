@@ -62,15 +62,12 @@ QED
 Theorem arm8_machine_config_ok:
    is_arm8_machine_config mc ⇒ mc_conf_ok mc
 Proof
-  rw[lab_to_targetProofTheory.mc_conf_ok_def,is_arm8_machine_config_def]
-  >- EVAL_TAC
-  >- simp[arm8_targetProofTheory.arm8_encoder_correct]
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- metis_tac[asmPropsTheory.encoder_correct_def,asmPropsTheory.target_ok_def,arm8_encoder_correct]
+  `enc_ok arm8_target.config`
+    by metis_tac[asmPropsTheory.encoder_correct_def,asmPropsTheory.target_ok_def,
+                 arm8_targetProofTheory.arm8_encoder_correct]
+  \\ rw[lab_to_targetProofTheory.mc_conf_ok_def,is_arm8_machine_config_def,
+        arm8_targetProofTheory.arm8_encoder_correct]
+  \\ EVAL_TAC
 QED
 
 Theorem arm8_init_ok:

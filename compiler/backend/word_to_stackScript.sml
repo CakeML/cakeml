@@ -353,6 +353,15 @@ Definition perf_call_suffix_def:
     ] : stackLang$prog
 End
 
+(* The registers live at a call, return or raise that passes the
+   wordLang variables vs: the registers of those that are not stack
+   variables, and in perf mode the two perf registers. *)
+Definition live_regs_def:
+  live_regs perf (k:num) (vs:num list) : num_set =
+    let rs = FILTER (λr. r < k) (MAP (λv. v DIV 2) vs) in
+      fromAList (MAP (λr. (r,())) (if perf then perf_rsp :: perf_rbp :: rs else rs))
+End
+
 Definition handler_slots_def:
   handler_slots perf = if perf then 5n else 3n
 End
@@ -467,8 +476,10 @@ Definition comp_def:
   (comp conf perf (Inst i) bs kf = (wInst (arch_wordsize conf.ISA) i kf,bs)) /\
   (comp conf perf (Return v1 vs) bs kf =
      let (xs,x) = wReg1 v1 kf in
-       (wStackLoad xs (SeqStackFree (skip_free kf vs) (Return x)),bs)) /\
-  (comp conf perf (Raise v) bs kf = (Call NONE (INL raise_stub_location) NONE,bs)) /\
+       (wStackLoad xs (SeqStackFree (skip_free kf vs)
+          (Return x (live_regs perf (FST kf) vs))),bs)) /\
+  (comp conf perf (Raise v) bs kf =
+     (Call NONE (INL raise_stub_location) NONE (live_regs perf (FST kf) [v]),bs)) /\
   (comp conf perf (OpCurrHeap b dst src) bs kf =
      let (xs,src_r) = wReg1 src kf in
        (wStackLoad xs (wRegWrite1 (\dst_r. OpCurrHeap b dst_r src_r) dst kf),bs)) /\
@@ -511,7 +522,7 @@ Definition comp_def:
      let (q0,dest) = call_dest dest args kf in
      case ret of
      | NONE => (Seq q0 (SeqStackFree (stack_free dest (LENGTH args) kf)
-                 (Call NONE dest NONE)),bs)
+                 (Call NONE dest NONE (live_regs perf (FST kf) args))),bs)
      | SOME (vs, live, ret_code, l1, l2) =>
          let (q1,bs) = wLive (isa_bits conf) live bs kf in
          let (q2,bs) = comp conf perf ret_code bs kf in
@@ -524,7 +535,8 @@ Definition comp_def:
                  (Seq q1
                    (Seq (StackArgs dest (LENGTH args + 1) kf)
                      (Seq pre
-                       (Call (SOME (q3,0,l1,l2)) dest NONE)))),
+                       (Call (SOME (q3,0,l1,l2)) dest NONE
+                          (live_regs perf (FST kf) args))))),
                 bs)
            | SOME (handle_var, handle_code, h1, h2) =>
              let q3 = Seq suf (copy_ret perf T kf vs (PopHandler perf kf q2)) in
@@ -534,7 +546,8 @@ Definition comp_def:
                     (Seq (PushHandler perf h1 h2 kf)
                       (Seq (StackHandlerArgs perf dest (LENGTH args + 1) kf)
                         (Seq pre
-                          (Call (SOME (q3,0,l1,l2)) dest (SOME (q4,h1,h2))))))),
+                          (Call (SOME (q3,0,l1,l2)) dest (SOME (q4,h1,h2))
+                             (live_regs perf (FST kf) args)))))),
                 bs)) /\
   (comp conf perf (Alloc r live) bs kf =
      let (q1,bs) = wLive (isa_bits conf) live bs kf in
@@ -587,12 +600,12 @@ Definition raise_stub_def:
     (Seq (Set Handler k)
     (Seq (StackLoad k 1) (* handler pc *)
     (Seq (StackFree (handler_slots perf))
-         (Raise k)))))))
+         (Raise k (live_regs perf k [2]))))))))
 End
 
 Definition store_consts_stub_def:
   store_consts_stub k =
-    Seq (StoreConsts k (k+1) NONE) (Return 0)
+    Seq (StoreConsts k (k+1) NONE) (Return 0 (store_consts_live (k+1)))
 End
 
 (*stack args are in wordLang vars 0,2,4,...,2*(k-1), 2*k , ...*)

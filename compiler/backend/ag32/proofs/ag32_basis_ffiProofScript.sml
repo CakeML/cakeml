@@ -142,9 +142,9 @@ Overload nxt = ``λmc n ms. FUNPOW mc.target.next n ms``
 
 Definition interference_implemented_def:
   interference_implemented mc ffi_rel md ms0 ⇔
-    ∃next_interfer install_interfer ffi_interfer.
-    (∀n. mc.next_interfer n = next_interfer) ∧
+    ∃install_interfer malloc_interfer ffi_interfer.
     (∀n. mc.install_interfer n = install_interfer) ∧
+    (∀n. mc.malloc_interfer n = malloc_interfer) ∧
     (∀n. mc.ffi_interfer n = ffi_interfer) ∧
     ∀ms k0.
       (ms = FUNPOW mc.target.next k0 ms0) ∧
@@ -156,20 +156,19 @@ Definition interference_implemented_def:
        (∀x. x ∉ mc.prog_addresses ⇒ (mc.target.get_byte (mc.target.next ms) x = mc.target.get_byte ms x)) ∧
        mc.target.state_ok ms
       ⇒
-        ∃k. (next_interfer (mc.target.next ms)
-             = FUNPOW mc.target.next k (mc.target.next ms)) ∧
-            (ffi_rel ms = ffi_rel (mc.target.next ms)) ∧
-            (ffi_rel (mc.target.next ms) =
-             ffi_rel (FUNPOW mc.target.next k (mc.target.next ms))) ∧
-            (∀x. x ∉ md ∨ x ∈ mc.prog_addresses DIFF set mc.ffi_entry_pcs ⇒
-                  (mc.target.get_byte (FUNPOW mc.target.next k (mc.target.next ms)) x =
-                   mc.target.get_byte (mc.target.next ms) x))) ∧
+        ffi_rel ms = ffi_rel (mc.target.next ms)) ∧
       ((mc.target.get_pc ms = mc.install_pc) ⇒
         ∀bytes.
           read_ffi_bytearray mc mc.ptr_reg mc.len_reg ms = SOME bytes ⇒
           ∃k. (install_interfer (bytes,ms) = FUNPOW mc.target.next k ms) ∧
               (ffi_rel ms =
                ffi_rel (FUNPOW mc.target.next k ms)) ∧
+              (∀x. x ∉ md ∨ x ∈ mc.prog_addresses ⇒
+                (mc.target.get_byte (FUNPOW mc.target.next k ms) x =
+                 mc.target.get_byte ms x))) ∧
+      ((mc.target.get_pc ms = mc.malloc_pc) ⇒
+          ∃k. (malloc_interfer (0w,ms) = FUNPOW mc.target.next k ms) ∧
+              (ffi_rel ms = ffi_rel (FUNPOW mc.target.next k ms)) ∧
               (∀x. x ∉ md ∨ x ∈ mc.prog_addresses ⇒
                 (mc.target.get_byte (FUNPOW mc.target.next k ms) x =
                  mc.target.get_byte ms x))) ∧
@@ -192,10 +191,63 @@ Definition interference_implemented_def:
                mc.target.get_byte ms x))
 End
 
+Theorem malloc_ok_EMPTY_arena[local]:
+  ¬malloc_ok ∅ d a n
+Proof
+  rw[mallocSemTheory.malloc_ok_def, mallocSemTheory.malloc_span_def,
+     SUBSET_DEF, PULL_EXISTS]
+  \\ simp[EXTENSION]
+  \\ Cases_on `n = 0` \\ simp[]
+  \\ `0 * (dimindex (:'a) DIV 8) < n` by simp[]
+  \\ metis_tac[]
+QED
+
+Theorem mem_addresses_EMPTY_state[local]:
+  mc.malloc_state = ∅ ⇒ mem_addresses mc = mc.prog_addresses
+Proof
+  strip_tac
+  \\ gvs[targetSemTheory.mem_addresses_def, mallocSemTheory.malloc_bytes_def]
+  \\ simp[EXTENSION]
+QED
+
+Theorem mem_addresses_ag32_machine_config[simp,local]:
+  mem_addresses (ag32_machine_config a b c) =
+  (ag32_machine_config a b c).prog_addresses
+Proof
+  irule mem_addresses_EMPTY_state \\ simp[ag32_machine_config_def]
+QED
+
+Theorem read_ffi_bytearray_interfer_upd[simp,local]:
+  read_ffi_bytearray (mc with install_interfer := f1) a l ms =
+    read_ffi_bytearray mc a l ms ∧
+  read_ffi_bytearray (mc with malloc_interfer := f2) a l ms =
+    read_ffi_bytearray mc a l ms ∧
+  read_ffi_bytearray (mc with ffi_interfer := f3) a l ms =
+    read_ffi_bytearray mc a l ms ∧
+  read_ffi_bytearrays (mc with install_interfer := f1) ms =
+    read_ffi_bytearrays mc ms ∧
+  read_ffi_bytearrays (mc with malloc_interfer := f2) ms =
+    read_ffi_bytearrays mc ms ∧
+  read_ffi_bytearrays (mc with ffi_interfer := f3) ms =
+    read_ffi_bytearrays mc ms
+Proof
+  simp[targetSemTheory.read_ffi_bytearrays_def,
+       targetSemTheory.read_ffi_bytearray_def,
+       targetSemTheory.mem_addresses_def]
+QED
+
+Theorem not_Sh_Ext[local]:
+  (∀s. x ≠ SharedMem s) ⇔ (∃s. x = ExtCall s)
+Proof
+  Cases_on ‘x’ \\ gvs[]
+QED
+
 Theorem evaluate_Halt_FUNPOW_next:
    ∀mc (ffi:'ffi ffi_state) k ms t ms' ffi'.
   interference_implemented mc ffi_rel md ms ∧ ffi_rel ms ffi ∧
+  mc.malloc_arena = ∅ ∧ mc.malloc_state = ∅ ∧
   ¬ MEM mc.install_pc mc.ffi_entry_pcs ∧
+  ¬ MEM mc.malloc_pc mc.ffi_entry_pcs ∧
   EVERY (λx. ∃s. x = ExtCall s) mc.ffi_names ∧
   LENGTH mc.ffi_entry_pcs ≤ LENGTH mc.ffi_names ∧
    (evaluate mc ffi k ms = (Halt t, ms', ffi')) ⇒
@@ -213,8 +265,9 @@ Proof
   \\ strip_tac
   \\ pop_assum mp_tac
   \\ simp[Once targetSemTheory.evaluate_def]
-  \\ fs[CaseEq"bool",CaseEq"option",targetSemTheory.apply_oracle_def,shift_seq_def]
-  \\ strip_tac \\ fs[GSYM lab_to_targetProofTheory.not_Sh_Ext] \\ rw[]
+  \\ fs[CaseEq"bool",CaseEq"option",targetSemTheory.apply_oracle_def,shift_seq_def,
+        mem_addresses_EMPTY_state,malloc_ok_EMPTY_arena]
+  \\ strip_tac \\ fs[GSYM not_Sh_Ext] \\ rw[]
   \\ TRY (qexists_tac`0` \\ simp[] \\ NO_TAC)
    >- (
     last_x_assum mp_tac
@@ -223,28 +276,12 @@ Proof
       fs[interference_implemented_def]
       \\ conj_tac >- (
         qx_gen_tac`k0`
-        \\ strip_tac
-        \\ first_assum(qspec_then`0`mp_tac)
-        \\ impl_tac >- fs[]
-        \\ disch_then(mp_tac o CONJUNCT1)
-        \\ impl_tac >- fs[]
-        \\ disch_then(qx_choose_then`k1`strip_assume_tac)
-        \\ fs[GSYM FUNPOW_ADD]
-        \\ first_x_assum(qspec_then`SUC(k0+k1)`mp_tac)
-        \\ simp[FUNPOW] \\ strip_tac
-        \\ rw[] \\ fs[ADD1,FUNPOW_ADD]
-        \\ metis_tac[])
+        \\ first_x_assum(qspec_then`SUC k0`mp_tac)
+        \\ rewrite_tac[FUNPOW])
       \\ first_x_assum(qspec_then`0`mp_tac)
-      \\ simp[] \\ rw[] \\ fs[]
-      \\ metis_tac[])
+      \\ simp[] \\ strip_tac \\ fs[])
     \\ disch_then(qx_choose_then`k1`strip_assume_tac)
-    \\ fs[interference_implemented_def]
-    \\ first_x_assum(qspec_then`0`mp_tac)
-    \\ impl_tac >- fs[]
-    \\ simp[]
-    \\ disch_then(qx_choose_then`k2`strip_assume_tac o CONJUNCT1)
-    \\ fs[GSYM FUNPOW_ADD]
-    \\ qexists_tac`k1+k2+1` \\ rw[FUNPOW_ADD])
+    \\ qexists_tac`SUC k1` \\ simp[FUNPOW])
   >- (
     last_x_assum mp_tac
     \\ impl_tac
@@ -262,7 +299,7 @@ Proof
         \\ fs[GSYM FUNPOW_ADD] \\ rw[]
         \\ first_x_assum(qspec_then`k0+k1`mp_tac)
         \\ simp[]
-        \\ disch_then (first_assum o mp_then Any mp_tac)
+        \\ disch_then (first_assum o mp_then Any mp_tac o CONJUNCT2)
         \\ disch_then match_mp_tac \\ rw[]
         \\ fs[targetSemTheory.read_ffi_bytearrays_def,
               targetSemTheory.read_ffi_bytearray_def])
@@ -275,7 +312,39 @@ Proof
     \\ fs[interference_implemented_def]
     \\ first_x_assum(qspec_then`0`mp_tac)
     \\ simp[]
-    \\ disch_then(qx_choose_then`k2`strip_assume_tac)
+    \\ disch_then(qx_choose_then`k2`strip_assume_tac o CONJUNCT1)
+    \\ fs[GSYM FUNPOW_ADD]
+    \\ qexists_tac`k1+k2` \\ rw[])
+  >- (
+    last_x_assum mp_tac
+    \\ impl_tac
+    >- (
+      conj_tac >- (
+        fs[interference_implemented_def,
+           targetSemTheory.read_ffi_bytearrays_def,
+           targetSemTheory.read_ffi_bytearray_def,
+           targetSemTheory.mem_addresses_def]
+        \\ qx_gen_tac`k0`
+        \\ first_assum(qspec_then`0`mp_tac)
+        \\ impl_tac >- fs[]
+        \\ disch_then(mp_tac o CONJUNCT1 o CONJUNCT2 o CONJUNCT2)
+        \\ impl_tac >- fs[]
+        \\ disch_then(qx_choose_then`k1`strip_assume_tac)
+        \\ fs[GSYM FUNPOW_ADD] \\ rw[]
+        \\ first_x_assum(qspec_then`k0+k1`mp_tac)
+        \\ simp[]
+        \\ disch_then (first_assum o mp_then Any mp_tac o CONJUNCT2)
+        \\ disch_then match_mp_tac \\ rw[])
+      \\ fs[interference_implemented_def]
+      \\ first_x_assum(qspec_then`0`mp_tac)
+      \\ simp[]
+      \\ fs[GSYM FUNPOW_ADD]
+      \\ metis_tac[])
+    \\ disch_then(qx_choose_then`k1`strip_assume_tac)
+    \\ fs[interference_implemented_def]
+    \\ first_x_assum(qspec_then`0`mp_tac)
+    \\ simp[]
+    \\ disch_then(qx_choose_then`k2`strip_assume_tac o CONJUNCT1)
     \\ fs[GSYM FUNPOW_ADD]
     \\ qexists_tac`k1+k2` \\ rw[])
   >> (
@@ -296,7 +365,7 @@ Proof
         \\ qx_gen_tac`k0`
         \\ first_assum(qspec_then`0`mp_tac)
         \\ impl_tac >- fs[]
-        \\ disch_then(mp_tac o CONJUNCT2 o CONJUNCT2)
+        \\ disch_then(mp_tac o CONJUNCT2 o CONJUNCT2 o CONJUNCT2)
         \\ simp_tac(srw_ss())[]
         \\ disch_then (first_assum o mp_then Any mp_tac)
         \\ disch_then (first_assum o mp_then Any mp_tac)
@@ -313,7 +382,8 @@ Proof
           \\ first_x_assum irule
           \\ rw[]
           \\ fs[targetSemTheory.read_ffi_bytearrays_def]
-          \\ imp_res_tac targetPropsTheory.read_ffi_bytearray_IMP_SUBSET_prog_addresses
+          \\ imp_res_tac targetPropsTheory.read_ffi_bytearray_IMP_SUBSET_mem_addresses
+          \\ imp_res_tac mem_addresses_EMPTY_state
           \\ fs[SUBSET_DEF]
           \\ metis_tac[] )
         \\ rw[]
@@ -341,14 +411,17 @@ Proof
     \\ qexists_tac`k1+k2` \\ rw[]
     \\ first_x_assum match_mp_tac \\ fs []
     \\ fs [targetSemTheory.read_ffi_bytearrays_def]
-    \\ imp_res_tac targetPropsTheory.read_ffi_bytearray_IMP_SUBSET_prog_addresses
+    \\ imp_res_tac targetPropsTheory.read_ffi_bytearray_IMP_SUBSET_mem_addresses
+    \\ imp_res_tac mem_addresses_EMPTY_state
     \\ fs [SUBSET_DEF] \\ metis_tac [])
 QED
 
 Theorem machine_sem_Terminate_FUNPOW_next:
    interference_implemented mc ffi_rel md ms ∧
    (ffi_rel ms st) ∧
+   mc.malloc_arena = ∅ ∧ mc.malloc_state = ∅ ∧
    ¬ MEM mc.install_pc mc.ffi_entry_pcs ∧
+   ¬ MEM mc.malloc_pc mc.ffi_entry_pcs ∧
    EVERY (λx. ∃s. x = ExtCall s) mc.ffi_names ∧
    LENGTH mc.ffi_entry_pcs ≤ LENGTH mc.ffi_names ∧
    machine_sem mc (st:'ffi ffi_state) ms (Terminate t io_events) ⇒
@@ -6319,7 +6392,13 @@ Proof
     \\ conj_tac >- ( EVAL_TAC \\ simp[] \\ fs[FFI_codes_def, word_lo_n2w, word_ls_n2w])
     \\ conj_tac >- (EVAL_TAC \\fs[])
     \\ conj_tac >- (EVAL_TAC \\fs[])
+    \\ conj_tac >- ( EVAL_TAC \\ simp[] \\ fs[FFI_codes_def, word_lo_n2w, word_ls_n2w])
+    \\ conj_tac >- ( EVAL_TAC \\ simp[] \\ fs[FFI_codes_def, word_lo_n2w, word_ls_n2w])
+    \\ conj_tac >- (EVAL_TAC \\fs[])
+    \\ conj_tac >- (EVAL_TAC \\fs[])
     \\ simp[lab_to_targetTheory.ffi_offset_def]
+    \\ conj_tac >- (EVAL_TAC \\ fs[FFI_codes_def])
+    \\ conj_tac >- (EVAL_TAC \\ fs[FFI_codes_def])
     \\ conj_tac >- (EVAL_TAC \\ fs[FFI_codes_def])
     \\ conj_tac >- (EVAL_TAC \\ fs[FFI_codes_def])
     \\ conj_tac >- fs[Once WORD_AND_COMM]
@@ -6345,10 +6424,6 @@ Proof
     \\ qpat_x_assum`(_ && 3w) = _`mp_tac \\ fs[]
     \\ simp[ag32_init_asm_state_def] )
   \\ conj_tac >- (
-    rw[asmPropsTheory.interference_ok_def]
-    \\ simp[EVAL``(ag32_machine_config _ _ _).target``]
-    \\ simp[EVAL``(ag32_machine_config _ _ _).next_interfer``] )
-  \\ conj_tac >- (
     simp[targetSemTheory.ffi_interfer_ok_def]
     \\ simp[ag32_machine_config_def]
     \\ simp[lab_to_targetTheory.ffi_offset_def,heap_size_def]
@@ -6357,6 +6432,10 @@ Proof
     \\ simp[LENGTH_ag32_ffi_code]
     \\ rpt gen_tac
     \\ strip_tac
+    \\ `malloc_bytes mst = ∅` by fs[mallocSemTheory.malloc_bytes_def, EXTENSION]
+    \\ fs[targetSemTheory.read_ffi_bytearrays_def,
+          targetSemTheory.read_ffi_bytearray_def,
+          targetSemTheory.mem_addresses_def]
     \\ drule lab_to_targetProofTheory.mmio_pcs_min_index_is_SOME
     \\ strip_tac
     \\ reverse (Cases_on ‘index < i’) \\ fs[NOT_LESS]
@@ -6469,6 +6548,29 @@ Proof
     \\ fs[ag32_targetTheory.ag32_ok_def]
     \\ fs[ag32_targetTheory.ag32_config_def]
     \\ simp[APPLY_UPDATE_THM, asm_write_bytearray_def] )
+  \\ conj_tac >- (
+    rw[targetSemTheory.malloc_interfer_ok_def, ag32_machine_config_def,
+       lab_to_targetTheory.ffi_offset_def, ag32_malloc_interfer_def,
+       malloc_ok_EMPTY_arena, heap_size_def, EVAL``ag32_target.config``]
+    \\ fs[asmPropsTheory.target_state_rel_def]
+    \\ fs[ag32_targetTheory.ag32_target_def]
+    \\ fs[ag32_targetTheory.ag32_ok_def]
+    \\ fs[ag32_targetTheory.ag32_config_def]
+    \\ simp[APPLY_UPDATE_THM])
+  \\ conj_tac >- (
+    rw[targetSemTheory.free_interfer_ok_def, ag32_machine_config_def,
+       lab_to_targetTheory.ffi_offset_def, ag32_free_interfer_def,
+       heap_size_def, EVAL``ag32_target.config``]
+    \\ fs[asmPropsTheory.target_state_rel_def]
+    \\ fs[ag32_targetTheory.ag32_target_def]
+    \\ fs[ag32_targetTheory.ag32_ok_def]
+    \\ fs[ag32_targetTheory.ag32_config_def]
+    \\ simp[APPLY_UPDATE_THM]
+    \\ qpat_x_assum `_ ∪ malloc_bytes mst = _` (assume_tac o GSYM)
+    \\ gvs[mallocSemTheory.malloc_bytes_def, mallocSemTheory.IN_malloc_domain]
+    \\ metis_tac[])
+  \\ conj_tac >- simp[ag32_machine_config_def]
+  \\ conj_tac >- simp[ag32_machine_config_def]
   \\ conj_asm1_tac >- (
     simp[targetSemTheory.code_loaded_def]
     \\ fs[asmPropsTheory.target_state_rel_def]
@@ -6756,7 +6858,7 @@ Proof
   qpat_x_assum ‘_ ≤ LENGTH _’ $ assume_tac o SIMP_RULE std_ss [LESS_OR_EQ]>>
   fs[]>- (first_x_assum $ qspec_then ‘i’ assume_tac>>gvs[EL_MAP])>>
   irule LESS_EQ_LESS_TRANS>>
-  qexists_tac ‘LENGTH code + ffi_offset * (LENGTH FFI_codes + 3)’>>fs[]>>
+  qexists_tac ‘LENGTH code + ffi_offset * (LENGTH FFI_codes + 5)’>>fs[]>>
   fs[code_start_offset_def,memory_size_def,FFI_codes_def]
 QED
 
@@ -6950,7 +7052,7 @@ fun ffi_tac
   \\ fs[word_ls_n2w, word_lo_n2w] \\ rfs[];
 
 Theorem init_memory_install_0[local]:
-   (pc = n2w (ffi_jumps_offset + (LENGTH f + 0) * ffi_offset)) ∧
+   (pc = n2w (ffi_jumps_offset + (LENGTH f + 2) * ffi_offset)) ∧
    LENGTH f ≤ LENGTH FFI_codes ∧
    SUM (MAP strlen cl) + LENGTH cl ≤ cline_size ∧ LENGTH inp ≤ stdin_size
    ⇒
@@ -6963,7 +7065,7 @@ Proof
 QED
 
 Theorem init_memory_install_1[local]:
-   (pc = n2w (ffi_jumps_offset + (LENGTH f + 0) * ffi_offset)) ∧
+   (pc = n2w (ffi_jumps_offset + (LENGTH f + 2) * ffi_offset)) ∧
    LENGTH f ≤ LENGTH FFI_codes ∧
    SUM (MAP strlen cl) + LENGTH cl ≤ cline_size ∧ LENGTH inp ≤ stdin_size
    ⇒
@@ -7092,6 +7194,135 @@ Proof
   \\ rw[] \\ rw[]
 QED
 
+Theorem init_memory_malloc_0[local]:
+   (pc = n2w (ffi_jumps_offset + (LENGTH f + 1) * ffi_offset)) ∧
+   LENGTH f ≤ LENGTH FFI_codes ∧
+   SUM (MAP strlen cl) + LENGTH cl ≤ cline_size ∧ LENGTH inp ≤ stdin_size
+   ⇒
+   get_mem_word (init_memory c d f (cl,inp)) pc =
+   Encode (Normal (fSnd,1w,Imm 0w,Imm 0w))
+Proof
+  strip_tac
+  \\ mp_tac (Q.INST [`k` |-> `0`] (SPEC_ALL init_memory_malloc))
+  \\ simp[malloc_jump_ag32_code_def]
+QED
+
+Theorem init_memory_malloc_1[local]:
+   (pc = n2w (ffi_jumps_offset + (LENGTH f + 1) * ffi_offset)) ∧
+   LENGTH f ≤ LENGTH FFI_codes ∧
+   SUM (MAP strlen cl) + LENGTH cl ≤ cline_size ∧ LENGTH inp ≤ stdin_size
+   ⇒
+   get_mem_word (init_memory c d f (cl,inp)) (pc + 4w) =
+   Encode (Jump (fSnd,0w,Reg 0w))
+Proof
+  strip_tac
+  \\ mp_tac (Q.INST [`k` |-> `1`] (SPEC_ALL init_memory_malloc))
+  \\ simp[malloc_jump_ag32_code_def]
+QED
+
+Theorem get_mem_word_malloc_stub[local]:
+   (∀x. x ∉ ag32_ffi_mem_domain ∧
+        x ∉ (ag32_machine_config ffi_names (LENGTH code)
+               (LENGTH data)).prog_addresses ⇒
+        s.MEM x = ms.MEM x) ∧
+   (∀x. x ∉ ag32_startup_addresses ⇒ ms.MEM x = ms0.MEM x) ∧
+   is_ag32_init_state (init_memory code data ffi_names (cl,inp)) ms0 ∧
+   4 * LENGTH data + (LENGTH code + code_start_offset (LENGTH ffi_names)) <
+     memory_size ∧
+   LENGTH ffi_names ≤ LENGTH FFI_codes ∧
+   SUM (MAP strlen cl) + LENGTH cl ≤ cline_size ∧ LENGTH inp ≤ stdin_size
+   ⇒
+   get_mem_word s.MEM
+     (ag32_machine_config ffi_names (LENGTH code) (LENGTH data)).malloc_pc =
+     Encode (Normal (fSnd,1w,Imm 0w,Imm 0w)) ∧
+   get_mem_word s.MEM
+     ((ag32_machine_config ffi_names (LENGTH code)
+         (LENGTH data)).malloc_pc + 4w) =
+     Encode (Jump (fSnd,0w,Reg 0w))
+Proof
+  strip_tac
+  \\ qmatch_goalsub_abbrev_tac`get_mem_word _ pc`
+  \\ `∀j. j < 8 ⇒
+        s.MEM (pc + n2w j) =
+        init_memory code data ffi_names (cl,inp) (pc + n2w j)`
+  by (
+    rpt strip_tac
+    \\ qpat_assum`∀x. _ ∉ ag32_ffi_mem_domain ∧ _ ⇒ _`
+         (qspec_then`pc + n2w j`mp_tac)
+    \\ impl_tac >- (
+      simp[Abbr`pc`]
+      \\ qpat_x_assum`_ < memory_size`mp_tac \\ EVAL_TAC
+      \\ fs[FFI_codes_def, word_ls_n2w, word_lo_n2w, word_add_n2w])
+    \\ qpat_assum`∀x. _ ∉ ag32_startup_addresses ⇒ _`
+         (qspec_then`pc + n2w j`mp_tac)
+    \\ impl_tac >- (
+      simp[Abbr`pc`]
+      \\ qpat_x_assum`_ < memory_size`mp_tac \\ EVAL_TAC
+      \\ fs[FFI_codes_def, word_ls_n2w, word_lo_n2w, word_add_n2w])
+    \\ fs[is_ag32_init_state_def])
+  \\ `get_mem_word s.MEM pc =
+      get_mem_word (init_memory code data ffi_names (cl,inp)) pc`
+  by (
+    irule get_mem_word_change_mem
+    \\ rw[] \\ first_x_assum irule \\ simp[])
+  \\ `get_mem_word s.MEM (pc + 4w) =
+      get_mem_word (init_memory code data ffi_names (cl,inp)) (pc + 4w)`
+  by (irule get_mem_word_change_mem_4 \\ first_assum ACCEPT_TAC)
+  \\ ntac 2 (pop_assum (rewrite_tac o single))
+  \\ DEP_REWRITE_TAC[init_memory_malloc_0, init_memory_malloc_1]
+  \\ simp[Abbr`pc`] \\ EVAL_TAC \\ simp[]
+QED
+
+(* the malloc stub sets ptr_reg to 0w (malloc always fails) and then returns
+   through the link register *)
+Theorem malloc_jump_ag32_code_thm:
+   aligned 2 s.PC ∧
+   get_mem_word s.MEM s.PC = Encode (Normal (fSnd,1w,Imm 0w,Imm 0w)) ∧
+   get_mem_word s.MEM (s.PC + 4w) = Encode (Jump (fSnd,0w,Reg 0w))
+   ⇒
+   FUNPOW Next 2 s =
+     s with <| PC := s.R 0w ; R := s.R⦇ 0w ↦ s.PC + 8w ; 1w ↦ 0w ⦈ |>
+Proof
+  strip_tac
+  \\ rewrite_tac[DECIDE``2n = SUC 1``, FUNPOW_SUC, FUNPOW_1]
+  \\ `Next s = s with <| PC := s.PC + 4w ; R := s.R⦇ 1w ↦ 0w ⦈ |>`
+  by (
+    simp[ag32Theory.Next_def]
+    \\ qmatch_goalsub_abbrev_tac`v + 2w`
+    \\ `v = s.PC` by (
+      simp[Abbr`v`]
+      \\ qpat_x_assum`aligned 2 s.PC`mp_tac
+      \\ simp[alignmentTheory.aligned_extract]
+      \\ blastLib.BBLAST_TAC )
+    \\ qpat_x_assum`Abbrev(v = _)`kall_tac
+    \\ pop_assum SUBST_ALL_TAC
+    \\ qpat_x_assum`get_mem_word s.MEM s.PC = _`mp_tac
+    \\ simp[get_mem_word_def]
+    \\ disch_then (rewrite_tac o single)
+    \\ simp[ag32_targetProofTheory.Decode_Encode]
+    \\ simp[ag32Theory.Run_def, ag32Theory.dfn'Normal_def, ag32Theory.norm_def,
+            ag32Theory.ALU_def, ag32Theory.ri2word_def, ag32Theory.incPC_def] )
+  \\ pop_assum (rewrite_tac o single)
+  \\ simp[ag32Theory.Next_def]
+  \\ qmatch_goalsub_abbrev_tac`v + 2w`
+  \\ `v = s.PC + 4w` by (
+    simp[Abbr`v`]
+    \\ qpat_x_assum`aligned 2 s.PC`mp_tac
+    \\ simp[alignmentTheory.aligned_extract]
+    \\ blastLib.BBLAST_TAC )
+  \\ qpat_x_assum`Abbrev(v = _)`kall_tac
+  \\ pop_assum SUBST_ALL_TAC
+  \\ qpat_x_assum`get_mem_word s.MEM (s.PC + 4w) = _`mp_tac
+  \\ simp[get_mem_word_def]
+  \\ disch_then (rewrite_tac o single)
+  \\ simp[ag32_targetProofTheory.Decode_Encode]
+  \\ simp[ag32Theory.Run_def, ag32Theory.dfn'Jump_def, ag32Theory.ALU_def,
+          ag32Theory.ri2word_def, APPLY_UPDATE_THM]
+  \\ simp[ag32Theory.ag32_state_component_equality, FUN_EQ_THM,
+          APPLY_UPDATE_THM]
+  \\ rw[] \\ rw[]
+QED
+
 Theorem ag32_interference_implemented:
    SUM (MAP strlen cl) + LENGTH cl ≤ cline_size ∧
    LENGTH inp ≤ stdin_size ∧
@@ -7123,7 +7354,6 @@ Proof
   >- (
     qmatch_goalsub_abbrev_tac`_ ∧ encoded_bytes_in_mem _ pc m md ∧ _ ⇒ _`
     \\ strip_tac
-    \\ qexists_tac`0`
     \\ simp[]
     \\ simp[ag32_ffi_rel_def, FUN_EQ_THM]
     \\ qmatch_goalsub_abbrev_tac`ms1.io_events`
@@ -7285,6 +7515,40 @@ Proof
         \\ simp[]
         \\ metis_tac[] )
       \\ mp_tac (Q.INST [`s` |-> `FUNPOW Next k0 ms`] install_jump_ag32_code_thm)
+      \\ qpat_assum`_.PC = pc`(rewrite_tac o single)
+      \\ simp[]
+      \\ disch_then (rewrite_tac o single)
+      \\ simp[Abbr`pc`, ag32_machine_config_def, word_add_n2w])
+    \\ pop_assum(SUBST_ALL_TAC o SYM)
+    \\ conj_tac >- simp[ag32_ffi_rel_def,FUN_EQ_THM]
+    \\ simp[] )
+  \\ conj_tac
+  >- (
+    rpt strip_tac
+    \\ qexists_tac`2`
+    \\ simp[ag32_malloc_interfer_def]
+    \\ conj_asm1_tac
+    >- (
+      qmatch_asmsub_abbrev_tac`_.PC = pc`
+      \\ `aligned 2 pc`
+      by (
+        simp[Abbr`pc`, ag32_machine_config_def, GSYM word_add_n2w]
+        \\ (alignmentTheory.aligned_add_sub_cor
+            |> SPEC_ALL |> UNDISCH |> CONJUNCT1 |> DISCH_ALL
+            |> irule)
+        \\ conj_tac >- EVAL_TAC
+        \\ simp[GSYM addressTheory.ALIGNED_eq_aligned, addressTheory.ALIGNED_n2w]
+        \\ EVAL_TAC \\ simp[] )
+      \\ `get_mem_word (FUNPOW Next k0 ms).MEM pc =
+            Encode (Normal (fSnd,1w,Imm 0w,Imm 0w)) ∧
+          get_mem_word (FUNPOW Next k0 ms).MEM (pc + 4w) =
+            Encode (Jump (fSnd,0w,Reg 0w))`
+      by (
+        simp[Abbr`pc`]
+        \\ irule get_mem_word_malloc_stub
+        \\ simp[]
+        \\ metis_tac[] )
+      \\ mp_tac (Q.INST [`s` |-> `FUNPOW Next k0 ms`] malloc_jump_ag32_code_thm)
       \\ qpat_assum`_.PC = pc`(rewrite_tac o single)
       \\ simp[]
       \\ disch_then (rewrite_tac o single)
@@ -7851,17 +8115,15 @@ Proof
     \\ fs[Q.ISPEC`λx. 1n`SUM_MAP_K |> SIMP_RULE(srw_ss())[]]
     \\ EVAL_TAC)>>
    fs[ag32_machine_config_def,Abbr ‘mc’,EVERY_MAP, MEM_GENLIST]>>
-   strip_tac>>
-   Cases_on ‘i < LENGTH ffi_names’>>fs[]>>
-   qmatch_goalsub_abbrev_tac ‘LH ≠ RH’>>
-   ‘ffi_jumps_offset + ffi_offset * LENGTH ffi_names < dimword (:32)’ by
+   ‘ffi_jumps_offset + ffi_offset * (LENGTH ffi_names + 1) < dimword (:32) ∧
+    ffi_jumps_offset + ffi_offset * (LENGTH ffi_names + 2) < dimword (:32)’ by
      (fs[memory_size_def,code_start_offset_def]>>EVAL_TAC)>>
+   rw[]>>
+   Cases_on ‘i < LENGTH ffi_names’>>fs[]>>
    ‘ffi_jumps_offset + i * ffi_offset < ffi_jumps_offset + ffi_offset * LENGTH ffi_names’ by
      (rewrite_tac[Once MULT_COMM]>>
       fs[lab_to_targetTheory.ffi_offset_def])>>
-   ‘LH = ffi_jumps_offset + ffi_offset * LENGTH ffi_names’ by fs[Abbr ‘LH’, LESS_MOD]>>
-   ‘RH = ffi_jumps_offset + i * ffi_offset’ by fs[Abbr ‘RH’, LESS_MOD]>>
-  fs[])
+  fs[LESS_MOD, lab_to_targetTheory.ffi_offset_def])
   \\ strip_tac
   \\ first_assum(mp_then Any mp_tac (GEN_ALL ag32_halted))
   \\ simp[]

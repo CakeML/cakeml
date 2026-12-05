@@ -1,5 +1,5 @@
 all: $(DEFAULT_TARGETS) README.md exercises
-.PHONY: all
+.PHONY: all exercises
 
 sinclude $(CAKEMLDIR)/developers/readme.mk
 

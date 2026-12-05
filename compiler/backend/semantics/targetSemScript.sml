@@ -5,7 +5,7 @@
 *)
 Theory targetSem
 Ancestors
-  lab_to_target wordSem evaluateProps asmProps
+  lab_to_target wordSem evaluateProps asmProps mallocSem
 Libs
   preamble
 
@@ -29,14 +29,23 @@ Datatype:
     (* major interference by FFI calls *)
     ; ffi_interfer : num -> num # word8 list # 'b -> 'b
     ; callee_saved_regs : num list
-    (* minor interference during execution *)
-    ; next_interfer : num -> 'b -> 'b
     (* program exits successfully at halt_pc *)
     ; halt_pc : 'a word
     (* entry point for calling install (code memcpy) *)
     ; install_pc : 'a word
     (* major interference by calling install *)
     ; install_interfer : num -> word8 list # 'b -> 'b
+    (* entry points for calling malloc and free *)
+    ; malloc_pc : 'a word
+    ; free_pc : 'a word
+    (* address and contents of the next Malloc, the allocated spans,
+       and the arena that Malloc allocates in *)
+    ; malloc_oracle : num -> 'a word # ('a word -> 'a word)
+    ; malloc_state : ('a word # num) set
+    ; malloc_arena : 'a word set
+    (* major interference by calling malloc (given its result) and free *)
+    ; malloc_interfer : num -> 'a word # 'b -> 'b
+    ; free_interfer : num -> 'b -> 'b
     (* target next-state function etc. *)
     ; target : ('a,'b,'c) target
     (* ffi_index -> byte_size, address, register to be updated/ stored, new pc value *)
@@ -47,6 +56,11 @@ End
 Definition apply_oracle_def:
   apply_oracle oracle x =
     (oracle (0:num) x, shift_seq 1 oracle)
+End
+
+(* The bytes the program may access: its own and the allocated ones. *)
+Definition mem_addresses_def:
+  mem_addresses mc = mc.prog_addresses ∪ malloc_bytes mc.malloc_state
 End
 
 Definition encoded_bytes_in_mem_def:
@@ -62,7 +76,7 @@ Definition read_ffi_bytearray_def:
     read_bytearray (mc.target.get_reg ms ptr_reg)
       (w2n (mc.target.get_reg ms len_reg))
       (λa.
-        if a ∈ mc.prog_addresses then
+        if a ∈ mem_addresses mc then
           SOME (mc.target.get_byte ms a)
         else NONE)
 End
@@ -119,19 +133,17 @@ Definition evaluate_def:
   evaluate (mc:('b,'a,'c) machine_config) (ffi:'ffi ffi_state) k (ms:'a) =
     if k = 0 then (TimeOut,ms,ffi)
     else
-      if (mc.target.get_pc ms) IN (mc.prog_addresses DIFF (set mc.ffi_entry_pcs)) then
+      if (mc.target.get_pc ms) IN (mem_addresses mc DIFF (set mc.ffi_entry_pcs)) then
         if encoded_bytes_in_mem
             mc.target.config (mc.target.get_pc ms)
-            (mc.target.get_byte ms) mc.prog_addresses then
+            (mc.target.get_byte ms) (mem_addresses mc) then
           let ms1 = mc.target.next ms in
-          let (ms2,new_oracle) = apply_oracle mc.next_interfer ms1 in
-          let mc = mc with next_interfer := new_oracle in
-            if EVERY mc.target.state_ok [ms;ms1;ms2] ∧
-               (∀x. x ∉ mc.prog_addresses ⇒
+            if EVERY mc.target.state_ok [ms;ms1] ∧
+               (∀x. x ∉ mem_addresses mc ⇒
                    mc.target.get_byte ms1 x =
                    mc.target.get_byte ms x)
             then
-              evaluate mc ffi (k - 1) ms2
+              evaluate mc ffi (k - 1) ms1
             else
               (Error,ms,ffi)
         else (Error,ms,ffi)
@@ -146,6 +158,28 @@ Definition evaluate_def:
             let mc = mc with install_interfer := new_oracle in
               evaluate mc ffi (k - 1:num) ms1
           | _ => (Error,ms,ffi))
+      else if mc.target.get_pc ms = mc.malloc_pc then
+        (let sz = w2n (mc.target.get_reg ms mc.ptr_reg) in
+         let a = FST (mc.malloc_oracle 0) in
+         let ok = malloc_ok mc.malloc_arena (malloc_domain mc.malloc_state) a sz in
+         let (ms1,new_oracle) =
+           apply_oracle mc.malloc_interfer ((if ok then a else 0w),ms) in
+         let mc = mc with <|
+                    malloc_interfer := new_oracle ;
+                    malloc_oracle := shift_seq 1 mc.malloc_oracle ;
+                    malloc_state := if ok then (a,sz) INSERT mc.malloc_state
+                                    else mc.malloc_state |> in
+           evaluate mc ffi (k - 1:num) ms1)
+      else if mc.target.get_pc ms = mc.free_pc then
+        (let a = mc.target.get_reg ms mc.ptr_reg in
+         case some n. (a,n) ∈ mc.malloc_state of
+         | NONE => (Error,ms,ffi)
+         | SOME n =>
+           let (ms1,new_oracle) = apply_oracle mc.free_interfer ms in
+           let mc = mc with <|
+                      free_interfer := new_oracle ;
+                      malloc_state := mc.malloc_state DELETE (a,n) |> in
+             evaluate mc ffi (k - 1:num) ms1)
       else
         case find_index (mc.target.get_pc ms) mc.ffi_entry_pcs 0 of
         | NONE => (Error,ms,ffi)
@@ -282,27 +316,39 @@ Definition start_pc_ok_def:
     mc_conf.install_pc NOTIN mc_conf.prog_addresses /\
     mc_conf.halt_pc NOTIN mc_conf.shared_addresses /\
     mc_conf.install_pc NOTIN mc_conf.shared_addresses /\
+    mc_conf.malloc_pc NOTIN mc_conf.prog_addresses /\
+    mc_conf.free_pc NOTIN mc_conf.prog_addresses /\
+    mc_conf.malloc_pc NOTIN mc_conf.shared_addresses /\
+    mc_conf.free_pc NOTIN mc_conf.shared_addresses /\
     pc - n2w ffi_offset = mc_conf.halt_pc /\
     pc - n2w (2*ffi_offset) = mc_conf.install_pc /\
+    pc - n2w (3*ffi_offset) = mc_conf.malloc_pc /\
+    pc - n2w (4*ffi_offset) = mc_conf.free_pc /\
     (1w && pc) = 0w /\
     ?i. mmio_pcs_min_index mc_conf.ffi_names = SOME i /\
     (!index.
        index < i ==>
-       pc - n2w ((3 + index) * ffi_offset) NOTIN
+       pc - n2w ((5 + index) * ffi_offset) NOTIN
        mc_conf.prog_addresses /\
-       pc - n2w ((3 + index) * ffi_offset) NOTIN
+       pc - n2w ((5 + index) * ffi_offset) NOTIN
        mc_conf.shared_addresses /\
-       pc - n2w ((3 + index) * ffi_offset) <>
+       pc - n2w ((5 + index) * ffi_offset) <>
        mc_conf.halt_pc /\
-       pc - n2w ((3 + index) * ffi_offset) <>
+       pc - n2w ((5 + index) * ffi_offset) <>
        mc_conf.install_pc /\
+       pc - n2w ((5 + index) * ffi_offset) <>
+       mc_conf.malloc_pc /\
+       pc - n2w ((5 + index) * ffi_offset) <>
+       mc_conf.free_pc /\
        find_index
-         (pc - n2w ((3 + index) * ffi_offset))
+         (pc - n2w ((5 + index) * ffi_offset))
          mc_conf.ffi_entry_pcs 0 = SOME index) /\
     (!index.
       index < LENGTH mc_conf.ffi_names /\ i <= index ==>
       mc_conf.halt_pc <> (EL index mc_conf.ffi_entry_pcs) /\
-      mc_conf.install_pc <> (EL index mc_conf.ffi_entry_pcs)) /\
+      mc_conf.install_pc <> (EL index mc_conf.ffi_entry_pcs) /\
+      mc_conf.malloc_pc <> (EL index mc_conf.ffi_entry_pcs) /\
+      mc_conf.free_pc <> (EL index mc_conf.ffi_entry_pcs)) /\
     LENGTH mc_conf.ffi_names = LENGTH mc_conf.ffi_entry_pcs
 End
 
@@ -316,16 +362,18 @@ End
    nothing else. *)
 Definition ffi_interfer_ok_def:
   ffi_interfer_ok pc mc_conf ⇔
-    (∀ms2 k index new_bytes t1 bytes bytes2 i.
+    (∀ms2 k index new_bytes t1 bytes bytes2 i mst.
        index < LENGTH mc_conf.ffi_names ∧
        mmio_pcs_min_index mc_conf.ffi_names = SOME i /\
-       mc_conf.prog_addresses = t1.mem_domain ==>
+       mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain ∧
+       malloc_domain mst ⊆ mc_conf.malloc_arena ==>
          (index < i ==>
-           read_ffi_bytearrays mc_conf ms2 = (SOME bytes, SOME bytes2) ∧
+           read_ffi_bytearrays (mc_conf with malloc_state := mst) ms2 =
+             (SOME bytes, SOME bytes2) ∧
            LENGTH new_bytes = LENGTH bytes2 ∧
            (EL index mc_conf.ffi_names = ExtCall «» ⇒ new_bytes = bytes2) ∧
            target_state_rel mc_conf.target
-             (t1 with pc := -n2w ((3 + index) * ffi_offset) + pc) ms2 ∧
+             (t1 with pc := -n2w ((5 + index) * ffi_offset) + pc) ms2 ∧
            aligned mc_conf.target.config.code_alignment
             (t1.regs (case mc_conf.target.config.link_reg of NONE => 0 | SOME n => n))
         ⇒
@@ -379,9 +427,10 @@ End
    domain. *)
 Definition install_interfer_ok_def:
   install_interfer_ok pc cbspace mc_conf ⇔
-    (!ms2 t1 k bytes.
-       mc_conf.prog_addresses = t1.mem_domain /\
-       read_ffi_bytearray mc_conf mc_conf.ptr_reg mc_conf.len_reg ms2 = SOME bytes /\
+    (!ms2 t1 k bytes mst.
+       mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain /\
+       read_ffi_bytearray (mc_conf with malloc_state := mst)
+         mc_conf.ptr_reg mc_conf.len_reg ms2 = SOME bytes /\
        LENGTH bytes ≤ cbspace /\
        target_state_rel mc_conf.target
          (t1 with
@@ -403,6 +452,64 @@ Definition install_interfer_ok_def:
                mc_conf.target.get_reg ms' r =
                 if r = mc_conf.ptr_reg then t1.regs mc_conf.ptr2_reg
                 else t1.regs r)))
+End
+
+(* malloc_interfer_ok: a malloc transition returns to the link-register
+   address with the result in ptr_reg, keeps the memory domain and the
+   callee-saved registers, and fills a successful allocation with the
+   contents given by the malloc oracle. *)
+Definition malloc_interfer_ok_def:
+  malloc_interfer_ok pc mc_conf ⇔
+    (∀ms2 t1 k mst.
+       mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain ∧
+       target_state_rel mc_conf.target
+         (t1 with pc := -n2w (3 * ffi_offset) + pc) ms2 ∧
+       aligned mc_conf.target.config.code_alignment
+         (t1.regs (case mc_conf.target.config.link_reg of NONE => 0 | SOME n => n)) ⇒
+       let sz = w2n (t1.regs mc_conf.ptr_reg) in
+       let (a,c) = mc_conf.malloc_oracle k in
+       let ok = malloc_ok mc_conf.malloc_arena (malloc_domain mst) a sz in
+       let res = if ok then a else 0w in
+       let ms' = mc_conf.malloc_interfer k (res,ms2) in
+         mc_conf.target.state_ok ms' ∧
+         mc_conf.target.get_pc ms' =
+           t1.regs (case mc_conf.target.config.link_reg of NONE => 0
+                    | SOME n => n) ∧
+         (∀b. b ∈ t1.mem_domain ⇒ mc_conf.target.get_byte ms' b = t1.mem b) ∧
+         (ok ⇒ ∀b. byte_align b ∈ malloc_span a sz ⇒
+                 mc_conf.target.get_byte ms' b =
+                 get_byte b (c (byte_align b))
+                   mc_conf.target.config.big_endian) ∧
+         (∀r. (MEM r mc_conf.callee_saved_regs ∨ r = mc_conf.ptr_reg) ∧
+              r < mc_conf.target.config.reg_count ∧
+              ¬MEM r mc_conf.target.config.avoid_regs ⇒
+              mc_conf.target.get_reg ms' r =
+                if r = mc_conf.ptr_reg then res else t1.regs r))
+End
+
+(* free_interfer_ok: a free transition returns to the link-register
+   address, keeps the memory that stays allocated and the callee-saved
+   registers. *)
+Definition free_interfer_ok_def:
+  free_interfer_ok pc mc_conf ⇔
+    (∀ms2 t1 k mst a n.
+       mc_conf.prog_addresses ∪ malloc_bytes mst = t1.mem_domain ∧
+       (a,n) ∈ mst ∧ t1.regs mc_conf.ptr_reg = a ∧
+       target_state_rel mc_conf.target
+         (t1 with pc := -n2w (4 * ffi_offset) + pc) ms2 ∧
+       aligned mc_conf.target.config.code_alignment
+         (t1.regs (case mc_conf.target.config.link_reg of NONE => 0 | SOME n => n)) ⇒
+       let ms' = mc_conf.free_interfer k ms2 in
+         mc_conf.target.state_ok ms' ∧
+         mc_conf.target.get_pc ms' =
+           t1.regs (case mc_conf.target.config.link_reg of NONE => 0
+                    | SOME n => n) ∧
+         (∀b. b ∈ mc_conf.prog_addresses ∪ malloc_bytes (mst DELETE (a,n)) ⇒
+              mc_conf.target.get_byte ms' b = t1.mem b) ∧
+         (∀r. MEM r mc_conf.callee_saved_regs ∧
+              r < mc_conf.target.config.reg_count ∧
+              ¬MEM r mc_conf.target.config.avoid_regs ⇒
+              mc_conf.target.get_reg ms' r = t1.regs r))
 End
 
 (* post_ffi_asm / post_install_asm: the canonical asm-level successor
@@ -455,9 +562,17 @@ Definition good_init_state_def:
     start_pc_ok mc_conf t.pc ∧
     (n2w (2 ** t.align - 1) && t.pc) = 0w /\
 
-    interference_ok mc_conf.next_interfer (mc_conf.target.proj mc_conf.prog_addresses) /\
     ffi_interfer_ok t.pc mc_conf ∧
     install_interfer_ok t.pc cbspace mc_conf ∧
+    malloc_interfer_ok t.pc mc_conf ∧
+    free_interfer_ok t.pc mc_conf ∧
+    (* nothing allocated yet, and the arena is apart from program memory *)
+    mc_conf.malloc_state = {} ∧
+    (∀b. byte_align b ∈ mc_conf.malloc_arena ⇒
+         b ∉ mc_conf.prog_addresses ∧ b ∉ mc_conf.shared_addresses ∧
+         b ≠ mc_conf.halt_pc ∧ b ≠ mc_conf.install_pc ∧
+         b ≠ mc_conf.malloc_pc ∧ b ≠ mc_conf.free_pc ∧
+         ¬MEM b mc_conf.ffi_entry_pcs) ∧
 
     (* code memory relation *)
     code_loaded bytes mc_conf ms /\
@@ -517,5 +632,5 @@ Definition installed_def:
                                    Addr rec.addr_reg rec.addr_off, rec.reg,
                                    n2w rec.exit_pc + mc_conf.target.get_pc ms))
                                    shmem_extra)) /\
-    cbspace + LENGTH bytes + ffi_offset * (i + 3) < dimword (:'a))
+    cbspace + LENGTH bytes + ffi_offset * (i + 5) < dimword (:'a))
 End

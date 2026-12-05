@@ -20,19 +20,17 @@ Definition eval_to_def:
   eval_to k (mc:('b,'a,'c) machine_config) (ms:'a) =
     if k = 0n then Div'
     else
-      if mc.target.get_pc ms IN (mc.prog_addresses DIFF (set mc.ffi_entry_pcs)) then
+      if mc.target.get_pc ms IN (mem_addresses mc DIFF (set mc.ffi_entry_pcs)) then
         if encoded_bytes_in_mem
             mc.target.config (mc.target.get_pc ms)
-            (mc.target.get_byte ms) mc.prog_addresses then
+            (mc.target.get_byte ms) (mem_addresses mc) then
           let ms1 = mc.target.next ms in
-          let (ms2,new_oracle) = apply_oracle mc.next_interfer ms1 in
-          let mc = mc with next_interfer := new_oracle in
-            if EVERY mc.target.state_ok [ms;ms1;ms2] ∧
-               (∀x. x ∉ mc.prog_addresses ⇒
+            if EVERY mc.target.state_ok [ms;ms1] ∧
+               (∀x. x ∉ mem_addresses mc ⇒
                    mc.target.get_byte ms1 x =
                    mc.target.get_byte ms x)
             then
-              eval_to (k - 1) mc ms2
+              eval_to (k - 1) mc ms1
             else
               Ret' Error
         else Ret' Error
@@ -47,6 +45,28 @@ Definition eval_to_def:
            let mc = mc with install_interfer := new_oracle in
              eval_to (k-1) mc ms1
          | _ => Ret' Error)
+      else if mc.target.get_pc ms = mc.malloc_pc then
+        (let sz = w2n (mc.target.get_reg ms mc.ptr_reg) in
+         let a = FST (mc.malloc_oracle 0) in
+         let ok = malloc_ok mc.malloc_arena (malloc_domain mc.malloc_state) a sz in
+         let (ms1,new_oracle) =
+           apply_oracle mc.malloc_interfer ((if ok then a else 0w),ms) in
+         let mc = mc with <|
+                    malloc_interfer := new_oracle ;
+                    malloc_oracle := shift_seq 1 mc.malloc_oracle ;
+                    malloc_state := if ok then (a,sz) INSERT mc.malloc_state
+                                    else mc.malloc_state |> in
+           eval_to (k - 1) mc ms1)
+      else if mc.target.get_pc ms = mc.free_pc then
+        (let a = mc.target.get_reg ms mc.ptr_reg in
+         case some n. (a,n) ∈ mc.malloc_state of
+         | NONE => Ret' Error
+         | SOME n =>
+           let (ms1,new_oracle) = apply_oracle mc.free_interfer ms in
+           let mc = mc with <|
+                      free_interfer := new_oracle ;
+                      malloc_state := mc.malloc_state DELETE (a,n) |> in
+             eval_to (k - 1) mc ms1)
       else
         case find_index (mc.target.get_pc ms) mc.ffi_entry_pcs 0 of
         | NONE => Ret' Error

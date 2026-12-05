@@ -74,6 +74,9 @@ val _ = data_to_wordTheory.AssignCmp_def |> SRULE [] |> cv_trans;
 val _ = stack_to_labTheory.compile_jump_def |> cv_trans;
 val _ = stack_to_labTheory.is_Seq_def |> cv_trans;
 
+val _ = stack_to_labTheory.is_loop_jump_def |> cv_trans;
+val _ = stack_to_labTheory.loop_jump_target_def |> cv_trans;
+
 val pre = stack_to_labTheory.flatten_def |> cv_trans_pre "";
 Theorem stack_to_lab_flatten_pre[cv_pre,local]:
   ∀t p n m cs bs. stack_to_lab_flatten_pre t p n m cs bs
@@ -82,9 +85,11 @@ Proof
 QED
 
 val _ = stack_allocTheory.next_lab_def |> cv_trans;
+val _ = stack_to_labTheory.blocks_aux_def |> cv_trans;
 val _ = stack_to_labTheory.prog_to_section_def |> cv_trans;
 val _ = stack_namesTheory.ri_find_name_def |> cv_trans;
 val _ = stack_namesTheory.inst_find_name_def |> cv_trans;
+val _ = stack_namesTheory.live_find_name_def |> cv_auto_trans;
 val _ = stack_namesTheory.comp_def |> cv_trans;
 val prog_spec = INST_TYPE [alpha |-> “:num”,beta |-> “:metadata”];
 val _ = stack_namesTheory.prog_comp_def |> prog_spec |> cv_trans;
@@ -105,6 +110,7 @@ val _ = cv_trans_rec (stack_removeTheory.downshift_def)
  (WF_REL_TAC ‘measure $ cv$c2n o SND o SND’ \\ Cases \\ gvs [] \\ rw [] \\ gvs []);
 val _ = stack_removeTheory.stack_store_def |> cv_trans;
 val _ = stack_removeTheory.stack_load_def |> cv_trans;
+val _ = stack_removeTheory.add_reserved_def |> cv_trans;
 val _ = stack_removeTheory.comp_def |> cv_trans;
 val _ = stack_removeTheory.prog_comp_def |> prog_spec |> cv_trans;
 val _ = stack_removeTheory.store_list_code_def |> cv_trans;
@@ -144,6 +150,7 @@ val _ = stack_allocTheory.word_gc_code_def |> cv_trans;
 val _ = stack_allocTheory.stubs_def |> cv_auto_trans;
 val _ = stack_allocTheory.stub_names_def |> cv_auto_trans;
 
+val _ = stackLangTheory.store_consts_live_def |> cv_auto_trans;
 val pre = stack_allocTheory.comp_def |> cv_trans_pre "";
 Theorem stack_alloc_comp_pre[cv_pre,local]:
   ∀n m p. stack_alloc_comp_pre n m p
@@ -164,6 +171,7 @@ val _ = stack_rawcallTheory.comp_def |> cv_trans;
 val _ = stack_rawcallTheory.comp_top_def |> cv_trans;
 val _ = stack_rawcallTheory.compile_def |> cv_auto_trans;
 val _ = stack_to_labTheory.compile_def |> cv_auto_trans;
+val _ = word_to_stackTheory.live_regs_def |> cv_auto_trans;
 val _ = word_to_stackTheory.wReg1_def |> cv_trans;
 val _ = word_to_stackTheory.wReg2_def |> cv_trans;
 val _ = word_to_stackTheory.wStackLoad_def |> cv_trans;

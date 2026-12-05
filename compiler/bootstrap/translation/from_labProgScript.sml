@@ -3,8 +3,8 @@
 *)
 Theory from_labProg[no_sig_docs]
 Ancestors
-  evaluate ml_translator explorerProg std_prelude lab_filter lab_to_target
-  asm monadic_enc monadic_enc64 backend[qualified]
+  evaluate ml_translator explorerProg std_prelude lab_to_target
+  asm monadic_enc monadic_enc64 backend_asm backend[qualified]
 Libs
   preamble ml_translatorLib ml_monad_translatorLib
 
@@ -101,48 +101,138 @@ val res = start_dynamic_init_fixed_store_translation
             add_type_theories
             store_pinv_def_opt;
 
-val _ = translate (lab_to_targetTheory.lab_inst_def)
-val _ = translate (lab_to_targetTheory.compile_shmem_def)
+(* the pure parts of the assembler loop *)
+
+(* pad_nops with no padding for an empty nop, so that it has no side
+   condition *)
+Theorem pad_nops_alt[local]:
+  pad_nops nop len bytes =
+    if len ≤ LENGTH bytes ∨ NULL nop then bytes
+    else bytes ++ FLAT (REPLICATE ((len - LENGTH bytes) DIV LENGTH nop) nop)
+Proof
+  rw[lab_to_targetTheory.pad_nops_def] >> gvs[NULL_EQ] >>
+  simp[FLAT_REPLICATE_NIL]
+QED
+
+val _ = translate pad_nops_alt;
+
+Theorem lab_to_target_pad_nops_side[local]:
+  lab_to_target_pad_nops_side nop len bytes
+Proof
+  simp[fetch "-" "lab_to_target_pad_nops_side_def"] >> Cases_on `nop` >> simp[]
+QED
+val _ = translate lab_to_targetTheory.instr_code_def;
+val _ = translate lab_to_targetTheory.term_code_def;
+val _ = translate lab_to_targetTheory.sec_pad_def;
+val _ = translate lab_to_targetTheory.compute_labels_def;
+
+(* used by later translations (reg_allocProg) *)
+val _ = translate sptreeTheory.lrnext_def;
+val _ = translate sptreeTheory.foldi_def;
+val _ = translate sptreeTheory.toAList_def;
+
+(* the assembler loop, with the encodings cached in a hash table *)
+
 val _ = m_translate monadic_enc64Theory.lookup_ins_table_64_def;
-val _ = m_translate monadic_enc64Theory.enc_line_hash_64_def;
-val _ = m_translate monadic_enc64Theory.enc_line_hash_64_ls_def;
-val _ = m_translate monadic_enc64Theory.enc_sec_hash_64_ls_def;
-val _ = m_translate monadic_enc64Theory.enc_sec_hash_64_ls_full_def;
+val _ = m_translate monadic_enc64Theory.enc_asms_hash_64_def;
+val _ = m_translate monadic_enc64Theory.enc_code_hash_64_def;
+val _ = m_translate monadic_enc64Theory.upd_bytes_hash_64_def;
+val _ = m_translate monadic_enc64Theory.upd_instrs_hash_64_def;
+val _ = m_translate monadic_enc64Theory.upd_blocks_hash_64_def;
+val _ = m_translate monadic_enc64Theory.upd_secs_hash_64_def;
+val _ = m_translate monadic_enc64Theory.remove_labels_loop_hash_64_def;
 
-val _ = m_translate_run monadic_enc64Theory.enc_secs_64_aux_def;
+val _ = m_translate_run monadic_enc64Theory.remove_labels_loop_64_aux_def;
 
-val _ = translate monadic_enc64Theory.enc_secs_64_def;
+val _ = translate monadic_enc64Theory.remove_labels_loop_64_def;
 
-Theorem monadic_enc64_enc_line_hash_64_ls_side_def[local]:
-  ∀a b c d e.
-  d ≠ 0 ⇒
-  monadic_enc64_enc_line_hash_64_ls_side a b c d e ⇔ T
+(* the side conditions hold for a non-empty hash table *)
+
+Theorem monadic_enc_hash_asm_side[local]:
+  n ≠ 0 ⇒ monadic_enc_hash_asm_side n a
 Proof
-  Induct_on`e`>>
-  simp[Once (fetch "-" "monadic_enc64_enc_line_hash_64_ls_side_def")]>>
-  EVAL_TAC>>rw[]>>fs[]
+  simp[fetch "-" "monadic_enc_hash_asm_side_def",
+       fetch "-" "monadic_enc_hash_inst_side_def",
+       fetch "-" "monadic_enc_hash_arith_side_def",
+       fetch "-" "monadic_enc_hash_reg_imm_side_def"]
 QED
 
-Theorem monadic_enc64_enc_sec_hash_64_ls_side_def[local]:
-  ∀a b c d e.
-  d ≠ 0 ⇒
-  monadic_enc64_enc_sec_hash_64_ls_side a b c d e ⇔ T
+Theorem lookup_ins_table_64_side[local]:
+  n ≠ 0 ⇒ monadic_enc64_lookup_ins_table_64_side st ec n a
 Proof
-  Induct_on`e`>>
-  simp[Once (fetch "-" "monadic_enc64_enc_sec_hash_64_ls_side_def")]>>
-  metis_tac[monadic_enc64_enc_line_hash_64_ls_side_def]
+  simp[fetch "-" "monadic_enc64_lookup_ins_table_64_side_def",
+       monadic_enc_hash_asm_side]
 QED
 
-Theorem monadic_enc64_enc_secs_64_side_def[allow_rebind] = Q.prove(`
-  monadic_enc64_enc_secs_64_side a b c ⇔ T`,
-  EVAL_TAC>>
-  rw[]>>
-  metis_tac[monadic_enc64_enc_sec_hash_64_ls_side_def,DECIDE``1n ≠ 0``])
+Theorem enc_asms_hash_64_side[local]:
+  ∀as st. n ≠ 0 ⇒ monadic_enc64_enc_asms_hash_64_side st ec n as
+Proof
+  Induct >>
+  simp[Once (fetch "-" "monadic_enc64_enc_asms_hash_64_side_def"),
+       lookup_ins_table_64_side]
+QED
+
+Theorem enc_code_hash_64_side[local]:
+  n ≠ 0 ⇒ monadic_enc64_enc_code_hash_64_side st ec n a
+Proof
+  rw[fetch "-" "monadic_enc64_enc_code_hash_64_side_def",
+     enc_asms_hash_64_side, lookup_ins_table_64_side]
+QED
+
+Theorem upd_bytes_hash_64_side[local]:
+  n ≠ 0 ⇒ monadic_enc64_upd_bytes_hash_64_side st ec n nop a1 a bs
+Proof
+  simp[fetch "-" "monadic_enc64_upd_bytes_hash_64_side_def",
+       enc_code_hash_64_side, lab_to_target_pad_nops_side]
+QED
+
+Theorem upd_instrs_hash_64_side[local]:
+  ∀xs st pos.
+    n ≠ 0 ⇒ monadic_enc64_upd_instrs_hash_64_side st c n nop ffis labs pos xs
+Proof
+  Induct >>
+  rw[Once (fetch "-" "monadic_enc64_upd_instrs_hash_64_side_def"),
+     upd_bytes_hash_64_side]
+QED
+
+Theorem upd_blocks_hash_64_side[local]:
+  ∀bs st pos.
+    n ≠ 0 ⇒ monadic_enc64_upd_blocks_hash_64_side st c n nop ffis labs pos bs
+Proof
+  Induct >>
+  rw[Once (fetch "-" "monadic_enc64_upd_blocks_hash_64_side_def"),
+     upd_bytes_hash_64_side, upd_instrs_hash_64_side]
+QED
+
+Theorem upd_secs_hash_64_side[local]:
+  ∀ss st pos.
+    n ≠ 0 ⇒ monadic_enc64_upd_secs_hash_64_side st c n nop ffis labs pos ss
+Proof
+  Induct >>
+  rw[Once (fetch "-" "monadic_enc64_upd_secs_hash_64_side_def"),
+     upd_blocks_hash_64_side]
+QED
+
+Theorem remove_labels_loop_hash_64_side[local]:
+  ∀clock st aprog.
+    n ≠ 0 ⇒
+    monadic_enc64_remove_labels_loop_hash_64_side st clock c n nop ffis pos
+      init_labs aprog
+Proof
+  Induct >>
+  rw[Once (fetch "-" "monadic_enc64_remove_labels_loop_hash_64_side_def"),
+     upd_secs_hash_64_side]
+QED
+
+Theorem monadic_enc64_remove_labels_loop_64_side_def[allow_rebind] = Q.prove(`
+  monadic_enc64_remove_labels_loop_64_side clock c n nop ffis pos init_labs
+    aprog ⇔ T`,
+  rw[fetch "-" "monadic_enc64_remove_labels_loop_64_side_def",
+     fetch "-" "remove_labels_loop_64_aux_side_def",
+     remove_labels_loop_hash_64_side])
   |> update_precondition;
 
-val _ = translate (lab_filterTheory.filter_skip_def)
-
-val _ = translate (lab_to_targetTheory.get_jump_offset_def)
+(* the check of the result of the loop *)
 
 Theorem word_2compl_eq[local]:
     !w:'a word. -w = 0w - w
@@ -160,24 +250,39 @@ val _ = translate (asmTheory.inst_ok_def |> SIMP_RULE std_ss [IN_INSERT,NOT_IN_E
 
 val _ = translate (asmTheory.asm_ok_def)
 
-val res = translate (lab_to_targetTheory.zero_labs_acc_of_def)
-val res = translate (lab_to_targetTheory.line_get_zero_labs_acc_def)
-val res = translate (lab_to_targetTheory.sec_get_zero_labs_acc_def)
-val res = translate (lab_to_targetTheory.get_zero_labs_acc_def)
-val res = translate (lab_to_targetTheory.zero_labs_acc_exist_def |> INST_TYPE[alpha |-> ``:num``])
+val _ = translate backend_asmTheory.asm_asms_ok_def;
+val _ = translate backend_asmTheory.asm_code_ok_def;
+val _ = translate backend_asmTheory.asm_code_lits_ok_def;
+val _ = translate backend_asmTheory.labs_defined_def;
+val _ = translate lab_to_targetTheory.pool_ok_def;
+val _ = translate backend_asmTheory.asm_instrs_ok_def;
+val _ = translate backend_asmTheory.asm_blocks_ok_def;
+val _ = translate backend_asmTheory.asm_secs_ok_def;
+val _ = translate backend_asmTheory.fresh_names_def;
+val _ = translate backend_asmTheory.asm_check_aprog_def;
 
-(* Add in hidden argument to compile_lab *)
+val _ = translate lab_to_targetTheory.init_instrs_def;
+val _ = translate backend_asmTheory.asm_init_sec_def;
+
+(* remove_labels with the cached loop and a hidden hash size argument *)
 Definition remove_labels_hash_def:
-  remove_labels_hash init_clock c pos labs ffis hash_size sec_list =
-    remove_labels_loop init_clock c pos labs ffis (enc_secs_64 c.encode hash_size sec_list)
+  remove_labels_hash init_clock c pos init_labs ffis hash_size prog =
+    let nop = c.encode (Inst Skip) in
+    case remove_labels_loop_64 init_clock c hash_size nop ffis pos init_labs
+           (MAP asm_init_sec prog) of
+    | NONE => NONE
+    | SOME (aprog,labs) =>
+        if asm_check_aprog c ffis pos init_labs labs aprog then
+          SOME (aprog, labs)
+        else NONE
 End
 
 Theorem remove_labels_hash_correct[local]:
-  remove_labels_hash c.init_clock ac c.pos c.labels ffis c.hash_size sec_list =
-  remove_labels c.init_clock ac c.pos c.labels ffis sec_list
+  remove_labels_hash c.init_clock ac c.pos c.labels ffis c.hash_size prog =
+  remove_labels c.init_clock ac (asm_assembler ac) c.pos c.labels ffis prog
 Proof
-  simp [FUN_EQ_THM, remove_labels_hash_def, lab_to_targetTheory.remove_labels_def,
-        monadic_enc64Theory.enc_secs_64_correct]
+  simp [remove_labels_hash_def, backend_asmTheory.remove_labels_asm,
+        monadic_enc64Theory.remove_labels_loop_64_correct]
 QED
 
 val res = translate (remove_labels_hash_def);
@@ -187,6 +292,7 @@ val res = translate $ INST_TYPE[alpha|->``:8``] $ lab_to_targetTheory.get_memop_
 val res = translate lab_to_targetTheory.get_shmem_info_def;
 
 val compile_lab_thm = lab_to_targetTheory.compile_lab_def
+  |> SIMP_RULE std_ss [lab_to_targetTheory.assemble_def]
   |> REWRITE_RULE [GSYM remove_labels_hash_correct];
 
 val res = translate compile_lab_thm;
@@ -208,9 +314,11 @@ val r = presLangTheory.asm_arith_to_display_def |> translate;
 val r = presLangTheory.asm_inst_to_display_def |> translate;
 val res = presLangTheory.asm_cmp_to_display_def |> translate;
 val res = presLangTheory.asm_asm_to_display_def |> translate;
-val res = presLangTheory.lab_asm_to_display_def
+val res = presLangTheory.lab_lab_to_display_def |> translate;
+val res = presLangTheory.lab_instr_to_display_def
           |> REWRITE_RULE [presLangTheory.string_imp_def] |> translate;
-val res = presLangTheory.lab_line_to_display_def |> translate;
+val res = presLangTheory.lab_term_to_display_def |> translate;
+val res = presLangTheory.lab_block_to_display_def |> translate;
 val res = presLangTheory.lab_fun_to_display_def |> translate;
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);

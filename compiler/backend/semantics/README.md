@@ -49,10 +49,18 @@ Properties about flatLang and its semantics
 The formal semantics of flatLang
 
 [labPropsScript.sml](labPropsScript.sml):
-Properties about labLang and its semantics
+Properties of labLang and its semantics.
 
 [labSemScript.sml](labSemScript.sml):
-The formal semantics of labLang
+The formal semantics of labLang.
+
+[lab_mapPropsScript.sml](lab_mapPropsScript.sml):
+Transformations of labLang programs that rewrite every block, possibly
+changing the instance: a generic simulation theorem.
+
+[mallocSemScript.sml](mallocSemScript.sml):
+Definitions shared by the semantics of Malloc and Free in stackLang,
+labLang and the target machine semantics.
 
 [stackPropsScript.sml](stackPropsScript.sml):
 Properties about stackLang and its semantics
