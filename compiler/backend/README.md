@@ -244,6 +244,13 @@ compiler configuration.
 [mips](mips):
 This directory contains the MIPS-specific part of the compiler backend.
 
+[mlstring_namespaceScript.sml](mlstring_namespaceScript.sml):
+Namespaces keyed by mlstring whose bindings are held in balanced binary
+trees ordered by fast_compare: an implementation of the namespace datatype
+for compiler environments, where lookups are the common operation.
+ms_to_ns gives the namespace an mlstring_namespace stands for; ms_wf says
+that every tree in it satisfies the balanced_map invariant.
+
 [pattern_matching](pattern_matching):
 The CakeML pattern matching expressions compiler.
 

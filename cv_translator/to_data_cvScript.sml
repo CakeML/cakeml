@@ -720,9 +720,21 @@ val _ = cv_trans (source_eval_initTheory.compile_decs_def
 
 val _ = cv_trans source_to_sourceTheory.compile_def;
 
+(* mlstring_namespace *)
+
+val _ = cv_auto_trans (mlstring_namespaceTheory.msLookup_def
+                         |> REWRITE_RULE [GSYM lookup_fast_compare_def]);
+val _ = cv_trans mlstring_namespaceTheory.msEmpty_def;
+val _ = cv_trans (mlstring_namespaceTheory.msBind_def
+                    |> REWRITE_RULE [GSYM insert_fast_compare_def]);
+val _ = cv_trans (mlstring_namespaceTheory.alist_to_ms_def
+                    |> REWRITE_RULE [fromList_fast_compare_thm]);
+val _ = cv_trans (mlstring_namespaceTheory.msAppend_def
+                    |> REWRITE_RULE [foldr_insert_fast_compare_thm]);
+val _ = cv_trans (mlstring_namespaceTheory.msSing_def
+                    |> REWRITE_RULE [balanced_mapTheory.singleton_def]);
+
 (* source_to_flat *)
-val _ = cv_auto_trans namespaceTheory.nsEmpty_def;
-val _ = cv_auto_trans namespaceTheory.nsLookup_def;
 val _ = cv_auto_trans source_to_flatTheory.empty_env_def;
 val _ = cv_trans flatLangTheory.pat_bindings_def;
 val _ = cv_trans OPTION_JOIN_DEF;
@@ -734,7 +746,7 @@ Definition compile_pat_alt_def:
   (compile_pat_alt env (Plit l) = Plit l) ∧
   (compile_pat_alt env (ast$Pcon id ps) =
     flatLang$Pcon
-      (OPTION_JOIN (OPTION_MAP (nsLookup env.c) id))
+      (OPTION_JOIN (OPTION_MAP (msLookup env.c) id))
       (compile_pats_alt env ps)) ∧
   (compile_pat_alt env (Pref p) = Pref (compile_pat_alt env p)) ∧
   (compile_pat_alt env (Pas p i) = Pas (compile_pat_alt env p) i) ∧
@@ -797,33 +809,16 @@ QED
 
 val _ = cv_trans make_varls_alt_thm
 
-Definition nsMap_alt_def:
-  nsMap_alt data (Bind v m) = Bind (MAP (λ(n,x). (n,(x,data))) v) (nsMap_alts data m) ∧
-  nsMap_alts data [] = [] ∧
-  nsMap_alts data ((x,y)::xs) = (x,nsMap_alt data y)::nsMap_alts data xs
-End
-
-Theorem nsMap_alt_thm:
-  (∀data b. nsMap_alt (data:'d) (b:('a,'b,'c) namespace) = nsMap (λtag. (tag, data)) b) ∧
-  (∀data xs. nsMap_alts (data:'d) (xs:('a # ('a,'b,'c) namespace) list) = (MAP (λ(mn,e). (mn,nsMap (λtag. (tag, data)) e)) $ xs))
-Proof
-  ho_match_mp_tac nsMap_alt_ind >>
-  rw[nsMap_alt_def,namespaceTheory.nsMap_def]
-QED
-
-val _ = cv_auto_trans nsMap_alt_def;
-
-val _ = cv_auto_trans (source_to_flatTheory.alloc_tags_def
-                         |> PURE_ONCE_REWRITE_RULE[GSYM nsMap_alt_thm])
+val _ = cv_auto_trans source_to_flatTheory.alloc_tags_def;
 
 Definition compile_decs_alt_def:
   (compile_dec_alt (t:mlstring list) n next env envs (ast$Dlet locs p e) =
      case simple_dlet p e of
      | SOME (pv,v) =>
-         (case nsLookup env.v v of
+         (case msLookup env.v v of
           | SOME (Glob t i k) =>
-                 (n, next, <| v := alist_to_ns [(pv, Glob t i k)]; c := nsEmpty |>, envs, [])
-          | _ => (n, next, <| v := nsEmpty; c := nsEmpty |>, envs, []))
+                 (n, next, <| v := msSing pv (Glob t i k); c := msEmpty |>, envs, [])
+          | _ => (n, next, <| v := msEmpty; c := msEmpty |>, envs, []))
      | NONE =>
          let n' = n + 4 in
          let xs = REVERSE (pat_bindings p) in
@@ -831,21 +826,21 @@ Definition compile_decs_alt_def:
          let l = LENGTH xs in
          let n'' = n' + l in
            (n'', (next with vidx := next.vidx + l),
-            <| v := alist_to_ns (case (p, alloc_defs n' next.vidx xs) of
+            <| v := alist_to_ms (case (p, alloc_defs n' next.vidx xs) of
                                  | (Pvar _, [(x, Glob t i _)]) =>
                                      [(x, Glob t i (exp_info e))]
                                  | (_, defs) => defs);
-               c := nsEmpty |>,
+               c := msEmpty |>,
             envs,
             [(Mat None e'
               [(compile_pat env p, make_varls 0 None next.vidx xs)])])) ∧
   (compile_dec_alt t n next env envs (ast$Dletrec locs funs) =
      let fun_names = MAP FST funs in
-     let new_env = nsBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
+     let new_env = msBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
      let flat_funs = compile_funs t (env with v := new_env) funs in
      let n' = n + 1 in
-     let env' = <| v := alist_to_ns (alloc_defs n' next.vidx (REVERSE fun_names));
-                   c := nsEmpty |> in
+     let env' = <| v := alist_to_ms (alloc_defs n' next.vidx (REVERSE fun_names));
+                   c := msEmpty |> in
        (n' + LENGTH funs, (next with vidx := next.vidx + LENGTH funs),
         env', envs,
         [ (flatLang$Letrec (join_all_names t) flat_funs
@@ -853,14 +848,14 @@ Definition compile_decs_alt_def:
   (compile_dec_alt t n next env envs (Dtype locs type_def) =
     let new_env = MAPi (\tid (_,_,constrs). alloc_tags (next.tidx + tid) constrs) type_def in
      (n, (next with tidx := next.tidx + LENGTH type_def),
-      <| v := nsEmpty;
-         c := FOLDL (\ns (l,cids). nsAppend l ns) nsEmpty new_env |>,
+      <| v := msEmpty;
+         c := FOLDL (\ns (l,cids). msAppend l ns) msEmpty new_env |>,
       envs,[])) ∧
   (compile_dec_alt _ n next env envs (Dtabbrev locs tvs tn t) =
      (n, next, empty_env, envs, [])) ∧
   (compile_dec_alt t n next env envs (Dexn locs cn ts) =
      (n, (next with eidx := next.eidx + 1),
-      <| v := nsEmpty; c := nsSing cn (next.eidx, NONE) |>,
+      <| v := msEmpty; c := msSing cn (next.eidx, NONE) |>,
       envs,[])) ∧
   (compile_dec_alt t n next env envs (Dopen locs path) =
      case open_compile_env path env of
@@ -876,7 +871,7 @@ Definition compile_decs_alt_def:
      in (n'', next2, new_env2, envs'', lds'++ds')) ∧
   (compile_dec_alt t n next env envs (Denv nenv) =
      (n + 1, next with vidx := next.vidx + 1,
-        <| v := nsBind nenv (Glob None next.vidx NoInfo) nsEmpty; c := nsEmpty |>,
+        <| v := msSing nenv (Glob None next.vidx NoInfo); c := msEmpty |>,
         envs with <| next := envs.next + 1;
             envs := insert envs.next env envs.envs |>,
         [(App None (GlobalVarInit next.vidx)
@@ -1957,6 +1952,7 @@ val _ = cv_trans clos_knownTheory.isGlobal_def
 
 val _ = cv_trans clos_knownTheory.gO_destApx_def
 
+val _ = cv_trans backend_commonTheory.mk_cons_def;
 val _ = cv_trans clos_knownTheory.mk_Ticks_def
 
 Definition pure_alt_def:

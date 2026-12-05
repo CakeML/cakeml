@@ -13,7 +13,7 @@
 *)
 Theory source_to_flat
 Ancestors
-  ast flat_ticks flat_pattern
+  ast flat_ticks flat_pattern mlstring_namespace
 Libs
   preamble
 
@@ -31,8 +31,8 @@ End
 
 Datatype:
   environment =
-    <| c : (modN, conN, ctor_id#type_group_id) namespace;
-       v : (modN, varN, var_name) namespace; |>
+    <| c : (ctor_id#type_group_id) mlstring_namespace;
+       v : var_name mlstring_namespace; |>
 End
 
 Datatype:
@@ -68,7 +68,7 @@ Definition compile_pat_def:
   (compile_pat env (Plit l) = Plit l) ∧
   (compile_pat env (ast$Pcon id ps) =
     flatLang$Pcon
-      (OPTION_JOIN (OPTION_MAP (nsLookup env.c) id))
+      (OPTION_JOIN (OPTION_MAP (msLookup env.c) id))
       (MAP (compile_pat env) ps)) ∧
   (compile_pat env (Pref p) = Pref (compile_pat env p)) ∧
   (compile_pat env (Pas p i) = Pas (compile_pat env p) i) ∧
@@ -118,15 +118,15 @@ End
 
 Definition extend_env_def:
   extend_env e1 e2 =
-    <| v := nsAppend e1.v e2.v; c := nsAppend e1.c e2.c |>
+    <| v := msAppend e1.v e2.v; c := msAppend e1.c e2.c |>
 End
 
 Definition open_compile_env_def:
   open_compile_env path (env:environment) =
-    case nsOpen path env.v of
+    case msOpen path env.v of
     | NONE => NONE
     | SOME env_v =>
-      case nsOpen path env.c of
+      case msOpen path env.c of
       | NONE => NONE
       | SOME env_c => SOME <|v := env_v; c := env_c|>
 End
@@ -203,7 +203,7 @@ End
 (* c is a wrapper of arity n applied to n - k arguments *)
 Definition dest_prim_call_def:
   (dest_prim_call (env:environment) k (Var f) =
-     case nsLookup env.v f of
+     case msLookup env.v f of
      | SOME (Glob _ _ (InfoPrim n p)) => if n = k then SOME (p, n) else NONE
      | _ => NONE) ∧
   (dest_prim_call env k (App op cs) =
@@ -281,12 +281,12 @@ Definition compile_exp_def:
     Handle None (compile_exp t env e) (compile_pes t env pes)) ∧
   (compile_exp t env (ast$Lit l) = flatLang$Lit None l) ∧
   (compile_exp t env (Con cn es) =
-    Con None (OPTION_JOIN (OPTION_MAP (type_group_id_type o nsLookup env.c) cn))
+    Con None (OPTION_JOIN (OPTION_MAP (type_group_id_type o msLookup env.c) cn))
           (compile_exps t env es)) ∧
-  (compile_exp t env (Var x) = compile_var_res (nsLookup env.v x)) ∧
+  (compile_exp t env (Var x) = compile_var_res (msLookup env.v x)) ∧
   (compile_exp t env (Fun x e) =
     Fun (join_all_names t) x
-      (compile_exp t (env with v := nsBind x (Local None x) env.v) e)) ∧
+      (compile_exp t (env with v := msBind x (Local None x) env.v) e)) ∧
   (compile_exp t env (ast$App op es) =
     let c = compile_op_app op (compile_exps t env es) in
       case dest_inline env op es of
@@ -313,12 +313,12 @@ Definition compile_exp_def:
     Mat None (compile_exp t env e) (compile_pes t env pes)) ∧
   (compile_exp t env (Let (SOME x) e1 e2) =
       Let None (SOME x) (compile_exp (x::t) env e1)
-        (compile_exp t (env with v := nsBind x (Local None x) env.v) e2)) ∧
+        (compile_exp t (env with v := msBind x (Local None x) env.v) e2)) ∧
   (compile_exp t env (Let NONE e1 e2) =
     Let None NONE (compile_exp t env e1) (compile_exp t env e2)) ∧
   (compile_exp t env (ast$Letrec funs e) =
     let fun_names = MAP FST funs in
-    let new_env = nsBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
+    let new_env = msBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
       flatLang$Letrec (join_all_names t) (compile_funs t (env with v := new_env) funs)
                (compile_exp t (env with v := new_env) e)) ∧
   (compile_exp t env (Tannot e _) = compile_exp t env e) ∧
@@ -336,11 +336,11 @@ Definition compile_exp_def:
   (compile_pes t env [] = []) ∧
   (compile_pes t env ((p,e)::pes) =
     let pts = MAP (\x. (x, Local None x)) (pat_bindings p) in
-    (compile_pat env p, compile_exp t (env with v := nsBindList pts env.v) e)
+    (compile_pat env p, compile_exp t (env with v := msBindList pts env.v) e)
     :: compile_pes t env pes) ∧
   (compile_funs t env [] = []) ∧
   (compile_funs t env ((f,x,e)::funs) =
-    (f,x,compile_exp (f::t) (env with v := nsBind x (Local None x) env.v) e) ::
+    (f,x,compile_exp (f::t) (env with v := msBind x (Local None x) env.v) e) ::
     compile_funs t env funs)
 Termination
   WF_REL_TAC `inv_image $< (\x. case x of INL (t,x,e) => exp_size e
@@ -385,7 +385,7 @@ Theorem compile_funs_map:
    !env funs.
     compile_funs t env funs =
       MAP (\(f,x,e). (f,x,compile_exp
-        (f::t) (env with v := nsBind x (Local None x) env.v) e)) funs
+        (f::t) (env with v := msBind x (Local None x) env.v) e)) funs
 Proof
   induct_on `funs` >>
   rw [compile_exp_def] >>
@@ -437,14 +437,14 @@ Definition compile_exp_acc_def:
   (compile_exp_acc t env (ast$Lit l) cs = app_spine (flatLang$Lit None l) cs) ∧
   (compile_exp_acc t env (Con cn es) cs =
     app_spine
-      (Con None (OPTION_JOIN (OPTION_MAP (type_group_id_type o nsLookup env.c) cn))
+      (Con None (OPTION_JOIN (OPTION_MAP (type_group_id_type o msLookup env.c) cn))
          (compile_exps_acc t env es)) cs) ∧
   (compile_exp_acc t env (Var x) cs =
-    let r = nsLookup env.v x in prim_spine r (compile_var_res r) cs) ∧
+    let r = msLookup env.v x in prim_spine r (compile_var_res r) cs) ∧
   (compile_exp_acc t env (Fun x e) cs =
     app_spine
       (Fun (join_all_names t) x
-         (compile_exp_acc t (env with v := nsBind x (Local None x) env.v) e [])) cs) ∧
+         (compile_exp_acc t (env with v := msBind x (Local None x) env.v) e [])) cs) ∧
   (compile_exp_acc t env (ast$App op es) cs =
     if op = Opapp then
       (case es of
@@ -475,13 +475,13 @@ Definition compile_exp_acc_def:
   (compile_exp_acc t env (Let (SOME x) e1 e2) cs =
     app_spine
       (Let None (SOME x) (compile_exp_acc (x::t) env e1 [])
-         (compile_exp_acc t (env with v := nsBind x (Local None x) env.v) e2 [])) cs) ∧
+         (compile_exp_acc t (env with v := msBind x (Local None x) env.v) e2 [])) cs) ∧
   (compile_exp_acc t env (Let NONE e1 e2) cs =
     app_spine
       (Let None NONE (compile_exp_acc t env e1 []) (compile_exp_acc t env e2 [])) cs) ∧
   (compile_exp_acc t env (ast$Letrec funs e) cs =
     let fun_names = MAP FST funs in
-    let new_env = nsBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
+    let new_env = msBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
       app_spine
         (flatLang$Letrec (join_all_names t)
            (compile_funs_acc t (env with v := new_env) funs)
@@ -507,11 +507,11 @@ Definition compile_exp_acc_def:
   (compile_pes_acc t env [] = []) ∧
   (compile_pes_acc t env ((p,e)::pes) =
     let pts = MAP (\x. (x, Local None x)) (pat_bindings p) in
-    (compile_pat env p, compile_exp_acc t (env with v := nsBindList pts env.v) e [])
+    (compile_pat env p, compile_exp_acc t (env with v := msBindList pts env.v) e [])
     :: compile_pes_acc t env pes) ∧
   (compile_funs_acc t env [] = []) ∧
   (compile_funs_acc t env ((f,x,e)::funs) =
-    (f,x,compile_exp_acc (f::t) (env with v := nsBind x (Local None x) env.v) e []) ::
+    (f,x,compile_exp_acc (f::t) (env with v := msBind x (Local None x) env.v) e []) ::
     compile_funs_acc t env funs)
 Termination
   WF_REL_TAC `inv_image $< (\x. case x of INL (t,x,e,cs) => exp_size e
@@ -533,7 +533,7 @@ Theorem dest_prim_call_spine_Var:
   ∀as k.
     dest_prim_call env k (FOLDL (λg a. App Opapp [g; a]) (Var f) as) =
     if as = [] ∨ k + LENGTH as ≤ max_wrapper_arity then
-      (case nsLookup env.v f of
+      (case msLookup env.v f of
        | SOME (Glob _ _ (InfoPrim n p)) =>
            if n = k + LENGTH as then SOME (p, n) else NONE
        | _ => NONE)
@@ -598,7 +598,7 @@ QED
 Theorem compile_exp_spine_Var:
   ∀as.
     compile_exp t env (FOLDL (λg a. App Opapp [g; a]) (Var f) as) =
-    prim_spine (nsLookup env.v f) (compile_var_res (nsLookup env.v f))
+    prim_spine (msLookup env.v f) (compile_var_res (msLookup env.v f))
       (compile_exps t env as)
 Proof
   ho_match_mp_tac SNOC_INDUCT \\ rw []
@@ -606,7 +606,7 @@ Proof
       \\ rpt TOP_CASE_TAC \\ gvs [])
   \\ simp [FOLDL_SNOC, Once compile_exp_def, dest_inline_def, dest_prim_call_spine_Var,
            compile_exps_SNOC, prim_spine_SNOC, compile_exps_length]
-  \\ Cases_on ‘nsLookup env.v f’
+  \\ Cases_on ‘msLookup env.v f’
   \\ gvs [compile_exp_def, compile_op_app_def, astOp_to_flatOp_def,
           max_wrapper_arity_def]
   \\ rpt TOP_CASE_TAC \\ gvs []
@@ -715,12 +715,12 @@ Definition make_varls_def:
 End
 
 Definition empty_env_def:
-  empty_env = <| v := nsEmpty; c := nsEmpty |>
+  empty_env = <| v := msEmpty; c := msEmpty |>
 End
 
 
 Definition lift_env_def:
-  lift_env mn e = <| v := nsLift mn e.v; c := nsLift mn e.c |>
+  lift_env mn e = <| v := msLift mn e.v; c := msLift mn e.c |>
 End
 
 
@@ -736,19 +736,19 @@ Definition lookup_inc_def:
 End
 
 Definition alloc_tags1_def:
-  (alloc_tags1 [] = (nsEmpty, LN, [])) ∧
+  (alloc_tags1 [] = ([], LN, [])) ∧
   (alloc_tags1 ((cn, ts) :: ctors) =
-    let (ns, cids, tag_list) = alloc_tags1 ctors in
+    let (con_tags, cids, tag_list) = alloc_tags1 ctors in
     let arity = LENGTH ts in
     let (tag, new_cids) = lookup_inc (if arity = 0 then 0 else 1) cids in
-      (nsBind cn tag ns, new_cids, (tag, arity) :: tag_list))
+      ((cn, tag) :: con_tags, new_cids, (tag, arity) :: tag_list))
 End
 
 Definition alloc_tags_def:
   alloc_tags tid ctors =
-    let (con_ns, cid_spt, tag_list) = alloc_tags1 (REVERSE ctors) in
+    let (con_tags, cid_spt, tag_list) = alloc_tags1 (REVERSE ctors) in
     let data = SOME (tid, REVERSE tag_list) in
-    (nsMap (\tag. (tag, data)) con_ns, cid_spt)
+    (alist_to_ms (MAP (λ(cn, tag). (cn, (tag, data))) con_tags), cid_spt)
 End
 
 Definition env_id_tuple_def:
@@ -767,10 +767,10 @@ Definition compile_decs_def:
   (compile_decs (t:mlstring list) n next env envs [ast$Dlet locs p e] =
      case simple_dlet p e of
      | SOME (pv,v) =>
-         (case nsLookup env.v v of
+         (case msLookup env.v v of
           | SOME (Glob t i k) =>
-                 (n, next, <| v := alist_to_ns [(pv, Glob t i k)]; c := nsEmpty |>, envs, [])
-          | _ => (n, next, <| v := nsEmpty; c := nsEmpty |>, envs, []))
+                 (n, next, <| v := msSing pv (Glob t i k); c := msEmpty |>, envs, [])
+          | _ => (n, next, <| v := msEmpty; c := msEmpty |>, envs, []))
      | NONE =>
          let n' = n + 4 in
          let xs = REVERSE (pat_bindings p) in
@@ -778,21 +778,21 @@ Definition compile_decs_def:
          let l = LENGTH xs in
          let n'' = n' + l in
            (n'', (next with vidx := next.vidx + l),
-            <| v := alist_to_ns (case (p, alloc_defs n' next.vidx xs) of
+            <| v := alist_to_ms (case (p, alloc_defs n' next.vidx xs) of
                                  | (Pvar _, [(x, Glob t i _)]) =>
                                      [(x, Glob t i (exp_info e))]
                                  | (_, defs) => defs);
-               c := nsEmpty |>,
+               c := msEmpty |>,
             envs,
             [Mat None e'
                [(compile_pat env p, make_varls 0 None next.vidx xs)]])) ∧
   (compile_decs t n next env envs [ast$Dletrec locs funs] =
      let fun_names = MAP FST funs in
-     let new_env = nsBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
+     let new_env = msBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
      let flat_funs = compile_funs t (env with v := new_env) funs in
      let n' = n + 1 in
-     let env' = <| v := alist_to_ns (alloc_defs n' next.vidx (REVERSE fun_names));
-                   c := nsEmpty |> in
+     let env' = <| v := alist_to_ms (alloc_defs n' next.vidx (REVERSE fun_names));
+                   c := msEmpty |> in
        (n' + LENGTH funs, (next with vidx := next.vidx + LENGTH funs),
         env', envs,
         [(flatLang$Letrec (join_all_names t) flat_funs
@@ -800,15 +800,15 @@ Definition compile_decs_def:
   (compile_decs t n next env envs [Dtype locs type_def] =
     let new_env = MAPi (\tid (_,_,constrs). alloc_tags (next.tidx + tid) constrs) type_def in
      (n, (next with tidx := next.tidx + LENGTH type_def),
-      <| v := nsEmpty;
-         c := FOLDL (\ns (l,cids). nsAppend l ns) nsEmpty new_env |>,
+      <| v := msEmpty;
+         c := FOLDL (\ns (l,cids). msAppend l ns) msEmpty new_env |>,
       envs,
       [])) ∧
   (compile_decs _ n next env envs [Dtabbrev locs tvs tn t] =
      (n, next, empty_env, envs, [])) ∧
   (compile_decs t n next env envs [Dexn locs cn ts] =
      (n, (next with eidx := next.eidx + 1),
-      <| v := nsEmpty; c := nsSing cn (next.eidx, NONE) |>,
+      <| v := msEmpty; c := msSing cn (next.eidx, NONE) |>,
       envs,
       [])) ∧
   (compile_decs t n next env envs [Dopen locs path] =
@@ -825,13 +825,14 @@ Definition compile_decs_def:
      in (n'', next2, new_env2, envs'', lds'++ds')) ∧
   (compile_decs t n next env envs [Denv nenv] =
      (n + 1, next with vidx := next.vidx + 1,
-        <| v := nsBind nenv (Glob None next.vidx NoInfo) nsEmpty; c := nsEmpty |>,
+        <| v := msSing nenv (Glob None next.vidx NoInfo); c := msEmpty |>,
         envs with <| next := envs.next + 1;
             envs := insert envs.next env envs.envs |>,
         [(App None (GlobalVarInit next.vidx)
             [env_id_tuple envs.generation envs.next])])) ∧
   (compile_decs t n next env envs [] =
     (n, next, empty_env, envs, [])) ∧
+  (* extend_env re-inserts all of ds's bindings at each step: quadratic in the list's bindings *)
   (compile_decs t n next env envs (d::ds) =
      let (n', next1, new_env1, envs1, d') = compile_decs t n next env envs [d] in
      let (n'', next2, new_env2, envs2, ds') =

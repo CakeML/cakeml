@@ -10,11 +10,6 @@ Ancestors
 
 val _ = cv_memLib.use_long_names := true;
 
-(* infer_cv and to_data_cv both translate these namespace functions *)
-val _ = app (fn s => cv_transLib.cv_rep_delete ("infer_cv.cv_" ^ s ^ "_thm"))
-  ["nsSing", "alist_to_ns", "nsOpen", "nsLookupMod", "nsBind", "nsLift",
-   "nsAppend", "nsLookup"];
-
 (* Deduplicate constructor uses within a scope, retaining local-open boundaries.
    An open is checked even when its body contains no constructor uses. *)
 Datatype:
@@ -197,6 +192,7 @@ Proof
 QED
 
 val _ = cv_auto_trans semanticPrimitivesTheory.build_tdefs_def;
+val _ = cv_trans namespaceTheory.nsEmpty_def;
 
 val pre = cv_trans_pre "" (evaluate_decTheory.check_cons_dec_list_def
                           |> REWRITE_RULE [to_do_con_checks_list3]
@@ -258,42 +254,61 @@ val _ = cv_auto_trans backend_enc_decTheory.presLang_tap_config_enc_def;
 (* environment encoding *)
 
 val tms = backend_enc_decTheory.source_to_flat_environment_enc_def
-            |> concl |> find_terms (can (match_term “namespace_enc _”)) |> map rand;
+            |> concl |> find_terms (can (match_term “mlstring_namespace_enc _”))
+            |> map rand;
 val tm1 = el 1 tms;
 val tm2 = el 2 tms;
 
-fun spec_namespace_enc' tm1 suffix = let
-  val name = "namespace_enc'" ^ suffix
-  val name_list = "namespace_enc'" ^ suffix ^ "_list"
-  val r = “namespace_enc' ^tm1”
-  val r_list = “namespace_enc'_list ^tm1”
+fun spec_balanced_map_enc' tm suffix = let
+  val name = "balanced_map_enc'" ^ suffix
+  val r = “balanced_map_enc' mlstring_enc ^tm”
+  val v = mk_var(name,type_of r)
+  val def_tm = num_list_enc_decTheory.balanced_map_enc'_def
+    |> CONJUNCTS
+    |> map (ISPECL [“mlstring_enc”, tm] o Q.GENL [‘ke’, ‘e’] o SPEC_ALL)
+    |> LIST_CONJ |> concl |> subst [r |-> v]
+  val def = Define [ANTIQUOTE def_tm]
+  val _ = cv_auto_trans def
+  val c = def |> CONJUNCTS |> hd |> SPEC_ALL |> concl |> lhs |> rator
+  in prove(mk_eq(r,c),
+           simp [FUN_EQ_THM] \\ Induct
+           \\ simp [def, num_list_enc_decTheory.balanced_map_enc'_def]) end
+
+fun spec_mlstring_namespace_enc' tm suffix = let
+  val tree = spec_balanced_map_enc' tm suffix
+  val name = "mlstring_namespace_enc'" ^ suffix
+  val name_list = "mlstring_namespace_enc'" ^ suffix ^ "_list"
+  val r = “mlstring_namespace_enc' ^tm”
+  val r_list = “mlstring_namespace_enc'_list ^tm”
   val v = mk_var(name,type_of r)
   val v_list = mk_var(name_list,type_of r_list)
-  val tm = num_list_enc_decTheory.namespace_enc'_def
-    |> CONJUNCTS |> map (ISPEC tm1 o Q.GEN ‘e’ o SPEC_ALL) |> LIST_CONJ |> SRULE [LET_THM]
+  val def_tm = num_list_enc_decTheory.mlstring_namespace_enc'_def
+    |> CONJUNCTS |> map (ISPEC tm o Q.GEN ‘e’ o SPEC_ALL) |> LIST_CONJ
+    |> SRULE [LET_THM, num_list_enc_decTheory.balanced_map_enc_def,
+              num_list_enc_decTheory.prod_enc_def, tree]
     |> concl |> subst [r |-> v, r_list |-> v_list]
-  val tac =  WF_REL_TAC ‘measure (λx. case x of
-                         | INL x => namespace_size (K 0) (K 0) (K 0) x
-                         | INR x => list_size (namespace_size (K 0) (K 0) (K 0)) x)’
-  val def = Define [ANTIQUOTE tm]
+  val def = Define [ANTIQUOTE def_tm]
   val _ = cv_auto_trans def
   val cs = def |> CONJUNCTS |> map (fst o strip_comb o lhs o concl o SPEC_ALL)
   val c = hd cs
   val c_list = last cs
   val goal = mk_conj(mk_eq(r,c),mk_eq(r_list,c_list))
-  val res = prove(goal,
-                  simp [FUN_EQ_THM]
-                  \\ ho_match_mp_tac (fetch "-" (name ^ "_ind"))
-                  \\ simp [def,num_list_enc_decTheory.namespace_enc'_def])
-  in res end
+  in prove(goal,
+           simp [FUN_EQ_THM]
+           \\ ho_match_mp_tac (fetch "-" (name ^ "_ind"))
+           \\ simp [def, num_list_enc_decTheory.mlstring_namespace_enc'_def,
+                    num_list_enc_decTheory.balanced_map_enc_def,
+                    num_list_enc_decTheory.prod_enc_def, tree]) end
 
-val res1 = spec_namespace_enc' tm1 "_1";
-val res2 = spec_namespace_enc' tm2 "_2";
+val _ = cv_auto_trans num_list_enc_decTheory.balanced_map_depth_def;
+val _ = cv_auto_trans num_list_enc_decTheory.mlstring_namespace_depth_def;
 
-val _ = cv_trans num_list_enc_decTheory.namespace_depth_def;
+val res1 = spec_mlstring_namespace_enc' tm1 "_1";
+val res2 = spec_mlstring_namespace_enc' tm2 "_2";
 
 val _ = cv_trans (backend_enc_decTheory.source_to_flat_environment_enc_def
-                    |> SRULE [res1,res2,num_list_enc_decTheory.namespace_enc_def,
+                    |> SRULE [res1, res2,
+                              num_list_enc_decTheory.mlstring_namespace_enc_def,
                               num_list_enc_decTheory.prod_enc_def]);
 
 val _ = cv_auto_trans backend_enc_decTheory.source_to_flat_config_enc_def;
@@ -823,14 +838,6 @@ End
 val insert_listCmp_eq =
   balanced_mapTheory.insert_def |> CONJUNCTS |> map (ISPEC “listCmp”) |> LIST_CONJ
     |> REWRITE_RULE [GSYM insert_listCmp_def,balanced_mapTheory.singleton_def];
-
-val fix = REWRITE_RULE [balanced_mapTheory.ratio_def,
-                        balanced_mapTheory.delta_def,
-                        GREATER_DEF]
-
-val _ = balanced_mapTheory.size_def |> cv_trans;
-val _ = balanced_mapTheory.balanceR_def |> oneline |> fix |> cv_trans;
-val _ = balanced_mapTheory.balanceL_def |> oneline |> fix |> cv_trans;
 
 val pre = insert_listCmp_eq |> cv_trans_pre "";
 Theorem insert_listCmp_pre[cv_pre]:

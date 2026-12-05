@@ -70,9 +70,9 @@ Theorem IsTypeRep_BACKEND_CONFIG_v:
 Proof
   `IsTypeRep SOURCE_TO_FLAT_ENVIRONMENT_v SOURCE_TO_FLAT_ENVIRONMENT_TYPE` by
    (irule (fetch_v_fun “:source_to_flat$environment” |> snd |> hd)
-    \\ irule (fetch_v_fun “:('a,'b,'c) namespace” |> snd |> hd)
-    \\ fs [IsTypeRep_NUM_BOOL]
-    \\ irule IsTypeRep_LIST \\ irule IsTypeRep_PAIR \\ simp [IsTypeRep_NUM_BOOL]
+    \\ irule (fetch_v_fun “:'a mlstring_namespace$mlstring_namespace” |> snd |> hd)
+    \\ irule (fetch_v_fun “:('a,'b) balanced_map$balanced_map” |> snd |> hd)
+    \\ simp [IsTypeRep_NUM_BOOL]
     \\ irule (fetch_v_fun “:source_to_flat$var_name” |> snd |> hd) \\ fs []
     \\ irule (fetch_v_fun “:source_to_flat$glob_info” |> snd |> hd) \\ fs []
     \\ irule (fetch_v_fun “:ast$lit” |> snd |> hd) \\ fs [IsTypeRep_NUM_BOOL])
@@ -169,8 +169,10 @@ val res = translate sum_dec_def;
 val res = translate spt_dec'_def;
 val res = translate spt_dec''_def;
 val res = translate spt_dec_def;
-val res = translate namespace_dec'_def;
-val res = translate namespace_dec_def;
+val res = translate balanced_map_dec'_def;
+val res = translate balanced_map_dec_def;
+val res = translate mlstring_namespace_dec'_def;
+val res = translate mlstring_namespace_dec_def;
 
 (* --- *)
 
@@ -192,8 +194,6 @@ val res = translate list_chr_dec'_def;
 val res = translate string_dec_def;
 val res = translate source_to_flat_next_indices_dec_def;
 val res = translate flat_pattern_config_dec_def;
-val res = translate namespace_dec'_def;
-val res = translate namespace_dec_def;
 val res = translate (source_to_flat_var_name_dec'_def |> REWRITE_RULE [string_dec'_intro]);
 val res = translate source_to_flat_var_name_dec_def;
 val res = translate source_to_flat_environment_dec_def;

@@ -3,7 +3,8 @@
 *)
 Theory source_to_flatProof
 Ancestors
-  source_to_flat flatProps namespaceProps evalSem evalSemProps[qualified]
+  source_to_flat flatProps namespaceProps mlstring_namespace mlstring_namespaceProps
+  evalSem evalSemProps[qualified]
   semanticPrimitivesProps lprefix_lub[qualified]
   backend_common[qualified] misc[qualified] backendProps
   source_eval_oracleProof
@@ -78,23 +79,15 @@ QED
 (* bind locals with an arbitrary trace *)
 Definition bind_locals_def:
   bind_locals ts locals comp_map =
-    nsBindList (MAP2 (\t x. (x, Local t x)) ts locals) comp_map
+    msBindList (MAP2 (\t x. (x, Local t x)) ts locals) comp_map
 End
 
-Theorem nsAppend_bind_locals[local]:
-  ∀funs.
-  nsAppend (alist_to_ns (MAP (λx. (x,Local t x)) (MAP FST funs))) (bind_locals ts locals comp_map) =
-  bind_locals (REPLICATE (LENGTH funs) t ++ ts) (MAP FST funs ++ locals) comp_map
-Proof
-  Induct_on`funs`>>fs[FORALL_PROD,bind_locals_def,namespaceTheory.nsBindList_def]
-QED
-
-Theorem nsBindList_Local_bind_locals[local]:
+Theorem msBindList_Local_bind_locals[local]:
   ∀ls.
-  nsBindList (MAP (λx. (x, Local t x)) ls) (bind_locals ts locals comp_map) =
+  msBindList (MAP (λx. (x, Local t x)) ls) (bind_locals ts locals comp_map) =
   bind_locals (REPLICATE (LENGTH ls) t ++ ts) (ls ++ locals) comp_map
 Proof
-  Induct \\ gvs [namespaceTheory.nsBindList_def, bind_locals_def]
+  Induct \\ gvs [msBindList_def, bind_locals_def]
 QED
 
 Datatype:
@@ -233,11 +226,12 @@ End
 Definition lookup_env_rel_def:
   lookup_env_rel R (genv:global_env) (comp_map:source_to_flat$environment)
       (env:semanticPrimitives$v sem_env) locals ⇔
-    nsAll2 (lookup_var_rel R genv.v locals) env.v comp_map.v ∧
+    ms_wf comp_map.v ∧ ms_wf comp_map.c ∧
+    nsAll2 (lookup_var_rel R genv.v locals) env.v (ms_to_ns comp_map.v) ∧
     nsAll2 (λid (arity,stamp) (cn,ty_gp).
       FLOOKUP genv.c ((cn, OPTION_MAP FST ty_gp), arity) = SOME stamp ∧
       ∀ty_id ctors. ty_gp = SOME (ty_id,ctors) ⇒
-        FLOOKUP genv.tys ty_id = SOME ctors) env.c comp_map.c
+        FLOOKUP genv.tys ty_id = SOME ctors) env.c (ms_to_ns comp_map.c)
 End
 
 Theorem lookup_var_rel_mono[local]:
@@ -269,11 +263,15 @@ Proof
   gvs [AllCaseEqs()] >>
   drule_all nsAll2_after_nsOpen >>
   disch_then (qx_choose_then `opened_map_c` strip_assume_tac) >>
-  qpat_x_assum `nsAll2 _ env.c comp_map.c` kall_tac >>
+  qpat_x_assum `nsAll2 _ env.c _` kall_tac >>
   drule_all nsAll2_after_nsOpen >>
   disch_then (qx_choose_then `opened_map_v` strip_assume_tac) >>
-  qexists_tac `<|v := opened_map_v; c := opened_map_c|>` >>
+  gvs [nsOpen_ms_to_ns] >>
+  rename1 `msOpen path comp_map.c = SOME opened_c` >>
+  rename1 `msOpen path comp_map.v = SOME opened_v` >>
+  qexists_tac `<|v := opened_v; c := opened_c|>` >>
   simp [open_compile_env_def] >>
+  imp_res_tac ms_wf_msOpen >>
   fs [] >> irule nsAll2_mono >> goal_assum (drule_at Any) >>
   rpt strip_tac >>
   rename1 `lookup_var_rel _ _ _ id value name` >>
@@ -295,10 +293,11 @@ QED
 Theorem lookup_env_rel_bind[local]:
   lookup_env_rel R genv comp_map env locals ∧ R value value' ⇒
   lookup_env_rel R genv
-    (comp_map with v := nsBind name (Local trace name) comp_map.v)
+    (comp_map with v := msBind name (Local trace name) comp_map.v)
     (env with v := nsBind name value env.v) ((name,value')::locals)
 Proof
   rw [lookup_env_rel_def] >>
+  qabbrev_tac `cv = ms_to_ns comp_map.v` >>
   rw [namespaceTheory.nsAll2_def, namespaceTheory.nsSub_def]
   >- (
     Cases_on `id = Short name` >> gvs []
@@ -309,9 +308,9 @@ Proof
     Cases_on `compiled_name` >> gvs [lookup_var_rel_def])
   >- (
     fs [namespaceTheory.nsAll2_def, namespaceTheory.nsSub_def] >>
-    qpat_x_assum `∀p. nsLookupMod comp_map.v p = NONE ⇒ _`
+    qpat_x_assum `∀p. nsLookupMod cv p = NONE ⇒ _`
       (qspec_then `path` mp_tac) >>
-    Cases_on `path` >> Cases_on `env.v` >> Cases_on `comp_map.v` >>
+    Cases_on `path` >> Cases_on `env.v` >> Cases_on `cv` >>
     gvs [namespaceTheory.nsBind_def, namespaceTheory.nsLookupMod_def])
   >- (
     rename1 `nsLookup _ id = SOME compiled_name` >>
@@ -325,7 +324,7 @@ Proof
     fs [namespaceTheory.nsAll2_def, namespaceTheory.nsSub_def] >>
     qpat_x_assum `∀p. nsLookupMod env.v p = NONE ⇒ _`
       (qspec_then `path` mp_tac) >>
-    Cases_on `path` >> Cases_on `env.v` >> Cases_on `comp_map.v` >>
+    Cases_on `path` >> Cases_on `env.v` >> Cases_on `cv` >>
     gvs [namespaceTheory.nsBind_def, namespaceTheory.nsLookupMod_def])
 QED
 
@@ -348,7 +347,7 @@ Inductive v_rel:
       (Closure env x e)
       (Closure flat_env x
         (compile_exp t
-          (comp_map with v := nsBind x (Local arg_trace x) comp_map.v)
+          (comp_map with v := msBind x (Local arg_trace x) comp_map.v)
           e))) ∧
   (* For expression level let recs *)
   (!genv comp_map env funs x flat_env t ts.
@@ -377,13 +376,13 @@ Inductive v_rel:
          find_recfun x funs = SOME (y,e) ∧
          EL n genv.v =
            SOME (Closure flat_env y
-                  (compile_exp t2 (comp_map with v := nsBindList ((y, Local t3 y)::new_vars) comp_map.v) e)))
+                  (compile_exp t2 (comp_map with v := msBindList ((y, Local t3 y)::new_vars) comp_map.v) e)))
     ⇒
     v_rel genv
       (Recclosure env funs x)
       (Closure flat_env y
         (compile_exp t1
-          (comp_map with v := nsBindList ((y, Local t2 y)::new_vars) comp_map.v)
+          (comp_map with v := msBindList ((y, Local t2 y)::new_vars) comp_map.v)
           e))) ∧
   (!genv loc b.
     v_rel genv (Loc b loc) (Loc b (loc + 1))) ∧
@@ -399,18 +398,19 @@ Inductive v_rel:
     ⇒
     env_rel genv (nsBind x v env) ((x,v')::env')) ∧
   (!genv comp_map shadowers env.
+    ms_wf comp_map.v ∧ ms_wf comp_map.c ∧
     (!x v.
        x ∉ IMAGE Short shadowers ∧
        nsLookup env.v x = SOME v
        ⇒
        ?n v' t k.
-         nsLookup comp_map.v x = SOME (Glob t n k) ∧
+         nsLookup (ms_to_ns comp_map.v) x = SOME (Glob t n k) ∧
          n < LENGTH genv.v ∧
          EL n genv.v = SOME v' ∧
          v_rel genv v v' ∧ glob_info_rel k v) ∧
     (!x arity stamp.
       nsLookup env.c x = SOME (arity, stamp) ⇒
-      ∃cn ty_gp. nsLookup comp_map.c x = SOME (cn, ty_gp) ∧
+      ∃cn ty_gp. nsLookup (ms_to_ns comp_map.c) x = SOME (cn, ty_gp) ∧
         FLOOKUP genv.c ((cn, OPTION_MAP FST ty_gp), arity) = SOME stamp ∧
         (! ty_id ctors. ty_gp = SOME (ty_id, ctors) ⇒
             FLOOKUP genv.tys ty_id = SOME ctors)
@@ -627,7 +627,7 @@ Proof
   Induct_on `bindings` >>
   Cases_on `flat_bindings` >> Cases_on `traces` >>
   simp [env_rel_LIST_REL, FORALL_PROD, bind_locals_def,
-        namespaceTheory.nsBindList_def, alist_to_ns_cons] >>
+        msBindList_def, alist_to_ns_cons] >>
   rpt strip_tac >>
   rename1 `v_rel genv source_value (SND flat_binding)` >>
   namedCases_on `flat_binding` ["name flat_value"] >>
@@ -638,7 +638,7 @@ Proof
   simp [env_rel_LIST_REL] >> strip_tac >>
   fs [] >> drule_all lookup_env_rel_bind >>
   disch_then (qspecl_then [`head_trace`, `name`] mp_tac) >>
-  simp [lookup_env_rel_def, bind_locals_def, namespaceTheory.nsBindList_def]
+  simp [lookup_env_rel_def, bind_locals_def, msBindList_def]
 QED
 
 Definition subglobals_def:
@@ -2046,7 +2046,7 @@ Theorem find_recfun[local]:
     find_recfun x funs = SOME (y,e)
     ⇒
     find_recfun x (compile_funs t comp_map funs) =
-      SOME (y, compile_exp (x::t) (comp_map with v := nsBind y (Local None y) comp_map.v) e)
+      SOME (y, compile_exp (x::t) (comp_map with v := msBind y (Local None y) comp_map.v) e)
 Proof
   induct_on `funs` >>
    srw_tac[][Once find_recfun_def, compile_exp_def] >>
@@ -2100,9 +2100,9 @@ Theorem global_env_inv_extend2[local]:
   !genv comp_map env new_vars env' locals env_c.
     set (MAP (Short o FST) new_vars) = nsDom env' ∧
     global_env_inv genv comp_map locals env ∧
-    global_env_inv genv (comp_map with v := alist_to_ns new_vars) locals <| v := env'; c := env_c |>
+    global_env_inv genv (comp_map with v := alist_to_ms new_vars) locals <| v := env'; c := env_c |>
     ⇒
-    global_env_inv genv (comp_map with v := nsBindList new_vars comp_map.v) locals
+    global_env_inv genv (comp_map with v := msBindList new_vars comp_map.v) locals
         (env with v := nsAppend env' env.v)
 Proof
   rw [v_rel_global_eqn, GSYM nsAppend_to_nsBindList] >>
@@ -2167,7 +2167,7 @@ Proof
     rename1 `Local binding_trace parameter` >>
     rename1 `compile_exp body_trace _ e` >>
     qexistsl_tac
-      [`code_env with v := nsBind parameter (Local binding_trace parameter) code_env.v`,
+      [`code_env with v := msBind parameter (Local binding_trace parameter) code_env.v`,
        `target_env with v := (parameter,target_argument)::target_env.v`,
        `body_trace`] >>
     simp [env_all_rel_cases, flatSemTheory.environment_component_equality] >>
@@ -2184,7 +2184,7 @@ Proof
       assume_tac) >>
     simp [] >>
     qexistsl_tac
-      [`code_env with v := nsBind parameter (Local None parameter)
+      [`code_env with v := msBind parameter (Local None parameter)
          (bind_locals ts (MAP FST funs) code_env.v)`, `function_name::t`] >>
     conj_tac
     >- (
@@ -2207,7 +2207,7 @@ Proof
   rename1 `Local binding_trace parameter` >>
   simp [] >>
   qexistsl_tac
-    [`code_env with v := nsBindList
+    [`code_env with v := msBindList
        ((parameter,Local binding_trace parameter)::new_vars) code_env.v`,
      `body_trace`] >>
   simp [env_all_rel_cases] >>
@@ -2262,7 +2262,7 @@ Proof
         simp [])
       >> Cases_on `path` >> fs [namespaceTheory.nsLookupMod_def]) >>
   `lookup_env_rel (v_rel genv) genv
-     (code_env with v := nsBindList new_vars code_env.v)
+     (code_env with v := msBindList new_vars code_env.v)
      (captured with v := build_rec_env funs captured captured.v) []`
     by (
       fs [lookup_env_rel_def, semanticPrimitivesPropsTheory.build_rec_env_merge,
@@ -2270,7 +2270,7 @@ Proof
       irule nsAll2_nsAppend >> simp []) >>
   drule_all lookup_env_rel_bind >>
   disch_then (qspecl_then [`binding_trace`, `parameter`] mp_tac) >>
-  simp [namespaceTheory.nsBindList_def]
+  simp [msBindList_def]
 QED
 
 
@@ -2496,10 +2496,10 @@ QED
 
 Definition env_domain_eq_def:
   env_domain_eq (var_map : source_to_flat$environment) (env : 'a sem_env)⇔
-    nsDom var_map.v = nsDom env.v ∧
-    nsDomMod var_map.v = nsDomMod env.v ∧
-    nsDom var_map.c = nsDom env.c ∧
-    nsDomMod var_map.c = nsDomMod env.c
+    nsDom (ms_to_ns var_map.v) = nsDom env.v ∧
+    nsDomMod (ms_to_ns var_map.v) = nsDomMod env.v ∧
+    nsDom (ms_to_ns var_map.c) = nsDom env.c ∧
+    nsDomMod (ms_to_ns var_map.c) = nsDomMod env.c
 End
 
 Theorem nsAll2_from_lookup_domains[local]:
@@ -2563,12 +2563,17 @@ Theorem open_env_invs[local]:
 Proof
   rw [env_domain_eq_def, open_dec_env_def, open_compile_env_def,
       AllCaseEqs()] >>
-  `∃opened_v. nsOpen path comp_map.v = SOME opened_v` by
-    metis_tac [nsOpen_some_from_same_mod_domain,
-               nsDomMod_eq_lookup_none] >>
-  `∃opened_c. nsOpen path comp_map.c = SOME opened_c` by
-    metis_tac [nsOpen_some_from_same_mod_domain,
-               nsDomMod_eq_lookup_none] >>
+  `∃opened_v. msOpen path comp_map.v = SOME opened_v` by (
+    `∃ns_v. nsOpen path (ms_to_ns comp_map.v) = SOME ns_v` by
+      metis_tac [nsOpen_some_from_same_mod_domain, nsDomMod_eq_lookup_none] >>
+    gvs [nsOpen_ms_to_ns]) >>
+  `∃opened_c. msOpen path comp_map.c = SOME opened_c` by (
+    `∃ns_c. nsOpen path (ms_to_ns comp_map.c) = SOME ns_c` by
+      metis_tac [nsOpen_some_from_same_mod_domain, nsDomMod_eq_lookup_none] >>
+    gvs [nsOpen_ms_to_ns]) >>
+  `nsOpen path (ms_to_ns comp_map.v) = SOME (ms_to_ns opened_v) ∧
+   nsOpen path (ms_to_ns comp_map.c) = SOME (ms_to_ns opened_c)`
+    by simp [nsOpen_ms_to_ns] >>
   qexists_tac `<|v := opened_v; c := opened_c|>` >>
   simp [] >>
   rpt conj_tac
@@ -2578,6 +2583,7 @@ Proof
   >- metis_tac [nsOpen_domain_eq]
   >- (
     fs [v_rel_global_eqn] >>
+    imp_res_tac ms_wf_msOpen >>
     rw []
     >- (
       qpat_x_assum `∀x v. nsLookup env.v x = SOME v ⇒ _`
@@ -2601,11 +2607,13 @@ QED
 
 Theorem env_domain_eq_append[local]:
   env_domain_eq env1 env1' ∧
-   env_domain_eq env2 env2'
+   env_domain_eq env2 env2' ∧
+   ms_wf env1.v ∧ ms_wf env1.c ∧ ms_wf env2.v ∧ ms_wf env2.c
    ⇒
    env_domain_eq (extend_env env1 env2) (extend_dec_env env1' env2')
 Proof
-  rw [env_domain_eq_def, extend_env_def, extend_dec_env_def,nsLookupMod_nsAppend_some,
+  simp [env_domain_eq_def, extend_env_def, extend_dec_env_def] >>
+  rw [nsLookupMod_nsAppend_some,
       nsLookup_nsAppend_some, nsLookup_nsDom, namespaceTheory.nsDomMod_def,
       EXTENSION, GSPECIFICATION, EXISTS_PROD] >>
   metis_tac [option_nchotomy, NOT_SOME_NONE, pair_CASES]
@@ -2631,7 +2639,7 @@ Proof
     metis_tac [NOT_SOME_NONE, option_nchotomy]
   )
   >- (
-    qsuff_tac `nsLookup var_map1.c x = NONE`
+    qsuff_tac `nsLookup (ms_to_ns var_map1.c) x = NONE`
     >- (
       fs [EXTENSION, namespacePropsTheory.nsLookup_nsDom,
           namespaceTheory.nsDomMod_def, GSPECIFICATION, EXISTS_PROD] >>
@@ -3116,11 +3124,11 @@ Proof
   Cases_on `opt` \\ simp []
 QED
 
-Theorem bind_locals_fold_nsBind:
-  nsBind nm (Local t nm) (bind_locals ts locals v_map) =
+Theorem bind_locals_fold_msBind:
+  msBind nm (Local t nm) (bind_locals ts locals v_map) =
   bind_locals (t :: ts) (nm :: locals) v_map
 Proof
-  simp [bind_locals_def, namespaceTheory.nsBindList_def]
+  simp [bind_locals_def, msBindList_def]
 QED
 
 Theorem compile_decs_idx_prev:
@@ -3460,8 +3468,8 @@ Theorem global_env_inv_extend[local]:
     ALL_DISTINCT (MAP FST pat_env)
     ⇒
     global_env_inv genv
-      <|c := nsEmpty;
-        v := alist_to_ns (alloc_defs tt (LENGTH g1) (REVERSE (MAP FST pat_env')))|>
+      <|c := msEmpty;
+        v := alist_to_ms (alloc_defs tt (LENGTH g1) (REVERSE (MAP FST pat_env')))|>
       ∅
       <|v := alist_to_ns pat_env; c := nsEmpty|>
 Proof
@@ -3545,8 +3553,8 @@ Theorem invariant_make_varls:
   subglobals genv.v genv'.v ∧
   (!env1 tt. env_rel genv' (alist_to_ns env1) env.v ⇒
     global_env_inv genv'
-      <|c := nsEmpty;
-        v := alist_to_ns (alloc_defs tt vidx (REVERSE (MAP FST env.v)))|>
+      <|c := msEmpty;
+        v := alist_to_ms (alloc_defs tt vidx (REVERSE (MAP FST env.v)))|>
       ∅
       <|v := alist_to_ns env1; c := nsEmpty|>
   )
@@ -4143,11 +4151,11 @@ Proof
 QED
 
 Theorem alloc_tags1_imp:
-  ! ctors ns spt tag_list.
-  alloc_tags1 ctors = (ns, spt, tag_list) ∧
+  ! ctors con_tags spt tag_list.
+  alloc_tags1 ctors = (con_tags, spt, tag_list) ∧
   ALL_DISTINCT (MAP FST ctors) ==>
   ? cn_tags.
-  ns = alist_to_ns (MAP (\ (cn, tag, arity). (cn, tag)) cn_tags) ∧
+  con_tags = MAP (\ (cn, tag, arity). (cn, tag)) cn_tags ∧
   set (MAP (\(tag,arity). (tag,if arity = 0 then 0 else 1))
     (MAP SND cn_tags)) = {(tag, cls) |
     ∃max. lookup cls spt = SOME max ∧ tag < max} ∧
@@ -4173,8 +4181,8 @@ Proof
 QED
 
 Theorem alloc_tags1_order[local]:
-  !ctors ns spt tags.
-    alloc_tags1 ctors = (ns,spt,tags) ∧ ALL_DISTINCT (MAP FST ctors) ⇒
+  !ctors con_tags spt tags.
+    alloc_tags1 ctors = (con_tags,spt,tags) ∧ ALL_DISTINCT (MAP FST ctors) ⇒
     !i j. i < j ∧ j < LENGTH tags ∧
       (SND (EL i tags) = 0 ⇔ SND (EL j tags) = 0) ⇒
       FST (EL j tags) < FST (EL i tags)
@@ -4221,8 +4229,8 @@ Theorem alloc_tags_invariant:
     (st with next_type_stamp := st.next_type_stamp + 1) st' ∧
   (let build_env = <| c := alist_to_ns
         (REVERSE (build_constrs st.next_type_stamp ctors)); v := nsEmpty |> in
-   global_env_inv genv' <| c := ns; v := nsEmpty |> {} build_env ∧
-   env_domain_eq <|c := ns; v := nsEmpty|> build_env)
+   global_env_inv genv' <| c := ns; v := msEmpty |> {} build_env ∧
+   env_domain_eq <|c := ns; v := msEmpty|> build_env)
 Proof
   rw [invariant_def]
   \\ fs [s_rel_cases]
@@ -4375,6 +4383,75 @@ Proof
   metis_tac [nsAppend_foldl', nsAppend_nsEmpty]
 QED
 
+Theorem msAppend_foldl[local]:
+  ∀l ns.
+    ms_wf ns ∧ EVERY (λ(l,cids). ms_wf l) l ⇒
+    ms_wf (FOLDL (λns (l,cids). msAppend l ns) ns l) ∧
+    ms_to_ns (FOLDL (λns (l,cids). msAppend l ns) ns l) =
+    ms_to_ns (msAppend (FOLDL (λns (l,cids). msAppend l ns) msEmpty l) ns)
+Proof
+  Induct \\ simp [FORALL_PROD]
+  \\ rpt gen_tac \\ strip_tac
+  \\ qmatch_goalsub_rename_tac ‘msAppend tags msEmpty’
+  \\ qabbrev_tac ‘X = FOLDL (λns (l,cids). msAppend l ns) msEmpty l’
+  \\ ‘ms_wf X’
+    by (first_x_assum (qspec_then ‘msEmpty’ mp_tac) \\ simp [Abbr ‘X’])
+  \\ first_x_assum (qspec_then ‘msAppend tags msEmpty’ mp_tac)
+  \\ simp [] \\ strip_tac
+  \\ irule EQ_TRANS
+  \\ qexists_tac ‘ms_to_ns (msAppend (msAppend X (msAppend tags msEmpty)) ns)’
+  \\ reverse conj_tac
+  >- (irule ms_to_ns_msAppend_cong \\ simp [])
+  \\ simp [GSYM ms_to_ns_msAppend_assoc]
+  \\ irule ms_to_ns_msAppend_cong \\ simp []
+  \\ irule ms_to_ns_msAppend_cong \\ simp [ms_to_ns_msAppend_msEmpty]
+QED
+
+Theorem global_env_inv_ms_wf[local]:
+  global_env_inv genv m sh env ⇒ ms_wf m.v ∧ ms_wf m.c
+Proof
+  simp [v_rel_global_eqn]
+QED
+
+Theorem EVERY_alloc_tags_ms_wf[local]:
+  EVERY (λ(l,cids). ms_wf l)
+    (MAPi (λtid (_,_,constrs). alloc_tags (tid + n) constrs) tds)
+Proof
+  rw [EVERY_MEM, MEM_MAPi]
+  \\ ‘∃a b c. EL tid tds = (a,b,c)’ by metis_tac [pair_CASES]
+  \\ simp [alloc_tags_def]
+  \\ qabbrev_tac ‘r = alloc_tags1 (REVERSE c)’ \\ PairCases_on ‘r’ \\ simp []
+QED
+
+Theorem FOLDL_msAppend_env[local]:
+  ms_wf c0 ∧ EVERY (λ(l,cids). ms_wf l) ls ⇒
+  (env_domain_eq
+     <|c := FOLDL (λns (l,cids). msAppend l ns) (msAppend c0 msEmpty) ls;
+       v := msEmpty|> env ⇔
+   env_domain_eq
+     (extend_env <|c := FOLDL (λns (l,cids). msAppend l ns) msEmpty ls;
+                   v := msEmpty|>
+                 <|c := c0; v := msEmpty|>) env) ∧
+  (global_env_inv genv
+     <|c := FOLDL (λns (l,cids). msAppend l ns) (msAppend c0 msEmpty) ls;
+       v := msEmpty|> sh env ⇔
+   global_env_inv genv
+     (extend_env <|c := FOLDL (λns (l,cids). msAppend l ns) msEmpty ls;
+                   v := msEmpty|>
+                 <|c := c0; v := msEmpty|>) sh env)
+Proof
+  strip_tac
+  \\ qmatch_goalsub_abbrev_tac ‘env_domain_eq m1 env ⇔ env_domain_eq m2 env’
+  \\ ‘ms_wf m1.v ∧ ms_wf m1.c ∧ ms_wf m2.v ∧ ms_wf m2.c ∧
+      ms_to_ns m1.v = ms_to_ns m2.v ∧ ms_to_ns m1.c = ms_to_ns m2.c’
+    suffices_by (strip_tac \\ simp [env_domain_eq_def, v_rel_global_eqn])
+  \\ unabbrev_all_tac \\ simp [extend_env_def]
+  \\ qspecl_then [‘ls’, ‘msAppend c0 msEmpty’] mp_tac msAppend_foldl
+  \\ qspecl_then [‘ls’, ‘msEmpty’] mp_tac msAppend_foldl
+  \\ simp [] \\ rpt strip_tac
+  \\ irule ms_to_ns_msAppend_cong \\ simp [ms_to_ns_msAppend_msEmpty]
+QED
+
 Theorem build_tdefs_no_mod[local]:
   !idx tdefs. nsDomMod (build_tdefs idx tdefs) = {[]}
 Proof
@@ -4387,7 +4464,7 @@ Proof
 QED
 
 val extend_env_v_empty =
-  ``extend_env <| c := c; v := nsEmpty |> <| c := c'; v := nsEmpty |>``
+  ``extend_env <| c := c; v := msEmpty |> <| c := c'; v := msEmpty |>``
   |> SIMP_CONV (srw_ss ()) [extend_env_def];
 
 val extend_dec_env_v_empty =
@@ -4606,7 +4683,7 @@ Theorem dest_prim_call_SOME[local]:
     dest_prim_call env k c = SOME (p, n) ⇒
     ∃f as t i.
       c = FOLDL (λg a. App Opapp [g; a]) (Var f) as ∧ n = k + LENGTH as ∧
-      nsLookup env.v f = SOME (Glob t i (InfoPrim n p))
+      nsLookup (ms_to_ns env.v) f = SOME (Glob t i (InfoPrim n p))
 Proof
   ho_match_mp_tac dest_prim_call_ind \\ rw [dest_prim_call_def, AllCaseEqs()]
   >- (qexistsl [‘f’, ‘[]’] \\ simp [])
@@ -4619,7 +4696,7 @@ Theorem dest_inline_SOME[local]:
   dest_inline comp_map op es = SOME (p, k) ⇒
   op = Opapp ∧ ∃f as e t n.
     es = [FOLDL (λg a. App Opapp [g; a]) (Var f) as; e] ∧ k = LENGTH as + 1 ∧
-    nsLookup comp_map.v f = SOME (Glob t n (InfoPrim k p))
+    nsLookup (ms_to_ns comp_map.v) f = SOME (Glob t n (InfoPrim k p))
 Proof
   rw [dest_inline_def, AllCaseEqs()]
   \\ drule dest_prim_call_SOME \\ rw []
@@ -4627,8 +4704,9 @@ QED
 
 Theorem nsLookup_FOLDL_Local[local]:
   ∀ys v0 y.
-    nsLookup (FOLDL (λv z. nsBind z (Local None z) v) v0 ys) (Short y) =
-    if MEM y ys then SOME (Local None y) else nsLookup v0 (Short y)
+    ms_wf v0 ⇒
+    nsLookup (ms_to_ns (FOLDL (λv z. msBind z (Local None z) v) v0 ys)) (Short y) =
+    if MEM y ys then SOME (Local None y) else nsLookup (ms_to_ns v0) (Short y)
 Proof
   Induct \\ rw [] \\ gvs []
 QED
@@ -4638,26 +4716,26 @@ Theorem compile_exp_FOLDR_Fun[local]:
     compile_exp t env (FOLDR Fun b xs) =
     FOLDR (Fun (join_all_names t))
       (compile_exp t
-         (env with v := FOLDL (λv z. nsBind z (Local None z) v) env.v xs) b) xs
+         (env with v := FOLDL (λv z. msBind z (Local None z) v) env.v xs) b) xs
 Proof
   Induct \\ rw [compile_exp_def]
 QED
 
 Theorem compile_exps_short_vars[local]:
   ∀ys.
-    (∀y. MEM y ys ⇒ ∃tr. nsLookup env.v (Short y) = SOME (Local tr y)) ⇒
+    (∀y. MEM y ys ⇒ ∃tr. nsLookup (ms_to_ns env.v) (Short y) = SOME (Local tr y)) ⇒
     compile_exps t env (MAP (λy. Var (Short y)) ys) = MAP (Var_local None) ys
 Proof
   Induct \\ rw [compile_exp_def]
-  \\ rename1 ‘nsLookup env.v (Short y)’
-  \\ ‘∃tr. nsLookup env.v (Short y) = SOME (Local tr y)’
+  \\ rename1 ‘nsLookup (ms_to_ns env.v) (Short y)’
+  \\ ‘∃tr. nsLookup (ms_to_ns env.v) (Short y) = SOME (Local tr y)’
     by (first_x_assum irule \\ simp [])
   \\ simp [compile_var_res_def, compile_var_def]
 QED
 
 (* a wrapper of arity n applied to fewer than n arguments compiles as a call *)
 Theorem compile_exp_spine_wrapper[local]:
-  nsLookup env.v f = SOME (Glob tr i (InfoPrim n p)) ∧ LENGTH as < n ⇒
+  nsLookup (ms_to_ns env.v) f = SOME (Glob tr i (InfoPrim n p)) ∧ LENGTH as < n ⇒
   compile_exp t env (FOLDL (λg a. App Opapp [g; a]) (Var f) as) =
   app_spine (App None (GlobalVarLookup i) []) (compile_exps t env as)
 Proof
@@ -4688,6 +4766,7 @@ Proof
   \\ qpat_x_assum ‘_ = Closure _ _ _’ SUBST_ALL_TAC
   \\ qpat_x_assum ‘EL n genv.v = SOME _’ mp_tac
   \\ qpat_x_assum ‘s_i1.globals = _’ (SUBST_ALL_TAC o SYM)
+  \\ ‘ms_wf comp_map'.v ∧ ms_wf comp_map'.c’ by fs [lookup_env_rel_def]
   \\ simp [compile_exp_def, compile_exp_FOLDR_Fun, dest_inline_def,
            compile_op_app_def, compile_exps_short_vars, nsLookup_FOLDL_Local,
            compile_var_res_def, compile_var_def, GSYM app_spine_SNOC]
@@ -5229,6 +5308,7 @@ Resume compile_correct[App]:
       )
       >- (
         irule env_domain_eq_append
+        \\ imp_res_tac global_env_inv_ms_wf
         \\ simp []
       )
     )
@@ -5679,13 +5759,11 @@ Resume compile_correct[Letrec]:
   simp [compile_funs_map, MAP_MAP_o, o_DEF, LAMBDA_PROD,
         semanticPrimitivesPropsTheory.build_rec_env_merge,
         flatPropsTheory.build_rec_env_merge] >>
-  qspecl_then [`comp_map.v`, `funs`] mp_tac
+  qspecl_then [`comp_map.v`, `MAP FST funs`] mp_tac
     (Q.GEN `comp_map`
       (Q.INST [`ts` |-> `[]`, `locals` |-> `[]`, `t` |-> `None`]
-        nsAppend_bind_locals)) >>
-  simp [bind_locals_def, nsAppend_to_nsBindList] >>
-  simp [namespaceTheory.nsBindList_def, MAP_MAP_o, o_DEF,
-        LAMBDA_PROD, FST_triple]
+        msBindList_Local_bind_locals)) >>
+  simp [EVAL ``bind_locals [] [] ns``, MAP_MAP_o, o_DEF, LAMBDA_PROD, FST_triple]
 QED
 
 Resume compile_correct[pattern]:
@@ -5704,7 +5782,7 @@ Resume compile_correct[pattern]:
   qspecl_then [`comp_map.v`, `pat_bindings p`] mp_tac
     (Q.GEN `comp_map`
       (Q.INST [`ts` |-> `[]`, `locals` |-> `[]`, `t` |-> `None`]
-        nsBindList_Local_bind_locals)) >>
+        msBindList_Local_bind_locals)) >>
   simp [EVAL ``bind_locals [] [] ns``] >>
   strip_tac >> fs [] >>
   last_x_assum (qsubterm_then `evaluate _ _ _` mp_tac) >>
@@ -5718,7 +5796,7 @@ Resume compile_correct[pattern]:
   drule lookup_env_rel_bind_locals >>
   disch_then (qspecl_then
     [`REPLICATE (LENGTH env2) None`, `comp_map`, `env`, `env_i1.v`] mp_tac) >>
-  simp []
+  asm_rewrite_tac [LENGTH_REPLICATE]
 QED
 
 Resume compile_correct[empty_decs]:
@@ -5813,6 +5891,7 @@ Resume compile_correct[cons_decs]:
   \\ first_x_assum (drule_then drule)
   \\ simp [global_env_inv_append]
   \\ imp_res_tac env_gen_future_rel_forward
+  \\ imp_res_tac global_env_inv_ms_wf
   \\ (impl_tac >- (
     conj_tac
     >- (irule env_domain_eq_append \\ simp [])
@@ -5825,7 +5904,8 @@ Resume compile_correct[cons_decs]:
   \\ rw [] \\ fs []
   \\ fsrw_tac [SATISFY_ss] trans_thms
   >- (
-    imp_res_tac env_domain_eq_append
+    imp_res_tac global_env_inv_ms_wf
+    \\ imp_res_tac env_domain_eq_append
     \\ fs [extend_dec_env_def]
   )
   >- (
@@ -5849,7 +5929,7 @@ Resume compile_correct[Dlet]:
     qpat_x_assum ‘_ = (s',r)’ mp_tac >>
     simp [AllCaseEqs(),semanticPrimitivesTheory.pmatch_def] >>
     strip_tac >> gvs [] >>
-    ‘∃t1 i1 k1. nsLookup comp_map.v p_1 = SOME (Glob t1 i1 k1)’ by
+    ‘∃t1 i1 k1. nsLookup (ms_to_ns comp_map.v) p_1 = SOME (Glob t1 i1 k1)’ by
       (gvs [v_rel_global_eqn] >> res_tac >> gvs []) >>
     gvs [flatSemTheory.evaluate_def] >>
     first_x_assum $ irule_at $ Pos hd >>
@@ -6015,7 +6095,9 @@ Resume compile_correct[Dtype]:
   simp [o_DEF, ADD1] >>
   qexists_tac ‘genv''’ >>
   (* goal_assum (first_assum o mp_then (Pat `invariant`) mp_tac) >> *)
-  simp [build_tdefs_def, Once nsAppend_foldl] >>
+  imp_res_tac global_env_inv_ms_wf >> fs [] >>
+  simp [build_tdefs_def, Once nsAppend_foldl, FOLDL_msAppend_env,
+        EVERY_alloc_tags_ms_wf] >>
   simp [GSYM extend_dec_env_v_empty, GSYM extend_env_v_empty] >>
   rw [] >> simp []
   >- (
@@ -6025,13 +6107,15 @@ Resume compile_correct[Dtype]:
     metis_tac [SUBMAP_TRANS]
   )
   >- (
-    simp [build_tdefs_def, Once nsAppend_foldl] >>
+    simp [build_tdefs_def, Once nsAppend_foldl, FOLDL_msAppend_env,
+          EVERY_alloc_tags_ms_wf] >>
     simp [GSYM extend_dec_env_v_empty, GSYM extend_env_v_empty] >>
     irule env_domain_eq_append >>
     simp []
   )
   >- (
-    simp [build_tdefs_def, Once nsAppend_foldl] >>
+    simp [build_tdefs_def, Once nsAppend_foldl, FOLDL_msAppend_env,
+          EVERY_alloc_tags_ms_wf] >>
     simp [GSYM extend_dec_env_v_empty, GSYM extend_env_v_empty] >>
     irule global_env_inv_append >>
     simp [] >>
@@ -6280,7 +6364,9 @@ Resume compile_correct[Dlocal]:
     conj_tac
     >- metis_tac [global_env_inv_append, global_env_inv_weak]
     \\ conj_tac
-    >- (irule env_domain_eq_append \\ simp [])
+    >- (
+      irule env_domain_eq_append \\ imp_res_tac global_env_inv_ms_wf
+      \\ simp [])
     \\ metis_tac [global_env_inv_append, global_env_inv_weak]
   ) >>
   rw [] >>
@@ -6350,9 +6436,10 @@ End
 
 Definition init_global_env_inv_def:
   init_global_env_inv genv comp_map env <=>
+  ms_wf comp_map.v /\ ms_wf comp_map.c /\
   env.v = nsEmpty /\
   (case env.c of Bind ns ms => ms = [] /\
-    EVERY (\(x, (arity, stamp)). case nsLookup comp_map.c (Short x) of
+    EVERY (\(x, (arity, stamp)). case nsLookup (ms_to_ns comp_map.c) (Short x) of
       NONE => F
     | SOME (cn, ty_gp) =>
         FLOOKUP genv.c ((cn, OPTION_MAP FST ty_gp), arity) = SOME stamp ∧
@@ -6799,9 +6886,13 @@ Proof
 QED
 
 Theorem nsAll_extend_env:
-   nsAll P e1.v /\ nsAll P e2.v ==> nsAll P (extend_env e1 e2).v
+   ms_wf e1.v /\ ms_wf e2.v /\
+   nsAll P (ms_to_ns e1.v) /\ nsAll P (ms_to_ns e2.v) ==>
+   nsAll P (ms_to_ns (extend_env e1 e2).v)
 Proof
-  simp [extend_env_def, nsAll_nsAppend]
+  rw [extend_env_def]
+  \\ ‘nsAll P (nsAppend (ms_to_ns e1.v) (ms_to_ns e2.v))’ by simp [nsAll_nsAppend]
+  \\ fs [namespaceTheory.nsAll_def]
 QED
 
 Theorem compile_decs_esgc_free:

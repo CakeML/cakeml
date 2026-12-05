@@ -405,8 +405,9 @@ fun define_abbrev name tm = let
 val builtin = [bool_enc_dec_ok, unit_enc_dec_ok, num_enc_dec_ok,
                int_enc_dec_ok, char_enc_dec_ok, list_enc_dec_ok,
                word_enc_dec_ok, prod_enc_dec_ok, option_enc_dec_ok,
-               sum_enc_dec_ok, spt_enc_dec_ok, namespace_enc_dec_ok,
-               mlstring_enc_dec_ok, namespace_enc_dec_ok] |> map UNDISCH_ALL;
+               sum_enc_dec_ok, spt_enc_dec_ok,
+               mlstring_enc_dec_ok, mlstring_namespace_enc_dec_ok]
+              |> map UNDISCH_ALL;
 
 val extra = DB.find "enc_dec_ok"
   |> filter (fn ((thy,_),(th,_,_)) => thy = current_theory()
