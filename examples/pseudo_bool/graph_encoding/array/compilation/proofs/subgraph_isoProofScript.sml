@@ -77,7 +77,11 @@ Theorem machine_code_sound:
               (out = «s VERIFIED NOT SUBGRAPH ISOMORPHIC\n» ∧
                 ¬ has_subgraph_iso gp gt) ∨
               (out = «s VERIFIED SUBGRAPH ISOMORPHIC\n» ∧
-                has_subgraph_iso gp gt)
+                has_subgraph_iso gp gt) ∨
+              out = iso_eq_str (CARD (subgraph_isos gp gt)) ∨
+              ∃l.
+                out = iso_bound_str l ∧
+                l ≤ CARD (subgraph_isos gp gt)
             ))
         )
     )
@@ -94,8 +98,7 @@ Proof
     qexists_tac`out`>>qexists_tac`err`>>simp[]>>
     fs[check_unsat_3_sem_def]>>
     strip_tac>>
-    gvs[]>>
-    EVAL_TAC)
+    metis_tac[UNSAT_string_def,SAT_string_def])
   >- (
     qexists_tac`out`>>qexists_tac`err`>>simp[]>>
     fs[check_unsat_2_sem_def]>>

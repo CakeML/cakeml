@@ -15,6 +15,7 @@ val _ = translation_extends "graphProg";
 val res = cml_trans enc_string_def;
 val res = cml_trans FOLDN_def;
 
+val res = cml_trans iso_vars_def;
 val res = cml_trans full_encode_eq;
 
 (* parse input from f1 f2 and run encoder *)
@@ -43,19 +44,21 @@ Theorem parse_and_enc_spec:
     STDIO fs *
     & ∃res.
      SUM_TYPE STRING_TYPE
-       (LIST_TYPE
-        (PAIR_TYPE
-        (LIST_TYPE STRING_TYPE)
-         (PAIR_TYPE (PBC_PBHD_TYPE STRING_TYPE)
-            (PAIR_TYPE (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE))) INT)))) res v ∧
+       (PAIR_TYPE
+          (OPTION_TYPE (LIST_TYPE STRING_TYPE))
+          (LIST_TYPE
+            (PAIR_TYPE
+            (LIST_TYPE STRING_TYPE)
+             (PAIR_TYPE (PBC_PBHD_TYPE STRING_TYPE)
+                (PAIR_TYPE (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE))) INT))))) res v ∧
       case res of
         INL err =>
         get_graph_lad fs f1 = NONE ∨ get_graph_lad fs f2 = NONE
-      | INR pbf =>
+      | INR presf =>
         ∃g1 g2.
         get_graph_lad fs f1 = SOME g1 ∧
         get_graph_lad fs f2 = SOME g2 ∧
-        full_encode g1 g2 = pbf)
+        full_encode g1 g2 = presf)
 Proof
   rw[]>>
   xcf"parse_and_enc"(get_ml_prog_state())>>
@@ -84,6 +87,16 @@ Definition SAT_string_def:
   SAT_string = «s VERIFIED SUBGRAPH ISOMORPHIC\n»
 End
 
+Definition iso_eq_str_def:
+  iso_eq_str (n:num) =
+  «s VERIFIED COMPLETE ENUMERATION OF » ^ toString n ^ « SUBGRAPH ISOMORPHISMS\n»
+End
+
+Definition iso_bound_str_def:
+  iso_bound_str (n:num) =
+  «s VERIFIED PARTIAL ENUMERATION OF » ^ toString n ^ « SUBGRAPH ISOMORPHISMS\n»
+End
+
 Definition check_unsat_3_sem_def:
   check_unsat_3_sem fs f1 f2 out ⇔
   (out ≠ «» ⇒
@@ -92,7 +105,9 @@ Definition check_unsat_3_sem_def:
     get_graph_lad fs f2 = SOME gt ∧
     (
     out = UNSAT_string ∧ ¬ has_subgraph_iso gp gt ∨
-    out = SAT_string ∧ has_subgraph_iso gp gt
+    out = SAT_string ∧ has_subgraph_iso gp gt ∨
+    out = iso_eq_str (CARD (subgraph_isos gp gt)) ∨
+    ∃n. out = iso_bound_str n ∧ n ≤ CARD (subgraph_isos gp gt)
     ))
 End
 
@@ -103,13 +118,16 @@ Definition res_to_string_def:
     case h of
       DUnsat => INR UNSAT_string
     | DSat => INR SAT_string
+    | EEnum n b => INR (if b then iso_eq_str n else iso_bound_str n)
     | _ => INL «c Unexpected conclusion for subgraph isomorphism problem.\n»)
 End
 
+val res = cml_trans iso_eq_str_def;
+val res = cml_trans iso_bound_str_def;
 val res = cml_trans (res_to_string_def |> SIMP_RULE std_ss [UNSAT_string_def,SAT_string_def]);
 
 Definition mk_prob_def:
-  mk_prob fml = (NONE,NONE,fml):mlstring list option #
+  mk_prob (pres,fml) = (pres,NONE,fml):mlstring list option #
     ((int # mlstring pbc$lit) list # int) option #
     (mlstring list #
       (mlstring pbhd # (int # mlstring pbc$lit) list # int)) list
@@ -121,9 +139,9 @@ Quote add_cakeml:
   fun check_unsat_3 f1 f2 f3 =
   case parse_and_enc f1 f2 of
     Inl err => TextIO.output TextIO.stdErr err
-  | Inr fml =>
+  | Inr presf =>
     let val probt = default_prob
-        val prob = mk_prob fml
+        val prob = mk_prob presf
         val prob = strip_annot_prob prob in
     (case
       res_to_string (check_unsat_top_norm False prob probt f3) of
@@ -171,6 +189,7 @@ Proof
     qexists_tac`x`>>xsimpl>>rw[]>>
     fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
     xsimpl)>>
+  Cases_on`y`>>fs[PAIR_TYPE_def]>>
   xmatch>>
   assume_tac npbc_parseProgTheory.default_prob_v_thm>>
   xlet`POSTv v.
@@ -178,7 +197,11 @@ Proof
     &prob_TYPE default_prob v`
   >-
     (xvar>>xsimpl)>>
-  xlet_autop>>
+  xlet`POSTv v. STDIO fs * &(
+    annot_prob_TYPE (mk_prob (q,r)) v)`
+  >- (
+    xapp>>xsimpl>>
+    qexists_tac`(q,r)`>>simp[PAIR_TYPE_def])>>
   xlet_autop>>
   xlet`POSTv v. STDIO fs * &BOOL F v`
   >-
@@ -209,8 +232,15 @@ Proof
     qexists_tac`err`>>xsimpl>>rw[]>>
     fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
     xsimpl)>>
-  fs[res_to_string_def]>>
-  every_case_tac>>fs[SUM_TYPE_def]>>xmatch
+  fs[pb_parseTheory.strip_annot_prob_def]>>
+  `good_graph g1 ∧ good_graph g2` by
+    (fs[get_graph_lad_def]>>every_case_tac>>gvs[])>>
+  drule_at (Pos (el 3)) full_encode_sem_concl>>
+  simp[]>>
+  strip_tac>>
+  first_x_assum drule>>
+  strip_tac>>
+  Cases_on`res_to_string (INR (q',q'',r''))`>>fs[SUM_TYPE_def]>>xmatch
   >- (
     xapp_spec output_stderr_spec \\ xsimpl>>
     asm_exists_tac>>xsimpl>>
@@ -221,47 +251,19 @@ Proof
     rename1`add_stderr _ err`>>
     qexists_tac`err`>>xsimpl>>rw[]>>
     fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
-    xsimpl)
-  >- (
-    xapp>>xsimpl>>
-    asm_exists_tac>>simp[]>>
-    qexists_tac`emp`>>qexists_tac`fs`>>xsimpl>>
-    rw[]>>
-    qexists_tac`SAT_string`>>simp[]>>
-    qexists_tac`«»`>>
-    simp[STD_streams_stderr,add_stdo_nil]>>
-    xsimpl>>
-    fs[pb_parseTheory.strip_annot_prob_def,pbcTheory.pres_set_list_def]>>
-    (drule_at Any) full_encode_sem_concl>>
-    fs[]>>
-    impl_tac >-
-      (fs[get_graph_lad_def]>>every_case_tac>>gvs[])>>
-    simp[])
-  >- (
-    xapp>>xsimpl>>
-    asm_exists_tac>>simp[]>>
-    qexists_tac`emp`>>qexists_tac`fs`>>xsimpl>>
-    rw[]>>
-    qexists_tac`UNSAT_string`>>simp[]>>
-    qexists_tac`«»`>>
-    simp[STD_streams_stderr,add_stdo_nil]>>
-    xsimpl>>
-    fs[pb_parseTheory.strip_annot_prob_def,pbcTheory.pres_set_list_def]>>
-    (drule_at Any) full_encode_sem_concl>>
-    fs[]>>
-    impl_tac >-
-      (fs[get_graph_lad_def]>>every_case_tac>>gvs[])>>
-    simp[])>>
-  xapp_spec output_stderr_spec \\ xsimpl>>
-  asm_exists_tac>>xsimpl>>
-  qexists_tac`emp`>>xsimpl>>
-  qexists_tac`fs`>>xsimpl>>
+    xsimpl)>>
+  xapp>>xsimpl>>
+  asm_exists_tac>>simp[]>>
+  qexistsl_tac[`emp`,`fs`]>>xsimpl>>
   rw[]>>
-  qexists_tac`«»`>>
-  rename1`add_stderr _ err`>>
-  qexists_tac`err`>>xsimpl>>rw[]>>
-  fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
-  xsimpl
+  qexistsl_tac[`y`,`«»`]>>
+  simp[STD_streams_stderr,add_stdo_nil]>>
+  xsimpl>>
+  gvs[res_to_string_def,AllCaseEqs()]>>
+  strip_tac>>
+  rpt disj2_tac>>
+  qexists_tac`n`>>
+  simp[]
 QED
 
 Definition check_unsat_2_sem_def:
@@ -279,8 +281,8 @@ Quote add_cakeml:
   fun check_unsat_2 f1 f2 =
   case parse_and_enc f1 f2 of
     Inl err => TextIO.output TextIO.stdErr err
-  | Inr fml =>
-    TextIO.print_list (print_annot_prob (mk_prob fml))
+  | Inr presf =>
+    TextIO.print_list (print_annot_prob (mk_prob presf))
 End
 
 Theorem check_unsat_2_spec:

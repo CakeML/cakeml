@@ -14,6 +14,21 @@ Definition has_subgraph_iso_def:
     (∀a b. is_edge ep a b ⇒ is_edge et (f a) (f b))
 End
 
+(* The subgraph isomorphisms, each represented by its graph on the pattern vertices *)
+Definition subgraph_isos_def:
+  subgraph_isos ((vp,ep):graph) ((vt,et):graph) =
+  { IMAGE (λa. (a, f a)) (count vp) | f |
+      INJ f (count vp) (count vt) ∧
+      ∀a b. is_edge ep a b ⇒ is_edge et (f a) (f b) }
+End
+
+Theorem has_subgraph_iso_subgraph_isos:
+  has_subgraph_iso gp gt ⇔ subgraph_isos gp gt ≠ {}
+Proof
+  PairCases_on`gp`>>PairCases_on`gt`>>
+  simp[has_subgraph_iso_def,subgraph_isos_def,GSYM MEMBER_NOT_EMPTY]
+QED
+
 (* tuple (p,t) represents variable x_{p,t} *)
 Type map_var = ``:num # num``
 
@@ -263,80 +278,85 @@ Proof
   simp[]
 QED
 
-Theorem encode_correct:
+Theorem iso_satisfies_encode:
+  good_graph (vp,ep) ∧
+  INJ f (count vp) (count vt) ∧
+  (∀a b. is_edge ep a b ⇒ is_edge et (f a) (f b)) ⇒
+  satisfies (λ(a,u). f a = u) (set (MAP SND (encode (vp,ep) (vt,et))))
+Proof
+  rw[encode_def]
+  >- (
+    rename1`all_has_mapping`>>
+    simp[all_has_mapping_def,satisfies_def,MEM_GENLIST,MEM_MAP,PULL_EXISTS]>>
+    `∀a. a < vp ⇒
+      iSUM (GENLIST (λv. b2i (f a = v)) vt) = 1` by (
+      rw[]>>
+      DEP_REWRITE_TAC[iSUM_eq_1,eval_lin_term_def]>>
+      CONJ_TAC>-
+        (simp[MEM_GENLIST]>>metis_tac[])>>
+      qexists_tac`f a`>>
+      CONJ_ASM1_TAC>>fs[EL_GENLIST,INJ_DEF])>>
+    rw[]>>first_x_assum drule>>
+      simp[satisfies_pbc_def,has_mapping_al1_def,eval_lin_term_def,MAP_GENLIST,o_DEF,has_mapping_am1_def])
+  >- (
+    rename1`all_one_one`>>
+    simp[all_one_one_def,satisfies_def,MEM_GENLIST,one_one_def,MEM_MAP,PULL_EXISTS]>>
+    rw[]>>
+    simp[satisfies_pbc_def,MAP_GENLIST,o_DEF,eval_lin_term_def]>>
+    fs[INJ_DEF]>>
+    qmatch_goalsub_abbrev_tac`iSUM ls`>>
+    `vp = LENGTH ls` by
+      simp[Abbr`ls`]>>
+    simp[]>>
+    DEP_REWRITE_TAC[iSUM_sub_b2i_geq]>>
+    simp[Abbr`ls`]>>
+    CONJ_TAC
+    >- (
+      simp[MEM_GENLIST]>>
+      simp[b2i_1_minus]>>
+      metis_tac[])>>
+    rw[]>>
+    gs[EL_GENLIST]>>
+    `(f j ≠ u)` by
+      metis_tac[]>>
+    simp[])
+  >- (
+    rename1 `all_edge_map` >>
+    simp[all_edge_map_def,satisfies_def,MEM_GENLIST,MEM_FLAT,
+      edge_map_def,MEM_MAP,PULL_EXISTS]>>
+    rw[]>>
+    gvs[MEM_FLAT,MEM_GENLIST,MEM_MAP]>>
+    fs[MEM_neighbours]>>
+    simp[satisfies_pbc_def,MAP_MAP_o,o_DEF,eval_lin_term_def]>>
+    `b < vp` by
+      (fs[good_graph_eq,is_edge_thm]>>
+      metis_tac[MEM_neighbours])>>
+    reverse (Cases_on`f a = u`>>rw[]>>simp[iSUM_def])
+    >- (
+      simp[intLib.COOPER_PROVE``!n:int. 1 + n ≥ 1 ⇔ n ≥ 0``]>>
+      match_mp_tac iSUM_zero>>
+      simp[MEM_MAP,MEM_neighbours]>>
+      rw[]>>
+      simp[])>>
+    simp[intLib.COOPER_PROVE``!n:int. 1 + n ≥ 1 ⇔ n ≥ 0``]>>
+    match_mp_tac iSUM_geq>>rw[]
+    >-
+      (fs[MEM_MAP]>>pairarg_tac>>simp[])>>
+    simp[MEM_MAP,MEM_FILTER,LAMBDA_PROD,PULL_EXISTS,EXISTS_PROD]>>
+    qexists_tac`f b`>>simp[]>>
+    simp[MEM_neighbours])
+QED
+
+Theorem encode_satisfies_iso:
   good_graph (vp,ep) ∧
   good_graph (vt,et) ∧
-  encode (vp,ep) (vt,et) = constraints ⇒
-  (has_subgraph_iso (vp,ep) (vt,et) ⇔
-    satisfiable (set (MAP SND constraints)))
+  satisfies w (set (MAP SND (encode (vp,ep) (vt,et)))) ⇒
+  ∃f.
+    INJ f (count vp) (count vt) ∧
+    (∀a b. is_edge ep a b ⇒ is_edge et (f a) (f b)) ∧
+    ∀a u. a < vp ∧ u < vt ⇒ (w (a,u) ⇔ f a = u)
 Proof
-  rw[EQ_IMP_THM]
-  >- (
-    fs[has_subgraph_iso_def]>>
-    simp[satisfiable_def]>>
-    qexists_tac `λ(a,u). f a = u` >>
-    rw[encode_def]
-    >- (
-      rename1`all_has_mapping`>>
-      simp[all_has_mapping_def,satisfies_def,MEM_GENLIST,MEM_MAP,PULL_EXISTS]>>
-      `∀a. a < vp ⇒
-        iSUM (GENLIST (λv. b2i (f a = v)) vt) = 1` by (
-        rw[]>>
-        DEP_REWRITE_TAC[iSUM_eq_1,eval_lin_term_def]>>
-        CONJ_TAC>-
-          (simp[MEM_GENLIST]>>metis_tac[])>>
-        qexists_tac`f a`>>
-        CONJ_ASM1_TAC>>fs[EL_GENLIST,INJ_DEF])>>
-      rw[]>>first_x_assum drule>>
-        simp[satisfies_pbc_def,has_mapping_al1_def,eval_lin_term_def,MAP_GENLIST,o_DEF,has_mapping_am1_def])
-    >- (
-      rename1`all_one_one`>>
-      simp[all_one_one_def,satisfies_def,MEM_GENLIST,one_one_def,MEM_MAP,PULL_EXISTS]>>
-      rw[]>>
-      simp[satisfies_pbc_def,MAP_GENLIST,o_DEF,eval_lin_term_def]>>
-      fs[INJ_DEF]>>
-      qmatch_goalsub_abbrev_tac`iSUM ls`>>
-      `vp = LENGTH ls` by
-        simp[Abbr`ls`]>>
-      simp[]>>
-      DEP_REWRITE_TAC[iSUM_sub_b2i_geq]>>
-      simp[Abbr`ls`]>>
-      CONJ_TAC
-      >- (
-        simp[MEM_GENLIST]>>
-        simp[b2i_1_minus]>>
-        metis_tac[])>>
-      rw[]>>
-      gs[EL_GENLIST]>>
-      `(f j ≠ u)` by
-        metis_tac[]>>
-      simp[])
-    >- (
-      rename1 `all_edge_map` >>
-      simp[all_edge_map_def,satisfies_def,MEM_GENLIST,MEM_FLAT,
-        edge_map_def,MEM_MAP,PULL_EXISTS]>>
-      rw[]>>
-      gvs[MEM_FLAT,MEM_GENLIST,MEM_MAP]>>
-      fs[MEM_neighbours]>>
-      simp[satisfies_pbc_def,MAP_MAP_o,o_DEF,eval_lin_term_def]>>
-      `b < vp` by
-        (fs[good_graph_eq,is_edge_thm]>>
-        metis_tac[MEM_neighbours])>>
-      reverse (Cases_on`f a = u`>>rw[]>>simp[iSUM_def])
-      >- (
-        simp[intLib.COOPER_PROVE``!n:int. 1 + n ≥ 1 ⇔ n ≥ 0``]>>
-        match_mp_tac iSUM_zero>>
-        simp[MEM_MAP,MEM_neighbours]>>
-        rw[]>>
-        simp[])>>
-      simp[intLib.COOPER_PROVE``!n:int. 1 + n ≥ 1 ⇔ n ≥ 0``]>>
-      match_mp_tac iSUM_geq>>rw[]
-      >-
-        (fs[MEM_MAP]>>pairarg_tac>>simp[])>>
-      simp[MEM_MAP,MEM_FILTER,LAMBDA_PROD,PULL_EXISTS,EXISTS_PROD]>>
-      qexists_tac`f b`>>simp[]>>
-      simp[MEM_neighbours]))>>
-  fs[satisfiable_def,has_subgraph_iso_def]>>
+  rw[]>>
   qexists_tac`λn. @m. m < vt ∧ w (n,m)`>>
   fs[satisfies_def,encode_def,SF DNF_ss]>>
   `∀n. n < vp ⇒
@@ -386,39 +406,84 @@ Proof
     first_x_assum drule>>
     simp[EL_GENLIST]>>
     disch_then(qspec_then`n` mp_tac)>>
+    simp[])
+  >- (
+    fs[good_graph_eq]>>
+    `a < vp ∧ b < vp` by
+      (fs[is_edge_thm]>>
+      metis_tac[])>>
+    first_assum(qspec_then`a` mp_tac)>>
+    first_x_assum(qspec_then`b` drule)>>
+    simp[]>>
+    rw[]>>
+    gvs[]>>
+    fs[all_edge_map_def,satisfies_def,MEM_GENLIST,MEM_FLAT,edge_map_def,PULL_EXISTS,MEM_MAP,FORALL_PROD]>>
+    `is_edge ep b a` by
+      fs[is_edge_thm]>>
+    first_x_assum (drule_at (Pos (el 2)))>>
+    disch_then (qspec_then`m` mp_tac)>>
+    simp[satisfies_pbc_def,iSUM_def,MAP_MAP_o,o_DEF,LAMBDA_PROD,MEM_neighbours,eval_lin_term_def]>>
+    disch_then drule>>
+    strip_tac>>
+    gs[]>>
+    drule iSUM_geq_1>>
+    simp[MEM_MAP,PULL_EXISTS,MEM_FILTER,FORALL_PROD]>>
+    impl_tac >- metis_tac[]>>
+    strip_tac>>
+    gs[EL_MAP]>>
+    qmatch_asmsub_abbrev_tac`(a,ee)`>>
+    `m' = ee` by (
+      unabbrev_all_tac>>
+      metis_tac[MEM_EL,MEM_neighbours,is_edge_thm])>>
+    rw[]>>
+    `MEM ee (neighbours et m)` by
+      metis_tac[EL_MEM,Abbr`ee`]>>
+    fs[MEM_neighbours]>>
+    metis_tac[is_edge_thm])>>
+  qpat_x_assum`∀n. n < vp ⇒ _` (drule_then strip_assume_tac)>>
+  SELECT_ELIM_TAC>>
+  metis_tac[]
+QED
+
+Theorem encode_correct:
+  good_graph (vp,ep) ∧
+  good_graph (vt,et) ∧
+  encode (vp,ep) (vt,et) = constraints ⇒
+  (has_subgraph_iso (vp,ep) (vt,et) ⇔
+    satisfiable (set (MAP SND constraints)))
+Proof
+  rw[EQ_IMP_THM,has_subgraph_iso_def,satisfiable_def]
+  >- (
+    qexists_tac`λ(a,u). f a = u`>>
+    irule iso_satisfies_encode>>
     simp[])>>
-  fs[good_graph_eq]>>
-  `a < vp ∧ b < vp` by
-    (fs[is_edge_thm]>>
-    metis_tac[])>>
-  first_assum(qspec_then`a` mp_tac)>>
-  first_x_assum(qspec_then`b` drule)>>
-  simp[]>>
-  rw[]>>
-  gvs[]>>
-  fs[all_edge_map_def,satisfies_def,MEM_GENLIST,MEM_FLAT,edge_map_def,PULL_EXISTS,MEM_MAP,FORALL_PROD]>>
-  `is_edge ep b a` by
-    fs[is_edge_thm]>>
-  first_x_assum (drule_at (Pos (el 2)))>>
-  disch_then (qspec_then`m` mp_tac)>>
-  simp[satisfies_pbc_def,iSUM_def,MAP_MAP_o,o_DEF,LAMBDA_PROD,MEM_neighbours,eval_lin_term_def]>>
-  disch_then drule>>
+  drule_all encode_satisfies_iso>>
   strip_tac>>
-  gs[]>>
-  drule iSUM_geq_1>>
-  simp[MEM_MAP,PULL_EXISTS,MEM_FILTER,FORALL_PROD]>>
-  impl_tac >- metis_tac[]>>
-  strip_tac>>
-  gs[EL_MAP]>>
-  qmatch_asmsub_abbrev_tac`(a,ee)`>>
-  `m' = ee` by (
-    unabbrev_all_tac>>
-    metis_tac[MEM_EL,MEM_neighbours,is_edge_thm])>>
-  rw[]>>
-  `MEM ee (neighbours et m)` by
-    metis_tac[EL_MEM,Abbr`ee`]>>
-  fs[MEM_neighbours]>>
-  metis_tac[is_edge_thm]
+  first_assum (irule_at Any)>>
+  simp[]
+QED
+
+Theorem encode_proj_pres:
+  good_graph (vp,ep) ∧
+  good_graph (vt,et) ⇒
+  proj_pres {(a,u) | a < vp ∧ u < vt}
+    {w | satisfies w (set (MAP SND (encode (vp,ep) (vt,et))))} =
+  subgraph_isos (vp,ep) (vt,et)
+Proof
+  rw[proj_pres_def,subgraph_isos_def,EXTENSION,PULL_EXISTS]>>
+  eq_tac>>rw[]
+  >- (
+    drule_all encode_satisfies_iso>>
+    strip_tac>>
+    qexists_tac`f`>>
+    simp[FORALL_PROD,IN_DEF]>>
+    rw[EQ_IMP_THM]>>
+    gvs[INJ_DEF])>>
+  qexists_tac`λ(a,u). f a = u`>>
+  simp[iso_satisfies_encode]>>
+  simp[FORALL_PROD,IN_DEF]>>
+  rw[EQ_IMP_THM]>>
+  gvs[INJ_DEF]
 QED
 
 (* Encode the variables as strings
@@ -453,45 +518,71 @@ Proof
   \\ EVAL_TAC
 QED
 
-Definition full_encode_def:
-  full_encode gp gt =
-  MAP ((λa. [a]) ## map_pbc enc_string) (encode gp gt)
+(* The variables x_{a,u} of the encoding, pattern-major *)
+Definition iso_vars_def:
+  iso_vars vp vt = FLAT (GENLIST (λa. GENLIST (λu. (a,u)) vt) vp)
 End
 
-Theorem full_encode_correct:
-  good_graph gp ∧
-  good_graph gt ⇒
-  (has_subgraph_iso gp gt ⇔
-    satisfiable (set (MAP SND (full_encode gp gt))))
+Theorem pres_set_list_iso_vars:
+  pres_set_list (SOME (iso_vars vp vt)) = {(a,u) | a < vp ∧ u < vt}
 Proof
-  rw[full_encode_def]>>
-  simp[LIST_TO_SET_MAP,IMAGE_IMAGE]>>
-  simp[Once (GSYM IMAGE_IMAGE)]>>
-  DEP_REWRITE_TAC[satisfiable_INJ_iff]>>
-  rw[]
-  >- (
-    assume_tac enc_string_INJ>>
-    drule INJ_SUBSET>>
-    simp[IMAGE_IMAGE]>>
-    disch_then match_mp_tac>>
-    simp[])>>
-  metis_tac[encode_correct,PAIR,LIST_TO_SET_MAP]
+  rw[pres_set_list_def,iso_vars_def,EXTENSION,MEM_FLAT,MEM_GENLIST,PULL_EXISTS]>>
+  metis_tac[]
 QED
+
+Definition full_encode_def:
+  full_encode gp gt =
+  (SOME (MAP enc_string (iso_vars (FST gp) (FST gt))),
+    MAP ((λa. [a]) ## map_pbc enc_string) (encode gp gt))
+End
 
 (* The theorem relating to sem_concl *)
 Theorem full_encode_sem_concl:
   good_graph gp ∧
   good_graph gt ∧
-  sem_concl (set (MAP SND (full_encode gp gt))) NONE {} concl
+  full_encode gp gt = (pres,pbf) ∧
+  sem_concl (set (MAP SND pbf)) NONE (pres_set_list pres) concl
   ⇒
   case concl of
     DSat => has_subgraph_iso gp gt
   | DUnsat => ¬ has_subgraph_iso gp gt
+  | EEnum n b =>
+    n ≤ CARD (subgraph_isos gp gt) ∧
+    (b ⇒ CARD (subgraph_isos gp gt) = n)
   | _ => T
 Proof
+  strip_tac>>
+  gvs[full_encode_def]>>
+  qpat_x_assum`sem_concl _ _ _ _` mp_tac>>
+  simp[LIST_TO_SET_MAP,IMAGE_IMAGE]>>
+  simp[GSYM IMAGE_IMAGE, GSYM (Once LIST_TO_SET_MAP)]>>
+  qmatch_goalsub_abbrev_tac`sem_concl _ obj pres`>>
+  `obj = map_obj enc_string NONE` by fs[map_obj_def]>>
+  `pres = IMAGE enc_string (pres_set_list (SOME (iso_vars (FST gp) (FST gt))))` by
+    fs[pres_set_list_def,Abbr`pres`,LIST_TO_SET_MAP]>>
+  pop_assum SUBST1_TAC>>
+  pop_assum SUBST1_TAC>>
+  pop_assum kall_tac>>
+  pop_assum kall_tac>>
+  DEP_REWRITE_TAC[GSYM concl_INJ_iff]>>
+  CONJ_TAC >- (
+    simp[FINITE_pres_set_list]>>
+    assume_tac enc_string_INJ>>
+    rw[]
+    >- (
+      drule_then irule INJ_SUBSET>>
+      simp[])>>
+    fs[INJ_DEF])>>
+  PairCases_on`gp`>>PairCases_on`gt`>>
+  simp[pres_set_list_iso_vars]>>
+  `has_subgraph_iso (gp0,gp1) (gt0,gt1) ⇔
+    satisfiable (set (MAP SND (encode (gp0,gp1) (gt0,gt1))))` by (
+    irule encode_correct>>
+    simp[])>>
+  Cases_on`concl`>>
+  simp[sem_concl_def,unsatisfiable_def,encode_proj_pres]>>
   rw[]>>
-  assume_tac full_encode_correct>>gs[]>>
-  every_case_tac>>fs[sem_concl_def,unsatisfiable_def,proj_pres_def]
+  gvs[]
 QED
 
 Theorem full_encode_eq =
