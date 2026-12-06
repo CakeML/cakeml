@@ -334,9 +334,43 @@ Definition init_code_def:
                 LocValue 0 1 0]
 End
 
+(* malloc mode: the heap gets no space from the region set up by
+   init_code; instead both heap halves (n words each) are allocated with
+   Malloc. This code runs before store accesses are removed. *)
+Definition malloc_init_code_def:
+  malloc_init_code aw n =
+    let sz = &(n * arch_bytes aw) in
+      list_Seq [Set (Temp 0w) 0;
+                const_inst 1 sz; Malloc 1 0;
+                If Equal 1 (Imm 0) (halt_inst 1) Skip;
+                Set CurrHeap 1; Set NextFree 1; Set GlobReal 1;
+                const_inst 2 sz; Set HeapLength 2;
+                add_inst 1 2; Set EndOfHeap 1; Set TriggerGC 1;
+                const_inst 1 sz; Malloc 1 0;
+                If Equal 1 (Imm 0) (halt_inst 1) Skip;
+                Set OtherHeap 1;
+                Get 0 (Temp 0w); const_inst 1 0; Set (Temp 0w) 1]
+End
+
+(* with an empty heap, the store is placed at the very start of the region,
+   so the region must not start too close to address 0 *)
+Definition init_check_def:
+  init_check aw =
+    Seq (const_inst 5 (&(max_stack_alloc * arch_bytes aw)))
+        (If Lower 2 (Reg 5) (halt_inst 1) Skip)
+End
+
+Definition init_prog_def:
+  init_prog aw jump off gen_gc max_heap malloc_heap k =
+    case malloc_heap of
+    | NONE => init_code aw gen_gc max_heap k
+    | SOME n => list_Seq [init_check aw; init_code aw gen_gc 0 k;
+                          comp aw jump off k (malloc_init_code aw n)]
+End
+
 Definition init_stubs_def:
-  init_stubs aw gen_gc max_heap k start =
-    [(0n,Seq (init_code aw gen_gc max_heap k)
+  init_stubs aw jump off gen_gc max_heap malloc_heap k start =
+    [(0n,Seq (init_prog aw jump off gen_gc max_heap malloc_heap k)
            (Call NONE (INL start) NONE (add_reserved k (insert 0 () LN))),
         Metadata (implode "_Init") [Stub]);
      (1n,halt_inst 0, Metadata (implode "_Halt0") [Stub]);
@@ -351,7 +385,7 @@ Definition stub_names_def:
 End
 
 Theorem check_init_stubs_length:
-  LENGTH (init_stubs aw gen_gc max_heap k start) + 2 (* gc + dummy *) =
+  LENGTH (init_stubs aw jump off gen_gc max_heap malloc_heap k start) + 2 (* gc + dummy *) =
   stack_num_stubs
 Proof
   EVAL_TAC
@@ -360,7 +394,7 @@ QED
 (* -- full compiler -- *)
 
 Definition compile_def:
-  compile aw jump off gen_gc max_heap k start prog =
-    init_stubs aw gen_gc max_heap k start ++
+  compile aw jump off gen_gc max_heap malloc_heap k start prog =
+    init_stubs aw jump off gen_gc max_heap malloc_heap k start ++
     MAP (prog_comp aw jump off k) prog
 End

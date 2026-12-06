@@ -118,6 +118,9 @@ val _ = stack_removeTheory.init_memory_def |> cv_trans;
 val _ = (stack_removeTheory.init_code_def
            |> SRULE [EVAL “REVERSE store_list”,stack_removeTheory.store_init_def,
                      APPLY_UPDATE_THM,miscTheory.UPDATE_LIST_def]) |> cv_trans
+val _ = stack_removeTheory.malloc_init_code_def |> cv_trans;
+val _ = stack_removeTheory.init_check_def |> cv_trans;
+val _ = stack_removeTheory.init_prog_def |> cv_trans;
 val _ = stack_removeTheory.init_stubs_def |> cv_trans;
 val _ = stack_removeTheory.compile_def |> cv_auto_trans;
 

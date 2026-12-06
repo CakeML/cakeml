@@ -2463,7 +2463,7 @@ Definition full_make_init_def:
   let ggc = is_gen_gc data_conf.gc_kind in
   let jump = stack_conf.jump in
   let code1 = stack_alloc$compile aw data_conf (stack_rawcall$compile code) in
-  let code2 = compile aw jump offset ggc max_heap sp InitGlobals_location code1 in
+  let code2 = compile aw jump offset ggc max_heap data_conf.malloc_heap sp InitGlobals_location code1 in
   let code3 = fromAList (stack_names$compile stack_conf.reg_names code2) in
   let coracle1 = (I ## MAP prog_comp ## I) o coracle in
   let coracle2 = (I ## MAP (prog_comp aw jump offset sp) ## I) o coracle1 in
@@ -2568,7 +2568,7 @@ End
 Theorem halt_assum_lemma[local]:
   halt_assum (:α#'ffi#'c)
      (fromAList (stack_names$compile f
-       (compile aw jump off gen max_heap k l code)))
+       (compile aw jump off gen max_heap mhp k l code)))
 Proof
   fs [halt_assum_def] \\ rw []
   \\ fs [stackSemTheory.evaluate_def,
@@ -2616,7 +2616,7 @@ Proof
 QED
 
 Theorem MAP_FST_compile_compile[local]:
-  MAP FST (compile aw jump off gen max_heap k InitGlobals_location
+  MAP FST (compile aw jump off gen max_heap mhp k InitGlobals_location
               (stack_alloc$compile aw c
                  (stack_rawcall$compile code))) =
     0::1::2::gc_stub_location::MAP FST code
@@ -2655,13 +2655,13 @@ Theorem stack_compile_lab_pres:
            ALL_DISTINCT (extract_labels p)) prog ∧
   ALL_DISTINCT (MAP FST prog) ⇒
   ALL_DISTINCT (MAP FST (stack_names$compile f
-    (stack_remove$compile aw jump offset gen max_heap sp InitGlobals_location
+    (stack_remove$compile aw jump offset gen max_heap mhp sp InitGlobals_location
        (stack_alloc$compile aw c (stack_rawcall$compile prog))))) ∧
   EVERY (λ(n,p,md).
            EVERY (λ(l1,l2).l1 = n ∧ l2 ≠ 0 ∧ l2 ≠ 1) (extract_labels p) ∧
            ALL_DISTINCT (extract_labels p))
     (stack_names$compile f
-      (stack_remove$compile aw jump offset gen max_heap sp InitGlobals_location
+      (stack_remove$compile aw jump offset gen max_heap mhp sp InitGlobals_location
          (stack_alloc$compile aw c (stack_rawcall$compile prog))))
 Proof
   rw [] >-
@@ -2865,7 +2865,7 @@ Proof
     \\ pop_assum (qspec_then `next_lab body 2` assume_tac) \\ fs[]
     \\ pairarg_tac \\ fs[]
     \\ metis_tac[stack_names_lab_pres,stack_remove_lab_pres])
-  \\ `discharge_these aw stack_conf.jump offset ggc max_heap sp InitGlobals_location coracle1 code1 s2` by (
+  \\ `discharge_these aw stack_conf.jump offset ggc max_heap NONE sp InitGlobals_location coracle1 code1 s2` by (
     simp[discharge_these_def] \\ fs[good_code_def]
     \\ simp[Abbr`s2`]
     \\ conj_tac
@@ -2948,7 +2948,7 @@ Proof
          MAP_KEYS_def,FDOM_DRESTRICT,SUBSET_DEF,PULL_EXISTS]
     \\ qpat_x_assum `∀x. _ ⇒ LINV _ _ _ = _`
          (fn th => rpt strip_tac \\ rveq \\ simp_tac (srw_ss()) [th]))
-  \\ drule_at (Pat `discharge_these _ _ _ _ _ _ _ _ _ _`)
+  \\ drule_at (Pat `discharge_these _ _ _ _ _ _ _ _ _ _ _`)
        stack_removeProofTheory.make_init_semantics
   \\ disch_then (qspecl_then [`insert 2 () (insert 3 () (insert 4 () LN))`,
        `data_sp`,`bitmaps`] mp_tac)
@@ -3414,9 +3414,9 @@ Proof
 QED
 
 Theorem stack_remove_init_code_labels[local]:
-  x ∈ get_code_labels (init_code aw ggc mh sp) ⇒ x = (1n,0n)
+  x ∈ get_code_labels (init_prog aw jump off ggc mh mhp sp) ⇒ x = (1n,0n)
 Proof
-  rpt(EVAL_TAC>>rw[]>>fs[])
+  Cases_on `mhp` >> rpt(EVAL_TAC>>rw[]>>fs[])
 QED
 
 Theorem stack_remove_stack_good_handler_labels_incr:
@@ -3450,7 +3450,7 @@ QED
 Theorem stack_remove_stack_good_handler_labels:
   ∀prog.
   stack_good_handler_labels prog ⇒
-  stack_good_handler_labels (stack_remove$compile aw jump off ggc mh sp loc prog)
+  stack_good_handler_labels (stack_remove$compile aw jump off ggc mh mhp sp loc prog)
 Proof
   rw[]>>
   simp[stack_removeTheory.compile_def]>>
@@ -3777,7 +3777,7 @@ QED
 
 Theorem stack_remove_compile_no_shmemop:
   EVERY (λ(a,p,md). no_shmemop p) prog ⇒
-  EVERY (λ(a,p,md). no_shmemop p) (stack_remove_compile aw jump offset gckind mh sp loc prog)
+  EVERY (λ(a,p,md). no_shmemop p) (stack_remove_compile aw jump offset gckind mh mhp sp loc prog)
 Proof
   rw[stack_removeTheory.compile_def]>-
    (EVAL_TAC>>every_case_tac>>fs[no_shmemop_def])>>
@@ -4008,7 +4008,7 @@ QED
 
 Theorem stack_remove_compile_no_install:
   EVERY (λ(a,p,md). no_install p) prog ⇒
-  EVERY (λ(a,p,md). no_install p) (stack_remove_compile aw jump offset gckind mh sp loc prog)
+  EVERY (λ(a,p,md). no_install p) (stack_remove_compile aw jump offset gckind mh mhp sp loc prog)
 Proof
   rw[stack_removeTheory.compile_def]>-
    (EVAL_TAC>>every_case_tac>>fs[stackPropsTheory.no_install_def])>>

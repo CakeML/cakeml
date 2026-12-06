@@ -4779,7 +4779,8 @@ Resume compile_correct_evalSem[stack_init]:
       simp[Abbr`stack_st`] \\
       fs[full_make_init_def] \\ rveq \\
       simp[stack_allocProofTheory.make_init_def,
-           stack_removeProofTheory.make_init_any_bitmaps] ) \\
+           stack_removeProofTheory.make_init_any_bitmaps]
+      \\ rfs [optionTheory.IS_SOME_EXISTS] ) \\
     conj_tac >- (
       fs[EVERY_MEM,FORALL_PROD] \\
       metis_tac[] ) \\

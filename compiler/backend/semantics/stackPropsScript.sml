@@ -763,6 +763,7 @@ Definition clock_neutral_def:
   (clock_neutral (Halt _) <=> T) /\
   (clock_neutral (Inst _) <=> T) /\
   (clock_neutral (Skip) <=> T) /\
+  (clock_neutral (Malloc _ _) <=> T) /\
   (clock_neutral (If _ _ _ p1 p2) <=> clock_neutral p1 /\ clock_neutral p2) /\
   (clock_neutral r <=> F)
 End
@@ -802,6 +803,9 @@ Theorem evaluate_clock_neutral:
       evaluate (prog,s with clock := c) = (res,t with clock := c)
 Proof
   recInduct evaluate_ind \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
+  >~ [`evaluate (Malloc _ _,_)`] >- (
+    gvs [evaluate_def,get_var_def,AllCaseEqs()]
+    \\ pairarg_tac \\ gvs [] \\ rw [] \\ gvs [])
   \\ full_simp_tac(srw_ss())[evaluate_def,get_var_def,clock_neutral_def]
   THEN1 (every_case_tac \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[])
   THEN1 (every_case_tac \\ imp_res_tac inst_clock_neutral \\ full_simp_tac(srw_ss())[])
@@ -817,6 +821,9 @@ Theorem evaluate_ffi_neutral:
       evaluate (prog,s with ffi := c) = (res,t with ffi := c)
 Proof
   recInduct evaluate_ind \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
+  >~ [`evaluate (Malloc _ _,_)`] >- (
+    gvs [evaluate_def,get_var_def,AllCaseEqs()]
+    \\ pairarg_tac \\ gvs [] \\ rw [] \\ gvs [])
   \\ full_simp_tac(srw_ss())[evaluate_def,get_var_def,clock_neutral_def]
   THEN1 (every_case_tac \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[empty_env_def])
   THEN1 (every_case_tac \\ imp_res_tac inst_clock_neutral_ffi \\ full_simp_tac(srw_ss())[])
@@ -847,6 +854,9 @@ Theorem evaluate_compile_oracle_neutral:
       evaluate (prog,s with compile_oracle := c) = (res,t with compile_oracle := c)
 Proof
   recInduct evaluate_ind \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
+  >~ [`evaluate (Malloc _ _,_)`] >- (
+    gvs [evaluate_def,get_var_def,AllCaseEqs()]
+    \\ pairarg_tac \\ gvs [] \\ rw [] \\ gvs [])
   \\ full_simp_tac(srw_ss())[evaluate_def,get_var_def,clock_neutral_def]
   THEN1 (every_case_tac \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[empty_env_def])
   THEN1 (every_case_tac \\ imp_res_tac inst_clock_neutral_compile_oracle \\ full_simp_tac(srw_ss())[])
