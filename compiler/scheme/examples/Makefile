@@ -15,8 +15,6 @@ endif
 CAKEOPT = --sexp=true --call=false --skip_type_inference=true --exclude-prelude=true
 
 ifeq ($(OS),Darwin)
-	# These options avoid linker warnings on macOS
-	LDFLAGS += -Wl,-no_pie
 	EVALFLAG =
 endif
 
