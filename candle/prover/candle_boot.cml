@@ -1,0 +1,8 @@
+(*
+  Dummy Candle REPL startup: Points to Candle's repo and aborts.
+*)
+
+val _ = print "!!! Booted from dummy file !!!\n";
+val _ = print "Please obtain Candle from https://github.com/cakeml/candle - aborting.\n";
+
+val _ = Runtime.abort ();
