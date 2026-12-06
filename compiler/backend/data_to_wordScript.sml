@@ -36,7 +36,11 @@ Datatype:
             ; has_fp_tern : bool (* can compile FMA *)
             ; be : bool (* bigendian *)
             ; call_empty_ffi : bool (* emit (T) / omit (F) calls to FFI "" *)
-            ; gc_kind : gc_kind (* GC settings *) |>
+            ; gc_kind : gc_kind (* GC settings *)
+            ; malloc_heap : num option
+              (* NONE: the heap is part of the initial memory and has a fixed
+                 size; SOME n: the two heap halves are malloc'd, initially n
+                 words each, and grow (requires the Simple GC) *) |>
 End
 
 Theorem arch_size:

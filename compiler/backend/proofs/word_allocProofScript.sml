@@ -157,6 +157,10 @@ Definition word_state_eq_rel_def:
   t.mdomain = s.mdomain ∧
   t.sh_mdomain = s.sh_mdomain ∧
   t.gc_fun = s.gc_fun ∧
+  t.heap_grow = s.heap_grow ∧
+  t.malloc_oracle = s.malloc_oracle ∧
+  t.malloc_state = s.malloc_state ∧
+  t.malloc_arena = s.malloc_arena ∧
   t.handler = s.handler ∧
   t.clock = s.clock ∧
   t.code = s.code ∧
@@ -1103,6 +1107,17 @@ Proof
   >- ((* Error *) qexists_tac`perm'`>>simp[])
 QED
 
+(* states that agree except for locals and permute grow the heap alike *)
+Theorem grow_word_state_eq_rel:
+  word_state_eq_rel s t ⇒
+  (grow s = NONE ⇔ grow t = NONE) ∧
+  (∀s1. grow s = SOME s1 ⇒
+        ∃t1. grow t = SOME t1 ∧ word_state_eq_rel s1 t1 ∧
+             s1.locals = s.locals ∧ t1.locals = t.locals)
+Proof
+  rw[word_state_eq_rel_def,grow_def] >> every_case_tac >> gvs[]
+QED
+
 (*liveness theorem*)
 Theorem evaluate_apply_colour:
   ∀bits prog st cst f live lt.
@@ -2034,7 +2049,9 @@ Resume evaluate_apply_colour[Alloc]:
     fs[word_state_eq_rel_def,pop_env_def]>>
     rfs[state_component_equality]>>
     metis_tac[s_val_and_key_eq,s_key_eq_sym,s_val_eq_sym,s_key_eq_trans])>>
-  pop_assum mp_tac>>
+  drule grow_word_state_eq_rel>>strip_tac>>
+  Cases_on`grow xx`>>gvs[]>>
+  qpat_x_assum`word_state_eq_rel x t1`mp_tac>>
   simp[Once word_state_eq_rel_def]>>
   strip_tac>>
   pairarg_tac>>simp[]>>
@@ -9642,6 +9659,13 @@ Resume ssa_cc_trans_correct[Alloc]:
         full_simp_tac(srw_ss())[word_state_eq_rel_def,pop_env_def]>>
         rev_full_simp_tac(srw_ss())[state_component_equality, stack_size_def, stack_size_frame_def]>>
         metis_tac[s_val_and_key_eq,s_key_eq_sym,s_val_eq_sym,s_key_eq_trans]))>>
+    drule grow_word_state_eq_rel>>strip_tac>>
+    Cases_on`grow x'`>>gvs[]
+    >- fs[word_state_eq_rel_def,flush_state_def]>>
+    qmatch_asmsub_rename_tac `wordSem$grow xo = SOME xg`>>
+    qmatch_asmsub_rename_tac `word_state_eq_rel xo yo`>>
+    qmatch_asmsub_rename_tac `wordSem$grow xo = SOME x'`>>
+    qmatch_asmsub_rename_tac `wordSem$grow yo = SOME y`>>
     ntac 3 (qpat_x_assum `A = (B,C)` mp_tac)>>
     FULL_CASE_TAC>>full_simp_tac(srw_ss())[word_state_eq_rel_def,has_space_def,get_store_def]>>
     Cases_on`x''`>>full_simp_tac(srw_ss())[]>>

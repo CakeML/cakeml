@@ -184,7 +184,19 @@ Proof
     \\ Cases_on `malloc_ok s.malloc_arena s.mdomain a (w2n sz)` \\ gvs[]
     \\ qexists_tac `t.code`
     \\ gvs[state_component_equality])
+  >~ [‘Alloc’] >- suspend "Alloc"
   \\ simple_case
+QED
+
+Resume comp_correct[Alloc]:
+  fs [evaluate_def,get_var_def,AllCaseEqs()]
+  \\ fs [state_rel_def] \\ rveq
+  \\ qexistsl_tac [`0`,`s1 with code := c`,`s1.stack_space`]
+  \\ imp_res_tac alloc_const
+  \\ simp [Once comp_def,evaluate_def,get_var_def,alloc_with_code]
+  \\ fs []
+  \\ conj_tac >- (qexists_tac `c` \\ simp [])
+  \\ simp [state_component_equality]
 QED
 
 Resume comp_correct[ShMemOp]:

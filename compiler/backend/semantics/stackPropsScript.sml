@@ -32,6 +32,7 @@ Theorem set_store_const[simp]:
    (set_store x y z).malloc_state = z.malloc_state ∧
    (set_store x y z).malloc_oracle = z.malloc_oracle ∧
    (set_store x y z).sh_mdomain = z.sh_mdomain ∧
+   (set_store x y z).heap_grow = z.heap_grow ∧
    (set_store x y z).bitmaps = z.bitmaps ∧
    (set_store x y z).data_buffer = z.data_buffer ∧
    (set_store x y z).code_buffer = z.code_buffer ∧
@@ -67,6 +68,7 @@ Theorem set_var_const[simp]:
    (set_var x y z).malloc_state = z.malloc_state ∧
    (set_var x y z).malloc_oracle = z.malloc_oracle ∧
    (set_var x y z).sh_mdomain = z.sh_mdomain ∧
+   (set_var x y z).heap_grow = z.heap_grow ∧
    (set_var x y z).bitmaps = z.bitmaps ∧
    (set_var x y z).compile = z.compile ∧
    (set_var x y z).compile_oracle = z.compile_oracle ∧
@@ -107,6 +109,7 @@ Theorem set_fp_var_const[local,simp]:
    (set_fp_var x y z).malloc_state = z.malloc_state ∧
    (set_fp_var x y z).malloc_oracle = z.malloc_oracle ∧
    (set_fp_var x y z).sh_mdomain = z.sh_mdomain ∧
+   (set_fp_var x y z).heap_grow = z.heap_grow ∧
    (set_fp_var x y z).bitmaps = z.bitmaps ∧
    (set_fp_var x y z).compile = z.compile ∧
    (set_fp_var x y z).compile_oracle = z.compile_oracle ∧
@@ -164,6 +167,7 @@ Theorem empty_env_const[simp]:
    (empty_env z).malloc_state = z.malloc_state ∧
    (empty_env z).malloc_oracle = z.malloc_oracle ∧
    (empty_env z).sh_mdomain = z.sh_mdomain ∧
+   (empty_env z).heap_grow = z.heap_grow ∧
    (empty_env z).bitmaps = z.bitmaps ∧
    (empty_env z).data_buffer = z.data_buffer ∧
    (empty_env z).code_buffer = z.code_buffer ∧
@@ -188,9 +192,9 @@ Theorem alloc_const:
     t.code = s.code ∧
     t.be = s.be ∧
     t.gc_fun = s.gc_fun ∧
-    t.mdomain = s.mdomain ∧
+    t.heap_grow = s.heap_grow ∧
+    (s.heap_grow = NONE ⇒ t.mdomain = s.mdomain ∧ t.malloc_state = s.malloc_state) ∧
     t.malloc_arena = s.malloc_arena ∧
-    t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
@@ -199,7 +203,22 @@ Theorem alloc_const:
     t.compile_oracle = s.compile_oracle
 Proof
   srw_tac[][alloc_def,gc_def,LET_THM] >>
-  every_case_tac >> full_simp_tac(srw_ss())[] >> srw_tac[][]
+  every_case_tac >> full_simp_tac(srw_ss())[] >> srw_tac[][] >>
+  imp_res_tac grow_IMP >> gvs[] >> rw[] >>
+  gvs[grow_def,stackSemTheory.state_component_equality]
+QED
+
+(* The memory domain changes in alloc only by growing the heap, which
+   is a sequence of successful frees and mallocs *)
+Theorem alloc_malloc_free_steps:
+   alloc w s = (r,t) ⇒
+   RTC (malloc_free_step s.malloc_arena)
+     (s.mdomain,s.malloc_state) (t.mdomain,t.malloc_state)
+Proof
+  srw_tac[][alloc_def,gc_def,LET_THM] >>
+  every_case_tac >> full_simp_tac(srw_ss())[] >> srw_tac[][] >>
+  gvs[grow_def,AllCaseEqs(),empty_env_def] >>
+  drule wordSemTheory.grow_heap_malloc_free_steps >> simp[]
 QED
 
 Theorem store_const_sem_const:
@@ -215,6 +234,7 @@ Theorem store_const_sem_const:
     t.malloc_arena = s.malloc_arena ∧
     t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
+    t.heap_grow = s.heap_grow ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
     t.store = s.store ∧
@@ -232,10 +252,50 @@ Proof
    srw_tac[][gc_def] >> every_case_tac >> full_simp_tac(srw_ss())[]
 QED
 
+Theorem grow_with_const[simp]:
+   grow (x with clock := k) = OPTION_MAP (λs. s with clock := k) (grow x)
+Proof
+   srw_tac[][grow_def] >> every_case_tac >> full_simp_tac(srw_ss())[]
+QED
+
+Theorem grow_heap_grow_NONE:
+   s.heap_grow = NONE ⇒ grow s = SOME s
+Proof
+   srw_tac[][grow_def]
+QED
+
+(* alloc does not read the code *)
+Theorem alloc_with_code:
+   alloc w (s with code := c) = (I ## (λs. s with code := c)) (alloc w s)
+Proof
+   simp[alloc_def,gc_def,grow_def,set_store_def] >>
+   every_case_tac >> gvs[empty_env_def]
+QED
+
+(* without heap growth, alloc is just gc followed by the space check *)
+Theorem alloc_no_grow:
+   s.heap_grow = NONE ⇒
+   alloc w s =
+     case gc (set_store AllocSize (Word w) s) of
+     | NONE => (SOME Error,s)
+     | SOME s =>
+        (case FLOOKUP s.store AllocSize of
+         | NONE => (SOME Error, s)
+         | SOME w =>
+          (case has_space w s.store of
+           | NONE => (SOME Error, s)
+           | SOME T => (NONE,s)
+           | SOME F => (SOME (Halt (Word 1w)),empty_env s)))
+Proof
+   srw_tac[][alloc_def] >> CASE_TAC >> simp[] >>
+   `x.heap_grow = NONE` by (gvs[gc_def,set_store_def,AllCaseEqs()]) >>
+   simp[grow_heap_grow_NONE]
+QED
+
 Theorem alloc_with_const[simp]:
    alloc x (y with clock := z) = (I ## (λs. s with clock := z))(alloc x y)
 Proof
-  srw_tac[][alloc_def] >> every_case_tac >> full_simp_tac(srw_ss())[] >> rev_full_simp_tac(srw_ss())[]
+  srw_tac[][alloc_def] >> every_case_tac >> full_simp_tac(srw_ss())[] >> gvs[]
 QED
 
 Theorem store_const_sem_with_const[simp]:
@@ -350,6 +410,7 @@ Theorem inst_const:
     t.malloc_arena = s.malloc_arena ∧
     t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
+    t.heap_grow = s.heap_grow ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
     t.compile_oracle = s.compile_oracle
@@ -385,6 +446,7 @@ Theorem dec_clock_const[simp]:
    (dec_clock z).malloc_state = z.malloc_state ∧
    (dec_clock z).malloc_oracle = z.malloc_oracle ∧
    (dec_clock z).sh_mdomain = z.sh_mdomain ∧
+   (dec_clock z).heap_grow = z.heap_grow ∧
    (dec_clock z).bitmaps = z.bitmaps ∧
    (dec_clock z).stack_space = z.stack_space ∧
    (dec_clock z).compile = z.compile ∧
@@ -407,6 +469,7 @@ Theorem sh_mem_op_const[simp]:
     t.malloc_arena = s.malloc_arena ∧
     t.malloc_state = s.malloc_state ∧
     t.sh_mdomain = s.sh_mdomain ∧
+    t.heap_grow = s.heap_grow ∧
     t.bitmaps = s.bitmaps ∧
     t.compile = s.compile ∧
     t.compile_oracle = s.compile_oracle
@@ -428,6 +491,7 @@ Theorem evaluate_consts:
       s1.use_stack = s.use_stack /\
       s1.be = s.be /\
       s1.gc_fun = s.gc_fun /\
+      s1.heap_grow = s.heap_grow /\
       s1.malloc_arena = s.malloc_arena /\
       s1.sh_mdomain = s.sh_mdomain /\
       s1.compile = s.compile
@@ -453,7 +517,7 @@ Proof
   simp[evaluate_def] >>
   rpt strip_tac >>
   gvs[AllCaseEqs(),UNCURRY_EQ] >>
-  map_every imp_res_tac [alloc_const,inst_const,store_const_sem_const,sh_mem_op_const,evaluate_consts] >>
+  map_every imp_res_tac [alloc_const,inst_const,store_const_sem_const,sh_mem_op_const,evaluate_consts,alloc_malloc_free_steps] >>
   fs[] >>
   imp_res_tac some_malloc_state >>
   metis_tac[RTC_RTC,RTC_SINGLE,malloc_free_step_rules]

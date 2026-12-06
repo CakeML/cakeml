@@ -205,6 +205,10 @@ Theorem set_var_const[simp]:
    (set_var x y z).memory = z.memory ∧
    (set_var x y z).mdomain = z.mdomain ∧
    (set_var x y z).sh_mdomain = z.sh_mdomain ∧
+   (set_var x y z).heap_grow = z.heap_grow ∧
+   (set_var x y z).malloc_oracle = z.malloc_oracle ∧
+   (set_var x y z).malloc_state = z.malloc_state ∧
+   (set_var x y z).malloc_arena = z.malloc_arena ∧
    (set_var x y z).permute = z.permute ∧
    (set_var x y z).compile = z.compile ∧
    (set_var x y z).compile_oracle = z.compile_oracle ∧
@@ -263,6 +267,10 @@ Theorem unset_var_const[simp]:
    (unset_var x z).memory = z.memory ∧
    (unset_var x z).mdomain = z.mdomain ∧
    (unset_var x z).sh_mdomain = z.sh_mdomain ∧
+   (unset_var x z).heap_grow = z.heap_grow ∧
+   (unset_var x z).malloc_oracle = z.malloc_oracle ∧
+   (unset_var x z).malloc_state = z.malloc_state ∧
+   (unset_var x z).malloc_arena = z.malloc_arena ∧
    (unset_var x z).permute = z.permute ∧
    (unset_var x z).compile = z.compile ∧
    (unset_var x z).compile_oracle = z.compile_oracle ∧
@@ -321,6 +329,10 @@ Theorem set_vars_const[simp]:
    (set_vars x y z).memory = z.memory ∧
    (set_vars x y z).mdomain = z.mdomain ∧
    (set_vars x y z).sh_mdomain = z.sh_mdomain ∧
+   (set_vars x y z).heap_grow = z.heap_grow ∧
+   (set_vars x y z).malloc_oracle = z.malloc_oracle ∧
+   (set_vars x y z).malloc_state = z.malloc_state ∧
+   (set_vars x y z).malloc_arena = z.malloc_arena ∧
    (set_vars x y z).permute = z.permute ∧
    (set_vars x y z).compile = z.compile ∧
    (set_vars x y z).compile_oracle = z.compile_oracle ∧
@@ -408,6 +420,10 @@ Theorem set_store_const[simp]:
    (set_store x y z).memory = z.memory ∧
    (set_store x y z).mdomain = z.mdomain ∧
    (set_store x y z).sh_mdomain = z.sh_mdomain ∧
+   (set_store x y z).heap_grow = z.heap_grow ∧
+   (set_store x y z).malloc_oracle = z.malloc_oracle ∧
+   (set_store x y z).malloc_state = z.malloc_state ∧
+   (set_store x y z).malloc_arena = z.malloc_arena ∧
    (set_store x y z).permute = z.permute ∧
    (set_store x y z).compile = z.compile ∧
    (set_store x y z).compile_oracle = z.compile_oracle ∧
@@ -469,6 +485,10 @@ Theorem push_env_const[simp]:
    (push_env x y z).compile_oracle = z.compile_oracle ∧
    (push_env x y z).mdomain = z.mdomain ∧
    (push_env x y z).sh_mdomain = z.sh_mdomain ∧
+   (push_env x y z).heap_grow = z.heap_grow ∧
+   (push_env x y z).malloc_oracle = z.malloc_oracle ∧
+   (push_env x y z).malloc_state = z.malloc_state ∧
+   (push_env x y z).malloc_arena = z.malloc_arena ∧
    (push_env x y z).gc_fun = z.gc_fun ∧
    (push_env x y z).be = z.be ∧
    (push_env x y z).fp_regs = z.fp_regs ∧
@@ -511,6 +531,10 @@ Theorem pop_env_const:
    y.memory = x.memory ∧
    y.mdomain = x.mdomain ∧
    y.sh_mdomain = x.sh_mdomain ∧
+   y.heap_grow = x.heap_grow ∧
+   y.malloc_oracle = x.malloc_oracle ∧
+   y.malloc_state = x.malloc_state ∧
+   y.malloc_arena = x.malloc_arena ∧
    y.store = x.store ∧
    y.fp_regs = x.fp_regs ∧
    y.gc_fun = x.gc_fun ∧
@@ -556,6 +580,10 @@ Theorem pop_env_code_gc_fun_clock:
   r.be = x.be ∧
   r.mdomain = x.mdomain ∧
   r.sh_mdomain = x.sh_mdomain ∧
+  r.heap_grow = x.heap_grow ∧
+  r.malloc_oracle = x.malloc_oracle ∧
+  r.malloc_state = x.malloc_state ∧
+  r.malloc_arena = x.malloc_arena ∧
   r.compile = x.compile ∧
   r.compile_oracle = x.compile_oracle ∧
   r.stack_limit = x.stack_limit ∧
@@ -579,6 +607,10 @@ Theorem call_env_const[simp]:
    (call_env x ss y).memory = y.memory ∧
    (call_env x ss y).mdomain = y.mdomain ∧
    (call_env x ss y).sh_mdomain = y.sh_mdomain ∧
+   (call_env x ss y).heap_grow = y.heap_grow ∧
+   (call_env x ss y).malloc_oracle = y.malloc_oracle ∧
+   (call_env x ss y).malloc_state = y.malloc_state ∧
+   (call_env x ss y).malloc_arena = y.malloc_arena ∧
    (call_env x ss y).gc_fun = y.gc_fun ∧
    (call_env x ss y).ffi = y.ffi ∧
    (call_env x ss y).code = y.code ∧
@@ -670,7 +702,13 @@ Theorem gc_const:
    y.stack_max = x.stack_max ∧
    y.stack_size = x.stack_size ∧
    y.ptr_eq_oracle = x.ptr_eq_oracle ∧
-   y.ptr_eq_rel = x.ptr_eq_rel
+   y.ptr_eq_rel = x.ptr_eq_rel ∧
+   y.mdomain = x.mdomain ∧
+   y.sh_mdomain = x.sh_mdomain ∧
+   y.heap_grow = x.heap_grow ∧
+   y.malloc_oracle = x.malloc_oracle ∧
+   y.malloc_state = x.malloc_state ∧
+   y.malloc_arena = x.malloc_arena
 Proof
   simp[gc_def] >>
   every_case_tac >> full_simp_tac(srw_ss())[] >> srw_tac[][] >> srw_tac[][]
@@ -695,6 +733,59 @@ Proof
   CASE_TAC >> EVAL_TAC
 QED
 
+Theorem grow_const:
+   grow x = SOME y ⇒
+   y.clock = x.clock ∧
+   y.ffi = x.ffi ∧
+   y.code = x.code ∧
+   y.be = x.be ∧
+   y.code_buffer = x.code_buffer ∧
+   y.data_buffer = x.data_buffer ∧
+   y.compile = x.compile ∧
+   y.handler = x.handler ∧
+   y.compile_oracle = x.compile_oracle ∧
+   y.locals = x.locals ∧
+   y.locals_size = x.locals_size ∧
+   y.stack = x.stack ∧
+   y.stack_limit = x.stack_limit ∧
+   y.stack_max = x.stack_max ∧
+   y.stack_size = x.stack_size ∧
+   y.ptr_eq_oracle = x.ptr_eq_oracle ∧
+   y.ptr_eq_rel = x.ptr_eq_rel ∧
+   y.permute = x.permute ∧
+   y.termdep = x.termdep ∧
+   y.gc_fun = x.gc_fun ∧
+   y.heap_grow = x.heap_grow ∧
+   y.malloc_arena = x.malloc_arena ∧
+   y.sh_mdomain = x.sh_mdomain
+Proof
+  strip_tac >> drule grow_IMP >> rw[] >> simp[]
+QED
+
+Theorem grow_heap_grow_NONE:
+   s.heap_grow = NONE ⇒ grow s = SOME s
+Proof
+   rw[grow_def]
+QED
+
+Theorem grow_with_const[simp]:
+   grow (x with clock := k) = OPTION_MAP (λs. s with clock := k) (grow x) ∧
+   grow (x with compile := c) = OPTION_MAP (λs. s with compile := c) (grow x) ∧
+   grow (x with compile_oracle := co) = OPTION_MAP (λs. s with compile_oracle := co) (grow x) ∧
+   grow (x with code := code) = OPTION_MAP (λs. s with code := code) (grow x) ∧
+   grow (x with permute := perm) = OPTION_MAP (λs. s with permute := perm) (grow x) ∧
+   grow (x with ptr_eq_oracle := po) = OPTION_MAP (λs. s with ptr_eq_oracle := po) (grow x) ∧
+   grow (x with ptr_eq_rel := prel) = OPTION_MAP (λs. s with ptr_eq_rel := prel) (grow x) ∧
+   grow (x with termdep := t) = OPTION_MAP (λs. s with termdep := t) (grow x) /\
+   grow (x with locals := l) = OPTION_MAP (λs. s with locals := l) (grow x) /\
+   grow (x with locals_size := ls) = OPTION_MAP (λs. s with locals_size := ls) (grow x) /\
+   grow (x with stack := st) = OPTION_MAP (λs. s with stack := st) (grow x) /\
+   grow (x with stack_max := sm) = OPTION_MAP (λs. s with stack_max := sm) (grow x) /\
+   grow (x with handler := h) = OPTION_MAP (λs. s with handler := h) (grow x)
+Proof
+  rw[grow_def] >> every_case_tac >> gvs[]
+QED
+
 Theorem alloc_const:
    alloc c names s = (r,s') ⇒
    s'.clock = s.clock ∧
@@ -712,6 +803,7 @@ Theorem alloc_const:
 Proof
   rpt strip_tac >>
   gvs[AllCaseEqs(),alloc_def] >>
+  imp_res_tac grow_const >>
   imp_res_tac pop_env_const >> full_simp_tac(srw_ss())[] >>
   imp_res_tac gc_const >> full_simp_tac(srw_ss())[]
 QED
@@ -726,7 +818,9 @@ Theorem alloc_code_gc_fun_const:
   t.code_buffer = s.code_buffer /\
   t.data_buffer = s.data_buffer /\
   t.gc_fun = s.gc_fun /\
-  t.mdomain = s.mdomain /\
+  t.heap_grow = s.heap_grow /\
+  t.malloc_arena = s.malloc_arena /\
+  (s.heap_grow = NONE ⇒ t.mdomain = s.mdomain) /\
   t.sh_mdomain = s.sh_mdomain /\
   t.be = s.be ∧
   t.compile = s.compile ∧
@@ -737,7 +831,9 @@ Proof
   fs[alloc_def,gc_def,LET_THM]>>EVERY_CASE_TAC>>
   fs[call_env_def,push_env_def,LET_THM,env_to_list_def
     ,set_store_def,state_component_equality,flush_state_def]>>
-  imp_res_tac pop_env_code_gc_fun_clock>>fs[]
+  imp_res_tac grow_const>>
+  imp_res_tac pop_env_code_gc_fun_clock>>fs[]>>
+  rw[]>>gvs[grow_def]
 QED
 
 Theorem alloc_with_const[simp]:
@@ -794,6 +890,10 @@ Theorem set_fp_var_const[simp]:
    (set_fp_var x y z).memory = z.memory ∧
    (set_fp_var x y z).mdomain = z.mdomain ∧
    (set_fp_var x y z).sh_mdomain = z.sh_mdomain ∧
+   (set_fp_var x y z).heap_grow = z.heap_grow ∧
+   (set_fp_var x y z).malloc_oracle = z.malloc_oracle ∧
+   (set_fp_var x y z).malloc_state = z.malloc_state ∧
+   (set_fp_var x y z).malloc_arena = z.malloc_arena ∧
    (set_fp_var x y z).permute = z.permute ∧
    (set_fp_var x y z).compile = z.compile ∧
    (set_fp_var x y z).compile_oracle = z.compile_oracle ∧
@@ -860,7 +960,9 @@ Theorem mem_store_const:
    a.clock = z.clock ∧
    a.be = z.be ∧
    a.gc_fun = z.gc_fun ∧
-   a.mdomain = z.mdomain ∧
+   a.mdomain = z.mdomain ∧ a.heap_grow = z.heap_grow ∧
+   a.malloc_oracle = z.malloc_oracle ∧ a.malloc_state = z.malloc_state ∧
+   a.malloc_arena = z.malloc_arena ∧
    a.sh_mdomain = z.sh_mdomain ∧
    a.ffi = z.ffi ∧
    a.handler = z.handler ∧
@@ -1001,7 +1103,7 @@ QED
 Theorem inst_code_gc_fun_const[local]:
   inst i s = SOME t ⇒
      s.ptr_eq_oracle = t.ptr_eq_oracle /\ s.ptr_eq_rel = t.ptr_eq_rel /\
-     s.code = t.code /\ s.gc_fun = t.gc_fun /\ s.sh_mdomain = t.sh_mdomain /\ s.mdomain = t.mdomain /\ s.be = t.be
+     s.code = t.code /\ s.gc_fun = t.gc_fun /\ s.sh_mdomain = t.sh_mdomain /\ s.mdomain = t.mdomain /\ s.heap_grow = t.heap_grow /\ s.be = t.be
      ∧ s.compile = t.compile ∧ s.stack_size = t.stack_size ∧ s.stack_limit = t.stack_limit
 Proof
   Cases_on`i`>>fs[inst_def,assign_def]>>
@@ -1024,7 +1126,9 @@ Theorem jump_exc_const:
    s'.ptr_eq_rel = s.ptr_eq_rel ∧
    s'.be = s.be ∧
    s'.gc_fun = s.gc_fun ∧
-   s'.mdomain = s.mdomain ∧
+   s'.mdomain = s.mdomain ∧ s'.heap_grow = s.heap_grow ∧
+   s'.malloc_oracle = s.malloc_oracle ∧ s'.malloc_state = s.malloc_state ∧
+   s'.malloc_arena = s.malloc_arena ∧
    s'.sh_mdomain = s.sh_mdomain ∧
    s'.code = s.code ∧
    s'.code_buffer = s.code_buffer ∧
@@ -1078,6 +1182,10 @@ Theorem dec_clock_const[simp]:
    (dec_clock s).memory = s.memory /\
    (dec_clock s).mdomain = s.mdomain /\
    (dec_clock s).sh_mdomain = s.sh_mdomain /\
+   (dec_clock s).heap_grow = s.heap_grow /\
+   (dec_clock s).malloc_oracle = s.malloc_oracle /\
+   (dec_clock s).malloc_state = s.malloc_state /\
+   (dec_clock s).malloc_arena = s.malloc_arena /\
    (dec_clock s).permute = s.permute /\
    (dec_clock s).compile = s.compile ∧
    (dec_clock s).compile_oracle = s.compile_oracle ∧
@@ -1108,6 +1216,10 @@ Theorem sh_mem_set_var_const:
    s'.gc_fun = s.gc_fun ∧
    s'.mdomain = s.mdomain ∧
    s'.sh_mdomain = s.sh_mdomain ∧
+   s'.heap_grow = s.heap_grow ∧
+   s'.malloc_oracle = s.malloc_oracle ∧
+   s'.malloc_state = s.malloc_state ∧
+   s'.malloc_arena = s.malloc_arena ∧
    s'.code = s.code ∧
    s'.code_buffer = s.code_buffer ∧
    s'.data_buffer = s.data_buffer ∧
@@ -1144,6 +1256,10 @@ Theorem sh_mem_store_const:
   s'.gc_fun = s.gc_fun ∧
   s'.mdomain = s.mdomain ∧
   s'.sh_mdomain = s.sh_mdomain ∧
+  s'.heap_grow = s.heap_grow ∧
+  s'.malloc_oracle = s.malloc_oracle ∧
+  s'.malloc_state = s.malloc_state ∧
+  s'.malloc_arena = s.malloc_arena ∧
   s'.code = s.code ∧
   s'.code_buffer = s.code_buffer ∧
   s'.data_buffer = s.data_buffer ∧
@@ -1175,6 +1291,10 @@ Theorem sh_mem_store_byte_const:
   s'.gc_fun = s.gc_fun ∧
   s'.mdomain = s.mdomain ∧
   s'.sh_mdomain = s.sh_mdomain ∧
+  s'.heap_grow = s.heap_grow ∧
+  s'.malloc_oracle = s.malloc_oracle ∧
+  s'.malloc_state = s.malloc_state ∧
+  s'.malloc_arena = s.malloc_arena ∧
   s'.code = s.code ∧
   s'.code_buffer = s.code_buffer ∧
   s'.data_buffer = s.data_buffer ∧
@@ -1206,6 +1326,10 @@ Theorem sh_mem_store16_const:
   s'.gc_fun = s.gc_fun ∧
   s'.mdomain = s.mdomain ∧
   s'.sh_mdomain = s.sh_mdomain ∧
+  s'.heap_grow = s.heap_grow ∧
+  s'.malloc_oracle = s.malloc_oracle ∧
+  s'.malloc_state = s.malloc_state ∧
+  s'.malloc_arena = s.malloc_arena ∧
   s'.code = s.code ∧
   s'.code_buffer = s.code_buffer ∧
   s'.data_buffer = s.data_buffer ∧
@@ -1237,6 +1361,10 @@ Theorem sh_mem_store32_const:
   s'.gc_fun = s.gc_fun ∧
   s'.mdomain = s.mdomain ∧
   s'.sh_mdomain = s.sh_mdomain ∧
+  s'.heap_grow = s.heap_grow ∧
+  s'.malloc_oracle = s.malloc_oracle ∧
+  s'.malloc_state = s.malloc_state ∧
+  s'.malloc_arena = s.malloc_arena ∧
   s'.code = s.code ∧
   s'.code_buffer = s.code_buffer ∧
   s'.data_buffer = s.data_buffer ∧
@@ -1263,7 +1391,9 @@ Theorem share_inst_const:
   s'.ptr_eq_rel = s.ptr_eq_rel ∧
   s'.be = s.be ∧
   s'.gc_fun = s.gc_fun ∧
-  s'.mdomain = s.mdomain ∧
+  s'.mdomain = s.mdomain ∧ s'.heap_grow = s.heap_grow ∧
+  s'.malloc_oracle = s.malloc_oracle ∧ s'.malloc_state = s.malloc_state ∧
+  s'.malloc_arena = s.malloc_arena ∧
   s'.sh_mdomain = s.sh_mdomain ∧
   s'.code = s.code ∧
   s'.code_buffer = s.code_buffer ∧
@@ -1934,7 +2064,8 @@ Theorem evaluate_consts:
      s1.gc_fun = s2.gc_fun /\
      s1.ptr_eq_rel = s2.ptr_eq_rel /\
      (s1.ptr_eq_oracle = NONE ⇒ s2.ptr_eq_oracle = NONE) /\
-     s1.mdomain = s2.mdomain /\
+     s1.heap_grow = s2.heap_grow /\
+     (s1.heap_grow = NONE ⇒ s1.mdomain = s2.mdomain) /\
      s1.sh_mdomain = s2.sh_mdomain /\
      s1.be = s2.be ∧
      s1.compile = s2.compile ∧
@@ -4709,6 +4840,77 @@ Proof
   fs [stack_size_def]
 QED
 
+(* swapping the stack below the frame pushed by alloc commutes with gc
+   and pop_env *)
+Theorem alloc_gc_pop_env_swap[local]:
+  gc (push_env x NONE (set_store AllocSize (Word c) s)) = SOME x' ∧
+  pop_env x' = SOME x'' ⇒
+  ∀xs. s_val_eq s.stack xs ⇒
+       ∃st. gc (push_env x NONE (set_store AllocSize (Word c) s with stack := xs)) =
+              SOME (x' with stack := st) ∧
+            pop_env (x' with stack := st) = SOME (x'' with stack := TL st) ∧
+            s_val_eq x''.stack (TL st) ∧ s_key_eq xs (TL st)
+Proof
+  rpt strip_tac >> imp_res_tac gc_s_key_eq >>
+  qmatch_goalsub_abbrev_tac `gc a` >>
+  qmatch_asmsub_abbrev_tac `gc b = _` >>
+  `s_val_eq b.stack a.stack /\
+    a.stack = ((HD b.stack) :: xs) /\
+    (TL b.stack) = s.stack /\
+    b with stack:=a.stack = a` by
+    (conj_asm1_tac >> TRY(drule s_val_eq_stack_size) >>
+    full_simp_tac(srw_ss())[push_env_def,LET_THM,env_to_list_def]>>
+    bossLib.UNABBREV_ALL_TAC>>
+    full_simp_tac(srw_ss())[s_val_eq_def,s_key_eq_def,
+    s_frame_key_eq_def, s_frame_val_eq_def,s_val_eq_sym]) >>
+  pop_assum (PURE_ONCE_REWRITE_TAC o single o GSYM) >>
+  dxrule_all gc_s_val_eq >> simp[] >> strip_tac >>
+  qexists_tac `z` >> simp[] >>
+  Cases_on `z` >> fs[s_val_eq_def,s_key_eq_def] >>
+  Cases_on `x'.stack` >> fs[s_val_eq_def,s_key_eq_def] >>
+  Cases_on `b.stack` >> fs[s_key_eq_def] >>
+  `h' = h` by (
+    irule s_frame_val_and_key_eq >> simp[] >>
+    metis_tac[s_frame_key_eq_trans,s_frame_key_eq_sym]) >>
+  gvs[] >>
+  qpat_x_assum `pop_env x' = _` mp_tac >> simp[pop_env_def] >>
+  every_case_tac >> rw[] >> simp[state_component_equality] >>
+  metis_tac[s_key_eq_sym]
+QED
+
+(* the Alloc case of evaluate_stack_swap *)
+Theorem alloc_stack_swap[local]:
+  case alloc c names s of
+  | (SOME NotEnoughSpace,s1) =>
+      s1.stack = [] ∧ s1.locals = LN ∧
+      (∀xs. s_val_eq s.stack xs ⇒
+            alloc c names (s with stack := xs) = (SOME NotEnoughSpace,s1))
+  | (NONE,s1) =>
+      s_key_eq s.stack s1.stack ∧ s1.handler = s.handler ∧
+      (∀xs. s_val_eq s.stack xs ⇒
+            ∃st. alloc c names (s with stack := xs) = (NONE,s1 with stack := st) ∧
+                 s_val_eq s1.stack st ∧ s_key_eq xs st)
+  | (SOME Error,s1) => T
+  | _ => F
+Proof
+  simp[alloc_def] >> every_case_tac >> fs[] >>
+  IMP_RES_TAC gc_s_key_eq >> IMP_RES_TAC push_env_pop_env_s_key_eq >>
+  IMP_RES_TAC grow_const >> gvs[] >>
+  imp_res_tac alloc_gc_pop_env_swap >>
+  rw[flush_state_def]
+  >~ [`x''.handler = s.handler`] >- (
+    imp_res_tac gc_const >>
+    qpat_x_assum `s_key_eq (push_env _ _ _).stack _` mp_tac >>
+    PairCases_on `x` >>
+    simp[push_env_def,env_to_list_def,s_key_eq_def] >>
+    strip_tac >> Cases_on `opt` >> fs[s_frame_key_eq_def] >>
+    qpat_x_assum `pop_env x' = _` mp_tac >> simp[pop_env_def] >>
+    strip_tac >> gvs[] >>
+    simp[push_env_def,set_store_def,env_to_list_def])
+  >> first_x_assum drule >> strip_tac >>
+  gvs[has_space_def,get_store_def]
+QED
+
 (* Stack swap theorem for evaluate *)
 Theorem evaluate_stack_swap:
   !c s.
@@ -4765,48 +4967,13 @@ Proof
   >~[`Skip`] >- (
     fs [evaluate_def] >> fs[s_key_eq_refl])
   >~[`Alloc`] >- (
-    fs[evaluate_def,alloc_def] >> every_case_tac >> fs[]
-    >> (
-    IMP_RES_TAC gc_s_key_eq>>
-    IMP_RES_TAC push_env_pop_env_s_key_eq>>
-    gvs[] >>
-    TRY(CONJ_TAC>-(srw_tac[][] >>
-      qpat_x_assum`gc a = SOME b` mp_tac>>
-      qpat_x_assum`pop_env a = b` mp_tac>>
-      fs[pop_env_def,gc_def,push_env_def,env_to_list_def]>>
-      every_case_tac>>full_simp_tac(srw_ss())[s_key_eq_def,s_frame_key_eq_def]>>
-      srw_tac[][]>>full_simp_tac(srw_ss())[])) >>
-    TRY(fs[Once CONJ_ASSOC]>> CONJ_TAC >-
-       (full_simp_tac(srw_ss())[call_env_def,flush_state_def]>>srw_tac[][])
-       )) >>
-    rpt strip_tac
-    >> qmatch_goalsub_abbrev_tac `gc a` >>
-    qmatch_asmsub_abbrev_tac `gc b = _`>>
-    `s_val_eq b.stack a.stack /\
-      a.stack = ((HD b.stack) :: xs) /\
-      (TL b.stack) = s.stack /\
-      b with stack:=a.stack = a` by
-      (conj_asm1_tac >> TRY(drule s_val_eq_stack_size) >>
-      full_simp_tac(srw_ss())[push_env_def,LET_THM,env_to_list_def]>>
-      bossLib.UNABBREV_ALL_TAC>>
-      full_simp_tac(srw_ss())[s_val_eq_def,s_key_eq_def,
-      s_frame_key_eq_def, s_frame_val_eq_def,s_val_eq_sym])
-    >> pop_assum (PURE_ONCE_REWRITE_TAC o single o GSYM) >>
-    dxrule_all gc_s_val_eq>> rev_full_simp_tac(srw_ss())[]>>
-    disch_tac >> fs[] >>
-    Cases_on `z` >> fs[s_val_eq_def,s_key_eq_def] >>
-    Cases_on `b.stack` >> fs[s_val_eq_def,s_key_eq_def] >>
-    gvs[] >>
-    `h = HD x'.stack`
-        by(fs[] >>
-       Cases_on `b.stack` >> fs[s_val_eq_def,s_key_eq_def] >>
-       irule s_frame_val_and_key_eq >> CONJ_TAC
-       >-(metis_tac[s_frame_key_eq_trans,s_frame_key_eq_sym])
-       >-(metis_tac[s_frame_val_eq_trans,s_frame_val_eq_sym]))
-    >> fs[]
-    >> fs[pop_env_def] >> gvs[AllCaseEqs()]
-    >> simp[state_component_equality]
-    >> metis_tac[s_key_eq_trans,s_key_eq_sym])
+    qmatch_goalsub_rename_tac `evaluate (Alloc n names,s)` >>
+    simp[evaluate_def] >>
+    Cases_on `get_var n s` >> simp[] >>
+    rename1 `get_var n s = SOME v` >> Cases_on `v` >> simp[] >>
+    rename1 `get_var n s = SOME (Word c)` >>
+    mp_tac alloc_stack_swap >>
+    every_case_tac >> rw[] >> first_x_assum drule >> rw[] >> gvs[get_var_def])
   >~[`PtrEq`] >- (
     fs[evaluate_def]>>every_case_tac>>
     simp[]>>
@@ -6555,6 +6722,7 @@ Proof
        irule option_le_trans >> pop_assum $ irule_at Any >>
        fs [OPTION_MAP2_ADD_0,option_le_stack_size_nil]) >>
      TRY (
+     imp_res_tac grow_const >> gvs[] >>
      rveq >>
      fs [gc_def] >> every_case_tac >> fs [] >>
      fs [push_env_def, env_to_list_def, flush_state_def, pop_env_def] >> rveq >>
@@ -6567,13 +6735,15 @@ Proof
      Cases_on `s.stack_max` >>
      Cases_on `s.locals_size` >>
      Cases_on `stack_size s.stack` >>
-     Cases_on `stack_size t'` >>
+     qmatch_asmsub_rename_tac `dec_stack _ s.stack = SOME tt` >>
+     Cases_on `stack_size tt` >>
      fs [OPTION_MAP2_DEF]
      >- (
        drule dec_stack_stack_size_some_not_none >>
        disch_then drule >> metis_tac []) >>
      drule dec_stack_stack_size_some_leq >>
      disch_then drule >> fs [] >> NO_TAC) >>
+     imp_res_tac grow_const >>
      gvs[gc_def,AllCaseEqs()] >>
      fs [push_env_def, env_to_list_def, flush_state_def, pop_env_def] >> rveq >>
      every_case_tac >> fs [set_store_def] >> rveq >>
@@ -6716,6 +6886,7 @@ Proof
   >~ [`Alloc`]
   >-(
     gvs[evaluate_def,alloc_def,flush_state_def,AllCaseEqs()] >>
+    imp_res_tac grow_const >> fs[] >>
     imp_res_tac gc_const >> fs[] >>
     imp_res_tac pop_env_const >> fs[] >>
     fs[push_env_def,env_to_list_def] >>

@@ -2449,6 +2449,7 @@ Definition make_init_def:
      ; malloc_oracle := s.malloc_oracle
      ; malloc_state := s.malloc_state
      ; malloc_arena := s.malloc_arena
+     ; heap_grow := NONE
      ; be      := s.ds.be |> :(α,'c,'ffi)stackSem$state
 End
 
@@ -2933,7 +2934,9 @@ Proof
             make_init_any_stack_limit,make_init_any_compile_oracle]
     \\ simp[make_init_any_def,stack_rawcallProofTheory.MAP_FST_compile]
     \\ fs[make_init_opt_def,case_eq_thms,init_prop_def,init_reduce_def]
-    \\ rw[] \\ fs [good_dimindex_def,dimword_def])
+    \\ rw[] \\ fs [good_dimindex_def,dimword_def]
+    \\ imp_res_tac stackPropsTheory.evaluate_consts
+    \\ fs[Abbr`s2`,Abbr`s3`,stack_namesProofTheory.make_init_def,make_init_def])
   \\ disch_then(assume_tac o GSYM)
   \\ `FDOM s2.regs ⊆ domain (insert 2 () (insert 3 () (insert 4 () LN)))` by (
     `INJ (find_name stack_conf.reg_names) UNIV UNIV` by

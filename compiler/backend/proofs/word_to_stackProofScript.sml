@@ -1018,6 +1018,10 @@ Definition state_rel_def:
     t.fp_regs = s.fp_regs ∧
     t.data_buffer = s.data_buffer ∧
     t.code_buffer = s.code_buffer ∧
+    t.heap_grow = s.heap_grow ∧
+    t.malloc_oracle = s.malloc_oracle ∧
+    t.malloc_state = s.malloc_state ∧
+    t.malloc_arena = s.malloc_arena ∧
     s.compile = (λ(bm0,cfg) progs.
       let (progs,fs,bm) = word_to_stack$compile_word_to_stack ac F k progs (Nil, bm0) in
       OPTION_MAP (λ(bytes,cfg). (bytes,MAP n2w (append (FST bm)),(SND bm,cfg)))
@@ -2209,6 +2213,9 @@ Theorem alloc_alt[local]:
              case pop_env s' of
                NONE => (SOME Error,s')
              | SOME s' =>
+               case grow s' of
+                 NONE => (SOME NotEnoughSpace, flush_state T s')
+               | SOME s' =>
                  case get_store AllocSize s' of
                    NONE => (SOME Error,s')
                  | SOME w =>
@@ -2249,6 +2256,59 @@ Proof
   ho_match_mp_tac push_env_ind >>
   rw[push_env_def,s_key_eq_def,ELIM_UNCURRY] >>
   Cases_on `opt2` >> fs[s_frame_key_eq_def,s_key_eq_stack_size]
+QED
+
+Theorem grow_heap_DOMSUB_Handler[local]:
+  grow_heap n a (m,d,st \\ Handler,ms,orc) =
+  OPTION_MAP (λ(g,m1,d1,st1,ms1,orc1). (g,m1,d1,st1 \\ Handler,ms1,orc1))
+    (grow_heap n a (m,d,st,ms,orc))
+Proof
+  simp[grow_heap_def,DOMSUB_FLOOKUP_THM]
+  \\ every_case_tac \\ gvs[]
+  \\ rpt (pairarg_tac \\ gvs[])
+  \\ rw[] \\ gvs[FUPDATE_LIST_THM,DOMSUB_FUPDATE_NEQ]
+QED
+
+Theorem grow_heap_Handler[local]:
+  grow_heap n a (m,d,st,ms,orc) = SOME (g,m1,d1,st1,ms1,orc1) ⇒
+  FLOOKUP st1 Handler = FLOOKUP st Handler
+Proof
+  rw[grow_heap_def,AllCaseEqs()] \\ rpt (pairarg_tac \\ gvs[])
+  \\ gvs[FUPDATE_LIST_THM,FLOOKUP_UPDATE]
+QED
+
+(* growing the heap preserves state_rel: it changes the memory, the
+   store (except Handler) and the malloc state in the same way on both
+   sides *)
+Theorem grow_state_rel[local]:
+  state_rel ac k f f' s t lens extra ⇒
+  (grow s = NONE ⇒ stackSem$grow t = NONE) ∧
+  (∀s1. grow s = SOME s1 ⇒
+        ∃t1. stackSem$grow t = SOME t1 ∧ state_rel ac k f f' s1 t1 lens extra ∧
+             t1.stack = t.stack ∧ t1.stack_space = t.stack_space ∧
+             t1.regs = t.regs ∧ t1.clock = t.clock ∧ t1.ffi = t.ffi)
+Proof
+  strip_tac
+  \\ `s.heap_grow = t.heap_grow ∧ s.store = t.store \\ Handler ∧
+      s.memory = t.memory ∧ s.mdomain = t.mdomain ∧
+      s.malloc_state = t.malloc_state ∧ s.malloc_oracle = t.malloc_oracle ∧
+      s.malloc_arena = t.malloc_arena ∧ s.fp_regs = t.fp_regs`
+        by fs[state_rel_def]
+  \\ simp[grow_def,stackSemTheory.grow_def,grow_heap_DOMSUB_Handler]
+  \\ Cases_on `t.heap_grow` \\ gvs[]
+  \\ Cases_on `grow_heap x t.malloc_arena
+                 (t.memory,t.mdomain,t.store,t.malloc_state,t.malloc_oracle)`
+  \\ gvs[]
+  \\ PairCases_on `x'` \\ gvs[]
+  \\ imp_res_tac grow_heap_Handler
+  \\ qpat_x_assum `state_rel _ _ _ _ _ _ _ _` mp_tac
+  \\ simp[state_rel_def,FLOOKUP_DEF] \\ rpt strip_tac \\ gvs[]
+  >- (qpat_x_assum `FLOOKUP _ Handler = FLOOKUP t.store Handler` mp_tac
+      \\ simp[FLOOKUP_DEF] \\ rw[] \\ gvs[])
+  >- metis_tac[]
+  >- metis_tac[]
+  \\ qpat_x_assum `FLOOKUP _ Handler = FLOOKUP t.store Handler` mp_tac
+  \\ simp[FLOOKUP_DEF] \\ rw[] \\ gvs[]
 QED
 
 Theorem alloc_IMP_alloc[local]:
@@ -2425,7 +2485,12 @@ Proof
         SUC ( k+ LENGTH x'' - (n DIV 2 +1))` by
         DECIDE_TAC>>
       simp[]))
-  \\ `s3.store SUBMAP t2.store` by (
+  \\ drule grow_state_rel \\ strip_tac
+  \\ Cases_on `grow s3` \\ gvs[]
+  >- fs[state_rel_def,flush_state_def,stackSemTheory.empty_env_def]
+  \\ qmatch_asmsub_rename_tac `wordSem$grow s3 = SOME s4`
+  \\ qmatch_asmsub_rename_tac `stackSem$grow t2 = SOME t3`
+  \\ `s4.store SUBMAP t3.store` by (
     fsrw_tac[] [state_rel_def,SUBMAP_DEF,DOMSUB_FAPPLY_THM] \\ NO_TAC)
   \\ gvs[AllCaseEqs(),get_store_def]
   \\ drule_all FLOOKUP_SUBMAP \\ simp[]
@@ -2506,6 +2571,14 @@ Proof
   fs[]>>
   rename1`isEmpty xx.locals`>>
   pop_assum mp_tac>>
+  drule grow_state_rel>>strip_tac>>
+  Cases_on`grow xx`>>gvs[]
+  >- (rw[flush_state_def]>>fs[state_rel_def])>>
+  qmatch_asmsub_rename_tac `wordSem$grow xo = SOME xg`>>
+  qmatch_asmsub_rename_tac `stackSem$grow to = SOME tg`>>
+  qmatch_asmsub_rename_tac `wordSem$grow xo = SOME xx`>>
+  qmatch_asmsub_rename_tac `stackSem$grow to = SOME t2`>>
+  imp_res_tac grow_const>>
   ntac 2 TOP_CASE_TAC>>fs[]
   \\ `xx.store SUBMAP t2.store` by
     fs [state_rel_def,SUBMAP_DEF,DOMSUB_FAPPLY_THM]
@@ -2515,20 +2588,17 @@ Proof
   \\ imp_res_tac FLOOKUP_SUBMAP \\ fs []
   \\ TOP_CASE_TAC>>fs[]
   \\ rw []
+  >- (
+    imp_res_tac gc_s_key_eq
+    \\ qpat_x_assum `pop_env x' = _` mp_tac
+    \\ simp[pop_env_def,AllCaseEqs()] \\ strip_tac \\ gvs[]
+    >- (fs[s_key_eq_def,s_frame_key_eq_def]
+        \\ qpat_x_assum `set_store _ _ _ = _` mp_tac
+        \\ simp[set_store_def,push_env_def,ELIM_UNCURRY,
+                state_component_equality]
+        \\ rw[] \\ fs[])
+    \\ fs[s_key_eq_def,s_frame_key_eq_def])
   \\ fs [state_rel_def,flush_state_def]
-  \\ conj_tac >- metis_tac[]
-  \\ fs[stack_size_rel_def]
-  \\ fs[IS_SOME_EXISTS,markerTheory.Abbrev_def,set_store_const,set_store_def,pop_env_def,
-        CaseEq"list",CaseEq"stack_frame",CaseEq"option",CaseEq"prod"]
-  \\ rw[] \\ rveq \\ fs[]
-  \\ imp_res_tac gc_const
-  \\ fs[push_env_def,ELIM_UNCURRY,stack_size_eq]
-  \\ fs[gc_def,dec_stack_def,CaseEq"option",CaseEq"prod",CaseEq"bool"]
-  \\ rveq
-  \\ fs[push_env_def,ELIM_UNCURRY,stack_size_eq]
-  \\ rveq
-  \\ fs[dec_stack_def,CaseEq"option",CaseEq"prod",CaseEq"bool"]
-  \\ fs[state_component_equality]
 QED
 
 Definition compile_result_def[simp]:
@@ -10716,6 +10786,10 @@ Definition make_init_def:
      ; sh_mdomain := t.sh_mdomain
      ; permute := K I
      ; gc_fun  := t.gc_fun
+     ; heap_grow := t.heap_grow
+     ; malloc_oracle := t.malloc_oracle
+     ; malloc_state := t.malloc_state
+     ; malloc_arena := t.malloc_arena
      ; handler := 0
      ; clock   := t.clock
      ; code    := code

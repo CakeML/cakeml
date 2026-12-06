@@ -98,6 +98,7 @@ Datatype:
      ; code_buffer : ('a,8) buffer
      ; data_buffer : ('a,'a) buffer
      ; gc_fun  : 'a gc_fun_type
+     ; heap_grow : num option (* as in wordSem *)
      ; use_stack : bool
      ; use_store : bool
      ; use_alloc : bool
@@ -387,11 +388,29 @@ Definition has_space_def:
     | _ => NONE
 End
 
+(* grow the heap if needed, in malloc mode; see wordSem *)
+Definition grow_def:
+  grow (s:('a,'c,'ffi) stackSem$state) =
+    case s.heap_grow of
+    | NONE => SOME s
+    | SOME maxlen =>
+      case grow_heap maxlen s.malloc_arena
+             (s.memory,s.mdomain,s.store,s.malloc_state,s.malloc_oracle) of
+      | NONE => NONE
+      | SOME (grew,m,dm,st,mst,orc) =>
+          SOME (s with <| memory := m; mdomain := dm; store := st;
+                          malloc_state := mst; malloc_oracle := orc;
+                          fp_regs := if grew then FEMPTY else s.fp_regs |>)
+End
+
 Definition alloc_def:
   alloc (w:'a word) (s:('a,'c,'ffi) stackSem$state) =
     (* perform garbage collection *)
       case gc (set_store AllocSize (Word w) s) of
       | NONE => (SOME Error,s)
+      | SOME s =>
+      case grow s of
+      | NONE => (SOME (Halt (Word (1w:'a word))),empty_env s)
       | SOME s =>
          (* read how much space should be allocated *)
          (case FLOOKUP s.store AllocSize of
@@ -1097,6 +1116,16 @@ Proof
   \\ SRW_TAC [] [] \\ fs []
 QED
 
+Theorem grow_IMP:
+  grow s = SOME t ⇒
+  ∃m dm st mst orc fp.
+    t = s with <| memory := m; mdomain := dm; store := st;
+                  malloc_state := mst; malloc_oracle := orc; fp_regs := fp |>
+Proof
+  rw[grow_def,AllCaseEqs()] \\ gvs[]
+  \\ simp[theorem "state_component_equality"]
+QED
+
 Theorem alloc_clock:
    !xs s1 vs s2. (alloc x s1 = (vs,s2)) ==> s2.clock <= s1.clock
 Proof
@@ -1104,10 +1133,8 @@ Proof
   \\ every_case_tac \\ SRW_TAC [] [] \\ fs []
   \\ Q.ABBREV_TAC `s3 = set_store AllocSize (Word x) s1`
   \\ `s3.clock=s1.clock` by (Q.UNABBREV_TAC`s3`>>fs[set_store_def])
-  \\ IMP_RES_TAC gc_clock \\ fs []
-  \\ UNABBREV_ALL_TAC \\ fs []
-  \\ Cases_on `x'` \\ fs [] \\ SRW_TAC [] []
-  \\ EVAL_TAC \\ decide_tac
+  \\ IMP_RES_TAC gc_clock \\ IMP_RES_TAC grow_IMP
+  \\ gvs [empty_env_def]
 QED
 
 Theorem store_const_sem_clock:

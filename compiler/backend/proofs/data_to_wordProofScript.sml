@@ -1922,6 +1922,7 @@ QED
 
 Theorem compile_semantics_oracle:
   (t :(α, γ, 'ffi) wordSem$state).handler = 0 ∧ t.gc_fun = word_gc_fun c ∧
+  t.heap_grow = NONE ∧
   init_store_ok c t.store t.memory t.mdomain t.code_buffer t.data_buffer ∧
   good_dimindex (:α) ∧ lookup 0 t.locals = SOME (Loc 1 0) ∧ t.stack = [] ∧
   conf_ok (dimindex (:α)) c ∧ t.termdep = 0 ∧ code_rel c (fromAList prog) x1 ∧
@@ -2065,7 +2066,7 @@ Theorem compile_semantics:
                  <|clock := k; ptr_eq_oracle := SOME po|>) =
      (I ## (λs. s with ptr_eq_oracle := SOME rest))
        (evaluate (Call NONE (SOME start) [0] NONE, t with clock := k))) ∧
-  t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧
+  t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧ t.heap_grow = NONE ∧
   init_store_ok c t.store t.memory t.mdomain t.code_buffer t.data_buffer ∧
   good_dimindex (:α) ∧ isa_bits coo = dimindex (:α) ∧ lookup 0 t.locals = SOME (Loc 1 0) ∧ t.stack = [] ∧
   conf_ok (dimindex (:α)) c ∧ t.termdep = 0 ∧ code_rel c (fromAList prog) x1 ∧

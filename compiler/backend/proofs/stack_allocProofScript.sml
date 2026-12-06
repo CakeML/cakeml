@@ -1603,7 +1603,7 @@ Proof
 QED
 
 Theorem alloc_correct_lemma_Simple:
-   alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
+   s.heap_grow = NONE /\ alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun conf /\ conf.gc_kind = Simple /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
     LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
@@ -1627,7 +1627,8 @@ Theorem alloc_correct_lemma_Simple:
        (r = NONE ==> FLOOKUP l2 0 = SOME ret)
 Proof
   Cases_on `conf.gc_kind = Simple` \\ fs []
-  \\ Cases_on `s.gc_fun = word_gc_fun conf` \\ fs [] \\ fs [alloc_def]
+  \\ Cases_on `s.gc_fun = word_gc_fun conf` \\ fs []
+  \\ PURE_ONCE_REWRITE_TAC [GSYM AND_IMP_INTRO] \\ disch_tac \\ fs [alloc_no_grow]
   \\ `(set_store AllocSize (Word w) s).gc_fun = word_gc_fun conf` by
         (fs [set_store_def] \\ NO_TAC)
   \\ drule gc_thm
@@ -4648,7 +4649,7 @@ Proof
 QED
 
 Theorem alloc_correct_lemma_Generational:
-   alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
+   s.heap_grow = NONE /\ alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun conf /\ conf.gc_kind = ^kind /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
     LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
@@ -4673,7 +4674,8 @@ Theorem alloc_correct_lemma_Generational:
 Proof
   qspec_tac (`gen_sizes`,`gen_sizes`)
   \\ Cases_on `?gen_sizes. conf.gc_kind = Generational gen_sizes` \\ fs []
-  \\ Cases_on `s.gc_fun = word_gc_fun conf` \\ fs [] \\ fs [alloc_def]
+  \\ Cases_on `s.gc_fun = word_gc_fun conf` \\ fs []
+  \\ PURE_ONCE_REWRITE_TAC [GSYM AND_IMP_INTRO] \\ disch_tac \\ fs [alloc_no_grow]
   \\ `(set_store AllocSize (Word w) s).gc_fun = word_gc_fun conf` by
         (fs [set_store_def] \\ NO_TAC)
   \\ drule gc_thm
@@ -5075,7 +5077,7 @@ Proof
 QED
 
 Theorem alloc_correct_lemma_None:
-   alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
+   s.heap_grow = NONE /\ alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun conf /\ conf.gc_kind = None /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
     LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
@@ -5101,7 +5103,7 @@ Proof
   Cases_on `conf.gc_kind = None` \\ fs []
   \\ fs [word_gc_fun_def,word_gc_code_def] \\ rw []
   \\ qpat_x_assum `alloc w s = (r,t)` mp_tac
-  \\ fs [alloc_def,gc_def,set_store_def]
+  \\ fs [alloc_no_grow,gc_def,set_store_def]
   \\ IF_CASES_TAC \\ fs []
   \\ TOP_CASE_TAC \\ fs []
   \\ pop_assum mp_tac
@@ -5136,7 +5138,7 @@ QED
 (* --- *)
 
 Theorem alloc_correct_lemma:
-   alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
+   s.heap_grow = NONE /\ alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun conf /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
     LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
@@ -5167,7 +5169,7 @@ QED
 
 Theorem alloc_correct[local]:
   alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
-    s.gc_fun = word_gc_fun c /\
+    s.gc_fun = word_gc_fun c /\ s.heap_grow = NONE /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
     LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
     FLOOKUP l 1 = SOME (Word w) /\
@@ -5195,7 +5197,7 @@ Proof
   \\ qexists_tac `ck+1` \\ fs []
   \\ Cases_on `r` \\ fs [state_component_equality]
   \\ qpat_x_assum `alloc _ _ = _` mp_tac
-  \\ simp[alloc_def,gc_def,set_store_def,AllCaseEqs()] \\ rw[] \\ fs[]
+  \\ fs[alloc_no_grow,gc_def,set_store_def,AllCaseEqs()] \\ rw[] \\ fs[]
 QED
 
 Theorem find_code_IMP_lookup[local]:
@@ -5218,6 +5220,7 @@ Theorem alloc_length_stack:
 Proof
   fs [alloc_def,gc_def,set_store_def] \\ rw [] \\ fs []
   \\ every_case_tac \\ fs []
+  \\ imp_res_tac stackSemTheory.grow_IMP \\ fs []
   \\ rw [] \\ drule word_gc_fun_LENGTH \\ rw [] \\ fs [NOT_LESS]
   \\ drule LESS_EQ_LENGTH \\ strip_tac \\ fs []
   \\ pop_assum (fn th => fs [GSYM th]) \\ fs [DROP_LENGTH_APPEND]
@@ -5385,7 +5388,7 @@ Theorem comp_correct:
                alloc_arg (FST prog)) /\
      (∀n k p md. MEM (k,p,md) (FST (SND (s.compile_oracle n))) ⇒
               k ≠ gc_stub_location /\ alloc_arg p) /\
-     s.gc_fun = word_gc_fun c ∧ s.use_alloc ∧
+     s.gc_fun = word_gc_fun c ∧ s.heap_grow = NONE ∧ s.use_alloc ∧
      LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
      s.regs SUBMAP regs /\
      s.use_stack ∧ (* Necessary for the data buffer oracle *)
@@ -5431,7 +5434,7 @@ Proof
         (r,t with <|compile := compile_rest; compile_oracle := f1 o f2|>)`
     by (
       qhdtm_x_assum`alloc`mp_tac \\
-      simp[alloc_def,set_store_def,gc_def] \\
+      fs[alloc_no_grow,set_store_def,gc_def] \\
       every_case_tac \\ fs[] \\ rw[] \\ fs[empty_env_def] )
     \\ drule_then (drule_at (Pat `arch_width_bits _ = _`)) (alloc_correct) \\ fs []
     \\ `word_gc_fun c = word_gc_fun c` by fs []
@@ -6042,6 +6045,7 @@ Theorem compile_semantics:
     (∀n k p md.  MEM (k,p,md) (FST (SND (s.compile_oracle n))) ⇒
               k ≠ gc_stub_location ∧ alloc_arg p) /\
    (s:('a,'c,'b)stackSem$state).gc_fun = (word_gc_fun c:α gc_fun_type) /\
+   s.heap_grow = NONE /\
    LENGTH s.bitmaps + LENGTH s.data_buffer.buffer + s.data_buffer.space_left < dimword (:α) − 1 ∧
    LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:α) /\
    s.use_stack ∧ s.use_alloc ∧
@@ -6059,7 +6063,7 @@ Theorem compile_semantics:
                       use_alloc := F |>) =
    semantics live start s
 Proof
-  simp[GSYM AND_IMP_INTRO] >> ntac 8 strip_tac >>
+  simp[GSYM AND_IMP_INTRO] >> ntac 9 strip_tac >>
   simp[semantics_def] >>
   IF_CASES_TAC >> full_simp_tac(srw_ss())[] >>
   DEEP_INTRO_TAC some_intro >> full_simp_tac(srw_ss())[] >>
@@ -6221,6 +6225,7 @@ Theorem make_init_semantics:
    (∀n k p md.  MEM (k,p,md) (FST (SND (oracle n))) ⇒
              k <> gc_stub_location ∧ alloc_arg p) /\
    s.use_stack ∧ s.use_store ∧ ~s.use_alloc /\ s.code = fromAList (compile aw c code) /\
+   s.heap_grow = NONE /\
    s.compile_oracle = (I ## MAP prog_comp ## I) o oracle /\
    LENGTH s.bitmaps + LENGTH s.data_buffer.buffer + s.data_buffer.space_left < dimword (:α) − 1 ∧
    LENGTH s.stack * (dimindex (:α) DIV 8) < dimword (:α) ∧

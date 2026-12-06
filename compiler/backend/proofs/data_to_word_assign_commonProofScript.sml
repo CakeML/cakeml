@@ -714,7 +714,8 @@ Proof
   strip_tac>>drule evaluate_GiveUp>>rw[]>>qexists_tac`r`>>
   fs [GiveUp_def,wordSemTheory.evaluate_def,wordSemTheory.word_exp_def]>>
   rw[]>>
-  fs [wordSemTheory.alloc_def]>>every_case_tac>>fs[wordSemTheory.flush_state_def]>>
+  `t.heap_grow = NONE` by fs[state_rel_def]>>
+  fs [word_alloc_no_grow]>>every_case_tac>>fs[wordSemTheory.flush_state_def]>>
   rw[]>>fs[]>>
   drule gc_const>>
   rw[]>>

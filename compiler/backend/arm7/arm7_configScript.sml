@@ -39,7 +39,7 @@ val arm7_data_conf =
   ``<| tag_bits := 0; len_bits := 0; pad_bits := 1; len_size := 20;
        arch_width := Arch32; has_div := F; has_longdiv := F; has_imul := T; has_idiv := F;
        has_fp_ops := T; has_fp_tern := T; be := F; call_empty_ffi := F;
-       gc_kind := Simple |>``
+       gc_kind := Simple; malloc_heap := NONE |>``
 val arm7_word_conf = ``<| bitmaps_length := 0; stack_frame_size := LN |>``
 val arm7_stack_conf = ``<|jump:=T;reg_names:=arm7_names;perf_calls:=F|>``
 val arm7_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=LN;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``

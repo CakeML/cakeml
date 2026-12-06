@@ -269,6 +269,7 @@ Definition state_rel_def:
     t0.termdep = t.termdep /\
     t0.code = t.code /\
     t0.be = t.be /\
+    t0.heap_grow = t.heap_grow /\
     t0.ffi = t.ffi /\
     t0.compile = t.compile /\
     t0.compile_oracle = t.compile_oracle /\

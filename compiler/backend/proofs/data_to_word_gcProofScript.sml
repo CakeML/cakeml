@@ -4633,6 +4633,7 @@ Definition state_rel_thm:
     (arch_width_bits s.arch_width = dimindex (:'a)) /\
     (t.handler = s.handler) /\
     (t.gc_fun = word_gc_fun c) /\
+    (t.heap_grow = NONE) /\
     code_rel c s.code t.code /\
     code_oracle_rel c s.compile s.compile_oracle t.store
       t.compile t.compile_oracle t.code_buffer t.data_buffer /\
@@ -4747,7 +4748,7 @@ Proof
 QED
 
 Theorem state_rel_init:
-    t.ffi = ffi ∧ t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧
+    t.ffi = ffi ∧ t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧ t.heap_grow = NONE ∧
     code_rel c code t.code ∧
     code_oracle_rel c cc co t.store
       t.compile t.compile_oracle t.code_buffer t.data_buffer ∧
@@ -7917,6 +7918,37 @@ Proof
   Cases_on `m` \\ Cases_on `n` \\ fs []
 QED
 
+(* without heap growth, alloc is just gc followed by the space check *)
+Theorem word_alloc_no_grow:
+  t.heap_grow = NONE ==>
+  wordSem$alloc w names (t:('a,'c,'ffi) wordSem$state) =
+    case cut_envs names t.locals of
+    | NONE => (SOME Error,flush_state T t)
+    | SOME envs =>
+     (case gc (push_env envs (NONE:(num # wordLang$prog # num # num) option)
+                (set_store AllocSize (Word w) t)) of
+      | NONE => (SOME Error,flush_state T t)
+      | SOME s =>
+       (case pop_env s of
+        | NONE => (SOME Error, flush_state T s)
+        | SOME s =>
+         (case get_store AllocSize s of
+          | NONE => (SOME Error, s)
+          | SOME w =>
+           (case has_space w s of
+            | NONE => (SOME Error, s)
+            | SOME T => (NONE,s)
+            | SOME F => (SOME NotEnoughSpace,flush_state T s)))))
+Proof
+  strip_tac \\ simp [wordSemTheory.alloc_def]
+  \\ ntac 3 (TOP_CASE_TAC \\ simp [])
+  \\ `x''.heap_grow = NONE` by
+    (imp_res_tac wordPropsTheory.gc_const
+     \\ imp_res_tac wordPropsTheory.pop_env_const
+     \\ gvs [wordSemTheory.push_env_def, wordSemTheory.set_store_def])
+  \\ simp [wordPropsTheory.grow_heap_grow_NONE]
+QED
+
 Theorem alloc_lemma_gen:
    state_rel c l1 l2 s (t:('a,'c,'ffi)wordSem$state) NONE locs /\
     dataSem$cut_env names s.locals = SOME x /\
@@ -7943,9 +7975,10 @@ Theorem alloc_lemma_gen:
      q = NONE)
 Proof
   strip_tac
-  \\ full_simp_tac(srw_ss())[wordSemTheory.alloc_def,
+  \\ `t.heap_grow = NONE` by fs [state_rel_def]
+  \\ full_simp_tac(srw_ss())[word_alloc_no_grow,
        LET_DEF,addressTheory.CONTAINER_def]
-  \\ pop_assum mp_tac
+  \\ qpat_x_assum `_ = (q,r)` mp_tac
   \\ qmatch_goalsub_abbrev_tac`push_env _ NONE t5`
   \\ strip_tac
   \\ imp_res_tac cut_env_IMP_cut_env
@@ -8360,6 +8393,7 @@ Proof
 QED
 
 Theorem alloc_store:
+  t.heap_grow = NONE ∧
   alloc k names t = (NONE,s1) ∧
   t.gc_fun = word_gc_fun c ∧
   FLOOKUP t.store CurrHeap = SOME (Word cu) ∧
@@ -8372,7 +8406,7 @@ Theorem alloc_store:
     FLOOKUP s1.store NextFree = SOME (Word next) ∧
     FLOOKUP s1.store HeapLength = SOME (Word heap_length1)
 Proof
-  gvs [wordSemTheory.alloc_def,AllCaseEqs(),wordSemTheory.gc_def]
+  strip_tac \\ gvs [word_alloc_no_grow,AllCaseEqs(),wordSemTheory.gc_def]
   \\ rw [] \\ gvs []
   \\ fs [wordSemTheory.set_store_def,wordSemTheory.enc_stack_def,
          wordSemTheory.push_env_def,wordSemTheory.pop_env_def,AllCaseEqs()]

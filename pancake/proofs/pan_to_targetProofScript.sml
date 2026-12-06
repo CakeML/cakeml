@@ -1561,7 +1561,7 @@ Proof
 
   (* apply stack_to_lab *)
   strip_tac>>
-  ‘semantics InitGlobals_location sst ≠ Fail ⇒
+  ‘semantics (insert 0 () LN) InitGlobals_location sst ≠ Fail ⇒
    labSem$semantics asm_instance labst ≠ Fail’ by rw[]>>
   pop_assum $ irule_at Any>>
 
@@ -1667,7 +1667,7 @@ Proof
 
   (* elim stackSem ≠ Fail *)
   ‘semantics wst InitGlobals_location ≠ Fail ⇒
-   semantics InitGlobals_location sst ≠ Fail’
+   semantics (insert 0 () LN) InitGlobals_location sst ≠ Fail’
     by (rw[]>>
         gs[semanticsPropsTheory.extend_with_resource_limit'_def]>>
         gs[semanticsPropsTheory.extend_with_resource_limit_def]>>

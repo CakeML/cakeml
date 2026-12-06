@@ -4335,6 +4335,15 @@ Resume compile_correct_evalSem[data_word]:
       simp[Abbr`stack_st`] \\
       simp[full_make_init_def,stack_allocProofTheory.make_init_def,Abbr`stack_st_opt`] ) \\
     simp[Abbr`stack_st`] \\
+    conj_tac >- (
+      simp [Abbr`stack_st_opt`,stack_to_labProofTheory.full_make_init_def,
+            stack_allocProofTheory.make_init_def,
+            stack_removeProofTheory.make_init_any_def]
+      \\ TOP_CASE_TAC \\ fs []
+      \\ fs [stack_removeProofTheory.make_init_opt_def,CaseEq"option",pair_case_eq] \\ rveq
+      \\ fs [stack_namesProofTheory.make_init_def,stack_to_labProofTheory.make_init_def,
+             stack_removeProofTheory.init_reduce_def]
+      \\ imp_res_tac stackPropsTheory.evaluate_consts \\ fs []) \\
     conj_tac>-
       (match_mp_tac (GEN_ALL IMP_init_store_ok)
        \\ simp[Abbr`stack_st_opt`]

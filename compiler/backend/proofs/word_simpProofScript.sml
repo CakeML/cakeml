@@ -952,6 +952,7 @@ Proof
   (rw [evaluate_def] \\ pairarg_tac \\ fs [] \\ every_case_tac \\ rw [] \\ rw [get_above_handler_def])
   >- (** Alloc **)
   (rw [evaluate_def, alloc_def] \\ every_case_tac \\ fs [] \\
+  imp_res_tac grow_const \\ fs [] \\
   imp_res_tac gc_sf_gc_consts \\ fs [push_env_def, pop_env_def] \\
   pairarg_tac \\ fs [] \\ res_tac \\ Cases_on `y` \\ fs [sf_gc_consts_def] \\
   rveq \\ fs [] \\ imp_res_tac gc_handler \\ rw [])
@@ -1293,6 +1294,8 @@ Proof
 
   >- (** Alloc **)
   (fs [const_fp_loop_def] \\ rw [evaluate_def, alloc_def] \\ every_case_tac \\ fs [] \\
+  `get_var v s' = get_var v x''` by (imp_res_tac grow_const \\ fs [get_var_def]) \\
+  pop_assum SUBST1_TAC \\
   `gc_fun_const_ok (push_env x (NONE:(num # prog # num # num) option) (set_store AllocSize (Word c) s)).gc_fun`
   by (fs [set_store_def]) \\
   imp_res_tac gc_sf_gc_consts \\
