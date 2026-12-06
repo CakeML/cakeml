@@ -51,6 +51,12 @@ val r = backend_passesTheory.to_lab_all_def |> translate;
 
 val r = backend_passesTheory.to_target_all_def |> translate;
 
+val r = backend_passesTheory.any_prog_lang_def |> translate;
+val r = backend_passesTheory.any_prog_has_funs_def |> translate;
+val r = backend_passesTheory.keep_pass_def
+          |> REWRITE_RULE [MEMBER_INTRO] |> translate;
+val r = backend_passesTheory.explore_pp_def |> translate;
+
 val r = backend_passesTheory.compile_tap_def |> translate;
 
 val _ = r |> hyp |> null orelse

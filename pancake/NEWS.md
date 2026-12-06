@@ -22,6 +22,16 @@ conditionals no longer needs a nested block for each alternative:
 
 <sub>Feature enabled: `elseif`</sub>
 
+### Selective explorer output
+
+The output of `--explore` can now be restricted with the options
+`--explore_lang=L` (only the intermediate forms in language `L`, e.g.
+`crep` or `word`), `--explore_pass=S` (only the passes whose title
+contains `S`) and `--explore_fun=S` (only the functions whose name
+contains `S`). Each option can be given several times.
+
+<sub>Feature enabled: `explore_filter`</sub>
+
 Nov 12th 2026
 -------------------
 
