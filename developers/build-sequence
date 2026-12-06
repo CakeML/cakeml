@@ -104,7 +104,6 @@ candle/overloading/ml_kernel
 candle/overloading/ml_checker
 candle/prover
 candle/prover/compute
-candle/parser
 
 # pancake
 pancake

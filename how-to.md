@@ -53,18 +53,13 @@ CakeML's foreign function interface (FFI).
 Providing REPL input
 --------------------
 
-On GNU/Linux, `./cake --repl` starts the CakeML REPL and `./cake --candle`
-starts the Candle REPL. Run them from a directory that holds the boot files
-(`repl_boot.cml`, or for Candle `candle_boot.cml` and `candle_boot.ml`) and a
-`config_enc_str.txt` from the same bootstrap as the binary. The boot files
-provide interactive input and file loading. Input is read from standard input,
-so `./cake --repl < file.cml` runs a script.
+On GNU/Linux, `./cake --repl` starts the CakeML REPL. Run it from a directory
+that holds the boot file `repl_boot.cml` and a `config_enc_str.txt` from the
+same bootstrap as the binary. The boot file provides interactive input and file
+loading. Input is read from standard input, so `./cake --repl < file.cml` runs
+a script.
 
-Candle input is parsed by the Candle parser, which `candle_boot.cml` loads at
-startup, and reaches the REPL as declarations. A `(*CML ... *)` block where a
-phrase begins is a phrase by itself, with no `;;` needed, and its body is read
-as CakeML source. Candle diagnostics give line numbers relative to the current
-phrase, and type errors show no source excerpt.
+For the Candle REPL, please visit <https://github.com/cakeml/candle>.
 
 A custom reader can supply input too, including declarations built directly
 with the REPL's `Ast` module. Install it by assigning
