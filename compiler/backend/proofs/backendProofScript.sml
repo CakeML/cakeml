@@ -78,6 +78,7 @@ Definition backend_config_ok_def:
     c.lab_conf.pos = 0 ∧
     c.lab_conf.labels = LN ∧
     conf_ok (isa_bits asm_conf) c.data_conf ∧
+    c.data_conf.malloc_heap = NONE ∧ (* malloc mode is not yet verified *)
     (c.data_conf.has_longdiv ⇒ asm_conf.ISA = x86_64) /\
     (c.data_conf.has_div ⇒
       asm_conf.ISA = ARMv8 ∨ asm_conf.ISA = MIPS ∨

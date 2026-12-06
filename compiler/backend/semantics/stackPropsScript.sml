@@ -253,13 +253,13 @@ Proof
 QED
 
 Theorem grow_with_const[simp]:
-   grow (x with clock := k) = OPTION_MAP (λs. s with clock := k) (grow x)
+   grow (x with clock := k) = OPTION_MAP (I ## λs. s with clock := k) (grow x)
 Proof
    srw_tac[][grow_def] >> every_case_tac >> full_simp_tac(srw_ss())[]
 QED
 
 Theorem grow_heap_grow_NONE:
-   s.heap_grow = NONE ⇒ grow s = SOME s
+   s.heap_grow = NONE ⇒ grow s = SOME (T,s)
 Proof
    srw_tac[][grow_def]
 QED

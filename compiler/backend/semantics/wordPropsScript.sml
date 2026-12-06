@@ -734,7 +734,7 @@ Proof
 QED
 
 Theorem grow_const:
-   grow x = SOME y ⇒
+   grow x = SOME (b,y) ⇒
    y.clock = x.clock ∧
    y.ffi = x.ffi ∧
    y.code = x.code ∧
@@ -763,25 +763,25 @@ Proof
 QED
 
 Theorem grow_heap_grow_NONE:
-   s.heap_grow = NONE ⇒ grow s = SOME s
+   s.heap_grow = NONE ⇒ grow s = SOME (T,s)
 Proof
    rw[grow_def]
 QED
 
 Theorem grow_with_const[simp]:
-   grow (x with clock := k) = OPTION_MAP (λs. s with clock := k) (grow x) ∧
-   grow (x with compile := c) = OPTION_MAP (λs. s with compile := c) (grow x) ∧
-   grow (x with compile_oracle := co) = OPTION_MAP (λs. s with compile_oracle := co) (grow x) ∧
-   grow (x with code := code) = OPTION_MAP (λs. s with code := code) (grow x) ∧
-   grow (x with permute := perm) = OPTION_MAP (λs. s with permute := perm) (grow x) ∧
-   grow (x with ptr_eq_oracle := po) = OPTION_MAP (λs. s with ptr_eq_oracle := po) (grow x) ∧
-   grow (x with ptr_eq_rel := prel) = OPTION_MAP (λs. s with ptr_eq_rel := prel) (grow x) ∧
-   grow (x with termdep := t) = OPTION_MAP (λs. s with termdep := t) (grow x) /\
-   grow (x with locals := l) = OPTION_MAP (λs. s with locals := l) (grow x) /\
-   grow (x with locals_size := ls) = OPTION_MAP (λs. s with locals_size := ls) (grow x) /\
-   grow (x with stack := st) = OPTION_MAP (λs. s with stack := st) (grow x) /\
-   grow (x with stack_max := sm) = OPTION_MAP (λs. s with stack_max := sm) (grow x) /\
-   grow (x with handler := h) = OPTION_MAP (λs. s with handler := h) (grow x)
+   grow (x with clock := k) = OPTION_MAP (I ## λs. s with clock := k) (grow x) ∧
+   grow (x with compile := c) = OPTION_MAP (I ## λs. s with compile := c) (grow x) ∧
+   grow (x with compile_oracle := co) = OPTION_MAP (I ## λs. s with compile_oracle := co) (grow x) ∧
+   grow (x with code := code) = OPTION_MAP (I ## λs. s with code := code) (grow x) ∧
+   grow (x with permute := perm) = OPTION_MAP (I ## λs. s with permute := perm) (grow x) ∧
+   grow (x with ptr_eq_oracle := po) = OPTION_MAP (I ## λs. s with ptr_eq_oracle := po) (grow x) ∧
+   grow (x with ptr_eq_rel := prel) = OPTION_MAP (I ## λs. s with ptr_eq_rel := prel) (grow x) ∧
+   grow (x with termdep := t) = OPTION_MAP (I ## λs. s with termdep := t) (grow x) /\
+   grow (x with locals := l) = OPTION_MAP (I ## λs. s with locals := l) (grow x) /\
+   grow (x with locals_size := ls) = OPTION_MAP (I ## λs. s with locals_size := ls) (grow x) /\
+   grow (x with stack := st) = OPTION_MAP (I ## λs. s with stack := st) (grow x) /\
+   grow (x with stack_max := sm) = OPTION_MAP (I ## λs. s with stack_max := sm) (grow x) /\
+   grow (x with handler := h) = OPTION_MAP (I ## λs. s with handler := h) (grow x)
 Proof
   rw[grow_def] >> every_case_tac >> gvs[]
 QED
@@ -845,7 +845,7 @@ Theorem alloc_with_const[simp]:
    alloc c names (s with ptr_eq_oracle := po) = (I ## (λs. s with ptr_eq_oracle := po)) (alloc c names s) /\
    alloc c names (s with ptr_eq_rel := prel) = (I ## (λs. s with ptr_eq_rel := prel)) (alloc c names s)
 Proof
-  fs[alloc_def] >> EVERY_CASE_TAC >> fs[flush_state_def]
+  rpt conj_tac >> simp[alloc_def] >> rpt (TOP_CASE_TAC >> gvs[flush_state_def])
 QED
 
 Theorem get_fp_var_with_const[simp]:
@@ -4893,12 +4893,21 @@ Theorem alloc_stack_swap[local]:
   | (SOME Error,s1) => T
   | _ => F
 Proof
-  simp[alloc_def] >> every_case_tac >> fs[] >>
+  simp[alloc_def] >>
+  Cases_on `cut_envs names s.locals` >> simp[] >>
+  Cases_on `gc (push_env x NONE (set_store AllocSize (Word c) s))` >> simp[] >>
+  Cases_on `pop_env x'` >> simp[] >>
+  Cases_on `grow x''` >> simp[] >>
+  PairCases_on `x'''` >>
   IMP_RES_TAC gc_s_key_eq >> IMP_RES_TAC push_env_pop_env_s_key_eq >>
-  IMP_RES_TAC grow_const >> gvs[] >>
+  IMP_RES_TAC grow_const >>
   imp_res_tac alloc_gc_pop_env_swap >>
+  reverse (Cases_on `x'''0`) >> simp[]
+  >- (rw[flush_state_def] >> first_x_assum drule >> strip_tac >>
+      gvs[flush_state_def]) >>
+  every_case_tac >> gvs[] >>
   rw[flush_state_def]
-  >~ [`x''.handler = s.handler`] >- (
+  >~ [`_.handler = s.handler`] >- (
     imp_res_tac gc_const >>
     qpat_x_assum `s_key_eq (push_env _ _ _).stack _` mp_tac >>
     PairCases_on `x` >>
@@ -6305,7 +6314,7 @@ Resume locals_rel_evaluate_thm[Alloc]:
   DEP_REWRITE_TAC[locals_rel_get_var_simp] >> fs[] >>
   gvs[AllCaseEqs()] >>
   fs[alloc_def] >> qpat_x_assum`A=(res,rst)` mp_tac>>
-  ntac 6 (full_case_tac>>full_simp_tac(srw_ss())[])>>srw_tac[][]>>
+  rpt (full_case_tac>>full_simp_tac(srw_ss())[])>>srw_tac[][]>>
   imp_res_tac  locals_rel_cut_envs>> fs[] >> gvs[] >>
   simp[state_component_equality] >>
   simp[locals_rel_def]

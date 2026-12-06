@@ -388,19 +388,21 @@ Definition has_space_def:
     | _ => NONE
 End
 
-(* grow the heap if needed, in malloc mode; see wordSem *)
+(* grow the heap if needed, in malloc mode; see wordSem. NONE when the
+   heap is malformed, SOME (F,s) when out of memory *)
 Definition grow_def:
   grow (s:('a,'c,'ffi) stackSem$state) =
     case s.heap_grow of
-    | NONE => SOME s
-    | SOME maxlen =>
-      case grow_heap maxlen s.malloc_arena
+    | NONE => SOME (T,s)
+    | SOME lim =>
+      case grow_heap lim s.malloc_arena
              (s.memory,s.mdomain,s.store,s.malloc_state,s.malloc_oracle) of
       | NONE => NONE
-      | SOME (grew,m,dm,st,mst,orc) =>
-          SOME (s with <| memory := m; mdomain := dm; store := st;
+      | SOME (r,m,dm,st,mst,orc) =>
+          SOME (IS_SOME r,
+                s with <| memory := m; mdomain := dm; store := st;
                           malloc_state := mst; malloc_oracle := orc;
-                          fp_regs := if grew then FEMPTY else s.fp_regs |>)
+                          fp_regs := if r = SOME F then s.fp_regs else FEMPTY |>)
 End
 
 Definition alloc_def:
@@ -410,8 +412,9 @@ Definition alloc_def:
       | NONE => (SOME Error,s)
       | SOME s =>
       case grow s of
-      | NONE => (SOME (Halt (Word (1w:'a word))),empty_env s)
-      | SOME s =>
+      | NONE => (SOME Error,s)
+      | SOME (F,s) => (SOME (Halt (Word (1w:'a word))),empty_env s)
+      | SOME (T,s) =>
          (* read how much space should be allocated *)
          (case FLOOKUP s.store AllocSize of
           | NONE => (SOME Error, s)
@@ -1117,7 +1120,7 @@ Proof
 QED
 
 Theorem grow_IMP:
-  grow s = SOME t ⇒
+  grow s = SOME (b,t) ⇒
   ∃m dm st mst orc fp.
     t = s with <| memory := m; mdomain := dm; store := st;
                   malloc_state := mst; malloc_oracle := orc; fp_regs := fp |>

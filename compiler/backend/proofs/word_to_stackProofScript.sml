@@ -2214,8 +2214,9 @@ Theorem alloc_alt[local]:
                NONE => (SOME Error,s')
              | SOME s' =>
                case grow s' of
-                 NONE => (SOME NotEnoughSpace, flush_state T s')
-               | SOME s' =>
+                 NONE => (SOME Error, flush_state T s')
+               | SOME (F,s') => (SOME NotEnoughSpace, flush_state T s')
+               | SOME (T,s') =>
                  case get_store AllocSize s' of
                    NONE => (SOME Error,s')
                  | SOME w =>
@@ -2266,6 +2267,7 @@ Proof
   simp[grow_heap_def,DOMSUB_FLOOKUP_THM]
   \\ every_case_tac \\ gvs[]
   \\ rpt (pairarg_tac \\ gvs[])
+  \\ every_case_tac \\ gvs[]
   \\ rw[] \\ gvs[FUPDATE_LIST_THM,DOMSUB_FUPDATE_NEQ]
 QED
 
@@ -2273,8 +2275,9 @@ Theorem grow_heap_Handler[local]:
   grow_heap n a (m,d,st,ms,orc) = SOME (g,m1,d1,st1,ms1,orc1) ⇒
   FLOOKUP st1 Handler = FLOOKUP st Handler
 Proof
-  rw[grow_heap_def,AllCaseEqs()] \\ rpt (pairarg_tac \\ gvs[])
-  \\ gvs[FUPDATE_LIST_THM,FLOOKUP_UPDATE]
+  simp[grow_heap_def] \\ rpt (TOP_CASE_TAC \\ gvs[])
+  \\ rpt (pairarg_tac \\ gvs[]) \\ strip_tac
+  \\ gvs[AllCaseEqs(),FUPDATE_LIST_THM,FLOOKUP_UPDATE]
 QED
 
 (* growing the heap preserves state_rel: it changes the memory, the
@@ -2283,8 +2286,8 @@ QED
 Theorem grow_state_rel[local]:
   state_rel ac k f f' s t lens extra ⇒
   (grow s = NONE ⇒ stackSem$grow t = NONE) ∧
-  (∀s1. grow s = SOME s1 ⇒
-        ∃t1. stackSem$grow t = SOME t1 ∧ state_rel ac k f f' s1 t1 lens extra ∧
+  (∀b s1. grow s = SOME (b,s1) ⇒
+        ∃t1. stackSem$grow t = SOME (b,t1) ∧ state_rel ac k f f' s1 t1 lens extra ∧
              t1.stack = t.stack ∧ t1.stack_space = t.stack_space ∧
              t1.regs = t.regs ∧ t1.clock = t.clock ∧ t1.ffi = t.ffi)
 Proof
@@ -2487,9 +2490,11 @@ Proof
       simp[]))
   \\ drule grow_state_rel \\ strip_tac
   \\ Cases_on `grow s3` \\ gvs[]
+  \\ PairCases_on `x` \\ gvs[]
+  \\ reverse (Cases_on `x0`) \\ gvs[]
   >- fs[state_rel_def,flush_state_def,stackSemTheory.empty_env_def]
-  \\ qmatch_asmsub_rename_tac `wordSem$grow s3 = SOME s4`
-  \\ qmatch_asmsub_rename_tac `stackSem$grow t2 = SOME t3`
+  \\ qmatch_asmsub_rename_tac `wordSem$grow s3 = SOME (T,s4)`
+  \\ qmatch_asmsub_rename_tac `stackSem$grow t2 = SOME (T,t3)`
   \\ `s4.store SUBMAP t3.store` by (
     fsrw_tac[] [state_rel_def,SUBMAP_DEF,DOMSUB_FAPPLY_THM] \\ NO_TAC)
   \\ gvs[AllCaseEqs(),get_store_def]
@@ -2572,12 +2577,14 @@ Proof
   rename1`isEmpty xx.locals`>>
   pop_assum mp_tac>>
   drule grow_state_rel>>strip_tac>>
-  Cases_on`grow xx`>>gvs[]
+  Cases_on`grow xx`>>gvs[]>>
+  PairCases_on`x''`>>gvs[]>>
+  reverse (Cases_on`x''0`)>>gvs[]
   >- (rw[flush_state_def]>>fs[state_rel_def])>>
-  qmatch_asmsub_rename_tac `wordSem$grow xo = SOME xg`>>
-  qmatch_asmsub_rename_tac `stackSem$grow to = SOME tg`>>
-  qmatch_asmsub_rename_tac `wordSem$grow xo = SOME xx`>>
-  qmatch_asmsub_rename_tac `stackSem$grow to = SOME t2`>>
+  qmatch_asmsub_rename_tac `wordSem$grow xo = SOME (T,xg)`>>
+  qmatch_asmsub_rename_tac `stackSem$grow to = SOME (T,tg)`>>
+  qmatch_asmsub_rename_tac `wordSem$grow xo = SOME (T,xx)`>>
+  qmatch_asmsub_rename_tac `stackSem$grow to = SOME (T,t2)`>>
   imp_res_tac grow_const>>
   ntac 2 TOP_CASE_TAC>>fs[]
   \\ `xx.store SUBMAP t2.store` by
@@ -2596,7 +2603,10 @@ Proof
         \\ qpat_x_assum `set_store _ _ _ = _` mp_tac
         \\ simp[set_store_def,push_env_def,ELIM_UNCURRY,
                 state_component_equality]
-        \\ rw[] \\ fs[])
+        \\ strip_tac
+        \\ `s' with <|locals := LN; locals_size := B.locals_size|> =
+            s' with locals := LN` by simp[state_component_equality]
+        \\ fs[])
     \\ fs[s_key_eq_def,s_frame_key_eq_def])
   \\ fs [state_rel_def,flush_state_def]
 QED

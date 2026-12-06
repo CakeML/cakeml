@@ -2731,6 +2731,7 @@ Theorem full_make_init_semantics:
    full_make_init aw stack_conf data_conf max_heap sp offset
     (bitmaps:'a word list) code t save_regs data_sp coracle = (s,opt) ∧
    good_dimindex(:'a) ∧ arch_width_bits aw = dimindex (:'a) ∧
+   data_conf.malloc_heap = NONE ∧
    t.code = stack_to_lab$compile aw stack_conf data_conf max_heap sp offset code ∧
    t.compile_oracle = (λn.
      let (c,p,b) = coracle n in
@@ -3714,7 +3715,7 @@ Theorem stack_alloc_compile_no_shmemop:
   EVERY (λ(a,p,md). no_shmemop p) (stack_alloc_compile aw data prog)
 Proof
   rw[stack_allocTheory.compile_def]>-
-   (EVAL_TAC>>every_case_tac>>fs[no_shmemop_def])>>
+   (EVAL_TAC>>every_case_tac>>fs[no_shmemop_def]>>EVAL_TAC)>>
   irule stack_alloc_prog_comp_no_shmemop>>fs[]
 QED
 
@@ -3940,7 +3941,7 @@ Theorem stack_alloc_compile_no_install:
   EVERY (λ(a,p,md). no_install p) (stack_alloc_compile aw data prog)
 Proof
   rw[stack_allocTheory.compile_def]>-
-   (EVAL_TAC>>every_case_tac>>fs[stackPropsTheory.no_install_def])>>
+   (EVAL_TAC>>every_case_tac>>fs[stackPropsTheory.no_install_def]>>EVAL_TAC)>>
   irule stack_alloc_prog_comp_no_install>>fs[]
 QED
 

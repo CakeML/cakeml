@@ -456,6 +456,55 @@ Definition SetNewTrigger_def:
                    (Seq (add_inst 1 ib) (Set TriggerGC 1)))]
 End
 
+(* Heap growth in malloc mode, run after a full (Simple) GC, with the
+   return address in register 0; see grow_heap in wordSem, which this
+   code follows step by step. Malloc and Free keep only the
+   ffi_save_regs, so the return address is kept in Temp 0w meanwhile. *)
+Definition grow_halt_code_def:
+  grow_halt_code =
+    list_Seq [const_inst 1 0; Set (Temp 0w) 1; const_inst 1 1; Halt 1]
+End
+
+Definition grow_code_def:
+  grow_code aw =
+    list_Seq
+      [Get 1 CurrHeap; Get 2 NextFree; sub_inst 2 1;  (* 2 := used *)
+       Get 3 HeapLength; move 4 3; sub_inst 4 2;      (* 4 := free *)
+       right_shift_inst 2 2;
+       Get 5 AllocSize;
+       If Lower 2 (Reg 5) (move 2 5) Skip;
+       const_inst 6 (&(2 ** (arch_width_bits aw - 2)));
+       If Lower 6 (Reg 3) Skip
+         (If Lower 4 (Reg 2)
+           (list_Seq
+              [Set (Temp 0w) 0;
+               (* 1. free the unused half *)
+               Get 1 OtherHeap; Free 1 0;
+               (* 2. malloc a half of double the size *)
+               Get 1 HeapLength; add_inst 1 1; Malloc 1 0;
+               If Equal 1 (Imm 0) grow_halt_code Skip;
+               Set OtherHeap 1;
+               (* 3. copy the live data into it *)
+               Get 0 NextFree; Get 2 CurrHeap; sub_inst 0 2;
+               right_shift_inst 0 (word_shift (arch_width_bits aw));
+               move 3 1;
+               memcpy_code aw;
+               (* 4. free the old half *)
+               Get 1 CurrHeap; Free 1 0;
+               (* 5. malloc the other half *)
+               Get 1 HeapLength; add_inst 1 1; Malloc 1 0;
+               If Equal 1 (Imm 0) grow_halt_code Skip;
+               (* the new halves are OtherHeap and register 1 *)
+               Get 2 OtherHeap; Get 3 CurrHeap;
+               Set OtherHeap 1; Set CurrHeap 2;
+               Get 4 NextFree; sub_inst 4 3; add_inst 4 2; Set NextFree 4;
+               Get 4 GlobReal; sub_inst 4 3; add_inst 4 2; Set GlobReal 4;
+               Get 4 HeapLength; add_inst 4 4; Set HeapLength 4;
+               add_inst 4 2; Set EndOfHeap 4; Set TriggerGC 4;
+               Get 0 (Temp 0w); const_inst 1 0; Set (Temp 0w) 1])
+           Skip)]
+End
+
 Definition word_gc_code_def:
   word_gc_code aw conf =
     case conf.gc_kind of
@@ -469,7 +518,7 @@ Definition word_gc_code_def:
                If Test 1 (Reg 1) Skip (Seq (const_inst 1 1) (Halt 1))])
     | Simple =>
         (list_Seq
-              [Set AllocSize 1;
+             ([Set AllocSize 1;
                Set NextFree 0;
                const_inst 1 0;
                move 2 1;
@@ -501,10 +550,19 @@ Definition word_gc_code_def:
                Get 0 NextFree;
                Set NextFree 8;
                Set EndOfHeap 2;
-               Set TriggerGC 2;
-               Get 1 AllocSize;
-               sub_inst 2 8;
-               If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip ])
+               Set TriggerGC 2] ++
+              (case conf.malloc_heap of
+               | NONE =>
+                 [Get 1 AllocSize;
+                  sub_inst 2 8;
+                  If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip]
+               | SOME _ =>
+                 [grow_code aw;
+                  Get 1 AllocSize;
+                  Get 2 TriggerGC;
+                  Get 8 NextFree;
+                  sub_inst 2 8;
+                  If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip])))
     | Generational gen_sizes =>
         (word_gc_partial_or_full gen_sizes
               (* gen_gc_partial *)

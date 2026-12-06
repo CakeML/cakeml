@@ -1294,6 +1294,7 @@ Proof
 
   >- (** Alloc **)
   (fs [const_fp_loop_def] \\ rw [evaluate_def, alloc_def] \\ every_case_tac \\ fs [] \\
+  qpat_x_assum `_ = s'` SUBST_ALL_TAC \\
   `get_var v s' = get_var v x''` by (imp_res_tac grow_const \\ fs [get_var_def]) \\
   pop_assum SUBST1_TAC \\
   `gc_fun_const_ok (push_env x (NONE:(num # prog # num # num) option) (set_store AllocSize (Word c) s)).gc_fun`

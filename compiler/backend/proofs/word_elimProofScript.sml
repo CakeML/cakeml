@@ -861,7 +861,7 @@ Theorem word_state_rel_grow:
   ∀reachable s t.
   word_state_rel reachable s t ⇒
   (grow s = NONE ⇒ grow t = NONE) ∧
-  (∀s1. grow s = SOME s1 ⇒ ∃t1. grow t = SOME t1 ∧ word_state_rel reachable s1 t1)
+  (∀b s1. grow s = SOME (b,s1) ⇒ ∃t1. grow t = SOME (b,t1) ∧ word_state_rel reachable s1 t1)
 Proof
   rpt gen_tac >> strip_tac >> qpat_assum `word_state_rel _ _ _` mp_tac >>
   SIMP_TAC std_ss [Once word_state_rel_def] >> strip_tac >>
@@ -916,7 +916,9 @@ Proof
         TOP_CASE_TAC >> fs[] >>
         qspecl_then [`reachable`,`x'`,`t1'`] mp_tac word_state_rel_grow >>
         impl_tac >- fs[] >> strip_tac >>
-        Cases_on `grow x'` >> fs[]
+        Cases_on `grow x'` >> fs[] >>
+        PairCases_on `x''` >> fs[] >>
+        reverse (Cases_on `x''0`) >> fs[]
         >- (strip_tac >> rveq >>
             fs[flush_state_def, dest_result_loc_def, word_state_rel_def] >>
             fs[domain_find_loc_state,get_locals_def,get_stack_def,get_store_def]) >>
