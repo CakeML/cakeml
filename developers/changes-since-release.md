@@ -34,6 +34,8 @@ The REPL's only target-specific step is now installing the compiler in `Eval` an
 
 The output of `--explore` can now be restricted with `--explore_lang=L`, `--explore_pass=S` and `--explore_fun=S`, which select intermediate forms by language, by pass title substring and by function name substring. Each option can be given several times (#1618).
 
+The source-to-flat pass is a bit more permissive in inlining primitives. More importantly, both source-to-flat and the inferencer now use faster namespace lookups (#1619).
+
 ## Pancake
 
 An `else` may now be followed directly by another `if` (#1607). An `else if` chain parses to the nested conditionals it abbreviates.

@@ -44,5 +44,8 @@ cv_compute: it prints selected intermediate forms of a small program.
 [fmap_cvScript.sml](fmap_cvScript.sml):
 Set up cv translation of fmaps
 
+[namespace_cvScript.sml](namespace_cvScript.sml):
+Translation of namespaces and of their balanced-map form.
+
 [to_data_cvScript.sml](to_data_cvScript.sml):
 Translation of the to_data compiler function.

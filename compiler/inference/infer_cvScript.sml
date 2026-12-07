@@ -4,9 +4,13 @@
 Theory infer_cv[no_sig_docs]
 Ancestors
   misc typeSystem ast namespace infer inferProps basis_cv unify_cv source_cv
-  ml_monadBase
+  ml_monadBase namespace_cv
 Libs
   preamble cv_transLib
+
+(* keep the ms operations in the translated equations *)
+val _ = temp_delsimps ["msLookup_nsLookup", "type_name_subst_ms_thm",
+                       "build_ctor_tenv_ms_thm"];
 
 val expand = let
   val th1 = SRULE [FUN_EQ_THM] st_ex_bind_def
@@ -196,12 +200,7 @@ val infer_shape_pre = cv_auto_trans_pre "" infer_shape_expand;
 
 val constrain_op_pre = cv_trans_pre "" constrain_op_expand;
 
-val _ = cv_trans nsBind_def;
-val _ = cv_trans nsOptBind_def;
-
 (* Both expression-local and declaration opens use this selection code. *)
-val _ = cv_auto_trans namespaceTheory.nsLookupMod_def;
-val _ = cv_trans namespaceTheory.nsOpen_def;
 val _ = cv_auto_trans open_ienv_def;
 val _ = cv_trans mod_path_to_string_def;
 val _ = cv_auto_trans
@@ -243,8 +242,6 @@ Proof
   \\ simp [typeSystemTheory.is_value_def,exp_is_value_def,SF ETA_ss]
 QED
 
-val _ = cv_trans alist_to_ns_def;
-
 Definition type_name_subst_1_def:
   type_name_subst_1 tenvT (Atvar tv) = Tvar tv ∧
   type_name_subst_1 tenvT (Attup ts) =
@@ -253,7 +250,7 @@ Definition type_name_subst_1_def:
     Tfn (type_name_subst_1 tenvT t1) (type_name_subst_1 tenvT t2) ∧
   type_name_subst_1 tenvT (Atapp ts tc) =
     (let args = type_name_subst_list_1 tenvT ts in
-       case nsLookup tenvT tc of
+       case msLookup tenvT tc of
        | NONE => Ttup args
        | SOME (tvs,t) => type_subst_alist (ZIP (tvs,args)) t) ∧
   type_name_subst_list_1 tenvT [] = [] ∧
@@ -265,32 +262,45 @@ End
 val _ = cv_auto_trans type_name_subst_1_def;
 
 Theorem type_name_subst_1_eq:
-  type_name_subst tenvT = type_name_subst_1 tenvT ∧
-  MAP (type_name_subst tenvT) = type_name_subst_list_1 tenvT
+  type_name_subst_ms tenvT = type_name_subst_1 tenvT ∧
+  MAP (type_name_subst_ms tenvT) = type_name_subst_list_1 tenvT
 Proof
   simp[FUN_EQ_THM]
-  \\ ‘(∀tenvT t. type_name_subst tenvT t = type_name_subst_1 tenvT t) ∧
-      (∀tenvT ts. MAP (type_name_subst tenvT) ts =
+  \\ ‘(∀tenvT t. type_name_subst_ms tenvT t = type_name_subst_1 tenvT t) ∧
+      (∀tenvT ts. MAP (type_name_subst_ms tenvT) ts =
                   type_name_subst_list_1 tenvT ts)’ suffices_by simp []
   \\ ho_match_mp_tac type_name_subst_1_ind \\ rw []
   \\ gvs [type_name_subst_1_def,GSYM type_subst_alist_to_fmap,
-          typeSystemTheory.type_name_subst_def] \\ gvs [SF ETA_ss]
+          type_name_subst_ms_def] \\ gvs [SF ETA_ss]
 QED
 
-val res = cv_auto_trans_pre "" (typeSystemTheory.build_ctor_tenv_def
+val res = cv_auto_trans_pre "" (build_ctor_tenv_ms_def
  |> SRULE [type_name_subst_1_eq, namespaceTheory.alist_to_ns_def, namespaceTheory.nsEmpty_def])
 
-Theorem build_ctor_tenv_pre[cv_pre,local]:
-  ∀a0 a1 a2. build_ctor_tenv_pre a0 a1 a2
+Theorem build_ctor_tenv_ms_pre[cv_pre,local]:
+  ∀a0 a1 a2. build_ctor_tenv_ms_pre a0 a1 a2
 Proof
   Induct_on ‘a1’ \\ gvs [] \\ rw [] \\ simp [Once res]
 QED
 
-val _ = cv_trans namespaceTheory.nsSing_def;
+(* infer_d and infer_ds_acc, with infer_d calling infer_ds_acc *)
+val infer_d_acc_eqs = let
+  fun head th = th |> concl |> strip_forall |> snd |> lhs |> strip_comb |> fst
+  val d_eqs = infer_d_expand |> CONJUNCTS
+                |> filter (fn th => same_const (head th) “infer_d”)
+  val acc_eqs = infer_ds_acc_def |> expand |> CONJUNCTS
+  in LIST_CONJ (d_eqs @ acc_eqs)
+     |> SRULE [infer_ds_eq_infer_ds_acc, exp_is_value_eq, nsEmpty_def,
+               extend_dec_ienv_def, init_state_def] end
 
-val infer_d_pre = cv_auto_trans_pre ""
-  (infer_d_expand |>
-   SRULE [exp_is_value_eq, nsEmpty_def, extend_dec_ienv_def, init_state_def]);
+val infer_d_pre = cv_auto_trans_pre_rec "" infer_d_acc_eqs
+ (WF_REL_TAC ‘measure $ λx. case x of
+                            | INL (_,d,_) => cv_size d
+                            | INR (_,_,ds,_) => cv_size ds’
+  \\ rpt conj_tac \\ cv_termination_tac);
+
+val infer_ds_pre = cv_trans_pre ""
+  (infer_ds_eq_infer_ds_acc |> SRULE [FUN_EQ_THM, nsEmpty_def]);
 
 Definition call_infer_def:
   call_infer ienv prog start_id =
@@ -307,8 +317,8 @@ val infertype_prog_inc_eq =
 val call_infer_pre = cv_auto_trans_pre "" call_infer_def;
 
 Theorem type_name_check_sub_success:
-  type_name_check_sub l ienv.inf_t xs a s = (M_success r,s1) ⇒
-  ∃f. type_name_check_subst l f ienv.inf_t xs a s = (M_success r,s1)
+  type_name_check_sub l tenvT xs a s = (M_success r,s1) ⇒
+  ∃f. type_name_check_subst l f tenvT xs a s = (M_success r,s1)
 Proof
   gvs [to_type_name_check_sub]
 QED
@@ -404,33 +414,50 @@ QED
 
 Theorem extend_dec_ienv_inf_env[local]:
   inf_env (nsAppend ienv'.inf_v ienv.inf_v) (nsAppend ienv'.inf_c ienv.inf_c)
-    (nsAppend ienv'.inf_t ienv.inf_t) = extend_dec_ienv ienv' ienv
+    (nsAppend ienv'.inf_t ienv.inf_t)
+    (msAppendL ienv'.inf_v ienv'.mv ienv.mv)
+    (msAppendL ienv'.inf_c ienv'.mc ienv.mc)
+    (msAppendL ienv'.inf_t ienv'.mt ienv.mt) = extend_dec_ienv ienv' ienv
 Proof
   rw [extend_dec_ienv_def, inf_env_component_equality]
 QED
 
+Theorem infer_ds_acc_empty[local]:
+  infer_ds_acc ienv
+    (inf_env (Bind [] []) (Bind [] []) (Bind [] []) msEmpty msEmpty msEmpty) ds =
+  infer_ds ienv ds
+Proof
+  simp [infer_ds_eq_infer_ds_acc, nsEmpty_def]
+  \\ AP_THM_TAC \\ AP_TERM_TAC
+  \\ simp [inf_env_component_equality]
+QED
+
 Theorem IMP_infer_d_pre:
   (∀ienv d s. t_wfs s.subst ⇒ infer_d_pre ienv d s) ∧
-  (∀ienv ds s. t_wfs s.subst ⇒ infer_ds_pre ienv ds s)
+  (∀ienv ds s. t_wfs s.subst ⇒ infer_ds_pre ienv ds s) ∧
+  (∀ienv acc ds s. t_wfs s.subst ⇒ infer_ds_acc_pre ienv acc ds s)
 Proof
-  ho_match_mp_tac infer_d_ind \\ rpt strip_tac
+  qsuff_tac ‘(∀ienv d s. t_wfs s.subst ⇒ infer_d_pre ienv d s) ∧
+             (∀ienv ds acc s. t_wfs s.subst ⇒ infer_ds_acc_pre ienv acc ds s)’
+  >- rw [infer_ds_pre]
+  \\ ho_match_mp_tac infer_d_ind \\ rpt strip_tac
   >~ [‘Dtype’] >- (once_rewrite_tac [infer_d_pre] \\ gvs [])
   >~ [‘Dtabbrev’] >- (once_rewrite_tac [infer_d_pre] \\ gvs [])
   >~ [‘Dexn’] >- (once_rewrite_tac [infer_d_pre] \\ gvs [])
   >~ [‘Dopen’] >- (once_rewrite_tac [infer_d_pre] \\ gvs [])
   >~ [‘Dmod’] >- (once_rewrite_tac [infer_d_pre] \\ gvs [])
   >~ [‘Denv’] >- (once_rewrite_tac [infer_d_pre] \\ gvs [])
-  >~ [‘infer_ds_pre ienv [] s’] >- (once_rewrite_tac [infer_d_pre] \\ gvs [])
-  >~ [‘infer_ds_pre ienv _ s’] >-
+  >~ [‘infer_ds_acc_pre ienv acc [] s’] >- (once_rewrite_tac [infer_d_pre] \\ gvs [])
+  >~ [‘infer_ds_acc_pre ienv acc _ s’] >-
    (once_rewrite_tac [infer_d_pre] \\ gvs [] \\ rw []
     \\ imp_res_tac infer_d_wfs
     \\ gvs [extend_dec_ienv_inf_env]
     \\ first_x_assum irule \\ gvs [])
   >~ [‘Dlocal’] >-
    (once_rewrite_tac [infer_d_pre] \\ gvs [] \\ rw []
-    \\ imp_res_tac infer_d_wfs
-    \\ gvs [extend_dec_ienv_inf_env]
-    \\ first_x_assum irule \\ gvs [])
+    \\ gvs [extend_dec_ienv_inf_env, infer_ds_acc_empty]
+    \\ first_x_assum irule
+    \\ imp_res_tac infer_d_wfs)
   >~ [‘Dlet’] >-
    (once_rewrite_tac [infer_d_pre] \\ gvs [] \\ rw []
     \\ gvs [get_next_uvar_def]

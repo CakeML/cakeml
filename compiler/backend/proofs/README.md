@@ -154,6 +154,9 @@ Correctness proof for lab_filter
 [lab_to_targetProofScript.sml](lab_to_targetProofScript.sml):
 Correctness proof for lab_to_target
 
+[mlstring_namespacePropsScript.sml](mlstring_namespacePropsScript.sml):
+Proofs about mlstring_namespace.
+
 [source_adjust_decsProofScript.sml](source_adjust_decsProofScript.sml):
 In evalSem's EvalDecs mode, the declarations given to Eval are decoded
 by the EvalDecs state and checked against its compiler. This theory
