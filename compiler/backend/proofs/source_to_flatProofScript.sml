@@ -4550,8 +4550,7 @@ Proof
   \\ metis_tac [subglobals_trans, subglobals_refl]
 QED
 
-(* curried calls of a closure held in a global: the arguments are evaluated,
-   then each application takes one tick *)
+(* curried calls of a closure held in a global *)
 Theorem evaluate_app_spine_closure[local]:
   ∀es e1 ys b s.
     i < LENGTH s.globals ∧

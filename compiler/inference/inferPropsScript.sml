@@ -595,8 +595,6 @@ Proof
   metis_tac []
 QED
 
-(* the type system's functions on a type abbreviation environment see the copy
-   of a namespace as the namespace *)
 Theorem type_name_subst_ms_to_ns_ns_copy[simp]:
   type_name_subst (ms_to_ns (ns_copy tenvT)) = type_name_subst tenvT
 Proof

@@ -369,8 +369,6 @@ Proof
   rw [foldrWithKey_FOLDR, FOLDR_insert_fast, ALOOKUP_toAscList_fast]
 QED
 
-(* for well-formed namespaces, ms_to_ns (msAppend e1 e2) is determined by
-   ms_to_ns e1 and ms_to_ns e2 *)
 Theorem ms_to_ns_msAppend_cong:
   ms_wf a ∧ ms_wf a' ∧ ms_wf b ∧ ms_wf b' ∧
   ms_to_ns a = ms_to_ns a' ∧ ms_to_ns b = ms_to_ns b' ⇒
@@ -416,8 +414,6 @@ Proof
   rw [nsAll2_def, nsSub_def, ns_lookup_eq_def] \\ metis_tac []
 QED
 
-(* nsAll2, nsDom and nsDomMod see an mlstring_namespace operation as the
-   corresponding namespace operation *)
 Theorem nsAll2_ms_to_ns[simp]:
   (ms_wf m ⇒
    (nsAll2 R e (ms_to_ns (msBind k x m)) ⇔ nsAll2 R e (nsBind k x (ms_to_ns m)))) ∧
@@ -455,8 +451,6 @@ Proof
              ns_lookup_eq_alist_to_ms, ns_lookup_eq_msSing, ns_lookup_eq_msBindList]
 QED
 
-(* lookups in the result of an mlstring_namespace operation, as lookups in the
-   result of the corresponding namespace operation *)
 Theorem nsLookup_ms_to_ns_ops[simp]:
   (ms_wf m ⇒
    nsLookup (ms_to_ns (msBind k x m)) id = nsLookup (nsBind k x (ms_to_ns m)) id) ∧
@@ -691,9 +685,6 @@ Proof
   rewrite_tac [cj 1 ns_copy_ops, msAppendL_units]
 QED
 
-(* the normal form of terms built from copies: every operation on copies is
-   folded into the copy of the namespace operation.  It is not [simp], since
-   it also rewrites msEmpty, alist_to_ms and msSing wherever they occur;
-   theories reasoning about copies add it with augment_srw_ss *)
+(* operations on copies folded into copies of namespace operations *)
 Theorem ns_copy_simps =
   LIST_CONJ [ns_copy_folds, msAppendL_ns_copy, ns_copy_msAppendL_units];

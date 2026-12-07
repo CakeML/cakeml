@@ -230,8 +230,7 @@ Definition dest_call_def:
   (dest_call _ = NONE)
 End
 
-(* the arguments (innermost first) of a compiled call with n nested
-   applications *)
+(* the arguments, innermost first, of n nested compiled calls *)
 Definition dest_calls_def:
   dest_calls (n:num) e =
     if n = 0 then SOME [] else
@@ -414,8 +413,7 @@ Definition app_spine_def:
   app_spine h (a::as) = app_spine (flatLang$App None (Src Opapp) [h; a]) as
 End
 
-(* a head whose lookup result is r, compiled as h, applied to as (innermost
-   first): a primitive wrapper of arity n is inlined at the n-th application *)
+(* app_spine h as, with a primitive wrapper of arity n inlined *)
 Definition prim_spine_def:
   prim_spine r h as =
     case (r, as) of
@@ -427,8 +425,7 @@ Definition prim_spine_def:
     | _ => app_spine h as
 End
 
-(* compile_exp_acc t env e cs compiles e applied to the already compiled
-   arguments cs (innermost first). Only application nodes extend the spine. *)
+(* e applied to the compiled arguments cs, innermost first *)
 Definition compile_exp_acc_def:
   (compile_exp_acc t env (Raise e) cs =
     app_spine (Raise None (compile_exp_acc t env e [])) cs) ∧

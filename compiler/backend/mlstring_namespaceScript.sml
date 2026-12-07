@@ -73,14 +73,11 @@ Definition msSing_def:
   msSing n x = MsBind (balanced_map$singleton n x) []
 End
 
-(* nsOptBind: bind a name if there is one *)
 Definition msOptBind_def:
   msOptBind n x e = case n of NONE => e | SOME n => msBind n x e
 End
 
-(* the copy of a namespace: each binding list becomes a tree by fromList,
-   which inserts the last binding first, so earlier bindings shadow later ones
-   as in nsLookup *)
+(* the copy of a namespace, with the same lookups *)
 Definition ns_copy_def:
   ns_copy (Bind v m) =
     MsBind (balanced_map$fromList mlstring$fast_compare v) (ns_copy_mods m) ∧
@@ -88,8 +85,7 @@ Definition ns_copy_def:
   ns_copy_mods ((mn,e)::m) = (mn, ns_copy e) :: ns_copy_mods m
 End
 
-(* insert that never returns the empty tree, even on a tree violating the
-   balanced_map invariant; on trees satisfying it, it is insert *)
+(* insert, but never returning the empty tree *)
 Definition ms_insert_def:
   ms_insert k x t =
     case balanced_map$insert mlstring$fast_compare k x t of
@@ -97,17 +93,13 @@ Definition ms_insert_def:
     | t' => t'
 End
 
-(* ms_insert of each binding, the last one first, so earlier bindings shadow
-   later ones (as fromList does) *)
 Definition ms_insert_list_def:
   ms_insert_list [] t = t ∧
   ms_insert_list ((k,x)::l) t = ms_insert k x (ms_insert_list l t)
 End
 
-(* the copy of nsAppend a b, given ca, the copy of a, and cb, the copy of b:
-   a's binding list is inserted into cb's tree; an empty cb gives ca.  Unlike
-   msAppend, which folds over the first tree, it folds over a's binding list,
-   so the result is exactly the copy of nsAppend a b *)
+(* create the copy of nsAppend a b, given a and the copies of a and b
+   (see mlstring_namespacePropsTheory.msAppendL_ns_copy) *)
 Definition msAppendL_def:
   msAppendL (Bind v m) (MsBind ct cm) cb =
     case cb of
@@ -115,9 +107,7 @@ Definition msAppendL_def:
     | MsBind t ms => MsBind (ms_insert_list v t) (cm ++ ms)
 End
 
-(* the bindings of a tree in key order, restricted to those lookup returns,
-   so that lookups in ms_to_ns e are lookups in e even when e violates the
-   balanced_map invariant *)
+(* the namespace that an mlstring_namespace stands for *)
 Definition ms_to_ns_def:
   ms_to_ns (MsBind v m) =
     Bind (FILTER (λ(k,x). balanced_map$lookup mlstring$fast_compare k v = SOME x)

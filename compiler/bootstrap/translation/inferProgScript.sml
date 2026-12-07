@@ -617,9 +617,7 @@ Proof
          imp_res_tac unifyTheory.t_unify_wfs >> fs [])
 QED
 
-(* infer_d is translated together with infer_ds_acc, which implements infer_ds
-   (infer_ds_eq_infer_ds_acc); this is their joint induction, which the
-   translator finds by its name, infer_d_trans_ind *)
+(* the joint induction of infer_d and infer_ds_acc, for the translator *)
 Theorem infer_d_trans_ind:
   ∀P0 P1.
     (∀ienv locs p e st. P0 ienv (Dlet locs p e) st) ∧
@@ -648,8 +646,7 @@ Proof
   \\ rw []
 QED
 
-(* the translator expects the single ns_copy clause to have variable
-   arguments *)
+(* ns_copy with a variable argument, for the translator *)
 Theorem ns_copy_eq[local] =
   CONJ (DefnBase.one_line_ify NONE
           (CONJUNCT1 mlstring_namespaceTheory.ns_copy_def))

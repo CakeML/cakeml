@@ -8,9 +8,7 @@ Ancestors
 Libs
   preamble cv_transLib
 
-(* these simp rules rewrite the efficient copies into their specification
-   (ms_to_ns, the type system's functions); the equations translated here
-   must keep the copies *)
+(* keep the ms operations in the translated equations *)
 val _ = temp_delsimps ["msLookup_nsLookup", "type_name_subst_ms_thm",
                        "build_ctor_tenv_ms_thm"];
 
@@ -285,8 +283,7 @@ Proof
   Induct_on ‘a1’ \\ gvs [] \\ rw [] \\ simp [Once res]
 QED
 
-(* infer_d and infer_ds_acc, with infer_d's calls to infer_ds replaced by
-   infer_ds_acc through the code equation infer_ds_eq_infer_ds_acc *)
+(* infer_d and infer_ds_acc, with infer_d calling infer_ds_acc *)
 val infer_d_acc_eqs = let
   fun head th = th |> concl |> strip_forall |> snd |> lhs |> strip_comb |> fst
   val d_eqs = infer_d_expand |> CONJUNCTS

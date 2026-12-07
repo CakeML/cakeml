@@ -1232,8 +1232,7 @@ Definition lift_ienv_def:
        mt := msLift mn ienv.mt |>
 End
 
-(* type_name_subst and build_ctor_tenv of the type system, with lookups in
-   the copy of the type abbreviation environment *)
+(* type_name_subst and build_ctor_tenv, on the copy of tenvT *)
 Definition type_name_subst_ms_def:
   type_name_subst_ms tenvT (Atvar tv) = Tvar tv ∧
   type_name_subst_ms tenvT (Attup ts) = Ttup (MAP (type_name_subst_ms tenvT) ts) ∧
@@ -1410,8 +1409,7 @@ Theorem infer_d_expand = infer_d_def
   |> SRULE [st_ex_bind_def,st_ex_ignore_bind_def,FUN_EQ_THM,st_ex_return_def,
             failwith_def,option_case_rand];
 
-(* infer_ds with the declarations' environments accumulated left to right
-   onto acc: its result is infer_ds's result extended with acc *)
+(* infer_ds, accumulating the declarations' environments onto acc *)
 Definition infer_ds_acc_def:
   infer_ds_acc ienv acc [] = return acc ∧
   infer_ds_acc ienv acc (d::ds) =
