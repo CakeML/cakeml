@@ -41,14 +41,7 @@ Functions for in-logic evaluation of the CakeML compiler for x64.
 Set up cv translation of fmaps
 
 [namespace_cvScript.sml](namespace_cvScript.sml):
-Translation of namespaces and of their balanced-map form,
-mlstring_namespace, to cv equations: every executable operation of the two
-theories.  Not translated, as specifications rather than operations: nsSub,
-nsAll, nsAll2, nsDom, nsDomMod, and ms_to_ns and ms_wf (the meaning and the
-invariant of an mlstring_namespace).  nsMap takes a function argument and
-is translated where it is applied.  Namespace functions defined in later
-theories (ns_nub in infer, nsContents in addPrintVals) are translated with
-those theories.
+Translation of namespaces and of their balanced-map form.
 
 [to_data_cvScript.sml](to_data_cvScript.sml):
 Translation of the to_data compiler function.
