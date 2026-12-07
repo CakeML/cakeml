@@ -270,6 +270,9 @@ Definition state_rel_def:
     t0.code = t.code /\
     t0.be = t.be /\
     t0.heap_grow = t.heap_grow /\
+    t.mdomain = t0.mdomain /\
+    t.malloc_arena = t0.malloc_arena /\
+    t.malloc_state = t0.malloc_state /\
     t0.ffi = t.ffi /\
     t0.compile = t.compile /\
     t0.compile_oracle = t.compile_oracle /\

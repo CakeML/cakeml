@@ -197,6 +197,20 @@ Proof
   \\ first_x_assum (qspec_then `0` mp_tac) \\ simp [APPLY_UPDATE_THM]
 QED
 
+Theorem heap_copy_IS_SOME:
+  !k (a:'a word) b m dom.
+    (!i. i < k ==> a + bytes_in_word * n2w i IN dom /\
+                   b + bytes_in_word * n2w i IN dom) ==>
+    ?m2. heap_copy k a b m dom = SOME m2
+Proof
+  Induct \\ simp [heap_copy_def] \\ rpt strip_tac
+  \\ qpat_assum `!i. i < SUC k ==> _` (qspec_then `0` mp_tac)
+  \\ simp_tac (srw_ss()) [WORD_MULT_CLAUSES] \\ strip_tac
+  \\ first_x_assum irule \\ rw []
+  \\ first_x_assum (qspec_then `SUC i` mp_tac)
+  \\ simp [bytes_in_word_SUC_offset]
+QED
+
 (* adding unused space at the end of the abstract heap *)
 
 Theorem isSomeDataElement_heap_expand:
@@ -271,6 +285,55 @@ Definition heap_halves_ok_def:
       (curr,w2n len) IN mst /\ (other,w2n len) IN mst /\
       malloc_inv arena dm mst /\ (!p n. (p,n) IN mst ==> 0 < n)
 End
+
+(* the invariant kept between GCs: EndOfHeap moves when refs are allocated *)
+Definition heap_halves_inv_def:
+  heap_halves_inv (st:store_name |-> 'a word_loc) (dm:'a word set) arena mst <=>
+    ?curr other len.
+      FLOOKUP st CurrHeap = SOME (Word curr) /\
+      FLOOKUP st OtherHeap = SOME (Word other) /\
+      FLOOKUP st HeapLength = SOME (Word len) /\
+      (curr,w2n len) IN mst /\ (other,w2n len) IN mst /\
+      malloc_inv arena dm mst /\ (!p n. (p,n) IN mst ==> 0 < n)
+End
+
+Theorem heap_halves_ok_IMP_inv:
+  heap_halves_ok st dm arena mst ==> heap_halves_inv st dm arena mst
+Proof
+  rw [heap_halves_ok_def,heap_halves_inv_def] \\ metis_tac []
+QED
+
+Theorem heap_halves_inv_FUPDATE[simp]:
+  k <> CurrHeap /\ k <> OtherHeap /\ k <> HeapLength ==>
+  (heap_halves_inv (st |+ (k,v)) dm arena mst <=> heap_halves_inv st dm arena mst)
+Proof
+  simp [heap_halves_inv_def,FLOOKUP_UPDATE]
+QED
+
+(* the Simple GC swaps the halves and resets EndOfHeap *)
+Theorem word_gc_fun_heap_halves_ok:
+  word_gc_fun c (xs,m,dm,s) = SOME (ys,m1,s1) /\ c.gc_kind = Simple /\
+  heap_halves_inv s dm arena mst ==>
+  heap_halves_ok s1 dm arena mst
+Proof
+  rw [word_gcFunctionsTheory.word_gc_fun_def,heap_halves_ok_def,heap_halves_inv_def]
+  \\ rpt (pairarg_tac \\ gvs [])
+  \\ gvs [AllCaseEqs(),FUPDATE_LIST_THM,FLOOKUP_UPDATE,FLOOKUP_DEF]
+  \\ qexistsl_tac [`other`,`curr`,`len`]
+  \\ fs [FAPPLY_FUPDATE_THM,WORD_ADD_COMM,theWord_def]
+  \\ first_assum ACCEPT_TAC
+QED
+
+Theorem grow_heap_FLOOKUP:
+  grow_heap lim arena (m,dm,st,mst,orc) = SOME (r,m1,dm1,st1,mst1,orc1) /\
+  ~MEM k [CurrHeap; OtherHeap; NextFree; GlobReal; HeapLength; EndOfHeap;
+          TriggerGC; Temp 0w] ==>
+  FLOOKUP st1 k = FLOOKUP st k
+Proof
+  simp [grow_heap_def] \\ rpt (TOP_CASE_TAC \\ gvs [])
+  \\ rpt (pairarg_tac \\ gvs []) \\ strip_tac \\ gvs [AllCaseEqs()]
+  \\ rw [FLOOKUP_UPDATE,FUPDATE_LIST_THM] \\ gvs []
+QED
 
 Theorem malloc_inv_some_eq:
   malloc_inv arena dom mst /\ (!p n. (p,n) IN mst ==> 0 < n) /\
@@ -569,10 +632,13 @@ Theorem memory_rel_grow_heap:
   memory_rel c be ts refs sp st m dm vars /\ c.gc_kind = Simple /\
   good_dimindex (:'a) /\ heap_halves_ok st dm arena mst /\
   lim <= heap_grow_limit (dimindex (:'a)) c /\
-  grow_heap lim arena (m,dm,st,mst,orc) =
-    SOME (SOME T,m1,dm1,st1,mst1,orc1) ==>
-  memory_rel c be ts refs sp st1 m1 (dm1:'a word set) vars /\
-  heap_halves_ok st1 dm1 arena mst1
+  FLOOKUP st AllocSize = SOME (Word asz) ==>
+  ?r m1 dm1 st1 mst1 orc1.
+    grow_heap lim arena (m,dm,st,mst,orc) = SOME (r,m1,dm1,st1,mst1,orc1) /\
+    (r = SOME F ==> m1 = m /\ dm1 = dm /\ st1 = st /\ mst1 = mst /\ orc1 = orc) /\
+    (r = SOME T ==>
+     memory_rel c be ts refs sp st1 m1 (dm1:'a word set) vars /\
+     heap_halves_ok st1 dm1 arena mst1)
 Proof
   simp [heap_halves_ok_def] \\ strip_tac
   \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ _` (strip_assume_tac o
@@ -609,10 +675,7 @@ Proof
       SOME ((sp' + heap_length H) * (dimindex (:'a) DIV 8))` by
     (irule malloc_inv_some_eq \\ metis_tac [])
   \\ fs [glob_real_inv_def]
-  \\ qpat_x_assum `grow_heap _ _ _ = _` mp_tac
   \\ simp [grow_heap_def]
-  \\ Cases_on `FLOOKUP st AllocSize` \\ simp []
-  \\ rename1 `FLOOKUP st AllocSize = SOME aszv` \\ Cases_on `aszv` \\ simp []
   \\ IF_CASES_TAC \\ simp []
   \\ Cases_on `orc 0` \\ simp []
   \\ IF_CASES_TAC \\ simp []
@@ -663,15 +726,19 @@ Proof
     (qpat_x_assum `(some n. (curr,n) IN _) = _` mp_tac
      \\ qpat_x_assum `curr <> other` mp_tac \\ simp [])
   \\ pop_assum (simp o single)
-  \\ Cases_on `heap_copy (heap_length H) curr a1
-                 (malloc_fill (malloc_span a1 (2 * (D * L))) c1 m)
-                 (malloc_span curr (D * L) UNION malloc_span a1 (2 * (D * L)))`
+  \\ `?m2. heap_copy (heap_length H) curr a1
+             (malloc_fill (malloc_span a1 (2 * (D * L))) c1 m)
+             (malloc_span curr (D * L) UNION malloc_span a1 (2 * (D * L))) =
+           SOME m2` by
+    (irule heap_copy_IS_SOME \\ rpt strip_tac \\ simp [malloc_span_def]
+     \\ `i < L` by simp [Abbr `L`]
+     >- (disj1_tac \\ qexists_tac `i` \\ simp [])
+     \\ disj2_tac \\ qexists_tac `i`
+     \\ `D * i < D * L` by simp [] \\ simp [])
   \\ simp []
-  \\ qmatch_asmsub_rename_tac `heap_copy _ _ _ _ _ = SOME m2`
   \\ Cases_on `shift_seq 1 orc 0` \\ simp []
   \\ qmatch_asmsub_rename_tac `shift_seq 1 orc 0 = (a2,c2)`
-  \\ IF_CASES_TAC \\ simp []
-  \\ strip_tac \\ rveq
+  \\ IF_CASES_TAC \\ simp_tac std_ss [optionTheory.SOME_11,pairTheory.PAIR_EQ]
   \\ qabbrev_tac `L = heap_length (H ++ heap_expand sp')`
   \\ `L = sp' + heap_length H` by
     (qpat_x_assum `Abbrev (L = _)` mp_tac \\ rpt (pop_assum kall_tac)

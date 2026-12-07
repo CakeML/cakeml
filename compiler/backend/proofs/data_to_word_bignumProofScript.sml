@@ -1064,7 +1064,7 @@ Theorem AnyArith_thm:
        evaluate (AnyArith_code c,t) = (q,r) /\
        if q = SOME NotEnoughSpace then
          r.ffi = t.ffi /\
-         (c.gc_kind <> None ∧ no_thunks_in_refs s.refs ==>
+         (c.gc_kind <> None ∧ c.malloc_heap = NONE ∧ no_thunks_in_refs s.refs ==>
             let il = bignum_size s.limits.arch_64_bit i in
             let jl = bignum_size s.limits.arch_64_bit j in
               il + jl <= 2 ** c.len_size ==>
@@ -1317,8 +1317,7 @@ Proof
      \\ rfs [] \\ fs [])
   \\ strip_tac \\ simp []
   \\ pop_assum kall_tac
-  \\ `t9.code = t.code /\ t9.termdep = t.termdep /\
-      t9.mdomain = t.mdomain /\ t9.be = t.be` by
+  \\ `t9.code = t.code /\ t9.termdep = t.termdep /\ t9.be = t.be` by
    (imp_res_tac wordSemTheory.evaluate_clock
     \\ unabbrev_all_tac
     \\ fs [wordSemTheory.set_store_def]
@@ -1693,6 +1692,28 @@ Proof
     \\ simp_tac (srw_ss()) [FLOOKUP_UPDATE])
   \\ `Globals ∈ FDOM t2.store` by
        (pop_assum mp_tac \\ fs [FLOOKUP_DEF])
+  \\ `c.malloc_heap <> NONE ==>
+      heap_halves_inv t2.store t2.mdomain t2.malloc_arena t2.malloc_state` by
+   (strip_tac
+    \\ qpat_x_assum `limits_inv _ _ _ _ _ _ _ _ (heap_halves_inv s9.store _ _ _)`
+         mp_tac
+    \\ qpat_x_assum `c.malloc_heap <> NONE` mp_tac
+    \\ qpat_x_assum `FLOOKUP t2.store CurrHeap = _` mp_tac
+    \\ qpat_x_assum `FLOOKUP t2.store OtherHeap = _` mp_tac
+    \\ qunabbrev_tac `s9` \\ qunabbrev_tac `t9`
+    \\ qpat_x_assum `state_rel _ _ _ _ _` mp_tac
+    \\ rpt (pop_assum kall_tac)
+    \\ rewrite_tac [word_bignumProofTheory.state_rel_def]
+    \\ strip_tac
+    \\ qpat_x_assum `!n. _ ==> FLOOKUP t2.store n = _`
+         (qspec_then `HeapLength` mp_tac)
+    \\ qpat_x_assum `t2.mdomain = _` SUBST1_TAC
+    \\ qpat_x_assum `t2.malloc_arena = _` SUBST1_TAC
+    \\ qpat_x_assum `t2.malloc_state = _` SUBST1_TAC
+    \\ simp_tac (srw_ss()) [wordSemTheory.set_store_def,FLOOKUP_UPDATE,
+                            limits_inv_def,
+                            data_to_word_heap_growProofTheory.heap_halves_inv_def]
+    \\ rpt strip_tac \\ gvs [])
   \\ print_tac "AnyArith_thm: check point 2"
   \\ `∃new_c.
         state_rel c r1 r2
@@ -2098,7 +2119,7 @@ Theorem eval_Call_Arith_max_stack_NONE:
                 [adjust_var a1; adjust_var a2] NONE),t)) = (q,r') ∧
         (q = SOME NotEnoughSpace ⇒
          r'.ffi = s.ffi /\
-         (c.gc_kind <> None ∧ no_thunks_in_refs s.refs ==>
+         (c.gc_kind <> None ∧ c.malloc_heap = NONE ∧ no_thunks_in_refs s.refs ==>
             let il = bignum_size s.limits.arch_64_bit i1 in
             let jl = bignum_size s.limits.arch_64_bit i2 in
               il + jl <= 2 ** c.len_size ==>
@@ -2368,7 +2389,7 @@ Theorem eval_Call_Arith:
         option_le r'.stack_max max /\
         (q = SOME NotEnoughSpace ⇒
          r'.ffi = s.ffi /\
-         (c.gc_kind <> None ∧ no_thunks_in_refs s.refs ==>
+         (c.gc_kind <> None ∧ c.malloc_heap = NONE ∧ no_thunks_in_refs s.refs ==>
             let il = bignum_size s.limits.arch_64_bit i1 in
             let jl = bignum_size s.limits.arch_64_bit i2 in
               il + jl <= 2 ** c.len_size ==>
