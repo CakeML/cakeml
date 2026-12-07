@@ -1,6 +1,5 @@
 (*
-  Proofs about mlstring_namespace: lookups in it are lookups in the
-  namespace it stands for (ms_to_ns), and its operations preserve ms_wf.
+  Proofs about mlstring_namespace.
 *)
 Theory mlstring_namespaceProps
 Ancestors
