@@ -5,6 +5,9 @@ inside the logic to produce verified x64 machine code.
 Implements the foreign function interface (FFI) used in the CakeML basis
 library, as a thin wrapper around the relevant system calls.
 
+[candle_boot.cml](candle_boot.cml):
+Dummy Candle REPL startup: Points to Candle's repo and aborts.
+
 [hello.cml](hello.cml):
 A simple hello world program in CakeML
 
