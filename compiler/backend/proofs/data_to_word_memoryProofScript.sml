@@ -2047,7 +2047,7 @@ Proof
     \\ gvs [LIST_REL_EL_EQN])
 QED
 
-Theorem bc_stack_ref_inv_gc_related_roots_heap[local]:
+Theorem bc_stack_ref_inv_gc_related_roots_heap:
   gc_related_roots_heap g (roots1,heap1) (roots2,heap2) ∧
   bc_stack_ref_inv conf ts stack refs (roots1,heap1,be) ⇒
     bc_stack_ref_inv conf ts stack refs (roots2,heap2,be)

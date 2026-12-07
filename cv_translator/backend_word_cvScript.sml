@@ -150,6 +150,9 @@ val _ = stack_allocTheory.word_gen_gc_move_loop_code_def |> cv_trans;
 val _ = stack_allocTheory.word_gc_partial_or_full_def |> cv_trans;
 val _ = stack_allocTheory.SetNewTrigger_def |> cv_trans;
 val _ = stack_allocTheory.grow_halt_code_def |> cv_trans;
+val _ = data_to_wordTheory.heap_grow_limit_def
+          |> SRULE [data_to_wordTheory.max_heap_limit_def,
+                    backend_commonTheory.word_shift_def] |> cv_trans;
 val _ = stack_allocTheory.grow_code_def |> cv_trans;
 val _ = stack_allocTheory.word_gc_code_def |> cv_trans;
 val _ = stack_allocTheory.stubs_def |> cv_auto_trans;

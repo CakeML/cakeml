@@ -139,6 +139,12 @@ Definition max_heap_limit_def:
         (2 ** bits DIV 2 ** (shift bits + 1))
 End
 
+(* in malloc mode, a heap half (of the given number of bytes) may only be
+   doubled while the result stays within max_heap_limit *)
+Definition heap_grow_limit_def:
+  heap_grow_limit (bits:num) c = max_heap_limit bits c * (bits DIV 8) DIV 2
+End
+
 Definition all_ones_def:
   all_ones m n = if m <= n then 0 else &(2 ** m - 2 ** n):int
 End

@@ -542,13 +542,13 @@ Proof
 QED
 
 Theorem grow_code_thm:
-  grow_heap (2 ** (dimindex (:'a) - 2)) s.malloc_arena
+  grow_heap lim s.malloc_arena
     (s.memory,s.mdomain,s.store,s.malloc_state,s.malloc_oracle) =
     SOME (r,m1,dm1,st1,mst1,orc1) ∧
   s.use_store ∧ FLOOKUP s.regs 0 = SOME ret ∧
   arch_width_bits aw = dimindex (:'a) ∧ good_dimindex (:'a) ⇒
   ∃ck regs1.
-    evaluate (grow_code aw, (s:('a,'c,'b)stackSem$state) with clock := s.clock + ck) =
+    evaluate (grow_code aw lim, (s:('a,'c,'b)stackSem$state) with clock := s.clock + ck) =
       ((if r = NONE then SOME (Halt (Word 1w)) else NONE),
        (if r = NONE then empty_env else I)
          (s with <| memory := m1; mdomain := dm1; store := st1;
@@ -1894,7 +1894,7 @@ Proof
 QED
 
 Theorem alloc_correct_lemma_Simple:
-   s.heap_grow = OPTION_MAP (K (2 ** (dimindex (:'a) - 2))) conf.malloc_heap /\
+   s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) conf)) conf.malloc_heap /\
     alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun conf /\ conf.gc_kind = Simple /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
@@ -1938,7 +1938,7 @@ Proof
     \\ simp [state_component_equality, FLOOKUP_UPDATE])
   \\ qpat_x_assum `_ = (r,t)` mp_tac
   \\ simp [grow_def]
-  \\ Cases_on `grow_heap (2 ** (dimindex (:'a) - 2)) s.malloc_arena
+  \\ Cases_on `grow_heap (heap_grow_limit (dimindex (:'a)) conf) s.malloc_arena
                  (m,s.mdomain,st,s.malloc_state,s.malloc_oracle)` \\ simp []
   \\ qmatch_asmsub_rename_tac `grow_heap _ _ _ = SOME z`
   \\ PairCases_on `z` \\ simp []
@@ -1947,7 +1947,7 @@ Proof
   \\ drule evaluate_add_clock \\ simp [] \\ strip_tac
   \\ qmatch_asmsub_abbrev_tac `evaluate (list_Seq _, _) = (NONE, X)`
   \\ `X.use_store ∧ FLOOKUP X.regs 0 = SOME ret ∧
-      grow_heap (2 ** (dimindex (:'a) - 2)) X.malloc_arena
+      grow_heap (heap_grow_limit (dimindex (:'a)) conf) X.malloc_arena
         (X.memory,X.mdomain,X.store,X.malloc_state,X.malloc_oracle) =
       SOME (z0,z1,z2,z3,z4,z5)` by simp [Abbr `X`]
   \\ drule_all grow_code_thm \\ strip_tac
@@ -5360,7 +5360,7 @@ QED
 (* --- *)
 
 Theorem alloc_correct_lemma:
-   s.heap_grow = OPTION_MAP (K (2 ** (dimindex (:'a) - 2))) conf.malloc_heap /\
+   s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) conf)) conf.malloc_heap /\
    (conf.malloc_heap <> NONE ==> conf.gc_kind = Simple) /\
    alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun conf /\
@@ -6714,6 +6714,8 @@ Proof
   fs [compile_def,stubs_def,word_gc_code_def]
   \\ every_case_tac \\ fs []
   \\ fs [data_to_wordTheory.small_shift_length_def,
+         data_to_wordTheory.heap_grow_limit_def,
+         data_to_wordTheory.max_heap_limit_def,
          word_gc_move_code_def,
          word_gc_move_list_code_def,
          word_gc_move_loop_code_def,

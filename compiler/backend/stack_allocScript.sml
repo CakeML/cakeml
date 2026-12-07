@@ -466,14 +466,14 @@ Definition grow_halt_code_def:
 End
 
 Definition grow_code_def:
-  grow_code aw =
+  grow_code aw lim =
     list_Seq
       [Get 1 CurrHeap; Get 2 NextFree; sub_inst 2 1;  (* 2 := used *)
        Get 3 HeapLength; move 4 3; sub_inst 4 2;      (* 4 := free *)
        right_shift_inst 2 2;
        Get 5 AllocSize;
        If Lower 2 (Reg 5) (move 2 5) Skip;
-       const_inst 6 (&(2 ** (arch_width_bits aw - 2)));
+       const_inst 6 (&lim);
        If Lower 6 (Reg 3) Skip
          (If Lower 4 (Reg 2)
            (list_Seq
@@ -557,7 +557,7 @@ Definition word_gc_code_def:
                   sub_inst 2 8;
                   If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip]
                | SOME _ =>
-                 [grow_code aw;
+                 [grow_code aw (heap_grow_limit (arch_width_bits aw) conf);
                   Get 1 AllocSize;
                   Get 2 TriggerGC;
                   Get 8 NextFree;
