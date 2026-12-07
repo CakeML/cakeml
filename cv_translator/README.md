@@ -37,6 +37,10 @@ Functions for in-logic evaluation of the CakeML compiler for RISC-V.
 [eval_cake_compile_x64Lib.sml](eval_cake_compile_x64Lib.sml):
 Functions for in-logic evaluation of the CakeML compiler for x64.
 
+[explore_demo](explore_demo):
+A demo of the compiler explorer run by in-logic evaluation using
+cv_compute: it prints selected intermediate forms of a small program.
+
 [fmap_cvScript.sml](fmap_cvScript.sml):
 Set up cv translation of fmaps
 
