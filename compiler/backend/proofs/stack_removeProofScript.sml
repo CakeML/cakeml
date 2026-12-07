@@ -4494,12 +4494,15 @@ Definition init_prop_malloc_def:
        LENGTH s.stack * (dimindex (:α) DIV 8) < dimword (:α) /\
        (curr, n * (dimindex (:'a) DIV 8)) IN s.malloc_state /\
        (other, n * (dimindex (:'a) DIV 8)) IN s.malloc_state /\
+       malloc_inv s.malloc_arena s.mdomain s.malloc_state /\
+       (!p m. (p,m) IN s.malloc_state ==> 0 < m) /\
        (word_list_exists curr n * word_list_exists other n)
           (fun2set (s.memory,s.mdomain))
 End
 
 Theorem malloc_init_code_thm[local]:
   init_prop gen_gc 0 data_sp lim (s:('a,'c,'ffi) stackSem$state) /\
+  s.malloc_state = {} /\
   good_dimindex (:'a) /\ arch_width_bits aw = dimindex (:'a) /\
   n * (dimindex (:'a) DIV 8) < dimword (:'a) ==>
   case evaluate (malloc_init_code aw n,s) of
@@ -4527,10 +4530,39 @@ Proof
   >- simp [word_cmp_def,empty_env_def,FLOOKUP_UPDATE]
   \\ `q' <> 0w` by fs [malloc_ok_def]
   \\ simp [word_cmp_def,init_prop_malloc_def,FLOOKUP_UPDATE]
+  \\ `malloc_inv s.malloc_arena (malloc_span q sz ∪ malloc_span q' sz)
+        {(q',sz); (q,sz)}` by (
+    `malloc_inv s.malloc_arena {} {}` by simp [malloc_inv_def]
+    \\ drule_all malloc_inv_malloc \\ simp [] \\ strip_tac
+    \\ drule_all malloc_inv_malloc \\ simp [])
   \\ fs [malloc_ok_def,Abbr`sz`,bytes_in_word_def,word_mul_n2w]
+  \\ conj_tac >- (rpt strip_tac \\ fs [])
   \\ irule fun2set_disjoint_union
   \\ fs [malloc_span_addresses,Once DISJOINT_SYM]
   \\ conj_tac \\ irule word_list_exists_addresses \\ fs []
+QED
+
+Theorem RTC_malloc_free_step_pos[local]:
+  !x y. RTC (malloc_free_step arena) x y ==>
+        (!a n. (a,n) IN SND x ==> 0 < n) ==>
+        (!a n. (a,n) IN SND y ==> 0 < n)
+Proof
+  ho_match_mp_tac RTC_INDUCT \\ simp [malloc_free_step_cases]
+  \\ rpt strip_tac \\ gvs [malloc_ok_def] \\ metis_tac []
+QED
+
+Theorem RTC_malloc_free_step_EMPTY[local]:
+  RTC (malloc_free_step arena) (d,{}) (d,mst) /\ DISJOINT d arena ==>
+  mst = {}
+Proof
+  strip_tac
+  \\ drule RTC_malloc_free_step_pos \\ simp [] \\ strip_tac
+  \\ drule RTC_malloc_free_step_inv
+  \\ simp [malloc_inv_def,GSYM DISJOINT_DEF]
+  \\ rw [EXTENSION,IN_malloc_domain] \\ PairCases_on `x` \\ strip_tac
+  \\ `x0 ∈ malloc_span x0 x1` by
+    (simp [malloc_span_def] \\ qexists_tac `0` \\ res_tac \\ simp [])
+  \\ fs [IN_DISJOINT] \\ metis_tac []
 QED
 
 Theorem clock_neutral_comp_malloc_init_code[local]:
@@ -4558,7 +4590,7 @@ Definition make_init_malloc_opt_def:
        | NONE => NONE
        | SOME s1 =>
          (case evaluate (malloc_init_code aw n,s1) of
-          | (NONE,s2) => SOME s2
+          | (NONE,s2) => if init_prop_malloc n data_sp s2 then SOME s2 else NONE
           | _ => NONE))
     | _ => NONE
 End
@@ -4630,6 +4662,13 @@ Proof
                             bitmaps data_sp coracle t`
     \\ `make_init_opt aw gen_gc 0 bitmaps data_sp coracle jump off k
           (fromAList code) s0 = SOME u0` by simp [make_init_opt_def,Abbr`u0`]
+    \\ `u0.malloc_state = {}` by (
+      simp [Abbr`u0`,init_reduce_def]
+      \\ irule RTC_malloc_free_step_EMPTY
+      \\ `t.mdomain = s2.mdomain` by
+        (qpat_x_assum `s0.mdomain = _` (mp_tac o GSYM) \\ simp [Abbr`s0`])
+      \\ drule evaluate_malloc_free_steps \\ simp [Abbr`s0`] \\ strip_tac
+      \\ qexistsl_tac [`s2.malloc_arena`,`t.mdomain`] \\ simp [])
     \\ drule_all malloc_init_code_thm
     \\ Cases_on `evaluate (malloc_init_code aw n,u0)`
     \\ rename1 `_ = (res1,u)`
@@ -4654,7 +4693,8 @@ Proof
          \\ qpat_x_assum `make_init_opt _ _ _ _ _ _ _ _ _ _ _ = _`
               (fn th => simp [th])
          \\ qpat_x_assum `evaluate (malloc_init_code _ _,_) = _`
-              (fn th => simp [th]))
+              (fn th => simp [th])
+         \\ first_assum ACCEPT_TAC)
       \\ simp [] \\ strip_tac
       \\ `evaluate (comp aw jump off k (malloc_init_code aw n),t) =
             (NONE,t2 with clock := t.clock)` by
@@ -4867,6 +4907,14 @@ Proof
   \\ gvs [make_init_opt_def,AllCaseEqs(),init_reduce_def]
 QED
 
+Theorem make_init_malloc_opt_init_prop:
+  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s =
+    SOME t ==>
+  init_prop_malloc n data_sp t
+Proof
+  simp [make_init_malloc_opt_def,AllCaseEqs()] \\ rw [] \\ fs []
+QED
+
 Theorem make_init_any_heap_grow:
   (make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s).heap_grow =
   s.heap_grow
@@ -4991,6 +5039,13 @@ Proof
   \\ simp [make_init_malloc_opt_def,make_init_opt_compile_oracle]
 QED
 
+Theorem init_prop_malloc_compile_oracle[local,simp]:
+  init_prop_malloc n data_sp (s with compile_oracle := co) =
+  init_prop_malloc n data_sp s
+Proof
+  simp [init_prop_malloc_def]
+QED
+
 Theorem make_init_malloc_opt_coracle:
   make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s =
   OPTION_MAP (\t. t with compile_oracle := coracle)
@@ -5008,7 +5063,7 @@ Proof
   \\ mp_tac (Q.INST [`s` |-> `x`, `co` |-> `coracle`]
               evaluate_malloc_init_code_oracle)
   \\ Cases_on `evaluate (malloc_init_code aw n,x)` \\ simp []
-  \\ Cases_on `q` \\ simp []
+  \\ Cases_on `q` \\ simp [] \\ rw []
 QED
 
 Theorem make_init_malloc_any_oracle_cong:

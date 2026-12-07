@@ -3142,6 +3142,34 @@ Proof
   \\ Cases_on `c1.gc_kind` \\ fs [is_gen_gc_def]
 QED
 
+Theorem IMP_init_store_malloc_ok:
+  c1.malloc_heap = SOME n /\ good_dimindex (:'a) /\
+  n * (dimindex (:'a) DIV 8) < dimword (:'a) /\
+  n <= max_heap_limit (dimindex (:'a)) c1 /\
+  full_make_init aw stack_conf c1 max_heap sp offset (bitmaps:'a word list)
+    code s save_regs data_sp coracle = (fmis,SOME xxx)
+  ==>
+    init_store_malloc_ok c1 n
+      (fmis.store \\ Handler)
+       fmis.memory
+       fmis.mdomain
+       fmis.malloc_arena
+       fmis.malloc_state
+      fmis.code_buffer
+      fmis.data_buffer
+Proof
+  strip_tac
+  \\ gvs [full_make_init_def,stack_allocProofTheory.make_init_def,
+         stack_removeProofTheory.make_init_malloc_any_def]
+  \\ drule (GEN_ALL stack_removeProofTheory.make_init_malloc_opt_init_prop)
+  \\ simp [stack_removeProofTheory.init_prop_malloc_def] \\ strip_tac
+  \\ simp [data_to_word_gcProofTheory.init_store_malloc_ok_def,
+           data_to_word_heap_growProofTheory.heap_halves_inv_def,
+           DOMSUB_FLOOKUP_THM]
+  \\ fs [bytes_in_word_def,word_mul_n2w]
+  \\ first_assum ACCEPT_TAC
+QED
+
 Theorem IMP_init_state_ok:
   4 < kkk /\
   (bitmaps:'a word list) = 4w::t ∧
@@ -3193,6 +3221,47 @@ Proof
   simp[stack_removeProofTheory.make_init_opt_def]>>
   every_case_tac>>fs[stack_removeProofTheory.init_reduce_def]>>rw[]>>fs[] >>
   first_x_assum (qspec_then `n` mp_tac) >> pairarg_tac >> gvs []
+QED
+
+Theorem IMP_init_state_malloc_ok:
+  4 < kkk /\
+  (bitmaps:'a word list) = 4w::t ∧
+  good_dimindex (:α) /\ isa_bits ac = dimindex (:'a) /\
+  (∀n.
+    (λ((bm0,cfg),progs).
+     EVERY
+       (post_alloc_conventions (isa_bits ac) kkk ∘ FST ∘ SND ∘ SND) progs ∧
+     EVERY (flat_exp_conventions ∘ FST ∘ SND ∘ SND) progs ∧
+     EVERY ((λy. raise_stub_location ≠ y) ∘ FST) progs ∧
+     EVERY ((λy. store_consts_stub_location ≠ y) ∘ FST) progs ∧
+     (n = 0 ⇒ bm0 = LENGTH bitmaps)) (word_oracle n)) ∧
+  stack_oracle =
+  (λn.
+   (λ((bm0,cfg),progs).
+      (λ(progs,fs,bm). (cfg,progs,MAP n2w (append (FST bm))))
+        (compile_word_to_stack
+           ac F kkk progs
+           (Nil, bm0))) (word_oracle n)) ∧
+    dc.malloc_heap = SOME n /\
+    (full_make_init aw scc dc max_heap stk stoff bitmaps p6 lab_st save_regs data_sp stack_oracle = (fmis,SOME xxx))
+    ==>
+    init_state_ok ac kkk fmis word_oracle
+Proof
+  strip_tac
+  \\ gvs [full_make_init_def,stack_allocProofTheory.make_init_def,
+          stack_removeProofTheory.make_init_malloc_any_def]
+  \\ drule (GEN_ALL stack_removeProofTheory.make_init_malloc_opt_init_prop)
+  \\ drule (GEN_ALL stack_removeProofTheory.make_init_malloc_opt_data_buffer)
+  \\ simp [stack_removeProofTheory.init_prop_malloc_def] \\ rpt strip_tac
+  \\ fs [word_to_stackProofTheory.init_state_ok_def,
+         data_to_word_gcProofTheory.gc_fun_ok_word_gc_fun]
+  \\ conj_tac >- fs [good_dimindex_def]
+  \\ reverse conj_tac >- fs [FLOOKUP_DEF]
+  \\ `xxx.stack <> []` by (strip_tac \\ fs [])
+  \\ `?t1 t2. xxx.stack = SNOC t1 t2` by metis_tac [SNOC_CASES]
+  \\ gvs [SNOC_APPEND,ADD1]
+  \\ qpat_x_assum `LENGTH t2 = xxx.stack_space` (assume_tac o GSYM)
+  \\ fs [DROP_LENGTH_APPEND]
 QED
 
 Theorem full_make_init_has_fp_ops[simp]:

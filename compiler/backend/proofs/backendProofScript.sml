@@ -2694,7 +2694,8 @@ Definition is_safe_for_space_def:
       dataSem$data_lang_safe_for_space ffi po (fromAList data_prog)
         (dataSem$compute_limits c.data_conf.len_size (is_64_bits (:'a)) c.data_conf.has_fp_ops c.data_conf.has_fp_tern stack_heap_limit)
         (compute_stack_frame_sizes asm_conf word_prog) InitGlobals_location /\
-      c.data_conf.gc_kind <> None
+      c.data_conf.gc_kind <> None /\
+      c.data_conf.malloc_heap = NONE
 End
 
 Theorem compile_word_conf_eq:
@@ -2793,6 +2794,7 @@ Theorem IMP_is_safe_for_space:
   compile asm_conf c prog = SOME (code,data:num list,conf) ⇒
   to_data c prog = (bvi_conf,data_prog) ⇒
   c.data_conf.gc_kind <> None ⇒
+  c.data_conf.malloc_heap = NONE ⇒
   dataSem$data_lang_safe_for_space ffi po (fromAList data_prog)
     (dataSem$compute_limits c.data_conf.len_size (is_64_bits (:'a)) c.data_conf.has_fp_ops c.data_conf.has_fp_tern stack_heap_limit)
     conf.word_conf.stack_frame_size InitGlobals_location
@@ -4337,18 +4339,18 @@ Resume compile_correct_evalSem[data_word]:
       simp[full_make_init_def,stack_allocProofTheory.make_init_def,Abbr`stack_st_opt`] ) \\
     simp[Abbr`stack_st`] \\
     conj_tac >- (
-      simp [Abbr`stack_st_opt`,stack_to_labProofTheory.full_make_init_def,
-            stack_allocProofTheory.make_init_def,
-            stack_removeProofTheory.make_init_any_def]
-      \\ TOP_CASE_TAC \\ fs []
-      \\ fs [stack_removeProofTheory.make_init_opt_def,CaseEq"option",pair_case_eq] \\ rveq
-      \\ fs [stack_namesProofTheory.make_init_def,stack_to_labProofTheory.make_init_def,
-             stack_removeProofTheory.init_reduce_def]
-      \\ imp_res_tac stackPropsTheory.evaluate_consts \\ fs []) \\
-    conj_tac>-
-      (match_mp_tac (GEN_ALL IMP_init_store_ok)
-       \\ simp[Abbr`stack_st_opt`]
-       \\ metis_tac[PAIR])>>
+      conj_tac >- (
+        simp [Abbr`stack_st_opt`,stack_to_labProofTheory.full_make_init_def,
+              stack_allocProofTheory.make_init_def,
+              stack_removeProofTheory.make_init_any_def]
+        \\ TOP_CASE_TAC \\ fs []
+        \\ fs [stack_removeProofTheory.make_init_opt_def,CaseEq"option",pair_case_eq] \\ rveq
+        \\ fs [stack_namesProofTheory.make_init_def,stack_to_labProofTheory.make_init_def,
+               stack_removeProofTheory.init_reduce_def]
+        \\ imp_res_tac stackPropsTheory.evaluate_consts \\ fs [])
+      \\ match_mp_tac (GEN_ALL IMP_init_store_ok)
+      \\ simp[Abbr`stack_st_opt`]
+      \\ metis_tac[PAIR])>>
     fs[Abbr`stack_st_opt`,full_make_init_buffer]>>
     fs[Abbr`lab_st`,full_make_init_ffi]>>
     fs[Abbr`word_oracle`,Abbr`t_code`,domain_fromAList]>>
@@ -4679,6 +4681,8 @@ Resume compile_correct_evalSem[stack_init]:
     \\ qmatch_goalsub_abbrev_tac`dataSem$semantics _ _ _ foo1`
     \\ qmatch_asmsub_abbrev_tac`dataSem$semantics _ _ _ foo2`
     \\ `c4_data_conf.gc_kind = c.data_conf.gc_kind` by fs [Abbr`c4_data_conf`]
+    \\ `c4_data_conf.malloc_heap = c.data_conf.malloc_heap` by
+      fs [Abbr`c4_data_conf`]
     \\ fs []
     \\ `foo1 = foo2` suffices_by
       (qpat_x_assum `z InitGlobals_location IN _` mp_tac
@@ -4705,6 +4709,8 @@ Resume compile_correct_evalSem[stack_init]:
   conj_tac >- (
     qpat_x_assum `dataSem$data_lang_safe_for_space _ _ _ _ _ _ /\ _ ==> _` mp_tac
     \\ `c4_data_conf.gc_kind = c.data_conf.gc_kind` by fs [Abbr`c4_data_conf`]
+    \\ `c4_data_conf.malloc_heap = c.data_conf.malloc_heap` by
+      fs [Abbr`c4_data_conf`]
      \\ simp []
   )
   \\ (word_to_stackProofTheory.compile_semantics

@@ -1923,8 +1923,13 @@ QED
 
 Theorem compile_semantics_oracle:
   (t :(α, γ, 'ffi) wordSem$state).handler = 0 ∧ t.gc_fun = word_gc_fun c ∧
-  t.heap_grow = NONE ∧ c.malloc_heap = NONE ∧
-  init_store_ok c t.store t.memory t.mdomain t.code_buffer t.data_buffer ∧
+  (case c.malloc_heap of
+   | NONE => t.heap_grow = NONE ∧
+             init_store_ok c t.store t.memory t.mdomain t.code_buffer t.data_buffer
+   | SOME n => t.heap_grow = SOME (heap_grow_limit (dimindex (:α)) c) ∧
+               c.gc_kind = Simple ∧
+               init_store_malloc_ok c n t.store t.memory t.mdomain t.malloc_arena
+                 t.malloc_state t.code_buffer t.data_buffer) ∧
   good_dimindex (:α) ∧ lookup 0 t.locals = SOME (Loc 1 0) ∧ t.stack = [] ∧
   conf_ok (dimindex (:α)) c ∧ t.termdep = 0 ∧ code_rel c (fromAList prog) x1 ∧
   cc =
@@ -1946,11 +1951,11 @@ Theorem compile_semantics_oracle:
   t.ptr_eq_rel = word_ptr_eq c ∧ t.ptr_eq_oracle = SOME po ∧
   Fail ≠ semantics t.ffi (fromAList prog) co cc po c.arch_width zero_limits fs start ⇒
   (data_lang_safe_for_space t.ffi po (fromAList prog) (get_limits c t) fs start /\
-   c.gc_kind <> None ⇒ word_lang_safe_for_space t start) ∧
+   c.gc_kind <> None /\ c.malloc_heap = NONE ⇒ word_lang_safe_for_space t start) ∧
   semantics t start ∈
   extend_with_resource_limit'
     (data_lang_safe_for_space t.ffi po (fromAList prog) (get_limits c t) fs
-       start /\ c.gc_kind <> None)
+       start /\ c.gc_kind <> None /\ c.malloc_heap = NONE)
     {semantics t.ffi (fromAList prog) co cc po c.arch_width zero_limits fs start}
 Proof
   strip_tac
@@ -1967,6 +1972,23 @@ Proof
       `t.clock = ttt.clock /\ t.stack_size = ttt.stack_size` by
         fs[Abbr`ttt`]>>
       simp[]>>
+      Cases_on `c.malloc_heap` >> fs []
+      >~ [`c.malloc_heap = SOME n`]
+      >- (
+        match_mp_tac state_rel_init_malloc>>
+        unabbrev_all_tac>>fs[code_oracle_rel_def] >>
+        fs [init_store_malloc_ok_def,get_limits_def,bytes_in_word_def,
+            word_mul_n2w] >>
+        fs [FLOOKUP_DEF,wordSemTheory.theWord_def] >>
+        fs [data_to_wordTheory.max_heap_limit_def] >>
+        `0 < dimindex (:α) DIV 8 /\ (dimindex (:α) DIV 8) < dimword (:α)` by
+          fs [good_dimindex_def,dimword_def] >> fs [] >>
+        qsuff_tac `n * (dimindex (:α) DIV 8) < dimword (:α)`
+        THEN1 fs [MULT_DIV] >>
+        fs [good_dimindex_def,dimword_def] >>
+        rfs [backend_commonTheory.word_shift_def] >>
+        fs [good_dimindex_def,dimword_def] >>
+        rfs [backend_commonTheory.word_shift_def]) >>
       match_mp_tac state_rel_init>>
       unabbrev_all_tac>>fs[code_oracle_rel_def] >>
       fs [init_store_ok_def,get_limits_def,bytes_in_word_def,word_mul_n2w] >>
@@ -2067,9 +2089,14 @@ Theorem compile_semantics:
                  <|clock := k; ptr_eq_oracle := SOME po|>) =
      (I ## (λs. s with ptr_eq_oracle := SOME rest))
        (evaluate (Call NONE (SOME start) [0] NONE, t with clock := k))) ∧
-  t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧ t.heap_grow = NONE ∧
-  c.malloc_heap = NONE ∧
-  init_store_ok c t.store t.memory t.mdomain t.code_buffer t.data_buffer ∧
+  t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧
+  (case c.malloc_heap of
+   | NONE => t.heap_grow = NONE ∧
+             init_store_ok c t.store t.memory t.mdomain t.code_buffer t.data_buffer
+   | SOME n => t.heap_grow = SOME (heap_grow_limit (dimindex (:α)) c) ∧
+               c.gc_kind = Simple ∧
+               init_store_malloc_ok c n t.store t.memory t.mdomain t.malloc_arena
+                 t.malloc_state t.code_buffer t.data_buffer) ∧
   good_dimindex (:α) ∧ isa_bits coo = dimindex (:α) ∧ lookup 0 t.locals = SOME (Loc 1 0) ∧ t.stack = [] ∧
   conf_ok (dimindex (:α)) c ∧ t.termdep = 0 ∧ code_rel c (fromAList prog) x1 ∧
   cc =
@@ -2091,11 +2118,11 @@ Theorem compile_semantics:
   t.ptr_eq_rel = word_ptr_eq c ∧ t.ptr_eq_oracle = NONE ∧
   Fail ≠ semantics t.ffi (fromAList prog) co cc po c.arch_width zero_limits fs start ⇒
   (data_lang_safe_for_space t.ffi po (fromAList prog) (get_limits c t) fs start /\
-   c.gc_kind <> None ⇒ word_lang_safe_for_space t start) ∧
+   c.gc_kind <> None /\ c.malloc_heap = NONE ⇒ word_lang_safe_for_space t start) ∧
   semantics t start ∈
   extend_with_resource_limit'
     (data_lang_safe_for_space t.ffi po (fromAList prog) (get_limits c t) fs
-       start /\ c.gc_kind <> None)
+       start /\ c.gc_kind <> None /\ c.malloc_heap = NONE)
     {semantics t.ffi (fromAList prog) co cc po c.arch_width zero_limits fs start}
 Proof
   strip_tac

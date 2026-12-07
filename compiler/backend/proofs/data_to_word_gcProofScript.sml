@@ -4829,6 +4829,99 @@ Proof
   \\ Cases_on `l` \\ fs []
 QED
 
+(* malloc mode: the two heap halves are separately allocated blocks *)
+
+Definition init_store_malloc_ok_def:
+  init_store_malloc_ok c n store m (dm:'a word set) arena mst
+      code_buffer data_buffer <=>
+    ?curr other.
+      n <= max_heap_limit (dimindex (:'a)) c /\
+      FLOOKUP store Globals = SOME (Word 0w) /\
+      FLOOKUP store GlobReal = SOME (Word curr) /\
+      FLOOKUP store GenStart = SOME (Word 0w) ∧
+      FLOOKUP store CurrHeap = SOME (Word curr) ∧
+      FLOOKUP store OtherHeap = SOME (Word other) ∧
+      FLOOKUP store NextFree = SOME (Word curr) ∧
+      FLOOKUP store EndOfHeap = SOME (Word (curr + bytes_in_word * n2w n)) ∧
+      FLOOKUP store TriggerGC = SOME (Word (curr + bytes_in_word * n2w n)) ∧
+      FLOOKUP store HeapLength = SOME (Word (bytes_in_word * n2w n)) ∧
+      FLOOKUP store CodeBuffer = SOME (Word code_buffer.position) ∧
+      FLOOKUP store CodeBufferEnd =
+        SOME (Word (code_buffer.position + n2w code_buffer.space_left)) ∧
+      FLOOKUP store BitmapBuffer = SOME (Word data_buffer.position) ∧
+      FLOOKUP store BitmapBufferEnd = SOME
+        (Word (data_buffer.position +
+               bytes_in_word * n2w data_buffer.space_left)) ∧
+      code_buffer.buffer = [] /\
+      data_buffer.buffer = [] /\
+      (word_list_exists curr n * word_list_exists other n) (fun2set (m,dm)) ∧
+      byte_aligned curr /\ byte_aligned other /\
+      heap_halves_inv store dm arena mst
+End
+
+Theorem state_rel_init_malloc:
+    t.ffi = ffi ∧ t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧
+    t.heap_grow = SOME (heap_grow_limit (dimindex (:'a)) c) ∧
+    c.malloc_heap = SOME n ∧ c.gc_kind = Simple ∧
+    code_rel c code t.code ∧
+    code_oracle_rel c cc co t.store
+      t.compile t.compile_oracle t.code_buffer t.data_buffer ∧
+    good_dimindex (:α) ∧
+    lookup 0 t.locals = SOME (Loc l1 l2) ∧
+    t.stack = [] /\
+    t.stack_max = SOME 1 /\
+    t.locals_size = SOME 0 /\
+    t.stack_limit = lim.stack_limit /\
+    c.len_size = lim.length_limit /\
+    c.be = t.be /\
+    (lim.arch_64_bit ⇔ dimindex (:α) = 64) /\
+    lim.heap_limit * w2n (bytes_in_word:'a word) < dimword (:α) /\
+    lim.has_fp_ops = c.has_fp_ops /\
+    lim.has_fp_tops = c.has_fp_tern /\
+    conf_ok (dimindex (:'a)) c /\
+    init_store_malloc_ok c n t.store t.memory t.mdomain t.malloc_arena
+      t.malloc_state t.code_buffer t.data_buffer ==>
+    state_rel c l1 l2 (initial_state ffi code co cc pe c.arch_width T lim t.stack_size t.clock)
+                      (t:('a,'c,'ffi) state) NONE []
+Proof
+  simp_tac std_ss [conf_ok_def,init_store_malloc_ok_def]
+  \\ fs [state_rel_thm,dataSemTheory.initial_state_def,
+    join_env_def,lookup_def,the_global_def,
+    miscTheory.the_def,flat_NIL,FLOOKUP_DEF] \\ strip_tac \\ fs []
+  \\ fs [GSYM (EVAL ``(Smallnum 0)``)]
+  \\ fs [wordSemTheory.stack_size_def]
+  \\ conj_tac THEN1 (fs [limits_inv_def,FLOOKUP_DEF])
+  \\ match_mp_tac IMP_memory_rel_Number
+  \\ fs [] \\ conj_tac
+  THEN1 (EVAL_TAC \\ fs [good_dimindex_def,dimword_def])
+  \\ qsuff_tac ‘memory_rel c t.be 0 LN 0 t.store t.memory t.mdomain []’
+  >- simp []
+  \\ fs [memory_rel_def]
+  \\ rewrite_tac [CONJ_ASSOC]
+  \\ once_rewrite_tac [CONJ_COMM]
+  \\ `(n+3) * (dimindex (:α) DIV 8) + 1 < dimword (:α)` by
+   (fs [good_dimindex_def,dimword_def,max_heap_limit_def]
+    \\ rfs [shift_def])
+  \\ asm_exists_tac \\ fs []
+  \\ fs [word_ml_inv_def]
+  \\ ‘abs_ml_inv c [] LN
+          (([] : 'a word_loc heap_address list),
+           heap_expand n,t.be,0,n,0,GenState 0 []) n 0’ by
+   (fs[abs_ml_inv_def,roots_ok_def,heap_ok_def,heap_length_heap_expand,
+       unused_space_inv_def,bc_stack_ref_inv_def,FDOM_EQ_EMPTY]
+    \\ fs [heap_expand_def,heap_lookup_def]
+    \\ rw [] \\ fs [isForwardPointer_def,bc_ref_inv_def,reachable_refs_def,
+                    gc_kind_inv_def,data_up_to_def,be_ok_def,blocks_unique_empty]
+    \\ fs [heap_split_0]
+    \\ fs [heap_split_def,el_length_def] \\ every_case_tac
+    \\ fs [isRef_def,heap_lookup_def,isMutTag_def])
+  \\ pop_assum $ irule_at Any
+  \\ fs [heap_in_memory_store_def,heap_length_heap_expand,word_heap_heap_expand]
+  \\ fs [glob_real_inv_def]
+  \\ fs [FLOOKUP_DEF,EVAL “Smallnum 0”]
+  \\ fs [gen_starts_in_store_def,max_heap_limit_def,dimword_def]
+QED
+
 (* -------------------------------------------------------
     compiler proof
    ------------------------------------------------------- *)
