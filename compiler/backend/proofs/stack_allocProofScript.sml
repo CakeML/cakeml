@@ -5397,7 +5397,9 @@ QED
 
 Theorem alloc_correct[local]:
   alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
-    s.gc_fun = word_gc_fun c /\ s.heap_grow = NONE /\ c.malloc_heap = NONE /\
+    s.gc_fun = word_gc_fun c /\
+    s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) c)) c.malloc_heap /\
+    (c.malloc_heap <> NONE ==> c.gc_kind = Simple) /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
     LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
     FLOOKUP l 1 = SOME (Word w) /\
@@ -5425,7 +5427,7 @@ Proof
   \\ qexists_tac `ck+1` \\ fs []
   \\ Cases_on `r` \\ fs [state_component_equality]
   \\ qpat_x_assum `alloc _ _ = _` mp_tac
-  \\ fs[alloc_no_grow,gc_def,set_store_def,AllCaseEqs()] \\ rw[] \\ fs[]
+  \\ simp [alloc_def,gc_def,grow_def,set_store_def,AllCaseEqs()] \\ rw [] \\ gvs []
 QED
 
 Theorem find_code_IMP_lookup[local]:
@@ -5608,6 +5610,28 @@ Proof
   rw[store_const_sem_def,AllCaseEqs()]
 QED
 
+Theorem alloc_with_compile[local]:
+  alloc w (s:('a,'c,'b) stackSem$state) = (r,t) ==>
+  alloc w (s with <|compile := cc; compile_oracle := co|>) =
+    (r,t with <|compile := cc; compile_oracle := co|>)
+Proof
+  strip_tac
+  \\ qabbrev_tac `f = \s:('a,'c,'b) stackSem$state.
+                     s with <|compile := cc; compile_oracle := co|>`
+  \\ `alloc w (f s) = (r,f t)` suffices_by simp [Abbr`f`]
+  \\ `!s. gc (set_store AllocSize (Word w) (f s)) =
+          OPTION_MAP f (gc (set_store AllocSize (Word w) s))` by
+    (simp [Abbr`f`,gc_def,set_store_def] \\ rpt strip_tac
+     \\ every_case_tac \\ simp [])
+  \\ `!s. grow (f s) = OPTION_MAP (I ## f) (grow s)` by
+    (simp [Abbr`f`,grow_def] \\ rpt strip_tac
+     \\ every_case_tac \\ simp [])
+  \\ `!s. empty_env (f s) = f (empty_env s)` by simp [Abbr`f`,empty_env_def]
+  \\ `!s. (f s).store = s.store` by simp [Abbr`f`]
+  \\ qpat_x_assum `alloc _ _ = _` mp_tac
+  \\ simp [alloc_def,AllCaseEqs()] \\ rpt strip_tac \\ gvs []
+QED
+
 Theorem comp_correct:
    !p (s:('a,'c,'b)stackSem$state) r t m n c regs.
      evaluate (p,s) = (r,t) /\ r <> SOME Error /\ alloc_arg p /\
@@ -5616,7 +5640,9 @@ Theorem comp_correct:
                alloc_arg (FST prog)) /\
      (∀n k p md. MEM (k,p,md) (FST (SND (s.compile_oracle n))) ⇒
               k ≠ gc_stub_location /\ alloc_arg p) /\
-     s.gc_fun = word_gc_fun c ∧ s.heap_grow = NONE ∧ c.malloc_heap = NONE ∧ s.use_alloc ∧
+     s.gc_fun = word_gc_fun c ∧
+     s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) c)) c.malloc_heap ∧
+     (c.malloc_heap <> NONE ==> c.gc_kind = Simple) ∧ s.use_alloc ∧
      LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
      s.regs SUBMAP regs /\
      s.use_stack ∧ (* Necessary for the data buffer oracle *)
@@ -5660,10 +5686,7 @@ Proof
     \\ qmatch_goalsub_abbrev_tac`f1 o f2`
     \\ `alloc w (s with <|compile := compile_rest; compile_oracle := f1 o f2|>) =
         (r,t with <|compile := compile_rest; compile_oracle := f1 o f2|>)`
-    by (
-      qhdtm_x_assum`alloc`mp_tac \\
-      fs[alloc_no_grow,set_store_def,gc_def] \\
-      every_case_tac \\ fs[] \\ rw[] \\ fs[empty_env_def] )
+    by (irule alloc_with_compile \\ simp [])
     \\ drule_then (drule_at (Pat `arch_width_bits _ = _`)) (alloc_correct) \\ fs []
     \\ `word_gc_fun c = word_gc_fun c` by fs []
     \\ disch_then drule
@@ -6273,7 +6296,8 @@ Theorem compile_semantics:
     (∀n k p md.  MEM (k,p,md) (FST (SND (s.compile_oracle n))) ⇒
               k ≠ gc_stub_location ∧ alloc_arg p) /\
    (s:('a,'c,'b)stackSem$state).gc_fun = (word_gc_fun c:α gc_fun_type) /\
-   s.heap_grow = NONE /\ c.malloc_heap = NONE /\
+   s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) c)) c.malloc_heap /\
+   (c.malloc_heap <> NONE ==> c.gc_kind = Simple) /\
    LENGTH s.bitmaps + LENGTH s.data_buffer.buffer + s.data_buffer.space_left < dimword (:α) − 1 ∧
    LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:α) /\
    s.use_stack ∧ s.use_alloc ∧
@@ -6453,7 +6477,8 @@ Theorem make_init_semantics:
    (∀n k p md.  MEM (k,p,md) (FST (SND (oracle n))) ⇒
              k <> gc_stub_location ∧ alloc_arg p) /\
    s.use_stack ∧ s.use_store ∧ ~s.use_alloc /\ s.code = fromAList (compile aw c code) /\
-   s.heap_grow = NONE /\ c.malloc_heap = NONE /\
+   s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) c)) c.malloc_heap /\
+   (c.malloc_heap <> NONE ==> c.gc_kind = Simple) /\
    s.compile_oracle = (I ## MAP prog_comp ## I) o oracle /\
    LENGTH s.bitmaps + LENGTH s.data_buffer.buffer + s.data_buffer.space_left < dimword (:α) − 1 ∧
    LENGTH s.stack * (dimindex (:α) DIV 8) < dimword (:α) ∧

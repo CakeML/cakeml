@@ -4773,6 +4773,262 @@ Proof
   \\ every_case_tac \\ fs []
 QED
 
+(* malloc mode: the boot code of make_init_malloc_opt, with a fallback *)
+
+Definition make_init_malloc_any_def:
+  make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s =
+    case make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s of
+    | SOME t => t
+    | NONE => make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s
+End
+
+Theorem evaluate_init_check_const[local]:
+  evaluate (init_check aw,s) = (NONE,t) ==>
+  t.code = s.code /\ t.stack = s.stack /\ t.compile_oracle = s.compile_oracle /\
+  t.ffi = s.ffi /\ t.bitmaps = s.bitmaps /\
+  t.data_buffer = s.data_buffer /\ t.code_buffer = s.code_buffer
+Proof
+  simp [init_check_def,evaluate_def,inst_def,assign_def,word_exp_def,
+        set_var_def,get_var_def,get_var_imm_def,halt_inst_def,AllCaseEqs()]
+  \\ rpt strip_tac \\ gvs [empty_env_def]
+QED
+
+Theorem evaluate_malloc_init_code_const[local]:
+  case evaluate (malloc_init_code aw n,s) of
+  | (NONE,t) =>
+      t.code = s.code /\ t.stack = s.stack /\ t.bitmaps = s.bitmaps /\
+      t.compile_oracle = s.compile_oracle /\ t.ffi = s.ffi /\
+      t.data_buffer = s.data_buffer /\ t.code_buffer = s.code_buffer
+  | _ => T
+Proof
+  simp [malloc_init_code_def,list_Seq_def,evaluate_def,get_var_def,
+        set_store_def,inst_def,assign_def,word_exp_def,set_var_def,
+        FLOOKUP_UPDATE,halt_inst_def,get_var_imm_def]
+  \\ Cases_on `s.use_store` \\ simp []
+  \\ Cases_on `FLOOKUP s.regs 0` \\ simp []
+  \\ Cases_on `s.malloc_oracle 0` \\ simp []
+  \\ IF_CASES_TAC \\ simp [word_cmp_def,FLOOKUP_UPDATE]
+  \\ IF_CASES_TAC \\ simp [shift_seq_def,FLOOKUP_UPDATE,word_cmp_def]
+  \\ simp [inst_def,assign_def,word_exp_def,the_words_def,
+          wordSemTheory.word_op_def,get_var_def,set_var_def,FLOOKUP_UPDATE]
+  \\ Cases_on `s.malloc_oracle 1` \\ simp []
+  \\ IF_CASES_TAC \\ simp [word_cmp_def,FLOOKUP_UPDATE]
+  \\ IF_CASES_TAC \\ simp [FLOOKUP_UPDATE]
+QED
+
+Theorem evaluate_malloc_init_code_oracle[local]:
+  case evaluate (malloc_init_code aw n,s) of
+  | (res,t) =>
+      evaluate (malloc_init_code aw n,s with compile_oracle := co) =
+      (res,t with compile_oracle := co)
+Proof
+  simp [malloc_init_code_def,list_Seq_def,evaluate_def,get_var_def,
+        set_store_def,inst_def,assign_def,word_exp_def,set_var_def,
+        FLOOKUP_UPDATE,halt_inst_def,get_var_imm_def]
+  \\ Cases_on `s.use_store` \\ simp []
+  \\ Cases_on `FLOOKUP s.regs 0` \\ simp []
+  \\ Cases_on `s.malloc_oracle 0` \\ simp []
+  \\ IF_CASES_TAC \\ simp [word_cmp_def,FLOOKUP_UPDATE,empty_env_def]
+  \\ IF_CASES_TAC \\ simp [shift_seq_def,FLOOKUP_UPDATE,word_cmp_def,empty_env_def]
+  \\ simp [inst_def,assign_def,word_exp_def,the_words_def,
+          wordSemTheory.word_op_def,get_var_def,set_var_def,FLOOKUP_UPDATE]
+  \\ Cases_on `s.malloc_oracle 1` \\ simp []
+  \\ IF_CASES_TAC \\ simp [word_cmp_def,FLOOKUP_UPDATE,empty_env_def]
+  \\ IF_CASES_TAC \\ simp [FLOOKUP_UPDATE,empty_env_def]
+QED
+
+Theorem evaluate_malloc_init_code_NONE[local]:
+  evaluate (malloc_init_code aw n,s) = (NONE,t) ==>
+  t.code = s.code /\ t.stack = s.stack /\ t.bitmaps = s.bitmaps /\
+  t.compile_oracle = s.compile_oracle /\ t.ffi = s.ffi /\
+  t.data_buffer = s.data_buffer /\ t.code_buffer = s.code_buffer
+Proof
+  strip_tac
+  \\ mp_tac evaluate_malloc_init_code_const
+  \\ gvs []
+QED
+
+Theorem make_init_opt_IMP_any[local]:
+  make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code s =
+    SOME t ==>
+  make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s = t
+Proof
+  simp [make_init_any_def]
+QED
+
+Theorem make_init_malloc_opt_data_buffer:
+  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s =
+    SOME t ==>
+  t.bitmaps = bitmaps /\ t.data_buffer.buffer = [] /\
+  t.data_buffer.space_left = data_sp
+Proof
+  simp [make_init_malloc_opt_def,AllCaseEqs()] \\ strip_tac
+  \\ imp_res_tac evaluate_malloc_init_code_NONE
+  \\ gvs [make_init_opt_def,AllCaseEqs(),init_reduce_def]
+QED
+
+Theorem make_init_any_heap_grow:
+  (make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s).heap_grow =
+  s.heap_grow
+Proof
+  fs [make_init_any_def,make_init_opt_def,init_reduce_def]
+  \\ every_case_tac \\ fs []
+  \\ imp_res_tac evaluate_consts \\ fs []
+QED
+
+Theorem make_init_any_compile:
+  (make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s).compile =
+  (λc p. s.compile c (MAP (prog_comp aw jump off k) p))
+Proof
+  fs [make_init_any_def,make_init_opt_def,init_reduce_def]
+  \\ every_case_tac \\ fs []
+  \\ imp_res_tac evaluate_consts \\ fs []
+QED
+
+Theorem make_init_any_buffers:
+  (make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s).code_buffer.buffer = [] /\
+  (make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s).data_buffer.buffer = []
+Proof
+  fs [make_init_any_def]
+  \\ every_case_tac \\ fs []
+  \\ pop_assum mp_tac \\ fs [make_init_opt_def]
+  \\ every_case_tac \\ rw []
+  \\ fs [init_prop_def]
+QED
+
+val malloc_any_tac =
+    simp [make_init_malloc_any_def,make_init_malloc_opt_def]
+    \\ every_case_tac
+    \\ simp [make_init_any_ffi,make_init_any_use_stack,make_init_any_use_store,
+             make_init_any_use_alloc,make_init_any_code,make_init_any_heap_grow,
+             make_init_any_compile_oracle,make_init_any_stack_limit,
+             make_init_any_compile,make_init_any_buffers]
+    \\ imp_res_tac evaluate_init_check_const
+    \\ imp_res_tac evaluate_malloc_init_code_NONE
+    \\ imp_res_tac evaluate_consts
+    \\ imp_res_tac make_init_opt_IMP_any
+    \\ gvs [make_init_any_ffi,make_init_any_use_stack,make_init_any_use_store,
+            make_init_any_use_alloc,make_init_any_code,make_init_any_heap_grow,
+            make_init_any_compile_oracle,make_init_any_stack_limit,
+            make_init_any_compile,make_init_any_buffers];
+
+Theorem make_init_malloc_any_ffi:
+  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).ffi =
+  (s:('a,'c,'ffi) stackSem$state).ffi
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_use_stack:
+  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).use_stack
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_use_store:
+  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).use_store
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_use_alloc:
+  ~(make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).use_alloc
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_code:
+  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).code =
+  code
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_compile_oracle:
+  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).compile_oracle =
+  coracle
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_heap_grow:
+  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).heap_grow =
+  s.heap_grow
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_stack_limit:
+  LENGTH ((make_init_malloc_any aw gen_gc max_heap n (bitmaps:'a word list) data_sp coracle
+             jump off k code s).stack) * (dimindex (:'a) DIV 8) < dimword (:'a)
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_compile:
+  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).compile =
+  (λc p. s.compile c (MAP (prog_comp aw jump off k) p))
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_buffers:
+  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).code_buffer.buffer = [] /\
+  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).data_buffer.buffer = []
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_opt_compile_oracle:
+  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code
+    ((s:('a,'c,'ffi) stackSem$state) with compile_oracle := co) =
+  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s
+Proof
+  `clock_neutral (init_check aw)` by EVAL_TAC
+  \\ Cases_on `evaluate (init_check aw,s)`
+  \\ drule_all evaluate_compile_oracle_neutral
+  \\ disch_then (qspec_then `co` assume_tac)
+  \\ simp [make_init_malloc_opt_def,make_init_opt_compile_oracle]
+QED
+
+Theorem make_init_malloc_opt_coracle:
+  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s =
+  OPTION_MAP (\t. t with compile_oracle := coracle)
+    (make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle' jump off k code s)
+Proof
+  simp [make_init_malloc_opt_def]
+  \\ Cases_on `evaluate (init_check aw,s)` \\ Cases_on `q` \\ simp []
+  \\ `make_init_opt aw gen_gc 0 bitmaps data_sp coracle jump off k code r =
+      OPTION_MAP (\t. t with compile_oracle := coracle)
+        (make_init_opt aw gen_gc 0 bitmaps data_sp coracle' jump off k code r)`
+    by MATCH_ACCEPT_TAC make_init_opt_coracle
+  \\ pop_assum SUBST1_TAC
+  \\ Cases_on `make_init_opt aw gen_gc 0 bitmaps data_sp coracle' jump off k code r`
+  \\ simp []
+  \\ mp_tac (Q.INST [`s` |-> `x`, `co` |-> `coracle`]
+              evaluate_malloc_init_code_oracle)
+  \\ Cases_on `evaluate (malloc_init_code aw n,x)` \\ simp []
+  \\ Cases_on `q` \\ simp []
+QED
+
+Theorem make_init_malloc_any_oracle_cong:
+  s1 = s2 with compile_oracle := co ==>
+  make_init_malloc_any aw ggc max_heap n bitmaps data_sp coracle jump off k code s1 =
+  make_init_malloc_any aw ggc max_heap n bitmaps data_sp coracle' jump off k code s2 with
+    compile_oracle := coracle
+Proof
+  strip_tac \\ gvs [make_init_malloc_any_def,make_init_malloc_opt_compile_oracle]
+  \\ `make_init_malloc_opt aw ggc n bitmaps data_sp coracle jump off k code s2 =
+      OPTION_MAP (\t. t with compile_oracle := coracle)
+        (make_init_malloc_opt aw ggc n bitmaps data_sp coracle' jump off k code s2)`
+    by MATCH_ACCEPT_TAC make_init_malloc_opt_coracle
+  \\ pop_assum SUBST1_TAC
+  \\ Cases_on `make_init_malloc_opt aw ggc n bitmaps data_sp coracle' jump off k code s2`
+  \\ simp []
+  \\ irule make_init_any_oracle_cong
+  \\ qexists_tac `co` \\ simp []
+QED
+
 (*
 Theorem make_init_any_data_buffer:
    (make_init_any aw ggc max_heap bitmaps data_sp coracle jump off k code s).data_buffer =

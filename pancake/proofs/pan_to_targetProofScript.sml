@@ -264,18 +264,36 @@ Proof
   strip_tac>>pop_assum (fn h => rewrite_tac[h])
 QED
 
+Theorem make_init_any_be[local]:
+  (stack_removeProof$make_init_any aw gg mh bm ds co jp off k code s).be = s.be
+Proof
+  simp[stack_removeProofTheory.make_init_any_def,
+       stack_removeProofTheory.make_init_opt_def]>>
+  every_case_tac>>simp[stack_removeProofTheory.init_reduce_def]>>
+  imp_res_tac stackPropsTheory.evaluate_consts>>fs[]
+QED
+
+Theorem make_init_malloc_any_be[local]:
+  (stack_removeProof$make_init_malloc_any aw gg mh n bm ds co jp off k code s).be =
+  s.be
+Proof
+  simp[stack_removeProofTheory.make_init_malloc_any_def,
+       stack_removeProofTheory.make_init_malloc_opt_def,make_init_any_be]>>
+  every_case_tac>>
+  gvs[make_init_any_be,stack_removeProofTheory.make_init_opt_def,AllCaseEqs(),
+      stack_removeProofTheory.init_reduce_def]>>
+  imp_res_tac stackPropsTheory.evaluate_consts>>gvs[]
+QED
+
 (* move to stack_to_labProof *)
 Theorem full_make_init_be:
   (FST(full_make_init aw a b c d e f g h i j k)).be ⇔ h.ds.be
 Proof
   fs[stack_to_labProofTheory.full_make_init_def]>>
   fs[stack_allocProofTheory.make_init_def]>>
-  simp[stack_removeProofTheory.make_init_any_def,
-       stack_removeProofTheory.make_init_opt_def]>>
-  every_case_tac>>fs[]>>
-  imp_res_tac stackPropsTheory.evaluate_consts>>
-  EVAL_TAC>>fs[]>>
-  EVAL_TAC>>fs[]
+  CASE_TAC>>
+  simp[make_init_any_be,make_init_malloc_any_be]>>
+  EVAL_TAC
 QED
 
 Definition pan_installed_def:

@@ -2429,7 +2429,7 @@ QED
 (* -- initial states -- *)
 
 Definition make_init_def:
-  make_init code coracle regs save_regs
+  make_init hg code coracle regs save_regs
       (s:('a,'c,'ffi,inst,asm_cond) labSem$state) =
     <| regs    := DRESTRICT s.ds.regs (set regs)
      ; fp_regs    := FEMPTY
@@ -2449,7 +2449,7 @@ Definition make_init_def:
      ; malloc_oracle := s.malloc_oracle
      ; malloc_state := s.malloc_state
      ; malloc_arena := s.malloc_arena
-     ; heap_grow := NONE
+     ; heap_grow := hg
      ; be      := s.ds.be |> :(α,'c,'ffi)stackSem$state
 End
 
@@ -2459,7 +2459,7 @@ Overload stack_alloc_compile[local] = ``stack_alloc$compile``
 Overload stack_remove_compile[local] = ``stack_remove$compile``
 
 Definition full_make_init_def:
-  full_make_init aw stack_conf data_conf max_heap sp offset bitmaps code s4 save_regs data_sp coracle =
+  full_make_init aw stack_conf data_conf max_heap sp offset (bitmaps:'a word list) code s4 save_regs data_sp coracle =
   let ggc = is_gen_gc data_conf.gc_kind in
   let jump = stack_conf.jump in
   let code1 = stack_alloc$compile aw data_conf (stack_rawcall$compile code) in
@@ -2468,11 +2468,16 @@ Definition full_make_init_def:
   let coracle1 = (I ## MAP prog_comp ## I) o coracle in
   let coracle2 = (I ## MAP (prog_comp aw jump offset sp) ## I) o coracle1 in
   let coracle3 = (I ## stack_names$compile stack_conf.reg_names ## I) o coracle2 in
-  let s3 = make_init code3 coracle3 (MAP (find_name stack_conf.reg_names) [2;3;4]) save_regs s4 in
+  let hg = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) data_conf)) data_conf.malloc_heap in
+  let s3 = make_init hg code3 coracle3 (MAP (find_name stack_conf.reg_names) [2;3;4]) save_regs s4 in
   let s2 = make_init stack_conf.reg_names (fromAList code2) coracle2 s3 in
-  let s1 = make_init_any aw ggc max_heap bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2 in
+  let s1 = (case data_conf.malloc_heap of
+            | NONE => make_init_any aw ggc max_heap bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2
+            | SOME n => make_init_malloc_any aw ggc max_heap n bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2) in
     (make_init data_conf (fromAList code) coracle s1,
-     make_init_opt aw ggc max_heap bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2)
+     case data_conf.malloc_heap of
+     | NONE => make_init_opt aw ggc max_heap bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2
+     | SOME n => make_init_malloc_opt aw ggc n bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2)
 End
 
 Theorem full_make_init_compile_oracle:
@@ -2482,13 +2487,26 @@ Theorem full_make_init_compile_oracle:
           save_regs data_sp coracle') with compile_oracle := coracle
 Proof
   simp [full_make_init_def,stack_allocProofTheory.make_init_def]
-  \\ qmatch_goalsub_abbrev_tac `make_init_any aw GGC MH BM DSP CO1 JP OFF SP CD S2`
+  \\ CASE_TAC
+  >- (
+    qmatch_goalsub_abbrev_tac `make_init_any aw GGC MH BM DSP CO1 JP OFF SP CD S2`
+    \\ qabbrev_tac `CO1' = (I ## MAP prog_comp ## I) o coracle'`
+    \\ qmatch_goalsub_abbrev_tac `make_init_any aw GGC MH BM DSP CO1' JP OFF SP CD S2'`
+    \\ `make_init_any aw GGC MH BM DSP CO1 JP OFF SP CD S2 =
+        make_init_any aw GGC MH BM DSP CO1' JP OFF SP CD S2' with
+          compile_oracle := CO1`
+         by (irule make_init_any_oracle_cong
+             \\ qexists_tac `(I ## MAP (prog_comp aw JP OFF SP) ## I) o CO1`
+             \\ simp [Abbr `S2`,Abbr `S2'`,stack_namesProofTheory.make_init_def,
+                      make_init_def])
+    \\ simp [])
+  \\ qmatch_goalsub_abbrev_tac `make_init_malloc_any aw GGC MH N BM DSP CO1 JP OFF SP CD S2`
   \\ qabbrev_tac `CO1' = (I ## MAP prog_comp ## I) o coracle'`
-  \\ qmatch_goalsub_abbrev_tac `make_init_any aw GGC MH BM DSP CO1' JP OFF SP CD S2'`
-  \\ `make_init_any aw GGC MH BM DSP CO1 JP OFF SP CD S2 =
-      make_init_any aw GGC MH BM DSP CO1' JP OFF SP CD S2' with
+  \\ qmatch_goalsub_abbrev_tac `make_init_malloc_any aw GGC MH N BM DSP CO1' JP OFF SP CD S2'`
+  \\ `make_init_malloc_any aw GGC MH N BM DSP CO1 JP OFF SP CD S2 =
+      make_init_malloc_any aw GGC MH N BM DSP CO1' JP OFF SP CD S2' with
         compile_oracle := CO1`
-       by (irule make_init_any_oracle_cong
+       by (irule make_init_malloc_any_oracle_cong
            \\ qexists_tac `(I ## MAP (prog_comp aw JP OFF SP) ## I) o CO1`
            \\ simp [Abbr `S2`,Abbr `S2'`,stack_namesProofTheory.make_init_def,
                     make_init_def])
@@ -2508,20 +2526,18 @@ Theorem full_make_init_buffer:
     (FST(full_make_init aw a b c d e f g h i j k)).code_buffer.buffer = [] ∧
   (FST(full_make_init aw a b c d e f g h i j k)).data_buffer.buffer = []
 Proof
-  fs [full_make_init_def,stack_allocProofTheory.make_init_def,
-     stack_removeProofTheory.make_init_any_def] >>
-  every_case_tac>>fs[]>>
-  EVAL_TAC>>
-  pop_assum mp_tac>>fs[stack_removeProofTheory.make_init_opt_def]>>
-  every_case_tac>>rw[]>>
-  fs [stack_removeProofTheory.init_prop_def]
+  fs [full_make_init_def,stack_allocProofTheory.make_init_def] >>
+  CASE_TAC >>
+  fs [make_init_any_buffers,make_init_malloc_any_buffers]
 QED
 
 Theorem full_make_init_ffi:
     (FST(full_make_init aw a b c d e f g h i j k)).ffi = h.ffi
 Proof
   fs [full_make_init_def,stack_allocProofTheory.make_init_def] >>
-  fs [stack_removeProofTheory.make_init_any_ffi] \\ EVAL_TAC
+  CASE_TAC >>
+  fs [stack_removeProofTheory.make_init_any_ffi,make_init_malloc_any_ffi] \\
+  EVAL_TAC
 QED
 
 Theorem full_make_init_compile:
@@ -2529,11 +2545,8 @@ Theorem full_make_init_compile:
    (λc. (λp. h.compile c (MAP prog_to_section (MAP (prog_comp a.reg_names) (MAP (prog_comp aw a.jump e d) p)))) o MAP prog_comp)
 Proof
   fs [full_make_init_def,stack_allocProofTheory.make_init_def]
-  \\ simp[stack_removeProofTheory.make_init_any_def,
-          stack_removeProofTheory.make_init_opt_def]
-  \\ every_case_tac \\ fs[]
-  \\ imp_res_tac stackPropsTheory.evaluate_consts \\ fs[]
-  \\ EVAL_TAC \\ fs[]
+  \\ CASE_TAC
+  \\ simp [make_init_any_compile,make_init_malloc_any_compile]
   \\ EVAL_TAC \\ fs[]
 QED
 
@@ -2586,7 +2599,7 @@ Proof
 QED
 
 Theorem state_rel_make_init:
-  state_rel (make_init code coracle regs save_regs t)
+  state_rel (make_init hg code coracle regs save_regs t)
             (t:('a,'c,'ffi,inst,asm_cond) labSem$state) ⇔
     (∀n prog md. lookup n code = SOME (prog,md) ⇒
        call_args prog t.ptr_reg t.len_reg t.ptr2_reg t.len2_reg t.link_reg ∧
@@ -2727,11 +2740,12 @@ Definition contain_def:
   contain b = Abbrev b
 End
 
-Theorem full_make_init_semantics:
+Theorem full_make_init_semantics_gen:
    full_make_init aw stack_conf data_conf max_heap sp offset
     (bitmaps:'a word list) code t save_regs data_sp coracle = (s,opt) ∧
    good_dimindex(:'a) ∧ arch_width_bits aw = dimindex (:'a) ∧
-   data_conf.malloc_heap = NONE ∧
+   (∀n. data_conf.malloc_heap = SOME n ⇒
+        data_conf.gc_kind = Simple ∧ n * (dimindex (:'a) DIV 8) < dimword (:'a)) ∧
    t.code = stack_to_lab$compile aw stack_conf data_conf max_heap sp offset code ∧
    t.compile_oracle = (λn.
      let (c,p,b) = coracle n in
@@ -2753,8 +2767,10 @@ Theorem full_make_init_semantics:
    find_name stack_conf.reg_names 0 = t.link_reg ∧
    BIJ (find_name stack_conf.reg_names) UNIV UNIV
    ⇒
-   Abbrev (opt <> NONE /\ (semantics (insert 0 () LN) InitGlobals_location s ≠ Fail ⇒
-   semantics asm_instance t = semantics (insert 0 () LN) InitGlobals_location s))
+   Abbrev ((data_conf.malloc_heap <> NONE /\
+            semantics asm_instance t = Terminate Resource_limit_hit t.ffi.io_events) \/
+           (opt <> NONE /\ (semantics (insert 0 () LN) InitGlobals_location s ≠ Fail ⇒
+            semantics asm_instance t = semantics (insert 0 () LN) InitGlobals_location s)))
 Proof
   srw_tac[][full_make_init_def,GSYM contain_def]
   \\ last_x_assum mp_tac \\ LET_ELIM_TAC
@@ -2865,7 +2881,7 @@ Proof
     \\ pop_assum (qspec_then `next_lab body 2` assume_tac) \\ fs[]
     \\ pairarg_tac \\ fs[]
     \\ metis_tac[stack_names_lab_pres,stack_remove_lab_pres])
-  \\ `discharge_these aw stack_conf.jump offset ggc max_heap NONE sp InitGlobals_location coracle1 code1 s2` by (
+  \\ `discharge_these aw stack_conf.jump offset ggc max_heap data_conf.malloc_heap sp InitGlobals_location coracle1 code1 s2` by (
     simp[discharge_these_def] \\ fs[good_code_def]
     \\ simp[Abbr`s2`]
     \\ conj_tac
@@ -2908,9 +2924,109 @@ Proof
         make_init_def,BIJ_FLOOKUP_MAP_KEYS]
     \\ fs[memory_assumption_def,FLOOKUP_DRESTRICT])
   \\ `t.ffi = s2.ffi` by (unabbrev_all_tac >> EVAL_TAC)
+  \\ `FDOM s2.regs ⊆ domain (insert 2 () (insert 3 () (insert 4 () LN)))` by (
+    `INJ (find_name stack_conf.reg_names) UNIV UNIV` by
+      (qpat_x_assum `BIJ (find_name _) _ _` mp_tac \\ simp[BIJ_DEF])
+    \\ drule_then assume_tac LINV_DEF
+    \\ qunabbrev_tac `s2` \\ qunabbrev_tac `s3`
+    \\ simp_tac (srw_ss()) [stack_namesProofTheory.make_init_def,make_init_def,
+         MAP_KEYS_def,FDOM_DRESTRICT,SUBSET_DEF,PULL_EXISTS]
+    \\ qpat_x_assum `∀x. _ ⇒ LINV _ _ _ = _`
+         (fn th => rpt strip_tac \\ rveq \\ simp_tac (srw_ss()) [th]))
+  \\ Cases_on `data_conf.malloc_heap`
+  >- (
+    qpat_x_assum `data_conf.malloc_heap = NONE` (fn th =>
+      RULE_ASSUM_TAC (REWRITE_RULE [th,optionTheory.option_case_def,
+                                    optionTheory.OPTION_MAP_DEF])
+      \\ assume_tac th)
+    \\ (stack_allocProofTheory.make_init_semantics
+        |> Q.GENL[`live`,`start`,`c`,`s`,`oracle`,`code`]
+        |> Q.ISPECL_THEN[`insert 0 () LN`,`InitGlobals_location`,`data_conf`,`s1`,
+                 `coracle`,`stack_rawcall$compile code`]mp_tac)
+    \\ `¬(stack_num_stubs ≤ gc_stub_location)` by EVAL_TAC
+    \\ rewrite_tac [CONJ_ASSOC]
+    \\ once_rewrite_tac [GSYM AND_IMP_INTRO]
+    \\ rewrite_tac [GSYM CONJ_ASSOC]
+    \\ impl_tac
+    >- (
+      fs[good_code_def] \\
+      conj_tac >- (
+        simp [stack_rawcallTheory.compile_def,ALOOKUP_MAP,PULL_EXISTS]
+        \\ ntac 3 strip_tac \\ imp_res_tac ALOOKUP_MEM
+        \\ fs[EVERY_MEM,FORALL_PROD,MEM_MAP,EXISTS_PROD,
+              stack_rawcallProofTheory.call_arg_comp]
+        \\ metis_tac[]) \\
+      conj_tac >- (
+        `!k. stack_num_stubs ≤ k ⇒ k ≠ gc_stub_location` by
+          (EVAL_TAC>>fs[])>>
+        fs[EVERY_MEM,UNCURRY]>>
+        metis_tac[FST,SND])
+      \\ simp[Abbr`s1`,make_init_any_use_stack,make_init_any_use_store,
+              make_init_any_use_alloc,make_init_any_code,make_init_any_bitmaps,
+              make_init_any_stack_limit,make_init_any_compile_oracle]
+      \\ simp[make_init_any_def,stack_rawcallProofTheory.MAP_FST_compile]
+      \\ fs[make_init_opt_def,case_eq_thms,init_prop_def,init_reduce_def]
+      \\ rw[] \\ fs [good_dimindex_def,dimword_def]
+      \\ imp_res_tac stackPropsTheory.evaluate_consts
+      \\ fs[Abbr`s2`,Abbr`s3`,Abbr`hg`,stack_namesProofTheory.make_init_def,make_init_def])
+    \\ disch_then(assume_tac o GSYM)
+    \\ drule_at (Pat `discharge_these _ _ _ _ _ _ _ _ _ _ _`)
+         stack_removeProofTheory.make_init_semantics
+    \\ disch_then (qspecl_then [`insert 2 () (insert 3 () (insert 4 () LN))`,
+         `data_sp`,`bitmaps`] mp_tac)
+    \\ simp [] \\ strip_tac \\ simp []
+    \\ fs [] \\ rveq \\ fs []
+    \\ rewrite_tac [markerTheory.Abbrev_def] \\ rw []
+    \\ fs[make_init_any_def]
+    \\ first_assum (mp_then (Pos last) mp_tac stack_rawcallProofTheory.compile_semantics)
+    \\ disch_then (qspec_then `code` mp_tac)
+    \\ impl_tac THEN1 fs [stack_allocProofTheory.make_init_def,good_code_def]
+    \\ qmatch_goalsub_abbrev_tac `stackSem$semantics _ _ m1`
+    \\ rename [`(make_init data_conf (fromAList code) coracle s0)`]
+    \\ `m1 = make_init data_conf (fromAList (stack_rawcall$compile code)) coracle s0` by
+      simp [Abbr`m1`,stack_allocProofTheory.make_init_def]
+    \\ rveq \\ fs []
+    \\ metis_tac [])
+  \\ rename1 `data_conf.malloc_heap = SOME n`
+  \\ `data_conf.gc_kind = Simple ∧ n * (dimindex (:'a) DIV 8) < dimword (:'a)` by
+    (qpat_x_assum `!n. _ = SOME n ==> _` (qspec_then `n` mp_tac) \\ simp [])
+  \\ qpat_x_assum `data_conf.malloc_heap = SOME n` (fn th =>
+       RULE_ASSUM_TAC (REWRITE_RULE [th,optionTheory.option_case_def,
+                                     optionTheory.OPTION_MAP_DEF])
+       \\ assume_tac th)
+  \\ drule_at (Pat `discharge_these _ _ _ _ _ _ _ _ _ _ _`)
+       stack_removeProofTheory.make_init_semantics_malloc
+  \\ disch_then drule \\ disch_then drule
+  \\ impl_tac >- simp []
+  \\ strip_tac
+  >- (
+    rewrite_tac [markerTheory.Abbrev_def] \\ disj1_tac
+    \\ gvs [])
+  \\ rename1 `make_init_malloc_opt _ _ _ _ _ _ _ _ _ _ _ = SOME s1m`
+  \\ `s1.use_stack ∧ s1.use_store ∧ ¬s1.use_alloc ∧ s1.code = fromAList code1 ∧
+      s1.compile_oracle = coracle1 ∧ s1.heap_grow = s2.heap_grow ∧
+      LENGTH s1.stack * (dimindex (:'a) DIV 8) < dimword (:'a)` by
+    simp [Abbr`s1`,make_init_malloc_any_use_stack,make_init_malloc_any_use_store,
+          make_init_malloc_any_use_alloc,make_init_malloc_any_code,
+          make_init_malloc_any_compile_oracle,make_init_malloc_any_heap_grow,
+          make_init_malloc_any_stack_limit]
+  \\ `s1 = s1m` by (
+    qpat_x_assum `Abbrev (s1 = _)`
+      (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def])
+    \\ qpat_x_assum `Abbrev (jump <=> _)`
+      (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def])
+    \\ qpat_x_assum `make_init_malloc_opt _ _ _ _ _ _ _ _ _ _ _ = _`
+      (fn th => simp [th,make_init_malloc_any_def]))
+  \\ qpat_x_assum `Abbrev (s1 = _)` kall_tac
+  \\ qpat_x_assum `s1 = s1m` SUBST_ALL_TAC
+  \\ `s1m.bitmaps = bitmaps ∧ s1m.data_buffer.buffer = [] ∧
+      s1m.data_buffer.space_left = data_sp ∧
+      LENGTH bitmaps + data_sp + 1 < dimword (:'a)` by
+    (imp_res_tac make_init_malloc_opt_data_buffer
+     \\ fs [init_prop_malloc_def])
   \\ (stack_allocProofTheory.make_init_semantics
       |> Q.GENL[`live`,`start`,`c`,`s`,`oracle`,`code`]
-      |> Q.ISPECL_THEN[`insert 0 () LN`,`InitGlobals_location`,`data_conf`,`s1`,
+      |> Q.ISPECL_THEN[`insert 0 () LN`,`InitGlobals_location`,`data_conf`,`s1m`,
                `coracle`,`stack_rawcall$compile code`]mp_tac)
   \\ `¬(stack_num_stubs ≤ gc_stub_location)` by EVAL_TAC
   \\ rewrite_tac [CONJ_ASSOC]
@@ -2930,48 +3046,70 @@ Proof
         (EVAL_TAC>>fs[])>>
       fs[EVERY_MEM,UNCURRY]>>
       metis_tac[FST,SND])
-    \\ simp[Abbr`s1`,make_init_any_use_stack,make_init_any_use_store,
-            make_init_any_use_alloc,make_init_any_code,make_init_any_bitmaps,
-            make_init_any_stack_limit,make_init_any_compile_oracle]
-    \\ simp[make_init_any_def,stack_rawcallProofTheory.MAP_FST_compile]
-    \\ fs[make_init_opt_def,case_eq_thms,init_prop_def,init_reduce_def]
-    \\ rw[] \\ fs [good_dimindex_def,dimword_def]
-    \\ imp_res_tac stackPropsTheory.evaluate_consts
-    \\ fs[Abbr`s2`,Abbr`s3`,stack_namesProofTheory.make_init_def,make_init_def])
+    \\ fs [Abbr`s2`,Abbr`s3`,Abbr`hg`,Abbr`code1`,Abbr`coracle1`,
+           stack_namesProofTheory.make_init_def,make_init_def,
+           stack_rawcallProofTheory.MAP_FST_compile])
   \\ disch_then(assume_tac o GSYM)
-  \\ `FDOM s2.regs ⊆ domain (insert 2 () (insert 3 () (insert 4 () LN)))` by (
-    `INJ (find_name stack_conf.reg_names) UNIV UNIV` by
-      (qpat_x_assum `BIJ (find_name _) _ _` mp_tac \\ simp[BIJ_DEF])
-    \\ drule_then assume_tac LINV_DEF
-    \\ qunabbrev_tac `s2` \\ qunabbrev_tac `s3`
-    \\ simp_tac (srw_ss()) [stack_namesProofTheory.make_init_def,make_init_def,
-         MAP_KEYS_def,FDOM_DRESTRICT,SUBSET_DEF,PULL_EXISTS]
-    \\ qpat_x_assum `∀x. _ ⇒ LINV _ _ _ = _`
-         (fn th => rpt strip_tac \\ rveq \\ simp_tac (srw_ss()) [th]))
-  \\ drule_at (Pat `discharge_these _ _ _ _ _ _ _ _ _ _ _`)
-       stack_removeProofTheory.make_init_semantics
-  \\ disch_then (qspecl_then [`insert 2 () (insert 3 () (insert 4 () LN))`,
-       `data_sp`,`bitmaps`] mp_tac)
-  \\ simp [] \\ strip_tac \\ simp []
-  \\ fs [] \\ rveq \\ fs []
-  \\ rewrite_tac [markerTheory.Abbrev_def] \\ rw []
-  \\ fs[make_init_any_def]
+  \\ qpat_x_assum `(_,_) = (s,opt)`
+       (strip_assume_tac o SIMP_RULE std_ss [pairTheory.PAIR_EQ])
+  \\ `opt = SOME s1m` by (
+    qpat_x_assum `_ = opt` (SUBST1_TAC o SYM)
+    \\ qpat_x_assum `Abbrev (jump <=> _)`
+         (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def])
+    \\ first_assum ACCEPT_TAC)
+  \\ qpat_x_assum `_ = s` (SUBST_ALL_TAC o SYM)
+  \\ rewrite_tac [markerTheory.Abbrev_def] \\ disj2_tac
+  \\ conj_tac >- simp []
+  \\ strip_tac
   \\ first_assum (mp_then (Pos last) mp_tac stack_rawcallProofTheory.compile_semantics)
   \\ disch_then (qspec_then `code` mp_tac)
   \\ impl_tac THEN1 fs [stack_allocProofTheory.make_init_def,good_code_def]
   \\ qmatch_goalsub_abbrev_tac `stackSem$semantics _ _ m1`
-  \\ rename [`(make_init data_conf (fromAList code) coracle s0)`]
-  \\ `m1 = make_init data_conf (fromAList (stack_rawcall$compile code)) coracle s0` by
+  \\ `m1 = make_init data_conf (fromAList (stack_rawcall$compile code)) coracle s1m` by
     simp [Abbr`m1`,stack_allocProofTheory.make_init_def]
   \\ rveq \\ fs []
   \\ metis_tac []
+QED
+
+Theorem full_make_init_semantics:
+   full_make_init aw stack_conf data_conf max_heap sp offset
+    (bitmaps:'a word list) code t save_regs data_sp coracle = (s,opt) ∧
+   good_dimindex(:'a) ∧ arch_width_bits aw = dimindex (:'a) ∧
+   data_conf.malloc_heap = NONE ∧
+   t.code = stack_to_lab$compile aw stack_conf data_conf max_heap sp offset code ∧
+   t.compile_oracle = (λn.
+     let (c,p,b) = coracle n in
+       (c,compile_no_stubs aw stack_conf.reg_names stack_conf.jump offset sp p)) ∧
+   memory_assumption stack_conf.reg_names bitmaps data_sp t ∧
+   max_stack_alloc ≤ max_heap ∧
+   t.link_reg ∉ save_regs ∧ t.ffi_save_regs = save_regs ∧
+   t.pc = start_pc t.code ∧ t.ds.flags = FEMPTY ∧
+   (∀x. x ∈ t.ds.mem_domain ⇒ w2n x MOD (dimindex(:'a) DIV 8) = 0) ∧
+   (∀x. x ∈ t.shared_mem_domain ⇒ w2n x MOD (dimindex(:'a) DIV 8) = 0) ∧
+   good_code sp code ∧
+   (∀n. good_code sp (FST(SND(coracle n)))) ∧
+   10 <= sp ∧
+   EVERY (λr. (find_name stack_conf.reg_names (r+sp-2)) ∈ save_regs) [2;3;4] ∧
+   find_name stack_conf.reg_names 4 = t.len2_reg ∧
+   find_name stack_conf.reg_names 3 = t.ptr2_reg ∧
+   find_name stack_conf.reg_names 2 = t.len_reg ∧
+   find_name stack_conf.reg_names 1 = t.ptr_reg ∧
+   find_name stack_conf.reg_names 0 = t.link_reg ∧
+   BIJ (find_name stack_conf.reg_names) UNIV UNIV
+   ⇒
+   Abbrev (opt <> NONE /\ (semantics (insert 0 () LN) InitGlobals_location s ≠ Fail ⇒
+   semantics asm_instance t = semantics (insert 0 () LN) InitGlobals_location s))
+Proof
+  rpt strip_tac
+  \\ drule full_make_init_semantics_gen
+  \\ fs [markerTheory.Abbrev_def]
 QED
 
 Theorem full_make_init_semantics[allow_rebind] =
   full_make_init_semantics |> REWRITE_RULE [markerTheory.Abbrev_def]
 
 Theorem IMP_init_store_ok:
-   max_heap = 2 * max_heap_limit (dimindex (:'a)) c1 -1 /\
+   max_heap = 2 * max_heap_limit (dimindex (:'a)) c1 -1 /\ c1.malloc_heap = NONE /\
   (fmis,xxx) = full_make_init aw stack_conf c1 max_heap sp offset (bitmaps:'a word list) code s save_regs data_sp coracle
   ==>
     init_store_ok c1
@@ -3023,6 +3161,7 @@ Theorem IMP_init_state_ok:
         (compile_word_to_stack
            ac F kkk progs
            (Nil, bm0))) (word_oracle n)) ∧
+    dc.malloc_heap = NONE /\
     (full_make_init aw scc dc max_heap stk stoff bitmaps p6 lab_st save_regs data_sp stack_oracle = (fmis,SOME xxx))
     ==>
     init_state_ok ac kkk fmis word_oracle
@@ -3064,7 +3203,10 @@ Theorem full_make_init_has_fp_ops[simp]:
       mheap sp offset bitmaps code s save_regs dsp cor
 Proof
   rewrite_tac [full_make_init_def] \\ fs []
-  \\ fs [stack_allocProofTheory.make_init_def]
+  \\ fs [stack_allocProofTheory.make_init_def,
+         data_to_wordTheory.heap_grow_limit_def,
+         data_to_wordTheory.max_heap_limit_def,
+         data_to_wordTheory.shift_length_def]
 QED
 
 (* -- syntactic properties of the generated code -- *)

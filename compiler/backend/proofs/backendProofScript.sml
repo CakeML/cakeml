@@ -4842,6 +4842,9 @@ reverse conj_tac THEN1
      \\ qunabbrev_tac `c4_data_conf` \\ simp []
      \\ simp [word_to_stackProofTheory.make_init_def,DOMSUB_FAPPLY_THM]
      \\ fs [stack_to_labProofTheory.full_make_init_def]
+     \\ qpat_x_assum `c.data_conf.malloc_heap = NONE` (fn th =>
+          RULE_ASSUM_TAC (REWRITE_RULE [th,optionTheory.option_case_def])
+          \\ assume_tac th)
      \\ Cases_on `r` \\ fs []
      \\ fs [stack_removeProofTheory.make_init_opt_def,CaseEq"option",pair_case_eq]
      \\ qpat_x_assum `_ = x'` assume_tac \\ var_eq_tac
