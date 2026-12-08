@@ -1230,7 +1230,7 @@ Definition mwi_and_def:
   if ¬(s ∨ t) then
     (F, mw_fix (mw_and_flip xs ys))
   else if s ∧ ~t then
-    (F, mw_fix (if LENGTH xs < LENGTH ys
+    (F, mw_fix (if LENGTH xs ≤ LENGTH ys
                 then mw_and_keep (mw_bits_of_int xs) ys
                 else mw_and ys (mw_bits_of_int xs)))
   else if ~s ∧ t then
@@ -1332,7 +1332,7 @@ Theorem mw2n_mw_and_keep_not:
   ∀l xs ys zs.
     bits_bitwise $/\ (MAP $¬ xs,T) (ys,F) = (zs,F) ∧
     LENGTH (b2mw xs : 'a word list) ≤ l ∧
-    l < LENGTH (b2mw ys : 'a word list) ⇒
+    l ≤ LENGTH (b2mw ys : 'a word list) ⇒
     mw2n (mw_and_keep (MAP $¬ (b2mw' l xs)) (b2mw ys : 'a word list)) =
     num_of_bits zs
 Proof
