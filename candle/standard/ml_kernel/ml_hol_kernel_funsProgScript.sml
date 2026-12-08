@@ -226,15 +226,26 @@ QED
 val _ = raconv_ind |> update_precondition;
 
 
+Theorem alphavars_refl[local]:
+  ∀env v. (∀x y. MEM (x,y) env ⇒ x = y) ⇒ alphavars env v v
+Proof
+  Induct >> simp [alphavars_def, FORALL_PROD]
+QED
+
 Theorem raconv_side[local]:
   ∀t1 env t2. term_ok_syn t2 ⇒ raconv_side env t1 t2
 Proof
   Induct
   >> once_rewrite_tac [theorem "raconv_side_def"]
-  >> rpt (gen_tac ORELSE disch_then assume_tac)
-  >> qmatch_goalsub_abbrev_tac ‘PMATCH _ rows’ >> simp []
-  >> rpt strip_tac
-  >> cheat
+  >> rpt gen_tac >> strip_tac
+  >> Cases_on ‘t2’
+  (* srw_ss is slow on the PMATCH, so evaluate it with std_ss *)
+  >> full_simp_tac std_ss
+       [term_ok_syn_def, holSyntaxTheory.term_distinct, PMATCH_EVAL,
+        PMATCH_ROW_COND_def, TRUE_def, FALSE_def, EXISTS_PROD]
+  >> rw []
+  >> rpt (SELECT_ELIM_TAC >> simp [EXISTS_PROD, FORALL_PROD] >> rw [])
+  >> gvs [Once raconv_def, ptr_eq_def, EVERY_MEM, FORALL_PROD, alphavars_refl]
 QED
 val _ = raconv_side |> update_precondition;
 
@@ -424,12 +435,25 @@ Proof
 QED
 val _ = orda_ind |> update_precondition;
 
+Theorem ordav_refl[local]:
+  ∀env v. (∀x y. MEM (x,y) env ⇒ x = y) ⇒ ordav env v v = EQUAL
+Proof
+  Induct >> simp [holSyntaxTheory.ordav_def, FORALL_PROD, DISJ_IMP_THM]
+QED
+
+Theorem orda_refl[local]:
+  ∀env t. (∀x y. MEM (x,y) env ⇒ x = y) ⇒ orda env t t = EQUAL
+Proof
+  rw [Once orda_def, ptr_eq_def, EVERY_MEM, FORALL_PROD]
+QED
+
 Theorem orda_side[local]:
   ∀t1 env t2. orda_side env t1 t2
 Proof
   Induct
   >> once_rewrite_tac [theorem "orda_side_def"]
-  >> cheat
+  >> rw []
+  >> gvs [EVERY_MEM, FORALL_PROD, DISJ_IMP_THM, ordav_refl, orda_refl]
 QED
 val _ = orda_side |> update_precondition;
 
