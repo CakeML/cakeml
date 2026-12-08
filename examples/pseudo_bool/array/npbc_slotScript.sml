@@ -4,7 +4,7 @@
 *)
 Theory npbc_slot
 Ancestors
-  npbc npbc_check mlvector mlint ccnf_dm
+  npbc npbc_check mlvector mlint ccnf_dm pb_misc
 Libs
   preamble
 
