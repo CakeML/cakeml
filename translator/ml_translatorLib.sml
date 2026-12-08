@@ -3434,7 +3434,7 @@ fun starts_with_ptr_eq tm =
 fun discharge_ptr_eq_side th = let
   val th = CONV_RULE ((RATOR_CONV o RAND_CONV) (REWRITE_CONV [ptr_eq_def])) th
   val side = th |> concl |> dest_imp |> fst
-  in MP th (EQT_ELIM (SIMP_CONV (srw_ss()) [] side))
+  in MP th (EQT_ELIM (QCONV (SIMP_CONV (srw_ss()) []) side))
      handle HOL_ERR _ =>
        th |> CONV_RULE ((RATOR_CONV o RAND_CONV)
                (REWR_CONV (GSYM (SPEC_ALL PRECONDITION_def))))

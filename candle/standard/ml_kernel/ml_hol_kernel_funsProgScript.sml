@@ -13,10 +13,29 @@ Ancestors
   holAxiomsSyntax (* for setting up the context *)
   runtime_check (* Adds runtime type checks *)
   holKernelPmatch[qualified]
+  holKernelProof[qualified]
 Libs
   preamble ml_translatorLib ml_progLib cfTacticsLib Satisfy
   basisFunctionsLib ml_monadStoreLib ml_monad_translatorLib
   runtime_checkLib (* Adds runtime type checks *)
+
+(* TODO Move? *)
+(* Syntactic well-formedness of a term. *)
+Definition term_ok_syn_def:
+  (term_ok_syn (Comb tm1 tm2) ⇔
+     term_ok_syn tm1 ∧
+     term_ok_syn tm2 ∧
+     welltyped (Comb tm1 tm2)) ∧
+  (term_ok_syn (Abs v tm) ⇔
+     ∃x ty. v = Var x ty ∧ term_ok_syn tm) ∧
+  (term_ok_syn _ ⇔ T)
+End
+
+(* Syntactic well-formedness of a sequent. *)
+Definition sequent_ok_syn_def:
+  (sequent_ok_syn (Sequent tms tm) ⇔
+     EVERY term_ok_syn tms ∧ term_ok_syn tm)
+End
 
 val _ = temp_delsimps ["NORMEQ_CONV"]
 
@@ -190,7 +209,34 @@ val res = translate (check [‘i’,‘ty’] call_type_subst_def);
 val _ = ml_prog_update open_local_block;
 
 val res = translate alphavars_def;
-val res = translate holKernelPmatchTheory.raconv_def;
+
+val res = translate_no_ind holKernelPmatchTheory.raconv_def;
+Theorem raconv_ind[local]:
+  raconv_ind
+Proof
+  rewrite_tac [definition "raconv_ind_def"]
+  >> rpt gen_tac >> strip_tac
+  >> suff ‘∀t1 env t2. P env t1 t2’
+  >- (pop_assum kall_tac >> simp [])
+  >> Induct
+  >> rpt gen_tac
+  >> first_x_assum match_mp_tac
+  >> rpt strip_tac >> gvs []
+QED
+val _ = raconv_ind |> update_precondition;
+
+
+Theorem raconv_side[local]:
+  ∀t1 env t2. term_ok_syn t2 ⇒ raconv_side env t1 t2
+Proof
+  Induct
+  >> once_rewrite_tac [theorem "raconv_side_def"]
+  >> rpt (gen_tac ORELSE disch_then assume_tac)
+  >> qmatch_goalsub_abbrev_tac ‘PMATCH _ rows’ >> simp []
+  >> rpt strip_tac
+  >> cheat
+QED
+val _ = raconv_side |> update_precondition;
 
 val res = translate (check [‘tm1’,‘tm2’] aconv_def);
 
@@ -346,7 +392,7 @@ Definition term_compare_def:
 End
 
 Theorem term_cmp_thm[local]:
-  term_cmp = term_compare
+ term_cmp = term_compare
 Proof
   fs [FUN_EQ_THM]
   \\ HO_MATCH_MP_TAC (fetch "-" "term_compare_ind")
@@ -365,9 +411,31 @@ val res = translate (term_compare_def |> RW [GSYM term_cmp_thm]);
 val res = translate (check [‘ty’] holKernelPmatchTheory.codomain_def);
 val res = translate holSyntaxTheory.typeof_def;
 val res = translate holSyntaxTheory.ordav_def;
-val res = translate holSyntaxTheory.orda_def;
-val res = translate holSyntaxTheory.term_remove_def;
-val res = translate holSyntaxTheory.term_union_def;
+
+val res = translate_no_ind holKernelTheory.orda_def;
+Theorem orda_ind[local]:
+  orda_ind
+Proof
+  once_rewrite_tac [definition "orda_ind_def"]
+  >> rpt gen_tac >> strip_tac
+  >> suff ‘∀t1 env t2. P env t1 t2’
+  >- simp []
+  >> Induct >> rw []
+QED
+val _ = orda_ind |> update_precondition;
+
+Theorem orda_side[local]:
+  ∀t1 env t2. orda_side env t1 t2
+Proof
+  Induct
+  >> once_rewrite_tac [theorem "orda_side_def"]
+  >> cheat
+QED
+val _ = orda_side |> update_precondition;
+
+val res = translate holKernelTheory.term_remove_def;
+
+val res = translate holKernelTheory.term_union_def;
 
 val def = try_def |> m_translate;
 val def = holKernelTheory.assoc_def  (* rec *) |> m_translate;
@@ -406,6 +474,21 @@ val _ = (next_ml_names := ["type_of"]);
 
 val def = can_def |> m_translate;
 val def = term_image_def |> m_translate;
+
+Theorem term_image_side[local]:
+  ∀z x y. hypset_ok z ⇒ term_image_side x y z
+Proof
+  Induct
+  >> once_rewrite_tac [theorem "term_image_side_def"]
+  >> rw []
+  >- (fs [holSyntaxExtraTheory.hypset_ok_cons])
+  >> simp [
+      holKernelProofTheory.term_union_eq_TERM_UNION,
+      holKernelProofTheory.TERM_UNION_sing_cons
+    ]
+QED
+val _ = term_image_side |> update_precondition;
+
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -474,6 +557,16 @@ val def = call_new_type_def |> check [‘n’] |> m_translate
 
 val _ = next_ml_names := ["EQ_MP", "ASSUME"];
 val def = holKernelPmatchTheory.EQ_MP_def |> m_translate
+Theorem eq_mp_side[local]:
+  sequent_ok_syn y ⇒ eq_mp_side st x y
+Proof
+  rw [definition "eq_mp_side_def", definition "aconv_side_def"]
+  >> fs [sequent_ok_syn_def]
+  >> match_mp_tac raconv_side
+  >> simp []
+QED
+val _ = eq_mp_side |> update_precondition
+
 val def = ASSUME_def |> check [‘tm’] |> m_translate
 
 val def = new_axiom_def |> check [‘tm’] |> m_translate

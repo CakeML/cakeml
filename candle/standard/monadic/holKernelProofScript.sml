@@ -2223,7 +2223,7 @@ Proof
   simp[]
 QED
 
-Theorem TERM_UNION_sing_cons[local]:
+Theorem TERM_UNION_sing_cons:
   hypset_ok (h::t) ⇒ TERM_UNION [h] t = h::t
 Proof
   rw [hypset_ok_cons]
