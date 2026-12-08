@@ -32,6 +32,8 @@ A new first pass `source_eval_init` implements the new one- and two-argument `Ev
 
 The REPL's only target-specific step is now installing the compiler in `Eval` and the rest of its proof is shared between targets (#1604).
 
+In REPL mode, the data buffer is now allocated in `basis_ffi.c` which enables the REPL to run on ARM and Mac machines (#1620).
+
 ## Pancake
 
 An `else` may now be followed directly by another `if` (#1607). An `else if` chain parses to the nested conditionals it abbreviates.
