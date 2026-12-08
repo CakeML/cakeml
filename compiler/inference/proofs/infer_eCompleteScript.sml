@@ -8,6 +8,8 @@ Ancestors
 Libs
   preamble
 
+val _ = augment_srw_ss [rewrites [mlstring_namespacePropsTheory.ns_copy_simps]];
+
 (*Useful lemmas about pure add constraints, some of these imply the others*)
 Theorem pure_add_constraints_success:
  !s constraints s'.
@@ -1327,6 +1329,8 @@ Theorem infer_p_complete:
   tenv_ctor_ok tenv.c ∧
   ienv.inf_c = tenv.c ∧
   ienv.inf_t = tenv.t ∧
+  ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+  ienv.mt = ns_copy ienv.inf_t ∧
   tenv_abbrev_ok tenv.t ∧
   t_wfs st.subst ∧
   sub_completion tvs st.next_uvar st.subst constraints s ∧
@@ -1348,6 +1352,8 @@ Theorem infer_p_complete:
   tenv_ctor_ok tenv.c ∧
   ienv.inf_c = tenv.c ∧
   ienv.inf_t = tenv.t ∧
+  ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+  ienv.mt = ns_copy ienv.inf_t ∧
   tenv_abbrev_ok tenv.t ∧
   t_wfs st.subst ∧
   sub_completion tvs st.next_uvar st.subst constraints s ∧
@@ -1647,6 +1653,8 @@ Theorem infer_shape_complete:
       tenv_ctor_ok tenv.c ∧
       ienv.inf_c = tenv.c ∧
       ienv.inf_t = tenv.t ∧
+      ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+      ienv.mt = ns_copy ienv.inf_t ∧
       tenv_abbrev_ok tenv.t ∧
       t_wfs st.subst ∧
       sub_completion tvs st.next_uvar st.subst constraints s ∧
@@ -1668,6 +1676,8 @@ Theorem infer_shape_complete:
       tenv_ctor_ok tenv.c ∧
       ienv.inf_c = tenv.c ∧
       ienv.inf_t = tenv.t ∧
+      ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+      ienv.mt = ns_copy ienv.inf_t ∧
       tenv_abbrev_ok tenv.t ∧
       t_wfs st.subst ∧
       sub_completion tvs st.next_uvar st.subst constraints s ∧
@@ -1978,7 +1988,7 @@ Proof
   Q.ABBREV_TAC `nst = <|next_uvar:=st''.next_uvar;subst:=s2';next_id:=st''.next_id|>`>>
   qexists_tac `nst`>>fs[]>>
   qpat_abbrev_tac `ntenv = nsAppend A B`>>
-  first_x_assum(qspecl_then [`l`, `si`,`ienv with inf_v := ntenv`,`nst`,`constraints''`] mp_tac)>>
+  first_x_assum(qspecl_then [`l`, `si`,`ienv with <|inf_v := ntenv; mv := ns_copy ntenv|>`,`nst`,`constraints''`] mp_tac)>>
   impl_keep_tac
   >-
     (fs[Abbr`nst`]>>rw[]
@@ -2249,6 +2259,8 @@ Proof
     >> `?inferred_open. open_ienv path ienv = SOME inferred_open`
       by (
         fs [env_rel_complete_def]
+        >> `ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+            ienv.mt = ns_copy ienv.inf_t` by fs [ienv_ok_def]
         >> imp_res_tac open_envs_none
         >> Cases_on `open_ienv path ienv`
         >> fs []
@@ -2432,7 +2444,9 @@ Proof
        imp_res_tac convert_bi_remove>>
        pop_assum (Q.SPEC_THEN `num_tvs tenvE` mp_tac)>>
        impl_keep_tac>-
-         (imp_res_tac infer_e_check_t>>
+         (qpat_x_assum `infer_es _ _ _ _ = _`
+            (mp_then Any mp_tac (List.nth (CONJUNCTS infer_e_check_t, 1))) >>
+         simp [] >> strip_tac >>
          fs[EVERY_EL]>>
          first_x_assum(qspec_then `n` mp_tac)>>impl_tac>-metis_tac[]>>
          assume_tac (GEN_ALL check_t_less)>>
@@ -2508,7 +2522,9 @@ Proof
      simp[SimpRHS,Once t_walkstar_eqn,t_walk_eqn,convert_t_def,MAP_MAP_o]>>
      fs[MAP_EQ_f])
   >- (* Var *)
-    (fs[env_rel_complete_def]>>pop_assum drule>>rw[]>>
+    (`ienv.mv = ns_copy ienv.inf_v` by fs [ienv_ok_def] >>
+    pop_assum SUBST_ALL_TAC >>
+    fs[env_rel_complete_def]>>pop_assum drule>>rw[]>>
     `t_wfs s` by metis_tac[sub_completion_wfs]>>
     drule tscheme_approx_thm>>
     disch_then drule>>
@@ -2795,7 +2811,7 @@ Proof
       fs[sub_completion_def,env_rel_complete_def,ienv_ok_def]>>
       qabbrev_tac `ntenv = nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) new_bindings)) ienv.inf_v`>>
       first_x_assum(qspecl_then
-        [`loc`, `s''`,`ienv with inf_v := ntenv`,`st''`,`constraints''`] mp_tac)>>
+        [`loc`, `s''`,`ienv with <|inf_v := ntenv; mv := ns_copy ntenv|>`,`st''`,`constraints''`] mp_tac)>>
       impl_keep_tac>-
         (fs[Abbr`ntenv`]>>CONJ_TAC
         >-
@@ -2901,7 +2917,7 @@ Proof
   >- (*Let*)
     (last_x_assum(qspecl_then [`loc`, `s`,`ienv`,`st`,`constraints`] assume_tac)>>
     rfs[]>>
-    Cases_on `n`>>fs[nsOptBind_def]
+    Cases_on `n`>>fs[nsOptBind_def, mlstring_namespaceTheory.msOptBind_def]
     >-
       (first_x_assum(qspecl_then [`loc`, `s'`,`ienv`,`st'`,`constraints'`] mp_tac)>>
       rfs[ienv_ok_def,opt_bind_name_def]>>
@@ -2966,7 +2982,8 @@ Proof
       fs[MAP_EQ_f,FORALL_PROD]>>
     fs[bind_var_list_def]>>
     qpat_abbrev_tac `new_tenv = nsAppend A ienv.inf_v`>>
-    `env_rel_mods (ienv with inf_v := new_tenv) tenv` by (
+    qpat_abbrev_tac `new_mv = msBindList A ienv.mv`>>
+    `env_rel_mods (ienv with <|inf_v := new_tenv; mv := new_mv|>) tenv` by (
       simp [Abbr`new_tenv`]
       >> fs [env_rel_complete_def]) >>
     fs[sub_completion_def] >>
@@ -2995,14 +3012,14 @@ Proof
     >>
     LET_ELIM_TAC>>
     qpat_abbrev_tac `st' = st with next_uvar:=A`>>
-    last_x_assum(qspecl_then [`loc`, `s'`,`ienv with inf_v :=new_tenv`,`st'`
+    last_x_assum(qspecl_then [`loc`, `s'`,`ienv with <|inf_v := new_tenv; mv := new_mv|>`,`st'`
                              ,`constraints++new_constraints`] mp_tac)>>
     impl_keep_tac>-
       (fs[Abbr`st'`,num_tvs_bind_var_list]>>
       `LENGTH env = LENGTH funs` by metis_tac[LENGTH_MAP]>>
       rw[Abbr`fun_tys`]
       >-
-        (fs[ienv_ok_def,ienv_val_ok_def,Abbr`new_tenv`]>>
+        (fs[ienv_ok_def,ienv_val_ok_def,Abbr`new_tenv`,Abbr`new_mv`]>>
         match_mp_tac nsAll_nsAppend>>reverse (rw[])
         >-
           (fs[nsAll_def,FORALL_PROD]>>
@@ -3123,7 +3140,7 @@ Proof
     CONV_TAC (RESORT_EXISTS_CONV List.rev)>>
     qabbrev_tac`nst = <|next_uvar:=st''.next_uvar;subst:=s2''';next_id:=st''.next_id|>`>>
     qexists_tac`nst`>>
-    first_x_assum(qspecl_then [`loc`, `si`,`ienv with inf_v := new_tenv`
+    first_x_assum(qspecl_then [`loc`, `si`,`ienv with <|inf_v := new_tenv; mv := ns_copy new_tenv|>`
                               ,`nst`,`constraints''`] mp_tac)>>
     impl_tac>-
       (imp_res_tac infer_e_next_uvar_mono>>
@@ -3150,7 +3167,8 @@ Proof
   >- (* Tannot *)
     (
     `ienv.inf_t = tenv.t` by fs [env_rel_complete_def] >>
-    simp [type_name_check_subst_comp_thm] >>
+    `ienv.mt = ns_copy ienv.inf_t` by fs [ienv_ok_def] >>
+    pop_assum (fn th => simp [th, type_name_check_subst_comp_thm]) >>
     first_x_assum(qspecl_then [`loc`, `s`,`ienv`,`st`,`constraints`] assume_tac)>>
     rfs[]>>
     qmatch_goalsub_abbrev_tac`pure_add_constraints _ ls _`>>
@@ -3164,7 +3182,7 @@ Proof
         metis_tac[sub_completion_wfs]
       >>
       fs[sub_completion_def,ienv_ok_def,env_rel_complete_def]>>
-      imp_res_tac infer_e_check_t>>
+      drule (CONJUNCT1 infer_e_check_t) >> simp [] >> strip_tac >>
       imp_res_tac(CONJUNCT1 check_t_less)>>
       rfs[]>>
       imp_res_tac check_t_to_check_freevars>>

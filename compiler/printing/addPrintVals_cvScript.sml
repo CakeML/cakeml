@@ -7,6 +7,9 @@ Ancestors
 Libs
   cv_transLib
 
+(* keep the ms operations in the translated equations *)
+val _ = temp_delsimps ["msLookup_nsLookup"];
+
 val res = cv_auto_trans nsContents_def;
 val res = cv_auto_trans empty_type_names_def;
 val res = cv_auto_trans add_type_name_def;

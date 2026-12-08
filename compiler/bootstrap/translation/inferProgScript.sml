@@ -443,9 +443,9 @@ val def = infer_def ``constrain_op``
 
 val r = translate def
 
-Theorem MAP_type_name_subst[local]:
-    MAP (type_name_subst tenvT) ts =
-    MAP (\x. type_name_subst tenvT x) ts
+Theorem MAP_type_name_subst_ms[local]:
+    MAP (type_name_subst_ms tenvT) ts =
+    MAP (\x. type_name_subst_ms tenvT x) ts
 Proof
   CONV_TAC (DEPTH_CONV ETA_CONV) \\ simp []
 QED
@@ -456,8 +456,8 @@ Proof
   AP_TERM_TAC \\ fs [FUN_EQ_THM,FORALL_PROD]
 QED
 
-val _ = translate (typeSystemTheory.build_ctor_tenv_def
-         |> REWRITE_RULE [MAP_type_name_subst]
+val _ = translate (build_ctor_tenv_ms_def
+         |> REWRITE_RULE [MAP_type_name_subst_ms]
                     |> SIMP_RULE std_ss [lemma]);
 
 Theorem EVERY_INTRO[local]:
@@ -617,7 +617,51 @@ Proof
          imp_res_tac unifyTheory.t_unify_wfs >> fs [])
 QED
 
-val _ = translate (infer_def ``infer_d``)
+(* the joint induction of infer_d and infer_ds_acc, for the translator *)
+Theorem infer_d_trans_ind:
+  ∀P0 P1.
+    (∀ienv locs p e st. P0 ienv (Dlet locs p e) st) ∧
+    (∀ienv locs funs st. P0 ienv (Dletrec locs funs) st) ∧
+    (∀ienv locs tdefs st. P0 ienv (Dtype locs tdefs) st) ∧
+    (∀ienv locs tvs tn t st. P0 ienv (Dtabbrev locs tvs tn t) st) ∧
+    (∀ienv locs cn ts st. P0 ienv (Dexn locs cn ts) st) ∧
+    (∀ienv locs path st. P0 ienv (Dopen locs path) st) ∧
+    (∀ienv n st. P0 ienv (Denv n) st) ∧
+    (∀ienv mn ds st. (∀acc st'. P1 ienv acc ds st') ⇒ P0 ienv (Dmod mn ds) st) ∧
+    (∀ienv lds ds st.
+       (∀ienv' acc st'. P1 (extend_dec_ienv ienv' ienv) acc ds st') ∧
+       (∀acc st'. P1 ienv acc lds st') ⇒
+       P0 ienv (Dlocal lds ds) st) ∧
+    (∀ienv acc st. P1 ienv acc [] st) ∧
+    (∀ienv acc d ds st.
+       (∀ienv' acc' st'. P1 (extend_dec_ienv ienv' ienv) acc' ds st') ∧
+       (∀st'. P0 ienv d st') ⇒
+       P1 ienv acc (d::ds) st) ⇒
+    (∀ienv d st. P0 ienv d st) ∧ (∀ienv acc ds st. P1 ienv acc ds st)
+Proof
+  rpt gen_tac \\ strip_tac
+  \\ qspecl_then [‘λienv d. ∀st. P0 ienv d st’,
+                  ‘λienv ds. ∀acc st. P1 ienv acc ds st’] mp_tac infer_d_ind
+  \\ impl_tac >- (rw [] \\ metis_tac [])
+  \\ rw []
+QED
+
+(* ns_copy with a variable argument, for the translator *)
+Theorem ns_copy_eq[local] =
+  CONJ (DefnBase.one_line_ify NONE
+          (CONJUNCT1 mlstring_namespaceTheory.ns_copy_def))
+       (CONJUNCT2 mlstring_namespaceTheory.ns_copy_def);
+
+val _ = translate ns_copy_eq;
+
+val infer_d_acc_eqs = let
+  fun head th = th |> SPEC_ALL |> concl |> lhs |> strip_comb |> fst
+  val d_eqs = infer_def ``infer_d`` |> CONJUNCTS
+              |> filter (fn th => same_const (head th) ``infer_d``)
+  val acc_eqs = infer_def ``infer_ds_acc`` |> CONJUNCTS
+  in LIST_CONJ (d_eqs @ acc_eqs) |> REWRITE_RULE [infer_ds_eq_infer_ds_acc] end
+
+val _ = translate infer_d_acc_eqs
 val _ = print "Translated infer_d\n";
 
 val infer_d_side_def = fetch "-" "infer_d_side_def";
@@ -648,9 +692,9 @@ val infer_p_wfs_dest = infer_p_wfs |> BODY_CONJUNCTS
 val unify_t_wfs_dest = unifyTheory.t_unify_wfs
     |> CONV_RULE (ONCE_DEPTH_CONV (REWR_CONV CONJ_COMM))
 
-Theorem infer_d_side_thm:
+Theorem infer_d_acc_side_thm[local]:
    (!d ienv s. t_wfs s.subst ==> infer_d_side ienv d s) /\
-   (!ds ienv s. t_wfs s.subst ==> infer_ds_side ienv ds s)
+   (!ds ienv acc s. t_wfs s.subst ==> infer_ds_acc_side ienv acc ds s)
 Proof
   ho_match_mp_tac (fetch "-" "gen_d_ind_ind")
   \\ rpt conj_tac \\ rpt gen_tac \\ strip_tac >>
@@ -663,7 +707,19 @@ Proof
   EVERY (map (TRY o drule) (infer_p_wfs_dest @ BODY_CONJUNCTS infer_e_wfs
     @ BODY_CONJUNCTS infer_d_wfs
     @ [unify_t_wfs_dest, pure_add_constraints_wfs])) >>
-  fs []
+  fs [] >>
+  first_x_assum irule >>
+  gvs [infer_ds_acc_thm, st_ex_bind_def, st_ex_return_def, AllCaseEqs()] >>
+  imp_res_tac infer_d_wfs
+QED
+
+val _ = translate (infer_ds_eq_infer_ds_acc |> RW1 [FUN_EQ_THM]);
+
+Theorem infer_d_side_thm:
+   (!d ienv s. t_wfs s.subst ==> infer_d_side ienv d s) /\
+   (!ds ienv s. t_wfs s.subst ==> infer_ds_side ienv ds s)
+Proof
+  rw [fetch "-" "infer_ds_side_def", infer_d_acc_side_thm]
 QED
 
 Theorem MEM_anub[local]:

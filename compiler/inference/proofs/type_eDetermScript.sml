@@ -9,6 +9,8 @@ Ancestors
 Libs
   preamble
 
+val _ = augment_srw_ss [rewrites [mlstring_namespacePropsTheory.ns_copy_simps]];
+
 Theorem sub_completion_empty[local]:
   !m n s s'. sub_completion m n s [] s' ⇔ count n ⊆ FDOM s' ∧ (∀uv. uv ∈ FDOM s' ⇒ check_t m ∅ (t_walkstar s' (Infer_Tuvar uv))) ∧ s = s'
 Proof
@@ -459,8 +461,10 @@ Theorem infer_funs_complete:
   ⇒
   ∃funs_ts st st' constr s.
   infer_funs loc
-    (ienv with inf_v:= nsAppend (alist_to_ns (MAP2 (λ(f,x,e) uvar. (f,0,uvar)) funs (MAP (λn. Infer_Tuvar n)
-       (COUNT_LIST (LENGTH funs))))) ienv.inf_v) funs ((init_infer_state ss) with next_uvar:= (init_infer_state ss).next_uvar + LENGTH funs) =
+    (ienv with <|inf_v:= nsAppend (alist_to_ns (MAP2 (λ(f,x,e) uvar. (f,0,uvar)) funs (MAP (λn. Infer_Tuvar n)
+       (COUNT_LIST (LENGTH funs))))) ienv.inf_v;
+                 mv := msBindList (MAP2 (λ(f,x,e) uvar. (f,0,uvar)) funs (MAP (λn. Infer_Tuvar n)
+       (COUNT_LIST (LENGTH funs)))) ienv.mv|>) funs ((init_infer_state ss) with next_uvar:= (init_infer_state ss).next_uvar + LENGTH funs) =
     (M_success funs_ts,st) ∧
   st.next_uvar = st'.next_uvar ∧
   st.next_id = st'.next_id ∧

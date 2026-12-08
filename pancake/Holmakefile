@@ -4,6 +4,9 @@ all: $(DEFAULT_TARGETS) README.md
 README_SOURCES = $(wildcard *Script.sml) $(wildcard *Lib.sml) $(wildcard *Syntax.sml) NEWS.md
 sinclude $(CAKEMLDIR)/developers/readme.mk
 
+# newsScript.sml reads NEWS.md
+newsTheory.sml: NEWS.md
+
 ifdef POLY
 HOLHEAP = $(CAKEMLDIR)/misc/cakeml-heap
 endif

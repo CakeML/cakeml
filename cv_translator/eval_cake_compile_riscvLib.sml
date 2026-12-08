@@ -26,11 +26,8 @@ in
   val eval_cake_compile_riscv_with_conf =
       eval_cake_compile_with_conf riscv_arch_thms;
 
-  val eval_cake_compile_explore_riscv =
-      eval_cake_compile_explore riscv_arch_thms;
-
-  val eval_cake_compile_explore_riscv_with_conf =
-      eval_cake_compile_explore_with_conf riscv_arch_thms;
+  val eval_cake_explore_riscv =
+      eval_cake_explore riscv_arch_thms;
 
   val eval_cake_compile_riscv_general =
       eval_cake_compile_general riscv_arch_thms;

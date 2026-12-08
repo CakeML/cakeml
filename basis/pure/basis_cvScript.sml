@@ -3,7 +3,7 @@
 *)
 Theory basis_cv[no_sig_docs]
 Ancestors
-  mlsexp cv_std cv_string_fmap
+  mlsexp cv_std cv_string_fmap balanced_map[qualified]
 Libs
   preamble cv_transLib
 
@@ -184,3 +184,101 @@ Proof
   \\ simp [FCARD_DEF, MAP_KEYS_def, pred_setTheory.CARD_IMAGE_INJ,
            mlstringTheory.explode_11]
 QED
+
+(* -- the fast_compare ordering on mlstrings -- *)
+
+Theorem fast_compare_explode[local]:
+  fast_compare s1 s2 =
+    if strlen s1 < strlen s2 then LESS
+    else if strlen s2 < strlen s1 then GREATER
+    else if string_lt (explode s1) (explode s2) then LESS
+    else if s1 = s2 then EQUAL
+    else GREATER
+Proof
+  rw [mlstringTheory.fast_compare_def, mlstringTheory.fast_lt_def,
+      mlstringTheory.fast_le_def, mlstringTheory.mlstring_le_thm,
+      mlstringTheory.mlstring_lt_inv_image]
+  \\ gvs []
+QED
+
+val _ = cv_trans stringTheory.string_lt_def;
+val _ = cv_trans fast_compare_explode;
+
+(* -- balanced_map: operations independent of the key ordering -- *)
+
+val fix = REWRITE_RULE [balanced_mapTheory.ratio_def,
+                        balanced_mapTheory.delta_def,
+                        GREATER_DEF]
+
+val _ = balanced_mapTheory.empty_def |> cv_trans;
+val _ = balanced_mapTheory.size_def |> cv_trans;
+val _ = balanced_mapTheory.balanceR_def |> oneline |> fix |> cv_trans;
+val _ = balanced_mapTheory.balanceL_def |> oneline |> fix |> cv_trans;
+
+(* -- balanced_map at the fast_compare ordering on mlstrings -- *)
+
+Definition lookup_fast_compare_def:
+  lookup_fast_compare = balanced_map$lookup fast_compare
+End
+
+val lookup_fast_compare_eq =
+  balanced_mapTheory.lookup_def |> CONJUNCTS |> map (ISPEC “fast_compare”) |> LIST_CONJ
+    |> REWRITE_RULE [GSYM lookup_fast_compare_def];
+
+val pre = cv_trans_pre "" lookup_fast_compare_eq;
+
+Theorem lookup_fast_compare_pre[cv_pre]:
+  ∀k v. lookup_fast_compare_pre k v
+Proof
+  Induct_on ‘v’ \\ gvs [] \\ simp [Once pre]
+QED
+
+Definition insert_fast_compare_def:
+  insert_fast_compare = balanced_map$insert fast_compare
+End
+
+val insert_fast_compare_eq =
+  balanced_mapTheory.insert_def |> CONJUNCTS |> map (ISPEC “fast_compare”) |> LIST_CONJ
+    |> REWRITE_RULE [GSYM insert_fast_compare_def, balanced_mapTheory.singleton_def];
+
+val pre = insert_fast_compare_eq |> cv_trans_pre "";
+
+Theorem insert_fast_compare_pre[cv_pre]:
+  ∀k v t. insert_fast_compare_pre k v t
+Proof
+  Induct_on ‘t’ \\ simp [Once pre]
+QED
+
+Definition fromList_fast_compare_def:
+  fromList_fast_compare [] = balanced_map$Tip ∧
+  fromList_fast_compare ((k,v)::l) =
+    insert_fast_compare k v (fromList_fast_compare l)
+End
+
+Theorem fromList_fast_compare_thm:
+  ∀l. balanced_map$fromList fast_compare l = fromList_fast_compare l
+Proof
+  Induct \\ gvs [FORALL_PROD, balanced_mapTheory.fromList_def,
+                 fromList_fast_compare_def, insert_fast_compare_def,
+                 balanced_mapTheory.empty_def]
+QED
+
+val _ = cv_trans fromList_fast_compare_def;
+
+Definition foldr_insert_fast_compare_def:
+  foldr_insert_fast_compare balanced_map$Tip acc = acc ∧
+  foldr_insert_fast_compare (balanced_map$Bin s k x l r) acc =
+    foldr_insert_fast_compare l
+      (insert_fast_compare k x (foldr_insert_fast_compare r acc))
+End
+
+Theorem foldr_insert_fast_compare_thm:
+  ∀t acc.
+    balanced_map$foldrWithKey (λk x t. balanced_map$insert fast_compare k x t) acc t =
+    foldr_insert_fast_compare t acc
+Proof
+  Induct \\ simp [balanced_mapTheory.foldrWithKey_def, foldr_insert_fast_compare_def,
+                  insert_fast_compare_def]
+QED
+
+val _ = cv_trans foldr_insert_fast_compare_def;

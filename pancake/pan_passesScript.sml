@@ -336,10 +336,21 @@ Definition pan_fun_to_display_def:
          String (shape_to_str sh)]
 End
 
+(* with a function filter, only the selected functions are kept *)
+Definition filter_pan_funs_def:
+  filter_pan_funs fs [] = [] ∧
+  filter_pan_funs fs (d::ds) =
+    let keep = (case d of
+                | Function fi => NULL fs ∨ any_substring fs fi.name
+                | _ => NULL fs) in
+      if keep then d :: filter_pan_funs fs ds else filter_pan_funs fs ds
+End
+
 Definition pan_to_strs_def:
-  pan_to_strs xs =
+  pan_to_strs fs xs =
     map_to_append
-      (str_tree_to_strs «\n\n» ∘ display_to_str_tree ∘ pan_fun_to_display) xs
+      (str_tree_to_strs «\n\n» ∘ display_to_str_tree ∘ pan_fun_to_display)
+      (filter_pan_funs fs xs)
 End
 
 (* crep *)
@@ -496,10 +507,18 @@ Definition crep_fun_to_display_def:
        crep_prog_to_display body]
 End
 
+Definition filter_crep_funs_def:
+  filter_crep_funs fs [] = [] ∧
+  filter_crep_funs fs ((n,ps,b)::xs) =
+    if NULL fs ∨ any_substring fs n then (n,ps,b) :: filter_crep_funs fs xs
+    else filter_crep_funs fs xs
+End
+
 Definition crep_to_strs_def:
-  crep_to_strs xs =
+  crep_to_strs fs xs =
     map_to_append
-      (str_tree_to_strs «\n\n» ∘ display_to_str_tree ∘ crep_fun_to_display) xs
+      (str_tree_to_strs «\n\n» ∘ display_to_str_tree ∘ crep_fun_to_display)
+      (filter_crep_funs fs xs)
 End
 
 (* loop *)
@@ -650,25 +669,62 @@ Definition loop_fun_to_display_def:
        loop_prog_to_display names body]
 End
 
+Definition filter_loop_funs_def:
+  filter_loop_funs fs names [] = [] ∧
+  filter_loop_funs fs names ((n,ps,b)::xs) =
+    if NULL fs ∨ any_substring fs (lookup_any n names «»)
+    then (n,ps,b) :: filter_loop_funs fs names xs
+    else filter_loop_funs fs names xs
+End
+
 Definition loop_to_strs_def:
-  loop_to_strs names xs =
+  loop_to_strs fs names xs =
     map_to_append
-      (str_tree_to_strs «\n\n» ∘ display_to_str_tree ∘ loop_fun_to_display names) xs
+      (str_tree_to_strs «\n\n» ∘ display_to_str_tree ∘ loop_fun_to_display names)
+      (filter_loop_funs fs names xs)
 End
 
 Definition any_pan_prog_pp_def:
-  any_pan_prog_pp x = case x of
-    | Pan p => pan_to_strs p
-    | Crep p => crep_to_strs p
-    | Loop p ns => loop_to_strs ns p
-    | Cake p => backend_passes$any_prog_pp p
+  any_pan_prog_pp fs x = case x of
+    | Pan p => pan_to_strs fs p
+    | Crep p => crep_to_strs fs p
+    | Loop p ns => loop_to_strs fs ns p
+    | Cake p => backend_passes$any_prog_pp fs p
+End
+
+Definition any_pan_prog_lang_def:
+  any_pan_prog_lang x = case x of
+    | Pan _ => «pan»
+    | Crep _ => «crep»
+    | Loop _ _ => «loop»
+    | Cake p => any_prog_lang p
+End
+
+(* the pancake counterpart of backend_passes$keep_pass *)
+Definition pan_keep_pass_def:
+  pan_keep_pass (tc:tap_config) title x =
+    case x of
+    | Cake p => keep_pass tc title p
+    | _ => (NULL tc.explore_langs ∨
+            MEM (any_pan_prog_lang x) tc.explore_langs) ∧
+           (NULL tc.explore_passes ∨ any_substring tc.explore_passes title)
+End
+
+(* pretty prints the intermediate forms selected by the tap_config *)
+Definition pan_explore_pp_def:
+  pan_explore_pp tc [] = Nil ∧
+  pan_explore_pp tc ((title,p)::ps) =
+    if pan_keep_pass tc title p then
+      Append (List [«# »; title; «\n\n»]) $
+      Append (any_pan_prog_pp tc.explore_funs p) (pan_explore_pp tc ps)
+    else pan_explore_pp tc ps
 End
 
 Definition pan_compile_tap_def:
   pan_compile_tap asm_conf (c:config) p =
     if c.tap_conf.explore_flag then
       let (ps,out) = pan_to_target_all asm_conf c p in
-        (out, FOLDR (pp_with_title any_pan_prog_pp) Nil ps)
+        (out, pan_explore_pp c.tap_conf ps)
     else (compile_prog asm_conf c p, Nil)
 End
 

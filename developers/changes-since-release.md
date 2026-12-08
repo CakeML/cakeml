@@ -33,6 +33,9 @@ A new first pass `source_eval_init` implements the new one- and two-argument `Ev
 The REPL's only target-specific step is now installing the compiler in `Eval` and the rest of its proof is shared between targets (#1604).
 
 In REPL mode, the data buffer is now allocated in `basis_ffi.c` which enables the REPL to run on ARM and Mac machines (#1620).
+The output of `--explore` can now be restricted with `--explore_lang=L`, `--explore_pass=S` and `--explore_fun=S`, which select intermediate forms by language, by pass title substring and by function name substring. Each option can be given several times (#1618).
+
+The source-to-flat pass is a bit more permissive in inlining primitives. More importantly, both source-to-flat and the inferencer now use faster namespace lookups (#1619).
 
 ## Pancake
 
@@ -41,6 +44,8 @@ An `else` may now be followed directly by another `if` (#1607). An `else if` cha
 The Pancake compiler is now a standalone `pancake` executable, replacing `cake --pancake` (#1589). This splits the bootstrap translation into one CakeML path and one Pancake path. They share all translations up to from_wordProg. Command-line parsing helpers are shared between the two compilers.
 
 We distribute native Pancake builds as self-contained archives with assembly (x64, Arm8 and RISC-V), FFI source and a Makefile for building the executable.
+
+The `pancake` executable supports the same `--explore_lang`, `--explore_pass` and `--explore_fun` options, covering the Pancake languages as well.
 
 ## Candle
 
@@ -65,5 +70,7 @@ The translator now accepts `if ptr_eq x1 y1 /\ ptr_eq x2 y2 /\ ... then t1 else 
 The monadic translator has a new opt-in library, `ml_monad_oracleLib`, for pointer equality (`Mptr_eq`) in global-state monads. A logical oracle field in the user's state models the source `PtrEq` oracle (#1603).
 
 CF now supports `PtrEq` (#1603).
+
+The in-logic explorer is now `eval_cake_explore_<arch>`, which takes the explorer filters as a record and replaces `run_as_explorer` and `eval_cake_compile_explore`. A demo is in `cv_translator/explore_demo` (#1618).
 
 ## Miscellaneous

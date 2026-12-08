@@ -5,24 +5,68 @@
 Theory inferProps
 Ancestors
   namespaceProps typeSystem ast semanticPrimitives infer unify
-  infer_t typeSysProps ml_monadBase
+  infer_t typeSysProps ml_monadBase mlstring_namespaceProps
 Libs
   preamble
 
 Theorem ienv_unchanged[simp]:
    (ienv with inf_v := ienv.inf_v) = ienv ∧
    (ienv with inf_c := ienv.inf_c) = ienv ∧
-   (ienv with inf_t := ienv.inf_t) = ienv
+   (ienv with inf_t := ienv.inf_t) = ienv ∧
+   (ienv with mv := ienv.mv) = ienv ∧
+   (ienv with mc := ienv.mc) = ienv ∧
+   (ienv with mt := ienv.mt) = ienv ∧
+   (ienv with <|inf_v := ienv.inf_v; mv := m|>) = (ienv with mv := m)
 Proof
  rw [inf_env_component_equality]
 QED
 
 Theorem extend_dec_ienv_empty:
    !ienv.
-    extend_dec_ienv ienv <| inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty |> = ienv ∧
-    extend_dec_ienv <| inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty |> ienv = ienv
+    extend_dec_ienv ienv <| inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty;
+                            mv := msEmpty; mc := msEmpty; mt := msEmpty |> = ienv ∧
+    extend_dec_ienv <| inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty;
+                       mv := msEmpty; mc := msEmpty; mt := msEmpty |> ienv = ienv
 Proof
-  rw [extend_dec_ienv_def, inf_env_component_equality]
+  rw [extend_dec_ienv_def, inf_env_component_equality, msAppendL_units]
+QED
+
+val _ = augment_srw_ss [rewrites [ns_copy_simps]];
+
+(* the copies in an inference environment are those of its namespaces *)
+Definition ienv_copies_ok_def[simp]:
+  ienv_copies_ok ienv ⇔
+    ienv.mv = ns_copy ienv.inf_v ∧
+    ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t
+End
+
+Theorem ienv_copies_ok_eq:
+  ienv_copies_ok a ∧ ienv_copies_ok b ∧
+  a.inf_v = b.inf_v ∧ a.inf_c = b.inf_c ∧ a.inf_t = b.inf_t ⇒ a = b
+Proof
+  rw [ienv_copies_ok_def, inf_env_component_equality]
+QED
+
+Theorem ienv_copies_ok_extend_dec_ienv:
+  e1.mv = ns_copy e1.inf_v ∧ e1.mc = ns_copy e1.inf_c ∧ e1.mt = ns_copy e1.inf_t ∧
+  e2.mv = ns_copy e2.inf_v ∧ e2.mc = ns_copy e2.inf_c ∧ e2.mt = ns_copy e2.inf_t ⇒
+  ienv_copies_ok (extend_dec_ienv e1 e2)
+Proof
+  rw [extend_dec_ienv_def]
+QED
+
+Theorem open_ienv_copies:
+  ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+  ienv.mt = ns_copy ienv.inf_t ⇒
+  (open_ienv path ienv = SOME opened ⇔
+     nsOpen path ienv.inf_v = SOME opened.inf_v ∧
+     nsOpen path ienv.inf_c = SOME opened.inf_c ∧
+     nsOpen path ienv.inf_t = SOME opened.inf_t ∧
+     ienv_copies_ok opened)
+Proof
+  rw [open_ienv_def, msOpen_ns_copy, AllCaseEqs()]
+  \\ eq_tac \\ rw [] \\ gvs [inf_env_component_equality]
 QED
 
 (* ---------- Facts about deBruijn increment ---------- *)
@@ -457,7 +501,7 @@ Theorem lookup_st_ex_success[local]:
   !loc x err l st v st'.
   (lookup_st_ex loc err x l st = (M_success v, st'))
   =
-  ((nsLookup l x = SOME v) ∧ (st = st'))
+  ((msLookup l x = SOME v) ∧ (st = st'))
 Proof
   rw [lookup_st_ex_def, failwith_def, st_ex_return_success]
  >> every_case_tac
@@ -551,17 +595,77 @@ Proof
   metis_tac []
 QED
 
+Theorem type_name_subst_ms_to_ns_ns_copy[simp]:
+  type_name_subst (ms_to_ns (ns_copy tenvT)) = type_name_subst tenvT
+Proof
+  simp [FUN_EQ_THM] \\ qid_spec_tac ‘tenvT’
+  \\ ho_match_mp_tac type_name_subst_ind
+  \\ rw [type_name_subst_def, MAP_EQ_f]
+  \\ ‘MAP (type_name_subst (ms_to_ns (ns_copy tenvT))) ts =
+      MAP (type_name_subst tenvT) ts’ by simp [MAP_EQ_f]
+  \\ simp []
+QED
+
+Theorem check_type_names_ms_to_ns_ns_copy[simp]:
+  check_type_names (ms_to_ns (ns_copy tenvT)) = check_type_names tenvT
+Proof
+  simp [FUN_EQ_THM] \\ qid_spec_tac ‘tenvT’
+  \\ ho_match_mp_tac check_type_names_ind
+  \\ rw [check_type_names_def, EVERY_MEM]
+QED
+
+Theorem tenv_ok_ms_to_ns_ns_copy[simp]:
+  (tenv_abbrev_ok (ms_to_ns (ns_copy tenvT)) ⇔ tenv_abbrev_ok tenvT) ∧
+  (tenv_ctor_ok (ms_to_ns (ns_copy tenvC)) ⇔ tenv_ctor_ok tenvC)
+Proof
+  simp [typeSoundInvariantsTheory.tenv_abbrev_ok_def,
+        typeSoundInvariantsTheory.tenv_ctor_ok_def]
+QED
+
+Theorem check_ctor_tenv_ms_to_ns_ns_copy[simp]:
+  ∀tenvT tds. check_ctor_tenv (ms_to_ns (ns_copy tenvT)) tds ⇔ check_ctor_tenv tenvT tds
+Proof
+  ho_match_mp_tac check_ctor_tenv_ind
+  \\ rw [check_ctor_tenv_def]
+QED
+
+Theorem build_ctor_tenv_ms_to_ns_ns_copy[simp]:
+  ∀tenvT tds ids.
+    build_ctor_tenv (ms_to_ns (ns_copy tenvT)) tds ids = build_ctor_tenv tenvT tds ids
+Proof
+  ho_match_mp_tac build_ctor_tenv_ind
+  \\ rw [build_ctor_tenv_def]
+QED
+
+Theorem type_name_subst_ms_thm[simp]:
+  type_name_subst_ms mt = type_name_subst (ms_to_ns mt)
+Proof
+  simp [FUN_EQ_THM] \\ qid_spec_tac ‘mt’
+  \\ ho_match_mp_tac type_name_subst_ms_ind
+  \\ rw [type_name_subst_ms_def, type_name_subst_def, MAP_EQ_f]
+  \\ ‘MAP (type_name_subst_ms mt) ts = MAP (type_name_subst (ms_to_ns mt)) ts’
+    by simp [MAP_EQ_f]
+  \\ simp []
+QED
+
+Theorem build_ctor_tenv_ms_thm[simp]:
+  ∀mt tds ids. build_ctor_tenv_ms mt tds ids = build_ctor_tenv (ms_to_ns mt) tds ids
+Proof
+  ho_match_mp_tac build_ctor_tenv_ms_ind
+  \\ rw [build_ctor_tenv_ms_def, build_ctor_tenv_def, type_name_subst_ms_thm]
+QED
+
 Theorem type_name_check_subst_success:
    (!l f tenvT tvs t r (s:'a) s'.
     type_name_check_subst l f tenvT tvs t s = (M_success r, s')
     ⇔
-    s = s' ∧ r = type_name_subst tenvT t ∧
-    check_freevars_ast tvs t ∧ check_type_names tenvT t) ∧
+    s = s' ∧ r = type_name_subst (ms_to_ns tenvT) t ∧
+    check_freevars_ast tvs t ∧ check_type_names (ms_to_ns tenvT) t) ∧
    (!l f tenvT tvs ts r (s:'a) s'.
     type_name_check_subst_list l f tenvT tvs ts s = (M_success r, s')
     ⇔
-    s = s' ∧ r = MAP (type_name_subst tenvT) ts ∧
-    EVERY (check_freevars_ast tvs) ts ∧ EVERY (check_type_names tenvT) ts)
+    s = s' ∧ r = MAP (type_name_subst (ms_to_ns tenvT)) ts ∧
+    EVERY (check_freevars_ast tvs) ts ∧ EVERY (check_type_names (ms_to_ns tenvT)) ts)
 Proof
  ho_match_mp_tac type_name_check_subst_ind >>
  rw [type_name_check_subst_def, st_ex_bind_def, st_ex_ignore_bind_def,
@@ -579,7 +683,7 @@ Proof
  >- (
    Cases_on ‘type_name_check_subst_list l f tenvT tvs ts s’ >> Cases_on ‘q’ >>
    gvs [SF ETA_ss] (* HOL#2098 *) >>
-   Cases_on ‘nsLookup tenvT tc’ >> gvs [lookup_st_ex_def]
+   Cases_on ‘nsLookup (ms_to_ns tenvT) tc’ >> gvs [lookup_st_ex_def]
    >- (PairCases_on ‘x’ >> rw [] >> metis_tac []) >>
    metis_tac [exc_distinct, PAIR_EQ, NOT_EVERY])
  >- metis_tac [] >>
@@ -592,7 +696,7 @@ Theorem check_ctor_types_success:
    check_ctor_types l tenvT tvs ts s = (M_success (),s') ⇔
    s = s' ∧
    EVERY (λ(cn,ts).  EVERY (check_freevars_ast tvs) ts ∧
-   EVERY (check_type_names tenvT) ts) ts
+   EVERY (check_type_names (ms_to_ns tenvT)) ts) ts
 Proof
   Induct_on `ts` >>
   rw [check_ctor_types_def, st_ex_return_def] >>
@@ -625,7 +729,7 @@ Theorem check_ctors_success:
   !l tenvT tds s s'.
    ALL_DISTINCT (MAP (FST o SND) tds) ⇒
    (check_ctors l tenvT tds s = (M_success (),s') ⇔
-    s' = s ∧ check_ctor_tenv tenvT tds)
+    s' = s ∧ check_ctor_tenv (ms_to_ns tenvT) tds)
 Proof
   Induct_on `tds` >>
   rw [] >>
@@ -667,7 +771,7 @@ Theorem check_type_definition_success:
    !l tenvT tds s r s'.
     check_type_definition l tenvT tds s = (M_success r, s')
     ⇔
-    s' = s ∧ check_ctor_tenv tenvT tds
+    s' = s ∧ check_ctor_tenv (ms_to_ns tenvT) tds
 Proof
  rw [check_type_definition_def, st_ex_ignore_bind_def] >>
  every_case_tac >>
@@ -1611,12 +1715,12 @@ QED
 Theorem type_name_check_subst_thm:
   (!t l err tenvT fvs (st:'a) r st'.
     type_name_check_subst l err tenvT fvs t st = (M_success r,st') ⇒
-    check_freevars_ast fvs t ∧ check_type_names tenvT t ∧
-    r = type_name_subst tenvT t) ∧
+    check_freevars_ast fvs t ∧ check_type_names (ms_to_ns tenvT) t ∧
+    r = type_name_subst (ms_to_ns tenvT) t) ∧
   (!ts l err tenvT fvs (st:'a) rs st'.
     type_name_check_subst_list l err tenvT fvs ts st = (M_success rs,st') ⇒
-    EVERY (check_freevars_ast fvs) ts ∧ EVERY (check_type_names tenvT) ts ∧
-    rs = MAP (type_name_subst tenvT) ts)
+    EVERY (check_freevars_ast fvs) ts ∧ EVERY (check_type_names (ms_to_ns tenvT)) ts ∧
+    rs = MAP (type_name_subst (ms_to_ns tenvT)) ts)
 Proof
   Induct >>
   rw [check_type_names_def, type_name_check_subst_def, check_freevars_def,
@@ -1630,15 +1734,15 @@ QED
 
 Theorem type_name_check_subst_comp_thm:
   (!t l err tenvT fvs (st:'a) r.
-    check_freevars_ast fvs t ∧ check_type_names tenvT t
+    check_freevars_ast fvs t ∧ check_type_names (ms_to_ns tenvT) t
     ⇒
     type_name_check_subst l err tenvT fvs t st =
-      (M_success (type_name_subst tenvT t), st)) ∧
+      (M_success (type_name_subst (ms_to_ns tenvT) t), st)) ∧
   (!ts l err tenvT fvs (st:'a) rs st'.
-    EVERY (check_freevars_ast fvs) ts ∧ EVERY (check_type_names tenvT) ts
+    EVERY (check_freevars_ast fvs) ts ∧ EVERY (check_type_names (ms_to_ns tenvT)) ts
     ⇒
     type_name_check_subst_list l err tenvT fvs ts st =
-      (M_success (MAP (type_name_subst tenvT) ts),st))
+      (M_success (MAP (type_name_subst (ms_to_ns tenvT)) ts),st))
 Proof
   Induct >>
   rw [check_type_names_def, type_name_check_subst_def, check_freevars_def,
@@ -1654,6 +1758,8 @@ Theorem infer_p_check_s:
   t_wfs st.subst ∧
   tenv_ctor_ok ienv.inf_c ∧
   tenv_abbrev_ok ienv.inf_t ∧
+  ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+  ienv.mt = ns_copy ienv.inf_t ∧
   check_s tvs (count st.next_uvar) st.subst
   ⇒
   check_s tvs (count st'.next_uvar) st'.subst) ∧
@@ -1662,6 +1768,8 @@ Theorem infer_p_check_s:
   t_wfs st.subst ∧
   tenv_ctor_ok ienv.inf_c ∧
   tenv_abbrev_ok ienv.inf_t ∧
+  ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+  ienv.mt = ns_copy ienv.inf_t ∧
   check_s tvs (count st.next_uvar) st.subst
   ⇒
   check_s tvs (count st'.next_uvar) st'.subst)
@@ -1812,22 +1920,30 @@ QED
 Theorem infer_e_check_t:
   (∀l ienv e st st' t.
      infer_e l ienv e st = (M_success t, st') ∧
-     ienv_val_ok (count st.next_uvar) ienv.inf_v
+     ienv_val_ok (count st.next_uvar) ienv.inf_v ∧
+     ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+     ienv.mt = ns_copy ienv.inf_t
      ⇒
     check_t 0 (count st'.next_uvar) t) ∧
   (∀l ienv es st st' ts.
      infer_es l ienv es st = (M_success ts, st') ∧
-     ienv_val_ok (count st.next_uvar) ienv.inf_v
+     ienv_val_ok (count st.next_uvar) ienv.inf_v ∧
+     ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+     ienv.mt = ns_copy ienv.inf_t
      ⇒
      EVERY (check_t 0 (count st'.next_uvar)) ts) ∧
   (∀l ienv pes t1 t2 st st'.
      infer_pes l ienv pes t1 t2 st = (M_success (), st') ∧
-    ienv_val_ok (count st.next_uvar) ienv.inf_v
+    ienv_val_ok (count st.next_uvar) ienv.inf_v ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t
      ⇒
      T) ∧
   (∀l ienv funs st st' ts'.
      infer_funs l ienv funs st = (M_success ts', st') ∧
-     ienv_val_ok (count st.next_uvar) ienv.inf_v
+     ienv_val_ok (count st.next_uvar) ienv.inf_v ∧
+     ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+     ienv.mt = ns_copy ienv.inf_t
      ⇒
      EVERY (check_t 0 (count st'.next_uvar)) ts')
 Proof
@@ -1837,7 +1953,12 @@ Proof
  imp_res_tac infer_e_next_uvar_mono >>
  fsrw_tac[] [EVERY_MAP, check_t_def, check_t_infer_db_subst]
  >~ [`open_ienv path ienv = SOME opened`]
- >- metis_tac [ienv_val_ok_open_extend]
+ >- (
+   ‘ienv_copies_ok (extend_dec_ienv opened ienv)’
+     by (irule ienv_copies_ok_extend_dec_ienv \\ gvs [open_ienv_copies])
+   \\ first_x_assum drule
+   \\ fs []
+   \\ metis_tac [ienv_val_ok_open_extend])
  >~ [`infer_shape`]
  >- (imp_res_tac infer_shape_next_uvar_mono >>
      res_tac >>
@@ -2028,7 +2149,10 @@ Definition ienv_ok_def:
   ienv_ok uvars ienv ⇔
     ienv_val_ok uvars ienv.inf_v ∧
     tenv_ctor_ok ienv.inf_c ∧
-    tenv_abbrev_ok ienv.inf_t
+    tenv_abbrev_ok ienv.inf_t ∧
+    ienv.mv = ns_copy ienv.inf_v ∧
+    ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t
 End
 
 Theorem ienv_ok_more:
@@ -2068,7 +2192,9 @@ Theorem ienv_ok_open_ienv:
     ienv_ok uvars ienv ∧ open_ienv path ienv = SOME opened ⇒
     ienv_ok uvars opened
 Proof
-  rw [ienv_ok_def, ienv_val_ok_def,
+  rpt strip_tac >>
+  ‘ienv_copies_ok opened’ by gvs [ienv_ok_def, open_ienv_copies] >>
+  fs [ienv_ok_def, ienv_val_ok_def,
       typeSoundInvariantsTheory.tenv_ctor_ok_def,
       typeSoundInvariantsTheory.tenv_abbrev_ok_def] >>
   imp_res_tac open_ienv_success_components >>
@@ -2084,6 +2210,8 @@ Theorem infer_shape_check_s:
   t_wfs st.subst ∧
   tenv_ctor_ok ienv.inf_c ∧
   tenv_abbrev_ok ienv.inf_t ∧
+  ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+  ienv.mt = ns_copy ienv.inf_t ∧
   check_t tvs (count st.next_uvar) t ∧
   check_s tvs (count st.next_uvar) st.subst
   ⇒
@@ -2093,6 +2221,8 @@ Theorem infer_shape_check_s:
   t_wfs st.subst ∧
   tenv_ctor_ok ienv.inf_c ∧
   tenv_abbrev_ok ienv.inf_t ∧
+  ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+  ienv.mt = ns_copy ienv.inf_t ∧
   EVERY (check_t tvs (count st.next_uvar)) ts ∧
   check_s tvs (count st.next_uvar) st.subst
   ⇒
@@ -2375,10 +2505,10 @@ Proof
    first_x_assum drule
    >> first_x_assum drule
    >> rw []
-   >> qmatch_assum_abbrev_tac `infer_e _ (ienv with inf_v := nsAppend bindings ienv.inf_v) _ _ = _`
-   >> `ienv_ok (count (LENGTH funs + st.next_uvar)) (ienv with inf_v := nsAppend bindings ienv.inf_v)`
+   >> qmatch_assum_abbrev_tac `infer_e _ (ienv with <|inf_v := nsAppend bindings ienv.inf_v; mv := mbindings|>) _ _ = _`
+   >> `ienv_ok (count (LENGTH funs + st.next_uvar)) (ienv with <|inf_v := nsAppend bindings ienv.inf_v; mv := mbindings|>)`
      by (
-       fs [ienv_ok_def, Abbr `bindings`, ienv_val_ok_def]
+       fs [ienv_ok_def, Abbr `bindings`, Abbr `mbindings`, ienv_val_ok_def]
        >> irule nsAll_nsAppend
        >> rw []
        >- (
@@ -2459,7 +2589,9 @@ Proof
    >> rw []
    >> drule (CONJUNCT1 infer_p_next_uvar_mono)
    >> drule (CONJUNCT1 infer_p_check_s)
-   >> `tenv_ctor_ok ienv.inf_c ∧ tenv_abbrev_ok ienv.inf_t` by fs [ienv_ok_def]
+   >> `tenv_ctor_ok ienv.inf_c ∧ tenv_abbrev_ok ienv.inf_t ∧
+       ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+       ienv.mt = ns_copy ienv.inf_t` by fs [ienv_ok_def]
    >> simp []
    >> disch_then drule
    >> rw []
@@ -2471,7 +2603,7 @@ Proof
    >> `check_t tvs (count st1.next_uvar) t1 ∧ check_t tvs (count st1.next_uvar) t1'`
      by metis_tac [check_t_more2, check_t_more4, DECIDE ``!y. y + 0n = y``]
    >> rw []
-   >> qmatch_assum_abbrev_tac `infer_e _ (ienv with inf_v := nsAppend bindings2 ienv.inf_v) _ _ = (M_success t2', st2)`
+   >> qmatch_assum_abbrev_tac `infer_e _ (ienv with <|inf_v := nsAppend bindings2 ienv.inf_v; mv := mbindings2|>) _ _ = (M_success t2', st2)`
    >> `ienv_val_ok (count st1.next_uvar) (nsAppend bindings2 ienv.inf_v)`
      by (
        fs [ienv_ok_def, ienv_val_ok_def, Abbr `bindings2`]
@@ -2492,6 +2624,7 @@ Proof
          >> metis_tac [check_t_more4]))
    >> drule (CONJUNCT1 infer_e_check_t)
    >> simp []
+   >> impl_tac >- simp [Abbr `mbindings2`, Abbr `bindings2`]
    >> drule (CONJUNCT1 infer_e_next_uvar_mono)
    >> drule (CONJUNCT1 infer_e_wfs)
    >> simp [ienv_ok_def]
@@ -2510,7 +2643,7 @@ Proof
    >> simp []
    >> conj_tac >- metis_tac [ienv_ok_more]
    >> conj_tac >- (
-     fs [Abbr `bindings2`]
+     fs [Abbr `bindings2`, Abbr `mbindings2`]
      >> first_x_assum drule
      >> simp [ienv_ok_def])
    >> metis_tac [check_t_more4])
@@ -2518,10 +2651,10 @@ Proof
    first_x_assum drule
    >> first_x_assum drule
    >> rw []
-   >> qmatch_assum_abbrev_tac `infer_e _ (ienv with inf_v := bindings) _ _ = _`
-   >> `ienv_ok (count (st.next_uvar+1)) (ienv with inf_v := bindings)`
+   >> qmatch_assum_abbrev_tac `infer_e _ (ienv with <|inf_v := bindings; mv := mbindings|>) _ _ = _`
+   >> `ienv_ok (count (st.next_uvar+1)) (ienv with <|inf_v := bindings; mv := mbindings|>)`
      by (
-       fs [ienv_ok_def, Abbr `bindings`, ienv_val_ok_def]
+       fs [ienv_ok_def, Abbr `bindings`, Abbr `mbindings`, ienv_val_ok_def]
        >> irule nsAll_nsBind
        >> simp [check_t_def]
        >> irule nsAll_mono
@@ -3198,13 +3331,13 @@ Proof
  >- ( fs[] \\ let_tac )
  >- (
    qmatch_assum_abbrev_tac
-     `infer_funs _ (ienv with inf_v := nsAppend bindings ienv.inf_v) _ _ = _`
+     `infer_funs _ (ienv with <|inf_v := nsAppend bindings ienv.inf_v; mv := mbindings|>) _ _ = _`
    >> rename1 `init_infer_state s0`
    >> rename1 `infer_funs _ _ funs _ = (M_success funs_ts, st1)`
    >> rename1 `pure_add_constraints _ _ st2.subst`
-   >> `ienv_ok (count (LENGTH funs)) (ienv with inf_v := nsAppend bindings ienv.inf_v)`
+   >> `ienv_ok (count (LENGTH funs)) (ienv with <|inf_v := nsAppend bindings ienv.inf_v; mv := mbindings|>)`
      by (
-       fs [ienv_ok_def, Abbr `bindings`, ienv_val_ok_def]
+       fs [ienv_ok_def, Abbr `bindings`, Abbr `mbindings`, ienv_val_ok_def]
        >> irule nsAll_nsAppend
        >> simp []
        >> conj_tac >- metis_tac [check_env_letrec_lem2]
@@ -3256,7 +3389,7 @@ Proof
    >> rw [check_t_def, EL_COUNT_LIST]
    >> fs [SUBSET_DEF])
  >- (
-   simp [ienv_ok_def]
+   fs [ienv_ok_def]
    >> conj_tac
    >- rw [ienv_val_ok_def]
    \\ fs[n_fresh_id_def] \\ rveq \\ fs[]
@@ -3292,7 +3425,8 @@ Proof
   fs[ienv_ok_def,lift_ienv_def,ienv_val_ok_def,
      typeSoundInvariantsTheory.tenv_ctor_ok_def,
      typeSoundInvariantsTheory.tenv_abbrev_ok_def]
-  \\ metis_tac[])
+  \\ first_x_assum drule
+  \\ rw [])
  >- (
   rpt (first_x_assum drule)
   \\ rw []
@@ -3860,7 +3994,8 @@ Theorem infer_p_inf_set_tids:
   (infer_p l cenv p st = (M_success (t,env), st'))
   ⇒
   prim_tids T tids ∧ inf_set_tids_ienv tids cenv ∧ inf_set_tids_subst tids st.subst
-  ∧ t_wfs st.subst
+  ∧ t_wfs st.subst ∧ cenv.mv = ns_copy cenv.inf_v ∧ cenv.mc = ns_copy cenv.inf_c ∧
+  cenv.mt = ns_copy cenv.inf_t
   ⇒
   inf_set_tids_subset tids t ∧
   EVERY (inf_set_tids_subset tids o SND) env ∧
@@ -3869,7 +4004,8 @@ Theorem infer_p_inf_set_tids:
   (infer_ps l cenv ps st = (M_success (ts,env), st'))
   ⇒
   prim_tids T tids ∧ inf_set_tids_ienv tids cenv ∧ inf_set_tids_subst tids st.subst
-  ∧ t_wfs st.subst
+  ∧ t_wfs st.subst ∧ cenv.mv = ns_copy cenv.inf_v ∧ cenv.mc = ns_copy cenv.inf_c ∧
+  cenv.mt = ns_copy cenv.inf_t
   ⇒
   EVERY (inf_set_tids_subset tids) ts ∧
   EVERY (inf_set_tids_subset tids o SND) env ∧
@@ -4015,6 +4151,8 @@ Theorem infer_shape_inf_set_tids:
   (!l ienv sa t st st'.
     infer_shape l ienv sa t st = (M_success (), st') ⇒
     prim_tids T tids ∧ inf_set_tids_ienv tids ienv ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t ∧
     inf_set_tids_subst tids st.subst ∧ t_wfs st.subst ∧
     inf_set_tids_subset tids t
     ⇒
@@ -4022,6 +4160,8 @@ Theorem infer_shape_inf_set_tids:
   (!l ienv sas ts st st'.
     infer_shapes l ienv sas ts st = (M_success (), st') ⇒
     prim_tids T tids ∧ inf_set_tids_ienv tids ienv ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t ∧
     inf_set_tids_subst tids st.subst ∧ t_wfs st.subst ∧
     EVERY (inf_set_tids_subset tids) ts
     ⇒
@@ -4076,6 +4216,8 @@ Theorem infer_e_inf_set_tids:
     (infer_e l cenv p st = (M_success t, st'))
     ⇒
     prim_tids T tids ∧ inf_set_tids_ienv tids cenv ∧ inf_set_tids_subst tids st.subst
+    ∧ cenv.mv = ns_copy cenv.inf_v ∧ cenv.mc = ns_copy cenv.inf_c
+    ∧ cenv.mt = ns_copy cenv.inf_t
     ∧ t_wfs st.subst
     ⇒
     inf_set_tids_subset tids t ∧
@@ -4084,6 +4226,8 @@ Theorem infer_e_inf_set_tids:
     (infer_es l cenv ps st = (M_success ts, st'))
     ⇒
     prim_tids T tids ∧ inf_set_tids_ienv tids cenv ∧ inf_set_tids_subst tids st.subst
+    ∧ cenv.mv = ns_copy cenv.inf_v ∧ cenv.mc = ns_copy cenv.inf_c
+    ∧ cenv.mt = ns_copy cenv.inf_t
     ∧ t_wfs st.subst
     ⇒
     EVERY (inf_set_tids_subset tids) ts ∧
@@ -4092,6 +4236,8 @@ Theorem infer_e_inf_set_tids:
     (infer_pes l cenv ps t1 t2 st = (M_success (), st'))
     ⇒
     prim_tids T tids ∧ inf_set_tids_ienv tids cenv ∧ inf_set_tids_subst tids st.subst
+    ∧ cenv.mv = ns_copy cenv.inf_v ∧ cenv.mc = ns_copy cenv.inf_c
+    ∧ cenv.mt = ns_copy cenv.inf_t
     ∧ inf_set_tids_subset tids t1
     ∧ inf_set_tids_subset tids t2
     ∧ t_wfs st.subst
@@ -4101,6 +4247,8 @@ Theorem infer_e_inf_set_tids:
     (infer_funs l cenv funs st = (M_success ts, st'))
     ⇒
     prim_tids T tids ∧ inf_set_tids_ienv tids cenv ∧ inf_set_tids_subst tids st.subst
+    ∧ cenv.mv = ns_copy cenv.inf_v ∧ cenv.mc = ns_copy cenv.inf_c
+    ∧ cenv.mt = ns_copy cenv.inf_t
     ∧ t_wfs st.subst
     ⇒
     EVERY (inf_set_tids_subset tids) ts ∧
@@ -4112,10 +4260,12 @@ Proof
   rw [pat_bindings_def, infer_e_def, success_eqns, remove_pair_lem]
   >~ [`open_ienv path cenv = SOME opened`]
   >- (
-    first_x_assum irule
+    ‘ienv_copies_ok (extend_dec_ienv opened cenv)’
+      by (irule ienv_copies_ok_extend_dec_ienv \\ gvs [open_ienv_copies])
+    >> first_x_assum irule
     >> simp []
     >> qexistsl_tac [`opened`, `st`]
-    >> simp []
+    >> fs []
     >> irule inf_set_tids_ienv_extend_dec_ienv
     >> metis_tac [inf_set_tids_ienv_open_ienv])
   >~ [`infer_shape`] >- (
@@ -4360,17 +4510,57 @@ Proof
   \\ match_mp_tac nsAll_nsAppend \\ fs[]
 QED
 
+Theorem infer_d_copies:
+  (∀ienv d st ienv' st'.
+     infer_d ienv d st = (M_success ienv', st') ∧
+     ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+     ienv.mt = ns_copy ienv.inf_t ⇒
+     ienv_copies_ok ienv') ∧
+  (∀ienv ds st ienv' st'.
+     infer_ds ienv ds st = (M_success ienv', st') ∧
+     ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+     ienv.mt = ns_copy ienv.inf_t ⇒
+     ienv_copies_ok ienv')
+Proof
+  ho_match_mp_tac infer_d_ind
+  \\ rpt conj_tac \\ rpt gen_tac \\ strip_tac
+  \\ fs [infer_d_def, success_eqns, infer_open_success]
+  \\ rpt (pairarg_tac \\ fs [success_eqns])
+  \\ gvs []
+  >- gvs [open_ienv_copies]
+  >- (
+    rpt strip_tac
+    \\ first_x_assum drule \\ simp [] \\ strip_tac
+    \\ gvs [lift_ienv_def])
+  >- (
+    rpt strip_tac
+    \\ qpat_x_assum ‘∀st ienv' st'. infer_ds ienv _ st = _ ∧ _ ⇒ _’ drule
+    \\ simp [] \\ strip_tac
+    \\ qpat_x_assum ‘∀ienv' st ienv'' st'. _’ drule
+    \\ simp [extend_dec_ienv_def])
+  \\ rpt strip_tac
+  \\ qpat_x_assum ‘∀st ienv' st'. infer_d ienv _ st = _ ∧ _ ⇒ _’ drule
+  \\ simp [] \\ strip_tac
+  \\ qpat_x_assum ‘∀ienv' st ienv'' st'. _’ drule
+  \\ simp [extend_dec_ienv_def] \\ strip_tac
+  \\ gvs [extend_dec_ienv_def]
+QED
+
 Theorem infer_d_inf_set_tids:
    (∀ienv d st ienv' st'.
      infer_d ienv d st = (M_success ienv', st') ∧
      start_type_id ≤ st.next_id ∧
-     inf_set_tids_ienv (count st.next_id) ienv
+     inf_set_tids_ienv (count st.next_id) ienv ∧
+     ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+     ienv.mt = ns_copy ienv.inf_t
      ⇒
      inf_set_tids_ienv (count st'.next_id) ienv') ∧
   (∀ienv ds st ienv' st'.
      infer_ds ienv ds st = (M_success ienv', st') ∧
      start_type_id ≤ st.next_id ∧
-     inf_set_tids_ienv (count st.next_id) ienv
+     inf_set_tids_ienv (count st.next_id) ienv ∧
+     ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+     ienv.mt = ns_copy ienv.inf_t
      ⇒
      inf_set_tids_ienv (count st'.next_id) ienv')
 Proof
@@ -4509,7 +4699,8 @@ Proof
     \\ fs[start_type_id_def] \\ EVAL_TAC \\ fs[] )
   >- ( fs[lift_ienv_def] )
   \\ ( (* cases with two components (x::xs and [Dlocal lds ds]) *)
-    qpat_x_assum` _ ⇒ _` mp_tac>>
+    imp_res_tac infer_d_copies >>
+    qpat_x_assum`start_type_id ≤ _ ∧ _ ⇒ _` mp_tac>>
     imp_res_tac infer_d_next_id_mono>>
     impl_tac
     >- (
@@ -4564,4 +4755,34 @@ Proof
   \\ imp_res_tac pure_add_constraints_wfs
   \\ fs[n_fresh_id_def] \\ rw[]
   \\ metis_tac[]
+QED
+
+(* infer_ds_acc computes infer_ds *)
+
+Theorem extend_dec_ienv_assoc:
+  extend_dec_ienv a (extend_dec_ienv b c) =
+  extend_dec_ienv (extend_dec_ienv a b) c
+Proof
+  rw [extend_dec_ienv_def, nsAppend_assoc, msAppendL_assoc]
+QED
+
+Theorem infer_ds_acc_thm:
+  ∀ds ienv acc.
+    infer_ds_acc ienv acc ds =
+    st_ex_bind (infer_ds ienv ds) (λr. st_ex_return (extend_dec_ienv r acc))
+Proof
+  Induct
+  \\ rw [infer_ds_acc_def, infer_d_def, FUN_EQ_THM, st_ex_bind_def, st_ex_return_def]
+  >- rw [extend_dec_ienv_def, inf_env_component_equality, nsAppend_nsEmpty]
+  \\ rpt TOP_CASE_TAC \\ gvs [extend_dec_ienv_assoc]
+QED
+
+Theorem infer_ds_eq_infer_ds_acc:
+  infer_ds ienv ds =
+  infer_ds_acc ienv <| inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty;
+                       mv := msEmpty; mc := msEmpty; mt := msEmpty |> ds
+Proof
+  rw [infer_ds_acc_thm, FUN_EQ_THM, st_ex_bind_def, st_ex_return_def]
+  \\ rpt TOP_CASE_TAC
+  \\ rw [extend_dec_ienv_def, inf_env_component_equality, nsAppend_nsEmpty]
 QED

@@ -1457,12 +1457,80 @@ End
 
 (* tap configuration *)
 
+(* explore_flag:   turns on the explorer, i.e. pretty printing of the
+                  intermediate forms of the program;
+   explore_langs:  if non-empty, only print the intermediate forms in these
+                  languages, e.g. «word» or «stack» (see any_prog_lang);
+   explore_passes: if non-empty, only print the intermediate forms whose
+                  title (e.g. «after word_alloc») contains one of these;
+   explore_funs:   if non-empty, only print the functions whose name
+                  contains one of these; intermediate forms that have no
+                  function names (source and flat) are then omitted. *)
 Datatype:
-  tap_config = <| explore_flag : bool |>
+  tap_config = <| explore_flag : bool
+                ; explore_langs : mlstring list
+                ; explore_passes : mlstring list
+                ; explore_funs : mlstring list |>
 End
 
 Definition default_tap_config_def:
-  default_tap_config = <| explore_flag := F |>
+  default_tap_config = <| explore_flag := F
+                        ; explore_langs := []
+                        ; explore_passes := []
+                        ; explore_funs := [] |>
+End
+
+(* list-based substring check: unlike mlstring$isSubstring, it has no
+   preconditions when translated to cv or CakeML *)
+Definition list_prefix_def:
+  list_prefix [] ys = T ∧
+  list_prefix (x::xs) [] = F ∧
+  list_prefix (x::xs) (y::ys) = (x = y ∧ list_prefix xs ys)
+End
+
+Definition list_infix_def:
+  list_infix xs [] = NULL xs ∧
+  list_infix xs (y::ys) = (list_prefix xs (y::ys) ∨ list_infix xs ys)
+End
+
+Definition any_substring_def:
+  any_substring [] s = F ∧
+  any_substring (x::xs) s =
+    (list_infix (explode x) (explode s) ∨ any_substring xs s)
+End
+
+Definition keep_name_def:
+  keep_name fs (Metadata name _) = (NULL fs ∨ any_substring fs name)
+End
+
+Definition filter_funs_def:
+  filter_funs fs [] = [] ∧
+  filter_funs fs ((n,a,e,md)::xs) =
+    if keep_name fs md then (n,a,e,md) :: filter_funs fs xs
+    else filter_funs fs xs
+End
+
+(* closLang metadata has no names: the names come from clos_to_bvl *)
+Definition filter_clos_funs_def:
+  filter_clos_funs fs names [] = [] ∧
+  filter_clos_funs fs names ((n,a,e,md)::xs) =
+    if NULL fs ∨ any_substring fs (lookup_any n names «»)
+    then (n,a,e,md) :: filter_clos_funs fs names xs
+    else filter_clos_funs fs names xs
+End
+
+Definition filter_stack_funs_def:
+  filter_stack_funs fs [] = [] ∧
+  filter_stack_funs fs ((n,e,md)::xs) =
+    if keep_name fs md then (n,e,md) :: filter_stack_funs fs xs
+    else filter_stack_funs fs xs
+End
+
+Definition filter_secs_def:
+  filter_secs fs [] = [] ∧
+  filter_secs fs (Section n ls md::xs) =
+    if keep_name fs md then Section n ls md :: filter_secs fs xs
+    else filter_secs fs xs
 End
 
 (* ------------------------- *)
@@ -1487,26 +1555,28 @@ Definition flat_to_strs_def:
 End
 
 Definition clos_to_strs_def:
-  clos_to_strs (decs,funs) =
+  clos_to_strs fs (decs,funs) =
     let names = clos_to_bvl$get_src_names (decs ++ MAP (FST o SND o SND) funs) LN in
       Append (map_to_append (str_tree_to_strs «\n\n» o
                              display_to_str_tree o
-                             clos_dec_to_display names) decs)
+                             clos_dec_to_display names)
+                            (if NULL fs then decs else []))
              (map_to_append (str_tree_to_strs «\n\n» o
                              display_to_str_tree o
-                             clos_fun_to_display names) funs)
+                             clos_fun_to_display names)
+                            (filter_clos_funs fs names funs))
 End
 
 Definition bvl_to_strs_def:
-  bvl_to_strs xs =
+  bvl_to_strs fs xs =
     let names = fromAList (MAP (λ(n,_,_,md). (n, case md of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   bvl_fun_to_display names) xs
+                   bvl_fun_to_display names) (filter_funs fs xs)
 End
 
 val bvl_test =
-  “concat $ append $ bvl_to_strs
+  “concat $ append $ bvl_to_strs []
      [(50,2,Let [Var 0; Var 1]
               $ Op (IntOp Add) [Var 0; Var 1; Var 2; Var 3],Metadata «foo» []);
       (60,2,Let [Var 0; Var 1]
@@ -1515,15 +1585,15 @@ val bvl_test =
   |> (fn t => (print "\n\n"; print t; print "\n"))
 
 Definition bvi_to_strs_def:
-  bvi_to_strs xs =
+  bvi_to_strs fs xs =
     let names = fromAList (MAP (λ(n,_,_,md). (n, case md of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   bvi_fun_to_display names) xs
+                   bvi_fun_to_display names) (filter_funs fs xs)
 End
 
 val bvi_test =
-  “concat $ append $ bvi_to_strs
+  “concat $ append $ bvi_to_strs []
      [(50,2,Let [Var 0]
               $ Op (IntOp Add) [Var 0; Var 1; Var 2; Var 3],Metadata «foo» []);
       (60,2,Let [Var 0; Var 1]
@@ -1532,15 +1602,15 @@ val bvi_test =
   |> (fn t => (print "\n\n"; print t; print "\n"))
 
 Definition data_to_strs_def:
-  data_to_strs xs =
+  data_to_strs fs xs =
     let names = fromAList (MAP (λ(n,_,_,md). (n, case md of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   data_fun_to_display names) xs
+                   data_fun_to_display names) (filter_funs fs xs)
 End
 
 val data_test =
-  “concat $ append $ data_to_strs
+  “concat $ append $ data_to_strs []
      [(50,2,Seq (Move 5 1) $
             Seq (Assign 3 (IntOp Add) [0;1] NONE) $
             Seq (Assign 6 (IntOp Sub) [5;3] NONE) $ Return [6],Metadata «foo» []);
@@ -1549,32 +1619,32 @@ val data_test =
   |> (fn t => (print "\n\n"; print t; print "\n"));
 
 Definition word_to_strs_def:
-  word_to_strs xs =
+  word_to_strs fs xs =
     let names = fromAList (MAP (λ(n,_,_,md). (n, case md of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   word_fun_to_display names) xs
+                   word_fun_to_display names) (filter_funs fs xs)
 End
 
 Definition stack_to_strs_def:
-  stack_to_strs xs =
+  stack_to_strs fs xs =
     let names = fromAList (MAP (λ(n,_,md). (n, case md of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   stack_fun_to_display names) xs
+                   stack_fun_to_display names) (filter_stack_funs fs xs)
 End
 
 Definition lab_to_strs_def:
-  lab_to_strs xs =
+  lab_to_strs fs xs =
     let names = fromAList (MAP (λsec. (Section_num sec,
       case Section_metadata sec of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   lab_fun_to_display names) xs
+                   lab_fun_to_display names) (filter_secs fs xs)
 End
 
 val lab_test =
-  “concat $ append $ lab_to_strs
+  “concat $ append $ lab_to_strs []
      [Section 50 [Label 50 1 0;
                   Asm (Asmi (Inst (Const 5 70))) [] 0;
                   Label 50 2 0] (Metadata «foo» []);
