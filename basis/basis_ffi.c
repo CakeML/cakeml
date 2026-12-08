@@ -659,10 +659,17 @@ CML_UNSUPPORTED_SOCKET(raw_socket_close)
 
 /* Interactive evaluation: Interrupt and Candle kernel FFIs */
 #ifdef EVAL
+#ifndef DATA_BUFFER_SIZE
+#define DATA_BUFFER_SIZE 16777216
+#endif
+
 /* exported in CakeML .S file */
 extern char cake_text_begin;
 extern char cake_codebuffer_begin;
 extern char cake_codebuffer_end;
+extern void *cml_bitmaps;
+extern void *cml_bitmaps_buffer_begin;
+extern void *cml_bitmaps_buffer_end;
 
 static size_t cml_page_size;
 
@@ -707,6 +714,18 @@ static void cml_init_eval(int local_argc, char **local_argv) {
   if (mprotect((void *)text, end - text, PROT_READ | PROT_EXEC) != 0) {
     cml_runtime_error(errno, "cannot make the text and code buffer read-only");
   }
+  /* The bitmaps and their data buffer must be contiguous: new bitmaps are
+   * appended directly after the static ones, so both live in one block. */
+  size_t bitmaps_size =
+    (uintptr_t)cml_bitmaps_buffer_begin - (uintptr_t)cml_bitmaps;
+  void *bitmaps = malloc(bitmaps_size + DATA_BUFFER_SIZE);
+  if (bitmaps == NULL) {
+    cml_runtime_error(errno, "cannot allocate the bitmaps and data buffer");
+  }
+  memcpy(bitmaps, cml_bitmaps, bitmaps_size);
+  cml_bitmaps = bitmaps;
+  cml_bitmaps_buffer_begin = (uint8_t *)bitmaps + bitmaps_size;
+  cml_bitmaps_buffer_end = (uint8_t *)bitmaps + bitmaps_size + DATA_BUFFER_SIZE;
   for (int i = 0; i < local_argc; i++) {
     if (strcmp(local_argv[i], "--repl") == 0 ||
         strcmp(local_argv[i], "--candle") == 0) {

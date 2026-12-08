@@ -32,6 +32,7 @@ A new first pass `source_eval_init` implements the new one- and two-argument `Ev
 
 The REPL's only target-specific step is now installing the compiler in `Eval` and the rest of its proof is shared between targets (#1604).
 
+In REPL mode, the data buffer is now allocated in `basis_ffi.c` which enables the REPL to run on ARM and Mac machines (#1620).
 The output of `--explore` can now be restricted with `--explore_lang=L`, `--explore_pass=S` and `--explore_fun=S`, which select intermediate forms by language, by pass title substring and by function name substring. Each option can be given several times (#1618).
 
 The source-to-flat pass is a bit more permissive in inlining primitives. More importantly, both source-to-flat and the inferencer now use faster namespace lookups (#1619).
