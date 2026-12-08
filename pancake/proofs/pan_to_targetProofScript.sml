@@ -1305,7 +1305,8 @@ Theorem pan_to_target_compile_semantics:
   s.globals = FEMPTY ∧
   size_of_eids pan_code < dimword (:α) ∧
   s.eshapes = FEMPTY ∧
-  backend_config_ok mc.target.config c ∧ lab_to_targetProof$mc_conf_ok mc ∧
+  backend_config_ok mc.target.config c ∧ c.data_conf.malloc_heap = NONE ∧
+  lab_to_targetProof$mc_conf_ok mc ∧
   mc_init_ok mc.target.config c mc ∧ mc.target.config.ISA ≠ Ag32 ∧
   0w <₊ mc.target.get_reg ms mc.len_reg ∧
   globals_size = (let dec_shs = dec_shapes pan_code;
