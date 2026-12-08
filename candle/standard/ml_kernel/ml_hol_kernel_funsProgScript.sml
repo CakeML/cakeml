@@ -34,7 +34,7 @@ End
 (* Syntactic well-formedness of a sequent. *)
 Definition sequent_ok_syn_def:
   (sequent_ok_syn (Sequent tms tm) ⇔
-     EVERY term_ok_syn tms ∧ term_ok_syn tm)
+     hypset_ok tms ∧ EVERY term_ok_syn tms ∧ term_ok_syn tm)
 End
 
 val _ = temp_delsimps ["NORMEQ_CONV"]
@@ -593,6 +593,17 @@ val _ = next_ml_names :=
 val def = REFL_def |> check [‘tm’] |> m_translate
 val def = holKernelPmatchTheory.TRANS_def |> m_translate
 
+Theorem trans_side[local]:
+  sequent_ok_syn y ⇒ trans_side st x y
+Proof
+  rw [definition "trans_side_def", definition "aconv_side_def"]
+  >> gvs [sequent_ok_syn_def, term_ok_syn_def]
+  >> match_mp_tac raconv_side
+  >> simp []
+QED
+val _ = trans_side |> update_precondition
+
+
 val MK_COMB_lemma = prove(
   ``MK_COMB x = case x of (Sequent asl1 c1,Sequent asl2 c2) =>
                   MK_COMB (Sequent asl1 c1,Sequent asl2 c2)``,
@@ -615,7 +626,25 @@ val def = new_basic_definition_def |> check [‘tm’] |> m_translate
 
 val _ = next_ml_names := ["INST_TYPE", "INST"];
 val def = (INST_TYPE_def |> SIMP_RULE std_ss [LET_DEF]) |> check [‘theta’] |> m_translate
+Theorem inst_type_side[local]:
+  sequent_ok_syn y ⇒ inst_type_side st x y
+Proof
+  rw [definition "inst_type_side_def"]
+  >> match_mp_tac term_image_side
+  >> fs [sequent_ok_syn_def]
+QED
+val _ = inst_type_side |> update_precondition
+
 val def = (INST_def |> SIMP_RULE std_ss [LET_DEF]) |> check [‘theta’] |> m_translate
+Theorem inst_side[local]:
+  sequent_ok_syn y ⇒ inst_1_side st x y
+Proof
+  rw [definition "inst_1_side_def"]
+  >> match_mp_tac term_image_side
+  >> fs [sequent_ok_syn_def]
+QED
+val _ = inst_side |> update_precondition
+
 val def = new_basic_type_definition_def |> check [‘tyname’,‘absname’,‘repname’]  |> m_translate
 
 val _ = ml_prog_update open_local_block;
