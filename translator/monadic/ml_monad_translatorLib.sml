@@ -2257,6 +2257,18 @@ and m2deep ctxt tm =
       val th = lookup_v_thm tm
       val result = m2deep_previously_translated th tm
     in check_inv "lookup_v_thm" tm result end else
+  if can (match_term if_statement_pat) tm andalso
+     ml_translatorLib.starts_with_ptr_eq (#1 (dest_cond tm)) then let
+    val _ = debug_print "if ptr_eq" tm
+    val (t,x1,x2) = dest_cond tm
+    val th0 = ml_translatorLib.ptr_eq_guard ctxt t
+    val th1 = m2deep ctxt x1
+    val th2 = m2deep ctxt x2
+    val (th1,th2) = inst_ro th1 th2
+    val result = MATCH_MP (ISPEC_EvalM EvalM_PtrEq_If)
+               (LIST_CONJ [disch_asms th0, disch_asms th1, disch_asms th2])
+      |> ml_translatorLib.discharge_ptr_eq_side |> UNDISCH
+    in check_inv "if ptr_eq" tm result end else
   (* if statements *)
   if can (match_term if_statement_pat) tm then let
     val _ = debug_print "if" tm

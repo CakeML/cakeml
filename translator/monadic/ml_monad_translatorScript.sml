@@ -857,6 +857,44 @@ Proof
   \\ metis_tac[REFS_PRED_FRAME_trans]
 QED
 
+Theorem EvalM_If_guard[local]:
+  Eval env x1 (λv. ∃c. v = Boolv c ∧ R c) ∧
+  (∀c. R c ⇒ EvalM ro env st (if c then x2 else x3) P H) ⇒
+  EvalM ro env st (If x1 x2 x3) P H
+Proof
+  strip_tac
+  \\ ‘EvalM ro env st x1 (PURE (λ(u:unit) v. ∃c. v = Boolv c ∧ R c) ()) H’
+       by (irule Eval_IMP_PURE \\ simp [])
+  \\ gvs [EvalM_def, PURE_def, PULL_EXISTS]
+  \\ rpt strip_tac
+  \\ first_x_assum drule \\ strip_tac
+  \\ first_x_assum drule \\ strip_tac
+  \\ imp_res_tac REFS_PRED_FRAME_imp
+  \\ first_x_assum drule \\ strip_tac
+  \\ rename1 ‘evaluate (s2 with clock := ck0) env [if c then x2 else x3] = (s3,res)’
+  \\ qpat_x_assum ‘evaluate (s with clock := ck) env [x1] = _’ assume_tac
+  \\ drule_then (qspec_then ‘ck0’ strip_assume_tac) evaluate_set_clock
+  \\ gvs []
+  \\ qexistsl_tac [‘s3’,‘res’,‘st2’,‘ck1’]
+  \\ imp_res_tac REFS_PRED_FRAME_trans
+  \\ Cases_on ‘c’ \\ gvs [evaluate_def, do_if_def, Boolv_def]
+QED
+
+Theorem EvalM_PtrEq_If:
+   !H.
+     (a1 ==> Eval env x1 (\v. ?c. v = Boolv c /\ (c ==> p))) /\
+     (a2 ==> EvalM ro env st x2 (a b2) H) /\
+     (a3 ==> EvalM ro env st x3 (a b3) H) ==>
+     (p ==> b2 = b3) ==>
+     (a1 /\ (CONTAINER p ==> a2) /\ a3 ==>
+     EvalM ro env st (If x1 x2 x3) (a (if p then b2 else b3)) H)
+Proof
+  rw [CONTAINER_def]
+  \\ irule EvalM_If_guard
+  \\ qexists_tac ‘λc. c ⇒ p’
+  \\ rw [] \\ gvs []
+QED
+
 (* Let *)
 
 Theorem EvalM_Let:
