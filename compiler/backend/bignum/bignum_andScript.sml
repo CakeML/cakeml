@@ -8,8 +8,11 @@ Ancestors
 Libs
   stringLib numLib intLib preamble helperLib set_sep_extLib
 
-(* TODO it would be better if all lengths are represented as n2w
-     (LENGTH xs) * bytes_in_word *)
+(* TODO Mentioned by Magnus:
+   Is (xs_len - 1) * @biw? compiled efficiently?
+   Maybe it would be better if all lengths are represented as n2w
+     (LENGTH xs) * bytes_in_word? *)
+(* TODO Make sure our calls are inlined *)
 (* TODO Instead of function calls, can we somehow directly inline
      (but have neat proofs somehow?) *)
 (* TODO Ask LLM for general improvements once we have finished *)
@@ -116,6 +119,22 @@ Definition mwi_and_neg_pos_lt_def:
     (let (rs,ys') = mwi_and_neg_pos_lt_loop c xs ys in rs ++ ys')
 End
 
+(* Implements mwi_and for two negative numbers, passing the shorter one first. *)
+Definition mwi_and_neg_neg_flip_def:
+  mwi_and_neg_neg_flip xs ys =
+    if LENGTH xs ≤ LENGTH ys
+    then mwi_and_neg_neg F F T xs ys
+    else mwi_and_neg_neg F F T ys xs
+End
+
+(* Implements mwi_and for cases where xs is negative and ys is positive. *)
+Definition mwi_and_neg_pos_def:
+  mwi_and_neg_pos xs ys =
+    if LENGTH xs < LENGTH ys
+    then mwi_and_neg_pos_lt F xs ys
+    else mwi_and_neg_pos_geq F ys xs
+End
+
 (* Implements mwi_and with a single pass. Also removes the recursion present in
    mwi_and by inlining. *)
 Definition mwi_and_fused_def:
@@ -123,17 +142,11 @@ Definition mwi_and_fused_def:
   if ¬(s ∨ t) then
     (F, mw_fix (mw_and_flip xs ys))
   else if s ∧ ~t then
-    (F, mw_fix (if LENGTH xs < LENGTH ys
-                then mwi_and_neg_pos_lt F xs ys
-                else mwi_and_neg_pos_geq F ys xs))
+    (F, mw_fix (mwi_and_neg_pos xs ys))
   else if ~s ∧ t then
-    (F, mw_fix (if LENGTH ys < LENGTH xs
-                then mwi_and_neg_pos_lt F ys xs
-                else mwi_and_neg_pos_geq F xs ys))
+    (F, mw_fix (mwi_and_neg_pos ys xs))
   else
-    (T, mw_fix (if LENGTH xs ≤ LENGTH ys
-                then mwi_and_neg_neg F F T xs ys
-                else mwi_and_neg_neg F F T ys xs))
+    (T, mw_fix (mwi_and_neg_neg_flip xs ys))
 End
 
 (** equivalence of specs to mwi_and *******************************************)
@@ -255,7 +268,7 @@ Theorem mwi_and_fused_thm:
 Proof
   PairCases_on ‘x’ >> PairCases_on ‘y’
   >> simp [Ntimes mwi_and_def 2]
-  >> simp [mwi_and_fused_def]
+  >> simp [mwi_and_fused_def, mwi_and_neg_pos_def, mwi_and_neg_neg_flip_def]
   >> IF_CASES_TAC >- simp []
   >> IF_CASES_TAC >- simp [mwi_and_neg_pos_lt_thm, mwi_and_neg_pos_geq_thm]
   >> IF_CASES_TAC >- simp [mwi_and_neg_pos_lt_thm, mwi_and_neg_pos_geq_thm]
@@ -809,17 +822,10 @@ Proof
 QED
 
 (* TODO Generalize to arbitrary number of arguments *)
-(*
-Theorem evaluate_DecCall_NONE_8:
+Theorem evaluate_DecCall_NONE_2:
   eval s arg₀ = SOME argv₀ ∧
   eval s arg₁ = SOME argv₁ ∧
-  eval s arg₂ = SOME argv₂ ∧
-  eval s arg₃ = SOME argv₃ ∧
-  eval s arg₄ = SOME argv₄ ∧
-  eval s arg₅ = SOME argv₅ ∧
-  eval s arg₆ = SOME argv₆ ∧
-  eval s arg₇ = SOME argv₇ ∧
-  lookup_code s.code fname [argv₀; argv₁; argv₂; argv₃; argv₄; argv₅; argv₆; argv₇] =
+  lookup_code s.code fname [argv₀; argv₁] =
     SOME (prog, newlocals, return_sh) ∧
   s.clock ≠ 0 ∧
   evaluate (prog, (dec_clock s) with locals:= newlocals) = (res₁, s₁) ∧
@@ -837,8 +843,7 @@ Theorem evaluate_DecCall_NONE_8:
    | SOME Continue => res = SOME Error ∧ s' = s₁
    | _ => res = res₁ ∧ s' = empty_locals s₁)
   ⇒
-  evaluate (DecCall rt shape fname
-              [arg₀; arg₁; arg₂; arg₃; arg₄; arg₅; arg₆; arg₇] prog1, s) = (res, s')
+  evaluate (DecCall rt shape fname [arg₀; arg₁] prog1, s) = (res, s')
 Proof
   rw [evaluate_def]
   >> CASE_TAC >> gvs []
@@ -846,7 +851,7 @@ Proof
   >> IF_CASES_TAC >> gvs []
   >> rpt (pairarg_tac >> gvs [])
 QED
-*)
+
 
 (* TODO Generalize to arbitrary number of arguments *)
 (* TODO Generalize to deal with exception handler (SOME) *)
@@ -1003,6 +1008,36 @@ Proof
   >> IF_CASES_TAC >> gvs []
 QED
 
+Theorem evaluate_TailCall_NONE_5:
+  eval s arg₀ = SOME argv₀ ∧
+  eval s arg₁ = SOME argv₁ ∧
+  eval s arg₂ = SOME argv₂ ∧
+  eval s arg₃ = SOME argv₃ ∧
+  eval s arg₄ = SOME argv₄ ∧
+  lookup_code s.code fname [argv₀; argv₁; argv₂; argv₃; argv₄] =
+    SOME (prog, newlocals, return_sh) ∧
+  s.clock ≠ 0 ∧
+  evaluate (prog, (dec_clock s) with locals:= newlocals) = (res₁, s₁) ∧
+  (case res₁ of
+   | SOME (Return retv) =>
+       if shape_of retv ≠ return_sh
+       then res = SOME Error ∧ s' = s₁
+       else res = res₁ ∧ s' = empty_locals s₁
+   | SOME (Exception _ _) =>
+       res = res₁ ∧ s' = empty_locals s₁
+   | NONE => res = SOME Error ∧ s' = s₁
+   | SOME Break => res = SOME Error ∧ s' = s₁
+   | SOME Continue => res = SOME Error ∧ s' = s₁
+   | _ => res = res₁ ∧ s' = empty_locals s₁)
+  ⇒
+  evaluate (TailCall fname [arg₀; arg₁; arg₂; arg₃; arg₄], s) = (res, s')
+Proof
+  rw [evaluate_def]
+  >> CASE_TAC >> gvs []
+  >> CASE_TAC >> gvs []
+  >> IF_CASES_TAC >> gvs []
+QED
+
 (** lookup_code ***************************************************************)
 
 Theorem lookup_code_SOME:
@@ -1092,9 +1127,9 @@ End
 (* TODO go through Pancake code and see whether it could be improved with
    additions to Pancake *)
 Quote and_prog = parse_pancake:
-fun copy_words(to, from, num) {
+fun 1 copy_words(1 to, 1 from, 1 num) {
   while num {
-    var tmp = lds 1 from;
+    var 1 tmp = lds 1 from;
     st to, tmp;
     to   = to + @biw;
     from = from + @biw;
@@ -1103,24 +1138,24 @@ fun copy_words(to, from, num) {
   return 0;
 }
 
-(* Assumes xs points to the end *)
-fun mw_fix_pan(xs_len, xs) {
+(* Assumes xs points one past the end *)
+fun 1 mw_fix_pan(1 xs_len, 1 xs) {
   while xs_len {
-    var t1 = lds 1 xs;
+    xs = xs - @biw;
+    var 1 t1 = lds 1 xs;
     if t1 {
       break;
     } else {
       xs_len = xs_len - 1;
-      xs = xs - @biw;
     }
   }
   return xs_len;
 }
 
-fun mw_and_pan(xs_len, xs, ys, zs) {
+fun 1 mw_and_pan(1 xs_len, 1 xs, 1 ys, 1 zs) {
   while xs_len {
-    var x = lds 1 xs;
-    var y = lds 1 ys;
+    var 1 x = lds 1 xs;
+    var 1 y = lds 1 ys;
     st zs, x & y;
     xs = xs + @biw;
     ys = ys + @biw;
@@ -1130,33 +1165,28 @@ fun mw_and_pan(xs_len, xs, ys, zs) {
   return 0;
 }
 
-fun mw_and_flip_pan(xs_len, xs, ys_len, ys, zs) {
-  if xs_len <=+ ys_len { mw_and_pan(xs_len, xs, ys, zs); return xs_len; }
-  else { mw_and_pan(ys_len, ys, xs, zs); return ys_len; }
-}
-
-fun mwi_and_neg_pos_geq_pan(c, xs, ys_len, ys, zs) {
-  while ys_len {
-    var x = lds 1 xs;
-    var y = lds 1 ys;
+fun 1 mwi_and_neg_pos_geq_pan(1 c, 1 xs_len, 1 xs, 1 ys, 1 zs) {
+  while xs_len {
+    var 1 x = lds 1 xs;
+    var 1 y = lds 1 ys;
     var {1,1} y1c1 = __add_with_carry__(y, -1, c);
-    var y2 = y1c1.0 ^ -1;
+    var 1 y2 = y1c1.0 ^ -1;
     st zs, x & y2;
     c = y1c1.1;
     xs = xs + @biw;
     ys = ys + @biw;
     zs = zs + @biw;
-    ys_len = ys_len - 1;
+    xs_len = xs_len - 1;
   }
   return 0;
 }
 
-fun mwi_and_neg_pos_lt_pan(c, xs_len, xs, ys_len, ys, zs) {
+fun 1 mwi_and_neg_pos_lt_pan(1 c, 1 xs_len, 1 xs, 1 ys_len, 1 ys, 1 zs) {
   while xs_len {
-    var x = lds 1 xs;
-    var y = lds 1 ys;
+    var 1 x = lds 1 xs;
+    var 1 y = lds 1 ys;
     var {1,1} x1c1 = __add_with_carry__(x, -1, c);
-    var x2 = x1c1.0 ^ -1;
+    var 1 x2 = x1c1.0 ^ -1;
     st zs, x2 & y;
     c = x1c1.1;
     xs = xs + @biw;
@@ -1168,10 +1198,10 @@ fun mwi_and_neg_pos_lt_pan(c, xs_len, xs, ys_len, ys, zs) {
   return copy_words(zs, ys, ys_len);
 }
 
-fun mwi_and_neg_neg_pan(c, d, e, xs_len, xs, ys_len, ys, zs) {
+fun 1 mwi_and_neg_neg_pan(1 c, 1 d, 1 e, 1 xs_len, 1 xs, 1 ys_len, 1 ys, 1 zs) {
   while xs_len {
-    var x = lds 1 xs;
-    var y = lds 1 ys;
+    var 1 x = lds 1 xs;
+    var 1 y = lds 1 ys;
     var {1,1} x1c1 = __add_with_carry__(x, -1, c);
     var {1,1} y1d1 = __add_with_carry__(y, -1, d);
     var {1,1} z1e1 = __add_with_carry__(x1c1.0 | y1d1.0, 0, e);
@@ -1186,7 +1216,7 @@ fun mwi_and_neg_neg_pan(c, d, e, xs_len, xs, ys_len, ys, zs) {
     ys_len = ys_len - 1;
   }
   while ys_len {
-    var y = lds 1 ys;
+    var 1 y = lds 1 ys;
     var {1,1} y1d1 = __add_with_carry__(y, -1, d);
     var {1,1} z1e1 = __add_with_carry__(y1d1.0, 0, e);
     st zs, z1e1.0;
@@ -1196,67 +1226,77 @@ fun mwi_and_neg_neg_pan(c, d, e, xs_len, xs, ys_len, ys, zs) {
     zs = zs + @biw;
     ys_len = ys_len - 1;
   }
-  if e { st zs, 1; } else { st zs, 0; }
+  st zs, e;
   return 0;
 }
 
-fun mwi_and_neg_neg_fix_pan(xs_len, xs, ys_len, ys, zs) {
+fun 1 mwi_and_neg_neg_fix_pan(1 xs_len, 1 xs, 1 ys_len, 1 ys, 1 zs) {
   mwi_and_neg_neg_pan(0, 0, 1, xs_len, xs, ys_len, ys, zs);
-  var zs_len = ys_len + 1;
-  zs_len = mw_fix_pan(zs_len, zs + (zs_len - 1) * @biw);
+  var 1 zs_len = ys_len + 1;
+  zs_len = mw_fix_pan(zs_len, zs + zs_len * @biw);
   return zs_len;
 }
 
-fun mwi_and_neg_pos_lt_fix_pan(xs_len, xs, ys_len, ys, zs) {
+fun 1 mwi_and_neg_pos_lt_fix_pan(1 xs_len, 1 xs, 1 ys_len, 1 ys, 1 zs) {
   mwi_and_neg_pos_lt_pan(0, xs_len, xs, ys_len, ys, zs);
-  var zs_len = mw_fix_pan(ys_len, zs + (ys_len - 1) * @biw);
+  var 1 zs_len = mw_fix_pan(ys_len, zs + ys_len * @biw);
   return zs_len;
 }
 
-fun mwi_and_neg_pos_geq_fix_pan(xs, ys_len, ys, zs) {
-  mwi_and_neg_pos_geq_pan(0, xs, ys_len, ys, zs);
-  var zs_len = mw_fix_pan(ys_len, zs + (ys_len - 1) * @biw);
+fun 1 mwi_and_neg_pos_geq_fix_pan(1 xs_len, 1 xs, 1 ys, 1 zs) {
+  mwi_and_neg_pos_geq_pan(0, xs_len, xs, ys, zs);
+  var 1 zs_len = mw_fix_pan(xs_len, zs + xs_len * @biw);
   return zs_len;
 }
 
-fun mw_and_flip_fix_pan(xs_len, xs, ys_len, ys, zs) {
-  var zs_len = mw_and_flip_pan(xs_len, xs, ys_len, ys, zs);
-  zs_len = mw_fix_pan(zs_len, zs + (zs_len - 1) * @biw);
+fun 1 mw_and_fix_pan(1 xs_len, 1 xs, 1 ys, 1 zs) {
+  mw_and_pan(xs_len, xs, ys, zs);
+  var 1 zs_len = mw_fix_pan(xs_len, zs + xs_len * @biw);
   return zs_len;
 }
 
-fun mwi_and_fused_pan(sx, xs_len, xs, sy, ys_len, ys, zs) {
-  var zs_len = 0;
+fun {1,1} mwi_and_neg_neg_flip_fix_pan(1 xs_len, 1 xs, 1 ys_len, 1 ys, 1 zs) {
+  if xs_len <=+ ys_len {
+    var 1 zs_len = mwi_and_neg_neg_fix_pan(xs_len, xs, ys_len, ys, zs);
+    return <1, zs_len>;
+  } else {
+    var 1 zs_len = mwi_and_neg_neg_fix_pan(ys_len, ys, xs_len, xs, zs);
+    return <1, zs_len>;
+  }
+}
+
+fun {1,1} mwi_and_neg_pos_fix_pan(1 xs_len, 1 xs, 1 ys_len, 1 ys, 1 zs) {
+  if xs_len <+ ys_len {
+    var 1 zs_len = mwi_and_neg_pos_lt_fix_pan(xs_len, xs, ys_len, ys, zs);
+    return <0, zs_len>;
+  } else {
+    var 1 zs_len = mwi_and_neg_pos_geq_fix_pan(ys_len, ys, xs, zs);
+    return <0, zs_len>;
+  }
+}
+
+fun {1,1} mw_and_flip_fix_pan(1 xs_len, 1 xs, 1 ys_len, 1 ys, 1 zs) {
+  if xs_len <=+ ys_len {
+    var 1 zs_len = mw_and_fix_pan(xs_len, xs, ys, zs);
+    return <0, zs_len>;
+  } else {
+    var 1 zs_len = mw_and_fix_pan(ys_len, ys, xs, zs);
+    return <0, zs_len>;
+  }
+}
+
+fun {1,1} mwi_and_fused_pan(1 sx, 1 xs_len, 1 xs, 1 sy, 1 ys_len, 1 ys, 1 zs) {
   if sx {
     if sy {
-      if xs_len <=+ ys_len {
-        zs_len = mwi_and_neg_neg_fix_pan(xs_len, xs, ys_len, ys, zs);
-        return <1, zs_len>;
-      } else {
-        zs_len = mwi_and_neg_neg_fix_pan(ys_len, ys, xs_len, xs, zs);
-        return <1, zs_len>;
-      }
+      return mwi_and_neg_neg_flip_fix_pan(xs_len, xs, ys_len, ys, zs);
     } else {
-      if xs_len <+ ys_len {
-        zs_len = mwi_and_neg_pos_lt_fix_pan(xs_len, xs, ys_len, ys, zs);
-        return <0, zs_len>;
-      } else {
-        zs_len = mwi_and_neg_pos_geq_fix_pan(ys, xs_len, xs, zs);
-        return <0, zs_len>;
-      }
+      return mwi_and_neg_pos_fix_pan(xs_len, xs, ys_len, ys, zs);
     }
   } else {
     if sy {
-      if ys_len <+ xs_len {
-        zs_len = mwi_and_neg_pos_lt_fix_pan(ys_len, ys, xs_len, xs, zs);
-        return <0, zs_len>;
-      } else {
-        zs_len = mwi_and_neg_pos_geq_fix_pan(xs, ys_len, ys, zs);
-        return <0, zs_len>;
-      }
+      return mwi_and_neg_pos_fix_pan(ys_len, ys, xs_len, xs, zs);
     } else {
-      zs_len = mw_and_flip_fix_pan(xs_len, xs, ys_len, ys, zs);
-      return <0, zs_len>;
+      return mw_and_flip_fix_pan(xs_len, xs, ys_len, ys, zs);
     }
   }
 }
@@ -1285,12 +1325,15 @@ val copy_words_body                  = get_body "copy_words"
 val mw_fix_pan_body                  = get_body "mw_fix_pan"
 val mw_and_pan_body                  = get_body "mw_and_pan"
 val mwi_and_neg_pos_geq_pan_body     = get_body "mwi_and_neg_pos_geq_pan"
-val mw_and_flip_pan_body             = get_body "mw_and_flip_pan"
 val mwi_and_neg_neg_pan_body         = get_body "mwi_and_neg_neg_pan"
 val mwi_and_neg_pos_lt_pan_body      = get_body "mwi_and_neg_pos_lt_pan"
 val mwi_and_neg_neg_fix_pan_body     = get_body "mwi_and_neg_neg_fix_pan"
 val mwi_and_neg_pos_lt_fix_pan_body  = get_body "mwi_and_neg_pos_lt_fix_pan"
 val mwi_and_neg_pos_geq_fix_pan_body = get_body "mwi_and_neg_pos_geq_fix_pan"
+val mw_and_fix_pan_body              = get_body "mw_and_fix_pan"
+val mwi_and_neg_neg_flip_fix_pan_body =
+  get_body "mwi_and_neg_neg_flip_fix_pan"
+val mwi_and_neg_pos_fix_pan_body     = get_body "mwi_and_neg_pos_fix_pan"
 val mw_and_flip_fix_pan_body         = get_body "mw_and_flip_fix_pan"
 val mwi_and_fused_pan_body           = get_body "mwi_and_fused_pan"
 
@@ -1329,14 +1372,6 @@ Definition mw_and_pan_body_def:
 End
 
 val mw_and_pan_code = get_code "mw_and_pan" “mw_and_pan_body”
-
-(** mw_and_flip_pan ***********************************************************)
-
-Definition mw_and_flip_pan_body_def:
-  mw_and_flip_pan_body = ^(mw_and_flip_pan_body)
-End
-
-val mw_and_flip_pan_code = get_code "mw_and_flip_pan" “mw_and_flip_pan_body”
 
 (** mwi_and_neg_pos_geq_pan ***************************************************)
 
@@ -1416,6 +1451,32 @@ End
 
 val mwi_and_neg_pos_geq_fix_pan_code =
   get_code "mwi_and_neg_pos_geq_fix_pan" “mwi_and_neg_pos_geq_fix_pan_body”
+
+(** mw_and_fix_pan ************************************************************)
+
+Definition mw_and_fix_pan_body_def:
+  mw_and_fix_pan_body = ^(mw_and_fix_pan_body)
+End
+
+val mw_and_fix_pan_code = get_code "mw_and_fix_pan" “mw_and_fix_pan_body”
+
+(** mwi_and_neg_neg_flip_fix_pan **********************************************)
+
+Definition mwi_and_neg_neg_flip_fix_pan_body_def:
+  mwi_and_neg_neg_flip_fix_pan_body = ^(mwi_and_neg_neg_flip_fix_pan_body)
+End
+
+val mwi_and_neg_neg_flip_fix_pan_code =
+  get_code "mwi_and_neg_neg_flip_fix_pan" “mwi_and_neg_neg_flip_fix_pan_body”
+
+(** mwi_and_neg_pos_fix_pan ***************************************************)
+
+Definition mwi_and_neg_pos_fix_pan_body_def:
+  mwi_and_neg_pos_fix_pan_body = ^(mwi_and_neg_pos_fix_pan_body)
+End
+
+val mwi_and_neg_pos_fix_pan_code =
+  get_code "mwi_and_neg_pos_fix_pan" “mwi_and_neg_pos_fix_pan_body”
 
 (** mw_and_flip_fix_pan *******************************************************)
 
@@ -1600,9 +1661,10 @@ val (step_imp_thl: thm list) =
    evaluate_Assign_Local, eval_Op_Add_SOME, eval_Op_Sub_SOME,
    evaluate_Tick_NONE, evaluate_Break, evaluate_Return_no_error,
    evaluate_StandAloneCall_NONE_4, evaluate_StandAloneCall_NONE_8,
-   evaluate_TailCall_NONE_3, evaluate_AssignCall_NONE_2,
+   evaluate_TailCall_NONE_3, evaluate_TailCall_NONE_5,
+   evaluate_AssignCall_NONE_2,
    evaluate_AssignCall_NONE_5,
-   (* evaluate_DecCall_NONE_8, *) lookup_code_SOME]
+   evaluate_DecCall_NONE_2, lookup_code_SOME]
   |> map stackify_imp_th
 
 (* Given ⊢ A = B, returns A. *)
@@ -1956,8 +2018,7 @@ Theorem mw_fix_pan_loop_thm:
   ∀(xs: α word list) (s: (α, 'ffi) state) x frame.
     LENGTH xs ≤ s.clock ∧  (* LENGTH xs - LENGTH rs would probably be enough *)
     FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
-    FLOOKUP s.locals «xs»    =
-      SOME (Val (Word (el_addr x (LENGTH xs) - bytes_in_word))) ∧
+    FLOOKUP s.locals «xs»    = SOME (Val (Word (el_addr x (LENGTH xs)))) ∧
     (ones x (MAP Word xs) * frame) (fun2set (s.memory, s.memaddrs)) ∧
     byte_dimindex (:α) ∧ 8 < dimindex (:α)
     ⇒
@@ -2024,7 +2085,7 @@ Theorem mw_fix_pan_body_thm:
     LENGTH xs ≤ s.clock ∧  (* LENGTH xs - LENGTH rs would probably be enough *)
     FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
     FLOOKUP s.locals «xs»    =
-      SOME (Val (Word (el_addr x (LENGTH xs) - bytes_in_word))) ∧
+      SOME (Val (Word (el_addr x (LENGTH xs)))) ∧
     (ones x (MAP Word xs) * frame) (fun2set (s.memory, s.memaddrs)) ∧
     byte_dimindex (:α) ∧ 8 < dimindex (:α)
     ⇒
@@ -2056,10 +2117,9 @@ QED
 
 (** mw_and_pan ****************************************************************)
 
-(* TODO do we need to have the raw version? *)
-Theorem mw_and_pan_loop_thm_raw[local]:
-  ∀(xs: α word list) ys zs rs (s: (α, 'ffi) state) x y z frame.
-    mw_and xs ys = zs ∧ LENGTH xs ≤ LENGTH ys ∧
+Theorem mw_and_pan_loop_thm[local]:
+  ∀(xs: α word list) ys rs (s: (α, 'ffi) state) x y z frame.
+    LENGTH xs ≤ LENGTH ys ∧
     LENGTH rs = LENGTH xs ∧ LENGTH xs ≤ s.clock ∧
     FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
     FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
@@ -2078,7 +2138,7 @@ Theorem mw_and_pan_loop_thm_raw[local]:
                   clock := s.clock - LENGTH xs |>) ∧
       (ones x (MAP Word xs) *
        ones y (MAP Word ys) *
-       ones z (MAP Word zs) *
+       ones z (MAP Word (mw_and xs ys)) *
        frame) (fun2set (m, s.memaddrs))
 Proof
   simp [] >> Induct >> rw [mw_and_pan_loop_def]
@@ -2117,9 +2177,6 @@ Proof
   >> qexistsl [‘m’, ‘l’]
   >> fs [state_component_equality, mw_and_def, AC STAR_ASSOC STAR_COMM, ones_def]
 QED
-
-Theorem mw_and_pan_loop_thm[local] =
-  SIMP_RULE bool_ss [] mw_and_pan_loop_thm_raw
 
 Theorem mw_and_pan_thm:
   ∀(xs: α word list) ys rs (s: (α, 'ffi) state) x y z frame.
@@ -2163,13 +2220,73 @@ Proof
   >> simp [stack_def, state_component_equality, empty_locals_def]
 QED
 
-(** mwi_and_flip_pan **********************************************************)
-
-Theorem mw_and_flip_pan_thm:
+Theorem mw_and_fix_pan_body_thm[local]:
   ∀(xs: α word list) ys rs (s: (α, 'ffi) state) x y z frame.
-    LENGTH xs + 1 ≤ s.clock ∧ LENGTH ys + 1 ≤ s.clock ∧
-    LENGTH rs = MIN (LENGTH xs) (LENGTH ys) ∧
+    LENGTH xs ≤ LENGTH ys ∧
+    LENGTH rs = LENGTH xs ∧
+    2 * LENGTH rs + 2 ≤ s.clock ∧
     FLOOKUP s.code «mw_and_pan» = SOME ^mw_and_pan_code ∧
+    FLOOKUP s.code «mw_fix_pan» = SOME ^mw_fix_pan_code ∧
+    FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
+    FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
+    FLOOKUP s.locals «ys» = SOME (Val (Word y)) ∧
+    FLOOKUP s.locals «zs» = SOME (Val (Word z)) ∧
+    (ones x (MAP Word xs) *
+     ones y (MAP Word ys) *
+     ones z rs *
+     frame) (fun2set (s.memory, s.memaddrs)) ∧
+    byte_dimindex (:α) ∧ 8 < dimindex (:α)
+    ⇒
+    ∃m l clk rs'.
+      evaluate (mw_and_fix_pan_body,s) = (
+        SOME (Return (ValWord (n2w (LENGTH (mw_fix (mw_and xs ys)))))),
+        s with <| memory := m;
+                  locals := l;
+                  clock := clk |>) ∧
+      LENGTH rs' = LENGTH rs - LENGTH (mw_fix (mw_and xs ys)) ∧
+      (ones x (MAP Word xs) *
+       ones y (MAP Word ys) *
+       ones z (MAP Word (mw_fix (mw_and xs ys))) *
+       ones (el_addr z (LENGTH (mw_fix (mw_and xs ys)))) rs' *
+       frame) (fun2set (m, s.memaddrs))
+Proof
+  rw [mw_and_fix_pan_body_def]
+  >> once_rewrite_tac [GSYM stack_evaluate]
+  >> walk
+  (* TODO would be nice if the instantiation could be done automatically *)
+  >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+  >> qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s'’, ‘x’, ‘y’, ‘z’, ‘frame’] mp_tac
+       mw_and_pan_thm
+  >> simp [Abbr ‘s'’, FUPDATE_LIST_THM, FLOOKUP_SIMP, dec_clock_def]
+  >> strip_tac
+  (* TODO again, the walk/hsimp/walk/... pattern *)
+  >> rpt (walk >> hsimp [])
+  >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+  >> qspecl_then [‘mw_and xs ys’, ‘s'’, ‘z’] mp_tac mw_fix_pan_body_thm
+  >> simp [Abbr ‘s'’, dec_clock_def, FUPDATE_LIST_THM, FLOOKUP_SIMP, i2w_one,
+           LENGTH_mw_and, MIN_ALT]
+  >> gvs [GSYM el_addr_def]
+  >> strip_tac >> SEP_F_TAC
+  >> strip_tac >> simp []
+  >> rpt (walk >> hsimp [])  (* TODO fix *)
+  >> hsimp [size_of_sh_with_ctxt_def, shape_of_ValWord]
+  >> rpt (walk >> hsimp [])  (* TODO fix *)
+  >> simp [stack_def, state_component_equality, empty_locals_def, set_var_record]
+  (* TODO use next tactic in the rest of the proof where applicable *)
+  >> qpat_assum ‘mw_and _ _ = _ ++ _’ (assume_tac o Q.AP_TERM ‘LENGTH’)
+  >> qexists ‘MAP Word rest’
+  >> gvs [AC STAR_ASSOC STAR_COMM, LENGTH_mw_and, MIN_ALT]
+QED
+
+(** mw_and_flip_fix_pan *******************************************************)
+
+Theorem mw_and_flip_fix_pan_body_thm[local]:
+  ∀(xs: α word list) ys rs (s: (α, 'ffi) state) x y z frame.
+    LENGTH rs = MIN (LENGTH xs) (LENGTH ys) ∧
+    2 * LENGTH rs + 3 ≤ s.clock ∧
+    FLOOKUP s.code «mw_and_pan» = SOME ^mw_and_pan_code ∧
+    FLOOKUP s.code «mw_fix_pan» = SOME ^mw_fix_pan_code ∧
+    FLOOKUP s.code «mw_and_fix_pan» = SOME ^mw_and_fix_pan_code ∧
     FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
     FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
     FLOOKUP s.locals «ys_len» = SOME (Val (Word (n2w (LENGTH ys)))) ∧
@@ -2181,15 +2298,18 @@ Theorem mw_and_flip_pan_thm:
      frame) (fun2set (s.memory, s.memaddrs)) ∧
     byte_dimindex (:α) ∧ 8 < dimindex (:α)
     ⇒
-    ∃m l clk.
-      evaluate (mw_and_flip_pan_body,s) =
-        (SOME (Return (ValWord (n2w (LENGTH (mw_and_flip xs ys))))),
-         s with <| memory := m;
-                   locals := l;
-                   clock := clk |>) ∧
+    ∃m l clk rs'.
+      evaluate (mw_and_flip_fix_pan_body,s) = (
+        SOME (Return (RStruct
+          [ValWord 0w; ValWord (n2w (LENGTH (mw_fix (mw_and_flip xs ys))))])),
+        s with <| memory := m;
+                  locals := l;
+                  clock := clk |>) ∧
+      LENGTH rs' = LENGTH rs - LENGTH (mw_fix (mw_and_flip xs ys)) ∧
       (ones x (MAP Word xs) *
        ones y (MAP Word ys) *
-       ones z (MAP Word (mw_and_flip xs ys)) *
+       ones z (MAP Word (mw_fix (mw_and_flip xs ys))) *
+       ones (el_addr z (LENGTH (mw_fix (mw_and_flip xs ys)))) rs' *
        frame) (fun2set (m, s.memaddrs))
 Proof
   rpt strip_tac
@@ -2197,15 +2317,17 @@ Proof
   >> ones_is_bounded ‘y’
   >> fs []
   >> once_rewrite_tac [GSYM stack_evaluate]
-  >> simp [mw_and_flip_pan_body_def]
+  >> simp [mw_and_flip_fix_pan_body_def]
   >> walk
   >> IF_CASES_TAC >> walk
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+  >> cheat
+(*
   >- (
     (* TODO would be nice if the instantiation could be done automatically *)
-    qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s'’, ‘x’, ‘y’, ‘z’, ‘frame’] mp_tac mw_and_pan_thm
-    >> impl_tac
-    >- simp [Abbr ‘s'’, flookup_fupdate_list, dec_clock_def, MIN_DEF]
+    qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s'’, ‘x’, ‘y’, ‘z’, ‘frame’] mp_tac
+      mw_and_pan_thm
+    >> gvs [Abbr ‘s'’, MIN_ALT]
     >> strip_tac
     (* TODO again, the walk/hsimp/walk/... pattern *)
     >> rpt (walk >> hsimp [])
@@ -2226,14 +2348,15 @@ Proof
   >> gvs [Abbr ‘s'’, stack_def, state_component_equality, empty_locals_def,
           mw_and_flip_def, dec_clock_def, LENGTH_mw_and, MIN_DEF,
           AC STAR_ASSOC STAR_COMM]
+*)
 QED
 
 (** mwi_and_neg_pos_geq_pan ***************************************************)
 
 Theorem mwi_and_neg_pos_geq_pan_loop_thm:
-  ∀(ys: α word list) xs rs (s: (α, 'ffi) state) c x y z frame.
-    LENGTH ys ≤ LENGTH xs ∧ LENGTH rs = LENGTH ys ∧ LENGTH ys ≤ s.clock ∧
-    FLOOKUP s.locals «ys_len» = SOME (Val (Word (n2w (LENGTH ys)))) ∧
+  ∀(xs: α word list) ys rs (s: (α, 'ffi) state) c x y z frame.
+    LENGTH xs ≤ LENGTH ys ∧ LENGTH rs = LENGTH xs ∧ LENGTH xs ≤ s.clock ∧
+    FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
     FLOOKUP s.locals «c» = SOME (Val (Word (b2w c))) ∧
     FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
     FLOOKUP s.locals «ys» = SOME (Val (Word y)) ∧
@@ -2248,7 +2371,7 @@ Theorem mwi_and_neg_pos_geq_pan_loop_thm:
       evaluate (mwi_and_neg_pos_geq_pan_loop,s) = (NONE,
         s with <| memory := m;
                   locals := l;
-                  clock := s.clock - LENGTH ys |>) ∧
+                  clock := s.clock - LENGTH xs |>) ∧
       (ones x (MAP Word xs) *
        ones y (MAP Word ys) *
        ones z (MAP Word (mwi_and_neg_pos_geq c xs ys)) *
@@ -2257,15 +2380,15 @@ Proof
   simp [] >> Induct >> rw [mwi_and_neg_pos_geq_pan_loop_def]
   >- (
     simp [Once evaluate_def, state_component_equality, i2w_def, eval_Var_Local]
-    >> Cases_on ‘xs’ >> fs [mwi_and_neg_pos_geq_def]
+    >> Cases_on ‘ys’ >> fs [mwi_and_neg_pos_geq_def]
   )
-  >> rename1 ‘ones y (Word h::MAP Word _)’
-  >> ones_is_bounded ‘y’ >> fs []
+  >> rename1 ‘ones x (Word h::MAP Word _)’
+  >> ones_is_bounded ‘x’ >> fs []
   >> once_rewrite_tac [GSYM stack_evaluate]
   >> enter_loop >> walk
   >> hsimp []
   >> walk
-  >> Cases_on ‘xs’ >> fs [ones_def, dec_clock_record] >> SEP_R_TAC
+  >> Cases_on ‘ys’ >> fs [ones_def, dec_clock_record] >> SEP_R_TAC
   >> walk
   >> hsimp [dec_clock_record]
   >> SEP_R_TAC
@@ -2306,9 +2429,9 @@ Proof
 QED
 
 Theorem mwi_and_neg_pos_geq_pan_body_thm:
-  ∀(ys: α word list) xs rs (s: (α, 'ffi) state) c x y z frame.
-    LENGTH ys ≤ LENGTH xs ∧ LENGTH rs = LENGTH ys ∧ LENGTH ys ≤ s.clock ∧
-    FLOOKUP s.locals «ys_len» = SOME (Val (Word (n2w (LENGTH ys)))) ∧
+  ∀(xs: α word list) ys rs (s: (α, 'ffi) state) c x y z frame.
+    LENGTH xs ≤ LENGTH ys ∧ LENGTH rs = LENGTH xs ∧ LENGTH xs ≤ s.clock ∧
+    FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
     FLOOKUP s.locals «c» = SOME (Val (Word (b2w c))) ∧
     FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
     FLOOKUP s.locals «ys» = SOME (Val (Word y)) ∧
@@ -2324,7 +2447,7 @@ Theorem mwi_and_neg_pos_geq_pan_body_thm:
         SOME (Return (ValWord (i2w 0))),
         s with <| memory := m;
                   locals := FEMPTY;
-                  clock := s.clock - LENGTH ys |>) ∧
+                  clock := s.clock - LENGTH xs |>) ∧
       (ones x (MAP Word xs) *
        ones y (MAP Word ys) *
        ones z (MAP Word (mwi_and_neg_pos_geq c xs ys)) *
@@ -2333,7 +2456,7 @@ Proof
   rw [mwi_and_neg_pos_geq_pan_body_def]
   >> once_rewrite_tac [GSYM stack_evaluate]
   >> walk
-  >> qspecl_then [‘ys’, ‘xs’, ‘rs’, ‘s’, ‘c’, ‘x’, ‘y’, ‘z’, ‘frame’]
+  >> qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s’, ‘c’, ‘x’, ‘y’, ‘z’, ‘frame’]
                  mp_tac mwi_and_neg_pos_geq_pan_loop_thm
   >> simp [] >> strip_tac >> simp []
   >> rpt (walk >> hsimp []) (* TODO fix *)
@@ -2619,17 +2742,16 @@ Proof
   >> strip_tac
   >> hsimp []
   >> rpt (walk >> hsimp []) (* TODO fix *)
-  >> Cases_on ‘e₂’
-  >> hsimp [b2n_def]
-  >> walk
-  >> gvs [el_addr_el_addr, ones_append, ones_def]
+  >> gvs [el_addr_el_addr, ones_def]
   >> SEP_R_TAC
   >> walk
   >> simp [stack_def, shape_of_ValWord, size_of_sh_with_ctxt_def,
            state_component_equality, empty_locals_def]
   (* TODO Something like SEP_X_W_TAC *)
   >> SEP_W_TAC
-  >> gvs [AC STAR_ASSOC STAR_COMM, i2w_one, i2w_0]
+  >> Cases_on ‘e₂’
+  >> gvs [AC STAR_ASSOC STAR_COMM, i2w_one, i2w_0, ones_append, ones_def,
+          b2w_ite]
 QED
 
 (** copy_words ****************************************************************)
@@ -2866,6 +2988,124 @@ Proof
           empty_locals_def, AC STAR_ASSOC STAR_COMM, TAKE_LENGTH_ID_rwt]
 QED
 
+(** mwi_and_neg_pos_lt_fix_pan ************************************************)
+
+Theorem mwi_and_neg_pos_lt_fix_pan_body_thm[local]:
+  ∀(xs: α word list) ys rs (s: (α, 'ffi) state) x y z frame.
+    LENGTH xs ≤ LENGTH ys ∧
+    LENGTH rs = LENGTH ys ∧
+    2 * LENGTH rs + 3 ≤ s.clock ∧
+    FLOOKUP s.code «copy_words» = SOME ^copy_words_code ∧
+    FLOOKUP s.code «mwi_and_neg_pos_lt_pan» = SOME ^mwi_and_neg_pos_lt_pan_code ∧
+    FLOOKUP s.code «mw_fix_pan» = SOME ^mw_fix_pan_code ∧
+    FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
+    FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
+    FLOOKUP s.locals «ys_len» = SOME (Val (Word (n2w (LENGTH ys)))) ∧
+    FLOOKUP s.locals «ys» = SOME (Val (Word y)) ∧
+    FLOOKUP s.locals «zs» = SOME (Val (Word z)) ∧
+    (ones x (MAP Word xs) *
+     ones y (MAP Word ys) *
+     ones z rs *
+     frame) (fun2set (s.memory, s.memaddrs)) ∧
+    byte_dimindex (:α) ∧ 8 < dimindex (:α)
+    ⇒
+    ∃m l clk rs'.
+      evaluate (mwi_and_neg_pos_lt_fix_pan_body,s) = (
+        SOME (Return (ValWord
+          (n2w (LENGTH (mw_fix (mwi_and_neg_pos_lt F xs ys)))))),
+        s with <| memory := m;
+                  locals := l;
+                  clock := clk |>) ∧
+      LENGTH rs' = LENGTH rs - LENGTH (mw_fix (mwi_and_neg_pos_lt F xs ys)) ∧
+      (ones x (MAP Word xs) *
+       ones y (MAP Word ys) *
+       ones z (MAP Word (mw_fix (mwi_and_neg_pos_lt F xs ys))) *
+       ones (el_addr z (LENGTH (mw_fix (mwi_and_neg_pos_lt F xs ys)))) rs' *
+       frame) (fun2set (m, s.memaddrs))
+Proof
+  cheat
+QED
+
+(** mwi_and_neg_pos_geq_fix_pan ***********************************************)
+
+(* xs is positive, ys is negative *)
+Theorem mwi_and_neg_pos_geq_fix_pan_body_thm[local]:
+  ∀(xs: α word list) ys rs (s: (α, 'ffi) state) x y z frame.
+    LENGTH xs ≤ LENGTH ys ∧
+    LENGTH rs = LENGTH xs ∧
+    2 * LENGTH rs + 2 ≤ s.clock ∧
+    FLOOKUP s.code «mwi_and_neg_pos_geq_pan» = SOME ^mwi_and_neg_pos_geq_pan_code ∧
+    FLOOKUP s.code «mw_fix_pan» = SOME ^mw_fix_pan_code ∧
+    FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
+    FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
+    FLOOKUP s.locals «ys» = SOME (Val (Word y)) ∧
+    FLOOKUP s.locals «zs» = SOME (Val (Word z)) ∧
+    (ones x (MAP Word xs) *
+     ones y (MAP Word ys) *
+     ones z rs *
+     frame) (fun2set (s.memory, s.memaddrs)) ∧
+    byte_dimindex (:α) ∧ 8 < dimindex (:α)
+    ⇒
+    ∃m l clk rs'.
+      evaluate (mwi_and_neg_pos_geq_fix_pan_body,s) = (
+        SOME (Return (ValWord
+          (n2w (LENGTH (mw_fix (mwi_and_neg_pos_geq F xs ys)))))),
+        s with <| memory := m;
+                  locals := l;
+                  clock := clk |>) ∧
+      LENGTH rs' = LENGTH rs - LENGTH (mw_fix (mwi_and_neg_pos_geq F xs ys)) ∧
+      (ones x (MAP Word xs) *
+       ones y (MAP Word ys) *
+       ones z (MAP Word (mw_fix (mwi_and_neg_pos_geq F xs ys))) *
+       ones (el_addr z (LENGTH (mw_fix (mwi_and_neg_pos_geq F xs ys)))) rs' *
+       frame) (fun2set (m, s.memaddrs))
+Proof
+  cheat
+QED
+
+(** mwi_and_neg_pos_fix_pan ***************************************************)
+
+(* xs is negative, ys is positive *)
+Theorem mwi_and_neg_pos_fix_pan_body_thm[local]:
+  ∀(xs: α word list) ys rs (s: (α, 'ffi) state) x y z frame.
+    LENGTH rs = LENGTH ys ∧
+    2 * LENGTH rs + 4 ≤ s.clock ∧
+    FLOOKUP s.code «mw_fix_pan» = SOME ^mw_fix_pan_code ∧
+    FLOOKUP s.code «copy_words» = SOME ^copy_words_code ∧
+    FLOOKUP s.code «mwi_and_neg_pos_lt_pan» = SOME ^mwi_and_neg_pos_lt_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_pos_lt_fix_pan» =
+      SOME ^mwi_and_neg_pos_lt_fix_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_pos_geq_pan» = SOME ^mwi_and_neg_pos_geq_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_pos_geq_fix_pan» =
+      SOME ^mwi_and_neg_pos_geq_fix_pan_code ∧
+    FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
+    FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
+    FLOOKUP s.locals «ys_len» = SOME (Val (Word (n2w (LENGTH ys)))) ∧
+    FLOOKUP s.locals «ys» = SOME (Val (Word y)) ∧
+    FLOOKUP s.locals «zs» = SOME (Val (Word z)) ∧
+    (ones x (MAP Word xs) *
+     ones y (MAP Word ys) *
+     ones z rs *
+     frame) (fun2set (s.memory, s.memaddrs)) ∧
+    byte_dimindex (:α) ∧ 8 < dimindex (:α)
+    ⇒
+    ∃m l clk rs'.
+      evaluate (mwi_and_neg_pos_fix_pan_body,s) = (
+        SOME (Return (RStruct
+          [ValWord 0w; ValWord (n2w (LENGTH (mw_fix (mwi_and_neg_pos xs ys))))])),
+        s with <| memory := m;
+                  locals := l;
+                  clock := clk |>) ∧
+      LENGTH rs' = LENGTH rs - LENGTH (mw_fix (mwi_and_neg_pos xs ys)) ∧
+      (ones x (MAP Word xs) *
+       ones y (MAP Word ys) *
+       ones z (MAP Word (mw_fix (mwi_and_neg_pos xs ys))) *
+       ones (el_addr z (LENGTH (mw_fix (mwi_and_neg_pos xs ys)))) rs' *
+       frame) (fun2set (m, s.memaddrs))
+Proof
+  cheat
+QED
+
 (** mwi_and_neg_neg_fix_pan ***************************************************)
 
 Theorem mwi_and_neg_neg_fix_pan_body_thm[local]:
@@ -2919,7 +3159,7 @@ Proof
   >> simp [Req0 LENGTH_mwi_and_neg_neg]
   >> strip_tac >> SEP_F_TAC >> simp []
   >> simp [el_addr_sub, word_add_n2w]
-  >> have ‘z + bytes_in_word * n2w (LENGTH ys) = el_addr z (LENGTH ys)’
+  >> have ‘z + bytes_in_word * n2w (LENGTH ys + 1) = el_addr z (LENGTH ys + 1)’
   >- simp [el_addr_def]
   >> gvs []
   >> strip_tac >> simp []
@@ -2939,16 +3179,70 @@ Proof
   >> gvs [AC STAR_ASSOC STAR_COMM]
 QED
 
+(** mwi_and_neg_neg_flip_fix_pan **********************************************)
+
+Theorem mwi_and_neg_neg_flip_fix_pan_body_thm[local]:
+  ∀(xs: α word list) ys rs (s: (α, 'ffi) state) x y z frame.
+    LENGTH rs = MAX (LENGTH xs) (LENGTH ys) + 1 ∧
+    2 * LENGTH rs + 3 ≤ s.clock ∧
+    FLOOKUP s.code «mw_fix_pan» = SOME ^mw_fix_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_neg_pan» = SOME ^mwi_and_neg_neg_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_neg_fix_pan» = SOME ^mwi_and_neg_neg_fix_pan_code ∧
+    FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
+    FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
+    FLOOKUP s.locals «ys_len» = SOME (Val (Word (n2w (LENGTH ys)))) ∧
+    FLOOKUP s.locals «ys» = SOME (Val (Word y)) ∧
+    FLOOKUP s.locals «zs» = SOME (Val (Word z)) ∧
+    (ones x (MAP Word xs) *
+     ones y (MAP Word ys) *
+     ones z rs *
+     frame) (fun2set (s.memory, s.memaddrs)) ∧
+    byte_dimindex (:α) ∧ 8 < dimindex (:α)
+    ⇒
+    ∃m l clk rs'.
+      evaluate (mwi_and_neg_neg_flip_fix_pan_body,s) = (
+        SOME (Return (RStruct
+          [ValWord 1w; ValWord (n2w (LENGTH (mw_fix (mwi_and_neg_neg_flip xs ys))))])),
+        s with <| memory := m;
+                  locals := l;
+                  clock := clk |>) ∧
+      LENGTH rs' = LENGTH rs - LENGTH (mw_fix (mwi_and_neg_neg_flip xs ys)) ∧
+      (ones x (MAP Word xs) *
+       ones y (MAP Word ys) *
+       ones z (MAP Word (mw_fix (mwi_and_neg_neg_flip xs ys))) *
+       ones (el_addr z (LENGTH (mw_fix (mwi_and_neg_neg_flip xs ys)))) rs' *
+       frame) (fun2set (m, s.memaddrs))
+Proof
+  cheat
+QED
+
 (** mwi_and_fused_pan *********************************************************)
 
 Theorem mwi_and_fused_pan_body_thm[local]:
   ∀sx xs sy ys rs (s: (α, 'ffi) state) x y z sz zs frame.
     LENGTH rs = MAX (LENGTH xs) (LENGTH ys) + 1 ∧
-    2 * LENGTH rs + 3 ≤ s.clock ∧
+    2 * LENGTH rs + 4 ≤ s.clock ∧
     mwi_and (sx, xs) (sy, ys) = (sz, zs) ∧
+    (* shared by all cases *)
     FLOOKUP s.code «mw_fix_pan» = SOME ^mw_fix_pan_code ∧
+    (* both negative *)
     FLOOKUP s.code «mwi_and_neg_neg_pan» = SOME ^mwi_and_neg_neg_pan_code ∧
     FLOOKUP s.code «mwi_and_neg_neg_fix_pan» = SOME ^mwi_and_neg_neg_fix_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_neg_flip_fix_pan» =
+      SOME ^mwi_and_neg_neg_flip_fix_pan_code ∧
+    (* one negative, one positive *)
+    FLOOKUP s.code «copy_words» = SOME ^copy_words_code ∧
+    FLOOKUP s.code «mwi_and_neg_pos_lt_pan» = SOME ^mwi_and_neg_pos_lt_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_pos_lt_fix_pan» =
+      SOME ^mwi_and_neg_pos_lt_fix_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_pos_geq_pan» = SOME ^mwi_and_neg_pos_geq_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_pos_geq_fix_pan» =
+      SOME ^mwi_and_neg_pos_geq_fix_pan_code ∧
+    FLOOKUP s.code «mwi_and_neg_pos_fix_pan» = SOME ^mwi_and_neg_pos_fix_pan_code ∧
+    (* both positive *)
+    FLOOKUP s.code «mw_and_pan» = SOME ^mw_and_pan_code ∧
+    FLOOKUP s.code «mw_and_fix_pan» = SOME ^mw_and_fix_pan_code ∧
+    FLOOKUP s.code «mw_and_flip_fix_pan» = SOME ^mw_and_flip_fix_pan_code ∧
     FLOOKUP s.locals «sx» = SOME (Val (Word (b2w sx))) ∧
     FLOOKUP s.locals «xs_len» = SOME (Val (Word (n2w (LENGTH xs)))) ∧
     FLOOKUP s.locals «xs» = SOME (Val (Word x)) ∧
@@ -2985,41 +3279,51 @@ Proof
   >> Cases_on ‘sx’
   >> Cases_on ‘sy’
   >> walk
-  (* both negative *)
-
+  >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+  (* negative, negative *)
   >- (
-    IF_CASES_TAC >> walk
-    >- (
-      qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
-      >> qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s'’] mp_tac
-           mwi_and_neg_neg_fix_pan_body_thm
-      >> gvs [Abbr ‘s'’, dec_clock_def, MAX_ALT]
-      >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
-      >> disch_then $ qspec_then ‘frame’ mp_tac (* TODO SEP_F_TAC *) >> simp []
-      >> strip_tac >> simp []
-      >> rpt (walk >> hsimp []) (* TODO fix *)
-      >> hsimp [shape_of_ValWord, is_valid_value_simps, FLOOKUP_SIMP]
-      >> rpt (walk >> hsimp []) (* TODO fix *)
-      >> hsimp [size_of_sh_with_ctxt_def, shape_of_RStruct_One_One]
-      >> fs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
-      >> simp [b2w_ite, stack_def, empty_locals_def, i2w_one]
-      >> simp [state_component_equality, set_var_record]
-      >> qexists ‘rs'’ >> gvs []
-    )
-    >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
-    >> qspecl_then [‘ys’, ‘xs’, ‘rs’, ‘s'’] mp_tac
-         mwi_and_neg_neg_fix_pan_body_thm
-    >> gvs [Abbr ‘s'’, dec_clock_def, MAX_ALT]
+    qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s'’] mp_tac
+         mwi_and_neg_neg_flip_fix_pan_body_thm
+    >> gvs [Abbr ‘s'’, dec_clock_def]
     >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
-    >> strip_tac >> SEP_F_TAC >> strip_tac >> simp []
+    >> disch_then $ qspec_then ‘frame’ mp_tac (* TODO SEP_F_TAC *) >> simp []
+    >> strip_tac >> simp []
     >> rpt (walk >> hsimp []) (* TODO fix *)
-    >> hsimp [shape_of_ValWord, is_valid_value_simps, FLOOKUP_SIMP]
-    >> rpt (walk >> hsimp []) (* TODO fix *)
-    >> hsimp [size_of_sh_with_ctxt_def, shape_of_RStruct_One_One]
     >> fs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
     >> simp [b2w_ite, stack_def, empty_locals_def, i2w_one]
-    >> simp [state_component_equality, set_var_record]
-    >> qexists ‘rs'’ >> gvs [AC STAR_ASSOC STAR_COMM]
+    >> simp [state_component_equality]
+    >> qexists ‘rs'’ >> gvs []
   )
-  >> cheat
+  (* negative, positive *)
+  >- (
+    cheat
+  )
+  (* negative, positive (flipped) *)
+  >- (
+    cheat
+  )
+  (* positive, positive *)
+  >> qabbrev_tac ‘unfixed_len = MIN (LENGTH xs) (LENGTH ys)’
+  >> have ‘∃zs₁ zs₂. rs = zs₁ ++ zs₂ ∧ LENGTH zs₁ = unfixed_len’
+  >- (
+    qexistsl [‘TAKE unfixed_len rs’, ‘DROP unfixed_len rs’]
+    >> simp [Abbr ‘unfixed_len’]
+    >> DEP_REWRITE_TAC [LENGTH_TAKE]
+    >> simp [MIN_ALT, MAX_ALT]
+  )
+  >> gvs [ones_append]
+  >> qspecl_then [‘xs’, ‘ys’, ‘zs₁’, ‘s'’] mp_tac mw_and_flip_fix_pan_body_thm
+  >> gvs [Abbr ‘s'’, dec_clock_def]
+  >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
+  >> strip_tac >> SEP_F_TAC >> strip_tac >> simp []
+  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> gvs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
+  >> simp [b2w_ite, stack_def, empty_locals_def, i2w_0]
+  >> simp [state_component_equality]
+  >> qexists ‘rs' ++ zs₂’
+  >> qspec_then ‘mw_and_flip xs ys’ assume_tac LENGTH_mw_fix
+  >> have ‘LENGTH (mw_and_flip xs ys) = LENGTH zs₁’
+  >- gvs [mw_and_flip_def, LENGTH_mw_and, MIN_ALT, AllCaseEqs()]
+  >> simp [ones_append, el_addr_el_addr]
+  >> gvs [AC STAR_ASSOC STAR_COMM]
 QED

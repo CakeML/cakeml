@@ -24,7 +24,7 @@ Definition ones_def:
 End
 
 Definition el_addr_def:
-  el_addr a i = a + n2w i * bytes_in_word
+  el_addr a i = a + bytes_in_word * n2w i
 End
 
 Theorem ones_append:
