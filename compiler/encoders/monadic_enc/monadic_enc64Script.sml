@@ -118,7 +118,7 @@ Definition upd_blocks_hash_64_def:
   (upd_blocks_hash_64 c n nop ffis labs pos [] = return ([], pos, F)) ∧
   (upd_blocks_hash_64 c n nop ffis labs pos (b :: bs) =
     case b of
-    | ABlock lo xs tt =>
+    | ABlock lo xs tt cs =>
     case tt of
     | (t,ta,tb,pl) =>
     do
@@ -132,7 +132,7 @@ Definition upd_blocks_hash_64_def:
                     (pos1 + LENGTH tb1 + LENGTH (FLAT pl)) bs;
           return (case res2 of
                   | (bs1,pos2,ch2) =>
-                      (ABlock lo xs1 (t,ta1,tb1,pl) :: bs1, pos2,
+                      (ABlock lo xs1 (t,ta1,tb1,pl) cs :: bs1, pos2,
                        if LENGTH tb1 = LENGTH tb then ch1 ∨ ch2 else T))
         od
     od)
@@ -373,7 +373,7 @@ Theorem upd_blocks_hash_64_correct[local]:
 Proof
   Induct>>fs[upd_blocks_hash_64_def,upd_blocks_def]>>
   fs msimps>>
-  Cases>>rename1`ABlock lo xs tt`>>PairCases_on`tt`>>
+  Cases>>rename1`ABlock lo xs tt cs`>>PairCases_on`tt`>>
   rw[upd_blocks_hash_64_def,upd_blocks_def]>>
   `∃s1. upd_instrs_hash_64 c n nop ffis labs pos xs s =
           (M_success
