@@ -912,6 +912,11 @@ static void cml_init_memory(void) {
    *  All cml_* pointers must be word aligned.
    *  The position cml_stack may be (slightly) dynamically adjusted by CakeML,
    *  see `get_stack_heap_limit` in stack_removeProof
+   *
+   *  In malloc mode (cake --malloc_heap=N) the program mallocs its heap
+   *  through cml_malloc instead, and the boot code (`init_prog` in
+   *  stack_removeScript.sml) uses this whole block for the store and the
+   *  stack, so CML_HEAP_SIZE then only adds to the stack space.
    **/
   cml_heap = malloc(heap_size + stack_size);
   if (cml_heap == NULL) {

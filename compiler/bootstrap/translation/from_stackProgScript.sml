@@ -84,6 +84,12 @@ val _ = translate (stack_allocTheory.word_gen_gc_partial_move_ref_list_code_def 
 val _ = translate (stack_allocTheory.word_gen_gc_partial_move_data_code_def |> inline_simp);
 val r = translate (stack_allocTheory.word_gc_partial_or_full_def |> INST_TYPE [alpha|->``:num``]);
 
+val _ = translate (stack_allocTheory.grow_halt_code_def |> CONV_RULE (RHS_CONV EVAL));
+val _ = translate (data_to_wordTheory.heap_grow_limit_def
+                   |> SIMP_RULE std_ss [data_to_wordTheory.max_heap_limit_def,
+                                        backend_commonTheory.word_shift_def]);
+val _ = translate (stack_allocTheory.grow_code_def |> inline_simp);
+
 val r = translate (stack_allocTheory.word_gc_code_def |> inline_simp);
 
 val _ = translate (stack_allocTheory.stubs_def);

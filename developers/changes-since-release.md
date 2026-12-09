@@ -36,6 +36,8 @@ LabLang has been redone completely (#1612). A section is now a list of basic blo
 
 StackLang and LabLang have new `Malloc` and `Free` instructions (#1612). `Malloc` takes an address from an oracle and succeeds if the span is aligned, inside a fixed arena, and disjoint from the current memory domain. `Free` removes a span recorded by `Malloc`. Both are compiled like FFI calls that target `malloc` and `free` via helpers in `basis_ffi.c`.
 
+The GC heap can now optionally be allocated with `malloc` and grow at runtime ("malloc mode"). It is selected with the new data configuration field `malloc_heap` and the compiler flag `--malloc_heap=N`. In malloc mode the boot code mallocs two heap halves of `N` words each, and the region given by `basis_ffi.c` holds only the store and the stack. After a full GC, if the heap is more than 80% full or the allocation does not fit, the heap doubles: the unused half is freed, a new half of double size is malloced, the live data is copied into it, the old half is freed and a second new half is malloced. Malloc mode requires the simple (non-generational) GC. The top-level correctness theorem covers both modes, but there is no space-safety guarantee in malloc mode: running out of memory is just a resource limit. The default stays the fixed heap (`malloc_heap = NONE`), and the Pancake compiler always uses it.
+
 The between-instruction interference oracle `next_interfer` has been removed from the machine configuration in targetSem (#1612). It was a nice idea, but was never really used.
 
 ## Pancake

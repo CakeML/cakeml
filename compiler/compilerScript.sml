@@ -53,6 +53,14 @@ OPTIONS:
                             used; the size of the nursery generation is
                             N machine words (example: --gc=gen5000)
 
+  --malloc_heap=N   N is a positive number of machine words; this makes
+                the program malloc its two heap halves, each N words
+                large initially, and grow them when they get full,
+                instead of using a fixed heap; requires --gc=simple;
+                the default is none (the fixed heap). There is no
+                proof that a program compiled this way stays within
+                memory limits.
+
   --target=T    specifies that compilation should produce code for target
                 T, where T can be one of x64, arm8, mips, riscv, arm7
                 and ag32. The default is x64.

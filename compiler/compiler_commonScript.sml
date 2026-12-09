@@ -245,6 +245,20 @@ Definition conf_ok_check_def:
     c.len_size + 9 < dimindex (:α)
 End
 
+(* --malloc_heap=N: malloc mode with initial heap halves of N words *)
+Definition parse_malloc_heap_def:
+  parse_malloc_heap ls default =
+  case find_str «--malloc_heap=» ls of
+    NONE => INL default
+  | SOME rest =>
+    if rest = «none» then INL NONE else
+    case parse_num rest of
+      SOME n => if n = 0 then INR «--malloc_heap must be positive»
+                else INL (SOME n)
+    | NONE => INR (concat [«Unable to parse as num: »;rest;
+                           « for flag: --malloc_heap=»])
+End
+
 Definition parse_data_conf_def:
   parse_data_conf ls data =
   let tag_bits = find_num «--tag_bits=» ls data.tag_bits in
@@ -253,23 +267,29 @@ Definition parse_data_conf_def:
   let len_size = find_num «--len_size=» ls data.len_size in
   let empty_FFI= find_bool «--emit_empty_ffi=» ls data.call_empty_ffi in
   let gc = parse_gc ls data.gc_kind in
-  case (tag_bits,len_bits,pad_bits,len_size,gc,empty_FFI) of
-    (INL tb,INL lb,INL pb,INL ls,INL gc, INL empty_FFI) =>
+  let mh = parse_malloc_heap ls data.malloc_heap in
+  case (tag_bits,len_bits,pad_bits,len_size,gc,empty_FFI,mh) of
+    (INL tb,INL lb,INL pb,INL ls,INL gc, INL empty_FFI, INL mh) =>
       (* TODO: check conf_ok here and raise error if violated *)
+      if IS_SOME mh ∧ gc ≠ Simple then
+        INR «--malloc_heap requires --gc=simple\n»
+      else
       INL (data with
       <| tag_bits := tb;
          len_bits := lb;
          pad_bits := pb;
          len_size := ls;
          gc_kind  := gc;
-         call_empty_ffi := empty_FFI |>)
+         call_empty_ffi := empty_FFI;
+         malloc_heap := mh |>)
   | _ =>
      INR (concat [get_err_str tag_bits;
                   get_err_str len_bits;
                   get_err_str pad_bits;
                   get_err_str len_size;
                   get_err_str gc;
-                  get_err_str empty_FFI])
+                  get_err_str empty_FFI;
+                  get_err_str mh])
 End
 
 Definition parse_stack_conf_def:
