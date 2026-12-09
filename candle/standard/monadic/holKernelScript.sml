@@ -15,6 +15,67 @@ val _ = monadsyntax.temp_enable_monad "st_ex";
 
 val _ = hide "state";
 
+Definition type_cmp_def:
+  (type_cmp t1 t2 =
+     if ptr_eq t1 t2 then Equal else
+     case (t1,t2) of
+     | (Tyvar x1,Tyvar x2) => mlstring$compare x1 x2
+     | (Tyvar x1,Tyapp _ _) => Less
+     | (Tyapp x1 a1,Tyvar _) => Greater
+     | (Tyapp x1 a1,Tyapp x2 a2) =>
+         case mlstring$compare x1 x2 of
+         | Equal => type_list_cmp a1 a2
+         | other => other) /\
+  (type_list_cmp ts1 ts2 =
+     if ptr_eq ts1 ts2 then Equal else
+     case (ts1,ts2) of
+     | ([],[]) => Equal
+     | ([],t2::ts2) => Less
+     | (t1::ts1,[]) => Greater
+     | (t1::ts1,t2::ts2) =>
+         (case type_cmp t1 t2 of
+          | Equal => type_list_cmp ts1 ts2
+          | other => other))
+End
+
+Definition term_cmp_def:
+  term_cmp t1 t2 =
+    if ptr_eq t1 t2 then Equal else
+     case (t1,t2) of
+       (Var x1 ty1,Var x2 ty2) =>
+         (case mlstring$compare x1 x2 of
+            Less => Less
+          | Equal => type_cmp ty1 ty2
+          | Greater => Greater)
+     | (Var x1 ty1,Const v52 v53) => Less
+     | (Var x1 ty1,Comb v54 v55) => Less
+     | (Var x1 ty1,Abs v56 v57) => Less
+     | (Const x1' ty1',Var v66 v67) => Greater
+     | (Const x1' ty1',Const x2' ty2') =>
+         (case mlstring$compare x1' x2' of
+            Less => Less
+          | Equal => type_cmp ty1' ty2'
+          | Greater => Greater)
+     | (Const x1' ty1',Comb v70 v71) => Less
+     | (Const x1' ty1',Abs v72 v73) => Less
+     | (Comb s1 t1,Var v82 v83) => Greater
+     | (Comb s1 t1,Const v84 v85) => Greater
+     | (Comb s1 t1,Comb s2 t2) =>
+         (case term_cmp s1 s2 of
+            Less => Less
+          | Equal => term_cmp t1 t2
+          | Greater => Greater)
+     | (Comb s1 t1,Abs v88 v89) => Less
+     | (Abs s1' t1',Var v98 v99) => Greater
+     | (Abs s1' t1',Const v100 v101) => Greater
+     | (Abs s1' t1',Comb v102 v103) => Greater
+     | (Abs s1' t1',Abs s2' t2') =>
+         case term_cmp s1' s2' of
+           Less => Less
+         | Equal => term_cmp t1' t2'
+         | Greater => Greater
+End
+
 (* we reuse the datatypes of types and terms from the inference system *)
 
 val type_size_def = holSyntaxTheory.type_size_def
@@ -855,6 +916,16 @@ Definition is_eq_def:
     case tm of
       Comb (Comb (Const «=» _) l) r => T
     | _ => F
+End
+
+Definition ordav_def:
+  (ordav [] x1 x2 ⇔ term_cmp x1 x2) ∧
+  (ordav ((t1,t2)::env) x1 x2 ⇔
+    if x1 = t1 then
+      if x2 = t2 then EQUAL
+      else LESS
+    else if x2 = t2 then GREATER
+    else ordav env x1 x2)
 End
 
 (*

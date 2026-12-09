@@ -351,16 +351,16 @@ Theorem term_lt_thm = Q.prove(`
   rw[] >> rw[Once term_lt_cases])
   |> CONJUNCTS |> map GEN_ALL |> LIST_CONJ
 
-Theorem type_cmp_refl[simp]:
-   type_cmp t t = EQUAL
+Theorem TYPE_CMP_refl[simp]:
+   TYPE_CMP t t = EQUAL
 Proof
-  rw[type_cmp_def,TO_of_LinearOrder]
+  rw[TYPE_CMP_def,TO_of_LinearOrder]
 QED
 
-Theorem term_cmp_refl[simp]:
-   term_cmp t t = EQUAL
+Theorem TERM_CMP_refl[simp]:
+   TERM_CMP t t = EQUAL
 Proof
-  rw[term_cmp_def,TO_of_LinearOrder]
+  rw[TERM_CMP_def,TO_of_LinearOrder]
 QED
 
 Theorem irreflexive_type_lt[local]:
@@ -466,10 +466,10 @@ Proof
   metis_tac[transitive_type_lt,transitive_def]
 QED
 
-Theorem TotOrd_type_cmp:
-   TotOrd type_cmp
+Theorem TotOrd_TYPE_CMP:
+   TotOrd TYPE_CMP
 Proof
-  rw[type_cmp_def] >>
+  rw[TYPE_CMP_def] >>
   match_mp_tac TotOrd_TO_of_Strong >>
   ACCEPT_TAC StrongLinearOrder_type_lt
 QED
@@ -513,10 +513,10 @@ Proof
   metis_tac[transitive_term_lt,transitive_def]
 QED
 
-Theorem TotOrd_term_cmp:
-   TotOrd term_cmp
+Theorem TotOrd_TERM_CMP:
+   TotOrd TERM_CMP
 Proof
-  rw[term_cmp_def] >>
+  rw[TERM_CMP_def] >>
   match_mp_tac TotOrd_TO_of_Strong >>
   ACCEPT_TAC StrongLinearOrder_term_lt
 QED
@@ -537,28 +537,28 @@ QED
 
 Theorem irreflexive_LLEX_type_lt[local] = MATCH_MP LLEX_irreflexive (irreflexive_type_lt)
 
-Theorem type_cmp_thm:
-   ∀t1 t2.  type_cmp t1 t2 =
+Theorem TYPE_CMP_thm:
+   ∀t1 t2.  TYPE_CMP t1 t2 =
     case (t1,t2) of
     | (Tyvar x1, Tyvar x2) => mlstring$compare x1 x2
     | (Tyvar _, _) => LESS
     | (_, Tyvar _) => GREATER
-    | (Tyapp x1 a1, Tyapp x2 a2) => pair_cmp mlstring$compare (list_cmp type_cmp) (x1,a1) (x2,a2)
+    | (Tyapp x1 a1, Tyapp x2 a2) => pair_cmp mlstring$compare (list_cmp TYPE_CMP) (x1,a1) (x2,a2)
 Proof
   ho_match_mp_tac type_induction >>
   conj_tac >- (
     gen_tac >> Cases >>
-    simp[type_cmp_def,TO_of_LinearOrder,type_lt_thm, mlstring_lt_def] >>
+    simp[TYPE_CMP_def,TO_of_LinearOrder,type_lt_thm, mlstring_lt_def] >>
     every_case_tac >>
     assume_tac TotOrd_compare >>
     fs [TotOrd] >>
     metis_tac [cpn_distinct, cpn_nchotomy]) >>
   ntac 3 strip_tac >>
   Induct >> simp[] >>
-  simp[Once type_cmp_def,TO_of_LinearOrder,type_lt_thm] >>
+  simp[Once TYPE_CMP_def,TO_of_LinearOrder,type_lt_thm] >>
   simp[MATCH_MP pair_cmp_lexTO
-       (CONJ TotOrd_compare (MATCH_MP TotOrd_list_cmp TotOrd_type_cmp))] >>
-  simp[type_cmp_def,
+       (CONJ TotOrd_compare (MATCH_MP TotOrd_list_cmp TotOrd_TYPE_CMP))] >>
+  simp[TYPE_CMP_def,
        SYM(MATCH_MP TO_of_LinearOrder_LLEX irreflexive_type_lt),
        SYM(MATCH_MP TO_of_LinearOrder_LEX (CONJ irreflexive_mlstring_lt irreflexive_LLEX_type_lt))] >>
   simp[TO_of_LinearOrder] >>
@@ -572,7 +572,7 @@ Proof
   fs []
 QED
 
-Theorem type_cmp_ind:
+Theorem TYPE_CMP_ind:
    ∀P.
       (∀t1 t2.
         (∀x1 a1 x2 a2 x y.
@@ -592,28 +592,28 @@ Proof
   fs[EVERY_MEM]
 QED
 
-Theorem term_cmp_thm:
-   ∀t1 t2. term_cmp t1 t2 =
+Theorem TERM_CMP_thm:
+   ∀t1 t2. TERM_CMP t1 t2 =
     case (t1,t2) of
-    | (Var x1 ty1, Var x2 ty2) => pair_cmp mlstring$compare type_cmp (x1,ty1) (x2,ty2)
+    | (Var x1 ty1, Var x2 ty2) => pair_cmp mlstring$compare TYPE_CMP (x1,ty1) (x2,ty2)
     | (Var _ _, _) => LESS
     | (_, Var _ _) => GREATER
-    | (Const x1 ty1, Const x2 ty2) => pair_cmp mlstring$compare type_cmp (x1,ty1) (x2,ty2)
+    | (Const x1 ty1, Const x2 ty2) => pair_cmp mlstring$compare TYPE_CMP (x1,ty1) (x2,ty2)
     | (Const _ _, _) => LESS
     | (_, Const _ _) => GREATER
-    | (Comb s1 t1, Comb s2 t2) => pair_cmp term_cmp term_cmp (s1,t1) (s2,t2)
+    | (Comb s1 t1, Comb s2 t2) => pair_cmp TERM_CMP TERM_CMP (s1,t1) (s2,t2)
     | (Comb _ _, _) => LESS
     | (_, Comb _ _) => GREATER
-    | (Abs s1 t1, Abs s2 t2) => pair_cmp term_cmp term_cmp (s1,t1) (s2,t2)
+    | (Abs s1 t1, Abs s2 t2) => pair_cmp TERM_CMP TERM_CMP (s1,t1) (s2,t2)
     | (Abs _ _, _) => LESS
     | (_, Abs _ _) => GREATER
 Proof
   ho_match_mp_tac term_induction >>
   conj_tac >- (
     ntac 2 gen_tac >> Cases >>
-    simp[term_cmp_def,TO_of_LinearOrder,term_lt_thm,
-         MATCH_MP pair_cmp_lexTO (CONJ TotOrd_compare TotOrd_type_cmp)] >>
-    simp[type_cmp_def,TO_of_LinearOrder,
+    simp[TERM_CMP_def,TO_of_LinearOrder,term_lt_thm,
+         MATCH_MP pair_cmp_lexTO (CONJ TotOrd_compare TotOrd_TYPE_CMP)] >>
+    simp[TYPE_CMP_def,TO_of_LinearOrder,
          SYM(MATCH_MP TO_of_LinearOrder_LEX (CONJ irreflexive_mlstring_lt
          irreflexive_type_lt))] >>
     every_case_tac >>
@@ -624,9 +624,9 @@ Proof
     fs []) >>
   conj_tac >- (
     ntac 2 gen_tac >> Cases >>
-    simp[term_cmp_def,TO_of_LinearOrder,term_lt_thm,
-         MATCH_MP pair_cmp_lexTO (CONJ TotOrd_compare TotOrd_type_cmp)] >>
-    simp[type_cmp_def,TO_of_LinearOrder,
+    simp[TERM_CMP_def,TO_of_LinearOrder,term_lt_thm,
+         MATCH_MP pair_cmp_lexTO (CONJ TotOrd_compare TotOrd_TYPE_CMP)] >>
+    simp[TYPE_CMP_def,TO_of_LinearOrder,
          SYM(MATCH_MP TO_of_LinearOrder_LEX (CONJ irreflexive_mlstring_lt irreflexive_type_lt))] >>
     every_case_tac >>
     fs [mlstring_lt_def, TO_of_LinearOrder, lexTO, LEX_DEF] >>
@@ -636,18 +636,18 @@ Proof
     fs []) >>
   conj_tac >- (
     ntac 2 gen_tac >> strip_tac >>
-    Cases >> fs[term_cmp_def,TO_of_LinearOrder,term_lt_thm]>>
-    simp[GSYM term_cmp_def,MATCH_MP pair_cmp_lexTO (CONJ TotOrd_term_cmp TotOrd_term_cmp)] >>
-    simp[term_cmp_def, TO_of_LinearOrder,
+    Cases >> fs[TERM_CMP_def,TO_of_LinearOrder,term_lt_thm]>>
+    simp[GSYM TERM_CMP_def,MATCH_MP pair_cmp_lexTO (CONJ TotOrd_TERM_CMP TotOrd_TERM_CMP)] >>
+    simp[TERM_CMP_def, TO_of_LinearOrder,
          SYM(MATCH_MP TO_of_LinearOrder_LEX (CONJ irreflexive_term_lt irreflexive_term_lt))] ) >>
   ntac 2 gen_tac >> strip_tac >>
-  Cases >> fs[term_cmp_def,TO_of_LinearOrder,term_lt_thm]>>
-  simp[GSYM term_cmp_def,MATCH_MP pair_cmp_lexTO (CONJ TotOrd_term_cmp TotOrd_term_cmp)] >>
-  simp[term_cmp_def, TO_of_LinearOrder,
+  Cases >> fs[TERM_CMP_def,TO_of_LinearOrder,term_lt_thm]>>
+  simp[GSYM TERM_CMP_def,MATCH_MP pair_cmp_lexTO (CONJ TotOrd_TERM_CMP TotOrd_TERM_CMP)] >>
+  simp[TERM_CMP_def, TO_of_LinearOrder,
        SYM(MATCH_MP TO_of_LinearOrder_LEX (CONJ irreflexive_term_lt irreflexive_term_lt))]
 QED
 
-Theorem term_cmp_ind:
+Theorem TERM_CMP_ind:
    ∀P.
       (∀t1 t2.
         (∀x1 y1 x2 y2.
@@ -674,34 +674,34 @@ QED
 
 (* alpha ordering *)
 
-Theorem ALPHAVARS_ordav[local]:
-  ∀env tp. ALPHAVARS env tp ⇒ ordav env (FST tp) (SND tp) = EQUAL
+Theorem ALPHAVARS_ORDAV[local]:
+  ∀env tp. ALPHAVARS env tp ⇒ ORDAV env (FST tp) (SND tp) = EQUAL
 Proof
-  Induct >> rw[ALPHAVARS_def,ordav_def] >>
-  Cases_on`h`>>rw[ordav_def] >> fs[] >>
-  rfs[term_cmp_def,TO_of_LinearOrder] >>
+  Induct >> rw[ALPHAVARS_def,ORDAV_def] >>
+  Cases_on`h`>>rw[ORDAV_def] >> fs[] >>
+  rfs[TERM_CMP_def,TO_of_LinearOrder] >>
   ntac 2 (pop_assum mp_tac) >> rw[]
 QED
 
-Theorem ordav_ALPHAVARS[local]:
-  ∀env t1 t2. ordav env t1 t2 = EQUAL ⇒ ALPHAVARS env (t1,t2)
+Theorem ORDAV_ALPHAVARS[local]:
+  ∀env t1 t2. ORDAV env t1 t2 = EQUAL ⇒ ALPHAVARS env (t1,t2)
 Proof
-  ho_match_mp_tac ordav_ind >>
-  rw[ALPHAVARS_def,ordav_def] >>
-  fs[term_cmp_def,TO_of_LinearOrder] >>
+  ho_match_mp_tac ORDAV_ind >>
+  rw[ALPHAVARS_def,ORDAV_def] >>
+  fs[TERM_CMP_def,TO_of_LinearOrder] >>
   rpt(pop_assum mp_tac) >> rw[]
 QED
 
-Theorem ALPHAVARS_eq_ordav:
-   ∀env t1 t2. ALPHAVARS env (t1,t2) ⇔ ordav env t1 t2 = EQUAL
+Theorem ALPHAVARS_eq_ORDAV:
+   ∀env t1 t2. ALPHAVARS env (t1,t2) ⇔ ORDAV env t1 t2 = EQUAL
 Proof
-  metis_tac[ALPHAVARS_ordav,ordav_ALPHAVARS,pair_CASES,FST,SND]
+  metis_tac[ALPHAVARS_ORDAV,ORDAV_ALPHAVARS,pair_CASES,FST,SND]
 QED
 
 Theorem RACONV_ORDA[local]:
   ∀env tp. RACONV env tp ⇒ ORDA env (FST tp) (SND tp) = EQUAL
 Proof
-  ho_match_mp_tac RACONV_ind >> rw[ALPHAVARS_eq_ordav]
+  ho_match_mp_tac RACONV_ind >> rw[ALPHAVARS_eq_ORDAV]
   >- rw[ORDA_def] >- rw[ORDA_def] >- rw[Once ORDA_def] >>
   rw[Once ORDA_def]
 QED
@@ -719,13 +719,13 @@ Proof
   pop_assum mp_tac >>
   BasicProvers.CASE_TAC >>
   BasicProvers.CASE_TAC >>
-  rw[RACONV,ALPHAVARS_eq_ordav] >>
+  rw[RACONV,ALPHAVARS_eq_ORDAV] >>
   TRY (
-    qhdtm_x_assum`term_cmp`mp_tac >>
-    rw[term_cmp_def,TO_of_LinearOrder] >>
+    qhdtm_x_assum`TERM_CMP`mp_tac >>
+    rw[TERM_CMP_def,TO_of_LinearOrder] >>
     NO_TAC) >> fs[] >>
-  qhdtm_x_assum`type_cmp`mp_tac >>
-  rw[type_cmp_def,TO_of_LinearOrder]
+  qhdtm_x_assum`TYPE_CMP`mp_tac >>
+  rw[TYPE_CMP_def,TO_of_LinearOrder]
 QED
 
 Theorem RACONV_eq_ORDA:
@@ -740,22 +740,22 @@ Proof
   rw[ACONV_def,RACONV_eq_ORDA]
 QED
 
-Theorem ordav_FILTER:
-   ∀env x y. ordav env x y =
+Theorem ORDAV_FILTER:
+   ∀env x y. ORDAV env x y =
       case FILTER (λ(x',y'). x' = x ∨ y' = y) env of
-      | [] => term_cmp x y
+      | [] => TERM_CMP x y
       | ((x',y')::_) => if x' = x then if y' = y then EQUAL else LESS else GREATER
 Proof
-  ho_match_mp_tac ordav_ind >> simp[ordav_def] >>
-  strip_assume_tac TotOrd_term_cmp >>
+  ho_match_mp_tac ORDAV_ind >> simp[ORDAV_def] >>
+  strip_assume_tac TotOrd_TERM_CMP >>
   fs[TotOrd] >> rw[]
 QED
 
-Theorem ordav_sym:
-   ∀env v1 v2. flip_ord (ordav env v1 v2) = ordav (MAP (λ(x,y). (y,x)) env) v2 v1
+Theorem ORDAV_sym:
+   ∀env v1 v2. flip_ord (ORDAV env v1 v2) = ORDAV (MAP (λ(x,y). (y,x)) env) v2 v1
 Proof
-  ho_match_mp_tac ordav_ind >> simp[ordav_def] >>
-  conj_tac >- metis_tac[invert_comparison_def,TotOrd_term_cmp,TotOrd,cpn_nchotomy,cpn_distinct] >>
+  ho_match_mp_tac ORDAV_ind >> simp[ORDAV_def] >>
+  conj_tac >- metis_tac[invert_comparison_def,TotOrd_TERM_CMP,TotOrd,cpn_nchotomy,cpn_distinct] >>
   rw[]
 QED
 
@@ -771,16 +771,16 @@ Theorem ORDA_sym:
 Proof
   ho_match_mp_tac ORDA_ind >> rpt gen_tac >> strip_tac >>
   Cases_on `t1` >> Cases_on `t2` >> fs [] >>
-  once_rewrite_tac [ORDA_def] >> simp [ordav_sym]
-  >- simp [MATCH_MP TotOrd_flip_ord TotOrd_term_cmp]
+  once_rewrite_tac [ORDA_def] >> simp [ORDAV_sym]
+  >- simp [MATCH_MP TotOrd_flip_ord TotOrd_TERM_CMP]
   >- (qpat_x_assum `flip_ord (ORDA _ _ _) = _` (rewrite_tac o single o GSYM) >>
       IF_CASES_TAC >> gvs [])
-  >> rename1 `type_cmp (typeof s1) (typeof s2)` >>
-  `flip_ord (type_cmp (typeof s1) (typeof s2)) =
-   type_cmp (typeof s2) (typeof s1)`
-    by simp [MATCH_MP TotOrd_flip_ord TotOrd_type_cmp] >>
-  Cases_on `type_cmp (typeof s1) (typeof s2)` >>
-  Cases_on `type_cmp (typeof s2) (typeof s1)` >> gvs []
+  >> rename1 `TYPE_CMP (typeof s1) (typeof s2)` >>
+  `flip_ord (TYPE_CMP (typeof s1) (typeof s2)) =
+   TYPE_CMP (typeof s2) (typeof s1)`
+    by simp [MATCH_MP TotOrd_flip_ord TotOrd_TYPE_CMP] >>
+  Cases_on `TYPE_CMP (typeof s1) (typeof s2)` >>
+  Cases_on `TYPE_CMP (typeof s2) (typeof s1)` >> gvs []
 QED
 
 Theorem antisymmetric_alpha_lt:
@@ -791,22 +791,22 @@ Proof
   simp[]
 QED
 
-Theorem ordav_lx_trans[local]:
+Theorem ORDAV_lx_trans[local]:
   ∀t1 t2 t3 env1 env2.
-    ordav env1 t1 t2 ≠ GREATER ∧
-    ordav env2 t2 t3 ≠ GREATER ∧
+    ORDAV env1 t1 t2 ≠ GREATER ∧
+    ORDAV env2 t2 t3 ≠ GREATER ∧
     MAP SND env1 = MAP FST env2
-    ⇒ ordav (ZIP (MAP FST env1, MAP SND env2)) t1 t3 ≠ GREATER ∧
-      (ordav env1 t1 t2 = LESS ∨ ordav env2 t2 t3 = LESS ⇒
-       ordav (ZIP (MAP FST env1, MAP SND env2)) t1 t3 = LESS)
+    ⇒ ORDAV (ZIP (MAP FST env1, MAP SND env2)) t1 t3 ≠ GREATER ∧
+      (ORDAV env1 t1 t2 = LESS ∨ ORDAV env2 t2 t3 = LESS ⇒
+       ORDAV (ZIP (MAP FST env1, MAP SND env2)) t1 t3 = LESS)
 Proof
-  mp_tac TotOrd_term_cmp >> simp[TotOrd] >> strip_tac >>
-  ntac 3 gen_tac >> Induct >> simp[ordav_def] >- (
+  mp_tac TotOrd_TERM_CMP >> simp[TotOrd] >> strip_tac >>
+  ntac 3 gen_tac >> Induct >> simp[ORDAV_def] >- (
     metis_tac[cpn_nchotomy,cpn_distinct] ) >>
-  Cases >> simp[ordav_def] >>
+  Cases >> simp[ORDAV_def] >>
   Cases >> simp[] >>
   Cases_on`h` >>
-  rw[ordav_def] >>
+  rw[ORDAV_def] >>
   metis_tac[cpn_nchotomy,cpn_distinct]
 QED
 
@@ -819,7 +819,7 @@ QED
 
 Theorem ORDA_Abs_Abs[local]:
   ORDA env (Abs a b) (Abs c e) =
-    if type_cmp (typeof a) (typeof c) ≠ EQUAL then type_cmp (typeof a) (typeof c)
+    if TYPE_CMP (typeof a) (typeof c) ≠ EQUAL then TYPE_CMP (typeof a) (typeof c)
     else ORDA ((a,c)::env) b e
 Proof
   CONV_TAC (LHS_CONV (ONCE_REWRITE_CONV [ORDA_def])) >> simp[]
@@ -872,13 +872,13 @@ Proof
     qpat_x_assum`∀x. Y`kall_tac >>
     Cases_on`t2`>>fs[Once ORDA_def] >>
     fs[Once ORDA_def] >>
-    metis_tac[ordav_lx_trans] )
+    metis_tac[ORDAV_lx_trans] )
   >- (
     qunabbrev_tac`d` >>
     qpat_x_assum`∀x. Y`kall_tac >>
     Cases_on`t2`>>fs[Once ORDA_def] >>
     fs[Once ORDA_def] >>
-    mp_tac TotOrd_term_cmp >> simp[TotOrd] >> strip_tac >>
+    mp_tac TotOrd_TERM_CMP >> simp[TotOrd] >> strip_tac >>
     metis_tac[cpn_nchotomy,cpn_distinct] )
   >- (
     Cases_on`t2`>>TRY(fs[Once ORDA_def]>>NO_TAC)>>
@@ -896,7 +896,7 @@ Proof
   fs[ORDA_Abs_Abs, Abbr`d`] >>
   first_x_assum
     (qspecl_then [`t1`,`t2`,`t3`,`(v1,v2)::env1`,`(v2,v3)::env2`] mp_tac) >>
-  mp_tac TotOrd_type_cmp >> simp[TotOrd] >> rpt strip_tac >>
+  mp_tac TotOrd_TYPE_CMP >> simp[TotOrd] >> rpt strip_tac >>
   Cases_on `typeof v1 = typeof v2` >> Cases_on `typeof v2 = typeof v3` >> gvs[] >>
   rw[] >> metis_tac[cpn_nchotomy,cpn_distinct]
 QED

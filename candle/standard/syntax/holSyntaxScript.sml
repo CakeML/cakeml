@@ -134,34 +134,34 @@ Inductive term_lt:
    term_lt (Abs s1 s2) (Abs t1 t2))
 End
 
-Definition term_cmp_def:
-  term_cmp = TO_of_LinearOrder term_lt
+Definition TERM_CMP_def:
+  TERM_CMP = TO_of_LinearOrder term_lt
 End
 
-Definition type_cmp_def:
-  type_cmp = TO_of_LinearOrder type_lt
+Definition TYPE_CMP_def:
+  TYPE_CMP = TO_of_LinearOrder type_lt
 End
 
-Definition ordav_def:
-  (ordav [] x1 x2 ⇔ term_cmp x1 x2) ∧
-  (ordav ((t1,t2)::env) x1 x2 ⇔
+Definition ORDAV_def:
+  (ORDAV [] x1 x2 ⇔ TERM_CMP x1 x2) ∧
+  (ORDAV ((t1,t2)::env) x1 x2 ⇔
     if x1 = t1 then
       if x2 = t2 then EQUAL
       else LESS
     else if x2 = t2 then GREATER
-    else ordav env x1 x2)
+    else ORDAV env x1 x2)
 End
 
 Definition ORDA_def:
   ORDA env t1 t2 =
     case (t1,t2) of
-    | (Var _ _, Var _ _) => ordav env t1 t2
-    | (Const _ _, Const _ _) => term_cmp t1 t2
+    | (Var _ _, Var _ _) => ORDAV env t1 t2
+    | (Const _ _, Const _ _) => TERM_CMP t1 t2
     | (Comb s1 t1, Comb s2 t2) =>
       (let c = ORDA env s1 s2 in
          if c ≠ EQUAL then c else ORDA env t1 t2)
     | (Abs s1 t1, Abs s2 t2) =>
-      (let c = type_cmp (typeof s1) (typeof s2) in
+      (let c = TYPE_CMP (typeof s1) (typeof s2) in
          if c ≠ EQUAL then c else ORDA ((s1,s2)::env) t1 t2)
     | (Var _ _, _) => LESS
     | (_, Var _ _) => GREATER
