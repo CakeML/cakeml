@@ -24,35 +24,38 @@ val _ = hide "state";
 
 Type M = ``: hol_refs -> ('a, hol_exn) exc # hol_refs``
 
+Theorem list_cmp_TYPE_CMP_refl[local]:
+  ∀l. list_cmp TYPE_CMP l l = Equal
+Proof
+  Induct \\ simp [ternaryComparisonsTheory.list_compare_def]
+QED
+
 Theorem type_cmp_thm:
   (type_cmp = TYPE_CMP) ∧
   (type_list_cmp = list_cmp TYPE_CMP)
 Proof
-  cheat
-  (*
   fs [FUN_EQ_THM]
   \\ HO_MATCH_MP_TAC type_cmp_ind
   \\ REPEAT STRIP_TAC \\ fs []
-  \\ ONCE_REWRITE_TAC [holSyntaxExtraTheory.TYPE_CMP_thm]
   \\ ONCE_REWRITE_TAC [type_cmp_def]
+  \\ IF_CASES_TAC >- gvs [ptr_eq_def]
+  \\ ONCE_REWRITE_TAC [holSyntaxExtraTheory.TYPE_CMP_thm]
   \\ REPEAT BasicProvers.CASE_TAC
-  \\ fs [comparisonTheory.pair_cmp_def,ternaryComparisonsTheory.list_compare_def]
-  *)
+  \\ fs [comparisonTheory.pair_cmp_def,ternaryComparisonsTheory.list_compare_def,
+         ptr_eq_def, list_cmp_TYPE_CMP_refl]
 QED
 
 Theorem term_cmp_thm:
  term_cmp = TERM_CMP
 Proof
-  cheat
-  (*
   fs [FUN_EQ_THM]
   \\ HO_MATCH_MP_TAC term_cmp_ind
   \\ REPEAT STRIP_TAC \\ fs []
-  \\ ONCE_REWRITE_TAC [holSyntaxExtraTheory.TERM_CMP_thm]
   \\ ONCE_REWRITE_TAC [term_cmp_def]
+  \\ IF_CASES_TAC >- gvs [ptr_eq_def]
+  \\ ONCE_REWRITE_TAC [holSyntaxExtraTheory.TERM_CMP_thm]
   \\ REPEAT BasicProvers.CASE_TAC
-  \\ fs [comparisonTheory.pair_cmp_def]
-  *)
+  \\ fs [comparisonTheory.pair_cmp_def, type_cmp_thm]
 QED
 
 Theorem rev_assocd_thm:
@@ -726,17 +729,20 @@ Proof
   \\ gvs [EVERY_MEM, FORALL_PROD]
 QED
 
+Theorem ordav_eq_ORDAV[local]:
+  ∀env t1 t2. ordav env t1 t2 = ORDAV env t1 t2
+Proof
+  Induct \\ TRY Cases \\ rw [ordav_def, ORDAV_def, term_cmp_thm]
+QED
+
 Theorem orda_eq_ORDA:
   ∀env t1 t2. orda env t1 t2 = ORDA env t1 t2
 Proof
-  cheat
-  (*
   ho_match_mp_tac orda_ind \\ rw []
   \\ once_rewrite_tac [orda_def]
   \\ IF_CASES_TAC >- gvs [ptr_eq_def, ORDA_REFL]
   \\ CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [ORDA_def]))
-  \\ every_case_tac \\ gvs []
-  *)
+  \\ every_case_tac \\ gvs [ordav_eq_ORDAV, term_cmp_thm, type_cmp_thm]
 QED
 
 Theorem term_union_eq_TERM_UNION:
