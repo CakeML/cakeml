@@ -327,8 +327,69 @@ val res = translate concl_def;
 
 val _ = ml_prog_update open_local_block;
 
-val res = translate holKernelTheory.type_cmp_def;
-val res = translate holKernelTheory.term_cmp_def;
+val res = translate_no_ind holKernelTheory.type_cmp_def;
+Theorem type_cmp_ind[local]:
+  type_cmp_ind
+Proof
+  once_rewrite_tac [fetch "-" "type_cmp_ind_def"]
+  >> rpt gen_tac >> strip_tac
+  >> have ‘∀l. (∀t. MEM t l ⇒ ∀t2. P0 t t2) ⇒ ∀l2. P1 l l2’
+  >- (Induct >> rw [])
+  >> have ‘∀t t2. P0 t t2’
+  >- (ho_match_mp_tac $ TypeBase.induction_of “:type” >> rw [])
+  >> simp []
+QED
+val _ = type_cmp_ind |> update_precondition;
+
+Theorem mlstring_compare_refl[local]:
+  ∀s:mlstring. compare s s = Equal
+Proof
+  assume_tac mlstringTheory.good_cmp_compare
+  >> fs [comparisonTheory.good_cmp_def]
+QED
+
+Theorem type_cmp_refl[local]:
+  (∀t. type_cmp t t = Equal) ∧ (∀ts. type_list_cmp ts ts = Equal)
+Proof
+  rw [] >> simp [Once type_cmp_def, ptr_eq_def]
+QED
+
+Theorem type_cmp_side[local]:
+  (∀t1 t2. type_cmp_side t1 t2) ∧ (∀ts1 ts2. type_list_cmp_side ts1 ts2)
+Proof
+  ho_match_mp_tac (REWRITE_RULE [fetch "-" "type_cmp_ind_def"] type_cmp_ind)
+  >> rpt strip_tac
+  >> once_rewrite_tac [fetch "-" "type_cmp_side_def"]
+  >> rw [] >> gvs []
+  >> every_case_tac >> gvs [mlstring_compare_refl, type_cmp_refl]
+QED
+val _ = type_cmp_side |> update_precondition;
+
+val res = translate_no_ind holKernelTheory.term_cmp_def;
+Theorem term_cmp_ind[local]:
+  term_cmp_ind
+Proof
+  once_rewrite_tac [fetch "-" "term_cmp_ind_def"]
+  >> rpt gen_tac >> strip_tac
+  >> Induct >> rpt gen_tac
+  >> first_x_assum irule >> simp []
+QED
+val _ = term_cmp_ind |> update_precondition;
+
+Theorem term_cmp_refl[local]:
+  term_cmp t t = Equal
+Proof
+  simp [Once term_cmp_def, ptr_eq_def]
+QED
+
+Theorem term_cmp_side[local]:
+  ∀t1 t2. term_cmp_side t1 t2
+Proof
+  Induct >> simp [Once $ fetch "-" "term_cmp_side_def"]
+  >> simp [mlstring_compare_refl, type_cmp_refl, term_cmp_refl]
+QED
+val _ = term_cmp_side |> update_precondition;
+
 
 val res = translate (check [‘ty’] holKernelPmatchTheory.codomain_def);
 val res = translate holSyntaxTheory.typeof_def;
@@ -349,7 +410,7 @@ val _ = orda_ind |> update_precondition;
 Theorem ordav_refl[local]:
   ∀env v. (∀x y. MEM (x,y) env ⇒ x = y) ⇒ ordav env v v = EQUAL
 Proof
-  Induct >> simp [holSyntaxTheory.ordav_def, FORALL_PROD, DISJ_IMP_THM]
+  Induct >> simp [ordav_def, term_cmp_refl, FORALL_PROD, DISJ_IMP_THM]
 QED
 
 Theorem orda_refl[local]:
@@ -363,8 +424,9 @@ Theorem orda_side[local]:
 Proof
   Induct
   >> once_rewrite_tac [theorem "orda_side_def"]
-  >> rw []
-  >> gvs [EVERY_MEM, FORALL_PROD, DISJ_IMP_THM, ordav_refl, orda_refl]
+  >> rpt strip_tac
+  >> gvs [term_cmp_refl, type_cmp_refl, orda_refl, ordav_refl,
+          EVERY_MEM, FORALL_PROD, DISJ_IMP_THM]
 QED
 val _ = orda_side |> update_precondition;
 
