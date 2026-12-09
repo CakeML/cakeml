@@ -832,14 +832,18 @@ Definition sexp_counting_dispatch_def:
     else NONE
 End
 
-(* Logical: and, or, parity all share the ((Z cmp v) ...) (Y cmp v) shape,
-  where every operand and the result are reification terms. *)
+(* Logical: and, and_if, or, or_if, parity all share the
+  ((Z cmp v) ...) (Y cmp v) shape, where every operand and the result
+  are reification terms. *)
 
-(* Atom → And / Or / Parity constructor, NONE otherwise. *)
+(* Atom → builder of the logical constraint from Xs and Y, NONE otherwise.
+  and/or tag Y with INR (Y ⇔ ...), and_if/or_if with INL (Y ⇒ ...). *)
 Definition sexp_logical_cons_def:
   sexp_logical_cons s =
-       if s = «and»    then SOME And
-  else if s = «or»     then SOME Or
+       if s = «and»    then SOME (λXs Y. And Xs (INR Y))
+  else if s = «and_if» then SOME (λXs Y. And Xs (INL Y))
+  else if s = «or»     then SOME (λXs Y. Or Xs (INR Y))
+  else if s = «or_if»  then SOME (λXs Y. Or Xs (INL Y))
   else if s = «parity» then SOME Parity
   else NONE
 End
@@ -1846,17 +1850,37 @@ Theorem test_logical:
     INR (Logical (And
       [(INL «A»,Lexop GreaterEqual,1); (INL «B»,Equal,2);
        (INL «C»,NotEqual,0)]
-      (INL «D»,Lexop GreaterEqual,1))) ∧
+      (INR (INL «D»,Lexop GreaterEqual,1)))) ∧
   (* and: empty Xs list is well-formed *)
   sexp_constraint_dispatch («and»)
     (fromStringL («(() (D >= 1))»)) =
-    INR (Logical (And [] (INL «D»,Lexop GreaterEqual,1))) ∧
+    INR (Logical (And [] (INR (INL «D»,Lexop GreaterEqual,1)))) ∧
   (* or: constant operand (cf. GCS TrueLiteral) and < result *)
   sexp_constraint_dispatch («or»)
     (fromStringL («(((A <= 5) (1 >= 1)) (C < 3))»)) =
     INR (Logical (Or
       [(INL «A»,Lexop LessEqual,5); (INR 1,Lexop GreaterEqual,1)]
-      (INL «C»,Lexop LessThan,3))) ∧
+      (INR (INL «C»,Lexop LessThan,3)))) ∧
+  (* and_if: one-sided, the GCS #1417 example *)
+  sexp_constraint_dispatch («and_if»)
+    (fromStringL («(((A >= 1) (B != 2)) (C = 1))»)) =
+    INR (Logical (And
+      [(INL «A»,Lexop GreaterEqual,1); (INL «B»,NotEqual,2)]
+      (INL (INL «C»,Equal,1)))) ∧
+  (* and_if: empty Xs list is well-formed *)
+  sexp_constraint_dispatch («and_if»)
+    (fromStringL («(() (D >= 1))»)) =
+    INR (Logical (And [] (INL (INL «D»,Lexop GreaterEqual,1)))) ∧
+  (* or_if: one-sided, the GCS #1417 example *)
+  sexp_constraint_dispatch («or_if»)
+    (fromStringL («(((A >= 2) (B = 0)) (C = 1))»)) =
+    INR (Logical (Or
+      [(INL «A»,Lexop GreaterEqual,2); (INL «B»,Equal,0)]
+      (INL (INL «C»,Equal,1)))) ∧
+  (* or_if: wrong arity — missing Y *)
+  sexp_constraint_dispatch («or_if»)
+    (fromStringL («(((A >= 1)))»)) =
+    INL («logical expects 2 args: ((Z cmp v) ...) (Y cmp v)\n») ∧
   (* parity: two-term list *)
   sexp_constraint_dispatch («parity»)
     (fromStringL («(((A > 0) (B > 0)) (Y = 1))»)) =

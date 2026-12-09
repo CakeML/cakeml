@@ -716,6 +716,8 @@ val _ = check_side res;
 
 (* cp_to_ilp_logical *)
 
+val res = translate cp_to_ilp_logicalTheory.reif_term_def;
+
 val res = translate cp_to_ilp_logicalTheory.encode_and_aux_def;
 val res = translate cp_to_ilp_logicalTheory.cencode_and_aux_def;
 val res = translate cp_to_ilp_logicalTheory.cencode_and_def;

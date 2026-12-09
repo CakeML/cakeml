@@ -7,22 +7,61 @@ Libs
 Ancestors
   pbc pbc_encode cp ilp cp_to_ilp
 
-(* And constraint: Y ⇔ ∀i. Xs[i]
-  where Y and the Xs[i] are reification terms (Z,cmp,v) *)
+(* The reification term inside a one-sided (INL) or full (INR) tag *)
+Definition reif_term_def[simp]:
+  (reif_term (INL Y) = Y) ∧
+  (reif_term (INR Y) = Y)
+End
+
+(* And constraint: Y ⇒ ∀i. Xs[i] (INL Y), Y ⇔ ∀i. Xs[i] (INR Y)
+  where Y and the Xs[i] are reification terms (Z,cmp,v).
+  The pos row is Y ⇒ ∀i. Xs[i]; the neg row, for INR only, is the converse. *)
 Definition encode_and_aux_def:
-  encode_and_aux bnd Xs Y =
-  [
-    ([], (-&LENGTH Xs, reif_gen Y) :: MAP (λX. (1, reif_gen X)) Xs, 0);
-    ([], (-1, negate (reif_gen Y)) :: MAP (λX. (1, negate (reif_gen X))) Xs, 0)
-  ]
+  encode_and_aux bnd Xs Yr =
+  let
+    Y = reif_term Yr;
+    pos = ([], (-&LENGTH Xs, reif_gen Y) :: MAP (λX. (1, reif_gen X)) Xs, 0);
+    neg = ([], (-1, negate (reif_gen Y)) :: MAP (λX. (1, negate (reif_gen X))) Xs, 0)
+  in
+    case Yr of
+      INL _ => [pos]
+    | INR _ => [pos; neg]
 End
 
 Definition encode_and_def:
-  encode_and bnd Xs Y =
+  encode_and bnd Xs Yr =
   FLAT (MAP (λX. encode_reif_gen bnd X) Xs) ++
-  encode_reif_gen bnd Y ++
-  encode_and_aux bnd Xs Y
+  encode_reif_gen bnd (reif_term Yr) ++
+  encode_and_aux bnd Xs Yr
 End
+
+Theorem neg_add_ge_0[local]:
+  -b + a ≥ 0 ⇔ a ≥ (b:int)
+Proof
+  intLib.ARITH_TAC
+QED
+
+Theorem iSUM_MAP_b2i_ge_0[local]:
+  iSUM (MAP (λp. b2i (f p)) ls) ≥ 0
+Proof
+  simp[integerTheory.int_ge,iSUM_MAP_b2i_bound]
+QED
+
+(* The and rows, read on the literals: Y ⇒ ∀i. Xs[i] (pos), and for INR also
+  the converse (neg). *)
+Theorem encode_and_aux_sem:
+  EVERY (λx. iconstraint_sem x (wi,wb)) (encode_and_aux bnd Xs Yr) ⇔
+  case Yr of
+    INL Y => (lit wb (reif_gen Y) ⇒ EVERY (λX. lit wb (reif_gen X)) Xs)
+  | INR Y => (lit wb (reif_gen Y) ⇔ EVERY (λX. lit wb (reif_gen X)) Xs)
+Proof
+  Cases_on ‘Yr’>>
+  simp[encode_and_aux_def,eval_lin_term_def,MAP_MAP_o,o_DEF,lit_negate,
+    pbcTheory.neg_b2i]>>
+  rename1 ‘lit wb (reif_gen Y)’>>
+  Cases_on ‘lit wb (reif_gen Y)’>>
+  simp[neg_add_ge_0,iSUM_MAP_b2i_ge_0,EVERY_MEM,EXISTS_MEM]
+QED
 
 Theorem encode_and_sem_1:
   valid_assignment bnd wi ∧
@@ -30,39 +69,10 @@ Theorem encode_and_sem_1:
   EVERY (λx. iconstraint_sem x (wi,reify_avar cs wi))
     (encode_and bnd Xs Y)
 Proof
-  rw[encode_and_def,encode_and_aux_def,and_sem_def,reify_sem_def]
-  >-simp[EVERY_FLAT,EVERY_MAP,encode_reif_gen_sem_reify_avar]
-  >-simp[encode_reif_gen_sem_reify_avar]
-  >-(
-    gs[eval_lin_term_def,MAP_MAP_o,o_ABS_R,lit_reify_avar_reif_gen_alt]>>
-    qmatch_goalsub_abbrev_tac ‘-b * c + a ≥ 0’>>
-    ‘a ≥ b * c’ suffices_by intLib.ARITH_TAC>>
-    unabbrev_all_tac>>
-    Cases_on ‘EVERY (reify_cmp_val wi) Xs’>>
-    gs[]>>
-    gs[EVERY_MEM,EXISTS_MEM]>>
-    qabbrev_tac ‘Q = ∀e. MEM e Xs ⇒ reify_cmp_val wi e’>>
-    ‘¬Q’ by (unabbrev_all_tac>>metis_tac[])>>
-    gs[]>>
-    irule pbc_encodeTheory.iSUM_ge_0>>
-    simp[MEM_MAP,SF DNF_ss,pbc_encodeTheory.b2i_ge_0])>>
-  gs[eval_lin_term_def,MAP_MAP_o,o_ABS_R,lit_negate,
-    lit_reify_avar_reif_gen_alt]>>
-  simp[pbcTheory.neg_b2i]>>
-  qmatch_goalsub_abbrev_tac ‘-b * c + a ≥ 0’>>
-  ‘a ≥ b * c’ suffices_by intLib.ARITH_TAC>>
-  unabbrev_all_tac>>
-  Cases_on ‘EVERY (reify_cmp_val wi) Xs’>>
-  gs[]
-  >-(
-    qabbrev_tac ‘Q = EXISTS ($¬ ∘ reify_cmp_val wi) Xs’>>
-    ‘¬Q’ by (unabbrev_all_tac>>gs[EVERY_MEM,EXISTS_MEM]>>metis_tac[])>>
-    gs[]>>
-    irule pbc_encodeTheory.iSUM_ge_0>>
-    simp[MEM_MAP,SF DNF_ss,pbc_encodeTheory.b2i_ge_0])
-  >-(
-    gs[EXISTS_MEM]>>
-    metis_tac[])
+  rw[encode_and_def,EVERY_FLAT,EVERY_MAP,encode_reif_gen_sem_reify_avar,
+    encode_and_aux_sem]>>
+  Cases_on ‘Y’>>
+  gs[and_sem_def,reify_sem_def,lit_reify_avar_reif_gen_alt,EVERY_MEM]
 QED
 
 Theorem encode_and_sem_2:
@@ -71,38 +81,31 @@ Theorem encode_and_sem_2:
     (encode_and bnd Xs Y) ⇒
   and_sem Xs Y wi
 Proof
-  rw[encode_and_def,and_sem_def,reify_sem_def,EVERY_FLAT]>>
-  ‘lit wb (reif_gen Y) ⇔ reify_cmp_val wi Y’ by
+  rw[encode_and_def,EVERY_FLAT,encode_and_aux_sem]>>
+  ‘lit wb (reif_gen (reif_term Y)) ⇔ reify_cmp_val wi (reif_term Y)’ by
     metis_tac[encode_reif_gen_sem_lit]>>
   ‘∀X. MEM X Xs ⇒ (lit wb (reif_gen X) ⇔ reify_cmp_val wi X)’ by
     metis_tac[encode_reif_gen_sem_lit,EVERY_MEM,MEM_MAP]>>
-  gs[encode_and_aux_def,iconstraint_sem_def,eval_lin_term_def,
-    MAP_MAP_o,o_ABS_R,lit_negate]>>
-  Cases_on ‘reify_cmp_val wi Y’>>
-  gvs[]>>
-  qmatch_asmsub_abbrev_tac ‘-b + a ≥ 0’>>
-  ‘a ≥ b’ by intLib.ARITH_TAC>>
-  unabbrev_all_tac>>
-  gs[EVERY_MEM,EXISTS_MEM,pbcTheory.neg_b2i]>>
-  metis_tac[]
+  Cases_on ‘Y’>>
+  gs[and_sem_def,reify_sem_def,EVERY_MEM]
 QED
 
 Definition cencode_and_aux_def:
-  cencode_and_aux bnd Xs Y name =
+  cencode_and_aux bnd Xs Yr name =
   List $ mk_annotate
     [mk_name name $ «pos»; mk_name name $ «neg»]
-    (encode_and_aux bnd Xs Y)
+    (encode_and_aux bnd Xs Yr)
 End
 
 Definition cencode_and_def:
-  cencode_and bnd Xs Y name ec =
+  cencode_and bnd Xs Yr name ec =
   let
     (xs,ec') = fold_cenc (λX ec. cencode_reif_gen bnd X ec) Xs ec;
-    (xs',ec'') = cencode_reif_gen bnd Y ec'
+    (xs',ec'') = cencode_reif_gen bnd (reif_term Yr) ec'
   in
     (Append
       (Append xs xs')
-      (cencode_and_aux bnd Xs Y name),
+      (cencode_and_aux bnd Xs Yr name),
     ec'')
 End
 
@@ -131,22 +134,43 @@ Proof
   simp[cencode_and_aux_def,encode_and_aux_def,enc_rel_List_refl_mul]
 QED
 
-(* Or constraint: Y ⇔ ∃i. Xs[i]
-  where Y and the Xs[i] are reification terms (Z,cmp,v) *)
+(* Or constraint: Y ⇒ ∃i. Xs[i] (INL Y), Y ⇔ ∃i. Xs[i] (INR Y)
+  where Y and the Xs[i] are reification terms (Z,cmp,v).
+  The pos row is Y ⇒ ∃i. Xs[i]; the neg row, for INR only, is the converse. *)
 Definition encode_or_aux_def:
-  encode_or_aux bnd Xs Y =
-  [
-    ([], (-1, reif_gen Y) :: MAP (λX. (1, reif_gen X)) Xs, 0);
-    ([], (-&LENGTH Xs, negate (reif_gen Y)) :: MAP (λX. (1, negate (reif_gen X))) Xs, 0)
-  ]
+  encode_or_aux bnd Xs Yr =
+  let
+    Y = reif_term Yr;
+    pos = ([], (-1, reif_gen Y) :: MAP (λX. (1, reif_gen X)) Xs, 0);
+    neg = ([], (-&LENGTH Xs, negate (reif_gen Y)) :: MAP (λX. (1, negate (reif_gen X))) Xs, 0)
+  in
+    case Yr of
+      INL _ => [pos]
+    | INR _ => [pos; neg]
 End
 
 Definition encode_or_def:
-  encode_or bnd Xs Y =
+  encode_or bnd Xs Yr =
   FLAT (MAP (λX. encode_reif_gen bnd X) Xs) ++
-  encode_reif_gen bnd Y ++
-  encode_or_aux bnd Xs Y
+  encode_reif_gen bnd (reif_term Yr) ++
+  encode_or_aux bnd Xs Yr
 End
+
+(* The or rows, read on the literals: Y ⇒ ∃i. Xs[i] (pos), and for INR also
+  the converse (neg). *)
+Theorem encode_or_aux_sem:
+  EVERY (λx. iconstraint_sem x (wi,wb)) (encode_or_aux bnd Xs Yr) ⇔
+  case Yr of
+    INL Y => (lit wb (reif_gen Y) ⇒ EXISTS (λX. lit wb (reif_gen X)) Xs)
+  | INR Y => (lit wb (reif_gen Y) ⇔ EXISTS (λX. lit wb (reif_gen X)) Xs)
+Proof
+  Cases_on ‘Yr’>>
+  simp[encode_or_aux_def,eval_lin_term_def,MAP_MAP_o,o_DEF,lit_negate,
+    pbcTheory.neg_b2i]>>
+  rename1 ‘lit wb (reif_gen Y)’>>
+  Cases_on ‘lit wb (reif_gen Y)’>>
+  simp[neg_add_ge_0,iSUM_MAP_b2i_ge_0,EVERY_MEM,EXISTS_MEM,IMP_DISJ_THM]
+QED
 
 Theorem encode_or_sem_1:
   valid_assignment bnd wi ∧
@@ -154,39 +178,10 @@ Theorem encode_or_sem_1:
   EVERY (λx. iconstraint_sem x (wi,reify_avar cs wi))
     (encode_or bnd Xs Y)
 Proof
-  rw[encode_or_def,encode_or_aux_def,or_sem_def,reify_sem_def]
-  >-simp[EVERY_FLAT,EVERY_MAP,encode_reif_gen_sem_reify_avar]
-  >-simp[encode_reif_gen_sem_reify_avar]
-  >-(
-    gs[eval_lin_term_def,MAP_MAP_o,o_ABS_R,lit_reify_avar_reif_gen_alt]>>
-    qmatch_goalsub_abbrev_tac ‘-b * c + a ≥ 0’>>
-    ‘a ≥ b * c’ suffices_by intLib.ARITH_TAC>>
-    unabbrev_all_tac>>
-    Cases_on ‘EXISTS (reify_cmp_val wi) Xs’>>
-    gs[]
-    >-(
-      gs[EXISTS_MEM]>>
-      metis_tac[])
-    >-(
-      qabbrev_tac ‘Q = EXISTS (reify_cmp_val wi) Xs’>>
-      ‘¬Q’ by (unabbrev_all_tac>>gs[EVERY_MEM,EXISTS_MEM]>>metis_tac[])>>
-      gs[]>>
-      irule pbc_encodeTheory.iSUM_ge_0>>
-      simp[MEM_MAP,SF DNF_ss,pbc_encodeTheory.b2i_ge_0]))>>
-  gs[eval_lin_term_def,MAP_MAP_o,o_ABS_R,lit_negate,
-    lit_reify_avar_reif_gen_alt]>>
-  simp[pbcTheory.neg_b2i]>>
-  qmatch_goalsub_abbrev_tac ‘-b * c + a ≥ 0’>>
-  ‘a ≥ b * c’ suffices_by intLib.ARITH_TAC>>
-  unabbrev_all_tac>>
-  Cases_on ‘EXISTS (reify_cmp_val wi) Xs’>>
-  gs[]>>
-  gs[EVERY_MEM,EXISTS_MEM]>>
-  qabbrev_tac ‘Q = ∀e. MEM e Xs ⇒ ¬reify_cmp_val wi e’>>
-  ‘¬Q’ by (unabbrev_all_tac>>metis_tac[])>>
-  gs[]>>
-  irule pbc_encodeTheory.iSUM_ge_0>>
-  simp[MEM_MAP,SF DNF_ss,pbc_encodeTheory.b2i_ge_0]
+  rw[encode_or_def,EVERY_FLAT,EVERY_MAP,encode_reif_gen_sem_reify_avar,
+    encode_or_aux_sem]>>
+  Cases_on ‘Y’>>
+  gs[or_sem_def,reify_sem_def,lit_reify_avar_reif_gen_alt,EXISTS_MEM]
 QED
 
 Theorem encode_or_sem_2:
@@ -195,38 +190,31 @@ Theorem encode_or_sem_2:
     (encode_or bnd Xs Y) ⇒
   or_sem Xs Y wi
 Proof
-  rw[encode_or_def,or_sem_def,reify_sem_def,EVERY_FLAT]>>
-  ‘lit wb (reif_gen Y) ⇔ reify_cmp_val wi Y’ by
+  rw[encode_or_def,EVERY_FLAT,encode_or_aux_sem]>>
+  ‘lit wb (reif_gen (reif_term Y)) ⇔ reify_cmp_val wi (reif_term Y)’ by
     metis_tac[encode_reif_gen_sem_lit]>>
   ‘∀X. MEM X Xs ⇒ (lit wb (reif_gen X) ⇔ reify_cmp_val wi X)’ by
     metis_tac[encode_reif_gen_sem_lit,EVERY_MEM,MEM_MAP]>>
-  gs[encode_or_aux_def,iconstraint_sem_def,eval_lin_term_def,
-    MAP_MAP_o,o_ABS_R,lit_negate]>>
-  Cases_on ‘reify_cmp_val wi Y’>>
-  gvs[]>>
-  qmatch_asmsub_abbrev_tac ‘-b + a ≥ 0’>>
-  ‘a ≥ b’ by intLib.ARITH_TAC>>
-  unabbrev_all_tac>>
-  gs[EVERY_MEM,EXISTS_MEM,pbcTheory.neg_b2i]>>
-  metis_tac[]
+  Cases_on ‘Y’>>
+  gs[or_sem_def,reify_sem_def,EXISTS_MEM,SF CONJ_ss]
 QED
 
 Definition cencode_or_aux_def:
-  cencode_or_aux bnd Xs Y name =
+  cencode_or_aux bnd Xs Yr name =
   List $ mk_annotate
     [mk_name name $ «pos»; mk_name name $ «neg»]
-    (encode_or_aux bnd Xs Y)
+    (encode_or_aux bnd Xs Yr)
 End
 
 Definition cencode_or_def:
-  cencode_or bnd Xs Y name ec =
+  cencode_or bnd Xs Yr name ec =
   let
     (xs,ec') = fold_cenc (λX ec. cencode_reif_gen bnd X ec) Xs ec;
-    (xs',ec'') = cencode_reif_gen bnd Y ec'
+    (xs',ec'') = cencode_reif_gen bnd (reif_term Yr) ec'
   in
     (Append
       (Append xs xs')
-      (cencode_or_aux bnd Xs Y name),
+      (cencode_or_aux bnd Xs Yr name),
     ec'')
 End
 

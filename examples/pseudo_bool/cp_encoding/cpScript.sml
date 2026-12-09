@@ -246,10 +246,12 @@ Overload AtMostOneSmartTable = ``λXs v. SmartTable (amo_smart_rows Xs v)``;
 Datatype:
   logical_constr =
     (* Operands are reification terms (Z,cmp,v), read as: varc Z cmp v.
-      And Xs Y : Y ⇔ And_i X_i *)
-    And ('a reify_cmp list) ('a reify_cmp)
-    (* Or Xs Y : Y ⇔ Or_i X_i *)
-  | Or ('a reify_cmp list) ('a reify_cmp)
+       And Xs (INL Y) : Y ⇒ And_i X_i
+       And Xs (INR Y) : Y ⇔ And_i X_i *)
+    And ('a reify_cmp list) ('a reify_cmp + 'a reify_cmp)
+    (* Or Xs (INL Y) : Y ⇒ Or_i X_i
+       Or Xs (INR Y) : Y ⇔ Or_i X_i *)
+  | Or ('a reify_cmp list) ('a reify_cmp + 'a reify_cmp)
     (* Parity Xs Y : Y ⇔ odd number of X_i hold *)
   | Parity ('a reify_cmp list) ('a reify_cmp)
 End
@@ -821,20 +823,24 @@ End
   logical_constr
 ***)
 
-(* All of the logical constraints are of the form
-  log_op(Xs) ⇔ Y, where the RHS Boolean is reified. *)
+(* The logical and/or constraints have either form
+   Y ⇒ log_op(Xs)  for INL Y,
+   Y ⇔ log_op(Xs)  for INR Y,
+   where the LHS Boolean is reified. *)
 Definition and_sem_def:
   and_sem Xsr Yr w ⇔
-   reify_sem (SOME (INR Yr)) w
+   reify_sem (SOME Yr) w
     (EVERY (reify_cmp_val w) Xsr)
 End
 
 Definition or_sem_def:
   or_sem Xsr Yr w ⇔
-   reify_sem (SOME (INR Yr)) w
+   reify_sem (SOME Yr) w
     (EXISTS (reify_cmp_val w) Xsr)
 End
 
+(* The parity constraint has only one form
+   Y ⇔ odd (Xs hold), where the LHS Boolean is reified. *)
 Definition parity_sem_def:
   parity_sem Xsr Yr w ⇔
    reify_sem (SOME (INR Yr)) w
