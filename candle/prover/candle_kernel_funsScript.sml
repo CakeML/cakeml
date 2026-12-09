@@ -7,9 +7,88 @@ Libs
 Ancestors
   candle_kernel_vals candle_prover_inv ast_extras evaluate
   namespaceProps perms semanticPrimitivesProps misc[qualified]
-  semanticPrimitives evaluateProps sptree holKernelProof
+  semanticPrimitives evaluateProps sptree holSyntaxExtra holKernelProof
+  ml_monad_translator ml_translator
   ml_hol_kernel_funsProg candle_kernel_perms candle_kernelProg
   computeProof
+
+(* Some of the kernel functions have preconditions that we now have to
+   discharge. *)
+
+Theorem term_ok_term_ok_syn[local]:
+  ∀t. term_ok sig t ⇒ term_ok_syn t
+Proof
+  Induct \\ rw [holSyntaxTheory.term_ok_def, term_ok_syn_def]
+QED
+
+Theorem THM_sequent_ok_syn[local]:
+  THM ctxt th ⇒ sequent_ok_syn th
+Proof
+  Cases_on ‘th’
+  >> simp [THM_def, sequent_ok_syn_def]
+  >> strip_tac
+  >> drule_then assume_tac proves_term_ok
+  >> gvs [EVERY_MEM]
+  >> metis_tac [term_ok_term_ok_syn]
+QED
+
+Theorem ArrowP_Eq_ArrowM_EqSt_Eq_pre:
+  (∃y. P y) ⇒
+  (∀st x y. P y ⇒
+     ArrowP ro H (PURE (Eq a x))
+       (ArrowM ro' H' (EqSt (PURE (Eq b y)) st) c) f fv) ⇒
+  ArrowP ro H (PURE a) (ArrowM ro' H' (PURE (λy v. b y v ∧ P y)) c) f fv
+Proof
+  rw [ArrowP_def]
+  >> first_assum dxrule
+  >> rename1 ‘PURE a x st1 (st2,res)’
+  >> disch_then $
+       qspecl_then [‘st1’, ‘x’, ‘x’, ‘st1’, ‘s1’, ‘st2’, ‘res’] mp_tac
+  >> impl_tac >- fs [PURE_def, Eq_def]
+  >> strip_tac >> gvs []
+  >> qx_gen_tac ‘junk’
+  >> first_assum $ qspec_then ‘junk’ mp_tac >> strip_tac
+  >> first_assum $ irule_at (Pos hd)
+  >> gvs [ArrowM_def, PURE_def, PULL_EXISTS]
+  >> rw [ArrowP_def, PURE_def]
+  >> last_x_assum drule
+  >> rename1 ‘REFS_PRED H' st1' s1'’
+  >> disch_then $
+       qspecl_then [‘st1'’, ‘x’, ‘x’, ‘st1’, ‘s1’, ‘v’] mp_tac
+  >> impl_tac >- simp [Eq_def]
+  >> strip_tac >> gvs []
+  >> rename1 ‘evaluate _ _ _ = (_, Rval [v₁])’
+  >> first_x_assum $ qspec_then ‘junk’ strip_assume_tac >> gvs []
+  >> rename1 ‘evaluate _ _ _ = (_, Rval [v₂])’
+  >> have ‘v₂ = v₁’
+  >- (
+    drule_then (qspec_then ‘ck’ assume_tac) evaluate_add_to_clock
+    >> qpat_x_assum ‘evaluate _ _ _ = (_, Rval [v₁])’ assume_tac
+    >> drule_then (qspec_then ‘ck'’ assume_tac) evaluate_add_to_clock
+    >> gvs []
+  )
+  >> gvs []
+  >> qpat_x_assum ‘ArrowP _ _ (EqSt _ st1') _ _ _’ mp_tac
+  >> simp [ArrowP_def, EqSt_def, PURE_def, Eq_def, PULL_EXISTS]
+QED
+
+fun disch_preconditions th =
+  th |> DISCH_ALL
+     |> REWRITE_RULE [ml_translatorTheory.PRECONDITION_def]
+     |> GEN_ALL;
+
+val p = “p:('a -> (mlstring |-> ffi)) # (mlstring list #
+           (mlstring -> word8 list -> word8 list -> ffi -> ffi ffi_result option)) list”
+
+Theorem eq_mp_v_thm':
+  ArrowP F (HOL_STORE,^p) (PURE THM_TYPE)
+    (ArrowM F (HOL_STORE,p) (PURE (λth v. THM_TYPE th v ∧ sequent_ok_syn th))
+       (MONAD THM_TYPE HOL_EXN_TYPE)) EQ_MP eq_mp_v
+Proof
+  irule ArrowP_Eq_ArrowM_EqSt_Eq_pre
+  >> mp_tac $ INST_TYPE [“:'ffi” |-> “:α”] $ disch_preconditions eq_mp_v_thm
+  >> metis_tac [eq_mp_side]
+QED
 
 
 Theorem Arrow1:
@@ -213,9 +292,6 @@ Proof
   \\ imp_res_tac NUM_perms_ok \\ fs []
   \\ imp_res_tac UPDATE_TYPE_perms_ok \\ fs []
 QED
-
-val p = “p:('a -> (mlstring |-> ffi)) # (mlstring list #
-           (mlstring -> word8 list -> word8 list -> ffi -> ffi ffi_result option)) list”
 
 Theorem ArrowM1:
   ArrowP F (HOL_STORE,^p) (PURE A) (MONAD B D) f fv ∧
@@ -1991,16 +2067,20 @@ Proof
     \\ imp_res_tac THM_IMP_v_ok \\ gvs []
     \\ rename [‘M_failure ff’] \\ Cases_on ‘ff’ \\ fs []
     \\ fs [HOL_EXN_TYPE_Fail_v_ok, SF SFY_ss])
+
   \\ Cases_on ‘f = eq_mp_v’ \\ gvs [] >- (
     drule_all_then strip_assume_tac eq_mp_v_head \\ gvs[]
     >- (first_assum $ irule_at Any \\ rw[])
-    \\ assume_tac eq_mp_v_thm
+    \\ assume_tac (INST_TYPE [alpha |-> “:'ffi”] eq_mp_v_thm')
     \\ imp_res_tac v_ok_THM_TYPE_HEAD
     \\ fs[state_ok_def]
     \\ drule ArrowM2
+    \\ CONV_TAC (DEPTH_CONV BETA_CONV)
     \\ rpt (disch_then drule)
+    \\ disch_then $ drule_at (Pat ‘STATE _ _’)
     \\ impl_tac
-    >- simp[SF SFY_ss, THM_TYPE_perms_ok]
+    >- (simp[SF SFY_ss, THM_TYPE_perms_ok]
+        \\ metis_tac [v_ok_THM, THM_sequent_ok_syn])
     \\ strip_tac \\ gvs[]
     \\ first_assum $ irule_at $ Pos $ hd
     \\ simp [SF SFY_ss]

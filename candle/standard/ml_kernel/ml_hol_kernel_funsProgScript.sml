@@ -19,7 +19,6 @@ Libs
   basisFunctionsLib ml_monadStoreLib ml_monad_translatorLib
   runtime_checkLib (* Adds runtime type checks *)
 
-(* TODO Move? *)
 (* Syntactic well-formedness of a term. *)
 Definition term_ok_syn_def:
   (term_ok_syn (Comb tm1 tm2) ⇔
@@ -232,7 +231,7 @@ Proof
   Induct >> simp [alphavars_def, FORALL_PROD]
 QED
 
-Theorem raconv_side[local]:
+Theorem raconv_side:
   ∀t1 env t2. term_ok_syn t2 ⇒ raconv_side env t1 t2
 Proof
   Induct
@@ -472,7 +471,7 @@ val _ = (next_ml_names := ["type_of"]);
 val def = can_def |> m_translate;
 val def = term_image_def |> m_translate;
 
-Theorem term_image_side[local]:
+Theorem term_image_side:
   ∀z x y. hypset_ok z ⇒ term_image_side x y z
 Proof
   Induct
@@ -554,7 +553,7 @@ val def = call_new_type_def |> check [‘n’] |> m_translate
 
 val _ = next_ml_names := ["EQ_MP", "ASSUME"];
 val def = holKernelPmatchTheory.EQ_MP_def |> m_translate
-Theorem eq_mp_side[local]:
+Theorem eq_mp_side:
   sequent_ok_syn y ⇒ eq_mp_side st x y
 Proof
   rw [definition "eq_mp_side_def", definition "aconv_side_def"]
@@ -590,7 +589,7 @@ val _ = next_ml_names :=
 val def = REFL_def |> check [‘tm’] |> m_translate
 val def = holKernelPmatchTheory.TRANS_def |> m_translate
 
-Theorem trans_side[local]:
+Theorem trans_side:
   sequent_ok_syn y ⇒ trans_side st x y
 Proof
   rw [definition "trans_side_def", definition "aconv_side_def"]
@@ -623,7 +622,7 @@ val def = new_basic_definition_def |> check [‘tm’] |> m_translate
 
 val _ = next_ml_names := ["INST_TYPE", "INST"];
 val def = (INST_TYPE_def |> SIMP_RULE std_ss [LET_DEF]) |> check [‘theta’] |> m_translate
-Theorem inst_type_side[local]:
+Theorem inst_type_side:
   sequent_ok_syn y ⇒ inst_type_side st x y
 Proof
   rw [definition "inst_type_side_def"]
@@ -633,7 +632,7 @@ QED
 val _ = inst_type_side |> update_precondition
 
 val def = (INST_def |> SIMP_RULE std_ss [LET_DEF]) |> check [‘theta’] |> m_translate
-Theorem inst_side[local]:
+Theorem inst_side:
   sequent_ok_syn y ⇒ inst_1_side st x y
 Proof
   rw [definition "inst_1_side_def"]
