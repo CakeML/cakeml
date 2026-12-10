@@ -4992,8 +4992,10 @@ Proof
   simp[vimapn_TYPE_Vnone_Conv]
 QED
 
-(* The index (m, vw, entries), with the entries array as a pointer *)
-Overload VIMAP_TYPE = ``PAIR_TYPE NUM (PAIR_TYPE NUM (($=):v->v->bool))``
+(* The index ((m, cap, need), vw, entries), with the entries array as a
+  pointer *)
+Overload VIMAP_TYPE = ``PAIR_TYPE (PAIR_TYPE NUM (PAIR_TYPE NUM NUM))
+  (PAIR_TYPE NUM (($=):v->v->bool))``
 
 Theorem check_red_arr_fast_spec:
   NUM lno lnov ∧
@@ -5004,7 +5006,7 @@ Theorem check_red_arr_fast_spec:
   NUM mv mvv ∧
   LIST_TYPE NPBC_CHECK_LSTEP_TYPE pfs pfsv ∧
   NUM cid cidv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv ∧
+  VIMAP_TYPE (mp,vw,vimapa) vimapv ∧
   fml_bound fmlls (LENGTH assg) ∧ stamps_ok assg st ∧
   slot_bound fc (mv + 1) ∧
   NUM st stv ∧
@@ -5018,22 +5020,22 @@ Theorem check_red_arr_fast_spec:
       ARRAY_OF vimapn_TYPE vimapa ents)
     (POSTve
       (λv.
-        SEP_EXISTS fmlv' fmlls' inds' m' vw' vimapa' ents' id' assgv' assg'
+        SEP_EXISTS fmlv' fmlls' inds' mp' vw' vimapa' ents' id' assgv' assg'
             st'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' *
-        &(check_red_list_fast b fmlls inds id fc mv pfs cid (m,vw,ents)
+        &(check_red_list_fast b fmlls inds id fc mv pfs cid (mp,vw,ents)
             assg st (hw,a,d,bksls:num list) =
-            SOME (fmlls',inds',(m',vw',ents'),id',assg',st',(hw,a,d,bksls)) ∧
+            SOME (fmlls',inds',(mp',vw',ents'),id',assg',st',(hw,a,d,bksls)) ∧
           PAIR_TYPE ($=) (PAIR_TYPE (LIST_TYPE NUM) (PAIR_TYPE VIMAP_TYPE
             (PAIR_TYPE NUM (PAIR_TYPE ($=) (PAIR_TYPE NUM ht_TYPE)))))
-            (fmlv',inds',(m',vw',vimapa'),id',assgv',st',(hw,a,d,bksv)) v))
+            (fmlv',inds',(mp',vw',vimapa'),id',assgv',st',(hw,a,d,bksv)) v))
       (λe.
         SEP_EXISTS fmlv' fmlls' assgv' assg' vimapa' ents'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' *
         & (Fail_exn e ∧
-          check_red_list_fast b fmlls inds id fc mv pfs cid (m,vw,ents)
+          check_red_list_fast b fmlls inds id fc mv pfs cid (mp,vw,ents)
             assg st (hw,a,d,bksls) = NONE)))
 Proof
   rw[check_red_list_fast_def]>>
@@ -5071,9 +5073,10 @@ val res = translate ind_lim_def;
 val res = translate drop_derived_def;
 val res = translate vent_insert_def;
 val res = translate vent_fresh_def;
+val res = translate derived_len_def;
 
 Quote add_cakeml:
-  fun fill_slot_arr m ents i cs vs k =
+  fun fill_slot_arr m cap ents i cs vs k =
   if k = 0 then ents
   else
     let
@@ -5082,20 +5085,21 @@ Quote add_cakeml:
       val e = Array.lookup ents Vnone x
       val skip = (case e of Vinput pinds ninds => m < i | _ => False)
     in
-      if skip then fill_slot_arr m ents i cs vs k1
+      if skip then fill_slot_arr m cap ents i cs vs k1
       else
         let
           val c = Unsafe.vsub cs k1
-          val e' = vent_insert m (0 <= c) i e
+          val e' = vent_insert m cap (0 <= c) i e
         in
-          fill_slot_arr m (Array.updateResize ents Vnone x e') i cs vs k1
+          fill_slot_arr m cap (Array.updateResize ents Vnone x e') i cs vs k1
         end
     end
 End
 
 Theorem update_resize_vent_insert_Vinput[local]:
   m < i ∧ any_el x ents Vnone = Vinput pinds ninds ⇒
-  update_resize ents Vnone (vent_insert m pos i (any_el x ents Vnone)) x = ents
+  update_resize ents Vnone (vent_insert m cap pos i (any_el x ents Vnone)) x =
+  ents
 Proof
   rw[vent_insert_def]>>
   gvs[any_el_ALT,AllCaseEqs()]>>
@@ -5105,16 +5109,16 @@ QED
 
 Theorem fill_slot_arr_spec:
   ∀k kv ents entsv.
-  NUM m mv ∧ NUM i iv ∧ NUM k kv ∧
+  NUM m mv ∧ NUM cap capv ∧ NUM i iv ∧ NUM k kv ∧
   VECTOR_TYPE INT cs csv ∧ VECTOR_TYPE NUM vs vsv ∧
   k ≤ length cs ∧ k ≤ length vs
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "fill_slot_arr" (get_ml_prog_state()))
-    [mv; entsv; iv; csv; vsv; kv]
+    [mv; capv; entsv; iv; csv; vsv; kv]
     (ARRAY_OF vimapn_TYPE entsv ents)
     (POSTv entsv'.
-      ARRAY_OF vimapn_TYPE entsv' (fill_slot m ents i cs vs k))
+      ARRAY_OF vimapn_TYPE entsv' (fill_slot m cap ents i cs vs k))
 Proof
   Induct>>
   rw[]>>
@@ -5152,27 +5156,27 @@ Proof
 QED
 
 Quote add_cakeml:
-  fun fill_vimap_aux_arr m fml ents i id =
+  fun fill_vimap_aux_arr m cap fml ents i id =
   if id <= i then ents
   else
     case Array.lookup fml Empty i of
-      Empty => fill_vimap_aux_arr m fml ents (i+1) id
+      Empty => fill_vimap_aux_arr m cap fml ents (i+1) id
     | Stored cs vs d mc sm b =>
-      fill_vimap_aux_arr m fml
-        (fill_slot_arr m ents i cs vs (Vector.length vs)) (i+1) id
+      fill_vimap_aux_arr m cap fml
+        (fill_slot_arr m cap ents i cs vs (Vector.length vs)) (i+1) id
 End
 
 Theorem fill_vimap_aux_arr_spec:
-  ∀m fmlls ents i id mv iv idv entsv.
-  NUM m mv ∧ NUM i iv ∧ NUM id idv
+  ∀m cap fmlls ents i id mv capv iv idv entsv.
+  NUM m mv ∧ NUM cap capv ∧ NUM i iv ∧ NUM id idv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "fill_vimap_aux_arr" (get_ml_prog_state()))
-    [mv; fmlv; entsv; iv; idv]
+    [mv; capv; fmlv; entsv; iv; idv]
     (ARRAY_OF fslot_TYPE fmlv fmlls * ARRAY_OF vimapn_TYPE entsv ents)
     (POSTv entsv'.
       ARRAY_OF fslot_TYPE fmlv fmlls *
-      ARRAY_OF vimapn_TYPE entsv' (fill_vimap_aux m fmlls ents i id))
+      ARRAY_OF vimapn_TYPE entsv' (fill_vimap_aux m cap fmlls ents i id))
 Proof
   ho_match_mp_tac fill_vimap_aux_ind>>
   rw[]>>
@@ -5196,25 +5200,28 @@ QED
 
 Quote add_cakeml:
   fun fill_vimap_arr fml id vimap =
-  case vimap of (m,(vw,ents)) =>
+  case vimap of (mp,(vw,ents)) =>
   if id <= vw then vimap
-  else (m, (id, fill_vimap_aux_arr m fml ents vw id))
+  else
+    case mp of (m,(cap,need)) =>
+    (mp, (id, fill_vimap_aux_arr m cap fml ents vw id))
 End
 
 Theorem fill_vimap_arr_spec:
   NUM id idv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv
+  VIMAP_TYPE (mp,vw,vimapa) vimapv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "fill_vimap_arr" (get_ml_prog_state()))
     [fmlv; idv; vimapv]
     (ARRAY_OF fslot_TYPE fmlv fmlls * ARRAY_OF vimapn_TYPE vimapa ents)
     (POSTv v.
-      SEP_EXISTS m' vw' vimapa' ents'.
+      SEP_EXISTS mp' vw' vimapa' ents'.
       ARRAY_OF fslot_TYPE fmlv fmlls * ARRAY_OF vimapn_TYPE vimapa' ents' *
-      &(fill_vimap fmlls id (m,vw,ents) = (m',vw',ents') ∧
-        VIMAP_TYPE (m',vw',vimapa') v))
+      &(fill_vimap fmlls id (mp,vw,ents) = (mp',vw',ents') ∧
+        VIMAP_TYPE (mp',vw',vimapa') v))
 Proof
+  PairCases_on`mp`>>
   rw[PAIR_TYPE_def]>>
   xcf "fill_vimap_arr" (get_ml_prog_state ())>>
   simp[fill_vimap_def]>>
@@ -5225,44 +5232,109 @@ Proof
     xvar>>xsimpl>>
     simp[PAIR_TYPE_def]>>
     xsimpl)>>
+  xmatch>>
   xlet_auto >- (qrefinel [`_`,`fmlls`,`ents`]>>xsimpl)>>
   xlet_autop>>
-  xcon>>xsimpl
+  xcon>>xsimpl>>
+  simp[PAIR_TYPE_def]
 QED
 
 Quote add_cakeml:
-  fun rebuild_ents_slot_arr ents i cs vs k =
+  fun reopen_ents_arr k0 ents k =
+  if k = 0 then ents
+  else
+    let
+      val k1 = k - 1
+    in
+      case Array.lookup ents Vnone k1 of
+        Vinput pinds ninds =>
+        reopen_ents_arr k0
+          (Array.updateResize ents Vnone k1 (Vcount k0 pinds ninds)) k1
+      | _ => reopen_ents_arr k0 ents k1
+    end
+End
+
+Theorem reopen_ents_arr_spec:
+  ∀k kv ents entsv.
+  NUM k0 k0v ∧ NUM k kv
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "reopen_ents_arr" (get_ml_prog_state()))
+    [k0v; entsv; kv]
+    (ARRAY_OF vimapn_TYPE entsv ents)
+    (POSTv entsv'.
+      ARRAY_OF vimapn_TYPE entsv' (reopen_ents k0 ents k))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "reopen_ents_arr" (get_ml_prog_state ())>>
+  simp[Once reopen_ents_def]>>
+  xlet_autop>>
+  xif>>asm_exists_tac>>simp[]
+  >- (xvar>>xsimpl)>>
+  rpt xlet_autop>>
+  xlet_auto_spec (SOME vimapn_lookup_spec)
+  >- (qrefinel [`_`,`ents`]>>xsimpl)>>
+  Cases_on`any_el k ents Vnone`>>
+  gvs[VENT_TYPE_def]>>
+  xmatch
+  >~ [`any_el k ents Vnone = Vinput pinds ninds`]
+  >- (
+    rpt xlet_autop>>
+    xlet`POSTv entsv1. ARRAY_OF vimapn_TYPE entsv1
+      (update_resize ents Vnone (Vcount k0 pinds ninds) k)`
+    >- (
+      xapp_spec (Q.ISPEC`vimapn_TYPE` ARRAY_OF_updateResize_spec)>>
+      xsimpl>>simp[VENT_TYPE_def])>>
+    xapp>>xsimpl)>>
+  xapp>>xsimpl
+QED
+
+Quote add_cakeml:
+  fun rebuild_ents_slot_arr m c0 cap ents i cs vs k =
   if k = 0 then ents
   else
     let
       val k1 = k - 1
       val x = Unsafe.vsub vs k1
+      val e = Array.lookup ents Vnone x
     in
-      case Array.lookup ents Vnone x of
+      case e of
         Vrebuild pinds ninds =>
         let
           val c = Unsafe.vsub cs k1
-          val e = (if 0 <= c then Vrebuild (i::pinds) ninds
-                   else Vrebuild pinds (i::ninds))
+          val e' = (if 0 <= c then Vrebuild (i::pinds) ninds
+                    else Vrebuild pinds (i::ninds))
         in
-          rebuild_ents_slot_arr (Array.updateResize ents Vnone x e) i cs vs k1
+          rebuild_ents_slot_arr m c0 cap
+            (Array.updateResize ents Vnone x e') i cs vs k1
         end
-      | _ => rebuild_ents_slot_arr ents i cs vs k1
+      | Vcount kc pinds ninds =>
+        if c0 < kc then
+          let
+            val c = Unsafe.vsub cs k1
+            val e' = vent_insert m cap (0 <= c) i e
+          in
+            rebuild_ents_slot_arr m c0 cap
+              (Array.updateResize ents Vnone x e') i cs vs k1
+          end
+        else rebuild_ents_slot_arr m c0 cap ents i cs vs k1
+      | _ => rebuild_ents_slot_arr m c0 cap ents i cs vs k1
     end
 End
 
 Theorem rebuild_ents_slot_arr_spec:
   ∀k kv ents entsv.
-  NUM i iv ∧ NUM k kv ∧
+  NUM m mv ∧ NUM c0 c0v ∧ NUM cap capv ∧ NUM i iv ∧ NUM k kv ∧
   VECTOR_TYPE INT cs csv ∧ VECTOR_TYPE NUM vs vsv ∧
   k ≤ length cs ∧ k ≤ length vs
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "rebuild_ents_slot_arr" (get_ml_prog_state()))
-    [entsv; iv; csv; vsv; kv]
+    [mv; c0v; capv; entsv; iv; csv; vsv; kv]
     (ARRAY_OF vimapn_TYPE entsv ents)
     (POSTv entsv'.
-      ARRAY_OF vimapn_TYPE entsv' (rebuild_ents_slot ents i cs vs k))
+      ARRAY_OF vimapn_TYPE entsv' (rebuild_ents_slot m c0 cap ents i cs vs k))
 Proof
   Induct>>
   rw[]>>
@@ -5275,12 +5347,12 @@ Proof
   xlet_auto_spec (SOME vimapn_lookup_spec)
   >- (qrefinel [`_`,`ents`]>>xsimpl)>>
   Cases_on`any_el (sub vs k) ents Vnone`>>
-  gvs[VENT_TYPE_def]>>
+  gvs[VENT_TYPE_def,vent_regain_def]>>
   xmatch
-  >~ [`any_el _ ents Vnone = Vrebuild _ _`]
+  >~ [`any_el _ ents Vnone = Vrebuild pinds ninds`]
   >- (
-    rename1`any_el _ ents Vnone = Vrebuild pinds ninds`>>
     rpt xlet_autop>>
+    simp[vent_insert_def]>>
     xlet`POSTv ev. ARRAY_OF vimapn_TYPE entsv ents *
       &vimapn_TYPE (if 0 ≤ sub cs k then Vrebuild (i::pinds) ninds
                     else Vrebuild pinds (i::ninds)) ev`
@@ -5289,36 +5361,64 @@ Proof
       rpt xlet_autop>>
       xcon>>xsimpl>>
       simp[VENT_TYPE_def,LIST_TYPE_def])>>
-    rpt xlet_autop>>
-    xlet_auto_spec (SOME (Q.SPECL[`ents`,`entsv`,`Vnone`]
-      (Q.ISPEC`vimapn_TYPE` ARRAY_OF_updateResize_spec)))
-    >- (xsimpl>>simp[VENT_TYPE_def])>>
+    xlet_autop>>
+    xlet`POSTv entsv1. ARRAY_OF vimapn_TYPE entsv1
+      (update_resize ents Vnone
+        (if 0 ≤ sub cs k then Vrebuild (i::pinds) ninds
+         else Vrebuild pinds (i::ninds)) (sub vs k))`
+    >- (
+      xapp_spec (Q.ISPEC`vimapn_TYPE` ARRAY_OF_updateResize_spec)>>
+      xsimpl>>simp[VENT_TYPE_def])>>
+    xapp>>xsimpl)
+  >~ [`any_el _ ents Vnone = Vcount kc pinds ninds`]
+  >- (
+    xlet_autop>>
+    xif
+    >- (
+      rpt xlet_autop>>
+      xlet`POSTv ev. ARRAY_OF vimapn_TYPE entsv ents *
+        &vimapn_TYPE
+          (vent_insert m cap (0 ≤ sub cs k) i (Vcount kc pinds ninds)) ev`
+      >- (
+        xapp>>xsimpl>>
+        qexistsl_tac[`Vcount kc pinds ninds`,`i`,`0 ≤ sub cs k`,`cap`,`m`]>>
+        simp[VENT_TYPE_def])>>
+      xlet_autop>>
+      xlet`POSTv entsv1. ARRAY_OF vimapn_TYPE entsv1
+        (update_resize ents Vnone
+          (vent_insert m cap (0 ≤ sub cs k) i (Vcount kc pinds ninds))
+          (sub vs k))`
+      >- (
+        xapp_spec (Q.ISPEC`vimapn_TYPE` ARRAY_OF_updateResize_spec)>>
+        xsimpl>>simp[VENT_TYPE_def])>>
+      xapp>>xsimpl)>>
     xapp>>xsimpl)>>
   xapp>>xsimpl
 QED
 
 Quote add_cakeml:
-  fun rebuild_ents_arr fml ents i vw =
+  fun rebuild_ents_arr m c0 cap fml ents i vw =
   if vw <= i then ents
   else
     case Array.lookup fml Empty i of
-      Empty => rebuild_ents_arr fml ents (i+1) vw
+      Empty => rebuild_ents_arr m c0 cap fml ents (i+1) vw
     | Stored cs vs d mc sm b =>
-      rebuild_ents_arr fml
-        (rebuild_ents_slot_arr ents i cs vs (Vector.length vs)) (i+1) vw
+      rebuild_ents_arr m c0 cap fml
+        (rebuild_ents_slot_arr m c0 cap ents i cs vs (Vector.length vs))
+        (i+1) vw
 End
 
 Theorem rebuild_ents_arr_spec:
-  ∀fmlls ents i vw iv vwv entsv.
-  NUM i iv ∧ NUM vw vwv
+  ∀m c0 cap fmlls ents i vw mv c0v capv iv vwv entsv.
+  NUM m mv ∧ NUM c0 c0v ∧ NUM cap capv ∧ NUM i iv ∧ NUM vw vwv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "rebuild_ents_arr" (get_ml_prog_state()))
-    [fmlv; entsv; iv; vwv]
+    [mv; c0v; capv; fmlv; entsv; iv; vwv]
     (ARRAY_OF fslot_TYPE fmlv fmlls * ARRAY_OF vimapn_TYPE entsv ents)
     (POSTv entsv'.
       ARRAY_OF fslot_TYPE fmlv fmlls *
-      ARRAY_OF vimapn_TYPE entsv' (rebuild_ents fmlls ents i vw))
+      ARRAY_OF vimapn_TYPE entsv' (rebuild_ents m c0 cap fmlls ents i vw))
 Proof
   ho_match_mp_tac rebuild_ents_ind>>
   rw[]>>
@@ -5532,32 +5632,43 @@ Proof
 QED
 
 Quote add_cakeml:
-  fun finish_rebuilt_arr ls ents =
+  fun finish_rebuilt_arr m need ls ents =
   case ls of
-    [] => ents
+    [] => (need, ents)
   | ((n,rhs)::xs) =>
     case Array.lookup ents Vnone n of
       Vrebuild pinds ninds =>
-      finish_rebuilt_arr xs (Array.updateResize ents Vnone n (Vtrack pinds ninds))
-    | _ => finish_rebuilt_arr xs ents
+      let
+        val d = derived_len m (derived_len m 0 pinds) ninds
+      in
+        finish_rebuilt_arr m (if need < d then d else need) xs
+          (Array.updateResize ents Vnone n (Vtrack pinds ninds))
+      end
+    | _ => finish_rebuilt_arr m need xs ents
 End
 
 Theorem finish_rebuilt_arr_spec:
-  ∀ls ents lsv entsv.
+  ∀ls need ents lsv needv entsv.
+  NUM m mv ∧ NUM need needv ∧
   subst_raw_TYPE ls lsv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "finish_rebuilt_arr" (get_ml_prog_state()))
-    [lsv; entsv]
+    [mv; needv; lsv; entsv]
     (ARRAY_OF vimapn_TYPE entsv ents)
-    (POSTv entsv'.
-        ARRAY_OF vimapn_TYPE entsv' (finish_rebuilt ls ents))
+    (POSTv v.
+        SEP_EXISTS need' entsv' ents'.
+        ARRAY_OF vimapn_TYPE entsv' ents' *
+        &(finish_rebuilt m need ls ents = (need',ents') ∧
+          PAIR_TYPE NUM ($=) (need',entsv') v))
 Proof
   Induct>>
   rw[]>>
   xcf "finish_rebuilt_arr" (get_ml_prog_state ())>>
   fs[LIST_TYPE_def,finish_rebuilt_def]
-  >- (xmatch>>xvar>>xsimpl)>>
+  >- (
+    xmatch>>xcon>>xsimpl>>
+    simp[PAIR_TYPE_def]>>xsimpl)>>
   PairCases_on`h`>>
   fs[PAIR_TYPE_def]>>
   xmatch>>
@@ -5577,41 +5688,59 @@ Proof
     >- (
       xapp_spec (Q.ISPEC`vimapn_TYPE` ARRAY_OF_updateResize_spec)>>
       simp[VENT_TYPE_def])>>
-    xapp>>xsimpl)>>
-  xapp>>xsimpl
+    xlet_autop>>
+    qabbrev_tac`d = derived_len m (derived_len m 0 pinds) ninds`>>
+    xlet`POSTv nv2.
+      ARRAY_OF vimapn_TYPE av
+        (update_resize ents Vnone (Vtrack pinds ninds) h0) *
+      &NUM (MAX need d) nv2`
+    >- (xif>>xvar>>xsimpl>>simp[MAX_DEF])>>
+    xapp>>xsimpl>>
+    qexistsl_tac[`emp`,`MAX need d`,
+      `update_resize ents Vnone (Vtrack pinds ninds) h0`]>>
+    xsimpl>>rw[]>>metis_tac[])>>
+  xapp>>xsimpl>>
+  qexistsl_tac[`emp`,`need`,`ents`]>>
+  xsimpl
 QED
 
 Quote add_cakeml:
   fun get_set_indices_arr fml s vimap =
-  case vimap of (m,(vw,ents)) =>
+  case vimap of (mp,(vw,ents)) =>
+  case mp of (m,(c,need)) =>
   case get_inds_fold_ents_arr fml s [] ents False of (acc,(ents',rb)) =>
   if rb then
     let
-      val ents'' = rebuild_ents_arr fml ents' (m+1) vw
+      val cap = (if c < need then 2 * need else 2 * c)
+      val ents1 = reopen_ents_arr (c + 1) ents' (Array.length ents')
+      val ents'' = rebuild_ents_arr m c cap fml ents1 (m+1) vw
       val acc' = get_inds_rebuilt_ents_arr s acc ents''
     in
-      (merge_all acc', (m,(vw,finish_rebuilt_arr s ents'')))
+      case finish_rebuilt_arr m need s ents'' of (need',ents''') =>
+      (merge_all acc', ((m,(cap,need')),(vw,ents''')))
     end
-  else (merge_all acc, (m,(vw,ents')))
+  else (merge_all acc, (mp,(vw,ents')))
 End
 
 Theorem get_set_indices_arr_spec:
   subst_raw_TYPE s sv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv
+  VIMAP_TYPE (mp,vw,vimapa) vimapv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "get_set_indices_arr" (get_ml_prog_state()))
     [fmlv; sv; vimapv]
     (ARRAY_OF fslot_TYPE fmlv fmlls * ARRAY_OF vimapn_TYPE vimapa ents)
     (POSTv v.
-        SEP_EXISTS inds' m' vw' vimapa' ents'.
+        SEP_EXISTS inds' mp' vw' vimapa' ents'.
         ARRAY_OF fslot_TYPE fmlv fmlls * ARRAY_OF vimapn_TYPE vimapa' ents' *
-        &(get_set_indices fmlls s (m,vw,ents) = (inds',(m',vw',ents')) ∧
-          PAIR_TYPE (LIST_TYPE NUM) VIMAP_TYPE (inds',(m',vw',vimapa')) v))
+        &(get_set_indices fmlls s (mp,vw,ents) = (inds',(mp',vw',ents')) ∧
+          PAIR_TYPE (LIST_TYPE NUM) VIMAP_TYPE (inds',(mp',vw',vimapa')) v))
 Proof
+  PairCases_on`mp`>>
   rw[PAIR_TYPE_def]>>
   xcf "get_set_indices_arr" (get_ml_prog_state ())>>
   simp[get_set_indices_def]>>
+  xmatch>>
   xmatch>>
   rpt xlet_autop>>
   assume_tac (Q.ISPEC`LIST_TYPE NUM` LIST_TYPE_NIL_Conv)>>
@@ -5623,9 +5752,31 @@ Proof
     metis_tac[SEP_IMP_REFL,SEP_IMP_REFL_gc,STAR_COMM])>>
   gvs[PAIR_TYPE_def]>>
   xmatch>>
-  xif>>
+  xif
+  >- (
+    xlet_autop>>
+    xlet`POSTv capv.
+      ARRAY_OF vimapn_TYPE entsv' ents' * ARRAY_OF fslot_TYPE fmlv fmlls *
+      &NUM (MAX (2 * mp1) (2 * mp2)) capv`
+    >- (
+      xif>>xapp>>xsimpl>>fs[NUM_def]
+      >- (qexists_tac`&mp2`>>simp[MAX_DEF,integerTheory.INT_MUL])>>
+      qexists_tac`&mp1`>>simp[MAX_DEF,integerTheory.INT_MUL])>>
+    xlet_auto_spec (SOME (Q.ISPEC`vimapn_TYPE` ARRAY_OF_length_spec))
+    >- xsimpl>>
+    rpt xlet_autop>>
+    xlet_auto
+    >- (
+      qexists_tac`ARRAY_OF fslot_TYPE fmlv fmlls`>>xsimpl>>
+      rw[]>>first_assum (irule_at Any)>>xsimpl)>>
+    gvs[PAIR_TYPE_def]>>
+    xmatch>>
+    rpt xlet_autop>>
+    xcon>>xsimpl>>
+    simp[PAIR_TYPE_def])>>
   rpt xlet_autop>>
-  xcon>>xsimpl
+  xcon>>xsimpl>>
+  simp[PAIR_TYPE_def]
 QED
 
 Overload "vomap_TYPE" = ``STRING_TYPE``
@@ -5697,7 +5848,7 @@ End
 Theorem check_fresh_aux_fml_vimap_arr_spec:
   ∀xs xsv.
   LIST_TYPE NUM xs xsv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv
+  VIMAP_TYPE (mp,vw,vimapa) vimapv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "check_fresh_aux_fml_vimap_arr" (get_ml_prog_state()))
@@ -5705,8 +5856,9 @@ Theorem check_fresh_aux_fml_vimap_arr_spec:
     (ARRAY_OF vimapn_TYPE vimapa ents)
     (POSTv v.
       ARRAY_OF vimapn_TYPE vimapa ents *
-      &BOOL (check_fresh_aux_fml_vimap xs (m,vw,ents)) v)
+      &BOOL (check_fresh_aux_fml_vimap xs (mp,vw,ents)) v)
 Proof
+  PairCases_on`mp`>>
   rw[PAIR_TYPE_def]>>
   xcf "check_fresh_aux_fml_vimap_arr" (get_ml_prog_state ())>>
   xmatch>>
@@ -5780,7 +5932,7 @@ Theorem check_fresh_aspo_arr_spec:
   NPBC_SLOT_SLOT_TYPE c cv ∧
   subst_raw_TYPE s sv ∧
   OPTION_TYPE ords_TYPE ord ordv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv ∧
+  VIMAP_TYPE (mp,vw,vimapa) vimapv ∧
   vomap_TYPE vomap vomapv
   ⇒
   app (p : 'ffi ffi_proj)
@@ -5789,7 +5941,7 @@ Theorem check_fresh_aspo_arr_spec:
     (ARRAY_OF vimapn_TYPE vimapa ents)
     (POSTv v.
       ARRAY_OF vimapn_TYPE vimapa ents *
-      &BOOL (check_fresh_aspo_list c s ord (m,vw,ents) vomap) v)
+      &BOOL (check_fresh_aspo_list c s ord (mp,vw,ents) vomap) v)
 Proof
   rw[check_fresh_aspo_list_mk_get_ord]>>
   xcf "check_fresh_aspo_arr" (get_ml_prog_state ())>>
@@ -5812,7 +5964,7 @@ Theorem cond_check_fresh_aspo_arr_spec:
   NPBC_SLOT_SLOT_TYPE c cv ∧
   subst_raw_TYPE s sv ∧
   OPTION_TYPE ords_TYPE ord ordv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv ∧
+  VIMAP_TYPE (mp,vw,vimapa) vimapv ∧
   vomap_TYPE vomap vomapv
   ⇒
   app (p : 'ffi ffi_proj)
@@ -5822,7 +5974,7 @@ Theorem cond_check_fresh_aspo_arr_spec:
     (POSTv v.
       ARRAY_OF vimapn_TYPE vimapa ents *
       &BOOL (hs ∨ ¬ untouched ⇒
-        check_fresh_aspo_list c s ord (m,vw,ents) vomap) v)
+        check_fresh_aspo_list c s ord (mp,vw,ents) vomap) v)
 Proof
   rw[]>>
   xcf "cond_check_fresh_aspo_arr" (get_ml_prog_state ())>>
@@ -5911,7 +6063,7 @@ Theorem check_red_arr_spec:
   subst_raw_TYPE s sv ∧
   scpfs_TYPE pfs pfsv ∧
   OPTION_TYPE NUM idopt idoptv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv ∧
+  VIMAP_TYPE (mp,vw,vimapa) vimapv ∧
   vomap_TYPE vomap vomapv ∧
   fml_bound fmlls (LENGTH assg) ∧ stamps_ok assg st ∧
   slot_bound fc (mv + 1) ∧
@@ -5926,24 +6078,24 @@ Theorem check_red_arr_spec:
       ARRAY_OF vimapn_TYPE vimapa ents * ARRAY_OF NUM bksv bksls)
     (POSTve
       (λv.
-        SEP_EXISTS fmlv' fmlls' inds' m' vw' vimapa' ents' id' assgv' assg'
+        SEP_EXISTS fmlv' fmlls' inds' mp' vw' vimapa' ents' id' assgv' assg'
             st' hw' a' d' bksv' bksls'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
         &(check_red_list pres ord po obj b tcb fmlls inds id fc mv s pfs idopt
-            (m,vw,ents) vomap assg st (hw,a,d,bksls) =
-            SOME (fmlls',inds',(m',vw',ents'),id',assg',st',
+            (mp,vw,ents) vomap assg st (hw,a,d,bksls) =
+            SOME (fmlls',inds',(mp',vw',ents'),id',assg',st',
               (hw',a',d',bksls')) ∧
           PAIR_TYPE ($=) (PAIR_TYPE (LIST_TYPE NUM) (PAIR_TYPE VIMAP_TYPE
             (PAIR_TYPE NUM (PAIR_TYPE ($=) (PAIR_TYPE NUM ht_TYPE)))))
-            (fmlv',inds',(m',vw',vimapa'),id',assgv',st',(hw',a',d',bksv')) v))
+            (fmlv',inds',(mp',vw',vimapa'),id',assgv',st',(hw',a',d',bksv')) v))
       (λe.
         SEP_EXISTS fmlv' fmlls' assgv' assg' vimapa' ents' bksv' bksls'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
         & (Fail_exn e ∧
           check_red_list pres ord po obj b tcb fmlls inds id fc mv s pfs idopt
-            (m,vw,ents) vomap assg st (hw,a,d,bksls) = NONE)))
+            (mp,vw,ents) vomap assg st (hw,a,d,bksls) = NONE)))
 Proof
   rw[]>>
   xcf "check_red_arr" (get_ml_prog_state ())>>
@@ -5968,7 +6120,7 @@ Proof
     gvs[]>>
     xmatch>>
     xapp_spec check_red_arr_fast_spec>>
-    qexistsl_tac[`ARRAY_OF NUM bksv bksls`,`vw`,`vimapa`,`st`,`pc0`,`mv`,`m`,
+    qexistsl_tac[`ARRAY_OF NUM bksv bksls`,`vw`,`vimapa`,`st`,`pc0`,`mv`,`mp`,
       `inds`,`id`,`hw`,`fmlls`,`fc`,`ents`,`d`,`pc1`,`bksv`,`bksls`,`b`,`assg`,
       `a`]>>
     xsimpl>>
@@ -6000,7 +6152,7 @@ Proof
     ARRAY_OF fslot_TYPE fmlv fmlls * ARRAY_OF NUM assgv assg *
     ARRAY_OF vimapn_TYPE vimapa1 ents1 * ARRAY_OF NUM bksv bksls *
     &((if reads_vimap s (has_scope pfs ∨ ¬untouched) ord
-       then fill_vimap fmlls id (m,vw,ents) else (m,vw,ents)) =
+       then fill_vimap fmlls id (mp,vw,ents) else (mp,vw,ents)) =
         (m1,vw1,ents1) ∧
       VIMAP_TYPE (m1,vw1,vimapa1) v)`
   >- (
@@ -6008,7 +6160,7 @@ Proof
     >- (
       xapp>>xsimpl>>
       qexistsl_tac[`ARRAY_OF NUM assgv assg * ARRAY_OF NUM bksv bksls`,`vw`,
-        `vimapa`,`m`,`id`,`fmlls`,`ents`]>>
+        `vimapa`,`mp`,`id`,`fmlls`,`ents`]>>
       xsimpl>>rw[]>>
       metis_tac[SEP_IMP_REFL,SEP_IMP_REFL_gc,STAR_COMM])>>
     xvar>>xsimpl>>
@@ -6278,7 +6430,7 @@ Theorem check_sstep_arr_spec:
   NPBC_CHECK_SSTEP_TYPE step stepv ∧
   (LIST_TYPE NUM) inds indsv ∧
   NUM id idv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv ∧
+  VIMAP_TYPE (mp,vw,vimapa) vimapv ∧
   cfg_TYPE (pc,vomap,cw,po) cfgv ∧ po = mk_ord_pre pc.ord ∧
   fml_bound fmlls (LENGTH assg) ∧ stamps_ok assg st ∧
   NUM st stv ∧
@@ -6291,24 +6443,24 @@ Theorem check_sstep_arr_spec:
       ARRAY_OF vimapn_TYPE vimapa ents * ARRAY_OF NUM bksv bksls)
     (POSTve
       (λv.
-        SEP_EXISTS fmlv' fmlls' inds' m' vw' vimapa' ents' id' assgv' assg'
+        SEP_EXISTS fmlv' fmlls' inds' mp' vw' vimapa' ents' id' assgv' assg'
             st' hw' a' d' bksv' bksls'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
         &(check_sstep_list step pc.pres pc.ord po pc.obj pc.tcb
-            fmlls inds id (m,vw,ents) vomap assg st (hw,a,d,bksls) =
-            SOME (fmlls',inds',(m',vw',ents'),id',assg',st',
+            fmlls inds id (mp,vw,ents) vomap assg st (hw,a,d,bksls) =
+            SOME (fmlls',inds',(mp',vw',ents'),id',assg',st',
               (hw',a',d',bksls')) ∧
           PAIR_TYPE ($=) (PAIR_TYPE (LIST_TYPE NUM) (PAIR_TYPE VIMAP_TYPE
             (PAIR_TYPE NUM (PAIR_TYPE ($=) (PAIR_TYPE NUM ht_TYPE)))))
-            (fmlv',inds',(m',vw',vimapa'),id',assgv',st',(hw',a',d',bksv')) v))
+            (fmlv',inds',(mp',vw',vimapa'),id',assgv',st',(hw',a',d',bksv')) v))
       (λe.
         SEP_EXISTS fmlv' fmlls' assgv' assg' vimapa' ents' bksv' bksls'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
         & (Fail_exn e ∧
           check_sstep_list step pc.pres pc.ord po pc.obj pc.tcb
-            fmlls inds id (m,vw,ents) vomap assg st (hw,a,d,bksls) = NONE)))
+            fmlls inds id (mp,vw,ents) vomap assg st (hw,a,d,bksls) = NONE)))
 Proof
   rw[]>>
   xcf "check_sstep_arr" (get_ml_prog_state ())>>
@@ -6459,7 +6611,7 @@ Quote add_cakeml:
 End
 
 Theorem check_spec_aux_arr_spec:
-  ∀gs gsv fmlls id idv m vw vimapa ents fmlv indsv vimapv inds
+  ∀gs gsv fmlls id idv mp vw vimapa ents fmlv indsv vimapv inds
     assg assgv st stv hw a d htv bksv bksls.
   NUM lno lnov ∧
   SPT_TO_VEC_LMAP_TYPE UNIT_TYPE aa aav ∧
@@ -6469,7 +6621,7 @@ Theorem check_spec_aux_arr_spec:
     (PAIR_TYPE constraint_TYPE
     (PAIR_TYPE subst_raw_TYPE
     (PAIR_TYPE scpfs_TYPE (OPTION_TYPE NUM)))) gs gsv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv ∧
+  VIMAP_TYPE (mp,vw,vimapa) vimapv ∧
   fml_bound fmlls (LENGTH assg) ∧ stamps_ok assg st ∧
   NUM st stv ∧
   ht_TYPE (hw,a,d,bksv) htv
@@ -6484,7 +6636,7 @@ Theorem check_spec_aux_arr_spec:
         SEP_EXISTS fmlv' fmlls' assgv' assg' st' vimapa' ents' bksv' bksls'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
-        &(check_spec_aux_list aa fmlls inds id gs (m,vw,ents) assg st
+        &(check_spec_aux_list aa fmlls inds id gs (mp,vw,ents) assg st
             (hw,a,d,bksls) = SOME (assg',st') ∧
           PAIR_TYPE ($=) NUM (assgv',st') v))
       (λe.
@@ -6492,7 +6644,7 @@ Theorem check_spec_aux_arr_spec:
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
         & (Fail_exn e ∧
-          check_spec_aux_list aa fmlls inds id gs (m,vw,ents) assg st
+          check_spec_aux_list aa fmlls inds id gs (mp,vw,ents) assg st
             (hw,a,d,bksls) = NONE)))
 Proof
   Induct>>rw[]>>
@@ -6532,18 +6684,18 @@ Proof
   rpt xlet_autop>>
   xlet`POSTve
     (λv.
-      SEP_EXISTS fmlv' fmlls' inds' m' vw' vimapa' ents' id' assgv' assg'
+      SEP_EXISTS fmlv' fmlls' inds' mp' vw' vimapa' ents' id' assgv' assg'
           st' hw' a' d' bksv' bksls'.
       ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
       ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
       &(check_red_list (NONE:num_set option) (NONE:ord_s option)
           NONE NONE F F fmlls inds id (enc c F) (max_var (FST c)) s pfs idopt
-          (m,vw,ents) «» assg st (hw,a,d,bksls) =
-          SOME (fmlls',inds',(m',vw',ents'),id',assg',st',
+          (mp,vw,ents) «» assg st (hw,a,d,bksls) =
+          SOME (fmlls',inds',(mp',vw',ents'),id',assg',st',
             (hw',a',d',bksls')) ∧
         PAIR_TYPE ($=) (PAIR_TYPE (LIST_TYPE NUM) (PAIR_TYPE VIMAP_TYPE
           (PAIR_TYPE NUM (PAIR_TYPE ($=) (PAIR_TYPE NUM ht_TYPE)))))
-          (fmlv',inds',(m',vw',vimapa'),id',assgv',st',(hw',a',d',bksv')) v))
+          (fmlv',inds',(mp',vw',vimapa'),id',assgv',st',(hw',a',d',bksv')) v))
     (λe.
       SEP_EXISTS fmlv' fmlls' assgv' assg' vimapa' ents' bksv' bksls'.
       ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
@@ -6551,7 +6703,7 @@ Proof
       &(Fail_exn e ∧
         check_red_list (NONE:num_set option) (NONE:ord_s option)
           NONE NONE F F fmlls inds id (enc c F) (max_var (FST c)) s pfs idopt
-          (m,vw,ents) «» assg st (hw,a,d,bksls) = NONE))`
+          (mp,vw,ents) «» assg st (hw,a,d,bksls) = NONE))`
   >- (
     xapp>>xsimpl>>
     simp[fslot_TYPE_def,slot_bound_enc_max_var,OPTION_TYPE_def,
@@ -6581,7 +6733,7 @@ Proof
   xmatch>>
   qmatch_goalsub_rename_tac`ARRAY_OF vimapn_TYPE vimapa1 _`>>
   xapp>>xsimpl>>
-  qexistsl_tac[`emp`,`vw'`,`vimapa1`,`st''`,`m'`,`inds''`,`id''`,`hw'`,
+  qexistsl_tac[`emp`,`vw'`,`vimapa1`,`st''`,`mp'`,`inds''`,`id''`,`hw'`,
     `fmlls''`,`ents'`,`d'`,`bksv'`,`bksls'`,`assg''`,`a'`]>>
   simp[PAIR_TYPE_def]>>xsimpl>>
   rw[]>>
@@ -6598,7 +6750,7 @@ Quote add_cakeml:
     val aa = mk_as_vec aa
     val mv = spec_max_var gs 0
     val fml = Array.array 0 Empty
-    val vimap = (0,(0,Array.array (mv+1) Vnone))
+    val vimap = ((0,(ind_lim,0)),(0,Array.array (mv+1) Vnone))
     val ht = (0,(0,(0,Array.arrayEmpty ())))
   in
     case check_spec_aux_arr lno aa fml [] 1 gs vimap assg st ht of
@@ -6657,9 +6809,7 @@ Proof
       `Vnone`,`spec_max_var gs 0 + 1`]>>
     xsimpl>>
     simp[VENT_TYPE_def])>>
-  xlet_autop>>
-  xlet_autop>>
-  xlet_autop>>
+  ntac 5 xlet_autop>>
   xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_arrayEmpty_spec))
   >- xsimpl>>
   rpt xlet_autop>>
@@ -6668,7 +6818,7 @@ Proof
       SEP_EXISTS assgv' assg' st'.
       ARRAY_OF NUM assgv' assg' *
       &(check_spec_aux_list (mk_as_vec vvs2) [] [] 1 gs
-          (0,0,REPLICATE (spec_max_var gs 0 + 1) Vnone) assg st
+          ((0,ind_lim,0),0,REPLICATE (spec_max_var gs 0 + 1) Vnone) assg st
           ht_empty = SOME (assg',st') ∧
         PAIR_TYPE ($=) NUM (assgv',st') v))
     (λe.
@@ -6676,14 +6826,15 @@ Proof
       ARRAY_OF NUM assgv' assg' *
       &(Fail_exn e ∧
         check_spec_aux_list (mk_as_vec vvs2) [] [] 1 gs
-          (0,0,REPLICATE (spec_max_var gs 0 + 1) Vnone) assg st
+          ((0,ind_lim,0),0,REPLICATE (spec_max_var gs 0 + 1) Vnone) assg st
           ht_empty = NONE))`
   >- (
     xapp>>xsimpl>>
-    qexistsl_tac[`emp`,`0`,`vimapa`,`st`,`0`,`[]`,`0`,`gs`,`[]`,
+    qexistsl_tac[`emp`,`0`,`vimapa`,`st`,`(0,ind_lim,0)`,`[]`,`0`,`gs`,`[]`,
       `REPLICATE (spec_max_var gs 0 + 1) Vnone`,`0`,`av`,`[]`,`assg`,
       `mk_as_vec vvs2`,`0`,`lno`]>>
-    simp[fml_bound_def,any_el_ALT,LIST_TYPE_def,PAIR_TYPE_def,
+    assume_tac (fetch "-" "ind_lim_v_thm")>>
+    fs[fml_bound_def,any_el_ALT,LIST_TYPE_def,PAIR_TYPE_def,
       npbc_slotTheory.ht_empty_def,ml_translatorTheory.NUM_def,
       ml_translatorTheory.INT_def,slot_bound_def]>>
     xsimpl>>rw[]>>
@@ -8236,7 +8387,7 @@ Theorem check_dom_arr_spec:
   NUM lno lnov ∧
   NUM st stv ∧
   (LIST_TYPE NUM) inds indsv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv ∧
+  VIMAP_TYPE (mp,vw,vimapa) vimapv ∧
   NUM id idv ∧
   cfg_TYPE (pc,vomap,cw,po) cfgv ∧ po = mk_ord_pre pc.ord ∧
   constraint_TYPE c cv ∧
@@ -8254,25 +8405,25 @@ Theorem check_dom_arr_spec:
       ARRAY_OF vimapn_TYPE vimapa ents * ARRAY_OF NUM bksv bksls)
     (POSTve
       (λv.
-        SEP_EXISTS fmlv' fmlls' assgv' assg' st' inds' m' vw' vimapa' ents'
+        SEP_EXISTS fmlv' fmlls' assgv' assg' st' inds' mp' vw' vimapa' ents'
             id' cfg' hw' a' d' bksv' bksls'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
-        &(check_cstep_list (Dom c s pfs idopt) fmlls assg st inds (m,vw,ents)
+        &(check_cstep_list (Dom c s pfs idopt) fmlls assg st inds (mp,vw,ents)
             id (pc,vomap,cw,po) (hw,a,d,bksls) =
-            SOME (fmlls',assg',st',inds',(m',vw',ents'),id',cfg',
+            SOME (fmlls',assg',st',inds',(mp',vw',ents'),id',cfg',
               (hw',a',d',bksls')) ∧
           PAIR_TYPE ($=) (PAIR_TYPE ($=) (PAIR_TYPE NUM
             (PAIR_TYPE (LIST_TYPE NUM) (PAIR_TYPE VIMAP_TYPE
             (PAIR_TYPE NUM (PAIR_TYPE cfg_TYPE ht_TYPE))))))
-            (fmlv',assgv',st',inds',(m',vw',vimapa'),id',cfg',
+            (fmlv',assgv',st',inds',(mp',vw',vimapa'),id',cfg',
               (hw',a',d',bksv')) v))
       (λe.
         SEP_EXISTS fmlv' fmlls' assgv' assg' vimapa' ents' bksv' bksls'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
         & (Fail_exn e ∧
-          check_cstep_list (Dom c s pfs idopt) fmlls assg st inds (m,vw,ents)
+          check_cstep_list (Dom c s pfs idopt) fmlls assg st inds (mp,vw,ents)
             id (pc,vomap,cw,po) (hw,a,d,bksls) = NONE)))
 Proof
   rw[]>>
@@ -8321,18 +8472,18 @@ Proof
   assume_tac BOOL_True_Conv>>
   xlet_autop>>
   xlet`POSTv v.
-    SEP_EXISTS m0 vw0 vimapa0 ents0.
+    SEP_EXISTS mp0 vw0 vimapa0 ents0.
     ARRAY_OF fslot_TYPE fmlv fmlls * ARRAY_OF NUM assgv assg *
     ARRAY_OF vimapn_TYPE vimapa0 ents0 * ARRAY_OF NUM bksv bksls *
-    &((if reads_vimap s T pc.ord then fill_vimap fmlls id (m,vw,ents)
-       else (m,vw,ents)) = (m0,vw0,ents0) ∧
-      VIMAP_TYPE (m0,vw0,vimapa0) v)`
+    &((if reads_vimap s T pc.ord then fill_vimap fmlls id (mp,vw,ents)
+       else (mp,vw,ents)) = (mp0,vw0,ents0) ∧
+      VIMAP_TYPE (mp0,vw0,vimapa0) v)`
   >- (
     xif
     >- (
       xapp>>xsimpl>>
       qexistsl_tac[`ARRAY_OF NUM assgv assg * ARRAY_OF NUM bksv bksls`,`vw`,
-        `vimapa`,`m`,`id`,`fmlls`,`ents`]>>
+        `vimapa`,`mp`,`id`,`fmlls`,`ents`]>>
       xsimpl>>rw[]>>
       metis_tac[SEP_IMP_REFL_gc])>>
     xvar>>xsimpl>>
@@ -8702,7 +8853,7 @@ Theorem check_cstep_arr_spec:
   NPBC_CHECK_CSTEP_TYPE cstep cstepv ∧
   NUM st stv ∧
   (LIST_TYPE NUM) inds indsv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv ∧
+  VIMAP_TYPE (mp,vw,vimapa) vimapv ∧
   NUM id idv ∧
   cfg_TYPE (pc,vomap,cw,po) cfgv ∧ po = mk_ord_pre pc.ord ∧
   fml_bound fmlls (LENGTH assg) ∧ stamps_ok assg st ∧
@@ -8715,25 +8866,25 @@ Theorem check_cstep_arr_spec:
       ARRAY_OF vimapn_TYPE vimapa ents * ARRAY_OF NUM bksv bksls)
     (POSTve
       (λv.
-        SEP_EXISTS fmlv' fmlls' assgv' assg' st' inds' m' vw' vimapa' ents'
+        SEP_EXISTS fmlv' fmlls' assgv' assg' st' inds' mp' vw' vimapa' ents'
             id' cfg' hw' a' d' bksv' bksls'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
-        &(check_cstep_list cstep fmlls assg st inds (m,vw,ents) id
+        &(check_cstep_list cstep fmlls assg st inds (mp,vw,ents) id
             (pc,vomap,cw,po) (hw,a,d,bksls) =
-            SOME (fmlls',assg',st',inds',(m',vw',ents'),id',cfg',
+            SOME (fmlls',assg',st',inds',(mp',vw',ents'),id',cfg',
               (hw',a',d',bksls')) ∧
           PAIR_TYPE ($=) (PAIR_TYPE ($=) (PAIR_TYPE NUM
             (PAIR_TYPE (LIST_TYPE NUM) (PAIR_TYPE VIMAP_TYPE
             (PAIR_TYPE NUM (PAIR_TYPE cfg_TYPE ht_TYPE))))))
-            (fmlv',assgv',st',inds',(m',vw',vimapa'),id',cfg',
+            (fmlv',assgv',st',inds',(mp',vw',vimapa'),id',cfg',
               (hw',a',d',bksv')) v))
       (λe.
         SEP_EXISTS fmlv' fmlls' assgv' assg' vimapa' ents' bksv' bksls'.
         ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
         ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
         & (Fail_exn e ∧
-          check_cstep_list cstep fmlls assg st inds (m,vw,ents) id
+          check_cstep_list cstep fmlls assg st inds (mp,vw,ents) id
             (pc,vomap,cw,po) (hw,a,d,bksls) = NONE)))
 Proof
   rw[]>>

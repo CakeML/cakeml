@@ -2595,10 +2595,10 @@ QED
 (* Per variable: the indices of the constraints where it occurs
   positively and negatively, newest first. The ids up to m (the input
   constraints) are always kept. Until the variable is first read, the
-  ids above m are capped: Vcount k counts their k insertions, and Vinput
-  has dropped them. A read variable is tracked uncapped (Vtrack). Vrebuild
-  is a witness variable whose dropped ids are being recovered by the walk
-  in get_set_indices *)
+  ids above m are capped: Vcount k holds them all, and k bounds their
+  number; Vinput has dropped them. A read variable is tracked uncapped
+  (Vtrack). Vrebuild is a witness variable whose dropped ids are being
+  recovered by the walk in get_set_indices *)
 Datatype:
   vent = Vnone
        | Vtrack (num list) (num list)
@@ -2616,9 +2616,15 @@ Definition vent_lists_def[simp]:
   (vent_lists (Vrebuild pinds ninds) = (pinds,ninds))
 End
 
-(* The index (m, vw, entries): its entries cover the constraints below
-  the watermark vw *)
-Type vimap_ty = ``:num # num # vent list``;
+(* The index ((m, cap, need), vw, entries): its entries cover the
+  constraints below the watermark vw; an unread variable keeps at most
+  cap of its ids above m; need is the most ids above m that a variable
+  rebuilt by a walk had *)
+Type vimap_ty = ``:(num # num # num) # num # vent list``;
+
+Definition ind_lim_def:
+  ind_lim = 10n
+End
 
 Definition vent_mem_def:
   (vent_mem (m:num) Vnone pos i = F) ∧
@@ -2632,8 +2638,11 @@ Definition vent_mem_def:
     (m < i ∨ MEM i (if pos then pinds else ninds)))
 End
 
-Definition ind_lim_def:
-  ind_lim = 10n
+(* A walk from the old cap c counts the entry's ids above m: the walk
+  has reopened it, with a count above c *)
+Definition vent_regain_def:
+  (vent_regain c (Vcount k pinds ninds) ⇔ c < k) ∧
+  (vent_regain (c:num) _ ⇔ F)
 End
 
 (* Drops the ids above m from the front of a list *)
@@ -2644,92 +2653,112 @@ Definition drop_derived_def:
 End
 
 (* The entry after inserting id i, where the variable occurs positively
-  iff pos *)
+  iff pos: an id above m is counted, and at the cap it drops the ids
+  above m *)
 Definition vent_insert_def:
-  (vent_insert m pos i Vnone =
+  (vent_insert m cap pos i Vnone =
     let k = if i ≤ m then 0 else 1 in
     if pos then Vcount k [i] [] else Vcount k [] [i]) ∧
-  (vent_insert m pos i (Vtrack pinds ninds) =
+  (vent_insert m cap pos i (Vtrack pinds ninds) =
     if pos then Vtrack (i::pinds) ninds else Vtrack pinds (i::ninds)) ∧
-  (vent_insert m pos i (Vcount k pinds ninds) =
+  (vent_insert m cap pos i (Vcount k pinds ninds) =
     if i ≤ m then
       (if pos then Vcount k (i::pinds) ninds else Vcount k pinds (i::ninds))
-    else if ind_lim ≤ k then
-      Vinput (drop_derived m pinds) (drop_derived m ninds)
-    else if pos then Vcount (k+1) (i::pinds) ninds
-    else Vcount (k+1) pinds (i::ninds)) ∧
-  (vent_insert m pos i (Vinput pinds ninds) =
+    else if k < cap then
+      (if pos then Vcount (k+1) (i::pinds) ninds
+       else Vcount (k+1) pinds (i::ninds))
+    else Vinput (drop_derived m pinds) (drop_derived m ninds)) ∧
+  (vent_insert m cap pos i (Vinput pinds ninds) =
     if i ≤ m then
       (if pos then Vinput (i::pinds) ninds else Vinput pinds (i::ninds))
     else Vinput pinds ninds) ∧
-  (vent_insert m pos i (Vrebuild pinds ninds) =
+  (vent_insert m cap pos i (Vrebuild pinds ninds) =
     if pos then Vrebuild (i::pinds) ninds else Vrebuild pinds (i::ninds))
 End
 
 (* Inserts id i for the first k terms of the slot cs, vs *)
 Definition fill_slot_def:
-  fill_slot m (ents:vent list) i cs vs k =
+  fill_slot m cap (ents:vent list) i cs vs k =
   if k = 0 then ents
   else
     let k1 = k - 1 in
     let x = sub_unsafe vs k1 in
-    fill_slot m
+    fill_slot m cap
       (update_resize ents Vnone
-        (vent_insert m (0 ≤ (sub_unsafe cs k1):int) i
+        (vent_insert m cap (0 ≤ (sub_unsafe cs k1):int) i
           (any_el x ents Vnone)) x)
       i cs vs k1
 End
 
 Definition fill_vimap_aux_def:
-  fill_vimap_aux m fml ents (i:num) (id:num) =
+  fill_vimap_aux m cap fml ents (i:num) (id:num) =
   if id ≤ i then ents
   else
     let ents =
       (case any_el i fml Empty of
         Empty => ents
-      | Stored cs vs d mc sm b => fill_slot m ents i cs vs (length vs)) in
-    fill_vimap_aux m fml ents (i+1) id
+      | Stored cs vs d mc sm b => fill_slot m cap ents i cs vs (length vs)) in
+    fill_vimap_aux m cap fml ents (i+1) id
 Termination
-  WF_REL_TAC`measure (λ(m,fml,ents,i,id). id - i)`
+  WF_REL_TAC`measure (λ(m,cap,fml,ents,i,id). id - i)`
 End
 
 (* Indexes the constraints from the watermark up to id *)
 Definition fill_vimap_def:
-  fill_vimap fml id ((m,vw,ents):vimap_ty) =
-  if id ≤ vw then (m,vw,ents)
-  else (m, id, fill_vimap_aux m fml ents vw id)
+  fill_vimap fml id ((mp,vw,ents):vimap_ty) =
+  if id ≤ vw then (mp,vw,ents)
+  else
+    let (m,cap,need) = mp in
+    (mp, id, fill_vimap_aux m cap fml ents vw id)
 End
 
-(* Adds id i to the entries being rebuilt among the variables of the first
-  k terms of the slot cs, vs *)
+(* Starts a walk: each of the first k entries that has dropped its ids
+  above m becomes counted again, with the count k0 and the ids it holds *)
+Definition reopen_ents_def:
+  reopen_ents (k0:num) (ents:vent list) k =
+  if k = 0 then ents
+  else
+    let k1 = k - 1 in
+    case any_el k1 ents Vnone of
+      Vinput pinds ninds =>
+      reopen_ents k0
+        (update_resize ents Vnone (Vcount k0 pinds ninds) k1) k1
+    | _ => reopen_ents k0 ents k1
+End
+
+(* Inserts id i, under the new cap, into the entries the walk rebuilds
+  among the variables of the first k terms of the slot cs, vs: the
+  witness variables, and the entries reopened with a count above the old
+  cap c *)
 Definition rebuild_ents_slot_def:
-  rebuild_ents_slot (ents:vent list) (i:num) cs vs k =
+  rebuild_ents_slot m c cap (ents:vent list) (i:num) cs vs k =
   if k = 0 then ents
   else
     let k1 = k - 1 in
     let x = sub_unsafe vs k1 in
-    case any_el x ents Vnone of
-      Vrebuild pinds ninds =>
-      rebuild_ents_slot
+    let e = any_el x ents Vnone in
+    if (case e of Vrebuild _ _ => T | _ => vent_regain c e) then
+      rebuild_ents_slot m c cap
         (update_resize ents Vnone
-          (if 0 ≤ (sub_unsafe cs k1):int
-           then Vrebuild (i::pinds) ninds else Vrebuild pinds (i::ninds)) x)
+          (vent_insert m cap (0 ≤ (sub_unsafe cs k1):int) i e) x)
         i cs vs k1
-    | _ => rebuild_ents_slot ents i cs vs k1
+    else rebuild_ents_slot m c cap ents i cs vs k1
 End
 
-(* Adds the ids from i up to vw to the entries being rebuilt, oldest first *)
+(* Inserts the ids from i up to vw into the entries the walk rebuilds,
+  oldest first *)
 Definition rebuild_ents_def:
-  rebuild_ents fml ents (i:num) (vw:num) =
+  rebuild_ents m c cap fml ents (i:num) (vw:num) =
   if vw ≤ i then ents
   else
     let ents =
       (case any_el i fml Empty of
         Empty => ents
-      | Stored cs vs d mc sm b => rebuild_ents_slot ents i cs vs (length vs)) in
-    rebuild_ents fml ents (i+1) vw
+      | Stored cs vs d mc sm b =>
+        rebuild_ents_slot m c cap ents i cs vs (length vs)) in
+    rebuild_ents m c cap fml ents (i+1) vw
 Termination
-  WF_REL_TAC`measure (λ(fml,ents,i,vw). vw - i)`
+  WF_REL_TAC`measure (λ(m,c,cap,fml,ents,i,vw). vw - i)`
 End
 
 (* The lists read by rhs, added to acc when not empty *)
@@ -2830,28 +2859,43 @@ Definition get_inds_rebuilt_ents_def:
     | _ => get_inds_rebuilt_ents xs acc ents)
 End
 
-(* The rebuilt witness variables become tracked *)
+(* acc plus the number of ids above m at the front of the list *)
+Definition derived_len_def:
+  (derived_len (m:num) acc [] = acc:num) ∧
+  (derived_len m acc (i::is) =
+    if m < i then derived_len m (acc+1) is else acc)
+End
+
+(* The rebuilt witness variables become tracked; need becomes at least the
+  number of ids above m that each of them has *)
 Definition finish_rebuilt_def:
-  (finish_rebuilt [] ents = ents) ∧
-  (finish_rebuilt ((n,rhs)::xs) ents =
+  (finish_rebuilt m need [] ents = (need:num,ents)) ∧
+  (finish_rebuilt m need ((n,rhs)::xs) ents =
     case any_el n ents Vnone of
       Vrebuild pinds ninds =>
-      finish_rebuilt xs (update_resize ents Vnone (Vtrack pinds ninds) n)
-    | _ => finish_rebuilt xs ents)
+      finish_rebuilt m
+        (MAX need (derived_len m (derived_len m 0 pinds) ninds)) xs
+        (update_resize ents Vnone (Vtrack pinds ninds) n)
+    | _ => finish_rebuilt m need xs ents)
 End
 
 (* The indices of the constraints the witness s can change, and the index
-  after the read; the variables whose ids above m were dropped are rebuilt
-  by one walk of the constraints above m *)
+  after the read. At a miss (a variable whose ids above m were dropped),
+  the cap grows to twice the larger of the cap and need, every dropped
+  entry is reopened, and one walk of the constraints above m rebuilds
+  the witness variables and counts the reopened entries under the new
+  cap *)
 Definition get_set_indices_def:
-  get_set_indices fml s ((m,vw,ents):vimap_ty) =
+  get_set_indices fml s (((m,c,need),vw,ents):vimap_ty) =
   let (acc,ents,rb) = get_inds_fold_ents fml s [] ents F in
-  let (acc,ents) =
-    if rb then
-      let ents = rebuild_ents fml ents (m+1) vw in
-      (get_inds_rebuilt_ents s acc ents, finish_rebuilt s ents)
-    else (acc,ents) in
-  (merge_all acc, (m,vw,ents))
+  if rb then
+    let cap = MAX (2 * c) (2 * need) in
+    let ents = reopen_ents (c+1) ents (LENGTH ents) in
+    let ents = rebuild_ents m c cap fml ents (m+1) vw in
+    let acc = get_inds_rebuilt_ents s acc ents in
+    let (need,ents) = finish_rebuilt m need s ents in
+    (merge_all acc, ((m,cap,need),vw,ents))
+  else (merge_all acc, ((m,c,need),vw,ents))
 End
 
 (* Whether a step reads the index: its witness is not empty, or it checks
@@ -2874,7 +2918,7 @@ Definition vent_fresh_def:
 End
 
 Definition check_fresh_aux_fml_vimap_def:
-  check_fresh_aux_fml_vimap as ((m,vw,ents):vimap_ty) ⇔
+  check_fresh_aux_fml_vimap as (((m,cap,need),vw,ents):vimap_ty) ⇔
   EVERY (λx. vent_fresh (any_el x ents Vnone)) as
 End
 
@@ -3849,7 +3893,7 @@ QED
 
 (* Every occurrence in a constraint below the watermark is indexed *)
 Definition vimap_rel_def:
-  vimap_rel fmlls ((m,vw,ents):vimap_ty) ⇔
+  vimap_rel fmlls (((m,cap,need),vw,ents):vimap_ty) ⇔
   ∀i coeff x.
     i < vw ∧
     MEM (coeff:int,x) (FST (dec (any_el i fmlls Empty))) ⇒
@@ -3926,7 +3970,7 @@ Proof
 QED
 
 Theorem vent_mem_vent_insert:
-  vent_mem m e pos j ⇒ vent_mem m (vent_insert m pos' i e) pos j
+  vent_mem m e pos j ⇒ vent_mem m (vent_insert m cap pos' i e) pos j
 Proof
   Cases_on`e`>>rw[vent_insert_def,vent_mem_def]>>gvs[]>>
   Cases_on`m < j`>>gvs[NOT_LESS]>>
@@ -3934,25 +3978,35 @@ Proof
 QED
 
 Theorem vent_mem_vent_insert_self:
-  vent_mem m (vent_insert m pos i e) pos i
+  vent_mem m (vent_insert m cap pos i e) pos i
 Proof
   Cases_on`e`>>rw[vent_insert_def,vent_mem_def]
+QED
+
+(* An insert under the new cap leaves a reopened entry counted, or drops
+  it *)
+Theorem vent_regain_vent_insert:
+  vent_regain c e ⇒
+  vent_regain c (vent_insert m cap pos i e) ∨
+  ∃p n. vent_insert m cap pos i e = Vinput p n
+Proof
+  Cases_on`e`>>rw[vent_regain_def,vent_insert_def]
 QED
 
 Theorem fill_slot_vent_mem:
   ∀k ents.
   (∀x pos j.
     vent_mem m (any_el x ents Vnone) pos j ⇒
-    vent_mem m (any_el x (fill_slot m ents i cs vs k) Vnone) pos j) ∧
+    vent_mem m (any_el x (fill_slot m cap ents i cs vs k) Vnone) pos j) ∧
   (∀l. l < k ⇒
-    vent_mem m (any_el (sub vs l) (fill_slot m ents i cs vs k) Vnone)
+    vent_mem m (any_el (sub vs l) (fill_slot m cap ents i cs vs k) Vnone)
       (0 ≤ sub cs l) i)
 Proof
   Induct>>
   ONCE_REWRITE_TAC[fill_slot_def]>>
   simp[]>>
   rpt gen_tac>>
-  qmatch_goalsub_abbrev_tac`fill_slot m ents1 i cs vs k`>>
+  qmatch_goalsub_abbrev_tac`fill_slot m cap ents1 i cs vs k`>>
   `∀y pos j. vent_mem m (any_el y ents Vnone) pos j ⇒
     vent_mem m (any_el y ents1 Vnone) pos j` by (
     rw[Abbr`ents1`,any_el_update_resize]>>
@@ -3972,10 +4026,10 @@ Theorem fill_vimap_aux_vent_mem:
   (∀k. wf_slot (any_el k fml Empty)) ⇒
   (∀x pos j.
     vent_mem m (any_el x ents Vnone) pos j ⇒
-    vent_mem m (any_el x (fill_vimap_aux m fml ents i id) Vnone) pos j) ∧
+    vent_mem m (any_el x (fill_vimap_aux m cap fml ents i id) Vnone) pos j) ∧
   (∀k coeff y.
     i ≤ k ∧ k < id ∧ MEM (coeff,y) (FST (dec (any_el k fml Empty))) ⇒
-    vent_mem m (any_el y (fill_vimap_aux m fml ents i id) Vnone)
+    vent_mem m (any_el y (fill_vimap_aux m cap fml ents i id) Vnone)
       (0 ≤ coeff) k)
 Proof
   completeInduct_on`n`>>
@@ -3983,7 +4037,7 @@ Proof
   ONCE_REWRITE_TAC[fill_vimap_aux_def]>>
   IF_CASES_TAC>- (rw[]>>gvs[])>>
   simp[]>>
-  qmatch_goalsub_abbrev_tac`fill_vimap_aux m fml ents1 (i + 1) id`>>
+  qmatch_goalsub_abbrev_tac`fill_vimap_aux m cap fml ents1 (i + 1) id`>>
   qpat_x_assum`∀m'. m' < n ⇒ _` (qspec_then`id - (i + 1)` mp_tac)>>
   impl_tac>- simp[]>>
   disch_then (qspecl_then [`i + 1`,`ents1`] mp_tac)>>
@@ -4028,11 +4082,12 @@ Proof
   `∀k. wf_slot (any_el k fmlls Empty)` by metis_tac[fml_rel_wf_slot]>>
   gvs[vimap_rel_def]>>
   rw[]>>
-  mp_tac (Q.SPECL [`id - vimap1`,`vimap1`,`vimap2`]
-    (Q.INST [`m`|->`vimap0`,`fml`|->`fmlls`] fill_vimap_aux_vent_mem))>>
+  mp_tac (Q.SPECL [`id - vimap3`,`vimap3`,`vimap4`]
+    (Q.INST [`m`|->`vimap0`,`cap`|->`vimap1`,`fml`|->`fmlls`]
+      fill_vimap_aux_vent_mem))>>
   simp[]>>
   strip_tac>>
-  Cases_on`i < vimap1`
+  Cases_on`i < vimap3`
   >- metis_tac[]>>
   first_x_assum irule>>
   simp[]>>
@@ -4085,140 +4140,285 @@ Proof
   every_case_tac>>gvs[reindex_characterize,MEM_FILTER]
 QED
 
+(* Reopening the first k entries: each dropped one is counted from k0 *)
+Theorem reopen_ents_thm:
+  ∀k ents x.
+  any_el x (reopen_ents k0 ents k) Vnone =
+  if x < k then
+    (case any_el x ents Vnone of
+      Vinput p n => Vcount k0 p n
+    | e => e)
+  else any_el x ents Vnone
+Proof
+  Induct>>
+  rw[Once reopen_ents_def]>>
+  Cases_on`any_el k ents Vnone`>>gvs[any_el_update_resize]>>
+  rw[]>>
+  `x = k` by simp[]>>
+  gvs[]
+QED
+
+Theorem reopen_ents_LENGTH:
+  any_el x (reopen_ents k0 ents (LENGTH ents)) Vnone =
+  case any_el x ents Vnone of
+    Vinput p n => Vcount k0 p n
+  | e => e
+Proof
+  rw[reopen_ents_thm]>>
+  gvs[any_el_ALT]
+QED
+
+(* One slot of the walk from the old cap c to the new cap, on the entry of x:
+  the entries it does not rebuild are unchanged; members are kept; a
+  reopened or dropped entry stays so and has the slot's occurrences of x;
+  a witness variable gains them *)
 Theorem rebuild_ents_slot_thm:
-  ∀k ents.
-  ((∀p n. any_el x ents Vnone ≠ Vrebuild p n) ⇒
-    any_el x (rebuild_ents_slot ents i cs vs k) Vnone = any_el x ents Vnone) ∧
+  ∀k ents ents'.
+  ents' = rebuild_ents_slot m c cap ents i cs vs k ⇒
+  (¬vent_regain c (any_el x ents Vnone) ∧
+   (∀p n. any_el x ents Vnone ≠ Vrebuild p n) ⇒
+    any_el x ents' Vnone = any_el x ents Vnone) ∧
+  (∀pos j. vent_mem m (any_el x ents Vnone) pos j ⇒
+    vent_mem m (any_el x ents' Vnone) pos j) ∧
+  (m < i ∧
+   (vent_regain c (any_el x ents Vnone) ∨
+    ∃p n. any_el x ents Vnone = Vinput p n) ⇒
+    (vent_regain c (any_el x ents' Vnone) ∨
+     ∃p n. any_el x ents' Vnone = Vinput p n) ∧
+    ∀l. l < k ∧ sub vs l = x ⇒
+      vent_mem m (any_el x ents' Vnone) (0 ≤ sub cs l) i) ∧
   ∀p n. any_el x ents Vnone = Vrebuild p n ⇒
-  ∃p' n'. any_el x (rebuild_ents_slot ents i cs vs k) Vnone = Vrebuild p' n' ∧
+  ∃p' n'.
+    any_el x ents' Vnone = Vrebuild p' n' ∧
     (∀j. MEM j p' ⇔ MEM j p ∨
       j = i ∧ ∃l. l < k ∧ sub vs l = x ∧ 0 ≤ sub cs l) ∧
     (∀j. MEM j n' ⇔ MEM j n ∨
       j = i ∧ ∃l. l < k ∧ sub vs l = x ∧ sub cs l < 0)
 Proof
   Induct
-  >- (ONCE_REWRITE_TAC[rebuild_ents_slot_def]>>simp[])>>
-  ONCE_REWRITE_TAC[rebuild_ents_slot_def]>>
-  simp[]>>
-  gen_tac>>
+  >- rw[Once rebuild_ents_slot_def]>>
+  rpt gen_tac>>strip_tac>>
+  qabbrev_tac`y = sub vs k`>>
+  qabbrev_tac`e0 = any_el y ents Vnone`>>
+  qabbrev_tac`g = ((∃p n. e0 = Vrebuild p n) ∨ vent_regain c e0)`>>
+  qabbrev_tac`ents1 =
+    if g then
+      update_resize ents Vnone (vent_insert m cap (0 ≤ sub cs k) i e0) y
+    else ents`>>
+  `ents' = rebuild_ents_slot m c cap ents1 i cs vs k` by (
+    qpat_x_assum`ents' = _` SUBST1_TAC>>
+    simp[SimpLHS,Once rebuild_ents_slot_def]>>
+    simp[Abbr`ents1`,Abbr`g`]>>
+    Cases_on`e0`>>simp[vent_regain_def]>>rw[])>>
+  first_x_assum (qspecl_then [`ents1`,`ents'`] mp_tac)>>
+  impl_tac >- simp[]>>
+  strip_tac>>
+  qpat_x_assum`ents' = _` kall_tac>>
+  qpat_x_assum`ents' = _` kall_tac>>
   `∀l. l < SUC k ⇔ l < k ∨ l = k` by simp[]>>
-  Cases_on`any_el (sub vs k) ents Vnone`>>simp[]
-  >~ [`any_el (sub vs k) ents Vnone = Vrebuild py ny`]
+  Cases_on`x = y ∧ g`
   >- (
-    qmatch_goalsub_abbrev_tac`rebuild_ents_slot ents1 i cs vs k`>>
-    first_x_assum (qspec_then`ents1` strip_assume_tac)>>
-    conj_tac
+    qpat_x_assum`x = y ∧ g` strip_assume_tac>>
+    qunabbrev_tac`y`>>
+    `any_el x ents1 Vnone =
+      vent_insert m cap (0 ≤ sub cs k) i (any_el x ents Vnone)` by
+      gvs[Abbr`ents1`,Abbr`e0`,any_el_update_resize]>>
+    `g ⇔ (∃p n. any_el x ents Vnone = Vrebuild p n) ∨
+       vent_regain c (any_el x ents Vnone)` by gvs[Abbr`g`,Abbr`e0`]>>
+    rpt conj_tac
+    >- metis_tac[]
+    >- metis_tac[vent_mem_vent_insert]
     >- (
-      strip_tac>>
-      `x ≠ sub vs k` by (CCONTR_TAC>>gvs[])>>
-      `any_el x ents1 Vnone = any_el x ents Vnone` by
-        simp[Abbr`ents1`,any_el_update_resize]>>
-      qpat_x_assum`(∀p n. any_el x ents1 Vnone ≠ _) ⇒ _` mp_tac>>
-      simp[])>>
+      disch_then (CONJUNCTS_THEN assume_tac)>>
+      `vent_regain c (any_el x ents Vnone)` by (
+        Cases_on`any_el x ents Vnone`>>gvs[vent_regain_def])>>
+      qpat_x_assum`m < i ∧ _ ⇒ _` mp_tac>>
+      impl_tac >- metis_tac[vent_regain_vent_insert]>>
+      disch_then (CONJUNCTS_THEN assume_tac)>>
+      conj_tac >- metis_tac[]>>
+      rpt strip_tac>>
+      `l < k ∨ l = k` by simp[]
+      >- metis_tac[]>>
+      qpat_x_assum`∀pos j. vent_mem m (any_el x ents1 _) _ _ ⇒ _`
+        irule>>
+      qpat_x_assum`any_el x ents1 Vnone = _` SUBST1_TAC>>
+      qpat_x_assum`l = k` SUBST1_TAC>>
+      simp[vent_mem_vent_insert_self])>>
     rpt strip_tac>>
-    Cases_on`x = sub vs k`
+    `any_el x ents1 Vnone =
+      if 0 ≤ sub cs k then Vrebuild (i::p) n else Vrebuild p (i::n)` by
+      simp[vent_insert_def]>>
+    Cases_on`0 ≤ sub cs k`
     >- (
-      `any_el x ents1 Vnone =
-        if 0 ≤ sub cs k then Vrebuild (i::p) n else Vrebuild p (i::n)` by
-        gvs[Abbr`ents1`,any_el_update_resize]>>
-      Cases_on`0 ≤ sub cs k`
-      >- (
-        qpat_x_assum`∀p n. any_el x ents1 Vnone = _ ⇒ _`
-          (qspecl_then [`i::p`,`n`] mp_tac)>>
-        impl_tac >- gvs[]>>
-        disch_then (qx_choosel_then [`pp`,`nn`] strip_assume_tac)>>
-        qexistsl_tac[`pp`,`nn`]>>
-        `¬(sub cs k < 0)` by intLib.ARITH_TAC>>
-        simp[RIGHT_AND_OVER_OR,LEFT_AND_OVER_OR,EXISTS_OR_THM]>>
-        metis_tac[])>>
       qpat_x_assum`∀p n. any_el x ents1 Vnone = _ ⇒ _`
-        (qspecl_then [`p`,`i::n`] mp_tac)>>
-      impl_tac >- gvs[]>>
+        (qspecl_then [`i::p`,`n`] mp_tac)>>
+      impl_tac >- (
+        qpat_x_assum`any_el x ents1 Vnone = if _ then _ else _` SUBST1_TAC>>
+        simp[])>>
       disch_then (qx_choosel_then [`pp`,`nn`] strip_assume_tac)>>
       qexistsl_tac[`pp`,`nn`]>>
-      `sub cs k < 0` by intLib.ARITH_TAC>>
+      `¬(sub cs k < 0)` by (
+        qpat_x_assum`0 ≤ sub cs k` mp_tac>>simp[integerTheory.INT_NOT_LT])>>
       simp[RIGHT_AND_OVER_OR,LEFT_AND_OVER_OR,EXISTS_OR_THM]>>
       metis_tac[])>>
-    `any_el x ents1 Vnone = any_el x ents Vnone` by
-      simp[Abbr`ents1`,any_el_update_resize]>>
     qpat_x_assum`∀p n. any_el x ents1 Vnone = _ ⇒ _`
-      (qspecl_then [`p`,`n`] mp_tac)>>
-    impl_tac >- simp[]>>
+      (qspecl_then [`p`,`i::n`] mp_tac)>>
+    impl_tac >- (
+      qpat_x_assum`any_el x ents1 Vnone = if _ then _ else _` SUBST1_TAC>>
+      simp[])>>
     disch_then (qx_choosel_then [`pp`,`nn`] strip_assume_tac)>>
     qexistsl_tac[`pp`,`nn`]>>
-    simp[RIGHT_AND_OVER_OR,LEFT_AND_OVER_OR,EXISTS_OR_THM])>>
+    `sub cs k < 0` by (
+      qpat_x_assum`¬(0 ≤ sub cs k)` mp_tac>>simp[integerTheory.INT_NOT_LE])>>
+    simp[RIGHT_AND_OVER_OR,LEFT_AND_OVER_OR,EXISTS_OR_THM]>>
+    metis_tac[])>>
+  `any_el x ents1 Vnone = any_el x ents Vnone` by (
+    rw[Abbr`ents1`,any_el_update_resize]>>gvs[])>>
+  pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]))>>
+  rpt conj_tac
+  >- metis_tac[]
+  >- metis_tac[]
+  >- (
+    disch_then (CONJUNCTS_THEN assume_tac)>>
+    qpat_x_assum`m < i ∧ _ ⇒ _` mp_tac>>
+    impl_tac >- simp[]>>
+    disch_then (CONJUNCTS_THEN assume_tac)>>
+    conj_tac >- simp[]>>
+    rpt strip_tac>>
+    `l < k ∨ l = k` by simp[]
+    >- metis_tac[]>>
+    `x = y` by metis_tac[markerTheory.Abbrev_def]>>
+    `¬g` by metis_tac[]>>
+    `¬vent_regain c (any_el x ents Vnone) ∧
+     ∀p n. any_el x ents Vnone ≠ Vrebuild p n` by (
+      qpat_x_assum`¬g` mp_tac>>
+      simp[Abbr`g`,Abbr`e0`]>>
+      metis_tac[])>>
+    `any_el x ents' Vnone = any_el x ents Vnone` by metis_tac[]>>
+    `∃p n. any_el x ents Vnone = Vinput p n` by metis_tac[]>>
+    simp[vent_mem_def])>>
   rpt strip_tac>>
-  `x ≠ sub vs k` by (CCONTR_TAC>>gvs[])>>
-  first_x_assum (qspec_then`ents` (drule o CONJUNCT2))>>
+  `x ≠ y` by (
+    strip_tac>>
+    qpat_x_assum`¬(x = y ∧ g)` mp_tac>>
+    simp[Abbr`g`,Abbr`e0`]>>
+    metis_tac[])>>
+  first_x_assum drule>>
   disch_then (qx_choosel_then [`pp`,`nn`] strip_assume_tac)>>
   qexistsl_tac[`pp`,`nn`]>>
-  simp[RIGHT_AND_OVER_OR,LEFT_AND_OVER_OR,EXISTS_OR_THM]
+  `∀l. l < SUC k ∧ sub vs l = x ⇔ l < k ∧ sub vs l = x` by
+    metis_tac[markerTheory.Abbrev_def]>>
+  metis_tac[]
 QED
 
 (* One step of the rebuild walk, on the slot s at index i *)
 Theorem rebuild_ents_slot_dec:
   wf_slot s ⇒
-  ∀x ents i.
-  ((∀p n. any_el x ents Vnone ≠ Vrebuild p n) ⇒
-    any_el x (case s of
+  ∀x ents i ents'.
+  ents' =
+    (case s of
       Empty => ents
-    | Stored cs vs d mc sm b => rebuild_ents_slot ents i cs vs (length vs))
-      Vnone = any_el x ents Vnone) ∧
+    | Stored cs vs d mc sm b =>
+      rebuild_ents_slot m c cap ents i cs vs (length vs)) ⇒
+  (¬vent_regain c (any_el x ents Vnone) ∧
+   (∀p n. any_el x ents Vnone ≠ Vrebuild p n) ⇒
+    any_el x ents' Vnone = any_el x ents Vnone) ∧
+  (∀pos j. vent_mem m (any_el x ents Vnone) pos j ⇒
+    vent_mem m (any_el x ents' Vnone) pos j) ∧
+  (m < i ∧
+   (vent_regain c (any_el x ents Vnone) ∨
+    ∃p n. any_el x ents Vnone = Vinput p n) ⇒
+    (vent_regain c (any_el x ents' Vnone) ∨
+     ∃p n. any_el x ents' Vnone = Vinput p n) ∧
+    ∀coeff. MEM (coeff,x) (FST (dec s)) ⇒
+      vent_mem m (any_el x ents' Vnone) (0 ≤ coeff) i) ∧
   ∀p n. any_el x ents Vnone = Vrebuild p n ⇒
   ∃p' n'.
-    any_el x (case s of
-      Empty => ents
-    | Stored cs vs d mc sm b => rebuild_ents_slot ents i cs vs (length vs))
-      Vnone = Vrebuild p' n' ∧
+    any_el x ents' Vnone = Vrebuild p' n' ∧
     (∀j. MEM j p' ⇔ MEM j p ∨ j = i ∧
-      ∃c. MEM (c,x) (FST (dec s)) ∧ 0 ≤ c) ∧
+      ∃coeff. MEM (coeff,x) (FST (dec s)) ∧ 0 ≤ coeff) ∧
     (∀j. MEM j n' ⇔ MEM j n ∨ j = i ∧
-      ∃c. MEM (c,x) (FST (dec s)) ∧ c < 0)
+      ∃coeff. MEM (coeff,x) (FST (dec s)) ∧ coeff < 0)
 Proof
   Cases_on`s`>>rw[wf_slot_def]>>
   simp[EXISTS_MEM_dec_Stored]>>
-  rename1`rebuild_ents_slot ents i cs vs`>>
-  mp_tac (Q.SPECL [`length (vs:num vector)`,`ents`] rebuild_ents_slot_thm)>>
-  simp[]
+  rename1`rebuild_ents_slot m c cap ents i0 cs vs`>>
+  mp_tac (Q.INST [`i` |-> `i0`]
+    (Q.SPECL [`length (vs:num vector)`,`ents`] rebuild_ents_slot_thm))>>
+  simp[]>>
+  metis_tac[MEM_dec_Stored]
 QED
 
+(* The walk from the old cap c to the new cap over the ids from i up to vw, on
+  the entry of x, as one slot of it in rebuild_ents_slot_thm *)
 Theorem rebuild_ents_thm:
-  ∀d i ents.
+  ∀d i ents ents'.
   d = vw - i ∧
-  (∀k. wf_slot (any_el k fml Empty)) ⇒
-  ((∀p n. any_el x ents Vnone ≠ Vrebuild p n) ⇒
-    any_el x (rebuild_ents fml ents i vw) Vnone = any_el x ents Vnone) ∧
+  (∀k. wf_slot (any_el k fml Empty)) ∧
+  ents' = rebuild_ents m c cap fml ents i vw ⇒
+  (¬vent_regain c (any_el x ents Vnone) ∧
+   (∀p n. any_el x ents Vnone ≠ Vrebuild p n) ⇒
+    any_el x ents' Vnone = any_el x ents Vnone) ∧
+  (∀pos j. vent_mem m (any_el x ents Vnone) pos j ⇒
+    vent_mem m (any_el x ents' Vnone) pos j) ∧
+  (m < i ∧
+   (vent_regain c (any_el x ents Vnone) ∨
+    ∃p n. any_el x ents Vnone = Vinput p n) ⇒
+    (vent_regain c (any_el x ents' Vnone) ∨
+     ∃p n. any_el x ents' Vnone = Vinput p n) ∧
+    ∀j coeff. i ≤ j ∧ j < vw ∧
+      MEM (coeff,x) (FST (dec (any_el j fml Empty))) ⇒
+      vent_mem m (any_el x ents' Vnone) (0 ≤ coeff) j) ∧
   ∀p n. any_el x ents Vnone = Vrebuild p n ⇒
-  ∃p' n'. any_el x (rebuild_ents fml ents i vw) Vnone = Vrebuild p' n' ∧
+  ∃p' n'. any_el x ents' Vnone = Vrebuild p' n' ∧
     (∀j. MEM j p' ⇔ MEM j p ∨ i ≤ j ∧ j < vw ∧
-      ∃c. MEM (c,x) (FST (dec (any_el j fml Empty))) ∧ 0 ≤ c) ∧
+      ∃coeff. MEM (coeff,x) (FST (dec (any_el j fml Empty))) ∧
+        0 ≤ coeff) ∧
     (∀j. MEM j n' ⇔ MEM j n ∨ i ≤ j ∧ j < vw ∧
-      ∃c. MEM (c,x) (FST (dec (any_el j fml Empty))) ∧ c < 0)
+      ∃coeff. MEM (coeff,x) (FST (dec (any_el j fml Empty))) ∧ coeff < 0)
 Proof
   completeInduct_on`d`>>
   rpt gen_tac>>strip_tac>>
+  qpat_x_assum`ents' = _` mp_tac>>
   ONCE_REWRITE_TAC[rebuild_ents_def]>>
   IF_CASES_TAC
   >- (
-    simp[]>>
-    rpt strip_tac>>
-    `¬(i ≤ j ∧ j < vw)` by simp[]>>
-    metis_tac[])>>
+    rw[]>>gvs[]>>
+    rw[EQ_IMP_THM]>>gvs[])>>
   simp[]>>
-  qmatch_goalsub_abbrev_tac`rebuild_ents fml ents1 (i + 1) vw`>>
+  qmatch_goalsub_abbrev_tac`rebuild_ents m c cap fml ents1 (i + 1) vw`>>
+  strip_tac>>
   qpat_x_assum`∀m. m < d ⇒ _` (qspec_then`vw - (i + 1)` mp_tac)>>
   simp[]>>
   disch_then (qspecl_then [`i + 1`,`ents1`] mp_tac)>>
   simp[]>>strip_tac>>
-  `wf_slot (any_el i fml Empty)` by simp[]>>
-  drule_then (qspecl_then [`x`,`ents`,`i`] strip_assume_tac)
-    rebuild_ents_slot_dec>>
-  gvs[Abbr`ents1`]>>
+  mp_tac (Q.INST [`s` |-> `any_el i fml Empty`] rebuild_ents_slot_dec)>>
+  impl_tac >- simp[]>>
+  disch_then (qspecl_then [`x`,`ents`,`i`,`ents1`] mp_tac)>>
+  impl_tac >- simp[Abbr`ents1`]>>
+  strip_tac>>
+  qpat_x_assum`Abbrev (ents1 = _)` kall_tac>>
+  rpt conj_tac
+  >- metis_tac[]
+  >- metis_tac[]
+  >- (
+    disch_then (CONJUNCTS_THEN assume_tac)>>
+    qpat_x_assum`m < i ∧ _ ⇒ _` mp_tac>>
+    impl_tac >- simp[]>>
+    disch_then (CONJUNCTS_THEN assume_tac)>>
+    qpat_x_assum`m < i + 1 ∧ _ ⇒ _` mp_tac>>
+    impl_tac >- simp[]>>
+    disch_then (CONJUNCTS_THEN assume_tac)>>
+    conj_tac >- metis_tac[]>>
+    rpt strip_tac>>
+    Cases_on`j = i`
+    >- metis_tac[]>>
+    `i + 1 ≤ j` by simp[]>>
+    metis_tac[])>>
   rpt strip_tac>>
   qpat_x_assum`∀p n. any_el x ents Vnone = _ ⇒ _` drule>>
   disch_then (qx_choosel_then [`p1`,`n1`] strip_assume_tac)>>
-  qpat_x_assum`∀p n. any_el x (case _ of Empty => _ | _ => _) Vnone = _ ⇒ _`
-    drule>>
+  qpat_x_assum`∀p n. any_el x ents1 Vnone = _ ⇒ _` drule>>
   disch_then (qx_choosel_then [`p2`,`n2`] strip_assume_tac)>>
   qexistsl_tac[`p2`,`n2`]>>
   simp[]>>
@@ -4421,8 +4621,9 @@ Proof
 QED
 
 Theorem finish_rebuilt_thm:
-  ∀ls ents x.
-  any_el x (finish_rebuilt ls ents) Vnone =
+  ∀ls need ents need' ents' x.
+  finish_rebuilt m need ls ents = (need',ents') ⇒
+  any_el x ents' Vnone =
   case any_el x ents Vnone of
     Vrebuild p n =>
       if ∃rhs. MEM (x,rhs) ls then Vtrack p n else Vrebuild p n
@@ -4433,7 +4634,8 @@ Proof
   Cases>>
   rename1`(y,r)`>>
   rw[finish_rebuilt_def]>>
-  Cases_on`any_el y ents Vnone`>>
+  Cases_on`any_el y ents Vnone`>>gvs[]>>
+  first_x_assum (drule_then (qspec_then`x` SUBST1_TAC))>>
   simp[any_el_update_resize]>>
   Cases_on`x = y`>>gvs[]>>
   Cases_on`any_el x ents Vnone`>>gvs[EXISTS_OR_THM]
@@ -4442,11 +4644,11 @@ QED
 (* The read is complete for the constraints below the watermark *)
 Theorem MEM_get_set_indices_mk_subst:
   fml_rel fml fmlls ∧
-  vimap_rel fmlls (m,vw,ents) ∧
+  vimap_rel fmlls ((m,c,need),vw,ents) ∧
   i < vw ∧
   any_el i fmlls Empty ≠ Empty ∧
   IS_SOME (subst_opt (subst_fun (mk_subst r s)) (dec (any_el i fmlls Empty))) ∧
-  get_set_indices fmlls s (m,vw,ents) = (rinds, vimap')
+  get_set_indices fmlls s ((m,c,need),vw,ents) = (rinds, vimap')
   ⇒
   MEM i rinds
 Proof
@@ -4460,20 +4662,23 @@ Proof
     metis_tac[vimap_rel_def]>>
   gvs[get_set_indices_def]>>
   rpt (pairarg_tac>>gvs[])>>
-  simp[MEM_merge_all]>>
   drule get_inds_fold_ents_thm>>
   disch_then (qspec_then`m` strip_assume_tac)>>
   qpat_x_assum`∀x rhs. MEM (x,rhs) s ⇒ _` drule>>
   disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
   >- (
     `rb ∧ ∃p n. any_el x ents' Vnone = Vrebuild p n` by metis_tac[]>>
-    gvs[]>>
+    gvs[MEM_merge_all]>>
     `vent_mem m (Vrebuild p n) (0 ≤ coeff) i` by metis_tac[]>>
-    mp_tac (Q.SPECL [`vw - (m + 1)`,`m + 1`,`ents'`]
+    qabbrev_tac`ents2 = reopen_ents (c + 1) ents' (LENGTH ents')`>>
+    `any_el x ents2 Vnone = Vrebuild p n` by
+      simp[Abbr`ents2`,reopen_ents_LENGTH]>>
+    qabbrev_tac`cap = MAX (2 * c) (2 * need)`>>
+    mp_tac (Q.SPECL [`vw - (m + 1)`,`m + 1`,`ents2`]
       (Q.INST [`fml`|->`fmlls`] rebuild_ents_thm))>>
     simp[]>>strip_tac>>
-    rename1`any_el x (rebuild_ents _ _ _ _) Vnone = Vrebuild p1 n1`>>
-    qspecl_then [`s`,`acc`,`rebuild_ents fmlls ents' (m + 1) vw`]
+    rename1`any_el x (rebuild_ents _ _ _ _ _ _ _) Vnone = Vrebuild p1 n1`>>
+    qspecl_then [`s`,`acc`,`rebuild_ents m c cap fmlls ents2 (m + 1) vw`]
       (mp_tac o CONJUNCT2) get_inds_rebuilt_ents_thm>>
     disch_then (qspecl_then [`x`,`rhs`,`p1`,`n1`] mp_tac)>>
     simp[]>>
@@ -4484,17 +4689,17 @@ Proof
     Cases_on`0 ≤ coeff`>>gvs[]>>
     metis_tac[integerTheory.INT_NOT_LE,DECIDE``∀m i:num. m < i ⇔ m + 1 ≤ i``])>>
   `MEM i (FLAT acc)` by metis_tac[]>>
-  Cases_on`rb`>>gvs[]>>
+  Cases_on`rb`>>gvs[MEM_merge_all]>>
   metis_tac[get_inds_rebuilt_ents_thm]
 QED
 
 Theorem MEM_get_set_indices_lookup_core_only:
   fml_rel fml fmlls ∧
-  vimap_rel fmlls (m,vw,ents) ∧
+  vimap_rel fmlls ((m,c,need),vw,ents) ∧
   i < vw ∧
   lookup_core_only b fml i = SOME x ∧
   IS_SOME (subst_opt (subst_fun (mk_subst r s)) x) ∧
-  get_set_indices fmlls s (m,vw,ents) = (rinds, vimap')
+  get_set_indices fmlls s ((m,c,need),vw,ents) = (rinds, vimap')
   ⇒
   MEM i rinds
 Proof
@@ -4506,7 +4711,7 @@ Proof
     rw[fml_rel_def]>>
     simp[enc_opt_def])>>
   irule MEM_get_set_indices_mk_subst>>
-  qexistsl_tac[`ents`,`fml`,`fmlls`,`m`,`r`,`s`,`vimap'`,`vw`]>>
+  qexistsl_tac[`c`,`ents`,`fml`,`fmlls`,`m`,`need`,`r`,`s`,`vimap'`,`vw`]>>
   simp[dec_enc,enc_NOT_Empty]
 QED
 
@@ -4528,42 +4733,69 @@ Theorem vimap_rel_get_set_indices:
   get_set_indices fmlls s vimap = (rinds,vimap') ∧
   vimap_rel fmlls vimap ⇒
   vimap_rel fmlls vimap' ∧
-  FST vimap' = FST vimap ∧ FST (SND vimap') = FST (SND vimap)
+  FST (FST vimap') = FST (FST vimap) ∧ FST (SND vimap') = FST (SND vimap)
 Proof
-  PairCases_on`vimap`>>
-  strip_tac>>
+  `∃m c need vw ents. vimap = ((m,c,need),vw,ents)` by metis_tac[PAIR]>>
+  rw[]>>
   `∀k. wf_slot (any_el k fmlls Empty)` by metis_tac[fml_rel_wf_slot]>>
   gvs[get_set_indices_def]>>
   rpt (pairarg_tac>>gvs[])>>
   drule get_inds_fold_ents_thm>>
-  disch_then (qspec_then`vimap0` strip_assume_tac)>>
-  gvs[vimap_rel_def]>>
+  disch_then (qspec_then`m` strip_assume_tac)>>
+  Cases_on`rb`>>gvs[vimap_rel_def]>>
   rpt strip_tac>>
   `any_el i fmlls Empty ≠ Empty` by metis_tac[MEM_dec_NOT_Empty]>>
-  `vent_mem vimap0 (any_el x vimap2 Vnone) (0 ≤ coeff) i` by
+  `vent_mem m (any_el x ents Vnone) (0 ≤ coeff) i` by
     (first_x_assum irule>>simp[])>>
-  `vent_mem vimap0 (any_el x ents Vnone) (0 ≤ coeff) i` by (
-    qpat_x_assum`∀x pos j. _ ⇒ vent_mem _ (any_el x ents Vnone) pos j` irule>>
-    simp[])>>
-  Cases_on`rb`>>gvs[]>>
-  `vent_mem vimap0 (any_el x ents Vnone) (0 ≤ coeff) i` by metis_tac[]>>
-  simp[finish_rebuilt_thm]>>
-  mp_tac (Q.SPECL [`vimap1 - (vimap0 + 1)`,`vimap0 + 1`,`ents`]
-    (Q.INST [`fml`|->`fmlls`,`vw`|->`vimap1`] rebuild_ents_thm))>>
+  `vent_mem m (any_el x ents' Vnone) (0 ≤ coeff) i` by metis_tac[]>>
+  drule finish_rebuilt_thm>>
+  disch_then (qspec_then`x` SUBST1_TAC)>>
+  qabbrev_tac`ents2 = reopen_ents (c + 1) ents' (LENGTH ents')`>>
+  qabbrev_tac`cap = MAX (2 * c) (2 * need)`>>
+  `any_el x ents2 Vnone =
+    case any_el x ents' Vnone of
+      Vinput p n => Vcount (c + 1) p n
+    | e => e` by simp[Abbr`ents2`,reopen_ents_LENGTH]>>
+  mp_tac (Q.SPECL [`vw - (m + 1)`,`m + 1`,`ents2`]
+    (Q.INST [`fml`|->`fmlls`] rebuild_ents_thm))>>
   simp[]>>strip_tac>>
-  Cases_on`any_el x ents Vnone`>>gvs[]
-  >~ [`any_el x ents Vnone = Vrebuild _ _`]
+  qabbrev_tac`e =
+    any_el x (rebuild_ents m c cap fmlls ents2 (m + 1) vw) Vnone`>>
+  Cases_on`any_el x ents' Vnone`>>gvs[]
+  >~ [`vent_mem m Vnone`]
+  >- gvs[vent_mem_def]
+  >~ [`any_el x ents' Vnone = Vtrack _ _`]
+  >- gvs[vent_regain_def]
+  >~ [`any_el x ents' Vnone = Vcount _ _ _`]
   >- (
-    rename1`any_el x (rebuild_ents _ _ _ _) Vnone = Vrebuild p1 n1`>>
-    IF_CASES_TAC>>
-    gvs[vent_mem_def]>>
-    Cases_on`0 ≤ coeff`>>gvs[]>>
-    metis_tac[integerTheory.INT_NOT_LE,DECIDE``∀m i:num. m < i ⇔ m + 1 ≤ i``])
+    `vent_mem m e (0 ≤ coeff) i` by metis_tac[]>>
+    Cases_on`e`>>gvs[vent_regain_def]>>
+    rename1`Vcount k _ _`>>
+    Cases_on`c < k`>>gvs[])
+  >~ [`any_el x ents' Vnone = Vinput _ _`]
+  >- (
+    `vent_mem m e (0 ≤ coeff) i` by (
+      Cases_on`m < i`
+      >- (
+        qpat_x_assum`vent_regain c (Vcount _ _ _) ⇒ _` mp_tac>>
+        simp[vent_regain_def]>>
+        strip_tac>>
+        first_x_assum irule>>
+        simp[])>>
+      qpat_x_assum`∀pos j. vent_mem m (Vcount _ _ _) _ _ ⇒ _` irule>>
+      gvs[vent_mem_def])>>
+    gvs[vent_regain_def]>>
+    Cases_on`e`>>gvs[vent_regain_def])>>
+  IF_CASES_TAC>>
+  gvs[vent_mem_def]>>
+  Cases_on`0 ≤ coeff`>>gvs[]>>
+  metis_tac[integerTheory.INT_NOT_LE,
+    DECIDE``∀m i:num. m < i ⇔ m + 1 ≤ i``]
 QED
 
 (* An empty-listed entry: no constraint below the watermark has it *)
 Theorem vimap_rel_vent_fresh:
-  vimap_rel fmlls (m,vw,ents) ∧
+  vimap_rel fmlls ((m,cap,need),vw,ents) ∧
   vent_fresh (any_el x ents Vnone) ∧
   i < vw ∧
   MEM (coeff,x) (FST (dec (any_el i fmlls Empty))) ⇒
@@ -4696,7 +4928,7 @@ Theorem vimap_rel_check_fresh_aux_fml_vimap:
   check_fresh_aux_fml_vimap as vimap ⇒
   check_fresh_aux_fml as fml
 Proof
-  PairCases_on`vimap`>>
+  `∃m cap need vw ents. vimap = ((m,cap,need),vw,ents)` by metis_tac[PAIR]>>
   rw[check_fresh_aux_fml_vimap_def,check_fresh_aux_fml_def]>>
   pop_assum mp_tac>>
   match_mp_tac EVERY_MONOTONIC>>
@@ -4706,7 +4938,7 @@ Proof
   rename1`MEM y _`>>
   PairCases_on`c`>> PairCases_on`y`>>
   `any_el n fmlls Empty = enc (c0,c1) c2` by gvs[fml_rel_def,enc_opt_def]>>
-  `n < vimap1` by (
+  `n < vw` by (
     CCONTR_TAC>>
     first_x_assum (qspec_then`n` mp_tac)>>
     simp[enc_NOT_Empty])>>
@@ -4770,14 +5002,16 @@ Proof
   strip_tac>>
   Cases_on`reads_vimap s fresh ord`>>gvs[]
   >- (
-    `∃m vw ents. fill_vimap fmlls id vimap = (m,vw,ents)` by metis_tac[PAIR]>>
+    `∃m c need vw ents. fill_vimap fmlls id vimap = ((m,c,need),vw,ents)` by
+      metis_tac[PAIR]>>
     drule_all vimap_rel_fill_vimap>>
     strip_tac>>gvs[MAX_DEF]>>
     drule_all vimap_rel_get_set_indices>>
     strip_tac>>simp[]>>
     rpt strip_tac>>
     irule MEM_get_set_indices_lookup_core_only>>
-    qexistsl_tac[`b`,`ents`,`fml`,`fmlls`,`FST vimap`,`r`,`s`,`vimap'`,`id`,`x`]>>
+    qexistsl_tac[`b`,`c`,`ents`,`fml`,`fmlls`,`m`,`need`,`r`,`s`,`vimap'`,`id`,
+      `x`]>>
     simp[]>>
     gvs[lookup_core_only_def,AllCaseEqs()]>>
     CCONTR_TAC>>
@@ -5369,46 +5603,6 @@ Proof
   EVAL_TAC
 QED
 
-(* Variable 1 occurs positively in the 13 constraints, 2 of them input *)
-Theorem vimap_test:
-  let c = enc ([(1,1)],1) T in
-  let fml = Empty :: REPLICATE 13 c in
-  let vi = fill_vimap fml 14 (2,0,[]) in
-  let r = get_set_indices fml [(1,INL F)] vi in
-  let fml2 = LUPDATE Empty 5 fml in
-  let r2 = get_set_indices fml2 [(1,INL F)] (SND r) in
-  let r3 = get_set_indices fml [(7,INL F)] vi in
-  let fml4 = SNOC (enc ([(1,1);(-1,2)],1) T) fml in
-  let vi4 = fill_vimap fml4 15 vi in
-  let r4 = get_set_indices fml4 [(1,INL F);(2,INL T)] vi4 in
-  let vi5 = fill_vimap fml 14 (0,0,[]) in
-  any_el 1 (SND (SND vi)) Vnone = Vinput [2;1] [] ∧
-  any_el 1 (SND (SND (fill_vimap fml 14 (12,0,[])))) Vnone =
-    Vcount 1 (REVERSE (GENLIST SUC 13)) [] ∧
-  fill_vimap fml 10 vi = vi ∧
-  any_el 1 (SND (SND (SND r))) Vnone = Vtrack (REVERSE (GENLIST SUC 13)) [] ∧
-  QSORT $<= (FST r) = GENLIST SUC 13 ∧
-  any_el 1 (SND (SND (SND r2))) Vnone =
-    Vtrack (FILTER (λx. x ≠ 5) (REVERSE (GENLIST SUC 13))) [] ∧
-  QSORT $<= (FST r2) = FILTER (λx. x ≠ 5) (GENLIST SUC 13) ∧
-  FST r3 = [] ∧ any_el 7 (SND (SND (SND r3))) Vnone = Vtrack [] [] ∧
-  check_fresh_aux_fml_vimap [3;7] (SND r3) ∧
-  ¬check_fresh_aux_fml_vimap [1] vi ∧
-  any_el 2 (SND (SND vi4)) Vnone = Vcount 1 [] [14] ∧
-  any_el 1 (SND (SND (SND r4))) Vnone = Vtrack (REVERSE (GENLIST SUC 14)) [] ∧
-  any_el 2 (SND (SND (SND r4))) Vnone = Vtrack [] [14] ∧
-  QSORT $<= (FST r4) = GENLIST SUC 14 ∧
-  any_el 1 (SND (SND vi5)) Vnone = Vinput [] [] ∧
-  QSORT $<= (FST (get_set_indices fml [(1,INL F)] vi5)) = GENLIST SUC 13 ∧
-  FST r4 = REVERSE (GENLIST SUC 14) ∧
-  merge_all [] = [] ∧
-  merge_all [[3;1]] = [3;1] ∧
-  merge_all [[5;3;1];[4;3]] = [5;4;3;1] ∧
-  merge_all [[5;3;1];[4;3];[6;1];[2];[9;5]] = [9;6;5;4;3;2;1]
-Proof
-  EVAL_TAC
-QED
-
 Definition emp_vec_def:
   emp_vec = (Sorted (Vector []) : subst)
 End
@@ -5863,8 +6057,8 @@ Definition check_spec_list_def:
   check_spec_list (us,vs,as) gs assg st =
     let asv = mk_as_vec as in
     let mv = spec_max_var gs 0 in
-    case check_spec_aux_list asv [] [] 1 gs (0,0,REPLICATE (mv+1) Vnone)
-      assg st ht_empty of
+    case check_spec_aux_list asv [] [] 1 gs
+      ((0,ind_lim,0),0,REPLICATE (mv+1) Vnone) assg st ht_empty of
       NONE => NONE
     | SOME (assg',st') => SOME (asv,assg',st')
 End
@@ -7533,7 +7727,7 @@ Theorem init_state_rels:
   fmlls = FOLDL (λacc (i,v). update_resize acc Empty v i)
       (REPLICATE m Empty) (enumerate 1 fmls) ∧
   inds = REVERSE (MAP FST (enumerate 1 fmls)) ∧
-  vimap = (LENGTH fml, 0, ents) ∧
+  vimap = ((LENGTH fml, cap, need), 0, ents) ∧
   vomap = mk_vomap_opt obj ∧
   id = LENGTH fml + 1 ∧
   pc = init_conf chk pres obj ⇒
@@ -7577,7 +7771,7 @@ Theorem check_csteps_list_concl:
       (REPLICATE m Empty) (enumerate 1 fmls))
     assg st
     (REVERSE (MAP FST (enumerate 1 fmls)))
-    (LENGTH fml, 0, ents)
+    ((LENGTH fml, cap, need), 0, ents)
     (LENGTH fml + 1)
     (init_conf chk pres obj, mk_vomap_opt obj, 0, NONE) ht =
     SOME(fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po'),ht') ∧
@@ -7788,7 +7982,7 @@ Theorem check_csteps_list_output:
       (REPLICATE m Empty) (enumerate 1 fmls))
     assg st
     (REVERSE (MAP FST (enumerate 1 fmls)))
-    (LENGTH fml, 0, ents)
+    ((LENGTH fml, cap, need), 0, ents)
     (LENGTH fml + 1)
     (init_conf chk pres obj, mk_vomap_opt obj, 0, NONE) ht =
     SOME(fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po'),ht') ∧
