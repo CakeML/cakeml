@@ -1219,7 +1219,7 @@ Proof
         compile_globals_BAG_ALL_DISTINCT,
         source_to_flatProofTheory.compile_esgc_free,
         SND_flat_to_clos_inc_compile, compile_prog_syntactic_props]
-  \\ simp [Q.prove (`prim_src_config.mod_env.v = nsEmpty`, EVAL_TAC)]
+  \\ simp [Q.prove (`prim_src_config.mod_env.v = msEmpty`, EVAL_TAC)]
   \\ qpat_assum `compile _ c _ = SOME _`
     (assume_tac o REWRITE_RULE [compile_eq_from_source])
   \\ fs [from_source_def, from_flat_def,

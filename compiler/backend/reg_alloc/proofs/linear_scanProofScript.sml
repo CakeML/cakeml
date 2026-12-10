@@ -2105,28 +2105,6 @@ Proof
   fs[Marray_update_def]
 QED
 
-Theorem sorted_moves_sub_eqn[simp]:
-   sorted_moves_sub n s =
-  if n < LENGTH s.sorted_moves then
-    (M_success (EL n s.sorted_moves),s)
-  else
-    (M_failure (Subscript),s)
-Proof
-  rw[sorted_moves_sub_def]>>
-  fs[Marray_sub_def]
-QED
-
-Theorem update_sorted_moves_eqn[simp]:
-   update_sorted_moves n t s =
-  if n < LENGTH s.sorted_moves then
-     (M_success (),s with sorted_moves := LUPDATE t n s.sorted_moves)
-  else
-     (M_failure (Subscript),s)
-Proof
-  rw[update_sorted_moves_def]>>
-  fs[Marray_update_def]
-QED
-
 val msimps = [st_ex_bind_def,st_ex_ignore_bind_def,st_ex_return_def];
 
 Definition lookup_default_id_def:
@@ -2379,7 +2357,9 @@ Theorem apply_reg_exchange_correct:
       (!r. r < LENGTH sth.colors /\ EL r sth.colors < k ==> EL r sthout.colors = EL r sth.colors))
 Proof
     rpt gen_tac >> strip_tac >>
-    fs [apply_reg_exchange_def] >>
+    Cases_on `l = []`
+    >- simp [apply_reg_exchange_def, st_ex_return_def] >>
+    fs [apply_reg_exchange_def, NULL_EQ] >>
     fs msimps >>
     drule find_reg_exchange_correct >>
     strip_tac >> rfs [] >>
@@ -4235,95 +4215,6 @@ Proof
     )
 QED
 
-Theorem swap_moves_eq:
-     !sth i1 i2.
-    i1 < LENGTH sth.sorted_moves /\ i2 < LENGTH sth.sorted_moves ==>
-    ?sthout. swap_moves i1 i2 sth = (M_success (), sthout) /\
-    sthout = sth with sorted_moves := LUPDATE (EL i1 sth.sorted_moves) i2 (LUPDATE (EL i2 sth.sorted_moves) i1 sth.sorted_moves)
-Proof
-    rw (swap_moves_def::msimps)
-QED
-
-Theorem swap_moves_correct:
-     !sth i1 i2.
-    i1 < LENGTH sth.sorted_moves /\ i2 < LENGTH sth.sorted_moves ==>
-    ?sthout. swap_moves i1 i2 sth = (M_success (), sthout) /\
-    sthout = sth with sorted_moves := sthout.sorted_moves /\
-    LENGTH sthout.sorted_moves = LENGTH sth.sorted_moves /\
-    (!n. i1 < n /\ i2 < n /\ n <= LENGTH sth.sorted_moves ==> PERM (TAKE n sth.sorted_moves) (TAKE n sthout.sorted_moves))
-Proof
-    rw (swap_moves_def::msimps) >>
-    fs [case_eq_thms] >> fs [if_thm] >>
-    `let l = TAKE n sth.sorted_moves in PERM l (LUPDATE (EL i1 l) i2 (LUPDATE (EL i2 l) i1 l))` by simp [swap_perm_lemma] >>
-    rfs [EL_TAKE, LUPDATE_TAKE]
-QED
-
-Theorem partition_moves_correct:
-     !l ppiv r sth.
-    l <= LENGTH sth.sorted_moves /\
-    r <= LENGTH sth.sorted_moves ==>
-    ?mid sthout. partition_moves l ppiv r sth = (M_success mid, sthout) /\
-    (l <= r ==> l <= mid /\ mid <= r) /\
-    sthout = sth with sorted_moves := sthout.sorted_moves /\
-    LENGTH sthout.sorted_moves = LENGTH sth.sorted_moves /\
-    (!n. l <= n /\ r <= n /\ n <= LENGTH sth.sorted_moves ==> PERM (TAKE n sth.sorted_moves) (TAKE n sthout.sorted_moves))
-Proof
-    recInduct partition_moves_ind >>
-    rw [] >>
-    once_rewrite_tac [partition_moves_def] >>
-    rw msimps >>
-    rpt (first_x_assum (qspec_then `EL l sth.sorted_moves` assume_tac)) >>
-    rfs [] >>
-    CASE_TAC >> fs []
-    THEN1 (
-      first_x_assum (qspec_then `sth` assume_tac) >>
-      rfs []
-    ) >>
-    qspecl_then [`sth`, `l`, `r-1`] assume_tac swap_moves_correct >>
-    rfs [] >>
-    first_x_assum (qspec_then `sthout` assume_tac) >>
-    rfs [] >>
-    fs [linear_scan_hidden_state_component_equality] >>
-    rw [] >>
-    rpt (first_x_assum (qspec_then `n` assume_tac)) >>
-    rfs [] >>
-    metis_tac [PERM_TRANS]
-QED
-
-Theorem sort_moves_correct:
-     !l r sth.
-    l <= LENGTH sth.sorted_moves /\
-    r <= LENGTH sth.sorted_moves ==>
-    ?sthout. sort_moves l r sth = (M_success (), sthout) /\
-    sthout = sth with sorted_moves := sthout.sorted_moves /\
-    LENGTH sthout.sorted_moves = LENGTH sth.sorted_moves /\
-    (!n. l <= n /\ r <= n /\ n <= LENGTH sth.sorted_moves ==> PERM (TAKE n sth.sorted_moves) (TAKE n sthout.sorted_moves))
-Proof
-    recInduct sort_moves_ind >>
-    rw [] >>
-    once_rewrite_tac [sort_moves_def] >>
-    rw msimps >>
-    qspecl_then [`l+1`, `FST (EL l sth.sorted_moves)`, `r`, `sth`] assume_tac partition_moves_correct >>
-    rfs [] >>
-    rename1 `partition_moves _ _ _ _ = (_, sthpart)` >>
-    qspecl_then [`sthpart`, `l`, `mid-1`] assume_tac swap_moves_correct >>
-    rfs [] >>
-    rename1 `swap_moves _ _ _ = (_, sthswap)` >>
-    rpt (qpat_x_assum `!m. _ /\ _ /\ _ ==> !sth. _` (qspec_then `mid` assume_tac)) >>
-    rfs [] >>
-    first_x_assum (qspec_then `sthswap` assume_tac) >>
-    rfs [] >>
-    rename1 `sort_moves _ _ _ = (_, sthqsort)` >>
-    first_x_assum (qspec_then `sthqsort` assume_tac) >>
-    rfs [] >>
-    fs [linear_scan_hidden_state_component_equality] >>
-    rw [] >>
-    rpt (first_x_assum (qspec_then `n` assume_tac)) >>
-    rfs [] >>
-    metis_tac [PERM_TRANS]
-QED
-
-
 Theorem list_minimum:
      !f (l:num list). ?(x:int). EVERY (\y. x <= f y) l
 Proof
@@ -4511,61 +4402,6 @@ Proof
     rw [EL_TAKE, EL_DROP, ADD1]
 QED
 
-Theorem list_to_sorted_moves_correct:
-     !l n sth.
-    n + LENGTH l <= LENGTH sth.sorted_moves ==>
-    ?sthout. (M_success (), sthout) = list_to_sorted_moves l n sth /\
-    LENGTH sthout.sorted_moves = LENGTH sth.sorted_moves /\
-    sthout = sth with sorted_moves := sthout.sorted_moves /\
-    TAKE n sthout.sorted_moves = TAKE n sth.sorted_moves /\
-    TAKE (LENGTH l) (DROP n sthout.sorted_moves) = l
-Proof
-    Induct_on `l` >>
-    rw (linear_scan_hidden_state_component_equality::list_to_sorted_moves_def::msimps)
-    THEN1 (
-      qexists_tac `sth` >>
-      rw []
-    ) >>
-    first_x_assum (qspecl_then [`n+1`, `sth with sorted_moves := LUPDATE h n sth.sorted_moves`] assume_tac) >>
-    rfs [] >>
-    asm_exists_tac >> simp [] >>
-    strip_tac
-    THEN1 fs [linear_scan_hidden_state_component_equality] >>
-    strip_tac
-    THEN1 (
-      fs [LIST_EQ_REWRITE] >> rw [] >>
-      rfs [EL_TAKE, EL_LUPDATE]
-    )
-    THEN1 (
-      fs [LIST_EQ_REWRITE] >>
-      rw [] >>
-      Cases_on `x`
-      THEN1 (
-        rfs [EL_TAKE, EL_DROP, EL_LUPDATE]
-      ) >>
-      rename1 `SUC x < SUC (LENGTH l)` >>
-      rpt (first_x_assum (qspec_then `x` assume_tac)) >>
-      rfs [EL_TAKE, EL_DROP, ADD1]
-    )
-QED
-
-Theorem sorted_moves_to_list_correct:
-     !n last sth.
-    last <= LENGTH sth.sorted_moves ==>
-    sorted_moves_to_list n last sth = (M_success (TAKE (last-n) (DROP n sth.sorted_moves)), sth)
-Proof
-    recInduct sorted_moves_to_list_ind >>
-    rw [] >>
-    once_rewrite_tac [sorted_moves_to_list_def] >>
-    rw msimps >>
-    fs [] >>
-    first_x_assum (qspec_then `sth` assume_tac) >>
-    rfs [] >>
-    simp [LIST_EQ_REWRITE] >>
-    Cases >>
-    rw [EL_TAKE, EL_DROP, ADD1]
-QED
-
 Theorem linear_reg_alloc_intervals_correct:
      !k forced moves reglist_unsorted sth.
     EVERY (\r1,r2. MEM r1 reglist_unsorted /\ MEM r2 reglist_unsorted) forced /\
@@ -4576,8 +4412,7 @@ Theorem linear_reg_alloc_intervals_correct:
     EVERY (\r. r < LENGTH sth.int_beg) reglist_unsorted /\
     LENGTH sth.colors = LENGTH sth.int_beg /\
     LENGTH sth.int_end = LENGTH sth.int_beg /\
-    LENGTH reglist_unsorted <= LENGTH sth.sorted_regs /\
-    LENGTH moves <= LENGTH sth.sorted_moves ==>
+    LENGTH reglist_unsorted <= LENGTH sth.sorted_regs ==>
     ?sthout. linear_reg_alloc_intervals k forced moves reglist_unsorted sth = (M_success (), sthout) /\
     (!r1 r2. MEM r1 reglist_unsorted /\ MEM r2 reglist_unsorted /\
         interval_intersect (EL r1 sth.int_beg, EL r1 sth.int_end) (EL r2 sth.int_beg, EL r2 sth.int_end) /\
@@ -4619,31 +4454,17 @@ Proof
     `?reglist. TAKE (LENGTH reglist_unsorted) sthm2.sorted_regs = reglist` by simp [] >>
     fs [] >>
 
-    qspecl_then [`moves`, `0`, `sthm2`] assume_tac list_to_sorted_moves_correct >>
-    rfs [linear_scan_hidden_state_component_equality] >>
-    rename1 `(M_success (), sthm1) = _` >>
-    qpat_x_assum `(_,_) = _` (fn th => assume_tac (GSYM th)) >>
-    simp [] >>
-
-    qspecl_then [`0`, `LENGTH moves`, `sthm1`] mp_tac sort_moves_correct >>
-    impl_tac THEN1 rw [] >>
-    strip_tac >>
-    rename1 `sort_moves _ _ _ = (M_success (), sth0)` >>
-    qpat_x_assum `!n. _ ==> PERM _ _` (qspec_then `LENGTH moves` assume_tac) >>
+    `?sorted_moves. sort_moves_rev moves = sorted_moves` by simp [] >>
+    `PERM moves sorted_moves` by (rveq >> simp [sort_moves_rev_def, mllistTheory.sort_PERM]) >>
     fs [] >>
 
-    qspecl_then [`0`, `LENGTH moves`, `sth0`] assume_tac sorted_moves_to_list_correct >>
-    rfs [linear_scan_hidden_state_component_equality] >>
-    `?sorted_moves. TAKE (LENGTH moves) sth0.sorted_moves = sorted_moves` by simp [] >>
-    fs [] >>
-
-    qspecl_then [`(MAP SND sorted_moves)`, `sth0`] mp_tac edges_to_adjlist_output >>
+    qspecl_then [`(MAP SND sorted_moves)`, `sthm2`] mp_tac edges_to_adjlist_output >>
     impl_tac THEN1 metis_tac [PERM_MAP, PERM_EVERY_EQ] >>
     strip_tac >>
     rename1 `edges_to_adjlist _ _ _ = (M_success moves_adjlist, _)` >>
     simp [] >>
 
-    qspecl_then [`forced`, `sth0`] mp_tac edges_to_adjlist_output >>
+    qspecl_then [`forced`, `sthm2`] mp_tac edges_to_adjlist_output >>
     impl_tac THEN1 (
       fs [EVERY_MEM] >> rw [] >>
       rpt (first_x_assum (qspec_then `e` assume_tac)) >>
@@ -4658,8 +4479,8 @@ Proof
     `?stackphyregs. FILTER (\r. 2*k <= r) phyregs = stackphyregs` by simp [] >>
     simp [] >>
 
-    `?pos. good_linear_scan_state (linear_reg_alloc_pass1_initial_state k) sth0 [] pos forced 0 /\
-           EVERY (\r. pos <= EL r sth0.int_beg) reglist` by simp [linear_reg_alloc_pass1_initial_state_invariants] >>
+    `?pos. good_linear_scan_state (linear_reg_alloc_pass1_initial_state k) sthm2 [] pos forced 0 /\
+           EVERY (\r. pos <= EL r sthm2.int_beg) reglist` by simp [linear_reg_alloc_pass1_initial_state_invariants] >>
     rfs [] >>
 
     `!r. MEM r reglist_unsorted <=> MEM r reglist` by simp [PERM_MEM_EQ] >>
@@ -4694,7 +4515,7 @@ Proof
     ) >>
     `EVERY (\r. EL r sth.int_beg <= EL r sth.int_end) reglist` by fs [EVERY_MEM] >>
 
-    qspecl_then [`reglist`, `linear_reg_alloc_pass1_initial_state k`, `sth0`, `pos`, `T`, `moves_adjlist`,
+    qspecl_then [`reglist`, `linear_reg_alloc_pass1_initial_state k`, `sthm2`, `pos`, `T`, `moves_adjlist`,
                  `forced_adjlist`, `forced`, `0`] mp_tac st_ex_FOLDL_linear_reg_alloc_step_passn_invariants >>
     simp [] >> strip_tac >> rfs [] >>
     rename1 `(M_success st1, sth1) = _` >>
@@ -5473,7 +5294,6 @@ Theorem linear_reg_alloc_without_renaming_correct:
     EVERY (\r1,r2. in_clash_tree ct r1 /\ in_clash_tree ct r2) forced /\
     EVERY (\r1,r2. r1 < LENGTH sth.colors /\ r2 < LENGTH sth.colors) (MAP SND moves) /\
     LENGTH reglist_unsorted <= LENGTH sth.sorted_regs /\
-    LENGTH moves <= LENGTH sth.sorted_moves /\
     LENGTH sth.colors = LENGTH sth.int_beg /\
     LENGTH sth.int_end = LENGTH sth.int_beg /\
     ALL_DISTINCT reglist_unsorted
@@ -6027,8 +5847,7 @@ Proof[exclude_simps = sptree.LENGTH_toAList]
     `?moves'. MAP (\p,(r1,r2). (p,(the 0 (lookup r1 bijstate.bij), the 0 (lookup r2 bijstate.bij)))) moves = moves'` by simp [] >>
     `?reglist_unsorted. (MAP SND (toAList bijstate.bij)) = reglist_unsorted` by simp [] >>
     `?sth. linear_scan_hidden_state (REPLICATE (bijstate.nmax + 1) 0) (REPLICATE (bijstate.nmax + 1) 1)
-                                    (REPLICATE (bijstate.nmax + 1) 1) (REPLICATE (bijstate.nmax + 1) 0)
-                                    (REPLICATE (LENGTH moves) (0, 0, 0)) = sth` by simp [] >>
+                                    (REPLICATE (bijstate.nmax + 1) 1) (REPLICATE (bijstate.nmax + 1) 0) = sth` by simp [] >>
     simp msimps >>
     qspecl_then [`find_bijection_init`, `ct`, `EMPTY`] mp_tac find_bijection_clash_tree_invariants >>
     impl_tac THEN1 simp [find_bijection_init_invariants] >>

@@ -15,7 +15,7 @@ x1 - first address of heap
 x2 - first address of stack
 x3 - first address past the stack
 
-In addition, the first address on the heap should store the address of cake_bitmaps
+In addition, the first address on the heap should store the bitmap pointer read from cml_bitmaps
 
 Note: this set up does NOT account for restoring clobbered registers
 *)
@@ -53,11 +53,14 @@ Definition startup_def:
        «     ldr    x1,[x1]\n»])
     (SmartAppend (List
       (if ~pk then
-        [«     _ldrel x2, cake_bitmaps\n»;
+        [«     _ldrel x2, cdecl(cml_bitmaps)\n»;
+         «     ldr    x2,[x2]\n»;
          «     str    x2,[x1]                  /* store bitmap pointer */\n»;
-         «     _ldrel x2, cdecl(cake_bitmaps_buffer_begin)\n»;
+         «     _ldrel x2, cdecl(cml_bitmaps_buffer_begin)\n»;
+         «     ldr    x2,[x2]\n»;
          «     str    x2,[x1,#8]               /* bitmap buffer start */\n»;
-         «     _ldrel x2, cdecl(cake_bitmaps_buffer_end)\n»;
+         «     _ldrel x2, cdecl(cml_bitmaps_buffer_end)\n»;
+         «     ldr    x2,[x2]\n»;
          «     str    x2,[x1,#16]              /* bitmap buffer end */\n»;
          «     _ldrel x2, cdecl(cake_codebuffer_begin)\n»;
          «     str    x2,[x1,#24]              /* code buffer start */\n»;

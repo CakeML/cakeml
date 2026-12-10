@@ -65,8 +65,9 @@ val preamble_tm =
        "# define makesym(name,base,len) _makesym name, base, len";
        "#endif";
        "";
-       "#define DATA_BUFFER_SIZE 16777216";
+       "#ifndef CODE_BUFFER_SIZE";
        "#define CODE_BUFFER_SIZE  5242880";
+       "#endif";
        "";
        "     .file        \"cake.S\"";
        "";
@@ -93,20 +94,22 @@ Definition data_section_def:
            "ret_stackend: " ++ word_directive ++ " 0";
            "can_enter: " ++ word_directive ++ " 0"]
          else []) ++
-        ["     .p2align 3";
-        "cake_bitmaps:"])
+        ["     .globl cdecl(cml_bitmaps)";
+         "     .globl cdecl(cml_bitmaps_buffer_begin)";
+         "     .globl cdecl(cml_bitmaps_buffer_end)";
+         "cdecl(cml_bitmaps): " ++ word_directive ++ " cake_bitmaps";
+         "cdecl(cml_bitmaps_buffer_begin): " ++ word_directive ++
+           " cake_bitmaps_end";
+         "cdecl(cml_bitmaps_buffer_end): " ++ word_directive ++
+           " cake_bitmaps_end";
+         "     .p2align 3";
+         "cake_bitmaps:"])
 End
 
 Definition data_buffer_def:
   data_buffer =
      MAP (\n. strlit (n ++ "\n"))
-       ["     .globl cdecl(cake_bitmaps_buffer_begin)";
-        "cdecl(cake_bitmaps_buffer_begin):";
-        "#if defined(EVAL)";
-        "     .space DATA_BUFFER_SIZE";
-        "#endif";
-        "     .globl cdecl(cake_bitmaps_buffer_end)";
-        "cdecl(cake_bitmaps_buffer_end):"]
+       ["cake_bitmaps_end:"]
 End
 
 Definition code_buffer_def:

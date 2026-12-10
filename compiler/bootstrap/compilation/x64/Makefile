@@ -20,11 +20,6 @@ else
 	EVALFLAG = -DEVAL
 endif
 
-ifeq ($(OS),Darwin)
-	# These options avoid linker warnings on macOS
-	LDFLAGS += -Wl,-no_pie
-endif
-
 CFLAGS+=-O2
 LDLIBS+=-lm
 CMLS = $(wildcard *.cml)

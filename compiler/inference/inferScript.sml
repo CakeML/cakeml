@@ -4,7 +4,7 @@
 Theory infer
 Ancestors
   misc ast namespace typeSystem namespaceProps infer_t unify
-  string primTypes ml_monadBase
+  string primTypes ml_monadBase mlstring_namespace
 Libs
   preamble
 
@@ -42,7 +42,7 @@ End
 
 Definition lookup_st_ex_def:
   lookup_st_ex l err id ienv st =
-    case nsLookup ienv id of
+    case msLookup ienv id of
     | NONE => (M_failure (l.loc, concat [«Undefined »; err; «: »; id_to_string id]), st)
     | SOME v => (M_success v, st)
 End
@@ -135,6 +135,8 @@ End
 
 (* We use a state argument for the inferencer's typing environment. This corresponds to the type system's typing environment
   The module and variable environment's types differ slightly.
+  mv, mc and mt are copies of inf_v, inf_c and inf_t (each is ns_copy of its
+  namespace); the inferencer's lookups use the copies.
 *)
 
 Datatype:
@@ -142,6 +144,9 @@ Datatype:
   <| inf_v : (modN, varN, num # infer_t) namespace
    ; inf_c : tenv_ctor
    ; inf_t : tenv_abbrev
+   ; mv : (num # infer_t) mlstring_namespace
+   ; mc : (tvarN list # t list # type_ident) mlstring_namespace
+   ; mt : (tvarN list # t) mlstring_namespace
    |>
 End
 
@@ -330,7 +335,7 @@ Definition type_name_check_sub_def:
         (λs. case type_name_check_sub_list l tenvT fvs ts s of
                (M_success ts',s) =>
                  (case
-                    case nsLookup tenvT tc of
+                    case msLookup tenvT tc of
                       NONE =>
                         (M_failure
                            (l.loc, INL $
@@ -389,7 +394,7 @@ Proof
     Cases_on ‘type_name_check_sub_list l tenvT fvs t s’ \\ gvs []
     \\ Cases_on ‘q’ \\ gvs []
     >- (
-      Cases_on ‘nsLookup tenvT tc’ \\ gvs []
+      Cases_on ‘msLookup tenvT tc’ \\ gvs []
       \\ PairCases_on ‘x’ \\ rw [])
     \\ PairCases_on ‘b’ \\ Cases_on ‘b1’ \\ gvs [])
   >~ [‘Tfn’] >- (
@@ -548,7 +553,7 @@ Definition infer_p_def:
              return (Infer_Tapp ts Ttup_num, tenv)
           od
       | SOME cn =>
-          do (tvs',ts,tn) <- lookup_st_ex l «constructor» cn ienv.inf_c;
+          do (tvs',ts,tn) <- lookup_st_ex l «constructor» cn ienv.mc;
              (ts'',tenv) <- infer_ps l ienv ps;
              ts' <- n_fresh_uvar (LENGTH tvs');
              guard (LENGTH ts'' = LENGTH ts) l
@@ -571,7 +576,7 @@ Definition infer_p_def:
       t'' <- type_name_check_subst l
               (\tv. concat [«Type variable »; tv; « found in type annotation. »;
                             «Type variables are not supported in type annotations.»])
-              ienv.inf_t [] t;
+              ienv.mt [] t;
       () <- add_constraint l t' (infer_type_subst [] t'');
       return (t', tenv)
    od) ∧
@@ -927,11 +932,50 @@ Proof
   unabbrev_all_tac >> fs []
 QED
 
+(* The arity of a constructor in the inference environment *)
+Definition ienv_con_arity_def:
+  ienv_con_arity ienv cn =
+    case msLookup ienv.mc cn of
+    | NONE => 0
+    | SOME (tvs,ts,tn) => LENGTH ts
+End
+
+(* Constrain t so that the shape assertion is satisfied by values of type t *)
+Definition infer_shape_def:
+  (infer_shape l ienv AnyA t = return ()) ∧
+  (infer_shape l ienv (PrimA ty) t =
+    add_constraint l t (Infer_Tapp [] (t_num_of ty))) ∧
+  (infer_shape l ienv (ConsA cn) t =
+    do (t', bindings) <-
+         infer_p l ienv (Pcon (SOME cn) (REPLICATE (ienv_con_arity ienv cn) Pany));
+       add_constraint l t t'
+    od) ∧
+  (infer_shape l ienv (TupleA sas) t =
+    do ts <- n_fresh_uvar (LENGTH sas);
+       () <- add_constraint l t (Infer_Tapp ts Ttup_num);
+       infer_shapes l ienv sas ts
+    od) ∧
+  (infer_shape l ienv (ListA sa) t =
+    do t1 <- fresh_uvar;
+       () <- add_constraint l t (Infer_Tapp [t1] Tlist_num);
+       infer_shape l ienv sa t1
+    od) ∧
+  (infer_shapes l ienv [] [] = return ()) ∧
+  (infer_shapes l ienv (sa::sas) (t::ts) =
+    do () <- infer_shape l ienv sa t;
+       infer_shapes l ienv sas ts
+    od) ∧
+  (infer_shapes l ienv _ _ = failwith l «Shape assertion arity mismatch»)
+End
+
 Definition extend_dec_ienv_def:
   extend_dec_ienv ienv' ienv =
      <| inf_v := nsAppend ienv'.inf_v ienv.inf_v;
         inf_c := nsAppend ienv'.inf_c ienv.inf_c;
-        inf_t := nsAppend ienv'.inf_t ienv.inf_t |>
+        inf_t := nsAppend ienv'.inf_t ienv.inf_t;
+        mv := msAppendL ienv'.inf_v ienv'.mv ienv.mv;
+        mc := msAppendL ienv'.inf_c ienv'.mc ienv.mc;
+        mt := msAppendL ienv'.inf_t ienv'.mt ienv.mt |>
 End
 
 Definition open_ienv_def:
@@ -945,7 +989,17 @@ Definition open_ienv_def:
         case nsOpen path ienv.inf_t of
         | NONE => NONE
         | SOME env_t =>
-          SOME <|inf_v := env_v; inf_c := env_c; inf_t := env_t|>
+          case msOpen path ienv.mv of
+          | NONE => NONE
+          | SOME menv_v =>
+            case msOpen path ienv.mc of
+            | NONE => NONE
+            | SOME menv_c =>
+              case msOpen path ienv.mt of
+              | NONE => NONE
+              | SOME menv_t =>
+                SOME <|inf_v := env_v; inf_c := env_c; inf_t := env_t;
+                       mv := menv_v; mc := menv_c; mt := menv_t|>
 End
 
 Definition mod_path_to_string_def:
@@ -990,7 +1044,7 @@ Definition infer_e_def:
   (infer_e l ienv (Lit (Float64 _)) =
     return (Infer_Tapp [] Tdouble_num)) ∧
   (infer_e l ienv (Var id) =
-    do (tvs,t) <- lookup_st_ex l «variable» id ienv.inf_v;
+    do (tvs,t) <- lookup_st_ex l «variable» id ienv.mv;
        uvs <- n_fresh_uvar tvs;
        return (infer_deBruijn_subst uvs t)
     od) ∧
@@ -1001,7 +1055,7 @@ Definition infer_e_def:
             return (Infer_Tapp ts Ttup_num)
          od
       | SOME cn =>
-         do (tvs',ts,tn) <- lookup_st_ex l «constructor» cn ienv.inf_c;
+         do (tvs',ts,tn) <- lookup_st_ex l «constructor» cn ienv.mc;
             ts'' <- infer_es l ienv es;
             ts' <- n_fresh_uvar (LENGTH tvs');
              guard (LENGTH ts'' = LENGTH ts) l
@@ -1013,7 +1067,8 @@ Definition infer_e_def:
          od) ∧
   (infer_e l ienv (Fun x e) =
     do t1 <- fresh_uvar;
-       t2 <- infer_e l (ienv with inf_v := nsBind x (0,t1) ienv.inf_v) e;
+       t2 <- infer_e l (ienv with <| inf_v := nsBind x (0,t1) ienv.inf_v;
+                                     mv := msBind x (0,t1) ienv.mv |>) e;
        return (Infer_Tapp [t1;t2] Tfn_num)
     od) ∧
   (infer_e l ienv (App op es) =
@@ -1058,7 +1113,8 @@ Definition infer_e_def:
     else
       *)
       do t1 <- infer_e l ienv e1;
-         t2 <- infer_e l (ienv with inf_v := nsOptBind x (0,t1) ienv.inf_v) e2;
+         t2 <- infer_e l (ienv with <| inf_v := nsOptBind x (0,t1) ienv.inf_v;
+                                       mv := msOptBind x (0,t1) ienv.mv |>) e2;
          return t2
       od) ∧
   (* Don't do polymorphism for non-top-level let recs
@@ -1083,9 +1139,10 @@ Definition infer_e_def:
                    (MAP FST funs);
        uvars <- n_fresh_uvar (LENGTH funs);
        env' <- return (nsAppend (alist_to_ns (list$MAP2 (\(f,x,e) uvar. (f,(0,uvar))) funs uvars)) ienv.inf_v);
-       funs_ts <- infer_funs l (ienv with inf_v:=env') funs;
+       menv' <- return (msBindList (list$MAP2 (\(f,x,e) uvar. (f,(0,uvar))) funs uvars) ienv.mv);
+       funs_ts <- infer_funs l (ienv with <| inf_v := env'; mv := menv' |>) funs;
        () <- add_constraints l uvars funs_ts;
-       t <- infer_e l (ienv with inf_v:=env') e;
+       t <- infer_e l (ienv with <| inf_v := env'; mv := menv' |>) e;
        return t
     od) ∧
   (infer_e l ienv (Tannot e t) =
@@ -1093,7 +1150,7 @@ Definition infer_e_def:
        t'' <- type_name_check_subst l
               (\tv. concat [«Type variable »; tv; « found in type annotation. »;
                             «Type variables are not supported in type annotations.»])
-              ienv.inf_t [] t;
+              ienv.mt [] t;
        () <- add_constraint l t' (infer_type_subst [] t'');
        return t'
      od) ∧
@@ -1102,6 +1159,11 @@ Definition infer_e_def:
   (infer_e l ienv (Open path e) =
     do opened <- infer_open l path ienv;
        infer_e l (extend_dec_ienv opened ienv) e
+    od) ∧
+  (infer_e l ienv (Assert e sa) =
+    do t <- infer_e l ienv e;
+       () <- infer_shape l ienv sa t;
+       return t
     od) ∧
   (infer_es l ienv [] =
     return []) ∧
@@ -1117,7 +1179,8 @@ Definition infer_e_def:
       check_dups l (\n. concat [«Duplicate variable »; n; « in pattern»])
                 (MAP FST env');
        () <- add_constraint l t1 t1' ;
-       t2' <- infer_e l (ienv with inf_v := nsAppend (alist_to_ns (MAP (\(n,t). (n,(0,t))) env')) ienv.inf_v) e;
+       t2' <- infer_e l (ienv with <| inf_v := nsAppend (alist_to_ns (MAP (\(n,t). (n,(0,t))) env')) ienv.inf_v;
+                                      mv := msBindList (MAP (\(n,t). (n,(0,t))) env') ienv.mv |>) e;
        () <- add_constraint l t2 t2';
        () <- infer_pes l ienv pes t1 t2;
        return ()
@@ -1125,7 +1188,8 @@ Definition infer_e_def:
   (infer_funs l ienv [] = return []) ∧
   (infer_funs l ienv ((f, x, e)::funs) =
     do uvar <- fresh_uvar;
-       t <- infer_e l (ienv with inf_v := nsBind x (0,uvar) ienv.inf_v) e;
+       t <- infer_e l (ienv with <| inf_v := nsBind x (0,uvar) ienv.inf_v;
+                                    mv := msBind x (0,uvar) ienv.mv |>) e;
        ts <- infer_funs l ienv funs;
        return (Infer_Tapp [uvar;t] Tfn_num::ts)
     od)
@@ -1153,11 +1217,45 @@ Theorem infer_e_expand = infer_e_def
   |> SRULE [st_ex_bind_def,st_ex_ignore_bind_def,FUN_EQ_THM_state,st_ex_return_def,
             failwith_def,option_case_rand,COND_RATOR];
 
+Theorem infer_shape_expand = infer_shape_def
+  |> SRULE [st_ex_bind_pair]
+  |> SRULE [st_ex_bind_def,st_ex_ignore_bind_def,FUN_EQ_THM_state,st_ex_return_def,
+            failwith_def];
+
 Definition lift_ienv_def:
   lift_ienv mn ienv =
     <| inf_v := nsLift mn ienv.inf_v;
        inf_c := nsLift mn ienv.inf_c;
-       inf_t := nsLift mn ienv.inf_t |>
+       inf_t := nsLift mn ienv.inf_t;
+       mv := msLift mn ienv.mv;
+       mc := msLift mn ienv.mc;
+       mt := msLift mn ienv.mt |>
+End
+
+(* type_name_subst and build_ctor_tenv, on the copy of tenvT *)
+Definition type_name_subst_ms_def:
+  type_name_subst_ms tenvT (Atvar tv) = Tvar tv ∧
+  type_name_subst_ms tenvT (Attup ts) = Ttup (MAP (type_name_subst_ms tenvT) ts) ∧
+  type_name_subst_ms tenvT (Atfun t1 t2) =
+    Tfn (type_name_subst_ms tenvT t1) (type_name_subst_ms tenvT t2) ∧
+  type_name_subst_ms tenvT (Atapp ts tc) =
+    let args = MAP (type_name_subst_ms tenvT) ts in
+      case msLookup tenvT tc of
+      | SOME (tvs, t) => type_subst (alist_to_fmap (ZIP (tvs, args))) t
+      | NONE => Ttup args
+End
+
+Definition build_ctor_tenv_ms_def:
+  build_ctor_tenv_ms tenvT [] [] = alist_to_ns [] ∧
+  build_ctor_tenv_ms tenvT ((tvs,tn,ctors)::tds) (id::ids) =
+    nsAppend
+      (build_ctor_tenv_ms tenvT tds ids)
+      (alist_to_ns
+        (REVERSE
+          (MAP
+            (λ(cn,ts). (cn,(tvs,MAP (type_name_subst_ms tenvT) ts, id)))
+            ctors))) ∧
+  build_ctor_tenv_ms tenvT _ _ = alist_to_ns []
 End
 
 (* Select a module's inference components as a declaration delta. *)
@@ -1207,7 +1305,10 @@ Definition infer_d_def:
                  («Value restriction violated»);
      return <| inf_v := alist_to_ns (ZIP (MAP FST env', MAP (\t. (num_tvs, t)) ts'));
                inf_c := nsEmpty;
-               inf_t := nsEmpty |>
+               inf_t := nsEmpty;
+               mv := alist_to_ms (ZIP (MAP FST env', MAP (\t. (num_tvs, t)) ts'));
+               mc := msEmpty;
+               mt := msEmpty |>
   od) ∧
 (infer_d ienv (Dletrec locs funs) =
   do
@@ -1219,24 +1320,33 @@ Definition infer_d_def:
      next <- get_next_uvar;
      uvars <- n_fresh_uvar (LENGTH funs);
      env' <- return (nsAppend (alist_to_ns (list$MAP2 (\(f,x,e) uvar. (f,(0,uvar))) funs uvars)) ienv.inf_v);
+     menv' <- return (msBindList (list$MAP2 (\(f,x,e) uvar. (f,(0,uvar))) funs uvars) ienv.mv);
      funs_ts <- infer_funs <| loc := SOME locs; err := ienv.inf_t |>
-                           (ienv with inf_v:= env') funs;
+                           (ienv with <| inf_v := env'; mv := menv' |>) funs;
      () <- add_constraints <| loc := SOME locs; err := ienv.inf_t |> uvars funs_ts;
      ts <- apply_subst_list uvars;
      (num_gen,s,ts') <- return (generalise_list next 0 FEMPTY ts);
      return <| inf_v := alist_to_ns (list$MAP2 (\(f,x,e) t. (f,(num_gen,t))) funs ts');
                inf_c := nsEmpty;
-               inf_t := nsEmpty |>
+               inf_t := nsEmpty;
+               mv := alist_to_ms (list$MAP2 (\(f,x,e) t. (f,(num_gen,t))) funs ts');
+               mc := msEmpty;
+               mt := msEmpty |>
   od) ∧
 (infer_d ienv (Dtype locs tdefs) =
   do
      tids <- n_fresh_id (LENGTH tdefs);
      ienvT1 <- return (alist_to_ns (MAP2 (\ (tvs,tn,ctors) i . (tn, (tvs, Tapp (MAP Tvar tvs) i))) tdefs tids));
-     ienvT2 <- return (nsAppend ienvT1 ienv.inf_t);
-     check_type_definition <| loc := SOME locs; err := ienv.inf_t |> ienvT2 tdefs;
+     menvT1 <- return (alist_to_ms (MAP2 (\ (tvs,tn,ctors) i . (tn, (tvs, Tapp (MAP Tvar tvs) i))) tdefs tids));
+     menvT2 <- return (msAppendL ienvT1 menvT1 ienv.mt);
+     check_type_definition <| loc := SOME locs; err := ienv.inf_t |> menvT2 tdefs;
+     ctors <- return (build_ctor_tenv_ms menvT2 tdefs tids);
      return <| inf_v := nsEmpty;
-               inf_c := build_ctor_tenv ienvT2 tdefs tids;
-               inf_t := ienvT1 |>
+               inf_c := ctors;
+               inf_t := ienvT1;
+               mv := msEmpty;
+               mc := ns_copy ctors;
+               mt := menvT1 |>
   od) ∧
 (infer_d ienv (Dtabbrev locs tvs tn t) =
   do
@@ -1247,20 +1357,26 @@ Definition infer_d_def:
               tvs;
      t' <- type_name_check_subst <| loc := SOME locs; err := ienv.inf_t |>
             (\tv. concat [«Unbound type variable »; tv; « in type abbreviation »; tn])
-            ienv.inf_t tvs t;
+            ienv.mt tvs t;
      return <| inf_v := nsEmpty;
                inf_c := nsEmpty;
-               inf_t := nsSing tn (tvs,t') |>
+               inf_t := nsSing tn (tvs,t');
+               mv := msEmpty;
+               mc := msEmpty;
+               mt := msSing tn (tvs,t') |>
   od) ∧
 (infer_d ienv (Dexn locs cn ts) =
   do
     ts' <- type_name_check_subst_list <| loc := SOME locs; err := ienv.inf_t |>
             (\tv. concat [«Type variable »; tv; « found in declaration of exception »; cn;
                           «. Type variables are not allowed in exception declarations.»])
-            ienv.inf_t [] ts;
+            ienv.mt [] ts;
     return <| inf_v := nsEmpty;
               inf_c := nsSing cn ([], ts', Texn_num);
-              inf_t := nsEmpty |>
+              inf_t := nsEmpty;
+              mv := msEmpty;
+              mc := msSing cn ([], ts', Texn_num);
+              mt := msEmpty |>
   od) ∧
 (infer_d ienv (Dopen locs path) =
   infer_open <|loc := SOME locs; err := ienv.inf_t|> path ienv) ∧
@@ -1276,7 +1392,8 @@ Definition infer_d_def:
     infer_ds (extend_dec_ienv ienv' ienv) ds
   od) ∧
 (infer_ds ienv [] =
-  return <| inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty |>) ∧
+  return <| inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty;
+            mv := msEmpty; mc := msEmpty; mt := msEmpty |>) ∧
 (infer_ds ienv (d::ds) =
   do
     ienv' <- infer_d ienv d;
@@ -1291,6 +1408,16 @@ Theorem infer_d_expand = infer_d_def
   |> SRULE [st_ex_bind_pair]
   |> SRULE [st_ex_bind_def,st_ex_ignore_bind_def,FUN_EQ_THM,st_ex_return_def,
             failwith_def,option_case_rand];
+
+(* infer_ds, accumulating the declarations' environments onto acc *)
+Definition infer_ds_acc_def:
+  infer_ds_acc ienv acc [] = return acc ∧
+  infer_ds_acc ienv acc (d::ds) =
+    do
+      ienv' <- infer_d ienv d;
+      infer_ds_acc (extend_dec_ienv ienv' ienv) (extend_dec_ienv ienv' acc) ds
+    od
+End
 
 (* The starting Id should be greater than Tlist_num :: (Tbool_num :: prim_type_nums) *)
 Definition start_type_id_def:
@@ -1317,7 +1444,10 @@ Definition init_config_def:
   init_config : inf_env =
     <| inf_c := primTypes$prim_tenv.c;
        inf_v := nsEmpty;
-       inf_t := primTypes$prim_tenv.t|>
+       inf_t := primTypes$prim_tenv.t;
+       mc := ns_copy primTypes$prim_tenv.c;
+       mv := ns_copy nsEmpty;
+       mt := ns_copy primTypes$prim_tenv.t |>
 End
 
 (* The following aren't needed to run the inferencer, but are useful in the proofs

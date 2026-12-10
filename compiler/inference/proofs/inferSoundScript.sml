@@ -10,6 +10,8 @@ Ancestors
 Libs
   preamble
 
+val _ = augment_srw_ss [rewrites [mlstring_namespacePropsTheory.ns_copy_simps]];
+
 Theorem letrec_lemma2[local]:
   !funs_ts l l' s s'.
  (!t1 t2. t_walkstar s t1 = t_walkstar s t2 ⇒  t_walkstar s' t1 = t_walkstar s' t2) ∧
@@ -181,6 +183,8 @@ Proof
     rw[infer_d_def,success_eqns]>>
     pairarg_tac \\ fs[success_eqns]
     \\ fs[init_state_def] \\ rveq
+    \\ `ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+        ienv.mt = ns_copy ienv.inf_t` by fs [env_rel_def, ienv_ok_def]
     \\ drule (CONJUNCT1 infer_e_sound)
     \\ fs[init_state_def, env_rel_def]
     \\ imp_res_tac(CONJUNCT1 infer_e_wfs) \\ fs[]
@@ -416,6 +420,8 @@ Proof
    rename1 `infer_funs <| loc := SOME loc; err := ienv.inf_t |> _ _ _ = _` >>
    fs[init_state_def]>>
    pairarg_tac>>fs[success_eqns]>>rw[]>>
+   `ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t` by fs [env_rel_def, ienv_ok_def] >>
    `t_wfs (init_infer_state st1).subst` by rw [init_infer_state_def, t_wfs_def] >>
    `(init_infer_state st1).next_uvar = 0` by (fs [init_infer_state_def] >> rw []) >>
    `t_wfs st''''.subst` by
@@ -659,6 +665,8 @@ Proof
   >- (
     (* Dtype *)
     rw[infer_d_def,success_eqns,dopen_free_dec_def]>>
+    `ienv.mt = ns_copy ienv.inf_t` by fs [env_rel_def, ienv_ok_def] >>
+    fs [] >>
     simp[Once type_d_cases]>>
     simp[set_ids_eq]>>
     qmatch_goalsub_abbrev_tac`set ls = _`>>
@@ -668,7 +676,7 @@ Proof
     fs[env_rel_def,env_rel_sound_def]>>
     simp[ALL_DISTINCT_GENLIST]>>
     fs[DISJOINT_DEF,EXTENSION,MEM_MAP,MEM_GENLIST]>>
-    pop_assum mp_tac>>
+    qpat_x_assum `start_type_id ≤ _` mp_tac>>
     EVAL_TAC>>fs[])
   >- (
     (* Dtabbrev *)
@@ -677,7 +685,7 @@ Proof
     imp_res_tac type_name_check_subst_state >>
     fs [] >>
     simp[Once type_d_cases]>>
-    fs[set_ids_def,ienv_to_tenv_def,env_rel_def, env_rel_sound_def] >>
+    fs[set_ids_def,ienv_to_tenv_def,env_rel_def, env_rel_sound_def, ienv_ok_def] >>
     metis_tac [])
   >- (
     (* Dexn *)
@@ -686,7 +694,7 @@ Proof
     imp_res_tac type_name_check_subst_state >>
     fs [] >>
     simp[Once type_d_cases]>>
-    fs[set_ids_def,ienv_to_tenv_def,env_rel_def, env_rel_sound_def]>>
+    fs[set_ids_def,ienv_to_tenv_def,env_rel_def, env_rel_sound_def, ienv_ok_def]>>
     metis_tac[ETA_AX])
   >- (
     fs [dopen_free_dec_def])

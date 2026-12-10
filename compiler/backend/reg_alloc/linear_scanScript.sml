@@ -328,7 +328,6 @@ Datatype:
      ; int_beg : int list
      ; int_end : int list
      ; sorted_regs : num list
-     ; sorted_moves : (num # (num # num)) list
      |>
 End
 
@@ -338,13 +337,11 @@ val colors_accessors = el 1 accessors;
 val int_beg_accessors = el 2 accessors;
 val int_end_accessors = el 3 accessors;
 val sorted_regs_accessors = el 4 accessors;
-val sorted_moves_accessors = el 5 accessors;
 
 val (colors,get_colors_def,set_colors_def) = colors_accessors;
 val (int_beg,get_int_beg_def,set_int_beg_def) = int_beg_accessors;
 val (int_end,get_int_end_def,set_int_end_def) = int_end_accessors;
 val (sorted_regs,get_sorted_regs_def,set_sorted_regs_def) = sorted_regs_accessors;
-val (sorted_moves,get_sorted_moves_def,set_sorted_moves_def) = sorted_moves_accessors;
 
 (*
 Datatype:
@@ -358,7 +355,7 @@ Overload failwith = ``raise_Fail``
 val sub_exn = ``Subscript``;
 val update_exn = ``Subscript``;
 
-val arr_manip = define_MFarray_manip_funs [colors_accessors, int_beg_accessors, int_end_accessors, sorted_regs_accessors, sorted_moves_accessors] sub_exn update_exn;
+val arr_manip = define_MFarray_manip_funs [colors_accessors, int_beg_accessors, int_end_accessors, sorted_regs_accessors] sub_exn update_exn;
 
 fun accessor_thm (a,b,c,d,e,f) = LIST_CONJ [b,c,d,e,f]
 
@@ -366,7 +363,6 @@ val colors_manip = el 1 arr_manip;
 val int_beg_manip = el 2 arr_manip;
 val int_end_manip = el 3 arr_manip;
 val sorted_regs_manip = el 4 arr_manip;
-val sorted_moves_manip = el 5 arr_manip;
 
 Theorem colors_accessor =
   accessor_thm colors_manip
@@ -376,8 +372,6 @@ Theorem int_end_accessor =
   accessor_thm int_end_manip
 Theorem sorted_regs_accessor =
   accessor_thm sorted_regs_manip
-Theorem sorted_moves_accessor =
-  accessor_thm sorted_moves_manip
 
 val colors_length_def = fetch "-" "colors_length_def";
 val colors_sub_def    = fetch "-" "colors_sub_def";
@@ -394,10 +388,6 @@ val update_int_end_def = fetch "-" "update_int_end_def";
 val sorted_regs_length_def = fetch "-" "sorted_regs_length_def";
 val sorted_regs_sub_def    = fetch "-" "sorted_regs_sub_def";
 val update_sorted_regs_def = fetch "-" "update_sorted_regs_def";
-
-val sorted_moves_length_def = fetch "-" "sorted_moves_length_def";
-val sorted_moves_sub_def    = fetch "-" "sorted_moves_sub_def";
-val update_sorted_moves_def = fetch "-" "update_sorted_moves_def";
 
 Definition numset_list_add_if_lt_monad_def:
   (
@@ -734,6 +724,8 @@ End
 
 Definition apply_reg_exchange_def:
     apply_reg_exchange phyregs =
+      if NULL phyregs then return ()
+      else
       do
         (exch, invexch) <- find_reg_exchange phyregs LN LN;
         col_size <- colors_length;
@@ -876,89 +868,9 @@ Termination
   WF_REL_TAC `measure (\n,last. last-n)`
 End
 
-Definition swap_moves_def:
-    swap_moves i1 i2 =
-      do
-        r1 <- sorted_moves_sub i1;
-        r2 <- sorted_moves_sub i2;
-        update_sorted_moves i1 r2;
-        update_sorted_moves i2 r1;
-      od
-End
-
-Definition partition_moves_def:
-    partition_moves l ppiv r =
-      if r <= l then
-        return l
-      else
-        do
-          move <- sorted_moves_sub l;
-          if FST move < ppiv  then
-            partition_moves (l+1) ppiv r
-          else
-            do
-              swap_moves l (r-1);
-              partition_moves l ppiv (r-1);
-            od
-        od
-Termination
-  WF_REL_TAC `measure (\l,piv,r. r-l)`
-End
-
-Definition sort_moves_def:
-    sort_moves l r =
-      if r <= l+1 then
-        return ()
-      else
-        do
-          piv <- sorted_moves_sub l;
-          m <- partition_moves (l+1) (FST piv) r;
-          swap_moves l (m-1);
-          (* TODO: this condition is necessary for the termination argument, but useless in practice *)
-          if m <= l \/ r < m then
-            return ()
-          else
-            do
-              sort_moves l (m-1);
-              sort_moves m r;
-            od
-        od
-Termination
-    WF_REL_TAC `measure (\l,r. r-l)`
-End
-
-
-Definition list_to_sorted_moves_def:
-  (
-    list_to_sorted_moves [] n =
-        return ()
-  ) /\ (
-    list_to_sorted_moves (r::rs) n =
-      do
-        update_sorted_moves n r;
-        list_to_sorted_moves rs (n+1);
-      od
-  )
-End
-
-Definition sorted_moves_to_list_def:
-    sorted_moves_to_list n len =
-      if len <= n then
-        return []
-      else
-        do
-          r <- sorted_moves_sub n;
-          l <- sorted_moves_to_list (n+1) len;
-          return (r::l);
-        od
-Termination
-  WF_REL_TAC `measure (\n,len. len-n)`
-End
-
 Definition linear_reg_alloc_intervals_def:
     linear_reg_alloc_intervals k forced moves reglist_unsorted =
         let lenreg = LENGTH reglist_unsorted in
-        let lenmoves = LENGTH moves in
         let st_init_pass1 = linear_reg_alloc_pass1_initial_state k in
         do
           list_to_sorted_regs reglist_unsorted 0;
@@ -967,9 +879,7 @@ Definition linear_reg_alloc_intervals_def:
           phyregs <- return (FILTER is_phy_var reglist);
           phyphyregs <- return (FILTER (\r. r < 2*k) phyregs);
           stackphyregs <- return (FILTER (\r. 2*k <= r) phyregs);
-          list_to_sorted_moves moves 0;
-          sort_moves 0 lenmoves;
-          smoves <- sorted_moves_to_list 0 lenmoves;
+          smoves <- return (sort_moves_rev moves);
           moves_adjlist <- edges_to_adjlist (MAP SND smoves) LN;
           forced_adjlist <- edges_to_adjlist forced LN;
           st_end_pass1 <- st_ex_FOLDL (linear_reg_alloc_step_pass1 forced_adjlist moves_adjlist) st_init_pass1 reglist;
@@ -1074,7 +984,7 @@ Definition apply_bijection_def:
         foldi (\r i acc. insert (the 0 (lookup r bij)) i acc) 0 LN interval
 End
 
-val array_fields_names = ["colors", "int_beg", "int_end", "sorted_regs", "sorted_moves"];
+val array_fields_names = ["colors", "int_beg", "int_end", "sorted_regs"];
 val run_i_linear_scan_hidden_state_def =
   define_run ``:linear_scan_hidden_state``
   array_fields_names
@@ -1113,7 +1023,6 @@ Definition run_linear_reg_alloc_intervals_def:
            ; int_beg := (nmax+1, 1)
            ; int_end := (nmax+1, 1)
            ; sorted_regs := (nmax+1, 0)
-           ; sorted_moves := (LENGTH moves, (0,(0,0)))
            |>
 End
 

@@ -1287,218 +1287,181 @@ Proof
 QED
 
 (*
-  For each var, we collect 5 tuples indicating the number of
-  instructions in which it is involved in:
-    (lhs const,lhs reg,lhs memory, rhs reg, rhs memory)
-
-  Currently, this just treats FP as a "reg" instruction
+  Spill costs. After allocation, word_to_stack turns each read of a stack
+  variable into one load and each write into one store, whatever the
+  instruction, so the cost of spilling a variable is its number of
+  occurrences (reads and writes, address operands included), weighted by how
+  often they run: an occurrence on the path to a self tail call, which is how
+  CakeML loops, counts 4 times (get_spillcost).
 
   This is meant to be small and quick to compute, because it has to be applied
   to the entire program just before register allocation, which can be huge.
-
 *)
 
-Type heu_data = ``:num#num#num#num#num``
-
-val _ = Parse.hide"mem";
-
-Definition add1_lhs_const_def:
-  add1_lhs_const x (t: (heu_data num_map)) =
-  case lookup x t of NONE =>
-    insert x (1,0,0,0,0) t
-  | SOME (const,reg,mem,rreg,rmem) =>
-    insert x (const+1n,reg,mem,rreg,rmem) t
-End
-
-Definition add1_lhs_reg_def:
-  add1_lhs_reg x (t: (heu_data num_map)) =
-  case lookup x t of NONE =>
-    insert x (0,1,0,0,0) t
-  | SOME (const,reg,mem,rreg,rmem) =>
-    insert x (const,reg+1,mem,rreg,rmem) t
-End
-
-Definition add1_lhs_mem_def:
-  add1_lhs_mem x (t: (heu_data num_map)) =
-  case lookup x t of NONE =>
-    insert x (0,0,1,0,0) t
-  | SOME (const,reg,mem,rreg,rmem) =>
-    insert x (const,reg,mem+1,rreg,rmem) t
-End
-
-Definition add1_rhs_reg_def:
-  add1_rhs_reg x (t: (heu_data num_map)) =
-  case lookup x t of NONE =>
-    insert x (0,0,0,1,0) t
-  | SOME (const,reg,mem,rreg,rmem) =>
-    insert x (const,reg,mem,rreg+1,rmem) t
-End
-
-Definition add1_rhs_mem_def:
-  add1_rhs_mem x (t: (heu_data num_map)) =
-  case lookup x t of NONE =>
-    insert x (0,0,0,0,1) t
-  | SOME (const,reg,mem,rreg,rmem) =>
-    insert x (const,reg,mem,rreg,rmem+1) t
+Definition add_occ_def:
+  add_occ x (t:num num_map) =
+  case lookup x t of NONE => insert x 1 t
+  | SOME n => insert x (n+1) t
 End
 
 Definition get_heu_inst_def:
   (get_heu_inst Skip tup = tup) ∧
   (get_heu_inst (Const reg w) lr =
-    (add1_lhs_const reg lr)) ∧
+    (add_occ reg lr)) ∧
   (get_heu_inst (Arith (Binop bop r1 r2 ri)) lr =
     (case ri of
       Reg r3 => (* r1 := r2 op r3*)
-        (add1_lhs_reg r1
-        (add1_rhs_reg r3 (add1_rhs_reg r2 lr)))
+        (add_occ r1
+        (add_occ r3 (add_occ r2 lr)))
     | _ =>
-        (add1_lhs_reg r1
-        (add1_rhs_reg r2 lr)))) ∧
+        (add_occ r1
+        (add_occ r2 lr)))) ∧
   (get_heu_inst (Arith (Shift shift r1 r2 ri)) lr =
     (case ri of
       Reg r3 => (* r1 := r2 (shift) r3*)
-        (add1_lhs_reg r1
-        (add1_rhs_reg r3 (add1_rhs_reg r2 lr)))
+        (add_occ r1
+        (add_occ r3 (add_occ r2 lr)))
     | _ =>
-        (add1_lhs_reg r1
-        (add1_rhs_reg r2 lr)))) ∧
+        (add_occ r1
+        (add_occ r2 lr)))) ∧
   (get_heu_inst (Arith (Div r1 r2 r3)) lr =
-     (add1_lhs_reg r1
-     (add1_rhs_reg r3 (add1_rhs_reg r2 lr)))) ∧
+     (add_occ r1
+     (add_occ r3 (add_occ r2 lr)))) ∧
   (get_heu_inst (Arith (AddCarry r1 r2 r3 r4)) lr =
     (*r1,r4 := r2,r3,r4 *)
-     (add1_lhs_reg r4 (add1_lhs_reg r1
-     (add1_rhs_reg r4 (add1_rhs_reg r3 (add1_rhs_reg r2 lr)))))) ∧
+     (add_occ r4 (add_occ r1
+     (add_occ r4 (add_occ r3 (add_occ r2 lr)))))) ∧
   (get_heu_inst (Arith (AddOverflow r1 r2 r3 r4)) lr =
     (*r1,r4 := r2,r3 *)
-     (add1_lhs_reg r4 (add1_lhs_reg r1
-     (add1_rhs_reg r3 (add1_rhs_reg r2 lr))))) ∧
+     (add_occ r4 (add_occ r1
+     (add_occ r3 (add_occ r2 lr))))) ∧
   (get_heu_inst (Arith (SubOverflow r1 r2 r3 r4)) lr =
     (*r1,r4 := r2,r3 *)
-     (add1_lhs_reg r4 (add1_lhs_reg r1
-     (add1_rhs_reg r3 (add1_rhs_reg r2 lr))))) ∧
+     (add_occ r4 (add_occ r1
+     (add_occ r3 (add_occ r2 lr))))) ∧
   (get_heu_inst (Arith (IMul rd ra rb ro)) lr =
-    add1_lhs_reg ro (add1_lhs_reg rd
-      (add1_rhs_reg rb (add1_rhs_reg ra lr)))) ∧
+    add_occ ro (add_occ rd
+      (add_occ rb (add_occ ra lr)))) ∧
   (get_heu_inst (Arith (IDiv rq rr ra rb)) lr =
-    add1_lhs_reg rr (add1_lhs_reg rq
-      (add1_rhs_reg rb (add1_rhs_reg ra lr)))) ∧
+    add_occ rr (add_occ rq
+      (add_occ rb (add_occ ra lr)))) ∧
   (get_heu_inst (Arith (LongMul r1 r2 r3 r4)) lr =
     (*r1,r2 := r3,r4 *)
-     (add1_lhs_reg r2 (add1_lhs_reg r1
-     (add1_rhs_reg r4 (add1_rhs_reg r3 lr))))) ∧
+     (add_occ r2 (add_occ r1
+     (add_occ r4 (add_occ r3 lr))))) ∧
   (get_heu_inst (Arith (LongDiv r1 r2 r3 r4 r5)) lr =
     (*r1,r2 := r3,r4,r5 *)
-     (add1_lhs_reg r2 (add1_lhs_reg r1
-     (add1_rhs_reg r5 (add1_rhs_reg r4 (add1_rhs_reg r3 lr)))))) ∧
+     (add_occ r2 (add_occ r1
+     (add_occ r5 (add_occ r4 (add_occ r3 lr)))))) ∧
   (get_heu_inst (Mem Load r (Addr a w)) lr =
-     (add1_lhs_mem r lr)) ∧
+     (add_occ r (add_occ a lr))) ∧
   (get_heu_inst (Mem Store r (Addr a w)) lr =
-     (add1_rhs_mem r lr)) ∧
+     (add_occ r (add_occ a lr))) ∧
   (get_heu_inst (Mem Load32 r (Addr a w)) lr =
-     (add1_lhs_mem r lr)) ∧
+     (add_occ r (add_occ a lr))) ∧
   (get_heu_inst (Mem Load8 r (Addr a w)) lr =
-     (add1_lhs_mem r lr)) ∧
+     (add_occ r (add_occ a lr))) ∧
   (get_heu_inst (Mem Store32 r (Addr a w)) lr =
-     (add1_rhs_mem r lr)) ∧
+     (add_occ r (add_occ a lr))) ∧
   (get_heu_inst (Mem Store8 r (Addr a w)) lr =
-     (add1_rhs_mem r lr)) ∧
+     (add_occ r (add_occ a lr))) ∧
   (get_heu_inst (FP (FPLess r f1 f2)) lr =
-     (add1_lhs_reg r lr)) ∧
+     (add_occ r lr)) ∧
   (get_heu_inst (FP (FPLessEqual r f1 f2)) lr =
-     (add1_lhs_reg r lr)) ∧
+     (add_occ r lr)) ∧
   (get_heu_inst (FP (FPEqual r f1 f2)) lr =
-     (add1_lhs_reg r lr)) ∧
+     (add_occ r lr)) ∧
   (get_heu_inst (FP (FPMovToReg r1 r2 d):inst) lr =
-     (add1_lhs_reg r2 (add1_lhs_reg r1 lr))) ∧
+     (add_occ r2 (add_occ r1 lr))) ∧
   (get_heu_inst (FP (FPMovFromReg d r1 r2)) lr =
-     (add1_rhs_reg r2 (add1_rhs_reg r1 lr))) ∧
+     (add_occ r2 (add_occ r1 lr))) ∧
   (*Catchall -- for future instructions to be added, and all other FP *)
   (get_heu_inst x lr = lr)
 End
 
 (* For Ifs, as a heuristic we take the max over branching paths *)
-Definition heu_max_def:
-  heu_max (c1,r1,m1,rr1,rm1) (c2,r2,m2,rr2,rm2) =
-    (MAX c1 c2, MAX r1 r2, MAX m1 m2,MAX rr1 rr2, MAX rm1 rm2)
-End
-
 Definition heu_max_all_def:
-  heu_max_all t1 t2 =
+  heu_max_all (t1:num num_map) t2 =
   let t1r = difference t1 t2 in (*everything in t1 not already in t2*)
   union
   t1r
   (mapi (λk v.
     case lookup k t1 of
       NONE => v
-    | SOME v' => heu_max v v') t2)
+    | SOME v' => MAX v v') t2)
 End
 
-Definition heu_merge_call_def:
-  heu_merge_call (t1:num_set) t2 =
-  union t1 t2
+(* One occurrence of each variable of an address expression *)
+Definition add_occ_exp_def:
+  add_occ_exp e (t:num num_map) =
+  foldi (λv _ acc. add_occ v acc) 0 t (get_live_exp e)
 End
 
-(* We use "lr" to approximate any new vars not already tracked in calls *)
-Definition add_call_def:
-  add_call lr calls:num_set =
-  union (map (λv. ()) lr) calls
+(* At a self tail call, every variable seen so far is on the loop path *)
+Definition add_loop_vars_def:
+  add_loop_vars (lr:num num_map) loop_vars:num_set =
+  union (map (λv. ()) lr) loop_vars
 End
 
 Definition get_heu_def:
-  (get_heu fc (Move pri ls) (lr,calls) =
-    (FOLDR add1_lhs_reg
-    (FOLDR add1_rhs_reg lr (MAP SND ls))
-    (MAP FST ls) ,calls)) ∧
-  (get_heu fc (Inst i) (lr,calls) = (get_heu_inst i lr,calls)) ∧
-  (get_heu fc (Get num store) (lr,calls) =
-    (add1_lhs_mem num lr,calls)) ∧
-  (get_heu fc (Set _ exp) (lr,calls) =
+  (get_heu fc (Move pri ls) (lr,loop_vars) =
+    (FOLDR add_occ
+    (FOLDR add_occ lr (MAP SND ls))
+    (MAP FST ls) ,loop_vars)) ∧
+  (get_heu fc (Inst i) (lr,loop_vars) = (get_heu_inst i lr,loop_vars)) ∧
+  (get_heu fc (Get num store) (lr,loop_vars) =
+    (add_occ num lr,loop_vars)) ∧
+  (get_heu fc (Set _ exp) (lr,loop_vars) =
     (case exp of (Var r) =>
-       (add1_rhs_mem r lr,calls)
-    | _ => (lr,calls))) ∧ (* General Set exp ignored *)
-  (get_heu fc (OpCurrHeap b dst src) (lr,calls) =
-    (add1_lhs_reg dst (add1_rhs_reg src lr),calls)) ∧
-  (get_heu fc (LocValue r l1) (lr,calls) =
-    (add1_lhs_reg r lr,calls)) ∧
+       (add_occ r lr,loop_vars)
+    | _ => (lr,loop_vars))) ∧ (* General Set exp ignored *)
+  (get_heu fc (OpCurrHeap b dst src) (lr,loop_vars) =
+    (add_occ dst (add_occ src lr),loop_vars)) ∧
+  (get_heu fc (LocValue r l1) (lr,loop_vars) =
+    (add_occ r lr,loop_vars)) ∧
   (get_heu fc (Seq s1 s2) lr = get_heu fc s2 (get_heu fc s1 lr)) ∧
   (get_heu fc (MustTerminate s1) lr = get_heu fc s1 lr) ∧
   (get_heu fc (If cmp r1 ri e2 e3) lr =
-    let (lr2,calls2) = get_heu fc e2 lr in
-    let (lr3,calls3) = get_heu fc e3 lr in
+    let (lr2,loop_vars2) = get_heu fc e2 lr in
+    let (lr3,loop_vars3) = get_heu fc e3 lr in
     let lr = heu_max_all lr2 lr3 in
-    let calls = heu_merge_call (calls2:num_set) calls3 in
+    let loop_vars = union (loop_vars2:num_set) loop_vars3 in
     ((case ri of
-      Reg r2 => add1_rhs_reg r1 (add1_rhs_reg r2 lr)
+      Reg r2 => add_occ r1 (add_occ r2 lr)
     | _ =>
-      add1_rhs_reg r1 lr),calls)) ∧
-  (get_heu fc (Call NONE dest args h) (lr,calls) =
+      add_occ r1 lr),loop_vars)) ∧
+  (get_heu fc (Call NONE dest args h) (lr,loop_vars) =
     case dest of
-      NONE => (lr,calls)
+      NONE => (lr,loop_vars)
     | SOME p =>
-      if p = fc then (lr,add_call lr calls)
-      else (lr,calls)
+      if p = fc then (lr,add_loop_vars lr loop_vars)
+      else (lr,loop_vars)
     ) ∧
-  (get_heu fc (Call (SOME (_,_,e2,_,_)) dest args h) (lr,calls) =
-    let calls =
-      case dest of NONE => calls
-      | SOME p =>
-        if p = fc then (add_call lr calls)
-        else calls in
-    let (lr2,calls2) = (get_heu fc e2 (lr,calls)) in
+  (* after a returning call the continuation runs as often as the code
+     before it, so it adds nothing to the loop path *)
+  (get_heu fc (Call (SOME (_,_,e2,_,_)) dest args h) (lr,loop_vars) =
+    let (lr2,loop_vars2) = (get_heu fc e2 (lr,loop_vars)) in
     case h of
-      NONE => (lr2,calls)
+      NONE => (lr2,loop_vars)
     | SOME (_,e3,_,_) =>
-      let (lr3,calls3) = get_heu fc e3 (lr,calls) in
-      (heu_max_all lr2 lr3, heu_merge_call calls2 calls3)) ∧
-  (get_heu fs (ShareInst Load r _) (lr,calls) = (add1_lhs_mem r lr,calls)) ∧
-  (get_heu fs (ShareInst Load8 r _) (lr,calls) = (add1_lhs_mem r lr,calls)) ∧
-  (get_heu fs (ShareInst Load16 r _) (lr,calls) = (add1_lhs_mem r lr,calls)) ∧
-  (get_heu fs (ShareInst Load32 r _) (lr,calls) = (add1_lhs_mem r lr,calls)) ∧
-  (get_heu fs (ShareInst Store r _) (lr,calls) = (add1_rhs_mem r lr,calls)) ∧
-  (get_heu fs (ShareInst Store8 r _) (lr,calls) = (add1_rhs_mem r lr,calls)) ∧
-  (get_heu fs (ShareInst Store16 r _) (lr,calls) = (add1_rhs_mem r lr,calls)) ∧
-  (get_heu fs (ShareInst Store32 r _) (lr,calls) = (add1_rhs_mem r lr,calls)) ∧
+      let (lr3,loop_vars3) = get_heu fc e3 (lr,loop_vars) in
+      (heu_max_all lr2 lr3, union loop_vars2 loop_vars3)) ∧
+  (get_heu fs (ShareInst Load r e) (lr,loop_vars) =
+    (add_occ r (add_occ_exp e lr),loop_vars)) ∧
+  (get_heu fs (ShareInst Load8 r e) (lr,loop_vars) =
+    (add_occ r (add_occ_exp e lr),loop_vars)) ∧
+  (get_heu fs (ShareInst Load16 r e) (lr,loop_vars) =
+    (add_occ r (add_occ_exp e lr),loop_vars)) ∧
+  (get_heu fs (ShareInst Load32 r e) (lr,loop_vars) =
+    (add_occ r (add_occ_exp e lr),loop_vars)) ∧
+  (get_heu fs (ShareInst Store r e) (lr,loop_vars) =
+    (add_occ r (add_occ_exp e lr),loop_vars)) ∧
+  (get_heu fs (ShareInst Store8 r e) (lr,loop_vars) =
+    (add_occ r (add_occ_exp e lr),loop_vars)) ∧
+  (get_heu fs (ShareInst Store16 r e) (lr,loop_vars) =
+    (add_occ r (add_occ_exp e lr),loop_vars)) ∧
+  (get_heu fs (ShareInst Store32 r e) (lr,loop_vars) =
+    (add_occ r (add_occ_exp e lr),loop_vars)) ∧
   (get_heu fc (Loop names body exit_names) lr = get_heu fc body lr) ∧
   (* The remaining ones are exps, or otherwise unimportant from the
   pov of register allocation, since all their temps are already forced into
@@ -1719,33 +1682,24 @@ Definition canonize_moves_def:
   | ((p,m)::xs) => canonize_moves_aux p m 1 xs []
 End
 
-(* TODO: ALL of these magic numbers must be adjusted!! *)
-
+(* n occurrences, on the loop path or not *)
 Definition get_spillcost_def:
-  get_spillcost (c,lr,lm,rr,rm) istail =
-  (c + 2*lr + 4*lm + 2*rr + 4 * rm) *
-  if istail then 5 else 1n
+  get_spillcost (n:num) on_loop = n * (if on_loop then 4 else 1)
 End
 
-(*
-  Prioritize moves that happen a lot, and have high max priority
-  also give some weight to the spill cost of their endpoints
-*)
+(* Prioritize moves that happen a lot, and have high max priority *)
 Definition get_coalescecost_def:
-  get_coalescecost spillcost (n,p,(x,y))=
-  let xcost = if lookup x spillcost = NONE then 0 else 1 in
-  let ycost = if lookup y spillcost = NONE then 0 else 1n in
-  (n * (10 * (p+1) + xcost + ycost),(x,y))
+  get_coalescecost (n,p,(x,y)) = (n * (p+1n),(x:num,y:num))
 End
 
 Definition get_heuristics_def:
   get_heuristics alg fc prog =
   if alg MOD 2n = 1n then
-    let (lr,calls) = get_heu fc prog (LN,LN) in
+    let (lr,loop_vars) = get_heu fc prog (LN,LN) in
     let moves = get_prefs prog [] in
-    let spillcosts = mapi (λk v. get_spillcost v (lookup k calls = NONE)) lr in
+    let spillcosts = mapi (λk n. get_spillcost n (lookup k loop_vars ≠ NONE)) lr in
     let canon_moves = canonize_moves moves in
-    let heu_moves = MAP (get_coalescecost spillcosts) canon_moves in
+    let heu_moves = MAP get_coalescecost canon_moves in
     (heu_moves,SOME spillcosts)
   else
     let moves = get_prefs prog [] in

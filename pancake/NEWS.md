@@ -4,6 +4,34 @@ Pancake Changelog
 User-facing changes to the Pancake language and compiler are
 documented here when they are merged into `master`.
 
+Dec 4th 2026
+-------------------
+
+### else if
+
+An `else` can now be followed directly by another `if`, so a chain of
+conditionals no longer needs a nested block for each alternative:
+
+    if x < 1 {
+      y = 1;
+    } else if x < 2 {
+      y = 2;
+    } else {
+      y = 3;
+    }
+
+<sub>Feature enabled: `elseif`</sub>
+
+### Selective explorer output
+
+The output of `--explore` can now be restricted with the options
+`--explore_lang=L` (only the intermediate forms in language `L`, e.g.
+`crep` or `word`), `--explore_pass=S` (only the passes whose title
+contains `S`) and `--explore_fun=S` (only the functions whose name
+contains `S`). Each option can be given several times.
+
+<sub>Feature enabled: `explore_filter`</sub>
+
 Nov 12th 2026
 -------------------
 
