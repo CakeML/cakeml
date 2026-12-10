@@ -34,7 +34,7 @@ Follow the [instructions on the official website](https://hol-theorem-prover.org
 ### CakeML repository
 Once you have done the previous steps, you can run the tests by executing
 ```sh
-./run_tests.sh ~/dafny/Scripts/dafny ~/cake-x64-64/ ~/HOL/bin/Holmake
+./run_tests.sh ~/dafny/Scripts/dafny ~/cake-x64/ ~/HOL/bin/Holmake
 ```
 from this directory.
 
