@@ -37,7 +37,7 @@ Proof
   once_rewrite_tac [fetch "-" "print_list_ind_def"]
   \\ rpt gen_tac
   \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
+  \\ match_mp_tac prettyTheory.print_list_ind
   \\ rpt strip_tac
   \\ last_x_assum match_mp_tac
   \\ rpt strip_tac
@@ -157,7 +157,21 @@ val r = m_translate BETA_CONV_def;
 Theorem beta_conv_side:
   STATE defs st ∧ TERM defs x ⇒ beta_conv_side st x
 Proof
-  cheat
+  rw [fetch "-" "beta_conv_side_def"]
+  \\ match_mp_tac inst_side
+  \\ drule_all BETA_thm \\ rw []
+  \\ Cases_on ‘x’ \\ gvs [dest_comb_def, raise_Failure_def, st_ex_return_def]
+  \\ rename [‘dest_abs f st’]
+  \\ Cases_on ‘f’ \\ gvs [dest_abs_def, raise_Failure_def, st_ex_return_def]
+  \\ drule TERM_Comb \\ strip_tac
+  \\ drule TERM_Abs \\ strip_tac
+  \\ rename [‘mk_comb (Abs v b, v) st’]
+  \\ Cases_on ‘mk_comb (Abs v b, v) st’ \\ gvs []
+  \\ drule_all mk_comb_thm \\ rw []
+  \\ qmatch_asmsub_abbrev_tac ‘FST (BETA tm s0)’
+  \\ Cases_on ‘BETA tm s0’ \\ gvs []
+  \\ drule_all BETA_thm \\ rw []
+  \\ irule THM_sequent_ok_syn \\ metis_tac []
 QED
 val _ = update_precondition beta_conv_side;
 
@@ -174,11 +188,145 @@ val r = translate st2str_applist_def;
 val r = m_translate holKernelTheory.map_def;
 val r = m_translate readLine_def;
 
+(* The reader's stack and object accessors leave the kernel state unchanged. *)
+
+Theorem get_st[local]:
+  (∀r s'. getName obj s = (r, s') ⇒ s' = s) ∧
+  (∀r s'. getType obj s = (r, s') ⇒ s' = s) ∧
+  (∀r s'. getList obj s = (r, s') ⇒ s' = s) ∧
+  (∀r s'. getTerm obj s = (r, s') ⇒ s' = s) ∧
+  (∀r s'. getThm obj s = (r, s') ⇒ s' = s)
+Proof
+  Cases_on ‘obj’
+  \\ rw [getName_def, getType_def, getList_def, getTerm_def, getThm_def,
+         raise_Failure_def, st_ex_return_def]
+  \\ gvs []
+QED
+
+Theorem getPair_st[local]:
+  ∀obj s r s'. getPair obj s = (r, s') ⇒ s' = s
+Proof
+  ho_match_mp_tac getPair_ind
+  \\ rw [getPair_def, raise_Failure_def, st_ex_return_def]
+QED
+
+Theorem map_getTys_st[local]:
+  ∀xs s r s'. map getTys xs s = (r, s') ⇒ s' = s
+Proof
+  Induct
+  \\ simp [Once holKernelTheory.map_def, getTys_def, st_ex_bind_def,
+           st_ex_return_def, UNCURRY, AllCaseEqs()]
+  \\ rw [] \\ imp_res_tac getPair_st \\ imp_res_tac get_st \\ res_tac \\ gvs []
+QED
+
+Theorem reader_SND[local,simp]:
+  SND (pop l s) = s ∧ SND (getList obj s) = s ∧ SND (getTerm obj s) = s ∧
+  SND (getThm obj s) = s ∧ SND (getPair obj s) = s ∧
+  SND (map getTys xs s) = s
+Proof
+  rpt conj_tac
+  >- (rw [pop_def, raise_Failure_def, st_ex_return_def] \\ CASE_TAC \\ simp [])
+  \\ metis_tac [PAIR, get_st, getPair_st, map_getTys_st]
+QED
+
+(* The same facts as in readerProofTheory, for the FST-style hypotheses that
+   the translator's side conditions produce. *)
+
+Theorem pop_FST[local]:
+  FST (pop l s) = M_success (a, l') ⇒
+  READER_STATE defs l ⇒
+    OBJ defs a ∧ READER_STATE defs l'
+Proof
+  Cases_on ‘pop l s’ \\ rpt strip_tac \\ gvs []
+  \\ drule_all pop_thm \\ rw []
+QED
+
+Theorem getThm_FST[local]:
+  FST (getThm obj s) = M_success th ⇒ OBJ defs obj ⇒ THM defs th
+Proof
+  Cases_on ‘getThm obj s’ \\ rpt strip_tac \\ gvs []
+  \\ drule_all getThm_thm \\ rw []
+QED
+
+Theorem getTerm_FST[local]:
+  FST (getTerm obj s) = M_success tm ⇒ OBJ defs obj ⇒ TERM defs tm
+Proof
+  Cases_on ‘getTerm obj s’ \\ rpt strip_tac \\ gvs []
+  \\ drule_all getTerm_thm \\ rw []
+QED
+
+Theorem getList_FST[local]:
+  FST (getList obj s) = M_success ls ⇒ OBJ defs obj ⇒ EVERY (OBJ defs) ls
+Proof
+  Cases_on ‘getList obj s’ \\ rpt strip_tac \\ gvs []
+  \\ drule_all getList_thm \\ rw []
+QED
+
+Theorem getPair_FST[local]:
+  FST (getPair obj s) = M_success (a, b) ⇒ OBJ defs obj ⇒
+    OBJ defs a ∧ OBJ defs b
+Proof
+  Cases_on ‘getPair obj s’ \\ rpt strip_tac \\ gvs []
+  \\ drule_all getPair_thm \\ rw []
+QED
+
+Theorem map_getTerm_FST[local]:
+  FST (map getTerm xs s) = M_success tms ⇒ EVERY (OBJ defs) xs ⇒
+    EVERY (TERM defs) tms
+Proof
+  Cases_on ‘map getTerm xs s’ \\ rpt strip_tac \\ gvs []
+  \\ drule_all map_getTerm_thm \\ rw []
+QED
+
+Theorem map_getTys_FST[local]:
+  FST (map getTys xs s) = M_success tys ⇒ STATE defs s ⇒
+  EVERY (OBJ defs) xs ⇒
+    EVERY (λ(ty1,ty2). TYPE defs ty1 ∧ TYPE defs ty2) tys
+Proof
+  Cases_on ‘map getTys xs s’ \\ rpt strip_tac \\ gvs []
+  \\ drule_all map_getTys_thm \\ rw []
+QED
+
+Theorem INST_TYPE_FST[local]:
+  FST (case INST_TYPE theta th s of
+         (M_success y,st') => (M_success y,st')
+       | (M_failure (Failure e1),st') => (M_failure (Failure e1),st')
+       | (M_failure (Clash v),st') =>
+           (M_failure (Failure «the impossible»),st')) = M_success th' ⇒
+  STATE defs s ⇒ THM defs th ⇒
+  EVERY (λ(t1,t2). TYPE defs t1 ∧ TYPE defs t2) theta ⇒
+    THM defs th'
+Proof
+  Cases_on ‘INST_TYPE theta th s’ \\ rpt strip_tac
+  \\ drule_all INST_TYPE_thm \\ rw [] \\ gvs []
+QED
+
+Theorem TERM_welltyped[local]:
+  TERM defs tm ⇒ welltyped tm
+Proof
+  rw [TERM_def] \\ metis_tac [holSyntaxExtraTheory.term_ok_welltyped]
+QED
+
+(* Forward reasoning with the first of lemmas whose antecedents all hold. *)
+fun fwd_tac lemmas th =
+  FIRST (map (fn l => fn g =>
+    drule_all_then strip_assume_tac (MATCH_MP l th) g) lemmas);
+
 Theorem readline_side[local]:
   ∀st1 l s. STATE defs st1 ∧ READER_STATE defs l ⇒ readline_side st1 l s
 Proof
-  rw [fetch "-" "readline_side_def"]
-  \\ cheat
+  rw [fetch "-" "readline_side_def"] \\ gvs []
+  \\ TRY intLib.COOPER_TAC
+  \\ rpt (first_x_assum (fwd_tac
+       [pop_FST, getThm_FST, getTerm_FST, getList_FST, getPair_FST,
+        map_getTerm_FST, map_getTys_FST, INST_TYPE_FST]))
+  \\ TRY (match_mp_tac find_axiom_side
+           \\ gvs [EVERY_MEM] \\ metis_tac [TERM_welltyped])
+  \\ TRY (match_mp_tac beta_conv_side \\ metis_tac [])
+  \\ TRY (FIRST (map match_mp_tac
+            [inst_side, eq_mp_side, trans_side, inst_type_side,
+             alpha_thm_side]))
+  \\ irule THM_sequent_ok_syn \\ metis_tac []
 QED
 
 val _ = update_precondition readline_side;
@@ -214,7 +362,18 @@ val r = m_translate readLines_def;
 Theorem readlines_side:
   ∀st1 l s. STATE defs st1 ∧ READER_STATE defs l ⇒ readlines_side st1 l s
 Proof
-  cheat
+  qsuff_tac ‘∀s defs st1 l.
+               STATE defs st1 ∧ READER_STATE defs l ⇒ readlines_side st1 l s’
+  >- metis_tac []
+  \\ Induct
+  \\ rw [Once (fetch "-" "readlines_side_def")]
+  >- (irule readline_side \\ metis_tac [])
+  \\ Cases_on ‘readLine l h st1’
+  \\ drule_all readLine_thm \\ strip_tac
+  \\ gvs [handle_Failure_def]
+  \\ Cases_on ‘q’ \\ gvs [raise_Failure_def]
+  >- (first_x_assum irule \\ qexists ‘ds ++ defs’ \\ simp [next_line_thm])
+  \\ Cases_on ‘b’ \\ gvs []
 QED
 
 Theorem readLines_spec = mk_app_of_ArrowP (theorem "readlines_v_thm");

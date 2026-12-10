@@ -36,6 +36,16 @@ val def = m_translate PROVE_HYP_def;
 val _ = next_ml_names := ["ALPHA_THM"];
 val def = m_translate ALPHA_THM_def;
 
+Theorem alpha_thm_side:
+  sequent_ok_syn th ⇒ alpha_thm_side st th x
+Proof
+  Cases_on ‘th’ \\ Cases_on ‘x’
+  \\ rw [definition "alpha_thm_side_def",
+         holKernelProofTheory.sequent_ok_syn_def]
+  \\ irule aconv_1_side \\ gvs [EVERY_MEM]
+QED
+val _ = alpha_thm_side |> update_precondition;
+
 val def = m_translate context_def;
 
 val _ = ml_prog_update close_local_blocks;
