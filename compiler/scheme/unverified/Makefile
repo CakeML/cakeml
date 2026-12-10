@@ -14,7 +14,7 @@ lib/scheme_interpreter lib/unverified_scheme_compiler:
 	ghc $^ -main-is $(basename $<) -outputdir lib -o $@
 
 CFLAGS+=-O2
-CFLAGS+=-Wall -Wextra -Werror
+CFLAGS+=-Wall -Wextra -Werror -Wno-unused-parameter
 LDLIBS+=-lm
 
 ARCH=x64

@@ -21,7 +21,7 @@ endif
 ALL = $(patsubst %.scm,%.cake$(SUFF),$(wildcard *.scm))
 
 CFLAGS+=-O2
-CFLAGS+=-Wall -Wextra -Werror
+CFLAGS+=-Wall -Wextra -Werror -Wno-unused-parameter
 LDLIBS+=-lm
 
 ARCH=x64
