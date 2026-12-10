@@ -1,5 +1,6 @@
 CC ?= cc
 CFLAGS ?= -O2
+CFLAGS += -Wall -Wextra -Werror
 LDLIBS += -lm
 
 all: pancake
