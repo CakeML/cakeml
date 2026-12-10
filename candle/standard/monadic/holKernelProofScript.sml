@@ -2263,14 +2263,6 @@ Proof
   simp[]
 QED
 
-Theorem TERM_UNION_sing_cons:
-  hypset_ok (h::t) ⇒ TERM_UNION [h] t = h::t
-Proof
-  rw [hypset_ok_cons]
-  \\ qspecl_then [‘[]’,‘h’,‘t’] mp_tac TERM_UNION_insert
-  \\ gvs [EVERY_MEM]
-QED
-
 Theorem image_lemma[local]:
   ∀f l s g defs res s'.
       (term_image f l s = (res,s')) ∧ STATE defs s ∧ hypset_ok l ⇒

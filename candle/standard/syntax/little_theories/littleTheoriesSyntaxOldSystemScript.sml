@@ -1693,9 +1693,11 @@ Proof
 QED
 
 Theorem TERM_IMAGE_id:
-  ∀lst. TERM_IMAGE (λp. p) lst = lst
+  ∀lst. hypset_ok lst ⇒ TERM_IMAGE (λp. p) lst = lst
 Proof
-  Induct_on ‘lst’ >> rw[TERM_IMAGE_def]
+  Induct_on ‘lst’ >> rw[Once TERM_IMAGE_def]
+  >> ‘hypset_ok lst’ by fs[hypset_ok_cons]
+  >> gvs[TERM_UNION_sing_cons]
 QED
 
 Theorem esubst_equation_has_type:
@@ -3140,13 +3142,16 @@ QED
 
 Theorem TERM_IMAGE_VSUBST_VFREE:
   EVERY ($¬ ∘ VFREE_IN (Var x (ty_esubst σ ty))) hσ ∧
-  EVERY (term_ok sig) hσ ⇒
+  EVERY (term_ok sig) hσ ∧
+  hypset_ok hσ ⇒
   TERM_IMAGE
   (VSUBST [(Var y (ty_esubst σ ty),Var x (ty_esubst σ ty))]) hσ = hσ
 Proof
-  Induct_on ‘hσ’ >> rw[] >> gvs[EVERY_MEM]
-  >> simp[Once TERM_IMAGE_def] >> CASE_TAC
-  >> drule_at Any VSUBST_NOT_FREE_VAR >> metis_tac[]
+  Induct_on ‘hσ’ >> rw[Once TERM_IMAGE_def]
+  >> ‘hypset_ok hσ’ by fs[hypset_ok_cons]
+  >> ‘VSUBST [(Var y (ty_esubst σ ty),Var x (ty_esubst σ ty))] h = h’
+    by (irule VSUBST_NOT_FREE_VAR >> metis_tac[])
+  >> gvs[TERM_UNION_sing_cons]
 QED
 
 Theorem LENGTH_TERM_UNION_sing_aux[local,simp]:
@@ -3369,11 +3374,9 @@ QED
 
 Theorem TERM_IMAGE_thm:
   (TERM_IMAGE f [] = []) ∧
-  TERM_IMAGE f (h::t) =
-  if f h = h ∧ TERM_IMAGE f t = t then h::t
-  else TERM_UNION [f h] (TERM_IMAGE f t)
+  TERM_IMAGE f (h::t) = TERM_UNION [f h] (TERM_IMAGE f t)
 Proof
-  rw[] >> simp[Once TERM_IMAGE_def, SimpLHS]
+  rw[] >> simp[Once TERM_IMAGE_def]
 QED
 
 Theorem db_esubst_ty_thm1:
@@ -5705,5 +5708,7 @@ Proof
   rw[] >> drule_at Any proves_substitutable_aux
   >> rpt $ disch_then drule
   >> disch_then $ qspec_then ‘[]’ mp_tac
-  >> simp[steps_ok_def, apply_steps_def, SF ETA_ss, apply_steps_id, TERM_IMAGE_id]
+  >> simp[steps_ok_def, apply_steps_def, SF ETA_ss, apply_steps_id]
+  >> drule_then strip_assume_tac proves_term_ok
+  >> gvs[TERM_IMAGE_id]
 QED

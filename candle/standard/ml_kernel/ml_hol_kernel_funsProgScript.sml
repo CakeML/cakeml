@@ -480,7 +480,7 @@ Proof
   >- (fs [holSyntaxExtraTheory.hypset_ok_cons])
   >> simp [
       holKernelProofTheory.term_union_eq_TERM_UNION,
-      holKernelProofTheory.TERM_UNION_sing_cons
+      holSyntaxExtraTheory.TERM_UNION_sing_cons
     ]
 QED
 val _ = term_image_side |> update_precondition;

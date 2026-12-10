@@ -1100,6 +1100,12 @@ Proof
   fs[alpha_lt_def]
 QED
 
+Theorem TERM_UNION_sing_cons:
+  hypset_ok (h::t) ⇒ TERM_UNION [h] t = h::t
+Proof
+  rw[hypset_ok_cons] >> irule TERM_UNION_sing_lt >> simp[SF ETA_ss]
+QED
+
 Theorem TERM_UNION_insert:
    ∀ys x zs.
     EVERY (λy. alpha_lt y x) ys ∧
