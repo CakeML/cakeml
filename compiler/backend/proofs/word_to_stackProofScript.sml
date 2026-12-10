@@ -2260,9 +2260,9 @@ Proof
 QED
 
 Theorem grow_heap_DOMSUB_Handler[local]:
-  grow_heap n a (m,d,st \\ Handler,ms,orc) =
+  grow_heap a (m,d,st \\ Handler,ms,orc) =
   OPTION_MAP (λ(g,m1,d1,st1,ms1,orc1). (g,m1,d1,st1 \\ Handler,ms1,orc1))
-    (grow_heap n a (m,d,st,ms,orc))
+    (grow_heap a (m,d,st,ms,orc))
 Proof
   simp[grow_heap_def,DOMSUB_FLOOKUP_THM]
   \\ every_case_tac \\ gvs[]
@@ -2272,7 +2272,7 @@ Proof
 QED
 
 Theorem grow_heap_Handler[local]:
-  grow_heap n a (m,d,st,ms,orc) = SOME (g,m1,d1,st1,ms1,orc1) ⇒
+  grow_heap a (m,d,st,ms,orc) = SOME (g,m1,d1,st1,ms1,orc1) ⇒
   FLOOKUP st1 Handler = FLOOKUP st Handler
 Proof
   simp[grow_heap_def] \\ rpt (TOP_CASE_TAC \\ gvs[])
@@ -2299,10 +2299,10 @@ Proof
         by fs[state_rel_def]
   \\ simp[grow_def,stackSemTheory.grow_def,grow_heap_DOMSUB_Handler]
   \\ Cases_on `t.heap_grow` \\ gvs[]
-  \\ Cases_on `grow_heap x t.malloc_arena
+  \\ Cases_on `grow_heap t.malloc_arena
                  (t.memory,t.mdomain,t.store,t.malloc_state,t.malloc_oracle)`
   \\ gvs[]
-  \\ PairCases_on `x'` \\ gvs[]
+  \\ PairCases_on `x` \\ gvs[]
   \\ imp_res_tac grow_heap_Handler
   \\ qpat_x_assum `state_rel _ _ _ _ _ _ _ _` mp_tac
   \\ simp[state_rel_def,FLOOKUP_DEF] \\ rpt strip_tac \\ gvs[]

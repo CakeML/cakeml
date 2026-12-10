@@ -456,7 +456,7 @@ Definition SetNewTrigger_def:
                    (Seq (add_inst 1 ib) (Set TriggerGC 1)))]
 End
 
-(* Heap growth in malloc mode, run after a full (Simple) GC, with the
+(* Heap resizing in malloc mode, run after a full (Simple) GC, with the
    return address in register 0; see grow_heap in wordSem, which this
    code follows step by step. Malloc and Free keep only the
    ffi_save_regs, so the return address is kept in Temp 0w meanwhile. *)
@@ -465,44 +465,69 @@ Definition grow_halt_code_def:
     list_Seq [const_inst 1 0; Set (Temp 0w) 1; const_inst 1 1; Halt 1]
 End
 
-Definition grow_code_def:
-  grow_code aw lim =
+(* computes the new length of the heap halves in register 7, see
+   heap_new_len in wordSem; register 3 holds the current length *)
+Definition grow_len_code_def:
+  grow_len_code aw =
     list_Seq
       [Get 1 CurrHeap; Get 2 NextFree; sub_inst 2 1;  (* 2 := used *)
        Get 3 HeapLength; move 4 3; sub_inst 4 2;      (* 4 := free *)
-       right_shift_inst 2 2;
+       move 6 2; right_shift_inst 6 2;
        Get 5 AllocSize;
-       If Lower 2 (Reg 5) (move 2 5) Skip;
-       const_inst 6 (&lim);
-       If Lower 6 (Reg 3) Skip
-         (If Lower 4 (Reg 2)
-           (list_Seq
-              [Set (Temp 0w) 0;
-               (* 1. free the unused half *)
-               Get 1 OtherHeap; Free 1 0;
-               (* 2. malloc a half of double the size *)
-               Get 1 HeapLength; add_inst 1 1; Malloc 1 0;
-               If Equal 1 (Imm 0) grow_halt_code Skip;
-               Set OtherHeap 1;
-               (* 3. copy the live data into it *)
-               Get 0 NextFree; Get 2 CurrHeap; sub_inst 0 2;
-               right_shift_inst 0 (word_shift (arch_width_bits aw));
-               move 3 1;
-               memcpy_code aw;
-               (* 4. free the old half *)
-               Get 1 CurrHeap; Free 1 0;
-               (* 5. malloc the other half *)
-               Get 1 HeapLength; add_inst 1 1; Malloc 1 0;
-               If Equal 1 (Imm 0) grow_halt_code Skip;
-               (* the new halves are OtherHeap and register 1 *)
-               Get 2 OtherHeap; Get 3 CurrHeap;
-               Set OtherHeap 1; Set CurrHeap 2;
-               Get 4 NextFree; sub_inst 4 3; add_inst 4 2; Set NextFree 4;
-               Get 4 GlobReal; sub_inst 4 3; add_inst 4 2; Set GlobReal 4;
-               Get 4 HeapLength; add_inst 4 4; Set HeapLength 4;
-               add_inst 4 2; Set EndOfHeap 4; Set TriggerGC 4;
-               Get 0 (Temp 0w); const_inst 1 0; Set (Temp 0w) 1])
-           Skip)]
+       If Lower 6 (Reg 5) (move 6 5) Skip;
+       If Lower 4 (Reg 6)
+         (list_Seq
+            [Get 7 HeapMax;
+             If Lower 3 (Reg 7)
+               (list_Seq [move 8 3; add_inst 8 3;
+                          If Lower 7 (Reg 8) Skip (move 7 8)])
+               (move 7 3)])
+         (list_Seq
+            [move 7 3; move 8 3; right_shift_inst 8 3;
+             If Lower 8 (Reg 2) Skip
+               (list_Seq
+                  [Get 8 HeapMin;
+                   If Lower 8 (Reg 3)
+                     (list_Seq
+                        [move 9 3;
+                         right_shift_inst 9 (word_shift (arch_width_bits aw) + 1);
+                         left_shift_inst 9 (word_shift (arch_width_bits aw));
+                         If Lower 9 (Reg 8) (move 9 8) Skip;
+                         move 8 9; sub_inst 8 2;
+                         If Lower 8 (Reg 5) Skip (move 7 9)])
+                     Skip])])]
+End
+
+Definition grow_code_def:
+  grow_code aw =
+    Seq (grow_len_code aw)
+       (If Equal 7 (Reg 3) Skip
+         (list_Seq
+            [Set HeapLength 7;
+             Set (Temp 0w) 0;
+             (* 1. free the unused half *)
+             Get 1 OtherHeap; Free 1 0;
+             (* 2. malloc a half of the new size *)
+             Get 1 HeapLength; Malloc 1 0;
+             If Equal 1 (Imm 0) grow_halt_code Skip;
+             Set OtherHeap 1;
+             (* 3. copy the live data into it *)
+             Get 0 NextFree; Get 2 CurrHeap; sub_inst 0 2;
+             right_shift_inst 0 (word_shift (arch_width_bits aw));
+             move 3 1;
+             memcpy_code aw;
+             (* 4. free the old half *)
+             Get 1 CurrHeap; Free 1 0;
+             (* 5. malloc the other half *)
+             Get 1 HeapLength; Malloc 1 0;
+             If Equal 1 (Imm 0) grow_halt_code Skip;
+             (* the new halves are OtherHeap and register 1 *)
+             Get 2 OtherHeap; Get 3 CurrHeap;
+             Set OtherHeap 1; Set CurrHeap 2;
+             Get 4 NextFree; sub_inst 4 3; add_inst 4 2; Set NextFree 4;
+             Get 4 GlobReal; sub_inst 4 3; add_inst 4 2; Set GlobReal 4;
+             Get 4 HeapLength; add_inst 4 2; Set EndOfHeap 4; Set TriggerGC 4;
+             Get 0 (Temp 0w); const_inst 1 0; Set (Temp 0w) 1]))
 End
 
 Definition word_gc_code_def:
@@ -551,13 +576,12 @@ Definition word_gc_code_def:
                Set NextFree 8;
                Set EndOfHeap 2;
                Set TriggerGC 2] ++
-              (case conf.malloc_heap of
-               | NONE =>
+              (if ~conf.malloc_heap then
                  [Get 1 AllocSize;
                   sub_inst 2 8;
                   If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip]
-               | SOME _ =>
-                 [grow_code aw (heap_grow_limit (arch_width_bits aw) conf);
+               else
+                 [grow_code aw;
                   Get 1 AllocSize;
                   Get 2 TriggerGC;
                   Get 8 NextFree;

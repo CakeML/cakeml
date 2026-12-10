@@ -640,7 +640,7 @@ Definition to_lab_all_def:
     let ps = ps ++ [(«after stack_alloc»,Stack prog)] in
     let prog = stack_remove$compile (arch_wordsize asm_conf.ISA)
                  stack_conf.jump offset (is_gen_gc data_conf.gc_kind)
-                 max_heap data_conf.malloc_heap sp InitGlobals_location prog in
+                 max_heap (malloc_heap_lim (arch_width_bits (arch_wordsize asm_conf.ISA)) data_conf) sp InitGlobals_location prog in
     let ps = ps ++ [(«after stack_remove»,Stack prog)] in
     let prog = stack_names$compile stack_conf.reg_names prog in
     let ps = ps ++ [(«after stack_names»,Stack prog)] in

@@ -1305,7 +1305,7 @@ Theorem pan_to_target_compile_semantics:
   s.globals = FEMPTY ∧
   size_of_eids pan_code < dimword (:α) ∧
   s.eshapes = FEMPTY ∧
-  backend_config_ok mc.target.config c ∧ c.data_conf.malloc_heap = NONE ∧
+  backend_config_ok mc.target.config c ∧ ~c.data_conf.malloc_heap ∧
   lab_to_targetProof$mc_conf_ok mc ∧
   mc_init_ok mc.target.config c mc ∧ mc.target.config.ISA ≠ Ag32 ∧
   0w <₊ mc.target.get_reg ms mc.len_reg ∧
@@ -1401,6 +1401,8 @@ Proof
   gs[backendTheory.attach_bitmaps_def]>>
   gs[backendProofTheory.backend_config_ok_def]>>
   gs[pan_installed_def]>>gs[]>>
+  ‘∀b. malloc_heap_lim b c.data_conf = NONE’
+    by gs[data_to_wordTheory.malloc_heap_lim_def]>>
 
   ‘no_share_mem_inst lprog ⇒
    compiler_oracle_ok sorac ltconf.labels (LENGTH bytes)
@@ -1948,7 +1950,7 @@ Proof
     by fs[good_dimindex_def,bytes_in_word_def,dimword_def]>>
   ‘sss.regs ' (sp + 2) = Word s.base_addr ∧
    sss.regs ' (sp + 1) = Word (mc.target.get_reg ms mc.ptr2_reg
-                               + 48w * bytes_in_word:'a word) ∧
+                               + 50w * bytes_in_word:'a word) ∧
 
    mc.target.get_reg ms mc.ptr2_reg = w3 ∧
    mc.target.get_reg ms mc.len2_reg = w4 ∧
@@ -2405,8 +2407,8 @@ Proof
   first_assum $ irule_at Any>>
   rewrite_tac[LESS_OR_EQ]>>
   irule OR_INTRO_THM2>>simp[]>>
-  qpat_x_assum ‘48w * _ = _ * _’ $ assume_tac>>
-  ‘LENGTH store_list = 48’
+  qpat_x_assum ‘50w * _ = _ * _’ $ assume_tac>>
+  ‘LENGTH store_list = 50’
   by simp[stack_removeTheory.store_list_def]>>
   fs[]>>
 
@@ -2442,16 +2444,16 @@ Proof
         qpat_assum ‘w2 ≤₊ w4’ $ assume_tac o REWRITE_RULE[WORD_LOWER_OR_EQ]>>
         gs[]>>
         strip_tac>>gs[])>>
-  ‘49w * bytes_in_word:'a word <₊ w4’
+  ‘51w * bytes_in_word:'a word <₊ w4’
   by (
     irule WORD_LOWER_LOWER_EQ_TRANS>>
     first_assum $ irule_at Any>>
     gs[WORD_LO,bytes_in_word_def,good_dimindex_def,dimword_def])>>
-  ‘w3 ≤₊ w4 + -49w * bytes_in_word:'a word’
+  ‘w3 ≤₊ w4 + -51w * bytes_in_word:'a word’
     by (irule WORD_LOWER_EQ_TRANS>>
         first_assum $ irule_at Any>>
         simp[stack_removeTheory.max_stack_alloc_def]>>
-        ‘-255w = -49w + -206w’ by simp[]>>
+        ‘-255w = -51w + -204w’ by simp[]>>
         pop_assum (fn h => rewrite_tac[h])>>
         rewrite_tac[WORD_RIGHT_ADD_DISTRIB]>>
         once_rewrite_tac[WORD_ADD_ASSOC]>>
@@ -2461,12 +2463,12 @@ Proof
         conj_tac >-
          (simp[GSYM (cj 1 WORD_LO_word_0)]>>
           rewrite_tac[Once WORD_ADD_RIGHT_LO]>>
-          ‘¬(-49w * bytes_in_word ≤₊ 0w)’
+          ‘¬(-51w * bytes_in_word ≤₊ 0w)’
             by gs[WORD_LS,bytes_in_word_def,good_dimindex_def,
                   dimword_def]>>fs[])>>
         irule OR_INTRO_THM1>>
         rewrite_tac[Once WORD_ADD_RIGHT_LO]>>
-        ‘¬(-49w * bytes_in_word ≤₊ -(-206w * bytes_in_word))’
+        ‘¬(-51w * bytes_in_word ≤₊ -(-204w * bytes_in_word))’
           by (rewrite_tac[WORD_NOT_LOWER_EQUAL]>>
               once_rewrite_tac[WORD_NEG_MUL]>>
               rewrite_tac[Once (GSYM WORD_MULT_ASSOC)]>>
@@ -2508,18 +2510,18 @@ Proof
   drule_all DIV_SUB>>strip_tac>>
   pop_assum (fn h => simp[h])>>
 
-  (* -49w *)
+  (* -51w *)
   rewrite_tac[Once WORD_NEG_MUL]>>
   rewrite_tac[Once (GSYM WORD_MULT_ASSOC)]>>
   rewrite_tac[Once (GSYM WORD_NEG_MUL)]>>
   rewrite_tac[Once (GSYM word_sub_def)]>>
-  ‘49w * bytes_in_word ≤₊ w4’ by fs[WORD_LOWER_IMP_LOWER_OR_EQ]>>
+  ‘51w * bytes_in_word ≤₊ w4’ by fs[WORD_LOWER_IMP_LOWER_OR_EQ]>>
   gs[word_sub_w2n]>>
   drule (iffLR WORD_LS)>>
   simp[word_mul_def]>>
  ‘(w2n:'a word -> num) bytes_in_word = dimindex (:α) DIV 8’
     by fs[good_dimindex_def,bytes_in_word_def,dimword_def]>>fs[]>>
-  ‘49 * (dimindex (:'a) DIV 8) < dimword (:'a)’
+  ‘51 * (dimindex (:'a) DIV 8) < dimword (:'a)’
     by gs[good_dimindex_def,dimword_def]>>
   fs[MOD_LESS]>>
   ONCE_REWRITE_TAC[MULT_COMM]>>strip_tac>>

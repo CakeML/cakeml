@@ -2463,21 +2463,22 @@ Definition full_make_init_def:
   let ggc = is_gen_gc data_conf.gc_kind in
   let jump = stack_conf.jump in
   let code1 = stack_alloc$compile aw data_conf (stack_rawcall$compile code) in
-  let code2 = compile aw jump offset ggc max_heap data_conf.malloc_heap sp InitGlobals_location code1 in
+  let code2 = compile aw jump offset ggc max_heap (malloc_heap_lim (arch_width_bits aw) data_conf) sp InitGlobals_location code1 in
   let code3 = fromAList (stack_names$compile stack_conf.reg_names code2) in
   let coracle1 = (I ## MAP prog_comp ## I) o coracle in
   let coracle2 = (I ## MAP (prog_comp aw jump offset sp) ## I) o coracle1 in
   let coracle3 = (I ## stack_names$compile stack_conf.reg_names ## I) o coracle2 in
-  let hg = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) data_conf)) data_conf.malloc_heap in
+  let hg = data_conf.malloc_heap in
   let s3 = make_init hg code3 coracle3 (MAP (find_name stack_conf.reg_names) [2;3;4]) save_regs s4 in
   let s2 = make_init stack_conf.reg_names (fromAList code2) coracle2 s3 in
-  let s1 = (case data_conf.malloc_heap of
-            | NONE => make_init_any aw ggc max_heap bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2
-            | SOME n => make_init_malloc_any aw ggc max_heap n bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2) in
+  let lim = heap_grow_limit (arch_width_bits aw) data_conf in
+  let s1 = (if data_conf.malloc_heap
+            then make_init_malloc_any aw ggc max_heap lim bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2
+            else make_init_any aw ggc max_heap bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2) in
     (make_init data_conf (fromAList code) coracle s1,
-     case data_conf.malloc_heap of
-     | NONE => make_init_opt aw ggc max_heap bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2
-     | SOME n => make_init_malloc_opt aw ggc n bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2)
+     if data_conf.malloc_heap
+     then make_init_malloc_opt aw ggc lim bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2
+     else make_init_opt aw ggc max_heap bitmaps data_sp coracle1 jump offset sp (fromAList code1) s2)
 End
 
 Theorem full_make_init_compile_oracle:
@@ -2487,7 +2488,7 @@ Theorem full_make_init_compile_oracle:
           save_regs data_sp coracle') with compile_oracle := coracle
 Proof
   simp [full_make_init_def,stack_allocProofTheory.make_init_def]
-  \\ CASE_TAC
+  \\ reverse CASE_TAC
   >- (
     qmatch_goalsub_abbrev_tac `make_init_any aw GGC MH BM DSP CO1 JP OFF SP CD S2`
     \\ qabbrev_tac `CO1' = (I ## MAP prog_comp ## I) o coracle'`
@@ -2744,8 +2745,10 @@ Theorem full_make_init_semantics_gen:
    full_make_init aw stack_conf data_conf max_heap sp offset
     (bitmaps:'a word list) code t save_regs data_sp coracle = (s,opt) ∧
    good_dimindex(:'a) ∧ arch_width_bits aw = dimindex (:'a) ∧
-   (∀n. data_conf.malloc_heap = SOME n ⇒
-        data_conf.gc_kind = Simple ∧ n * (dimindex (:'a) DIV 8) < dimword (:'a)) ∧
+   (data_conf.malloc_heap ⇒
+        data_conf.gc_kind = Simple ∧
+        dimindex (:'a) DIV 8 ≤ heap_grow_limit (dimindex (:'a)) data_conf ∧
+        ∀a. a ∈ t.ds.mem_domain ⇒ ∃w. t.ds.mem a = Word w) ∧
    t.code = stack_to_lab$compile aw stack_conf data_conf max_heap sp offset code ∧
    t.compile_oracle = (λn.
      let (c,p,b) = coracle n in
@@ -2767,7 +2770,7 @@ Theorem full_make_init_semantics_gen:
    find_name stack_conf.reg_names 0 = t.link_reg ∧
    BIJ (find_name stack_conf.reg_names) UNIV UNIV
    ⇒
-   Abbrev ((data_conf.malloc_heap <> NONE /\
+   Abbrev ((data_conf.malloc_heap /\
             semantics asm_instance t = Terminate Resource_limit_hit t.ffi.io_events) \/
            (opt <> NONE /\ (semantics (insert 0 () LN) InitGlobals_location s ≠ Fail ⇒
             semantics asm_instance t = semantics (insert 0 () LN) InitGlobals_location s)))
@@ -2881,7 +2884,7 @@ Proof
     \\ pop_assum (qspec_then `next_lab body 2` assume_tac) \\ fs[]
     \\ pairarg_tac \\ fs[]
     \\ metis_tac[stack_names_lab_pres,stack_remove_lab_pres])
-  \\ `discharge_these aw stack_conf.jump offset ggc max_heap data_conf.malloc_heap sp InitGlobals_location coracle1 code1 s2` by (
+  \\ `discharge_these aw stack_conf.jump offset ggc max_heap (malloc_heap_lim (arch_width_bits aw) data_conf) sp InitGlobals_location coracle1 code1 s2` by (
     simp[discharge_these_def] \\ fs[good_code_def]
     \\ simp[Abbr`s2`]
     \\ conj_tac
@@ -2933,11 +2936,11 @@ Proof
          MAP_KEYS_def,FDOM_DRESTRICT,SUBSET_DEF,PULL_EXISTS]
     \\ qpat_x_assum `∀x. _ ⇒ LINV _ _ _ = _`
          (fn th => rpt strip_tac \\ rveq \\ simp_tac (srw_ss()) [th]))
-  \\ Cases_on `data_conf.malloc_heap`
+  \\ qunabbrev_tac `hg`
+  \\ reverse (Cases_on `data_conf.malloc_heap`)
   >- (
-    qpat_x_assum `data_conf.malloc_heap = NONE` (fn th =>
-      RULE_ASSUM_TAC (REWRITE_RULE [th,optionTheory.option_case_def,
-                                    optionTheory.OPTION_MAP_DEF])
+    qpat_x_assum `~data_conf.malloc_heap` (fn th =>
+      RULE_ASSUM_TAC (REWRITE_RULE [th,COND_CLAUSES,data_to_wordTheory.malloc_heap_lim_def])
       \\ assume_tac th)
     \\ (stack_allocProofTheory.make_init_semantics
         |> Q.GENL[`live`,`start`,`c`,`s`,`oracle`,`code`]
@@ -2968,7 +2971,7 @@ Proof
       \\ fs[make_init_opt_def,case_eq_thms,init_prop_def,init_reduce_def]
       \\ rw[] \\ fs [good_dimindex_def,dimword_def]
       \\ imp_res_tac stackPropsTheory.evaluate_consts
-      \\ fs[Abbr`s2`,Abbr`s3`,Abbr`hg`,stack_namesProofTheory.make_init_def,make_init_def])
+      \\ fs[Abbr`s2`,Abbr`s3`,stack_namesProofTheory.make_init_def,make_init_def])
     \\ disch_then(assume_tac o GSYM)
     \\ drule_at (Pat `discharge_these _ _ _ _ _ _ _ _ _ _ _`)
          stack_removeProofTheory.make_init_semantics
@@ -2987,17 +2990,18 @@ Proof
       simp [Abbr`m1`,stack_allocProofTheory.make_init_def]
     \\ rveq \\ fs []
     \\ metis_tac [])
-  \\ rename1 `data_conf.malloc_heap = SOME n`
-  \\ `data_conf.gc_kind = Simple ∧ n * (dimindex (:'a) DIV 8) < dimword (:'a)` by
-    (qpat_x_assum `!n. _ = SOME n ==> _` (qspec_then `n` mp_tac) \\ simp [])
-  \\ qpat_x_assum `data_conf.malloc_heap = SOME n` (fn th =>
-       RULE_ASSUM_TAC (REWRITE_RULE [th,optionTheory.option_case_def,
-                                     optionTheory.OPTION_MAP_DEF])
+  \\ `data_conf.gc_kind = Simple ∧
+      dimindex (:'a) DIV 8 ≤ heap_grow_limit (dimindex (:'a)) data_conf ∧
+      heap_grow_limit (dimindex (:'a)) data_conf < dimword (:'a)` by
+    (fs [data_to_word_heap_growProofTheory.heap_grow_limit_LT])
+  \\ qpat_x_assum `data_conf.malloc_heap` (fn th =>
+       RULE_ASSUM_TAC (REWRITE_RULE [th,COND_CLAUSES,data_to_wordTheory.malloc_heap_lim_def])
        \\ assume_tac th)
   \\ drule_at (Pat `discharge_these _ _ _ _ _ _ _ _ _ _ _`)
        stack_removeProofTheory.make_init_semantics_malloc
   \\ disch_then drule \\ disch_then drule
-  \\ impl_tac >- simp []
+  \\ impl_tac
+  >- (fs [Abbr`lim`,Abbr`s2`,Abbr`s3`,stack_namesProofTheory.make_init_def,make_init_def])
   \\ strip_tac
   >- (
     rewrite_tac [markerTheory.Abbrev_def] \\ disj1_tac
@@ -3014,6 +3018,8 @@ Proof
     qpat_x_assum `Abbrev (s1 = _)`
       (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def])
     \\ qpat_x_assum `Abbrev (jump <=> _)`
+      (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def])
+    \\ qpat_x_assum `Abbrev (lim = _)`
       (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def])
     \\ qpat_x_assum `make_init_malloc_opt _ _ _ _ _ _ _ _ _ _ _ = _`
       (fn th => simp [th,make_init_malloc_any_def]))
@@ -3046,7 +3052,7 @@ Proof
         (EVAL_TAC>>fs[])>>
       fs[EVERY_MEM,UNCURRY]>>
       metis_tac[FST,SND])
-    \\ fs [Abbr`s2`,Abbr`s3`,Abbr`hg`,Abbr`code1`,Abbr`coracle1`,
+    \\ fs [Abbr`s2`,Abbr`s3`,Abbr`code1`,Abbr`coracle1`,
            stack_namesProofTheory.make_init_def,make_init_def,
            stack_rawcallProofTheory.MAP_FST_compile])
   \\ disch_then(assume_tac o GSYM)
@@ -3055,6 +3061,8 @@ Proof
   \\ `opt = SOME s1m` by (
     qpat_x_assum `_ = opt` (SUBST1_TAC o SYM)
     \\ qpat_x_assum `Abbrev (jump <=> _)`
+         (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def])
+    \\ qpat_x_assum `Abbrev (lim = _)`
          (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def])
     \\ first_assum ACCEPT_TAC)
   \\ qpat_x_assum `_ = s` (SUBST_ALL_TAC o SYM)
@@ -3075,7 +3083,7 @@ Theorem full_make_init_semantics:
    full_make_init aw stack_conf data_conf max_heap sp offset
     (bitmaps:'a word list) code t save_regs data_sp coracle = (s,opt) ∧
    good_dimindex(:'a) ∧ arch_width_bits aw = dimindex (:'a) ∧
-   data_conf.malloc_heap = NONE ∧
+   ~data_conf.malloc_heap ∧
    t.code = stack_to_lab$compile aw stack_conf data_conf max_heap sp offset code ∧
    t.compile_oracle = (λn.
      let (c,p,b) = coracle n in
@@ -3109,7 +3117,7 @@ Theorem full_make_init_semantics[allow_rebind] =
   full_make_init_semantics |> REWRITE_RULE [markerTheory.Abbrev_def]
 
 Theorem IMP_init_store_ok:
-   max_heap = 2 * max_heap_limit (dimindex (:'a)) c1 -1 /\ c1.malloc_heap = NONE /\
+   max_heap = 2 * max_heap_limit (dimindex (:'a)) c1 -1 /\ ~c1.malloc_heap /\
   (fmis,xxx) = full_make_init aw stack_conf c1 max_heap sp offset (bitmaps:'a word list) code s save_regs data_sp coracle
   ==>
     init_store_ok c1
@@ -3143,13 +3151,11 @@ Proof
 QED
 
 Theorem IMP_init_store_malloc_ok:
-  c1.malloc_heap = SOME n /\ good_dimindex (:'a) /\
-  n * (dimindex (:'a) DIV 8) < dimword (:'a) /\
-  n <= max_heap_limit (dimindex (:'a)) c1 /\
+  c1.malloc_heap /\ good_dimindex (:'a) /\ arch_width_bits aw = dimindex (:'a) /\
   full_make_init aw stack_conf c1 max_heap sp offset (bitmaps:'a word list)
     code s save_regs data_sp coracle = (fmis,SOME xxx)
   ==>
-    init_store_malloc_ok c1 n
+  ?n. init_store_malloc_ok c1 n
       (fmis.store \\ Handler)
        fmis.memory
        fmis.mdomain
@@ -3163,11 +3169,28 @@ Proof
          stack_removeProofTheory.make_init_malloc_any_def]
   \\ drule (GEN_ALL stack_removeProofTheory.make_init_malloc_opt_init_prop)
   \\ simp [stack_removeProofTheory.init_prop_malloc_def] \\ strip_tac
+  \\ qexists_tac `n`
   \\ simp [data_to_word_gcProofTheory.init_store_malloc_ok_def,
            data_to_word_heap_growProofTheory.heap_halves_inv_def,
+           data_to_word_heap_growProofTheory.heap_lims_ok_def,
            DOMSUB_FLOOKUP_THM]
-  \\ fs [bytes_in_word_def,word_mul_n2w]
-  \\ first_assum ACCEPT_TAC
+  \\ `n * (dimindex (:'a) DIV 8) < dimword (:'a) /\
+      n <= max_heap_limit (dimindex (:'a)) c1` by (
+    drule data_to_word_heap_growProofTheory.heap_grow_limit_LT
+    \\ disch_then (qspec_then `c1` assume_tac)
+    \\ fs [data_to_wordTheory.heap_grow_limit_def]
+    \\ qabbrev_tac `D = dimindex (:'a) DIV 8`
+    \\ qabbrev_tac `MM = max_heap_limit (dimindex (:'a)) c1`
+    \\ `0 < D` by fs [Abbr`D`,good_dimindex_def]
+    \\ `D * MM DIV 2 <= D * MM` by simp [DIV_LESS_EQ]
+    \\ `n * D <= mxw * D` by fs []
+    \\ `mxw <= MM` by (`mxw * D <= MM * D` by decide_tac \\ fs [])
+    \\ decide_tac)
+  \\ `w2n (bytes_in_word * n2w n :'a word) = n * (dimindex (:'a) DIV 8)` by
+    simp [bytes_in_word_def,word_mul_n2w]
+  \\ fs []
+  \\ conj_tac >- first_assum ACCEPT_TAC
+  \\ qexistsl_tac [`n`,`mxw`] \\ fs []
 QED
 
 Theorem IMP_init_state_ok:
@@ -3189,7 +3212,7 @@ Theorem IMP_init_state_ok:
         (compile_word_to_stack
            ac F kkk progs
            (Nil, bm0))) (word_oracle n)) ∧
-    dc.malloc_heap = NONE /\
+    ~dc.malloc_heap /\
     (full_make_init aw scc dc max_heap stk stoff bitmaps p6 lab_st save_regs data_sp stack_oracle = (fmis,SOME xxx))
     ==>
     init_state_ok ac kkk fmis word_oracle
@@ -3242,7 +3265,7 @@ Theorem IMP_init_state_malloc_ok:
         (compile_word_to_stack
            ac F kkk progs
            (Nil, bm0))) (word_oracle n)) ∧
-    dc.malloc_heap = SOME n /\
+    dc.malloc_heap /\
     (full_make_init aw scc dc max_heap stk stoff bitmaps p6 lab_st save_regs data_sp stack_oracle = (fmis,SOME xxx))
     ==>
     init_state_ok ac kkk fmis word_oracle
@@ -3273,6 +3296,7 @@ Theorem full_make_init_has_fp_ops[simp]:
 Proof
   rewrite_tac [full_make_init_def] \\ fs []
   \\ fs [stack_allocProofTheory.make_init_def,
+         data_to_wordTheory.malloc_heap_lim_def,
          data_to_wordTheory.heap_grow_limit_def,
          data_to_wordTheory.max_heap_limit_def,
          data_to_wordTheory.shift_length_def]

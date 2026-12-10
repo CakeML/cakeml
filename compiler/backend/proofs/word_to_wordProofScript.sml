@@ -1574,7 +1574,7 @@ Resume no_install_no_alloc_compile_single_correct[ni_Call]:
        imp_res_tac evaluate_consts >> fs[] >>
        imp_res_tac evaluate_clock >> fs[] >>
        fs[word_allocProofTheory.word_state_eq_rel_def]>>
-       rpt (qpat_x_assum`_.heap_grow = NONE ⇒ _`kall_tac)>>
+       rpt (qpat_x_assum`~_.heap_grow ⇒ _`kall_tac)>>
        gs[]>>
        gvs[] >>
        imp_res_tac no_install_evaluate_const_code >>
@@ -1633,7 +1633,7 @@ Resume no_install_no_alloc_compile_single_correct[ni_Call]:
       imp_res_tac evaluate_consts>>fs[dec_clock_def]>>
       imp_res_tac evaluate_clock>> fs[] >>
       fs[word_allocProofTheory.word_state_eq_rel_def]>>
-      rpt (qpat_x_assum`_.heap_grow = NONE ⇒ _`kall_tac)>>
+      rpt (qpat_x_assum`~_.heap_grow ⇒ _`kall_tac)>>
       gs[]>>
       imp_res_tac no_install_evaluate_const_code >>
       imp_res_tac no_install_find_code >>

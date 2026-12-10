@@ -182,14 +182,18 @@ Both variables accept positive decimal numbers of mebibytes (1024 * 1024
 bytes). To change the compiled-in default, adjust the default returned by
 `cml_memory_size` in `basis_ffi.c` and rebuild the executable.
 
-Alternatively, a program can be compiled with `--malloc_heap=N`
+Alternatively, a program can be compiled with `--malloc_heap=true`
 (together with `--gc=simple`). Such a program allocates its heap with
-`malloc`, starting with two halves of `N` machine words each, and
-doubles the heap whenever it gets full. In this mode, `CML_HEAP_SIZE`
-only adds to the stack space. Note that there is no proof that a
-program compiled this way stays within its memory limits.
+`malloc`. Each of the two heap halves starts at `CML_HEAP_MIN` mebibytes
+(default 16) and is resized after a full GC: it doubles when the heap is
+more than about 80% full, but never beyond `CML_HEAP_MAX` mebibytes
+(default unlimited), and it halves when the heap is at most 1/8 full, but
+never below `CML_HEAP_MIN`. In this mode, `CML_HEAP_SIZE` only adds to
+the stack space. Note that there is no proof that a program compiled
+this way stays within its memory limits.
 
-    $ rm -f fac.cake ; export CAKEFLAGS='--gc=simple --malloc_heap=1000000' ; make fac.cake
+    $ rm -f fac.cake ; export CAKEFLAGS='--gc=simple --malloc_heap=true' ; make fac.cake
+    $ export CML_HEAP_MIN=64 ; export CML_HEAP_MAX=4096 ; ./fac.cake 50
 
 Huge pages on Linux
 -------------------

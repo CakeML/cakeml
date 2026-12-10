@@ -957,7 +957,7 @@ Theorem assign_goal = ASSUME
      evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ∧
      (q = SOME NotEnoughSpace ==>
       r.ffi = t.ffi ∧ option_le r.stack_max s2.stack_max ∧
-      (c.gc_kind <> None ∧ c.malloc_heap = NONE ==> ~s2.safe_for_space)) ∧
+      (c.gc_kind <> None ∧ ~c.malloc_heap ==> ~s2.safe_for_space)) ∧
      (q <> SOME NotEnoughSpace ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE)``;
 
@@ -975,7 +975,7 @@ Theorem assign_link_goal = ASSUME
      evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ∧
      (q = SOME NotEnoughSpace ==>
       r.ffi = t.ffi ∧ option_le r.stack_max s2.stack_max ∧
-      (c.gc_kind <> None ∧ c.malloc_heap = NONE ==> ~s2.safe_for_space)) ∧
+      (c.gc_kind <> None ∧ ~c.malloc_heap ==> ~s2.safe_for_space)) ∧
      (q <> SOME NotEnoughSpace ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE ∧
       ptr_eq_link c s2 r)``;

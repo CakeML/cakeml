@@ -23,6 +23,7 @@ Definition store_list_def:
   store_list = [NextFree; EndOfHeap; HeapLength; OtherHeap; TriggerGC;
                 AllocSize; Handler; Globals; GlobReal; ProgStart; BitmapBase;
                 GenStart; CodeBuffer; CodeBufferEnd; BitmapBuffer; BitmapBufferEnd;
+                HeapMin; HeapMax;
                 Temp 00w; Temp 01w; Temp 02w; Temp 03w; Temp 04w;
                 Temp 05w; Temp 06w; Temp 07w; Temp 08w; Temp 09w;
                 Temp 10w; Temp 11w; Temp 12w; Temp 13w; Temp 14w;
@@ -335,18 +336,41 @@ Definition init_code_def:
 End
 
 (* malloc mode: the heap gets no space from the region set up by
-   init_code; instead both heap halves (n words each) are allocated with
-   Malloc. This code runs before store accesses are removed. *)
+   init_code; instead both heap halves are allocated with Malloc, with the
+   minimum size. The C code puts the minimum and the maximum size (in
+   bytes) of a heap half in the second and third last words of the region,
+   i.e. in the last free stack slots, which init_code leaves untouched.
+   They are word aligned and clamped so that 1 word <= HeapMin <= HeapMax
+   <= lim. This code runs before store accesses are removed. *)
+(* clamps and aligns the maximum (register 1) and minimum (register 2) *)
+Definition malloc_lims_code_def:
+  malloc_lims_code aw lim =
+    let sh = word_shift (arch_width_bits aw) in
+      list_Seq [const_inst 3 (&lim);
+                If Lower 3 (Reg 1) (move 1 3) Skip;
+                If Lower 3 (Reg 2) (move 2 3) Skip;
+                const_inst 3 (&arch_bytes aw);
+                If Lower 2 (Reg 3) (move 2 3) Skip;
+                If Lower 1 (Reg 2) (move 1 2) Skip;
+                right_shift_inst 1 sh; left_shift_inst 1 sh;
+                right_shift_inst 2 sh; left_shift_inst 2 sh]
+End
+
 Definition malloc_init_code_def:
-  malloc_init_code aw n =
-    let sz = &(n * arch_bytes aw) in
+  malloc_init_code aw lim =
       list_Seq [Set (Temp 0w) 0;
-                const_inst 1 sz; Malloc 1 0;
+                (* read the limits from the last free stack slots *)
+                StackGetSize 1; const_inst 2 2; sub_inst 1 2; StackSetSize 1;
+                StackLoad 1 0; StackFree 1; StackLoad 2 0; StackFree 1;
+                malloc_lims_code aw lim;
+                Set HeapMax 1; Set HeapMin 2;
+                (* malloc the two halves *)
+                Get 1 HeapMin; Malloc 1 0;
                 If Equal 1 (Imm 0) (halt_inst 1) Skip;
                 Set CurrHeap 1; Set NextFree 1; Set GlobReal 1;
-                const_inst 2 sz; Set HeapLength 2;
+                Get 2 HeapMin; Set HeapLength 2;
                 add_inst 1 2; Set EndOfHeap 1; Set TriggerGC 1;
-                const_inst 1 sz; Malloc 1 0;
+                Get 1 HeapMin; Malloc 1 0;
                 If Equal 1 (Imm 0) (halt_inst 1) Skip;
                 Set OtherHeap 1;
                 Get 0 (Temp 0w); const_inst 1 0; Set (Temp 0w) 1]
@@ -360,12 +384,14 @@ Definition init_check_def:
         (If Lower 2 (Reg 5) (halt_inst 1) Skip)
 End
 
+(* malloc_heap is NONE (fixed heap) or SOME lim (malloc mode, where lim
+   bounds the size of a heap half) *)
 Definition init_prog_def:
   init_prog aw jump off gen_gc max_heap malloc_heap k =
     case malloc_heap of
     | NONE => init_code aw gen_gc max_heap k
-    | SOME n => list_Seq [init_check aw; init_code aw gen_gc 0 k;
-                          comp aw jump off k (malloc_init_code aw n)]
+    | SOME lim => list_Seq [init_check aw; init_code aw gen_gc 0 k;
+                            comp aw jump off k (malloc_init_code aw lim)]
 End
 
 Definition init_stubs_def:

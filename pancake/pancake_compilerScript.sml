@@ -145,7 +145,7 @@ Definition extend_conf_def:
     case compiler_common$extend_conf cl conf of
       INR err => INR err
     | INL c => INL (c with data_conf :=
-                     (c.data_conf with <| gc_kind := None; malloc_heap := NONE |>))
+                     (c.data_conf with <| gc_kind := None; malloc_heap := F |>))
 End
 
 Definition compile_main_def:

@@ -118,6 +118,8 @@ val _ = stack_removeTheory.init_memory_def |> cv_trans;
 val _ = (stack_removeTheory.init_code_def
            |> SRULE [EVAL “REVERSE store_list”,stack_removeTheory.store_init_def,
                      APPLY_UPDATE_THM,miscTheory.UPDATE_LIST_def]) |> cv_trans
+val _ = stack_removeTheory.malloc_lims_code_def
+          |> SRULE [backend_commonTheory.word_shift_def] |> cv_trans;
 val _ = stack_removeTheory.malloc_init_code_def |> cv_trans;
 val _ = stack_removeTheory.init_check_def |> cv_trans;
 val _ = stack_removeTheory.init_prog_def |> cv_trans;
@@ -153,6 +155,9 @@ val _ = stack_allocTheory.grow_halt_code_def |> cv_trans;
 val _ = data_to_wordTheory.heap_grow_limit_def
           |> SRULE [data_to_wordTheory.max_heap_limit_def,
                     backend_commonTheory.word_shift_def] |> cv_trans;
+val _ = data_to_wordTheory.malloc_heap_lim_def |> cv_trans;
+val _ = stack_allocTheory.grow_len_code_def
+          |> SRULE [backend_commonTheory.word_shift_def] |> cv_trans;
 val _ = stack_allocTheory.grow_code_def |> cv_trans;
 val _ = stack_allocTheory.word_gc_code_def |> cv_trans;
 val _ = stack_allocTheory.stubs_def |> cv_auto_trans;

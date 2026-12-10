@@ -233,7 +233,7 @@ Theorem abs_ml_inv_heap_grow:
   abs_ml_inv conf stack refs (roots,H ++ heap_expand sp,be,a,sp,0,gens) limit ts /\
   heap_length H = a /\ conf.gc_kind = Simple ==>
   abs_ml_inv conf stack refs
-    (roots,H ++ heap_expand (sp + n),be,a,sp + n,0,gens) (limit + n) ts
+    (roots,H ++ heap_expand sp2,be,a,sp2,0,gens) (a + sp2) ts
 Proof
   rw [abs_ml_inv_def]
   >- (fs [roots_ok_def,isSomeDataElement_heap_expand] \\ metis_tac [])
@@ -273,39 +273,61 @@ Proof
   \\ metis_tac []
 QED
 
-(* in malloc mode, both heap halves are malloc'd blocks *)
+(* in malloc mode, both heap halves are malloc'd blocks, and their length
+   len stays within the limits HeapMin and HeapMax, which are word aligned
+   and at most lim *)
+
+Definition heap_lims_ok_def:
+  heap_lims_ok lim (st:store_name |-> 'a word_loc) (len:'a word) <=>
+    ?mn mx.
+      FLOOKUP st HeapMin = SOME (Word (bytes_in_word * n2w mn)) /\
+      FLOOKUP st HeapMax = SOME (Word (bytes_in_word * n2w mx)) /\
+      mn <= mx /\ w2n len <= mx * (dimindex (:'a) DIV 8) /\
+      mx * (dimindex (:'a) DIV 8) <= lim
+End
 
 Definition heap_halves_ok_def:
-  heap_halves_ok (st:store_name |-> 'a word_loc) (dm:'a word set) arena mst <=>
+  heap_halves_ok lim (st:store_name |-> 'a word_loc) (dm:'a word set) arena mst <=>
     ?curr other len.
       FLOOKUP st CurrHeap = SOME (Word curr) /\
       FLOOKUP st OtherHeap = SOME (Word other) /\
       FLOOKUP st HeapLength = SOME (Word len) /\
       FLOOKUP st EndOfHeap = SOME (Word (curr + len)) /\
       (curr,w2n len) IN mst /\ (other,w2n len) IN mst /\
-      malloc_inv arena dm mst /\ (!p n. (p,n) IN mst ==> 0 < n)
+      malloc_inv arena dm mst /\ (!p n. (p,n) IN mst ==> 0 < n) /\
+      heap_lims_ok lim st len
 End
 
 (* the invariant kept between GCs: EndOfHeap moves when refs are allocated *)
 Definition heap_halves_inv_def:
-  heap_halves_inv (st:store_name |-> 'a word_loc) (dm:'a word set) arena mst <=>
+  heap_halves_inv lim (st:store_name |-> 'a word_loc) (dm:'a word set) arena mst <=>
     ?curr other len.
       FLOOKUP st CurrHeap = SOME (Word curr) /\
       FLOOKUP st OtherHeap = SOME (Word other) /\
       FLOOKUP st HeapLength = SOME (Word len) /\
       (curr,w2n len) IN mst /\ (other,w2n len) IN mst /\
-      malloc_inv arena dm mst /\ (!p n. (p,n) IN mst ==> 0 < n)
+      malloc_inv arena dm mst /\ (!p n. (p,n) IN mst ==> 0 < n) /\
+      heap_lims_ok lim st len
 End
 
 Theorem heap_halves_ok_IMP_inv:
-  heap_halves_ok st dm arena mst ==> heap_halves_inv st dm arena mst
+  heap_halves_ok lim st dm arena mst ==> heap_halves_inv lim st dm arena mst
 Proof
   rw [heap_halves_ok_def,heap_halves_inv_def] \\ metis_tac []
 QED
 
+Theorem heap_lims_ok_FUPDATE[simp]:
+  k <> HeapMin /\ k <> HeapMax ==>
+  (heap_lims_ok lim (st |+ (k,v)) len <=> heap_lims_ok lim st len)
+Proof
+  simp [heap_lims_ok_def,FLOOKUP_UPDATE]
+QED
+
 Theorem heap_halves_inv_FUPDATE[simp]:
-  k <> CurrHeap /\ k <> OtherHeap /\ k <> HeapLength ==>
-  (heap_halves_inv (st |+ (k,v)) dm arena mst <=> heap_halves_inv st dm arena mst)
+  k <> CurrHeap /\ k <> OtherHeap /\ k <> HeapLength /\
+  k <> HeapMin /\ k <> HeapMax ==>
+  (heap_halves_inv lim (st |+ (k,v)) dm arena mst <=>
+   heap_halves_inv lim st dm arena mst)
 Proof
   simp [heap_halves_inv_def,FLOOKUP_UPDATE]
 QED
@@ -313,8 +335,8 @@ QED
 (* the Simple GC swaps the halves and resets EndOfHeap *)
 Theorem word_gc_fun_heap_halves_ok:
   word_gc_fun c (xs,m,dm,s) = SOME (ys,m1,s1) /\ c.gc_kind = Simple /\
-  heap_halves_inv s dm arena mst ==>
-  heap_halves_ok s1 dm arena mst
+  heap_halves_inv lim s dm arena mst ==>
+  heap_halves_ok lim s1 dm arena mst
 Proof
   rw [word_gcFunctionsTheory.word_gc_fun_def,heap_halves_ok_def,heap_halves_inv_def]
   \\ rpt (pairarg_tac \\ gvs [])
@@ -325,7 +347,7 @@ Proof
 QED
 
 Theorem grow_heap_FLOOKUP:
-  grow_heap lim arena (m,dm,st,mst,orc) = SOME (r,m1,dm1,st1,mst1,orc1) /\
+  grow_heap arena (m,dm,st,mst,orc) = SOME (r,m1,dm1,st1,mst1,orc1) /\
   ~MEM k [CurrHeap; OtherHeap; NextFree; GlobReal; HeapLength; EndOfHeap;
           TriggerGC; Temp 0w] ==>
   FLOOKUP st1 k = FLOOKUP st k
@@ -514,6 +536,83 @@ Proof
   simp [bytes_in_word_def,word_mul_n2w]
 QED
 
+(* the new length of the heap halves, in words *)
+Theorem n2w_lsr_DIV[local]:
+  x < dimword (:'a) ==> (n2w x : 'a word) >>> k = n2w (x DIV 2 ** k)
+Proof
+  strip_tac
+  \\ `x DIV 2 ** k <= x` by simp [DIV_LESS_EQ]
+  \\ `x DIV 2 ** k < dimword (:'a)` by decide_tac
+  \\ simp_tac std_ss [GSYM w2n_11,w2n_lsr,w2n_n2w]
+  \\ simp []
+QED
+
+Theorem le_div8_imp[local]:
+  0 < d /\ d * a <= d * L DIV 8 ==> a <= L DIV 2
+Proof
+  rw [X_LE_DIV]
+  \\ `(8 * a) * d <= L * d` by metis_tac [MULT_ASSOC]
+  \\ fs [LE_MULT_RCANCEL]
+QED
+
+Theorem heap_new_len_thm:
+  good_dimindex (:'a) /\ a <= L /\ L <= MX /\ MN <= MX /\
+  2 * (MX * (dimindex (:'a) DIV 8)) < dimword (:'a) ==>
+  ?N. heap_new_len (bytes_in_word * n2w L : 'a word) (bytes_in_word * n2w a)
+        asz (bytes_in_word * n2w MN) (bytes_in_word * n2w MX) =
+      bytes_in_word * n2w N /\ a <= N /\ N <= MX
+Proof
+  strip_tac
+  \\ qabbrev_tac `d = dimindex (:'a) DIV 8`
+  \\ `0 < d /\ 2 ** word_shift (dimindex (:'a)) = d` by
+    fs [good_dimindex_def,Abbr`d`,backend_commonTheory.word_shift_def]
+  \\ `bytes_in_word = n2w d : 'a word` by simp [bytes_in_word_def,Abbr`d`]
+  \\ `!x. x <= 2 * MX ==> d * x < dimword (:'a)` by
+    (rpt strip_tac \\ irule LESS_EQ_LESS_TRANS
+     \\ qexists_tac `d * (2 * MX)` \\ conj_tac >- simp []
+     \\ qpat_x_assum `2 * (MX * d) < _` mp_tac \\ simp [])
+  \\ `d * L < dimword (:'a) /\ d * a < dimword (:'a) /\ d * MN < dimword (:'a) /\
+      d * MX < dimword (:'a) /\ d * (2 * L) < dimword (:'a)` by simp []
+  \\ asm_rewrite_tac [] \\ simp_tac std_ss [word_mul_n2w]
+  \\ simp_tac std_ss [heap_new_len_def,heap_grow_needed_def,LET_THM]
+  \\ `n2w (d * L) - n2w (d * a) = n2w (d * L - d * a) :'a word` by
+    (irule (GSYM n2w_sub) \\ simp [])
+  \\ `n2w (d * a) >>> 2 = n2w (d * a DIV 4) :'a word` by
+    (simp [n2w_lsr_DIV])
+  \\ `n2w (d * L) >>> 3 = n2w (d * L DIV 8) :'a word` by
+    (simp [n2w_lsr_DIV])
+  \\ `(n2w (d * L) >>> (word_shift (dimindex (:'a)) + 1)) <<
+         word_shift (dimindex (:'a)) = n2w (d * (L DIV 2)) :'a word` by
+    (simp [n2w_lsr_DIV,WORD_MUL_LSL,word_mul_n2w,EXP_ADD]
+     \\ `L * d DIV (2 * d) = L DIV 2` by
+       (`2 * d = d * 2` by simp [] \\ pop_assum SUBST1_TAC
+        \\ simp [GSYM DIV_DIV_DIV_MULT,MULT_DIV])
+     \\ simp [])
+  \\ `n2w (d * L) + n2w (d * L) = n2w (d * (2 * L)) :'a word` by
+    simp [word_add_n2w]
+  \\ asm_rewrite_tac []
+  \\ `d * (L DIV 2) <= d * L /\ d * L DIV 8 <= d * L /\ d * a DIV 4 <= d * a` by
+    (simp [DIV_LESS_EQ] \\ simp [DIV_LE_X])
+  \\ `d * a <= d * L DIV 8 ==> a <= L DIV 2` by
+    (strip_tac \\ irule le_div8_imp \\ qexists_tac `d` \\ simp [])
+  \\ `L DIV 2 <= L` by simp [DIV_LESS_EQ]
+  \\ `d * L DIV 8 < dimword (:'a) /\ d * a DIV 4 < dimword (:'a) /\
+      d * L - d * a < dimword (:'a)` by simp []
+  \\ `(!x y. d * x < y * d <=> x < y) /\
+      (!x y. x * d < 2 * (y * d) <=> x < 2 * y)` by
+    (conj_tac \\ rpt gen_tac
+     >- (CONV_TAC (LAND_CONV (LAND_CONV (REWR_CONV MULT_COMM)))
+         \\ simp [LT_MULT_RCANCEL])
+     \\ CONV_TAC (LAND_CONV (RAND_CONV (REWR_CONV MULT_ASSOC)))
+     \\ simp [LT_MULT_RCANCEL])
+  \\ `d = 4 \/ d = 8` by fs [good_dimindex_def,Abbr`d`]
+  \\ qpat_x_assum `Abbrev _` kall_tac
+  \\ qpat_x_assum `2 ** _ = _` kall_tac
+  \\ rpt IF_CASES_TAC \\ irule_at (Pos hd) EQ_REFL
+  \\ rfs [word_lo_n2w,word_ls_n2w]
+  \\ gvs [] \\ decide_tac
+QED
+
 Theorem grow_assemble_mem:
   word_ml_inv (H ++ heap_expand sp,be,heap_length H,sp,0,gens) L ts c refs vars /\
   L = sp + heap_length H /\ c.gc_kind = Simple /\ good_dimindex (:'a) /\
@@ -522,46 +621,44 @@ Theorem grow_assemble_mem:
        (word_heap curr1 H c * frame1) (fun2set (m1,dm1))) /\
   (!i. i < heap_length H ==> m (curr + bytes_in_word * n2w i) = EL i xs) /\
   heap_copy (heap_length H) curr a1
-    (malloc_fill (malloc_span a1 (2 * (D * L))) c1 m)
-    (malloc_span curr (D * L) UNION malloc_span a1 (2 * (D * L))) = SOME m2 /\
-  malloc_ok arena (malloc_span curr (D * L)) a1 (2 * (D * L)) /\
-  malloc_ok arena (malloc_span a1 (2 * (D * L))) a2 (2 * (D * L)) /\
-  D = dimindex (:'a) DIV 8 /\
-  2 * L <= dimword (:'a) DIV 2 ** shift_length c /\
-  D * (2 * L + 3) + 1 < dimword (:'a) /\
+    (malloc_fill (malloc_span a1 (D * N)) c1 m)
+    (malloc_span curr (D * L) UNION malloc_span a1 (D * N)) = SOME m2 /\
+  malloc_ok arena (malloc_span curr (D * L)) a1 (D * N) /\
+  malloc_ok arena (malloc_span a1 (D * N)) a2 (D * N) /\
+  D = dimindex (:'a) DIV 8 /\ heap_length H <= N /\
+  N <= dimword (:'a) DIV 2 ** shift_length c /\
+  D * (N + 3) + 1 < dimword (:'a) /\
   FLOOKUP st Globals = SOME (Word w) /\ Globals IN FDOM st /\
   gen_starts_in_store c gens (FLOOKUP st GenStart) /\
   shift (dimindex (:'a)) <= shift_length c /\ c.len_size <> 0 /\
   arch_width_bits c.arch_width = dimindex (:'a) /\
-  c.len_size + 9 < dimindex (:'a) /\ shift_length c < dimindex (:'a) /\
-  sp0 <= sp ==>
-  memory_rel c be ts refs sp0
-    (st |++ [(OtherHeap,Word a2); (CurrHeap,Word a1);
+  c.len_size + 9 < dimindex (:'a) /\ shift_length c < dimindex (:'a) ==>
+  memory_rel c be ts refs 0
+    (st |+ (HeapLength,Word (bytes_in_word * n2w N)) |++
+            [(OtherHeap,Word a2); (CurrHeap,Word a1);
              (NextFree,Word (a1 + bytes_in_word * n2w (heap_length H)));
              (GlobReal,Word (a1 + w >>> shift_length c << shift (dimindex (:'a))));
-             (HeapLength,Word (bytes_in_word * n2w (2 * L)));
-             (EndOfHeap,Word (a1 + bytes_in_word * n2w (2 * L)));
-             (TriggerGC,Word (a1 + bytes_in_word * n2w (2 * L)));
+             (EndOfHeap,Word (a1 + bytes_in_word * n2w N));
+             (TriggerGC,Word (a1 + bytes_in_word * n2w N));
              (Temp 0w,Word 0w)])
-    (malloc_fill (malloc_span a2 (2 * (D * L))) c2 m2)
-    (malloc_span a1 (2 * (D * L)) UNION malloc_span (a2:'a word) (2 * (D * L))) vars
+    (malloc_fill (malloc_span a2 (D * N)) c2 m2)
+    (malloc_span a1 (D * N) UNION malloc_span (a2:'a word) (D * N)) vars
 Proof
   strip_tac
   \\ qpat_x_assum `D = _` SUBST_ALL_TAC
   \\ qpat_x_assum `L = _` SUBST_ALL_TAC
   \\ simp [memory_rel_def,heap_in_memory_store_def]
-  \\ qexistsl_tac [`H ++ heap_expand (2 * sp + heap_length H)`,
-                   `2 * (sp + heap_length H)`,`heap_length H`,
-                   `2 * sp + heap_length H`,`0`,`gens`]
+  \\ qexistsl_tac [`H ++ heap_expand (N - heap_length H)`,
+                   `N`,`heap_length H`,
+                   `N - heap_length H`,`0`,`gens`]
   \\ simp [FUPDATE_LIST_THM,FLOOKUP_UPDATE,heap_length_APPEND,
            heap_length_heap_expand]
-  \\ PURE_REWRITE_TAC [GSYM CONJ_ASSOC]
-  \\ ntac 2 (conj_tac >- fs [malloc_ok_def])
-  \\ ntac 2 (conj_tac >- simp [LEFT_ADD_DISTRIB])
-  \\ rpt conj_tac
-  >- simp [glob_real_inv_def]
+  \\ conj_tac
   >- (
-    `0 < dimindex (:'a) DIV 8` by fs [good_dimindex_def]
+    ntac 2 (conj_tac >- fs [malloc_ok_def])
+    \\ rpt conj_tac
+    >- simp [glob_real_inv_def]
+    \\ `0 < dimindex (:'a) DIV 8` by fs [good_dimindex_def]
     \\ `!a i k. i < k ==> (a:'a word) + bytes_in_word * n2w i IN
            malloc_span a (k * (dimindex (:'a) DIV 8))` by
       (rw [malloc_span_def] \\ qexists_tac `i` \\ simp [])
@@ -569,78 +666,87 @@ Proof
          (strip_assume_tac o REWRITE_RULE [malloc_ok_def])
     \\ qpat_x_assum `malloc_ok _ (malloc_span a1 _) a2 _`
          (strip_assume_tac o REWRITE_RULE [malloc_ok_def])
+    \\ `heap_length H * (dimindex (:'a) DIV 8) <= N * (dimindex (:'a) DIV 8)` by
+      simp []
+    \\ `N * (dimindex (:'a) DIV 8) < dimword (:'a)` by
+      (qpat_x_assum `_ * (N + 3) + 1 < _` mp_tac \\ simp [LEFT_ADD_DISTRIB])
+    \\ `heap_length H * (dimindex (:'a) DIV 8) < dimword (:'a)` by decide_tac
     \\ drule heap_copy_thm \\ impl_tac
     >- (
       simp [] \\ rpt strip_tac
       \\ `curr + bytes_in_word * n2w i IN
           malloc_span curr (dimindex (:'a) DIV 8 * (sp + heap_length H))` by
         (once_rewrite_tac [MULT_COMM] \\ first_x_assum irule \\ simp [])
-      \\ `2 * (dimindex (:'a) DIV 8 * (sp + heap_length H)) =
-          (2 * (sp + heap_length H)) * (dimindex (:'a) DIV 8)` by simp []
       \\ `a1 + bytes_in_word * n2w j IN
-          malloc_span a1 (2 * (dimindex (:'a) DIV 8 * (sp + heap_length H)))` by
-        (pop_assum (fn th => REWRITE_TAC [th]) \\ first_x_assum irule \\ simp [])
+          malloc_span a1 (dimindex (:'a) DIV 8 * N)` by
+        (once_rewrite_tac [MULT_COMM] \\ first_x_assum irule \\ simp [])
       \\ fs [IN_DISJOINT] \\ metis_tac [])
     \\ strip_tac
-    \\ mp_tac (Q.INST [`k` |-> `2 * sp + heap_length H`,
-                       `n2` |-> `2 * (sp + heap_length H)`,
+    \\ mp_tac (Q.INST [`k` |-> `N - heap_length H`,
+                       `n2` |-> `N`,
                        `m` |-> `malloc_fill (malloc_span a2
-                          (2 * ((sp + heap_length H) * (dimindex (:'a) DIV 8)))) c2 m2`]
+                          (N * (dimindex (:'a) DIV 8))) c2 m2`]
                       new_heap_star)
-    \\ `(heap_length H + (2 * sp + heap_length H)) * (dimindex (:'a) DIV 8) =
-        2 * ((sp + heap_length H) * (dimindex (:'a) DIV 8))` by simp []
-    \\ `2 * (sp + heap_length H) * (dimindex (:'a) DIV 8) =
-        2 * ((sp + heap_length H) * (dimindex (:'a) DIV 8))` by simp []
-    \\ ntac 2 (pop_assum (fn th => REWRITE_TAC [th]))
+    \\ `heap_length H + (N - heap_length H) = N` by simp []
+    \\ pop_assum (fn th => REWRITE_TAC [th])
+    \\ `N * (dimindex (:'a) DIV 8) = dimindex (:'a) DIV 8 * N` by simp []
+    \\ pop_assum (fn th => REWRITE_TAC [th])
     \\ impl_tac
     >- (
-      `2 * ((sp + heap_length H) * (dimindex (:'a) DIV 8)) =
-       2 * (dimindex (:'a) DIV 8 * (sp + heap_length H))` by simp []
-      \\ pop_assum (fn th => REWRITE_TAC [th])
-      \\ asm_rewrite_tac [] \\ rpt conj_tac
+      asm_rewrite_tac [] \\ rpt conj_tac
       >- (
-        qpat_x_assum `_ * (2 * _ + 3) + 1 < _` mp_tac
+        qpat_x_assum `_ * (N + 3) + 1 < _` mp_tac
         \\ simp [LEFT_ADD_DISTRIB])
       >- (
-        qpat_x_assum `_ * (2 * _ + 3) + 1 < _` mp_tac
+        qpat_x_assum `_ * (N + 3) + 1 < _` mp_tac
         \\ simp [LEFT_ADD_DISTRIB])
       >- (
         rpt strip_tac
+        \\ `DISJOINT (malloc_span a2 (N * (dimindex (:'a) DIV 8)))
+                     (malloc_span a1 (N * (dimindex (:'a) DIV 8))) /\
+            DISJOINT (malloc_span a1 (N * (dimindex (:'a) DIV 8)))
+                     (malloc_span curr ((sp + heap_length H) * (dimindex (:'a) DIV 8)))` by
+          (`N * (dimindex (:'a) DIV 8) = dimindex (:'a) DIV 8 * N /\
+            (sp + heap_length H) * (dimindex (:'a) DIV 8) =
+            dimindex (:'a) DIV 8 * (sp + heap_length H)` by simp []
+           \\ pop_assum (fn th => REWRITE_TAC [th] \\ assume_tac th)
+           \\ pop_assum kall_tac \\ asm_rewrite_tac [])
         \\ `curr + bytes_in_word * n2w i IN
-            malloc_span curr (dimindex (:'a) DIV 8 * (sp + heap_length H))` by
-          (once_rewrite_tac [MULT_COMM] \\ first_x_assum irule \\ simp [])
-        \\ `2 * (dimindex (:'a) DIV 8 * (sp + heap_length H)) =
-            (2 * (sp + heap_length H)) * (dimindex (:'a) DIV 8)` by simp []
+            malloc_span curr ((sp + heap_length H) * (dimindex (:'a) DIV 8))` by
+          (first_x_assum irule \\ simp [])
         \\ `a1 + bytes_in_word * n2w i IN
-            malloc_span a1 (2 * (dimindex (:'a) DIV 8 * (sp + heap_length H)))` by
-          (pop_assum (fn th => REWRITE_TAC [th]) \\ first_x_assum irule \\ simp [])
+            malloc_span a1 (N * (dimindex (:'a) DIV 8))` by
+          (first_x_assum irule \\ simp [])
         \\ `~(a1 + bytes_in_word * n2w i IN
-             malloc_span a2 (2 * (dimindex (:'a) DIV 8 * (sp + heap_length H))))` by
+             malloc_span a2 (N * (dimindex (:'a) DIV 8)))` by
           metis_tac [IN_DISJOINT]
         \\ `~(curr + bytes_in_word * n2w i IN
-             malloc_span a1 (2 * (dimindex (:'a) DIV 8 * (sp + heap_length H))))` by
+             malloc_span a1 (N * (dimindex (:'a) DIV 8)))` by
           metis_tac [IN_DISJOINT]
-        \\ res_tac \\ fs [malloc_fill_def])
+        \\ qpat_x_assum `!i. i < heap_length H ==> m2 _ = _` (qspec_then `i` mp_tac)
+        \\ qpat_x_assum `!i. i < heap_length H ==> m _ = _` (qspec_then `i` mp_tac)
+        \\ simp [malloc_fill_def])
       \\ metis_tac [DISJOINT_SYM])
     \\ simp [])
   \\ fs [word_ml_inv_def] \\ qexists_tac `hs` \\ simp []
-  \\ drule (Q.INST [`n` |-> `sp + heap_length H`] abs_ml_inv_heap_grow)
-  \\ simp [LEFT_ADD_DISTRIB]
+  \\ drule (Q.INST [`sp2` |-> `N - heap_length H`] abs_ml_inv_heap_grow)
+  \\ disch_then (qspec_then `N` mp_tac) \\ simp []
 QED
+
 
 Theorem memory_rel_grow_heap:
   memory_rel c be ts refs sp st m dm vars /\ c.gc_kind = Simple /\
-  good_dimindex (:'a) /\ heap_halves_ok st dm arena mst /\
+  good_dimindex (:'a) /\ heap_halves_ok lim st dm arena mst /\
   lim <= heap_grow_limit (dimindex (:'a)) c /\
   FLOOKUP st AllocSize = SOME (Word asz) ==>
   ?r m1 dm1 st1 mst1 orc1.
-    grow_heap lim arena (m,dm,st,mst,orc) = SOME (r,m1,dm1,st1,mst1,orc1) /\
+    grow_heap arena (m,dm,st,mst,orc) = SOME (r,m1,dm1,st1,mst1,orc1) /\
     (r = SOME F ==> m1 = m /\ dm1 = dm /\ st1 = st /\ mst1 = mst /\ orc1 = orc) /\
     (r = SOME T ==>
-     memory_rel c be ts refs sp st1 m1 (dm1:'a word set) vars /\
-     heap_halves_ok st1 dm1 arena mst1)
+     memory_rel c be ts refs 0 st1 m1 (dm1:'a word set) vars /\
+     heap_halves_ok lim st1 dm1 arena mst1)
 Proof
-  simp [heap_halves_ok_def] \\ strip_tac
+  simp [heap_halves_ok_def,heap_lims_ok_def] \\ strip_tac
   \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ _` (strip_assume_tac o
        SIMP_RULE (srw_ss()) [memory_rel_def,heap_in_memory_store_def])
   \\ fs []
@@ -671,31 +777,40 @@ Proof
       (sp' + heap_length H) * (dimindex (:'a) DIV 8)` by
     (simp [bytes_in_word_def,word_mul_n2w] \\ fs [])
   \\ fs []
-  \\ `(some n. (other,n) IN mst) =
-      SOME ((sp' + heap_length H) * (dimindex (:'a) DIV 8))` by
-    (irule malloc_inv_some_eq \\ metis_tac [])
+  \\ qabbrev_tac `L = sp' + heap_length H`
+  (* the new length *)
+  \\ `lim < dimword (:'a)` by
+    (drule heap_grow_limit_LT \\ disch_then (qspec_then `c` mp_tac) \\ simp [])
+  \\ `mx * (dimindex (:'a) DIV 8) <= heap_grow_limit (dimindex (:'a)) c` by
+    decide_tac
+  \\ drule_all heap_grow_limit_IMP \\ strip_tac
+  \\ `?N. heap_new_len (bytes_in_word * n2w L : 'a word)
+          (bytes_in_word * n2w (heap_length H)) asz
+          (bytes_in_word * n2w mn) (bytes_in_word * n2w mx) =
+        bytes_in_word * n2w N /\ heap_length H <= N /\ N <= mx` by
+    (irule heap_new_len_thm \\ simp [Abbr`L`])
   \\ fs [glob_real_inv_def]
+  \\ `(some n. (other,n) IN mst) = SOME (L * (dimindex (:'a) DIV 8))` by
+    (irule malloc_inv_some_eq \\ metis_tac [])
   \\ simp [grow_heap_def]
-  \\ IF_CASES_TAC \\ simp []
+  \\ `N * (dimindex (:'a) DIV 8) < dimword (:'a)` by
+    (irule LESS_EQ_LESS_TRANS \\ qexists_tac `mx * (dimindex (:'a) DIV 8)`
+     \\ simp [])
+  \\ `w2n (bytes_in_word * n2w N : 'a word) = N * (dimindex (:'a) DIV 8)` by
+    (simp [bytes_in_word_def,word_mul_n2w] \\ fs [])
+  \\ IF_CASES_TAC >- simp []
+  \\ `N <> L` by (strip_tac \\ fs [])
   \\ Cases_on `orc 0` \\ simp []
   \\ IF_CASES_TAC \\ simp []
   \\ rename1 `orc 0 = (a1,c1)`
-  \\ `lim < dimword (:'a)` by
-    (drule heap_grow_limit_LT \\ disch_then (qspec_then `c` mp_tac) \\ simp [])
-  \\ `(sp' + heap_length H) * (dimindex (:'a) DIV 8) <=
-      heap_grow_limit (dimindex (:'a)) c` by
-    (fs [WORD_NOT_LOWER,WORD_LS] \\ rfs [])
-  \\ drule_all heap_grow_limit_IMP \\ strip_tac
-  \\ `w2n (2w * (bytes_in_word * n2w (sp' + heap_length H)) :'a word) =
-      2 * (sp' + heap_length H) * (dimindex (:'a) DIV 8)` by
-    (simp [bytes_in_word_def,word_mul_n2w] \\ fs [])
-  \\ fs []
-  \\ `(malloc_span curr ((sp' + heap_length H) * (dimindex (:'a) DIV 8)) UNION
-       malloc_span other ((sp' + heap_length H) * (dimindex (:'a) DIV 8))) DIFF
-      malloc_span other ((sp' + heap_length H) * (dimindex (:'a) DIV 8)) =
-      malloc_span curr ((sp' + heap_length H) * (dimindex (:'a) DIV 8))` by
+  \\ `(malloc_span curr (L * (dimindex (:'a) DIV 8)) UNION
+       malloc_span other (L * (dimindex (:'a) DIV 8))) DIFF
+      malloc_span other (L * (dimindex (:'a) DIV 8)) =
+      malloc_span curr (L * (dimindex (:'a) DIV 8))` by
     (fs [EXTENSION,IN_DISJOINT] \\ metis_tac [])
-  \\ `heap_length H * (dimindex (:'a) DIV 8) < dimword (:'a)` by fs [RIGHT_ADD_DISTRIB]
+  \\ `heap_length H * (dimindex (:'a) DIV 8) < dimword (:'a)` by
+    (irule LESS_EQ_LESS_TRANS \\ qexists_tac `L * (dimindex (:'a) DIV 8)`
+     \\ simp [Abbr`L`])
   \\ sg `w2n ((bytes_in_word * n2w (heap_length H) :'a word) >>> shift (dimindex (:'a))) =
       heap_length H`
   >- (
@@ -705,77 +820,68 @@ Proof
     \\ simp [bytes_in_word_def,word_mul_n2w,w2n_lsr]
     \\ rw [good_dimindex_def] \\ fs [backend_commonTheory.word_shift_def,MULT_DIV])
   \\ fs []
-  \\ qabbrev_tac `L = sp' + heap_length H`
   \\ qabbrev_tac `D = dimindex (:'a) DIV 8`
   \\ fs []
-  \\ `0 < L` by (fs [malloc_ok_def] \\ CCONTR_TAC \\ fs [])
+  \\ `0 < L` by (CCONTR_TAC \\ fs [] \\ res_tac \\ fs [])
   \\ `curr IN malloc_span curr (D * L) /\ other IN malloc_span other (D * L)` by
     (rw [malloc_span_def] \\ qexists_tac `0` \\ simp [])
   \\ `curr <> other` by metis_tac [IN_DISJOINT]
   \\ `malloc_inv arena (malloc_span curr (D * L)) (mst DELETE (other,D * L))` by
     (drule_all malloc_inv_free \\ simp [])
-  \\ `malloc_inv arena (malloc_span curr (D * L) UNION malloc_span a1 (2 * (D * L)))
-        ((a1,2 * (D * L)) INSERT (mst DELETE (other,D * L)))` by
+  \\ `malloc_inv arena (malloc_span curr (D * L) UNION malloc_span a1 (D * N))
+        ((a1,D * N) INSERT (mst DELETE (other,D * L)))` by
     (drule_all malloc_inv_malloc \\ simp [])
-  \\ `(some n. (curr,n) IN (a1,2 * (D * L)) INSERT (mst DELETE (other,D * L))) =
+  \\ `(some n. (curr,n) IN (a1,D * N) INSERT (mst DELETE (other,D * L))) =
       SOME (D * L)` by
     (irule malloc_inv_some_eq \\ simp []
      \\ conj_tac >- (rw [] \\ fs [malloc_ok_def] \\ res_tac)
      \\ metis_tac [])
-  \\ `(some n. curr = a1 /\ n = 2 * (D * L) \/ (curr,n) IN mst) = SOME (D * L)` by
+  \\ `(some n. curr = a1 /\ n = D * N \/ (curr,n) IN mst /\
+        (curr = other ==> n <> D * L)) = SOME (D * L)` by
     (qpat_x_assum `(some n. (curr,n) IN _) = _` mp_tac
      \\ qpat_x_assum `curr <> other` mp_tac \\ simp [])
   \\ pop_assum (simp o single)
   \\ `?m2. heap_copy (heap_length H) curr a1
-             (malloc_fill (malloc_span a1 (2 * (D * L))) c1 m)
-             (malloc_span curr (D * L) UNION malloc_span a1 (2 * (D * L))) =
+             (malloc_fill (malloc_span a1 (D * N)) c1 m)
+             (malloc_span curr (D * L) UNION malloc_span a1 (D * N)) =
            SOME m2` by
     (irule heap_copy_IS_SOME \\ rpt strip_tac \\ simp [malloc_span_def]
-     \\ `i < L` by simp [Abbr `L`]
+     \\ `i < L /\ i < N` by simp [Abbr `L`]
      >- (disj1_tac \\ qexists_tac `i` \\ simp [])
      \\ disj2_tac \\ qexists_tac `i`
-     \\ `D * i < D * L` by simp [] \\ simp [])
+     \\ `D * i < D * N` by simp [] \\ simp [])
   \\ simp []
   \\ Cases_on `shift_seq 1 orc 0` \\ simp []
   \\ qmatch_asmsub_rename_tac `shift_seq 1 orc 0 = (a2,c2)`
   \\ IF_CASES_TAC \\ simp_tac std_ss [optionTheory.SOME_11,pairTheory.PAIR_EQ]
-  \\ qabbrev_tac `L = heap_length (H ++ heap_expand sp')`
-  \\ `L = sp' + heap_length H` by
-    (qpat_x_assum `Abbrev (L = _)` mp_tac \\ rpt (pop_assum kall_tac)
-     \\ simp [markerTheory.Abbrev_def,heap_length_APPEND,heap_length_heap_expand])
   \\ qpat_x_assum `~ ~ malloc_ok _ _ a2 _` (assume_tac o REWRITE_RULE [])
-  \\ `malloc_span curr (D * L) UNION malloc_span a1 (2 * (D * L)) DIFF
-      malloc_span curr (D * L) = malloc_span a1 (2 * (D * L))` by
+  \\ `malloc_span curr (D * L) UNION malloc_span a1 (D * N) DIFF
+      malloc_span curr (D * L) = malloc_span a1 (D * N)` by
     (qpat_x_assum `malloc_ok _ (malloc_span curr _) a1 _` mp_tac
      \\ rpt (pop_assum kall_tac)
      \\ rw [malloc_ok_def,EXTENSION,IN_DISJOINT] \\ metis_tac [])
   \\ pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) \\ REWRITE_TAC [th])
   \\ conj_tac
   >- (
-    REWRITE_TAC [bytes_in_word_mul_2]
+    `D * (N + 3) + 1 < dimword (:'a)` by
+      (irule LESS_EQ_LESS_TRANS \\ qexists_tac `D * (2 * mx + 3) + 1`
+       \\ simp [])
+    \\ `N <= dimword (:'a) DIV 2 ** shift_length c` by decide_tac
     \\ irule grow_assemble_mem
-    \\ ntac 8 (conj_tac >- first_assum ACCEPT_TAC)
-    \\ conj_tac
-    >- qpat_x_assum `Abbrev (D = _)`
-         (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def])
-    \\ ntac 3 (conj_tac >- first_assum ACCEPT_TAC)
-    \\ conj_tac
-    >- (
-      qexistsl_tac [`arena`,`c1`,`curr`,`m`,`xs`]
-      \\ rpt conj_tac \\ first_assum ACCEPT_TAC)
-    \\ qexistsl_tac [`gens`,`sp'`] \\ rpt conj_tac \\ first_assum ACCEPT_TAC)
-  \\ qexistsl_tac [`a1`,`a2`,`2w * (bytes_in_word * n2w L)`]
+    \\ fs [markerTheory.Abbrev_def]
+    \\ qexistsl_tac [`arena`,`c1`,`curr`,`gens`,`m`,`sp'`,`xs`] \\ fs []
+    \\ rfs [] \\ metis_tac [MULT_COMM])
+  \\ qexistsl_tac [`a1`,`a2`,`bytes_in_word * n2w N`]
   \\ REWRITE_TAC [FUPDATE_LIST_THM,FLOOKUP_UPDATE]
-  \\ qpat_x_assum `w2n (2w * _) = _` (fn th => REWRITE_TAC [th])
-  \\ `0 < D * L` by (irule LESS_MULT2 \\ conj_tac \\ first_assum ACCEPT_TAC)
-  \\ `2 * (D * L) <> D * L` by
-    (qpat_x_assum `0 < D * L` mp_tac \\ rpt (pop_assum kall_tac) \\ decide_tac)
-  \\ `malloc_span curr (D * L) UNION malloc_span a1 (2 * (D * L)) DIFF
-      malloc_span curr (D * L) = malloc_span a1 (2 * (D * L))` by
+  \\ simp []
+  \\ `0 < D * L` by (irule LESS_MULT2 \\ fs [Abbr`D`,good_dimindex_def])
+  \\ `D * N <> D * L` by (fs [Abbr`D`,good_dimindex_def])
+  \\ `malloc_span curr (D * L) UNION malloc_span a1 (D * N) DIFF
+      malloc_span curr (D * L) = malloc_span a1 (D * N)` by
     (qpat_x_assum `malloc_ok _ (malloc_span curr _) a1 _` mp_tac
      \\ rpt (pop_assum kall_tac)
      \\ rw [malloc_ok_def,EXTENSION,IN_DISJOINT] \\ metis_tac [])
-  \\ `(curr,D * L) IN (a1,2 * (D * L)) INSERT mst DELETE (other,D * L)` by
+  \\ `(curr,D * L) IN (a1,D * N) INSERT mst DELETE (other,D * L)` by
     (qpat_x_assum `(curr,D * L) IN mst` mp_tac
      \\ qpat_x_assum `curr <> other` mp_tac \\ rpt (pop_assum kall_tac)
      \\ simp_tac (srw_ss()) [])
@@ -785,10 +891,9 @@ Proof
   \\ qpat_x_assum `_ DIFF _ = malloc_span a1 _` (fn th => REWRITE_TAC [th])
   \\ strip_tac
   \\ drule_all malloc_inv_malloc \\ strip_tac
-  \\ qpat_x_assum `malloc_inv _ (malloc_span a1 _ UNION malloc_span a2 _) _` mp_tac
-  \\ qpat_x_assum `!p n. (p,n) IN mst ==> 0 < n` mp_tac
-  \\ qpat_x_assum `2 * (D * L) <> D * L` mp_tac
-  \\ qpat_x_assum `0 < D * L` mp_tac
-  \\ rpt (pop_assum kall_tac)
-  \\ simp_tac (srw_ss()) [] \\ rw [] \\ fs [] \\ res_tac
+  \\ simp []
+  \\ conj_tac
+  >- (rw [] \\ gvs [malloc_ok_def] \\ res_tac)
+  \\ qexistsl_tac [`mn`,`mx`] \\ simp []
 QED
+

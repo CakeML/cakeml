@@ -3353,6 +3353,26 @@ Proof
   gs[Abbr ‘x’]
 QED
 
+Theorem word_list_IN_dom:
+  good_dimindex (:'a) ∧
+  w2n a + LENGTH xs * w2n (bytes_in_word :'a word) < dimword (:'a) ∧
+  (r1 * word_list a xs * r2) (fun2set (m, dm)) ∧
+  i < LENGTH xs ⇒ (a + n2w i * bytes_in_word:'a word) ∈ dm
+Proof
+  rpt strip_tac>>
+  fs [Once set_sepTheory.STAR_def,set_sepTheory.SPLIT_EQ,memory_def,word_list_def]>>
+  fs [Once set_sepTheory.STAR_def,set_sepTheory.SPLIT_EQ,memory_def,word_list_def]>>
+  full_simp_tac(srw_ss())[set_sepTheory.fun2set_def,SUBSET_DEF,PULL_EXISTS]>>
+  gs[word_list_seteq]>>
+  qabbrev_tac ‘x = (a + bytes_in_word* n2w i, EL i xs)’>>
+  ‘x ∈ u DIFF u'’
+    by (
+    qpat_assum ‘_ = _’ $ (fn h => REWRITE_TAC[h])>>
+    gs[MEM_GENLIST,Abbr ‘x’]>>metis_tac[])>>
+  last_x_assum $ qspec_then ‘x’ assume_tac>>
+  gs[Abbr ‘x’]
+QED
+
 (* move? *)
 Theorem word_list_in_memory:
   (r1 * word_list a xs * r2) (fun2set (m, dm)) ∧
@@ -3410,7 +3430,14 @@ Theorem init_code_gen_thm:
          s.mdomain = t.mdomain ∧
          s.sh_mdomain = t.sh_mdomain ∧
          (let t0 = init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t in
-            fun2set (s.memory, t0.mdomain) = fun2set (t.memory, t0.mdomain))
+            fun2set (s.memory, t0.mdomain) = fun2set (t.memory, t0.mdomain)) ∧
+         (* the last free stack slots keep their initial contents *)
+         (∀w4. FLOOKUP s.regs 4 = SOME (Word w4) ⇒
+            let t0 = init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t in
+              3 ≤ LENGTH t0.stack ∧
+              EL (LENGTH t0.stack - 2) t0.stack = s.memory (w4 - 2w * bytes_in_word) ∧
+              EL (LENGTH t0.stack - 3) t0.stack = s.memory (w4 - 3w * bytes_in_word) ∧
+              w4 - 2w * bytes_in_word ∈ s.mdomain ∧ w4 - 3w * bytes_in_word ∈ s.mdomain)
 Proof
   simp_tac std_ss [init_code_pre_def] \\ strip_tac
   \\ `k <> 3 /\ k <> 4 /\ k <> 5` by decide_tac
@@ -4012,7 +4039,60 @@ Resume init_code_gen_thm[Memory]:
         by (irule LESS_TRANS>>
             qexists_tac ‘d * h2 + d * LENGTH heap’>>gs[])>>
       simp[])>>
-  gs[]
+  gs[]>>
+  `2 ≤ LENGTH rest1` by (
+    qpat_x_assum `max_stack_alloc ≤ b + _` mp_tac>>
+    qpat_x_assum `50 = _` (assume_tac o GSYM)>>
+    simp[Abbr`b`, max_stack_alloc_def])>>
+  simp[Abbr`b`, EL_APPEND1]>>
+  qpat_x_assum `(r1 * word_list _ heap * r2) (fun2set (_,dm))` mp_tac>>
+  simp[Abbr`r2`]>> strip_tac>>
+  `(word_list (n2w (d * h2)) heap * r1 *
+    word_list (bitmap_ptr + n2w (d * LENGTH bitmaps)) xs *
+    word_list a (rest1 ++ [Word 0w]) * emp)
+     (fun2set (m⦇a + n2w (d * LENGTH rest1) ↦ Word 0w⦈,dm))` by
+    fs[AC STAR_ASSOC STAR_COMM, SEP_CLAUSES]>>
+  drule word_list_EL_in_memory>> strip_tac>>
+  `bytes_in_word = n2w d : 'a word` by
+    (qpat_x_assum `w2n _ = d` (assume_tac o GSYM)>> simp[])>>
+  sg `∀i. i < LENGTH rest1 + 1 ⇒
+       m⦇a + n2w (d * LENGTH rest1) ↦ Word 0w⦈ (a + n2w i * bytes_in_word) =
+       EL i (rest1 ++ [Word 0w]) ∧
+       a + n2w i * bytes_in_word ∈ dm`
+  >- (
+    rpt gen_tac>> strip_tac>>
+    `w2n a + d * (LENGTH rest1 + 1) < dimword (:'a)` by (
+      qpat_x_assum `d + _ < dimword _` mp_tac>>
+      qpat_x_assum `Abbrev (a = _)`
+        (fn th => simp[REWRITE_RULE [markerTheory.Abbrev_def] th, word_add_n2w])>>
+      strip_tac>>
+      `d * h2 + d * LENGTH bitst + d * LENGTH heap < dimword (:'a)` by decide_tac>>
+      simp[])>>
+    conj_tac
+    >- (irule word_list_EL_in_memory>> simp[]>> metis_tac[])>>
+    irule (INST_TYPE [beta |-> ``:'a word_loc``] word_list_IN_dom)>> simp[]>>
+    qexistsl_tac [`m⦇a + n2w (d * LENGTH rest1) ↦ Word 0w⦈`,
+      `word_list (n2w (d * h2)) heap * r1 *
+       word_list (bitmap_ptr + n2w (d * LENGTH bitmaps)) xs`,
+      `emp`,`rest1 ++ [Word 0w]`]>>
+    simp[])>>
+  `∃r. LENGTH rest1 = r + 2` by (qexists_tac `LENGTH rest1 - 2`>> simp[])>>
+  first_assum (qspec_then `r + 1` mp_tac)>>
+  first_x_assum (qspec_then `r` mp_tac)>>
+  simp[EL_APPEND1]>>
+  qpat_x_assum `d + _ < dimword _` mp_tac>>
+  qpat_x_assum `Abbrev (a = _)`
+    (fn th => simp[REWRITE_RULE [markerTheory.Abbrev_def] th, word_add_n2w,
+                   word_mul_n2w, APPLY_UPDATE_THM])>>
+  `-1w * n2w d + n2w (d * h2) + n2w (d * LENGTH bitst) + n2w (d * LENGTH heap) +
+   n2w (d * (r + 2)) =
+   n2w (d * h2 + (d * LENGTH bitst + (d * LENGTH heap + d * (r + 1)))) :'a word ∧
+   -2w * n2w d + n2w (d * h2) + n2w (d * LENGTH bitst) + n2w (d * LENGTH heap) +
+   n2w (d * (r + 2)) =
+   n2w (d * h2 + (d * r + (d * LENGTH bitst + d * LENGTH heap))) :'a word` by
+    (simp[LEFT_ADD_DISTRIB, GSYM word_add_n2w, GSYM word_mul_n2w]>>
+     simp[WORD_LEFT_ADD_DISTRIB])>>
+  simp[Abbr`dm`]
 QED
 
 Finalise init_code_gen_thm;
@@ -4052,7 +4132,8 @@ Proof
   \\ drule_then (qspecl_then [`off`,`max_heap`,`jump`,`gen_gc`,`coracle`,`code`]
                   mp_tac) init_code_gen_thm
   \\ impl_tac >- (rw [] \\ gvs [] \\ metis_tac [])
-  \\ simp []
+  \\ Cases_on `evaluate (init_code aw gen_gc max_heap k,s)`
+  \\ Cases_on `q` \\ simp [] \\ strip_tac \\ fs [] \\ metis_tac []
 QED
 
 Definition make_init_opt_def:
@@ -4458,9 +4539,118 @@ Proof
   \\ simp [LT_MULT_RCANCEL,WORD_MULT_COMM]
 QED
 
+(* the limits read at boot are clamped and word aligned *)
+Theorem shift_align_n2w[local]:
+  good_dimindex (:'a) ==>
+  ((w:'a word) >>> word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)) =
+  n2w (w2n w DIV (dimindex (:'a) DIV 8)) * bytes_in_word
+Proof
+  rw [good_dimindex_def] \\ gvs [word_shift_def,bytes_in_word_def]
+  \\ simp [GSYM alignmentTheory.align_shift,alignmentTheory.align_w2n,word_mul_n2w]
+QED
+
+Theorem malloc_lims_align[local]:
+  good_dimindex (:'a) /\ dimindex (:'a) DIV 8 <= w2n (mn:'a word) /\
+  w2n mn <= w2n (mx:'a word) /\ w2n mx <= lim ==>
+  ?mnw mxw.
+    (mn >>> word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)) =
+      n2w mnw * bytes_in_word /\
+    (mx >>> word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)) =
+      n2w mxw * bytes_in_word /\
+    0 < mnw /\ mnw <= mxw /\ mxw * (dimindex (:'a) DIV 8) <= lim
+Proof
+  strip_tac \\ simp [shift_align_n2w]
+  \\ qabbrev_tac `d = dimindex (:'a) DIV 8`
+  \\ `0 < d` by fs [Abbr`d`,good_dimindex_def]
+  \\ qexistsl_tac [`w2n mn DIV d`,`w2n mx DIV d`] \\ simp []
+  \\ rpt conj_tac
+  >- (simp [X_LT_DIV])
+  >- (irule DIV_LE_MONOTONE \\ simp [])
+  \\ irule LESS_EQ_TRANS \\ qexists_tac `w2n mx` \\ simp []
+  \\ qpat_assum `0 < d` (fn th =>
+       qspec_then `w2n mx` mp_tac (MATCH_MP DIVISION th))
+  \\ simp []
+QED
+
+Definition clamp_lims_def:
+  clamp_lims (lim:num) (d:num) (mn:'a word) (mx:'a word) =
+    let mx1 = (if (n2w lim : 'a word) <₊ mx then n2w lim else mx) in
+    let mn1 = (if (n2w lim : 'a word) <₊ mn then n2w lim else mn) in
+    let mn2 = (if mn1 <₊ n2w d then n2w d else mn1) in
+    let mx2 = (if mx1 <₊ mn2 then mn2 else mx1) in
+      (mn2,mx2)
+End
+
+Theorem clamp_lims_bounds[local]:
+  d <= lim /\ lim < dimword (:'a) /\ clamp_lims lim d mn mx = (mn2,mx2:'a word) ==>
+  d <= w2n mn2 /\ w2n mn2 <= w2n mx2 /\ w2n mx2 <= lim
+Proof
+  rw [clamp_lims_def] \\ fs [WORD_LO,NOT_LESS]
+QED
+
+Theorem arch_bytes_dimindex[local]:
+  arch_width_bits aw = dimindex (:'a) ==> arch_bytes aw = dimindex (:'a) DIV 8
+Proof
+  Cases_on `aw` \\ simp [asmTheory.arch_bytes_def,asmTheory.arch_width_bits_def]
+  \\ disch_then (assume_tac o GSYM) \\ simp []
+QED
+
+(* the If instructions of malloc_lims_code compute a minimum or maximum *)
+Theorem evaluate_If_Lower_move[local]:
+  (?a. FLOOKUP s.regs x = SOME (Word a)) /\
+  (?b. FLOOKUP s.regs y = SOME (Word b)) ==>
+  evaluate (If Lower x (Reg y) (move y x) Skip,(s:('a,'c,'ffi) stackSem$state)) =
+    (NONE, s with regs := s.regs |+ (y,Word
+       (if theWord (s.regs ' x) <₊ theWord (s.regs ' y)
+        then theWord (s.regs ' x) else theWord (s.regs ' y)))) /\
+  evaluate (If Lower y (Reg x) (move y x) Skip,(s:('a,'c,'ffi) stackSem$state)) =
+    (NONE, s with regs := s.regs |+ (y,Word
+       (if theWord (s.regs ' y) <₊ theWord (s.regs ' x)
+        then theWord (s.regs ' x) else theWord (s.regs ' y))))
+Proof
+  rw [] \\ gvs [FLOOKUP_DEF,theWord_def]
+  \\ simp [evaluate_def,get_var_def,get_var_imm_def,FLOOKUP_DEF,
+           asmTheory.word_cmp_def,wordSemTheory.word_cmp_def,inst_def,
+           assign_def,word_exp_def,set_var_def]
+  \\ rw [] \\ simp [stackSemTheory.state_component_equality,FUPDATE_ELIM]
+QED
+
+val evaluate_noIf =
+  stackSemTheory.evaluate_def |> CONJUNCTS
+  |> filter (not o can (find_term (same_const ``stackLang$If``)) o
+             lhs o concl o SPEC_ALL)
+  |> LIST_CONJ;
+
+Theorem evaluate_malloc_lims_code[local]:
+  (?w. FLOOKUP s.regs 1 = SOME (Word w)) /\
+  (?w. FLOOKUP s.regs 2 = SOME (Word w)) /\
+  arch_width_bits aw = dimindex (:'a) /\ good_dimindex (:'a) ==>
+  evaluate (malloc_lims_code aw lim,(s:('a,'c,'ffi) stackSem$state)) =
+    (NONE, s with regs := s.regs |+ (3,Word (n2w (dimindex (:'a) DIV 8))) |+
+       (1,Word ((SND (clamp_lims lim (dimindex (:'a) DIV 8)
+                        (theWord (s.regs ' 2)) (theWord (s.regs ' 1))) >>>
+                 word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)))) |+
+       (2,Word ((FST (clamp_lims lim (dimindex (:'a) DIV 8)
+                        (theWord (s.regs ' 2)) (theWord (s.regs ' 1))) >>>
+                 word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)))))
+Proof
+  strip_tac
+  \\ drule arch_bytes_dimindex \\ strip_tac
+  \\ `word_shift (dimindex (:'a)) < dimindex (:'a) /\
+      word_shift (dimindex (:'a)) MOD dimword (:'a) = word_shift (dimindex (:'a))` by
+    fs [good_dimindex_def,word_shift_def,dimword_def]
+  \\ `s.regs ' 1 = Word w /\ s.regs ' 2 = Word w'` by fs [FLOOKUP_DEF]
+  \\ simp [clamp_lims_def,malloc_lims_code_def,list_Seq_def]
+  \\ simp [evaluate_noIf,inst_def,assign_def,word_exp_def,set_var_def,get_var_def,
+           FLOOKUP_UPDATE,evaluate_If_Lower_move,FAPPLY_FUPDATE_THM,theWord_def,
+           the_words_def,wordSemTheory.word_op_def,wordSemTheory.word_sh_def]
+  \\ simp [stackSemTheory.state_component_equality,fmap_eq_flookup,FLOOKUP_UPDATE]
+  \\ rw [] \\ simp []
+QED
+
 Definition init_prop_malloc_def:
-  init_prop_malloc n data_sp (s:('a,'c,'ffi)stackSem$state) =
-    ?curr other bitmap_base.
+  init_prop_malloc lim data_sp (s:('a,'c,'ffi)stackSem$state) =
+    ?curr other bitmap_base n mxw.
        FLOOKUP s.store CurrHeap = SOME (Word curr) /\
        FLOOKUP s.store NextFree = SOME (Word curr) /\
        FLOOKUP s.store TriggerGC = SOME (Word (curr + bytes_in_word * n2w n)) /\
@@ -4468,6 +4658,9 @@ Definition init_prop_malloc_def:
        FLOOKUP s.store OtherHeap = SOME (Word other) /\
        FLOOKUP s.store BitmapBase = SOME (Word bitmap_base) /\
        FLOOKUP s.store HeapLength = SOME (Word (n2w n * bytes_in_word)) /\
+       FLOOKUP s.store HeapMin = SOME (Word (n2w n * bytes_in_word)) /\
+       FLOOKUP s.store HeapMax = SOME (Word (n2w mxw * bytes_in_word)) /\
+       0 < n /\ n <= mxw /\ mxw * (dimindex (:'a) DIV 8) <= lim /\
        FLOOKUP s.store ProgStart = SOME (Word 0w) /\
        FLOOKUP s.store AllocSize = SOME (Word 0w) /\
        FLOOKUP s.store Globals = SOME (Word 0w) /\
@@ -4501,42 +4694,69 @@ Definition init_prop_malloc_def:
 End
 
 Theorem malloc_init_code_thm[local]:
-  init_prop gen_gc 0 data_sp lim (s:('a,'c,'ffi) stackSem$state) /\
+  init_prop gen_gc 0 data_sp shl (s:('a,'c,'ffi) stackSem$state) /\
   s.malloc_state = {} /\
   good_dimindex (:'a) /\ arch_width_bits aw = dimindex (:'a) /\
-  n * (dimindex (:'a) DIV 8) < dimword (:'a) ==>
-  case evaluate (malloc_init_code aw n,s) of
+  dimindex (:'a) DIV 8 <= lim /\ lim < dimword (:'a) /\
+  2 <= s.stack_space /\
+  EL (s.stack_space - 1) s.stack = Word mn /\
+  EL (s.stack_space - 2) s.stack = Word mx ==>
+  case evaluate (malloc_init_code aw lim,s) of
   | (SOME (Halt (Word w)),t) => w = 1w /\ t.ffi = s.ffi
-  | (NONE,t) => init_prop_malloc n data_sp t /\ t.ffi = s.ffi
+  | (NONE,t) => init_prop_malloc lim data_sp t /\ t.ffi = s.ffi
   | _ => F
 Proof
   rw [init_prop_def]
   \\ gvs [word_list_exists_thm,SEP_CLAUSES]
   \\ gvs [emp_def,fun2set_EMPTY]
-  \\ simp [malloc_init_code_def,list_Seq_def,evaluate_def,get_var_def,
-           set_store_def,inst_def,assign_def,word_exp_def,set_var_def,
-           FLOOKUP_UPDATE,halt_inst_def,get_var_imm_def]
+  \\ Cases_on `clamp_lims lim (dimindex (:'a) DIV 8) mn mx`
+  \\ rename1 `_ = (mn2,mx2)`
+  \\ drule_all clamp_lims_bounds \\ strip_tac
+  \\ qspecl_then [`mn2`,`mx2`,`lim`] mp_tac (Q.GEN `mn` (Q.GEN `mx` (Q.GEN `lim` malloc_lims_align)))
+  \\ impl_tac >- simp []
+  \\ strip_tac
+  \\ `n2w s.stack_space + -1w * 2w = n2w (s.stack_space - 2) : 'a word` by
+    (`n2w (s.stack_space - 2) = n2w s.stack_space - n2w 2 : 'a word` by
+       (irule n2w_sub \\ simp [])
+     \\ pop_assum SUBST1_TAC \\ simp [word_sub_def])
+  \\ `s.stack_space - 2 < dimword (:'a)` by decide_tac
+  \\ simp [malloc_init_code_def,list_Seq_def]
+  \\ simp [evaluate_def,get_var_def,set_store_def,inst_def,assign_def,
+           word_exp_def,set_var_def,FLOOKUP_UPDATE,halt_inst_def,
+           get_var_imm_def,the_words_def,wordSemTheory.word_op_def,
+           evaluate_malloc_lims_code,FAPPLY_FUPDATE_THM,theWord_def]
+  \\ qabbrev_tac `sz = mnw * (dimindex (:'a) DIV 8)`
+  \\ `sz <= lim` by
+    (irule LESS_EQ_TRANS \\ qexists_tac `mxw * (dimindex (:'a) DIV 8)`
+     \\ simp [Abbr`sz`])
+  \\ `sz < dimword (:'a)` by decide_tac
+  \\ `0 < sz` by (simp [Abbr`sz`] \\ irule LESS_MULT2 \\ fs [good_dimindex_def])
+  \\ `w2n (bytes_in_word * n2w mnw : 'a word) = sz` by
+    (`mnw * (dimindex (:'a) DIV 8) < dimword (:'a)` by fs [Abbr`sz`]
+     \\ simp [bytes_in_word_def,word_mul_n2w,Abbr`sz`])
   \\ Cases_on `s.malloc_oracle 0` \\ simp []
-  \\ qabbrev_tac `sz = n * (dimindex (:'a) DIV 8)`
   \\ reverse (Cases_on `malloc_ok s.malloc_arena {} q sz`) \\ simp []
-  >- simp [word_cmp_def,empty_env_def,FLOOKUP_UPDATE]
+  >- simp [word_cmp_def,asmTheory.word_cmp_def,empty_env_def,FLOOKUP_UPDATE]
   \\ `q <> 0w` by fs [malloc_ok_def]
-  \\ simp [word_cmp_def,shift_seq_def,FLOOKUP_UPDATE,inst_def,assign_def,
-           word_exp_def,the_words_def,wordSemTheory.word_op_def,get_var_def,
-           set_var_def]
+  \\ simp [word_cmp_def,asmTheory.word_cmp_def,shift_seq_def,FLOOKUP_UPDATE,
+           inst_def,assign_def,word_exp_def,the_words_def,
+           wordSemTheory.word_op_def,get_var_def,set_var_def]
   \\ Cases_on `s.malloc_oracle 1` \\ simp []
   \\ reverse (Cases_on `malloc_ok s.malloc_arena (malloc_span q sz) q' sz`)
   \\ simp []
-  >- simp [word_cmp_def,empty_env_def,FLOOKUP_UPDATE]
+  >- simp [word_cmp_def,asmTheory.word_cmp_def,empty_env_def,FLOOKUP_UPDATE]
   \\ `q' <> 0w` by fs [malloc_ok_def]
-  \\ simp [word_cmp_def,init_prop_malloc_def,FLOOKUP_UPDATE]
+  \\ simp [word_cmp_def,asmTheory.word_cmp_def,init_prop_malloc_def,
+           FLOOKUP_UPDATE]
+  \\ qexistsl_tac [`mnw`,`mxw`] \\ simp []
   \\ `malloc_inv s.malloc_arena (malloc_span q sz ∪ malloc_span q' sz)
         {(q',sz); (q,sz)}` by (
     `malloc_inv s.malloc_arena {} {}` by simp [malloc_inv_def]
     \\ drule_all malloc_inv_malloc \\ simp [] \\ strip_tac
     \\ drule_all malloc_inv_malloc \\ simp [])
-  \\ fs [malloc_ok_def,Abbr`sz`,bytes_in_word_def,word_mul_n2w]
+  \\ fs [malloc_ok_def]
   \\ conj_tac >- (rpt strip_tac \\ fs [])
+  \\ qunabbrev_tac `sz`
   \\ irule fun2set_disjoint_union
   \\ fs [malloc_span_addresses,Once DISJOINT_SYM]
   \\ conj_tac \\ irule word_list_exists_addresses \\ fs []
@@ -4566,9 +4786,9 @@ Proof
 QED
 
 Theorem clock_neutral_comp_malloc_init_code[local]:
-  clock_neutral (comp aw jump off k (malloc_init_code aw n))
+  clock_neutral (comp aw jump off k (malloc_init_code aw lim))
 Proof
-  EVAL_TAC
+  EVAL_TAC \\ rw [] \\ EVAL_TAC
 QED
 
 Theorem evaluate_clock_neutral_reset[local]:
@@ -4582,29 +4802,30 @@ Proof
 QED
 
 Definition make_init_malloc_opt_def:
-  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code
       (s:('a,'c,'ffi)stackSem$state) =
     case evaluate (init_check aw,s) of
     | (NONE,s0) =>
       (case make_init_opt aw gen_gc 0 bitmaps data_sp coracle jump off k code s0 of
        | NONE => NONE
        | SOME s1 =>
-         (case evaluate (malloc_init_code aw n,s1) of
-          | (NONE,s2) => if init_prop_malloc n data_sp s2 then SOME s2 else NONE
+         (case evaluate (malloc_init_code aw lim,s1) of
+          | (NONE,s2) => if init_prop_malloc lim data_sp s2 then SOME s2 else NONE
           | _ => NONE))
     | _ => NONE
 End
 
 Theorem make_init_semantics_malloc:
    FDOM s2.regs ⊆ domain live0 /\
-   discharge_these aw jump off gen_gc max_heap (SOME n) k start coracle code s2 /\
+   discharge_these aw jump off gen_gc max_heap (SOME lim) k start coracle code s2 /\
    propagate_these s2 bitmaps data_sp /\
-   n * (dimindex (:'a) DIV 8) < dimword (:'a) ==>
+   (!a. a IN s2.mdomain ==> ?w. s2.memory a = Word w) /\
+   dimindex (:'a) DIV 8 <= lim /\ lim < dimword (:'a) ==>
    semantics live0 0 s2 = Terminate Resource_limit_hit s2.ffi.io_events \/
    ?s1.
-     make_init_malloc_opt aw gen_gc n (bitmaps:'a word list) data_sp coracle
+     make_init_malloc_opt aw gen_gc lim (bitmaps:'a word list) data_sp coracle
        jump off k (fromAList code) s2 = SOME s1 /\
-     init_prop_malloc n data_sp s1 /\
+     init_prop_malloc lim data_sp s1 /\
      (semantics (insert 0 () LN) start s1 <> Fail
       ==>
       semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
@@ -4612,7 +4833,7 @@ Proof
   rw [discharge_these_def,propagate_these_def]
   \\ imp_res_tac IMP_code_rel
   \\ qabbrev_tac `ic = list_Seq [init_check aw; init_code aw gen_gc 0 k;
-                                 comp aw jump off k (malloc_init_code aw n)]`
+                                 comp aw jump off k (malloc_init_code aw lim)]`
   \\ `?md. lookup 0 s2.code =
            SOME (Seq ic (Call NONE (INL start) NONE
                            (add_reserved k (insert 0 () LN))),md)` by
@@ -4669,13 +4890,29 @@ Proof
         (qpat_x_assum `s0.mdomain = _` (mp_tac o GSYM) \\ simp [Abbr`s0`])
       \\ drule evaluate_malloc_free_steps \\ simp [Abbr`s0`] \\ strip_tac
       \\ qexistsl_tac [`s2.malloc_arena`,`t.mdomain`] \\ simp [])
+    \\ sg `?mn mx. 2 <= u0.stack_space /\ EL (u0.stack_space - 1) u0.stack = Word mn /\
+                EL (u0.stack_space - 2) u0.stack = Word mx`
+    >- (
+      qpat_x_assum `!w4. FLOOKUP s0.regs 4 = _ ==> _` (qspec_then `w4` mp_tac)
+      \\ impl_tac >- simp []
+      \\ strip_tac
+      \\ `LENGTH u0.stack = SUC u0.stack_space` by fs [init_prop_def]
+      \\ `u0.stack_space - 1 = LENGTH u0.stack - 2 /\
+          u0.stack_space - 2 = LENGTH u0.stack - 3 /\ 2 <= u0.stack_space` by
+        simp []
+      \\ `s0.memory = s2.memory /\ s0.mdomain = s2.mdomain` by
+        (qunabbrev_tac `s0` \\ simp_tac (srw_ss()) [])
+      \\ `?v1. s2.memory (w4 + -2w * bytes_in_word) = Word v1` by metis_tac []
+      \\ `?v2. s2.memory (w4 + -3w * bytes_in_word) = Word v2` by metis_tac []
+      \\ qexistsl_tac [`v1`,`v2`] \\ metis_tac [])
+    \\ pop_assum strip_assume_tac
     \\ drule_all malloc_init_code_thm
-    \\ Cases_on `evaluate (malloc_init_code aw n,u0)`
+    \\ Cases_on `evaluate (malloc_init_code aw lim,u0)`
     \\ rename1 `_ = (res1,u)`
-    \\ `reg_bound (malloc_init_code aw n) k` by
+    \\ `reg_bound (malloc_init_code aw lim) k` by
       (qpat_x_assum `8 <= k` mp_tac
-       \\ simp [malloc_init_code_def,list_Seq_def,reg_bound_def,halt_inst_def])
-    \\ qspecl_then [`malloc_init_code aw n`,`u0`,`res1`,`u`,`t`,`k`,`off`,`jump`]
+       \\ simp [malloc_init_code_def,malloc_lims_code_def,list_Seq_def,reg_bound_def,halt_inst_def])
+    \\ qspecl_then [`malloc_init_code aw lim`,`u0`,`res1`,`u`,`t`,`k`,`off`,`jump`]
          mp_tac comp_correct
     \\ ntac 2 strip_tac
     \\ `res1 <> SOME Error` by (strip_tac \\ gvs [])
@@ -4686,7 +4923,7 @@ Proof
     >- (
       disj2_tac
       \\ qexists_tac `u`
-      \\ `make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k
+      \\ `make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k
             (fromAList code) s2 = SOME u` by
         (simp [make_init_malloc_opt_def]
          \\ qpat_x_assum `evaluate (init_check _,_) = _` (fn th => simp [th])
@@ -4696,7 +4933,7 @@ Proof
               (fn th => simp [th])
          \\ first_assum ACCEPT_TAC)
       \\ simp [] \\ strip_tac
-      \\ `evaluate (comp aw jump off k (malloc_init_code aw n),t) =
+      \\ `evaluate (comp aw jump off k (malloc_init_code aw lim),t) =
             (NONE,t2 with clock := t.clock)` by
         (irule evaluate_clock_neutral_reset
          \\ simp [clock_neutral_comp_malloc_init_code]
@@ -4720,7 +4957,7 @@ Proof
     \\ rename1 `SOME r1` \\ Cases_on `r1` \\ gvs []
     \\ rename1 `Halt w` \\ Cases_on `w` \\ gvs []
     \\ disj1_tac
-    \\ `evaluate (comp aw jump off k (malloc_init_code aw n),t) =
+    \\ `evaluate (comp aw jump off k (malloc_init_code aw lim),t) =
           (SOME (Halt (Word 1w)),t2 with clock := t.clock)` by
       (irule evaluate_clock_neutral_reset
        \\ simp [clock_neutral_comp_malloc_init_code]
@@ -4743,6 +4980,7 @@ Proof
   \\ drule init_seq_semantics \\ rpt (disch_then drule)
   \\ simp [empty_env_def]
 QED
+
 Theorem make_init_any_ffi:
    (make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s).ffi =
     (s:('a,'c,'ffi) stackSem$state).ffi
@@ -4816,8 +5054,8 @@ QED
 (* malloc mode: the boot code of make_init_malloc_opt, with a fallback *)
 
 Definition make_init_malloc_any_def:
-  make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s =
-    case make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s of
+  make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s =
+    case make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code s of
     | SOME t => t
     | NONE => make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s
 End
@@ -4833,52 +5071,100 @@ Proof
   \\ rpt strip_tac \\ gvs [empty_env_def]
 QED
 
+(* the malloc-mode boot code only changes registers, the store, the
+   memory, the stack size and the malloc state *)
+Definition boot_prog_def:
+  (boot_prog (Seq p1 p2) <=> boot_prog p1 /\ boot_prog p2) /\
+  (boot_prog (If _ _ _ p1 p2) <=> boot_prog p1 /\ boot_prog p2) /\
+  (boot_prog (Inst _) <=> T) /\ (boot_prog Skip <=> T) /\
+  (boot_prog (Get _ _) <=> T) /\ (boot_prog (Set _ _) <=> T) /\
+  (boot_prog (Malloc _ _) <=> T) /\ (boot_prog (Halt _) <=> T) /\
+  (boot_prog (StackGetSize _) <=> T) /\ (boot_prog (StackSetSize _) <=> T) /\
+  (boot_prog (StackLoad _ _) <=> T) /\ (boot_prog (StackFree _) <=> T) /\
+  (boot_prog _ <=> F)
+End
+
+Theorem inst_boot_const[local]:
+  inst i s = SOME t ==>
+  t.stack = s.stack /\ t.data_buffer = s.data_buffer /\
+  t.code_buffer = s.code_buffer
+Proof
+  Cases_on `i` \\ strip_tac
+  \\ gvs [inst_def,assign_def,word_exp_def,mem_store_def,set_var_def,
+          set_fp_var_def,AllCaseEqs(),UNCURRY_EQ]
+QED
+
+Theorem inst_boot_oracle[local]:
+  (inst i s = SOME t ==>
+     inst i (s with compile_oracle := k) = SOME (t with compile_oracle := k)) /\
+  (inst i s = NONE ==> inst i (s with compile_oracle := k) = NONE)
+Proof
+  Cases_on `i`
+  \\ full_simp_tac(srw_ss())[inst_def,assign_def,word_exp_def,set_var_def,
+       LET_DEF,stackSemTheory.state_component_equality,set_fp_var_def]
+  \\ rpt (srw_tac[][stackSemTheory.state_component_equality]
+          \\ every_case_tac
+          \\ full_simp_tac(srw_ss())[word_exp_def,mem_load_def,get_var_def,
+               get_vars_def,mem_store_def,get_fp_var_def]
+          \\ srw_tac[][stackSemTheory.state_component_equality])
+QED
+
+Theorem get_var_imm_compile_oracle[local]:
+  get_var_imm ri (s with compile_oracle := co) = get_var_imm ri s
+Proof
+  Cases_on `ri` \\ simp [get_var_imm_def,get_var_def]
+QED
+
+Theorem evaluate_boot_prog[local]:
+  !p s r t. evaluate (p,s) = (r,t) /\ boot_prog p ==>
+    (r = NONE ==> t.code = s.code /\ t.stack = s.stack /\ t.bitmaps = s.bitmaps /\
+       t.compile_oracle = s.compile_oracle /\ t.ffi = s.ffi /\
+       t.data_buffer = s.data_buffer /\ t.code_buffer = s.code_buffer) /\
+    !co. evaluate (p,s with compile_oracle := co) = (r,t with compile_oracle := co)
+Proof
+  recInduct evaluate_ind \\ rpt conj_tac \\ rpt gen_tac
+  \\ simp [boot_prog_def] \\ rpt strip_tac
+  \\ gvs [evaluate_def,AllCaseEqs(),get_var_def,set_var_def,set_store_def,
+          empty_env_def,get_var_imm_def]
+  \\ rpt (pairarg_tac \\ gvs [])
+  \\ imp_res_tac inst_boot_const \\ imp_res_tac inst_boot_oracle
+  \\ imp_res_tac inst_const
+  \\ gvs [AllCaseEqs(),get_var_imm_compile_oracle]
+QED
+
+Theorem boot_prog_malloc_init_code[local]:
+  boot_prog (malloc_init_code aw lim)
+Proof
+  simp [malloc_init_code_def,malloc_lims_code_def,list_Seq_def,boot_prog_def,
+        halt_inst_def]
+QED
+
 Theorem evaluate_malloc_init_code_const[local]:
-  case evaluate (malloc_init_code aw n,s) of
+  case evaluate (malloc_init_code aw lim,s) of
   | (NONE,t) =>
       t.code = s.code /\ t.stack = s.stack /\ t.bitmaps = s.bitmaps /\
       t.compile_oracle = s.compile_oracle /\ t.ffi = s.ffi /\
       t.data_buffer = s.data_buffer /\ t.code_buffer = s.code_buffer
   | _ => T
 Proof
-  simp [malloc_init_code_def,list_Seq_def,evaluate_def,get_var_def,
-        set_store_def,inst_def,assign_def,word_exp_def,set_var_def,
-        FLOOKUP_UPDATE,halt_inst_def,get_var_imm_def]
-  \\ Cases_on `s.use_store` \\ simp []
-  \\ Cases_on `FLOOKUP s.regs 0` \\ simp []
-  \\ Cases_on `s.malloc_oracle 0` \\ simp []
-  \\ IF_CASES_TAC \\ simp [word_cmp_def,FLOOKUP_UPDATE]
-  \\ IF_CASES_TAC \\ simp [shift_seq_def,FLOOKUP_UPDATE,word_cmp_def]
-  \\ simp [inst_def,assign_def,word_exp_def,the_words_def,
-          wordSemTheory.word_op_def,get_var_def,set_var_def,FLOOKUP_UPDATE]
-  \\ Cases_on `s.malloc_oracle 1` \\ simp []
-  \\ IF_CASES_TAC \\ simp [word_cmp_def,FLOOKUP_UPDATE]
-  \\ IF_CASES_TAC \\ simp [FLOOKUP_UPDATE]
+  Cases_on `evaluate (malloc_init_code aw lim,s)`
+  \\ drule evaluate_boot_prog \\ simp [boot_prog_malloc_init_code]
+  \\ Cases_on `q` \\ simp []
 QED
 
 Theorem evaluate_malloc_init_code_oracle[local]:
-  case evaluate (malloc_init_code aw n,s) of
+  case evaluate (malloc_init_code aw lim,s) of
   | (res,t) =>
-      evaluate (malloc_init_code aw n,s with compile_oracle := co) =
+      evaluate (malloc_init_code aw lim,s with compile_oracle := co) =
       (res,t with compile_oracle := co)
 Proof
-  simp [malloc_init_code_def,list_Seq_def,evaluate_def,get_var_def,
-        set_store_def,inst_def,assign_def,word_exp_def,set_var_def,
-        FLOOKUP_UPDATE,halt_inst_def,get_var_imm_def]
-  \\ Cases_on `s.use_store` \\ simp []
-  \\ Cases_on `FLOOKUP s.regs 0` \\ simp []
-  \\ Cases_on `s.malloc_oracle 0` \\ simp []
-  \\ IF_CASES_TAC \\ simp [word_cmp_def,FLOOKUP_UPDATE,empty_env_def]
-  \\ IF_CASES_TAC \\ simp [shift_seq_def,FLOOKUP_UPDATE,word_cmp_def,empty_env_def]
-  \\ simp [inst_def,assign_def,word_exp_def,the_words_def,
-          wordSemTheory.word_op_def,get_var_def,set_var_def,FLOOKUP_UPDATE]
-  \\ Cases_on `s.malloc_oracle 1` \\ simp []
-  \\ IF_CASES_TAC \\ simp [word_cmp_def,FLOOKUP_UPDATE,empty_env_def]
-  \\ IF_CASES_TAC \\ simp [FLOOKUP_UPDATE,empty_env_def]
+  Cases_on `evaluate (malloc_init_code aw lim,s)`
+  \\ drule evaluate_boot_prog \\ simp [boot_prog_malloc_init_code]
+  \\ Cases_on `q` \\ simp []
 QED
 
 Theorem evaluate_malloc_init_code_NONE[local]:
-  evaluate (malloc_init_code aw n,s) = (NONE,t) ==>
+  evaluate (malloc_init_code aw lim,s) = (NONE,t) ==>
   t.code = s.code /\ t.stack = s.stack /\ t.bitmaps = s.bitmaps /\
   t.compile_oracle = s.compile_oracle /\ t.ffi = s.ffi /\
   t.data_buffer = s.data_buffer /\ t.code_buffer = s.code_buffer
@@ -4897,7 +5183,7 @@ Proof
 QED
 
 Theorem make_init_malloc_opt_data_buffer:
-  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s =
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code s =
     SOME t ==>
   t.bitmaps = bitmaps /\ t.data_buffer.buffer = [] /\
   t.data_buffer.space_left = data_sp
@@ -4908,9 +5194,9 @@ Proof
 QED
 
 Theorem make_init_malloc_opt_init_prop:
-  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s =
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code s =
     SOME t ==>
-  init_prop_malloc n data_sp t
+  init_prop_malloc lim data_sp t
 Proof
   simp [make_init_malloc_opt_def,AllCaseEqs()] \\ rw [] \\ fs []
 QED
@@ -4961,76 +5247,76 @@ val malloc_any_tac =
             make_init_any_compile,make_init_any_buffers];
 
 Theorem make_init_malloc_any_ffi:
-  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).ffi =
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).ffi =
   (s:('a,'c,'ffi) stackSem$state).ffi
 Proof
   malloc_any_tac
 QED
 
 Theorem make_init_malloc_any_use_stack:
-  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).use_stack
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).use_stack
 Proof
   malloc_any_tac
 QED
 
 Theorem make_init_malloc_any_use_store:
-  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).use_store
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).use_store
 Proof
   malloc_any_tac
 QED
 
 Theorem make_init_malloc_any_use_alloc:
-  ~(make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).use_alloc
+  ~(make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).use_alloc
 Proof
   malloc_any_tac
 QED
 
 Theorem make_init_malloc_any_code:
-  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).code =
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).code =
   code
 Proof
   malloc_any_tac
 QED
 
 Theorem make_init_malloc_any_compile_oracle:
-  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).compile_oracle =
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).compile_oracle =
   coracle
 Proof
   malloc_any_tac
 QED
 
 Theorem make_init_malloc_any_heap_grow:
-  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).heap_grow =
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).heap_grow =
   s.heap_grow
 Proof
   malloc_any_tac
 QED
 
 Theorem make_init_malloc_any_stack_limit:
-  LENGTH ((make_init_malloc_any aw gen_gc max_heap n (bitmaps:'a word list) data_sp coracle
+  LENGTH ((make_init_malloc_any aw gen_gc max_heap lim (bitmaps:'a word list) data_sp coracle
              jump off k code s).stack) * (dimindex (:'a) DIV 8) < dimword (:'a)
 Proof
   malloc_any_tac
 QED
 
 Theorem make_init_malloc_any_compile:
-  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).compile =
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).compile =
   (λc p. s.compile c (MAP (prog_comp aw jump off k) p))
 Proof
   malloc_any_tac
 QED
 
 Theorem make_init_malloc_any_buffers:
-  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).code_buffer.buffer = [] /\
-  (make_init_malloc_any aw gen_gc max_heap n bitmaps data_sp coracle jump off k code s).data_buffer.buffer = []
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).code_buffer.buffer = [] /\
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).data_buffer.buffer = []
 Proof
   malloc_any_tac
 QED
 
 Theorem make_init_malloc_opt_compile_oracle:
-  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code
     ((s:('a,'c,'ffi) stackSem$state) with compile_oracle := co) =
-  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code s
 Proof
   `clock_neutral (init_check aw)` by EVAL_TAC
   \\ Cases_on `evaluate (init_check aw,s)`
@@ -5040,16 +5326,16 @@ Proof
 QED
 
 Theorem init_prop_malloc_compile_oracle[local,simp]:
-  init_prop_malloc n data_sp (s with compile_oracle := co) =
-  init_prop_malloc n data_sp s
+  init_prop_malloc lim data_sp (s with compile_oracle := co) =
+  init_prop_malloc lim data_sp s
 Proof
   simp [init_prop_malloc_def]
 QED
 
 Theorem make_init_malloc_opt_coracle:
-  make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle jump off k code s =
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code s =
   OPTION_MAP (\t. t with compile_oracle := coracle)
-    (make_init_malloc_opt aw gen_gc n bitmaps data_sp coracle' jump off k code s)
+    (make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle' jump off k code s)
 Proof
   simp [make_init_malloc_opt_def]
   \\ Cases_on `evaluate (init_check aw,s)` \\ Cases_on `q` \\ simp []
@@ -5062,23 +5348,23 @@ Proof
   \\ simp []
   \\ mp_tac (Q.INST [`s` |-> `x`, `co` |-> `coracle`]
               evaluate_malloc_init_code_oracle)
-  \\ Cases_on `evaluate (malloc_init_code aw n,x)` \\ simp []
+  \\ Cases_on `evaluate (malloc_init_code aw lim,x)` \\ simp []
   \\ Cases_on `q` \\ simp [] \\ rw []
 QED
 
 Theorem make_init_malloc_any_oracle_cong:
   s1 = s2 with compile_oracle := co ==>
-  make_init_malloc_any aw ggc max_heap n bitmaps data_sp coracle jump off k code s1 =
-  make_init_malloc_any aw ggc max_heap n bitmaps data_sp coracle' jump off k code s2 with
+  make_init_malloc_any aw ggc max_heap lim bitmaps data_sp coracle jump off k code s1 =
+  make_init_malloc_any aw ggc max_heap lim bitmaps data_sp coracle' jump off k code s2 with
     compile_oracle := coracle
 Proof
   strip_tac \\ gvs [make_init_malloc_any_def,make_init_malloc_opt_compile_oracle]
-  \\ `make_init_malloc_opt aw ggc n bitmaps data_sp coracle jump off k code s2 =
+  \\ `make_init_malloc_opt aw ggc lim bitmaps data_sp coracle jump off k code s2 =
       OPTION_MAP (\t. t with compile_oracle := coracle)
-        (make_init_malloc_opt aw ggc n bitmaps data_sp coracle' jump off k code s2)`
+        (make_init_malloc_opt aw ggc lim bitmaps data_sp coracle' jump off k code s2)`
     by MATCH_ACCEPT_TAC make_init_malloc_opt_coracle
   \\ pop_assum SUBST1_TAC
-  \\ Cases_on `make_init_malloc_opt aw ggc n bitmaps data_sp coracle' jump off k code s2`
+  \\ Cases_on `make_init_malloc_opt aw ggc lim bitmaps data_sp coracle' jump off k code s2`
   \\ simp []
   \\ irule make_init_any_oracle_cong
   \\ qexists_tac `co` \\ simp []
@@ -5243,7 +5529,9 @@ Proof
     computeLib.RESTR_EVAL_TAC [``integer_word$w2i``,``asm$arch_width_bits``,
       ``stack_remove$store_offset``,``asm$int_offset_ok``]>>rw[]>>fs[reg_name_def]>>
     fs[good_dimindex_def,dimword_def,asmTheory.arch_width_bits_def,
-       integer_wordTheory.w2i_n2w_pos,wordsTheory.INT_MIN_def])>>
+       integer_wordTheory.w2i_n2w_pos,wordsTheory.INT_MIN_def]>>
+    EVAL_TAC>> fs [reg_name_def]>>
+    Cases_on `c.addr_offset` >> fs [asmTheory.int_offset_ok_def])>>
   fs[EVERY_MAP,EVERY_MEM,FORALL_PROD,prog_comp_def]>>
   metis_tac[stack_remove_comp_stack_asm_name,arch_size]
 QED
@@ -5268,7 +5556,7 @@ Proof
   rw[]>>
   unabbrev_all_tac>>fs[]>>
   simp [stack_removeTheory.compile_def] >>
-  conj_tac >- (Cases_on `mh` >> EVAL_TAC) >>
+  conj_tac >- (Cases_on `mh` >> EVAL_TAC >> rw [] >> EVAL_TAC) >>
   EVAL_TAC>>
   fs[EVERY_MAP,EVERY_MEM,FORALL_PROD,stack_removeTheory.prog_comp_def]>>
   rw[]>>res_tac>>

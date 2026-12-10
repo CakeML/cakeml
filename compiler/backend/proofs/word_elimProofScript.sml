@@ -866,9 +866,9 @@ Proof
   rpt gen_tac >> strip_tac >> qpat_assum `word_state_rel _ _ _` mp_tac >>
   SIMP_TAC std_ss [Once word_state_rel_def] >> strip_tac >>
   simp[grow_def] >> Cases_on `s.heap_grow` >> gvs[] >>
-  Cases_on `grow_heap x s.malloc_arena
+  Cases_on `grow_heap s.malloc_arena
               (s.memory,s.mdomain,s.store,s.malloc_state,s.malloc_oracle)` >>
-  gvs[] >> PairCases_on `x'` >> gvs[] >>
+  gvs[] >> PairCases_on `x` >> gvs[] >>
   drule grow_heap_store >> drule grow_heap_memory >> rpt strip_tac >>
   fs[word_state_rel_def,domain_find_loc_state,domain_get_store,
      domain_get_memory,SUBSET_DEF] >>

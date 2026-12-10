@@ -1696,7 +1696,7 @@ Theorem RefByte_thm:
       if q = SOME NotEnoughSpace then
         r.ffi = t.ffi ∧
         option_le r.stack_max s2.stack_max /\
-        (c.gc_kind <> None ∧ c.malloc_heap = NONE ∧ no_thunks_in_refs s.refs ==>
+        (c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
          case vals of
               (Number i::_) =>
               (i < 0 \/
@@ -7236,7 +7236,7 @@ Theorem CopyByteNew_thm:
     evaluate (ByteCopyNew_code c,t) = (q,r) /\
     (q = SOME NotEnoughSpace ==>
       r.ffi = t.ffi /\ option_le r.stack_max s2.stack_max /\
-      (c.gc_kind <> None ∧ c.malloc_heap = NONE ==> ~s2.safe_for_space)) /\
+      (c.gc_kind <> None ∧ ~c.malloc_heap ==> ~s2.safe_for_space)) /\
     (q <> SOME NotEnoughSpace ==>
       ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
         state_rel c r1 r2
@@ -9175,7 +9175,7 @@ Theorem AllocVar_thm_binary[local]:
     limit < dimword (:'a) DIV 8 ⇒
     (q = SOME NotEnoughSpace ⇒
        r.ffi = s.ffi ∧ option_le r.stack_max s.stack_max ∧
-       (c.gc_kind ≠ None ∧ c.malloc_heap = NONE ∧ i < limit ∧ no_thunks_in_refs s.refs ⇒
+       (c.gc_kind ≠ None ∧ ~c.malloc_heap ∧ i < limit ∧ no_thunks_in_refs s.refs ⇒
           s.limits.heap_limit <
             size_of_heap_args [Number (&i); vv] (cut_locals x' s) + (i + 1))) ∧
     (q ≠ SOME NotEnoughSpace ⇒

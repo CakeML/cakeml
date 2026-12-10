@@ -78,10 +78,9 @@ Definition backend_config_ok_def:
     c.lab_conf.pos = 0 ∧
     c.lab_conf.labels = LN ∧
     conf_ok (isa_bits asm_conf) c.data_conf ∧
-    OPTION_ALL (λn. c.data_conf.gc_kind = Simple ∧
-                    n ≤ max_heap_limit (isa_bits asm_conf) c.data_conf ∧
-                    n * (isa_bits asm_conf DIV 8) < 2 ** isa_bits asm_conf)
-      c.data_conf.malloc_heap ∧
+    (c.data_conf.malloc_heap ⇒
+       c.data_conf.gc_kind = Simple ∧
+       isa_bits asm_conf DIV 8 ≤ heap_grow_limit (isa_bits asm_conf) c.data_conf) ∧
     (c.data_conf.has_longdiv ⇒ asm_conf.ISA = x86_64) /\
     (c.data_conf.has_div ⇒
       asm_conf.ISA = ARMv8 ∨ asm_conf.ISA = MIPS ∨
@@ -134,6 +133,7 @@ Theorem backend_config_ok_call_empty_ffi[simp]:
 Proof
   fs [backend_config_ok_def,data_to_wordTheory.conf_ok_def,
       data_to_wordTheory.shift_length_def,
+      data_to_wordTheory.heap_grow_limit_def,
       data_to_wordTheory.max_heap_limit_def]
 QED
 
@@ -2698,7 +2698,7 @@ Definition is_safe_for_space_def:
         (dataSem$compute_limits c.data_conf.len_size (is_64_bits (:'a)) c.data_conf.has_fp_ops c.data_conf.has_fp_tern stack_heap_limit)
         (compute_stack_frame_sizes asm_conf word_prog) InitGlobals_location /\
       c.data_conf.gc_kind <> None /\
-      c.data_conf.malloc_heap = NONE
+      ~c.data_conf.malloc_heap
 End
 
 Theorem compile_word_conf_eq:
@@ -2797,7 +2797,7 @@ Theorem IMP_is_safe_for_space:
   compile asm_conf c prog = SOME (code,data:num list,conf) ⇒
   to_data c prog = (bvi_conf,data_prog) ⇒
   c.data_conf.gc_kind <> None ⇒
-  c.data_conf.malloc_heap = NONE ⇒
+  ~c.data_conf.malloc_heap ⇒
   dataSem$data_lang_safe_for_space ffi po (fromAList data_prog)
     (dataSem$compute_limits c.data_conf.len_size (is_64_bits (:'a)) c.data_conf.has_fp_ops c.data_conf.has_fp_tern stack_heap_limit)
     conf.word_conf.stack_frame_size InitGlobals_location
@@ -3994,12 +3994,6 @@ Proof
   simp[lab_to_targetProofTheory.make_init_def]
 QED
 
-Theorem OPTION_ALL_EQ_FORALL[local]:
-  OPTION_ALL P (x:num option) ⇔ ∀n. x = SOME n ⇒ P n
-Proof
-  Cases_on `x` \\ simp []
-QED
-
 Theorem IMP_init_state_ok_any[local]:
   4 < kkk /\
   (bitmaps:'a word list) = 4w::t ∧
@@ -4023,7 +4017,7 @@ Theorem IMP_init_state_ok_any[local]:
     ==>
     word_to_stackProof$init_state_ok ac kkk fmis word_oracle
 Proof
-  strip_tac \\ Cases_on `dc.malloc_heap`
+  strip_tac \\ reverse (Cases_on `dc.malloc_heap`)
   >- (drule_all IMP_init_state_ok \\ simp [])
   \\ drule_all IMP_init_state_malloc_ok \\ simp []
 QED
@@ -4047,7 +4041,7 @@ Theorem compile_correct_evalSem:
 Proof
   disch_then (fn t => mp_tac t >>
     srw_tac[][compile_eq_from_source,from_source_def,
-        backend_config_ok_def,OPTION_ALL_EQ_FORALL,heap_regs_def,
+        backend_config_ok_def,heap_regs_def,
         evalSemTheory.semantics_def] >>
     assume_tac t) >>
   `asm_conf = mc.target.config` by fs[mc_init_ok_def] >>
@@ -4094,7 +4088,7 @@ Proof
            (backend_from_data_tuple_cc (:'a) mc.target.config c) po c.data_conf.arch_width dataProps$zero_limits LN
            InitGlobals_location}` by
     (gen_tac \\ irule flat_to_data_semantics
-     \\ simp [backend_config_ok_def,OPTION_ALL_EQ_FORALL])
+     \\ simp [backend_config_ok_def])
   \\ `∀po. dataSem$semantics ffi (fromAList (SND (to_data c prog)))
            (cake_orac (:'a) mc.target.config c' (Syn po)
               (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2) (λps. ps.data_prog))
@@ -4365,10 +4359,10 @@ Resume compile_correct_evalSem[data_word]:
    (fs [bvl_to_bviTheory.compile_def,bvl_to_bviTheory.compile_prog_def]
     \\ rpt (pairarg_tac \\ fs []))
   \\ match_mp_tac (GEN_ALL (METIS_PROVE [] ``(b ⇒ p) ∧ ((b ⇒ q) ⇒ g) ⇒ ((p ⇒ q) ⇒ g)``))
-  \\ qexists_tac `c.data_conf.malloc_heap = NONE ∨ SND stack_st_opt ≠ NONE`
+  \\ qexists_tac `~c.data_conf.malloc_heap ∨ SND stack_st_opt ≠ NONE`
   \\ conj_tac >- (
     disch_tac \\
-    reverse (Cases_on `c.data_conf.malloc_heap`) >- (
+    Cases_on `c.data_conf.malloc_heap` >- (
       `?xxx. SND stack_st_opt = SOME xxx` by (Cases_on `SND stack_st_opt` \\ fs []) \\
       conj_tac >- simp [] \\
       simp[Abbr`word_st`,word_to_stackProofTheory.make_init_def,Abbr`c4`,Abbr`c4_data_conf`,
@@ -4387,8 +4381,8 @@ Resume compile_correct_evalSem[data_word]:
           \\ simp [data_to_wordTheory.heap_grow_limit_def,
                    data_to_wordTheory.max_heap_limit_def,
                    data_to_wordTheory.shift_length_def])
-        \\ qmatch_goalsub_abbrev_tac `data_to_word_gcProof$init_store_malloc_ok cc x`
-        \\ `!(st:store_name |-> 'a word_loc) (m:'a word -> 'a word_loc) dm ar ms
+        \\ qmatch_goalsub_abbrev_tac `data_to_word_gcProof$init_store_malloc_ok cc`
+        \\ `!x (st:store_name |-> 'a word_loc) (m:'a word -> 'a word_loc) dm ar ms
              (cb:('a,8) buffer) (db:('a,'a) buffer).
               data_to_word_gcProof$init_store_malloc_ok cc x st m dm ar ms cb db =
               data_to_word_gcProof$init_store_malloc_ok c.data_conf x st m dm ar ms cb db`
@@ -4396,7 +4390,8 @@ Resume compile_correct_evalSem[data_word]:
                `max_heap_limit (dimindex (:'a)) cc = max_heap_limit (dimindex (:'a)) c.data_conf` by
                  simp [Abbr`cc`,data_to_wordTheory.max_heap_limit_def,
                        data_to_wordTheory.shift_length_def]
-               \\ simp [data_to_word_gcProofTheory.init_store_malloc_ok_def])
+               \\ simp [data_to_word_gcProofTheory.init_store_malloc_ok_def,
+                       data_to_wordTheory.heap_grow_limit_def])
         \\ pop_assum (rewrite_tac o single)
         \\ Cases_on `stack_st_opt` \\ fs []
         \\ irule IMP_init_store_malloc_ok
@@ -4421,7 +4416,7 @@ Resume compile_correct_evalSem[data_word]:
         simp[data_to_wordTheory.compile_part_def,FST_triple,MAP_MAP_o,o_DEF,UNCURRY,ETA_AX])>>
       conj_tac >- (
         qpat_x_assum `SND _ = SOME _` mp_tac
-        \\ qpat_x_assum `c.data_conf.malloc_heap = SOME _` mp_tac
+        \\ qpat_x_assum `c.data_conf.malloc_heap` mp_tac
         \\ qpat_x_assum `mc_init_ok _ _ _` mp_tac
         \\ rpt (pop_assum kall_tac)
         \\ rpt strip_tac
@@ -4438,7 +4433,7 @@ Resume compile_correct_evalSem[data_word]:
         \\ imp_res_tac stackPropsTheory.evaluate_consts \\ fs []) \\
       conj_tac >- (
         qpat_x_assum `SND _ = SOME _` mp_tac
-        \\ qpat_x_assum `c.data_conf.malloc_heap = SOME _` mp_tac
+        \\ qpat_x_assum `c.data_conf.malloc_heap` mp_tac
         \\ rpt (pop_assum kall_tac)
         \\ rpt strip_tac
         \\ gvs [stack_to_labProofTheory.full_make_init_def,
@@ -4619,7 +4614,7 @@ Resume compile_correct_evalSem[lab_target]:
         \\ pairarg_tac \\ simp []
         \\ conj_tac >- (
           drule_then (drule_then irule) (GEN_ALL good_code_lab_oracle)
-          \\ fs [Abbr `stoff`, backend_config_ok_def, OPTION_ALL_EQ_FORALL,
+          \\ fs [Abbr `stoff`, backend_config_ok_def,
                 asmTheory.int_offset_ok_def]
           \\ asm_exists_tac
           \\ simp [])
@@ -4694,9 +4689,19 @@ QED
 
 Resume compile_correct_evalSem[stack_init]:
   `c4_data_conf.arch_width = c.data_conf.arch_width` by simp [Abbr `c4_data_conf`] \\
-  `∀n. c.data_conf.malloc_heap = SOME n ⇒
-       c.data_conf.gc_kind = Simple ∧ n * (dimindex (:'a) DIV 8) < dimword (:'a)` by
-    fs [dimword_def] \\
+  `∀a. a ∈ lab_st.ds.mem_domain ⇒ ∃w. lab_st.ds.mem a = Word w` by (
+    simp [Abbr`lab_st`,lab_to_targetProofTheory.make_init_def]
+    \\ rpt strip_tac
+    \\ qpat_x_assum `good_init_state _ _ _ _ _ _ _ _`
+         (strip_assume_tac o REWRITE_RULE [targetSemTheory.good_init_state_def])
+    \\ qpat_x_assum `!a. ?w. _ /\ m (byte_align a) = Word w`
+         (qspec_then `a` strip_assume_tac)
+    \\ fs [IN_DEF,alignmentTheory.byte_align_aligned] \\ metis_tac []) \\
+  `c.data_conf.malloc_heap ⇒
+       c.data_conf.gc_kind = Simple ∧
+       dimindex (:'a) DIV 8 ≤ heap_grow_limit (dimindex (:'a)) c.data_conf ∧
+       ∀a. a ∈ lab_st.ds.mem_domain ⇒ ∃w. lab_st.ds.mem a = Word w` by
+    fs [] \\
   drule (REWRITE_RULE [markerTheory.Abbrev_def] full_make_init_semantics_gen) \\
 
   impl_tac >- (
@@ -4802,15 +4807,15 @@ Resume compile_correct_evalSem[stack_init]:
     fs[Abbr `stack_oracle`]
     \\ gen_tac
     \\ drule_then irule oracle_stack_good_code
-    \\ simp [backend_config_ok_def,OPTION_ALL_EQ_FORALL]
+    \\ simp [backend_config_ok_def]
     \\ simp [Abbr `stoff`]
     \\ qexists_tac `mc`
     \\ simp [mc_conf_ok_def]
   )
-  \\ qpat_x_assum `∀n. _ = SOME n ⇒ _ ∧ _ < dimword _` kall_tac
+  \\ qpat_x_assum `c.data_conf.malloc_heap ⇒ _ ∧ _ ∧ ∀a. _` kall_tac
   \\ fs[Abbr`word_st`] \\ rfs[] \\
   strip_tac >- (
-    `(c.data_conf.malloc_heap = NONE) ⇔ F` by fs []
+    `(~c.data_conf.malloc_heap) ⇔ F` by fs []
     \\ pop_assum (rewrite_tac o single) \\ rewrite_tac []
     \\ match_mp_tac implements'_trans
     \\ qexists_tac `{asm_semantics lab_st}`
@@ -4826,13 +4831,13 @@ Resume compile_correct_evalSem[stack_init]:
 
   qmatch_goalsub_abbrev_tac `dataSem$data_lang_safe_for_space _ _ _ lim1 fs1` \\
   qmatch_asmsub_abbrev_tac `dataSem$data_lang_safe_for_space _ _ _ lim2 fs2` \\
-  `c.data_conf.malloc_heap = NONE ⇒ lim1 = lim2 /\ fs1 = fs2` by
+  `~c.data_conf.malloc_heap ⇒ lim1 = lim2 /\ fs1 = fs2` by
     suspend "limits" \\
   `(dataSem$data_lang_safe_for_space ffi po (fromAList p4) lim1 fs1 InitGlobals_location ∧
-    c.data_conf.gc_kind ≠ None ∧ c.data_conf.malloc_heap = NONE) ⇔
+    c.data_conf.gc_kind ≠ None ∧ ~c.data_conf.malloc_heap) ⇔
    (dataSem$data_lang_safe_for_space ffi po (fromAList p4) lim2 fs2 InitGlobals_location ∧
-    c.data_conf.gc_kind ≠ None ∧ c.data_conf.malloc_heap = NONE)` by
-    (Cases_on `c.data_conf.malloc_heap = NONE` \\ fs []) \\
+    c.data_conf.gc_kind ≠ None ∧ ~c.data_conf.malloc_heap)` by
+    (Cases_on `~c.data_conf.malloc_heap` \\ fs []) \\
   pop_assum (rewrite_tac o single) \\
 
   match_mp_tac implements'_trans \\
@@ -4950,7 +4955,7 @@ Resume compile_correct_evalSem[stack_init]:
       strip_tac \\ fs[EVERY_MEM] \\
       res_tac \\ pop_assum mp_tac >> EVAL_TAC) \\
     conj_tac >- (
-      Cases_on `c.data_conf.malloc_heap`
+      reverse (Cases_on `c.data_conf.malloc_heap`)
       >- (
         simp[Abbr`stack_st`] \\
         fs[full_make_init_def] \\ rveq \\
@@ -4958,7 +4963,7 @@ Resume compile_correct_evalSem[stack_init]:
              stack_removeProofTheory.make_init_any_bitmaps]
         \\ rfs [optionTheory.IS_SOME_EXISTS])
       \\ qpat_x_assum `stack_to_labProof$full_make_init _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac
-      \\ qpat_x_assum `c.data_conf.malloc_heap = SOME _` mp_tac
+      \\ qpat_x_assum `c.data_conf.malloc_heap` mp_tac
       \\ rpt (pop_assum kall_tac)
       \\ rpt strip_tac
       \\ gvs [stack_to_labProofTheory.full_make_init_def,
@@ -5028,7 +5033,7 @@ reverse conj_tac THEN1
      \\ qunabbrev_tac `c4_data_conf` \\ simp []
      \\ simp [word_to_stackProofTheory.make_init_def,DOMSUB_FAPPLY_THM]
      \\ fs [stack_to_labProofTheory.full_make_init_def]
-     \\ qpat_x_assum `c.data_conf.malloc_heap = NONE` (fn th =>
+     \\ qpat_x_assum `~c.data_conf.malloc_heap` (fn th =>
           RULE_ASSUM_TAC (REWRITE_RULE [th,optionTheory.option_case_def])
           \\ assume_tac th)
      \\ Cases_on `r` \\ fs []

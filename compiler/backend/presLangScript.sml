@@ -1117,6 +1117,8 @@ Definition store_name_to_display_def:
     | CodeBufferEnd => empty_item «CodeBufferEnd»
     | BitmapBuffer => empty_item «BitmapBuffer»
     | BitmapBufferEnd => empty_item «BitmapBufferEnd»
+    | HeapMin => empty_item «HeapMin»
+    | HeapMax => empty_item «HeapMax»
     | Temp w => item_with_word «Temp» (w2n w)
 End
 

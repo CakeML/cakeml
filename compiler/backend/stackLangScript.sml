@@ -17,7 +17,7 @@ Datatype:
     NextFree | EndOfHeap | TriggerGC | HeapLength | ProgStart | BitmapBase |
     CurrHeap | OtherHeap | AllocSize | Globals | GlobReal | Handler | GenStart |
     CodeBuffer | CodeBufferEnd | BitmapBuffer | BitmapBufferEnd |
-    Temp (5 word)
+    HeapMin | HeapMax | Temp (5 word)
 End
 
 Datatype:

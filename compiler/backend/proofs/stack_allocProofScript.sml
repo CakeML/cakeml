@@ -541,14 +541,41 @@ Proof
   metis_tac[WORD_LOWER_TRANS,WORD_LOWER_LOWER_EQ_TRANS]
 QED
 
+Theorem grow_len_code_thm:
+  FLOOKUP s.store CurrHeap = SOME (Word curr) ∧
+  FLOOKUP s.store NextFree = SOME (Word nxt) ∧
+  FLOOKUP s.store HeapLength = SOME (Word len) ∧
+  FLOOKUP s.store AllocSize = SOME (Word asz) ∧
+  FLOOKUP s.store HeapMin = SOME (Word mn) ∧
+  FLOOKUP s.store HeapMax = SOME (Word mx) ∧
+  s.use_store ∧ arch_width_bits aw = dimindex (:'a) ∧ good_dimindex (:'a) ⇒
+  ∃regs.
+    evaluate (grow_len_code aw, (s:('a,'c,'b)stackSem$state)) =
+      (NONE, s with regs := regs) ∧
+    FLOOKUP regs 3 = SOME (Word len) ∧
+    FLOOKUP regs 7 = SOME (Word (heap_new_len len (nxt - curr) asz mn mx)) ∧
+    FLOOKUP regs 0 = FLOOKUP s.regs 0
+Proof
+  strip_tac
+  \\ `3 < dimindex (:'a) ∧ 3 < dimword (:'a) ∧
+      word_shift (dimindex (:'a)) + 1 < dimindex (:'a) ∧
+      word_shift (dimindex (:'a)) + 1 < dimword (:'a)` by
+    (fs[good_dimindex_def] \\ fs[dimword_def, word_shift_def])
+  \\ simp[grow_len_code_def,heap_new_len_def,heap_grow_needed_max] \\ gtac
+  \\ rpt (IF_CASES_TAC \\ gvs[] \\ gtac)
+  \\ gvs[WORD_NOT_LOWER,WORD_NOT_LOWER_EQUAL,state_component_equality,
+         FLOOKUP_UPDATE]
+  \\ fs [GSYM WORD_NOT_LOWER]
+QED
+
 Theorem grow_code_thm:
-  grow_heap lim s.malloc_arena
+  grow_heap s.malloc_arena
     (s.memory,s.mdomain,s.store,s.malloc_state,s.malloc_oracle) =
     SOME (r,m1,dm1,st1,mst1,orc1) ∧
   s.use_store ∧ FLOOKUP s.regs 0 = SOME ret ∧
   arch_width_bits aw = dimindex (:'a) ∧ good_dimindex (:'a) ⇒
   ∃ck regs1.
-    evaluate (grow_code aw lim, (s:('a,'c,'b)stackSem$state) with clock := s.clock + ck) =
+    evaluate (grow_code aw, (s:('a,'c,'b)stackSem$state) with clock := s.clock + ck) =
       ((if r = NONE then SOME (Halt (Word 1w)) else NONE),
        (if r = NONE then empty_env else I)
          (s with <| memory := m1; mdomain := dm1; store := st1;
@@ -557,65 +584,99 @@ Theorem grow_code_thm:
                     regs := regs1 |>)) ∧
     (r ≠ NONE ⇒ FLOOKUP regs1 0 = SOME ret)
 Proof
-  simp[grow_heap_def] \\ rpt (TOP_CASE_TAC \\ gvs[])
+  strip_tac
+  \\ `∃curr other len nxt asz gr mn mx.
+        FLOOKUP s.store CurrHeap = SOME (Word curr) ∧
+        FLOOKUP s.store OtherHeap = SOME (Word other) ∧
+        FLOOKUP s.store HeapLength = SOME (Word len) ∧
+        FLOOKUP s.store NextFree = SOME (Word nxt) ∧
+        FLOOKUP s.store AllocSize = SOME (Word asz) ∧
+        FLOOKUP s.store GlobReal = SOME (Word gr) ∧
+        FLOOKUP s.store HeapMin = SOME (Word mn) ∧
+        FLOOKUP s.store HeapMax = SOME (Word mx)` by
+    (qpat_x_assum `grow_heap _ _ = _` mp_tac
+     \\ simp [grow_heap_def] \\ rpt (TOP_CASE_TAC \\ simp []))
+  \\ `∀c. ∃regs.
+        evaluate (grow_len_code aw, s with clock := c) =
+          (NONE, s with <| clock := c; regs := regs |>) ∧
+        FLOOKUP regs 3 = SOME (Word len) ∧
+        FLOOKUP regs 7 = SOME (Word (heap_new_len len (nxt - curr) asz mn mx)) ∧
+        FLOOKUP regs 0 = SOME ret` by
+    (gen_tac
+     \\ qspecl_then [`s with clock := c`] mp_tac
+          (Q.GEN `s` grow_len_code_thm |> INST_TYPE [beta |-> ``:'c``, gamma |-> ``:'b``])
+     \\ simp [] \\ strip_tac \\ simp [])
+  \\ qabbrev_tac `nl = heap_new_len len (nxt - curr) asz mn mx`
+  \\ qpat_x_assum `grow_heap _ _ = _` mp_tac
+  \\ simp [grow_heap_def]
+  \\ IF_CASES_TAC
+  >- (
+    strip_tac \\ gvs []
+    \\ qpat_x_assum `∀c. _`
+         (qspec_then `s.clock` (strip_assume_tac o SIMP_RULE (srw_ss()) []))
+    \\ qexistsl_tac [`0`,`regs`]
+    \\ simp [grow_code_def, Once evaluate_def]
+    \\ simp [Once evaluate_def,get_var_def,get_var_imm_def,
+             asmTheory.word_cmp_def,wordSemTheory.word_cmp_def]
+    \\ simp [evaluate_def,state_component_equality])
+  \\ rpt (TOP_CASE_TAC \\ gvs[])
   \\ rpt (pairarg_tac \\ gvs[]) \\ strip_tac \\ gvs[AllCaseEqs()]
   \\ `2 < dimindex (:'a) ∧ 2 < dimword (:'a) ∧
       word_shift (dimindex (:'a)) < dimindex (:'a) ∧
       word_shift (dimindex (:'a)) < dimword (:'a)` by
     (fs[good_dimindex_def] \\ fs[dimword_def, word_shift_def])
   >- (
-    qexists_tac `0` \\ simp[grow_code_def] \\ tac \\ simp[LESS_MOD]
-    \\ rw[] \\ tac \\ simp[state_component_equality,FLOOKUP_UPDATE])
+    qpat_x_assum `∀c. _`
+      (qspec_then `s.clock` (strip_assume_tac o SIMP_RULE (srw_ss()) []))
+    \\ qexists_tac `0` \\ simp [grow_code_def, Once evaluate_def]
+    \\ simp [Once evaluate_def,get_var_def,get_var_imm_def,
+             asmTheory.word_cmp_def,wordSemTheory.word_cmp_def]
+    \\ simp [grow_halt_code_def] \\ gtac
+    \\ simp [empty_env_def,state_component_equality])
   >- (
-    fs[heap_grow_needed_max]
-    \\ qexists_tac `0` \\ simp[grow_code_def] \\ tac \\ simp[LESS_MOD]
-    \\ rpt (IF_CASES_TAC \\ gvs[] \\ tac)
-    \\ simp[state_component_equality,FLOOKUP_UPDATE])
-  >- (
-    fs[heap_grow_needed_max]
-    \\ qexists_tac `0` \\ simp[grow_code_def,grow_halt_code_def] \\ tac
-    \\ Cases_on `(-1w * c + c''') ⋙ 2 <₊ c''''` \\ fs[]
-    \\ simp[LESS_MOD,set_store_def] \\ tac
-    \\ simp[empty_env_def,state_component_equality])
-  >- (
-    fs[heap_grow_needed_max]
-    \\ drule heap_copy_memcpy \\ simp[w2n_lt] \\ strip_tac
+    drule heap_copy_memcpy \\ simp[w2n_lt] \\ strip_tac
     \\ `a1 ≠ 0w` by fs[mallocSemTheory.malloc_ok_def]
-    \\ qexists_tac `w2n ((-1w * c + c''') ⋙ word_shift (dimindex (:'a)))`
-    \\ simp[grow_code_def,grow_halt_code_def]
-    \\ Cases_on `(-1w * c + c''') ⋙ 2 <₊ c''''` \\ fs[]
-    \\ `(some n. (c,n) ∈ (a1,w2n (2w * c'')) INSERT s.malloc_state DELETE (c',x)) =
+    \\ qabbrev_tac `ck = w2n ((-1w * curr + nxt) ⋙ word_shift (dimindex (:'a)))`
+    \\ qpat_x_assum `∀c. _` (qspec_then `ck + s.clock` strip_assume_tac)
+    \\ qexists_tac `ck` \\ simp [grow_code_def, Once evaluate_def]
+    \\ simp [Once evaluate_def,get_var_def,get_var_imm_def,
+             asmTheory.word_cmp_def,wordSemTheory.word_cmp_def]
+    \\ simp [grow_halt_code_def]
+    \\ `(some n. (curr,n) ∈ (a1,w2n nl) INSERT s.malloc_state DELETE (other,x)) =
         SOME n2` by (qpat_x_assum `$some _ = SOME n2` mp_tac \\ simp[IMP_DISJ_THM])
     \\ gtac2
-    \\ (qmatch_goalsub_abbrev_tac `evaluate (memcpy_code aw, X)`
-        \\ drule memcpy_code_eval \\ disch_then (qspecl_then [`aw`,`X`] mp_tac)
-        \\ impl_tac
-        >- (unabbrev_all_tac \\ simp[get_var_def,FLOOKUP_UPDATE,malloc_fill_def])
-        \\ strip_tac \\ simp[] \\ unabbrev_all_tac \\ gtac2
-        \\ qpat_x_assum `evaluate _ = _` kall_tac
-        \\ simp[empty_env_def,state_component_equality,Excl "DRESTRICT_FUPDATE"]
-        \\ rw[fmap_eq_flookup,FLOOKUP_UPDATE]))
-  \\ fs[heap_grow_needed_max]
+    \\ qmatch_goalsub_abbrev_tac `evaluate (memcpy_code aw, X)`
+    \\ drule memcpy_code_eval \\ disch_then (qspecl_then [`aw`,`X`] mp_tac)
+    \\ impl_tac
+    >- (simp [Abbr`X`,Abbr`ck`,get_var_def,FLOOKUP_UPDATE,malloc_fill_def])
+    \\ strip_tac \\ simp[] \\ simp [Abbr`X`] \\ gtac2
+    \\ qpat_x_assum `evaluate (memcpy_code _,_) = _` kall_tac
+    \\ simp[empty_env_def,state_component_equality,Excl "DRESTRICT_FUPDATE"]
+    \\ rw[fmap_eq_flookup,FLOOKUP_UPDATE])
   \\ drule heap_copy_memcpy \\ simp[w2n_lt] \\ strip_tac
   \\ `a1 ≠ 0w ∧ a2 ≠ 0w` by fs[mallocSemTheory.malloc_ok_def]
-  \\ qexists_tac `w2n ((-1w * c + c''') ⋙ word_shift (dimindex (:'a)))`
-  \\ simp[grow_code_def,grow_halt_code_def]
-  \\ Cases_on `(-1w * c + c''') ⋙ 2 <₊ c''''` \\ fs[]
-  \\ `(some n. (c,n) ∈ (a1,w2n (2w * c'')) INSERT s.malloc_state DELETE (c',x)) =
+  \\ qabbrev_tac `ck = w2n ((-1w * curr + nxt) ⋙ word_shift (dimindex (:'a)))`
+  \\ qpat_x_assum `∀c. _` (qspec_then `ck + s.clock` strip_assume_tac)
+  \\ qexists_tac `ck` \\ simp [grow_code_def, Once evaluate_def]
+  \\ simp [Once evaluate_def,get_var_def,get_var_imm_def,
+           asmTheory.word_cmp_def,wordSemTheory.word_cmp_def]
+  \\ simp [grow_halt_code_def]
+  \\ `(some n. (curr,n) ∈ (a1,w2n nl) INSERT s.malloc_state DELETE (other,x)) =
       SOME n2` by (qpat_x_assum `$some _ = SOME n2` mp_tac \\ simp[IMP_DISJ_THM])
   \\ gtac2
-  \\ (qmatch_goalsub_abbrev_tac `evaluate (memcpy_code aw, X)`
-      \\ drule memcpy_code_eval \\ disch_then (qspecl_then [`aw`,`X`] mp_tac)
-      \\ impl_tac
-      >- (unabbrev_all_tac \\ simp[get_var_def,FLOOKUP_UPDATE,malloc_fill_def])
-      \\ strip_tac \\ simp[] \\ unabbrev_all_tac \\ gtac2
-      \\ qpat_x_assum `evaluate _ = _` kall_tac
-      \\ simp[state_component_equality,Excl "DRESTRICT_FUPDATE"]
-      \\ rpt conj_tac
-      >- rw[fmap_eq_flookup,FLOOKUP_UPDATE]
-      >- simp[malloc_fill_def]
-      \\ simp[FLOOKUP_UPDATE,Excl "DRESTRICT_FUPDATE"])
+  \\ qmatch_goalsub_abbrev_tac `evaluate (memcpy_code aw, X)`
+  \\ drule memcpy_code_eval \\ disch_then (qspecl_then [`aw`,`X`] mp_tac)
+  \\ impl_tac
+  >- (simp [Abbr`X`,Abbr`ck`,get_var_def,FLOOKUP_UPDATE,malloc_fill_def])
+  \\ strip_tac \\ simp[] \\ simp [Abbr`X`] \\ gtac2
+  \\ qpat_x_assum `evaluate (memcpy_code _,_) = _` kall_tac
+  \\ simp[state_component_equality,Excl "DRESTRICT_FUPDATE"]
+  \\ rpt conj_tac
+  >- rw[fmap_eq_flookup,FLOOKUP_UPDATE]
+  >- simp[malloc_fill_def]
+  \\ simp[FLOOKUP_UPDATE,Excl "DRESTRICT_FUPDATE"]
 QED
+
 
 (* gc_kind = Simple *)
 
@@ -1894,7 +1955,7 @@ Proof
 QED
 
 Theorem alloc_correct_lemma_Simple:
-   s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) conf)) conf.malloc_heap /\
+   s.heap_grow = conf.malloc_heap /\
     alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun conf /\ conf.gc_kind = Simple /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
@@ -1928,7 +1989,7 @@ Proof
     (gvs [gc_def,set_store_def,AllCaseEqs()]
      \\ simp [state_component_equality])
   \\ gvs [word_gc_code_Simple_eval]
-  \\ Cases_on `conf.malloc_heap` \\ gvs []
+  \\ reverse (Cases_on `conf.malloc_heap`) \\ gvs []
   >- (
     gvs [grow_def,has_space_def]
     \\ qexists_tac `ck` \\ simp [Once evaluate_def]
@@ -1938,16 +1999,16 @@ Proof
     \\ simp [state_component_equality, FLOOKUP_UPDATE])
   \\ qpat_x_assum `_ = (r,t)` mp_tac
   \\ simp [grow_def]
-  \\ Cases_on `grow_heap (heap_grow_limit (dimindex (:'a)) conf) s.malloc_arena
+  \\ Cases_on `grow_heap s.malloc_arena
                  (m,s.mdomain,st,s.malloc_state,s.malloc_oracle)` \\ simp []
-  \\ qmatch_asmsub_rename_tac `grow_heap _ _ _ = SOME z`
+  \\ qmatch_asmsub_rename_tac `grow_heap _ _ = SOME z`
   \\ PairCases_on `z` \\ simp []
   \\ strip_tac
   \\ qpat_x_assum `evaluate (list_Seq _, _) = _` assume_tac
   \\ drule evaluate_add_clock \\ simp [] \\ strip_tac
   \\ qmatch_asmsub_abbrev_tac `evaluate (list_Seq _, _) = (NONE, X)`
   \\ `X.use_store ∧ FLOOKUP X.regs 0 = SOME ret ∧
-      grow_heap (heap_grow_limit (dimindex (:'a)) conf) X.malloc_arena
+      grow_heap X.malloc_arena
         (X.memory,X.mdomain,X.store,X.malloc_state,X.malloc_oracle) =
       SOME (z0,z1,z2,z3,z4,z5)` by simp [Abbr `X`]
   \\ drule_all grow_code_thm \\ strip_tac
@@ -1963,6 +2024,7 @@ Proof
   \\ gvs [WORD_LO, empty_env_def, FLOOKUP_UPDATE]
   \\ simp [state_component_equality, FLOOKUP_UPDATE]
 QED
+
 
 (* gc_kind = Generational *)
 
@@ -4871,7 +4933,7 @@ Proof
 QED
 
 Theorem alloc_correct_lemma_Generational:
-   s.heap_grow = NONE /\ alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
+   ~s.heap_grow /\ alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun conf /\ conf.gc_kind = ^kind /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
     LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
@@ -5299,7 +5361,7 @@ Proof
 QED
 
 Theorem alloc_correct_lemma_None:
-   s.heap_grow = NONE /\ alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
+   ~s.heap_grow /\ alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun conf /\ conf.gc_kind = None /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
     LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
@@ -5360,8 +5422,8 @@ QED
 (* --- *)
 
 Theorem alloc_correct_lemma:
-   s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) conf)) conf.malloc_heap /\
-   (conf.malloc_heap <> NONE ==> conf.gc_kind = Simple) /\
+   s.heap_grow = conf.malloc_heap /\
+   (conf.malloc_heap ==> conf.gc_kind = Simple) /\
    alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun conf /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
@@ -5387,19 +5449,19 @@ Theorem alloc_correct_lemma:
 Proof
   Cases_on `conf.gc_kind` \\ strip_tac
   THEN1 (
-    `s.heap_grow = NONE` by (Cases_on `conf.malloc_heap` \\ gvs [])
+    `~s.heap_grow` by (Cases_on `conf.malloc_heap` \\ gvs [])
     \\ metis_tac [alloc_correct_lemma_None])
   THEN1 metis_tac [alloc_correct_lemma_Simple]
   THEN1 (
-    `s.heap_grow = NONE` by (Cases_on `conf.malloc_heap` \\ gvs [])
+    `~s.heap_grow` by (Cases_on `conf.malloc_heap` \\ gvs [])
     \\ metis_tac [alloc_correct_lemma_Generational])
 QED
 
 Theorem alloc_correct[local]:
   alloc w (s:('a,'c,'b)stackSem$state) = (r,t) /\ r <> SOME Error /\
     s.gc_fun = word_gc_fun c /\
-    s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) c)) c.malloc_heap /\
-    (c.malloc_heap <> NONE ==> c.gc_kind = Simple) /\
+    s.heap_grow = c.malloc_heap /\
+    (c.malloc_heap ==> c.gc_kind = Simple) /\
     LENGTH s.bitmaps < dimword (:'a) - 1 /\
     LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
     FLOOKUP l 1 = SOME (Word w) /\
@@ -5641,8 +5703,8 @@ Theorem comp_correct:
      (∀n k p md. MEM (k,p,md) (FST (SND (s.compile_oracle n))) ⇒
               k ≠ gc_stub_location /\ alloc_arg p) /\
      s.gc_fun = word_gc_fun c ∧
-     s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) c)) c.malloc_heap ∧
-     (c.malloc_heap <> NONE ==> c.gc_kind = Simple) ∧ s.use_alloc ∧
+     s.heap_grow = c.malloc_heap ∧
+     (c.malloc_heap ==> c.gc_kind = Simple) ∧ s.use_alloc ∧
      LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:'a) /\
      s.regs SUBMAP regs /\
      s.use_stack ∧ (* Necessary for the data buffer oracle *)
@@ -6296,8 +6358,8 @@ Theorem compile_semantics:
     (∀n k p md.  MEM (k,p,md) (FST (SND (s.compile_oracle n))) ⇒
               k ≠ gc_stub_location ∧ alloc_arg p) /\
    (s:('a,'c,'b)stackSem$state).gc_fun = (word_gc_fun c:α gc_fun_type) /\
-   s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) c)) c.malloc_heap /\
-   (c.malloc_heap <> NONE ==> c.gc_kind = Simple) /\
+   s.heap_grow = c.malloc_heap /\
+   (c.malloc_heap ==> c.gc_kind = Simple) /\
    LENGTH s.bitmaps + LENGTH s.data_buffer.buffer + s.data_buffer.space_left < dimword (:α) − 1 ∧
    LENGTH s.stack * (dimindex (:'a) DIV 8) < dimword (:α) /\
    s.use_stack ∧ s.use_alloc ∧
@@ -6477,8 +6539,8 @@ Theorem make_init_semantics:
    (∀n k p md.  MEM (k,p,md) (FST (SND (oracle n))) ⇒
              k <> gc_stub_location ∧ alloc_arg p) /\
    s.use_stack ∧ s.use_store ∧ ~s.use_alloc /\ s.code = fromAList (compile aw c code) /\
-   s.heap_grow = OPTION_MAP (K (heap_grow_limit (dimindex (:'a)) c)) c.malloc_heap /\
-   (c.malloc_heap <> NONE ==> c.gc_kind = Simple) /\
+   s.heap_grow = c.malloc_heap /\
+   (c.malloc_heap ==> c.gc_kind = Simple) /\
    s.compile_oracle = (I ## MAP prog_comp ## I) o oracle /\
    LENGTH s.bitmaps + LENGTH s.data_buffer.buffer + s.data_buffer.space_left < dimword (:α) − 1 ∧
    LENGTH s.stack * (dimindex (:α) DIV 8) < dimword (:α) ∧

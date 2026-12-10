@@ -98,7 +98,7 @@ Datatype:
      ; code_buffer : ('a,8) buffer
      ; data_buffer : ('a,'a) buffer
      ; gc_fun  : 'a gc_fun_type
-     ; heap_grow : num option (* as in wordSem *)
+     ; heap_grow : bool (* as in wordSem *)
      ; use_stack : bool
      ; use_store : bool
      ; use_alloc : bool
@@ -388,14 +388,12 @@ Definition has_space_def:
     | _ => NONE
 End
 
-(* grow the heap if needed, in malloc mode; see wordSem. NONE when the
+(* resize the heap if needed, in malloc mode; see wordSem. NONE when the
    heap is malformed, SOME (F,s) when out of memory *)
 Definition grow_def:
   grow (s:('a,'c,'ffi) stackSem$state) =
-    case s.heap_grow of
-    | NONE => SOME (T,s)
-    | SOME lim =>
-      case grow_heap lim s.malloc_arena
+    if ¬s.heap_grow then SOME (T,s) else
+      case grow_heap s.malloc_arena
              (s.memory,s.mdomain,s.store,s.malloc_state,s.malloc_oracle) of
       | NONE => NONE
       | SOME (r,m,dm,st,mst,orc) =>

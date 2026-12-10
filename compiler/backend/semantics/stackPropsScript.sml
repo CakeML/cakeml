@@ -193,7 +193,7 @@ Theorem alloc_const:
     t.be = s.be ∧
     t.gc_fun = s.gc_fun ∧
     t.heap_grow = s.heap_grow ∧
-    (s.heap_grow = NONE ⇒ t.mdomain = s.mdomain ∧ t.malloc_state = s.malloc_state) ∧
+    (~s.heap_grow ⇒ t.mdomain = s.mdomain ∧ t.malloc_state = s.malloc_state) ∧
     t.malloc_arena = s.malloc_arena ∧
     t.sh_mdomain = s.sh_mdomain ∧
     t.bitmaps = s.bitmaps ∧
@@ -259,7 +259,7 @@ Proof
 QED
 
 Theorem grow_heap_grow_NONE:
-   s.heap_grow = NONE ⇒ grow s = SOME (T,s)
+   ~s.heap_grow ⇒ grow s = SOME (T,s)
 Proof
    srw_tac[][grow_def]
 QED
@@ -274,7 +274,7 @@ QED
 
 (* without heap growth, alloc is just gc followed by the space check *)
 Theorem alloc_no_grow:
-   s.heap_grow = NONE ⇒
+   ~s.heap_grow ⇒
    alloc w s =
      case gc (set_store AllocSize (Word w) s) of
      | NONE => (SOME Error,s)
@@ -288,7 +288,7 @@ Theorem alloc_no_grow:
            | SOME F => (SOME (Halt (Word 1w)),empty_env s)))
 Proof
    srw_tac[][alloc_def] >> CASE_TAC >> simp[] >>
-   `x.heap_grow = NONE` by (gvs[gc_def,set_store_def,AllCaseEqs()]) >>
+   `~x.heap_grow` by (gvs[gc_def,set_store_def,AllCaseEqs()]) >>
    simp[grow_heap_grow_NONE]
 QED
 

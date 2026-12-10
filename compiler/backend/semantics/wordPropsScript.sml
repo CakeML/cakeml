@@ -763,7 +763,7 @@ Proof
 QED
 
 Theorem grow_heap_grow_NONE:
-   s.heap_grow = NONE ⇒ grow s = SOME (T,s)
+   ~s.heap_grow ⇒ grow s = SOME (T,s)
 Proof
    rw[grow_def]
 QED
@@ -820,7 +820,7 @@ Theorem alloc_code_gc_fun_const:
   t.gc_fun = s.gc_fun /\
   t.heap_grow = s.heap_grow /\
   t.malloc_arena = s.malloc_arena /\
-  (s.heap_grow = NONE ⇒ t.mdomain = s.mdomain) /\
+  (~s.heap_grow ⇒ t.mdomain = s.mdomain) /\
   t.sh_mdomain = s.sh_mdomain /\
   t.be = s.be ∧
   t.compile = s.compile ∧
@@ -2065,7 +2065,7 @@ Theorem evaluate_consts:
      s1.ptr_eq_rel = s2.ptr_eq_rel /\
      (s1.ptr_eq_oracle = NONE ⇒ s2.ptr_eq_oracle = NONE) /\
      s1.heap_grow = s2.heap_grow /\
-     (s1.heap_grow = NONE ⇒ s1.mdomain = s2.mdomain) /\
+     (~s1.heap_grow ⇒ s1.mdomain = s2.mdomain) /\
      s1.sh_mdomain = s2.sh_mdomain /\
      s1.be = s2.be ∧
      s1.compile = s2.compile ∧
