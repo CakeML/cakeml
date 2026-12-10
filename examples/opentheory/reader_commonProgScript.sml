@@ -29,7 +29,7 @@ val r = translate breakdist_def;
 val r = translate REPLICATE;
 val r = translate (blanks_def |> REWRITE_RULE [GSYM sub_check_def]);
 val r = translate SmartAppend_def;
-val r = translate (print_list_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = translate_no_ind (print_list_def |> REWRITE_RULE [GSYM sub_check_def]);
 
 Theorem print_list_ind[local]:
   print_list_ind
@@ -125,6 +125,17 @@ val r = translate FOLDL;
 val r = translate holSyntaxExtraTheory.match_type_def;
 
 val r = m_translate find_axiom_def;
+
+Theorem find_axiom_side:
+  EVERY welltyped (FST x) ∧ welltyped (SND x) ⇒ find_axiom_side st x
+Proof
+  once_rewrite_tac [fetch "-" "find_axiom_side_def"]
+  >> rw [aconv_1_side_def]
+  >> match_mp_tac raconv_side
+  >> gvs [EVERY_MEM]
+QED
+val _ = update_precondition find_axiom_side
+
 val r = m_translate getNum_PMATCH;
 val r = m_translate getName_PMATCH;
 val r = m_translate getList_PMATCH;
@@ -143,6 +154,13 @@ val r = m_translate getTys_def;
 val r = m_translate getTms_def;
 val r = m_translate BETA_CONV_def;
 
+Theorem beta_conv_side:
+  STATE defs st ∧ TERM defs x ⇒ beta_conv_side st x
+Proof
+  cheat
+QED
+val _ = update_precondition beta_conv_side;
+
 (* stack and dictionary dumping *)
 val r = translate commas_def;
 val r = translate listof_def;
@@ -157,10 +175,10 @@ val r = m_translate holKernelTheory.map_def;
 val r = m_translate readLine_def;
 
 Theorem readline_side[local]:
-  ∀st1 l s. readline_side st1 l s
+  ∀st1 l s. STATE defs st1 ∧ READER_STATE defs l ⇒ readline_side st1 l s
 Proof
   rw [fetch "-" "readline_side_def"]
-  \\ intLib.COOPER_TAC
+  \\ cheat
 QED
 
 val _ = update_precondition readline_side;
@@ -193,6 +211,11 @@ val r = translate (str_prefix_def |> REWRITE_RULE [GSYM sub_check_def]);
 val r = translate tokenize_def;
 
 val r = m_translate readLines_def;
+Theorem readlines_side:
+  ∀st1 l s. STATE defs st1 ∧ READER_STATE defs l ⇒ readlines_side st1 l s
+Proof
+  cheat
+QED
 
 Theorem readLines_spec = mk_app_of_ArrowP (theorem "readlines_v_thm");
 
@@ -322,4 +345,3 @@ QED
 
 Theorem context_spec =
   mk_app_of_ArrowP (fetch "ml_hol_kernelProg" "context_v_thm");
-

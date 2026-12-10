@@ -26,28 +26,11 @@ Ancestors
      has access to THM, which is used to prove the side-condition.
  *)
 
-Theorem term_ok_term_ok_syn[local]:
-  ∀t. term_ok sig t ⇒ term_ok_syn t
-Proof
-  Induct \\ rw [holSyntaxTheory.term_ok_def, term_ok_syn_def]
-QED
-
 Theorem sequent_ok_sat[local]:
   ∃y. sequent_ok_syn y
 Proof
   qexists ‘Sequent [] (Var «X» Bool)’
-  >> simp [sequent_ok_syn_def, term_ok_syn_def]
-QED
-
-Theorem THM_sequent_ok_syn[local]:
-  THM ctxt th ⇒ sequent_ok_syn th
-Proof
-  Cases_on ‘th’
-  >> simp [THM_def, sequent_ok_syn_def]
-  >> strip_tac
-  >> drule_then assume_tac proves_term_ok
-  >> gvs [EVERY_MEM]
-  >> metis_tac [term_ok_term_ok_syn]
+  >> simp [sequent_ok_syn_def]
 QED
 
 Theorem ArrowP_Eq_ArrowM_EqSt_Eq_pre[local]:

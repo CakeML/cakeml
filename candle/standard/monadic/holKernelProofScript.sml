@@ -104,6 +104,23 @@ Definition THM_def:
   THM ctxt (Sequent asl c) = ((thyof ctxt, asl) |- c)
 End
 
+(* Syntactic well-formedness of a sequent. *)
+Definition sequent_ok_syn_def:
+  sequent_ok_syn (Sequent tms tm) ⇔
+    hypset_ok tms ∧ EVERY welltyped tms ∧ welltyped tm
+End
+
+Theorem THM_sequent_ok_syn:
+  THM ctxt th ⇒ sequent_ok_syn th
+Proof
+  Cases_on ‘th’
+  >> simp [THM_def, sequent_ok_syn_def]
+  >> strip_tac
+  >> drule_then assume_tac proves_term_ok
+  >> gvs [EVERY_MEM]
+  >> metis_tac [term_ok_welltyped]
+QED
+
 Definition lift_tm_def:
   lift_tm c = Sequent [] c
 End

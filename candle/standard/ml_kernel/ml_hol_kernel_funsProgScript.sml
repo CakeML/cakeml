@@ -19,23 +19,6 @@ Libs
   basisFunctionsLib ml_monadStoreLib ml_monad_translatorLib
   runtime_checkLib (* Adds runtime type checks *)
 
-(* Syntactic well-formedness of a term. *)
-Definition term_ok_syn_def:
-  (term_ok_syn (Comb tm1 tm2) ⇔
-     term_ok_syn tm1 ∧
-     term_ok_syn tm2 ∧
-     welltyped (Comb tm1 tm2)) ∧
-  (term_ok_syn (Abs v tm) ⇔
-     ∃x ty. v = Var x ty ∧ term_ok_syn tm) ∧
-  (term_ok_syn _ ⇔ T)
-End
-
-(* Syntactic well-formedness of a sequent. *)
-Definition sequent_ok_syn_def:
-  (sequent_ok_syn (Sequent tms tm) ⇔
-     hypset_ok tms ∧ EVERY term_ok_syn tms ∧ term_ok_syn tm)
-End
-
 val _ = temp_delsimps ["NORMEQ_CONV"]
 
 val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj"]
@@ -232,7 +215,7 @@ Proof
 QED
 
 Theorem raconv_side:
-  ∀t1 env t2. term_ok_syn t2 ⇒ raconv_side env t1 t2
+  ∀t1 env t2. welltyped t1 ∨ welltyped t2 ⇒ raconv_side env t1 t2
 Proof
   Induct
   >> once_rewrite_tac [theorem "raconv_side_def"]
@@ -240,7 +223,7 @@ Proof
   >> Cases_on ‘t2’
   (* srw_ss is slow on the PMATCH, so evaluate it with std_ss *)
   >> full_simp_tac std_ss
-       [term_ok_syn_def, holSyntaxTheory.term_distinct, PMATCH_EVAL,
+       [holSyntaxExtraTheory.WELLTYPED_CLAUSES, holSyntaxTheory.term_distinct, PMATCH_EVAL,
         PMATCH_ROW_COND_def, TRUE_def, FALSE_def, EXISTS_PROD]
   >> rw []
   >> rpt (SELECT_ELIM_TAC >> simp [EXISTS_PROD, FORALL_PROD] >> rw [])
@@ -557,7 +540,7 @@ Theorem eq_mp_side:
   sequent_ok_syn y ⇒ eq_mp_side st x y
 Proof
   rw [definition "eq_mp_side_def", definition "aconv_side_def"]
-  >> fs [sequent_ok_syn_def]
+  >> fs [holKernelProofTheory.sequent_ok_syn_def]
   >> match_mp_tac raconv_side
   >> simp []
 QED
@@ -593,7 +576,7 @@ Theorem trans_side:
   sequent_ok_syn y ⇒ trans_side st x y
 Proof
   rw [definition "trans_side_def", definition "aconv_side_def"]
-  >> gvs [sequent_ok_syn_def, term_ok_syn_def]
+  >> gvs [holKernelProofTheory.sequent_ok_syn_def]
   >> match_mp_tac raconv_side
   >> simp []
 QED
@@ -627,7 +610,7 @@ Theorem inst_type_side:
 Proof
   rw [definition "inst_type_side_def"]
   >> match_mp_tac term_image_side
-  >> fs [sequent_ok_syn_def]
+  >> fs [holKernelProofTheory.sequent_ok_syn_def]
 QED
 val _ = inst_type_side |> update_precondition
 
@@ -637,7 +620,7 @@ Theorem inst_side:
 Proof
   rw [definition "inst_1_side_def"]
   >> match_mp_tac term_image_side
-  >> fs [sequent_ok_syn_def]
+  >> fs [holKernelProofTheory.sequent_ok_syn_def]
 QED
 val _ = inst_side |> update_precondition
 
