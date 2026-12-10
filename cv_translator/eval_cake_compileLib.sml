@@ -7,7 +7,7 @@ struct
 
 open preamble cv_transLib;
 open exportTheory;
-open to_data_cvTheory;
+open to_data_cvTheory reg_alloc_oracle_cvTheory;
 
 type arch_thms =
   { default_config_def       : thm
@@ -57,7 +57,6 @@ fun report s = print (String.concat ["eval_cake: ", s, " --- ",
                   Date.toString (Date.fromTimeLocal (Time.now())),"\n"])
 
 fun delete_oracle_bindings prefix = let
-  val _ = Theory.delete_binding (prefix ^ "temp_oracle_cv_eq")
   val _ = Theory.delete_binding (prefix ^ "temp_oracle_cv_def")
   val _ = Theory.delete_binding (prefix ^ "temp_oracle_def")
   in () end
@@ -72,21 +71,38 @@ fun conf_with_oracle (arch : arch_thms) prefix c_tm prog_def = let
   val input_tm = #to_livesets_def arch |> GEN_ALL
     |> SPEC (prog_def |> concl |> lhs)
     |> SPEC c_tm |> concl |> lhs |> mk_fst
-  val oracles = let
+  val oracles_cv = let
     val _ = report "about to run cv_eval on to_livesets_def"
     val graphs_raw = cv_eval_raw input_tm |> rconc
     val _ = report "cv_eval to_livesets finished"
-    in reg_allocComputeLib.get_oracle_raw reg_alloc.Irc graphs_raw end
-(*
-    val graphs = cv_eval input_tm |> rconc
-    in reg_allocComputeLib.get_oracle reg_alloc.Irc graphs end
-*)
+    in reg_allocComputeLib.get_oracle_cv_raw reg_alloc.Irc graphs_raw end
   val _ = report "external register allocation finished"
-  val oracle_def = allowing_rebind (mk_abbrev (prefix ^ "temp_oracle")) oracles
-  (* Share the program and oracle before translating the oracle to CV. *)
-  val _ = PolyML.shareCommonData (PolyML.rootFunction, oracle_def, c_tm, prog_def)
-  val _ = allowing_rebind (cv_trans_deep_embedding EVAL) oracle_def
-  val _ = report "cv_trans_deep_embedding oracle_def finished"
+  (* The oracle is defined as a cv constant, temp_oracle_cv, and the
+     oracle itself, temp_oracle, is defined as to_list ... applied to it. *)
+  val cv_name = prefix ^ "temp_oracle_cv"
+  val x = mk_var ("x", cvSyntax.cv)
+  val oracle_cv_def = allowing_rebind new_definition (cv_name ^ "_def",
+    mk_eq (mk_comb (mk_var (cv_name, cvSyntax.cv --> cvSyntax.cv), x),
+           oracles_cv))
+  val _ = DefnBase.register_defn {tag = "user", thmname = cv_name ^ "_def"}
+  val oracle_cv_tm = oracle_cv_def |> SPEC (cvSyntax.mk_cv_num numSyntax.zero_tm)
+                                   |> concl |> lhs
+  val to_tm = from_to_oracle |> concl |> rand |> lhs |> rand |> rator
+  val oracle_def = allowing_rebind (mk_abbrev (prefix ^ "temp_oracle"))
+                     (mk_comb (to_tm, oracle_cv_tm))
+  (* Share the program and oracle before checking the oracle's encoding. *)
+  val _ = PolyML.shareCommonData (PolyML.rootFunction, oracle_cv_def, c_tm, prog_def)
+  (* Check, using cv_compute, that the cv term is a valid encoding, which
+     gives the cv_rep theorem: from_list ... temp_oracle = temp_oracle_cv 0 *)
+  val norm_tm = cv_oracle_norm_def |> SPEC_ALL |> concl |> lhs |> rator
+  val check_tm = cvSyntax.mk_cv_eq (mk_comb (norm_tm, oracle_cv_tm), oracle_cv_tm)
+  val check_th = cv_computeLib.cv_compute
+                   [oracle_cv_def, cv_oracle_norm_def, cv_oracle_spt_norm_def]
+                   check_tm
+  val cv_rep_th = MATCH_MP from_to_oracle check_th
+    |> CONV_RULE (LAND_CONV (RAND_CONV (REWR_CONV (SYM oracle_def))))
+  val _ = allowing_rebind save_thm (cv_name ^ "_thm[cv_rep]", cv_rep_th)
+  val _ = report "cv_rep theorem for temp_oracle proved"
   val oracle_tm = oracle_def |> concl |> lhs
   in backendTheory.set_oracle_def
        |> SPEC c_tm |> SPEC oracle_tm |> concl |> lhs end
