@@ -63,6 +63,10 @@ The runtime type checks in the standard and overloading Candle kernels now use `
 
 The Candle parser has moved from the CakeML repository to the Candle repository (#1617), so it can be updated without waiting for a full CakeML bootstrap.
 
+Some of the names in the Candle specification have been renamed from lowercase to uppercase to better represent the specification/implementation split.
+
+The Candle kernel now uses pointer equality.
+
 ## Proof-producing translator
 
 The translator now turns `assert_shape sa x` into `Assert`. It proves automatically that the refinement invariant of `x` guarantees the shape. This also works in the monadic translator (#1600).
