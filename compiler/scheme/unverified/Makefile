@@ -5,7 +5,7 @@ all: lib/scheme_interpreter lib/unverified_scheme_compiler
 	cat $< | ./lib/unverified_scheme_compiler | ./lib/cake $(CAKEOPT) > $@
 
 %.cake: %.cake.S ../../../basis/basis_ffi.c
-	$(CC) $^ $(LOADLIBES) $(LDLIBS) -o $@ $(LDFLAGS)
+	$(CC) $(CFLAGS) $^ $(LOADLIBES) $(LDLIBS) -o $@ $(LDFLAGS)
 
 lib/scheme_interpreter: Interpreter.hs Scheme.hs
 lib/unverified_scheme_compiler: Compiler.hs Scheme.hs
@@ -14,6 +14,7 @@ lib/scheme_interpreter lib/unverified_scheme_compiler:
 	ghc $^ -main-is $(basename $<) -outputdir lib -o $@
 
 CFLAGS+=-O2
+CFLAGS+=-Wall -Wextra -Werror -Wno-unused-parameter
 LDLIBS+=-lm
 
 ARCH=x64

@@ -21,6 +21,7 @@ endif
 ALL = $(patsubst %.scm,%.cake$(SUFF),$(wildcard *.scm))
 
 CFLAGS+=-O2
+CFLAGS+=-Wall -Wextra -Werror -Wno-unused-parameter
 LDLIBS+=-lm
 
 ARCH=x64
@@ -31,13 +32,13 @@ all: $(ALL)
 	cat $< | $(PREF)scheme_compiler$(SUFF) | $(PREF)cake$(SUFF) $(CAKEOPT) > $@
 
 %.cake$(SUFF) : %.cake.S ../../../basis/basis_ffi.c
-	$(CC) $< ../../../basis/basis_ffi.c basis_scheme.c $(LOADLIBES) $(LDLIBS) -o $@ $(LDFLAGS)
+	$(CC) $(CFLAGS) $< ../../../basis/basis_ffi.c basis_scheme.c $(LOADLIBES) $(LDLIBS) -o $@ $(LDFLAGS)
 
 scheme_compiler.S: ../compilation/scheme_compiler.S
 	cp $< $@
 
 scheme_compiler$(SUFF): scheme_compiler.S ../../../basis/basis_ffi.c
-	$(CC) -o $@ scheme_compiler.S ../../../basis/basis_ffi.c $(LDLIBS)
+	$(CC) $(CFLAGS) -o $@ scheme_compiler.S ../../../basis/basis_ffi.c $(LDLIBS)
 
 cake.S:
 	@if [ ! -f "../../bootstrap/compilation/x64/$(@F)" ] ; then $(MAKE) download ; else cp ../../bootstrap/compilation/x64/$(@F) $@ ; fi
