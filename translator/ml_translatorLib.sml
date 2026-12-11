@@ -3432,6 +3432,16 @@ fun starts_with_ptr_eq tm =
   if is_conj tm then starts_with_ptr_eq (fst (dest_conj tm))
   else can (match_term PtrEq_pat) tm
 
+fun discharge_ptr_eq_side th = let
+  val th = CONV_RULE ((RATOR_CONV o RAND_CONV) (REWRITE_CONV [ptr_eq_def])) th
+  val side = th |> concl |> dest_imp |> fst
+  in MP th (EQT_ELIM (QCONV (SIMP_CONV (srw_ss()) []) side))
+     handle HOL_ERR _ =>
+       th |> CONV_RULE ((RATOR_CONV o RAND_CONV)
+               (REWR_CONV (GSYM (SPEC_ALL PRECONDITION_def))))
+          |> UNDISCH
+  end
+
 val int_of_num_o_pat = Eval_int_of_num_o |> concl |> rand |> rand |> rand
 val o_int_of_num_pat = Eval_o_int_of_num |> concl |> rand |> rand |> rand
 
@@ -3794,26 +3804,11 @@ fun hol2deep ctxt tm =
      a precondition *)
   if is_cond tm andalso starts_with_ptr_eq (#1 (dest_cond tm)) then let
     val (c,t1,t2) = dest_cond tm
-    fun guard tm =
-      if can (match_term PtrEq_pat) tm then let
-        val th1 = hol2deep ctxt (rand (rator tm))
-        val th2 = hol2deep ctxt (rand tm)
-      in MATCH_MP Eval_PtrEq_test (CONJ th1 th2) |> UNDISCH end
-      else if is_conj tm then let
-        val (left,right) = dest_conj tm
-      in MATCH_MP Eval_And_guard (CONJ (guard left) (guard right)) end
-      else MATCH_MP Eval_Bool_guard (hol2deep ctxt tm)
-    val th1 = guard c
+    val th1 = ptr_eq_guard ctxt c
     val th3 = hol2deep ctxt t1
     val th4 = hol2deep ctxt t2
-    val th = MATCH_MP Eval_PtrEq_If (LIST_CONJ [th1,th3,th4])
-      |> CONV_RULE ((RATOR_CONV o RAND_CONV) (REWRITE_CONV [ptr_eq_def]))
-    val side = th |> concl |> dest_imp |> fst
-    val result = MP th (EQT_ELIM (SIMP_CONV (srw_ss()) [] side))
-      handle HOL_ERR _ =>
-        th |> CONV_RULE ((RATOR_CONV o RAND_CONV)
-                (REWR_CONV (GSYM (SPEC_ALL PRECONDITION_def))))
-           |> UNDISCH
+    val result = MATCH_MP Eval_PtrEq_If (LIST_CONJ [D th1, D th3, D th4])
+                 |> discharge_ptr_eq_side |> UNDISCH
     in check_inv "ptr_eq" tm result end else
   (* if statements *)
   if is_cond tm then
@@ -4048,6 +4043,17 @@ fun hol2deep ctxt tm =
     val result = auto_prove ctxt "hol2deep" (goal,SIMP_TAC std_ss [PRECONDITION_def]) |> UNDISCH
     in check_inv "arb" tm result end
   else raise (UnableToTranslate tm)
+
+and ptr_eq_guard ctxt tm =
+  if can (match_term PtrEq_pat) tm then let
+    val th1 = hol2deep ctxt (rand (rator tm))
+    val th2 = hol2deep ctxt (rand tm)
+  in MATCH_MP Eval_PtrEq_test (CONJ th1 th2) |> UNDISCH end
+  else if is_conj tm then let
+    val (left,right) = dest_conj tm
+  in MATCH_MP Eval_And_guard
+       (CONJ (ptr_eq_guard ctxt left) (ptr_eq_guard ctxt right)) end
+  else MATCH_MP Eval_Bool_guard (hol2deep ctxt tm)
 
 fun translate_tm tm = hol2deep (Context.snapshot()) tm
 

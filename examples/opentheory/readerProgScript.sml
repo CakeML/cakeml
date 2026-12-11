@@ -84,7 +84,8 @@ Proof
 QED
 
 Theorem read_from_SOME:
-  OPTION_TYPE FILENAME (SOME fn) fnv ∧ hasFreeFD fs ∧ inFS_fname fs fn
+  OPTION_TYPE FILENAME (SOME fn) fnv ∧ hasFreeFD fs ∧ inFS_fname fs fn ∧
+  STATE defs refs
   ⇒
   app (p: 'ffi ffi_proj) read_from_v [fnv]
     (STDIO fs * HOL_STORE refs)
@@ -114,7 +115,9 @@ Proof
     \\ xhandle ‘$POSTv Q’ \\ xsimpl
     \\ qunabbrev_tac ‘Q’
     \\ xlet_auto >- xsimpl
-    \\ xlet_auto \\ xsimpl
+    \\ xlet_auto
+    >- (xsimpl \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state])
+    >- xsimpl
     \\ xlet_auto >- xsimpl
     \\ xlet_auto >- (xcon \\ xsimpl)
     \\ rveq \\ fs []
@@ -131,7 +134,10 @@ Proof
                 &HOL_EXN_TYPE (Failure m) ev *
                 HOL_STORE r *
                 STDIO fs’
-  >- (xlet_auto \\ xsimpl \\ xlet_auto \\ xsimpl)
+  >- (
+    xlet_auto \\ xsimpl \\ xlet_auto \\ xsimpl
+    \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state]
+  )
   \\ fs [HOL_EXN_TYPE_def]
   \\ xcases
   \\ xapp_spec output_stderr_spec
@@ -194,7 +200,8 @@ Proof
 QED
 
 Theorem read_from_NONE:
-  OPTION_TYPE FILENAME NONE fnv ∧ stdin_content fs = SOME text
+  OPTION_TYPE FILENAME NONE fnv ∧ stdin_content fs = SOME text ∧
+  STATE defs refs
   ⇒
   app (p: 'ffi ffi_proj) read_from_v [fnv]
     (STDIO fs * HOL_STORE refs)
@@ -230,7 +237,9 @@ Proof
     \\ xhandle ‘$POSTv Q’ \\ xsimpl
     \\ qunabbrev_tac ‘Q’
     \\ xlet_auto >- xsimpl
-    \\ xlet_auto \\ xsimpl
+    \\ xlet_auto
+    >- (xsimpl \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state])
+    >- xsimpl
     \\ xlet_auto >- xsimpl
     \\ xlet_auto >- (xcon \\ xsimpl)
     \\ rveq \\ fs []
@@ -248,7 +257,10 @@ Proof
                 &HOL_EXN_TYPE (Failure m) ev *
                 HOL_STORE r *
                 STDIO (fastForwardFD fs 0)’
-  >- (xlet_auto \\ xsimpl \\ xlet_auto \\ xsimpl)
+  >- (
+    xlet_auto \\ xsimpl \\ xlet_auto \\ xsimpl
+    \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state]
+  )
   \\ fs [HOL_EXN_TYPE_def]
   \\ xcases
   \\ xapp_spec output_stderr_spec
@@ -276,36 +288,44 @@ Proof
 QED
 
 Theorem reader_main_spec:
-  (∃s. init_reader () refs = (M_success (), s)) ∧
   input_exists fs cl ⇒
     app (p:'ffi ffi_proj) reader_main_v
       [Conv NONE []]
-      (COMMANDLINE cl * STDIO fs * HOL_STORE refs)
+      (COMMANDLINE cl * STDIO fs * HOL_STORE init_refs)
       (POSTv u.
         &UNIT_TYPE () u *
-        STDIO (FST (reader_main fs refs (TL cl))))
+        STDIO (FST (reader_main fs init_refs (TL cl))))
 Proof
   strip_tac
   \\ xcf_with_def (fetch "-" "reader_main_v_def")
   \\ reverse (Cases_on ‘wfcl cl’)
   >- (simp [COMMANDLINE_def] \\ xpull)
   \\ xlet_auto >- (xcon \\ xsimpl)
-  \\ xlet_auto >- xsimpl
+  \\ xlet_auto >- (
+    xsimpl
+    \\ Cases_on ‘init_reader () init_refs’
+    \\ drule init_reader_success \\ rw []
+    \\ xsimpl)
+  \\ gvs []
   \\ xlet_auto >- (xcon \\ xsimpl)
   \\ xlet_auto_spec (SOME CommandLine_arguments_spec)
   >- xsimpl
   \\ fs [input_exists_def]
   \\ simp [reader_main_def]
-  \\ rename [‘init_reader _ _ = (_, refs')’]
   \\ CASE_TAC \\ fs []
-  >-
-   (fs [LIST_TYPE_def]
+  >- (
+    fs [LIST_TYPE_def]
     \\ xmatch
     \\ xlet_auto >- (xcon \\ xsimpl)
     \\ xapp \\ simp [PULL_EXISTS]
     \\ qexistsl [‘COMMANDLINE cl’, ‘refs'’, ‘fs’, ‘inp’]
+    \\ qpat_x_assum ‘_ = init_reader _ _’ (assume_tac o GSYM)
+    \\ simp []
+    \\ drule_then strip_assume_tac init_reader_ok
     \\ fs [stdin_def, stdin_content_def, OPTION_TYPE_def]
-    \\ xsimpl)
+    \\ first_assum $ irule_at (Pat ‘STATE _ _’)
+    \\ xsimpl
+   )
   \\ rename [‘TL _ = h::t’]
   \\ Cases_on `t` \\ fs [LIST_TYPE_def]
   >-
@@ -320,15 +340,16 @@ Proof
      (xapp_spec read_from_SOME_fail
       \\ first_assum $ irule_at (Pos hd)
       \\ fs [OPTION_TYPE_def, FILENAME_def, wfcl_def, validArg_def]
-      \\ qmatch_goalsub_abbrev_tac ‘COMMANDLINE cl’
-      \\ qexistsl [‘refs'’, ‘COMMANDLINE cl’]
+      \\ qexistsl [‘refs'’]
       \\ xsimpl)
     \\ fs []
     \\ xapp_spec read_from_SOME
     \\ qpat_assum ‘inFS_fname _ _’ $ irule_at Any
     \\ fs [OPTION_TYPE_def, FILENAME_def, wfcl_def, validArg_def]
-    \\ qmatch_goalsub_abbrev_tac ‘COMMANDLINE cl’
-    \\ qexistsl [‘refs'’, ‘COMMANDLINE cl’]
+    \\ qpat_x_assum ‘_ = init_reader _ _’ (assume_tac o GSYM)
+    \\ simp []
+    \\ drule_then strip_assume_tac init_reader_ok
+    \\ first_assum $ irule_at (Pat ‘STATE _ _’)
     \\ xsimpl)
   \\ rveq \\ fs []
   \\ rename1 ‘TL cl = x1::x2::x3’
