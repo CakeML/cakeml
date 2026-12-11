@@ -3465,6 +3465,8 @@ local
   val operations =
     [("add", “ast$Add”, false), ("sub", “ast$Sub”, false), ("mul", “ast$Mul”, false),
      ("div", “ast$Div RoundDown”, false), ("mod", “ast$Mod RoundDown”, false),
+     ("and", “ast$And”, false), ("or", “ast$Or”, false), ("xor", “ast$Xor”, false),
+     ("shift", “ast$Shift ast$Lsl”, false),
      ("lt", “ast$Compare ast$Lt”, true), ("le", “ast$Compare ast$Leq”, true),
      ("gt", “ast$Compare ast$Gt”, true), ("ge", “ast$Compare ast$Geq”, true), ("eq", “ast$Equal”, true)]
   fun derive prefix suffix (name, primitive, is_test) = let
