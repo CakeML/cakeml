@@ -75,6 +75,8 @@ A PB checker has gained substantial optimization passes, with some cleanup fallo
 
 ## Build infrastructure
 
+-Wall -Wextra -Werror -Wno-unused-parameter have been added to CFLAGS, which are now also used more.
+
 ## Proof engineering and tooling
 
 The translator now accepts `if ptr_eq x1 y1 /\ ptr_eq x2 y2 /\ ... then t1 else t2`, i.e. conjunctions of pointer-equality tests (with an optional boolean suffix) as the guard. The side condition that both branches agree is only needed under the whole guard (#1603).
