@@ -55,6 +55,10 @@ Definition smallnum_div_str_def:
   smallnum_div_str (x:num) y (witness:mlstring) = x DIV y
 End
 
+Definition smallnum_div2_def:
+  smallnum_div2 (x:num) = x DIV 2
+End
+
 Definition smallnum_mod_def:
   smallnum_mod (x:num) y = x MOD y
 End
