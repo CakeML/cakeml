@@ -63,7 +63,8 @@ The runtime type checks in the standard and overloading Candle kernels now use `
 
 The Candle parser has moved from the CakeML repository to the Candle repository (#1617), so it can be updated without waiting for a full CakeML bootstrap.
 
-Some of the names in the Candle specification have been renamed from lowercase to uppercase to better represent the specification/implementation split.
+The specification of Candle (holSyntax) has been tweaked to better represent the specification/implementation split:
+some function names have been capitalized, and the now named ORDA, TERM_REMOVE and TERM_IMAGE have been simplified by dropping implementation details ("fast paths").  
 
 The Candle kernel now uses pointer equality.
 
