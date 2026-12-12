@@ -47,5 +47,11 @@ Set up cv translation of fmaps
 [namespace_cvScript.sml](namespace_cvScript.sml):
 Translation of namespaces and of their balanced-map form.
 
+[reg_alloc_oracle_cvScript.sml](reg_alloc_oracle_cvScript.sml):
+Register allocation oracles given as cv (used by eval_cake_compileLib):
+cv_oracle_spt_norm v and cv_oracle_norm v compute from (to v), i.e. they
+normalise any cv into the encoding of a num num_map and of a
+num num_map option list, respectively.
+
 [to_data_cvScript.sml](to_data_cvScript.sml):
 Translation of the to_data compiler function.
