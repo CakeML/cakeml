@@ -1105,7 +1105,7 @@ Definition do_arith_def:
      | (And,  [v1;v2]) => SOME (INR $ Litv $ IntLit $ int_and v1 v2)
      | (Or,   [v1;v2]) => SOME (INR $ Litv $ IntLit $ int_or  v1 v2)
      | (Xor,  [v1;v2]) => SOME (INR $ Litv $ IntLit $ int_xor v1 v2)
-     | (Shift _, [v1;v2]) => SOME (INR $ Litv $ IntLit $ int_shift v1 v2)
+     | (Shift Lsl, [v1;v2]) => SOME (INR $ Litv $ IntLit $ int_shift v1 v2)
      | _ => NONE) ∧
   (do_arith a (WordT W8) vals =
      case (a, MAP the_Litv_Word8 vals) of

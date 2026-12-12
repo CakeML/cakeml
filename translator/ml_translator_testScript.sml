@@ -1072,6 +1072,30 @@ val _ = check_precondition smallint_mod_pre_test_def
     index_in_bounds (SOME (256 * length witness)) i ∧
     index_in_bounds (SOME (256 * length witness)) j”;
 
+Definition smallnum_shift_left_pre_test_def:
+  smallnum_shift_left_pre_test i j (witness:num vector) =
+    (smallnum_shift_left i j, smallnum_shift_left_vec i j witness)
+End
+
+val _ = check_precondition smallnum_shift_left_pre_test_def
+  “λ(i:num) (j:num) (witness:num vector).
+    index_in_bounds NONE (&i) ∧ index_in_bounds NONE (&j) ∧
+    index_in_bounds NONE (&(i * 2 ** j)) ∧
+    index_in_bounds (SOME (256 * length witness)) (&i) ∧
+    index_in_bounds (SOME (256 * length witness)) (&j) ∧
+    index_in_bounds (SOME (256 * length witness)) (&(i * 2 ** j))”;
+
+Definition smallnum_shift_right_pre_test_def:
+  smallnum_shift_right_pre_test i j (witness:num vector) =
+    (smallnum_shift_right i j, smallnum_shift_right_vec i j witness)
+End
+
+val _ = check_precondition smallnum_shift_right_pre_test_def
+  “λ(i:num) (j:num) (witness:num vector).
+    index_in_bounds NONE (&i) ∧ index_in_bounds NONE (&j) ∧
+    index_in_bounds (SOME (256 * length witness)) (&i) ∧
+    index_in_bounds (SOME (256 * length witness)) (&j)”;
+
 Definition smallnum_sub_str_pre_test_def:
   smallnum_sub_str_pre_test i j witness = smallnum_sub_str i j witness
 End
@@ -1089,6 +1113,26 @@ val _ = check_precondition smallnum_div_str_pre_test_def
   “λ(i:num) (j:num) (witness:mlstring).
     index_in_bounds (SOME (32 * strlen witness)) (&i) ∧
     index_in_bounds (SOME (32 * strlen witness)) (&j) ∧ j ≠ 0”;
+
+Definition smallnum_shift_left_str_pre_test_def:
+  smallnum_shift_left_str_pre_test i j witness = smallnum_shift_left_str i j witness
+End
+
+val _ = check_precondition smallnum_shift_left_str_pre_test_def
+  “λ(i:num) (j:num) (witness:mlstring).
+    index_in_bounds (SOME (32 * strlen witness)) (&i) ∧
+    index_in_bounds (SOME (32 * strlen witness)) (&j) ∧
+    index_in_bounds (SOME (32 * strlen witness)) (&(i * 2 ** j))”;
+
+Definition smallnum_shift_right_str_pre_test_def:
+  smallnum_shift_right_str_pre_test i j witness = smallnum_shift_right_str i j witness
+End
+
+val _ = check_precondition smallnum_shift_right_str_pre_test_def
+  “λ(i:num) (j:num) (witness:mlstring).
+    index_in_bounds (SOME (32 * strlen witness)) (&i) ∧
+    index_in_bounds (SOME (32 * strlen witness)) (&j) ∧
+    index_in_bounds NONE (&j)”;
 
 Definition smallnum_mod_str_pre_test_def:
   smallnum_mod_str_pre_test i j witness = smallnum_mod_str i j witness
@@ -1135,6 +1179,8 @@ val _ = List.app (fn (name, primitive) => let
      failwith (name ^ " lost its string witness argument") end)
   [("smallnum_sub_str_pre_test", “UnsafeIndexArith Sub”),
    ("smallnum_div_str_pre_test", “UnsafeIndexArith (Div RoundDown)”),
+   ("smallnum_shift_left_str_pre_test", “UnsafeIndexArith (Shift Lsl)”),
+   ("smallnum_shift_right_str_pre_test", “UnsafeIndexArith (Shift Lsl)”),
    ("smallnum_mod_str_pre_test", “UnsafeIndexArith (ast$Mod RoundDown)”),
    ("smallint_div_str_pre_test", “UnsafeIndexArith (Div RoundDown)”),
    ("smallint_mod_str_pre_test", “UnsafeIndexArith (ast$Mod RoundDown)”),

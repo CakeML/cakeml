@@ -262,9 +262,33 @@ Proof
   \\ decide_tac
 QED
 
+Theorem dest_const_SOME[local]:
+  dest_const e = SOME i ==>
+  (?tt. e = Op tt (IntOp (Const i)) []) \/
+  ?tt t1 t2 j.
+    e = Op tt (IntOp (Smallnum SmallSub))
+          [Op t1 (IntOp (Const j)) []; Op t2 (IntOp (Const 0)) []] /\
+    i = -j /\ 0 <= j /\ j < 2 ** 30
+Proof
+  simp [oneline dest_const_def, AllCaseEqs()]
+  \\ rw []
+QED
+
+Theorem evaluate_dest_const[local]:
+  dest_const e = SOME i ==>
+  !db t. evaluate ([e],db,t) = (Rval [Number i],t)
+Proof
+  strip_tac
+  \\ drule dest_const_SOME \\ rw []
+  >- simp [evaluate_def, do_app_def, do_int_app_def]
+  \\ `-1073741824 <= j /\ -j < 1073741824` by intLib.ARITH_TAC
+  \\ simp [evaluate_def, do_app_def, do_int_app_def, bounded_smallnum_app_def,
+           smallnum_app_def, index_in_bounds_def]
+QED
+
 Theorem dest_const_arg_SOME[local]:
   dest_const_arg xs = SOME (i,x) <=>
-  ?tt. xs = [Op tt (IntOp (Const i)) []; x]
+  ?e. xs = [e; x] /\ dest_const e = SOME i
 Proof
   simp [oneline dest_const_arg_def, AllCaseEqs()]
   \\ eq_tac \\ rw [] \\ simp []
@@ -281,10 +305,11 @@ Proof
   \\ qmatch_asmsub_rename_tac `dest_const_arg xs = SOME const_arg`
   \\ PairCases_on `const_arg`
   \\ gvs [dest_const_arg_SOME]
-  \\ qmatch_asmsub_rename_tac `evaluate ([Op _ _ _; arg],db,t)`
+  \\ drule evaluate_dest_const \\ strip_tac
+  \\ qmatch_asmsub_rename_tac `evaluate ([_; arg],db,t)`
   \\ `evaluate ([arg],db,t) = (Rerr err,t1)` by (
-    qpat_x_assum `evaluate ([Op _ _ _; _],_,_) = _` mp_tac
-    \\ simp [evaluate_def, do_app_def, do_int_app_def, AllCaseEqs()])
+    qpat_x_assum `evaluate ([_; _],_,_) = _` mp_tac
+    \\ simp [evaluate_def, AllCaseEqs()])
   \\ Cases_on `a` \\ simp []
   \\ rpt (CASE_TAC \\ simp [])
   \\ gvs [evaluate_def, do_app_def, do_int_app_def]
@@ -2119,7 +2144,8 @@ Proof
   \\ imp_res_tac evaluate_IMP_LENGTH
   \\ namedCases_on `a`
        ["", "", "", "rnd", "rnd", "", "", "", "", "", "", "", "", "sh"]
-  \\ gvs [semanticPrimitivesTheory.do_arith_def, compile_smallnum_arith_def,
+  \\ gvs [semanticPrimitivesTheory.do_arith_def,
+          TypeBase.case_eq_of ``:ast$shift``, compile_smallnum_arith_def,
           compile_smallnum_div_def, evaluate_def, do_app_def, do_int_app_def,
           bounded_smallnum_app_def, smallnum_app_def]
   \\ Cases_on `rnd`
@@ -2245,7 +2271,8 @@ Proof
   \\ imp_res_tac evaluate_IMP_LENGTH
   \\ namedCases_on `a`
        ["", "", "", "rnd", "rnd", "", "", "", "", "", "", "", "", "sh"]
-  \\ gvs [semanticPrimitivesTheory.do_arith_def, compile_smallnum_arith_def,
+  \\ gvs [semanticPrimitivesTheory.do_arith_def,
+          TypeBase.case_eq_of ``:ast$shift``, compile_smallnum_arith_def,
           compile_smallnum_div_def, evaluate_def, do_app_def, do_int_app_def,
           bounded_smallnum_app_def, smallnum_app_def]
   \\ Cases_on `rnd`
@@ -2272,8 +2299,9 @@ Proof
   \\ qmatch_asmsub_rename_tac `dest_const_arg xs = SOME const_arg`
   \\ PairCases_on `const_arg`
   \\ gvs [dest_const_arg_SOME]
-  \\ qpat_x_assum `evaluate ([Op _ _ _; _],_,_) = _` mp_tac
-  \\ simp [evaluate_def, do_app_def, do_int_app_def, AllCaseEqs(), PULL_EXISTS]
+  \\ drule evaluate_dest_const \\ strip_tac
+  \\ qpat_x_assum `evaluate ([_; _],_,_) = _` mp_tac
+  \\ simp [evaluate_def, AllCaseEqs(), PULL_EXISTS]
   \\ rpt strip_tac
   \\ imp_res_tac evaluate_IMP_LENGTH
   \\ Cases_on `witnesses`
@@ -2282,6 +2310,7 @@ Proof
   >~ [`SmallLsl`] >- (
     rw []
     \\ gvs [evaluate_def, semanticPrimitivesTheory.do_arith_def,
+            TypeBase.case_eq_of ``:ast$shift``,
             miscTheory.int_shift_def, do_app_def, do_int_app_def])
   \\ Cases_on `d` \\ simp []
   \\ gvs [semanticPrimitivesTheory.do_arith_def]
@@ -2308,14 +2337,16 @@ Proof
   \\ qmatch_asmsub_rename_tac `dest_const_arg xs = SOME const_arg`
   \\ PairCases_on `const_arg`
   \\ gvs [dest_const_arg_SOME]
-  \\ qpat_x_assum `evaluate ([Op _ _ _; _],_,_) = _` mp_tac
-  \\ simp [evaluate_def, do_app_def, do_int_app_def, AllCaseEqs(), PULL_EXISTS]
+  \\ drule evaluate_dest_const \\ strip_tac
+  \\ qpat_x_assum `evaluate ([_; _],_,_) = _` mp_tac
+  \\ simp [evaluate_def, AllCaseEqs(), PULL_EXISTS]
   \\ rpt strip_tac
   \\ imp_res_tac evaluate_IMP_LENGTH
   \\ Cases_on `witnesses`
   \\ gvs [LENGTH_EQ_NUM_compute, backendPropsTheory.unsafe_index_bound_def]
   \\ Cases_on `a` \\ rw []
-  \\ gvs [semanticPrimitivesTheory.do_arith_def]
+  \\ gvs [semanticPrimitivesTheory.do_arith_def,
+          TypeBase.case_eq_of ``:ast$shift``]
   \\ Cases_on `d`
   \\ gvs [semanticPrimitivesTheory.do_arith_def, Once dest_pow2_def]
 QED
@@ -3232,6 +3263,7 @@ Proof
   \\ qmatch_asmsub_rename_tac `dest_const_arg xs = SOME const_arg`
   \\ PairCases_on `const_arg`
   \\ gvs [dest_const_arg_SOME]
+  \\ drule dest_const_SOME \\ strip_tac \\ gvs []
   \\ Cases_on `a` \\ simp [compile_smallnum_arith_props]
   \\ rpt (CASE_TAC \\ simp [compile_smallnum_arith_props])
   \\ simp ([compile_smallnum_arith_props, closPropsTheory.op_gbag_def] @ props_defs)

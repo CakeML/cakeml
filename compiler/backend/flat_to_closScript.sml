@@ -258,8 +258,22 @@ Definition compile_smallnum_arith_def:
     | _ => Let None xs (Var None 0)
 End
 
+(* Recognises constants and negated constants, i.e. 0 - j. The bounds on j are
+   those of a smallnum subtraction. *)
+Definition dest_const_def:
+  dest_const (Op _ (IntOp (Const i)) []) = SOME i /\
+  dest_const (Op _ (IntOp (Smallnum SmallSub))
+                [Op _ (IntOp (Const j)) []; Op _ (IntOp (Const i)) []]) =
+    (if i = 0 /\ 0 <= j /\ j < 1073741824 (* 2 ** 30 *)
+     then SOME (-j) else NONE) /\
+  dest_const _ = NONE
+End
+
 Definition dest_const_arg_def:
-  dest_const_arg [Op _ (IntOp (Const i)) []; x] = SOME (i,x) /\
+  dest_const_arg [e; x] =
+    (case dest_const e of
+     | NONE => NONE
+     | SOME i => SOME (i,x)) /\
   dest_const_arg _ = NONE
 End
 

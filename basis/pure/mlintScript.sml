@@ -287,16 +287,28 @@ Definition smallnum_xor_str_def:
   smallnum_xor_str (x:num) y (witness:mlstring) = Num (int_xor (&x) (&y))
 End
 
-Definition smallnum_shift_def:
-  smallnum_shift (x:num) y = x * 2 ** y
+Definition smallnum_shift_left_def:
+  smallnum_shift_left (x:num) y = x * 2 ** y
 End
 
-Definition smallnum_shift_vec_def:
-  smallnum_shift_vec (x:num) y (witness:'a vector) = x * 2 ** y
+Definition smallnum_shift_left_vec_def:
+  smallnum_shift_left_vec (x:num) y (witness:'a vector) = x * 2 ** y
 End
 
-Definition smallnum_shift_str_def:
-  smallnum_shift_str (x:num) y (witness:mlstring) = x * 2 ** y
+Definition smallnum_shift_left_str_def:
+  smallnum_shift_left_str (x:num) y (witness:mlstring) = x * 2 ** y
+End
+
+Definition smallnum_shift_right_def:
+  smallnum_shift_right (x:num) y = x DIV 2 ** y
+End
+
+Definition smallnum_shift_right_vec_def:
+  smallnum_shift_right_vec (x:num) y (witness:'a vector) = x DIV 2 ** y
+End
+
+Definition smallnum_shift_right_str_def:
+  smallnum_shift_right_str (x:num) y (witness:mlstring) = x DIV 2 ** y
 End
 
 Definition smallint_and_def:
