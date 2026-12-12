@@ -1102,7 +1102,7 @@ Definition asm_asm_to_display_def:
       [asm_cmp_to_display c; num_to_display r; asm_reg_imm_to_display to;
        int_to_display w]
     | Call w => Item NONE «Call» [int_to_display w]
-    | JumpReg r => item_with_num «JumpReg>» r
+    | JumpReg r => item_with_num «JumpReg» r
     | Loc r w => Item NONE «Loc» [num_to_display r; int_to_display w]
 End
 
