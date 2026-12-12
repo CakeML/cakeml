@@ -116,6 +116,7 @@ in
      if b then print "Translator now uses checked subtraction on num.\n"
      else print "Translator now generates side conditions for subtraction on num.\n");
   fun sub_check () = !use_sub_check_ref
+  fun sub_generates_precondition () = not (sub_check ())
   fun add_finalise_function f = let
     val old_f = !finalise_function
     in (finalise_function := (fn () => (old_f (); f ()))) end
