@@ -334,7 +334,8 @@ Theorem assign_def_extras =
   LIST_CONJ
   [LoadWord64_def,WriteWord64_def,BignumHalt_def,LoadBignum_def,
    AnyArith_code_def,Add_code_def,Sub_code_def,Mul_code_def,
-   SmallDivMod_def,SmallnumCompare_def,SmallnumMul_def,SmallnumDivLoop_def,
+   SmallDivMod_def,SmallnumCompare_def,SmallnumMul_def,SmallnumShift_def,
+   SmallnumDivLoop_def,
    SmallnumUnsignedDiv_def,SmallnumDiv_def,SmallnumDivCall_def,
    Div_code_def,Mod_code_def, Compare1_code_def, Compare_code_def,
    Equal1_code_def, Equal_code_def, LongDiv1_code_def, LongDiv_code_def,

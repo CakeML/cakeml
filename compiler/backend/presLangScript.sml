@@ -666,6 +666,16 @@ Definition clos_op_to_display_def:
     | IntOp (Smallnum SmallGreater) => String «SmallGreater»
     | IntOp (Smallnum SmallGreaterEq) => String «SmallGreaterEq»
     | IntOp (Smallnum SmallEqual) => String «SmallEqual»
+    | IntOp (Smallnum SmallAnd) => String «SmallAnd»
+    | IntOp (Smallnum SmallOr) => String «SmallOr»
+    | IntOp (Smallnum SmallXor) => String «SmallXor»
+    | IntOp (Smallnum SmallShift) => String «SmallShift»
+    | IntOp IntAnd => String «IntAnd»
+    | IntOp IntOr => String «IntOr»
+    | IntOp IntXor => String «IntXor»
+    | IntOp IntShift => String «IntShift»
+    | IntOp (SmallLsl n) => Item NONE «SmallLsl» [num_to_display n]
+    | IntOp (SmallAsr n) => Item NONE «SmallAsr» [num_to_display n]
     | WordOp (WordOpw ws op) => Item NONE «WordOp»
                                      [word_size_to_display ws;
                                       opw_to_display op]

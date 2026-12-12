@@ -1979,6 +1979,25 @@ val def = assign_Define `
             (Assign (adjust_var dest) FALSE_CONST))),l)
       : wordLang$prog # num`;
 
+(* Fixed shifts of a tagged smallnum 2i: shifting left by k gives 2(i * 2 ** k)
+   directly; an arithmetic shift right by k + 1 followed by a shift left by 1
+   gives 2(i / 2 ** k). A shift right by more than bits - 2 does not change
+   the result for small i, so the amount is clamped. *)
+val def = assign_Define `
+  assign_SmallLsl aw k (l:num) (dest:num) v =
+    (Assign (adjust_var dest)
+       (if k < arch_width_bits aw then ShiftN Lsl (Var (adjust_var v)) k
+        else Const 0),l)
+      : wordLang$prog # num`;
+
+val def = assign_Define `
+  assign_SmallAsr aw k (l:num) (dest:num) v =
+    (Assign (adjust_var dest)
+       (ShiftN Lsl
+          (ShiftN Asr (Var (adjust_var v))
+             (MIN k (arch_width_bits aw - 2) + 1)) 1),l)
+      : wordLang$prog # num`;
+
 val def = assign_Define `
   assign_BoolNot (l:num) (dest:num) v1 =
                  (Assign (adjust_var dest)
@@ -2944,6 +2963,27 @@ Definition SmallnumMul_def:
       Assign (adjust_var dest) (Var 1)]
 End
 
+(* Tagged inputs 2i and 2j give the tagged result 2 * int_shift i j. A shift
+   amount n >= 0 that is at least the word width yields 0 directly; a right
+   shift by m is clamped to bits - 2, which does not change the result for
+   small i. *)
+Definition SmallnumShift_def:
+  SmallnumShift c dest v1 v2 =
+    If Less (adjust_var v2) (Imm 0)
+      (list_Seq [Assign 1 (Op Sub [Const 0; Var (adjust_var v2)]);
+                 Assign 1 (ShiftN Lsr (Var 1) 1);
+                 If Lower 1 (Imm (& (arch_width_bits c.arch_width - 2))) Skip
+                   (Assign 1 (Const (& (arch_width_bits c.arch_width - 2))));
+                 Assign 1 (Op Add [Var 1; Const 1]);
+                 Assign (adjust_var dest)
+                   (ShiftN Lsl (Shift Asr (Var (adjust_var v1)) (Var 1)) 1)])
+      (list_Seq [Assign 1 (ShiftN Lsr (Var (adjust_var v2)) 1);
+                 If Lower 1 (Imm (& (arch_width_bits c.arch_width)))
+                   (Assign (adjust_var dest)
+                      (Shift Lsl (Var (adjust_var v1)) (Var 1)))
+                   (Assign (adjust_var dest) (Const 0))]) : wordLang$prog
+End
+
 val def = assign_Define `
   assign_Smallnum c secn op (l:num) dest names v1 v2 =
     ((case op of
@@ -2958,7 +2998,14 @@ val def = assign_Define `
        | SmallLessEq => SmallnumCompare NotLess dest v2 v1
        | SmallGreater => SmallnumCompare Less dest v2 v1
        | SmallGreaterEq => SmallnumCompare NotLess dest v1 v2
-       | SmallEqual => SmallnumCompare Equal dest v1 v2),
+       | SmallEqual => SmallnumCompare Equal dest v1 v2
+       | SmallAnd =>
+           Assign (adjust_var dest) (Op And [Var (adjust_var v1); Var (adjust_var v2)])
+       | SmallOr =>
+           Assign (adjust_var dest) (Op Or [Var (adjust_var v1); Var (adjust_var v2)])
+       | SmallXor =>
+           Assign (adjust_var dest) (Op Xor [Var (adjust_var v1); Var (adjust_var v2)])
+       | SmallShift => SmallnumShift c dest v1 v2),
       l + if ~c.has_idiv /\ (op = SmallDiv \/ op = SmallMod) then 1 else 0) : wordLang$prog # num`;
 
 Theorem all_assign_defs =
@@ -3035,6 +3082,12 @@ Definition assign_def:
     | IntOp Mult => arg2 args (assign_Mult c secn l dest names) (Skip,l)
     | IntOp Div => arg2 args (assign_Div c secn l dest names) (Skip,l)
     | IntOp Mod => arg2 args (assign_Mod c secn l dest names) (Skip,l)
+    | IntOp IntAnd => (GiveUp,l)
+    | IntOp IntOr => (GiveUp,l)
+    | IntOp IntXor => (GiveUp,l)
+    | IntOp IntShift => (GiveUp,l)
+    | IntOp (SmallLsl k) => arg1 args (assign_SmallLsl c.arch_width k l dest) (Skip,l)
+    | IntOp (SmallAsr k) => arg1 args (assign_SmallAsr c.arch_width k l dest) (Skip,l)
     | WordOp (WordOpw W8 opw) => arg2 args (assign_WordOpW8 opw c secn l dest names) (Skip,l)
     | WordOp (WordOpw W64 opw) => arg2 args (assign_WordOpW64 opw c secn l dest names) (Skip,l)
     | WordOp (WordShift W8 sh n) => arg1 args (assign_WordShiftW8 sh n c secn l dest names) (Skip,l)

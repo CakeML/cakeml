@@ -514,6 +514,7 @@ val locs_thm =
 
 val _ = data_to_wordTheory.SmallnumCompare_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumMul_def |> cv_trans;
+val _ = data_to_wordTheory.SmallnumShift_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumDivLoop_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumUnsignedDiv_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumDivMod_def |> cv_trans;

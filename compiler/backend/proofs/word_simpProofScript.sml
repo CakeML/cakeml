@@ -155,7 +155,7 @@ Proof
   \\ fs [integer_wordTheory.i2w_def,word_index]
 QED
 
-Theorem i2w_int_and[local]:
+Theorem i2w_int_and:
   i2w (int_and i j) = (i2w i && i2w j:'a word)
 Proof
   rw [fcpTheory.CART_EQ,word_and_def,fcpTheory.FCP_BETA]
@@ -169,7 +169,7 @@ Proof
   \\ fs [i2w_bits,int_bit_or]
 QED
 
-Theorem i2w_int_xor[local]:
+Theorem i2w_int_xor:
   i2w (int_xor i j) = (word_xor (i2w i) (i2w j):'a word)
 Proof
   rw [fcpTheory.CART_EQ,word_xor_def,fcpTheory.FCP_BETA]
