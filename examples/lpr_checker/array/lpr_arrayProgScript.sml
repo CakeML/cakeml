@@ -16,8 +16,6 @@ val _ = translation_extends"lpr_composeProg";
 val _ = register_type``:lprstep``;
 val _ = register_type``:'a spt``;
 
-val _ = translate insert_def;
-
 (* TODO: make sure these get inlined! *)
 val _ = translate w8z_def;
 val _ = translate w8o_def;

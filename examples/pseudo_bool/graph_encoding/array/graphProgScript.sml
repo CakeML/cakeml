@@ -27,7 +27,6 @@ val _ = translate graph_basicTheory.tokenize_num_def;
 
 (* LAD parser *)
 val _ = translate parse_lad_num_list_def;
-val _ = translate list_to_num_set_def;
 val _ = translate parse_lad_edges_def;
 val _ = translate parse_lad_toks_def;
 

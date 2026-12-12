@@ -14,4 +14,4 @@ val _ = use_sub_check false;
 
 (* translates all sptree functions; use translate_sptree_funs for a selection,
    e.g. translate_sptree_funs ["lookup","insert"] *)
-val _ = translate_sptree ();
+val _ = ml_sptreeLib.translate_sptree ();

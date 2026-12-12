@@ -31,9 +31,6 @@ val parse_header_line_side = Q.prove(`
 
 val res = translate parse_ext_header_def;
 
-val res = translate lrnext_def;
-val res = translate foldi_def;
-val res = translate toAList_def;
 val res = translate opt_bound_vs_def;
 
 val res = translate parse_ext_dimacs_toks_def;

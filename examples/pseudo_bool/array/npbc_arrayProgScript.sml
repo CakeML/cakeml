@@ -48,24 +48,6 @@ val r = translate OPTION_MAP2_DEF;
 (* Translate steps in check_cutting *)
 val r = translate listTheory.REV_DEF;
 val r = translate offset_def;
-val res = translate mk_BN_def;
-val res = translate mk_BS_def;
-val res = translate delete_def;
-val res = translate insert_def;
-val res = translate lookup_def;
-val res = translate map_def;
-
-val res = translate spt_center_def;
-val res = translate spt_right_def;
-val res = translate spt_left_def;
-val res = translate spts_to_alist_add_pause_def;
-val res = translate spts_to_alist_aux_def;
-val res = translate spts_to_alist_def;
-val res = translate toSortedAList_def;
-
-val res = translate lrnext_def;
-val res = translate foldi_def;
-val res = translate toAList_def;
 
 val r = translate add_terms_def;
 val r = translate add_listsLR_def;
@@ -5631,7 +5613,6 @@ QED
 Overload "vomap_TYPE" = ``STRING_TYPE``
 
 val r = translate spt_to_vecTheory.spt_to_vec_def;
-val res = translate fromAList_def;
 val res = translate npbc_checkTheory.mk_subst_def;
 
 (*
@@ -8046,12 +8027,8 @@ End
 
 val res = translate obj_chk_check_def;
 
-val res = translate sptreeTheory.difference_def;
-val res = translate sptreeTheory.inter_def;
-val res = translate sptreeTheory.size_def;
 val res = translate npbc_checkTheory.model_banning_def;
 val res = translate npbc_checkTheory.cube_count_def;
-val res = translate sptreeTheory.subspt_eq;
 val res = translate npbc_checkTheory.free_ok_def;
 
 (* The final check of a dominance step after its subproofs; rolls back
