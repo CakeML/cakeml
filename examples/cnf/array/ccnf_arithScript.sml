@@ -40,6 +40,20 @@ Proof
   simp[integerTheory.INT_SUB]
 QED
 
+Theorem num_lt_vec_spec:
+  ∀i iv j jv a xs w p.
+  NUM i iv ∧ NUM j jv ∧ VECTOR_TYPE a xs w ∧
+  i ≤ 256 * length xs ∧ j ≤ 256 * length xs ⇒
+  app p Unsafe_ltWitness_v [iv; jv; w] emp (POSTv v. &BOOL (i < j) v)
+Proof
+  rw[NUM_def]>>
+  `i < j ⇔ (&i:int) < &j` by intLib.ARITH_TAC>>
+  pop_assum SUBST1_TAC>>
+  irule unsafe_arith_lt_vector_spec>>
+  first_assum (irule_at Any)>>
+  simp[]
+QED
+
 (*** Array witness ***)
 
 Theorem num_sub_arr_spec:

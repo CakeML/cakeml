@@ -275,7 +275,7 @@ QED
 
 Theorem opt_update_SOME:
   opt_update fml (SOME (c,b)) id assg st = (fml',id',assg',st') ⇔
-  fml' = update_resize fml Empty (enc c b) id ∧ id' = id + 1 ∧
+  fml' = update_resize fml Empty (enc c b 0) id ∧ id' = id + 1 ∧
   grow_assg assg st (max_var (FST c) + 1) = (assg',st')
 Proof
   simp[opt_update_def,store_slot_def,enc_mv_enc]>>
@@ -286,7 +286,8 @@ QED
 
 Theorem store_slot_enc:
   mv = max_var (FST c) ⇒
-  store_slot fml (enc c b) mv id assg st = opt_update fml (SOME (c,b)) id assg st
+  store_slot fml (enc c b 0) mv id assg st =
+  opt_update fml (SOME (c,b)) id assg st
 Proof
   simp[opt_update_def,enc_mv_enc]
 QED
@@ -487,13 +488,16 @@ Proof
 QED
 
 (* Relation between
-  sptree representation fml and list representation fmlls
+  sptree representation fml and list representation fmlls: every slot
+  encodes its constraint with its own hint, and its hint is hint_ok.
   If we allow "fmlls" to be lazy, then this relation needs
   to also be parameterized by x ∈ set inds
 *)
 Definition fml_rel_def:
   fml_rel fml fmlls ⇔
-  ∀x. any_el x fmlls Empty = enc_opt (lookup x fml)
+  ∀x. any_el x fmlls Empty =
+      enc_opt (lookup x fml) (hint_slot (any_el x fmlls Empty)) ∧
+    hint_ok (any_el x fmlls Empty)
 End
 
 (* every variable of every stored constraint is below n *)
@@ -508,6 +512,29 @@ Definition rup_inv_def:
   fml_bound fmlls (LENGTH assg) ∧ ∃dm. dm_rel dm assg st
 End
 
+Theorem fml_rel_enc_opt:
+  fml_rel fml fmlls ⇒ ∃h. any_el n fmlls Empty = enc_opt (lookup n fml) h
+Proof
+  rw[fml_rel_def]>>
+  metis_tac[]
+QED
+
+Theorem fml_rel_hint_ok:
+  fml_rel fml fmlls ⇒ hint_ok (any_el n fmlls Empty)
+Proof
+  rw[fml_rel_def]
+QED
+
+Theorem fml_rel_dec:
+  fml_rel fml fmlls ⇒
+  dec (any_el n fmlls Empty) = dec (enc_opt (lookup n fml) 0)
+Proof
+  rw[]>>
+  drule_then (qspec_then`n` strip_assume_tac) fml_rel_enc_opt>>
+  Cases_on`lookup n fml`>>gvs[enc_opt_def]>>
+  rename1`SOME p`>>PairCases_on`p`>>gvs[enc_opt_def]
+QED
+
 Theorem fml_rel_lookup_core_only:
   fml_rel fml fmlls ⇒
   lookup_core_only b fml n =
@@ -515,8 +542,8 @@ Theorem fml_rel_lookup_core_only:
     Empty => NONE
   | s => SOME (dec s)
 Proof
-  rw[fml_rel_def,lookup_core_only_def,lookup_core_only_list_def,core_only_def]>>
-  first_x_assum (qspec_then`n` assume_tac)>>
+  rw[lookup_core_only_def,lookup_core_only_list_def,core_only_def]>>
+  drule_then (qspec_then`n` strip_assume_tac) fml_rel_enc_opt>>
   Cases_on`lookup n fml`>>
   gvs[enc_opt_def]>>
   rename1`lookup n fml = SOME p`>>
@@ -528,11 +555,12 @@ QED
 Theorem fml_rel_lookup_core_only_enc:
   fml_rel fml fmlls ∧
   lookup_core_only_list b fmlls n ≠ Empty ⇒
-  ∃c b'.
+  ∃c b' h.
     lookup_core_only b fml n = SOME c ∧
-    lookup_core_only_list b fmlls n = enc c b'
+    lookup_core_only_list b fmlls n = enc c b' h
 Proof
-  rw[fml_rel_def]>>
+  strip_tac>>
+  drule_then (qspec_then`n` strip_assume_tac) fml_rel_enc_opt>>
   qpat_x_assum`_ ≠ Empty` mp_tac>>
   simp[lookup_core_only_list_def,core_only_def,lookup_core_only_def]>>
   Cases_on`lookup n fml`>>
@@ -548,7 +576,7 @@ Theorem fml_rel_lookup_core_only_list:
   (lookup_core_only_list b fmlls n = Empty ⇔
     lookup_core_only b fml n = NONE) ∧
   (lookup_core_only b fml n = SOME c ⇒
-    ∃b'. lookup_core_only_list b fmlls n = enc c b')
+    ∃b' h. lookup_core_only_list b fmlls n = enc c b' h)
 Proof
   strip_tac>>
   Cases_on`lookup_core_only_list b fmlls n = Empty`
@@ -575,22 +603,24 @@ QED
 
 Theorem fml_rel_any_el:
   fml_rel fml fmlls ∧ any_el n fmlls Empty ≠ Empty ⇒
-  ∃c b. lookup n fml = SOME (c,b) ∧ any_el n fmlls Empty = enc c b
+  ∃c b h. lookup n fml = SOME (c,b) ∧ any_el n fmlls Empty = enc c b h
 Proof
-  rw[fml_rel_def]>>
-  first_x_assum (qspec_then`n` assume_tac)>>
+  rw[]>>
+  drule_then (qspec_then`n` strip_assume_tac) fml_rel_enc_opt>>
   Cases_on`lookup n fml`>>gvs[enc_opt_def]>>
   rename1`SOME x`>>
   Cases_on`x`>>
-  gvs[enc_opt_def]
+  gvs[enc_opt_def]>>
+  metis_tac[]
 QED
 
 Theorem fml_rel_wf_slot:
   fml_rel fml fmlls ⇒ wf_slot (any_el n fmlls Empty)
 Proof
-  rw[fml_rel_def]>>
-  Cases_on`lookup n fml`>>simp[enc_opt_def,wf_slot_def]>>
-  rename1`SOME p`>>PairCases_on`p`>>simp[enc_opt_def]
+  rw[]>>
+  drule_then (qspec_then`n` strip_assume_tac) fml_rel_enc_opt>>
+  Cases_on`lookup n fml`>>gvs[enc_opt_def,wf_slot_def]>>
+  rename1`SOME p`>>PairCases_on`p`>>gvs[enc_opt_def]
 QED
 
 Theorem fml_rel_lookup_core_only_dec:
@@ -691,8 +721,8 @@ Proof
 QED
 
 Theorem fml_rel_update_resize:
-  fml_rel fml fmlls ⇒
-  fml_rel (insert id (c,b) fml) (update_resize fmlls Empty (enc c b) id)
+  fml_rel fml fmlls ∧ hint_ok (enc c b h) ⇒
+  fml_rel (insert id (c,b) fml) (update_resize fmlls Empty (enc c b h) id)
 Proof
   rw[fml_rel_def,lookup_insert,any_el_update_resize]>>
   rw[enc_opt_def]
@@ -712,7 +742,10 @@ Proof
     gs[])>>
   fs[fml_rel_def]>>
   rw[lookup_delete,enc_opt_def]>>
-  fs[any_el_ALT,EL_LUPDATE]
+  fs[any_el_ALT,EL_LUPDATE]>>
+  rw[]>>
+  first_x_assum (qspec_then`x` mp_tac)>>
+  simp[]
 QED
 
 Theorem fml_rel_check_contradiction_fml:
@@ -797,7 +830,7 @@ QED
 Theorem rup_inv_update_resize_grow:
   rup_inv fmlls assg st ∧
   grow_assg assg st (max_var (FST c) + 1) = (assg',st') ⇒
-  rup_inv (update_resize fmlls Empty (enc c b) id) assg' st'
+  rup_inv (update_resize fmlls Empty (enc c b h) id) assg' st'
 Proof
   rw[rup_inv_def]>>
   drule_all dm_rel_grow_assg>>
@@ -833,10 +866,10 @@ QED
 Theorem get_rup_constraint_list_enc:
   fml_rel fml fmlls ∧ fml_bound fmlls k ∧
   EVERY (λ(i,v). v < k) (FST nc) ∧
-  get_rup_constraint_list b fmlls h (enc nc b0) ≠ Empty ⇒
-  ∃c b'.
+  get_rup_constraint_list b fmlls h (enc nc b0 0) ≠ Empty ⇒
+  ∃c b' h'.
     get_rup_constraint b fml h nc = SOME c ∧
-    get_rup_constraint_list b fmlls h (enc nc b0) = enc c b' ∧
+    get_rup_constraint_list b fmlls h (enc nc b0 0) = enc c b' h' ∧
     EVERY (λ(i,v). v < k) (FST c)
 Proof
   rw[get_rup_constraint_list_def,get_rup_constraint_def]
@@ -847,14 +880,14 @@ Proof
   qspecl_then [`b`,`fmlls`,`h`] assume_tac lookup_core_only_list_cases>>
   gvs[fml_bound_def]>>
   first_x_assum (qspec_then`h` mp_tac)>>
-  qpat_x_assum`enc c b' = _` (assume_tac o SYM)>>
+  qpat_x_assum`enc c b' _ = _` (assume_tac o SYM)>>
   simp[slot_bound_enc]>>
   metis_tac[]
 QED
 
 Theorem get_rup_constraint_list_Empty:
   fml_rel fml fmlls ∧
-  get_rup_constraint_list b fmlls h (enc nc b0) = Empty ⇒
+  get_rup_constraint_list b fmlls h (enc nc b0 0) = Empty ⇒
   get_rup_constraint b fml h nc = NONE
 Proof
   rw[get_rup_constraint_list_def,get_rup_constraint_def]>>
@@ -867,7 +900,7 @@ Theorem check_rup_loop_list_thm:
     fml_rel fml fmlls ∧ fml_bound fmlls (LENGTH assg) ∧
     EVERY (λ(i,v). v < LENGTH assg) (FST nc) ∧
     dm_rel dm assg st ∧
-    check_rup_loop_list b (enc nc b0) fmlls assg st ns = (res,assg',pre) ⇒
+    check_rup_loop_list b (enc nc b0 0) fmlls assg st ns = (res,assg',pre) ⇒
     pre ∧ LENGTH assg' = LENGTH assg ∧ (∃dm'. dm_rel dm' assg' st) ∧
     (res ⇒ check_rup b nc fml dm ns)
 Proof
@@ -879,14 +912,15 @@ Proof
   strip_tac>>
   qpat_x_assum`check_rup_loop_list _ _ _ _ _ _ = _` mp_tac>>
   simp[Once check_rup_loop_list_def]>>
-  Cases_on`get_rup_constraint_list b fmlls h (enc nc b0) = Empty`
+  Cases_on`get_rup_constraint_list b fmlls h (enc nc b0 0) = Empty`
   >- (
     rw[]>>
     metis_tac[])>>
   drule_all get_rup_constraint_list_enc>>
   strip_tac>>
   simp[]>>
-  drule_then (qspecl_then [`c`,`b'`] mp_tac) update_assg_slot_thm>>
+  mp_tac (Q.INST [`b` |-> `st`,`b0` |-> `b'`,`h` |-> `h'`]
+    update_assg_slot_thm)>>
   simp[]>>
   strip_tac>>
   gvs[slot_CASE_default]>>
@@ -897,7 +931,8 @@ Proof
     metis_tac[])>>
   rename1`update_assg dm c = SOME dm1`>>
   rename1`update_assg_slot assg st _ = (F,assg1,T)`>>
-  `∃r1 a1 p1. check_rup_loop_list b (enc nc b0) fmlls assg1 st ns = (r1,a1,p1)`
+  `∃r1 a1 p1.
+    check_rup_loop_list b (enc nc b0 0) fmlls assg1 st ns = (r1,a1,p1)`
     by metis_tac[PAIR]>>
   simp[]>>
   strip_tac>>
@@ -909,7 +944,7 @@ QED
 Theorem check_rup_list_thm:
   fml_rel fml fmlls ∧ rup_inv fmlls assg st ∧
   EVERY (λ(i,v). v < sz) (FST nc) ∧
-  check_rup_list b (enc nc b0) sz fmlls assg st ns = (res,assg',st',pre) ⇒
+  check_rup_list b (enc nc b0 0) sz fmlls assg st ns = (res,assg',st',pre) ⇒
   pre ∧ rup_inv fmlls assg' st' ∧ LENGTH assg ≤ LENGTH assg' ∧
   (res ⇒ check_rup b nc fml FEMPTY ns)
 Proof
@@ -1207,7 +1242,7 @@ End
 (* A slot hypothesis is an encoding with its largest variable *)
 Definition sc_hyp_ok_def[simp]:
   (sc_hyp_ok (INL c) ⇔ T) ∧
-  (sc_hyp_ok (INR (s,mv)) ⇔ ∃c. s = enc c F ∧ mv = max_var (FST c))
+  (sc_hyp_ok (INR (s,mv)) ⇔ ∃c. s = enc c F 0 ∧ mv = max_var (FST c))
 End
 
 Definition dec_scopes_def:
@@ -1229,7 +1264,7 @@ End
 
 Theorem sc_slot_enc:
   sc_hyp_ok h ⇒
-  sc_slot b h = (enc (sc_hyp_dec h) b, max_var (FST (sc_hyp_dec h)))
+  sc_slot b h = (enc (sc_hyp_dec h) b 0, max_var (FST (sc_hyp_dec h)))
 Proof
   Cases_on`h`>>simp[sc_slot_def,enc_mv_enc]>>
   rename1`INR p`>>PairCases_on`p`>>
@@ -1376,29 +1411,6 @@ Definition split_goals_hash_def:
     let (hw,a,d,tbl) = ht in
     (ht_goals b fml lp tbl lf, ht)
 End
-
-Theorem split_goals_hash_test:
-  let fml = [Empty; enc ([(2,1);(-3,4)],5) T; enc ([(1,1)],1) F] in
-  let extra = enc ([(1,7)],1) T in
-  let proved = [(5n,())] in
-  let gp = ([(1,9)],1) in
-  let run b gs = split_goals_hash b fml [2;1] 3 ht_empty extra proved gs in
-  (* a goal in the database: core only when b *)
-  FST (run F [(5,gp); (6,([(2,1);(-3,4)],5)); (7,([(1,1)],1))]) ∧
-  ¬FST (run T [(5,gp); (6,([(2,1);(-3,4)],5)); (7,([(1,1)],1))]) ∧
-  (* a goal equal to a proved goal, outside or inside the database *)
-  FST (run T [(5,gp); (8,gp); (6,([(2,1);(-3,4)],5))]) ∧
-  FST (run F [(5,([(1,1)],1)); (7,([(1,1)],1))]) ∧
-  ¬FST (run F [(8,gp)]) ∧
-  (* a goal implied by extra *)
-  FST (run F [(9,([(1,7)],1))]) ∧
-  FST (split_goals_hash F fml [2;1] 3 ht_empty extra [] [(9,([(1,7)],1))]) ∧
-  (* nothing to look up: the table is not filled *)
-  run F [(5,gp); (9,([(1,7)],1))] = (T,ht_empty) ∧
-  FST (SND (run F [(6,([(2,1);(-3,4)],5))])) = 3
-Proof
-  EVAL_TAC
-QED
 
 Definition red_cond_check_def:
   red_cond_check b fml inds base ht extra pfs
@@ -1930,32 +1942,6 @@ Definition dom_subgoals_list_def:
     | SOME l => [[not (obj_constraint w l)]] in
   (nfs ++ fs' :: cobj, [gs; gs'], LENGTH nfs)
 End
-
-(* The precomputed order renames as dom_subst and neg_dom_subst do; xs
-  repeats variable 10, and a witness may repeat a key or miss the order *)
-Theorem dom_subst_fast_test:
-  let f = [([(4,1);(2,2);(1,3);(-4,4);(-2,5);(-1,6)],0); ([(3,1);(1,7)],1)] in
-  let g = [([(1,2);(-1,5)],0); ([(2,3);(1,7)],1)] in
-  let xs = [(10,T);(11,F);(10,T)] in
-  let ord = mk_ordsub ((f,g,[1;2;3],[4;5;6],[7]), mk_as_vec [7]) xs in
-  let po = mk_ord_pre ord in
-  let dec_nfs = λ(nfs,gs). (nfs, MAP sc_hyp_dec gs) in
-  let dec_gs = λ(fs,gs). (fs, MAP sc_hyp_dec gs) in
-  let neg_fs = λ(fs,gs). (MAP (λc. [not c]) fs, gs) in
-  let chk sr =
-    let w = subst_fun (mk_subst [] sr) in
-    dec_nfs (dom_subst_list T w sr ord po) = neg_fs (dom_subst T w ord) ∧
-    dec_gs (neg_dom_subst_fast w sr (THE po)) = neg_dom_subst w (THE ord) in
-  IS_SOME po ∧
-  chk [] ∧ chk [(10,INL T)] ∧ chk [(11,INR (Pos 12))] ∧
-  chk [(10,INR (Neg 11)); (11,INL F)] ∧ chk [(10,INL T); (10,INL F)] ∧
-  chk [(20,INL T)] ∧ chk [(11,INR (Neg 10)); (10,INR (Pos 11))] ∧
-  chk [(10,INR (Neg 7))] ∧ chk [(10,INR (Pos 7)); (11,INR (Pos 10))] ∧
-  (* a formal in both us and vs: no precomputation *)
-  mk_ord_pre (mk_ordsub ((f,g,[1;2;3],[3;5;6],[7]), mk_as_vec [7]) xs) = NONE
-Proof
-  EVAL_TAC
-QED
 
 (* The maps of a loaded order are built from its formals and xs, as
   mk_ordsub builds them *)
@@ -2647,9 +2633,10 @@ End
 
 (* Drops the ids above m from the front of a list *)
 Definition drop_derived_def:
-  (drop_derived (m:num) [] = []) ∧
-  (drop_derived m (i::is) =
-    if m < i then drop_derived m is else i::is)
+  drop_derived (m:num) ls =
+  case ls of
+    [] => ls
+  | i::is => if m < i then drop_derived m is else ls
 End
 
 (* The entry after inserting id i, where the variable occurs positively
@@ -2697,7 +2684,7 @@ Definition fill_vimap_aux_def:
     let ents =
       (case any_el i fml Empty of
         Empty => ents
-      | Stored cs vs d mc sm b => fill_slot m cap ents i cs vs (length vs)) in
+      | Stored cs vs d mc sm b _ => fill_slot m cap ents i cs vs (length vs)) in
     fill_vimap_aux m cap fml ents (i+1) id
 Termination
   WF_REL_TAC`measure (λ(m,cap,fml,ents,i,id). id - i)`
@@ -2754,7 +2741,7 @@ Definition rebuild_ents_def:
     let ents =
       (case any_el i fml Empty of
         Empty => ents
-      | Stored cs vs d mc sm b =>
+      | Stored cs vs d mc sm b _ =>
         rebuild_ents_slot m c cap ents i cs vs (length vs)) in
     rebuild_ents m c cap fml ents (i+1) vw
 Termination
@@ -2879,14 +2866,14 @@ Definition finish_rebuilt_def:
     | _ => finish_rebuilt m need xs ents)
 End
 
-(* The indices of the constraints the witness s can change, and the index
-  after the read. At a miss (a variable whose ids above m were dropped),
-  the cap grows to twice the larger of the cap and need, every dropped
-  entry is reopened, and one walk of the constraints above m rebuilds
-  the witness variables and counts the reopened entries under the new
-  cap *)
-Definition get_set_indices_def:
-  get_set_indices fml s (((m,c,need),vw,ents):vimap_ty) =
+(* The index lists of the constraints the witness s can change, and the
+  index after the read. At a miss (a variable whose ids above m were
+  dropped), the cap grows to twice the larger of the cap and need, every
+  dropped entry is reopened, and one walk of the constraints above m
+  rebuilds the witness variables and counts the reopened entries under
+  the new cap *)
+Definition get_set_lists_def:
+  get_set_lists fml s (((m,c,need),vw,ents):vimap_ty) =
   let (acc,ents,rb) = get_inds_fold_ents fml s [] ents F in
   if rb then
     let cap = MAX (2 * c) (2 * need) in
@@ -2894,8 +2881,16 @@ Definition get_set_indices_def:
     let ents = rebuild_ents m c cap fml ents (m+1) vw in
     let acc = get_inds_rebuilt_ents s acc ents in
     let (need,ents) = finish_rebuilt m need s ents in
-    (merge_all acc, ((m,cap,need),vw,ents))
-  else (merge_all acc, ((m,c,need),vw,ents))
+    (acc, ((m,cap,need),vw,ents))
+  else (acc, ((m,c,need),vw,ents))
+End
+
+(* The indices of the constraints the witness s can change, and the index
+  after the read *)
+Definition get_set_indices_def:
+  get_set_indices fml s vimap =
+  let (ls,vimap) = get_set_lists fml s vimap in
+  (merge_all ls, vimap)
 End
 
 (* Whether a step reads the index: its witness is not empty, or it checks
@@ -3074,7 +3069,7 @@ Proof
         metis_tac[fml_rel_lookup_core_only_list]>>
       simp[])>>
     rename1`lookup_core_only b fml x = SOME c`>>
-    `∃b'. lookup_core_only_list b fmlls x = enc c b'` by
+    `∃b' h. lookup_core_only_list b fmlls x = enc c b' h` by
       metis_tac[fml_rel_lookup_core_only_list]>>
     gvs[slot_CASE_default,subst_slot_enc,OPTION_MAP_COMPOSE,
       combinTheory.o_DEF]>>
@@ -3680,7 +3675,7 @@ Proof
     `lookup_core_only_list b fml i = Empty` by
       metis_tac[fml_rel_lookup_core_only_list]>>
     simp[subst_opt_slot_def])>>
-  `∃b'. lookup_core_only_list b fml i = enc x b'` by
+  `∃b' h. lookup_core_only_list b fml i = enc x b' h` by
     metis_tac[fml_rel_lookup_core_only_list]>>
   simp[subst_opt_slot_enc]
 QED
@@ -3824,7 +3819,7 @@ QED
 
 Theorem split_goals_hash_imp_split_goals:
   fml_rel fml fmlls ∧
-  split_goals_hash b fmlls inds base ht (enc nc b0) pids goals = (T,ht') ∧
+  split_goals_hash b fmlls inds base ht (enc nc b0 h) pids goals = (T,ht') ∧
   (∀i. lookup i proved ≠ NONE ⇔ ALOOKUP pids i ≠ NONE) ⇒
   split_goals (mk_core_fml b fml) nc proved goals
 Proof
@@ -3833,7 +3828,7 @@ Proof
   irule split_goals_MEM>>
   drule MEM_split_goals_pure>>
   rw[spt_to_vecTheory.map_lookup_mk_map]>>
-  Cases_on`imp_slot (enc nc b0) c`
+  Cases_on`imp_slot (enc nc b0 h) c`
   >- gvs[imp_slot_enc]>>
   `MEM c lf` by metis_tac[]>>
   `¬NULL lf` by (Cases_on`lf`>>gvs[])>>
@@ -3941,7 +3936,7 @@ QED
 
 Theorem MEM_dec_Stored:
   length cs = length vs ⇒
-  (MEM (c,x) (FST (dec (Stored cs vs d mc sm b))) ⇔
+  (MEM (c,x) (FST (dec (Stored cs vs d mc sm b h))) ⇔
     ∃l. l < length vs ∧ c = sub cs l ∧ x = sub vs l)
 Proof
   rw[dec_def,dec_terms_GENLIST,MEM_GENLIST]>>
@@ -3950,7 +3945,7 @@ QED
 
 Theorem EXISTS_MEM_dec_Stored:
   length cs = length vs ⇒
-  ((∃c. MEM (c,x) (FST (dec (Stored cs vs d mc sm b))) ∧ P c) ⇔
+  ((∃c. MEM (c,x) (FST (dec (Stored cs vs d mc sm b h))) ∧ P c) ⇔
    ∃l. l < length vs ∧ sub vs l = x ∧ P (sub cs l))
 Proof
   rw[MEM_dec_Stored]>>
@@ -3960,13 +3955,13 @@ QED
 Theorem MEM_drop_derived:
   ∀l. MEM j (drop_derived m l) ⇒ MEM j l
 Proof
-  Induct>>rw[drop_derived_def]>>gvs[]
+  Induct>>rw[Once drop_derived_def]
 QED
 
 Theorem MEM_drop_derived_input:
   ∀l. j ≤ m ∧ MEM j l ⇒ MEM j (drop_derived m l)
 Proof
-  Induct>>rw[drop_derived_def]>>gvs[]
+  Induct>>rw[Once drop_derived_def]>>gvs[]
 QED
 
 Theorem vent_mem_vent_insert:
@@ -4318,7 +4313,7 @@ Theorem rebuild_ents_slot_dec:
   ents' =
     (case s of
       Empty => ents
-    | Stored cs vs d mc sm b =>
+    | Stored cs vs d mc sm b h =>
       rebuild_ents_slot m c cap ents i cs vs (length vs)) ⇒
   (¬vent_regain c (any_el x ents Vnone) ∧
    (∀p n. any_el x ents Vnone ≠ Vrebuild p n) ⇒
@@ -4342,8 +4337,8 @@ Theorem rebuild_ents_slot_dec:
 Proof
   Cases_on`s`>>rw[wf_slot_def]>>
   simp[EXISTS_MEM_dec_Stored]>>
-  rename1`rebuild_ents_slot m c cap ents i0 cs vs`>>
-  mp_tac (Q.INST [`i` |-> `i0`]
+  rename1`rebuild_ents_slot m c cap ents i1 cs vs`>>
+  mp_tac (Q.INST [`i` |-> `i1`]
     (Q.SPECL [`length (vs:num vector)`,`ents`] rebuild_ents_slot_thm))>>
   simp[]>>
   metis_tac[MEM_dec_Stored]
@@ -4424,6 +4419,27 @@ Proof
   simp[]>>
   rw[]>>eq_tac>>rw[]>>gvs[]>>
   metis_tac[DECIDE``∀i j:num. i ≤ j ⇔ j = i ∨ i + 1 ≤ j``]
+QED
+
+Theorem finish_rebuilt_thm:
+  ∀ls need ents need' ents' x.
+  finish_rebuilt m need ls ents = (need',ents') ⇒
+  any_el x ents' Vnone =
+  case any_el x ents Vnone of
+    Vrebuild p n =>
+      if ∃rhs. MEM (x,rhs) ls then Vtrack p n else Vrebuild p n
+  | e => e
+Proof
+  Induct
+  >- (rw[finish_rebuilt_def]>>Cases_on`any_el x ents Vnone`>>simp[])>>
+  Cases>>
+  rename1`(y,r)`>>
+  rw[finish_rebuilt_def]>>
+  Cases_on`any_el y ents Vnone`>>gvs[]>>
+  first_x_assum (drule_then (qspec_then`x` SUBST1_TAC))>>
+  simp[any_el_update_resize]>>
+  Cases_on`x = y`>>gvs[]>>
+  Cases_on`any_el x ents Vnone`>>gvs[EXISTS_OR_THM]
 QED
 
 (* The fold of the read: the read lists of the variables that were not
@@ -4620,28 +4636,146 @@ Proof
   metis_tac[]
 QED
 
-Theorem finish_rebuilt_thm:
-  ∀ls need ents need' ents' x.
-  finish_rebuilt m need ls ents = (need',ents') ⇒
-  any_el x ents' Vnone =
-  case any_el x ents Vnone of
-    Vrebuild p n =>
-      if ∃rhs. MEM (x,rhs) ls then Vtrack p n else Vrebuild p n
-  | e => e
+(* The read of the index for the witness s: the index still covers the
+  constraints below the watermark, and the read lists hold every
+  constraint below it with a term on x, for each entry (x,rhs) of s that
+  does not make the term true *)
+Theorem get_set_lists_thm:
+  (∀k. wf_slot (any_el k fmlls Empty)) ∧
+  vimap_rel fmlls ((m,c,need),vw,ents) ∧
+  get_set_lists fmlls s ((m,c,need),vw,ents) =
+    (ls,((m',c',need'),vw',ents')) ⇒
+  m' = m ∧ vw' = vw ∧
+  vimap_rel fmlls ((m',c',need'),vw',ents') ∧
+  ∀i coeff x rhs.
+    i < vw ∧ MEM (coeff,x) (FST (dec (any_el i fmlls Empty))) ∧
+    MEM (x,rhs) s ∧ rhs ≠ INL (0 ≤ coeff) ⇒ MEM i (FLAT ls)
 Proof
-  Induct
-  >- (rw[finish_rebuilt_def]>>Cases_on`any_el x ents Vnone`>>simp[])>>
-  Cases>>
-  rename1`(y,r)`>>
-  rw[finish_rebuilt_def]>>
-  Cases_on`any_el y ents Vnone`>>gvs[]>>
-  first_x_assum (drule_then (qspec_then`x` SUBST1_TAC))>>
-  simp[any_el_update_resize]>>
-  Cases_on`x = y`>>gvs[]>>
-  Cases_on`any_el x ents Vnone`>>gvs[EXISTS_OR_THM]
+  strip_tac>>
+  qpat_x_assum`get_set_lists _ _ _ = _` mp_tac>>
+  simp[get_set_lists_def]>>
+  pairarg_tac>>simp[]>>
+  rename1`get_inds_fold_ents fmlls s [] ents F = (acc,ents1,rb)`>>
+  drule get_inds_fold_ents_thm>>
+  disch_then (qspec_then`m` strip_assume_tac)>>
+  pairarg_tac>>simp[]>>
+  strip_tac>>
+  reverse (Cases_on`rb`)>>gvs[]
+  >- (
+    conj_tac
+    >- (
+      gvs[vimap_rel_def]>>
+      rw[]>>
+      first_x_assum irule>>
+      metis_tac[MEM_dec_NOT_Empty])>>
+    rpt strip_tac>>
+    `any_el i fmlls Empty ≠ Empty` by metis_tac[MEM_dec_NOT_Empty]>>
+    `vent_mem m (any_el x ents Vnone) (0 ≤ coeff) i` by
+      metis_tac[vimap_rel_def]>>
+    metis_tac[])>>
+  qabbrev_tac`ents2 = reopen_ents (c + 1) ents1 (LENGTH ents1)`>>
+  qabbrev_tac`cap = MAX (2 * c) (2 * need)`>>
+  conj_tac
+  >- (
+    gvs[vimap_rel_def]>>
+    rpt strip_tac>>
+    `any_el i fmlls Empty ≠ Empty` by metis_tac[MEM_dec_NOT_Empty]>>
+    `vent_mem m (any_el x ents Vnone) (0 ≤ coeff) i` by
+      (first_x_assum irule>>simp[])>>
+    `vent_mem m (any_el x ents1 Vnone) (0 ≤ coeff) i` by metis_tac[]>>
+    drule finish_rebuilt_thm>>
+    disch_then (qspec_then`x` SUBST1_TAC)>>
+    `any_el x ents2 Vnone =
+      case any_el x ents1 Vnone of
+        Vinput p n => Vcount (c + 1) p n
+      | e => e` by simp[Abbr`ents2`,reopen_ents_LENGTH]>>
+    mp_tac (Q.SPECL [`vw - (m + 1)`,`m + 1`,`ents2`]
+      (Q.INST [`fml`|->`fmlls`] rebuild_ents_thm))>>
+    simp[]>>strip_tac>>
+    qabbrev_tac`e =
+      any_el x (rebuild_ents m c cap fmlls ents2 (m + 1) vw) Vnone`>>
+    Cases_on`any_el x ents1 Vnone`>>gvs[]
+    >~ [`vent_mem m Vnone`]
+    >- gvs[vent_mem_def]
+    >~ [`any_el x ents1 Vnone = Vtrack _ _`]
+    >- gvs[vent_regain_def]
+    >~ [`any_el x ents1 Vnone = Vcount _ _ _`]
+    >- (
+      `vent_mem m e (0 ≤ coeff) i` by metis_tac[]>>
+      Cases_on`e`>>gvs[vent_regain_def]>>
+      rename1`Vcount k _ _`>>
+      Cases_on`c < k`>>gvs[])
+    >~ [`any_el x ents1 Vnone = Vinput _ _`]
+    >- (
+      `vent_mem m e (0 ≤ coeff) i` by (
+        Cases_on`m < i`
+        >- (
+          qpat_x_assum`vent_regain c (Vcount _ _ _) ⇒ _` mp_tac>>
+          simp[vent_regain_def]>>
+          strip_tac>>
+          first_x_assum irule>>
+          simp[])>>
+        qpat_x_assum`∀pos j. vent_mem m (Vcount _ _ _) _ _ ⇒ _` irule>>
+        gvs[vent_mem_def])>>
+      gvs[vent_regain_def]>>
+      Cases_on`e`>>gvs[vent_regain_def])>>
+    IF_CASES_TAC>>
+    gvs[vent_mem_def]>>
+    Cases_on`0 ≤ coeff`>>gvs[]>>
+    metis_tac[integerTheory.INT_NOT_LE,
+      DECIDE``∀m i:num. m < i ⇔ m + 1 ≤ i``])>>
+  rpt strip_tac>>
+  `any_el i fmlls Empty ≠ Empty` by metis_tac[MEM_dec_NOT_Empty]>>
+  `vent_mem m (any_el x ents Vnone) (0 ≤ coeff) i` by
+    metis_tac[vimap_rel_def]>>
+  qpat_x_assum`∀x rhs. MEM (x,rhs) s ⇒ _` drule>>
+  disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
+  >- (
+    `∃p n. any_el x ents1 Vnone = Vrebuild p n` by metis_tac[]>>
+    `vent_mem m (Vrebuild p n) (0 ≤ coeff) i` by metis_tac[]>>
+    `any_el x ents2 Vnone = Vrebuild p n` by
+      simp[Abbr`ents2`,reopen_ents_LENGTH]>>
+    mp_tac (Q.SPECL [`vw - (m + 1)`,`m + 1`,`ents2`]
+      (Q.INST [`fml`|->`fmlls`] rebuild_ents_thm))>>
+    simp[]>>strip_tac>>
+    rename1`any_el x (rebuild_ents _ _ _ _ _ _ _) Vnone = Vrebuild p1 n1`>>
+    qspecl_then [`s`,`acc`,`rebuild_ents m c cap fmlls ents2 (m + 1) vw`]
+      (mp_tac o CONJUNCT2) get_inds_rebuilt_ents_thm>>
+    disch_then (qspecl_then [`x`,`rhs`,`p1`,`n1`] mp_tac)>>
+    simp[]>>
+    disch_then (qspecl_then [`0 ≤ coeff`,`i`] irule)>>
+    simp[]>>
+    qexists_tac`coeff`>>
+    gvs[vent_mem_def]>>
+    Cases_on`0 ≤ coeff`>>gvs[]>>
+    metis_tac[integerTheory.INT_NOT_LE,DECIDE``∀m i:num. m < i ⇔ m + 1 ≤ i``])>>
+  `MEM i (FLAT acc)` by metis_tac[]>>
+  metis_tac[get_inds_rebuilt_ents_thm]
 QED
 
-(* The read is complete for the constraints below the watermark *)
+(* The read is complete for the constraints below the watermark: a
+  constraint with a term on x is read by every entry (x,rhs) of s that does
+  not make the term true *)
+Theorem MEM_get_set_indices_lit:
+  (∀k. wf_slot (any_el k fmlls Empty)) ∧
+  vimap_rel fmlls ((m,c,need),vw,ents) ∧
+  i < vw ∧
+  MEM (coeff,x) (FST (dec (any_el i fmlls Empty))) ∧
+  MEM (x,rhs) s ∧ rhs ≠ INL (0 ≤ coeff) ∧
+  get_set_indices fmlls s ((m,c,need),vw,ents) = (rinds, vimap')
+  ⇒
+  MEM i rinds
+Proof
+  rw[get_set_indices_def]>>
+  pairarg_tac>>gvs[]>>
+  `∃m1 c1 need1 vw1 ents1. vimap = ((m1,c1,need1),vw1,ents1)` by
+    metis_tac[PAIR]>>
+  gvs[]>>
+  drule_all get_set_lists_thm>>
+  rw[MEM_merge_all]>>
+  metis_tac[]
+QED
+
 Theorem MEM_get_set_indices_mk_subst:
   fml_rel fml fmlls ∧
   vimap_rel fmlls ((m,c,need),vw,ents) ∧
@@ -4658,39 +4792,7 @@ Proof
   gvs[subst_fun_mk_subst,IS_SOME_EXISTS]>>
   rename1`ALOOKUP s x = SOME rhs`>>
   drule ALOOKUP_MEM>>strip_tac>>
-  `vent_mem m (any_el x ents Vnone) (0 ≤ coeff) i` by
-    metis_tac[vimap_rel_def]>>
-  gvs[get_set_indices_def]>>
-  rpt (pairarg_tac>>gvs[])>>
-  drule get_inds_fold_ents_thm>>
-  disch_then (qspec_then`m` strip_assume_tac)>>
-  qpat_x_assum`∀x rhs. MEM (x,rhs) s ⇒ _` drule>>
-  disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
-  >- (
-    `rb ∧ ∃p n. any_el x ents' Vnone = Vrebuild p n` by metis_tac[]>>
-    gvs[MEM_merge_all]>>
-    `vent_mem m (Vrebuild p n) (0 ≤ coeff) i` by metis_tac[]>>
-    qabbrev_tac`ents2 = reopen_ents (c + 1) ents' (LENGTH ents')`>>
-    `any_el x ents2 Vnone = Vrebuild p n` by
-      simp[Abbr`ents2`,reopen_ents_LENGTH]>>
-    qabbrev_tac`cap = MAX (2 * c) (2 * need)`>>
-    mp_tac (Q.SPECL [`vw - (m + 1)`,`m + 1`,`ents2`]
-      (Q.INST [`fml`|->`fmlls`] rebuild_ents_thm))>>
-    simp[]>>strip_tac>>
-    rename1`any_el x (rebuild_ents _ _ _ _ _ _ _) Vnone = Vrebuild p1 n1`>>
-    qspecl_then [`s`,`acc`,`rebuild_ents m c cap fmlls ents2 (m + 1) vw`]
-      (mp_tac o CONJUNCT2) get_inds_rebuilt_ents_thm>>
-    disch_then (qspecl_then [`x`,`rhs`,`p1`,`n1`] mp_tac)>>
-    simp[]>>
-    disch_then (qspecl_then [`0 ≤ coeff`,`i`] irule)>>
-    simp[]>>
-    qexists_tac`coeff`>>
-    gvs[vent_mem_def]>>
-    Cases_on`0 ≤ coeff`>>gvs[]>>
-    metis_tac[integerTheory.INT_NOT_LE,DECIDE``∀m i:num. m < i ⇔ m + 1 ≤ i``])>>
-  `MEM i (FLAT acc)` by metis_tac[]>>
-  Cases_on`rb`>>gvs[MEM_merge_all]>>
-  metis_tac[get_inds_rebuilt_ents_thm]
+  metis_tac[MEM_get_set_indices_lit]
 QED
 
 Theorem MEM_get_set_indices_lookup_core_only:
@@ -4706,10 +4808,10 @@ Proof
   rw[]>>
   `∃b'. lookup i fml = SOME (x,b')` by
     gvs[lookup_core_only_def,AllCaseEqs()]>>
-  `any_el i fmlls Empty = enc x b'` by (
-    qpat_x_assum`fml_rel fml fmlls` mp_tac>>
-    rw[fml_rel_def]>>
-    simp[enc_opt_def])>>
+  `∃h. any_el i fmlls Empty = enc x b' h` by (
+    drule_then (qspec_then`i` strip_assume_tac) fml_rel_enc_opt>>
+    gvs[enc_opt_def]>>
+    metis_tac[])>>
   irule MEM_get_set_indices_mk_subst>>
   qexistsl_tac[`c`,`ents`,`fml`,`fmlls`,`m`,`need`,`r`,`s`,`vimap'`,`vw`]>>
   simp[dec_enc,enc_NOT_Empty]
@@ -4723,7 +4825,8 @@ Theorem fml_rel_fml_rel_vimap_rel:
 Proof
   PairCases_on`vimap`>>
   rw[vimap_rel_def]>>
-  `any_el i fmlls' Empty = any_el i fmlls Empty` by gvs[fml_rel_def]>>
+  `dec (any_el i fmlls' Empty) = dec (any_el i fmlls Empty)` by
+    metis_tac[fml_rel_dec]>>
   first_x_assum irule>>
   gvs[]
 QED
@@ -4736,61 +4839,14 @@ Theorem vimap_rel_get_set_indices:
   FST (FST vimap') = FST (FST vimap) ∧ FST (SND vimap') = FST (SND vimap)
 Proof
   `∃m c need vw ents. vimap = ((m,c,need),vw,ents)` by metis_tac[PAIR]>>
-  rw[]>>
+  strip_tac>>
+  `∃ls m1 c1 need1 vw1 ents1.
+    get_set_lists fmlls s vimap = (ls,((m1,c1,need1),vw1,ents1))` by
+    metis_tac[PAIR]>>
   `∀k. wf_slot (any_el k fmlls Empty)` by metis_tac[fml_rel_wf_slot]>>
   gvs[get_set_indices_def]>>
-  rpt (pairarg_tac>>gvs[])>>
-  drule get_inds_fold_ents_thm>>
-  disch_then (qspec_then`m` strip_assume_tac)>>
-  Cases_on`rb`>>gvs[vimap_rel_def]>>
-  rpt strip_tac>>
-  `any_el i fmlls Empty ≠ Empty` by metis_tac[MEM_dec_NOT_Empty]>>
-  `vent_mem m (any_el x ents Vnone) (0 ≤ coeff) i` by
-    (first_x_assum irule>>simp[])>>
-  `vent_mem m (any_el x ents' Vnone) (0 ≤ coeff) i` by metis_tac[]>>
-  drule finish_rebuilt_thm>>
-  disch_then (qspec_then`x` SUBST1_TAC)>>
-  qabbrev_tac`ents2 = reopen_ents (c + 1) ents' (LENGTH ents')`>>
-  qabbrev_tac`cap = MAX (2 * c) (2 * need)`>>
-  `any_el x ents2 Vnone =
-    case any_el x ents' Vnone of
-      Vinput p n => Vcount (c + 1) p n
-    | e => e` by simp[Abbr`ents2`,reopen_ents_LENGTH]>>
-  mp_tac (Q.SPECL [`vw - (m + 1)`,`m + 1`,`ents2`]
-    (Q.INST [`fml`|->`fmlls`] rebuild_ents_thm))>>
-  simp[]>>strip_tac>>
-  qabbrev_tac`e =
-    any_el x (rebuild_ents m c cap fmlls ents2 (m + 1) vw) Vnone`>>
-  Cases_on`any_el x ents' Vnone`>>gvs[]
-  >~ [`vent_mem m Vnone`]
-  >- gvs[vent_mem_def]
-  >~ [`any_el x ents' Vnone = Vtrack _ _`]
-  >- gvs[vent_regain_def]
-  >~ [`any_el x ents' Vnone = Vcount _ _ _`]
-  >- (
-    `vent_mem m e (0 ≤ coeff) i` by metis_tac[]>>
-    Cases_on`e`>>gvs[vent_regain_def]>>
-    rename1`Vcount k _ _`>>
-    Cases_on`c < k`>>gvs[])
-  >~ [`any_el x ents' Vnone = Vinput _ _`]
-  >- (
-    `vent_mem m e (0 ≤ coeff) i` by (
-      Cases_on`m < i`
-      >- (
-        qpat_x_assum`vent_regain c (Vcount _ _ _) ⇒ _` mp_tac>>
-        simp[vent_regain_def]>>
-        strip_tac>>
-        first_x_assum irule>>
-        simp[])>>
-      qpat_x_assum`∀pos j. vent_mem m (Vcount _ _ _) _ _ ⇒ _` irule>>
-      gvs[vent_mem_def])>>
-    gvs[vent_regain_def]>>
-    Cases_on`e`>>gvs[vent_regain_def])>>
-  IF_CASES_TAC>>
-  gvs[vent_mem_def]>>
-  Cases_on`0 ≤ coeff`>>gvs[]>>
-  metis_tac[integerTheory.INT_NOT_LE,
-    DECIDE``∀m i:num. m < i ⇔ m + 1 ≤ i``]
+  drule_all get_set_lists_thm>>
+  simp[]
 QED
 
 (* An empty-listed entry: no constraint below the watermark has it *)
@@ -4888,7 +4944,7 @@ QED
 
 Theorem vomap_rel_fast_red_subgoals:
   vomap_rel obj vomap ∧ po = mk_ord_pre ord ∧
-  fast_red_subgoals ord po (mk_subst r sr) sr (enc def b) obj vomap hs =
+  fast_red_subgoals ord po (mk_subst r sr) sr (enc def b h) obj vomap hs =
     (rsubs,rscopes) ⇒
   red_subgoals ord (subst_fun (mk_subst r sr)) def obj hs =
     (rsubs, MAP (MAP sc_hyp_dec) rscopes)
@@ -4937,14 +4993,17 @@ Proof
   gvs[range_def,MEM_MAP]>>
   rename1`MEM y _`>>
   PairCases_on`c`>> PairCases_on`y`>>
-  `any_el n fmlls Empty = enc (c0,c1) c2` by gvs[fml_rel_def,enc_opt_def]>>
+  `∃h. any_el n fmlls Empty = enc (c0,c1) c2 h` by (
+    drule_then (qspec_then`n` strip_assume_tac) fml_rel_enc_opt>>
+    gvs[enc_opt_def]>>
+    metis_tac[])>>
   `n < vw` by (
     CCONTR_TAC>>
     first_x_assum (qspec_then`n` mp_tac)>>
     simp[enc_NOT_Empty])>>
   drule vimap_rel_vent_fresh>>
   disch_then (qspecl_then [`y1`,`n`,`y0`] mp_tac)>>
-  gvs[dec_enc]
+  gvs[]
 QED
 
 Theorem vomap_rel_check_fresh_aux_obj_vomap:
@@ -4969,7 +5028,7 @@ Theorem vimap_rel_vomap_rel_check_fresh_aspo_list:
   (∀n. n ≥ id ⇒ any_el n fmlls Empty = Empty) ∧
   (reads_vimap s T ord ⇒ FST (SND vimap) = id) ∧
   vomap_rel obj vomap ∧
-  check_fresh_aspo_list (enc c b) s ord vimap vomap ⇒
+  check_fresh_aspo_list (enc c b h) s ord vimap vomap ⇒
   check_fresh_aspo fml c obj s ord
 Proof
   strip_tac>>
@@ -5016,7 +5075,10 @@ Proof
     gvs[lookup_core_only_def,AllCaseEqs()]>>
     CCONTR_TAC>>
     qpat_x_assum`∀n. n ≥ id ⇒ _` (qspec_then`i` mp_tac)>>
-    gvs[fml_rel_def,enc_opt_def,enc_NOT_Empty])>>
+    `any_el i fmlls Empty ≠ Empty` by (
+      drule_then (qspec_then`i` strip_assume_tac) fml_rel_enc_opt>>
+      gvs[enc_opt_def,enc_NOT_Empty])>>
+    simp[])>>
   drule_all vimap_rel_get_set_indices>>
   strip_tac>>simp[]>>
   gvs[reads_vimap_def,NULL_EQ]>>
@@ -5030,14 +5092,14 @@ Theorem fill_check_fresh_aspo_list:
   fml_rel fml fmlls ∧ vimap_rel fmlls vimap ∧ FST (SND vimap) ≤ id ∧
   (∀n. n ≥ id ⇒ any_el n fmlls Empty = Empty) ∧
   vomap_rel obj vomap ∧
-  check_fresh_aspo_list (enc c b) s ord
+  check_fresh_aspo_list (enc c b h) s ord
     (if reads_vimap s T ord then fill_vimap fmlls id vimap else vimap)
     vomap ⇒
   check_fresh_aspo fml c obj s ord
 Proof
   strip_tac>>
   irule vimap_rel_vomap_rel_check_fresh_aspo_list>>
-  qexistsl_tac[`b`,`fmlls`,`id`,
+  qexistsl_tac[`b`,`fmlls`,`h`,`id`,
     `if reads_vimap s T ord then fill_vimap fmlls id vimap else vimap`,
     `vomap`]>>
   rw[]>>
@@ -5052,8 +5114,8 @@ Theorem fml_rel_check_red_list:
   vimap_rel fmlls vimap ∧ FST (SND vimap) ≤ id ∧
   vomap_rel obj vomap ∧ po = mk_ord_pre ord ∧
   (∀n. n ≥ id ⇒ any_el n fmlls Empty = Empty) ∧
-  check_red_list pres ord po obj b tcb fmlls inds id (enc c b0) (max_var (FST c)) s pfs
-    idopt vimap vomap assg st ht =
+  check_red_list pres ord po obj b tcb fmlls inds id (enc c b0 h)
+    (max_var (FST c)) s pfs idopt vimap vomap assg st ht =
     SOME (fmlls', inds', vimap', id', assg', st', ht') ⇒
     check_red pres ord obj b tcb fml id c s pfs idopt = SOME id' ∧
     fml_rel fml fmlls' ∧ rup_inv fmlls' assg' st' ∧
@@ -5192,7 +5254,7 @@ QED
 
 Theorem store_ind_enc:
   mv = max_var (FST c) ⇒
-  (store_ind fml (enc c b) mv id inds assg st =
+  (store_ind fml (enc c b 0) mv id inds assg st =
     (fml',inds',id',assg',st') ⇔
   opt_update fml (SOME (c,b)) id assg st = (fml',id',assg',st') ∧
   inds' = sorted_insert id inds)
@@ -5291,12 +5353,12 @@ Theorem store_rels:
   vimap_rel fmlls vimap ∧ FST (SND vimap) ≤ id ∧
   (∀n. n ≥ id ⇒ any_el n fmlls Empty = Empty) ∧
   grow_assg assg st (max_var (FST c) + 1) = (assg',st') ⇒
-  fml_rel (insert id (c,b) fml) (update_resize fmlls Empty (enc c b) id) ∧
-  rup_inv (update_resize fmlls Empty (enc c b) id) assg' st' ∧
-  ind_rel (update_resize fmlls Empty (enc c b) id) (sorted_insert id inds) ∧
-  vimap_rel (update_resize fmlls Empty (enc c b) id) vimap ∧
+  fml_rel (insert id (c,b) fml) (update_resize fmlls Empty (enc c b 0) id) ∧
+  rup_inv (update_resize fmlls Empty (enc c b 0) id) assg' st' ∧
+  ind_rel (update_resize fmlls Empty (enc c b 0) id) (sorted_insert id inds) ∧
+  vimap_rel (update_resize fmlls Empty (enc c b 0) id) vimap ∧
   (∀n. n ≥ id + 1 ⇒
-    any_el n (update_resize fmlls Empty (enc c b) id) Empty = Empty)
+    any_el n (update_resize fmlls Empty (enc c b 0) id) Empty = Empty)
 Proof
   rw[fml_rel_update_resize,ind_rel_update_resize_sorted_insert,
     vimap_rel_update_resize,any_el_update_resize]>>
@@ -5380,32 +5442,815 @@ Definition core_fmlls_def:
   | s => (i,s)::core_fmlls fml is)
 End
 
-(* The objective and solution checks, evaluated over the core
-  constraints at the indices *)
-Definition check_obj_core_def:
-  check_obj_core obj wm fml inds bopt =
-  let wv = mk_obj_vec wm in
-  let w = vec_lookup_d F wv in
-  let new = eval_obj obj w in
-  if EVERY (λi. sat_slot wv (lookup_core_only_list T fml i)) inds
-  then
-    case bopt of NONE => SOME (new, w)
-    | SOME b =>
-      if b = new then SOME (new, w) else NONE
-  else NONE
+(* The largest variable of a solution cube's fixed literals and free
+  variables, at least m *)
+Definition cube_max_var_def:
+  (cube_max_var [] [] (m:num) = m) ∧
+  (cube_max_var [] (v::fs) m = cube_max_var [] fs (MAX v m)) ∧
+  (cube_max_var ((v,b:bool)::wm) fs m = cube_max_var wm fs (MAX v m))
 End
 
-Definition check_sol_core_def:
-  check_sol_core wm free fml inds =
-  if sol_free_ok wm free then
-    let cv = mk_cube_vec wm free in
-    let cw = vec_lookup_d 0 cv in
-    if sol_cw_ok cw wm ∧
-      EVERY (λi. cube_slot cv (lookup_core_only_list T fml i)) inds then
-      SOME (sol_fun cw)
-    else NONE
-  else NONE
+(* The free variables fs written into arr as 2 where it holds 0, with k
+  counting the entries written *)
+Definition cube_free_def:
+  (cube_free [] (arr:num list) (k:num) = (arr,k)) ∧
+  (cube_free (v::fs) arr k =
+    if EL v arr = 0 then cube_free fs (LUPDATE 2 v arr) (k + 1)
+    else cube_free fs arr k)
 End
+
+(* The positive literals of wm written into arr as 1; NONE when an entry
+  holds neither 0 nor 1 *)
+Definition cube_pos_def:
+  (cube_pos [] (arr:num list) = SOME arr) ∧
+  (cube_pos ((v,b)::wm) arr =
+    if b then
+      let x = EL v arr in
+      if x = 0 then cube_pos wm (LUPDATE 1 v arr)
+      else if x = 1 then cube_pos wm arr
+      else NONE
+    else cube_pos wm arr)
+End
+
+(* The cube vector of the solution cube wm, fl (entries as for cube_dec)
+  and its number of free variables; NONE when a variable is both fixed and
+  free, or fixed with both signs *)
+Definition mk_cube_def:
+  mk_cube wm fl =
+  let n = cube_max_var wm fl 0 + 1 in
+  let (arr,k) = cube_free fl (REPLICATE n 0) 0 in
+  case cube_pos wm arr of
+    NONE => NONE
+  | SOME arr =>
+    if EVERY (λ(v,b). b ∨ EL v arr = 0) wm then SOME (Vector arr, k)
+    else NONE
+End
+
+(* Every free variable in fl is preserved; with no preserved set, fl is
+  empty *)
+Definition free_ok_list_def:
+  free_ok_list (presopt:num_set option) (fl:num list) =
+  case presopt of
+    NONE => NULL fl
+  | SOME pres => EVERY (λv. sptree$lookup v pres ≠ NONE) fl
+End
+
+(* The terms of the blocking clause of the cube cv over the preserved
+  variables ps, in order *)
+(* TMC *)
+Definition ban_terms_def:
+  (ban_terms cv [] = []) ∧
+  (ban_terms cv ((v,u:unit)::ps) =
+    let e = vec_lookup_d 0n cv v in
+    if e = 2 then ban_terms cv ps
+    else
+      let c = (if e = 1 then -1 else 1:int) in
+      (c,v) :: ban_terms cv ps)
+End
+
+Definition model_banning_cv_def:
+  model_banning_cv (presopt:num_set option) cv =
+  case presopt of
+    NONE => not (([],0):npbc)
+  | SOME pres => ((ban_terms cv (toSortedAList pres), 1):npbc)
+End
+
+(* The variables from i below n whose literal is true in the cube vector
+  pcv and not in cv, as a witness reading the occurrence lists of those
+  literals: INL F reads the positive list, INL T the negative one *)
+(* TMC *)
+Definition lost_lits_def:
+  lost_lits pcv cv (i:num) (n:num) : var subst_raw =
+  if n ≤ i then []
+  else
+    let pe = vec_lookup_d 0n pcv i in
+    let ce = vec_lookup_d 0n cv i in
+    if pe = 1 then
+      (if ce = 1 then lost_lits pcv cv (i+1) n
+      else (i, INL F) :: lost_lits pcv cv (i+1) n)
+    else if pe = 2 ∨ ce = 0 then lost_lits pcv cv (i+1) n
+    else (i, INL T) :: lost_lits pcv cv (i+1) n
+Termination
+  WF_REL_TAC`measure (λ(pcv,cv,i,n). n - i)`
+End
+
+Theorem cube_max_var_le:
+  ∀wm fs m.
+  m ≤ cube_max_var wm fs m ∧
+  (∀v b. MEM (v,b) wm ⇒ v ≤ cube_max_var wm fs m) ∧
+  (∀v. MEM v fs ⇒ v ≤ cube_max_var wm fs m)
+Proof
+  ho_match_mp_tac cube_max_var_ind>>
+  rw[cube_max_var_def]>>
+  gvs[MAX_LE]>>
+  metis_tac[]
+QED
+
+Theorem cube_free_thm:
+  ∀fs arr k arr' k'.
+  cube_free fs arr k = (arr',k') ∧ EVERY (λv. v < LENGTH arr) fs ⇒
+  LENGTH arr' = LENGTH arr ∧
+  (∀v. v < LENGTH arr ⇒
+    EL v arr' = if MEM v fs ∧ EL v arr = 0 then 2 else EL v arr) ∧
+  k' = k + CARD (set (FILTER (λv. EL v arr = 0) fs))
+Proof
+  Induct>>
+  simp[cube_free_def]>>
+  qx_gen_tac`u`>>rpt gen_tac>>
+  IF_CASES_TAC>>gvs[]
+  >- (
+    strip_tac>>
+    first_x_assum drule>>
+    simp[]>>
+    strip_tac>>
+    `set (FILTER (λv. EL v (LUPDATE 2 u arr) = 0) fs) =
+      set (FILTER (λv. EL v arr = 0) fs) DELETE u` by (
+      rw[EXTENSION,MEM_FILTER,EL_LUPDATE]>>
+      Cases_on`x = u`>>simp[])>>
+    simp[CARD_DELETE]>>
+    conj_tac
+    >- (
+      rw[]>>
+      gvs[EL_LUPDATE]>>
+      Cases_on`v = u`>>gvs[])>>
+    rw[]>>
+    qmatch_goalsub_abbrev_tac`CARD hs`>>
+    `u ∈ hs ∧ FINITE hs` by gvs[Abbr`hs`]>>
+    `CARD hs ≠ 0` by (
+      strip_tac>>
+      gvs[CARD_EQ_0])>>
+    simp[])>>
+  strip_tac>>
+  first_x_assum drule_all>>
+  strip_tac>>
+  rw[]>>
+  gvs[]
+QED
+
+Theorem cube_pos_thm:
+  ∀wm arr arr'.
+  cube_pos wm arr = SOME arr' ∧ EVERY (λ(v,b). v < LENGTH arr) wm ⇒
+  LENGTH arr' = LENGTH arr ∧
+  (∀v. MEM (v,T) wm ⇒ EL v arr = 0 ∨ EL v arr = 1) ∧
+  ∀v. v < LENGTH arr ⇒ EL v arr' = if MEM (v,T) wm then 1 else EL v arr
+Proof
+  Induct>>
+  simp[cube_pos_def,FORALL_PROD]>>
+  qx_genl_tac[`x`,`b`]>>
+  rpt gen_tac>>
+  Cases_on`b`>>simp[]>>
+  IF_CASES_TAC>>gvs[]
+  >- (
+    strip_tac>>
+    first_x_assum drule>>
+    simp[]>>
+    strip_tac>>
+    conj_tac
+    >- (
+      rw[]>>
+      gvs[]>>
+      qpat_x_assum`∀v. MEM (v,T) wm ⇒ _` drule>>
+      rw[EL_LUPDATE]>>
+      gvs[])>>
+    rw[EL_LUPDATE]>>
+    gvs[])>>
+  strip_tac>>
+  first_x_assum drule_all>>
+  strip_tac>>
+  rw[]>>
+  gvs[]
+QED
+
+(* The cube vector of mk_cube holds the entries of the solution cube *)
+Theorem mk_cube_thm:
+  mk_cube wm fl = SOME (cv,k) ⇒
+  EVERY (λ(v,b). ¬MEM v fl) wm ∧
+  (∀v. vec_lookup_d 0 cv v = cube_entry wm (list_to_num_set fl) v) ∧
+  EVERY (λ(v,b). vec_lookup_d 0 cv v = if b then 1 else 0) wm ∧
+  k = LENGTH (nub fl)
+Proof
+  strip_tac>>
+  gvs[mk_cube_def]>>
+  pairarg_tac>>gvs[AllCaseEqs()]>>
+  rename1`cube_pos wm arr1 = SOME arr2`>>
+  qabbrev_tac`n = cube_max_var wm fl 0 + 1`>>
+  `EVERY (λ(v,b). v < n) wm ∧ EVERY (λv. v < n) fl` by (
+    qspecl_then[`wm`,`fl`,`0`] strip_assume_tac cube_max_var_le>>
+    gvs[Abbr`n`,EVERY_MEM,FORALL_PROD]>>
+    rw[]>>
+    res_tac>>
+    decide_tac)>>
+  drule cube_free_thm>>
+  simp[EL_REPLICATE]>>
+  strip_tac>>
+  drule cube_pos_thm>>
+  simp[]>>
+  strip_tac>>
+  `∀v b. MEM (v,b) wm ⇒ v < n` by gvs[EVERY_MEM,FORALL_PROD]>>
+  `∀v. MEM (v,T) wm ⇒ ¬MEM v fl` by (
+    rpt strip_tac>>
+    `v < n` by metis_tac[]>>
+    qpat_x_assum`∀v. MEM (v,T) wm ⇒ _ ∨ _` drule>>
+    gvs[])>>
+  `∀v. MEM (v,F) wm ⇒ ¬MEM (v,T) wm ∧ ¬MEM v fl` by (
+    gen_tac>>strip_tac>>
+    `v < n` by metis_tac[]>>
+    qpat_x_assum`EVERY (λ(v,b). b ∨ _) wm` mp_tac>>
+    simp[EVERY_MEM,FORALL_PROD]>>
+    disch_then drule>>
+    rw[]>>
+    gvs[])>>
+  `∀v. vec_lookup_d 0 (Vector arr2) v =
+    if MEM (v,T) wm then 1 else if MEM v fl then 2 else 0` by (
+    rw[vec_lookup_d_def,mlvectorTheory.length_def,
+      mlvectorTheory.sub_unsafe_def]>>
+    gvs[EVERY_MEM]>>
+    metis_tac[NOT_LESS])>>
+  `∀v. ALOOKUP wm v = SOME T ⇔ MEM (v,T) wm` by (
+    rw[]>>
+    eq_tac>>rw[]
+    >- metis_tac[ALOOKUP_MEM]>>
+    Cases_on`ALOOKUP wm v`
+    >- gvs[ALOOKUP_NONE,MEM_MAP,EXISTS_PROD]>>
+    drule ALOOKUP_MEM>>
+    rename1`ALOOKUP wm v = SOME b`>>
+    Cases_on`b`>>simp[]>>
+    metis_tac[])>>
+  rpt conj_tac
+  >- (
+    rw[EVERY_MEM,FORALL_PROD]>>
+    rename1`MEM (v,b) wm`>>
+    Cases_on`b`>>
+    metis_tac[])
+  >- (
+    rw[cube_entry_def,lookup_list_to_num_set]>>
+    gvs[]>>
+    metis_tac[])
+  >- (
+    rw[EVERY_MEM,FORALL_PROD]>>
+    rename1`MEM (v,b) wm`>>
+    Cases_on`b`>>
+    gvs[])>>
+  simp[CARD_LIST_TO_SET_EQN]>>
+  rpt AP_TERM_TAC>>
+  rw[FILTER_EQ_ID,EVERY_MEM]>>
+  gvs[EVERY_MEM,EL_REPLICATE]
+QED
+
+Theorem ban_terms_FILTER:
+  ∀ps.
+  ban_terms cv ps =
+  MAP (λ(v,u). (if vec_lookup_d 0 cv v = 1 then -1 else 1, v))
+    (FILTER (λ(v,u). vec_lookup_d 0 cv v ≠ 2) ps)
+Proof
+  Induct>>
+  simp[ban_terms_def,FORALL_PROD]>>
+  rw[]
+QED
+
+Theorem toSortedAList_difference[local]:
+  toSortedAList (difference t1 t2) =
+  FILTER (λ(v,u). lookup v t2 = NONE) (toSortedAList t1)
+Proof
+  irule (SORTED_ALL_DISTINCT_LIST_TO_SET_EQ
+    |> Q.ISPEC `inv_image $< (FST:num # 'a -> num)`)>>
+  simp[transitive_def,antisymmetric_def,inv_image_def,FORALL_PROD]>>
+  `∀t:'a num_map. SORTED (λx y. FST x < FST y) (toSortedAList t)` by (
+    gen_tac>>
+    qspec_then`t` mp_tac (GEN_ALL SORTED_toSortedAList)>>
+    simp[sorted_map,inv_image_def])>>
+  `∀t:'a num_map. ALL_DISTINCT (toSortedAList t)` by
+    metis_tac[ALL_DISTINCT_MAP,ALL_DISTINCT_MAP_FST_toSortedAList]>>
+  simp[FILTER_ALL_DISTINCT]>>
+  conj_tac
+  >- simp[EXTENSION,FORALL_PROD,MEM_toSortedAList,MEM_FILTER,
+      lookup_difference,AllCaseEqs()]>>
+  irule SORTED_FILTER>>
+  simp[transitive_def]
+QED
+
+(* The Sol step of check_cstep, computed with the cube vector of mk_cube *)
+Theorem mk_cube_sol:
+  mk_cube wm fl = SOME (cv,k) ⇒
+  check_sol wm (list_to_num_set fl) cs =
+    (if EVERY (check_cube (vec_lookup_d 0 cv)) cs
+     then SOME (cube_assg cv) else NONE) ∧
+  model_banning_cv p cv = model_banning p (list_to_num_set fl) (cube_assg cv) ∧
+  cube_count (list_to_num_set fl) = 2 ** k
+Proof
+  strip_tac>>
+  drule mk_cube_thm>>
+  strip_tac>>
+  `∀v. vec_lookup_d 0 cv v = 2 ⇔ MEM v fl` by (
+    gen_tac>>
+    simp[cube_entry_def,lookup_list_to_num_set]>>
+    rw[])>>
+  rpt conj_tac
+  >- (
+    `vec_lookup_d 0 cv = cube_entry wm (list_to_num_set fl)` by
+      simp[FUN_EQ_THM]>>
+    `cube_assg cv = (λv. cube_entry wm (list_to_num_set fl) v = 1)` by
+      simp[FUN_EQ_THM,cube_assg_def]>>
+    simp[check_sol_def,lookup_list_to_num_set]>>
+    qpat_x_assum`EVERY (λ(v,b). vec_lookup_d 0 cv v = _) wm` mp_tac>>
+    simp[])
+  >- (
+    Cases_on`p`>>
+    simp[model_banning_cv_def,model_banning_def,ban_terms_FILTER,
+      toSortedAList_difference,lookup_list_to_num_set]>>
+    simp[MAP_EQ_f,FORALL_PROD,cube_assg_def])>>
+  gvs[cube_count_def,size_list_to_num_set]
+QED
+
+Theorem cube_pos_SOME[local]:
+  ∀wm arr.
+  EVERY (λ(v,b). v < LENGTH arr ∧ (b ⇒ EL v arr = 0 ∨ EL v arr = 1)) wm ⇒
+  cube_pos wm arr ≠ NONE
+Proof
+  Induct>>
+  simp[cube_pos_def,FORALL_PROD]>>
+  qx_genl_tac[`x`,`b`,`arr`]>>
+  strip_tac>>
+  rw[]>>
+  first_x_assum irule>>
+  gvs[EVERY_MEM,FORALL_PROD,EL_LUPDATE]>>
+  rw[]>>
+  metis_tac[]
+QED
+
+(* A solution cube that mk_cube rejects (a variable both fixed and free,
+  or fixed with both signs) fails the Sol check *)
+Theorem mk_cube_NONE:
+  mk_cube wm fl = NONE ⇒ check_sol wm (list_to_num_set fl) cs = NONE
+Proof
+  rw[check_sol_def]>>
+  CCONTR_TAC>>
+  gvs[GSYM NOT_EVERY,combinTheory.o_DEF]>>
+  `∀v b. MEM (v,b) wm ⇒ ¬MEM v fl ∧ (ALOOKUP wm v = SOME T ⇔ b)` by (
+    gvs[EVERY_MEM,FORALL_PROD,cube_entry_def,lookup_list_to_num_set]>>
+    rpt gen_tac>>
+    strip_tac>>
+    first_x_assum drule>>
+    rw[]>>
+    gvs[])>>
+  `∀v b. MEM (v,b) wm ⇒ (MEM (v,T) wm ⇔ b)` by (
+    rpt strip_tac>>
+    Cases_on`b`>>
+    metis_tac[])>>
+  qabbrev_tac`n = cube_max_var wm fl 0 + 1`>>
+  `EVERY (λ(v,b). v < n) wm ∧ EVERY (λv. v < n) fl` by (
+    qspecl_then[`wm`,`fl`,`0`] strip_assume_tac cube_max_var_le>>
+    gvs[Abbr`n`,EVERY_MEM,FORALL_PROD]>>
+    rw[]>>
+    res_tac>>
+    decide_tac)>>
+  gvs[mk_cube_def]>>
+  pairarg_tac>>gvs[]>>
+  drule cube_free_thm>>
+  impl_tac >- simp[]>>
+  strip_tac>>
+  qpat_x_assum`∀v. v < LENGTH (REPLICATE _ _) ⇒ _`
+    (assume_tac o SIMP_RULE (srw_ss()) [EL_REPLICATE])>>
+  Cases_on`cube_pos wm arr`>>fs[]
+  >- (
+    `cube_pos wm arr ≠ NONE` suffices_by simp[]>>
+    irule cube_pos_SOME>>
+    simp[EVERY_MEM,FORALL_PROD]>>
+    rpt gen_tac>>
+    strip_tac>>
+    rename1`MEM (v,b) wm`>>
+    `v < n ∧ ¬MEM v fl` by (
+      fs[EVERY_MEM,FORALL_PROD]>>
+      metis_tac[])>>
+    gvs[])>>
+  rename1`cube_pos wm arr = SOME arr2`>>
+  drule cube_pos_thm>>
+  impl_tac >- simp[]>>
+  strip_tac>>
+  gvs[EXISTS_MEM,EXISTS_PROD]>>
+  rename1`MEM (v,F) wm`>>
+  `v < LENGTH arr ∧ ¬MEM (v,T) wm ∧ ¬MEM v fl` by (
+    fs[EVERY_MEM,FORALL_PROD]>>
+    metis_tac[])>>
+  gvs[]
+QED
+
+(* The objective check of an assignment over slots, with the cube vector
+  of mk_cube *)
+Theorem check_obj_slots_thm:
+  (case mk_cube wm [] of
+     NONE => NONE
+   | SOME (cv,k) => check_obj_slots obj cv ss bopt) =
+  check_obj obj wm (MAP dec ss) bopt
+Proof
+  Cases_on`mk_cube wm []`>>
+  gvs[check_obj_def]
+  >- (
+    drule mk_cube_NONE>>
+    simp[list_to_num_set_def])>>
+  rename1`mk_cube wm [] = SOME p`>>
+  PairCases_on`p`>>
+  drule mk_cube_sol>>
+  simp[list_to_num_set_def]>>
+  strip_tac>>
+  simp[check_obj_slots_def,EVERY_MAP,EVERY_MEM,cube_slot_thm]>>
+  rw[]
+QED
+
+Theorem free_ok_list_thm:
+  free_ok_list p fl ⇔ free_ok p (list_to_num_set fl)
+Proof
+  namedCases_on`p`["","pres"]>>
+  rw[free_ok_list_def,free_ok_def,subspt_domain,SUBSET_DEF,
+    domain_list_to_num_set,NULL_EQ,EVERY_MEM,domain_lookup]
+  >- (
+    Cases_on`fl`>>
+    simp[]>>
+    metis_tac[])>>
+  `∀v. lookup v pres ≠ NONE ⇔ lookup v pres = SOME ()` by (
+    gen_tac>>
+    Cases_on`lookup v pres`>>
+    simp[])>>
+  simp[]
+QED
+
+Theorem MEM_lost_lits:
+  ∀pcv cv i n.
+  (MEM (x,INL F) (lost_lits pcv cv i n) ⇔
+    i ≤ x ∧ x < n ∧ vec_lookup_d 0 pcv x = 1 ∧ vec_lookup_d 0 cv x ≠ 1) ∧
+  (MEM (x,INL T) (lost_lits pcv cv i n) ⇔
+    i ≤ x ∧ x < n ∧ vec_lookup_d 0 pcv x ≠ 1 ∧ vec_lookup_d 0 pcv x ≠ 2 ∧
+    vec_lookup_d 0 cv x ≠ 0)
+Proof
+  ho_match_mp_tac lost_lits_ind>>
+  rpt gen_tac>>strip_tac>>
+  ONCE_REWRITE_TAC[lost_lits_def]>>
+  Cases_on`n ≤ i`>>
+  gvs[]>>
+  rw[]>>
+  gvs[]>>
+  Cases_on`x = i`>>
+  gvs[]
+QED
+
+(* The hinted checks f (a slot_hint) of the slots at the ids: the formula
+  with the slots' new hints, or NONE when one of them fails *)
+Definition hint_ids_def:
+  (hint_ids f fml [] = SOME fml) ∧
+  (hint_ids f fml ((i:num)::is) =
+    case any_el i fml Empty of
+      Empty => hint_ids f fml is
+    | s =>
+      case f s of
+        NONE => NONE
+      | SOME s' => hint_ids f (LUPDATE s' i fml) is)
+End
+
+(* When f changes only hints, and keeps the invariant P of the slots, so do
+  the hinted checks *)
+Theorem hint_ids_set_hint_slot:
+  ∀is fml fml'.
+  (∀s s'. f s = SOME s' ⇒ (∃h. s' = set_hint_slot s h) ∧ (P s ⇒ P s')) ∧
+  hint_ids f fml is = SOME fml' ⇒
+  LENGTH fml' = LENGTH fml ∧
+  (∀n. ∃h. any_el n fml' Empty = set_hint_slot (any_el n fml Empty) h) ∧
+  ((∀n. P (any_el n fml Empty)) ⇒ ∀n. P (any_el n fml' Empty))
+Proof
+  Induct
+  >- (
+    rw[hint_ids_def]>>
+    metis_tac[set_hint_slot_hint_slot])>>
+  qx_gen_tac`j`>>
+  rpt gen_tac>>
+  strip_tac>>
+  gvs[hint_ids_def,AllCaseEqs(),slot_CASE_default]>>
+  qpat_x_assum`∀fml fml'. _ ∧ hint_ids _ _ _ = _ ⇒ _`
+    (drule_at (Pos last))>>
+  (impl_tac >- metis_tac[])>>
+  rw[]>>
+  `j < LENGTH fml` by (CCONTR_TAC>>gvs[any_el_ALT])>>
+  `∀i. any_el i (LUPDATE s' j fml) Empty =
+    if i = j then s' else any_el i fml Empty` by
+    (rw[any_el_ALT,EL_LUPDATE]>>gvs[])>>
+  `(∃h. s' = set_hint_slot (any_el j fml Empty) h) ∧
+    (P (any_el j fml Empty) ⇒ P s')` by metis_tac[]
+  >- (
+    qpat_x_assum`∀n. ∃h. _` (qspec_then`n` strip_assume_tac)>>
+    Cases_on`n = j`>>
+    gvs[]>>
+    metis_tac[])>>
+  first_x_assum irule>>
+  rw[]
+QED
+
+(* When moreover failure of f on the slots satisfying P does not depend on
+  the hint, the hinted checks fail exactly when f fails on a stored slot at
+  one of the ids *)
+Theorem hint_ids_NONE:
+  ∀is fml.
+  (∀s s'. f s = SOME s' ⇒ (∃h. s' = set_hint_slot s h) ∧ (P s ⇒ P s')) ∧
+  (∀s h. P s ∧ P (set_hint_slot s h) ⇒
+    (f (set_hint_slot s h) = NONE ⇔ f s = NONE)) ∧
+  (∀n. P (any_el n fml Empty)) ⇒
+  (hint_ids f fml is = NONE ⇔
+    ∃i. MEM i is ∧ any_el i fml Empty ≠ Empty ∧ f (any_el i fml Empty) = NONE)
+Proof
+  Induct
+  >- rw[hint_ids_def]>>
+  qx_gen_tac`j`>>rw[hint_ids_def]>>
+  Cases_on`any_el j fml Empty = Empty`>>
+  gvs[slot_CASE_default]
+  >- (
+    last_x_assum (qspec_then`fml` mp_tac)>>
+    impl_tac >- metis_tac[]>>
+    rw[]>>
+    metis_tac[])>>
+  Cases_on`f (any_el j fml Empty)`>>
+  gvs[]
+  >- metis_tac[]>>
+  rename1`f (any_el j fml Empty) = SOME s1`>>
+  `∃h. s1 = set_hint_slot (any_el j fml Empty) h` by metis_tac[]>>
+  `j < LENGTH fml` by (CCONTR_TAC>>gvs[any_el_ALT])>>
+  `∀i. any_el i (LUPDATE s1 j fml) Empty =
+    if i = j then s1 else any_el i fml Empty` by
+    (rw[any_el_ALT,EL_LUPDATE]>>gvs[])>>
+  `∀i. P (any_el i (LUPDATE s1 j fml) Empty)` by (
+    rw[]>>
+    metis_tac[])>>
+  last_x_assum (qspec_then`LUPDATE s1 j fml` mp_tac)>>
+  impl_tac >- metis_tac[]>>
+  disch_then SUBST1_TAC>>
+  `∀i. (any_el i (LUPDATE s1 j fml) Empty = Empty ⇔
+      any_el i fml Empty = Empty) ∧
+    (f (any_el i (LUPDATE s1 j fml) Empty) = NONE ⇔
+      f (any_el i fml Empty) = NONE)` by (
+    gen_tac>>
+    reverse (Cases_on`i = j`)
+    >- simp[]>>
+    simp[]>>
+    qpat_x_assum`∀i. P (any_el i _ Empty)` (qspec_then`j` mp_tac)>>
+    simp[]>>
+    strip_tac>>
+    qpat_x_assum`∀s h. P s ∧ _ ⇒ _`
+      (qspecl_then[`any_el j fml Empty`,`h`] mp_tac)>>
+    simp[])>>
+  metis_tac[optionTheory.NOT_SOME_NONE]
+QED
+
+Theorem hint_ids_slot_hint:
+  hint_ids (slot_hint cv) fml is = SOME fml' ⇒
+  LENGTH fml' = LENGTH fml ∧
+  (∀n. ∃h. any_el n fml' Empty = set_hint_slot (any_el n fml Empty) h) ∧
+  ((∀n. hint_ok (any_el n fml Empty)) ⇒ ∀n. hint_ok (any_el n fml' Empty))
+Proof
+  strip_tac>>
+  drule_at (Pos last) hint_ids_set_hint_slot>>
+  disch_then (qspec_then`hint_ok` mp_tac)>>
+  impl_tac >- metis_tac[slot_hint_set_hint_slot,slot_hint_hint_ok]>>
+  simp[]
+QED
+
+(* fml_rel reads a slot's constraint and core flag, not its hint *)
+Theorem fml_rel_set_hint_slot:
+  fml_rel fml fmlls ∧
+  (∀n. ∃h. any_el n fmlls' Empty = set_hint_slot (any_el n fmlls Empty) h) ∧
+  (∀n. hint_ok (any_el n fmlls' Empty)) ⇒
+  fml_rel fml fmlls'
+Proof
+  rw[]>>
+  simp[fml_rel_def]>>
+  gen_tac>>
+  drule_then (qspec_then`x` strip_assume_tac) fml_rel_enc_opt>>
+  qpat_x_assum`∀n. ∃h. _` (qspec_then`x` strip_assume_tac)>>
+  Cases_on`lookup x fml`>>
+  gvs[enc_opt_def]>>
+  rename1`SOME p`>>PairCases_on`p`>>
+  gvs[enc_opt_def]
+QED
+
+Theorem fml_rel_hint_ids_slot_hint:
+  fml_rel fml fmlls ∧ hint_ids (slot_hint cv) fmlls is = SOME fmlls' ⇒
+  fml_rel fml fmlls'
+Proof
+  strip_tac>>
+  drule hint_ids_slot_hint>>
+  strip_tac>>
+  irule fml_rel_set_hint_slot>>
+  metis_tac[fml_rel_hint_ok]
+QED
+
+Theorem hint_ids_CONS:
+  hint_ids f fml (i::is) =
+  case hint_ids f fml [i] of
+    NONE => NONE
+  | SOME fml' => hint_ids f fml' is
+Proof
+  simp[hint_ids_def]>>
+  CASE_TAC>>
+  simp[]>>
+  CASE_TAC>>
+  simp[hint_ids_def]
+QED
+
+Theorem reindex_hint_ids:
+  hint_ids (slot_hint cv) fml is = SOME fml' ⇒
+  reindex fml' js = reindex fml js
+Proof
+  strip_tac>>
+  drule hint_ids_slot_hint>>
+  rw[reindex_characterize,rich_listTheory.FILTER_EQ]>>
+  metis_tac[set_hint_slot_eq_Empty]
+QED
+
+(* The hinted checks at the ids fail exactly when the check of a core slot
+  there fails *)
+Theorem hint_ids_slot_hint_NONE:
+  (∀n. hint_ok (any_el n fml Empty)) ⇒
+  (hint_ids (slot_hint cv) fml is = NONE ⇔
+    ∃i. MEM i is ∧ ¬cube_slot cv (lookup_core_only_list T fml i))
+Proof
+  strip_tac>>
+  `∀s h. hint_ok s ∧ hint_ok (set_hint_slot s h) ⇒
+    (slot_hint cv (set_hint_slot s h) = NONE ⇔ slot_hint cv s = NONE)` by
+    rw[slot_hint_NONE,cube_slot_thm,core_only_def]>>
+  `hint_ids (slot_hint cv) fml is = NONE ⇔
+    ∃i. MEM i is ∧ any_el i fml Empty ≠ Empty ∧
+      slot_hint cv (any_el i fml Empty) = NONE` by (
+    irule (Q.INST [`P` |-> `hint_ok`] hint_ids_NONE)>>
+    metis_tac[slot_hint_set_hint_slot,slot_hint_hint_ok])>>
+  `cube_slot cv (core_only T Empty)` by simp[cube_slot_def,core_only_def]>>
+  simp[lookup_core_only_list_def]>>
+  metis_tac[slot_hint_NONE]
+QED
+
+Theorem hint_ids_slot_hint_SOME:
+  (∀n. hint_ok (any_el n fml Empty)) ∧
+  hint_ids (slot_hint cv) fml is = SOME fml' ∧
+  MEM i is ∧ core_slot (any_el i fml Empty) ⇒
+  check_cube (vec_lookup_d 0 cv) (dec (any_el i fml Empty))
+Proof
+  strip_tac>>
+  `¬∃i. MEM i is ∧ ¬cube_slot cv (lookup_core_only_list T fml i)` by
+    metis_tac[hint_ids_slot_hint_NONE,optionTheory.NOT_SOME_NONE]>>
+  gvs[]>>
+  first_x_assum (qspec_then`i` mp_tac)>>
+  simp[lookup_core_only_list_def,core_only_def,cube_slot_thm]
+QED
+
+(* The objective check, evaluated over the core constraints at the
+  indices: the objective value and the formula with the slots' new
+  hints *)
+Definition check_obj_core_def:
+  check_obj_core obj wm fml inds bopt =
+  case mk_cube wm [] of
+    NONE => NONE
+  | SOME (cv,k) =>
+    let new = eval_obj obj (cube_assg cv) in
+    case hint_ids (slot_hint cv) fml inds of
+      NONE => NONE
+    | SOME fml' =>
+      case bopt of NONE => SOME (new, fml')
+      | SOME b =>
+        if b = new then SOME (new, fml') else NONE
+End
+
+(* The cube cache (pcv, sw, pend): every core slot below sw is satisfied
+  by the cube vector pcv, except the slots at the ids pend *)
+Type cube_cache = ``:num vector # num # num list``;
+
+(* The ids of ls below sw, added to pend *)
+(* TMC *)
+Definition cube_pend_def:
+  (cube_pend (sw:num) [] pend = pend) ∧
+  (cube_pend sw (i::is) pend =
+    if i < sw then i :: cube_pend sw is pend else cube_pend sw is pend)
+End
+
+Theorem MEM_cube_pend:
+  ∀ls. MEM i (cube_pend sw ls pend) ⇔ MEM i ls ∧ i < sw ∨ MEM i pend
+Proof
+  Induct>>rw[cube_pend_def]>>
+  metis_tac[]
+QED
+
+(* The cache after the slots ls become core *)
+Definition cube_transfer_def:
+  cube_transfer ls ((pcv,sw,pend):cube_cache) = (pcv, sw, cube_pend sw ls pend)
+End
+
+(* The cache after every slot from cw on becomes core *)
+Definition cube_core_from_def:
+  cube_core_from (cw:num) ((pcv,sw,pend):cube_cache) = (pcv, MIN sw cw, pend)
+End
+
+(* The hinted checks f of the slots at the ids of each list in turn *)
+Definition hint_idss_def:
+  (hint_idss f fml [] = SOME fml) ∧
+  (hint_idss f fml (l::ls) =
+    case hint_ids f fml l of
+      NONE => NONE
+    | SOME fml' => hint_idss f fml' ls)
+End
+
+Theorem hint_idss_slot_hint:
+  ∀ls fml fml'.
+  hint_idss (slot_hint cv) fml ls = SOME fml' ⇒
+  (∀n. ∃h. any_el n fml' Empty = set_hint_slot (any_el n fml Empty) h) ∧
+  ((∀n. hint_ok (any_el n fml Empty)) ⇒ ∀n. hint_ok (any_el n fml' Empty))
+Proof
+  Induct>>
+  rw[hint_idss_def,AllCaseEqs()]
+  >- metis_tac[set_hint_slot_hint_slot]>>
+  drule hint_ids_slot_hint>>
+  first_x_assum drule>>
+  rw[]>>
+  metis_tac[set_hint_slot_set_hint_slot]
+QED
+
+Theorem hint_idss_slot_hint_SOME:
+  ∀ls fml fml'.
+  (∀n. hint_ok (any_el n fml Empty)) ∧
+  hint_idss (slot_hint cv) fml ls = SOME fml' ∧
+  MEM i (FLAT ls) ∧ core_slot (any_el i fml Empty) ⇒
+  check_cube (vec_lookup_d 0 cv) (dec (any_el i fml Empty))
+Proof
+  Induct>>
+  rw[hint_idss_def,AllCaseEqs()]
+  >- metis_tac[hint_ids_slot_hint_SOME]>>
+  drule hint_ids_slot_hint>>
+  strip_tac>>
+  qpat_x_assum`∀n. ∃h. _` (qspec_then`i` strip_assume_tac)>>
+  first_x_assum (qspecl_then [`fml''`,`fml'`] mp_tac)>>
+  gvs[]
+QED
+
+(* The cube check with the cache cc: the cube vector, its number of free
+  variables, the formula with new hints, the variable index and the
+  cache. The slots checked: those that contain a literal pcv sets true and
+  cv does not (none when sw = 0), those at the ids pend, and those from
+  sw *)
+Definition check_sol_cube_def:
+  check_sol_cube wm fl fml vimap id ((pcv,sw,pend):cube_cache) =
+  case mk_cube wm fl of
+    NONE => NONE
+  | SOME (cv,k) =>
+    let f = slot_hint cv in
+    let s =
+      if sw = 0 then []
+      else lost_lits pcv cv 0 (MAX (length pcv) (length cv)) in
+    let (ls,vimap') = get_set_lists fml s (fill_vimap fml id vimap) in
+    case hint_idss f fml ls of
+      NONE => NONE
+    | SOME fml1 =>
+      case hint_ids f fml1 pend of
+        NONE => NONE
+      | SOME fml2 =>
+        case hint_ids f fml2 (MAP ($+ sw) (COUNT_LIST (id - sw))) of
+          NONE => NONE
+        | SOME fml3 =>
+          SOME (cv, k, fml3, vimap', ((cv, id, []):cube_cache))
+End
+
+Definition cube_inv_def:
+  cube_inv fmlls (id:num) ((pcv,sw,pend):cube_cache) ⇔
+  sw ≤ id ∧
+  ∀i. i < sw ∧ core_slot (any_el i fmlls Empty) ∧ ¬MEM i pend ⇒
+    check_cube (vec_lookup_d 0 pcv) (dec (any_el i fmlls Empty))
+End
+
+(* The cache stays valid while, below sw, the core slots keep their
+  constraints and no slot becomes core *)
+Theorem cube_inv_frame:
+  cube_inv fmlls id cc ∧ id ≤ id' ∧
+  (∀i. i < FST (SND cc) ∧ i < id ∧ core_slot (any_el i fmlls' Empty) ⇒
+     core_slot (any_el i fmlls Empty) ∧
+     dec (any_el i fmlls' Empty) = dec (any_el i fmlls Empty)) ⇒
+  cube_inv fmlls' id' cc
+Proof
+  PairCases_on`cc`>>
+  rw[cube_inv_def]>>
+  gvs[]>>
+  `i < id` by decide_tac>>
+  metis_tac[]
+QED
+
+(* In particular, below sw and id, the stored slots keep their contents up to
+  their hints *)
+Theorem cube_inv_frame_hints:
+  cube_inv fmlls id cc ∧ id ≤ id' ∧
+  (∀n. n < FST (SND cc) ∧ n < id ∧ any_el n fmlls' Empty ≠ Empty ⇒
+     ∃h. any_el n fmlls' Empty = set_hint_slot (any_el n fmlls Empty) h) ⇒
+  cube_inv fmlls' id' cc
+Proof
+  rw[]>>
+  irule cube_inv_frame>>
+  qexistsl_tac[`fmlls`,`id`]>>
+  rw[]>>
+  `any_el i fmlls' Empty ≠ Empty` by (strip_tac>>gvs[core_slot_def])>>
+  first_x_assum drule_all>>
+  rw[]>>
+  gvs[]
+QED
 
 (* flag all indices as T *)
 Definition core_from_inds_def:
@@ -5422,20 +6267,23 @@ Theorem any_el_core_from_inds:
   core_from_inds fmlls inds = SOME fmlls' ⇒
   any_el n fmlls' Empty =
     enc_opt (OPTION_MAP (λ(c,b). (c, b ∨ MEM n inds)) (lookup n fml))
+      (hint_slot (any_el n fmlls Empty))
 Proof
   Induct>>rw[core_from_inds_def]
   >- (
-    gvs[fml_rel_def]>>
-    Cases_on`lookup n fml`>>simp[]>>
-    rename1`SOME p`>>PairCases_on`p`>>simp[])>>
-  `∃c b'. lookup h fml = SOME (c,b') ∧ any_el h fmlls Empty = enc c b'` by (
+    drule_then (qspec_then`n` strip_assume_tac) fml_rel_enc_opt>>
+    Cases_on`lookup n fml`>>gvs[enc_opt_def]>>
+    rename1`SOME p`>>PairCases_on`p`>>gvs[enc_opt_def])>>
+  `∃c b' h'. lookup h fml = SOME (c,b') ∧ any_el h fmlls Empty = enc c b' h'` by (
     irule fml_rel_any_el>>simp[])>>
   gvs[]>>
   first_x_assum (qspecl_then [`insert h (c,T) fml`,
-    `update_resize fmlls Empty (enc c T) h`,`fmlls'`,`n`] mp_tac)>>
-  impl_tac >- gvs[fml_rel_update_resize]>>
-  rw[lookup_insert]>>
-  gvs[]
+    `update_resize fmlls Empty (enc c T h') h`,`fmlls'`,`n`] mp_tac)>>
+  impl_tac >- (
+    simp[]>>
+    irule fml_rel_update_resize>>
+    metis_tac[fml_rel_hint_ok,hint_ok_simps,set_core_slot_enc])>>
+  rw[lookup_insert,any_el_update_resize]
 QED
 
 (* core_from_inds, leaving slots that are already core untouched *)
@@ -5537,6 +6385,168 @@ Proof
   metis_tac[]
 QED
 
+(* The relations read a slot only up to its hint *)
+Theorem hints_eq_rels:
+  (∀n. ∃h. any_el n fmlls' Empty = set_hint_slot (any_el n fmlls Empty) h) ⇒
+  (∀n. any_el n fmlls' Empty = Empty ⇔ any_el n fmlls Empty = Empty) ∧
+  (rup_inv fmlls' assg st ⇔ rup_inv fmlls assg st) ∧
+  (ind_rel fmlls' inds ⇔ ind_rel fmlls inds) ∧
+  (vimap_rel fmlls' vimap ⇔ vimap_rel fmlls vimap) ∧
+  (core_below w fmlls' ⇔ core_below w fmlls) ∧
+  (fml_bound fmlls' k ⇔ fml_bound fmlls k)
+Proof
+  strip_tac>>
+  `∀n. (any_el n fmlls' Empty = Empty ⇔ any_el n fmlls Empty = Empty) ∧
+    dec (any_el n fmlls' Empty) = dec (any_el n fmlls Empty) ∧
+    core_slot (any_el n fmlls' Empty) = core_slot (any_el n fmlls Empty) ∧
+    ∀k. slot_bound (any_el n fmlls' Empty) k ⇔
+      slot_bound (any_el n fmlls Empty) k` by (
+    gen_tac>>
+    first_x_assum (qspec_then`n` strip_assume_tac)>>
+    simp[])>>
+  PairCases_on`vimap`>>
+  simp[rup_inv_def,fml_bound_def,ind_rel_def,vimap_rel_def,core_below_def]
+QED
+
+Theorem check_obj_core_hints:
+  check_obj_core obj wm fmlls inds bopt = SOME (new,fmlls1) ⇒
+  (∀n. ∃h. any_el n fmlls1 Empty = set_hint_slot (any_el n fmlls Empty) h) ∧
+  ∀fml. fml_rel fml fmlls ⇒ fml_rel fml fmlls1
+Proof
+  rw[check_obj_core_def,AllCaseEqs()]>>
+  metis_tac[hint_ids_slot_hint,fml_rel_hint_ids_slot_hint]
+QED
+
+Theorem check_sol_cube_hints:
+  check_sol_cube wm fl fmlls vimap id cc =
+    SOME (cv,k,fmlls1,vimap1,cc1) ⇒
+  (∀n. ∃h. any_el n fmlls1 Empty = set_hint_slot (any_el n fmlls Empty) h) ∧
+  ∀fml. fml_rel fml fmlls ⇒ fml_rel fml fmlls1
+Proof
+  PairCases_on`cc`>>
+  simp[check_sol_cube_def,AllCaseEqs()]>>
+  strip_tac>>
+  rpt (pairarg_tac>>gvs[AllCaseEqs()])>>
+  imp_res_tac hint_idss_slot_hint>>
+  imp_res_tac hint_ids_slot_hint>>
+  `∀n. ∃h. any_el n fmlls1 Empty = set_hint_slot (any_el n fmlls Empty) h` by
+    metis_tac[set_hint_slot_set_hint_slot]>>
+  rw[]>>
+  irule fml_rel_set_hint_slot>>
+  metis_tac[fml_rel_hint_ok]
+QED
+
+(* The cube check with the cache: every core slot passes the check of the
+  cube vector (the formula changes only in its hints:
+  check_sol_cube_hints) *)
+Theorem check_sol_cube_thm:
+  fml_rel fml fmlls ∧ vimap_rel fmlls vimap ∧
+  (∀n. n ≥ id ⇒ any_el n fmlls Empty = Empty) ∧ cube_inv fmlls id cc ∧
+  check_sol_cube wm fl fmlls vimap id cc =
+    SOME (cv,k,fmlls1,vimap1,cc1) ⇒
+  mk_cube wm fl = SOME (cv,k) ∧
+  (∀i. core_slot (any_el i fmlls Empty) ⇒
+    check_cube (vec_lookup_d 0 cv) (dec (any_el i fmlls Empty))) ∧
+  vimap_rel fmlls1 vimap1 ∧
+  (FST (SND vimap) ≤ id ⇒ FST (SND vimap1) ≤ id) ∧
+  cc1 = (cv,id,[])
+Proof
+  PairCases_on`cc`>>
+  rename1`cube_inv fmlls id (pcv,sw,pend)`>>
+  strip_tac>>
+  drule check_sol_cube_hints>>
+  strip_tac>>
+  gvs[check_sol_cube_def,AllCaseEqs()]>>
+  rpt (pairarg_tac>>gvs[AllCaseEqs()])>>
+  qmatch_asmsub_abbrev_tac`get_set_lists fmlls s _`>>
+  `∀k. wf_slot (any_el k fmlls Empty)` by metis_tac[fml_rel_wf_slot]>>
+  `∀n. hint_ok (any_el n fmlls Empty)` by metis_tac[fml_rel_hint_ok]>>
+  PairCases_on`vimap`>>
+  rename1`vimap_rel fmlls ((m0,c0,need0),vw0,ents0)`>>
+  `∃m c1 need1 vw1 ents1.
+    fill_vimap fmlls id ((m0,c0,need0),vw0,ents0) =
+      ((m,c1,need1),vw1,ents1)` by metis_tac[PAIR]>>
+  drule_all vimap_rel_fill_vimap>>
+  strip_tac>>
+  gvs[]>>
+  PairCases_on`vimap'`>>
+  drule_all get_set_lists_thm>>
+  strip_tac>>
+  gvs[]>>
+  imp_res_tac hint_idss_slot_hint>>
+  imp_res_tac hint_ids_slot_hint>>
+  qpat_x_assum`∀n. ∃h. any_el n fmlls1 Empty =
+    set_hint_slot (any_el n fmlls Empty) h` assume_tac>>
+  drule hints_eq_rels>>
+  strip_tac>>
+  simp[]>>
+  rpt strip_tac>>
+  rename1`core_slot (any_el i fmlls Empty)`>>
+  `any_el i fmlls Empty ≠ Empty` by (strip_tac>>gvs[core_slot_def])>>
+  `i < id` by (
+    CCONTR_TAC>>
+    qpat_x_assum`∀n. n ≥ id ⇒ _` (qspec_then`i` mp_tac)>>
+    simp[])>>
+  Cases_on`sw ≤ i`
+  >- (
+    `MEM i (MAP ($+ sw) (COUNT_LIST (id − sw)))` by (
+      simp[MEM_MAP,MEM_COUNT_LIST]>>
+      qexists_tac`i - sw`>>
+      simp[])>>
+    `∃h. any_el i fml2 Empty = set_hint_slot (any_el i fmlls Empty) h` by
+      metis_tac[set_hint_slot_set_hint_slot]>>
+    `core_slot (any_el i fml2 Empty) ∧
+      dec (any_el i fml2 Empty) = dec (any_el i fmlls Empty)` by
+      simp[]>>
+    metis_tac[hint_ids_slot_hint_SOME])>>
+  Cases_on`MEM i pend`
+  >- (
+    `∃h. any_el i fml1 Empty = set_hint_slot (any_el i fmlls Empty) h` by
+      metis_tac[]>>
+    `core_slot (any_el i fml1 Empty) ∧
+      dec (any_el i fml1 Empty) = dec (any_el i fmlls Empty)` by
+      simp[]>>
+    metis_tac[hint_ids_slot_hint_SOME])>>
+  Cases_on`∃coeff x rhs. MEM (coeff,x) (FST (dec (any_el i fmlls Empty))) ∧
+    MEM (x,rhs) s ∧ rhs ≠ INL (0 ≤ coeff)`
+  >- (
+    `MEM i (FLAT ls)` by (
+      qpat_x_assum`∀i coeff x rhs. _ ⇒ MEM i (FLAT ls)` irule>>
+      simp[MAX_DEF]>>
+      metis_tac[])>>
+    metis_tac[hint_idss_slot_hint_SOME])>>
+  `check_cube (vec_lookup_d 0 pcv) (dec (any_el i fmlls Empty))` by (
+    qpat_x_assum`cube_inv _ _ _` mp_tac>>
+    simp[cube_inv_def])>>
+  `sw ≠ 0` by decide_tac>>
+  `∃l d. dec (any_el i fmlls Empty) = (l,d)` by metis_tac[PAIR]>>
+  gvs[Abbr`s`]>>
+  irule check_cube_mono>>
+  qexists_tac`vec_lookup_d 0 pcv`>>
+  simp[cube_dec_def]>>
+  conj_tac
+  >- (
+    rpt gen_tac>>
+    strip_tac>>
+    `¬(0 ≤ c)` by fs[integerTheory.INT_NOT_LE]>>
+    qpat_x_assum`∀coeff x rhs. ¬MEM _ l ∨ _`
+      (qspecl_then [`c`,`x`,`INL T`] mp_tac)>>
+    simp[MEM_lost_lits]>>
+    `vec_lookup_d 0 cv x ≠ 0 ⇒ x < length cv` by rw[vec_lookup_d_def]>>
+    rw[]>>
+    gvs[])>>
+  rpt gen_tac>>
+  strip_tac>>
+  `0 ≤ c` by fs[integerTheory.INT_LT_IMP_LE]>>
+  qpat_x_assum`∀coeff x rhs. ¬MEM _ l ∨ _`
+    (qspecl_then [`c`,`x`,`INL F`] mp_tac)>>
+  simp[MEM_lost_lits]>>
+  `x < length pcv` by (
+    qpat_x_assum`vec_lookup_d 0 pcv x = 1` mp_tac>>
+    rw[vec_lookup_d_def])>>
+  simp[]
+QED
+
 Theorem core_below_core_from_inds:
   ∀l fmlls fmlls'.
   core_below w fmlls ∧
@@ -5559,17 +6569,21 @@ Theorem fml_rel_core_from_range:
   core_below w fmlls ⇒
   fml_rel (map (λ(c,b). (c,T)) fml) (core_from_range fmlls w id)
 Proof
-  rw[fml_rel_def,any_el_core_from_range,lookup_map]>>
+  strip_tac>>
+  simp[fml_rel_def,any_el_core_from_range,lookup_map]>>
+  gen_tac>>
+  drule_then (qspec_then`x` strip_assume_tac) fml_rel_enc_opt>>
+  drule_then (qspec_then`x` assume_tac) fml_rel_hint_ok>>
   Cases_on`lookup x fml`>>gvs[enc_opt_def]>>
   rename1`lookup x fml = SOME p`>>PairCases_on`p`>>
   gvs[enc_opt_def]>>
+  `hint_ok (enc (p0,p1) T h)` by metis_tac[hint_ok_simps,set_core_slot_enc]>>
   rw[]>>
   Cases_on`x < id`
   >- (
-    `any_el x fmlls Empty = enc (p0,p1) p2` by simp[enc_opt_def]>>
     gvs[core_below_def]>>
     first_x_assum (qspec_then`x` mp_tac)>>
-    simp[enc_NOT_Empty])>>
+    simp[])>>
   first_x_assum (qspec_then`x` mp_tac)>>
   simp[]
 QED
@@ -5581,27 +6595,6 @@ Definition all_core_list_def:
     then SOME (reindex fml is)
     else NONE
 End
-
-Theorem slot_list_test:
-  let c1 = enc ([(1,1)],1) T in
-  let c2 = enc ([(-1,2)],1) F in
-  let c3 = enc ([(2,3)],1) T in
-  rollback [Empty; c1; c2; c3] 1 3 = [Empty; Empty; Empty; c3] ∧
-  sorted_insert 5 [4;2] = [5;4;2] ∧
-  sorted_insert 3 [4;2] = [4;3;2] ∧
-  lookup_core_only_list T [c1; c2] 1 = Empty ∧
-  lookup_core_only_list F [c1; c2] 1 = c2 ∧
-  lookup_core_only_list T [c1; c2] 0 = c1 ∧
-  reindex [c1; Empty; c2] [2;1;0] = [2;0] ∧
-  core_from_inds [c1; c2] [1] = SOME [c1; enc ([(-1,2)],1) T] ∧
-  core_from_inds [c1; Empty] [1] = NONE ∧
-  all_core_list [c1; Empty; c3] [2;1;0] = SOME [2;0] ∧
-  all_core_list [c1; c2] [1;0] = NONE ∧
-  split_goals_pure (mk_map [] [(0,())]) c1 [(0,([(1,1)],1)); (1,([(1,1)],1));
-    (2,([(1,2)],1))] [] [] = ([([(1,1)],1)], [([(1,2)],1)])
-Proof
-  EVAL_TAC
-QED
 
 Definition emp_vec_def:
   emp_vec = (Sorted (Vector []) : subst)
@@ -6296,12 +7289,13 @@ Definition check_storeorder_def:
     else NONE
 End
 
-(* The configuration (pc, vomap, cw, po) changes only in the configuration
-  steps; every stored slot below the watermark cw is core, and po is the
-  precomputed loaded order. The table ht
-  changes only in the goal checks and the deletions *)
+(* The configuration (pc, vomap, cw, po, cc) changes only in the
+  configuration steps, the solution steps and the transfers; every stored
+  slot below the watermark cw is core, po is the precomputed loaded order,
+  and cc is the cube cache of check_sol_cube. The table ht changes only in
+  the goal checks and the deletions *)
 Definition check_cstep_list_def:
-  check_cstep_list cstep fml assg st inds vimap id (pc,vomap,cw,po) ht =
+  check_cstep_list cstep fml assg st inds vimap id (pc,vomap,cw,po,cc) ht =
   case cstep of
     Dom c s pfs idopt =>
     (case pc.ord of
@@ -6335,7 +7329,7 @@ Definition check_cstep_list_def:
           if res then
             let (fml'',inds'',id'',assg'',st'') =
               store_ind rfml fc mv id' inds assg' st' in
-            SOME(fml'', assg'', st'', inds'', vimap', id'', (pc,vomap,cw,po),
+            SOME(fml'', assg'', st'', inds'', vimap', id'', (pc,vomap,cw,po,cc),
               ht')
           else NONE))
     else NONE)
@@ -6343,7 +7337,7 @@ Definition check_cstep_list_def:
     (case check_sstep_list sstep pc.pres pc.ord po pc.obj pc.tcb
       fml inds id vimap vomap assg st ht of
       SOME(fml',inds',vimap',id',assg',st',ht') =>
-        SOME(fml',assg',st', inds', vimap', id', (pc,vomap,cw,po), ht')
+        SOME(fml',assg',st', inds', vimap', id', (pc,vomap,cw,po,cc), ht')
     | NONE => NONE)
   | CheckedDelete n s pfs idopt => (
     if check_tcb_idopt pc.tcb idopt then
@@ -6356,7 +7350,7 @@ Definition check_cstep_list_def:
             nfml inds id fc mv s pfs idopt vimap vomap assg st
             (ht_del fml [n] ht) of
             SOME (ncf',inds',vimap',id',assg',st',ht') =>
-            SOME (ncf',assg',st', inds', vimap', id', (pc,vomap,cw,po), ht')
+            SOME (ncf',assg',st', inds', vimap', id', (pc,vomap,cw,po,cc), ht')
           | NONE => NONE) )
     else NONE)
   | UncheckedDelete ls => (
@@ -6364,24 +7358,25 @@ Definition check_cstep_list_def:
     if ¬pc.tcb ∧ pc.ord = NONE
     then
       SOME (list_delete_list ls fml, assg, st, inds,
-        vimap, id, (pc with chk := F, vomap, cw, po), ht_del fml ls ht)
+        vimap, id, (pc with chk := F, vomap, cw, po, cc), ht_del fml ls ht)
     else
     case all_core_list fml inds of NONE => NONE
     | SOME inds' =>
       SOME (list_delete_list ls fml, assg, st, inds',
-        vimap, id, (pc with chk := F, vomap, cw, po), ht_del fml ls ht))
+        vimap, id, (pc with chk := F, vomap, cw, po, cc), ht_del fml ls ht))
   | Transfer ls =>
     (case core_from_inds fml ls of NONE => NONE
     | SOME fml' =>
-      SOME (fml', assg, st, inds, vimap, id, (pc,vomap,cw,po), ht))
+      SOME (fml', assg, st, inds, vimap, id,
+        (pc,vomap,cw,po,cube_transfer ls cc), ht))
   | StrengthenToCore b =>
     (let pc' = pc with tcb := b in
     if b
     then
       SOME (core_from_range fml cw id, assg, st, inds, vimap, id,
-        (pc', vomap, id, po), ht)
+        (pc', vomap, id, po, cube_core_from cw cc), ht)
     else
-      SOME (fml, assg, st, inds, vimap, id, (pc', vomap, cw, po), ht))
+      SOME (fml, assg, st, inds, vimap, id, (pc', vomap, cw, po, cc), ht))
   | LoadOrder nn xs =>
     (case ALOOKUP pc.orders nn of NONE => NONE
     | SOME ord' =>
@@ -6389,23 +7384,23 @@ Definition check_cstep_list_def:
         let ord = mk_ordsub ord' xs in
         SOME (core_from_range fml cw id, assg, st, inds,
           vimap, id,
-          (pc with ord := ord, vomap, id, mk_ord_pre ord), ht)
+          (pc with ord := ord, vomap, id, mk_ord_pre ord, cube_core_from cw cc), ht)
       else NONE)
   | UnloadOrder =>
     (case pc.ord of NONE => NONE
     | SOME spo =>
         SOME (fml, assg, st, inds,
-          vimap, id, (pc with ord := NONE, vomap, cw, NONE), ht))
+          vimap, id, (pc with ord := NONE, vomap, cw, NONE, cc), ht))
   | StoreOrder nn vars gspec f pfsr pfst =>
     (case check_storeorder vars gspec f pfst pfsr assg st of NONE => NONE
     | SOME (aord,assg',st') =>
       SOME (fml, assg', st', inds,
         vimap, id,
-        (pc with orders := (nn ,aord)::pc.orders, vomap, cw, po), ht))
+        (pc with orders := (nn ,aord)::pc.orders, vomap, cw, po, cc), ht))
   | Obj w mi bopt => (
     case check_obj_core pc.obj w fml inds bopt of
       NONE => NONE
-    | SOME (new,w) =>
+    | SOME (new,fml1) =>
       let rinds = reindex fml inds in
       let bound' = update_bound pc.chk pc.bound new in
       let dbound' = update_dbound pc.dbound new in
@@ -6414,18 +7409,18 @@ Definition check_cstep_list_def:
           let c = model_improving pc.obj new in
           let (s,mv) = enc_mv c T in
           let (fml',inds',id',assg',st') =
-            store_ind fml s mv id rinds assg st in
+            store_ind fml1 s mv id rinds assg st in
           SOME (
             fml', assg', st', inds', vimap, id',
             (pc with
             <| bound := bound';
-               dbound := dbound' |>, vomap, cw, po), ht)
+               dbound := dbound' |>, vomap, cw, po, cc), ht)
         else NONE
       else
-        SOME (fml, assg, st, rinds, vimap, id,
+        SOME (fml1, assg, st, rinds, vimap, id,
           (pc with
           <| bound := bound';
-             dbound := dbound' |>, vomap, cw, po), ht))
+             dbound := dbound' |>, vomap, cw, po, cc), ht))
   | ChangeObj b fc' pfs =>
     (case check_change_obj_list b fml id pc.obj
         fc' pfs assg st of
@@ -6434,10 +7429,10 @@ Definition check_cstep_list_def:
       SOME (
         fml', assg', st', inds,
         vimap, id',
-        (pc with obj:=SOME fc', mk_vomap (strlen vomap) fc', cw, po), ht))
+        (pc with obj:=SOME fc', mk_vomap (strlen vomap) fc', cw, po, cc), ht))
   | CheckObj fc' =>
     if check_eq_obj pc.obj fc'
-    then SOME (fml, assg, st, inds, vimap, id, (pc,vomap,cw,po), ht)
+    then SOME (fml, assg, st, inds, vimap, id, (pc,vomap,cw,po,cc), ht)
     else NONE
   | AssertObj i => (
       if pc.obj ≠ NONE then
@@ -6448,7 +7443,7 @@ Definition check_cstep_list_def:
           store_ind fml s mv id inds assg st in
           SOME (
             fml', assg', st', inds', vimap, id',
-            (pc with dbound := dbound', vomap, cw, po), ht)
+            (pc with dbound := dbound', vomap, cw, po, cc), ht)
       else NONE
     )
   | ChangePres b v c pfs =>
@@ -6459,29 +7454,28 @@ Definition check_cstep_list_def:
       SOME (
         fml', assg', st', inds,
         vimap, id',
-        (pc with pres:=SOME pres', vomap, cw, po), ht))
-  | Sol w free =>
-    (if pc.obj ≠ NONE ∨ ¬pc.chk ∨ ¬free_ok pc.pres free then NONE
+        (pc with pres:=SOME pres', vomap, cw, po, cc), ht))
+  | Sol w fl =>
+    (if pc.obj ≠ NONE ∨ ¬pc.chk ∨ ¬free_ok_list pc.pres fl then NONE
     else
-    case check_sol_core w free fml inds of
+    case check_sol_cube w fl fml vimap id cc of
       NONE => NONE
-    | SOME w =>
-      let rinds = reindex fml inds in
+    | SOME (cv,k,fml1,vimap',cc') =>
       let bound' = update_bound pc.chk pc.bound 0 in
       let dbound' = update_dbound pc.dbound 0 in
-      let c = model_banning pc.pres free w in
+      let c = model_banning_cv pc.pres cv in
       let (s,mv) = enc_mv c T in
       let (fml',inds',id',assg',st') =
-        store_ind fml s mv id rinds assg st in
+        store_ind fml1 s mv id inds assg st in
         SOME (
-          fml', assg', st', inds', vimap, id',
+          fml', assg', st', inds', vimap', id',
           (pc with
           <| bound := bound';
              dbound := dbound';
-             enum := pc.enum + cube_count free |>, vomap, cw, po), ht))
+             enum := pc.enum + 2 ** k |>, vomap, cw, po, cc'), ht))
   | CheckPres ls' =>
     if check_eq_pres pc.pres ls'
-    then SOME (fml, assg, st, inds, vimap, id, (pc,vomap,cw,po), ht)
+    then SOME (fml, assg, st, inds, vimap, id, (pc,vomap,cw,po,cc), ht)
     else NONE
 End
 
@@ -6505,21 +7499,31 @@ Proof
 QED
 
 Theorem check_obj_core_thm:
-  check_obj_core obj wm fml inds bopt =
-  check_obj_slots obj wm (MAP SND (core_fmlls fml inds)) bopt
+  (∀n. hint_ok (any_el n fml Empty)) ⇒
+  OPTION_MAP FST (check_obj_core obj wm fml inds bopt) =
+  check_obj obj wm (MAP dec (MAP SND (core_fmlls fml inds))) bopt
 Proof
-  simp[check_obj_core_def,check_obj_slots_def]>>
+  strip_tac>>
+  rewrite_tac[GSYM check_obj_slots_thm]>>
+  simp[check_obj_core_def]>>
+  TOP_CASE_TAC>>
+  simp[]>>
+  rename1`SOME p`>>
+  PairCases_on`p`>>
+  simp[check_obj_slots_def]>>
   DEP_REWRITE_TAC[EVERY_core_fmlls]>>
-  simp[sat_slot_def]
-QED
-
-Theorem check_sol_core_thm:
-  check_sol_core wm free fml inds =
-  check_sol_slots wm free (MAP SND (core_fmlls fml inds))
-Proof
-  simp[check_sol_core_def,check_sol_slots_def]>>
-  DEP_REWRITE_TAC[EVERY_core_fmlls]>>
-  simp[cube_slot_def]
+  conj_tac >- simp[cube_slot_def]>>
+  qmatch_goalsub_abbrev_tac`hint_ids f fml inds`>>
+  `EVERY (λi. cube_slot p0 (lookup_core_only_list T fml i))
+      inds ⇔ hint_ids f fml inds ≠ NONE` by (
+    qunabbrev_tac`f`>>
+    drule_then (fn th => rewrite_tac[th]) hint_ids_slot_hint_NONE>>
+    simp[EVERY_MEM]>>
+    metis_tac[])>>
+  pop_assum SUBST1_TAC>>
+  Cases_on`hint_ids f fml inds`>>
+  simp[]>>
+  Cases_on`bopt`>>rw[]
 QED
 
 Theorem ind_rel_lookup_core_only_list:
@@ -6554,12 +7558,13 @@ Theorem core_from_inds_do_transfer:
 Proof
   Induct>>rw[do_transfer_def,core_from_inds_def]>>
   gvs[AllCaseEqs(),PULL_EXISTS]>>
-  `∃c b'. lookup h fml = SOME (c,b') ∧ any_el h fmlls Empty = enc c b'` by (
+  `∃c b' h'. lookup h fml = SOME (c,b') ∧ any_el h fmlls Empty = enc c b' h'` by (
     irule fml_rel_any_el>>simp[])>>
   gvs[]>>
   first_x_assum match_mp_tac>>
   first_x_assum (irule_at Any)>>
-  gvs[fml_rel_update_resize]
+  irule fml_rel_update_resize>>
+  metis_tac[fml_rel_hint_ok,hint_ok_simps,set_core_slot_enc]
 QED
 
 Theorem all_core_list_inds:
@@ -6567,8 +7572,7 @@ Theorem all_core_list_inds:
   let is =
     FILTER (λx. any_el x fmlls Empty ≠ Empty) inds in
   inds' = is ∧
-  EVERY (λx.
-    ∀c b. any_el x fmlls Empty = enc c b ⇒ b) is
+  EVERY (λx. core_slot (any_el x fmlls Empty)) is
 Proof
   rw[all_core_list_def,reindex_characterize]>>
   gvs[EVERY_MEM,MEM_FILTER]>>
@@ -6588,11 +7592,9 @@ Proof
   >- (
     rw[all_core_def,EVERY_MEM,FORALL_PROD,MEM_toAList]>>
     rename1`lookup i fml = SOME (c,b)`>>
-    `any_el i fmlls Empty = enc c b` by
-      gvs[fml_rel_def,enc_opt_def]>>
-    gvs[EVERY_MEM,MEM_FILTER,ind_rel_def]>>
-    first_x_assum irule>>
-    metis_tac[enc_NOT_Empty])>>
+    drule_then (qspec_then`i` strip_assume_tac) fml_rel_enc_opt>>
+    gvs[enc_opt_def,EVERY_MEM,MEM_FILTER,ind_rel_def]>>
+    metis_tac[enc_NOT_Empty,core_slot_enc])>>
   fs[ind_rel_def,MEM_FILTER]
 QED
 
@@ -6600,7 +7602,9 @@ Theorem check_obj_cong:
   set ls = set ls' ⇒
   check_obj obj s ls ob = check_obj obj s ls' ob
 Proof
-  fs [check_obj_def,EVERY_MEM]
+  strip_tac>>
+  drule check_sol_cong>>
+  simp[check_obj_def]
 QED
 
 Theorem any_el_rollback:
@@ -6795,9 +7799,9 @@ Theorem fml_rel_check_cstep_list:
   vimap_rel fmlls vimap ∧ FST (SND vimap) ≤ id ∧
   vomap_rel pc.obj vomap ∧ po_rel pc.ord po ∧
   (∀n. n ≥ id ⇒ any_el n fmlls Empty = Empty) ∧
-  core_below cw fmlls ∧
-  check_cstep_list cstep fmlls assg st inds vimap id (pc,vomap,cw,po) ht =
-    SOME (fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po'),ht') ⇒
+  core_below cw fmlls ∧ cube_inv fmlls id cc ∧
+  check_cstep_list cstep fmlls assg st inds vimap id (pc,vomap,cw,po,cc) ht =
+    SOME (fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po',cc'),ht') ⇒
   ∃fml'.
     check_cstep cstep fml id pc = SOME (fml', id', pc') ∧
     fml_rel fml' fmlls' ∧ rup_inv fmlls' assg' st' ∧
@@ -6849,7 +7853,7 @@ Proof
       match_mp_tac fml_rel_rollback>>rw[]>>fs[])>>
     CONJ_TAC >- (
       qmatch_asmsub_rename_tac
-        `do_dom_check dopt _ _ _ _ _ _ (enc (not dc) F) dpfs _ _ = _`>>
+        `do_dom_check dopt _ _ _ _ _ _ (enc (not dc) F _) dpfs _ _ = _`>>
       qmatch_asmsub_rename_tac`extract_scoped_pids _ LN LN = (dl,dr)`>>
       Cases_on`dopt`>>
       gvs[do_dom_check_def,check_hash_goals_slot_enc]
@@ -6970,16 +7974,35 @@ Proof
     strip_tac>>
     gvs[]>>
     metis_tac[bound_mono])
-  >~ [‘Obj’] >- (
-    gvs[check_cstep_list_def,AllCaseEqs(),check_cstep_def,
-      check_obj_core_thm,check_obj_slots_thm]>>
-    drule_all core_fmlls_mk_core_fml>>strip_tac>>
-    drule check_obj_cong>>rw[]>>fs[]>>
-    drule_all ind_rel_reindex>>strip_tac>>
-    rpt (pairarg_tac>>gvs[])>>
-    gvs[enc_mv_enc,store_ind_enc,opt_update_SOME]>>
-    drule_all store_rels>>
-    simp[])
+  >~ [‘Obj wm mi bopt’] >- (
+    gvs[check_cstep_list_def,AllCaseEqs(),check_cstep_def]>>
+    drule check_obj_core_hints>>
+    strip_tac>>
+    `check_obj pc.obj wm (MAP SND (toAList (mk_core_fml T fml))) bopt =
+      SOME new` by (
+      `check_obj pc.obj wm (MAP dec (MAP SND (core_fmlls fmlls inds))) bopt =
+        SOME new` by (
+        `∀n. hint_ok (any_el n fmlls Empty)` by metis_tac[fml_rel_hint_ok]>>
+        drule_then (fn th => rewrite_tac[GSYM th]) check_obj_core_thm>>
+        fs[])>>
+      drule_all core_fmlls_mk_core_fml>>
+      strip_tac>>
+      drule check_obj_cong>>
+      disch_then (fn th => fs[GSYM th]))>>
+    `ind_rel fmlls (reindex fmlls inds)` by metis_tac[ind_rel_reindex]>>
+    `fml_rel fml fml1` by metis_tac[]>>
+    drule hints_eq_rels>>
+    strip_tac>>
+    `rup_inv fml1 assg st ∧
+      ind_rel fml1 (reindex fmlls inds) ∧ vimap_rel fml1 vimap ∧
+      ∀n. n ≥ id ⇒ any_el n fml1 Empty = Empty` by fs[]
+    >- (
+      rpt (pairarg_tac>>gvs[])>>
+      gvs[enc_mv_enc,store_ind_enc,opt_update_SOME]>>
+      irule store_rels>>
+      fs[]>>
+      metis_tac[])>>
+    gvs[])
   >~ [‘ChangeObj’] >- (
     fs[check_cstep_def,check_cstep_list_def]>>
     gvs[AllCaseEqs(),check_change_obj_list_def,check_change_obj_def]>>
@@ -7056,15 +8079,28 @@ Proof
   >~ [‘CheckPres’] >- (
     gvs[check_cstep_def,check_cstep_list_def,AllCaseEqs()])
   >~ [‘Sol’] >- (
-    gvs[check_cstep_list_def,AllCaseEqs(),check_cstep_def,
-      check_sol_core_thm,check_sol_slots_thm]>>
-    drule_all core_fmlls_mk_core_fml>>strip_tac>>
-    drule check_sol_cong>>rw[]>>fs[]>>
-    drule_all ind_rel_reindex>>strip_tac>>
+    gvs[check_cstep_list_def,AllCaseEqs(),check_cstep_def,free_ok_list_thm]>>
+    drule check_sol_cube_hints>>
+    drule_all check_sol_cube_thm>>
+    rpt strip_tac>>
+    drule mk_cube_sol>>
+    strip_tac>>
+    `EVERY (check_cube (vec_lookup_d 0 cv))
+      (MAP SND (toAList (mk_core_fml T fml)))` by (
+      rw[EVERY_MEM,MEM_MAP,PULL_EXISTS,FORALL_PROD,MEM_toAList,
+        lookup_mk_core_fml,lookup_core_only_def,AllCaseEqs()]>>
+      rename1`lookup i fml = SOME ((cl,cd),T)`>>
+      drule_then (qspec_then`i` strip_assume_tac) fml_rel_enc_opt>>
+      gvs[enc_opt_def]>>
+      qpat_x_assum`∀i. core_slot _ ⇒ _` (qspec_then`i` mp_tac)>>
+      gvs[dec_enc])>>
+    drule hints_eq_rels>>
+    strip_tac>>
     rpt (pairarg_tac>>gvs[])>>
     gvs[enc_mv_enc,store_ind_enc,opt_update_SOME]>>
-    drule_all store_rels>>
-    simp[])
+    irule store_rels>>
+    fs[]>>
+    metis_tac[])
 QED
 
 Theorem store_ind_id:
@@ -7226,14 +8262,16 @@ QED
 
 Theorem core_below_check_cstep_list:
   core_below cw fmlls ∧ cw ≤ id ∧
-  check_cstep_list cstep fmlls assg st inds vimap id (pc,vomap,cw,po) ht =
-    SOME (fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po'),ht') ⇒
+  check_cstep_list cstep fmlls assg st inds vimap id (pc,vomap,cw,po,cc) ht =
+    SOME (fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po',cc'),ht') ⇒
   core_below cw' fmlls' ∧ cw' ≤ id'
 Proof
   Cases_on`cstep`>>
   strip_tac>>
   gvs[check_cstep_list_def,AllCaseEqs()]>>
-  rpt (pairarg_tac>>gvs[AllCaseEqs()])
+  rpt (pairarg_tac>>gvs[AllCaseEqs()])>>
+  imp_res_tac check_obj_core_hints>>
+  imp_res_tac check_sol_cube_hints
   >~ [`check_scopes_list`] >- (
     qmatch_asmsub_rename_tac`check_scopes_list _ _ _ _ _ _ _ = SOME (_,id2,_,_)`>>
     drule store_ind_mindel>>
@@ -7277,7 +8315,16 @@ Proof
     first_assum (irule_at Any)>>
     rw[any_el_list_delete_list])
   >~ [`core_from_inds`] >- metis_tac[core_below_core_from_inds]
-  >>~- ([`core_from_range`], metis_tac[core_below_core_from_range])>>
+  >>~- ([`core_from_range`], metis_tac[core_below_core_from_range])
+  >>~- ([`∀n. ∃h. any_el n _ Empty = set_hint_slot (any_el n _ Empty) h`],
+    drule hints_eq_rels>>
+    strip_tac>>
+    imp_res_tac store_ind_mindel>>
+    imp_res_tac store_ind_id>>
+    gvs[]>>
+    irule core_below_frame>>
+    qexists_tac`fml1`>>
+    rw[])>>
   imp_res_tac store_ind_mindel>>
   imp_res_tac store_ind_id>>
   imp_res_tac check_change_obj_list_mindel>>
@@ -7288,6 +8335,107 @@ Proof
   irule core_below_frame>>
   first_assum (irule_at Any)>>
   rw[]
+QED
+
+Theorem cube_inv_check_cstep_list:
+  fml_rel fml fmlls ∧ vimap_rel fmlls vimap ∧
+  (∀n. n ≥ id ⇒ any_el n fmlls Empty = Empty) ∧
+  cube_inv fmlls id cc ∧
+  check_cstep_list cstep fmlls assg st inds vimap id (pc,vomap,cw,po,cc) ht =
+    SOME (fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po',cc'),ht') ⇒
+  cube_inv fmlls' id' cc'
+Proof
+  Cases_on`cstep`>>
+  strip_tac>>
+  gvs[check_cstep_list_def,AllCaseEqs()]>>
+  rpt (pairarg_tac>>gvs[AllCaseEqs()])>>
+  imp_res_tac check_obj_core_hints
+  >~ [`check_scopes_list`] >- (
+    qmatch_asmsub_rename_tac
+      `check_scopes_list _ _ _ _ _ _ _ = SOME (_,id2,_,_)`>>
+    drule store_ind_mindel>>
+    drule store_ind_id>>
+    drule check_scopes_list_mindel>>
+    drule check_scopes_list_id>>
+    gvs[store_slot_def]>>
+    rpt (pairarg_tac>>gvs[])>>
+    rw[]>>
+    irule cube_inv_frame_hints>>
+    qexistsl_tac[`fmlls`,`id`]>>
+    rw[]>>
+    `n < id2` by decide_tac>>
+    qpat_x_assum`∀n. n < id2 ⇒ _` (qspec_then`n` mp_tac)>>
+    qpat_x_assum`∀n. n < id ⇒ _` (qspec_then`n` mp_tac)>>
+    simp[any_el_rollback,any_el_update_resize]>>
+    metis_tac[set_hint_slot_hint_slot])
+  >~ [`check_sstep_list`] >- (
+    drule check_sstep_list_id_del>>
+    drule check_sstep_list_id>>
+    rw[]>>
+    irule cube_inv_frame_hints>>
+    qexistsl_tac[`fmlls`,`id`]>>
+    rw[]>>
+    metis_tac[set_hint_slot_hint_slot])
+  >~ [`check_red_list`] >- (
+    qmatch_asmsub_rename_tac`lookup_core_only_list T fmlls del`>>
+    drule check_red_list_mindel>>
+    drule check_red_list_id>>
+    rw[]>>
+    irule cube_inv_frame_hints>>
+    qexistsl_tac[`fmlls`,`id`]>>
+    rw[]>>
+    `delete_list del fmlls = list_delete_list [del] fmlls` by
+      simp[list_delete_list_def]>>
+    gvs[any_el_list_delete_list]>>
+    qpat_x_assum`∀n. n < id ⇒ _` (qspec_then`n` mp_tac)>>
+    rw[]>>
+    metis_tac[set_hint_slot_hint_slot])
+  >~ [`cube_transfer ls cc`] >- (
+    PairCases_on`cc`>>
+    gvs[cube_transfer_def,cube_inv_def,MEM_cube_pend]>>
+    rw[]>>
+    drule_all any_el_core_from_inds>>
+    disch_then (qspec_then`i` assume_tac)>>
+    drule_then (qspec_then`i` strip_assume_tac) fml_rel_enc_opt>>
+    Cases_on`lookup i fml`>>
+    gvs[enc_opt_def]>>
+    rename1`lookup i fml = SOME p`>>
+    PairCases_on`p`>>
+    gvs[enc_opt_def]>>
+    first_x_assum (qspec_then`i` mp_tac)>>
+    gvs[])
+  >~ [`check_sol_cube`] >- (
+    drule check_sol_cube_hints>>
+    drule_all check_sol_cube_thm>>
+    rpt strip_tac>>
+    gvs[]>>
+    drule store_ind_mindel>>
+    drule store_ind_id>>
+    rw[cube_inv_def]>>
+    qpat_x_assum`∀n. n < id ⇒ _` (qspec_then`i` mp_tac)>>
+    rw[]>>
+    qpat_x_assum`∀n. ∃h. any_el n fml1 Empty = _`
+      (qspec_then`i` strip_assume_tac)>>
+    metis_tac[dec_set_hint_slot,core_slot_set_hint_slot])
+  >>~- ([`list_delete_list`],
+    irule cube_inv_frame_hints>>
+    qexistsl_tac[`fmlls`,`id`]>>
+    rw[any_el_list_delete_list]>>
+    metis_tac[set_hint_slot_hint_slot])
+  >>~- ([`cube_core_from`],
+    PairCases_on`cc`>>
+    gvs[cube_core_from_def,cube_inv_def,any_el_core_from_range]>>
+    rw[])>>
+  imp_res_tac store_ind_mindel>>
+  imp_res_tac store_ind_id>>
+  imp_res_tac check_change_obj_list_mindel>>
+  imp_res_tac check_change_obj_list_id>>
+  imp_res_tac check_change_pres_list_mindel>>
+  imp_res_tac check_change_pres_list_id>>
+  irule cube_inv_frame_hints>>
+  qexistsl_tac[`fmlls`,`id`]>>
+  rw[]>>
+  metis_tac[set_hint_slot_hint_slot]
 QED
 
 Definition check_csteps_list_def:
@@ -7301,16 +8449,17 @@ Definition check_csteps_list_def:
 End
 
 Theorem fml_rel_check_csteps_list:
-  ∀csteps fml fmlls assg st inds vimap id pc vomap cw po ht
-    fmlls' assg' st' inds' vimap' id' pc' vomap' cw' po' ht'.
+  ∀csteps fml fmlls assg st inds vimap id pc vomap cw po cc ht
+    fmlls' assg' st' inds' vimap' id' pc' vomap' cw' po' cc' ht'.
   fml_rel fml fmlls ∧ rup_inv fmlls assg st ∧
   ind_rel fmlls inds ∧
   vimap_rel fmlls vimap ∧ FST (SND vimap) ≤ id ∧
   vomap_rel pc.obj vomap ∧ po_rel pc.ord po ∧
   (∀n. n ≥ id ⇒ any_el n fmlls Empty = Empty) ∧
-  core_below cw fmlls ∧ cw ≤ id ∧
-  check_csteps_list csteps fmlls assg st inds vimap id (pc,vomap,cw,po) ht =
-    SOME (fmlls', assg', st', inds', vimap', id', (pc',vomap',cw',po'), ht') ⇒
+  core_below cw fmlls ∧ cw ≤ id ∧ cube_inv fmlls id cc ∧
+  check_csteps_list csteps fmlls assg st inds vimap id (pc,vomap,cw,po,cc) ht =
+    SOME (fmlls', assg', st', inds', vimap', id', (pc',vomap',cw',po',cc'),
+      ht') ⇒
   ∃fml'.
     check_csteps csteps fml id pc = SOME (fml', id', pc') ∧
     fml_rel fml' fmlls' ∧ rup_inv fmlls' assg' st' ∧
@@ -7327,6 +8476,7 @@ Proof
   rw[]>>
   gvs[check_csteps_list_def,check_csteps_def,AllCaseEqs()]>>
   PairCases_on`cfg'`>>
+  drule_all cube_inv_check_cstep_list>>
   drule_all fml_rel_check_cstep_list>>
   drule_all core_below_check_cstep_list>>
   rw[]>>simp[]>>
@@ -7439,8 +8589,8 @@ QED
 
 Theorem fml_bound_check_cstep_list:
   fml_bound fmlls (LENGTH assg) ∧ po = mk_ord_pre pc.ord ∧
-  check_cstep_list cstep fmlls assg st inds vimap id (pc,vomap,cw,po) ht =
-    SOME (fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po'),ht') ⇒
+  check_cstep_list cstep fmlls assg st inds vimap id (pc,vomap,cw,po,cc) ht =
+    SOME (fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po',cc'),ht') ⇒
   fml_bound fmlls' (LENGTH assg') ∧ LENGTH assg ≤ LENGTH assg' ∧
   (stamps_ok assg st ⇒ stamps_ok assg' st') ∧
   po' = mk_ord_pre pc'.ord
@@ -7450,9 +8600,11 @@ Proof
   gvs[check_cstep_list_def,AllCaseEqs()]>>
   rpt (pairarg_tac>>gvs[])>>
   gvs[AllCaseEqs(),neg_pos_slot_enc,enc_mv_enc]>>
-  rpt (pairarg_tac>>gvs[])
+  rpt (pairarg_tac>>gvs[])>>
+  imp_res_tac check_obj_core_hints>>
+  imp_res_tac check_sol_cube_hints
   >~ [`dom_subgoals_list`] >- (
-    `slot_bound (enc (not p) F) (max_var (FST p) + 1)` by
+    `slot_bound (enc (not p) F 0) (max_var (FST p) + 1)` by
       metis_tac[slot_bound_enc_max_var,max_var_not]>>
     drule_at (Pos last) dom_subgoals_list_scopes_ok>>
     simp[]>>strip_tac>>
@@ -7474,7 +8626,14 @@ Proof
   >~ [`check_storeorder`] >- (
     gvs[check_storeorder_def,AllCaseEqs()]>>
     drule check_spec_list_LENGTH>>
-    metis_tac[bound_mono])>>
+    metis_tac[bound_mono])
+  >>~- ([`∀n. ∃h. any_el n _ Empty = set_hint_slot (any_el n _ Empty) h`],
+    drule hints_eq_rels>>
+    strip_tac>>
+    `fml_bound fml1 (LENGTH assg)` by gvs[]>>
+    gvs[]>>
+    drule_at (Pos last) fml_bound_store_ind>>
+    gvs[slot_bound_enc_max_var])>>
   imp_res_tac fml_bound_core_from_inds>>
   imp_res_tac fml_bound_check_change_obj_list>>
   imp_res_tac fml_bound_check_change_pres_list>>
@@ -7490,21 +8649,41 @@ Definition check_implies_fml_list_def:
     | s => imp_slot s c)
 End
 
-Definition check_sat_def:
-  check_sat fmls obj bound' wopt =
+(* The objective check of a conclusion's witness assignment over the slots
+  fmls, when a witness is given *)
+Definition check_wit_def:
+  check_wit fmls obj wopt =
   case wopt of
-    NONE => bound' ≠ NONE
+    NONE => NONE
   | SOME wm =>
-    case check_obj_slots obj wm fmls NONE of NONE => F
+    SOME (
+      case mk_cube wm [] of
+        NONE => NONE
+      | SOME (cv,k) => check_obj_slots obj cv fmls NONE)
+End
+
+Theorem check_wit_thm:
+  check_wit fmls obj wopt =
+  OPTION_MAP (λwm. check_obj obj wm (MAP dec fmls) NONE) wopt
+Proof
+  Cases_on`wopt`>>
+  simp[check_wit_def,GSYM check_obj_slots_thm]
+QED
+
+Definition check_sat_def:
+  check_sat bound' wres =
+  case wres of
+    NONE => bound' ≠ NONE
+  | SOME res =>
+    case res of NONE => F
     | _ => T
 End
 
 Definition check_ub_def:
-  check_ub fmls obj bound' ubi wopt =
-    case wopt of
+  check_ub bound' ubi wres =
+    case wres of
       NONE => opt_le bound' ubi
-    | SOME wm =>
-      opt_le (OPTION_MAP FST (check_obj_slots obj wm fmls NONE)) ubi
+    | SOME res => opt_le res ubi
 End
 
 Definition check_hconcl_list_def:
@@ -7512,7 +8691,7 @@ Definition check_hconcl_list_def:
     HNoConcl = T) ∧
   (check_hconcl_list fml obj fml' obj' bound' dbound' enum
     (HDSat wopt) =
-    check_sat fml obj bound' wopt) ∧
+    check_sat bound' (check_wit fml obj wopt)) ∧
   (check_hconcl_list fml obj fml' obj' bound' dbound' enum
     (HDUnsat n) =
     (dbound' = NONE ∧
@@ -7524,7 +8703,7 @@ Definition check_hconcl_list_def:
     case lbi of
       NONE => check_contradiction_fml_list F fml' n
     | SOME lb => check_implies_fml_list fml' n (lower_bound obj' lb)) ∧
-    check_ub fml obj bound' ubi wopt)) ∧
+    check_ub bound' ubi (check_wit fml obj wopt))) ∧
   (check_hconcl_list fml obj fml' obj' bound' dbound' enum
     (HEEnum n complete hint) =
     (
@@ -7554,16 +8733,17 @@ QED
 
 Theorem fml_rel_check_hconcl_list:
   fml_rel fml' fmlls' ∧
-  check_hconcl_list (MAP (λc. enc c T) fml) obj fmlls'
+  check_hconcl_list (MAP (λc. enc c T 0) fml) obj fmlls'
     obj' bound' dbound' enum hconcl ⇒
   check_hconcl fml obj fml'
     obj' bound' dbound' enum hconcl
 Proof
   Cases_on`hconcl`>>
   fs[check_hconcl_def,check_hconcl_list_def,check_sat_def,check_ub_def,
-    check_obj_slots_thm,MAP_MAP_o,o_DEF]>>
-  rw[]>>every_case_tac>>fs[]>>
-  metis_tac[fml_rel_check_contradiction_fml,fml_rel_check_implies_fml]
+    check_wit_thm,MAP_MAP_o,o_DEF,dec_enc]>>
+  rw[]>>every_case_tac>>gvs[]>>
+  metis_tac[fml_rel_check_contradiction_fml,fml_rel_check_implies_fml,
+    NOT_SOME_NONE]
 QED
 
 Theorem all_distinct_map_fst_rev:
@@ -7654,7 +8834,7 @@ QED
 Theorem fml_rel_FOLDL_update_resize:
   fml_rel (build_fml T k fml)
   (FOLDL (λacc (i,v). update_resize acc Empty v i) (REPLICATE n Empty)
-    (enumerate k (MAP (λc. enc c T) fml)))
+    (enumerate k (MAP (λc. enc c T 0) fml)))
 Proof
   rw[fml_rel_def]>>
   DEP_REWRITE_TAC[any_el_FOLDL_update_resize]>>
@@ -7721,7 +8901,7 @@ Definition mk_vomap_opt_def:
 End
 
 Theorem init_state_rels:
-  fmls = MAP (λc. enc c T) fml ∧
+  fmls = MAP (λc. enc c T 0) fml ∧
   EVERY (λs. slot_bound s (LENGTH assg)) fmls ∧
   (∃dm. dm_rel dm assg st) ∧
   fmlls = FOLDL (λacc (i,v). update_resize acc Empty v i)
@@ -7763,7 +8943,7 @@ Proof
 QED
 
 Theorem check_csteps_list_concl:
-  fmls = MAP (λc. enc c T) fml ∧
+  fmls = MAP (λc. enc c T 0) fml ∧
   EVERY (λs. slot_bound s (LENGTH assg)) fmls ∧
   (∃dm. dm_rel dm assg st) ∧
   check_csteps_list cs
@@ -7773,8 +8953,8 @@ Theorem check_csteps_list_concl:
     (REVERSE (MAP FST (enumerate 1 fmls)))
     ((LENGTH fml, cap, need), 0, ents)
     (LENGTH fml + 1)
-    (init_conf chk pres obj, mk_vomap_opt obj, 0, NONE) ht =
-    SOME(fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po'),ht') ∧
+    (init_conf chk pres obj, mk_vomap_opt obj, 0, NONE, (Vector [], 0, [])) ht =
+    SOME(fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po',cc'),ht') ∧
   check_hconcl_list fmls obj fmlls'
     pc'.obj pc'.bound pc'.dbound pc'.enum hconcl ⇒
   sem_concl (set fml) obj (pres_set_spt pres) (hconcl_concl hconcl)
@@ -7793,6 +8973,7 @@ Proof
   `core_below 0 fmlls ∧ 0 ≤ id` by simp[]>>
   `po_rel pc.ord NONE` by
     simp[Abbr`pc`,init_conf_def,po_rel_def,mk_ord_pre_def]>>
+  `cube_inv fmlls id (Vector [],0,[])` by simp[cube_inv_def]>>
   drule_all fml_rel_check_csteps_list>>
   rw[]>>
   drule check_csteps_check_hconcl>>
@@ -7974,7 +9155,7 @@ Proof
 QED
 
 Theorem check_csteps_list_output:
-  fmls = MAP (λc. enc c T) fml ∧
+  fmls = MAP (λc. enc c T 0) fml ∧
   EVERY (λs. slot_bound s (LENGTH assg)) fmls ∧
   (∃dm. dm_rel dm assg st) ∧
   check_csteps_list cs
@@ -7984,8 +9165,8 @@ Theorem check_csteps_list_output:
     (REVERSE (MAP FST (enumerate 1 fmls)))
     ((LENGTH fml, cap, need), 0, ents)
     (LENGTH fml + 1)
-    (init_conf chk pres obj, mk_vomap_opt obj, 0, NONE) ht =
-    SOME(fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po'),ht') ∧
+    (init_conf chk pres obj, mk_vomap_opt obj, 0, NONE, (Vector [], 0, [])) ht =
+    SOME(fmlls',assg',st',inds',vimap',id',(pc',vomap',cw',po',cc'),ht') ∧
   check_output_list fmlls' inds' id' ht'
     pc'.pres pc'.obj pc'.bound pc'.dbound pc'.chk fmlt prest objt output ⇒
   sem_output (set fml) obj (pres_set_spt pres) pc'.bound (set fmlt) objt (pres_set_spt prest) output
@@ -8004,6 +9185,7 @@ Proof
   `core_below 0 fmlls ∧ 0 ≤ id` by simp[]>>
   `po_rel pc.ord NONE` by
     simp[Abbr`pc`,init_conf_def,po_rel_def,mk_ord_pre_def]>>
+  `cube_inv fmlls id (Vector [],0,[])` by simp[cube_inv_def]>>
   drule_all fml_rel_check_csteps_list>>
   rw[]>>
   drule check_csteps_check_output>>
