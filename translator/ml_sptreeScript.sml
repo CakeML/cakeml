@@ -8,17 +8,22 @@ Ancestors
 
 Definition lookup_smallnum_def:
   lookup_smallnum (k:num) (t:'a spt) =
-    case t of
-    | LN => NONE
-    | LS a => if k = 0 then SOME a else NONE
-    | BN t1 t2 =>
-       if k = 0 then NONE else
-         lookup_smallnum (smallnum_div (smallnum_sub k 1) 2)
-           (if smallnum_mod k 2 = 0 then t1 else t2)
-    | BS t1 a t2 =>
-       if k = 0 then SOME a else
-         lookup_smallnum (smallnum_div (smallnum_sub k 1) 2)
-           (if smallnum_mod k 2 = 0 then t1 else t2)
+    if k = 0 then
+      case t of
+      | LN => NONE
+      | LS a => SOME a
+      | BN t1 t2 => NONE
+      | BS t1 a t2 => SOME a
+    else
+      case t of
+      | LN => NONE
+      | LS a => NONE
+      | BN t1 t2 =>
+          lookup_smallnum (smallnum_div (smallnum_sub k 1) 2)
+            (if smallnum_mod k 2 = 0 then t1 else t2)
+      | BS t1 a t2 =>
+          lookup_smallnum (smallnum_div (smallnum_sub k 1) 2)
+            (if smallnum_mod k 2 = 0 then t1 else t2)
 Termination
   WF_REL_TAC ‘measure FST’
   \\ fs [smallnum_div_def, smallnum_sub_def, DIV_LT_X]
