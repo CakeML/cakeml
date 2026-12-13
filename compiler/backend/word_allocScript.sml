@@ -1714,38 +1714,34 @@ Definition select_reg_alloc_def:
       reg_alloc (if alg <= 1n then Simple else IRC) spillcosts k heu_moves tree forced fs
 End
 
-(* For a move x <- y
-  if x is a register, then y should not be forced stack
-  else,
-    if y is a stack variable or forced stack,
-    then we mark x as forced stack as well
+(* This goes backwards through the program and accumulates:
+    ts: alloc variables that are moved to the stack,
+    rs: variables that are used in any other way,
+    fs: alloc variables to force to the stack.
+  Both branches of an If (etc.) add to the same ts and rs. Thus a variable that
+  is moved to the stack in one branch, e.g. for a call to the GC, and to a
+  register in the other is not forced to the stack.
+
+  For a move x <- y
+  if x is a stack variable, or only ever moved to the stack,
+  then y is moved to the stack (and x is forced stack, unless y is a register)
+  else y is used as a register
 *)
 Definition merge_stack_only_def:
-  merge_stack_only (x,y) (ts,fs) =
-  if lookup x ts = SOME ()
+  merge_stack_only (x,y) (ts,rs,fs) =
+  let only_stack = (lookup x ts = SOME () ∧ lookup x rs = NONE) in
+  if only_stack ∨ is_stack_var x
   then
     let ts = if is_alloc_var y then insert y () ts else ts in
-    let fs = if is_phy_var y then fs else insert x () fs in
-    (ts, fs)
+    let fs = if only_stack ∧ ¬is_phy_var y then insert x () fs else fs in
+    (ts, rs, fs)
   else
-    if is_stack_var x
-    then
-      let ts = if is_alloc_var y then insert y () ts else ts in
-      (ts, fs)
-    else
-      (delete y ts, fs)
+    (ts, insert y () rs, fs)
 End
 
-Definition merge_stack_sets_def:
-  merge_stack_sets (ts,fs) (tsL,fsL) (tsR,fsR) =
-  let keep1 = inter tsR (inter tsL ts) in
-  let keep2 = union (difference tsL ts) (difference tsR ts) in
-    (union keep1 keep2, union fsL fsR)
-End
-
-Definition remove_temp_stack_def:
-  remove_temp_stack ls (ts,fs) =
-    (FOLDR delete ts ls,fs)
+Definition add_stack_reads_def:
+  add_stack_reads ls (ts,rs,fs) =
+    (ts,numset_list_insert ls rs,fs)
 End
 
 (* Alloc variables that are already stack or
@@ -1756,12 +1752,10 @@ Definition get_stack_only_aux_def:
   (get_stack_only_aux bits tfs (Seq s1 s2) =
     get_stack_only_aux bits (get_stack_only_aux bits tfs s2) s1) ∧
   (get_stack_only_aux bits tfs (If cmp r1 ri e2 e3) =
-    let tfsL = get_stack_only_aux bits tfs e2 in
-    let tfsR = get_stack_only_aux bits tfs e3 in
-    let tfsM = merge_stack_sets tfs tfsL tfsR in
+    let tfs = get_stack_only_aux bits (get_stack_only_aux bits tfs e3) e2 in
       case ri of
-        Reg r2 => remove_temp_stack [r1;r2] tfsM
-      | _ => remove_temp_stack [r1] tfsM
+        Reg r2 => add_stack_reads [r1;r2] tfs
+      | _ => add_stack_reads [r1] tfs
   ) ∧
   (get_stack_only_aux bits tfs (MustTerminate s) =
     get_stack_only_aux bits tfs s) ∧
@@ -1769,23 +1763,20 @@ Definition get_stack_only_aux_def:
     (case ret of
       NONE => tfs
     | SOME (v,cutset,ret_handler,_,_) =>
-      let rettfs = get_stack_only_aux bits tfs ret_handler in
+      let tfs = get_stack_only_aux bits tfs ret_handler in
       case h of
-        NONE => rettfs
-      | SOME (v',handler,_,_) =>
-        let handlertfs =
-          get_stack_only_aux bits tfs handler in
-        merge_stack_sets tfs rettfs handlertfs)) ∧
+        NONE => tfs
+      | SOME (v',handler,_,_) => get_stack_only_aux bits tfs handler)) ∧
   (get_stack_only_aux bits tfs (Loop names body exit_names) =
     get_stack_only_aux bits tfs body) ∧
   (get_stack_only_aux bits tfs prog =
     case get_clash_tree bits prog [] of
-      Delta ws rs => remove_temp_stack (ws++rs) tfs
+      Delta ws rs => add_stack_reads rs tfs
     | _ => tfs)
 End
 
 Definition get_stack_only_def:
-  get_stack_only bits prog = SND (get_stack_only_aux bits (LN,LN) prog)
+  get_stack_only bits prog = SND (SND (get_stack_only_aux bits (LN,LN,LN) prog))
 End
 
 (*
