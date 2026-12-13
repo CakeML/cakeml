@@ -2310,8 +2310,8 @@ Proof
   >~ [`SmallLsl`] >- (
     rw []
     \\ gvs [evaluate_def, semanticPrimitivesTheory.do_arith_def,
-            TypeBase.case_eq_of ``:ast$shift``,
-            miscTheory.int_shift_def, do_app_def, do_int_app_def])
+            TypeBase.case_eq_of ``:ast$shift``, integerTheory.Num_neg,
+            int_bitwiseTheory.int_shift_def, do_app_def, do_int_app_def])
   \\ Cases_on `d` \\ simp []
   \\ gvs [semanticPrimitivesTheory.do_arith_def]
   \\ rpt (CASE_TAC \\ simp [])

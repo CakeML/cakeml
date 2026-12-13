@@ -3427,9 +3427,3 @@ Proof
   >> PairCases_on ‘target_binding’
   >> gvs []
 QED
-
-(* Shift integer i left by n bits; a negative n shifts right (arithmetic). *)
-Definition int_shift_def:
-  int_shift (i:int) (n:int) =
-    if 0 ≤ n then i * 2 ** Num n else i / 2 ** Num (-n)
-End

@@ -783,7 +783,7 @@ Proof
              integer_wordTheory.word_0_w2i]
     \\ Cases_on `m < dimindex (:'a) - 2`
     \\ simp [adjust_var_NEQ_1, lookup_insert, word_add_n2w,
-             miscTheory.int_shift_def]
+             int_bitwiseTheory.int_shift_def]
     >- (simp [Smallnum_asr] \\ rw [] \\ gvs [])
     \\ mp_tac (Q.INST [`bits` |-> `dimindex (:'a)`] small_int_div_clamp)
     \\ mp_tac (Q.INST [`k` |-> `dimindex (:'a) - 2`] Smallnum_asr)
@@ -804,7 +804,7 @@ Proof
   \\ simp [SmallnumShift_def, list_Seq_def, eq_eval,
            integer_wordTheory.WORD_LTi, wordSemTheory.word_sh_def,
            integer_wordTheory.word_0_w2i]
-  \\ rewrite_tac [miscTheory.int_shift_def, integerTheory.INT_POS,
+  \\ rewrite_tac [int_bitwiseTheory.int_shift_def, integerTheory.INT_POS,
                  integerTheory.NUM_OF_INT, Smallnum_lsl]
   \\ Cases_on `n < dimindex (:'a)` \\ asm_rewrite_tac []
   \\ simp [lookup_insert, LSL_LIMIT] \\ rw [] \\ gvs []

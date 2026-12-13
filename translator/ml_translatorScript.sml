@@ -3465,7 +3465,7 @@ Theorem int_shift_num[local]:
   int_shift (&m) (&n) = &(m * 2 ** n) /\
   int_shift (&m) (-&n) = &(m DIV 2 ** n)
 Proof
-  rw [int_shift_def,INT_DIV,INT_EXP]
+  rw [int_bitwiseTheory.int_shift_def,INT_DIV,INT_EXP]
 QED
 
 local
