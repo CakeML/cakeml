@@ -127,6 +127,10 @@ Part of the correctness proof for data_to_word
 [data_to_word_gcProofScript.sml](data_to_word_gcProofScript.sml):
 Part of the correctness proof for data_to_word
 
+[data_to_word_heap_growProofScript.sml](data_to_word_heap_growProofScript.sml):
+Part of the correctness proof for data_to_word: heap growth in malloc
+mode (grow_heap) preserves the memory relation.
+
 [data_to_word_memoryProofScript.sml](data_to_word_memoryProofScript.sml):
 Part of the correctness proof for data_to_word
 
