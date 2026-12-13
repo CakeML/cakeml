@@ -362,6 +362,23 @@ Proof
   \\ simp []
 QED
 
+Theorem extract_labels_use_test[local,simp]:
+  extract_labels (use_test p1 p2) = extract_labels p2
+Proof
+  rw [use_test_def]
+  \\ every_case_tac \\ gvs [dest_If_thm, extract_labels_def]
+QED
+
+Theorem extract_labels_simp_test[local,simp]:
+  !p. extract_labels (simp_test p) = extract_labels p
+Proof
+  ho_match_mp_tac simp_test_ind
+  \\ rw []
+  \\ simp [Once simp_test_def]
+  \\ Cases_on `p` \\ gvs [extract_labels_def]
+  \\ every_case_tac \\ gvs [extract_labels_def]
+QED
+
 Theorem labels_rel_push_out_if[local]:
   !p. labels_rel (extract_labels p) (extract_labels (push_out_if p))
 Proof
@@ -383,6 +400,7 @@ Proof
   rw [word_simpTheory.compile_exp_def] >>
   irule labels_rel_TRANS >> ONCE_REWRITE_TAC [CONJ_COMM] >>
   irule_at Any labels_rel_push_out_if >>
+  simp [] >>
   irule labels_rel_TRANS >> ONCE_REWRITE_TAC [CONJ_COMM] >>
   irule_at Any labels_rel_simp_duplicate_if >>
   irule labels_rel_TRANS >> ONCE_REWRITE_TAC [CONJ_COMM] >>
@@ -487,6 +505,23 @@ Proof
   \\ fs [every_inst_def, Seq_assoc_no_inst, every_inst_const_fp]
 QED
 
+Theorem every_inst_use_test[local,simp]:
+  every_inst P (use_test p1 p2) = every_inst P p2
+Proof
+  rw [use_test_def]
+  \\ every_case_tac \\ gvs [dest_If_thm, every_inst_def]
+QED
+
+Theorem every_inst_simp_test[local,simp]:
+  !p. every_inst P (simp_test p) = every_inst P p
+Proof
+  ho_match_mp_tac simp_test_ind
+  \\ rw []
+  \\ simp [Once simp_test_def]
+  \\ Cases_on `p` \\ gvs [every_inst_def]
+  \\ every_case_tac \\ gvs [every_inst_def]
+QED
+
 Theorem simp_push_out_if_no_inst[local]:
   !p. every_inst P p ==> every_inst P (push_out_if p)
 Proof
@@ -509,7 +544,7 @@ Proof
   rw[compile_exp_def]>>
   rpt (MAP_FIRST irule [Seq_assoc_no_inst,every_inst_def,
             every_inst_const_fp,simp_duplicate_if_no_inst,
-            simp_push_out_if_no_inst]) >>
+            simp_push_out_if_no_inst,iffRL every_inst_simp_test]) >>
   simp[every_inst_def]
 QED
 
@@ -602,6 +637,23 @@ Proof
   \\ fs [try_if_hoist1_def, CaseEq "option", CaseEq "prod", EXISTS_PROD]
   \\ drule_then drule not_created_subprogs_hoist2
   \\ fs [not_created_subprogs_def]
+QED
+
+Theorem not_created_subprogs_use_test[local,simp]:
+  not_created_subprogs P (use_test p1 p2) = not_created_subprogs P p2
+Proof
+  rw [use_test_def]
+  \\ every_case_tac \\ gvs [dest_If_thm, not_created_subprogs_def]
+QED
+
+Theorem not_created_subprogs_simp_test[local,simp]:
+  !p. not_created_subprogs P (simp_test p) = not_created_subprogs P p
+Proof
+  ho_match_mp_tac simp_test_ind
+  \\ rw []
+  \\ simp [Once simp_test_def]
+  \\ Cases_on `p` \\ gvs [not_created_subprogs_def]
+  \\ every_case_tac \\ gvs [not_created_subprogs_def]
 QED
 
 Theorem not_created_subprogs_push_out_if[local]:
@@ -736,6 +788,23 @@ Proof
   \\ fs [word_good_handlers_Seq_assoc]
 QED
 
+Theorem word_good_handlers_use_test[local,simp]:
+  word_good_handlers n (use_test p1 p2) = word_good_handlers n p2
+Proof
+  rw [use_test_def]
+  \\ every_case_tac \\ gvs [dest_If_thm]
+QED
+
+Theorem word_good_handlers_simp_test[local,simp]:
+  !p. word_good_handlers n (simp_test p) = word_good_handlers n p
+Proof
+  ho_match_mp_tac simp_test_ind
+  \\ rw []
+  \\ simp [Once simp_test_def]
+  \\ Cases_on `p` \\ gvs []
+  \\ every_case_tac \\ gvs []
+QED
+
 Theorem word_good_handlers_simp_push_out_if[local]:
   !p. word_good_handlers n p ==> word_good_handlers n (push_out_if p)
 Proof
@@ -756,6 +825,7 @@ Theorem word_good_handlers_word_simp[local]:
 Proof
   rw[compile_exp_def]>>
   irule word_good_handlers_simp_push_out_if >>
+  simp [] >>
   irule word_good_handlers_simp_duplicate_if >>
   simp [const_fp_def] >>
   match_mp_tac word_good_handlers_const_fp_loop>>
@@ -812,6 +882,23 @@ Proof
   \\ metis_tac []
 QED
 
+Theorem word_get_code_labels_use_test[local,simp]:
+  word_get_code_labels (use_test p1 p2) = word_get_code_labels p2
+Proof
+  rw [use_test_def]
+  \\ every_case_tac \\ gvs [dest_If_thm]
+QED
+
+Theorem word_get_code_labels_simp_test[local,simp]:
+  !p. word_get_code_labels (simp_test p) = word_get_code_labels p
+Proof
+  ho_match_mp_tac simp_test_ind
+  \\ rw []
+  \\ simp [Once simp_test_def]
+  \\ Cases_on `p` \\ gvs []
+  \\ every_case_tac \\ gvs []
+QED
+
 Theorem word_get_code_labels_push_out_if[local]:
   !p. word_get_code_labels (push_out_if p) SUBSET word_get_code_labels p
 Proof
@@ -832,6 +919,7 @@ Theorem word_get_code_labels_word_simp[local]:
 Proof
   rw [compile_exp_def]>>
   irule SUBSET_TRANS >> irule_at Any word_get_code_labels_push_out_if >>
+  simp [] >>
   irule SUBSET_TRANS >> irule_at Any word_get_code_labels_simp_duplicate_if >>
   simp [const_fp_def] >>
   irule SUBSET_TRANS >> irule_at Any word_get_code_labels_const_fp_loop >>
