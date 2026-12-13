@@ -396,6 +396,34 @@ fun get_oracle_raw alg t =
        optionSyntax.mk_option(sptreeSyntax.mk_sptree_ty numSyntax.num))
   end;
 
+(* Same as get_oracle_raw, but returns the cv encoding of the oracle, i.e.
+   the result of applying from_list (from_option (from_sptree_sptree_spt Num))
+   to the term that get_oracle_raw returns *)
+local
+  fun cv_num i = cvSyntax.mk_cv_num (term_of_int i)
+  val cv0 = cv_num 0
+  val cv1 = cv_num 1
+  val cv2 = cv_num 2
+  val cv3 = cv_num 3
+  fun mk_cv_num_sptree t =
+    case t of
+      Ln => cv0
+    | Ls a => cvSyntax.mk_cv_pair (cv1, cv_num a)
+    | Bn (t1, t2) =>
+        cvSyntax.mk_cv_pair (cv2,
+          cvSyntax.mk_cv_pair (mk_cv_num_sptree t1, mk_cv_num_sptree t2))
+    | Bs (t1, a, t2) =>
+        cvSyntax.mk_cv_pair (cv3,
+          cvSyntax.mk_cv_pair (mk_cv_num_sptree t1,
+            cvSyntax.mk_cv_pair (cv_num a, mk_cv_num_sptree t2)))
+in
+  fun get_oracle_cv_raw alg t =
+    foldr (fn (col, rest) =>
+             cvSyntax.mk_cv_pair
+               (cvSyntax.mk_cv_pair (cv1, mk_cv_num_sptree col), rest))
+          cv0 (alloc_all_raw alg t)
+end;
+
 (* --- old version --- *)
 
 val add_reg_alloc_compset = extend_compset
