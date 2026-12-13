@@ -962,12 +962,6 @@ End
 
 val _ = translate smallint_div_test_def;
 
-Definition smallnum_div2_test_def:
-  smallnum_div2_test x = smallnum_div2 x
-End
-
-val _ = translate smallnum_div2_test_def;
-
 Definition smallnum_add_vec_test_def:
   smallnum_add_vec_test x y witness = smallnum_add_vec x y witness
 End
@@ -990,7 +984,6 @@ val _ = let
   in
     check "smallnum_div_test" “UnsafeIndexArith (Div RoundDown)” 2;
     check "smallint_div_test" “UnsafeIndexArith (Div RoundDown)” 2;
-    check "smallnum_div2_test" “UnsafeIndexArith (Shift Lsl)” 2;
     check "smallnum_add_vec_test" “UnsafeIndexArith Add” 3;
     check "smallint_lt_vec_test" “UnsafeIndexTest (Compare Lt)” 3
   end;

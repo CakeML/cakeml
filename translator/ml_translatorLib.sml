@@ -3042,8 +3042,7 @@ val builtin_monops =
    Eval_char_to_word8,
    Eval_word8_to_char,
    Eval_Chr,
-   Eval_Ord,
-   Eval_smallnum_div2]
+   Eval_Ord]
   |> map (fn th =>
       (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator, th))
 

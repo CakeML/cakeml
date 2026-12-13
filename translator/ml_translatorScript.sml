@@ -3605,19 +3605,6 @@ Proof
   \\ simp [PRECONDITION_def,do_arith_def,int_shift_num]
 QED
 
-Theorem Eval_smallnum_div2:
-  Eval env x1 (NUM n) ==>
-  PRECONDITION (index_in_bounds NONE (&n)) ==>
-  Eval env (App (UnsafeIndexArith (Shift Lsl)) [x1; Lit (IntLit (-1))])
-    (NUM (smallnum_div2 n))
-Proof
-  rw [NUM_def,smallnum_div2_def]
-  \\ irule Eval_UnsafeIndexArith
-  \\ qexistsl_tac [`&n`,`-1`]
-  \\ gvs [Eval_Val_INT,PRECONDITION_def,do_arith_def,check_type_def,
-          int_shift_def,index_in_bounds_def,INT_DIV,DIV_LT_X]
-QED
-
 Definition VECTOR_v_def:
   VECTOR_v v_a (Vector l) = Vectorv (MAP v_a l)
 End
