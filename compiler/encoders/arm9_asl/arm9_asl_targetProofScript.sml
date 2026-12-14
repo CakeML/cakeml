@@ -20,7 +20,7 @@ Proof
 QED
 
 Theorem arm9_asl_byte_asl_mem[local]:
-  asl.memstate = asl_mem mem ⇒ arm9_asl_byte asl a = mem a
+  asl.memstate = asl_mem byte_mem ⇒ arm9_asl_byte asl a = byte_mem a
 Proof
   strip_tac >>
   `w2n (a : word64) < 18446744073709551616` by
@@ -34,7 +34,8 @@ Theorem arm9_asl_memstate[local]:
   arm9_asl_ok asl ⇒ asl.memstate = asl_mem (arm9_asl_byte asl)
 Proof
   rw[arm9_asl_ok_def] >>
-  `mem = arm9_asl_byte asl` by
+  rename1 `asl.memstate = asl_mem byte_mem` >>
+  `byte_mem = arm9_asl_byte asl` by
     (rw[FUN_EQ_THM] >> metis_tac[arm9_asl_byte_asl_mem]) >>
   metis_tac[]
 QED
