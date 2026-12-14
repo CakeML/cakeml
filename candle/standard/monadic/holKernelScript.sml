@@ -15,6 +15,51 @@ val _ = monadsyntax.temp_enable_monad "st_ex";
 
 val _ = hide "state";
 
+(* type/term equality *)
+
+Definition type_eq_def:
+  (type_eq t1 t2 =
+    if ptr_eq t1 t2 then T else
+      case t1 of
+      | Tyvar x1 => (case t2 of Tyvar x2 => (x1: mlstring) = x2 | _ => F)
+      | Tyapp x1 a1 =>
+          case t2 of
+          | Tyapp x2 a2 => (x1: mlstring) = x2 ∧ type_list_eq a1 a2
+          | _ => F) ∧
+  (type_list_eq ts1 ts2 =
+    if ptr_eq ts1 ts2 then T else
+      case ts1 of
+      | [] => (case ts2 of [] => T | _ => F)
+      | t1::ts1 =>
+          case ts2 of
+          | t2::ts2 => type_eq t1 t2 ∧ type_list_eq ts1 ts2
+          | _ => F)
+End
+
+Definition term_eq_def:
+  term_eq t1 t2 =
+    if ptr_eq t1 t2 then T else
+      case t1 of
+      | Var x1 ty1 =>
+          (case t2 of
+           | Var x2 ty2 => (x1: mlstring) = x2 ∧ type_eq ty1 ty2
+           | _ => F)
+      | Const x1 ty1 =>
+          (case t2 of
+           | Const x2 ty2 => (x1: mlstring) = x2 ∧ type_eq ty1 ty2
+           | _ => F)
+      | Comb s1 u1 =>
+          (case t2 of
+           | Comb s2 u2 => term_eq s1 s2 ∧ term_eq u1 u2
+           | _ => F)
+      | Abs s1 u1 =>
+          case t2 of
+          | Abs s2 u2 => term_eq s1 s2 ∧ term_eq u1 u2
+          | _ => F
+End
+
+(* type/term comparison *)
+
 Definition type_cmp_def:
   (type_cmp t1 t2 =
      if ptr_eq t1 t2 then Equal else
@@ -148,7 +193,7 @@ Definition assoc_def:
   assoc s l =
     case l of
       [] => failwith «not in list»
-    | ((x:'a,y:'b)::xs) => if s = x then do return y od else assoc s xs
+    | ((x:mlstring,y:'b)::xs) => if s = x then do return y od else assoc s xs
 End
 
 Definition map_def:
@@ -185,7 +230,7 @@ Definition forall_def:
 End
 
 Definition subset_def:
-  subset l1 l2 = EVERY (\t. MEM t l2) l1
+  subset l1 l2 = EVERY (\t. MEM (t:mlstring) l2) l1
 End
 
 (*
@@ -244,7 +289,7 @@ Definition mk_type_def:
   mk_type (tyop,args) =
     do arity <- try get_type_arity tyop
          («mk_type: type » ^ tyop ^ « has not been defined»);
-       if arity = LENGTH args then
+       if (arity:num) = LENGTH args then
          return (Tyapp tyop args)
        else failwith («mk_type: wrong number of arguments to » ^ tyop)
     od
@@ -333,11 +378,18 @@ End
 *)
 
 
-Definition rev_assocd_def:
-  rev_assocd a l d =
+Definition rev_assocd_type_def:
+  rev_assocd_type a l d =
     case l of
       [] => d
-    | ((x,y)::l) => if y = a then x else rev_assocd a l d
+    | ((x,y)::l) => if type_eq y a then x else rev_assocd_type a l d
+End
+
+Definition rev_assocd_term_def:
+  rev_assocd_term a l d =
+    case l of
+      [] => d
+    | ((x,y)::l) => if term_eq y a then x else rev_assocd_term a l d
 End
 
 Definition type_subst_def:
@@ -346,7 +398,7 @@ Definition type_subst_def:
        Tyapp tycon args =>
           let args' = qmap_type_subst i args in
           if ptr_eq args' args then ty else Tyapp tycon args'
-     | _ => rev_assocd ty i ty) ∧
+     | _ => rev_assocd_type ty i ty) ∧
   (qmap_type_subst i l =
      case l of
      | h::t => let h' = type_subst i h and t' = qmap_type_subst i t in
@@ -423,23 +475,23 @@ End
    ternary comparisons ordav and orda, respectively. *)
 
 Definition alphavars_def:
-  (alphavars [] x1 x2 ⇔ x1 = x2) ∧
+  (alphavars [] x1 x2 ⇔ term_eq x1 x2) ∧
   (alphavars ((t1,t2)::env) x1 x2 ⇔
-     if x1 = t1 then x2 = t2
-     else if x2 = t2 then F
+     if term_eq x1 t1 then term_eq x2 t2
+     else if term_eq x2 t2 then F
      else alphavars env x1 x2)
 End
 
 Definition raconv_def:
   raconv env tm1 tm2 =
-    if ptr_eq tm1 tm2 ∧ EVERY (λ(x,y). x = y) env then T else
+    if ptr_eq tm1 tm2 ∧ EVERY (λ(x,y). term_eq x y) env then T else
     case (tm1,tm2) of
       (Var _ _, Var _ _) => alphavars env tm1 tm2
-    | (Const _ _, Const _ _) => (tm1 = tm2)
+    | (Const _ _, Const _ _) => (term_eq tm1 tm2)
     | (Comb s1 t1, Comb s2 t2) => raconv env s1 s2 /\ raconv env t1 t2
     | (Abs v1 t1, Abs v2 t2) =>
        (case (v1,v2) of
-          (Var n1 ty1, Var n2 ty2) => (ty1 = ty2) /\
+          (Var n1 ty1, Var n2 ty2) => (type_eq ty1 ty2) /\
                                       raconv ((v1,v2)::env) t1 t2
         | _ => F)
     | _ => F
@@ -518,7 +570,7 @@ Definition mk_comb_def:
     do tyf <- type_of f ;
        tya <- type_of a ;
        case tyf of
-         Tyapp «fun» [ty;_] => if tya = ty then return (Comb f a) else
+         Tyapp «fun» [ty;_] => if type_eq tya ty then return (Comb f a) else
                                  failwith «mk_comb: types do not agree»
        | _ => failwith «mk_comb: types do not agree»
     od
@@ -680,13 +732,13 @@ QED
 Definition vsubst_aux_def:
   vsubst_aux ilist tm =
     case tm of
-      Var _ _ => rev_assocd tm ilist tm
+      Var _ _ => rev_assocd_term tm ilist tm
     | Const _ _ => tm
     | Comb s t => let s' = vsubst_aux ilist s in
                   let t' = vsubst_aux ilist t in
                     if ptr_eq s' s ∧ ptr_eq t' t then tm else Comb s' t'
     | Abs v s  => if ~is_var v then tm else
-                  let ilist' = FILTER (\(t,x). x <> v) ilist in
+                  let ilist' = FILTER (\(t,x). ~term_eq x v) ilist in
                   if ilist' = [] then tm else
                   let s' = vsubst_aux ilist' s in
                   (* if s' = s then tm else --- commented out becuase it doesn't
@@ -702,7 +754,7 @@ Definition vsubst_def:
     if theta = [] then return tm else
     do ok <- forall (\(t,x). do ty <- type_of t ;
                                 vty <- dest_var x ;
-                                return (ty = SND vty) od) theta ;
+                                return (type_eq ty (SND vty)) od) theta ;
        if ok
        then return (vsubst_aux theta tm)
        else failwith «vsubst: Bad substitution list» od
@@ -767,7 +819,7 @@ val my_term_size_vsubst_aux = Q.prove(
    (FULL_SIMP_TAC (srw_ss()) [my_term_size_def,Once (fetch "-" "vsubst_aux_def")]
     THEN Induct_on `xs` THEN1 (EVAL_TAC THEN SRW_TAC [] [my_term_size_def])
     THEN Cases
-    THEN ASM_SIMP_TAC (srw_ss()) [EVERY_DEF,Once (fetch "-" "rev_assocd_def")]
+    THEN ASM_SIMP_TAC (srw_ss()) [EVERY_DEF,Once (fetch "-" "rev_assocd_term_def")]
     THEN FULL_SIMP_TAC (srw_ss()) []
     THEN Cases THEN SRW_TAC [] [] THEN Cases_on `q`
     THEN FULL_SIMP_TAC (srw_ss()) [fetch "-" "is_var_def",my_term_size_def])
@@ -793,7 +845,7 @@ Definition inst_aux_def:
     case tm of
       Var n ty   => let ty' = type_subst tyin ty in
                     let tm' = if ptr_eq ty' ty then tm else Var n ty' in
-                    if rev_assocd tm' env tm = tm then return tm'
+                    if term_eq (rev_assocd_term tm' env tm) tm then return tm'
                     else raise_clash tm'
     | Const c ty => let ty' = type_subst tyin ty in
                     if ptr_eq ty' ty then return tm else return (Const c ty')
@@ -810,7 +862,7 @@ Definition inst_aux_def:
                               then return tm
                               else return (Abs y' t') od)
                         (\w'.
-                         if w' <> y' then raise_clash w' else
+                         if ~term_eq w' y' then raise_clash w' else
                          do temp <- inst_aux [] tyin t ;
                             y' <- return (variant (frees temp) y') ;
                             (v1,ty') <- dest_var y' ;
@@ -921,10 +973,10 @@ End
 Definition ordav_def:
   (ordav [] x1 x2 ⇔ term_cmp x1 x2) ∧
   (ordav ((t1,t2)::env) x1 x2 ⇔
-    if x1 = t1 then
-      if x2 = t2 then EQUAL
+    if term_eq x1 t1 then
+      if term_eq x2 t2 then EQUAL
       else LESS
-    else if x2 = t2 then GREATER
+    else if term_eq x2 t2 then GREATER
     else ordav env x1 x2)
 End
 
@@ -949,7 +1001,7 @@ End
 
 Definition orda_def:
   orda env t1 t2 =
-    if ptr_eq t1 t2 ∧ EVERY (λ(x,y). x = y) env then EQUAL else
+    if ptr_eq t1 t2 ∧ EVERY (λ(x,y). term_eq x y) env then EQUAL else
       case (t1,t2) of
       | (Var _ _, Var _ _) => ordav env t1 t2
       | (Const _ _, Const _ _) => term_cmp t1 t2
@@ -1065,7 +1117,7 @@ Definition ALPHA_THM_def:
     if EVERY (λx. EXISTS (aconv x) h') h then
       do
         tys <- map type_of h';
-        if EVERY (λty. ty = bool_ty) tys then
+        if EVERY (λty. type_eq ty bool_ty) tys then
           return (Sequent h' c')
         else failwith «ALPHA_THM»
       od
@@ -1096,7 +1148,7 @@ val _ = PmatchHeuristics.with_classic_heuristic Define `
              Tyapp «fun» [ty;_] =>
                do
                  r2_ty <- type_of r2;
-                 if r2_ty = ty then
+                 if type_eq r2_ty ty then
                    do
                      eq <- safe_mk_eq (Comb l1 l2) (Comb r1 r2);
                      return (Sequent (term_union asl1 asl2) eq)
@@ -1138,7 +1190,7 @@ Definition BETA_def:
   BETA tm =
     case tm of
       Comb (Abs v bod) arg =>
-        if arg = v then do eq <- safe_mk_eq tm bod ; return (Sequent [] eq) od
+        if term_eq arg v then do eq <- safe_mk_eq tm bod ; return (Sequent [] eq) od
         else failwith «BETA: not a trivial beta-redex»
     | _ => failwith «BETA: not a trivial beta-redex»
 End
@@ -1152,7 +1204,7 @@ End
 Definition ASSUME_def:
   ASSUME tm =
     do ty <- type_of tm ;
-       if ty = bool_ty then return (Sequent [tm] tm)
+       if type_eq ty bool_ty then return (Sequent [tm] tm)
        else failwith «ASSUME: not a proposition» od
 End
 
@@ -1244,7 +1296,7 @@ End
 Definition new_axiom_def:
   new_axiom tm =
     do ty <- type_of tm ;
-       if ty = bool_ty then
+       if type_eq ty bool_ty then
          do th <- return (Sequent [] tm) ;
             ax <- get_the_axioms ;
             set_the_axioms (th :: ax) ;
@@ -1260,7 +1312,7 @@ Definition first_dup_def:
   case ls of
   | [] => NONE
   | (h::t) =>
-    if MEM h acc then SOME h else first_dup t (h::acc)
+    if MEM (h:mlstring) acc then SOME h else first_dup t (h::acc)
 End
 
 Definition add_constants_def:
@@ -1372,7 +1424,7 @@ Definition new_basic_type_definition_def:
        ok2 <- can get_const_type repname ;
     if ok0 then failwith «new_basic_type_definition: Type already defined» else
     if ok1 \/ ok2 then failwith «new_basic_type_definition: Constant(s) already in use» else
-    if absname = repname then failwith «new_basic_type_definition: Constants must be distinct» else
+    if (absname:mlstring) = repname then failwith «new_basic_type_definition: Constants must be distinct» else
     if ~(asl = []) then
       failwith «new_basic_type_definition: Assumptions in theorem» else
     do (P,x) <- try dest_comb c «new_basic_type_definition: Not a combination» ;
