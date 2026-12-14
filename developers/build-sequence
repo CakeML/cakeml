@@ -86,6 +86,7 @@ compiler/backend/San
 compiler/backend/ag32/proofs
 compiler/backend/cv_compute
 cv_translator
+cv_translator/explore_demo
 
 # candle
 candle
@@ -105,7 +106,6 @@ candle/overloading/ml_kernel
 candle/overloading/ml_checker
 candle/prover
 candle/prover/compute
-candle/parser
 
 # pancake
 pancake

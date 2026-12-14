@@ -284,7 +284,10 @@ End
 
 Definition parse_tap_conf_def:
   parse_tap_conf ls stack =
-    INL (<| explore_flag := MEM «--explore» ls |>)
+    INL (<| explore_flag := MEM «--explore» ls;
+            explore_langs := find_strs «--explore_lang=» ls;
+            explore_passes := find_strs «--explore_pass=» ls;
+            explore_funs := find_strs «--explore_fun=» ls |>)
 End
 
 Definition parse_lab_conf_def:

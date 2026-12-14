@@ -143,7 +143,6 @@ val _ = stack_allocTheory.SetNewTrigger_def |> cv_trans;
 val _ = stack_allocTheory.word_gc_code_def |> cv_trans;
 val _ = stack_allocTheory.stubs_def |> cv_auto_trans;
 val _ = stack_allocTheory.stub_names_def |> cv_auto_trans;
-val _ = stack_allocTheory.next_lab_def |> cv_trans;
 
 val pre = stack_allocTheory.comp_def |> cv_trans_pre "";
 Theorem stack_alloc_comp_pre[cv_pre,local]:
@@ -529,6 +528,8 @@ val _ = data_to_wordTheory.ScanByte_code_def |> SRULE [LET_THM] |> cv_trans;
 
 val code_defs =
   DB.find "_code_def" |> map fst |> filter (fn s => fst s = "data_to_word") |> map snd
+  |> filter (fn s => not (mem s ["Maxout_bits_code_def", "Make_ptr_bits_code_def",
+                                 "ScanByte_tail_code_def", "ScanByte_code_def"]))
   |> map (fetch "data_to_word");
 
 Theorem inline = [data_to_wordTheory.Unit_def,
@@ -583,11 +584,28 @@ val _ = word_bignumTheory.generated_bignum_stubs_def
   |> SPEC_ALL |> CONV_RULE (RAND_CONV EVAL) |> SRULE [] |> cv_trans;
 
 val _ = word_allocTheory.get_prefs_def |> cv_auto_trans;
-val _ = word_allocTheory.add1_lhs_const_def |> cv_trans;
-val _ = word_allocTheory.add1_lhs_reg_def |> cv_trans;
-val _ = word_allocTheory.add1_rhs_reg_def |> cv_trans;
-val _ = word_allocTheory.add1_lhs_mem_def |> cv_trans;
-val _ = word_allocTheory.add1_rhs_mem_def |> cv_trans;
+val _ = word_allocTheory.add_occ_def |> cv_trans;
+
+val lam = word_allocTheory.add_occ_exp_def |> SPEC_ALL |> concl |> find_term is_abs;
+
+Definition add_occ_foldi_def:
+  add_occ_foldi = foldi ^lam
+End
+
+val add_occ_foldi_eq = sptreeTheory.foldi_def
+  |> CONJUNCTS |> map (ISPEC lam) |> LIST_CONJ
+  |> REWRITE_RULE [GSYM add_occ_foldi_def] |> SIMP_RULE std_ss [];
+
+val pre = cv_trans_pre "add_occ_foldi_pre" add_occ_foldi_eq;
+
+Theorem add_occ_foldi_pre[cv_pre]:
+  ∀a0 a1 a2. add_occ_foldi_pre a0 a1 a2
+Proof
+  Induct_on ‘a2’ \\ gvs [] \\ simp [Once pre]
+QED
+
+val _ = word_allocTheory.add_occ_exp_def
+  |> REWRITE_RULE [GSYM add_occ_foldi_def] |> cv_trans;
 val _ = word_allocTheory.get_heu_inst_def |> cv_trans;
 
 val pre = word_allocTheory.get_heu_def |> cv_auto_trans_pre "";

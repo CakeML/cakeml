@@ -6,6 +6,9 @@ Useful predicates on the CakeML ast.
 [candle_basis_evaluateScript.sml](candle_basis_evaluateScript.sml):
 Proving that the basis program only produces v_ok values.
 
+[candle_boot.cml](candle_boot.cml):
+Dummy Candle REPL startup: Points to Candle's repo and aborts.
+
 [candle_kernelProgScript.sml](candle_kernelProgScript.sml):
 Adds Candle specific functions to the kernel module from ml_hol_kernel_funsProg
 

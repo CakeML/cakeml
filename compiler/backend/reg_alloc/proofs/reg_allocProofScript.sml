@@ -1022,64 +1022,88 @@ Proof
   fs[transitive_def]
 QED
 
-Theorem sorted_insert_correct_lem[local]:
-  ∀ls acc.
-  SORTED $> ls ∧
-  SORTED $> (REVERSE acc) ∧
-  SORTED $> (REVERSE acc ++ ls) ∧
-  EVERY (\y. y > x) acc ⇒
-  hide (
-    SORTED $> (sorted_insert x acc ls) ∧
-    ∀z.
-    MEM z (sorted_insert x acc ls) ⇔
-    x = z ∨ MEM z ls ∨ MEM z acc)
-Proof
-  Induct>>
-  fs[sorted_insert_def]
-  >-
-    (rw[hide_def]>>
-    DEP_ONCE_REWRITE_TAC[SORTED_APPEND]>>
-    simp[transitive_def]>>
-    fs[EVERY_MEM]>>
-    metis_tac[])
-  >>
-  rw[]
-  >- (
-    simp[hide_def]>>
-    metis_tac[] )
-  >- (
-    DEP_ONCE_REWRITE_TAC[SORTED_APPEND]>>
-    simp[transitive_def,hide_def]>>
-    simp[GSYM CONJ_ASSOC]>>
-    CONJ_TAC>- (
-      rw[]>>fs[EVERY_MEM]
-      >-
-        metis_tac[GT_TRANS]
-      >>
-      fs[GT_sorted_eq]>>
-      metis_tac[GT_TRANS])>>
-    metis_tac[])
-  >>
-    first_x_assum (qspec_then `h::acc` mp_tac)>>
-    impl_tac>- (
-      ‘transitive (arithmetic$>)’ by fs [transitive_def] >>
-      fs[GT_sorted_eq,SORTED_APPEND]>>
-      Cases_on`ls`>>fs[] >> metis_tac [])>>
-    simp[hide_def]>>
-    metis_tac[]
-QED
-
 Theorem sorted_insert_correct:
     ∀ls.
   SORTED $> ls ⇒
-    SORTED $> (sorted_insert x [] ls) ∧
+    SORTED $> (sorted_insert x ls) ∧
     ∀z.
-    MEM z (sorted_insert x [] ls) ⇔ x = z ∨ MEM z ls
+    MEM z (sorted_insert x ls) ⇔ x = z ∨ MEM z ls
 Proof
-  ntac 2 strip_tac>>
-  FREEZE_THEN (drule_then (qspec_then ‘[]’ assume_tac))
-    sorted_insert_correct_lem >>
-  rfs[hide_def]
+  Induct>>
+  rw[sorted_insert_def, GT_sorted_eq]>>
+  fs[]>>
+  metis_tac[GT_TRANS]
+QED
+
+Theorem sorted_mem_below[local]:
+  z < x ⇒ (sorted_mem z (x::xs) ⇔ sorted_mem z xs)
+Proof
+  rw[sorted_mem_def]
+QED
+
+Theorem sorted_mem_head[local]:
+  sorted_mem x (x::xs) ∧ (x < y ⇒ ¬sorted_mem y (x::xs))
+Proof
+  rw[sorted_mem_def]
+QED
+
+Theorem PART_cong[local]:
+  ∀l a1 a2.
+  (∀z. MEM z l ⇒ (P z ⇔ Q z)) ⇒
+  PART P l a1 a2 = PART Q l a1 a2
+Proof
+  Induct>>
+  rw[sortingTheory.PART_DEF]>>
+  metis_tac[]
+QED
+
+Theorem sorted_split_PART:
+  ∀xs ys a1 a2.
+  SORTED $> ys ⇒
+  sorted_split xs ys a1 a2 = PART (λv. sorted_mem v xs) ys a1 a2
+Proof
+  ho_match_mp_tac sorted_split_ind>>
+  rw[]
+  >- simp[sorted_split_def, sortingTheory.PART_DEF]
+  >- fs[sorted_split_def, sortingTheory.PART_DEF, sorted_mem_def, GT_sorted_eq]>>
+  fs[GT_sorted_eq]>>
+  simp[Once sorted_split_def]>>
+  rw[]
+  >- (
+    simp[Once sortingTheory.PART_DEF, sorted_mem_head]>>
+    irule PART_cong>>
+    rw[]>>
+    metis_tac[sorted_mem_below, GREATER_DEF])
+  >- (
+    irule PART_cong>>
+    rw[]>>
+    metis_tac[sorted_mem_below, GT_TRANS, GREATER_DEF])>>
+  simp[Once sortingTheory.PART_DEF, sorted_mem_head]
+QED
+
+Theorem sorted_diff_FILTER:
+  ∀xs ys.
+  SORTED $> xs ⇒
+  sorted_diff xs ys = FILTER (λv. ¬sorted_mem v ys) xs
+Proof
+  ho_match_mp_tac sorted_diff_ind>>
+  rpt conj_tac>>
+  rpt gen_tac>>
+  rpt strip_tac
+  >- simp[sorted_diff_def]
+  >- simp[sorted_diff_def, sorted_mem_def, FILTER_T]>>
+  fs[GT_sorted_eq]>>
+  simp[Once sorted_diff_def]>>
+  Cases_on `x = y`>>
+  gvs[sorted_mem_head, sorted_mem_below]
+  >- (
+    rw[rich_listTheory.FILTER_EQ]>>
+    metis_tac[sorted_mem_below, GREATER_DEF])>>
+  Cases_on `x > y`>>
+  gvs[sorted_mem_head, sorted_mem_below]>>
+  `x < y` by decide_tac>>
+  rw[rich_listTheory.FILTER_EQ]>>
+  metis_tac[sorted_mem_below, GT_TRANS, GREATER_DEF]
 QED
 
 Theorem sorted_mem_correct:
@@ -2385,6 +2409,9 @@ Theorem bg_ok_success[local]:
 Proof
   rw[bg_ok_def]>>simp msimps>>
   every_case_tac>>fs[]>>TRY(fs[good_ra_state_def]>>NO_TAC)>>
+  `SORTED $> (EL x s.adj_ls) ∧ SORTED $> (EL y s.adj_ls)` by
+    fs[good_ra_state_def, EVERY_EL]>>
+  simp[sorted_split_PART, GSYM sortingTheory.PARTITION_DEF, sorted_diff_FILTER]>>
   pairarg_tac>>fs[]>>
   `EVERY (λx. x < LENGTH s.node_tag) case1 ∧
    EVERY (λx. x < LENGTH s.node_tag) case2` by
@@ -3303,13 +3330,13 @@ Proof
   impl_tac>-
     fs[ra_state_component_equality]>>
   rw[]>>simp[]>>
-  qpat_abbrev_tac`filmov = MAP _ moves`>>
+  qpat_abbrev_tac`filmov = coalescable_moves _ _`>>
   Q.ISPECL_THEN [`filmov`] mp_tac st_ex_FILTER_full_consistency_ok>>
   disch_then drule>>
   disch_then (qspec_then `[]` assume_tac)>>fs[]>>
-  qpat_abbrev_tac`actualmov = if _ then [] else ts`>>
+  qmatch_goalsub_abbrev_tac`do_alloc1 ts nodecost k`>>
   drule (GEN_ALL do_alloc1_success)>>
-  disch_then(qspecl_then [`scost`,`actualmov`,`k`] mp_tac)>>
+  disch_then(qspecl_then [`nodecost`,`ts`,`k`] mp_tac)>>
   impl_tac>-
     (unabbrev_all_tac>>rw[])>>
   rw[]>>fs[]>>

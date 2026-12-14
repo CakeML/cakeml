@@ -183,11 +183,11 @@ End
 
 (* Insert an undirect edge into the adj list representation *)
 Definition sorted_insert_def:
-  (sorted_insert (x:num) acc [] = REVERSE (x::acc)) ∧
-  (sorted_insert x acc (y::ys) =
-    if x = y then REVERSE acc ++ y::ys
-    else if x > y then REVERSE acc ++ x::y::ys
-    else sorted_insert x (y::acc) ys)
+  (sorted_insert (x:num) [] = [x]) ∧
+  (sorted_insert x (y::ys) =
+    if x = y then y::ys
+    else if x > y then x::y::ys
+    else y :: sorted_insert x ys)
 End
 
 Definition sorted_mem_def:
@@ -198,14 +198,36 @@ Definition sorted_mem_def:
     else sorted_mem x ys)
 End
 
+(* For lists sorted by >: the elements of ys that are in xs and those that
+   are not, prepended in turn to a1 and a2 (as PARTITION does); one walk
+   over both lists. *)
+Definition sorted_split_def:
+  (sorted_split (xs:num list) [] a1 a2 = (a1,a2)) ∧
+  (sorted_split [] (y::ys) a1 a2 = sorted_split [] ys a1 (y::a2)) ∧
+  (sorted_split (x::xs) (y::ys) a1 a2 =
+    if x = y then sorted_split xs ys (y::a1) a2
+    else if x > y then sorted_split xs (y::ys) a1 a2
+    else sorted_split (x::xs) ys a1 (y::a2))
+End
+
+(* For lists sorted by >: the elements of xs not in ys, in their order. *)
+Definition sorted_diff_def:
+  (sorted_diff [] (ys:num list) = []) ∧
+  (sorted_diff xs [] = xs) ∧
+  (sorted_diff (x::xs) (y::ys) =
+    if x = y then sorted_diff xs ys
+    else if x > y then x :: sorted_diff xs (y::ys)
+    else sorted_diff (x::xs) ys)
+End
+
 Definition insert_edge_def:
   insert_edge x y =
   do
     adjx <- adj_ls_sub x;
     adjy <- adj_ls_sub y;
     do
-      update_adj_ls x (sorted_insert y [] adjx);
-      update_adj_ls y (sorted_insert x [] adjy)
+      update_adj_ls x (sorted_insert y adjx);
+      update_adj_ls y (sorted_insert x adjy)
     od
   od
 End
@@ -527,7 +549,7 @@ Definition bg_ok_def:
     adjx <- adj_ls_sub x;
     adjy <- adj_ls_sub y;
     (* see do_coalesce_real for the cases *)
-    let (case1,case2) = PARTITION (λv. sorted_mem v adjx) adjy in
+    let (case1,case2) = sorted_split adjx adjy [] [] in
     do
       (* the "true" case1 and 2s *)
       case1 <- st_ex_FILTER (considered_var k) case1 [];
@@ -537,7 +559,7 @@ Definition bg_ok_def:
       let c2len = LENGTH (FILTER (λx. x >= k) case2degs) in
       if c2len = 0 then return (SOME (case1,case2)) (* george criterion*)
       else
-      let case3 = FILTER (λv. ¬sorted_mem v adjy) adjx in
+      let case3 = sorted_diff adjx adjy in
       do
         case3 <- st_ex_FILTER (considered_var k) case3 [];
         case1degs <- st_ex_MAP (deg_or_inf (k+1)) case1; (*k+1 is infinity here..*)
@@ -771,24 +793,28 @@ End
   Otherwise,
     picks highest degree node
 *)
-Definition safe_div_def:
-  safe_div x v = if v = 0 then 0 else x DIV v
+(* c1/d1 < c2/d2 for spill costs c and degrees d, where degree 0 counts as ratio 0 *)
+Definition ratio_lt_def:
+  ratio_lt (c1:num,d1:num) (c2,d2) =
+    if d1 = 0 then d2 ≠ 0 ∧ 0 < c2
+    else if d2 = 0 then F
+    else c1 * d2 < c2 * d1
 End
 
 Definition st_ex_list_MIN_cost_def:
-  (st_ex_list_MIN_cost scost [] d k v acc = return (k,acc)) ∧
-  (st_ex_list_MIN_cost scost (x::xs) d k v acc =
+  (st_ex_list_MIN_cost scost [] d k kc acc = return (k,acc)) ∧
+  (st_ex_list_MIN_cost scost (x::xs) d k kc acc =
   if x < d then
     do
       xv <- degrees_sub x;
-      cost <- return (safe_div (lookup_any x scost 0n) xv);
-      if v > cost then
-        st_ex_list_MIN_cost scost xs d x cost (k::acc)
+      xc <- return (lookup_any x scost 0n, xv);
+      if ratio_lt xc kc then
+        st_ex_list_MIN_cost scost xs d x xc (k::acc)
       else
-        st_ex_list_MIN_cost scost xs d k v (x::acc)
+        st_ex_list_MIN_cost scost xs d k kc (x::acc)
     od
   else
-    st_ex_list_MIN_cost scost xs d k v acc)
+    st_ex_list_MIN_cost scost xs d k kc acc)
 End
 
 Definition st_ex_list_MAX_deg_def:
@@ -818,7 +844,7 @@ Definition do_spill_def:
         xv <- degrees_sub x;
         (y,ys) <- case scostopt of
               NONE => st_ex_list_MAX_deg xs d x xv []
-            | SOME scost => st_ex_list_MIN_cost scost xs d x (safe_div (lookup_any x scost 0n) xv) [];
+            | SOME scost => st_ex_list_MIN_cost scost xs d x (lookup_any x scost 0n, xv) [];
         dec_degree y;
         push_stack y;
         set_spill_wl ys;
@@ -1445,14 +1471,27 @@ Definition neg_biased_pref_def:
   od
 End
 
+(* The moves the allocator may coalesce: none for the simple allocator *)
+Definition coalescable_moves_def:
+  coalescable_moves alg (moves:(num # num # num) list) =
+    if alg = Simple then [] else moves
+End
+
 (* Putting everything together in one call *)
 Definition do_reg_alloc_def:
   do_reg_alloc alg scost k moves ct forced fs (ta,fa,n) =
   do
     init_ra_state ct forced fs (ta,fa,n);
     moves0 <- return (MAP (update_move (sp_default ta)) moves);
-    moves <- st_ex_FILTER (λ(_,(x,y)).full_consistency_ok k x y) moves0 [];
-    ls <- do_alloc1 (if alg = Simple then [] else moves) scost k;
+    moves <- st_ex_FILTER (λ(_,(x,y)).full_consistency_ok k x y)
+               (coalescable_moves alg moves0) [];
+    (* the spill costs are by wordLang variable; the allocator's nodes are
+       their images under ta *)
+    scost <- return (case scost of NONE => NONE
+                     | SOME t => SOME (foldi (λv c acc. case lookup v ta of
+                                                NONE => acc
+                                              | SOME i => insert i c acc) 0 LN t));
+    ls <- do_alloc1 moves scost k;
     mvs <- return (resort_moves (moves_to_sp moves0 LN));
     assign_Atemps k ls (biased_pref mvs);
     assign_Stemps k (neg_biased_pref k mvs);

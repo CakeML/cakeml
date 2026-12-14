@@ -407,7 +407,7 @@ Definition compile_cake_explore_def:
         to_lab_all asm_conf c p in
     let p = filter_skip p in
     let ps = ps ++ [(«after filter_skip»,Lab p)] in
-      concat (append (FOLDR (pp_with_title any_prog_pp) Nil ps))
+      concat (append (explore_pp c.tap_conf ps))
 End
 
 (*----------------------------------------------------------------*

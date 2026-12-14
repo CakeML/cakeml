@@ -1231,17 +1231,17 @@ fun check_inv name tm result =
                  else tm2
   in
     if aconv tm2' tm then result
-    else (
+    else let val old = HOLFlags.get_bflag Parse.show_types in (
       check_inv_fail := tm;
-      show_types_verbosely := true;
+      HOLFlags.set_bflag (Parse.show_types, true);
       print ("\n\nhol2deep failed at '" ^ name ^ "'\n\ntarget:\n\n");
       print_term tm;
       print "\n\nbut derived:\n\n";
       print_term tm2;
       print "\n\n\n";
-      show_types_verbosely := false;
+      HOLFlags.set_bflag (Parse.show_types, old);
       failwith("checkinv")
-    ) end;
+    ) end end;
 (* end of adaptation *)
 
 fun inst_ro th1 th2 =
@@ -2257,6 +2257,18 @@ and m2deep ctxt tm =
       val th = lookup_v_thm tm
       val result = m2deep_previously_translated th tm
     in check_inv "lookup_v_thm" tm result end else
+  if can (match_term if_statement_pat) tm andalso
+     ml_translatorLib.starts_with_ptr_eq (#1 (dest_cond tm)) then let
+    val _ = debug_print "if ptr_eq" tm
+    val (t,x1,x2) = dest_cond tm
+    val th0 = ml_translatorLib.ptr_eq_guard ctxt t
+    val th1 = m2deep ctxt x1
+    val th2 = m2deep ctxt x2
+    val (th1,th2) = inst_ro th1 th2
+    val result = MATCH_MP (ISPEC_EvalM EvalM_PtrEq_If)
+               (LIST_CONJ [disch_asms th0, disch_asms th1, disch_asms th2])
+      |> ml_translatorLib.discharge_ptr_eq_side |> UNDISCH
+    in check_inv "if ptr_eq" tm result end else
   (* if statements *)
   if can (match_term if_statement_pat) tm then let
     val _ = debug_print "if" tm
@@ -2495,10 +2507,7 @@ in
                     |> dest_thy_const
     val _ = print ("\nERROR: Unable to prove induction for "^name^"\n")
     val _ = print ("\n")
-    val t = (!show_types)
-    val _ = (show_types := true)
-    val _ = print_term goal
-    val _ = (show_types := t)
+    val _ = HOLFlags.with_bflags [(Parse.show_types, true)] print_term goal
     val line_length = 53
     val _ = map print (break_line_at line_length "\n  "
       ("This induction goal has been left as an assumption on the theorem "^

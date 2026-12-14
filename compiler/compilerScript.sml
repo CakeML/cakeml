@@ -76,6 +76,18 @@ OPTIONS:
 
   --explore     outputs intermediate forms of the compiled program
 
+  --explore_lang=L   only output intermediate forms in language L, one of
+                source, flat, clos, bvl, bvi, data, word, stack, lab
+
+  --explore_pass=S   only output intermediate forms whose title, e.g.
+                "after word_alloc", contains S
+
+  --explore_fun=S    only output functions whose name contains S; the
+                source and flat forms are then omitted
+
+                The --explore_* options only take effect with --explore.
+                Each can be given several times to select more.
+
   --main_return=B   here B can be either true or false; the default is
                 false; setting this to true causes the main function to
                 return to caller instead of exit; this option is

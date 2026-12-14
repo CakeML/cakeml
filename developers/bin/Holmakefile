@@ -6,16 +6,15 @@ all: $(DEFAULT_TARGETS) README.md
 sinclude $(CAKEMLDIR)/developers/readme.mk
 
 ARCH=x64
-WORD_SIZE=64
 
-all: cake-$(ARCH)-$(WORD_SIZE).tar.gz cake.S cake
+all: cake-$(ARCH).tar.gz cake.S cake
 
-#was: http://www.cse.chalmers.se/~myreen/cake-$(ARCH)-$(WORD_SIZE).tar.gz
-cake-$(ARCH)-$(WORD_SIZE).tar.gz:
-	curl -LO https://github.com/CakeML/cakeml/releases/latest/download/cake-$(ARCH)-$(WORD_SIZE).tar.gz
+#was: http://www.cse.chalmers.se/~myreen/cake-$(ARCH).tar.gz
+cake-$(ARCH).tar.gz:
+	curl -LO https://github.com/CakeML/cakeml/releases/latest/download/cake-$(ARCH).tar.gz
 
-cake.S: cake-$(ARCH)-$(WORD_SIZE).tar.gz
-	tar -xvzf cake-$(ARCH)-$(WORD_SIZE).tar.gz --strip-components 1
+cake.S: cake-$(ARCH).tar.gz
+	tar -xvzf cake-$(ARCH).tar.gz --strip-components 1
 
 cake: cake.S
 	make -f Makefile
