@@ -153,9 +153,10 @@ Definition mlstring_list_union_def:
 End
 
 Theorem mlstring_list_union_thm:
-  mlstring_list_union l1 l2 = UNION_LIST l1 l2
+  mlstring_list_union = UNION_LIST
 Proof
-  simp [mlstring_list_union_def, UNION_LIST_def, mlstring_list_insert_thm]
+  simp [FUN_EQ_THM, mlstring_list_union_def, UNION_LIST_def,
+        mlstring_list_insert_thm]
 QED
 
 Definition mlstring_list_subset_def:
