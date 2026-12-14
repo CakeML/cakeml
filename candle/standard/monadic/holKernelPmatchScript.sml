@@ -86,15 +86,25 @@ Proof
 QED
 val res = fix holSyntaxTheory.codomain_raw "codomain_def" codomain_PMATCH
 
-Theorem rev_assocd_PMATCH[local]:
-   ^(rhs(concl(SPEC_ALL rev_assocd_def))) =
+Theorem rev_assocd_type_PMATCH[local]:
+   ^(rhs(concl(SPEC_ALL rev_assocd_type_def))) =
     pmatch l of
-       (x,y)::l1 => if y = a then x else rev_assocd a l1 d
+       (x,y)::l1 => if type_eq y a then x else rev_assocd_type a l1 d
      | _ => d
 Proof
   rpt tac
 QED
-val res = fix rev_assocd_def "rev_assocd_def" rev_assocd_PMATCH
+val res = fix rev_assocd_type_def "rev_assocd_type_def" rev_assocd_type_PMATCH
+
+Theorem rev_assocd_term_PMATCH[local]:
+   ^(rhs(concl(SPEC_ALL rev_assocd_term_def))) =
+    pmatch l of
+       (x,y)::l1 => if term_eq y a then x else rev_assocd_term a l1 d
+     | _ => d
+Proof
+  rpt tac
+QED
+val res = fix rev_assocd_term_def "rev_assocd_term_def" rev_assocd_term_PMATCH
 
 Theorem type_of_PMATCH[local]:
    ^(rhs(concl(SPEC_ALL type_of_def))) =
@@ -117,16 +127,16 @@ val res = fix type_of_def "type_of_def" type_of_PMATCH
 
 Theorem raconv_PMATCH[local]:
    ^(rhs(concl(SPEC_ALL raconv_def))) =
-    if ptr_eq tm1 tm2 ∧ EVERY (λ(x,y). x = y) env then T else
+    if ptr_eq tm1 tm2 ∧ EVERY (λ(x,y). term_eq x y) env then T else
     pmatch (tm1,tm2) of
     | (Var _ _, Var _ _) => alphavars env tm1 tm2
-    | (Const _ _, Const _ _) => (tm1 = tm2)
+    | (Const _ _, Const _ _) => (term_eq tm1 tm2)
     | (Comb s1 t1, Comb s2 t2)
         => raconv env s1 s2 ∧ raconv env t1 t2
     | (Abs v1 t1, Abs v2 t2)
         => (pmatch (v1,v2) of
             | (Var n1 ty1,Var n2 ty2)
-                => (ty1 = ty2) ∧ raconv ((v1,v2)::env) t1 t2
+                => (type_eq ty1 ty2) ∧ raconv ((v1,v2)::env) t1 t2
             | _ => F)
     | _ => F
 Proof
@@ -180,7 +190,7 @@ Theorem mk_comb_PMATCH[local]:
     do tyf <- type_of f ;
        tya <- type_of a ;
        pmatch tyf of
-         Tyapp «fun» [ty;_] => if tya = ty then return (Comb f a) else
+         Tyapp «fun» [ty;_] => if type_eq tya ty then return (Comb f a) else
                                  failwith «mk_comb: types do not agree»
        | _ => failwith «mk_comb: types do not agree»
     od
@@ -226,15 +236,15 @@ QED
 val res = fix dest_abs_def "dest_abs_def" dest_abs_PMATCH
 
 Theorem vfree_in_PMATCH[local]:
-   ^(rhs(concl(SPEC_ALL holSyntaxExtraTheory.vfree_in_def))) =
+   ^(rhs(concl(SPEC_ALL holKernelTheory.vfree_in_def))) =
     pmatch tm of
-    | Abs bv bod => v <> bv ∧ vfree_in v bod
+    | Abs bv bod => ~term_eq v bv ∧ vfree_in v bod
     | Comb s t => vfree_in v s ∨ vfree_in v t
-    | _ => tm = v
+    | _ => term_eq tm v
 Proof
   rpt tac
 QED
-val res = fix holSyntaxExtraTheory.vfree_in_def "vfree_in_def" vfree_in_PMATCH
+val res = fix holKernelTheory.vfree_in_def "vfree_in_def" vfree_in_PMATCH
 
 Theorem rator_PMATCH[local]:
    ^(rhs(concl(SPEC_ALL rator_def))) =
@@ -300,7 +310,7 @@ Theorem MK_COMB_PMATCH[local]:
              Tyapp «fun» [ty;_] =>
                do
                  r2_ty <- type_of r2;
-                 if r2_ty = ty then
+                 if type_eq r2_ty ty then
                    do
                      eq <- safe_mk_eq (Comb l1 l2) (Comb r1 r2);
                      return (Sequent (term_union asl1 asl2) eq)
@@ -333,7 +343,7 @@ Theorem BETA_PMATCH[local]:
    ^(rhs(concl(SPEC_ALL BETA_def))) =
     pmatch tm of
       Comb (Abs v bod) arg =>
-        if arg = v then do eq <- safe_mk_eq tm bod ; return (Sequent [] eq) od
+        if term_eq arg v then do eq <- safe_mk_eq tm bod ; return (Sequent [] eq) od
         else failwith «BETA: not a trivial beta-redex»
     | _ => failwith «BETA: not a trivial beta-redex»
 Proof

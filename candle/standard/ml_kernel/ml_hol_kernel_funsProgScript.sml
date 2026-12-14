@@ -150,14 +150,19 @@ val res = translate mlstringTheory.strcat_def;
 
 val res = translate stringTheory.string_lt_def
 val res = translate stringTheory.string_le_def
-val res = translate totoTheory.TO_of_LinearOrder
 
 (* -- *)
-val res = translate (subset_def |> REWRITE_RULE [MEMBER_INTRO]);
-val res = translate (holSyntaxExtraTheory.subtract_def |> REWRITE_RULE [MEMBER_INTRO]);
-val res = translate (holSyntaxExtraTheory.insert_def |> REWRITE_RULE [MEMBER_INTRO]);
+val res = translate holKernelTheory.type_eq_def;
+val res = translate holKernelTheory.term_eq_def;
 val res = translate holSyntaxExtraTheory.itlist_def;
-val res = translate holSyntaxExtraTheory.union_def;
+val res = translate mlstring_mem_def;
+val res = translate term_mem_def;
+val res = translate term_list_subtract_def;
+val res = translate term_list_insert_def;
+val res = translate term_list_union_def;
+val res = translate mlstring_list_insert_def;
+val res = translate mlstring_list_union_def;
+val res = translate mlstring_list_subset_def;
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -167,7 +172,8 @@ val res = translate (assert_check [‘t’] is_vartype_def);
 
 val _ = ml_prog_update open_local_block;
 
-val res = translate rev_assocd_def;
+val res = translate holKernelTheory.rev_assocd_type_def;
+val res = translate holKernelTheory.rev_assocd_term_def;
 
 Definition call_type_subst_def[simp]:
   call_type_subst i ty = holKernel$type_subst i ty
@@ -236,17 +242,17 @@ val res = translate (assert_check [‘v’,‘ty’] mk_var_def);
 val _ = ml_prog_update open_local_block;
 
 Definition call_frees_def[simp]:
-  call_frees tm = holSyntaxExtra$frees tm
+  call_frees tm = holKernel$frees tm
 End
 val _ = (next_ml_names := ["frees_aux"]);
-val res = translate holSyntaxExtraTheory.frees_def;
+val res = translate holKernelTheory.frees_def;
 val _ = (next_ml_names := ["frees"]);
 
 Definition call_freesin_def[simp]:
   call_freesin acc tm = freesin acc tm
 End
 val _ = (next_ml_names := ["freesin_aux"]);
-val res = translate (freesin_def |> REWRITE_RULE [MEMBER_INTRO]);
+val res = translate freesin_def;
 val _ = (next_ml_names := ["freesin"]);
 
 Definition call_vfree_in_def[simp]:
@@ -271,10 +277,10 @@ val res = translate type_vars_in_term_def;
 val _ = (next_ml_names := ["type_vars_in_term"]);
 
 Definition call_variant_def[simp]:
-  call_variant avoid v = variant avoid v
+  call_variant avoid v = holKernel$variant avoid v
 End
 val _ = (next_ml_names := ["variant_aux"]);
-val res = translate holSyntaxExtraTheory.variant_def;
+val res = translate holKernelTheory.variant_def;
 val _ = (next_ml_names := ["variant"]);
 
 val res = translate vsubst_aux_def;
@@ -474,7 +480,7 @@ Definition check_for_dups_def:
   check_for_dups ls cs =
     case ls of
     | [] => st_ex_return ()
-    | (x::xs) => if MEMBER x cs then
+    | (x::xs) => if mlstring_mem x cs then
                    raise_Failure
                       («add_constants: » ^ x ^
                        « appears twice or has already been declared»)

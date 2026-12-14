@@ -58,6 +58,46 @@ Definition term_eq_def:
           | _ => F
 End
 
+(* specialised list membership *)
+
+Definition mlstring_mem_def:
+  (mlstring_mem (x:mlstring) [] = F) ∧
+  (mlstring_mem x (y::ys) = ((x = y) ∨ mlstring_mem x ys))
+End
+
+Definition term_mem_def:
+  (term_mem x [] = F) ∧
+  (term_mem x (y::ys) = (term_eq x y ∨ term_mem x ys))
+End
+
+(* term list-as-set operations *)
+
+Definition term_list_subtract_def:
+  term_list_subtract l1 l2 = FILTER (\t. ~(term_mem t l2)) l1
+End
+
+Definition term_list_insert_def:
+  term_list_insert x l = if term_mem x l then l else x::l
+End
+
+Definition term_list_union_def:
+  term_list_union l1 l2 = itlist term_list_insert l1 l2
+End
+
+(* mlstring list-as-set operations *)
+
+Definition mlstring_list_insert_def:
+  mlstring_list_insert x l = if mlstring_mem x l then l else x::l
+End
+
+Definition mlstring_list_union_def:
+  mlstring_list_union l1 l2 = itlist mlstring_list_insert l1 l2
+End
+
+Definition mlstring_list_subset_def:
+  mlstring_list_subset l1 l2 = EVERY (\t. mlstring_mem t l2) l1
+End
+
 (* type/term comparison *)
 
 Definition type_cmp_def:
@@ -229,10 +269,6 @@ Definition forall_def:
                    if ok then forall p t else return F od
 End
 
-Definition subset_def:
-  subset l1 l2 = EVERY (\t. MEM (t:mlstring) l2) l1
-End
-
 (*
   let types() = !the_type_constants
 *)
@@ -358,7 +394,7 @@ End
 
 Definition tyvars_def:
   tyvars x =
-    case x of (Tyapp _ args) => itlist union (MAP tyvars args) []
+    case x of (Tyapp _ args) => itlist mlstring_list_union (MAP tyvars args) []
             | (Tyvar tv) => [tv]
 Termination
   WF_REL_TAC `measure (type_size)` THEN Induct_on `args`
@@ -619,12 +655,21 @@ End
     | Comb(s,t) -> union (frees s) (frees t)
 *)
 
+Definition frees_def:
+  frees tm =
+    case tm of
+      Var _ _ => [tm]
+    | Const _ _ => []
+    | Abs bv bod => term_list_subtract (frees bod) [bv]
+    | Comb s t => term_list_union (frees s) (frees t)
+End
+
 (*
   let freesl tml = itlist (union o frees) tml []
 *)
 
 Definition freesl_def:
-  freesl tml = itlist (union o frees) tml []
+  freesl tml = itlist (term_list_union o frees) tml []
 End
 
 (*
@@ -639,7 +684,7 @@ End
 Definition freesin_def:
   freesin acc tm =
     case tm of
-      Var _ _ => MEM tm acc
+      Var _ _ => term_mem tm acc
     | Const _ _ => T
     | Abs bv bod => freesin (bv::acc) bod
     | Comb s t => freesin acc s /\ freesin acc t
@@ -652,6 +697,27 @@ End
     | Comb(s,t) -> vfree_in v s or vfree_in v t
     | _ -> tm = v
 *)
+
+Definition vfree_in_def:
+  vfree_in v tm =
+    case tm of
+      Abs bv bod => ~term_eq v bv /\ vfree_in v bod
+    | Comb s t => vfree_in v s \/ vfree_in v t
+    | _ => term_eq tm v
+End
+
+Theorem vfree_in_thm:
+   !name ty y. (VFREE_IN (Var name ty) y = vfree_in (Var name ty) y)
+Proof
+  ntac 2 gen_tac >> Induct >> simp[VFREE_IN_def,Once vfree_in_def] >>
+  simp[Once vfree_in_def,SimpRHS] >>
+  BasicProvers.CASE_TAC >>
+  simp[Q.SPECL[`Var x1 ty1`,`Var x2 ty2`]vfree_in_def] >>
+  simp[Q.SPECL[`Var x1 ty1`,`Const x2 ty2`]vfree_in_def] >>
+  simp[Q.SPECL[`Var x1 ty1`,`Comb x2 ty2`]vfree_in_def] >>
+  simp[Q.SPECL[`Var x1 ty1`,`Abs x2 ty2`]vfree_in_def] >>
+  METIS_TAC[]
+QED
 
 (*
   let rec type_vars_in_term tm =
@@ -669,8 +735,8 @@ Definition type_vars_in_term_def:
     case tm of
       Var _ ty   => tyvars ty
     | Const _ ty => tyvars ty
-    | Comb s t   => union (type_vars_in_term s) (type_vars_in_term t)
-    | Abs v t    => union (type_vars_in_term v) (type_vars_in_term t)
+    | Comb s t   => mlstring_list_union (type_vars_in_term s) (type_vars_in_term t)
+    | Abs v t    => mlstring_list_union (type_vars_in_term v) (type_vars_in_term t)
 End
 
 (*
@@ -684,16 +750,40 @@ End
   this a non-failing function to make it pure.
 *)
 
+Definition variant_def:
+  variant avoid v =
+    if EXISTS (vfree_in v) avoid then
+    case v of
+       Var s ty => variant avoid (Var(s ^ «'») ty)
+    | _ => v else v
+Termination
+  WF_REL_TAC `measure (\(avoid,v).
+     let n = SUM_SET (BIGUNION (set (MAP (λa. {strlen x + 1 | ∃ty. VFREE_IN (Var x ty) a}) avoid))) in
+       n - (case v of Var x ty => strlen x | _ => 0))` >>
+   gen_tac >> Cases >> srw_tac[][strlen_def,strcat_thm] >>
+   qsuff_tac`STRLEN s' < n` >- simp[] >>
+   simp[Abbr`n`] >> fs[GSYM vfree_in_thm,EXISTS_MEM] >>
+   match_mp_tac SUM_SET_IN_LT >>
+   qexists_tac`STRLEN s' + 1` >> simp[MEM_MAP,PULL_EXISTS] >>
+   map_every qexists_tac[`e`,`strlit s'`,`ty`] >> simp[] >> rw[] >>
+   qmatch_abbrev_tac`FINITE s` >>
+   `s = IMAGE (λ(x,ty). strlen x + 1) {(x,ty) | VFREE_IN (Var x ty) a}` by (
+     simp[Abbr`s`,pred_setTheory.EXTENSION,PULL_EXISTS,strlen_def] ) >>
+   pop_assum SUBST1_TAC >>
+   match_mp_tac pred_setTheory.IMAGE_FINITE >>
+   simp[]
+End
+
 Theorem EXISTS_IMP[local]:
   !xs p. EXISTS p xs ==> ?x. MEM x xs /\ p x
 Proof
   Induct THEN SIMP_TAC (srw_ss()) [EXISTS_DEF] THEN METIS_TAC []
 QED
 
-Theorem MEM_subtract[local]:
-  !y z x. MEM x (subtract y z) = (MEM x y /\ ~MEM x z)
+Theorem MEM_term_list_subtract[local]:
+  !y z x. MEM x (term_list_subtract y z) = (MEM x y /\ ~MEM x z)
 Proof
-  FULL_SIMP_TAC std_ss [subtract_def,MEM_FILTER] THEN METIS_TAC []
+  FULL_SIMP_TAC std_ss [term_list_subtract_def,MEM_FILTER] THEN METIS_TAC []
 QED
 
 Theorem vfree_in_IMP[local]:
@@ -703,7 +793,7 @@ Proof
   THEN REPEAT STRIP_TAC THEN Cases_on `x` THEN POP_ASSUM MP_TAC
   THEN ONCE_REWRITE_TAC [vfree_in_def,frees_def]
   THEN FULL_SIMP_TAC (srw_ss()) []
-  THEN FULL_SIMP_TAC (srw_ss()) [MEM_union,MEM_subtract]
+  THEN FULL_SIMP_TAC (srw_ss()) [MEM_UNION_LIST,MEM_term_list_subtract]
   THEN REPEAT STRIP_TAC THEN RES_TAC THEN ASM_SIMP_TAC std_ss []
 QED
 
@@ -1312,7 +1402,7 @@ Definition first_dup_def:
   case ls of
   | [] => NONE
   | (h::t) =>
-    if MEM (h:mlstring) acc then SOME h else first_dup t (h::acc)
+    if mlstring_mem h acc then SOME h else first_dup t (h::acc)
 End
 
 Definition add_constants_def:
@@ -1330,7 +1420,7 @@ Definition new_specification_def:
                      (s,ty) <- dest_var l;
                      if ~(freesin [] r) then
                        failwith («new_specification: witness for » ^ s ^ « not closed»)
-                     else if ~(subset (type_vars_in_term r) (tyvars ty)) then
+                     else if ~(mlstring_list_subset (type_vars_in_term r) (tyvars ty)) then
                        failwith («new_specification: type variables for » ^ s ^ « not contained in the type»)
                      else return ((s,ty),r) od) eqs ;
        let vars = MAP FST eqs in
@@ -1425,7 +1515,7 @@ Definition new_basic_type_definition_def:
     if ok0 then failwith «new_basic_type_definition: Type already defined» else
     if ok1 \/ ok2 then failwith «new_basic_type_definition: Constant(s) already in use» else
     if (absname:mlstring) = repname then failwith «new_basic_type_definition: Constants must be distinct» else
-    if ~(asl = []) then
+    if asl ≠ [] then
       failwith «new_basic_type_definition: Assumptions in theorem» else
     do (P,x) <- try dest_comb c «new_basic_type_definition: Not a combination» ;
     if ~(freesin [] P) then
