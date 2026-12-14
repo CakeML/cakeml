@@ -732,20 +732,12 @@ QED
 (* If whose guard is only known to satisfy R *)
 Theorem Eval_If_guard[local]:
   Eval env x1 (λv. ∃c. v = Boolv c ∧ R c) /\
-  Eval env x2 (b t1) /\ Eval env x3 (b t2) /\
-  (∀c. R c ⇒ (if c then t1 else t2) = t) ==>
+  (∀c. R c ⇒ Eval env (if c then x2 else x3) (b t)) ==>
   Eval env (If x1 x2 x3) (b t)
 Proof
   rw [Eval_rw]
   \\ last_x_assum (qspecl_then [‘refs’,‘po’] strip_assume_tac)
-  \\ first_x_assum drule \\ strip_tac \\ gvs []
-  \\ ‘∀refs po. ∃ck1 res refs' ck2 po'.
-        evaluate (empty_state with <|clock := ck1; refs := refs;
-                                     ptr_eq_oracle := po|>)
-          env [if c then x2 else x3] =
-        (empty_state with <|clock := ck2; refs := refs ++ refs';
-                            ptr_eq_oracle := po'|>, Rval [res]) ∧
-        b (if c then t1 else t2) res’ by (Cases_on ‘c’ \\ fs [])
+  \\ first_x_assum drule \\ strip_tac
   \\ first_x_assum (qspecl_then [‘refs ++ refs'’,‘po'’] strip_assume_tac)
   \\ qpat_x_assum ‘evaluate _ env [x1] = _’ assume_tac
   \\ drule_then (qspec_then ‘ck1'’ mp_tac) evaluate_add_to_clock
@@ -763,8 +755,7 @@ Theorem Eval_PtrEq:
 Proof
   rpt strip_tac
   \\ irule Eval_If_guard
-  \\ qexistsl_tac [‘λc. c ⇒ y1 = y2’,‘t1’,‘t2’]
-  \\ simp []
+  \\ qexists_tac ‘λc. c ⇒ y1 = y2’ \\ BETA_TAC
   \\ conj_tac >- (rw [ptr_eq_def] \\ gvs [])
   \\ irule Eval_PtrEq_guard \\ qexists_tac ‘a’ \\ simp []
 QED
@@ -806,15 +797,16 @@ Proof
 QED
 
 Theorem Eval_PtrEq_If:
-  Eval env e (\v. ?c. v = Boolv c /\ (c ==> p)) /\
-  Eval env e1 (b t1) /\ Eval env e2 (b t2) ==>
+  (a1 ==> Eval env e (\v. ?c. v = Boolv c /\ (c ==> p))) /\
+  (a2 ==> Eval env e1 (b t1)) /\ (a3 ==> Eval env e2 (b t2)) ==>
   (p ==> t1 = t2) ==>
-  Eval env (If e e1 e2) (b (if p then t1 else t2))
+  (a1 /\ (CONTAINER p ==> a2) /\ a3 ==>
+   Eval env (If e e1 e2) (b (if p then t1 else t2)))
 Proof
-  rpt strip_tac
+  rw [CONTAINER_def]
   \\ irule Eval_If_guard
-  \\ qexistsl_tac [`\c. c ==> p`,`t1`,`t2`]
-  \\ simp []
+  \\ qexists_tac ‘λc. c ⇒ p’
+  \\ rw [] \\ gvs []
 QED
 
 (* booleans *)

@@ -653,7 +653,7 @@ Definition compile_cake_explore_def:
   compile_cake_explore (asm_conf :asm_config) (c :config) p =
     let (ps:(mlstring # any_prog) list,bm:num list,c,p) =
         to_lab_all asm_conf c p in
-      concat (append (FOLDR (pp_with_title any_prog_pp) Nil ps))
+      concat (append (explore_pp c.tap_conf ps))
 End
 
 (*----------------------------------------------------------------*

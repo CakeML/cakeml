@@ -71,12 +71,15 @@ val _ = use_long_names:=true;
 (* ------------------------------------------------------------------------- *)
 
 val res = translate source_to_flatTheory.alloc_tags1_def;
-val res = translate (DefnBase.one_line_ify NONE namespaceTheory.nsMap_def);
 val res = translate source_to_flatTheory.alloc_tags_def;
 val res = translate source_to_flatTheory.alloc_env_ref_def;
 val res = translate (source_to_flatTheory.glob_alloc_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
-val res = translate source_to_flatTheory.compile_decs_def;
+(* compile_decs runs compile_exp_acc, which equals compile_exp (compile_exp_acc_thm) *)
+val res = translate source_to_flatTheory.compile_exp_acc_def;
+val res = translate (source_to_flatTheory.compile_decs_def
+                     |> REWRITE_RULE [GSYM source_to_flatTheory.compile_exp_acc_nil,
+                                      GSYM (cj 4 source_to_flatTheory.compile_exp_acc_thm)]);
 val res = translate source_to_flatTheory.compile_prog_def;
 
 val _ = (length (hyp res) = 0)

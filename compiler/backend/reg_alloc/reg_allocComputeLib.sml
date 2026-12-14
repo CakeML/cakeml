@@ -184,9 +184,9 @@ let
         let val  v3 = Array.sub ( adj_ls, v4)
             val  v2 = Array.sub ( adj_ls, v5)
             val  v1 =
-          Array.update ( adj_ls, v4, (sorted_insert v5 [] v3))
+          Array.update ( adj_ls, v4, (sorted_insert v5 v3))
         in
-          Array.update ( adj_ls, v5, (sorted_insert v4 [] v2))
+          Array.update ( adj_ls, v5, (sorted_insert v4 v2))
         end));
 
   fun list_insert_edge v5 v4 =
@@ -396,6 +396,34 @@ fun get_oracle_raw alg t =
        optionSyntax.mk_option(sptreeSyntax.mk_sptree_ty numSyntax.num))
   end;
 
+(* Same as get_oracle_raw, but returns the cv encoding of the oracle, i.e.
+   the result of applying from_list (from_option (from_sptree_sptree_spt Num))
+   to the term that get_oracle_raw returns *)
+local
+  fun cv_num i = cvSyntax.mk_cv_num (term_of_int i)
+  val cv0 = cv_num 0
+  val cv1 = cv_num 1
+  val cv2 = cv_num 2
+  val cv3 = cv_num 3
+  fun mk_cv_num_sptree t =
+    case t of
+      Ln => cv0
+    | Ls a => cvSyntax.mk_cv_pair (cv1, cv_num a)
+    | Bn (t1, t2) =>
+        cvSyntax.mk_cv_pair (cv2,
+          cvSyntax.mk_cv_pair (mk_cv_num_sptree t1, mk_cv_num_sptree t2))
+    | Bs (t1, a, t2) =>
+        cvSyntax.mk_cv_pair (cv3,
+          cvSyntax.mk_cv_pair (mk_cv_num_sptree t1,
+            cvSyntax.mk_cv_pair (cv_num a, mk_cv_num_sptree t2)))
+in
+  fun get_oracle_cv_raw alg t =
+    foldr (fn (col, rest) =>
+             cvSyntax.mk_cv_pair
+               (cvSyntax.mk_cv_pair (cv1, mk_cv_num_sptree col), rest))
+          cv0 (alloc_all_raw alg t)
+end;
+
 (* --- old version --- *)
 
 val add_reg_alloc_compset = extend_compset
@@ -439,9 +467,12 @@ val add_reg_alloc_compset = extend_compset
     reg_allocTheory.reset_move_related_def,
     reg_allocTheory.do_prefreeze_def,
     reg_allocTheory.do_freeze_def,
-    reg_allocTheory.safe_div_def,
+    reg_allocTheory.ratio_lt_def,
     reg_allocTheory.sorted_insert_def,
     reg_allocTheory.sorted_mem_def,
+    reg_allocTheory.sorted_split_def,
+    reg_allocTheory.sorted_diff_def,
+    reg_allocTheory.coalescable_moves_def,
     reg_allocTheory.update_move_def,
     reg_allocTheory.coalesce_parent_def,
     reg_allocTheory.do_upd_coalesce_def,

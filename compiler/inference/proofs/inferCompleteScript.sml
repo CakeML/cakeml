@@ -11,6 +11,7 @@ Ancestors
 Libs
   preamble
 
+val _ = augment_srw_ss [rewrites [mlstring_namespacePropsTheory.ns_copy_simps]];
 
 Theorem generalise_no_uvars[local]:
   (!m n s t dbvars.
@@ -188,7 +189,15 @@ Theorem env_rel_binding:
              (ZIP (nub fvs', MAP Infer_Tvar_db (COUNT_LIST (LENGTH (nub fvs')))))
              t);
       inf_c := nsEmpty;
-      inf_t := nsEmpty|>
+      inf_t := nsEmpty;
+      mv :=
+        ns_copy (nsSing name
+          (LENGTH (nub fvs'),
+           infer_type_subst
+             (ZIP (nub fvs', MAP Infer_Tvar_db (COUNT_LIST (LENGTH (nub fvs')))))
+             t));
+      mc := ns_copy nsEmpty;
+      mt := ns_copy nsEmpty|>
 Proof
   rw [env_rel_def]
   >- (
@@ -645,6 +654,8 @@ QED
 Resume infer_d_complete_canon[LetPoly]:
   rw[infer_d_def,success_eqns,init_state_def] >>
   `ienv_ok {} ienv` by fs [env_rel_def] >>
+  `ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+   ienv.mt = ns_copy ienv.inf_t` by fs [ienv_ok_def] >>
   `env_rel_complete FEMPTY ienv tenv Empty` by fs [env_rel_def] >>
   imp_res_tac env_rel_complete_bind>>
   pop_assum (qspec_then`tvs` assume_tac)>>
@@ -955,6 +966,8 @@ QED
 Resume infer_d_complete_canon[LetMono]:
   rw [infer_d_def, success_eqns,init_state_def] >>
   `ienv_ok {} ienv` by fs [env_rel_def] >>
+  `ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+   ienv.mt = ns_copy ienv.inf_t` by fs [ienv_ok_def] >>
   qpat_x_assum`env_rel A B` mp_tac>>
   simp[Once env_rel_def] >> strip_tac>>
   drule (GEN_ALL infer_pe_complete) >>
@@ -978,6 +991,7 @@ Resume infer_d_complete_canon[LetMono]:
     qmatch_abbrev_tac `env_rel tenv' ienv'` >>
     `ienv' = tenv_to_ienv tenv'`
       by (
+        irule ienv_copies_ok_eq >>
         unabbrev_all_tac >>
         rw [tenv_to_ienv_def, tenv_add_tvs_def, MAP_MAP_o, combinTheory.o_DEF, convert_env_def, LAMBDA_PROD] >>
         rw [namespaceTheory.alist_to_ns_def] >>
@@ -1007,6 +1021,8 @@ Resume infer_d_complete_canon[Letrec]:
   qmatch_goalsub_rename_tac`Dletrec locs funs` >>
   rw[infer_d_def,success_eqns,init_state_def]>>
   `ienv_ok {} ienv` by fs[env_rel_def]>>
+  `ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+   ienv.mt = ns_copy ienv.inf_t` by fs [ienv_ok_def] >>
   drule (GEN_ALL infer_funs_complete)>>
   disch_then (qspecl_then [`tvs`, `tenv`, `st1`, `<| loc := SOME locs; err := ienv.inf_t |>`, `funs`, `bindings`] mp_tac) >>
   fs[]>>
@@ -1105,7 +1121,10 @@ Resume infer_d_complete_canon[Letrec]:
       >-
         (drule (env_rel_e_sound_letrec_merge0|>INST_TYPE [alpha|->``:tvarN``,beta|->``:exp``])>>
         simp[MAP2_MAP,LENGTH_COUNT_LIST]>>
-        disch_then(qspecl_then[`funs`,`ienv`,`tenv`,`bind_tvar num_gen Empty`,`0n`] mp_tac)>>
+        disch_then(qspecl_then[
+          `ns_copy (nsAppend (alist_to_ns (MAP (λ((f,x,e),uvar). (f,0,uvar))
+             (ZIP (funs,MAP (λn. Infer_Tuvar n) (COUNT_LIST (LENGTH funs)))))) ienv.inf_v)`,
+          `funs`,`ienv`,`tenv`,`bind_tvar num_gen Empty`,`0n`] mp_tac)>>
         fs[sub_completion_def,SUBSET_DEF]>>impl_tac
         >-
           (rw[]
@@ -1310,11 +1329,15 @@ Resume infer_d_complete_canon[Letrec]:
 QED
 
 Resume infer_d_complete_canon[Dtype]:
+  `ienv.mt = ns_copy ienv.inf_t` by fs [env_rel_def, ienv_ok_def] >>
+  `ienv.inf_t = tenv.t` by fs [env_rel_def, env_rel_complete_def] >>
+  fs [] >>
   rw [infer_d_def, success_eqns,n_fresh_id_def]
   >- (
     qmatch_abbrev_tac `env_rel tenv' ienv'` >>
     `ienv' = tenv_to_ienv tenv'`
       by (
+        irule ienv_copies_ok_eq >>
         unabbrev_all_tac >>
         rw [tenv_to_ienv_def] >>
         fs [env_rel_def, env_rel_complete_def]) >>
@@ -1325,12 +1348,14 @@ Resume infer_d_complete_canon[Dtype]:
 QED
 
 Resume infer_d_complete_canon[Dtabbrev]:
+  `ienv.mt = ns_copy ienv.inf_t` by fs [env_rel_def, ienv_ok_def] >>
   `tenv.t = ienv.inf_t` by fs [env_rel_def, env_rel_complete_def] >>
   fs [] >>
   rw [infer_d_def,success_eqns, type_name_check_subst_comp_thm] >>
   qmatch_abbrev_tac `env_rel tenv' ienv'` >>
   `ienv' = tenv_to_ienv tenv'`
     by (
+      irule ienv_copies_ok_eq >>
       unabbrev_all_tac >>
       rw [tenv_to_ienv_def] >>
       fs [env_rel_def, env_rel_complete_def]) >>
@@ -1340,12 +1365,14 @@ Resume infer_d_complete_canon[Dtabbrev]:
 QED
 
 Resume infer_d_complete_canon[Dexn]:
+  `ienv.mt = ns_copy ienv.inf_t` by fs [env_rel_def, ienv_ok_def] >>
   `tenv.t = ienv.inf_t` by fs [env_rel_def, env_rel_complete_def] >>
   fs [] >>
   rw [infer_d_def, success_eqns,type_name_check_subst_comp_thm] >>
   qmatch_abbrev_tac `env_rel tenv' ienv'` >>
   `ienv' = tenv_to_ienv tenv'`
     by (
+      irule ienv_copies_ok_eq >>
       unabbrev_all_tac >>
       rw [tenv_to_ienv_def] >>
       fs [env_rel_def, env_rel_complete_def] >>
@@ -1375,6 +1402,8 @@ Resume infer_d_complete_canon[Dlocal]:
   >- (
     fs[env_rel_extend]>>
     irule inf_set_tids_extend_dec_ienv>>
+    `ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+     ienv.mt = ns_copy ienv.inf_t` by fs [env_rel_def, ienv_ok_def] >>
     imp_res_tac (CONJUNCT2 infer_d_inf_set_tids)>>
     rfs[]>>
     goal_assum(first_assum o mp_then Any mp_tac)>>
@@ -1413,7 +1442,9 @@ Resume infer_d_complete_canon[Cons]:
   disch_then drule>> strip_tac>>
   disch_then drule>> simp[]
   \\ impl_tac >- (
-    drule(CONJUNCT1 infer_d_inf_set_tids)
+    `ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+     ienv.mt = ns_copy ienv.inf_t` by fs [env_rel_def, ienv_ok_def]
+    \\ drule(CONJUNCT1 infer_d_inf_set_tids)
     \\ fs[]
     \\ strip_tac
     \\ irule inf_set_tids_extend_dec_ienv

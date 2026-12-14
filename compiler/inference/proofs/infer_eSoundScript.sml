@@ -10,6 +10,7 @@ Libs
   preamble
 
 val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj"]
+val _ = augment_srw_ss [rewrites [mlstring_namespacePropsTheory.ns_copy_simps]];
 
 (* ---------- sub_completion ---------- *)
 
@@ -253,6 +254,8 @@ Theorem infer_p_sound:
     tenv_ctor_ok tenv.c ∧
     ienv.inf_c = tenv.c ∧
     ienv.inf_t = tenv.t ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t ∧
     tenv_abbrev_ok tenv.t ∧
     sub_completion tvs st'.next_uvar st'.subst extra_constraints s
     ⇒
@@ -263,6 +266,8 @@ Theorem infer_p_sound:
     tenv_ctor_ok tenv.c ∧
     ienv.inf_c = tenv.c ∧
     ienv.inf_t = tenv.t ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t ∧
     tenv_abbrev_ok tenv.t ∧
     sub_completion tvs st'.next_uvar st'.subst extra_constraints s
     ⇒
@@ -415,6 +420,8 @@ Theorem infer_shape_sound:
     tenv_ctor_ok tenv.c ∧
     ienv.inf_c = tenv.c ∧
     ienv.inf_t = tenv.t ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t ∧
     tenv_abbrev_ok tenv.t ∧
     sub_completion tvs st'.next_uvar st'.subst extra_constraints s
     ⇒
@@ -425,6 +432,8 @@ Theorem infer_shape_sound:
     tenv_ctor_ok tenv.c ∧
     ienv.inf_c = tenv.c ∧
     ienv.inf_t = tenv.t ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t ∧
     tenv_abbrev_ok tenv.t ∧
     sub_completion tvs st'.next_uvar st'.subst extra_constraints s
     ⇒
@@ -699,7 +708,7 @@ Proof
     rename1 `open_ienv path ienv = SOME opened`
     >> `∃typed_open. open_tenv path tenv = SOME typed_open`
       by (
-        fs [env_rel_sound_def]
+        fs [env_rel_sound_def, ienv_ok_def]
         >> metis_tac [open_envs_none, option_nchotomy, NOT_SOME_NONE])
     >> rename1 `open_tenv path tenv = SOME typed_open`
     >> `ienv_ok (count st.next_uvar) (extend_dec_ienv opened ienv)`
@@ -794,7 +803,9 @@ Proof
  (* Lit float64 *)
  >- binop_tac
  >- ( (* Var *)
-   drule env_rel_sound_lookup_some
+   `ienv.mv = ns_copy ienv.inf_v` by fs [ienv_ok_def]
+   >> fs []
+   >> drule env_rel_sound_lookup_some
    >> disch_then drule
    >> rw []
    >> rename1 `nsLookup _ _ = SOME v`
@@ -830,6 +841,8 @@ Proof
      rw [t_walkstar_eqn1, convert_t_def, Tref_def] >>
      metis_tac [MAP_MAP_o])
  >- ( (* Con *)
+     `ienv.mc = ns_copy ienv.inf_c` by fs [ienv_ok_def] >>
+     fs [] >>
      rename1 `nsLookup _ _ = SOME v` >>
      `?tvs ts t. v = (tvs, ts, t)` by metis_tac [pair_CASES] >>
      rw [] >>
@@ -1058,7 +1071,7 @@ Proof
      >> metis_tac []))
  >- ( (* Letrec *)
    qmatch_assum_abbrev_tac
-       `infer_funs _ (_ with inf_v := nsAppend bindings _) _ _ = (M_success funs_ts, st1)`
+       `infer_funs _ (_ with <|inf_v := nsAppend bindings _; mv := mbindings|>) _ _ = (M_success funs_ts, st1)`
    >> rename1 `pure_add_constraints st1.subst _ st2.subst`
    >> rename1 `infer_e _ _ _ _ = (M_success t, st3)`
    >> drule (List.nth (CONJUNCTS infer_e_wfs, 3))
@@ -1070,7 +1083,7 @@ Proof
                  by metis_tac [sub_completion_infer] >>
      `?constraints2. sub_completion (num_tvs tenvE) st1.next_uvar st1.subst constraints2 s`
                  by metis_tac [sub_completion_add_constraints] >>
-     `env_rel_sound s (ienv with inf_v := nsAppend bindings ienv.inf_v) tenv (bind_var_list 0 tenv' tenvE)`
+     `env_rel_sound s (ienv with <|inf_v := nsAppend bindings ienv.inf_v; mv := mbindings|>) tenv (bind_var_list 0 tenv' tenvE)`
                  by (UNABBREV_ALL_TAC >>
                      simp_tac bool_ss [Once ADD_COMM] >>
                      match_mp_tac env_rel_e_sound_letrec_merge0 >>fs[]>>
@@ -1082,12 +1095,14 @@ Proof
                      imp_res_tac infer_e_next_uvar_mono >>
                      fs []) >>
      `ienv_ok (count (LENGTH funs + st.next_uvar))
-       (ienv with inf_v := nsAppend bindings ienv.inf_v)`
+       (ienv with <|inf_v := nsAppend bindings ienv.inf_v; mv := mbindings|>)`
                  by (fs [ienv_ok_def, ienv_val_ok_def] >>
-                     irule nsAll_nsAppend >>
-                     simp []
-                     >> conj_tac >- rw [check_env_letrec_lem, Abbr `bindings`]
-                     >> metis_tac [check_env_more, DECIDE ``x ≤ y+x:num``])
+                     conj_tac >- (
+                       irule nsAll_nsAppend >>
+                       simp []
+                       >> conj_tac >- rw [check_env_letrec_lem, Abbr `bindings`]
+                       >> metis_tac [check_env_more, DECIDE ``x ≤ y+x:num``]) >>
+                     simp [Abbr `mbindings`, Abbr `bindings`])
    >> first_x_assum drule
    >> asm_simp_tac (srw_ss()) []
    >> disch_then drule
@@ -1151,7 +1166,7 @@ Proof
      irule check_freevars_empty_convert_unconvert_id >>
      metis_tac [check_freevars_empty_convert_unconvert_id])
  >- (* Tannot *)
-    (fs [env_rel_sound_def] >>
+    (fs [env_rel_sound_def, ienv_ok_def] >>
      metis_tac [])
  >- (* Tannot*)
     (`convert_t (t_walkstar s t') = type_name_subst tenv.t t`
@@ -1212,7 +1227,9 @@ Proof
            by (rw [] >>
                metis_tac [infer_p_wfs, t_unify_wfs]) >>
      imp_res_tac infer_p_check_t >>
-     `ienv_ok (count (st'' with subst:=s').next_uvar) (ienv with inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) (SND (t,env')))) ienv.inf_v)`
+     `ienv_ok (count (st'' with subst:=s').next_uvar)
+        (ienv with <|inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) (SND (t,env')))) ienv.inf_v;
+                     mv := msBindList (MAP (λ(n,t). (n,0,t)) env') ienv.mv|>)`
            by (
              fs [ienv_ok_def, ienv_val_ok_def]
              >> irule nsAll_nsAppend
@@ -1240,7 +1257,8 @@ Proof
                >> fs []
                >> metis_tac [check_t_more4])) >>
      `env_rel_sound s
-       (ienv with inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) env')) ienv.inf_v)
+       (ienv with <|inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) env')) ienv.inf_v;
+                    mv := msBindList (MAP (λ(n,t). (n,0,t)) env') ienv.mv|>)
        tenv
        (bind_var_list 0 (convert_env s env') tenvE)`
               by (
@@ -1285,7 +1303,8 @@ Proof
  `t_wfs st'''.subst ∧ t_wfs (st with next_uvar := st.next_uvar + 1).subst` by metis_tac [infer_e_wfs, infer_st_rewrs] >>
      imp_res_tac sub_completion_infer_funs >>
      `env_rel_sound s
-         (ienv with inf_v := nsBind x (0,Infer_Tuvar st.next_uvar) ienv.inf_v)
+         (ienv with <|inf_v := nsBind x (0,Infer_Tuvar st.next_uvar) ienv.inf_v;
+                      mv := msBind x (0,Infer_Tuvar st.next_uvar) ienv.mv|>)
          tenv
          (Bind_name x 0 (convert_t (t_walkstar s (Infer_Tuvar st.next_uvar))) tenvE)`
               by (match_mp_tac env_rel_sound_extend0 >>

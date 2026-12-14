@@ -85,7 +85,7 @@ Proof
 QED
 
 Theorem fib_body_0:
-  fib_body [ValWord 0w] s ≈ Ret (INR (SOME (Return (ValWord 1w)),s with locals := FEMPTY))
+  fib_body [Val 0w] s ≈ Ret (INR (SOME (Return (Val 1w)),s with locals := FEMPTY))
 Proof
   assume_tac fib_shallow
   \\ pop_assum $ qspecl_then [‘0w’, ‘s’] assume_tac
@@ -93,7 +93,7 @@ Proof
 QED
 
 Theorem fib_body_1:
-  fib_body [ValWord 1w] s ≈ Ret (INR (SOME (Return (ValWord 1w)),s with locals := FEMPTY))
+  fib_body [Val 1w] s ≈ Ret (INR (SOME (Return (Val 1w)),s with locals := FEMPTY))
 Proof
   assume_tac fib_shallow
   \\ pop_assum $ qspecl_then [‘1w’, ‘s’] assume_tac
@@ -106,11 +106,11 @@ Theorem fib_body_greater:
   v_x_2 = v_x - 2w ⇒
   s.code = fib_codes ⇒
   (∀s. s.code = fib_codes ⇒
-       fib_body [ValWord v_x_1] s ≈ Ret (INR (SOME (Return (ValWord v_curr_1)),s with locals := FEMPTY))) ⇒
+       fib_body [Val v_x_1] s ≈ Ret (INR (SOME (Return (Val v_curr_1)),s with locals := FEMPTY))) ⇒
   (∀s. s.code = fib_codes ⇒
-       fib_body [ValWord v_x_2] s ≈ Ret (INR (SOME (Return (ValWord v_curr_2)),s with locals := FEMPTY))) ⇒
+       fib_body [Val v_x_2] s ≈ Ret (INR (SOME (Return (Val v_curr_2)),s with locals := FEMPTY))) ⇒
   v_curr_1 + v_curr_2 = v_curr ⇒
-  fib_body [ValWord v_x] s ≈ Ret (INR (SOME (Return (ValWord v_curr)),s with locals := FEMPTY))
+  fib_body [Val v_x] s ≈ Ret (INR (SOME (Return (Val v_curr)),s with locals := FEMPTY))
 Proof
   rpt strip_tac
   \\ assume_tac fib_shallow
@@ -163,7 +163,7 @@ Theorem fib_cond_fib:
   ∀v s.
     s.code = fib_codes ⇒
     v < 2 ** 31 ⇒
-    fib_body [ValWord (n2w v)] s ≈ Ret (INR (SOME (Return (ValWord (n2w (fib v)))),s with locals := FEMPTY))
+    fib_body [Val (n2w v)] s ≈ Ret (INR (SOME (Return (Val (n2w (fib v)))),s with locals := FEMPTY))
 Proof
   ho_match_mp_tac fib_ind
   \\ rpt strip_tac

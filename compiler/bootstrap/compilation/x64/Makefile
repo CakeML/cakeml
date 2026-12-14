@@ -20,12 +20,8 @@ else
 	EVALFLAG = -DEVAL
 endif
 
-ifeq ($(OS),Darwin)
-	# These options avoid linker warnings on macOS
-	LDFLAGS += -Wl,-no_pie
-endif
-
 CFLAGS+=-O2
+CFLAGS+=-Wall -Wextra -Werror -Wno-unused-parameter
 LDLIBS+=-lm
 CMLS = $(wildcard *.cml)
 CML_PROGS = $(patsubst %.cml,%.cake$(SUFF),$(CMLS))
@@ -85,7 +81,7 @@ cake_riscv_host: cake-sexpr basis_ffi.c cake$(SUFF)
 	$(PREF)cake$(SUFF) $(CAKEFLAGS) <$< >$@
 
 %.cake$(SUFF) : %.cake.S basis_ffi.c
-	$(CC) $< basis_ffi.c $(LOADLIBES) $(LDLIBS) -o $@ $(LDFLAGS) $(LDLIBS)
+	$(CC) $(CFLAGS) $< basis_ffi.c $(LOADLIBES) $(LDLIBS) -o $@ $(LDFLAGS) $(LDLIBS)
 
 clean:
 	$(RM) basis_ffi.o cake.o cake_seg.o cake$(SUFF) *.cake.o *.cake.S *.cake$(SUFF)

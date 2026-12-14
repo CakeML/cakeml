@@ -141,6 +141,8 @@ Proof
 QED
 
 val _ = translate sorted_mem_def;
+val _ = translate sorted_split_def;
+val _ = translate sorted_diff_def;
 
 val _ = m_translate (revive_moves_def |> REWRITE_RULE[rewrite_subs]);
 
@@ -182,7 +184,7 @@ val _ = m_translate reset_move_related_def;
 val _ = m_translate (do_prefreeze_def |> REWRITE_RULE [rewrite_subs]);
 val _ = m_translate do_freeze_def;
 
-val _ = translate safe_div_def;
+val _ = translate ratio_lt_def;
 val _ = m_translate st_ex_list_MIN_cost_def;
 val _ = m_translate st_ex_list_MAX_deg_def;
 val _ = m_translate do_spill_def;
@@ -222,6 +224,7 @@ val _ = translate resort_moves_def;
 val _ = m_translate (full_consistency_ok_def |> REWRITE_RULE [MEMBER_INTRO,
                            METIS_PROVE [] ``~(b1 /\ b2) <=> ~b1 \/ ~b2``]);
 val _ = translate update_move_def;
+val _ = translate coalescable_moves_def;
 val _ = m_translate do_reg_alloc_def;
 
 (* Finish the monadic translation *)
@@ -281,8 +284,7 @@ val farrays_manip_list = [
     ("colors", get_colors_def, set_colors_def, linear_scanTheory.colors_length_def, linear_scanTheory.colors_sub_def, linear_scanTheory.update_colors_def),
     ("int_beg", get_int_beg_def, set_int_beg_def, linear_scanTheory.int_beg_length_def, linear_scanTheory.int_beg_sub_def, linear_scanTheory.update_int_beg_def),
     ("int_end", get_int_end_def, set_int_end_def, linear_scanTheory.int_end_length_def, linear_scanTheory.int_end_sub_def, linear_scanTheory.update_int_end_def),
-    ("sorted_regs", get_sorted_regs_def, set_sorted_regs_def, linear_scanTheory.sorted_regs_length_def, linear_scanTheory.sorted_regs_sub_def, linear_scanTheory.update_sorted_regs_def),
-    ("sorted_moves", get_sorted_moves_def, set_sorted_moves_def, linear_scanTheory.sorted_moves_length_def, linear_scanTheory.sorted_moves_sub_def, linear_scanTheory.update_sorted_moves_def)
+    ("sorted_regs", get_sorted_regs_def, set_sorted_regs_def, linear_scanTheory.sorted_regs_length_def, linear_scanTheory.sorted_regs_sub_def, linear_scanTheory.update_sorted_regs_def)
 ];
 
 val add_type_theories  = ([] : string list);
@@ -357,12 +359,8 @@ val res = m_translate linear_scanTheory.partition_regs_def;
 
 val res = m_translate linear_scanTheory.sort_regs_def;
 val res = m_translate linear_scanTheory.sorted_regs_to_list_def;
-val res = m_translate linear_scanTheory.list_to_sorted_moves_def;
 
-val res = m_translate linear_scanTheory.swap_moves_def;
-val res = m_translate linear_scanTheory.partition_moves_def;
-val res = m_translate linear_scanTheory.sort_moves_def;
-val res = m_translate linear_scanTheory.sorted_moves_to_list_def;
+val res = translate linear_scanTheory.sort_moves_rev_def;
 
 val res = m_translate linear_scanTheory.edges_to_adjlist_def;
 val res = m_translate linear_scanTheory.st_ex_FILTER_good_def;

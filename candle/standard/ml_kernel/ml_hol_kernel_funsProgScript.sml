@@ -13,6 +13,7 @@ Ancestors
   holAxiomsSyntax (* for setting up the context *)
   runtime_check (* Adds runtime type checks *)
   holKernelPmatch[qualified]
+  holKernelProof[qualified]
 Libs
   preamble ml_translatorLib ml_progLib cfTacticsLib Satisfy
   basisFunctionsLib ml_monadStoreLib ml_monad_translatorLib
@@ -182,7 +183,45 @@ val res = translate (assert_check [‘i’,‘ty’] call_type_subst_def);
 val _ = ml_prog_update open_local_block;
 
 val res = translate alphavars_def;
-val res = translate holKernelPmatchTheory.raconv_def;
+
+val res = translate_no_ind holKernelPmatchTheory.raconv_def;
+Theorem raconv_ind[local]:
+  raconv_ind
+Proof
+  rewrite_tac [definition "raconv_ind_def"]
+  >> rpt gen_tac >> strip_tac
+  >> suff ‘∀t1 env t2. P env t1 t2’
+  >- (pop_assum kall_tac >> simp [])
+  >> Induct
+  >> rpt gen_tac
+  >> first_x_assum match_mp_tac
+  >> rpt strip_tac >> gvs []
+QED
+val _ = raconv_ind |> update_precondition;
+
+
+Theorem alphavars_refl[local]:
+  ∀env v. (∀x y. MEM (x,y) env ⇒ x = y) ⇒ alphavars env v v
+Proof
+  Induct >> simp [alphavars_def, FORALL_PROD]
+QED
+
+Theorem raconv_side:
+  ∀t1 env t2. welltyped t1 ∨ welltyped t2 ⇒ raconv_side env t1 t2
+Proof
+  Induct
+  >> once_rewrite_tac [theorem "raconv_side_def"]
+  >> rpt gen_tac >> strip_tac
+  >> Cases_on ‘t2’
+  (* srw_ss is slow on the PMATCH, so evaluate it with std_ss *)
+  >> full_simp_tac std_ss
+       [holSyntaxExtraTheory.WELLTYPED_CLAUSES, holSyntaxTheory.term_distinct, PMATCH_EVAL,
+        PMATCH_ROW_COND_def, TRUE_def, FALSE_def, EXISTS_PROD]
+  >> rw []
+  >> rpt (SELECT_ELIM_TAC >> simp [EXISTS_PROD, FORALL_PROD] >> rw [])
+  >> gvs [Once raconv_def, ptr_eq_def, EVERY_MEM, FORALL_PROD, alphavars_refl]
+QED
+val _ = raconv_side |> update_precondition;
 
 val res = translate (assert_check [‘tm1’,‘tm2’] aconv_def);
 
@@ -262,104 +301,112 @@ val res = translate concl_def;
 
 val _ = ml_prog_update open_local_block;
 
-Definition type_compare_def:
-  (type_compare t1 t2 =
-     case (t1,t2) of
-     | (Tyvar x1,Tyvar x2) => mlstring$compare x1 x2
-     | (Tyvar x1,Tyapp _ _) => Less
-     | (Tyapp x1 a1,Tyvar _) => Greater
-     | (Tyapp x1 a1,Tyapp x2 a2) =>
-         case mlstring$compare x1 x2 of
-         | Equal => type_list_compare a1 a2
-         | other => other) /\
-  (type_list_compare ts1 ts2 =
-     case (ts1,ts2) of
-     | ([],[]) => Equal
-     | ([],t2::ts2) => Less
-     | (t1::ts1,[]) => Greater
-     | (t1::ts1,t2::ts2) =>
-         (case type_compare t1 t2 of
-          | Equal => type_list_compare ts1 ts2
-          | other => other))
-End
-
-val type_cmp_thm = Q.prove(
-  `(type_cmp = type_compare) /\
-    (list_cmp type_cmp = type_list_compare)`,
-  fs [FUN_EQ_THM]
-  \\ HO_MATCH_MP_TAC (fetch "-" "type_compare_ind")
-  \\ REPEAT STRIP_TAC \\ fs []
-  \\ ONCE_REWRITE_TAC [holSyntaxExtraTheory.type_cmp_thm]
-  \\ ONCE_REWRITE_TAC [type_compare_def]
-  \\ REPEAT BasicProvers.CASE_TAC
-  \\ fs [comparisonTheory.pair_cmp_def,ternaryComparisonsTheory.list_compare_def])
-  |> CONJUNCT1;
-
-val _ = add_preferred_thy "-";
-Theorem type_cmp_ind =
-  (fetch "-" "type_compare_ind") |> RW [GSYM type_cmp_thm]
-val res = translate (type_compare_def |> RW [GSYM type_cmp_thm]);
-
-Definition term_compare_def:
-  term_compare t1 t2 =
-     case (t1,t2) of
-       (Var x1 ty1,Var x2 ty2) =>
-         (case mlstring$compare x1 x2 of
-            Less => Less
-          | Equal => type_cmp ty1 ty2
-          | Greater => Greater)
-     | (Var x1 ty1,Const v52 v53) => Less
-     | (Var x1 ty1,Comb v54 v55) => Less
-     | (Var x1 ty1,Abs v56 v57) => Less
-     | (Const x1' ty1',Var v66 v67) => Greater
-     | (Const x1' ty1',Const x2' ty2') =>
-         (case mlstring$compare x1' x2' of
-            Less => Less
-          | Equal => type_cmp ty1' ty2'
-          | Greater => Greater)
-     | (Const x1' ty1',Comb v70 v71) => Less
-     | (Const x1' ty1',Abs v72 v73) => Less
-     | (Comb s1 t1,Var v82 v83) => Greater
-     | (Comb s1 t1,Const v84 v85) => Greater
-     | (Comb s1 t1,Comb s2 t2) =>
-         (case term_compare s1 s2 of
-            Less => Less
-          | Equal => term_compare t1 t2
-          | Greater => Greater)
-     | (Comb s1 t1,Abs v88 v89) => Less
-     | (Abs s1' t1',Var v98 v99) => Greater
-     | (Abs s1' t1',Const v100 v101) => Greater
-     | (Abs s1' t1',Comb v102 v103) => Greater
-     | (Abs s1' t1',Abs s2' t2') =>
-         case term_compare s1' s2' of
-           Less => Less
-         | Equal => term_compare t1' t2'
-         | Greater => Greater
-End
-
-Theorem term_cmp_thm[local]:
-  term_cmp = term_compare
+val res = translate_no_ind holKernelTheory.type_cmp_def;
+Theorem type_cmp_ind[local]:
+  type_cmp_ind
 Proof
-  fs [FUN_EQ_THM]
-  \\ HO_MATCH_MP_TAC (fetch "-" "term_compare_ind")
-  \\ REPEAT STRIP_TAC \\ fs []
-  \\ ONCE_REWRITE_TAC [holSyntaxExtraTheory.term_cmp_thm]
-  \\ ONCE_REWRITE_TAC [term_compare_def]
-  \\ REPEAT BasicProvers.CASE_TAC
-  \\ fs [comparisonTheory.pair_cmp_def]
+  once_rewrite_tac [fetch "-" "type_cmp_ind_def"]
+  >> rpt gen_tac >> strip_tac
+  >> have ‘∀l. (∀t. MEM t l ⇒ ∀t2. P0 t t2) ⇒ ∀l2. P1 l l2’
+  >- (Induct >> rw [])
+  >> have ‘∀t t2. P0 t t2’
+  >- (ho_match_mp_tac $ TypeBase.induction_of “:type” >> rw [])
+  >> simp []
+QED
+val _ = type_cmp_ind |> update_precondition;
+
+Theorem mlstring_compare_refl[local]:
+  ∀s:mlstring. compare s s = Equal
+Proof
+  assume_tac mlstringTheory.good_cmp_compare
+  >> fs [comparisonTheory.good_cmp_def]
 QED
 
-val _ = add_preferred_thy "-";
-Theorem term_cmp_ind =
-  (fetch "-" "term_compare_ind") |> RW [GSYM term_cmp_thm]
-val res = translate (term_compare_def |> RW [GSYM term_cmp_thm]);
+Theorem type_cmp_refl[local]:
+  (∀t. type_cmp t t = Equal) ∧ (∀ts. type_list_cmp ts ts = Equal)
+Proof
+  rw [] >> simp [Once type_cmp_def, ptr_eq_def]
+QED
+
+Theorem type_cmp_side[local]:
+  (∀t1 t2. type_cmp_side t1 t2) ∧ (∀ts1 ts2. type_list_cmp_side ts1 ts2)
+Proof
+  ho_match_mp_tac (REWRITE_RULE [fetch "-" "type_cmp_ind_def"] type_cmp_ind)
+  >> rpt strip_tac
+  >> once_rewrite_tac [fetch "-" "type_cmp_side_def"]
+  >> rw [] >> gvs []
+  >> every_case_tac >> gvs [mlstring_compare_refl, type_cmp_refl]
+QED
+val _ = type_cmp_side |> update_precondition;
+
+val res = translate_no_ind holKernelTheory.term_cmp_def;
+Theorem term_cmp_ind[local]:
+  term_cmp_ind
+Proof
+  once_rewrite_tac [fetch "-" "term_cmp_ind_def"]
+  >> rpt gen_tac >> strip_tac
+  >> Induct >> rpt gen_tac
+  >> first_x_assum irule >> simp []
+QED
+val _ = term_cmp_ind |> update_precondition;
+
+Theorem term_cmp_refl[local]:
+  term_cmp t t = Equal
+Proof
+  simp [Once term_cmp_def, ptr_eq_def]
+QED
+
+Theorem term_cmp_side[local]:
+  ∀t1 t2. term_cmp_side t1 t2
+Proof
+  Induct >> simp [Once $ fetch "-" "term_cmp_side_def"]
+  >> simp [mlstring_compare_refl, type_cmp_refl, term_cmp_refl]
+QED
+val _ = term_cmp_side |> update_precondition;
+
 
 val res = translate (assert_check [‘ty’] holKernelPmatchTheory.codomain_def);
 val res = translate holSyntaxTheory.typeof_def;
-val res = translate holSyntaxTheory.ordav_def;
-val res = translate holSyntaxTheory.orda_def;
-val res = translate holSyntaxTheory.term_remove_def;
-val res = translate holSyntaxTheory.term_union_def;
+val res = translate holKernelTheory.ordav_def;
+
+val res = translate_no_ind holKernelTheory.orda_def;
+Theorem orda_ind[local]:
+  orda_ind
+Proof
+  once_rewrite_tac [definition "orda_ind_def"]
+  >> rpt gen_tac >> strip_tac
+  >> suff ‘∀t1 env t2. P env t1 t2’
+  >- simp []
+  >> Induct >> rw []
+QED
+val _ = orda_ind |> update_precondition;
+
+Theorem ordav_refl[local]:
+  ∀env v. (∀x y. MEM (x,y) env ⇒ x = y) ⇒ ordav env v v = EQUAL
+Proof
+  Induct >> simp [ordav_def, term_cmp_refl, FORALL_PROD, DISJ_IMP_THM]
+QED
+
+Theorem orda_refl[local]:
+  ∀env t. (∀x y. MEM (x,y) env ⇒ x = y) ⇒ orda env t t = EQUAL
+Proof
+  rw [Once orda_def, ptr_eq_def, EVERY_MEM, FORALL_PROD]
+QED
+
+Theorem orda_side[local]:
+  ∀t1 env t2. orda_side env t1 t2
+Proof
+  Induct
+  >> once_rewrite_tac [theorem "orda_side_def"]
+  >> rpt strip_tac
+  >> gvs [term_cmp_refl, type_cmp_refl, orda_refl, ordav_refl,
+          EVERY_MEM, FORALL_PROD, DISJ_IMP_THM]
+QED
+val _ = orda_side |> update_precondition;
+
+val res = translate holKernelTheory.term_remove_def;
+
+val res = translate holKernelTheory.term_union_def;
 
 val def = try_def |> m_translate;
 val def = holKernelTheory.assoc_def  (* rec *) |> m_translate;
@@ -397,7 +444,22 @@ val def = holKernelPmatchTheory.type_of_def |> m_translate; (* PMATCH *)
 val _ = (next_ml_names := ["type_of"]);
 
 val def = can_def |> m_translate;
-val def = image_def |> m_translate;
+val def = term_image_def |> m_translate;
+
+Theorem term_image_side:
+  ∀z x y. hypset_ok z ⇒ term_image_side x y z
+Proof
+  Induct
+  >> once_rewrite_tac [theorem "term_image_side_def"]
+  >> rw []
+  >- (fs [holSyntaxExtraTheory.hypset_ok_cons])
+  >> simp [
+      holKernelProofTheory.term_union_eq_TERM_UNION,
+      holSyntaxExtraTheory.TERM_UNION_sing_cons
+    ]
+QED
+val _ = term_image_side |> update_precondition;
+
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -466,6 +528,16 @@ val def = call_new_type_def |> assert_check [‘n’] |> m_translate
 
 val _ = next_ml_names := ["EQ_MP", "ASSUME"];
 val def = holKernelPmatchTheory.EQ_MP_def |> m_translate
+Theorem eq_mp_side:
+  sequent_ok_syn y ⇒ eq_mp_side st x y
+Proof
+  rw [definition "eq_mp_side_def", definition "aconv_side_def"]
+  >> fs [holKernelProofTheory.sequent_ok_syn_def]
+  >> match_mp_tac raconv_side
+  >> simp []
+QED
+val _ = eq_mp_side |> update_precondition
+
 val def = ASSUME_def |> assert_check [‘tm’] |> m_translate
 
 val def = new_axiom_def |> assert_check [‘tm’] |> m_translate
@@ -492,6 +564,17 @@ val _ = next_ml_names :=
 val def = REFL_def |> assert_check [‘tm’] |> m_translate
 val def = holKernelPmatchTheory.TRANS_def |> m_translate
 
+Theorem trans_side:
+  sequent_ok_syn y ⇒ trans_side st x y
+Proof
+  rw [definition "trans_side_def", definition "aconv_side_def"]
+  >> gvs [holKernelProofTheory.sequent_ok_syn_def]
+  >> match_mp_tac raconv_side
+  >> simp []
+QED
+val _ = trans_side |> update_precondition
+
+
 val MK_COMB_lemma = prove(
   ``MK_COMB x = case x of (Sequent asl1 c1,Sequent asl2 c2) =>
                   MK_COMB (Sequent asl1 c1,Sequent asl2 c2)``,
@@ -514,7 +597,25 @@ val def = new_basic_definition_def |> assert_check [‘tm’] |> m_translate
 
 val _ = next_ml_names := ["INST_TYPE", "INST"];
 val def = (INST_TYPE_def |> SIMP_RULE std_ss [LET_DEF]) |> assert_check [‘theta’] |> m_translate
+Theorem inst_type_side:
+  sequent_ok_syn y ⇒ inst_type_side st x y
+Proof
+  rw [definition "inst_type_side_def"]
+  >> match_mp_tac term_image_side
+  >> fs [holKernelProofTheory.sequent_ok_syn_def]
+QED
+val _ = inst_type_side |> update_precondition
+
 val def = (INST_def |> SIMP_RULE std_ss [LET_DEF]) |> assert_check [‘theta’] |> m_translate
+Theorem inst_side:
+  sequent_ok_syn y ⇒ inst_1_side st x y
+Proof
+  rw [definition "inst_1_side_def"]
+  >> match_mp_tac term_image_side
+  >> fs [holKernelProofTheory.sequent_ok_syn_def]
+QED
+val _ = inst_side |> update_precondition
+
 val def = new_basic_type_definition_def |> assert_check [‘tyname’,‘absname’,‘repname’]  |> m_translate
 
 val _ = ml_prog_update open_local_block;

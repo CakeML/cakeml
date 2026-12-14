@@ -66,7 +66,7 @@ Definition strip_tapp_fun_def:
 End
 
 Definition tn_current_def:
-  tn_current ienv id nm = case nsLookup ienv.inf_v (pp_prefix nm) of
+  tn_current ienv id nm = case msLookup ienv.mv (pp_prefix nm) of
     NONE => F
   | SOME (_, t) =>
     let (params, _) = strip_tapp_fun t in
