@@ -7,7 +7,7 @@ Theory holKernel
 Libs
   preamble ml_monadBaseLib
 Ancestors
-  mlstring mllist ml_translator holSyntaxExtra ml_monadBase
+  mlstring mllist ml_translator holSyntax holSyntaxExtra ml_monadBase
 
 val _ = patternMatchesSyntax.temp_enable_pmatch();
 val _ = monadsyntax.temp_add_monadsyntax()
@@ -36,6 +36,17 @@ Definition type_eq_def:
           | _ => F)
 End
 
+Theorem type_eq_thm:
+  (∀x y. type_eq x y ⇔ x = y) ∧ (∀xs ys. type_list_eq xs ys ⇔ xs = ys)
+Proof
+  ho_match_mp_tac type_eq_ind >> rw []
+  >> once_rewrite_tac [type_eq_def]
+  >> gvs [ptr_eq_def]
+  >> CASE_TAC >> gvs []
+  >> CASE_TAC >> gvs []
+  >> metis_tac []
+QED
+
 Definition term_eq_def:
   term_eq t1 t2 =
     if ptr_eq t1 t2 then T else
@@ -58,6 +69,17 @@ Definition term_eq_def:
           | _ => F
 End
 
+Theorem term_eq_thm:
+  ∀x y. term_eq x y ⇔ x = y
+Proof
+  recInduct term_eq_ind >> rw []
+  >> once_rewrite_tac [term_eq_def]
+  >> gvs [ptr_eq_def]
+  >> CASE_TAC >> gvs []
+  >> CASE_TAC >> gvs [type_eq_thm]
+  >> metis_tac []
+QED
+
 (* specialised list membership *)
 
 Definition mlstring_mem_def:
@@ -65,10 +87,22 @@ Definition mlstring_mem_def:
   (mlstring_mem x (y::ys) = ((x = y) ∨ mlstring_mem x ys))
 End
 
+Theorem mlstring_mem_thm:
+  ∀xs. mlstring_mem x xs ⇔ MEM x xs
+Proof
+  Induct >> simp [mlstring_mem_def]
+QED
+
 Definition term_mem_def:
   (term_mem x [] = F) ∧
   (term_mem x (y::ys) = (term_eq x y ∨ term_mem x ys))
 End
+
+Theorem term_mem_thm:
+  ∀xs. term_mem x xs ⇔ MEM x xs
+Proof
+  Induct >> simp [term_mem_def, term_eq_thm]
+QED
 
 (* term list-as-set operations *)
 
@@ -76,13 +110,31 @@ Definition term_list_subtract_def:
   term_list_subtract l1 l2 = FILTER (\t. ~(term_mem t l2)) l1
 End
 
+Theorem term_list_subtract_thm:
+  term_list_subtract = SUBTRACT_LIST
+Proof
+  simp [FUN_EQ_THM, term_list_subtract_def, SUBTRACT_LIST_def, term_mem_thm]
+QED
+
 Definition term_list_insert_def:
   term_list_insert x l = if term_mem x l then l else x::l
 End
 
+Theorem term_list_insert_thm:
+  term_list_insert = INSERT_LIST
+Proof
+  simp [FUN_EQ_THM, term_list_insert_def, INSERT_LIST_def, term_mem_thm]
+QED
+
 Definition term_list_union_def:
   term_list_union l1 l2 = itlist term_list_insert l1 l2
 End
+
+Theorem term_list_union_thm:
+  term_list_union l1 l2 = UNION_LIST l1 l2
+Proof
+  simp [term_list_union_def, UNION_LIST_def, term_list_insert_thm]
+QED
 
 (* mlstring list-as-set operations *)
 
@@ -90,9 +142,21 @@ Definition mlstring_list_insert_def:
   mlstring_list_insert x l = if mlstring_mem x l then l else x::l
 End
 
+Theorem mlstring_list_insert_thm:
+  mlstring_list_insert = INSERT_LIST
+Proof
+  simp [FUN_EQ_THM, mlstring_list_insert_def, INSERT_LIST_def, mlstring_mem_thm]
+QED
+
 Definition mlstring_list_union_def:
   mlstring_list_union l1 l2 = itlist mlstring_list_insert l1 l2
 End
+
+Theorem mlstring_list_union_thm:
+  mlstring_list_union l1 l2 = UNION_LIST l1 l2
+Proof
+  simp [mlstring_list_union_def, UNION_LIST_def, mlstring_list_insert_thm]
+QED
 
 Definition mlstring_list_subset_def:
   mlstring_list_subset l1 l2 = EVERY (\t. mlstring_mem t l2) l1
@@ -709,13 +773,13 @@ End
 Theorem vfree_in_thm:
    !name ty y. (VFREE_IN (Var name ty) y = vfree_in (Var name ty) y)
 Proof
-  ntac 2 gen_tac >> Induct >> simp[VFREE_IN_def,Once vfree_in_def] >>
+  ntac 2 gen_tac >> Induct >> simp[VFREE_IN_def,Once vfree_in_def,term_eq_thm] >>
   simp[Once vfree_in_def,SimpRHS] >>
   BasicProvers.CASE_TAC >>
-  simp[Q.SPECL[`Var x1 ty1`,`Var x2 ty2`]vfree_in_def] >>
-  simp[Q.SPECL[`Var x1 ty1`,`Const x2 ty2`]vfree_in_def] >>
+  simp[Q.SPECL[`Var x1 ty1`,`Var x2 ty2`]vfree_in_def, term_eq_thm] >>
+  simp[Q.SPECL[`Var x1 ty1`,`Const x2 ty2`]vfree_in_def, term_eq_thm] >>
   simp[Q.SPECL[`Var x1 ty1`,`Comb x2 ty2`]vfree_in_def] >>
-  simp[Q.SPECL[`Var x1 ty1`,`Abs x2 ty2`]vfree_in_def] >>
+  simp[Q.SPECL[`Var x1 ty1`,`Abs x2 ty2`]vfree_in_def, term_eq_thm] >>
   METIS_TAC[]
 QED
 
@@ -783,7 +847,7 @@ QED
 Theorem MEM_term_list_subtract[local]:
   !y z x. MEM x (term_list_subtract y z) = (MEM x y /\ ~MEM x z)
 Proof
-  FULL_SIMP_TAC std_ss [term_list_subtract_def,MEM_FILTER] THEN METIS_TAC []
+  simp [term_list_subtract_def,MEM_FILTER, term_mem_thm] >> metis_tac []
 QED
 
 Theorem vfree_in_IMP[local]:
@@ -792,7 +856,7 @@ Proof
   HO_MATCH_MP_TAC (SIMP_RULE std_ss [] (vfree_in_ind))
   THEN REPEAT STRIP_TAC THEN Cases_on `x` THEN POP_ASSUM MP_TAC
   THEN ONCE_REWRITE_TAC [vfree_in_def,frees_def]
-  THEN FULL_SIMP_TAC (srw_ss()) []
+  THEN FULL_SIMP_TAC (srw_ss()) [term_eq_thm, term_list_union_thm]
   THEN FULL_SIMP_TAC (srw_ss()) [MEM_UNION_LIST,MEM_term_list_subtract]
   THEN REPEAT STRIP_TAC THEN RES_TAC THEN ASM_SIMP_TAC std_ss []
 QED
