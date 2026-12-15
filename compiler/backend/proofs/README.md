@@ -102,6 +102,10 @@ Part of the correctness proof for data_to_word: assign for BlockOp
 Part of the correctness proof for data_to_word: lemmas shared by
 the assign proofs
 
+[data_to_word_assign_eqProofScript.sml](data_to_word_assign_eqProofScript.sml):
+Part of the correctness proof for data_to_word: assign for the equality
+tests that are specific to one type, i.e. strings, integers and 64-bit words
+
 [data_to_word_assign_globProofScript.sml](data_to_word_assign_globProofScript.sml):
 Part of the correctness proof for data_to_word: assign for GlobOp
 

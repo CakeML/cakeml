@@ -12,7 +12,7 @@ Ancestors
   wordProps While set_sep
   semanticsProps alignment backendProps word_bignum wordLang
   word_bignumProof gc_shared word_gcFunctions word_simpProof wordConvs
-  data_to_word_assign_commonProof
+  data_to_word_assign_commonProof data_to_word_assign_eqProof
 
 val assign_thm_goal = concl assign_goal;
 
@@ -7999,11 +7999,14 @@ Proof
 QED
 
 Theorem assign_StringCmp:
-  (∃b cmp. op = MemOp (StringCmp b cmp)) ==> ^assign_thm_goal
+  (∃test. op = MemOp (StringCmp test) ∧ test ≠ Equal) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  disch_then (qx_choose_then ‘test’ strip_assume_tac)
+  \\ rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
-  \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
+  \\ ‘names_opt ≠ NONE’ by
+    (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac
+     \\ simp [dataLangTheory.op_requires_names_def])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
   \\ rename [‘cut_state_opt (SOME kept_names) s’]
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
@@ -8024,9 +8027,15 @@ Proof
   \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC]
   \\ rpt_drule0 memory_rel_get_vars_IMP \\ strip_tac
   \\ ‘good_dimindex (:'a) ∧ shift_length c < dimindex (:α)’ by fs [state_rel_thm]
+  \\ ‘∃b cmp. test = if b then AltCompare cmp else Compare cmp’ by
+    (Cases_on ‘test’ \\ gvs []
+     >- (rename1 ‘Compare cmp’ \\ qexistsl_tac [‘F’,‘cmp’] \\ simp [])
+     \\ rename1 ‘AltCompare cmp’ \\ qexistsl_tac [‘T’,‘cmp’] \\ simp [])
+  \\ qpat_x_assum ‘test ≠ Equal’ kall_tac
+  \\ qpat_x_assum ‘test = _’ SUBST_ALL_TAC
   \\ drule_all memory_rel_str_cmp
   \\ disch_then $ qspecl_then [‘cmp’,‘b’] strip_assume_tac \\ gvs []
-  \\ Cases_on ‘b’ \\ gvs []
+  \\ Cases_on ‘b’ \\ gvs [backendPropsTheory.str_test_def]
   >- (simp [assign_def, arg2_def, assign_StringCmp_def]
   \\ qpat_x_assum ‘word_str_cmp T _ _ t.mdomain t.memory t.be c = SOME (r1,r2)’ mp_tac
   \\ simp [word_str_cmp_def]
@@ -10662,7 +10671,8 @@ Theorem join_lemma[local] =
   METIS_PROVE [] “(b1 ⇒ x) ∧ (b2 ⇒ x) ⇒ (b1 ∨ b2 ⇒ x)”;
 
 Theorem imp_assign[local] =
-  DB.match ["-"] “_ ==> ^assign_thm_goal” |> map (#1 o #2)
+  (DB.match ["-"] “_ ==> ^assign_thm_goal” |> map (#1 o #2))
+  @ [data_to_word_assign_eqProofTheory.assign_StringEq]
   |> end_itlist (fn x => fn y => MATCH_MP join_lemma (CONJ x y));
 
 Theorem assign_MemOp:

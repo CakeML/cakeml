@@ -1707,7 +1707,7 @@ Resume compile_correct[Op]:
       \\ fs[jump_exc_def,dataSemTheory.do_stack_def]
       \\ TOP_CASE_TAC \\ fs[]
       \\ TOP_CASE_TAC \\ fs[])
-    \\ Cases_on`∃b cmp. op = MemOp (StringCmp b cmp)` >-
+    \\ Cases_on`∃test. op = MemOp (StringCmp test)` >-
   (fs[dataLangTheory.op_requires_names_def]
       \\ qhdtm_x_assum`bviSem$do_app`mp_tac
       \\ simp[bviSemTheory.do_app_def,bviSemTheory.do_app_aux_def,closSemTheory.case_eq_thms]
@@ -1731,6 +1731,7 @@ Resume compile_correct[Op]:
       \\ IMP_RES_TAC data_to_bvi_v_eq \\ rveq
       \\ fs [lookup_map,case_eq_thms]
       \\ IMP_RES_TAC data_to_bvi_eq_ByteArray \\ rveq
+      \\ IF_CASES_TAC >- gvs []
       \\ fs [ set_var_def,bvl_to_bvi_id,lookup_insert
               , lookup_map,map_insert]
       \\ fs[bvi_to_bvl_def,bvl_to_bvi_def

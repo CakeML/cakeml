@@ -206,6 +206,7 @@ Definition do_int_app_def:
   do_int_app (LessEq) [Number n1;Number n2] = SOME (Boolv (n1 <= n2)) /\
   do_int_app (Greater) [Number n1;Number n2] = SOME (Boolv (n1 > n2)) /\
   do_int_app (GreaterEq) [Number n1;Number n2] = SOME (Boolv (n1 >= n2)) /\
+  do_int_app (IntEq) [Number n1;Number n2] = SOME (Boolv (n1 = n2)) /\
   do_int_app (Smallnum op) [Number i; Number j] =
     OPTION_MAP (\r. case r of INL n => Number n | INR b => Boolv b)
       (backendProps$bounded_smallnum_app NONE op i j) /\
@@ -234,6 +235,8 @@ Definition do_word_app_def:
            | Compare cmp => SOME (Boolv (int_cmp cmp n1 n2))
            | _           => NONE)
         else NONE) /\
+  do_word_app (WordTest W64 Equal) [Word64 w1; Word64 w2] =
+       SOME (Boolv (w1 = w2)) /\
   do_word_app (WordShift W8 sh n) [Number i] =
        (case some (w:word8). i = &(w2n w) of
         | NONE => NONE
@@ -535,10 +538,10 @@ Definition do_app_def:
            | SOME ds1 => Rval (Unit, s with refs := s.refs |+ (dst, ByteArray ds1))
            | _ => Error)
         | _ => Error)
-    | (MemOp (StringCmp b cmp),[ByteVector b1; ByteVector b2]) =>
+    | (MemOp (StringCmp test),[ByteVector b1; ByteVector b2]) =>
        (let s1 = implode (MAP (CHR o w2n) b1) in
         let s2 = implode (MAP (CHR o w2n) b2) in
-          Rval (Boolv (semanticPrimitives$str_cmp b cmp s1 s2), s))
+          Rval (Boolv (backendProps$str_test test s1 s2), s))
     | (BlockOp (TagEq n),[Block tag xs]) =>
         Rval (Boolv (tag = n), s)
     | (BlockOp (LenEq l),[Block tag xs]) =>

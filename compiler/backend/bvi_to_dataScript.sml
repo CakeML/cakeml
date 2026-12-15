@@ -54,7 +54,8 @@ Theorem op_requires_names_eqn:
                           | IntOp (Smallnum SmallMod) => T
                           | MemOp (ScanByte neq) => T
                           | MemOp XorByte => T
-                          | MemOp (StringCmp b cmp) => T
+                          | MemOp (StringCmp test) => T
+                          | IntOp IntEq => T
                           | _ => F))
 Proof
   strip_tac >> rpt CASE_TAC >> fs[op_requires_names_def]
@@ -71,7 +72,8 @@ Theorem op_requires_names_pmatch:
                         | IntOp (Smallnum SmallMod) => T
                         | MemOp (ScanByte neq) => T
                         | MemOp XorByte => T
-                        | MemOp (StringCmp b cmp) => T
+                        | MemOp (StringCmp test) => T
+                        | IntOp IntEq => T
                         | _ => F))
 Proof
   rpt strip_tac >>

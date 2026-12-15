@@ -253,10 +253,46 @@ Definition is_lit_shift_def:
     | _ => F
 End
 
+(* Names of the basis wrappers for equality tests, e.g. = and String.= *)
+Definition is_eq_name_def:
+  is_eq_name (Short (s:mlstring)) = (s = «=») ∧
+  is_eq_name (Long (m:mlstring) x) = is_eq_name x
+End
+
+Definition is_const_exp_def:
+  is_const_exp (Lit _) = T ∧
+  is_const_exp (Con _ _) = T ∧
+  is_const_exp _ = F
+End
+
+(* an equality wrapper applied to its first argument *)
+Definition is_eq_call_def:
+  is_eq_call (App op es) =
+    (op = Opapp ∧ case es of [Var f; _] => is_eq_name f | _ => F) ∧
+  is_eq_call _ = F
+End
+
+(* An equality test against a constant, either as a primitive or as a call of
+   a basis wrapper. The constant must stay in place so that later passes can
+   compile the test to an equality-with-constant check. In a wrapper call with
+   the constant as first argument, the constant sits in the inner application. *)
+Definition is_const_eq_def:
+  is_const_eq op es ⇔
+    case es of
+    | [e1; e2] =>
+        (case op of
+         | Test Equal _ => is_const_exp e1 ∨ is_const_exp e2
+         | UnsafeIndexTest Equal => is_const_exp e1 ∨ is_const_exp e2
+         | Opapp =>
+             is_const_exp e2 ∧
+             (is_eq_call e1 ∨ case e1 of Var f => is_eq_name f | _ => F)
+         | _ => F)
+    | _ => F
+End
+
 Definition allow_lift_def:
   allow_lift op (es:exp list) ⇔
-    op ≠ Equality ∧ ¬is_lit_shift op es
-    (* TODO: make also flag Opapp of Var (Short "=") *)
+    op ≠ Equality ∧ ¬is_lit_shift op es ∧ ¬is_const_eq op es
 End
 
 (* State is (fresh counter, declarations in reverse order, reserved names).

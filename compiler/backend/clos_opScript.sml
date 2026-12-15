@@ -375,6 +375,14 @@ Definition eq_op_def:
       | SOME res => SOME res
 End
 
+(* equality tests that are specific to one type *)
+Definition is_typed_eq_def:
+  is_typed_eq op ⇔
+    MEM op [IntOp IntEq; IntOp (Smallnum SmallEqual);
+            WordOp (WordTest W8 ast$Equal); WordOp (WordTest W64 ast$Equal);
+            MemOp (StringCmp ast$Equal); BlockOp (BoolTest ast$Equal)]
+End
+
 (* top-level implementations *)
 
 Definition SmartOp'_def:
@@ -385,6 +393,7 @@ Definition SmartOp'_def:
        | SOME (t,xs) => cons_op op t xs
        | NONE => NONE)
     | [x;y] =>
+      if is_typed_eq op then eq_direct x y else
       (case dest_Op_Consts x y of
        | SOME (i,j) => int_op op i j
        | NONE => if op = BlockOp Equal then eq_op x y else NONE)

@@ -12,7 +12,7 @@ Ancestors
   data_to_word_bignumProof wordProps While set_sep
   semanticsProps alignment backendProps word_bignum wordLang
   word_bignumProof gc_shared word_gcFunctions word_simpProof wordConvs
-  data_to_word_assign_commonProof
+  data_to_word_assign_commonProof data_to_word_assign_eqProof
 
 val assign_thm_goal = concl assign_goal;
 
@@ -3118,7 +3118,8 @@ Theorem join_lemma[local] =
   METIS_PROVE [] “(b1 ⇒ x) ∧ (b2 ⇒ x) ⇒ (b1 ∨ b2 ⇒ x)”;
 
 Theorem imp_assign[local] =
-  DB.match ["-"] “_ ==> ^assign_thm_goal” |> map (#1 o #2)
+  (DB.match ["-"] “_ ==> ^assign_thm_goal” |> map (#1 o #2))
+  @ [data_to_word_assign_eqProofTheory.assign_IntEq]
   |> end_itlist (fn x => fn y => MATCH_MP join_lemma (CONJ x y));
 
 Theorem assign_IntOp:

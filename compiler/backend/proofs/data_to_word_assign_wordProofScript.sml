@@ -12,7 +12,7 @@ Ancestors
   wordProps While set_sep
   semanticsProps alignment backendProps word_bignum wordLang
   word_bignumProof gc_shared word_gcFunctions word_simpProof wordConvs
-  data_to_word_assign_commonProof
+  data_to_word_assign_commonProof data_to_word_assign_eqProof
 
 val assign_thm_goal = concl assign_goal;
 
@@ -1469,7 +1469,7 @@ Finalise assign_WordFromInt;
 val _ = augment_srw_ss [rewrites [compiler_tag_mask_i2w]];
 
 Theorem assign_WordTest[allow_rebind]:
-  (∃ws test. op = WordOp (WordTest ws test)) ==> ^assign_thm_goal
+  (∃test. op = WordOp (WordTest W8 test)) ==> ^assign_thm_goal
 Proof
   strip_tac
   \\ rpt strip_tac
@@ -1498,15 +1498,17 @@ Proof
   \\ drule_at (Pos last) memory_rel_Number_IMP \\ simp []
   \\ (impl_tac >- (gvs [small_int_def,good_dimindex_def,dimword_def] \\ intLib.COOPER_TAC))
   \\ rpt strip_tac \\ gvs []
+  \\ qmatch_asmsub_rename_tac
+       ‘(Number n1,Word (Smallnum n1))::(Number n2,Word (Smallnum n2))::_’
   \\ fs [get_vars_SOME_IFF_data,get_vars_SOME_IFF]
   \\ simp [assign_def,wordSemTheory.evaluate_def,
            wordSemTheory.get_var_imm_def,
            asmTheory.word_cmp_def]
-  \\ ‘(Smallnum n1' = Smallnum n2' :α word) ⇔  (n1' = n2')’ by
+  \\ ‘(Smallnum n1 = Smallnum n2 :α word) ⇔  (n1 = n2)’ by
     gvs [Smallnum_def,INT_EQ_NUM_LEMMA,dimword_def,good_dimindex_def]
-  \\ ‘(Smallnum n1' <+ Smallnum n2' :α word) ⇔  (n1' < n2')’ by
+  \\ ‘(Smallnum n1 <+ Smallnum n2 :α word) ⇔  (n1 < n2)’ by
     gvs [Smallnum_def,INT_EQ_NUM_LEMMA,dimword_def,good_dimindex_def,WORD_LO]
-  \\ ‘(Smallnum n1' <=+ Smallnum n2' :α word) ⇔  (n1' <= n2')’ by
+  \\ ‘(Smallnum n1 <=+ Smallnum n2 :α word) ⇔  (n1 <= n2)’ by
     gvs [Smallnum_def,INT_EQ_NUM_LEMMA,dimword_def,good_dimindex_def,WORD_LS]
   \\ simp [] \\ fs [GSYM WORD_NOT_LOWER]
   \\ IF_CASES_TAC \\ gvs [wordSemTheory.word_exp_def,wordSemTheory.set_var_def]
@@ -3619,7 +3621,8 @@ Theorem join_lemma[local] =
   METIS_PROVE [] “(b1 ⇒ x) ∧ (b2 ⇒ x) ⇒ (b1 ∨ b2 ⇒ x)”;
 
 Theorem imp_assign[local] =
-  DB.match ["-"] “_ ==> ^assign_thm_goal” |> map (#1 o #2)
+  (DB.match ["-"] “_ ==> ^assign_thm_goal” |> map (#1 o #2))
+  @ [data_to_word_assign_eqProofTheory.assign_Word64Eq]
   |> end_itlist (fn x => fn y => MATCH_MP join_lemma (CONJ x y));
 
 Theorem assign_WordOp:

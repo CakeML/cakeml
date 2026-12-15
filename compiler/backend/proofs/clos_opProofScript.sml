@@ -125,6 +125,61 @@ Proof
   \\ fs []
 QED
 
+Theorem compare_lit_StrLit[local]:
+  ∃n. compare_lit (StrLit s1) (StrLit s2) = Cmp_val n ∧ (n = 0 ⇔ s1 = s2)
+Proof
+  rw [semanticPrimitivesTheory.compare_lit_def]
+  \\ metis_tac [mlstringTheory.mlstring_lt_nonrefl, mlstringTheory.mlstring_lt_cases]
+QED
+
+Theorem do_app_is_typed_eq[local]:
+  is_typed_eq op ∧ LENGTH vs = 2 ∧ do_app op vs s ≠ Rerr (Rabort Rtype_error) ⇒
+  do_app (BlockOp Equal) vs s = do_app op vs s
+Proof
+  strip_tac
+  \\ gvs [LENGTH_EQ_NUM_compute]
+  \\ rename [‘[v1;v2]’]
+  \\ gvs [is_typed_eq_def]
+  >~ [‘StringCmp’] >- (
+    Cases_on ‘v1’ \\ Cases_on ‘v2’
+    \\ gvs [do_app_def, do_cmp_def, backendPropsTheory.str_test_def]
+    \\ qmatch_goalsub_rename_tac
+         ‘compare_lit (StrLit (bytes_to_mlstring l1)) (StrLit (bytes_to_mlstring l2))’
+    \\ strip_assume_tac
+         (Q.INST [‘s1’ |-> ‘bytes_to_mlstring l1’, ‘s2’ |-> ‘bytes_to_mlstring l2’]
+           compare_lit_StrLit)
+    \\ gvs [backend_commonTheory.bytes_to_mlstring_def, o_DEF])
+  \\ Cases_on ‘v1’ \\ Cases_on ‘v2’
+  \\ gvs [do_app_def, do_int_app_def, do_word_app_def, do_cmp_def,
+          backendPropsTheory.smallnum_app_def,
+          backendPropsTheory.bounded_smallnum_app_def, Boolv_def,
+          semanticPrimitivesTheory.compare_int_eq_zero]
+  \\ rw [] \\ gvs [do_cmp_def, semanticPrimitivesTheory.compare_int_eq_zero]
+  \\ EVAL_TAC
+QED
+
+Theorem evaluate_is_typed_eq:
+  is_typed_eq op ∧
+  evaluate ([Op t op [x; y]],env,s) = (res,s1) ∧
+  res ≠ Rerr (Rabort Rtype_error) ⇒
+  evaluate ([Op t (BlockOp Equal) [x; y]],env,s) = (res,s1)
+Proof
+  strip_tac
+  \\ qpat_x_assum ‘evaluate _ = _’ mp_tac
+  \\ ‘op ≠ Install ∧ (∀t. op ≠ ThunkOp t)’ by gvs [is_typed_eq_def]
+  \\ once_rewrite_tac [evaluate_def]
+  \\ namedCases_on ‘evaluate ([x; y],env,s)’ ["operand_result operand_state"]
+  \\ namedCases_on ‘operand_result’ ["operand_values", "operand_error"] \\ fs []
+  \\ imp_res_tac evaluate_IMP_LENGTH \\ fs []
+  \\ strip_tac
+  \\ ‘do_app op (REVERSE operand_values) operand_state ≠ Rerr (Rabort Rtype_error)’ by
+    (strip_tac \\ gvs [])
+  \\ ‘do_app (BlockOp Equal) (REVERSE operand_values) operand_state =
+      do_app op (REVERSE operand_values) operand_state’ by
+    (irule do_app_is_typed_eq \\ fs [])
+  \\ fs []
+QED
+
 Theorem dont_lift_thm:
   dont_lift x ⇔
   (∃t i. x = Op t (IntOp (Const i)) []) ∨
@@ -791,6 +846,8 @@ Proof
     \\ last_x_assum mp_tac
     \\ Cases_on ‘op’ \\ fs [] \\ EVAL_TAC
     \\ Cases_on ‘b’ \\ fs [] \\ EVAL_TAC)
+  \\ Cases_on ‘is_typed_eq op’ \\ fs []
+  THEN1 (drule_all evaluate_is_typed_eq \\ strip_tac \\ drule_all eq_direct_thm \\ fs [])
   \\ reverse (Cases_on ‘dest_Op_Consts x y’) \\ gvs []
   THEN1
    (gvs [AllCaseEqs()]
@@ -834,12 +891,13 @@ QED
 
 Inductive red_rel:
 [red_rel_Op:]
-  (∀xs ys t op iop i tag t1 t2 s w.
+  (∀xs ys t op iop i tag t1 t2 s w ws test.
     red_rel xs ys ∧
     MEM op [
       IntOp iop;
       BlockOp Equal; BlockOp (Cons tag); BlockOp (ElemAt t1);
       BlockOp (TagLenEq t1 t2); BlockOp (LenEq n); BlockOp (TagEq tag);
+      BlockOp (BoolTest test); WordOp (WordTest ws test); MemOp (StringCmp test);
       BlockOp (EqualConst (Str s));
       BlockOp (EqualConst (W64 w));
       BlockOp (EqualConst (Int i));
@@ -1041,6 +1099,9 @@ Proof
     \\ rpt (irule_at Any red_rel_Let \\ fs [])
     \\ simp [Once red_rel_cases,red_rel_nil]
     \\ metis_tac [red_rel_refl])
+  THEN1
+   (irule_at (Pos hd) red_rel_Op \\ gvs [is_typed_eq_def]
+    \\ irule eq_direct_red_rel \\ fs [])
   THEN1
    (first_x_assum mp_tac
     \\ fs [eq_op_def,GSYM AND_IMP_INTRO]
@@ -1279,16 +1340,22 @@ Proof
   \\ drule fv1_EL \\ fs []
 QED
 
+Theorem eq_direct_fv[local]:
+  eq_direct x y = SOME z ⇒ fv n [z] ⇒ fv n [x] ∨ fv n [y]
+Proof
+  rpt strip_tac
+  \\ gvs [eq_direct_def,AllCaseEqs(),eq_direct_nil_def,eq_direct_const_def,eq_direct_constant_def]
+  \\ pop_assum mp_tac
+  \\ rewrite_tac [fv1_def,fv_def,MakeBool_def] \\ fs []
+QED
+
 Theorem eq_op_fv:
   eq_op x y = SOME z ⇒ fv n [z] ⇒ fv n [x] ∨ fv n [y]
 Proof
   fs [eq_op_def,GSYM AND_IMP_INTRO]
   \\ disch_then kall_tac
   \\ reverse (Cases_on ‘eq_direct x y’) \\ fs [] \\ rw []
-  THEN1
-   (gvs [eq_direct_def,AllCaseEqs(),eq_direct_nil_def,eq_direct_const_def,eq_direct_constant_def]
-    \\ pop_assum mp_tac
-    \\ rewrite_tac [fv1_def,fv_def,MakeBool_def] \\ fs [])
+  THEN1 (imp_res_tac eq_direct_fv \\ fs [])
   \\ gvs [eq_any_def,AllCaseEqs()]
   \\ pop_assum mp_tac
   \\ rewrite_tac [fv1_def,fv_def,MakeBool_def]
@@ -1308,6 +1375,7 @@ Proof
   \\ rewrite_tac [fv1_def,fv_def,MakeBool_def]
   \\ gvs [dest_Op_Consts_def,AllCaseEqs(),dest_Op_Nil_thm,dest_Op_thm,dest_Cons_def]
   \\ rewrite_tac [fv1_def,fv_def,MakeBool_def]
+  THEN1 (imp_res_tac eq_direct_fv \\ fs [])
   THEN1 (imp_res_tac eq_op_fv \\ fs [])
   THEN1 (imp_res_tac eq_op_fv \\ gvs [dest_Const_thm]
          \\ pop_assum mp_tac \\ rewrite_tac [fv1_def,fv_def]
