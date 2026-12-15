@@ -1767,8 +1767,11 @@ Definition get_stack_only_aux_def:
       case h of
         NONE => tfs
       | SOME (v',handler,_,_) => get_stack_only_aux bits tfs handler)) ∧
-  (get_stack_only_aux bits tfs (Loop names body exit_names) =
-    get_stack_only_aux bits tfs body) ∧
+  (* Loop-head variables (names) are redefined on the back edge, so not all
+     their uses have been seen when that definition is reached: treat them
+     as register uses *)
+  (get_stack_only_aux bits (ts,rs,fs) (Loop names body exit_names) =
+    get_stack_only_aux bits (ts, union names rs, fs) body) ∧
   (get_stack_only_aux bits tfs prog =
     case get_clash_tree bits prog [] of
       Delta ws rs => add_stack_reads rs tfs
