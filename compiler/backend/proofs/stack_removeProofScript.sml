@@ -7,7 +7,7 @@ Libs
 Ancestors
   wordSem
   stack_remove stackLang stackSem stackProps set_sep
-  semanticsProps
+  semanticsProps mallocSem
 
 val _ = temp_delsimps ["NORMEQ_CONV"]
 val _ = diminish_srw_ss ["ABBREV"]
@@ -173,6 +173,11 @@ Definition state_rel_def:
     s2.fp_regs = s1.fp_regs /\
     s2.code_buffer = s1.code_buffer /\
     s2.sh_mdomain = s1.sh_mdomain ∧
+    s2.malloc_arena = s1.malloc_arena ∧
+    s2.malloc_oracle = s1.malloc_oracle ∧
+    s2.malloc_state = s1.malloc_state ∧
+    malloc_domain s1.malloc_state ⊆ s1.mdomain ∧
+    malloc_inv s2.malloc_arena s2.mdomain s2.malloc_state ∧
     s1.compile = (λc p. s2.compile c (MAP (prog_comp aw jump off k) p)) /\
     (* s2.data_buffer = empty_buffer /\ *)
     s2.compile_oracle = (λn. (I ## MAP (prog_comp aw jump off k) ## I (*K []*)) (s1.compile_oracle n)) /\
@@ -274,6 +279,15 @@ Proof
   fs[state_rel_def,set_var_def]>> strip_tac>> simp[] >>
   fs[FLOOKUP_UPDATE]>>
   metis_tac[]
+QED
+
+Theorem state_rel_cut_regs:
+  state_rel aw jump off k s t ⇒
+  state_rel aw jump off k (s with regs := DRESTRICT s.regs (domain live))
+    (t with regs := DRESTRICT t.regs (domain (add_reserved k live)))
+Proof
+  simp[state_rel_def,add_reserved_def,FLOOKUP_DRESTRICT] \\ strip_tac
+  \\ rw[] \\ metis_tac[]
 QED
 
 Theorem word_store_CurrHeap[local]:
@@ -719,6 +733,7 @@ Proof
   \\ fs[state_rel_def]
   \\ conj_tac >- metis_tac[]
   \\ conj_tac >- metis_tac[]
+  \\ conj_tac >- metis_tac[]
   \\ every_case_tac \\ full_simp_tac(srw_ss())[]
   \\ full_simp_tac(srw_ss())[GSYM STAR_ASSOC]
   \\ match_mp_tac memory_write
@@ -910,6 +925,7 @@ Theorem state_rel_stack_store:
 Proof
   simp[state_rel_def]
   \\ strip_tac
+  \\ conj_tac >- metis_tac[]
   \\ conj_tac >- metis_tac[]
   \\ conj_tac >- metis_tac[]
   \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
@@ -1501,6 +1517,50 @@ Proof
   \\ metis_tac []
 QED
 
+Theorem memory_malloc_lemma[local]:
+  (memory m1 d1 * p) (fun2set (m,d)) /\ DISJOINT s d ==>
+  (memory (λx. if x ∈ s then f x else m1 x) (d1 ∪ s) * p)
+    (fun2set ((λx. if x ∈ s then f x else m x), d ∪ s))
+Proof
+  simp [STAR_def,set_sepTheory.SPLIT_EQ,memory_def]
+  \\ fs [fun2set_def,SUBSET_DEF,PULL_EXISTS,IN_DISJOINT] \\ strip_tac
+  \\ conj_tac >- (rw [] \\ metis_tac [])
+  \\ qpat_x_assum `p _` mp_tac
+  \\ match_mp_tac (METIS_PROVE [] ``(x=y)==>x==>y``) \\ AP_TERM_TAC
+  \\ rw [EXTENSION] \\ PairCases_on `x`
+  \\ Cases_on `x0 ∈ s` \\ fs [] \\ metis_tac []
+QED
+
+Theorem memory_free_lemma[local]:
+  (memory m1 d1 * p) (fun2set (m,d)) /\ s SUBSET d1 ==>
+  (memory m1 (d1 DIFF s) * p) (fun2set (m, d DIFF s))
+Proof
+  simp [STAR_def,set_sepTheory.SPLIT_EQ,memory_def]
+  \\ fs [fun2set_def,SUBSET_DEF,PULL_EXISTS] \\ strip_tac
+  \\ qpat_x_assum `p _` mp_tac
+  \\ match_mp_tac (METIS_PROVE [] ``(x=y)==>x==>y``) \\ AP_TERM_TAC
+  \\ rw [EXTENSION] \\ PairCases_on `x`
+  \\ Cases_on `x0 ∈ s` \\ fs [] \\ metis_tac []
+QED
+
+Theorem state_rel_malloc_inv[local]:
+  state_rel aw jump off k s t ⇒
+  t.malloc_arena = s.malloc_arena ∧ t.malloc_state = s.malloc_state ∧
+  t.malloc_oracle = s.malloc_oracle ∧ t.ffi_save_regs = s.ffi_save_regs ∧
+  malloc_inv s.malloc_arena s.mdomain s.malloc_state ∧
+  malloc_inv s.malloc_arena t.mdomain s.malloc_state
+Proof
+  simp [state_rel_def] \\ strip_tac \\ fs []
+  \\ `malloc_inv s.malloc_arena t.mdomain s.malloc_state` by metis_tac []
+  \\ fs []
+  \\ irule malloc_inv_SUBSET \\ fs []
+  \\ qexists_tac `t.mdomain` \\ fs []
+  \\ qpat_x_assum `option_CASE _ _ _` mp_tac
+  \\ TOP_CASE_TAC \\ fs [] \\ TOP_CASE_TAC \\ fs []
+  \\ rw [] \\ fs [GSYM STAR_ASSOC]
+  \\ drule memory_fun2set_SUBSET \\ fs []
+QED
+
 Theorem state_rel_lookup_code[local]:
   state_rel aw jump off k s t /\ lookup dest s.code = SOME (prog,md) ==>
   lookup dest t.code = SOME (comp aw jump off k prog,md) /\ reg_bound prog k
@@ -1699,7 +1759,7 @@ Proof
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
-    \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[])
+    \\ rveq \\ fs[state_rel_cut_regs])
   THEN1 (* Raise *)
    (full_simp_tac(srw_ss())[comp_def,evaluate_def,reg_bound_def]
     \\ qexists_tac`0`
@@ -1707,7 +1767,7 @@ Proof
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
     \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[]
-    \\ BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[])
+    \\ rveq \\ fs[state_rel_cut_regs])
   >~ [‘Break’] >-
    (gvs [comp_def,evaluate_def] \\ gvs [state_rel_def,SF SFY_ss])
   >~ [‘Continue’] >-
@@ -1789,7 +1849,8 @@ Proof
     THEN1 (srw_tac[][] \\ qexists_tac`t1.clock` \\ full_simp_tac(srw_ss())[state_rel_def,code_rel_def])
     \\ split_pair_case_tac \\ gvs[CaseEq"bool"]
     \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
-    \\ `state_rel aw jump off k (dec_clock s) (dec_clock t1)` by metis_tac [state_rel_IMP]
+    \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
+          (dec_clock (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
     \\ res_tac \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
     \\ qexists_tac`ck`
     \\ fsrw_tac[ARITH_ss][get_var_def,dec_clock_def]
@@ -1806,8 +1867,8 @@ Proof
     \\ `t1.clock = s.clock` by fs [state_rel_def]
     \\ fs [CaseEq"bool",pair_case_eq,CaseEq"option"] \\ rveq \\ fs []
     THEN1 (qexists_tac `0` \\ fs [] \\ fs [state_rel_def])
-    \\ `state_rel aw jump off k (dec_clock s) (dec_clock t1)` by
-          (fs [state_rel_def,dec_clock_def] \\ metis_tac [])
+    \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
+          (dec_clock (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
     \\ first_x_assum drule \\ fs [dec_clock_def]
     \\ disch_then match_mp_tac
     \\ pop_assum kall_tac
@@ -1823,15 +1884,15 @@ Proof
         \\ full_simp_tac(srw_ss())[evaluate_def,Once comp_def,reg_bound_def]
         \\ imp_res_tac find_code_lemma \\ full_simp_tac(srw_ss())[] \\ pop_assum (K all_tac)
         \\ full_simp_tac(srw_ss())[state_rel_def,code_rel_def])
-      \\ Cases_on `evaluate (x,dec_clock s)` \\ full_simp_tac(srw_ss())[]
+      \\ Cases_on `evaluate (x,dec_clock (s with regs := DRESTRICT s.regs (domain live)))` \\ full_simp_tac(srw_ss())[]
       \\ Cases_on `bad_fun_return q` \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
       \\ simp [evaluate_def,Once comp_def,reg_bound_def]
       \\ full_simp_tac(srw_ss())[reg_bound_def]
       \\ `find_code dest t1.regs t1.code = SOME (comp aw jump off k x) /\ reg_bound x k` by
            (match_mp_tac find_code_lemma \\ full_simp_tac(srw_ss())[]) \\ full_simp_tac(srw_ss())[]
       \\ `t1.clock <> 0` by full_simp_tac(srw_ss())[state_rel_def] \\ full_simp_tac(srw_ss())[]
-      \\ `state_rel aw jump off k (dec_clock s) (dec_clock t1)` by
-       (full_simp_tac(srw_ss())[state_rel_def,dec_clock_def] \\ rev_full_simp_tac(srw_ss())[] \\ metis_tac [])
+      \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
+          (dec_clock (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
       \\ first_x_assum drule \\ full_simp_tac(srw_ss())[]
       \\ strip_tac \\ full_simp_tac(srw_ss())[]
       \\ qexists_tac`ck`
@@ -1861,108 +1922,128 @@ Proof
     \\ Cases_on`res = TimeOut` \\ fs[]
     >- (
       strip_tac \\ rveq \\ fs[]
-      \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ ss _`
-      \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-      >- (
-        simp[Abbr`ss`,dec_clock_def]
-        \\ match_mp_tac state_rel_with_clock
-        \\ match_mp_tac state_rel_set_var
-        \\ simp[] )
+      \\ `state_rel aw jump off k
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3)
+                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+           by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
-      \\ strip_tac
-      \\ fs[dec_clock_def]
-      \\ qexists_tac`ck'`\\simp[] )
+      \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+      \\ fs[dec_clock_def,set_var_def]
+      \\ qexists_tac `ckx`
+      \\ `ckx + s.clock − 1 = ckx + (t1.clock − 1)` by
+           (qpat_x_assum `t1.clock = s.clock` mp_tac
+            \\ qpat_x_assum `s.clock ≠ 0` mp_tac \\ decide_tac)
+      \\ pop_assum (rewrite_tac o single)
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` (rewrite_tac o single)
+      \\ simp[] )
     \\ Cases_on`∃w. res = Halt w` \\ fs[]
     >- (
       strip_tac \\ rveq \\ fs[]
-      \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ ss _`
-      \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-      >- (
-        simp[Abbr`ss`,dec_clock_def]
-        \\ match_mp_tac state_rel_with_clock
-        \\ match_mp_tac state_rel_set_var
-        \\ simp[] )
+      \\ `state_rel aw jump off k
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3)
+                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+           by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
-      \\ strip_tac
-      \\ fs[dec_clock_def]
-      \\ qexists_tac`ck'`\\simp[] )
+      \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+      \\ fs[dec_clock_def,set_var_def]
+      \\ qexists_tac `ckx`
+      \\ `ckx + s.clock − 1 = ckx + (t1.clock − 1)` by
+           (qpat_x_assum `t1.clock = s.clock` mp_tac
+            \\ qpat_x_assum `s.clock ≠ 0` mp_tac \\ decide_tac)
+      \\ pop_assum (rewrite_tac o single)
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` (rewrite_tac o single)
+      \\ simp[] )
     \\ Cases_on`∃l. res = Result l` \\ fs[]
     >- (
       BasicProvers.TOP_CASE_TAC \\ fs[]
       \\ strip_tac \\ fs[] \\ rfs[]
-      \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ (dec_clock sss) _`
-      \\ qabbrev_tac`ss = dec_clock sss`
-      \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-      >- (
-        simp[Abbr`ss`,dec_clock_def,Abbr`sss`]
-        \\ match_mp_tac state_rel_with_clock
-        \\ match_mp_tac state_rel_set_var
-        \\ simp[] )
-      \\ first_x_assum drule \\ simp[] \\ strip_tac
-      \\ first_x_assum drule \\ simp[] \\ strip_tac
-      \\ fs[dec_clock_def]
-      \\ qhdtm_x_assum`evaluate`mp_tac
-      \\ qmatch_goalsub_rename_tac`ck2 + t2.clock`
+      \\ `state_rel aw jump off k
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3)
+                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+           by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
+      \\ first_x_assum drule \\ simp[]
+      \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+      \\ first_x_assum drule \\ simp[]
+      \\ disch_then (qx_choosel_then [`cky`,`t2y`] strip_assume_tac)
+      \\ fs[dec_clock_def,set_var_def]
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` assume_tac
       \\ drule (GEN_ALL evaluate_add_clock)
-      \\ disch_then(qspec_then`ck2`mp_tac)
-      \\ simp[] \\ ntac 2 strip_tac
-      \\ qexists_tac`ck' + ck2` \\  simp[] )
+      \\ disch_then (qspec_then `cky` mp_tac) \\ simp[] \\ strip_tac
+      \\ qexists_tac `ckx + cky`
+      \\ `ckx + cky + s.clock − 1 = ckx + (cky + s.clock) − 1` by simp[]
+      \\ pop_assum (rewrite_tac o single)
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = (_,_ with clock := _)`
+           (rewrite_tac o single)
+      \\ qexists_tac `t2y` \\ fs[] )
     \\ Cases_on`∃f. res = FinalFFI f` \\ fs[]
     >- (
       strip_tac \\ rveq \\ fs[]
-      \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ ss _`
-      \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-      >- (
-        simp[Abbr`ss`,dec_clock_def]
-        \\ match_mp_tac state_rel_with_clock
-        \\ match_mp_tac state_rel_set_var
-        \\ simp[] )
+      \\ `state_rel aw jump off k
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3)
+                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+           by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
-      \\ strip_tac
-      \\ fs[dec_clock_def]
-      \\ qexists_tac`ck'`\\simp[] )
+      \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+      \\ fs[dec_clock_def,set_var_def]
+      \\ qexists_tac `ckx`
+      \\ `ckx + s.clock − 1 = ckx + (t1.clock − 1)` by
+           (qpat_x_assum `t1.clock = s.clock` mp_tac
+            \\ qpat_x_assum `s.clock ≠ 0` mp_tac \\ decide_tac)
+      \\ pop_assum (rewrite_tac o single)
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` (rewrite_tac o single)
+      \\ simp[] )
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     >- (
       strip_tac \\ rveq
-      \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ ss _`
-      \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-      >- (
-        simp[Abbr`ss`,dec_clock_def]
-        \\ match_mp_tac state_rel_with_clock
-        \\ match_mp_tac state_rel_set_var
-        \\ simp[] )
+      \\ `state_rel aw jump off k
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3)
+                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+           by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
-      \\ strip_tac
-      \\ fs[dec_clock_def]
-      \\ qexists_tac`ck'`\\simp[] )
+      \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+      \\ fs[dec_clock_def,set_var_def]
+      \\ qexists_tac `ckx`
+      \\ `ckx + s.clock − 1 = ckx + (t1.clock − 1)` by
+           (qpat_x_assum `t1.clock = s.clock` mp_tac
+            \\ qpat_x_assum `s.clock ≠ 0` mp_tac \\ decide_tac)
+      \\ pop_assum (rewrite_tac o single)
+      \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` (rewrite_tac o single)
+      \\ simp[] )
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     \\ strip_tac \\ fs[] \\ rfs[]
-    \\ qmatch_asmsub_abbrev_tac`state_rel aw _ _ _ (dec_clock sss) _`
-    \\ qabbrev_tac`ss = dec_clock sss`
-    \\ (fn g => fn c => subterm (fn tm => (sg `state_rel aw jump off k ss (^tm with clock := s.clock - 1)`) g c) (#2 g))
-    >- (
-      simp[Abbr`ss`,dec_clock_def,Abbr`sss`]
-      \\ match_mp_tac state_rel_with_clock
-      \\ match_mp_tac state_rel_set_var
-      \\ simp[] )
-    \\ first_x_assum drule \\ simp[] \\ strip_tac
-    \\ first_x_assum drule \\ simp[] \\ strip_tac
-    \\ fs[dec_clock_def]
-    \\ qhdtm_x_assum`evaluate`mp_tac
-    \\ qmatch_goalsub_rename_tac`ck2 + t2.clock`
+    \\ `state_rel aw jump off k
+              (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+              (dec_clock (set_var x1 (Loc x2 x3)
+                 (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+         by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
+    \\ first_x_assum drule \\ simp[]
+    \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
+    \\ first_x_assum drule \\ simp[]
+    \\ disch_then (qx_choosel_then [`cky`,`t2y`] strip_assume_tac)
+    \\ fs[dec_clock_def,set_var_def]
+    \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = _` assume_tac
     \\ drule (GEN_ALL evaluate_add_clock)
-    \\ disch_then(qspec_then`ck2`mp_tac)
-    \\ simp[] \\ ntac 2 strip_tac
-    \\ qexists_tac`ck' + ck2` \\  simp[] )
+    \\ disch_then (qspec_then `cky` mp_tac) \\ simp[] \\ strip_tac
+    \\ qexists_tac `ckx + cky`
+    \\ `ckx + cky + s.clock − 1 = ckx + (cky + s.clock) − 1` by simp[]
+    \\ pop_assum (rewrite_tac o single)
+    \\ qpat_x_assum `evaluate (comp _ _ _ _ x,_) = (_,_ with clock := _)`
+         (rewrite_tac o single)
+    \\ qexists_tac `t2y` \\ fs[])
   THEN1 ( (* Install *)
-    rw[comp_def]
+     rw[comp_def]
     \\ fs[evaluate_def]
     \\ fs[reg_bound_def]
     \\ imp_res_tac state_rel_get_var
@@ -1984,6 +2065,7 @@ Proof
     \\ qexists_tac`0`
     \\ simp[prog_comp_eta,shift_seq_def]
     \\ fs[state_rel_def]
+    \\ conj_tac >- metis_tac[]
     \\ conj_tac >- (
       simp[FUN_EQ_THM,prog_comp_eta] )
     \\ conj_tac >- metis_tac[]
@@ -2090,6 +2172,7 @@ Proof
         simp[WORD_LEFT_ADD_DISTRIB] ) \\
       rveq \\ SEP_R_TAC )
     \\ conj_tac >- metis_tac[]
+    \\ conj_tac >- metis_tac[]
     \\ fs[word_list_APPEND,word_list_def]
     \\ Cases_on`s.data_buffer.space_left` \\ fs[word_list_exists_thm] \\
     fs[SEP_CLAUSES,SEP_EXISTS_THM] \\
@@ -2119,6 +2202,46 @@ Proof
     \\ match_mp_tac write_bytearray_lemma \\ full_simp_tac(srw_ss())[]
     \\ imp_res_tac read_bytearray_LENGTH \\ full_simp_tac(srw_ss())[]
     \\ imp_res_tac call_FFI_LENGTH \\ full_simp_tac(srw_ss())[])
+  THEN1 (* Malloc *)
+   (simp [Once comp_def]
+    \\ qexists_tac`0`
+    \\ fs [reg_bound_def,evaluate_def]
+    \\ imp_res_tac state_rel_get_var \\ fs []
+    \\ gvs [AllCaseEqs()]
+    \\ pairarg_tac \\ fs []
+    \\ drule state_rel_malloc_inv \\ strip_tac
+    \\ `malloc_ok s.malloc_arena t1.mdomain a (w2n sz) ⇔
+        malloc_ok s.malloc_arena s.mdomain a (w2n sz)` by metis_tac [malloc_ok_inv_eq]
+    \\ Cases_on `malloc_ok s.malloc_arena s.mdomain a (w2n sz)` \\ gvs []
+    \\ qpat_x_assum `state_rel _ _ _ _ _ _` mp_tac
+    \\ simp [state_rel_def,FLOOKUP_UPDATE,FLOOKUP_DRESTRICT]
+    \\ strip_tac
+    \\ imp_res_tac malloc_inv_malloc \\ imp_res_tac malloc_inv_domain_SUBSET \\ fs []
+    \\ qpat_x_assum `option_CASE _ _ _` mp_tac
+    \\ TOP_CASE_TAC \\ fs []
+    \\ TOP_CASE_TAC \\ fs []
+    \\ rw [] \\ fs [GSYM STAR_ASSOC]
+    \\ ho_match_mp_tac memory_malloc_lemma \\ fs [malloc_ok_def]
+    \\ CONV_TAC (DEPTH_CONV ETA_CONV) \\ fs [])
+  THEN1 (* Free *)
+   (simp [Once comp_def]
+    \\ qexists_tac`0`
+    \\ fs [reg_bound_def,evaluate_def]
+    \\ imp_res_tac state_rel_get_var \\ fs []
+    \\ gvs [AllCaseEqs()]
+    \\ drule state_rel_malloc_inv \\ strip_tac
+    \\ imp_res_tac some_malloc_state \\ gvs []
+    \\ qpat_x_assum `state_rel _ _ _ _ _ _` mp_tac
+    \\ simp [state_rel_def,FLOOKUP_UPDATE,FLOOKUP_DRESTRICT]
+    \\ strip_tac
+    \\ imp_res_tac malloc_inv_free \\ imp_res_tac malloc_inv_domain_SUBSET \\ fs []
+    \\ qpat_x_assum `option_CASE _ _ _` mp_tac
+    \\ TOP_CASE_TAC \\ fs []
+    \\ TOP_CASE_TAC \\ fs []
+    \\ rw [] \\ fs [GSYM STAR_ASSOC]
+    \\ irule memory_free_lemma \\ fs []
+    \\ fs [malloc_inv_def,SUBSET_DEF,EXTENSION,IN_malloc_domain]
+    \\ metis_tac [])
   THEN1 (* LocValue *)
    (full_simp_tac(srw_ss())[evaluate_def,Once comp_def] \\ srw_tac[][]
     \\ last_x_assum mp_tac \\ IF_CASES_TAC \\ rw[] \\ rw[]
@@ -2440,8 +2563,8 @@ Proof
 QED
 
 Theorem compile_semantics:
-   state_rel aw jump off k s1 s2 /\ semantics start s1 <> Fail ==>
-   semantics start s2 = semantics start s1
+   state_rel aw jump off k s1 s2 /\ semantics live start s1 <> Fail ==>
+   semantics (add_reserved k live) start s2 = semantics live start s1
 Proof
   simp[GSYM AND_IMP_INTRO] \\ strip_tac
   \\ simp[semantics_def]
@@ -2988,6 +3111,7 @@ Definition init_code_pre_def:
       8 <= k /\ 1 ∈ domain s.code /\
       {k; k + 1; k + 2} SUBSET s.ffi_save_regs /\
       ~s.use_stack /\ ~s.use_store /\ ~s.use_alloc /\
+      s.malloc_state = {} /\ DISJOINT s.mdomain s.malloc_arena /\
       FLOOKUP s.regs 2 = SOME (Word (ptr2:'a word)) /\
       FLOOKUP s.regs 3 = SOME (Word ptr3) /\
       FLOOKUP s.regs 4 = SOME (Word ptr4) /\
@@ -3229,6 +3353,26 @@ Proof
   gs[Abbr ‘x’]
 QED
 
+Theorem word_list_IN_dom:
+  good_dimindex (:'a) ∧
+  w2n a + LENGTH xs * w2n (bytes_in_word :'a word) < dimword (:'a) ∧
+  (r1 * word_list a xs * r2) (fun2set (m, dm)) ∧
+  i < LENGTH xs ⇒ (a + n2w i * bytes_in_word:'a word) ∈ dm
+Proof
+  rpt strip_tac>>
+  fs [Once set_sepTheory.STAR_def,set_sepTheory.SPLIT_EQ,memory_def,word_list_def]>>
+  fs [Once set_sepTheory.STAR_def,set_sepTheory.SPLIT_EQ,memory_def,word_list_def]>>
+  full_simp_tac(srw_ss())[set_sepTheory.fun2set_def,SUBSET_DEF,PULL_EXISTS]>>
+  gs[word_list_seteq]>>
+  qabbrev_tac ‘x = (a + bytes_in_word* n2w i, EL i xs)’>>
+  ‘x ∈ u DIFF u'’
+    by (
+    qpat_assum ‘_ = _’ $ (fn h => REWRITE_TAC[h])>>
+    gs[MEM_GENLIST,Abbr ‘x’]>>metis_tac[])>>
+  last_x_assum $ qspec_then ‘x’ assume_tac>>
+  gs[Abbr ‘x’]
+QED
+
 (* move? *)
 Theorem word_list_in_memory:
   (r1 * word_list a xs * r2) (fun2set (m, dm)) ∧
@@ -3254,12 +3398,15 @@ Proof
   gs[]
 QED
 
-Theorem init_code_thm:
+Theorem init_code_gen_thm:
    init_code_pre aw k bitmaps data_sp s /\ code_rel aw jump off k code s.code /\
     s.compile_oracle = (I ## MAP (prog_comp aw jump off k) ## I) o coracle /\
     (∀n i p md. MEM (i,p,md) (FST(SND(coracle n))) ⇒ reg_bound p k ∧ num_stubs ≤ i+1) ∧
     (?md. lookup stack_err_lab s.code = SOME (halt_inst 2,md)) /\
-    max_stack_alloc <= max_heap ==>
+    (max_heap < max_stack_alloc ==>
+     max_heap = 0 /\
+     !w. FLOOKUP s.regs 2 = SOME (Word (w:'a word)) ==>
+         max_stack_alloc * (dimindex (:'a) DIV 8) <= w2n w) ==>
     case evaluate (init_code aw gen_gc max_heap k,s) of
     | (SOME res,t) => F
     | (NONE,t) =>
@@ -3283,7 +3430,14 @@ Theorem init_code_thm:
          s.mdomain = t.mdomain ∧
          s.sh_mdomain = t.sh_mdomain ∧
          (let t0 = init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t in
-            fun2set (s.memory, t0.mdomain) = fun2set (t.memory, t0.mdomain))
+            fun2set (s.memory, t0.mdomain) = fun2set (t.memory, t0.mdomain)) ∧
+         (* the last free stack slots keep their initial contents *)
+         (∀w4. FLOOKUP s.regs 4 = SOME (Word w4) ⇒
+            let t0 = init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t in
+              3 ≤ LENGTH t0.stack ∧
+              EL (LENGTH t0.stack - 2) t0.stack = s.memory (w4 - 2w * bytes_in_word) ∧
+              EL (LENGTH t0.stack - 3) t0.stack = s.memory (w4 - 3w * bytes_in_word) ∧
+              w4 - 2w * bytes_in_word ∈ s.mdomain ∧ w4 - 3w * bytes_in_word ∈ s.mdomain)
 Proof
   simp_tac std_ss [init_code_pre_def] \\ strip_tac
   \\ `k <> 3 /\ k <> 4 /\ k <> 5` by decide_tac
@@ -3489,7 +3643,7 @@ Proof
   \\ rpt (qpat_x_assum `_ MOD _ = 0n` kall_tac)
   \\ `?heap_length. h3 = h2 + heap_length /\ heap_length <= max_heap /\
                     EVEN heap_length /\
-                    max_stack_alloc <= heap_length + LENGTH store_list /\
+                    max_stack_alloc <= h2 + heap_length + LENGTH store_list /\
                     heap_length + max_stack_alloc <= l4` by
    (simp [EVAL ``LENGTH store_list``]
     \\ qpat_x_assum `Abbrev (n2w (d * h3) = _)` mp_tac
@@ -3622,7 +3776,7 @@ Proof
   \\ suspend "Store"
 QED
 
-Resume init_code_thm[Store]:
+Resume init_code_gen_thm[Store]:
   drule (store_list_code_thm |> Q.GENL [`t`,`a`])
   \\ disch_then (qspecl_then [`aw`,`0`,`k+1`,
        `(MAP (store_init gen_gc k) (REVERSE store_list))`,`s7`] mp_tac)
@@ -3715,7 +3869,7 @@ Resume init_code_thm[Store]:
   \\ suspend "Memory"
 QED
 
-Resume init_code_thm[Memory]:
+Resume init_code_gen_thm[Memory]:
   `n2w (d * h2 + d * LENGTH heap) >>> word_shift (dimindex (:'a)) =
       n2w (h2 + LENGTH heap):'a word` by
    (simp_tac std_ss [GSYM w2n_11,w2n_lsr] \\ fs []
@@ -3885,10 +4039,102 @@ Resume init_code_thm[Memory]:
         by (irule LESS_TRANS>>
             qexists_tac ‘d * h2 + d * LENGTH heap’>>gs[])>>
       simp[])>>
-  gs[]
+  gs[]>>
+  `2 ≤ LENGTH rest1` by (
+    qpat_x_assum `max_stack_alloc ≤ b + _` mp_tac>>
+    qpat_x_assum `50 = _` (assume_tac o GSYM)>>
+    simp[Abbr`b`, max_stack_alloc_def])>>
+  simp[Abbr`b`, EL_APPEND1]>>
+  qpat_x_assum `(r1 * word_list _ heap * r2) (fun2set (_,dm))` mp_tac>>
+  simp[Abbr`r2`]>> strip_tac>>
+  `(word_list (n2w (d * h2)) heap * r1 *
+    word_list (bitmap_ptr + n2w (d * LENGTH bitmaps)) xs *
+    word_list a (rest1 ++ [Word 0w]) * emp)
+     (fun2set (m⦇a + n2w (d * LENGTH rest1) ↦ Word 0w⦈,dm))` by
+    fs[AC STAR_ASSOC STAR_COMM, SEP_CLAUSES]>>
+  drule word_list_EL_in_memory>> strip_tac>>
+  `bytes_in_word = n2w d : 'a word` by
+    (qpat_x_assum `w2n _ = d` (assume_tac o GSYM)>> simp[])>>
+  sg `∀i. i < LENGTH rest1 + 1 ⇒
+       m⦇a + n2w (d * LENGTH rest1) ↦ Word 0w⦈ (a + n2w i * bytes_in_word) =
+       EL i (rest1 ++ [Word 0w]) ∧
+       a + n2w i * bytes_in_word ∈ dm`
+  >- (
+    rpt gen_tac>> strip_tac>>
+    `w2n a + d * (LENGTH rest1 + 1) < dimword (:'a)` by (
+      qpat_x_assum `d + _ < dimword _` mp_tac>>
+      qpat_x_assum `Abbrev (a = _)`
+        (fn th => simp[REWRITE_RULE [markerTheory.Abbrev_def] th, word_add_n2w])>>
+      strip_tac>>
+      `d * h2 + d * LENGTH bitst + d * LENGTH heap < dimword (:'a)` by decide_tac>>
+      simp[])>>
+    conj_tac
+    >- (irule word_list_EL_in_memory>> simp[]>> metis_tac[])>>
+    irule (INST_TYPE [beta |-> ``:'a word_loc``] word_list_IN_dom)>> simp[]>>
+    qexistsl_tac [`m⦇a + n2w (d * LENGTH rest1) ↦ Word 0w⦈`,
+      `word_list (n2w (d * h2)) heap * r1 *
+       word_list (bitmap_ptr + n2w (d * LENGTH bitmaps)) xs`,
+      `emp`,`rest1 ++ [Word 0w]`]>>
+    simp[])>>
+  `∃r. LENGTH rest1 = r + 2` by (qexists_tac `LENGTH rest1 - 2`>> simp[])>>
+  first_assum (qspec_then `r + 1` mp_tac)>>
+  first_x_assum (qspec_then `r` mp_tac)>>
+  simp[EL_APPEND1]>>
+  qpat_x_assum `d + _ < dimword _` mp_tac>>
+  qpat_x_assum `Abbrev (a = _)`
+    (fn th => simp[REWRITE_RULE [markerTheory.Abbrev_def] th, word_add_n2w,
+                   word_mul_n2w, APPLY_UPDATE_THM])>>
+  `-1w * n2w d + n2w (d * h2) + n2w (d * LENGTH bitst) + n2w (d * LENGTH heap) +
+   n2w (d * (r + 2)) =
+   n2w (d * h2 + (d * LENGTH bitst + (d * LENGTH heap + d * (r + 1)))) :'a word ∧
+   -2w * n2w d + n2w (d * h2) + n2w (d * LENGTH bitst) + n2w (d * LENGTH heap) +
+   n2w (d * (r + 2)) =
+   n2w (d * h2 + (d * r + (d * LENGTH bitst + d * LENGTH heap))) :'a word` by
+    (simp[LEFT_ADD_DISTRIB, GSYM word_add_n2w, GSYM word_mul_n2w]>>
+     simp[WORD_LEFT_ADD_DISTRIB])>>
+  simp[Abbr`dm`]
 QED
 
-Finalise init_code_thm;
+Finalise init_code_gen_thm;
+
+Theorem init_code_thm:
+   init_code_pre aw k bitmaps data_sp s /\ code_rel aw jump off k code s.code /\
+    s.compile_oracle = (I ## MAP (prog_comp aw jump off k) ## I) o coracle /\
+    (∀n i p md. MEM (i,p,md) (FST(SND(coracle n))) ⇒ reg_bound p k ∧ num_stubs ≤ i+1) ∧
+    (?md. lookup stack_err_lab s.code = SOME (halt_inst 2,md)) /\
+    max_stack_alloc <= max_heap ==>
+    case evaluate (init_code aw gen_gc max_heap k,s) of
+    | (SOME res,t) => F
+    | (NONE,t) =>
+         (∃w2 w3 (w4:'a word).
+         FLOOKUP s.regs 2 = SOME (Word w2) ∧ byte_aligned w2 ∧
+         FLOOKUP t.regs (k+2) = SOME (Word w2) ∧
+         FLOOKUP s.regs 4 = SOME (Word w4) ∧ byte_aligned w4 ∧ w2 <+ w4 ∧
+         FLOOKUP t.regs k = SOME (Word (w4 - bytes_in_word)) ∧
+         (w2 + n2w max_stack_alloc * bytes_in_word ≤₊ w3 ∧
+          w3 ≤₊ w4 - n2w max_stack_alloc * bytes_in_word ∧
+          w2n (-1w * w2 + w3) ≤ max_heap * w2n (bytes_in_word:'a word) ∧
+          (w2n (bytes_in_word:'a word)) * max_heap < dimword (:α) ⇒
+          FLOOKUP t.regs (k+1) =
+          SOME (Word (((w3 + -1w * w2) ⋙ (shift (dimindex (:α)) + 1) ≪ (shift (dimindex (:α)) + 1))
+                      + w2 + (bytes_in_word:'a word) * (n2w (LENGTH store_list))))) ∧
+         FLOOKUP s.regs 3 = SOME (Word w3)) ∧
+         state_rel aw jump off k (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t) t /\
+         t.ffi = s.ffi /\
+         init_prop gen_gc max_heap data_sp (get_stack_heap_limit max_heap (read_pointers s))
+                   (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t) ∧
+         s.mdomain = t.mdomain ∧
+         s.sh_mdomain = t.sh_mdomain ∧
+         (let t0 = init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t in
+            fun2set (s.memory, t0.mdomain) = fun2set (t.memory, t0.mdomain))
+Proof
+  strip_tac
+  \\ drule_then (qspecl_then [`off`,`max_heap`,`jump`,`gen_gc`,`coracle`,`code`]
+                  mp_tac) init_code_gen_thm
+  \\ impl_tac >- (rw [] \\ gvs [] \\ metis_tac [])
+  \\ Cases_on `evaluate (init_code aw gen_gc max_heap k,s)`
+  \\ Cases_on `q` \\ simp [] \\ strip_tac \\ fs [] \\ metis_tac []
+QED
 
 Definition make_init_opt_def:
   make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code (s:('a,'c,'ffi)stackSem$state) =
@@ -3903,7 +4149,8 @@ End
 Definition init_pre_def:
   init_pre aw gen_gc max_heap bitmaps data_sp k start s <=>
     (?md. lookup 0 s.code = SOME (Seq (init_code aw gen_gc max_heap k)
-                                (Call NONE (INL start) NONE),md)) /\
+                                (Call NONE (INL start) NONE
+                                   (add_reserved k (insert 0 () LN))),md)) /\
     init_code_pre aw k bitmaps data_sp s /\ max_stack_alloc ≤ max_heap
 End
 
@@ -3982,7 +4229,95 @@ Proof
   \\ simp [init_reduce_def]
 QED
 
+Theorem cut_regs_id[local]:
+  FDOM s.regs ⊆ domain live ⇒
+  (s:('a,'c,'ffi) stackSem$state) with regs := DRESTRICT s.regs (domain live) = s
+Proof
+  rw[state_component_equality,fmap_EXT,DRESTRICT_DEF,EXTENSION]
+  \\ fs[SUBSET_DEF] \\ metis_tac[]
+QED
+
+(* the start-up stub 0 runs a clock-neutral prefix ic and then calls start *)
+Theorem init_seq_semantics[local]:
+  FDOM s.regs ⊆ domain live0 /\
+  lookup 0 s.code = SOME (Seq ic (Call NONE (INL start) NONE live),md) /\
+  clock_neutral ic /\ evaluate (ic,s) = (res,t) /\ t.ffi = s.ffi ==>
+  (res = NONE ==> semantics live0 0 s = semantics live start t) /\
+  (!w. res = SOME (Halt (Word w)) ==>
+       semantics live0 0 s =
+       Terminate (if w = 0w then Success else Resource_limit_hit)
+         t.ffi.io_events)
+Proof
+  strip_tac
+  \\ `!c. evaluate (ic,s with clock := c) = (res,t with clock := c)` by
+    (strip_tac \\ irule evaluate_clock_neutral \\ fs [])
+  \\ conj_tac
+  >- (
+    strip_tac \\ gvs []
+    \\ full_simp_tac(srw_ss())[semantics_def |> Q.SPECL [`live0`,`0`],LET_DEF]
+    \\ once_rewrite_tac [evaluate_def]
+    \\ full_simp_tac(srw_ss())[find_code_def,cut_regs_id]
+    \\ once_rewrite_tac [evaluate_def] \\ full_simp_tac(srw_ss())[LET_DEF]
+    \\ full_simp_tac(srw_ss())[dec_clock_def]
+    \\ full_simp_tac(srw_ss())[semantics_def,LET_DEF]
+    \\ match_mp_tac (METIS_PROVE []
+        ``x1 = x2 /\ (x1 /\ x2 ==> y1 = y2) /\ (~x1 /\ ~x2 ==> z1 = z2) ==>
+          (if x1 then y1 else z1) = (if x2 then y2 else z2)``)
+    \\ conj_tac \\ full_simp_tac(srw_ss())[] THEN1
+     (EQ_TAC \\ strip_tac THEN1
+       (Cases_on `k = 0` \\ full_simp_tac(srw_ss())[]
+        \\ qexists_tac `k-1` \\ full_simp_tac(srw_ss())[]
+        \\ every_case_tac \\ full_simp_tac(srw_ss())[]
+        \\ CCONTR_TAC \\ gvs [])
+      \\ qexists_tac `k + 1` \\ full_simp_tac(srw_ss())[]
+      \\ every_case_tac \\ full_simp_tac(srw_ss())[])
+    \\ strip_tac
+    \\ match_mp_tac (METIS_PROVE []
+        ``x1 = x2 /\ y1 = y2 /\ z1 = z2 ==> f x1 y1 z1 = f x2 y2 z2``)
+    \\ conj_tac \\ full_simp_tac(srw_ss())[] THEN1
+     (AP_TERM_TAC \\ full_simp_tac(srw_ss())[FUN_EQ_THM]
+      \\ srw_tac[][] \\ reverse EQ_TAC \\ strip_tac
+      THEN1 (qexists_tac `k + 1` \\ full_simp_tac(srw_ss())[]
+             \\ Cases_on ‘r’ \\ gvs [])
+      \\ qexists_tac `k - 1` \\ full_simp_tac(srw_ss())[]
+      \\ Cases_on `k = 0` \\ full_simp_tac(srw_ss())[]
+      THEN1 (srw_tac[][] \\ full_simp_tac(srw_ss())[empty_env_def]
+             \\ rev_full_simp_tac(srw_ss())[])
+      \\ Cases_on `evaluate (Call NONE (INL start) NONE live,
+                            t with clock := k - 1)`
+      \\ full_simp_tac(srw_ss())[] \\ Cases_on `q`
+      \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
+      \\ first_x_assum (qspec_then`k-1`mp_tac) \\ full_simp_tac(srw_ss())[]
+      \\ strip_tac \\ gvs [])
+    \\ AP_TERM_TAC \\ full_simp_tac(srw_ss())[EXTENSION]
+    \\ srw_tac[][] \\ reverse EQ_TAC \\ strip_tac
+    THEN1 (full_simp_tac(srw_ss())[] \\ qexists_tac `k + 1`
+           \\ full_simp_tac(srw_ss())[] \\ every_case_tac
+           \\ full_simp_tac(srw_ss())[])
+    \\ full_simp_tac(srw_ss())[] \\ qexists_tac `k - 1`
+    \\ full_simp_tac(srw_ss())[]
+    \\ Cases_on `k = 0` \\ full_simp_tac(srw_ss())[]
+    THEN1 (full_simp_tac(srw_ss())[evaluate_def,empty_env_def]
+           \\ every_case_tac \\ full_simp_tac(srw_ss())[])
+    \\ every_case_tac \\ full_simp_tac(srw_ss())[])
+  \\ rpt strip_tac \\ gvs []
+  \\ sg `!k. evaluate (Call NONE (INL 0) NONE live0,s with clock := k) =
+          if k = 0 then (SOME TimeOut,empty_env (s with clock := 0))
+          else (SOME (Halt (Word w)),t with clock := k - 1)`
+  >- (
+    Cases \\ simp [Once evaluate_def,find_code_def,cut_regs_id]
+    \\ simp [dec_clock_def,Once evaluate_def,bad_fun_return_def])
+  \\ simp [semantics_def]
+  \\ IF_CASES_TAC
+  >- (gvs [] \\ Cases_on `k = 0` \\ gvs [])
+  \\ DEEP_INTRO_TAC some_intro \\ simp []
+  \\ conj_tac
+  >- (rw [] \\ Cases_on `k = 0` \\ gvs [])
+  \\ qexists_tac `1` \\ simp []
+QED
+
 Theorem init_semantics:
+   FDOM s.regs ⊆ domain live0 /\
    (?md. lookup stack_err_lab s.code = SOME (halt_inst 2,md)) /\
     code_rel aw jump off k code s.code /\
     init_pre aw gen_gc max_heap bitmaps data_sp k start s ∧
@@ -3991,7 +4326,7 @@ Theorem init_semantics:
     ==>
     case evaluate (init_code aw gen_gc max_heap k,s) of
     | (NONE,t) =>
-        (semantics 0 s = semantics start t) /\
+        (semantics live0 0 s = semantics (add_reserved k (insert 0 () LN)) start t) /\
         ?r. make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code s = SOME r /\
             state_rel aw jump off k r t
     | _ => F
@@ -4001,55 +4336,13 @@ Proof
   \\ simp_tac std_ss [init_pre_def] \\ rw []
   \\ imp_res_tac evaluate_init_code
   \\ every_case_tac \\ full_simp_tac(srw_ss())[]
-  \\ full_simp_tac(srw_ss())[semantics_def |> Q.SPEC `0`,LET_DEF]
-  \\ once_rewrite_tac [evaluate_def] \\ full_simp_tac(srw_ss())[find_code_def]
-  \\ once_rewrite_tac [evaluate_def] \\ full_simp_tac(srw_ss())[LET_DEF]
-  \\ full_simp_tac(srw_ss())[dec_clock_def]
-  \\ imp_res_tac evaluate_init_code_clock \\ full_simp_tac(srw_ss())[]
-  \\ pop_assum (K all_tac)
-  \\ full_simp_tac(srw_ss())[semantics_def,LET_DEF]
-  \\ match_mp_tac (METIS_PROVE []
-      ``x1 = x2 /\ (x1 /\ x2 ==> y1 = y2) /\ (~x1 /\ ~x2 ==> z1 = z2) ==>
-        (if x1 then y1 else z1) = (if x2 then y2 else z2)``)
-  \\ conj_tac \\ full_simp_tac(srw_ss())[] THEN1
-   (EQ_TAC \\ strip_tac THEN1
-     (Cases_on `k' = 0` \\ full_simp_tac(srw_ss())[]
-      \\ qexists_tac `k'-1` \\ full_simp_tac(srw_ss())[]
-      \\ every_case_tac \\ full_simp_tac(srw_ss())[]
-      \\ CCONTR_TAC \\ gvs [])
-    \\ qexists_tac `k' + 1` \\ full_simp_tac(srw_ss())[]
-    \\ every_case_tac \\ full_simp_tac(srw_ss())[])
-  \\ strip_tac
-  \\ match_mp_tac (METIS_PROVE []
-      ``x1 = x2 /\ y1 = y2 /\ z1 = z2 ==> f x1 y1 z1 = f x2 y2 z2``)
-  \\ conj_tac \\ full_simp_tac(srw_ss())[] THEN1
-   (AP_TERM_TAC \\ full_simp_tac(srw_ss())[FUN_EQ_THM]
-    \\ srw_tac[][] \\ reverse EQ_TAC \\ strip_tac
-    THEN1 (qexists_tac `k' + 1` \\ full_simp_tac(srw_ss())[]
-           \\ Cases_on ‘r''’ \\ gvs [])
-    \\ qexists_tac `k' - 1` \\ full_simp_tac(srw_ss())[]
-    \\ Cases_on `k' = 0` \\ full_simp_tac(srw_ss())[]
-    THEN1 (srw_tac[][] \\ full_simp_tac(srw_ss())[empty_env_def]
-           \\ rev_full_simp_tac(srw_ss())[])
-    \\ Cases_on `evaluate (Call NONE (INL start) NONE,r with clock := k' - 1)`
-    \\ full_simp_tac(srw_ss())[] \\ Cases_on `q`
-    \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
-    \\ first_x_assum (qspec_then`k'-1`mp_tac) \\ full_simp_tac(srw_ss())[]
-    \\ strip_tac \\ gvs [])
-  \\ AP_TERM_TAC \\ full_simp_tac(srw_ss())[EXTENSION]
-  \\ srw_tac[][] \\ reverse EQ_TAC \\ strip_tac
-  THEN1 (full_simp_tac(srw_ss())[] \\ qexists_tac `k' + 1`
-         \\ full_simp_tac(srw_ss())[] \\ every_case_tac
-         \\ full_simp_tac(srw_ss())[])
-  \\ full_simp_tac(srw_ss())[] \\ qexists_tac `k' - 1`
-  \\ full_simp_tac(srw_ss())[]
-  \\ Cases_on `k' = 0` \\ full_simp_tac(srw_ss())[]
-  THEN1 (full_simp_tac(srw_ss())[evaluate_def,empty_env_def]
-         \\ every_case_tac \\ full_simp_tac(srw_ss())[])
-  \\ every_case_tac \\ full_simp_tac(srw_ss())[]
+  \\ `clock_neutral (init_code aw gen_gc max_heap k)`
+       by simp [clock_neutral_init_code]
+  \\ drule_all init_seq_semantics \\ simp []
 QED
 
 Theorem make_init_opt_SOME_semantics:
+   FDOM s2.regs ⊆ domain live0 /\
    init_pre aw gen_gc max_heap bitmaps data_sp k start s2 /\
     s2.compile_oracle = ((I ## MAP (prog_comp aw jump off k) ## I) o coracle) /\
     (∀n i p md. MEM (i,p,md) (FST(SND(coracle n))) ⇒ reg_bound p k ∧ num_stubs ≤ i+1) ∧
@@ -4057,8 +4350,8 @@ Theorem make_init_opt_SOME_semantics:
     (?md. lookup stack_err_lab s2.code = SOME (halt_inst 2,md)) ==>
     ?s1.
       make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code s2 = SOME s1 /\
-      (semantics start s1 <> Fail ==>
-       semantics 0 s2 = semantics start s1)
+      (semantics (insert 0 () LN) start s1 <> Fail ==>
+       semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
 Proof
   srw_tac[][] \\ imp_res_tac init_semantics \\ pop_assum (assume_tac o SPEC_ALL)
   \\ every_case_tac \\ full_simp_tac(srw_ss())[] \\ fs [] \\ rw []
@@ -4068,7 +4361,7 @@ QED
 
 Theorem IMP_code_rel[local]:
   EVERY (\(n,p,md). reg_bound p k /\ num_stubs ≤ n+1) code1 /\
-   code2 = fromAList (compile aw jump off gen_gc max_heap k start code1) ==>
+   code2 = fromAList (compile aw jump off gen_gc max_heap mh k start code1) ==>
    code_rel aw jump off k (fromAList code1) code2
 Proof
   rw[]>>
@@ -4174,22 +4467,23 @@ Proof
 QED
 
 Definition discharge_these_def:
-  discharge_these aw jump off gen_gc max_heap k start coracle code
+  discharge_these aw jump off gen_gc max_heap mh k start coracle code
       (s2:('a,'c,'ffi) stackSem$state) ⇔
       arch_width_bits aw = dimindex (:'a) /\
       EVERY (\(n,p,md). reg_bound p k /\ num_stubs ≤ n+1) code /\
       (∀n i p md.
         MEM (i,p,md) (FST (SND (coracle n))) ⇒ reg_bound p k ∧ num_stubs ≤ i + 1) ∧
       s2.compile_oracle = (I ## MAP (prog_comp aw jump off k) ## I) ∘ coracle ∧
-      s2.code = fromAList (compile aw jump off gen_gc max_heap k start code) ∧
+      s2.code = fromAList (compile aw jump off gen_gc max_heap mh k start code) ∧
       8 ≤ k ∧ 1 ∈ domain s2.code ∧
       {k; k + 1; k + 2} ⊆ s2.ffi_save_regs ∧ ¬s2.use_stack ∧
-      ¬s2.use_store ∧ ¬s2.use_alloc ∧ max_stack_alloc <= max_heap
+      ¬s2.use_store ∧ ¬s2.use_alloc ∧ (mh = NONE ⇒ max_stack_alloc <= max_heap)
 End
 
 Definition propagate_these_def:
   propagate_these s (bitmaps:'a word list) data_sp ⇔
   good_dimindex(:'a) /\
+  s.malloc_state = {} /\ DISJOINT s.mdomain s.malloc_arena /\
   ∃ptr2 ptr3 ptr4 bitmap_ptr.
        FLOOKUP s.regs 2 = SOME (Word ptr2) ∧
        FLOOKUP s.regs 3 = SOME (Word ptr3) ∧
@@ -4216,20 +4510,475 @@ Definition propagate_these_def:
 End
 
 Theorem make_init_semantics:
-   discharge_these aw jump off gen_gc max_heap k start coracle code s2 /\
+   FDOM s2.regs ⊆ domain live0 /\
+   discharge_these aw jump off gen_gc max_heap NONE k start coracle code s2 /\
    propagate_these s2 bitmaps data_sp ==>
    ?s1.
      make_init_opt aw gen_gc max_heap (bitmaps:'a word list) data_sp coracle jump off k (fromAList code) s2 = SOME s1 /\
-     (semantics start s1 <> Fail
+     (semantics (insert 0 () LN) start s1 <> Fail
       ==>
-      semantics 0 s2 = semantics start s1)
+      semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
 Proof
   rw[discharge_these_def]
   \\ match_mp_tac (GEN_ALL make_init_opt_SOME_semantics)
   \\ imp_res_tac IMP_code_rel
   \\ fs[init_pre_def,init_code_pre_def,propagate_these_def]
-  \\ simp[lookup_fromAList,compile_def,ALOOKUP_APPEND,init_stubs_def,stack_err_lab_def]
+  \\ simp[lookup_fromAList,compile_def,ALOOKUP_APPEND,init_stubs_def,init_prog_def,stack_err_lab_def]
   \\ first_assum ACCEPT_TAC
+QED
+
+(* malloc mode: init_code sets up an empty heap and then
+   malloc_init_code allocates the two heap halves *)
+
+Theorem malloc_span_addresses[local]:
+  good_dimindex (:'a) ==>
+  malloc_span (a:'a word) (n * (dimindex (:'a) DIV 8)) = addresses a n
+Proof
+  rw [malloc_span_def,addresses_thm,EXTENSION]
+  \\ `0 < dimindex (:'a) DIV 8` by fs [good_dimindex_def]
+  \\ simp [LT_MULT_RCANCEL,WORD_MULT_COMM]
+QED
+
+(* the limits read at boot are clamped and word aligned *)
+Theorem shift_align_n2w[local]:
+  good_dimindex (:'a) ==>
+  ((w:'a word) >>> word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)) =
+  n2w (w2n w DIV (dimindex (:'a) DIV 8)) * bytes_in_word
+Proof
+  rw [good_dimindex_def] \\ gvs [word_shift_def,bytes_in_word_def]
+  \\ simp [GSYM alignmentTheory.align_shift,alignmentTheory.align_w2n,word_mul_n2w]
+QED
+
+Theorem malloc_lims_align[local]:
+  good_dimindex (:'a) /\ dimindex (:'a) DIV 8 <= w2n (mn:'a word) /\
+  w2n mn <= w2n (mx:'a word) /\ w2n mx <= lim ==>
+  ?mnw mxw.
+    (mn >>> word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)) =
+      n2w mnw * bytes_in_word /\
+    (mx >>> word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)) =
+      n2w mxw * bytes_in_word /\
+    0 < mnw /\ mnw <= mxw /\ mxw * (dimindex (:'a) DIV 8) <= lim
+Proof
+  strip_tac \\ simp [shift_align_n2w]
+  \\ qabbrev_tac `d = dimindex (:'a) DIV 8`
+  \\ `0 < d` by fs [Abbr`d`,good_dimindex_def]
+  \\ qexistsl_tac [`w2n mn DIV d`,`w2n mx DIV d`] \\ simp []
+  \\ rpt conj_tac
+  >- (simp [X_LT_DIV])
+  >- (irule DIV_LE_MONOTONE \\ simp [])
+  \\ irule LESS_EQ_TRANS \\ qexists_tac `w2n mx` \\ simp []
+  \\ qpat_assum `0 < d` (fn th =>
+       qspec_then `w2n mx` mp_tac (MATCH_MP DIVISION th))
+  \\ simp []
+QED
+
+Definition clamp_lims_def:
+  clamp_lims (lim:num) (d:num) (mn:'a word) (mx:'a word) =
+    let mx1 = (if (n2w lim : 'a word) <₊ mx then n2w lim else mx) in
+    let mn1 = (if (n2w lim : 'a word) <₊ mn then n2w lim else mn) in
+    let mn2 = (if mn1 <₊ n2w d then n2w d else mn1) in
+    let mx2 = (if mx1 <₊ mn2 then mn2 else mx1) in
+      (mn2,mx2)
+End
+
+Theorem clamp_lims_bounds[local]:
+  d <= lim /\ lim < dimword (:'a) /\ clamp_lims lim d mn mx = (mn2,mx2:'a word) ==>
+  d <= w2n mn2 /\ w2n mn2 <= w2n mx2 /\ w2n mx2 <= lim
+Proof
+  rw [clamp_lims_def] \\ fs [WORD_LO,NOT_LESS]
+QED
+
+Theorem arch_bytes_dimindex[local]:
+  arch_width_bits aw = dimindex (:'a) ==> arch_bytes aw = dimindex (:'a) DIV 8
+Proof
+  Cases_on `aw` \\ simp [asmTheory.arch_bytes_def,asmTheory.arch_width_bits_def]
+  \\ disch_then (assume_tac o GSYM) \\ simp []
+QED
+
+(* the If instructions of malloc_lims_code compute a minimum or maximum *)
+Theorem evaluate_If_Lower_move[local]:
+  (?a. FLOOKUP s.regs x = SOME (Word a)) /\
+  (?b. FLOOKUP s.regs y = SOME (Word b)) ==>
+  evaluate (If Lower x (Reg y) (move y x) Skip,(s:('a,'c,'ffi) stackSem$state)) =
+    (NONE, s with regs := s.regs |+ (y,Word
+       (if theWord (s.regs ' x) <₊ theWord (s.regs ' y)
+        then theWord (s.regs ' x) else theWord (s.regs ' y)))) /\
+  evaluate (If Lower y (Reg x) (move y x) Skip,(s:('a,'c,'ffi) stackSem$state)) =
+    (NONE, s with regs := s.regs |+ (y,Word
+       (if theWord (s.regs ' y) <₊ theWord (s.regs ' x)
+        then theWord (s.regs ' x) else theWord (s.regs ' y))))
+Proof
+  rw [] \\ gvs [FLOOKUP_DEF,theWord_def]
+  \\ simp [evaluate_def,get_var_def,get_var_imm_def,FLOOKUP_DEF,
+           asmTheory.word_cmp_def,wordSemTheory.word_cmp_def,inst_def,
+           assign_def,word_exp_def,set_var_def]
+  \\ rw [] \\ simp [stackSemTheory.state_component_equality,FUPDATE_ELIM]
+QED
+
+val evaluate_noIf =
+  stackSemTheory.evaluate_def |> CONJUNCTS
+  |> filter (not o can (find_term (same_const ``stackLang$If``)) o
+             lhs o concl o SPEC_ALL)
+  |> LIST_CONJ;
+
+Theorem evaluate_malloc_lims_code[local]:
+  (?w. FLOOKUP s.regs 1 = SOME (Word w)) /\
+  (?w. FLOOKUP s.regs 2 = SOME (Word w)) /\
+  arch_width_bits aw = dimindex (:'a) /\ good_dimindex (:'a) ==>
+  evaluate (malloc_lims_code aw lim,(s:('a,'c,'ffi) stackSem$state)) =
+    (NONE, s with regs := s.regs |+ (3,Word (n2w (dimindex (:'a) DIV 8))) |+
+       (1,Word ((SND (clamp_lims lim (dimindex (:'a) DIV 8)
+                        (theWord (s.regs ' 2)) (theWord (s.regs ' 1))) >>>
+                 word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)))) |+
+       (2,Word ((FST (clamp_lims lim (dimindex (:'a) DIV 8)
+                        (theWord (s.regs ' 2)) (theWord (s.regs ' 1))) >>>
+                 word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)))))
+Proof
+  strip_tac
+  \\ drule arch_bytes_dimindex \\ strip_tac
+  \\ `word_shift (dimindex (:'a)) < dimindex (:'a) /\
+      word_shift (dimindex (:'a)) MOD dimword (:'a) = word_shift (dimindex (:'a))` by
+    fs [good_dimindex_def,word_shift_def,dimword_def]
+  \\ `s.regs ' 1 = Word w /\ s.regs ' 2 = Word w'` by fs [FLOOKUP_DEF]
+  \\ simp [clamp_lims_def,malloc_lims_code_def,list_Seq_def]
+  \\ simp [evaluate_noIf,inst_def,assign_def,word_exp_def,set_var_def,get_var_def,
+           FLOOKUP_UPDATE,evaluate_If_Lower_move,FAPPLY_FUPDATE_THM,theWord_def,
+           the_words_def,wordSemTheory.word_op_def,wordSemTheory.word_sh_def]
+  \\ simp [stackSemTheory.state_component_equality,fmap_eq_flookup,FLOOKUP_UPDATE]
+  \\ rw [] \\ simp []
+QED
+
+Definition init_prop_malloc_def:
+  init_prop_malloc lim data_sp (s:('a,'c,'ffi)stackSem$state) =
+    ?curr other bitmap_base n mxw.
+       FLOOKUP s.store CurrHeap = SOME (Word curr) /\
+       FLOOKUP s.store NextFree = SOME (Word curr) /\
+       FLOOKUP s.store TriggerGC = SOME (Word (curr + bytes_in_word * n2w n)) /\
+       FLOOKUP s.store EndOfHeap = SOME (Word (curr + bytes_in_word * n2w n)) /\
+       FLOOKUP s.store OtherHeap = SOME (Word other) /\
+       FLOOKUP s.store BitmapBase = SOME (Word bitmap_base) /\
+       FLOOKUP s.store HeapLength = SOME (Word (n2w n * bytes_in_word)) /\
+       FLOOKUP s.store HeapMin = SOME (Word (n2w n * bytes_in_word)) /\
+       FLOOKUP s.store HeapMax = SOME (Word (n2w mxw * bytes_in_word)) /\
+       0 < n /\ n <= mxw /\ mxw * (dimindex (:'a) DIV 8) <= lim /\
+       FLOOKUP s.store ProgStart = SOME (Word 0w) /\
+       FLOOKUP s.store AllocSize = SOME (Word 0w) /\
+       FLOOKUP s.store Globals = SOME (Word 0w) /\
+       FLOOKUP s.store GlobReal = SOME (Word curr) /\
+       FLOOKUP s.store Handler = SOME (Word 0w) /\
+       FLOOKUP s.store GenStart = SOME (Word 0w) /\
+       FLOOKUP s.store (Temp 0w) = SOME (Word 0w) /\
+       FLOOKUP s.store CodeBuffer = SOME (Word s.code_buffer.position) ∧
+       FLOOKUP s.store CodeBufferEnd =
+         SOME (Word (s.code_buffer.position + n2w s.code_buffer.space_left)) ∧
+       FLOOKUP s.store BitmapBuffer = SOME (Word s.data_buffer.position) ∧
+       FLOOKUP s.store BitmapBufferEnd =
+         SOME (Word
+          (s.data_buffer.position +
+           bytes_in_word * n2w s.data_buffer.space_left)) ∧
+       s.code_buffer.buffer = [] ∧ s.data_buffer.buffer = [] ∧
+       s.use_stack /\ s.use_store /\
+       FLOOKUP s.regs 0 = SOME (Loc 1 0) /\
+       LENGTH s.bitmaps + data_sp + 1 < dimword (:'a) /\
+       LENGTH s.stack < dimword (:'a) /\
+       byte_aligned curr /\ byte_aligned other /\
+       LAST s.stack = Word 0w /\
+       LENGTH s.stack = SUC s.stack_space /\
+       LENGTH s.stack * (dimindex (:α) DIV 8) < dimword (:α) /\
+       (curr, n * (dimindex (:'a) DIV 8)) IN s.malloc_state /\
+       (other, n * (dimindex (:'a) DIV 8)) IN s.malloc_state /\
+       malloc_inv s.malloc_arena s.mdomain s.malloc_state /\
+       (!p m. (p,m) IN s.malloc_state ==> 0 < m) /\
+       (word_list_exists curr n * word_list_exists other n)
+          (fun2set (s.memory,s.mdomain))
+End
+
+Theorem malloc_init_code_thm[local]:
+  init_prop gen_gc 0 data_sp shl (s:('a,'c,'ffi) stackSem$state) /\
+  s.malloc_state = {} /\
+  good_dimindex (:'a) /\ arch_width_bits aw = dimindex (:'a) /\
+  dimindex (:'a) DIV 8 <= lim /\ lim < dimword (:'a) /\
+  2 <= s.stack_space /\
+  EL (s.stack_space - 1) s.stack = Word mn /\
+  EL (s.stack_space - 2) s.stack = Word mx ==>
+  case evaluate (malloc_init_code aw lim,s) of
+  | (SOME (Halt (Word w)),t) => w = 1w /\ t.ffi = s.ffi
+  | (NONE,t) => init_prop_malloc lim data_sp t /\ t.ffi = s.ffi
+  | _ => F
+Proof
+  rw [init_prop_def]
+  \\ gvs [word_list_exists_thm,SEP_CLAUSES]
+  \\ gvs [emp_def,fun2set_EMPTY]
+  \\ Cases_on `clamp_lims lim (dimindex (:'a) DIV 8) mn mx`
+  \\ rename1 `_ = (mn2,mx2)`
+  \\ drule_all clamp_lims_bounds \\ strip_tac
+  \\ qspecl_then [`mn2`,`mx2`,`lim`] mp_tac (Q.GEN `mn` (Q.GEN `mx` (Q.GEN `lim` malloc_lims_align)))
+  \\ impl_tac >- simp []
+  \\ strip_tac
+  \\ `n2w s.stack_space + -1w * 2w = n2w (s.stack_space - 2) : 'a word` by
+    (`n2w (s.stack_space - 2) = n2w s.stack_space - n2w 2 : 'a word` by
+       (irule n2w_sub \\ simp [])
+     \\ pop_assum SUBST1_TAC \\ simp [word_sub_def])
+  \\ `s.stack_space - 2 < dimword (:'a)` by decide_tac
+  \\ simp [malloc_init_code_def,list_Seq_def]
+  \\ simp [evaluate_def,get_var_def,set_store_def,inst_def,assign_def,
+           word_exp_def,set_var_def,FLOOKUP_UPDATE,halt_inst_def,
+           get_var_imm_def,the_words_def,wordSemTheory.word_op_def,
+           evaluate_malloc_lims_code,FAPPLY_FUPDATE_THM,theWord_def]
+  \\ qabbrev_tac `sz = mnw * (dimindex (:'a) DIV 8)`
+  \\ `sz <= lim` by
+    (irule LESS_EQ_TRANS \\ qexists_tac `mxw * (dimindex (:'a) DIV 8)`
+     \\ simp [Abbr`sz`])
+  \\ `sz < dimword (:'a)` by decide_tac
+  \\ `0 < sz` by (simp [Abbr`sz`] \\ irule LESS_MULT2 \\ fs [good_dimindex_def])
+  \\ `w2n (bytes_in_word * n2w mnw : 'a word) = sz` by
+    (`mnw * (dimindex (:'a) DIV 8) < dimword (:'a)` by fs [Abbr`sz`]
+     \\ simp [bytes_in_word_def,word_mul_n2w,Abbr`sz`])
+  \\ Cases_on `s.malloc_oracle 0` \\ simp []
+  \\ reverse (Cases_on `malloc_ok s.malloc_arena {} q sz`) \\ simp []
+  >- simp [word_cmp_def,asmTheory.word_cmp_def,empty_env_def,FLOOKUP_UPDATE]
+  \\ `q <> 0w` by fs [malloc_ok_def]
+  \\ simp [word_cmp_def,asmTheory.word_cmp_def,shift_seq_def,FLOOKUP_UPDATE,
+           inst_def,assign_def,word_exp_def,the_words_def,
+           wordSemTheory.word_op_def,get_var_def,set_var_def]
+  \\ Cases_on `s.malloc_oracle 1` \\ simp []
+  \\ reverse (Cases_on `malloc_ok s.malloc_arena (malloc_span q sz) q' sz`)
+  \\ simp []
+  >- simp [word_cmp_def,asmTheory.word_cmp_def,empty_env_def,FLOOKUP_UPDATE]
+  \\ `q' <> 0w` by fs [malloc_ok_def]
+  \\ simp [word_cmp_def,asmTheory.word_cmp_def,init_prop_malloc_def,
+           FLOOKUP_UPDATE]
+  \\ qexistsl_tac [`mnw`,`mxw`] \\ simp []
+  \\ `malloc_inv s.malloc_arena (malloc_span q sz ∪ malloc_span q' sz)
+        {(q',sz); (q,sz)}` by (
+    `malloc_inv s.malloc_arena {} {}` by simp [malloc_inv_def]
+    \\ drule_all malloc_inv_malloc \\ simp [] \\ strip_tac
+    \\ drule_all malloc_inv_malloc \\ simp [])
+  \\ fs [malloc_ok_def]
+  \\ conj_tac >- (rpt strip_tac \\ fs [])
+  \\ qunabbrev_tac `sz`
+  \\ irule fun2set_disjoint_union
+  \\ fs [malloc_span_addresses,Once DISJOINT_SYM]
+  \\ conj_tac \\ irule word_list_exists_addresses \\ fs []
+QED
+
+Theorem RTC_malloc_free_step_pos[local]:
+  !x y. RTC (malloc_free_step arena) x y ==>
+        (!a n. (a,n) IN SND x ==> 0 < n) ==>
+        (!a n. (a,n) IN SND y ==> 0 < n)
+Proof
+  ho_match_mp_tac RTC_INDUCT \\ simp [malloc_free_step_cases]
+  \\ rpt strip_tac \\ gvs [malloc_ok_def] \\ metis_tac []
+QED
+
+Theorem RTC_malloc_free_step_EMPTY[local]:
+  RTC (malloc_free_step arena) (d,{}) (d,mst) /\ DISJOINT d arena ==>
+  mst = {}
+Proof
+  strip_tac
+  \\ drule RTC_malloc_free_step_pos \\ simp [] \\ strip_tac
+  \\ drule RTC_malloc_free_step_inv
+  \\ simp [malloc_inv_def,GSYM DISJOINT_DEF]
+  \\ rw [EXTENSION,IN_malloc_domain] \\ PairCases_on `x` \\ strip_tac
+  \\ `x0 ∈ malloc_span x0 x1` by
+    (simp [malloc_span_def] \\ qexists_tac `0` \\ res_tac \\ simp [])
+  \\ fs [IN_DISJOINT] \\ metis_tac []
+QED
+
+Theorem clock_neutral_comp_malloc_init_code[local]:
+  clock_neutral (comp aw jump off k (malloc_init_code aw lim))
+Proof
+  EVAL_TAC \\ rw [] \\ EVAL_TAC
+QED
+
+Theorem evaluate_clock_neutral_reset[local]:
+  clock_neutral p /\ evaluate (p,s with clock := c1) = (r,t) ==>
+  evaluate (p,s) = (r,t with clock := s.clock)
+Proof
+  strip_tac
+  \\ `(s with clock := c1) with clock := s.clock = s` by
+    simp [stackSemTheory.state_component_equality]
+  \\ metis_tac [evaluate_clock_neutral]
+QED
+
+Definition make_init_malloc_opt_def:
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code
+      (s:('a,'c,'ffi)stackSem$state) =
+    case evaluate (init_check aw,s) of
+    | (NONE,s0) =>
+      (case make_init_opt aw gen_gc 0 bitmaps data_sp coracle jump off k code s0 of
+       | NONE => NONE
+       | SOME s1 =>
+         (case evaluate (malloc_init_code aw lim,s1) of
+          | (NONE,s2) => if init_prop_malloc lim data_sp s2 then SOME s2 else NONE
+          | _ => NONE))
+    | _ => NONE
+End
+
+Theorem make_init_semantics_malloc:
+   FDOM s2.regs ⊆ domain live0 /\
+   discharge_these aw jump off gen_gc max_heap (SOME lim) k start coracle code s2 /\
+   propagate_these s2 bitmaps data_sp /\
+   (!a. a IN s2.mdomain ==> ?w. s2.memory a = Word w) /\
+   dimindex (:'a) DIV 8 <= lim /\ lim < dimword (:'a) ==>
+   semantics live0 0 s2 = Terminate Resource_limit_hit s2.ffi.io_events \/
+   ?s1.
+     make_init_malloc_opt aw gen_gc lim (bitmaps:'a word list) data_sp coracle
+       jump off k (fromAList code) s2 = SOME s1 /\
+     init_prop_malloc lim data_sp s1 /\
+     (semantics (insert 0 () LN) start s1 <> Fail
+      ==>
+      semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
+Proof
+  rw [discharge_these_def,propagate_these_def]
+  \\ imp_res_tac IMP_code_rel
+  \\ qabbrev_tac `ic = list_Seq [init_check aw; init_code aw gen_gc 0 k;
+                                 comp aw jump off k (malloc_init_code aw lim)]`
+  \\ `?md. lookup 0 s2.code =
+           SOME (Seq ic (Call NONE (INL start) NONE
+                           (add_reserved k (insert 0 () LN))),md)` by
+    simp [Abbr`ic`,lookup_fromAList,compile_def,ALOOKUP_APPEND,
+          init_stubs_def,init_prog_def]
+  \\ `?md. lookup stack_err_lab s2.code = SOME (halt_inst 2,md)` by
+    simp [lookup_fromAList,compile_def,ALOOKUP_APPEND,init_stubs_def,
+          stack_err_lab_def,lookup_insert]
+  \\ `clock_neutral ic` by
+    simp [Abbr`ic`,list_Seq_def,clock_neutral_def,clock_neutral_init_code,
+          init_check_def,halt_inst_def,clock_neutral_comp_malloc_init_code]
+  \\ qabbrev_tac `cc = n2w (max_stack_alloc * (dimindex (:'a) DIV 8)) : 'a word`
+  \\ `evaluate (init_check aw,s2) =
+        if ptr2 <+ cc then
+          (SOME (Halt (Word 1w)),
+           empty_env (s2 with regs := s2.regs |+ (5,Word cc) |+ (1,Word 1w)))
+        else (NONE,s2 with regs := s2.regs |+ (5,Word cc))` by
+    (simp [init_check_def,evaluate_def,inst_def,assign_def,word_exp_def,
+           set_var_def,get_var_def,FLOOKUP_UPDATE,get_var_imm_def,halt_inst_def,
+           word_cmp_def,Abbr`cc`]
+     \\ rw [])
+  \\ reverse (Cases_on `ptr2 <+ cc`)
+  >- (
+    qpat_x_assum `evaluate (init_check _,_) = _` mp_tac
+    \\ qpat_assum `~(ptr2 <+ cc)` (fn th => simp [th])
+    \\ strip_tac
+    \\ qabbrev_tac `s0 = s2 with regs := s2.regs |+ (5,Word cc)`
+    \\ sg `init_code_pre aw k bitmaps data_sp s0`
+    >- (
+      simp [init_code_pre_def,Abbr`s0`,FLOOKUP_UPDATE]
+      \\ metis_tac [])
+    \\ drule_then (qspecl_then [`off`,`0`,`jump`,`gen_gc`,`coracle`,
+                                `fromAList code`] mp_tac) init_code_gen_thm
+    \\ impl_tac
+    >- (
+      simp [Abbr`s0`,FLOOKUP_UPDATE]
+      \\ rpt conj_tac
+      >~ [`max_stack_alloc * _ <= _`] >- (
+        qpat_x_assum `~(ptr2 <+ cc)` mp_tac
+        \\ simp [Abbr`cc`,WORD_NOT_LOWER,WORD_LS]
+        \\ fs [good_dimindex_def,dimword_def,max_stack_alloc_def])
+      \\ metis_tac [])
+    \\ Cases_on `evaluate (init_code aw gen_gc 0 k,s0)`
+    \\ rename1 `_ = (res0,t)`
+    \\ Cases_on `res0` \\ simp [] \\ strip_tac
+    \\ qabbrev_tac `u0 = init_reduce aw gen_gc jump off k (fromAList code)
+                            bitmaps data_sp coracle t`
+    \\ `make_init_opt aw gen_gc 0 bitmaps data_sp coracle jump off k
+          (fromAList code) s0 = SOME u0` by simp [make_init_opt_def,Abbr`u0`]
+    \\ `u0.malloc_state = {}` by (
+      simp [Abbr`u0`,init_reduce_def]
+      \\ irule RTC_malloc_free_step_EMPTY
+      \\ `t.mdomain = s2.mdomain` by
+        (qpat_x_assum `s0.mdomain = _` (mp_tac o GSYM) \\ simp [Abbr`s0`])
+      \\ drule evaluate_malloc_free_steps \\ simp [Abbr`s0`] \\ strip_tac
+      \\ qexistsl_tac [`s2.malloc_arena`,`t.mdomain`] \\ simp [])
+    \\ sg `?mn mx. 2 <= u0.stack_space /\ EL (u0.stack_space - 1) u0.stack = Word mn /\
+                EL (u0.stack_space - 2) u0.stack = Word mx`
+    >- (
+      qpat_x_assum `!w4. FLOOKUP s0.regs 4 = _ ==> _` (qspec_then `w4` mp_tac)
+      \\ impl_tac >- simp []
+      \\ strip_tac
+      \\ `LENGTH u0.stack = SUC u0.stack_space` by fs [init_prop_def]
+      \\ `u0.stack_space - 1 = LENGTH u0.stack - 2 /\
+          u0.stack_space - 2 = LENGTH u0.stack - 3 /\ 2 <= u0.stack_space` by
+        simp []
+      \\ `s0.memory = s2.memory /\ s0.mdomain = s2.mdomain` by
+        (qunabbrev_tac `s0` \\ simp_tac (srw_ss()) [])
+      \\ `?v1. s2.memory (w4 + -2w * bytes_in_word) = Word v1` by metis_tac []
+      \\ `?v2. s2.memory (w4 + -3w * bytes_in_word) = Word v2` by metis_tac []
+      \\ qexistsl_tac [`v1`,`v2`] \\ metis_tac [])
+    \\ pop_assum strip_assume_tac
+    \\ drule_all malloc_init_code_thm
+    \\ Cases_on `evaluate (malloc_init_code aw lim,u0)`
+    \\ rename1 `_ = (res1,u)`
+    \\ `reg_bound (malloc_init_code aw lim) k` by
+      (qpat_x_assum `8 <= k` mp_tac
+       \\ simp [malloc_init_code_def,malloc_lims_code_def,list_Seq_def,reg_bound_def,halt_inst_def])
+    \\ qspecl_then [`malloc_init_code aw lim`,`u0`,`res1`,`u`,`t`,`k`,`off`,`jump`]
+         mp_tac comp_correct
+    \\ ntac 2 strip_tac
+    \\ `res1 <> SOME Error` by (strip_tac \\ gvs [])
+    \\ qpat_x_assum `_ /\\ _ ==> ?ck t2. _` mp_tac
+    \\ impl_tac >- simp []
+    \\ strip_tac
+    \\ Cases_on `res1` \\ gvs []
+    >- (
+      disj2_tac
+      \\ qexists_tac `u`
+      \\ `make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k
+            (fromAList code) s2 = SOME u` by
+        (simp [make_init_malloc_opt_def]
+         \\ qpat_x_assum `evaluate (init_check _,_) = _` (fn th => simp [th])
+         \\ qpat_x_assum `make_init_opt _ _ _ _ _ _ _ _ _ _ _ = _`
+              (fn th => simp [th])
+         \\ qpat_x_assum `evaluate (malloc_init_code _ _,_) = _`
+              (fn th => simp [th])
+         \\ first_assum ACCEPT_TAC)
+      \\ simp [] \\ strip_tac
+      \\ `evaluate (comp aw jump off k (malloc_init_code aw lim),t) =
+            (NONE,t2 with clock := t.clock)` by
+        (irule evaluate_clock_neutral_reset
+         \\ simp [clock_neutral_comp_malloc_init_code]
+         \\ metis_tac [])
+      \\ `evaluate (ic,s2) = (NONE,t2 with clock := t.clock)` by
+        (simp [Abbr`ic`,list_Seq_def,Once evaluate_def]
+         \\ qpat_x_assum `evaluate (init_check _,_) = _` (fn th => simp [th])
+         \\ simp [Once evaluate_def]
+         \\ qpat_x_assum `evaluate (init_code _ _ _ _,_) = _` (fn th => simp [th]))
+      \\ `t2.ffi = s2.ffi` by
+        (imp_res_tac state_rel_const
+         \\ qpat_x_assum `u.ffi = _` mp_tac \\ qpat_x_assum `t.ffi = _` mp_tac
+         \\ simp [Abbr`u0`,init_reduce_def,Abbr`s0`])
+      \\ drule init_seq_semantics \\ rpt (disch_then drule)
+      \\ simp [] \\ strip_tac
+      \\ `state_rel aw jump off k (u with clock := t.clock) (t2 with clock := t.clock)`
+        by (irule state_rel_with_clock \\ simp [])
+      \\ `semantics (insert 0 () LN) start (u with clock := t.clock) =
+          semantics (insert 0 () LN) start u` by simp [semantics_def]
+      \\ metis_tac [compile_semantics])
+    \\ rename1 `SOME r1` \\ Cases_on `r1` \\ gvs []
+    \\ rename1 `Halt w` \\ Cases_on `w` \\ gvs []
+    \\ disj1_tac
+    \\ `evaluate (comp aw jump off k (malloc_init_code aw lim),t) =
+          (SOME (Halt (Word 1w)),t2 with clock := t.clock)` by
+      (irule evaluate_clock_neutral_reset
+       \\ simp [clock_neutral_comp_malloc_init_code]
+       \\ metis_tac [])
+    \\ `evaluate (ic,s2) = (SOME (Halt (Word 1w)),t2 with clock := t.clock)` by
+      (simp [Abbr`ic`,list_Seq_def,Once evaluate_def]
+       \\ qpat_x_assum `evaluate (init_check _,_) = _` (fn th => simp [th])
+       \\ simp [Once evaluate_def]
+       \\ qpat_x_assum `evaluate (init_code _ _ _ _,_) = _` (fn th => simp [th]))
+    \\ `t2.ffi = s2.ffi` by
+      (qpat_x_assum `t2.ffi = _` mp_tac \\ qpat_x_assum `t.ffi = _` mp_tac
+       \\ simp [Abbr`u0`,init_reduce_def,Abbr`s0`])
+    \\ drule init_seq_semantics \\ rpt (disch_then drule)
+    \\ simp [])
+  \\ disj1_tac
+  \\ `evaluate (ic,s2) =
+        (SOME (Halt (Word 1w)),
+         empty_env (s2 with regs := s2.regs |+ (5,Word cc) |+ (1,Word 1w)))` by
+    (simp [Abbr`ic`,list_Seq_def] \\ simp [Once evaluate_def] \\ fs [])
+  \\ drule init_seq_semantics \\ rpt (disch_then drule)
+  \\ simp [empty_env_def]
 QED
 
 Theorem make_init_any_ffi:
@@ -4300,6 +5049,325 @@ Theorem make_init_any_compile_oracle:
 Proof
   fs [make_init_any_def,make_init_opt_def,init_reduce_def]
   \\ every_case_tac \\ fs []
+QED
+
+(* malloc mode: the boot code of make_init_malloc_opt, with a fallback *)
+
+Definition make_init_malloc_any_def:
+  make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s =
+    case make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code s of
+    | SOME t => t
+    | NONE => make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s
+End
+
+Theorem evaluate_init_check_const[local]:
+  evaluate (init_check aw,s) = (NONE,t) ==>
+  t.code = s.code /\ t.stack = s.stack /\ t.compile_oracle = s.compile_oracle /\
+  t.ffi = s.ffi /\ t.bitmaps = s.bitmaps /\
+  t.data_buffer = s.data_buffer /\ t.code_buffer = s.code_buffer
+Proof
+  simp [init_check_def,evaluate_def,inst_def,assign_def,word_exp_def,
+        set_var_def,get_var_def,get_var_imm_def,halt_inst_def,AllCaseEqs()]
+  \\ rpt strip_tac \\ gvs [empty_env_def]
+QED
+
+(* the malloc-mode boot code only changes registers, the store, the
+   memory, the stack size and the malloc state *)
+Definition boot_prog_def:
+  (boot_prog (Seq p1 p2) <=> boot_prog p1 /\ boot_prog p2) /\
+  (boot_prog (If _ _ _ p1 p2) <=> boot_prog p1 /\ boot_prog p2) /\
+  (boot_prog (Inst _) <=> T) /\ (boot_prog Skip <=> T) /\
+  (boot_prog (Get _ _) <=> T) /\ (boot_prog (Set _ _) <=> T) /\
+  (boot_prog (Malloc _ _) <=> T) /\ (boot_prog (Halt _) <=> T) /\
+  (boot_prog (StackGetSize _) <=> T) /\ (boot_prog (StackSetSize _) <=> T) /\
+  (boot_prog (StackLoad _ _) <=> T) /\ (boot_prog (StackFree _) <=> T) /\
+  (boot_prog _ <=> F)
+End
+
+Theorem inst_boot_const[local]:
+  inst i s = SOME t ==>
+  t.stack = s.stack /\ t.data_buffer = s.data_buffer /\
+  t.code_buffer = s.code_buffer
+Proof
+  Cases_on `i` \\ strip_tac
+  \\ gvs [inst_def,assign_def,word_exp_def,mem_store_def,set_var_def,
+          set_fp_var_def,AllCaseEqs(),UNCURRY_EQ]
+QED
+
+Theorem inst_boot_oracle[local]:
+  (inst i s = SOME t ==>
+     inst i (s with compile_oracle := k) = SOME (t with compile_oracle := k)) /\
+  (inst i s = NONE ==> inst i (s with compile_oracle := k) = NONE)
+Proof
+  Cases_on `i`
+  \\ full_simp_tac(srw_ss())[inst_def,assign_def,word_exp_def,set_var_def,
+       LET_DEF,stackSemTheory.state_component_equality,set_fp_var_def]
+  \\ rpt (srw_tac[][stackSemTheory.state_component_equality]
+          \\ every_case_tac
+          \\ full_simp_tac(srw_ss())[word_exp_def,mem_load_def,get_var_def,
+               get_vars_def,mem_store_def,get_fp_var_def]
+          \\ srw_tac[][stackSemTheory.state_component_equality])
+QED
+
+Theorem get_var_imm_compile_oracle[local]:
+  get_var_imm ri (s with compile_oracle := co) = get_var_imm ri s
+Proof
+  Cases_on `ri` \\ simp [get_var_imm_def,get_var_def]
+QED
+
+Theorem evaluate_boot_prog[local]:
+  !p s r t. evaluate (p,s) = (r,t) /\ boot_prog p ==>
+    (r = NONE ==> t.code = s.code /\ t.stack = s.stack /\ t.bitmaps = s.bitmaps /\
+       t.compile_oracle = s.compile_oracle /\ t.ffi = s.ffi /\
+       t.data_buffer = s.data_buffer /\ t.code_buffer = s.code_buffer) /\
+    !co. evaluate (p,s with compile_oracle := co) = (r,t with compile_oracle := co)
+Proof
+  recInduct evaluate_ind \\ rpt conj_tac \\ rpt gen_tac
+  \\ simp [boot_prog_def] \\ rpt strip_tac
+  \\ gvs [evaluate_def,AllCaseEqs(),get_var_def,set_var_def,set_store_def,
+          empty_env_def,get_var_imm_def]
+  \\ rpt (pairarg_tac \\ gvs [])
+  \\ imp_res_tac inst_boot_const \\ imp_res_tac inst_boot_oracle
+  \\ imp_res_tac inst_const
+  \\ gvs [AllCaseEqs(),get_var_imm_compile_oracle]
+QED
+
+Theorem boot_prog_malloc_init_code[local]:
+  boot_prog (malloc_init_code aw lim)
+Proof
+  simp [malloc_init_code_def,malloc_lims_code_def,list_Seq_def,boot_prog_def,
+        halt_inst_def]
+QED
+
+Theorem evaluate_malloc_init_code_const[local]:
+  case evaluate (malloc_init_code aw lim,s) of
+  | (NONE,t) =>
+      t.code = s.code /\ t.stack = s.stack /\ t.bitmaps = s.bitmaps /\
+      t.compile_oracle = s.compile_oracle /\ t.ffi = s.ffi /\
+      t.data_buffer = s.data_buffer /\ t.code_buffer = s.code_buffer
+  | _ => T
+Proof
+  Cases_on `evaluate (malloc_init_code aw lim,s)`
+  \\ drule evaluate_boot_prog \\ simp [boot_prog_malloc_init_code]
+  \\ Cases_on `q` \\ simp []
+QED
+
+Theorem evaluate_malloc_init_code_oracle[local]:
+  case evaluate (malloc_init_code aw lim,s) of
+  | (res,t) =>
+      evaluate (malloc_init_code aw lim,s with compile_oracle := co) =
+      (res,t with compile_oracle := co)
+Proof
+  Cases_on `evaluate (malloc_init_code aw lim,s)`
+  \\ drule evaluate_boot_prog \\ simp [boot_prog_malloc_init_code]
+  \\ Cases_on `q` \\ simp []
+QED
+
+Theorem evaluate_malloc_init_code_NONE[local]:
+  evaluate (malloc_init_code aw lim,s) = (NONE,t) ==>
+  t.code = s.code /\ t.stack = s.stack /\ t.bitmaps = s.bitmaps /\
+  t.compile_oracle = s.compile_oracle /\ t.ffi = s.ffi /\
+  t.data_buffer = s.data_buffer /\ t.code_buffer = s.code_buffer
+Proof
+  strip_tac
+  \\ mp_tac evaluate_malloc_init_code_const
+  \\ gvs []
+QED
+
+Theorem make_init_opt_IMP_any[local]:
+  make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code s =
+    SOME t ==>
+  make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s = t
+Proof
+  simp [make_init_any_def]
+QED
+
+Theorem make_init_malloc_opt_data_buffer:
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code s =
+    SOME t ==>
+  t.bitmaps = bitmaps /\ t.data_buffer.buffer = [] /\
+  t.data_buffer.space_left = data_sp
+Proof
+  simp [make_init_malloc_opt_def,AllCaseEqs()] \\ strip_tac
+  \\ imp_res_tac evaluate_malloc_init_code_NONE
+  \\ gvs [make_init_opt_def,AllCaseEqs(),init_reduce_def]
+QED
+
+Theorem make_init_malloc_opt_init_prop:
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code s =
+    SOME t ==>
+  init_prop_malloc lim data_sp t
+Proof
+  simp [make_init_malloc_opt_def,AllCaseEqs()] \\ rw [] \\ fs []
+QED
+
+Theorem make_init_any_heap_grow:
+  (make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s).heap_grow =
+  s.heap_grow
+Proof
+  fs [make_init_any_def,make_init_opt_def,init_reduce_def]
+  \\ every_case_tac \\ fs []
+  \\ imp_res_tac evaluate_consts \\ fs []
+QED
+
+Theorem make_init_any_compile:
+  (make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s).compile =
+  (λc p. s.compile c (MAP (prog_comp aw jump off k) p))
+Proof
+  fs [make_init_any_def,make_init_opt_def,init_reduce_def]
+  \\ every_case_tac \\ fs []
+  \\ imp_res_tac evaluate_consts \\ fs []
+QED
+
+Theorem make_init_any_buffers:
+  (make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s).code_buffer.buffer = [] /\
+  (make_init_any aw gen_gc max_heap bitmaps data_sp coracle jump off k code s).data_buffer.buffer = []
+Proof
+  fs [make_init_any_def]
+  \\ every_case_tac \\ fs []
+  \\ pop_assum mp_tac \\ fs [make_init_opt_def]
+  \\ every_case_tac \\ rw []
+  \\ fs [init_prop_def]
+QED
+
+val malloc_any_tac =
+    simp [make_init_malloc_any_def,make_init_malloc_opt_def]
+    \\ every_case_tac
+    \\ simp [make_init_any_ffi,make_init_any_use_stack,make_init_any_use_store,
+             make_init_any_use_alloc,make_init_any_code,make_init_any_heap_grow,
+             make_init_any_compile_oracle,make_init_any_stack_limit,
+             make_init_any_compile,make_init_any_buffers]
+    \\ imp_res_tac evaluate_init_check_const
+    \\ imp_res_tac evaluate_malloc_init_code_NONE
+    \\ imp_res_tac evaluate_consts
+    \\ imp_res_tac make_init_opt_IMP_any
+    \\ gvs [make_init_any_ffi,make_init_any_use_stack,make_init_any_use_store,
+            make_init_any_use_alloc,make_init_any_code,make_init_any_heap_grow,
+            make_init_any_compile_oracle,make_init_any_stack_limit,
+            make_init_any_compile,make_init_any_buffers];
+
+Theorem make_init_malloc_any_ffi:
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).ffi =
+  (s:('a,'c,'ffi) stackSem$state).ffi
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_use_stack:
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).use_stack
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_use_store:
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).use_store
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_use_alloc:
+  ~(make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).use_alloc
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_code:
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).code =
+  code
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_compile_oracle:
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).compile_oracle =
+  coracle
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_heap_grow:
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).heap_grow =
+  s.heap_grow
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_stack_limit:
+  LENGTH ((make_init_malloc_any aw gen_gc max_heap lim (bitmaps:'a word list) data_sp coracle
+             jump off k code s).stack) * (dimindex (:'a) DIV 8) < dimword (:'a)
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_compile:
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).compile =
+  (λc p. s.compile c (MAP (prog_comp aw jump off k) p))
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_any_buffers:
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).code_buffer.buffer = [] /\
+  (make_init_malloc_any aw gen_gc max_heap lim bitmaps data_sp coracle jump off k code s).data_buffer.buffer = []
+Proof
+  malloc_any_tac
+QED
+
+Theorem make_init_malloc_opt_compile_oracle:
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code
+    ((s:('a,'c,'ffi) stackSem$state) with compile_oracle := co) =
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code s
+Proof
+  `clock_neutral (init_check aw)` by EVAL_TAC
+  \\ Cases_on `evaluate (init_check aw,s)`
+  \\ drule_all evaluate_compile_oracle_neutral
+  \\ disch_then (qspec_then `co` assume_tac)
+  \\ simp [make_init_malloc_opt_def,make_init_opt_compile_oracle]
+QED
+
+Theorem init_prop_malloc_compile_oracle[local,simp]:
+  init_prop_malloc lim data_sp (s with compile_oracle := co) =
+  init_prop_malloc lim data_sp s
+Proof
+  simp [init_prop_malloc_def]
+QED
+
+Theorem make_init_malloc_opt_coracle:
+  make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle jump off k code s =
+  OPTION_MAP (\t. t with compile_oracle := coracle)
+    (make_init_malloc_opt aw gen_gc lim bitmaps data_sp coracle' jump off k code s)
+Proof
+  simp [make_init_malloc_opt_def]
+  \\ Cases_on `evaluate (init_check aw,s)` \\ Cases_on `q` \\ simp []
+  \\ `make_init_opt aw gen_gc 0 bitmaps data_sp coracle jump off k code r =
+      OPTION_MAP (\t. t with compile_oracle := coracle)
+        (make_init_opt aw gen_gc 0 bitmaps data_sp coracle' jump off k code r)`
+    by MATCH_ACCEPT_TAC make_init_opt_coracle
+  \\ pop_assum SUBST1_TAC
+  \\ Cases_on `make_init_opt aw gen_gc 0 bitmaps data_sp coracle' jump off k code r`
+  \\ simp []
+  \\ mp_tac (Q.INST [`s` |-> `x`, `co` |-> `coracle`]
+              evaluate_malloc_init_code_oracle)
+  \\ Cases_on `evaluate (malloc_init_code aw lim,x)` \\ simp []
+  \\ Cases_on `q` \\ simp [] \\ rw []
+QED
+
+Theorem make_init_malloc_any_oracle_cong:
+  s1 = s2 with compile_oracle := co ==>
+  make_init_malloc_any aw ggc max_heap lim bitmaps data_sp coracle jump off k code s1 =
+  make_init_malloc_any aw ggc max_heap lim bitmaps data_sp coracle' jump off k code s2 with
+    compile_oracle := coracle
+Proof
+  strip_tac \\ gvs [make_init_malloc_any_def,make_init_malloc_opt_compile_oracle]
+  \\ `make_init_malloc_opt aw ggc lim bitmaps data_sp coracle jump off k code s2 =
+      OPTION_MAP (\t. t with compile_oracle := coracle)
+        (make_init_malloc_opt aw ggc lim bitmaps data_sp coracle' jump off k code s2)`
+    by MATCH_ACCEPT_TAC make_init_malloc_opt_coracle
+  \\ pop_assum SUBST1_TAC
+  \\ Cases_on `make_init_malloc_opt aw ggc lim bitmaps data_sp coracle' jump off k code s2`
+  \\ simp []
+  \\ irule make_init_any_oracle_cong
+  \\ qexists_tac `co` \\ simp []
 QED
 
 (*
@@ -4453,15 +5521,17 @@ Theorem stack_remove_stack_asm_name:
   reg_name (k+1) c ∧
   reg_name k c ∧ k ≠ 0 ⇒
   EVERY (λ(n,p,md). stack_asm_name c p)
-  (compile aw jump c.addr_offset gen_gc max_heap k start prog)
+  (compile aw jump c.addr_offset gen_gc max_heap mh k start prog)
 Proof
   rw[compile_def]
   >- (
-    Cases_on `aw` >> fs [asmTheory.arch_width_bits_def] >>
-    computeLib.RESTR_EVAL_TAC [``integer_word$w2i``,``asm$arch_width_bits``]>>rw[]>>fs[reg_name_def]>>
+    Cases_on `mh` >> Cases_on `aw` >> fs [asmTheory.arch_width_bits_def] >>
+    computeLib.RESTR_EVAL_TAC [``integer_word$w2i``,``asm$arch_width_bits``,
+      ``stack_remove$store_offset``,``asm$int_offset_ok``]>>rw[]>>fs[reg_name_def]>>
     fs[good_dimindex_def,dimword_def,asmTheory.arch_width_bits_def,
        integer_wordTheory.w2i_n2w_pos,wordsTheory.INT_MIN_def]>>
-    pairarg_tac>>fs[asmTheory.int_offset_ok_def])>>
+    EVAL_TAC>> fs [reg_name_def]>>
+    Cases_on `c.addr_offset` >> fs [asmTheory.int_offset_ok_def])>>
   fs[EVERY_MAP,EVERY_MEM,FORALL_PROD,prog_comp_def]>>
   metis_tac[stack_remove_comp_stack_asm_name,arch_size]
 QED
@@ -4479,12 +5549,14 @@ Proof
 QED
 
 Theorem stack_remove_call_args:
-   compile aw jump off gen_gc n k pos p = p' /\
+   compile aw jump off gen_gc n mh k pos p = p' /\
     EVERY (λp. call_args p 1 2 3 4 0) (MAP (FST o SND) p) ==>
     EVERY (λp. call_args p 1 2 3 4 0) (MAP (FST o SND) p')
 Proof
   rw[]>>
   unabbrev_all_tac>>fs[]>>
+  simp [stack_removeTheory.compile_def] >>
+  conj_tac >- (Cases_on `mh` >> EVAL_TAC >> rw [] >> EVAL_TAC) >>
   EVAL_TAC>>
   fs[EVERY_MAP,EVERY_MEM,FORALL_PROD,stack_removeTheory.prog_comp_def]>>
   rw[]>>res_tac>>

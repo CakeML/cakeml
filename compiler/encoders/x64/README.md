@@ -1,6 +1,12 @@
 This directory contains the definition of the instruction encoder and
 compiler configuration for x64.
 
+[asm_x64Script.sml](asm_x64Script.sml):
+An x64 instruction set for the x64 instance of labLang: x64
+instructions with numbered registers, the status flags that compare
+and test instructions set, the condition codes that read them, and
+their encodings.
+
 [proofs](proofs):
 This directory contains a theorem stating that the compiler
 configuration for the x64 target is OK.

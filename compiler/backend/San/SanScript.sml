@@ -87,6 +87,7 @@ val san_end_pcs_simp = EVAL ``san_end_ffi_pcs``;
 Definition san_config_def:
   san_config =
   <| prog_addresses := {x | x < 1000w} DELETE 0w DELETE n2w ffi_offset
+                         DELETE -16w DELETE -32w
    ; shared_addresses := {a| 20000w <= a /\ a < 20016w}
    ; ffi_entry_pcs := san_ffi_pcs
    ; ffi_names := [SharedMem MappedRead;SharedMem MappedWrite]
@@ -97,10 +98,16 @@ Definition san_config_def:
    ; ffi_interfer := san_ffi_interfer
       (san_mmio_info: (num # (word8 # addr # num # word64)) list)
    ; callee_saved_regs := []
-   ; next_interfer := K I
    ; halt_pc := n2w ffi_offset
    ; install_pc := 0w
    ; install_interfer :=ARB
+   (* malloc and free are never called: their pcs are the slots below the
+      code that start_pc_ok requires, wrapped around below address 0 (and
+      deleted from prog_addresses, whose signed < includes them) *)
+   ; malloc_pc := -16w
+   ; free_pc := -32w
+   ; malloc_state := {}
+   ; malloc_arena := {}
    ; target := riscv_target
    ; mmio_info := san_mmio_info|>
 End
@@ -210,7 +217,7 @@ val next_state_tac = qpat_abbrev_tac `_y = riscv_next _` \\
   qunabbrev_tac `_y`;
 
 val san_prog_addr_simp =
-  ``{x | x < 1000w} DELETE 0w DELETE n2w ffi_offset DIFF
+  ``{x | x < 1000w} DELETE 0w DELETE n2w ffi_offset DELETE -16w DELETE -32w DIFF
   flip MEM san_ffi_pcs`` |> (EVAL THENC
   SIMP_CONV (srw_ss()) [DELETE_applied,DIFF_DEF]);
 
@@ -237,6 +244,13 @@ val valid_mapped_write_tac =
     simp[EXTENSION,DELETE_DEF]
   ) \\
   qunabbrev_tac `_w`;
+
+Theorem mem_addresses_EMPTY_state[simp,local]:
+  mc.malloc_state = ∅ ⇒ mem_addresses mc = mc.prog_addresses
+Proof
+  rw[mem_addresses_def, mallocSemTheory.malloc_bytes_def,
+     mallocSemTheory.malloc_domain_def, EXTENSION]
+QED
 
 Theorem san_io_event_length:
   LENGTH (SND(SND(san_result 10))).io_events = 2

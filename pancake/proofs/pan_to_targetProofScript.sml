@@ -5,7 +5,8 @@ composing semantics correctness from pan to target
 *)
 Theory pan_to_targetProof
 Ancestors
-  backendProof stackProps stack_to_labProof lab_to_targetProof
+  backendProof stackProps stack_to_labProof
+  lab_to_targetProof
   pan_to_wordProof pan_to_target wordConvsProof
 Libs
   preamble blastLib[qualified]
@@ -28,34 +29,15 @@ Theorem pan_to_lab_good_code_lemma:
   word_to_word$compile word_conf asm_conf3
     (add_metadata empty_metadata word_prog0) = (col, word_prog) ∧
   pan_to_word_compile_prog asm_conf3.ISA pan_prog = word_prog0 ∧
-  stack_to_labProof$labels_ok code ∧
-  all_enc_ok_pre conf code
+  stack_to_labProof$labels_ok code
   ⇒
   lab_to_targetProof$good_code conf LN code
 Proof
   (* start of 'good_code' proof for initial compilation *)
   rw []
   \\ qmatch_asmsub_abbrev_tac `stack_to_labProof$labels_ok lab_prog`
-  \\ fs[lab_to_targetProofTheory.good_code_def]
-  \\ CONJ_TAC >- fs[Abbr `lab_prog`, stack_to_labTheory.compile_def]
-  \\ CONJ_ASM1_TAC >- (
-  fs [stack_to_labProofTheory.labels_ok_def]
-  \\ qpat_x_assum `all_enc_ok_pre _ _` kall_tac
-  \\ first_x_assum (fn t => mp_tac t \\ match_mp_tac EVERY_MONOTONIC)
-  \\ simp[] \\ Cases \\ simp[]
-  \\ metis_tac [labPropsTheory.EVERY_sec_label_ok]
-  )
-  \\ CONJ_TAC >- (
-  fs [stack_to_labProofTheory.labels_ok_def]
-  \\ qmatch_asmsub_abbrev_tac `ALL_DISTINCT (MAP ff _)`
-  \\ `ff = Section_num` by
-    (simp[Abbr`ff`,FUN_EQ_THM]>>Cases>>simp[])
-  \\ fs [])
-  \\ CONJ_TAC >- (
-  fs [stack_to_labProofTheory.labels_ok_def]
-  \\ first_x_assum (fn t => mp_tac t \\ match_mp_tac EVERY_MONOTONIC
-  \\ simp[] \\ Cases \\ simp[] \\ NO_TAC)
-  )
+  \\ drule stack_to_labProofTheory.labels_ok_imp \\ strip_tac
+  \\ gs [lab_to_targetProofTheory.good_code_def]
   \\ qpat_x_assum`Abbrev(lab_prog = _)` mp_tac
   \\ simp[markerTheory.Abbrev_def]
   \\disch_then (assume_tac o SYM)
@@ -282,18 +264,36 @@ Proof
   strip_tac>>pop_assum (fn h => rewrite_tac[h])
 QED
 
+Theorem make_init_any_be[local]:
+  (stack_removeProof$make_init_any aw gg mh bm ds co jp off k code s).be = s.be
+Proof
+  simp[stack_removeProofTheory.make_init_any_def,
+       stack_removeProofTheory.make_init_opt_def]>>
+  every_case_tac>>simp[stack_removeProofTheory.init_reduce_def]>>
+  imp_res_tac stackPropsTheory.evaluate_consts>>fs[]
+QED
+
+Theorem make_init_malloc_any_be[local]:
+  (stack_removeProof$make_init_malloc_any aw gg mh n bm ds co jp off k code s).be =
+  s.be
+Proof
+  simp[stack_removeProofTheory.make_init_malloc_any_def,
+       stack_removeProofTheory.make_init_malloc_opt_def,make_init_any_be]>>
+  every_case_tac>>
+  gvs[make_init_any_be,stack_removeProofTheory.make_init_opt_def,AllCaseEqs(),
+      stack_removeProofTheory.init_reduce_def]>>
+  imp_res_tac stackPropsTheory.evaluate_consts>>gvs[]
+QED
+
 (* move to stack_to_labProof *)
 Theorem full_make_init_be:
-  (FST(full_make_init aw a b c d e f g h i j k)).be ⇔ h.be
+  (FST(full_make_init aw a b c d e f g h i j k)).be ⇔ h.ds.be
 Proof
   fs[stack_to_labProofTheory.full_make_init_def]>>
   fs[stack_allocProofTheory.make_init_def]>>
-  simp[stack_removeProofTheory.make_init_any_def,
-       stack_removeProofTheory.make_init_opt_def]>>
-  every_case_tac>>fs[]>>
-  imp_res_tac stackPropsTheory.evaluate_consts>>
-  EVAL_TAC>>fs[]>>
-  EVAL_TAC>>fs[]
+  CASE_TAC>>
+  simp[make_init_any_be,make_init_malloc_any_be]>>
+  EVAL_TAC
 QED
 
 Definition pan_installed_def:
@@ -331,7 +331,7 @@ Definition pan_installed_def:
              (MAP (λrec. (rec.nbytes, Addr rec.addr_reg rec.addr_off, rec.reg,
                         n2w rec.exit_pc + mc_conf.target.get_pc ms))
                                                            shmem_extra)) ∧
-    cbspace + LENGTH bytes + ffi_offset * (i + 3) < dimword (:'a))
+    cbspace + LENGTH bytes + ffi_offset * (i + 5) < dimword (:'a))
 End
 
 Theorem pan_installed_imp_installed:
@@ -1281,6 +1281,19 @@ Proof
   EVAL_TAC
 QED
 
+Theorem heap_stack_dm_nonempty[local]:
+  good_dimindex (:'a) ∧ 1024w * bytes_in_word ≤₊ -1w * a + (b:'a word) ∧
+  a ≤₊ b ⇒
+  {w | a ≤₊ w ∧ w <₊ b} ≠ ∅
+Proof
+  rw[EXTENSION] \\ qexists_tac `a` \\ simp[]
+  \\ Cases_on `a = b` \\ fs[WORD_LOWER_OR_EQ]
+  \\ gvs[WORD_LS_word_0]
+  \\ qpat_x_assum `good_dimindex _`
+       (strip_assume_tac o REWRITE_RULE [good_dimindex_def])
+  \\ fs[bytes_in_word_def, word_mul_n2w, dimword_def]
+QED
+
 (* resource_limit' *)
 Theorem pan_to_target_compile_semantics:
   compile_prog_max c mc pan_code = (SOME (bytes, nbitmaps, c'), stack_max) ∧
@@ -1292,7 +1305,8 @@ Theorem pan_to_target_compile_semantics:
   s.globals = FEMPTY ∧
   size_of_eids pan_code < dimword (:α) ∧
   s.eshapes = FEMPTY ∧
-  backend_config_ok mc.target.config c ∧ lab_to_targetProof$mc_conf_ok mc ∧
+  backend_config_ok mc.target.config c ∧ ~c.data_conf.malloc_heap ∧
+  lab_to_targetProof$mc_conf_ok mc ∧
   mc_init_ok mc.target.config c mc ∧ mc.target.config.ISA ≠ Ag32 ∧
   0w <₊ mc.target.get_reg ms mc.len_reg ∧
   globals_size = (let dec_shs = dec_shapes pan_code;
@@ -1387,6 +1401,8 @@ Proof
   gs[backendTheory.attach_bitmaps_def]>>
   gs[backendProofTheory.backend_config_ok_def]>>
   gs[pan_installed_def]>>gs[]>>
+  ‘∀b. malloc_heap_lim b c.data_conf = NONE’
+    by gs[data_to_wordTheory.malloc_heap_lim_def]>>
 
   ‘no_share_mem_inst lprog ⇒
    compiler_oracle_ok sorac ltconf.labels (LENGTH bytes)
@@ -1396,13 +1412,13 @@ Proof
     simp [lab_to_targetProofTheory.compiler_oracle_ok_def]>>
     ‘ltconf.pos = LENGTH bytes’
       by (gs[lab_to_targetTheory.compile_def]>>
-          drule backendProofTheory.compile_lab_LENGTH>>
+          drule lab_to_targetProofTheory.compile_lab_LENGTH>>
           strip_tac>>gs[])>>gs[]>>
     gvs[stack_to_labTheory.compile_no_stubs_def]>>
     gs[stack_namesTheory.compile_def]>>
     gs[lab_to_targetProofTheory.good_code_def]>>
     gs[labPropsTheory.get_labels_def,backendPropsTheory.restrict_nonzero_def]>>
-    fs[labPropsTheory.no_share_mem_inst_def,labSemTheory.asm_fetch_aux_def])>>
+    fs[labPropsTheory.no_share_mem_inst_def])>>
   first_assum $ irule_at Any>>gs[]>> (* no_install_or_no_share_mem *)
   first_assum $ irule_at Any>>gs[]>>  (* lab_to_target$compile *)
 
@@ -1425,39 +1441,14 @@ Proof
     (* labels_ok *)
     drule_all pan_to_lab_labels_ok>>
     strip_tac>>gs[]>>
-    (* all_enc_ok_pre mc.target.config lprog *)
-    ‘byte_offset_ok mc.target.config 0’
-      by gs[lab_to_targetProofTheory.mc_conf_ok_def]>>
-    gs[stack_to_labTheory.compile_def]>>rveq>>
-    irule stack_to_labProofTheory.compile_all_enc_ok_pre>>gs[]>>
-    (irule stack_namesProofTheory.stack_names_stack_asm_ok>>
-     gs[]>>
-     irule stack_removeProofTheory.stack_remove_stack_asm_name>>
-     gs[lab_to_targetProofTheory.mc_conf_ok_def]>>
-     gs[stackPropsTheory.reg_name_def, Abbr ‘sp’]>>
-     irule stack_allocProofTheory.stack_alloc_stack_asm_convs>>
-     gs[stackPropsTheory.reg_name_def]>>
-     gs[stack_rawcallProofTheory.stack_alloc_stack_asm_convs]>>
-     (* reshaping... *)
-     gs[GSYM EVERY_CONJ]>>
-     simp[LAMBDA_PROD]>>
-     ‘p = SND (SND (SND (word_to_stack_compile mc.target.config F wprog :
-        num list # word_to_stack$config # num list #
-          (num # stackLang$prog # metadata) list)))’
-       by gs[]>>
-     pop_assum $ (fn h => rewrite_tac[h])>>
-     irule word_to_stackProofTheory.word_to_stack_stack_asm_convs>>
-     gs[]>>
-     irule EVERY_MONOTONIC>>
-     qpat_assum ‘EVERY _ wprog’ $ irule_at Any>>
-     rpt strip_tac>>pairarg_tac>>gs[]>>
-     first_x_assum $ irule>>
-     irule pan_to_word_every_inst_ok_less>>
-     conj_tac >- (qexists_tac ‘pan_code’>>gs[pancake_good_code_def])>>
-     gs[])>>
     gs[])>>
   gs[]>>
-  first_assum $ irule_at Any>>gs[]>>
+  first_assum $ irule_at Any>>
+  ‘{w | t.regs q ≤₊ w ∧ w <₊ t.regs r} ≠ ∅’
+    by (irule heap_stack_dm_nonempty>>
+        fs[lab_to_targetProofTheory.mc_conf_ok_def])>>
+  gs[]>>
+  qpat_x_assum ‘{w | t.regs q ≤₊ w ∧ w <₊ t.regs r} ≠ ∅’ kall_tac>>
   simp[Once SWAP_EXISTS_THM]>>
   qexists_tac ‘sorac’>>fs[]>>
   ‘ltconf = c'.lab_conf’ by gvs[]>>gs[]>>
@@ -1469,12 +1460,14 @@ Proof
   fs[]>>rfs[]>>
   conj_tac>- (Cases_on ‘c.lab_conf.ffi_names’>>fs[])>>
 
-  qmatch_goalsub_abbrev_tac ‘labSem$semantics labst’>>
+  qmatch_goalsub_abbrev_tac ‘labSem$semantics _ labst’>>
 
   mp_tac (GEN_ALL stack_to_labProofTheory.full_make_init_semantics
             |> INST_TYPE [beta|-> “:lab_to_target$config”, gamma|-> “:'ffi”])>>
 
   gs[lab_to_targetProofTheory.mc_conf_ok_def]>>
+  ‘labst.ffi_save_regs = set mc.callee_saved_regs’
+    by gs[Abbr ‘labst’, lab_to_targetProofTheory.make_init_def]>>
   disch_then (qspec_then ‘labst’ mp_tac)>>gs[]>>
   ‘labst.code = stack_to_lab_compile
                 (arch_wordsize mc.target.config.ISA) c.stack_conf c.data_conf
@@ -1498,10 +1491,9 @@ Proof
                                  mc.target.config.addr_offset sp p)) (lorac n))’
     by gs[Abbr ‘labst’, Abbr ‘sorac’,lab_to_targetProofTheory.make_init_def]>>
   gs[]>>
-  ‘¬MEM labst.link_reg mc.callee_saved_regs ∧ labst.pc = 0 ∧
-   (∀k i n. MEM k mc.callee_saved_regs ⇒ labst.io_regs n i k = NONE) ∧
-   (∀k n. MEM k mc.callee_saved_regs ⇒ labst.cc_regs n k = NONE) ∧
-   (∀x. x ∈ labst.mem_domain ⇒ w2n x MOD (dimindex (:α) DIV 8) = 0) ∧
+  ‘¬MEM labst.link_reg mc.callee_saved_regs ∧ labst.pc = start_pc lprog ∧
+   labst.ds.flags = FEMPTY ∧
+   (∀x. x ∈ labst.ds.mem_domain ⇒ w2n x MOD (dimindex (:α) DIV 8) = 0) ∧
    (∀x. x ∈ labst.shared_mem_domain ⇒ w2n x MOD (dimindex (:α) DIV 8) = 0) ∧
    good_code sp p ∧ (∀n. good_code sp (FST (SND (lorac n)))) ∧
    10 ≤ sp ∧
@@ -1512,11 +1504,9 @@ Proof
    mc.ptr2_reg = labst.ptr2_reg ∧ mc.len_reg = labst.len_reg ∧
    mc.ptr_reg = labst.ptr_reg ∧ labst.shared_mem_domain = s.sh_memaddrs ∧
    (case mc.target.config.link_reg of NONE => 0 | SOME n => n) =
-   labst.link_reg ∧ ¬labst.failed’
+   labst.link_reg’
     by (gs[Abbr ‘labst’, Abbr ‘sp’,
-           lab_to_targetProofTheory.make_init_def,
-           targetPropsTheory.target_io_regs_callee_saved,
-           targetPropsTheory.target_cc_regs_callee_saved]>>
+           lab_to_targetProofTheory.make_init_def]>>
         gs[Abbr ‘lorac’]>>
         drule backendProofTheory.byte_aligned_MOD>>gs[]>>
         strip_tac>>
@@ -1536,6 +1526,8 @@ Proof
                 labSemTheory.state_component_equality]>>
     simp[]>>strip_tac>>gs[]>>
     gs[backendProofTheory.heap_regs_def]>>
+    drule_then strip_assume_tac targetPropsTheory.good_init_state_DISJOINT_arena>>
+    gs[FLOOKUP_FUN_FMAP, FINITE_DIFF, asmTheory.reg_ok_def]>>
 
     qpat_x_assum ‘_ (fun2set _)’ assume_tac>>
 
@@ -1590,8 +1582,8 @@ Proof
 
   (* apply stack_to_lab *)
   strip_tac>>
-  ‘semantics InitGlobals_location sst ≠ Fail ⇒
-   semantics labst ≠ Fail’ by rw[]>>
+  ‘semantics (insert 0 () LN) InitGlobals_location sst ≠ Fail ⇒
+   labSem$semantics asm_instance labst ≠ Fail’ by rw[]>>
   pop_assum $ irule_at Any>>
 
   irule_at Any $ METIS_PROVE [] “∀x y z. x = y ∧ y ∈ z ⇒ x ∈ z”>>
@@ -1696,7 +1688,7 @@ Proof
 
   (* elim stackSem ≠ Fail *)
   ‘semantics wst InitGlobals_location ≠ Fail ⇒
-   semantics InitGlobals_location sst ≠ Fail’
+   semantics (insert 0 () LN) InitGlobals_location sst ≠ Fail’
     by (rw[]>>
         gs[semanticsPropsTheory.extend_with_resource_limit'_def]>>
         gs[semanticsPropsTheory.extend_with_resource_limit_def]>>
@@ -1798,7 +1790,7 @@ Proof
             rewrite_tac[lab_to_targetProofTheory.make_init_def]>>
             simp[labSemTheory.state_component_equality])>>
         ‘labst.ffi = ffi’
-          by (gs[Abbr ‘labst’, lab_to_targetProofTheory.make_init_simp])>>
+          by (gs[Abbr ‘labst’, lab_to_targetProofTheory.make_init_simps])>>
         irule EQ_TRANS>>pop_assum $ irule_at Any>>
         fs[Abbr ‘fmi’]>>gs[stack_to_labProofTheory.full_make_init_ffi])>>gs[]>>
 
@@ -1933,8 +1925,7 @@ Proof
     (simp[stack_removeProofTheory.init_code_pre_def]>>
      gs[stack_to_labProofTheory.memory_assumption_def]>>
      gs[Abbr ‘ssx’]>>
-     gs[FLOOKUP_MAP_KEYS_LINV]>>
-     MAP_EVERY qexists_tac [‘ptr2’, ‘ptr3’, ‘ptr4’, ‘bitmap_ptr'’]>>
+     gs[FLOOKUP_MAP_KEYS_LINV, FLOOKUP_DRESTRICT]>>
      gs[]>>
      gs[flookup_fupdate_list]>>
      gs[REVERSE_DEF, ALOOKUP_APPEND]>>
@@ -1959,7 +1950,7 @@ Proof
     by fs[good_dimindex_def,bytes_in_word_def,dimword_def]>>
   ‘sss.regs ' (sp + 2) = Word s.base_addr ∧
    sss.regs ' (sp + 1) = Word (mc.target.get_reg ms mc.ptr2_reg
-                               + 48w * bytes_in_word:'a word) ∧
+                               + 50w * bytes_in_word:'a word) ∧
 
    mc.target.get_reg ms mc.ptr2_reg = w3 ∧
    mc.target.get_reg ms mc.len2_reg = w4 ∧
@@ -2018,28 +2009,18 @@ Proof
     gs[wordSemTheory.theWord_def]>>
     (* base_addr done *)
 
-    gs[stack_removeProofTheory.state_rel_def]>>
-    Cases_on ‘FLOOKUP sss.regs (sp + 1)’>>gs[]>>
-    rename1 ‘FLOOKUP _ (sp + 1) = SOME xxx’>>Cases_on ‘xxx’>>gs[]>>
-    gs[flookup_thm]>>
-    gs[wordSemTheory.theWord_def]>>
-    gs[FLOOKUP_MAP_KEYS_LINV]>>
-    gs[flookup_fupdate_list]>>
-    gs[REVERSE_DEF, ALOOKUP_APPEND]>>
-    gs[wordSemTheory.theWord_def]>>
+    gs[FLOOKUP_DRESTRICT, FLOOKUP_FUN_FMAP, FINITE_DIFF, asmTheory.reg_ok_def]>>
     qpat_assum ‘∀i. _ ⇒ mc.target.get_reg ms _ = t.regs _’ assume_tac>>
-    first_assum $ qspec_then ‘mc.len_reg’ mp_tac>>
-    impl_tac>-fs[asmTheory.reg_ok_def]>>
     first_assum $ qspec_then ‘mc.ptr2_reg’ mp_tac>>
-    impl_tac>-fs[asmTheory.reg_ok_def]>>
+    impl_tac>-fs[]>>
     first_x_assum $ qspec_then ‘mc.len2_reg’ mp_tac>>
-    impl_tac>-fs[asmTheory.reg_ok_def]>>
+    impl_tac>-fs[]>>
     ntac 2 strip_tac>>gs[]>>
-    ‘(w3 + -1w * s.base_addr) ⋙ (backend_common$word_shift (dimindex (:α)) + 1) ≪ (backend_common$word_shift (dimindex (:α)) + 1)
-     = w3 + -1w * s.base_addr’
+    ‘(-1w * w2 + w3) ⋙ (backend_common$word_shift (dimindex (:α)) + 1) ≪ (backend_common$word_shift (dimindex (:α)) + 1)
+     = -1w * w2 + w3’
       by (irule data_to_word_gcProofTheory.lsr_lsl>>gs[])>>
-    gs[backendProofTheory.heap_regs_def]>>
-    qpat_x_assum ‘w2 = _’ $ assume_tac o GSYM>>fs[])>>
+    qpat_x_assum ‘FLOOKUP sss.regs (sp + 1) = _’ mp_tac>>
+    simp[flookup_thm])>>
   (* memory domain done *)
 
   (* memory shift *)
@@ -2428,8 +2409,8 @@ Proof
   first_assum $ irule_at Any>>
   rewrite_tac[LESS_OR_EQ]>>
   irule OR_INTRO_THM2>>simp[]>>
-  qpat_x_assum ‘48w * _ = _ * _’ $ assume_tac>>
-  ‘LENGTH store_list = 48’
+  qpat_x_assum ‘50w * _ = _ * _’ $ assume_tac>>
+  ‘LENGTH store_list = 50’
   by simp[stack_removeTheory.store_list_def]>>
   fs[]>>
 
@@ -2465,16 +2446,16 @@ Proof
         qpat_assum ‘w2 ≤₊ w4’ $ assume_tac o REWRITE_RULE[WORD_LOWER_OR_EQ]>>
         gs[]>>
         strip_tac>>gs[])>>
-  ‘49w * bytes_in_word:'a word <₊ w4’
+  ‘51w * bytes_in_word:'a word <₊ w4’
   by (
     irule WORD_LOWER_LOWER_EQ_TRANS>>
     first_assum $ irule_at Any>>
     gs[WORD_LO,bytes_in_word_def,good_dimindex_def,dimword_def])>>
-  ‘w3 ≤₊ w4 + -49w * bytes_in_word:'a word’
+  ‘w3 ≤₊ w4 + -51w * bytes_in_word:'a word’
     by (irule WORD_LOWER_EQ_TRANS>>
         first_assum $ irule_at Any>>
         simp[stack_removeTheory.max_stack_alloc_def]>>
-        ‘-255w = -49w + -206w’ by simp[]>>
+        ‘-255w = -51w + -204w’ by simp[]>>
         pop_assum (fn h => rewrite_tac[h])>>
         rewrite_tac[WORD_RIGHT_ADD_DISTRIB]>>
         once_rewrite_tac[WORD_ADD_ASSOC]>>
@@ -2484,12 +2465,12 @@ Proof
         conj_tac >-
          (simp[GSYM (cj 1 WORD_LO_word_0)]>>
           rewrite_tac[Once WORD_ADD_RIGHT_LO]>>
-          ‘¬(-49w * bytes_in_word ≤₊ 0w)’
+          ‘¬(-51w * bytes_in_word ≤₊ 0w)’
             by gs[WORD_LS,bytes_in_word_def,good_dimindex_def,
                   dimword_def]>>fs[])>>
         irule OR_INTRO_THM1>>
         rewrite_tac[Once WORD_ADD_RIGHT_LO]>>
-        ‘¬(-49w * bytes_in_word ≤₊ -(-206w * bytes_in_word))’
+        ‘¬(-51w * bytes_in_word ≤₊ -(-204w * bytes_in_word))’
           by (rewrite_tac[WORD_NOT_LOWER_EQUAL]>>
               once_rewrite_tac[WORD_NEG_MUL]>>
               rewrite_tac[Once (GSYM WORD_MULT_ASSOC)]>>
@@ -2531,18 +2512,18 @@ Proof
   drule_all DIV_SUB>>strip_tac>>
   pop_assum (fn h => simp[h])>>
 
-  (* -49w *)
+  (* -51w *)
   rewrite_tac[Once WORD_NEG_MUL]>>
   rewrite_tac[Once (GSYM WORD_MULT_ASSOC)]>>
   rewrite_tac[Once (GSYM WORD_NEG_MUL)]>>
   rewrite_tac[Once (GSYM word_sub_def)]>>
-  ‘49w * bytes_in_word ≤₊ w4’ by fs[WORD_LOWER_IMP_LOWER_OR_EQ]>>
+  ‘51w * bytes_in_word ≤₊ w4’ by fs[WORD_LOWER_IMP_LOWER_OR_EQ]>>
   gs[word_sub_w2n]>>
   drule (iffLR WORD_LS)>>
   simp[word_mul_def]>>
  ‘(w2n:'a word -> num) bytes_in_word = dimindex (:α) DIV 8’
     by fs[good_dimindex_def,bytes_in_word_def,dimword_def]>>fs[]>>
-  ‘49 * (dimindex (:'a) DIV 8) < dimword (:'a)’
+  ‘51 * (dimindex (:'a) DIV 8) < dimword (:'a)’
     by gs[good_dimindex_def,dimword_def]>>
   fs[MOD_LESS]>>
   ONCE_REWRITE_TAC[MULT_COMM]>>strip_tac>>

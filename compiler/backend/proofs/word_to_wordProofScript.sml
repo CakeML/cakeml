@@ -542,7 +542,7 @@ Resume compile_single_correct[Call]:
       imp_res_tac evaluate_clock>> fs[] >>
       imp_res_tac evaluate_consts>>fs[dec_clock_def]>>
       fs[word_state_eq_rel_def]>>
-      gs[]) >>
+      metis_tac[]) >>
     rw[]>>
     Q.ISPECL_THEN[`q'`,`call_env q r' (push_env x' (SOME (p0,p1,p2,p3)) (dec_clock st)) with permute:=perm''`,`perm'''`] assume_tac permute_swap_lemma>>
     rfs[]>>
@@ -748,17 +748,8 @@ Resume compile_single_correct[Alloc]:
   qexists_tac`st.permute`>>fs[rm_perm]>>
   fs[evaluate_def,get_var_def]>>
   ntac 2 (TOP_CASE_TAC>>fs[])>>
-  fs[alloc_def]>>
-  TOP_CASE_TAC>>fs[]>>
-  fs[push_env_def,env_to_list_def,set_store_def,gc_def]>>
-  qpat_abbrev_tac`A = st.gc_fun B`>>
-  Cases_on`A`>>fs[]>>
-  PairCases_on`x'`>>fs[]>>
-  qpat_abbrev_tac`A = dec_stack B C`>>
-  Cases_on`A`>>fs[pop_env_def]>>
-  Cases_on`x'`>>fs[]>>Cases_on`h`>>fs[]>>
-  EVERY_CASE_TAC>>fs[has_space_def]>>
-  rfs[call_env_def,flush_state_def]
+  Cases_on`alloc c p st`>>fs[]>>
+  imp_res_tac alloc_const>>fs[]
 QED
 
 Resume compile_single_correct[StoreConsts]:
@@ -1583,6 +1574,7 @@ Resume no_install_no_alloc_compile_single_correct[ni_Call]:
        imp_res_tac evaluate_consts >> fs[] >>
        imp_res_tac evaluate_clock >> fs[] >>
        fs[word_allocProofTheory.word_state_eq_rel_def]>>
+       rpt (qpat_x_assum`~_.heap_grow ⇒ _`kall_tac)>>
        gs[]>>
        gvs[] >>
        imp_res_tac no_install_evaluate_const_code >>
@@ -1641,6 +1633,7 @@ Resume no_install_no_alloc_compile_single_correct[ni_Call]:
       imp_res_tac evaluate_consts>>fs[dec_clock_def]>>
       imp_res_tac evaluate_clock>> fs[] >>
       fs[word_allocProofTheory.word_state_eq_rel_def]>>
+      rpt (qpat_x_assum`~_.heap_grow ⇒ _`kall_tac)>>
       gs[]>>
       imp_res_tac no_install_evaluate_const_code >>
       imp_res_tac no_install_find_code >>
