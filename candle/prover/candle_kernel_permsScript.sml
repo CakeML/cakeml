@@ -1099,6 +1099,70 @@ Proof
   \\ gs [] \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw[]
 QED
 
+Theorem perms_ok_prune_data[simp]:
+  perms_ok ps eta_prop_v ∧ perms_ok ps select_prop_v ∧ perms_ok ps choice_basis_v
+Proof
+  simp (map (MATCH_MP TERM_TYPE_perms_ok) [eta_prop_v_thm, select_prop_v_thm])
+  >> assume_tac choice_basis_v_thm
+  >> drule_at_then Any irule LIST_TYPE_perms_ok
+  >> metis_tac[UPDATE_TYPE_perms_ok]
+QED
+
+Theorem perms_ok_prune_helpers[simp]:
+  perms_ok ps type_deps_v ∧ perms_ok ps introduces_v ∧
+  perms_ok ps protected_count_v ∧ perms_ok ps simple_drop_v ∧
+  perms_ok ps non_subtype_v ∧ perms_ok ps ground_type_v ∧
+  perms_ok ps has_basis_v ∧ perms_ok ps may_drop_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     type_deps_v_def, introduces_v_def, protected_count_v_def,
+     simple_drop_v_def, non_subtype_v_def, ground_type_v_def,
+     has_basis_v_def, may_drop_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
+Theorem perms_ok_prune_terms[simp]:
+  perms_ok ps term_deps_v ∧ perms_ok ps ground_term_v ∧
+  perms_ok ps before_subtypes_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     term_deps_v_def, ground_term_v_def, before_subtypes_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
+Theorem perms_ok_prune_updates[simp]:
+  perms_ok ps update_deps_v ∧ perms_ok ps sequent_deps_v ∧
+  perms_ok ps supported_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     update_deps_v_def, sequent_deps_v_def, supported_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
+Theorem perms_ok_prune[simp]:
+  perms_ok ps good_axioms_v ∧ perms_ok ps prune_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     good_axioms_v_def, prune_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
+Theorem perms_ok_print_context_v[simp]:
+  perms_ok ps print_context_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     print_context_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
+Theorem perms_ok_pruned_to_string_v[simp]:
+  perms_ok ps pruned_to_string_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     pruned_to_string_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
 Theorem perms_ok_compile_to_ce_v[simp]:
   perms_ok ps compile_to_ce_v
 Proof

@@ -7,6 +7,7 @@ Libs
   basisFunctionsLib runtime_checkLib
 Ancestors
   ml_hol_kernel_funsProg compute print_thm
+  holPrune
   (* compute: *) compute_syntax compute_eval compute_pmatch
   runtime_check
 
@@ -22,13 +23,42 @@ val r = translate thm_to_v_def;
 val r = translate update_to_v_def;
 val r = translate thm_to_string_def;
 
+(* Pruning changes only the context supplied to the encoder. *)
+Definition pruned_to_string_def:
+  pruned_to_string ctxt (Sequent h c) =
+    thm_to_string (print_context ctxt h c) (Sequent h c)
+End
+
+val r = translate type_deps_def;
+val r = translate term_deps_def;
+val r = translate update_deps_def;
+val r = translate introduces_def;
+val r = translate sequent_deps_def;
+val r = translate (prune_def |> REWRITE_RULE [ml_translatorTheory.MEMBER_INTRO]);
+
+val r = translate simple_drop_def;
+val r = translate protected_count_def;
+val r = translate (eta_prop_def |> CONV_RULE (RAND_CONV EVAL));
+val r = translate (select_prop_def |> CONV_RULE (RAND_CONV EVAL));
+val r = translate (choice_basis_def |> CONV_RULE (RAND_CONV EVAL));
+val r = translate ground_type_def;
+val r = translate ground_term_def;
+val r = translate (supported_def |> REWRITE_RULE [holSyntaxTheory.equation_def]);
+val r = translate non_subtype_def;
+val r = translate before_subtypes_def;
+val r = translate (has_basis_def |> REWRITE_RULE [ml_translatorTheory.MEMBER_INTRO]);
+val r = translate good_axioms_def;
+val r = translate (may_drop_def |> REWRITE_RULE [ml_translatorTheory.MEMBER_INTRO]);
+val r = translate print_context_def;
+val r = translate pruned_to_string_def;
+
 val _ = ml_prog_update open_local_in_block;
 
 Quote add_cakeml:
   val print_thm = fn th => case th of Sequent tms c =>
     let
       val ctxt = !the_context
-      val str = thm_to_string ctxt th
+      val str = pruned_to_string ctxt th
       val arr = Word8Array.array 0 (Word8.fromInt 0)
     in
       #(kernel_ffi) str arr

@@ -10,7 +10,7 @@ Ancestors
   semanticPrimitives evaluateProps sptree holSyntaxExtra holKernelProof
   ml_monad_translator ml_translator
   ml_hol_kernel_funsProg candle_kernel_perms candle_kernelProg
-  computeProof
+  computeProof holPruneSound
 
 (* Since pointer equality has been added to the kernel, some of its functions
    rely on the fact that terms and sequents are well-formed.
@@ -557,6 +557,21 @@ Theorem ref_ok_APPEND:
 Proof
   gen_tac \\ Cases \\ rw[ref_ok_def]
   \\ fs[EVERY_MEM] \\ metis_tac[v_ok_APPEND]
+QED
+
+(* Only the context witness for the event changes. The state and
+   the sequent are the same before and after printing. *)
+Theorem ok_event_pruned:
+  STATE ctxt st ∧ THM ctxt th ⇒
+  ok_event (IO_event n (MAP (λx. n2w (ORD x))
+    (explode (pruned_to_string st.the_context th))) io)
+Proof
+  Cases_on `th` >> rename1 `Sequent h c`
+  >> simp[STATE_def, CONTEXT_def, THM_def, pruned_to_string_def, ok_event_def]
+  >> strip_tac >> strip_tac
+  >> qexistsl_tac [`print_context ctxt h c`,`Sequent h c`]
+  >> drule_all_then strip_assume_tac print_context_sound
+  >> simp[THM_def, thm2bytes_def, MAP_MAP_o, combinTheory.o_DEF]
 QED
 
 Theorem inferred_ok:
@@ -1674,7 +1689,7 @@ Proof
     \\ strip_tac \\ simp[]
     \\ simp[Ntimes evaluate_def 8]
     \\ simp[namespaceTheory.nsOptBind_def]
-    \\ `nsLookup cenv.v (Short«thm_to_string») = SOME thm_to_string_v`
+    \\ `nsLookup cenv.v (Short«pruned_to_string») = SOME pruned_to_string_v`
     by (
       unabbrev_all_tac
       \\ CONV_TAC ml_progLib.nsLookup_conv \\ simp[]
@@ -1682,21 +1697,23 @@ Proof
     \\ simp[]
     \\ `(x0,x1) = (s.refs,s.ffi)`
     by fs[do_app_cases] \\ fs[]
-    \\ Cases_on`do_opapp [thm_to_string_v; h]` \\ simp[]
+    \\ Cases_on`do_opapp [pruned_to_string_v; h]` \\ simp[]
     >- ( strip_tac \\ gvs[] )
     \\ rveq
     \\ PairCases_on`x` \\ simp[]
     \\ CASE_TAC >- ( strip_tac \\ gvs[] )
     \\ `∃v1 e1. x1 = Fun v1 e1`
-    by (qpat_x_assum ‘do_opapp [thm_to_string_v; h] = SOME (x0,x1)’ mp_tac
-        \\ once_rewrite_tac [thm_to_string_v_def]
-        \\ rename [‘Closure eee _ (Fun _ xxx)’]
-        \\ EVAL_TAC \\ rw [] \\ gvs [])
-    \\ `do_partial_app thm_to_string_v h = SOME (Closure x0 v1 e1)`
-    by (qpat_x_assum ‘do_opapp [thm_to_string_v; h] = SOME (x0,x1)’ mp_tac
-        \\ once_rewrite_tac [thm_to_string_v_def]
-        \\ rename [‘Closure eee _ (Fun _ xxx)’]
-        \\ EVAL_TAC \\ rw [] \\ gvs [])
+    by (
+      qpat_x_assum `do_opapp [pruned_to_string_v; h] = SOME (x0,x1)` mp_tac
+      \\ once_rewrite_tac [pruned_to_string_v_def]
+      \\ rename [`Closure eee _ (Fun _ xxx)`]
+      \\ EVAL_TAC \\ rw [] \\ gvs [])
+    \\ `do_partial_app pruned_to_string_v h = SOME (Closure x0 v1 e1)`
+    by (
+      qpat_x_assum `do_opapp [pruned_to_string_v; h] = SOME (x0,x1)` mp_tac
+      \\ once_rewrite_tac [pruned_to_string_v_def]
+      \\ rename [`Closure eee _ (Fun _ xxx)`]
+      \\ EVAL_TAC \\ rw [] \\ gvs [])
     \\ simp[Once evaluate_def]
     \\ qmatch_goalsub_abbrev_tac`do_opapp xx`
     \\ Cases_on`do_opapp xx` \\ simp[]
@@ -1708,7 +1725,7 @@ Proof
     \\ resolve_then (Pos hd)
          (drule_at_then (Pat`do_partial_app`)
            (drule_then $ drule_then $ drule_at Any))
-           thm_to_string_v_thm Arrow2
+           pruned_to_string_v_thm Arrow2
     \\ simp[dec_clock_def]
     \\ qmatch_asmsub_abbrev_tac`LIST_TYPE UPDATE_TYPE st h`
     \\ disch_then(qspec_then`st`mp_tac)
@@ -1780,18 +1797,11 @@ Proof
     \\ CASE_TAC
     \\ CASE_TAC
     \\ strip_tac \\ gvs[]
-    \\ simp[ok_event_def]
-    \\ simp[kernel_ffi_def]
     \\ conj_tac
     >- (
-      first_assum $ irule_at Any
-      \\ reverse conj_tac
-      >- fs[STATE_def, CONTEXT_def]
-      \\ simp[thm2bytes_def, MAP_MAP_o, o_DEF]
-      \\ AP_TERM_TAC
-      \\ fs[]
-      \\ fs[STATE_def]
-      \\ EVAL_TAC)
+      qunabbrev_tac `st`
+      \\ drule_all ok_event_pruned
+      \\ simp[combinTheory.o_DEF])
     \\ first_assum $ irule_at Any
     \\ fs[kernel_loc_ok_def]
     \\ conj_tac
