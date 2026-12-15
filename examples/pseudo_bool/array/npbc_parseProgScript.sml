@@ -5206,16 +5206,16 @@ Termination
 End
 
 Theorem check_unsat''_spec:
-  ∀s ss fmlls assg st inds m vw ents id cfg hw a d
+  ∀s ss fmlls assg st inds mp vw ents id cfg hw a d
     lno lnov fmlls assgv stv indsv idv cfgv lines fs fmlv
     vimapa vimapv htv bksv bksls.
   NUM lno lnov ∧
   fml_bound fmlls (LENGTH assg) ∧ stamps_ok assg st ∧
   NUM st stv ∧
   (LIST_TYPE NUM) inds indsv ∧
-  VIMAP_TYPE (m,vw,vimapa) vimapv ∧
+  VIMAP_TYPE (mp,vw,vimapa) vimapv ∧
   NUM id idv ∧
-  cfg_TYPE cfg cfgv ∧ SND (SND (SND cfg)) = mk_ord_pre (FST cfg).ord ∧
+  cfg_TYPE cfg cfgv ∧ FST (SND (SND (SND cfg))) = mk_ord_pre (FST cfg).ord ∧
   ht_TYPE (hw,a,d,bksv) htv ∧
   MAP toks lines = ss
   ⇒
@@ -5233,7 +5233,7 @@ Theorem check_unsat''_spec:
          INSTREAM_LINES #"\n" fd fdv lines' (forwardFD fs fd k) *
          NT_TABLE lim s' tv *
          ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM bksv' bksls' *
-         &(parse_and_run lim s ss fmlls assg st inds (m,vw,ents) id cfg
+         &(parse_and_run lim s ss fmlls assg st inds (mp,vw,ents) id cfg
              (hw,a,d,bksls) =
              SOME (MAP toks lines',l,s',
                (fmlls',inds',pc',id',(hw',a',d',bksls'))) ∧
@@ -5246,12 +5246,13 @@ Theorem check_unsat''_spec:
            ARRAY_OF fslot_TYPE fmlv' fmlls' * NT_TABLE lim s' tv *
            STDIO (forwardFD fs fd k) * INSTREAM_LINES #"\n" fd fdv lines' (forwardFD fs fd k) *
            &(Fail_exn e ∧
-            parse_and_run lim s ss fmlls assg st inds (m,vw,ents) id cfg
+            parse_and_run lim s ss fmlls assg st inds (mp,vw,ents) id cfg
               (hw,a,d,bksls) = NONE)))
 Proof
   completeInduct_on`LENGTH (lines:mlstring list)`>>
   rw[]>>
   PairCases_on`cfg`>>
+  rename1`cfg_TYPE (pc,vomap,cw,_,pcv,sw,pend) _`>>
   xcf "check_unsat''" (get_ml_prog_state ())>>
   simp[Once parse_and_run_def]>>
   xlet`POSTve
@@ -5310,21 +5311,21 @@ Proof
   xmatch>>
   xlet`POSTve
     (λv'.
-      SEP_EXISTS fmlv' fmlls' assgv' assg' st' inds' m' vw' vimapa' ents'
+      SEP_EXISTS fmlv' fmlls' assgv' assg' st' inds' mp' vw' vimapa' ents'
           id' cfg' hw' a' d' bksv' bksls'.
       ARRAY_OF fslot_TYPE fmlv' fmlls' * ARRAY_OF NUM assgv' assg' *
       ARRAY_OF vimapn_TYPE vimapa' ents' * ARRAY_OF NUM bksv' bksls' *
       STDIO (forwardFD fs fd k) *
       INSTREAM_LINES #"\n" fd fdv lines1 (forwardFD fs fd k) *
       NT_TABLE lim s1 tv *
-      &(check_cstep_list cstep fmlls assg st inds (m,vw,ents) id
-          (cfg0,cfg1,cfg2,mk_ord_pre cfg0.ord) (hw,a,d,bksls) =
-          SOME (fmlls',assg',st',inds',(m',vw',ents'),id',cfg',
+      &(check_cstep_list cstep fmlls assg st inds (mp,vw,ents) id
+          (pc,vomap,cw,mk_ord_pre pc.ord,pcv,sw,pend) (hw,a,d,bksls) =
+          SOME (fmlls',assg',st',inds',(mp',vw',ents'),id',cfg',
             (hw',a',d',bksls')) ∧
         PAIR_TYPE ($=) (PAIR_TYPE ($=) (PAIR_TYPE NUM
           (PAIR_TYPE (LIST_TYPE NUM) (PAIR_TYPE VIMAP_TYPE
           (PAIR_TYPE NUM (PAIR_TYPE cfg_TYPE ht_TYPE))))))
-          (fmlv',assgv',st',inds',(m',vw',vimapa'),id',cfg',
+          (fmlv',assgv',st',inds',(mp',vw',vimapa'),id',cfg',
             (hw',a',d',bksv')) v'))
     (λe.
       SEP_EXISTS fmlv' fmlls'.
@@ -5333,8 +5334,9 @@ Proof
       INSTREAM_LINES #"\n" fd fdv lines1 (forwardFD fs fd k) *
       NT_TABLE lim s1 tv *
       &(Fail_exn e ∧
-        check_cstep_list cstep fmlls assg st inds (m,vw,ents) id
-          (cfg0,cfg1,cfg2,mk_ord_pre cfg0.ord) (hw,a,d,bksls) = NONE))`
+        check_cstep_list cstep fmlls assg st inds (mp,vw,ents) id
+          (pc,vomap,cw,mk_ord_pre pc.ord,pcv,sw,pend) (hw,a,d,bksls) =
+          NONE))`
   >- (
     xapp>>
     xsimpl>>
@@ -5342,8 +5344,9 @@ Proof
       `STDIO (forwardFD fs fd k) *
        INSTREAM_LINES #"\n" fd fdv lines1 (forwardFD fs fd k) *
        NT_TABLE lim s1 tv`,
-      `vw`,`cfg1`,`vimapa`,`st`,`cfg0`,`m`,`inds`,`id`,`hw`,`fmlls`,`ents`,
-      `d`,`cfg2`,`cstep`,`bksv`,`bksls`,`assg`,`a`,`lno`]>>
+      `vw`,`vomap`,`vimapa`,`st`,`pc`,`mp`,`inds`,`id`,`hw`,`fmlls`,`ents`,
+      `d`,`cw`,`cstep`,`(pcv,sw,pend)`,`bksv`,`bksls`,`assg`,`a`,
+      `lno`]>>
     xsimpl>>
     rw[]
     >- (first_assum (irule_at Any)>>xsimpl)>>
@@ -5358,6 +5361,8 @@ Proof
     qexistsl_tac[`k`,`lines1`,`aa`,`bb`,`s1`]>>
     xsimpl)>>
   PairCases_on`cfg'`>>
+  rename1`check_cstep_list _ _ _ _ _ _ _ _ _ =
+    SOME (_,_,_,_,_,_,(pc1,vomap1,cw1,po1,pcv1,sw1,pend1),_)`>>
   drule_at (Pos last) npbc_listTheory.fml_bound_check_cstep_list>>
   impl_tac
   >- fs[]>>
@@ -5377,8 +5382,9 @@ Proof
   strip_tac>>
   xapp>>
   xsimpl>>
-  qrefinel [`emp`,`vw'`,`_`,`st'`,`s1`,`m'`,`inds'`,`id'`,`hw'`,
-    `forwardFD fs fd k`,`fmlls'`,`ents'`,`d'`,`(cfg'0,cfg'1,cfg'2,cfg'3)`,
+  qrefinel [`emp`,`vw'`,`_`,`st'`,`s1`,`mp'`,`inds'`,`id'`,`hw'`,
+    `forwardFD fs fd k`,`fmlls'`,`ents'`,`d'`,
+    `(pc1,vomap1,cw1,po1,pcv1,sw1,pend1)`,
     `bksv'`,`bksls'`,`assg'`,`a'`,`lno1`]>>
   xsimpl>>
   qmatch_goalsub_rename_tac`ARRAY_OF vimapn_TYPE vv ents' ==>> _`>>
@@ -5856,10 +5862,12 @@ Quote add_cakeml:
     val arr = Array.array (2*id) Empty
     val arr = fill_arr arr 1 fml
     val inds = rev_enum_full 1 fml
-    val vimap = (id - 1, (0, Array.array (mx + 1) Vnone))
+    val vimap = ((id - 1, (ind_lim, 0)), (0, Array.array (mx + 1) Vnone))
     val assg = Array.array (mx + 1) 0
     val vomap = mk_vomap_opt_arr obj
-    val cfg = (init_conf True pres obj, (vomap, (0, None)))
+    val cfg =
+      (init_conf True pres obj,
+        (vomap, (0, (None, (Vector.fromList [], (0, []))))))
     val ht = (0,(0,(0,Array.arrayEmpty ())))
   in
     (case check_unsat'' tv fd lno arr assg 1 inds vimap id cfg ht of
@@ -5881,9 +5889,10 @@ Theorem parse_and_run_check_csteps_list:
     ht'.
   parse_and_run lim s ss fml assg st inds vimap id cfg ht =
     SOME (rest, l, s', (fml', inds', pc', id', ht')) ⇒
-  ∃csteps assg' st' vimap' vomap' cw' po'.
+  ∃csteps assg' st' vimap' vomap' cw' po' cc'.
   check_csteps_list csteps fml assg st inds vimap id cfg ht =
-    SOME (fml', assg', st', inds', vimap', id', (pc', vomap', cw', po'), ht')
+    SOME (fml', assg', st', inds', vimap', id',
+      (pc', vomap', cw', po', cc'), ht')
 Proof
   ho_match_mp_tac parse_and_run_ind>>
   rw[]>>
@@ -5922,7 +5931,7 @@ Theorem check_unsat'_spec:
   BOOL b bv ∧
   NUM lno lnov ∧
   LIST_TYPE fslot_TYPE fmls fmlv ∧
-  fmls = MAP (λc. enc c T) fml ∧
+  fmls = MAP (λc. enc c T 0) fml ∧
   NUM mx mxv ∧
   EVERY (λs. slot_bound s (mx+1)) fmls ∧
   obj_TYPE obj objv ∧
@@ -5976,7 +5985,7 @@ Proof
   qabbrev_tac`fmlls =
     FOLDL (λacc (i,v). update_resize acc Empty v i)
       (REPLICATE (2 * (LENGTH fml + 1)) Empty)
-      (enumerate 1 (MAP (λc. enc c T) fml))`>>
+      (enumerate 1 (MAP (λc. enc c T 0) fml))`>>
   xlet_autop>>
   xlet_autop>>
   xlet_autop>>
@@ -5991,10 +6000,7 @@ Proof
       `Vnone`,`mx + 1`]>>
     xsimpl>>
     simp[npbc_arrayProgTheory.NPBC_LIST_VENT_TYPE_def])>>
-  xlet_autop>>
-  xlet_autop>>
-  xlet_autop>>
-  xlet_autop>>
+  ntac 6 xlet_autop>>
   xlet`POSTv assgv.
     ARRAY_OF NUM assgv (REPLICATE (mx + 1) 0) *
     ARRAY_OF vimapn_TYPE vimapa (REPLICATE (mx + 1) Vnone) *
@@ -6012,12 +6018,10 @@ Proof
   xlet_autop>>
   xlet_autop>>
   xlet_autop>>
-  xlet_autop>>
-  xlet_autop>>
+  assume_tac (Q.ISPEC`NUM` LIST_TYPE_NIL_Conv)>>
+  ntac 6 xlet_autop>>
   assume_tac BOOL_True_Conv>>
-  xlet_autop>>
-  xlet_autop>>
-  xlet_autop>>
+  ntac 5 xlet_autop>>
   xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_arrayEmpty_spec))
   >- xsimpl>>
   rpt xlet_autop>>
@@ -6025,7 +6029,7 @@ Proof
     simp[Abbr`fmlls`]>>
     irule npbc_listTheory.bound_FOLDL_update_resize>>
     simp[])>>
-  qabbrev_tac`inds = rev_enum_full 1 (MAP (λc. enc c T) fml)`>>
+  qabbrev_tac`inds = rev_enum_full 1 (MAP (λc. enc c T 0) fml)`>>
   qabbrev_tac`vomap = mk_vomap_opt obj`>>
   qabbrev_tac`assg = REPLICATE (mx+1) (0:num)`>>
   xhandle`POSTve
@@ -6056,8 +6060,9 @@ Proof
          NT_TABLE lim s' tv *
          ARRAY_OF fslot_TYPE fmlv' res0 * ARRAY_OF NUM bksv' res7 *
          &(parse_and_run lim st (MAP toks lines) fmlls assg 1 inds
-             (LENGTH fml,0,REPLICATE (mx+1) Vnone) (LENGTH fml + 1)
-             (init_conf T pres obj, vomap, 0, NONE) (0,0,0,[]) =
+             ((LENGTH fml,ind_lim,0),0,REPLICATE (mx+1) Vnone) (LENGTH fml + 1)
+             (init_conf T pres obj, vomap, 0, NONE, (Vector [],0,[]))
+             (0,0,0,[]) =
              SOME (MAP toks lines',l,s',
                (res0,res1,res2,res3,(res4,res5,res6,res7))) ∧
            PAIR_TYPE NUM (PAIR_TYPE line_TYPE (PAIR_TYPE ($=)
@@ -6072,10 +6077,13 @@ Proof
     >- (
       xapp>>
       xsimpl>>
-      qexistsl_tac[`emp`,`0`,`vimapa`,`st`,`LENGTH fml`,`lines`,`lim`,`inds`,
-        `LENGTH fml + 1`,`0`,`fs`,`fmlls`,`fd`,`REPLICATE (mx+1) Vnone`,`0`,
-        `(init_conf T pres obj, vomap, 0, NONE)`,`av`,`[]`,`assg`,`0`,`lno`]>>
+      qexistsl_tac[`emp`,`0`,`vimapa`,`st`,`(LENGTH fml,ind_lim,0)`,`lines`,
+        `lim`,`inds`,`LENGTH fml + 1`,`0`,`fs`,`fmlls`,`fd`,
+        `REPLICATE (mx+1) Vnone`,`0`,
+        `(init_conf T pres obj, vomap, 0, NONE, (Vector [],0,[]))`,
+        `av`,`[]`,`assg`,`0`,`lno`]>>
       xsimpl>>
+      assume_tac npbc_arrayProgTheory.ind_lim_v_thm>>
       fs[init_conf_def,npbc_listTheory.mk_ord_pre_def,Abbr`assg`,
         ccnf_dmTheory.stamps_ok_REPLICATE,Abbr`vomap`,PAIR_TYPE_def,
         ml_translatorTheory.NUM_def,ml_translatorTheory.INT_def,
@@ -6110,7 +6118,7 @@ Proof
              check_output_list res0 res1 res3 (res4,res5,res6,res7)
                res2.pres res2.obj res2.bound res2.dbound res2.chk
                fmlt prest objt output ∧
-             check_hconcl_list (MAP (λc. enc c T) fml) obj res0
+             check_hconcl_list (MAP (λc. enc c T 0) fml) obj res0
                res2.obj res2.bound res2.dbound res2.enum hconcl
            | INL err => T))
       (λe. SEP_EXISTS k lines' st'.
@@ -6124,7 +6132,7 @@ Proof
          get_enum_def]>>
       qexistsl_tac[`emp`,`s'`,`l`,`prest`,`res2.pres`,`objt`,`res2.obj`,
         `obj`,`lines'`,`lim`,`res1`,`res3`,`res4`,`forwardFD fs fd k`,`fmlt`,
-        `res0`,`MAP (λc. enc c T) fml`,`fd`,`res2.enum`,`res2.dbound`,`res6`,
+        `res0`,`MAP (λc. enc c T 0) fml`,`fd`,`res2.enum`,`res2.dbound`,`res6`,
         `res2.chk`,`res2.bound`,`bksv'`,`res7`,`res5`,`lno'`]>>
       xsimpl>>
       `∃k'. fastForwardFD (forwardFD fs fd k) fd =
@@ -6196,13 +6204,24 @@ End
 
 val r = translate check_f_line_def;
 
-val headertrm = rconc (EVAL``toks «pseudo-Boolean proof version 3.0»``);
-
-Definition parse_proof_header_line_def:
-  parse_proof_header_line s ⇔
-  s = ^headertrm
+(* The proof format versions accepted are 3.0 up to 3.proof_minor_max *)
+Definition proof_minor_max_def:
+  proof_minor_max = 1n
 End
 
+(* The header line of a proof in format version 3.n, for some n ≤ k *)
+Definition proof_header_upto_def:
+  proof_header_upto s (k:num) ⇔
+    s = toks («pseudo-Boolean proof version 3.» ^ toString k) ∨
+    if k = 0 then F else proof_header_upto s (k - 1)
+End
+
+Definition parse_proof_header_line_def:
+  parse_proof_header_line s ⇔ proof_header_upto s proof_minor_max
+End
+
+val r = translate proof_minor_max_def;
+val r = translate proof_header_upto_def;
 val r = translate parse_proof_header_line_def;
 
 Definition check_header_full_def:
@@ -6293,7 +6312,7 @@ End
 Theorem check_unsat_top_spec:
   BOOL b bv ∧
   LIST_TYPE fslot_TYPE fmls fmlv ∧
-  fmls = MAP (λc. enc c T) fml ∧
+  fmls = MAP (λc. enc c T 0) fml ∧
   NUM mx mxv ∧
   EVERY (λs. slot_bound s (mx+1)) fmls ∧
   obj_TYPE obj objv ∧
@@ -6500,7 +6519,7 @@ QED
 
 (* Stored (core) form of a list of constraints *)
 Definition enc_list_def:
-  enc_list fml = MAP (λc. enc c T) fml
+  enc_list fml = MAP (λc. enc c T 0) fml
 End
 
 val res = translate enc_list_def;
@@ -6893,7 +6912,7 @@ Proof
   gvs[enc_list_mv_thm,enc_list_def,PAIR_TYPE_def]>>
   xmatch>>
   rename1`LIST_TYPE NPBC_SLOT_SLOT_TYPE _ fmlsv`>>
-  `LIST_TYPE fslot_TYPE (MAP (λc. enc c T) nprob2) fmlsv` by
+  `LIST_TYPE fslot_TYPE (MAP (λc. enc c T 0) nprob2) fmlsv` by
     gvs[npbc_arrayProgTheory.LIST_TYPE_fslot_TYPE,EVERY_MAP]>>
   xapp>>
   xsimpl>>

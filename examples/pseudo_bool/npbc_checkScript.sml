@@ -3005,7 +3005,7 @@ Datatype:
   (* Preserved set step b=T is add, b=F is remove *)
   | ChangePres bool var npbc subproof
   | CheckPres num_set
-  | Sol (var assg_raw) num_set
+  | Sol (var assg_raw) (var list)
 End
 
 Definition hide_def:
@@ -3022,43 +3022,12 @@ Proof
   metis_tac[]
 QED
 
-(* These checks receive a positive remaining requirement. *)
-Definition satisfies_npbc_aux_def:
-  (satisfies_npbc_aux w [] (remaining:num) = F) ∧
-  (satisfies_npbc_aux w ((c,v)::xs) remaining =
-    if w v then
-      if 0 < c then
-        remaining ≤ Num c ∨
-        satisfies_npbc_aux w xs (remaining - Num c)
-      else satisfies_npbc_aux w xs remaining
-    else
-      if c < 0 then
-        remaining ≤ Num (-c) ∨
-        satisfies_npbc_aux w xs (remaining - Num (-c))
-      else satisfies_npbc_aux w xs remaining)
-End
-
-Theorem satisfies_npbc_aux_correct:
-  ∀xs remaining. 0 < remaining ⇒
-    (satisfies_npbc_aux w xs remaining ⇔
-     remaining ≤ SUM (MAP (eval_term w) xs))
-Proof
-  Induct >> simp[satisfies_npbc_aux_def] >>
-  qx_gen_tac `cv` >> namedCases_on `cv` ["c v"] >>
-  rw[satisfies_npbc_aux_def,eval_term_def,eval_lit_def,b2n_def]
-  >~ [`0 < c`, `c < 0`]
-  >- (`F` by intLib.ARITH_TAC)
-  >~ [`¬(0 < c)`, `¬(c < 0)`]
-  >- (`c = 0` by intLib.ARITH_TAC >> gvs[]) >>
-  Cases_on `remaining ≤ Num (ABS c)` >> fs[INT_ABS] >>
-  gvs[]
-QED
-
 (* Cube entries: 0 = false, 1 = true, 2 = free *)
 Definition cube_dec_def:
   cube_dec (e:num) = if e = 2 then NONE else SOME (e = 1)
 End
 
+(* The check receives a positive remaining requirement. *)
 Definition check_cube_aux_def:
   (check_cube_aux (w:num -> num) [] (remaining:num) = F) ∧
   (check_cube_aux w ((c,v)::xs) remaining =
@@ -3100,233 +3069,34 @@ Definition check_cube_def:
     if rhs ≤ 0 then T else check_cube_aux w xs (Num rhs)
 End
 
-(* TMC *)
-Definition to_flat_d_def:
-  (to_flat_d d n [] = []) ∧
-  (to_flat_d d n ((m,x)::xs) =
-    if n < m then d :: to_flat_d d (n+1) ((m,x)::xs)
-    else x :: to_flat_d d (m+1) xs)
-Termination
-  WF_REL_TAC `inv_image (($< :num -> num -> bool) LEX ($< :num -> num -> bool))
-    (λ(d,n,l). (LENGTH l, case l of [] => 0 | (m,x)::xs => m - n))` >>
-  simp[pairTheory.LEX_DEF_THM]
-End
-
-Definition mk_obj_vec_def:
-  mk_obj_vec (wm:var assg_raw) =
-    let wms = sort (λx y. FST x ≤ FST y) wm in
-    Vector (to_flat_d F 0 wms)
-End
-
-Definition vec_lookup_d_def:
-  vec_lookup_d d vec n =
-    if n < length vec then sub_unsafe vec n else d
-End
-
-Theorem prepend_REPLICATE[local]:
-  ∀n x xs. prepend n x xs = REPLICATE n x ++ xs
-Proof
-  Induct >> rewrite_tac[GSYM SNOC_REPLICATE,SNOC_APPEND] >>
-  fs[ADD1] >> once_rewrite_tac[prepend_def] >> fs[]
-QED
-
-Theorem to_flat_acc[local]:
-  ∀l n acc. to_flat n l acc = REVERSE acc ++ to_flat n l []
-Proof
-  Induct
-  >- (once_rewrite_tac[to_flat_def] >> simp[]) >>
-  rpt strip_tac >> namedCases_on `h` ["k v"] >>
-  pop_assum (fn ih =>
-    once_rewrite_tac[to_flat_def] >> simp[] >>
-    once_rewrite_tac[ih]) >>
-  simp[prepend_REPLICATE,REVERSE_APPEND,REVERSE_REPLICATE]
-QED
-
-Theorem to_flat_cons[local]:
-  to_flat n ((m,x)::xs) [] =
-  REPLICATE (m - n) NONE ++ [SOME x] ++ to_flat (m + 1) xs []
-Proof
-  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [to_flat_def])) >> simp[] >>
-  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [to_flat_acc])) >>
-  simp[prepend_REPLICATE,REVERSE_APPEND,REVERSE_REPLICATE]
-QED
-
-Theorem to_flat_d_eq[local]:
-  ∀d n ls.
-    to_flat_d d n ls =
-    MAP (λx. case x of NONE => d | SOME v => v) (to_flat n ls [])
-Proof
-  ho_match_mp_tac to_flat_d_ind >> rw[]
-  >- simp[to_flat_d_def,Once to_flat_def] >>
-  rw[Once to_flat_d_def] >> gvs[to_flat_cons] >>
-  `m - n = SUC (m - (n + 1))` by decide_tac >>
-  pop_assum SUBST1_TAC >> simp[REPLICATE]
-QED
-
-Theorem vec_lookup_d_toSortedAList:
-  vec_lookup_d d (Vector (to_flat_d d 0 (toSortedAList t))) n =
-  case lookup n t of NONE => d | SOME v => v
-Proof
-  mp_tac vec_lookup_num_man_to_vec >>
-  simp[spt_to_vec_def,vec_lookup_def,vec_lookup_d_def,to_flat_d_eq,
-       length_def,sub_unsafe_def] >>
-  Cases_on `n < LENGTH (to_flat 0 (toSortedAList t) [])` >>
-  simp[EL_MAP]
-QED
-
-Theorem toSortedAList_fromAList_sorted[local]:
-  SORTED $< (MAP FST ls) ⇒ toSortedAList (fromAList ls) = ls
-Proof
-  strip_tac >>
-  irule (SORTED_ALL_DISTINCT_LIST_TO_SET_EQ
-    |> Q.ISPEC `inv_image $< (FST:num # 'a -> num)`) >>
-  simp[transitive_def,antisymmetric_def,inv_image_def,FORALL_PROD] >>
-  `ALL_DISTINCT (MAP FST ls)` by (
-    irule SORTED_ALL_DISTINCT >> qexists_tac `($<):num->num->bool` >>
-    simp[irreflexive_def,transitive_def]) >>
-  simp[GSYM (sorted_map |> REWRITE_RULE[inv_image_def]),SORTED_toSortedAList] >>
-  conj_tac >- metis_tac[ALL_DISTINCT_MAP,ALL_DISTINCT_MAP_FST_toSortedAList] >>
-  conj_tac >- metis_tac[ALL_DISTINCT_MAP] >>
-  simp[EXTENSION,FORALL_PROD,MEM_toSortedAList,lookup_fromAList] >>
-  metis_tac[ALOOKUP_MEM,ALOOKUP_ALL_DISTINCT_MEM]
-QED
-
-Theorem vec_lookup_d_to_flat_d:
-  SORTED $< (MAP FST ls) ⇒
-  vec_lookup_d d (Vector (to_flat_d d 0 ls)) n =
-  case ALOOKUP ls n of NONE => d | SOME v => v
-Proof
-  strip_tac >> drule toSortedAList_fromAList_sorted >>
-  metis_tac[vec_lookup_d_toSortedAList,lookup_fromAList]
-QED
-
-Definition mk_cube_vec_def:
-  mk_cube_vec (wm:var assg_raw) (free:num_set) =
-    let fixed =
-      MAP (λ(v,b). (v,if b then 1n else 0)) (toSortedAList (fromAList wm)) in
-    let holes = MAP (λ(v,u). (v,2n)) (toSortedAList free) in
-    let entries = mergesort$merge (λx y. FST x ≤ FST y) fixed holes in
-      Vector (to_flat_d 0 0 entries)
-End
-
-Theorem merge_alist_correct[local]:
-  SORTED $< (MAP FST xs) ∧ SORTED $< (MAP FST ys) ∧
-  DISJOINT (set (MAP FST xs)) (set (MAP FST ys)) ⇒
-  SORTED $< (MAP FST (mergesort$merge (λx y. FST x ≤ FST y) xs ys)) ∧
-  ALOOKUP (mergesort$merge (λx y. FST x ≤ FST y) xs ys) = ALOOKUP (xs ++ ys)
-Proof
-  strip_tac >>
-  `ALL_DISTINCT (MAP FST xs) ∧ ALL_DISTINCT (MAP FST ys)` by (
-    conj_tac >> irule SORTED_ALL_DISTINCT >>
-    qexists_tac `($<):num->num->bool` >>
-    simp[irreflexive_def,transitive_def]) >>
-  qmatch_goalsub_abbrev_tac `SORTED _ (MAP _ zs)` >>
-  `PERM (xs ++ ys) zs` by simp[Abbr`zs`,mergesortTheory.merge_perm] >>
-  `ALL_DISTINCT (MAP FST (xs ++ ys))` by (
-    fs[MAP_APPEND,ALL_DISTINCT_APPEND,DISJOINT_DEF,EXTENSION] >>
-    metis_tac[]) >>
-  `ALL_DISTINCT (MAP FST zs)` by metis_tac[PERM_MAP,ALL_DISTINCT_PERM] >>
-  reverse conj_tac
-  >- metis_tac[ALOOKUP_ALL_DISTINCT_PERM_same,PERM_MAP,PERM_LIST_TO_SET] >>
-  irule (ALL_DISTINCT_SORTED_WEAKEN |> Q.ISPEC `($<=):num->num->bool`) >>
-  simp[] >> simp[Abbr`zs`,sorted_map,inv_image_def] >>
-  irule mergesortTheory.merge_sorted >> simp[transitive_def,total_def] >>
-  conj_tac >>
-  irule (SORTED_weaken |> Q.ISPEC `inv_image ($<) (FST:num # 'a -> num)`) >>
-  fs[GSYM sorted_map,inv_image_def]
-QED
-
-Theorem mk_cube_vec_lookup:
-  DISJOINT (set (MAP FST wm)) (domain free) ⇒
-  vec_lookup_d 0 (mk_cube_vec wm free) n =
-    if lookup n free = NONE then
-      (if ALOOKUP wm n = SOME T then 1 else 0)
+(* The entry (as for cube_dec) of variable v in the solution cube with
+  fixed literals wm and free variables free *)
+Definition cube_entry_def:
+  cube_entry (wm:var assg_raw) (free:num_set) v =
+    if lookup v free = NONE then
+      (if ALOOKUP wm v = SOME T then 1n else 0)
     else 2
-Proof
-  strip_tac >> simp[mk_cube_vec_def] >>
-  qmatch_goalsub_abbrev_tac `mergesort$merge _ fixed holes` >>
-  mp_tac (merge_alist_correct |> Q.GENL [`xs`,`ys`] |>
-    Q.ISPECL [`fixed:(num # num) list`,`holes:(num # num) list`]) >>
-  simp[Abbr`fixed`,Abbr`holes`,MAP_MAP_o,o_DEF,LAMBDA_PROD,
-       FST_pair,SORTED_toSortedAList] >>
-  impl_tac >- (
-    fs[DISJOINT_DEF,EXTENSION,MEM_MAP,EXISTS_PROD,MEM_toSortedAList,
-       GSYM domain_lookup,domain_fromAList] >>
-    metis_tac[domain_lookup]) >>
-  strip_tac >>
-  simp[vec_lookup_d_to_flat_d,ALOOKUP_APPEND,ALOOKUP_MAP,
-       ALOOKUP_toSortedAList,lookup_fromAList] >>
-  Cases_on `ALOOKUP wm n` >> Cases_on `lookup n free` >> simp[] >>
-  fs[DISJOINT_DEF,EXTENSION,domain_lookup] >>
-  metis_tac[ALOOKUP_MEM,MEM_MAP,FST]
-QED
-
-Definition check_obj_def:
-  check_obj obj wm cs bopt =
-  let wv = mk_obj_vec wm in
-  let w = vec_lookup_d F wv in
-  let new = eval_obj obj w in
-  if
-    EVERY (satisfies_npbc w) cs
-  then
-    case bopt of NONE => SOME (new, w)
-    | SOME b =>
-      if b = new then SOME (new, w) else NONE
-  else NONE
-End
-
-(* Guaranteed contribution of the fixed literals in a solution cube. *)
-Definition eval_cube_def:
-  (eval_cube w (free:num_set) [] acc = acc) ∧
-  (eval_cube w free (cv::cs) acc =
-    eval_cube w free cs
-      (acc + if lookup (SND cv) free = NONE then eval_term w cv else 0))
 End
 
 Definition check_sol_def:
   check_sol wm free (cs:npbc list) =
-  if EVERY (λ(v,b). lookup v free = NONE) wm then
-    let cw = vec_lookup_d 0 (mk_cube_vec wm free) in
-    if EVERY (λ(v,b). cw v = if b then 1 else 0) wm ∧
-       EVERY (check_cube cw) cs then
-      SOME (λv. cw v = 1)
-    else NONE
+  let cw = cube_entry wm free in
+  if EVERY (λ(v,b). cw v = if b then 1 else 0) wm ∧
+     EVERY (check_cube cw) cs then
+    SOME (λv. cw v = 1)
   else NONE
 End
 
-Theorem eval_cube_sum:
-  ∀xs acc.
-    eval_cube w free xs acc =
-    acc + SUM (MAP (λcv.
-      if lookup (SND cv) free = NONE then eval_term w cv else 0) xs)
-Proof
-  Induct_on `xs` >> simp[Once eval_cube_def]
-QED
-
-Theorem eval_cube_le:
-  (∀v. lookup v free = NONE ⇒ w' v = w v) ⇒
-  eval_cube w free xs 0 ≤ SUM (MAP (eval_term w') xs)
-Proof
-  strip_tac >> simp[eval_cube_sum] >>
-  irule SUM_MAP_same_LE >> simp[EVERY_MEM,FORALL_PROD] >> rw[]
-QED
-
-Theorem eval_cube_attained:
-  ALL_DISTINCT (MAP SND xs) ⇒
-  ∃w'. (∀v. lookup v free = NONE ⇒ w' v = w v) ∧
-       SUM (MAP (eval_term w') xs) = eval_cube w free xs 0
-Proof
-  strip_tac >>
-  qexists_tac `λv. if lookup v free = NONE then w v else
-    case ALOOKUP (MAP SWAP xs) v of
-      NONE => F | SOME c => c < 0` >>
-  simp[eval_cube_sum] >> AP_TERM_TAC >> irule MAP_CONG >>
-  simp[FORALL_PROD] >> qx_genl_tac [`c`,`v`] >> strip_tac >>
-  `ALOOKUP (MAP SWAP xs) v = SOME c` by (
-    irule ALOOKUP_ALL_DISTINCT_MEM >>
-    simp[MAP_MAP_o,FST_o_SWAP,MEM_MAP,EXISTS_PROD,SWAP_def]) >>
-  rw[] >> Cases_on `c < 0` >> simp[]
-QED
+Definition check_obj_def:
+  check_obj obj wm cs bopt =
+  case check_sol wm LN cs of
+    NONE => NONE
+  | SOME w =>
+    let new = eval_obj obj w in
+    case bopt of NONE => SOME new
+    | SOME b =>
+      if b = new then SOME new else NONE
+End
 
 Theorem check_cube_correct:
   check_cube cw (xs,rhs) ⇔
@@ -3339,6 +3109,40 @@ Proof
   simp[check_cube_aux_correct] >> intLib.ARITH_TAC
 QED
 
+(* A cube check stays true when no literal it counts is lost *)
+Theorem check_cube_mono:
+  (∀c x. MEM (c,x) l ∧ 0 < c ∧ cube_dec (pw x) = SOME T ⇒
+    cube_dec (w x) = SOME T) ∧
+  (∀c x. MEM (c,x) l ∧ c < 0 ∧ cube_dec (pw x) = SOME F ⇒
+    cube_dec (w x) = SOME F) ∧
+  check_cube pw (l,d) ⇒ check_cube w (l,d)
+Proof
+  rw[check_cube_correct]>>
+  irule integerTheory.INT_LE_TRANS>>
+  first_x_assum (irule_at Any)>>
+  simp[]>>
+  irule SUM_MAP_same_LE>>
+  rw[EVERY_MEM,FORALL_PROD]>>
+  rename1`MEM (c,x) l`>>
+  Cases_on`cube_dec (pw x)`>>
+  simp[]>>
+  rename1`cube_dec (pw x) = SOME b`>>
+  Cases_on`c < 0`
+  >- (
+    Cases_on`b`>>
+    simp[]>>
+    `cube_dec (w x) = SOME F` by metis_tac[]>>
+    simp[])>>
+  Cases_on`0 < c`
+  >- (
+    Cases_on`b`>>
+    simp[]>>
+    `cube_dec (w x) = SOME T` by metis_tac[]>>
+    simp[])>>
+  `c = 0` by intLib.ARITH_TAC>>
+  simp[]
+QED
+
 Theorem check_sol_imp:
   check_sol wm free cs = SOME w ∧
   (∀v. lookup v free = NONE ⇒ w' v = w v) ⇒
@@ -3346,16 +3150,18 @@ Theorem check_sol_imp:
 Proof
   rw[check_sol_def,AllCaseEqs(),satisfies_def] >>
   namedCases_on `c` ["xs rhs"] >> fs[EVERY_MEM,FORALL_PROD] >>
-  `DISJOINT (set (MAP FST wm)) (domain free)` by (
-    fs[DISJOINT_DEF,EXTENSION,MEM_MAP,EXISTS_PROD,domain_lookup] >>
-    metis_tac[NOT_SOME_NONE]) >>
+  `∀v. cube_dec (cube_entry wm free v) =
+    if lookup v free = NONE then SOME (w' v) else NONE` by (
+    rpt strip_tac >>
+    Cases_on `lookup v free` >>
+    rw[cube_entry_def,cube_dec_def]) >>
   qpat_x_assum `∀xs rhs. MEM (xs,rhs) cs ⇒ _` drule >>
-  simp[check_cube_correct,satisfies_npbc_def,mk_cube_vec_lookup] >>
+  simp[check_cube_correct,satisfies_npbc_def] >>
   qmatch_goalsub_abbrev_tac `rhs ≤ &lower` >>
   `lower ≤ SUM (MAP (eval_term w') xs)` suffices_by intLib.ARITH_TAC >>
   unabbrev_all_tac >> irule SUM_MAP_same_LE >>
   simp[EVERY_MEM,FORALL_PROD] >>
-  rw[] >> fs[mk_cube_vec_lookup,cube_dec_def]
+  rw[]
 QED
 
 Theorem check_sol_cong:
@@ -3363,60 +3169,6 @@ Theorem check_sol_cong:
   check_sol wm free cs = check_sol wm free cs'
 Proof
   simp[check_sol_def,EVERY_MEM]
-QED
-
-Theorem mk_obj_vec_lookup:
-  ALL_DISTINCT (MAP FST wm) ⇒
-  vec_lookup_d F (mk_obj_vec wm) n =
-    case ALOOKUP wm n of NONE => F | SOME b => b
-Proof
-  strip_tac >> simp[mk_obj_vec_def] >>
-  qmatch_goalsub_abbrev_tac `to_flat_d F 0 sorted` >>
-  `PERM wm sorted` by simp[Abbr`sorted`,sort_PERM] >>
-  `ALL_DISTINCT (MAP FST sorted)` by metis_tac[PERM_MAP,ALL_DISTINCT_PERM] >>
-  `ALOOKUP sorted = ALOOKUP wm` by
-    metis_tac[ALOOKUP_ALL_DISTINCT_PERM_same,PERM_MAP,PERM_LIST_TO_SET] >>
-  `SORTED $< (MAP FST sorted)` by (
-    irule (ALL_DISTINCT_SORTED_WEAKEN |> Q.ISPEC `($<=):num->num->bool`) >>
-    simp[] >> simp[Abbr`sorted`,sorted_map,inv_image_def] >>
-    irule sort_SORTED >> simp[transitive_def,total_def]) >>
-  simp[vec_lookup_d_to_flat_d]
-QED
-
-Theorem eval_term_const[local]:
-  eval_term (K (w (SND cv))) cv = eval_term w cv
-Proof
-  Cases_on `cv` >> simp[eval_term_def,eval_lit_def]
-QED
-
-Theorem check_sol_empty:
-  ALL_DISTINCT (MAP FST wm) ⇒
-  check_sol wm LN cs = OPTION_MAP SND (check_obj NONE wm cs NONE)
-Proof
-  strip_tac >>
-  qabbrev_tac `sw = λv. case ALOOKUP wm v of NONE => F | SOME b => b` >>
-  `vec_lookup_d F (mk_obj_vec wm) = sw` by
-    simp[Abbr`sw`,FUN_EQ_THM,mk_obj_vec_lookup] >>
-  `∀v. vec_lookup_d 0 (mk_cube_vec wm LN) v = if sw v then 1 else 0` by (
-    rw[Abbr`sw`,mk_cube_vec_lookup,lookup_def,domain_def] >>
-    Cases_on `ALOOKUP wm v` >> gvs[]) >>
-  `EVERY (λ(v,b). sw v = b) wm` by (
-    simp[Abbr`sw`,EVERY_MEM,FORALL_PROD] >> rpt strip_tac >>
-    drule_all ALOOKUP_ALL_DISTINCT_MEM >> simp[]) >>
-  `∀v. cube_dec (if sw v then 1 else 0) = SOME (sw v)` by rw[cube_dec_def] >>
-  sg `∀c. check_cube (vec_lookup_d 0 (mk_cube_vec wm LN)) c ⇔ satisfies_npbc sw c`
-  >- (
-    Cases >> simp[check_cube_correct,satisfies_npbc_def] >>
-    rpt AP_TERM_TAC >>
-    simp[eval_term_const,MAP_EQ_f]) >>
-  `check_cube (vec_lookup_d 0 (mk_cube_vec wm LN)) = satisfies_npbc sw` by
-    simp[FUN_EQ_THM] >>
-  `EVERY (λ(v,b). (if sw v then 1n else 0) = if b then 1 else 0) wm` by (
-    qpat_x_assum `EVERY _ wm` mp_tac >> match_mp_tac EVERY_MONOTONIC >>
-    simp[FORALL_PROD]) >>
-  `EVERY (λ(v:num,b:bool). T) wm` by simp[EVERY_MEM,FORALL_PROD] >>
-  simp[check_sol_def,check_obj_def,lookup_def] >>
-  rw[FUN_EQ_THM] >> IF_CASES_TAC >> simp[]
 QED
 
 (* For a bound b, the model improving constraint is
@@ -4266,7 +4018,7 @@ Definition check_cstep_def:
     (case check_obj pc.obj w
       (MAP SND (toAList (mk_core_fml T fml))) bopt of
       NONE => NONE
-    | SOME (new,w) =>
+    | SOME new =>
       let bound' = update_bound pc.chk pc.bound new in
       let dbound' = update_dbound pc.dbound new in
       if mi then
@@ -4307,7 +4059,8 @@ Definition check_cstep_def:
     | SOME (pres',id') =>
       SOME (fml, id', pc with pres := SOME pres')
     )
-  | Sol w free =>
+  | Sol w fl =>
+    let free = list_to_num_set fl in
     (if pc.obj ≠ NONE ∨ ¬pc.chk ∨ ¬free_ok pc.pres free then NONE
     else
     case check_sol w free
@@ -4606,13 +4359,17 @@ Proof
 QED
 
 Theorem check_obj_imp:
-  check_obj obj s ls b = SOME (v,ww) ⇒
-  satisfies ww (set ls) ∧
+  check_obj obj s ls b = SOME v ⇒
+  ∃ww. satisfies ww (set ls) ∧
   eval_obj obj ww = v
 Proof
   rw[check_obj_def,AllCaseEqs()]>>
-  fs[satisfies_def,EVERY_MEM]>>
-  asm_exists_tac>>rw[]
+  rename1`check_sol s LN ls = SOME w`>>
+  qexists_tac`w`>>
+  simp[]>>
+  irule check_sol_imp>>
+  first_assum (irule_at Any)>>
+  simp[]
 QED
 
 Theorem core_only_fml_T_insert_T_same:
@@ -5940,8 +5697,9 @@ Proof
     every_case_tac>>rw[]>>
     metis_tac[INJ_ID])
   >~[`Sol`] >- (
-    rename1 `check_cstep (Sol wm free) fml id pc` >>
+    rename1 `check_cstep (Sol wm fl) fml id pc` >>
     rw[check_cstep_def,AllCaseEqs()] >>
+    qabbrev_tac `free = list_to_num_set fl` >>
     gvs[update_bound_def,update_dbound_def] >>
     namedCases_on `check_sol wm free (MAP SND (toAList (mk_core_fml T fml)))`
       ["", "w"] >> simp[] >>
@@ -6365,7 +6123,7 @@ Definition check_hconcl_def:
     case wopt of
       NONE => opt_le bound' ubi
     | SOME wm =>
-      opt_le (OPTION_MAP FST (check_obj obj wm fml NONE)) ubi))) ∧
+      opt_le (check_obj obj wm fml NONE) ubi))) ∧
   (check_hconcl fml obj fml' obj' bound' dbound' enum
     (HEEnum n complete hint) =
     (
@@ -6427,7 +6185,6 @@ Proof
       simp[satisfiable_def]>>
       metis_tac[])>>
     Cases_on`check_obj obj wm fmlls NONE`>>gvs[]>>
-    Cases_on`x`>>
     drule check_obj_imp>>
     rw[satisfiable_def]>>
     metis_tac[])
@@ -6497,7 +6254,6 @@ Proof
     pop_assum mp_tac>>
     Cases_on`check_obj obj x' fmlls NONE`>>
     simp[opt_le_def,opt_lt_def]>>
-    Cases_on`x''`>>
     drule check_obj_imp>>
     strip_tac>>
     gvs[all_core_core_only_fml_eq]>>
