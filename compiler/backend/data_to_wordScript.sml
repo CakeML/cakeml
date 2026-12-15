@@ -36,7 +36,11 @@ Datatype:
             ; has_fp_tern : bool (* can compile FMA *)
             ; be : bool (* bigendian *)
             ; call_empty_ffi : bool (* emit (T) / omit (F) calls to FFI "" *)
-            ; gc_kind : gc_kind (* GC settings *) |>
+            ; gc_kind : gc_kind (* GC settings *)
+            ; malloc_heap : bool
+              (* F: the heap is part of the initial memory and has a fixed
+                 size; T: the two heap halves are malloc'd and resized, within
+                 limits read from the initial memory (requires the Simple GC) *) |>
 End
 
 Theorem arch_size:
@@ -133,6 +137,19 @@ Definition max_heap_limit_def:
   max_heap_limit (bits:num) c =
     MIN (2 ** bits DIV 2 ** shift_length c)
         (2 ** bits DIV 2 ** (shift bits + 1))
+End
+
+(* in malloc mode, the size of a heap half (in bytes) stays within this
+   limit, i.e. within half of max_heap_limit *)
+Definition heap_grow_limit_def:
+  heap_grow_limit (bits:num) c = max_heap_limit bits c * (bits DIV 8) DIV 2
+End
+
+(* the malloc-mode argument of stack_remove: SOME lim in malloc mode, where
+   lim bounds the size (in bytes) of a heap half *)
+Definition malloc_heap_lim_def:
+  malloc_heap_lim (bits:num) c =
+    if c.malloc_heap then SOME (heap_grow_limit bits c) else NONE
 End
 
 Definition all_ones_def:

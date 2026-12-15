@@ -53,6 +53,14 @@ OPTIONS:
                             used; the size of the nursery generation is
                             N machine words (example: --gc=gen5000)
 
+  --malloc_heap=B   B can be either true or false; the default is
+                false (a fixed heap); true makes the program malloc
+                its two heap halves and resize them (between the
+                limits CML_HEAP_MIN and CML_HEAP_MAX given at run
+                time) instead of using a fixed heap; requires
+                --gc=simple. There is no proof that a program
+                compiled this way stays within memory limits.
+
   --target=T    specifies that compilation should produce code for target
                 T, where T can be one of x64, arm8, mips, riscv, arm7
                 and ag32. The default is x64.

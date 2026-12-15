@@ -94,7 +94,24 @@ val ffi_code' =
     SmartAppend
      (ffi_asm (REVERSE ffi_names))
      (List (MAP (\n. strlit(n ++ "\n"))
-      (["cake_install:";
+      (["cake_free:";
+       "     pushq   %rax                            # return address";
+       "     pushq   %rax                            # keep %rsp 16-byte aligned";
+       "     callq   wcdecl(cml_free)";
+       "     popq    %rax";
+       "     ret";
+       "     .p2align 4";
+       "";
+       "cake_malloc:";
+       "     pushq   %rax                            # return address";
+       "     pushq   %rax                            # keep %rsp 16-byte aligned";
+       "     callq   wcdecl(cml_malloc)";
+       "     movq    %rax, %rdi                      # result in ptr_reg";
+       "     popq    %rax";
+       "     ret";
+       "     .p2align 4";
+       "";
+       "cake_install:";
        "     pushq   %rax                            # return address";
        "     pushq   %rax                            # keep %rsp 16-byte aligned";
        "     callq   wcdecl(cml_install)";
@@ -144,7 +161,15 @@ val windows_ffi_code' =
     SmartAppend
      (windows_ffi_asm (REVERSE ffi_names))
      (List (MAP (\n. strlit(n ++ "\n"))
-      (["windows_cml_install:";
+      (["windows_cml_free:";
+        "     movq    %rdi, %rcx";
+        "     jmp     cdecl(cml_free)";
+        "";
+        "windows_cml_malloc:";
+        "     movq    %rdi, %rcx";
+        "     jmp     cdecl(cml_malloc)";
+        "";
+        "windows_cml_install:";
         "     movq    %rcx, %r9";
         "     movq    %rdx, %r8";
         "     movq    %rsi, %rdx";

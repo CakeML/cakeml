@@ -1652,7 +1652,7 @@ Proof
          `~(small_int _ n1 /\ 0 <= n1 /\ small_int _ n2 /\ 0 <= n2 /\
             small_int _ (n1 * n2))`
          (assume_tac o REWRITE_RULE [DE_MORGAN_THM])
-    \\ qpat_x_assum `c.gc_kind <> None /\ no_thunks_in_refs s.refs ==> _` mp_tac
+    \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
     \\ asm_rewrite_tac []
     \\ decide_tac)
   \\ fs []
@@ -2118,7 +2118,7 @@ Proof
       \\ qpat_assum `call_result = SOME NotEnoughSpace ==> _`
         (fn th => qpat_assum `call_result = SOME NotEnoughSpace`
           (fn result => assume_tac (CONJUNCT2 (MATCH_MP th result))))
-      \\ qpat_x_assum `c.gc_kind <> None /\ no_thunks_in_refs s.refs ==> _` mp_tac
+      \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
       \\ asm_rewrite_tac []
       \\ decide_tac)
     \\ simp []
@@ -2191,7 +2191,7 @@ Proof
       `~(small_int _ i1 /\ 0 <= i1 /\ small_int _ i2 /\ 0 <= i2 /\
          small_int _ (i1 / i2))`
       (assume_tac o REWRITE_RULE [DE_MORGAN_THM])
-    \\ qpat_x_assum `c.gc_kind <> None /\ no_thunks_in_refs s.refs ==> _` mp_tac
+    \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
     \\ asm_rewrite_tac []
     \\ decide_tac)
   \\ qmatch_asmsub_rename_tac `cut_state_opt (SOME retained_names) s = SOME x`
@@ -2580,7 +2580,7 @@ Proof
       `~(small_int _ i1 /\ 0 <= i1 /\ small_int _ i2 /\ 0 <= i2 /\
          small_int _ (i1 % i2))`
       (assume_tac o REWRITE_RULE [DE_MORGAN_THM])
-    \\ qpat_x_assum `c.gc_kind <> None /\ no_thunks_in_refs s.refs ==> _` mp_tac
+    \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
     \\ asm_rewrite_tac []
     \\ decide_tac)
   \\ qmatch_asmsub_rename_tac `cut_state_opt (SOME retained_names) s = SOME x`
