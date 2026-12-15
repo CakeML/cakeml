@@ -734,6 +734,10 @@ Definition lim_safe_def[simp]:
 ∧ (lim_safe lims (WordOp (FP_top _)) _ =
    (lims.has_fp_ops /\ lims.has_fp_tops /\ (lims.arch_64_bit \/ 1 < lims.length_limit))
   )
+∧ (lim_safe lims (IntOp IntAnd) _ = F)
+∧ (lim_safe lims (IntOp IntOr) _ = F)
+∧ (lim_safe lims (IntOp IntXor) _ = F)
+∧ (lim_safe lims (IntOp IntShift) _ = F)
 ∧ (lim_safe lims _ _ = T)
 End
 
@@ -806,6 +810,18 @@ Definition do_int_app_def:
   do_int_app (LessEq) [Number n1;Number n2] = SOME (Boolv (n1 <= n2)) /\
   do_int_app (Greater) [Number n1;Number n2] = SOME (Boolv (n1 > n2)) /\
   do_int_app (GreaterEq) [Number n1;Number n2] = SOME (Boolv (n1 >= n2)) /\
+  do_int_app IntAnd [Number n1;Number n2] = SOME (Number (int_and n1 n2)) /\
+  do_int_app IntOr [Number n1;Number n2] = SOME (Number (int_or n1 n2)) /\
+  do_int_app IntXor [Number n1;Number n2] = SOME (Number (int_xor n1 n2)) /\
+  do_int_app IntShift [Number n1;Number n2] = SOME (Number (int_shift n1 n2)) /\
+  do_int_app (SmallLsl k) [Number n] =
+    (if semanticPrimitives$index_in_bounds NONE n /\
+        semanticPrimitives$index_in_bounds NONE (n * 2 ** k)
+     then SOME (Number (n * 2 ** k)) else NONE) /\
+  do_int_app (SmallAsr k) [Number n] =
+    (if semanticPrimitives$index_in_bounds NONE n /\
+        semanticPrimitives$index_in_bounds NONE (n / 2 ** k)
+     then SOME (Number (n / 2 ** k)) else NONE) /\
   do_int_app (op:closLang$int_op) (vs:dataSem$v list) = NONE
 End
 

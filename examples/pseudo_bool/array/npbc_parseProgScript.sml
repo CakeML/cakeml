@@ -428,7 +428,6 @@ val PB_PARSE_PLINE_TYPE_def = fetch "-" "PB_PARSE_PLINE_TYPE_def";
 
 val r = translate is_lstep_def;
 val r = translate fin_lstep_def;
-val res = translate list_to_num_set_def;
 val r = translate fin_cstep_def;
 
 (*

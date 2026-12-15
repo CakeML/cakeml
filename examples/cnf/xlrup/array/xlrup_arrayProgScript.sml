@@ -29,9 +29,6 @@ Proof
   gvs[STRING_TYPE_def]
 QED
 
-val _ = translate insert_def;
-val _ = translate lookup_def;
-
 val bw0_v_thm = fetch "ccnf_arrayProg" "bw0_v_thm";
 
 (*** Adding XORs into a byte array, in place ***)

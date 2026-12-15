@@ -443,6 +443,9 @@ val _ = word_simpTheory.try_if_hoist2_def |> cv_trans;
 val _ = word_simpTheory.rewrite_duplicate_if_max_reassoc_def |> cv_trans;
 val _ = word_simpTheory.try_if_hoist1_def |> cv_trans;
 val _ = word_simpTheory.simp_duplicate_if_def |> cv_trans;
+val _ = word_simpTheory.dest_Assign_And_def |> cv_trans;
+val _ = word_simpTheory.use_test_def |> cv_trans;
+val _ = word_simpTheory.simp_test_def |> cv_trans;
 val _ = word_simpTheory.compile_exp_def |> cv_trans;
 
 val _ = data_to_wordTheory.real_addr_def
@@ -535,6 +538,7 @@ val locs_thm =
 
 val _ = data_to_wordTheory.SmallnumCompare_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumMul_def |> cv_trans;
+val _ = data_to_wordTheory.SmallnumShift_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumDivLoop_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumUnsignedDiv_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumDivMod_def |> cv_trans;

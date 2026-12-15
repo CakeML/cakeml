@@ -16,8 +16,6 @@ val _ = translation_extends"UnsafeProg";
 val _ = register_type``:scpstep``;
 val _ = register_type``:'a spt``;
 
-val _ = translate insert_def;
-
 (* TODO: make sure these get inlined! *)
 val _ = translate w8z_def;
 val _ = translate w8o_def;
@@ -704,7 +702,6 @@ Definition every_not_is_fresh_def:
     EVERY (λi. ¬is_fresh pc sc (var_lit i) ∧ i ≠ 0) c
 End
 
-val res = translate lookup_def;
 val res = translate is_fresh_def;
 val res = translate var_lit_def;
 val res = translate every_not_is_fresh_def;

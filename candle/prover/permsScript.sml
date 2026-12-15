@@ -597,7 +597,8 @@ Proof
   >- (
     rw [do_app_cases]
     \\ Cases_on ‘a’ \\ Cases_on ‘ty’ using prim_type_cases
-    \\ gvs [do_arith_def, CaseEq"list",CaseEq"sum",CaseEq"div_round"]
+    \\ gvs [do_arith_def, CaseEq"list",CaseEq"sum",CaseEq"div_round",
+            TypeBase.case_eq_of ``:ast$shift``]
     \\ simp [Boolv_def]
     \\ rw [perms_ok_def])
   \\ Cases_on ‘∃ty1 ty2. op = FromTo ty1 ty2’ \\ gs []

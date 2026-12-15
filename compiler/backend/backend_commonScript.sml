@@ -18,7 +18,7 @@ End
 Datatype:
   smallnum_op = SmallAdd | SmallSub | SmallMult | SmallDiv | SmallMod
               | SmallLess | SmallLessEq | SmallGreater | SmallGreaterEq
-              | SmallEqual
+              | SmallEqual | SmallAnd | SmallOr | SmallXor | SmallShift
 End
 
 Datatype:

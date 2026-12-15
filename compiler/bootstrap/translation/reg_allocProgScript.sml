@@ -21,12 +21,6 @@ val _ = monadsyntax.temp_enable_monad "st_ex";
 
 val _ = hide "state";
 
-val _ = translate listTheory.FOLDL;
-val _ = translate sptreeTheory.foldi_def;
-val _ = translate sptreeTheory.toAList_def;
-val _ = translate sptreeTheory.delete_def;
-val _ = translate sptreeTheory.union_def;
-
 val _ = register_type ``:tag``;
 val _ = register_type ``:clash_tree``;
 val _ = register_type ``:algorithm``;

@@ -262,6 +262,59 @@ Proof
   \\ decide_tac
 QED
 
+Theorem dest_const_SOME[local]:
+  dest_const e = SOME i ==>
+  (?tt. e = Op tt (IntOp (Const i)) []) \/
+  ?tt t1 t2 j.
+    e = Op tt (IntOp (Smallnum SmallSub))
+          [Op t1 (IntOp (Const j)) []; Op t2 (IntOp (Const 0)) []] /\
+    i = -j /\ 0 <= j /\ j < 2 ** 30
+Proof
+  simp [oneline dest_const_def, AllCaseEqs()]
+  \\ rw []
+QED
+
+Theorem evaluate_dest_const[local]:
+  dest_const e = SOME i ==>
+  !db t. evaluate ([e],db,t) = (Rval [Number i],t)
+Proof
+  strip_tac
+  \\ drule dest_const_SOME \\ rw []
+  >- simp [evaluate_def, do_app_def, do_int_app_def]
+  \\ `-1073741824 <= j /\ -j < 1073741824` by intLib.ARITH_TAC
+  \\ simp [evaluate_def, do_app_def, do_int_app_def, bounded_smallnum_app_def,
+           smallnum_app_def, index_in_bounds_def]
+QED
+
+Theorem dest_const_arg_SOME[local]:
+  dest_const_arg xs = SOME (i,x) <=>
+  ?e. xs = [e; x] /\ dest_const e = SOME i
+Proof
+  simp [oneline dest_const_arg_def, AllCaseEqs()]
+  \\ eq_tac \\ rw [] \\ simp []
+QED
+
+Theorem evaluate_compile_smallnum_const_arith_err[local]:
+  evaluate (xs,db,t) = (Rerr err,t1) /\
+  evaluate ([compile_smallnum_arith tt a xs],db,t) = (Rerr err,t1) ==>
+  evaluate ([compile_smallnum_const_arith tt a xs],db,t) = (Rerr err,t1)
+Proof
+  rpt strip_tac
+  \\ simp [compile_smallnum_const_arith_def]
+  \\ Cases_on `dest_const_arg xs` \\ simp []
+  \\ qmatch_asmsub_rename_tac `dest_const_arg xs = SOME const_arg`
+  \\ PairCases_on `const_arg`
+  \\ gvs [dest_const_arg_SOME]
+  \\ drule evaluate_dest_const \\ strip_tac
+  \\ qmatch_asmsub_rename_tac `evaluate ([_; arg],db,t)`
+  \\ `evaluate ([arg],db,t) = (Rerr err,t1)` by (
+    qpat_x_assum `evaluate ([_; _],_,_) = _` mp_tac
+    \\ simp [evaluate_def, AllCaseEqs()])
+  \\ Cases_on `a` \\ simp []
+  \\ rpt (CASE_TAC \\ simp [])
+  \\ gvs [evaluate_def, do_app_def, do_int_app_def]
+QED
+
 Theorem lookup_thunk:
   state_rel s1 t1 /\ store_lookup i s1.refs = SOME (Thunk m v) ==>
   ?w. FLOOKUP t1.refs i = SOME (Thunk m w) /\ v_rel v w
@@ -798,6 +851,7 @@ Proof
       \\ simp [compile_op_def, compile_unsafe_index_def]
       \\ IF_CASES_TAC
       \\ simp [evaluate_def]
+      \\ irule evaluate_compile_smallnum_const_arith_err \\ simp []
       \\ namedCases_on `index_arith`
            ["", "", "", "rnd", "rnd", "", "", "", "", "", "", "", "", "sh"]
       \\ simp [compile_smallnum_arith_def, compile_smallnum_div_def, evaluate_def]
@@ -2090,13 +2144,117 @@ Proof
   \\ imp_res_tac evaluate_IMP_LENGTH
   \\ namedCases_on `a`
        ["", "", "", "rnd", "rnd", "", "", "", "", "", "", "", "", "sh"]
-  \\ gvs [semanticPrimitivesTheory.do_arith_def, compile_smallnum_arith_def,
+  \\ gvs [semanticPrimitivesTheory.do_arith_def,
+          TypeBase.case_eq_of ``:ast$shift``, compile_smallnum_arith_def,
           compile_smallnum_div_def, evaluate_def, do_app_def, do_int_app_def,
           bounded_smallnum_app_def, smallnum_app_def]
   \\ Cases_on `rnd`
   \\ gvs [compile_smallnum_div_def, evaluate_def, do_app_def, do_int_app_def,
           bounded_smallnum_app_def, smallnum_app_def]
   \\ drule evaluate_compile_trunc_div \\ simp []
+QED
+
+Theorem dest_pow2_SOME[local]:
+  !n k. dest_pow2 n = SOME k ==> n = 2 ** k
+Proof
+  ho_match_mp_tac dest_pow2_ind \\ rw []
+  \\ pop_assum mp_tac
+  \\ simp [Once dest_pow2_def, AllCaseEqs()]
+  \\ rw [] \\ gvs [GSYM ADD1, EXP]
+  \\ qspec_then `2` mp_tac DIVISION
+  \\ simp [] \\ disch_then (qspec_then `n` mp_tac) \\ simp []
+QED
+
+Theorem BIT_MOD_2EXP[local]:
+  BIT n (m MOD 2 ** k) <=> n < k /\ BIT n m
+Proof
+  Cases_on `n < k`
+  >- (
+    Cases_on `k`
+    \\ gvs [bitTheory.BITS_ZERO3 |> GSYM, bitTheory.BIT_OF_BITS_THM])
+  \\ simp []
+  \\ irule bitTheory.NOT_BIT_GT_TWOEXP
+  \\ irule LESS_LESS_EQ_TRANS
+  \\ qexists_tac `2 ** k` \\ simp []
+QED
+
+Theorem BIT_mask_sub[local]:
+  r < 2 ** k ==> (BIT n (2 ** k - (r + 1)) <=> n < k /\ ~BIT n r)
+Proof
+  strip_tac
+  \\ Cases_on `r + 1 = 2 ** k`
+  >- (
+    `r = 2 ** k - 1` by decide_tac
+    \\ simp [bitTheory.BIT_EXP_SUB1, bitTheory.BIT_ZERO])
+  \\ `r + 1 < 2 ** k` by decide_tac
+  \\ mp_tac (Q.SPECL [`k`,`n`,`r + 1`] bitTheory.BIT_COMPLEMENT)
+  \\ simp []
+QED
+
+Theorem int_mod_complement[local]:
+  0 < n ==> (-&p - 1) % &n = &(n - (p MOD n + 1)) : int
+Proof
+  strip_tac
+  \\ irule integerTheory.INT_MOD_UNIQUE
+  \\ drule DIVISION
+  \\ disch_then (qspec_then `p` strip_assume_tac)
+  \\ qabbrev_tac `q = p DIV n`
+  \\ qabbrev_tac `d = p MOD n`
+  \\ `&p = &q * &n + &d : int` by
+    asm_simp_tac std_ss [integerTheory.INT_MUL, integerTheory.INT_ADD]
+  \\ `&(n - (d + 1)) = &n - &d - 1 : int` by intLib.ARITH_TAC
+  \\ simp []
+  \\ qexists_tac `-&q - 1`
+  \\ asm_rewrite_tac [integerTheory.INT_SUB_RDISTRIB, integerTheory.INT_MUL_LID,
+                      GSYM integerTheory.INT_NEG_LMUL]
+  \\ intLib.ARITH_TAC
+QED
+
+Theorem int_and_mask[local]:
+  int_and i (2 ** k - 1) = i % 2 ** k
+Proof
+  `(2:int) ** k - 1 = &(2 ** k - 1)` by
+    simp [integerTheory.INT_EXP, integerTheory.INT_SUB]
+  \\ pop_assum SUBST1_TAC
+  \\ rewrite_tac [integerTheory.INT_EXP]
+  \\ rw [int_bitwiseTheory.int_bit_equiv, int_bitwiseTheory.int_bit_and]
+  \\ Cases_on `0 <= i`
+  >- (
+    `?m. i = &m` by metis_tac [integerTheory.NUM_POSINT_EXISTS]
+    \\ gvs [integerTheory.INT_MOD, int_bitwiseTheory.int_bit_def,
+            BIT_MOD_2EXP, bitTheory.BIT_EXP_SUB1]
+    \\ metis_tac [])
+  \\ `?p. -i - 1 = &p` by (
+    irule integerTheory.NUM_POSINT_EXISTS \\ intLib.ARITH_TAC)
+  \\ `i = -&p - 1` by intLib.ARITH_TAC
+  \\ `i % &(2 ** k) = &(2 ** k - (p MOD 2 ** k + 1))` by
+    simp [int_mod_complement]
+  \\ pop_assum SUBST1_TAC
+  \\ `-&p - 1 < 0` by intLib.ARITH_TAC
+  \\ gvs [int_bitwiseTheory.int_bit_def, int_bitwiseTheory.int_not_def,
+          BIT_mask_sub, BIT_MOD_2EXP, bitTheory.BIT_EXP_SUB1]
+  \\ metis_tac []
+QED
+
+Theorem dest_pow2_int[local]:
+  ~(i < 0) /\ dest_pow2 (Num i) = SOME k ==>
+  0 < i /\ &(2 ** k) = i /\ (!n. int_and n (i - 1) = n % i) /\
+  (index_in_bounds NONE i ==> index_in_bounds NONE (i - 1))
+Proof
+  strip_tac
+  \\ imp_res_tac dest_pow2_SOME
+  \\ `i = 2 ** k` by (
+    rewrite_tac [integerTheory.INT_EXP]
+    \\ pop_assum (fn th => rewrite_tac [GSYM th])
+    \\ intLib.ARITH_TAC)
+  \\ `0 < i` by simp [integerTheory.INT_EXP]
+  \\ conj_tac >- simp []
+  \\ conj_tac >- simp [integerTheory.INT_EXP]
+  \\ conj_tac >- asm_rewrite_tac [int_and_mask]
+  \\ simp_tac std_ss [index_in_bounds_def]
+  \\ qpat_x_assum `0 < i` mp_tac
+  \\ rpt (pop_assum kall_tac)
+  \\ simp [] \\ intLib.ARITH_TAC
 QED
 
 Theorem evaluate_compile_smallnum_arith_exn[local]:
@@ -2113,13 +2271,84 @@ Proof
   \\ imp_res_tac evaluate_IMP_LENGTH
   \\ namedCases_on `a`
        ["", "", "", "rnd", "rnd", "", "", "", "", "", "", "", "", "sh"]
-  \\ gvs [semanticPrimitivesTheory.do_arith_def, compile_smallnum_arith_def,
+  \\ gvs [semanticPrimitivesTheory.do_arith_def,
+          TypeBase.case_eq_of ``:ast$shift``, compile_smallnum_arith_def,
           compile_smallnum_div_def, evaluate_def, do_app_def, do_int_app_def,
           bounded_smallnum_app_def, smallnum_app_def]
   \\ Cases_on `rnd`
   \\ gvs [compile_smallnum_div_def, evaluate_def, do_app_def, do_int_app_def,
           bounded_smallnum_app_def, smallnum_app_def]
   \\ drule evaluate_compile_trunc_div \\ simp []
+QED
+
+Theorem evaluate_compile_smallnum_const_arith[local]:
+  evaluate (xs,db,t) = (Rval (witnesses ++ [Number i2; Number i1]),t1) /\
+  backendProps$unsafe_index_bound (closSem$smallnum_witness_length t1.refs)
+    witnesses = SOME bound /\
+  do_arith a IntT [Litv (IntLit i1); Litv (IntLit i2)] =
+    SOME (INR (Litv (IntLit result))) /\
+  index_in_bounds bound i1 /\ index_in_bounds bound i2 /\
+  index_in_bounds bound result ==>
+  evaluate ([compile_smallnum_const_arith tt a xs],db,t) =
+    (Rval [Number result],t1)
+Proof
+  rpt strip_tac
+  \\ drule_all evaluate_compile_smallnum_arith \\ strip_tac
+  \\ simp [compile_smallnum_const_arith_def]
+  \\ Cases_on `dest_const_arg xs` \\ simp []
+  \\ qmatch_asmsub_rename_tac `dest_const_arg xs = SOME const_arg`
+  \\ PairCases_on `const_arg`
+  \\ gvs [dest_const_arg_SOME]
+  \\ drule evaluate_dest_const \\ strip_tac
+  \\ qpat_x_assum `evaluate ([_; _],_,_) = _` mp_tac
+  \\ simp [evaluate_def, AllCaseEqs(), PULL_EXISTS]
+  \\ rpt strip_tac
+  \\ imp_res_tac evaluate_IMP_LENGTH
+  \\ Cases_on `witnesses`
+  \\ gvs [LENGTH_EQ_NUM_compute, backendPropsTheory.unsafe_index_bound_def]
+  \\ Cases_on `a` \\ simp []
+  >~ [`SmallLsl`] >- (
+    rw []
+    \\ gvs [evaluate_def, semanticPrimitivesTheory.do_arith_def,
+            TypeBase.case_eq_of ``:ast$shift``, integerTheory.Num_neg,
+            int_bitwiseTheory.int_shift_def, do_app_def, do_int_app_def])
+  \\ Cases_on `d` \\ simp []
+  \\ gvs [semanticPrimitivesTheory.do_arith_def]
+  \\ rpt (CASE_TAC \\ simp [])
+  \\ gvs [AllCaseEqs()]
+  \\ drule_all dest_pow2_int \\ strip_tac
+  \\ gvs [evaluate_def, do_app_def, do_int_app_def, bounded_smallnum_app_def,
+          smallnum_app_def]
+QED
+
+Theorem evaluate_compile_smallnum_const_arith_exn[local]:
+  evaluate (xs,db,t) = (Rval (witnesses ++ [Number i2; Number i1]),t1) /\
+  backendProps$unsafe_index_bound (closSem$smallnum_witness_length t1.refs)
+    witnesses = SOME bound /\
+  do_arith a IntT [Litv (IntLit i1); Litv (IntLit i2)] = SOME (INL exn) /\
+  index_in_bounds bound i1 /\ index_in_bounds bound i2 ==>
+  evaluate ([compile_smallnum_const_arith tt a xs],db,t) =
+    (Rerr (Rraise (Block (backend_common$runtime_exn_tag div_tag) [])),t1)
+Proof
+  rpt strip_tac
+  \\ drule_all evaluate_compile_smallnum_arith_exn \\ strip_tac
+  \\ simp [compile_smallnum_const_arith_def]
+  \\ Cases_on `dest_const_arg xs` \\ simp []
+  \\ qmatch_asmsub_rename_tac `dest_const_arg xs = SOME const_arg`
+  \\ PairCases_on `const_arg`
+  \\ gvs [dest_const_arg_SOME]
+  \\ drule evaluate_dest_const \\ strip_tac
+  \\ qpat_x_assum `evaluate ([_; _],_,_) = _` mp_tac
+  \\ simp [evaluate_def, AllCaseEqs(), PULL_EXISTS]
+  \\ rpt strip_tac
+  \\ imp_res_tac evaluate_IMP_LENGTH
+  \\ Cases_on `witnesses`
+  \\ gvs [LENGTH_EQ_NUM_compute, backendPropsTheory.unsafe_index_bound_def]
+  \\ Cases_on `a` \\ rw []
+  \\ gvs [semanticPrimitivesTheory.do_arith_def,
+          TypeBase.case_eq_of ``:ast$shift``]
+  \\ Cases_on `d`
+  \\ gvs [semanticPrimitivesTheory.do_arith_def, Once dest_pow2_def]
 QED
 
 Theorem evaluate_compile_smallnum_test[local]:
@@ -2160,11 +2389,11 @@ Proof
   \\ simp [compile_op_def, compile_unsafe_index_arity]
   >~ [`do_arith _ IntT _ = SOME (INL _)`] >- (
     full_simp_tac std_ss [GSYM APPEND_ASSOC, APPEND]
-    \\ drule_all evaluate_compile_smallnum_arith_exn
+    \\ drule_all evaluate_compile_smallnum_const_arith_exn
     \\ strip_tac
     \\ simp [flatSemTheory.div_exn_v_def, v_rel_def])
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC, APPEND]
-  \\ drule_all evaluate_compile_smallnum_arith
+  \\ drule_all evaluate_compile_smallnum_const_arith
   \\ strip_tac
   \\ simp []
 QED
@@ -3004,6 +3233,40 @@ Theorem compile_scan_props[simp]:
    contains_App_SOME max_app xs)
 Proof
   simp ([compile_scan_def,closPropsTheory.op_gbag_def] @ props_defs)
+QED
+
+Theorem compile_smallnum_arith_props[local]:
+  set_globals (compile_smallnum_arith t a xs) = elist_globals xs ∧
+  (esgc_free (compile_smallnum_arith t a xs) = EVERY esgc_free xs) ∧
+  (no_mti (compile_smallnum_arith t a xs) = EVERY no_mti xs) ∧
+  (every_Fn_vs_NONE [compile_smallnum_arith t a xs] = every_Fn_vs_NONE xs) ∧
+  (contains_App_SOME max_app [compile_smallnum_arith t a xs] =
+   contains_App_SOME max_app xs)
+Proof
+  Cases_on `a`
+  \\ simp ([compile_smallnum_arith_def, closPropsTheory.op_gbag_def] @ props_defs)
+  \\ Cases_on `d`
+  \\ simp ([compile_smallnum_arith_def, closPropsTheory.op_gbag_def] @ props_defs)
+QED
+
+Theorem compile_smallnum_const_arith_props[simp]:
+  set_globals (compile_smallnum_const_arith t a xs) = elist_globals xs ∧
+  (esgc_free (compile_smallnum_const_arith t a xs) = EVERY esgc_free xs) ∧
+  (no_mti (compile_smallnum_const_arith t a xs) = EVERY no_mti xs) ∧
+  (every_Fn_vs_NONE [compile_smallnum_const_arith t a xs] =
+   every_Fn_vs_NONE xs) ∧
+  (contains_App_SOME max_app [compile_smallnum_const_arith t a xs] =
+   contains_App_SOME max_app xs)
+Proof
+  simp [compile_smallnum_const_arith_def]
+  \\ Cases_on `dest_const_arg xs` \\ simp [compile_smallnum_arith_props]
+  \\ qmatch_asmsub_rename_tac `dest_const_arg xs = SOME const_arg`
+  \\ PairCases_on `const_arg`
+  \\ gvs [dest_const_arg_SOME]
+  \\ drule dest_const_SOME \\ strip_tac \\ gvs []
+  \\ Cases_on `a` \\ simp [compile_smallnum_arith_props]
+  \\ rpt (CASE_TAC \\ simp [compile_smallnum_arith_props])
+  \\ simp ([compile_smallnum_arith_props, closPropsTheory.op_gbag_def] @ props_defs)
 QED
 
 Theorem compile_set_globals:

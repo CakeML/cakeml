@@ -11,12 +11,15 @@
     Unsafe.w8subBit -- unsafe version of Word8Array.subBit
     Unsafe.w8updateBit -- unsafe version of Word8Array.updateBit
     Unsafe.strsub -- unsafe version of String.sub
+
+  This script also translates the functions of sptreeTheory. This is done here,
+  since the translations use unsafe arithmetic primitives internally.
 *)
 Theory UnsafeProg
 Ancestors
   basisProg
 Libs
-  preamble ml_translatorLib ml_progLib basisFunctionsLib
+  preamble ml_translatorLib ml_progLib basisFunctionsLib ml_sptreeLib
 
 val _ = translation_extends"basisProg"
 
@@ -118,3 +121,7 @@ val () = append_decs
 val _ = ml_prog_update (close_module NONE);
 
 val _ = ml_prog_update (close_module NONE);
+
+(* sptree *)
+
+val _ = ml_sptreeLib.translate_sptree ();

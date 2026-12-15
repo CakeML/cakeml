@@ -527,6 +527,59 @@ Definition simp_duplicate_if_def:
   | _ => p
 End
 
+(*
+Use a Test instead of comparing the result of an And with zero:
+
+   x := y && z ; If (x == 0) p1 p2
+
+   -->
+
+   x := y && z ; If (Test y z) p1 p2
+
+The assignment to x is left as is. If x is not used elsewhere, then a later
+pass will remove the assignment.
+*)
+
+Definition dest_Assign_And_def:
+  dest_Assign_And p =
+    case p of
+    | Assign x (Op And [Var y; Var z]) => SOME (x,y,Reg z)
+    | Assign x (Op And [Var y; Const c]) => SOME (x,y,Imm c)
+    | _ => NONE
+End
+
+Definition use_test_def:
+  use_test p1 p2 =
+    case dest_If p2 of
+    | SOME (cmp,n,Imm w,br1,br2) =>
+        if w = 0 /\ cmp_symmetric cmp then
+          case dest_Assign_And (SND (dest_Seq p1)) of
+          | SOME (x,y,ri) =>
+              if x = n
+              then If (if cmp = Equal then Test else NotTest) y ri br1 br2
+              else p2
+          | NONE => p2
+        else p2
+    | _ => p2
+End
+
+Definition simp_test_def:
+  simp_test p = case p of
+  | MustTerminate q => MustTerminate (simp_test q)
+  | Call ret_prog dest args handler =>
+     Call (case ret_prog of
+           | NONE => NONE
+           | SOME (x1,x2,q1,x3,x4) => SOME (x1,x2,simp_test q1,x3,x4))
+       dest args
+          (case handler of
+           | NONE => NONE
+           | SOME (y1,q2,y2,y3) => SOME (y1,simp_test q2,y2,y3))
+  | If cmp lhs rhs br1 br2 => If cmp lhs rhs (simp_test br1) (simp_test br2)
+  | Seq p1 p2 => let p1x = simp_test p1 in Seq p1x (use_test p1x (simp_test p2))
+  | Loop names body exit_names => Loop names (simp_test body) exit_names
+  | _ => p
+End
+
 (*Optimize pairs where one side is known to terminate due to a Raise or a Return
 the flag is T when its known to halt and F otherwise
 
@@ -566,6 +619,7 @@ Definition compile_exp_def:
     let e = Seq_assoc Skip e in
     let e = const_fp bits e in
     let e = simp_duplicate_if bits e in
+    let e = simp_test e in
     let e = push_out_if e in
       e
 End
