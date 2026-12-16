@@ -119,13 +119,76 @@ Proof
   Cases_on`char`>>rw[fromChar_def]
 QED
 
-val result = translate fromChar_thm;
-val result = translate fromChars_range_def;
+(* reads the digits at positions i to n-1 in one tail-recursive loop, which
+   avoids allocating an option for each digit *)
+Definition fromChars_acc_def:
+  fromChars_acc i n str acc =
+    if n ≤ i then SOME acc else
+      let c = ORD (strsub str i) in
+        if c < 48 then NONE else
+        if 57 < c then NONE else
+          fromChars_acc (i+1) n str (acc * 10 + (c - 48))
+Termination
+  WF_REL_TAC ‘measure (λ(i,n,str,acc). n - i)’
+End
 
-Theorem fromChars_ind =
-  fromChars_ind |> REWRITE_RULE[maxSmall_DEC_def,padLen_DEC_eq]
-val result = translate (fromChars_def
-  |> REWRITE_RULE[maxSmall_DEC_def,padLen_DEC_eq]);
+Theorem fromChars_acc_SUC[local]:
+  ∀k i str acc.
+    fromChars_acc i (i + SUC k) str acc =
+      case fromChars_acc i (i + k) str acc of
+      | NONE => NONE
+      | SOME v => OPTION_MAP (λd. v * 10 + d) (fromChar (strsub str (i + k)))
+Proof
+  Induct
+  >- (
+    ntac 3 (simp [Once fromChars_acc_def,fromChar_thm])
+    \\ rw [] \\ gvs [])
+  \\ rpt gen_tac
+  \\ once_rewrite_tac [fromChars_acc_def]
+  \\ rw []
+  \\ first_x_assum (qspec_then ‘i + 1’ mp_tac)
+  \\ simp [ADD1]
+QED
+
+Theorem fromChars_range_eq[local]:
+  ∀n l str. fromChars_range l n str = fromChars_acc l (l + n) str 0
+Proof
+  Induct \\ rw [fromChars_range_def]
+  >- simp [Once fromChars_acc_def]
+  \\ simp [fromChars_acc_SUC]
+  \\ Cases_on ‘fromChars_acc l (l + n) str 0’
+  \\ Cases_on ‘fromChar (strsub str (l + n))’ \\ simp []
+QED
+
+Theorem fromChars_eq[local]:
+  fromChars n str =
+    if n = 0 then NONE else
+    if n ≤ 8 then fromChars_acc 0 n str 0 else
+      let m = n - 8 in
+        case fromChars m str of
+        | NONE => NONE
+        | SOME k =>
+          case fromChars_acc m n str 0 of
+          | NONE => NONE
+          | SOME v => SOME (k * 100000000 + v)
+Proof
+  Cases_on ‘n’
+  \\ rw [fromChars_def,padLen_DEC_eq,maxSmall_DEC_def,fromChars_range_eq]
+  \\ rpt (CASE_TAC \\ simp [])
+QED
+
+Theorem fromChars_ind:
+  ∀P. (∀(n:num) (str:mlstring). (n ≠ 0 ∧ ¬(n ≤ 8) ⇒ P (n - 8) str) ⇒ P n str) ⇒
+      ∀n str. P n str
+Proof
+  ntac 2 strip_tac \\ completeInduct_on ‘n’ \\ rw []
+QED
+
+Theorem fromChars_acc_ind[allow_rebind] =
+  fromChars_acc_ind |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]
+val result = translate
+  (fromChars_acc_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val result = translate fromChars_eq;
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -133,13 +196,22 @@ val _ = next_ml_names := ["fromString"];
 val result = translate fromString_def;
 val fromstring_side_def = definition"fromstring_side_def";
 val fromchars_side_def = theorem"fromchars_side_def";
-val fromchars_range_side_def = theorem"fromchars_range_side_def";
+val fromchars_acc_side_def = theorem"fromchars_acc_side_def";
+
+Theorem fromchars_acc_side_thm[local]:
+  ∀i n s acc. n ≤ strlen s ⇒ fromchars_acc_side i n s acc
+Proof
+  recInduct fromChars_acc_ind
+  \\ rw []
+  \\ once_rewrite_tac [fromchars_acc_side_def]
+  \\ rw [] \\ gvs []
+QED
 
 Theorem fromchars_side_thm:
    ∀n s. n ≤ LENGTH s ⇒ fromchars_side n (strlit s)
 Proof
   completeInduct_on`n` \\ rw[]
-  \\ rw[Once fromchars_side_def,fromchars_range_side_def, padLen_DEC_eq]
+  \\ rw[Once fromchars_side_def,fromchars_acc_side_thm]
 QED
 
 val fromString_side = Q.prove(

@@ -919,6 +919,12 @@ Proof
   \\ rw[]
 QED
 
+Theorem perms_ok_zip_aux_v[simp]:
+  perms_ok ps ListProg$zip_aux_v
+Proof
+  rw[perms_ok_def, ListProgTheory.zip_aux_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+QED
+
 Theorem perms_ok_zip_v[simp]:
   perms_ok ps ListProg$zip_v
 Proof

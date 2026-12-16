@@ -156,17 +156,31 @@ Quote add_cakeml:
   fun insertList ht l = List.app (fn (k,v) => staticInsert ht k v) l
 End
 
+(* inserts the content of the first n buckets of arr into ht *)
+Quote add_cakeml:
+  fun rehash ht arr n =
+    if n = 0 then ()
+    else
+      let
+        val m = n - 1
+        val bucket = Array.sub arr m
+      in
+        insertList ht (Map.toAscList bucket);
+        rehash ht arr m
+      end
+End
+
 Quote add_cakeml:
   fun doubleCapacity ht =
     case ht of Hashtable usedRef bucketsRef _ cmp =>
       let
         val oldArr = !bucketsRef
-        val newLen = Array.length oldArr * 2
-        val oldList = toAscList ht
+        val oldLen = Array.length oldArr
+        val newLen = oldLen * 2
       in
         usedRef := 0;
         bucketsRef := initBuckets newLen cmp;
-        insertList ht oldList
+        rehash ht oldArr oldLen
       end
 End
 
