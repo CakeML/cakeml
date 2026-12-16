@@ -112,13 +112,8 @@ val r = translate stringTheory.isDigit_def;
 (* TODO This could be done in the Kernel module *)
 
 val _ = (use_mem_intro := true);
-val _ = translate rev_assocd_def
-Theorem tymatch_ind =
-  REWRITE_RULE [GSYM rev_assocd_thm] holSyntaxExtraTheory.tymatch_ind
-val _ = add_preferred_thy"-";
-val r = holSyntaxExtraTheory.tymatch_def
-        |> REWRITE_RULE [GSYM rev_assocd_thm]
-        |> translate;
+val r = translate holSyntaxLibTheory.REV_ASSOCD_def;
+val r = translate holSyntaxExtraTheory.tymatch_def;
 val _ = (use_mem_intro := false);
 val r = translate OPTION_MAP_DEF;
 val r = translate FOLDL;
