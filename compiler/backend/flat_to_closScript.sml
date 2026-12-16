@@ -202,6 +202,10 @@ Definition compile_arith_def:
                                    (Op t (IntOp closLang$Mod) [Var t 0; Var t 1]))
                | Div TowardsZero => compile_trunc_div t T 0 xs
                | Mod TowardsZero => compile_trunc_div t F 0 xs
+               | And => Op t (IntOp IntAnd) xs
+               | Or => Op t (IntOp IntOr) xs
+               | Xor => Op t (IntOp IntXor) xs
+               | Shift _ => Op t (IntOp IntShift) xs
                | _ => Let None xs (Var None 0))
     | Float64T => (case a of
                    | Absolute => Op t (WordOp (FP_uop FP_Abs)) xs
@@ -247,7 +251,68 @@ Definition compile_smallnum_arith_def:
     | Mod RoundDown => compile_smallnum_div t SmallMod xs
     | Div TowardsZero => compile_trunc_div t T (if LENGTH xs = 3 then 1 else 0) xs
     | Mod TowardsZero => compile_trunc_div t F (if LENGTH xs = 3 then 1 else 0) xs
+    | And => Op t (IntOp (Smallnum SmallAnd)) xs
+    | Or => Op t (IntOp (Smallnum SmallOr)) xs
+    | Xor => Op t (IntOp (Smallnum SmallXor)) xs
+    | Shift _ => Op t (IntOp (Smallnum SmallShift)) xs
     | _ => Let None xs (Var None 0)
+End
+
+(* Recognises constants and negated constants, i.e. 0 - j. The bounds on j are
+   those of a smallnum subtraction. *)
+Definition dest_const_def:
+  dest_const (Op _ (IntOp (Const i)) []) = SOME i /\
+  dest_const (Op _ (IntOp (Smallnum SmallSub))
+                [Op _ (IntOp (Const j)) []; Op _ (IntOp (Const i)) []]) =
+    (if i = 0 /\ 0 <= j /\ j < 1073741824 (* 2 ** 30 *)
+     then SOME (-j) else NONE) /\
+  dest_const _ = NONE
+End
+
+Definition dest_const_arg_def:
+  dest_const_arg [e; x] =
+    (case dest_const e of
+     | NONE => NONE
+     | SOME i => SOME (i,x)) /\
+  dest_const_arg _ = NONE
+End
+
+(* dest_pow2 n = SOME k when n = 2 ** k *)
+Definition dest_pow2_def:
+  dest_pow2 n =
+    if n = 1n then SOME 0n else
+    if n = 0 \/ n MOD 2 <> 0 then NONE else
+      case dest_pow2 (n DIV 2) of
+      | NONE => NONE
+      | SOME k => SOME (k + 1)
+Termination
+  WF_REL_TAC `measure I` \\ rw []
+End
+
+(* Index arithmetic whose second argument is a constant: shifts by a fixed
+   amount and division and modulus by a power of two become fixed shifts and
+   masking. Shifting by 0 and dividing by 1 are no-ops. *)
+Definition compile_smallnum_const_arith_def:
+  compile_smallnum_const_arith t (a:ast$arith) xs =
+    case dest_const_arg xs of
+    | NONE => compile_smallnum_arith t a xs
+    | SOME (i,x) =>
+      case a of
+      | Shift _ =>
+          if i = 0 then x else
+          if 0 <= i then Op t (IntOp (SmallLsl (Num i))) [x]
+          else Op t (IntOp (SmallAsr (Num (-i)))) [x]
+      | Div RoundDown =>
+          if i = 1 then x else
+          (case if i < 0 then NONE else dest_pow2 (Num i) of
+           | NONE => compile_smallnum_arith t a xs
+           | SOME k => Op t (IntOp (SmallAsr k)) [x])
+      | Mod RoundDown =>
+          (case if i < 0 then NONE else dest_pow2 (Num i) of
+           | NONE => compile_smallnum_arith t a xs
+           | SOME _ => Op t (IntOp (Smallnum SmallAnd))
+                         [Op t (IntOp (Const (i - 1))) []; x])
+      | _ => compile_smallnum_arith t a xs
 End
 
 Definition compile_smallnum_test_def:
@@ -368,7 +433,7 @@ Definition compile_op_def:
     | Src (ThunkOp op) => Op t (ThunkOp op) xs
     | Src (Arith a ty) => compile_arith t a ty xs
     | Src (UnsafeIndexArith a) =>
-        compile_unsafe_index t (\ys. compile_smallnum_arith t a ys) xs
+        compile_unsafe_index t (\ys. compile_smallnum_const_arith t a ys) xs
     | Src (UnsafeIndexTest test) =>
         compile_unsafe_index t (\ys. compile_smallnum_test t test ys) xs
     | Src (FromTo (WordT W8) IntT) => arg1 xs (\x. x)

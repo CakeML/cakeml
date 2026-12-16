@@ -1055,6 +1055,7 @@ Proof
   \\ Cases_on ‘a’
   >>> SELECT_LT_THEN (Q.RENAME_TAC [‘Div rnd’]) (Cases_on ‘rnd’)
   >>> SELECT_LT_THEN (Q.RENAME_TAC [‘Mod rnd’]) (Cases_on ‘rnd’)
+  >>> SELECT_LT_THEN (Q.RENAME_TAC [‘Shift sh’]) (Cases_on ‘sh’)
   \\ Cases_on ‘ty’ using semanticPrimitivesPropsTheory.prim_type_cases
   \\ rw[do_arith_def]
   \\ gvs[check_type_def, CaseEq"list", PULL_EXISTS]

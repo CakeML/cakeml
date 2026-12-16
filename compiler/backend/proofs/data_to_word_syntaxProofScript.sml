@@ -26,7 +26,8 @@ val assign_def_extras =
   LIST_CONJ
   [LoadWord64_def,WriteWord64_def,BignumHalt_def,LoadBignum_def,
    AnyArith_code_def,Add_code_def,Sub_code_def,Mul_code_def,
-   SmallDivMod_def,SmallnumCompare_def,SmallnumMul_def,SmallnumDivLoop_def,
+   SmallDivMod_def,SmallnumCompare_def,SmallnumMul_def,SmallnumShift_def,
+   SmallnumDivLoop_def,
    SmallnumUnsignedDiv_def,SmallnumDiv_def,SmallnumDivCall_def,
    Div_code_def,Mod_code_def, Compare1_code_def, Compare_code_def,
    Equal1_code_def, Equal_code_def, LongDiv1_code_def, LongDiv_code_def,
@@ -335,8 +336,8 @@ Resume comp_no_share_inst[Assign]:
     list_Seq_no_share_inst,StoreEach_no_share_inst,
     Make_ptr_bits_code_def,StoreAnyConsts_no_share_inst,
     Maxout_bits_code_def,MemEqList_no_share_inst,no_share_inst_SmallDivMod,
-    SmallnumCompare_def,SmallnumMul_def,SmallnumDiv_def,SmallnumDivCall_def,
-    WriteWord64_def,WordOp64_on_32_def,WriteWord64_on_32_def,
+    SmallnumCompare_def,SmallnumMul_def,SmallnumShift_def,SmallnumDiv_def,
+    SmallnumDivCall_def,WriteWord64_def,WordOp64_on_32_def,WriteWord64_on_32_def,
     LoadWord64_def,WordShift64_on_32_def,LoadBignum_def,
     WriteWord32_on_32_def,WordShiftVar64_def,WordShiftVar64_on_32_def] >>
   rpt (
@@ -550,7 +551,7 @@ Resume assign_no_inst[IntOp]:
   strip_tac >>
   qmatch_goalsub_rename_tac `IntOp integer_op` >>
   Cases_on `integer_op` >>
-  simp [assign_def,SmallnumCompare_def,SmallnumMul_def,
+  simp [assign_def,SmallnumCompare_def,SmallnumMul_def,SmallnumShift_def,
     SmallnumDiv_def,SmallnumDivCall_def] >>
   every_case_tac >>
   simp [every_inst_SmallDivMod, every_inst_def, list_Seq_def,

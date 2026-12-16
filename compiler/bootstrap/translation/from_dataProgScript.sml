@@ -110,6 +110,7 @@ val loc_values = find "location_def"
 
 val _ = translate data_to_wordTheory.SmallnumCompare_def;
 val _ = translate data_to_wordTheory.SmallnumMul_def;
+val _ = translate data_to_wordTheory.SmallnumShift_def;
 val _ = translate data_to_wordTheory.SmallnumDivLoop_def;
 val _ = translate data_to_wordTheory.SmallnumUnsignedDiv_def;
 val _ = translate data_to_wordTheory.SmallnumDivMod_def;

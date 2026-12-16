@@ -3,7 +3,7 @@
 *)
 Theory mlint
 Ancestors
-  mlstring mlvector toto gcd
+  mlstring mlvector toto gcd int_bitwise misc
 Libs
   preamble
 
@@ -245,6 +245,114 @@ End
 
 Definition smallint_eq_str_def:
   smallint_eq_str (x:int) y (witness:mlstring) = (x = y)
+End
+
+Definition smallnum_and_def:
+  smallnum_and (x:num) y = Num (int_and (&x) (&y))
+End
+
+Definition smallnum_and_vec_def:
+  smallnum_and_vec (x:num) y (witness:'a vector) = Num (int_and (&x) (&y))
+End
+
+Definition smallnum_and_str_def:
+  smallnum_and_str (x:num) y (witness:mlstring) = Num (int_and (&x) (&y))
+End
+
+Definition smallnum_or_def:
+  smallnum_or (x:num) y = Num (int_or (&x) (&y))
+End
+
+Definition smallnum_or_vec_def:
+  smallnum_or_vec (x:num) y (witness:'a vector) = Num (int_or (&x) (&y))
+End
+
+Definition smallnum_or_str_def:
+  smallnum_or_str (x:num) y (witness:mlstring) = Num (int_or (&x) (&y))
+End
+
+Definition smallnum_xor_def:
+  smallnum_xor (x:num) y = Num (int_xor (&x) (&y))
+End
+
+Definition smallnum_xor_vec_def:
+  smallnum_xor_vec (x:num) y (witness:'a vector) = Num (int_xor (&x) (&y))
+End
+
+Definition smallnum_xor_str_def:
+  smallnum_xor_str (x:num) y (witness:mlstring) = Num (int_xor (&x) (&y))
+End
+
+Definition smallnum_shift_left_def:
+  smallnum_shift_left (x:num) y = x * 2 ** y
+End
+
+Definition smallnum_shift_left_vec_def:
+  smallnum_shift_left_vec (x:num) y (witness:'a vector) = x * 2 ** y
+End
+
+Definition smallnum_shift_left_str_def:
+  smallnum_shift_left_str (x:num) y (witness:mlstring) = x * 2 ** y
+End
+
+Definition smallnum_shift_right_def:
+  smallnum_shift_right (x:num) y = x DIV 2 ** y
+End
+
+Definition smallnum_shift_right_vec_def:
+  smallnum_shift_right_vec (x:num) y (witness:'a vector) = x DIV 2 ** y
+End
+
+Definition smallnum_shift_right_str_def:
+  smallnum_shift_right_str (x:num) y (witness:mlstring) = x DIV 2 ** y
+End
+
+Definition smallint_and_def:
+  smallint_and (x:int) y = int_and x y
+End
+
+Definition smallint_and_vec_def:
+  smallint_and_vec (x:int) y (witness:'a vector) = int_and x y
+End
+
+Definition smallint_and_str_def:
+  smallint_and_str (x:int) y (witness:mlstring) = int_and x y
+End
+
+Definition smallint_or_def:
+  smallint_or (x:int) y = int_or x y
+End
+
+Definition smallint_or_vec_def:
+  smallint_or_vec (x:int) y (witness:'a vector) = int_or x y
+End
+
+Definition smallint_or_str_def:
+  smallint_or_str (x:int) y (witness:mlstring) = int_or x y
+End
+
+Definition smallint_xor_def:
+  smallint_xor (x:int) y = int_xor x y
+End
+
+Definition smallint_xor_vec_def:
+  smallint_xor_vec (x:int) y (witness:'a vector) = int_xor x y
+End
+
+Definition smallint_xor_str_def:
+  smallint_xor_str (x:int) y (witness:mlstring) = int_xor x y
+End
+
+Definition smallint_shift_def:
+  smallint_shift (x:int) y = int_shift x y
+End
+
+Definition smallint_shift_vec_def:
+  smallint_shift_vec (x:int) y (witness:'a vector) = int_shift x y
+End
+
+Definition smallint_shift_str_def:
+  smallint_shift_str (x:int) y (witness:mlstring) = int_shift x y
 End
 
 Definition toChar_def:

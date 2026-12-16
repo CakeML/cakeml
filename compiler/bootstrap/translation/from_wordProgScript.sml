@@ -123,6 +123,9 @@ val _ = translate (word_simpTheory.try_if_hoist2_def)
 val _ = translate (word_simpTheory.try_if_hoist1_def)
 val _ = translate (word_simpTheory.Seq_assoc_def)
 val _ = translate (word_simpTheory.simp_duplicate_if_def)
+val _ = translate (word_simpTheory.dest_Assign_And_def)
+val _ = translate (word_simpTheory.use_test_def)
+val _ = translate (word_simpTheory.simp_test_def)
 
 val _ = translate (word_simpTheory.compile_exp_def)
 

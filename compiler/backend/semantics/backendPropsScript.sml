@@ -35,7 +35,11 @@ Definition smallnum_app_def:
   smallnum_app SmallLessEq i j = SOME (INR (i <= j)) /\
   smallnum_app SmallGreater i j = SOME (INR (i > j)) /\
   smallnum_app SmallGreaterEq i j = SOME (INR (i >= j)) /\
-  smallnum_app SmallEqual i j = SOME (INR (i = j))
+  smallnum_app SmallEqual i j = SOME (INR (i = j)) /\
+  smallnum_app SmallAnd i j = SOME (INL (int_and i j)) /\
+  smallnum_app SmallOr i j = SOME (INL (int_or i j)) /\
+  smallnum_app SmallXor i j = SOME (INL (int_xor i j)) /\
+  smallnum_app SmallShift i j = SOME (INL (int_shift i j))
 End
 
 Definition bounded_smallnum_app_def:

@@ -11,6 +11,7 @@ Ancestors
   lprefix_lub[qualified] (* for build_lprefix_lub *)
   machine_ieee[qualified] (* for FP *)
   backend_common (* for word_add_carry *)
+  mallocSem (* for growing the heap *)
 
 Definition word_op_def:
   word_op op (ws:('a word) list) =
@@ -258,6 +259,12 @@ Datatype:
      ; code_buffer : ('a,8) buffer
      ; data_buffer : ('a,'a) buffer
      ; gc_fun  : 'a gc_fun_type
+     ; heap_grow : bool
+         (* F: fixed heap; T: the heap halves are malloc'd and resized
+            within the limits in the store entries HeapMin and HeapMax *)
+     ; malloc_oracle : num -> 'a word # ('a word -> 'a word)
+     ; malloc_state : ('a word # num) set
+     ; malloc_arena : 'a word set
      ; handler : num (*position of current handle frame on stack*)
      ; clock   : num
      ; termdep : num (* count of how many MustTerminates we can still enter *)
@@ -703,6 +710,129 @@ Definition gc_def:
                           ; memory := m |>))
 End
 
+(* Resizing the heap in malloc mode. After a garbage collection, the heap
+   doubles (but at most to HeapMax bytes) if it is about 80 % full, or the
+   pending allocation does not fit, and it halves (but at least to HeapMin
+   bytes) if at most 1/8 of it is used. To resize, the unused half is
+   freed, a half of the new size is malloc'd, the live data is copied into
+   it, the old half is freed, and a second half of the new size is
+   malloc'd. Heap pointers are offsets from CurrHeap, so the copy needs no
+   pointer adjustment. The definitions follow, step by step, the stackLang
+   code that stack_alloc generates for this, and are shared with
+   stackSem. *)
+
+(* Should the heap grow? free is the free space in the current half, q a
+   quarter of the used space and asz the pending allocation, in bytes. *)
+Definition heap_grow_needed_def:
+  heap_grow_needed (free:'a word) q asz ⇔ free <₊ q ∨ free <₊ asz
+End
+
+(* The new length (in bytes) of the heap halves, given their current
+   length, the used space, the pending allocation and the limits; the
+   heap only shrinks if the pending allocation still fits. *)
+Definition heap_new_len_def:
+  heap_new_len (len:'a word) used asz mn mx =
+    if heap_grow_needed (len - used) (used >>> 2) asz then
+      (if len <₊ mx then (if mx <₊ len + len then mx else len + len) else len)
+    else if used ≤₊ len >>> 3 ∧ mn <₊ len then
+      (let h = (len >>> (word_shift (dimindex (:'a)) + 1)) <<
+               word_shift (dimindex (:'a)) in
+       let h = (if h <₊ mn then mn else h) in
+         if asz ≤₊ h - used then h else len)
+    else len
+End
+
+(* The memory after malloc'ing span with contents c. *)
+Definition malloc_fill_def:
+  malloc_fill (span:'a word set) (c:'a word -> 'a word) (m:'a word -> 'a word_loc) =
+    λx. if x ∈ span then Word (c x) else m x
+End
+
+(* Copy k words from a to b, in ascending order; NONE if an address is
+   outside the domain. *)
+Definition heap_copy_def:
+  heap_copy (0:num) (a:'a word) (b:'a word) (m:'a word -> 'a word_loc) dom = SOME m ∧
+  heap_copy (SUC k) a b m dom =
+    if a ∈ dom ∧ b ∈ dom then
+      heap_copy k (a + bytes_in_word) (b + bytes_in_word) ((b =+ m a) m) dom
+    else NONE
+End
+
+(* grow_heap arena (m,dom,st,mst,oracle) returns NONE when the heap is
+   malformed, or SOME (r,m,dom,st,mst,oracle), where r is SOME resized,
+   or NONE when a malloc failed (out of memory). *)
+Definition grow_heap_def:
+  grow_heap arena
+    ((m:'a word -> 'a word_loc), (dom:'a word set), st,
+     (mst:('a word # num) set), (oracle:num -> 'a word # ('a word -> 'a word))) =
+    case (FLOOKUP st CurrHeap, FLOOKUP st OtherHeap, FLOOKUP st HeapLength,
+          FLOOKUP st NextFree, FLOOKUP st AllocSize, FLOOKUP st GlobReal,
+          FLOOKUP st HeapMin, FLOOKUP st HeapMax) of
+    | (SOME (Word curr), SOME (Word other), SOME (Word len),
+       SOME (Word nxt), SOME (Word asz), SOME (Word gr),
+       SOME (Word mn), SOME (Word mx)) =>
+     (let used = nxt - curr in
+      let newlen = heap_new_len len used asz mn mx in
+      if newlen = len then SOME (SOME F,m,dom,st,mst,oracle) else
+      let st = st |+ (HeapLength, Word newlen) in
+      let nl = w2n newlen in
+      (* 1. free the unused half *)
+      case some n. (other,n) ∈ mst of
+      | NONE => NONE
+      | SOME n1 =>
+      let dom1 = dom DIFF malloc_span other n1 in
+      let mst1 = mst DELETE (other,n1) in
+      (* 2. malloc a half of the new size *)
+      let (a1,c1) = oracle 0 in
+      if ¬malloc_ok arena dom1 a1 nl then
+        SOME (NONE,m,dom1,st |+ (Temp 0w,Word 0w),mst1,shift_seq 1 oracle)
+      else
+      let span1 = malloc_span a1 nl in
+      let dom2 = dom1 ∪ span1 in
+      let mst2 = (a1,nl) INSERT mst1 in
+      (* 3. copy the live data into it *)
+      case heap_copy (w2n (used >>> word_shift (dimindex (:'a)))) curr a1
+             (malloc_fill span1 c1 m) dom2 of
+      | NONE => NONE
+      | SOME m2 =>
+      (* 4. free the old half *)
+      case some n. (curr,n) ∈ mst2 of
+      | NONE => NONE
+      | SOME n2 =>
+      let dom3 = dom2 DIFF malloc_span curr n2 in
+      let mst3 = mst2 DELETE (curr,n2) in
+      (* 5. malloc the other half *)
+      let (a2,c2) = shift_seq 1 oracle 0 in
+      if ¬malloc_ok arena dom3 a2 nl then
+        SOME (NONE,m2,dom3,st |+ (OtherHeap,Word a1) |+ (Temp 0w,Word 0w),
+              mst3,shift_seq 1 (shift_seq 1 oracle))
+      else
+      let span2 = malloc_span a2 nl in
+        SOME (SOME T, malloc_fill span2 c2 m2, dom3 ∪ span2,
+              st |++ [(OtherHeap, Word a2); (CurrHeap, Word a1);
+                      (NextFree, Word (used + a1));
+                      (GlobReal, Word (gr - curr + a1));
+                      (EndOfHeap, Word (newlen + a1));
+                      (TriggerGC, Word (newlen + a1));
+                      (Temp 0w, Word 0w)],
+              (a2,nl) INSERT mst3, shift_seq 1 (shift_seq 1 oracle)))
+    | _ => NONE
+End
+
+(* NONE when the heap is malformed, SOME (F,s) when out of memory *)
+Definition grow_def:
+  grow ^s =
+    if ¬s.heap_grow then SOME (T,s) else
+      case grow_heap s.malloc_arena
+             (s.memory,s.mdomain,s.store,s.malloc_state,s.malloc_oracle) of
+      | NONE => NONE
+      | SOME (r,m,dm,st,mst,orc) =>
+          SOME (IS_SOME r,
+                s with <| memory := m; mdomain := dm; store := st;
+                          malloc_state := mst; malloc_oracle := orc;
+                          fp_regs := if r = SOME F then s.fp_regs else FEMPTY |>)
+End
+
 Definition has_space_def:
   has_space wl ^s =
     case (wl, get_store NextFree s, get_store TriggerGC s) of
@@ -727,6 +857,11 @@ Definition alloc_def:
            be empty for pop_env to return NONE *)
         | NONE => (SOME Error, flush_state T s)
         | SOME s =>
+         (* grow the heap if needed, in malloc mode *)
+         (case grow s of
+          | NONE => (SOME Error,flush_state T s)
+          | SOME (F,s) => (SOME NotEnoughSpace,flush_state T s)
+          | SOME (T,s) =>
          (* read how much space should be allocated *)
          (case get_store AllocSize s of
           | NONE => (SOME Error, s)
@@ -737,7 +872,7 @@ Definition alloc_def:
             | SOME T => (* success there is that much space *)
                         (NONE,s)
             | SOME F => (* fail, GC didn't free up enough space *)
-                        (SOME NotEnoughSpace,flush_state T s)))))
+                        (SOME NotEnoughSpace,flush_state T s))))))
 End
 
 Definition assign_def:
@@ -1380,13 +1515,92 @@ Proof
   \\ SRW_TAC [] [] \\ full_simp_tac(srw_ss())[]
 QED
 
+Theorem grow_IMP:
+  grow s = SOME (b,t) ⇒
+  ∃m dm st mst orc fp.
+    t = s with <| memory := m; mdomain := dm; store := st;
+                  malloc_state := mst; malloc_oracle := orc; fp_regs := fp |>
+Proof
+  rw[grow_def,AllCaseEqs()] \\ gvs[]
+  \\ simp[state_component_equality]
+QED
+
+Theorem heap_copy_cases:
+  ∀k a b m m1 x.
+    heap_copy k a b m dom = SOME m1 ⇒
+    m1 x = m x ∨ ∃y. y ∈ dom ∧ m1 x = m y
+Proof
+  Induct \\ rw[heap_copy_def]
+  \\ first_x_assum drule \\ disch_then (qspec_then `x` strip_assume_tac)
+  \\ gvs[APPLY_UPDATE_THM] \\ rw[] \\ metis_tac[]
+QED
+
+(* growing the heap only puts words, or values that were already in the
+   store, into the store *)
+Theorem grow_heap_store:
+  grow_heap arena (m,dom,st,mst,orc) = SOME (r,m1,dom1,st1,mst1,orc1) ⇒
+  ∀n v. FLOOKUP st1 n = SOME v ⇒ (∃w. v = Word w) ∨ FLOOKUP st n = SOME v
+Proof
+  simp[grow_heap_def] \\ rpt (TOP_CASE_TAC \\ gvs[])
+  \\ rpt (pairarg_tac \\ gvs[]) \\ strip_tac \\ gvs[AllCaseEqs()]
+  \\ rw[FLOOKUP_UPDATE,FUPDATE_LIST_THM] \\ gvs[]
+QED
+
+(* growing the heap only puts words, or values that were already in the
+   memory domain, into the memory domain *)
+Theorem grow_heap_memory:
+  grow_heap arena (m,dom,st,mst,orc) = SOME (r,m1,dom1,st1,mst1,orc1) ⇒
+  ∀p. p ∈ dom1 ⇒ (∃w. m1 p = Word w) ∨ ∃y. y ∈ dom ∧ m1 p = m y
+Proof
+  simp[grow_heap_def] \\ rpt (TOP_CASE_TAC \\ gvs[])
+  \\ rpt (pairarg_tac \\ gvs[]) \\ strip_tac \\ gvs[AllCaseEqs()]
+  \\ rpt strip_tac
+  \\ rpt (qpat_x_assum `heap_copy _ _ _ _ _ = _`
+            (strip_assume_tac o Q.SPEC `p` o MATCH_MP heap_copy_cases))
+  \\ gvs[malloc_fill_def] \\ rw[] \\ metis_tac[]
+QED
+
+Theorem some_SOME_IMP[local]:
+  $some P = SOME y ⇒ P y
+Proof
+  rw[some_def] \\ SELECT_ELIM_TAC \\ metis_tac[]
+QED
+
+(* growing the heap is a sequence of successful frees and mallocs *)
+Theorem grow_heap_malloc_free_steps:
+  grow_heap arena (m,dom,st,mst,orc) = SOME (r,m1,dom1,st1,mst1,orc1) ⇒
+  RTC (malloc_free_step arena) (dom,mst) (dom1,mst1)
+Proof
+  simp[grow_heap_def] \\ rpt (TOP_CASE_TAC \\ gvs[])
+  \\ rpt (pairarg_tac \\ gvs[]) \\ strip_tac
+  \\ gvs[AllCaseEqs()]
+  \\ qpat_x_assum `(some n. (_,n) ∈ mst) = SOME _`
+       (assume_tac o MATCH_MP some_malloc_state)
+  >- (irule RTC_SINGLE \\ irule malloc_free_step_free \\ simp[])
+  \\ qpat_x_assum `$some _ = SOME _` (assume_tac o BETA_RULE o MATCH_MP some_SOME_IMP)
+  (* chain backwards from the final state, which fixes each step *)
+  >- (
+    irule (cj 2 RTC_RULES_RIGHT1)
+    \\ irule_at (Pos hd) malloc_free_step_free \\ simp[]
+    \\ irule (cj 2 RTC_RULES_RIGHT1)
+    \\ irule_at (Pos hd) malloc_free_step_malloc \\ simp[]
+    \\ irule RTC_SINGLE \\ irule malloc_free_step_free \\ simp[])
+  \\ irule (cj 2 RTC_RULES_RIGHT1)
+  \\ irule_at (Pos hd) malloc_free_step_malloc \\ simp[]
+  \\ irule (cj 2 RTC_RULES_RIGHT1)
+  \\ irule_at (Pos hd) malloc_free_step_free \\ simp[]
+  \\ irule (cj 2 RTC_RULES_RIGHT1)
+  \\ irule_at (Pos hd) malloc_free_step_malloc \\ simp[]
+  \\ irule RTC_SINGLE \\ irule malloc_free_step_free \\ simp[]
+QED
+
 Theorem alloc_clock:
    !xs s1 vs s2. (alloc x names s1 = (vs,s2)) ==>
                   s2.clock <= s1.clock /\ s2.termdep = s1.termdep
 Proof
   SIMP_TAC std_ss [alloc_def] \\ rpt gen_tac
   \\ rpt (BasicProvers.TOP_CASE_TAC \\ full_simp_tac(srw_ss())[])
-  \\ imp_res_tac gc_clock
+  \\ imp_res_tac gc_clock \\ imp_res_tac grow_IMP
   \\ rpt (disch_then strip_assume_tac)
   \\ rpt var_eq_tac \\ full_simp_tac(srw_ss())[]
   \\ full_simp_tac(srw_ss())[push_env_def,set_store_def,call_env_def

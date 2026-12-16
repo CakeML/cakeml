@@ -1316,6 +1316,15 @@ val _ = cv_auto_trans backendTheory.to_flat_def;
 
 (* flat_to_clos *)
 
+val _ = cv_auto_trans_rec flat_to_closTheory.dest_pow2_def
+  (WF_REL_TAC ‘measure cv_size’
+   \\ rpt strip_tac
+   \\ Cases_on ‘cv_n = cv$Num 0’
+   \\ gvs [cvTheory.c2b_def]
+   \\ Cases_on ‘cv_n’
+   \\ gvs [cvTheory.cv_div_def]
+   \\ intLib.ARITH_TAC);
+
 val _ = cv_auto_trans flat_to_closTheory.compile_op_def
 
 Definition flat_to_clos_compile_alt_def:

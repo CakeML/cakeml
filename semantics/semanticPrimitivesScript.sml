@@ -4,7 +4,7 @@
 *)
 Theory semanticPrimitives
 Ancestors
-  misc ast machine_ieee namespace ffi fpSem mlstring
+  misc ast machine_ieee namespace ffi fpSem mlstring int_bitwise
 
 val _ = numLib.temp_prefer_num();
 
@@ -1102,6 +1102,10 @@ Definition do_arith_def:
                                            INR (Litv $ IntLit $ v1 quot v2))
      | (Mod TowardsZero, [v1;v2]) => SOME (if v2 = 0 then INL div_exn_v else
                                            INR (Litv $ IntLit $ v1 rem v2))
+     | (And,  [v1;v2]) => SOME (INR $ Litv $ IntLit $ int_and v1 v2)
+     | (Or,   [v1;v2]) => SOME (INR $ Litv $ IntLit $ int_or  v1 v2)
+     | (Xor,  [v1;v2]) => SOME (INR $ Litv $ IntLit $ int_xor v1 v2)
+     | (Shift Lsl, [v1;v2]) => SOME (INR $ Litv $ IntLit $ int_shift v1 v2)
      | _ => NONE) ∧
   (do_arith a (WordT W8) vals =
      case (a, MAP the_Litv_Word8 vals) of

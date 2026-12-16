@@ -4,7 +4,7 @@
 Theory stackSem
 Ancestors
   wordSem
-  stackLang
+  stackLang mallocSem
   wordSem[qualified] (* for word_loc and word_cmp *)
 Libs
   preamble
@@ -98,6 +98,7 @@ Datatype:
      ; code_buffer : ('a,8) buffer
      ; data_buffer : ('a,'a) buffer
      ; gc_fun  : 'a gc_fun_type
+     ; heap_grow : bool (* as in wordSem *)
      ; use_stack : bool
      ; use_store : bool
      ; use_alloc : bool
@@ -105,6 +106,10 @@ Datatype:
      ; code    : (stackLang$prog # metadata) num_map
      ; ffi     : 'ffi ffi_state
      ; ffi_save_regs : num set
+     ; malloc_oracle : num -> 'a word # ('a word -> 'a word)
+                       (* address to allocate at, contents of new words *)
+     ; malloc_state : ('a word # num) set (* allocated address, size *)
+     ; malloc_arena : 'a word set (* Malloc only allocates in here *)
      ; be      : bool (* is big-endian *) |>
 End
 
@@ -188,6 +193,11 @@ End
 Definition empty_env_def:
   empty_env (s:('a,'c,'ffi) stackSem$state) = s with <| regs := FEMPTY ; stack := [] |>
 End
+
+(* keep only the registers in the cutset live *)
+Overload cut_regs[local] =
+  “λ(live:num_set) (s:('a,'c,'ffi) stackSem$state).
+     s with regs := DRESTRICT s.regs (domain live)”
 
 Definition sh_mem_store_def:
   sh_mem_store r (a:'a word) (s:('a,'c,'ffi) stackSem$state):'a result option # ('a,'c,'ffi) stackSem$state =
@@ -378,12 +388,31 @@ Definition has_space_def:
     | _ => NONE
 End
 
+(* resize the heap if needed, in malloc mode; see wordSem. NONE when the
+   heap is malformed, SOME (F,s) when out of memory *)
+Definition grow_def:
+  grow (s:('a,'c,'ffi) stackSem$state) =
+    if ¬s.heap_grow then SOME (T,s) else
+      case grow_heap s.malloc_arena
+             (s.memory,s.mdomain,s.store,s.malloc_state,s.malloc_oracle) of
+      | NONE => NONE
+      | SOME (r,m,dm,st,mst,orc) =>
+          SOME (IS_SOME r,
+                s with <| memory := m; mdomain := dm; store := st;
+                          malloc_state := mst; malloc_oracle := orc;
+                          fp_regs := if r = SOME F then s.fp_regs else FEMPTY |>)
+End
+
 Definition alloc_def:
   alloc (w:'a word) (s:('a,'c,'ffi) stackSem$state) =
     (* perform garbage collection *)
       case gc (set_store AllocSize (Word w) s) of
       | NONE => (SOME Error,s)
       | SOME s =>
+      case grow s of
+      | NONE => (SOME Error,s)
+      | SOME (F,s) => (SOME (Halt (Word (1w:'a word))),empty_env s)
+      | SOME (T,s) =>
          (* read how much space should be allocated *)
          (case FLOOKUP s.store AllocSize of
           | NONE => (SOME Error, s)
@@ -685,7 +714,7 @@ Definition get_labels_def:
   (get_labels (Seq p1 p2) = get_labels p1 UNION get_labels p2) /\
   (get_labels (If _ _ _ p1 p2) = get_labels p1 UNION get_labels p2) /\
   (get_labels (Loop p) = get_labels p) /\
-  (get_labels (Call ret _ handler) =
+  (get_labels (Call ret _ handler _) =
      (case ret of
       | NONE => {}
       | SOME (r,_,l1,l2) => (l1,l2) INSERT get_labels r UNION
@@ -760,7 +789,8 @@ End
 Definition check_store_consts_opt_def:
   check_store_consts_opt t1 t2 NONE _ = T ∧
   check_store_consts_opt t1 t2 (SOME n) c =
-    (OPTION_MAP FST (lookup n c) = SOME (Seq (StoreConsts t1 t2 NONE) (Return 0)))
+    (OPTION_MAP FST (lookup n c) =
+       SOME (Seq (StoreConsts t1 t2 NONE) (Return 0 (store_consts_live t2))))
 End
 
 Definition dest_Seq_def:
@@ -802,7 +832,11 @@ Definition evaluate_def:
      if ~s.use_store then (SOME Error,s) else
      if ~s.use_alloc ∧ IS_SOME stub_opt then (SOME Error,s) else
      if ~check_store_consts_opt t1 t2 stub_opt s.code then (SOME Error,s) else
-       store_const_sem t1 t2 s) /\
+       case store_const_sem t1 t2 s of
+       | (NONE,s1) =>
+           (NONE, if IS_SOME stub_opt then cut_regs (store_consts_live t2) s1
+                  else s1)
+       | res => res) /\
   (evaluate (Inst i,s) =
      case inst i s of
      | SOME s1 => (NONE, s1)
@@ -828,13 +862,13 @@ Definition evaluate_def:
   (evaluate (Seq c1 c2,s) =
      let (res,s1) = fix_clock s (evaluate (c1,s)) in
        if res = NONE then evaluate (c2,s1) else (res,s1)) /\
-  (evaluate (Return n,s) =
+  (evaluate (Return n live,s) =
      case get_var n s of
-     | SOME (Loc l1 l2) => (SOME (Result (Loc l1 l2)),s)
+     | SOME (Loc l1 l2) => (SOME (Result (Loc l1 l2)),cut_regs live s)
      | _ => (SOME Error,s)) /\
-  (evaluate (Raise n,s) =
+  (evaluate (Raise n live,s) =
      case get_var n s of
-     | SOME (Loc l1 l2) => (SOME (Exception (Loc l1 l2)),s)
+     | SOME (Loc l1 l2) => (SOME (Exception (Loc l1 l2)),cut_regs live s)
      | _ => (SOME Error,s)) /\
   (evaluate (Break n,s) = (SOME (Break n),s)) /\
   (evaluate (Continue n,s) = (SOME (Continue n),s)) /\
@@ -852,7 +886,7 @@ Definition evaluate_def:
          (if s1.clock = 0 then (SOME TimeOut, empty_env s1) else
             evaluate (STOP (Loop c1), dec_clock s1))
        else (exit_loop res,s1))) /\
-  (evaluate (JumpLower r1 r2 dest,s) =
+  (evaluate (JumpLower r1 r2 dest live,s) =
     case (get_var r1 s, get_var r2 s) of
     | SOME (Word x),SOME (Word y) =>
       if word_cmp Lower x y then
@@ -860,22 +894,22 @@ Definition evaluate_def:
         | NONE => (SOME Error,s)
         | SOME prog =>
            if s.clock = 0 then (SOME TimeOut,empty_env s) else
-             (case evaluate (prog,dec_clock s) of
+             (case evaluate (prog,dec_clock (cut_regs live s)) of
               | (res,s) => if bad_fun_return res then (SOME Error,s) else (res,s)))
       else (NONE,s)
     | _ => (SOME Error,s)) /\
-  (evaluate (RawCall dest,s) =
+  (evaluate (RawCall dest live,s) =
     case sptree$lookup dest s.code of
     | NONE => (SOME Error,s)
     | SOME (prog,md) =>
        (case dest_Seq prog of
         | SOME (_,body) =>
            if s.clock = 0 then (SOME TimeOut,empty_env s) else
-             (case evaluate (body,dec_clock s) of
+             (case evaluate (body,dec_clock (cut_regs live s)) of
               | (res,s) => if bad_fun_return res then (SOME Error,s) else (res,s))
         | _ => (SOME Error,s))
     | _ => (SOME Error,s)) /\
-  (evaluate (Call ret dest handler,s) =
+  (evaluate (Call ret dest handler live,s) =
      case ret of
      (* tail call *)
      | NONE =>
@@ -884,7 +918,8 @@ Definition evaluate_def:
         | SOME prog =>
            if handler <> NONE then (SOME Error,s) else
            if s.clock = 0 then (SOME TimeOut,empty_env s) else
-             (case fix_clock (dec_clock s) (evaluate (prog,dec_clock s)) of
+             (case fix_clock (dec_clock (cut_regs live s))
+                     (evaluate (prog,dec_clock (cut_regs live s))) of
               | (res,s) => if bad_fun_return res then (SOME Error,s) else (res,s)))
      (* returning call, returns into var n *)
      | SOME (ret_handler,link_reg,l1,l2) =>
@@ -892,8 +927,8 @@ Definition evaluate_def:
         | NONE => (SOME Error,s)
         | SOME prog =>
            if s.clock = 0 then (SOME TimeOut,empty_env s) else
-             (case fix_clock (dec_clock (set_var link_reg (Loc l1 l2) s))
-             (evaluate (prog, dec_clock (set_var link_reg (Loc l1 l2) s))) of
+             (case fix_clock (dec_clock (set_var link_reg (Loc l1 l2) (cut_regs live s)))
+             (evaluate (prog, dec_clock (set_var link_reg (Loc l1 l2) (cut_regs live s)))) of
               | (SOME (Result x),s2) =>
                   if x <> Loc l1 l2 then (SOME Error,s2)
                   else evaluate(ret_handler,s2)
@@ -973,6 +1008,35 @@ Definition evaluate_def:
                                      ffi := new_ffi |>))
           | _ => (SOME Error,s))
      | res => (SOME Error,s))) /\
+  (evaluate (Malloc ptr ret,s) =
+   (case get_var ptr s of
+    | SOME (Word sz) =>
+        let (a,c) = s.malloc_oracle 0 in
+        let span = malloc_span a (w2n sz) in
+        let s1 = s with <| malloc_oracle := shift_seq 1 s.malloc_oracle ;
+                           fp_regs := FEMPTY |> in
+          if malloc_ok s.malloc_arena s.mdomain a (w2n sz) then
+            (NONE, s1 with <|
+                     mdomain := s.mdomain ∪ span ;
+                     memory := (λx. if x ∈ span then Word (c x) else s.memory x) ;
+                     malloc_state := (a,w2n sz) INSERT s.malloc_state ;
+                     regs := DRESTRICT s.regs s.ffi_save_regs |+ (ptr,Word a) |>)
+          else
+            (NONE, s1 with
+                     regs := DRESTRICT s.regs s.ffi_save_regs |+ (ptr,Word 0w))
+    | _ => (SOME Error,s))) /\
+  (evaluate (Free ptr ret,s) =
+   (case get_var ptr s of
+    | SOME (Word a) =>
+        (case some n. (a,n) ∈ s.malloc_state of
+         | SOME n =>
+             (NONE, s with <|
+                      mdomain := s.mdomain DIFF malloc_span a n ;
+                      malloc_state := s.malloc_state DELETE (a,n) ;
+                      regs := DRESTRICT s.regs s.ffi_save_regs ;
+                      fp_regs := FEMPTY |>)
+         | NONE => (SOME Error,s))
+    | _ => (SOME Error,s))) /\
   (evaluate (LocValue r l1 l2,s) =
      if loc_check s.code (l1,l2) then
        (NONE,set_var r (Loc l1 l2) s)
@@ -1053,6 +1117,16 @@ Proof
   \\ SRW_TAC [] [] \\ fs []
 QED
 
+Theorem grow_IMP:
+  grow s = SOME (b,t) ⇒
+  ∃m dm st mst orc fp.
+    t = s with <| memory := m; mdomain := dm; store := st;
+                  malloc_state := mst; malloc_oracle := orc; fp_regs := fp |>
+Proof
+  rw[grow_def,AllCaseEqs()] \\ gvs[]
+  \\ simp[theorem "state_component_equality"]
+QED
+
 Theorem alloc_clock:
    !xs s1 vs s2. (alloc x s1 = (vs,s2)) ==> s2.clock <= s1.clock
 Proof
@@ -1060,10 +1134,8 @@ Proof
   \\ every_case_tac \\ SRW_TAC [] [] \\ fs []
   \\ Q.ABBREV_TAC `s3 = set_store AllocSize (Word x) s1`
   \\ `s3.clock=s1.clock` by (Q.UNABBREV_TAC`s3`>>fs[set_store_def])
-  \\ IMP_RES_TAC gc_clock \\ fs []
-  \\ UNABBREV_ALL_TAC \\ fs []
-  \\ Cases_on `x'` \\ fs [] \\ SRW_TAC [] []
-  \\ EVAL_TAC \\ decide_tac
+  \\ IMP_RES_TAC gc_clock \\ IMP_RES_TAC grow_IMP
+  \\ gvs [empty_env_def]
 QED
 
 Theorem store_const_sem_clock:
@@ -1128,9 +1200,11 @@ Theorem evaluate_ind[allow_rebind] =
 
 (* observational semantics *)
 
+(* The program starts with a call to start that keeps the registers in
+   live. *)
 Definition semantics_def:
-  semantics start s =
-  let prog = Call NONE (INL start) NONE in
+  semantics live start s =
+  let prog = Call NONE (INL start) NONE live in
   if ∃k. let res = FST (evaluate (prog, s with clock := k)) in
            res <> SOME TimeOut /\ res <> SOME (Result (Loc 1 0)) /\
            (!w. res <> SOME (Halt (Word w))) /\ !f. res <> SOME (FinalFFI f)

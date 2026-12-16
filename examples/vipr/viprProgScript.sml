@@ -3,7 +3,7 @@
 *)
 Theory viprProg
 Libs
-  preamble basis cfLib basisFunctionsLib
+  preamble basis cfLib basisFunctionsLib ml_sptreeLib
 Ancestors
   basisProg vipr_checker milp basis_ffi
 
@@ -13,15 +13,9 @@ val _ = translation_extends "basisProg";
     translation of definitions from background theories
  * ----------------------------------------------------------------- *)
 
-val r = translate sptreeTheory.insert_def;
-val r = translate sptreeTheory.lookup_def;
-val r = translate sptreeTheory.lrnext_def;
-val r = translate sptreeTheory.foldi_def;
-val r = translate sptreeTheory.toAList_def;
-val r = translate sptreeTheory.mk_BS_def;
-val r = translate sptreeTheory.mk_BN_def;
+val _ = ml_sptreeLib.translate_sptree_funs
+  ["insert","lookup","toAList","mk_BS","mk_BN","map","toSortedAList"];
 val r = translate sptree_unionWithTheory.unionWith_def;
-val r = translate sptreeTheory.map_def;
 
 (* ----------------------------------------------------------------- *
     translation of definitions from milp
@@ -56,13 +50,6 @@ val r = translate add_def;
 
 val r = translate op_str_def;
 val r = translate print_coeff_var_def;
-val r = translate spt_center_def;
-val r = translate spt_right_def;
-val r = translate spt_left_def;
-val r = translate spts_to_alist_add_pause_def;
-val r = translate spts_to_alist_aux_def;
-val r = translate spts_to_alist_def;
-val r = translate toSortedAList_def;
 val r = translate print_lc_def;
 val r = translate lin_comb_def;
 val r = translate do_lin_def;

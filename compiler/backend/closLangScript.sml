@@ -33,6 +33,10 @@ Datatype:
      | Mult               (* * over the integers *)
      | Div                (* div over the integers *)
      | Mod                (* mod over the integers *)
+     | IntAnd             (* bitwise and over the integers *)
+     | IntOr              (* bitwise or over the integers *)
+     | IntXor             (* bitwise xor over the integers *)
+     | IntShift           (* int_shift over the integers *)
      | Less               (* < over the integers *)
      | LessEq             (* <= over the integers *)
      | Greater            (* > over the integers *)
@@ -40,6 +44,8 @@ Datatype:
      | IntEq              (* = over the integers *)
      | IsSmallnum bool    (* fits in a tagged integer; T permits negatives *)
      | Smallnum smallnum_op
+     | SmallLsl num       (* smallnum shift left by a fixed amount *)
+     | SmallAsr num       (* smallnum arithmetic shift right by a fixed amount *)
 End
 
 Datatype:

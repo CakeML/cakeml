@@ -216,6 +216,18 @@ Definition do_int_app_def:
   do_int_app (Smallnum op) [Number i; Number j] =
     OPTION_MAP (\r. case r of INL n => Number n | INR b => Boolv b)
       (backendProps$bounded_smallnum_app NONE op i j) /\
+  do_int_app IntAnd [Number n1;Number n2] = SOME (Number (int_and n1 n2)) /\
+  do_int_app IntOr [Number n1;Number n2] = SOME (Number (int_or n1 n2)) /\
+  do_int_app IntXor [Number n1;Number n2] = SOME (Number (int_xor n1 n2)) /\
+  do_int_app IntShift [Number n1;Number n2] = SOME (Number (int_shift n1 n2)) /\
+  do_int_app (SmallLsl k) [Number n] =
+    (if semanticPrimitives$index_in_bounds NONE n /\
+        semanticPrimitives$index_in_bounds NONE (n * 2 ** k)
+     then SOME (Number (n * 2 ** k)) else NONE) /\
+  do_int_app (SmallAsr k) [Number n] =
+    (if semanticPrimitives$index_in_bounds NONE n /\
+        semanticPrimitives$index_in_bounds NONE (n / 2 ** k)
+     then SOME (Number (n / 2 ** k)) else NONE) /\
   do_int_app (op:closLang$int_op) (vs:bvlSem$v list) = NONE
 End
 

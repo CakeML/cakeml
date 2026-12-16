@@ -1073,6 +1073,7 @@ Proof[exclude_simps = INT_OF_NUM NUM_EQ0]
     \\ strip_tac
     \\ clean_tac \\ fs[code_oracle_rel_def,FLOOKUP_UPDATE,option_le_max_right]
     \\ conj_tac >- rw[]
+    \\ conj_tac >- gvs []
     \\ match_mp_tac (GEN_ALL memory_rel_less_space)
     \\ qexists_tac`s.space - 2`
     \\ simp[]
@@ -1094,6 +1095,7 @@ Proof[exclude_simps = INT_OF_NUM NUM_EQ0]
   \\ strip_tac
   \\ clean_tac \\ fs[code_oracle_rel_def,FLOOKUP_UPDATE,option_le_max_right]
   \\ conj_tac >- rw[]
+  \\ conj_tac >- gvs []
   \\ match_mp_tac (GEN_ALL memory_rel_less_space)
   \\ qexists_tac`s.space - 2`
   \\ simp[]

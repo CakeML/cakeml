@@ -91,6 +91,17 @@ QED
 
 val _ = update_precondition flat_to_clos_copyword_checked_total;
 
+val _ = translate flat_to_closTheory.compile_smallnum_const_arith_def;
+
+Theorem flat_to_clos_compile_smallnum_const_arith_total[local]:
+  ∀t a xs. flat_to_clos_compile_smallnum_const_arith_side t a xs ⇔ T
+Proof
+  rw [DB.fetch "-" "flat_to_clos_compile_smallnum_const_arith_side_def"]
+  \\ intLib.ARITH_TAC
+QED
+
+val _ = update_precondition flat_to_clos_compile_smallnum_const_arith_total;
+
 val r = translate flat_to_closTheory.compile_def;
 
 val r = translate flat_to_closTheory.compile_decs_def;

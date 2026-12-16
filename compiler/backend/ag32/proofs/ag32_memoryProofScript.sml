@@ -307,7 +307,7 @@ Proof
   \\ pop_assum SUBST1_TAC
   \\ simp[GSYM word_add_n2w]
   \\ qmatch_goalsub_abbrev_tac`byte_aligned (a + _)`
-  \\ Q.ISPECL_THEN[`a`,`4 * (num_ffis + 2)`]mp_tac(Q.GENL[`a`,`i`]backendProofTheory.byte_aligned_mult)
+  \\ Q.ISPECL_THEN[`a`,`4 * (num_ffis + 4)`]mp_tac(Q.GENL[`a`,`i`]backendProofTheory.byte_aligned_mult)
   \\ impl_tac >- EVAL_TAC
   \\ simp[GSYM word_add_n2w, GSYM word_mul_n2w]
   \\ rw[Abbr`a`]
@@ -659,7 +659,7 @@ Proof
 QED
 
 Theorem init_memory_halt:
-   (pc = n2w (ffi_jumps_offset + (LENGTH f + 1) * ffi_offset)) ∧
+   (pc = n2w (ffi_jumps_offset + (LENGTH f + 3) * ffi_offset)) ∧
    LENGTH f ≤ LENGTH FFI_codes ∧
    SUM (MAP strlen cl) + LENGTH cl ≤ cline_size ∧ LENGTH inp ≤ stdin_size
   ⇒
@@ -681,7 +681,8 @@ Proof
   \\ simp[]
   \\ `4 * LENGTH ll = w2n pc`
   by (
-    simp[Abbr`ll`,LENGTH_ag32_ffi_code,install_jump_ag32_code_def]>>
+    simp[Abbr`ll`,LENGTH_ag32_ffi_code,install_jump_ag32_code_def,
+         free_jump_ag32_code_def,malloc_jump_ag32_code_def]>>
     qmatch_goalsub_abbrev_tac`_ + (cll + (stl + (scl+ (_ + (_ + (scpad + _)) ))))`>>
     fs[LENGTH_words_of_bytes, bitstringTheory.length_pad_right,
             bytes_in_word_def, LENGTH_FLAT, MAP_MAP_o, o_DEF, ADD1, SUM_MAP_PLUS,
@@ -723,7 +724,7 @@ Proof
 QED
 
 Theorem init_memory_install:
-   (pc = n2w (ffi_jumps_offset + (LENGTH f + 0) * ffi_offset)) ∧
+   (pc = n2w (ffi_jumps_offset + (LENGTH f + 2) * ffi_offset)) ∧
    LENGTH f ≤ LENGTH FFI_codes ∧
    SUM (MAP strlen cl) + LENGTH cl ≤ cline_size ∧ LENGTH inp ≤ stdin_size ∧
    k < LENGTH install_jump_ag32_code
@@ -746,7 +747,8 @@ Proof
   \\ simp[]
   \\ `4 * LENGTH ll = w2n pc`
   by (
-    simp[Abbr`ll`,LENGTH_ag32_ffi_code,install_jump_ag32_code_def]>>
+    simp[Abbr`ll`,LENGTH_ag32_ffi_code,install_jump_ag32_code_def,
+         free_jump_ag32_code_def,malloc_jump_ag32_code_def]>>
     qmatch_goalsub_abbrev_tac`_ + (cll + (stl + (scl+ (_ + (_ + (scpad + _)) ))))`>>
     fs[LENGTH_words_of_bytes, bitstringTheory.length_pad_right,
             bytes_in_word_def, LENGTH_FLAT, MAP_MAP_o, o_DEF, ADD1, SUM_MAP_PLUS,
@@ -789,6 +791,154 @@ Proof
     \\ reverse conj_asm1_tac
     >- decide_tac
     \\ `k < 4` by fs[install_jump_ag32_code_def]
+    \\ simp[LEFT_ADD_DISTRIB, Abbr`pc`]
+    \\ EVAL_TAC
+    \\ simp[] )
+  \\ simp[Abbr`ls`]
+QED
+
+Theorem init_memory_malloc:
+   (pc = n2w (ffi_jumps_offset + (LENGTH f + 1) * ffi_offset)) ∧
+   LENGTH f ≤ LENGTH FFI_codes ∧
+   SUM (MAP strlen cl) + LENGTH cl ≤ cline_size ∧ LENGTH inp ≤ stdin_size ∧
+   k < LENGTH malloc_jump_ag32_code
+  ⇒
+   (get_mem_word (init_memory c d f (cl,inp)) (pc + n2w (4 * k)) =
+    EL k malloc_jump_ag32_code)
+Proof
+  simp[FFI_codes_def]
+  \\ strip_tac
+  \\ qpat_x_assum`pc = _`(assume_tac o ONCE_REWRITE_RULE[GSYM markerTheory.Abbrev_def])
+  \\ qspecl_then[`c`,`d`,`f`,`cl`,`inp`]mp_tac init_memory_words_def
+  \\ simp[]
+  \\ rewrite_tac[GSYM APPEND_ASSOC, ag32_ffi_jumps_def]
+  \\ qmatch_goalsub_abbrev_tac`ls ++ (install_jump_ag32_code ++ _)`
+  \\ qmatch_goalsub_abbrev_tac`ls ++ lr`
+  \\ rewrite_tac[APPEND_ASSOC]
+  \\ qmatch_goalsub_abbrev_tac`ll ++ ls ++ lr`
+  \\ strip_tac
+  \\ qspecl_then[`init_memory c d f (cl,inp)`,`k`]mp_tac(Q.GENL[`m`,`k`,`off`]get_mem_word_get_byte)
+  \\ simp[]
+  \\ `4 * LENGTH ll = w2n pc`
+  by (
+    simp[Abbr`ll`,LENGTH_ag32_ffi_code,install_jump_ag32_code_def,
+         free_jump_ag32_code_def,malloc_jump_ag32_code_def]>>
+    qmatch_goalsub_abbrev_tac`_ + (cll + (stl + (scl+ (_ + (_ + (scpad + _)) ))))`>>
+    fs[LENGTH_words_of_bytes, bitstringTheory.length_pad_right,
+            bytes_in_word_def, LENGTH_FLAT, MAP_MAP_o, o_DEF, ADD1, SUM_MAP_PLUS,
+            Q.ISPEC`λx. 1n`SUM_MAP_K |> SIMP_RULE(srw_ss())[]]>>
+    `cll = cline_size DIV 4` by
+       (simp[Abbr`cll`]>>
+       qmatch_goalsub_abbrev_tac`clll DIV 4`>>
+       `clll = cline_size` by
+         (unabbrev_all_tac>>fs[])>>
+       simp[cline_size_def])>>
+    `stl = stdin_size DIV 4` by
+       (simp[Abbr`stl`]>>
+       qmatch_goalsub_abbrev_tac`stll DIV 4`>>
+       `stll = stdin_size` by
+         (unabbrev_all_tac>>fs[])>>
+       simp[stdin_size_def])>>
+    `scl + scpad = startup_code_size DIV 4` by
+      (unabbrev_all_tac>>fs[LENGTH_startup_code_MOD_4]>>
+      qmatch_goalsub_abbrev_tac`A DIV 4 + _`>>
+      DEP_REWRITE_TAC[GSYM (Q.SPEC `4n` ADD_DIV_RWT|>SIMP_RULE (srw_ss())[])]>>
+      unabbrev_all_tac>>simp[LENGTH_startup_code_MOD_4]>>
+      AP_THM_TAC>>AP_TERM_TAC>>
+      match_mp_tac (DECIDE``a ≤ b ⇒ (a+(b-a) = b:num)``)>>
+      simp[LENGTH_startup_code])>>
+    pop_assum mp_tac>>simp[]>>
+    simp[MAP_REVERSE,SUM_REVERSE,Abbr`pc`]>>
+    simp[mk_jump_ag32_code_def,Q.ISPEC`λx. 4n`SUM_MAP_K |> SIMP_RULE(srw_ss())[]]>>
+    EVAL_TAC>>rfs[])
+  \\ `pc + n2w (4 * k) = n2w (4 * (k + LENGTH ll))`
+  by (
+    rewrite_tac[LEFT_ADD_DISTRIB, GSYM word_add_n2w]
+    \\ qpat_x_assum`4 * LENGTH ll = w2n pc` (rewrite_tac o single)
+    \\ rewrite_tac[n2w_w2n]
+    \\ CONV_TAC wordsLib.WORD_ARITH_CONV )
+  \\ pop_assum (rewrite_tac o single)
+  \\ impl_tac
+  >- (
+    simp[init_memory_def, Abbr`ls`]
+    \\ EVAL_TAC
+    \\ reverse conj_asm1_tac
+    >- decide_tac
+    \\ `k < 4` by fs[malloc_jump_ag32_code_def]
+    \\ simp[LEFT_ADD_DISTRIB, Abbr`pc`]
+    \\ EVAL_TAC
+    \\ simp[] )
+  \\ simp[Abbr`ls`]
+QED
+
+Theorem init_memory_free:
+   (pc = n2w (ffi_jumps_offset + (LENGTH f + 0) * ffi_offset)) ∧
+   LENGTH f ≤ LENGTH FFI_codes ∧
+   SUM (MAP strlen cl) + LENGTH cl ≤ cline_size ∧ LENGTH inp ≤ stdin_size ∧
+   k < LENGTH free_jump_ag32_code
+  ⇒
+   (get_mem_word (init_memory c d f (cl,inp)) (pc + n2w (4 * k)) =
+    EL k free_jump_ag32_code)
+Proof
+  simp[FFI_codes_def]
+  \\ strip_tac
+  \\ qpat_x_assum`pc = _`(assume_tac o ONCE_REWRITE_RULE[GSYM markerTheory.Abbrev_def])
+  \\ qspecl_then[`c`,`d`,`f`,`cl`,`inp`]mp_tac init_memory_words_def
+  \\ simp[]
+  \\ rewrite_tac[GSYM APPEND_ASSOC, ag32_ffi_jumps_def]
+  \\ qmatch_goalsub_abbrev_tac`ls ++ (malloc_jump_ag32_code ++ _)`
+  \\ qmatch_goalsub_abbrev_tac`ls ++ lr`
+  \\ rewrite_tac[APPEND_ASSOC]
+  \\ qmatch_goalsub_abbrev_tac`ll ++ ls ++ lr`
+  \\ strip_tac
+  \\ qspecl_then[`init_memory c d f (cl,inp)`,`k`]mp_tac(Q.GENL[`m`,`k`,`off`]get_mem_word_get_byte)
+  \\ simp[]
+  \\ `4 * LENGTH ll = w2n pc`
+  by (
+    simp[Abbr`ll`,LENGTH_ag32_ffi_code,install_jump_ag32_code_def,
+         free_jump_ag32_code_def,malloc_jump_ag32_code_def]>>
+    qmatch_goalsub_abbrev_tac`_ + (cll + (stl + (scl+ (_ + (_ + (scpad + _)) ))))`>>
+    fs[LENGTH_words_of_bytes, bitstringTheory.length_pad_right,
+            bytes_in_word_def, LENGTH_FLAT, MAP_MAP_o, o_DEF, ADD1, SUM_MAP_PLUS,
+            Q.ISPEC`λx. 1n`SUM_MAP_K |> SIMP_RULE(srw_ss())[]]>>
+    `cll = cline_size DIV 4` by
+       (simp[Abbr`cll`]>>
+       qmatch_goalsub_abbrev_tac`clll DIV 4`>>
+       `clll = cline_size` by
+         (unabbrev_all_tac>>fs[])>>
+       simp[cline_size_def])>>
+    `stl = stdin_size DIV 4` by
+       (simp[Abbr`stl`]>>
+       qmatch_goalsub_abbrev_tac`stll DIV 4`>>
+       `stll = stdin_size` by
+         (unabbrev_all_tac>>fs[])>>
+       simp[stdin_size_def])>>
+    `scl + scpad = startup_code_size DIV 4` by
+      (unabbrev_all_tac>>fs[LENGTH_startup_code_MOD_4]>>
+      qmatch_goalsub_abbrev_tac`A DIV 4 + _`>>
+      DEP_REWRITE_TAC[GSYM (Q.SPEC `4n` ADD_DIV_RWT|>SIMP_RULE (srw_ss())[])]>>
+      unabbrev_all_tac>>simp[LENGTH_startup_code_MOD_4]>>
+      AP_THM_TAC>>AP_TERM_TAC>>
+      match_mp_tac (DECIDE``a ≤ b ⇒ (a+(b-a) = b:num)``)>>
+      simp[LENGTH_startup_code])>>
+    pop_assum mp_tac>>simp[]>>
+    simp[MAP_REVERSE,SUM_REVERSE,Abbr`pc`]>>
+    simp[mk_jump_ag32_code_def,Q.ISPEC`λx. 4n`SUM_MAP_K |> SIMP_RULE(srw_ss())[]]>>
+    EVAL_TAC>>rfs[])
+  \\ `pc + n2w (4 * k) = n2w (4 * (k + LENGTH ll))`
+  by (
+    rewrite_tac[LEFT_ADD_DISTRIB, GSYM word_add_n2w]
+    \\ qpat_x_assum`4 * LENGTH ll = w2n pc` (rewrite_tac o single)
+    \\ rewrite_tac[n2w_w2n]
+    \\ CONV_TAC wordsLib.WORD_ARITH_CONV )
+  \\ pop_assum (rewrite_tac o single)
+  \\ impl_tac
+  >- (
+    simp[init_memory_def, Abbr`ls`]
+    \\ EVAL_TAC
+    \\ reverse conj_asm1_tac
+    >- decide_tac
+    \\ `k < 4` by fs[free_jump_ag32_code_def]
     \\ simp[LEFT_ADD_DISTRIB, Abbr`pc`]
     \\ EVAL_TAC
     \\ simp[] )
