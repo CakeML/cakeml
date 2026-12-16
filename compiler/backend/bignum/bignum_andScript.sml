@@ -21,6 +21,9 @@ Libs
 (* TODO I feel like we want to run some sort of simp before our tactics *)
 (* TODO Check for consistent naming *)
 (* TODO Make our rules consistent: first side-conditions, then r = ..., s = .. *)
+(* TODO Have LLM detect proof-style inconsistencies/duplication *)
+(* TODO I feel like SEP_F_TAC should be more powerful so I can instantiate
+     frames in whatever, and then use impl_tac more to dispatch side conditions *)
 
 (* TODO Fix the variable naming scheme in theorems *)
 
@@ -433,6 +436,7 @@ Proof
   simp [shape_of_def]
 QED
 
+(* TODO maybe we should put this into the simp set that is automatically applied? *)
 Theorem set_var_record:
   (set_var v value s).clock = s.clock ∧
   (set_var v value s).memaddrs = s.memaddrs ∧
@@ -455,7 +459,16 @@ QED
 Theorem dec_clock_record:
   (dec_clock s).locals = s.locals ∧
   (dec_clock s).memaddrs = s.memaddrs ∧
-  (dec_clock s).memory = s.memory
+  (dec_clock s).memory = s.memory ∧
+  (dec_clock s).globals = s.globals ∧
+  (dec_clock s).code = s.code ∧
+  (dec_clock s).eshapes = s.eshapes ∧
+  (dec_clock s).sh_memaddrs = s.sh_memaddrs ∧
+  (dec_clock s).be = s.be ∧
+  (dec_clock s).ffi = s.ffi ∧
+  (dec_clock s).base_addr = s.base_addr ∧
+  (dec_clock s).top_addr = s.top_addr ∧
+  (dec_clock s).structs = s.structs
 Proof
   simp [dec_clock_def]
 QED
@@ -886,6 +899,39 @@ Proof
   >> rpt (pairarg_tac >> gvs [])
 QED
 
+(* TODO Generalize to arbitrary number of arguments *)
+Theorem evaluate_DecCall_NONE_5:
+  eval s arg₀ = SOME argv₀ ∧
+  eval s arg₁ = SOME argv₁ ∧
+  eval s arg₂ = SOME argv₂ ∧
+  eval s arg₃ = SOME argv₃ ∧
+  eval s arg₄ = SOME argv₄ ∧
+  lookup_code s.code fname [argv₀; argv₁; argv₂; argv₃; argv₄] =
+    SOME (prog, newlocals, return_sh) ∧
+  s.clock ≠ 0 ∧
+  evaluate (prog, (dec_clock s) with locals:= newlocals) = (res₁, s₁) ∧
+  (case res₁ of
+   | SOME (Return retv) =>
+       if shape_of retv = shape ∧ shape_of retv = return_sh then
+         evaluate (prog1, set_var rt retv (s₁ with locals := s.locals)) = (res₂, s₂) ∧
+         res = res₂ ∧
+         s' = s₂ with locals := res_var s₂.locals (rt, FLOOKUP s.locals rt)
+       else res = SOME Error ∧ s' = s₁
+   | SOME (Exception _ _) =>
+       res = res₁ ∧ s' = empty_locals s₁
+   | NONE => res = SOME Error ∧ s' = s₁
+   | SOME Break => res = SOME Error ∧ s' = s₁
+   | SOME Continue => res = SOME Error ∧ s' = s₁
+   | _ => res = res₁ ∧ s' = empty_locals s₁)
+  ⇒
+  evaluate (DecCall rt shape fname [arg₀; arg₁; arg₂; arg₃; arg₄] prog1, s) = (res, s')
+Proof
+  rw [evaluate_def]
+  >> CASE_TAC >> gvs []
+  >> CASE_TAC >> gvs []
+  >> IF_CASES_TAC >> gvs []
+  >> rpt (pairarg_tac >> gvs [])
+QED
 
 (* TODO Generalize to arbitrary number of arguments *)
 (* TODO Generalize to deal with exception handler (SOME) *)
@@ -919,6 +965,37 @@ Proof
 QED
 
 Theorem evaluate_StandAloneCall_NONE_5:
+  eval s arg₀ = SOME argv₀ ∧
+  eval s arg₁ = SOME argv₁ ∧
+  eval s arg₂ = SOME argv₂ ∧
+  eval s arg₃ = SOME argv₃ ∧
+  eval s arg₄ = SOME argv₄ ∧
+  lookup_code s.code fname [argv₀; argv₁; argv₂; argv₃; argv₄] =
+    SOME (prog, newlocals, return_sh) ∧
+  s.clock ≠ 0 ∧
+  evaluate (prog, (dec_clock s) with locals:= newlocals) = (res₁, s₁) ∧
+  (case res₁ of
+   | SOME (Return retv) =>
+       if shape_of retv ≠ return_sh
+       then res = SOME Error ∧ s' = s₁
+       else res = NONE ∧ s' = (s₁ with locals := s.locals)
+   | SOME (Exception _ _) =>
+       res = res₁ ∧ s' = empty_locals s₁
+   | NONE => res = SOME Error ∧ s' = s₁
+   | SOME Break => res = SOME Error ∧ s' = s₁
+   | SOME Continue => res = SOME Error ∧ s' = s₁
+   | _ => res = res₁ ∧ s' = empty_locals s₁)
+  ⇒
+  evaluate (StandAloneCall NONE fname [arg₀; arg₁; arg₂; arg₃; arg₄], s) =
+    (res, s')
+Proof
+  rw [evaluate_def]
+  >> CASE_TAC >> gvs []
+  >> CASE_TAC >> gvs []
+  >> IF_CASES_TAC >> gvs []
+QED
+
+Theorem evaluate_StandAloneCall_NONE_6:
   eval s arg₀ = SOME argv₀ ∧
   eval s arg₁ = SOME argv₁ ∧
   eval s arg₂ = SOME argv₂ ∧
@@ -1190,6 +1267,7 @@ fun state_alpha ty =
 Quote pan_playground = parse_pancake:
 End
 
+(* TODO Instead of returning something, return "nothing" *)
 (* TODO go through Pancake code and see whether it could be improved with
    additions to Pancake *)
 Quote and_prog = parse_pancake:
@@ -1727,11 +1805,12 @@ val (step_imp_thl: thm list) =
    evaluate_Assign_Local, eval_Op_Add_SOME, eval_Op_Sub_SOME,
    evaluate_Tick_NONE, evaluate_Break, evaluate_Return_no_error,
    evaluate_StandAloneCall_NONE_4, evaluate_StandAloneCall_NONE_5,
-   evaluate_StandAloneCall_NONE_8,
+   evaluate_StandAloneCall_NONE_6, evaluate_StandAloneCall_NONE_8,
    evaluate_TailCall_NONE_3, evaluate_TailCall_NONE_5,
    evaluate_AssignCall_NONE_2,
    evaluate_AssignCall_NONE_5,
-   evaluate_DecCall_NONE_2, evaluate_DecCall_NONE_4, lookup_code_SOME]
+   evaluate_DecCall_NONE_2, evaluate_DecCall_NONE_4, evaluate_DecCall_NONE_5,
+   lookup_code_SOME]
   |> map stackify_imp_th
 
 (* Given ⊢ A = B, returns A. *)
@@ -3147,6 +3226,16 @@ QED
 
 (** mwi_and_pos_neg_fix_pan ***************************************************)
 
+Theorem LENGTH_mwi_and_pos_neg:
+  ∀c xs ys.
+    LENGTH xs ≤ LENGTH ys ⇒
+    LENGTH (mwi_and_pos_neg c xs ys) = LENGTH xs
+Proof
+  recInduct mwi_and_pos_neg_ind
+  >> rw [mwi_and_pos_neg_def]
+  >> rpt (pairarg_tac >> gvs [])
+QED
+
 (* xs is positive, ys is negative *)
 Theorem mwi_and_pos_neg_fix_pan_body_thm[local]:
   ∀(xs: α word list) ys rs (s: (α, 'ffi) state) x y z frame.
@@ -3179,7 +3268,37 @@ Theorem mwi_and_pos_neg_fix_pan_body_thm[local]:
        ones (el_addr z (LENGTH (mw_fix (mwi_and_pos_neg F xs ys)))) rs' *
        frame) (fun2set (m, s.memaddrs))
 Proof
-  cheat
+  rw [mwi_and_pos_neg_fix_pan_body_def]
+  >> once_rewrite_tac [GSYM stack_evaluate]
+  >> walk
+  >> hsimp [FUPDATE_LIST_THM]
+  >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+  >> qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s'’, ‘F’, ‘x’, ‘y’, ‘z’, ‘frame’] mp_tac
+       mwi_and_pos_neg_pan_body_thm
+  >> simp [Abbr ‘s'’, FLOOKUP_SIMP, dec_clock_def, i2w_0, b2w_ite]
+  >> strip_tac >> simp []
+  >> rpt (walk >> simp []) (* TODO Fix *)
+  >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+  >> qspecl_then [‘mwi_and_pos_neg F xs ys’, ‘s'’, ‘z’] mp_tac
+       mw_fix_pan_body_thm
+  >> simp [Abbr ‘s'’, dec_clock_def, Req0 LENGTH_mwi_and_pos_neg,
+           FUPDATE_LIST_THM, FLOOKUP_SIMP, GSYM el_addr_def]
+  >> strip_tac >> SEP_F_TAC
+  >> strip_tac >> simp []
+  >> rpt (walk >> simp []) (* TODO fix *)
+  >> hsimp [shape_of_Val]
+  (* TODO make shape_of_val part of our tactics simplification steps? *)
+  >> walk
+  >> hsimp [set_var_record, shape_of_Val, size_of_sh_with_ctxt_def]
+  >> simp [stack_def, empty_locals_def, set_var_def]
+  >> simp [state_component_equality]
+  >> qexists ‘MAP SOME rest’
+  >> conj_tac
+  >- (
+    qpat_assum ‘_ = _ ++ _’ (assume_tac o Q.AP_TERM ‘LENGTH’)
+    >> gvs [Req0 LENGTH_mwi_and_pos_neg]
+  )
+  >> fs [AC STAR_ASSOC STAR_COMM]
 QED
 
 (** mwi_and_mixed_fix_pan *****************************************************)
@@ -3222,7 +3341,44 @@ Theorem mwi_and_mixed_fix_pan_body_thm[local]:
        ones (el_addr z (LENGTH (mw_fix (mwi_and_mixed xs ys)))) rs' *
        frame) (fun2set (m, s.memaddrs))
 Proof
-  cheat
+  rw [mwi_and_mixed_fix_pan_body_def]
+  >> ones_is_bounded ‘x’
+  >> ones_is_bounded ‘y’
+  >> fs []
+  >> once_rewrite_tac [GSYM stack_evaluate]  (* TODO make tactic *)
+  >> walk
+  >> IF_CASES_TAC
+  >> walk
+  >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+  >- (
+    qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s'’, ‘x’, ‘y’, ‘z’, ‘frame’] mp_tac
+      mwi_and_neg_pos_fix_pan_body_thm
+    >> simp [Abbr ‘s'’, dec_clock_def]
+    >> impl_tac
+    >- simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
+    >> strip_tac >> simp []
+    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> hsimp [shape_of_RStruct_One_One, set_var_def, size_of_sh_with_ctxt_def]
+    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> hsimp [i2w_0]
+    >> simp [empty_locals_def, state_component_equality, set_var_record,
+             dec_clock_record, stack_def, mwi_and_mixed_def]
+    >> qpat_assum ‘LENGTH _ = _ - _’ $ irule_at Any
+    >> fs [AC STAR_ASSOC STAR_COMM]
+  )
+  >> qspecl_then [‘ys’, ‘xs’, ‘rs’, ‘s'’, ‘y’, ‘x’, ‘z’] mp_tac
+       mwi_and_pos_neg_fix_pan_body_thm
+  >> simp [Abbr ‘s'’, dec_clock_def, FUPDATE_LIST_THM, FLOOKUP_SIMP]
+  >> strip_tac >> SEP_F_TAC
+  >> strip_tac >> simp []
+  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> hsimp [shape_of_RStruct_One_One, set_var_def, size_of_sh_with_ctxt_def]
+  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> hsimp [i2w_0]
+  >> simp [empty_locals_def, state_component_equality, set_var_record,
+           dec_clock_record, stack_def, mwi_and_mixed_def]
+  >> qpat_assum ‘LENGTH _ = _ - _’ $ irule_at Any
+  >> fs [AC STAR_ASSOC STAR_COMM]
 QED
 
 (** mwi_and_neg_neg_fix_pan ***************************************************)
