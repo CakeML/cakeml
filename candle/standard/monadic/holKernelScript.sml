@@ -895,13 +895,15 @@ Definition vsubst_aux_def:
     | Abs v s  => if ~is_var v then tm else
                   let ilist' = FILTER (\(t,x). ~term_eq x v) ilist in
                   if ilist' = [] then tm else
-                  let s' = vsubst_aux ilist' s in
-                  (* if s' = s then tm else --- commented out becuase it doesn't
-                                             seem to fit Harrison's formalisation *)
                   if EXISTS (\(t,x). vfree_in v t /\ vfree_in x s) ilist'
-                  then let v' = variant [s'] v in
+                  then
+                    (* computes the free variables of vsubst_aux ilist' s *)
+                    let avoid = MAP (λtm. rev_assocd_term tm ilist' tm)
+                                    (frees s) in
+                    let v' = variant avoid v in
                          Abs v' (vsubst_aux ((v',v)::ilist') s)
-                  else if ptr_eq s' s then tm else Abs v s'
+                  else let s' = vsubst_aux ilist' s in
+                    if ptr_eq s' s then tm else Abs v s'
 End
 
 Definition vsubst_def:
