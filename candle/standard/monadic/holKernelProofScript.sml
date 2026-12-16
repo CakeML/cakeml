@@ -1272,7 +1272,10 @@ QED
 Theorem MEM_frees_VFREE_IN[local]:
   ∀tm x. MEM x (frees tm) ⇔ ∃n ty. x = Var n ty ∧ VFREE_IN (Var n ty) tm
 Proof
-  cheat
+  Induct
+  >> simp [Once frees_def, term_list_union_thm, MEM_UNION_LIST,
+           term_list_subtract_thm, SUBTRACT_LIST_def, MEM_FILTER]
+  >> metis_tac []
 QED
 
 Theorem variant_cong[local]:
@@ -1281,7 +1284,9 @@ Theorem variant_cong[local]:
             EXISTS (VFREE_IN (Var n ty)) avoid') ⇒
     variant avoid v = variant avoid' v
 Proof
-  cheat
+  recInduct variant_ind >> rw []
+  >> once_rewrite_tac [variant_def]
+  >> Cases_on ‘v’ >> gvs [vfree_in_eq] >> rw []
 QED
 
 Theorem variant_VSUBST[local]:
@@ -1289,7 +1294,9 @@ Theorem variant_VSUBST[local]:
   variant (MAP (λtm. rev_assocd_term tm ilist tm) (frees s)) v =
   variant [VSUBST ilist s] v
 Proof
-  cheat
+  rw [TERM_def] >> imp_res_tac term_ok_welltyped >> irule variant_cong
+  >> simp [EXISTS_MAP, EXISTS_MEM, MEM_frees_VFREE_IN, PULL_EXISTS,
+           VFREE_IN_VSUBST, rev_assocd_term_thm]
 QED
 
 Theorem vsubst_aux_thm[local]:
