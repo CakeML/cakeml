@@ -95,8 +95,8 @@ candle/standard
 candle/standard/syntax
 candle/standard/syntax/little_theories
 candle/standard/semantics
-candle/standard/prune
 candle/standard/monadic
+candle/standard/prune
 candle/standard/ml_kernel
 candle/overloading
 candle/overloading/syntax

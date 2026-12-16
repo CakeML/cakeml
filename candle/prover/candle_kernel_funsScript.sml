@@ -10,7 +10,7 @@ Ancestors
   semanticPrimitives evaluateProps sptree holSyntaxExtra holKernelProof
   ml_monad_translator ml_translator
   ml_hol_kernel_funsProg candle_kernel_perms candle_kernelProg
-  computeProof holPruneSound
+  computeProof holPruneContext
 
 (* Since pointer equality has been added to the kernel, some of its functions
    rely on the fact that terms and sequents are well-formed.
@@ -564,13 +564,13 @@ QED
 Theorem ok_event_pruned:
   STATE ctxt st ∧ THM ctxt th ⇒
   ok_event (IO_event n (MAP (λx. n2w (ORD x))
-    (explode (pruned_to_string st.the_context th))) io)
+    (explode (thm_to_string (prune_context st.the_context th) th))) io)
 Proof
   Cases_on `th` >> rename1 `Sequent h c`
-  >> simp[STATE_def, CONTEXT_def, THM_def, pruned_to_string_def, ok_event_def]
+  >> simp[STATE_def, CONTEXT_def, THM_def, ok_event_def]
   >> strip_tac >> strip_tac
-  >> qexistsl_tac [`print_context ctxt h c`,`Sequent h c`]
-  >> drule_all_then strip_assume_tac print_context_sound
+  >> qexistsl_tac [`prune_context ctxt (Sequent h c)`,`Sequent h c`]
+  >> drule_all_then strip_assume_tac prune_context_sound
   >> simp[THM_def, thm2bytes_def, MAP_MAP_o, combinTheory.o_DEF]
 QED
 
@@ -1639,7 +1639,7 @@ Proof
     \\ rveq
     \\ qhdtm_x_assum`evaluate`mp_tac
     \\ simp[Ntimes evaluate_def 3, astTheory.pat_bindings_def, can_pmatch_all_def]
-    \\ Cases_on`th`
+    \\ Cases_on`th` \\ rename1 `Sequent hs c`
     \\ imp_res_tac THM_TYPE_def
     \\ rveq
     \\ simp[pmatch_def]
@@ -1689,7 +1689,7 @@ Proof
     \\ strip_tac \\ simp[]
     \\ simp[Ntimes evaluate_def 8]
     \\ simp[namespaceTheory.nsOptBind_def]
-    \\ `nsLookup cenv.v (Short«pruned_to_string») = SOME pruned_to_string_v`
+    \\ `nsLookup cenv.v (Short«prune_context») = SOME prune_context_v`
     by (
       unabbrev_all_tac
       \\ CONV_TAC ml_progLib.nsLookup_conv \\ simp[]
@@ -1697,21 +1697,21 @@ Proof
     \\ simp[]
     \\ `(x0,x1) = (s.refs,s.ffi)`
     by fs[do_app_cases] \\ fs[]
-    \\ Cases_on`do_opapp [pruned_to_string_v; h]` \\ simp[]
+    \\ Cases_on`do_opapp [prune_context_v; h]` \\ simp[]
     >- ( strip_tac \\ gvs[] )
     \\ rveq
     \\ PairCases_on`x` \\ simp[]
     \\ CASE_TAC >- ( strip_tac \\ gvs[] )
     \\ `∃v1 e1. x1 = Fun v1 e1`
     by (
-      qpat_x_assum `do_opapp [pruned_to_string_v; h] = SOME (x0,x1)` mp_tac
-      \\ once_rewrite_tac [pruned_to_string_v_def]
+      qpat_x_assum `do_opapp [prune_context_v; h] = SOME (x0,x1)` mp_tac
+      \\ once_rewrite_tac [prune_context_v_def]
       \\ rename [`Closure eee _ (Fun _ xxx)`]
       \\ EVAL_TAC \\ rw [] \\ gvs [])
-    \\ `do_partial_app pruned_to_string_v h = SOME (Closure x0 v1 e1)`
+    \\ `do_partial_app prune_context_v h = SOME (Closure x0 v1 e1)`
     by (
-      qpat_x_assum `do_opapp [pruned_to_string_v; h] = SOME (x0,x1)` mp_tac
-      \\ once_rewrite_tac [pruned_to_string_v_def]
+      qpat_x_assum `do_opapp [prune_context_v; h] = SOME (x0,x1)` mp_tac
+      \\ once_rewrite_tac [prune_context_v_def]
       \\ rename [`Closure eee _ (Fun _ xxx)`]
       \\ EVAL_TAC \\ rw [] \\ gvs [])
     \\ simp[Once evaluate_def]
@@ -1725,10 +1725,55 @@ Proof
     \\ resolve_then (Pos hd)
          (drule_at_then (Pat`do_partial_app`)
            (drule_then $ drule_then $ drule_at Any))
-           pruned_to_string_v_thm Arrow2
+           prune_context_v_thm Arrow2
     \\ simp[dec_clock_def]
     \\ qmatch_asmsub_abbrev_tac`LIST_TYPE UPDATE_TYPE st h`
     \\ disch_then(qspec_then`st`mp_tac)
+    \\ impl_keep_tac
+    >- (
+      conj_asm1_tac >- metis_tac[]
+      \\ simp[SF SFY_ss, THM_TYPE_perms_ok]
+      \\ drule_at_then Any irule LIST_TYPE_perms_ok
+      \\ simp[SF SFY_ss, UPDATE_TYPE_perms_ok])
+    \\ strip_tac \\ gvs[]
+    \\ qmatch_asmsub_rename_tac `LIST_TYPE UPDATE_TYPE (prune_context _ _) pv`
+    \\ simp[Ntimes evaluate_def 8]
+    \\ `nsLookup cenv.v (Short«thm_to_string») = SOME thm_to_string_v`
+    by (
+      unabbrev_all_tac
+      \\ CONV_TAC ml_progLib.nsLookup_conv \\ simp[]
+      \\ CONV_TAC ml_progLib.nsLookup_conv )
+    \\ simp[]
+    \\ Cases_on`do_opapp [thm_to_string_v; pv]` \\ simp[]
+    \\ rename1 `do_opapp [thm_to_string_v; pv] = SOME call`
+    \\ PairCases_on`call` \\ simp[]
+    \\ CASE_TAC >- ( strip_tac \\ gvs[] )
+    \\ `∃v2 e2. call1 = Fun v2 e2`
+    by (
+      qpat_x_assum `do_opapp [thm_to_string_v; pv] = SOME (call0,call1)` mp_tac
+      \\ once_rewrite_tac [thm_to_string_v_def]
+      \\ rename [`Closure eee _ (Fun _ xxx)`]
+      \\ EVAL_TAC \\ rw [] \\ gvs [])
+    \\ `do_partial_app thm_to_string_v pv = SOME (Closure call0 v2 e2)`
+    by (
+      qpat_x_assum `do_opapp [thm_to_string_v; pv] = SOME (call0,call1)` mp_tac
+      \\ once_rewrite_tac [thm_to_string_v_def]
+      \\ rename [`Closure eee _ (Fun _ xxx)`]
+      \\ EVAL_TAC \\ rw [] \\ gvs [])
+    \\ simp[Once evaluate_def]
+    \\ qmatch_goalsub_abbrev_tac`do_opapp xx`
+    \\ Cases_on`do_opapp xx` \\ simp[]
+    >- ( strip_tac \\ gvs[dec_clock_def] )
+    \\ ntac 2 CASE_TAC
+    >- ( strip_tac \\ gvs[dec_clock_def] )
+    \\ CASE_TAC
+    \\ qunabbrev_tac`xx`
+    \\ resolve_then (Pos hd)
+         (drule_at_then (Pat`do_partial_app`)
+           (drule_then $ drule_then $ drule_at Any))
+           thm_to_string_v_thm Arrow2
+    \\ simp[dec_clock_def]
+    \\ disch_then(qspec_then`Sequent hs c`mp_tac)
     \\ impl_keep_tac
     >- (
       conj_asm1_tac >- metis_tac[]

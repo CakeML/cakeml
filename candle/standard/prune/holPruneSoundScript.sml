@@ -1,6 +1,6 @@
 (*
   Conservativity of removing subtypes, given the guard's checks on the
-  axioms and on the choice basis, and soundness of the printed context.
+  axioms and on the choice basis.
 *)
 Theory holPruneSound
 Ancestors
@@ -1289,7 +1289,7 @@ Proof
   >> metis_tac[retains_conservative]
 QED
 
-(* Soundness of the printed context *)
+(* The guard's checks make removing subtypes safe. *)
 
 Theorem good_axioms_safe:
   good_axioms ctxt ⇒ safe_drops may_drop ctxt
@@ -1299,17 +1299,4 @@ Proof
   >- metis_tac[aligned_without_subtypes, simple_conservative]
   >> drule_all_then strip_assume_tac good_axioms_suffix
   >> simp[basis_conservative]
-QED
-
-Theorem print_context_sound:
-  ctxt extends init_ctxt ∧ (thyof ctxt,h) |- c ⇒
-  print_context ctxt h c extends init_ctxt ∧ (thyof (print_context ctxt h c),h) |- c
-Proof
-  strip_tac >> simp[print_context_def, LET_THM] >> IF_CASES_TAC >> simp[]
-  >> pop_assum strip_assume_tac
-  >- (
-    `safe_drops simple_drop ctxt` by metis_tac[safe_drops_def, simple_conservative]
-    >> mp_tac (Q.INST [`allow` |-> `simple_drop`] prune_when_safe) >> simp[])
-  >> mp_tac (Q.INST [`allow` |-> `may_drop`] prune_when_safe)
-  >> simp[good_axioms_safe]
 QED

@@ -13,6 +13,11 @@ Derived rules in a theory with the Boolean definitions and the eta and
 choice axioms. A subtype is represented by a retraction onto the values
 of its parent that satisfy the predicate.
 
+[holPruneContextScript.sml](holPruneContextScript.sml):
+The context printed with a kernel theorem: the pruned context if the
+guard accepts it, otherwise the full context. The printed context
+proves the theorem.
+
 [holPruneInterpretScript.sml](holPruneInterpretScript.sml):
 Syntactic models built from representations of types and constants.
 A representation is a carrier type with an optional idempotent
@@ -35,4 +40,4 @@ is interpreted by its witnesses.
 
 [holPruneSoundScript.sml](holPruneSoundScript.sml):
 Conservativity of removing subtypes, given the guard's checks on the
-axioms and on the choice basis, and soundness of the printed context.
+axioms and on the choice basis.

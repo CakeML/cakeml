@@ -1,15 +1,15 @@
 # Pruning printed contexts
 
-The printer calls `print_context ctxt h c` on a sequent with hypotheses
-`h` and conclusion `c`. Its result is used only for encoding the event.
-The kernel continues to use the full context.
+The printer calls `prune_context ctxt (Sequent h c)` on a sequent with
+hypotheses `h` and conclusion `c`. Its result is used only for encoding
+the event. The kernel continues to use the full context.
 
-The main theorem is [`print_context_sound`](holPruneSoundScript.sml).
+The main theorem is [`prune_context_sound`](holPruneContextScript.sml).
 
 ```
 ctxt extends init_ctxt ∧ (thyof ctxt,h) |- c ⇒
-print_context ctxt h c extends init_ctxt ∧
-(thyof (print_context ctxt h c),h) |- c
+prune_context ctxt (Sequent h c) extends init_ctxt ∧
+(thyof (prune_context ctxt (Sequent h c)),h) |- c
 ```
 
 This gives precisely the context witness required by
@@ -29,8 +29,8 @@ stay together, as do the constants of a simultaneous specification.
 dependency-closed `slice` for the same requirements, and `slice_axioms`
 that it keeps the list of axioms, including its order.
 
-The printer uses the pruned context if either of the following tests
-succeeds.
+[`shrink_context`](holPruneContextScript.sml) returns the pruned context if
+either of the following tests succeeds.
 
 * All removed updates are declarations or constant specifications
   (`simple_drop`). This works with arbitrary axioms.
@@ -42,7 +42,8 @@ succeeds.
   subtype. Other axioms must be ground, and each constant specification
   must have the single defining equation form `ConstDef`.
 
-If neither test succeeds, the printer uses the original context.
+If neither test succeeds, `shrink_context` returns `NONE` and
+`prune_context` falls back to the original context.
 [`holLightPrune`](holLightPruneScript.sml) checks the tests on the recorded
 42-update HOL Light session. Printing truth keeps 17 updates. Using `one`
 in a hypothesis adds the singleton type and its constant. Using the pair

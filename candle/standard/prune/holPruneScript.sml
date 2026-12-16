@@ -534,24 +534,3 @@ Proof
   >> `ctxt extends ctxt` by simp[extends_def]
   >> fs[safe_drops_def, conservative_def] >> metis_tac[]
 QED
-
-Definition print_context_def:
-  print_context ctxt h c =
-    let small = prune (sequent_deps h c) ctxt in
-      if protected_count simple_drop small = protected_count simple_drop ctxt ∨
-         (good_axioms ctxt ∧ protected_count may_drop small = protected_count may_drop ctxt)
-      then small else ctxt
-End
-
-Theorem print_context_example[local]:
-  let a = Var «a» (Tyapp «unit» []) ;
-      d = TypeDefn «unit» (Comb (Equal Bool) True) «abs» «rep» ;
-      base = REVERSE choice_basis ++ init_ctxt ;
-      ctxt = d::base ;
-      bad = NewAxiom (Var «x» (Tyvar «A») === Var «x» (Tyvar «A»)) :: ctxt
-  in print_context ctxt [] True = base ∧
-     print_context ctxt [] (a === a) = ctxt ∧
-     print_context bad [] True = bad
-Proof
-  EVAL_TAC
-QED

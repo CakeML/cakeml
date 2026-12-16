@@ -1147,19 +1147,19 @@ Proof
   >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
 QED
 
-Theorem perms_ok_print_context_v[simp]:
-  perms_ok ps print_context_v
+Theorem perms_ok_shrink_context_v[simp]:
+  perms_ok ps shrink_context_v
 Proof
   rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
-     print_context_v_def]
+     shrink_context_v_def]
   >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
 QED
 
-Theorem perms_ok_pruned_to_string_v[simp]:
-  perms_ok ps pruned_to_string_v
+Theorem perms_ok_prune_context_v[simp]:
+  perms_ok ps prune_context_v
 Proof
   rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
-     pruned_to_string_v_def]
+     prune_context_v_def]
   >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
 QED
 

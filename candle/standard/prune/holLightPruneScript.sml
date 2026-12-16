@@ -6,14 +6,14 @@
 Theory holLightPrune
 Ancestors
   holSyntax holSyntaxExtra holBoolSyntax holLightConsistency
-  holPrune
+  holPrune holPruneContext
 Libs
   preamble
 
 
 Theorem measured_pruning:
   good_axioms measured_prefix ∧
-  LENGTH (print_context measured_prefix [] True) = 17
+  LENGTH (prune_context measured_prefix (Sequent [] True)) = 17
 Proof
   EVAL_TAC
 QED
@@ -21,9 +21,9 @@ QED
 Theorem measured_subtypes:
   let one = Const «one» (Tyapp «1» []) ;
       pair = Const «,» (Fun Bool (Fun Bool (Tyapp «prod» [Bool;Bool]))) ;
-      base = print_context measured_prefix [] True ;
-      with_one = print_context measured_prefix [one === one] True ;
-      with_pair = print_context measured_prefix [] (pair === pair)
+      base = prune_context measured_prefix (Sequent [] True) ;
+      with_one = prune_context measured_prefix (Sequent [one === one] True) ;
+      with_pair = prune_context measured_prefix (Sequent [] (pair === pair))
   in axexts base = axexts measured_prefix ∧
      with_one = TAKE 4 base ++ TAKE 2 (DROP 21 measured_prefix) ++ DROP 4 base ∧
      with_pair = TAKE 4 base ++ TAKE 3 (DROP 9 measured_prefix) ++ DROP 4 base
