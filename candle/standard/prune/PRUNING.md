@@ -4,7 +4,7 @@ The printer calls `prune_context ctxt (Sequent h c)` on a sequent with
 hypotheses `h` and conclusion `c`. Its result is used only for encoding
 the event. The kernel continues to use the full context.
 
-The main theorem is [`prune_context_sound`](holPruneContextScript.sml).
+The main theorem is [`prune_context_sound`](../../prover/candle_kernel_funsScript.sml).
 
 ```
 ctxt extends init_ctxt ∧ (thyof ctxt,h) |- c ⇒

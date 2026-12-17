@@ -628,51 +628,6 @@ Proof
   \\ rw[]
 QED
 
-Theorem perms_ok_flatten_v[simp]:
-  perms_ok ps flatten_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.flatten_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def] \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_get_size_v[simp]:
-  perms_ok ps get_size_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.get_size_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def] \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_get_next_size_v[simp]:
-  perms_ok ps get_next_size_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.get_next_size_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_remove_all_v[simp]:
-  perms_ok ps remove_all_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.remove_all_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_smart_remove_v[simp]:
-  perms_ok ps smart_remove_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.smart_remove_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_annotate_v[simp]:
-  perms_ok ps annotate_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.annotate_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
 Theorem perms_ok_exp_1_v[simp]:
   perms_ok ps exp_1_v
 Proof
@@ -680,28 +635,6 @@ Proof
   \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
   \\ rw[perms_ok_def, std_preludeTheory.exp_aux_v_def,
         astTheory.pat_bindings_def, perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_newlines_v[simp]:
-  perms_ok ps newlines_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.newlines_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_v2pretty_v[simp]:
-  perms_ok ps v2pretty_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.v2pretty_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
-  \\ gvs [] \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_str_tree_to_strs_v[simp]:
-  perms_ok ps str_tree_to_strs_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.str_tree_to_strs_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def]
   \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
 QED
 
@@ -838,22 +771,6 @@ Theorem perms_ok_make_str_safe_v[simp]:
 Proof
   rw[perms_ok_def, SexpProgTheory.make_str_safe_v_def,
      astTheory.pat_bindings_def, perms_ok_env_def] \\ gvs []
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_sexp2tree_v[simp]:
-  perms_ok ps sexp2tree_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.sexp2tree_v_def,
-     astTheory.pat_bindings_def, perms_ok_env_def] \\ gvs []
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_sexp_to_pretty_string_v[simp]:
-  perms_ok ps sexp_to_pretty_string_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.sexp_to_pretty_string_v_def,
-     astTheory.pat_bindings_def, perms_ok_env_def]
   \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
 QED
 

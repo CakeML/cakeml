@@ -1,11 +1,10 @@
 (*
   The context printed with a kernel theorem: the pruned context if the
-  guard accepts it, otherwise the full context. The printed context
-  proves the theorem.
+  guard accepts it, otherwise the full context.
 *)
 Theory holPruneContext
 Ancestors
-  holKernel holPrune holPruneSimple holPruneSound
+  holKernel holPrune
 Libs
   preamble
 
@@ -36,19 +35,4 @@ Theorem prune_context_example[local]:
      prune_context bad (Sequent [] True) = bad
 Proof
   EVAL_TAC
-QED
-
-Theorem prune_context_sound:
-  ctxt extends init_ctxt ∧ (thyof ctxt,h) |- c ⇒
-  prune_context ctxt (Sequent h c) extends init_ctxt ∧
-  (thyof (prune_context ctxt (Sequent h c)),h) |- c
-Proof
-  strip_tac >> simp[prune_context_def, shrink_context_def, LET_THM]
-  >> IF_CASES_TAC >> simp[]
-  >> pop_assum strip_assume_tac
-  >- (
-    `safe_drops simple_drop ctxt` by metis_tac[safe_drops_def, simple_conservative]
-    >> mp_tac (Q.INST [`allow` |-> `simple_drop`] prune_when_safe) >> simp[])
-  >> mp_tac (Q.INST [`allow` |-> `may_drop`] prune_when_safe)
-  >> simp[good_axioms_safe]
 QED

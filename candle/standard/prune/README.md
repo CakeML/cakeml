@@ -15,8 +15,7 @@ of its parent that satisfy the predicate.
 
 [holPruneContextScript.sml](holPruneContextScript.sml):
 The context printed with a kernel theorem: the pruned context if the
-guard accepts it, otherwise the full context. The printed context
-proves the theorem.
+guard accepts it, otherwise the full context.
 
 [holPruneInterpretScript.sml](holPruneInterpretScript.sml):
 Syntactic models built from representations of types and constants.

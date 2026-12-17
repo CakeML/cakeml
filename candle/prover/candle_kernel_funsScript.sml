@@ -10,7 +10,7 @@ Ancestors
   semanticPrimitives evaluateProps sptree holSyntaxExtra holKernelProof
   ml_monad_translator ml_translator
   ml_hol_kernel_funsProg candle_kernel_perms candle_kernelProg
-  computeProof holPruneContext
+  computeProof holPruneContext holPruneSound
 
 (* Since pointer equality has been added to the kernel, some of its functions
    rely on the fact that terms and sequents are well-formed.
@@ -557,6 +557,24 @@ Theorem ref_ok_APPEND:
 Proof
   gen_tac \\ Cases \\ rw[ref_ok_def]
   \\ fs[EVERY_MEM] \\ metis_tac[v_ok_APPEND]
+QED
+
+(* The printed context proves the theorem. *)
+Theorem prune_context_sound:
+  ctxt extends init_ctxt ∧ (thyof ctxt,h) |- c ⇒
+  prune_context ctxt (Sequent h c) extends init_ctxt ∧
+  (thyof (prune_context ctxt (Sequent h c)),h) |- c
+Proof
+  strip_tac >> simp[prune_context_def, shrink_context_def, LET_THM]
+  >> IF_CASES_TAC >> simp[]
+  >> pop_assum strip_assume_tac
+  >- (
+    `safe_drops simple_drop ctxt`
+      by metis_tac[holPruneTheory.safe_drops_def, holPruneSimpleTheory.simple_conservative]
+    >> mp_tac (Q.INST [`allow` |-> `simple_drop`] holPruneTheory.prune_when_safe)
+    >> simp[])
+  >> mp_tac (Q.INST [`allow` |-> `may_drop`] holPruneTheory.prune_when_safe)
+  >> simp[good_axioms_safe]
 QED
 
 (* Only the context witness for the event changes. The state and
