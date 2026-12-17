@@ -860,14 +860,30 @@ Definition sexp_logical_body_def:
     | _ => fail («logical expects 2 args: ((Z cmp v) ...) (Y cmp v)\n»)
 End
 
+(* parity_system: (((Z cmp v) ...) ...) -- each inner list is one row *)
+Definition sexp_parity_system_body_def:
+  sexp_parity_system_body rest =
+    case rest of
+      [Xss_e] =>
+      (do
+         Xss <- sexp_list_of («expected s-expression list of parity rows\n»)
+                  sexp_reify_cmp_list Xss_e;
+         return (Logical (ParitySystem Xss))
+       od)
+    | _ => fail («parity_system expects 1 arg: (((Z cmp v) ...) ...)\n»)
+End
+
 Definition sexp_logical_dispatch_def:
   sexp_logical_dispatch ctype rest =
+    if ctype = «parity_system» then SOME (sexp_parity_system_body rest)
+    else
     case sexp_logical_cons ctype of
       SOME cons => SOME (sexp_logical_body cons rest)
     | NONE => NONE
 End
 
-(* Channeling: inverse ((X1 ... Xn) offx) ((Y1 ... Ym) offy). *)
+(* Channeling: inverse and inverse_injective, both
+  ((X1 ... Xn) offx) ((Y1 ... Ym) offy). *)
 
 (* (list offset) s-expression → (varc list, int) *)
 Definition sexp_off_list_def:
@@ -883,20 +899,22 @@ Definition sexp_off_list_def:
 End
 
 Definition sexp_inverse_body_def:
-  sexp_inverse_body rest =
+  sexp_inverse_body kw cons rest =
     case rest of
       [A_e; B_e] =>
       (do
          a <- sexp_off_list A_e;
          b <- sexp_off_list B_e;
-         return (Channeling (Inverse a b))
+         return (Channeling (cons a b))
        od)
-    | _ => fail («inverse expects 2 grouped args: ((X1 ... Xn) offx) ((Y1 ... Ym) offy)\n»)
+    | _ => fail (kw ^ « expects 2 grouped args: ((X1 ... Xn) offx) ((Y1 ... Ym) offy)\n»)
 End
 
 Definition sexp_channeling_dispatch_def:
   sexp_channeling_dispatch ctype rest =
-    if ctype = «inverse» then SOME (sexp_inverse_body rest)
+    if ctype = «inverse» then SOME (sexp_inverse_body ctype Inverse rest)
+    else if ctype = «inverse_injective» then
+      SOME (sexp_inverse_body ctype InverseInjective rest)
     else NONE
 End
 
@@ -964,11 +982,72 @@ Definition sexp_min_distance_body_def:
     | _ => fail («min_distance expects 3 or 4 args: (X1 ... Xn) Z ((d11 ...) ...) [((r11 ...) ...)]\n»)
 End
 
+(* one difference entry: (X Y d) or (X Y d (Z cmp v)), the latter
+   half-reified on its condition *)
+Definition sexp_difference_entry_def:
+  sexp_difference_entry e =
+    case e of
+      Expr [Xe; Ye; de] =>
+      (do
+         X <- sexp_varc Xe;
+         Y <- sexp_varc Ye;
+         d <- sexp_int de;
+         return ((X,Y,d,NONE) : mlstring varc # mlstring varc # int # mlstring reify)
+       od)
+    | Expr [Xe; Ye; de; ce] =>
+      (do
+         X <- sexp_varc Xe;
+         Y <- sexp_varc Ye;
+         d <- sexp_int de;
+         c <- sexp_reify_cmp ce;
+         return ((X,Y,d,SOME (INL c)) : mlstring varc # mlstring varc # int # mlstring reify)
+       od)
+    | _ => fail («a difference entry is (X Y d) or (X Y d (Z cmp v))\n»)
+End
+
+(* difference: ((X Y d [(Z cmp v)]) ...) *)
+Definition sexp_difference_body_def:
+  sexp_difference_body rest =
+    case rest of
+      [ds_e] =>
+      (do
+         ds <- sexp_list_of («expected s-expression list of difference entries\n»)
+                 sexp_difference_entry ds_e;
+         return (Misc (Difference ds))
+       od)
+    | _ => fail («difference expects 1 arg: ((X Y d [(Z cmp v)]) ...)\n»)
+End
+
 Definition sexp_misc_dispatch_def:
   sexp_misc_dispatch ctype rest =
     if ctype = «circuit» then SOME (sexp_circuit_body rest)
     else if ctype = «knapsack» then SOME (sexp_knapsack_body rest)
     else if ctype = «min_distance» then SOME (sexp_min_distance_body rest)
+    else if ctype = «difference» then SOME (sexp_difference_body rest)
+    else NONE
+End
+
+(* Graph: subgraph (u1 ... uk) (v1 ... vk) (N1 ... Nn) (E1 ... Ek) -- edge i
+   goes from node ui to node vi *)
+Definition sexp_subgraph_body_def:
+  sexp_subgraph_body rest =
+    case rest of
+      [us_e; vs_e; Ns_e; Es_e] =>
+      (do
+         us <- sexp_num_list us_e;
+         vs <- sexp_num_list vs_e;
+         Ns <- sexp_varc_list Ns_e;
+         Es <- sexp_varc_list Es_e;
+         if LENGTH us = LENGTH vs then
+           return (Graph (Subgraph (ZIP (us,vs)) Ns Es))
+         else fail («subgraph needs one from and one to per edge\n»)
+       od)
+    | _ => fail («subgraph expects 4 args: (u1 ... uk) (v1 ... vk) (N1 ... Nn) (E1 ... Ek)\n»)
+End
+
+Definition sexp_graph_dispatch_def:
+  sexp_graph_dispatch ctype rest =
+    if ctype = «subgraph» then SOME (sexp_subgraph_body rest)
     else NONE
 End
 
@@ -1201,6 +1280,9 @@ Definition sexp_constraint_dispatch_def:
       SOME res => res
     | NONE =>
     case sexp_sorting_dispatch ctype rest of
+      SOME res => res
+    | NONE =>
+    case sexp_graph_dispatch ctype rest of
       SOME res => res
     | NONE =>
     sexp_prim_dispatch ctype rest
@@ -1746,7 +1828,42 @@ Theorem test_misc:
   (* min_distance wrong arity *)
   sexp_constraint_dispatch («min_distance»)
     (fromStringL («((X0 X1) Z)»)) =
-    INL («min_distance expects 3 or 4 args: (X1 ... Xn) Z ((d11 ...) ...) [((r11 ...) ...)]\n»)
+    INL («min_distance expects 3 or 4 args: (X1 ... Xn) Z ((d11 ...) ...) [((r11 ...) ...)]\n») ∧
+  (* difference, mixing plain and conditional entries *)
+  sexp_constraint_dispatch («difference»)
+    (fromStringL («(((X Y 1) (Y 3 -1 (Bo = 1))))»)) =
+    INR (Misc (Difference [(INL «X», INL «Y», 1, NONE);
+                           (INL «Y», INR 3, -1, SOME (INL (INL «Bo», Equal, 1)))])) ∧
+  (* difference entry of the wrong length *)
+  sexp_constraint_dispatch («difference»)
+    (fromStringL («(((X Y)))»)) =
+    INL («a difference entry is (X Y d) or (X Y d (Z cmp v))\n») ∧
+  (* difference wrong arity *)
+  sexp_constraint_dispatch («difference»)
+    (fromStringL («((X Y 1) (Y X 1))»)) =
+    INL («difference expects 1 arg: ((X Y d [(Z cmp v)]) ...)\n»)
+Proof
+  EVAL_TAC
+QED
+
+Theorem test_graph:
+  (* subgraph *)
+  sexp_constraint_dispatch («subgraph»)
+    (fromStringL («((0 1) (1 2) (N0 N1 N2) (E0 E1))»)) =
+    INR (Graph (Subgraph [(0,1); (1,2)]
+      [INL «N0»; INL «N1»; INL «N2»] [INL «E0»; INL «E1»])) ∧
+  (* subgraph with unequal endpoint lists *)
+  sexp_constraint_dispatch («subgraph»)
+    (fromStringL («((0 1) (1) (N0 N1) (E0 E1))»)) =
+    INL («subgraph needs one from and one to per edge\n») ∧
+  (* subgraph with a negative endpoint *)
+  sexp_constraint_dispatch («subgraph»)
+    (fromStringL («((-1) (1) (N0 N1) (E0))»)) =
+    INL («expected nonnegative integer, got: -1\n») ∧
+  (* subgraph wrong arity *)
+  sexp_constraint_dispatch («subgraph»)
+    (fromStringL («((0) (1) (N0 N1))»)) =
+    INL («subgraph expects 4 args: (u1 ... uk) (v1 ... vk) (N1 ... Nn) (E1 ... Ek)\n»)
 Proof
   EVAL_TAC
 QED
@@ -1898,7 +2015,17 @@ Theorem test_logical:
   (* and: wrong arity — missing Y *)
   sexp_constraint_dispatch («and»)
     (fromStringL («(((A >= 1) (B >= 1)))»)) =
-    INL («logical expects 2 args: ((Z cmp v) ...) (Y cmp v)\n»)
+    INL («logical expects 2 args: ((Z cmp v) ...) (Y cmp v)\n») ∧
+  (* parity_system: two rows *)
+  sexp_constraint_dispatch («parity_system»)
+    (fromStringL («((((A = 1) (B = 1)) ((B != 0))))»)) =
+    INR (Logical (ParitySystem
+      [[(INL «A», Equal, 1); (INL «B», Equal, 1)];
+       [(INL «B», NotEqual, 0)]])) ∧
+  (* parity_system wrong arity *)
+  sexp_constraint_dispatch («parity_system»)
+    (fromStringL («(((A = 1)) ((B = 1)))»)) =
+    INL («parity_system expects 1 arg: (((Z cmp v) ...) ...)\n»)
 Proof
   EVAL_TAC
 QED
@@ -1930,7 +2057,16 @@ Theorem test_channeling:
   (* non-integer offset *)
   sexp_constraint_dispatch («inverse»)
     (fromStringL («(((A B C) foo) ((P Q R) 0))»)) =
-    INL («expected integer, got: foo\n»)
+    INL («expected integer, got: foo\n») ∧
+  (* inverse_injective *)
+  sexp_constraint_dispatch («inverse_injective»)
+    (fromStringL («(((A B) 0) ((P Q R) 1))»)) =
+    INR (Channeling (InverseInjective ([INL «A»; INL «B»],0)
+                                       ([INL «P»; INL «Q»; INL «R»],1))) ∧
+  (* inverse_injective wrong arity *)
+  sexp_constraint_dispatch («inverse_injective»)
+    (fromStringL («(((A B) 0))»)) =
+    INL («inverse_injective expects 2 grouped args: ((X1 ... Xn) offx) ((Y1 ... Ym) offy)\n»)
 Proof
   EVAL_TAC
 QED

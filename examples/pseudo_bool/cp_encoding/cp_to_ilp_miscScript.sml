@@ -2129,6 +2129,85 @@ Proof
   drule_all_then (fn th => fs[th]) mindist_req_iff
 QED
 
+(* Difference: each entry (X,Y,d,Zr) is the row X − Y ≤ d, reified by Zr *)
+Theorem cmpop_val_difference[local]:
+  cmpop_val (Lexop LessEqual) (eval_iclin_term w [(1,X);(-1,Y)]) (varc w (INR d)) ⇔
+  varc w X − varc w Y ≤ d
+Proof
+  simp[cmpop_val_def,eval_iclin_term_CONS,eval_iclin_term_def,iSUM_def,
+    varc_def]>>
+  intLib.ARITH_TAC
+QED
+
+Definition encode_difference_def:
+  encode_difference bnd ds =
+  FLAT (MAP (λ(X,Y,d,Zr).
+    encode_lin_order_cmpops bnd Zr LessEqual [(1,X);(-1,Y)] (INR d)) ds)
+End
+
+Theorem encode_difference_sem_1:
+  valid_assignment bnd wi ∧
+  difference_sem ds wi ⇒
+  EVERY (λx. iconstraint_sem x (wi,reify_avar cs wi))
+    (encode_difference bnd ds)
+Proof
+  rw[encode_difference_def,difference_sem_def,EVERY_FLAT,EVERY_MAP]>>
+  irule EVERY_MONOTONIC>>
+  first_assum (irule_at Any)>>
+  simp[FORALL_PROD]>>
+  rw[]>>
+  irule encode_lin_order_cmpops_sem_1>>
+  simp[cmpop_val_difference]
+QED
+
+Theorem encode_difference_sem_2:
+  valid_assignment bnd wi ∧
+  EVERY (λx. iconstraint_sem x (wi,wb))
+    (encode_difference bnd ds) ⇒
+  difference_sem ds wi
+Proof
+  rw[encode_difference_def,difference_sem_def,EVERY_FLAT,EVERY_MAP]>>
+  irule EVERY_MONOTONIC>>
+  first_assum (irule_at Any)>>
+  simp[FORALL_PROD]>>
+  rw[]>>
+  simp[GSYM cmpop_val_difference]>>
+  irule encode_lin_order_cmpops_sem_2>>
+  metis_tac[]
+QED
+
+(* entry i is labelled e<i> *)
+Definition cencode_difference_def:
+  cencode_difference bnd ds name ec =
+  fold_cenc (λ(i,X,Y,d,Zr) ec.
+    cencode_lin_order_cmpops bnd Zr LessEqual [(1,X);(-1,Y)] (INR d)
+      (name ^ «][e» ^ toString i) ec)
+    (enumerate 0 ds) ec
+End
+
+Theorem encode_difference_enumerate[local]:
+  encode_difference bnd ds =
+  FLAT (MAP (λ(i,X,Y,d,Zr).
+    encode_lin_order_cmpops bnd Zr LessEqual [(1,X);(-1,Y)] (INR d))
+    (enumerate 0 ds))
+Proof
+  simp[encode_difference_def,MAP_enumerate_MAPi]>>
+  AP_TERM_TAC>>
+  simp[MAP_EQ_f]
+QED
+
+Theorem cencode_difference_sem:
+  valid_assignment bnd wi ∧
+  cencode_difference bnd ds name ec = (es, ec') ⇒
+  enc_rel wi es (encode_difference bnd ds) ec ec'
+Proof
+  rw[cencode_difference_def,encode_difference_enumerate]>>
+  irule enc_rel_fold_cenc>>
+  first_assum (irule_at Any)>>
+  simp[FORALL_PROD]>>
+  metis_tac[cencode_lin_order_cmpops_sem]
+QED
+
 Definition encode_misc_constr_def:
   encode_misc_constr bnd c name =
   case c of
@@ -2138,6 +2217,8 @@ Definition encode_misc_constr_def:
     encode_knapsack css Xs Ts name
   | MinDistance Xs Z D optR =>
     encode_mindistance bnd Xs Z D optR name
+  | Difference ds =>
+    encode_difference bnd ds
 End
 
 Theorem encode_misc_constr_sem_1:
@@ -2152,6 +2233,7 @@ Proof
   >- metis_tac[encode_circuit_sem_1]
   >- metis_tac[encode_knapsack_sem_1]
   >- metis_tac[encode_mindistance_sem_1]
+  >- metis_tac[encode_difference_sem_1]
 QED
 
 Theorem encode_misc_constr_sem_2:
@@ -2165,6 +2247,7 @@ Proof
   >- metis_tac[encode_circuit_sem_2]
   >- metis_tac[encode_knapsack_sem_2]
   >- metis_tac[encode_mindistance_sem_2]
+  >- metis_tac[encode_difference_sem_2]
 QED
 
 (* Concrete encodings *)
@@ -2177,6 +2260,8 @@ Definition cencode_misc_constr_def:
     (cencode_knapsack css Xs Ts name, ec)
   | MinDistance Xs Z D optR =>
     cencode_mindistance bnd Xs Z D optR name ec
+  | Difference ds =>
+    cencode_difference bnd ds name ec
 End
 
 Theorem cencode_misc_constr_sem:
@@ -2189,4 +2274,5 @@ Proof
   >- metis_tac[cencode_circuit_sem]
   >- simp[cencode_knapsack_def,encode_knapsack_def]
   >- metis_tac[cencode_mindistance_sem]
+  >- metis_tac[cencode_difference_sem]
 QED

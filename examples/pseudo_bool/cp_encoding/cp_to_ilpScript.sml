@@ -213,6 +213,10 @@ Definition reify_flag_def:
       varc wi (EL (HD ids) Xs) ≤ varc wi Y
     | SOME (Logical (Parity Xs Y)) =>
       ODD (SUM $ MAP (λZc. if reify_cmp_val wi Zc then 1n else 0n) (TAKE (HD ids + 1) (Y::Xs)))
+    | SOME (Logical (ParitySystem Xss)) =>
+      (* [r;k]: an even number of the first k entries of row r hold *)
+      EVEN (SUM $ MAP (λZc. if reify_cmp_val wi Zc then 1n else 0n)
+        (TAKE (EL 1 ids) (EL (EL 0 ids) Xss)))
     | SOME (Extensional (Table tss Xs)) =>
       match_row (EL (HD ids) tss) (MAP (varc wi) Xs)
     | SOME (Extensional (Regular Xs nstates trans finals)) =>

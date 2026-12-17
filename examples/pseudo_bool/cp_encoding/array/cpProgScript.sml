@@ -9,7 +9,7 @@ Ancestors
   cp_to_ilp_prim cp_to_ilp_counting cp_to_ilp_linear cp_to_ilp_array
   cp_to_ilp_extensional cp_to_ilp_logical cp_to_ilp_lexicographical
   cp_to_ilp_channeling cp_to_ilp_misc cp_to_ilp_scheduling cp_to_ilp_sorting
-  cp_to_ilp_all
+  cp_to_ilp_graph cp_to_ilp_all
 Libs
   preamble basis MapProgLib
 
@@ -229,6 +229,7 @@ val _ = check_side res;
 (* logical *)
 val res = translate sexp_logical_cons_def;
 val res = translate sexp_logical_body_def;
+val res = translate sexp_parity_system_body_def;
 val res = translate sexp_logical_dispatch_def;
 
 val _ = check_side res;
@@ -246,7 +247,15 @@ val res = translate sexp_int_rows_def;
 val res = translate sexp_num_rows_def;
 val res = translate sexp_knapsack_body_def;
 val res = translate sexp_min_distance_body_def;
+val res = translate sexp_difference_entry_def;
+val res = translate sexp_difference_body_def;
 val res = translate sexp_misc_dispatch_def;
+
+val _ = check_side res;
+
+(* graph *)
+val res = translate sexp_subgraph_body_def;
+val res = translate sexp_graph_dispatch_def;
 
 val _ = check_side res;
 
@@ -727,8 +736,12 @@ val res = translate cp_to_ilp_logicalTheory.cencode_or_aux_def;
 val res = translate cp_to_ilp_logicalTheory.cencode_or_def;
 
 val res = translate cp_to_ilp_logicalTheory.encode_xor_def;
+val res = translate cp_to_ilp_logicalTheory.cencode_parity_chain_def;
 val res = translate cp_to_ilp_logicalTheory.cencode_parity_aux_def;
 val res = translate cp_to_ilp_logicalTheory.cencode_parity_def;
+
+val res = translate cp_to_ilp_logicalTheory.cencode_parity_system_rows_def;
+val res = translate cp_to_ilp_logicalTheory.cencode_parity_system_def;
 
 val res = translate cp_to_ilp_logicalTheory.cencode_logical_constr_def;
 
@@ -794,6 +807,9 @@ val _ = check_side res;
 val res = translate cp_to_ilp_channelingTheory.cencode_inverse_pairs_def;
 val res = translate cp_to_ilp_channelingTheory.cencode_inverse_rows_def;
 val res = translate cp_to_ilp_channelingTheory.cencode_inverse_def;
+
+val res = translate cp_to_ilp_channelingTheory.cencode_inverse_injective_rows_def;
+val res = translate cp_to_ilp_channelingTheory.cencode_inverse_injective_def;
 
 val res = translate cp_to_ilp_channelingTheory.cencode_channeling_constr_def;
 
@@ -869,6 +885,8 @@ val res = translate cp_to_ilp_miscTheory.mindist_eqpairs_def;
 val res = translate cp_to_ilp_miscTheory.mindist_ztriples_def;
 val res = translate cp_to_ilp_miscTheory.mindist_valid_def;
 val res = translate cp_to_ilp_miscTheory.cencode_mindistance_def;
+
+val res = translate cp_to_ilp_miscTheory.cencode_difference_def;
 
 val res = translate cp_to_ilp_miscTheory.cencode_misc_constr_def;
 
@@ -960,6 +978,16 @@ val res = translate cp_to_ilp_sortingTheory.cencode_argsort_aux_def;
 val res = translate cp_to_ilp_sortingTheory.cencode_argsort_def;
 
 val res = translate cp_to_ilp_sortingTheory.cencode_sorting_constr_def;
+
+val _ = check_side res;
+
+(* cp_to_ilp_graph *)
+
+val res = translate cp_to_ilp_graphTheory.sg_row_def;
+val res = translate cp_to_ilp_graphTheory.cencode_subgraph_edge_def;
+val res = translate cp_to_ilp_graphTheory.cencode_subgraph_def;
+
+val res = translate cp_to_ilp_graphTheory.cencode_graph_constr_def;
 
 val _ = check_side res;
 

@@ -271,6 +271,59 @@ QED
    Y ⇔ ODD number of indices i for which Xs[i] holds,
    where Y and the Xs[i] are reification terms (Z,cmp,v)
 *)
+(* The steps of a parity chain over Xs with accumulators acc 0, …, acc n:
+   acc (i+1) ⇔ acc i XOR Xs[i] *)
+Definition cencode_parity_chain_def:
+  cencode_parity_chain acc pre Xs name =
+  flat_app $ MAPi
+    (λi X. List $
+      mk_annotate
+        [
+          mk_name name (pre ^ toString (i+1) ^ «_0_0»);
+          mk_name name (pre ^ toString (i+1) ^ «_1_1»);
+          mk_name name (pre ^ toString (i+1) ^ «_1_0»);
+          mk_name name (pre ^ toString (i+1) ^ «_0_1»)
+        ]
+        (encode_xor (acc i) (reif_gen X) (acc (i+1)))
+    )
+    Xs
+End
+
+Theorem cencode_parity_chain_sem:
+  EVERY (λx. iconstraint_sem x (wi,wb))
+    (abstr (cencode_parity_chain acc pre Xs name)) ⇔
+  ∀i. i < LENGTH Xs ⇒
+    (wb (acc (i+1)) ⇔ (wb (acc i) ⇎ lit wb (reif_gen (EL i Xs))))
+Proof
+  simp[cencode_parity_chain_def,EVERY_FLAT,MAP_MAPi,o_DEF]>>
+  simp[EVERY_MEM,MEM_MAPi,PULL_EXISTS]>>
+  simp[GSYM EVERY_MEM]
+QED
+
+(* The accumulators count the Xs[i] that hold, modulo 2 *)
+Theorem parity_chain_acc:
+  ∀wb acc Xs.
+  (∀i. i < LENGTH Xs ⇒
+    (wb (acc (i+1)) ⇔ (wb (acc i) ⇎ lit wb (reif_gen (EL i Xs))))) ⇒
+  ∀k. k ≤ LENGTH Xs ⇒
+    (wb (acc k) ⇔
+      (wb (acc 0) ⇔
+        EVEN (SUM (MAP (λX. if lit wb (reif_gen X) then 1n else 0n)
+          (TAKE k Xs)))))
+Proof
+  qx_genl_tac [‘wb’,‘acc’,‘Xs’]>>
+  strip_tac>>
+  Induct>>
+  simp[]>>
+  strip_tac>>
+  rename1 ‘SUC k ≤ LENGTH Xs’>>
+  last_x_assum (qspec_then ‘k’ mp_tac)>>
+  simp[ADD1,TAKE_EL_SNOC,MAP_SNOC,SUM_SNOC,EVEN_ADD]>>
+  IF_CASES_TAC>>
+  Cases_on ‘wb (acc 0)’>>
+  simp[]
+QED
+
 Definition cencode_parity_aux_def:
   cencode_parity_aux bnd Y Xs name =
   Append
@@ -283,18 +336,7 @@ Definition cencode_parity_aux_def:
           mk_name name («0le»)
         ]
         (encode_bvar_lit (reif_gen Y) (arri name 0))))
-    (flat_app $ MAPi
-      (λi X. List $
-        mk_annotate
-          [
-            mk_name name (toString (i+1) ^ «_0_0»);
-            mk_name name (toString (i+1) ^ «_1_1»);
-            mk_name name (toString (i+1) ^ «_1_0»);
-            mk_name name (toString (i+1) ^ «_0_1»)
-          ]
-          (encode_xor (arri name i) (reif_gen X) (arri name (i+1)))
-      )
-      Xs)
+    (cencode_parity_chain (arri name) «» Xs name)
 End
 
 Definition encode_parity_aux_def:
@@ -326,7 +368,8 @@ Proof
   rw[parity_sem_def,encode_parity_def,reify_sem_def]
   >-simp[encode_reif_gen_sem_reify_avar]
   >-simp[EVERY_FLAT,EVERY_MAP,encode_reif_gen_sem_reify_avar]>>
-  simp[encode_parity_aux_def,cencode_parity_aux_def,iconstraint_sem_def]>>
+  simp[encode_parity_aux_def,cencode_parity_aux_def,cencode_parity_chain_def,
+    iconstraint_sem_def]>>
   rpt CONJ_TAC
   >~[‘EVERY _ _’]
   >-(
@@ -354,7 +397,8 @@ Theorem encode_parity_sem_2:
   parity_sem Xs Y wi
 Proof
   simp[parity_sem_def,reify_sem_def,EVERY_FLAT,o_ABS_R,
-    encode_parity_def,encode_parity_aux_def,cencode_parity_aux_def]>>
+    encode_parity_def,encode_parity_aux_def,cencode_parity_aux_def,
+    cencode_parity_chain_def]>>
   qmatch_goalsub_abbrev_tac‘P _ ∧ EVERY P _’>>
   rw[EVERY_MEM,MEM_MAP,MEM_MAPi,SF DNF_ss,iconstraint_sem_def]>>
   gs[Abbr‘P’]>>
@@ -405,12 +449,131 @@ Proof
   simp[enc_rel_encode_reif_gen,encode_parity_aux_def,enc_rel_abstr]
 QED
 
+(* ParitySystem: one parity chain per row r, with accumulators
+   x[name][r][k]; the first is fixed to true and the last to false *)
+Definition cencode_parity_system_rows_def:
+  cencode_parity_system_rows Xss name =
+  flat_app $ MAPi
+    (λr Xs.
+      let pre = «r» ^ toString r ^ «_» in
+      let acc = (λk. INR (name, Indices [r;k] NONE)) in
+      Append
+        (Append
+          (List
+            [(SOME (mk_name name (pre ^ «0ge»)), [], [(-1,Pos (acc 0))], -1);
+             (SOME (mk_name name (pre ^ «0le»)), [], [(1,Pos (acc 0))], 1)])
+          (cencode_parity_chain acc pre Xs name))
+        (List
+          [(SOME (mk_name name (pre ^ «acc»)), [],
+            [(-1,Pos (acc (LENGTH Xs)))], 0)]))
+    Xss
+End
+
+Definition encode_parity_system_def:
+  encode_parity_system bnd Xss name =
+  FLAT (MAP (λX. encode_reif_gen bnd X) (FLAT Xss)) ++
+  abstr (cencode_parity_system_rows Xss name)
+End
+
+Definition cencode_parity_system_def:
+  cencode_parity_system bnd Xss name ec =
+  let
+    (xs,ec') = fold_cenc (λX ec. cencode_reif_gen bnd X ec) (FLAT Xss) ec
+  in
+    (Append xs (cencode_parity_system_rows Xss name),ec')
+End
+
+Theorem encode_parity_system_sem_1:
+  valid_assignment bnd wi ∧
+  ALOOKUP cs name = SOME (Logical (ParitySystem Xss)) ∧
+  parity_system_sem Xss wi ⇒
+  EVERY (λx. iconstraint_sem x (wi,reify_avar cs wi))
+    (encode_parity_system bnd Xss name)
+Proof
+  strip_tac>>
+  simp[encode_parity_system_def]>>
+  conj_tac
+  >- simp[EVERY_FLAT,EVERY_MAP,encode_reif_gen_sem_reify_avar,EVERY_MEM]>>
+  fs[parity_system_sem_def]>>
+  simp[cencode_parity_system_rows_def,EVERY_FLAT,MAP_MAPi,o_DEF]>>
+  simp[EVERY_MEM,MEM_MAPi,PULL_EXISTS]>>
+  rw[]
+  >~[‘MEM _ (abstr (cencode_parity_chain _ _ _ _))’]
+  >- (
+    qmatch_asmsub_rename_tac ‘MEM row (abstr _)’>>
+    pop_assum mp_tac>>
+    qid_spec_tac ‘row’>>
+    simp[GSYM EVERY_MEM,cencode_parity_chain_sem]>>
+    rw[lit_reify_avar_reif_gen_alt,reify_avar_def,reify_flag_def,
+      TAKE_EL_SNOC,MAP_SNOC,SUM_SNOC,EVEN_ADD])
+  >~[‘Indices [_; LENGTH _] NONE’]
+  >- (
+    fs[EVERY_EL]>>
+    first_x_assum drule>>
+    simp[iconstraint_sem_def,reify_avar_def,reify_flag_def,ODD_EVEN])>>
+  simp[iconstraint_sem_def,reify_avar_def,reify_flag_def]
+QED
+
+Theorem encode_parity_system_sem_2:
+  valid_assignment bnd wi ∧
+  EVERY (λx. iconstraint_sem x (wi,wb))
+    (encode_parity_system bnd Xss name) ⇒
+  parity_system_sem Xss wi
+Proof
+  simp[encode_parity_system_def,parity_system_sem_def]>>
+  strip_tac>>
+  simp[EVERY_EL]>>
+  rpt strip_tac>>
+  rename1 ‘r < LENGTH Xss’>>
+  qpat_x_assum ‘EVERY _ (abstr _)’ mp_tac>>
+  simp[cencode_parity_system_rows_def,EVERY_FLAT,MAP_MAPi,o_DEF]>>
+  simp[Once EVERY_MEM,MEM_MAPi,PULL_EXISTS]>>
+  disch_then drule>>
+  simp[iconstraint_sem_def,cencode_parity_chain_sem]>>
+  strip_tac>>
+  qspecl_then [‘wb’,‘λk. INR (name,Indices [r;k] NONE)’,‘EL r Xss’]
+    mp_tac parity_chain_acc>>
+  simp[]>>
+  disch_then (qspec_then ‘LENGTH (EL r Xss)’ mp_tac)>>
+  ‘wb (INR (name,Indices [r; 0] NONE)) ∧
+   ¬wb (INR (name,Indices [r; LENGTH (EL r Xss)] NONE))’ by (
+    Cases_on ‘wb (INR (name,Indices [r; 0] NONE))’>>
+    Cases_on ‘wb (INR (name,Indices [r; LENGTH (EL r Xss)] NONE))’>>
+    gs[])>>
+  ‘∀X. MEM X (EL r Xss) ⇒ (lit wb (reif_gen X) ⇔ reify_cmp_val wi X)’ by (
+    rw[]>>
+    irule encode_reif_gen_sem_lit>>
+    first_assum (irule_at Any)>>
+    fs[EVERY_FLAT,EVERY_MAP,EVERY_MEM,MEM_FLAT,PULL_EXISTS]>>
+    metis_tac[EL_MEM])>>
+  ‘MAP (λX. if lit wb (reif_gen X) then 1n else 0n) (EL r Xss) =
+   MAP (λX. if reify_cmp_val wi X then 1 else 0) (EL r Xss)’ by (
+    irule MAP_CONG>>
+    simp[])>>
+  simp[ODD_EVEN]
+QED
+
+Theorem cencode_parity_system_sem:
+  valid_assignment bnd wi ∧
+  cencode_parity_system bnd Xss name ec = (es, ec') ⇒
+  enc_rel wi es (encode_parity_system bnd Xss name) ec ec'
+Proof
+  rw[cencode_parity_system_def,encode_parity_system_def]>>
+  gvs[UNCURRY_EQ]>>
+  irule enc_rel_Append>>
+  irule_at Any enc_rel_abstr>>
+  irule enc_rel_fold_cenc>>
+  first_assum (irule_at Any)>>
+  simp[enc_rel_encode_reif_gen]
+QED
+
 Definition encode_logical_constr_def:
   encode_logical_constr bnd c name =
   case c of
     And Xs Y => encode_and bnd Xs Y
   | Or Xs Y => encode_or bnd Xs Y
   | Parity Xs Y => encode_parity bnd Xs Y name
+  | ParitySystem Xss => encode_parity_system bnd Xss name
 End
 
 Theorem encode_logical_constr_sem_1:
@@ -425,6 +588,7 @@ Proof
   >- metis_tac[encode_and_sem_1]
   >- metis_tac[encode_or_sem_1]
   >- metis_tac[encode_parity_sem_1]
+  >- metis_tac[encode_parity_system_sem_1]
 QED
 
 Theorem encode_logical_constr_sem_2:
@@ -438,6 +602,7 @@ Proof
   >- metis_tac[encode_and_sem_2]
   >- metis_tac[encode_or_sem_2]
   >- metis_tac[encode_parity_sem_2]
+  >- metis_tac[encode_parity_system_sem_2]
 QED
 
 (* Concrete encodings *)
@@ -447,6 +612,7 @@ Definition cencode_logical_constr_def:
   | And Xs Y => cencode_and bnd Xs Y name ec
   | Or Xs Y => cencode_or bnd Xs Y name ec
   | Parity Xs Y => cencode_parity bnd Xs Y name ec
+  | ParitySystem Xss => cencode_parity_system bnd Xss name ec
 End
 
 Theorem cencode_logical_constr_sem:
@@ -459,4 +625,5 @@ Proof
   >- metis_tac[cencode_and_sem]
   >- metis_tac[cencode_or_sem]
   >- metis_tac[cencode_parity_sem]
+  >- metis_tac[cencode_parity_system_sem]
 QED

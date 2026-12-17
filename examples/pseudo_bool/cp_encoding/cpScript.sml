@@ -254,6 +254,8 @@ Datatype:
   | Or ('a reify_cmp list) ('a reify_cmp + 'a reify_cmp)
     (* Parity Xs Y : Y ⇔ odd number of X_i hold *)
   | Parity ('a reify_cmp list) ('a reify_cmp)
+    (* ParitySystem Xss : in each row Xs of Xss, an odd number of X_i hold *)
+  | ParitySystem ('a reify_cmp list list)
 End
 
 (* The op is prefixed with "lex_", e.g.: lex_less_than (X Y Z) (A B C).*)
@@ -273,6 +275,9 @@ Datatype:
     (* Second arg is inverse of first when viewed
       as functions; second arg in each pair is the index *)
     Inverse ('a varc list # int) ('a varc list # int)
+    (* InverseInjective (Xs,offx) (Ys,offy) : Xs maps injectively into the
+      indices of Ys, and Ys maps each such index back *)
+  | InverseInjective ('a varc list # int) ('a varc list # int)
 End
 
 Datatype:
@@ -283,6 +288,9 @@ Datatype:
   | Knapsack (int list list) ('a varc list) ('a varc list)
     (* Min-distance between designated sites, optional pairwise requirements *)
   | MinDistance ('a varc list) ('a varc) (num list list) ((int list list) option)
+    (* Difference ds : each (X,Y,d,Zr) in ds is X − Y ≤ d,
+       reified by Zr *)
+  | Difference (('a varc # 'a varc # int # 'a reify) list)
 End
 
 Datatype:
@@ -318,6 +326,15 @@ Datatype:
   | ArgSort ('a varc list) ('a varc list) int
 End
 
+(* Graphs have nodes 0,1,…,n-1 and a list of edges (u,v);
+   0/1 variables Ns and Es select nodes and edges. *)
+Datatype:
+  graph_constr =
+    (* Subgraph Edges Ns Es : every selected edge has both
+       of its endpoints selected *)
+    Subgraph ((num # num) list) ('a varc list) ('a varc list)
+End
+
 Datatype:
   constraint =
   | Prim ('a prim_constr)
@@ -331,6 +348,7 @@ Datatype:
   | Misc ('a misc_constr)
   | Scheduling ('a scheduling_constr)
   | Sorting ('a sorting_constr)
+  | Graph ('a graph_constr)
 End
 
 (***
@@ -848,12 +866,21 @@ Definition parity_sem_def:
       (λX. if reify_cmp_val w X then 1n else 0n) Xsr))
 End
 
+(* Every row Xs is an odd parity: an odd number of its X_i hold *)
+Definition parity_system_sem_def:
+  parity_system_sem Xss w ⇔
+  EVERY (λXs.
+    ODD (SUM $ MAP
+      (λX. if reify_cmp_val w X then 1n else 0n) Xs)) Xss
+End
+
 Definition logical_constr_sem_def:
   logical_constr_sem c w ⇔
   case c of
     And Xs Y => and_sem Xs Y w
   | Or Xs Y => or_sem Xs Y w
   | Parity Xs Y => parity_sem Xs Y w
+  | ParitySystem Xss => parity_system_sem Xss w
 End
 
 (***
@@ -1040,10 +1067,20 @@ Definition inverse_sem_def:
     )
 End
 
+(* For each i: X_i = j + offy for an index j of Ys, and Y_j = i + offx *)
+Definition inverse_injective_sem_def:
+  inverse_injective_sem (Xs,offx) (Ys,offy) w ⇔
+  ∀i. i < LENGTH Xs ⇒
+    let j = mk_array_ind (EL i Xs,offy) w in
+      0 ≤ j ∧ j < &LENGTH Ys ∧
+      varc w (EL (Num j) Ys) = &i + offx
+End
+
 Definition channeling_constr_sem_def:
   channeling_constr_sem c w ⇔
-  case c of Inverse Xsi Ysi =>
-    inverse_sem Xsi Ysi w
+  case c of
+    Inverse Xsi Ysi => inverse_sem Xsi Ysi w
+  | InverseInjective Xsi Ysi => inverse_injective_sem Xsi Ysi w
 End
 
 (***
@@ -1106,12 +1143,19 @@ Definition mindistance_sem_def:
           0 ≤ EL j $ EL i R ∧ EL j $ EL i R ≤ dist i j
 End
 
+(* Each (X,Y,d,Zr) in ds is the reified difference X − Y ≤ d *)
+Definition difference_sem_def:
+  difference_sem ds w ⇔
+  EVERY (λ(X,Y,d,Zr). reify_sem Zr w (varc w X - varc w Y ≤ d)) ds
+End
+
 Definition misc_constr_sem_def:
   misc_constr_sem c w ⇔
   case c of
     Circuit Xs => circuit_sem Xs w
   | Knapsack css Xs Ts => knapsack_sem css Xs Ts w
   | MinDistance Xs Z D optR => mindistance_sem Xs Z D optR w
+  | Difference ds => difference_sem ds w
 End
 
 (***
@@ -1267,6 +1311,28 @@ Definition sorting_constr_sem_def:
       argsort_sem Xs Ps offset w
 End
 
+(***
+  graph_constr
+***)
+
+(* Ns and Es are 0/1; one Es per edge; each edge (u,v) joins nodes
+   u and v; a selected edge has both of its endpoints selected. *)
+Definition subgraph_sem_def:
+  subgraph_sem edges Ns Es w ⇔
+  LENGTH Es = LENGTH edges ∧
+  EVERY (λX. varc w X = 0 ∨ varc w X = 1) (Ns ++ Es) ∧
+  EVERY (λ((u,v),E).
+    u < LENGTH Ns ∧ v < LENGTH Ns ∧
+    (varc w E = 1 ⇒ varc w (EL u Ns) = 1 ∧ varc w (EL v Ns) = 1))
+    (ZIP (edges,Es))
+End
+
+Definition graph_constr_sem_def:
+  graph_constr_sem c w ⇔
+  case c of
+    Subgraph edges Ns Es => subgraph_sem edges Ns Es w
+End
+
 Definition constraint_sem_def:
   constraint_sem c (w: 'a assignment) ⇔
   case c of
@@ -1281,6 +1347,7 @@ Definition constraint_sem_def:
   | Misc c => misc_constr_sem c w
   | Scheduling c => scheduling_constr_sem c w
   | Sorting c => sorting_constr_sem c w
+  | Graph c => graph_constr_sem c w
 End
 
 (* Top-level problem syntax and semantics *)

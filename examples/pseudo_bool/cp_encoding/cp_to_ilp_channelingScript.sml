@@ -210,10 +210,161 @@ Proof
   intLib.ARITH_TAC
 QED
 
+(* InverseInjective:
+   With Xsi = (Xs,offx) and Ysi = (Ys,offy) and LENGTH Ys = n,
+   1. offy ≤ Xs[i] ≤ offy + n - 1, and
+   2. Xs[i] = offy + j ⇒ Ys[j] = offx + i
+*)
+
+(* B ⇒ A, as a PB row *)
+Theorem iconstraint_sem_bvar_imply[local]:
+  iconstraint_sem ([], [(1i,Pos A);(-1,Pos B)], 0) (wi,wb) ⇔
+  (wb B ⇒ wb A)
+Proof
+  simp[iconstraint_sem_def]>>
+  Cases_on‘wb A’>>
+  Cases_on‘wb B’>>
+  simp[]
+QED
+
+(* the range rows of Xs, then the channel rows Xs[i] = offy+j ⇒ Ys[j] = offx+i *)
+Definition cencode_inverse_injective_rows_def:
+  cencode_inverse_injective_rows bnd name Xs offx Ys offy =
+  Append (cmk_bounds_all bnd name «X_» Xs offy (offy + &LENGTH Ys - 1))
+    (flat_app (MAPi (λi X.
+      let pre = toString (i+1) ^ «_» in
+      List (MAPi (λj Y.
+        (SOME (mk_name name (pre ^ toString (j+1) ^ «le»)),
+         ([], [(1, Pos (INL (Eq Y (offx + &i))));
+               (-1, Pos (INL (Eq X (offy + &j))))], 0))) Ys)) Xs))
+End
+
+Definition encode_inverse_injective_def:
+  encode_inverse_injective bnd Xsi Ysi name =
+  let (Xs,offx) = Xsi in
+  let (Ys,offy) = Ysi in
+    FLAT (FLAT (GENLIST
+      (λj. MAP (λX. encode_full_eq bnd X (offy + &j)) Xs) (LENGTH Ys))) ++
+    FLAT (FLAT (GENLIST
+      (λi. MAP (λY. encode_full_eq bnd Y (offx + &i)) Ys) (LENGTH Xs))) ++
+    abstr (cencode_inverse_injective_rows bnd name Xs offx Ys offy)
+End
+
+Theorem encode_inverse_injective_sem_1:
+  valid_assignment bnd wi ∧
+  inverse_injective_sem Xsi Ysi wi ⇒
+  EVERY (λx. iconstraint_sem x (wi,reify_avar cs wi))
+    (encode_inverse_injective bnd Xsi Ysi name)
+Proof
+  simp[encode_inverse_injective_def,cencode_inverse_injective_rows_def]>>
+  rpt (pairarg_tac>>fs[])>>
+  rename1‘inverse_injective_sem (Xs,offx) (Ys,offy) _’>>
+  fs[inverse_injective_sem_def]>>
+  rw[cmk_bounds_all_sem]
+  >>~-([‘encode_full_eq _ _ _’],
+    simp[EVERY_FLAT,EVERY_GENLIST,EVERY_MAP,EVERY_MEM,
+      reify_avar_def,reify_reif_def])
+  >>~-([‘MEM _ _’],
+    gvs[MEM_EL,mk_array_ind_def]>>
+    first_x_assum drule>>
+    intLib.ARITH_TAC)>>
+  ntac 2 (rw[EVERY_FLAT,Once EVERY_MEM,MEM_MAPi])>>
+  qmatch_goalsub_rename_tac ‘Eq (EL j Ys) (offx + &i)’>>
+  simp[iconstraint_sem_bvar_imply,reify_avar_def,reify_reif_def]>>
+  strip_tac>>
+  first_x_assum (qspec_then ‘i’ mp_tac)>>
+  simp[mk_array_ind_def,integerTheory.INT_ADD_COMM]
+QED
+
+Theorem encode_inverse_injective_sem_2:
+  valid_assignment bnd wi ∧
+  EVERY (λx. iconstraint_sem x (wi,wb))
+    (encode_inverse_injective bnd Xsi Ysi name) ⇒
+  inverse_injective_sem Xsi Ysi wi
+Proof
+  simp[encode_inverse_injective_def,cencode_inverse_injective_rows_def]>>
+  rpt (pairarg_tac>>fs[])>>
+  rename1‘inverse_injective_sem (Xs,offx) (Ys,offy) _’>>
+  strip_tac>>
+  qpat_x_assum‘EVERY _ (abstr (cmk_bounds_all _ _ _ _ _ _))’mp_tac>>
+  simp[cmk_bounds_all_sem]>>
+  rw[inverse_injective_sem_def,mk_array_ind_def]>>
+  rename1 ‘i < LENGTH Xs’>>
+  ‘MEM (EL i Xs) Xs’ by simp[EL_MEM]
+  >- (first_x_assum drule>>intLib.ARITH_TAC)
+  >- (first_x_assum drule>>intLib.ARITH_TAC)>>
+  first_x_assum drule>>
+  strip_tac>>
+  qabbrev_tac ‘j = Num (varc wi (EL i Xs) − offy)’>>
+  ‘&j = varc wi (EL i Xs) − offy’ by (
+    simp[Abbr‘j’,integerTheory.INT_OF_NUM]>>
+    intLib.ARITH_TAC)>>
+  ‘j < LENGTH Ys’ by (
+    ‘&j < &LENGTH Ys’ suffices_by simp[]>>
+    intLib.ARITH_TAC)>>
+  qpat_x_assum ‘EVERY _ (FLAT (MAPi _ _))’ mp_tac>>
+  simp[EVERY_FLAT,EVERY_MAP,Once EVERY_MEM,MEM_MAPi,PULL_EXISTS]>>
+  disch_then (qspec_then ‘i’ mp_tac)>>
+  simp[Once EVERY_MEM,MEM_MAPi,PULL_EXISTS,iconstraint_sem_bvar_imply]>>
+  disch_then (qspec_then ‘j’ mp_tac)>>
+  simp[]>>
+  qpat_x_assum ‘EVERY _ (FLAT (FLAT (GENLIST (λj. _) (LENGTH Ys))))’ mp_tac>>
+  simp[EVERY_FLAT,EVERY_GENLIST,EVERY_MAP,EVERY_MEM]>>
+  disch_then (qspec_then ‘j’ mp_tac)>>
+  simp[]>>
+  disch_then (qspec_then ‘EL i Xs’ mp_tac)>>
+  simp[EL_MEM]>>
+  qpat_x_assum ‘EVERY _ (FLAT (FLAT (GENLIST _ (LENGTH Xs))))’ mp_tac>>
+  simp[EVERY_FLAT,EVERY_GENLIST,EVERY_MAP,EVERY_MEM]>>
+  disch_then (qspec_then ‘i’ mp_tac)>>
+  simp[]>>
+  disch_then (qspec_then ‘EL j Ys’ mp_tac)>>
+  simp[EL_MEM,integerTheory.INT_ADD_COMM]
+QED
+
+Definition cencode_inverse_injective_def:
+  cencode_inverse_injective bnd Xsi Ysi name ec =
+  let (Xs,offx) = Xsi in
+  let (Ys,offy) = Ysi in
+  let
+    (xs,ec') = fold_cenc (λj ec.
+      fold_cenc (λX ec. cencode_full_eq bnd X (offy + &j) ec) Xs ec)
+      (COUNT_LIST (LENGTH Ys)) ec;
+    (ys,ec'') = fold_cenc (λi ec.
+      fold_cenc (λY ec. cencode_full_eq bnd Y (offx + &i) ec) Ys ec)
+      (COUNT_LIST (LENGTH Xs)) ec'
+  in
+    (Append (Append xs ys)
+      (cencode_inverse_injective_rows bnd name Xs offx Ys offy),
+     ec'')
+End
+
+Theorem cencode_inverse_injective_sem:
+  valid_assignment bnd wi ∧
+  cencode_inverse_injective bnd Xsi Ysi name ec = (es, ec') ⇒
+  enc_rel wi es (encode_inverse_injective bnd Xsi Ysi name) ec ec'
+Proof
+  simp[cencode_inverse_injective_def,encode_inverse_injective_def]>>
+  rpt (pairarg_tac>>fs[])>>
+  rw[]>>
+  irule enc_rel_Append>>
+  irule_at Any enc_rel_abstr>>
+  irule enc_rel_Append>>
+  simp[GSYM MAP_COUNT_LIST,FLAT_FLAT_MAP]>>
+  rpt (irule_at Any enc_rel_fold_cenc)>>
+  first_assum (irule_at Any)>>
+  last_assum (irule_at Any)>>
+  rw[]>>
+  irule enc_rel_fold_cenc>>
+  pop_assum (irule_at Any)>>
+  metis_tac[enc_rel_encode_full_eq]
+QED
+
 Definition encode_channeling_constr_def:
   encode_channeling_constr bnd c name =
-  case c of Inverse Xsi Ysi =>
-    encode_inverse bnd Xsi Ysi name
+  case c of
+    Inverse Xsi Ysi => encode_inverse bnd Xsi Ysi name
+  | InverseInjective Xsi Ysi => encode_inverse_injective bnd Xsi Ysi name
 End
 
 Theorem encode_channeling_constr_sem_1:
@@ -224,8 +375,9 @@ Theorem encode_channeling_constr_sem_1:
     (encode_channeling_constr bnd c name)
 Proof
   Cases_on`c`>>
-  rw[encode_channeling_constr_def,channeling_constr_sem_def]>>
-  metis_tac[encode_inverse_sem_1]
+  rw[encode_channeling_constr_def,channeling_constr_sem_def]
+  >- metis_tac[encode_inverse_sem_1]
+  >- metis_tac[encode_inverse_injective_sem_1]
 QED
 
 Theorem encode_channeling_constr_sem_2:
@@ -235,15 +387,17 @@ Theorem encode_channeling_constr_sem_2:
   channeling_constr_sem c wi
 Proof
   Cases_on`c`>>
-  rw[encode_channeling_constr_def,channeling_constr_sem_def]>>
-  metis_tac[encode_inverse_sem_2]
+  rw[encode_channeling_constr_def,channeling_constr_sem_def]
+  >- metis_tac[encode_inverse_sem_2]
+  >- metis_tac[encode_inverse_injective_sem_2]
 QED
 
 (* Concrete encodings - TODO *)
 Definition cencode_channeling_constr_def:
   cencode_channeling_constr bnd c name ec =
-  case c of Inverse Xsi Ysi =>
-    cencode_inverse bnd Xsi Ysi name ec
+  case c of
+    Inverse Xsi Ysi => cencode_inverse bnd Xsi Ysi name ec
+  | InverseInjective Xsi Ysi => cencode_inverse_injective bnd Xsi Ysi name ec
 End
 
 Theorem cencode_channeling_constr_sem:
@@ -254,4 +408,5 @@ Proof
   Cases_on‘c’>>
   rw[cencode_channeling_constr_def,encode_channeling_constr_def]
   >- metis_tac[cencode_inverse_sem]
+  >- metis_tac[cencode_inverse_injective_sem]
 QED
