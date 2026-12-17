@@ -339,6 +339,34 @@ Definition dont_lift_def:
         | NONE => F
 End
 
+Definition dest_ConstCons_def:
+  dest_ConstCons (BlockOp (Constant (ConstCons t cs))) = SOME (t,cs) ∧
+  dest_ConstCons _ = NONE
+End
+
+Theorem dest_ConstCons_pmatch:
+  dest_ConstCons x =
+    pmatch x of
+    | BlockOp (Constant (ConstCons t cs)) => SOME (t,cs)
+    | _ => NONE
+Proof
+  CONV_TAC(RAND_CONV patternMatchesLib.PMATCH_ELIM_CONV)
+  \\ Cases_on ‘x’ \\ EVAL_TAC
+  \\ Cases_on ‘b’ \\ EVAL_TAC
+  \\ Cases_on ‘c’ \\ EVAL_TAC
+QED
+
+(* a constant as an expression that builds it, so that equality tests against
+   it can be split into tests on its parts *)
+Definition const_exp_def:
+  const_exp (ConstCons t cs) = Op None (BlockOp (Cons t)) (const_exps cs []) ∧
+  const_exp (ConstInt i) = Op None (IntOp (Const i)) [] ∧
+  const_exp (ConstStr s) = Op None (BlockOp (Constant (ConstStr s))) [] ∧
+  const_exp (ConstWord64 w) = Op None (BlockOp (Constant (ConstWord64 w))) [] ∧
+  const_exps [] acc = acc ∧
+  const_exps (c::cs) acc = const_exps cs (const_exp c :: acc)
+End
+
 Definition lift_exps_def:
   lift_exps [] n binds = ([],n,binds) ∧
   lift_exps (x::xs) n binds =
@@ -350,6 +378,11 @@ Definition lift_exps_def:
             (let (ys,n,binds) = lift_exps ys n binds in
              let (xs,n,binds) = lift_exps xs n binds in
                (Op None (BlockOp (Cons t)) ys::xs,n,binds))
+         | NONE =>
+         case dest_Op_Nil dest_ConstCons x of
+         | SOME (t,cs) =>
+            (let (xs,n,binds) = lift_exps xs n binds in
+               (const_exp (ConstCons t cs)::xs,n,binds))
          | NONE =>
             (let (xs,n1,binds) = lift_exps xs (n + 1) (binds ++ [x]) in
               (Var None n::xs,n1,binds))

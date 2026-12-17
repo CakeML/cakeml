@@ -75,6 +75,13 @@ Definition eq_vars_def:
       (Fun «x» (Fun «y» (call_eq var_x (Var (Short «y»))))))
 End
 
+(* fun f x = if M.= x c then 1 else 2 *)
+Definition if_eq_right_def:
+  if_eq_right op c =
+    with_eq op (Dlet NoLocs (Pvar «f») (Fun «x»
+      (If (call_eq var_x c) (Lit (IntLit 1)) (Lit (IntLit 2)))))
+End
+
 (* fun f x = op x c, i.e. the primitive applied directly *)
 Definition prim_right_def:
   prim_right op c =
@@ -94,6 +101,7 @@ End
 val _ = cv_auto_trans bvl_of_f_def;
 val _ = cv_auto_trans eq_right_def;
 val _ = cv_auto_trans eq_left_def;
+val _ = cv_auto_trans if_eq_right_def;
 val _ = cv_auto_trans eq_vars_def;
 val _ = cv_auto_trans prim_right_def;
 val _ = cv_auto_trans top_eq_right_def;
@@ -133,11 +141,18 @@ Proof
   cv_eval_tac
 QED
 
-(* a constant tuple stays in place, but polymorphic equality compares it *)
+(* if x = (4,"hi") then 1 else 2: the constant tuple is never built; the
+   polymorphic equality test becomes a test of the tag and length followed by
+   a type-specific test of each field *)
 Theorem poly_eq_tuple[local]:
-  bvl_of_f conf (eq_right Equality (Con NONE [Lit (IntLit 1); Lit (StrLit «a»)])) =
-  SOME (Op (BlockOp Equal)
-          [Op (BlockOp (Build [Int 1; Str «a»; Con 0 [0; 1]])) []; Var 0])
+  bvl_of_f conf
+    (if_eq_right Equality (Con NONE [Lit (IntLit 4); Lit (StrLit «hi»)])) =
+  SOME (If (Let [Var 0]
+              (If (Op (BlockOp (TagLenEq 0 2)) [Var 0])
+                 (If (Op (BlockOp (EqualConst (Int 4))) [mk_elem_at (Var 0) 0])
+                    (Op (BlockOp (EqualConst (Str «hi»))) [mk_elem_at (Var 0) 1])
+                    mk_unit) mk_unit))
+         (Op (IntOp (Const 1)) []) (Op (IntOp (Const 2)) []))
 Proof
   cv_eval_tac
 QED

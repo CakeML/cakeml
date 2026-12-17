@@ -2143,6 +2143,8 @@ Termination
   \\ imp_res_tac decide_inline_alt_LetInline \\ fs []
 End
 
+val _ = cv_trans clos_opTheory.const_exp_def;
+
 val pre = cv_auto_trans_pre_rec "" clos_opTheory.lift_exps_def
   (fn x =>
      (wf_rel_tac ‘measure $ λx. cv_size(FST x)’ >>

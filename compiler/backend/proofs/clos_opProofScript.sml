@@ -234,14 +234,8 @@ Theorem lift_exps_n:
     k = LENGTH binds2
 Proof
   ho_match_mp_tac lift_exps_ind \\ rpt strip_tac
-  \\ qpat_x_assum ‘lift_exps _ _ _ = _’ mp_tac
-  \\ rewrite_tac [lift_exps_def] THEN1 rw []
-  \\ Cases_on ‘dont_lift x’ \\ fs []
-  THEN1 (gvs [] \\ rpt (pairarg_tac \\ gvs []) \\ rw [])
-  \\ CASE_TAC \\ fs []
-  THEN1 (gvs [] \\ rpt (pairarg_tac \\ gvs []) \\ rw [])
-  \\ FULL_CASE_TAC \\ gvs []
-  \\ gvs [] \\ rpt (pairarg_tac \\ gvs []) \\ rw []
+  \\ gvs [lift_exps_def, AllCaseEqs()]
+  \\ rpt (pairarg_tac \\ gvs [])
 QED
 
 Theorem lift_exps_length:
@@ -252,6 +246,33 @@ Proof
   ho_match_mp_tac lift_exps_ind \\ rw []
   \\ fs [lift_exps_def] \\ gvs [AllCaseEqs()]
   \\ rpt (pairarg_tac \\ gvs [])
+QED
+
+Theorem dest_ConstCons_thm:
+  dest_ConstCons x = SOME (t,cs) ⇔ x = BlockOp (Constant (ConstCons t cs))
+Proof
+  Cases_on ‘x’ \\ fs [dest_ConstCons_def]
+  \\ Cases_on ‘b’ \\ fs [dest_ConstCons_def]
+  \\ Cases_on ‘c’ \\ fs [dest_ConstCons_def]
+  \\ eq_tac \\ rw []
+QED
+
+Theorem evaluate_const_exp:
+  (∀c env (s:('a,'b) state).
+     evaluate ([const_exp c],env,s) = (Rval [make_const c],s)) ∧
+  (∀cs acc env (s:('a,'b) state) vs.
+     evaluate (acc,env,s) = (Rval vs,s) ⇒
+     evaluate (const_exps cs acc,env,s) =
+       (Rval (REVERSE (MAP make_const cs) ++ vs),s))
+Proof
+  ho_match_mp_tac const_exp_ind \\ rpt strip_tac
+  >~ [‘const_exps (c::cs) acc’] >- (
+    simp [const_exp_def] \\ once_rewrite_tac [GSYM APPEND_ASSOC]
+    \\ first_x_assum irule \\ simp [Once evaluate_CONS])
+  >~ [‘ConstCons’] >- (
+    first_x_assum (qspecl_then [‘env’,‘s’,‘[]’] mp_tac)
+    \\ simp [const_exp_def, evaluate_def, do_app_def, make_const_def])
+  \\ simp [const_exp_def, evaluate_def, do_app_def, do_int_app_def, make_const_def]
 QED
 
 Theorem lift_exps_thm:
@@ -288,7 +309,18 @@ Proof
     \\ drule_all evaluate_dont_lift \\ fs [])
   \\ Cases_on ‘dest_Op dest_Cons x’ \\ fs []
   THEN1
-   (pairarg_tac \\ gvs [] \\ strip_tac \\ gvs []
+   (reverse (Cases_on ‘dest_Op_Nil dest_ConstCons x’) \\ fs []
+    THEN1
+     (PairCases_on ‘x'’ \\ fs []
+      \\ pairarg_tac \\ gvs [] \\ strip_tac \\ gvs []
+      \\ gvs [dest_Op_Nil_thm, dest_ConstCons_thm]
+      \\ qpat_x_assum ‘evaluate (_::_,_) = _’ mp_tac
+      \\ simp [Once evaluate_CONS, evaluate_def, do_app_def]
+      \\ Cases_on ‘evaluate (xs,env,s1)’ \\ strip_tac
+      \\ first_x_assum drule_all \\ strip_tac
+      \\ Cases_on ‘q’ \\ gvs []
+      \\ rw [] \\ simp [Once evaluate_CONS, evaluate_const_exp])
+    \\ pairarg_tac \\ gvs [] \\ strip_tac \\ gvs []
     \\ qpat_x_assum ‘evaluate _ = _’ mp_tac
     \\ simp [Once evaluate_CONS]
     \\ Cases_on ‘evaluate ([x],env,s1)’
@@ -388,6 +420,14 @@ Proof
   rw [EVERY_MEM] \\ res_tac \\ fs [simple_exp_pure]
 QED
 
+Theorem simple_exp_const_exp:
+  (∀c. simple_exp (const_exp c)) ∧
+  (∀cs acc. EVERY simple_exp acc ⇒ EVERY simple_exp (const_exps cs acc))
+Proof
+  ho_match_mp_tac const_exp_ind \\ rpt strip_tac \\ fs [const_exp_def]
+  \\ simp [Once simple_exp_cases]
+QED
+
 Theorem lift_exps_simple_exp:
   ∀xs n binds ys k binds2.
     lift_exps xs n binds = (ys,k,binds2) ⇒ EVERY simple_exp ys
@@ -395,7 +435,7 @@ Proof
   ho_match_mp_tac lift_exps_ind \\ rw []
   \\ fs [lift_exps_def] \\ gvs [AllCaseEqs()]
   \\ rpt (pairarg_tac \\ gvs [])
-  \\ gvs [dont_lift_thm]
+  \\ gvs [dont_lift_thm, simple_exp_const_exp]
   \\ once_rewrite_tac [simple_exp_cases] \\ fs []
 QED
 
@@ -891,7 +931,7 @@ QED
 
 Inductive red_rel:
 [red_rel_Op:]
-  (∀xs ys t op iop i tag t1 t2 s w ws test.
+  (∀xs ys t op iop i tag t1 t2 s w ws test c.
     red_rel xs ys ∧
     MEM op [
       IntOp iop;
@@ -901,9 +941,7 @@ Inductive red_rel:
       BlockOp (EqualConst (Str s));
       BlockOp (EqualConst (W64 w));
       BlockOp (EqualConst (Int i));
-      BlockOp (Constant (ConstInt i));
-      BlockOp (Constant (ConstStr s));
-      BlockOp (Constant (ConstWord64 w))] ⇒
+      BlockOp (Constant c)] ⇒
     red_rel [Op t op xs] ys)
 [∧]
   (red_rel [] [])
@@ -1039,7 +1077,16 @@ Proof
     \\ simp [Once red_rel_cases])
   \\ Cases_on ‘dest_Op dest_Cons x’ \\ gvs []
   THEN1
-   (full_simp_tac std_ss [APPEND,GSYM APPEND_ASSOC]
+   (reverse (Cases_on ‘dest_Op_Nil dest_ConstCons x’) \\ gvs []
+    THEN1
+     (PairCases_on ‘x'’ \\ gvs []
+      \\ rpt (pairarg_tac \\ gvs [])
+      \\ imp_res_tac lift_exps_acc \\ gvs [DROP_LENGTH_APPEND]
+      \\ qexists_tac ‘zs’ \\ fs []
+      \\ irule IMP_red_rel_cons \\ fs []
+      \\ gvs [dest_Op_Nil_thm, dest_ConstCons_thm]
+      \\ irule red_rel_Op \\ fs [red_rel_nil])
+    \\ full_simp_tac std_ss [APPEND,GSYM APPEND_ASSOC]
     \\ full_simp_tac std_ss [GSYM DROP_DROP_T |> ONCE_REWRITE_RULE [ADD_COMM]]
     \\ full_simp_tac std_ss [DROP_LENGTH_APPEND] \\ gvs []
     \\ drule IMP_red_rel_cons_1
@@ -1257,6 +1304,13 @@ Proof
   \\ rw [] \\ fs [] \\ eq_tac \\ rw []
 QED
 
+Theorem fv_const_exp[local]:
+  (∀c n. ¬fv1 n (const_exp c)) ∧
+  (∀cs acc n. fv n (const_exps cs acc) ⇔ fv n acc)
+Proof
+  ho_match_mp_tac const_exp_ind \\ rw [const_exp_def] \\ gvs [fv1_thm]
+QED
+
 Theorem lift_exps_fv:
   ∀xs n binds ys k binds2.
     lift_exps xs n binds = (ys,k,binds2) ∧ n = LENGTH binds ⇒
@@ -1278,7 +1332,13 @@ Proof
   \\ fs []
   \\ Cases_on ‘dest_Op dest_Cons x’ \\ gvs []
   THEN1
-   (rpt (pairarg_tac \\ fs []) \\ strip_tac \\ gvs []
+   (reverse (Cases_on ‘dest_Op_Nil dest_ConstCons x’) \\ gvs []
+    THEN1
+     (PairCases_on ‘x'’ \\ gvs []
+      \\ rpt (pairarg_tac \\ fs []) \\ strip_tac \\ gvs []
+      \\ gvs [fv_const_exp]
+      \\ rw [] \\ res_tac \\ fs [])
+    \\ rpt (pairarg_tac \\ fs []) \\ strip_tac \\ gvs []
     \\ full_simp_tac std_ss [fv1_def,fv_def]
     \\ rw [] \\ res_tac \\ fs []
     \\ imp_res_tac lift_exps_acc
