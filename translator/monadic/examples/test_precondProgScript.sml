@@ -107,6 +107,10 @@ Definition f11_def:
                   | x::xs => (do l <- f11 xs; return (1 + l) od)
 End
 val f11_v_thm = m_translate f11_def;
+val _ = let
+  val mat = fetch "-" "f11_v_def" |> concl |> rhs |> find_term astSyntax.is_Mat
+  in not (can (find_term (aconv ``MAP ast$Pvar``)) mat) orelse
+     failwith "Monadic list case retained MAP Pvar" end;
 
 Definition f12_def:
   f12 x = ((return (1:num)) otherwise (return 0))
