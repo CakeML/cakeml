@@ -46,7 +46,7 @@ val x64_data_conf =
   ``<| tag_bits := 4; len_bits := 4; pad_bits := 2; len_size := 32;
        arch_width := Arch64; has_div := F; has_longdiv := T; has_imul := T; has_idiv := T;
        has_fp_ops := T; has_fp_tern := F; be := F; call_empty_ffi := F;
-       gc_kind := Simple |>``
+       gc_kind := Simple; malloc_heap := F |>``
 val x64_word_conf = ``<| bitmaps_length := 0; stack_frame_size := LN |>``
 (* perf_calls=T yields an unverified binary suitable for
    `perf record --call-graph fp` profiling (x64 only). *)

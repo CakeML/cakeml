@@ -9,7 +9,7 @@ Ancestors
   ml_hol_kernel_funsProg ml_hol_kernelProg reader readerProof
   reader_init pretty
 Libs
-  preamble basis ml_monad_translator_interfaceLib cfMonadLib
+  preamble basis ml_monad_translator_interfaceLib cfMonadLib ml_sptreeLib
 
 val _ = temp_delsimps ["NORMEQ_CONV"]
 val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj"]
@@ -98,11 +98,8 @@ val r = translate thm2str_applist_def;
 (* ------------------------------------------------------------------------- *)
 
 val r = translate init_state_def;
-val r = translate mk_BN_def;
-val r = translate mk_BS_def;
-val r = translate insert_def;
-val r = translate delete_def;
-val r = translate lookup_def;
+val _ = ml_sptreeLib.translate_sptree_funs
+  ["insert","delete","lookup","toAList"];
 val r = translate push_def;
 val r = translate insert_dict_def;
 val r = translate delete_dict_def;
@@ -112,13 +109,8 @@ val r = translate stringTheory.isDigit_def;
 (* TODO This could be done in the Kernel module *)
 
 val _ = (use_mem_intro := true);
-val _ = translate rev_assocd_def
-Theorem tymatch_ind =
-  REWRITE_RULE [GSYM rev_assocd_thm] holSyntaxExtraTheory.tymatch_ind
-val _ = add_preferred_thy"-";
-val r = holSyntaxExtraTheory.tymatch_def
-        |> REWRITE_RULE [GSYM rev_assocd_thm]
-        |> translate;
+val r = translate holSyntaxLibTheory.REV_ASSOCD_def;
+val r = translate holSyntaxExtraTheory.tymatch_def;
 val _ = (use_mem_intro := false);
 val r = translate OPTION_MAP_DEF;
 val r = translate FOLDL;
@@ -179,9 +171,6 @@ val _ = update_precondition beta_conv_side;
 val r = translate commas_def;
 val r = translate listof_def;
 val r = translate obj_t_def;
-val r = translate sptreeTheory.lrnext_def;
-val r = translate foldi_def;
-val r = translate toAList_def;
 val r = translate obj2str_applist_def;
 val r = translate st2str_applist_def;
 

@@ -1746,7 +1746,7 @@ Theorem FromList_thm:
       if q = SOME NotEnoughSpace then
         r.ffi = t.ffi /\
         option_le r.stack_max s2.stack_max /\
-        (c.gc_kind <> None ∧ no_thunks_in_refs s.refs ==>
+        (c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
          (case (v1,v2) of
            (Number n,_) => ~small_num s.limits.arch_64_bit n \/
                            ~(Num n < dimword (:α) DIV 16) \/
@@ -5832,7 +5832,7 @@ Proof
     \\ `¬lim_safe s.limits (BlockOp (Cons tag)) vals` by (
       qpat_x_assum `state_rel _ _ _ _ _ _ _`
         (strip_assume_tac o REWRITE_RULE [state_rel_thm])
-      \\ qpat_x_assum `limits_inv _ _ _ _ _ _`
+      \\ qpat_x_assum `limits_inv _ _ _ _ _ _ _ _ _`
         (strip_assume_tac o REWRITE_RULE [limits_inv_def])
       \\ imp_res_tac get_vars_IMP_LENGTH
       \\ qpat_x_assum `encode_header _ _ _ = NONE` mp_tac
@@ -6005,7 +6005,7 @@ Theorem parts_to_words_NONE[local]:
     parts_to_words c m aa parts off = NONE ∧ good_dimindex (:'a) ∧
     heap_in_memory_store heap a sp sp1 gens c t.store t.memory t.mdomain limit ⇒
     limits_inv s.limits (FLOOKUP t.store HeapLength) t.stack_limit
-               c.len_size c.has_fp_ops c.has_fp_tern ⇒
+               c.len_size c.has_fp_ops c.has_fp_tern c.malloc_heap c.gc_kind hh ⇒
     EXISTS ($¬ ∘ lim_safe_part s.limits) parts
 Proof[exclude_simps = EXP_LE_LOG_SIMP EXP_LT_LOG_SIMP LE_EXP_LOG_SIMP LT_EXP_LOG_SIMP LOG_NUMERAL EXP_LT_1 ONE_LE_EXP TWO_LE_EXP]
   Induct

@@ -34,6 +34,17 @@ Clock-erased successful execution interfaces for program composition.
 Definitions and theorems supporting ml_progLib, which constructs a
 CakeML program and its semantic environment.
 
+[ml_sptreeLib.sml](ml_sptreeLib.sml):
+Functions for translating the functions of sptreeTheory. Functions that do
+arithmetic on keys are translated via their versions in ml_sptreeTheory.
+
+[ml_sptreeScript.sml](ml_sptreeScript.sml):
+Versions of sptree functions that use small number arithmetic on the keys,
+and proofs that they are equal to the originals. Used by ml_sptreeLib.
+
+[ml_sptree_demoScript.sml](ml_sptree_demoScript.sml):
+Demonstration of using ml_sptreeLib to translate the sptree functions.
+
 [ml_translatorLib.sml](ml_translatorLib.sml):
 The HOL to CakeML translator itself.
 The main entry point is the translate function.

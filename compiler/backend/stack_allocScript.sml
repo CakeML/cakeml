@@ -456,6 +456,80 @@ Definition SetNewTrigger_def:
                    (Seq (add_inst 1 ib) (Set TriggerGC 1)))]
 End
 
+(* Heap resizing in malloc mode, run after a full (Simple) GC, with the
+   return address in register 0; see grow_heap in wordSem, which this
+   code follows step by step. Malloc and Free keep only the
+   ffi_save_regs, so the return address is kept in Temp 0w meanwhile. *)
+Definition grow_halt_code_def:
+  grow_halt_code =
+    list_Seq [const_inst 1 0; Set (Temp 0w) 1; const_inst 1 1; Halt 1]
+End
+
+(* computes the new length of the heap halves in register 7, see
+   heap_new_len in wordSem; register 3 holds the current length *)
+Definition grow_len_code_def:
+  grow_len_code aw =
+    list_Seq
+      [Get 1 CurrHeap; Get 2 NextFree; sub_inst 2 1;  (* 2 := used *)
+       Get 3 HeapLength; move 4 3; sub_inst 4 2;      (* 4 := free *)
+       move 6 2; right_shift_inst 6 2;
+       Get 5 AllocSize;
+       If Lower 6 (Reg 5) (move 6 5) Skip;
+       If Lower 4 (Reg 6)
+         (list_Seq
+            [Get 7 HeapMax;
+             If Lower 3 (Reg 7)
+               (list_Seq [move 8 3; add_inst 8 3;
+                          If Lower 7 (Reg 8) Skip (move 7 8)])
+               (move 7 3)])
+         (list_Seq
+            [move 7 3; move 8 3; right_shift_inst 8 3;
+             If Lower 8 (Reg 2) Skip
+               (list_Seq
+                  [Get 8 HeapMin;
+                   If Lower 8 (Reg 3)
+                     (list_Seq
+                        [move 9 3;
+                         right_shift_inst 9 (word_shift (arch_width_bits aw) + 1);
+                         left_shift_inst 9 (word_shift (arch_width_bits aw));
+                         If Lower 9 (Reg 8) (move 9 8) Skip;
+                         move 8 9; sub_inst 8 2;
+                         If Lower 8 (Reg 5) Skip (move 7 9)])
+                     Skip])])]
+End
+
+Definition grow_code_def:
+  grow_code aw =
+    Seq (grow_len_code aw)
+       (If Equal 7 (Reg 3) Skip
+         (list_Seq
+            [Set HeapLength 7;
+             Set (Temp 0w) 0;
+             (* 1. free the unused half *)
+             Get 1 OtherHeap; Free 1 0;
+             (* 2. malloc a half of the new size *)
+             Get 1 HeapLength; Malloc 1 0;
+             If Equal 1 (Imm 0) grow_halt_code Skip;
+             Set OtherHeap 1;
+             (* 3. copy the live data into it *)
+             Get 0 NextFree; Get 2 CurrHeap; sub_inst 0 2;
+             right_shift_inst 0 (word_shift (arch_width_bits aw));
+             move 3 1;
+             memcpy_code aw;
+             (* 4. free the old half *)
+             Get 1 CurrHeap; Free 1 0;
+             (* 5. malloc the other half *)
+             Get 1 HeapLength; Malloc 1 0;
+             If Equal 1 (Imm 0) grow_halt_code Skip;
+             (* the new halves are OtherHeap and register 1 *)
+             Get 2 OtherHeap; Get 3 CurrHeap;
+             Set OtherHeap 1; Set CurrHeap 2;
+             Get 4 NextFree; sub_inst 4 3; add_inst 4 2; Set NextFree 4;
+             Get 4 GlobReal; sub_inst 4 3; add_inst 4 2; Set GlobReal 4;
+             Get 4 HeapLength; add_inst 4 2; Set EndOfHeap 4; Set TriggerGC 4;
+             Get 0 (Temp 0w); const_inst 1 0; Set (Temp 0w) 1]))
+End
+
 Definition word_gc_code_def:
   word_gc_code aw conf =
     case conf.gc_kind of
@@ -469,7 +543,7 @@ Definition word_gc_code_def:
                If Test 1 (Reg 1) Skip (Seq (const_inst 1 1) (Halt 1))])
     | Simple =>
         (list_Seq
-              [Set AllocSize 1;
+             ([Set AllocSize 1;
                Set NextFree 0;
                const_inst 1 0;
                move 2 1;
@@ -501,10 +575,18 @@ Definition word_gc_code_def:
                Get 0 NextFree;
                Set NextFree 8;
                Set EndOfHeap 2;
-               Set TriggerGC 2;
-               Get 1 AllocSize;
-               sub_inst 2 8;
-               If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip ])
+               Set TriggerGC 2] ++
+              (if ~conf.malloc_heap then
+                 [Get 1 AllocSize;
+                  sub_inst 2 8;
+                  If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip]
+               else
+                 [grow_code aw;
+                  Get 1 AllocSize;
+                  Get 2 TriggerGC;
+                  Get 8 NextFree;
+                  sub_inst 2 8;
+                  If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip])))
     | Generational gen_sizes =>
         (word_gc_partial_or_full gen_sizes
               (* gen_gc_partial *)
@@ -636,7 +718,7 @@ Definition word_gc_code_def:
 End
 
 Definition stubs_def:
-  stubs aw conf = [(gc_stub_location, Seq (word_gc_code aw conf) (Return 0),
+  stubs aw conf = [(gc_stub_location, Seq (word_gc_code aw conf) (Return 0 LN),
                  Metadata «_GC» [Stub])]
 End
 
@@ -653,10 +735,10 @@ val next_lab_quotation = `
     | Seq p1 p2 => next_lab p1 (next_lab p2 aux)
     | If _ _ _ p1 p2 => next_lab p1 (next_lab p2 aux)
     | Loop p => next_lab p aux
-    | Call NONE _ NONE => aux
-    | Call NONE _ (SOME (_,_,l2)) => MAX aux (l2 + 2)
-    | Call (SOME (p,_,_,l2)) _ NONE => next_lab p (MAX aux (l2 + 2))
-    | Call (SOME (p,_,_,l2)) _ (SOME (p',_,l3)) =>
+    | Call NONE _ NONE _ => aux
+    | Call NONE _ (SOME (_,_,l2)) _ => MAX aux (l2 + 2)
+    | Call (SOME (p,_,_,l2)) _ NONE _ => next_lab p (MAX aux (l2 + 2))
+    | Call (SOME (p,_,_,l2)) _ (SOME (p',_,l3)) _ =>
           next_lab p (next_lab p' ((MAX (MAX l2 l3 + 2) aux)))
     | _ => aux`
 in
@@ -689,16 +771,18 @@ val comp_quotation = `
     | Loop p1 =>
         let (q1,m) = comp n m p1 in
           (Loop q1,m)
-    | Call NONE dest exc => (Call NONE dest NONE,m)
-    | Call (SOME (p1,lr,l1,l2)) dest exc =>
+    | Call NONE dest exc live => (Call NONE dest NONE live,m)
+    | Call (SOME (p1,lr,l1,l2)) dest exc live =>
         let (q1,m) = comp n m p1 in
          (case exc of
-          | NONE => (Call (SOME (q1,lr,l1,l2)) dest NONE,m)
+          | NONE => (Call (SOME (q1,lr,l1,l2)) dest NONE live,m)
           | SOME (p2,k1,k2) =>
               let (q2,m) = comp n m p2 in
-                (Call (SOME (q1,lr,l1,l2)) dest (SOME (q2,k1,k2)),m))
-    | Alloc k => (Call (SOME (Skip,0,n,m)) (INL gc_stub_location) NONE,m+1)
-    | StoreConsts k1 k2 (SOME loc) => (Call (SOME (Skip,0,n,m)) (INL loc) NONE,m+1)
+                (Call (SOME (q1,lr,l1,l2)) dest (SOME (q2,k1,k2)) live,m))
+    | Alloc k =>
+        (Call (SOME (Skip,0,n,m)) (INL gc_stub_location) NONE (insert k () LN),m+1)
+    | StoreConsts k1 k2 (SOME loc) =>
+        (Call (SOME (Skip,0,n,m)) (INL loc) NONE (store_consts_live k2),m+1)
     | _ => (p,m) `
 in
 val comp_def = Define comp_quotation

@@ -6,7 +6,7 @@ Ancestors
   errorMonad sptree
   aig_parse aigProg
 Libs
-  preamble ml_translatorLib MapProgLib aig_translationLib
+  preamble ml_translatorLib MapProgLib aig_translationLib ml_sptreeLib
 
 val _ = translation_extends "aigProg";
 
@@ -72,7 +72,9 @@ val r = translate aig_parseTheory.parse_ands_def;
 
 val r = translate (aig_parseTheory.parse_aiger_def |> demonadify);
 
-val r = translate sptreeTheory.insert_def;
+val _ = ml_sptreeLib.translate_sptree_funs
+  ["insert","lookup","fromAList","foldi"];
+
 val r = translate (aig_parseTheory.parse_mapping_def |> demonadify);
 val r = translate aig_parseTheory.add_mapping_def;
 
@@ -82,18 +84,12 @@ val r = translate (aig_parseTheory.parse_symbol_table_def |> demonadify);
 
 val r = translate (aig_parseTheory.parse_aiger_and_symbols_def |> demonadify);
 
-val r = translate sptreeTheory.lookup_def;
-val r = translate sptreeTheory.fromAList_def;
-
 val r = translate aig_parseTheory.default_shared_def;
 val r = translate aig_parseTheory.shared_lit_def;
 val r = translate aig_parseTheory.shared_latch_key_def;
 val r = translate aig_parseTheory.shared_latch_map_def;
 val r = translate aig_parseTheory.shared_latches_def;
 val r = translate aig_parseTheory.shared_aig_def;
-
-val r = translate sptreeTheory.lrnext_def;
-val r = translate sptreeTheory.foldi_def;
 
 (* make_interv returns a finite_map; we want to make sure it gets translated
    to something efficient. *)

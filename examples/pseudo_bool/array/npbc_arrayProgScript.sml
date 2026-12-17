@@ -48,24 +48,6 @@ val r = translate OPTION_MAP2_DEF;
 (* Translate steps in check_cutting *)
 val r = translate listTheory.REV_DEF;
 val r = translate offset_def;
-val res = translate mk_BN_def;
-val res = translate mk_BS_def;
-val res = translate delete_def;
-val res = translate insert_def;
-val res = translate lookup_def;
-val res = translate map_def;
-
-val res = translate spt_center_def;
-val res = translate spt_right_def;
-val res = translate spt_left_def;
-val res = translate spts_to_alist_add_pause_def;
-val res = translate spts_to_alist_aux_def;
-val res = translate spts_to_alist_def;
-val res = translate toSortedAList_def;
-
-val res = translate lrnext_def;
-val res = translate foldi_def;
-val res = translate toAList_def;
 
 val r = translate add_terms_def;
 val r = translate add_listsLR_def;

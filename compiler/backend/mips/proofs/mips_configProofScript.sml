@@ -52,15 +52,12 @@ QED
 Theorem mips_machine_config_ok:
    is_mips_machine_config mc ⇒ mc_conf_ok mc
 Proof
-  rw[lab_to_targetProofTheory.mc_conf_ok_def,is_mips_machine_config_def]
-  >- EVAL_TAC
-  >- simp[mips_targetProofTheory.mips_encoder_correct]
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- EVAL_TAC
-  >- metis_tac[asmPropsTheory.encoder_correct_def,asmPropsTheory.target_ok_def,mips_encoder_correct]
+  `enc_ok mips_target.config`
+    by metis_tac[asmPropsTheory.encoder_correct_def,asmPropsTheory.target_ok_def,
+                 mips_targetProofTheory.mips_encoder_correct]
+  \\ rw[lab_to_targetProofTheory.mc_conf_ok_def,is_mips_machine_config_def,
+        mips_targetProofTheory.mips_encoder_correct]
+  \\ EVAL_TAC
 QED
 
 Theorem mips_init_ok:

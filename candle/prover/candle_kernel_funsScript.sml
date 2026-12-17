@@ -2048,7 +2048,8 @@ Proof
     \\ irule_at Any v_ok_Inferred
     \\ irule_at Any inferred_TERM
     \\ first_assum (irule_at (Pos (el 2)))
-    \\ irule_at Any variant_thm
+    \\ rewrite_tac [holKernelProofTheory.variant_eq]
+    \\ irule_at Any VARIANT'_thm
     \\ drule_all v_ok_TERM_TYPE_HEAD \\ strip_tac
     \\ ‘TERM ctxt tm2’ by imp_res_tac v_ok_TERM
     \\ pop_assum (irule_at $ Pos $ el 2)

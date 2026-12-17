@@ -6,7 +6,7 @@ Ancestors
   ml_translator repl_init_envProg misc int_bitwise multiword byte
   sorting sptree grammar location errorLogMonad bitstring
 Libs
-  preamble ml_translatorLib MapProgLib
+  preamble ml_translatorLib MapProgLib ml_sptreeLib
 
 (* ------------------------------------------------------------------------- *)
 (* Setup                                                                     *)
@@ -90,6 +90,12 @@ val res = translate $ listTheory.OPT_MMAP_def;
 val res = translate $ listTheory.dropWhile_def;
 
 (* ------------------------------------------------------------------------- *)
+(* sptree                                                                    *)
+(* ------------------------------------------------------------------------- *)
+
+val _ = ml_sptreeLib.translate_sptree ();
+
+(* ------------------------------------------------------------------------- *)
 (* alist, finite_map and misc                                                *)
 (* ------------------------------------------------------------------------- *)
 
@@ -158,17 +164,6 @@ val r = translate optionTheory.IS_NONE_DEF;
 val _ = translate pairTheory.PAIR_MAP
 val _ = translate optionTheory.OPTION_BIND_def;
 val res = translate pairTheory.LEX_DEF;
-
-(* ------------------------------------------------------------------------- *)
-(* sptree                                                                    *)
-(* ------------------------------------------------------------------------- *)
-
-val r = translate sptreeTheory.list_to_num_set_def;
-val res = translate sptreeTheory.subspt_eq;
-val res = translate sptreeTheory.inter_eq_def;
-val _ = translate sptreeTheory.map_def;
-val _ = translate sptreeTheory.difference_def;
-val _ = translate sptreeTheory.fromAList_def;
 
 (* ------------------------------------------------------------------------- *)
 (* sorting                                                                   *)

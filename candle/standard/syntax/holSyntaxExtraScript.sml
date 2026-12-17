@@ -2779,32 +2779,11 @@ val fresh_term_def = new_specification("fresh_term_def",["fresh_term"],
 (* Alternative characterisation of VARIANT, and thereby of VSUBST and INST_CORE.
    Better for evaluation. *)
 
-Definition vfree_in_def:
-  vfree_in v tm =
-    case tm of
-      Abs bv bod => v <> bv /\ vfree_in v bod
-    | Comb s t => vfree_in v s \/ vfree_in v t
-    | _ => (tm = v)
-End
-
-Theorem vfree_in_thm:
-   !name ty y. (VFREE_IN (Var name ty) y = vfree_in (Var name ty) y)
-Proof
-  ntac 2 gen_tac >> Induct >> simp[VFREE_IN_def,Once vfree_in_def] >>
-  simp[Once vfree_in_def,SimpRHS] >>
-  BasicProvers.CASE_TAC >>
-  simp[Q.SPECL[`Var x1 ty1`,`Var x2 ty2`]vfree_in_def] >>
-  simp[Q.SPECL[`Var x1 ty1`,`Const x2 ty2`]vfree_in_def] >>
-  simp[Q.SPECL[`Var x1 ty1`,`Comb x2 ty2`]vfree_in_def] >>
-  simp[Q.SPECL[`Var x1 ty1`,`Abs x2 ty2`]vfree_in_def] >>
-  METIS_TAC[]
-QED
-
-Definition variant_def:
-  variant avoid v =
-    if EXISTS (vfree_in v) avoid then
+Definition VARIANT'_def:
+  VARIANT' avoid v =
+    if EXISTS (VFREE_IN v) avoid then
     case v of
-       Var s ty => variant avoid (Var(s ^ «'») ty)
+       Var s ty => VARIANT' avoid (Var(s ^ «'») ty)
     | _ => v else v
 Termination
   WF_REL_TAC `measure (\(avoid,v).
@@ -2812,7 +2791,7 @@ Termination
        n - (case v of Var x ty => strlen x | _ => 0))` >>
    gen_tac >> Cases >> srw_tac[][strlen_def,strcat_thm] >>
    qsuff_tac`STRLEN s' < n` >- simp[] >>
-   simp[Abbr`n`] >> fs[GSYM vfree_in_thm,EXISTS_MEM] >>
+   simp[Abbr`n`] >> fs[EXISTS_MEM] >>
    match_mp_tac SUM_SET_IN_LT >>
    qexists_tac`STRLEN s' + 1` >> simp[MEM_MAP,PULL_EXISTS] >>
    map_every qexists_tac[`e`,`strlit s'`,`ty`] >> simp[] >> rw[] >>
@@ -2824,16 +2803,15 @@ Termination
    simp[]
 End
 
-Theorem variant_vsubst_thm =
+Theorem VARIANT'_vsubst_thm =
   prove(
   ``!xs v x name.
       (xs = [x]) /\ (v = (Var name ty)) ==>
-      (variant xs (Var name ty) =
+      (VARIANT' xs (Var name ty) =
        Var (VARIANT x (explode name) ty) ty)``,
-  REWRITE_TAC [VARIANT_def] \\ HO_MATCH_MP_TAC variant_ind
+  REWRITE_TAC [VARIANT_def] \\ HO_MATCH_MP_TAC VARIANT'_ind
   \\ SIMP_TAC std_ss [] \\ REPEAT STRIP_TAC
-  \\ ASM_SIMP_TAC (srw_ss()) [Once variant_def,EXISTS_DEF]
-  \\ MP_TAC (Q.SPECL[`name`,`ty`, `x`] vfree_in_thm) \\ FULL_SIMP_TAC std_ss [] \\ STRIP_TAC
+  \\ ASM_SIMP_TAC (srw_ss()) [Once VARIANT'_def,EXISTS_DEF]
   \\ FULL_SIMP_TAC (srw_ss()) [EXISTS_DEF]
   \\ reverse IF_CASES_TAC
   \\ FULL_SIMP_TAC (srw_ss()) [] THEN1
@@ -2862,14 +2840,14 @@ Theorem variant_vsubst_thm =
   |> SIMP_RULE std_ss [] |> SPEC_ALL
 
 Theorem VSUBST_thm =
-  REWRITE_RULE[SYM variant_vsubst_thm] VSUBST_def
+  REWRITE_RULE[SYM VARIANT'_vsubst_thm] VSUBST_def
 
-Definition subtract_def:
-  subtract l1 l2 = FILTER (\t. ~(MEM t l2)) l1
+Definition SUBTRACT_LIST_def:
+  SUBTRACT_LIST l1 l2 = FILTER (\t. ~(MEM t l2)) l1
 End
 
-Definition insert_def:
-  insert x l = if MEM x l then l else x::l
+Definition INSERT_LIST_def:
+  INSERT_LIST x l = if MEM x l then l else x::l
 End
 
 Definition itlist_def:
@@ -2879,72 +2857,72 @@ Definition itlist_def:
     | (h::t) => f h (itlist f t b)
 End
 
-Definition union_def:
-  union l1 l2 = itlist insert l1 l2
+Definition UNION_LIST_def:
+  UNION_LIST l1 l2 = itlist INSERT_LIST l1 l2
 End
 
-Theorem MEM_union:
-   !xs ys x. MEM x (union xs ys) <=> MEM x xs \/ MEM x ys
+Theorem MEM_UNION_LIST:
+   !xs ys x. MEM x (UNION_LIST xs ys) <=> MEM x xs \/ MEM x ys
 Proof
-  Induct \\ FULL_SIMP_TAC std_ss [union_def]
-  \\ ONCE_REWRITE_TAC [itlist_def] \\ SRW_TAC [] [insert_def]
+  Induct \\ FULL_SIMP_TAC std_ss [UNION_LIST_def]
+  \\ ONCE_REWRITE_TAC [itlist_def] \\ SRW_TAC [] [INSERT_LIST_def]
   \\ METIS_TAC []
 QED
 
-Theorem EXISTS_union:
-   !xs ys. EXISTS P (union xs ys) <=> EXISTS P xs \/ EXISTS P ys
+Theorem EXISTS_UNION_LIST:
+   !xs ys. EXISTS P (UNION_LIST xs ys) <=> EXISTS P xs \/ EXISTS P ys
 Proof
-  SIMP_TAC std_ss [EXISTS_MEM,MEM_MAP,MEM_union] \\ METIS_TAC []
+  SIMP_TAC std_ss [EXISTS_MEM,MEM_MAP,MEM_UNION_LIST] \\ METIS_TAC []
 QED
 
-Definition frees_def:
-  frees tm =
+Definition FREES_def:
+  FREES tm =
     case tm of
       Var _ _ => [tm]
     | Const _ _ => []
-    | Abs bv bod => subtract (frees bod) [bv]
-    | Comb s t => union (frees s) (frees t)
+    | Abs bv bod => SUBTRACT_LIST (FREES bod) [bv]
+    | Comb s t => UNION_LIST (FREES s) (FREES t)
 End
 
-Theorem MEM_frees_EQ:
-   !a x. MEM x (frees a) = ?n ty. (x = Var n ty) /\ MEM (Var n ty) (frees a)
+Theorem MEM_FREES_EQ:
+   !a x. MEM x (FREES a) = ?n ty. (x = Var n ty) /\ MEM (Var n ty) (FREES a)
 Proof
-  Induct \\ SIMP_TAC (srw_ss()) [Once frees_def,MEM_union]
-  THEN1 (SIMP_TAC (srw_ss()) [Once frees_def,MEM_union])
-  THEN1 (SIMP_TAC (srw_ss()) [Once frees_def,MEM_union])
+  Induct \\ SIMP_TAC (srw_ss()) [Once FREES_def,MEM_UNION_LIST]
+  THEN1 (SIMP_TAC (srw_ss()) [Once FREES_def,MEM_UNION_LIST])
+  THEN1 (SIMP_TAC (srw_ss()) [Once FREES_def,MEM_UNION_LIST])
   \\ ONCE_REWRITE_TAC [EQ_SYM_EQ]
-  \\ SIMP_TAC (srw_ss()) [Once frees_def,MEM_union] THEN1 (METIS_TAC [])
-  \\ SIMP_TAC (srw_ss()) [subtract_def,MEM_FILTER]
+  \\ SIMP_TAC (srw_ss()) [Once FREES_def,MEM_UNION_LIST] THEN1 (METIS_TAC [])
+  \\ SIMP_TAC (srw_ss()) [SUBTRACT_LIST_def,MEM_FILTER]
   \\ REPEAT STRIP_TAC \\ EQ_TAC \\ REPEAT STRIP_TAC \\ METIS_TAC []
 QED
 
-Theorem variant_inst_thm =
+Theorem VARIANT'_inst_thm =
   prove(
   ``!xs v x name a.
       welltyped a ∧
-      (xs = frees a) /\
+      (xs = FREES a) /\
       (v = (Var name ty1)) ==>
-      (variant (frees a) (Var name ty1) =
+      (VARIANT' (FREES a) (Var name ty1) =
        Var (VARIANT a (explode name) ty1) ty1)``,
-  REWRITE_TAC [VARIANT_def] \\ HO_MATCH_MP_TAC variant_ind
+  REWRITE_TAC [VARIANT_def] \\ HO_MATCH_MP_TAC VARIANT'_ind
   \\ SIMP_TAC std_ss [] \\ REPEAT STRIP_TAC
-  \\ ASM_SIMP_TAC (srw_ss()) [Once variant_def,EXISTS_DEF]
-  \\ sg `EXISTS (vfree_in (Var name ty1)) (frees a) =
+  \\ ASM_SIMP_TAC (srw_ss()) [Once VARIANT'_def,EXISTS_DEF]
+  \\ sg `EXISTS (VFREE_IN (Var name ty1)) (FREES a) =
       VFREE_IN (Var name ty1) a` THEN1
    (Q.PAT_X_ASSUM `welltyped a` MP_TAC
     \\ REPEAT (POP_ASSUM (K ALL_TAC))
-    \\ Induct_on `a` \\ SIMP_TAC (srw_ss()) [Once frees_def,Once vfree_in_def]
+    \\ Induct_on `a` \\ SIMP_TAC (srw_ss()) [Once FREES_def]
     THEN1 (REPEAT STRIP_TAC
-      \\ FULL_SIMP_TAC std_ss [EXISTS_union,VFREE_IN_def])
+      \\ FULL_SIMP_TAC std_ss [EXISTS_UNION_LIST,VFREE_IN_def])
     \\ REPEAT STRIP_TAC
     \\ FULL_SIMP_TAC std_ss []
     \\ BasicProvers.VAR_EQ_TAC
     \\ FULL_SIMP_TAC std_ss [VFREE_IN_def,WELLTYPED_CLAUSES]
     \\ FIRST_X_ASSUM (fn th => FULL_SIMP_TAC std_ss [SYM th])
-    \\ FULL_SIMP_TAC (srw_ss()) [EXISTS_MEM,subtract_def,MEM_FILTER,PULL_EXISTS]
-    \\ ONCE_REWRITE_TAC [MEM_frees_EQ]
+    \\ FULL_SIMP_TAC (srw_ss()) [EXISTS_MEM,SUBTRACT_LIST_def,MEM_FILTER,PULL_EXISTS]
+    \\ ONCE_REWRITE_TAC [MEM_FREES_EQ]
     \\ FULL_SIMP_TAC std_ss [term_11,PULL_EXISTS]
-    \\ ONCE_REWRITE_TAC [vfree_in_def] \\ FULL_SIMP_TAC (srw_ss()) []
+    \\ FULL_SIMP_TAC (srw_ss()) []
     \\ METIS_TAC [])
   \\ FULL_SIMP_TAC std_ss []
   \\ reverse (Cases_on `VFREE_IN (Var name ty1) a`) THEN1
@@ -2984,7 +2962,7 @@ Theorem INST_CORE_Abs_thm:
            if w ≠ v' then tres
            else
              (let (x',_) =
-               dest_var (variant (frees (RESULT (INST_CORE [] tyin t))) (Var x ty'))
+               dest_var (VARIANT' (FREES (RESULT (INST_CORE [] tyin t))) (Var x ty'))
               in
               let t' = VSUBST [(Var x' ty,Var x ty)] t in
               let env'' = (Var x' ty,Var x' ty')::env in
@@ -2998,7 +2976,7 @@ Proof
   unabbrev_all_tac >> fs[] >>
   rfs[GSYM INST_def] >>
   imp_res_tac INST_WELLTYPED >>
-  fs[variant_inst_thm] >> rw[] >> fs[]
+  fs[VARIANT'_inst_thm] >> rw[] >> fs[]
 QED
 
 (* provable terms are ok and of type bool *)

@@ -3461,12 +3461,21 @@ Proof
   \\ intLib.ARITH_TAC
 QED
 
+Theorem int_shift_num[local]:
+  int_shift (&m) (&n) = &(m * 2 ** n) /\
+  int_shift (&m) (-&n) = &(m DIV 2 ** n)
+Proof
+  rw [int_bitwiseTheory.int_shift_def,INT_DIV,INT_EXP]
+QED
+
 local
   val operations =
     [("add", “ast$Add”, false), ("sub", “ast$Sub”, false), ("mul", “ast$Mul”, false),
      ("div", “ast$Div RoundDown”, false), ("mod", “ast$Mod RoundDown”, false),
+     ("and", “ast$And”, false), ("or", “ast$Or”, false), ("xor", “ast$Xor”, false),
      ("lt", “ast$Compare ast$Lt”, true), ("le", “ast$Compare ast$Leq”, true),
      ("gt", “ast$Compare ast$Gt”, true), ("ge", “ast$Compare ast$Geq”, true), ("eq", “ast$Equal”, true)]
+  fun shift name = (name, “ast$Shift ast$Lsl”, false)
   fun derive prefix suffix (name, primitive, is_test) = let
     val is_num = prefix = "smallnum"
     val with_witness = suffix <> ""
@@ -3496,7 +3505,7 @@ local
            [GSYM NUM_def,do_arith_def,do_test_def,check_type_def,dest_Litv_def,
             do_eq_def,lit_same_type_def,semanticPrimitivesTheory.int_cmp_def,
             INT_ADD,INT_MUL,INT_DIV,INT_MOD,INT_LT,INT_LE,INT_GT,INT_GE,INT_INJ,
-            GREATER_DEF,GREATER_EQ]
+            GREATER_DEF,GREATER_EQ,int_shift_num]
       |> REWRITE_RULE
            [index_in_bounds_num_sub,index_in_bounds_num_div,
             index_in_bounds_num_mod,index_in_bounds_mod]
@@ -3506,11 +3515,95 @@ local
         (RAND_CONV (RAND_CONV (REWR_CONV (SYM def))))) theorem
     in save_thm ("Eval_" ^ prefix ^ "_" ^ name ^ suffix, theorem) end
 in
-  val _ = List.app (fn prefix =>
+  val _ = List.app (fn (prefix, shift_name) =>
     List.app (fn suffix => List.app (fn operation =>
-      (derive prefix suffix operation; ())) operations) ["", "_vec", "_str"])
-    ["smallnum", "smallint"]
+      (derive prefix suffix operation; ())) (shift shift_name :: operations))
+      ["", "_vec", "_str"])
+    [("smallnum", "shift_left"), ("smallint", "shift")]
 end;
+
+(* The source only has Shift Lsl, so a shift right is a shift left by the
+   negated amount. *)
+
+Theorem index_in_bounds_shift_right[local]:
+  index_in_bounds bound (&i) /\ index_in_bounds bound (&j) ==>
+  index_in_bounds bound (-&j) /\ index_in_bounds bound (&(i DIV 2 ** j))
+Proof
+  `0n < 2 ** j` by simp []
+  \\ drule DIV_LESS_EQ
+  \\ disch_then (qspec_then `i` assume_tac)
+  \\ Cases_on `bound`
+  \\ simp [index_in_bounds_def,INT_LE_LNEG,INT_ADD]
+QED
+
+Theorem Eval_negated_amount[local]:
+  Eval env x2 (NUM j) ==>
+  index_in_bounds NONE (&j) ==>
+  Eval env (App (UnsafeIndexArith Sub) [Lit (IntLit 0); x2]) (INT (-&j))
+Proof
+  rw [NUM_def]
+  \\ irule Eval_UnsafeIndexArith
+  \\ qexistsl_tac [`0`,`&j`]
+  \\ gvs [Eval_Val_INT,PRECONDITION_def,do_arith_def,index_in_bounds_def,
+          INT_LE_LNEG,INT_ADD]
+QED
+
+Theorem Eval_smallnum_shift_right:
+  Eval env x1 (NUM n1) ==>
+  Eval env x2 (NUM n2) ==>
+  PRECONDITION (index_in_bounds NONE (&n1) /\ index_in_bounds NONE (&n2)) ==>
+  Eval env (App (UnsafeIndexArith (Shift Lsl))
+              [x1; App (UnsafeIndexArith Sub) [Lit (IntLit 0); x2]])
+    (NUM (smallnum_shift_right n1 n2))
+Proof
+  rw [PRECONDITION_def,smallnum_shift_right_def]
+  \\ drule_all Eval_negated_amount \\ strip_tac
+  \\ imp_res_tac index_in_bounds_shift_right
+  \\ fs [NUM_def]
+  \\ irule Eval_UnsafeIndexArith
+  \\ qexistsl_tac [`&n1`,`-&n2`]
+  \\ simp [PRECONDITION_def,do_arith_def,int_shift_num]
+QED
+
+Theorem Eval_smallnum_shift_right_vec:
+  Eval env x1 (NUM n1) ==>
+  Eval env x2 (NUM n2) ==>
+  Eval env x3 (VECTOR_TYPE a witness) ==>
+  PRECONDITION (index_in_bounds (SOME (256 * length witness)) (&n1) /\
+    index_in_bounds (SOME (256 * length witness)) (&n2) /\
+    index_in_bounds NONE (&n2)) ==>
+  Eval env (App (UnsafeIndexArith (Shift Lsl))
+              [x1; App (UnsafeIndexArith Sub) [Lit (IntLit 0); x2]; x3])
+    (NUM (smallnum_shift_right_vec n1 n2 witness))
+Proof
+  rw [PRECONDITION_def,smallnum_shift_right_vec_def]
+  \\ drule_all Eval_negated_amount \\ strip_tac
+  \\ imp_res_tac index_in_bounds_shift_right
+  \\ fs [NUM_def]
+  \\ irule Eval_UnsafeIndexArith_vec
+  \\ qexistsl_tac [`a`,`&n1`,`-&n2`,`witness`]
+  \\ simp [PRECONDITION_def,do_arith_def,int_shift_num]
+QED
+
+Theorem Eval_smallnum_shift_right_str:
+  Eval env x1 (NUM n1) ==>
+  Eval env x2 (NUM n2) ==>
+  Eval env x3 (STRING_TYPE witness) ==>
+  PRECONDITION (index_in_bounds (SOME (32 * strlen witness)) (&n1) /\
+    index_in_bounds (SOME (32 * strlen witness)) (&n2) /\
+    index_in_bounds NONE (&n2)) ==>
+  Eval env (App (UnsafeIndexArith (Shift Lsl))
+              [x1; App (UnsafeIndexArith Sub) [Lit (IntLit 0); x2]; x3])
+    (NUM (smallnum_shift_right_str n1 n2 witness))
+Proof
+  rw [PRECONDITION_def,smallnum_shift_right_str_def]
+  \\ drule_all Eval_negated_amount \\ strip_tac
+  \\ imp_res_tac index_in_bounds_shift_right
+  \\ fs [NUM_def]
+  \\ irule Eval_UnsafeIndexArith_str
+  \\ qexistsl_tac [`&n1`,`-&n2`,`witness`]
+  \\ simp [PRECONDITION_def,do_arith_def,int_shift_num]
+QED
 
 Definition VECTOR_v_def:
   VECTOR_v v_a (Vector l) = Vectorv (MAP v_a l)

@@ -88,40 +88,90 @@ val _ = cv_auto_trans ((inst_ok_ag32_def |> arch_spec)
 val _ = cv_auto_trans ((asm_ok_ag32_def |> arch_spec)
           |> SRULE [alignmentTheory.aligned_w2n,LET_THM]);
 
-val _ = cv_auto_trans (line_ok_light_ag32_def |> arch_spec);
-val _ = cv_auto_trans (sec_ok_light_ag32_def |> arch_spec);
+val pre = cv_auto_trans_pre "" (asm_asms_ok_ag32_def |> arch_spec);
 
-val pre = cv_trans_pre "" (enc_lines_again_ag32_def |> arch_spec);
-
-Theorem enc_lines_again_ag32_pre[cv_pre,local]:
-  ∀labs ffis pos v0 v. enc_lines_again_ag32_pre labs ffis pos v0 v
+Theorem asm_asms_ok_ag32_pre[cv_pre,local]:
+  ∀v. asm_asms_ok_ag32_pre v
 Proof
-  Induct_on ‘v0’ \\ simp [Once pre]
+  Induct \\ rw [] \\ simp [Once pre]
 QED
 
-val pre = cv_trans_pre "" (enc_secs_again_ag32_def |> arch_spec);
+val pre = cv_auto_trans_pre "" (enc_asms_ag32_def |> arch_spec);
 
-Theorem enc_secs_again_ag32_pre[cv_pre,local]:
-  ∀pos labs ffis v. enc_secs_again_ag32_pre pos labs ffis v
+Theorem enc_asms_ag32_pre[cv_pre,local]:
+  ∀v. enc_asms_ag32_pre v
 Proof
-  Induct_on ‘v’ \\ simp [Once pre]
+  Induct \\ rw [] \\ simp [Once pre] \\ rw [] \\ gvs []
 QED
 
-val pre = cv_auto_trans_pre "" (remove_labels_loop_ag32_def |> arch_spec);
+val _ = cv_trans (link_reg_of_ag32_def |> arch_spec);
+val _ = cv_auto_trans (call_asm_ag32_def |> arch_spec);
+val _ = cv_auto_trans (instr_code_ag32_def |> arch_spec);
+val _ = cv_auto_trans (asm_enc_code_ag32_def |> arch_spec);
+val _ = cv_auto_trans (asm_code_ok_ag32_def |> arch_spec);
+val _ = cv_auto_trans (asm_upd_bytes_ag32_def |> arch_spec);
+val pre = cv_auto_trans_pre "" (asm_upd_instrs_ag32_def |> arch_spec);
 
-Theorem remove_labels_loop_ag32_pre[cv_pre]:
-  ∀clock pos init_labs ffis sec_list.
-    remove_labels_loop_ag32_pre clock pos init_labs ffis sec_list
+Theorem asm_upd_instrs_ag32_pre[cv_pre,local]:
+  ∀v nop ffis labs pos. asm_upd_instrs_ag32_pre nop ffis labs pos v
+Proof
+  Induct \\ rw [] \\ simp [Once pre]
+QED
+
+val pre = cv_auto_trans_pre "" (asm_upd_blocks_ag32_def |> arch_spec);
+
+Theorem asm_upd_blocks_ag32_pre[cv_pre,local]:
+  ∀v nop ffis labs pos. asm_upd_blocks_ag32_pre nop ffis labs pos v
+Proof
+  Induct \\ rw [] \\ simp [Once pre]
+QED
+
+val pre = cv_auto_trans_pre "" (asm_upd_secs_ag32_def |> arch_spec);
+
+Theorem asm_upd_secs_ag32_pre[cv_pre,local]:
+  ∀v nop ffis labs pos. asm_upd_secs_ag32_pre nop ffis labs pos v
+Proof
+  Induct \\ rw [] \\ simp [Once pre]
+QED
+
+
+val pre = cv_auto_trans_pre "" (asm_remove_labels_loop_ag32_def |> arch_spec);
+
+Theorem asm_remove_labels_loop_ag32_pre[cv_pre]:
+  ∀clock nop ffis pos init_labs aprog.
+    asm_remove_labels_loop_ag32_pre clock nop ffis pos init_labs aprog
 Proof
   Induct_on ‘clock’ \\ simp [Once pre]
 QED
 
-val _ = cv_trans (enc_line_ag32_def |> arch_spec);
-val _ = cv_auto_trans (enc_sec_ag32_def |> arch_spec);
-val _ = cv_auto_trans (enc_sec_list_ag32_def |> arch_spec);
-val _ = cv_trans (remove_labels_ag32_def |> arch_spec);
-val _ = cv_auto_trans (compile_lab_ag32_def |> arch_spec);
-val _ = cv_trans (lab_to_target_ag32_def |> arch_spec);
+val pre = cv_auto_trans_pre "" (asm_instrs_ok_ag32_def |> arch_spec);
+
+Theorem asm_instrs_ok_ag32_pre[cv_pre,local]:
+  ∀v ffis labs pos. asm_instrs_ok_ag32_pre ffis labs pos v
+Proof
+  Induct \\ rw [] \\ simp [Once pre]
+QED
+
+val _ = cv_auto_trans (pool_ok_ag32_def |> arch_spec);
+val pre = cv_auto_trans_pre "" (asm_blocks_ok_ag32_def |> arch_spec);
+
+Theorem asm_blocks_ok_ag32_pre[cv_pre,local]:
+  ∀v ffis labs pos. asm_blocks_ok_ag32_pre ffis labs pos v
+Proof
+  Induct \\ rw [] \\ simp [Once pre]
+QED
+
+val pre = cv_auto_trans_pre "" (asm_secs_ok_ag32_def |> arch_spec);
+
+Theorem asm_secs_ok_ag32_pre[cv_pre,local]:
+  ∀v ffis labs pos. asm_secs_ok_ag32_pre ffis labs pos v
+Proof
+  Induct \\ rw [] \\ simp [Once pre]
+QED
+
+val _ = cv_auto_trans (asm_check_aprog_ag32_def |> arch_spec);
+val _ = cv_auto_trans (asm_remove_labels_ag32_def |> arch_spec);
+val _ = cv_auto_trans (lab_to_target_ag32_def |> arch_spec);
 val _ = cv_trans from_lab_ag32_def;
 
 val _ = cv_trans ((from_stack_ag32_def |> arch_spec)

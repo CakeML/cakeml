@@ -150,14 +150,66 @@ val res = translate mlstringTheory.strcat_def;
 
 val res = translate stringTheory.string_lt_def
 val res = translate stringTheory.string_le_def
-val res = translate totoTheory.TO_of_LinearOrder
 
 (* -- *)
-val res = translate (subset_def |> REWRITE_RULE [MEMBER_INTRO]);
-val res = translate (holSyntaxExtraTheory.subtract_def |> REWRITE_RULE [MEMBER_INTRO]);
-val res = translate (holSyntaxExtraTheory.insert_def |> REWRITE_RULE [MEMBER_INTRO]);
+
+val res = translate_no_ind holKernelTheory.type_eq_def;
+
+Theorem type_eq_ind'[local]:
+  type_eq_ind
+Proof
+  once_rewrite_tac [fetch "-" "type_eq_ind_def"]
+  >> rpt gen_tac >> strip_tac
+  >> have ‘∀ts1 ts2. (∀t1. MEM t1 ts1 ⇒ (∀t2. P0 t1 t2)) ⇒ P1 ts1 ts2’
+  >- (Induct >> rw [])
+  >> have ‘∀t1 t2. P0 t1 t2’
+  >- (Induct >> rw [])
+  >> simp []
+QED
+val _ = type_eq_ind' |> update_precondition
+
+Theorem type_eq_side[local]:
+  (∀x y. type_eq_side x y) ∧ (∀xs ys. type_list_eq_side xs ys)
+Proof
+  ho_match_mp_tac (REWRITE_RULE [fetch "-" "type_eq_ind_def"] type_eq_ind')
+  >> once_rewrite_tac [fetch "-" "type_eq_side_def"]
+  >> rw [type_eq_thm, TRUE_def, FALSE_def]
+  >> every_case_tac >> gvs []
+  >> once_rewrite_tac [fetch "-" "type_eq_side_def"]
+  >> rw [type_eq_thm, TRUE_def]
+QED
+val _ = type_eq_side |> update_precondition
+
+val res = translate_no_ind holKernelTheory.term_eq_def;
+
+Theorem term_eq_ind'[local]:
+  term_eq_ind
+Proof
+  once_rewrite_tac [fetch "-" "term_eq_ind_def"]
+  >> rpt gen_tac >> strip_tac
+  >> Induct >> rw []
+QED
+val _ = term_eq_ind' |> update_precondition
+
+Theorem term_eq_side[local]:
+  ∀x y. term_eq_side x y
+Proof
+  Induct >> rw []
+  >> once_rewrite_tac [fetch "-" "term_eq_side_def"]
+  >> rw [term_eq_thm, type_eq_thm, TRUE_def]
+  >> simp []
+QED
+val _ = term_eq_side |> update_precondition
+
 val res = translate holSyntaxExtraTheory.itlist_def;
-val res = translate holSyntaxExtraTheory.union_def;
+val res = translate mlstring_mem_def;
+val res = translate term_mem_def;
+val res = translate term_list_subtract_def;
+val res = translate term_list_insert_def;
+val res = translate term_list_union_def;
+val res = translate mlstring_list_insert_def;
+val res = translate mlstring_list_union_def;
+val res = translate mlstring_list_subset_def;
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -167,7 +219,8 @@ val res = translate (assert_check [‘t’] is_vartype_def);
 
 val _ = ml_prog_update open_local_block;
 
-val res = translate rev_assocd_def;
+val res = translate holKernelTheory.rev_assocd_type_def;
+val res = translate holKernelTheory.rev_assocd_term_def;
 
 Definition call_type_subst_def[simp]:
   call_type_subst i ty = holKernel$type_subst i ty
@@ -203,7 +256,7 @@ val _ = raconv_ind |> update_precondition;
 Theorem alphavars_refl[local]:
   ∀env v. (∀x y. MEM (x,y) env ⇒ x = y) ⇒ alphavars env v v
 Proof
-  Induct >> simp [alphavars_def, FORALL_PROD]
+  Induct >> simp [alphavars_def, FORALL_PROD, term_eq_thm]
 QED
 
 Theorem raconv_side:
@@ -219,7 +272,8 @@ Proof
         PMATCH_ROW_COND_def, TRUE_def, FALSE_def, EXISTS_PROD]
   >> rw []
   >> rpt (SELECT_ELIM_TAC >> simp [EXISTS_PROD, FORALL_PROD] >> rw [])
-  >> gvs [Once raconv_def, ptr_eq_def, EVERY_MEM, FORALL_PROD, alphavars_refl]
+  >> gvs [Once raconv_def, ptr_eq_def, EVERY_MEM, FORALL_PROD, alphavars_refl,
+          term_eq_thm, type_eq_thm]
 QED
 val _ = raconv_side |> update_precondition;
 
@@ -236,17 +290,17 @@ val res = translate (assert_check [‘v’,‘ty’] mk_var_def);
 val _ = ml_prog_update open_local_block;
 
 Definition call_frees_def[simp]:
-  call_frees tm = holSyntaxExtra$frees tm
+  call_frees tm = holKernel$frees tm
 End
 val _ = (next_ml_names := ["frees_aux"]);
-val res = translate holSyntaxExtraTheory.frees_def;
+val res = translate holKernelTheory.frees_def;
 val _ = (next_ml_names := ["frees"]);
 
 Definition call_freesin_def[simp]:
   call_freesin acc tm = freesin acc tm
 End
 val _ = (next_ml_names := ["freesin_aux"]);
-val res = translate (freesin_def |> REWRITE_RULE [MEMBER_INTRO]);
+val res = translate freesin_def;
 val _ = (next_ml_names := ["freesin"]);
 
 Definition call_vfree_in_def[simp]:
@@ -271,10 +325,10 @@ val res = translate type_vars_in_term_def;
 val _ = (next_ml_names := ["type_vars_in_term"]);
 
 Definition call_variant_def[simp]:
-  call_variant avoid v = variant avoid v
+  call_variant avoid v = holKernel$variant avoid v
 End
 val _ = (next_ml_names := ["variant_aux"]);
-val res = translate holSyntaxExtraTheory.variant_def;
+val res = translate holKernelTheory.variant_def;
 val _ = (next_ml_names := ["variant"]);
 
 val res = translate vsubst_aux_def;
@@ -390,7 +444,7 @@ QED
 Theorem orda_refl[local]:
   ∀env t. (∀x y. MEM (x,y) env ⇒ x = y) ⇒ orda env t t = EQUAL
 Proof
-  rw [Once orda_def, ptr_eq_def, EVERY_MEM, FORALL_PROD]
+  rw [Once orda_def, ptr_eq_def, EVERY_MEM, FORALL_PROD, term_eq_thm]
 QED
 
 Theorem orda_side[local]:
@@ -400,7 +454,7 @@ Proof
   >> once_rewrite_tac [theorem "orda_side_def"]
   >> rpt strip_tac
   >> gvs [term_cmp_refl, type_cmp_refl, orda_refl, ordav_refl,
-          EVERY_MEM, FORALL_PROD, DISJ_IMP_THM]
+          EVERY_MEM, FORALL_PROD, DISJ_IMP_THM, term_eq_thm]
 QED
 val _ = orda_side |> update_precondition;
 
@@ -474,7 +528,7 @@ Definition check_for_dups_def:
   check_for_dups ls cs =
     case ls of
     | [] => st_ex_return ()
-    | (x::xs) => if MEMBER x cs then
+    | (x::xs) => if mlstring_mem x cs then
                    raise_Failure
                       («add_constants: » ^ x ^
                        « appears twice or has already been declared»)

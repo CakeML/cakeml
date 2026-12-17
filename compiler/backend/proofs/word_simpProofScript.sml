@@ -155,7 +155,7 @@ Proof
   \\ fs [integer_wordTheory.i2w_def,word_index]
 QED
 
-Theorem i2w_int_and[local]:
+Theorem i2w_int_and:
   i2w (int_and i j) = (i2w i && i2w j:'a word)
 Proof
   rw [fcpTheory.CART_EQ,word_and_def,fcpTheory.FCP_BETA]
@@ -169,7 +169,7 @@ Proof
   \\ fs [i2w_bits,int_bit_or]
 QED
 
-Theorem i2w_int_xor[local]:
+Theorem i2w_int_xor:
   i2w (int_xor i j) = (word_xor (i2w i) (i2w j):'a word)
 Proof
   rw [fcpTheory.CART_EQ,word_xor_def,fcpTheory.FCP_BETA]
@@ -952,6 +952,7 @@ Proof
   (rw [evaluate_def] \\ pairarg_tac \\ fs [] \\ every_case_tac \\ rw [] \\ rw [get_above_handler_def])
   >- (** Alloc **)
   (rw [evaluate_def, alloc_def] \\ every_case_tac \\ fs [] \\
+  imp_res_tac grow_const \\ fs [] \\
   imp_res_tac gc_sf_gc_consts \\ fs [push_env_def, pop_env_def] \\
   pairarg_tac \\ fs [] \\ res_tac \\ Cases_on `y` \\ fs [sf_gc_consts_def] \\
   rveq \\ fs [] \\ imp_res_tac gc_handler \\ rw [])
@@ -1293,6 +1294,9 @@ Proof
 
   >- (** Alloc **)
   (fs [const_fp_loop_def] \\ rw [evaluate_def, alloc_def] \\ every_case_tac \\ fs [] \\
+  qpat_x_assum `_ = s'` SUBST_ALL_TAC \\
+  `get_var v s' = get_var v x''` by (imp_res_tac grow_const \\ fs [get_var_def]) \\
+  pop_assum SUBST1_TAC \\
   `gc_fun_const_ok (push_env x (NONE:(num # prog # num # num) option) (set_store AllocSize (Word c) s)).gc_fun`
   by (fs [set_store_def]) \\
   imp_res_tac gc_sf_gc_consts \\
@@ -1480,6 +1484,61 @@ Proof
   \\ simp [evaluate_def]
 QED
 
+(* the use-test pass *)
+
+Theorem dest_Assign_And_SOME[local]:
+  dest_Assign_And p = SOME (x,y,ri) <=>
+  (?z. p = Assign x (Op And [Var y; Var z]) /\ ri = Reg z) \/
+  (?c. p = Assign x (Op And [Var y; Const c]) /\ ri = Imm c)
+Proof
+  simp [dest_Assign_And_def, AllCaseEqs()] \\ metis_tac []
+QED
+
+Theorem cmp_symmetric_IMP[local]:
+  cmp_symmetric cmp ==> cmp = Equal \/ cmp = NotEqual
+Proof
+  Cases_on `cmp` \\ simp [cmp_symmetric_def]
+QED
+
+Theorem evaluate_use_test[local]:
+  evaluate (Seq p1 (use_test p1 p2), ^s) = evaluate (Seq p1 p2, s)
+Proof
+  rw [use_test_def]
+  \\ rpt (TOP_CASE_TAC \\ fs [])
+  \\ Cases_on `dest_Seq p1`
+  \\ drule dest_Seq_IMP
+  \\ imp_res_tac cmp_symmetric_IMP
+  \\ gvs [dest_If_thm, dest_Assign_And_SOME]
+  \\ simp [evaluate_def] \\ disch_then kall_tac
+  \\ rpt (pairarg_tac \\ gvs [])
+  \\ rw [] \\ gvs []
+  \\ gvs [AllCaseEqs(), word_exp_def, the_words_def, word_op_def]
+  \\ rw [get_var_imm_def, get_var_def, set_var_def, lookup_insert]
+  \\ gvs [get_var_def, word_cmp_def, asmTheory.word_cmp_def,
+          integer_wordTheory.i2w_0]
+  \\ metis_tac []
+QED
+
+Theorem evaluate_simp_test:
+  !p ^s. evaluate (simp_test p, s) = evaluate (p, s)
+Proof
+  ho_match_mp_tac simp_test_ind
+  \\ rw []
+  \\ simp [Once simp_test_def]
+  \\ Cases_on `p` \\ fs []
+  >~ [`Loop`] >- (irule evaluate_Loop_body_cong \\ simp [])
+  >~ [`Seq`] >- simp [evaluate_use_test, evaluate_def]
+  >~ [`Call`]
+  >- (
+    `!e x q a b ^s. push_env e (SOME (x,simp_test q,a,b)) s =
+                    push_env e (SOME (x,q,a,b)) s` by
+      (Cases \\ simp [push_env_def])
+    \\ rpt (TOP_CASE_TAC \\ fs [])
+    \\ simp [evaluate_def, add_ret_loc_def]
+  )
+  \\ simp [evaluate_def]
+QED
+
 Theorem push_out_if_aux_T[local]:
   !c2 c2' res s s'.
   push_out_if_aux c2 = (c2',T) ==>
@@ -1540,5 +1599,6 @@ Theorem compile_exp_thm:
 Proof
     fs [word_simpTheory.compile_exp_def,evaluate_Seq_assoc,
         evaluate_const_fp, evaluate_simp_duplicate_if,
+        evaluate_simp_test,
         evaluate_simp_push_out_if]
 QED

@@ -168,4 +168,7 @@ sig
     (* configure whether sub_check is default for num subtraction *)
     val use_sub_check : bool -> unit
 
+    (* whether num subtraction generates preconditions, i.e. is not checked *)
+    val sub_generates_precondition : unit -> bool
+
 end

@@ -1,9 +1,10 @@
 (*
-  Prove `encoder_correct` for x64
+  Prove `encoder_correct` for x64, and the correctness of the x64
+  instructions of asm_x64 that set, keep or test the status flags.
 *)
 Theory x64_targetProof
 Ancestors
-  x64_target asmSigned
+  x64_target asmSigned asm_x64
 Libs
   x64_stepLib asmLib
 
@@ -641,6 +642,11 @@ val enc_rwts =
    utilsLib.mk_cond_rand_thms [asm_state_failed]] @
   encode_rwts @ asmLib.asm_rwts;
 
+val xenc_rwts =
+  [asm_x64_enc_def, x64_enc_list_def, x64_cmp_ast_def, x64_jcc_enc_def,
+   cc_Zcond_def, asm_x64_ok_def, asmTheory.cmp_ok_def,
+   asmTheory.reg_imm_ok_def, asmTheory.reg_ok_def, x64_jcc_ok_def];
+
 val enc_ok_rwts =
   x64_asm_ok :: encode_rwts @ [asmPropsTheory.enc_ok_def, x64_config];
 
@@ -828,6 +834,40 @@ in
       \\ rfs []
     end
   fun next_tac l = next_tac_prefix l \\ blastLib.FULL_BBLAST_TAC
+  (* the same for goals that state the new pc and flags explicitly: no
+     abbreviation of the encoding in the goal *)
+  fun xnext_tac_prefix l =
+    let
+      val i = List.length (List.filter (fn i => 0 < i) l)
+      val n = numLib.term_of_int i
+    in
+      EXISTS_TAC n
+      \\ SIMP_TAC std_ss [asmPropsTheory.asserts_eval, x64_proj_def,
+                          asmPropsTheory.interference_ok_def,
+                          asmPropsTheory.asserts2_eval]
+      \\ NTAC 2 STRIP_TAC
+      \\ NO_STRIP_REV_FULL_SIMP_TAC
+           (srw_ss()++ARITH_ss++boolSimps.LET_ss) (xenc_rwts @ enc_rwts)
+      \\ NO_STRIP_FULL_SIMP_TAC std_ss []
+      \\ NO_STRIP_REV_FULL_SIMP_TAC (srw_ss()) []
+      \\ abbreviate_n2w
+      \\ NO_STRIP_REV_FULL_SIMP_TAC (srw_ss()) []
+      \\ MAP_EVERY asmLib.split_bytes_in_memory_tac (List.map Int.abs l)
+      \\ NTAC (i + 1) next_state_tac
+      \\ fs [x64Theory.RexReg_def, asmPropsTheory.all_pcs, overflow_lem,
+             asmPropsTheory.sym_target_state_rel, x64_target_def, sub_overflow,
+             x64_config, set_sepTheory.fun2set_eq, integer_wordTheory.overflow,
+             const_lem1, const_lem3, const_lem4, loc_lem3, loc_lem4,
+             binop_lem6, binop_lem7, jump_lem2, cmp_lem1, cmp_lem3, x64_ok_def,
+             x64_flag_rel_def, sub_flags_def, and_flags_def,
+             finite_mapTheory.FLOOKUP_UPDATE]
+      \\ unabbrev_all_tac
+      \\ rw [combinTheory.APPLY_UPDATE_THM, x64Theory.num2Zreg_11,
+             wordsTheory.w2w_n2w, GSYM wordsTheory.word_add_n2w,
+             wordsTheory.word_msb_def]
+      \\ fs [is_rax, is_rdx, wordsTheory.w2w_n2w]
+      \\ rfs []
+    end
 end;
 
 local
@@ -1701,3 +1741,108 @@ Resume x64_encoder_correct[Loc]:
 QED
 
 Finalise x64_encoder_correct;
+
+(* -------------------------------------------------------------------------
+   asm_x64: cmp, test, nop and the conditional branch
+   ------------------------------------------------------------------------- *)
+
+(* The bytes bs run from ms to a state satisfying Q, in the form of
+   encoder_correct for x64. *)
+Definition x64_code_correct_def:
+  x64_code_correct bs (s1:64 asm_state) ms Q ⇔
+    ∃n. ∀env.
+      interference_ok env (x64_proj s1.mem_domain) ⇒
+      asserts n (λk s. env (n - k) (x64_next s)) ms
+        (λms'. x64_ok ms' ∧
+               (∀pc. pc ∈ all_pcs (LENGTH bs) s1.pc 0 ⇒ ms'.MEM pc = ms.MEM pc) ∧
+               ms'.RIP ∈ all_pcs (LENGTH bs) s1.pc 0)
+        Q ∧
+      asserts2 (n + 1) (λk. env (n + 1 - k)) x64_next ms
+        (λms1 ms2. ∀x. x ∉ s1.mem_domain ⇒ ms1.MEM x = ms2.MEM x)
+End
+
+Theorem x64_cmp_correct:
+  asm_x64_ok (XCmp x ri) ∧ target_state_rel x64_target s1 ms ∧
+  bytes_in_memory s1.pc (asm_x64_enc (XCmp x ri)) s1.mem s1.mem_domain ⇒
+  x64_code_correct (asm_x64_enc (XCmp x ri)) s1 ms
+    (λms'. target_state_rel x64_target
+             (s1 with pc := s1.pc + n2w (LENGTH (asm_x64_enc (XCmp x ri)))) ms' ∧
+           x64_flag_rel (sub_flags (s1.regs x) (reg_imm ri s1)) ms')
+Proof
+  Cases_on `ri`
+  >- (
+    rw[x64_code_correct_def] \\ xnext_tac_prefix [])
+  \\ rw[x64_code_correct_def]
+  \\ `0xFFFFFFFF80000000w <= (i2w i : word64) /\ (i2w i : word64) <= 0x7FFFFFFFw`
+       by (irule imm_lem \\ fs (xenc_rwts @ enc_rwts))
+  \\ Cases_on `0xFFFFFFFFFFFFFF80w <= (i2w i : word64) /\ (i2w i : word64) <= 0x7fw`
+  >- (
+    xnext_tac_prefix [] \\ blastLib.FULL_BBLAST_TAC)
+  \\ Cases_on `x = 0` \\ gvs[]
+  \\ xnext_tac_prefix [] \\ blastLib.FULL_BBLAST_TAC
+QED
+
+Theorem x64_test_correct:
+  asm_x64_ok (XTest x ri) ∧ target_state_rel x64_target s1 ms ∧
+  bytes_in_memory s1.pc (asm_x64_enc (XTest x ri)) s1.mem s1.mem_domain ⇒
+  x64_code_correct (asm_x64_enc (XTest x ri)) s1 ms
+    (λms'. target_state_rel x64_target
+             (s1 with pc := s1.pc + n2w (LENGTH (asm_x64_enc (XTest x ri)))) ms' ∧
+           x64_flag_rel (and_flags (s1.regs x) (reg_imm ri s1)) ms')
+Proof
+  Cases_on `ri`
+  >- (rw[x64_code_correct_def] \\ xnext_tac_prefix [])
+  \\ rw[x64_code_correct_def]
+  \\ `0xFFFFFFFF80000000w <= (i2w i : word64) /\ (i2w i : word64) <= 0x7FFFFFFFw`
+       by (irule imm_lem \\ fs (xenc_rwts @ enc_rwts))
+  \\ Cases_on `x = 0` \\ gvs[]
+  \\ xnext_tac_prefix [] \\ blastLib.FULL_BBLAST_TAC
+QED
+
+Theorem x64_nop_correct:
+  target_state_rel x64_target s1 ms ∧
+  bytes_in_memory s1.pc (x64_enc (Inst Skip)) s1.mem s1.mem_domain ⇒
+  x64_code_correct (x64_enc (Inst Skip)) s1 ms
+    (λms'. target_state_rel x64_target (s1 with pc := s1.pc + 1w) ms' ∧
+           ms'.EFLAGS = ms.EFLAGS)
+Proof
+  rw[x64_code_correct_def]
+  \\ xnext_tac_prefix []
+QED
+
+Theorem jcc_ok_lem[local]:
+  x64_jcc_ok off ⇒
+  i2w off + 0xFFFFFFFFFFFFFFFAw = (i2w (off - 6) : word64) ∧
+  0xFFFFFFFF80000000w ≤ (i2w (off - 6) : word64) ∧
+  (i2w (off - 6) : word64) ≤ 0x7FFFFFFFw
+Proof
+  strip_tac
+  \\ qspec_then `off - 6` mp_tac imm_lem
+  \\ impl_tac >- (fs[x64_jcc_ok_def] \\ intLib.ARITH_TAC)
+  \\ rw[]
+  \\ `0xFFFFFFFFFFFFFFFAw = (i2w (-6) : word64)` by EVAL_TAC
+  \\ pop_assum SUBST1_TAC
+  \\ simp[integer_wordTheory.word_i2w_add, integerTheory.int_sub]
+QED
+
+Theorem x64_jcc_enc_length:
+  x64_jcc_ok off ⇒ LENGTH (x64_jcc_enc cc off) = 6
+Proof
+  strip_tac \\ drule jcc_ok_lem \\ strip_tac
+  \\ Cases_on `cc` \\ simp([x64_jcc_enc_def, cc_Zcond_def] @ encode_rwts)
+QED
+
+Theorem x64_jcc_correct:
+  x64_jcc_ok off ∧ cc_holds cc fl = SOME b ∧ x64_flag_rel fl ms ∧
+  target_state_rel x64_target s1 ms ∧
+  bytes_in_memory s1.pc (x64_jcc_enc cc off) s1.mem s1.mem_domain ⇒
+  x64_code_correct (x64_jcc_enc cc off) s1 ms
+    (λms'. target_state_rel x64_target
+             (s1 with pc := if b then s1.pc + i2w off else s1.pc + 6w) ms')
+Proof
+  strip_tac \\ drule jcc_ok_lem \\ strip_tac
+  \\ fs[x64_code_correct_def]
+  \\ Cases_on `cc` \\ gvs[cc_holds_def, x64_flag_rel_def, AllCaseEqs()]
+  \\ xnext_tac_prefix []
+  \\ qpat_x_assum `_ = i2w (off - 6)` (SUBST_ALL_TAC o SYM) \\ simp[]
+QED

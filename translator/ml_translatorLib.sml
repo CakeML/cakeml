@@ -116,6 +116,7 @@ in
      if b then print "Translator now uses checked subtraction on num.\n"
      else print "Translator now generates side conditions for subtraction on num.\n");
   fun sub_check () = !use_sub_check_ref
+  fun sub_generates_precondition () = not (sub_check ())
   fun add_finalise_function f = let
     val old_f = !finalise_function
     in (finalise_function := (fn () => (old_f (); f ()))) end
@@ -2942,9 +2943,11 @@ fun mutual_to_single_line_def ctxt def = let
 val smallnum_operations = ["add", "sub", "mul", "div", "mod", "lt", "le", "gt", "ge", "eq"];
 
 fun smallnum_evals suffix =
-  List.concat (map (fn prefix =>
+  List.concat (map (fn (prefix, operations) =>
     map (fn name => DB.fetch "ml_translator" ("Eval_" ^ prefix ^ "_" ^ name ^ suffix))
-      smallnum_operations) ["smallnum", "smallint"]);
+      operations)
+    [("smallnum", smallnum_operations @ ["shift_left", "shift_right"]),
+     ("smallint", smallnum_operations)]);
 
 val builtin_quadops =
   [Eval_scan_eq, Eval_scan_neq]
