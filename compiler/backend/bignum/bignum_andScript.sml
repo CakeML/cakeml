@@ -3488,7 +3488,47 @@ Theorem mwi_and_neg_neg_flip_fix_pan_body_thm[local]:
        ones (el_addr z (LENGTH (mw_fix (mwi_and_neg_neg_flip xs ys)))) rs' *
        frame) (fun2set (m, s.memaddrs))
 Proof
-  cheat
+  rw [mwi_and_neg_neg_flip_fix_pan_body_def]
+  >> ones_is_bounded ‘x’
+  >> ones_is_bounded ‘y’
+  >> fs []
+  >> once_rewrite_tac [GSYM stack_evaluate] (* TODO fix *)
+  >> walk
+  >> IF_CASES_TAC
+  >> walk
+  >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
+  >- (
+    qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s'’, ‘x’, ‘y’, ‘z’, ‘frame’] mp_tac
+      mwi_and_neg_neg_fix_pan_body_thm
+    >> simp [Abbr ‘s'’, dec_clock_def]
+    >> fs [MAX_ALT]
+    >> impl_tac
+    >- simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
+    >> strip_tac >> simp []
+    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> hsimp [shape_of_RStruct_One_One, set_var_def, size_of_sh_with_ctxt_def]
+    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> hsimp [i2w_one]
+    >> simp [empty_locals_def, state_component_equality, set_var_record,
+             dec_clock_record, stack_def, mwi_and_neg_neg_flip_def]
+    >> qpat_assum ‘LENGTH _ = _ - _’ $ irule_at Any
+    >> fs [AC STAR_ASSOC STAR_COMM]
+  )
+  >> qspecl_then [‘ys’, ‘xs’, ‘rs’, ‘s'’, ‘y’, ‘x’, ‘z’] mp_tac
+      mwi_and_neg_neg_fix_pan_body_thm
+  >> simp [Abbr ‘s'’, dec_clock_def]
+  >> gvs [MAX_ALT]
+  >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
+  >> strip_tac >> SEP_F_TAC
+  >> strip_tac >> simp []
+  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> hsimp [shape_of_RStruct_One_One, set_var_def, size_of_sh_with_ctxt_def]
+  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> hsimp [i2w_one]
+  >> simp [empty_locals_def, state_component_equality, set_var_record,
+           dec_clock_record, stack_def, mwi_and_neg_neg_flip_def]
+  >> qpat_assum ‘LENGTH _ = _ - _’ $ irule_at Any
+  >> fs [AC STAR_ASSOC STAR_COMM]
 QED
 
 (** mwi_and_fused_pan *********************************************************)
@@ -3571,11 +3611,57 @@ Proof
   )
   (* negative, positive *)
   >- (
-    cheat
+    have ‘∃zs₁ zs₂. rs = zs₁ ++ zs₂ ∧ LENGTH zs₁ = LENGTH ys’
+    >- (
+      qexistsl [‘TAKE (LENGTH ys) rs’, ‘DROP (LENGTH ys) rs’]
+      >> simp [] >> DEP_REWRITE_TAC [LENGTH_TAKE]
+      >> simp [MAX_ALT]
+    )
+    >> fs [ones_append]
+    >> qspecl_then [‘xs’, ‘ys’, ‘zs₁’, ‘s'’] mp_tac
+         mwi_and_mixed_fix_pan_body_thm
+    >> gvs [Abbr ‘s'’, dec_clock_def]
+    >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
+    >> strip_tac >> SEP_F_TAC
+    >> impl_tac >- gvs [MAX_ALT]
+    >> strip_tac >> simp []
+    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> gvs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
+    >> simp [b2w_ite, stack_def, empty_locals_def, i2w_0]
+    >> simp [state_component_equality]
+    >> qexists ‘rs' ++ zs₂’
+    >> qspec_then ‘mwi_and_mixed xs ys’ assume_tac LENGTH_mw_fix
+    >> have ‘LENGTH (mwi_and_mixed xs ys) = LENGTH ys’
+    >- rw [mwi_and_mixed_def, LENGTH_mwi_and_neg_pos, LENGTH_mwi_and_pos_neg]
+    >> simp [ones_append, el_addr_el_addr]
+    >> gvs [AC STAR_ASSOC STAR_COMM]
   )
   (* positive, negative *)
   >- (
-    cheat
+    have ‘∃zs₁ zs₂. rs = zs₁ ++ zs₂ ∧ LENGTH zs₁ = LENGTH xs’
+    >- (
+      qexistsl [‘TAKE (LENGTH xs) rs’, ‘DROP (LENGTH xs) rs’]
+      >> simp [] >> DEP_REWRITE_TAC [LENGTH_TAKE]
+      >> simp [MAX_ALT]
+    )
+    >> fs [ones_append]
+    >> qspecl_then [‘ys’, ‘xs’, ‘zs₁’, ‘s'’] mp_tac
+         mwi_and_mixed_fix_pan_body_thm
+    >> gvs [Abbr ‘s'’, dec_clock_def]
+    >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
+    >> strip_tac >> SEP_F_TAC
+    >> impl_tac >- gvs [MAX_ALT]
+    >> strip_tac >> simp []
+    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> gvs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
+    >> simp [b2w_ite, stack_def, empty_locals_def, i2w_0]
+    >> simp [state_component_equality]
+    >> qexists ‘rs' ++ zs₂’
+    >> qspec_then ‘mwi_and_mixed ys xs’ assume_tac LENGTH_mw_fix
+    >> have ‘LENGTH (mwi_and_mixed ys xs) = LENGTH xs’
+    >- rw [mwi_and_mixed_def, LENGTH_mwi_and_neg_pos, LENGTH_mwi_and_pos_neg]
+    >> simp [ones_append, el_addr_el_addr]
+    >> gvs [AC STAR_ASSOC STAR_COMM]
   )
   (* positive, positive *)
   >> qabbrev_tac ‘unfixed_len = MIN (LENGTH xs) (LENGTH ys)’
