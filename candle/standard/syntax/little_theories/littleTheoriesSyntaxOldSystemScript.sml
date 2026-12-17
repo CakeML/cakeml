@@ -3177,17 +3177,17 @@ Theorem VARIANT_EQ_aux[local]:
   ∀xs v n.
     xs = [tm1] ∧ v = Var n typ ∧
     (∀x ty. VFREE_IN (Var x ty) tm1 ⇔ VFREE_IN (Var x ty) tm2) ⇒
-    variant xs v = variant [tm2] (Var n typ)
+    VARIANT' xs v = VARIANT' [tm2] (Var n typ)
 Proof
-  ho_match_mp_tac variant_ind >> rw[]
-  >> ASM_SIMP_TAC (srw_ss()) [Once variant_def,EXISTS_DEF]
+  ho_match_mp_tac VARIANT'_ind >> rw[]
+  >> ASM_SIMP_TAC (srw_ss()) [Once VARIANT'_def,EXISTS_DEF]
   >> rw[] >> gvs[]
-  >- (qsuff_tac ‘variant [tm2] (Var n typ) = variant [tm2] (Var (n ^ «'») typ)’
+  >- (qsuff_tac ‘VARIANT' [tm2] (Var n typ) = VARIANT' [tm2] (Var (n ^ «'») typ)’
       >> rw[]
-      >> ASM_SIMP_TAC (srw_ss()) [Once variant_def,EXISTS_DEF]
-      >> metis_tac[vfree_in_thm])
-  >> ASM_SIMP_TAC (srw_ss()) [Once variant_def,EXISTS_DEF]
-  >> metis_tac[vfree_in_thm]
+      >> ASM_SIMP_TAC (srw_ss()) [Once VARIANT'_def,EXISTS_DEF]
+      >> metis_tac[])
+  >> ASM_SIMP_TAC (srw_ss()) [Once VARIANT'_def,EXISTS_DEF]
+  >> metis_tac[]
 QED
 
 Theorem VARIANT_EQ:
@@ -3197,8 +3197,8 @@ Theorem VARIANT_EQ:
 Proof
   rw[] >> ‘∀n m ty. Var n ty = Var m ty ⇒ n = m’ by simp[]
   >> first_x_assum irule >> qexists ‘typ’
-  >> ‘variant [tm1] (Var (implode n) typ) = variant [tm2] (Var (implode n) typ)’ suffices_by
-    simp[variant_vsubst_thm, implode_explode]
+  >> ‘VARIANT' [tm1] (Var (implode n) typ) = VARIANT' [tm2] (Var (implode n) typ)’ suffices_by
+    simp[VARIANT'_vsubst_thm, implode_explode]
   >> metis_tac[VARIANT_EQ_aux]
 QED
 
@@ -3494,7 +3494,7 @@ Proof
       >> qsuff_tac ‘ilist' = il2’
       >- (disch_then SUBST_ALL_TAC >> ‘ilist'' = il1’ by metis_tac[] >> first_x_assum SUBST_ALL_TAC
           >> qsuff_tac ‘z = z'’ >- metis_tac[]
-          >> simp[Abbr‘z’, Abbr‘z'’, variant_vsubst_thm] >> qpat_x_assum ‘(x,ty') = (x',ty'')’ mp_tac
+          >> simp[Abbr‘z’, Abbr‘z'’, VARIANT'_vsubst_thm] >> qpat_x_assum ‘(x,ty') = (x',ty'')’ mp_tac
           >> simp[])
       >> simp[Abbr‘ilist'’, Abbr‘il2’])
   >> REWRITE_TAC[VSUBST_def, REV_ASSOCD_FILTER, LET_THM]
