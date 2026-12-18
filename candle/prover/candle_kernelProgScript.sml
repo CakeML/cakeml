@@ -7,6 +7,7 @@ Libs
   basisFunctionsLib runtime_checkLib
 Ancestors
   ml_hol_kernel_funsProg compute print_thm
+  holPrune holPruneContext
   (* compute: *) compute_syntax compute_eval compute_pmatch
   runtime_check
 
@@ -20,7 +21,49 @@ val r = translate ty_to_v_def;
 val r = translate term_to_v_def;
 val r = translate thm_to_v_def;
 val r = translate update_to_v_def;
+val r = translate is_binder_def;
+val r = translate infix_prec_def;
+val r = translate name_text_def;
+val r = translate paren_def;
+val r = translate infix_text_def;
+val r = translate term_to_text_def;
+val r = translate commas_def;
+val r = translate type_to_text_def;
+val r = translate type_decl_text_def;
+val r = translate type_params_def;
+val r = translate hyps_text_def;
+val r = translate thm_to_text_def;
+val r = translate is_def_def;
+val r = translate set_text_def;
+val r = translate update_to_text_def;
+val r = translate wrap_words_def;
+val r = translate wrap_def;
+val r = translate one_line_def;
+val r = translate comment_def;
 val r = translate thm_to_string_def;
+
+val r = translate type_deps_def;
+val r = translate term_deps_def;
+val r = translate update_deps_def;
+val r = translate introduces_def;
+val r = translate sequent_deps_def;
+val r = translate (prune_def |> REWRITE_RULE [ml_translatorTheory.MEMBER_INTRO]);
+
+val r = translate simple_drop_def;
+val r = translate protected_count_def;
+val r = translate (eta_prop_def |> CONV_RULE (RAND_CONV EVAL));
+val r = translate (select_prop_def |> CONV_RULE (RAND_CONV EVAL));
+val r = translate (choice_basis_def |> CONV_RULE (RAND_CONV EVAL));
+val r = translate ground_type_def;
+val r = translate ground_term_def;
+val r = translate (supported_def |> REWRITE_RULE [holSyntaxTheory.equation_def]);
+val r = translate non_subtype_def;
+val r = translate before_subtypes_def;
+val r = translate (has_basis_def |> REWRITE_RULE [ml_translatorTheory.MEMBER_INTRO]);
+val r = translate good_axioms_def;
+val r = translate (may_drop_def |> REWRITE_RULE [ml_translatorTheory.MEMBER_INTRO]);
+val r = translate shrink_context_def;
+val r = translate prune_context_def;
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -28,7 +71,7 @@ Quote add_cakeml:
   val print_thm = fn th => case th of Sequent tms c =>
     let
       val ctxt = !the_context
-      val str = thm_to_string ctxt th
+      val str = thm_to_string (prune_context ctxt th) th
       val arr = Word8Array.array 0 (Word8.fromInt 0)
     in
       #(kernel_ffi) str arr

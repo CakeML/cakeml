@@ -689,51 +689,6 @@ Proof
   rw[perms_ok_def, can_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
 QED
 
-Theorem perms_ok_flatten_v[simp]:
-  perms_ok ps flatten_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.flatten_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def] \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_get_size_v[simp]:
-  perms_ok ps get_size_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.get_size_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def] \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_get_next_size_v[simp]:
-  perms_ok ps get_next_size_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.get_next_size_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_remove_all_v[simp]:
-  perms_ok ps remove_all_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.remove_all_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_smart_remove_v[simp]:
-  perms_ok ps smart_remove_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.smart_remove_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_annotate_v[simp]:
-  perms_ok ps annotate_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.annotate_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
 Theorem perms_ok_exp_1_v[simp]:
   perms_ok ps exp_1_v
 Proof
@@ -741,28 +696,6 @@ Proof
   \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
   \\ rw[perms_ok_def, std_preludeTheory.exp_aux_v_def,
         astTheory.pat_bindings_def, perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_newlines_v[simp]:
-  perms_ok ps newlines_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.newlines_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
-  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_v2pretty_v[simp]:
-  perms_ok ps v2pretty_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.v2pretty_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
-  \\ gvs [] \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
-QED
-
-Theorem perms_ok_str_tree_to_strs_v[simp]:
-  perms_ok ps str_tree_to_strs_v
-Proof
-  rw[perms_ok_def, SexpProgTheory.str_tree_to_strs_v_def, astTheory.pat_bindings_def,
-     perms_ok_env_def]
   \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
 QED
 
@@ -902,19 +835,196 @@ Proof
   \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
 QED
 
-Theorem perms_ok_sexp2tree_v[simp]:
-  perms_ok ps sexp2tree_v
+Theorem perms_ok_append_aux_v[simp]:
+  perms_ok ps std_prelude$append_aux_v
 Proof
-  rw[perms_ok_def, SexpProgTheory.sexp2tree_v_def,
+  rw[perms_ok_def, std_preludeTheory.append_aux_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_append_v[simp]:
+  perms_ok ps std_prelude$append_v
+Proof
+  rw[perms_ok_def, std_preludeTheory.append_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_sexp_to_app_list_v[simp]:
+  perms_ok ps sexp_to_app_list_v
+Proof
+  rw[perms_ok_def, SexpProgTheory.sexp_to_app_list_v_def,
      astTheory.pat_bindings_def, perms_ok_env_def] \\ gvs []
   \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
 QED
 
-Theorem perms_ok_sexp_to_pretty_string_v[simp]:
-  perms_ok ps sexp_to_pretty_string_v
+Theorem perms_ok_sexps_to_app_list_v[simp]:
+  perms_ok ps sexps_to_app_list_v
 Proof
-  rw[perms_ok_def, SexpProgTheory.sexp_to_pretty_string_v_def,
-     astTheory.pat_bindings_def, perms_ok_env_def]
+  rw[perms_ok_def, SexpProgTheory.sexps_to_app_list_v_def,
+     astTheory.pat_bindings_def, perms_ok_env_def] \\ gvs []
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_sexp_to_string_v[simp]:
+  perms_ok ps sexp_to_string_v
+Proof
+  rw[perms_ok_def, SexpProgTheory.sexp_to_string_v_def,
+     astTheory.pat_bindings_def, perms_ok_env_def] \\ gvs []
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_is_binder_v[simp]:
+  perms_ok ps is_binder_v
+Proof
+  rw[perms_ok_def, is_binder_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_infix_prec_v[simp]:
+  perms_ok ps infix_prec_v
+Proof
+  rw[perms_ok_def, infix_prec_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_name_text_v[simp]:
+  perms_ok ps name_text_v
+Proof
+  rw[perms_ok_def, name_text_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_paren_v[simp]:
+  perms_ok ps paren_v
+Proof
+  rw[perms_ok_def, paren_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_infix_text_v[simp]:
+  perms_ok ps infix_text_v
+Proof
+  rw[perms_ok_def, infix_text_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_term_to_text_v[simp]:
+  perms_ok ps term_to_text_v
+Proof
+  rw[perms_ok_def, term_to_text_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ gvs []
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_binder_text_v[simp]:
+  perms_ok ps binder_text_v
+Proof
+  mp_tac perms_ok_term_to_text_v
+  \\ rewrite_tac [perms_ok_def, term_to_text_v_def, binder_text_v_def]
+QED
+
+Theorem perms_ok_commas_v[simp]:
+  perms_ok ps commas_v
+Proof
+  rw[perms_ok_def, commas_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_type_to_text_v[simp]:
+  perms_ok ps type_to_text_v
+Proof
+  rw[perms_ok_def, type_to_text_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_type_decl_text_v[simp]:
+  perms_ok ps type_decl_text_v
+Proof
+  rw[perms_ok_def, type_decl_text_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_type_params_v[simp]:
+  perms_ok ps type_params_v
+Proof
+  rw[perms_ok_def, type_params_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_hyps_text_v[simp]:
+  perms_ok ps hyps_text_v
+Proof
+  rw[perms_ok_def, hyps_text_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_thm_to_text_v[simp]:
+  perms_ok ps thm_to_text_v
+Proof
+  rw[perms_ok_def, thm_to_text_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_is_def_v[simp]:
+  perms_ok ps is_def_v
+Proof
+  rw[perms_ok_def, is_def_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_set_text_v[simp]:
+  perms_ok ps set_text_v
+Proof
+  rw[perms_ok_def, set_text_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_update_to_text_v[simp]:
+  perms_ok ps update_to_text_v
+Proof
+  rw[perms_ok_def, update_to_text_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_fields_alt_aux_v[simp]:
+  perms_ok ps fields_alt_aux_v
+Proof
+  rw[perms_ok_def, StringProgTheory.fields_alt_aux_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_fields_v[simp]:
+  perms_ok ps fields_v
+Proof
+  rw[perms_ok_def, StringProgTheory.fields_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_wrap_words_v[simp]:
+  perms_ok ps wrap_words_v
+Proof
+  rw[perms_ok_def, wrap_words_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_wrap_v[simp]:
+  perms_ok ps wrap_v
+Proof
+  rw[perms_ok_def, wrap_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_one_line_v[simp]:
+  perms_ok ps one_line_v
+Proof
+  rw[perms_ok_def, one_line_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
+  \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
+QED
+
+Theorem perms_ok_comment_v[simp]:
+  perms_ok ps comment_v
+Proof
+  rw[perms_ok_def, comment_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
   \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw [] \\ fs []
 QED
 
@@ -1164,6 +1274,70 @@ Theorem perms_ok_reverse_v[simp]:
 Proof
   rw[perms_ok_def, ListProgTheory.reverse_v_def, astTheory.pat_bindings_def, perms_ok_env_def]
   \\ gs [] \\ pop_assum mp_tac \\ eval_nsLookup_tac \\ rw[]
+QED
+
+Theorem perms_ok_prune_data[simp]:
+  perms_ok ps eta_prop_v ∧ perms_ok ps select_prop_v ∧ perms_ok ps choice_basis_v
+Proof
+  simp (map (MATCH_MP TERM_TYPE_perms_ok) [eta_prop_v_thm, select_prop_v_thm])
+  >> assume_tac choice_basis_v_thm
+  >> drule_at_then Any irule LIST_TYPE_perms_ok
+  >> metis_tac[UPDATE_TYPE_perms_ok]
+QED
+
+Theorem perms_ok_prune_helpers[simp]:
+  perms_ok ps type_deps_v ∧ perms_ok ps introduces_v ∧
+  perms_ok ps protected_count_v ∧ perms_ok ps simple_drop_v ∧
+  perms_ok ps non_subtype_v ∧ perms_ok ps ground_type_v ∧
+  perms_ok ps has_basis_v ∧ perms_ok ps may_drop_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     type_deps_v_def, introduces_v_def, protected_count_v_def,
+     simple_drop_v_def, non_subtype_v_def, ground_type_v_def,
+     has_basis_v_def, may_drop_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
+Theorem perms_ok_prune_terms[simp]:
+  perms_ok ps term_deps_v ∧ perms_ok ps ground_term_v ∧
+  perms_ok ps before_subtypes_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     term_deps_v_def, ground_term_v_def, before_subtypes_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
+Theorem perms_ok_prune_updates[simp]:
+  perms_ok ps update_deps_v ∧ perms_ok ps sequent_deps_v ∧
+  perms_ok ps supported_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     update_deps_v_def, sequent_deps_v_def, supported_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
+Theorem perms_ok_prune[simp]:
+  perms_ok ps good_axioms_v ∧ perms_ok ps prune_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     good_axioms_v_def, prune_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
+Theorem perms_ok_shrink_context_v[simp]:
+  perms_ok ps shrink_context_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     shrink_context_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
+QED
+
+Theorem perms_ok_prune_context_v[simp]:
+  perms_ok ps prune_context_v
+Proof
+  rw[perms_ok_def, astTheory.pat_bindings_def, perms_ok_env_def,
+     prune_context_v_def]
+  >> pop_assum mp_tac >> eval_nsLookup_tac >> rw [] >> fs []
 QED
 
 Theorem perms_ok_compile_to_ce_v[simp]:
