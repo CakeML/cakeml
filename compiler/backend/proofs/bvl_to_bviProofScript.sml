@@ -413,7 +413,7 @@ Proof
     \\ Q.ISPEC_THEN`r.refs`match_mp_tac bv_ok_SUBSET_IMP
     \\ first_x_assum(qspec_then`k`strip_assume_tac) \\ rfs []
     \\ res_tac \\ fs [] \\ simp[SUBSET_DEF])
-  \\ Cases_on `∃b cmp. op = MemOp (StringCmp b cmp)` THEN1
+  \\ Cases_on `∃test. op = MemOp (StringCmp test)` THEN1
    (gvs [bvlSemTheory.do_app_def]
     \\ disch_tac \\ gvs [AllCaseEqs()])
   \\ Cases_on `op = MemOp El` THEN1
@@ -1509,7 +1509,7 @@ Proof
     \\ imp_res_tac state_rel_FLOOKUP_valueArray
     \\ fs [CaseEq "bool"] \\ rveq
     \\ rfs [EL_MAP,bvl_to_bvi_id])
-  \\ Cases_on `∃b cmp. op = MemOp (StringCmp b cmp)` \\ fs [] THEN1 (
+  \\ Cases_on `∃test. op = MemOp (StringCmp test)` \\ fs [] THEN1 (
     strip_tac
     \\ gvs [AllCaseEqs(),PULL_EXISTS]
     \\ rveq \\ fs [listTheory.SWAP_REVERSE_SYM] \\ rveq \\ fs []

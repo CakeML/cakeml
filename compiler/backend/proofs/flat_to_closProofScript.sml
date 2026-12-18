@@ -2071,7 +2071,7 @@ Proof
   >-
    (gvs [oneline dest_Litv_def, AllCaseEqs()]
     \\ fs [Once v_rel_cases] \\ gvs []
-    \\ simp [Once evaluate_def, do_app_def]
+    \\ simp [Once evaluate_def, do_app_def, str_test_def]
     \\ simp [MAP_MAP_o,o_DEF,ORD_BOUND])
   >-
    (gvs [oneline dest_Litv_def, AllCaseEqs()]
@@ -2090,7 +2090,7 @@ Proof
   >-
    (gvs [oneline dest_Litv_def, AllCaseEqs()]
     \\ fs [Once v_rel_cases] \\ gvs []
-    \\ simp [Once evaluate_def, do_app_def]
+    \\ simp [Once evaluate_def, do_app_def, str_test_def]
     \\ simp [MAP_MAP_o,o_DEF,ORD_BOUND])
   >-
    (gvs [oneline dest_Litv_def, AllCaseEqs()]
@@ -2113,12 +2113,17 @@ Proof
     gvs [closSemTheory.evaluate_def, closSemTheory.do_app_def] >>
     gvs [flatSemTheory.check_type_def, v_rel_def, flatSemTheory.do_cmp_def,
          compare_lit_def, compare_int_eq_zero, flatSemTheory.Boolv_def,
+         do_int_app_def, str_test_def, MAP_MAP_o, o_DEF,
          closSemTheory.do_cmp_def, ORD_BOUND, closSemTheory.do_word_app_def,
          closSemTheory.Boolv_def, ORD_11,
          w2n_lt |> INST_TYPE [alpha |-> ``:8``] |> SRULE []] >>
     gvs [ctor_same_type_def, backend_commonTheory.true_tag_def,
          backend_commonTheory.false_tag_def, compare_int_eq_zero,
-         EVAL ``backend_common$is_exn_tag 0``, EVAL ``backend_common$is_exn_tag 1``])
+         EVAL ``backend_common$is_exn_tag 0``, EVAL ``backend_common$is_exn_tag 1``] >>
+    (* the string case *)
+    rpt (pop_assum kall_tac) >> rw [] >>
+    gvs [mlstringTheory.mlstring_lt_nonrefl, AllCaseEqs()] >>
+    metis_tac [mlstringTheory.mlstring_lt_cases])
   \\ gvs [flatSemTheory.check_type_def]
   \\ fs [Once v_rel_cases] \\ gvs [the_Litv_Float64_def]
   \\ gvs [closSemTheory.evaluate_def,closSemTheory.do_word_app_def,

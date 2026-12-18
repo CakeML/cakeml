@@ -53,5 +53,8 @@ cv_oracle_spt_norm v and cv_oracle_norm v compute from (to v), i.e. they
 normalise any cv into the encoding of a num num_map and of a
 num num_map option list, respectively.
 
+[tests](tests):
+Code quality tests that run compiler passes using cv_compute.
+
 [to_data_cvScript.sml](to_data_cvScript.sml):
 Translation of the to_data compiler function.

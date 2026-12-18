@@ -498,6 +498,10 @@ val _ = cv_trans source_lift_constsTheory.is_shift_name_def;
 val _ = cv_trans source_lift_constsTheory.is_word64_lit_def;
 val _ = cv_trans source_lift_constsTheory.is_shift_call_def;
 val _ = cv_trans source_lift_constsTheory.is_lit_shift_def;
+val _ = cv_trans source_lift_constsTheory.is_eq_name_def;
+val _ = cv_trans source_lift_constsTheory.is_const_exp_def;
+val _ = cv_trans source_lift_constsTheory.is_eq_call_def;
+val _ = cv_trans source_lift_constsTheory.is_const_eq_def;
 val _ = cv_trans source_lift_constsTheory.allow_lift_def;
 val _ = cv_trans source_lift_constsTheory.choose_name_def;
 val _ = cv_trans source_lift_constsTheory.choose_names_def;
@@ -2138,6 +2142,8 @@ Termination
   \\ rw[clos_knownTheory.dec_inline_factor_def]
   \\ imp_res_tac decide_inline_alt_LetInline \\ fs []
 End
+
+val _ = cv_trans clos_opTheory.const_exp_def;
 
 val pre = cv_auto_trans_pre_rec "" clos_opTheory.lift_exps_def
   (fn x =>

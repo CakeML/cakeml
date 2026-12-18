@@ -637,8 +637,7 @@ Definition clos_op_to_display_def:
     | MemOp BoundsCheckBit => String «BoundsCheckBit»
     | MemOp (BoundsCheckByte b) => Item NONE «BoundsCheckByte» [bool_to_display b]
     | MemOp closLang$ConfigGC => String «ConfigGC»
-    | MemOp (StringCmp b opb) => Item NONE «StringCmp» [bool_to_display b;
-                                                                 opb_to_display opb]
+    | MemOp (StringCmp test) => Item NONE «StringCmp» [test_to_display test]
     | MemOp XorByte => String «XorByte»
     | MemOp (MutCons tag i) => item_with_nums «MutCons» [tag; i]
     | MemOp UpdateCons => String «UpdateCons»
@@ -655,6 +654,7 @@ Definition clos_op_to_display_def:
     | IntOp LessEq => String «LessEq»
     | IntOp Greater => String «Greater»
     | IntOp GreaterEq => String «GreaterEq»
+    | IntOp IntEq => String «IntEq»
     | IntOp (IsSmallnum b) => Item NONE «IsSmallnum» [bool_to_display b]
     | IntOp (Smallnum SmallAdd) => String «SmallAdd»
     | IntOp (Smallnum SmallSub) => String «SmallSub»

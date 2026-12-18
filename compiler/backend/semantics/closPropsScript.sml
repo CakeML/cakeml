@@ -2339,7 +2339,7 @@ Proof
   >- suspend "BoolTest"
   \\ Cases_on `∃test. opp = BlockOp BoolNot`
   >- suspend "BoolNot"
-  \\ Cases_on `∃ws test. opp = WordOp (WordTest ws test)`
+  \\ Cases_on `∃test. opp = WordOp (WordTest W8 test)`
   >- suspend "WordTest"
   \\ Cases_on `opp = MemOp XorByte`
   >- suspend "XorByte"
@@ -2367,7 +2367,7 @@ Proof
         m = BoundsCheckArray \/ m = BoundsCheckBit \/ m = LengthByte \/
         m = DerefByteVec \/ m = DerefByte \/ m = DerefBit \/ m = El \/
         (∃neq. m = ScanByte neq) \/
-        ∃b cmp. m = StringCmp b cmp)) \/
+        ∃test. m = StringCmp test)) \/
       (?g. opp = GlobOp g ∧ (g = GlobalsPtr \/ g = SetGlobalsPtr)) \/
       (?n. opp = BlockOp (ElemAt n))`
   >- suspend "Lookup"
@@ -2438,8 +2438,8 @@ QED
 
 Resume simple_val_rel_do_app_rev[WordTest]:
   gvs []
-  \\ rename1 `this_is_case (WordOp (WordTest word_size comparison))`
-  \\ Cases_on `do_app (WordOp (WordTest word_size comparison)) xs s`
+  \\ rename1 `this_is_case (WordOp (WordTest W8 comparison))`
+  \\ Cases_on `do_app (WordOp (WordTest W8 comparison)) xs s`
   \\ gvs [oneline do_app_def,oneline do_word_app_def,AllCaseEqs()]
   \\ rw [PULL_EXISTS]
   \\ gvs [simple_val_rel_def]
@@ -2505,7 +2505,7 @@ Resume simple_val_rel_do_app_rev[WordOp]:
   \\ qpat_x_assum `do_word_app _ _ = _` mp_tac
   \\ rw [Once $oneline  do_word_app_def, AllCaseEqs(), PULL_EXISTS]
   \\ fs[] \\ rveq \\ simp[oneline do_word_app_def]
-  \\ res_tac >> fs[isClos_cases]
+  \\ res_tac >> fs[isClos_cases,Boolv_def]
 QED
 
 Resume simple_val_rel_do_app_rev[Install]:

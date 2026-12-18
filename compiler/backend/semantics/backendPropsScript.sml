@@ -15,6 +15,14 @@ Definition unsafe_index_bound_def:
   unsafe_index_bound length_of _ = NONE
 End
 
+Definition str_test_def:
+  str_test test s1 s2 =
+    case test of
+    | Equal => (s1 = s2:mlstring)
+    | Compare cmp => semanticPrimitives$str_cmp F cmp s1 s2
+    | AltCompare cmp => semanticPrimitives$str_cmp T cmp s1 s2
+End
+
 Definition smallnum_app_def:
   smallnum_app SmallAdd (i:int) j = SOME (INL (i + j)) /\
   smallnum_app SmallSub i j = SOME (INL (i - j)) /\

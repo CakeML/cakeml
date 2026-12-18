@@ -41,6 +41,7 @@ Datatype:
      | LessEq             (* <= over the integers *)
      | Greater            (* > over the integers *)
      | GreaterEq          (* >= over the integers *)
+     | IntEq              (* = over the integers *)
      | IsSmallnum bool    (* fits in a tagged integer; T permits negatives *)
      | Smallnum smallnum_op
      | SmallLsl num       (* smallnum shift left by a fixed amount *)
@@ -120,7 +121,7 @@ Datatype:
      | ToListByte    (* convert ByteVector to list of chars *)
      | LengthByteVec (* get length of ByteVector *)
      | DerefByteVec  (* load a byte from a ByteVector *)
-     | StringCmp bool ast$opb (* string comparisons *)
+     | StringCmp ast$test (* string equality and comparisons *)
      | XorByte       (* xor a btye vector into a byte array *)
      | BoundsCheckArray
      | BoundsCheckBit

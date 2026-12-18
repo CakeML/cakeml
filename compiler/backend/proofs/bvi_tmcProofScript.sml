@@ -1973,7 +1973,7 @@ Resume do_app_op_rel[MemOp]:
     gvs [do_app_def, do_app_aux_def, AllCaseEqs (), bvlSemTheory.do_app_def,
          no_mutcons_op_def, v_rel_cases]
     >> memop_update_byte_tac)
-  >~ [`do_app (MemOp (StringCmp _ _))`] >- (
+  >~ [`do_app (MemOp (StringCmp _))`] >- (
     gvs [do_app_def, do_app_aux_def, AllCaseEqs (), bvlSemTheory.do_app_def,
          no_mutcons_op_def, v_rel_cases]
     >> memop_strcmp_tac)

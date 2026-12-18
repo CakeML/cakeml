@@ -178,7 +178,8 @@ local val SmartOp2_quotation = `
            | IntOp GreaterEq => Bool (x2 >= x1)
            | _ => default)
       | _ => default
-    else if op = BlockOp Equal then
+    else if MEM op [BlockOp Equal; IntOp IntEq; IntOp (Smallnum SmallEqual);
+                    WordOp (WordTest W8 Equal)] then
       case (dest_simple x1, dest_simple x2) of
       | (SOME i, SOME j) => Bool (j = i)
       | (SOME i, _) => Op (BlockOp (EqualConst (Int i))) [x2]

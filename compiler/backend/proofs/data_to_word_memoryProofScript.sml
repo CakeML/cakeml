@@ -17797,7 +17797,7 @@ Proof
   \\ fs []
 QED
 
-Theorem make_byte_header_word_eq[local]:
+Theorem make_byte_header_word_eq:
   byte_len (dimindex (:α)) m < 2 ** c.len_size ∧
   byte_len (dimindex (:α)) m < 2 ** (dimindex (:α) − 4) ∧
   byte_len (dimindex (:α)) n < 2 ** c.len_size ∧

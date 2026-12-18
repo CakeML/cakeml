@@ -350,8 +350,14 @@ Definition stack_consumed_def:
     lookup (if neq then ScanNeq_location else ScanEq_location) sfs) /\
   (stack_consumed sfs lims (MemOp XorByte) vs =
     lookup XorLoop_location sfs) /\
-  (stack_consumed sfs lims (MemOp (StringCmp b cmp)) vs =
-    lookup StringCmpLoop_location sfs) /\
+  (stack_consumed sfs lims (MemOp (StringCmp test)) vs =
+    if test = Equal then
+      OPTION_MAP2 MAX (lookup WordsEq_location sfs)
+        (lookup WordsEqLoop_location sfs)
+    else lookup StringCmpLoop_location sfs) /\
+  (stack_consumed sfs lims (IntOp IntEq) vs =
+    OPTION_MAP2 MAX (lookup WordsEq_location sfs)
+      (lookup WordsEqLoop_location sfs)) /\
   (stack_consumed sfs lims (BlockOp (ConsExtend _)) vs =
     lookup MemCopy_location sfs) /\
     (* MemCopy looks not always necessary. Could be refined for more precise bounds. *)
@@ -810,6 +816,7 @@ Definition do_int_app_def:
   do_int_app (LessEq) [Number n1;Number n2] = SOME (Boolv (n1 <= n2)) /\
   do_int_app (Greater) [Number n1;Number n2] = SOME (Boolv (n1 > n2)) /\
   do_int_app (GreaterEq) [Number n1;Number n2] = SOME (Boolv (n1 >= n2)) /\
+  do_int_app (IntEq) [Number n1;Number n2] = SOME (Boolv (n1 = n2)) /\
   do_int_app IntAnd [Number n1;Number n2] = SOME (Number (int_and n1 n2)) /\
   do_int_app IntOr [Number n1;Number n2] = SOME (Number (int_or n1 n2)) /\
   do_int_app IntXor [Number n1;Number n2] = SOME (Number (int_xor n1 n2)) /\
@@ -840,6 +847,8 @@ Definition do_word_app_def:
            | Compare Leq => SOME (Boolv (n1 <= n2))
            | _           => NONE)
         else NONE) /\
+  do_word_app (WordTest W64 Equal) [Word64 w1; Word64 w2] =
+       SOME (Boolv (w1 = w2)) /\
   do_word_app (WordShift W8 sh n) [Number i] =
        (case some (w:word8). i = &(w2n w) of
         | NONE => NONE
@@ -1127,12 +1136,13 @@ Definition do_app_aux_def:
             | SOME ds1 => Rval (Unit, s with refs := insert dst (ByteArray f ds1) s.refs)
             | NONE => Error)
          | _ => Error)
-    | (MemOp (StringCmp b cmp),[RefPtr _ s1; RefPtr _ s2]) =>
+    | (MemOp (StringCmp test),[RefPtr _ s1; RefPtr _ s2]) =>
         (case (lookup s1 s.refs, lookup s2 s.refs) of
-         | (SOME (ByteArray _ ws1),SOME (ByteArray _ ws2)) =>
+         | (SOME (ByteArray f1 ws1),SOME (ByteArray f2 ws2)) =>
+             if test = Equal ∧ ¬(f1 ∧ f2) then Error else
              (let s1 = implode (MAP (CHR o w2n) ws1) in
               let s2 = implode (MAP (CHR o w2n) ws2) in
-                Rval (Boolv (semanticPrimitives$str_cmp b cmp s1 s2), s))
+                Rval (Boolv (backendProps$str_test test s1 s2), s))
          | _ => Error)
     | (MemOp (CopyByte T),[RefPtr _ src; Number srcoff; Number len]) =>
         (case lookup src s.refs of

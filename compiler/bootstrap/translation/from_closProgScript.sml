@@ -109,6 +109,7 @@ val r = translate clos_opTheory.dest_ElemAt_pmatch;
 val r = translate clos_opTheory.dest_TagEq_pmatch;
 val r = translate clos_opTheory.dest_LenEq_pmatch;
 val r = translate clos_opTheory.dest_TagLenEq_pmatch;
+val r = translate clos_opTheory.dest_ConstCons_pmatch;
 val r = translate clos_opTheory.dest_Op_pmatch;
 val r = translate clos_opTheory.eq_direct_def;
 val r = translate clos_opTheory.eq_pure_list_def;
