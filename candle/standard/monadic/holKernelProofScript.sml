@@ -1269,6 +1269,36 @@ Proof
   >> gvs [vfree_in_eq] >> CASE_TAC >> gvs []
 QED
 
+Theorem MEM_frees_VFREE_IN[local]:
+  ∀tm x. MEM x (frees tm) ⇔ ∃n ty. x = Var n ty ∧ VFREE_IN (Var n ty) tm
+Proof
+  Induct
+  >> simp [Once frees_def, term_list_union_thm, MEM_UNION_LIST,
+           term_list_subtract_thm, SUBTRACT_LIST_def, MEM_FILTER]
+  >> metis_tac []
+QED
+
+Theorem variant_cong[local]:
+  ∀avoid v avoid'.
+    (∀n ty. EXISTS (VFREE_IN (Var n ty)) avoid ⇔
+            EXISTS (VFREE_IN (Var n ty)) avoid') ⇒
+    variant avoid v = variant avoid' v
+Proof
+  recInduct variant_ind >> rw []
+  >> once_rewrite_tac [variant_def]
+  >> Cases_on ‘v’ >> gvs [vfree_in_eq] >> rw []
+QED
+
+Theorem variant_VSUBST[local]:
+  TERM defs s ⇒
+  variant (MAP (λtm. rev_assocd_term tm ilist tm) (frees s)) v =
+  variant [VSUBST ilist s] v
+Proof
+  rw [TERM_def] >> imp_res_tac term_ok_welltyped >> irule variant_cong
+  >> simp [EXISTS_MAP, EXISTS_MEM, MEM_frees_VFREE_IN, PULL_EXISTS,
+           VFREE_IN_VSUBST, rev_assocd_term_thm]
+QED
+
 Theorem vsubst_aux_thm[local]:
   !t tm theta. EVERY (\(t1,t2). TERM defs t1 /\ TERM defs t2 /\
                      (term_type t1 = term_type t2) /\ is_var t2) theta /\
@@ -1353,6 +1383,9 @@ Proof
     strip_tac >> Cases >> strip_tac >> res_tac >> fs[] >>
     METIS_TAC[] ) >>
   simp[] >>
+  rename1 ‘TERM defs (Abs _ tm')’ >>
+  have ‘TERM defs tm'’ >- imp_res_tac TERM >>
+  drule variant_VSUBST >> disch_then $ rewrite_tac o single >>
   `TERM defs (vsubst_aux (FILTER (\(t,x). x <> Var s' ty) theta) tm') /\
       TYPE defs ty` by
    (IMP_RES_TAC TERM \\ FULL_SIMP_TAC std_ss []
