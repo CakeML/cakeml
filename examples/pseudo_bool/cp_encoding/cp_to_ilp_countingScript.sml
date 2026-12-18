@@ -9,30 +9,6 @@ Ancestors
 
 (* AllDifferentExcept, AllDifferent is just a special case *)
 
-(* Ensure that X is not in any of the iS *)
-Definition check_neqs_def:
-  check_neqs X iS =
-  MAP (λv. Neg (INL (Eq X v))) iS
-End
-
-Definition cencode_all_different_except_aux_def:
-  cencode_all_different_except_aux bnd Xs iS name =
-  flat_app (MAPi (λi X.
-    flat_app (MAPi (λj Y.
-      if i < j
-      then
-        let neqs = check_neqs X iS ++ check_neqs Y iS in
-        List [
-          (SOME $ mk_name name
-            (toString i ^ «gt» ^ toString j),
-            bits_imply bnd (Pos (neiv name i j NONE)::neqs) (mk_gt X Y));
-          (SOME $ mk_name name
-            (toString i ^ «lt» ^ toString j),
-            bits_imply bnd (Neg (neiv name i j NONE)::neqs) (mk_gt Y X))]
-      else
-        Nil) Xs)) Xs)
-End
-
 Definition cencode_all_different_except_def:
   cencode_all_different_except bnd Xs iS name ec =
   let
@@ -42,24 +18,11 @@ Definition cencode_all_different_except_def:
       (cencode_all_different_except_aux bnd Xs iS name), ec')
 End
 
-Definition encode_all_different_except_aux_def:
-  encode_all_different_except_aux bnd Xs iS name =
-  abstr (cencode_all_different_except_aux bnd Xs iS name)
-End
-
 Definition encode_all_different_except_def:
   encode_all_different_except bnd Xs iS name =
     encode_eq_grid bnd Xs iS ++
     encode_all_different_except_aux bnd Xs iS name
 End
-
-Theorem EVERY_lit_check_neqs[simp]:
-  EVERY (lit wb) (check_neqs X iS) ⇔
-  ∀v. MEM v iS ⇒ ¬wb (INL (Eq X v))
-Proof
-  rw[check_neqs_def,EVERY_MAP]>>
-  rw[EVERY_MEM]
-QED
 
 Theorem EL_FILTER[local]:
   ∀Xs n.
@@ -137,110 +100,6 @@ Proof
   rw[encode_all_different_except_def,cencode_all_different_except_def]>>
   simp[reify_avar_def,reify_flag_def,reify_reif_def]>>
   simp[encode_all_different_except_aux_sem_1]
-QED
-
-Theorem FILTER_EL[local]:
-  ∀Xs n.
-  n < LENGTH (FILTER P Xs) ⇒
-  ∃m.
-    m < LENGTH Xs ∧
-    EL m Xs = EL n (FILTER P Xs) ∧
-    P (EL m Xs)
-Proof
-  Induct>>rw[]>>
-  Cases_on`n`>>gvs[]
-  >- (qexists_tac`0`>>simp[])>>
-  first_x_assum drule_all>>rw[]>>
-  qexists_tac`SUC m`>>gvs[]
-QED
-
-Theorem FILTER_EL2[local]:
-  ∀Xs n n'.
-  n < n' ∧
-  n' < LENGTH (FILTER P Xs) ⇒
-  ∃m m'.
-    m < m' ∧
-    m' < LENGTH Xs ∧
-    EL m Xs = EL n (FILTER P Xs) ∧
-    EL m' Xs = EL n' (FILTER P Xs) ∧
-    P (EL m Xs) ∧ P (EL m' Xs)
-Proof
-  Induct>>rw[]
-  >- (
-    Cases_on`n`>>
-    Cases_on`n'`>>gvs[]
-    >- (
-      qexists_tac`0`>>simp[]>>
-      drule_all FILTER_EL>>rw[]>>
-      qexists_tac`SUC m`>>gvs[])
-    >- (
-      first_x_assum $ drule_all>>rw[]>>
-      qexists_tac`SUC m`>>
-      qexists_tac`SUC m'`>>
-      gvs[]))>>
-  first_x_assum drule_all>>rw[]>>
-  qexists_tac`SUC m`>>
-  qexists_tac`SUC m'`>>
-  gvs[]
-QED
-
-Theorem all_different_except_sem_imp:
-  (∀i j. i < j ∧ j < LENGTH Xs ⇒
-    let X = EL i Xs in
-    let Y = EL j Xs in
-    if (wb:'a avar -> bool) (neiv (name:mlstring) i j NONE)
-    then ¬ MEM (varc wi X) iS ∧  ¬ MEM (varc wi Y) iS ⇒ varc wi X > varc wi Y
-    else ¬ MEM (varc wi X) iS ∧  ¬ MEM (varc wi Y) iS ⇒ varc wi Y > varc wi X) ⇒
-  all_different_except_sem Xs iS wi
-Proof
-  rw[all_different_except_sem_def,EL_ALL_DISTINCT_EL_EQ]>>
-  Cases_on`n1 = n2`>>simp[]>>
-  wlog_tac `n1 < n2` [`n1`,`n2`]
-  >- (
-    `n2 < n1` by fs[]>>
-    first_x_assum drule>>simp[])>>
-  drule_all FILTER_EL2>>
-  rw[]>>
-  first_x_assum drule_all>>gvs[EL_MAP]>>rw[]>>
-  intLib.ARITH_TAC
-QED
-
-Theorem encode_all_different_except_aux_sem_2:
-  valid_assignment bnd wi ∧
-  (∀X i.
-    MEM X Xs ∧ MEM i iS ⇒
-    (wb (INL (Ge X i)) ⇔ varc wi X ≥ i) ∧
-    (wb (INL (Ge X (i + 1))) ⇔ varc wi X ≥ i + 1) ∧
-    (wb (INL (Eq X i)) ⇔ varc wi X = i)) ∧
-  EVERY (λx. iconstraint_sem x (wi,wb))
-    (encode_all_different_except_aux bnd Xs iS name) ⇒
-  all_different_except_sem Xs iS wi
-Proof
-  strip_tac>>
-  irule all_different_except_sem_imp>>
-  gs[encode_all_different_except_def]>>
-  pop_assum mp_tac>>
-  simp[EVERY_MEM,cencode_all_different_except_aux_def,
-    encode_all_different_except_aux_def,
-    MEM_FLAT,MEM_MAPi,PULL_EXISTS,SF DNF_ss]>>
-  rw[]>>
-  qexistsl [‘name’,‘wb’]>>
-  rpt strip_tac>>
-  rename1 ‘[i;j]’>>
-  ‘i < LENGTH Xs’ by fs[]>>
-  first_x_assum $ drule_then rev_drule>>
-  simp[SF DNF_ss]>>
-  rw[]>>
-  qpat_x_assum`_ ⇒ _` mp_tac>>
-  (* two subgoals*)
-  (reverse impl_tac >- intLib.ARITH_TAC)>>
-  rw[]>>
-  gvs[MEM_EL,PULL_EXISTS]>>
-  first_x_assum (drule_at (Pos last))>>rw[]>>
-  first_assum (qspec_then`i` mp_tac)>>
-  first_x_assum (qspec_then`j` mp_tac)>>
-  simp[]>>
-  CCONTR_TAC>>gvs[]
 QED
 
 Theorem encode_all_different_except_sem_2:

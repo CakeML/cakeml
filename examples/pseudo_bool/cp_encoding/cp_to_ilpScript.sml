@@ -1074,6 +1074,18 @@ Definition mk_lin_ge_def[simp]:
   mk_lin_ge cXs Y = mk_lin_constraint_ge ((-1i,Y)::cXs) 0
 End
 
+Definition mk_lin_le_def[simp]:
+  mk_lin_le cXs Y = mk_lin_constraint_ge ((1i,Y)::(MAP (λ(c,X). (-c,X)) cXs)) 0
+End
+
+Definition mk_lin_gt_def[simp]:
+  mk_lin_gt cXs Y = mk_lin_constraint_ge ((-1i,Y)::cXs) 1
+End
+
+Definition mk_lin_lt_def[simp]:
+  mk_lin_lt cXs Y = mk_lin_constraint_ge ((1i,Y)::(MAP (λ(c,X). (-c,X)) cXs)) 1
+End
+
 (* the two named equality constraints, held as a list *)
 Definition mk_ge_def[simp]:
   mk_ge X Y = mk_constraint_ge 1 (X) (-1) (Y) 0
@@ -2363,4 +2375,283 @@ Proof
   qpat_x_assum ‘EVERY _ _’ mp_tac>>
   simp[cencode_proper_index_def,append_thm,cmk_lb_sem,cmk_ub_sem]>>
   intLib.ARITH_TAC
+QED
+
+(* Linear rows over Σ ci·Xi and Y: an equality as two labelled rows, and a
+   comparison ≥, >, ≤ or < as one row, optionally reified *)
+
+Definition cmk_lin_eq_def[simp]:
+  cmk_lin_eq name pref cXs Y =
+  [
+    (SOME (mk_name name (pref ^ «ge»)), mk_lin_ge cXs Y);
+    (SOME (mk_name name (pref ^ «le»)), mk_lin_le cXs Y)
+  ]
+End
+
+(* this encompasses ≥, >, ≤, < *)
+Definition encode_lin_lex_def:
+  encode_lin_lex cmp cXs Y =
+  case cmp of
+    GreaterEqual => mk_lin_ge cXs Y
+  | GreaterThan  => mk_lin_gt cXs Y
+  | LessEqual    => mk_lin_le cXs Y
+  | LessThan     => mk_lin_lt cXs Y
+End
+
+Theorem encode_lin_lex_cmpop_val:
+  (iconstraint_sem (encode_lin_lex cmp cXs Y) (wi,wb) ⇔
+  cmpop_val (Lexop cmp) (eval_iclin_term wi cXs) (varc wi Y))
+Proof
+  rw[cmpop_val_def,encode_lin_lex_def]>>
+  every_case_tac>>
+  simp[eval_iclin_term_CONS]>>
+  intLib.ARITH_TAC
+QED
+
+Definition encode_lin_order_cmpops_def:
+  encode_lin_order_cmpops bnd Zr cmp cXs Y =
+  let constr = encode_lin_lex cmp cXs Y
+  in
+    case Zr of
+      NONE => [constr]
+    | SOME (INL Zc) =>
+      encode_reif_gen bnd Zc ++
+      [bits_imply bnd [reif_gen Zc] constr]
+    | SOME (INR Zc) =>
+      encode_reif_gen bnd Zc ++
+      bimply_bits bnd [reif_gen Zc] constr
+End
+
+Theorem encode_lin_order_cmpops_sem_1:
+  valid_assignment bnd wi ∧
+  reify_sem Zr wi (cmpop_val (Lexop cmp) (eval_iclin_term wi cXs) (varc wi Y)) ⇒
+  EVERY (λx. iconstraint_sem x (wi,reify_avar cs wi))
+    (encode_lin_order_cmpops bnd Zr cmp cXs Y)
+Proof
+  rw[encode_lin_order_cmpops_def]>>
+  every_case_tac
+  >-(
+    rw[encode_lin_lex_def]>>
+    every_case_tac>>
+    fs[reify_sem_def,cmpop_val_def,eval_iclin_term_CONS]>>
+    intLib.ARITH_TAC)>>
+  rename1 ‘reif_gen z’>>
+  PairCases_on ‘z’>>
+  simp[EVERY_APPEND,reify_avar_def,reify_reif_def,
+    encode_reif_gen_sem,lit_reify_avar_reif_gen]>>
+  simp[encode_lin_lex_cmpop_val]>>
+  fs[reify_sem_def]
+QED
+
+Theorem encode_lin_order_cmpops_sem_2:
+  valid_assignment bnd wi ∧
+  EVERY (λx. iconstraint_sem x (wi,wb))
+    (encode_lin_order_cmpops bnd Zr cmp cXs Y) ⇒
+  reify_sem Zr wi (cmpop_val (Lexop cmp) (eval_iclin_term wi cXs) (varc wi Y))
+Proof
+  rw[encode_lin_order_cmpops_def]>>
+  every_case_tac>>
+  simp[reify_sem_def]
+  >-(
+    fs[encode_lin_lex_def,cmpop_val_def]>>
+    every_case_tac>>
+    gs[iconstraint_sem_def,eval_iclin_term_CONS]>>
+    intLib.ARITH_TAC)>>
+  every_case_tac>>
+  gvs[EVERY_APPEND]>>
+  metis_tac[encode_lin_lex_cmpop_val,encode_reif_gen_sem_lit]
+QED
+
+Definition cencode_lin_order_cmpops_def:
+  cencode_lin_order_cmpops bnd Zr cmp cXs Y name ec =
+  let constr = encode_lin_lex cmp cXs Y
+  in
+    case Zr of
+      NONE =>
+      (List [
+        (SOME («c[» ^ name ^ «]»), constr)], ec)
+    | SOME (INL Zc) =>
+      let
+        (e,ec') = cencode_reif_gen bnd Zc ec
+      in
+      (Append e $
+        List [
+        (SOME («c[» ^ name ^ «]»),
+          (bits_imply bnd [reif_gen Zc] constr))], ec')
+    | SOME (INR Zc) =>
+      let
+        (e,ec') = cencode_reif_gen bnd Zc ec
+      in
+      (Append e $
+        List (mk_annotate
+        [«c[» ^ name ^ «][r]»;
+          «c[» ^ name ^ «][f]»]
+        (bimply_bits bnd [reif_gen Zc] constr)), ec')
+End
+
+Theorem cencode_lin_order_cmpops_sem:
+  valid_assignment bnd wi ∧
+  cencode_lin_order_cmpops bnd Zr cmp cXs Y name ec = (es, ec') ⇒
+  enc_rel wi es (encode_lin_order_cmpops bnd Zr cmp cXs Y) ec ec'
+Proof
+  rw[cencode_lin_order_cmpops_def,encode_lin_order_cmpops_def]>>
+  gvs[AllCaseEqs(),UNCURRY_EQ]
+  >- (
+    irule enc_rel_abstr_cong>>
+    simp[])
+  >- (
+    irule enc_rel_Append>>
+    irule_at Any enc_rel_encode_reif_gen>>
+    simp[]>>
+    irule enc_rel_abstr_cong>>
+    simp[])
+  >- (
+    irule enc_rel_Append>>
+    irule_at Any enc_rel_encode_reif_gen>>
+    simp[]>>
+    irule enc_rel_List_mk_annotate)
+QED
+
+(* AllDifferentExcept: for each pair i < j of Xs, one flag chooses
+   Xs[i] > Xs[j] or Xs[j] > Xs[i], unless either takes a value in iS *)
+
+(* Ensure that X is not in any of the iS *)
+Definition check_neqs_def:
+  check_neqs X iS =
+  MAP (λv. Neg (INL (Eq X v))) iS
+End
+
+Definition cencode_all_different_except_aux_def:
+  cencode_all_different_except_aux bnd Xs iS name =
+  flat_app (MAPi (λi X.
+    flat_app (MAPi (λj Y.
+      if i < j
+      then
+        let neqs = check_neqs X iS ++ check_neqs Y iS in
+        List [
+          (SOME $ mk_name name
+            (toString i ^ «gt» ^ toString j),
+            bits_imply bnd (Pos (neiv name i j NONE)::neqs) (mk_gt X Y));
+          (SOME $ mk_name name
+            (toString i ^ «lt» ^ toString j),
+            bits_imply bnd (Neg (neiv name i j NONE)::neqs) (mk_gt Y X))]
+      else
+        Nil) Xs)) Xs)
+End
+
+Definition encode_all_different_except_aux_def:
+  encode_all_different_except_aux bnd Xs iS name =
+  abstr (cencode_all_different_except_aux bnd Xs iS name)
+End
+
+Theorem EVERY_lit_check_neqs[simp]:
+  EVERY (lit wb) (check_neqs X iS) ⇔
+  ∀v. MEM v iS ⇒ ¬wb (INL (Eq X v))
+Proof
+  rw[check_neqs_def,EVERY_MAP]>>
+  rw[EVERY_MEM]
+QED
+
+Theorem FILTER_EL[local]:
+  ∀Xs n.
+  n < LENGTH (FILTER P Xs) ⇒
+  ∃m.
+    m < LENGTH Xs ∧
+    EL m Xs = EL n (FILTER P Xs) ∧
+    P (EL m Xs)
+Proof
+  Induct>>rw[]>>
+  Cases_on`n`>>gvs[]
+  >- (qexists_tac`0`>>simp[])>>
+  first_x_assum drule_all>>rw[]>>
+  qexists_tac`SUC m`>>gvs[]
+QED
+
+Theorem FILTER_EL2[local]:
+  ∀Xs n n'.
+  n < n' ∧
+  n' < LENGTH (FILTER P Xs) ⇒
+  ∃m m'.
+    m < m' ∧
+    m' < LENGTH Xs ∧
+    EL m Xs = EL n (FILTER P Xs) ∧
+    EL m' Xs = EL n' (FILTER P Xs) ∧
+    P (EL m Xs) ∧ P (EL m' Xs)
+Proof
+  Induct>>rw[]
+  >- (
+    Cases_on`n`>>
+    Cases_on`n'`>>gvs[]
+    >- (
+      qexists_tac`0`>>simp[]>>
+      drule_all FILTER_EL>>rw[]>>
+      qexists_tac`SUC m`>>gvs[])
+    >- (
+      first_x_assum $ drule_all>>rw[]>>
+      qexists_tac`SUC m`>>
+      qexists_tac`SUC m'`>>
+      gvs[]))>>
+  first_x_assum drule_all>>rw[]>>
+  qexists_tac`SUC m`>>
+  qexists_tac`SUC m'`>>
+  gvs[]
+QED
+
+Theorem all_different_except_sem_imp:
+  (∀i j. i < j ∧ j < LENGTH Xs ⇒
+    let X = EL i Xs in
+    let Y = EL j Xs in
+    if (wb:'a avar -> bool) (neiv (name:mlstring) i j NONE)
+    then ¬ MEM (varc wi X) iS ∧  ¬ MEM (varc wi Y) iS ⇒ varc wi X > varc wi Y
+    else ¬ MEM (varc wi X) iS ∧  ¬ MEM (varc wi Y) iS ⇒ varc wi Y > varc wi X) ⇒
+  all_different_except_sem Xs iS wi
+Proof
+  rw[all_different_except_sem_def,EL_ALL_DISTINCT_EL_EQ]>>
+  Cases_on`n1 = n2`>>simp[]>>
+  wlog_tac `n1 < n2` [`n1`,`n2`]
+  >- (
+    `n2 < n1` by fs[]>>
+    first_x_assum drule>>simp[])>>
+  drule_all FILTER_EL2>>
+  rw[]>>
+  first_x_assum drule_all>>gvs[EL_MAP]>>rw[]>>
+  intLib.ARITH_TAC
+QED
+
+Theorem encode_all_different_except_aux_sem_2:
+  valid_assignment bnd wi ∧
+  (∀X i.
+    MEM X Xs ∧ MEM i iS ⇒
+    (wb (INL (Ge X i)) ⇔ varc wi X ≥ i) ∧
+    (wb (INL (Ge X (i + 1))) ⇔ varc wi X ≥ i + 1) ∧
+    (wb (INL (Eq X i)) ⇔ varc wi X = i)) ∧
+  EVERY (λx. iconstraint_sem x (wi,wb))
+    (encode_all_different_except_aux bnd Xs iS name) ⇒
+  all_different_except_sem Xs iS wi
+Proof
+  strip_tac>>
+  irule all_different_except_sem_imp>>
+  gs[]>>
+  pop_assum mp_tac>>
+  simp[EVERY_MEM,cencode_all_different_except_aux_def,
+    encode_all_different_except_aux_def,
+    MEM_FLAT,MEM_MAPi,PULL_EXISTS,SF DNF_ss]>>
+  rw[]>>
+  qexistsl [‘name’,‘wb’]>>
+  rpt strip_tac>>
+  rename1 ‘[i;j]’>>
+  ‘i < LENGTH Xs’ by fs[]>>
+  first_x_assum $ drule_then rev_drule>>
+  simp[SF DNF_ss]>>
+  rw[]>>
+  qpat_x_assum`_ ⇒ _` mp_tac>>
+  (* two subgoals*)
+  (reverse impl_tac >- intLib.ARITH_TAC)>>
+  rw[]>>
+  gvs[MEM_EL,PULL_EXISTS]>>
+  first_x_assum (drule_at (Pos last))>>rw[]>>
+  first_assum (qspec_then`i` mp_tac)>>
+  first_x_assum (qspec_then`j` mp_tac)>>
+  simp[]>>
+  CCONTR_TAC>>gvs[]
 QED

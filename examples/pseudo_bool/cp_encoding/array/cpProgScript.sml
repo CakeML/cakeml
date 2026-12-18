@@ -482,6 +482,17 @@ val res = translate cp_to_ilpTheory.arri_def;
 
 val res = translate cp_to_ilpTheory.encode_lex_def;
 
+val res = translate cp_to_ilpTheory.check_neqs_def;
+val res = translate cp_to_ilpTheory.cencode_all_different_except_aux_def;
+
+val res = translate cp_to_ilpTheory.mk_lin_ge_def;
+val res = translate cp_to_ilpTheory.mk_lin_le_def;
+val res = translate cp_to_ilpTheory.mk_lin_gt_def;
+val res = translate cp_to_ilpTheory.mk_lin_lt_def;
+val res = translate cp_to_ilpTheory.cmk_lin_eq_def;
+val res = translate cp_to_ilpTheory.encode_lin_lex_def;
+val res = translate cp_to_ilpTheory.cencode_lin_order_cmpops_def;
+
 (* cp_to_ilp_primScript *)
 
 val res = translate cp_to_ilp_primTheory.mk_nge_def;
@@ -540,8 +551,6 @@ val _ = check_side res;
 val res = translate cp_to_ilp_countingTheory.equal_chain_def;
 val res = translate cp_to_ilp_countingTheory.cencode_all_equal_def;
 
-val res = translate cp_to_ilp_countingTheory.check_neqs_def;
-val res = translate cp_to_ilp_countingTheory.cencode_all_different_except_aux_def;
 val res = translate cp_to_ilp_countingTheory.cencode_all_different_except_def;
 val res = translate cp_to_ilp_countingTheory.cencode_all_different_def;
 
@@ -605,13 +614,6 @@ val _ = check_side res;
 
 (* cp_to_ilp_linear *)
 
-val res = translate cp_to_ilp_linearTheory.mk_lin_ge_def;
-val res = translate cp_to_ilp_linearTheory.mk_lin_le_def;
-val res = translate cp_to_ilp_linearTheory.mk_lin_gt_def;
-val res = translate cp_to_ilp_linearTheory.mk_lin_lt_def;
-
-val res = translate cp_to_ilp_linearTheory.cmk_lin_eq_def;
-
 val res = translate cp_to_ilp_linearTheory.cencode_lin_equal_1_def;
 val res = translate cp_to_ilp_linearTheory.cencode_lin_equal_2_def;
 
@@ -619,11 +621,8 @@ val res = translate cp_to_ilp_linearTheory.cencode_lin_not_equal_1_def;
 val res = translate cp_to_ilp_linearTheory.cencode_lin_not_equal_2_def;
 val res = translate cp_to_ilp_linearTheory.cencode_lin_not_equal_3_def;
 
-val res = translate cp_to_ilp_linearTheory.encode_lin_lex_def;
-
 val res = translate cp_to_ilp_linearTheory.cencode_lin_equal_def;
 val res = translate cp_to_ilp_linearTheory.cencode_lin_not_equal_def;
-val res = translate cp_to_ilp_linearTheory.cencode_lin_order_cmpops_def;
 
 val res = translate cp_to_ilp_linearTheory.cencode_linear_constr_def;
 

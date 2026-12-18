@@ -6,7 +6,7 @@ Libs
   preamble
 Ancestors
   pbc cp ilp int_bitwiseExtra
-  cp_to_ilp cp_to_ilp_linear cp_to_ilp_counting
+  cp_to_ilp
 
 val _ = Parse.hide "dom";
 
@@ -506,8 +506,9 @@ QED
 (* The static circuit constraints:
      - every successor Xs[i] lies in [0, n-1] (each side emitted only when
        Xs[i]'s declared bounds do not imply it);
-     - the successors are all-distinct (reusing cencode_all_different), so they
-       form a permutation of 0..n-1;
+     - the successors are all-distinct (reusing
+       cencode_all_different_except_aux with no exceptions), so they form a
+       permutation of 0..n-1;
      - the positions form a single Hamiltonian cycle (cencode_circuit_pos). *)
 Definition cencode_circuit_aux_def:
   cencode_circuit_aux bnd Xs name =
@@ -515,7 +516,7 @@ Definition cencode_circuit_aux_def:
     Append
       (Append
         (cmk_bounds_all bnd name «X_» Xs 0 (&n - 1))
-        (cencode_all_different bnd Xs name))
+        (cencode_all_different_except_aux bnd Xs [] name))
       (cencode_circuit_pos bnd Xs name)
 End
 
@@ -602,8 +603,7 @@ Proof
     simp[intLib.ARITH_PROVE“0 ≤ (a:int) ∧ Num a < (b:num) ⇒ a ≤ &b − 1”])
   >-((* all different Xs[i] = Xs[j] iff i = j
        should try to take advantage of what has been proved *)
-    simp[cencode_all_different_def,
-      cencode_all_different_except_aux_def,o_ABS_R,EVERY_FLAT]>>
+    simp[cencode_all_different_except_aux_def,o_ABS_R,EVERY_FLAT]>>
     qmatch_goalsub_abbrev_tac‘EVERY P _’>>
     rw[EVERY_MEM,MEM_MAPi,SF DNF_ss]>>
     simp[Abbr‘P’,EVERY_FLAT]>>
@@ -723,7 +723,7 @@ Proof
     `all_different_except_sem Xs [] wi` suffices_by
       simp[all_different_except_sem_def]>>
     irule encode_all_different_except_aux_sem_2>>
-    gvs[encode_all_different_except_aux_def,cencode_all_different_def]>>
+    gvs[encode_all_different_except_aux_def]>>
     metis_tac[])
   >- ( (* ∃pos *)
     qabbrev_tac`pos = λi. num_of_bits
