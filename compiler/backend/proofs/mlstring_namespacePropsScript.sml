@@ -175,6 +175,22 @@ Proof
   Cases_on ‘e’ \\ simp [ms_wf_def, msBind_def, invariant_insert_fast]
 QED
 
+Theorem lookup_msAppend_fast[local]:
+  balanced_map$invariant fast_compare v1 ∧
+  balanced_map$invariant fast_compare v2 ⇒
+  balanced_map$invariant fast_compare
+    (balanced_map$union fast_compare v1 v2) ∧
+  ∀k. balanced_map$lookup fast_compare k
+        (balanced_map$union fast_compare v1 v2) =
+      case balanced_map$lookup fast_compare k v1 of
+      | NONE => balanced_map$lookup fast_compare k v2
+      | SOME x => SOME x
+Proof
+  ‘comparison$good_cmp fast_compare’ by
+    simp [comparisonTheory.TotOrder_imp_good_cmp, mlstringTheory.TotOrd_fast_compare]
+  \\ simp [balanced_mapTheory.union_thm, balanced_mapTheory.lookup_union]
+QED
+
 Theorem ms_wf_simps[simp]:
   ms_wf msEmpty ∧
   (ms_wf (msLift mn e) ⇔ ms_wf e) ∧
@@ -193,7 +209,7 @@ Proof
     simp [msBindList_def]
     \\ Induct_on ‘bs’ \\ simp [FORALL_PROD, ms_wf_msBind])
   \\ Cases_on ‘e1’ \\ Cases_on ‘e2’
-  \\ simp [ms_wf_def, msAppend_def, foldrWithKey_FOLDR, FOLDR_insert_fast]
+  \\ simp [ms_wf_def, msAppend_def, lookup_msAppend_fast]
 QED
 
 Theorem ms_wf_msLookupMod:
@@ -303,8 +319,7 @@ Proof
   Cases_on ‘e1’ \\ Cases_on ‘e2’
   \\ rw [ms_wf_def, msAppend_def, ms_to_ns_def, nsAppend_def]
   \\ irule ns_lookup_eq_Bind
-  \\ rw [FUN_EQ_THM, ALOOKUP_ms_bindings, foldrWithKey_FOLDR, FOLDR_insert_fast,
-         ALOOKUP_toAscList_fast, ALOOKUP_APPEND]
+  \\ rw [FUN_EQ_THM, ALOOKUP_ms_bindings, lookup_msAppend_fast, ALOOKUP_APPEND]
 QED
 
 Theorem ns_lookup_eq_alist_to_ms:
@@ -353,22 +368,6 @@ Proof
   \\ rw [FUN_EQ_THM, ALOOKUP_toAscList_fast, ALOOKUP_APPEND]
 QED
 
-Theorem lookup_msAppend_fast[local]:
-  balanced_map$invariant fast_compare v1 ∧
-  balanced_map$invariant fast_compare v2 ⇒
-  balanced_map$invariant fast_compare
-    (balanced_map$foldrWithKey
-       (λk x t. balanced_map$insert fast_compare k x t) v2 v1) ∧
-  ∀k. balanced_map$lookup fast_compare k
-        (balanced_map$foldrWithKey
-           (λk x t. balanced_map$insert fast_compare k x t) v2 v1) =
-      case balanced_map$lookup fast_compare k v1 of
-      | NONE => balanced_map$lookup fast_compare k v2
-      | SOME x => SOME x
-Proof
-  rw [foldrWithKey_FOLDR, FOLDR_insert_fast, ALOOKUP_toAscList_fast]
-QED
-
 Theorem ms_to_ns_msAppend_cong:
   ms_wf a ∧ ms_wf a' ∧ ms_wf b ∧ ms_wf b' ∧
   ms_to_ns a = ms_to_ns a' ∧ ms_to_ns b = ms_to_ns b' ⇒
@@ -392,20 +391,6 @@ Proof
   \\ irule toAscList_eq_fast
   \\ simp [lookup_msAppend_fast]
   \\ gen_tac \\ Cases_on ‘balanced_map$lookup fast_compare k va’ \\ simp []
-QED
-
-Theorem ms_to_ns_msAppend_msEmpty:
-  ms_wf e ⇒ ms_to_ns (msAppend e msEmpty) = ms_to_ns e
-Proof
-  namedCases_on ‘e’ ["v m"]
-  \\ rw [ms_wf_def, msAppend_def, msEmpty_def, balanced_mapTheory.empty_def,
-         ms_to_ns_def]
-  \\ gvs [ms_bindings_invariant, lookup_msAppend_fast,
-          balanced_mapTheory.invariant_def]
-  \\ irule toAscList_eq_fast
-  \\ simp [lookup_msAppend_fast, balanced_mapTheory.invariant_def,
-           balanced_mapTheory.lookup_def]
-  \\ gen_tac \\ CASE_TAC
 QED
 
 Theorem ns_lookup_eq_nsAll2:

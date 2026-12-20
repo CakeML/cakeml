@@ -3131,17 +3131,32 @@ Proof
   simp [bind_locals_def, msBindList_def]
 QED
 
+Theorem compile_decs_acc_idx_prev[local]:
+  (!t n next env envs d n' next' env' envs' ds_i1.
+    source_to_flat$compile_dec t n next env envs d = (n', next', env', envs', ds_i1)
+    ⇒
+    idx_prev next next') ∧
+  (!t n next env envs ds acc n' next' env' envs' ds_i1.
+    compile_decs_acc t n next env envs ds acc = (n', next', env', envs', ds_i1)
+    ⇒
+    idx_prev next next')
+Proof
+  ho_match_mp_tac compile_decs_acc_ind
+  \\ rw [compile_decs_acc_def, idx_prev_def]
+  \\ rw []
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ gvs [CaseEq "option", CaseEq "prod", CaseEq "var_name"]
+QED
+
 Theorem compile_decs_idx_prev:
   !t n next env envs ds n' next' env' envs' ds_i1.
     compile_decs t n next env envs ds = (n', next', env', envs', ds_i1)
     ⇒
     idx_prev next next'
 Proof
-  ho_match_mp_tac compile_decs_ind >>
-  rw [compile_decs_def, idx_prev_def] >>
-  rw [] >>
-  rpt (pairarg_tac >> fs []) >>
-  gvs [CaseEq"option",CaseEq"prod",CaseEq"var_name"]
+  rw [compile_decs_def]
+  \\ drule (cj 2 compile_decs_acc_idx_prev)
+  \\ simp []
 QED
 
 Theorem inc_compile_prog_idx_prev:
@@ -3155,17 +3170,61 @@ Proof
   \\ simp []
 QED
 
+Theorem compile_decs_acc_generation[local]:
+  (!t n next env envs d n' next' env' envs' ds_i1.
+    source_to_flat$compile_dec t n next env envs d = (n', next', env', envs', ds_i1)
+    ⇒
+    envs'.generation = envs.generation) ∧
+  (!t n next env envs ds acc n' next' env' envs' ds_i1.
+    compile_decs_acc t n next env envs ds acc = (n', next', env', envs', ds_i1)
+    ⇒
+    envs'.generation = envs.generation)
+Proof
+  ho_match_mp_tac compile_decs_acc_ind
+  \\ rw [compile_decs_acc_def]
+  \\ rw []
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ gvs [CaseEq "option", CaseEq "prod", CaseEq "var_name"]
+QED
+
 Theorem compile_decs_generation:
   !t n next env envs ds n' next' env' envs' ds_i1.
     compile_decs t n next env envs ds = (n', next', env', envs', ds_i1)
     ⇒
     envs'.generation = envs.generation
 Proof
-  ho_match_mp_tac compile_decs_ind >>
-  rw [compile_decs_def, idx_prev_def] >>
-  rw [] >>
-  rpt (pairarg_tac >> fs []) >>
-  gvs [CaseEq"option",CaseEq"prod",CaseEq"var_name"]
+  rw [compile_decs_def]
+  \\ drule (cj 2 compile_decs_acc_generation)
+  \\ simp []
+QED
+
+Theorem compile_decs_acc_env_gen_inv[local]:
+  (!t n next env envs d n' next' env' envs' ds_i1.
+    source_to_flat$compile_dec t n next env envs d = (n', next', env', envs', ds_i1) ∧
+    env_gen_inv envs
+    ⇒
+    env_gen_inv envs' ∧
+    subspt envs.envs envs'.envs) ∧
+  (!t n next env envs ds acc n' next' env' envs' ds_i1.
+    compile_decs_acc t n next env envs ds acc = (n', next', env', envs', ds_i1) ∧
+    env_gen_inv envs
+    ⇒
+    env_gen_inv envs' ∧
+    subspt envs.envs envs'.envs)
+Proof
+  ho_match_mp_tac compile_decs_acc_ind
+  \\ rw [compile_decs_acc_def]
+  \\ rw []
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ gvs [CaseEq "option", CaseEq "prod", CaseEq "var_name"]
+  \\ fs [env_gen_inv_def]
+  \\ fsrw_tac [SATISFY_ss] [subspt_trans]
+  \\ rw [subspt_def, lookup_insert]
+  \\ imp_res_tac SUBSET_IMP
+  \\ fs []
+  \\ drule_then irule SUBSET_TRANS
+  \\ irule pred_setTheory.COUNT_MONO
+  \\ fs []
 QED
 
 Theorem compile_decs_env_gen_inv:
@@ -3176,19 +3235,9 @@ Theorem compile_decs_env_gen_inv:
     env_gen_inv envs' ∧
     subspt envs.envs envs'.envs
 Proof
-  ho_match_mp_tac compile_decs_ind >>
-  rw [compile_decs_def, idx_prev_def] >>
-  rw [] >>
-  rpt (pairarg_tac >> fs []) >>
-  gvs [CaseEq"option",CaseEq"prod",CaseEq"var_name"] >>
-  fs [env_gen_inv_def] >>
-  fsrw_tac [SATISFY_ss] [subspt_trans] >>
-  rw [subspt_def, lookup_insert] >>
-  imp_res_tac SUBSET_IMP >>
-  fs [] >>
-  drule_then irule SUBSET_TRANS >>
-  irule pred_setTheory.COUNT_MONO >>
-  fs []
+  rw [compile_decs_def]
+  \\ drule_all (cj 2 compile_decs_acc_env_gen_inv)
+  \\ simp []
 QED
 
 Theorem v_rel_eqns_non_global[local] =
@@ -4392,19 +4441,15 @@ Theorem msAppend_foldl[local]:
 Proof
   Induct \\ simp [FORALL_PROD]
   \\ rpt gen_tac \\ strip_tac
-  \\ qmatch_goalsub_rename_tac ‘msAppend tags msEmpty’
-  \\ qabbrev_tac ‘X = FOLDL (λns (l,cids). msAppend l ns) msEmpty l’
-  \\ ‘ms_wf X’
-    by (first_x_assum (qspec_then ‘msEmpty’ mp_tac) \\ simp [Abbr ‘X’])
-  \\ first_x_assum (qspec_then ‘msAppend tags msEmpty’ mp_tac)
+  \\ qmatch_goalsub_rename_tac ‘msAppend tags ns’
+  \\ qabbrev_tac ‘rest = FOLDL (λns (l,cids). msAppend l ns) msEmpty l’
+  \\ ‘ms_wf rest’
+    by (first_x_assum (qspec_then ‘msEmpty’ mp_tac) \\ simp [Abbr ‘rest’])
+  \\ first_x_assum (qspec_then ‘tags’ mp_tac)
   \\ simp [] \\ strip_tac
-  \\ irule EQ_TRANS
-  \\ qexists_tac ‘ms_to_ns (msAppend (msAppend X (msAppend tags msEmpty)) ns)’
-  \\ reverse conj_tac
-  >- (irule ms_to_ns_msAppend_cong \\ simp [])
-  \\ simp [GSYM ms_to_ns_msAppend_assoc]
-  \\ irule ms_to_ns_msAppend_cong \\ simp []
-  \\ irule ms_to_ns_msAppend_cong \\ simp [ms_to_ns_msAppend_msEmpty]
+  \\ simp [ms_to_ns_msAppend_assoc]
+  \\ irule ms_to_ns_msAppend_cong
+  \\ simp []
 QED
 
 Theorem global_env_inv_ms_wf[local]:
@@ -4426,14 +4471,14 @@ QED
 Theorem FOLDL_msAppend_env[local]:
   ms_wf c0 ∧ EVERY (λ(l,cids). ms_wf l) ls ⇒
   (env_domain_eq
-     <|c := FOLDL (λns (l,cids). msAppend l ns) (msAppend c0 msEmpty) ls;
+     <|c := FOLDL (λns (l,cids). msAppend l ns) c0 ls;
        v := msEmpty|> env ⇔
    env_domain_eq
      (extend_env <|c := FOLDL (λns (l,cids). msAppend l ns) msEmpty ls;
                    v := msEmpty|>
                  <|c := c0; v := msEmpty|>) env) ∧
   (global_env_inv genv
-     <|c := FOLDL (λns (l,cids). msAppend l ns) (msAppend c0 msEmpty) ls;
+     <|c := FOLDL (λns (l,cids). msAppend l ns) c0 ls;
        v := msEmpty|> sh env ⇔
    global_env_inv genv
      (extend_env <|c := FOLDL (λns (l,cids). msAppend l ns) msEmpty ls;
@@ -4446,10 +4491,10 @@ Proof
       ms_to_ns m1.v = ms_to_ns m2.v ∧ ms_to_ns m1.c = ms_to_ns m2.c’
     suffices_by (strip_tac \\ simp [env_domain_eq_def, v_rel_global_eqn])
   \\ unabbrev_all_tac \\ simp [extend_env_def]
-  \\ qspecl_then [‘ls’, ‘msAppend c0 msEmpty’] mp_tac msAppend_foldl
+  \\ qspecl_then [‘ls’, ‘c0’] mp_tac msAppend_foldl
   \\ qspecl_then [‘ls’, ‘msEmpty’] mp_tac msAppend_foldl
   \\ simp [] \\ rpt strip_tac
-  \\ irule ms_to_ns_msAppend_cong \\ simp [ms_to_ns_msAppend_msEmpty]
+  \\ irule ms_to_ns_msAppend_cong \\ simp []
 QED
 
 Theorem build_tdefs_no_mod[local]:
@@ -4812,6 +4857,132 @@ Proof
   \\ qexists_tac ‘ys’ \\ simp [ADD1]
 QED
 
+Definition compile_env_wf_def:
+  compile_env_wf (e:source_to_flat$environment) ⇔ ms_wf e.v ∧ ms_wf e.c
+End
+
+Definition compile_env_eq_def:
+  compile_env_eq (e1:source_to_flat$environment) (e2:source_to_flat$environment) ⇔
+    ms_to_ns e1.v = ms_to_ns e2.v ∧ ms_to_ns e1.c = ms_to_ns e2.c
+End
+
+Theorem compile_env_wf_extend[local]:
+  compile_env_wf e1 ∧ compile_env_wf e2 ⇒ compile_env_wf (extend_env e1 e2)
+Proof
+  simp [compile_env_wf_def, extend_env_def]
+QED
+
+Theorem compile_dec_wf[local]:
+  (∀t n next env envs d n' next' exp gen' code.
+     compile_env_wf env ∧
+     source_to_flat$compile_dec t n next env envs d = (n',next',exp,gen',code) ⇒
+     compile_env_wf exp) ∧
+  (∀t n next env envs ds acc n' next' exp gen' code.
+     compile_env_wf env ∧ compile_env_wf acc ∧
+     compile_decs_acc t n next env envs ds acc = (n',next',exp,gen',code) ⇒
+     compile_env_wf exp)
+Proof
+  ho_match_mp_tac compile_decs_acc_ind
+  \\ rw [compile_decs_acc_def]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ gvs [AllCaseEqs(), compile_env_wf_extend]
+  \\ gvs [compile_env_wf_def, empty_env_def, lift_env_def, extend_env_def]
+  \\ gvs [open_compile_env_def, AllCaseEqs()]
+  >~ [‘ms_wf (FOLDL _ _ _)’]
+  >- metis_tac [msAppend_foldl, ms_wf_simps, EVERY_alloc_tags_ms_wf]
+  \\ metis_tac [ms_wf_msOpen]
+QED
+
+Theorem compile_env_eq_acc[local]:
+  compile_env_wf decl_env ∧ compile_env_wf acc1 ∧ compile_env_wf acc2 ∧
+  compile_env_wf suffix ∧ compile_env_eq acc2 (extend_env acc1 suffix) ⇒
+  compile_env_eq (extend_env decl_env acc2) (extend_env (extend_env decl_env acc1) suffix)
+Proof
+  rw [compile_env_wf_def, compile_env_eq_def, extend_env_def]
+  \\ simp [GSYM ms_to_ns_msAppend_assoc]
+  \\ irule ms_to_ns_msAppend_cong
+  \\ simp []
+QED
+
+Theorem compile_decs_acc_cons[local]:
+  compile_decs_acc t n next env envs (d::ds) exports =
+    let (n', next1, delta, envs1, d') =
+      source_to_flat$compile_dec t n next env envs d in
+    let (n'', next2, exports', envs2, ds') =
+      compile_decs_acc t n' next1 (extend_env delta env) envs1 ds
+        (extend_env delta exports)
+    in (n'', next2, exports', envs2, d'++ds')
+Proof
+  Cases_on ‘ds’
+  \\ simp [compile_decs_acc_def]
+  \\ pairarg_tac
+  \\ simp [compile_decs_acc_def]
+QED
+
+(* The accumulator affects only the exports. Updating both accumulators by
+   the same declaration preserves their relation by namespace associativity. *)
+Theorem compile_decs_acc_exports[local]:
+  ∀ds t n next env envs acc1 acc2 suffix n' next' exp gen' code.
+    compile_env_wf env ∧ compile_env_wf acc1 ∧ compile_env_wf acc2 ∧
+    compile_env_wf suffix ∧ compile_env_eq acc2 (extend_env acc1 suffix) ∧
+    compile_decs_acc t n next env envs ds acc2 = (n',next',exp,gen',code) ⇒
+    ∃exp1. compile_decs_acc t n next env envs ds acc1 = (n',next',exp1,gen',code) ∧
+           compile_env_eq exp (extend_env exp1 suffix)
+Proof
+  Induct \\ rw [compile_decs_acc_def, compile_decs_acc_cons]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ simp []
+  \\ imp_res_tac (cj 1 compile_dec_wf)
+  \\ qmatch_asmsub_rename_tac
+       ‘source_to_flat$compile_dec _ _ _ _ _ _ =
+        (head_n,head_next,decl_env,head_gen,head_code)’
+  \\ first_x_assum (qspecl_then
+       [‘t’, ‘head_n’, ‘head_next’, ‘extend_env decl_env env’, ‘head_gen’,
+        ‘extend_env decl_env acc1’, ‘extend_env decl_env acc2’, ‘suffix’] mp_tac)
+  \\ gvs [compile_env_wf_extend, compile_env_eq_acc]
+QED
+
+Theorem compile_decs_cons[local]:
+  compile_env_wf env ∧
+  compile_decs t n next env envs (d::ds) = (n2,next2,exp,gen2,code) ⇒
+  ∃n1 next1 decl_env gen1 code1 tail_exp tail_code.
+    source_to_flat$compile_dec t n next env envs d =
+      (n1,next1,decl_env,gen1,code1) ∧
+    compile_decs t n next env envs [d] = (n1,next1,decl_env,gen1,code1) ∧
+    compile_decs t n1 next1 (extend_env decl_env env) gen1 ds =
+      (n2,next2,tail_exp,gen2,tail_code) ∧
+    code = code1 ++ tail_code ∧
+    compile_env_eq exp (extend_env tail_exp decl_env) ∧
+    compile_env_wf exp ∧ compile_env_wf tail_exp ∧ compile_env_wf decl_env
+Proof
+  simp [compile_decs_single]
+  \\ rw [compile_decs_def, compile_decs_acc_cons]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ gvs []
+  \\ qmatch_asmsub_rename_tac
+       ‘source_to_flat$compile_dec _ _ _ _ _ _ = (_,_,decl_env,_,_)’
+  \\ imp_res_tac (cj 1 compile_dec_wf)
+  \\ ‘compile_env_wf empty_env’ by simp [compile_env_wf_def, empty_env_def]
+  \\ ‘compile_env_eq (extend_env decl_env empty_env) (extend_env empty_env decl_env)’
+    by simp [compile_env_eq_def, extend_env_def, empty_env_def]
+  \\ ‘compile_env_wf (extend_env decl_env env) ∧
+      compile_env_wf (extend_env decl_env empty_env)’
+    by simp [compile_env_wf_extend]
+  \\ drule_all compile_decs_acc_exports
+  \\ strip_tac
+  \\ ‘compile_env_wf exp ∧ compile_env_wf exp1’
+    by metis_tac [cj 2 compile_dec_wf]
+  \\ gvs []
+QED
+
+Theorem compile_env_eq_transfer[local]:
+  compile_env_wf e1 ∧ compile_env_wf e2 ∧ compile_env_eq e1 e2 ⇒
+  (global_env_inv genv e1 sh env ⇔ global_env_inv genv e2 sh env) ∧
+  (env_domain_eq e1 env ⇔ env_domain_eq e2 env)
+Proof
+  rw [compile_env_wf_def, compile_env_eq_def, v_rel_global_eqn, env_domain_eq_def]
+QED
+
 Theorem compile_correct:
   (∀ ^s env es s' r genv comp_map env_i1 ^s_i1 es_i1 t gen idxs.
     evalSem$evaluate s env es = (s', r) ∧
@@ -4897,7 +5068,8 @@ Theorem compile_correct:
 Proof
   ho_match_mp_tac (name_ind_cases [] evalSemTheory.full_evaluate_ind)
   \\ rw [evalSemTheory.full_evaluate_def, flat_evaluate_def,
-    compile_exp_def, compile_decs_def]
+    compile_exp_def, compile_decs_nil, compile_decs_single,
+    REWRITE_RULE [GSYM compile_decs_def] compile_decs_acc_def]
   \\ imp_res_tac invariant_IMP_s_rel
   \\ fs [result_rel_eqns, v_rel_eqns_non_global]
   >~ [‘Case (_ :: _ :: _)’] >- suspend "seq"
@@ -5861,7 +6033,20 @@ QED
 
 Resume compile_correct[cons_decs]:
   (* sequence of decs *)
-  rw [] \\ fs [pair_case_eq]
+  ‘compile_env_wf comp_map’
+    by metis_tac [compile_env_wf_def, global_env_inv_ms_wf]
+  \\ drule_all compile_decs_cons
+  \\ strip_tac
+  \\ ‘∀globals source_env.
+        (global_env_inv globals comp_map' {} source_env ⇔
+         global_env_inv globals (extend_env tail_exp decl_env) {} source_env) ∧
+        (env_domain_eq comp_map' source_env ⇔
+         env_domain_eq (extend_env tail_exp decl_env) source_env)’
+    by (
+      rpt gen_tac
+      \\ irule compile_env_eq_transfer
+      \\ simp [compile_env_wf_extend])
+  \\ rw [] \\ fs [pair_case_eq]
   \\ rpt (pairarg_tac \\ fs [])
   \\ rveq \\ fs []
   \\ imp_res_tac compile_decs_idx_prev
@@ -6894,20 +7079,34 @@ Proof
   \\ fs [namespaceTheory.nsAll_def]
 QED
 
+Theorem compile_decs_acc_esgc_free[local]:
+  (!t n next env envs d n' next' env' envs' decs'.
+    source_to_flat$compile_dec t n next env envs d = (n', next', env', envs', decs')
+     ==>
+     EVERY esgc_free decs') ∧
+  (!t n next env envs decs acc n' next' env' envs' decs'.
+    compile_decs_acc t n next env envs decs acc = (n', next', env', envs', decs')
+     ==>
+     EVERY esgc_free decs')
+Proof
+  ho_match_mp_tac compile_decs_acc_ind
+  \\ rw [compile_decs_acc_def]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ gvs [AllCaseEqs()]
+  \\ fs [compile_exp_esgc_free, make_varls_esgc_free]
+  \\ fs [EVERY_MAP, EVERY_FILTER, MAP_FILTER]
+  \\ simp [EVERY_MEM, MEM_MAPi, PULL_EXISTS, UNCURRY, env_id_tuple_def]
+QED
+
 Theorem compile_decs_esgc_free:
   !t n next env envs decs n' next' env' envs' decs'.
     compile_decs t n next env envs decs = (n', next', env', envs', decs')
      ==>
      EVERY esgc_free decs'
 Proof
-  ho_match_mp_tac compile_decs_ind
-  \\ rw [compile_decs_def]
-  \\ rpt (pairarg_tac \\ fs [])
-  \\ gvs [AllCaseEqs()]
-  \\ rw []
-  \\ fs [compile_exp_esgc_free, make_varls_esgc_free]
-  \\ fs [EVERY_MAP, EVERY_FILTER, MAP_FILTER]
-  \\ simp [EVERY_MEM, MEM_MAPi, PULL_EXISTS, UNCURRY, env_id_tuple_def]
+  rw [compile_decs_def]
+  \\ drule (cj 2 compile_decs_acc_esgc_free)
+  \\ simp []
 QED
 
 (* - the source_to_flat compiler produces things which are esgc_free ------- *)
@@ -6990,16 +7189,19 @@ Termination
   wf_rel_tac`measure dec_size`
 End
 
-Theorem compile_decs_num_bindings:
-  !t n next env envs decs n' next' env' envs' decs'.
-    compile_decs t n next env envs decs = (n', next', env', envs', decs') ⇒
+Theorem compile_decs_acc_num_bindings[local]:
+  (!t n next env envs d n' next' env' envs' decs'.
+    source_to_flat$compile_dec t n next env envs d = (n', next', env', envs', decs') ⇒
      next.vidx ≤ next'.vidx ∧
-     SUM (MAP num_bindings decs) = next'.vidx - next.vidx
+     num_bindings d = next'.vidx - next.vidx) ∧
+  (!t n next env envs decs acc n' next' env' envs' decs'.
+    compile_decs_acc t n next env envs decs acc = (n', next', env', envs', decs') ⇒
+     next.vidx ≤ next'.vidx ∧
+     SUM (MAP num_bindings decs) = next'.vidx - next.vidx)
 Proof
-  recInduct source_to_flatTheory.compile_decs_ind
-  \\ rw[source_to_flatTheory.compile_decs_def]
-  \\ simp [markerTheory.Abbrev_def]
-  \\ rw[]
+  ho_match_mp_tac compile_decs_acc_ind
+  \\ rw [compile_decs_acc_def]
+  \\ rw []
   \\ rpt (pairarg_tac \\ fs [])
   \\ gvs [AllCaseEqs()]
   \\ rw []
@@ -7007,13 +7209,62 @@ Proof
   \\ DECIDE_TAC
 QED
 
-val COUNT_LIST_ADD_SYM = COUNT_LIST_ADD
-  |> CONV_RULE (SIMP_CONV bool_ss [Once ADD_SYM]);
+Theorem compile_decs_num_bindings:
+  !t n next env envs decs n' next' env' envs' decs'.
+    compile_decs t n next env envs decs = (n', next', env', envs', decs') ⇒
+     next.vidx ≤ next'.vidx ∧
+     SUM (MAP num_bindings decs) = next'.vidx - next.vidx
+Proof
+  rw [compile_decs_def]
+  \\ drule (cj 2 compile_decs_acc_num_bindings)
+  \\ simp []
+QED
 
 Theorem MAPi_SNOC: (* TODO: move *)
   !xs x f. MAPi f (SNOC x xs) = SNOC (f (LENGTH xs) x) (MAPi f xs)
 Proof
   Induct \\ fs [SNOC,SNOC_APPEND]
+QED
+
+Theorem elist_globals_append_counts[local]:
+  start ≤ middle ∧ a = middle - start ∧
+  elist_globals xs = LIST_TO_BAG (MAP ((+) start) (COUNT_LIST a)) ∧
+  elist_globals ys = LIST_TO_BAG (MAP ((+) middle) (COUNT_LIST b)) ⇒
+  elist_globals (xs ++ ys) =
+    LIST_TO_BAG (MAP ((+) start) (COUNT_LIST (a + b)))
+Proof
+  strip_tac
+  \\ ‘middle = start + a’ by decide_tac
+  \\ qpat_x_assum ‘a = middle - start’ kall_tac
+  \\ simp [flatPropsTheory.elist_globals_append, COUNT_LIST_ADD, LIST_TO_BAG_APPEND,
+           MAP_MAP_o, o_DEF, AC ADD_ASSOC ADD_COMM]
+  \\ AP_TERM_TAC
+  \\ simp [MAP_EQ_f, AC ADD_ASSOC ADD_COMM]
+QED
+
+Theorem compile_decs_acc_elist_globals[local]:
+  (!t n next env envs d n' next' env' envs' decs'.
+    source_to_flat$compile_dec t n next env envs d = (n', next', env', envs', decs') ⇒
+    elist_globals decs' =
+      LIST_TO_BAG (MAP ((+) next.vidx) (COUNT_LIST (num_bindings d)))) ∧
+  (!t n next env envs decs acc n' next' env' envs' decs'.
+    compile_decs_acc t n next env envs decs acc = (n', next', env', envs', decs') ⇒
+    elist_globals decs' =
+      LIST_TO_BAG (MAP ((+) next.vidx) (COUNT_LIST (SUM (MAP num_bindings decs)))))
+Proof
+  ho_match_mp_tac compile_decs_acc_ind
+  \\ rw [compile_decs_acc_def, AllCaseEqs()]
+  \\ rw [set_globals_make_varls]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ rw [compile_exp_esgc_free, EVAL “COUNT_LIST 0”]
+  \\ fs [FILTER_APPEND, Q.ISPEC ‘num_bindings’ ETA_THM]
+  \\ simp [op_gbag_def, env_id_tuple_def, EVAL “COUNT_LIST 1”]
+  \\ imp_res_tac (cj 1 compile_decs_acc_num_bindings)
+  \\ imp_res_tac (cj 2 compile_decs_acc_num_bindings)
+  \\ drule_all elist_globals_append_counts
+  \\ disch_then SUBST1_TAC
+  \\ rpt AP_TERM_TAC
+  \\ decide_tac
 QED
 
 Theorem compile_decs_elist_globals:
@@ -7022,39 +7273,9 @@ Theorem compile_decs_elist_globals:
     elist_globals decs' =
       LIST_TO_BAG (MAP ((+) next.vidx) (COUNT_LIST (SUM (MAP num_bindings decs))))
 Proof
-  recInduct source_to_flatTheory.compile_decs_ind
-  \\ rw[source_to_flatTheory.compile_decs_def,AllCaseEqs()]
-  \\ rw[set_globals_make_varls]
-  \\ rpt (pairarg_tac \\ fs [])
-  \\ rw[compile_exp_esgc_free, EVAL ``COUNT_LIST 0``]
-  \\ fs [FILTER_APPEND, Q.ISPEC `num_bindings` ETA_THM]
-  \\ simp [op_gbag_def, env_id_tuple_def, EVAL ``COUNT_LIST 1``]
-  >- (
-    simp [flatPropsTheory.elist_globals_append, FILTER_APPEND]
-    \\ drule compile_decs_esgc_free
-    \\ rw []
-    \\ imp_res_tac compile_decs_num_bindings
-    \\ rw [COUNT_LIST_ADD_SYM]
-    \\ srw_tac [ETA_ss] [LIST_TO_BAG_APPEND, MAP_MAP_o, o_DEF]
-    \\ AP_TERM_TAC
-    \\ simp [MAP_EQ_f]
-  )
-  >- (
-    simp[flatPropsTheory.elist_globals_append, FILTER_APPEND]
-    \\ drule compile_decs_esgc_free
-    \\ rw[]
-    \\ imp_res_tac compile_decs_num_bindings
-    \\ rw[]
-    \\ qmatch_goalsub_abbrev_tac`a + (b + c)`
-    \\ `a + (b + c) = b + (a + c)` by simp[]
-    \\ pop_assum SUBST_ALL_TAC
-    \\ simp[Once COUNT_LIST_ADD,SimpRHS]
-    \\ simp[LIST_TO_BAG_APPEND]
-    \\ simp[MAP_MAP_o, o_DEF]
-    \\ rw[]
-    \\ AP_TERM_TAC
-    \\ fs[MAP_EQ_f]
-  )
+  rw [compile_decs_def]
+  \\ drule (cj 2 compile_decs_acc_elist_globals)
+  \\ simp []
 QED
 
 Theorem compile_flat_sub_bag:

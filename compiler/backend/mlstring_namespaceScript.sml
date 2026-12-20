@@ -39,9 +39,7 @@ End
 (* the bindings of the first namespace shadow those of the second *)
 Definition msAppend_def:
   msAppend (MsBind v1 m1) (MsBind v2 m2) =
-    MsBind (balanced_map$foldrWithKey
-              (λk x t. balanced_map$insert mlstring$fast_compare k x t) v2 v1)
-           (m1 ++ m2)
+    MsBind (balanced_map$union mlstring$fast_compare v1 v2) (m1 ++ m2)
 End
 
 Theorem msAppend_msEmpty[simp]:
@@ -49,7 +47,16 @@ Theorem msAppend_msEmpty[simp]:
 Proof
   Cases_on ‘e’
   \\ simp [msAppend_def, msEmpty_def, balanced_mapTheory.empty_def,
-           balanced_mapTheory.foldrWithKey_def]
+           balanced_mapTheory.union_def]
+QED
+
+Theorem msAppend_msEmpty_right[simp]:
+  msAppend e msEmpty = e
+Proof
+  namedCases_on ‘e’ ["bindings modules"]
+  \\ Cases_on ‘bindings’
+  \\ simp [msAppend_def, msEmpty_def, balanced_mapTheory.empty_def,
+           balanced_mapTheory.union_def]
 QED
 
 Definition msLift_def:

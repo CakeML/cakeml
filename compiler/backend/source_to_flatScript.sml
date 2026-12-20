@@ -760,8 +760,10 @@ Definition simple_dlet_def:
     | _ => NONE
 End
 
-Definition compile_decs_def:
-  (compile_decs (t:mlstring list) n next env envs [ast$Dlet locs p e] =
+(* env includes the enclosing scope. exports holds only the bindings
+   exported by declarations already compiled in this list. *)
+Definition compile_decs_acc_def:
+  (compile_dec (t:mlstring list) n next env envs (ast$Dlet locs p e) =
      case simple_dlet p e of
      | SOME (pv,v) =>
          (case msLookup env.v v of
@@ -783,7 +785,7 @@ Definition compile_decs_def:
             envs,
             [Mat None e'
                [(compile_pat env p, make_varls 0 None next.vidx xs)]])) ∧
-  (compile_decs t n next env envs [ast$Dletrec locs funs] =
+  (compile_dec t n next env envs (ast$Dletrec locs funs) =
      let fun_names = MAP FST funs in
      let new_env = msBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
      let flat_funs = compile_funs t (env with v := new_env) funs in
@@ -794,51 +796,74 @@ Definition compile_decs_def:
         env', envs,
         [(flatLang$Letrec (join_all_names t) flat_funs
            (make_varls 0 None next.vidx (REVERSE fun_names)))])) /\
-  (compile_decs t n next env envs [Dtype locs type_def] =
+  (compile_dec t n next env envs (Dtype locs type_def) =
     let new_env = MAPi (\tid (_,_,constrs). alloc_tags (next.tidx + tid) constrs) type_def in
      (n, (next with tidx := next.tidx + LENGTH type_def),
       <| v := msEmpty;
          c := FOLDL (\ns (l,cids). msAppend l ns) msEmpty new_env |>,
       envs,
       [])) ∧
-  (compile_decs _ n next env envs [Dtabbrev locs tvs tn t] =
+  (compile_dec _ n next env envs (Dtabbrev locs tvs tn t) =
      (n, next, empty_env, envs, [])) ∧
-  (compile_decs t n next env envs [Dexn locs cn ts] =
+  (compile_dec t n next env envs (Dexn locs cn ts) =
      (n, (next with eidx := next.eidx + 1),
       <| v := msEmpty; c := msSing cn (next.eidx, NONE) |>,
       envs,
       [])) ∧
-  (compile_decs t n next env envs [Dopen locs path] =
+  (compile_dec t n next env envs (Dopen locs path) =
      case open_compile_env path env of
      | NONE => (n, next, empty_env, envs, [])
      | SOME opened => (n, next, opened, envs, [])) ∧
-  (compile_decs t n next env envs [Dmod mn ds] =
-     let (n', next', new_env, envs', ds') = compile_decs (mn::t) n next env envs ds in
+  (compile_dec t n next env envs (Dmod mn ds) =
+     let (n', next', new_env, envs', ds') = compile_decs_acc (mn::t) n next env envs ds empty_env in
        (n', next', (lift_env mn new_env), envs', ds')) ∧
-  (compile_decs t n next env envs [Dlocal lds ds] =
-     let (n', next1, new_env1, envs', lds') = compile_decs t n next env envs lds in
-     let (n'', next2, new_env2, envs'', ds') = compile_decs t n' next1
-        (extend_env new_env1 env) envs' ds
+  (compile_dec t n next env envs (Dlocal lds ds) =
+     let (n', next1, new_env1, envs', lds') = compile_decs_acc t n next env envs lds empty_env in
+     let (n'', next2, new_env2, envs'', ds') = compile_decs_acc t n' next1
+        (extend_env new_env1 env) envs' ds empty_env
      in (n'', next2, new_env2, envs'', lds'++ds')) ∧
-  (compile_decs t n next env envs [Denv nenv] =
+  (compile_dec t n next env envs (Denv nenv) =
      (n + 1, next with vidx := next.vidx + 1,
         <| v := msSing nenv (Glob None next.vidx NoInfo); c := msEmpty |>,
         envs with <| next := envs.next + 1;
             envs := insert envs.next env envs.envs |>,
         [(App None (GlobalVarInit next.vidx)
             [env_id_tuple envs.generation envs.next])])) ∧
-  (compile_decs t n next env envs [] =
-    (n, next, empty_env, envs, [])) ∧
-  (* extend_env re-inserts all of ds's bindings at each step: quadratic in the list's bindings *)
-  (compile_decs t n next env envs (d::ds) =
-     let (n', next1, new_env1, envs1, d') = compile_decs t n next env envs [d] in
-     let (n'', next2, new_env2, envs2, ds') =
-       compile_decs t n' next1 (extend_env new_env1 env) envs1 ds
-     in
-       (n'', next2, extend_env new_env2 new_env1, envs2, d'++ds'))
+  (compile_decs_acc t n next env envs [] exports =
+    (n, next, exports, envs, [])) ∧
+  (compile_decs_acc t n next env envs [d] exports =
+     let (n', next1, delta, envs1, d') = compile_dec t n next env envs d in
+       (n', next1, extend_env delta exports, envs1, d')) ∧
+  (compile_decs_acc t n next env envs (d1::d2::ds) exports =
+     let (n', next1, delta, envs1, d') = compile_dec t n next env envs d1 in
+     let (n'', next2, exports', envs2, ds') =
+       compile_decs_acc t n' next1 (extend_env delta env) envs1 (d2::ds)
+         (extend_env delta exports)
+     in (n'', next2, exports', envs2, d'++ds'))
 Termination
-  WF_REL_TAC `measure (list_size ast$dec_size o SND o SND o SND o SND o SND)`
+  WF_REL_TAC ‘measure (λargs. case args of
+    INL (_,_,_,_,_,d) => ast$dec_size d
+  | INR (_,_,_,_,_,ds,_) => list_size ast$dec_size ds)’
 End
+
+Definition compile_decs_def:
+  compile_decs t n next env envs ds =
+    compile_decs_acc t n next env envs ds empty_env
+End
+
+Theorem compile_decs_nil:
+  compile_decs t n next env envs [] = (n, next, empty_env, envs, [])
+Proof
+  simp [compile_decs_def, compile_decs_acc_def]
+QED
+
+Theorem compile_decs_single:
+  compile_decs t n next env envs [d] = compile_dec t n next env envs d
+Proof
+  simp [compile_decs_def, compile_decs_acc_def]
+  \\ pairarg_tac
+  \\ simp [extend_env_def, empty_env_def, theorem "environment_component_equality"]
+QED
 
 Datatype:
   config = <| next : next_indices
