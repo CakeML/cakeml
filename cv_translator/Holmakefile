@@ -4,6 +4,10 @@ all: $(DEFAULT_TARGETS) README.md
 README_DIRS = $(patsubst bootstrap/,,$(patsubst encoders/,,$(wildcard */)))
 sinclude $(CAKEMLDIR)/developers/readme.mk
 
+ifdef POLY
+HOLHEAP = $(CAKEMLDIR)/misc/cakeml-heap
+endif
+
 EXTRA_CLEANS = cake_compile_heap cake_compile_ag32_heap
 
 ifdef POLY
