@@ -24,7 +24,8 @@ val is_phy_var_tac =
 Theorem FST_compile_single[simp]:
    FST (compile_single bits a b c d e) = FST (FST e)
 Proof
-  PairCases_on`e` \\ EVAL_TAC
+  PairCases_on`e`
+  \\ simp[compile_single_def]
 QED
 
 (*Chains up compile_single bits theorems*)
