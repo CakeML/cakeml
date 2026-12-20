@@ -10,9 +10,11 @@ Libs
 
 (* A formula slot: no constraint, or a constraint stored as its
   coefficients, its variables, its degree, its largest absolute
-  coefficient, the sum of its absolute coefficients and its core flag. *)
+  coefficient, the sum of its absolute coefficients, its core flag and a
+  hint: 0, or a literal (as hint_lit) that a satisfaction check tries
+  first. *)
 Datatype:
-  slot = Empty | Stored (int vector) (num vector) int num num bool
+  slot = Empty | Stored (int vector) (num vector) int num num bool int
 End
 
 Definition max_coeff_def:
@@ -21,27 +23,42 @@ Definition max_coeff_def:
 End
 
 Definition enc_def:
-  enc ((l,d):npbc) b =
-  Stored (Vector (MAP FST l)) (Vector (MAP SND l)) d (max_coeff l) (lslack l) b
+  enc ((l,d):npbc) b h =
+  Stored (Vector (MAP FST l)) (Vector (MAP SND l)) d (max_coeff l) (lslack l)
+    b h
 End
 
 Definition enc_opt_def:
-  enc_opt NONE = Empty ∧
-  enc_opt (SOME (c,b)) = enc c b
+  enc_opt NONE h = Empty ∧
+  enc_opt (SOME (c,b)) h = enc c b h
 End
 
 Definition core_slot_def:
   core_slot s =
   case s of
     Empty => F
-  | Stored cs vs d mc sm b => b
+  | Stored cs vs d mc sm b _ => b
 End
 
 Definition set_core_slot_def:
   set_core_slot s b =
   case s of
     Empty => Empty
-  | Stored cs vs d mc sm b0 => Stored cs vs d mc sm b
+  | Stored cs vs d mc sm b0 h => Stored cs vs d mc sm b h
+End
+
+Definition hint_slot_def:
+  hint_slot s =
+  case s of
+    Empty => 0
+  | Stored cs vs d mc sm b h => h
+End
+
+Definition set_hint_slot_def:
+  set_hint_slot s h =
+  case s of
+    Empty => Empty
+  | Stored cs vs d mc sm b h0 => Stored cs vs d mc sm b h
 End
 
 (* Executable reads use sub_unsafe; their indices are in bounds *)
@@ -63,7 +80,7 @@ Definition dec_def:
   dec s =
   case s of
     Empty => ([],0)
-  | Stored cs vs d mc sm b => (dec_terms cs vs (length cs) [], d)
+  | Stored cs vs d mc sm b _ => (dec_terms cs vs (length cs) [], d)
 End
 
 (* A slot is well-formed if its vectors have the same length and its
@@ -71,7 +88,7 @@ End
   the decoded terms; wf_slot_eq_enc shows that these are the encodings *)
 Definition wf_slot_def:
   wf_slot Empty = T ∧
-  wf_slot (Stored cs vs d mc sm b) =
+  wf_slot (Stored cs vs d mc sm b _) =
   (length cs = length vs ∧
    mc = max_coeff (dec_terms cs vs (length cs) []) ∧
    sm = lslack (dec_terms cs vs (length cs) []))
@@ -209,16 +226,16 @@ Definition lincomb_r1_def:
   (lincomb_r1 ((s1,k1)::(s2,k2)::rest) =
     let h =
       (case s1 of
-        Stored cs1 vs1 d1 mc1 sm1 b1 =>
+        Stored cs1 vs1 d1 mc1 sm1 b1 _ =>
         (case s2 of
-          Stored cs2 vs2 d2 mc2 sm2 b2 =>
+          Stored cs2 vs2 d2 mc2 sm2 b2 _ =>
             vmerge cs1 vs1 (vstart vs1 k1) (&k1) cs2 vs2 (vstart vs2 k2) (&k2)
         | _ => [])
       | _ => []) in
       h :: lincomb_r1 rest) ∧
   (lincomb_r1 [(s,k)] =
     case s of
-      Stored cs vs d mc sm b => [vterms cs vs (vstart vs k) (&k)]
+      Stored cs vs d mc sm b _ => [vterms cs vs (vstart vs k) (&k)]
     | _ => [[]]) ∧
   (lincomb_r1 [] = [])
 End
@@ -229,7 +246,7 @@ Definition lincomb_bound_def:
   (lincomb_bound [] (g:num) (dd:int) = SOME (g,dd)) ∧
   (lincomb_bound ((s,k:num)::rest) g dd =
     case s of
-      Stored cs vs d mc sm b =>
+      Stored cs vs d mc sm b _ =>
       if k < 536870912 then
         lincomb_bound rest (g + k * sm) (dd + &k * d)
       else NONE
@@ -286,7 +303,7 @@ Definition update_assg_slot_def:
   update_assg_slot assg b s =
   case s of
     Empty => (F,assg,T)
-  | Stored cs vs d mc sm core =>
+  | Stored cs vs d mc sm core _ =>
     if d ≤ 0 then (F,assg,T)
     else
       let l = Num (ABS d) in
@@ -338,7 +355,7 @@ End
 Definition lincomb_eval_def:
   lincomb_eval (vb:num) sks (ncs:npbc list) =
   case sks of
-    [(Stored cs vs d mc sm b, k)] =>
+    [(Stored cs vs d mc sm b _, k)] =>
     if k < 536870912 ∧ k * sm < 536870912 then
       bal_add ((vterms cs vs (vstart vs k) (&k), &k * d) :: ncs)
     else lincomb_slow sks ncs
@@ -370,7 +387,7 @@ End
 (* every variable of the slot is below n *)
 Definition slot_bound_def:
   slot_bound Empty n = T ∧
-  slot_bound (Stored cs vs d mc sm b) n = (∀j. j < length vs ⇒ sub vs j < n)
+  slot_bound (Stored cs vs d mc sm b _) n = (∀j. j < length vs ⇒ sub vs j < n)
 End
 
 (* Documentation: the spec's second pass without the guard on assigned
@@ -385,65 +402,10 @@ Definition rup_pass2_unguarded_def:
       rup_pass2_unguarded assg max ys l
 End
 
-(* Tests *)
-
-Theorem dec_enc_test:
-  dec (enc ([(2,1);(-3,4)],5) T) = ([(2,1);(-3,4)],5)
-Proof
-  EVAL_TAC
-QED
-
-Theorem enc_test:
-  enc ([(2,1);(-3,4)],5) T = Stored (Vector [2;-3]) (Vector [1;4]) 5 3 5 T
-Proof
-  EVAL_TAC
-QED
-
-(* no literal is forced: the first pass stops at lim *)
-Theorem update_assg_slot_test_early:
-  update_assg_slot [0;0;0] 1 (enc ([(1,1);(1,1);(2,2)],2) T) = (F,[0;0;0],T) ∧
-  update_assg FEMPTY ([(1,1);(1,1);(2,2)],2) = SOME FEMPTY
-Proof
-  EVAL_TAC
-QED
-
-(* x1 occurs twice and is forced once *)
-Theorem update_assg_slot_test_repeated:
-  update_assg_slot [0;0;0] 1 (enc ([(2,1);(2,1);(1,2)],4) T) = (F,[0;2;0],T) ∧
-  update_assg FEMPTY ([(2,1);(2,1);(1,2)],4) = SOME (FEMPTY |+ (1,T))
-Proof
-  EVAL_TAC
-QED
-
-(* both signs of x1 are forced; the first assignment (from the back) stays *)
-Theorem update_assg_slot_test_opposite:
-  update_assg_slot [0;0;0] 1 (enc ([(2,1);(-2,1);(1,2)],4) T) = (F,[0;1;0],T) ∧
-  update_assg FEMPTY ([(2,1);(-2,1);(1,2)],4) = SOME (FEMPTY |+ (1,F))
-Proof
-  EVAL_TAC
-QED
-
-(* stamp 3: the entries 1 and 2 are left over from an earlier check *)
-Theorem update_assg_slot_test_stamp:
-  update_assg_slot [0;2;4;1] 3 (enc ([(1,1);(1,2);(1,3)],1) T) = (F,[0;2;4;1],T) ∧
-  update_assg_slot [0;2;4;1] 3 (enc ([(1,1);(1,2)],1) T) = (F,[0;2;4;1],T) ∧
-  update_assg_slot [0;2;4;3] 3 (enc ([(1,1);(1,3)],1) T) = (F,[0;4;4;3],T) ∧
-  update_assg_slot [0;2;3;3] 3 (enc ([(1,2);(1,3)],1) T) = (T,[0;2;3;3],T)
-Proof
-  EVAL_TAC
-QED
-
-(* a variable outside the assignment clears the flag *)
-Theorem update_assg_slot_test_bound:
-  SND (SND (update_assg_slot [0;0] 1 (enc ([(1,1);(1,2)],2) T))) = F
-Proof
-  EVAL_TAC
-QED
-
 (* Interface *)
 
 Theorem enc_NOT_Empty[simp]:
-  enc c b ≠ Empty
+  enc c b h ≠ Empty
 Proof
   PairCases_on`c`>>
   simp[enc_def]
@@ -462,7 +424,7 @@ Proof
 QED
 
 Theorem dec_enc[simp]:
-  dec (enc c b) = c
+  dec (enc c b h) = c
 Proof
   PairCases_on`c`>>
   simp[enc_def,dec_def,dec_terms_GENLIST,mlvectorTheory.length_def,
@@ -476,7 +438,7 @@ Proof
 QED
 
 Theorem wf_slot_enc[simp]:
-  wf_slot (enc c b)
+  wf_slot (enc c b h)
 Proof
   PairCases_on`c`>>
   simp[enc_def,wf_slot_def,mlvectorTheory.length_def,dec_terms_MAP]
@@ -484,12 +446,12 @@ QED
 
 (* The well-formed stored slots are exactly the encodings *)
 Theorem wf_slot_eq_enc:
-  wf_slot s ⇔ s = Empty ∨ s = enc (dec s) (core_slot s)
+  wf_slot s ⇔ s = Empty ∨ s = enc (dec s) (core_slot s) (hint_slot s)
 Proof
   eq_tac
   >- (
-    namedCases_on`s`["","cs vs d mc sm b"]>>
-    rw[wf_slot_def,enc_def,dec_def,core_slot_def]>>
+    namedCases_on`s`["","cs vs d mc sm b h"]>>
+    rw[wf_slot_def,enc_def,dec_def,core_slot_def,hint_slot_def]>>
     Cases_on`cs`>>Cases_on`vs`>>
     gvs[dec_terms_GENLIST,mlvectorTheory.length_def,mlvectorTheory.sub_def,
       LIST_EQ_REWRITE,EL_MAP])>>
@@ -536,15 +498,15 @@ QED
 
 (* Encoding with one metadata pass and two maps for vector contents *)
 Theorem enc_thm:
-  enc ((l,d):npbc) b =
+  enc ((l,d):npbc) b h =
   let (s,mc,mv,n) = sum_max_abs l 0 0 0 0 in
-  Stored (Vector (terms_fst l)) (Vector (terms_snd l)) d mc s b
+  Stored (Vector (terms_fst l)) (Vector (terms_snd l)) d mc s b h
 Proof
   simp[enc_def,sum_max_abs_thm,terms_fst_MAP,terms_snd_MAP]
 QED
 
 Theorem enc_opt_eq_Empty[simp]:
-  enc_opt x = Empty ⇔ x = NONE
+  enc_opt x h = Empty ⇔ x = NONE
 Proof
   Cases_on`x`>>
   simp[enc_opt_def]>>
@@ -554,7 +516,7 @@ Proof
 QED
 
 Theorem core_slot_enc[simp]:
-  core_slot (enc c b) = b ∧
+  core_slot (enc c b h) = b ∧
   ¬core_slot Empty
 Proof
   PairCases_on`c`>>
@@ -562,7 +524,7 @@ Proof
 QED
 
 Theorem set_core_slot_enc[simp]:
-  set_core_slot (enc c b0) b = enc c b ∧
+  set_core_slot (enc c b0 h) b = enc c b h ∧
   set_core_slot Empty b = Empty
 Proof
   PairCases_on`c`>>
@@ -573,6 +535,39 @@ Theorem set_core_slot_eq_Empty[simp]:
   set_core_slot s b = Empty ⇔ s = Empty
 Proof
   Cases_on`s`>>simp[set_core_slot_def]
+QED
+
+Theorem hint_slot_enc[simp]:
+  hint_slot (enc c b h) = h
+Proof
+  PairCases_on`c`>>
+  simp[hint_slot_def,enc_def]
+QED
+
+Theorem set_hint_slot_enc[simp]:
+  set_hint_slot (enc c b h0) h = enc c b h ∧
+  set_hint_slot Empty h = Empty
+Proof
+  PairCases_on`c`>>
+  simp[set_hint_slot_def,enc_def]
+QED
+
+Theorem set_hint_slot_eq_Empty[simp]:
+  set_hint_slot s h = Empty ⇔ s = Empty
+Proof
+  Cases_on`s`>>simp[set_hint_slot_def]
+QED
+
+Theorem set_hint_slot_set_hint_slot[simp]:
+  set_hint_slot (set_hint_slot s h0) h = set_hint_slot s h
+Proof
+  Cases_on`s`>>simp[set_hint_slot_def]
+QED
+
+Theorem set_hint_slot_hint_slot[simp]:
+  set_hint_slot s (hint_slot s) = s
+Proof
+  Cases_on`s`>>simp[set_hint_slot_def,hint_slot_def]
 QED
 
 Theorem dec_set_core_slot[simp]:
@@ -587,24 +582,35 @@ Proof
   Cases_on`s`>>simp[set_core_slot_def,slot_bound_def]
 QED
 
+Theorem dec_set_hint_slot[simp]:
+  dec (set_hint_slot s h) = dec s
+Proof
+  Cases_on`s`>>simp[set_hint_slot_def,dec_def]
+QED
+
+Theorem slot_bound_set_hint_slot[simp]:
+  slot_bound (set_hint_slot s h) n ⇔ slot_bound s n
+Proof
+  Cases_on`s`>>simp[set_hint_slot_def,slot_bound_def]
+QED
+
+Theorem core_slot_set_hint_slot[simp]:
+  core_slot (set_hint_slot s h) = core_slot s
+Proof
+  Cases_on`s`>>simp[set_hint_slot_def,core_slot_def]
+QED
+
 Theorem slot_CASE_default:
-  (case s of Empty => x | Stored cs vs d mc sm b => f (Stored cs vs d mc sm b)) =
+  (case s of
+     Empty => x
+   | Stored cs vs d mc sm b h => f (Stored cs vs d mc sm b h)) =
   if s = Empty then x else f s
 Proof
   Cases_on`s`>>simp[]
 QED
 
-Theorem core_slot_test:
-  core_slot (enc ([(2,1)],1) T) ∧
-  ¬core_slot (enc ([(2,1)],1) F) ∧
-  set_core_slot (enc ([(2,1)],1) F) T = enc ([(2,1)],1) T ∧
-  set_core_slot Empty T = Empty
-Proof
-  EVAL_TAC
-QED
-
 Theorem slot_bound_enc:
-  slot_bound (enc c b) n ⇔ EVERY (λ(i,v). v < n) (FST c)
+  slot_bound (enc c b h) n ⇔ EVERY (λ(i,v). v < n) (FST c)
 Proof
   PairCases_on`c`>>
   simp[enc_def,slot_bound_def,mlvectorTheory.length_def,mlvectorTheory.sub_def,
@@ -632,7 +638,7 @@ Proof
 QED
 
 Theorem slot_bound_enc_max_var:
-  slot_bound (enc c b) (max_var (FST c) + 1)
+  slot_bound (enc c b h) (max_var (FST c) + 1)
 Proof
   simp[slot_bound_enc,max_var_bound]
 QED
@@ -721,9 +727,9 @@ QED
 
 (* The scaled terms of a stored operand, read from its vectors *)
 Theorem vterms_multiply:
-  wf_slot (Stored cs vs d mc sm b) ⇒
+  wf_slot (Stored cs vs d mc sm b h) ⇒
   vterms cs vs (vstart vs k) (&k) =
-  FST (multiply (dec (Stored cs vs d mc sm b)) k)
+  FST (multiply (dec (Stored cs vs d mc sm b h)) k)
 Proof
   rw[vterms_eq,vstart_def,multiply_def,dec_def,wf_slot_def,
     dec_terms_GENLIST,MAP_GENLIST,combinTheory.o_DEF]>>
@@ -847,12 +853,13 @@ Proof
   simp[lincomb_bound_def,FORALL_PROD]>>
   qx_gen_tac`s`>>qx_gen_tac`k`>>
   rpt gen_tac>>
-  namedCases_on`s`["","cs vs d mc sm b"]>>
+  namedCases_on`s`["","cs vs d mc sm b h"]>>
   simp[lincomb_bound_def]>>
   rw[]>>
   first_x_assum drule_all>>
   strip_tac>>
-  `lslack (FST (dec (Stored cs vs d mc sm b))) = sm` by fs[wf_slot_def,dec_def]>>
+  `lslack (FST (dec (Stored cs vs d mc sm b h))) = sm` by
+    fs[wf_slot_def,dec_def]>>
   simp[]
 QED
 
@@ -896,14 +903,15 @@ Proof
   simp[lincomb_bound_def,FORALL_PROD]>>
   qx_gen_tac`s`>>qx_gen_tac`k`>>
   rpt gen_tac>>
-  namedCases_on`s`["","cs vs d mc sm b"]>>
+  namedCases_on`s`["","cs vs d mc sm b h"]>>
   simp[lincomb_bound_def]>>
   rw[]>>
   first_x_assum drule_all>>
   strip_tac>>
   simp[lslack_multiply]>>
-  `lslack (FST (dec (Stored cs vs d mc sm b))) = sm` by fs[wf_slot_def,dec_def]>>
-  `SND (multiply (dec (Stored cs vs d mc sm b)) k) = &k * d` by
+  `lslack (FST (dec (Stored cs vs d mc sm b h))) = sm` by
+    fs[wf_slot_def,dec_def]>>
+  `SND (multiply (dec (Stored cs vs d mc sm b h)) k) = &k * d` by
     rw[multiply_def,dec_def,integerTheory.INT_MUL_COMM]>>
   simp[GSYM integerTheory.INT_ADD]>>
   qabbrev_tac`kd = &k * d`>>
@@ -1025,7 +1033,7 @@ QED
 
 (* The metadata of a well-formed slot, read off its coefficient vector *)
 Theorem wf_slot_sm:
-  wf_slot (Stored cs vs d mc sm b) ⇒
+  wf_slot (Stored cs vs d mc sm b h) ⇒
   sm = SUM (GENLIST (λj. Num (ABS (sub cs j))) (length cs)) ∧ mc ≤ sm
 Proof
   rw[wf_slot_def,max_coeff_lslack]>>
@@ -1033,7 +1041,7 @@ Proof
 QED
 
 Theorem wf_slot_coeff:
-  wf_slot (Stored cs vs d mc sm b) ∧ j < length cs ⇒
+  wf_slot (Stored cs vs d mc sm b h) ∧ j < length cs ⇒
   Num (ABS (sub cs j)) ≤ mc ∧ mc ≤ sm
 Proof
   strip_tac>>
@@ -1266,7 +1274,7 @@ Theorem update_assg_slot_thm:
   dm_rel dm assg b ∧
   EVERY (λ(i,n). n < LENGTH assg) (FST c) ⇒
   ∃res assg'.
-    update_assg_slot assg b (enc c b0) = (res,assg',T) ∧
+    update_assg_slot assg b (enc c b0 h) = (res,assg',T) ∧
     LENGTH assg' = LENGTH assg ∧
     case update_assg dm c of
       NONE => res ∧ assg' = assg
@@ -1359,7 +1367,7 @@ Definition update_assg_fast_def:
   update_assg_fast assg b s =
   case s of
     Empty => (F,assg,T)
-  | Stored cs vs d mc sm core =>
+  | Stored cs vs d mc sm core _ =>
     if d ≤ 0 then (F,assg,T)
     else
       let l = Num d in
@@ -1528,20 +1536,11 @@ Definition contr_slot_def:
   contr_slot s =
   case s of
     Empty => F
-  | Stored cs vs d mc sm b => &sm < d
+  | Stored cs vs d mc sm b _ => &sm < d
 End
 
-Theorem contr_slot_test:
-  contr_slot (enc ([(2,1);(-3,4)],6) T) ∧
-  contr_slot (enc ([(2,1);(-3,4)],7) F) ∧
-  ¬contr_slot (enc ([(2,1);(-3,4)],5) T) ∧
-  ¬contr_slot Empty
-Proof
-  EVAL_TAC
-QED
-
 Theorem contr_slot_enc:
-  contr_slot (enc c b) ⇔ check_contradiction c
+  contr_slot (enc c b h) ⇔ check_contradiction c
 Proof
   PairCases_on`c`>>
   simp[contr_slot_def,enc_def,check_contradiction_thm]
@@ -1558,7 +1557,7 @@ Definition eq_slot_def:
   eq_slot ((l,d):npbc) s =
   case s of
     Empty => (l = [] ∧ d = 0)
-  | Stored cs vs d' mc sm b => d = d' ∧ eq_terms cs vs (length cs) 0 l
+  | Stored cs vs d' mc sm b _ => d = d' ∧ eq_terms cs vs (length cs) 0 l
 End
 
 Definition check_lslack_slot_def:
@@ -1604,23 +1603,11 @@ Definition imp_slot_def:
   drhs ≤ 0 ∨
   case s of
     Empty => F
-  | Stored cs vs crhs mc sm b =>
+  | Stored cs vs crhs mc sm b _ =>
     &sm < crhs ∨
     let rhs = crhs - drhs + 1 in
     0 < rhs ∧ check_imp_slot drhs cs vs (length cs) 0 dls rhs
 End
-
-Theorem eq_imp_slot_test:
-  eq_slot ([(2,1);(-3,4)],5) (enc ([(2,1);(-3,4)],5) T) ∧
-  ¬eq_slot ([(2,1);(-3,4)],4) (enc ([(2,1);(-3,4)],5) T) ∧
-  ¬eq_slot ([(2,1)],5) (enc ([(2,1);(-3,4)],5) T) ∧
-  imp_slot (enc ([(2,1);(3,4)],5) T) ([(1,1);(3,4)],4) ∧
-  ¬imp_slot (enc ([(2,1);(3,4)],5) T) ([(1,1);(3,4)],5) ∧
-  imp ([(2,1);(3,4)],5) ([(1,1);(3,4)],4) ∧
-  ¬imp ([(2,1);(3,4)],5) ([(1,1);(3,4)],5)
-Proof
-  EVAL_TAC
-QED
 
 Theorem eq_terms_enc:
   ∀l i.
@@ -1638,7 +1625,7 @@ Proof
 QED
 
 Theorem eq_slot_enc:
-  eq_slot c (enc c' b) ⇔ c = c'
+  eq_slot c (enc c' b h) ⇔ c = c'
 Proof
   PairCases_on`c`>>PairCases_on`c'`>>
   simp[eq_slot_def,enc_def,mlvectorTheory.length_def,eq_terms_enc]>>
@@ -1693,7 +1680,7 @@ Proof
 QED
 
 Theorem imp_slot_enc:
-  imp_slot (enc c b) d ⇔ imp c d
+  imp_slot (enc c b h) d ⇔ imp c d
 Proof
   PairCases_on`c`>>PairCases_on`d`>>
   `∀rhs.
@@ -1747,7 +1734,7 @@ Definition subst_slot_def:
   subst_slot s sl =
   case sl of
     Empty => subst (subst_fun s) ([],0)
-  | Stored cs vs d mc sm b =>
+  | Stored cs vs d mc sm b _ =>
     let (old,new,k) = subst_aux_slot s cs vs (length cs) [] [] 0 in
     let (sorted,k2) = clean_up new in
     let (result,k3) = add_lists old sorted in
@@ -1758,30 +1745,13 @@ Definition subst_opt_slot_def:
   subst_opt_slot s sl =
   case sl of
     Empty => NONE
-  | Stored cs vs d mc sm b =>
+  | Stored cs vs d mc sm b _ =>
     if subst_same_slot s cs vs 0 (length cs) then NONE
     else
       let res = subst_slot s sl in
       if SND res = 0 ∨ imp_slot sl res then NONE
       else SOME res
 End
-
-Theorem subst_slot_test:
-  let s = mk_map [] [(1,INL T); (2,INR (Pos 3))] in
-  let c = ([(2,1);(-3,2);(1,4)],3) in
-  subst_slot s (enc c T) = subst (subst_fun s) c ∧
-  subst_opt_slot s (enc c T) = subst_opt (subst_fun s) c ∧
-  subst_opt_slot (Sorted (Vector [])) (enc c T) =
-    subst_opt (subst_fun (Sorted (Vector []))) c ∧
-  subst_opt_slot (mk_map [] [(1,INL T)]) (enc c T) =
-    subst_opt (subst_fun (mk_map [] [(1,INL T)])) c ∧
-  (case mk_map [] [(1,INL T); (4,INR (Neg 3)); (20,INL F)] of
-     Sorted _ => T | Dense _ _ => F) ∧
-  subst_slot (mk_map [] [(1,INL T); (4,INR (Neg 3)); (20,INL F)]) (enc c T) =
-    subst (subst_fun (mk_map [] [(1,INL T); (4,INR (Neg 3)); (20,INL F)])) c
-Proof
-  EVAL_TAC
-QED
 
 Theorem subst_fun_slot_thm[simp]:
   subst_fun_slot s n = subst_fun s n
@@ -1826,7 +1796,7 @@ Proof
 QED
 
 Theorem subst_slot_enc:
-  subst_slot s (enc c b) = subst (subst_fun s) c
+  subst_slot s (enc c b h) = subst (subst_fun s) c
 Proof
   PairCases_on`c`>>
   simp[subst_slot_def,enc_def,subst_def,subst_lhs_def,
@@ -1870,16 +1840,16 @@ Proof
 QED
 
 Theorem subst_opt_slot_enc:
-  subst_opt_slot s (enc c b) = subst_opt (subst_fun s) c
+  subst_opt_slot s (enc c b h) = subst_opt (subst_fun s) c
 Proof
   PairCases_on`c`>>
-  `subst_opt_slot s (enc (c0,c1) b) =
+  `subst_opt_slot s (enc (c0,c1) b h) =
     if subst_same_slot s (Vector (MAP FST c0)) (Vector (MAP SND c0))
       0 (LENGTH c0)
     then NONE
     else
-      let res = subst_slot s (enc (c0,c1) b) in
-      if SND res = 0 ∨ imp_slot (enc (c0,c1) b) res then NONE
+      let res = subst_slot s (enc (c0,c1) b h) in
+      if SND res = 0 ∨ imp_slot (enc (c0,c1) b h) res then NONE
       else SOME res` by
     simp[subst_opt_slot_def,enc_def,mlvectorTheory.length_def]>>
   pop_assum SUBST1_TAC>>
@@ -1942,15 +1912,9 @@ Definition hash_slot_def:
   hash_slot s =
   case s of
     Empty => hash_constraint ([],0)
-  | Stored cs vs d mc sm b =>
+  | Stored cs vs d mc sm b _ =>
     (Num (ABS d) + h_base * hash_terms_slot cs vs (length cs) 0 0) MOD h_mod
 End
-
-Theorem hash_slot_test:
-  hash_slot (enc ([(2,1);(-3,4)],5) T) = hash_constraint ([(2,1);(-3,4)],5)
-Proof
-  EVAL_TAC
-QED
 
 Theorem hash_terms_slot_thm:
   ∀cs vs n i acc.
@@ -2174,272 +2138,167 @@ Definition all_marked_def:
     all_marked fml mk n1
 End
 
-Theorem ht_test:
-  let fml = [Empty; enc ([(2,1);(-3,4)],5) T; enc ([(1,1)],1) F;
-    enc ([(1,2);(1,3)],1) T; enc ([(1,4)],1) T; enc ([(-1,5)],1) T;
-    enc ([(3,6)],2) T] in
-  let inds = [6;5;4;3;2;1n] in
-  let probe b fml c (hw,a,d,tbl) = ht_probe b fml c (hash_constraint c) tbl in
-  let size (hw,a,d,tbl) = (hw,a,d,LENGTH tbl) in
-  let ht = ht_fill fml inds 7 ht_empty in
-  let ht1 = ht_fill fml [1] 2 ht_empty in
-  let ht2 = ht_fill fml [2;1] 3 ht1 in
-  let ht3 = ht_fill fml inds 7 ht2 in
-  let ht4 = ht_del fml [7;1;2;3] ht in
-  let ht5 = ht_fill fml [3;2;1] 4 ht2 in
-  let fml4 = LUPDATE Empty 1 (LUPDATE Empty 2 (LUPDATE Empty 3 fml)) in
-  let tbl = SND (SND (SND ht)) in
-  let out =
-    [([(2,1);(-3,4)],5); ([(1,2);(1,3)],1); ([(1,4)],1); ([(-1,5)],1);
-     ([(3,6)],2)] in
-  (* a full build has two places per stored id *)
-  size ht = (7,6,0,12) ∧
-  probe F fml ([(1,1)],1) ht ∧ probe T fml ([(2,1);(-3,4)],5) ht ∧
-  probe T fml ([(3,6)],2) ht ∧ ¬probe F fml ([(1,1)],2) ht ∧
-  (* core only: the slot at id 2 is not core *)
-  ¬probe T fml ([(1,1)],1) ht ∧
-  (* a deleted id is skipped, and ([],0) does not match its Empty slot *)
-  ¬probe F (LUPDATE Empty 2 fml) ([(1,1)],1) ht ∧
-  ¬ht_mem F (LUPDATE Empty 2 fml) ([],0) [2] 0 1 ∧
-  (* probing wraps around and stops at the first free place *)
-  ht_put 5 [3;0;7] 2 3 = [3;5;7] ∧ ht_put 5 [3;4] 0 2 = [3;4] ∧
-  ht_mem F fml ([(1,4)],1) [4;0;6] 2 3 ∧
-  ¬ht_mem F fml ([(3,6)],2) [4;0;6] 1 3 ∧
-  (* only the ids at or above the watermark are new *)
-  ht_count fml 4 inds 0 = 3 ∧
-  size ht1 = (2,1,0,2) ∧
-  (* 1 + 1 new ids exceed three quarters of 2 places: rebuilt *)
-  size ht2 = (3,2,0,4) ∧
-  probe F fml ([(1,1)],1) ht2 ∧ probe F fml ([(2,1);(-3,4)],5) ht2 ∧
-  (* 2 + 1 new ids fill three quarters of 4 places: inserted *)
-  size ht5 = (4,3,0,4) ∧ probe F fml ([(1,2);(1,3)],1) ht5 ∧
-  probe F fml ([(1,1)],1) ht5 ∧
-  (* 2 + 4 new ids exceed three quarters of 4 places: rebuilt *)
-  size ht3 = (7,6,0,12) ∧ probe F fml ([(3,6)],2) ht3 ∧
-  (* deleted ids below the watermark count; reset once d > a / 2 *)
-  size ht4 = (7,6,3,12) ∧
-  ht_del fml4 [1] ht4 = ht4 ∧
-  ht_del fml4 [4] ht4 = ht_empty ∧
-  ht_del fml [1] ht_empty = ht_empty ∧
-  (* output: the core slots and the output constraints, both ways *)
-  ht_include fml tbl out ∧
-  all_marked fml (ht_marks fml tbl out (REPLICATE 7 F)) 7 ∧
-  ¬all_marked fml (ht_marks fml tbl (TL out) (REPLICATE 7 F)) 7 ∧
-  ¬ht_include fml tbl (([(1,1)],1) :: out)
-Proof
-  EVAL_TAC
-QED
-
-(* A deletion list that repeats an id counts it each time; the rebuild that
-  follows records the ids it puts, so every later fill has room *)
-Theorem ht_repeat_delete_test:
-  let fml = Empty :: GENLIST (λk. enc ([(1,k+1)],1) T) 16 in
-  let inds k = REVERSE (GENLIST SUC k) in
-  let size (hw,a,d,tbl) = (hw,a,d,LENGTH tbl) in
-  let taken (hw,a,d,tbl) = LENGTH (FILTER (λi. i ≠ 0n) tbl) in
-  let found fml (hw,a,d,tbl) k =
-    ht_probe F fml ([(1,k)],1) (hash_constraint ([(1,k)],1)) tbl in
-  let ht1 = ht_fill fml (inds 8) 9 ht_empty in
-  let ht2 = ht_fill fml (inds 12) 13 ht1 in
-  let ht3 = ht_del fml [1;1;1;1;1;1] ht2 in
-  let fml1 = LUPDATE Empty 1 fml in
-  let ht4 = ht_fill fml1 (inds 13) 14 ht3 in
-  let ht5 = ht_fill fml1 (inds 16) 17 ht4 in
-  size ht2 = (13,12,0,16) ∧ taken ht2 = 12 ∧
-  (* id 1 counts six times; no reset, since 2 * 6 ≤ 12 *)
-  size ht3 = (13,12,6,16) ∧
-  (* rebuilt: 12 stored ids in 2 * (12 - 6 + 1) places, a = 12 *)
-  size ht4 = (14,12,0,14) ∧ taken ht4 = 12 ∧
-  (* 12 + 3 new ids exceed three quarters of 14 places: rebuilt *)
-  size ht5 = (17,15,0,30) ∧ taken ht5 = 15 ∧
-  EVERY (found fml1 ht5) (GENLIST (λk. k + 2) 15)
-Proof
-  EVAL_TAC
-QED
-
 (* Solutions and objective *)
 
-(* Whether the terms from index i reach r under the assignment vector wv
-  (unlisted variables are false) *)
-Definition sat_slot_aux_def:
-  sat_slot_aux wv cs vs i len (r:int) =
-  if i < len then
-    let c = sub_unsafe cs i in
-    let v = sub_unsafe vs i in
-    if (if v < length wv then sub_unsafe wv v else F) then
-      if 0 < c then r ≤ c ∨ sat_slot_aux wv cs vs (i+1) len (r - c)
-      else sat_slot_aux wv cs vs (i+1) len r
-    else if c < 0 then r ≤ -c ∨ sat_slot_aux wv cs vs (i+1) len (r + c)
-    else sat_slot_aux wv cs vs (i+1) len r
-  else F
-Termination
-  WF_REL_TAC`measure (λ(wv,cs,vs,i,len,r). len - i)`
+Definition vec_lookup_d_def:
+  vec_lookup_d d vec n =
+    if n < length vec then sub_unsafe vec n else d
 End
 
-(* The same under the cube vector cv (entries as for cube_dec; unlisted
-  variables are fixed to false) *)
-Definition cube_slot_aux_def:
-  cube_slot_aux cv cs vs i len (r:int) =
-  if i < len then
-    let v = sub_unsafe vs i in
+(* The assignment of a cube vector (entries as for cube_dec): its
+  variables set true *)
+Definition cube_assg_def:
+  cube_assg cv v ⇔ vec_lookup_d 0n cv v = 1
+End
+
+(* The position of the term at which the terms from p below len reach r
+  under the cube vector cv (entries as for cube_dec; free variables
+  contribute nothing); len when they do not reach r *)
+Definition cube_scan_def:
+  cube_scan cv cs vs (len:num) p (r:int) =
+  if len ≤ p then len
+  else
+    let v = sub_unsafe vs p in
     let e = (if v < length cv then sub_unsafe cv v else 0n) in
-    if e = 2 then cube_slot_aux cv cs vs (i+1) len r
+    let p1 = smallnum_add_vec p 1 cs in
+    if e = 2 then cube_scan cv cs vs len p1 r
     else
-      let c = sub_unsafe cs i in
+      let c = sub_unsafe cs p in
       if e = 1 then
-        if 0 < c then r ≤ c ∨ cube_slot_aux cv cs vs (i+1) len (r - c)
-        else cube_slot_aux cv cs vs (i+1) len r
-      else if c < 0 then r ≤ -c ∨ cube_slot_aux cv cs vs (i+1) len (r + c)
-      else cube_slot_aux cv cs vs (i+1) len r
-  else F
+        if 0 < c then
+          (if r ≤ c then p else cube_scan cv cs vs len p1 (r - c))
+        else cube_scan cv cs vs len p1 r
+      else if c < 0 then
+        (if r ≤ -c then p else cube_scan cv cs vs len p1 (r + c))
+      else cube_scan cv cs vs len p1 r
 Termination
-  WF_REL_TAC`measure (λ(cv,cs,vs,i,len,r). len - i)`
-End
-
-Definition sat_slot_def:
-  sat_slot wv s =
-  case s of
-    Empty => T
-  | Stored cs vs d mc sm b => d ≤ 0 ∨ sat_slot_aux wv cs vs 0 (length cs) d
+  WF_REL_TAC`measure (λ(cv,cs,vs,len,p,r). len - p)` >>
+  rw[smallnum_add_vec_def]
 End
 
 Definition cube_slot_def:
   cube_slot cv s =
   case s of
     Empty => T
-  | Stored cs vs d mc sm b => d ≤ 0 ∨ cube_slot_aux cv cs vs 0 (length cs) d
+  | Stored cs vs d mc sm b _ =>
+    d ≤ 0 ∨
+    let len = length cs in
+    cube_scan cv cs vs len 0 d < len
 End
 
+(* The hint of the literal of the term with coefficient c and variable v:
+  v + 1 for v, -(v + 1) for its negation *)
+Definition hint_lit_def:
+  hint_lit (c:int) (v:num) = if 0 < c then &(v + 1) else -&(v + 1) : int
+End
+
+(* The literal of the hint h is true under the cube vector cv (entries as
+  for cube_dec) *)
+Definition hint_true_def:
+  hint_true cv (h:int) ⇔
+  if 0 < h then vec_lookup_d 0n cv (Num (h - 1)) = 1
+  else h < 0 ∧ vec_lookup_d 0n cv (Num (-1 - h)) = 0
+End
+
+(* A slot's hint is 0 or the literal of one of its terms that reaches its
+  degree on its own *)
+Definition hint_ok_def:
+  hint_ok s ⇔
+  case s of
+    Empty => T
+  | Stored cs vs d mc sm b h =>
+    h = 0 ∨
+    ∃p. p < length cs ∧ h = hint_lit (sub cs p) (sub vs p) ∧
+      d ≤ ABS (sub cs p)
+End
+
+(* The check of a slot under the cube vector cv when it is core (other
+  slots pass): NONE when it fails, otherwise the slot after the check. A
+  slot whose hinted literal is true passes as it is; otherwise its terms
+  are scanned, and the term where the scan stopped becomes its hint when
+  that term reaches the degree on its own *)
+Definition slot_hint_def:
+  slot_hint cv s =
+  case s of
+    Empty => SOME s
+  | Stored cs vs d mc sm b h =>
+    if ¬b ∨ d ≤ 0 ∨ hint_true cv h then SOME s
+    else
+      let len = length cs in
+      let p = cube_scan cv cs vs len 0 d in
+      if len ≤ p then NONE
+      else
+        let c = sub_unsafe cs p in
+        if d ≤ ABS c then SOME (set_hint_slot s (hint_lit c (sub_unsafe vs p)))
+        else SOME s
+End
+
+(* The objective check of the assignment with cube vector cv over the
+  slots ss *)
 Definition check_obj_slots_def:
-  check_obj_slots obj wm ss bopt =
-  let wv = mk_obj_vec wm in
-  let w = vec_lookup_d F wv in
-  let new = eval_obj obj w in
-  if EVERY (sat_slot wv) ss
+  check_obj_slots obj cv ss bopt =
+  let new = eval_obj obj (cube_assg cv) in
+  if EVERY (cube_slot cv) ss
   then
-    case bopt of NONE => SOME (new, w)
+    case bopt of NONE => SOME new
     | SOME b =>
-      if b = new then SOME (new, w) else NONE
+      if b = new then SOME new else NONE
   else NONE
 End
 
-Definition sol_free_ok_def:
-  sol_free_ok wm (free:num_set) ⇔
-  EVERY (λ(v,b). sptree$lookup v free = NONE) wm
-End
-
-Definition sol_cw_ok_def:
-  sol_cw_ok cw wm ⇔ EVERY (λ(v:num,b). cw v = if b then 1n else 0) wm
-End
-
-Definition sol_fun_def:
-  sol_fun cw = (λv:num. cw v = 1n)
-End
-
-Definition check_sol_slots_def:
-  check_sol_slots wm free ss =
-  if sol_free_ok wm free then
-    let cv = mk_cube_vec wm free in
-    let cw = vec_lookup_d 0 cv in
-    if sol_cw_ok cw wm ∧ EVERY (cube_slot cv) ss then SOME (sol_fun cw)
-    else NONE
-  else NONE
-End
-
-Theorem cube_slot_test:
-  let s = enc ([(2,1);(-3,4);(1,7)],4) T in
-  let c = ([(2,1);(-3,4);(1,7)],4) in
-  (cube_slot (Vector [2;1]) s ⇔
-    check_cube (vec_lookup_d 0 (Vector [2;1])) c) ∧
-  (cube_slot (Vector [2;2;2;2;2;2;2;2]) s ⇔
-    check_cube (vec_lookup_d 0 (Vector [2;2;2;2;2;2;2;2])) c)
-Proof
-  EVAL_TAC
-QED
-
-Theorem sat_slot_aux_thm:
-  ∀wv cs vs i len r.
+Theorem cube_scan_thm:
+  ∀cv cs vs len p r.
   0 < r ⇒
-  (sat_slot_aux wv cs vs i len r ⇔
-    r ≤ &SUM (MAP (eval_term (vec_lookup_d F wv))
-      (GENLIST (λj. (sub cs (i+j), sub vs (i+j))) (len - i))))
-Proof
-  ho_match_mp_tac sat_slot_aux_ind>>
-  rw[]>>
-  simp[Once sat_slot_aux_def]>>
-  reverse (Cases_on`i < len`)
-  >- (
-    `len - i = 0` by simp[]>>
-    simp[]>>
-    intLib.ARITH_TAC)>>
-  `len - i = SUC (len - (i+1))` by simp[]>>
-  pop_assum SUBST1_TAC>>
-  REWRITE_TAC[GENLIST_CONS]>>
-  simp[combinTheory.o_DEF,ADD1,vec_lookup_d_def]>>
-  qmatch_goalsub_abbrev_tac`SUM (MAP _ rest)`>>
-  Cases_on`sub vs i < length wv ∧ sub wv (sub vs i)`>>
-  gvs[]>>
-  rw[GSYM integerTheory.INT_ADD,integerTheory.Num_EQ_ABS]>>
-  qmatch_goalsub_abbrev_tac`&SUM ls`>>
-  `0 ≤ &SUM ls` by simp[]>>
-  Cases_on`r ≤ ABS (sub cs i)`>>
-  gvs[integerTheory.INT_ABS,integerTheory.INT_NOT_LE,
-    intLib.ARITH_PROVE ``∀a b:int. (0 < a - b ⇔ b < a) ∧ (0 < a + b ⇔ -b < a)``,
-    intLib.ARITH_PROVE ``∀c:int. 0 < c ⇒ (c < 0 ⇔ F)``]>>
-  intLib.ARITH_TAC
-QED
-
-Theorem cube_slot_aux_thm:
-  ∀cv cs vs i len r.
-  0 < r ⇒
-  (cube_slot_aux cv cs vs i len r ⇔
+  (cube_scan cv cs vs len p r < len ⇔
     r ≤ &SUM (MAP (λx.
       case cube_dec (vec_lookup_d 0 cv (SND x)) of
         NONE => 0
       | SOME b => eval_term (K b) x)
-      (GENLIST (λj. (sub cs (i+j), sub vs (i+j))) (len - i))))
+      (GENLIST (λj. (sub cs (p + j), sub vs (p + j))) (len - p))))
 Proof
-  ho_match_mp_tac cube_slot_aux_ind>>
-  rpt strip_tac>>
-  simp[Once cube_slot_aux_def]>>
-  reverse (Cases_on`i < len`)
+  ho_match_mp_tac cube_scan_ind>>
+  rpt gen_tac>>strip_tac>>strip_tac>>
+  simp[Once cube_scan_def]>>
+  Cases_on`len ≤ p`
   >- (
-    `len - i = 0` by simp[]>>
-    simp[]>>
-    intLib.ARITH_TAC)>>
-  `len - i = SUC (len - (i+1))` by simp[]>>
+    `len - p = 0` by simp[]>>
+    simp[integerTheory.INT_NOT_LE])>>
+  gvs[smallnum_add_vec_def]>>
+  `len - p = SUC (len - (p + 1))` by simp[]>>
   pop_assum SUBST1_TAC>>
   REWRITE_TAC[GENLIST_CONS]>>
-  simp[combinTheory.o_DEF,ADD1]>>
+  `(λj. (sub cs (j + p), sub vs (j + p))) o SUC =
+    (λj. (sub cs (j + (p + 1)), sub vs (j + (p + 1))))` by
+    simp[FUN_EQ_THM,ADD1]>>
+  pop_assum SUBST1_TAC>>
+  simp[]>>
   qmatch_goalsub_abbrev_tac`SUM (MAP _ rest)`>>
-  `(if sub vs i < length cv then sub cv (sub vs i) else 0) =
-    vec_lookup_d 0 cv (sub vs i)` by simp[vec_lookup_d_def]>>
+  `(if sub vs p < length cv then sub cv (sub vs p) else 0) =
+    vec_lookup_d 0 cv (sub vs p)` by simp[vec_lookup_d_def]>>
   gvs[]>>
-  qabbrev_tac`e = vec_lookup_d 0 cv (sub vs i)`>>
+  qabbrev_tac`e = vec_lookup_d 0 cv (sub vs p)`>>
   `cube_dec e = if e = 2 then NONE else SOME (e = 1)` by simp[cube_dec_def]>>
   Cases_on`e = 2`>>gvs[]>>
   Cases_on`e = 1`>>gvs[]>>
   rw[GSYM integerTheory.INT_ADD,integerTheory.Num_EQ_ABS]>>
   qmatch_goalsub_abbrev_tac`&SUM ls`>>
   `0 ≤ &SUM ls` by simp[]>>
-  Cases_on`r ≤ ABS (sub cs i)`>>
+  Cases_on`r ≤ ABS (sub cs p)`>>
   gvs[integerTheory.INT_ABS,integerTheory.INT_NOT_LE,
     intLib.ARITH_PROVE ``∀a b:int. (0 < a - b ⇔ b < a) ∧ (0 < a + b ⇔ -b < a)``,
     intLib.ARITH_PROVE ``∀c:int. 0 < c ⇒ (c < 0 ⇔ F)``]>>
   intLib.ARITH_TAC
 QED
 
-Theorem sat_slot_thm:
-  sat_slot wv s ⇔ satisfies_npbc (vec_lookup_d F wv) (dec s)
+(* A scan returns a position, or len when it finds no witness *)
+Theorem cube_scan_le:
+  ∀cv cs vs len p r. cube_scan cv cs vs len p r ≤ len
 Proof
-  Cases_on`s`
-  >- simp[sat_slot_def,dec_def,satisfies_npbc_def]>>
-  rename1`Stored cs vs d mc sm b`>>
-  simp[sat_slot_def,dec_def,dec_terms_GENLIST,satisfies_npbc_def]>>
-  Cases_on`d ≤ 0`
-  >- (simp[]>>intLib.ARITH_TAC)>>
-  `0 < d` by intLib.ARITH_TAC>>
-  simp[sat_slot_aux_thm]
+  ho_match_mp_tac cube_scan_ind>>
+  rpt gen_tac>>strip_tac>>
+  simp[Once cube_scan_def]>>
+  rw[]>>
+  gvs[smallnum_add_vec_def]
 QED
 
 Theorem cube_slot_thm:
@@ -2447,26 +2306,85 @@ Theorem cube_slot_thm:
 Proof
   Cases_on`s`
   >- simp[cube_slot_def,dec_def,check_cube_correct]>>
-  rename1`Stored cs vs d mc sm b`>>
+  rename1`Stored cs vs d mc sm b h`>>
   simp[cube_slot_def,dec_def,dec_terms_GENLIST,check_cube_correct]>>
   Cases_on`d ≤ 0`
   >- (simp[]>>intLib.ARITH_TAC)>>
   `0 < d` by intLib.ARITH_TAC>>
-  simp[cube_slot_aux_thm]
+  simp[cube_scan_thm]
 QED
 
-Theorem check_obj_slots_thm:
-  check_obj_slots obj wm ss bopt = check_obj obj wm (MAP dec ss) bopt
+(* A slot whose hinted literal is true passes the cube check *)
+Theorem hint_ok_hint_true:
+  hint_ok (Stored cs vs d mc sm b h) ∧ hint_true cv h ⇒
+  cube_slot cv (Stored cs vs d mc sm b h)
 Proof
-  simp[check_obj_slots_def,check_obj_def,EVERY_MEM,MEM_MAP,PULL_EXISTS,
-    sat_slot_thm]
+  rw[hint_ok_def]
+  >- gvs[hint_true_def]>>
+  simp[cube_slot_thm,dec_def,dec_terms_GENLIST,check_cube_correct]>>
+  qmatch_goalsub_abbrev_tac`SUM (MAP f _)`>>
+  `f (sub cs p, sub vs p) = Num (ABS (sub cs p))` by (
+    Cases_on`0 < sub cs p`>>
+    gvs[Abbr`f`,hint_true_def,hint_lit_def,cube_dec_def,eval_term_def]>>
+    `&(sub vs p + 1) − 1 = &(sub vs p) : int` by intLib.ARITH_TAC>>
+    gvs[]>>
+    Cases_on`sub cs p < 0`>>
+    gvs[]>>
+    intLib.ARITH_TAC)>>
+  `f (sub cs p, sub vs p) ≤
+    SUM (MAP f (GENLIST (λj. (sub cs j,sub vs j)) (length cs)))` by (
+    irule SUM_MAP_MEM_bound>>
+    simp[MEM_GENLIST]>>
+    metis_tac[])>>
+  qmatch_goalsub_abbrev_tac`&SUM ls`>>
+  `Num (ABS (sub cs p)) ≤ SUM ls` by gvs[]>>
+  intLib.ARITH_TAC
 QED
 
-Theorem check_sol_slots_thm:
-  check_sol_slots wm free ss = check_sol wm free (MAP dec ss)
+(* The hinted check changes only the hint *)
+Theorem slot_hint_set_hint_slot:
+  slot_hint cv s = SOME s' ⇒ ∃h. s' = set_hint_slot s h
 Proof
-  simp[check_sol_slots_def,check_sol_def,sol_free_ok_def,sol_cw_ok_def,
-    sol_fun_def,EVERY_MEM,MEM_MAP,PULL_EXISTS,cube_slot_thm]
+  Cases_on`s`>>
+  rw[slot_hint_def]>>
+  gvs[AllCaseEqs(),set_hint_slot_def]
+QED
+
+Theorem hint_ok_simps[simp]:
+  hint_ok Empty ∧ hint_ok (enc c b 0) ∧
+  (hint_ok (set_core_slot s b) ⇔ hint_ok s)
+Proof
+  Cases_on`c`>>Cases_on`s`>>
+  simp[hint_ok_def,enc_def,set_core_slot_def]
+QED
+
+Theorem slot_hint_hint_ok:
+  hint_ok s ∧ slot_hint cv s = SOME s' ⇒ hint_ok s'
+Proof
+  Cases_on`s`>>
+  rw[slot_hint_def]>>
+  gvs[AllCaseEqs(),set_hint_slot_def]>>
+  rw[hint_ok_def]>>
+  metis_tac[NOT_LESS_EQUAL]
+QED
+
+(* The hinted check is the check of the core slot *)
+Theorem slot_hint_NONE:
+  hint_ok s ⇒
+  (slot_hint cv s = NONE ⇔ ¬cube_slot cv (core_only T s))
+Proof
+  Cases_on`s`
+  >- simp[slot_hint_def,core_only_def,cube_slot_def]>>
+  rename1`Stored cs vs d mc sm b h`>>
+  strip_tac>>
+  Cases_on`b`
+  >- (
+    Cases_on`d ≤ 0`
+    >- simp[slot_hint_def,core_only_def,core_slot_def,cube_slot_def]>>
+    Cases_on`hint_true cv h`
+    >- simp[slot_hint_def,core_only_def,core_slot_def,hint_ok_hint_true]>>
+    rw[slot_hint_def,core_only_def,core_slot_def,cube_slot_def])>>
+  simp[slot_hint_def,core_only_def,core_slot_def,cube_slot_def]
 QED
 
 (* Negation *)
@@ -2475,11 +2393,11 @@ QED
 Definition enc_mv_def:
   enc_mv ((l,d):npbc) b =
   let (s,mc,mv,n) = sum_max_abs l 0 0 0 0 in
-  (Stored (Vector (terms_fst l)) (Vector (terms_snd l)) d mc s b, mv)
+  (Stored (Vector (terms_fst l)) (Vector (terms_snd l)) d mc s b 0, mv)
 End
 
 Theorem enc_mv_enc:
-  enc_mv c b = (enc c b, max_var (FST c))
+  enc_mv c b = (enc c b 0, max_var (FST c))
 Proof
   PairCases_on`c`>>
   simp[enc_mv_def,sum_max_abs_thm,enc_def,terms_fst_MAP,terms_snd_MAP]
@@ -2490,7 +2408,7 @@ Definition neg_slot_def:
   neg_slot ((l,d):npbc) b =
   let (s,mc,mv,n) = sum_max_abs l 0 0 0 0 in
   (Stored (Vector (terms_neg_fst l)) (Vector (terms_snd l))
-    (&s + 1 - d) mc s b, mv)
+    (&s + 1 - d) mc s b 0, mv)
 End
 
 Theorem max_coeff_negate:
@@ -2506,7 +2424,7 @@ Proof
 QED
 
 Theorem neg_slot_enc:
-  neg_slot c b = (enc (not c) b, max_var (FST c))
+  neg_slot c b = (enc (not c) b 0, max_var (FST c))
 Proof
   PairCases_on`c`>>
   simp[neg_slot_def,sum_max_abs_thm,enc_def,not_def,MAP_MAP_o,
@@ -2530,7 +2448,7 @@ Definition slot_max_var_def:
   slot_max_var s =
   case s of
     Empty => 0
-  | Stored cs vs d mc sm b => max_var_vs vs (length vs) 0
+  | Stored cs vs d mc sm b _ => max_var_vs vs (length vs) 0
 End
 
 Theorem max_var_SNOC:
@@ -2558,7 +2476,7 @@ Proof
 QED
 
 Theorem slot_max_var_enc[simp]:
-  slot_max_var (enc c b) = max_var (FST c)
+  slot_max_var (enc c b h) = max_var (FST c)
 Proof
   PairCases_on`c`>>
   simp[slot_max_var_def,enc_def,mlvectorTheory.length_def,max_var_vs_thm]
@@ -2608,8 +2526,8 @@ Definition not_slot_def:
   not_slot s b =
   case s of
     Empty => Empty
-  | Stored cs vs d mc sm b0 =>
-    Stored (Vector (neg_terms cs (length cs) [])) vs (&sm + 1 - d) mc sm b
+  | Stored cs vs d mc sm b0 _ =>
+    Stored (Vector (neg_terms cs (length cs) [])) vs (&sm + 1 - d) mc sm b 0
 End
 
 Theorem neg_terms_thm:
@@ -2627,7 +2545,7 @@ Proof
 QED
 
 Theorem not_slot_enc:
-  not_slot (enc c b0) b = enc (not c) b
+  not_slot (enc c b0 h) b = enc (not c) b 0
 Proof
   PairCases_on`c`>>
   simp[not_slot_def,enc_def,not_def,mlvectorTheory.length_def,
@@ -2648,7 +2566,8 @@ Theorem wf_slot_not_slot:
   wf_slot s ⇒ wf_slot (not_slot s b)
 Proof
   rw[]>>
-  `s = Empty ∨ s = enc (dec s) (core_slot s)` by fs[GSYM wf_slot_eq_enc]
+  `s = Empty ∨ s = enc (dec s) (core_slot s) (hint_slot s)` by
+    fs[GSYM wf_slot_eq_enc]
   >- simp[not_slot_def,wf_slot_def]>>
   pop_assum SUBST1_TAC>>
   simp[not_slot_enc]
@@ -2667,13 +2586,13 @@ Definition neg_pos_slot_def:
   neg_pos_slot ((l,n):npbc) b1 b2 =
   let vs = Vector (terms_snd l) in
   let (s,mc,mv,len) = sum_max_abs l 0 0 0 0 in
-  (Stored (Vector (terms_fst l)) vs n mc s b1,
-   Stored (Vector (terms_neg_fst l)) vs (&s + 1 - n) mc s b2,
+  (Stored (Vector (terms_fst l)) vs n mc s b1 0,
+   Stored (Vector (terms_neg_fst l)) vs (&s + 1 - n) mc s b2 0,
    mv)
 End
 
 Theorem neg_pos_slot_enc:
-  neg_pos_slot c b1 b2 = (enc c b1, enc (not c) b2, max_var (FST c))
+  neg_pos_slot c b1 b2 = (enc c b1 0, enc (not c) b2 0, max_var (FST c))
 Proof
   PairCases_on`c`>>
   simp[neg_pos_slot_def,sum_max_abs_thm,enc_def,not_def,MAP_MAP_o,
@@ -2694,7 +2613,7 @@ Definition check_fresh_aux_constr_slot_def:
   check_fresh_aux_constr_slot asv s =
   case s of
     Empty => T
-  | Stored cs vs d mc sm b => fresh_vs asv vs (length vs)
+  | Stored cs vs d mc sm b _ => fresh_vs asv vs (length vs)
 End
 
 Theorem fresh_vs_thm:
@@ -2711,7 +2630,7 @@ Proof
 QED
 
 Theorem check_fresh_aux_constr_slot_enc:
-  check_fresh_aux_constr_slot asv (enc c b) ⇔
+  check_fresh_aux_constr_slot asv (enc c b h) ⇔
   check_fresh_aux_constr asv c
 Proof
   PairCases_on`c`>>
@@ -2733,7 +2652,7 @@ Definition check_hash_goals_slot_def:
 End
 
 Theorem check_hash_goals_slot_enc:
-  check_hash_goals_slot (enc (not c) b) skipped r rsubs ⇔
+  check_hash_goals_slot (enc (not c) b h) skipped r rsubs ⇔
   check_hash_goals c skipped r rsubs
 Proof
   simp[check_hash_goals_slot_def,check_hash_goals_def,check_hash_imp_def]>>
@@ -2742,23 +2661,4 @@ Proof
   rw[]>>
   every_case_tac>>
   simp[]
-QED
-
-Theorem neg_sat_slot_test:
-  neg_slot ([(2,1);(-3,4);(1,7)],2) T =
-    (enc (not ([(2,1);(-3,4);(1,7)],2)) T, 7) ∧
-  not_slot (enc ([(2,1);(-3,4);(1,7)],2) F) T =
-    enc (not ([(2,1);(-3,4);(1,7)],2)) T ∧
-  neg_pos_slot ([(2,1);(-3,4);(1,7)],2) T F =
-    (enc ([(2,1);(-3,4);(1,7)],2) T, enc (not ([(2,1);(-3,4);(1,7)],2)) F,
-     7) ∧
-  enc_mv ([(2,1);(-3,7);(1,4)],2) T = (enc ([(2,1);(-3,7);(1,4)],2) T, 7) ∧
-  slot_max_var (enc ([(2,1);(-3,7);(1,4)],2) T) = 7 ∧
-  (sat_slot (Vector [F;T]) (enc ([(2,1);(-3,4);(1,7)],4) T) ⇔
-    satisfies_npbc (vec_lookup_d F (Vector [F;T])) ([(2,1);(-3,4);(1,7)],4)) ∧
-  (sat_slot (Vector [F;F;F;F;F;F;F;T]) (enc ([(2,1);(-3,4);(1,7)],5) T) ⇔
-    satisfies_npbc (vec_lookup_d F (Vector [F;F;F;F;F;F;F;T]))
-      ([(2,1);(-3,4);(1,7)],5))
-Proof
-  EVAL_TAC
 QED

@@ -102,6 +102,10 @@ Part of the correctness proof for data_to_word: assign for BlockOp
 Part of the correctness proof for data_to_word: lemmas shared by
 the assign proofs
 
+[data_to_word_assign_eqProofScript.sml](data_to_word_assign_eqProofScript.sml):
+Part of the correctness proof for data_to_word: assign for the equality
+tests that are specific to one type, i.e. strings, integers and 64-bit words
+
 [data_to_word_assign_globProofScript.sml](data_to_word_assign_globProofScript.sml):
 Part of the correctness proof for data_to_word: assign for GlobOp
 
@@ -127,6 +131,10 @@ Part of the correctness proof for data_to_word
 [data_to_word_gcProofScript.sml](data_to_word_gcProofScript.sml):
 Part of the correctness proof for data_to_word
 
+[data_to_word_heap_growProofScript.sml](data_to_word_heap_growProofScript.sml):
+Part of the correctness proof for data_to_word: heap growth in malloc
+mode (grow_heap) preserves the memory relation.
+
 [data_to_word_memoryProofScript.sml](data_to_word_memoryProofScript.sml):
 Part of the correctness proof for data_to_word
 
@@ -148,18 +156,50 @@ which needs more clock to perform its ticks.
 [flat_to_closProofScript.sml](flat_to_closProofScript.sml):
 Correctness proof for flat_to_clos
 
-[lab_filterProofScript.sml](lab_filterProofScript.sml):
-Correctness proof for lab_filter
-
 [lab_to_targetProofScript.sml](lab_to_targetProofScript.sml):
-Correctness proof for lab_to_target
+Correctness proof for lab_to_target: the initial state and the
+observable semantics
+
+[lab_to_target_layoutProofScript.sml](lab_to_target_layoutProofScript.sml):
+Layout facts about the assembler (lab_to_target): the bytes of every
+item of the annotated program encode its code, padded with nops, and
+the final check fixes the code of every item at its position and the
+positions of all labels.
+
+[mlstring_namespacePropsScript.sml](mlstring_namespacePropsScript.sml):
+Proofs about mlstring_namespace.
+
+[source_adjust_decsProofScript.sml](source_adjust_decsProofScript.sml):
+In evalSem's EvalDecs mode, the declarations given to Eval are decoded
+by the EvalDecs state and checked against its compiler. This theory
+shows that a source-to-source compiler can be moved from the compiler
+of the EvalDecs state into its decoding of declarations: the program
+behaves the same if the decoded declarations are compiled before they
+are evaluated, as long as the compiler checks the same thing. The
+compiled declarations may need extra clock to run. This does not
+apply in the EvalOracle, EvalRun and EvalPending modes.
 
 [source_dceProofScript.sml](source_dceProofScript.sml):
 Correctness for the source_dce pass.
 
-[source_evalProofScript.sml](source_evalProofScript.sml):
-Proofs that the eval mode of the source semantics can
-be switched to one that includes an oracle.
+[source_eval_initProofScript.sml](source_eval_initProofScript.sml):
+Correctness for the source_eval_init pass, which runs within evalSem
+before source_to_source. The input program runs in the EvalPending
+mode, and the compiled program runs in the EvalDecs mode.
+
+[source_eval_oracleProofScript.sml](source_eval_oracleProofScript.sml):
+Proofs that, in evalSem, the eval mode of the semantics can be
+switched to one that includes an oracle.
+
+[source_eval_semProofScript.sml](source_eval_semProofScript.sml):
+Moves programs from the source semantics to evalSem. A source eval
+state corresponds to an evalSem state in EvalPending mode: a
+one-argument call to Eval initialises Eval in both semantics, and a
+two-argument call, which the source semantics resolves with its eval
+oracle, is resolved in evalSem by running the compiler (or fails when
+Eval has not been initialised). Choosing the eval oracle that answers
+as the compiler makes the two semantics agree. Without an eval state,
+a program means the same in both semantics.
 
 [source_letProofScript.sml](source_letProofScript.sml):
 Correctness for the source_let pass.
@@ -171,7 +211,8 @@ Correctness for the source_lift_consts pass.
 Correctness proof for source_to_flat
 
 [source_to_sourceProofScript.sml](source_to_sourceProofScript.sml):
-Proof of correctness for source_to_source.
+Proof of correctness for source_to_source. The proofs are about
+evalSem in EvalDecs mode.
 
 [stack_allocProofScript.sml](stack_allocProofScript.sml):
 Correctness proof for stack_alloc

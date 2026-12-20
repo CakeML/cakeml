@@ -6,7 +6,7 @@ Ancestors
   ml_translator (* for MEMBER_INTRO *)
   xaig_cert xaig_cert_encode aig_parseProg
 Libs
-  preamble ml_translatorLib
+  preamble ml_translatorLib ml_sptreeLib
 
 val _ = translation_extends "aig_parseProg";
 
@@ -62,16 +62,9 @@ val r = translate xaig_cert_encodeTheory.latch_deps_def;
 val r = translate xaig_cert_encodeTheory.reset_edges_def;
 val r = translate xaig_cert_encodeTheory.reset_graph_def;
 
-val r = translate sptreeTheory.mk_BN_def;
-val r = translate sptreeTheory.mk_BS_def;
-val r = translate sptreeTheory.inter_def;
-val r = translate sptreeTheory.union_def;
-val r = translate sptreeTheory.map_def;
-val r = translate sptreeTheory.spt_fold_def;
-val r = translate sptreeTheory.spt_left_def;
-val r = translate sptreeTheory.spt_center_def;
-val r = translate sptreeTheory.spt_right_def;
-val r = translate sptreeTheory.subspt_eq;
+val _ = ml_sptreeLib.translate_sptree_funs
+  ["inter","union","map","spt_fold","spt_left","spt_center","spt_right",
+   "subspt"];
 
 val r = translate spt_closureTheory.closure_spt_def;
 

@@ -21,7 +21,7 @@ val ERR = mk_HOL_ERR "ml_translatorLib";
 val RW = REWRITE_RULE;
 val RW1 = ONCE_REWRITE_RULE;
 
-fun allowing_rebind f = Feedback.trace ("Theory.allow_rebinds", 1) f
+fun allowing_rebind f = HOLFlags.trace ("Theory.allow_rebinds", 1) f
 
 local
 
@@ -116,6 +116,7 @@ in
      if b then print "Translator now uses checked subtraction on num.\n"
      else print "Translator now generates side conditions for subtraction on num.\n");
   fun sub_check () = !use_sub_check_ref
+  fun sub_generates_precondition () = not (sub_check ())
   fun add_finalise_function f = let
     val old_f = !finalise_function
     in (finalise_function := (fn () => (old_f (); f ()))) end
@@ -782,13 +783,13 @@ fun dest_args tm =
   let val (x,y) = dest_comb tm in dest_args x @ [y] end
   handle HOL_ERR _ => []
 
-fun allowing_rebind f = Feedback.trace ("Theory.allow_rebinds", 1) f
+fun allowing_rebind f = HOLFlags.trace ("Theory.allow_rebinds", 1) f
 
 val quietDefine = (* quiet version of Define -- by Anthony Fox *)
   Lib.with_flag (Feedback.emit_WARNING, false) $
   Lib.with_flag (Feedback.emit_ERR, false) $
   Lib.with_flag (Feedback.emit_MESG, false) $
-  Feedback.trace ("Definition.auto Defn.tgoal", 0) $
+  HOLFlags.trace ("Definition.auto_tgoal", 0) $
   allowing_rebind $
     TotalDefn.Define
 
@@ -1972,6 +1973,8 @@ val (n,f,fxs,pxs,tm,exp,xs) = el 1 ts
       \\ first_x_assum match_mp_tac \\ fs [])
     val case_lemma = case_lemma |> PURE_REWRITE_RULE [TAG_def,Mat_cases_def,MAP]
                        |> CONV_RULE (DEPTH_CONV (PairRules.PBETA_CONV))
+                       (* Pair beta-reduction exposes MAP Pvar on concrete lists. *)
+                       |> PURE_REWRITE_RULE [MAP]
     val _ = end_timing start
     in (case_lemma,ts) end
     handle (e as HOL_ERR _) => raise (wrap_exn "ml_translatorLib" "prove_case_of_lemma" e);
@@ -2942,9 +2945,11 @@ fun mutual_to_single_line_def ctxt def = let
 val smallnum_operations = ["add", "sub", "mul", "div", "mod", "lt", "le", "gt", "ge", "eq"];
 
 fun smallnum_evals suffix =
-  List.concat (map (fn prefix =>
+  List.concat (map (fn (prefix, operations) =>
     map (fn name => DB.fetch "ml_translator" ("Eval_" ^ prefix ^ "_" ^ name ^ suffix))
-      smallnum_operations) ["smallnum", "smallint"]);
+      operations)
+    [("smallnum", smallnum_operations @ ["shift_left", "shift_right"]),
+     ("smallint", smallnum_operations)]);
 
 val builtin_quadops =
   [Eval_scan_eq, Eval_scan_neq]
@@ -3375,13 +3380,14 @@ fun check_inv name tm result = let
   val tm2 = result |> concl |> rand |> rand
   in if aconv tm2 tm then result else let
     val _ = (check_inv_fail := tm)
-    val _ = (show_types_verbosely := true)
+    val old = HOLFlags.get_bflag Parse.show_types
+    val _ = (HOLFlags.set_bflag (Parse.show_types, true))
     val _ = print ("\n\nhol2deep failed at '" ^ name ^ "'\n\ntarget:\n\n")
     val _ = print_term tm
     val _ = print "\n\nbut derived:\n\n"
     val _ = print_term tm2
     val _ = print "\n\n\n"
-    val _ = (show_types_verbosely := false)
+    val _ = (HOLFlags.set_bflag (Parse.show_types, old))
     in failwith("checkinv") end end
 
 fun MY_MATCH_MP th1 th2 = let
@@ -3424,7 +3430,22 @@ fun is_word_literal tm =
   else false
 
 val Num_ABS_pat = Eval_Num_ABS |> concl |> rand |> rand |> rand
-val PtrEq_if_pat = Eval_PtrEq |> concl |> rand |> rand |> rand |> rand
+val PtrEq_pat = Eval_PtrEq |> concl |> rand |> rand |> rand |> rand
+                         |> dest_cond |> #1
+
+fun starts_with_ptr_eq tm =
+  if is_conj tm then starts_with_ptr_eq (fst (dest_conj tm))
+  else can (match_term PtrEq_pat) tm
+
+fun discharge_ptr_eq_side th = let
+  val th = CONV_RULE ((RATOR_CONV o RAND_CONV) (REWRITE_CONV [ptr_eq_def])) th
+  val side = th |> concl |> dest_imp |> fst
+  in MP th (EQT_ELIM (QCONV (SIMP_CONV (srw_ss()) []) side))
+     handle HOL_ERR _ =>
+       th |> CONV_RULE ((RATOR_CONV o RAND_CONV)
+               (REWR_CONV (GSYM (SPEC_ALL PRECONDITION_def))))
+          |> UNDISCH
+  end
 
 val int_of_num_o_pat = Eval_int_of_num_o |> concl |> rand |> rand |> rand
 val o_int_of_num_pat = Eval_o_int_of_num |> concl |> rand |> rand |> rand
@@ -3521,6 +3542,81 @@ fun is_float_literal tm =
       List.all (wordsSyntax.is_word_literal o #2) alist
     end handle HOL_ERR _ => false
 
+(* Runtime shape assertions: assert_shape sa x is translated to Assert exp sa.
+   The side condition, that the refinement invariant of x guarantees the shape,
+   is proved by recursion on the shape for AnyA, PrimA, TupleA (pairs) and
+   ListA over the basic refinement invariants. *)
+val assert_shape_tm = prim_mk_const {Thy = "ml_translator", Name = "assert_shape"}
+
+fun is_assert_shape tm = let
+  val (f, args) = strip_comb tm
+  in same_const f assert_shape_tm andalso length args = 2 end
+  handle HOL_ERR _ => false
+
+val check_shape_base_lemmas =
+  [check_shape_AnyA, INT_check_shape, NUM_check_shape, BOOL_check_shape,
+   CHAR_check_shape, STRING_TYPE_check_shape]
+
+fun id_name tm =
+  if is_comb tm andalso is_comb (rator tm) then id_name (rand tm) (* Long *)
+  else rand tm (* Short *)
+
+(* returns a theorem !x v. inv x v ==> check_shape c dsa v, where dsa is sa
+   with constructor names replaced by the translator's constructor names; the
+   theorem may have lookup_cons hypotheses, like translated constructors *)
+fun prove_check_shape c inv sa = let
+  val (f, args) = strip_comb sa
+  val name = fst (dest_const f) handle HOL_ERR _ => ""
+  in
+    if name = "ListA" then let
+      val (th, dsa) = prove_check_shape c (rand inv) (hd args)
+      in (MATCH_MP LIST_TYPE_check_shape th, mk_comb (f, dsa)) end
+    else if name = "TupleA" then let
+      val (sas, sa_ty) = listSyntax.dest_list (hd args)
+      val (_, invs) = strip_comb inv
+      val _ = (length sas = 2 andalso length invs = 2) orelse failwith "TupleA"
+      val (th1, dsa1) = prove_check_shape c (el 1 invs) (el 1 sas)
+      val (th2, dsa2) = prove_check_shape c (el 2 invs) (el 2 sas)
+      in (MATCH_MP (MATCH_MP PAIR_TYPE_check_shape th1) th2,
+          mk_comb (f, listSyntax.mk_list ([dsa1, dsa2], sa_ty))) end
+    else if name = "ConsA" then let
+      val cn = el 1 args
+      val cname = id_name cn
+      val ty = fst (dom_rng (type_of inv))
+      val (_, inv_def, conses, _) = lookup_type_thms ty
+      val assums = conses
+        |> map (fn (_, th) => list_dest dest_conj (fst (dest_imp (concl th))))
+        |> List.concat |> filter is_eq
+      (* the CakeML name may differ from the HOL constructor's name, which
+         the translator records in the name of the constructor variable *)
+      val hol_suffix = "%%" ^ mlstringSyntax.dest_mlstring cname ^ "%%"
+      fun matches tm = let
+        val (_, stamp) = pairSyntax.dest_pair (rand (rhs tm))
+        val (sname, _, _) = dest_TypeStamp stamp
+        val vname = fst (dest_var (tm |> lhs |> rator |> rand))
+                    handle HOL_ERR _ => ""
+        in aconv sname cname orelse String.isSuffix hol_suffix vname end
+        handle HOL_ERR _ => false
+      val assum = first matches assums
+      val cv = assum |> lhs |> rator |> rand
+      val dsa = mk_comb (f, cv)
+      val goal = ``!x v. ^inv x v ==> check_shape ^c ^dsa v``
+      val th = TAC_PROOF (([assum], goal),
+        rpt strip_tac
+        \\ fs [lookup_cons_def]
+        \\ irule check_shape_ConsA
+        \\ first_assum (irule_at Any)
+        \\ Cases_on `x` \\ fs [inv_def]
+        \\ simp [semanticPrimitivesTheory.same_type_def,
+                 semanticPrimitivesTheory.same_ctor_def])
+      in (th, dsa) end
+    else let
+      val goal = ``!x v. ^inv x v ==> check_shape ^c ^sa v``
+      in (TAC_PROOF (([], goal), METIS_TAC check_shape_base_lemmas), sa) end
+  end handle HOL_ERR _ =>
+    failwith ("assert_shape: unable to prove that the refinement invariant " ^
+              term_to_string inv ^ " guarantees the shape " ^ term_to_string sa)
+
 fun hol2deep ctxt tm =
   (* variables *)
   if is_var tm then let
@@ -3562,6 +3658,16 @@ fun hol2deep ctxt tm =
   if (Feq tm) then Eval_Val_BOOL_F else
   if (tm ~~ TRUE) then Eval_Val_BOOL_TRUE else
   if (tm ~~ FALSE) then Eval_Val_BOOL_FALSE else
+  (* runtime shape assertion *)
+  if is_assert_shape tm then let
+    val (_, args) = strip_comb tm
+    val sa = el 1 args
+    val x = el 2 args
+    val th = hol2deep ctxt x
+    val inv = concl th |> rand |> rator
+    val (side, _) = prove_check_shape ``(^env_tm).c`` inv sa
+    val result = MATCH_MP (SPEC sa Eval_Assert) (CONJ th (SPEC x side))
+    in check_inv "assert_shape" tm result end else
   (* data-type constructor *)
   inst_cons_thm tm (hol2deep ctxt) handle HOL_ERR _ =>
   (* data-type pattern-matching *)
@@ -3698,22 +3804,16 @@ fun hol2deep ctxt tm =
     val th = MATCH_MP Eval_Or (LIST_CONJ [D th1, D th2])
     val result = UNDISCH th
     in check_inv "or" tm result end else
-  (* if ptr_eq x y then t1 else t2: the side condition x = y ⇒ t1 = t2 is
-     proved by simp if possible, otherwise it becomes a precondition *)
-  if can (match_term PtrEq_if_pat) tm then let
+  (* if ptr_eq x y /\ ... then t1 else t2: the side condition
+     guard ==> t1 = t2 is proved by simp if possible, otherwise it becomes
+     a precondition *)
+  if is_cond tm andalso starts_with_ptr_eq (#1 (dest_cond tm)) then let
     val (c,t1,t2) = dest_cond tm
-    val th1 = hol2deep ctxt (rand (rator c))
-    val th2 = hol2deep ctxt (rand c)
+    val th1 = ptr_eq_guard ctxt c
     val th3 = hol2deep ctxt t1
     val th4 = hol2deep ctxt t2
-    val th = MATCH_MP Eval_PtrEq (LIST_CONJ [th1,th2,th3,th4])
-             |> PURE_REWRITE_RULE [GSYM AND_IMP_INTRO] |> UNDISCH
-    val side = th |> concl |> dest_imp |> fst
-    val result = MP th (EQT_ELIM (SIMP_CONV (srw_ss()) [] side))
-      handle HOL_ERR _ =>
-        th |> CONV_RULE ((RATOR_CONV o RAND_CONV)
-                (REWR_CONV (GSYM (SPEC_ALL PRECONDITION_def))))
-           |> UNDISCH
+    val result = MATCH_MP Eval_PtrEq_If (LIST_CONJ [D th1, D th3, D th4])
+                 |> discharge_ptr_eq_side |> UNDISCH
     in check_inv "ptr_eq" tm result end else
   (* if statements *)
   if is_cond tm then
@@ -3948,6 +4048,17 @@ fun hol2deep ctxt tm =
     val result = auto_prove ctxt "hol2deep" (goal,SIMP_TAC std_ss [PRECONDITION_def]) |> UNDISCH
     in check_inv "arb" tm result end
   else raise (UnableToTranslate tm)
+
+and ptr_eq_guard ctxt tm =
+  if can (match_term PtrEq_pat) tm then let
+    val th1 = hol2deep ctxt (rand (rator tm))
+    val th2 = hol2deep ctxt (rand tm)
+  in MATCH_MP Eval_PtrEq_test (CONJ th1 th2) |> UNDISCH end
+  else if is_conj tm then let
+    val (left,right) = dest_conj tm
+  in MATCH_MP Eval_And_guard
+       (CONJ (ptr_eq_guard ctxt left) (ptr_eq_guard ctxt right)) end
+  else MATCH_MP Eval_Bool_guard (hol2deep ctxt tm)
 
 fun translate_tm tm = hol2deep (Context.snapshot()) tm
 
@@ -4533,9 +4644,8 @@ val (fname,ml_fname,th,def) = hd thms
     (* replace rhs with lhs *)
     val th = th |> CONV_RULE ((RAND_CONV o RAND_CONV)
              (REWRITE_CONV [CONTAINER_def] THENC ONCE_REWRITE_CONV [GSYM def]))
-    (* optimise generated code *)
-    val th = MATCH_MP Eval_OPTIMISE (UNDISCH_ALL th)
-    val th = CONV_RULE ((RATOR_CONV o RAND_CONV) EVAL) th |> D
+    (* normalise certificate *)
+    val th = th |> D
     (* abstract parameters *)
     val rev_params = def |> concl |> dest_eq |> fst |> rev_param_list
     val (th,v) = if (length rev_params = 0) then (th,T) else

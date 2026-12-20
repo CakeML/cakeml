@@ -16,8 +16,10 @@ Theorem lpr_array_compiled =
   eval_cake_compile_x64 "" check_unsat_prog_def "cake_lpr.S";
 
 (*
-val _ =
-  eval_cake_compile_explore_x64 "explore_"
-    check_unsat_prog_def "cake_lpr_explore.txt";
+val _ = eval_cake_explore_x64
+  { conf_def = x64_configTheory.x64_backend_config_def,
+    prog_def = check_unsat_prog_def,
+    langs = [], passes = [], funs = [],
+    output_filename = "cake_lpr_explore.txt" };
 *)
 

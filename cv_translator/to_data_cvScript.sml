@@ -3,7 +3,7 @@
 *)
 Theory to_data_cv[no_sig_docs]
 Ancestors
-  cv_std basis_cv source_cv backend backend_asm
+  cv_std basis_cv source_cv backend backend_asm namespace_cv
 Libs
   preamble cv_transLib
 
@@ -49,6 +49,7 @@ Definition no_Open_alt_def:
   no_Open_alt (Tannot e t) = no_Open_alt e ∧
   no_Open_alt (Lannot e l) = no_Open_alt e ∧
   no_Open_alt (Open path e) = F ∧
+  no_Open_alt (Assert e sa) = no_Open_alt e ∧
   no_Open_list [] = T ∧
   no_Open_list (e::es) = (no_Open_alt e ∧ no_Open_list es) ∧
   no_Open_pes [] = T ∧
@@ -146,6 +147,7 @@ Definition free_vars_alt_def:
   free_vars_alt locals acc (Tannot e t) = free_vars_alt locals acc e ∧
   free_vars_alt locals acc (Lannot e l) = free_vars_alt locals acc e ∧
   free_vars_alt locals acc (Open path e) = free_vars_alt locals acc e ∧
+  free_vars_alt locals acc (Assert e sa) = free_vars_alt locals acc e ∧
   free_vars_alt_list locals acc [] = acc ∧
   free_vars_alt_list locals acc (e::es) =
     free_vars_alt_list locals (free_vars_alt locals acc e) es ∧
@@ -383,6 +385,9 @@ Definition lower_alt_def:
      let (e,st) = lift_finish (lift_now mode bound a)
                     (lower_alt (pick_mode mode bound a) bound ren st a) in
        (Raise e,st)) ∧
+  (lower_alt mode bound ren st (Lift (Assert e sa) fvs value [a]) =
+     lift_finish (lift_now mode bound a)
+       (lower_alt (pick_mode mode bound a) bound ren st a)) ∧
   (lower_alt mode bound ren st (Lift (Mat e pes) fvs value (a::bs)) =
      let (e,st) = lift_finish (lift_now mode bound a)
                     (lower_alt (pick_mode mode bound a) bound ren st a) in
@@ -493,6 +498,10 @@ val _ = cv_trans source_lift_constsTheory.is_shift_name_def;
 val _ = cv_trans source_lift_constsTheory.is_word64_lit_def;
 val _ = cv_trans source_lift_constsTheory.is_shift_call_def;
 val _ = cv_trans source_lift_constsTheory.is_lit_shift_def;
+val _ = cv_trans source_lift_constsTheory.is_eq_name_def;
+val _ = cv_trans source_lift_constsTheory.is_const_exp_def;
+val _ = cv_trans source_lift_constsTheory.is_eq_call_def;
+val _ = cv_trans source_lift_constsTheory.is_const_eq_def;
 val _ = cv_trans source_lift_constsTheory.allow_lift_def;
 val _ = cv_trans source_lift_constsTheory.choose_name_def;
 val _ = cv_trans source_lift_constsTheory.choose_names_def;
@@ -535,13 +544,187 @@ Proof
   \\ rw [] \\ rw [Once pre]
 QED
 
+(* source_eval_init *)
+
+(* cv_trans cannot translate character patterns *)
+Theorem sei_rename_alt[local]:
+  source_eval_init$rename n =
+    if (case explode n of [] => F | c::_ => c = #"$")
+    then implode (#"$" :: explode n) else n
+Proof
+  rw [source_eval_initTheory.rename_def] \\ every_case_tac \\ gvs []
+QED
+
+val _ = cv_trans sei_rename_alt;
+val _ = cv_trans source_eval_initTheory.rename_id_def;
+
+Definition sei_compile_pat_alt_def:
+  sei_compile_pat_alt Pany = Pany ∧
+  sei_compile_pat_alt (Pvar n) = Pvar (source_eval_init$rename n) ∧
+  sei_compile_pat_alt (Plit l) = Plit l ∧
+  sei_compile_pat_alt (Pcon cn ps) = Pcon cn (sei_compile_pats_alt ps) ∧
+  sei_compile_pat_alt (Pref p) = Pref (sei_compile_pat_alt p) ∧
+  sei_compile_pat_alt (Pas p n) =
+    Pas (sei_compile_pat_alt p) (source_eval_init$rename n) ∧
+  sei_compile_pat_alt (Ptannot p t) = Ptannot (sei_compile_pat_alt p) t ∧
+  sei_compile_pats_alt [] = [] ∧
+  sei_compile_pats_alt (p::ps) =
+    sei_compile_pat_alt p :: sei_compile_pats_alt ps
+End
+
+Theorem sei_compile_pat_alt_thm:
+  (∀p. sei_compile_pat_alt p = source_eval_init$compile_pat p) ∧
+  (∀ps. sei_compile_pats_alt ps = MAP source_eval_init$compile_pat ps)
+Proof
+  ho_match_mp_tac sei_compile_pat_alt_ind
+  \\ rw [sei_compile_pat_alt_def, source_eval_initTheory.compile_pat_def]
+QED
+
+val _ = cv_trans sei_compile_pat_alt_def;
+
+Definition sei_rename_opt_def:
+  sei_rename_opt NONE = NONE ∧
+  sei_rename_opt (SOME n) = SOME (source_eval_init$rename n)
+End
+
+Theorem sei_rename_opt_thm[local]:
+  sei_rename_opt xo = OPTION_MAP source_eval_init$rename xo
+Proof
+  Cases_on ‘xo’ \\ simp [sei_rename_opt_def]
+QED
+
+val _ = cv_trans sei_rename_opt_def;
+
+Definition sei_is_eval_def:
+  sei_is_eval op = (case op of Eval => T | _ => F)
+End
+
+Definition sei_app_def:
+  sei_app op ces =
+    if sei_is_eval op then
+      (case ces of
+       | [c] => App Opapp [Var (Short «$init»); c]
+       | [c1; c2] => App Opapp [Var (Short «$eval»); Con NONE [c1; c2]]
+       | _ => App op ces)
+    else App op ces
+End
+
+Theorem sei_is_eval_thm[local]:
+  sei_is_eval op ⇔ op = Eval
+Proof
+  Cases_on ‘op’ \\ simp [sei_is_eval_def]
+QED
+
+val _ = cv_trans sei_is_eval_def;
+val _ = cv_trans sei_app_def;
+
+Definition sei_compile_exp_alt_def:
+  sei_compile_exp_alt (Raise e) = Raise (sei_compile_exp_alt e) ∧
+  sei_compile_exp_alt (Handle e pes) =
+    Handle (sei_compile_exp_alt e) (sei_compile_pes_alt pes) ∧
+  sei_compile_exp_alt (ast$Lit l) = ast$Lit l ∧
+  sei_compile_exp_alt (Con cn es) = Con cn (sei_compile_exps_alt es) ∧
+  sei_compile_exp_alt (Var id) = Var (source_eval_init$rename_id id) ∧
+  sei_compile_exp_alt (Fun n e) =
+    Fun (source_eval_init$rename n) (sei_compile_exp_alt e) ∧
+  sei_compile_exp_alt (App op es) = sei_app op (sei_compile_exps_alt es) ∧
+  sei_compile_exp_alt (Log lop e1 e2) =
+    Log lop (sei_compile_exp_alt e1) (sei_compile_exp_alt e2) ∧
+  sei_compile_exp_alt (If e1 e2 e3) =
+    If (sei_compile_exp_alt e1) (sei_compile_exp_alt e2)
+       (sei_compile_exp_alt e3) ∧
+  sei_compile_exp_alt (Mat e pes) =
+    Mat (sei_compile_exp_alt e) (sei_compile_pes_alt pes) ∧
+  sei_compile_exp_alt (Let xo e1 e2) =
+    Let (sei_rename_opt xo) (sei_compile_exp_alt e1)
+        (sei_compile_exp_alt e2) ∧
+  sei_compile_exp_alt (Letrec funs e) =
+    Letrec (sei_compile_funs_alt funs) (sei_compile_exp_alt e) ∧
+  sei_compile_exp_alt (Tannot e t) = sei_compile_exp_alt e ∧
+  sei_compile_exp_alt (Lannot e l) = sei_compile_exp_alt e ∧
+  sei_compile_exp_alt (Open path e) = Open path (sei_compile_exp_alt e) ∧
+  sei_compile_exp_alt (Assert e sa) = Assert (sei_compile_exp_alt e) sa ∧
+  sei_compile_exps_alt [] = [] ∧
+  sei_compile_exps_alt (e::es) =
+    sei_compile_exp_alt e :: sei_compile_exps_alt es ∧
+  sei_compile_pes_alt [] = [] ∧
+  sei_compile_pes_alt ((p,e)::pes) =
+    (source_eval_init$compile_pat p, sei_compile_exp_alt e) ::
+    sei_compile_pes_alt pes ∧
+  sei_compile_funs_alt [] = [] ∧
+  sei_compile_funs_alt ((f,x,e)::funs) =
+    (source_eval_init$rename f, source_eval_init$rename x,
+     sei_compile_exp_alt e) :: sei_compile_funs_alt funs
+Termination
+  wf_rel_tac ‘measure (λx. case x of
+                           | INL e => exp_size e
+                           | INR (INL es) => list_size exp_size es
+                           | INR (INR (INL pes)) =>
+                               list_size (pair_size pat_size exp_size) pes
+                           | INR (INR (INR funs)) =>
+                               list_size (pair_size mlstring_size
+                                 (pair_size mlstring_size exp_size)) funs)’
+End
+
+Theorem sei_compile_exp_alt_thm:
+  (∀e. sei_compile_exp_alt e = source_eval_init$compile_exp e) ∧
+  (∀es. sei_compile_exps_alt es = MAP source_eval_init$compile_exp es) ∧
+  (∀pes. sei_compile_pes_alt pes =
+         MAP (λ(p,e). (source_eval_init$compile_pat p,
+                       source_eval_init$compile_exp e)) pes) ∧
+  (∀funs. sei_compile_funs_alt funs =
+          MAP (λ(f,x,e). (source_eval_init$rename f, source_eval_init$rename x,
+                          source_eval_init$compile_exp e)) funs)
+Proof
+  ho_match_mp_tac sei_compile_exp_alt_ind
+  \\ rw [sei_compile_exp_alt_def, source_eval_initTheory.compile_exp_def,
+         sei_rename_opt_thm, sei_app_def, sei_is_eval_thm]
+  \\ every_case_tac \\ gvs []
+QED
+
+val _ = cv_trans (sei_compile_exp_alt_def
+                  |> REWRITE_RULE [GSYM (cj 1 sei_compile_pat_alt_thm)]);
+
+Definition sei_compile_dec_alt_def:
+  sei_compile_dec_alt (Dlet locs p e) =
+    Dlet locs (sei_compile_pat_alt p) (sei_compile_exp_alt e) ∧
+  sei_compile_dec_alt (Dletrec locs funs) =
+    Dletrec locs (sei_compile_funs_alt funs) ∧
+  sei_compile_dec_alt (Dtype locs tds) = Dtype locs tds ∧
+  sei_compile_dec_alt (Dtabbrev locs tvs tn t) = Dtabbrev locs tvs tn t ∧
+  sei_compile_dec_alt (Dexn locs cn ts) = Dexn locs cn ts ∧
+  sei_compile_dec_alt (Dmod mn ds) = Dmod mn (sei_compile_decs_alt ds) ∧
+  sei_compile_dec_alt (Dlocal lds ds) =
+    Dlocal (sei_compile_decs_alt lds) (sei_compile_decs_alt ds) ∧
+  sei_compile_dec_alt (Denv n) = Denv (source_eval_init$rename n) ∧
+  sei_compile_dec_alt (Dopen locs path) = Dopen locs path ∧
+  sei_compile_decs_alt [] = [] ∧
+  sei_compile_decs_alt (d::ds) = sei_compile_dec_alt d :: sei_compile_decs_alt ds
+End
+
+Theorem sei_compile_dec_alt_thm:
+  (∀d. sei_compile_dec_alt d = source_eval_init$compile_dec d) ∧
+  (∀ds. sei_compile_decs_alt ds = MAP source_eval_init$compile_dec ds)
+Proof
+  ho_match_mp_tac sei_compile_dec_alt_ind
+  \\ rw [sei_compile_dec_alt_def, source_eval_initTheory.compile_dec_def,
+         sei_compile_pat_alt_thm, sei_compile_exp_alt_thm]
+QED
+
+val _ = cv_trans sei_compile_dec_alt_def;
+
+val _ = cv_trans source_eval_initTheory.init_body_def;
+val _ = cv_trans source_eval_initTheory.eval_fail_def;
+val _ = cv_trans source_eval_initTheory.eval_body_def;
+val _ = cv_trans source_eval_initTheory.prelude_def;
+val _ = cv_trans (source_eval_initTheory.compile_decs_def
+                  |> REWRITE_RULE [GSYM (cj 2 sei_compile_dec_alt_thm)]);
+
 (* source_to_source *)
 
 val _ = cv_trans source_to_sourceTheory.compile_def;
 
 (* source_to_flat *)
-val _ = cv_auto_trans namespaceTheory.nsEmpty_def;
-val _ = cv_auto_trans namespaceTheory.nsLookup_def;
 val _ = cv_auto_trans source_to_flatTheory.empty_env_def;
 val _ = cv_trans flatLangTheory.pat_bindings_def;
 val _ = cv_trans OPTION_JOIN_DEF;
@@ -553,7 +736,7 @@ Definition compile_pat_alt_def:
   (compile_pat_alt env (Plit l) = Plit l) ∧
   (compile_pat_alt env (ast$Pcon id ps) =
     flatLang$Pcon
-      (OPTION_JOIN (OPTION_MAP (nsLookup env.c) id))
+      (OPTION_JOIN (OPTION_MAP (msLookup env.c) id))
       (compile_pats_alt env ps)) ∧
   (compile_pat_alt env (Pref p) = Pref (compile_pat_alt env p)) ∧
   (compile_pat_alt env (Pas p i) = Pas (compile_pat_alt env p) i) ∧
@@ -575,21 +758,27 @@ QED
 val _ = cv_trans $ GSYM $ cj 1 compile_pat_alt_thm;
 
 val pre = cv_auto_trans_pre ""
-             (source_to_flatTheory.compile_exp_def
+             (source_to_flatTheory.compile_exp_acc_def
                 |> PURE_REWRITE_RULE [oneline OPTION_MAP_DEF,o_THM]
                 |> measure_args [2,2,2,2]);
 
-Theorem source_to_flat_compile_exp_pre[cv_pre,local]:
-  (∀t env v. source_to_flat_compile_exp_pre t env v) ∧
-  (∀t env v. source_to_flat_compile_exps_pre t env v) ∧
-  (∀t env v. source_to_flat_compile_pes_pre t env v) ∧
-  (∀t env v. source_to_flat_compile_funs_pre t env v)
+Theorem source_to_flat_compile_exp_acc_pre[cv_pre,local]:
+  (∀t env v cs. source_to_flat_compile_exp_acc_pre t env v cs) ∧
+  (∀t env v. source_to_flat_compile_exps_acc_pre t env v) ∧
+  (∀t env v. source_to_flat_compile_pes_acc_pre t env v) ∧
+  (∀t env v. source_to_flat_compile_funs_acc_pre t env v)
 Proof
-  ho_match_mp_tac source_to_flatTheory.compile_exp_ind >>
+  ho_match_mp_tac source_to_flatTheory.compile_exp_acc_ind >>
   rw[] >>
   rw[Once pre] >>
   PURE_TOP_CASE_TAC >> gvs[source_to_flatTheory.environment_fn_updates]
 QED
+
+(* compile_exp and friends run as compile_exp_acc (compile_exp_acc_thm) *)
+val _ = cv_trans $ GSYM source_to_flatTheory.compile_exp_acc_nil;
+val _ = cv_trans $ GSYM $ cj 2 source_to_flatTheory.compile_exp_acc_thm;
+val _ = cv_trans $ GSYM $ cj 3 source_to_flatTheory.compile_exp_acc_thm;
+val _ = cv_trans $ GSYM $ cj 4 source_to_flatTheory.compile_exp_acc_thm;
 
 Definition make_varls_alt_def:
   (make_varls_alt idx [] = Con None NONE []) ∧
@@ -610,33 +799,16 @@ QED
 
 val _ = cv_trans make_varls_alt_thm
 
-Definition nsMap_alt_def:
-  nsMap_alt data (Bind v m) = Bind (MAP (λ(n,x). (n,(x,data))) v) (nsMap_alts data m) ∧
-  nsMap_alts data [] = [] ∧
-  nsMap_alts data ((x,y)::xs) = (x,nsMap_alt data y)::nsMap_alts data xs
-End
-
-Theorem nsMap_alt_thm:
-  (∀data b. nsMap_alt (data:'d) (b:('a,'b,'c) namespace) = nsMap (λtag. (tag, data)) b) ∧
-  (∀data xs. nsMap_alts (data:'d) (xs:('a # ('a,'b,'c) namespace) list) = (MAP (λ(mn,e). (mn,nsMap (λtag. (tag, data)) e)) $ xs))
-Proof
-  ho_match_mp_tac nsMap_alt_ind >>
-  rw[nsMap_alt_def,namespaceTheory.nsMap_def]
-QED
-
-val _ = cv_auto_trans nsMap_alt_def;
-
-val _ = cv_auto_trans (source_to_flatTheory.alloc_tags_def
-                         |> PURE_ONCE_REWRITE_RULE[GSYM nsMap_alt_thm])
+val _ = cv_auto_trans source_to_flatTheory.alloc_tags_def;
 
 Definition compile_decs_alt_def:
   (compile_dec_alt (t:mlstring list) n next env envs (ast$Dlet locs p e) =
      case simple_dlet p e of
      | SOME (pv,v) =>
-         (case nsLookup env.v v of
+         (case msLookup env.v v of
           | SOME (Glob t i k) =>
-                 (n, next, <| v := alist_to_ns [(pv, Glob t i k)]; c := nsEmpty |>, envs, [])
-          | _ => (n, next, <| v := nsEmpty; c := nsEmpty |>, envs, []))
+                 (n, next, <| v := msSing pv (Glob t i k); c := msEmpty |>, envs, [])
+          | _ => (n, next, <| v := msEmpty; c := msEmpty |>, envs, []))
      | NONE =>
          let n' = n + 4 in
          let xs = REVERSE (pat_bindings p) in
@@ -644,21 +816,21 @@ Definition compile_decs_alt_def:
          let l = LENGTH xs in
          let n'' = n' + l in
            (n'', (next with vidx := next.vidx + l),
-            <| v := alist_to_ns (case (p, alloc_defs n' next.vidx xs) of
+            <| v := alist_to_ms (case (p, alloc_defs n' next.vidx xs) of
                                  | (Pvar _, [(x, Glob t i _)]) =>
                                      [(x, Glob t i (exp_info e))]
                                  | (_, defs) => defs);
-               c := nsEmpty |>,
+               c := msEmpty |>,
             envs,
             [(Mat None e'
               [(compile_pat env p, make_varls 0 None next.vidx xs)])])) ∧
   (compile_dec_alt t n next env envs (ast$Dletrec locs funs) =
      let fun_names = MAP FST funs in
-     let new_env = nsBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
+     let new_env = msBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
      let flat_funs = compile_funs t (env with v := new_env) funs in
      let n' = n + 1 in
-     let env' = <| v := alist_to_ns (alloc_defs n' next.vidx (REVERSE fun_names));
-                   c := nsEmpty |> in
+     let env' = <| v := alist_to_ms (alloc_defs n' next.vidx (REVERSE fun_names));
+                   c := msEmpty |> in
        (n' + LENGTH funs, (next with vidx := next.vidx + LENGTH funs),
         env', envs,
         [ (flatLang$Letrec (join_all_names t) flat_funs
@@ -666,14 +838,14 @@ Definition compile_decs_alt_def:
   (compile_dec_alt t n next env envs (Dtype locs type_def) =
     let new_env = MAPi (\tid (_,_,constrs). alloc_tags (next.tidx + tid) constrs) type_def in
      (n, (next with tidx := next.tidx + LENGTH type_def),
-      <| v := nsEmpty;
-         c := FOLDL (\ns (l,cids). nsAppend l ns) nsEmpty new_env |>,
+      <| v := msEmpty;
+         c := FOLDL (\ns (l,cids). msAppend l ns) msEmpty new_env |>,
       envs,[])) ∧
   (compile_dec_alt _ n next env envs (Dtabbrev locs tvs tn t) =
      (n, next, empty_env, envs, [])) ∧
   (compile_dec_alt t n next env envs (Dexn locs cn ts) =
      (n, (next with eidx := next.eidx + 1),
-      <| v := nsEmpty; c := nsSing cn (next.eidx, NONE) |>,
+      <| v := msEmpty; c := msSing cn (next.eidx, NONE) |>,
       envs,[])) ∧
   (compile_dec_alt t n next env envs (Dopen locs path) =
      case open_compile_env path env of
@@ -689,7 +861,7 @@ Definition compile_decs_alt_def:
      in (n'', next2, new_env2, envs'', lds'++ds')) ∧
   (compile_dec_alt t n next env envs (Denv nenv) =
      (n + 1, next with vidx := next.vidx + 1,
-        <| v := nsBind nenv (Glob None next.vidx NoInfo) nsEmpty; c := nsEmpty |>,
+        <| v := msSing nenv (Glob None next.vidx NoInfo); c := msEmpty |>,
         envs with <| next := envs.next + 1;
             envs := insert envs.next env envs.envs |>,
         [(App None (GlobalVarInit next.vidx)
@@ -1144,6 +1316,15 @@ val _ = cv_auto_trans backendTheory.to_flat_def;
 
 (* flat_to_clos *)
 
+val _ = cv_auto_trans_rec flat_to_closTheory.dest_pow2_def
+  (WF_REL_TAC ‘measure cv_size’
+   \\ rpt strip_tac
+   \\ Cases_on ‘cv_n = cv$Num 0’
+   \\ gvs [cvTheory.c2b_def]
+   \\ Cases_on ‘cv_n’
+   \\ gvs [cvTheory.cv_div_def]
+   \\ intLib.ARITH_TAC);
+
 val _ = cv_auto_trans flat_to_closTheory.compile_op_def
 
 Definition flat_to_clos_compile_alt_def:
@@ -1558,8 +1739,6 @@ QED
 
 val _ = cv_trans $ GSYM $ cj 2 get_size_aux_sc_alt_thm
 
-val _ = cv_trans $ GSYM $ cj 2 get_size_aux_sc_alt_thm
-
 val _ = cv_trans clos_knownTheory.get_size_sc_def
 
 Definition free_alt_def:
@@ -1772,6 +1951,7 @@ val _ = cv_trans clos_knownTheory.isGlobal_def
 
 val _ = cv_trans clos_knownTheory.gO_destApx_def
 
+val _ = cv_trans backend_commonTheory.mk_cons_def;
 val _ = cv_trans clos_knownTheory.mk_Ticks_def
 
 Definition pure_alt_def:
@@ -1962,6 +2142,8 @@ Termination
   \\ rw[clos_knownTheory.dec_inline_factor_def]
   \\ imp_res_tac decide_inline_alt_LetInline \\ fs []
 End
+
+val _ = cv_trans clos_opTheory.const_exp_def;
 
 val pre = cv_auto_trans_pre_rec "" clos_opTheory.lift_exps_def
   (fn x =>

@@ -4,7 +4,7 @@
 *)
 Theory num_list_enc_dec
 Ancestors
-  namespace mlstring
+  mlstring mlstring_namespace
 Libs
   preamble
 
@@ -596,45 +596,159 @@ Proof
   \\ rw [] \\ fs [fromAList_toAList]
 QED
 
-(* namespace -- instantiated to (mlstring, mlstring, 'a) *)
+(* balanced_map -- its depth bounds the decoder's recursion *)
 
-Definition namespace_enc'_def:
-  namespace_enc' e (Bind xs ys) =
-    (let ns1 = list_enc (prod_enc mlstring_enc e) xs in
-     let ns2 = namespace_enc'_list e ys in
-       Append ns1 ns2) ∧
-  namespace_enc'_list e [] = List [0] ∧
-  namespace_enc'_list e ((m,x)::xs) =
+Definition balanced_map_enc'_def:
+  balanced_map_enc' ke e balanced_map$Tip = List [0] ∧
+  balanced_map_enc' ke e (balanced_map$Bin s k x l r) =
+    Append (List [1; s])
+      (Append (ke k)
+         (Append (e x)
+            (Append (balanced_map_enc' ke e l) (balanced_map_enc' ke e r))))
+End
+
+Definition balanced_map_depth_def:
+  balanced_map_depth balanced_map$Tip = 0 ∧
+  balanced_map_depth (balanced_map$Bin s k x l r) =
+    1 + MAX (balanced_map_depth l) (balanced_map_depth r)
+End
+
+Definition balanced_map_enc_def:
+  balanced_map_enc ke e t =
+    prod_enc num_enc (balanced_map_enc' ke e) (balanced_map_depth t, t)
+End
+
+Definition balanced_map_dec'_def:
+  balanced_map_dec' n kd d ns =
+    case ns of
+    | [] => (balanced_map$Tip, ns)
+    | (m::rest) =>
+      if m = 0 then (balanced_map$Tip, rest) else
+      if n = 0:num then (balanced_map$Tip, ns) else
+        case rest of
+        | [] => (balanced_map$Tip, rest)
+        | (s::rest) =>
+          let (k, ns1) = kd rest in
+          let (x, ns2) = d ns1 in
+          let (l, ns3) = balanced_map_dec' (n-1) kd d ns2 in
+          let (r, ns4) = balanced_map_dec' (n-1) kd d ns3 in
+            (balanced_map$Bin s k x l r, ns4)
+End
+
+Definition balanced_map_dec_def:
+  balanced_map_dec kd d ns =
+    case ns of
+    | [] => (balanced_map$Tip, ns)
+    | (m::ms) => balanced_map_dec' m kd d ms
+End
+
+Theorem dec_ok_LENGTH[local]:
+  dec_ok d ∧ d i = (x,r) ⇒ LENGTH r ≤ LENGTH i
+Proof
+  rw [dec_ok_def] \\ first_x_assum (qspec_then ‘i’ mp_tac) \\ simp []
+QED
+
+Theorem dec_ok_balanced_map_dec':
+  ∀n. dec_ok kd ∧ dec_ok d ⇒ dec_ok (balanced_map_dec' n kd d)
+Proof
+  rw [] \\ simp [dec_ok_def]
+  \\ qsuff_tac ‘∀n (kd:num list -> α # num list) (d:num list -> β # num list) i.
+       dec_ok kd ∧ dec_ok d ⇒
+       LENGTH (SND (balanced_map_dec' n kd d i)) ≤ LENGTH i’
+  >- metis_tac []
+  \\ ho_match_mp_tac balanced_map_dec'_ind \\ rw []
+  \\ once_rewrite_tac [balanced_map_dec'_def]
+  \\ namedCases_on ‘i’ ["", "tag ns"] \\ simp []
+  \\ Cases_on ‘tag = 0’ \\ simp []
+  \\ Cases_on ‘n = 0’ \\ simp []
+  \\ namedCases_on ‘ns’ ["", "sz ns1"] \\ simp []
+  \\ rpt (pairarg_tac \\ gvs [])
+  \\ imp_res_tac dec_ok_LENGTH \\ gvs []
+QED
+
+Theorem balanced_map_dec_ok:
+  dec_ok kd ∧ dec_ok d ⇒ dec_ok (balanced_map_dec kd d)
+Proof
+  strip_tac \\ simp [dec_ok_def, balanced_map_dec_def] \\ Cases \\ simp []
+  \\ rename1 ‘balanced_map_dec' m kd d ms’
+  \\ ‘dec_ok (balanced_map_dec' m kd d)’ by simp [dec_ok_balanced_map_dec']
+  \\ fs [dec_ok_def] \\ first_x_assum (qspec_then ‘ms’ mp_tac) \\ simp []
+QED
+
+Theorem balanced_map_dec'_enc'[local]:
+  enc_dec_ok ke kd ∧ enc_dec_ok e d ⇒
+  ∀t n rest.
+    balanced_map_depth t ≤ n ⇒
+    balanced_map_dec' n kd d (append (balanced_map_enc' ke e t) ++ rest) =
+    (t,rest)
+Proof
+  strip_tac \\ Induct
+  >- simp [balanced_map_enc'_def, append_thm, Once balanced_map_dec'_def]
+  \\ rw [balanced_map_enc'_def, append_thm, balanced_map_depth_def]
+  \\ rename1 ‘balanced_map$Bin _ _ _ lt rt’
+  \\ rename1 ‘MAX _ _ + 1 ≤ fuel’
+  \\ ‘fuel ≠ 0 ∧ balanced_map_depth lt ≤ fuel - 1 ∧
+      balanced_map_depth rt ≤ fuel - 1’ by fs [MAX_DEF]
+  \\ fs [enc_dec_ok_def]
+  \\ simp [Once balanced_map_dec'_def]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ full_simp_tac std_ss [GSYM APPEND_ASSOC] \\ rfs []
+  \\ qpat_x_assum ‘_ = ns1’ (SUBST_ALL_TAC o SYM)
+  \\ full_simp_tac std_ss [GSYM APPEND_ASSOC] \\ rfs []
+  \\ qpat_x_assum ‘_ = ns2’ (SUBST_ALL_TAC o SYM)
+  \\ full_simp_tac std_ss [GSYM APPEND_ASSOC] \\ rfs []
+  \\ qpat_x_assum ‘_ = ns3’ (SUBST_ALL_TAC o SYM) \\ rfs []
+QED
+
+Theorem balanced_map_enc_dec_ok:
+  enc_dec_ok ke kd ∧ enc_dec_ok e d ⇒
+  enc_dec_ok (balanced_map_enc ke e) (balanced_map_dec kd d)
+Proof
+  strip_tac \\ simp [enc_dec_ok_def] \\ conj_tac
+  >- (irule balanced_map_dec_ok \\ fs [enc_dec_ok_def])
+  \\ simp [balanced_map_enc_def, prod_enc_def, append_thm, num_enc_def,
+           balanced_map_dec_def]
+  \\ rpt gen_tac \\ irule balanced_map_dec'_enc' \\ simp []
+QED
+
+(* mlstring_namespace -- as namespace, with each binding set a balanced_map *)
+
+Definition mlstring_namespace_enc'_def:
+  mlstring_namespace_enc' e (MsBind v ys) =
+    Append (balanced_map_enc mlstring_enc e v) (mlstring_namespace_enc'_list e ys) ∧
+  mlstring_namespace_enc'_list e [] = List [0] ∧
+  mlstring_namespace_enc'_list e ((m,x)::xs) =
     Append (Append (List [1]) (mlstring_enc m))
-      (Append (namespace_enc' e x) (namespace_enc'_list e xs))
+      (Append (mlstring_namespace_enc' e x) (mlstring_namespace_enc'_list e xs))
 End
 
-Definition namespace_depth_def:
-  namespace_depth (Bind xs ys) = 1 + namespace_depth_list ys ∧
-  namespace_depth_list [] = 0 ∧
-  namespace_depth_list ((m,x)::xs) =
-    1 + MAX (namespace_depth x) (namespace_depth_list xs)
+Definition mlstring_namespace_depth_def:
+  mlstring_namespace_depth (MsBind v ys) = 1 + mlstring_namespace_depth_list ys ∧
+  mlstring_namespace_depth_list [] = 0 ∧
+  mlstring_namespace_depth_list ((m,x)::xs) =
+    1 + MAX (mlstring_namespace_depth x) (mlstring_namespace_depth_list xs)
 End
 
-Definition namespace_enc_def:
-  namespace_enc e t = prod_enc num_enc (namespace_enc' e) (namespace_depth t, t)
+Definition mlstring_namespace_enc_def:
+  mlstring_namespace_enc e t =
+    prod_enc num_enc (mlstring_namespace_enc' e) (mlstring_namespace_depth t, t)
 End
 
-Definition namespace_dec'_def:
-  namespace_dec' k d ns =
-    (if k = 0:num then (Bind [] [],ns) else
-       let (xs,ns1) = list_dec (prod_dec mlstring_dec d) ns in
-       let (ys,ns2) = namespace_dec'_list (k-1) d ns1 in
-         (Bind xs ys,ns2)) ∧
-  namespace_dec'_list k d ns =
+Definition mlstring_namespace_dec'_def:
+  mlstring_namespace_dec' k d ns =
+    (if k = 0:num then (msEmpty,ns) else
+       let (v,ns1) = balanced_map_dec mlstring_dec d ns in
+       let (ys,ns2) = mlstring_namespace_dec'_list (k-1) d ns1 in
+         (MsBind v ys,ns2)) ∧
+  mlstring_namespace_dec'_list k d ns =
     case ns of
     | [] => ([],ns)
     | (n::rest) =>
       if n = 0n then ([],rest) else
       if k = 0:num then ([],ns) else
         let (m,ns) = mlstring_dec rest in
-        let (x,ns) = namespace_dec' (k-1) d ns in
-        let (ys,ns) = namespace_dec'_list (k-1) d ns in
+        let (x,ns) = mlstring_namespace_dec' (k-1) d ns in
+        let (ys,ns) = mlstring_namespace_dec'_list (k-1) d ns in
           ((m,x)::ys,ns)
 Termination
   WF_REL_TAC ‘measure (λx. case x of
@@ -642,83 +756,75 @@ Termination
                            | INR (k,_,ns) => k)’ \\ fs []
 End
 
-Definition namespace_dec_def:
-  namespace_dec d ns =
+Definition mlstring_namespace_dec_def:
+  mlstring_namespace_dec d ns =
     case ns of
-    | [] => (Bind [] [], ns)
-    | (m::ms) => namespace_dec' m d ms
+    | [] => (msEmpty, ns)
+    | (m::ms) => mlstring_namespace_dec' m d ms
 End
 
-Theorem dec_ok_namespace_dec':
-  ∀k. dec_ok d ⇒ dec_ok (namespace_dec' k d)
+Theorem dec_ok_mlstring_namespace_dec':
+  ∀k. dec_ok d ⇒ dec_ok (mlstring_namespace_dec' k d)
 Proof
   rw [] \\ simp [dec_ok_def]
   \\ qsuff_tac ‘
     (∀k (d:num list -> α # num list) i.
-      dec_ok d ⇒ LENGTH (SND (namespace_dec' k d i)) ≤ LENGTH i) ∧
+       dec_ok d ⇒ LENGTH (SND (mlstring_namespace_dec' k d i)) ≤ LENGTH i) ∧
     (∀k (d:num list -> α # num list) i.
-      dec_ok d ⇒ LENGTH (SND (namespace_dec'_list k d i)) ≤ LENGTH i)’
-  THEN1 metis_tac [] \\ pop_assum kall_tac
-  \\ ho_match_mp_tac namespace_dec'_ind \\ rw []
-  \\ once_rewrite_tac [namespace_dec'_def]
-  \\ fs [UNCURRY] \\ rw [] \\ fs []
-  THEN1
-   (Cases_on ‘list_dec (prod_dec mlstring_dec d) i’ \\ fs []
-    \\ ‘dec_ok (list_dec (prod_dec mlstring_dec d))’ by
-     (irule list_dec_ok \\ irule prod_dec_ok \\ fs [mlstring_dec_ok])
-    \\ fs [dec_ok_def] \\ first_x_assum (qspec_then ‘i’ mp_tac) \\ fs [])
-  \\ Cases_on ‘i’ \\ fs []
-  \\ Cases_on ‘h=0’ \\ fs []
-  \\ Cases_on ‘mlstring_dec t’ \\ fs []
-  \\ Cases_on ‘k’ \\ fs []
-  \\ Cases_on ‘namespace_dec' n d r’ \\ fs []
-  \\ Cases_on ‘namespace_dec'_list n d r'’ \\ fs []
-  \\ ‘dec_ok mlstring_dec’ by fs [mlstring_dec_ok]
-  \\ fs [dec_ok_def]
-  \\ first_x_assum (qspec_then ‘t’ mp_tac) \\ fs []
+       dec_ok d ⇒ LENGTH (SND (mlstring_namespace_dec'_list k d i)) ≤ LENGTH i)’
+  >- metis_tac []
+  \\ ho_match_mp_tac mlstring_namespace_dec'_ind \\ rw []
+  \\ once_rewrite_tac [mlstring_namespace_dec'_def]
+  \\ assume_tac mlstring_dec_ok
+  \\ imp_res_tac balanced_map_dec_ok
+  >- (
+    rw [] \\ rpt (pairarg_tac \\ gvs [])
+    \\ imp_res_tac dec_ok_LENGTH \\ gvs [])
+  \\ Cases_on ‘i’ \\ simp []
+  \\ rw [] \\ rpt (pairarg_tac \\ gvs [])
+  \\ imp_res_tac dec_ok_LENGTH \\ gvs []
 QED
 
-Theorem namespace_enc_dec_ok:
+Theorem mlstring_namespace_enc_dec_ok:
   enc_dec_ok e d ⇒
-  enc_dec_ok (namespace_enc e) (namespace_dec d)
+  enc_dec_ok (mlstring_namespace_enc e) (mlstring_namespace_dec d)
 Proof
   fs [enc_dec_ok_def] \\ rw []
-  \\ fs [namespace_dec_def,dec_ok_def,namespace_enc_def,prod_enc_def,
-         append_thm,num_enc_def]
-  THEN1
-   (Cases \\ fs []
-    \\ qspec_then ‘h’ assume_tac dec_ok_namespace_dec'
+  \\ fs [mlstring_namespace_dec_def, dec_ok_def, mlstring_namespace_enc_def,
+         prod_enc_def, append_thm, num_enc_def]
+  >- (
+    Cases \\ fs []
+    \\ qspec_then ‘h’ assume_tac dec_ok_mlstring_namespace_dec'
     \\ gvs [dec_ok_def]
     \\ pop_assum (qspec_then ‘t’ assume_tac) \\ fs [])
-  \\ qabbrev_tac ‘l = namespace_depth x’
-  \\ ‘namespace_depth x ≤ l’ by fs [Abbr‘l’]
+  \\ qabbrev_tac ‘l = mlstring_namespace_depth x’
+  \\ ‘mlstring_namespace_depth x ≤ l’ by fs [Abbr‘l’]
   \\ pop_assum mp_tac \\ pop_assum kall_tac
   \\ qsuff_tac ‘(∀e x xs l.
-        namespace_depth x ≤ l ∧ enc_dec_ok e d ⇒
-        namespace_dec' l d (append (namespace_enc' e x) ++ xs) = (x,xs)) ∧
+        mlstring_namespace_depth x ≤ l ∧ enc_dec_ok e d ⇒
+        mlstring_namespace_dec' l d
+          (append (mlstring_namespace_enc' e x) ++ xs) = (x,xs)) ∧
       (∀e x xs l.
-        namespace_depth_list x ≤ l ∧ enc_dec_ok e d ⇒
-        namespace_dec'_list l d (append (namespace_enc'_list e x) ++ xs) = (x,xs))’
-  THEN1 metis_tac [enc_dec_ok_def,dec_ok_def]
+        mlstring_namespace_depth_list x ≤ l ∧ enc_dec_ok e d ⇒
+        mlstring_namespace_dec'_list l d
+          (append (mlstring_namespace_enc'_list e x) ++ xs) = (x,xs))’
+  >- metis_tac [enc_dec_ok_def, dec_ok_def]
   \\ rpt (pop_assum kall_tac)
-  \\ ho_match_mp_tac namespace_enc'_ind \\ rw []
-  \\ fs [namespace_enc'_def,append_thm,namespace_depth_def]
-  \\ simp [Once namespace_dec'_def]
-  THEN1
-   (‘enc_dec_ok
-        (list_enc (prod_enc mlstring_enc e))
-        (list_dec (prod_dec mlstring_dec d))’ by
-     (irule list_enc_dec_ok
-      \\ irule prod_enc_dec_ok \\ fs [mlstring_enc_dec_ok])
+  \\ ho_match_mp_tac mlstring_namespace_enc'_ind \\ rw []
+  \\ fs [mlstring_namespace_enc'_def, append_thm, mlstring_namespace_depth_def]
+  \\ simp [Once mlstring_namespace_dec'_def]
+  >- (
+    ‘enc_dec_ok (balanced_map_enc mlstring_enc e) (balanced_map_dec mlstring_dec d)’
+      by (irule balanced_map_enc_dec_ok \\ fs [mlstring_enc_dec_ok])
     \\ fs [enc_dec_ok_def] \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
-    \\ ‘namespace_depth_list x ≤ l - 1’ by fs []
+    \\ ‘mlstring_namespace_depth_list x ≤ l - 1’ by fs []
     \\ res_tac \\ fs [])
   \\ rpt (pairarg_tac \\ fs [])
   \\ ‘enc_dec_ok mlstring_enc mlstring_dec’ by fs [mlstring_enc_dec_ok]
   \\ fs [enc_dec_ok_def] \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ gvs [] \\ rev_full_simp_tac std_ss [GSYM APPEND_ASSOC] \\ gvs []
-  \\ ‘namespace_depth x ≤ l - 1’ by fs [MAX_DEF]
-  \\ ‘namespace_depth_list x' ≤ l - 1’ by fs [MAX_DEF]
+  \\ ‘mlstring_namespace_depth x ≤ l - 1’ by fs [MAX_DEF]
+  \\ ‘mlstring_namespace_depth_list x' ≤ l - 1’ by fs [MAX_DEF]
   \\ res_tac \\ fs []
   \\ gvs [] \\ rev_full_simp_tac std_ss [GSYM APPEND_ASSOC] \\ gvs []
 QED

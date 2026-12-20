@@ -212,9 +212,22 @@ Definition do_int_app_def:
   do_int_app (LessEq) [Number n1;Number n2] = SOME (Boolv (n1 <= n2)) /\
   do_int_app (Greater) [Number n1;Number n2] = SOME (Boolv (n1 > n2)) /\
   do_int_app (GreaterEq) [Number n1;Number n2] = SOME (Boolv (n1 >= n2)) /\
+  do_int_app (IntEq) [Number n1;Number n2] = SOME (Boolv (n1 = n2)) /\
   do_int_app (Smallnum op) [Number i; Number j] =
     OPTION_MAP (\r. case r of INL n => Number n | INR b => Boolv b)
       (backendProps$bounded_smallnum_app NONE op i j) /\
+  do_int_app IntAnd [Number n1;Number n2] = SOME (Number (int_and n1 n2)) /\
+  do_int_app IntOr [Number n1;Number n2] = SOME (Number (int_or n1 n2)) /\
+  do_int_app IntXor [Number n1;Number n2] = SOME (Number (int_xor n1 n2)) /\
+  do_int_app IntShift [Number n1;Number n2] = SOME (Number (int_shift n1 n2)) /\
+  do_int_app (SmallLsl k) [Number n] =
+    (if semanticPrimitives$index_in_bounds NONE n /\
+        semanticPrimitives$index_in_bounds NONE (n * 2 ** k)
+     then SOME (Number (n * 2 ** k)) else NONE) /\
+  do_int_app (SmallAsr k) [Number n] =
+    (if semanticPrimitives$index_in_bounds NONE n /\
+        semanticPrimitives$index_in_bounds NONE (n / 2 ** k)
+     then SOME (Number (n / 2 ** k)) else NONE) /\
   do_int_app (op:closLang$int_op) (vs:bvlSem$v list) = NONE
 End
 
@@ -237,6 +250,8 @@ Theorem do_int_app_eq_some:
     ?n1 n2. vs = [Number n1;Number n2] /\ res = Boolv (n1 <= n2)) /\
   (do_int_app (Greater) vs = SOME res ==>
     ?n1 n2. vs = [Number n1;Number n2] /\ res = Boolv (n1 > n2)) /\
+  (do_int_app (IntEq) vs = SOME res ==>
+    ?n1 n2. vs = [Number n1;Number n2] /\ res = Boolv (n1 = n2)) /\
   (do_int_app (GreaterEq) vs = SOME res ==>
     ?n1 n2. vs = [Number n1;Number n2] /\ res = Boolv (n1 >= n2))
 Proof
@@ -258,6 +273,8 @@ Definition do_word_app_def:
            | Compare cmp => SOME (Boolv (int_cmp cmp n1 n2))
            | _           => NONE)
         else NONE) /\
+  do_word_app (WordTest W64 Equal) [Word64 w1; Word64 w2] =
+       SOME (Boolv (w1 = w2)) /\
   do_word_app (WordShift W8 sh n) [Number i] =
        (case some (w:word8). i = &(w2n w) of
         | NONE => NONE
@@ -533,12 +550,13 @@ Definition do_app_def:
             | SOME ds1 => Rval (Unit, s with refs := s.refs |+ (dst, ByteArray fl ds1))
             | NONE => Error)
          | _ => Error)
-    | (MemOp (StringCmp b cmp),[RefPtr _ s1; RefPtr _ s2]) =>
+    | (MemOp (StringCmp test),[RefPtr _ s1; RefPtr _ s2]) =>
         (case (FLOOKUP s.refs s1, FLOOKUP s.refs s2) of
-         | (SOME (ByteArray _ ws1), SOME (ByteArray _ ws2)) =>
+         | (SOME (ByteArray f1 ws1), SOME (ByteArray f2 ws2)) =>
+             if test = Equal ∧ ¬(f1 ∧ f2) then Error else
              (let s1 = implode (MAP (CHR o w2n) ws1) in
               let s2 = implode (MAP (CHR o w2n) ws2) in
-                Rval (Boolv (semanticPrimitives$str_cmp b cmp s1 s2), s))
+                Rval (Boolv (backendProps$str_test test s1 s2), s))
          | _ => Error)
     | (BlockOp (TagEq n),[Block tag xs]) =>
         Rval (Boolv (tag = n), s)

@@ -6,11 +6,9 @@ Libs
   preamble cv_transLib
 Ancestors
   mllist mergesort cv_std backend to_data_cv export unify_cv
-  infer_cv basis_cv
+  infer_cv basis_cv backend_asm
 
 val _ = cv_memLib.use_long_names := true;
-
-val _ = cv_trans backend_commonTheory.empty_metadata_def;
 
 (* Deduplicate constructor uses within a scope, retaining local-open boundaries.
    An open is checked even when its body contains no constructor uses. *)
@@ -43,6 +41,7 @@ Definition collect_conses_def:
      collect_conses (collect_conses p e2) e1) ∧
   (collect_conses p (Tannot e a) = collect_conses p e) ∧
   (collect_conses p (Lannot e a) = collect_conses p e) ∧
+  (collect_conses p (Assert e sa) = collect_conses p e) ∧
   (collect_conses p (Open path e) = OpenCheck path (collect_conses [] e)::p) ∧
   (collect_conses p (Letrec funs e) =
      collect_conses_list3 (collect_conses p e) funs) ∧
@@ -209,17 +208,9 @@ QED
 val _ = cv_trans (ml_progTheory.prog_syntax_ok_def
                     |> SRULE [ml_progTheory.init_env_def]);
 
-val _ = cv_trans lab_to_targetTheory.lab_inst_def;
 val _ = cv_auto_trans lab_to_targetTheory.get_ffi_index_def;
-val _ = cv_auto_trans lab_to_targetTheory.find_pos_def;
-val _ = cv_auto_trans lab_to_targetTheory.get_label_def;
-val _ = cv_trans lab_to_targetTheory.pad_bytes_def;
-val _ = cv_auto_trans lab_filterTheory.filter_skip_def;
-val _ = cv_auto_trans lab_to_targetTheory.prog_to_bytes_def;
-val _ = cv_auto_trans lab_to_targetTheory.zero_labs_acc_exist_def;
 val _ = cv_auto_trans lab_to_targetTheory.find_ffi_names_def;
 val _ = TypeBase.accessors_of “:lab_to_target$config” |> map cv_trans;
-val _ = TypeBase.accessors_of “:environment” |> map cv_trans;
 val _ = cv_trans (lab_to_targetTheory.get_memop_info_def
                     |> INST_TYPE [alpha|->“:8”]);
 
@@ -255,42 +246,61 @@ val _ = cv_auto_trans backend_enc_decTheory.presLang_tap_config_enc_def;
 (* environment encoding *)
 
 val tms = backend_enc_decTheory.source_to_flat_environment_enc_def
-            |> concl |> find_terms (can (match_term “namespace_enc _”)) |> map rand;
+            |> concl |> find_terms (can (match_term “mlstring_namespace_enc _”))
+            |> map rand;
 val tm1 = el 1 tms;
 val tm2 = el 2 tms;
 
-fun spec_namespace_enc' tm1 suffix = let
-  val name = "namespace_enc'" ^ suffix
-  val name_list = "namespace_enc'" ^ suffix ^ "_list"
-  val r = “namespace_enc' ^tm1”
-  val r_list = “namespace_enc'_list ^tm1”
+fun spec_balanced_map_enc' tm suffix = let
+  val name = "balanced_map_enc'" ^ suffix
+  val r = “balanced_map_enc' mlstring_enc ^tm”
+  val v = mk_var(name,type_of r)
+  val def_tm = num_list_enc_decTheory.balanced_map_enc'_def
+    |> CONJUNCTS
+    |> map (ISPECL [“mlstring_enc”, tm] o Q.GENL [‘ke’, ‘e’] o SPEC_ALL)
+    |> LIST_CONJ |> concl |> subst [r |-> v]
+  val def = Define [ANTIQUOTE def_tm]
+  val _ = cv_auto_trans def
+  val c = def |> CONJUNCTS |> hd |> SPEC_ALL |> concl |> lhs |> rator
+  in prove(mk_eq(r,c),
+           simp [FUN_EQ_THM] \\ Induct
+           \\ simp [def, num_list_enc_decTheory.balanced_map_enc'_def]) end
+
+fun spec_mlstring_namespace_enc' tm suffix = let
+  val tree = spec_balanced_map_enc' tm suffix
+  val name = "mlstring_namespace_enc'" ^ suffix
+  val name_list = "mlstring_namespace_enc'" ^ suffix ^ "_list"
+  val r = “mlstring_namespace_enc' ^tm”
+  val r_list = “mlstring_namespace_enc'_list ^tm”
   val v = mk_var(name,type_of r)
   val v_list = mk_var(name_list,type_of r_list)
-  val tm = num_list_enc_decTheory.namespace_enc'_def
-    |> CONJUNCTS |> map (ISPEC tm1 o Q.GEN ‘e’ o SPEC_ALL) |> LIST_CONJ |> SRULE [LET_THM]
+  val def_tm = num_list_enc_decTheory.mlstring_namespace_enc'_def
+    |> CONJUNCTS |> map (ISPEC tm o Q.GEN ‘e’ o SPEC_ALL) |> LIST_CONJ
+    |> SRULE [LET_THM, num_list_enc_decTheory.balanced_map_enc_def,
+              num_list_enc_decTheory.prod_enc_def, tree]
     |> concl |> subst [r |-> v, r_list |-> v_list]
-  val tac =  WF_REL_TAC ‘measure (λx. case x of
-                         | INL x => namespace_size (K 0) (K 0) (K 0) x
-                         | INR x => list_size (namespace_size (K 0) (K 0) (K 0)) x)’
-  val def = Define [ANTIQUOTE tm]
+  val def = Define [ANTIQUOTE def_tm]
   val _ = cv_auto_trans def
   val cs = def |> CONJUNCTS |> map (fst o strip_comb o lhs o concl o SPEC_ALL)
   val c = hd cs
   val c_list = last cs
   val goal = mk_conj(mk_eq(r,c),mk_eq(r_list,c_list))
-  val res = prove(goal,
-                  simp [FUN_EQ_THM]
-                  \\ ho_match_mp_tac (fetch "-" (name ^ "_ind"))
-                  \\ simp [def,num_list_enc_decTheory.namespace_enc'_def])
-  in res end
+  in prove(goal,
+           simp [FUN_EQ_THM]
+           \\ ho_match_mp_tac (fetch "-" (name ^ "_ind"))
+           \\ simp [def, num_list_enc_decTheory.mlstring_namespace_enc'_def,
+                    num_list_enc_decTheory.balanced_map_enc_def,
+                    num_list_enc_decTheory.prod_enc_def, tree]) end
 
-val res1 = spec_namespace_enc' tm1 "_1";
-val res2 = spec_namespace_enc' tm2 "_2";
+val _ = cv_auto_trans num_list_enc_decTheory.balanced_map_depth_def;
+val _ = cv_auto_trans num_list_enc_decTheory.mlstring_namespace_depth_def;
 
-val _ = cv_trans num_list_enc_decTheory.namespace_depth_def;
+val res1 = spec_mlstring_namespace_enc' tm1 "_1";
+val res2 = spec_mlstring_namespace_enc' tm2 "_2";
 
 val _ = cv_trans (backend_enc_decTheory.source_to_flat_environment_enc_def
-                    |> SRULE [res1,res2,num_list_enc_decTheory.namespace_enc_def,
+                    |> SRULE [res1, res2,
+                              num_list_enc_decTheory.mlstring_namespace_enc_def,
                               num_list_enc_decTheory.prod_enc_def]);
 
 val _ = cv_auto_trans backend_enc_decTheory.source_to_flat_config_enc_def;
@@ -474,28 +484,51 @@ Theorem asm_offset_ok_pre[cv_pre]:
 Proof
   simp [Once offset_ok_pre]
 QED
-val _ = cv_trans lab_to_targetTheory.section_labels_def;
-val _ = cv_trans lab_to_targetTheory.compute_labels_alt_def;
-val _ = cv_trans lab_to_targetTheory.lines_upd_lab_len_def;
-val _ = cv_auto_trans lab_to_targetTheory.get_jump_offset_def;
+val _ = cv_trans lab_to_targetTheory.ffi_offset_def;
+val _ = cv_auto_trans lab_to_targetTheory.prog_length_def;
+val _ = cv_auto_trans lab_to_targetTheory.prog_bytes_def;
+val _ = cv_auto_trans lab_to_targetTheory.lab_pos_def;
+val _ = cv_auto_trans lab_to_targetTheory.lab_defined_def;
+val _ = cv_auto_trans lab_to_targetTheory.compute_labels_def;
+val _ = cv_auto_trans lab_to_targetTheory.term_code_def;
+val _ = cv_trans lab_to_targetTheory.pad_nops_def;
+val _ = cv_trans lab_to_targetTheory.sec_pad_def;
+val _ = cv_trans lab_to_targetTheory.init_instrs_def;
+val _ = cv_trans backend_asmTheory.asm_init_blocks_def;
+val _ = cv_trans backend_asmTheory.asm_init_sec_def;
+val _ = cv_trans lab_to_targetTheory.can_fall_def;
+val _ = cv_trans lab_to_targetTheory.icode_offs_def;
+val _ = cv_trans backend_asmTheory.asm_code_lits_ok_def;
+val _ = cv_trans lab_to_targetTheory.term_lab_def;
+val _ = cv_trans lab_to_targetTheory.instr_lab_def;
+val _ = cv_trans lab_to_targetTheory.block_labels_def;
+val _ = cv_trans lab_to_targetTheory.asec_num_def;
+val _ = cv_auto_trans lab_to_targetTheory.first_sec_ok_def;
+val _ = cv_auto_trans lab_to_targetTheory.get_symbols_def;
 
-val pre = cv_trans_pre "" lab_to_targetTheory.upd_lab_len_def;
-Theorem lab_to_target_upd_lab_len_pre[cv_pre]:
-  ∀pos v. lab_to_target_upd_lab_len_pre pos v
+Definition entry_label_def:
+  entry_label (l:num num_map) =
+    case lookup 0 l of NONE => LN | SOME p => insert 0 p LN
+End
+
+Definition map_entry_label_def:
+  map_entry_label LN = LN ∧
+  map_entry_label (LS l) = LS (entry_label l) ∧
+  map_entry_label (BN t1 t2) = BN (map_entry_label t1) (map_entry_label t2) ∧
+  map_entry_label (BS t1 l t2) =
+    BS (map_entry_label t1) (entry_label l) (map_entry_label t2)
+End
+
+Theorem entry_labels_cv[cv_inline]:
+  entry_labels labs = map_entry_label labs
 Proof
-  Induct_on ‘v’ \\ simp [Once pre]
+  Induct_on `labs`
+  \\ fs[lab_to_targetTheory.entry_labels_def, map_entry_label_def,
+        entry_label_def, sptreeTheory.map_def]
 QED
 
-val _ = cv_trans lab_to_targetTheory.add_nop_def;
-
-val pre = cv_trans_pre "" lab_to_targetTheory.pad_section_def;
-Theorem lab_to_target_pad_section_pre[cv_pre,local]:
-  ∀nop v aux. lab_to_target_pad_section_pre nop v aux
-Proof
-  Induct_on ‘v’ \\ simp [Once pre]
-QED
-
-val _ = cv_trans lab_to_targetTheory.pad_code_def;
+val _ = cv_auto_trans entry_label_def;
+val _ = cv_trans map_entry_label_def;
 
 Theorem to_shmem_info_num[local]:
   <| entry_pc := ep ; nbytes := nb ; addr_reg := ar ; addr_off := ao ;
@@ -504,15 +537,17 @@ Proof
   gvs [lab_to_targetTheory.shmem_info_num_component_equality]
 QED
 
-val pre = cv_trans_pre "" (lab_to_targetTheory.get_shmem_info_def
+val pre = cv_trans_pre "" (lab_to_targetTheory.instrs_shmem_info_def
                           |> SRULE [to_shmem_info_num]);
-Theorem lab_to_target_get_shmem_info_pre[cv_pre]:
-  ∀v pos ffi_names shmem_info.
-    lab_to_target_get_shmem_info_pre v pos ffi_names shmem_info
+Theorem lab_to_target_instrs_shmem_info_pre[cv_pre]:
+  ∀v0 pos v. lab_to_target_instrs_shmem_info_pre v0 pos v
 Proof
-  ho_match_mp_tac lab_to_targetTheory.get_shmem_info_ind
-  \\ rw [] \\ simp [Once pre] \\ gvs [to_shmem_info_num]
+  Induct \\ simp [Once pre] \\ rw [] \\ fs []
 QED
+
+val _ = cv_trans lab_to_targetTheory.blocks_shmem_info_def;
+val _ = cv_trans lab_to_targetTheory.secs_shmem_info_def;
+val _ = cv_trans lab_to_targetTheory.get_shmem_info_def;
 
 Theorem shift_def[cv_inline] = backend_commonTheory.word_shift_def;
 
@@ -528,7 +563,6 @@ val _ = word_to_stackTheory.perf_rsp_def |> cv_trans;
 val _ = word_to_stackTheory.handler_slots_def |> cv_trans;
 val _ = cv_trans word_instTheory.three_to_two_reg_def;
 val _ = cv_trans word_instTheory.three_to_two_reg_prog_def;
-val _ = cv_trans GREATER_DEF;
 
 val _ = cv_trans stack_to_labTheory.find_lab_def;
 val _ = cv_trans stack_to_labTheory.negate_def;
@@ -822,14 +856,6 @@ val insert_listCmp_eq =
   balanced_mapTheory.insert_def |> CONJUNCTS |> map (ISPEC “listCmp”) |> LIST_CONJ
     |> REWRITE_RULE [GSYM insert_listCmp_def,balanced_mapTheory.singleton_def];
 
-val fix = REWRITE_RULE [balanced_mapTheory.ratio_def,
-                        balanced_mapTheory.delta_def,
-                        GREATER_DEF]
-
-val _ = balanced_mapTheory.size_def |> cv_trans;
-val _ = balanced_mapTheory.balanceR_def |> oneline |> fix |> cv_trans;
-val _ = balanced_mapTheory.balanceL_def |> oneline |> fix |> cv_trans;
-
 val pre = insert_listCmp_eq |> cv_trans_pre "";
 Theorem insert_listCmp_pre[cv_pre]:
   ∀k v t. insert_listCmp_pre k v t
@@ -981,7 +1007,6 @@ val _ = word_allocTheory.get_coalescecost_def |> cv_trans;
 val _ = word_allocTheory.get_spillcost_def |> cv_trans;
 val _ = word_allocTheory.canonize_moves_aux_def |> cv_trans;
 val _ = word_allocTheory.heu_max_all_def |> cv_auto_trans;
-val _ = word_allocTheory.heu_merge_call_def |> cv_trans;
 
 val tm = word_allocTheory.canonize_moves_def
            |> concl |> find_term (can (match_term “sort _”)) |> rand;

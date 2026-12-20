@@ -68,6 +68,17 @@ Definition help_string_def:
      «\n»;
      «  --explore     outputs intermediate forms of the compiled program\n»;
      «\n»;
+     «  --explore_lang=L   only output intermediate forms in language L, one of\n»;
+     «                pan, crep, loop, word, stack, lab\n»;
+     «\n»;
+     «  --explore_pass=S   only output intermediate forms whose title\n»;
+     «                (e.g. after crep_inline) contains S\n»;
+     «\n»;
+     «  --explore_fun=S    only output functions whose name contains S\n»;
+     «\n»;
+     «                The --explore_* options only take effect with --explore.\n»;
+     «                Each can be given several times to select more.\n»;
+     «\n»;
      «  --main_return=B   here B can be either true or false; the default is\n»;
      «                false; setting this to true causes the main function to\n»;
      «                return to caller instead of exit; this option is\n»;
@@ -144,7 +155,8 @@ Definition extend_conf_def:
   extend_conf cl conf =
     case compiler_common$extend_conf cl conf of
       INR err => INR err
-    | INL c => INL (c with data_conf := (c.data_conf with gc_kind := None))
+    | INL c => INL (c with data_conf :=
+                     (c.data_conf with <| gc_kind := None; malloc_heap := F |>))
 End
 
 Definition compile_main_def:

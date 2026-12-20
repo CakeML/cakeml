@@ -13,7 +13,17 @@ val _ = m_translation_extends "ml_hol_kernel_funsProg"
 (* Translation of functions used by e.g. the OpenTheory checker. *)
 
 val def = m_translate mk_eq_def;
+
+(* TODO Maybe it would be more elegant to export it from the Kernel? *)
 val res = translate aconv_def;
+
+Theorem aconv_1_side:
+  welltyped t1 ∨ welltyped t2 ⇒ aconv_1_side t1 t2
+Proof
+  rw [definition "aconv_1_side_def"]
+  >> irule raconv_side >> simp []
+QED
+val _ = aconv_1_side |> update_precondition;
 val res = translate holKernelPmatchTheory.is_eq_def;
 val def = translate mk_fun_ty_def;
 
@@ -25,6 +35,16 @@ val def = m_translate PROVE_HYP_def;
 
 val _ = next_ml_names := ["ALPHA_THM"];
 val def = m_translate ALPHA_THM_def;
+
+Theorem alpha_thm_side:
+  sequent_ok_syn th ⇒ alpha_thm_side st th x
+Proof
+  Cases_on ‘th’ \\ Cases_on ‘x’
+  \\ rw [definition "alpha_thm_side_def",
+         holKernelProofTheory.sequent_ok_syn_def]
+  \\ irule aconv_1_side \\ gvs [EVERY_MEM]
+QED
+val _ = alpha_thm_side |> update_precondition;
 
 val def = m_translate context_def;
 

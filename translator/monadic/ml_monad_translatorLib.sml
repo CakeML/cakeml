@@ -1231,17 +1231,17 @@ fun check_inv name tm result =
                  else tm2
   in
     if aconv tm2' tm then result
-    else (
+    else let val old = HOLFlags.get_bflag Parse.show_types in (
       check_inv_fail := tm;
-      show_types_verbosely := true;
+      HOLFlags.set_bflag (Parse.show_types, true);
       print ("\n\nhol2deep failed at '" ^ name ^ "'\n\ntarget:\n\n");
       print_term tm;
       print "\n\nbut derived:\n\n";
       print_term tm2;
       print "\n\n\n";
-      show_types_verbosely := false;
+      HOLFlags.set_bflag (Parse.show_types, old);
       failwith("checkinv")
-    ) end;
+    ) end end;
 (* end of adaptation *)
 
 fun inst_ro th1 th2 =
@@ -1395,10 +1395,14 @@ local
       val tys = IMP_EvalM_Mat_cases |> SPEC_ALL |> concl |> rand |> rator
                   |> rator |> rand |> rand |> rand |> type_of |> dest_type |> snd
 
+      fun dest_branch tm = let
+        val (pat,exp) = dest_pair tm
+        val (name,pats) = astSyntax.dest_Pcon pat
+        val vars = pats |> listSyntax.dest_list |> fst |> List.map astSyntax.dest_Pvar
+        in (name,listSyntax.mk_list(vars,string_ty),exp) end
       fun get_inr_el tm = let
-        val exp2 = tm |> rand
-        val vars = tm |> rator |> rand |> rand |> rand
-        val cvar = tm |> rator |> rand |> rator |> rand |> rand
+        val (name,vars,exp2) = dest_branch tm
+        val cvar = optionSyntax.dest_some name
         val clause = CONJUNCTS inv_def |> first (fn th =>
           th |> SPEC_ALL |> concl |> lhs |> rator |> rand |> repeat rator
              |> mk_cons_name |> (fn name => name = fst (dest_var cvar)))
@@ -1408,16 +1412,15 @@ local
         in list_mk_pair [cvar, vars, exp2, stamp] end
       val rw1_tm = goal |> rand |> rand |> rand |> rand |> rator
                         |> rator |> rand |> rand
-      val y = let
-        val xs = List.map get_inr_el (rw1_tm |> listSyntax.dest_list |> fst)
+      val is_simple_case = name = "PAIR_TYPE" orelse name = "UNIT_TYPE"
+      val branches = fst (listSyntax.dest_list rw1_tm)
+      val y = if is_simple_case then let
+        val (_,vars,exp) = dest_branch (hd branches)
+        in sumSyntax.mk_inl(mk_pair(vars,exp),el 2 tys) end
+      else let
+        val xs = List.map get_inr_el branches
         val xs = listSyntax.mk_list(xs,type_of (hd xs))
         in sumSyntax.mk_inr(xs,hd tys) end
-        handle HOL_ERR _ => let
-        val exp2 = rw1_tm |> rator |> rand |> rand
-        val ys = rw1_tm |> rator |> rand |> rator |> rand |> rand
-                        |> listSyntax.dest_list |> fst |> List.map rand
-        val x = mk_pair(listSyntax.mk_list(ys,string_ty),exp2)
-        in sumSyntax.mk_inl(x,el 2 tys) end
       val f = Mat_cases_def |> CONJUNCT1 |> concl |> dest_eq |> fst |> rator
       val mat_cases = mk_comb(f,y)
       val new_goal = subst [rw1_tm |-> mat_cases] goal
@@ -1426,7 +1429,6 @@ local
       val st_var = goal |> rand |> rand |> rand |> rand |> rator
                         |> rator |> rator |> rand
       val Mat_lemma = ISPECL [st_var,x] IMP_EvalM_Mat_cases
-      val is_simple_case = name = "PAIR_TYPE" orelse name = "UNIT_TYPE"
       val input_var = goal |> rand |> rand |> rator |> rand |> rator |> rand |> rand
                            |> rand |> rand
       val case_lemma = auto_prove ctxt "case-of-proof" (new_goal,
@@ -1458,6 +1460,8 @@ local
         \\ first_x_assum match_mp_tac \\ fs [])
       val case_lemma = case_lemma |> PURE_REWRITE_RULE [TAG_def,Mat_cases_def,MAP]
                          |> CONV_RULE (DEPTH_CONV (PairRules.PBETA_CONV))
+                         (* Pair beta-reduction exposes MAP Pvar on concrete lists. *)
+                         |> PURE_REWRITE_RULE [MAP]
       val case_lemma = GEN H_var case_lemma
     in case_lemma end
     handle HOL_ERR _ =>
@@ -2257,6 +2261,18 @@ and m2deep ctxt tm =
       val th = lookup_v_thm tm
       val result = m2deep_previously_translated th tm
     in check_inv "lookup_v_thm" tm result end else
+  if can (match_term if_statement_pat) tm andalso
+     ml_translatorLib.starts_with_ptr_eq (#1 (dest_cond tm)) then let
+    val _ = debug_print "if ptr_eq" tm
+    val (t,x1,x2) = dest_cond tm
+    val th0 = ml_translatorLib.ptr_eq_guard ctxt t
+    val th1 = m2deep ctxt x1
+    val th2 = m2deep ctxt x2
+    val (th1,th2) = inst_ro th1 th2
+    val result = MATCH_MP (ISPEC_EvalM EvalM_PtrEq_If)
+               (LIST_CONJ [disch_asms th0, disch_asms th1, disch_asms th2])
+      |> ml_translatorLib.discharge_ptr_eq_side |> UNDISCH
+    in check_inv "if ptr_eq" tm result end else
   (* if statements *)
   if can (match_term if_statement_pat) tm then let
     val _ = debug_print "if" tm
@@ -2495,10 +2511,7 @@ in
                     |> dest_thy_const
     val _ = print ("\nERROR: Unable to prove induction for "^name^"\n")
     val _ = print ("\n")
-    val t = (!show_types)
-    val _ = (show_types := true)
-    val _ = print_term goal
-    val _ = (show_types := t)
+    val _ = HOLFlags.with_bflags [(Parse.show_types, true)] print_term goal
     val line_length = 53
     val _ = map print (break_line_at line_length "\n  "
       ("This induction goal has been left as an assumption on the theorem "^

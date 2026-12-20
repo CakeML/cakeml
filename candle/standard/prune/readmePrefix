@@ -1,0 +1,4 @@
+Pruning the context that Candle prints with a theorem, and the proof that
+the theorem is still derivable in the pruned context.
+
+See [Pruning printed contexts](PRUNING.md) for an overview of the argument.

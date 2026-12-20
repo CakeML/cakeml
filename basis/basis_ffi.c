@@ -659,10 +659,17 @@ CML_UNSUPPORTED_SOCKET(raw_socket_close)
 
 /* Interactive evaluation: Interrupt and Candle kernel FFIs */
 #ifdef EVAL
+#ifndef DATA_BUFFER_SIZE
+#define DATA_BUFFER_SIZE 16777216
+#endif
+
 /* exported in CakeML .S file */
 extern char cake_text_begin;
 extern char cake_codebuffer_begin;
 extern char cake_codebuffer_end;
+extern void *cml_bitmaps;
+extern void *cml_bitmaps_buffer_begin;
+extern void *cml_bitmaps_buffer_end;
 
 static size_t cml_page_size;
 
@@ -707,6 +714,18 @@ static void cml_init_eval(int local_argc, char **local_argv) {
   if (mprotect((void *)text, end - text, PROT_READ | PROT_EXEC) != 0) {
     cml_runtime_error(errno, "cannot make the text and code buffer read-only");
   }
+  /* The bitmaps and their data buffer must be contiguous: new bitmaps are
+   * appended directly after the static ones, so both live in one block. */
+  size_t bitmaps_size =
+    (uintptr_t)cml_bitmaps_buffer_begin - (uintptr_t)cml_bitmaps;
+  void *bitmaps = malloc(bitmaps_size + DATA_BUFFER_SIZE);
+  if (bitmaps == NULL) {
+    cml_runtime_error(errno, "cannot allocate the bitmaps and data buffer");
+  }
+  memcpy(bitmaps, cml_bitmaps, bitmaps_size);
+  cml_bitmaps = bitmaps;
+  cml_bitmaps_buffer_begin = (uint8_t *)bitmaps + bitmaps_size;
+  cml_bitmaps_buffer_end = (uint8_t *)bitmaps + bitmaps_size + DATA_BUFFER_SIZE;
   for (int i = 0; i < local_argc; i++) {
     if (strcmp(local_argv[i], "--repl") == 0 ||
         strcmp(local_argv[i], "--candle") == 0) {
@@ -856,13 +875,29 @@ void *cml_install(uint8_t *src, size_t len, uint8_t *dest) {
   return dest;
 }
 
+/* Host runtime: memory allocation for Malloc and Free */
+/* Called out to by the generated code. The contract is malloc_interfer_ok
+ * and free_interfer_ok in compiler/backend/semantics/targetSemScript.sml:
+ * Malloc of len bytes returns a word-aligned block covering len rounded up
+ * to whole words, or 0 on failure (always for len = 0); Free is only called
+ * on an address Malloc returned. */
+void *cml_malloc(size_t len) {
+  if (len == 0 || len > SIZE_MAX - (sizeof(void *) - 1)) return NULL;
+  size_t words = (len + sizeof(void *) - 1) / sizeof(void *);
+  return malloc(words * sizeof(void *));
+}
+
+void cml_free(void *p) {
+  free(p);
+}
+
 /* Host runtime: memory allocation and entry point */
 /* Heap and stack sizes are positive decimal numbers of mebibytes. */
-static size_t cml_memory_size(const char *name) {
+static size_t cml_memory_size(const char *name, size_t default_size) {
   const size_t mib = 1024 * 1024;
   const char *value = getenv(name);
   char *end;
-  if (value == NULL) return 1024 * mib;
+  if (value == NULL) return default_size;
   errno = 0;
   unsigned long long count = strtoull(value, &end, 10);
   if (*value < '0' || *value > '9' || *end != '\0' || errno == ERANGE ||
@@ -874,8 +909,11 @@ static size_t cml_memory_size(const char *name) {
 }
 
 static void cml_init_memory(void) {
-  size_t heap_size = cml_memory_size("CML_HEAP_SIZE");
-  size_t stack_size = cml_memory_size("CML_STACK_SIZE");
+  const size_t mib = 1024 * 1024;
+  size_t heap_size = cml_memory_size("CML_HEAP_SIZE", 1024 * mib);
+  size_t stack_size = cml_memory_size("CML_STACK_SIZE", 1024 * mib);
+  size_t heap_min = cml_memory_size("CML_HEAP_MIN", 16 * mib);
+  size_t heap_max = cml_memory_size("CML_HEAP_MAX", SIZE_MAX);
   if (heap_size > SIZE_MAX - stack_size) {
     cml_runtime_error(0, "heap and stack size overflow");
   }
@@ -896,6 +934,15 @@ static void cml_init_memory(void) {
    *  All cml_* pointers must be word aligned.
    *  The position cml_stack may be (slightly) dynamically adjusted by CakeML,
    *  see `get_stack_heap_limit` in stack_removeProof
+   *
+   *  In malloc mode (cake --malloc_heap=true) the program mallocs its
+   *  heap through cml_malloc instead, and the boot code (`init_prog` in
+   *  stack_removeScript.sml) uses this whole block for the store and the
+   *  stack, so CML_HEAP_SIZE then only adds to the stack space. Each heap
+   *  half starts at CML_HEAP_MIN and is resized within CML_HEAP_MIN and
+   *  CML_HEAP_MAX; these limits are passed in the second and third last
+   *  words of the block, i.e. in the first stack slots, which the program
+   *  reads at boot (and rounds and clamps to sane values).
    **/
   cml_heap = malloc(heap_size + stack_size);
   if (cml_heap == NULL) {
@@ -903,6 +950,8 @@ static void cml_init_memory(void) {
   }
   cml_stack = (uint8_t *)cml_heap + heap_size;
   cml_stackend = (uint8_t *)cml_stack + stack_size;
+  ((size_t *)cml_stackend)[-2] = heap_min;
+  ((size_t *)cml_stackend)[-3] = heap_max;
 }
 
 int main(int local_argc, char **local_argv) {

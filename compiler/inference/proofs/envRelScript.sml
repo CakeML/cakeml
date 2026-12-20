@@ -8,6 +8,8 @@ Ancestors
 Libs
   preamble
 
+val _ = augment_srw_ss [rewrites [mlstring_namespacePropsTheory.ns_copy_simps]];
+
 (* ---------- Converting infer types and envs to type system ones ---------- *)
 
 Definition convert_t_def:
@@ -383,8 +385,16 @@ Definition env_rel_mods_def:
              nsLookup tenv.v (Long mn id) = NONE)
 End
 
+Theorem env_rel_mods_copies[simp]:
+  (env_rel_mods (ienv with mv := m) tenv ⇔ env_rel_mods ienv tenv) ∧
+  (env_rel_mods (ienv with mc := m2) tenv ⇔ env_rel_mods ienv tenv) ∧
+  (env_rel_mods (ienv with mt := m3) tenv ⇔ env_rel_mods ienv tenv)
+Proof
+  simp [env_rel_mods_def]
+QED
+
 Theorem env_rel_mods_bind[simp]:
-  env_rel_mods (ienv with inf_v := nsBind x scheme ienv.inf_v) tenv ⇔
+  env_rel_mods (ienv with <|inf_v := nsBind x scheme ienv.inf_v; mv := m|>) tenv ⇔
   env_rel_mods ienv tenv
 Proof
   Cases_on `ienv.inf_v`
@@ -400,7 +410,7 @@ QED
 
 Theorem env_rel_mods_bindings[simp]:
   env_rel_mods
-    (ienv with inf_v := nsAppend (alist_to_ns bindings) ienv.inf_v) tenv ⇔
+    (ienv with <|inf_v := nsAppend (alist_to_ns bindings) ienv.inf_v; mv := m|>) tenv ⇔
   env_rel_mods ienv tenv
 Proof
   Cases_on `ienv.inf_v`
@@ -422,7 +432,8 @@ QED
 
 Theorem env_rel_mods_map_left[simp]:
   env_rel_mods
-    <|inf_v := nsMap f tenv.v; inf_c := constructors; inf_t := types|> tenv
+    <|inf_v := nsMap f tenv.v; inf_c := constructors; inf_t := types;
+      mv := cv; mc := cc; mt := ct|> tenv
 Proof
   simp [env_rel_mods_def, nsLookupMod_nsMap, nsLookup_nsMap]
 QED
@@ -440,6 +451,14 @@ Definition env_rel_sound_def:
         lookup_var x tenvE tenv = SOME (tvs', t') ∧
         tscheme_approx (num_tvs tenvE) s ts (tvs', unconvert_t t')
 End
+
+Theorem env_rel_sound_copies[simp]:
+  (env_rel_sound s (ienv with mv := m) tenv tenvE ⇔ env_rel_sound s ienv tenv tenvE) ∧
+  (env_rel_sound s (ienv with mc := m2) tenv tenvE ⇔ env_rel_sound s ienv tenv tenvE) ∧
+  (env_rel_sound s (ienv with mt := m3) tenv tenvE ⇔ env_rel_sound s ienv tenv tenvE)
+Proof
+  simp [env_rel_sound_def]
+QED
 
 Theorem env_rel_sound_lookup_none:
    !ienv tenv s tenvE id.
@@ -548,7 +567,7 @@ Theorem env_rel_sound_extend0:
     check_t (num_tvs tenvE) (FDOM s) t ∧
     (∀uv. uv ∈ FDOM s ⇒ check_t (num_tvs tenvE) ∅ (t_walkstar s (Infer_Tuvar uv)))
     ⇒
-    env_rel_sound s (ienv with inf_v := nsBind x (0,t) ienv.inf_v)
+    env_rel_sound s (ienv with <|inf_v := nsBind x (0,t) ienv.inf_v; mv := m|>)
       tenv (Bind_name x 0 (convert_t (t_walkstar s t)) tenvE)
 Proof
  rw [env_rel_sound_def]
@@ -581,7 +600,8 @@ Theorem env_rel_sound_merge0:
     env_rel_sound s ienv tenv tenvE
     ⇒
     env_rel_sound s
-       (ienv with inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) bindings)) ienv.inf_v)
+       (ienv with <|inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) bindings)) ienv.inf_v;
+                    mv := m|>)
        tenv
        (bind_var_list 0 (convert_env s bindings) tenvE)
 Proof
@@ -633,13 +653,13 @@ Theorem env_rel_e_sound_letrec_merge0:
   env_rel_sound s ienv tenv tenvE
   ⇒
   env_rel_sound s
-    (ienv with inf_v :=
+    (ienv with <|inf_v :=
       nsAppend
         (alist_to_ns
           (MAP2 (λ(f,x,e) uvar. (f,0,uvar))
             funs
             (MAP (λn. Infer_Tuvar (uvs + n)) (COUNT_LIST (LENGTH funs)))))
-        ienv.inf_v)
+        ienv.inf_v; mv := m|>)
     tenv
     (bind_var_list 0 (MAP2 (λ(f,x,e) t. (f,t))
                        funs
@@ -658,7 +678,7 @@ Proof
   rw [] >>
   drule env_rel_sound_extend0 >>
   simp [MAP_MAP_o, combinTheory.o_DEF] >>
-  disch_then (qspecl_then [`h0`, `Infer_Tuvar uvs`] mp_tac) >>
+  disch_then (qspecl_then [`m`, `h0`, `Infer_Tuvar uvs`] mp_tac) >>
   simp [check_t_def] >>
   fs [SUBSET_DEF] >>
   simp_tac (srw_ss()++ARITH_ss) [ADD1]
@@ -683,6 +703,17 @@ Definition env_rel_complete_def:
         check_t (tvs' + num_tvs tenvE) {} t' ∧*)
         tscheme_approx (num_tvs tenvE) s (tvs, unconvert_t t) (tvs', t')
 End
+
+Theorem env_rel_complete_copies[simp]:
+  (env_rel_complete s (ienv with mv := m) tenv tenvE ⇔
+     env_rel_complete s ienv tenv tenvE) ∧
+  (env_rel_complete s (ienv with mc := m2) tenv tenvE ⇔
+     env_rel_complete s ienv tenv tenvE) ∧
+  (env_rel_complete s (ienv with mt := m3) tenv tenvE ⇔
+     env_rel_complete s ienv tenv tenvE)
+Proof
+  simp [env_rel_complete_def]
+QED
 
 Theorem env_rel_complete_lookup_none:
    !ienv tenv s tenvE x.
@@ -839,7 +870,8 @@ QED
 
 Theorem env_rel_empty[simp]:
    env_rel <| v := nsEmpty; c := nsEmpty; t := nsEmpty |>
-           <| inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty |>
+           <| inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty;
+              mv := ns_copy nsEmpty; mc := ns_copy nsEmpty; mt := ns_copy nsEmpty |>
 Proof
   rw [env_rel_def, ienv_ok_def, ienv_val_ok_def, env_rel_sound_def,
       lookup_var_def, env_rel_complete_def, env_rel_mods_def] >>
@@ -926,8 +958,10 @@ Proof
     by fs [env_rel_def, env_rel_sound_def] >>
   qexists_tac
     `<|inf_v := opened_v; inf_c := typed_open.c;
-       inf_t := typed_open.t|>` >>
-  rw [open_ienv_def] >>
+       inf_t := typed_open.t; mv := ns_copy opened_v;
+       mc := ns_copy typed_open.c; mt := ns_copy typed_open.t|>` >>
+  fs [env_rel_def, ienv_ok_def] >>
+  rw [open_ienv_def, mlstring_namespacePropsTheory.msOpen_ns_copy] >>
   fs []
 QED
 
@@ -1065,7 +1099,10 @@ Definition tenv_to_ienv_def:
   tenv_to_ienv tenv =
     <| inf_v := nsMap (\(tvs, t). (tvs, unconvert_t t)) tenv.v;
        inf_c := tenv.c;
-       inf_t := tenv.t |>
+       inf_t := tenv.t;
+       mv := ns_copy (nsMap (\(tvs, t). (tvs, unconvert_t t)) tenv.v);
+       mc := ns_copy tenv.c;
+       mt := ns_copy tenv.t |>
 End
 
 Theorem tenv_to_ienv_extend:
@@ -1191,7 +1228,9 @@ Proof
 QED
 
 Theorem open_envs_none:
-  env_rel_mods ienv tenv ∧ ienv.inf_c = tenv.c ∧ ienv.inf_t = tenv.t ⇒
+  env_rel_mods ienv tenv ∧ ienv.inf_c = tenv.c ∧ ienv.inf_t = tenv.t ∧
+  ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+  ienv.mt = ns_copy ienv.inf_t ⇒
   (open_ienv path ienv = NONE ⇔ open_tenv path tenv = NONE)
 Proof
   strip_tac
@@ -1199,9 +1238,9 @@ Proof
        by (Cases_on `path` >> fs [env_rel_mods_def])
   >> Cases_on `nsOpen path ienv.inf_v`
   >> Cases_on `nsOpen path tenv.v`
-  >> fs [open_ienv_def, open_tenv_def]
+  >> fs [open_ienv_def, open_tenv_def, mlstring_namespacePropsTheory.msOpen_ns_copy]
   >> every_case_tac
-  >> simp []
+  >> gvs []
 QED
 
 Theorem env_rel_sound_open:

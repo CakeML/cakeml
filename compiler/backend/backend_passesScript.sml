@@ -18,13 +18,15 @@ Datatype:
            | Data ((num # num # dataLang$prog # metadata) list)
            | Word ((num # num # wordLang$prog # metadata) list)
            | Stack ((num # stackLang$prog # metadata) list)
-           | Lab (sec list)
+           | Lab labLang$prog
 End
 
 Definition to_flat_all_def:
   to_flat_all (c:config) p =
     let ps = [] in
     let ps = ps ++ [(«original source code»,Source p)] in
+    let p = source_eval_init$compile_decs p in
+    let ps = ps ++ [(«after source_eval_init»,Source p)] in
     let p = source_dce$compile_decs p in
     let ps = ps ++ [(«after source_dce»,Source p)] in
     let p = source_let$compile_decs p in
@@ -315,7 +317,7 @@ Definition to_lab_all_def:
     let ps = ps ++ [(«after stack_alloc»,Stack prog)] in
     let prog = stack_remove$compile (arch_wordsize asm_conf.ISA) stack_conf.jump offset
                  (is_gen_gc data_conf.gc_kind)
-                 max_heap sp InitGlobals_location prog in
+                 max_heap (malloc_heap_lim (arch_width_bits (arch_wordsize asm_conf.ISA)) data_conf) sp InitGlobals_location prog in
     let ps = ps ++ [(«after stack_remove»,Stack prog)] in
     let prog = stack_names$compile stack_conf.reg_names prog in
     let ps = ps ++ [(«after stack_names»,Stack prog)] in
@@ -335,8 +337,6 @@ QED
 Definition to_target_all_def:
   to_target_all asm_conf (c:config) p =
     let (ps,bm,c,p) = to_lab_all asm_conf c p in
-    let p = filter_skip p in
-    let ps = ps ++ [(«after filter_skip»,Lab p)] in
     let p = compile_lab asm_conf c.lab_conf p in
       ((ps: (mlstring # any_prog) list), attach_bitmaps c bm p)
 End
@@ -351,8 +351,6 @@ QED
 
 Definition from_lab_all_def:
   from_lab_all ps asm_conf (c:config) p (bm:num list) =
-    let p = filter_skip p in
-    let ps = ps ++ [(«after filter_skip»,Lab p)] in
     let p = compile_lab asm_conf c.lab_conf p in
       ((ps: (mlstring # any_prog) list), attach_bitmaps c bm p)
 End
@@ -376,7 +374,7 @@ Definition from_stack_all_def:
     let ps = ps ++ [(«after stack_alloc»,Stack prog)] in
     let prog = stack_remove$compile (arch_wordsize asm_conf.ISA) stack_conf.jump offset
                  (is_gen_gc data_conf.gc_kind)
-                 max_heap sp InitGlobals_location prog in
+                 max_heap (malloc_heap_lim (arch_width_bits (arch_wordsize asm_conf.ISA)) data_conf) sp InitGlobals_location prog in
     let ps = ps ++ [(«after stack_remove»,Stack prog)] in
     let prog = stack_names$compile stack_conf.reg_names prog in
     let ps = ps ++ [(«after stack_names»,Stack prog)] in
@@ -495,29 +493,62 @@ Proof
 QED
 
 Definition any_prog_pp_def:
-  any_prog_pp p = case p of
+  any_prog_pp fs p = case p of
     | Source p => source_to_strs p
     | Flat p => flat_to_strs p
-    | Clos decs funs => clos_to_strs (decs,funs)
-    | Bvl p => bvl_to_strs p
-    | Bvi p => bvi_to_strs p
-    | Data p => data_to_strs p
-    | Word p => word_to_strs p
-    | Stack p => stack_to_strs p
-    | Lab p => lab_to_strs p
+    | Clos decs funs => clos_to_strs fs (decs,funs)
+    | Bvl p => bvl_to_strs fs p
+    | Bvi p => bvi_to_strs fs p
+    | Data p => data_to_strs fs p
+    | Word p => word_to_strs fs p
+    | Stack p => stack_to_strs fs p
+    | Lab p => lab_to_strs fs p
 End
 
-Definition pp_with_title_def:
-  pp_with_title pp (title,p) acc =
-    Append (List [«# »; title; «\n\n»]) $
-    Append (pp p) acc
+Definition any_prog_lang_def:
+  any_prog_lang p = case p of
+    | Source _ => «source»
+    | Flat _ => «flat»
+    | Clos _ _ => «clos»
+    | Bvl _ => «bvl»
+    | Bvi _ => «bvi»
+    | Data _ => «data»
+    | Word _ => «word»
+    | Stack _ => «stack»
+    | Lab _ => «lab»
+End
+
+(* intermediate forms that have functions with names *)
+Definition any_prog_has_funs_def:
+  any_prog_has_funs p = case p of
+    | Source _ => F
+    | Flat _ => F
+    | Clos _ funs => ¬NULL funs
+    | _ => T
+End
+
+Definition keep_pass_def:
+  keep_pass (tc:tap_config) title p =
+    ((NULL tc.explore_langs ∨ MEM (any_prog_lang p) tc.explore_langs) ∧
+     (NULL tc.explore_passes ∨ any_substring tc.explore_passes title) ∧
+     (NULL tc.explore_funs ∨ any_prog_has_funs p))
+End
+
+(* pretty prints the intermediate forms selected by the tap_config *)
+Definition explore_pp_def:
+  explore_pp tc [] = Nil ∧
+  explore_pp tc ((title,p)::ps) =
+    if keep_pass tc title p then
+      Append (List [«# »; title; «\n\n»]) $
+      Append (any_prog_pp tc.explore_funs p) (explore_pp tc ps)
+    else explore_pp tc ps
 End
 
 Definition compile_tap_def:
   compile_tap asm_conf (c:config) p =
     if c.tap_conf.explore_flag then
       let (ps,out) = to_target_all asm_conf c p in
-        (out, FOLDR (pp_with_title any_prog_pp) Nil ps)
+        (out, explore_pp c.tap_conf ps)
     else (compile asm_conf c p, Nil)
 End
 

@@ -392,7 +392,6 @@ val _ = update_precondition intnum_side;
 
 val res = translate numint_def;
 val res = translate numset_to_intlist_def;
-val res = translate union_def;
 val res = translate domlist_def;
 
 Theorem domlist_side:

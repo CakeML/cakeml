@@ -45,7 +45,8 @@ Theorem safe_exp_simps[simp] =
     “safe_exp (Letrec f x)”,
     “safe_exp (Tannot e t)”,
     “safe_exp (Lannot e l)”,
-    “safe_exp (Open path e)”]
+    “safe_exp (Open path e)”,
+    “safe_exp (Assert e sa)”]
   |> map (SIMP_CONV (srw_ss()) [safe_exp_def])
   |> map (SIMP_RULE (srw_ss()) [GSYM safe_exp_def, SF ETA_ss])
   |> LIST_CONJ;
@@ -257,9 +258,8 @@ QED
 
 Definition eval_state_ok_def:
   eval_state_ok NONE = T ∧
-  eval_state_ok (SOME (EvalDecs s)) =
-    (∀v ds. s.decode_decs v = SOME ds ⇒ EVERY safe_dec ds) ∧
-  eval_state_ok _ = F
+  eval_state_ok (SOME (s:source_eval_state)) =
+    (∀v ds. s.decode_decs v = SOME ds ⇒ EVERY safe_dec ds)
 End
 
 Definition state_ok_def:

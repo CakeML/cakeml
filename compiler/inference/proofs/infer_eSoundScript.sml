@@ -10,6 +10,7 @@ Libs
   preamble
 
 val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj"]
+val _ = augment_srw_ss [rewrites [mlstring_namespacePropsTheory.ns_copy_simps]];
 
 (* ---------- sub_completion ---------- *)
 
@@ -253,6 +254,8 @@ Theorem infer_p_sound:
     tenv_ctor_ok tenv.c ∧
     ienv.inf_c = tenv.c ∧
     ienv.inf_t = tenv.t ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t ∧
     tenv_abbrev_ok tenv.t ∧
     sub_completion tvs st'.next_uvar st'.subst extra_constraints s
     ⇒
@@ -263,6 +266,8 @@ Theorem infer_p_sound:
     tenv_ctor_ok tenv.c ∧
     ienv.inf_c = tenv.c ∧
     ienv.inf_t = tenv.t ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t ∧
     tenv_abbrev_ok tenv.t ∧
     sub_completion tvs st'.next_uvar st'.subst extra_constraints s
     ⇒
@@ -387,6 +392,108 @@ Proof
       `?ts. sub_completion tvs st''.next_uvar st''.subst ts s` by metis_tac [sub_completion_infer_p] >>
       fs [convert_env_def] >>
       metis_tac [])
+QED
+
+Theorem sub_completion_infer_shape[local]:
+  (!l ienv sa t st1 st2 n ts2 s.
+    infer_shape l ienv sa t st1 = (M_success (), st2) ∧
+    sub_completion n st2.next_uvar st2.subst ts2 s
+    ⇒
+    ?ts1. sub_completion n st1.next_uvar st1.subst (ts1 ++ ts2) s) ∧
+  (!l ienv sas ts st1 st2 n ts2 s.
+    infer_shapes l ienv sas ts st1 = (M_success (), st2) ∧
+    sub_completion n st2.next_uvar st2.subst ts2 s
+    ⇒
+    ?ts1. sub_completion n st1.next_uvar st1.subst (ts1 ++ ts2) s)
+Proof
+  rw [sub_completion_def, pure_add_constraints_append] >>
+  imp_res_tac infer_shape_constraints >>
+  imp_res_tac infer_shape_next_uvar_mono >>
+  first_assum (irule_at Any) >> simp [] >>
+  full_simp_tac (srw_ss()++ARITH_ss) [SUBSET_DEF]
+QED
+
+Theorem infer_shape_sound:
+  (!l ienv sa t st st' tenv tvs extra_constraints s.
+    infer_shape l ienv sa t st = (M_success (), st') ∧
+    t_wfs st.subst ∧
+    tenv_ctor_ok tenv.c ∧
+    ienv.inf_c = tenv.c ∧
+    ienv.inf_t = tenv.t ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t ∧
+    tenv_abbrev_ok tenv.t ∧
+    sub_completion tvs st'.next_uvar st'.subst extra_constraints s
+    ⇒
+    type_shape tvs tenv sa (convert_t (t_walkstar s t))) ∧
+  (!l ienv sas ts st st' tenv tvs extra_constraints s.
+    infer_shapes l ienv sas ts st = (M_success (), st') ∧
+    t_wfs st.subst ∧
+    tenv_ctor_ok tenv.c ∧
+    ienv.inf_c = tenv.c ∧
+    ienv.inf_t = tenv.t ∧
+    ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
+    ienv.mt = ns_copy ienv.inf_t ∧
+    tenv_abbrev_ok tenv.t ∧
+    sub_completion tvs st'.next_uvar st'.subst extra_constraints s
+    ⇒
+    type_shapes tvs tenv sas (MAP (convert_t o t_walkstar s) ts))
+Proof
+  ho_match_mp_tac infer_shape_ind >>
+  rw [infer_shape_def, success_eqns, remove_pair_lem, type_shape_def]
+  >- (
+    fs [] >>
+    imp_res_tac t_unify_apply >>
+    imp_res_tac t_unify_wfs >>
+    imp_res_tac sub_completion_apply >>
+    imp_res_tac sub_completion_wfs >>
+    fs [t_walkstar_eqn1, convert_t_def, t_of_t_num_of])
+  >- (
+    rename1 `infer_p _ _ _ st = (M_success pres, st1)` >>
+    PairCases_on `pres` >> fs [] >>
+    `t_wfs st1.subst` by metis_tac [infer_p_wfs] >>
+    imp_res_tac t_unify_apply >> imp_res_tac t_unify_wfs >>
+    imp_res_tac sub_completion_apply >>
+    imp_res_tac sub_completion_unify2 >>
+    drule (cj 1 infer_p_sound) >>
+    disch_then (qspecl_then [`tenv`, `tvs`, `(t,pres0)::extra_constraints`, `s`]
+                  mp_tac) >>
+    simp [] >> strip_tac >>
+    qexistsl_tac [`ienv_con_arity ienv cn`, `convert_env s pres1`] >> fs [])
+  >- (
+    imp_res_tac t_unify_wfs >> imp_res_tac t_unify_apply >>
+    drule (cj 2 sub_completion_infer_shape) >> disch_then drule >>
+    strip_tac >> fs [] >>
+    imp_res_tac sub_completion_apply >>
+    imp_res_tac sub_completion_wfs >>
+    first_x_assum drule >>
+    disch_then (qspecl_then [`tenv`, `tvs`, `extra_constraints`, `s`] mp_tac) >>
+    simp [] >> strip_tac >>
+    gvs [t_walkstar_eqn1, convert_t_def, MAP_MAP_o])
+  >- (
+    imp_res_tac t_unify_wfs >> imp_res_tac t_unify_apply >>
+    drule (cj 1 sub_completion_infer_shape) >> disch_then drule >>
+    strip_tac >> fs [] >>
+    imp_res_tac sub_completion_apply >>
+    imp_res_tac sub_completion_wfs >>
+    first_x_assum drule >>
+    disch_then (qspecl_then [`tenv`, `tvs`, `extra_constraints`, `s`] mp_tac) >>
+    simp [] >> strip_tac >>
+    gvs [t_walkstar_eqn1, convert_t_def])
+  >- (
+    rename1 `infer_shape _ _ _ _ st = (M_success (), st1)` >>
+    drule (cj 2 sub_completion_infer_shape) >> disch_then drule >> strip_tac >>
+    qpat_x_assum `∀st st' tenv tvs extra_constraints s.
+                    infer_shape _ _ _ _ _ = _ ∧ _ ⇒ _` drule >>
+    disch_then (qspecl_then [`tenv`, `tvs`, `ts1 ++ extra_constraints`, `s`]
+                  mp_tac) >>
+    simp []) >>
+  rename1 `infer_shape _ _ _ _ st = (M_success (), st1)` >>
+  imp_res_tac (cj 1 infer_shape_wfs) >>
+  qpat_x_assum `∀st st' tenv tvs extra_constraints s.
+                  infer_shapes _ _ _ _ _ = _ ∧ _ ⇒ _` drule >>
+  disch_then (qspecl_then [`tenv`, `tvs`, `extra_constraints`, `s`] mp_tac) >>
+  simp []
 QED
 
 Theorem letrec_lemma[local]:
@@ -601,7 +708,7 @@ Proof
     rename1 `open_ienv path ienv = SOME opened`
     >> `∃typed_open. open_tenv path tenv = SOME typed_open`
       by (
-        fs [env_rel_sound_def]
+        fs [env_rel_sound_def, ienv_ok_def]
         >> metis_tac [open_envs_none, option_nchotomy, NOT_SOME_NONE])
     >> rename1 `open_tenv path tenv = SOME typed_open`
     >> `ienv_ok (count st.next_uvar) (extend_dec_ienv opened ienv)`
@@ -612,6 +719,20 @@ Proof
       by metis_tac [env_rel_sound_open]
     >> simp [Once type_e_cases]
     >> metis_tac [num_tvs_tveMask])
+  >~ [`type_e _ _ (Assert _ _) _`] >- (
+    simp [Once type_e_cases] >>
+    rename1 `infer_e _ _ _ st = (M_success t, st1)` >>
+    drule (cj 1 sub_completion_infer_shape) >> disch_then drule >> strip_tac >>
+    conj_tac
+    >- (first_x_assum drule >>
+        disch_then (qspecl_then [`tenv`, `tenvE`, `ts1 ++ extra_constraints`, `s`]
+                      mp_tac) >>
+        simp []) >>
+    drule (cj 1 infer_shape_sound) >>
+    disch_then (qspecl_then [`tenv`, `num_tvs tenvE`, `extra_constraints`, `s`]
+                  mp_tac) >>
+    impl_tac >- (fs [env_rel_sound_def, ienv_ok_def] >> metis_tac [infer_e_wfs]) >>
+    simp [])
   >> rw [check_t_def] >>
   fs [check_t_def] >>
   ONCE_REWRITE_TAC [type_e_cases] >>
@@ -682,7 +803,9 @@ Proof
  (* Lit float64 *)
  >- binop_tac
  >- ( (* Var *)
-   drule env_rel_sound_lookup_some
+   `ienv.mv = ns_copy ienv.inf_v` by fs [ienv_ok_def]
+   >> fs []
+   >> drule env_rel_sound_lookup_some
    >> disch_then drule
    >> rw []
    >> rename1 `nsLookup _ _ = SOME v`
@@ -718,6 +841,8 @@ Proof
      rw [t_walkstar_eqn1, convert_t_def, Tref_def] >>
      metis_tac [MAP_MAP_o])
  >- ( (* Con *)
+     `ienv.mc = ns_copy ienv.inf_c` by fs [ienv_ok_def] >>
+     fs [] >>
      rename1 `nsLookup _ _ = SOME v` >>
      `?tvs ts t. v = (tvs, ts, t)` by metis_tac [pair_CASES] >>
      rw [] >>
@@ -946,7 +1071,7 @@ Proof
      >> metis_tac []))
  >- ( (* Letrec *)
    qmatch_assum_abbrev_tac
-       `infer_funs _ (_ with inf_v := nsAppend bindings _) _ _ = (M_success funs_ts, st1)`
+       `infer_funs _ (_ with <|inf_v := nsAppend bindings _; mv := mbindings|>) _ _ = (M_success funs_ts, st1)`
    >> rename1 `pure_add_constraints st1.subst _ st2.subst`
    >> rename1 `infer_e _ _ _ _ = (M_success t, st3)`
    >> drule (List.nth (CONJUNCTS infer_e_wfs, 3))
@@ -958,7 +1083,7 @@ Proof
                  by metis_tac [sub_completion_infer] >>
      `?constraints2. sub_completion (num_tvs tenvE) st1.next_uvar st1.subst constraints2 s`
                  by metis_tac [sub_completion_add_constraints] >>
-     `env_rel_sound s (ienv with inf_v := nsAppend bindings ienv.inf_v) tenv (bind_var_list 0 tenv' tenvE)`
+     `env_rel_sound s (ienv with <|inf_v := nsAppend bindings ienv.inf_v; mv := mbindings|>) tenv (bind_var_list 0 tenv' tenvE)`
                  by (UNABBREV_ALL_TAC >>
                      simp_tac bool_ss [Once ADD_COMM] >>
                      match_mp_tac env_rel_e_sound_letrec_merge0 >>fs[]>>
@@ -970,12 +1095,14 @@ Proof
                      imp_res_tac infer_e_next_uvar_mono >>
                      fs []) >>
      `ienv_ok (count (LENGTH funs + st.next_uvar))
-       (ienv with inf_v := nsAppend bindings ienv.inf_v)`
+       (ienv with <|inf_v := nsAppend bindings ienv.inf_v; mv := mbindings|>)`
                  by (fs [ienv_ok_def, ienv_val_ok_def] >>
-                     irule nsAll_nsAppend >>
-                     simp []
-                     >> conj_tac >- rw [check_env_letrec_lem, Abbr `bindings`]
-                     >> metis_tac [check_env_more, DECIDE ``x ≤ y+x:num``])
+                     conj_tac >- (
+                       irule nsAll_nsAppend >>
+                       simp []
+                       >> conj_tac >- rw [check_env_letrec_lem, Abbr `bindings`]
+                       >> metis_tac [check_env_more, DECIDE ``x ≤ y+x:num``]) >>
+                     simp [Abbr `mbindings`, Abbr `bindings`])
    >> first_x_assum drule
    >> asm_simp_tac (srw_ss()) []
    >> disch_then drule
@@ -1039,7 +1166,7 @@ Proof
      irule check_freevars_empty_convert_unconvert_id >>
      metis_tac [check_freevars_empty_convert_unconvert_id])
  >- (* Tannot *)
-    (fs [env_rel_sound_def] >>
+    (fs [env_rel_sound_def, ienv_ok_def] >>
      metis_tac [])
  >- (* Tannot*)
     (`convert_t (t_walkstar s t') = type_name_subst tenv.t t`
@@ -1100,7 +1227,9 @@ Proof
            by (rw [] >>
                metis_tac [infer_p_wfs, t_unify_wfs]) >>
      imp_res_tac infer_p_check_t >>
-     `ienv_ok (count (st'' with subst:=s').next_uvar) (ienv with inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) (SND (t,env')))) ienv.inf_v)`
+     `ienv_ok (count (st'' with subst:=s').next_uvar)
+        (ienv with <|inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) (SND (t,env')))) ienv.inf_v;
+                     mv := msBindList (MAP (λ(n,t). (n,0,t)) env') ienv.mv|>)`
            by (
              fs [ienv_ok_def, ienv_val_ok_def]
              >> irule nsAll_nsAppend
@@ -1128,7 +1257,8 @@ Proof
                >> fs []
                >> metis_tac [check_t_more4])) >>
      `env_rel_sound s
-       (ienv with inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) env')) ienv.inf_v)
+       (ienv with <|inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) env')) ienv.inf_v;
+                    mv := msBindList (MAP (λ(n,t). (n,0,t)) env') ienv.mv|>)
        tenv
        (bind_var_list 0 (convert_env s env') tenvE)`
               by (
@@ -1173,7 +1303,8 @@ Proof
  `t_wfs st'''.subst ∧ t_wfs (st with next_uvar := st.next_uvar + 1).subst` by metis_tac [infer_e_wfs, infer_st_rewrs] >>
      imp_res_tac sub_completion_infer_funs >>
      `env_rel_sound s
-         (ienv with inf_v := nsBind x (0,Infer_Tuvar st.next_uvar) ienv.inf_v)
+         (ienv with <|inf_v := nsBind x (0,Infer_Tuvar st.next_uvar) ienv.inf_v;
+                      mv := msBind x (0,Infer_Tuvar st.next_uvar) ienv.mv|>)
          tenv
          (Bind_name x 0 (convert_t (t_walkstar s (Infer_Tuvar st.next_uvar))) tenvE)`
               by (match_mp_tac env_rel_sound_extend0 >>

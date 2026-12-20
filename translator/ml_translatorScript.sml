@@ -31,7 +31,8 @@ Definition empty_state_def:
     next_type_stamp := 0;
     next_exn_stamp := 0;
     eval_state := NONE;
-    ptr_eq_oracle := K (K F)|>
+    ptr_eq_oracle := K (K F);
+    eval_oracle := K (F,K (K (K 0)))|>
 End
 
 Definition build_state_def:
@@ -731,20 +732,12 @@ QED
 (* If whose guard is only known to satisfy R *)
 Theorem Eval_If_guard[local]:
   Eval env x1 (λv. ∃c. v = Boolv c ∧ R c) /\
-  Eval env x2 (b t1) /\ Eval env x3 (b t2) /\
-  (∀c. R c ⇒ (if c then t1 else t2) = t) ==>
+  (∀c. R c ⇒ Eval env (if c then x2 else x3) (b t)) ==>
   Eval env (If x1 x2 x3) (b t)
 Proof
   rw [Eval_rw]
   \\ last_x_assum (qspecl_then [‘refs’,‘po’] strip_assume_tac)
-  \\ first_x_assum drule \\ strip_tac \\ gvs []
-  \\ ‘∀refs po. ∃ck1 res refs' ck2 po'.
-        evaluate (empty_state with <|clock := ck1; refs := refs;
-                                     ptr_eq_oracle := po|>)
-          env [if c then x2 else x3] =
-        (empty_state with <|clock := ck2; refs := refs ++ refs';
-                            ptr_eq_oracle := po'|>, Rval [res]) ∧
-        b (if c then t1 else t2) res’ by (Cases_on ‘c’ \\ fs [])
+  \\ first_x_assum drule \\ strip_tac
   \\ first_x_assum (qspecl_then [‘refs ++ refs'’,‘po'’] strip_assume_tac)
   \\ qpat_x_assum ‘evaluate _ env [x1] = _’ assume_tac
   \\ drule_then (qspec_then ‘ck1'’ mp_tac) evaluate_add_to_clock
@@ -762,10 +755,58 @@ Theorem Eval_PtrEq:
 Proof
   rpt strip_tac
   \\ irule Eval_If_guard
-  \\ qexistsl_tac [‘λc. c ⇒ y1 = y2’,‘t1’,‘t2’]
-  \\ simp []
+  \\ qexists_tac ‘λc. c ⇒ y1 = y2’ \\ BETA_TAC
   \\ conj_tac >- (rw [ptr_eq_def] \\ gvs [])
   \\ irule Eval_PtrEq_guard \\ qexists_tac ‘a’ \\ simp []
+QED
+
+(* Guards that may give false negatives, composable with andalso *)
+Theorem Eval_PtrEq_test:
+  Eval env x1 (a y1) /\ Eval env x2 (a y2) ==>
+  EqualityType a ==>
+  Eval env (App PtrEq [x1;x2])
+    (\v. ?c. v = Boolv c /\ (c ==> ptr_eq y1 y2))
+Proof
+  rewrite_tac [ptr_eq_def]
+  \\ MATCH_ACCEPT_TAC Eval_PtrEq_guard
+QED
+
+Theorem Eval_Bool_guard:
+  Eval env e (BOOL p) ==>
+  Eval env e (\v. ?c. v = Boolv c /\ (c ==> p))
+Proof
+  rw [Eval_def, BOOL_def]
+  \\ first_x_assum (qspecl_then [`refs`,`po`] strip_assume_tac)
+  \\ asm_exists_tac \\ simp []
+QED
+
+Theorem Eval_And_guard:
+  Eval env e1 (\v. ?c. v = Boolv c /\ (c ==> p)) /\
+  Eval env e2 (\v. ?c. v = Boolv c /\ (c ==> q)) ==>
+  Eval env (Log Andalso e1 e2)
+    (\v. ?c. v = Boolv c /\ (c ==> p /\ q))
+Proof
+  rw [Eval_rw]
+  \\ last_x_assum assume_tac
+  \\ Eval2_tac
+  \\ qmatch_asmsub_rename_tac `guard_value ==> p`
+  \\ Cases_on `guard_value`
+  \\ fs [EVAL ``do_log Andalso (Boolv T) e2``,
+         EVAL ``do_log Andalso (Boolv F) e2``, state_component_equality]
+  \\ qexists_tac `F` \\ simp [EVAL ``Boolv F``]
+QED
+
+Theorem Eval_PtrEq_If:
+  (a1 ==> Eval env e (\v. ?c. v = Boolv c /\ (c ==> p))) /\
+  (a2 ==> Eval env e1 (b t1)) /\ (a3 ==> Eval env e2 (b t2)) ==>
+  (p ==> t1 = t2) ==>
+  (a1 /\ (CONTAINER p ==> a2) /\ a3 ==>
+   Eval env (If e e1 e2) (b (if p then t1 else t2)))
+Proof
+  rw [CONTAINER_def]
+  \\ irule Eval_If_guard
+  \\ qexists_tac ‘λc. c ⇒ p’
+  \\ rw [] \\ gvs []
 QED
 
 (* booleans *)
@@ -3420,12 +3461,21 @@ Proof
   \\ intLib.ARITH_TAC
 QED
 
+Theorem int_shift_num[local]:
+  int_shift (&m) (&n) = &(m * 2 ** n) /\
+  int_shift (&m) (-&n) = &(m DIV 2 ** n)
+Proof
+  rw [int_bitwiseTheory.int_shift_def,INT_DIV,INT_EXP]
+QED
+
 local
   val operations =
     [("add", “ast$Add”, false), ("sub", “ast$Sub”, false), ("mul", “ast$Mul”, false),
      ("div", “ast$Div RoundDown”, false), ("mod", “ast$Mod RoundDown”, false),
+     ("and", “ast$And”, false), ("or", “ast$Or”, false), ("xor", “ast$Xor”, false),
      ("lt", “ast$Compare ast$Lt”, true), ("le", “ast$Compare ast$Leq”, true),
      ("gt", “ast$Compare ast$Gt”, true), ("ge", “ast$Compare ast$Geq”, true), ("eq", “ast$Equal”, true)]
+  fun shift name = (name, “ast$Shift ast$Lsl”, false)
   fun derive prefix suffix (name, primitive, is_test) = let
     val is_num = prefix = "smallnum"
     val with_witness = suffix <> ""
@@ -3455,7 +3505,7 @@ local
            [GSYM NUM_def,do_arith_def,do_test_def,check_type_def,dest_Litv_def,
             do_eq_def,lit_same_type_def,semanticPrimitivesTheory.int_cmp_def,
             INT_ADD,INT_MUL,INT_DIV,INT_MOD,INT_LT,INT_LE,INT_GT,INT_GE,INT_INJ,
-            GREATER_DEF,GREATER_EQ]
+            GREATER_DEF,GREATER_EQ,int_shift_num]
       |> REWRITE_RULE
            [index_in_bounds_num_sub,index_in_bounds_num_div,
             index_in_bounds_num_mod,index_in_bounds_mod]
@@ -3465,11 +3515,95 @@ local
         (RAND_CONV (RAND_CONV (REWR_CONV (SYM def))))) theorem
     in save_thm ("Eval_" ^ prefix ^ "_" ^ name ^ suffix, theorem) end
 in
-  val _ = List.app (fn prefix =>
+  val _ = List.app (fn (prefix, shift_name) =>
     List.app (fn suffix => List.app (fn operation =>
-      (derive prefix suffix operation; ())) operations) ["", "_vec", "_str"])
-    ["smallnum", "smallint"]
+      (derive prefix suffix operation; ())) (shift shift_name :: operations))
+      ["", "_vec", "_str"])
+    [("smallnum", "shift_left"), ("smallint", "shift")]
 end;
+
+(* The source only has Shift Lsl, so a shift right is a shift left by the
+   negated amount. *)
+
+Theorem index_in_bounds_shift_right[local]:
+  index_in_bounds bound (&i) /\ index_in_bounds bound (&j) ==>
+  index_in_bounds bound (-&j) /\ index_in_bounds bound (&(i DIV 2 ** j))
+Proof
+  `0n < 2 ** j` by simp []
+  \\ drule DIV_LESS_EQ
+  \\ disch_then (qspec_then `i` assume_tac)
+  \\ Cases_on `bound`
+  \\ simp [index_in_bounds_def,INT_LE_LNEG,INT_ADD]
+QED
+
+Theorem Eval_negated_amount[local]:
+  Eval env x2 (NUM j) ==>
+  index_in_bounds NONE (&j) ==>
+  Eval env (App (UnsafeIndexArith Sub) [Lit (IntLit 0); x2]) (INT (-&j))
+Proof
+  rw [NUM_def]
+  \\ irule Eval_UnsafeIndexArith
+  \\ qexistsl_tac [`0`,`&j`]
+  \\ gvs [Eval_Val_INT,PRECONDITION_def,do_arith_def,index_in_bounds_def,
+          INT_LE_LNEG,INT_ADD]
+QED
+
+Theorem Eval_smallnum_shift_right:
+  Eval env x1 (NUM n1) ==>
+  Eval env x2 (NUM n2) ==>
+  PRECONDITION (index_in_bounds NONE (&n1) /\ index_in_bounds NONE (&n2)) ==>
+  Eval env (App (UnsafeIndexArith (Shift Lsl))
+              [x1; App (UnsafeIndexArith Sub) [Lit (IntLit 0); x2]])
+    (NUM (smallnum_shift_right n1 n2))
+Proof
+  rw [PRECONDITION_def,smallnum_shift_right_def]
+  \\ drule_all Eval_negated_amount \\ strip_tac
+  \\ imp_res_tac index_in_bounds_shift_right
+  \\ fs [NUM_def]
+  \\ irule Eval_UnsafeIndexArith
+  \\ qexistsl_tac [`&n1`,`-&n2`]
+  \\ simp [PRECONDITION_def,do_arith_def,int_shift_num]
+QED
+
+Theorem Eval_smallnum_shift_right_vec:
+  Eval env x1 (NUM n1) ==>
+  Eval env x2 (NUM n2) ==>
+  Eval env x3 (VECTOR_TYPE a witness) ==>
+  PRECONDITION (index_in_bounds (SOME (256 * length witness)) (&n1) /\
+    index_in_bounds (SOME (256 * length witness)) (&n2) /\
+    index_in_bounds NONE (&n2)) ==>
+  Eval env (App (UnsafeIndexArith (Shift Lsl))
+              [x1; App (UnsafeIndexArith Sub) [Lit (IntLit 0); x2]; x3])
+    (NUM (smallnum_shift_right_vec n1 n2 witness))
+Proof
+  rw [PRECONDITION_def,smallnum_shift_right_vec_def]
+  \\ drule_all Eval_negated_amount \\ strip_tac
+  \\ imp_res_tac index_in_bounds_shift_right
+  \\ fs [NUM_def]
+  \\ irule Eval_UnsafeIndexArith_vec
+  \\ qexistsl_tac [`a`,`&n1`,`-&n2`,`witness`]
+  \\ simp [PRECONDITION_def,do_arith_def,int_shift_num]
+QED
+
+Theorem Eval_smallnum_shift_right_str:
+  Eval env x1 (NUM n1) ==>
+  Eval env x2 (NUM n2) ==>
+  Eval env x3 (STRING_TYPE witness) ==>
+  PRECONDITION (index_in_bounds (SOME (32 * strlen witness)) (&n1) /\
+    index_in_bounds (SOME (32 * strlen witness)) (&n2) /\
+    index_in_bounds NONE (&n2)) ==>
+  Eval env (App (UnsafeIndexArith (Shift Lsl))
+              [x1; App (UnsafeIndexArith Sub) [Lit (IntLit 0); x2]; x3])
+    (NUM (smallnum_shift_right_str n1 n2 witness))
+Proof
+  rw [PRECONDITION_def,smallnum_shift_right_str_def]
+  \\ drule_all Eval_negated_amount \\ strip_tac
+  \\ imp_res_tac index_in_bounds_shift_right
+  \\ fs [NUM_def]
+  \\ irule Eval_UnsafeIndexArith_str
+  \\ qexistsl_tac [`&n1`,`-&n2`,`witness`]
+  \\ simp [PRECONDITION_def,do_arith_def,int_shift_num]
+QED
 
 Definition VECTOR_v_def:
   VECTOR_v v_a (Vector l) = Vectorv (MAP v_a l)
@@ -3718,6 +3852,97 @@ Proof
   \\ qsuff_tac ‘env with v := nsOptBind NONE res env.v = env’
   THEN1 fs [pure_seq_def,state_component_equality]
   \\ fs [sem_env_component_equality,namespaceTheory.nsOptBind_def]
+QED
+
+
+(* Runtime shape assertions: assert_shape is the identity at the HOL level and
+   is translated to the Assert expression. The side condition of Eval_Assert
+   says that the refinement invariant guarantees the shape; the lemmas below
+   discharge it for common refinement invariants. *)
+
+Definition assert_shape_def:
+  assert_shape (sa:shape_assert) x = x
+End
+
+(* The checked (deep) shape dsa may differ from the HOL-level argument sa,
+   e.g. when constructor names are replaced by the translator's names. *)
+Theorem Eval_Assert:
+  ∀sa.
+    Eval env exp (a x) ∧ (∀v. a x v ⇒ check_shape env.c dsa v) ⇒
+    Eval env (Assert exp dsa) (a (assert_shape sa x))
+Proof
+  rw [Eval_def, eval_rel_def, assert_shape_def] >>
+  first_x_assum (qspecl_then [`refs`, `po`] strip_assume_tac) >>
+  qexistsl_tac [`res`, `refs'`, `po'`] >> simp [evaluate_def] >>
+  qexistsl_tac [`ck1`, `ck2`] >> simp []
+QED
+
+Theorem check_shape_AnyA:
+  check_shape c AnyA v
+Proof
+  simp [check_shape_def]
+QED
+
+Theorem INT_check_shape:
+  INT i v ⇒ check_shape c (PrimA IntT) v
+Proof
+  simp [INT_def, check_shape_def, check_type_def]
+QED
+
+Theorem NUM_check_shape:
+  NUM n v ⇒ check_shape c (PrimA IntT) v
+Proof
+  simp [NUM_def, INT_def, check_shape_def, check_type_def]
+QED
+
+Theorem BOOL_check_shape:
+  BOOL b v ⇒ check_shape c (PrimA BoolT) v
+Proof
+  Cases_on `b` >> simp [BOOL_def, check_shape_def, check_type_def]
+QED
+
+Theorem CHAR_check_shape:
+  CHAR ch v ⇒ check_shape c (PrimA CharT) v
+Proof
+  simp [CHAR_def, check_shape_def, check_type_def]
+QED
+
+Theorem STRING_TYPE_check_shape:
+  STRING_TYPE str v ⇒ check_shape c (PrimA StrT) v
+Proof
+  simp [STRING_TYPE_def, check_shape_def, check_type_def]
+QED
+
+Theorem LIST_TYPE_check_shape:
+  (∀x v. a x v ⇒ check_shape c sa v) ⇒
+  ∀l v. LIST_TYPE a l v ⇒ check_shape c (ListA sa) v
+Proof
+  strip_tac >> Induct >> rw [LIST_TYPE_def] >>
+  simp [check_shape_def, v_to_list_def, list_type_num_def] >>
+  qpat_x_assum `∀v. LIST_TYPE _ _ v ⇒ _` drule >>
+  simp [check_shape_def] >>
+  CASE_TAC >> simp [] >> metis_tac []
+QED
+
+Theorem PAIR_TYPE_check_shape:
+  (∀x v. a x v ⇒ check_shape c sa v) ⇒
+  (∀y v. b y v ⇒ check_shape c sb v) ⇒
+  ∀p v. PAIR_TYPE a b p v ⇒ check_shape c (TupleA [sa; sb]) v
+Proof
+  rpt strip_tac >> PairCases_on `p` >> fs [PAIR_TYPE_def] >>
+  simp [check_shape_def] >> metis_tac []
+QED
+
+(* A constructor of the right type passes ConsA, whichever constructor it is *)
+Theorem check_shape_ConsA:
+  nsLookup c cn = SOME (n, stamp) ∧
+  v = Conv (SOME stamp') vs ∧ same_type stamp stamp' ∧
+  (same_ctor stamp stamp' ⇒ LENGTH vs = n) ⇒
+  check_shape c (ConsA cn) v
+Proof
+  `∀m vs. LENGTH vs = m ⇒ pmatch_list c [] (REPLICATE m Pany) vs [] = Match []`
+    by (Induct >> Cases >> rw [pmatch_def]) >>
+  rw [check_shape_def, con_arity_def, pmatch_def] >> rw []
 QED
 
 
@@ -4040,6 +4265,7 @@ Definition no_change_refs_def:
   no_change_refs (Con _ es) = EVERY no_change_refs es /\
   no_change_refs (Tannot e _) = no_change_refs e /\
   no_change_refs (Lannot e _) = no_change_refs e /\
+  no_change_refs (Assert e _) = no_change_refs e /\
   no_change_refs (Mat e pats) =
     (no_change_refs e /\ EVERY no_change_refs (MAP SND pats)) /\
   no_change_refs (App oper es) = ((case oper of

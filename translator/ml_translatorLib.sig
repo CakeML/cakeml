@@ -13,6 +13,10 @@ sig
     val hol2deep     : Context.t -> term -> thm
     val hol2val      : term -> term  (* e.g. try hol2val ``5:num`` *)
 
+    val starts_with_ptr_eq    : term -> bool
+    val ptr_eq_guard          : Context.t -> term -> thm
+    val discharge_ptr_eq_side : thm -> thm
+
     val concretise : term list -> unit
     val concretise_all : unit -> unit
 
@@ -163,5 +167,8 @@ sig
 
     (* configure whether sub_check is default for num subtraction *)
     val use_sub_check : bool -> unit
+
+    (* whether num subtraction generates preconditions, i.e. is not checked *)
+    val sub_generates_precondition : unit -> bool
 
 end

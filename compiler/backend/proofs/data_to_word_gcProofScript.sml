@@ -7,7 +7,7 @@ Libs
 Ancestors
   wordSem
   mllist dataSem wordSem[qualified] data_to_word backendProps
-  data_to_word_memoryProof dataProps copying_gc int_bitwise
+  data_to_word_memoryProof data_to_word_heap_growProof dataProps copying_gc int_bitwise
   finite_map wordProps While set_sep semanticsProps alignment
   wordLang word_bignumProof gen_gc_partial gc_shared
   word_gcFunctions gen_gc[qualified]
@@ -4613,14 +4613,17 @@ Proof
 QED
 
 Definition limits_inv_def:
-  limits_inv (lims:dataSem$limits) heaplength t_stack_limit c_len_size c_has_fp_ops c_has_fp_tern <=>
+  limits_inv (lims:dataSem$limits) heaplength t_stack_limit c_len_size c_has_fp_ops c_has_fp_tern
+    (c_malloc_heap:bool) c_gc_kind halves <=>
     lims.stack_limit = t_stack_limit /\
     lims.length_limit = c_len_size /\
     lims.arch_64_bit = (dimindex (:'a) = 64) /\
-    heaplength = SOME (Word (bytes_in_word * n2w lims.heap_limit :'a word)) /\
+    (~c_malloc_heap ==>
+     heaplength = SOME (Word (bytes_in_word * n2w lims.heap_limit :'a word))) /\
     lims.heap_limit * w2n (bytes_in_word:'a word) < dimword (:'a) /\
     lims.has_fp_ops = c_has_fp_ops /\
-    lims.has_fp_tops = c_has_fp_tern
+    lims.has_fp_tops = c_has_fp_tern /\
+    (c_malloc_heap ==> c_gc_kind = Simple /\ halves)
 End
 
 val s = ``(s:('c,'ffi) dataSem$state)``
@@ -4630,8 +4633,10 @@ Definition state_rel_thm:
     (* I/O, clock and handler are the same, GC is fixed, code is compiled *)
     (t.ffi = s.ffi) /\
     (t.clock = s.clock) /\
+    (arch_width_bits s.arch_width = dimindex (:'a)) /\
     (t.handler = s.handler) /\
     (t.gc_fun = word_gc_fun c) /\
+    (t.heap_grow = c.malloc_heap) /\
     code_rel c s.code t.code /\
     code_oracle_rel c s.compile s.compile_oracle t.store
       t.compile t.compile_oracle t.code_buffer t.data_buffer /\
@@ -4651,7 +4656,9 @@ Definition state_rel_thm:
     option_le t.stack_max s.stack_max /\
     t.stack_size = s.stack_frame_sizes /\
     t.locals_size = s.locals_size /\
-    limits_inv s.limits (FLOOKUP t.store HeapLength) t.stack_limit c.len_size c.has_fp_ops c.has_fp_tern /\
+    limits_inv s.limits (FLOOKUP t.store HeapLength) t.stack_limit c.len_size c.has_fp_ops c.has_fp_tern
+      c.malloc_heap c.gc_kind
+      (heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) t.store t.mdomain t.malloc_arena t.malloc_state) /\
     (* there exists some GC-compatible abstraction *)
     memory_rel c t.be (THE s.tstamps) s.refs s.space t.store t.memory t.mdomain
       ((case v1 of NONE => [] | SOME vs => vs) ++
@@ -4746,7 +4753,8 @@ Proof
 QED
 
 Theorem state_rel_init:
-    t.ffi = ffi ∧ t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧
+    t.ffi = ffi ∧ t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧ ~t.heap_grow ∧
+    ~c.malloc_heap ∧
     code_rel c code t.code ∧
     code_oracle_rel c cc co t.store
       t.compile t.compile_oracle t.code_buffer t.data_buffer ∧
@@ -4765,7 +4773,7 @@ Theorem state_rel_init:
     lim.has_fp_tops = c.has_fp_tern /\
     conf_ok (dimindex (:'a)) c /\
     init_store_ok c t.store t.memory t.mdomain t.code_buffer t.data_buffer ==>
-    state_rel c l1 l2 (initial_state ffi code co cc pe T lim t.stack_size t.clock)
+    state_rel c l1 l2 (initial_state ffi code co cc pe c.arch_width T lim t.stack_size t.clock)
                       (t:('a,'c,'ffi) state) NONE []
 Proof
   simp_tac std_ss [word_list_exists_ADD,conf_ok_def,init_store_ok_def]
@@ -4819,6 +4827,99 @@ Proof
   \\ fs [gen_starts_in_store_def,max_heap_limit_def,dimword_def]
   \\ Cases \\ fs [] \\ rw[] \\ EVAL_TAC
   \\ Cases_on `l` \\ fs []
+QED
+
+(* malloc mode: the two heap halves are separately allocated blocks *)
+
+Definition init_store_malloc_ok_def:
+  init_store_malloc_ok c n store m (dm:'a word set) arena mst
+      code_buffer data_buffer <=>
+    ?curr other.
+      n <= max_heap_limit (dimindex (:'a)) c /\
+      FLOOKUP store Globals = SOME (Word 0w) /\
+      FLOOKUP store GlobReal = SOME (Word curr) /\
+      FLOOKUP store GenStart = SOME (Word 0w) ∧
+      FLOOKUP store CurrHeap = SOME (Word curr) ∧
+      FLOOKUP store OtherHeap = SOME (Word other) ∧
+      FLOOKUP store NextFree = SOME (Word curr) ∧
+      FLOOKUP store EndOfHeap = SOME (Word (curr + bytes_in_word * n2w n)) ∧
+      FLOOKUP store TriggerGC = SOME (Word (curr + bytes_in_word * n2w n)) ∧
+      FLOOKUP store HeapLength = SOME (Word (bytes_in_word * n2w n)) ∧
+      FLOOKUP store CodeBuffer = SOME (Word code_buffer.position) ∧
+      FLOOKUP store CodeBufferEnd =
+        SOME (Word (code_buffer.position + n2w code_buffer.space_left)) ∧
+      FLOOKUP store BitmapBuffer = SOME (Word data_buffer.position) ∧
+      FLOOKUP store BitmapBufferEnd = SOME
+        (Word (data_buffer.position +
+               bytes_in_word * n2w data_buffer.space_left)) ∧
+      code_buffer.buffer = [] /\
+      data_buffer.buffer = [] /\
+      (word_list_exists curr n * word_list_exists other n) (fun2set (m,dm)) ∧
+      byte_aligned curr /\ byte_aligned other /\
+      heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) store dm arena mst
+End
+
+Theorem state_rel_init_malloc:
+    t.ffi = ffi ∧ t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧
+    t.heap_grow ∧
+    c.malloc_heap ∧ c.gc_kind = Simple ∧
+    code_rel c code t.code ∧
+    code_oracle_rel c cc co t.store
+      t.compile t.compile_oracle t.code_buffer t.data_buffer ∧
+    good_dimindex (:α) ∧
+    lookup 0 t.locals = SOME (Loc l1 l2) ∧
+    t.stack = [] /\
+    t.stack_max = SOME 1 /\
+    t.locals_size = SOME 0 /\
+    t.stack_limit = lim.stack_limit /\
+    c.len_size = lim.length_limit /\
+    c.be = t.be /\
+    (lim.arch_64_bit ⇔ dimindex (:α) = 64) /\
+    lim.heap_limit * w2n (bytes_in_word:'a word) < dimword (:α) /\
+    lim.has_fp_ops = c.has_fp_ops /\
+    lim.has_fp_tops = c.has_fp_tern /\
+    conf_ok (dimindex (:'a)) c /\
+    init_store_malloc_ok c n t.store t.memory t.mdomain t.malloc_arena
+      t.malloc_state t.code_buffer t.data_buffer ==>
+    state_rel c l1 l2 (initial_state ffi code co cc pe c.arch_width T lim t.stack_size t.clock)
+                      (t:('a,'c,'ffi) state) NONE []
+Proof
+  simp_tac std_ss [conf_ok_def,init_store_malloc_ok_def]
+  \\ fs [state_rel_thm,dataSemTheory.initial_state_def,
+    join_env_def,lookup_def,the_global_def,
+    miscTheory.the_def,flat_NIL,FLOOKUP_DEF] \\ strip_tac \\ fs []
+  \\ fs [GSYM (EVAL ``(Smallnum 0)``)]
+  \\ fs [wordSemTheory.stack_size_def]
+  \\ conj_tac THEN1 (fs [limits_inv_def,FLOOKUP_DEF])
+  \\ match_mp_tac IMP_memory_rel_Number
+  \\ fs [] \\ conj_tac
+  THEN1 (EVAL_TAC \\ fs [good_dimindex_def,dimword_def])
+  \\ qsuff_tac ‘memory_rel c t.be 0 LN 0 t.store t.memory t.mdomain []’
+  >- simp []
+  \\ fs [memory_rel_def]
+  \\ rewrite_tac [CONJ_ASSOC]
+  \\ once_rewrite_tac [CONJ_COMM]
+  \\ `(n+3) * (dimindex (:α) DIV 8) + 1 < dimword (:α)` by
+   (fs [good_dimindex_def,dimword_def,max_heap_limit_def]
+    \\ rfs [shift_def])
+  \\ asm_exists_tac \\ fs []
+  \\ fs [word_ml_inv_def]
+  \\ ‘abs_ml_inv c [] LN
+          (([] : 'a word_loc heap_address list),
+           heap_expand n,t.be,0,n,0,GenState 0 []) n 0’ by
+   (fs[abs_ml_inv_def,roots_ok_def,heap_ok_def,heap_length_heap_expand,
+       unused_space_inv_def,bc_stack_ref_inv_def,FDOM_EQ_EMPTY]
+    \\ fs [heap_expand_def,heap_lookup_def]
+    \\ rw [] \\ fs [isForwardPointer_def,bc_ref_inv_def,reachable_refs_def,
+                    gc_kind_inv_def,data_up_to_def,be_ok_def,blocks_unique_empty]
+    \\ fs [heap_split_0]
+    \\ fs [heap_split_def,el_length_def] \\ every_case_tac
+    \\ fs [isRef_def,heap_lookup_def,isMutTag_def])
+  \\ pop_assum $ irule_at Any
+  \\ fs [heap_in_memory_store_def,heap_length_heap_expand,word_heap_heap_expand]
+  \\ fs [glob_real_inv_def]
+  \\ fs [FLOOKUP_DEF,EVAL “Smallnum 0”]
+  \\ fs [gen_starts_in_store_def,max_heap_limit_def,dimword_def]
 QED
 
 (* -------------------------------------------------------
@@ -7517,7 +7618,7 @@ Theorem state_rel_gc_gen:
       FLOOKUP st (Temp 29w) = FLOOKUP t.store (Temp 29w) /\
       FLOOKUP st AllocSize = SOME (Word (alloc_size k)) /\
       (has_space (Word ((alloc_size k):'a word)) (t with <|store := st |>) = SOME F /\
-       c.gc_kind <> None ∧ no_thunks_in_refs s.refs ==>
+       c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
          !roots2 dups n2 r2 s2.
            PERM roots2 (dups ++ FLAT (MAP extract_stack s.stack) ++
                         [the_global s.global]) /\
@@ -7576,9 +7677,14 @@ Proof
     \\ fs [] \\ Cases \\ fs []
     \\ fs [word_simpProofTheory.is_gc_word_const_def,isWord_def])
   \\ pop_assum (assume_tac o GSYM)
+  \\ `c.malloc_heap ==>
+      heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) s1 t.mdomain t.malloc_arena t.malloc_state` by
+    (strip_tac \\ fs [limits_inv_def] \\ drule_all word_gc_fun_heap_halves_ok
+     \\ metis_tac [heap_halves_ok_IMP_inv])
   \\ reverse conj_tac THEN1
    (fs [code_oracle_rel_def,FLOOKUP_UPDATE]
     \\ imp_res_tac stack_rel_IMP_size_of_stack \\ fs []
+    \\ conj_tac >- fs [limits_inv_def]
     \\ asm_exists_tac \\ full_simp_tac(srw_ss())[]
     \\ `word_ml_inv (heap1,t.be,a1,sp1,sp2,gens2) limit (THE s.tstamps) c
             s.refs ((the_global s.global, s1 ' Globals) ::
@@ -7737,7 +7843,7 @@ Theorem gc_lemma_gen:
         FLOOKUP t2.store (Temp 29w) = FLOOKUP t.store (Temp 29w) /\
         FLOOKUP t2.store AllocSize = SOME (Word (alloc_size k)) /\
         (has_space (Word ((alloc_size k):'a word)) t2 = SOME F /\
-         c.gc_kind <> None ∧ no_thunks_in_refs s.refs ==>
+         c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
            !roots2 dups n2 r2 s2.
              PERM roots2 (dups ++ toList x ++ FLAT (MAP extract_stack s.stack) ++
                           [the_global s.global]) /\
@@ -7916,6 +8022,81 @@ Proof
   Cases_on `m` \\ Cases_on `n` \\ fs []
 QED
 
+(* without heap growth, alloc is just gc followed by the space check *)
+Theorem word_alloc_no_grow:
+  ~t.heap_grow ==>
+  wordSem$alloc w names (t:('a,'c,'ffi) wordSem$state) =
+    case cut_envs names t.locals of
+    | NONE => (SOME Error,flush_state T t)
+    | SOME envs =>
+     (case gc (push_env envs (NONE:(num # wordLang$prog # num # num) option)
+                (set_store AllocSize (Word w) t)) of
+      | NONE => (SOME Error,flush_state T t)
+      | SOME s =>
+       (case pop_env s of
+        | NONE => (SOME Error, flush_state T s)
+        | SOME s =>
+         (case get_store AllocSize s of
+          | NONE => (SOME Error, s)
+          | SOME w =>
+           (case has_space w s of
+            | NONE => (SOME Error, s)
+            | SOME T => (NONE,s)
+            | SOME F => (SOME NotEnoughSpace,flush_state T s)))))
+Proof
+  strip_tac \\ simp [wordSemTheory.alloc_def]
+  \\ ntac 3 (TOP_CASE_TAC \\ simp [])
+  \\ `~x''.heap_grow` by
+    (imp_res_tac wordPropsTheory.gc_const
+     \\ imp_res_tac wordPropsTheory.pop_env_const
+     \\ gvs [wordSemTheory.push_env_def, wordSemTheory.set_store_def])
+  \\ simp [wordPropsTheory.grow_heap_grow_NONE]
+QED
+
+(* resizing the heap, after a GC, preserves state_rel, but the free space
+   may then be smaller *)
+Theorem grow_lemma:
+  state_rel c l1 l2 s (t:('a,'c,'ffi) wordSem$state) v locs /\
+  FLOOKUP t.store AllocSize = SOME (Word w) /\
+  (c.malloc_heap ==>
+   heap_halves_ok (heap_grow_limit (dimindex (:'a)) c) t.store t.mdomain t.malloc_arena t.malloc_state) ==>
+  ?b t1. wordSem$grow t = SOME (b,t1) /\
+    FLOOKUP t1.store (Temp 29w) = FLOOKUP t.store (Temp 29w) /\
+    FLOOKUP t1.store AllocSize = FLOOKUP t.store AllocSize /\
+    (~c.malloc_heap ==> b /\ t1 = t) /\
+    (b ==> state_rel c l1 l2 (s with space := 0) t1 v locs)
+Proof
+  strip_tac
+  \\ reverse (Cases_on `c.malloc_heap`)
+  >- (`~t.heap_grow` by fs [state_rel_def]
+      \\ simp [wordPropsTheory.grow_heap_grow_NONE]
+      \\ fs [state_rel_thm] \\ metis_tac [memory_rel_zero_space])
+  \\ `t.heap_grow /\
+      c.gc_kind = Simple /\ good_dimindex (:'a) /\
+      heap_halves_ok (heap_grow_limit (dimindex (:'a)) c) t.store t.mdomain t.malloc_arena t.malloc_state` by
+    fs [state_rel_def,limits_inv_def]
+  \\ `heap_grow_limit (dimindex (:'a)) c <= heap_grow_limit (dimindex (:'a)) c`
+    by simp []
+  \\ qpat_assum `state_rel _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [state_rel_thm])
+  \\ drule_all memory_rel_grow_heap
+  \\ disch_then (qspec_then `t.malloc_oracle` strip_assume_tac)
+  \\ simp [wordSemTheory.grow_def]
+  \\ `!k. ~MEM k [CurrHeap; OtherHeap; NextFree; GlobReal; HeapLength;
+                  EndOfHeap; TriggerGC; Temp 0w] ==>
+          FLOOKUP st1 k = FLOOKUP t.store k` by
+    (rpt strip_tac \\ drule grow_heap_FLOOKUP \\ fs [])
+  \\ simp []
+  \\ Cases_on `r = SOME F`
+  >- (gvs [] \\ fs [state_rel_thm] \\ metis_tac [memory_rel_zero_space])
+  \\ Cases_on `r` \\ gvs []
+  \\ `FLOOKUP st1 Globals = FLOOKUP t.store Globals` by fs []
+  \\ `Globals IN FDOM st1 /\ st1 ' Globals = t.store ' Globals` by
+    (pop_assum mp_tac \\ qpat_assum `Globals IN FDOM t.store` mp_tac
+     \\ rpt (pop_assum kall_tac) \\ rw [FLOOKUP_DEF] \\ gvs [AllCaseEqs()])
+  \\ fs [state_rel_thm,code_oracle_rel_def,limits_inv_def,heap_halves_ok_IMP_inv]
+QED
+
 Theorem alloc_lemma_gen:
    state_rel c l1 l2 s (t:('a,'c,'ffi)wordSem$state) NONE locs /\
     dataSem$cut_env names s.locals = SOME x /\
@@ -7923,7 +8104,7 @@ Theorem alloc_lemma_gen:
       ((q:'a result option),r) ==>
     (q = SOME NotEnoughSpace ==>
      r.ffi = s.ffi /\ option_le r.stack_max s.stack_max /\
-     (c.gc_kind <> None ∧ no_thunks_in_refs s.refs ==>
+     (c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
         !roots2 dups n2 r2 s2.
           PERM roots2 (dups ++ toList x ++ FLAT (MAP extract_stack s.stack) ++
                        [the_global s.global]) /\
@@ -7944,7 +8125,7 @@ Proof
   strip_tac
   \\ full_simp_tac(srw_ss())[wordSemTheory.alloc_def,
        LET_DEF,addressTheory.CONTAINER_def]
-  \\ pop_assum mp_tac
+  \\ qpat_x_assum `_ = (q,r)` mp_tac
   \\ qmatch_goalsub_abbrev_tac`push_env _ NONE t5`
   \\ strip_tac
   \\ imp_res_tac cut_env_IMP_cut_env
@@ -7963,6 +8144,18 @@ Proof
   >- (full_simp_tac(srw_ss())[wordSemTheory.gc_def,wordSemTheory.call_env_def,
            wordSemTheory.push_env_def]
       \\ Cases_on `env_to_list y2 t5.permute` \\ full_simp_tac(srw_ss())[LET_DEF]
+      \\ `c.malloc_heap ==>
+          heap_halves_ok (heap_grow_limit (dimindex (:'a)) c) t2.store t2.mdomain t2.malloc_arena t2.malloc_state` by
+        (strip_tac
+         \\ `c.gc_kind = Simple /\ t5.gc_fun = word_gc_fun c /\
+             heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) t5.store t5.mdomain t5.malloc_arena t5.malloc_state` by
+           fs [state_rel_def,limits_inv_def]
+         \\ qpat_x_assum `t5.gc_fun _ = _` mp_tac \\ simp [] \\ strip_tac
+         \\ drule_all word_gc_fun_heap_halves_ok
+         \\ imp_res_tac wordPropsTheory.pop_env_const \\ fs [])
+      \\ qpat_assum `state_rel _ _ _ _ t2 _ _`
+           (mp_then Any (drule_all_then strip_assume_tac) grow_lemma)
+      \\ imp_res_tac wordPropsTheory.grow_const
       \\ `IS_SOME (has_space (Word (alloc_size k):'a word_loc) t2)` by
            full_simp_tac(srw_ss())[wordSemTheory.has_space_def,
               wordSemTheory.get_store_def,state_rel_def,heap_in_memory_store_def]
@@ -7981,6 +8174,14 @@ Proof
          \\ Cases_on `t5.stack_max` \\ fs []
          \\ Cases_on `s.locals_size` \\ fs []
          \\ Cases_on `pat` \\ fs [])
+      \\ reverse (Cases_on `~c.malloc_heap`)
+      >- (
+        `t2.ffi = s.ffi` by
+          (qpat_x_assum `state_rel _ _ _ _ t2 _ _` mp_tac \\ simp [state_rel_def])
+        \\ fs [CaseEq"option",pair_case_eq,CaseEq"bool"] \\ rveq
+        \\ fs [wordSemTheory.flush_state_def])
+      \\ `b /\ t1 = t2` by fs []
+      \\ qpat_x_assum `t1 = t2` SUBST_ALL_TAC
       \\ gvs [wordSemTheory.get_store_def]
       \\ Cases_on `has_space (Word (alloc_size k):'a word_loc) t2`
       \\ full_simp_tac(srw_ss())[]
@@ -7998,7 +8199,21 @@ Proof
   >- (full_simp_tac(srw_ss())[wordSemTheory.gc_def,wordSemTheory.call_env_def,
              wordSemTheory.push_env_def]
       \\ Cases_on `env_to_list y2 t5.permute` \\ full_simp_tac(srw_ss())[LET_DEF]
-      \\ `IS_SOME (has_space (Word (alloc_size k):'a word_loc) t2)` by
+      \\ `c.malloc_heap ==>
+          heap_halves_ok (heap_grow_limit (dimindex (:'a)) c) t2.store t2.mdomain t2.malloc_arena t2.malloc_state` by
+        (strip_tac
+         \\ `c.gc_kind = Simple /\ t5.gc_fun = word_gc_fun c /\
+             heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) t5.store t5.mdomain t5.malloc_arena t5.malloc_state` by
+           fs [state_rel_def,limits_inv_def]
+         \\ qpat_x_assum `t5.gc_fun _ = _` mp_tac \\ simp [] \\ strip_tac
+         \\ drule_all word_gc_fun_heap_halves_ok
+         \\ imp_res_tac wordPropsTheory.pop_env_const \\ fs [])
+      \\ qpat_assum `state_rel _ _ _ _ t2 _ _`
+           (mp_then Any (drule_all_then strip_assume_tac) grow_lemma)
+      \\ reverse (Cases_on `b`) >- fs []
+      \\ imp_res_tac wordPropsTheory.grow_const
+      \\ qpat_x_assum `state_rel _ _ _ _ t2 _ _` kall_tac
+      \\ `IS_SOME (has_space (Word (alloc_size k):'a word_loc) t1)` by
            full_simp_tac(srw_ss())[wordSemTheory.has_space_def,wordSemTheory.get_store_def,
               state_rel_def,heap_in_memory_store_def]
       \\ `option_le r.stack_max s.stack_max` by
@@ -8017,19 +8232,25 @@ Proof
          \\ Cases_on `s.locals_size` \\ fs []
          \\ Cases_on `pat` \\ fs [])
       \\ gvs [wordSemTheory.get_store_def]
-      \\ Cases_on `has_space (Word (alloc_size k):'a word_loc) t2`
+      \\ Cases_on `has_space (Word (alloc_size k):'a word_loc) t1`
       \\ full_simp_tac(srw_ss())[]
       \\ every_case_tac \\ full_simp_tac(srw_ss())[]
       \\ rev_full_simp_tac(srw_ss())[] \\ srw_tac[][]
       \\ imp_res_tac has_space_state_rel \\ full_simp_tac(srw_ss())[]
       \\ imp_res_tac dataPropsTheory.pop_env_const \\ full_simp_tac(srw_ss())[]
       \\ imp_res_tac wordPropsTheory.pop_env_const \\ full_simp_tac(srw_ss())[]
+      \\ imp_res_tac wordPropsTheory.grow_const \\ full_simp_tac(srw_ss())[]
       \\ UNABBREV_ALL_TAC
       \\ full_simp_tac(srw_ss())[wordSemTheory.set_store_def,state_rel_def]
       \\ fs [cut_locals_def]
       \\ qpat_assum `has_space (Word (alloc_size k)) r = SOME T` assume_tac
       THEN1
-       (reverse (rpt conj_tac) THEN1 (asm_exists_tac \\ asm_rewrite_tac[])
+       (reverse (rpt conj_tac)
+        THEN1
+         (asm_exists_tac \\ fs []
+          \\ qpat_x_assum `r.locals = t2.locals` (rewrite_tac o single o GSYM)
+          \\ qpat_x_assum `r.stack = t2.stack` (rewrite_tac o single o GSYM)
+          \\ asm_rewrite_tac [])
         THEN1
          (match_mp_tac option_le_trans \\ qexists_tac `t.stack_max`
           \\ fs [option_le_OPTION_MAP2_MAX]
@@ -8064,7 +8285,7 @@ Theorem alloc_lemma:
       ((q:'a result option),r) ==>
     (q = SOME NotEnoughSpace ⇒
      r.ffi = s.ffi /\ option_le r.stack_max s.stack_max /\
-     (c.gc_kind <> None ∧ no_thunks_in_refs s.refs ==>
+     (c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
        s.limits.heap_limit < size_of_heap (cut_locals names s) + k)) ∧
     (q ≠ SOME NotEnoughSpace ⇒
      state_rel c l1 l2 (s with <|locals := x; space := k|>) r NONE locs ∧
@@ -8359,6 +8580,7 @@ Proof
 QED
 
 Theorem alloc_store:
+  ~t.heap_grow ∧
   alloc k names t = (NONE,s1) ∧
   t.gc_fun = word_gc_fun c ∧
   FLOOKUP t.store CurrHeap = SOME (Word cu) ∧
@@ -8371,7 +8593,7 @@ Theorem alloc_store:
     FLOOKUP s1.store NextFree = SOME (Word next) ∧
     FLOOKUP s1.store HeapLength = SOME (Word heap_length1)
 Proof
-  gvs [wordSemTheory.alloc_def,AllCaseEqs(),wordSemTheory.gc_def]
+  strip_tac \\ gvs [word_alloc_no_grow,AllCaseEqs(),wordSemTheory.gc_def]
   \\ rw [] \\ gvs []
   \\ fs [wordSemTheory.set_store_def,wordSemTheory.enc_stack_def,
          wordSemTheory.push_env_def,wordSemTheory.pop_env_def,AllCaseEqs()]
@@ -8442,7 +8664,8 @@ Theorem AllocVar_thm_gen:
     evaluate (AllocVar c limit names,t) = (q,r) /\
     limit < dimword (:'a) DIV 8 ==>
     (q = SOME NotEnoughSpace ==> r.ffi = s.ffi /\ option_le r.stack_max s.stack_max /\
-          (c.gc_kind <> None /\ w2n w DIV 2 < limit /\ no_thunks_in_refs s.refs ==>
+          (c.gc_kind <> None /\ ~c.malloc_heap /\ w2n w DIV 2 < limit /\
+           no_thunks_in_refs s.refs ==>
              !roots2 dups n2 r2 s2.
                PERM roots2 (dups ++ toList x ++ FLAT (MAP extract_stack s.stack) ++
                             [the_global s.global]) /\
@@ -8633,7 +8856,8 @@ Theorem AllocVar_thm:
     evaluate (AllocVar c limit names,t) = (q,r) /\
     limit < dimword (:'a) DIV 8 ==>
     (q = SOME NotEnoughSpace ⇒ r.ffi = s.ffi ∧ option_le r.stack_max s.stack_max ∧
-          (c.gc_kind <> None /\ w2n w DIV 2 < limit /\ no_thunks_in_refs s.refs ⇒
+          (c.gc_kind <> None /\ ~c.malloc_heap /\ w2n w DIV 2 < limit /\
+           no_thunks_in_refs s.refs ⇒
            s.limits.heap_limit < size_of_heap (cut_locals names s) + w2n w DIV 2 + 1)) ∧
     (q ≠ SOME NotEnoughSpace ⇒
       w2n w DIV 2 < limit /\
@@ -8677,7 +8901,8 @@ Theorem AllocVar_thm_nary:
     limit < dimword (:'a) DIV 8 ==>
     (q = SOME NotEnoughSpace ==>
        r.ffi = s.ffi /\ option_le r.stack_max s.stack_max /\
-       (c.gc_kind <> None /\ i < limit /\ no_thunks_in_refs s.refs ==>
+       (c.gc_kind <> None /\ ~c.malloc_heap /\ i < limit /\
+        no_thunks_in_refs s.refs ==>
           s.limits.heap_limit <
             size_of_heap_args vals (cut_locals x' s) + (i + 1))) /\
     (q <> SOME NotEnoughSpace ==>

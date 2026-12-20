@@ -6,7 +6,7 @@ Theory holKernelProof
 Libs
   preamble
 Ancestors
-  mlstring mllist ml_monadBase holKernel holSyntaxLib holSyntax
+  mlstring mllist ml_translator ml_monadBase holKernel holSyntaxLib holSyntax
   holSyntaxExtra
 
 val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj"]
@@ -24,12 +24,54 @@ val _ = hide "state";
 
 Type M = ``: hol_refs -> ('a, hol_exn) exc # hol_refs``
 
-Theorem rev_assocd_thm:
-   rev_assocd = REV_ASSOCD
+Theorem list_cmp_TYPE_CMP_refl[local]:
+  ∀l. list_cmp TYPE_CMP l l = Equal
+Proof
+  Induct \\ simp [ternaryComparisonsTheory.list_compare_def]
+QED
+
+Theorem type_cmp_thm:
+  (type_cmp = TYPE_CMP) ∧
+  (type_list_cmp = list_cmp TYPE_CMP)
+Proof
+  fs [FUN_EQ_THM]
+  \\ HO_MATCH_MP_TAC type_cmp_ind
+  \\ REPEAT STRIP_TAC \\ fs []
+  \\ ONCE_REWRITE_TAC [type_cmp_def]
+  \\ IF_CASES_TAC >- gvs [ptr_eq_def]
+  \\ ONCE_REWRITE_TAC [holSyntaxExtraTheory.TYPE_CMP_thm]
+  \\ REPEAT BasicProvers.CASE_TAC
+  \\ fs [comparisonTheory.pair_cmp_def,ternaryComparisonsTheory.list_compare_def,
+         ptr_eq_def, list_cmp_TYPE_CMP_refl]
+QED
+
+Theorem term_cmp_thm:
+ term_cmp = TERM_CMP
+Proof
+  fs [FUN_EQ_THM]
+  \\ HO_MATCH_MP_TAC term_cmp_ind
+  \\ REPEAT STRIP_TAC \\ fs []
+  \\ ONCE_REWRITE_TAC [term_cmp_def]
+  \\ IF_CASES_TAC >- gvs [ptr_eq_def]
+  \\ ONCE_REWRITE_TAC [holSyntaxExtraTheory.TERM_CMP_thm]
+  \\ REPEAT BasicProvers.CASE_TAC
+  \\ fs [comparisonTheory.pair_cmp_def, type_cmp_thm]
+QED
+
+Theorem rev_assocd_type_thm:
+   rev_assocd_type = REV_ASSOCD
 Proof
   SIMP_TAC std_ss [FUN_EQ_THM] \\ Induct_on `x'`
-  \\ ONCE_REWRITE_TAC [rev_assocd_def] \\ SRW_TAC [] [REV_ASSOCD]
-  \\ Cases_on `h` \\ SRW_TAC [] [REV_ASSOCD]
+  \\ ONCE_REWRITE_TAC [rev_assocd_type_def] \\ SRW_TAC [] [REV_ASSOCD,type_eq_thm]
+  \\ Cases_on `h` \\ SRW_TAC [] [REV_ASSOCD,type_eq_thm]
+QED
+
+Theorem rev_assocd_term_thm:
+   rev_assocd_term = REV_ASSOCD
+Proof
+  SIMP_TAC std_ss [FUN_EQ_THM] \\ Induct_on `x'`
+  \\ ONCE_REWRITE_TAC [rev_assocd_term_def] \\ SRW_TAC [] [REV_ASSOCD,term_eq_thm]
+  \\ Cases_on `h` \\ SRW_TAC [] [REV_ASSOCD,term_eq_thm]
 QED
 
 val REPLICATE_GENLIST = rich_listTheory.REPLICATE_GENLIST
@@ -69,6 +111,23 @@ End
 Definition THM_def:
   THM ctxt (Sequent asl c) = ((thyof ctxt, asl) |- c)
 End
+
+(* Syntactic well-formedness of a sequent. *)
+Definition sequent_ok_syn_def:
+  sequent_ok_syn (Sequent tms tm) ⇔
+    hypset_ok tms ∧ EVERY welltyped tms ∧ welltyped tm
+End
+
+Theorem THM_sequent_ok_syn:
+  THM ctxt th ⇒ sequent_ok_syn th
+Proof
+  Cases_on ‘th’
+  >> simp [THM_def, sequent_ok_syn_def]
+  >> strip_tac
+  >> drule_then assume_tac proves_term_ok
+  >> gvs [EVERY_MEM]
+  >> metis_tac [term_ok_welltyped]
+QED
 
 Definition lift_tm_def:
   lift_tm c = Sequent [] c
@@ -262,15 +321,17 @@ Proof
   fs[EVERY_MEM,TERM_def,MEM_MAP,PULL_EXISTS]
 QED
 
-Theorem type_subst_EMPTY[local]:
-  !ty. type_subst [] ty = ty
+Theorem type_subst_EMPTY_raw[local]:
+  (∀i ty. i = [] ⇒ type_subst i ty = ty) ∧
+  (∀i l.  i = [] ⇒ qmap_type_subst i l = l)
 Proof
-  HO_MATCH_MP_TAC type_induction
-  \\ REPEAT STRIP_TAC \\ SIMP_TAC (srw_ss()) [Once type_subst_def]
-  \\ SIMP_TAC std_ss [rev_assocd_thm,REV_ASSOCD,LET_DEF]
-  \\ sg `MAP (\a. type_subst [] a) l = l` \\ FULL_SIMP_TAC std_ss []
-  \\ simp[MAP_EQ_ID]
+  ho_match_mp_tac type_subst_ind >> rw []
+  >> simp [Once type_subst_def]
+  >> CASE_TAC
+  >> simp [rev_assocd_type_thm, REV_ASSOCD]
 QED
+
+Theorem type_subst_EMPTY[local] = SIMP_RULE bool_ss [] type_subst_EMPTY_raw
 
 Theorem MAP_EQ_2[local]:
   (MAP f l = [x;y]) ⇔ ∃x0 y0. (l = [x0;y0]) ∧ (x = f x0) ∧ (y = f y0)
@@ -461,11 +522,33 @@ Proof
   HO_MATCH_MP_TAC holKernelTheory.tyvars_ind \\ REPEAT STRIP_TAC
   \\ Cases_on `ty` \\ FULL_SIMP_TAC (srw_ss()) [type_11,type_distinct]
   \\ SIMP_TAC (srw_ss()) [Once holKernelTheory.tyvars_def,
-       Once holSyntaxTheory.tyvars_def]
+       Once holSyntaxTheory.tyvars_def, mlstring_list_union_thm]
   \\ FULL_SIMP_TAC std_ss [rich_listTheory.FOLDR_MAP]
   \\ Induct_on `l`
-  \\ SIMP_TAC (srw_ss()) [Once itlist_def,FOLDR,MEM_union,MEM_LIST_UNION]
+  \\ SIMP_TAC (srw_ss()) [Once itlist_def,FOLDR,MEM_UNION_LIST,MEM_LIST_UNION]
   \\ METIS_TAC []
+QED
+
+Theorem type_subst_thm[local]:
+  (∀i ty. type_subst i ty = TYPE_SUBST i ty) ∧
+  (∀i l. qmap_type_subst i l = MAP (TYPE_SUBST i) l)
+Proof
+  ho_match_mp_tac type_subst_ind >> rw []
+  >> simp [Once type_subst_def]
+  >> CASE_TAC
+  >> simp [rev_assocd_type_thm, REV_ASSOCD, ptr_eq_def]
+  >> IF_CASES_TAC >> simp []
+QED
+
+Theorem TYPE_TYPE_SUBST[local]:
+   EVERY (λ(x,y). TYPE s x ∧ TYPE s y) i ∧ TYPE s ty ⇒
+   TYPE s (TYPE_SUBST i ty)
+Proof
+  strip_tac
+  >> qspecl_then [‘tysof s’, ‘i’, ‘ty’] mp_tac type_ok_TYPE_SUBST
+  >> impl_tac
+  >- gvs [TYPE_def, EVERY_MEM, MEM_MAP, PULL_EXISTS, UNCURRY]
+  >> simp [TYPE_def]
 QED
 
 Theorem type_subst:
@@ -474,19 +557,7 @@ Theorem type_subst:
       (EVERY (\(x,y). TYPE s x /\ TYPE s y) i /\ TYPE s ty ==>
        TYPE s (type_subst i ty))
 Proof
-  HO_MATCH_MP_TAC type_subst_ind \\ STRIP_TAC \\ Cases THEN1
-   (SIMP_TAC (srw_ss()) [Once type_subst_def] >>
-    SIMP_TAC (srw_ss()) [Once type_subst_def]
-    \\ Induct_on `i` \\ TRY Cases \\ ONCE_REWRITE_TAC [rev_assocd_def]
-    \\ SIMP_TAC (srw_ss()) [REV_ASSOCD,MAP]
-    \\ IF_CASES_TAC \\ FULL_SIMP_TAC std_ss []) >>
-  srw_tac[][] >> srw_tac[][Once type_subst_def] >> srw_tac[][] >>
-  TRY(
-    fs[markerTheory.Abbrev_def] >>
-    TRY (match_mp_tac EQ_TRANS >>
-         first_assum(match_exists_tac o concl)) >>
-    rw[MAP_EQ_f] ) >>
-  fs[TYPE_def,type_ok_def,EVERY_MAP,EVERY_MEM]
+  simp [type_subst_thm, TYPE_TYPE_SUBST]
 QED
 
 Theorem mk_fun_ty_thm:
@@ -619,8 +690,8 @@ Theorem alphavars_thm[local]:
       EVERY (\(v1,v2). TERM defs v1 /\ TERM defs v2) env ==>
       (alphavars env tm1 tm2 = ALPHAVARS env (tm1, tm2))
 Proof
-  Induct \\ SIMP_TAC (srw_ss()) [Once alphavars_def,ALPHAVARS_def]
-  \\ Cases \\ FULL_SIMP_TAC (srw_ss()) []
+  Induct >- simp [alphavars_def, ALPHAVARS_def, term_eq_thm]
+  \\ Cases \\ simp [alphavars_def, ALPHAVARS_def, term_eq_thm]
   \\ METIS_TAC []
 QED
 
@@ -630,22 +701,29 @@ Theorem raconv_thm[local]:
       EVERY (\(v1,v2). TERM defs v1 /\ TERM defs v2) env ==>
       (raconv env tm1 tm2 = RACONV env (tm1, tm2))
 Proof
-  Induct THEN1
-   (Cases_on `tm2` >> simp[Once raconv_def, Once RACONV] >> rw[] >>
+  Induct
+  \\ rpt gen_tac \\ strip_tac
+  \\ once_rewrite_tac [raconv_def]
+  \\ (IF_CASES_TAC
+      >- (gvs [ptr_eq_def, term_eq_thm] \\ irule RACONV_REFL
+          \\ gvs [EVERY_MEM, FORALL_PROD]))
+  \\ pop_assum kall_tac
+  THEN1
+   (Cases_on `tm2` >> simp[Once RACONV] >> rw[] >>
     IMP_RES_TAC alphavars_thm)
   THEN1
-   (Cases_on `tm2` \\ SIMP_TAC (srw_ss()) [Once raconv_def,RACONV]
+   (Cases_on `tm2` \\ SIMP_TAC (srw_ss()) [RACONV, term_eq_thm]
     \\ SRW_TAC [] [RACONV,domain_def]
     \\ IMP_RES_TAC TERM
     \\ IMP_RES_TAC Abs_Var
     \\ FULL_SIMP_TAC (srw_ss()) [RACONV,domain_def])
   THEN1
-   (Cases_on `tm2` \\ SIMP_TAC (srw_ss()) [Once raconv_def,RACONV]
+   (Cases_on `tm2` \\ SIMP_TAC (srw_ss()) [RACONV]
     \\ SRW_TAC [] [RACONV] \\ IMP_RES_TAC TERM \\ FULL_SIMP_TAC std_ss []
     \\ imp_res_tac Abs_Var \\ simp[RACONV])
-  \\ REPEAT STRIP_TAC \\ IMP_RES_TAC Abs_Var
+  \\ IMP_RES_TAC Abs_Var
   \\ FULL_SIMP_TAC std_ss []
-  \\ Cases_on `tm2` \\ SIMP_TAC (srw_ss()) [Once raconv_def,RACONV]
+  \\ Cases_on `tm2` \\ SIMP_TAC (srw_ss()) [RACONV, type_eq_thm]
   \\ IMP_RES_TAC Abs_Var
   \\ SRW_TAC [] [RACONV]
   \\ IMP_RES_TAC TERM \\ FULL_SIMP_TAC std_ss []
@@ -667,6 +745,48 @@ Proof
   \\ IMP_RES_TAC (raconv_thm |> Q.SPECL [`t1`,`t2`,`[]`]
        |> SIMP_RULE std_ss [EVERY_DEF,MAP])
   \\ FULL_SIMP_TAC std_ss []
+QED
+
+Theorem ORDA_REFL[local]:
+  ∀env t. EVERY (λ(x,y). x = y) env ⇒ ORDA env t t = EQUAL
+Proof
+  rw [GSYM RACONV_eq_ORDA] \\ irule RACONV_REFL
+  \\ gvs [EVERY_MEM, FORALL_PROD]
+QED
+
+Theorem ordav_eq_ORDAV[local]:
+  ∀env t1 t2. ordav env t1 t2 = ORDAV env t1 t2
+Proof
+  Induct \\ TRY Cases \\ rw [ordav_def, ORDAV_def, term_cmp_thm, term_eq_thm]
+QED
+
+Theorem orda_eq_ORDA:
+  ∀env t1 t2. orda env t1 t2 = ORDA env t1 t2
+Proof
+  ho_match_mp_tac orda_ind \\ rw []
+  \\ once_rewrite_tac [orda_def]
+  \\ IF_CASES_TAC >- gvs [ptr_eq_def, ORDA_REFL, term_eq_thm]
+  \\ CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [ORDA_def]))
+  \\ every_case_tac \\ gvs [ordav_eq_ORDAV, term_cmp_thm, type_cmp_thm]
+QED
+
+Theorem term_union_eq_TERM_UNION:
+  ∀l1 l2. term_union l1 l2 = TERM_UNION l1 l2
+Proof
+  ho_match_mp_tac term_union_ind \\ rw []
+  \\ once_rewrite_tac [term_union_def]
+  \\ CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [TERM_UNION_def]))
+  \\ every_case_tac \\ gvs [orda_eq_ORDA]
+QED
+
+Theorem term_remove_eq_TERM_REMOVE:
+  ∀t l. term_remove t l = TERM_REMOVE t l
+Proof
+  ho_match_mp_tac term_remove_ind \\ rw []
+  \\ once_rewrite_tac [term_remove_def]
+  \\ CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [TERM_REMOVE_def]))
+  \\ every_case_tac \\ gvs [orda_eq_ORDA, ptr_eq_def]
+  \\ rw [] \\ gvs []
 QED
 
 Theorem is_term_thm:
@@ -712,7 +832,7 @@ Proof
   \\ Q.PAT_X_ASSUM `xxx = (res,s1)` (ASSUME_TAC o GSYM)
   \\ Cases_on `term_type f` \\ FULL_SIMP_TAC (srw_ss()) [raise_Failure_def]
   \\ BasicProvers.EVERY_CASE_TAC \\ FULL_SIMP_TAC (srw_ss()) [raise_Failure_def]
-  \\ FULL_SIMP_TAC (srw_ss()) [raise_Failure_def,st_ex_return_def]
+  \\ FULL_SIMP_TAC (srw_ss()) [raise_Failure_def,st_ex_return_def, type_eq_thm]
   \\ IMP_RES_TAC term_type
   \\ IMP_RES_TAC type_of_thm
   \\ FULL_SIMP_TAC (srw_ss()) [TYPE_def]
@@ -787,13 +907,13 @@ QED
 Theorem type_subst_bool[local]:
   type_subst i Bool = Bool
 Proof
-  SIMP_TAC (srw_ss()) [Once type_subst_def,LET_DEF]
+  simp [type_subst_thm]
 QED
 
 Theorem type_subst_fun[local]:
   type_subst i (Fun ty1 ty2) = Fun (type_subst i ty1) (type_subst i ty2)
 Proof
-  SIMP_TAC (srw_ss()) [Once type_subst_def,LET_DEF] \\ SRW_TAC [] []
+  simp [type_subst_thm]
 QED
 
 Theorem TERM_Const[local]:
@@ -885,9 +1005,9 @@ Theorem mk_eq_lemma[local]:
         (Const «=»
            (Fun (term_type x) (Fun (term_type x) Bool))) s
 Proof
-  NTAC 10 (SIMP_TAC (srw_ss()) [Once inst_def, Once inst_aux_def, Once LET_DEF])
-  \\ NTAC 50 (SIMP_TAC (srw_ss()) [Once type_subst_def,LET_DEF, Once mk_vartype_def,
-       Once rev_assocd_def]) \\ SRW_TAC [] [] \\ METIS_TAC []
+  simp [inst_def, Once inst_aux_def, ptr_eq_def,
+        type_subst_fun, type_subst_bool, type_subst_thm, REV_ASSOCD]
+  >> IF_CASES_TAC >> simp []
 QED
 
 Theorem safe_mk_eq_thm:
@@ -1108,13 +1228,15 @@ Proof
     \\ FULL_SIMP_TAC (srw_ss()) [VFREE_IN_def,term_11,Once frees_def]
     \\ REPEAT STRIP_TAC \\ IMP_RES_TAC TERM \\ FULL_SIMP_TAC std_ss [])
   THEN1 (SRW_TAC [] [VFREE_IN_def,term_11,Once frees_def,term_distinct])
-  THEN1 (SIMP_TAC (srw_ss()) [Once frees_def,MEM_union,VFREE_IN_def]
-         \\ REPEAT STRIP_TAC \\ IMP_RES_TAC TERM \\ METIS_TAC [])
+  >- (
+    simp [Once frees_def,MEM_UNION_LIST,VFREE_IN_def,term_list_union_thm]
+    \\ REPEAT STRIP_TAC \\ IMP_RES_TAC TERM \\ METIS_TAC []
+  )
   \\ REPEAT STRIP_TAC \\ IMP_RES_TAC Abs_Var
   \\ FULL_SIMP_TAC std_ss [] \\ POP_ASSUM (K ALL_TAC) \\ IMP_RES_TAC TERM
   \\ FULL_SIMP_TAC std_ss [VFREE_IN_def]
-  \\ SIMP_TAC (srw_ss()) [Once frees_def,MEM_union,VFREE_IN_def]
-  \\ SIMP_TAC (srw_ss()) [subtract_def,MEM_FILTER]
+  \\ SIMP_TAC (srw_ss()) [Once frees_def,MEM_UNION_LIST,VFREE_IN_def]
+  \\ SIMP_TAC (srw_ss()) [term_list_subtract_def,MEM_FILTER, term_mem_thm]
   \\ IMP_RES_TAC VFREE_IN_TYPE \\ FULL_SIMP_TAC std_ss []
   \\ fs[]
 QED
@@ -1123,6 +1245,58 @@ Theorem term_type_Var[local]:
   term_type (Var v ty) = ty
 Proof
   SIMP_TAC (srw_ss()) [Once term_type_def]
+QED
+
+Theorem ptr_eq_term_cond[local]:
+  ((if ptr_eq s' s ∧ ptr_eq t' t then Comb s t else Comb s' t') = Comb s' t') ∧
+  ((if ptr_eq s' s then Abs v s else Abs v s') = Abs v s')
+Proof
+  rw [ptr_eq_def] >> gvs []
+QED
+
+Theorem vfree_in_eq:
+  vfree_in = VFREE_IN
+Proof
+  simp [FUN_EQ_THM] >> gen_tac >> Induct
+  >> simp [Once vfree_in_def, term_eq_thm] >> metis_tac []
+QED
+
+Theorem variant_eq:
+  variant = VARIANT'
+Proof
+  simp [FUN_EQ_THM] >> recInduct variant_ind >> rw []
+  >> once_rewrite_tac [variant_def, VARIANT'_def]
+  >> gvs [vfree_in_eq] >> CASE_TAC >> gvs []
+QED
+
+Theorem MEM_frees_VFREE_IN[local]:
+  ∀tm x. MEM x (frees tm) ⇔ ∃n ty. x = Var n ty ∧ VFREE_IN (Var n ty) tm
+Proof
+  Induct
+  >> simp [Once frees_def, term_list_union_thm, MEM_UNION_LIST,
+           term_list_subtract_thm, SUBTRACT_LIST_def, MEM_FILTER]
+  >> metis_tac []
+QED
+
+Theorem variant_cong[local]:
+  ∀avoid v avoid'.
+    (∀n ty. EXISTS (VFREE_IN (Var n ty)) avoid ⇔
+            EXISTS (VFREE_IN (Var n ty)) avoid') ⇒
+    variant avoid v = variant avoid' v
+Proof
+  recInduct variant_ind >> rw []
+  >> once_rewrite_tac [variant_def]
+  >> Cases_on ‘v’ >> gvs [vfree_in_eq] >> rw []
+QED
+
+Theorem variant_VSUBST[local]:
+  TERM defs s ⇒
+  variant (MAP (λtm. rev_assocd_term tm ilist tm) (frees s)) v =
+  variant [VSUBST ilist s] v
+Proof
+  rw [TERM_def] >> imp_res_tac term_ok_welltyped >> irule variant_cong
+  >> simp [EXISTS_MAP, EXISTS_MEM, MEM_frees_VFREE_IN, PULL_EXISTS,
+           VFREE_IN_VSUBST, rev_assocd_term_thm]
 QED
 
 Theorem vsubst_aux_thm[local]:
@@ -1137,9 +1311,9 @@ Proof
    (NTAC 4 STRIP_TAC \\ SIMP_TAC (srw_ss()) [Once vsubst_aux_def]
     \\ SIMP_TAC (srw_ss()) [Once vsubst_aux_def,VSUBST_def]
     \\ Induct_on `theta` \\ FULL_SIMP_TAC std_ss []
-    \\ ONCE_REWRITE_TAC [rev_assocd_def]
+    \\ ONCE_REWRITE_TAC [rev_assocd_term_def]
     \\ FULL_SIMP_TAC (srw_ss()) [EVERY_DEF,REV_ASSOCD]
-    \\ Cases \\ FULL_SIMP_TAC (srw_ss()) [REV_ASSOCD_def]
+    \\ Cases \\ FULL_SIMP_TAC (srw_ss()) [REV_ASSOCD_def, term_eq_thm]
     \\ Cases_on `r = Var s' h` \\ FULL_SIMP_TAC std_ss []
     \\ rw[] \\ fs[] \\ METIS_TAC[])
   THEN1
@@ -1148,7 +1322,7 @@ Proof
     \\ SRW_TAC [] [VSUBST_def])
   THEN1
    (STRIP_TAC \\ REPEAT (Q.PAT_X_ASSUM `!theta. bbb` (ASSUME_TAC o SPEC_ALL))
-    \\ ONCE_REWRITE_TAC [vsubst_aux_def] \\ SIMP_TAC (srw_ss()) [LET_DEF]
+    \\ ONCE_REWRITE_TAC [vsubst_aux_def] \\ SIMP_TAC (srw_ss()) [LET_DEF,ptr_eq_term_cond]
     \\ FULL_SIMP_TAC std_ss [VSUBST_def,term_11]
     \\ reverse (REPEAT STRIP_TAC)
     \\ IMP_RES_TAC TERM \\ FULL_SIMP_TAC std_ss []
@@ -1164,7 +1338,8 @@ Proof
     \\ IMP_RES_TAC (REWRITE_RULE [TERM_def] term_type)
     \\ METIS_TAC[WELLTYPED,term_ok_welltyped])
   \\ STRIP_TAC
-  \\ ONCE_REWRITE_TAC [vsubst_aux_def] \\ SIMP_TAC (srw_ss()) [LET_DEF]
+  \\ ONCE_REWRITE_TAC [vsubst_aux_def]
+  \\ simp [LET_DEF,ptr_eq_term_cond,term_eq_thm]
   \\ STRIP_TAC \\ IMP_RES_TAC Abs_Var
   \\ FULL_SIMP_TAC (srw_ss()) [is_var_def]
   \\ Cases_on `FILTER (\(t,x). x <> Var s' ty) theta = []`
@@ -1179,7 +1354,7 @@ Proof
     \\ FULL_SIMP_TAC (srw_ss()) [VSUBST_EMPTY])
   \\ reverse (Cases_on `EXISTS (\(t,x). vfree_in (Var s' ty) t /\ vfree_in x tm')
        (FILTER (\(t,x). x <> Var s' ty) theta)`) THEN1
-   (IMP_RES_TAC TERM \\ IMP_RES_TAC TERM_Var \\ FULL_SIMP_TAC std_ss [] >>
+   (IMP_RES_TAC TERM \\ IMP_RES_TAC TERM_Var \\ FULL_SIMP_TAC std_ss [term_eq_thm] >>
     simp[TERM_Abs] >>
     simp[VSUBST_def] >>
     BasicProvers.CASE_TAC >- (
@@ -1208,12 +1383,15 @@ Proof
     strip_tac >> Cases >> strip_tac >> res_tac >> fs[] >>
     METIS_TAC[] ) >>
   simp[] >>
+  rename1 ‘TERM defs (Abs _ tm')’ >>
+  have ‘TERM defs tm'’ >- imp_res_tac TERM >>
+  drule variant_VSUBST >> disch_then $ rewrite_tac o single >>
   `TERM defs (vsubst_aux (FILTER (\(t,x). x <> Var s' ty) theta) tm') /\
       TYPE defs ty` by
    (IMP_RES_TAC TERM \\ FULL_SIMP_TAC std_ss []
     \\ FIRST_X_ASSUM (MP_TAC o Q.SPEC `FILTER (\(t,x). x <> Var s' ty) theta`)
     \\ FULL_SIMP_TAC std_ss [EVERY_MEM,MEM_FILTER])
-  \\ FULL_SIMP_TAC std_ss [variant_vsubst_thm]
+  \\ FULL_SIMP_TAC std_ss [variant_eq, vfree_in_eq, VARIANT'_vsubst_thm]
   \\ POP_ASSUM (K ALL_TAC) \\ POP_ASSUM (K ALL_TAC)
   \\ FULL_SIMP_TAC std_ss []
   \\ `(vsubst_aux (FILTER (\ (t,x). x <> Var s' ty) theta) tm') =
@@ -1243,25 +1421,7 @@ Proof
   \\ SIMP_TAC std_ss [VSUBST_def,LET_THM]
   \\ REPEAT STRIP_TAC \\ FULL_SIMP_TAC std_ss []
   \\ FULL_SIMP_TAC std_ss [SELECT_LEMMA2]
-  \\ reverse BasicProvers.CASE_TAC >- (
-      fs[EXISTS_MEM,EVERY_MEM,MEM_FILTER,FORALL_PROD,EXISTS_PROD,MEM_MAP] >>
-      rpt BasicProvers.VAR_EQ_TAC >>
-      qmatch_assum_rename_tac`vfree_in (Var x ty) pm` >>
-      qmatch_assum_rename_tac`vfree_in qm pm2` >>
-      last_x_assum(qspecl_then[`pm`,`qm`]mp_tac) >> simp[] >>
-      strip_tac >>
-      first_x_assum(qspecl_then[`pm`,`qm`]mp_tac) >>
-      impl_tac >- (
-        conj_tac >- (
-          spose_not_then STRIP_ASSUME_TAC >>
-          Cases_on`qm`>>fs[] >>
-          METIS_TAC[] ) >>
-        METIS_TAC[] ) >>
-      Cases_on`qm`>>fs[] >>
-      METIS_TAC[vfree_in_thm,TERM] ) >>
-  qunabbrev_tac`theta1` >>
-  Q.PAT_ABBREV_TAC`vv = holSyntax$VARIANT A B Z` >>
-  simp[]
+  \\ simp [Abbr`theta1`]
 QED
 
 Theorem forall_thm[local]:
@@ -1309,13 +1469,13 @@ Proof
   \\ SRW_TAC [] []
 QED
 
-Theorem variant_thm:
+Theorem VARIANT'_thm:
   !tms tm. EVERY (TERM defs) tms ∧ TERM defs tm ∧ STATE defs s ⇒
-    TERM defs (variant tms tm)
+    TERM defs (VARIANT' tms tm)
 Proof
-  ho_match_mp_tac variant_ind
+  ho_match_mp_tac VARIANT'_ind
   \\ rw[]
-  \\ rw[Once variant_def]
+  \\ rw[Once VARIANT'_def]
   \\ CASE_TAC \\ rw[]
   \\ first_x_assum irule
   \\ rw[]
@@ -1333,7 +1493,8 @@ Theorem vsubst_thm:
 Proof
   ONCE_REWRITE_TAC [EQ_SYM_EQ] \\ SIMP_TAC std_ss [vsubst_def]
   \\ Cases_on `theta = []`
-  \\ FULL_SIMP_TAC (srw_ss()) [MAP,VSUBST_EMPTY,st_ex_return_def,st_ex_bind_def]
+  \\ FULL_SIMP_TAC (srw_ss()) [MAP,VSUBST_EMPTY,st_ex_return_def,st_ex_bind_def,
+                               type_eq_thm]
   \\ Q.PAT_ABBREV_TAC `test = (\(t,x) state.
         case type_of t state of
           (M_success ty,state) =>
@@ -1383,14 +1544,24 @@ Theorem inst_aux_Var:
    inst_aux [] theta (Var v ty) state =
       (M_success (Var v (type_subst theta ty)),state)
 Proof
-  SIMP_TAC (srw_ss()) [Once inst_aux_def,rev_assocd_thm,REV_ASSOCD,
-       LET_DEF,st_ex_return_def] \\ METIS_TAC []
+  simp [Once inst_aux_def, rev_assocd_term_thm, REV_ASSOCD, ptr_eq_def,
+        type_subst_thm, term_eq_thm]
+  >> IF_CASES_TAC >> simp [st_ex_return_def]
 QED
 
-Theorem MEM_subtract:
-  !xs ys x. MEM x (subtract xs ys) <=> MEM x xs /\ ~MEM x ys
+Theorem MEM_term_list_subtract:
+  !xs ys x. MEM x (term_list_subtract xs ys) <=> MEM x xs /\ ~MEM x ys
 Proof
-  FULL_SIMP_TAC std_ss [subtract_def,MEM_FILTER,MEM] \\ METIS_TAC []
+  FULL_SIMP_TAC std_ss [term_list_subtract_def,MEM_FILTER,MEM, term_mem_thm]
+  \\ METIS_TAC []
+QED
+
+Theorem frees_thm:
+  ∀t. frees t = FREES t
+Proof
+  Induct
+  >> once_rewrite_tac [frees_def, FREES_def]
+  >> simp [term_list_union_thm, term_list_subtract_thm]
 QED
 
 Theorem MEM_frees:
@@ -1399,7 +1570,8 @@ Theorem MEM_frees:
 Proof
   Induct \\ SIMP_TAC (srw_ss()) [Once frees_def]
   \\ REPEAT STRIP_TAC \\ IMP_RES_TAC Abs_Var \\ FULL_SIMP_TAC std_ss []
-  \\ IMP_RES_TAC TERM \\ FULL_SIMP_TAC std_ss [MEM_union,MEM_subtract]
+  \\ IMP_RES_TAC TERM
+  \\ FULL_SIMP_TAC std_ss [MEM_UNION_LIST,MEM_term_list_subtract, term_list_union_thm]
 QED
 
 Theorem MEM_freesl:
@@ -1408,7 +1580,7 @@ Theorem MEM_freesl:
 Proof
   Induct \\ rw[freesl_def]
   \\ fs[Once itlist_def]
-  \\ fs[MEM_union, GSYM freesl_def]
+  \\ fs[MEM_UNION_LIST, GSYM freesl_def, term_list_union_thm]
   \\ METIS_TAC[MEM_frees]
 QED
 
@@ -1427,12 +1599,13 @@ Proof
   HO_MATCH_MP_TAC inst_aux_ind \\ NTAC 4 STRIP_TAC \\ Cases_on `tm`
   \\ FULL_SIMP_TAC (srw_ss()) []
   THEN1
-   (simp[inst_aux_def,INST_CORE_def,rev_assocd_thm] >>
+   (simp[inst_aux_def,ptr_eq_def,INST_CORE_def,rev_assocd_term_thm] >>
     `(if type_subst theta t = t then Var m t
       else Var m (type_subst theta t)) = Var m (type_subst theta t)` by METIS_TAC [] >>
     simp[] >> POP_ASSUM (K ALL_TAC)
     \\ FULL_SIMP_TAC (srw_ss()) [GSYM type_subst,st_ex_return_def] >>
-    rw[] >> rw[] >> fs[st_ex_bind_def,raise_Failure_def,raise_Clash_def] >> rw[] >>
+    rw[term_eq_thm] >> rw[]
+    >> fs[st_ex_bind_def,raise_Failure_def,raise_Clash_def] >> rw[] >>
     fs[STATE_def]
     \\ MATCH_MP_TAC (TERM_Var |> GEN_ALL)
     \\ FULL_SIMP_TAC std_ss [TYPE_def,type_subst]
@@ -1441,7 +1614,8 @@ Proof
     \\ FULL_SIMP_TAC std_ss [TYPE_def,
              EVERY_MEM,FORALL_PROD,MEM_MAP,PULL_EXISTS] \\ METIS_TAC [])
   THEN1
-   (ONCE_REWRITE_TAC [inst_aux_def] \\ SIMP_TAC (srw_ss()) [LET_DEF,st_ex_return_def]
+   (ONCE_REWRITE_TAC [inst_aux_def]
+    \\ SIMP_TAC (srw_ss()) [LET_DEF,st_ex_return_def,ptr_eq_def]
     \\ NTAC 4 STRIP_TAC
     \\ sg `(res = M_success (Const m (type_subst theta t))) /\ (s = s')`
     THEN1 (Cases_on `type_subst theta t = t` \\ FULL_SIMP_TAC std_ss [])
@@ -1449,7 +1623,8 @@ Proof
     \\ SIMP_TAC std_ss [INST_CORE_def,type_subst])
   THEN1
    (ONCE_REWRITE_TAC [inst_aux_def]
-    \\ FULL_SIMP_TAC (srw_ss()) [LET_DEF,st_ex_return_def,st_ex_bind_def]
+    \\ FULL_SIMP_TAC (srw_ss()) [LET_DEF,st_ex_return_def,st_ex_bind_def,
+                                 ptr_eq_def]
     \\ NTAC 4 STRIP_TAC \\ Cases_on `inst_aux env theta t s`
     \\ reverse (Cases_on `q`) \\ FULL_SIMP_TAC (srw_ss()) [] THEN1
      (Q.PAT_X_ASSUM `M_failure xx = res` (ASSUME_TAC o GSYM)
@@ -1480,14 +1655,14 @@ Proof
       \\ FULL_SIMP_TAC (srw_ss()) [IS_CLASH_def]
       \\ FIRST_X_ASSUM (MP_TAC o Q.SPEC `r`)
       \\ FULL_SIMP_TAC (srw_ss()) [IS_CLASH_def,RESULT_def,LET_THM]))
-  \\ SIMP_TAC (srw_ss()) [Once inst_aux_def]
+  \\ SIMP_TAC (srw_ss()) [Once inst_aux_def,ptr_eq_def]
   \\ SIMP_TAC std_ss [GSYM AND_IMP_INTRO] \\ NTAC 7 STRIP_TAC
   \\ IMP_RES_TAC Abs_Var
   \\ Q.MATCH_ASSUM_RENAME_TAC `h = Var v ty`
   \\ FULL_SIMP_TAC std_ss []
-  \\ SIMP_TAC (srw_ss()) [Once inst_aux_def]
+  \\ SIMP_TAC (srw_ss()) [Once inst_aux_def,ptr_eq_def]
   \\ `!ty'. (if ty' = ty then Var v ty else Var v ty') = Var v ty'` by METIS_TAC []
-  \\ FULL_SIMP_TAC std_ss [rev_assocd_thm,REV_ASSOCD,LET_DEF,st_ex_return_def]
+  \\ FULL_SIMP_TAC std_ss [rev_assocd_term_thm,REV_ASSOCD,LET_DEF,st_ex_return_def]
   \\ SIMP_TAC (srw_ss()) [st_ex_bind_def,otherwise_def,handle_Clash_def,raise_Clash_def]
   \\ Cases_on `inst_aux ((Var v ty,Var v (type_subst theta ty))::env) theta t0 s`
   \\ Q.PAT_X_ASSUM `!x yy.bbb` (K ALL_TAC)
@@ -1502,7 +1677,7 @@ Proof
     \\ FULL_SIMP_TAC std_ss [MEM_MAP,EXISTS_PROD,PULL_EXISTS,FORALL_PROD,
          EVERY_MEM] \\ METIS_TAC [])
   \\ STRIP_TAC
-  \\ Cases_on `q` \\ FULL_SIMP_TAC (srw_ss()) [] THEN1
+  \\ Cases_on `q` \\ FULL_SIMP_TAC (srw_ss()) [term_eq_thm] THEN1
    (Q.SPEC_TAC (`res`,`res`) \\ FULL_SIMP_TAC (srw_ss()) []
     \\ SIMP_TAC std_ss [INST_CORE_def,LET_THM]
     \\ FULL_SIMP_TAC std_ss [type_subst,IS_RESULT_def,RESULT_def]
@@ -1537,7 +1712,8 @@ Proof
       Var fresh_name (type_subst theta ty)` THEN1
    (FULL_SIMP_TAC std_ss [GSYM type_subst,RESULT_def]
     \\ Q.UNABBREV_TAC `fresh_name`
-    \\ MATCH_MP_TAC variant_inst_thm \\ FULL_SIMP_TAC std_ss []
+    \\ simp [frees_thm, variant_eq]
+    \\ MATCH_MP_TAC VARIANT'_inst_thm \\ FULL_SIMP_TAC std_ss []
     \\ METIS_TAC[INST_def,RESULT_def,INST_WELLTYPED,TERM_def,term_ok_welltyped])
   \\ FULL_SIMP_TAC std_ss []
   \\ REV_FULL_SIMP_TAC std_ss []
@@ -1663,24 +1839,17 @@ Theorem freesin_IMP[local]:
        freesin vars rhs /\ TERM defs rhs /\ VFREE_IN (Var x ty) (rhs) ==>
        MEM (Var x ty) vars
 Proof
-  Induct \\ SIMP_TAC (srw_ss()) [Once freesin_def]
-  THEN1 (REPEAT STRIP_TAC \\ IMP_RES_TAC TERM
-         \\ FULL_SIMP_TAC std_ss [CLOSED_def,VFREE_IN_def])
-  \\ REPEAT STRIP_TAC \\ IMP_RES_TAC Abs_Var
-  \\ FULL_SIMP_TAC std_ss [] \\ POP_ASSUM (K ALL_TAC)
-  \\ FULL_SIMP_TAC std_ss [CLOSED_def,VFREE_IN_def]
-  \\ IMP_RES_TAC TERM
-  \\ FIRST_X_ASSUM (MP_TAC o Q.SPEC `(Var s ty'::vars)`)
-  \\ FULL_SIMP_TAC std_ss [] \\ STRIP_TAC
-  \\ FULL_SIMP_TAC std_ss [MEM]
-  \\ FULL_SIMP_TAC (srw_ss()) [term_11]
+  Induct \\ simp [Once freesin_def, term_mem_thm] \\ rw []
+  \\ imp_res_tac Abs_Var \\ gvs []
+  \\ imp_res_tac TERM \\ res_tac \\ gvs []
+  \\ first_x_assum drule \\ simp []
 QED
 
-Theorem ALL_DISTINCT_union[local]:
-  !xs. ALL_DISTINCT (holSyntaxExtra$union xs ys) = ALL_DISTINCT ys
+Theorem ALL_DISTINCT_UNION_LIST[local]:
+  !xs. ALL_DISTINCT (holSyntaxExtra$UNION_LIST xs ys) = ALL_DISTINCT ys
 Proof
-  Induct \\ SIMP_TAC (srw_ss()) [union_def,Once itlist_def,insert_def]
-  \\ SRW_TAC [] [] \\ FULL_SIMP_TAC std_ss [union_def]
+  Induct \\ SIMP_TAC (srw_ss()) [UNION_LIST_def,Once itlist_def,INSERT_LIST_def]
+  \\ SRW_TAC [] [] \\ FULL_SIMP_TAC std_ss [UNION_LIST_def]
 QED
 
 Theorem ALL_DISTINCT_tyvars_ALT[local]:
@@ -1689,14 +1858,15 @@ Proof
   HO_MATCH_MP_TAC type_induction \\ REPEAT STRIP_TAC
   \\ SIMP_TAC (srw_ss()) [Once holKernelTheory.tyvars_def]
   \\ Induct_on `l` \\ SIMP_TAC (srw_ss()) [Once itlist_def,MAP]
-  \\ FULL_SIMP_TAC std_ss [ALL_DISTINCT_union]
+  \\ FULL_SIMP_TAC std_ss [ALL_DISTINCT_UNION_LIST, mlstring_list_union_thm]
 QED
 
 Theorem ALL_DISTINCT_type_vars_in_term[local]:
   !P. ALL_DISTINCT (type_vars_in_term P)
 Proof
   Induct \\ SIMP_TAC (srw_ss()) [Once type_vars_in_term_def]
-  \\ FULL_SIMP_TAC std_ss [tyvars_ALL_DISTINCT,ALL_DISTINCT_union]
+  \\ FULL_SIMP_TAC std_ss [tyvars_ALL_DISTINCT,ALL_DISTINCT_UNION_LIST,
+                           mlstring_list_union_thm]
   \\ FULL_SIMP_TAC std_ss [ALL_DISTINCT_tyvars_ALT]
 QED
 
@@ -1705,12 +1875,13 @@ Theorem MEM_type_vars_in_term[local]:
             (MEM v (type_vars_in_term rhs) = MEM v (tvars rhs))
 Proof
   Induct
-  \\ SIMP_TAC (srw_ss()) [Once type_vars_in_term_def,tvars_def,tyvars_thm]
-  THEN1 (FULL_SIMP_TAC std_ss [MEM_union,MEM_LIST_UNION] \\ REPEAT STRIP_TAC
+  \\ SIMP_TAC (srw_ss()) [Once type_vars_in_term_def,tvars_def,tyvars_thm,
+                          mlstring_list_union_thm]
+  THEN1 (FULL_SIMP_TAC std_ss [MEM_UNION_LIST,MEM_LIST_UNION] \\ REPEAT STRIP_TAC
     \\ IMP_RES_TAC TERM \\ FULL_SIMP_TAC std_ss [])
   \\ REPEAT STRIP_TAC \\ IMP_RES_TAC Abs_Var
   \\ FULL_SIMP_TAC std_ss [] \\ POP_ASSUM (K ALL_TAC)
-  \\ IMP_RES_TAC TERM \\ FULL_SIMP_TAC std_ss [MEM_union,
+  \\ IMP_RES_TAC TERM \\ FULL_SIMP_TAC std_ss [MEM_UNION_LIST,
        tvars_def,MEM_LIST_UNION]
   \\ IMP_RES_TAC TERM_Var \\ FULL_SIMP_TAC std_ss [pred_setTheory.IN_UNION]
 QED
@@ -1810,7 +1981,7 @@ Proof
   \\ MP_TAC (aconv_thm |> Q.SPECL [`m1`,`m2`] |> SIMP_RULE std_ss [])
   \\ FULL_SIMP_TAC std_ss [] \\ STRIP_TAC >>
   rpt(qpat_x_assum`H |- C`mp_tac) >>
-  imp_res_tac term_union_thm >> simp[] >>
+  simp[term_union_eq_TERM_UNION] >>
   `CONTEXT defs` by fs[STATE_def] >>
   imp_res_tac term_type >>
   rpt (BasicProvers.VAR_EQ_TAC) >>
@@ -1847,7 +2018,8 @@ Theorem PROVE_HYP_thm:
    (s' = s) ∧ ∀th. (res = M_success th) ⇒ THM defs th
 Proof
   Cases_on`th1`>>Cases_on`th2`>>rw[EQ_SYM_EQ]>>
-  fs[PROVE_HYP_def,st_ex_return_def,THM_def]>>
+  fs[PROVE_HYP_def,st_ex_return_def,THM_def,
+     term_union_eq_TERM_UNION,term_remove_eq_TERM_REMOVE]>>
   match_mp_tac proveHyp >> rw[]
 QED
 
@@ -1881,15 +2053,15 @@ QED
 Theorem hypset_ok_list_to_hypset[simp]:
    ∀ls a. hypset_ok a ⇒ hypset_ok (list_to_hypset ls a)
 Proof
-  Induct >> simp[list_to_hypset_def]
+  Induct >> simp[list_to_hypset_def,term_union_eq_TERM_UNION]
 QED
 
 Theorem MEM_list_to_hypset_imp:
    ∀ls a. MEM x (list_to_hypset ls a) ⇒ MEM x ls ∨ MEM x a
 Proof
   Induct >> rw[list_to_hypset_def] >>
-  res_tac >> simp[] >>
-  imp_res_tac MEM_term_union_imp >> fs[]
+  res_tac >> fs[term_union_eq_TERM_UNION] >>
+  imp_res_tac MEM_TERM_UNION_imp >> fs[]
 QED
 
 Theorem ALPHA_THM_thm:
@@ -1897,7 +2069,7 @@ Theorem ALPHA_THM_thm:
    (ALPHA_THM th (h,c) s = (res,s')) ⇒
    (s' = s) ∧ ∀th. (res = M_success th) ⇒ THM defs th
 Proof
-  Cases_on`th`>>simp[ALPHA_THM_def]>>
+  Cases_on`th`>>simp[ALPHA_THM_def, type_eq_thm]>>
   IF_CASES_TAC>>strip_tac>>fs[raise_Failure_def]>>
   rpt var_eq_tac >> simp[] >>
   pop_assum mp_tac >>
@@ -1968,7 +2140,7 @@ Proof
   \\ gvs [TERM_Comb]
   \\ imp_res_tac type_of_thm
   \\ imp_res_tac term_type
-  \\ gvs []
+  \\ gvs [type_eq_thm]
   (* hence the new combinations Comb f1 x1 and Comb f2 x2 are well-formed *)
   \\ `TERM defs (Comb f1 x1)` by gvs [TERM_Comb]
   \\ `TERM defs (Comb f2 x2)` by gvs [TERM_Comb]
@@ -1977,7 +2149,7 @@ Proof
   \\ strip_tac
   \\ Cases_on ‘res'’ \\ fs []
   (* close the remaining goal with the MK_COMB derivation rule *)
-  \\ fs [THM_def]
+  \\ fs [THM_def, term_union_eq_TERM_UNION]
   \\ qspecl_then [‘defs’,‘Comb f1 x1’] mp_tac term_type
   \\ (impl_tac >- simp []) \\ strip_tac
   \\ qpat_x_assum ‘term_type (Comb f1 x1) = _’ (fn th => rewrite_tac [th])
@@ -2050,7 +2222,7 @@ Theorem BETA_thm:
     (s' = s) /\ !th. (res = M_success th) ==> THM defs th
 Proof
   simp [BETA_def, raise_Failure_def, st_ex_return_def]
-  >> every_case_tac >> gvs []
+  >> every_case_tac >> gvs [term_eq_thm]
   >> simp [st_ex_bind_def]
   >> TOP_CASE_TAC
   >> strip_tac
@@ -2083,7 +2255,7 @@ Theorem ASSUME_thm:
   STATE defs s ==>
     (s' = s) /\ !th. (res = M_success th) ==> THM defs th
 Proof
-  SIMP_TAC std_ss [ASSUME_def] \\ ONCE_REWRITE_TAC [EQ_SYM_EQ]
+  SIMP_TAC std_ss [ASSUME_def, type_eq_thm] \\ ONCE_REWRITE_TAC [EQ_SYM_EQ]
   \\ STRIP_TAC \\ MP_TAC (type_of_thm |> Q.SPEC `tm`)
   \\ FULL_SIMP_TAC std_ss [] \\ STRIP_TAC \\ FULL_SIMP_TAC std_ss []
   \\ FULL_SIMP_TAC (srw_ss()) [st_ex_bind_def]
@@ -2116,7 +2288,7 @@ Proof
         (Comb (Comb (Const «=» h1) t1) t2))`
   \\ FULL_SIMP_TAC std_ss [THM_def]
   >> rpt(qpat_x_assum`H |- C`mp_tac) >>
-  imp_res_tac term_union_thm >> simp[] >>
+  simp[term_union_eq_TERM_UNION] >>
   `CONTEXT defs` by fs[STATE_def] >>
   imp_res_tac term_type >>
   rpt (BasicProvers.VAR_EQ_TAC) >>
@@ -2141,13 +2313,14 @@ Proof
   \\ impl_tac >- (imp_res_tac THM_term_ok_bool >> gvs [])
   \\ FULL_SIMP_TAC std_ss [] \\ STRIP_TAC
   \\ Cases_on `q` \\ FULL_SIMP_TAC (srw_ss()) [st_ex_return_def]
-  \\ FULL_SIMP_TAC std_ss [THM_def]
+  \\ FULL_SIMP_TAC std_ss [THM_def, term_union_eq_TERM_UNION,
+                            term_remove_eq_TERM_REMOVE]
   >> simp[] >>
   rpt (BasicProvers.VAR_EQ_TAC) >>
-  `EVERY (TERM defs) (term_remove t' l) ∧
-   EVERY (TERM defs) (term_remove t l')` by (
+  `EVERY (TERM defs) (TERM_REMOVE t' l) ∧
+   EVERY (TERM defs) (TERM_REMOVE t l')` by (
     conj_tac >>
-    MATCH_MP_TAC EVERY_term_remove >>
+    MATCH_MP_TAC EVERY_TERM_REMOVE >>
     simp[]) >>
   `CONTEXT defs` by fs[STATE_def] >>
   imp_res_tac term_type >>
@@ -2158,23 +2331,25 @@ QED
 
 Theorem image_lemma[local]:
   ∀f l s g defs res s'.
-      (image f l s = (res,s')) ∧ STATE defs s ⇒
+      (term_image f l s = (res,s')) ∧ STATE defs s ∧ hypset_ok l ⇒
       EVERY (λx. ∀s. STATE defs s ⇒
                      ((f x s = (M_success (g x),s)))) l ⇒
-      (s' = s) ∧ (res = M_success (term_image g l))
+      (s' = s) ∧ (res = M_success (TERM_IMAGE g l))
 Proof
-  gen_tac >> Induct >> simp[Once image_def] >- (
-    simp[st_ex_return_def,Once term_image_def] ) >>
+  gen_tac >> Induct >> simp[Once term_image_def] >- (
+    simp[st_ex_return_def] ) >>
   simp[st_ex_bind_def] >> rpt gen_tac >>
   ntac 2 strip_tac >>
   first_x_assum(qspec_then`s`mp_tac) >> simp[] >> strip_tac >> fs[] >>
-  simp[Once term_image_def] >>
+  simp[Once TERM_IMAGE_def] >>
   qpat_x_assum`X = (res,Z)`mp_tac >>
   BasicProvers.CASE_TAC >>
   BasicProvers.CASE_TAC >>
   simp[st_ex_return_def] >> strip_tac >>
   rpt BasicProvers.VAR_EQ_TAC >>
-  simp[] >> res_tac >> fs[]
+  imp_res_tac TERM_UNION_sing_cons >>
+  fs[hypset_ok_cons] >> res_tac >> fs[] >>
+  rw[ptr_eq_def, term_union_eq_TERM_UNION] >> gvs[]
 QED
 
 Theorem INST_TYPE_thm:
@@ -2186,7 +2361,8 @@ Proof
   Cases_on `th1` \\ ONCE_REWRITE_TAC [EQ_SYM_EQ]
   \\ SIMP_TAC std_ss [INST_TYPE_def,LET_DEF,st_ex_bind_def]
   \\ STRIP_TAC \\ IMP_RES_TAC THM
-  \\ Cases_on `image (inst theta) l s`
+  \\ `hypset_ok l` by (fs [THM_def] \\ imp_res_tac proves_term_ok \\ fs [])
+  \\ Cases_on `term_image (inst theta) l s`
   \\ MP_TAC (image_lemma |> ISPECL [``(inst theta) : term -> term M``, ``l : term list``, ``s : hol_refs``, ``(INST theta) : term -> term``, ``defs : update list``])
   \\ FULL_SIMP_TAC std_ss []
   \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
@@ -2213,25 +2389,27 @@ QED
 
 Theorem image_lemma[local]:
   ∀f l s g defs res s'.
-      (image f l s = (res,s')) ∧ STATE defs s ⇒
+      (term_image f l s = (res,s')) ∧ STATE defs s ∧ hypset_ok l ⇒
       EVERY (λx. ∀s. STATE defs s ⇒
                      ∃r s'. ((f x s = (r,s))) ∧
                             (∀t. (r = M_success t) ⇒ (t = g x))) l ⇒
-      (s' = s) ∧ ∀ts. (res = M_success ts) ⇒ (ts = term_image g l)
+      (s' = s) ∧ ∀ts. (res = M_success ts) ⇒ (ts = TERM_IMAGE g l)
 Proof
-  gen_tac >> Induct >> simp[Once image_def] >- (
-    simp[st_ex_return_def,Once term_image_def] ) >>
+  gen_tac >> Induct >> simp[Once term_image_def] >- (
+    simp[st_ex_return_def] ) >>
   simp[st_ex_bind_def] >> rpt gen_tac >>
   ntac 2 strip_tac >>
   first_x_assum(qspec_then`s`mp_tac) >> simp[] >> strip_tac >> fs[] >>
   reverse(Cases_on`r`)>>fs[]>-(rw[]) >>
-  simp[Once term_image_def] >>
+  simp[Once TERM_IMAGE_def] >>
   qpat_x_assum`X = (res,Z)`mp_tac >>
   BasicProvers.CASE_TAC >>
   BasicProvers.CASE_TAC >>
   simp[st_ex_return_def] >> strip_tac >>
   rpt BasicProvers.VAR_EQ_TAC >>
-  simp[] >> res_tac >> fs[]
+  imp_res_tac TERM_UNION_sing_cons >>
+  fs[hypset_ok_cons] >> res_tac >> fs[] >>
+  rw[ptr_eq_def, term_union_eq_TERM_UNION] >> gvs[]
 QED
 
 Theorem INST_thm:
@@ -2243,7 +2421,8 @@ Proof
   Cases_on `th1` \\ ONCE_REWRITE_TAC [EQ_SYM_EQ]
   \\ SIMP_TAC std_ss [holKernelTheory.INST_def,LET_DEF,st_ex_bind_def]
   \\ STRIP_TAC \\ IMP_RES_TAC THM
-  \\ Cases_on `image (vsubst theta) l s`
+  \\ `hypset_ok l` by (fs [THM_def] \\ imp_res_tac proves_term_ok \\ fs [])
+  \\ Cases_on `term_image (vsubst theta) l s`
   \\ MP_TAC (image_lemma |> ISPECL [``(vsubst theta) : term -> term M``,``l : term list``,``s : hol_refs``,``(VSUBST theta) : term -> term``,``defs : update list``])
   \\ FULL_SIMP_TAC std_ss []
   \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
@@ -2335,7 +2514,7 @@ End
 Theorem first_dup_thm[local]:
   ∀ls acc. (first_dup ls acc = NONE) ⇒ ALL_DISTINCT ls ∧ (∀x. MEM x ls ⇒ ¬MEM x acc)
 Proof
-  Induct >> simp[Once first_dup_def] >>
+  Induct >> simp[Once first_dup_def, mlstring_mem_thm] >>
   rw[] >>
   first_x_assum drule>>
   gvs[]>>
@@ -2345,7 +2524,7 @@ QED
 Theorem first_dup_SOME[local]:
   ∀ls acc. (first_dup ls acc = SOME x) ⇒ ¬ALL_DISTINCT (ls++acc)
 Proof
-  Induct >> simp[Once first_dup_def] >>
+  Induct >> simp[Once first_dup_def, mlstring_mem_thm] >>
   rw[] >> fs[ALL_DISTINCT_APPEND] >>
   res_tac >> rw[] >> fs[ALL_DISTINCT] >> fs[] >>
   METIS_TAC[]
@@ -2378,11 +2557,12 @@ Theorem tyvars_EQ_thm:
 Proof
   fs [FUN_EQ_THM]
   \\ recInduct tyvars_ind \\ rw []
-  \\ once_rewrite_tac [holSyntaxTheory.tyvars_def, holKernelTheory.tyvars_def] \\ fs []
+  \\ once_rewrite_tac [holSyntaxTheory.tyvars_def, holKernelTheory.tyvars_def]
+  \\ fs []
   \\ pop_assum mp_tac
   \\ Induct_on `tys` \\ rw [] \\ simp [itlist_def]
   \\ first_assum (qspec_then `h` assume_tac)
-  \\ simp [union_def, Once itlist_def]
+  \\ simp [mlstring_list_union_def, Once itlist_def]
   \\ CASE_TAC \\ fs []
   \\ simp [LIST_UNION_def]
   \\ rename1 `FOLDR LIST_INSERT xs`
@@ -2390,7 +2570,8 @@ Proof
   \\ qid_spec_tac `xs`
   \\ qid_spec_tac `h'`
   \\ qid_spec_tac `t`
-  \\ Induct \\ rw [] \\ simp [itlist_def, LIST_INSERT_def, insert_def]
+  \\ Induct \\ rw []
+  \\ simp [itlist_def, LIST_INSERT_def, mlstring_list_insert_def, mlstring_mem_thm]
 QED
 
 (* TODO move, unless it already exists elsewhere *)
@@ -2511,7 +2692,7 @@ Proof
       PROVE_TAC[freesin_IMP,MEM] ) >>
     imp_res_tac WELLTYPED_LEMMA >>
     conj_tac >- (
-      fs[subset_def,EVERY_MEM] >>
+      fs[mlstring_list_subset_def,mlstring_mem_thm,EVERY_MEM] >>
       METIS_TAC[MEM_type_vars_in_term,tyvars_thm] ) >>
     conj_asm1_tac >- (
       fs[term_ok_def] ) >>
@@ -2714,7 +2895,6 @@ Proof
     simp[get_type_arity_def,st_ex_bind_def,Abbr`s1`] >>
     simp[Abbr`vs`]>>
     EVAL_TAC)>>
-
   simp[mk_type_def,try_def,otherwise_def,raise_Failure_def,st_ex_return_def,Once st_ex_bind_def] >>
   simp[mk_fun_ty_def] >>
   `get_type_arity «fun» s1 = (M_success 2, s1)` by (
@@ -2816,15 +2996,14 @@ Proof
   imp_res_tac mk_const_eq >>
   simp[Once st_ex_bind_def] >>
   simp[inst_def] >>
-  simp[inst_aux_def,type_subst_def,rev_assocd_thm,REV_ASSOCD,mk_vartype_def,st_ex_return_def] >>
   simp[Once st_ex_bind_def] >>
   simp[Once st_ex_bind_def] >>
-  simp[Once mk_comb_def,type_of_def,st_ex_return_def,Once st_ex_bind_def] >>
+  simp[type_eq_thm,Once mk_comb_def,type_of_def,st_ex_return_def,Once st_ex_bind_def] >>
   simp[Once st_ex_bind_def] >>
   simp[Once st_ex_bind_def] >>
   simp[dest_type_def,st_ex_return_def] >>
   simp[Once st_ex_bind_def] >>
-  simp[Once mk_comb_def,type_of_def,st_ex_return_def] >>
+  simp[type_eq_thm,Once mk_comb_def,type_of_def,st_ex_return_def] >>
   simp[Once st_ex_bind_def] >>
   simp[Once st_ex_bind_def] >>
   simp[Once st_ex_bind_def] >>
@@ -2907,7 +3086,7 @@ Proof
   fs[term_ok_def] >> rfs[] >>
   fs[] >>
   simp[Once st_ex_bind_def] >>
-  simp[inst_def,inst_aux_def,type_subst_def,rev_assocd_thm,REV_ASSOCD,mk_vartype_def,st_ex_return_def] >>
+  simp[inst_def,inst_aux_def,type_subst_def,rev_assocd_type_thm,rev_assocd_term_thm,REV_ASSOCD,mk_vartype_def,st_ex_return_def] >>
   simp[Once st_ex_bind_def] >>
   simp[Once st_ex_bind_def] >>
   simp[Once mk_comb_def,Once type_of_def,st_ex_return_def] >>
@@ -3033,7 +3212,7 @@ Theorem new_axiom_thm:
     | (M_success th, s') => (?d. THM (d::defs) th ∧ STATE (d::defs) s' /\
                                !th. THM defs th ==> THM (d::defs) th)
 Proof
-  rw[new_axiom_def,st_ex_bind_def,st_ex_ignore_bind_def] >>
+  rw[new_axiom_def,st_ex_bind_def,st_ex_ignore_bind_def,type_eq_thm] >>
   imp_res_tac type_of_thm >> rw[] >>
   simp[raise_Failure_def,st_ex_return_def] >>
   simp[get_the_axioms_def,set_the_axioms_def] >>
@@ -3089,9 +3268,9 @@ QED
 Theorem image_clash_thm:
    !f l s.
     (!x s. f x s <> (M_failure (Clash tm),refs)) ==>
-    image f l s <> (M_failure (Clash tm),refs)
+    term_image f l s <> (M_failure (Clash tm),refs)
 Proof
-  recInduct image_ind \\ rw [] \\ once_rewrite_tac [image_def]
+  recInduct term_image_ind \\ rw [] \\ once_rewrite_tac [term_image_def]
   \\ rw [st_ex_bind_def, st_ex_return_def, raise_Failure_def]
   \\ every_case_tac \\ fs [] \\ metis_tac []
 QED
@@ -3372,15 +3551,15 @@ QED
 (* TODO Prove for inst_aux *)
 
 (*
-Theorem variant_same_ty:
+Theorem VARIANT'_same_ty:
    !x z c d.
-     (variant x z = Var c d)
+     (VARIANT' x z = Var c d)
      ==>
      ?a b. (z = Var a b) /\ (b = d)
 Proof
-  recInduct holSyntaxExtraTheory.variant_ind \\ rw []
+  recInduct holSyntaxExtraTheory.VARIANT'_ind \\ rw []
   \\ pop_assum mp_tac
-  \\ simp [Once holSyntaxExtraTheory.variant_def]
+  \\ simp [Once holSyntaxExtraTheory.VARIANT'_def]
   \\ every_case_tac \\ fs []
 QED
 
@@ -3388,7 +3567,7 @@ Theorem vsubst_same_Var[simp]:
    vsubst_aux [(Var a b, Var c d)] (Var c d) = Var a b
 Proof
   once_rewrite_tac [vsubst_aux_def] \\ fs []
-  \\ once_rewrite_tac [rev_assocd_def] \\ fs []
+  \\ once_rewrite_tac [rev_assocd_term_def] \\ fs []
 QED
 
 Theorem inst_aux_clash_is_var:
@@ -3417,18 +3596,18 @@ Theorem sizeof'_rev_assocd:
    ∀x  l d.
    (sizeof' d = sizeof' x) ∧
    (EVERY (λp. sizeof' (FST p) = sizeof' (SND p)) l) ⇒
-   (sizeof' (rev_assocd x l d) = sizeof' x)
+   (sizeof' (rev_assocd_term x l d) = sizeof' x)
 Proof
-  simp[rev_assocd_thm]
+  simp[rev_assocd_term_thm]
   \\ Induct_on`l` \\ rw[holSyntaxLibTheory.REV_ASSOCD_def]
 QED
 
-Theorem sizeof'_variant[simp]:
-   ∀avoid tm. sizeof' (variant avoid tm) = sizeof' tm
+Theorem sizeof'_VARIANT'[simp]:
+   ∀avoid tm. sizeof' (VARIANT' avoid tm) = sizeof' tm
 Proof
-  recInduct holSyntaxExtraTheory.variant_ind
+  recInduct holSyntaxExtraTheory.VARIANT'_ind
   \\ rw[]
-  \\ rw[Once holSyntaxExtraTheory.variant_def]
+  \\ rw[Once holSyntaxExtraTheory.VARIANT'_def]
   \\ CASE_TAC \\ fs[]
 QED
 
@@ -3466,7 +3645,7 @@ Proof
   \\ simp[Once inst_aux_def]
   \\ rw[st_ex_return_def,st_ex_bind_def,raise_Failure_def,raise_Clash_def,handle_Clash_def]
   \\ fs[exc_case_eq,pair_case_eq,hol_exn_case_eq,bool_case_eq] \\ rw[]
-  \\ fs[rev_assocd_thm]
+  \\ fs[rev_assocd_term_thm]
   \\ TRY (
     qmatch_asmsub_abbrev_tac`REV_ASSOCD x l d`
     \\ Q.ISPECL_THEN[`l`,`x`,`d`]strip_assume_tac holSyntaxLibTheory.REV_ASSOCD_MEM
@@ -3504,7 +3683,7 @@ Proof
   \\ fs[inst_aux_Var] \\ rw[]
   \\ qhdtm_x_assum`dest_var`mp_tac \\ simp[dest_var_def]
   \\ CASE_TAC \\ rw[raise_Failure_def,st_ex_return_def]
-  \\ imp_res_tac variant_same_ty \\ fs[] \\ rw[]
+  \\ imp_res_tac VARIANT'_same_ty \\ fs[] \\ rw[]
   \\ CCONTR_TAC
   \\ first_x_assum(qspec_then`sizeof' tm'`mp_tac) \\ simp[]
   \\ qmatch_asmsub_abbrev_tac`vsubst_aux ss tm'`
@@ -3524,7 +3703,7 @@ Proof
   \\ every_case_tac \\ fs [] \\ rw []
   \\ res_tac \\ fs []
   \\ rw[]
-  \\ strip_tac \\ fs[rev_assocd_thm,holSyntaxLibTheory.REV_ASSOCD_def]
+  \\ strip_tac \\ fs[rev_assocd_term_thm,holSyntaxLibTheory.REV_ASSOCD_def]
   \\ rw[]
 QED
 
@@ -3549,7 +3728,7 @@ QED
 Theorem INST_TYPE_not_clash[simp]:
    INST_TYPE x y z <> (M_failure (Clash tm),refs)
 Proof
-  Cases_on `y` \\ fs [INST_TYPE_def, Once image_def]
+  Cases_on `y` \\ fs [INST_TYPE_def, Once term_image_def]
   \\ fs [st_ex_bind_def, st_ex_return_def]
   \\ every_case_tac \\ fs []
   \\ CCONTR_TAC \\ fs [] \\ rw [] \\ fs [image_clash_thm]

@@ -12,7 +12,7 @@ Ancestors
   data_to_word_bignumProof wordProps While set_sep
   semanticsProps alignment backendProps word_bignum wordLang
   word_bignumProof gc_shared word_gcFunctions word_simpProof wordConvs
-  data_to_word_assign_commonProof
+  data_to_word_assign_commonProof data_to_word_assign_eqProof
 
 val assign_thm_goal = concl assign_goal;
 
@@ -26,6 +26,33 @@ val _ = temp_delsimps ["fromAList_def", "domain_union",
                        "domain_map", "sptree.map_def", "sptree.lookup_rwts",
                        "sptree.insert_notEmpty", "sptree.isEmpty_union"]
 val _ = diminish_srw_ss ["ABBREV"]
+
+Theorem is_smallnum_small_int[local]:
+  is_smallnum aw i <=> small_int (arch_width_bits aw) i
+Proof
+  simp [is_smallnum_def, small_int_def]
+QED
+
+Theorem smallnum_ror_test[local]:
+  good_dimindex (:'a) ==>
+  (((w:'a word) #>> (dimindex (:'a) - 1)) && 3w = 0w <=>
+   ~w ' 0 /\ ~word_msb w)
+Proof
+  rw [good_dimindex_def]
+  \\ srw_tac [wordsLib.WORD_BIT_EQ_ss] [word_msb_def,word_ror_def]
+  \\ simp [word_index]
+QED
+
+Theorem smallnum_msb[local]:
+  good_dimindex (:'a) /\ small_int (dimindex (:'a)) i ==>
+  (word_msb (Smallnum i : 'a word) <=> i < 0)
+Proof
+  strip_tac
+  \\ simp [word_msb_neg, GSYM integer_wordTheory.w2i_lt_0]
+  \\ `w2i (Smallnum i : 'a word) = 2 * i` by simp [small_int_w2i_Smallnum]
+  \\ simp []
+  \\ intLib.COOPER_TAC
+QED
 
 Theorem inst_IDiv_Smallnum[local]:
   good_dimindex (:'a) /\ small_int (dimindex (:'a)) i /\
@@ -630,6 +657,159 @@ Proof
   \\ rw [] \\ gvs []
 QED
 
+Theorem Smallnum_bitwise[local]:
+  Smallnum (int_and i j) = (Smallnum i && Smallnum j : 'a word) /\
+  Smallnum (int_or i j) = (Smallnum i || Smallnum j : 'a word) /\
+  Smallnum (int_xor i j) = (Smallnum i ?? Smallnum j : 'a word)
+Proof
+  `!x. Smallnum x = word_lsl (i2w x : 'a word) 1` by (
+    rewrite_tac [Smallnum_i2w, WORD_MUL_LSL,
+                 GSYM integer_wordTheory.word_i2w_mul]
+    \\ simp [integer_wordTheory.i2w_pos])
+  \\ asm_rewrite_tac []
+  \\ rewrite_tac [i2w_int_and, i2w_int_or, i2w_int_xor, LSL_BITWISE]
+QED
+
+Theorem Smallnum_lsl[local]:
+  Smallnum (i * 2 ** n) = word_lsl (Smallnum i : 'a word) n
+Proof
+  rewrite_tac [Smallnum_i2w, WORD_MUL_LSL, GSYM integerTheory.INT_EXP,
+               GSYM integer_wordTheory.i2w_pos, integer_wordTheory.word_i2w_mul]
+  \\ AP_TERM_TAC \\ intLib.ARITH_TAC
+QED
+
+Theorem int_div_double[local]:
+  0 < d ==> (2 * i) / (2 * d) = i / d : int
+Proof
+  strip_tac
+  \\ irule integerTheory.INT_DIV_UNIQUE
+  \\ qexists_tac `2 * (i % d)`
+  \\ `d <> 0` by intLib.ARITH_TAC
+  \\ drule integerTheory.INT_DIVISION
+  \\ disch_then (qspec_then `i` strip_assume_tac)
+  \\ qabbrev_tac `q = i / d` \\ qabbrev_tac `r = i % d`
+  \\ `q * (2 * d) = 2 * (q * d)` by
+       simp [AC integerTheory.INT_MUL_ASSOC integerTheory.INT_MUL_COMM]
+  \\ gvs [] \\ intLib.ARITH_TAC
+QED
+
+Theorem Smallnum_asr[local]:
+  good_dimindex (:'a) /\ small_int (dimindex (:'a)) i /\
+  k + 1 < dimindex (:'a) ==>
+  word_lsl (word_asr (Smallnum i : 'a word) (k + 1)) 1 = Smallnum (i / 2 ** k)
+Proof
+  strip_tac
+  \\ `INT_MIN (:'a) <= 2 * i /\ 2 * i <= INT_MAX (:'a)` by (
+    gvs [small_int_def,good_dimindex_def,INT_MIN_def,INT_MAX_def,dimword_def]
+    \\ intLib.COOPER_TAC)
+  \\ qspecl_then [`k + 1`,`2 * i`] mp_tac integer_wordTheory.i2w_DIV
+  \\ impl_tac >- simp []
+  \\ rewrite_tac [Smallnum_i2w]
+  \\ disch_then (rewrite_tac o single o GSYM)
+  \\ `(2:int) ** (k + 1) = 2 * 2 ** k` by
+       rewrite_tac [GSYM arithmeticTheory.ADD1, integerTheory.int_exp]
+  \\ `0 < (2:int) ** k` by simp [integerTheory.INT_EXP]
+  \\ asm_rewrite_tac []
+  \\ pop_assum (fn th => rewrite_tac [MATCH_MP int_div_double th])
+  \\ rewrite_tac [WORD_MUL_LSL, GSYM integer_wordTheory.word_i2w_mul]
+  \\ simp [integer_wordTheory.i2w_pos]
+QED
+
+Theorem small_int_div_clamp[local]:
+  small_int bits i /\ 2 <= bits /\ bits - 2 <= m ==>
+  i / 2 ** m = i / 2 ** (bits - 2)
+Proof
+  strip_tac
+  \\ `2 ** bits = 2 ** (bits - 2) * 2 ** 2` by (
+    rewrite_tac [GSYM EXP_ADD] \\ AP_TERM_TAC \\ decide_tac)
+  \\ `2 ** bits DIV 4 = 2 ** (bits - 2)` by (
+    pop_assum SUBST1_TAC \\ rewrite_tac [EVAL ``2n ** 2``]
+    \\ irule MULT_DIV \\ simp [])
+  \\ `!n. bits - 2 <= n ==> i / 2 ** n = if i < 0 then -1 else 0`
+       suffices_by simp []
+  \\ rpt strip_tac
+  \\ irule integerTheory.INT_DIV_UNIQUE
+  \\ qexists_tac `if i < 0 then i + 2 ** n else i`
+  \\ gvs [small_int_def, integerTheory.INT_EXP]
+  \\ `&(2 ** (bits - 2)) <= (&(2 ** n):int)` by simp []
+  \\ rw [] \\ intLib.ARITH_TAC
+QED
+
+Theorem Smallnum_neg_num[local]:
+  -1w * Smallnum (-&m) = n2w (2 * m) : 'a word
+Proof
+  rewrite_tac [data_to_word_memoryProofTheory.Smallnum_def]
+  \\ `Num (2 * (0 - -&m)) = 2 * m /\ (~(-&m < 0) ==> m = 0)` by
+       intLib.ARITH_TAC
+  \\ Cases_on `-&m < 0`
+  \\ asm_rewrite_tac [GSYM WORD_NEG_MUL, WORD_SUB_LZERO, WORD_NEG_NEG]
+  \\ `m = 0` by res_tac
+  \\ asm_rewrite_tac [] \\ simp []
+QED
+
+Theorem evaluate_SmallnumShift[local]:
+  good_dimindex (:'a) /\ arch_width_bits c.arch_width = dimindex (:'a) /\
+  small_int (dimindex (:'a)) i /\ small_int (dimindex (:'a)) j /\
+  wordSem$get_var (adjust_var v1) (t:('a,'c,'ffi) wordSem$state) =
+    SOME (Word (Smallnum i)) /\
+  wordSem$get_var (adjust_var v2) t = SOME (Word (Smallnum j)) ==>
+  ?locals.
+    wordSem$evaluate (SmallnumShift c dest v1 v2,t) =
+      (NONE,t with locals := locals) /\
+    lookup (adjust_var dest) locals = SOME (Word (Smallnum (int_shift i j))) /\
+    !reg. EVEN reg /\ reg <> adjust_var dest ==>
+      lookup reg locals = lookup reg t.locals
+Proof
+  strip_tac
+  \\ fs [wordSemTheory.get_var_def]
+  \\ `w2i (Smallnum j : 'a word) = 2 * j` by simp [small_int_w2i_Smallnum]
+  \\ Cases_on `j < 0`
+  >- (
+    `?m. j = -&m /\ m <> 0` by (qexists_tac `Num (-j)` \\ intLib.ARITH_TAC)
+    \\ gvs []
+    \\ `2 * m < dimword (:'a) /\ dimindex (:'a) < dimword (:'a)` by (
+      gvs [small_int_def, good_dimindex_def, dimword_def] \\ intLib.ARITH_TAC)
+    \\ `-1w * Smallnum (-&m) = n2w (2 * m) : 'a word` by
+         simp [Smallnum_neg_num]
+    \\ `n2w (2 * m) >>> 1 = n2w m : 'a word` by (
+      qspecl_then [`2 * m`,`1`] mp_tac n2w_DIV \\ simp []
+      \\ once_rewrite_tac [MULT_COMM] \\ simp [MULT_DIV])
+    \\ `1 < dimindex (:'a) /\ 2 < dimindex (:'a)` by gvs [good_dimindex_def]
+    \\ `2 * -&m < 0 : int` by intLib.ARITH_TAC
+    \\ `(n2w m <+ (n2w (dimindex (:'a) - 2) : 'a word)) <=>
+        m < dimindex (:'a) - 2` by simp [WORD_LO]
+    \\ simp [SmallnumShift_def, list_Seq_def, eq_eval,
+             integer_wordTheory.WORD_LTi, wordSemTheory.word_sh_def,
+             integer_wordTheory.word_0_w2i]
+    \\ Cases_on `m < dimindex (:'a) - 2`
+    \\ simp [adjust_var_NEQ_1, lookup_insert, word_add_n2w,
+             int_bitwiseTheory.int_shift_def]
+    >- (simp [Smallnum_asr] \\ rw [] \\ gvs [])
+    \\ mp_tac (Q.INST [`bits` |-> `dimindex (:'a)`] small_int_div_clamp)
+    \\ mp_tac (Q.INST [`k` |-> `dimindex (:'a) - 2`] Smallnum_asr)
+    \\ simp [integerTheory.INT_EXP]
+    \\ rw [] \\ gvs []
+    \\ Cases_on `reg = 1` \\ gvs [])
+  \\ `?n. j = &n` by (qexists_tac `Num j` \\ intLib.ARITH_TAC)
+  \\ gvs []
+  \\ `2 * n < dimword (:'a) /\ dimindex (:'a) < dimword (:'a)` by (
+    gvs [small_int_def, good_dimindex_def, dimword_def] \\ intLib.ARITH_TAC)
+  \\ `Smallnum (&n) >>> 1 = n2w n : 'a word` by (
+    simp [data_to_word_memoryProofTheory.Smallnum_def]
+    \\ qspecl_then [`2 * n`,`1`] mp_tac n2w_DIV \\ simp []
+    \\ once_rewrite_tac [MULT_COMM] \\ simp [MULT_DIV])
+  \\ `1 < dimindex (:'a)` by gvs [good_dimindex_def]
+  \\ `(n2w n <+ (n2w (dimindex (:'a)) : 'a word)) <=> n < dimindex (:'a)` by
+       simp [WORD_LO]
+  \\ simp [SmallnumShift_def, list_Seq_def, eq_eval,
+           integer_wordTheory.WORD_LTi, wordSemTheory.word_sh_def,
+           integer_wordTheory.word_0_w2i]
+  \\ rewrite_tac [int_bitwiseTheory.int_shift_def, integerTheory.INT_POS,
+                 integerTheory.NUM_OF_INT, Smallnum_lsl]
+  \\ Cases_on `n < dimindex (:'a)` \\ asm_rewrite_tac []
+  \\ simp [lookup_insert, LSL_LIMIT] \\ rw [] \\ gvs []
+QED
+
 Theorem evaluate_assign_Smallnum[local]:
   ((smallop = SmallDiv \/ smallop = SmallMod) ==> c.has_idiv) /\
   good_dimindex (:'a) /\ arch_width_bits c.arch_width = dimindex (:'a) /\
@@ -654,6 +834,9 @@ Proof
   >~ [`evaluate (SmallnumMul _ _ _ _,_)`]
   >- (
     irule evaluate_SmallnumMul \\ simp [])
+  >~ [`evaluate (SmallnumShift _ _ _ _,_)`]
+  >- (
+    irule evaluate_SmallnumShift \\ simp [])
   >~ [`evaluate (SmallnumDiv _ F _ _ _ _ _ _,_)`]
   >- (
     irule (evaluate_SmallnumDiv |> Q.INST [`is_mod` |-> `F`] |> SIMP_RULE std_ss [])
@@ -663,7 +846,7 @@ Proof
     irule (evaluate_SmallnumDiv |> Q.INST [`is_mod` |-> `T`] |> SIMP_RULE std_ss [])
     \\ simp [])
   \\ fs [wordSemTheory.get_var_def]
-  \\ simp [SmallnumCompare_def,eq_eval]
+  \\ simp [SmallnumCompare_def,eq_eval,Smallnum_bitwise]
   >~ [`Smallnum _ + Smallnum _ = Smallnum _`]
   >- (
     simp [Smallnum_i2w,integer_wordTheory.word_i2w_add,integerTheory.INT_LDISTRIB])
@@ -723,6 +906,54 @@ val _ = augment_srw_ss [rewrites [arch_bytes_word]];
 val eval_tac = imp_res_tac state_rel_arch_width
   \\ imp_res_tac memory_rel_arch_width \\ eval_tac
   \\ fs [GSYM word_mul_n2w];
+
+Theorem assign_IsSmallnum:
+  op = IntOp (IsSmallnum allow_neg) ==> ^assign_thm_goal
+Proof
+  rpt strip_tac
+  \\ gvs [dataLangTheory.op_requires_names_def,
+          dataLangTheory.op_space_reset_def,
+          dataSemTheory.cut_state_opt_def]
+  \\ fs [do_app]
+  \\ gvs [AllCaseEqs(), do_int_app_def]
+  \\ qmatch_asmsub_rename_tac `get_vars args s.locals = SOME [Number i]`
+  \\ imp_res_tac state_rel_get_vars_IMP
+  \\ imp_res_tac get_vars_IMP_LENGTH
+  \\ fs [LENGTH_EQ_1] \\ clean_tac
+  \\ fs [get_var_def]
+  \\ fs [state_rel_thm] \\ eval_tac
+  \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
+  \\ rpt_drule0 (memory_rel_get_vars_IMP |> GEN_ALL)
+  \\ strip_tac
+  \\ rpt_drule0 memory_rel_any_Number_IMP
+  \\ strip_tac \\ gvs []
+  \\ qmatch_asmsub_rename_tac
+       `get_vars [adjust_var arg] t = SOME [Word w]`
+  \\ fs [get_vars_SOME_IFF_data, get_vars_SOME_IFF,
+         is_smallnum_small_int, allowed_op_def]
+  \\ `small_int (dimindex (:'a)) i ==> (word_msb w <=> i < 0)` by (
+    strip_tac
+    \\ imp_res_tac memory_rel_Number_IMP
+    \\ gvs [smallnum_msb])
+  \\ `dimindex (:'a) - 1 < dimword (:'a)` by (
+    assume_tac (INST_TYPE [alpha |-> ``:'a``] dimindex_lt_dimword)
+    \\ decide_tac)
+  \\ Cases_on `allow_neg`
+  \\ simp [assign_def, wordSemTheory.evaluate_def,
+           wordSemTheory.get_var_imm_def, asmTheory.word_cmp_def]
+  \\ eval_tac
+  \\ fs [lookup_insert, asmTheory.word_cmp_def, DIMINDEX_GT_0]
+  \\ ONCE_REWRITE_TAC [WORD_AND_COMM]
+  \\ simp [word_and_one_eq_0_iff, smallnum_ror_test]
+  \\ Cases_on `small_int (dimindex (:'a)) i`
+  \\ Cases_on `0 <= i`
+  \\ fs [lookup_insert, adjust_var_11, GSYM integerTheory.INT_NOT_LT]
+  \\ rw [] \\ fs [lookup_insert, adjust_var_11]
+  \\ simp [inter_insert_ODD_adjust_set, option_le_max_right]
+  \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
+  \\ match_mp_tac memory_rel_insert \\ fs []
+  \\ match_mp_tac memory_rel_Boolv \\ fs []
+QED
 
 Theorem SmallnumDivCall_state_rel[local]:
   state_rel c l1 l2 s (t:('a,'c,'ffi) wordSem$state) NONE locs /\
@@ -875,7 +1106,8 @@ Proof
          gvs [th,dataSemTheory.do_app_def,dataSemTheory.do_space_def,
            data_spaceTheory.op_space_req_def,dataLangTheory.op_space_reset_def,
            dataSemTheory.do_app_aux_def,oneline do_int_app_def,
-           backendPropsTheory.bounded_smallnum_app_def,AllCaseEqs()])
+           backendPropsTheory.bounded_smallnum_app_def,
+           backendPropsTheory.arch_smallnum_app_def,AllCaseEqs()])
     \\ qmatch_asmsub_rename_tac
          `get_vars args s.locals = SOME (Number left::Number right::_)`
     \\ drule_all state_rel_get_vars_IMP
@@ -898,7 +1130,7 @@ Proof
     \\ qmatch_goalsub_abbrev_tac `set_var dest (Number arith_result) _`
     \\ `small_int (dimindex (:'a)) left /\ small_int (dimindex (:'a)) right /\
          small_int (dimindex (:'a)) arith_result` by (
-      fs [Abbr `arith_result`]
+      fs [Abbr `arith_result`, is_smallnum_small_int, dataSemTheory.do_stack_def]
       \\ metis_tac [index_in_bounds_NONE_small_int,
                     memory_rel_index_in_bounds_small_int])
     \\ `left_word = Word (Smallnum left) /\ right_word = Word (Smallnum right)` by
@@ -915,7 +1147,7 @@ Proof
   \\ drule state_rel_arch_width \\ strip_tac
   \\ gvs [do_app,oneline do_int_app_def,AllCaseEqs()]
   \\ qmatch_asmsub_rename_tac
-       `bounded_smallnum_app _ smallop left right = SOME _`
+       `get_vars args s.locals = SOME (Number left::Number right::_)`
   \\ drule_all state_rel_get_vars_IMP
   \\ disch_then (qx_choose_then `word_args` strip_assume_tac)
   \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
@@ -933,7 +1165,9 @@ Proof
        (assume_tac o MATCH_MP memory_rel_tail)
   \\ qpat_assum `memory_rel _ _ _ _ _ _ _ _ ((Number right,_)::_)`
        (assume_tac o MATCH_MP memory_rel_tail)
-  \\ gvs [backendPropsTheory.bounded_smallnum_app_def,AllCaseEqs()]
+  \\ gvs [backendPropsTheory.bounded_smallnum_app_def,
+          backendPropsTheory.arch_smallnum_app_def,
+          is_smallnum_small_int,AllCaseEqs()]
   \\ `small_int (dimindex (:'a)) left /\ small_int (dimindex (:'a)) right` by
        metis_tac [index_in_bounds_NONE_small_int,memory_rel_index_in_bounds_small_int]
   \\ `left_word = Word (Smallnum left) /\ right_word = Word (Smallnum right)` by
@@ -967,8 +1201,7 @@ Proof
   \\ simp [Abbr `result_value`,Abbr `result_word`]
   >- (
     irule IMP_memory_rel_Number \\ simp []
-    \\ asm_simp_tac std_ss [GSYM APPEND_ASSOC]
-    \\ irule index_in_bounds_NONE_small_int \\ simp [])
+    \\ asm_simp_tac std_ss [GSYM APPEND_ASSOC])
   >- (
     irule memory_rel_Boolv
     \\ asm_simp_tac std_ss [GSYM APPEND_ASSOC]
@@ -1061,6 +1294,8 @@ Proof
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
   \\ drule state_rel_IMP_arch_64_bit \\ strip_tac
   \\ fs [do_app,oneline do_int_app_def] \\ gvs [AllCaseEqs()]
+  \\ qmatch_asmsub_rename_tac
+       `get_vars args s.locals = SOME [Number n1; Number n2]`
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [get_var_def]
   \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` (fn th => NTAC 2 (mp_tac th))
@@ -1573,7 +1808,7 @@ Proof
          `~(small_int _ n1 /\ 0 <= n1 /\ small_int _ n2 /\ 0 <= n2 /\
             small_int _ (n1 * n2))`
          (assume_tac o REWRITE_RULE [DE_MORGAN_THM])
-    \\ qpat_x_assum `c.gc_kind <> None /\ no_thunks_in_refs s.refs ==> _` mp_tac
+    \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
     \\ asm_rewrite_tac []
     \\ decide_tac)
   \\ fs []
@@ -2039,7 +2274,7 @@ Proof
       \\ qpat_assum `call_result = SOME NotEnoughSpace ==> _`
         (fn th => qpat_assum `call_result = SOME NotEnoughSpace`
           (fn result => assume_tac (CONJUNCT2 (MATCH_MP th result))))
-      \\ qpat_x_assum `c.gc_kind <> None /\ no_thunks_in_refs s.refs ==> _` mp_tac
+      \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
       \\ asm_rewrite_tac []
       \\ decide_tac)
     \\ simp []
@@ -2112,7 +2347,7 @@ Proof
       `~(small_int _ i1 /\ 0 <= i1 /\ small_int _ i2 /\ 0 <= i2 /\
          small_int _ (i1 / i2))`
       (assume_tac o REWRITE_RULE [DE_MORGAN_THM])
-    \\ qpat_x_assum `c.gc_kind <> None /\ no_thunks_in_refs s.refs ==> _` mp_tac
+    \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
     \\ asm_rewrite_tac []
     \\ decide_tac)
   \\ qmatch_asmsub_rename_tac `cut_state_opt (SOME retained_names) s = SOME x`
@@ -2501,7 +2736,7 @@ Proof
       `~(small_int _ i1 /\ 0 <= i1 /\ small_int _ i2 /\ 0 <= i2 /\
          small_int _ (i1 % i2))`
       (assume_tac o REWRITE_RULE [DE_MORGAN_THM])
-    \\ qpat_x_assum `c.gc_kind <> None /\ no_thunks_in_refs s.refs ==> _` mp_tac
+    \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
     \\ asm_rewrite_tac []
     \\ decide_tac)
   \\ qmatch_asmsub_rename_tac `cut_state_opt (SOME retained_names) s = SOME x`
@@ -3028,18 +3263,127 @@ Proof
   \\ asm_exists_tac \\ fs []
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ match_mp_tac word_ml_inv_insert \\ fs []
-  \\ TRY (match_mp_tac word_ml_inv_zero) \\ fs []
-  \\ TRY (match_mp_tac word_ml_inv_num) \\ fs []
-  \\ PURE_REWRITE_TAC [integerTheory.INT_MUL_RNEG,GSYM integerTheory.INT_MUL]
-  \\ fs []
-  \\ TRY (match_mp_tac word_ml_inv_neg_num) \\ fs []
+  >~ [‘Number 0’] >- (match_mp_tac word_ml_inv_zero \\ fs [])
+  >~ [‘Number (-&_)’] >- (
+    PURE_REWRITE_TAC [integerTheory.INT_MUL_RNEG,GSYM integerTheory.INT_MUL]
+    \\ fs []
+    \\ match_mp_tac word_ml_inv_neg_num \\ fs [])
+  \\ match_mp_tac word_ml_inv_num \\ fs []
+QED
+
+Theorem do_app_aux_IntOp_state[local]:
+  do_app_aux (IntOp i) vs s = Rval (v,s2) ==> s2 = s
+Proof
+  simp [dataSemTheory.do_app_aux_def, AllCaseEqs()] \\ rw []
+QED
+
+Theorem assign_IntBitwise:
+  (op = IntOp IntAnd \/ op = IntOp IntOr \/ op = IntOp IntXor \/
+   op = IntOp IntShift) ==> ^assign_thm_goal
+Proof
+  strip_tac
+  \\ rpt strip_tac
+  \\ gvs [dataLangTheory.op_requires_names_def,
+          dataLangTheory.op_space_reset_def,
+          dataSemTheory.cut_state_opt_def]
+  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ simp [assign_def]
+  \\ qpat_x_assum `do_app _ _ _ = _` mp_tac
+  \\ simp [dataSemTheory.do_app_def, dataSemTheory.do_space_def,
+           dataLangTheory.op_space_reset_def, CaseEq "option"]
+  \\ strip_tac
+  \\ `s1.stack_max = s.stack_max` by (
+    qpat_x_assum `(if _ then _ else _) = _` mp_tac
+    \\ rw [dataSemTheory.consume_space_def] \\ gvs [])
+  \\ imp_res_tac do_app_aux_IntOp_state
+  \\ gvs [dataSemTheory.do_stack_def]
+  \\ fs [state_rel_def, limits_inv_def]
+  \\ metis_tac [backendPropsTheory.option_le_trans, option_le_max_right]
+QED
+
+Theorem evaluate_assign_SmallShift[local]:
+  good_dimindex (:'a) /\
+  arch_width_bits (c:data_to_word$config).arch_width = dimindex (:'a) /\
+  small_int (dimindex (:'a)) i /\
+  wordSem$get_var (adjust_var v) (t:('a,'c,'ffi) wordSem$state) =
+    SOME (Word (Smallnum i)) ==>
+  wordSem$evaluate (FST (assign_SmallLsl c.arch_width k l dest v),t) =
+    (NONE, wordSem$set_var (adjust_var dest)
+             (Word (Smallnum (i * 2 ** k))) t) /\
+  wordSem$evaluate (FST (assign_SmallAsr c.arch_width k l dest v),t) =
+    (NONE, wordSem$set_var (adjust_var dest)
+             (Word (Smallnum (i / 2 ** k))) t)
+Proof
+  strip_tac
+  \\ `2 <= dimindex (:'a)` by fs [good_dimindex_def]
+  \\ assume_tac dimindex_lt_dimword
+  \\ qabbrev_tac `m = MIN k (dimindex (:'a) - 2)`
+  \\ `m + 1 < dimindex (:'a)` by simp [Abbr `m`, MIN_DEF]
+  \\ `i / 2 ** k = i / 2 ** m` by (
+    Cases_on `k <= dimindex (:'a) - 2`
+    >- (`m = k` by fs [Abbr `m`, MIN_DEF] \\ simp [])
+    \\ `m = dimindex (:'a) - 2` by fs [Abbr `m`, MIN_DEF]
+    \\ pop_assum SUBST1_TAC
+    \\ irule small_int_div_clamp \\ simp [])
+  \\ pop_assum SUBST1_TAC
+  \\ rewrite_tac [Smallnum_lsl]
+  \\ conj_tac
+  >- (
+    simp [assign_SmallLsl_def]
+    \\ IF_CASES_TAC
+    \\ gvs [wordSemTheory.evaluate_def, wordSemTheory.word_exp_def,
+            wordSemTheory.get_var_def, wordSemTheory.word_sh_def])
+  \\ simp [assign_SmallAsr_def, wordSemTheory.evaluate_def,
+           wordSemTheory.word_exp_def, wordSemTheory.word_sh_def,
+           GSYM Smallnum_asr]
+QED
+
+Theorem assign_SmallShift:
+  (∃k. op = IntOp (SmallLsl k) ∨ op = IntOp (SmallAsr k)) ==> ^assign_thm_goal
+Proof
+  rpt strip_tac
+  \\ gvs [dataLangTheory.op_requires_names_def,
+          dataLangTheory.op_space_reset_def,
+          dataSemTheory.cut_state_opt_def]
+  \\ drule state_rel_arch_width \\ strip_tac
+  \\ gvs [do_app,oneline do_int_app_def,AllCaseEqs()]
+  \\ qmatch_asmsub_rename_tac `get_vars args s.locals = SOME [Number i]`
+  \\ drule_all state_rel_get_vars_IMP
+  \\ disch_then (qx_choose_then `word_args` strip_assume_tac)
+  \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
+       (assume_tac o REWRITE_RULE [state_rel_thm])
+  \\ fs [allowed_op_def]
+  \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
+  \\ drule_all memory_rel_get_vars_IMP \\ strip_tac
+  \\ imp_res_tac get_vars_IMP_LENGTH
+  \\ fs [LENGTH_EQ_1]
+  \\ gvs []
+  \\ qmatch_asmsub_rename_tac `get_vars [arg] s.locals = SOME _`
+  \\ qmatch_asmsub_rename_tac
+       `memory_rel _ _ _ _ _ _ _ _ ((Number i,arg_word)::_)`
+  \\ `small_int (dimindex (:'a)) i` by
+       metis_tac [index_in_bounds_NONE_small_int]
+  \\ `arg_word = Word (Smallnum i)` by metis_tac [memory_rel_Number_IMP]
+  \\ gvs [get_vars_SOME_IFF,get_vars_SOME_IFF_data]
+  \\ drule_all evaluate_assign_SmallShift
+  \\ strip_tac
+  \\ fs [data_to_wordTheory.assign_def,arg1_def]
+  \\ simp [state_rel_thm,dataSemTheory.set_var_def,wordSemTheory.set_var_def,
+           lookup_insert,adjust_var_11,option_le_max_right]
+  \\ (conj_tac >- (rw [] \\ fs []))
+  \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
+  \\ irule memory_rel_insert \\ simp []
+  \\ irule IMP_memory_rel_Number \\ simp []
+  \\ asm_simp_tac std_ss [GSYM APPEND_ASSOC]
+  \\ irule index_in_bounds_NONE_small_int \\ simp []
 QED
 
 Theorem join_lemma[local] =
   METIS_PROVE [] “(b1 ⇒ x) ∧ (b2 ⇒ x) ⇒ (b1 ∨ b2 ⇒ x)”;
 
 Theorem imp_assign[local] =
-  DB.match ["-"] “_ ==> ^assign_thm_goal” |> map (#1 o #2)
+  (DB.match ["-"] “_ ==> ^assign_thm_goal” |> map (#1 o #2))
+  @ [data_to_word_assign_eqProofTheory.assign_IntEq]
   |> end_itlist (fn x => fn y => MATCH_MP join_lemma (CONJ x y));
 
 Theorem assign_IntOp:

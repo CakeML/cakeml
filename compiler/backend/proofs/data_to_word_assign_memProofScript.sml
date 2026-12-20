@@ -12,7 +12,7 @@ Ancestors
   wordProps While set_sep
   semanticsProps alignment backendProps word_bignum wordLang
   word_bignumProof gc_shared word_gcFunctions word_simpProof wordConvs
-  data_to_word_assign_commonProof
+  data_to_word_assign_commonProof data_to_word_assign_eqProof
 
 val assign_thm_goal = concl assign_goal;
 
@@ -753,7 +753,7 @@ Proof
 QED
 
 Theorem ScanByte_constants[local]:
-  ∀c. arch_width_bits c.arch_width = dimindex (:'a) ⇒
+  ∀c:data_to_word$config. arch_width_bits c.arch_width = dimindex (:'a) ⇒
     arch_bytes c.arch_width = dimindex (:'a) DIV 8 ∧
     i2w (if arch_bytes c.arch_width = 4 then 0x01010101 else 0x0101010101010101) =
       (word_of_byte 1w:'a word) ∧
@@ -1111,7 +1111,7 @@ Proof
 QED
 
 Theorem ScanByte_alignment_test[local]:
-  ∀c (pointer:'a word).
+  ∀(c:data_to_word$config) (pointer:'a word).
     arch_width_bits c.arch_width = dimindex (:'a) ⇒
     (pointer && i2w (&arch_bytes c.arch_width - 1) = 0w ⇔ byte_aligned pointer)
 Proof
@@ -1122,7 +1122,7 @@ Proof
 QED
 
 Theorem ScanByte_broadcast[local]:
-  ∀c (w:'a word).
+  ∀(c:data_to_word$config) (w:'a word).
     arch_width_bits c.arch_width = dimindex (:'a) ⇒
     let p = w ‖ (w ≪ 8) in
     let q = p ‖ (p ≪ 16) in
@@ -1169,7 +1169,7 @@ Proof
 QED
 
 Theorem evaluate_ScanByte_broadcast[local]:
-  ∀c (w:'a word) (t:('a,'c,'ffi) wordSem$state) next.
+  ∀(c:data_to_word$config) (w:'a word) (t:('a,'c,'ffi) wordSem$state) next.
     arch_width_bits c.arch_width = dimindex (:'a) ∧
     get_var 2 t = SOME (Word w) ⇒
     evaluate
@@ -1696,7 +1696,7 @@ Theorem RefByte_thm:
       if q = SOME NotEnoughSpace then
         r.ffi = t.ffi ∧
         option_le r.stack_max s2.stack_max /\
-        (c.gc_kind <> None ∧ no_thunks_in_refs s.refs ==>
+        (c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
          case vals of
               (Number i::_) =>
               (i < 0 \/
@@ -2034,9 +2034,9 @@ Proof
    c.len_size + 9 < dimindex (:α)` by
     fs [memory_rel_def,heap_in_memory_store_def]
   \\ unabbrev_all_tac \\ fs [make_byte_header_def,bytes_in_word_def]
+  \\ qpat_x_assum `arch_width_bits c.arch_width = dimindex (:α)` mp_tac
   \\ Cases_on `c.arch_width`
   \\ Cases_on `fl`
-  \\ qpat_x_assum `arch_width_bits _ = dimindex (:α)` mp_tac
   \\ qpat_x_assum `c.len_size + 9 < dimindex (:α)` mp_tac
   \\ rpt (pop_assum kall_tac)
   \\ simp[asmTheory.arch_width_bits_def]
@@ -2185,6 +2185,7 @@ Proof
   \\ fs[make_ptr_def,WORD_MUL_LSL]
   \\ strip_tac
   \\ fs[CaseEq"list",pop_env_def,CaseEq"stack",is_env_def] >> rveq >> fs[] >> rfs[]
+  \\ conj_tac >- simp [do_stack_def]
   \\ conj_asm1_tac >- (
      drule wordPropsTheory.evaluate_stack_max_le
      \\ fs [wordSemTheory.state_fn_updates]
@@ -7235,7 +7236,7 @@ Theorem CopyByteNew_thm:
     evaluate (ByteCopyNew_code c,t) = (q,r) /\
     (q = SOME NotEnoughSpace ==>
       r.ffi = t.ffi /\ option_le r.stack_max s2.stack_max /\
-      (c.gc_kind <> None ==> ~s2.safe_for_space)) /\
+      (c.gc_kind <> None ∧ ~c.malloc_heap ==> ~s2.safe_for_space)) /\
     (q <> SOME NotEnoughSpace ==>
       ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
         state_rel c r1 r2
@@ -7256,7 +7257,7 @@ Proof
        `copy_array (source_bytes,source_offset) copy_length NONE = SOME copied_bytes`
   \\ `good_dimindex (:'a)` by fs [state_rel_thm]
   \\ drule state_rel_arch_width \\ disch_tac
-  \\ `s1.refs = s.refs` by (
+  \\ `s1.refs = s.refs /\ s1.arch_width = s.arch_width` by (
     qpat_x_assum `pop_env s = SOME s1` mp_tac
     \\ simp [dataSemTheory.pop_env_def,AllCaseEqs()]
     \\ rpt strip_tac \\ gvs [])
@@ -7998,11 +7999,14 @@ Proof
 QED
 
 Theorem assign_StringCmp:
-  (∃b cmp. op = MemOp (StringCmp b cmp)) ==> ^assign_thm_goal
+  (∃test. op = MemOp (StringCmp test) ∧ test ≠ Equal) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  disch_then (qx_choose_then ‘test’ strip_assume_tac)
+  \\ rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
-  \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
+  \\ ‘names_opt ≠ NONE’ by
+    (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac
+     \\ simp [dataLangTheory.op_requires_names_def])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
   \\ rename [‘cut_state_opt (SOME kept_names) s’]
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
@@ -8023,9 +8027,15 @@ Proof
   \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC]
   \\ rpt_drule0 memory_rel_get_vars_IMP \\ strip_tac
   \\ ‘good_dimindex (:'a) ∧ shift_length c < dimindex (:α)’ by fs [state_rel_thm]
+  \\ ‘∃b cmp. test = if b then AltCompare cmp else Compare cmp’ by
+    (Cases_on ‘test’ \\ gvs []
+     >- (rename1 ‘Compare cmp’ \\ qexistsl_tac [‘F’,‘cmp’] \\ simp [])
+     \\ rename1 ‘AltCompare cmp’ \\ qexistsl_tac [‘T’,‘cmp’] \\ simp [])
+  \\ qpat_x_assum ‘test ≠ Equal’ kall_tac
+  \\ qpat_x_assum ‘test = _’ SUBST_ALL_TAC
   \\ drule_all memory_rel_str_cmp
   \\ disch_then $ qspecl_then [‘cmp’,‘b’] strip_assume_tac \\ gvs []
-  \\ Cases_on ‘b’ \\ gvs []
+  \\ Cases_on ‘b’ \\ gvs [backendPropsTheory.str_test_def]
   >- (simp [assign_def, arg2_def, assign_StringCmp_def]
   \\ qpat_x_assum ‘word_str_cmp T _ _ t.mdomain t.memory t.be c = SOME (r1,r2)’ mp_tac
   \\ simp [word_str_cmp_def]
@@ -9174,7 +9184,7 @@ Theorem AllocVar_thm_binary[local]:
     limit < dimword (:'a) DIV 8 ⇒
     (q = SOME NotEnoughSpace ⇒
        r.ffi = s.ffi ∧ option_le r.stack_max s.stack_max ∧
-       (c.gc_kind ≠ None ∧ i < limit ∧ no_thunks_in_refs s.refs ⇒
+       (c.gc_kind ≠ None ∧ ~c.malloc_heap ∧ i < limit ∧ no_thunks_in_refs s.refs ⇒
           s.limits.heap_limit <
             size_of_heap_args [Number (&i); vv] (cut_locals x' s) + (i + 1))) ∧
     (q ≠ SOME NotEnoughSpace ⇒
@@ -10661,7 +10671,8 @@ Theorem join_lemma[local] =
   METIS_PROVE [] “(b1 ⇒ x) ∧ (b2 ⇒ x) ⇒ (b1 ∨ b2 ⇒ x)”;
 
 Theorem imp_assign[local] =
-  DB.match ["-"] “_ ==> ^assign_thm_goal” |> map (#1 o #2)
+  (DB.match ["-"] “_ ==> ^assign_thm_goal” |> map (#1 o #2))
+  @ [data_to_word_assign_eqProofTheory.assign_StringEq]
   |> end_itlist (fn x => fn y => MATCH_MP join_lemma (CONJ x y));
 
 Theorem assign_MemOp:

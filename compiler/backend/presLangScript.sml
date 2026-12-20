@@ -383,7 +383,8 @@ Definition exp_to_display_def:
   | Tannot e _ => Item NONE «Tannot» [exp_to_display e]
   | Open path e =>
       Item NONE «Open» [Tuple (MAP String path); exp_to_display e]
-  | Lannot e _ => Item NONE «Lannot» [exp_to_display e]) ∧
+  | Lannot e _ => Item NONE «Lannot» [exp_to_display e]
+  | Assert e _ => Item NONE «Assert» [exp_to_display e]) ∧
   (exp_to_display_list [] = []) ∧
   (exp_to_display_list (x::xs) =
     exp_to_display x :: exp_to_display_list xs) ∧
@@ -636,8 +637,7 @@ Definition clos_op_to_display_def:
     | MemOp BoundsCheckBit => String «BoundsCheckBit»
     | MemOp (BoundsCheckByte b) => Item NONE «BoundsCheckByte» [bool_to_display b]
     | MemOp closLang$ConfigGC => String «ConfigGC»
-    | MemOp (StringCmp b opb) => Item NONE «StringCmp» [bool_to_display b;
-                                                                 opb_to_display opb]
+    | MemOp (StringCmp test) => Item NONE «StringCmp» [test_to_display test]
     | MemOp XorByte => String «XorByte»
     | MemOp (MutCons tag i) => item_with_nums «MutCons» [tag; i]
     | MemOp UpdateCons => String «UpdateCons»
@@ -654,6 +654,8 @@ Definition clos_op_to_display_def:
     | IntOp LessEq => String «LessEq»
     | IntOp Greater => String «Greater»
     | IntOp GreaterEq => String «GreaterEq»
+    | IntOp IntEq => String «IntEq»
+    | IntOp (IsSmallnum b) => Item NONE «IsSmallnum» [bool_to_display b]
     | IntOp (Smallnum SmallAdd) => String «SmallAdd»
     | IntOp (Smallnum SmallSub) => String «SmallSub»
     | IntOp (Smallnum SmallMult) => String «SmallMult»
@@ -664,6 +666,16 @@ Definition clos_op_to_display_def:
     | IntOp (Smallnum SmallGreater) => String «SmallGreater»
     | IntOp (Smallnum SmallGreaterEq) => String «SmallGreaterEq»
     | IntOp (Smallnum SmallEqual) => String «SmallEqual»
+    | IntOp (Smallnum SmallAnd) => String «SmallAnd»
+    | IntOp (Smallnum SmallOr) => String «SmallOr»
+    | IntOp (Smallnum SmallXor) => String «SmallXor»
+    | IntOp (Smallnum SmallShift) => String «SmallShift»
+    | IntOp IntAnd => String «IntAnd»
+    | IntOp IntOr => String «IntOr»
+    | IntOp IntXor => String «IntXor»
+    | IntOp IntShift => String «IntShift»
+    | IntOp (SmallLsl n) => Item NONE «SmallLsl» [num_to_display n]
+    | IntOp (SmallAsr n) => Item NONE «SmallAsr» [num_to_display n]
     | WordOp (WordOpw ws op) => Item NONE «WordOp»
                                      [word_size_to_display ws;
                                       opw_to_display op]
@@ -1090,7 +1102,7 @@ Definition asm_asm_to_display_def:
       [asm_cmp_to_display c; num_to_display r; asm_reg_imm_to_display to;
        int_to_display w]
     | Call w => Item NONE «Call» [int_to_display w]
-    | JumpReg r => item_with_num «JumpReg>» r
+    | JumpReg r => item_with_num «JumpReg» r
     | Loc r w => Item NONE «Loc» [num_to_display r; int_to_display w]
 End
 
@@ -1115,6 +1127,8 @@ Definition store_name_to_display_def:
     | CodeBufferEnd => empty_item «CodeBufferEnd»
     | BitmapBuffer => empty_item «BitmapBuffer»
     | BitmapBufferEnd => empty_item «BitmapBufferEnd»
+    | HeapMin => empty_item «HeapMin»
+    | HeapMax => empty_item «HeapMax»
     | Temp w => item_with_word «Temp» (w2n w)
 End
 
@@ -1151,7 +1165,7 @@ Definition stack_prog_to_display_def:
   stack_prog_to_display (SUC k) ns (OpCurrHeap b n1 n2) = Tuple
     [num_to_display n1; String «:=»; String «CurrHeap»;
      asm_binop_to_display b; num_to_display n2] ∧
-  stack_prog_to_display (SUC k) ns (Call rh tgt eh) =
+  stack_prog_to_display (SUC k) ns (Call rh tgt eh live) =
     Item NONE «call»
          [(case rh of
            | NONE => empty_item «tail»
@@ -1170,7 +1184,8 @@ Definition stack_prog_to_display_def:
               Item NONE «handler»
                    [String (attach_name ns (SOME l1));
                     num_to_display l2;
-                    stack_prog_to_display k ns p])] ∧
+                    stack_prog_to_display k ns p]);
+         num_set_to_display live] ∧
    stack_prog_to_display (SUC k) ns (Seq x y) =
         (let xs = append (Append (stack_seqs x) (stack_seqs y)) in
            separate_lines «seq» (stack_prog_to_display_list k ns xs)) ∧
@@ -1180,12 +1195,16 @@ Definition stack_prog_to_display_def:
          stack_prog_to_display k ns y] ∧
    stack_prog_to_display (SUC k) ns (Loop x) = Item NONE «loop»
         [stack_prog_to_display k ns x] ∧
-   stack_prog_to_display (SUC k) ns (JumpLower n1 n2 n3) =
-     item_with_nums «jump_lower» [n1; n2; n3] ∧
+   stack_prog_to_display (SUC k) ns (JumpLower n1 n2 n3 live) =
+     Item NONE «jump_lower»
+       [num_to_display n1; num_to_display n2; num_to_display n3;
+        num_set_to_display live] ∧
    stack_prog_to_display (SUC k) ns (Alloc n) = item_with_num «alloc» n ∧
    stack_prog_to_display (SUC k) ns (StoreConsts n1 n2 _) = item_with_nums «store_consts» [n1; n2] ∧
-   stack_prog_to_display (SUC k) ns (Raise n) = item_with_num «raise» n ∧
-   stack_prog_to_display (SUC k) ns (Return n) = item_with_num «return» n ∧
+   stack_prog_to_display (SUC k) ns (Raise n live) =
+     Item NONE «raise» [num_to_display n; num_set_to_display live] ∧
+   stack_prog_to_display (SUC k) ns (Return n live) =
+     Item NONE «return» [num_to_display n; num_set_to_display live] ∧
    stack_prog_to_display (SUC k) ns (Break n) = item_with_num «break» n ∧
    stack_prog_to_display (SUC k) ns (Continue n) = item_with_num «continue» n ∧
    stack_prog_to_display (SUC k) ns (FFI nm cp cl ap al ra) = Item NONE «ffi»
@@ -1202,8 +1221,9 @@ Definition stack_prog_to_display_def:
                                   num_to_display r; asm_addr_to_display a] ∧
    stack_prog_to_display (SUC k) ns (DataBufferWrite n1 n2) =
      item_with_nums «data_buffer_write» [n1; n2] ∧
-   stack_prog_to_display (SUC k) ns (RawCall n) =
-     Item NONE «raw_call» [String (attach_name ns (SOME n))] ∧
+   stack_prog_to_display (SUC k) ns (RawCall n live) =
+     Item NONE «raw_call»
+       [String (attach_name ns (SOME n)); num_set_to_display live] ∧
    stack_prog_to_display (SUC k) ns (StackAlloc n) = item_with_num «stack_alloc» n ∧
    stack_prog_to_display (SUC k) ns (StackFree n) = item_with_num «stack_free» n ∧
    stack_prog_to_display (SUC k) ns (StackStore n m) =
@@ -1226,6 +1246,8 @@ Definition stack_prog_to_display_def:
                             num_to_hex_mlstring m;
                             «]»])] ∧
    stack_prog_to_display (SUC k) ns (Halt n) = item_with_num «halt» n  ∧
+   stack_prog_to_display (SUC k) ns (Malloc n1 n2) = item_with_nums «malloc» [n1; n2] ∧
+   stack_prog_to_display (SUC k) ns (Free n1 n2) = item_with_nums «free» [n1; n2] ∧
   (stack_prog_to_display_list k ns [] = []) ∧
   (stack_prog_to_display_list k ns (x::xs) =
     case k of 0 => []
@@ -1247,43 +1269,50 @@ End
 
 (* labLang *)
 
-Definition lab_asm_to_display_def:
-  lab_asm_to_display ns la = case la of
-    | labLang$Jump (Lab s n) =>
-        Item NONE «jump»
-          [String (attach_name ns (SOME s)); num_to_display n]
-    | JumpCmp c r ri (Lab s n) =>
-        Item NONE «jump_cmp»
-          [Tuple [asm_cmp_to_display c; num_to_display r;
-                  asm_reg_imm_to_display ri];
-           String (attach_name ns (SOME s)); num_to_display n]
-    | Call (Lab s n) =>
-        Item NONE «call»
-          [String (attach_name ns (SOME s)); num_to_display n]
-    | LocValue r (Lab s n) =>
-        Item NONE «loc_value»
-          [num_to_display r; String (attach_name ns (SOME s)); num_to_display n]
-    | CallFFI name => Item NONE «call_FFI» [string_imp name]
-    | Install => empty_item «install»
-    | Halt => empty_item «halt»
+Definition lab_lab_to_display_def:
+  lab_lab_to_display ns (Lab s n) =
+    [String (attach_name ns (SOME s)); num_to_display n]
 End
 
-Definition lab_line_to_display_def:
-  lab_line_to_display ns line = case line of
-    | Label s n le =>
-        Item NONE «label» [String (attach_name ns (SOME s)); num_to_display n]
-    | Asm aoc enc len => (case aoc of
-      | Asmi i => Item NONE «asm» [asm_asm_to_display i]
-      | ShareMem mop r a => Item NONE «share_mem» [asm_memop_to_display mop;
-                                                   num_to_display r;
-                                                   asm_addr_to_display a])
-    | LabAsm la pos enc len => lab_asm_to_display ns la
+Definition lab_instr_to_display_def:
+  lab_instr_to_display ns i = case i of
+    | labLang$Asm a => Item NONE «asm» [asm_inst_to_display a]
+    | LocValue r l =>
+        Item NONE «loc_value» (num_to_display r :: lab_lab_to_display ns l)
+    | ShareMem mop r a => Item NONE «share_mem» [asm_memop_to_display mop;
+                                                 num_to_display r;
+                                                 asm_addr_to_display a]
+    | CallFFI name => Item NONE «call_FFI» [string_imp name]
+    | Install => empty_item «install»
+    | Malloc => empty_item «malloc»
+    | Free => empty_item «free»
+End
+
+Definition lab_term_to_display_def:
+  lab_term_to_display ns t = case t of
+    | Goto l => Item NONE «goto» (lab_lab_to_display ns l)
+    | CondGoto (c,r,ri) l =>
+        Item NONE «cond_goto»
+          (Tuple [asm_cmp_to_display c; num_to_display r;
+                  asm_reg_imm_to_display ri] :: lab_lab_to_display ns l)
+    | FallThrough => empty_item «fall_through»
+    | GotoReg r => item_with_num «goto_reg» r
+    | Exit => empty_item «exit»
+End
+
+Definition lab_block_to_display_def:
+  lab_block_to_display ns (Block lo body t c) =
+    Item NONE «block»
+      [(case lo of NONE => empty_item «none» | SOME l => num_to_display l);
+       List (MAP (lab_instr_to_display ns) body);
+       lab_term_to_display ns t;
+       (case c of NONE => empty_item «keep_all» | SOME live => num_set_to_display live)]
 End
 
 Definition lab_fun_to_display_def:
-  lab_fun_to_display names (Section n lines _) =
+  lab_fun_to_display names (Section n blocks _) =
     List (String (attach_name names (SOME n))
-           :: MAP (lab_line_to_display names) lines)
+           :: MAP (lab_block_to_display names) blocks)
 End
 
 (* wordLang *)
@@ -1455,12 +1484,80 @@ End
 
 (* tap configuration *)
 
+(* explore_flag:   turns on the explorer, i.e. pretty printing of the
+                  intermediate forms of the program;
+   explore_langs:  if non-empty, only print the intermediate forms in these
+                  languages, e.g. «word» or «stack» (see any_prog_lang);
+   explore_passes: if non-empty, only print the intermediate forms whose
+                  title (e.g. «after word_alloc») contains one of these;
+   explore_funs:   if non-empty, only print the functions whose name
+                  contains one of these; intermediate forms that have no
+                  function names (source and flat) are then omitted. *)
 Datatype:
-  tap_config = <| explore_flag : bool |>
+  tap_config = <| explore_flag : bool
+                ; explore_langs : mlstring list
+                ; explore_passes : mlstring list
+                ; explore_funs : mlstring list |>
 End
 
 Definition default_tap_config_def:
-  default_tap_config = <| explore_flag := F |>
+  default_tap_config = <| explore_flag := F
+                        ; explore_langs := []
+                        ; explore_passes := []
+                        ; explore_funs := [] |>
+End
+
+(* list-based substring check: unlike mlstring$isSubstring, it has no
+   preconditions when translated to cv or CakeML *)
+Definition list_prefix_def:
+  list_prefix [] ys = T ∧
+  list_prefix (x::xs) [] = F ∧
+  list_prefix (x::xs) (y::ys) = (x = y ∧ list_prefix xs ys)
+End
+
+Definition list_infix_def:
+  list_infix xs [] = NULL xs ∧
+  list_infix xs (y::ys) = (list_prefix xs (y::ys) ∨ list_infix xs ys)
+End
+
+Definition any_substring_def:
+  any_substring [] s = F ∧
+  any_substring (x::xs) s =
+    (list_infix (explode x) (explode s) ∨ any_substring xs s)
+End
+
+Definition keep_name_def:
+  keep_name fs (Metadata name _) = (NULL fs ∨ any_substring fs name)
+End
+
+Definition filter_funs_def:
+  filter_funs fs [] = [] ∧
+  filter_funs fs ((n,a,e,md)::xs) =
+    if keep_name fs md then (n,a,e,md) :: filter_funs fs xs
+    else filter_funs fs xs
+End
+
+(* closLang metadata has no names: the names come from clos_to_bvl *)
+Definition filter_clos_funs_def:
+  filter_clos_funs fs names [] = [] ∧
+  filter_clos_funs fs names ((n,a,e,md)::xs) =
+    if NULL fs ∨ any_substring fs (lookup_any n names «»)
+    then (n,a,e,md) :: filter_clos_funs fs names xs
+    else filter_clos_funs fs names xs
+End
+
+Definition filter_stack_funs_def:
+  filter_stack_funs fs [] = [] ∧
+  filter_stack_funs fs ((n,e,md)::xs) =
+    if keep_name fs md then (n,e,md) :: filter_stack_funs fs xs
+    else filter_stack_funs fs xs
+End
+
+Definition filter_secs_def:
+  filter_secs fs [] = [] ∧
+  filter_secs fs (Section n ls md::xs) =
+    if keep_name fs md then Section n ls md :: filter_secs fs xs
+    else filter_secs fs xs
 End
 
 (* ------------------------- *)
@@ -1485,26 +1582,28 @@ Definition flat_to_strs_def:
 End
 
 Definition clos_to_strs_def:
-  clos_to_strs (decs,funs) =
+  clos_to_strs fs (decs,funs) =
     let names = clos_to_bvl$get_src_names (decs ++ MAP (FST o SND o SND) funs) LN in
       Append (map_to_append (str_tree_to_strs «\n\n» o
                              display_to_str_tree o
-                             clos_dec_to_display names) decs)
+                             clos_dec_to_display names)
+                            (if NULL fs then decs else []))
              (map_to_append (str_tree_to_strs «\n\n» o
                              display_to_str_tree o
-                             clos_fun_to_display names) funs)
+                             clos_fun_to_display names)
+                            (filter_clos_funs fs names funs))
 End
 
 Definition bvl_to_strs_def:
-  bvl_to_strs xs =
+  bvl_to_strs fs xs =
     let names = fromAList (MAP (λ(n,_,_,md). (n, case md of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   bvl_fun_to_display names) xs
+                   bvl_fun_to_display names) (filter_funs fs xs)
 End
 
 val bvl_test =
-  “concat $ append $ bvl_to_strs
+  “concat $ append $ bvl_to_strs []
      [(50,2,Let [Var 0; Var 1]
               $ Op (IntOp Add) [Var 0; Var 1; Var 2; Var 3],Metadata «foo» []);
       (60,2,Let [Var 0; Var 1]
@@ -1513,15 +1612,15 @@ val bvl_test =
   |> (fn t => (print "\n\n"; print t; print "\n"))
 
 Definition bvi_to_strs_def:
-  bvi_to_strs xs =
+  bvi_to_strs fs xs =
     let names = fromAList (MAP (λ(n,_,_,md). (n, case md of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   bvi_fun_to_display names) xs
+                   bvi_fun_to_display names) (filter_funs fs xs)
 End
 
 val bvi_test =
-  “concat $ append $ bvi_to_strs
+  “concat $ append $ bvi_to_strs []
      [(50,2,Let [Var 0]
               $ Op (IntOp Add) [Var 0; Var 1; Var 2; Var 3],Metadata «foo» []);
       (60,2,Let [Var 0; Var 1]
@@ -1530,15 +1629,15 @@ val bvi_test =
   |> (fn t => (print "\n\n"; print t; print "\n"))
 
 Definition data_to_strs_def:
-  data_to_strs xs =
+  data_to_strs fs xs =
     let names = fromAList (MAP (λ(n,_,_,md). (n, case md of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   data_fun_to_display names) xs
+                   data_fun_to_display names) (filter_funs fs xs)
 End
 
 val data_test =
-  “concat $ append $ data_to_strs
+  “concat $ append $ data_to_strs []
      [(50,2,Seq (Move 5 1) $
             Seq (Assign 3 (IntOp Add) [0;1] NONE) $
             Seq (Assign 6 (IntOp Sub) [5;3] NONE) $ Return [6],Metadata «foo» []);
@@ -1547,36 +1646,35 @@ val data_test =
   |> (fn t => (print "\n\n"; print t; print "\n"));
 
 Definition word_to_strs_def:
-  word_to_strs xs =
+  word_to_strs fs xs =
     let names = fromAList (MAP (λ(n,_,_,md). (n, case md of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   word_fun_to_display names) xs
+                   word_fun_to_display names) (filter_funs fs xs)
 End
 
 Definition stack_to_strs_def:
-  stack_to_strs xs =
+  stack_to_strs fs xs =
     let names = fromAList (MAP (λ(n,_,md). (n, case md of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   stack_fun_to_display names) xs
+                   stack_fun_to_display names) (filter_stack_funs fs xs)
 End
 
 Definition lab_to_strs_def:
-  lab_to_strs xs =
+  lab_to_strs fs xs =
     let names = fromAList (MAP (λsec. (Section_num sec,
       case Section_metadata sec of Metadata name _ => name)) xs) in
     map_to_append (str_tree_to_strs «\n\n» o
                    display_to_str_tree o
-                   lab_fun_to_display names) xs
+                   lab_fun_to_display names) (filter_secs fs xs)
 End
 
 val lab_test =
-  “concat $ append $ lab_to_strs
-     [Section 50 [Label 50 1 0;
-                  Asm (Asmi (Inst (Const 5 70))) [] 0;
-                  Label 50 2 0] (Metadata «foo» []);
-      Section 60 [Label 50 5 0] (Metadata «bar» [])]”
+  “concat $ append $ lab_to_strs []
+     [Section 50 [Block (SOME 0) [Asm (Const 5 70)] (Goto (Lab 50 1)) NONE;
+                  Block (SOME 1) [] Exit NONE] (Metadata «foo» []);
+      Section 60 [Block (SOME 0) [] (GotoReg 3) NONE] (Metadata «bar» [])]”
   |> EVAL |> concl |> rand |> rand |> stringSyntax.fromHOLstring
   |> (fn t => (print "\n\n"; print t; print "\n"));
 

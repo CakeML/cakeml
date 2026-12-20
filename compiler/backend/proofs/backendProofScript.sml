@@ -4,8 +4,8 @@
 Theory backendProof
 Ancestors
   wordSem
-  primSemEnv semanticsProps backend source_to_sourceProof
-  source_to_flatProof flat_to_closProof clos_to_bvlProof
+  primSemEnv semanticsProps backend source_eval_semProof
+  source_eval_initProof source_to_sourceProof source_to_flatProof flat_to_closProof clos_to_bvlProof
   bvl_to_bviProof bvi_inlineProof bvi_to_dataProof data_to_wordProof
   data_to_word_syntaxProof
   word_to_stackProof stack_to_labProof lab_to_targetProof
@@ -22,7 +22,7 @@ val _ = Parse.set_grammar_ancestry
   [ "backend", "backend_common", "backendProps",
     "primSemEnv", "semanticsProps",
     "labProps",
-    "source_evalProof" (* for compiler instance structure *)
+    "source_eval_oracleProof" (* for compiler instance structure *)
   ];
 
 Theorem upper_n2w_eq_upper_w2w:
@@ -78,6 +78,9 @@ Definition backend_config_ok_def:
     c.lab_conf.pos = 0 ∧
     c.lab_conf.labels = LN ∧
     conf_ok (isa_bits asm_conf) c.data_conf ∧
+    (c.data_conf.malloc_heap ⇒
+       c.data_conf.gc_kind = Simple ∧
+       isa_bits asm_conf DIV 8 ≤ heap_grow_limit (isa_bits asm_conf) c.data_conf) ∧
     (c.data_conf.has_longdiv ⇒ asm_conf.ISA = x86_64) /\
     (c.data_conf.has_div ⇒
       asm_conf.ISA = ARMv8 ∨ asm_conf.ISA = MIPS ∨
@@ -130,6 +133,7 @@ Theorem backend_config_ok_call_empty_ffi[simp]:
 Proof
   fs [backend_config_ok_def,data_to_wordTheory.conf_ok_def,
       data_to_wordTheory.shift_length_def,
+      data_to_wordTheory.heap_grow_limit_def,
       data_to_wordTheory.max_heap_limit_def]
 QED
 
@@ -525,7 +529,7 @@ Theorem compile_inc_progs_defs[local] =
 
 Theorem cake_orac_eqs:
   state_co (\c (env_id, decs). inc_compile env_id c
-    (source_to_source$inc_compile decs))
+    (source_to_source$inc_compile (source_eval_init$inc_compile_decs decs)))
     (cake_orac (:'a) asm_conf c' src config_tuple1 (\ps. (ps.env_id, ps.source_prog))) =
   cake_orac (:'a) asm_conf c' src (SND o config_tuple1) (\ps. ps.flat_prog)
   /\
@@ -845,7 +849,7 @@ Theorem bvl_to_bvi_compile_semantics2:
   bvlSem$semantics ffi0 (fromAList prog) co (bvl_to_bviProof$full_cc c cc)
     pe start ≠ Fail ⇒
   bviSem$semantics ffi0 (fromAList prog') (bvl_to_bviProof$full_co c co)
-    cc pe start' =
+    cc pe aw start' =
   bvlSem$semantics (ffi0 : 'ffi ffi_state) (fromAList prog)
     co (bvl_to_bviProof$full_cc c cc) pe start
 Proof
@@ -1121,7 +1125,7 @@ QED
 
 Theorem cake_orac_source_is_state:
   is_state_oracle
-    (\c (env_id, decs). inc_compile env_id c (source_to_source$inc_compile decs))
+    (\c (env_id, decs). inc_compile env_id c (source_to_source$inc_compile (source_eval_init$inc_compile_decs decs)))
     (cake_orac (:'a) asm_conf c' syntax config_tuple1 (\ps. (ps.env_id, ps.source_prog)))
 Proof
   match_mp_tac is_state_oracle_cake_orac
@@ -1219,14 +1223,18 @@ Proof
         compile_globals_BAG_ALL_DISTINCT,
         source_to_flatProofTheory.compile_esgc_free,
         SND_flat_to_clos_inc_compile, compile_prog_syntactic_props]
-  \\ simp [Q.prove (`prim_src_config.mod_env.v = nsEmpty`, EVAL_TAC)]
+  \\ simp [Q.prove (`prim_src_config.mod_env.v = msEmpty`, EVAL_TAC)]
   \\ qpat_assum `compile _ c _ = SOME _`
     (assume_tac o REWRITE_RULE [compile_eq_from_source])
   \\ fs [from_source_def, from_flat_def,
         to_clos_def, to_flat_def]
   \\ rpt (pairarg_tac \\ fs [])
   \\ rveq \\ fs []
-  \\ drule_then (fn t => conseq [t]) monotonic_globals_state_co_compile
+  \\ drule_then (fn t => conseq [t])
+       (Q.GEN ‘f’ monotonic_globals_state_co_compile
+        |> Q.ISPEC ‘source_to_source$inc_compile o
+                    source_eval_init$inc_compile_decs’
+        |> SIMP_RULE std_ss [combinTheory.o_THM])
   \\ simp [cake_orac_0, config_tuple1_def]
   \\ rename [`compile prim_src_config _ = (source_conf',_)`]
   \\ `source_conf' = c'.source_conf` by (
@@ -1278,14 +1286,6 @@ Proof
   \\ simp [clos_to_bvlProofTheory.SND_cond_mti_compile_inc]
   \\ rw [cake_orac_def, UNCURRY]
   \\ simp [compile_inc_progs_defs, UNCURRY, SND_flat_to_clos_inc_compile]
-QED
-
-Theorem compile_lab_LENGTH:
-  compile_lab asm_conf c secs = SOME (bytes, c') ==>
-  c'.pos = LENGTH bytes + c.pos
-Proof
-  simp [lab_to_targetTheory.compile_lab_def, UNCURRY]
-  \\ every_case_tac \\ rw [] \\ simp []
 QED
 
 Theorem bvl_to_bvi_compile_inc_all_DISTINCT:
@@ -1380,21 +1380,7 @@ Theorem sec_labels_ok_FST_code_labels_Section_num:
   EVERY sec_labels_ok code ==>
   IMAGE FST (get_code_labels code) = set (MAP Section_num code)
 Proof
-  simp [labPropsTheory.get_code_labels_extract_labels]
-  \\ simp [LIST_TO_SET_MAP, IMAGE_IMAGE, o_DEF, Q.ISPEC `Section_num` ETA_THM]
-  \\ rw [pred_setTheory.EXTENSION]
-  \\ EQ_TAC \\ rw []
-  >- prove_tac []
-  \\ fs [MEM_FLAT, MEM_MAP]
-  \\ goal_assum(first_assum o mp_then Any mp_tac)
-  \\ rveq \\ fs []
-  \\ fs [EVERY_MEM]
-  \\ first_x_assum drule
-  \\ Cases_on `x`
-  \\ fs [GSYM labPropsTheory.EVERY_sec_label_ok]
-  \\ simp [EVERY_MEM]
-  \\ disch_then drule
-  \\ pairarg_tac \\ simp []
+  simp[labPropsTheory.IMAGE_FST_get_code_labels]
 QED
 
 Theorem stack_labels_ok_FST_code_labels_Section_num:
@@ -1492,7 +1478,7 @@ Theorem compile_lab_domain_labels:
   compile_lab asm_conf c prog = SOME (b, c') ==>
   domain c'.labels = IMAGE FST (get_code_labels prog) ∪ domain c.labels
 Proof
-  simp [lab_to_targetTheory.compile_lab_def, UNCURRY]
+  simp [lab_to_targetTheory.compile_lab_def, lab_to_targetTheory.assemble_def, UNCURRY]
   \\ EVERY_CASE_TAC
   \\ rw []
   \\ drule remove_labels_domain_labs
@@ -2447,9 +2433,6 @@ Proof
   \\ drule labels_ok_imp
   \\ simp[]
   \\ strip_tac
-  \\ simp[CONJ_ASSOC]
-  \\ reverse conj_tac
-  >- suspend "encoding"
   \\ conj_tac >- suspend "disjoint"
   \\ ‘(cake_configs (:'a) mc.target.config c' syntax i).stack_conf.perf_calls = F’
      by (drule cake_orac_config_eqs \\ fs [backend_config_ok_def])
@@ -2470,46 +2453,6 @@ QED
 Resume good_code_lab_oracle[labels]:
     drule_then (match_mp_tac o Q.SPECL [`syntax`,`i`]) (Q.GEN `cfg` lab_labels_ok_oracle)
     \\ simp [cake_orac_def, compile_inc_progs_defs, stack_to_labTheory.compile_no_stubs_def]
-QED
-
-Resume good_code_lab_oracle[encoding]:
-    fs [backend_config_ok_def]
-    \\ irule compile_all_enc_ok_pre
-    \\ reverse conj_tac >- suspend "encoder"
-    \\ simp[Abbr`ppg`]
-    \\ irule stack_namesProofTheory.stack_names_stack_asm_ok
-    \\ drule cake_orac_config_eqs
-    \\ strip_tac
-    \\ simp[Once EVERY_MAP]
-    \\ simp[LAMBDA_PROD]
-    \\ simp[stack_removeTheory.prog_comp_def]
-    \\ simp[Once EVERY_MEM, FORALL_PROD]
-    \\ rpt gen_tac \\ strip_tac
-    \\ irule stack_removeProofTheory.stack_remove_comp_stack_asm_name
-    \\ simp[]
-    \\ rfs [stack_removeProofTheory.arch_size]
-    \\ conj_tac >- fs[mc_conf_ok_def]
-    \\ rpt (conj_tac >- ( fs[] \\ EVAL_TAC \\ fs[] ))
-    \\ pop_assum mp_tac
-    \\ simp[Once MEM_MAP, EXISTS_PROD]
-    \\ simp[stack_allocTheory.prog_comp_def]
-    \\ simp[FST_EQ_EQUIV]
-    \\ strip_tac
-    \\ qhdtm_x_assum`comp`mp_tac
-    \\ specl_args_of_then``stack_alloc$comp`` stack_allocProofTheory.stack_alloc_comp_stack_asm_name
-          (Q.ISPEC_THEN`mc.target.config`mp_tac o Q.GEN`c`)
-    \\ ntac 2 strip_tac \\ fs[]
-    \\ rfs []
-    \\ first_x_assum match_mp_tac
-    \\ qmatch_asmsub_abbrev_tac`compile_word_to_stack ac F kkk pp qq`
-    \\ Cases_on`compile_word_to_stack ac F kkk pp qq`
-    \\ fs[Abbr`ac`]
-    \\ drule compile_word_to_stack_convs
-    \\ impl_tac
-    >- suspend "word_convs"
-    \\ simp[EVERY_MEM, FORALL_PROD] \\ fs[]
-    \\ disch_then drule
-    \\ simp[]
 QED
 
 Resume good_code_lab_oracle[disjoint]:
@@ -2537,57 +2480,6 @@ Resume good_code_lab_oracle[disjoint]:
     \\ metis_tac []
 QED
 
-
-Resume good_code_lab_oracle[encoder]:
-      first_x_assum irule
-      \\ fs[mc_conf_ok_def]
-      \\ fs[]
-QED
-
-Resume good_code_lab_oracle[word_convs]:
-      simp []
-      \\ reverse conj_tac
-      >- ( fs[Abbr`kkk`] \\ drule_then (fn t => simp [t]) cake_orac_config_eqs )
-      \\ qmatch_asmsub_abbrev_tac`Abbrev (pp = MAP _ pp0)`
-      \\ drule_then assume_tac (GEN_ALL MAP_full_compile_single_to_compile)
-      \\ drule_then (fn t => rfs [t]) cake_orac_config_eqs
-      \\ drule compile_to_word_conventions2
-      \\ impl_tac
-      >- (fs[Abbr‘pp0’]>>
-          irule_at Any EVERY_MONOTONIC>>
-          qexists ‘λx. wordConvs$no_share_inst (FST $ SND $ SND x)’>>
-          simp[FORALL_PROD]>>
-          fs[EVERY_MAP,LAMBDA_PROD]>>
-          simp[data_to_wordTheory.compile_part_def]>>
-          simp[EVERY_MEM]>>rw[]>>
-          pairarg_tac>>fs[]>>
-          irule comp_no_share_inst>>metis_tac[PAIR])
-      \\ simp[]
-      \\ simp[EVERY_MEM, UNCURRY, Abbr`kkk`]
-      \\ rw[]
-      \\ first_x_assum drule
-      (* kills a bad split *)
-      \\ simp[CONJ_ASSOC]
-      \\ rename1`_ ∧ P ⇒ _`
-      \\ rw[]
-      \\ first_x_assum irule
-      \\ simp[Abbr`pp0`, FORALL_PROD]
-      \\ simp[MEM_MAP, EXISTS_PROD]
-      \\ simp[data_to_wordTheory.compile_part_def]
-      \\ simp[PULL_EXISTS]
-      \\ rw[]
-      \\ irule data_to_word_syntaxProofTheory.comp_no_inst
-      \\ simp []
-      \\ EVAL_TAC
-      \\ fs[backend_config_ok_def, asmTheory.int_offset_ok_def,
-            data_to_wordTheory.conf_ok_def]
-      \\ pairarg_tac \\ fs[]
-      \\ pairarg_tac \\ fs[]
-      \\ fsrw_tac[DNF_ss][]
-      \\ conj_tac \\ first_x_assum irule
-      \\ fs[mc_conf_ok_def]
-      \\ fs[]
-QED
 
 Finalise good_code_lab_oracle;
 
@@ -2733,38 +2625,19 @@ Theorem to_lab_good_code_lemma:
   compile aw c.stack_conf c.data_conf lim1 lim2 offs stack_prog = code /\
   compile (asm_conf3:asm_config) F (word_prog:(num # num # wordLang$prog # metadata) list) = (bm, wc, fs, stack_prog) /\
   compile data_conf word_conf asm_conf2 data_prog = (col, word_prog) /\
-  stack_to_labProof$labels_ok code /\
-  all_enc_ok_pre conf code
+  stack_to_labProof$labels_ok code
   ==>
   lab_to_targetProof$good_code conf LN code
 Proof
   (* start of 'good_code' proof for initial compilation *)
   rw []
   \\ qmatch_asmsub_abbrev_tac `stack_to_labProof$labels_ok lab_prog`
-  \\ fs[good_code_def]
-  \\ CONJ_TAC >- fs[Abbr `lab_prog`, stack_to_labTheory.compile_def]
-  \\ CONJ_ASM1_TAC >- (
-    fs [labels_ok_def]
-    \\ qpat_x_assum `all_enc_ok_pre _ _` kall_tac
-    \\ first_x_assum (fn t => mp_tac t \\ match_mp_tac EVERY_MONOTONIC)
-    \\ simp[] \\ Cases \\ simp[]
-    \\ metis_tac [labPropsTheory.EVERY_sec_label_ok]
-  )
-  \\ CONJ_TAC >- (
-    fs [labels_ok_def]
-    \\ qmatch_asmsub_abbrev_tac `ALL_DISTINCT (MAP ff _)`
-    \\ `ff = Section_num` by
-      (simp[Abbr`ff`,FUN_EQ_THM]>>Cases>>simp[])
-    \\ fs [])
-  \\ CONJ_TAC >- (
-    fs [labels_ok_def]
-    \\ first_x_assum (fn t => mp_tac t \\ match_mp_tac EVERY_MONOTONIC
-      \\ simp[] \\ Cases \\ simp[] \\ NO_TAC)
-  ) >>
-  qpat_x_assum`Abbrev(lab_prog = _)` mp_tac>>
-  simp[markerTheory.Abbrev_def]>>
-  disch_then (assume_tac o SYM)>>
-  drule stack_to_lab_stack_good_handler_labels
+  \\ drule labels_ok_imp \\ strip_tac
+  \\ gs [lab_to_targetProofTheory.good_code_def]
+  \\ qpat_x_assum`Abbrev(lab_prog = _)` mp_tac
+  \\ simp[markerTheory.Abbrev_def]
+  \\ disch_then (assume_tac o SYM)
+  \\ drule stack_to_lab_stack_good_handler_labels
   \\ simp []
   \\ disch_then match_mp_tac
   \\ drule data_to_word_syntaxProofTheory.data_to_word_good_handlers
@@ -2824,7 +2697,8 @@ Definition is_safe_for_space_def:
       dataSem$data_lang_safe_for_space ffi po (fromAList data_prog)
         (dataSem$compute_limits c.data_conf.len_size (is_64_bits (:'a)) c.data_conf.has_fp_ops c.data_conf.has_fp_tern stack_heap_limit)
         (compute_stack_frame_sizes asm_conf word_prog) InitGlobals_location /\
-      c.data_conf.gc_kind <> None
+      c.data_conf.gc_kind <> None /\
+      ~c.data_conf.malloc_heap
 End
 
 Theorem compile_word_conf_eq:
@@ -2923,6 +2797,7 @@ Theorem IMP_is_safe_for_space:
   compile asm_conf c prog = SOME (code,data:num list,conf) ⇒
   to_data c prog = (bvi_conf,data_prog) ⇒
   c.data_conf.gc_kind <> None ⇒
+  ~c.data_conf.malloc_heap ⇒
   dataSem$data_lang_safe_for_space ffi po (fromAList data_prog)
     (dataSem$compute_limits c.data_conf.len_size (is_64_bits (:'a)) c.data_conf.has_fp_ops c.data_conf.has_fp_tern stack_heap_limit)
     conf.word_conf.stack_frame_size InitGlobals_location
@@ -3015,10 +2890,26 @@ Proof
   \\ drule_then (simp o single) cake_orac_config_eqs
 QED
 
+(* the source eval state for a compiler instance: Eval may be initialised
+   with the initial compiler state and a closure that implements the
+   compiler *)
+Definition mk_src_eval_state_def:
+  mk_src_eval_state ci (:'ffi) =
+    <| decode_decs := v_fun_abs ci.decs_dom ci.decs_v ;
+       env_id_counter := (0,0,1) ;
+       init_ok := (λst cl. st = ci.config_v ci.init_state ∧
+                     evalSem$compiler_closure (mk_compiler_fun_from_ci ci)
+                       (v_fun_abs ci.decs_dom ci.decs_v)
+                       (ci.config_v ci.init_state) cl (:'ffi)) ;
+       initialised := F ;
+       closure := Conv NONE [] ;
+       history := [] |> : source_eval_state
+End
+
 Definition add_eval_state_def:
-  add_eval_state NONE s0 = s0 /\
-  add_eval_state (SOME ci) s0 =
-    s0 with <| eval_state := SOME (mk_init_eval_state ci) |>
+  add_eval_state NONE (s0:'ffi semanticPrimitives$state) = s0 /\
+  add_eval_state (SOME ci) (s0:'ffi semanticPrimitives$state) =
+    s0 with <| eval_state := SOME (mk_src_eval_state ci (:'ffi)) |>
 End
 
 Theorem add_eval_state_ffi:
@@ -3036,9 +2927,27 @@ QED
 Definition opt_eval_config_wf_def:
   opt_eval_config_wf (:'a) asm_conf c' (SOME ci) = (
     ci.compiler_fun = compile_inc_progs_for_eval asm_conf /\
-    INJ ci.config_v UNIV UNIV /\ ci.init_state = c') /\
+    INJ ci.config_v UNIV UNIV /\ ci.init_state = c' /\
+    (!cfg. data_v (ci.config_v cfg))) /\
   opt_eval_config_wf (:'a) asm_conf c' NONE = T
 End
+
+(* the source state and the evalSem state that the compiler proofs
+   start from correspond *)
+Theorem to_evalSem_ok_add_eval_state:
+  opt_eval_config_wf (:'a) asm_conf c' ev ∧ s0.eval_state = NONE ⇒
+  source_eval_semProof$to_evalSem_ok (OPTION_MAP mk_init_eval_state ev)
+    (add_eval_state ev (s0:'ffi semanticPrimitives$state))
+Proof
+  Cases_on ‘ev’
+  \\ rw [add_eval_state_def, opt_eval_config_wf_def,
+         source_eval_semProofTheory.to_evalSem_ok_def,
+         source_eval_semProofTheory.eval_state_ok_def,
+         mk_src_eval_state_def,
+         source_eval_oracleProofTheory.mk_init_eval_state_def]
+  \\ gvs [source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def,
+          optionTheory.OPTION_BIND_EQUALS_OPTION, pairTheory.EXISTS_PROD]
+QED
 
 Definition backend_from_data_tuple_cc_def:
   backend_from_data_tuple_cc (:'a) asm_conf (c : config) cfg =
@@ -3116,7 +3025,7 @@ Theorem backend_from_flat_tuple_cc_eq_compile_inc_progs:
   c.source_conf.pattern_cfg = prim_src_config.pattern_cfg ==>
   backend_from_flat_tuple_cc (:'a) asm_conf c (SND (config_tuple1 c'))
     (source_to_flat$compile_flat prim_src_config.pattern_cfg
-      (SND (inc_compile_prog env_id src_cfg (source_to_source$inc_compile decs)))) =
+      (SND (inc_compile_prog env_id src_cfg (source_to_source$inc_compile (source_eval_init$inc_compile_decs decs))))) =
   let (c'', ps) = compile_inc_progs T asm_conf c' (env_id, decs) in
     OPTION_MAP (\(bs, ws). (bs,
         MAP (upper_n2w (arch_wordsize asm_conf.ISA)) (ws:num list),
@@ -3171,7 +3080,7 @@ Theorem config_wf_abs_conc:
   opt_eval_config_wf (:'a) asm_conf c' (SOME ci) ==>
   v_fun_abs cfgs ci.config_v (ci.config_v cfg) = (if cfg IN cfgs then SOME cfg else NONE)
 Proof
-  simp [opt_eval_config_wf_def, source_evalProofTheory.v_rel_abs, INJ_IFF]
+  simp [opt_eval_config_wf_def, source_eval_oracleProofTheory.v_rel_abs, INJ_IFF]
   \\ DEEP_INTRO_TAC some_intro
   \\ fs []
   \\ CCONTR_TAC
@@ -3186,9 +3095,9 @@ Theorem cake_orac_extended_wf[local]:
     cake_orac (:'a) asm_conf c' syntax I (λps. (ps.env_id,ps.source_prog)))
 Proof
   simp [Once cake_orac_eq_I]
-  \\ rw [source_evalProofTheory.orac_extended_wf_def, cake_orac_SUC2]
+  \\ rw [source_eval_oracleProofTheory.orac_extended_wf_def, cake_orac_SUC2]
   \\ rpt (pairarg_tac \\ fs [])
-  \\ fs [source_evalProofTheory.mk_compiler_fun_from_ci_def]
+  \\ fs [source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def]
   \\ rpt (pairarg_tac \\ fs [])
   \\ rveq \\ fs []
   \\ imp_res_tac config_wf_abs_conc
@@ -3198,11 +3107,136 @@ Proof
   \\ rveq \\ fs []
 QED
 
+(* the compiler instance as seen after source_to_source: the declarations
+   given to Eval are compiled by source_eval_init and source_to_source
+   before they are evaluated *)
+Definition eval_ci_def:
+  eval_ci ci = ci with decs_compile :=
+    source_to_source$inc_compile o source_eval_init$inc_compile_decs
+End
+
+Theorem mk_compiler_fun_from_ci_eval_ci[local,simp]:
+  mk_compiler_fun_from_ci (eval_ci ci) = mk_compiler_fun_from_ci ci
+Proof
+  simp [FUN_EQ_THM, FORALL_PROD, eval_ci_def,
+        source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def]
+QED
+
+Theorem eval_ci_simps[local,simp]:
+  (eval_ci ci).config_v = ci.config_v ∧
+  (eval_ci ci).init_state = ci.init_state ∧
+  (eval_ci ci).decs_v = ci.decs_v ∧
+  (eval_ci ci).decs_dom = ci.decs_dom ∧
+  (eval_ci ci).config_dom = ci.config_dom ∧
+  (eval_ci ci).compiler_fun = ci.compiler_fun ∧
+  (eval_ci ci).decs_compile =
+    source_to_source$inc_compile o source_eval_init$inc_compile_decs
+Proof
+  simp [eval_ci_def]
+QED
+
+Theorem opt_eval_config_wf_eval_ci[local,simp]:
+  opt_eval_config_wf (:'a) asm_conf c' (SOME (eval_ci ci)) =
+  opt_eval_config_wf (:'a) asm_conf c' (SOME ci)
+Proof
+  simp [opt_eval_config_wf_def]
+QED
+
+(* the compiler of the EvalDecs state, minus the source_eval_init and
+   source_to_source steps *)
+Definition eval_C_def:
+  eval_C ci = (λ(a,b,q). mk_compiler_fun_from_ci ci
+                           (a,b,@ds. source_to_source$inc_compile
+                                       (source_eval_init$inc_compile_decs ds) = q))
+End
+
+(* the compiler of the EvalDecs state, minus the source_eval_init step *)
+Definition eval_C_init_def:
+  eval_C_init ci = (λ(a,b,ds). eval_C ci (a,b,source_to_source$inc_compile ds))
+End
+
+Theorem eval_C_factor[local]:
+  opt_eval_config_wf (:'a) asm_conf c' (SOME ci) ==>
+  eval_C ci (a,b,source_to_source$inc_compile (source_eval_init$inc_compile_decs ds)) =
+  mk_compiler_fun_from_ci ci (a,b,ds)
+Proof
+  rw [eval_C_def]
+  \\ SELECT_ELIM_TAC
+  \\ conj_tac >- metis_tac []
+  \\ rw []
+  \\ fs [opt_eval_config_wf_def, source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def,
+         compile_inc_progs_for_eval_eq]
+QED
+
+Theorem add_eval_state_init_factor[local]:
+  opt_eval_config_wf (:'a) asm_conf c' ev ⇒
+  source_eval_initProof$init_factor_st (eval_C_init (THE ev))
+    (source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev)
+       ((s0:'ffi semanticPrimitives$state) with ptr_eq_oracle := po))
+Proof
+  Cases_on ‘ev’
+  \\ rw [source_eval_initProofTheory.init_factor_st_def,
+         source_adjust_decsProofTheory.decs_factor_def,
+         source_eval_oracleProofTheory.mk_init_eval_state_def, eval_C_init_def]
+  \\ drule eval_C_factor
+  \\ simp []
+QED
+
+(* after source_eval_init, the compiler of the EvalDecs state is
+   eval_C_init, which factors through source_to_source *)
+Theorem adjust_init_decs_factor[local]:
+  source_eval_initProof$init_factor_st C s ⇒
+  source_adjust_decsProof$decs_factor_st source_to_source$inc_compile (eval_C ci)
+    (s with eval_state updated_by
+       OPTION_MAP (source_eval_initProof$init_es (eval_C_init ci)))
+Proof
+  rw [source_eval_initProofTheory.init_factor_st_def,
+      source_adjust_decsProofTheory.decs_factor_st_def]
+  \\ Cases_on ‘s.eval_state’
+  \\ gvs [source_adjust_decsProofTheory.decs_factor_es_def]
+  \\ rename1 ‘s.eval_state = SOME e’
+  \\ Cases_on ‘e’
+  \\ gvs [source_adjust_decsProofTheory.decs_factor_es_def,
+          source_eval_initProofTheory.init_es_def,
+          source_adjust_decsProofTheory.adjust_decs_def,
+          source_adjust_decsProofTheory.decs_factor_def, eval_C_init_def]
+QED
+
+Theorem init_eval_decs_ok_eval_C[local]:
+  opt_eval_config_wf (:'a) asm_conf c' (SOME ci) ==>
+  init_eval_decs_ok (eval_ci ci)
+    (source_adjust_decsProof$adjust_decs source_to_source$inc_compile
+       (eval_C ci)
+       (source_adjust_decsProof$adjust_decs source_eval_init$inc_compile_decs
+          (eval_C_init ci) (mk_init_eval_state ci)))
+Proof
+  rw [source_eval_oracleProofTheory.init_eval_decs_ok_def,
+      source_adjust_decsProofTheory.adjust_decs_def,
+      source_eval_oracleProofTheory.mk_init_eval_state_def]
+  \\ drule eval_C_factor
+  \\ simp [FUN_EQ_THM, OPTION_MAP_COMPOSE]
+QED
+
+Theorem get_oracle_eval_state[local]:
+  get_oracle ci (s with eval_state := es) env prog = get_oracle ci s env prog ∧
+  get_oracle ci (s with eval_state updated_by f) env prog =
+  get_oracle ci s env prog
+Proof
+  simp [source_eval_oracleProofTheory.get_oracle_def]
+QED
+
+Theorem to_evalSem_ptr_eq_oracle[local]:
+  source_eval_semProof$to_evalSem r (s with ptr_eq_oracle := po) =
+  source_eval_semProof$to_evalSem r s with ptr_eq_oracle := po
+Proof
+  simp []
+QED
+
 Theorem cake_orac_eq_get_oracle[local]:
-  ¬ semantics_determ s env prog Fail /\
+  ¬ evalSem$semantics_determ s env prog Fail /\
   opt_eval_config_wf (:'a) (asm_conf:asm_config) (c':config) (SOME ci) /\
   nsAll (K concrete_v) env.v /\ s.refs = [] /\
-  s.eval_state = SOME (mk_init_eval_state ci) /\
+  s.eval_state = SOME (EvalDecs eds) /\ init_eval_decs_ok ci eds /\
   (!i r. get_oracle ci s env prog i = SOME r ==> syntax i = (I ## SND) r) /\
   s' = s
   ==>
@@ -3214,8 +3248,7 @@ Proof
   strip_tac
   \\ drule config_wf_abs_conc
   \\ strip_tac
-  \\ drule_then (drule_then drule) (source_evalProofTheory.get_oracle_props |> INST_TYPE [beta|->``:config``])
-  \\ disch_then drule
+  \\ drule_all (source_eval_oracleProofTheory.get_oracle_props |> INST_TYPE [beta|->``:config``])
   \\ strip_tac
   \\ Induct
   >- (
@@ -3234,7 +3267,7 @@ Proof
     \\ simp [EXISTS_PROD]
     \\ rpt disch_tac
     \\ fs [cake_orac_SUC]
-    \\ fs [cake_orac_def, source_evalProofTheory.mk_compiler_fun_from_ci_def]
+    \\ fs [cake_orac_def, source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def]
     \\ imp_res_tac config_wf_abs_conc
     \\ rfs [opt_eval_config_wf_def, compile_inc_progs_for_eval_def]
     \\ rpt (pairarg_tac \\ fs [])
@@ -3252,7 +3285,8 @@ Theorem step_invs_cake_orac[local]:
     env_id = (SND x).env_id /\
     (?d_st. decf st = SOME d_st /\ FST d_st = (FST x).source_conf)) ==>
   source_to_flatProof$src_orac_step_invs (SOME decf)
-    (source_to_source$inc_compile) (SOME (EvalOracle st))
+    (source_to_source$inc_compile o source_eval_init$inc_compile_decs)
+    (SOME (EvalOracle st))
 Proof
   rw []
   \\ simp [source_to_flatProofTheory.src_orac_step_invs_def]
@@ -3273,68 +3307,79 @@ Proof
   \\ rpt (pairarg_tac \\ fs [])
 QED
 
-(* source_dce, and hence source_to_source, requires the state to have no Eval
-   oracle installed; that holds for the initial state of a whole program *)
-Theorem add_eval_state_no_oracle[local]:
-  THE (prim_sem_env (ffi:'ffi ffi_state)) = (s0,env) ==>
-  env.v = nsEmpty /\
-  !x. (add_eval_state ev s0).eval_state = SOME x ==> ?ev'. x = EvalDecs ev'
+(* evalSem is total and deterministic, so a behaviour of the compiled
+   program is a behaviour of the input program *)
+Theorem source_eval_init_semantics_determ_intro[local]:
+  source_eval_initProof$init_factor_st C s /\ env.v = nsEmpty /\
+  s.refs = [] /\
+  ~ evalSem$semantics_determ s env prog Fail /\
+  (~ evalSem$semantics_determ
+       (s with eval_state updated_by
+          OPTION_MAP (source_eval_initProof$init_es C))
+       env (source_eval_init$compile_decs prog) Fail ==>
+   evalSem$semantics_determ
+       (s with eval_state updated_by
+          OPTION_MAP (source_eval_initProof$init_es C))
+       env (source_eval_init$compile_decs prog) res) ==>
+  evalSem$semantics_determ s env prog res
 Proof
-  simp [prim_sem_env_eq] \\ strip_tac \\ gvs []
-  \\ Cases_on `ev`
-  \\ gvs [add_eval_state_def, namespaceTheory.nsEmpty_def,
-          source_evalProofTheory.mk_init_eval_state_def]
-QED
-
-Theorem source_to_source_semantics_determ_equiv[local]:
-  env.v = nsEmpty /\
-  (!x. s0.eval_state = SOME x ==> ?ev. x = EvalDecs ev) /\
-  ~ semantics_determ s0 env prog Fail ==>
-  semantics_determ s0 env (source_to_source$compile prog) res =
-  semantics_determ s0 env prog res
-Proof
-  metis_tac [semantics_determ_deterministic, semantics_determ_total,
-                  source_to_sourceProofTheory.compile_semantics]
+  rpt strip_tac
+  \\ qspecl_then [‘s’,‘env’,‘prog’] strip_assume_tac
+       evalSemPropsTheory.semantics_determ_total
+  \\ rename1 ‘evalSem$semantics_determ s env prog b’
+  \\ ‘b ≠ Fail’ by metis_tac []
+  \\ drule_all source_eval_initProofTheory.compile_semantics
+  \\ metis_tac [evalSemPropsTheory.semantics_determ_deterministic]
 QED
 
 Theorem source_to_source_semantics_determ_intro[local]:
   env.v = nsEmpty /\
-  (!x. s0.eval_state = SOME x ==> ?ev. x = EvalDecs ev) /\
-  ~ semantics_determ s0 env prog Fail ==>
-  (~ semantics_determ s0 env (source_to_source$compile prog) Fail ==>
-    semantics_determ s0 env (source_to_source$compile prog) res) ==>
-  semantics_determ s0 env prog res
+  source_adjust_decsProof$decs_factor_st source_to_source$inc_compile C s /\
+  ~ evalSem$semantics_determ s env prog Fail /\
+  (~ evalSem$semantics_determ
+       (s with eval_state updated_by
+          OPTION_MAP (source_adjust_decsProof$adjust_es
+                        source_to_source$inc_compile C))
+       env (source_to_source$compile prog) Fail ==>
+   evalSem$semantics_determ
+       (s with eval_state updated_by
+          OPTION_MAP (source_adjust_decsProof$adjust_es
+                        source_to_source$inc_compile C))
+       env (source_to_source$compile prog) res) ==>
+  evalSem$semantics_determ s env prog res
 Proof
-  metis_tac [semantics_determ_deterministic, semantics_determ_total,
-                  source_to_sourceProofTheory.compile_semantics]
+  rpt strip_tac
+  \\ qspecl_then [‘s’,‘env’,‘prog’] strip_assume_tac
+       evalSemPropsTheory.semantics_determ_total
+  \\ rename1 ‘evalSem$semantics_determ s env prog b’
+  \\ ‘b ≠ Fail’ by metis_tac []
+  \\ drule_all source_to_sourceProofTheory.compile_semantics
+  \\ metis_tac [evalSemPropsTheory.semantics_determ_deterministic]
 QED
 
 Theorem eval_oracle_semantics_determ_intro[local]:
-  !ci. ~ semantics_determ s1 env decs Fail /\
+  !ci. ~ evalSem$semantics_determ s1 env decs Fail /\
   precond_eval_state orac ci s1 env decs /\ s1.refs = [] /\
   nsAll (K concrete_v) env.v /\
-  (~ semantics_determ (s1 with eval_state := put_oracle ci orac) env decs Fail ==>
-    semantics_determ (s1 with eval_state := put_oracle ci orac) env decs res) ==>
-  semantics_determ s1 env decs res
+  (~ evalSem$semantics_determ (s1 with eval_state := put_oracle ci orac)
+       env decs Fail ==>
+    evalSem$semantics_determ (s1 with eval_state := put_oracle ci orac)
+      env decs res) ==>
+  evalSem$semantics_determ s1 env decs res
 Proof
-  metis_tac [semantics_determ_deterministic, semantics_determ_total,
-            source_evalProofTheory.oracle_semantics_prog]
+  metis_tac [evalSemPropsTheory.semantics_determ_deterministic,
+             evalSemPropsTheory.semantics_determ_total,
+             source_eval_oracleProofTheory.oracle_semantics_prog]
 QED
 
-Theorem source_to_source_semantics_determ_oracle_intro[local]:
-  ~ semantics_determ (s0 with eval_state := insert_gen_oracle ev I sf orac es) env prog Fail ==>
-  (~ semantics_determ (s0 with eval_state := insert_gen_oracle ev source_to_source$inc_compile sf orac es) env prog Fail ==>
-      semantics_determ (s0 with eval_state := insert_gen_oracle ev source_to_source$inc_compile sf orac es) env prog res) ==>
-  semantics_determ (s0 with eval_state := insert_gen_oracle ev I sf orac es) env prog res
+Theorem flat_compile_semantics_alt[local]:
+  source_to_flatProof$precondition interp s env cfg ec prog ∧
+  ¬ evalSem$semantics_determ s env prog Fail ∧
+  s.ffi = ffi ∧ s.ptr_eq_oracle = po ⇒
+  evalSem$semantics_determ s env prog
+    (flatSem$semantics ec ffi po (SND (source_to_flat$compile cfg prog)))
 Proof
-  rw []
-  \\ `is_insert_oracle ev I (s0 with eval_state := insert_gen_oracle ev I sf orac es).eval_state`
-  by (
-    simp [source_evalProofTheory.is_insert_oracle_def] \\ irule_at Any EQ_REFL
-  )
-  \\ drule_then drule source_to_sourceProofTheory.compile_semantics_oracle
-  \\ simp [source_evalProofTheory.adjust_oracle_insert_gen_oracle]
-  \\ metis_tac [semantics_determ_deterministic, semantics_determ_total]
+  metis_tac [source_to_flatProofTheory.compile_semantics]
 QED
 
 (* the oracle inserted by put_oracle carries the syntax it was built from:
@@ -3342,14 +3387,14 @@ QED
    and compile_inc_progs copies the env_id and source_prog through *)
 Theorem put_oracle_syntax[local]:
   (I ## SND) o
-    (source_evalProof$orac_s (source_evalProof$put_oracle ci
-       ((\ (cfg,id,ds). (id, ci.config_v cfg, ds)) o
+    (source_eval_oracleProof$orac_s (source_eval_oracleProof$put_oracle ci
+       ((\ (cfg,id,ds). (id, cv cfg, ds)) o
         cake_orac (:'a) asm_conf c' syntax I (\ps. (ps.env_id,ps.source_prog))))).oracle =
   syntax
 Proof
-  simp [source_evalProofTheory.put_oracle_def,
-        source_evalProofTheory.insert_gen_oracle_def,
-        source_evalProofTheory.orac_s_def]
+  simp [source_eval_oracleProofTheory.put_oracle_def,
+        source_eval_oracleProofTheory.insert_gen_oracle_def,
+        source_eval_oracleProofTheory.orac_s_def]
   \\ rw [FUN_EQ_THM, miscTheory.shift_seq_def, cake_orac_def]
   \\ rpt (pairarg_tac \\ fs [])
   \\ drule compile_inc_progs_src_env_tup
@@ -3371,45 +3416,54 @@ Proof
 QED
 
 Theorem source_eval_to_flat_semantics:
-  ~ semantics_determ (add_eval_state ev s0 with ptr_eq_oracle := po) env prog Fail /\
+  ~ evalSem$semantics_determ
+      (source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev) (s0 with ptr_eq_oracle := po))
+      env prog Fail /\
   compile asm_conf (c : config) prog = SOME (b,bm:num list,c') /\
-  source_to_flat$compile prim_src_config (source_to_source$compile prog) = (src_c', p') /\
+  source_to_flat$compile prim_src_config
+    (source_to_source$compile (source_eval_init$compile_decs prog)) = (src_c', p') /\
   THE (prim_sem_env (ffi:'ffi ffi_state)) = (s0, env) /\
   opt_eval_config_wf (:'a) asm_conf c' ev /\
   c.stack_conf.perf_calls = F ∧
   c.source_conf = prim_src_config ==>
-  semantics_determ (add_eval_state ev s0 with ptr_eq_oracle := po) env prog (flatSem$semantics
+  evalSem$semantics_determ
+    (source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev) (s0 with ptr_eq_oracle := po))
+    env prog (flatSem$semantics
     (mk_flat_install_conf
         (backend_from_flat_tuple_cc (:'a) asm_conf c)
         (cake_orac (:'a) asm_conf c'
-            (source_evalProof$syn_of (THE ev)
-                (add_eval_state ev s0 with ptr_eq_oracle := po) env (source_to_source$compile prog))
+            (source_eval_oracleProof$syn_of (eval_ci (THE ev))
+                (source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev)
+                   (s0 with ptr_eq_oracle := po))
+                env (source_to_source$compile (source_eval_init$compile_decs prog)))
             (SND o config_tuple1) (\ps. ps.flat_prog)))
     s0.ffi po p')
 Proof
   rw []
+  \\ qabbrev_tac `t0 = source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev)
+                         (s0 with ptr_eq_oracle := po)`
   \\ qabbrev_tac `orac =
         (\ (cfg, id, ds). (id, (THE ev).config_v cfg, ds))
             o
         cake_orac (:'a) asm_conf c'
-            (\i. case get_oracle (THE ev) (add_eval_state ev s0 with ptr_eq_oracle := po) env
-                        (source_to_source$compile prog) i of
+            (\i. case get_oracle (eval_ci (THE ev)) t0 env
+                        (source_to_source$compile (source_eval_init$compile_decs prog)) i of
                    SOME (id, (v : v), ds) => (id, ds)
                  | _ => ((0, 0), []))
             I (\ps. (ps.env_id,ps.source_prog))`
-  \\ qabbrev_tac `es = put_oracle (THE ev) orac`
-  \\ `source_evalProof$syn_of (THE ev)
-        (add_eval_state ev s0 with ptr_eq_oracle := po) env (source_to_source$compile prog) =
-      (I ## SND) o ((source_evalProof$orac_s es).oracle)` by
+  \\ qabbrev_tac `es = put_oracle (eval_ci (THE ev)) orac`
+  \\ `source_eval_oracleProof$syn_of (eval_ci (THE ev)) t0 env
+        (source_to_source$compile (source_eval_init$compile_decs prog)) =
+      (I ## SND) o ((source_eval_oracleProof$orac_s es).oracle)` by
        (simp [Abbr `es`, Abbr `orac`]
         \\ simp [put_oracle_syntax]
-        \\ simp [FUN_EQ_THM, source_evalProofTheory.syn_of_def])
+        \\ simp [FUN_EQ_THM, source_eval_oracleProofTheory.syn_of_def])
   \\ pop_assum (fn th => rewrite_tac [th])
   \\ fs [Q.ISPEC `compile prim_src_config _` PAIR_FST_SND_EQ]
   \\ rveq \\ fs []
   \\ qabbrev_tac ‘prog_co = state_co (λc (env_id,decs).
-                         source_to_flat$inc_compile_prog env_id c (source_to_source$inc_compile decs))
-                (cake_orac (:'a) asm_conf c' ((I ## SND) ∘ (source_evalProof$orac_s es).oracle)
+                         source_to_flat$inc_compile_prog env_id c (source_to_source$inc_compile (source_eval_init$inc_compile_decs decs)))
+                (cake_orac (:'a) asm_conf c' ((I ## SND) ∘ (source_eval_oracleProof$orac_s es).oracle)
                     config_tuple1 (\ps. (ps.env_id, ps.source_prog)))’
   \\ reverse (qsuff_tac
     `flat_ticksProof$install_conf_rel
@@ -3427,7 +3481,7 @@ Proof
                 (backend_from_flat_tuple_cc (:'a) asm_conf c))
             (pure_co flat_ticks$remove_ticks_decs o prog_co))
         (mk_flat_install_conf (backend_from_flat_tuple_cc (:'a) asm_conf c)
-            (cake_orac (:'a) asm_conf c' ((I ## SND) ∘ (source_evalProof$orac_s es).oracle)
+            (cake_orac (:'a) asm_conf c' ((I ## SND) ∘ (source_eval_oracleProof$orac_s es).oracle)
                 (SND ∘ config_tuple1) (λps. ps.flat_prog)))`
     )
   >- (
@@ -3447,15 +3501,23 @@ Proof
   \\ Cases_on `ev` \\ fs []
   >- (
     fs [add_eval_state_def]
-    \\ `env.v = nsEmpty /\ s0.eval_state = NONE` by
+    \\ `env.v = nsEmpty /\ s0.eval_state = NONE /\ s0.refs = []` by
           gvs [prim_sem_env_eq, namespaceTheory.nsEmpty_def]
-    \\ simp [Once (GSYM source_to_source_semantics_determ_equiv)]
-    \\ irule (source_to_flatProofTheory.compile_semantics
-          |> Q.INST [`s` |-> `_ with ptr_eq_oracle := _`]
-          |> SIMP_RULE (srw_ss ()) [])
-    \\ simp [source_to_source_semantics_determ_equiv]
+    \\ ‘t0.refs = []’ by simp [Abbr ‘t0’]
+    \\ irule source_eval_init_semantics_determ_intro
+    \\ simp []
+    \\ qexists_tac ‘ARB’
+    \\ simp [Abbr ‘t0’, source_eval_initProofTheory.init_factor_st_def]
+    \\ strip_tac
+    \\ irule source_to_source_semantics_determ_intro
+    \\ simp []
+    \\ qexists_tac ‘ARB’
+    \\ simp [source_adjust_decsProofTheory.decs_factor_st_def,
+             source_adjust_decsProofTheory.decs_factor_es_def]
+    \\ strip_tac
+    \\ irule flat_compile_semantics_alt
+    \\ simp []
     \\ qpat_x_assum `env.v = _` kall_tac
-    \\ qpat_x_assum `s0.eval_state = _` kall_tac
     \\ qexists_tac `NONE`
     \\ simp [source_to_flatProofTheory.precondition_def]
     \\ goal_assum (first_assum o mp_then Any mp_tac)
@@ -3474,56 +3536,59 @@ Proof
     \\ gen_tac
     \\ Cases_on `x`
     \\ fs [namespaceTheory.nsLookup_def, namespaceTheory.nsLookupMod_def]
-    \\ rpt (IF_CASES_TAC \\ fs [])
-  )
-  \\ gs [add_eval_state_def]
-  (* the source-to-source step must happen here, before the Eval oracle is
-     installed, since source_dce requires an oracle-free eval state *)
+    \\ rpt (IF_CASES_TAC \\ fs []))
+  \\ `env.v = nsEmpty /\ s0.eval_state = NONE /\ s0.refs = []` by
+        gvs [prim_sem_env_eq, namespaceTheory.nsEmpty_def]
+  \\ ‘source_eval_initProof$init_factor_st (eval_C_init the_ev)
+        (source_eval_semProof$to_evalSem (SOME (mk_init_eval_state the_ev))
+           (s0 with ptr_eq_oracle := po))’
+    by (qunabbrev_tac ‘the_ev’
+        \\ drule add_eval_state_init_factor \\ simp [Abbr ‘t0’])
+  \\ qunabbrev_tac ‘t0’
+  \\ drule_then (qspec_then ‘the_ev’ assume_tac) adjust_init_decs_factor
+  \\ irule source_eval_init_semantics_determ_intro
+  \\ simp []
+  \\ qexists_tac ‘eval_C_init the_ev’
+  \\ simp []
+  \\ strip_tac
   \\ irule source_to_source_semantics_determ_intro
-  \\ rpt (conj_tac
-          >- (fs [prim_sem_env_eq, namespaceTheory.nsEmpty_def,
-                  source_evalProofTheory.mk_init_eval_state_def]
-              \\ rw []))
+  \\ simp []
+  \\ qexists_tac ‘eval_C the_ev’
   \\ rw []
-  \\ qspec_then `the_ev` irule eval_oracle_semantics_determ_intro
+  \\ qspec_then `eval_ci the_ev` irule eval_oracle_semantics_determ_intro
   \\ simp [CONJ_ASSOC]
-  \\ conj_asm1_tac
-  >- (
-    fs [prim_sem_env_eq, GSYM namespaceTheory.nsEmpty_def]
-    \\ rw []
-  )
   \\ qexists_tac `orac`
   \\ qexists_tac `the_ev`
   \\ reverse conj_asm2_tac
   >- (
-    simp [source_evalProofTheory.precond_eval_state_def,
-        source_evalProofTheory.mk_init_eval_state_def]
+    drule_then assume_tac init_eval_decs_ok_eval_C
+    \\ simp [source_eval_oracleProofTheory.precond_eval_state_def, add_eval_state_def,
+             source_adjust_decsProofTheory.adjust_es_def,
+             source_eval_initProofTheory.init_es_def]
     \\ fs [markerTheory.Abbrev_def]
     \\ drule_then (CHANGED_TAC o simp o single) cake_orac_extended_wf
     \\ simp [FORALL_PROD]
     \\ rw []
     \\ rpt (pairarg_tac \\ fs [])
+    \\ qmatch_asmsub_abbrev_tac ‘get_oracle _ t1 _ _ _ = SOME _’
+    \\ ‘opt_eval_config_wf (:'a) asm_conf c' (SOME (eval_ci the_ev))’ by simp []
     \\ drule_then drule cake_orac_eq_get_oracle
     \\ disch_then (first_assum o mp_then (Pat `cake_orac (:'a) _ _ _ _ _ _ = _`) mp_tac)
     \\ disch_then (first_assum o mp_then (Pat `get_oracle _ _ _ _ _ = _`) mp_tac)
-    \\ fs [source_evalProofTheory.mk_init_eval_state_def, opt_eval_config_wf_def]
-    \\ simp [FORALL_PROD]
+    \\ fs [Abbr ‘t1’, get_oracle_eval_state, add_eval_state_def]
+    \\ fs [FORALL_PROD, source_adjust_decsProofTheory.adjust_es_def,
+             source_eval_initProofTheory.init_es_def]
   )
   \\ rw []
-  \\ fs [markerTheory.Abbrev_def, source_evalProofTheory.put_oracle_def]
-  \\ irule source_to_source_semantics_determ_oracle_intro
-  \\ rfs []
-  \\ rw []
-  \\ irule (source_to_flatProofTheory.compile_semantics
-        |> Q.INST [`s` |-> `_ with <| eval_state := _; ptr_eq_oracle := _ |>`]
-        |> SIMP_RULE (srw_ss ()) [])
-  \\ simp []
+  \\ fs [markerTheory.Abbrev_def, source_eval_oracleProofTheory.put_oracle_def]
+  \\ irule flat_compile_semantics_alt
+  \\ rfs [add_eval_state_ffi]
   \\ qexists_tac `SOME (OPTION_MAP (config_tuple1 )
         o v_fun_abs UNIV the_ev.config_v)`
   \\ simp [source_to_flatProofTheory.precondition_def]
   \\ goal_assum (first_assum o mp_then Any mp_tac)
   \\ goal_assum (first_assum o mp_then Any mp_tac)
-  \\ qexists_tac `source_to_source$inc_compile`
+  \\ qexists_tac `source_to_source$inc_compile o source_eval_init$inc_compile_decs`
   \\ simp [source_to_flatProofTheory.precondition1_def]
   (* should be done with install_conf_rel now *)
   \\ qpat_x_assum `flat_patternProof$install_conf_rel _ _ _` kall_tac
@@ -3531,8 +3596,8 @@ Proof
   \\ conj_tac
   >- (
     (* src_orac_step_invs *)
-    fs [markerTheory.Abbrev_def, source_evalProofTheory.put_oracle_def]
-    \\ gvs [source_evalProofTheory.insert_gen_oracle_def]
+    fs [markerTheory.Abbrev_def, source_eval_oracleProofTheory.put_oracle_def]
+    \\ gvs [source_eval_oracleProofTheory.insert_gen_oracle_def]
     \\ simp_tac bool_ss [Once cake_orac_eq_I]
     \\ irule step_invs_cake_orac
     \\ simp []
@@ -3552,8 +3617,8 @@ Proof
     \\ reverse (qsuff_tac `syntax2 = syntax`)
     >- (
       fs [markerTheory.Abbrev_def]
-      \\ simp [source_evalProofTheory.put_oracle_def,
-            source_evalProofTheory.insert_gen_oracle_def, source_evalProofTheory.orac_s_def]
+      \\ simp [source_eval_oracleProofTheory.put_oracle_def,
+            source_eval_oracleProofTheory.insert_gen_oracle_def, source_eval_oracleProofTheory.orac_s_def]
       \\ rw [FUN_EQ_THM, cake_orac_def]
       \\ rpt (pairarg_tac \\ fs [])
       \\ rveq \\ fs []
@@ -3563,7 +3628,7 @@ Proof
     )
     \\ rw []
     \\ simp [source_to_flatProofTheory.orac_rel_def,
-        source_evalProofTheory.put_oracle_def, source_evalProofTheory.insert_gen_oracle_def]
+        source_eval_oracleProofTheory.put_oracle_def, source_eval_oracleProofTheory.insert_gen_oracle_def]
     \\ irule_at Any EQ_REFL
     \\ imp_res_tac config_wf_abs_conc
     \\ simp [mk_flat_install_conf_def]
@@ -3588,7 +3653,7 @@ Proof
         \\ rveq \\ fs []
       )
       \\ simp [UNCURRY, PULL_EXISTS]
-      \\ fs [source_evalProofTheory.mk_compiler_fun_from_ci_def]
+      \\ fs [source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def]
       \\ rfs [opt_eval_config_wf_def, compile_inc_progs_for_eval_def]
       \\ rpt (pairarg_tac \\ fs [])
       \\ rveq \\ fs []
@@ -3598,7 +3663,7 @@ Proof
   >- (
     simp [source_to_flatProofTheory.src_orac_next_cfg_def]
     \\ fs [markerTheory.Abbrev_def,
-        source_evalProofTheory.put_oracle_def, source_evalProofTheory.insert_gen_oracle_def]
+        source_eval_oracleProofTheory.put_oracle_def, source_eval_oracleProofTheory.insert_gen_oracle_def]
     \\ rveq \\ fs []
     \\ simp [source_to_flatProofTheory.src_orac_next_cfg_inner_def, cake_orac_0]
     \\ imp_res_tac config_wf_abs_conc
@@ -3610,8 +3675,8 @@ Proof
     \\ rveq \\ fs []
   )
   \\ fs [markerTheory.Abbrev_def]
-  \\ simp [source_evalProofTheory.put_oracle_def,
-        source_evalProofTheory.insert_gen_oracle_def,
+  \\ simp [source_eval_oracleProofTheory.put_oracle_def,
+        source_eval_oracleProofTheory.insert_gen_oracle_def,
         source_to_flatProofTheory.init_eval_state_ok_def]
   \\ fs [prim_sem_env_eq]
   \\ rveq \\ fs []
@@ -3620,8 +3685,8 @@ Proof
         nsDomMod_Bind_empty_modules]
   \\ EVAL_TAC
   \\ rpt conj_tac
-  \\ simp [SUBSET_DEF, GSPECIFICATION, EXISTS_PROD,
-        namespaceTheory.nsLookupMod_def]
+  \\ simp [SUBSET_DEF, GSPECIFICATION, EXISTS_PROD, EXTENSION,
+        namespaceTheory.nsLookupMod_def, namespaceTheory.nsLookup_def]
   \\ gen_tac
   \\ Cases_on `x`
   \\ fs [namespaceTheory.nsLookup_def, namespaceTheory.nsLookupMod_def]
@@ -3629,13 +3694,14 @@ Proof
 QED
 
 Theorem source_to_flat_semantics_no_eval:
-  ~ semantics_determ (s0 with ptr_eq_oracle := po) env prog Fail /\
+  ~ semantics$semantics_determ (s0 with ptr_eq_oracle := po) env prog Fail /\
   compile asm_conf (c : config) prog = SOME (b,bm,c') /\
-  source_to_flat$compile prim_src_config (source_to_source$compile prog) = (src_c', p') /\
+  source_to_flat$compile prim_src_config
+    (source_to_source$compile (source_eval_init$compile_decs prog)) = (src_c', p') /\
   THE (prim_sem_env (ffi:'ffi ffi_state)) = (s0, env) /\
   c.stack_conf.perf_calls = F ∧
   c.source_conf = prim_src_config ==>
-  semantics_determ (s0 with ptr_eq_oracle := po) env prog (flatSem$semantics
+  semantics$semantics_determ (s0 with ptr_eq_oracle := po) env prog (flatSem$semantics
     (mk_flat_install_conf
         (backend_from_flat_tuple_cc (:'a) asm_conf c)
         (cake_orac (:'a) asm_conf c' syn (SND o config_tuple1) (\ps. ps.flat_prog)))
@@ -3645,7 +3711,7 @@ Proof
   \\ fs [Q.ISPEC `compile prim_src_config _` PAIR_FST_SND_EQ]
   \\ rveq \\ fs []
   \\ qabbrev_tac ‘prog_co = state_co (λc (env_id,decs).
-                         source_to_flat$inc_compile_prog env_id c (source_to_source$inc_compile decs))
+                         source_to_flat$inc_compile_prog env_id c (source_to_source$inc_compile (source_eval_init$inc_compile_decs decs)))
                 (cake_orac (:'a) asm_conf c' syn
                     config_tuple1 (\ps. (ps.env_id, ps.source_prog)))’
   \\ reverse (qsuff_tac
@@ -3680,15 +3746,23 @@ Proof
   )
   \\ strip_tac
   \\ qunabbrev_tac ‘prog_co’
-  \\ `env.v = nsEmpty /\ s0.eval_state = NONE` by
+  \\ `env.v = nsEmpty /\ s0.eval_state = NONE /\ s0.refs = []` by
         gvs [prim_sem_env_eq, namespaceTheory.nsEmpty_def]
-  \\ simp [Once (GSYM source_to_source_semantics_determ_equiv)]
-  \\ irule (source_to_flatProofTheory.compile_semantics
-        |> Q.INST [`s` |-> `_ with ptr_eq_oracle := _`]
-        |> SIMP_RULE (srw_ss ()) [])
-  \\ simp [source_to_source_semantics_determ_equiv]
+  \\ fs [GSYM source_eval_semProofTheory.semantics_determ_to_evalSem_NONE]
+  \\ irule source_eval_init_semantics_determ_intro
+  \\ simp []
+  \\ qexists_tac ‘ARB’
+  \\ simp [source_eval_initProofTheory.init_factor_st_def]
+  \\ strip_tac
+  \\ irule source_to_source_semantics_determ_intro
+  \\ simp []
+  \\ qexists_tac ‘ARB’
+  \\ simp [source_adjust_decsProofTheory.decs_factor_st_def,
+           source_adjust_decsProofTheory.decs_factor_es_def]
+  \\ strip_tac
+  \\ irule flat_compile_semantics_alt
+  \\ simp []
   \\ qpat_x_assum `env.v = _` kall_tac
-  \\ qpat_x_assum `s0.eval_state = _` kall_tac
   \\ qexists_tac `NONE`
   \\ simp [source_to_flatProofTheory.precondition_def]
   \\ goal_assum (first_assum o mp_then Any mp_tac)
@@ -3728,105 +3802,18 @@ Proof
   \\ simp [source_to_flatProofTheory.inc_compile_no_Mat]
 QED
 
-Theorem pad_code_no_share_mem_inst:
-  no_share_mem_inst sec_list ==>
-  no_share_mem_inst (pad_code nop sec_list)
-Proof
-  rpt strip_tac >>
-  irule code_similar_IMP_both_no_share_mem >>
-  first_x_assum $ irule_at (Pos hd) >>
-  irule code_similar_pad_code >>
-  irule code_similar_refl
-QED
-
-Theorem enc_sec_list_no_share_mem_inst:
-  no_share_mem_inst code ==>
-  no_share_mem_inst (enc_sec_list enc code)
-Proof
-  rpt strip_tac >>
-  irule code_similar_IMP_both_no_share_mem >>
-  first_x_assum $ irule_at (Pos hd) >>
-  irule code_similar_sym >>
-  simp[code_similar_upd_lab_len,code_similar_refl]
-QED
-
-Theorem enc_secs_again_no_share_mem_inst:
-  !done.
-  enc_secs_again pos labs ffi_names enc sec_list = (code,done) /\
-  no_share_mem_inst sec_list ==>
-  no_share_mem_inst code
-Proof
-  rw[] >>
-  drule_then assume_tac enc_secs_again_IMP_similar >>
-  drule code_similar_IMP_both_no_share_mem >>
-  simp[]
-QED
-
-Theorem upd_lab_len_no_share_mem_inst:
-  !pos.
-  no_share_mem_inst sec_list ==>
-  no_share_mem_inst (upd_lab_len pos sec_list)
-Proof
-  rpt strip_tac >>
-  irule code_similar_IMP_both_no_share_mem >>
-  first_x_assum $ irule_at (Pos hd) >>
-  irule code_similar_sym >>
-  simp[code_similar_upd_lab_len,code_similar_refl]
-QED
-
-Theorem remove_labels_loop_no_share_mem_inst:
-  !cl conf pos init_labs ffi_names sec_list code labs.
-  remove_labels_loop cl conf pos init_labs ffi_names sec_list =
-    SOME (code,labs) /\
-  no_share_mem_inst sec_list ==>
-  no_share_mem_inst code
-Proof
-  ho_match_mp_tac lab_to_targetTheory.remove_labels_loop_ind >>
-  rw[] >>
-  pop_assum mp_tac >>
-  pop_assum mp_tac >>
-  simp[Once lab_to_targetTheory.remove_labels_loop_def] >>
-  pairarg_tac >>
-  simp[] >>
-  IF_CASES_TAC
-  >- (
-    pairarg_tac >>
-    simp[] >>
-    rpt strip_tac >>
-    qpat_x_assum `pad_code _ _ = _` $ assume_tac o GSYM >>
-    simp[] >>
-    irule pad_code_no_share_mem_inst >>
-    irule enc_secs_again_no_share_mem_inst >>
-    first_assum $ irule_at (Pos last) >>
-    irule upd_lab_len_no_share_mem_inst >>
-    irule enc_secs_again_no_share_mem_inst >>
-    first_assum $ irule_at (Pos last) >>
-    simp[]
-  ) >>
-  rw[] >>
-  gvs[] >>
-  first_x_assum irule >>
-  drule_all_then irule enc_secs_again_no_share_mem_inst
-QED
-
 Theorem compile_lab_IMP_mmio_pcs_min_index:
   compile_lab asm_conf c sec_list = SOME (bytes,c') /\
   OPTION_ALL (EVERY $ \x. ∃s. x = ExtCall s) c.ffi_names ==>
   ?ffi_names. c'.ffi_names = SOME ffi_names /\
     ?x. mmio_pcs_min_index ffi_names = SOME x
 Proof
-  simp[lab_to_targetTheory.compile_lab_def] >>
-  pairarg_tac >>fs[]>>
-  pop_assum $ mp_tac o SRULE[AllCaseEqs()] >>
-  rpt strip_tac >>
-  gvs[DefnBase.one_line_ify NONE OPTION_MAP_DEF,
-      OPTION_MAP_DEF,backendPropsTheory.the_eqn,CaseEq"option"] >>
-  FULL_CASE_TAC>>fs[] >>
-  pairarg_tac>>gvs[]>>
-  drule get_shmem_info_MappedRead_or_MappedWrite>>strip_tac>>
-  fs[]>>
-  irule_at Any mmio_pcs_min_index_APPEND_thm>>fs[Sh_not_Ext]>>
-  irule find_ffi_names_EVERY>>metis_tac[]
+  rw[lab_to_targetTheory.compile_lab_def, lab_to_targetTheory.assemble_def] >> rpt (pairarg_tac >> gvs[])
+  >> gvs[AllCaseEqs()] >> rpt (pairarg_tac >> gvs[])
+  >> drule get_shmem_info_MappedRead_or_MappedWrite >> strip_tac >> gvs[]
+  >> irule_at Any mmio_pcs_min_index_APPEND_thm
+  >> gvs[GSYM Sh_not_Ext]
+  >> metis_tac[find_ffi_names_EVERY, EVERY_DEF]
 QED
 
 Theorem compile_lab_no_share_mem_IMP_mmio_pcs_min_index:
@@ -3836,42 +3823,31 @@ Theorem compile_lab_no_share_mem_IMP_mmio_pcs_min_index:
   ?ffi_names. c'.ffi_names = SOME ffi_names /\
   mmio_pcs_min_index ffi_names = SOME $ LENGTH ffi_names
 Proof
-  simp[lab_to_targetTheory.compile_lab_def] >>
-  pairarg_tac >>
-  fs[] >>
-  pop_assum $ mp_tac o SRULE[AllCaseEqs()] >>
-  rpt strip_tac >>
-  fs[] >>
-  every_case_tac>>fs[]>>
-  pairarg_tac>>gvs[]>>
-  fs[lab_to_targetTheory.remove_labels_def] >>
-  (drule remove_labels_loop_no_share_mem_inst >>
-   qspec_then `asm_conf.encode` drule $ GEN_ALL enc_sec_list_no_share_mem_inst >>
-   rw[] >>
-   drule_all no_share_mem_IMP_get_shmem_info >>
-   disch_then $ qspecl_then [`c.pos`,`[]`,`[]`] assume_tac >>
-   gvs[])>>
-  irule $ SRULE[] $ Q.SPEC ‘[]’ $ GEN_ALL mmio_pcs_min_index_APPEND_thm >-
-   (irule find_ffi_names_EVERY>>metis_tac[])>>
-  fs[]
+  rw[lab_to_targetTheory.compile_lab_def, lab_to_targetTheory.assemble_def] >> rpt (pairarg_tac >> gvs[])
+  >> gvs[AllCaseEqs()] >> rpt (pairarg_tac >> gvs[])
+  >> drule_all no_share_mem_IMP_get_shmem_info
+  >> disch_then (qspec_then `c.pos` assume_tac) >> gvs[]
+  >> irule $ SRULE[] $ Q.SPEC ‘[]’ $ GEN_ALL mmio_pcs_min_index_APPEND_thm
+  >> metis_tac[find_ffi_names_EVERY, EVERY_DEF]
 QED
 
 Theorem flat_to_data_semantics:
   compile (asm_conf:asm_config) (c:config) prog = SOME (bytes,bitmaps,c') ∧
   THE (prim_sem_env (ffi:'ffi ffi_state)) = (s0,env) ∧
-  source_to_flat$compile prim_src_config (source_to_source$compile prog) = (src_c',p') ∧
-  ¬semantics_determ s env prog Fail ∧
-  semantics_determ s env prog
+  source_to_flat$compile prim_src_config
+    (source_to_source$compile (source_eval_init$compile_decs prog)) = (src_c',p') ∧
+  ¬evalSem$semantics_determ s env prog Fail ∧
+  evalSem$semantics_determ s env prog
     (flatSem$semantics
        (mk_flat_install_conf (backend_from_flat_tuple_cc (:'a) asm_conf c)
           (cake_orac (:'a) asm_conf c' syn (SND ∘ config_tuple1) (λps. ps.flat_prog)))
        s0.ffi po p') ∧
   backend_config_ok asm_conf c ⇒
-  semantics_determ s env prog =
+  evalSem$semantics_determ s env prog =
   {dataSem$semantics ffi (fromAList (SND (to_data c prog)))
      (cake_orac (:'a) asm_conf c' syn (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2)
         (λps. ps.data_prog))
-     (backend_from_data_tuple_cc (:'a) asm_conf c) po dataProps$zero_limits LN
+     (backend_from_data_tuple_cc (:'a) asm_conf c) po c.data_conf.arch_width dataProps$zero_limits LN
      InitGlobals_location}
 Proof
   strip_tac
@@ -3887,10 +3863,11 @@ Proof
   \\ qhdtm_x_assum `from_flat` mp_tac
   \\ srw_tac[][from_flat_def]
   \\ pop_assum mp_tac \\ BasicProvers.LET_ELIM_TAC
-  \\ qmatch_assum_abbrev_tac `semantics_determ s env prog sem2`
+  \\ qmatch_assum_abbrev_tac `evalSem$semantics_determ s env prog sem2`
   \\ `sem2 ≠ Fail` by metis_tac []
-  \\ `semantics_determ s env prog = {sem2}` by
-    (simp [EXTENSION,IN_DEF] \\ metis_tac [semantics_determ_deterministic])
+  \\ `evalSem$semantics_determ s env prog = {sem2}` by
+    (simp [EXTENSION,IN_DEF]
+     \\ metis_tac [evalSemPropsTheory.semantics_determ_deterministic])
   \\ qunabbrev_tac `sem2`
   \\ fs [backend_from_flat_tuple_cc_def]
   \\ drule_then drule (SIMP_RULE bool_ss [LET_DEF] flat_semantics)
@@ -3959,7 +3936,8 @@ Proof
   )
   \\ simp [Abbr `co`]
   \\ drule_then (fn t => simp [t]) bvl_to_bvi_orac_eq
-  \\ disch_then (strip_assume_tac o SYM) \\ fs []
+  \\ disch_then (qspec_then `c.data_conf.arch_width` (strip_assume_tac o SYM))
+  \\ fs []
   \\ qunabbrev_tac `cc`
   \\ rpt (qsubpat_x_assum kall_tac `patSem$semantics`)
   \\ (bvi_to_dataProofTheory.compile_prog_semantics
@@ -4004,11 +3982,53 @@ Proof
   \\ MATCH_ACCEPT_TAC stack_to_labProofTheory.full_make_init_compile_oracle
 QED
 
-Theorem compile_correct':
+Theorem lab_make_init_compile[local,simp]:
+  (lab_to_targetProof$make_init a b c d e f g h i j k l).compile = i
+Proof
+  simp[lab_to_targetProofTheory.make_init_def]
+QED
+
+Theorem lab_make_init_ffi[local,simp]:
+  (lab_to_targetProof$make_init a b c d e f g h i j k l).ffi = b
+Proof
+  simp[lab_to_targetProofTheory.make_init_def]
+QED
+
+Theorem IMP_init_state_ok_any[local]:
+  4 < kkk /\
+  (bitmaps:'a word list) = 4w::t ∧
+  good_dimindex (:α) /\ isa_bits ac = dimindex (:'a) /\
+  (∀n.
+    (λ((bm0,cfg),progs).
+     EVERY
+       (wordConvs$post_alloc_conventions (isa_bits ac) kkk ∘ FST ∘ SND ∘ SND) progs ∧
+     EVERY (wordConvs$flat_exp_conventions ∘ FST ∘ SND ∘ SND) progs ∧
+     EVERY ((λy. raise_stub_location ≠ y) ∘ FST) progs ∧
+     EVERY ((λy. store_consts_stub_location ≠ y) ∘ FST) progs ∧
+     (n = 0 ⇒ bm0 = LENGTH bitmaps)) (word_oracle n)) ∧
+  stack_oracle =
+  (λn.
+   (λ((bm0,cfg),progs).
+      (λ(progs,fs,bm). (cfg,progs,MAP n2w (append (FST bm))))
+        (compile_word_to_stack
+           ac F kkk progs
+           (Nil, bm0))) (word_oracle n)) ∧
+    (stack_to_labProof$full_make_init aw scc dc max_heap stk stoff bitmaps p6 lab_st save_regs data_sp stack_oracle = (fmis,SOME xxx))
+    ==>
+    word_to_stackProof$init_state_ok ac kkk fmis word_oracle
+Proof
+  strip_tac \\ reverse (Cases_on `dc.malloc_heap`)
+  >- (drule_all IMP_init_state_ok \\ simp [])
+  \\ drule_all IMP_init_state_malloc_ok \\ simp []
+QED
+
+(* the main correctness theorem: the compiler is proved correct with
+   respect to evalSem *)
+Theorem compile_correct_evalSem:
   compile (asm_conf:asm_config) (c:config) prog = SOME (bytes,bitmaps,c') ⇒
    let (s0,env) = THE (prim_sem_env (ffi:'ffi ffi_state)) in
-   let s = add_eval_state ev s0 in
-   ¬semantics_prog s env prog Fail ∧
+   let s = source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev) s0 in
+   ¬evalSem$semantics s env prog Fail ∧
    backend_config_ok asm_conf c ∧ lab_to_targetProof$mc_conf_ok (mc:('a,'b,'c) machine_config) ∧ mc_init_ok asm_conf c mc ∧
    opt_eval_config_wf (:'a) asm_conf c' ev ∧
    installed bytes cbspace bitmaps data_sp c'.lab_conf.ffi_names (heap_regs c.stack_conf.reg_names) mc
@@ -4017,12 +4037,12 @@ Theorem compile_correct':
      machine_sem (mc:(α,β,γ) machine_config) ffi ms ⊆
        extend_with_resource_limit'
          (is_safe_for_space (:'a) ffi po asm_conf c prog (read_limits asm_conf c mc ms))
-         (semantics_determ (s with ptr_eq_oracle := po) env prog)
+         (evalSem$semantics_determ (s with ptr_eq_oracle := po) env prog)
 Proof
   disch_then (fn t => mp_tac t >>
     srw_tac[][compile_eq_from_source,from_source_def,
         backend_config_ok_def,heap_regs_def,
-        semanticsTheory.semantics_prog_def] >>
+        evalSemTheory.semantics_def] >>
     assume_tac t) >>
   `asm_conf = mc.target.config` by fs[mc_init_ok_def] >>
   `isa_bits mc.target.config = dimindex (:'a)` by fs[mc_init_ok_def] >>
@@ -4031,19 +4051,25 @@ Proof
   rpt (pairarg_tac >> fs []) >>
   fs [Abbr `s`] >>
   qmatch_asmsub_rename_tac `source_to_flat$compile prim_src_config _ = (src_conf1,flat_code)` >>
-  qabbrev_tac `Syn = λpo. source_evalProof$syn_of (THE ev)
-        (add_eval_state ev s0 with ptr_eq_oracle := po) env (source_to_source$compile prog)` >>
+  qabbrev_tac `Syn = λpo. source_eval_oracleProof$syn_of (eval_ci (THE ev))
+        (source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev) (s0 with ptr_eq_oracle := po))
+        env (source_to_source$compile (source_eval_init$compile_decs prog))` >>
   `∀po po' i. (∀j. j ≤ i ⇒ po j = po' j) ⇒ Syn po i = Syn po' i` by
     (simp [Abbr `Syn`]
      \\ rpt strip_tac
-     \\ `source_evalProof$get_oracle (THE ev)
-           (add_eval_state ev s0 with ptr_eq_oracle := po) env (source_to_source$compile prog) i =
-         source_evalProof$get_oracle (THE ev)
-           (add_eval_state ev s0 with ptr_eq_oracle := po') env (source_to_source$compile prog) i` by
-          (irule source_evalProofTheory.get_oracle_ptr_eq_prefix \\ simp [])
-     \\ simp [source_evalProofTheory.syn_of_def]) >>
+     \\ `source_eval_oracleProof$get_oracle (eval_ci (THE ev))
+           (source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev) (s0 with ptr_eq_oracle := po))
+           env (source_to_source$compile (source_eval_init$compile_decs prog)) i =
+         source_eval_oracleProof$get_oracle (eval_ci (THE ev))
+           (source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev) (s0 with ptr_eq_oracle := po'))
+           env (source_to_source$compile (source_eval_init$compile_decs prog)) i` by
+          (rewrite_tac [to_evalSem_ptr_eq_oracle]
+           \\ irule source_eval_oracleProofTheory.get_oracle_ptr_eq_prefix \\ simp [])
+     \\ simp [source_eval_oracleProofTheory.syn_of_def]) >>
   `∀po.
-     semantics_determ (add_eval_state ev s0 with ptr_eq_oracle := po) env prog
+     evalSem$semantics_determ
+       (source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev) (s0 with ptr_eq_oracle := po))
+       env prog
        (flatSem$semantics
           (mk_flat_install_conf (backend_from_flat_tuple_cc (:'a) mc.target.config c)
              (cake_orac (:'a) mc.target.config c' (Syn po) (SND ∘ config_tuple1)
@@ -4053,21 +4079,24 @@ Proof
      \\ irule source_eval_to_flat_semantics
      \\ simp []
      \\ asm_exists_tac \\ simp [])
-  \\ `∀po. semantics_determ (add_eval_state ev s0 with ptr_eq_oracle := po) env prog =
+  \\ `∀po. evalSem$semantics_determ
+          (source_eval_semProof$to_evalSem (OPTION_MAP mk_init_eval_state ev) (s0 with ptr_eq_oracle := po))
+          env prog =
         {dataSem$semantics ffi (fromAList (SND (to_data c prog)))
            (cake_orac (:'a) mc.target.config c' (Syn po)
               (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2) (λps. ps.data_prog))
-           (backend_from_data_tuple_cc (:'a) mc.target.config c) po dataProps$zero_limits LN
+           (backend_from_data_tuple_cc (:'a) mc.target.config c) po c.data_conf.arch_width dataProps$zero_limits LN
            InitGlobals_location}` by
-    (gen_tac \\ irule flat_to_data_semantics \\ simp [backend_config_ok_def])
+    (gen_tac \\ irule flat_to_data_semantics
+     \\ simp [backend_config_ok_def])
   \\ `∀po. dataSem$semantics ffi (fromAList (SND (to_data c prog)))
            (cake_orac (:'a) mc.target.config c' (Syn po)
               (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2) (λps. ps.data_prog))
-           (backend_from_data_tuple_cc (:'a) mc.target.config c) po dataProps$zero_limits LN
+           (backend_from_data_tuple_cc (:'a) mc.target.config c) po c.data_conf.arch_width dataProps$zero_limits LN
            InitGlobals_location ≠ Fail` by
     (gen_tac
-     \\ qpat_x_assum `∀po. ¬semantics_determ _ _ _ Fail` (qspec_then `po` mp_tac)
-     \\ qpat_x_assum `∀po. semantics_determ _ _ _ = _` (qspec_then `po` (fn th => rewrite_tac [th]))
+     \\ qpat_x_assum `∀po. ¬evalSem$semantics_determ _ _ _ Fail` (qspec_then `po` mp_tac)
+     \\ qpat_x_assum `∀po. evalSem$semantics_determ _ _ _ = _` (qspec_then `po` (fn th => rewrite_tac [th]))
      \\ metis_tac [IN_DEF, IN_SING])
   \\ fs [primSemEnvTheory.prim_sem_env_eq]
   \\ qpat_x_assum `_ = s0` (assume_tac o Abbrev_intro o SYM)
@@ -4161,7 +4190,7 @@ Proof
   \\ qabbrev_tac `lab_oracle = cake_orac (:'a) mc.target.config cnf (Syn po)
         (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2) (λps. ps.lab_prog)`
   \\ qunabbrev_tac `cnf`
-  \\ qabbrev_tac`lab_st:('a,lab_to_target$config,'ffi) labSem$state =
+  \\ qabbrev_tac`lab_st:('a,lab_to_target$config,'ffi,inst,asm_cond) labSem$state =
       (lab_to_targetProof$make_init
       mc ffi tar_st m (dm ∩ byte_aligned) (sdm ∩ byte_aligned) ms p7 (lab_to_target$compile mc.target.config)
        (mc.target.get_pc ms + n2w (LENGTH bytes)) cbspace lab_oracle)`
@@ -4203,7 +4232,7 @@ Proof
   suspend "data_word"
 QED
 
-Resume compile_correct'[data_word]:
+Resume compile_correct_evalSem[data_word]:
   `arch_width_bits c.data_conf.arch_width = dimindex (:'a)` by
     fs[data_to_wordTheory.conf_ok_def]
   \\ (data_to_wordProofTheory.compile_semantics
@@ -4303,14 +4332,6 @@ Resume compile_correct'[data_word]:
     metis_tac[ALOOKUP_MEM] ) \\
   `word_to_wordProof$code_rel_ext (dimindex (:'a)) (fromAList t_code) (fromAList p5)` by metis_tac[word_to_wordProofTheory.code_rel_ext_word_to_word] \\
   (* syntactic properties from stack_to_lab *)
-  `all_enc_ok_pre mc.target.config p7` by (
-    fs[Abbr`p7`,Abbr`stoff`,Abbr`stk`]>>
-    match_mp_tac stack_to_lab_compile_all_enc_ok>>
-    fs[stackPropsTheory.reg_name_def,Abbr`c4`,mc_conf_ok_def]>>
-    unabbrev_all_tac >>
-    fs[EVERY_MEM,MEM_MAP,PULL_EXISTS,FORALL_PROD]>>rfs[]>>
-    `-8 ≤ (0:int) ∧ (0:int) ≤ 8` by fs[]>>
-    metis_tac[])>>
   `stack_to_labProof$labels_ok p7` by
     (fs[Abbr`p7`]>>
     match_mp_tac stack_to_lab_compile_lab_pres>>
@@ -4337,7 +4358,114 @@ Resume compile_correct'[data_word]:
   \\ `loc = InitGlobals_location` by
    (fs [bvl_to_bviTheory.compile_def,bvl_to_bviTheory.compile_prog_def]
     \\ rpt (pairarg_tac \\ fs []))
-  \\ impl_tac >- (
+  \\ match_mp_tac (GEN_ALL (METIS_PROVE [] ``(b ⇒ p) ∧ ((b ⇒ q) ⇒ g) ⇒ ((p ⇒ q) ⇒ g)``))
+  \\ qexists_tac `~c.data_conf.malloc_heap ∨ SND stack_st_opt ≠ NONE`
+  \\ conj_tac >- (
+    disch_tac \\
+    Cases_on `c.data_conf.malloc_heap` >- (
+      `?xxx. SND stack_st_opt = SOME xxx` by (Cases_on `SND stack_st_opt` \\ fs []) \\
+      conj_tac >- simp [] \\
+      simp[Abbr`word_st`,word_to_stackProofTheory.make_init_def,Abbr`c4`,Abbr`c4_data_conf`,
+           EVAL ``wordSem$stack_size []``]
+      \\ fs[mc_conf_ok_def] \\
+      conj_tac >- (
+        simp[Abbr`stack_st`] \\
+        simp[full_make_init_def,stack_allocProofTheory.make_init_def,Abbr`stack_st_opt`] ) \\
+      simp[Abbr`stack_st`] \\
+      conj_tac >- (
+        conj_tac >- (
+          simp [Abbr`stack_st_opt`,stack_to_labProofTheory.full_make_init_def,
+                stack_allocProofTheory.make_init_def,
+                stack_removeProofTheory.make_init_malloc_any_heap_grow,
+                stack_namesProofTheory.make_init_def,stack_to_labProofTheory.make_init_def]
+          \\ simp [data_to_wordTheory.heap_grow_limit_def,
+                   data_to_wordTheory.max_heap_limit_def,
+                   data_to_wordTheory.shift_length_def])
+        \\ qmatch_goalsub_abbrev_tac `data_to_word_gcProof$init_store_malloc_ok cc`
+        \\ `!x (st:store_name |-> 'a word_loc) (m:'a word -> 'a word_loc) dm ar ms
+             (cb:('a,8) buffer) (db:('a,'a) buffer).
+              data_to_word_gcProof$init_store_malloc_ok cc x st m dm ar ms cb db =
+              data_to_word_gcProof$init_store_malloc_ok c.data_conf x st m dm ar ms cb db`
+             by (
+               `max_heap_limit (dimindex (:'a)) cc = max_heap_limit (dimindex (:'a)) c.data_conf` by
+                 simp [Abbr`cc`,data_to_wordTheory.max_heap_limit_def,
+                       data_to_wordTheory.shift_length_def]
+               \\ simp [data_to_word_gcProofTheory.init_store_malloc_ok_def,
+                       data_to_wordTheory.heap_grow_limit_def])
+        \\ pop_assum (rewrite_tac o single)
+        \\ Cases_on `stack_st_opt` \\ fs []
+        \\ irule IMP_init_store_malloc_ok
+        \\ qpat_x_assum `Abbrev ((q,_) = _)`
+             (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def])
+        \\ first_assum (irule_at Any)
+        \\ fs [dimword_def]) \\
+      fs[Abbr`stack_st_opt`,full_make_init_buffer]>>
+      fs[Abbr`lab_st`,full_make_init_ffi]>>
+      fs[Abbr`word_oracle`,Abbr`t_code`,domain_fromAList]>>
+      conj_tac
+      >- fs [data_to_wordTheory.conf_ok_def,
+             data_to_wordTheory.shift_length_def] \\
+      CONJ_TAC>- (
+        fs[Abbr`data_oracle`,full_co_def]
+        \\ fs [backendPropsTheory.SND_state_co]
+        \\ qpat_x_assum`∀n. EVERY _ _`mp_tac
+        \\ rewrite_tac[GSYM bvi_to_dataProofTheory.MAP_FST_compile_prog]
+        \\ simp[EVERY_MAP, LAMBDA_PROD] ) \\
+      conj_tac >- (
+        AP_TERM_TAC>>
+        simp[data_to_wordTheory.compile_part_def,FST_triple,MAP_MAP_o,o_DEF,UNCURRY,ETA_AX])>>
+      conj_tac >- (
+        qpat_x_assum `SND _ = SOME _` mp_tac
+        \\ qpat_x_assum `c.data_conf.malloc_heap` mp_tac
+        \\ qpat_x_assum `mc_init_ok _ _ _` mp_tac
+        \\ rpt (pop_assum kall_tac)
+        \\ rpt strip_tac
+        \\ gvs [stack_to_labProofTheory.full_make_init_def,
+                stack_allocProofTheory.make_init_def,
+                stack_removeProofTheory.make_init_malloc_any_def]
+        \\ qpat_x_assum `make_init_malloc_opt _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac
+        \\ simp [stack_removeProofTheory.make_init_malloc_opt_def,AllCaseEqs()]
+        \\ simp [stack_removeProofTheory.make_init_opt_def,AllCaseEqs()]
+        \\ rpt strip_tac \\ rveq
+        \\ fs [stack_namesProofTheory.make_init_def,stack_to_labProofTheory.make_init_def,
+               lab_to_targetProofTheory.make_init_def,mc_init_ok_def,
+               stack_removeProofTheory.init_reduce_def]
+        \\ imp_res_tac stackPropsTheory.evaluate_consts \\ fs []) \\
+      conj_tac >- (
+        qpat_x_assum `SND _ = SOME _` mp_tac
+        \\ qpat_x_assum `c.data_conf.malloc_heap` mp_tac
+        \\ rpt (pop_assum kall_tac)
+        \\ rpt strip_tac
+        \\ gvs [stack_to_labProofTheory.full_make_init_def,
+                stack_allocProofTheory.make_init_def,
+                stack_removeProofTheory.make_init_malloc_any_def]
+        \\ drule (GEN_ALL stack_removeProofTheory.make_init_malloc_opt_init_prop)
+        \\ simp [stack_removeProofTheory.init_prop_malloc_def]
+        \\ rpt strip_tac \\ fs []) \\
+      conj_tac >- (
+        simp [Abbr `data_oracle`]
+        \\ simp [GSYM pure_co_def]
+        \\ qpat_assum `isa_bits _ = dimindex (:'a)`
+             (fn th => rewrite_tac [GSYM th])
+        \\ drule_then (irule o GSYM) data_to_word_orac_eq
+        \\ fs [markerTheory.Abbrev_def, ensure_fp_conf_ok_def]
+      )
+      \\ qmatch_goalsub_abbrev_tac`dataSem$semantics _ _ _ TODO_cc'`
+      \\ first_x_assum (qspec_then `po` mp_tac)
+      \\ qmatch_goalsub_abbrev_tac`dataSem$semantics _ _ _ TODO_cc`
+      \\ simp [Abbr `data_oracle`]
+      \\ simp [simple_orac_eqs]
+      \\ `TODO_cc' = TODO_cc` suffices_by
+            (once_rewrite_tac [dataPropsTheory.semantics_zero_limits] \\ simp[])
+      \\ simp[Abbr`TODO_cc`,Abbr`TODO_cc'`, FUN_EQ_THM]
+      \\ rpt gen_tac
+      \\ simp [backend_from_data_tuple_cc_def,Abbr`kkk`,Abbr`stk`,
+               ensure_fp_conf_ok_def,full_make_init_compile,
+               lab_make_init_compile,
+               Abbr`stoff`]
+      \\ rpt (pairarg_tac \\ fs [])
+      \\ drule MAP_upper_n2w_eq_upper_w2w
+      \\ disch_then (fn th => simp [th,OPTION_MAP_COMPOSE,o_DEF,LAMBDA_PROD,PAIR_MAP])) \\
     conj_tac >- simp [] \\
     simp[Abbr`word_st`,word_to_stackProofTheory.make_init_def,Abbr`c4`,Abbr`c4_data_conf`,
          EVAL ``wordSem$stack_size []``]
@@ -4349,10 +4477,19 @@ Resume compile_correct'[data_word]:
       simp[Abbr`stack_st`] \\
       simp[full_make_init_def,stack_allocProofTheory.make_init_def,Abbr`stack_st_opt`] ) \\
     simp[Abbr`stack_st`] \\
-    conj_tac>-
-      (match_mp_tac (GEN_ALL IMP_init_store_ok)
-       \\ simp[Abbr`stack_st_opt`]
-       \\ metis_tac[PAIR])>>
+    conj_tac >- (
+      conj_tac >- (
+        simp [Abbr`stack_st_opt`,stack_to_labProofTheory.full_make_init_def,
+              stack_allocProofTheory.make_init_def,
+              stack_removeProofTheory.make_init_any_def]
+        \\ TOP_CASE_TAC \\ fs []
+        \\ fs [stack_removeProofTheory.make_init_opt_def,CaseEq"option",pair_case_eq] \\ rveq
+        \\ fs [stack_namesProofTheory.make_init_def,stack_to_labProofTheory.make_init_def,
+               stack_removeProofTheory.init_reduce_def]
+        \\ imp_res_tac stackPropsTheory.evaluate_consts \\ fs [])
+      \\ match_mp_tac (GEN_ALL IMP_init_store_ok)
+      \\ simp[Abbr`stack_st_opt`]
+      \\ metis_tac[PAIR])>>
     fs[Abbr`stack_st_opt`,full_make_init_buffer]>>
     fs[Abbr`lab_st`,full_make_init_ffi]>>
     fs[Abbr`word_oracle`,Abbr`t_code`,domain_fromAList]>>
@@ -4406,26 +4543,24 @@ Resume compile_correct'[data_word]:
     \\ rpt gen_tac
     \\ simp [backend_from_data_tuple_cc_def,Abbr`kkk`,Abbr`stk`,
              ensure_fp_conf_ok_def,full_make_init_compile,
-             EVAL``(lab_to_targetProof$make_init a b c d e f g h i j k l).compile``,
+             lab_make_init_compile,
              Abbr`stoff`]
     \\ rpt (pairarg_tac \\ fs [])
     \\ drule MAP_upper_n2w_eq_upper_w2w
     \\ disch_then (fn th => simp [th,OPTION_MAP_COMPOSE,o_DEF,LAMBDA_PROD,PAIR_MAP]) ) \\
 
-  `lab_st.ffi = ffi` by ( fs[Abbr`lab_st`] ) \\
+  `lab_st.ffi = ffi` by ( fs[Abbr`lab_st`, lab_to_targetProofTheory.make_init_def] ) \\
   `word_st.ffi = ffi` by (
     simp[Abbr`word_st`,word_to_stackProofTheory.make_init_def] \\
-    fs[Abbr`stack_st`,Abbr`lab_st`,Abbr`stack_st_opt`] \\
-    fs [full_make_init_def,stack_allocProofTheory.make_init_def,
-        stack_removeProofTheory.make_init_any_ffi] \\ EVAL_TAC) \\
+    fs[Abbr`stack_st`,Abbr`stack_st_opt`,full_make_init_ffi]) \\
   strip_tac \\
   qexists_tac `po` \\
-  qpat_x_assum `∀po. semantics_determ _ _ _ = _` (qspec_then `po` (fn th => rewrite_tac [th])) \\
+  qpat_x_assum `∀po. evalSem$semantics_determ _ _ _ = _` (qspec_then `po` (fn th => rewrite_tac [th])) \\
 
   suspend "lab_target"
 QED
 
-Resume compile_correct'[lab_target]:
+Resume compile_correct_evalSem[lab_target]:
   qmatch_abbrev_tac`x ⊆ extend_with_resource_limit' _ y` \\
   `Fail ∉ y` by
     (simp [Abbr `y`] \\ qpat_x_assum `∀po. _ ≠ Fail` (qspec_then `po` mp_tac) \\ simp []) \\
@@ -4463,8 +4598,6 @@ Resume compile_correct'[lab_target]:
       mmio_pcs_min_index ffi_names = SOME $ LENGTH ffi_names` by (
     irule compile_lab_no_share_mem_IMP_mmio_pcs_min_index >>
     first_x_assum $ irule_at (Pos last) >>
-    drule_then assume_tac $ iffRL no_share_mem_filter_skip >>
-    first_x_assum $ irule_at (Pos hd) >>
     fs[lab_to_targetTheory.compile_def] >>
     metis_tac[])
   \\ `mc.ffi_names = ffi_names` by fs[]
@@ -4481,7 +4614,8 @@ Resume compile_correct'[lab_target]:
         \\ pairarg_tac \\ simp []
         \\ conj_tac >- (
           drule_then (drule_then irule) (GEN_ALL good_code_lab_oracle)
-          \\ fs [Abbr `stoff`, backend_config_ok_def, asmTheory.int_offset_ok_def]
+          \\ fs [Abbr `stoff`, backend_config_ok_def,
+                asmTheory.int_offset_ok_def]
           \\ asm_exists_tac
           \\ simp [])
         (* lab_to_targetProof$no_share_mem_inst (newly installed code)*)
@@ -4519,13 +4653,24 @@ Resume compile_correct'[lab_target]:
       qpat_x_assum`Abbrev(p7 = _)` mp_tac
       \\ disch_then (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def])
       \\ irule (GEN_ALL to_lab_good_code_lemma)
-      \\ qpat_x_assum `all_enc_ok_pre _ _` mp_tac \\ simp []
-      \\ disch_tac
       \\ first_x_assum (irule_at Any)
       \\ first_x_assum (irule_at Any)
       \\ simp [data_to_wordTheory.compile_def]
       \\ fs [markerTheory.Abbrev_def]
       \\ metis_tac[])
+   \\ conj_tac >- (
+      qunabbrev_tac `dm` \\ simp[EXTENSION] \\ disj1_tac
+      \\ qexists_tac `t.regs (find_name c.stack_conf.reg_names 2)` \\ simp[]
+      \\ `dimindex (:'a) = 32 ∨ dimindex (:'a) = 64` by
+           (qpat_x_assum `arch_width_bits c.data_conf.arch_width = _` mp_tac
+            \\ Cases_on `c.data_conf.arch_width`
+            \\ simp[asmTheory.arch_width_bits_def])
+      \\ qpat_x_assum `t.regs _ ≤₊ t.regs _` mp_tac
+      \\ rw[WORD_LOWER_OR_EQ]
+      \\ qpat_x_assum `1024w * bytes_in_word ≤₊ _` mp_tac
+      \\ qpat_x_assum `t.regs _ = t.regs _` (fn th => rewrite_tac[th])
+      \\ qpat_x_assum `dimindex _ = _` (fn th =>
+           simp[th, WORD_LS_word_0, bytes_in_word_def, word_mul_n2w, dimword_def]))
    \\ conj_tac >- (
       simp[lab_to_targetProofTheory.no_install_or_no_share_mem_def]
       \\ disj1_tac
@@ -4542,15 +4687,27 @@ Resume compile_correct'[lab_target]:
   suspend "stack_init"
 QED
 
-Resume compile_correct'[stack_init]:
-  drule full_make_init_semantics2 \\
+Resume compile_correct_evalSem[stack_init]:
+  `c4_data_conf.arch_width = c.data_conf.arch_width` by simp [Abbr `c4_data_conf`] \\
+  `∀a. a ∈ lab_st.ds.mem_domain ⇒ ∃w. lab_st.ds.mem a = Word w` by (
+    simp [Abbr`lab_st`,lab_to_targetProofTheory.make_init_def]
+    \\ rpt strip_tac
+    \\ qpat_x_assum `good_init_state _ _ _ _ _ _ _ _`
+         (strip_assume_tac o REWRITE_RULE [targetSemTheory.good_init_state_def])
+    \\ qpat_x_assum `!a. ?w. _ /\ m (byte_align a) = Word w`
+         (qspec_then `a` strip_assume_tac)
+    \\ fs [IN_DEF,alignmentTheory.byte_align_aligned] \\ metis_tac []) \\
+  `c.data_conf.malloc_heap ⇒
+       c.data_conf.gc_kind = Simple ∧
+       dimindex (:'a) DIV 8 ≤ heap_grow_limit (dimindex (:'a)) c.data_conf ∧
+       ∀a. a ∈ lab_st.ds.mem_domain ⇒ ∃w. lab_st.ds.mem a = Word w` by
+    fs [] \\
+  drule (REWRITE_RULE [markerTheory.Abbrev_def] full_make_init_semantics_gen) \\
 
   impl_tac >- (
     simp_tac std_ss [Once EVERY_FST_SND] \\
     qunabbrev_tac`stack_st` \\
     fs[Abbr`lab_st`,make_init_def] \\
-    fs[targetPropsTheory.target_io_regs_callee_saved,
-       targetPropsTheory.target_cc_regs_callee_saved] \\
     fs[mc_init_ok_def, mc_conf_ok_def, Abbr`stk`,byte_aligned_MOD] \\
     `max_heap_limit (dimindex (:'a)) c4_data_conf = max_heap_limit (dimindex (:'a)) c.data_conf` by
       (simp[Abbr`c4_data_conf`] \\ EVAL_TAC) \\
@@ -4559,13 +4716,18 @@ Resume compile_correct'[stack_init]:
     conj_tac >- (
       qunabbrev_tac `lab_oracle`
       \\ qunabbrev_tac `stack_oracle`
-      \\ drule_then (fn t => DEP_REWRITE_TAC [t]) stack_to_lab_orac_eq
-      \\ simp []
+      \\ drule (INST_TYPE [``:'e`` |-> ``:lab_to_target$config``] stack_to_lab_orac_eq)
+      \\ simp [Abbr`stoff`]
+      \\ disch_then (fn th => simp [GSYM th, FUN_EQ_THM, pure_co_def, UNCURRY])
+      \\ metis_tac [pairTheory.PAIR]
     ) \\
     `max_stack_alloc ≤ 2 * max_heap_limit (dimindex (:α)) c4_data_conf − 1` by
        fs [] \\ fs [] \\
     conj_tac >- (
-      rfs[memory_assumption_def,Abbr`dm`] \\
+      drule_then strip_assume_tac targetPropsTheory.good_init_state_DISJOINT_arena \\
+      qpat_x_assum `dm ≠ ∅` kall_tac \\
+      rfs[memory_assumption_def,Abbr`dm`,FLOOKUP_FUN_FMAP,FINITE_DIFF,
+          asmTheory.reg_ok_def] \\
       `(w2n:'a word -> num) bytes_in_word = dimindex (:α) DIV 8` by
        rfs [good_dimindex_def,bytes_in_word_def,dimword_def]>>
       fs [attach_bitmaps_def] \\
@@ -4650,15 +4812,33 @@ Resume compile_correct'[stack_init]:
     \\ qexists_tac `mc`
     \\ simp [mc_conf_ok_def]
   )
+  \\ qpat_x_assum `c.data_conf.malloc_heap ⇒ _ ∧ _ ∧ ∀a. _` kall_tac
   \\ fs[Abbr`word_st`] \\ rfs[] \\
+  strip_tac >- (
+    `(~c.data_conf.malloc_heap) ⇔ F` by fs []
+    \\ pop_assum (rewrite_tac o single) \\ rewrite_tac []
+    \\ match_mp_tac implements'_trans
+    \\ qexists_tac `{asm_semantics lab_st}`
+    \\ reverse conj_tac
+    >- (match_mp_tac implements'_strengthen \\ qexists_tac `T` \\ simp [])
+    \\ qpat_x_assum `asm_semantics lab_st = _` (rewrite_tac o single)
+    \\ qpat_x_assum `lab_st.ffi = ffi` (rewrite_tac o single)
+    \\ rewrite_tac [implements'_F]
+    \\ irule dataPropsTheory.Resource_limit_hit_implements_semantics) \\
+  qpat_x_assum `(r = NONE ⇒ _) ⇒ _` mp_tac \\
+  impl_tac >- simp [] \\
   strip_tac \\
 
   qmatch_goalsub_abbrev_tac `dataSem$data_lang_safe_for_space _ _ _ lim1 fs1` \\
   qmatch_asmsub_abbrev_tac `dataSem$data_lang_safe_for_space _ _ _ lim2 fs2` \\
-  `lim1 = lim2 /\ fs1 = fs2` by
+  `~c.data_conf.malloc_heap ⇒ lim1 = lim2 /\ fs1 = fs2` by
     suspend "limits" \\
-  pop_assum (fn th => full_simp_tac bool_ss [th]) \\
-  pop_assum (fn th => full_simp_tac bool_ss [th]) \\
+  `(dataSem$data_lang_safe_for_space ffi po (fromAList p4) lim1 fs1 InitGlobals_location ∧
+    c.data_conf.gc_kind ≠ None ∧ ~c.data_conf.malloc_heap) ⇔
+   (dataSem$data_lang_safe_for_space ffi po (fromAList p4) lim2 fs2 InitGlobals_location ∧
+    c.data_conf.gc_kind ≠ None ∧ ~c.data_conf.malloc_heap)` by
+    (Cases_on `~c.data_conf.malloc_heap` \\ fs []) \\
+  pop_assum (rewrite_tac o single) \\
 
   match_mp_tac implements'_trans \\
   qmatch_assum_abbrev_tac`z InitGlobals_location ∈ _ {_}` \\
@@ -4667,13 +4847,15 @@ Resume compile_correct'[stack_init]:
     rewrite_tac [implements'_def,extend_with_resource_limit'_def] \\
     simp[]
     \\ fs[full_make_init_compile]
-    \\ fs[EVAL``(lab_to_targetProof$make_init a b c d e f g h i j k l).compile``]
+    \\ fs[lab_make_init_compile]
     \\ fs[Abbr`stoff`]
     \\ fs[EVAL``(word_to_stackProof$make_init _ a b c d e).compile``]
     \\ fs[Abbr`kkk`,Abbr`stk`,Abbr`stack_st`] \\ rfs[]
     \\ qmatch_goalsub_abbrev_tac`dataSem$semantics _ _ _ foo1`
     \\ qmatch_asmsub_abbrev_tac`dataSem$semantics _ _ _ foo2`
     \\ `c4_data_conf.gc_kind = c.data_conf.gc_kind` by fs [Abbr`c4_data_conf`]
+    \\ `c4_data_conf.malloc_heap = c.data_conf.malloc_heap` by
+      fs [Abbr`c4_data_conf`]
     \\ fs []
     \\ `foo1 = foo2` suffices_by
       (qpat_x_assum `z InitGlobals_location IN _` mp_tac
@@ -4686,7 +4868,7 @@ Resume compile_correct'[stack_init]:
     \\ simp_tac std_ss []
     \\ disch_then(SUBST1_TAC o SYM)
     \\ simp[full_make_init_compile, Abbr`lab_st`]
-    \\ fs[EVAL``(lab_to_targetProof$make_init a b c d e f g h i j k l).compile``]
+    \\ fs[lab_make_init_compile]
     \\ simp[append_def]
     \\ rpt (pairarg_tac \\ fs [])
     \\ drule MAP_upper_n2w_eq_upper_w2w
@@ -4700,6 +4882,8 @@ Resume compile_correct'[stack_init]:
   conj_tac >- (
     qpat_x_assum `dataSem$data_lang_safe_for_space _ _ _ _ _ _ /\ _ ==> _` mp_tac
     \\ `c4_data_conf.gc_kind = c.data_conf.gc_kind` by fs [Abbr`c4_data_conf`]
+    \\ `c4_data_conf.malloc_heap = c.data_conf.malloc_heap` by
+      fs [Abbr`c4_data_conf`]
      \\ simp []
   )
   \\ (word_to_stackProofTheory.compile_semantics
@@ -4717,7 +4901,7 @@ Resume compile_correct'[stack_init]:
     conj_asm1_tac >- (
       fs[Abbr`kkk`,Abbr`stk`]) >>
     conj_tac >- (
-      match_mp_tac (GEN_ALL IMP_init_state_ok) \\
+      match_mp_tac (GEN_ALL IMP_init_state_ok_any) \\
       goal_assum(first_assum o mp_then Any mp_tac) \\
       fs[Abbr`kkk`,Abbr`stk`]>>
       fs[mc_conf_ok_def,backend_config_ok_def,Abbr`stack_st`] >>
@@ -4771,10 +4955,22 @@ Resume compile_correct'[stack_init]:
       strip_tac \\ fs[EVERY_MEM] \\
       res_tac \\ pop_assum mp_tac >> EVAL_TAC) \\
     conj_tac >- (
-      simp[Abbr`stack_st`] \\
-      fs[full_make_init_def] \\ rveq \\
-      simp[stack_allocProofTheory.make_init_def,
-           stack_removeProofTheory.make_init_any_bitmaps] ) \\
+      reverse (Cases_on `c.data_conf.malloc_heap`)
+      >- (
+        simp[Abbr`stack_st`] \\
+        fs[full_make_init_def] \\ rveq \\
+        simp[stack_allocProofTheory.make_init_def,
+             stack_removeProofTheory.make_init_any_bitmaps]
+        \\ rfs [optionTheory.IS_SOME_EXISTS])
+      \\ qpat_x_assum `stack_to_labProof$full_make_init _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac
+      \\ qpat_x_assum `c.data_conf.malloc_heap` mp_tac
+      \\ rpt (pop_assum kall_tac)
+      \\ rpt strip_tac
+      \\ gvs [stack_to_labProofTheory.full_make_init_def,
+              stack_allocProofTheory.make_init_def,
+              stack_removeProofTheory.make_init_malloc_any_def]
+      \\ drule (GEN_ALL stack_removeProofTheory.make_init_malloc_opt_data_buffer)
+      \\ simp []) \\
     conj_tac >- (
       fs[EVERY_MEM,FORALL_PROD] \\
       metis_tac[] ) \\
@@ -4784,7 +4980,7 @@ Resume compile_correct'[stack_init]:
     \\ strip_tac \\ fs []
         \\ qpat_x_assum `∀po. _ ≠ Fail` (qspec_then `po` assume_tac)
     \\ once_rewrite_tac [dataPropsTheory.semantics_zero_limits]
-    \\ qmatch_asmsub_abbrev_tac`dataSem$semantics _ _ orac1 foo1 _ _ _ _ ≠ Fail`
+    \\ qmatch_asmsub_abbrev_tac`dataSem$semantics _ _ orac1 foo1 _ _ _ _ _ ≠ Fail`
     \\ qmatch_goalsub_abbrev_tac`dataSem$semantics _ _ orac2 foo2`
     \\ `foo1 = foo2 /\ orac1 = orac2` suffices_by metis_tac []
     \\ simp[Abbr`foo1`,Abbr`foo2`,Abbr`orac1`,Abbr`orac2`,FUN_EQ_THM,
@@ -4797,7 +4993,7 @@ Resume compile_correct'[stack_init]:
     \\ simp_tac std_ss []
     \\ disch_then(SUBST_ALL_TAC o SYM)
     \\ fs[full_make_init_compile, Abbr`lab_st`]
-    \\ fs[EVAL``(lab_to_targetProof$make_init a b c d e f g h i j k l).compile``]
+    \\ fs[lab_make_init_compile]
     \\ simp[append_def]
     \\ rpt (pairarg_tac \\ fs [])
     \\ drule MAP_upper_n2w_eq_upper_w2w
@@ -4822,7 +5018,8 @@ Resume compile_correct'[stack_init]:
   fs [extend_with_resource_limit'_def]
 QED
 
-Resume compile_correct'[limits]:
+Resume compile_correct_evalSem[limits]:
+strip_tac \\
 reverse conj_tac THEN1
       (simp [Abbr`fs1`,Abbr`fs2`]
        \\ simp [word_to_stackProofTheory.make_init_def,compute_stack_frame_sizes_thm]
@@ -4836,6 +5033,9 @@ reverse conj_tac THEN1
      \\ qunabbrev_tac `c4_data_conf` \\ simp []
      \\ simp [word_to_stackProofTheory.make_init_def,DOMSUB_FAPPLY_THM]
      \\ fs [stack_to_labProofTheory.full_make_init_def]
+     \\ qpat_x_assum `~c.data_conf.malloc_heap` (fn th =>
+          RULE_ASSUM_TAC (REWRITE_RULE [th,optionTheory.option_case_def])
+          \\ assume_tac th)
      \\ Cases_on `r` \\ fs []
      \\ fs [stack_removeProofTheory.make_init_opt_def,CaseEq"option",pair_case_eq]
      \\ qpat_x_assum `_ = x'` assume_tac \\ var_eq_tac
@@ -4881,7 +5081,7 @@ reverse conj_tac THEN1
      \\ suspend "read_limits"
 QED
 
-Resume compile_correct'[read_limits]:
+Resume compile_correct_evalSem[read_limits]:
      rewrite_tac [read_limits_def]
      \\ simp [Abbr`real_max_heap`,data_to_wordTheory.max_heap_limit_def,
               data_to_wordTheory.shift_length_def]
@@ -4899,8 +5099,19 @@ Resume compile_correct'[read_limits]:
              ((4 = fff x) <=> x = find_name c.stack_conf.reg_names 4)` by
       (rpt (qpat_x_assum `BIJ _ _ _` mp_tac) \\ simp [Abbr`fff`]
        \\ rpt (pop_assum kall_tac) \\ metis_tac [PERMUTE_IMP_LINV])
+     \\ `∀r. r = 2 ∨ r = 3 ∨ r = 4 ⇒
+            find_name c.stack_conf.reg_names r < mc.target.config.reg_count ∧
+            ¬MEM (find_name c.stack_conf.reg_names r)
+              mc.target.config.avoid_regs` by
+       (qpat_x_assum `mc_init_ok _ _ _` mp_tac
+        \\ qpat_x_assum `lab_to_targetProof$mc_conf_ok _` mp_tac
+        \\ rpt (pop_assum kall_tac)
+        \\ rw[mc_init_ok_def, lab_to_targetProofTheory.mc_conf_ok_def,
+              asmTheory.reg_ok_def] \\ simp[])
      \\ asm_rewrite_tac [] \\ csimp [FLOOKUP_MAP_KEYS]
-     \\ simp [FLOOKUP_UPDATE,wordSemTheory.theWord_def]
+     \\ ASM_SIMP_TAC (srw_ss())
+          [FLOOKUP_DRESTRICT, FDOM_DRESTRICT, FDOM_FMAP, FLOOKUP_FUN_FMAP,
+           FINITE_DIFF, wordSemTheory.theWord_def]
      \\ fs [targetSemTheory.good_init_state_def]
      \\ qpat_x_assum `target_state_rel mc.target t ms` assume_tac
      \\ fs [asmPropsTheory.target_state_rel_def]
@@ -4918,12 +5129,69 @@ Resume compile_correct'[read_limits]:
      \\ simp [ADD1,o_DEF]
 QED
 
-Finalise compile_correct';
+Finalise compile_correct_evalSem;
 
+(* every evalSem behaviour is a behaviour of the source semantics *)
+Theorem evalSem_determ_SUBSET_semantics_prog[local]:
+  source_eval_semProof$to_evalSem_ok r s ∧
+  ¬semantics$semantics_prog s env prog Fail ⇒
+  evalSem$semantics_determ
+    (source_eval_semProof$to_evalSem r (s with ptr_eq_oracle := po)) env prog ⊆
+  semantics$semantics_prog s env prog
+Proof
+  strip_tac
+  \\ drule_all source_eval_semProofTheory.to_evalSem_semantics
+  \\ rw [SUBSET_DEF, IN_DEF, evalSemTheory.semantics_def]
+  \\ first_x_assum irule
+  \\ first_x_assum $ irule_at Any
+QED
 
-Theorem compile_correct_no_eval[local] =
-  compile_correct' |> Q.INST [`ev` |-> `NONE`]
-    |> SIMP_RULE bool_ss [add_eval_state_def, opt_eval_config_wf_def]
+Theorem semantics_prog_Fail_evalSem[local]:
+  source_eval_semProof$to_evalSem_ok r s ∧
+  ¬semantics$semantics_prog s env prog Fail ⇒
+  ¬evalSem$semantics (source_eval_semProof$to_evalSem r s) env prog Fail
+Proof
+  metis_tac [SUBSET_DEF, IN_DEF, source_eval_semProofTheory.to_evalSem_semantics]
+QED
+
+Theorem to_evalSem_add_eval_state[local,simp]:
+  source_eval_semProof$to_evalSem r (add_eval_state ev s with ptr_eq_oracle := po) =
+  source_eval_semProof$to_evalSem r (s with ptr_eq_oracle := po) ∧
+  source_eval_semProof$to_evalSem r (add_eval_state ev s) =
+  source_eval_semProof$to_evalSem r s
+Proof
+  Cases_on ‘ev’
+  \\ simp [add_eval_state_def, source_eval_semProofTheory.to_evalSem_def]
+QED
+
+Theorem prim_sem_env_eval_state[local]:
+  THE (prim_sem_env ffi) = (s0,env) ⇒ s0.eval_state = NONE
+Proof
+  rw [primSemEnvTheory.prim_sem_env_eq] \\ simp []
+QED
+
+Theorem compile_correct':
+  compile (asm_conf:asm_config) (c:config) prog = SOME (bytes,bitmaps,c') ⇒
+   let (s,env) = THE (prim_sem_env (ffi:'ffi ffi_state)) in
+   ¬semantics_prog s env prog Fail ∧
+   backend_config_ok asm_conf c ∧ lab_to_targetProof$mc_conf_ok (mc:('a,'b,'c) machine_config) ∧ mc_init_ok asm_conf c mc ∧
+   installed bytes cbspace bitmaps data_sp c'.lab_conf.ffi_names (heap_regs c.stack_conf.reg_names) mc
+      c'.lab_conf.shmem_extra ms ⇒
+   ∃po.
+     machine_sem (mc:(α,β,γ) machine_config) ffi ms ⊆
+       extend_with_resource_limit'
+         (is_safe_for_space (:'a) ffi po asm_conf c prog (read_limits asm_conf c mc ms))
+         (semantics$semantics_determ (s with ptr_eq_oracle := po) env prog)
+Proof
+  rw [] \\ pairarg_tac \\ fs [] \\ rw []
+  \\ drule prim_sem_env_eval_state \\ strip_tac
+  \\ mp_tac (compile_correct_evalSem |> Q.INST [`ev` |-> `NONE`]
+             |> SIMP_RULE bool_ss [opt_eval_config_wf_def, OPTION_MAP_DEF])
+  \\ fs [semantics_prog_Fail_evalSem, source_eval_semProofTheory.to_evalSem_ok_def,
+         source_eval_semProofTheory.semantics_determ_to_evalSem_NONE]
+QED
+
+Theorem compile_correct_no_eval[local] = compile_correct'
 
 Theorem extend_with_resource_limit_MONO =
   extend_with_resource_limit'_MONO |> Q.INST [`b` |-> `F`]
@@ -4939,7 +5207,7 @@ Theorem compile_correct_determ:
         c'.lab_conf.shmem_extra ms ⇒
    ∃po.
      machine_sem (mc:(α,β,γ) machine_config) ffi ms ⊆
-       extend_with_resource_limit (semantics_determ (s with ptr_eq_oracle := po) env prog)
+       extend_with_resource_limit (semantics$semantics_determ (s with ptr_eq_oracle := po) env prog)
 Proof
   rw [] \\ pairarg_tac \\ fs [] \\ rw []
   \\ mp_tac compile_correct_no_eval \\ fs []
@@ -4961,45 +5229,25 @@ Theorem compile_correct:
      extend_with_resource_limit (semantics_prog s env prog)
 Proof
   rw [] \\ pairarg_tac \\ fs [] \\ rw []
-  \\ mp_tac compile_correct_determ \\ fs [] \\ strip_tac
+  \\ drule prim_sem_env_eval_state \\ strip_tac
+  \\ ‘source_eval_semProof$to_evalSem_ok NONE s’
+    by simp [source_eval_semProofTheory.to_evalSem_ok_def]
+  \\ mp_tac (compile_correct_evalSem |> Q.INST [`ev` |-> `NONE`]
+             |> SIMP_RULE bool_ss [opt_eval_config_wf_def, OPTION_MAP_DEF])
+  \\ fs [semantics_prog_Fail_evalSem]
+  \\ strip_tac
   \\ irule SUBSET_TRANS \\ first_x_assum $ irule_at Any
+  \\ irule SUBSET_TRANS \\ irule_at Any extend_with_resource_limit'_SUBSET
   \\ irule extend_with_resource_limit_MONO
-  \\ simp [semantics_determ_SUBSET_semantics_prog]
+  \\ irule evalSem_determ_SUBSET_semantics_prog \\ simp []
 QED
 
 Theorem semantics_determ_sing:
-  ?x. semantics_determ s env prog = { x }
+  ?x. semantics$semantics_determ s env prog = { x }
 Proof
   fs [EXTENSION,IN_DEF]
   \\ metis_tac [semanticsPropsTheory.semantics_determ_total,
              semanticsPropsTheory.semantics_determ_deterministic]
-QED
-
-Theorem compile_correct_is_safe_for_space_determ[local]:
-  compile (asm_conf:asm_config) (c:config) prog = SOME (bytes,bitmaps,c') ⇒
-  (∀po. is_safe_for_space (:'a) ffi po asm_conf c prog (stack_limit,heap_limit)) ⇒
-  (read_limits asm_conf c mc ms) = (stack_limit,heap_limit) ⇒
-  let (s,env) = THE (prim_sem_env (ffi:'ffi ffi_state)) in
-  ¬semantics_prog s env prog Fail ∧
-  backend_config_ok asm_conf c ∧ lab_to_targetProof$mc_conf_ok (mc:('a,'b,'c) machine_config) ∧ mc_init_ok asm_conf c mc ∧
-  installed bytes cbspace bitmaps data_sp c'.lab_conf.ffi_names
-       (heap_regs c.stack_conf.reg_names) mc
-       c'.lab_conf.shmem_extra ms ⇒
-  ∃po.
-    machine_sem (mc:(α,β,γ) machine_config) ffi ms =
-    semantics_determ (s with ptr_eq_oracle := po) env prog
-Proof
-  rw [] \\ pairarg_tac \\ fs [] \\ rw []
-  \\ mp_tac compile_correct_no_eval \\ fs []
-  \\ strip_tac \\ qexists_tac `po`
-  \\ qpat_x_assum `∀po. is_safe_for_space _ _ _ _ _ _ _` (qspec_then `po` assume_tac)
-  \\ fs [extend_with_resource_limit'_def]
-  \\ `?x. semantics_determ (s with ptr_eq_oracle := po) env prog = { x }` by
-    metis_tac [semantics_determ_sing]
-  \\ fs [SUBSET_DEF,EXTENSION]
-  \\ rw [] \\ eq_tac \\ rw []
-  \\ `?x. machine_sem mc ffi ms x` by metis_tac [targetPropsTheory.machine_sem_total]
-  \\ fs [IN_DEF] \\ res_tac \\ fs []
 QED
 
 Theorem compile_correct_is_safe_for_space:
@@ -5016,34 +5264,22 @@ Theorem compile_correct_is_safe_for_space:
   semantics_prog s env prog
 Proof
   rw [] \\ pairarg_tac \\ fs [] \\ rw []
-  \\ mp_tac compile_correct_is_safe_for_space_determ \\ fs [] \\ strip_tac
-  \\ simp [semantics_determ_SUBSET_semantics_prog]
+  \\ drule prim_sem_env_eval_state \\ strip_tac
+  \\ ‘source_eval_semProof$to_evalSem_ok NONE s’
+    by simp [source_eval_semProofTheory.to_evalSem_ok_def]
+  \\ mp_tac (compile_correct_evalSem |> Q.INST [`ev` |-> `NONE`]
+             |> SIMP_RULE bool_ss [opt_eval_config_wf_def, OPTION_MAP_DEF])
+  \\ fs [semantics_prog_Fail_evalSem]
+  \\ strip_tac
+  \\ qpat_x_assum `∀po. is_safe_for_space _ _ _ _ _ _ _` (qspec_then `po` assume_tac)
+  \\ gvs [extend_with_resource_limit'_def]
+  \\ irule SUBSET_TRANS \\ first_x_assum $ irule_at Any
+  \\ irule evalSem_determ_SUBSET_semantics_prog \\ simp []
 QED
 
 Definition the_EvalDecs_def:
   the_EvalDecs (EvalDecs x) = x
 End
-
-Theorem compile_correct_eval_determ[local]:
-  compile asm_conf c prog = SOME (bytes,bitmaps,c') ⇒
-   let (s0,env) = THE (prim_sem_env (ffi: 'ffi ffi_state)) in
-   ¬semantics_prog (add_eval_state ev s0) env prog Fail ∧ backend_config_ok asm_conf c ∧
-   lab_to_targetProof$mc_conf_ok (mc:('a,'b,'c) machine_config) ∧ mc_init_ok asm_conf c mc ∧ opt_eval_config_wf (:'a) asm_conf c' ev ∧
-   installed bytes cbspace bitmaps data_sp c'.lab_conf.ffi_names
-     (heap_regs c.stack_conf.reg_names) mc
-     c'.lab_conf.shmem_extra ms ⇒
-   ∃po.
-     machine_sem mc ffi ms ⊆
-       extend_with_resource_limit
-         (semantics_determ (add_eval_state ev s0 with ptr_eq_oracle := po) env prog)
-Proof
-  fs [LET_THM] \\ pairarg_tac \\ rw []
-  \\ mp_tac compile_correct' \\ fs []
-  \\ strip_tac \\ qexists_tac `po`
-  \\ pop_assum mp_tac
-  \\ rw [extend_with_resource_limit'_def]
-  \\ fs [extend_with_resource_limit_def,SUBSET_DEF]
-QED
 
 Theorem compile_correct_eval:
   compile asm_conf c prog = SOME (bytes,bitmaps,c') ⇒
@@ -5058,8 +5294,13 @@ Theorem compile_correct_eval:
          (semantics_prog (add_eval_state ev s0) env prog)
 Proof
   fs [LET_THM] \\ pairarg_tac \\ rw []
-  \\ mp_tac compile_correct_eval_determ \\ fs [] \\ strip_tac
+  \\ drule prim_sem_env_eval_state \\ strip_tac
+  \\ drule_all to_evalSem_ok_add_eval_state \\ strip_tac
+  \\ drule_all semantics_prog_Fail_evalSem \\ simp [] \\ strip_tac
+  \\ mp_tac compile_correct_evalSem
+  \\ simp [] \\ strip_tac
   \\ irule SUBSET_TRANS \\ first_x_assum $ irule_at Any
+  \\ irule SUBSET_TRANS \\ irule_at Any extend_with_resource_limit'_SUBSET
   \\ irule extend_with_resource_limit_MONO
-  \\ simp [semantics_determ_SUBSET_semantics_prog]
+  \\ drule_all evalSem_determ_SUBSET_semantics_prog \\ simp []
 QED

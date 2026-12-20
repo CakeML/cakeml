@@ -36,7 +36,11 @@ Datatype:
             ; has_fp_tern : bool (* can compile FMA *)
             ; be : bool (* bigendian *)
             ; call_empty_ffi : bool (* emit (T) / omit (F) calls to FFI "" *)
-            ; gc_kind : gc_kind (* GC settings *) |>
+            ; gc_kind : gc_kind (* GC settings *)
+            ; malloc_heap : bool
+              (* F: the heap is part of the initial memory and has a fixed
+                 size; T: the two heap halves are malloc'd and resized, within
+                 limits read from the initial memory (requires the Simple GC) *) |>
 End
 
 Theorem arch_size:
@@ -133,6 +137,19 @@ Definition max_heap_limit_def:
   max_heap_limit (bits:num) c =
     MIN (2 ** bits DIV 2 ** shift_length c)
         (2 ** bits DIV 2 ** (shift bits + 1))
+End
+
+(* in malloc mode, the size of a heap half (in bytes) stays within this
+   limit, i.e. within half of max_heap_limit *)
+Definition heap_grow_limit_def:
+  heap_grow_limit (bits:num) c = max_heap_limit bits c * (bits DIV 8) DIV 2
+End
+
+(* the malloc-mode argument of stack_remove: SOME lim in malloc mode, where
+   lim bounds the size (in bytes) of a heap half *)
+Definition malloc_heap_lim_def:
+  malloc_heap_lim (bits:num) c =
+    if c.malloc_heap then SOME (heap_grow_limit bits c) else NONE
 End
 
 Definition all_ones_def:
@@ -302,8 +319,14 @@ End
 Definition WordCopySub_location_def:
   WordCopySub_location = WordCopyAdd_location+1
 End
+Definition WordsEq_location_def:
+  WordsEq_location = WordCopySub_location+1
+End
+Definition WordsEqLoop_location_def:
+  WordsEqLoop_location = WordsEq_location+1
+End
 Definition Bignum_location_def:
-  Bignum_location = WordCopySub_location+1
+  Bignum_location = WordsEqLoop_location+1
 End
 
 Theorem FromList_location_eq =
@@ -384,6 +407,10 @@ Theorem ScanEq_location_eq =
   ``ScanEq_location`` |> EVAL
 Theorem ScanNeq_location_eq =
   ``ScanNeq_location`` |> EVAL
+Theorem WordsEq_location_eq =
+  ``WordsEq_location`` |> EVAL
+Theorem WordsEqLoop_location_eq =
+  ``WordsEqLoop_location`` |> EVAL
 
 Definition SilentFFI_def:
   SilentFFI c n names =
@@ -1833,6 +1860,31 @@ Definition AssignCmp_def:
 End
 
 val def = assign_Define `
+  assign_StringEq (c:data_to_word$config) (secn:num)
+             (l:num) (dest:num) (names:num_set option) v1 v2 =
+        (If Equal (adjust_var v1) (Reg (adjust_var v2))
+           (Assign (adjust_var dest) TRUE_CONST)
+           (MustTerminate
+              (Call (SOME ([adjust_var dest],adjust_sets (get_names names),Skip,secn,l))
+                 (SOME WordsEq_location) [adjust_var v1; adjust_var v2] NONE)),l+1)
+      : wordLang$prog # num`;
+
+val def = assign_Define `
+  assign_IntEq (c:data_to_word$config) (secn:num)
+             (l:num) (dest:num) (names:num_set option) v1 v2 =
+        (If Equal (adjust_var v1) (Reg (adjust_var v2))
+           (Assign (adjust_var dest) TRUE_CONST)
+           (* different small integers, or a small integer and a bignum *)
+           (If Test (adjust_var v1) (Imm 1)
+              (Assign (adjust_var dest) FALSE_CONST)
+              (If Test (adjust_var v2) (Imm 1)
+                 (Assign (adjust_var dest) FALSE_CONST)
+                 (MustTerminate
+                    (Call (SOME ([adjust_var dest],adjust_sets (get_names names),Skip,secn,l))
+                       (SOME WordsEq_location) [adjust_var v1; adjust_var v2] NONE)))),l+1)
+      : wordLang$prog # num`;
+
+val def = assign_Define `
   assign_StringCmp (c:data_to_word$config) (secn:num)
              (l:num) (dest:num) (names:num_set option) (b:bool) (cmp:ast$opb) v1 v2 =
     (let k = ((arch_width_bits c.arch_width) − c.len_size - arch_shift c.arch_width) in
@@ -1967,6 +2019,38 @@ val def = assign_Define `
       : wordLang$prog # num`;
 
 val def = assign_Define `
+  assign_IsSmallnum aw allow_neg (l:num) (dest:num) v =
+    ((if allow_neg then
+        If Test (adjust_var v) (Imm 1)
+          (Assign (adjust_var dest) TRUE_CONST)
+          (Assign (adjust_var dest) FALSE_CONST)
+      else
+        Seq (Assign 1 (ShiftN Ror (Var (adjust_var v)) (arch_width_bits aw - 1)))
+          (If Test 1 (Imm 3)
+            (Assign (adjust_var dest) TRUE_CONST)
+            (Assign (adjust_var dest) FALSE_CONST))),l)
+      : wordLang$prog # num`;
+
+(* Fixed shifts of a tagged smallnum 2i: shifting left by k gives 2(i * 2 ** k)
+   directly; an arithmetic shift right by k + 1 followed by a shift left by 1
+   gives 2(i / 2 ** k). A shift right by more than bits - 2 does not change
+   the result for small i, so the amount is clamped. *)
+val def = assign_Define `
+  assign_SmallLsl aw k (l:num) (dest:num) v =
+    (Assign (adjust_var dest)
+       (if k < arch_width_bits aw then ShiftN Lsl (Var (adjust_var v)) k
+        else Const 0),l)
+      : wordLang$prog # num`;
+
+val def = assign_Define `
+  assign_SmallAsr aw k (l:num) (dest:num) v =
+    (Assign (adjust_var dest)
+       (ShiftN Lsl
+          (ShiftN Asr (Var (adjust_var v))
+             (MIN k (arch_width_bits aw - 2) + 1)) 1),l)
+      : wordLang$prog # num`;
+
+val def = assign_Define `
   assign_BoolNot (l:num) (dest:num) v1 =
                  (Assign (adjust_var dest)
                     (Op Xor [Var (adjust_var v1); Const 2]),l)
@@ -1985,6 +2069,34 @@ val def = assign_Define `
                              (Assign (adjust_var dest) TRUE_CONST)
                              (Assign (adjust_var dest) FALSE_CONST)
          | _           => Skip),l)
+      : wordLang$prog # num`;
+
+val def = assign_Define `
+  assign_Word64Eq (c:data_to_word$config) (l:num) (dest:num) v1 v2 =
+        (If Equal (adjust_var v1) (Reg (adjust_var v2))
+           (Assign (adjust_var dest) TRUE_CONST)
+           (if (arch_width_bits c.arch_width) = 64 then
+              list_Seq
+                [Assign 3 (Load (Op Add [real_addr c (adjust_var v1);
+                                         Const (& (arch_bytes c.arch_width))]));
+                 Assign 5 (Load (Op Add [real_addr c (adjust_var v2);
+                                         Const (& (arch_bytes c.arch_width))]));
+                 If Equal 3 (Reg 5)
+                   (Assign (adjust_var dest) TRUE_CONST)
+                   (Assign (adjust_var dest) FALSE_CONST)]
+            else
+              list_Seq
+                [Assign 15 (real_addr c (adjust_var v1));
+                 Assign 17 (real_addr c (adjust_var v2));
+                 Assign 11 (Load (Op Add [Var 15; Const (& (arch_bytes c.arch_width))]));
+                 Assign 13 (Load (Op Add [Var 15; Const (2 * & (arch_bytes c.arch_width))]));
+                 Assign 21 (Load (Op Add [Var 17; Const (& (arch_bytes c.arch_width))]));
+                 Assign 23 (Load (Op Add [Var 17; Const (2 * & (arch_bytes c.arch_width))]));
+                 If Equal 11 (Reg 21)
+                   (If Equal 13 (Reg 23)
+                      (Assign (adjust_var dest) TRUE_CONST)
+                      (Assign (adjust_var dest) FALSE_CONST))
+                   (Assign (adjust_var dest) FALSE_CONST)]),l)
       : wordLang$prog # num`;
 
 val def = assign_Define `
@@ -2931,6 +3043,27 @@ Definition SmallnumMul_def:
       Assign (adjust_var dest) (Var 1)]
 End
 
+(* Tagged inputs 2i and 2j give the tagged result 2 * int_shift i j. A shift
+   amount n >= 0 that is at least the word width yields 0 directly; a right
+   shift by m is clamped to bits - 2, which does not change the result for
+   small i. *)
+Definition SmallnumShift_def:
+  SmallnumShift c dest v1 v2 =
+    If Less (adjust_var v2) (Imm 0)
+      (list_Seq [Assign 1 (Op Sub [Const 0; Var (adjust_var v2)]);
+                 Assign 1 (ShiftN Lsr (Var 1) 1);
+                 If Lower 1 (Imm (& (arch_width_bits c.arch_width - 2))) Skip
+                   (Assign 1 (Const (& (arch_width_bits c.arch_width - 2))));
+                 Assign 1 (Op Add [Var 1; Const 1]);
+                 Assign (adjust_var dest)
+                   (ShiftN Lsl (Shift Asr (Var (adjust_var v1)) (Var 1)) 1)])
+      (list_Seq [Assign 1 (ShiftN Lsr (Var (adjust_var v2)) 1);
+                 If Lower 1 (Imm (& (arch_width_bits c.arch_width)))
+                   (Assign (adjust_var dest)
+                      (Shift Lsl (Var (adjust_var v1)) (Var 1)))
+                   (Assign (adjust_var dest) (Const 0))]) : wordLang$prog
+End
+
 val def = assign_Define `
   assign_Smallnum c secn op (l:num) dest names v1 v2 =
     ((case op of
@@ -2945,7 +3078,14 @@ val def = assign_Define `
        | SmallLessEq => SmallnumCompare NotLess dest v2 v1
        | SmallGreater => SmallnumCompare Less dest v2 v1
        | SmallGreaterEq => SmallnumCompare NotLess dest v1 v2
-       | SmallEqual => SmallnumCompare Equal dest v1 v2),
+       | SmallEqual => SmallnumCompare Equal dest v1 v2
+       | SmallAnd =>
+           Assign (adjust_var dest) (Op And [Var (adjust_var v1); Var (adjust_var v2)])
+       | SmallOr =>
+           Assign (adjust_var dest) (Op Or [Var (adjust_var v1); Var (adjust_var v2)])
+       | SmallXor =>
+           Assign (adjust_var dest) (Op Xor [Var (adjust_var v1); Var (adjust_var v2)])
+       | SmallShift => SmallnumShift c dest v1 v2),
       l + if ~c.has_idiv /\ (op = SmallDiv \/ op = SmallMod) then 1 else 0) : wordLang$prog # num`;
 
 Theorem all_assign_defs =
@@ -2956,6 +3096,8 @@ Definition assign_def:
     (args:num list) (names:num_set option) =
     case op of
     | IntOp (Const i) => assign_Const i l dest
+    | IntOp (IsSmallnum allow_neg) =>
+        arg1 args (assign_IsSmallnum c.arch_width allow_neg l dest) (Skip,l)
     | IntOp (closLang$Smallnum smallop) =>
         (case args of
          | [v1; v2] => assign_Smallnum c secn smallop l dest names v1 v2
@@ -2986,7 +3128,11 @@ Definition assign_def:
     | ThunkOp (UpdateThunk ev) => arg2 args (assign_UpdateThunk ev c l dest) (Skip,l)
     | MemOp (RefByte imm) => arg2 args (assign_RefByte c secn l dest names imm) (Skip,l)
     | MemOp XorByte => arg2 args (assign_XorByte c secn l dest names) (Skip,l)
-    | MemOp (StringCmp b cmp) => arg2 args (assign_StringCmp c secn l dest names b cmp) (Skip,l)
+    | MemOp (StringCmp Equal) => arg2 args (assign_StringEq c secn l dest names) (Skip,l)
+    | MemOp (StringCmp (Compare cmp)) =>
+        arg2 args (assign_StringCmp c secn l dest names F cmp) (Skip,l)
+    | MemOp (StringCmp (AltCompare cmp)) =>
+        arg2 args (assign_StringCmp c secn l dest names T cmp) (Skip,l)
     | Label n => (LocValue (adjust_var dest) n,l)
     | MemOp (CopyWord alloc_new) => assign_CopyWord c secn l dest names args
     | MemOp (CopyByte alloc_new) => assign_CopyByte c secn l dest names args
@@ -2994,7 +3140,8 @@ Definition assign_def:
     | BlockOp (BoolTest test) => arg2 args (assign_BoolTest l dest test) (Skip,l)
     | BlockOp PtrEqual => arg2 args (assign_PtrEq l dest) (Skip,l)
     | BlockOp BoolNot => arg1 args (assign_BoolNot l dest) (Skip,l)
-    | WordOp (WordTest ws test) => arg2 args (assign_WordTest l dest test) (Skip,l)
+    | WordOp (WordTest W8 test) => arg2 args (assign_WordTest l dest test) (Skip,l)
+    | WordOp (WordTest W64 test) => arg2 args (assign_Word64Eq c l dest) (Skip,l)
     | BlockOp (FromList tag) => arg2 args (assign_FromList c secn l dest names tag) (Skip,l)
     | MemOp (BoundsCheckByte leq) =>
         arg2 args (assign_BoundsCheckByte c secn l dest names leq) (Skip,l)
@@ -3008,6 +3155,7 @@ Definition assign_def:
     | BlockOp PolyCompare => arg2 args (assign_PolyCompare c secn l dest names) (Skip,l)
     | IntOp Less => arg2 args (assign_Less c secn l dest names) (Skip,l)
     | IntOp LessEq => arg2 args (assign_LessEq c secn l dest names) (Skip,l)
+    | IntOp IntEq => arg2 args (assign_IntEq c secn l dest names) (Skip,l)
     | BlockOp LengthBlock => arg1 args (assign_LengthBlock c secn l dest names) (Skip,l)
     | MemOp Length => arg1 args (assign_Length c secn l dest names) (Skip,l)
     | MemOp LengthByte => arg1 args (assign_LengthByte c secn l dest names) (Skip,l)
@@ -3020,6 +3168,12 @@ Definition assign_def:
     | IntOp Mult => arg2 args (assign_Mult c secn l dest names) (Skip,l)
     | IntOp Div => arg2 args (assign_Div c secn l dest names) (Skip,l)
     | IntOp Mod => arg2 args (assign_Mod c secn l dest names) (Skip,l)
+    | IntOp IntAnd => (GiveUp,l)
+    | IntOp IntOr => (GiveUp,l)
+    | IntOp IntXor => (GiveUp,l)
+    | IntOp IntShift => (GiveUp,l)
+    | IntOp (SmallLsl k) => arg1 args (assign_SmallLsl c.arch_width k l dest) (Skip,l)
+    | IntOp (SmallAsr k) => arg1 args (assign_SmallAsr c.arch_width k l dest) (Skip,l)
     | WordOp (WordOpw W8 opw) => arg2 args (assign_WordOpW8 opw c secn l dest names) (Skip,l)
     | WordOp (WordOpw W64 opw) => arg2 args (assign_WordOpW64 opw c secn l dest names) (Skip,l)
     | WordOp (WordShift W8 sh n) => arg1 args (assign_WordShiftW8 sh n c secn l dest names) (Skip,l)
@@ -3451,6 +3605,37 @@ Definition WordCopySub_code_def:
       :wordLang$prog
 End
 
+(* Equality of two heap objects that are equal iff their headers and all the
+   words that follow are equal, i.e. immutable strings and bignums. *)
+Definition WordsEq_code_def:
+  WordsEq_code c =
+    list_Seq [
+      Assign 2 (real_addr c 2);
+      Assign 4 (real_addr c 4);
+      Assign 1 (Load (Var 2));
+      Assign 3 (Load (Var 4));
+      If Equal 1 (Reg 3) Skip (Seq (Assign 2 FALSE_CONST) (Return 0 [2]));
+      Assign 6 (ShiftN Lsr (Var 1) (arch_width_bits c.arch_width - c.len_size));
+      Assign 2 (Op Add [Var 2; Const (& (arch_bytes c.arch_width))]);
+      Assign 4 (Op Add [Var 4; Const (& (arch_bytes c.arch_width))]);
+      Call NONE (SOME WordsEqLoop_location) [0;2;4;6] NONE]
+      :wordLang$prog
+End
+
+Definition WordsEqLoop_code_def:
+  WordsEqLoop_code c =
+    If Equal 6 (Imm 0) (Seq (Assign 2 TRUE_CONST) (Return 0 [2]))
+      (list_Seq [
+        Assign 1 (Load (Var 2));
+        Assign 3 (Load (Var 4));
+        If Equal 1 (Reg 3) Skip (Seq (Assign 2 FALSE_CONST) (Return 0 [2]));
+        Assign 2 (Op Add [Var 2; Const (& (arch_bytes c.arch_width))]);
+        Assign 4 (Op Add [Var 4; Const (& (arch_bytes c.arch_width))]);
+        Assign 6 (Op Sub [Var 6; Const 1]);
+        Call NONE (SOME WordsEqLoop_location) [0;2;4;6] NONE])
+      :wordLang$prog
+End
+
 Definition stubs_def:
   stubs data_conf = [
     (FromList_location,4n,(FromList_code data_conf):wordLang$prog );
@@ -3490,6 +3675,8 @@ Definition stubs_def:
     (WordCopyLoop_location,5n,WordCopyLoop_code data_conf);
     (WordCopyAdd_location,5n,WordCopyAdd_code data_conf);
     (WordCopySub_location,5n,WordCopySub_code data_conf);
+    (WordsEq_location,3n,WordsEq_code data_conf);
+    (WordsEqLoop_location,4n,WordsEqLoop_code data_conf);
     (ByteCopyLoop_location,8n,ByteCopyLoop_code data_conf)
   ] ++ generated_bignum_stubs (arch_width_bits data_conf.arch_width) Bignum_location
 End
@@ -3533,6 +3720,8 @@ Definition stub_names_def:
     (WordCopyLoop_location,«_WordCopyLoop»);
     (WordCopyAdd_location,«_WordCopyAdd»);
     (WordCopySub_location,«_WordCopySub»);
+    (WordsEq_location,«_WordsEq»);
+    (WordsEqLoop_location,«_WordsEqLoop»);
     (ByteCopyLoop_location,«_ByteCopyLoop»)
   ] ++ GENLIST (\i. (i + Bignum_location, «_Bignum»))
     (data_num_stubs - Bignum_location)

@@ -152,17 +152,6 @@ Definition build_sets_def:
       build_sets rest (insert n (insert m () s) acc)
 End
 
-val res = translate lookup_def;
-val res = translate insert_def;
-val res = translate mk_BN_def;
-val res = translate mk_BS_def;
-val res = translate inter_def;
-val res = translate union_def;
-val res = translate spt_center_def;
-val res = translate spt_left_def;
-val res = translate spt_right_def;
-val res = translate subspt_eq;
-val res = translate spt_fold_def;
 val res = translate closure_spt_def;
 val res = translate build_sets_def;
 

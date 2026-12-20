@@ -34,6 +34,11 @@ val _ = null (hyp nested_tuple_termination_translation) orelse
 val _ = register_type “:'a list”;
 val _ = register_type “:'a option”;
 
+(* Both [] and :: should have concrete pattern lists in the cached lemma. *)
+val _ = not (can (find_term (aconv ``MAP ast$Pvar``))
+                 (concl (case_of ``:'a list``))) orelse
+        failwith "List case lemma retained MAP Pvar";
+
 (* A mutual definition whose saved induction theorem uses the definition name. *)
 Definition parity_def:
   (my_even 0 = T) /\
@@ -1065,6 +1070,30 @@ val _ = check_precondition smallint_mod_pre_test_def
     index_in_bounds (SOME (256 * length witness)) i ∧
     index_in_bounds (SOME (256 * length witness)) j”;
 
+Definition smallnum_shift_left_pre_test_def:
+  smallnum_shift_left_pre_test i j (witness:num vector) =
+    (smallnum_shift_left i j, smallnum_shift_left_vec i j witness)
+End
+
+val _ = check_precondition smallnum_shift_left_pre_test_def
+  “λ(i:num) (j:num) (witness:num vector).
+    index_in_bounds NONE (&i) ∧ index_in_bounds NONE (&j) ∧
+    index_in_bounds NONE (&(i * 2 ** j)) ∧
+    index_in_bounds (SOME (256 * length witness)) (&i) ∧
+    index_in_bounds (SOME (256 * length witness)) (&j) ∧
+    index_in_bounds (SOME (256 * length witness)) (&(i * 2 ** j))”;
+
+Definition smallnum_shift_right_pre_test_def:
+  smallnum_shift_right_pre_test i j (witness:num vector) =
+    (smallnum_shift_right i j, smallnum_shift_right_vec i j witness)
+End
+
+val _ = check_precondition smallnum_shift_right_pre_test_def
+  “λ(i:num) (j:num) (witness:num vector).
+    index_in_bounds NONE (&i) ∧ index_in_bounds NONE (&j) ∧
+    index_in_bounds (SOME (256 * length witness)) (&i) ∧
+    index_in_bounds (SOME (256 * length witness)) (&j)”;
+
 Definition smallnum_sub_str_pre_test_def:
   smallnum_sub_str_pre_test i j witness = smallnum_sub_str i j witness
 End
@@ -1082,6 +1111,26 @@ val _ = check_precondition smallnum_div_str_pre_test_def
   “λ(i:num) (j:num) (witness:mlstring).
     index_in_bounds (SOME (32 * strlen witness)) (&i) ∧
     index_in_bounds (SOME (32 * strlen witness)) (&j) ∧ j ≠ 0”;
+
+Definition smallnum_shift_left_str_pre_test_def:
+  smallnum_shift_left_str_pre_test i j witness = smallnum_shift_left_str i j witness
+End
+
+val _ = check_precondition smallnum_shift_left_str_pre_test_def
+  “λ(i:num) (j:num) (witness:mlstring).
+    index_in_bounds (SOME (32 * strlen witness)) (&i) ∧
+    index_in_bounds (SOME (32 * strlen witness)) (&j) ∧
+    index_in_bounds (SOME (32 * strlen witness)) (&(i * 2 ** j))”;
+
+Definition smallnum_shift_right_str_pre_test_def:
+  smallnum_shift_right_str_pre_test i j witness = smallnum_shift_right_str i j witness
+End
+
+val _ = check_precondition smallnum_shift_right_str_pre_test_def
+  “λ(i:num) (j:num) (witness:mlstring).
+    index_in_bounds (SOME (32 * strlen witness)) (&i) ∧
+    index_in_bounds (SOME (32 * strlen witness)) (&j) ∧
+    index_in_bounds NONE (&j)”;
 
 Definition smallnum_mod_str_pre_test_def:
   smallnum_mod_str_pre_test i j witness = smallnum_mod_str i j witness
@@ -1128,6 +1177,8 @@ val _ = List.app (fn (name, primitive) => let
      failwith (name ^ " lost its string witness argument") end)
   [("smallnum_sub_str_pre_test", “UnsafeIndexArith Sub”),
    ("smallnum_div_str_pre_test", “UnsafeIndexArith (Div RoundDown)”),
+   ("smallnum_shift_left_str_pre_test", “UnsafeIndexArith (Shift Lsl)”),
+   ("smallnum_shift_right_str_pre_test", “UnsafeIndexArith (Shift Lsl)”),
    ("smallnum_mod_str_pre_test", “UnsafeIndexArith (ast$Mod RoundDown)”),
    ("smallint_div_str_pre_test", “UnsafeIndexArith (Div RoundDown)”),
    ("smallint_mod_str_pre_test", “UnsafeIndexArith (ast$Mod RoundDown)”),
@@ -1154,5 +1205,100 @@ End
 
 val _ = check_precondition ptr_eq_pre_test_def
   “λ(x:num) (y:num). x ≠ y”;
+
+(* assert_shape: translated to an Assert expression, with the shape side
+   condition discharged from the refinement invariant *)
+Definition assert_shape_test_def:
+  assert_shape_test (xs:(mlstring # num) list) =
+    LENGTH (assert_shape (ListA (TupleA [PrimA StrT; PrimA IntT])) xs)
+End
+
+val assert_shape_test_translation = translate assert_shape_test_def;
+val _ = null (hyp assert_shape_test_translation) orelse
+        failwith "assert_shape retained a hypothesis";
+val _ = can (find_term (can (match_term “Assert e sa”)))
+          (fetch "-" "assert_shape_test_v_def" |> concl |> rhs) orelse
+        failwith "assert_shape was not translated to Assert";
+
+(* ConsA uses the translator's constructor names and lookup_cons facts *)
+Datatype:
+  shape_test = ShapeTestA num | ShapeTestB mlstring num
+End
+
+Definition assert_cons_test_def:
+  assert_cons_test (x:shape_test) =
+    assert_shape (ConsA (Short «ShapeTestA»)) x
+End
+
+Definition assert_cons_list_test_def:
+  assert_cons_list_test (ys:shape_test list) =
+    LENGTH (assert_shape (ListA (ConsA (Short «ShapeTestB»))) ys)
+End
+
+fun check_assert_cons def name = let
+  val th = translate def
+  val _ = null (hyp th) orelse
+          failwith "assert_shape with ConsA retained a hypothesis"
+  val _ = can (find_term (can (match_term “Assert e sa”)))
+            (fetch "-" (name ^ "_v_def") |> concl |> rhs) orelse
+          failwith "assert_shape with ConsA was not translated to Assert"
+  in th end;
+
+val _ = check_assert_cons assert_cons_test_def "assert_cons_test";
+val _ = check_assert_cons assert_cons_list_test_def "assert_cons_list_test";
+
+(* Conjunctions of pointer tests need no precondition when the branches
+   agree under the whole guard *)
+Definition ptr_eq_pair_fast_def:
+  ptr_eq_pair_fast (xs:num list) ys x y =
+    if ptr_eq xs ys ∧ ptr_eq (x + 1:num) (y + 1)
+    then (xs,x + 1) else (ys,y + 1)
+End
+
+Definition ptr_eq_guard_fast_def:
+  ptr_eq_guard_fast (xs:num list) ys ready =
+    if ptr_eq xs ys ∧ ready then T else xs = ys ∧ ready
+End
+
+Definition ptr_eq_many_guard_fast_def:
+  ptr_eq_many_guard_fast (xs:num list) ys (zs:num list) ws (n:num) m ready =
+    if ptr_eq xs ys ∧ ptr_eq zs ws ∧ ptr_eq n m ∧ ready
+    then (xs,zs,n) else (ys,ws,m)
+End
+
+(* Nested conjunctions in the guard *)
+Definition ptr_eq_grouped_guard_fast_def:
+  ptr_eq_grouped_guard_fast (x:num) y (z:num) w (n:num) m =
+    if (ptr_eq x y ∧ ptr_eq z w) ∧ (n <= m ∧ m <= n)
+    then T else x = y ∧ z = w ∧ (n <= m ∧ m <= n)
+End
+
+val _ = List.app (fn (def,ptr_count,and_count) => let
+  val th = translate def
+  val name = def |> SPEC_ALL |> concl |> lhs |> strip_comb |> fst
+                 |> dest_const |> fst
+  val code = fetch "-" (name ^ "_v_def") |> concl |> rhs
+  val pointers = find_terms (can (match_term “App PtrEq args”)) code
+  val conjunctions =
+    find_terms (can (match_term “Log Andalso left right”)) code
+  in
+    null (hyp th) orelse failwith (name ^ " retained a precondition");
+    length pointers = ptr_count orelse
+      failwith (name ^ " lost a source PtrEq operation");
+    length conjunctions >= and_count orelse
+      failwith (name ^ " lost short-circuit conjunctions");
+    ()
+  end)
+  [(ptr_eq_pair_fast_def,2,1), (ptr_eq_guard_fast_def,1,1),
+   (ptr_eq_many_guard_fast_def,3,3), (ptr_eq_grouped_guard_fast_def,2,3)];
+
+(* Otherwise a precondition for the whole guard remains *)
+Definition ptr_eq_conj_pre_test_def:
+  ptr_eq_conj_pre_test (x:num) y (z:num) w ready =
+    if ptr_eq x y ∧ ptr_eq z w ∧ ready then x else x + 1
+End
+
+val _ = check_precondition ptr_eq_conj_pre_test_def
+  “λ(x:num) y (z:num) w ready. x = y ∧ z = w ⇒ ¬ready”;
 
 end;

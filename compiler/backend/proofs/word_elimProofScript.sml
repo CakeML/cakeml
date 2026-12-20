@@ -388,6 +388,10 @@ Definition word_state_rel_def:
         s.code_buffer    = t.code_buffer ∧
         s.data_buffer    = t.data_buffer ∧
         s.gc_fun         = t.gc_fun ∧
+        s.heap_grow      = t.heap_grow ∧
+        s.malloc_oracle  = t.malloc_oracle ∧
+        s.malloc_state   = t.malloc_state ∧
+        s.malloc_arena   = t.malloc_arena ∧
         s.handler        = t.handler ∧
         s.clock          = t.clock ∧
         s.termdep        = t.termdep ∧
@@ -851,6 +855,26 @@ Proof
     first_x_assum drule >> disch_then drule >> rw[] >> imp_res_tac SUBSET_TRANS
 QED
 
+(* growing the heap keeps the relation: both sides grow alike, and growth
+   only adds words or values already in memory or the store *)
+Theorem word_state_rel_grow:
+  ∀reachable s t.
+  word_state_rel reachable s t ⇒
+  (grow s = NONE ⇒ grow t = NONE) ∧
+  (∀b s1. grow s = SOME (b,s1) ⇒ ∃t1. grow t = SOME (b,t1) ∧ word_state_rel reachable s1 t1)
+Proof
+  rpt gen_tac >> strip_tac >> qpat_assum `word_state_rel _ _ _` mp_tac >>
+  SIMP_TAC std_ss [Once word_state_rel_def] >> strip_tac >>
+  simp[grow_def] >> Cases_on `s.heap_grow` >> gvs[] >>
+  Cases_on `grow_heap s.malloc_arena
+              (s.memory,s.mdomain,s.store,s.malloc_state,s.malloc_oracle)` >>
+  gvs[] >> PairCases_on `x` >> gvs[] >>
+  drule grow_heap_store >> drule grow_heap_memory >> rpt strip_tac >>
+  fs[word_state_rel_def,domain_find_loc_state,domain_get_store,
+     domain_get_memory,SUBSET_DEF] >>
+  rw[] >> metis_tac[word_loc_distinct]
+QED
+
 Theorem word_state_rel_alloc:
      ∀ reachable s t res c n s1 . word_state_rel reachable s t ∧
     res ≠ SOME Error ∧ gc_no_new_locs s.gc_fun
@@ -890,6 +914,14 @@ Proof
         SIMP_TAC std_ss [Once word_state_rel_def] >> strip_tac >>
         qpat_x_assum `(_) = (a,b)` mp_tac >> fs[] >>
         TOP_CASE_TAC >> fs[] >>
+        qspecl_then [`reachable`,`x'`,`t1'`] mp_tac word_state_rel_grow >>
+        impl_tac >- fs[] >> strip_tac >>
+        Cases_on `grow x'` >> fs[] >>
+        PairCases_on `x''` >> fs[] >>
+        reverse (Cases_on `x''0`) >> fs[]
+        >- (strip_tac >> rveq >>
+            fs[flush_state_def, dest_result_loc_def, word_state_rel_def] >>
+            fs[domain_find_loc_state,get_locals_def,get_stack_def,get_store_def]) >>
         drule_then assume_tac word_state_rel_get_store >> fs[] >>
         qpat_assum `word_state_rel _ _ _` mp_tac >>
         SIMP_TAC std_ss [Once word_state_rel_def] >> strip_tac >>

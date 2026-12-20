@@ -51,7 +51,8 @@ Theorem simple_exp_simps[simp] =
     “simple_exp (Letrec f x)”,
     “simple_exp (Tannot e t)”,
     “simple_exp (Lannot e l)”,
-    ``simple_exp (Open path e)``]
+    ``simple_exp (Open path e)``,
+    “simple_exp (Assert e sa)”]
   |> map (SIMP_CONV (srw_ss()) [simple_exp_def])
   |> map (SIMP_RULE (srw_ss()) [GSYM simple_exp_def, SF ETA_ss])
   |> LIST_CONJ;
@@ -341,7 +342,7 @@ Resume evaluate_basis_v_ok[decs_Denv]:
   rw [evaluate_decs_def]
   \\ gvs [CaseEqs ["option", "prod"]]
   \\ gs [env_ok_def, extend_dec_env_def, SF SFY_ss]
-  \\ gvs [declare_env_def, CaseEqs ["option", "eval_state", "prod"]]
+  \\ gvs [declare_env_def, CaseEqs ["option", "prod"]]
   \\ fs [eval_state_ok_def,SF SFY_ss]
   \\ Cases \\ simp [ml_progTheory.nsLookup_nsBind_compute]
   \\ rw [] \\ gs [v_ok_def, env_ok_def, nat_to_v_def, SF SFY_ss]

@@ -1,0 +1,6 @@
+all: $(DEFAULT_TARGETS) README.md
+.PHONY: all
+
+EXTRA_CLEANS = $(wildcard *_explore.txt)
+
+sinclude $(CAKEMLDIR)/developers/readme.mk

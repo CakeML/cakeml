@@ -62,6 +62,7 @@ Datatype:
      ; refs        : v ref num_map
      ; compile     : 'c -> (num # num # dataLang$prog # metadata) list -> (mlstring # word64 list # 'c) option
      ; clock       : num
+     ; arch_width  : asm$arch_width
      ; code        : (num # dataLang$prog # metadata) num_map
      ; ffi         : 'ffi ffi_state
      ; space       : num
@@ -349,8 +350,14 @@ Definition stack_consumed_def:
     lookup (if neq then ScanNeq_location else ScanEq_location) sfs) /\
   (stack_consumed sfs lims (MemOp XorByte) vs =
     lookup XorLoop_location sfs) /\
-  (stack_consumed sfs lims (MemOp (StringCmp b cmp)) vs =
-    lookup StringCmpLoop_location sfs) /\
+  (stack_consumed sfs lims (MemOp (StringCmp test)) vs =
+    if test = Equal then
+      OPTION_MAP2 MAX (lookup WordsEq_location sfs)
+        (lookup WordsEqLoop_location sfs)
+    else lookup StringCmpLoop_location sfs) /\
+  (stack_consumed sfs lims (IntOp IntEq) vs =
+    OPTION_MAP2 MAX (lookup WordsEq_location sfs)
+      (lookup WordsEqLoop_location sfs)) /\
   (stack_consumed sfs lims (BlockOp (ConsExtend _)) vs =
     lookup MemCopy_location sfs) /\
     (* MemCopy looks not always necessary. Could be refined for more precise bounds. *)
@@ -733,6 +740,10 @@ Definition lim_safe_def[simp]:
 ∧ (lim_safe lims (WordOp (FP_top _)) _ =
    (lims.has_fp_ops /\ lims.has_fp_tops /\ (lims.arch_64_bit \/ 1 < lims.length_limit))
   )
+∧ (lim_safe lims (IntOp IntAnd) _ = F)
+∧ (lim_safe lims (IntOp IntOr) _ = F)
+∧ (lim_safe lims (IntOp IntXor) _ = F)
+∧ (lim_safe lims (IntOp IntShift) _ = F)
 ∧ (lim_safe lims _ _ = T)
 End
 
@@ -805,9 +816,19 @@ Definition do_int_app_def:
   do_int_app (LessEq) [Number n1;Number n2] = SOME (Boolv (n1 <= n2)) /\
   do_int_app (Greater) [Number n1;Number n2] = SOME (Boolv (n1 > n2)) /\
   do_int_app (GreaterEq) [Number n1;Number n2] = SOME (Boolv (n1 >= n2)) /\
-  do_int_app (Smallnum op) [Number i; Number j] =
-    OPTION_MAP (\r. case r of INL n => Number n | INR b => Boolv b)
-      (backendProps$bounded_smallnum_app NONE op i j) /\
+  do_int_app (IntEq) [Number n1;Number n2] = SOME (Boolv (n1 = n2)) /\
+  do_int_app IntAnd [Number n1;Number n2] = SOME (Number (int_and n1 n2)) /\
+  do_int_app IntOr [Number n1;Number n2] = SOME (Number (int_or n1 n2)) /\
+  do_int_app IntXor [Number n1;Number n2] = SOME (Number (int_xor n1 n2)) /\
+  do_int_app IntShift [Number n1;Number n2] = SOME (Number (int_shift n1 n2)) /\
+  do_int_app (SmallLsl k) [Number n] =
+    (if semanticPrimitives$index_in_bounds NONE n /\
+        semanticPrimitives$index_in_bounds NONE (n * 2 ** k)
+     then SOME (Number (n * 2 ** k)) else NONE) /\
+  do_int_app (SmallAsr k) [Number n] =
+    (if semanticPrimitives$index_in_bounds NONE n /\
+        semanticPrimitives$index_in_bounds NONE (n / 2 ** k)
+     then SOME (Number (n / 2 ** k)) else NONE) /\
   do_int_app (op:closLang$int_op) (vs:dataSem$v list) = NONE
 End
 
@@ -826,6 +847,8 @@ Definition do_word_app_def:
            | Compare Leq => SOME (Boolv (n1 <= n2))
            | _           => NONE)
         else NONE) /\
+  do_word_app (WordTest W64 Equal) [Word64 w1; Word64 w2] =
+       SOME (Boolv (w1 = w2)) /\
   do_word_app (WordShift W8 sh n) [Number i] =
        (case some (w:word8). i = &(w2n w) of
         | NONE => NONE
@@ -1113,12 +1136,13 @@ Definition do_app_aux_def:
             | SOME ds1 => Rval (Unit, s with refs := insert dst (ByteArray f ds1) s.refs)
             | NONE => Error)
          | _ => Error)
-    | (MemOp (StringCmp b cmp),[RefPtr _ s1; RefPtr _ s2]) =>
+    | (MemOp (StringCmp test),[RefPtr _ s1; RefPtr _ s2]) =>
         (case (lookup s1 s.refs, lookup s2 s.refs) of
-         | (SOME (ByteArray _ ws1),SOME (ByteArray _ ws2)) =>
+         | (SOME (ByteArray f1 ws1),SOME (ByteArray f2 ws2)) =>
+             if test = Equal ∧ ¬(f1 ∧ f2) then Error else
              (let s1 = implode (MAP (CHR o w2n) ws1) in
               let s2 = implode (MAP (CHR o w2n) ws2) in
-                Rval (Boolv (semanticPrimitives$str_cmp b cmp s1 s2), s))
+                Rval (Boolv (backendProps$str_test test s1 s2), s))
          | _ => Error)
     | (MemOp (CopyByte T),[RefPtr _ src; Number srcoff; Number len]) =>
         (case lookup src s.refs of
@@ -1225,6 +1249,11 @@ Definition do_app_aux_def:
          | SOME (v,refs',ts') =>
              Rval (v, s with <| refs := refs' ; tstamps := ts' |>)
          | NONE => Error)
+    | (IntOp (Smallnum smallop), [Number i; Number j]) =>
+        (case backendProps$arch_smallnum_app s.arch_width smallop i j of
+         | NONE => Error
+         | SOME (INL n) => Rval (Number n,s)
+         | SOME (INR b) => Rval (Boolv b,s))
     | (IntOp (Smallnum smallop), [Number i; Number j; witness]) =>
         (case smallnum_witness_length s.refs witness of
            NONE => Error
@@ -1233,6 +1262,8 @@ Definition do_app_aux_def:
                NONE => Error
              | SOME (INL n) => Rval (Number n,s)
              | SOME (INR b) => Rval (Boolv b,s))
+    | (IntOp (IsSmallnum allow_neg), [Number i]) =>
+        Rval (Boolv (is_smallnum s.arch_width i /\ (allow_neg \/ 0 <= i)),s)
     | (IntOp intop, vs) =>
         (case do_int_app intop vs of
         | SOME res => Rval (res ,s)
@@ -1742,7 +1773,7 @@ Theorem evaluate_ind[allow_rebind] =
 (* observational semantics *)
 
 Definition initial_state_def:
-  initial_state ffi code coracle cc pe stamps lims ss k = <|
+  initial_state ffi code coracle cc pe aw stamps lims ss k = <|
     locals := LN
   ; locals_size := SOME 0
   ; stack := []
@@ -1751,6 +1782,7 @@ Definition initial_state_def:
   ; handler := 0
   ; refs := LN
   ; clock := k
+  ; arch_width := aw
   ; code := code
   ; compile := cc
   ; compile_oracle := coracle
@@ -1766,9 +1798,9 @@ Definition initial_state_def:
 End
 
 Definition semantics_def:
-  semantics init_ffi code coracle cc pe lims ss start  =
+  semantics init_ffi code coracle cc pe aw lims ss start  =
   let p = Call NONE (SOME start) [] NONE in
-  let init = initial_state init_ffi code coracle cc pe T lims ss in
+  let init = initial_state init_ffi code coracle cc pe aw T lims ss in
     if ∃k. case FST(evaluate (p,init k)) of
              | SOME (Rerr e) => e ≠ Rabort Rtimeout_error /\ (!f. e ≠ Rabort(Rffi_error f))
              | NONE => T | _ => F
@@ -1793,7 +1825,8 @@ Definition data_lang_safe_for_space_def:
   data_lang_safe_for_space init_ffi pe code (lims:dataSem$limits) (ss:num num_map) start =
     !ck.
       let p = Call NONE (SOME start) [] NONE in
-      let init = initial_state init_ffi code ARB ARB pe T lims ss in
+      let init = initial_state init_ffi code ARB ARB pe
+        (if lims.arch_64_bit then Arch64 else Arch32) T lims ss in
       let (res,s) = dataSem$evaluate (p,(init ck): (unit,'ffi) dataSem$state) in
         s.safe_for_space
 End

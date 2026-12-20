@@ -9,6 +9,10 @@ references, arrays and exceptions.
 An example showing how to use the monadic translator with
 references, arrays and exceptions.
 
+[assert_shapeProgScript.sml](assert_shapeProgScript.sml):
+A test showing that the monadic translator turns assert_shape checks
+(placed with pure_seq) into Assert expressions.
+
 [exceptionProgScript.sml](exceptionProgScript.sml):
 An example showing how to use the monadic translator to translate
 monadic functions using exceptions (no references, no arrays).
@@ -35,6 +39,10 @@ doubling functions, including using references (no arrays, no exceptions).
 [monadic_helloProgScript.sml](monadic_helloProgScript.sml):
 An example showing how to use the monadic translator to translate
 monadic functions using IO primitives from the basis library.
+
+[monadic_ptr_eqScript.sml](monadic_ptr_eqScript.sml):
+Examples of pointer equality in a global-state monad, translated with
+ml_monad_oracleLib and evaluated under different source oracles.
 
 [poly_array_sortProgScript.sml](poly_array_sortProgScript.sml):
 An example showing how to use the monadic translator to translate polymorphic

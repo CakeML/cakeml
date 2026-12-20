@@ -74,6 +74,9 @@ val _ = data_to_wordTheory.AssignCmp_def |> SRULE [] |> cv_trans;
 val _ = stack_to_labTheory.compile_jump_def |> cv_trans;
 val _ = stack_to_labTheory.is_Seq_def |> cv_trans;
 
+val _ = stack_to_labTheory.is_loop_jump_def |> cv_trans;
+val _ = stack_to_labTheory.loop_jump_target_def |> cv_trans;
+
 val pre = stack_to_labTheory.flatten_def |> cv_trans_pre "";
 Theorem stack_to_lab_flatten_pre[cv_pre,local]:
   ∀t p n m cs bs. stack_to_lab_flatten_pre t p n m cs bs
@@ -82,9 +85,11 @@ Proof
 QED
 
 val _ = stack_allocTheory.next_lab_def |> cv_trans;
+val _ = stack_to_labTheory.blocks_aux_def |> cv_trans;
 val _ = stack_to_labTheory.prog_to_section_def |> cv_trans;
 val _ = stack_namesTheory.ri_find_name_def |> cv_trans;
 val _ = stack_namesTheory.inst_find_name_def |> cv_trans;
+val _ = stack_namesTheory.live_find_name_def |> cv_auto_trans;
 val _ = stack_namesTheory.comp_def |> cv_trans;
 val prog_spec = INST_TYPE [alpha |-> “:num”,beta |-> “:metadata”];
 val _ = stack_namesTheory.prog_comp_def |> prog_spec |> cv_trans;
@@ -105,6 +110,7 @@ val _ = cv_trans_rec (stack_removeTheory.downshift_def)
  (WF_REL_TAC ‘measure $ cv$c2n o SND o SND’ \\ Cases \\ gvs [] \\ rw [] \\ gvs []);
 val _ = stack_removeTheory.stack_store_def |> cv_trans;
 val _ = stack_removeTheory.stack_load_def |> cv_trans;
+val _ = stack_removeTheory.add_reserved_def |> cv_trans;
 val _ = stack_removeTheory.comp_def |> cv_trans;
 val _ = stack_removeTheory.prog_comp_def |> prog_spec |> cv_trans;
 val _ = stack_removeTheory.store_list_code_def |> cv_trans;
@@ -112,6 +118,11 @@ val _ = stack_removeTheory.init_memory_def |> cv_trans;
 val _ = (stack_removeTheory.init_code_def
            |> SRULE [EVAL “REVERSE store_list”,stack_removeTheory.store_init_def,
                      APPLY_UPDATE_THM,miscTheory.UPDATE_LIST_def]) |> cv_trans
+val _ = stack_removeTheory.malloc_lims_code_def
+          |> SRULE [backend_commonTheory.word_shift_def] |> cv_trans;
+val _ = stack_removeTheory.malloc_init_code_def |> cv_trans;
+val _ = stack_removeTheory.init_check_def |> cv_trans;
+val _ = stack_removeTheory.init_prog_def |> cv_trans;
 val _ = stack_removeTheory.init_stubs_def |> cv_trans;
 val _ = stack_removeTheory.compile_def |> cv_auto_trans;
 
@@ -140,11 +151,19 @@ val _ = stack_allocTheory.word_gen_gc_move_refs_code_def |> cv_trans;
 val _ = stack_allocTheory.word_gen_gc_move_loop_code_def |> cv_trans;
 val _ = stack_allocTheory.word_gc_partial_or_full_def |> cv_trans;
 val _ = stack_allocTheory.SetNewTrigger_def |> cv_trans;
+val _ = stack_allocTheory.grow_halt_code_def |> cv_trans;
+val _ = data_to_wordTheory.heap_grow_limit_def
+          |> SRULE [data_to_wordTheory.max_heap_limit_def,
+                    backend_commonTheory.word_shift_def] |> cv_trans;
+val _ = data_to_wordTheory.malloc_heap_lim_def |> cv_trans;
+val _ = stack_allocTheory.grow_len_code_def
+          |> SRULE [backend_commonTheory.word_shift_def] |> cv_trans;
+val _ = stack_allocTheory.grow_code_def |> cv_trans;
 val _ = stack_allocTheory.word_gc_code_def |> cv_trans;
 val _ = stack_allocTheory.stubs_def |> cv_auto_trans;
 val _ = stack_allocTheory.stub_names_def |> cv_auto_trans;
-val _ = stack_allocTheory.next_lab_def |> cv_trans;
 
+val _ = stackLangTheory.store_consts_live_def |> cv_auto_trans;
 val pre = stack_allocTheory.comp_def |> cv_trans_pre "";
 Theorem stack_alloc_comp_pre[cv_pre,local]:
   ∀n m p. stack_alloc_comp_pre n m p
@@ -165,6 +184,7 @@ val _ = stack_rawcallTheory.comp_def |> cv_trans;
 val _ = stack_rawcallTheory.comp_top_def |> cv_trans;
 val _ = stack_rawcallTheory.compile_def |> cv_auto_trans;
 val _ = stack_to_labTheory.compile_def |> cv_auto_trans;
+val _ = word_to_stackTheory.live_regs_def |> cv_auto_trans;
 val _ = word_to_stackTheory.wReg1_def |> cv_trans;
 val _ = word_to_stackTheory.wReg2_def |> cv_trans;
 val _ = word_to_stackTheory.wStackLoad_def |> cv_trans;
@@ -423,6 +443,9 @@ val _ = word_simpTheory.try_if_hoist2_def |> cv_trans;
 val _ = word_simpTheory.rewrite_duplicate_if_max_reassoc_def |> cv_trans;
 val _ = word_simpTheory.try_if_hoist1_def |> cv_trans;
 val _ = word_simpTheory.simp_duplicate_if_def |> cv_trans;
+val _ = word_simpTheory.dest_Assign_And_def |> cv_trans;
+val _ = word_simpTheory.use_test_def |> cv_trans;
+val _ = word_simpTheory.simp_test_def |> cv_trans;
 val _ = word_simpTheory.compile_exp_def |> cv_trans;
 
 val _ = data_to_wordTheory.real_addr_def
@@ -515,6 +538,7 @@ val locs_thm =
 
 val _ = data_to_wordTheory.SmallnumCompare_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumMul_def |> cv_trans;
+val _ = data_to_wordTheory.SmallnumShift_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumDivLoop_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumUnsignedDiv_def |> cv_trans;
 val _ = data_to_wordTheory.SmallnumDivMod_def |> cv_trans;
@@ -529,6 +553,8 @@ val _ = data_to_wordTheory.ScanByte_code_def |> SRULE [LET_THM] |> cv_trans;
 
 val code_defs =
   DB.find "_code_def" |> map fst |> filter (fn s => fst s = "data_to_word") |> map snd
+  |> filter (fn s => not (mem s ["Maxout_bits_code_def", "Make_ptr_bits_code_def",
+                                 "ScanByte_tail_code_def", "ScanByte_code_def"]))
   |> map (fetch "data_to_word");
 
 Theorem inline = [data_to_wordTheory.Unit_def,
@@ -583,11 +609,28 @@ val _ = word_bignumTheory.generated_bignum_stubs_def
   |> SPEC_ALL |> CONV_RULE (RAND_CONV EVAL) |> SRULE [] |> cv_trans;
 
 val _ = word_allocTheory.get_prefs_def |> cv_auto_trans;
-val _ = word_allocTheory.add1_lhs_const_def |> cv_trans;
-val _ = word_allocTheory.add1_lhs_reg_def |> cv_trans;
-val _ = word_allocTheory.add1_rhs_reg_def |> cv_trans;
-val _ = word_allocTheory.add1_lhs_mem_def |> cv_trans;
-val _ = word_allocTheory.add1_rhs_mem_def |> cv_trans;
+val _ = word_allocTheory.add_occ_def |> cv_trans;
+
+val lam = word_allocTheory.add_occ_exp_def |> SPEC_ALL |> concl |> find_term is_abs;
+
+Definition add_occ_foldi_def:
+  add_occ_foldi = foldi ^lam
+End
+
+val add_occ_foldi_eq = sptreeTheory.foldi_def
+  |> CONJUNCTS |> map (ISPEC lam) |> LIST_CONJ
+  |> REWRITE_RULE [GSYM add_occ_foldi_def] |> SIMP_RULE std_ss [];
+
+val pre = cv_trans_pre "add_occ_foldi_pre" add_occ_foldi_eq;
+
+Theorem add_occ_foldi_pre[cv_pre]:
+  ∀a0 a1 a2. add_occ_foldi_pre a0 a1 a2
+Proof
+  Induct_on ‘a2’ \\ gvs [] \\ simp [Once pre]
+QED
+
+val _ = word_allocTheory.add_occ_exp_def
+  |> REWRITE_RULE [GSYM add_occ_foldi_def] |> cv_trans;
 val _ = word_allocTheory.get_heu_inst_def |> cv_trans;
 
 val pre = word_allocTheory.get_heu_def |> cv_auto_trans_pre "";

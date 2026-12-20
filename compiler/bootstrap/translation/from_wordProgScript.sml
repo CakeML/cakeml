@@ -123,6 +123,9 @@ val _ = translate (word_simpTheory.try_if_hoist2_def)
 val _ = translate (word_simpTheory.try_if_hoist1_def)
 val _ = translate (word_simpTheory.Seq_assoc_def)
 val _ = translate (word_simpTheory.simp_duplicate_if_def)
+val _ = translate (word_simpTheory.dest_Assign_And_def)
+val _ = translate (word_simpTheory.use_test_def)
+val _ = translate (word_simpTheory.simp_test_def)
 
 val _ = translate (word_simpTheory.compile_exp_def)
 
@@ -312,7 +315,6 @@ val r = labLangTheory.Section_metadata_def |> translate
 val r = presLangTheory.lab_to_strs_def |> translate
 
 val r = backend_passesTheory.any_prog_pp_def |> translate;
-val r = backend_passesTheory.pp_with_title_def |> translate;
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 
 val _ = use_long_names := false;

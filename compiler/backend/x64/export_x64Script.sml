@@ -15,7 +15,7 @@ RSI - first address of heap
 RDX - first address of stack
 RCX - first address past the stack
 
-In addition, the first address on the heap should store the address of cake_bitmaps
+In addition, the first address on the heap should store the bitmap pointer read from cml_bitmaps
 
 Note: this set up does NOT account for restoring clobbered registers
 *)
@@ -47,11 +47,11 @@ Definition startup_def:
        «     movq    cdecl(cml_heap)(%rip), %rsi     # arg2: first address of heap\n»])
     (SmartAppend (List
       (if ~pk then
-        [«     leaq    cake_bitmaps(%rip), %rax\n»;
+        [«     movq    cdecl(cml_bitmaps)(%rip), %rax\n»;
          «     movq    %rax, 0(%rsi)                   # store bitmap pointer\n»;
-         «     leaq    cdecl(cake_bitmaps_buffer_begin)(%rip), %rax\n»;
+         «     movq    cdecl(cml_bitmaps_buffer_begin)(%rip), %rax\n»;
          «     movq    %rax, 8(%rsi)                   # store bitmap mutable start pointer\n»;
-         «     leaq    cdecl(cake_bitmaps_buffer_end)(%rip), %rax\n»;
+         «     movq    cdecl(cml_bitmaps_buffer_end)(%rip), %rax\n»;
          «     movq    %rax, 16(%rsi)                  # store bitmap mutable end pointer\n»;
          «     leaq    cdecl(cake_codebuffer_begin)(%rip), %rax\n»;
          «     movq    %rax, 24(%rsi)                  # store code mutable start pointer\n»;
@@ -94,7 +94,24 @@ val ffi_code' =
     SmartAppend
      (ffi_asm (REVERSE ffi_names))
      (List (MAP (\n. strlit(n ++ "\n"))
-      (["cake_install:";
+      (["cake_free:";
+       "     pushq   %rax                            # return address";
+       "     pushq   %rax                            # keep %rsp 16-byte aligned";
+       "     callq   wcdecl(cml_free)";
+       "     popq    %rax";
+       "     ret";
+       "     .p2align 4";
+       "";
+       "cake_malloc:";
+       "     pushq   %rax                            # return address";
+       "     pushq   %rax                            # keep %rsp 16-byte aligned";
+       "     callq   wcdecl(cml_malloc)";
+       "     movq    %rax, %rdi                      # result in ptr_reg";
+       "     popq    %rax";
+       "     ret";
+       "     .p2align 4";
+       "";
+       "cake_install:";
        "     pushq   %rax                            # return address";
        "     pushq   %rax                            # keep %rsp 16-byte aligned";
        "     callq   wcdecl(cml_install)";
@@ -144,7 +161,15 @@ val windows_ffi_code' =
     SmartAppend
      (windows_ffi_asm (REVERSE ffi_names))
      (List (MAP (\n. strlit(n ++ "\n"))
-      (["windows_cml_install:";
+      (["windows_cml_free:";
+        "     movq    %rdi, %rcx";
+        "     jmp     cdecl(cml_free)";
+        "";
+        "windows_cml_malloc:";
+        "     movq    %rdi, %rcx";
+        "     jmp     cdecl(cml_malloc)";
+        "";
+        "windows_cml_install:";
         "     movq    %rcx, %r9";
         "     movq    %rdx, %r8";
         "     movq    %rsi, %rdx";

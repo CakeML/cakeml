@@ -191,6 +191,7 @@ Proof
   >~ [`ast$Let`] >- suspend "Let"
   >~ [`Letrec`] >- suspend "Letrec"
   >~ [`Tannot`] >- suspend "Tannot"
+  >~ [`Assert`] >- suspend "Assert"
   >~ [`Lannot`] >- suspend "Lannot"
   >~ [`Open`] >- suspend "Open"
   >~ [`[] : (pat # exp) list`] >- suspend "pmatch_Nil"
@@ -287,7 +288,7 @@ QED
 Theorem do_eval_state_none:
   s.eval_state = NONE ⇒
     do_eval_res vs s =
-      (s, (Rerr (Rabort Rtype_error) : (v sem_env # dec list, v) result))
+      (s, (Rerr (Rabort Rtype_error) : (v + v sem_env # dec list, v) result))
 Proof
   rw [do_eval_res_def, do_eval_def]
 QED
@@ -314,7 +315,7 @@ Resume evaluate_ok[App_Eval]:
     rw [] \\ gs [])
   \\ drule_then assume_tac state_ok_eval_state
   \\ drule_then assume_tac do_eval_state_none
-  \\ simp []
+  \\ simp [evaluatePropsTheory.do_eval_NONE]
 QED
 
 Theorem v_ok_v_to_list:
@@ -715,7 +716,8 @@ Proof
          store_lookup_def, copy_array_def, store_assign_def,
          CaseEq"sum"]
     \\ Cases_on ‘a’ \\ Cases_on ‘ty’ using semanticPrimitivesPropsTheory.prim_type_cases
-    \\ gvs[do_arith_def,CaseEq"list",CaseEq"div_round",v_ok_thm] )
+    \\ gvs[do_arith_def,CaseEq"list",CaseEq"div_round",
+           TypeBase.case_eq_of ``:ast$shift``,v_ok_thm] )
   \\ Cases_on ‘op = Opderef’ \\ gs []
   >- (
     gvs [do_app_cases, v_ok_thm, nat_to_v_def, with_same_refs_and_ffi,
@@ -1016,6 +1018,11 @@ QED
 
 Resume evaluate_ok[Tannot]:
   rw [evaluate_def]
+QED
+
+Resume evaluate_ok[Assert]:
+  rw [evaluate_def]
+  \\ gvs [CaseEqs ["prod", "result", "list", "bool"]]
 QED
 
 Resume evaluate_ok[Lannot]:

@@ -18,7 +18,7 @@ Libs
 
 
 
-val _ = set_trace "notify type variable guesses" 0;
+val _ = HOLFlags.set_trace "Parse.notify_on_tyvar_guess" 0;
 
 
 (* Extension of itreeTauTheory *)
@@ -337,11 +337,11 @@ Theorem ret_satisfy_init_shared_while:
     w_list curr_i len w_arr ∧
     set (MAP (\i. (base_addr + (i * 8w))) w_arr) ⊆ s.sh_memaddrs ∧
     ALL_DISTINCT (MAP (\i. (base_addr + (i * 8w))) w_arr) ∧
-    FLOOKUP s.locals «i» = SOME (ValWord curr_i) ∧
-    FLOOKUP s.locals «len» = SOME (ValWord len) ∧
-    FLOOKUP s.locals «base_addr» = SOME (ValWord base_addr) ⇒
+    FLOOKUP s.locals «i» = SOME (Val curr_i) ∧
+    FLOOKUP s.locals «len» = SOME (Val len) ∧
+    FLOOKUP s.locals «base_addr» = SOME (Val base_addr) ⇒
     let
-      s' = if ¬(curr_i < len) then s else s with locals := s.locals |+ («i», ValWord len)
+      s' = if ¬(curr_i < len) then s else s with locals := s.locals |+ («i», Val len)
     in
       ret_satisfy (λx.
                      ∃rv s''.
@@ -394,9 +394,9 @@ Theorem ret_satisfy_init_shared_array:
       ret_satisfy (λx.
                      ∃rv s''.
                        x = INR (rv,s'') ∧
-                       (rv = SOME (Return (ValWord 0w)) ⇒ s'' = s with locals := FEMPTY)
-                       ∧ (rv = SOME (Return (ValWord 0w)) ∨ rv = SOME Error ∨ ∃ffe. rv = SOME (FinalFFI ffe)))
-                  (init_shared_array_body [ValWord base_addr; ValWord len] s)
+                       (rv = SOME (Return (Val 0w)) ⇒ s'' = s with locals := FEMPTY)
+                       ∧ (rv = SOME (Return (Val 0w)) ∨ rv = SOME Error ∨ ∃ffe. rv = SOME (FinalFFI ffe)))
+                  (init_shared_array_body [Val base_addr; Val len] s)
 Proof
   rpt strip_tac
   \\ irule ret_satisfy_wbisim_impl
@@ -415,14 +415,14 @@ Theorem init_sh_array_while_correctness:
     w_list curr_i len w_arr ∧
     set (MAP (\i. (base_addr + (i * 8w))) w_arr) ⊆ s.sh_memaddrs ∧
     ALL_DISTINCT (MAP (\i. (base_addr + (i * 8w))) w_arr) ∧
-    FLOOKUP s.locals «i» = SOME (ValWord curr_i) ∧
-    FLOOKUP s.locals «len» = SOME (ValWord len) ∧
-    FLOOKUP s.locals «base_addr» = SOME (ValWord base_addr) ∧
+    FLOOKUP s.locals «i» = SOME (Val curr_i) ∧
+    FLOOKUP s.locals «len» = SOME (Val len) ∧
+    FLOOKUP s.locals «base_addr» = SOME (Val base_addr) ∧
     (∀i. MEM i w_arr ⇒ LENGTH (nb_func (SharedMem MappedWrite,[0w],
                                       word_to_bytes i F ++ word_to_bytes (base_addr + 8w * i) F)) =
                      LENGTH (word_to_bytes i F ++ word_to_bytes (base_addr + 8w * i) F)) ⇒
     let
-      s' = if ¬(curr_i < len) then s else s with locals := s.locals |+ («i», ValWord len)
+      s' = if ¬(curr_i < len) then s else s with locals := s.locals |+ («i», Val len)
     in
     branch_terminate_satisfy (λe res. res = INL (INR (nb_func e)))
                    (λv. v = INR (NONE, s')) (init_shared_array_while_0 s)
@@ -466,8 +466,8 @@ Theorem init_sh_array_correctness:
                                         word_to_bytes i F ++ word_to_bytes (base_addr + 8w * i) F)) =
                        LENGTH (word_to_bytes i F ++ word_to_bytes (base_addr + 8w * i) F)) ⇒
     branch_terminate_satisfy (λe res. res = INL (INR (nb_func e)))
-                             (λv. v = INR (SOME (Return (ValWord 0w)), s with locals := FEMPTY))
-                             (init_shared_array_body [ValWord base_addr; ValWord len] s)
+                             (λv. v = INR (SOME (Return (Val 0w)), s with locals := FEMPTY))
+                             (init_shared_array_body [Val base_addr; Val len] s)
 Proof
   rpt strip_tac
   \\ irule itree_wbisim_impl_branch_terminate_satisfy
@@ -497,10 +497,10 @@ Theorem sum_sh_array_while_correctness:
     w_list curr_i len w_arr ∧
     set (MAP (\i. (base_addr + (i * 8w))) w_arr) ⊆ s.sh_memaddrs ∧
     ALL_DISTINCT (MAP (\i. (base_addr + (i * 8w))) w_arr) ∧
-    FLOOKUP s.locals «i» = SOME (ValWord curr_i) ∧
-    FLOOKUP s.locals «tot» = SOME (ValWord curr_tot) ∧
-    FLOOKUP s.locals «len» = SOME (ValWord len) ∧
-    FLOOKUP s.locals «base_addr» = SOME (ValWord base_addr) ∧
+    FLOOKUP s.locals «i» = SOME (Val curr_i) ∧
+    FLOOKUP s.locals «tot» = SOME (Val curr_tot) ∧
+    FLOOKUP s.locals «len» = SOME (Val len) ∧
+    FLOOKUP s.locals «base_addr» = SOME (Val base_addr) ∧
     (∀i. MEM i w_arr ⇒ LENGTH (nb_func (SharedMem MappedRead,[0w],
                                         word_to_bytes (base_addr + 8w * i) F)) =
                        LENGTH (word_to_bytes (base_addr + 8w * i) F)) ⇒
@@ -510,8 +510,8 @@ Theorem sum_sh_array_while_correctness:
            else
              s with locals :=
              res_var_list (s.locals
-                            |+ («i», ValWord len)
-                            |+ («tot», ValWord (FOLDR $+ curr_tot
+                            |+ («i», Val len)
+                            |+ («tot», Val (FOLDR $+ curr_tot
                                                          (MAP (λaddr. word_of_bytes
                                                                       F 0w (nb_func (SharedMem MappedRead, [0w],
                                                                                      word_to_bytes (base_addr + 8w * addr) F))) w_arr))))
@@ -571,10 +571,10 @@ Theorem ret_satisfy_sum_shared_while:
     w_list curr_i len w_arr ∧
     set (MAP (\i. (base_addr + (i * 8w))) w_arr) ⊆ s.sh_memaddrs ∧
     ALL_DISTINCT (MAP (\i. (base_addr + (i * 8w))) w_arr) ∧
-    FLOOKUP s.locals «i» = SOME (ValWord curr_i) ∧
-    FLOOKUP s.locals «len» = SOME (ValWord len) ∧
-    FLOOKUP s.locals «base_addr» = SOME (ValWord base_addr) ∧
-    FLOOKUP s.locals «tot» = SOME (ValWord tot) ⇒
+    FLOOKUP s.locals «i» = SOME (Val curr_i) ∧
+    FLOOKUP s.locals «len» = SOME (Val len) ∧
+    FLOOKUP s.locals «base_addr» = SOME (Val base_addr) ∧
+    FLOOKUP s.locals «tot» = SOME (Val tot) ⇒
     ret_satisfy
           (λx.
                ∃rv s'.
@@ -612,9 +612,9 @@ Proof
                                  ‘s with
                                   locals :=
                                   res_var_list
-                                  (s.locals |+ («x»,ValWord (word_of_bytes F 0w y)) |+
-                                    («tot»,ValWord (tot + word_of_bytes F 0w y)) |+
-                                    («i»,ValWord (curr_i + 1w))) [(«x»,FLOOKUP s.locals «x»)]’] assume_tac
+                                  (s.locals |+ («x»,Val (word_of_bytes F 0w y)) |+
+                                    («tot»,Val (tot + word_of_bytes F 0w y)) |+
+                                    («i»,Val (curr_i + 1w))) [(«x»,FLOOKUP s.locals «x»)]’] assume_tac
   \\ gvs[FLOOKUP_SIMP, res_var_list_thm]
   \\ qmatch_asmsub_abbrev_tac ‘fl_asm ⇒ _’
   \\ subgoal ‘fl_asm’
@@ -636,7 +636,7 @@ Theorem ret_satisfy_sum_shared_array:
                  (rv = SOME (Return retv) ⇒
                   (size_of_sh_with_ctxt s'.structs (shape_of (retv)) ≤ 32))
                   ∧ (rv = SOME (Return retv) ∨ rv = SOME Error ∨ ∃ffe. rv = SOME (FinalFFI ffe)))
-          (sum_shared_array_body [ValWord base_addr; ValWord len] s)
+          (sum_shared_array_body [Val base_addr; Val len] s)
 Proof
   rpt strip_tac
   \\ rw[]
@@ -672,8 +672,8 @@ Theorem sum_sh_array_correctness:
                                                     word_to_bytes (base_addr + 8w * addr) F))) w_arr))
     in
     branch_terminate_satisfy (λe res. res = INL (INR (nb_func e)))
-                             (λv. v = INR (SOME (Return (ValWord tot)), s with locals := FEMPTY))
-                             (sum_shared_array_body [ValWord base_addr; ValWord len] s)
+                             (λv. v = INR (SOME (Return (Val tot)), s with locals := FEMPTY))
+                             (sum_shared_array_body [Val base_addr; Val len] s)
 Proof
   rpt strip_tac
   \\ gvs[]
@@ -706,8 +706,8 @@ Theorem sum_sh_array_correctness_read_id:
         tot = (FOLDR $+ 0w w_arr)
     in
     branch_terminate_satisfy (λe res. res = INL (INR (nb_func e)))
-                             (λv. v = INR (SOME (Return (ValWord tot)), s with locals := FEMPTY))
-                             (sum_shared_array_body [ValWord base_addr; ValWord len] s)
+                             (λv. v = INR (SOME (Return (Val tot)), s with locals := FEMPTY))
+                             (sum_shared_array_body [Val base_addr; Val len] s)
 Proof
   rpt strip_tac
   \\ gvs[]
@@ -745,8 +745,8 @@ Theorem call_both_correctness:
                                                     word_to_bytes (base_addr + 8w * addr) F))) w_arr))
   in
   branch_terminate_satisfy (λe res. res = INL (INR (nb_func e)))
-                           (λv. v = INR (SOME (Return (ValWord tot)), s with locals := FEMPTY))
-                           (call_both_body [ValWord base_addr; ValWord len] s)
+                           (λv. v = INR (SOME (Return (Val tot)), s with locals := FEMPTY))
+                           (call_both_body [Val base_addr; Val len] s)
 Proof
   rpt strip_tac
   \\ gvs[]

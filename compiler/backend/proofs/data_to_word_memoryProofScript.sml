@@ -4,7 +4,7 @@
 Theory data_to_word_memoryProof
 Ancestors
   dataSem dataProps wordSem data_to_word gc_shared gc_combined
-  word_gcFunctions copying_gc int_bitwise set_sep labSem While
+  word_gcFunctions copying_gc int_bitwise set_sep While
   alignment multiword
 Libs
   preamble helperLib blastLib[qualified]
@@ -2047,7 +2047,7 @@ Proof
     \\ gvs [LIST_REL_EL_EQN])
 QED
 
-Theorem bc_stack_ref_inv_gc_related_roots_heap[local]:
+Theorem bc_stack_ref_inv_gc_related_roots_heap:
   gc_related_roots_heap g (roots1,heap1) (roots2,heap2) ∧
   bc_stack_ref_inv conf ts stack refs (roots1,heap1,be) ⇒
     bc_stack_ref_inv conf ts stack refs (roots2,heap2,be)
@@ -17797,7 +17797,7 @@ Proof
   \\ fs []
 QED
 
-Theorem make_byte_header_word_eq[local]:
+Theorem make_byte_header_word_eq:
   byte_len (dimindex (:α)) m < 2 ** c.len_size ∧
   byte_len (dimindex (:α)) m < 2 ** (dimindex (:α) − 4) ∧
   byte_len (dimindex (:α)) n < 2 ** c.len_size ∧

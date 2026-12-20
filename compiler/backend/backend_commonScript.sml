@@ -9,10 +9,16 @@ Ancestors
 Libs
   preamble
 
+Definition is_smallnum_def:
+  is_smallnum aw i <=>
+    -&(2 ** arch_width_bits aw DIV 4) <= i /\
+    i < &(2 ** arch_width_bits aw DIV 4):int
+End
+
 Datatype:
   smallnum_op = SmallAdd | SmallSub | SmallMult | SmallDiv | SmallMod
               | SmallLess | SmallLessEq | SmallGreater | SmallGreaterEq
-              | SmallEqual
+              | SmallEqual | SmallAnd | SmallOr | SmallXor | SmallShift
 End
 
 Datatype:
@@ -207,11 +213,11 @@ Definition word_num_stubs_def:
 End
 
 Definition data_num_stubs_def:
-  data_num_stubs = word_num_stubs + (* general: *) 38 + (* bignum: *) 23
+  data_num_stubs = word_num_stubs + (* general: *) 40 + (* bignum: *) 23
 End
 
 Definition bvl_num_stubs_def:
-  bvl_num_stubs = data_num_stubs + 8 + (* dummy to make it a multiple of 4 *) 4
+  bvl_num_stubs = data_num_stubs + 8 + (* dummy to make it a multiple of 4 *) 2
 End
 
 Definition bvl_to_bvi_namespaces_def:

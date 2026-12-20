@@ -2224,7 +2224,7 @@ Definition fin_cstep_def:
   (fin_cstep (CDone st) = SOME st) ∧
   (fin_cstep (LoadOrd r ws) = SOME (LoadOrder r ws)) ∧
   (fin_cstep (SolL a b ov) = SOME (Obj a b ov)) ∧
-  (fin_cstep (SolxL a fr) = SOME (Sol a (list_to_num_set fr))) ∧
+  (fin_cstep (SolxL a fr) = SOME (Sol a fr)) ∧
   (fin_cstep (EObj f) =
     case normalise_obj (SOME f) of
       NONE => NONE

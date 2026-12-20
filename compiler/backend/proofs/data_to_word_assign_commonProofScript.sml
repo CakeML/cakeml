@@ -334,7 +334,8 @@ Theorem assign_def_extras =
   LIST_CONJ
   [LoadWord64_def,WriteWord64_def,BignumHalt_def,LoadBignum_def,
    AnyArith_code_def,Add_code_def,Sub_code_def,Mul_code_def,
-   SmallDivMod_def,SmallnumCompare_def,SmallnumMul_def,SmallnumDivLoop_def,
+   SmallDivMod_def,SmallnumCompare_def,SmallnumMul_def,SmallnumShift_def,
+   SmallnumDivLoop_def,
    SmallnumUnsignedDiv_def,SmallnumDiv_def,SmallnumDivCall_def,
    Div_code_def,Mod_code_def, Compare1_code_def, Compare_code_def,
    Equal1_code_def, Equal_code_def, LongDiv1_code_def, LongDiv_code_def,
@@ -614,7 +615,7 @@ Proof
 QED
 
 Theorem arch_bytes_word:
-  arch_width_bits c.arch_width = dimindex (:'a) ==>
+  arch_width_bits (c:data_to_word$config).arch_width = dimindex (:'a) ==>
   n2w (arch_bytes c.arch_width) = (bytes_in_word:'a word)
 Proof
   Cases_on `c.arch_width`
@@ -715,6 +716,7 @@ Proof
   fs [GiveUp_def,wordSemTheory.evaluate_def,wordSemTheory.word_exp_def]>>
   rw[]>>
   fs [wordSemTheory.alloc_def]>>every_case_tac>>fs[wordSemTheory.flush_state_def]>>
+  imp_res_tac wordPropsTheory.grow_const>>
   rw[]>>fs[]>>
   drule gc_const>>
   rw[]>>
@@ -956,7 +958,7 @@ Theorem assign_goal = ASSUME
      evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ∧
      (q = SOME NotEnoughSpace ==>
       r.ffi = t.ffi ∧ option_le r.stack_max s2.stack_max ∧
-      (c.gc_kind <> None ==> ~s2.safe_for_space)) ∧
+      (c.gc_kind <> None ∧ ~c.malloc_heap ==> ~s2.safe_for_space)) ∧
      (q <> SOME NotEnoughSpace ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE)``;
 
@@ -974,7 +976,7 @@ Theorem assign_link_goal = ASSUME
      evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ∧
      (q = SOME NotEnoughSpace ==>
       r.ffi = t.ffi ∧ option_le r.stack_max s2.stack_max ∧
-      (c.gc_kind <> None ==> ~s2.safe_for_space)) ∧
+      (c.gc_kind <> None ∧ ~c.malloc_heap ==> ~s2.safe_for_space)) ∧
      (q <> SOME NotEnoughSpace ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE ∧
       ptr_eq_link c s2 r)``;
@@ -1469,7 +1471,7 @@ Proof
 QED
 
 Theorem arch_bytes_scaled_word:
-   arch_width_bits c.arch_width = dimindex(:'a) ==>
+   arch_width_bits (c:data_to_word$config).arch_width = dimindex(:'a) ==>
    n2w (n * arch_bytes c.arch_width) = (n2w n * bytes_in_word:'a word)
 Proof
   rpt strip_tac \\ simp [GSYM word_mul_n2w]

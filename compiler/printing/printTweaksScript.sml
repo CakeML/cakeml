@@ -3,7 +3,7 @@
 *)
 Theory printTweaks
 Ancestors
-  ml_monadBase addPrintVals typeDecToPP infer
+  ml_monadBase addPrintVals typeDecToPP infer mlstring_namespaceProps
 Libs
   BasicProvers dep_rewrite[qualified]
 
@@ -104,14 +104,14 @@ Theorem infer_ds_append:
 Proof
   Induct
   >- (
-    rw [infer_d_def, st_ex_return_def, extend_dec_ienv_def]
+    rw [infer_d_def, st_ex_return_def, extend_dec_ienv_def, msAppendL_units]
     \\ simp [eq_inf_x]
     \\ every_case_tac \\ simp []
   )
   >- (
     rw [infer_d_def, st_ex_return_def, st_ex_bind_def]
-    \\ fs [extend_dec_ienv_def]
-    \\ every_case_tac \\ fs []
+    \\ fs [extend_dec_ienv_def, msAppendL_assoc]
+    \\ every_case_tac \\ fs [msAppendL_assoc]
   )
 QED
 
@@ -128,7 +128,7 @@ Proof
   \\ every_case_tac
   \\ rw []
   \\ simp [infer_ds_append]
-  \\ simp [extend_dec_ienv_def]
+  \\ simp [extend_dec_ienv_def, msAppendL_assoc]
 QED
 
 Theorem add_print_from_opts_infer:
@@ -151,7 +151,7 @@ Proof
   >- (
     gvs []
     \\ simp [infer_ds_append]
-    \\ simp [extend_dec_ienv_def]
+    \\ simp [extend_dec_ienv_def, msAppendL_assoc]
   )
   >- (
     rpt (pairarg_tac \\ fs [])
@@ -185,9 +185,10 @@ Proof
 QED
 
 Theorem extend_none[local]:
-  extend_dec_ienv <|inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty|> ienv = ienv
+  extend_dec_ienv <|inf_v := nsEmpty; inf_c := nsEmpty; inf_t := nsEmpty;
+                    mv := msEmpty; mc := msEmpty; mt := msEmpty|> ienv = ienv
 Proof
-  simp [extend_dec_ienv_def, inf_env_component_equality]
+  simp [extend_dec_ienv_def, inf_env_component_equality, msAppendL_units]
 QED
 
 Theorem add_err_message_infer2[local] = add_err_message_infer
@@ -213,7 +214,7 @@ Proof
   \\ (drule add_prints_from_opts_infer2 ORELSE drule add_err_message_infer2)
   \\ rw []
   \\ simp [infer_ds_append]
-  \\ simp [extend_dec_ienv_def]
+  \\ simp [extend_dec_ienv_def, msAppendL_assoc]
 QED
 
 Theorem add_print_then_read_succ:
@@ -228,7 +229,7 @@ Proof
   \\ strip_tac
   \\ gvs []
   \\ simp [infer_ds_append]
-  \\ simp [extend_dec_ienv_def]
+  \\ simp [extend_dec_ienv_def, msAppendL_assoc]
 QED
 
 (* preservation of inference invariants will be needed in translation *)

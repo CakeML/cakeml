@@ -227,22 +227,24 @@ in {}, in which case it can be viewed as a key-value store of names
 (strings) and JSON objects.
 
 [labLangScript.sml](labLangScript.sml):
-The labLang intermediate language is a target-neutral assembly
-language at the bottom end of the compiler backend.
-
-[lab_filterScript.sml](lab_filterScript.sml):
-This compiler phase removes all Skip instructions (generated from
-Tick in stackLang).
+The labLang intermediate language is the assembly language at the
+bottom end of the compiler backend. A program is a list of sections;
+a section is a list of basic blocks. A block is a list of
+non-branching instructions followed by exactly one terminator.
 
 [lab_to_targetScript.sml](lab_to_targetScript.sml):
 This compiler phase generates concrete (ARM, x64, ag32, RISC-V,
-MIPS) machine code from labLang assembly programs. This phase is the
-CakeML compiler's assembler: it computes label offsets and encodes
-all instructions according to the instruction encoder stored in the
+MIPS) machine code from labLang programs. This phase is the CakeML
+compiler's assembler: it computes label positions and encodes all
+instructions according to the instruction encoder stored in the
 compiler configuration.
 
 [mips](mips):
 This directory contains the MIPS-specific part of the compiler backend.
+
+[mlstring_namespaceScript.sml](mlstring_namespaceScript.sml):
+Namespaces keyed by mlstring whose bindings are held in balanced binary
+trees ordered by fast_compare.
 
 [pattern_matching](pattern_matching):
 The CakeML pattern matching expressions compiler.
@@ -279,6 +281,13 @@ This is a source-to-source transformation that removes declarations
 that bind values that are never used and whose evaluation cannot have
 any externally observable effect on the state.
 
+[source_eval_initScript.sml](source_eval_initScript.sml):
+A pass within evalSem that runs before source_to_source. The input
+program uses Eval in the EvalPending style: a one-argument call to Eval
+provides the compiler state and a closure implementing the compiler,
+and subsequent two-argument calls give only an environment and the
+declarations. The output program uses Eval in the EvalDecs style.
+
 [source_letScript.sml](source_letScript.sml):
 This is a source-to-source transformation that lifts Let/Letrec expressions
 that sit at the top of Dlet:s into their own Dlet/Dletrec:s.
@@ -310,7 +319,8 @@ implementation of the garbage collector.
 
 [stack_namesScript.sml](stack_namesScript.sml):
 This compiler phase renames the registers to fit with the target
-architecture.
+architecture. It also removes all Tick instructions, since labLang
+has no Tick.
 
 [stack_rawcallScript.sml](stack_rawcallScript.sml):
 This compiler phase introduces calls past the stack allocation code
@@ -325,8 +335,8 @@ load/store operations.
 
 [stack_to_labScript.sml](stack_to_labScript.sml):
 This compiler phase maps stackLang programs, which have structure
-such as If, While, Return etc, to labLang programs that are a soup
-of goto-like jumps.
+such as If, While, Return etc, to labLang programs: sections of
+basic blocks connected by goto-like jumps.
 
 [tests](tests):
 Tests for individual compiler backend passes.

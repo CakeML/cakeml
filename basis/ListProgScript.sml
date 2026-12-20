@@ -89,21 +89,23 @@ val result = translate FLAT;
 val result = next_ml_names := ["intersperse"];
 val result = translate mllistTheory.intersperse_def;
 
-(* the let is introduced to produce slight better code (smaller stack frames) *)
+(* unrolled for speed, lets for evaluation order and tailrec-mod-cons opt *)
 Theorem MAP_let[local]:
     MAP f xs =
     case xs of
     | [] => []
-    | (y::ys) => let z = f y in z :: MAP f ys
+    | [y1] => let z1 = f y1 in [z1]
+    | (y1::y2::ys) => let z1 = f y1 in let z2 = f y2 in z1 :: z2 :: MAP f ys
 Proof
-  Cases_on `xs` \\ fs []
+  rpt (CASE_TAC \\ simp [])
 QED
 
 Theorem MAP_ind:
-   ∀P. (∀f xs. (∀y ys z. xs = y::ys ∧ z = f y ⇒ P f ys) ⇒ P f xs) ⇒
+   ∀P. (∀f xs. (∀y1 y2 ys. xs = y1::y2::ys ⇒ P f ys) ⇒ P f xs) ⇒
        ∀f xs. P f xs
 Proof
-  ntac 2 strip_tac \\ Induct_on `xs` \\ fs []
+  ntac 3 strip_tac \\ measureInduct_on `LENGTH xs`
+  \\ last_x_assum match_mp_tac \\ rw []
 QED
 
 val _ = add_preferred_thy "-"; (* so that the translator finds MAP_ind above *)
@@ -244,21 +246,25 @@ end
 
 val result = translate collate_def;
 
-Theorem ZIP_ind:
-  ∀P. (∀v. (∀x4 x3 x2 x1. v = (x4::x3,x2::x1) ⇒ P (x3,x1)) ⇒ P v) ⇒ ∀v. P v
-Proof
-  simp [FORALL_PROD] \\ ntac 2 strip_tac \\ Induct \\ rw []
-QED
+(* curried to avoid allocating a pair of lists for each recursive call *)
+Definition zip_aux_def:
+  zip_aux [] ys = [] ∧
+  zip_aux (x::xs) [] = [] ∧
+  zip_aux (x::xs) (y::ys) = (x,y) :: zip_aux xs ys
+End
 
 Theorem ZIP_eq:
-  ZIP x =
-    case x of
-    | (x::xs,y::ys) => (x,y) :: ZIP (xs,ys)
-    | _ => []
+  ZIP x = case x of (xs,ys) => zip_aux xs ys
 Proof
-  PairCases_on ‘x’ \\ fs [ZIP_def]
-  \\ Cases_on ‘x0’ \\ Cases_on ‘x1’ \\ fs [ZIP_def]
+  PairCases_on ‘x’ \\ rename1 ‘ZIP (xs,ys)’ \\ simp []
+  \\ qid_spec_tac ‘ys’ \\ Induct_on ‘xs’
+  \\ simp [ZIP_def,zip_aux_def]
+  \\ gen_tac \\ Cases \\ simp [ZIP_def,zip_aux_def]
 QED
+
+val _ = ml_prog_update open_local_block;
+val result = translate zip_aux_def;
+val _ = ml_prog_update open_local_in_block;
 
 val result = translate ZIP_eq;
 

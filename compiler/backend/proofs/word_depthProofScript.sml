@@ -166,6 +166,7 @@ Proof
    (gvs [wordSemTheory.evaluate_def,AllCaseEqs()])
   >~ [ `Alloc` ]
   >- (gvs [wordSemTheory.evaluate_def,alloc_def, AllCaseEqs()]
+    \\ imp_res_tac grow_const \\ fs []
     \\ fs [max_depth_def,call_graph_def]
     \\ rename [`MEM k _`]
     \\ drule gc_const
@@ -175,7 +176,7 @@ Proof
     \\ (reverse conj_tac THEN1
      (fs [pop_env_def]
       \\ drule gc_s_key_eq \\ fs [set_store_def]
-      \\ Cases_on `v2.stack` \\ fs [s_key_eq_def]
+      \\ Cases_on `v5.stack` \\ fs [s_key_eq_def]
       \\ rename [`s_frame_key_eq _ h1`]
       \\ Cases_on `h1` \\ fs [s_frame_key_eq_def]
       \\ rename [`_.stack = StackFrame _ _ _ opt::_`]

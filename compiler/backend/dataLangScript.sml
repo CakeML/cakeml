@@ -65,7 +65,8 @@ Definition op_requires_names_def:
                          (∃neq. op = MemOp (ScanByte neq)) ∨
                          (op = IntOp (Smallnum SmallDiv)) ∨
                          (op = IntOp (Smallnum SmallMod)) ∨
-                         (∃b cmp. op = MemOp (StringCmp b cmp)) ∨
+                         (∃test. op = MemOp (StringCmp test)) ∨
+                         (op = IntOp IntEq) ∨
                          (op = Install))
 End
 

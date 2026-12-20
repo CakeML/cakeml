@@ -770,6 +770,10 @@ val r = pan_passesTheory.pan_to_strs_def |> translate;
 val r = pan_passesTheory.crep_to_strs_def |> translate;
 val r = pan_passesTheory.loop_to_strs_def |> translate;
 val r = pan_passesTheory.any_pan_prog_pp_def |> translate;
+val r = pan_passesTheory.any_pan_prog_lang_def |> translate;
+val r = pan_passesTheory.pan_keep_pass_def
+          |> REWRITE_RULE [MEMBER_INTRO] |> translate;
+val r = pan_passesTheory.pan_explore_pp_def |> translate;
 val r = pan_passesTheory.pan_compile_tap_def |> translate;
 
 val _ = r |> hyp |> null orelse

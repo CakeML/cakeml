@@ -34,6 +34,14 @@ The formal semantics of dataLang
 [data_monadScript.sml](data_monadScript.sml):
 Define a monad to make dataLang ASTs nicer to work with
 
+[evalSemPropsScript.sml](evalSemPropsScript.sml):
+Properties of evalSem. These are counterparts of properties of the
+source semantics (evaluateProps, semanticsProps).
+
+[evalSemScript.sml](evalSemScript.sml):
+A copy of the source semantics where Eval is not nondeterministic but
+follows one of the EvalPending, EvalRun, EvalDecs and EvalOracle modes
+
 [flatPropsScript.sml](flatPropsScript.sml):
 Properties about flatLang and its semantics
 
@@ -41,10 +49,18 @@ Properties about flatLang and its semantics
 The formal semantics of flatLang
 
 [labPropsScript.sml](labPropsScript.sml):
-Properties about labLang and its semantics
+Properties of labLang and its semantics.
 
 [labSemScript.sml](labSemScript.sml):
-The formal semantics of labLang
+The formal semantics of labLang.
+
+[lab_mapPropsScript.sml](lab_mapPropsScript.sml):
+Transformations of labLang programs that rewrite every block, possibly
+changing the instance: a generic simulation theorem.
+
+[mallocSemScript.sml](mallocSemScript.sml):
+Definitions shared by the semantics of Malloc and Free in stackLang,
+labLang and the target machine semantics.
 
 [stackPropsScript.sml](stackPropsScript.sml):
 Properties about stackLang and its semantics

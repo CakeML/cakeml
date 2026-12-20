@@ -1134,6 +1134,76 @@ Proof
     \\fs[fupdate_list_fempty_toAsclist_eq_to_fmap])
 QED
 
+Theorem fupdate_list_toAscList:
+  map_ok m ⇒ h |++ mlmap$toAscList m = to_fmap m ⊌ h
+Proof
+  strip_tac
+  \\ drule fupdate_list_fempty_toAsclist_eq_to_fmap
+  \\ simp [FUPDATE_LIST_alist_to_fmap]
+QED
+
+Theorem foldr_funion_list_union:
+  ∀bs.
+    bs ≠ [] ∧ EVERY map_ok bs ∧ EVERY (λt. cmp_of t = cmp) bs ⇒
+    FOLDR (λm f. to_fmap m ⊌ f) FEMPTY bs = to_fmap (list_union bs)
+Proof
+  Induct \\ rw []
+  \\ Cases_on ‘bs = []’ \\ gvs [list_union_def]
+  \\ qspec_then ‘cmp_of h’ mp_tac (Q.GEN ‘t’ list_union_thm |> Q.SPEC ‘bs’)
+  \\ simp []
+QED
+
+Theorem hashtable_rehash_spec:
+  ∀n a b hf cmp h htv arr vlv buckets nv.
+    NUM n nv ∧ n ≤ LENGTH vlv ∧
+    LIST_REL (MAP_TYPE a b) buckets vlv ∧
+    EVERY map_ok buckets ⇒
+    app (p:'ffi ffi_proj) Hashtable_rehash_v [htv; arr; nv]
+      (HASHTABLE a b hf cmp h htv * ARRAY arr vlv)
+      (POSTv uv. &(UNIT_TYPE () uv) *
+        HASHTABLE a b hf cmp
+          (FOLDR (λm f. to_fmap m ⊌ f) h (TAKE n buckets)) htv *
+        ARRAY arr vlv)
+Proof
+  Induct \\ rpt strip_tac
+  >- (
+    xcf_with_def Hashtable_rehash_v_def
+    \\ xlet_auto >- xsimpl
+    \\ xif \\ asm_exists_tac \\ simp []
+    \\ xcon \\ xsimpl)
+  \\ xcf_with_def Hashtable_rehash_v_def
+  \\ ‘n < LENGTH vlv ∧ LENGTH buckets = LENGTH vlv’ by fs [LIST_REL_EL_EQN]
+  \\ ‘MAP_TYPE a b (EL n buckets) (EL n vlv) ∧ map_ok (EL n buckets)’
+    by fs [LIST_REL_EL_EQN,EVERY_EL]
+  \\ xlet_auto >- xsimpl
+  \\ xif \\ asm_exists_tac \\ simp []
+  \\ xlet ‘POSTv mv. &NUM n mv * HASHTABLE a b hf cmp h htv * ARRAY arr vlv’
+  >- (
+    xapp \\ xsimpl
+    \\ qexists_tac ‘&SUC n’ \\ fs [NUM_def]
+    \\ ‘&SUC n − 1 = &n : int’ by intLib.COOPER_TAC
+    \\ simp [])
+  \\ xlet ‘POSTv bkv. &(bkv = EL n vlv) *
+                      HASHTABLE a b hf cmp h htv * ARRAY arr vlv’
+  >- (xapp \\ xsimpl \\ qexists_tac ‘n’ \\ simp [])
+  \\ xlet ‘POSTv lv. &LIST_TYPE (PAIR_TYPE a b) (toAscList (EL n buckets)) lv *
+                     HASHTABLE a b hf cmp h htv * ARRAY arr vlv’
+  >- (xapp \\ xsimpl \\ qexistsl [‘EL n buckets’,‘b’,‘a’] \\ simp [])
+  \\ xlet ‘POSTv uv. &UNIT_TYPE () uv *
+                     HASHTABLE a b hf cmp (to_fmap (EL n buckets) ⊌ h) htv *
+                     ARRAY arr vlv’
+  >- (
+    xapp \\ xsimpl
+    \\ qexistsl [‘ARRAY arr vlv’,‘toAscList (EL n buckets)’,
+                 ‘hf’,‘h’,‘cmp’,‘b’,‘a’]
+    \\ simp [fupdate_list_toAscList] \\ xsimpl)
+  \\ xapp \\ xsimpl
+  \\ qexistsl [‘emp’,‘hf’,‘to_fmap (EL n buckets) ⊌ h’,‘cmp’,‘buckets’,‘b’,‘a’]
+  \\ ‘TAKE (SUC n) buckets = SNOC (EL n buckets) (TAKE n buckets)’
+    by simp [TAKE_EL_SNOC,ADD1]
+  \\ simp [FOLDR_SNOC] \\ xsimpl
+QED
+
 Theorem hashtable_doubleCapacity_spec:
    !a b hf cmp  htv.
       app (p:'ffi ffi_proj) Hashtable_doubleCapacity_v [htv]
@@ -1158,42 +1228,34 @@ Proof
                      REF_ARRAY ar arr vlv * REF_NUM ur heuristic_size`
   >- (xapp \\ fs [REF_ARRAY_def] \\ xsimpl)
   \\ xlet_auto >- xsimpl
-  \\xlet `POSTv listv. SEP_EXISTS l.
-                        &(LIST_TYPE (PAIR_TYPE a b) l listv /\
-                          (FEMPTY |++ l = h)) *
-                        HASHTABLE a b hf cmp h htv`
-  >-(
-    xapp
-    \\MAP_EVERY qexists_tac [`emp`,`hf`, `h`, `cmp`, `b`, `a`]
-    \\xsimpl
-    \\fs[HASHTABLE_def, hashtable_con_stamp_def]
-    \\xsimpl
-    \\MAP_EVERY qexists_tac [`vlv`,`arr`, `heuristic_size`]
-    \\ xsimpl)
-  \\ fs[HASHTABLE_def, hashtable_con_stamp_def,REF_NUM_def]
+  \\ fs[REF_NUM_def,REF_ARRAY_def]
   \\ xpull
-  \\ rename [`REF_ARRAY ar arr1 vlv1`]
-  \\ rveq
   \\ xlet_auto >- xsimpl
-  \\ xlet `POSTv ar1. SEP_EXISTS mpv buckets2.
+  \\ xlet `POSTv ar1. SEP_EXISTS mpv.
              ur ~~> Litv (IntLit 0) *
              &(MAP_TYPE a b (mlmap$empty cmp) mpv) *
-             REF ar arr1 * ARRAY ar1 (REPLICATE (2 * LENGTH vlv) mpv)`
+             REF ar arr * ARRAY arr vlv *
+             ARRAY ar1 (REPLICATE (2 * LENGTH vlv) mpv)`
   >- (xapp
     \\ xsimpl
     \\ rpt (asm_exists_tac \\ fs [])
     \\ qexists_tac `b` \\ fs []
     \\ rw []
-    \\ rpt (asm_exists_tac \\ fs [])
-    \\ fs [REF_ARRAY_def] \\ xsimpl)
+    \\ rpt (asm_exists_tac \\ fs []))
   \\ xlet_auto >- xsimpl
+  \\ qpat_x_assum ‘hashtable_inv _ _ _ _ _ _’
+    (strip_assume_tac o REWRITE_RULE [hashtable_inv_def])
+  \\ ‘LENGTH buckets = LENGTH vlv ∧ buckets ≠ []’
+    by (imp_res_tac LIST_REL_LENGTH \\ Cases_on ‘buckets’ \\ fs [])
+  \\ ‘FOLDR (λm f. to_fmap m ⊌ f) FEMPTY (TAKE (LENGTH vlv) buckets) = h’
+    by (
+      drule_all foldr_funion_list_union
+      \\ qpat_x_assum ‘LENGTH _ = LENGTH _’ (rewrite_tac o single o GSYM)
+      \\ simp [])
   \\ xapp
-  \\ asm_exists_tac \\ fs []
-  \\ fs [HASHTABLE_def, hashtable_con_stamp_def,REF_NUM_def,REF_ARRAY_def]
+  \\ qexistsl [‘emp’,‘vlv’,‘LENGTH vlv’,‘hf’,‘FEMPTY’,‘cmp’,‘buckets’,‘b’,‘a’]
+  \\ simp [HASHTABLE_def,hashtable_con_stamp_def,REF_NUM_def,REF_ARRAY_def]
   \\ xsimpl
-  \\ fs [PULL_EXISTS]
-  \\ rpt (asm_exists_tac \\ fs [])
-  \\ qexists_tac `FEMPTY`
   \\ conj_tac
   >-(fs[hashtable_inv_def]
     \\qexists_tac `REPLICATE (2*LENGTH vlv)  (mlmap$empty cmp)`
@@ -1207,8 +1269,7 @@ Proof
     \\Cases_on `REPLICATE (2 * LENGTH vlv) (mlmap$empty cmp)`
     >-(fs[REPLICATE_NIL])
     >-(fs[list_union_empty_maps]))
-  \\ rw []
-  \\ asm_exists_tac \\ fs []
+  \\ metis_tac []
 QED
 
 Theorem hashtable_insert_spec:
