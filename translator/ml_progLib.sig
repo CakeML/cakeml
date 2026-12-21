@@ -90,6 +90,11 @@ sig
   val get_Decls_thm : ml_prog_state -> thm (* Decls thm at top level *)
   val get_prog      : ml_prog_state -> term (* program at top level *)
 
+  (* get_new_top_names s0 s: the names that the declarations that were added at
+     the top level of s0 to reach s bind, either as values or as modules
+     (over-approximated); NONE if these declarations cannot be determined *)
+  val get_new_top_names : ml_prog_state -> ml_prog_state -> string list option
+
   val get_next_exn_stamp  : ml_prog_state -> int
   val get_next_type_stamp : ml_prog_state -> int
 

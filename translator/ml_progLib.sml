@@ -734,6 +734,33 @@ fun get_Decls_thm code = let
     val _ = get_prog code
   in MATCH_MP ML_code_Decls (get_thm code) end
 
+fun get_new_top_names code0 code = let
+  fun top_prog c = case ML_code_blocks (concl (get_thm_raw c)) of
+      [_ :: _ :: prog :: _] => prog
+    | _ => failwith "get_new_top_names: not at top level"
+  fun strs tm = find_terms mlstringSyntax.is_mlstring_literal tm
+                |> map mlstringSyntax.dest_mlstring
+  fun dec_names d =
+    if is_Dlet d then strs (rand (rator d))
+    else if is_Dletrec d then
+      listSyntax.dest_list (snd (dest_Dletrec d)) |> fst
+      |> map (mlstringSyntax.dest_mlstring o rand o rator)
+    else if is_Dmod d then [mlstringSyntax.dest_mlstring (fst (dest_Dmod d))]
+    else if is_Dlocal d then let
+      val (ds1,ds2) = dest_Dlocal d
+      in decs_names ds1 @ decs_names ds2 end
+    else if is_Dtype d orelse is_Dtabbrev d orelse is_Dexn d then []
+    else failwith "get_new_top_names: unknown declaration"
+  and decs_names ds = List.concat (map dec_names (fst (listSyntax.dest_list ds)))
+  val prog0 = top_prog code0
+  fun added prog =
+    if Portable.pointer_eq (prog,prog0) orelse
+       is_const prog andalso is_const prog0 andalso same_const prog prog0
+    then []
+    else let val (d,rest) = listSyntax.dest_snoc prog in d :: added rest end
+  in SOME (List.concat (map dec_names (added (top_prog code)))) end
+  handle HOL_ERR _ => NONE
+
 fun mk_acc nm rec_tm = let
     val fields = TypeBase.fields_of (type_of rec_tm)
     val field = assoc nm fields

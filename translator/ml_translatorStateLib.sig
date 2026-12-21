@@ -72,6 +72,9 @@ sig
   val table_delete  : entry_id -> 'a table -> 'a table
   val table_size    : 'a table -> int
 
+  (* has the entry been added or updated since the most recent table_start *)
+  val table_changed : entry_id -> 'a table -> bool
+
   (* table_start forgets what has changed; pack_table_delta packs the changes
      that were made after the most recent call to table_start *)
   val table_start        : 'a table -> 'a table

@@ -197,6 +197,7 @@ fun table_items t = map snd (table_entries t)
 fun table_named str (Table {entries,names,...}) =
   map (fn r => Redblackmap.find (entries,r)) (dict_list names str)
 fun table_size (Table {entries,...}) = Redblackmap.numItems entries
+fun table_changed id (Table {changed,...}) = HOLset.member (changed,id)
 
 fun merge_ranks [] ys = ys
   | merge_ranks xs [] = xs

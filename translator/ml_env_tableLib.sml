@@ -60,9 +60,30 @@ fun mk_node left right =
 
 (* --- inference --- *)
 
-(* |- P ==> Q and |- P' to |- Q', where P' is an instance of P *)
-fun mp rule th =
-  MP (INST_TY_TERM (match_term (rand (rator (concl rule))) (concl th)) rule) th;
+(* mps |- !v1 .. vm. A1 ==> .. ==> An ==> C [t1, .., ti] [|- A1', .., |- Aj']
+   instantiates v1, .., vi to t1, .., ti and the remaining variables so that
+   A1, .., Aj become A1', .., Aj', and then discharges these. The arguments are
+   trees that can be large, so the rule is instantiated only once, and those
+   arguments of each Ak that are already equal to the arguments of Ak' are not
+   matched: aconv is quick on them because they share most of their subterms,
+   whereas matching, like instantiating a term, traverses them. *)
+fun mps rule tms ths = let
+  val (vs,body) = strip_forall (concl rule)
+  fun step (x,y,((tmS,tmfix),(tyS,tyfix))) = raw_match tyfix tmfix x y (tmS,tyS)
+  fun step_arg (x,y,st) = if not (is_var x) andalso aconv x y then st else step (x,y,st)
+  fun ants 0 _ = []
+    | ants n tm = let val (a,b) = dest_imp tm in a :: ants (n-1) b end
+  fun match_ant (a,th,st) = let
+    val (f,xs) = strip_comb a
+    val (g,ys) = strip_comb (concl th)
+    in ListPair.foldlEq step_arg (step (f,g,st)) (xs,ys) end
+  val st = ListPair.foldl step (([],empty_varset),([],[])) (vs,tms)
+  val st = ListPair.foldlEq match_ant st (ants (length ths) body, ths)
+           handle ListPair.UnequalLengths => raise ERR "mps" "no match"
+  val rule = INST_TY_TERM (norm_subst st) (SPECL vs rule)
+  in foldl (fn (th,rule) => MP rule th) rule ths end;
+
+fun mp rule th = mps rule [] [th];
 
 (* |- ends a b tm *)
 fun get_ends Empty = raise ERR "get_ends" "empty"
@@ -71,7 +92,7 @@ fun get_ends Empty = raise ERR "get_ends" "empty"
       case !ends of
         SOME th => th
       | NONE => let
-          val th = mp (mp ends_append (get_ends left)) (get_ends right)
+          val th = mps ends_append [] [get_ends left, get_ends right]
           in ends := SOME th; th end;
 
 (* |- ORD c1 < ORD c2 *)
@@ -138,21 +159,20 @@ fun insert (k:key) x tree =
      (case compare_keys k key of
         EQUAL => (mk_leaf k x, ISPECL [#tm k, x, value] insert_same)
       | LESS => (mk_node (mk_leaf k x) tree,
-                 mp (ISPECL [x,value] insert_left_of) (prove_str_less k key))
+                 mps insert_left_of [x,value] [prove_str_less k key])
       | GREATER => (mk_node tree (mk_leaf k x),
-                    mp (ISPECL [x,value] insert_right_of) (prove_str_less key k)))
+                    mps insert_right_of [x,value] [prove_str_less key k]))
   | Node {left,right,...} =>
       if compare_keys k (first_key right) <> LESS then let
         val (right1,th) = insert k x right
-        in mk_balanced left right1 (mp (ISPEC (tree_tm left) insert_r) th) end
+        in mk_balanced left right1 (mps insert_r [tree_tm left] [th]) end
       else let
         val (left1,th) = insert k x left
         val th1 =
           if compare_keys k (last_key left) <> GREATER
-          then mp (ISPEC (tree_tm right) insert_l) th
-          else MP (mp (mp (ISPEC (tree_tm right) insert_l_between) th)
-                      (get_ends right))
-                  (prove_str_less k (first_key right))
+          then mps insert_l [tree_tm right] [th]
+          else mps insert_l_between [tree_tm right]
+                 [th, get_ends right, prove_str_less k (first_key right)]
         in mk_balanced left1 right th1 end;
 
 (* --- lookup --- *)
@@ -164,16 +184,16 @@ fun lookup (k:key) value_ty tree =
   | Leaf {key,value,...} =>
      (case compare_keys k key of
         EQUAL => ISPECL [#tm k, value] lookup_same
-      | LESS => mp (ISPEC value lookup_left_of) (prove_str_less k key)
-      | GREATER => mp (ISPEC value lookup_right_of) (prove_str_less key k))
+      | LESS => mps lookup_left_of [value] [prove_str_less k key]
+      | GREATER => mps lookup_right_of [value] [prove_str_less key k])
   | Node {left,right,...} =>
       if compare_keys k (first_key right) <> LESS
-      then mp (ISPEC (tree_tm left) lookup_r) (lookup k value_ty right)
+      then mps lookup_r [tree_tm left] [lookup k value_ty right]
       else if compare_keys k (last_key left) <> GREATER
-      then mp (ISPEC (tree_tm right) lookup_l) (lookup k value_ty left)
-      else MP (mp (mp (mp lookup_between (get_ends left)) (get_ends right))
-                  (prove_str_less (last_key left) k))
-              (prove_str_less k (first_key right));
+      then mps lookup_l [tree_tm right] [lookup k value_ty left]
+      else mps lookup_between []
+             [get_ends left, get_ends right, prove_str_less (last_key left) k,
+              prove_str_less k (first_key right)];
 
 (* --- tables --- *)
 
@@ -223,7 +243,7 @@ and mk_insert tables p g = let
   val (tree,th) = mk_table tables g
   val (k,x) = pairSyntax.dest_pair p
   val (tree1,insert_th) = insert (mk_key k) x tree
-  in (tree1, mp (mp repr_insert1 th) insert_th) end
+  in (tree1, mps repr_insert1 [] [th, insert_th]) end
 
 (* Makes a table for option_choice_f f g *)
 and mk_choice_table tables f g =
@@ -252,7 +272,7 @@ and mk_choice_table tables f g =
         val (_,f_th) = mk_table tables f
         val al = rand (rator (concl f_th))
         val (tree,th) = mk_choice_table tables (mk_alookup al) g
-        in (tree, mp (mp repr_choice_repr f_th) th) end;
+        in (tree, mps repr_choice_repr [] [f_th, th]) end;
 
 fun add_table tables th = let
   val (f,tm) = dest_eq (concl th)
@@ -266,6 +286,6 @@ fun table_lookup_conv tables tm = let
        NONE => raise UNCHANGED
      | SOME (tree,th) => let
          val value_ty = optionSyntax.dest_option (type_of tm)
-         in mp (mp repr_lookup th) (lookup (mk_key k) value_ty tree) end end;
+         in mps repr_lookup [] [th, lookup (mk_key k) value_ty tree] end end;
 
 end

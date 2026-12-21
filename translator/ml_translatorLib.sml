@@ -330,10 +330,12 @@ in
     val _ = if Teq (concl pre_def) then () else
             (print ("\nWARNING: " ^ml_name^" has a precondition.\n\n"))
     in (v_thms := table_add (name,ml_name,tm,th,pre_def,modules) (!v_thms)) end;
-  fun filter_v_thms f = let
-    val ids = table_entries (!v_thms) |> filter (not o f o snd) |> map fst
+  fun filter_v_thm_entries f = let
+    val ids = table_entries (!v_thms) |> filter (not o f) |> map fst
     val _ = (v_thms := foldl (fn (id,t) => table_delete id t) (!v_thms) ids)
     in length ids end
+  fun filter_v_thms f = filter_v_thm_entries (f o snd)
+  fun is_changed_v_thm id = table_changed id (!v_thms)
   (* replaces the certificate of an entry; this happens when the entry is
      concretised, which makes it a part of the current module *)
   fun replace_v_thm id th = let
@@ -484,6 +486,8 @@ in
   end
   fun is_prog_changed () =
     not (Portable.pointer_eq (get_thm_raw (#2 (!base_state)), get_thm_raw (!prog_state)))
+  fun get_new_top_names () =
+    ml_progLib.get_new_top_names (#2 (!base_state)) (!prog_state)
   (* NONE is returned if the program has not been changed *)
   fun pack_prog_state () =
     if not (is_prog_changed ()) then NONE else let
@@ -2116,7 +2120,12 @@ val (n,f,fxs,pxs,tm,exp,xs) = el 1 ts
       \\ simp_tac (srw_ss()) [cases_th]
       \\ rpt (pop_assum mp_tac) \\ rewrite_tac [TAG_def,CONTAINER_def]
       \\ rpt strip_tac
-      \\ first_x_assum match_mp_tac \\ fs [])
+      \\ first_x_assum match_mp_tac
+      (* the Eval assumptions of the other cases are not needed, and fs
+         would simplify each of them in each case *)
+      \\ POP_ASSUM_LIST (MAP_EVERY ASSUME_TAC o rev o
+                         filter (not o can (find_term is_Eval) o concl))
+      \\ fs [])
     val case_lemma = case_lemma |> PURE_REWRITE_RULE [TAG_def,Mat_cases_def,MAP]
                        |> CONV_RULE (DEPTH_CONV (PairRules.PBETA_CONV))
     val _ = end_timing start
@@ -2533,12 +2542,32 @@ local
   val rewrites = [pmatch_def,same_type_def,same_ctor_def,id_to_n_def,
     lit_same_type_def,INT_def,NUM_def,CHAR_def,STRING_TYPE_def,
     explode_eq,eq_explode]
-  val leaf_tac =
+  (* |- !a. $? ($= a) = T, for the form EVAL leaves ?x. a = x in *)
+  val exists_eq_eta = let
+    val a = mk_var("a",alpha)
+    val x = mk_var("x",alpha)
+    in EXISTS (mk_exists(x,mk_eq(a,x)),a) (REFL a)
+       |> CONV_RULE (RAND_CONV ETA_CONV) |> EQT_INTRO |> GEN a end
+  (* The leaf goal is an if-then-else whose condition compares constructors.
+     The fast tactic decides the condition and then computes pmatch with EVAL,
+     using the nsLookup assumptions about the constructor names. It is tried
+     first since asm_simp_tac with srw_ss is slow on the large goals that
+     tuple patterns produce. *)
+  val fast_leaf_tac =
     CONV_TAC ((RATOR_CONV o RAND_CONV) EVAL)
     \\ rpt strip_tac
     \\ rpt var_eq_tac
-    \\ asm_simp_tac (srw_ss()) rewrites
-    \\ fs rewrites
+    \\ CONV_TAC ((RATOR_CONV o RATOR_CONV o RAND_CONV) (SIMP_CONV (srw_ss()) []))
+    \\ REWRITE_TAC [COND_CLAUSES]
+    \\ rpt (CHANGED_TAC (ASM_REWRITE_TAC [exists_eq_eta] \\ CONV_TAC EVAL))
+    \\ NO_TAC
+  val leaf_tac =
+    fast_leaf_tac ORELSE
+    (CONV_TAC ((RATOR_CONV o RAND_CONV) EVAL)
+     \\ rpt strip_tac
+     \\ rpt var_eq_tac
+     \\ asm_simp_tac (srw_ss()) rewrites
+     \\ fs rewrites)
   fun split_tac (g as (_,w)) =
     (case next_split w of
        NONE => leaf_tac
@@ -4676,6 +4705,21 @@ fun prove_ind_thm ctxt ind ind_thm_goal =
 (*
 set_goal([],ind_thm_goal)
 *)
+  (* fast attempt: the constructor mismatches are discharged without touching
+     the assumptions, which fs [] would otherwise simplify for each of them *)
+  auto_prove ctxt "prove_ind_thm" (ind_thm_goal,
+    rpt gen_tac
+    \\ rewrite_tac [TRUE_def,FALSE_def]
+    \\ rpt (disch_then strip_assume_tac)
+    \\ simp_tac std_ss [FORALL_PROD,SUC_SUB1_LEMMA]
+    \\ match_mp_tac (the ind)
+    \\ rewrite_tac [UNCURRY_SIMP]
+    \\ rpt strip_tac
+    \\ last_x_assum match_mp_tac
+    \\ simp_tac (srw_ss()) []
+    \\ rpt strip_tac
+    \\ first_assum ACCEPT_TAC)
+  handle HOL_ERR _ =>
   auto_prove ctxt "prove_ind_thm" (ind_thm_goal,
     rpt gen_tac
     \\ rewrite_tac [TRUE_def,FALSE_def]
@@ -5648,7 +5692,19 @@ fun clean_v_thms () = let
   fun is_reachable entry = is_abs_v_thm entry orelse
     ((can clean_assumptions_quietly (D (inst_env (inst_v_thm entry))))
      handle Interrupt => raise Interrupt | _ => false)
-  val delete_count = if is_prog_changed () then filter_v_thms is_reachable else 0
+  (* An entry from an earlier theory was reachable at the end of that theory.
+     It can only have become unreachable if this theory binds its name, or the
+     name of a module that it is in, at the top level. *)
+  val needs_check =
+    case get_new_top_names () of
+      NONE => K true
+    | SOME names => let
+        val names = HOLset.addList (HOLset.empty String.compare, names)
+        fun bound s = HOLset.member (names,s)
+        in fn (id,entry) => is_changed_v_thm id orelse
+             bound (get_ml_name entry) orelse exists bound (get_scope entry) end
+  fun keep (id,entry) = not (needs_check (id,entry)) orelse is_reachable entry
+  val delete_count = if is_prog_changed () then filter_v_thm_entries keep else 0
   in if delete_count < 1 then () else
        print ("Removed " ^ int_to_string delete_count ^
               " unreachable v thms from translator's state.\n") end;

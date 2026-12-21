@@ -1,0 +1,278 @@
+(*
+  Derives the form of the ARMv7 instruction encoder that arm7Prog
+  translates. The derivation does not need the translator, so it is done in
+  this theory, which can be built in parallel with the translations that come
+  before arm7Prog.
+*)
+Theory arm7_enc_defs[no_sig_docs]
+Ancestors
+  arm7_target arm
+Libs
+  preamble inliningLib
+
+val _ = temp_delsimps ["NORMEQ_CONV", "lift_disj_eq", "lift_imp_disj"]
+
+Theorem v2w_rw[local]:
+  v2w [P] = if P then 1w else 0w
+Proof
+  rw[]>>EVAL_TAC
+QED
+
+Theorem notw[local]:
+  !a. ~a = (-1w ?? a)
+Proof
+  srw_tac[wordsLib.WORD_BIT_EQ_ss][]
+QED
+
+Theorem if_ARM_BadCode[local]:
+  (case
+  (if P then
+     ARM c
+  else BadCode d)
+  of
+    ARM w => f w
+  | BadCode w => g w
+  | Thumb w => h w
+  | Thumb2 w => i w
+  | ThumbEE w => j w
+  ) =
+  if P then f c else g d
+Proof
+  rw[]
+QED
+
+(*val IS_SOME_rw = Q.prove(`
+  (if IS_SOME A then B else C) =
+    case A of
+    SOME v => B
+  | NONE => C`,
+  Cases_on`A`>>rw[IS_SOME_DEF]);
+
+(* TODO? more Manual rewrites to get rid of MachineCode type, which probably isn't that expensive *)
+
+Theorem exh_machine_code[local]:
+  ∀v f.
+(case
+  case v of
+    (N,imms,immr) =>
+      ARM8 (f N imms immr)
+of
+  ARM8 w => g w
+| BadCode v3 => h) =
+  case v of (N,imms,immr) =>
+  g( f N imms immr)
+Proof
+  rw[]>>PairCases_on`v`>>rw[]
+QED
+
+Theorem LIST_BIND_option[local]:
+  LIST_BIND (case P of NONE => A | SOME v => B v) f =
+  case P of NONE => LIST_BIND A f | SOME v => LIST_BIND (B v) f
+Proof
+  Cases_on`P`>>rw[]
+QED
+
+Theorem LIST_BIND_pair[local]:
+  LIST_BIND (case P of (l,r) => A l r) f =
+  case P of (l,r) => LIST_BIND (A l r) f
+Proof
+  Cases_on`P`>>rw[]
+QED
+
+Theorem notw[local]:
+  !a. ~a = (-1w ?? a)
+Proof
+  srw_tac[wordsLib.WORD_BIT_EQ_ss][]
+QED
+*)
+val defaults = [arm7_encode_def,arm7_encode1_def,encode_def,
+  e_data_def,EncodeImmShift_def,v2w_rw,e_load_def,
+  arm7_encode_fail_def,e_multiply_def,e_branch_def,
+  Aligned_def,Align_def,e_store_def,EncodeRegShift_def];
+
+val finish = fn th => th |> wc_simp |> we_simp |> SIMP_RULE (std_ss) [SHIFT_ZERO,notw]
+
+val arm7_enc_thms =
+  arm7_enc_def
+  |> SIMP_RULE std_ss [FUN_EQ_THM]
+  |> SIMP_RULE (srw_ss()) defaults
+  |> CONJUNCTS
+  |> Array.fromList
+
+fun lookup_at i =
+  Array.sub(arm7_enc_thms,i-1)
+
+fun replace_at i f =
+  let val th = Array.sub(arm7_enc_thms,i-1)
+      val fth = f th in
+    Array.update(arm7_enc_thms,i-1,fth) ;
+    fth
+  end
+
+(* Skip *)
+val arm7_enc1 = replace_at 1 (fn th => th |>finish|> SIMP_RULE (srw_ss()) [] )
+
+(* Const *)
+val arm7_enc2 = replace_at 2 (fn th => th |> finish |> gconv)
+
+(* Bop Reg *)
+val arm7_enc3 = replace_at 3 (fn th => th |> Q.GEN `bop` |> SIMP_RULE (srw_ss() ++ DatatypeSimps.expand_type_quants_ss [``:asm$binop``]) (LET_THM::arm7_bop_def::defaults) |> finish |> CONJUNCTS
+|> reconstruct_case ``arm7_enc (Inst (Arith (Binop bop r1 r2 (Reg r3))))`` (rand o rator o rator o rator o rand o rand o rand))
+
+(* TODO: Uses THE (EncodeARMImmediate)*)
+(* Bop Imm *)
+val arm7_enc4 = replace_at 4 (fn th => th |> Q.GEN `bop` |> SIMP_RULE (srw_ss() ++ DatatypeSimps.expand_type_quants_ss [``:asm$binop``]) (arm7_bop_def::defaults) |> finish
+|> SIMP_RULE (srw_ss())[word_2comp_def]
+|> CONJUNCTS
+|> reconstruct_case ``arm7_enc (Inst (Arith (Binop bop r1 r2 (Imm i))))`` (rand o rator o rator o rator o rand o rand o rand))
+
+(* Shift Imm *)
+(* Num is absolute value on negative integers.  Expose that absolute value
+   before deriving the helper equations so the translator uses its total rule. *)
+Theorem Num_shift_abs[local]:
+  !i:int. Num i = Num (ABS i)
+Proof
+  metis_tac[integerTheory.Num_EQ_ABS,integerTheory.INT_ABS_ABS,
+            integerTheory.INT_INJ]
+QED
+
+fun num_shift_conv tm =
+  if intSyntax.is_Num tm andalso
+     not (can (match_term ``ABS (i:int)``) (rand tm))
+  then REWR_CONV Num_shift_abs tm
+  else NO_CONV tm;
+
+val arm7_enc5 = replace_at 5 (fn th => th |> Q.GEN `sh` |> SIMP_RULE (srw_ss() ++ DatatypeSimps.expand_type_quants_ss [``:shift``]) (LET_THM::arm7_sh_def::defaults) |> finish
+|> SIMP_RULE (srw_ss())[word_2comp_def]
+|> CONJUNCTS
+|> reconstruct_case ``arm7_enc (Inst (Arith (Shift s r1 r2 (Imm i))))`` (rand o rator o rator o rator o rand o rand o rand)
+|> CONV_RULE (DEPTH_CONV num_shift_conv))
+
+(* Shift Ref *)
+val arm7_enc6 = replace_at 6 (fn th => th |> Q.GEN `sh` |> SIMP_RULE (srw_ss() ++ DatatypeSimps.expand_type_quants_ss [``:shift``]) (LET_THM::arm7_sh_def::defaults) |> finish
+|> SIMP_RULE (srw_ss())[word_2comp_def]
+|> CONJUNCTS
+|> reconstruct_case ``arm7_enc (Inst (Arith (Shift s r1 r2 (Reg r3))))`` (rand o rator o rator o rator o rand o rand o rand))
+
+(* Div: trivial *)
+
+(* LongMul *)
+val arm7_enc8 = replace_at 8 (fn th => th |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+(* LongDiv: trivial *)
+
+(* IMul *)
+val arm7_enc10 = replace_at 10 (fn th => th |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+(* IDiv: trivial *)
+
+(* AddCarry *)
+val arm7_enc12 = replace_at 12 (fn th => th |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+(* Add/SubOverflow *)
+val arm7_enc13 = replace_at 13 (fn th => th |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+val arm7_enc14 = replace_at 14 (fn th => th |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+(* Mem Load *)
+val arm7_enc15 = replace_at 15 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS,word_mul_def, Q.ISPEC`MachineCode_CASE`COND_RAND,
+   MachineCode_case_def,COND_RATOR] |> SIMP_RULE std_ss[Once COND_RAND]
+  |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+(* Mem Load32 *)
+val arm7_enc16 = replace_at 16 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS,word_mul_def,Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def,COND_RATOR,LET_THM] |> SIMP_RULE std_ss[Once
+  COND_RAND] |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+(* Mem Load16 *)
+val arm7_enc17 = replace_at 17 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS,word_mul_def,Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def,COND_RATOR,LET_THM] |> SIMP_RULE std_ss[Once
+  COND_RAND] |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+(* Mem Load8 *)
+val arm7_enc18 = replace_at 18 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS,word_mul_def,Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def,COND_RATOR,LET_THM] |> SIMP_RULE std_ss[Once
+  COND_RAND] |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+(* Mem Store *)
+val arm7_enc19 = replace_at 19 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS,word_mul_def,Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def,COND_RATOR,LET_THM] |> SIMP_RULE std_ss[Once
+  COND_RAND] |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+val arm7_enc20 = replace_at 20 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS,word_mul_def,Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def,COND_RATOR,LET_THM] |> SIMP_RULE std_ss[Once
+  COND_RAND] |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+val arm7_enc21 = replace_at 21 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS,word_mul_def,Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def,COND_RATOR,LET_THM] |> SIMP_RULE std_ss[Once
+  COND_RAND] |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+val arm7_enc22 = replace_at 22 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS,word_mul_def,Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def,COND_RATOR,LET_THM] |> SIMP_RULE std_ss[Once
+  COND_RAND] |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+(* FP *)
+val fp_defaults =
+  [arm7_vfp_cmp_def,arm7_fix_nan_def,e_vfp_def,EncodeVFPReg_def]@defaults
+
+val arm7_enc23_to_38 = map (fn i => replace_at i (fn th => th |>
+  (SIMP_RULE (srw_ss()) fp_defaults) |> finish |> SIMP_RULE
+  (srw_ss())[word_2comp_def]))
+  [23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38]
+
+(* Jump *)
+val arm7_enc39 = replace_at 39 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS,word_mul_def,Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def,COND_RATOR,LET_THM] |> finish |> SIMP_RULE
+  (srw_ss())[word_2comp_def])
+
+(* JumpCmp Reg *)
+val arm7_enc40 = replace_at 40 (fn th => th |> Q.GEN`cmp` |> SIMP_RULE
+  (srw_ss() ++ LET_ss ++ DatatypeSimps.expand_type_quants_ss[``:cmp``])
+  [arm7_cmp_def,Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def,COND_RATOR,LET_THM] |> finish |> CONJUNCTS |>
+  map (SIMP_RULE (srw_ss())[word_2comp_def] ) |> reconstruct_case
+  ``arm7_enc (JumpCmp cmp r1 (Reg r2) a)`` (rand o funpow 3 rator o
+  rand) )
+
+(* JumpCmp Imm *)
+val arm7_enc41 = replace_at 41 (fn th => th |> Q.GEN`cmp` |> SIMP_RULE
+  (srw_ss() ++ LET_ss ++
+  DatatypeSimps.expand_type_quants_ss[``:cmp``])
+  [arm7_cmp_def,Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def,COND_RATOR,LET_THM] |> finish |> CONJUNCTS |>
+  map (SIMP_RULE (srw_ss())[word_2comp_def]) |> reconstruct_case
+  ``arm7_enc (JumpCmp cmp r (Imm i) a)`` (rand o funpow 3 rator o
+  rand) )
+
+(* Call *)
+val arm7_enc42 = replace_at 42 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS, word_mul_def, Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def, COND_RATOR] |> finish |> SIMP_RULE
+  (srw_ss())[word_2comp_def])
+
+(* JumpReg *)
+val arm7_enc43 = replace_at 43 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LS, word_mul_def, Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def, COND_RATOR] |> finish |> SIMP_RULE
+  (srw_ss())[word_2comp_def])
+
+val arm7_enc44 = replace_at 44 (fn th => th |> SIMP_RULE (srw_ss())
+  [WORD_LO, word_mul_def, Q.ISPEC`MachineCode_CASE`COND_RAND,
+  MachineCode_case_def, COND_RATOR] |> SIMP_RULE std_ss[Once
+  COND_RAND] |> finish |> SIMP_RULE (srw_ss())[word_2comp_def])
+
+Theorem arm7_enc_thm =
+  List.tabulate (44, fn i => Array.sub(arm7_enc_thms,i)) |> LIST_CONJ
+
+Theorem EncodeARMImmediate_eqn =
+  EncodeARMImmediate_def |> SIMP_RULE (srw_ss())
+  [Ntimes EncodeARMImmediate_aux_def 20] |> finish |> SIMP_RULE
+  (srw_ss()) [word_2comp_def]
