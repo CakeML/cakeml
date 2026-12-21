@@ -1940,10 +1940,6 @@ in
      step_imp_tac stack handle e => raise WRAP_EXN "step_core" e) g ctxt
 end
 
-(* Rewrites stack (T::rest) to stack (rest). *)
-val head_pop_T_conv = STACK_CONV (REWR_CONV stack_T)
-val head_pop_T = CHANGED_TAC (CONV_TAC head_pop_T_conv)
-
 (* Unfolds the stack into a conjunction.
    Examples:
    > STACK_UNFOLD_CONV “stack [A ∧ B ∧ C; D; (E ∧ G) ∧ H]”
@@ -1984,12 +1980,14 @@ in
 end
 val flatten_head = CONV_TAC (STACK_CONV FLATTEN_HEAD_CONV)
 
-(* Rewrites the head of the stack using the assumptions and the passed
-   theorem list. *)
-(*
-fun head_asm_rewrite thl : tactic = fn (g as (asl, w)) =>
-    CONV_TAC (STACK_HEAD_CONV (ASM_REWRITE_CONV asl thl)) g
-*)
+val tidy_head : tactic =
+  CONV_TAC (STACK_HEAD_CONV
+    (SIMP_CONV bool_ss [option_case_def, result_case_def, dec_clock_record]))
+  >> flatten_head
+
+(* Rewrites stack (T::rest) to stack (rest). *)
+val head_pop_T_conv = STACK_CONV (REWR_CONV stack_T)
+val head_pop_T = CHANGED_TAC (CONV_TAC head_pop_T_conv)
 
 (* Simplifies the head of the stack using the assumptions, the simpset and
    the passed theorem list. *)
@@ -2083,6 +2081,31 @@ val head_unwind : tactic = fn (g as (_, w)) => fn ctxt =>
      >> CONV_TAC (UNWIND_EXISTS_VAR_CONV target)) g ctxt
   end
 
+val side_simp_thl = [
+  v_11, mlstringTheory.mlstring_11, list_11, NOT_CONS_NIL, CHR_11,
+  result_case_def,
+  shape_of_Val, shape_of_RStruct_One_One,
+  dec_clock_record, panSemTheory.state_accfupds,
+  FLOOKUP_UPDATE, (* FLOOKUP_set_var_neq, FLOOKUP_set_var, *) LLOOKUP_def,
+  (* ALL_DISTINCT
+     (MAP FST [(«xs_len»,One); («xs»,One); («ys»,One); («zs»,One)]) *)
+  MAP, ALL_DISTINCT, MEM,
+  (* LIST_REL (λvshape arg. SND vshape = shape_of arg)
+     [(«xs_len»,One); («xs»,One); («ys»,One); («zs»,One)]
+     [Val (n2w (LENGTH xs)); Val x; Val y; Val z] *)
+  LIST_REL_def,
+  (* TODO Could try adding some of these to get rid of hsimp for something like
+     n2w (SUC (LENGTH ys)) *)
+  (* n2w_11, LESS_MOD, ZERO_MOD, ZERO_LT_dimword, SUC_NOT_ZERO, NOT_CLAUSES   *)
+  word_ls_n2w,
+  FLOOKUP_set_var
+]
+
+(* Simplifier used to automatically discharge side-conditions.
+   Since it does not fail, it is useful for debugging side. *)
+val side_simp =
+  head_asm_simp arith_ss side_simp_thl >> flatten_head
+
 (* Variant of simp that only applies to the stack head for the use in user
    proof-scripts. Makes sure to reduce stack (T::...) and apply unwind for
    existentials. *)
@@ -2090,49 +2113,25 @@ val hsimp : thm list -> tactic = let
   val hsimp_core = head_asm_simp (boss_ss())
 in
   fn thl => fn g => fn ctxt =>
-    (hsimp_core thl
+    (hsimp_core (side_simp_thl @ thl)
      >> flatten_head
      >> TRY (head_pop_T ORELSE head_unwind)) g ctxt
 end
-
-(* Simplifier used to automatically discharge side-conditions.
-   Since it does not fail, it is useful for debugging side. *)
-val side_simp =
-  head_asm_simp arith_ss [
-    v_11, mlstringTheory.mlstring_11, list_11, NOT_CONS_NIL, CHR_11,
-    shape_of_Val, shape_of_RStruct_One_One,
-    dec_clock_record, panSemTheory.state_accfupds,
-    FLOOKUP_UPDATE, (* FLOOKUP_set_var_neq, FLOOKUP_set_var, *) LLOOKUP_def,
-    (* ALL_DISTINCT
-         (MAP FST [(«xs_len»,One); («xs»,One); («ys»,One); («zs»,One)]) *)
-    MAP, ALL_DISTINCT, MEM,
-    (* LIST_REL (λvshape arg. SND vshape = shape_of arg)
-               [(«xs_len»,One); («xs»,One); («ys»,One); («zs»,One)]
-               [Val (n2w (LENGTH xs)); Val x; Val y; Val z] *)
-    LIST_REL_def,
-    (* TODO Could try adding some of these to get rid of hsimp for something like
-         n2w (SUC (LENGTH ys)) *)
-    (* n2w_11, LESS_MOD, ZERO_MOD, ZERO_LT_dimword, SUC_NOT_ZERO, NOT_CLAUSES   *)
-    word_ls_n2w,
-
-    FLOOKUP_set_var
-  ]
 
 (* Attempts to prove side-conditions produced by step. Fails if a
    side-condition cannot be discharged. *)
 val side : tactic = fn g => fn ctxt =>
   (side_simp
-   >> flatten_head
    >> TRY side_imp_tac
    >> (head_pop_T ORELSE head_unwind)) g ctxt
     handle HOL_ERR _ => raise ERR "side" "failed to discharge side-condition"
 
 (* Tries to apply step or side. *)
 val step_or_side : tactic = fn (g as (_, w)) => fn ctxt =>
-  ((step_core ORELSE side) g ctxt)
+  (((step_core ORELSE side) >> tidy_head) g ctxt)
     handle HOL_ERR _ =>
       raise ERR "step_or_side"
-        "Failed to take a step or to discharge a side condition; try step or side."
+        "Failed to take a step or to discharge a side condition; try step_core or side."
 (*
 val step_or_side : tactic = fn (g as (_, w)) => fn ctxt => let
   val is_step =
@@ -2190,20 +2189,18 @@ Proof
   >> walk
   >> hsimp []
   >> walk
-  >> gvs [Req0 el_addr_sub]
+  >> simp [Req0 el_addr_sub]
   >> rename1 ‘el_addr base _’
   >> read_ones_at_auto ‘base’ ‘LENGTH xs’
   >> have ‘(MAP SOME (SNOC x xs))❲LENGTH xs❳ = SOME x’
   >- simp [EL_MAP, EL_LENGTH_SNOC]
   >> walk
-  >> Cases_on ‘x’ >> gvs []
+  >> Cases_on ‘x’
   >> walk
   >> Cases_on ‘n’
+  >> walk
   >- (
-    (* TODO the following two todos came because I changed head_pop_T to us
-       REWR_CONV instead of REWRITE_CONV - I guess the implicit rewrites
-       are not applied as often as they used to *)
-    rpt (walk >> hsimp [])
+    hsimp []
     >> once_rewrite_tac [GSYM mw_fix_pan_loop_def]
     >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
     >> gvs [MAP_SNOC, ones_SNOC]
@@ -2218,7 +2215,7 @@ Proof
     >> fs [stack_def, state_component_equality, mw_fix_snoc_zero,
            AC STAR_ASSOC STAR_COMM]
   )
-  >> walk >> hsimp []
+  >> hsimp []
   >> simp [stack_def, dec_clock_def, state_component_equality]
   >> qmatch_goalsub_abbrev_tac ‘mw_fix xs'’
   >> have ‘LENGTH (mw_fix xs') = SUC (LENGTH xs)’
@@ -2250,7 +2247,7 @@ Proof
   >> simp [Once $ GSYM stack_evaluate]
   >> drule_all mw_fix_pan_loop_thm >> strip_tac
   >> simp [mw_fix_pan_body_def]
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> simp [shape_of_Val, size_of_sh_with_ctxt_def, stack_def,
            empty_locals_def, state_component_equality]
   >> qspecl_then [‘xs’] assume_tac mw_fix_thm
@@ -2305,8 +2302,8 @@ Proof
   >> SEP_R_TAC >> walk
   >> Cases_on ‘rs’ >> fs [ones_def, dec_clock_record]
   >> SEP_R_TAC
-  (* TODO Again a if NONE = NONE/case NONE of NONE => pattern *)
-  >> rpt (walk >> hsimp [])
+  >> walk
+  >> hsimp []
   (* TODO simp [stack_evaluate] could be a tactic. *)
   >> simp [stack_evaluate, Req0 $ GSYM mw_and_pan_loop_def]
   (* Apply induction hypothesis *)
@@ -2359,8 +2356,7 @@ Proof
   >> impl_tac >- simp []
   >> strip_tac
   >> hsimp []
-  (* TODO again, the walk/hsimp/walk/... pattern *)
-  >> rpt (walk >> hsimp [])
+  >> walk
   (* TODO Maybe we should have something that computes this? *)
   >> hsimp [size_of_sh_with_ctxt_def, i2w_0, shape_of_Val]
   >> simp [stack_def, state_component_equality, empty_locals_def]
@@ -2405,18 +2401,17 @@ Proof
        mw_and_pan_thm
   >> simp [Abbr ‘s'’, FUPDATE_LIST_THM, FLOOKUP_SIMP, dec_clock_def]
   >> strip_tac
-  (* TODO again, the walk/hsimp/walk/... pattern *)
-  >> rpt (walk >> hsimp [])
+  >> walk
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
   >> qspecl_then [‘mw_and xs ys’, ‘s'’, ‘z’] mp_tac mw_fix_pan_body_thm
   >> simp [Abbr ‘s'’, dec_clock_def, FUPDATE_LIST_THM, FLOOKUP_SIMP, i2w_one,
            LENGTH_mw_and, MIN_ALT]
   >> gvs [GSYM el_addr_def]
   >> strip_tac >> SEP_F_TAC
-  >> strip_tac >> simp []
-  >> rpt (walk >> hsimp [])  (* TODO fix *)
-  >> hsimp [size_of_sh_with_ctxt_def, shape_of_Val]
-  >> rpt (walk >> hsimp [])  (* TODO fix *)
+  >> strip_tac >> hsimp []
+  >> walk
+  >> hsimp [size_of_sh_with_ctxt_def]
+  >> walk
   >> simp [stack_def, state_component_equality, empty_locals_def, set_var_record]
   (* TODO use next tactic in the rest of the proof where applicable *)
   >> qpat_assum ‘mw_and _ _ = _ ++ _’ (assume_tac o Q.AP_TERM ‘LENGTH’)
@@ -2473,8 +2468,8 @@ Proof
       mw_and_fix_pan_body_thm
     >> fs [Abbr ‘s'’, MIN_ALT, dec_clock_def]
     >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
-    >> strip_tac >> simp []
-    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> strip_tac >> hsimp []
+    >> walk
     >> hsimp [set_var_record, shape_of_RStruct_One_One, size_of_sh_with_ctxt_def]
     >> walk
     >> hsimp [i2w_0]
@@ -2489,8 +2484,8 @@ Proof
   >> fs [Abbr ‘s'’, MIN_ALT, dec_clock_def]
   >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
   >> impl_tac >- fs [AC STAR_ASSOC STAR_COMM]
-  >> strip_tac >> simp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> strip_tac >> hsimp []
+  >> walk
   >> hsimp [set_var_record, shape_of_RStruct_One_One, size_of_sh_with_ctxt_def]
   >> walk
   >> hsimp [i2w_0]
@@ -2542,12 +2537,10 @@ Proof
   >> walk
   >> simp [dec_clock_record]
   >> SEP_R_TAC
-  (* TODO again, the walk/hsimp/walk/... pattern *)
-  >> rpt (walk >> hsimp [dec_clock_record]) (* TODO fix *)
+  >> walk
   >> Cases_on ‘rs’ >> gvs []
   >> fs [ones_def, dec_clock_record] >> SEP_R_TAC >> hsimp []
-  (* TODO again, the walk/hsimp/walk/... pattern *)
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> simp [stack_evaluate]
   >> simp [Req0 $ GSYM mwi_and_pos_neg_pan_loop_def]
   >> rename1 ‘evaluate (mwi_and_pos_neg_pan_loop, _)’
@@ -2608,8 +2601,8 @@ Proof
   >> walk
   >> qspecl_then [‘xs’, ‘ys’, ‘rs’, ‘s’, ‘c’, ‘x’, ‘y’, ‘z’, ‘frame’]
                  mp_tac mwi_and_pos_neg_pan_loop_thm
-  >> simp [] >> strip_tac >> simp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> simp [] >> strip_tac >> hsimp []
+  >> walk
   >> simp [shape_of_Val, size_of_sh_with_ctxt_def, stack_def,
            state_component_equality, empty_locals_def]
 QED
@@ -2667,11 +2660,11 @@ Proof
   >> simp [dec_clock_record]
   >> Cases_on ‘ys’ >> fs [ones_def]
   >> SEP_R_TAC
-  >> rpt (walk >> hsimp []) (* TODO fix *)
-  >> hsimp [dec_clock_record]
+  >> walk
   >> Cases_on ‘rs’ >> fs [ones_def]
+  >> hsimp [dec_clock_record]
   >> SEP_R_TAC
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> simp [GSYM mwi_and_neg_neg_pan_loop0_def]
   >> gvs [mwi_and_neg_neg_loop0_def]
   >> rpt (pairarg_tac >> gvs [])
@@ -2745,11 +2738,11 @@ Proof
   >> simp [dec_clock_record]
   >> fs [ones_def]
   >> SEP_R_TAC
-  >> rpt (walk >> hsimp []) (* TODO fix *)
-  >> simp [dec_clock_record]
+  >> walk
   >> Cases_on ‘rs’ >> fs [ones_def]
+  >> hsimp [dec_clock_record]
   >> SEP_R_TAC
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> simp [GSYM mwi_and_neg_neg_pan_loop1_def]
   >> gvs [mwi_and_neg_neg_loop1_def]
   >> rpt (pairarg_tac >> gvs [])
@@ -2871,7 +2864,7 @@ Proof
   >> qpat_x_assum ‘_ (fun2set _)’ kall_tac
   >> strip_tac
   >> hsimp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
   >> qspecl_then
        [‘ys'’, ‘zs₂’,
@@ -2940,7 +2933,7 @@ Proof
   >> walk
   >> simp [dec_clock_def]
   >> SEP_R_TAC >> simp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> simp [GSYM copy_words_loop_def]
   >> first_x_assum drule
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
@@ -2983,7 +2976,7 @@ Proof
   >> simp []
   >> strip_tac >> SEP_F_TAC >> simp []
   >> strip_tac >> simp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> simp [i2w_0, shape_of_Val, size_of_sh_with_ctxt_def, stack_def,
            state_component_equality, empty_locals_def]
 QED
@@ -3045,10 +3038,10 @@ Proof
   >> walk
   >> simp [dec_clock_record]
   >> Cases_on ‘ys’ >> fs [ones_def] >> SEP_R_TAC
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> simp [dec_clock_record]
   >> Cases_on ‘rs’ >> fs [ones_def] >> SEP_R_TAC
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> once_rewrite_tac [GSYM mwi_and_neg_pos_pan_loop_def]
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
   >> fs [mwi_and_neg_pos_loop_def]
@@ -3122,8 +3115,7 @@ Proof
   >> simp []
   >> strip_tac >> SEP_F_TAC
   >> strip_tac >> simp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
-  >> hsimp []
+  >> walk
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
   >> fs [GSYM MAP_DROP]
   >> qspecl_then
@@ -3200,7 +3192,7 @@ Proof
        mwi_and_neg_pos_pan_body_thm
   >> simp [Abbr ‘s'’, FLOOKUP_SIMP, dec_clock_def, i2w_0, b2w_ite]
   >> strip_tac >> simp []
-  >> rpt (walk >> simp []) (* TODO Fix *)
+  >> walk
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
   >> qspecl_then [‘mwi_and_neg_pos F xs ys’, ‘s'’, ‘z’] mp_tac
        mw_fix_pan_body_thm
@@ -3208,9 +3200,6 @@ Proof
            FLOOKUP_SIMP, GSYM el_addr_def]
   >> strip_tac >> SEP_F_TAC
   >> strip_tac >> simp []
-  >> rpt (walk >> simp []) (* TODO fix *)
-  >> hsimp [shape_of_Val]
-  (* TODO make shape_of_val part of our tactics simplification steps? *)
   >> walk
   >> hsimp [set_var_record, shape_of_Val, size_of_sh_with_ctxt_def]
   >> simp [stack_def, empty_locals_def, set_var_def]
@@ -3277,7 +3266,7 @@ Proof
        mwi_and_pos_neg_pan_body_thm
   >> simp [Abbr ‘s'’, FLOOKUP_SIMP, dec_clock_def, i2w_0, b2w_ite]
   >> strip_tac >> simp []
-  >> rpt (walk >> simp []) (* TODO Fix *)
+  >> walk
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
   >> qspecl_then [‘mwi_and_pos_neg F xs ys’, ‘s'’, ‘z’] mp_tac
        mw_fix_pan_body_thm
@@ -3285,9 +3274,6 @@ Proof
            FUPDATE_LIST_THM, FLOOKUP_SIMP, GSYM el_addr_def]
   >> strip_tac >> SEP_F_TAC
   >> strip_tac >> simp []
-  >> rpt (walk >> simp []) (* TODO fix *)
-  >> hsimp [shape_of_Val]
-  (* TODO make shape_of_val part of our tactics simplification steps? *)
   >> walk
   >> hsimp [set_var_record, shape_of_Val, size_of_sh_with_ctxt_def]
   >> simp [stack_def, empty_locals_def, set_var_def]
@@ -3357,9 +3343,9 @@ Proof
     >> impl_tac
     >- simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
     >> strip_tac >> simp []
-    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> walk
     >> hsimp [shape_of_RStruct_One_One, set_var_def, size_of_sh_with_ctxt_def]
-    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> walk
     >> hsimp [i2w_0]
     >> simp [empty_locals_def, state_component_equality, set_var_record,
              dec_clock_record, stack_def, mwi_and_mixed_def]
@@ -3371,9 +3357,9 @@ Proof
   >> simp [Abbr ‘s'’, dec_clock_def, FUPDATE_LIST_THM, FLOOKUP_SIMP]
   >> strip_tac >> SEP_F_TAC
   >> strip_tac >> simp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> hsimp [shape_of_RStruct_One_One, set_var_def, size_of_sh_with_ctxt_def]
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> hsimp [i2w_0]
   >> simp [empty_locals_def, state_component_equality, set_var_record,
            dec_clock_record, stack_def, mwi_and_mixed_def]
@@ -3426,7 +3412,7 @@ Proof
   (* TODO SEP_F_TAC swallows 8 < dimindex for some reason... *)
   >> disch_then $ qspec_then ‘frame’ mp_tac >> simp []
   >> strip_tac >> simp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> qmatch_goalsub_abbrev_tac ‘evaluate (_, s')’
   >> qspecl_then [‘mwi_and_neg_neg F F T xs ys’, ‘s'’, ‘z’] mp_tac
                  mw_fix_pan_body_thm
@@ -3438,9 +3424,9 @@ Proof
   >- simp [el_addr_def]
   >> gvs []
   >> strip_tac >> simp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> hsimp [shape_of_Val, is_valid_value_simps, FLOOKUP_SIMP]
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> hsimp [size_of_sh_with_ctxt_def, shape_of_Val]
   >> walk
   >> simp [stack_def, empty_locals_def, state_component_equality, set_var_record]
@@ -3505,9 +3491,9 @@ Proof
     >> impl_tac
     >- simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
     >> strip_tac >> simp []
-    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> walk
     >> hsimp [shape_of_RStruct_One_One, set_var_def, size_of_sh_with_ctxt_def]
-    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> walk
     >> hsimp [i2w_one]
     >> simp [empty_locals_def, state_component_equality, set_var_record,
              dec_clock_record, stack_def, mwi_and_neg_neg_flip_def]
@@ -3521,9 +3507,9 @@ Proof
   >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
   >> strip_tac >> SEP_F_TAC
   >> strip_tac >> simp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> hsimp [shape_of_RStruct_One_One, set_var_def, size_of_sh_with_ctxt_def]
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> hsimp [i2w_one]
   >> simp [empty_locals_def, state_component_equality, set_var_record,
            dec_clock_record, stack_def, mwi_and_neg_neg_flip_def]
@@ -3603,7 +3589,7 @@ Proof
     >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
     >> disch_then $ qspec_then ‘frame’ mp_tac (* TODO SEP_F_TAC *) >> simp []
     >> strip_tac >> simp []
-    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> walk
     >> fs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
     >> simp [b2w_ite, stack_def, empty_locals_def, i2w_one]
     >> simp [state_component_equality]
@@ -3625,7 +3611,7 @@ Proof
     >> strip_tac >> SEP_F_TAC
     >> impl_tac >- gvs [MAX_ALT]
     >> strip_tac >> simp []
-    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> walk
     >> gvs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
     >> simp [b2w_ite, stack_def, empty_locals_def, i2w_0]
     >> simp [state_component_equality]
@@ -3652,7 +3638,7 @@ Proof
     >> strip_tac >> SEP_F_TAC
     >> impl_tac >- gvs [MAX_ALT]
     >> strip_tac >> simp []
-    >> rpt (walk >> hsimp []) (* TODO fix *)
+    >> walk
     >> gvs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
     >> simp [b2w_ite, stack_def, empty_locals_def, i2w_0]
     >> simp [state_component_equality]
@@ -3677,7 +3663,7 @@ Proof
   >> gvs [Abbr ‘s'’, dec_clock_def]
   >> simp [FUPDATE_LIST_THM, FLOOKUP_SIMP]
   >> strip_tac >> SEP_F_TAC >> strip_tac >> simp []
-  >> rpt (walk >> hsimp []) (* TODO fix *)
+  >> walk
   >> gvs [GSYM mwi_and_fused_thm, mwi_and_fused_def]
   >> simp [b2w_ite, stack_def, empty_locals_def, i2w_0]
   >> simp [state_component_equality]
