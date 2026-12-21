@@ -830,134 +830,19 @@ val _ = cv_trans make_varls_alt_thm
 
 val _ = cv_auto_trans source_to_flatTheory.alloc_tags_def;
 
-Definition compile_decs_alt_def:
-  (compile_dec_alt (t:mlstring list) n next env envs (ast$Dlet locs p e) =
-     case simple_dlet p e of
-     | SOME (pv,v) =>
-         (case msLookup env.v v of
-          | SOME (Glob t i k) =>
-                 (n, next, <| v := msSing pv (Glob t i k); c := msEmpty |>, envs, [])
-          | _ => (n, next, <| v := msEmpty; c := msEmpty |>, envs, []))
-     | NONE =>
-         let n' = n + 4 in
-         let xs = REVERSE (pat_bindings p) in
-         let e' = compile_exp (xs++t) env e in
-         let l = LENGTH xs in
-         let n'' = n' + l in
-           (n'', (next with vidx := next.vidx + l),
-            <| v := alist_to_ms (case (p, alloc_defs n' next.vidx xs) of
-                                 | (Pvar _, [(x, Glob t i _)]) =>
-                                     [(x, Glob t i (exp_info e))]
-                                 | (_, defs) => defs);
-               c := msEmpty |>,
-            envs,
-            [(Mat None e'
-              [(compile_pat env p, make_varls 0 None next.vidx xs)])])) ∧
-  (compile_dec_alt t n next env envs (ast$Dletrec locs funs) =
-     let fun_names = MAP FST funs in
-     let new_env = msBindList (MAP (\x. (x, Local None x)) fun_names) env.v in
-     let flat_funs = compile_funs t (env with v := new_env) funs in
-     let n' = n + 1 in
-     let env' = <| v := alist_to_ms (alloc_defs n' next.vidx (REVERSE fun_names));
-                   c := msEmpty |> in
-       (n' + LENGTH funs, (next with vidx := next.vidx + LENGTH funs),
-        env', envs,
-        [ (flatLang$Letrec (join_all_names t) flat_funs
-           (make_varls 0 None next.vidx (REVERSE fun_names)))])) /\
-  (compile_dec_alt t n next env envs (Dtype locs type_def) =
-    let new_env = MAPi (\tid (_,_,constrs). alloc_tags (next.tidx + tid) constrs) type_def in
-     (n, (next with tidx := next.tidx + LENGTH type_def),
-      <| v := msEmpty;
-         c := FOLDL (\ns (l,cids). msAppend l ns) msEmpty new_env |>,
-      envs,[])) ∧
-  (compile_dec_alt _ n next env envs (Dtabbrev locs tvs tn t) =
-     (n, next, empty_env, envs, [])) ∧
-  (compile_dec_alt t n next env envs (Dexn locs cn ts) =
-     (n, (next with eidx := next.eidx + 1),
-      <| v := msEmpty; c := msSing cn (next.eidx, NONE) |>,
-      envs,[])) ∧
-  (compile_dec_alt t n next env envs (Dopen locs path) =
-     case open_compile_env path env of
-     | NONE => (n, next, empty_env, envs, [])
-     | SOME opened => (n, next, opened, envs, [])) ∧
-  (compile_dec_alt t n next env envs (Dmod mn ds) =
-     let (n', next', new_env, envs', ds') = compile_decs_alt (mn::t) n next env envs ds in
-       (n', next', (lift_env mn new_env), envs', ds')) ∧
-  (compile_dec_alt t n next env envs (Dlocal lds ds) =
-     let (n', next1, new_env1, envs', lds') = compile_decs_alt t n next env envs lds in
-     let (n'', next2, new_env2, envs'', ds') = compile_decs_alt t n' next1
-        (extend_env new_env1 env) envs' ds
-     in (n'', next2, new_env2, envs'', lds'++ds')) ∧
-  (compile_dec_alt t n next env envs (Denv nenv) =
-     (n + 1, next with vidx := next.vidx + 1,
-        <| v := msSing nenv (Glob None next.vidx NoInfo); c := msEmpty |>,
-        envs with <| next := envs.next + 1;
-            envs := insert envs.next env envs.envs |>,
-        [(App None (GlobalVarInit next.vidx)
-            [env_id_tuple envs.generation envs.next])])) ∧
-  (compile_decs_alt t n next env envs [] =
-    (n, next, empty_env, envs, [])) ∧
-  (compile_decs_alt t n next env envs (d::ds) =
-     let (n', next1, new_env1, envs1, d') = compile_dec_alt t n next env envs d in
-     let (n'', next2, new_env2, envs2, ds') =
-       compile_decs_alt t n' next1 (extend_env new_env1 env) envs1 ds
-     in
-       (n'', next2, extend_env new_env2 new_env1, envs2, d'++ds'))
-End
+val pre = cv_auto_trans_pre ""
+  (measure_args [5,5] source_to_flatTheory.compile_decs_acc_def);
 
-Theorem compile_decs_cons:
-  compile_decs t n next env envs (d::ds) =
-     let (n', next1, new_env1, envs1, d') = compile_decs t n next env envs [d] in
-     let (n'', next2, new_env2, envs2, ds') =
-       compile_decs t n' next1 (extend_env new_env1 env) envs1 ds
-     in
-       (n'', next2, extend_env new_env2 new_env1, envs2, d'++ds')
+Theorem source_to_flat_compile_dec_pre[cv_pre,local]:
+  (∀t n next env envs d. source_to_flat_compile_dec_pre t n next env envs d) ∧
+  (∀t n next env envs ds exports.
+    source_to_flat_compile_decs_acc_pre t n next env envs ds exports)
 Proof
-  rw[Once $ oneline source_to_flatTheory.compile_decs_def] >>
-  rpt(PURE_TOP_CASE_TAC >> gvs[source_to_flatTheory.compile_decs_def]) >>
-  gvs[source_to_flatTheory.extend_env_def,source_to_flatTheory.empty_env_def,
-      UNCURRY_eq_pair,PULL_EXISTS]
-  >~ [‘(opened:environment) = <|c := opened.c; v := opened.v|>’]
-  >- rw[source_to_flatTheory.environment_component_equality]
-  >>
-  qmatch_goalsub_abbrev_tac ‘$= a1’ >> PairCases_on ‘a1’ >>
-  pop_assum $ assume_tac o GSYM >>
-  gvs[markerTheory.Abbrev_def] >>
-  rw[source_to_flatTheory.environment_component_equality] >>
-  qmatch_goalsub_abbrev_tac ‘$= a1’ >> PairCases_on ‘a1’ >>
-  pop_assum $ assume_tac o GSYM >>
-  gvs[markerTheory.Abbrev_def] >>
-  rw[source_to_flatTheory.environment_component_equality]
+  ho_match_mp_tac source_to_flatTheory.compile_decs_acc_ind
+  \\ rw [] \\ rw [Once pre]
 QED
 
-Theorem compile_decs_thm:
-  ∀t n next env envs xs.
-  compile_decs t n next env envs xs = compile_decs_alt t n next env envs xs
-Proof
-  ho_match_mp_tac source_to_flatTheory.compile_decs_ind >>
-  PURE_ONCE_REWRITE_TAC[compile_decs_cons] >>
-  rw[source_to_flatTheory.compile_decs_def, compile_decs_alt_def,
-     source_to_flatTheory.extend_env_def,
-     source_to_flatTheory.empty_env_def, UNCURRY_eq_pair, PULL_EXISTS,
-     source_to_flatTheory.lift_env_def]
-  >- (rpt (TOP_CASE_TAC \\ gvs []))
-  >- metis_tac[FST,SND,PAIR]
-  >- metis_tac[FST,SND,PAIR]
-  >- metis_tac[FST,SND,PAIR] >>
-  res_tac >>
-  simp[compile_decs_cons,UNCURRY_eq_pair,PULL_EXISTS,source_to_flatTheory.extend_env_def]
-QED
-
-val pre = cv_auto_trans_pre "" (measure_args [5,5] compile_decs_alt_def);
-
-Theorem compile_dec_alt_pre[cv_pre,local]:
-  (∀t n next env envs v. compile_dec_alt_pre t n next env envs v) ∧
-  (∀t n next env envs v. compile_decs_alt_pre t n next env envs v)
-Proof
-  ho_match_mp_tac compile_decs_alt_ind \\ rw [] \\ rw [Once pre]
-QED
-
-val _ = cv_trans compile_decs_thm
+val _ = cv_trans source_to_flatTheory.compile_decs_def
 
 val _ = cv_auto_trans source_to_flatTheory.compile_prog_def
 

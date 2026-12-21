@@ -77,9 +77,10 @@ val res = translate (source_to_flatTheory.glob_alloc_def |> REWRITE_RULE [GSYM m
 
 (* compile_decs runs compile_exp_acc, which equals compile_exp (compile_exp_acc_thm) *)
 val res = translate source_to_flatTheory.compile_exp_acc_def;
-val res = translate (source_to_flatTheory.compile_decs_def
+val res = translate (source_to_flatTheory.compile_decs_acc_def
                      |> REWRITE_RULE [GSYM source_to_flatTheory.compile_exp_acc_nil,
                                       GSYM (cj 4 source_to_flatTheory.compile_exp_acc_thm)]);
+val res = translate source_to_flatTheory.compile_decs_def;
 val res = translate source_to_flatTheory.compile_prog_def;
 
 val _ = (length (hyp res) = 0)
