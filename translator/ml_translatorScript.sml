@@ -510,6 +510,31 @@ Proof
   fs [EqualityType_at_def, markerTheory.Case_def] \\ metis_tac []
 QED
 
+(* If the values of a type carry the position of their constructor in their
+   stamp, only values with the same constructor need to be compared. *)
+Theorem EqualityType_at_split_ctor:
+  (!z vz. TY z vz ==> ?s vs. vz = Conv (SOME (TypeStamp s tn (pos z))) vs) ==>
+  (EqualityType_at TY x <=>
+   !y vx vy. pos y = pos x ==> Case (x, y, vx, vy) ==>
+   TY x vx /\ TY y vy ==>
+   (x = y ==> vx = vy ==> no_closures vx)
+         /\ (vx = vy <=> x = y) /\ types_match vx vy)
+Proof
+  strip_tac
+  \\ rewrite_tac [EqualityType_at_eq_Case_rearranged, markerTheory.Case_def]
+  \\ eq_tac \\ strip_tac \\ rpt gen_tac
+  >- (strip_tac \\ first_x_assum (qspecl_then [‘y’,‘vx’,‘vy’] ACCEPT_TAC))
+  \\ Cases_on ‘pos y = pos x’
+  >- (first_x_assum (qspecl_then [‘y’,‘vx’,‘vy’] mp_tac)
+      \\ asm_rewrite_tac [])
+  \\ strip_tac
+  \\ ‘x ≠ y’ by (strip_tac \\ gvs [])
+  \\ qpat_x_assum ‘∀z vz. _’ (fn sh =>
+       qpat_assum ‘TY x vx’ (strip_assume_tac o MATCH_MP sh)
+       \\ qpat_assum ‘TY y vy’ (strip_assume_tac o MATCH_MP sh))
+  \\ gvs [types_match_def, ctor_same_type_def, same_type_def]
+QED
+
 Theorem EqualityType_def_rearranged:
    EqualityType abs = (!x y vx vy. abs x vx /\ abs y vy
     ==> (x = y ==> vx = vy ==> no_closures vx)

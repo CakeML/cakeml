@@ -62,6 +62,13 @@ Definition even_odd_depth_def:
   odd_depth (Node l x r) = even_depth l
 End
 
+(* recursive, and calls another abstract translation under a let *)
+Definition flatten_all_def:
+  flatten_all [] = ([], 0n) ∧
+  flatten_all (t::ts) =
+    let (xs, n) = flatten_all ts in (flatten t ++ xs, n + 1)
+End
+
 (* a function that is also translated in parExprProg *)
 val r = abs_translate listTheory.REV_DEF;
 
@@ -74,6 +81,7 @@ val r = abs_translate flatten_def;
 val r = abs_translate insert_def;
 val r = abs_translate build_def;
 val r = abs_translate tree_sort_def;
+val r = abs_translate flatten_all_def;
 val r = abs_translate occurs_def;
 val r = abs_translate occurs_num_def;
 val r = abs_translate root_def;

@@ -1430,6 +1430,65 @@ fun mk_EqualityType_ind ctxt typ = let
         val xs = markerSyntax.dest_Case (concl thm) |> pairSyntax.spine_pair
         val ys = map adj xs
       in insts (hd ys) (tl ys) end)
+    (* If each constructor of a type puts a different position k into the
+       stamps TypeStamp s tn k of its values, then EqualityType_at_split_ctor
+       restricts the comparison to values with the same constructor: the
+       proof below then simplifies n instead of n * n cases for a type with
+       n constructors. The other types are split into n * n cases. *)
+    val inv_clauses = ty_inv_defs
+        |> map (map SPEC_ALL o CONJUNCTS o SPEC_ALL) |> flatten
+    val stamp_pat = ``Conv (SOME (TypeStamp s tn k)) vs``
+    val (tn_var, k_var) = case free_vars stamp_pat |> filter
+                                (fn v => type_of v = numSyntax.num) of
+        [v1, v2] => if fst (dest_var v1) = "tn" then (v1, v2) else (v2, v1)
+      | _ => failwith "mk_EqualityType_ind: stamp pattern"
+    fun split_for ty = let
+      val cs = TypeBase.constructors_of ty
+               |> map (fn c => inst (match_type
+                     (snd (strip_fun (type_of c))) ty) c)
+      val case_def = TypeBase.case_def_of ty
+      fun stamp_of c = let
+        fun is_for cl = same_const c (fst (strip_comb (rand (rator
+                          (lhs (concl cl))))))
+        val cl = first is_for inv_clauses
+        val st = find_term (can (match_term stamp_pat)) (rhs (concl cl))
+        val (i, _) = match_term stamp_pat st
+        in (subst i tn_var, subst i k_var) end
+      val stamps = map stamp_of cs
+      val tn = fst (hd stamps)
+      val ks = map snd stamps
+      val _ = (all (aconv tn o fst) stamps andalso
+               all numSyntax.is_numeral ks andalso
+               length (op_mk_set aconv ks) = length ks) orelse fail()
+      val z = mk_var ("z", ty)
+      fun branch (c, k) = let
+        val arg_tys = fst (strip_fun (type_of c))
+        val args = map (fn (i, t) => mk_var ("a" ^ int_to_string i, t))
+                     (zip (upto 1 (length arg_tys)) arg_tys)
+        in list_mk_abs (args, k) end
+      val pos = mk_abs (z, list_mk_icomb (TypeBase.case_const_of ty,
+                             z :: map branch (zip cs ks)))
+      val lemma = EqualityType_at_split_ctor |> INST_TYPE [alpha |-> ty]
+      val (pre, _) = dest_imp (concl lemma)
+      fun var_named s = first (fn v => fst (dest_var v) = s) (free_vars pre)
+      val lemma = INST [var_named "TY" |-> get_type_inv ty,
+                        var_named "tn" |-> tn, var_named "pos" |-> pos] lemma
+      val shape = prove_in ctxt (fst (dest_imp (concl lemma)),
+        Cases \\ BETA_TAC \\ REWRITE_TAC [case_def] \\ BETA_TAC
+        \\ simp_tac ss (ty_inv_defs @ [PULL_EXISTS]))
+      val split = MP lemma shape |> CONV_RULE (DEPTH_CONV BETA_CONV) |> GEN_ALL
+      val pos_conv = PURE_REWRITE_CONV [case_def] THENC DEPTH_CONV BETA_CONV
+                     THENC reduceLib.NEQ_CONV
+      val split_tac =
+        REWRITE_TAC [split, case_def] \\ BETA_TAC \\ Cases
+        \\ CONV_TAC (STRIP_QUANT_CONV (LAND_CONV pos_conv))
+        \\ REWRITE_TAC []
+      in (ty, split_tac) end
+    val split_tacs = mapfilter split_for proof_tys
+    fun split_or_cases_tac (g as (_, w)) =
+      case List.find (fn (ty, _) => ty = type_of (rand w)) split_tacs of
+        SOME (_, split_tac) => split_tac g
+      | NONE => (REWRITE_TAC [EqualityType_at_eq_Case_rearranged] \\ Cases) g
     val gl = map (ml_translatorSyntax.mk_EqualityType o get_type_inv) proof_tys
         |> list_mk_conj
     val assums = map (ml_translatorSyntax.mk_EqualityType o get_type_inv) ex_assum_tys
@@ -1439,8 +1498,7 @@ fun mk_EqualityType_ind ctxt typ = let
         \\ REWRITE_TAC [EqualityType_eq_at]
         \\ ho_match_mp_tac ind
         \\ rpt strip_tac
-        \\ REWRITE_TAC [EqualityType_at_eq_Case_rearranged]
-        \\ Cases
+        \\ split_or_cases_tac
         \\ simp_tac ss (ty_inv_defs @ [PULL_EXISTS, types_match_def,
             semanticPrimitivesTheory.ctor_same_type_def,
             semanticPrimitivesTheory.lit_same_type_def,
@@ -2093,6 +2151,35 @@ val (n,f,fxs,pxs,tm,exp,xs) = el 1 ts
     val goal = mk_imp(type_assum,mk_imp(tt,mk_imp(hyps,result)))
     val Mat_lemma = ISPEC (rator x) IMP_Eval_Mat_cases |> SPEC input_var
     val is_simple_case = name = "PAIR_TYPE" orelse name = "UNIT_TYPE"
+    (* In each case, the value has the stamp of one of the patterns: pick
+       that pattern as the witness instead of letting the simplifier compare
+       the stamp with the stamp of every pattern. *)
+    fun pick_pattern_tac (g as (asl, w)) = let
+      val (_, ps) = listSyntax.dest_mem (find_term listSyntax.is_mem w)
+      val v = w |> strip_exists |> snd |> strip_conj |> hd |> lhs
+      val v_eq = first (fn c => is_eq c andalso aconv (lhs c) v) asl
+      val st = v_eq |> rhs |> rator |> rand |> rand
+      val vals = v_eq |> rhs |> rand
+      val p = first (fn p => aconv (last (pairSyntax.strip_pair p)) st)
+                (fst (listSyntax.dest_list ps))
+      val (name, vars, exp) = case pairSyntax.strip_pair p of
+          [a, b, c, _] => (a, b, c) | _ => fail ()
+      in (PAT_X_ASSUM v_eq SUBST_ALL_TAC
+          \\ MAP_EVERY EXISTS_TAC [name, vals, st, vars, exp]
+          \\ REWRITE_TAC [MEM]) g end
+    (* The assumption about the cases is !xs. b0 /\ (C x = C1 xs ==> b1 xs)
+       /\ ... for the value C x at hand: instantiate the conjunct for C
+       instead of letting the simplifier decide C x = Ci xs for each i. *)
+    fun case_hyp_tac (g as (asl, w)) = let
+      fun from th = let
+        fun try1 c =
+          if aconv (concl c) w then c else let
+            val (l, r) = dest_eq (fst (dest_imp (concl c)))
+            val (s, _) = match_term r l
+            val c' = MP (INST s c) (REFL l)
+            in if aconv (concl c') w then c' else fail () end
+        in tryfind try1 (CONJUNCTS (SPEC_ALL th)) end
+      in FIRST_ASSUM (fn th => ACCEPT_TAC (from th)) g end
 (*
   set_goal([],goal)
 *)
@@ -2115,6 +2202,7 @@ val (n,f,fxs,pxs,tm,exp,xs) = el 1 ts
         \\ once_rewrite_tac [GSYM ALL_DISTINCT_REVERSE]
         \\ asm_simp_tac std_ss [REVERSE_DEF,APPEND] \\ EVAL_TAC)
       \\ Cases_on `^input_var` \\ rewrite_tac [inv_def]
+      \\ TRY (gen_tac \\ disch_then strip_assume_tac \\ pick_pattern_tac)
       \\ simp_tac std_ss [mlstringTheory.mlstring_11,v_11,MEM,stamp_11,CONS_11,ZIP,write_list_def,
            stringTheory.CHR_11,LENGTH,NOT_NIL_CONS,NOT_CONS_NIL,PULL_EXISTS]
       \\ simp_tac (srw_ss()) [cases_th]
@@ -2125,7 +2213,8 @@ val (n,f,fxs,pxs,tm,exp,xs) = el 1 ts
          would simplify each of them in each case *)
       \\ POP_ASSUM_LIST (MAP_EVERY ASSUME_TAC o rev o
                          filter (not o can (find_term is_Eval) o concl))
-      \\ fs [])
+      \\ rpt conj_tac
+      \\ (FIRST_ASSUM ACCEPT_TAC ORELSE case_hyp_tac ORELSE fs []))
     val case_lemma = case_lemma |> PURE_REWRITE_RULE [TAG_def,Mat_cases_def,MAP]
                        |> CONV_RULE (DEPTH_CONV (PairRules.PBETA_CONV))
     val _ = end_timing start
@@ -3685,6 +3774,23 @@ fun clean_assumptions_aux be_quiet th = let
   val pattern = get_term "nsLookup"
   val nsLookup_assums = find_terms (can (match_term pattern)) (concl th)
   val th = REWRITE_RULE (map ASSUME nsLookup_assums) th
+  (* lift out the assumptions of abstract translations, Eval env (Var n) P,
+     which mention no variables other than environments and type invariants;
+     the PreImpEval step below misses them when they sit under binders *)
+  val th = let
+    fun ok_var v = let val ty = type_of v
+                   in ty = venvironment orelse
+                      can (match_type (alpha --> v_ty --> bool)) ty end
+    fun is_closed_Eval tm =
+      is_Eval tm andalso
+      (let val (_,e,_) = dest_Eval tm
+       in #Name (dest_thy_const (rator e)) = "Ident" end
+       handle HOL_ERR _ => false) andalso
+      all ok_var (free_vars tm)
+    val abs_assums = concl th |> strip_imp_only |> fst
+                     |> map (find_terms is_closed_Eval) |> flatten
+    in if null abs_assums then th
+       else REWRITE_RULE (map (EQT_INTRO o ASSUME) abs_assums) th end
   (* lift Eval out *)
   val th1 = th |> REWRITE_RULE [GSYM PreImpEval_def]
   val th2 = CONV_RULE (QCONV (LAND_CONV (ONCE_DEPTH_CONV move_Eval_conv))) th1

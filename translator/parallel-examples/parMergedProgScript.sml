@@ -35,10 +35,10 @@ val _ = let
     val th = fetch "-" (name ^ "_v_thm") |> UNDISCH_ALL
     in if all is_ok (hyp th) then ()
        else failwith ("unexpected assumption in " ^ name ^ "_v_thm") end
-  in app check ["aux", "flatten", "insert", "build", "tree_sort", "occurs",
-                "occurs_num", "root", "root_or", "even_depth", "odd_depth",
-                "rev", "rev_flatten", "eval", "evals", "some_expr", "eval_rev",
-                "sorted_evals", "test_merged"] end;
+  in app check ["aux", "flatten", "flatten_all", "insert", "build", "tree_sort",
+                "occurs", "occurs_num", "root", "root_or", "even_depth",
+                "odd_depth", "rev", "rev_flatten", "eval", "evals", "some_expr",
+                "eval_rev", "sorted_evals", "test_merged"] end;
 
 (* The two functions called aux are both in the program, but there is only one
    copy of rev. *)
