@@ -6,7 +6,8 @@ structure ml_progLib :> ml_progLib =
 struct
 
 open preamble;
-open ml_progTheory astSyntax packLib alist_treeLib comparisonTheory;
+open ml_progTheory astSyntax packLib;
+open ml_translatorStateLib ml_env_tableLib;
 local open mlstringSyntax in end;
 
 fun allowing_rebind f = HOLFlags.trace ("Theory.allow_rebinds", 1) f
@@ -26,22 +27,16 @@ val nsLookup_tm = prim_mk_const {Name = "nsLookup", Thy = "namespace"}
 val nsLookup_pf_tms = [prim_mk_const {Name = "nsLookup_Mod1", Thy = "ml_prog"},
     prim_mk_const {Name = "nsLookup_Short", Thy = "ml_prog"}]
 
-fun str_dest tm = mlstringSyntax.dest_mlstring tm |> explode |> map ord
-
 val env_type = type_of (prim_mk_const {Name = "empty_env", Thy = "ml_prog"})
 
 local
 
-val nsLookup_repr_set = let
-    val irrefl_thm = MATCH_MP good_cmp_Less_irrefl_trans mlstringTheory.good_cmp_compare
-  in alist_treeLib.mk_alist_reprs irrefl_thm EVAL
-    str_dest (list_compare Int.compare)
-  end
+val nsLookup_tables = new_tables ()
 
 val empty = (Redblackmap.mkDict Term.compare : (term, unit) Redblackmap.dict)
 val pfun_eqs_in_repr = ref empty
 
-fun add thm = List.app (add_alist_repr nsLookup_repr_set) (BODY_CONJUNCTS thm)
+fun add thm = List.app (add_table nsLookup_tables) (BODY_CONJUNCTS thm)
 
 fun get_pfun_thm c = let
     val c_details = dest_thy_const c
@@ -96,7 +91,7 @@ fun nsLookup_pf_conv tm = let
     val _ = exists (same_const f) (nsLookup_tm :: nsLookup_pf_tms)
         orelse raise UNCHANGED
     val _ = check_in_repr_set [hd xs]
-  in reprs_conv nsLookup_repr_set tm end
+  in table_lookup_conv nsLookup_tables tm end
 
 end
 
@@ -167,12 +162,22 @@ val eval_every_exp_one_con_check =
 
 fun is_const_str str = can prim_mk_const {Thy=current_theory(), Name=str};
 
-fun find_name name = let
-  val ns = map (#1 o dest_const) (constants (current_theory()))
-  fun aux n = let
-    val str = name ^ "_" ^ int_to_string n
-    in if mem str ns then aux (n+1) else str end
-  in aux 0 end
+local
+  (* for each theory and base name: a number below which all suffixes have been
+     used; this avoids trying all earlier suffixes for each new constant *)
+  val next_suffix = ref (Redblackmap.mkDict (pair_compare (String.compare,String.compare))
+                         : (string * string, int) Redblackmap.dict)
+in
+  fun find_name name = let
+    val key = (current_theory(), name)
+    fun aux n = let
+      val str = name ^ "_" ^ int_to_string n
+      in if is_const_str str then aux (n+1) else (str,n) end
+    val start = case Redblackmap.peek (!next_suffix, key) of NONE => 0 | SOME n => n
+    val (str,n) = aux start
+    val _ = (next_suffix := Redblackmap.insert (!next_suffix, key, n))
+    in str end
+end
 
 fun ok_char c =
   (#"0" <= c andalso c <= #"9") orelse
@@ -410,11 +415,8 @@ fun prove_no_ptr_eq err_prefix hint exp = let
          "constructors, literals, closures and simple primitive " ^
          "operations (it must satisfy no_ptr_eq). " ^ hint) end
 
-fun add_Dlet eval_thm var_str = let
+fun add_Dlet_no_ptr_eq safe_thm eval_thm var_str = let
     val (_, eval_thm_xs) = strip_comb (concl eval_thm)
-    val exp = List.nth (eval_thm_xs, 2)
-    val safe_thm = prove_no_ptr_eq ("add_Dlet: cannot declare val " ^ var_str)
-      "Evaluate the expression to a value first, or declare a function." exp
     val mp_thm = ML_code_Dlet_var |> SPECL (tl eval_thm_xs
         @ [mlstringSyntax.mk_mlstring var_str,no_locs])
   in ML_code_upd "add_Dlet" mp_thm
@@ -424,6 +426,12 @@ fun add_Dlet eval_thm var_str = let
                         THENC SIMP_CONV bool_ss [ML_code_env_def]),
      let_env_abbrev ALL_CONV, let_st_abbrev reduce_conv]
   end
+
+fun add_Dlet eval_thm var_str = let
+    val exp = List.nth (snd (strip_comb (concl eval_thm)), 2)
+    val safe_thm = prove_no_ptr_eq ("add_Dlet: cannot declare val " ^ var_str)
+      "Evaluate the expression to a value first, or declare a function." exp
+  in add_Dlet_no_ptr_eq safe_thm eval_thm var_str end
 
 fun add_Dlet_lit loc n l =
   let
@@ -639,16 +647,87 @@ fun add_dec dec_tm pick_name s =
     in s end
   else failwith("add_dec does not support this shape: " ^ term_to_string dec_tm);
 
-fun remove_snocs (ML_code (ss,envs,vs,th)) = let
-  val th = th |> PURE_REWRITE_RULE [listTheory.SNOC_APPEND]
-              |> PURE_REWRITE_RULE [GSYM listTheory.APPEND_ASSOC]
-              |> PURE_REWRITE_RULE [listTheory.APPEND]
-  in (ML_code (ss,envs,vs,th)) end
+(* Constants for lists of declarations
 
-fun get_thm (ML_code (ss,envs,vs,th)) = th
+   The ML_code theorem contains the entire program. To avoid storing the entire
+   program in every theory, each theory abbreviates, when it is exported, its
+   list of declarations:
+
+     |- <thy>_decs = SNOC dec_n (... (SNOC dec_1 <parent>_decs))
+
+   These constants only ever appear at the start of a list of declarations.
+   They are unfolded by remove_snocs, and thus also by get_thm and get_prog. *)
+
+val decs_suffix = "decs"
+
+fun dest_decs_const tm = let
+    val {Thy,Name,Ty} = dest_thy_const tm
+    val _ = Ty = decs_ty andalso String.isPrefix (Thy ^ "_" ^ decs_suffix) Name
+            orelse failwith "dest_decs_const"
+  in DB.fetch Thy (Name ^ "_def") end
+
+(* applies a conversion to the declarations of each block in an ML_code term *)
+fun ML_code_decs_conv conv tm = let
+    val block_conv = RAND_CONV (RAND_CONV (LAND_CONV conv))
+    fun blocks_conv tm =
+      if listSyntax.is_cons tm
+      then (LAND_CONV block_conv THENC RAND_CONV blocks_conv) tm
+      else ALL_CONV tm
+  in RATOR_CONV (RAND_CONV blocks_conv) tm end
+
+fun abbrev_decs (ML_code (ss,envs,vs,th)) = let
+    fun conv tm =
+      if is_const tm orelse not (null (free_vars tm)) then ALL_CONV tm
+      else GSYM (define_abbrev false (auto_name decs_suffix) tm)
+  in ML_code (ss,envs,vs,CONV_RULE (ML_code_decs_conv conv) th) end
+
+(* turns a list of declarations built using SNOC, APPEND, CONS, NIL and the
+   constants introduced by abbrev_decs into a plain list; the number of steps
+   is linear in the length of the list *)
+local
+  val APPEND_NIL_SYM = GSYM listTheory.APPEND_NIL
+  val (APPEND_nil,APPEND_cons) = CONJ_PAIR listTheory.APPEND
+  val APPEND_ASSOC_SYM = GSYM listTheory.APPEND_ASSOC
+  fun is_plain tm =
+    listSyntax.is_nil tm orelse listSyntax.is_cons tm andalso is_plain (rand tm)
+  (* input: xs ++ ys where ys is a plain list *)
+  fun append_conv tm = let
+    val xs = rand (rator tm)
+    in if listSyntax.is_snoc xs then
+         (REWR_CONV SNOC_APPEND_CONS THENC append_conv) tm
+       else if listSyntax.is_nil xs then
+         REWR_CONV APPEND_nil tm
+       else if listSyntax.is_cons xs then
+         (REWR_CONV APPEND_cons THENC RAND_CONV append_conv) tm
+       else if listSyntax.is_append xs then
+         (REWR_CONV APPEND_ASSOC_SYM THENC RAND_CONV append_conv
+          THENC append_conv) tm
+       else
+         (LAND_CONV (REWR_CONV (dest_decs_const xs)) THENC append_conv) tm
+    end
+  fun spine_conv tm =
+    if is_plain tm then ALL_CONV tm
+    else (REWR_CONV APPEND_NIL_SYM THENC append_conv) tm
+  fun elems_conv tm =
+    if listSyntax.is_nil tm then raise UNCHANGED
+    else (LAND_CONV dec_conv THENC RAND_CONV elems_conv) tm
+  and dec_conv tm =
+    if is_Dmod tm then RAND_CONV decs_conv tm
+    else if is_Dlocal tm then (LAND_CONV decs_conv THENC RAND_CONV decs_conv) tm
+    else raise UNCHANGED
+  and decs_conv tm = (spine_conv THENC elems_conv) tm
+in
+  val remove_snocs_conv = decs_conv
+end
+
+fun remove_snocs (ML_code (ss,envs,vs,th)) =
+  ML_code (ss,envs,vs,CONV_RULE (ML_code_decs_conv remove_snocs_conv) th)
+
+fun get_thm code = let val ML_code (_,_,_,th) = remove_snocs code in th end
+fun get_thm_raw (ML_code (ss,envs,vs,th)) = th
 fun get_v_defs (ML_code (ss,envs,vs,th)) = vs
 
-fun get_prog (ML_code (ss,envs,vs,th)) = case ML_code_blocks (concl th) of
+fun get_prog code = case ML_code_blocks (concl (get_thm code)) of
       [comm :: st :: prog :: _] => prog
     | _ => failwith ("get_prog: couldn't get toplevel declarations")
 fun get_Decls_thm code = let
@@ -672,15 +751,18 @@ fun get_next_exn_stamp s =
 
 fun add_prog prog_tm pick_name s = let
   val ts = fst (listSyntax.dest_list prog_tm)
-  in remove_snocs (foldl (fn (x,y) => add_dec x pick_name y) s ts) end
+  in foldl (fn (x,y) => add_dec x pick_name y) s ts end
 
-fun pack_ml_prog_state (ML_code (ss,envs,vs,th)) =
-  pack_4tuple (pack_list pack_thm) (pack_list pack_thm)
-    (pack_list pack_thm) pack_thm (ss,envs,vs,th)
+(* The first argument is the state that the translation in this theory started
+   from. Only what was added on top of that state is packed. *)
+fun pack_ml_prog_state (ML_code (ss0,envs0,vs0,_)) code = let
+    val ML_code (ss,envs,vs,th) = abbrev_decs code
+    val pack = pack_list_delta pack_thm
+  in pack_4tuple I I I pack_thm (pack (ss0,ss), pack (envs0,envs), pack (vs0,vs), th) end
 
-fun unpack_ml_prog_state t =
-  ML_code (unpack_4tuple (unpack_list unpack_thm) (unpack_list unpack_thm)
-    (unpack_list unpack_thm) unpack_thm t)
+fun unpack_ml_prog_state (ML_code (ss0,envs0,vs0,_)) t = let
+    val unpack = unpack_list_delta unpack_thm
+  in ML_code (unpack_4tuple (unpack ss0) (unpack envs0) (unpack vs0) unpack_thm t) end
 
 fun set_eval_state es (ML_code (ss,envs,vs,th)) = let
   val th1 = MATCH_MP ML_code_set_eval_state th

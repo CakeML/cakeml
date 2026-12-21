@@ -63,6 +63,19 @@ sig
     (* loading / storing state of translator *)
 
     val translation_extends   : string -> unit
+
+    (* Extends several translations at once. At most one of them can have a
+       CakeML program that the others do not extend; the translations in the
+       others must have been made using abs_translate. *)
+    val translation_extends_list : string list -> unit
+
+    (* Strict abstract mode: like translation_extends_list, but the CakeML
+       program cannot be changed in the current theory, i.e. only abs_translate
+       can be used and all types must have been registered in the extended
+       theories. Theories that use this can be built in parallel and then be
+       combined using translation_extends_list and concretise_all. *)
+    val abs_translation_extends  : string list -> unit
+
     val reset_translation     : unit -> unit   (* bring back to initial state *)
     val finalise_translation  : unit -> unit   (* happens automatically at export *)
 
@@ -124,7 +137,6 @@ sig
     val find_const_name : string -> string
     val add_v_thms : string * string * thm * thm -> unit
     val lookup_v_thm : term -> thm
-    val get_v_thms_ref : unit -> (string * string * term * thm * thm * string list) list ref
     val remove_Eq_from_v_thm : thm -> thm
     val clean_v_thms : unit -> unit
     val filter_v_thms : ((string * string * term * thm * thm * string list) -> bool) -> int

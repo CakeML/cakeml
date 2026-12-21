@@ -22,6 +22,24 @@ Definition EvalPatRel_def:
          then Rval([Conv NONE []]) else Rerr(Rraise ARB))
 End
 
+Theorem IMP_EvalPatRel:
+  ALL_DISTINCT (pat_bindings p) ∧
+  (∀x av refs.
+     a x av ⇒
+     if ∃vars. pat vars = x
+     then ∃env1. pmatch env.c refs p av [] = Match env1
+     else pmatch env.c refs p av [] = No_match) ⇒
+  EvalPatRel env a p pat
+Proof
+  rw [EvalPatRel_def]
+  \\ first_x_assum drule
+  \\ disch_then (qspec_then ‘refs’ assume_tac)
+  \\ Cases_on ‘∃vars. pat vars = x’
+  \\ full_simp_tac bool_ss []
+  \\ simp [evaluate_def,build_conv_def,do_con_check_def]
+  \\ metis_tac []
+QED
+
 (*
   This is very similar to pmatch_list (see theorems proving connection below).
   It omits some checks, which are unnecessary for the translator but needed in

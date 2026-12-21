@@ -11,11 +11,13 @@ open preamble
      ml_translatorTheory ml_progTheory ml_progLib
      ml_pmatchTheory ml_monadBaseTheory ml_monad_translatorBaseTheory
      ml_monad_translatorTheory evaluateTheory cfTacticsLib
-     Net List packLib
+     Net List packLib ml_translatorStateLib
 local open simpLib stringSimps mlstringSyntax mlstringTheory in end
 open ml_monadBaseLib
 
 open ml_monadStoreLib
+
+val match_term = quick_match_term;
 
 (******************************************************************************
 
@@ -202,6 +204,8 @@ val Eval_pat2 = get_term "Eval_pat2";
 val derive_case_EvalM_abs = get_term "derive_case_EvalM_abs";
 val Eval_name_RI_abs = get_term "Eval_name_RI_abs";
 val write_const = get_term "write_const";
+val build_rec_env_tm =
+  prim_mk_const {Name = "build_rec_env", Thy = "semanticPrimitives"};
 val RARRAY_REL_const = get_term "RARRAY_REL_const";
 val ARRAY_REL_const = get_term "ARRAY_REL_const";
 val W8ARRAY_const = get_term "W8ARRAY_const";
@@ -452,6 +456,67 @@ fun get_curr_env () =
       venvironment))
   else
     get_env (get_curr_prog_state ());
+
+(*
+  With a local state, theorems have a hypothesis of the form
+    nsLookup env.v (Short "f") = SOME (Recclosure env1 code "f")
+  for each local function that they depend on. There can be many of these and
+  they mention no variables apart from environments, so they are kept as
+  hypotheses, i.e. they are not made part of the side conditions.
+*)
+fun is_local_lookup tm =
+  can (match_term nsLookup_pat) tm andalso
+  let val (lhs,rhs) = dest_eq tm
+      val env = lhs |> rator |> rand |> rand
+      val vs = free_vars rhs
+  in is_var env andalso not (tmem v_env vs) andalso
+     List.all (fn v => type_of v = venvironment) vs end;
+
+fun local_lookup_name tm = tm |> lhs |> rand |> rand;
+
+fun disch_unless p th =
+  List.foldl (fn (h,th) => if p h then th else DISCH h th) th (hyp th);
+
+(* Same as disch_asms, but leaves the lookups of local functions *)
+fun disch_side_asms th =
+  let val discharged = disch_unless is_local_lookup th
+                       |> PURE_REWRITE_RULE [AND_IMP_INTRO]
+  in if is_imp (concl discharged) then discharged
+      else DISCH T discharged
+  end;
+
+(* The following two are for replacing env by new_env, which must be of the form
+   write name1 v1 (write name2 v2 (... env)). Use disch_for_env new_env before
+   inst_env new_env; it leaves only lookups that are unaffected by the writes. *)
+local
+  val lookup_write = lookup_var_write |> CONJUNCT2 |> CONJUNCT1
+  val cond_F = COND_CLAUSES |> SPEC_ALL |> CONJUNCT2
+  fun written_names env =
+    if is_var env then [] else
+      let val (n,_,env) = case strip_comb env of
+                            (_,[n,v,env]) => (n,v,env)
+                          | _ => failwith "written_names"
+      in n :: written_names env end
+  fun lookup_write_conv tm =
+    if is_var (tm |> rator |> rand |> rand) then ALL_CONV tm else
+      (REWR_CONV lookup_write THENC
+       RATOR_CONV (RATOR_CONV (RAND_CONV mlstring_EQ_CONV)) THENC
+       REWR_CONV cond_F THENC lookup_write_conv) tm
+  fun has_v_env tm = aconv (tm |> lhs |> rator |> rand |> rand) v_env
+in
+  fun disch_for_env new_env th = let
+    val names = written_names new_env
+    in disch_unless (fn h => is_local_lookup h andalso
+                             not (tmem (local_lookup_name h) names)) th end
+  fun inst_env new_env th = if aconv new_env v_env then th else let
+    val ss = [v_env |-> new_env]
+    val lookups = List.filter (fn h => is_local_lookup h andalso has_v_env h)
+                    (hyp th)
+    fun fix (h,th) = let
+      val lemma = lookup_write_conv (lhs (Term.subst ss h))
+      in PROVE_HYP (TRANS lemma (ASSUME h)) th end
+    in List.foldl fix (INST ss th) lookups end
+end;
 
 fun mk_PURE x = Term.inst [b_ty |-> gen1] PURE_const |>
                 (fn t => mk_icomb(t, x)) |>
@@ -1281,7 +1346,7 @@ fun inst_EvalM_bind th1 th2 = let
                     |> strip_forall |> snd |> dest_eq |> fst
         val hyps = hyp th
         val th = List.foldl (fn (a, th) =>
-          if can (match_term pat) a then th
+          if can (match_term pat) a orelse is_local_lookup a then th
           else if a ~~ a0 then th
             else DISCH a th) th hyps
         val th = PURE_REWRITE_RULE [AND_IMP_INTRO] th
@@ -1300,7 +1365,7 @@ fun inst_EvalM_bind th1 th2 = let
     val st_var = mk_var("st", !(#refs_type translator_state))
     val n_st = my_list_mk_comb(SND_const, [mk_comb(x,st_var)])
     val th2' = INST [st_var |-> n_st] th2'
-    val th1' = disch_asms th1
+    val th1' = disch_side_asms th1
     val result = MATCH_MP EvalM_bind (CONJ th1' th2')
     val result = UNDISCH result
 in result end;
@@ -1594,7 +1659,6 @@ fun inst_EvalM_env v th =
       val ri = mk_comb(inv, v)
       val assum = ISPECL_TM [str,ri] Eval_name_RI_abs
       val new_env = mk_write str v_var v_env
-      val old_env = new_env |> rand
       fun simp_EvalM_env tm =
         if can (match_term EvalM_pat) tm then
             REPEATC ((PURE_ONCE_REWRITE_CONV [EvalM_Var_SIMP]) THENC
@@ -1602,11 +1666,10 @@ fun inst_EvalM_env v th =
             (SIMP_CONV bool_ss [])) tm
         else NO_CONV tm
       val th = thx |> UNDISCH_ALL |> REWRITE_RULE [GSYM SafeVar_def]
-                   |> DISCH_ALL |> DISCH assum |> INST_ro
-                   |> SIMP_RULE bool_ss []
-                   |> INST [old_env|->new_env]
-                   |> SIMP_RULE bool_ss [Eval_Var_SIMP,lookup_var_write]
-                   |> REWRITE_RULE [lookup_cons_write,lookup_var_write]
+                   |> disch_for_env new_env |> DISCH assum |> INST_ro
+                   |> inst_env new_env
+                   |> PURE_REWRITE_RULE [Eval_Var_SIMP,lookup_cons_write,
+                                         lookup_var_write]
                    |> CONV_RULE (DEPTH_CONV mlstring_EQ_CONV)
                    |> SIMP_RULE bool_ss [SafeVar_def]
       val new_assum = fst (dest_imp (concl th))
@@ -1736,8 +1799,6 @@ fun inst_list_EvalM_env xl th = let
         val str = mlstringSyntax.mk_mlstring name
         val new_env = mk_write str v env
     in new_env end
-    val old_env =
-      (rand o rator o rator o rator o rator o concl o UNDISCH_ALL) th
     val new_env = List.foldl make_new_env v_env xv_pairs
 
     fun make_inv_assum (x,v) = let
@@ -1757,13 +1818,13 @@ fun inst_list_EvalM_env xl th = let
     fun DISCHL l th = foldl (fn (a, acc) => DISCH a acc) th l
 
     val th1 = th |> REWRITE_RULE [GSYM SafeVar_def]
-                 |> DISCH_ALL
-                 |> INST [old_env|->new_env]
+                 |> disch_for_env new_env
+                 |> inst_env new_env
                  |> SIMP_RULE bool_ss [Eval_Var_SIMP,lookup_var_write]
                  |> REWRITE_RULE [lookup_cons_write,lookup_var_write]
                  |> CONV_RULE (DEPTH_CONV mlstring_EQ_CONV)
                  |> SIMP_RULE bool_ss [SafeVar_def]
-                 |> disch_asms
+                 |> disch_side_asms
 
     val state_var = get_EvalM_state (UNDISCH_ALL th1 |> concl)
 
@@ -1953,10 +2014,10 @@ and inst_case_thm ctxt tm = let
                 then m2deep ctxt z
                 else hol2deep ctxt z
     val lemma = INST_ro lemma
-    val lemma = disch_asms lemma
     val new_env = get_Eval_env y
-    val env = v_env
-    val lemma = INST [env|->new_env] lemma
+    val lemma = disch_for_env new_env lemma |> PURE_REWRITE_RULE [AND_IMP_INTRO]
+    val lemma = if is_imp (concl lemma) then lemma else DISCH T lemma
+    val lemma = inst_env new_env lemma
     val (x1,x2) = dest_conj x handle HOL_ERR _ => (T,x)
     val (z1,z2) = dest_imp (concl lemma)
     val thz =
@@ -2018,7 +2079,7 @@ and inst_EvalM_handle ctxt EvalM_th tm = let
         val a_th = prove_in ctxt (a,EVAL_TAC)
     in MP th a_th end
     val lemma2 = prove_assumption lemma1 |> prove_assumption |> UNDISCH
-    val lemma3 = MATCH_MP lemma2 (disch_asms thx)
+    val lemma3 = MATCH_MP lemma2 (disch_side_asms thx)
 
     (* Match with thy2 *)
     val lemma4 = PURE_REWRITE_RULE [write_list_def] lemma3
@@ -2048,23 +2109,24 @@ and inst_EvalM_otherwise ctxt tm = let
         REPEATC ((PURE_ONCE_REWRITE_CONV [EvalM_Var_SIMP]) THENC
           (DEPTH_CONV mlstring_EQ_CONV) THENC (SIMP_CONV bool_ss [])) tm
     else NO_CONV tm
+    val new_env = ``write «v» i ^v_env``
     val th2 = th2 |> UNDISCH_ALL |> REWRITE_RULE [GSYM SafeVar_def]
-                  |> DISCH_ALL |> Q.INST [`env`|->`write «v» i env`]
+                  |> disch_for_env new_env |> inst_env new_env
                   |> REWRITE_RULE [Eval_Var_SIMP,lookup_cons_write]
                   |> UNDISCH_ALL
                   |> HYP_CONV_RULE (fn x => true) (DEPTH_CONV simp_EvalM_env)
-                  |> DISCH_ALL
+                  |> disch_unless is_local_lookup
                   |> REWRITE_RULE [lookup_cons_write,lookup_var_write]
                   |> CONV_RULE (DEPTH_CONV mlstring_EQ_CONV)
                   |> REWRITE_RULE []
-                  |> REWRITE_RULE [SafeVar_def] |> disch_asms
+                  |> REWRITE_RULE [SafeVar_def] |> disch_side_asms
     val st2 = concl th2 |> dest_imp |> snd |> get_EvalM_state
     val assums = concl th2 |> dest_imp |> fst
     val assums_eq = mk_comb(mk_abs(st2, assums), st2) |> BETA_CONV
     val th3 = CONV_RULE ((RATOR_CONV o RAND_CONV)
                 (PURE_ONCE_REWRITE_CONV [GSYM assums_eq])) th2 |>
               Q.GEN `i` |> GEN st2
-    val th4 = CONJ (disch_asms th1) th3
+    val th4 = CONJ (disch_side_asms th1) th3
     val result = MATCH_MP (SPEC_ALL EvalM_otherwise) th4 |>
                  CONV_RULE ((RATOR_CONV o RAND_CONV) (DEPTH_CONV BETA_CONV)) |>
                  UNDISCH
@@ -2080,8 +2142,8 @@ and m2deep_normal_fun_app ctxt tm = let
                 (PURE_REWRITE_CONV [ArrowM_def])))
     val thf = INST_ro thf
     val (thx,is_monad) = (
-      (hol2deep ctxt x |> HO_MATCH_MP (ISPEC_EvalM Eval_IMP_PURE) |> disch_asms, false)
-      handle _ => (disch_asms (m2deep ctxt x), true)
+      (hol2deep ctxt x |> HO_MATCH_MP (ISPEC_EvalM Eval_IMP_PURE) |> disch_side_asms, false)
+      handle _ => (disch_side_asms (m2deep ctxt x), true)
     )
     val thx = INST_ro thx
     (* If the argument is monadic, clean it by removing Eq and EqSt*)
@@ -2266,7 +2328,7 @@ and m2deep ctxt tm =
     val th2 = m2deep ctxt x2
     val (th1,th2) = inst_ro th1 th2
     val result = MATCH_MP (ISPEC_EvalM EvalM_PtrEq_If)
-               (LIST_CONJ [disch_asms th0, disch_asms th1, disch_asms th2])
+               (LIST_CONJ (List.map disch_side_asms [th0, th1, th2]))
       |> ml_translatorLib.discharge_ptr_eq_side |> UNDISCH
     in check_inv "if ptr_eq" tm result end else
   (* if statements *)
@@ -2277,7 +2339,7 @@ and m2deep ctxt tm =
     val th1 = m2deep ctxt x1
     val th2 = m2deep ctxt x2
     val (th1,th2) = inst_ro th1 th2
-    val th = MATCH_MP (ISPEC_EvalM EvalM_If) (LIST_CONJ [disch_asms th0, disch_asms th1, disch_asms th2])
+    val th = MATCH_MP (ISPEC_EvalM EvalM_If) (LIST_CONJ (List.map disch_side_asms [th0, th1, th2]))
     val result = UNDISCH th
     in check_inv "if" tm result end else
   (* access functions *)
@@ -3067,7 +3129,7 @@ fun m_translate_main ctxt def =
                         (EvalM_P_CONV (REWRITE_CONV [CONTAINER_def] THENC
                                        ONCE_REWRITE_CONV [GSYM def]))
         (* optimised generated code - do nothing *)
-        val th = disch_asms th
+        val th = (if is_rec then disch_asms else disch_side_asms) th
         val (th,v) = if no_params then (th,T) else let
             val params = (if is_rec then butlast rev_params else rev_params)
             val (x, xs) = (hd params, tl params)
@@ -3091,11 +3153,11 @@ fun m_translate_main ctxt def =
           (* remove parameters *)
           val th = DISCH_ALL th |> PURE_REWRITE_RULE[GSYM AND_IMP_INTRO] |>
                    UNDISCH_ALL
-          val th = disch_asms (clean_assumptions (disch_asms th))
+          val th = disch_side_asms (clean_assumptions (disch_side_asms th))
           val th = CONV_RULE (QCONV (DEPTH_CONV ETA_CONV)) th
           val th = CONV_RULE ((RATOR_CONV o RAND_CONV)
                               (SIMP_CONV std_ss [EVAL_T_F])) th
-          val th = clean_assumptions (disch_asms th)
+          val th = clean_assumptions (disch_side_asms th)
           val (lhs,rhs) = dest_eq (concl def)
 
           (* Precondition *)
@@ -3283,11 +3345,7 @@ fun update_local_precondition new_pre = let
 
 fun m_translate def =
   let
-    val st_ex_ignore_bind = Q.prove(
-      `st_ex_ignore_bind = (\ x y . st_ex_bind x (\ z . y))`,
-      rpt (match_mp_tac EQ_EXT >> rw[]) >>
-      fs[st_ex_ignore_bind_def, st_ex_bind_def]);
-    val def = REWRITE_RULE [st_ex_ignore_bind] def |> BETA_RULE
+    val def = REWRITE_RULE [st_ex_ignore_bind_eq_bind] def |> BETA_RULE
     val (is_rec,is_fun,results) =
       m_translate_main (Context.snapshot()) (* m_translate *) def
   in
@@ -3336,7 +3394,7 @@ fun m_translate def =
           val assum = concl th |> dest_imp |> fst
           val v = th |> hyp |> first (can (match_term assum)) |> rand
           val th = INST [rand assum |-> v] th |> UNDISCH
-          val th = disch_asms th |> REWRITE_RULE lemmas
+          val th = disch_side_asms th |> REWRITE_RULE lemmas
                      |> SIMP_RULE std_ss [lookup_var_def]
                      |> clean_assumptions |> UNDISCH_ALL
           val pre_def = (case pre of NONE => TRUTH | SOME pre_def => pre_def)
@@ -3363,7 +3421,7 @@ fun m_translate def =
         val lemma = th |> DISCH lookup_var_assum
                        |> GENL [state_var, v_env]
                        |> MATCH_MP LOOKUP_VAR_EvalM_ArrowM_IMP
-                       |> disch_asms |> clean_assumptions |> UNDISCH_ALL
+                       |> disch_side_asms |> clean_assumptions |> UNDISCH_ALL
         val pre_def = (case pre of NONE => TRUTH | SOME pre_def => pre_def)
         val th =
           if !(#local_state_init_H translator_state) then let
@@ -3424,15 +3482,36 @@ fun instantiate_local_environment th = let
     val th = Thm.INST [env |-> new_env] th
 in th end
 
+(* For an abbreviation ____f_code____ = [(name1,_,_); ...; (nameN,_,_)] this
+   returns SOME (|- MAP FST ____f_code____ = [name1; ...; nameN]). *)
+local
+  val (map_nil,map_cons) = CONJ_PAIR listTheory.MAP
+  fun names_conv tm =
+    (REWR_CONV map_nil ORELSEC
+     (REWR_CONV map_cons THENC LAND_CONV (REWR_CONV FST) THENC
+      RAND_CONV names_conv)) tm
+in
+  fun abbrev_fun_names code_def = let
+    val c = code_def |> concl |> dest_eq |> fst
+    in if not (listSyntax.is_list_type (type_of c)) then NONE else let
+      val x = mk_var("x",listSyntax.dest_list_type (type_of c))
+      val fst_tm = pairSyntax.mk_fst x |> rator
+      in listSyntax.mk_map (fst_tm,c)
+         |> (RAND_CONV (REWR_CONV code_def) THENC names_conv) |> SOME end
+    end
+end
+
+(* Simplifies the lookups in the hypotheses. This leaves the abbreviations in
+   local_code_abbrevs folded, since the code that they stand for is large. *)
 fun clean_lookup_assums th = let
-    val th = remove_local_code_abbrevs th
-    val th = HYP_CONV_RULE (fn x => true)
+    fun is_env_update tm =
+      same_const write_const tm orelse same_const build_rec_env_tm tm
+    val names = List.mapPartial abbrev_fun_names
+                  (!(#local_code_abbrevs translator_state))
+    val th = HYP_CONV_RULE (can (find_term is_env_update))
       (SIMP_CONV list_ss
-        (build_rec_env_def :: lookup_var_write :: LOOKUP_ASSUM_SIMP ::
-          FOLDR :: mlstring_rewrites)) th
-    val th = HYP_CONV_RULE (fn x => true)
-      (PURE_REWRITE_CONV (List.map GSYM
-        (!(#local_code_abbrevs translator_state)))) th
+        (LOOKUP_REC_ENV_SIMP :: lookup_var_write :: LOOKUP_ASSUM_SIMP ::
+          names @ mlstring_rewrites)) th
     val th = MP (DISCH T th ) TRUTH handle HOL_ERR _ => th
 in th end
 
@@ -4033,96 +4112,92 @@ local
       raise mk_HOL_ERR "ml_monad_translatorLib" "check_uptodate_term"
             "Bad, out-of-date junk present"
 
-  fun pack_translator_state () =
-    pack_list I [
-      pack_type                                 (!(#refs_type st)),
-      pack_type                                 (!(#exn_type st)),
-     (pack_option pack_thm)                     (!(#VALID_STORE_THM st)),
-      pack_thm                                  (!(#EXN_TYPE_def st)),
-      pack_term                                 (!(#EXN_TYPE st)),
-     (pack_list pack_string)                    (all_type_theories ()),
-     (pack_list (pack_pair pack_term pack_thm)) (!(#exn_handles st)),
-     (pack_list (pack_pair pack_term pack_thm)) (!(#exn_raises st)),
-     (pack_list (pack_pair pack_thm pack_thm))  (!(#exn_functions_defs st)),
-      pack_term                                 (!(#default_H st)),
-      pack_thm                                  (!(#H_def st)),
-      pack_term                                 (!(#H st)),
-     (pack_list (pack_pair pack_term pack_thm)) (!(#access_patterns st)),
-     (pack_list (pack_pair pack_thm pack_thm))  (!(#refs_functions_defs st)),
-     (pack_list (pack_6tuple
-                 pack_thm pack_thm pack_thm
-                 pack_thm pack_thm pack_thm))   (!(#rarrays_functions_defs st)),
-     (pack_list (pack_5tuple
-                 pack_thm pack_thm pack_thm
-                 pack_thm pack_thm))            (!(#farrays_functions_defs st)),
-     (pack_term (if !(#local_state_init_H st) then T else F)),
-     (pack_option pack_thm)                     (!(#store_pinv_def st)),
-     (pack_list
-        (pack_pair pack_term pack_term))        (!(#dynamic_refs_bindings st)),
-     (pack_list pack_thm)                       (!(#local_code_abbrevs st)),
-     (pack_list (pack_pair pack_type pack_thm)  (!(#mem_derive_case_ref st)))
+  (*
+    Only the changes compared to the state of the extended theory are stored
+    for the components that are lists. A component of the state is represented
+    by a function for storing it, a function for loading it, and a function that
+    updates the base value that the changes are relative to.
+  *)
+  fun value_field get set = {pack = get, load = set, set_base = K ()}
+  fun ref_field pack unpack r =
+    value_field (fn () => pack (!r)) (fn d => r := unpack d)
+  fun list_field pack unpack r = let
+    val base = ref []
+    in {pack = fn () => pack_list_delta pack (!base, !r),
+        load = fn d => r := unpack_list_delta unpack (!base) d,
+        set_base = fn extends => base := (if extends then !r else [])} end
+
+  val (pack_term_thm,unpack_term_thm) =
+    (pack_pair pack_term pack_thm, unpack_pair unpack_term unpack_thm)
+  val (pack_thm_thm,unpack_thm_thm) =
+    (pack_pair pack_thm pack_thm, unpack_pair unpack_thm unpack_thm)
+
+  val state_fields = [
+      ref_field pack_type unpack_type             (#refs_type st),
+      ref_field pack_type unpack_type             (#exn_type st),
+      ref_field (pack_option pack_thm) (unpack_option unpack_thm)
+                                                  (#VALID_STORE_THM st),
+      ref_field pack_thm unpack_thm               (#EXN_TYPE_def st),
+      ref_field pack_term unpack_term             (#EXN_TYPE st),
+      (* The theory this state was saved from is recorded in the packed list,
+         so its definitions remain reachable after extending. *)
+      value_field (fn () => pack_list pack_string (all_type_theories ()))
+                  (fn d => #type_theories st := unpack_list unpack_string d),
+      list_field pack_term_thm unpack_term_thm    (#exn_handles st),
+      list_field pack_term_thm unpack_term_thm    (#exn_raises st),
+      list_field pack_thm_thm unpack_thm_thm      (#exn_functions_defs st),
+      ref_field pack_term unpack_term             (#default_H st),
+      ref_field pack_thm unpack_thm               (#H_def st),
+      ref_field pack_term unpack_term             (#H st),
+      list_field pack_term_thm unpack_term_thm    (#access_patterns st),
+      list_field pack_thm_thm unpack_thm_thm      (#refs_functions_defs st),
+      list_field
+        (pack_6tuple pack_thm pack_thm pack_thm pack_thm pack_thm pack_thm)
+        (unpack_6tuple unpack_thm unpack_thm unpack_thm
+                       unpack_thm unpack_thm unpack_thm)
+                                                  (#rarrays_functions_defs st),
+      list_field
+        (pack_5tuple pack_thm pack_thm pack_thm pack_thm pack_thm)
+        (unpack_5tuple unpack_thm unpack_thm unpack_thm unpack_thm unpack_thm)
+                                                  (#farrays_functions_defs st),
+      ref_field (fn b => pack_term (if b then T else F)) (fn d => unpack_term d ~~ T)
+                                                  (#local_state_init_H st),
+      ref_field (pack_option pack_thm) (unpack_option unpack_thm)
+                                                  (#store_pinv_def st),
+      list_field (pack_pair pack_term pack_term) (unpack_pair unpack_term unpack_term)
+                                                  (#dynamic_refs_bindings st),
+      list_field pack_thm unpack_thm              (#local_code_abbrevs st),
+      list_field (pack_pair pack_type pack_thm) (unpack_pair unpack_type unpack_thm)
+                                                  (#mem_derive_case_ref st)
     ]
+
+  (* the theory that the translation in this theory extends *)
+  val extended_thy = ref (NONE : string option)
 
   fun save_translator_state () =
     let
-      val data = pack_translator_state()
+      val data = pack_pair (pack_option pack_string) (pack_list (fn f => #pack f ()))
+                   (!extended_thy, state_fields)
     in
       check_uptodate_term data;
       export data
     end
 
-  fun unpack_translator_state data = (
-    case (unpack_list I data) of
-      [
-        refs_type, exn_type, VALID_STORE_THM, EXN_TYPE_def, EXN_TYPE,
-        type_theories, exn_handles, exn_raises, exn_functions_defs, default_H,
-        H_def, H, access_patterns, refs_functions_defs, rarrays_functions_defs,
-        farrays_functions_defs, local_state_init_H, store_pinv_def,
-        dynamic_refs_bindings, local_code_abbrevs, mem_derive_case_ref
-      ] => let
-        (* The theory this state was saved from is recorded in the packed list,
-           so its definitions remain reachable after extending. *)
-        val type_theories_unpacked = type_theories |>
-                                     (unpack_list unpack_string)
-      in
-        #refs_type st := (refs_type |> unpack_type);
-        #exn_type st := (exn_type |> unpack_type);
-        #VALID_STORE_THM st := (VALID_STORE_THM |> (unpack_option unpack_thm));
-        #EXN_TYPE_def st := (EXN_TYPE_def |> unpack_thm);
-        #EXN_TYPE st := (EXN_TYPE |> unpack_term);
-        #type_theories st := type_theories_unpacked;
-        #exn_handles st := (exn_handles |>
-                            (unpack_list (unpack_pair unpack_term unpack_thm)));
-        #exn_raises st := (exn_raises |>
-                            (unpack_list (unpack_pair unpack_term unpack_thm)));
-        #exn_functions_defs st := (exn_functions_defs |>
-                            (unpack_list (unpack_pair unpack_thm unpack_thm)));
-        #default_H st := (default_H |> unpack_term);
-        #H_def st := (H_def |> unpack_thm);
-        #H st := (H |> unpack_term);
-        #access_patterns st := (access_patterns |>
-          (unpack_list (unpack_pair unpack_term unpack_thm)));
-        #refs_functions_defs st :=
-          (refs_functions_defs |>
-            (unpack_list (unpack_pair unpack_thm unpack_thm)));
-        #rarrays_functions_defs st :=
-          (rarrays_functions_defs |>
-            (unpack_list (unpack_6tuple unpack_thm unpack_thm unpack_thm
-                                        unpack_thm unpack_thm unpack_thm)));
-        #farrays_functions_defs st := (farrays_functions_defs |>
-            (unpack_list (unpack_5tuple unpack_thm unpack_thm unpack_thm
-                                        unpack_thm unpack_thm)));
-        #local_state_init_H st := (unpack_term local_state_init_H ~~ T);
-        #store_pinv_def st := (store_pinv_def |> (unpack_option unpack_thm));
-        #dynamic_refs_bindings st := (dynamic_refs_bindings |>
-            (unpack_list (unpack_pair unpack_term unpack_term)));
-        #local_code_abbrevs st :=
-            (local_code_abbrevs |> (unpack_list unpack_thm));
-        #mem_derive_case_ref st := (mem_derive_case_ref |>
-            (unpack_list (unpack_pair unpack_type unpack_thm)))
-      end
-  | _ => failwith "Could not load translator state."
-  );
+  fun load_translator_state name =
+    case segment_data {thyname = name} of
+        NONE => raise mk_HOL_ERR "ml_monad_translatorLib"
+                      "m_translation_extends"
+                      ("No monadic translator state for theory " ^ name)
+      | SOME data => let
+          val (parent,fields) =
+            unpack_pair (unpack_option unpack_string) (unpack_list I) data
+          val _ = case parent of
+                    NONE => List.app (fn f => #set_base f false) state_fields
+                  | SOME thy => load_translator_state thy
+          val _ = ListPair.appEq (fn (f,d) => #load f d) (state_fields,fields)
+                  handle ListPair.UnequalLengths =>
+                    failwith "Could not load translator state."
+        in List.app (fn f => #set_base f true) state_fields end
 
   val finalised = ref false
 
@@ -4145,11 +4220,8 @@ in
 
   fun m_translation_extends name = (
     print ("Loading monadic translator state from: " ^ name ^ "... ");
-    case segment_data {thyname = name} of
-        NONE => raise mk_HOL_ERR "ml_monad_translatorLib"
-                      "m_translation_extends"
-                      ("No monadic translator state for theory " ^ name)
-      | SOME data => unpack_translator_state data;
+    load_translator_state name;
+    extended_thy := SOME name;
     print "Done.\n";
     translation_extends name
   );

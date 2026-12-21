@@ -44,6 +44,11 @@ sig
                      string (* var name *) ->
                      ml_prog_state -> ml_prog_state
 
+  val add_Dlet_no_ptr_eq : thm (* |- no_ptr_eq exp *) ->
+                           thm (* eval_rel thm *) ->
+                           string (* var name *) ->
+                           ml_prog_state -> ml_prog_state
+
   val add_Denv     : thm (* declare_env thm *) ->
                      string (* var name *) ->
                      ml_prog_state -> ml_prog_state
@@ -76,7 +81,8 @@ sig
   val remove_snocs : ml_prog_state -> ml_prog_state
   val clean_state  : ml_prog_state -> ml_prog_state
 
-  val get_thm      : ml_prog_state -> thm (* ML_code thm *)
+  val get_thm      : ml_prog_state -> thm (* ML_code thm, program as a plain list *)
+  val get_thm_raw  : ml_prog_state -> thm (* ML_code thm, as stored in the state *)
   val get_env      : ml_prog_state -> term (* env in ML_code thm *)
   val get_state    : ml_prog_state -> term (* state in ML_code thm *)
   val get_v_defs   : ml_prog_state -> thm list (* v abbrev defs *)
@@ -87,8 +93,10 @@ sig
   val get_next_exn_stamp  : ml_prog_state -> int
   val get_next_type_stamp : ml_prog_state -> int
 
-  val pack_ml_prog_state   : ml_prog_state -> ThyDataSexp.t
-  val unpack_ml_prog_state : ThyDataSexp.t -> ml_prog_state
+  (* pack_ml_prog_state s0 s packs what was added to s0 in order to reach s;
+     unpack_ml_prog_state s0 reconstructs s from s0 and the packed data *)
+  val pack_ml_prog_state   : ml_prog_state -> ml_prog_state -> ThyDataSexp.t
+  val unpack_ml_prog_state : ml_prog_state -> ThyDataSexp.t -> ml_prog_state
 
   val define_abbrev : bool -> string -> term -> thm
 

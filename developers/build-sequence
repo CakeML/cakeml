@@ -222,6 +222,7 @@ examples/template/translation
 examples/template/compilation
 
 translator/okasaki-examples
+translator/parallel-examples
 translator/other-examples
 translator/other-examples/auxiliary
 compiler/parsing/tests
