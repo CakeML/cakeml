@@ -194,6 +194,12 @@ QED
 
 val res = cv_trans (check_type_definition_expand |> SRULE [GSYM MAP_MAP_o])
 
+val _ = cv_auto_trans find_missing_def;
+val _ = cv_auto_trans
+  (check_same_names_def |> expand |>
+   SRULE [option_case_rand, failwith_def, st_ex_return_def, FUN_EQ_THM]);
+val _ = cv_auto_trans or_pat_types_def;
+
 val infer_p_pre = cv_auto_trans_pre "" infer_p_expand;
 
 val infer_shape_pre = cv_auto_trans_pre "" infer_shape_expand;
@@ -335,7 +341,9 @@ Proof
   \\ gvs [add_constraint_pre_eq] \\ rw []
   \\ gvs [to_type_name_check_sub]
   \\ imp_res_tac type_name_check_sub_success
-  \\ gvs [type_name_check_subst_success]
+  \\ gvs [type_name_check_subst_success,check_same_names_success,
+          add_constraint_success]
+  \\ imp_res_tac unifyTheory.t_unify_wfs \\ gvs []
 QED
 
 Theorem IMP_map_t_walkstar_pre:

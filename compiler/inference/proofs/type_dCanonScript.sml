@@ -190,6 +190,15 @@ Proof
     >> irule tenv_equiv_extend_dec_tenv
     >> simp [])
   >~ [`type_shape`] >- metis_tac [type_shape_tenv_equiv]
+  >>~- ([`RES_FORALL _ _`],
+    fs [RES_FORALL, FORALL_PROD]
+    \\ res_tac
+    \\ rpt (first_assum (irule_at (Pos hd)))
+    \\ rpt strip_tac
+    \\ first_x_assum drule
+    \\ strip_tac
+    \\ qexists_tac `bindings`
+    \\ metis_tac [type_p_tenv_equiv])
   \\ fs[RES_FORALL, FORALL_PROD] \\ rw[]
   \\ res_tac
   \\ imp_res_tac type_p_tenv_equiv
@@ -673,6 +682,10 @@ Proof
   rw[]>>
   simp[Once type_p_cases,check_freevars_ts_tid_rename,ts_tid_rename_def]>>
   TRY(fs[good_remap_def,prim_type_nums_def]>>NO_TAC)
+  >~ [`PERM`]
+  >- (
+    first_assum (irule_at Any)>>
+    fs[MAP_MAP_o,o_DEF,ELIM_UNCURRY,ETA_AX,PERM_MAP])
   >- (
     fs[MAP_MAP_o,o_DEF,ts_tid_rename_type_subst]>>
     fs[remap_tenv_def,nsLookup_nsMap]>>
@@ -924,6 +937,7 @@ Resume type_e_ts_tid_rename[Mat]:
   \\ first_x_assum drule \\ strip_tac \\ rw[]
   \\ imp_res_tac type_p_ts_tid_rename
   \\ asm_exists_tac \\ rw[]
+  \\ rfs[ts_tid_rename_def,good_remap_def,prim_type_nums_def]
 QED
 
 Resume type_e_ts_tid_rename[Let]:

@@ -129,6 +129,13 @@ Proof
   >- (PairCases_on `v'` >>
       fs [] >>
       metis_tac [APPEND_ASSOC, APPEND, sub_completion_more_vars])
+  >- ( (* Por case *)
+    rename1 `infer_p _ _ p2 _ = (M_success res2, _)` >>
+    PairCases_on `res2` >>
+    imp_res_tac sub_completion_add_constraints >>
+    fs [] >>
+    imp_res_tac sub_completion_unify2 >>
+    metis_tac [APPEND_ASSOC, APPEND])
   >- (
     imp_res_tac type_name_check_subst_state >>
     fs [] >>
@@ -247,6 +254,48 @@ QED
 
 (* ---------- Soundness ---------- *)
 
+Theorem or_pat_types_MEM[local]:
+  ∀(env1:('a # 'b) list) env2 f x t.
+    MAP f (MAP SND env1) = MAP f (or_pat_types env1 env2) ∧
+    set (MAP FST env1) ⊆ set (MAP FST env2) ∧ MEM (x,t) env1 ⇒
+    ∃t2. MEM (x,t2) env2 ∧ f t = f t2
+Proof
+  ho_match_mp_tac or_pat_types_ind >> rw [or_pat_types_def]
+  >- (
+    FULL_CASE_TAC >> fs [ALOOKUP_NONE] >>
+    metis_tac [ALOOKUP_MEM]) >>
+  metis_tac []
+QED
+
+Theorem or_pat_types_PERM[local]:
+  ∀(env1:('a # 'b) list) env2 f.
+  ALL_DISTINCT (MAP FST env1) ∧ ALL_DISTINCT (MAP FST env2) ∧
+  set (MAP FST env1) = set (MAP FST env2) ∧
+  MAP f (MAP SND env1) = MAP f (or_pat_types env1 env2) ⇒
+  PERM (MAP (λ(x,t). (x, f t)) env1) (MAP (λ(x,t). (x, f t)) env2)
+Proof
+  rpt strip_tac >>
+  `∀x t. MEM (x,t) env1 ⇒ ∃t2. MEM (x,t2) env2 ∧ f t = f t2`
+    by metis_tac [or_pat_types_MEM, SUBSET_REFL] >>
+  `∀e. ALL_DISTINCT (MAP FST e) ⇒ ALL_DISTINCT (MAP (λ(x,t). (x, f t)) e)`
+    by (
+      rw [] >> irule (Q.ISPEC `FST` ALL_DISTINCT_MAP) >>
+      fs [MAP_MAP_o, o_DEF, UNCURRY, ETA_THM]) >>
+  irule PERM_ALL_DISTINCT >>
+  simp [MEM_MAP, EXISTS_PROD, FORALL_PROD] >>
+  rpt gen_tac >> eq_tac >> strip_tac
+  >- (first_x_assum drule >> metis_tac []) >>
+  rename1 `MEM (x,t2) env2` >>
+  `MEM x (MAP FST env1)`
+    by (
+      asm_rewrite_tac [] >> simp [MEM_MAP, EXISTS_PROD] >>
+      first_assum (irule_at Any)) >>
+  pop_assum (strip_assume_tac o SRULE [MEM_MAP, EXISTS_PROD]) >>
+  first_assum (irule_at Any) >>
+  last_x_assum drule >> strip_tac >>
+  imp_res_tac ALOOKUP_ALL_DISTINCT_MEM >> gvs []
+QED
+
 Theorem infer_p_sound:
   (!l ienv p st t tenv env st' tvs extra_constraints s.
     infer_p l ienv p st = (M_success (t,env), st') ∧
@@ -337,6 +386,39 @@ Proof
       rw [t_walkstar_eqn1, convert_t_def, Tref_def] >>
       fs [convert_env_def] >>
       metis_tac [])
+  >- ( (* Por case *)
+    rename1 `infer_p _ _ p1 st = (M_success (t1,env1), st1)` >>
+    rename1 `infer_p _ _ p2 st1 = (M_success res2, st2)` >>
+    PairCases_on `res2` >> fs [] >>
+    rename1 `infer_p _ _ p2 st1 = (M_success (t2,env2), st2)` >>
+    rename1 `t_unify st2.subst t1 t2 = SOME s2` >>
+    `t_wfs st1.subst ∧ t_wfs st2.subst ∧ t_wfs s2 ∧ t_wfs st'.subst`
+      by metis_tac [infer_p_wfs, t_unify_wfs, pure_add_constraints_wfs] >>
+    drule_all sub_completion_add_constraints >> strip_tac >>
+    drule_all sub_completion_unify2 >> strip_tac >>
+    `sub_completion tvs st2.next_uvar st2.subst
+       ((t1,t2)::(ZIP (MAP SND env1,or_pat_types env1 env2) ++ extra_constraints)) s`
+      by fs [] >>
+    drule_all (cj 1 sub_completion_infer_p) >> strip_tac >>
+    `t_walkstar s t1 = t_walkstar s t2`
+      by metis_tac [t_unify_apply, sub_completion_apply] >>
+    `MAP (t_walkstar st'.subst) (MAP SND env1) =
+     MAP (t_walkstar st'.subst) (or_pat_types env1 env2)`
+      by (
+        drule_all pure_add_constraints_apply >>
+        simp [GSYM MAP_MAP_o, MAP_ZIP]) >>
+    drule_all sub_completion_apply_list >> strip_tac >>
+    `ALL_DISTINCT (MAP FST (convert_env s env1))`
+      by fs [convert_env_def, MAP_MAP_o, o_DEF, UNCURRY, ETA_THM] >>
+    qexists_tac `convert_env s env2` >>
+    simp [GSYM convert_env_def] >>
+    rpt (conj_tac >- metis_tac []) >>
+    simp [convert_env_def] >>
+    qspecl_then [`env1`, `env2`, `λt. convert_t (t_walkstar s t)`]
+      (irule o SRULE []) or_pat_types_PERM >>
+    simp [] >>
+    qpat_x_assum `MAP (t_walkstar s) _ = _` (mp_tac o Q.AP_TERM `MAP convert_t`) >>
+    simp [MAP_MAP_o, o_DEF])
   >- (drule (hd (CONJUNCTS infer_p_wfs)) >>
       disch_then drule >>
       rw [] >>
@@ -733,6 +815,101 @@ Proof
                   mp_tac) >>
     impl_tac >- (fs [env_rel_sound_def, ienv_ok_def] >> metis_tac [infer_e_wfs]) >>
     simp [])
+  >>~- ([`type_pes _ _ _ _ (_::_) _ _`],
+    qmatch_goalsub_abbrev_tac `(p,g,e)::pes` >>
+    rename1 `infer_p _ _ p st = (M_success res1, st1)` >>
+    PairCases_on `res1` >> fs [] >>
+    rename1 `infer_p _ _ p st = (M_success (t1',env1), st1)` >>
+    rename1 `t_unify st1.subst t1 t1' = SOME s1` >>
+    qmatch_assum_abbrev_tac `infer_e _ ienv2 e _ = (M_success t2', st2)` >>
+    rename1 `t_unify st2.subst t2 t2' = SOME s2` >>
+    `t_wfs st1.subst ∧ t_wfs s1` by metis_tac [infer_p_wfs, t_unify_wfs] >>
+    `st.next_uvar ≤ st1.next_uvar` by metis_tac [infer_p_next_uvar_mono] >>
+    `∃ts. sub_completion (num_tvs tenvE) st2.next_uvar s2 ts s`
+      by (
+        drule_all sub_completion_infer_pes >> strip_tac >> fs [] >>
+        metis_tac []) >>
+    `∃ts. sub_completion (num_tvs tenvE) st2.next_uvar st2.subst ts s`
+      by metis_tac [sub_completion_unify2] >>
+    `∃ts. sub_completion (num_tvs tenvE) st1.next_uvar s1 ts s`
+      by (
+        imp_res_tac sub_completion_infer >> fs [] >>
+        imp_res_tac sub_completion_unify2 >>
+        imp_res_tac sub_completion_infer >> fs [] >>
+        metis_tac []) >>
+    `∃ts. sub_completion (num_tvs tenvE) st1.next_uvar st1.subst ts s`
+      by metis_tac [sub_completion_unify2] >>
+    `t_wfs s` by metis_tac [sub_completion_wfs] >>
+    `type_p (num_tvs tenvE) tenv p (convert_t (t_walkstar s t1'))
+       (convert_env s env1)`
+      by metis_tac [infer_p_sound, ienv_ok_def, env_rel_sound_def] >>
+    `t_walkstar s t1 = t_walkstar s t1'`
+      by metis_tac [t_unify_apply, sub_completion_apply] >>
+    drule (cj 1 infer_p_check_t) >> strip_tac >>
+    `ienv_ok (count st1.next_uvar) ienv2`
+      by (
+        fs [ienv_ok_def, ienv_val_ok_def, Abbr `ienv2`] >>
+        irule nsAll_nsAppend >>
+        irule_at Any nsAll_alist_to_ns >>
+        conj_tac >- fs [EVERY_MAP, LAMBDA_PROD] >>
+        irule nsAll_mono >>
+        HINT_EXISTS_TAC >>
+        simp [FORALL_PROD] >>
+        metis_tac [check_t_more4]) >>
+    qabbrev_tac `tenvE2 = bind_var_list 0 (convert_env s env1) tenvE` >>
+    `num_tvs tenvE2 = num_tvs tenvE`
+      by simp [Abbr `tenvE2`, num_tvs_bind_var_list] >>
+    `env_rel_sound s ienv2 tenv tenvE2`
+      by (
+        simp [Abbr `ienv2`, Abbr `tenvE2`] >>
+        irule env_rel_sound_merge0 >>
+        fs [sub_completion_def, EVERY_MEM, FORALL_PROD] >>
+        metis_tac [check_t_more5]) >>
+    (* st3 is the state after the guard, if there is one *)
+    `∃st3. st1.next_uvar ≤ st3.next_uvar ∧ t_wfs st3.subst ∧
+           infer_e l ienv2 e st3 = (M_success t2', st2) ∧
+           (∀ge. g = SOME ge ⇒ type_e tenv tenvE2 ge Tbool)`
+      by (
+        qpat_assum `infer_e _ _ e _ = _` (irule_at Any) >>
+        simp [Abbr `g`] >>
+        rename1 `infer_e _ _ _ (st1 with subst := s1) = (M_success tg, stg)` >>
+        rename1 `t_unify stg.subst tg _ = SOME sg` >>
+        `t_wfs stg.subst ∧ st1.next_uvar ≤ stg.next_uvar`
+          by (
+            imp_res_tac (cj 1 infer_e_wfs) >>
+            imp_res_tac (cj 1 infer_e_next_uvar_mono) >> gvs []) >>
+        drule_all sub_completion_infer >> strip_tac >> fs [] >>
+        `∃ts. sub_completion (num_tvs tenvE) stg.next_uvar stg.subst ts s`
+          by metis_tac [sub_completion_unify2] >>
+        `t_wfs sg ∧
+         t_walkstar s tg = t_walkstar s (Infer_Tapp [] Tbool_num)`
+          by metis_tac [t_unify_apply, t_unify_wfs, sub_completion_apply] >>
+        qpat_assum `infer_e _ _ _ (st1 with subst := _) = _`
+          (first_x_assum o resolve_then (Pos hd) mp_tac) >>
+        simp [] >>
+        disch_then drule >> simp [] >>
+        disch_then drule >>
+        simp [t_walkstar_eqn1, convert_t_def, Tbool_def]) >>
+    `st3.next_uvar ≤ st2.next_uvar ∧ t_wfs st2.subst ∧ t_wfs s2`
+      by metis_tac [infer_e_wfs, infer_e_next_uvar_mono, t_unify_wfs] >>
+    `ienv_ok (count st3.next_uvar) ienv2 ∧ ienv_ok (count st2.next_uvar) ienv`
+      by metis_tac [ienv_ok_more, LESS_EQ_TRANS] >>
+    `t_walkstar s t2 = t_walkstar s t2'`
+      by metis_tac [t_unify_apply, sub_completion_apply] >>
+    `type_e tenv tenvE2 e (convert_t (t_walkstar s t2'))`
+      by (
+        qpat_assum `infer_e _ _ _ st3 = _`
+          (first_x_assum o resolve_then (Pos hd) irule) >>
+        simp [] >> metis_tac []) >>
+    drule (cj 1 infer_p_bindings) >> strip_tac >>
+    qpat_assum `infer_pes _ _ _ _ _ _ = _`
+      (first_x_assum o resolve_then (Pos hd) mp_tac) >>
+    simp [] >>
+    disch_then drule >> simp [] >>
+    disch_then drule >> strip_tac >>
+    simp [type_pes_cons] >>
+    qpat_assum `type_p _ _ _ _ _` (irule_at Any) >>
+    fs [])
   >> rw [check_t_def] >>
   fs [check_t_def] >>
   ONCE_REWRITE_TAC [type_e_cases] >>
@@ -776,13 +953,13 @@ Proof
                   fs [] >>
                   metis_tac [sub_completion_more_vars]) >>
      rw [RES_FORALL] >>
-     `?p e. x = (p,e)` by (PairCases_on `x` >> metis_tac []) >>
+     `?p g e. x = (p,g,e)` by (PairCases_on `x` >> metis_tac []) >>
      rw [] >>
      `t_wfs st''.subst` by metis_tac [infer_e_wfs] >>
      `st.next_uvar ≤ st''.next_uvar` by metis_tac [infer_e_next_uvar_mono] >>
      `type_pes (num_tvs tenvE) 0 tenv tenvE pes (convert_t (t_walkstar s (Infer_Tapp [] Texn_num))) (convert_t (t_walkstar s t))` by metis_tac [ienv_ok_more] >>
      fs [type_pes_def, RES_FORALL] >>
-     pop_assum (mp_tac o Q.SPEC `(p,e')`) >>
+     pop_assum (mp_tac o Q.SPEC `(p,g,e')`) >>
      rw [Texn_def] >>
      imp_res_tac sub_completion_wfs >>
      fs [t_walkstar_eqn1, convert_t_def, Texn_def] >>
@@ -1011,7 +1188,7 @@ Proof
      `type_e tenv tenvE e (convert_t (t_walkstar s t1))` by metis_tac [] >>
      qexists_tac `convert_t (t_walkstar s t1)` >>
      rw [RES_FORALL] >>
-     `?p e. x = (p,e)` by (PairCases_on `x` >> metis_tac []) >>
+     `?p g e. x = (p,g,e)` by (PairCases_on `x` >> metis_tac []) >>
      rw [] >>
      `t_wfs (st'' with next_uvar := st''.next_uvar + 1).subst`
               by (rw [] >>
@@ -1026,7 +1203,7 @@ Proof
      `type_pes (num_tvs tenvE) 0 tenv tenvE pes (convert_t (t_walkstar s t1)) (convert_t (t_walkstar s (Infer_Tuvar st''.next_uvar)))`
               by metis_tac [] >>
      fs [type_pes_def, RES_FORALL] >>
-     pop_assum (mp_tac o Q.SPEC `(p,e')`) >>
+     pop_assum (mp_tac o Q.SPEC `(p,g,e')`) >>
      rw [])
  >- ( (* Let *)
    imp_res_tac (CONJUNCT1 infer_e_wfs)
@@ -1208,97 +1385,6 @@ Proof
  >- metis_tac [sub_completion_infer_es]
  >- metis_tac [infer_e_wfs, infer_e_next_uvar_mono, ienv_ok_more]
  >- rw [type_pes_def, RES_FORALL]
- >- (
-     `?t env'. v' = (t,env')` by (PairCases_on `v'` >> metis_tac []) >>
-     rw [] >>
-     `∃ts. sub_completion (num_tvs tenvE) (st'''' with subst:= s'').next_uvar (st'''' with subst:= s'').subst ts s`
-                   by metis_tac [sub_completion_infer_pes] >>
-     fs [] >>
-     `∃ts. sub_completion (num_tvs tenvE) st''''.next_uvar st''''.subst ts s`
-              by metis_tac [sub_completion_unify2] >>
-     `∃ts. sub_completion (num_tvs tenvE) (st'' with subst := s').next_uvar (st'' with subst := s').subst ts s`
-              by metis_tac [sub_completion_infer] >>
-     fs [] >>
-     `∃ts. sub_completion (num_tvs tenvE) st''.next_uvar st''.subst ts s`
-              by metis_tac [sub_completion_unify2] >>
-     `type_p (num_tvs tenvE) tenv p (convert_t (t_walkstar s t)) (convert_env s env')`
-              by metis_tac [infer_p_sound, ienv_ok_def, env_rel_sound_def] >>
-     `t_wfs (st'' with subst := s').subst`
-           by (rw [] >>
-               metis_tac [infer_p_wfs, t_unify_wfs]) >>
-     imp_res_tac infer_p_check_t >>
-     `ienv_ok (count (st'' with subst:=s').next_uvar)
-        (ienv with <|inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) (SND (t,env')))) ienv.inf_v;
-                     mv := msBindList (MAP (λ(n,t). (n,0,t)) env') ienv.mv|>)`
-           by (
-             fs [ienv_ok_def, ienv_val_ok_def]
-             >> irule nsAll_nsAppend
-             >> simp []
-             >> conj_tac >- (
-               irule nsAll_alist_to_ns
-               >> simp [EVERY_MAP, EVERY_MEM]
-               >> rw []
-               >> pairarg_tac
-               >> fs []
-               >> pairarg_tac
-               >> fs []
-               >> pairarg_tac
-               >> fs []
-               >> rw []
-               >> fs [EVERY_MEM]
-               >> first_x_assum drule
-               >> simp [])
-             >- (
-               irule nsAll_mono
-               >> HINT_EXISTS_TAC
-               >> drule (CONJUNCT1 infer_p_next_uvar_mono)
-               >> rw []
-               >> pairarg_tac
-               >> fs []
-               >> metis_tac [check_t_more4])) >>
-     `env_rel_sound s
-       (ienv with <|inf_v := nsAppend (alist_to_ns (MAP (λ(n,t). (n,0,t)) env')) ienv.inf_v;
-                    mv := msBindList (MAP (λ(n,t). (n,0,t)) env') ienv.mv|>)
-       tenv
-       (bind_var_list 0 (convert_env s env') tenvE)`
-              by (
-                irule env_rel_sound_merge0
-                >> simp []
-                >> imp_res_tac sub_completion_wfs
-                >> fs [sub_completion_def]
-                >> fs [EVERY_MEM]
-                >> rw []
-                >> pairarg_tac
-                >> fs []
-                >> `(λ(x,t). check_t 0 (count st''.next_uvar) t) e'` by metis_tac []
-                >> rw []
-                >> fs []
-                >> metis_tac [check_t_more5]) >>
-     `type_e tenv (bind_var_list 0 (convert_env s env') tenvE) e (convert_t (t_walkstar s t2'))`
-               by (
-                 first_x_assum match_mp_tac >>
-                 rw [] >>
-                 metis_tac [SND, num_tvs_bind_var_list]) >>
-     rw [type_pes_cons] >|
-     [imp_res_tac infer_p_bindings >>
-          metis_tac [APPEND_NIL],
-      qexists_tac `(convert_env s env')` >>
-           rw [] >>
-           imp_res_tac infer_p_wfs >>
-           imp_res_tac infer_e_wfs >>
-           imp_res_tac t_unify_apply >>
-           metis_tac [t_unify_wfs, sub_completion_apply],
-      `t_wfs (st'''' with subst := s'').subst`
-           by (rw [] >>
-               metis_tac [t_unify_wfs, infer_e_wfs]) >>
-          `(st.next_uvar ≤ (st'''' with subst := s'').next_uvar)`
-                  by (fs [] >>
-                      imp_res_tac infer_p_next_uvar_mono >>
-                      imp_res_tac infer_e_next_uvar_mono >>
-                      fs [] >>
-                      decide_tac) >>
-          `ienv_ok (count (st'''' with subst := s'').next_uvar) ienv` by metis_tac [ienv_ok_more] >>
-          metis_tac []])
  >- (
  `t_wfs st'''.subst ∧ t_wfs (st with next_uvar := st.next_uvar + 1).subst` by metis_tac [infer_e_wfs, infer_st_rewrs] >>
      imp_res_tac sub_completion_infer_funs >>

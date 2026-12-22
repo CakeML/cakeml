@@ -595,6 +595,47 @@ Proof
   metis_tac []
 QED
 
+Theorem find_missing_NONE:
+  ∀xs ys. find_missing xs ys = NONE ⇔ set xs ⊆ set ys
+Proof
+  Induct >> rw [find_missing_def]
+QED
+
+Theorem check_same_names_success:
+  check_same_names l xs ys s = (M_success r, s') ⇔
+  s = s' ∧ set xs = set ys
+Proof
+  simp [check_same_names_def, SET_EQ_SUBSET, GSYM find_missing_NONE] >>
+  rpt CASE_TAC >>
+  simp [failwith_def, st_ex_return_def]
+QED
+
+Theorem LENGTH_or_pat_types[simp]:
+  ∀tenv1 tenv2. LENGTH (or_pat_types tenv1 tenv2) = LENGTH tenv1
+Proof
+  ho_match_mp_tac or_pat_types_ind >> simp [or_pat_types_def]
+QED
+
+Theorem EVERY_or_pat_types:
+  ∀tenv1 tenv2.
+    EVERY (P o SND) tenv1 ∧ EVERY (P o SND) tenv2 ⇒
+    EVERY P (or_pat_types tenv1 tenv2)
+Proof
+  ho_match_mp_tac or_pat_types_ind >> rw [or_pat_types_def] >>
+  CASE_TAC >> imp_res_tac ALOOKUP_MEM >> fs [EVERY_MEM] >>
+  first_x_assum drule >> simp []
+QED
+
+Theorem EVERY_ZIP_or_pat_types:
+  EVERY (P o SND) tenv1 ∧ EVERY (P o SND) tenv2 ⇒
+  EVERY (λ(t1,t2). P t1 ∧ P t2)
+    (ZIP (MAP SND tenv1, or_pat_types tenv1 tenv2))
+Proof
+  strip_tac >>
+  `EVERY P (or_pat_types tenv1 tenv2)` by simp [EVERY_or_pat_types] >>
+  fs [EVERY_EL, EL_ZIP, EL_MAP]
+QED
+
 Theorem type_name_subst_ms_to_ns_ns_copy[simp]:
   type_name_subst (ms_to_ns (ns_copy tenvT)) = type_name_subst tenvT
 Proof
@@ -806,6 +847,7 @@ val success_eqns =
              oneTheory.one, check_type_definition_success,
              get_next_uvar_success, apply_subst_list_success, guard_success,
              read_def, option_case_eq, check_dups_success,
+             check_same_names_success,
              type_name_check_subst_success,
              check_ctor_types_success,
              check_ctors_success, infer_open_success];
@@ -874,6 +916,7 @@ Proof
     PairCases_on `v'` >>
     first_x_assum drule>>
     simp[])
+  >- metis_tac [PAIR]
   >- metis_tac []
   >- (PairCases_on `v'` >>
       PairCases_on `v''` >>
@@ -922,6 +965,15 @@ Proof
 ho_match_mp_tac pure_add_constraints_ind >>
 rw [pure_add_constraints_def] >>
 metis_tac []
+QED
+
+Theorem pure_add_constraints_exists_trans[local]:
+  (pure_add_constraints s1 ts1 s2 ∧ (∃ts. pure_add_constraints s2 ts s3) ⇒
+   ∃ts. pure_add_constraints s1 ts s3) ∧
+  (t_unify s1 t1 t2 = SOME s2 ∧ (∃ts. pure_add_constraints s2 ts s3) ⇒
+   ∃ts. pure_add_constraints s1 ts s3)
+Proof
+  metis_tac [pure_add_constraints_append, pure_add_constraints_def]
 QED
 
 Theorem infer_p_constraints:
@@ -1022,10 +1074,10 @@ Proof
   >- (drule (cj 1 infer_shape_constraints) >> strip_tac >>
       irule_at Any (iffRL pure_add_constraints_append) >>
       first_assum (irule_at Any) >> first_assum (irule_at Any))
-  >~ [‘t_unify s2.subst t1 (FST v) = SOME s’]
-  >- (Cases_on ‘v’ >> gvs[] >>
-      prove_tac [pure_add_constraints_append, pure_add_constraints_def,
-                 infer_p_constraints, type_name_check_subst_state])
+  >>~- ([‘t_unify s2.subst t1 (FST v) = SOME s’],
+      Cases_on ‘v’ >> gvs[] >>
+      drule (cj 1 infer_p_constraints) >> strip_tac >>
+      metis_tac [pure_add_constraints_exists_trans])
   >~ [‘supported_arith a ty’]
   >- (Cases_on ‘supported_arith a ty’
       \\ gvs [failwith_def,AllCaseEqs(),st_ex_bind_def,st_ex_return_def]
@@ -1142,6 +1194,7 @@ rw [] >>
 res_tac >>
 fs []
 >- prove_tac [pure_add_constraints_wfs]
+>- metis_tac [pure_add_constraints_wfs, t_unify_wfs]
 >- metis_tac [t_unify_wfs, type_name_check_subst_state]
 QED
 
@@ -1599,6 +1652,14 @@ Proof
   ho_match_mp_tac infer_p_ind >>
   rw [infer_p_def, success_eqns, remove_pair_lem] >>
   rw [check_t_def]
+  >>~- ([`or_pat_types _ _`],
+    rename1 `infer_p _ _ p1 st = (M_success _, st1)` >>
+    rename1 `infer_p _ _ p2 st1 = (M_success res2, st2)` >>
+    PairCases_on `res2` >>
+    imp_res_tac (cj 1 infer_p_next_uvar_mono) >>
+    rpt (first_x_assum drule >> strip_tac) >>
+    gvs [EVERY_MEM, FORALL_PROD] >>
+    metis_tac [check_t_more4])
   >- (PairCases_on `v'` >>
       fs [remove_pair_lem, EVERY_MEM] >>
       rw [] >>
@@ -1809,6 +1870,28 @@ Proof
       metis_tac [check_s_more2, infer_p_next_uvar_mono])
   >- ( (* Pas case *) PairCases_on `v'` >>
       metis_tac [check_s_more2, infer_p_next_uvar_mono])
+  >- ( (* Por case *)
+    rename1 `infer_p _ _ p1 st = (M_success (t1,env1), st1)` >>
+    rename1 `infer_p _ _ p2 st1 = (M_success res2, st2)` >>
+    PairCases_on `res2` >>
+    imp_res_tac (cj 1 infer_p_wfs) >>
+    imp_res_tac (cj 1 infer_p_next_uvar_mono) >>
+    imp_res_tac (cj 1 infer_p_check_t) >>
+    `check_s tvs (count st2.next_uvar) st2.subst` by metis_tac [] >>
+    `∀t. (check_t 0 (count st1.next_uvar) t ⇒ check_t tvs (count st2.next_uvar) t) ∧
+         (check_t 0 (count st2.next_uvar) t ⇒ check_t tvs (count st2.next_uvar) t)`
+      by metis_tac [check_t_more2, check_t_more4, arithmeticTheory.ADD_0] >>
+    fs [] >>
+    irule pure_add_constraints_check_s >>
+    qpat_x_assum `pure_add_constraints _ _ _` (irule_at Any) >>
+    imp_res_tac t_unify_wfs >>
+    simp [] >>
+    irule_at Any t_unify_check_s >>
+    qpat_x_assum `t_unify _ _ _ = _` (irule_at Any) >>
+    irule_at Any EVERY_ZIP_or_pat_types >>
+    qpat_x_assum `st2.next_uvar = _` (assume_tac o GSYM) >>
+    fs [EVERY_MEM, FORALL_PROD] >>
+    metis_tac [])
   >- (
     irule t_unify_check_s >>
     qexists_tac `st''.subst` >>
@@ -2271,6 +2354,33 @@ Proof
   fs [EVERY_MEM] >> metis_tac [check_t_more4]
 QED
 
+Theorem check_t_0_count[local]:
+  check_t 0 (count n) t ∧ n ≤ m ⇒ check_t tvs (count m) t
+Proof
+  metis_tac [check_t_more2, check_t_more4, DECIDE ``!y. y + 0n = y``]
+QED
+
+Theorem infer_e_unify_check_s[local]:
+  infer_e l ienv e st = (M_success t, st') ∧
+  t_unify st'.subst t (Infer_Tapp [] tc) = SOME s ∧
+  t_wfs st.subst ∧
+  ienv_ok (count st.next_uvar) ienv ∧
+  check_s tvs (count st'.next_uvar) st'.subst ⇒
+  st.next_uvar ≤ st'.next_uvar ∧ t_wfs s ∧
+  check_s tvs (count st'.next_uvar) s
+Proof
+  strip_tac >>
+  drule (cj 1 infer_e_check_t) >> impl_tac >- fs [ienv_ok_def] >>
+  drule_all (cj 1 infer_e_wfs) >>
+  drule (cj 1 infer_e_next_uvar_mono) >>
+  rpt strip_tac
+  >- simp []
+  >- metis_tac [t_unify_wfs] >>
+  drule t_unify_check_s >> disch_then irule >>
+  simp [check_t_def] >>
+  metis_tac [check_t_more2, DECIDE ``!y. y + 0n = y``]
+QED
+
 Theorem infer_e_check_s:
  (!l ienv e st st' t tvs.
     infer_e l ienv e st = (M_success t, st') ∧
@@ -2595,18 +2705,15 @@ Proof
    >> simp []
    >> disch_then drule
    >> rw []
-   >> qpat_x_assum `t_unify _ _ _ = _` mp_tac
-   >> rename1 `t_unify _ t1 t1' = SOME s1`
-   >> drule (REWRITE_RULE [Once CONJ_SYM] t_unify_wfs)
-   >> drule t_unify_check_s
-   >> rpt (disch_then drule)
+   >> rename1 `t_unify st1.subst t1 t1' = SOME s1`
    >> `check_t tvs (count st1.next_uvar) t1 ∧ check_t tvs (count st1.next_uvar) t1'`
      by metis_tac [check_t_more2, check_t_more4, DECIDE ``!y. y + 0n = y``]
-   >> rw []
-   >> qmatch_assum_abbrev_tac `infer_e _ (ienv with <|inf_v := nsAppend bindings2 ienv.inf_v; mv := mbindings2|>) _ _ = (M_success t2', st2)`
-   >> `ienv_val_ok (count st1.next_uvar) (nsAppend bindings2 ienv.inf_v)`
+   >> `t_wfs s1 ∧ check_s tvs (count st1.next_uvar) s1`
+     by metis_tac [t_unify_wfs, t_unify_check_s]
+   >> qmatch_assum_abbrev_tac `infer_e _ ienv2 e _ = (M_success t2', st2)`
+   >> `ienv_ok (count st1.next_uvar) ienv2`
      by (
-       fs [ienv_ok_def, ienv_val_ok_def, Abbr `bindings2`]
+       fs [ienv_ok_def, ienv_val_ok_def, Abbr `ienv2`]
        >> irule nsAll_nsAppend
        >> conj_tac >- (
          irule nsAll_alist_to_ns
@@ -2622,31 +2729,61 @@ Proof
          >> rw []
          >> rpt (pairarg_tac >> fs [])
          >> metis_tac [check_t_more4]))
-   >> drule (CONJUNCT1 infer_e_check_t)
-   >> simp []
-   >> impl_tac >- simp [Abbr `mbindings2`, Abbr `bindings2`]
+   (* st3 is the state after the guard, if there is one *)
+   >> `∃st3. st1.next_uvar ≤ st3.next_uvar ∧ t_wfs st3.subst ∧
+             check_s tvs (count st3.next_uvar) st3.subst ∧
+             infer_e l ienv2 e st3 = (M_success t2', st2)`
+     by (
+       qpat_x_assum `infer_e _ _ e _ = _` (irule_at Any)
+       >> simp []
+       >> drule infer_e_unify_check_s
+       >> simp []
+       >> disch_then irule
+       >> qpat_assum `t_unify _ _ (Infer_Tapp [] _) = _` (irule_at Any)
+       >> first_x_assum irule
+       >> qpat_assum `infer_e _ _ ge _ = _` (irule_at Any)
+       >> simp [])
+   >> qpat_x_assum `infer_e _ _ _ (st1 with subst := _) = _` kall_tac
+   >> rpt (qpat_x_assum `t_unify _ _ (Infer_Tapp [] _) = _` kall_tac)
+   >> `ienv_ok (count st3.next_uvar) ienv2 ∧ ienv_ok (count st3.next_uvar) ienv`
+     by metis_tac [ienv_ok_more, LESS_EQ_TRANS]
+   >> `check_s tvs (count st2.next_uvar) st2.subst`
+     by (
+       qpat_assum `infer_e _ _ _ st3 = _`
+         (first_x_assum o resolve_then (Pos hd) irule)
+       >> simp [])
+   >> `check_t 0 (count st2.next_uvar) t2'`
+     by (
+       drule (CONJUNCT1 infer_e_check_t)
+       >> disch_then irule
+       >> fs [ienv_ok_def])
    >> drule (CONJUNCT1 infer_e_next_uvar_mono)
-   >> drule (CONJUNCT1 infer_e_wfs)
-   >> simp [ienv_ok_def]
-   >> rw []
-   >> rename1 `t_unify _ t2 t2' = SOME s2`
-   >> drule (REWRITE_RULE [Once CONJ_SYM] t_unify_wfs)
-   >> drule t_unify_check_s
-   >> simp []
-   >> rpt (disch_then drule)
-   >> `check_t tvs (count st2.next_uvar) t2 ∧ check_t tvs (count st2.next_uvar) t2'`
-     by metis_tac [check_t_more2, check_t_more4, DECIDE ``!y. y + 0n = y``]
-   >> rw []
+   >> drule_all (CONJUNCT1 infer_e_wfs)
+   >> rpt strip_tac
+   >> rename1 `t_unify st2.subst t2 t2' = SOME s2`
+   >> `st.next_uvar ≤ st2.next_uvar` by decide_tac
+   >> `∀tvs. check_t tvs (count st2.next_uvar) t1 ∧ check_t tvs (count st2.next_uvar) t2`
+     by (
+       rw []
+       >> irule check_t_0_count
+       >> qexists_tac `st.next_uvar`
+       >> simp [])
+   >> `check_t tvs (count st2.next_uvar) t2'`
+     by (irule check_t_0_count >> qexists_tac `st2.next_uvar` >> simp [])
+   >> `t_wfs s2 ∧ check_s tvs (count st2.next_uvar) s2`
+     by (
+       irule_at Any t_unify_wfs
+       >> irule_at Any t_unify_check_s
+       >> qpat_assum `t_unify st2.subst _ _ = _` (irule_at Any)
+       >> qpat_assum `t_unify st2.subst _ _ = _` (irule_at Any)
+       >> simp [])
    >> first_x_assum drule
    >> simp []
    >> disch_then irule
    >> simp []
-   >> conj_tac >- metis_tac [ienv_ok_more]
-   >> conj_tac >- (
-     fs [Abbr `bindings2`, Abbr `mbindings2`]
-     >> first_x_assum drule
-     >> simp [ienv_ok_def])
-   >> metis_tac [check_t_more4])
+   >> irule ienv_ok_more
+   >> qexists_tac `st.next_uvar`
+   >> simp [])
  >- (
    first_x_assum drule
    >> first_x_assum drule
@@ -4070,6 +4207,23 @@ Proof
     fs[hide_def,SUBSET_DEF,MEM_MAP,PULL_EXISTS,EVERY_MEM,inf_set_tids_subset_def]>>
     fs[prim_tids_def,prim_type_nums_def]>>
     metis_tac[])
+  >- ( (* Por case *)
+    rename1 `infer_p _ _ p1 st = (M_success (t1,env1), st1)` >>
+    rename1 `infer_p _ _ p2 st1 = (M_success res2, st2)` >>
+    PairCases_on `res2` >>
+    imp_res_tac (cj 1 infer_p_wfs) >>
+    rpt (first_x_assum drule >> strip_tac) >>
+    fs [hide_def] >> rfs [] >>
+    imp_res_tac t_unify_wfs >>
+    `EVERY (inf_set_tids_subset tids) (or_pat_types env1 res21)`
+      by simp [EVERY_or_pat_types] >>
+    simp [GSYM inf_set_tids_subset_def] >>
+    irule pure_add_constraints_set_tids >>
+    qpat_x_assum `pure_add_constraints _ _ _` (irule_at Any) >>
+    simp [MAP_ZIP] >>
+    irule_at Any (cj 1 t_unify_set_tids) >>
+    qpat_x_assum `t_unify _ _ _ = _` (irule_at Any) >>
+    fs [EVERY_MAP, o_DEF])
   >- (
     imp_res_tac type_name_check_subst_state >>
     imp_res_tac type_name_check_subst_thm >>
@@ -4273,6 +4427,50 @@ Proof
     first_x_assum drule >> simp [hide_def] >> strip_tac >>
     drule (cj 1 infer_e_wfs) >> simp [] >> strip_tac >>
     drule (cj 1 infer_shape_inf_set_tids) >> simp [])
+  >>~- ([`infer_p`],
+    fs [hide_def] >>
+    rename1 `infer_p _ _ p st = (M_success res1, st1)` >>
+    PairCases_on `res1` >>
+    drule (cj 1 infer_p_inf_set_tids) >>
+    disch_then (qspec_then `tids` mp_tac) >> simp [] >> strip_tac >>
+    drule_at (Pos last) (cj 1 infer_p_wfs) >> simp [] >> strip_tac >>
+    fs [] >>
+    rename1 `t_unify st1.subst t1 _ = SOME s1` >>
+    `t_wfs s1 ∧ inf_set_tids_subst tids s1`
+      by metis_tac [t_unify_wfs, cj 1 t_unify_set_tids] >>
+    qmatch_assum_abbrev_tac `infer_e _ ienv2 body _ = (M_success t2', st2)` >>
+    `inf_set_tids_ienv tids ienv2 ∧ ienv2.mv = ns_copy ienv2.inf_v ∧
+     ienv2.mc = ns_copy ienv2.inf_c ∧ ienv2.mt = ns_copy ienv2.inf_t`
+      by (
+        fs [Abbr `ienv2`, inf_set_tids_ienv_def] >>
+        match_mp_tac nsAll_nsAppend >> simp [] >>
+        match_mp_tac nsAll_alist_to_ns >>
+        fs [EVERY_MAP, UNCURRY, o_DEF]) >>
+    (* st3 is the state after the guard, if there is one *)
+    `∃st3. t_wfs st3.subst ∧ inf_set_tids_subst tids st3.subst ∧
+           infer_e l ienv2 body st3 = (M_success t2', st2)`
+      by (
+        qpat_x_assum `infer_e _ _ body _ = _` (irule_at Any) >>
+        simp [] >>
+        qpat_assum `infer_e _ _ _ (st1 with subst := _) = _`
+          (first_x_assum o resolve_then (Pos hd) mp_tac) >>
+        simp [] >> strip_tac >>
+        drule (cj 1 infer_e_wfs) >> simp [] >> strip_tac >>
+        `inf_set_tids_subset tids (Infer_Tapp [] Tbool_num)`
+          by fs [inf_set_tids_subset_def, inf_set_tids_def, prim_tids_def,
+                 prim_type_nums_def] >>
+        metis_tac [t_unify_wfs, cj 1 t_unify_set_tids]) >>
+    qpat_x_assum `infer_e _ _ _ (st1 with subst := _) = _` kall_tac >>
+    `t_wfs st2.subst` by (drule (cj 1 infer_e_wfs) >> simp []) >>
+    `inf_set_tids_subset tids t2' ∧ inf_set_tids_subst tids st2.subst`
+      by (
+        qpat_assum `infer_e _ _ _ st3 = _`
+          (first_x_assum o resolve_then (Pos hd) mp_tac) >>
+        simp []) >>
+    rename1 `t_unify st2.subst t2 _ = SOME s2` >>
+    `t_wfs s2 ∧ inf_set_tids_subst tids s2`
+      by metis_tac [t_unify_wfs, cj 1 t_unify_set_tids] >>
+    first_x_assum drule >> simp [])
   >> fs[inf_set_tids_subset_def,inf_set_tids_def]>>
   TRY(fs[prim_tids_def,prim_type_nums_def,hide_def]>> NO_TAC)>>
   rpt(first_x_assum drule) >> rw[] >>
@@ -4394,30 +4592,6 @@ Proof
     \\ simp[GSYM set_tids_subset_def]
     \\ match_mp_tac set_tids_subset_type_name_subst
     \\ fs[inf_set_tids_unconvert,inf_set_tids_subset_def,set_tids_subset_def] )
-  >- (
-    first_x_assum match_mp_tac >>
-    rpt(t_unify_set_tids |> CONJUNCT1 |> SIMP_RULE std_ss [PULL_FORALL,AND_IMP_INTRO]
-        |> first_x_assum o mp_then(Pat`t_unify`)(qspec_then ‘tids’ mp_tac))
-    \\ simp[inf_set_tids_subset_def,inf_set_tids_def]
-    \\ rename1`infer_p _ _ _ _ = (M_success pp,_)`
-    \\ Cases_on`pp`
-    \\ imp_res_tac infer_p_wfs
-    \\ fs[]
-    \\ rpt strip_tac
-    \\ first_x_assum irule
-    \\ first_x_assum irule
-    \\ conj_tac
-    >- (
-      fs[inf_set_tids_ienv_def]
-      \\ match_mp_tac nsAll_nsAppend
-      \\ fs[]
-      \\ match_mp_tac nsAll_alist_to_ns
-      \\ fs[inf_set_tids_subset_def,EVERY_MAP,UNCURRY]
-      \\ imp_res_tac infer_p_inf_set_tids
-      \\ rfs[o_DEF,inf_set_tids_subset_def,inf_set_tids_ienv_def] )
-    \\ first_x_assum irule
-    \\ imp_res_tac infer_p_inf_set_tids
-    \\ rfs[inf_set_tids_subset_def] )
   >- (
     conj_tac >- (
       fsrw_tac[DNF_ss][]
