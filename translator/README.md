@@ -56,7 +56,10 @@ Demonstration of using ml_sptreeLib to translate the sptree functions.
 
 [ml_translatorLib.sml](ml_translatorLib.sml):
 The HOL to CakeML translator itself.
-The main entry point is the translate function.
+The main entry points are cml_trans and cml_trans_pre, and their variants
+cml_auto_trans and cml_auto_trans_pre, which translate the definitions of
+constants that have not been translated yet, and cml_abs_trans etc. for
+abstract translations.
 
 [ml_translatorScript.sml](ml_translatorScript.sml):
 This script defines Eval and other core definitions used by the

@@ -182,6 +182,8 @@ sig
     exception UnableToTranslate of term
     exception PreconditionGenerated of string list * term list
     val precondition_error : string -> string -> term list -> string -> exn
+    exception UnsupportedType of hol_type
+    val unsupported_type_error : hol_type -> exn
 
     val find_const_name : string -> string
     val add_v_thms : string * string * thm * thm -> unit

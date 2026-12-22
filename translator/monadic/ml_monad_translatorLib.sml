@@ -2397,7 +2397,9 @@ and m2deep ctxt tm = (
     in check_inv "comb" tm result end else
   if is_const tm then raise UnableToTranslate tm else
   failwith ("cannot translate: " ^ term_to_string tm))
-  handle e as HOL_ERR _ => (note_failed_subterm tm e; raise e);
+  handle e as HOL_ERR _ => (note_failed_subterm tm e; raise e)
+       | e as UnsupportedType ty =>
+           (note_failed_subterm tm (unsupported_type_error ty); raise e);
 
 
 (******************************************************************************
@@ -3193,6 +3195,10 @@ fun m_translate_main ctxt (allow_pre,force_pre,pre_names) def =
   (* cml_m_trans_main reports UnableToTranslate, from which cml_m_auto_trans
      may recover *)
   handle UnableToTranslate tm => raise UnableToTranslate tm
+       | UnsupportedType ty => let
+           val e = unsupported_type_error ty
+           in print_failed_translation def ""; print_failed_subterm e;
+              raise e end
        | e => (print_failed_translation def ""; print_failed_subterm e;
                Portable.reraise e)
 

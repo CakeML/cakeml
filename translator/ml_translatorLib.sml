@@ -202,6 +202,33 @@ fun the (SOME x) = x | the _ = failwith("the of NONE")
 (* like total, but only HOL_ERR gives NONE: other exceptions propagate *)
 fun total_hol_err f x = SOME (f x) handle HOL_ERR _ => NONE
 
+(* the innermost subterm whose translation raised an error, and the error's
+   message: recorded as the error passes through hol2deep (the outer
+   subterms see the same message), and printed if the translation fails *)
+val failed_subterm = ref (NONE : (term * string) option);
+
+fun note_failed_subterm tm e =
+  case e of
+    HOL_ERR r => let
+      val msg = message_of r
+      in case !failed_subterm of
+           SOME (_, m) => if m <> "" andalso String.isSubstring m msg then ()
+                          else failed_subterm := SOME (tm, msg)
+         | NONE => failed_subterm := SOME (tm, msg) end
+  | _ => ()
+
+fun reset_failed_subterm () = failed_subterm := NONE
+
+(* prints the subterm whose translation raised e, if it is known *)
+fun print_failed_subterm e =
+  case (e, !failed_subterm) of
+    (HOL_ERR r, SOME (t, m)) =>
+      if String.isSubstring m (message_of r) then
+        print ("The error arose in the translation of:\n\n  " ^
+               term_to_string t ^ "\n\n")
+      else ()
+  | _ => ()
+
 fun clean_lowercase s = let
   fun f c = if #"a" <= c andalso c <= #"z" then implode [c] else
             if #"A" <= c andalso c <= #"Z" then implode [chr (ord c + 32)] else
@@ -641,6 +668,46 @@ fun word_ty_ok ty =
     end
   else false;
 
+(* why the translator cannot translate the type ty, if it knows a reason;
+   only called when a translation has failed *)
+fun unsupported_type_reason ty =
+  if wordsSyntax.is_word_type ty andalso not (word_ty_ok ty) then
+    SOME (if fcpSyntax.is_numeric_type (wordsSyntax.dest_word_type ty) then
+            "words are supported only up to 64 bits, i.e. word1 to word64"
+          else
+            "words are supported only at a fixed width of at most 64 bits; " ^
+            "instantiate the width, e.g. with INST_TYPE [alpha |-> ``:64``]")
+  else case total dest_thy_type ty of
+    NONE => NONE
+  | SOME {Thy, Tyop, ...} =>
+    if Thy = "realax" andalso Tyop = "real" then
+      SOME ("real numbers are supported, as rationals, once basis/RatProg " ^
+            "is loaded: translation_extends a theory that extends RatProg, " ^
+            "e.g. one built on the basis")
+    else if Thy = "finite_map" andalso Tyop = "fmap" then
+      SOME ("finite maps are supported only once the key type has been " ^
+            "given a total order with MapProgLib.add_fmap_for_cmp; see " ^
+            "translator/other-examples/example_fmapProgScript.sml")
+    else if Thy = "fcp" andalso Tyop = "cart" then
+      SOME ("finite Cartesian products (fcp) are supported only as words; " ^
+            "use lists or vectors instead")
+    else if not (can TypeBase.axiom_of ty) then
+      SOME ("it is not a datatype, and only datatypes can be registered " ^
+            "automatically; other types need a refinement invariant, " ^
+            "registered with add_type_inv")
+    else NONE
+
+(* the type as it is written in a sentence, i.e. without the leading colon *)
+fun type_in_text ty = let
+  val s = type_to_string ty
+  in if String.isPrefix ":" s then String.extract (s, 1, NONE) else s end
+
+fun unsupported_type_error ty =
+  ERR "translate" ("cannot translate the type " ^ type_in_text ty ^
+    (case unsupported_type_reason ty of
+       SOME reason => ": " ^ reason
+     | NONE => ", which has not been registered (see register_type)"))
+
 val mlstring_ty = mlstringSyntax.mlstring_ty;
 
 local
@@ -864,6 +931,12 @@ in
       in () end
   end
   fun set_types_base () = (base_state := get_type_state ())
+  (* registering a type records the invariants of its types before they are
+     defined; restoring the state undoes a registration that failed *)
+  val saved_type_state = get_type_state
+  fun restore_type_state (x1,x2,x3,x4,x5) =
+    (type_mappings := x1; other_types := x2; preprocessor_rws := x3;
+     type_memory := x4; all_eq_lemmas := x5)
 end
 
 
@@ -2284,7 +2357,8 @@ local
     val _ = end_timing start
     in res end
     handle (e as HOL_ERR _) =>
-    raise wrap_exn "ml_translatorLib" "add_type" e
+      if isSome (unsupported_type_reason ty) then raise unsupported_type_error ty
+      else raise wrap_exn "ml_translatorLib" "add_type" e
   fun lookup_add_type ctxt ty =
     lookup_type_thms ty handle HOL_ERR _ => (add_type ctxt ty; lookup_type_thms ty)
   fun conses_of ty = let
@@ -2292,11 +2366,23 @@ local
     in conses end
 in
   fun set_translator t = (translator := t)
-  fun register_type_main ty =
-    (lookup_add_type (Context.snapshot()) ty; ())
+  (* a failure to register a type ty1 that ty contains is reported as
+     "cannot translate the type ty, which contains the type ty1: ..." *)
+  fun register_type_main ty = let
+    val saved = saved_type_state ()
+    in ((lookup_add_type (Context.snapshot()) ty; ())
     handle UnsupportedType ty1 =>
-      (register_type_main ty1;
-       register_type_main ty)
+      (register_type_main ty1
+       handle e as HOL_ERR r => let
+         val prefix = "cannot translate the type "
+         val msg = message_of r
+         in if String.isPrefix prefix msg then
+              raise ERR "translate" (prefix ^ type_in_text ty ^
+                ", which contains the type " ^
+                String.extract (msg, size prefix, NONE))
+            else raise e end;
+       register_type_main ty))
+    handle e as HOL_ERR _ => (restore_type_state saved; raise e) end
   val register_type = allowing_rebind register_type_main
   val abs_register_type = register_type
   fun cons_for tm = let
@@ -2350,10 +2436,19 @@ fun register_term_types register_type tm = let
     val (tname,targs) = dest_type ty
     in ty :: flatten (map typeops targs) end
     handle HOL_ERR _ => []
-  fun register_term_type tm = let
-    val tys = typeops (type_of tm) |> filter (not o ignore_type)
-    val _ = map register_type tys
-    in () end
+  (* on failure, the subterm shown is a variable that has the type in its
+     type, if there is one, since that is usually where it comes from *)
+  fun occurs_in ty ty2 =
+    ty = ty2 orelse exists (occurs_in ty) (snd (dest_type ty2))
+    handle HOL_ERR _ => false
+  fun example ty t =
+    find_term (fn v => is_var v andalso occurs_in ty (type_of v)) tm
+    handle HOL_ERR _ => t
+  fun register_term_type t = let
+    val tys = typeops (type_of t) |> filter (not o ignore_type)
+    fun reg ty = register_type ty
+      handle e as HOL_ERR _ => (note_failed_subterm (example ty t) e; raise e)
+    in List.app reg tys end
   in every_term register_term_type tm end;
 
 
@@ -3788,33 +3883,6 @@ fun check_inv name tm result = let
   in if aconv tm2 tm then result else
        (check_inv_fail := tm; raise check_inv_error name tm tm2) end
 
-(* the innermost subterm whose translation raised an error, and the error's
-   message: recorded as the error passes through hol2deep (the outer
-   subterms see the same message), and printed if the translation fails *)
-val failed_subterm = ref (NONE : (term * string) option);
-
-fun note_failed_subterm tm e =
-  case e of
-    HOL_ERR r => let
-      val msg = message_of r
-      in case !failed_subterm of
-           SOME (_, m) => if m <> "" andalso String.isSubstring m msg then ()
-                          else failed_subterm := SOME (tm, msg)
-         | NONE => failed_subterm := SOME (tm, msg) end
-  | _ => ()
-
-fun reset_failed_subterm () = failed_subterm := NONE
-
-(* prints the subterm whose translation raised e, if it is known *)
-fun print_failed_subterm e =
-  case (e, !failed_subterm) of
-    (HOL_ERR r, SOME (t, m)) =>
-      if String.isSubstring m (message_of r) then
-        print ("The error arose in the translation of:\n\n  " ^
-               term_to_string t ^ "\n\n")
-      else ()
-  | _ => ()
-
 fun MY_MATCH_MP th1 th2 = let
   val tm1 = fst (dest_imp (concl th1))
   val tm2 = concl th2
@@ -4482,6 +4550,8 @@ fun hol2deep ctxt tm = (
     in check_inv "arb" tm result end
   else raise (UnableToTranslate tm))
   handle e as HOL_ERR _ => (note_failed_subterm tm e; raise e)
+       | e as UnsupportedType ty =>
+           (note_failed_subterm tm (unsupported_type_error ty); raise e)
 
 and ptr_eq_guard ctxt tm =
   if can (match_term PtrEq_pat) tm then let
@@ -5091,6 +5161,46 @@ fun check_is_definition def = let
             "is a constant, but got:\n  " ^ term_to_string tm) end
   in List.app check (CONJUNCTS (SPEC_ALL def)) end
 
+(* why the constant tm cannot be translated, if it is one of the usual
+   suspects *)
+fun unsupported_const_reason tm =
+  case total dest_thy_const tm of
+    NONE => NONE
+  | SOME {Thy, Name, ...} =>
+    if Thy = "bool" andalso mem Name ["!", "?", "?!"] then
+      SOME ("Quantifiers cannot be computed in general. Express the " ^
+            "condition with a computable function instead, e.g. EVERY P xs " ^
+            "for (∀x. MEM x xs ⇒ P x), EXISTS P xs for (∃x. MEM x xs ∧ P x), " ^
+            "or a recursive function for a bounded quantifier such as " ^
+            "(∀i. i < n ⇒ P i).")
+    else if Thy = "min" andalso Name = "@" then
+      SOME ("Hilbert choice (@) cannot be computed: replace it with a " ^
+            "function that computes the chosen value.")
+    else if Thy = "pred_set" orelse (Thy = "bool" andalso Name = "IN") orelse
+            (Thy = "list" andalso Name = "LIST_TO_SET") then
+      SOME ("Sets (pred_set) are functions of type α -> bool, so most " ^
+            "operations on them, e.g. CARD, ∪ and set comprehensions, " ^
+            "cannot be computed. Represent finite sets differently, e.g. " ^
+            "as lists (MEM x xs instead of x ∈ set xs), " ^
+            "as num_set (sptree) for sets of numbers, or as mlset$mlset " ^
+            "from basis/SetProg.")
+    else NONE
+
+(* a note on constants that the translator supports only in part *)
+fun partly_supported_const_note tm =
+  case total dest_thy_const tm of
+    NONE => NONE
+  | SOME {Thy, ...} =>
+    if Thy = "finite_map" then
+      SOME ("Of the operations on finite maps, FEMPTY, FLOOKUP, |+, \\\\, " ^
+            "FUNION and mlmap$fdiff_fdom are supported once " ^
+            "MapProgLib.add_fmap_for_cmp has been applied to the key type; " ^
+            "others need a definition in terms of these.")
+    else if mem Thy ["realax", "real", "transc"] then
+      SOME ("Of the operations on real numbers, only those in basis/RatProg " ^
+            "are supported; others need a definition in terms of these.")
+    else NONE
+
 (* the explanation printed when a term cannot be translated *)
 fun print_unable_to_translate tm auto = let
   val _ = print "\n\nCannot translate term:  "
@@ -5105,17 +5215,36 @@ fun print_unable_to_translate tm auto = let
         |> map fst |> filter (fn c => is_const c andalso same_const c tm)
         |> map type_of))
       |> op_mk_set (fn x => fn y => x = y) |> map type_to_string
+  fun word_types ty =
+    if wordsSyntax.is_word_type ty then [ty] else
+      flatten (map word_types (snd (dest_type ty))) handle HOL_ERR _ => []
+  val bad_words = filter (not o word_ty_ok) (word_types (type_of tm))
+  val reason =
+    case unsupported_const_reason tm of
+      SOME r => SOME r
+    | NONE =>
+      if null bad_words then NONE else
+        SOME ("It is used at the type " ^ type_in_text (hd bad_words) ^
+              ", but " ^ valOf (unsupported_type_reason (hd bad_words)) ^ ".")
+  fun print_note () =
+    case partly_supported_const_note tm of
+      SOME note => print (note ^ "\n\n")
+    | NONE => ()
   in if not (null other_types) then
        print ("The translator supports it only at these types:\n  " ^
               String.concatWith "\n  " other_types ^ "\n\n")
+     else if isSome reason then
+       print (valOf reason ^ "\n\n")
      else if not (is_const tm) then
        print ("The translator supports no term of this form.\n\n")
      else if auto then
-       print ("No definition of it was found to translate.\n\n")
+       (print ("No definition of it was found to translate.\n\n");
+        print_note ())
      else
-       print ("Translate it first, or use cml_auto_trans (cml_m_auto_trans " ^
-              "for monadic functions), which translates the definitions " ^
-              "of such constants.\n\n") end
+       (print ("Translate it first, or use cml_auto_trans (cml_m_auto_trans " ^
+               "for monadic functions), which translates the definitions " ^
+               "of such constants.\n\n");
+        print_note ()) end
 
 (* allow_pre: whether the translation may have a precondition; force_pre:
    whether it must have one; pre_names: the names for the preconditions of the
@@ -5378,7 +5507,8 @@ val (th,(fname,ml_fname,def,_,pre)) = hd (zip results thms)
   in check results end handle UnableToTranslate tm => let
     val _ = isSome (!failed_dependency) orelse
             (print_unable_to_translate tm (isSome recurse); true)
-    in raise UnableToTranslate tm end)
+    in raise UnableToTranslate tm end
+  | UnsupportedType ty => raise unsupported_type_error ty)
   handle e => let
    fun get_name clause = if is_const clause then fst (dest_const clause)
     else if is_var clause then "var:" ^ fst (dest_var clause)
