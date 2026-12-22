@@ -394,24 +394,57 @@ evaluate_match ck env s v [] err_v (s, Rerr (Rraise err_v)))
 (pmatch env.c s.refs p v [] = Match env') /\
 evaluate ck ( env with<| v := (nsAppend (alist_to_ns env') env.v) |>) s e bv)
 ==>
-evaluate_match ck env s v ((p,e)::pes) err_v bv)
+evaluate_match ck env s v ((p,NONE,e)::pes) err_v bv)
 
-/\ (! ck env v p e pes bv s err_v.
+/\ (! ck env env' v p pes g e bv err_v s1 s2.
+(ALL_DISTINCT (pat_bindings p) /\
+(pmatch env.c s1.refs p v [] = Match env') /\
+evaluate ck ( env with<| v := (nsAppend (alist_to_ns env') env.v) |>) s1 g (s2, Rval (Boolv T)) /\
+evaluate ck ( env with<| v := (nsAppend (alist_to_ns env') env.v) |>) s2 e bv)
+==>
+evaluate_match ck env s1 v ((p,SOME g,e)::pes) err_v bv)
+
+/\ (! ck env env' v p pes g e bv err_v s1 s2.
+(ALL_DISTINCT (pat_bindings p) /\
+(pmatch env.c s1.refs p v [] = Match env') /\
+evaluate ck ( env with<| v := (nsAppend (alist_to_ns env') env.v) |>) s1 g (s2, Rval (Boolv F)) /\
+can_pmatch_all env.c s2.refs (MAP FST pes) v /\
+evaluate_match ck env s2 v pes err_v bv)
+==>
+evaluate_match ck env s1 v ((p,SOME g,e)::pes) err_v bv)
+
+/\ (! ck env env' v p pes g e err_v s1 s2 gv.
+(ALL_DISTINCT (pat_bindings p) /\
+(pmatch env.c s1.refs p v [] = Match env') /\
+evaluate ck ( env with<| v := (nsAppend (alist_to_ns env') env.v) |>) s1 g (s2, Rval gv) /\
+gv <> Boolv T /\
+(gv = Boolv F ==> ~can_pmatch_all env.c s2.refs (MAP FST pes) v))
+==>
+evaluate_match ck env s1 v ((p,SOME g,e)::pes) err_v (s2, Rerr (Rabort Rtype_error)))
+
+/\ (! ck env env' v p pes g e err_v s1 s2 err.
+(ALL_DISTINCT (pat_bindings p) /\
+(pmatch env.c s1.refs p v [] = Match env') /\
+evaluate ck ( env with<| v := (nsAppend (alist_to_ns env') env.v) |>) s1 g (s2, Rerr err))
+==>
+evaluate_match ck env s1 v ((p,SOME g,e)::pes) err_v (s2, Rerr err))
+
+/\ (! ck env v p g e pes bv s err_v.
 (ALL_DISTINCT (pat_bindings p) /\
 (pmatch env.c s.refs p v [] = No_match) /\
 evaluate_match ck env s v pes err_v bv)
 ==>
-evaluate_match ck env s v ((p,e)::pes) err_v bv)
+evaluate_match ck env s v ((p,g,e)::pes) err_v bv)
 
-/\ (! ck env v p e pes s err_v.
+/\ (! ck env v p g e pes s err_v.
 (pmatch env.c s.refs p v [] = Match_type_error)
 ==>
-evaluate_match ck env s v ((p,e)::pes) err_v (s, Rerr (Rabort Rtype_error)))
+evaluate_match ck env s v ((p,g,e)::pes) err_v (s, Rerr (Rabort Rtype_error)))
 
-/\ (! ck env v p e pes s err_v.
+/\ (! ck env v p g e pes s err_v.
 (~ (ALL_DISTINCT (pat_bindings p)))
 ==>
-evaluate_match ck env s v ((p,e)::pes) err_v (s, Rerr (Rabort Rtype_error)))
+evaluate_match ck env s v ((p,g,e)::pes) err_v (s, Rerr (Rabort Rtype_error)))
 End
 
 (* The set tid_or_exn part of the state tracks all of the types and exceptions

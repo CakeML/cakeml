@@ -825,7 +825,7 @@ End
 
 Definition dePat_def:
   (dePat (Pvar v) b = (v, b)) ∧
-  (dePat p b = («», Mat (Var (Short «»)) [(p, b)]))
+  (dePat p b = («», Mat (Var (Short «»)) [(p, NONE, b)]))
 End
 
 Definition mkFun_def:
@@ -857,7 +857,7 @@ Definition letFromPat_def:
     case p of
       Pany => Let NONE rhs body
     | Pvar v => Let (SOME v) rhs body
-    | _ => Mat rhs [(p,body)]
+    | _ => Mat rhs [(p,NONE,body)]
 End
 
 Definition ptree_StructName_def:
@@ -1217,7 +1217,7 @@ Definition ptree_Expr_def[nocompute]:
                 SOME (LetVal p e)
               od
             | _ => NONE) ∧
-  (ptree_PEs (Lf _) = NONE : (pat # exp) list option) ∧
+  (ptree_PEs (Lf _) = NONE : (pat # exp option # exp) list option) ∧
   (ptree_PEs (Nd (nt,_) args) =
     if nt <> mkNT nPEs then NONE
     else
@@ -1227,7 +1227,7 @@ Definition ptree_Expr_def[nocompute]:
             assert(tokcheck arrow_pt DarrowT);
             pat <- ptree_Pattern nPattern pattern_pt;
             (e, pes) <- ptree_PE pe_pt ;
-            SOME((pat,e)::pes)
+            SOME((pat,NONE,e)::pes)
           od
         | _ => NONE) ∧
   (ptree_PE (Lf _) = NONE) ∧
@@ -1269,7 +1269,7 @@ Definition ptree_Expr_def[nocompute]:
              SOME (If ge te ee, rest)
            od
          | _ => NONE) ∧
-  (ptree_PEsfx (Lf _) : (bool # (pat # exp) list) option = NONE) ∧
+  (ptree_PEsfx (Lf _) : (bool # (pat # exp option # exp) list) option = NONE) ∧
   (ptree_PEsfx (Nd (nt,_) args) =
      if nt <> mkNT nPEsfx then NONE
      else

@@ -71,6 +71,7 @@ Inductive ctxt_frame_rel:
   ctxt_frame_rel (Cif e1 e2) (Cif () e1 e2) ∧
   ctxt_frame_rel (Cmat_check pes v) (Cmat_check () pes v) ∧
   ctxt_frame_rel (Cmat pes v) (Cmat () pes v) ∧
+  ctxt_frame_rel (Cguard binds e pes v err_v) (Cguard () binds e pes v err_v) ∧
   ctxt_frame_rel (Clet vopt e) (Clet vopt () e) ∧
   ctxt_frame_rel (Ccon idopt vs es) (Ccon idopt vs () es) ∧
   ctxt_frame_rel (Ctannot ty) (Ctannot () ty) ∧

@@ -163,6 +163,18 @@ Inductive evaluate_ctxt:
       ⇒ evaluate_ctxt ck env s (Cmat_check () pes err_v) v
           (s, Rerr (Rabort Rtype_error))) ∧
 
+  (evaluate ck (env with v := nsAppend (alist_to_ns binds) env.v) s e bv
+      ⇒ evaluate_ctxt ck env s (Cguard () binds e pes mv err_v) (Boolv T) bv) ∧
+
+  (can_pmatch_all env.c s.refs (MAP FST pes) mv ∧
+   evaluate_match ck env s mv pes err_v bv
+      ⇒ evaluate_ctxt ck env s (Cguard () binds e pes mv err_v) (Boolv F) bv) ∧
+
+  (v ≠ Boolv T ∧
+   (v = Boolv F ⇒ ¬can_pmatch_all env.c s.refs (MAP FST pes) mv)
+      ⇒ evaluate_ctxt ck env s (Cguard () binds e pes mv err_v) v
+          (s, Rerr (Rabort Rtype_error))) ∧
+
   (evaluate ck (env with <| v := (nsOptBind n v env.v) |>) s e2 bv
       ⇒ evaluate_ctxt ck env s (Clet n () e2) v bv) ∧
 

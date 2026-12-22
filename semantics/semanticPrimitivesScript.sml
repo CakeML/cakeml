@@ -282,7 +282,8 @@ Definition check_exp_constructors_def:
   check_exp_constructors envc (Raise e) = check_exp_constructors envc e ∧
   check_exp_constructors envc (Handle e pes) =
     (check_exp_constructors envc e ∧
-     EVERY (λ(p,e). check_exp_constructors envc e) pes) ∧
+     EVERY (λ(p,g,e). OPTION_ALL (check_exp_constructors envc) g ∧
+                    check_exp_constructors envc e) pes) ∧
   check_exp_constructors envc (Lit l) = T ∧
   check_exp_constructors envc (Con cn es) =
     (do_con_check envc cn (LENGTH es) ∧
@@ -298,7 +299,8 @@ Definition check_exp_constructors_def:
      check_exp_constructors envc e3) ∧
   check_exp_constructors envc (Mat e pes) =
     (check_exp_constructors envc e ∧
-     EVERY (λ(p,e). check_exp_constructors envc e) pes) ∧
+     EVERY (λ(p,g,e). OPTION_ALL (check_exp_constructors envc) g ∧
+                    check_exp_constructors envc e) pes) ∧
   check_exp_constructors envc (Let n e1 e2) =
     (check_exp_constructors envc e1 ∧ check_exp_constructors envc e2) ∧
   check_exp_constructors envc (Letrec funs e) =
@@ -374,6 +376,12 @@ Definition Boolv_def:
          else Conv (SOME (TypeStamp «False» bool_type_num 0)) []
 End
 
+(* The bindings for the given names, in the order of the names. This is used for
+ * or patterns, where the two sides can bind the same names in different orders *)
+Definition reorder_bindings_def:
+  reorder_bindings names binds = MAP (λn. (n, THE (ALOOKUP binds n))) names
+End
+
 (* A big-step pattern matcher.  If the value matches the pattern, return an
  * environment with the pattern variables bound to the corresponding sub-terms
  * of the value; this environment extends the environment given as an argument.
@@ -408,6 +416,16 @@ Definition pmatch_def:
    | SOME (Refv v) => pmatch envC s p v env
    | SOME _ => Match_type_error) ∧
   pmatch envC s (Pas p i) v env = pmatch envC s p v ((i,v)::env) ∧
+  pmatch envC s (Por p1 p2) v env =
+  (if PERM (pat_bindings p1) (pat_bindings p2) then
+     case (pmatch envC s p1 v env, pmatch envC s p2 v []) of
+       (Match_type_error, _) => Match_type_error
+     | (_, Match_type_error) => Match_type_error
+     | (Match env', _) => Match env'
+     | (No_match, No_match) => No_match
+     | (No_match, Match binds) =>
+         Match (reorder_bindings (pat_bindings p1) binds ++ env)
+   else Match_type_error) ∧
   pmatch envC s (Ptannot p t) v env = pmatch envC s p v env ∧
   pmatch envC s _ _ env = Match_type_error ∧
   pmatch_list envC s [] [] env = Match env ∧

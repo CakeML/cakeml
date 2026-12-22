@@ -461,7 +461,7 @@ Proof
   rw [] >>
   ONCE_REWRITE_TAC [evaluate_cases] >>
   rw [] >>
-  `?p e. h = (p,e)` by metis_tac [pair_CASES] >>
+  `?p g e. h = (p,g,e)` by metis_tac [pair_CASES] >>
   rw [] >>
   `(pmatch env.c s.refs p v [] = Match_type_error) ∨
   (pmatch env.c s.refs p v [] = No_match) ∨
@@ -479,6 +479,26 @@ Proof
   >- (
     Cases_on`ALL_DISTINCT (pat_bindings p)`>>
     gvs[]>>
+    qabbrev_tac`env1 = env with v := nsAppend (alist_to_ns env') env.v`>>
+    reverse (Cases_on`g`)>>
+    gvs[]
+    >- (
+      rename1`evaluate T env1 s ge (_,Rval (Boolv T))`>>
+      `∃s1 r1. evaluate T env1 s ge (s1,r1)` by (
+        PURE_REWRITE_TAC [Once (GSYM with_same_clock)]>>
+        first_x_assum irule>>
+        simp[])>>
+      `s1.clock ≤ s.clock` by metis_tac[clock_monotone]>>
+      `∃s2 r2. evaluate T env1 s1 e (s2,r2)` by (
+        PURE_REWRITE_TAC [Once (GSYM with_same_clock)]>>
+        first_x_assum irule>>
+        simp[])>>
+      `∃s3 r3. evaluate_match T env s1 v l err_v (s3,r3)` by (
+        first_x_assum irule>>
+        qexists_tac`count'`>>
+        simp[]>>
+        rw[]>>first_x_assum irule>>simp[])>>
+      metis_tac[result_nchotomy])>>
     PURE_REWRITE_TAC [Once (GSYM with_same_clock)]>>
     first_x_assum irule>>
     simp[])
@@ -488,7 +508,8 @@ Theorem eval_handle_total[local]:
   ∀env ^s l i count' v err_v.
     (∀p_1 p_2.
        p_1 < count' ∨ p_1 = count' ∧
-       exp_size p_2 < exp_size e' + (list_size (pair_size pat_size exp_size) l + 1) ⇒
+       exp_size p_2 < exp_size e' + (list_size (pair_size pat_size
+                            (pair_size (option_size exp_size) exp_size)) l + 1) ⇒
        ∀^s env.
       ∃s' r.
         evaluate T env (s with clock := p_1) p_2 (s',r)) ∧
@@ -500,7 +521,7 @@ Proof
   rw [] >>
   ONCE_REWRITE_TAC [evaluate_cases] >>
   rw [] >>
-  `?p e. h = (p,e)` by metis_tac [pair_CASES] >>
+  `?p g e. h = (p,g,e)` by metis_tac [pair_CASES] >>
   `(pmatch env.c s.refs p v [] = Match_type_error) ∨
   (pmatch env.c s.refs p v [] = No_match) ∨
   (?env'. pmatch env.c s.refs p v [] = Match env')`
@@ -517,6 +538,26 @@ Proof
   >- (
     Cases_on`ALL_DISTINCT (pat_bindings p)`>>
     gvs[]>>
+    qabbrev_tac`env1 = env with v := nsAppend (alist_to_ns env') env.v`>>
+    reverse (Cases_on`g`)>>
+    gvs[]
+    >- (
+      rename1`evaluate T env1 s ge (_,Rval (Boolv T))`>>
+      `∃s1 r1. evaluate T env1 s ge (s1,r1)` by (
+        PURE_REWRITE_TAC [Once (GSYM with_same_clock)]>>
+        first_x_assum irule>>
+        simp[])>>
+      `s1.clock ≤ s.clock` by metis_tac[clock_monotone]>>
+      `∃s2 r2. evaluate T env1 s1 e (s2,r2)` by (
+        PURE_REWRITE_TAC [Once (GSYM with_same_clock)]>>
+        first_x_assum irule>>
+        simp[])>>
+      `∃s3 r3. evaluate_match T env s1 v l err_v (s3,r3)` by (
+        first_x_assum irule>>
+        qexists_tac`count'`>>
+        simp[]>>
+        rw[]>>first_x_assum irule>>simp[])>>
+      metis_tac[result_nchotomy])>>
     PURE_REWRITE_TAC [Once (GSYM with_same_clock)]>>
     first_x_assum irule>>
     simp[])

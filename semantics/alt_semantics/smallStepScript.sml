@@ -19,14 +19,17 @@ val _ = numLib.temp_prefer_num();
 Datatype:
  ctxt_frame =
     Craise unit
-  | Chandle unit ((pat # exp) list)
+  | Chandle unit ((pat # exp option # exp) list)
   | Capp op (v list) unit (exp list)
   | Cforce num
   | Clog lop unit exp
   | Cif unit exp exp
   (* The value is raised if none of the patterns match *)
-  | Cmat_check unit ((pat # exp) list) v
-  | Cmat unit ((pat # exp) list) v
+  | Cmat_check unit ((pat # exp option # exp) list) v
+  | Cmat unit ((pat # exp option # exp) list) v
+  (* Evaluating a guard: the bindings of its pattern, the body, the remaining
+   * rows, the value being matched, and the value raised if nothing matches *)
+  | Cguard unit ((varN # v) list) exp ((pat # exp option # exp) list) v v
   | Clet (varN option) unit exp
   (* Evaluating a constructor's arguments
    * The v list should be in reverse order. *)
@@ -160,13 +163,26 @@ Definition continue_def:
           Eabort Rtype_error
     | (Cmat ()  [] err_v, env) :: c =>
         Estep (env, s, Exn err_v, c)
-    | (Cmat ()  ((p,e)::pes) err_v, env) :: c =>
+    | (Cmat ()  ((p,g,e)::pes) err_v, env) :: c =>
         if ALL_DISTINCT (pat_bindings p) then
           (case pmatch env.c (FST s) p v [] of
               Match_type_error => Eabort Rtype_error
             | No_match => Estep (env, s, Val v, ((Cmat ()  pes err_v,env)::c))
-            | Match env' => Estep (( env with<| v := (nsAppend (alist_to_ns env') env.v) |>), s, Exp e, c)
+            | Match env' =>
+                let env1 = env with<| v := (nsAppend (alist_to_ns env') env.v) |> in
+                  case g of
+                    NONE => Estep (env1, s, Exp e, c)
+                  | SOME ge =>
+                      (* the frame keeps env for matching the remaining rows *)
+                      Estep (env1, s, Exp ge, ((Cguard ()  env' e pes v err_v,env)::c))
           )
+        else
+          Eabort Rtype_error
+    | (Cguard ()  env' e pes mv err_v, env) :: c =>
+        if v = Boolv T then
+          Estep (( env with<| v := (nsAppend (alist_to_ns env') env.v) |>), s, Exp e, c)
+        else if v = Boolv F then
+          Estep (env, s, Val mv, ((Cmat_check ()  pes err_v,env)::c))
         else
           Eabort Rtype_error
     | (Clet n ()  e, env) :: c =>

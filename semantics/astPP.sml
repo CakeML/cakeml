@@ -540,6 +540,17 @@ val _=add_astPP ("unitprint", ``Con NONE []``,genPrint unitPrint);
 val _=add_astPP ("punitprint", ``Pcon NONE []``,genPrint unitPrint);
 *)
 
+(*Or patterns, always in brackets since | also separates the rows of a match*)
+fun porPrint sys d t pg str brk blk =
+  let
+    val (temp,r) = dest_comb t
+    val l = strip temp
+  in
+    bracketize str (sys (Top,Top,Top) (d-1) l >> str " | " >> sys (Top,Top,Top) (d-1) r)
+  end;
+
+val _=add_astPP ("porprint", ``Por p1 p2``,genPrint porPrint);
+
 (*Short Var name*)
 fun varShortPrint sys d t pg str brk blk=
     str (toString (strip t));
@@ -560,6 +571,15 @@ fun varPrint sys d t pg str brk blk =
 
 val _=add_astPP ("varprint", ``Ident x``,genPrint varPrint);
 
+(*Splits a row of Mat or Handle into its pattern, optional guard and body*)
+fun dest_row x =
+  let
+    val (p,ge) = pairSyntax.dest_pair x
+    val (g,e) = pairSyntax.dest_pair ge
+  in
+    (p,if optionSyntax.is_some g then SOME (optionSyntax.dest_some g) else NONE,e)
+  end;
+
 (*Matching*)
 fun matPrint sys d t pg str brk blk=
   let
@@ -567,7 +587,9 @@ fun matPrint sys d t pg str brk blk=
     val (temp,r) = dest_comb t
     val l = #2(dest_comb temp)
     val cases = #1(listSyntax.dest_list r)
-    fun casePrint x = let val (l,r) = pairSyntax.dest_pair x in sys (pg,pg,pg) (d-1) l >> str " => " >> sys (Prec(0,"case"),pg,pg) (d-1) r end;
+    fun guardPrint NONE = str ""
+    |   guardPrint (SOME g) = str " if " >> sys (Prec(0,"case"),pg,pg) (d-1) g
+    fun casePrint x = let val (l,g,r) = dest_row x in sys (pg,pg,pg) (d-1) l >> guardPrint g >> str " => " >> sys (Prec(0,"case"),pg,pg) (d-1) r end;
     fun printMatch [] = str ""
     |   printMatch [x] = casePrint x
     |   printMatch (x::xs) = casePrint x>> add_newline>>str"|  ">>(printMatch xs)
@@ -766,12 +788,14 @@ fun raisePrint sys d t pg str brk blk=
 
 val _=add_astPP ("raiseprint", ``Raise x``,genPrint raisePrint);
 
-(*handle expr * list (pat*expr)*)
+(*handle expr * list (pat*expr option*expr)*)
 fun handlePrint sys d t pg str brk blk =
   let
     val (te,pats) = dest_comb t
     val (_, expr) = dest_comb te
-    fun casePrint x = let val (l,r) = pairSyntax.dest_pair x in sys (Top,pg,pg) (d-1) l >> str " => " >> sys (Top,pg,pg) (d-1) r end
+    fun guardPrint NONE = str ""
+    |   guardPrint (SOME g) = str " if " >> sys (Top,pg,pg) (d-1) g
+    fun casePrint x = let val (l,g,r) = dest_row x in sys (Top,pg,pg) (d-1) l >> guardPrint g >> str " => " >> sys (Top,pg,pg) (d-1) r end
     fun printMatch [] = str ""
     |   printMatch [x] = casePrint x
     |   printMatch (x::xs) = casePrint x>>add_newline>>str "|      " >> (printMatch xs)

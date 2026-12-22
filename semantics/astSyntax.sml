@@ -120,6 +120,7 @@ structure astSyntax = struct
   val (Mat_tm,mk_Mat,dest_Mat,is_Mat) = s "Mat";
   val (Open_tm,mk_Open,dest_Open,is_Open) = s "Open";
   val (Pcon_tm,mk_Pcon,dest_Pcon,is_Pcon) = s "Pcon";
+  val (Por_tm,mk_Por,dest_Por,is_Por) = s "Por";
   val (Ptannot_tm,mk_Ptannot,dest_Ptannot,is_Ptannot) = s "Ptannot";
   val (Tannot_tm,mk_Tannot,dest_Tannot,is_Tannot) = s "Tannot";
   end
