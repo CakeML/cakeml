@@ -499,8 +499,6 @@ End
 
 val _ = register_exn_type ``:exn_type``
 
-val _ = (print_asts := true);
-
 (* test no_ind *)
 
 Theorem word64_msb_thm[local]:

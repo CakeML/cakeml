@@ -5317,5 +5317,3 @@ Proof
   rw[] >>
   fs[ETA_THM, EQ_EXT]
 QED
-
-val _ = (print_asts := true);

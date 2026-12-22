@@ -57,6 +57,3 @@ Theorem EqualityType_TERM_TYPE = EqualityType_rule [] “:term”;
 Theorem EqualityType_THM_TYPE = EqualityType_rule [] “:thm”;
 
 Theorem EqualityType_UPDATE_TYPE = EqualityType_rule [] “:update”;
-
-val _ = (print_asts := true);
-

@@ -723,4 +723,3 @@ val def = cml_m_trans constants_def;
    ml_hol_kernelProgScript.sml and candle_kernelProgScript.sml *)
 
 val _ = Globals.max_print_depth := 10;
-val _ = print_asts := false;

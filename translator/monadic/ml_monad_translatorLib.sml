@@ -26,24 +26,12 @@ val match_term = quick_match_term;
 ******************************************************************************)
 (* TODO add useful debug/info printing *)
 val DEBUG = false;
-val INFO = true;
-
-fun info_print msg term =
-  if INFO then
-    print (msg ^ ": " ^ (term_to_string term) ^ "\n" )
-  else ();
 
 fun debug_print msg term =
   if DEBUG then
     print (msg ^ ": " ^ (term_to_string term) ^ "\n" )
   else ();
 
-fun debug_print_ty msg typ =
-  if DEBUG then
-    print (msg ^ ": " ^ (type_to_string typ) ^ "\n" )
-  else ();
-
-val _ = (print_asts := true);
 
 
 (******************************************************************************
@@ -146,9 +134,6 @@ local
 
 in
 
-(* TODO If same in ml_translatorLib.sml, move to mlstringLib and replace occurrences. *)
-val mlstring_EQ_CONV = REWR_CONV mlstringTheory.mlstring_11 THENC stringLib.string_EQ_CONV
-
 val mlstring_rewrites = simpLib.frag_rewrites $
   simpLib.named_merge_ss "mlstring" [
     stringSimps.STRING_ss,
@@ -183,7 +168,6 @@ val register_pure_type_pat = get_type "register_pure_type_pat";
 
 (* Some constant terms *)
 val v_env = mk_var("env",venvironment);
-val exp_var = mk_var("exp", exp_ty);
 val cl_env_tm = mk_var("cl_env",venvironment);
 val v_var = mk_var("v",v_ty);
 val ArrowM_const = get_term "ArrowM_const";
@@ -232,9 +216,6 @@ val emp_tm = get_term "emp_tm";
 val nsLookup_closure_pat = get_term "nsLookup_closure_pat"
 val nsLookup_recclosure_pat = get_term "nsLookup_recclosure_pat"
 val var_assum = get_term "var_assum"
-val nsLookup_assum = get_term "nsLookup_assum"
-val lookup_cons_assum = get_term "lookup_cons_assum"
-val eqtype_assum = get_term "eqtype_assum"
 val Eq_pat = get_term "Eq_pat"
 val EqSt_pat = get_term "EqSt_pat"
 val PRECONDITION_pat = get_term "PRECONDITION_pat"
@@ -242,31 +223,6 @@ val LOOKUP_VAR_pat = get_term "LOOKUP_VAR_pat";
 val nsLookup_pat = get_term "nsLookup_pat"
 val EVAL_T_F = ml_monad_translatorTheory.EVAL_T_F;
 val refs_emp = get_term "refs_emp"
-
-(******************************************************************************
-
-  Copy/paste from other files.
-
-******************************************************************************)
-
-(*
-  From ml_translatorLib .
-*)
-
-fun MY_MATCH_MP th1 th2 = let
-  val tm1 = concl th1 |> dest_imp |> fst
-  val tm2 = concl th2
-  val (s, i) = match_term tm1 tm2
-  in MP (INST s (INST_TYPE i th1)) th2 end;
-
-fun rm_fix res = let
-    val lemma1 = mk_thm([], ml_translatorLib.get_term "eq remove")
-    val lemma2 = mk_thm([], get_term "EqSt remove")
-  in
-    (QCONV (REWRITE_CONV [lemma1, lemma2]) res |>
-      concl |> dest_eq |> snd)
-  end;
-
 
 (******************************************************************************
 
@@ -331,6 +287,16 @@ val translator_state = {
 
 ******************************************************************************)
 
+(* removes Eq and EqSt from a refinement invariant; the lemmas are only used to
+   rewrite a term, so no theorem escapes *)
+fun rm_fix res = let
+    val lemma1 = mk_thm([], ml_translatorLib.get_term "eq remove")
+    val lemma2 = mk_thm([], get_term "EqSt remove")
+  in
+    (QCONV (REWRITE_CONV [lemma1, lemma2]) res |>
+      concl |> dest_eq |> snd)
+  end;
+
 (* The theory being built also supplies type invariants, for types translated
    after it was entered.  Its name is only available once a segment is open, so
    it is read here rather than stored in translator_state. *)
@@ -393,34 +359,16 @@ fun disch_asms th =
       else DISCH T discharged
   end;
 
-(*
-  Creates a monad type with return type ty, and state/exception types as given
-  by the translator_state.
-*)
-
-(* some fresh type variables *)
+(* a fresh type variable *)
 val gen1 = gen_tyvar();
-val gen2 = gen_tyvar();
-val gen3 = gen_tyvar();
-
-fun M_type ty =
-  Type.type_subst [a_ty |-> gen1, b_ty |-> gen2, c_ty |-> gen3] poly_M_type |>
-  Type.type_subst [gen1 |-> !(#refs_type translator_state),
-                   gen2 |-> ty,
-                   gen3 |-> !(#exn_type translator_state)]
 
 (* Some minor functions *)
 local
-  val {H=H, EXN_TYPE=EXN_TYPE, VALID_STORE_THM=VALID_STORE_THM, ...} =
+  val {H=H, EXN_TYPE=EXN_TYPE, ...} =
     translator_state
 in
   fun ISPEC_EvalM th = ISPEC (!H) th;
-  fun ISPEC_EvalM_EXN_TYPE th = ISPEC (!EXN_TYPE) th;
   fun ISPEC_EvalM_MONAD th = ISPECL[!H, !EXN_TYPE] th;
-  fun ISPEC_EvalM_VALID th =
-    case (!VALID_STORE_THM) of
-      SOME store_th => MP (ISPEC (!H) th) store_th
-    | NONE => UNDISCH (ISPEC (!H) th)
 end;
 
 
@@ -1252,15 +1200,6 @@ fun start_dynamic_init_fixed_store_translation refs_manip_list
     val farrays_funs_defs =
       List.map (fn (_, x1, x2, x3, x4, x5) => (x1, x2, x3, x4, x5))
       farrays_manip_list
-    (*
-      val refs_funs_defs = []
-      val farrays_funs_defs =
-        List.map (fn (_,a,_,b,_,c,d,e) => (a,b,c,d,e)) farrays_manip_list
-      val rarrays_funs_defs =
-        List.map (fn (_,a,_,b,_,c,d,e,f) => (a,b,c,d,e,f)) rarrays_manip_list
-
-
-    *)
     val store_pred_exists_thm = NONE
     val _ = init_translation monad_translation_params refs_funs_defs
                              rarrays_funs_defs
@@ -1296,17 +1235,7 @@ fun check_inv name tm result =
                  else tm2
   in
     if aconv tm2' tm then result
-    else let val old = HOLFlags.get_bflag Parse.show_types in (
-      check_inv_fail := tm;
-      HOLFlags.set_bflag (Parse.show_types, true);
-      print ("\n\nhol2deep failed at '" ^ name ^ "'\n\ntarget:\n\n");
-      print_term tm;
-      print "\n\nbut derived:\n\n";
-      print_term tm2;
-      print "\n\n\n";
-      HOLFlags.set_bflag (Parse.show_types, old);
-      failwith("checkinv")
-    ) end end;
+    else (check_inv_fail := tm; raise check_inv_error name tm tm2) end;
 (* end of adaptation *)
 
 fun inst_ro th1 th2 =
@@ -1983,7 +1912,9 @@ and pmatch_m2deep ctxt tm = let
   in th end handle HOL_ERR e =>
   failwith ("pmatch_m2deep failed (" ^ message_of e ^ ")")
 
-and inst_case_thm ctxt tm = let
+(* the case theorem for tm, if tm is a case expression; tm with the type
+   of its monad instantiated *)
+and case_thm_for ctxt tm = let
   fun inst_monad_type tm =
     let val ty_subst = Type.match_type poly_M_type (type_of tm)
         val a = Type.type_subst ty_subst a_ty
@@ -1992,7 +1923,9 @@ and inst_case_thm ctxt tm = let
                   c |-> !(#exn_type translator_state)] tm
     end
   val tm = if can dest_monad_type (type_of tm) then (inst_monad_type tm) else tm
-  val th = inst_case_thm_for ctxt tm
+  in (tm, inst_case_thm_for ctxt tm) end handle Empty => failwith "empty"
+
+and inst_case_thm ctxt (tm, th) = let
   val th = CONV_RULE (RATOR_CONV (PURE_REWRITE_CONV [CONJ_ASSOC])) th
   val (hyps,rest) = dest_imp (concl th)
   fun list_dest_forall tm = let
@@ -2043,8 +1976,7 @@ and inst_case_thm ctxt tm = let
     (* Return *)
     val _ = can (match_term tm) (concl lemma) orelse failwith("sat_hyp failed")
     in lemma end
-    handle HOL_ERR _ => (print ((term_to_string tm) ^ "\n\n");
-      last_fail := tm; fail())
+    handle e as HOL_ERR _ => (last_fail := tm; raise e)
   fun sat_hyps tm =
     if is_conj tm then
       let val (x,y) = dest_conj tm
@@ -2109,7 +2041,7 @@ and inst_EvalM_otherwise ctxt tm = let
         REPEATC ((PURE_ONCE_REWRITE_CONV [EvalM_Var_SIMP]) THENC
           (DEPTH_CONV mlstring_EQ_CONV) THENC (SIMP_CONV bool_ss [])) tm
     else NO_CONV tm
-    val new_env = ``write «v» i ^v_env``
+    val new_env = ``write «v» ^(mk_var ("i", v_ty)) ^v_env``
     val th2 = th2 |> UNDISCH_ALL |> REWRITE_RULE [GSYM SafeVar_def]
                   |> disch_for_env new_env |> inst_env new_env
                   |> REWRITE_RULE [Eval_Var_SIMP,lookup_cons_write]
@@ -2143,7 +2075,8 @@ and m2deep_normal_fun_app ctxt tm = let
     val thf = INST_ro thf
     val (thx,is_monad) = (
       (hol2deep ctxt x |> HO_MATCH_MP (ISPEC_EvalM Eval_IMP_PURE) |> disch_nonlocal_asms, false)
-      handle _ => (disch_nonlocal_asms (m2deep ctxt x), true)
+      handle Interrupt => raise Interrupt
+           | _ => (disch_nonlocal_asms (m2deep ctxt x), true)
     )
     val thx = INST_ro thx
     (* If the argument is monadic, clean it by removing Eq and EqSt*)
@@ -2178,7 +2111,9 @@ and m2deep_normal_fun_app ctxt tm = let
               (SIMP_CONV (srw_ss())
                 [CONTAINER_def, ml_translatorTheory.PRECONDITION_def])) thx
     val thx =  MP thx TRUTH
-               handle HOL_ERR _ => failwith "normal function application"
+               handle HOL_ERR _ =>
+                 failwith ("m2deep: cannot discharge the assumptions of " ^
+                           "the translation of a function argument")
     val thx = force_remove_fix thx |> PURE_REWRITE_RULE[ArrowM_def]
 
     (* Compute the result *)
@@ -2193,7 +2128,9 @@ and m2deep_normal_fun_app ctxt tm = let
                                  |> rator |> rand |> rator |> rand
       val eq_state_var_opt = get_EqSt_var thc
       in case eq_state_var_opt of NONE =>
-                                  failwith "m2deep: function application"
+                                  failwith ("m2deep: the translations of " ^
+                                    "a function and its argument do not " ^
+                                    "fit together")
          | SOME v => MY_MATCH_MP (MATCH_MP EvalM_ArrowM_EqSt
                                            (INST [v |-> state_var] thf))
                                  (MATCH_MP EvalM_Eq thx)
@@ -2202,7 +2139,7 @@ and m2deep_normal_fun_app ctxt tm = let
 in result end
 
 
-and m2deep ctxt tm =
+and m2deep ctxt tm = (
   (* variable *)
   if is_var tm then let
     val _ = debug_print "is_var" tm
@@ -2301,12 +2238,12 @@ and m2deep ctxt tm =
     val th2 = INST [v|->z] th2
     val result = MATCH_MP (ISPEC_EvalM EvalM_Let) (CONJ th1 th2)
     in check_inv "let" tm result end
-  (* data-type pattern-matching *)
-  else (
-    let val thm = inst_case_thm ctxt tm
-    in debug_print "data-type pattern-matching" tm; thm end)
-
-  handle HOL_ERR _ =>
+  (* data-type pattern-matching: once the term is recognised as a case
+     expression, a failure in one of its arms is the error to report *)
+  else case total_hol_err (case_thm_for ctxt) tm of
+    SOME case_th => (debug_print "data-type pattern-matching" tm;
+                     inst_case_thm ctxt case_th)
+  | NONE =>
   (* previously translated term for dynamic store initialisation *)
   if can lookup_dynamic_v_thm tm then let
     val _ = debug_print "previously translated - dynamic" tm
@@ -2429,18 +2366,9 @@ and m2deep ctxt tm =
     val h = ISPECL_TM [pre,str,inv,f,!(#H translator_state)] PreImp_EvalM_abs |>
             ASSUME |> REWRITE_RULE [PreImp_def] |> UNDISCH |> SPEC state_eq_var
     val h = INST [state_eq_var |-> state_var] h
-    (*
-    val expected_ty = h |> concl |> dest_forall |> fst |> type_of
-    val ty_subst = match_type (type_of state_eq_var) expected_ty
-    val state_eq_var' = Term.inst ty_subst state_eq_var
-    val h = h |> SPEC state_eq_var'
-    val state_var' = Term.inst (ty_subst) state_var
-    val h = INST [state_eq_var' |-> state_var'] h
-    *)
     val ys = List.map (fn tm => MY_MATCH_MP (ISPEC_EvalM Eval_IMP_PURE |>
                                              SPEC_ALL)
                         (MY_MATCH_MP Eval_Eq (var_hol2deep ctxt tm))) xs
-    (*val ys' = ys |> map (INST_TYPE ty_subst)*)
     fun apply_arrow h [] = INST_ro h
       | apply_arrow h (x::xs) =
           let
@@ -2468,7 +2396,8 @@ and m2deep ctxt tm =
     val result = m2deep_normal_fun_app ctxt tm
     in check_inv "comb" tm result end else
   if is_const tm then raise UnableToTranslate tm else
-  failwith ("cannot translate: " ^ term_to_string tm);
+  failwith ("cannot translate: " ^ term_to_string tm))
+  handle e as HOL_ERR _ => (note_failed_subterm tm e; raise e);
 
 
 (******************************************************************************
@@ -2816,7 +2745,8 @@ fun extract_precondition_non_rec allow_pre th pre_var =
       (UNDISCH_ALL (SIMP_RULE std_ss [EVAL_PRECONDITION_T] th),NONE)
     else let
     val _ = allow_pre orelse
-            raise PreconditionGenerated [pre_var |> repeat rator |> dest_var |> fst]
+            raise PreconditionGenerated
+              ([pre_var |> repeat rator |> dest_var |> fst], [rhs])
     val def_tm = mk_eq(pre_var,rhs)
     val pre_def = quietDefine [ANTIQUOTE def_tm]
     val c = REWR_CONV (GSYM pre_def)
@@ -2880,7 +2810,7 @@ fun extract_precondition_rec allow_pre force_pre thms = let
           |> concl |> rand) |> Teq)
   val no_pre = (not o (List.exists (fn x => not x))) (List.map is_true_pre thms)
   val _ = no_pre orelse allow_pre orelse
-          raise PreconditionGenerated (List.map #1 thms)
+          raise PreconditionGenerated (List.map #1 thms, [])
 
   (* if no pre then remove pre_var from thms *)
   in if no_pre andalso not force_pre then let
@@ -3048,11 +2978,21 @@ in tys end;
 (* allow_pre: whether the translation may have a precondition; force_pre:
    whether it must have one; pre_names: the names for the preconditions of the
    functions in def, or [] for the default names *)
+fun def_names def =
+  def |> SPEC_ALL |> CONJUNCTS
+      |> List.map (fst o dest_const o repeat rator o fst o dest_eq o
+                   concl o SPEC_ALL) |> all_distinct
+  handle HOL_ERR _ => ["<unknown name>"]
+
+fun print_failed_translation def reason =
+  print ("Failed translation: " ^ comma (def_names def) ^ reason ^ "\n")
+
 fun m_translate_main ctxt (allow_pre,force_pre,pre_names) def =
   (let
     (* Instantiate the monadic type if necessary -
        the state and the exceptions can't be polymorphic *)
     val def = instantiate_monadic_types def
+    val _ = reset_failed_subterm ()
 
     (* Start the translation *)
     val _ = (#H translator_state) := (!(#default_H translator_state))
@@ -3120,7 +3060,9 @@ fun m_translate_main ctxt (allow_pre,force_pre,pre_names) def =
       if not is_rec then
         let
         (* non-recursive case *)
-          val _ = length thms = 1 orelse failwith "multiple non-rec definitions"
+          val _ = length thms = 1 orelse
+                  raise ERR "cml_m_trans" (msg ^ " are not mutually " ^
+                                           "recursive: translate them one at a time")
           val (code_def,(fname,ml_fname,def,th,v)) = abbrev_code (hd thms)
           val fname = get_unique_name fname
           (* remove parameters *)
@@ -3137,9 +3079,8 @@ fun m_translate_main ctxt (allow_pre,force_pre,pre_names) def =
           val pre_var = get_monad_pre_var th lhs fname
           val rev_params = def |> concl |> dest_eq |> fst |> rev_param_list
           val (th,pre) = extract_precondition_non_rec allow_pre th pre_var
-            handle PreconditionGenerated _ =>
-              raise ERR "cml_m_trans" (msg ^ " would get a precondition: " ^
-                "translate with cml_m_trans_pre instead")
+            handle PreconditionGenerated (_, pres) =>
+              raise precondition_error "cml_m_trans" msg pres "cml_m_trans_pre"
           val _ = isSome pre orelse not force_pre orelse
                   raise ERR "cml_m_trans_pre" (msg ^
                     " does not get a precondition: " ^
@@ -3211,9 +3152,8 @@ fun m_translate_main ctxt (allow_pre,force_pre,pre_names) def =
 
           (* collect precondition *)
           val thms = extract_precondition_rec allow_pre force_pre thms
-            handle PreconditionGenerated _ =>
-              raise ERR "cml_m_trans" (msg ^ " would get a precondition: " ^
-                "translate with cml_m_trans_pre instead")
+            handle PreconditionGenerated (_, pres) =>
+              raise precondition_error "cml_m_trans" msg pres "cml_m_trans_pre"
 
           (* Apply the induction if necessary:
              recursive functions with no preconditions *)
@@ -3250,26 +3190,11 @@ fun m_translate_main ctxt (allow_pre,force_pre,pre_names) def =
       end
 
   in check results end)
-
-  handle UnableToTranslate tm => (
-    print "\n\nCannot translate term:  ";
-    print_term tm;
-    print "\n\nwhich has type:\n\n";
-    print_type (type_of tm);
-    print "\n\n";
-    raise UnableToTranslate tm
-  )
-
-  handle e => (
-    let val names = def |> SPEC_ALL |> CONJUNCTS |>
-                    List.map (fst o dest_const o repeat rator o fst o dest_eq o
-                      concl o SPEC_ALL) |> all_distinct
-                    handle HOL_ERR _ => ["<unknown name>"]
-    in
-      print ("Failed translation: " ^ comma names ^ "\n");
-      raise e
-    end
-  )
+  (* cml_m_trans_main reports UnableToTranslate, from which cml_m_auto_trans
+     may recover *)
+  handle UnableToTranslate tm => raise UnableToTranslate tm
+       | e => (print_failed_translation def ""; print_failed_subterm e;
+               Portable.reraise e)
 
 (******************************************************************************
 
@@ -3429,45 +3354,40 @@ fun m_translate mode def =
       else (failwith "Monadic translation of constants not supported"; th) end,
     pre_defs)
   end
-  handle
-    UnableToTranslate tm => (
-      print "\n\nml_translate: cannot translate term:  ";
-      print_term tm;
-      print "\n\nwhich has type:\n\n";
-      print_type (type_of tm);
-      print "\n\n";
-      raise UnableToTranslate tm
-    )
-  | HOL_ERR err => (
-      print "\n\nml_translate: \
-        \error when translating definition:\n\n";
-      print_thm def;
-      print "\n\n";
-      print (Feedback.exn_to_string (HOL_ERR err));
-      print "\n\n";
-      raise (HOL_ERR err)
-    )
 
 (* whether a constant of type ty returns a monadic value *)
 fun is_monadic_type ty =
   can dest_monad_type ty orelse
   (can dom_rng ty andalso is_monadic_type (snd (dom_rng ty)))
 
-fun cml_m_trans_main auto mode def = let
+(* translated: the dependencies translated so far, as in translate_main *)
+fun cml_m_trans_main_aux translated auto mode def = let
   val saved_pre_names = get_pre_names ()
   fun restore () = set_pre_names saved_pre_names
+  fun fail_with tm reason e =
+    (if reason = "" then print_unable_to_translate tm auto else ();
+     print_failed_translation def reason; Portable.reraise e)
   in (m_translate (options_of_mode mode) def before restore ())
-     handle UnableToTranslate tm =>
+     handle e as UnableToTranslate tm =>
        (restore ();
         uninstall_rec_patterns ();
-        if not auto then raise UnableToTranslate tm else let
+        if not auto then fail_with tm "" e else let
+          val _ = not (tmem tm translated) orelse
+                  raise ERR "cml_m_auto_trans" ("the translation of " ^
+                    term_to_string tm ^ " cannot be used at the type " ^
+                    type_to_string (type_of tm))
           val dep_def = find_def_for_const_wrapper tm
-          val _ = if is_monadic_type (type_of tm)
-                  then ignore (cml_m_trans_main true No_pre dep_def)
-                  else ignore (cml_auto_trans dep_def)
-          in cml_m_trans_main auto mode def end)
-          | e => (restore (); Portable.reraise e)
+                        handle e => fail_with tm "" e
+          val _ = (if is_monadic_type (type_of tm)
+                   then ignore (cml_m_trans_main_aux [] true No_pre dep_def)
+                   else ignore (cml_auto_trans dep_def))
+                  handle e => fail_with tm (" (it uses " ^
+                    fst (dest_const tm) ^ ", whose translation failed)") e
+          in cml_m_trans_main_aux (tm :: translated) auto mode def end)
+          | e => (restore (); uninstall_rec_patterns (); Portable.reraise e)
   end
+
+val cml_m_trans_main = cml_m_trans_main_aux []
 
 fun cml_m_trans def = fst (cml_m_trans_main false No_pre def);
 fun cml_m_trans_pre names def =
@@ -3630,10 +3550,6 @@ fun create_local_fun_defs th =
     val th = List.foldl create_fun_let th defs_env_info
     val _ = print "\n"
   in th end;
-
-fun gen_name_tac name (g as (asl, w)) = let
-    val renamed_w_th = RENAME_VARS_CONV [name] w
-in (PURE_ONCE_REWRITE_TAC[renamed_w_th] \\ strip_tac) g end
 
 fun create_local_references ctxt init_state th = let
     (* Check that FST and SND are already translated *)
@@ -4231,14 +4147,11 @@ local
 
 in
 
-  fun finalise_reset () = (finalised := false)
-
   fun finalise_translation () =
     if !finalised then () else (
       finalised := true;
       (let val _ = save_translator_state() in () end)
     );
-      (* val _ = print_translation_output () *)(* TODO: Would this be useful? *)
 
   val _ = Theory.register_hook (
     "CakeML.ml_monad_translator",

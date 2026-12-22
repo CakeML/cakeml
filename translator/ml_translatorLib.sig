@@ -130,7 +130,6 @@ sig
     val use_long_names       : bool ref
     val use_mem_intro        : bool ref
     val next_ml_names        : (string list) ref
-    val print_asts           : bool ref
     val use_full_type_names  : bool ref
     val add_preferred_thy    : string -> unit
     val find_def_for_const   : (term -> thm) ref
@@ -144,16 +143,22 @@ sig
     val uninstall_rec_patterns       : unit -> unit
     val preprocess_def               : Context.t -> thm -> bool * thm list * thm option
     val get_unique_name              : string -> string
-    val get_next_ml_name             : string -> string
     val get_info                     : thm -> string * string * term * term * thm
     val get_nchotomy_of              : Context.t -> hol_type -> thm
     val sat_hyp_lemma                : thm
     val comma                        : string list -> string
     val rev_param_list               : term -> term list
-    val print_fname                  : string -> thm -> unit
     val last_fail                    : term ref
     val check_inv                    : string -> term -> thm -> thm
+    val check_inv_error              : string -> term -> term -> exn
+    val note_failed_subterm          : term -> exn -> unit
+    val reset_failed_subterm         : unit -> unit
+    val print_failed_subterm         : exn -> unit
+    val print_unable_to_translate    : term -> bool -> unit
     val remove_primes                : thm -> thm
+    val MY_MATCH_MP                  : thm -> thm -> thm
+    val mlstring_EQ_CONV             : conv
+    val total_hol_err                : ('a -> 'b) -> 'a -> 'b option
     val clean_assumptions            : thm -> thm
     val SIMP_EqualityType_ASSUMS     : thm -> thm
     val FORCE_GEN                    : term -> thm -> thm
@@ -161,7 +166,6 @@ sig
     val clean_uppercase              : string -> string
     val prove_EvalPatRel             : Context.t -> term -> (term -> thm) -> thm
     val dest_pmatch_K_T              : term -> term * (term * term) list
-    val dest_pmatch_row_K_T          : term -> term * term
     val is_pmatch                    : term -> bool
     val to_pattern                   : term -> term
     val pmatch_preprocess_conv       : Context.t -> term -> thm
@@ -173,35 +177,22 @@ sig
     val set_pre_names                : (string * string) list -> unit
     val find_def_for_const_wrapper   : term -> thm
     val ex_rename_bound_vars_rule    : thm -> thm
-    val force_thm_the                : thm option -> thm
     val clean_precondition           : thm -> thm
     val quietDefine                  : term quotation -> thm
-    val derive_split                 : term -> thm
     exception UnableToTranslate of term
-    exception PreconditionGenerated of string list
+    exception PreconditionGenerated of string list * term list
+    val precondition_error : string -> string -> term list -> string -> exn
 
     val find_const_name : string -> string
     val add_v_thms : string * string * thm * thm -> unit
     val lookup_v_thm : term -> thm
     val remove_Eq_from_v_thm : thm -> thm
     val clean_v_thms : unit -> unit
-    val filter_v_thms : ((string * string * term * thm * thm * string list) -> bool) -> int
 
     (* Internal - handling type constructor names *)
     val mk_cons_name : term -> string
-    val enter_cons_name : term * term -> string
-    val lookup_cons_name : string -> term * string list
     val instantiate_cons_name : thm -> thm
-    val get_cons_names : unit -> (string * (term * string list)) list
 
-    (* Internal - for preprocess_monadic_def *)
-    val force_eqns                   : thm -> thm
-    val is_rec_def                   : thm -> bool
-    val mutual_to_single_line_def    : Context.t -> thm -> thm list * thm option
-    val remove_pair_abs              : Context.t -> thm -> thm
-    val get_preprocessor_rws         : unit -> thm list
-    val AUTO_ETA_EXPAND_CONV         : (term * int) list -> conv
-    val find_ind_thm                 : thm -> thm
 
     val auto_prove                   : Context.t -> string -> term * tactic -> thm
 
