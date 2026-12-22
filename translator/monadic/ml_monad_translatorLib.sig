@@ -38,9 +38,23 @@ sig
 
     val add_access_pattern : thm -> thm
 
-    (* Translation functions *)
-    val m_translate : thm -> thm
-    val m_translate_run : thm -> thm
+    (* Translation functions, in the style of cml_trans etc. from
+       ml_translatorLib: cml_m_trans fails if the translation would get a
+       precondition, cml_m_trans_pre requires one and returns its definition.
+       The string gives the names of the preconditions, separated by spaces;
+       the empty string gives the default names f_pre for a function f. The
+       auto variants also translate the definitions of the constants that
+       have not been translated yet: monadic ones with cml_m_auto_trans, the
+       others with cml_auto_trans. *)
+    val cml_m_trans : thm -> thm
+    val cml_m_trans_pre : string -> thm -> thm
+    val cml_m_auto_trans : thm -> thm
+    val cml_m_auto_trans_pre : string -> thm -> thm
+
+    (* Translation of a function that runs a monadic function on a state *)
+    val cml_m_trans_run : thm -> thm
+    val cml_m_trans_run_pre : string -> thm -> thm
+
     val m2deep : Context.t -> term -> thm
 
     (* Update precondition for dynamic specifications *)

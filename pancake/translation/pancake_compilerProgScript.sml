@@ -12,20 +12,20 @@ val _ = translation_extends "from_pancakeProg";
 val _ = ml_translatorLib.use_sub_check true;
 val _ = use_long_names := true;
 
-val _ = translate pancake_compilerTheory.error_to_str_def;
-val _ = translate pancake_compilerTheory.compile_pancake_def;
-val _ = translate pancake_compilerTheory.parse_target_def;
-val _ = translate pancake_compilerTheory.extend_conf_def;
-val _ = translate pancake_compilerTheory.parse_pancake_feature_def;
-val _ = translate (newsTheory.query_news_def |> REWRITE_RULE [MEMBER_INTRO]);
-val _ = translate pancake_compilerTheory.current_build_info_str_def;
-val _ = translate pancake_compilerTheory.print_bool_def;
-val _ = translate (pancake_compilerTheory.help_string_def
+val _ = cml_trans pancake_compilerTheory.error_to_str_def;
+val _ = cml_trans pancake_compilerTheory.compile_pancake_def;
+val _ = cml_trans pancake_compilerTheory.parse_target_def;
+val _ = cml_trans pancake_compilerTheory.extend_conf_def;
+val _ = cml_trans pancake_compilerTheory.parse_pancake_feature_def;
+val _ = cml_trans (newsTheory.query_news_def |> REWRITE_RULE [MEMBER_INTRO]);
+val _ = cml_trans pancake_compilerTheory.current_build_info_str_def;
+val _ = cml_trans pancake_compilerTheory.print_bool_def;
+val _ = cml_trans (pancake_compilerTheory.help_string_def
                    |> CONV_RULE (RAND_CONV EVAL));
 
-val res = translate (pancake_compilerTheory.compile_main_def
+val res = cml_trans (pancake_compilerTheory.compile_main_def
                      |> REWRITE_RULE [MEMBER_INTRO]);
-val _ = null (hyp res) orelse failwith "Unproved Pancake compiler side condition";
+val _ = null (hyp res) orelse failwith "Unproved Pancake compiler precondition";
 
 Definition nonzero_exit_code_for_error_msg_def:
   nonzero_exit_code_for_error_msg e =
@@ -35,7 +35,7 @@ Definition nonzero_exit_code_for_error_msg_def:
     else ()
 End
 
-val _ = translate nonzero_exit_code_for_error_msg_def;
+val _ = cml_trans nonzero_exit_code_for_error_msg_def;
 
 Quote add_cakeml:
   fun main_target (native,u) =

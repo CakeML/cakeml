@@ -13,6 +13,6 @@ val _ = ml_translatorLib.use_sub_check true;
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.open_module "basis_defProg");
 
 val _ = print "About to translate basis (this takes some time) ";
-val res = translate basisProgTheory.basis_def;
+val res = cml_trans basisProgTheory.basis_def;
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);

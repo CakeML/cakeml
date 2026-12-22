@@ -126,11 +126,11 @@ QED
 
 (* --- *)
 
-val res = translate dec_next_def;
-val res = translate chars_to_nums_acc_def;
-val res = translate chars_to_nums_eq;
-val res = translate num_list_enc_decTheory.mlstring_dec_def;
-val res = translate mlstring_dec'_def;
+val res = cml_trans dec_next_def;
+val res = cml_trans chars_to_nums_acc_def;
+val res = cml_trans chars_to_nums_eq;
+val res = cml_auto_trans num_list_enc_decTheory.mlstring_dec_def;
+val res = cml_auto_trans mlstring_dec'_def;
 
 Theorem list_dec'_eq_MAP:
   ∀f t. list_dec' f t = MAP f (list_dec' I t)
@@ -148,94 +148,91 @@ Proof
   \\ rw[]
 QED
 
-val res = translate num_list_enc_decTheory.list_dec'_def;
-val res = translate (closLang_const_dec'_def |> DefnBase.one_line_ify NONE
+val res = cml_trans num_list_enc_decTheory.list_dec'_def;
+val res = cml_auto_trans (closLang_const_dec'_def |> DefnBase.one_line_ify NONE
                      |> ONCE_REWRITE_RULE [list_dec'_eq_MAP]);
 
-val res = translate closLang_const_dec_def;
-val res = translate unit_dec_def;
-val res = translate num_dec_def;
-val res = translate list_dec_def;
-val res = translate bool_dec_def;
-val res = translate int_dec_def;
+val res = cml_auto_trans closLang_const_dec_def;
+val res = cml_trans unit_dec_def;
+val res = cml_trans num_dec_def;
+val res = cml_trans list_dec_def;
+val res = cml_trans bool_dec_def;
+val res = cml_trans int_dec_def;
 val _ = next_ml_names := ["word8_dec"];
-val res = translate (word_dec_def |> INST_TYPE [alpha|->“:8”]);
+val res = cml_trans (word_dec_def |> INST_TYPE [alpha|->“:8”]);
 val _ = next_ml_names := ["word64_dec"];
-val res = translate (word_dec_def |> INST_TYPE [alpha|->“:64”]);
-val res = translate char_dec_def;
-val res = translate prod_dec_def;
-val res = translate option_dec_def;
-val res = translate sum_dec_def;
-val res = translate spt_dec'_def;
-val res = translate spt_dec''_def;
-val res = translate spt_dec_def;
-val res = translate balanced_map_dec'_def;
-val res = translate balanced_map_dec_def;
-val res = translate mlstring_namespace_dec'_def;
-val res = translate mlstring_namespace_dec_def;
+val res = cml_trans (word_dec_def |> INST_TYPE [alpha|->“:64”]);
+val res = cml_trans char_dec_def;
+val res = cml_trans prod_dec_def;
+val res = cml_trans option_dec_def;
+val res = cml_trans sum_dec_def;
+val res = cml_trans spt_dec'_def;
+val res = cml_trans spt_dec''_def;
+val res = cml_trans spt_dec_def;
+val res = cml_trans balanced_map_dec'_def;
+val res = cml_trans balanced_map_dec_def;
+val res = cml_trans mlstring_namespace_dec'_def;
+val res = cml_trans mlstring_namespace_dec_def;
 
 (* --- *)
 
-val res = translate num_tree_dec'_def;
-val res = translate num_tree_dec_def;
-val res = translate nth_def;
-val res = translate int_dec'_def;
-val res = translate bool_dec'_def;
-val res = translate chr_dec'_def;
-val res = translate list_dec'_def;
-val res = translate pair_dec'_def;
-val res = translate option_dec'_def;
+val res = cml_trans num_tree_dec'_def;
+val res = cml_trans num_tree_dec_def;
+val res = cml_trans nth_def;
+val res = cml_trans int_dec'_def;
+val res = cml_trans bool_dec'_def;
+val res = cml_trans chr_dec'_def;
+val res = cml_trans list_dec'_def;
+val res = cml_trans pair_dec'_def;
+val res = cml_trans option_dec'_def;
 
 (* --- *)
 
-val res = translate (backend_common_tra_dec'_def |> DefnBase.one_line_ify NONE);
-val res = translate safe_chr_list_def;
-val res = translate list_chr_dec'_def;
-val res = translate string_dec_def;
-val res = translate source_to_flat_next_indices_dec_def;
-val res = translate flat_pattern_config_dec_def;
-val res = translate (source_to_flat_var_name_dec'_def |> REWRITE_RULE [string_dec'_intro]);
-val res = translate source_to_flat_var_name_dec_def;
-val res = translate source_to_flat_environment_dec_def;
-val res = translate source_to_flat_environment_store_dec_def;
-val res = translate source_to_flat_config_dec_def;
+val res = cml_trans (backend_common_tra_dec'_def |> DefnBase.one_line_ify NONE);
+val res = cml_trans safe_chr_list_def;
+val res = cml_trans list_chr_dec'_def;
+val res = cml_auto_trans string_dec_def;
+val res = cml_trans source_to_flat_next_indices_dec_def;
+val res = cml_trans flat_pattern_config_dec_def;
+val res = cml_auto_trans (source_to_flat_var_name_dec'_def |> REWRITE_RULE [string_dec'_intro]);
+val res = cml_trans source_to_flat_var_name_dec_def;
+val res = cml_trans source_to_flat_environment_dec_def;
+val res = cml_trans source_to_flat_environment_store_dec_def;
+val res = cml_trans source_to_flat_config_dec_def;
 
-val res = translate data_to_word_config_dec_def;
-val res = translate word_to_word_config_dec_def;
-val res = translate (word_to_stack_config_dec_def |> INST_TYPE [alpha|->“:64”]);
-val res = translate stack_to_lab_config_dec_def;
+val res = cml_auto_trans data_to_word_config_dec_def;
+val res = cml_trans word_to_word_config_dec_def;
+val res = cml_trans (word_to_stack_config_dec_def |> INST_TYPE [alpha|->“:64”]);
+val res = cml_trans stack_to_lab_config_dec_def;
 
-val res = translate presLang_tap_config_dec'_def;
-val res = translate presLang_tap_config_dec_def;
+val res = cml_trans presLang_tap_config_dec'_def;
+val res = cml_trans presLang_tap_config_dec_def;
 
-val res = translate (closLang_op_dec'_def |> DefnBase.one_line_ify NONE);
+val res = cml_auto_trans (closLang_op_dec'_def |> DefnBase.one_line_ify NONE);
 
 val def = bvl_exp_dec'_def |> DefnBase.one_line_ify NONE
           |> ONCE_REWRITE_RULE [list_dec'_eq_MAP]
-val res = translate def;
+val res = cml_trans def;
 
 val def = bvi_exp_dec'_def |> DefnBase.one_line_ify NONE
           |> ONCE_REWRITE_RULE [list_dec'_eq_MAP,option_dec'_eq_OPTION_MAP];
-val res = translate_no_ind def;
+val res = cml_auto_trans_pre "" def;
 
-Theorem bvi_exp_dec'_ind[local]:
-  bvi_exp_dec'_ind
+Theorem bvi_exp_dec'_pre[local]:
+  ∀t. bvi_exp_dec'_pre t
 Proof
-  once_rewrite_tac [fetch "-" "bvi_exp_dec'_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
+  ho_match_mp_tac (latest_ind ())
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [fetch "-" "bvi_exp_dec'_pre_def"]
   \\ rpt strip_tac
   \\ gvs [FORALL_PROD]
   \\ gvs[oneline option_dec'_def,oneline list_dec'_def]
   \\ every_case_tac \\ gvs[]
 QED
 
-val _ = bvi_exp_dec'_ind |> update_precondition;
+val _ = bvi_exp_dec'_pre |> update_precondition;
 
-val res = translate bvl_to_bvi_config_dec_def;
+val res = cml_auto_trans bvl_to_bvi_config_dec_def;
 
 Theorem pair_dec'_eq:
   pair_dec' d1 d2 = λt. (d1 (nth 0 (list_dec' I t)), d2 (nth 1 (list_dec' I t)))
@@ -248,18 +245,16 @@ val def = closLang_exp_dec'_def |> DefnBase.one_line_ify NONE
           |> ONCE_REWRITE_RULE [list_dec'_eq_MAP]
           |> ONCE_REWRITE_RULE [pair_dec'_eq]
           |> CONV_RULE (DEPTH_CONV BETA_CONV)
-val res = translate_no_ind def;
+val res = cml_auto_trans_pre "" def;
 
-Theorem closlang_exp_dec'_ind[local]:
-  closlang_exp_dec'_ind
+Theorem closlang_exp_dec'_pre[local]:
+  ∀t. closlang_exp_dec'_pre t
 Proof
-  rewrite_tac [fetch "-" "closlang_exp_dec'_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
+  ho_match_mp_tac (latest_ind ())
   \\ rpt strip_tac
-  \\ last_x_assum irule
+  \\ once_rewrite_tac [fetch "-" "closlang_exp_dec'_pre_def"]
   \\ rewrite_tac [num_tree_11]
+
   \\ rpt gen_tac \\ strip_tac
   \\ rpt var_eq_tac
   \\ gen_tac \\ disch_then (assume_tac o SYM)
@@ -278,21 +273,21 @@ Proof
   \\ rpt var_eq_tac \\ gvs [ADD1]
 QED
 
-val _ = closlang_exp_dec'_ind |> update_precondition;
+val _ = closlang_exp_dec'_pre |> update_precondition;
 
 val def = clos_known_val_approx_dec'_def |> DefnBase.one_line_ify NONE
           |> ONCE_REWRITE_RULE [list_dec'_eq_MAP]
-val res = translate def;
+val res = cml_trans def;
 
 val def = clos_to_bvl_config_dec_def
-val res = translate def;
+val res = cml_auto_trans def;
 
 val def = lab_to_target_config_dec_def
           |> REWRITE_RULE [GSYM string_dec_thm]
-val res = translate def;
-val res = translate backend_config_dec_def;
+val res = cml_auto_trans def;
+val res = cml_trans backend_config_dec_def;
 
-val res = translate decode_backend_config_def;
+val res = cml_trans decode_backend_config_def;
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 

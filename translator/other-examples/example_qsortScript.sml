@@ -10,8 +10,8 @@ Libs
 
 (* qsort *)
 
-val res = translate APPEND;
-val res = translate PART_DEF;
-val res = translate PARTITION_DEF;
-val res = translate QSORT_DEF;
+val res = cml_trans APPEND;
+val res = cml_trans PART_DEF;
+val res = cml_trans PARTITION_DEF;
+val res = cml_trans QSORT_DEF;
 

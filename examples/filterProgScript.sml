@@ -85,7 +85,7 @@ val _ = ml_translatorLib.pick_name :=
 
 val spec64 = INST_TYPE[alpha|->``:64``]
 
-val _ = translate matcher_def
+val _ = cml_auto_trans_pre "" matcher_def
 
 Theorem mem_tolist[local]:
   MEM (toList l) (MAP toList ll) = MEM l ll
@@ -113,16 +113,16 @@ Proof
   >> fs[mlvectorTheory.EL_toList]
 QED
 
-Theorem exec_dfa_side_imp[local]:
+Theorem exec_dfa_pre_imp[local]:
   !finals table n s.
    good_vec (MAP toList (toList table)) (toList finals)
     /\ EVERY (λc. MEM (ORD c) ALPHABET) (EXPLODE s)
     /\ n < length finals
-   ==> exec_dfa_side finals table n s
+   ==> exec_dfa_pre finals table n s
 Proof
   Induct_on `s`
-  >- fs[fetch "-" "exec_dfa_side_def"]
-  >> PURE_ONCE_REWRITE_TAC [fetch "-" "exec_dfa_side_def"]
+  >- fs[fetch "-" "exec_dfa_pre_def"]
+  >> PURE_ONCE_REWRITE_TAC [fetch "-" "exec_dfa_pre_def"]
   >> fs[good_vec_def,mlvectorTheory.length_toList]
   >> rpt GEN_TAC
   >> Induct_on `table`
@@ -152,10 +152,10 @@ val good_vec_thm =
  SIMP_RULE std_ss [dom_Brz_alt_equal]
     regexp_compilerTheory.compile_regexp_good_vec;
 
-val matcher_side_lem = Q.prove(
-  `!s. matcher_side s <=> T`,
-  rw[fetch "-" "matcher_side_def"]
-  >> match_mp_tac exec_dfa_side_imp
+val matcher_pre_lem = Q.prove(
+  `!s. matcher_pre s <=> T`,
+  rw[fetch "-" "matcher_pre_def"]
+  >> match_mp_tac exec_dfa_pre_imp
   >> rw_tac list_ss [mlvectorTheory.toList_thm]
     >- metis_tac [aux |> valOf,good_vec_thm]
     >- rw_tac list_ss [all_ord_string,ORD_BOUND,alphabet_size_def]
@@ -163,7 +163,7 @@ val matcher_side_lem = Q.prove(
  |>
  update_precondition;
 
-val _ = translate match_string_def
+val _ = cml_trans match_string_def
 
 (* val _ = translate(word_bit_test |> spec64); *)
 
@@ -292,10 +292,10 @@ Proof
       >> fs[mlstringTheory.strcat_thm])
 QED
 
-val _ = translate cut_at_null_def;
+val _ = cml_auto_trans_pre "" cut_at_null_def;
 
-val cut_at_null_side_lem = Q.prove(`!s. cut_at_null_side s <=> T`,
-  rw[fetch "-" "cut_at_null_side_def"]
+val cut_at_null_pre_lem = Q.prove(`!s. cut_at_null_pre s <=> T`,
+  rw[fetch "-" "cut_at_null_pre_def"]
   >> imp_res_tac null_index_le_len >> fs[])
  |> update_precondition;
 

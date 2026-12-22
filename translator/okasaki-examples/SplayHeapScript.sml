@@ -37,13 +37,13 @@ End
 Definition empty_def:
   empty = Empty
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 Definition is_empty_def:
 (is_empty Empty = T) ∧
 (is_empty _ = F)
 End
-val r = translate is_empty_def;
+val r = cml_trans is_empty_def;
 
 Definition partition_def:
 (partition get_key leq pivot Empty = (Empty, Empty)) ∧
@@ -69,7 +69,7 @@ Definition partition_def:
             let (small, big) = partition get_key leq pivot a1 in
               (small, Tree big y (Tree a2 x b))))
 End
-val r = translate partition_def;
+val r = cml_trans partition_def;
 
 val partition_ind = fetch "-" "partition_ind"
 val heap_size_def = fetch "-" "heap_size_def"
@@ -97,7 +97,7 @@ insert get_key leq x t =
   let (a, b) = partition get_key leq x t in
     Tree a x b
 End
-val r = translate insert_def;
+val r = cml_trans insert_def;
 
 Definition merge_def:
 (merge get_key leq Empty h2 = h2) ∧
@@ -113,7 +113,7 @@ Termination
  full_simp_tac (srw_ss() ++ ARITH_ss) [partition_size]
 End
 
-val _ = translate merge_def
+val _ = cml_trans merge_def
 
 val merge_ind = fetch "-" "merge_ind"
 
@@ -121,7 +121,7 @@ Definition find_min_def:
 (find_min (Tree Empty x b) = x) ∧
 (find_min (Tree a x b) = find_min a)
 End
-val r = translate find_min_def;
+val r = cml_trans_pre "" find_min_def;
 
 val find_min_ind = fetch "-" "find_min_ind"
 
@@ -130,7 +130,7 @@ Definition delete_min_def:
 (delete_min (Tree (Tree Empty x b) y c) = Tree b y c) ∧
 (delete_min (Tree (Tree a x b) y c) = Tree (delete_min a) x (Tree b y c))
 End
-val r = translate delete_min_def;
+val r = cml_trans_pre "" delete_min_def;
 
 val delete_min_ind = fetch "-" "delete_min_ind"
 
@@ -339,22 +339,22 @@ srw_tac [bagLib.BAG_ss]
 QED
 
 
-(* Simplify the side conditions on the generated certificate theorems *)
+(* Simplify the preconditions on the generated certificate theorems *)
 
-val delete_min_side_def = fetch "-" "delete_min_side_def"
-val find_min_side_def = fetch "-" "find_min_side_def"
+val delete_min_pre_def = fetch "-" "delete_min_pre_def"
+val find_min_pre_def = fetch "-" "find_min_pre_def"
 
-Theorem delete_min_side[local]:
-  !h. delete_min_side h = (h ≠ Empty)
+Theorem delete_min_pre[local]:
+  !h. delete_min_pre h = (h ≠ Empty)
 Proof
   recInduct delete_min_ind THEN REPEAT STRIP_TAC
-THEN ONCE_REWRITE_TAC [delete_min_side_def] THEN SRW_TAC [] []
+THEN ONCE_REWRITE_TAC [delete_min_pre_def] THEN SRW_TAC [] []
 QED
 
-Theorem find_min_side[local]:
-  !h. find_min_side h = (h ≠ Empty)
+Theorem find_min_pre[local]:
+  !h. find_min_pre h = (h ≠ Empty)
 Proof
   recInduct find_min_ind THEN REPEAT STRIP_TAC
-THEN ONCE_REWRITE_TAC [find_min_side_def] THEN SRW_TAC [] []
+THEN ONCE_REWRITE_TAC [find_min_pre_def] THEN SRW_TAC [] []
 QED
 

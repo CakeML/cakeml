@@ -665,7 +665,7 @@ val print_err_tac =
   >> conj_tac >- (irule STD_streams_add_stderr >> simp [])
   >> xsimpl;
 
-(* Tactic to dispatch the sideconditions of the write_{reset,transition,...}
+(* Tactic to dispatch the preconditions of the write_{reset,transition,...}
    functions. *)
 val write_side_tac : tactic =
   xsimpl

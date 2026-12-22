@@ -5,17 +5,58 @@ sig
 
     (* main functionality *)
 
-    val translate            : thm -> thm    (* e.g. translate listTheory.MAP *)
-    val translate_no_ind     : thm -> thm
-    val abs_translate        : thm -> thm
-    val abs_translate_no_ind : thm -> thm
+    (* cml_trans translates a definition, e.g. cml_trans listTheory.MAP, and
+       returns the certificate theorem. It fails if the translation would get
+       a precondition. *)
+    val cml_trans            : thm -> thm
+
+    (* cml_trans_pre translates a definition whose translation gets a
+       precondition, and returns the definition of the precondition. It fails
+       if the translation does not get a precondition. The string gives the
+       names of the preconditions, one for each function of a mutually
+       recursive definition, separated by spaces; the empty string gives the
+       default names, f_pre for a function f. The precondition of a recursive
+       function is defined inductively, and its certificate is proved by
+       induction on the precondition, so no induction theorem is needed for
+       the function. Once proved, a precondition is removed from the
+       certificates with update_precondition. *)
+    val cml_trans_pre        : string -> thm -> thm
+
+    (* The auto variants also translate the definitions of the constants
+       that have not been translated yet. These are found using
+       !find_def_for_const, which by default looks up the user definition of
+       the constant (see DefnBase.lookup_userdef). As in the cv translator,
+       cml_auto_trans_pre allows these to get preconditions, which then show
+       up in the precondition it defines; cml_auto_trans does not. *)
+    val cml_auto_trans       : thm -> thm
+    val cml_auto_trans_pre   : string -> thm -> thm
+
+    (* for use in libraries: translates a definition whose translation may or
+       may not get a precondition, and returns the certificate theorem and
+       the definition of the precondition, or TRUTH if there is none *)
+    val cml_trans_any        : thm -> thm * thm
+
+    (* abstract translations, which are turned into declarations with
+       concretise and concretise_all *)
+    val cml_abs_trans          : thm -> thm
+    val cml_abs_trans_pre      : string -> thm -> thm
+    val cml_abs_auto_trans     : thm -> thm
+    val cml_abs_auto_trans_pre : string -> thm -> thm
+
+    (* how preconditions are handled: none allowed (as by cml_trans),
+       required with the given names (as by cml_trans_pre), or allowed
+       (used for the functions that come with registered types) *)
+    datatype pre_mode = No_pre | With_pre of string | Any_pre
+    val options_of_mode : pre_mode -> bool * bool * string list
+
+
     val translate_tm : term -> thm   (* e.g. try translate_tm ``\x.x`` *)
     val hol2deep     : Context.t -> term -> thm
     val hol2val      : term -> term  (* e.g. try hol2val ``5:num`` *)
 
     val starts_with_ptr_eq    : term -> bool
     val ptr_eq_guard          : Context.t -> term -> thm
-    val discharge_ptr_eq_side : thm -> thm
+    val discharge_ptr_eq_pre : thm -> thm
 
     val concretise : term list -> unit
     val concretise_all : unit -> unit
@@ -66,11 +107,11 @@ sig
 
     (* Extends several translations at once. At most one of them can have a
        CakeML program that the others do not extend; the translations in the
-       others must have been made using abs_translate. *)
+       others must have been made using cml_abs_trans. *)
     val translation_extends_list : string list -> unit
 
     (* Strict abstract mode: like translation_extends_list, but the CakeML
-       program cannot be changed in the current theory, i.e. only abs_translate
+       program cannot be changed in the current theory, i.e. only cml_abs_trans
        can be used and all types must have been registered in the extended
        theories. Theories that use this can be built in parallel and then be
        combined using translation_extends_list and concretise_all. *)
@@ -79,7 +120,7 @@ sig
     val reset_translation     : unit -> unit   (* bring back to initial state *)
     val finalise_translation  : unit -> unit   (* happens automatically at export *)
 
-    (* simplification of preconditions / sideconditions *)
+    (* simplification of preconditions *)
 
     val update_precondition  : thm -> thm
 
@@ -127,12 +168,17 @@ sig
     val register_term_types          : (hol_type -> unit) -> term -> unit
     val get_curr_v_defs              : unit -> thm list
     val get_pre_var                  : term -> string -> term
+    val pre_name_of                  : string -> string
+    val get_pre_names                : unit -> (string * string) list
+    val set_pre_names                : (string * string) list -> unit
+    val find_def_for_const_wrapper   : term -> thm
     val ex_rename_bound_vars_rule    : thm -> thm
     val force_thm_the                : thm option -> thm
     val clean_precondition           : thm -> thm
     val quietDefine                  : term quotation -> thm
     val derive_split                 : term -> thm
     exception UnableToTranslate of term
+    exception PreconditionGenerated of string list
 
     val find_const_name : string -> string
     val add_v_thms : string * string * thm * thm -> unit

@@ -50,7 +50,7 @@ fun def_of_const tm = let
 
 val _ = (find_def_for_const := def_of_const);
 
-val _ = translate (conv64_RHS integer_wordTheory.WORD_LEi)
+val _ = cml_trans (conv64_RHS integer_wordTheory.WORD_LEi)
 
 Definition ct_curr_def:
   ct_curr b (w:word64) =
@@ -83,11 +83,11 @@ Proof
     metis_tac[]
 QED
 
-val res = translate ct_curr_def
+val res = cml_trans ct_curr_def
 
 (* the encoder uses two special functions that need to be hand translated *)
 fun specv64 v = INST_TYPE [v|->``:64``]
-val _ = translate (specv64 ``:'N`` EncodeBitMaskAux_def |> gconv |>
+val _ = cml_auto_trans (specv64 ``:'N`` EncodeBitMaskAux_def |> gconv |>
 SIMP_RULE std_ss [CountTrailing_eq, word_ror_eq_any_word64_ror])
 
 Theorem notw[local]:
@@ -96,7 +96,7 @@ Proof
   srw_tac[wordsLib.WORD_BIT_EQ_ss][]
 QED
 
-val res = translate (EVAL``w2v (w:word6)`` |> SIMP_RULE (srw_ss()) [word_bit_test,word_bit_def,word_bit])
+val res = cml_trans (EVAL``w2v (w:word6)`` |> SIMP_RULE (srw_ss()) [word_bit_test,word_bit_def,word_bit])
 
 Theorem Num_rw[local]:
   (if len < 1 then NONE
@@ -110,7 +110,7 @@ Proof
   metis_tac[integerTheory.INT_ABS_EQ_ID]
 QED
 
-val res = translate (specv64 ``:'M`` DecodeBitMasks_def |> SIMP_RULE
+val res = cml_auto_trans_pre "" (specv64 ``:'M`` DecodeBitMasks_def |> SIMP_RULE
   (srw_ss()++ARITH_ss) [hsb_compute, v2w_Ones, Replicate_def,
   bitstringTheory.length_pad_left, Ones_def, GSYM
   bitstringTheory.n2w_v2n, Num_rw] |> CONV_RULE (wordsLib.WORD_CONV) o
@@ -118,12 +118,12 @@ val res = translate (specv64 ``:'M`` DecodeBitMasks_def |> SIMP_RULE
   SIMP_RULE std_ss [word_extract_w2w_mask, w2w_id, SHIFT_ZERO, notw,
   word_mul_def] |> gconv)
 
-val decodebitmasks_side = Q.prove(`
-  decodebitmasks_side x ⇔ T`,
+val decodebitmasks_pre = Q.prove(`
+  decodebitmasks_pre x ⇔ T`,
   PairCases_on`x`>>EVAL_TAC>>fs[] >>
   simp_tac std_ss [GSYM LENGTH_NIL,LENGTH_GENLIST]) |> update_precondition;
 
-val res = translate (INST_TYPE [``:'N``|->``:64``] EncodeBitMask_def
+val res = cml_trans (INST_TYPE [``:'N``|->``:64``] EncodeBitMask_def
  |> SIMP_RULE std_ss [notw] |> gconv)
 
 val cases_defs = LIST_CONJ
@@ -300,15 +300,15 @@ val d1 = CONJ d1 $ Define ‘arm8_enc_Arith_Xor_Reg a b c =
 
 val def = arm8_enc_thm |> SIMP_RULE std_ss [APPEND] |> SIMP_RULE std_ss [GSYM d1];
 
-val res = CONJUNCTS d1 |> map SPEC_ALL |> map translate;
+val res = CONJUNCTS d1 |> map SPEC_ALL |> map cml_auto_trans;
 
-val res = translate def;
+val res = cml_trans def;
 
-val _ = translate (valid_immediate_def |> SIMP_RULE bool_ss
+val _ = cml_trans (valid_immediate_def |> SIMP_RULE bool_ss
 [IN_INSERT,NOT_IN_EMPTY]|> econv)
 
 Theorem arm8_config_v_thm[allow_rebind] =
-  translate (arm8_config_def |> SIMP_RULE bool_ss [IN_INSERT,NOT_IN_EMPTY]|> econv)
+  cml_auto_trans (arm8_config_def |> SIMP_RULE bool_ss [IN_INSERT,NOT_IN_EMPTY]|> econv)
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 

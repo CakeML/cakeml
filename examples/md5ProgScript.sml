@@ -11,12 +11,12 @@ val _ = translation_extends "UnsafeProg";
 
 (* translate md5Theory *)
 
-val res = translate w64_zero_def;
-val res = translate packLittle_def;
-val res = translate PADDING_def;
-val init_v = translate init_def;
-val res = translate DROP_def;
-val res = translate subVec_def;
+val res = cml_trans w64_zero_def;
+val res = cml_trans packLittle_def;
+val res = cml_trans PADDING_def;
+val init_v = cml_trans init_def;
+val res = cml_trans DROP_def;
+val res = cml_trans subVec_def;
 
 Theorem word_not_thm[local]:
   ¬w = word_xor w (0xFFFFFFFFw:word32)
@@ -24,18 +24,18 @@ Proof
   fs []
 QED
 
-val res = translate word_not_thm;
-val res = translate F'_def;
-val res = translate G'_def;
-val res = translate H'_def;
-val res = translate I'_def;
-val res = translate (transform_def |> SIMP_RULE std_ss [XX_def,ROTATE_LEFT_def]);
+val res = cml_trans word_not_thm;
+val res = cml_trans F'_def;
+val res = cml_trans G'_def;
+val res = cml_trans H'_def;
+val res = cml_trans I'_def;
+val res = cml_trans (transform_def |> SIMP_RULE std_ss [XX_def,ROTATE_LEFT_def]);
 
-val res = translate genlist_rev_def;
-val res = translate oEL_def;
-val res = translate extract_def;
-val res = translate take_rev_def;
-val res = translate loop_def;
+val res = cml_trans genlist_rev_def;
+val res = cml_trans oEL_def;
+val res = cml_trans extract_def;
+val res = cml_trans take_rev_def;
+val res = cml_trans loop_def;
 
 val mul8add_simp = mul8add_def |> Q.SPECL [‘w’,‘1’]
   |> SIMP_RULE std_ss [LET_THM,WORD_MUL_LSL,word_mul_n2w,
@@ -46,56 +46,56 @@ val mul8add_thm = mul8add_def
   |> SIMP_RULE std_ss [LET_THM,WORD_MUL_LSL,word_mul_n2w,
        WORD_ADD_0,WORD_LO,w2n_n2w,EVAL “dimword (:32)”];
 
-val res = translate (update1_def |> REWRITE_RULE [mul8add_simp, GSYM ml_translatorTheory.sub_check_def]);
+val res = cml_trans (update1_def |> REWRITE_RULE [mul8add_simp, GSYM ml_translatorTheory.sub_check_def]);
 
-val res = translate mul8add_thm;
-val res = translate genlist_rev_def;
-val res = translate (update_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
-val final_v = translate (final_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
-val res = translate hxd_def;
-val res = translate EL;
+val res = cml_trans mul8add_thm;
+val res = cml_trans genlist_rev_def;
+val res = cml_trans (update_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val final_v = cml_trans (final_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val res = cml_trans hxd_def;
+val res = cml_trans_pre "" EL;
 
-Theorem el_side_thm:
-  ∀n xs. el_side n xs ⇔ n < LENGTH xs
+Theorem el_pre_thm:
+  ∀n xs. el_pre n xs ⇔ n < LENGTH xs
 Proof
   Induct
-  \\ once_rewrite_tac [fetch "-" "el_side_def"]
+  \\ once_rewrite_tac [fetch "-" "el_pre_def"]
   \\ rw [] \\ Cases_on ‘xs’ \\ fs []
 QED
 
-val _ = update_precondition el_side_thm;
+val _ = update_precondition el_pre_thm;
 
-val res = translate byte2hex_def;
+val res = cml_trans_pre "" byte2hex_def;
 
-Theorem byte2hex_side_thm:
-  ∀n acc. byte2hex_side n acc = T
+Theorem byte2hex_pre_thm:
+  ∀n acc. byte2hex_pre n acc = T
 Proof
-  fs [fetch "-" "byte2hex_side_def", EVAL “LENGTH hxd”] \\ fs [DIV_LT_X]
+  fs [fetch "-" "byte2hex_pre_def", EVAL “LENGTH hxd”] \\ fs [DIV_LT_X]
   \\ assume_tac (wordsTheory.w2n_lt |> INST_TYPE [“:'a” |-> “:8”])
   \\ fs []
 QED
 
-val _ = update_precondition byte2hex_side_thm;
+val _ = update_precondition byte2hex_pre_thm;
 
-val res = translate toHexString_def;
+val res = cml_trans toHexString_def;
 
 Definition md5_update_def:
   md5_update y x = update1 x (n2w (ORD y))
 End
 
-val md5_update_v = translate md5_update_def;
+val md5_update_v = cml_trans md5_update_def;
 
 Definition md5_final_def:
   md5_final s = SOME (implode (toHexString (final s)))
 End
 
-val md5_final_v = translate md5_final_def;
+val md5_final_v = cml_trans md5_final_def;
 
 val md5_lem = md5_def
   |> SIMP_RULE std_ss [FOLDL_MAP,mllistTheory.foldl_intro,GSYM md5_update_def]
   |> CONV_RULE (DEPTH_CONV ETA_CONV);
 
-val res = translate md5_lem;
+val res = cml_trans md5_lem;
 
 Quote add_cakeml:
   fun md5_of stdin_or_fname =

@@ -13,7 +13,7 @@ Definition sorted_evals_def:
   sorted_evals xs = tree_sort (λx y. x ≤ y) (evals xs)
 End
 
-val r = abs_translate sorted_evals_def;
+val r = cml_abs_trans sorted_evals_def;
 
 (* There are two functions called aux. It is not possible to refer to the one in
    parTreeProg, because the one in parExprProg hides it. *)
@@ -22,6 +22,6 @@ Definition use_hidden_aux_def:
   use_hidden_aux t = parTreeProg$aux t [1:num]
 End
 
-val _ = case total abs_translate use_hidden_aux_def of
+val _ = case total cml_abs_trans use_hidden_aux_def of
           NONE => ()
         | SOME _ => failwith "should have failed: use of hidden aux";

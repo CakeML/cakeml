@@ -32,71 +32,72 @@ fun def_of_const tm = let
 
 val _ = (find_def_for_const := def_of_const);
 
-val res = translate jsonLangTheory.num_to_hex_digit_def;
+val res = cml_trans jsonLangTheory.num_to_hex_digit_def;
 
-val res = translate jsonLangTheory.encode_str_def;
-val res = translate jsonLangTheory.concat_with_def;
+val res = cml_auto_trans jsonLangTheory.encode_str_def;
+val res = cml_trans jsonLangTheory.concat_with_def;
 
-val res = translate_no_ind jsonLangTheory.json_to_mlstring_def;
+val json_to_mlstring_pre_def =
+  cml_trans_pre "" jsonLangTheory.json_to_mlstring_def;
 
-Theorem json_to_mlstring_ind[local]:
-  json_to_mlstring_ind
+Theorem json_to_mlstring_pre[local]:
+  (∀obj. json_to_mlstring_pre obj) ∧ (∀n_obj. mem_to_string_pre n_obj)
 Proof
-  rewrite_tac [fetch "-" "json_to_mlstring_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac jsonLangTheory.json_to_mlstring_ind
-  \\ metis_tac []
+  ho_match_mp_tac jsonLangTheory.json_to_mlstring_ind
+  \\ rpt strip_tac
+  \\ once_rewrite_tac [json_to_mlstring_pre_def]
+  \\ rpt strip_tac
+  \\ gvs []
 QED
 
-val _ = json_to_mlstring_ind |> update_precondition;
+val _ = json_to_mlstring_pre |> update_precondition;
 
 (* displayLang *)
 
-val r = translate displayLangTheory.display_to_str_tree_def;
+val r = cml_trans displayLangTheory.display_to_str_tree_def;
 
 (* presLang *)
 
-val res = translate presLangTheory.num_to_hex_def;
-val res = translate presLangTheory.word_to_display_def;
+val res = cml_trans presLangTheory.num_to_hex_def;
+val res = cml_auto_trans presLangTheory.word_to_display_def;
 
-val res = translate presLangTheory.source_to_strs_def;
+val res = cml_auto_trans presLangTheory.source_to_strs_def;
 
-val res = translate presLangTheory.flat_to_strs_def;
-val res = translate presLangTheory.clos_op_to_display_def;
+val res = cml_auto_trans presLangTheory.flat_to_strs_def;
+val res = cml_auto_trans presLangTheory.clos_op_to_display_def;
 
-val r = translate presLangTheory.num_to_varn_aux_def
+val r = cml_trans_pre "" presLangTheory.num_to_varn_aux_def
 
-Theorem num_to_varn_aux_side[local]:
-  ∀n. num_to_varn_aux_side n
+Theorem num_to_varn_aux_pre[local]:
+  ∀n. num_to_varn_aux_pre n
 Proof
   recInduct presLangTheory.num_to_varn_aux_ind
   \\ rw []
-  \\ qmatch_goalsub_rename_tac `num_to_varn_aux_side index`
-  \\ rw [Once (fetch "-" "num_to_varn_aux_side_def")]
+  \\ qmatch_goalsub_rename_tac `num_to_varn_aux_pre index`
+  \\ rw [Once (fetch "-" "num_to_varn_aux_pre_def")]
   \\ `index MOD 26 < 26` by simp []
   \\ decide_tac
 QED
 
-val _ = update_precondition num_to_varn_aux_side;
+val _ = update_precondition num_to_varn_aux_pre;
 
-val r = translate presLangTheory.num_to_varn_def
+val r = cml_trans presLangTheory.num_to_varn_def
 
 val r = presLangTheory.display_num_as_varn_def
           |> REWRITE_RULE [presLangTheory.string_imp_def]
-          |> translate;
+          |> cml_trans;
 
-val r = translate presLangTheory.data_prog_to_display_def;
-val r = translate presLangTheory.data_fun_to_display_def;
-val r = translate presLangTheory.data_to_strs_def;
+val r = cml_auto_trans presLangTheory.data_prog_to_display_def;
+val r = cml_trans presLangTheory.data_fun_to_display_def;
+val r = cml_auto_trans presLangTheory.data_to_strs_def;
 
-val r = translate presLangTheory.bvl_to_display_def;
-val r = translate presLangTheory.bvl_fun_to_display_def;
-val r = translate presLangTheory.bvl_to_strs_def;
+val r = cml_trans presLangTheory.bvl_to_display_def;
+val r = cml_trans presLangTheory.bvl_fun_to_display_def;
+val r = cml_trans presLangTheory.bvl_to_strs_def;
 
-val r = translate presLangTheory.bvi_to_display_def;
-val r = translate presLangTheory.bvi_fun_to_display_def;
-val r = translate presLangTheory.bvi_to_strs_def;
+val r = cml_trans presLangTheory.bvi_to_display_def;
+val r = cml_trans presLangTheory.bvi_fun_to_display_def;
+val r = cml_trans presLangTheory.bvi_to_strs_def;
 
 Theorem string_imp_thm[local]:
   string_imp = λs. String s
@@ -106,10 +107,10 @@ QED
 
 val r = presLangTheory.clos_to_display_def
           |> REWRITE_RULE [string_imp_thm]
-          |> translate
+          |> cml_auto_trans
 
-val r = translate presLangTheory.clos_dec_to_display_def;
-val r = translate presLangTheory.clos_to_strs_def;
+val r = cml_trans presLangTheory.clos_dec_to_display_def;
+val r = cml_auto_trans presLangTheory.clos_to_strs_def;
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 

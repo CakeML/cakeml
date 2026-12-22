@@ -33,12 +33,12 @@ Definition eval_rev_def:
   eval_rev xs = aux (REV (evals xs) []) (eval some_expr)
 End
 
-val r = abs_translate aux_def;
-val r = abs_translate eval_def;
-val r = abs_translate some_expr_def;
+val r = cml_abs_trans aux_def;
+val r = cml_abs_trans eval_def;
+val r = cml_abs_trans some_expr_def;
 (* a function that is also translated in parTreeProg *)
-val r = abs_translate listTheory.REV_DEF;
-val r = abs_translate eval_rev_def;
+val r = cml_abs_trans listTheory.REV_DEF;
+val r = cml_abs_trans eval_rev_def;
 
 (* Strict abstract mode does not allow translation of new types, updates of
    the program or concretisation. *)
@@ -52,10 +52,10 @@ fun should_fail name f x =
     NONE => print ("Failed as expected: " ^ name ^ "\n")
   | SOME _ => failwith ("should have failed: " ^ name);
 
-val _ = should_fail "unregistered type" abs_translate unwrap_def;
+val _ = should_fail "unregistered type" cml_abs_trans unwrap_def;
 val _ = should_fail "abs_register_type" abs_register_type ``:unregistered``;
 val _ = should_fail "abs_register_exn_type" abs_register_exn_type ``:unregistered``;
 val _ = should_fail "register_type" register_type ``:unregistered``;
-val _ = should_fail "translate" translate unwrap_def;
+val _ = should_fail "cml_trans" cml_trans unwrap_def;
 val _ = should_fail "concretise" concretise [``eval``];
 val _ = should_fail "ml_prog_update" ml_prog_update (ml_progLib.open_module "M");

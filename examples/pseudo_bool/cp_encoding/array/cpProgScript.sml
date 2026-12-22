@@ -15,251 +15,251 @@ Libs
 
 val _ = translation_extends"npbc_parseProg";
 
-fun check_side th = th |> hyp |> null orelse
-        failwith ("Unproved side condition in translation thm: " ^
+fun check_pre th = th |> hyp |> null orelse
+        failwith ("Unproved precondition in translation thm: " ^
                   (thm_to_string th));
 
 (* HOL *)
 
-val res = translate result_monadTheory.bind_def;
-val res = translate integerTheory.INT_MAX;
+val res = cml_trans result_monadTheory.bind_def;
+val res = cml_trans integerTheory.INT_MAX;
 
-val res = translate int_not_def;
-val res = translate bits_of_num_def;
-val res = translate bits_of_int_def;
+val res = cml_trans int_not_def;
+val res = cml_trans bits_of_num_def;
+val res = cml_trans_pre "" bits_of_int_def;
 
-Theorem bits_of_int_side:
-  bits_of_int_side i ⇔ T
+Theorem bits_of_int_pre:
+  bits_of_int_pre i ⇔ T
 Proof
   EVAL_TAC >>
   intLib.ARITH_TAC
 QED
 
-val _ = update_precondition bits_of_int_side;
+val _ = update_precondition bits_of_int_pre;
 
-val res = translate COUNT_LIST_AUX_def;
-val res = translate COUNT_LIST_compute;
+val res = cml_trans COUNT_LIST_AUX_def;
+val res = cml_trans COUNT_LIST_compute;
 
-val res = translate (nub_def |> REWRITE_RULE [MEMBER_INTRO]);
+val res = cml_trans (nub_def |> REWRITE_RULE [MEMBER_INTRO]);
 
-val res = translate ISL;
-val res = translate ISR;
-val res = translate OUTL;
-val res = translate OUTR;
+val res = cml_trans ISL;
+val res = cml_trans ISR;
+val res = cml_trans_pre "" OUTL;
+val res = cml_trans_pre "" OUTR;
 
-val res = translate MIN_DEF;
-val res = translate TAKE_def;
-val res = translate indexedListsTheory.MAPi_ACC_def;
-val res = translate indexedListsTheory.MAPi_compute;
+val res = cml_trans MIN_DEF;
+val res = cml_trans TAKE_def;
+val res = cml_trans indexedListsTheory.MAPi_ACC_def;
+val res = cml_trans indexedListsTheory.MAPi_compute;
 
 (* pbc *)
 
-val res = translate b2i_def;
-val res = translate negate_def;
-val res = translate iSUM_def;
+val res = cml_trans b2i_def;
+val res = cml_trans negate_def;
+val res = cml_trans iSUM_def;
 
 (* pbc_encode*)
 
 (* TODO: DEDUPLICATE, also defined in pbc_normalise *)
-val res = translate pbc_encodeTheory.flip_coeffs_def;
-val res = translate min_lin_term_def;
-val res = translate max_lin_term_def;
+val res = cml_trans pbc_encodeTheory.flip_coeffs_def;
+val res = cml_trans min_lin_term_def;
+val res = cml_trans max_lin_term_def;
 
 (* cp *)
-val res = translate bnd_lookup_def;
+val res = cml_trans bnd_lookup_def;
 
 val _ = register_type``:'a constraint``;
 
 (* cp_parse *)
 
 (* shared list-parsing combinators *)
-val res = translate result_monadTheory.result_mmap_def;
-val res = translate sexp_list_of_def;
+val res = cml_trans result_monadTheory.result_mmap_def;
+val res = cml_trans sexp_list_of_def;
 
 (* generic helpers *)
-val res = translate sexp_bnd_def;
-val res = translate sexp_bnds_def;
+val res = cml_trans sexp_bnd_def;
+val res = cml_trans sexp_bnds_def;
 
-val res = translate sexp_varc_def;
-val res = translate sexp_varc_list_def;
+val res = cml_trans sexp_varc_def;
+val res = cml_trans sexp_varc_list_def;
 
-val res = translate sexp_int_def;
-val res = translate sexp_int_list_def;
+val res = cml_trans sexp_int_def;
+val res = cml_trans sexp_int_list_def;
 
-val res = translate sexp_lexop_kw_def;
-val res = translate sexp_cmpop_kw_def;
-val res = translate sexp_lexop_sym_def;
-val res = translate sexp_cmpop_sym_def;
-val res = translate sexp_reify_cmp_def;
-val res = translate sexp_reify_cmp_list_def;
+val res = cml_trans sexp_lexop_kw_def;
+val res = cml_trans sexp_cmpop_kw_def;
+val res = cml_trans sexp_lexop_sym_def;
+val res = cml_trans sexp_cmpop_sym_def;
+val res = cml_trans sexp_reify_cmp_def;
+val res = cml_trans sexp_reify_cmp_list_def;
 
-val res = translate strip_reif_suffix_def;
+val res = cml_trans_pre "" strip_reif_suffix_def;
 
-Theorem strip_reif_suffix_side:
-  strip_reif_suffix_side ms ⇔ T
+Theorem strip_reif_suffix_pre:
+  strip_reif_suffix_pre ms ⇔ T
 Proof
   EVAL_TAC>>rw[]
 QED
 
-val _ = update_precondition strip_reif_suffix_side;
+val _ = update_precondition strip_reif_suffix_pre;
 
-val res = translate peel_reif_def;
+val res = cml_trans peel_reif_def;
 
 (* primitive *)
-val res = translate sexp_prim_unop_def;
-val res = translate sexp_prim_binop_def;
-val res = translate sexp_unop_body_def;
-val res = translate sexp_binop_body_def;
-val res = translate sexp_nlop_body_def;
-val res = translate sexp_cmpop_body_def;
-val res = translate sexp_prim_dispatch_def;
+val res = cml_trans sexp_prim_unop_def;
+val res = cml_trans sexp_prim_binop_def;
+val res = cml_trans sexp_unop_body_def;
+val res = cml_trans sexp_binop_body_def;
+val res = cml_trans sexp_nlop_body_def;
+val res = cml_trans sexp_cmpop_body_def;
+val res = cml_trans sexp_prim_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* linear *)
-val res = translate sexp_iclin_pairs_def;
-val res = translate sexp_iclin_term_def;
-val res = translate sexp_linear_dispatch_def;
+val res = cml_trans sexp_iclin_pairs_def;
+val res = cml_trans sexp_iclin_term_def;
+val res = cml_trans sexp_linear_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* lexicographical *)
 
-val res = translate sexp_value_precede_body_def;
-val res = translate sexp_seq_precede_chain_body_def;
+val res = cml_trans sexp_value_precede_body_def;
+val res = cml_trans sexp_seq_precede_chain_body_def;
 
-val res = translate strip_prefix_def;
+val res = cml_trans_pre "" strip_prefix_def;
 
-Theorem strip_prefix_side:
-  strip_prefix_side pre s ⇔ T
+Theorem strip_prefix_pre:
+  strip_prefix_pre pre s ⇔ T
 Proof
   EVAL_TAC>>rw[]
 QED
 
-val _ = update_precondition strip_prefix_side;
+val _ = update_precondition strip_prefix_pre;
 
-val res = translate sexp_lex_dispatch_def;
-val res = translate sexp_lexicographical_dispatch_def;
+val res = cml_trans sexp_lex_dispatch_def;
+val res = cml_trans sexp_lexicographical_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* extensional (table, negative_table, smart_table, regular) *)
-val res = translate sexp_table_entry_def;
-val res = translate sexp_table_row_def;
-val res = translate sexp_table_rows_def;
-val res = translate sexp_table_body_def;
-val res = translate sexp_negative_table_body_def;
-val res = translate sexp_smart_entry_def;
-val res = translate sexp_smart_row_def;
-val res = translate sexp_smart_rows_def;
-val res = translate sexp_smart_table_body_def;
+val res = cml_trans sexp_table_entry_def;
+val res = cml_trans sexp_table_row_def;
+val res = cml_trans sexp_table_rows_def;
+val res = cml_trans sexp_table_body_def;
+val res = cml_trans sexp_negative_table_body_def;
+val res = cml_trans sexp_smart_entry_def;
+val res = cml_trans sexp_smart_row_def;
+val res = cml_trans sexp_smart_rows_def;
+val res = cml_trans sexp_smart_table_body_def;
 (* row-builders desugared by the lex/at-most-one smart-table front-ends *)
-val res = translate cpTheory.lex_rows_aux_def;
-val res = translate cpTheory.lex_smart_rows_def;
-val res = translate cpTheory.amo_rows_aux_def;
-val res = translate cpTheory.amo_smart_rows_def;
-val res = translate sexp_lex_smart_table_body_def;
-val res = translate sexp_amo_smart_table_body_def;
+val res = cml_trans cpTheory.lex_rows_aux_def;
+val res = cml_trans cpTheory.lex_smart_rows_def;
+val res = cml_trans cpTheory.amo_rows_aux_def;
+val res = cml_trans cpTheory.amo_smart_rows_def;
+val res = cml_trans sexp_lex_smart_table_body_def;
+val res = cml_trans sexp_amo_smart_table_body_def;
 
-val res = translate sexp_num_def;
+val res = cml_trans_pre "" sexp_num_def;
 
-Theorem sexp_num_side:
-  sexp_num_side i ⇔ T
+Theorem sexp_num_pre:
+  sexp_num_pre i ⇔ T
 Proof
   EVAL_TAC>>rw[]>>
   intLib.ARITH_TAC
 QED
 
-val _ = update_precondition sexp_num_side;
+val _ = update_precondition sexp_num_pre;
 
-val res = translate sexp_num_list_def;
-val res = translate sexp_reg_edge_def;
-val res = translate sexp_reg_edges_def;
-val res = translate sexp_reg_trans_def;
-val res = translate sexp_regular_body_def;
-val res = translate sexp_extensional_dispatch_def;
+val res = cml_trans sexp_num_list_def;
+val res = cml_trans sexp_reg_edge_def;
+val res = cml_trans sexp_reg_edges_def;
+val res = cml_trans sexp_reg_trans_def;
+val res = cml_trans sexp_regular_body_def;
+val res = cml_trans sexp_extensional_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* array *)
-val res = translate sexp_array_ind_def;
-val res = translate sexp_varc_rows_def;
-val res = translate sexp_array_aggr_def;
-val res = translate sexp_element_body_def;
-val res = translate sexp_element_2d_body_def;
-val res = translate sexp_array_aggr_body_def;
-val res = translate sexp_array_dispatch_def;
+val res = cml_trans sexp_array_ind_def;
+val res = cml_trans sexp_varc_rows_def;
+val res = cml_trans sexp_array_aggr_def;
+val res = cml_trans sexp_element_body_def;
+val res = cml_trans sexp_element_2d_body_def;
+val res = cml_trans sexp_array_aggr_body_def;
+val res = cml_trans sexp_array_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* counting *)
-val res = translate sexp_all_different_body_def;
-val res = translate sexp_nvalue_body_def;
-val res = translate sexp_count_body_def;
-val res = translate sexp_among_body_def;
-val res = translate sexp_in_body_def;
-val res = translate sexp_at_most_one_body_def;
-val res = translate sexp_all_equal_body_def;
-val res = translate sexp_all_different_except_body_def;
-val res = translate sexp_symmetric_all_different_body_def;
-val res = translate sexp_global_cardinality_body_def;
-val res = translate sexp_counting_dispatch_def;
+val res = cml_trans sexp_all_different_body_def;
+val res = cml_trans sexp_nvalue_body_def;
+val res = cml_trans sexp_count_body_def;
+val res = cml_trans sexp_among_body_def;
+val res = cml_trans sexp_in_body_def;
+val res = cml_trans sexp_at_most_one_body_def;
+val res = cml_trans sexp_all_equal_body_def;
+val res = cml_trans sexp_all_different_except_body_def;
+val res = cml_trans sexp_symmetric_all_different_body_def;
+val res = cml_trans sexp_global_cardinality_body_def;
+val res = cml_trans sexp_counting_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* logical *)
-val res = translate sexp_logical_cons_def;
-val res = translate sexp_logical_body_def;
-val res = translate sexp_logical_dispatch_def;
+val res = cml_trans sexp_logical_cons_def;
+val res = cml_trans sexp_logical_body_def;
+val res = cml_trans sexp_logical_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* channeling *)
-val res = translate sexp_off_list_def;
-val res = translate sexp_inverse_body_def;
-val res = translate sexp_channeling_dispatch_def;
+val res = cml_trans sexp_off_list_def;
+val res = cml_trans sexp_inverse_body_def;
+val res = cml_trans sexp_channeling_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* misc *)
-val res = translate sexp_circuit_body_def;
-val res = translate sexp_int_rows_def;
-val res = translate sexp_knapsack_body_def;
-val res = translate sexp_misc_dispatch_def;
+val res = cml_trans sexp_circuit_body_def;
+val res = cml_trans sexp_int_rows_def;
+val res = cml_trans sexp_knapsack_body_def;
+val res = cml_trans sexp_misc_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* scheduling *)
-val res = translate sexp_disjunctive_body_def;
-val res = translate sexp_disjunctive2d_body_def;
-val res = translate sexp_cumulative_body_def;
-val res = translate sexp_scheduling_dispatch_def;
+val res = cml_trans sexp_disjunctive_body_def;
+val res = cml_trans sexp_disjunctive2d_body_def;
+val res = cml_trans sexp_cumulative_body_def;
+val res = cml_trans sexp_scheduling_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* sorting *)
-val res = translate sexp_sorted_body_def;
-val res = translate sexp_sort_body_def;
-val res = translate sexp_argsort_body_def;
-val res = translate sexp_sorting_dispatch_def;
+val res = cml_trans sexp_sorted_body_def;
+val res = cml_trans sexp_sort_body_def;
+val res = cml_trans sexp_argsort_body_def;
+val res = cml_trans sexp_sorting_dispatch_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
-val res = translate sexp_constraint_dispatch_def;
-val res = translate sexp_constraint_def;
-val res = translate sexp_constraints_def;
-val res = translate sexp_prob_type_def;
-val res = translate sorted_fast_lt_aux_def;
-val res = translate sorted_fast_lt_def;
-val res = translate check_distinct_names_def;
-val res = translate sexp_cp_inst_def;
-val res = translate parse_cp_inst_def;
+val res = cml_trans sexp_constraint_dispatch_def;
+val res = cml_trans sexp_constraint_def;
+val res = cml_trans sexp_constraints_def;
+val res = cml_trans sexp_prob_type_def;
+val res = cml_trans sorted_fast_lt_aux_def;
+val res = cml_trans sorted_fast_lt_def;
+val res = cml_trans check_distinct_names_def;
+val res = cml_trans sexp_cp_inst_def;
+val res = cml_trans parse_cp_inst_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* int_bitwiseExtra *)
 
-val res = translate bit_width_def;
+val res = cml_trans bit_width_def;
 
 (* ilp *)
 
@@ -270,258 +270,258 @@ Proof
   rw[]
 QED
 
-val res = translate (min_iterm_def |> PURE_REWRITE_RULE[int_2_pow_eq]);
-val res = translate min_ilin_term_def;
-val res = translate bits_imply_def;
-val res = translate (max_iterm_def |> PURE_REWRITE_RULE[int_2_pow_eq]);
-val res = translate max_ilin_term_def;
-val res = translate imply_bit_aux_def;
-val res = translate imply_bit_def;
-val res = translate imply_bits_def;
-val res = translate bimply_bits_def;
+val res = cml_trans (min_iterm_def |> PURE_REWRITE_RULE[int_2_pow_eq]);
+val res = cml_trans min_ilin_term_def;
+val res = cml_trans bits_imply_def;
+val res = cml_trans (max_iterm_def |> PURE_REWRITE_RULE[int_2_pow_eq]);
+val res = cml_trans max_ilin_term_def;
+val res = cml_trans imply_bit_aux_def;
+val res = cml_trans imply_bit_def;
+val res = cml_trans imply_bits_def;
+val res = cml_trans bimply_bits_def;
 
 (* ilp_to_pb *)
 
-val res = translate encode_ivar_def;
-val res = translate mul_lin_term_def;
-val res = translate encode_iconstraint_one_def;
+val res = cml_trans encode_ivar_def;
+val res = cml_trans mul_lin_term_def;
+val res = cml_trans encode_iconstraint_one_def;
 
 (* cp_to_ilp *)
 
-val res = translate escape_chars_def;
+val res = cml_trans escape_chars_def;
 
-val res = translate needs_escaping_def;
+val res = cml_trans_pre "" needs_escaping_def;
 
-val needs_escaping_side_def = theorem "needs_escaping_side_def";
+val needs_escaping_pre_def = theorem "needs_escaping_pre_def";
 
-Theorem needs_escaping_side:
-  ∀depth s n l. l ≤ strlen s ⇒ needs_escaping_side depth s n l
+Theorem needs_escaping_pre:
+  ∀depth s n l. l ≤ strlen s ⇒ needs_escaping_pre depth s n l
 Proof
   ho_match_mp_tac needs_escaping_ind >> rw[]>>
-  simp[Once needs_escaping_side_def]
+  simp[Once needs_escaping_pre_def]
 QED
 
-val res = needs_escaping_side |> update_precondition;
+val res = needs_escaping_pre |> update_precondition;
 
-val res = translate escape_bad_brackets_def;
+val res = cml_trans_pre "" escape_bad_brackets_def;
 
-Theorem escape_bad_brackets_side:
-  escape_bad_brackets_side s
+Theorem escape_bad_brackets_pre:
+  escape_bad_brackets_pre s
 Proof
   EVAL_TAC>>
-  irule needs_escaping_side>>
+  irule needs_escaping_pre>>
   gvs[]
 QED
 
-val res = escape_bad_brackets_side |> update_precondition;
+val res = escape_bad_brackets_pre |> update_precondition;
 
-val res = translate format_varc_def;
-val res = translate format_reif_def;
-val res = translate format_annot_def;
-val res = translate format_num_list_def;
-val res = translate format_int_list_def;
-val res = translate format_flag_def;
-val res = translate format_var_def;
+val res = cml_trans format_varc_def;
+val res = cml_trans format_reif_def;
+val res = cml_trans format_annot_def;
+val res = cml_trans format_num_list_def;
+val res = cml_trans format_int_list_def;
+val res = cml_trans format_flag_def;
+val res = cml_trans format_var_def;
 
-val res = translate encode_ge_aux_def;
-val res = translate encode_eq_aux_def;
+val res = cml_trans encode_ge_aux_def;
+val res = cml_trans encode_eq_aux_def;
 
 (* iconstraint-list eq/ge builders (used by the ArgSort equality flags) *)
-val res = translate ilpTheory.bimply_bit_def;
-val res = translate encode_ge_def;
-val res = translate encode_eq_def;
-val res = translate encode_full_eq_def;
+val res = cml_trans ilpTheory.bimply_bit_def;
+val res = cml_trans encode_ge_def;
+val res = cml_trans encode_eq_def;
+val res = cml_trans encode_full_eq_def;
 
-val res = translate mk_constraint_ge_def;
-val res = translate mk_ge_def;
-val res = translate mk_le_def;
-val res = translate mk_gt_def;
-val res = translate mk_lt_def;
+val res = cml_trans mk_constraint_ge_def;
+val res = cml_trans mk_ge_def;
+val res = cml_trans mk_le_def;
+val res = cml_trans mk_gt_def;
+val res = cml_trans mk_lt_def;
 
-val res = translate split_iclin_term_def;
-val res = translate cbimply_var_def;
-val res = translate cbimply_var_n_def;
-val res = translate cvar_imply_def;
+val res = cml_trans split_iclin_term_def;
+val res = cml_trans cbimply_var_def;
+val res = cml_trans cbimply_var_n_def;
+val res = cml_trans cvar_imply_def;
 
-val res = translate mk_name_def;
-val res = translate at_least_one_def;
-val res = translate cat_least_one_def;
-val res = translate at_most_one_def;
-val res = translate cat_most_one_def;
+val res = cml_trans mk_name_def;
+val res = cml_trans at_least_one_def;
+val res = cml_trans cat_least_one_def;
+val res = cml_trans at_most_one_def;
+val res = cml_trans cat_most_one_def;
 
-val res = translate intnum_def;
+val res = cml_trans_pre "" intnum_def;
 
-Theorem intnum_side:
-  intnum_side i ⇔ T
+Theorem intnum_pre:
+  intnum_pre i ⇔ T
 Proof
   EVAL_TAC>>rw[]>>
   intLib.ARITH_TAC
 QED
 
-val _ = update_precondition intnum_side;
+val _ = update_precondition intnum_pre;
 
-val res = translate numint_def;
-val res = translate numset_to_intlist_def;
-val res = translate domlist_def;
+val res = cml_trans numint_def;
+val res = cml_trans numset_to_intlist_def;
+val res = cml_trans_pre "" domlist_def;
 
-Theorem domlist_side:
-  domlist_side x y ⇔ T
+Theorem domlist_pre:
+  domlist_pre x y ⇔ T
 Proof
   EVAL_TAC>>rw[]>>
   intLib.ARITH_TAC
 QED
 
-val _ = update_precondition domlist_side;
+val _ = update_precondition domlist_pre;
 
-val res = translate union_dom_def;
+val res = cml_trans union_dom_def;
 
-val res = translate lookup_int_def;
-val res = translate insert_int_def;
+val res = cml_trans lookup_int_def;
+val res = cml_trans insert_int_def;
 
-val res = translate fast_compare_def;
-val res = translate varc_compare_def;
+val res = cml_trans fast_compare_def;
+val res = cml_trans varc_compare_def;
 
-val res = translate lookup_ht_def;
-val res = translate insert_ht_def;
+val res = cml_trans lookup_ht_def;
+val res = cml_trans insert_ht_def;
 
-val res = translate has_ge_def;
-val res = translate has_eq_def;
+val res = cml_trans has_ge_def;
+val res = cml_trans has_eq_def;
 
-val res = translate fold_cenc_def;
+val res = cml_trans fold_cenc_def;
 
-val res = translate add_ge_def;
-val res = translate add_eq_def;
+val res = cml_trans add_ge_def;
+val res = cml_trans add_eq_def;
 
-val res = translate mk_annotate_def;
-val res = translate cencode_ge_def;
-val res = translate cencode_eq_def;
+val res = cml_trans mk_annotate_def;
+val res = cml_trans cencode_ge_def;
+val res = cml_trans cencode_eq_def;
 
-val res = translate cencode_full_eq_def;
-val res = translate cencode_eq_grid_def;
-val res = translate cencode_reif_gen_def;
+val res = cml_trans cencode_full_eq_def;
+val res = cml_trans cencode_eq_grid_def;
+val res = cml_trans cencode_reif_gen_def;
 
-val res = translate reif_gen_def;
-val res = translate gtv_def;
-val res = translate ltv_def;
-val res = translate nev_def;
+val res = cml_trans reif_gen_def;
+val res = cml_trans gtv_def;
+val res = cml_trans ltv_def;
+val res = cml_trans nev_def;
 
-val res = translate false_constr_def;
-val res = translate cfalse_constr_def;
+val res = cml_trans false_constr_def;
+val res = cml_trans cfalse_constr_def;
 
-val res = translate flat_app_def;
+val res = cml_trans flat_app_def;
 
-val res = translate encode_bitsum_def;
-val res = translate cencode_bitsum_def;
+val res = cml_trans encode_bitsum_def;
+val res = cml_trans cencode_bitsum_def;
 
-val res = translate mk_lin_constraint_ge_aux_def;
-val res = translate mk_lin_constraint_ge_def;
+val res = cml_trans mk_lin_constraint_ge_aux_def;
+val res = cml_trans mk_lin_constraint_ge_def;
 
-val res = translate mk_constraint_one_ge_def;
+val res = cml_trans mk_constraint_one_ge_def;
 
-val res = translate (init_ec_def |> SRULE [mlmapTheory.empty_def, balanced_mapTheory.empty_def]);
+val res = cml_trans (init_ec_def |> SRULE [mlmapTheory.empty_def, balanced_mapTheory.empty_def]);
 
-val res = translate encode_bvar_eq_def;
-val res = translate encode_bvar_lit_def;
+val res = cml_trans encode_bvar_eq_def;
+val res = cml_trans encode_bvar_lit_def;
 
-val res = translate neiv_def;
+val res = cml_trans neiv_def;
 
-val res = translate mk_bounds_def;
+val res = cml_trans mk_bounds_def;
 
-val res = translate cp_to_ilpTheory.mk_constraint_ge_bin_def;
-val res = translate cp_to_ilpTheory.mk_lbnd_bin_def;
-val res = translate cp_to_ilpTheory.mk_ubnd_bin_def;
-val res = translate cp_to_ilpTheory.mk_bounds_bin_def;
-val res = translate cp_to_ilpTheory.ub_num_def;
+val res = cml_trans cp_to_ilpTheory.mk_constraint_ge_bin_def;
+val res = cml_trans cp_to_ilpTheory.mk_lbnd_bin_def;
+val res = cml_trans cp_to_ilpTheory.mk_ubnd_bin_def;
+val res = cml_trans cp_to_ilpTheory.mk_bounds_bin_def;
+val res = cml_trans cp_to_ilpTheory.ub_num_def;
 
-val res = translate cp_to_ilpTheory.pos_num_def;
-val res = translate cp_to_ilpTheory.varc_bnd_def;
-val res = translate cp_to_ilpTheory.arri_def;
+val res = cml_trans cp_to_ilpTheory.pos_num_def;
+val res = cml_trans cp_to_ilpTheory.varc_bnd_def;
+val res = cml_trans cp_to_ilpTheory.arri_def;
 
-val res = translate cp_to_ilpTheory.encode_lex_def;
+val res = cml_trans cp_to_ilpTheory.encode_lex_def;
 
 (* cp_to_ilp_primScript *)
 
-val res = translate cp_to_ilp_primTheory.mk_nge_def;
-val res = translate cp_to_ilp_primTheory.mk_nle_def;
+val res = cml_trans cp_to_ilp_primTheory.mk_nge_def;
+val res = cml_trans cp_to_ilp_primTheory.mk_nle_def;
 
-val res = translate cp_to_ilp_primTheory.encode_negative_def;
-val res = translate cp_to_ilp_primTheory.encode_abs_body_def;
+val res = cml_trans cp_to_ilp_primTheory.encode_negative_def;
+val res = cml_trans cp_to_ilp_primTheory.encode_abs_body_def;
 
-val res = translate cp_to_ilp_primTheory.encode_plus_def;
-val res = translate cp_to_ilp_primTheory.cencode_plus_def;
+val res = cml_trans cp_to_ilp_primTheory.encode_plus_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_plus_def;
 
-val res = translate cp_to_ilp_primTheory.encode_minus_def;
-val res = translate cp_to_ilp_primTheory.cencode_minus_def;
+val res = cml_trans cp_to_ilp_primTheory.encode_minus_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_minus_def;
 
-val res = translate cp_to_ilp_primTheory.cencode_negative_def;
-val res = translate cp_to_ilp_primTheory.cencode_abs_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_negative_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_abs_def;
 
-val res = translate cp_to_ilp_primTheory.cencode_min_def;
-val res = translate cp_to_ilp_primTheory.cencode_max_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_min_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_max_def;
 
-val res = translate cp_to_ilp_primTheory.cmk_eq_def;
-val res = translate cp_to_ilp_primTheory.cencode_equal_1_def;
-val res = translate cp_to_ilp_primTheory.cencode_equal_2_def;
-val res = translate cp_to_ilp_primTheory.cencode_equal_def;
+val res = cml_trans cp_to_ilp_primTheory.cmk_eq_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_equal_1_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_equal_2_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_equal_def;
 
-val res = translate cp_to_ilp_primTheory.cencode_not_equal_1_def;
-val res = translate cp_to_ilp_primTheory.cencode_not_equal_2_def;
-val res = translate cp_to_ilp_primTheory.cencode_not_equal_3_def;
-val res = translate cp_to_ilp_primTheory.cencode_not_equal_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_not_equal_1_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_not_equal_2_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_not_equal_3_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_not_equal_def;
 
-val res = translate cp_to_ilp_primTheory.cencode_order_cmpops_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_order_cmpops_def;
 
 (* multiply: shared pos_num/varc_bnd kernels + non-linear product encoder *)
-val res = translate cp_to_ilp_primTheory.mult_width_def;
-val res = translate cp_to_ilp_primTheory.mult_binbit_def;
-val res = translate cp_to_ilp_primTheory.mult_prodbit_def;
-val res = translate cp_to_ilp_primTheory.mult_bin_term_def;
-val res = translate cp_to_ilp_primTheory.mult_prod_term_def;
-val res = translate cp_to_ilp_primTheory.mult_varc_row_def;
-val res = translate cp_to_ilp_primTheory.mult_mag_rows_def;
-val res = translate cp_to_ilp_primTheory.cencode_mult_body_def;
-val res = translate cp_to_ilp_primTheory.cencode_mult_def;
+val res = cml_trans cp_to_ilp_primTheory.mult_width_def;
+val res = cml_trans cp_to_ilp_primTheory.mult_binbit_def;
+val res = cml_trans cp_to_ilp_primTheory.mult_prodbit_def;
+val res = cml_trans cp_to_ilp_primTheory.mult_bin_term_def;
+val res = cml_trans cp_to_ilp_primTheory.mult_prod_term_def;
+val res = cml_trans cp_to_ilp_primTheory.mult_varc_row_def;
+val res = cml_trans cp_to_ilp_primTheory.mult_mag_rows_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_mult_body_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_mult_def;
 
 (* divide / modulus: reuse the multiply product machinery *)
-val res = translate cp_to_ilp_primTheory.cencode_div_body_def;
-val res = translate cp_to_ilp_primTheory.cencode_div_def;
-val res = translate cp_to_ilp_primTheory.cencode_mod_body_def;
-val res = translate cp_to_ilp_primTheory.cencode_mod_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_div_body_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_div_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_mod_body_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_mod_def;
 
-val res = translate cp_to_ilp_primTheory.cencode_prim_constr_def;
+val res = cml_trans cp_to_ilp_primTheory.cencode_prim_constr_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_counting *)
 
-val res = translate cp_to_ilp_countingTheory.equal_chain_def;
-val res = translate cp_to_ilp_countingTheory.cencode_all_equal_def;
+val res = cml_trans cp_to_ilp_countingTheory.equal_chain_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_all_equal_def;
 
-val res = translate cp_to_ilp_countingTheory.check_neqs_def;
-val res = translate cp_to_ilp_countingTheory.cencode_all_different_except_aux_def;
-val res = translate cp_to_ilp_countingTheory.cencode_all_different_except_def;
-val res = translate cp_to_ilp_countingTheory.cencode_all_different_def;
+val res = cml_trans cp_to_ilp_countingTheory.check_neqs_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_all_different_except_aux_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_all_different_except_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_all_different_def;
 
-val res = translate cp_to_ilp_countingTheory.cmk_bounds_def;
-val res = translate cp_to_ilp_countingTheory.cmk_bounds_all_def;
-val res = translate cp_to_ilp_countingTheory.cencode_symmetric_all_different_aux_def;
-val res = translate cp_to_ilp_countingTheory.cencode_symmetric_all_different_def;
+val res = cml_trans cp_to_ilp_countingTheory.cmk_bounds_def;
+val res = cml_trans cp_to_ilp_countingTheory.cmk_bounds_all_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_symmetric_all_different_aux_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_symmetric_all_different_def;
 
-val res = translate cp_to_ilp_countingTheory.elm_def;
-val res = translate cp_to_ilp_countingTheory.cencode_some_eq_def;
+val res = cml_trans cp_to_ilp_countingTheory.elm_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_some_eq_def;
 
-val res = translate cp_to_ilp_countingTheory.cencode_n_value_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_n_value_def;
 
-val res = translate cp_to_ilp_countingTheory.eqi_def;
-val res = translate cp_to_ilp_countingTheory.cencode_count_aux_def;
-val res = translate cp_to_ilp_countingTheory.cencode_count_def;
+val res = cml_trans cp_to_ilp_countingTheory.eqi_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_count_aux_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_count_def;
 
-val res = translate cp_to_ilp_countingTheory.cencode_among_aux_def;
-val res = translate cp_to_ilp_countingTheory.cencode_among_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_among_aux_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_among_def;
 
-val res = translate cp_to_ilp_countingTheory.cencode_gcc_counts_def;
-val res = translate cp_to_ilp_countingTheory.cencode_global_cardinality_aux_def;
-val res = translate cp_to_ilp_countingTheory.cencode_global_cardinality_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_gcc_counts_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_global_cardinality_aux_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_global_cardinality_def;
 
 Definition mk_outr_def:
   (mk_outr [] = []) ∧
@@ -547,370 +547,370 @@ Proof
   rw[EVERY_FILTER]
 QED
 
-val res = translate PART_DEF;
-val res = translate PARTITION_DEF;
-val res = translate mk_outr_def;
-val res = translate split_varc_in_list_eq;
+val res = cml_trans PART_DEF;
+val res = cml_trans PARTITION_DEF;
+val res = cml_trans mk_outr_def;
+val res = cml_trans split_varc_in_list_eq;
 
-val res = translate cp_to_ilp_countingTheory.cencode_in_def;
-val res = translate cp_to_ilp_countingTheory.cencode_at_most_one_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_in_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_at_most_one_def;
 
-val res = translate cp_to_ilp_countingTheory.cencode_counting_constr_def;
+val res = cml_trans cp_to_ilp_countingTheory.cencode_counting_constr_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_linear *)
 
-val res = translate cp_to_ilp_linearTheory.mk_lin_ge_def;
-val res = translate cp_to_ilp_linearTheory.mk_lin_le_def;
-val res = translate cp_to_ilp_linearTheory.mk_lin_gt_def;
-val res = translate cp_to_ilp_linearTheory.mk_lin_lt_def;
+val res = cml_trans cp_to_ilp_linearTheory.mk_lin_ge_def;
+val res = cml_trans cp_to_ilp_linearTheory.mk_lin_le_def;
+val res = cml_trans cp_to_ilp_linearTheory.mk_lin_gt_def;
+val res = cml_trans cp_to_ilp_linearTheory.mk_lin_lt_def;
 
-val res = translate cp_to_ilp_linearTheory.cmk_lin_eq_def;
+val res = cml_trans cp_to_ilp_linearTheory.cmk_lin_eq_def;
 
-val res = translate cp_to_ilp_linearTheory.cencode_lin_equal_1_def;
-val res = translate cp_to_ilp_linearTheory.cencode_lin_equal_2_def;
+val res = cml_trans cp_to_ilp_linearTheory.cencode_lin_equal_1_def;
+val res = cml_trans cp_to_ilp_linearTheory.cencode_lin_equal_2_def;
 
-val res = translate cp_to_ilp_linearTheory.cencode_lin_not_equal_1_def;
-val res = translate cp_to_ilp_linearTheory.cencode_lin_not_equal_2_def;
-val res = translate cp_to_ilp_linearTheory.cencode_lin_not_equal_3_def;
+val res = cml_trans cp_to_ilp_linearTheory.cencode_lin_not_equal_1_def;
+val res = cml_trans cp_to_ilp_linearTheory.cencode_lin_not_equal_2_def;
+val res = cml_trans cp_to_ilp_linearTheory.cencode_lin_not_equal_3_def;
 
-val res = translate cp_to_ilp_linearTheory.encode_lin_lex_def;
+val res = cml_trans cp_to_ilp_linearTheory.encode_lin_lex_def;
 
-val res = translate cp_to_ilp_linearTheory.cencode_lin_equal_def;
-val res = translate cp_to_ilp_linearTheory.cencode_lin_not_equal_def;
-val res = translate cp_to_ilp_linearTheory.cencode_lin_order_cmpops_def;
+val res = cml_trans cp_to_ilp_linearTheory.cencode_lin_equal_def;
+val res = cml_trans cp_to_ilp_linearTheory.cencode_lin_not_equal_def;
+val res = cml_trans cp_to_ilp_linearTheory.cencode_lin_order_cmpops_def;
 
-val res = translate cp_to_ilp_linearTheory.cencode_linear_constr_def;
+val res = cml_trans cp_to_ilp_linearTheory.cencode_linear_constr_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_array *)
 
-val res = translate cp_to_ilp_arrayTheory.encode_proper_index_def;
-val res = translate cp_to_ilp_arrayTheory.cencode_proper_index_def;
+val res = cml_trans cp_to_ilp_arrayTheory.encode_proper_index_def;
+val res = cml_trans cp_to_ilp_arrayTheory.cencode_proper_index_def;
 
-val res = translate cp_to_ilp_arrayTheory.encode_element_aux_def;
-val res = translate cp_to_ilp_arrayTheory.cencode_element_aux_def;
-val res = translate cp_to_ilp_arrayTheory.cencode_element_def;
+val res = cml_trans cp_to_ilp_arrayTheory.encode_element_aux_def;
+val res = cml_trans cp_to_ilp_arrayTheory.cencode_element_aux_def;
+val res = cml_trans cp_to_ilp_arrayTheory.cencode_element_def;
 
-val res = translate cp_to_ilp_arrayTheory.encode_element2d_aux_def;
-val res = translate cp_to_ilp_arrayTheory.cencode_element2d_aux_def;
+val res = cml_trans cp_to_ilp_arrayTheory.encode_element2d_aux_def;
+val res = cml_trans cp_to_ilp_arrayTheory.cencode_element2d_aux_def;
 
-val res = translate cp_to_ilp_arrayTheory.cencode_element2d_def;
+val res = cml_trans_pre "" cp_to_ilp_arrayTheory.cencode_element2d_def;
 
-Theorem cencode_element2d_side:
-  cencode_element2d_side a b c d e f g ⇔ T
+Theorem cencode_element2d_pre:
+  cencode_element2d_pre a b c d e f g ⇔ T
 Proof
   EVAL_TAC>>rw[]>>
   Cases_on`b`>>fs[]
 QED
 
-val _ = update_precondition cencode_element2d_side;
+val _ = update_precondition cencode_element2d_pre;
 
-val res = translate cp_to_ilp_arrayTheory.cencode_array_max_def;
-val res = translate cp_to_ilp_arrayTheory.cencode_array_min_def;
+val res = cml_trans cp_to_ilp_arrayTheory.cencode_array_max_def;
+val res = cml_trans cp_to_ilp_arrayTheory.cencode_array_min_def;
 
-val res = translate cp_to_ilp_arrayTheory.cencode_array_constr_def;
+val res = cml_trans cp_to_ilp_arrayTheory.cencode_array_constr_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_extensional *)
 
-val res = translate cp_to_ilp_extensionalTheory.filter_match_def;
-val res = translate cp_to_ilp_extensionalTheory.cencode_tuple_eq_def;
-val res = translate cp_to_ilp_extensionalTheory.ctable_al1_def;
-val res = translate cp_to_ilp_extensionalTheory.cencode_full_eqs_def;
-val res = translate cp_to_ilp_extensionalTheory.creify_tuple_eq_def;
-val res = translate cp_to_ilp_extensionalTheory.creify_tuple_eqs_def;
-val res = translate cp_to_ilp_extensionalTheory.cencode_table_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.filter_match_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.cencode_tuple_eq_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.ctable_al1_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.cencode_full_eqs_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.creify_tuple_eq_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.creify_tuple_eqs_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.cencode_table_def;
 
 (* negative_table *)
-val res = translate cp_to_ilp_extensionalTheory.cencode_neg_tuple_def;
-val res = translate cp_to_ilp_extensionalTheory.cencode_negative_table_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.cencode_neg_tuple_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.cencode_negative_table_def;
 
 (* smart_table *)
-val res = translate cp_to_ilp_extensionalTheory.smart_entry_lit_def;
-val res = translate cp_to_ilp_extensionalTheory.cencode_smart_entry_def;
-val res = translate cp_to_ilp_extensionalTheory.cencode_smart_row_def;
-val res = translate cp_to_ilp_extensionalTheory.cencode_smart_table_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.smart_entry_lit_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.cencode_smart_entry_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.cencode_smart_row_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.cencode_smart_table_def;
 
 (* regular *)
 
 (* the translated EL precondition holds for any in-bounds index *)
-Theorem el_side_imp[local]:
-  ∀xs n. n < LENGTH xs ⇒ el_side n xs
+Theorem el_pre_imp[local]:
+  ∀xs n. n < LENGTH xs ⇒ el_pre n xs
 Proof
-  Induct>>rw[Once npbc_arrayProgTheory.el_side_def]
+  Induct>>rw[Once npbc_arrayProgTheory.el_pre_def]
 QED
 
-val res = translate cpTheory.nfa_edges_def;
+val res = cml_trans_pre "" cpTheory.nfa_edges_def;
 
-Theorem nfa_edges_side:
-  nfa_edges_side trans q ⇔ T
+Theorem nfa_edges_pre:
+  nfa_edges_pre trans q ⇔ T
 Proof
-  rw[fetch "-" "nfa_edges_side_def"]>>metis_tac[el_side_imp]
+  rw[fetch "-" "nfa_edges_pre_def"]>>metis_tac[el_pre_imp]
 QED
 
-val _ = update_precondition nfa_edges_side;
+val _ = update_precondition nfa_edges_pre;
 
-val res = translate cp_to_ilp_extensionalTheory.reg_state_def;
-val res = translate cp_to_ilp_extensionalTheory.state_idx_row;
-val res = translate cp_to_ilp_extensionalTheory.state_idx_def;
-val res = translate cp_to_ilp_extensionalTheory.start_state_def;
-val res = translate cp_to_ilp_extensionalTheory.accept_state_def;
-val res = translate cp_to_ilp_extensionalTheory.reg_targets_def;
-val res = translate cp_to_ilp_extensionalTheory.reg_frame_def;
-val res = translate cp_to_ilp_extensionalTheory.reg_trans_def;
-val res = translate cp_to_ilp_extensionalTheory.reg_eq_pairs_def;
-val res = translate cp_to_ilp_extensionalTheory.cencode_regular_def;
-val res = translate cp_to_ilp_extensionalTheory.cencode_extensional_constr_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.reg_state_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.state_idx_row;
+val res = cml_trans cp_to_ilp_extensionalTheory.state_idx_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.start_state_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.accept_state_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.reg_targets_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.reg_frame_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.reg_trans_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.reg_eq_pairs_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.cencode_regular_def;
+val res = cml_trans cp_to_ilp_extensionalTheory.cencode_extensional_constr_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_logical *)
 
-val res = translate cp_to_ilp_logicalTheory.encode_and_aux_def;
-val res = translate cp_to_ilp_logicalTheory.cencode_and_aux_def;
-val res = translate cp_to_ilp_logicalTheory.cencode_and_def;
+val res = cml_trans cp_to_ilp_logicalTheory.encode_and_aux_def;
+val res = cml_trans cp_to_ilp_logicalTheory.cencode_and_aux_def;
+val res = cml_trans cp_to_ilp_logicalTheory.cencode_and_def;
 
-val res = translate cp_to_ilp_logicalTheory.encode_or_aux_def;
-val res = translate cp_to_ilp_logicalTheory.cencode_or_aux_def;
-val res = translate cp_to_ilp_logicalTheory.cencode_or_def;
+val res = cml_trans cp_to_ilp_logicalTheory.encode_or_aux_def;
+val res = cml_trans cp_to_ilp_logicalTheory.cencode_or_aux_def;
+val res = cml_trans cp_to_ilp_logicalTheory.cencode_or_def;
 
-val res = translate cp_to_ilp_logicalTheory.encode_xor_def;
-val res = translate cp_to_ilp_logicalTheory.cencode_parity_aux_def;
-val res = translate cp_to_ilp_logicalTheory.cencode_parity_def;
+val res = cml_trans cp_to_ilp_logicalTheory.encode_xor_def;
+val res = cml_trans cp_to_ilp_logicalTheory.cencode_parity_aux_def;
+val res = cml_trans cp_to_ilp_logicalTheory.cencode_parity_def;
 
-val res = translate cp_to_ilp_logicalTheory.cencode_logical_constr_def;
+val res = cml_trans cp_to_ilp_logicalTheory.cencode_logical_constr_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_lexicographical *)
 
-val res = translate cp_to_ilp_lexicographicalTheory.pref_eq_def;
-val res = translate cp_to_ilp_lexicographicalTheory.dec_at_def;
-val res = translate cp_to_ilp_lexicographicalTheory.inc_at_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.pref_eq_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.dec_at_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.inc_at_def;
 
 val _ = ml_translatorLib.use_sub_check true;
 
-val res = translate cp_to_ilp_lexicographicalTheory.pref_imp_pref_def;
-val res = translate cp_to_ilp_lexicographicalTheory.pref_imp_eq_def;
-val res = translate cp_to_ilp_lexicographicalTheory.dec_imp_pref_def;
-val res = translate cp_to_ilp_lexicographicalTheory.inc_imp_pref_def;
-val res = translate cp_to_ilp_lexicographicalTheory.dec_imp_gt_def;
-val res = translate cp_to_ilp_lexicographicalTheory.inc_imp_lt_def;
-val res = translate cp_to_ilp_lexicographicalTheory.mk_lex_gte_al1_def;
-val res = translate cp_to_ilp_lexicographicalTheory.lex_gte_def;
-val res = translate cp_to_ilp_lexicographicalTheory.mk_lex_lte_al1_def;
-val res = translate cp_to_ilp_lexicographicalTheory.lex_lte_def;
-val res = translate cp_to_ilp_lexicographicalTheory.cencode_lex_gte_def;
-val res = translate cp_to_ilp_lexicographicalTheory.cencode_lex_lte_def;
-val res = translate cp_to_ilp_lexicographicalTheory.cencode_lex_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.pref_imp_pref_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.pref_imp_eq_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.dec_imp_pref_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.inc_imp_pref_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.dec_imp_gt_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.inc_imp_lt_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.mk_lex_gte_al1_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.lex_gte_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.mk_lex_lte_al1_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.lex_lte_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.cencode_lex_gte_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.cencode_lex_lte_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.cencode_lex_def;
 
 (* shared proof-only-natural kernel + value/seq precede
    (pos_num, varc_bnd translated earlier, for multiply) *)
-val res = translate cp_to_ilp_lexicographicalTheory.vp_posbit_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_ge_flag_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_width_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_pos_num_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_geq_term_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_diff_term_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_ge_defs_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_ub_pins_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_ex_pins_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_value_block_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_precede_blocks_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_blocks_def;
-val res = translate cp_to_ilp_lexicographicalTheory.cencode_value_precede_def;
-val res = translate cp_to_ilp_lexicographicalTheory.vp_seq_m_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_posbit_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_ge_flag_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_width_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_pos_num_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_geq_term_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_diff_term_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_ge_defs_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_ub_pins_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_ex_pins_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_value_block_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_precede_blocks_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_blocks_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.cencode_value_precede_def;
+val res = cml_trans_pre "" cp_to_ilp_lexicographicalTheory.vp_seq_m_def;
 
-Theorem vp_seq_m_side[local]:
-  vp_seq_m_side bnd Xs ⇔ T
+Theorem vp_seq_m_pre[local]:
+  vp_seq_m_pre bnd Xs ⇔ T
 Proof
-  rw[fetch "-" "vp_seq_m_side_def"]>>intLib.ARITH_TAC
+  rw[fetch "-" "vp_seq_m_pre_def"]>>intLib.ARITH_TAC
 QED
-val _ = update_precondition vp_seq_m_side;
+val _ = update_precondition vp_seq_m_pre;
 
-val res = translate cp_to_ilp_lexicographicalTheory.vp_clamp_def;
-val res = translate cp_to_ilp_lexicographicalTheory.cencode_seq_precede_chain_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_clamp_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.cencode_seq_precede_chain_def;
 
-val res = translate cp_to_ilp_lexicographicalTheory.cencode_lexicographical_constr_def;
+val res = cml_trans cp_to_ilp_lexicographicalTheory.cencode_lexicographical_constr_def;
 
 val _ = ml_translatorLib.use_sub_check false;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_channeling *)
 
-val res = translate cp_to_ilp_channelingTheory.encode_inverse_aux_def;
-val res = translate cp_to_ilp_channelingTheory.cencode_inverse_def;
+val res = cml_trans cp_to_ilp_channelingTheory.encode_inverse_aux_def;
+val res = cml_trans cp_to_ilp_channelingTheory.cencode_inverse_def;
 
-val res = translate cp_to_ilp_channelingTheory.cencode_channeling_constr_def;
+val res = cml_trans cp_to_ilp_channelingTheory.cencode_channeling_constr_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_misc *)
 
-val res = translate cp_to_ilp_miscTheory.cencode_circuit_pos_def;
+val res = cml_trans_pre "" cp_to_ilp_miscTheory.cencode_circuit_pos_def;
 
-Theorem cencode_circuit_pos_side[local]:
-  cencode_circuit_pos_side bnd Xs nm ⇔ 1 ≤ LENGTH Xs
+Theorem cencode_circuit_pos_pre[local]:
+  cencode_circuit_pos_pre bnd Xs nm ⇔ 1 ≤ LENGTH Xs
 Proof
-  rw[fetch "-" "cencode_circuit_pos_side_def"]>>gvs[]
+  rw[fetch "-" "cencode_circuit_pos_pre_def"]>>gvs[]
 QED
 
-val _ = update_precondition cencode_circuit_pos_side;
+val _ = update_precondition cencode_circuit_pos_pre;
 
-val res = translate cp_to_ilp_miscTheory.cencode_circuit_aux_def;
+val res = cml_trans_pre "" cp_to_ilp_miscTheory.cencode_circuit_aux_def;
 
-Theorem cencode_circuit_aux_side[local]:
-  cencode_circuit_aux_side bnd Xs nm ⇔ 1 ≤ LENGTH Xs
+Theorem cencode_circuit_aux_pre[local]:
+  cencode_circuit_aux_pre bnd Xs nm ⇔ 1 ≤ LENGTH Xs
 Proof
-  rw[fetch "-" "cencode_circuit_aux_side_def"]>>gvs[]
+  rw[fetch "-" "cencode_circuit_aux_pre_def"]>>gvs[]
 QED
 
-val _ = update_precondition cencode_circuit_aux_side;
+val _ = update_precondition cencode_circuit_aux_pre;
 
-val res = translate cp_to_ilp_miscTheory.cencode_circuit_def;
+val res = cml_trans_pre "" cp_to_ilp_miscTheory.cencode_circuit_def;
 
-Theorem cencode_circuit_side:
-  cencode_circuit_side bnd Xs nm ec ⇔ T
+Theorem cencode_circuit_pre:
+  cencode_circuit_pre bnd Xs nm ec ⇔ T
 Proof
-  rw[fetch "-" "cencode_circuit_side_def"]>>gvs[]>>Cases_on ‘Xs’>>gvs[]
+  rw[fetch "-" "cencode_circuit_pre_def"]>>gvs[]>>Cases_on ‘Xs’>>gvs[]
 QED
 
-val _ = update_precondition cencode_circuit_side;
+val _ = update_precondition cencode_circuit_pre;
 
-val res = translate cp_to_ilp_miscTheory.cencode_knapsack1_def;
-val res = translate cp_to_ilp_miscTheory.cencode_knapsack_def;
+val res = cml_trans cp_to_ilp_miscTheory.cencode_knapsack1_def;
+val res = cml_trans cp_to_ilp_miscTheory.cencode_knapsack_def;
 
-val res = translate cp_to_ilp_miscTheory.cencode_misc_constr_def;
+val res = cml_trans cp_to_ilp_miscTheory.cencode_misc_constr_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_scheduling *)
-val res = translate cp_to_ilp_schedulingTheory.disj_before_def;
-val res = translate cp_to_ilp_schedulingTheory.disj_zero_def;
-val res = translate cp_to_ilp_schedulingTheory.zsize_inactive_def;
-val res = translate cp_to_ilp_schedulingTheory.zsize_lit_def;
-val res = translate cp_to_ilp_schedulingTheory.mk_before_links_def;
-val res = translate cp_to_ilp_schedulingTheory.mk_zero_links_def;
-val res = translate cp_to_ilp_schedulingTheory.mk_sep_clauses_def;
-val res = translate cp_to_ilp_schedulingTheory.cencode_disjunctive_def;
-val res = translate cp_to_ilp_schedulingTheory.cencode_disjunctive2d_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.disj_before_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.disj_zero_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.zsize_inactive_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.zsize_lit_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.mk_before_links_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.mk_zero_links_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.mk_sep_clauses_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cencode_disjunctive_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cencode_disjunctive2d_def;
 
 (* cumulative *)
-val res = translate cp_to_ilp_schedulingTheory.cumul_before_def;
-val res = translate cp_to_ilp_schedulingTheory.cumul_after_def;
-val res = translate cp_to_ilp_schedulingTheory.cumul_active_def;
-val res = translate cp_to_ilp_schedulingTheory.cumul_cbit_def;
-val res = translate cp_to_ilp_schedulingTheory.cumul_ub_num_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_before_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_after_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_active_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_cbit_def;
+val res = cml_trans_pre "" cp_to_ilp_schedulingTheory.cumul_ub_num_def;
 
-Theorem cumul_ub_num_side[local]:
-  cumul_ub_num_side a b c d ⇔ T
+Theorem cumul_ub_num_pre[local]:
+  cumul_ub_num_pre a b c d ⇔ T
 Proof
-  rw[fetch "-" "cumul_ub_num_side_def"]>>rw[]>>intLib.ARITH_TAC
+  rw[fetch "-" "cumul_ub_num_pre_def"]>>rw[]>>intLib.ARITH_TAC
 QED
-val _ = update_precondition cumul_ub_num_side;
+val _ = update_precondition cumul_ub_num_pre;
 
-val res = translate cp_to_ilp_schedulingTheory.cumul_contrib_ge_def;
-val res = translate cp_to_ilp_schedulingTheory.cumul_contrib_le_def;
-val res = translate cp_to_ilp_schedulingTheory.cumul_contrib_le0_def;
-val res = translate cp_to_ilp_schedulingTheory.mk_cumul_active_def;
-val res = translate cp_to_ilp_schedulingTheory.task_lo_def;
-val res = translate cp_to_ilp_schedulingTheory.task_hi_def;
-val res = translate cp_to_ilp_schedulingTheory.cumul_covers_def;
-val res = translate cp_to_ilp_schedulingTheory.cumul_ts_task_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_contrib_ge_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_contrib_le_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_contrib_le0_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.mk_cumul_active_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.task_lo_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.task_hi_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_covers_def;
+val res = cml_trans_pre "" cp_to_ilp_schedulingTheory.cumul_ts_task_def;
 
-Theorem cumul_ts_task_side[local]:
-  cumul_ts_task_side a b c ⇔ T
+Theorem cumul_ts_task_pre[local]:
+  cumul_ts_task_pre a b c ⇔ T
 Proof
-  rw[fetch "-" "cumul_ts_task_side_def"]>>intLib.ARITH_TAC
+  rw[fetch "-" "cumul_ts_task_pre_def"]>>intLib.ARITH_TAC
 QED
-val _ = update_precondition cumul_ts_task_side;
+val _ = update_precondition cumul_ts_task_pre;
 
-val res = translate cp_to_ilp_schedulingTheory.cumul_times_def;
-val res = translate cp_to_ilp_schedulingTheory.mk_cumul_contrib_def;
-val res = translate cp_to_ilp_schedulingTheory.cumul_nonneg_def;
-val res = translate cp_to_ilp_schedulingTheory.cumul_cap_line_def;
-val res = translate cp_to_ilp_schedulingTheory.cencode_cumulative_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_times_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.mk_cumul_contrib_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_nonneg_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cumul_cap_line_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cencode_cumulative_def;
 
-val res = translate cp_to_ilp_schedulingTheory.cencode_scheduling_constr_def;
+val res = cml_trans cp_to_ilp_schedulingTheory.cencode_scheduling_constr_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_sorting *)
-val res = translate cp_to_ilp_sortingTheory.sort_chain_def;
-val res = translate cp_to_ilp_sortingTheory.cencode_sorted_def;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_chain_def;
+val res = cml_trans cp_to_ilp_sortingTheory.cencode_sorted_def;
 
 (* Sort core.  sort_width/sort_guard are translated via their value-preserving,
    subtraction-free alt forms (sort_width_alt/sort_guard_alt) so the truncated
    subtractions (n-1, w-LENGTH...) don't carry preconditions through the encoder. *)
-val res = translate cp_to_ilp_sortingTheory.sort_bf_def;
-val res = translate cp_to_ilp_sortingTheory.sort_posbit_def;
-val res = translate cp_to_ilp_sortingTheory.sort_width_alt;
-val res = translate cp_to_ilp_sortingTheory.sort_pos_num_def;
-val res = translate cp_to_ilp_sortingTheory.sort_before_sum_def;
-val res = translate cp_to_ilp_sortingTheory.sort_chain_le_def;
-val res = translate cp_to_ilp_sortingTheory.sort_bf_lines_def;
-val res = translate cp_to_ilp_sortingTheory.sort_rank_lines_def;
-val res = translate cp_to_ilp_sortingTheory.nth_bit_def;
-val res = translate cp_to_ilp_sortingTheory.sort_guard_alt;
-val res = translate cp_to_ilp_sortingTheory.sort_chan_lines_def;
-val res = translate cp_to_ilp_sortingTheory.cencode_sort_def;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_bf_def;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_posbit_def;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_width_alt;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_pos_num_def;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_before_sum_def;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_chain_le_def;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_bf_lines_def;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_rank_lines_def;
+val res = cml_trans cp_to_ilp_sortingTheory.nth_bit_def;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_guard_alt;
+val res = cml_trans cp_to_ilp_sortingTheory.sort_chan_lines_def;
+val res = cml_trans cp_to_ilp_sortingTheory.cencode_sort_def;
 
 (* ArgSort *)
-val res = translate cp_to_ilp_sortingTheory.argsort_ybit_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_ysgn_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_yge_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_y_num_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_width_def;
-val res = translate cp_to_ilp_sortingTheory.lin_ge_varc_def;
-val res = translate cp_to_ilp_sortingTheory.lin_le_varc_def;
-val res = translate cp_to_ilp_sortingTheory.lin_ge_lin_def;
-val res = translate cp_to_ilp_sortingTheory.lin_ge_const_def;
-val res = translate cp_to_ilp_sortingTheory.lin_le_const_def;
-val res = translate cp_to_ilp_sortingTheory.cwrap_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_chain_le_alt;
-val res = translate cp_to_ilp_sortingTheory.argsort_pos_chan_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_p_range_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_eq_flags_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_perm_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_valchan_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_rankchan_def;
-val res = translate cp_to_ilp_sortingTheory.adj_pairs_def;
-val res = translate cp_to_ilp_sortingTheory.argsort_tiebreak_alt;
-val res = translate cp_to_ilp_sortingTheory.cencode_argsort_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_ybit_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_ysgn_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_yge_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_y_num_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_width_def;
+val res = cml_trans cp_to_ilp_sortingTheory.lin_ge_varc_def;
+val res = cml_trans cp_to_ilp_sortingTheory.lin_le_varc_def;
+val res = cml_trans cp_to_ilp_sortingTheory.lin_ge_lin_def;
+val res = cml_trans cp_to_ilp_sortingTheory.lin_ge_const_def;
+val res = cml_trans cp_to_ilp_sortingTheory.lin_le_const_def;
+val res = cml_trans cp_to_ilp_sortingTheory.cwrap_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_chain_le_alt;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_pos_chan_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_p_range_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_eq_flags_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_perm_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_valchan_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_rankchan_def;
+val res = cml_trans cp_to_ilp_sortingTheory.adj_pairs_def;
+val res = cml_trans cp_to_ilp_sortingTheory.argsort_tiebreak_alt;
+val res = cml_trans cp_to_ilp_sortingTheory.cencode_argsort_def;
 
-val res = translate cp_to_ilp_sortingTheory.cencode_sorting_constr_def;
+val res = cml_trans cp_to_ilp_sortingTheory.cencode_sorting_constr_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
 (* cp_to_ilp_all *)
 
-val res = translate cencode_constraint_def;
+val res = cml_trans cencode_constraint_def;
 
-val _ = check_side res;
+val _ = check_pre res;
 
-val res = translate cencode_constraints_def;
+val res = cml_trans cencode_constraints_def;
 
 (* cp_encScript *)
 
-val res = translate cencode_bound_var_def;
-val res = translate cencode_bound_all_def;
+val res = cml_trans cencode_bound_var_def;
+val res = cml_trans cencode_bound_all_def;
 
-val res = translate mk_bnd_map_def;
-val res = translate map_bnd_lookup_def;
+val res = cml_trans mk_bnd_map_def;
+val res = cml_trans map_bnd_lookup_def;
 
-val res = translate cp_encTheory.encode_def;
-val res = translate encode_nivar_def;
-val res = translate proj_ivar_def;
-val res = translate encode_prob_type_def;
-val res = translate format_string_def;
-val res = translate annot_list_def;
-val res = translate full_encode_def;
-val res = translate conv_concl_def;
+val res = cml_trans cp_encTheory.encode_def;
+val res = cml_trans encode_nivar_def;
+val res = cml_trans proj_ivar_def;
+val res = cml_trans encode_prob_type_def;
+val res = cml_trans format_string_def;
+val res = cml_trans annot_list_def;
+val res = cml_trans full_encode_def;
+val res = cml_trans conv_concl_def;
 
 (* CF CakeML setup *)
 Overload "cp_inst_TYPE" = ``
@@ -1074,12 +1074,12 @@ Definition print_cp_concl_str_def:
   (print_cp_concl_str (EEnum n complete) = cp_enum_str n complete)
 End
 
-val res = translate cp_sat_str_def;
-val res = translate cp_unsat_str_def;
-val res = translate cp_bound_str_def;
-val res = translate cp_no_concl_str_def;
-val res = translate cp_enum_str_def;
-val res = translate print_cp_concl_str_def;
+val res = cml_trans cp_sat_str_def;
+val res = cml_trans cp_unsat_str_def;
+val res = cml_trans cp_bound_str_def;
+val res = cml_trans cp_no_concl_str_def;
+val res = cml_trans cp_enum_str_def;
+val res = cml_trans print_cp_concl_str_def;
 
 Definition map_concl_to_string_def:
   (map_concl_to_string cpobj (INL s) = (INL s)) ∧
@@ -1089,7 +1089,7 @@ Definition map_concl_to_string_def:
     | SOME concl => INR (print_cp_concl_str concl))
 End
 
-val res = translate map_concl_to_string_def;
+val res = cml_trans map_concl_to_string_def;
 
 Definition check_unsat_2_sem_def:
   check_unsat_2_sem fs f out ⇔
@@ -1278,7 +1278,7 @@ Definition usage_string_def:
   usage_string = «Usage: cake_pb_cp <CP file> <optional: PB proof file>\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Quote add_cakeml:
   fun main u =

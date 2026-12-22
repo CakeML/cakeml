@@ -19,8 +19,8 @@ Definition wc_lines_def:
   wc_lines lines = SUM (MAP (LENGTH o splitwords) lines)
 End
 
-val res = translate splitwords_def;
-val res = translate wc_lines_def;
+val res = cml_trans splitwords_def;
+val res = cml_trans wc_lines_def;
 
 (* TODO: move *)
 Quote add_cakeml:

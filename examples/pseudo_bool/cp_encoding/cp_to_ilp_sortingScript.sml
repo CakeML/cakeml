@@ -11,7 +11,7 @@ Ancestors
    and finite-self-map facts) shared across the Sort/ArgSort encodings. *)
 
 (* total, subtraction-free bit lookup into a little-endian bool list (for
-   translation: avoids EL/BIT side conditions; see sort_guard_alt) *)
+   translation: avoids EL/BIT preconditions; see sort_guard_alt) *)
 Definition nth_bit_def:
   (nth_bit [] b = F) ∧
   (nth_bit (x::xs) 0 = x) ∧
@@ -186,7 +186,7 @@ Proof
   simp[]
 QED
 
-(* adjacent pairs of a list, total (no side condition), one pass *)
+(* adjacent pairs of a list, total (no precondition), one pass *)
 Definition adj_pairs_def:
   (adj_pairs [] = []) ∧
   (adj_pairs [x] = []) ∧

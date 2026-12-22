@@ -12,35 +12,35 @@ val _ = diminish_srw_ss ["ABBREV"]
 
 val _ = translation_extends"scpog_arrayProg";
 
-val res = translate opt_union_def;
-val res = translate parse_show_def;
+val res = cml_trans opt_union_def;
+val res = cml_trans parse_show_def;
 
-val _ = translate parse_clause_aux_def;
-val _ = translate parse_clause_def;
-val _ = translate nocomment_line_def;
-val res = translate parse_one_def;
-val res = translate parse_ext_dimacs_body_def;
+val _ = cml_trans parse_clause_aux_def;
+val _ = cml_trans parse_clause_def;
+val _ = cml_trans nocomment_line_def;
+val res = cml_trans parse_one_def;
+val res = cml_trans parse_ext_dimacs_body_def;
 
-val _ = translate parse_header_line_def;
+val _ = cml_trans_pre "" parse_header_line_def;
 
-val parse_header_line_side = Q.prove(`
-   ∀x. parse_header_line_side x= T`,
-  rw[definition"parse_header_line_side_def"]>>
+val parse_header_line_pre = Q.prove(`
+   ∀x. parse_header_line_pre x= T`,
+  rw[definition"parse_header_line_pre_def"]>>
   intLib.ARITH_TAC)
   |> update_precondition;
 
-val res = translate parse_ext_header_def;
+val res = cml_trans parse_ext_header_def;
 
-val res = translate opt_bound_vs_def;
+val res = cml_trans opt_bound_vs_def;
 
-val res = translate parse_ext_dimacs_toks_def;
+val res = cml_trans parse_ext_dimacs_toks_def;
 
 Definition format_dimacs_failure_def:
   format_dimacs_failure (lno:num) s =
   «c DIMACS parse failed at line: » ^ toString lno ^ «. Reason: » ^ s ^ «\n»
 End
 
-val _ = translate format_dimacs_failure_def;
+val _ = cml_trans format_dimacs_failure_def;
 
 val inputAllTokensFile_specialize =
   inputAllTokensFile_spec
@@ -144,15 +144,15 @@ Definition usage_string_def:
   usage_string = strlit ^usage_string_tm
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Definition mk_pc_def:
   mk_pc nv nc vs =
     <| D := vs ; nv := nv ; nc := nc|>
 End
 
-val r = translate mk_pc_def;
-val r = translate init_sc_def;
+val r = cml_trans mk_pc_def;
+val r = cml_trans init_sc_def;
 
 Quote add_cakeml:
   fun fill_arr arr i ls =
@@ -194,7 +194,7 @@ Definition print_result_def:
     «s VERIFIED CPOG REPRESENTATION\n»)
 End
 
-val r = translate print_result_def;
+val r = cml_trans print_result_def;
 
 Quote add_cakeml:
   fun check_unsat_2 f1 f2 =

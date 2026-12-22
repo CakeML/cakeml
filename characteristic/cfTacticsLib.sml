@@ -141,7 +141,7 @@ val cf_defs =
    cf_copyaw8aw8_def, cf_log_def, cf_if_def, cf_match_def, cf_ffi_def,
    cf_raise_def, cf_handle_def]
 
-val cleanup_exn_side_cond =
+val cleanup_exn_precond =
   simp [cfHeapsBaseTheory.SEP_IMPPOSTv_POSTe_left,
         cfHeapsBaseTheory.SEP_IMPPOSTv_POSTf_left,
         cfHeapsBaseTheory.SEP_IMPPOSTv_POSTd_left,
@@ -546,7 +546,7 @@ fun xret_pre cont1 cont2 (g as (_, w)) =
     else if is_cf_var w then xvar_core
     else fail ()) \\
    cont1 \\
-   cleanup_exn_side_cond
+   cleanup_exn_precond
    ) g
   (* todo: also do stuff with lets *)
 
@@ -564,7 +564,7 @@ val xlog_base =
   head_unfold cf_log_def \\
   irule local_elim \\ hnf \\
   reduce_tac \\
-  cleanup_exn_side_cond \\
+  cleanup_exn_precond \\
   TRY (asm_exists_tac \\ simp [])
 
 val xlog = xlog_base
@@ -678,7 +678,7 @@ val xffi =
   head_unfold cf_ffi_def \\
   irule local_elim \\ hnf \\
   simp [app_ffi_def] \\ reduce_tac \\
-  cleanup_exn_side_cond
+  cleanup_exn_precond
 
 (* [xraise] *)
 
@@ -686,7 +686,7 @@ val xraise =
   xpull_check_not_needed \\
   head_unfold cf_raise_def \\ reduce_tac \\
   HO_MATCH_MP_TAC xret_lemma1 \\
-  cleanup_exn_side_cond
+  cleanup_exn_precond
 
 (* [xhandle] *)
 
@@ -696,7 +696,7 @@ fun xhandle_core cont0 cont1 =
   irule local_elim \\ hnf \\
   cont0 \\
   CONJ_TAC THENL [
-    CONJ_TAC THENL [all_tac, cleanup_exn_side_cond],
+    CONJ_TAC THENL [all_tac, cleanup_exn_precond],
     cont1
   ]
 
@@ -723,7 +723,7 @@ val xint_cmp =
   reduce_tac \\
   irule local_elim \\ hnf \\
   simp[app_int_cmp_def, semanticPrimitivesTheory.int_cmp_def] \\
-  cleanup_exn_side_cond
+  cleanup_exn_precond
 
 (* [xarith] *)
 val xarith =
@@ -732,7 +732,7 @@ val xarith =
   reduce_tac \\
   irule local_elim \\ hnf \\
   simp[app_arith_def] \\
-  cleanup_exn_side_cond
+  cleanup_exn_precond
 
 val xref = xpull_check_not_needed \\ head_unfold cf_ref_def \\
            irule local_elim \\ hnf \\ simp[app_ref_def] \\ reduce_tac

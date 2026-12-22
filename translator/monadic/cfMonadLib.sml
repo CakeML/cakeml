@@ -153,7 +153,7 @@ val STATE_REF_def = Define `
 
 val f1_def = Define `f1 (x : num) y = st_ex_return(x + y)`
 val f1_v_def = Define `f1_v = Loc 0`
-val f1_side_def = Define `f1_side x y st = T`
+val f1_pre_def = Define `f1_pre x y st = T`
 
 val ffi = ``p:'ffi ffi_proj``
 
@@ -163,7 +163,7 @@ val spec1 = Q.prove (
   ...);
 
 val spec2 = Q.prove (
-  `PRECONDITION (f1_side x y st)
+  `PRECONDITION (f1_pre x y st)
    ==>
    ArrowP ro (STATE_REF, ^ffi) (PURE (Eq NUM x))
           (ArrowM ro (STATE_REF, ^ffi) (EqSt (PURE (Eq NUM y)) st)

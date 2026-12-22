@@ -22,7 +22,7 @@ val c = (PMATCH_INTRO_CONV THENC PMATCH_SIMP_CONV)
 
 val def = CONV_RULE (TOP_DEPTH_CONV c) foo_def
 
-val res = translate def;
+val res = cml_trans_pre "" def;
 
 (* red-black tree example *)
 
@@ -42,7 +42,7 @@ Definition balance_black_def:
     | other => Black a n b
 End
 
-val res = translate balance_black_def;
+val res = cml_trans balance_black_def;
 
 (* tricky pmatch from BVL *)
 
@@ -74,7 +74,7 @@ Proof
   >> fs[dest_Seq_def]
 QED
 
-val _ = translate dest_Seq_pmatch;
+val _ = cml_trans dest_Seq_pmatch;
 
 (* set up some examples from Candle *)
 
@@ -104,7 +104,7 @@ Definition TRANS_def:
     | _ => "no"
 End
 
-val res = translate TRANS_def;
+val res = cml_trans TRANS_def;
 
 Theorem PAIR_EQ_COLLAPSE[local]:
   (((FST x = (a:'a)) /\ (SND x = (b:'b))) = (x = (a, b)))
@@ -224,15 +224,15 @@ val raconv_def = fix raconv_def "raconv_def" raconv_PMATCH
 
 (* do the sample translations *)
 
-val res = translate codomain_def;
-val res = translate rev_assocd_def
-val res = translate alphavars_def;
+val res = cml_trans codomain_def;
+val res = cml_trans rev_assocd_def
+val res = cml_trans alphavars_def;
 
 Definition variant_def:
   variant _ v = v
 End
 
-val res = translate variant_def
+val res = cml_trans variant_def
 
 Definition vfree_in_def:
   vfree_in v tm =
@@ -242,7 +242,7 @@ Definition vfree_in_def:
     | _ => (tm = v)
 End
 
-val res = translate vfree_in_def
+val res = cml_trans vfree_in_def
 
 Definition is_var_def:
   is_var tm =
@@ -251,9 +251,9 @@ Definition is_var_def:
     | _ => F
 End
 
-val res = translate is_var_def
-val res = translate listTheory.FILTER
-val res = translate listTheory.EXISTS_DEF
+val res = cml_trans is_var_def
+val res = cml_trans listTheory.FILTER
+val res = cml_trans listTheory.EXISTS_DEF
 
 Definition vsubst_aux_def:
   vsubst_aux ilist tm =
@@ -275,10 +275,10 @@ Definition vsubst_aux_def:
                   else Abs v s'
 End
 
-val res = translate vsubst_aux_def;
+val res = cml_trans vsubst_aux_def;
 
 Definition foo1_def:
   foo1 theta tm = vsubst_aux theta tm
 End
 
-val res = translate foo1_def
+val res = cml_trans foo1_def

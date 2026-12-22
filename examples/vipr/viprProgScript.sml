@@ -15,91 +15,91 @@ val _ = translation_extends "basisProg";
 
 val _ = ml_sptreeLib.translate_sptree_funs
   ["insert","lookup","toAList","mk_BS","mk_BN","map","toSortedAList"];
-val r = translate sptree_unionWithTheory.unionWith_def;
+val r = cml_trans sptree_unionWithTheory.unionWith_def;
 
 (* ----------------------------------------------------------------- *
     translation of definitions from milp
  * ----------------------------------------------------------------- *)
 
-val r = translate check_dom_def;
-val r = translate mk_sol_def;
-val r = translate do_op_def;
-val r = translate rSUM_def;
-val r = translate eval_real_term_def;
-val r = translate eval_lhs_eq;
-val r = translate satisfies_lc_def;
-val r = translate check_lcs_def;
-val r = translate check_sol_def;
-val r = translate absurdity_def;
-val r = translate dominates_def;
-val r = translate (check_last_def |> REWRITE_RULE [GSYM sub_check_def]);
-val r = translate get_obj_def;
-val r = translate le_inf_def;
-val r = translate inf_le_def;
-val r = translate check_rtp_bound_def;
-val r = translate build_fml_def;
-val r = translate (nub_def |> REWRITE_RULE [MEMBER_INTRO]);
+val r = cml_trans check_dom_def;
+val r = cml_trans mk_sol_def;
+val r = cml_trans do_op_def;
+val r = cml_trans rSUM_def;
+val r = cml_trans eval_real_term_def;
+val r = cml_trans eval_lhs_eq;
+val r = cml_trans satisfies_lc_def;
+val r = cml_trans check_lcs_def;
+val r = cml_trans check_sol_def;
+val r = cml_trans absurdity_def;
+val r = cml_trans dominates_def;
+val r = cml_trans (check_last_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = cml_trans get_obj_def;
+val r = cml_trans le_inf_def;
+val r = cml_trans inf_le_def;
+val r = cml_trans check_rtp_bound_def;
+val r = cml_trans build_fml_def;
+val r = cml_trans (nub_def |> REWRITE_RULE [MEMBER_INTRO]);
 
-val r = translate id_not_in_def;
-val r = translate lookup_all_lhs_def;
-val r = translate slop_def;
-val r = translate compat_def;
-val r = translate add_r_def;
-val r = translate cmul_def;
-val r = translate add_def;
+val r = cml_trans id_not_in_def;
+val r = cml_trans lookup_all_lhs_def;
+val r = cml_trans slop_def;
+val r = cml_trans compat_def;
+val r = cml_trans add_r_def;
+val r = cml_trans cmul_def;
+val r = cml_trans add_def;
 
-val r = translate op_str_def;
-val r = translate print_coeff_var_def;
-val r = translate print_lc_def;
-val r = translate lin_comb_def;
-val r = translate do_lin_def;
-val r = translate int_valued_def;
-val r = translate round_lc_def;
-val r = translate lookup_2_def;
-val r = translate resolvable_aux_def;
-val r = translate resolvable_def;
-val r = translate delete_mem_def;
-val r = translate assum_err_def;
-val r = translate resolv_dom_err_def;
-val r = translate (unsplit_def |> REWRITE_RULE [MEMBER_INTRO]);
-val r = translate check_vipr_def;
+val r = cml_trans op_str_def;
+val r = cml_trans print_coeff_var_def;
+val r = cml_trans print_lc_def;
+val r = cml_trans lin_comb_def;
+val r = cml_trans do_lin_def;
+val r = cml_trans int_valued_def;
+val r = cml_trans round_lc_def;
+val r = cml_trans lookup_2_def;
+val r = cml_trans resolvable_aux_def;
+val r = cml_trans resolvable_def;
+val r = cml_trans delete_mem_def;
+val r = cml_trans assum_err_def;
+val r = cml_trans resolv_dom_err_def;
+val r = cml_trans (unsplit_def |> REWRITE_RULE [MEMBER_INTRO]);
+val r = cml_trans check_vipr_def;
 
 (* ----------------------------------------------------------------- *
     translation of definitions from vipr_checker
  * ----------------------------------------------------------------- *)
 
-val r = translate empty_conf_def;
-val r = translate (is_white_space_def |> REWRITE_RULE [MEMBER_INTRO]);
-val r = translate tokens_spaces_def;
-val r = translate read_n_strings_def;
-val r = translate read_n_nums_def;
-val r = translate (str_to_real_def |> SIMP_RULE std_ss [MEM]);
-val r = translate read_num_def;
-val r = translate read_lin_def;
-val r = translate read_lin_term_simple_def;
-val r = translate read_lin_term_def;
-val r = translate read_linop_def;
-val r = translate read_real_def;
-val r = translate read_lc_def;
-val r = translate read_n_constraints_def;
-val r = translate read_n_solutions_def;
-val r = translate read_bound_def;
-val r = translate read_goal_def;
-val r = translate read_sol_def;
-val r = translate read_rtp_def;
-val r = translate read_con_def;
-val r = translate (read_obj_def |> SIMP_RULE std_ss [MEM]);
-val r = translate read_int_def;
-val r = translate read_problem_def;
-val r = translate read_end_def;
-val r = translate read_vipr_lin_aux_def;
-val r = translate read_vipr_lin_def;
-val r = translate read_vipr_def;
-val r = translate read_der_line_def;
+val r = cml_trans empty_conf_def;
+val r = cml_trans (is_white_space_def |> REWRITE_RULE [MEMBER_INTRO]);
+val r = cml_trans tokens_spaces_def;
+val r = cml_trans read_n_strings_def;
+val r = cml_trans read_n_nums_def;
+val r = cml_trans (str_to_real_def |> SIMP_RULE std_ss [MEM]);
+val r = cml_trans read_num_def;
+val r = cml_trans read_lin_def;
+val r = cml_trans read_lin_term_simple_def;
+val r = cml_trans read_lin_term_def;
+val r = cml_trans read_linop_def;
+val r = cml_trans read_real_def;
+val r = cml_trans read_lc_def;
+val r = cml_trans read_n_constraints_def;
+val r = cml_trans read_n_solutions_def;
+val r = cml_trans read_bound_def;
+val r = cml_trans read_goal_def;
+val r = cml_trans read_sol_def;
+val r = cml_trans read_rtp_def;
+val r = cml_trans read_con_def;
+val r = cml_trans (read_obj_def |> SIMP_RULE std_ss [MEM]);
+val r = cml_trans read_int_def;
+val r = cml_trans read_problem_def;
+val r = cml_trans read_end_def;
+val r = cml_trans read_vipr_lin_aux_def;
+val r = cml_trans read_vipr_lin_def;
+val r = cml_trans read_vipr_def;
+val r = cml_trans read_der_line_def;
 
-val init_state_v_thm = translate init_state_def;
-val checker_step_v_thm = translate (checker_step_def |> REWRITE_RULE [GSYM sub_check_def]);
-val print_outcome_v_thm = translate print_outcome_def;
+val init_state_v_thm = cml_trans init_state_def;
+val checker_step_v_thm = cml_trans (checker_step_def |> REWRITE_RULE [GSYM sub_check_def]);
+val print_outcome_v_thm = cml_trans print_outcome_def;
 
 (* ---- *)
 
@@ -109,8 +109,8 @@ Definition usage_message_def:
                           «to read from a file:  cake_vipr FILE\n»]
 End
 
-val r = translate (usage_message_def |> CONV_RULE (RAND_CONV EVAL));
-val r = translate oHD_def;
+val r = cml_trans (usage_message_def |> CONV_RULE (RAND_CONV EVAL));
+val r = cml_trans oHD_def;
 
 Quote add_cakeml:
   fun main u =

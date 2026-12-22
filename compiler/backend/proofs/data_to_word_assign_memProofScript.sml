@@ -2340,7 +2340,7 @@ Proof
   \\ ntac 2 (pop_assum kall_tac)
   \\ drule0 evaluate_StoreEach
   \\ disch_then (qspecl_then [`3::MAP adjust_var args`,`1`,`c`] mp_tac)
-  (* both non-generational gc kinds are still in play, so the side conditions
+  (* both non-generational gc kinds are still in play, so the preconditions
      of evaluate_StoreEach have to be discharged on each of them *)
   \\ impl_tac
   \\ TRY (fs [wordSemTheory.get_vars_def,Abbr`t5`,wordSemTheory.get_var_def,

@@ -3881,7 +3881,7 @@ QED
 
 
 (* Runtime shape assertions: assert_shape is the identity at the HOL level and
-   is translated to the Assert expression. The side condition of Eval_Assert
+   is translated to the Assert expression. The hypothesis of Eval_Assert
    says that the refinement invariant guarantees the shape; the lemmas below
    discharge it for common refinement invariants. *)
 

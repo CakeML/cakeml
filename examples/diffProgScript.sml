@@ -26,62 +26,62 @@ fun def_of_const tm = let
 
 val _ = find_def_for_const := def_of_const;
 
-val _ = translate dynamic_lcs_def
+val _ = cml_auto_trans_pre "" dynamic_lcs_def
 
-(*val _ = translate (optimised_lcs_def |> REWRITE_RULE [GSYM mllistTheory.drop_def]);*)
+(*val _ = cml_trans (optimised_lcs_def |> REWRITE_RULE [GSYM mllistTheory.drop_def]);*)
 
-val dynamic_lcs_row_side_def = Q.prove(
+val dynamic_lcs_row_pre_def = Q.prove(
 `∀h l previous_col previous_row diagonal.
-   dynamic_lcs_row_side h l previous_col previous_row diagonal ⇔
+   dynamic_lcs_row_pre h l previous_col previous_row diagonal ⇔
    (LENGTH l <= LENGTH previous_row)`,
   Induct_on `l`
-  >> rw[Once(fetch "-" "dynamic_lcs_row_side_def")]
+  >> rw[Once(fetch "-" "dynamic_lcs_row_pre_def")]
   >> Cases_on `diagonal`
   >> Cases_on `previous_row`
   >> fs[] >> metis_tac[]) |> update_precondition;
 
-val dynamic_lcs_rows_side_def = Q.prove(
+val dynamic_lcs_rows_pre_def = Q.prove(
   `∀l r previous_row.
-   dynamic_lcs_rows_side l r previous_row ⇔
+   dynamic_lcs_rows_pre l r previous_row ⇔
    (l = [] \/ LENGTH r <= LENGTH previous_row)`,
   Induct_on `l`
-  >> rw[Once(fetch "-" "dynamic_lcs_rows_side_def"),dynamic_lcs_row_side_def,dynamic_lcs_length])
+  >> rw[Once(fetch "-" "dynamic_lcs_rows_pre_def"),dynamic_lcs_row_pre_def,dynamic_lcs_length])
   |> update_precondition;
 
-val dynamic_lcs_side_def = Q.prove(
-  `∀l r. dynamic_lcs_side l r ⇔ T`,
-  rw[fetch "-" "dynamic_lcs_side_def",dynamic_lcs_rows_side_def,LENGTH_REPLICATE])
+val dynamic_lcs_pre_def = Q.prove(
+  `∀l r. dynamic_lcs_pre l r ⇔ T`,
+  rw[fetch "-" "dynamic_lcs_pre_def",dynamic_lcs_rows_pre_def,LENGTH_REPLICATE])
   |> update_precondition;
 
-val _ = translate(diff_alg2_def |> REWRITE_RULE [GSYM mllistTheory.drop_def,GSYM mllistTheory.take_def, GSYM ml_translatorTheory.sub_check_def]);
+val _ = cml_auto_trans_pre ""(diff_alg2_def |> REWRITE_RULE [GSYM mllistTheory.drop_def,GSYM mllistTheory.take_def, GSYM ml_translatorTheory.sub_check_def]);
 
-val longest_common_suffix_length_side = Q.prove(
-  `!l l' n. longest_common_suffix_length_side l l' n = (LENGTH l = LENGTH l')`,
+val longest_common_suffix_length_pre = Q.prove(
+  `!l l' n. longest_common_suffix_length_pre l l' n = (LENGTH l = LENGTH l')`,
   ho_match_mp_tac (fetch "lcs" "longest_common_suffix_length_ind")
   >> rpt strip_tac
-  >> rw[Once(fetch "-" "longest_common_suffix_length_side_def")]
+  >> rw[Once(fetch "-" "longest_common_suffix_length_pre_def")]
   >> rw[EQ_IMP_THM]
   >> Cases_on `f = f'` >> fs[]
   >> fs[EQ_IMP_THM]
   >> fs[ADD1]) |> update_precondition
 
-val diff_alg2_side_def = Q.prove(`
-  !l r. diff_alg2_side l r  ⇔ T`,
-  rw[fetch "-" "diff_alg2_side_def"]
-  >> rw[longest_common_suffix_length_side]
+val diff_alg2_pre_def = Q.prove(`
+  !l r. diff_alg2_pre l r  ⇔ T`,
+  rw[fetch "-" "diff_alg2_pre_def"]
+  >> rw[longest_common_suffix_length_pre]
   >> fs[mllistTheory.drop_def,mllistTheory.take_def,ml_translatorTheory.sub_check_def]) |> update_precondition;
 
 Definition notfound_string_def:
   notfound_string f = concat[«cake_diff: »;f;«: No such file or directory\n»]
 End
 
-val r = translate notfound_string_def;
+val r = cml_trans notfound_string_def;
 
 Definition usage_string_def:
   usage_string = «Usage: diff <file> <file>\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Quote add_cakeml:
   fun diff' fname1 fname2 =

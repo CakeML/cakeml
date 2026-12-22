@@ -29,7 +29,7 @@ Definition rank_def:
 (rank Empty = 0) ∧
 (rank (Tree r _ _ _) = r)
 End
-val r = translate rank_def;
+val r = cml_trans rank_def;
 
 Definition is_heap_ordered_def:
 (is_heap_ordered get_key leq Empty <=> T) ∧
@@ -48,18 +48,18 @@ make_node x a b =
   else
     Tree (rank a + 1) x b a
 End
-val r = translate make_node_def;
+val r = cml_trans make_node_def;
 
 Definition empty_def:
   empty = Empty
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 Definition is_empty_def:
 (is_empty Empty = T) ∧
 (is_empty _ = F)
 End
-val r = translate is_empty_def;
+val r = cml_trans is_empty_def;
 
 Definition merge_def:
 (merge get_key leq h Empty = h) ∧
@@ -70,24 +70,24 @@ Definition merge_def:
   else
     make_node y a2 (merge get_key leq (Tree n1 x a1 b1) b2))
 End
-val r = translate merge_def;
+val r = cml_trans merge_def;
 
 val merge_ind = fetch "-" "merge_ind"
 
 Definition insert_def:
 insert get_key leq x h = merge get_key leq (Tree 1 x Empty Empty) h
 End
-val r = translate insert_def;
+val r = cml_trans insert_def;
 
 Definition find_min_def:
 find_min (Tree _ x _ _) = x
 End
-val r = translate find_min_def;
+val r = cml_trans_pre "" find_min_def;
 
 Definition delete_min_def:
 delete_min get_key leq (Tree _ x a b) = merge get_key leq a b
 End
-val r = translate delete_min_def;
+val r = cml_trans_pre "" delete_min_def;
 
 
 (* Functional correctness proof *)
@@ -178,25 +178,25 @@ rw [heap_to_bag_def, find_min_def, BAG_DIFF_INSERT2]
 QED
 
 
-(* Simplify the side conditions on the generated certificate theorems *)
+(* Simplify the preconditions on the generated certificate theorems *)
 
-val delete_min_side_def = fetch "-" "delete_min_side_def"
-val find_min_side_def = fetch "-" "find_min_side_def"
+val delete_min_pre_def = fetch "-" "delete_min_pre_def"
+val find_min_pre_def = fetch "-" "find_min_pre_def"
 
-Theorem delete_min_side[local]:
-  !get_key leq h. delete_min_side get_key leq h = (h ≠ Empty)
+Theorem delete_min_pre[local]:
+  !get_key leq h. delete_min_pre get_key leq h = (h ≠ Empty)
 Proof
-  rw [delete_min_side_def] >>
+  rw [delete_min_pre_def] >>
 eq_tac >>
 rw [] >>
 cases_on `h` >>
 rw []
 QED
 
-Theorem find_min_side[local]:
-  !h. find_min_side h = (h ≠ Empty)
+Theorem find_min_pre[local]:
+  !h. find_min_pre h = (h ≠ Empty)
 Proof
-  rw [find_min_side_def] >>
+  rw [find_min_pre_def] >>
 eq_tac >>
 rw [] >>
 cases_on `h` >>

@@ -59,31 +59,28 @@ val _ = ml_prog_update open_local_block;
 
 (* Shared, but private, helpers and types *)
 val _ = register_type “:mlsexp$token”;
-val r = translate mlsexpTheory.parse_aux_def;
+val r = cml_trans mlsexpTheory.parse_aux_def;
 
 (* Private helpers for fromString *)
-val r = translate mlsexpTheory.read_string_aux_def;
-val r = translate mlsexpTheory.read_string_def;
-val r = translate $ SRULE [isSpace_def] mlsexpTheory.read_symbol_def;
+val r = cml_trans mlsexpTheory.read_string_aux_def;
+val r = cml_trans mlsexpTheory.read_string_def;
+val r = cml_trans $ SRULE [isSpace_def] mlsexpTheory.read_symbol_def;
 
-val r = translate_no_ind mlsexpTheory.lex_aux_def;
+val r = cml_trans_pre "" mlsexpTheory.lex_aux_def;
 
-Theorem lex_aux_ind[local]:
-  lex_aux_ind
+Theorem lex_aux_pre[local]:
+  ∀depth cs acc. lex_aux_pre depth cs acc
 Proof
-  once_rewrite_tac [fetch "-" "lex_aux_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
+  ho_match_mp_tac (latest_ind ())
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [fetch "-" "lex_aux_pre_def"]
   \\ rpt strip_tac
   \\ gvs [FORALL_PROD]
 QED
 
-val _ = lex_aux_ind |> update_precondition;
+val _ = lex_aux_pre |> update_precondition;
 
-val r = translate mlsexpTheory.lex_def;
+val r = cml_trans mlsexpTheory.lex_def;
 
 (* Private helpers for inputSexp *)
 Quote add_cakeml:
@@ -154,10 +151,10 @@ val _ = ml_prog_update open_local_in_block;
 (* Exported functions *)
 
 val _ = next_ml_names := ["parse"];
-val r = translate mlsexpTheory.parse_def;
+val r = cml_trans mlsexpTheory.parse_def;
 
 val _ = next_ml_names := ["fromString"];
-val r = translate mlsexpTheory.fromString_def;
+val r = cml_trans mlsexpTheory.fromString_def;
 
 (* If we were 100% consistent, we should call this parse_imp. Since it isn't a
    neat name, and parse is already taken by the translated pure version, we
@@ -172,46 +169,46 @@ End
 
 val _ = ml_prog_update open_local_block;
 
-val _ = translate mlsexpTheory.flatten_def;
-val _ = translate mlsexpTheory.get_size_def;
-val _ = translate mlsexpTheory.get_next_size_def;
-val _ = translate mlsexpTheory.remove_all_def;
-val _ = translate mlsexpTheory.smart_remove_def;
-val _ = translate mlsexpTheory.annotate_def;
-val _ = translate mlsexpTheory.newlines_def;
-val _ = translate mlsexpTheory.v2pretty_def;
-val _ = translate mlsexpTheory.str_every_def;
-val _ = translate (mlsexpTheory.is_safe_char_def |> SRULE []);
-val _ = translate mlsexpTheory.make_str_safe_def;
+val _ = cml_trans mlsexpTheory.flatten_def;
+val _ = cml_trans mlsexpTheory.get_size_def;
+val _ = cml_trans mlsexpTheory.get_next_size_def;
+val _ = cml_trans mlsexpTheory.remove_all_def;
+val _ = cml_trans mlsexpTheory.smart_remove_def;
+val _ = cml_trans mlsexpTheory.annotate_def;
+val _ = cml_trans mlsexpTheory.newlines_def;
+val _ = cml_trans mlsexpTheory.v2pretty_def;
+val _ = cml_trans_pre "" mlsexpTheory.str_every_def;
+val _ = cml_trans (mlsexpTheory.is_safe_char_def |> SRULE []);
+val _ = cml_trans_pre "" mlsexpTheory.make_str_safe_def;
 
-Theorem str_every_side:
-  ∀x n P. n ≤ strlen x ⇒ str_every_side P n x
+Theorem str_every_pre:
+  ∀x n P. n ≤ strlen x ⇒ str_every_pre P n x
 Proof
   Cases \\ fs [] \\ Induct \\ fs []
-  \\ simp [Once (fetch "-" "str_every_side_def")]
+  \\ simp [Once (fetch "-" "str_every_pre_def")]
 QED
 
-Theorem make_str_safe_side[local]:
-  ∀x. make_str_safe_side x = T
+Theorem make_str_safe_pre[local]:
+  ∀x. make_str_safe_pre x = T
 Proof
-  gvs [fetch "-" "make_str_safe_side_def"] \\ rw []
-  \\ irule_at Any str_every_side \\ fs []
+  gvs [fetch "-" "make_str_safe_pre_def"] \\ rw []
+  \\ irule_at Any str_every_pre \\ fs []
 QED
 
-val _ = update_precondition make_str_safe_side;
+val _ = update_precondition make_str_safe_pre;
 
-val _ = translate mlsexpTheory.sexp_to_app_list_def;
-val _ = translate mlsexpTheory.sexp2tree_def;
+val _ = cml_trans mlsexpTheory.sexp_to_app_list_def;
+val _ = cml_trans mlsexpTheory.sexp2tree_def;
 
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["str_tree_to_strings"];
-val _ = translate str_tree_to_strs_def;
+val _ = cml_trans str_tree_to_strs_def;
 
 val _ = next_ml_names := ["toString"];
-val _ = translate mlsexpTheory.sexp_to_string_def;
+val _ = cml_trans mlsexpTheory.sexp_to_string_def;
 val _ = next_ml_names := ["toPrettyString"];
-val _ = translate mlsexpTheory.sexp_to_pretty_string_def;
+val _ = cml_trans mlsexpTheory.sexp_to_pretty_string_def;
 
 val _ = ml_prog_update close_local_blocks;
 val _ = ml_prog_update (close_module NONE);

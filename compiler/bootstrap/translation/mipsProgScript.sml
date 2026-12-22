@@ -283,11 +283,11 @@ fun prep_encoder th = th
   |> wc_simp |> we_simp |> gconv
   |> CONV_RULE (DEPTH_CONV num_shift_conv);
 
-val res = CONJUNCTS d1 |> map SPEC_ALL |> map (translate o prep_encoder);
+val res = CONJUNCTS d1 |> map SPEC_ALL |> map (cml_auto_trans o prep_encoder);
 
-val res = translate def;
+val res = cml_trans def;
 
-Theorem mips_config_v_thm[allow_rebind] = translate
+Theorem mips_config_v_thm[allow_rebind] = cml_trans
   (mips_config_def |> SIMP_RULE bool_ss [IN_INSERT,NOT_IN_EMPTY]|> econv);
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);

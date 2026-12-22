@@ -16,26 +16,26 @@ val _ = translation_extends "sat_encodersProg";
 val _ = HOLFlags.set_bflag (Parse.show_assums, true);
 
 (* killerSudoku *)
-val res = translate (get_positions_def |> CONV_RULE (RHS_CONV EVAL));
-val res = translate (get_sudoku_rangeList_def |> CONV_RULE (RHS_CONV EVAL));
-val res = translate ns_not_member_def;
-val res = translate ns_all_distinct_def;
-val res = translate ns_every_all_distinct_def;
-val res = translate (get_row_positions_def |> CONV_RULE (RHS_CONV EVAL));
-val res = translate (get_col_positions_def |> CONV_RULE (RHS_CONV EVAL));
-val res = translate (get_block_positions_def |> CONV_RULE (RHS_CONV EVAL));
-val res = translate (get_row_col_block_positions_def |> CONV_RULE (RHS_CONV EVAL));
-val res = translate one_cage_to_numBoolRanges_def;
-val res = translate cages_to_numBoolRanges_inner_def;
-val res = translate cages_to_numBoolRanges_def;
-val res = translate killerSudoku_to_numBoolRanges_def;
-val res = translate one_cage_to_rangeList_def;
-val res = translate cages_to_rangeList_def;
-val res = translate get_killerSudoku_rangeList_def;
-val res = translate killerSudoku_to_cnf_def;
-val res = translate (get_all_positions_def |> CONV_RULE (RHS_CONV EVAL));
-val res = translate (REWRITE_RULE [MEMBER_INTRO] killerSudoku_ok_def);
-val res = translate assignment_to_cellAssignment_killerSudoku_def;
+val res = cml_trans (get_positions_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans (get_sudoku_rangeList_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans ns_not_member_def;
+val res = cml_trans ns_all_distinct_def;
+val res = cml_trans ns_every_all_distinct_def;
+val res = cml_trans (get_row_positions_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans (get_col_positions_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans (get_block_positions_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans (get_row_col_block_positions_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans one_cage_to_numBoolRanges_def;
+val res = cml_trans_pre "" cages_to_numBoolRanges_inner_def;
+val res = cml_trans_pre "" cages_to_numBoolRanges_def;
+val res = cml_trans_pre "" killerSudoku_to_numBoolRanges_def;
+val res = cml_trans_pre "" one_cage_to_rangeList_def;
+val res = cml_trans_pre "" cages_to_rangeList_def;
+val res = cml_trans_pre "" get_killerSudoku_rangeList_def;
+val res = cml_trans_pre "" killerSudoku_to_cnf_def;
+val res = cml_trans (get_all_positions_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans (REWRITE_RULE [MEMBER_INTRO] killerSudoku_ok_def);
+val res = cml_trans_pre "" assignment_to_cellAssignment_killerSudoku_def;
 
 (* ----------------- v to cageList ----------------------- *)
 
@@ -116,22 +116,22 @@ Definition main_function_def:
     | _ => encode_to_output v_exp
 End
 
-val res = translate literal_to_output_def;
-val res = translate clause_to_output_def;
-val res = translate cnf_to_output_def;
-val res = translate get_max_var_def;
-val res = translate get_max_var_and_clauses_def;
+val res = cml_trans literal_to_output_def;
+val res = cml_trans clause_to_output_def;
+val res = cml_trans cnf_to_output_def;
+val res = cml_trans get_max_var_def;
+val res = cml_trans get_max_var_and_clauses_def;
 
-val res = translate from_v_to_num_def;
-val res = translate v2cage_def;
-val res = translate v2cageList_def;
-val res = translate encode_to_output_def;
-val res = translate sat_to_assignment_inner_def;
-val res = translate sat_to_assignment_def;
-val res = translate row_to_output_def;
-val res = translate sudoku_to_output_def;
-val res = translate solve_to_output_def;
-val res = translate main_function_def;
+val res = cml_trans from_v_to_num_def;
+val res = cml_trans v2cage_def;
+val res = cml_trans v2cageList_def;
+val res = cml_trans_pre "" encode_to_output_def;
+val res = cml_trans sat_to_assignment_inner_def;
+val res = cml_trans sat_to_assignment_def;
+val res = cml_trans row_to_output_def;
+val res = cml_trans sudoku_to_output_def;
+val res = cml_trans_pre "" solve_to_output_def;
+val res = cml_trans_pre "" main_function_def;
 
 val _ = type_of “main_function” = “:mlstring -> mlstring app_list”
         orelse failwith "The main_function has the wrong type.";

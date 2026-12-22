@@ -34,7 +34,7 @@ Definition exec_def:
   | Appending ok (x::f') r' => Appending (ok-1) f' (x::r')
   | s => s
 End
-val r = translate exec_def;
+val r = cml_trans exec_def;
 
 Definition invalidate_def:
   invalidate s = case s of
@@ -43,7 +43,7 @@ Definition invalidate_def:
   | Appending ok f' r' => Appending (ok-1) f' r'
   | s => s
 End
-val r = translate invalidate_def;
+val r = cml_trans_pre "" invalidate_def;
 
 Definition exec2_def:
   exec2 (QUEUE lenf f state lenr r) =
@@ -51,7 +51,7 @@ Definition exec2_def:
       Finished newf => QUEUE lenf newf Idle lenr r
     | newstate => QUEUE lenf f newstate lenr r
 End
-val r = translate exec2_def;
+val r = cml_trans exec2_def;
 
 Definition check_def:
   check (QUEUE lenf f state lenr r) =
@@ -60,34 +60,34 @@ Definition check_def:
        else let newstate = Reversing 0 f [] r [] in
             exec2 (QUEUE (lenf+lenr) f newstate 0 [])
 End
-val r = translate check_def;
+val r = cml_trans check_def;
 
 Definition empty_def:
   empty = QUEUE 0 [] Idle 0 []
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 Definition is_empty_def:
   is_empty lenf _ _ _ _ = (lenf = 0:num)
 End
-val r = translate is_empty_def;
+val r = cml_trans is_empty_def;
 
 Definition snoc_def:
   snoc (QUEUE lenf f state lenr r) x =
     check (QUEUE lenf f state (lenr+1) (x::r))
 End
-val r = translate snoc_def;
+val r = cml_trans snoc_def;
 
 Definition head_def:
   head (QUEUE _ (x::_) _ _ _) = x
 End
-val r = translate head_def;
+val r = cml_trans_pre "" head_def;
 
 Definition tail_def:
   tail (QUEUE lenf (x::f) state lenr r) =
     check (QUEUE (lenf-1) f (invalidate state) lenr r)
 End
-val r = translate tail_def;
+val r = cml_trans_pre "" tail_def;
 
 (* verification proof
 

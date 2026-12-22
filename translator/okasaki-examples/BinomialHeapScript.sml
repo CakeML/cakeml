@@ -43,23 +43,23 @@ End
 Definition empty_def:
 empty = []
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 Definition is_empty_def:
 (is_empty [] = T) ∧
 (is_empty _ = F)
 End
-val r = translate is_empty_def;
+val r = cml_trans is_empty_def;
 
 Definition rank_def:
 rank (Node r x c) = r
 End
-val r = translate rank_def;
+val r = cml_trans rank_def;
 
 Definition root_def:
 root (Node r x c) = x
 End
-val r = translate root_def;
+val r = cml_trans root_def;
 
 Definition link_def:
 link get_key leq (Node r x1 c1) (Node r' x2 c2) =
@@ -68,7 +68,7 @@ link get_key leq (Node r x1 c1) (Node r' x2 c2) =
   else
     Node (r+1) x2 ((Node r x1 c1)::c2)
 End
-val r = translate link_def;
+val r = cml_trans link_def;
 
 Definition ins_tree_def:
 (ins_tree get_key leq t [] = [t]) ∧
@@ -78,12 +78,12 @@ Definition ins_tree_def:
   else
     ins_tree get_key leq (link get_key leq t t') ts')
 End
-val r = translate ins_tree_def;
+val r = cml_trans ins_tree_def;
 
 Definition insert_def:
 insert get_key leq x ts = ins_tree get_key leq (Node 0 x []) ts
 End
-val r = translate insert_def;
+val r = cml_trans insert_def;
 
 Definition merge_def:
 (merge get_key leq ts [] = ts) ∧
@@ -96,7 +96,7 @@ Definition merge_def:
   else
     ins_tree get_key leq (link get_key leq t1 t2) (merge get_key leq ts1 ts2))
 End
-val r = translate merge_def;
+val r = cml_trans merge_def;
 
 val merge_ind = fetch "-" "merge_ind";
 
@@ -109,21 +109,21 @@ Definition remove_min_tree_def:
     else
       (t',t::ts'))
 End
-val r = translate remove_min_tree_def;
+val r = cml_trans_pre "" remove_min_tree_def;
 
 Definition find_min_def:
 find_min get_key leq ts =
   let (t,ts') = remove_min_tree get_key leq ts in
     root t
 End
-val r = translate find_min_def;
+val r = cml_trans_pre "" find_min_def;
 
 Definition delete_min_def:
 delete_min get_key leq ts =
   case remove_min_tree get_key leq ts of
     | (Node _ x ts1, ts2) => merge get_key leq (REVERSE ts1) ts2
 End
-val r = translate delete_min_def;
+val r = cml_trans_pre "" delete_min_def;
 
 
 (* Functional correctness proof *)
@@ -561,15 +561,15 @@ metis_tac [delete_lem, merge_binomial_heap, remove_min_binomial_heap]
 QED
 
 
-(* Simplify the side conditions on the generated certificate theorems *)
+(* Simplify the preconditions on the generated certificate theorems *)
 
-val remove_min_tree_side_def = fetch "-" "remove_min_tree_side_def"
+val remove_min_tree_pre_def = fetch "-" "remove_min_tree_pre_def"
 
-Theorem remove_min_tree_side[local]:
-  !get_key leq h. remove_min_tree_side get_key leq h = (h ≠ [])
+Theorem remove_min_tree_pre[local]:
+  !get_key leq h. remove_min_tree_pre get_key leq h = (h ≠ [])
 Proof
   Induct_on `h`
-THEN SIMP_TAC std_ss [Once remove_min_tree_side_def]
+THEN SIMP_TAC std_ss [Once remove_min_tree_pre_def]
 THEN Cases_on `h` THEN FULL_SIMP_TAC (srw_ss()) []
 QED
 

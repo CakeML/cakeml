@@ -29,37 +29,37 @@ val _ = trans ">=" intSyntax.geq_tm;
 val _ = trans "~" ``\i. - (i:int)``;
 
 val _ = next_ml_names := ["abs"];
-val res = translate integerTheory.INT_ABS;
+val res = cml_trans integerTheory.INT_ABS;
 
 val _ = ml_prog_update open_local_block;
 
-val res = translate exp_for_dec_enc_def;
-val res = translate toChar_def;
+val res = cml_trans exp_for_dec_enc_def;
+val res = cml_trans_pre "" toChar_def;
 
-val res = translate num_to_chars_def;
+val res = cml_trans_pre "" num_to_chars_def;
 
-Theorem tochar_side_dec[local]:
-  i < 10 ==> tochar_side i
+Theorem tochar_pre_dec[local]:
+  i < 10 ==> tochar_pre i
 Proof
   EVAL_TAC \\ simp []
 QED
 
-Theorem num_to_chars_side[local]:
-  !i j k acc. num_to_chars_side i j k acc
+Theorem num_to_chars_pre[local]:
+  !i j k acc. num_to_chars_pre i j k acc
 Proof
   ho_match_mp_tac mlintTheory.num_to_chars_ind
   \\ rw []
-  \\ ONCE_REWRITE_TAC [fetch "-" "num_to_chars_side_def"]
-  \\ simp [tochar_side_dec]
+  \\ ONCE_REWRITE_TAC [fetch "-" "num_to_chars_pre_def"]
+  \\ simp [tochar_pre_dec]
 QED
-val res = update_precondition num_to_chars_side;
+val res = update_precondition num_to_chars_pre;
 
 val _ = ml_prog_update open_local_in_block;
 
-val int_to_string_v_thm = translate mlintTheory.int_to_string_def;
+val int_to_string_v_thm = cml_trans mlintTheory.int_to_string_def;
 
 val _ = next_ml_names := ["toString"];
-val toString_v_thm = translate mlintTheory.toString_def1;
+val toString_v_thm = cml_trans mlintTheory.toString_def1;
 
 val Eval_NUM_toString = Q.prove(
   `!v. (INT --> STRING_TYPE) toString v ==>
@@ -76,38 +76,38 @@ val _ = ml_prog_update close_local_blocks;
 val _ = ml_prog_update open_local_block;
 
 val th = EVAL``ORD #"0"``;
-val result = translate (fromChar_unsafe_def |> SIMP_RULE std_ss [th, GSYM ml_translatorTheory.sub_check_def]);
-val result = translate fromChars_range_unsafe_def;
+val result = cml_trans (fromChar_unsafe_def |> SIMP_RULE std_ss [th, GSYM ml_translatorTheory.sub_check_def]);
+val result = cml_trans_pre "" fromChars_range_unsafe_def;
 
-val result = translate padLen_DEC_eq;
-val result = translate maxSmall_DEC_def;
+val result = cml_trans padLen_DEC_eq;
+val result = cml_trans maxSmall_DEC_def;
 
 val _ = add_preferred_thy "-";
 Theorem fromChars_unsafe_ind =
   fromChars_unsafe_ind |> REWRITE_RULE[maxSmall_DEC_def,padLen_DEC_eq]
-val result = translate (fromChars_unsafe_def
+val result = cml_trans_pre "" (fromChars_unsafe_def
   |> REWRITE_RULE[maxSmall_DEC_def,padLen_DEC_eq]);
 
-val result = translate fromString_unsafe_def;
+val result = cml_trans_pre "" fromString_unsafe_def;
 
-val fromstring_unsafe_side_def = definition"fromstring_unsafe_side_def";
-val fromchars_unsafe_side_def = theorem"fromchars_unsafe_side_def";
-val fromchars_range_unsafe_side_def = theorem"fromchars_range_unsafe_side_def";
+val fromstring_unsafe_pre_def = definition"fromstring_unsafe_pre_def";
+val fromchars_unsafe_pre_def = theorem"fromchars_unsafe_pre_def";
+val fromchars_range_unsafe_pre_def = theorem"fromchars_range_unsafe_pre_def";
 
-Theorem fromchars_unsafe_side_thm:
-   ∀n s. n ≤ LENGTH s ⇒ fromchars_unsafe_side n (strlit s)
+Theorem fromchars_unsafe_pre_thm:
+   ∀n s. n ≤ LENGTH s ⇒ fromchars_unsafe_pre n (strlit s)
 Proof
   completeInduct_on`n` \\ rw[]
-  \\ rw[Once fromchars_unsafe_side_def,fromchars_range_unsafe_side_def]
+  \\ rw[Once fromchars_unsafe_pre_def,fromchars_range_unsafe_pre_def]
 QED
 
-val fromString_unsafe_side = Q.prove(
-  `∀x. fromstring_unsafe_side x = T`,
+val fromString_unsafe_pre = Q.prove(
+  `∀x. fromstring_unsafe_pre x = T`,
   Cases
-  \\ rw[fromstring_unsafe_side_def]
+  \\ rw[fromstring_unsafe_pre_def]
   \\ Cases_on`s` \\ fs[mlstringTheory.substring_def]
   \\ simp_tac bool_ss [ONE,SEG_SUC_CONS,SEG_LENGTH_ID]
-  \\ match_mp_tac fromchars_unsafe_side_thm
+  \\ match_mp_tac fromchars_unsafe_pre_thm
   \\ rw[]) |> update_precondition;
 
 Theorem fromChar_thm:
@@ -186,56 +186,56 @@ QED
 
 Theorem fromChars_acc_ind[allow_rebind] =
   fromChars_acc_ind |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]
-val result = translate
+val result = cml_trans_pre ""
   (fromChars_acc_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
-val result = translate fromChars_eq;
+val result = cml_trans_pre "" fromChars_eq;
 
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["fromString"];
-val result = translate fromString_def;
-val fromstring_side_def = definition"fromstring_side_def";
-val fromchars_side_def = theorem"fromchars_side_def";
-val fromchars_acc_side_def = theorem"fromchars_acc_side_def";
+val result = cml_trans_pre "" fromString_def;
+val fromstring_pre_def = definition"fromstring_pre_def";
+val fromchars_pre_def = theorem"fromchars_pre_def";
+val fromchars_acc_pre_def = theorem"fromchars_acc_pre_def";
 
-Theorem fromchars_acc_side_thm[local]:
-  ∀i n s acc. n ≤ strlen s ⇒ fromchars_acc_side i n s acc
+Theorem fromchars_acc_pre_thm[local]:
+  ∀i n s acc. n ≤ strlen s ⇒ fromchars_acc_pre i n s acc
 Proof
   recInduct fromChars_acc_ind
   \\ rw []
-  \\ once_rewrite_tac [fromchars_acc_side_def]
+  \\ once_rewrite_tac [fromchars_acc_pre_def]
   \\ rw [] \\ gvs []
 QED
 
-Theorem fromchars_side_thm:
-   ∀n s. n ≤ LENGTH s ⇒ fromchars_side n (strlit s)
+Theorem fromchars_pre_thm:
+   ∀n s. n ≤ LENGTH s ⇒ fromchars_pre n (strlit s)
 Proof
   completeInduct_on`n` \\ rw[]
-  \\ rw[Once fromchars_side_def,fromchars_acc_side_thm]
+  \\ rw[Once fromchars_pre_def,fromchars_acc_pre_thm]
 QED
 
-val fromString_side = Q.prove(
-  `∀x. fromstring_side x = T`,
+val fromString_pre = Q.prove(
+  `∀x. fromstring_pre x = T`,
   Cases
-  \\ rw[fromstring_side_def]
+  \\ rw[fromstring_pre_def]
   \\ Cases_on`s` \\ fs[mlstringTheory.substring_def]
   \\ simp_tac bool_ss [ONE,SEG_SUC_CONS,SEG_LENGTH_ID]
-  \\ match_mp_tac fromchars_side_thm
+  \\ match_mp_tac fromchars_pre_thm
   \\ rw[]) |> update_precondition;
 
 val _ = next_ml_names := ["fromNatString"];
-val result = translate fromNatString_def;
+val result = cml_trans fromNatString_def;
 
 (* GCD *)
 
 val _ = ml_prog_update open_local_block;
 
-val res = translate num_gcd_def;
+val res = cml_trans num_gcd_def;
 
 val _ = ml_prog_update open_local_in_block;
 
 val _ = (next_ml_names := ["gcd"]);
-val int_gcd_v_thm = translate int_gcd_def;
+val int_gcd_v_thm = cml_trans int_gcd_def;
 
 Theorem gcd_v_thm:
   (NUM --> NUM --> NUM) gcd$gcd int_gcd_v
@@ -258,7 +258,7 @@ val _ = add_user_proved_v_thm gcd_v_thm;
 (* compare *)
 
 val _ = (next_ml_names := ["compare"]);
-val int_cmp_v_thm = translate mlintTheory.int_cmp_def;
+val int_cmp_v_thm = cml_trans mlintTheory.int_cmp_def;
 
 Theorem num_cmp_v_thm:
   (NUM --> NUM --> ORDERING_TYPE) (num_cmp : num -> num -> ordering) int_cmp_v

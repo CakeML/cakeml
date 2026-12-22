@@ -35,9 +35,9 @@ Theorem EqualityType_DEC_TYPE =
 Theorem EqualityType_LIST_TYPE_DEC_TYPE =
   EqualityType_rule [] “:dec list”;
 
-val r = translate ast_extrasTheory.every_exp_def;
-val r = translate ast_extrasTheory.every_dec_def;
-val r = translate namespaceTheory.id_to_n_def;
-val r = translate repl_decs_allowedTheory.safe_exp_pmatch;
-val r = translate candle_prover_invTheory.safe_dec_def;
-val r = translate repl_decs_allowedTheory.decs_allowed_def;
+val r = cml_trans ast_extrasTheory.every_exp_def;
+val r = cml_trans ast_extrasTheory.every_dec_def;
+val r = cml_trans namespaceTheory.id_to_n_def;
+val r = cml_trans repl_decs_allowedTheory.safe_exp_pmatch;
+val r = cml_trans candle_prover_invTheory.safe_dec_def;
+val r = cml_trans repl_decs_allowedTheory.decs_allowed_def;

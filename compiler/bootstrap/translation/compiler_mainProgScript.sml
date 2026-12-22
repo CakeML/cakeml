@@ -54,7 +54,7 @@ val _ = use_long_names := true;
 
 val _ = register_type ``:compiler_host``;
 val _ = next_ml_names := ["host_args"];
-val r = translate host_args_def;
+val r = cml_trans host_args_def;
 
 Definition compiler_for_eval_def:
   compiler_for_eval host = compile_inc_progs_for_eval (host_config host)
@@ -64,7 +64,7 @@ Definition bitmap_to_word64_def:
   bitmap_to_word64 (n:num) = (n2w n :word64)
 End
 
-val r = translate bitmap_to_word64_def;
+val r = cml_trans bitmap_to_word64_def;
 
 Theorem upper_n2w_Arch64[local]:
   upper_n2w Arch64 = bitmap_to_word64
@@ -93,7 +93,7 @@ val compiler_for_eval_alt =
              listTheory.MAP_ID])
   |> LIST_CONJ;
 
-val r = translate word_to_wordTheory.full_compile_single_for_eval_def;
+val r = cml_trans word_to_wordTheory.full_compile_single_for_eval_def;
 
 Theorem ws_to_chars_eq[local]:
   ws_to_chars [] = [] /\
@@ -102,10 +102,10 @@ Proof
   fs [semanticPrimitivesTheory.ws_to_chars_def]
 QED
 
-val r = translate ws_to_chars_eq;
+val r = cml_trans_pre "" ws_to_chars_eq;
 
-Theorem semanticprimitives_ws_to_chars_side[local]:
-  !ws. semanticprimitives_ws_to_chars_side ws
+Theorem semanticprimitives_ws_to_chars_pre[local]:
+  !ws. semanticprimitives_ws_to_chars_pre ws
 Proof
   `!w:word8. w2n w < 256` by (
     strip_tac
@@ -113,12 +113,12 @@ Proof
     >> `dimword (:8) = 256` by EVAL_TAC
     >> fs [])
   >> Induct
-  >> simp [Once (fetch "-" "semanticprimitives_ws_to_chars_side_def")]
+  >> simp [Once (fetch "-" "semanticprimitives_ws_to_chars_pre_def")]
 QED
 
-val _ = update_precondition semanticprimitives_ws_to_chars_side;
+val _ = update_precondition semanticprimitives_ws_to_chars_pre;
 val _ = next_ml_names := ["compiler_for_eval"];
-val r = translate compiler_for_eval_alt;
+val r = cml_trans compiler_for_eval_alt;
 
 (* the two primitive uses of Eval: a one-argument call that installs the
    compiler (its state and a closure implementing it), and a two-argument
@@ -168,7 +168,7 @@ Definition report_exn_dec_def:
 End
 
 val _ = next_ml_names := ["report_exn_dec"];
-val r = translate report_exn_dec_def;
+val r = cml_trans report_exn_dec_def;
 
 Quote add_cakeml:
   fun report_exn e =
@@ -186,7 +186,7 @@ Definition report_error_dec_def:
 End
 
 val _ = next_ml_names := ["report_error_dec"];
-val r = translate report_error_dec_def;
+val r = cml_trans report_error_dec_def;
 
 Quote add_cakeml:
   fun report_error msg =
@@ -195,9 +195,9 @@ Quote add_cakeml:
 End
 
 val _ = next_ml_names := ["roll_back"];
-val r = translate repl_check_and_tweakTheory.roll_back_def;
+val r = cml_trans repl_check_and_tweakTheory.roll_back_def;
 val _ = next_ml_names := ["check_and_tweak"];
-val r = translate repl_check_and_tweakTheory.check_and_tweak_def;
+val r = cml_trans repl_check_and_tweakTheory.check_and_tweak_def;
 
 Quote add_cakeml:
   fun repl (parse, types, env, decs, input_str) =
@@ -226,7 +226,7 @@ Quote add_cakeml:
 End
 
 val _ = next_ml_names := ["init_types"];
-val r = translate repl_init_typesTheory.repl_init_types_eq;
+val r = cml_trans repl_init_typesTheory.repl_init_types_eq;
 
 Definition parse_cakeml_syntax_def:
   parse_cakeml_syntax input =
@@ -236,14 +236,14 @@ Definition parse_cakeml_syntax_def:
 End
 
 val _ = next_ml_names := ["parse_cakeml_syntax"];
-val r = translate parse_cakeml_syntax_def;
+val r = cml_trans parse_cakeml_syntax_def;
 
 Definition boot_marker_def:
   boot_marker cl = if MEM «--candle» cl then «candle» else «»
 End
 
 val _ = next_ml_names := ["boot_marker"];
-val r = translate (boot_marker_def |> REWRITE_RULE [MEMBER_INTRO]);
+val r = cml_trans (boot_marker_def |> REWRITE_RULE [MEMBER_INTRO]);
 
 Quote add_cakeml:
   fun start_repl cl =
@@ -277,7 +277,7 @@ Definition has_repl_flag_def:
 End
 
 val _ = next_ml_names := ["compiler_has_repl_flag"];
-val r = translate (has_repl_flag_def |> REWRITE_RULE [MEMBER_INTRO]);
+val r = cml_trans (has_repl_flag_def |> REWRITE_RULE [MEMBER_INTRO]);
 
 Definition full_compile_host_def:
   full_compile_host host cl inp fs =

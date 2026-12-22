@@ -48,7 +48,7 @@ fun def_of_const tm = let
 
 val _ = (find_def_for_const := def_of_const);
 
-val _ = translate (conv64_RHS integer_wordTheory.WORD_LTi)
+val _ = cml_trans (conv64_RHS integer_wordTheory.WORD_LTi)
 
 
 val cases_defs = LIST_CONJ
@@ -236,11 +236,11 @@ fun prep_encoder th = th
   |> wc_simp |> we_simp |> gconv
   |> SIMP_RULE std_ss ([v2w_rw,notw2w] @ minus_one_literals);
 
-val res = CONJUNCTS d1 |> map SPEC_ALL |> map (translate o prep_encoder);
+val res = CONJUNCTS d1 |> map SPEC_ALL |> map (cml_trans o prep_encoder);
 
-val res = translate def;
+val res = cml_trans def;
 
-Theorem riscv_config_v_thm[allow_rebind] = translate
+Theorem riscv_config_v_thm[allow_rebind] = cml_trans
   (riscv_config_def |> SIMP_RULE bool_ss [IN_INSERT, NOT_IN_EMPTY]|> econv);
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);

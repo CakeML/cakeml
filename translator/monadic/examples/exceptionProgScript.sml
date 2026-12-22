@@ -62,8 +62,8 @@ End
 (* Translate *)
 val _ = start_translation config;
 
-val assert_v_thm = assert_def |> m_translate;
-val decrease_v_thm = decrease_def |> m_translate;
-val handle_decrease = handle_decrease_def |> m_translate;
+val assert_v_thm = assert_def |> cml_m_trans;
+val decrease_v_thm = decrease_def |> cml_m_trans_pre "";
+val handle_decrease = handle_decrease_def |> cml_m_trans_pre "";
 
 (**********)

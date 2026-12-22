@@ -30,4 +30,4 @@ Definition size_of_def:
   size_of (Node l x r) = size_of l + 1 + size_of r : num
 End
 
-val r = translate size_of_def;
+val r = cml_trans size_of_def;

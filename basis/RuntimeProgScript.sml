@@ -17,21 +17,21 @@ Definition fullGC_def:
 End
 
 val () = next_ml_names := ["fullGC"];
-val result = translate fullGC_def;
+val result = cml_trans fullGC_def;
 
 Definition fail_def:
   fail (u:unit) = force_unit_type u (force_out_of_memory_error u)
 End
 
 val () = next_ml_names := ["fail"];
-val result = translate fail_def;
+val result = cml_trans fail_def;
 
 Definition debugMsg_def:
   debugMsg s = empty_ffi s
 End
 
 val () = next_ml_names := ["debugMsg"];
-val result = translate debugMsg_def;
+val result = cml_trans debugMsg_def;
 
 val exit =
  ``[Dletrec (NoLocs)

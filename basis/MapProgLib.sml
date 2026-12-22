@@ -29,8 +29,8 @@ fun add_fmap_for_cmp th = let
   val tm = mlmapTheory.empty_def |> ISPEC cmp_tm |> concl |> dest_eq |> fst
   val def_tm = mk_eq(mk_var(const_name,type_of tm), tm)
   val def = new_definition(const_name ^ "_def", def_tm)
-  val empty_v_thm = translate (def |> REWRITE_RULE [mlmapTheory.empty_def,
-                                                    balanced_mapTheory.empty_def])
+  val empty_v_thm = cml_trans (def |> REWRITE_RULE [mlmapTheory.empty_def,
+                                                   balanced_mapTheory.empty_def])
   val lem = CONJ (empty_v_thm |> REWRITE_RULE [def]) th
   val ops_thm = MATCH_MP IMP_FMAP_TYPE_ops lem
   val fempty_thm = ops_thm |> cj 1

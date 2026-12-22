@@ -62,7 +62,7 @@ Definition format_failure_def:
   «c Checking failed at line: » ^ toString lno ^ «. Reason: » ^ s ^ «\n»
 End
 
-val res = translate format_failure_def;
+val res = cml_trans format_failure_def;
 
 (* Used to state a spec whose result is only meaningful when the
   underlying list-level function succeeds *)
@@ -71,13 +71,13 @@ Definition unwrap_TYPE_def:
 End
 
 (* The absent-clause sentinel, allocated once *)
-val vcc_none_v_thm = translate vcc_none_def;
+val vcc_none_v_thm = cml_trans vcc_none_def;
 
 Definition int_eq_0_def:
   int_eq_0 (i:int) ⇔ i = 0
 End
 
-val res = translate int_eq_0_def;
+val res = cml_trans int_eq_0_def;
 
 Quote add_cakeml:
   fun all_assigned_arr carr b k v i =
@@ -144,7 +144,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    gvs[vsub_side_def])>>
+    gvs[vsub_pre_def])>>
   xlet_auto_spec (SOME (Q.ISPEC`NUM` int_lt_arr_spec))
   >- xsimpl>>
   xif>>fs[]
@@ -265,7 +265,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    gvs[vsub_side_def])>>
+    gvs[vsub_pre_def])>>
   xlet_auto_spec (SOME (Q.ISPEC`NUM` int_lt_arr_spec))
   >- xsimpl>>
   xif>>gvs[]
@@ -353,7 +353,7 @@ Definition bw0_def[simp]:
   bw0 = (0w):word8
 End
 
-val bw0_v_thm = translate bw0_def;
+val bw0_v_thm = cml_trans bw0_def;
 
 Quote add_cakeml:
   fun reset_dm_arr carr b sz =
@@ -431,34 +431,19 @@ Proof
   simp[smallnum_sub_vec_def]
 QED
 
-val res = translate_no_ind sz_lit_map_small;
+val res = cml_trans_pre "" sz_lit_map_small;
 
-Theorem sz_lit_map_ind_thm[local]:
-  sz_lit_map_ind
-Proof
-  once_rewrite_tac [fetch "-" "sz_lit_map_ind_def"]>>
-  rpt gen_tac>>
-  rpt (disch_then strip_assume_tac)>>
-  match_mp_tac ccnf_listTheory.sz_lit_map_ind>>
-  rpt strip_tac>>
-  last_x_assum match_mp_tac>>
-  rpt strip_tac>>
-  gvs[smallnum_sub_vec_def]
-QED
-
-val _ = sz_lit_map_ind_thm |> update_precondition;
-
-Theorem sz_lit_map_side:
+Theorem sz_lit_map_pre:
   ∀i v m.
   i ≤ length v ⇒
-  sz_lit_map_side i v m
+  sz_lit_map_pre i v m
 Proof
   ho_match_mp_tac sz_lit_map_ind>>rw[]>>
-  simp[Once (fetch "-" "sz_lit_map_side_def")]>>
+  simp[Once (fetch "-" "sz_lit_map_pre_def")]>>
   rw[]>>gvs[smallnum_sub_vec_def]
 QED
 
-val _ = sz_lit_map_side |> update_precondition;
+val _ = sz_lit_map_pre |> update_precondition;
 
 Quote add_cakeml:
   fun init_lit_map_arr i v carr b =
@@ -508,7 +493,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    gvs[vsub_side_def])>>
+    gvs[vsub_pre_def])>>
   xlet_auto_spec (SOME (Q.ISPEC`NUM` int_gt_arr_spec))
   >- xsimpl>>
   xif>>gvs[]
@@ -563,7 +548,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    irule sz_lit_map_side>>
+    irule sz_lit_map_pre>>
     simp[])>>
   simp[resize_dm_def]>>
   xapp>>xsimpl>>
@@ -641,7 +626,7 @@ Proof
   reverse IF_CASES_TAC>>gvs[]
   >- xsimpl>>
   xlet_auto
-  >- (xsimpl>>gvs[UnsafeProgTheory.vsub_side_def])>>
+  >- (xsimpl>>gvs[UnsafeProgTheory.vsub_pre_def])>>
   xapp>>
   xsimpl>>
   qexists_tac`sub c 0`>>
@@ -726,7 +711,7 @@ Proof
     reverse IF_CASES_TAC>>gvs[]
     >- xsimpl>>
     xlet_auto
-    >- (xsimpl>>gvs[vsub_side_def])>>
+    >- (xsimpl>>gvs[vsub_pre_def])>>
     xapp>>
     xsimpl>>
     qexists_tac`sub (EL h fmlls) 0`>>
@@ -816,33 +801,17 @@ Proof
     smallnum_sub_def]
 QED
 
-val res = translate_no_ind parse_vb_num_aux_small;
+val res = cml_trans_pre "" parse_vb_num_aux_small;
 
-Theorem parse_vb_num_aux_ind_thm[local]:
-  parse_vb_num_aux_ind
-Proof
-  once_rewrite_tac [fetch "-" "parse_vb_num_aux_ind_def"]>>
-  rpt gen_tac>>
-  rpt (disch_then strip_assume_tac)>>
-  match_mp_tac syntax_helperTheory.parse_vb_num_aux_ind>>
-  rpt strip_tac>>
-  last_x_assum match_mp_tac>>
-  rpt strip_tac>>
-  gvs[smallnum_lt_str_def,smallnum_ge_def,smallnum_add_str_def,
-    smallnum_sub_def]
-QED
+val parse_vb_num_aux_pre_def = theorem "parse_vb_num_aux_pre_def"
 
-val _ = parse_vb_num_aux_ind_thm |> update_precondition;
-
-val parse_vb_num_aux_side_def = theorem "parse_vb_num_aux_side_def"
-
-Theorem parse_vb_num_aux_side:
+Theorem parse_vb_num_aux_pre:
  !a b c d e.
- c <= strlen a ∧ b ≤ c ==> parse_vb_num_aux_side a b c d e
+ c <= strlen a ∧ b ≤ c ==> parse_vb_num_aux_pre a b c d e
 Proof
  ho_match_mp_tac parse_vb_num_aux_ind >>
  rpt strip_tac >>
- simp[Once $ parse_vb_num_aux_side_def] >>
+ simp[Once $ parse_vb_num_aux_pre_def] >>
  strip_tac >>
  gvs[smallnum_lt_str_def,smallnum_ge_def,smallnum_add_str_def,
    smallnum_sub_def] >>
@@ -850,18 +819,18 @@ Proof
  rw[]
 QED
 
-val _ = parse_vb_num_aux_side |> update_precondition;
+val _ = parse_vb_num_aux_pre |> update_precondition;
 
-val res = translate parse_vb_num_def;
+val res = cml_trans_pre "" parse_vb_num_def;
 
-Theorem parse_vb_num_side:
+Theorem parse_vb_num_pre:
  !s i len.
- len <= strlen s ∧ i ≤ len ==> parse_vb_num_side s i len
+ len <= strlen s ∧ i ≤ len ==> parse_vb_num_pre s i len
 Proof
- rw[definition "parse_vb_num_side_def",parse_vb_num_aux_side]
+ rw[definition "parse_vb_num_pre_def",parse_vb_num_aux_pre]
 QED
 
-val _ = parse_vb_num_side |> update_precondition;
+val _ = parse_vb_num_pre |> update_precondition;
 
 (* The decoding of a multi-byte number, after its first byte *)
 Definition vb_int_hi_def:
@@ -915,7 +884,7 @@ Proof
     smallnum_sub_def,smallint_sub_def,integerTheory.INT_SUB_LZERO]
 QED
 
-val res = translate vb_int_hi_def;
+val res = cml_trans_pre "" vb_int_hi_def;
 
 (* Assumes ORD c < 256 and w2n w < dimword for every ORD and w2n term of the
   goal, so that byte arithmetic bounds become linear arithmetic *)
@@ -930,74 +899,74 @@ fun byte_bound_tac (asl,g) =
                    else ISPEC (rand t) wordsTheory.w2n_lt
   in MAP_EVERY (assume_tac o thm_of) ts (asl,g) end;
 
-Theorem vb_int_hi_side[local]:
+Theorem vb_int_hi_pre[local]:
  !a b c d e.
- c <= strlen a ∧ b < c ∧ e < 256 ==> vb_int_hi_side a b c d e
+ c <= strlen a ∧ b < c ∧ e < 256 ==> vb_int_hi_pre a b c d e
 Proof
- rw[definition "vb_int_hi_side_def"] >>
+ rw[definition "vb_int_hi_pre_def"] >>
  gvs[smallnum_lt_str_def,smallnum_lt_def,smallnum_add_str_def,
    smallnum_add_def,smallnum_mul_def,smallnum_sub_def,smallint_sub_def] >>
  byte_bound_tac >>
- gvs[parse_vb_num_aux_side]
+ gvs[parse_vb_num_aux_pre]
 QED
 
-val _ = vb_int_hi_side |> update_precondition;
+val _ = vb_int_hi_pre |> update_precondition;
 
-val res = translate vb_int_lo_small;
+val res = cml_trans_pre "" vb_int_lo_small;
 
-Theorem vb_int_lo_side[local]:
+Theorem vb_int_lo_pre[local]:
  !a b c.
- c <= strlen a ∧ b ≤ c ==> vb_int_lo_side a b c
+ c <= strlen a ∧ b ≤ c ==> vb_int_lo_pre a b c
 Proof
- rw[definition "vb_int_lo_side_def"] >>
+ rw[definition "vb_int_lo_pre_def"] >>
  gvs[smallnum_lt_str_def,smallnum_lt_def,smallint_sub_def] >>
  byte_bound_tac >>
- gvs[vb_int_hi_side]
+ gvs[vb_int_hi_pre]
 QED
 
-val _ = vb_int_lo_side |> update_precondition;
+val _ = vb_int_lo_pre |> update_precondition;
 
-val res = translate parse_vb_int_eq;
+val res = cml_trans_pre "" parse_vb_int_eq;
 
-Theorem parse_vb_int_side:
+Theorem parse_vb_int_pre:
  !s i len.
- len <= strlen s ∧ i ≤ len ==> parse_vb_int_side s i len
+ len <= strlen s ∧ i ≤ len ==> parse_vb_int_pre s i len
 Proof
- rw[definition "parse_vb_int_side_def",vb_int_lo_side]
+ rw[definition "parse_vb_int_pre_def",vb_int_lo_pre]
 QED
 
-val _ = parse_vb_int_side |> update_precondition;
+val _ = parse_vb_int_pre |> update_precondition;
 
-val res = translate parse_vb_ilits_def;
+val res = cml_trans_pre "" parse_vb_ilits_def;
 
-Theorem parse_vb_ilits_side:
+Theorem parse_vb_ilits_pre:
   ∀s i len acc.
-  len ≤ strlen s ∧ i ≤ len ⇒ parse_vb_ilits_side s i len acc
+  len ≤ strlen s ∧ i ≤ len ⇒ parse_vb_ilits_pre s i len acc
 Proof
   ho_match_mp_tac parse_vb_ilits_ind>>
   rw[]>>
-  simp[Once (fetch "-" "parse_vb_ilits_side_def"),parse_vb_int_side]>>
+  simp[Once (fetch "-" "parse_vb_ilits_pre_def"),parse_vb_int_pre]>>
   rw[]>>
   first_x_assum irule>>
   simp[]>>
   metis_tac[parse_vb_int_le]
 QED
 
-val _ = parse_vb_ilits_side |> update_precondition;
+val _ = parse_vb_ilits_pre |> update_precondition;
 
-val res = translate parse_vb_ilits_fwd_def;
+val res = cml_trans_pre "" parse_vb_ilits_fwd_def;
 
-Theorem parse_vb_ilits_fwd_side:
+Theorem parse_vb_ilits_fwd_pre:
   ∀s i len.
-  len ≤ strlen s ∧ i ≤ len ⇒ parse_vb_ilits_fwd_side s i len
+  len ≤ strlen s ∧ i ≤ len ⇒ parse_vb_ilits_fwd_pre s i len
 Proof
   ho_match_mp_tac parse_vb_ilits_fwd_ind>>
   rw[]>>
-  simp[Once (fetch "-" "parse_vb_ilits_fwd_side_def"),parse_vb_int_side]>>
+  simp[Once (fetch "-" "parse_vb_ilits_fwd_pre_def"),parse_vb_int_pre]>>
   metis_tac[parse_vb_int_le]
 QED
 
-val _ = parse_vb_ilits_fwd_side |> update_precondition;
+val _ = parse_vb_ilits_fwd_pre |> update_precondition;
 
 Quote add_cakeml:
   fun unit_prop_vb_arr lno fml carr b s i1 len =
@@ -1045,7 +1014,7 @@ Proof
   strip_tac>>
   xcf "unit_prop_vb_arr" (get_ml_prog_state ())>>
   xlet_auto
-  >- (xsimpl >> fs[parse_vb_int_side]) >>
+  >- (xsimpl >> fs[parse_vb_int_pre]) >>
   gvs[UNCURRY_EQ,PAIR_TYPE_def] >> xmatch >>
   xlet_auto >- xsimpl >>
   xif >- (
@@ -1368,7 +1337,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    fs[parse_vb_int_side])>>
+    fs[parse_vb_int_pre])>>
   Cases_on`parse_vb_int s i l`>>
   gvs[PAIR_TYPE_def]>>
   xmatch>>
@@ -1411,7 +1380,7 @@ Definition is_empty_def:
   is_empty (ls:'a vector) = (length ls = 0)
 End
 
-val res = translate is_empty_def;
+val res = cml_trans is_empty_def;
 
 Quote add_cakeml:
   fun contains_emp_arr_aux fml i =

@@ -110,11 +110,11 @@ val _ = (next_ml_names := ["not"]);
 val _ = trans "not" ``\x. ~x:bool``;
 val _ = trans "=" “(=):bool->bool->bool”;
 val _ = (next_ml_names := ["toString"]);
-val _ = translate bool_toString_def;
+val _ = cml_trans bool_toString_def;
 val _ = (next_ml_names := ["fromString"]);
-val _ = translate bool_fromString_def;
+val _ = cml_trans bool_fromString_def;
 val _ = (next_ml_names := ["compare"]);
-val _ = translate comparisonTheory.bool_cmp_def;
+val _ = cml_trans comparisonTheory.bool_cmp_def;
 val _ = ml_prog_update (close_module NONE);
 
 Definition pair_toString_def:
@@ -128,11 +128,11 @@ End
 
 val _ = ml_prog_update (open_module "Pair");
 val _ = (next_ml_names := ["map"]);
-val _ = translate pairTheory.PAIR_MAP_THM;
+val _ = cml_trans pairTheory.PAIR_MAP_THM;
 val _ = (next_ml_names := ["toString"]);
-val _ = translate pair_toString_def;
+val _ = cml_trans pair_toString_def;
 val _ = (next_ml_names := ["compare"]);
-val _ = translate comparisonTheory.pair_cmp_def;
+val _ = cml_trans comparisonTheory.pair_cmp_def;
 val _ = ml_prog_update (close_module NONE);
 
 

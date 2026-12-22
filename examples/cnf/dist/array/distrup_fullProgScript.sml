@@ -24,13 +24,13 @@ Definition string_to_num_def:
     b0 + b1 * 256 + b2 * 65536 + b3 * (16777216:num)
 End
 
-val res = translate string_to_num_def;
+val res = cml_trans_pre "" string_to_num_def;
 
 Theorem string_to_num_pre:
-  string_to_num_side s ⇔
+  string_to_num_pre s ⇔
   4 ≤ strlen s
 Proof
-  rw[fetch "-" "string_to_num_side_def"]
+  rw[fetch "-" "string_to_num_pre_def"]
 QED
 
 val _ = string_to_num_pre |> update_precondition;
@@ -94,7 +94,7 @@ Definition mk_trusted_def:
   else toString (CHR 0) ^ s
 End
 
-val res = translate mk_trusted_def;
+val res = cml_trans mk_trusted_def;
 
 (* get_clause and get_hints read from the respective buffers,
   growing them as necessary *)
@@ -174,7 +174,7 @@ Definition pp_distrup_def:
       «ValidateUnsat»
 End
 
-val res = translate pp_distrup_def;
+val res = cml_trans pp_distrup_def;
 
 (* Wraps and removes exception handling *)
 Quote add_cakeml:

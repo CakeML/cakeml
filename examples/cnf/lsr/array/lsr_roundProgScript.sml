@@ -17,22 +17,22 @@ val _ = translation_extends "ccnf_parseProg";
   RUP-level additions
  ***)
 
-val res = translate skip_hints_vb_def;
+val res = cml_trans_pre "" skip_hints_vb_def;
 
-Theorem skip_hints_vb_side:
-  ∀s i len. len ≤ strlen s ∧ i ≤ len ⇒ skip_hints_vb_side s i len
+Theorem skip_hints_vb_pre:
+  ∀s i len. len ≤ strlen s ∧ i ≤ len ⇒ skip_hints_vb_pre s i len
 Proof
   ho_match_mp_tac skip_hints_vb_ind>>
   rw[]>>
-  simp[Once (fetch "-" "skip_hints_vb_side_def"),parse_vb_int_side]>>
+  simp[Once (fetch "-" "skip_hints_vb_pre_def"),parse_vb_int_pre]>>
   rw[]>>
   first_x_assum irule>>
   metis_tac[parse_vb_int_le]
 QED
 
-val _ = skip_hints_vb_side |> update_precondition;
+val _ = skip_hints_vb_pre |> update_precondition;
 
-val res = translate sz_witness_def;
+val res = cml_trans sz_witness_def;
 
 Quote add_cakeml:
   fun rup_dm_vb_arr lno fml carr b v s =
@@ -140,7 +140,7 @@ Proof
   rpt gen_tac>>strip_tac>>
   xcf "unit_prop_vb_undo_arr" (get_ml_prog_state ())>>
   xlet_auto
-  >- (xsimpl>>fs[parse_vb_int_side])>>
+  >- (xsimpl>>fs[parse_vb_int_pre])>>
   Cases_on`parse_vb_int s i l`>>
   rename1`parse_vb_int s i l = (m,i')`>>
   gvs[PAIR_TYPE_def]>>
@@ -547,7 +547,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    gvs[UnsafeProgTheory.vsub_side_def])>>
+    gvs[UnsafeProgTheory.vsub_pre_def])>>
   `Num (ABS (sub D (i − 1))) < LENGTH sarr` by simp[]>>
   xlet_auto_spec (SOME lit_code_arr_spec)
   >- (xsimpl>>simp[])>>
@@ -739,7 +739,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    gvs[UnsafeProgTheory.vsub_side_def])>>
+    gvs[UnsafeProgTheory.vsub_pre_def])>>
   `Num (ABS ^l_tm) < LENGTH sarr` by simp[]>>
   xlet_auto_spec (SOME lit_code_arr_spec)
   >- (xsimpl>>simp[])>>

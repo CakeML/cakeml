@@ -30,11 +30,11 @@ End
 
 val _ = start_translation config;
 
-val check_args_v_thm = check_args_def |> m_translate;
+val check_args_v_thm = check_args_def |> cml_m_trans;
 
 val _ = null (hyp check_args_v_thm) orelse
-        failwith "m_translate of assert_shape retained a hypothesis";
+        failwith "cml_m_trans of assert_shape retained a hypothesis";
 
 val _ = length (find_terms (can (match_term “Assert e sa”))
                   (fetch "-" "check_args_v_def" |> concl |> rhs)) = 2 orelse
-        failwith "m_translate did not produce two Assert expressions";
+        failwith "cml_m_trans did not produce two Assert expressions";

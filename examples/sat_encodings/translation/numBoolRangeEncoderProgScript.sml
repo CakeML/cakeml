@@ -178,27 +178,27 @@ Definition main_function_def:
     | _ => main_function2 v_exp (Num 0) F
 End
 
-val res = translate from_v_to_rangeList_inner_def;
-val res = translate from_v_to_num_def;
-val res = translate from_v_to_rangeList_def;
-val res = translate from_v_to_numBoolRange_def;
+val res = cml_trans from_v_to_rangeList_inner_def;
+val res = cml_trans from_v_to_num_def;
+val res = cml_trans from_v_to_rangeList_def;
+val res = cml_trans from_v_to_numBoolRange_def;
 
-val res = translate parse_to_numBoolRange_def;
-val res = translate literal_to_output_def;
-val res = translate clause_to_output_def;
-val res = translate cnf_to_output_def;
-val res = translate get_max_var_def;
-val res = translate get_max_var_and_clauses_def;
+val res = cml_trans parse_to_numBoolRange_def;
+val res = cml_trans literal_to_output_def;
+val res = cml_trans clause_to_output_def;
+val res = cml_trans cnf_to_output_def;
+val res = cml_trans get_max_var_def;
+val res = cml_trans get_max_var_and_clauses_def;
 
-val res = translate sat_to_assignment_def;
-val res = translate bool_to_str_def;
-val res = translate assignment_to_output_def;
-val res = translate numVarAssignment_to_output_def;
-val res = translate boolExp_to_constFree_def;
-val res = translate get_fresh_name_constFree_def;
+val res = cml_trans sat_to_assignment_def;
+val res = cml_trans bool_to_str_def;
+val res = cml_trans assignment_to_output_def;
+val res = cml_trans numVarAssignment_to_output_def;
+val res = cml_trans boolExp_to_constFree_def;
+val res = cml_trans get_fresh_name_constFree_def;
 
-val res = translate main_function2_def;
-val res = translate main_function_def;
+val res = cml_trans_pre "" main_function2_def;
+val res = cml_trans_pre "" main_function_def;
 
 val _ = type_of “main_function” = “:mlstring -> mlstring app_list”
         orelse failwith "The main_function has the wrong type.";

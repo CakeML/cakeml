@@ -103,7 +103,7 @@ Proof
   xcf "walk_arr" (get_ml_prog_state ())>>
   xlet_autop>>
   xlet_auto
-  >- (xsimpl>>fs[parse_vb_int_side])>>
+  >- (xsimpl>>fs[parse_vb_int_pre])>>
   Cases_on`parse_vb_int s g (strlen s)`>>
   rename1`parse_vb_int s g _ = (m,k)`>>
   gvs[PAIR_TYPE_def]>>
@@ -214,7 +214,7 @@ QED
 Resume walk_arr_spec[Live]:
   xlet_autop>>
   xlet_auto
-  >- (xsimpl>>simp[skip_hints_vb_side])>>
+  >- (xsimpl>>simp[skip_hints_vb_pre])>>
   qpat_x_assum`_ ≠ 0 ⇒ _` (drule_then assume_tac)>>
   xapp>>
   xsimpl>>
@@ -235,7 +235,7 @@ Resume walk_arr_spec[Absent]:
   `any_el (Num (-m)) fmlls vcc_none = vcc_none` by simp[any_el_ALT]>>
   xlet_autop>>
   xlet_auto
-  >- (xsimpl>>simp[skip_hints_vb_side])>>
+  >- (xsimpl>>simp[skip_hints_vb_pre])>>
   qpat_x_assum`any_el _ _ _ = vcc_none ⇒ _` (drule_then assume_tac)>>
   xapp>>
   xsimpl>>
@@ -245,7 +245,7 @@ QED
 Resume walk_arr_spec[Dead]:
   xlet_autop>>
   xlet_auto
-  >- (xsimpl>>simp[skip_hints_vb_side])>>
+  >- (xsimpl>>simp[skip_hints_vb_pre])>>
   qpat_x_assum`EL _ _ = vcc_none ⇒ _` (drule_then assume_tac)>>
   xapp>>
   xsimpl>>
@@ -281,7 +281,7 @@ Resume walk_arr_spec[Cand]:
     gvs[NUM_def])>>
   xlet_autop>>
   xlet_auto
-  >- (xsimpl>>simp[skip_hints_vb_side])>>
+  >- (xsimpl>>simp[skip_hints_vb_pre])>>
   qpat_x_assum`_ = n ⇒ _` (drule_then assume_tac)>>
   xapp>>
   xsimpl>>
@@ -377,7 +377,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    gvs[UnsafeProgTheory.vsub_side_def])>>
+    gvs[UnsafeProgTheory.vsub_pre_def])>>
   `Num (ABS ^cl_tm) < LENGTH sarr` by simp[]>>
   xlet_auto_spec (SOME img_code_arr_spec)
   >- xsimpl>>
@@ -523,7 +523,7 @@ Definition dec_num_def:
   dec_num (x:num) = if x = 0 then 0 else x - 1
 End
 
-val res = translate dec_num_def;
+val res = cml_trans dec_num_def;
 
 Theorem dec_num_eq:
   dec_num x = x − 1
@@ -566,7 +566,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    gvs[UnsafeProgTheory.vsub_side_def])>>
+    gvs[UnsafeProgTheory.vsub_pre_def])>>
   `lit_code (sub c (i − 1)) < LENGTH cnt` by fs[codes_in_def]>>
   xlet_auto_spec (SOME lit_code_arr_spec)
   >- (
@@ -620,7 +620,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    gvs[UnsafeProgTheory.vsub_side_def])>>
+    gvs[UnsafeProgTheory.vsub_pre_def])>>
   `lit_code (sub c (i − 1)) < LENGTH cnt` by fs[codes_in_def]>>
   xlet_auto_spec (SOME lit_code_arr_spec)
   >- (
@@ -844,7 +844,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    fs[parse_vb_int_side])>>
+    fs[parse_vb_int_pre])>>
   Cases_on`parse_vb_int s i len`>>
   gvs[PAIR_TYPE_def]>>
   xmatch>>
@@ -1500,8 +1500,8 @@ Definition has_dup_def:
   has_dup (l:num list) ⇔ dup_sorted (sort $<= l)
 End
 
-val res = translate dup_sorted_def;
-val res = translate has_dup_def;
+val res = cml_trans dup_sorted_def;
+val res = cml_trans has_dup_def;
 
 Theorem dup_sorted_SORTED:
   ∀l. SORTED $<= l ⇒ (dup_sorted l ⇔ ¬ALL_DISTINCT l)
@@ -1551,7 +1551,7 @@ Proof
   xcf "group_ids_arr" (get_ml_prog_state ())>>
   xlet_autop>>
   xlet_auto
-  >- (xsimpl>>fs[parse_vb_int_side])>>
+  >- (xsimpl>>fs[parse_vb_int_pre])>>
   Cases_on`parse_vb_int s g (strlen s)`>>
   rename1`parse_vb_int s g _ = (m,k)`>>
   gvs[PAIR_TYPE_def]>>
@@ -1574,7 +1574,7 @@ Proof
   >- (xcon>>xsimpl>>simp[LIST_TYPE_def])>>
   xlet_autop>>
   xlet_auto
-  >- (xsimpl>>simp[skip_hints_vb_side])>>
+  >- (xsimpl>>simp[skip_hints_vb_pre])>>
   qpat_x_assum`¬(0 ≤ m) ⇒ _` (drule_then assume_tac)>>
   xapp>>
   xsimpl>>
@@ -1589,8 +1589,8 @@ QED
   live clause outside the groups that has a literal of L
  ***)
 
-val res = translate fb_hints_def;
-val res = translate sort_ids_def;
+val res = cml_trans fb_hints_def;
+val res = cml_trans sort_ids_def;
 
 (* Some literal of d below index i is in L *)
 Quote add_cakeml:
@@ -1640,7 +1640,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    gvs[UnsafeProgTheory.vsub_side_def])>>
+    gvs[UnsafeProgTheory.vsub_pre_def])>>
   `Num (ABS (sub D (i − 1))) < LENGTH sarr` by simp[]>>
   simp[Once has_L_list_def]>>
   qabbrev_tac`l = sub D (i − 1)`>>
@@ -2093,7 +2093,7 @@ Proof
   xlet_auto
   >- (
     xsimpl>>
-    simp[ccnf_arrayProgTheory.sz_lit_map_side])>>
+    simp[ccnf_arrayProgTheory.sz_lit_map_pre])>>
   xlet_autop>>
   qabbrev_tac`sz = sz_witness w (sz_lit_map (length C) C 0)`>>
   xlet_auto_spec (SOME reset_dm_arr_spec)
@@ -2516,16 +2516,16 @@ QED
 
 (*** Reading and checking a proof file, one record at a time ***)
 
-val res = translate parse_vb_cl_def;
+val res = cml_trans_pre "" parse_vb_cl_def;
 
-Theorem parse_vb_cl_side[local]:
+Theorem parse_vb_cl_pre[local]:
   ∀s i len p acc.
-  len ≤ strlen s ∧ i ≤ len ⇒ parse_vb_cl_side s i len p acc
+  len ≤ strlen s ∧ i ≤ len ⇒ parse_vb_cl_pre s i len p acc
 Proof
   ho_match_mp_tac parse_vb_cl_ind>>
   rpt strip_tac>>
-  once_rewrite_tac[fetch "-" "parse_vb_cl_side_def"]>>
-  simp[parse_vb_int_side]>>
+  once_rewrite_tac[fetch "-" "parse_vb_cl_pre_def"]>>
+  simp[parse_vb_int_pre]>>
   rpt strip_tac>>
   first_x_assum irule>>
   simp[]>>
@@ -2534,7 +2534,7 @@ Proof
   simp[]
 QED
 
-val _ = parse_vb_cl_side |> update_precondition;
+val _ = parse_vb_cl_pre |> update_precondition;
 
 Theorem parse_vb_cl_le[local]:
   ∀s i len p acc cl j.
@@ -2551,23 +2551,23 @@ Proof
   metis_tac[]
 QED
 
-val res = translate top_entry_def;
-val res = translate lsr_pairs_def;
-val res = translate split_witness_def;
-val res = translate parse_lsr_chunk_def;
+val res = cml_trans top_entry_def;
+val res = cml_trans lsr_pairs_def;
+val res = cml_trans split_witness_def;
+val res = cml_trans_pre "" parse_lsr_chunk_def;
 
-Theorem parse_lsr_chunk_side[local]:
-  ∀s. parse_lsr_chunk_side s
+Theorem parse_lsr_chunk_pre[local]:
+  ∀s. parse_lsr_chunk_pre s
 Proof
-  rw[fetch "-" "parse_lsr_chunk_side_def"]>>
-  simp[parse_vb_num_side]>>
+  rw[fetch "-" "parse_lsr_chunk_pre_def"]>>
+  simp[parse_vb_num_pre]>>
   imp_res_tac parse_vb_num_le>>
   imp_res_tac parse_vb_int_le>>
   imp_res_tac parse_vb_cl_le>>
-  gvs[parse_vb_int_side,parse_vb_cl_side,parse_vb_ilits_fwd_side]
+  gvs[parse_vb_int_pre,parse_vb_cl_pre,parse_vb_ilits_fwd_pre]
 QED
 
-val _ = parse_lsr_chunk_side |> update_precondition;
+val _ = parse_lsr_chunk_pre |> update_precondition;
 
 Quote add_cakeml:
   fun parse_lsr_one_arr lno fd =

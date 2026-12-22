@@ -66,14 +66,14 @@ val res = register_type``:MMLnonT``;
 (* checking GRAMMAR_PARSETREE_TYPE etc is known to be an EqualityType *)
 val EqType_PT_rule = EqualityType_rule [] ``:(tokens$token,MMLnonT,location$locs) parsetree``;
 
-val _ = translate (def_of_const ``validAddSym``);
+val _ = cml_trans_pre "" (def_of_const ``validAddSym``);
 
-Theorem validaddsym_side_lemma[local]:
-  ∀x. validaddsym_side x = T
+Theorem validaddsym_pre_lemma[local]:
+  ∀x. validaddsym_pre x = T
 Proof
-  simp[fetch "-" "validaddsym_side_def"]
+  simp[fetch "-" "validaddsym_pre_def"]
 QED
-val _ = update_precondition validaddsym_side_lemma;
+val _ = update_precondition validaddsym_pre_lemma;
 
 Theorem not_mlstring_emp[simp]:
   x ≠  «» ⇒
@@ -113,19 +113,19 @@ Proof
   \\ every_case_tac \\ fs []
 QED
 
-val _ = translate maybe_handleRef_eq
+val _ = cml_trans maybe_handleRef_eq
 
 (* Both lexical and declaration opens reach module-path conversion. Translate
    it with its unconditional certificate before either recursive consumer. *)
-val _ = translate (def_of_const ``ptree_ModPath``);
+val _ = cml_auto_trans (def_of_const ``ptree_ModPath``);
 
-val _ = translate (def_of_const ``ptree_Expr``);
+val _ = cml_auto_trans (def_of_const ``ptree_Expr``);
 
-val _ = translate (def_of_const ``ptree_linfix``);
+val _ = cml_trans (def_of_const ``ptree_linfix``);
 
-val _ = translate (def_of_const ``ptree_TypeDec``);
+val _ = cml_auto_trans (def_of_const ``ptree_TypeDec``);
 
-val _ = def_of_const “ptree_DtypeDecl” |> translate;
+val _ = def_of_const “ptree_DtypeDecl” |> cml_trans;
 
 val def = cmlPtreeConversionTheory.ptree_SpeclineList_def
   |> SIMP_RULE (srw_ss()) [OPTION_CHOICE_def |> DefnBase.one_line_ify NONE,
@@ -133,9 +133,9 @@ val def = cmlPtreeConversionTheory.ptree_SpeclineList_def
                            OPTION_IGNORE_BIND_def |> DefnBase.one_line_ify NONE,
                            OPTION_GUARD_def |> DefnBase.one_line_ify NONE]
 
-val res = translate def;
+val res = cml_auto_trans def;
 
-val _ = def_of_const “ptree_SignatureValue” |> translate
+val _ = def_of_const “ptree_SignatureValue” |> cml_trans
 
 Theorem ptree_Decls[local]:
   ptree_Decls x =
@@ -169,28 +169,26 @@ val def =
                            OPTION_IGNORE_BIND_def |> DefnBase.one_line_ify NONE,
                            OPTION_GUARD_def |> DefnBase.one_line_ify NONE]
 
-val res = translate_no_ind def;
+val ptree_decl_pre_def = cml_auto_trans_pre "" def;
 
-Theorem ind_lemma[local]:
-  ptree_decl_ind
+Theorem ptree_decl_pre[local]:
+  (∀pt. ptree_decl_pre pt) ∧ (∀pt. ptree_decls_pre pt) ∧
+  (∀pt. ptree_structure_pre pt)
 Proof
-  rewrite_tac [fetch "-" "ptree_decl_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac
-      (cmlPtreeConversionTheory.ptree_Decl_ind
-       |> SIMP_RULE (srw_ss()) [AllCaseEqs(),PULL_EXISTS])
+  ho_match_mp_tac
+    (cmlPtreeConversionTheory.ptree_Decl_ind
+     |> SIMP_RULE (srw_ss()) [AllCaseEqs(),PULL_EXISTS])
   \\ rpt conj_tac
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [ptree_decl_pre_def]
   \\ fs []
   \\ rpt strip_tac
   \\ gvs [AllCaseEqs()]
 QED
 
-val _ = ind_lemma |> update_precondition;
+val _ = ptree_decl_pre |> update_precondition;
 
-val _ = translate (def_of_const ``ptree_TopLevelDecs``);
+val _ = cml_trans (def_of_const ``ptree_TopLevelDecs``);
 
 (* parsing: top-level parser *)
 
@@ -223,7 +221,7 @@ Proof
   simp [tokeq_def, FUN_EQ_THM]
 QED
 
-val _ = map (translate o REWRITE_RULE [o_DEF, tokeq_eta, tokSymP_def, pnt_def,
+val _ = map (cml_auto_trans o REWRITE_RULE [o_DEF, tokeq_eta, tokSymP_def, pnt_def,
                                       pegf_def, seql_def, choicel_def,
                                       peg_linfix_def, FOLDR, OPTION_BIND_THM,
                                       monad_unitbind_assert, IN_INSERT,
@@ -242,7 +240,7 @@ val def = peg_cml_rules_def
   |> RW [cmlPEG_def, oneline OPTION_BIND_def]
   |> SRULE [FUPDATE_LIST, option_CASE_FLOOKUP_SIMP, FOLDL];
 
-val _ = translate def;
+val _ = cml_auto_trans def;
 
 val def = cml_parse_nTopLevelDecs_def
   |> SRULE [monad_unitbind_assert, pegresult_bind_def, FUN_EQ_THM,
@@ -250,12 +248,12 @@ val def = cml_parse_nTopLevelDecs_def
             GSYM peg_cml_rules_def]
   |> SRULE [cmlPEG_def];
 
-val _ = translate def;
+val _ = cml_auto_trans_pre "" def;
 
-Theorem cml_parse_ntopleveldecs_side_lemma[local]:
-  !x. cml_parse_ntopleveldecs_side x = T
+Theorem cml_parse_ntopleveldecs_pre_lemma[local]:
+  !x. cml_parse_ntopleveldecs_pre x = T
 Proof
-  rewrite_tac [fetch "-" "cml_parse_ntopleveldecs_side_def"]
+  rewrite_tac [fetch "-" "cml_parse_ntopleveldecs_pre_def"]
   \\ rpt strip_tac
   \\ qspec_then ‘x’ strip_assume_tac owhile_TopLevelDecs_total
   \\ fs [INTRO_FLOOKUP, GSYM peg_cml_rules_def]
@@ -264,10 +262,10 @@ Proof
   \\ CONV_TAC (DEPTH_CONV ETA_CONV) \\ fs []
 QED
 
-val _ = update_precondition cml_parse_ntopleveldecs_side_lemma;
+val _ = update_precondition cml_parse_ntopleveldecs_pre_lemma;
 
-val r = translate parse_prog_def;
-val _ = null (hyp r) orelse failwith "unproved side conditions";
+val r = cml_auto_trans parse_prog_def;
+val _ = null (hyp r) orelse failwith "unproved preconditions";
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 

@@ -110,18 +110,18 @@ Definition get_range_def:
         INL («c Bad ranges on line: » ^ line)
 End
 
-val _ = translate parse_rng_def;
+val _ = cml_trans parse_rng_def;
 
-val res = translate (get_range_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val res = cml_trans_pre "" (get_range_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
-Theorem get_range_side:
-  get_range_side x y = T
+Theorem get_range_pre:
+  get_range_pre x y = T
 Proof
-  fs [fetch "-" "get_range_side_def"]>>
+  fs [fetch "-" "get_range_pre_def"]>>
   fs [isPrefix_def,ml_translatorTheory.sub_check_def]
 QED
 
-val _ = update_precondition get_range_side;
+val _ = update_precondition get_range_pre;
 
 Definition get_ranges_def:
   get_ranges prefix [] = INR [] ∧
@@ -134,7 +134,7 @@ Definition get_ranges_def:
       | INR ys => INR (y::ys)
 End
 
-val res = translate get_ranges_def;
+val res = cml_trans get_ranges_def;
 
 Definition expected_prefix_def:
   expected_prefix cnf_md5 proof_md5 =
@@ -143,7 +143,7 @@ Definition expected_prefix_def:
             proof_md5; « »]
 End
 
-val res = translate expected_prefix_def;
+val res = cml_trans expected_prefix_def;
 
 Definition build_sets_def:
   build_sets [] acc = acc ∧
@@ -152,8 +152,8 @@ Definition build_sets_def:
       build_sets rest (insert n (insert m () s) acc)
 End
 
-val res = translate closure_spt_def;
-val res = translate build_sets_def;
+val res = cml_trans closure_spt_def;
+val res = cml_trans build_sets_def;
 
 Definition check_lines_def:
   check_lines cnf_md5 proof_md5 lines (n:num) =
@@ -170,13 +170,13 @@ Definition check_lines_def:
               INR (concat [«s VERIFIED INTERVALS COVER 0-»; toString n; «\n»])
 End
 
-val res = translate check_lines_def;
+val res = cml_trans check_lines_def;
 
 Definition add_one_def:
   add_one (n:mlstring) m = m+1:num
 End
 
-val add_one_v = translate add_one_def;
+val add_one_v = cml_trans add_one_def;
 
 Quote add_cakeml:
   fun line_count_of fname =
@@ -221,7 +221,7 @@ Definition notfound_string_def:
   notfound_string f = concat[«c Input file: »;f;« no such file or directory\n»]
 End
 
-val r = translate notfound_string_def;
+val r = cml_trans notfound_string_def;
 
 Quote add_cakeml:
   fun check_compose cnf_fname proof_fname lines_fname =

@@ -67,21 +67,21 @@ Definition if_fun_def:
 End
 
 (* The polymorphism of simple_fun is taken into account *)
-val simple_fun_v_thm = simple_fun_def |> m_translate;
+val simple_fun_v_thm = simple_fun_def |> cml_m_trans;
 
 (* It is of course possible to translate recursive functions *)
-val rec_fun_v_thm = rec_fun_def |> m_translate;
+val rec_fun_v_thm = rec_fun_def |> cml_m_trans;
 
 (* And others... *)
-val calling_fun_v_thm = calling_fun_def |> m_translate;
-val store_fun_v_thm = store_fun_def |> m_translate;
-val if_fun_v_thm = if_fun_def |> m_translate;
+val calling_fun_v_thm = calling_fun_def |> cml_m_trans;
+val store_fun_v_thm = store_fun_def |> cml_m_trans;
+val if_fun_v_thm = if_fun_def |> cml_m_trans;
 
 Definition hello_def:
   hello (u:unit) = stdio (print «Hello») : (state_refs, unit, unit) M
 End
 
-val res = m_translate hello_def;
+val res = cml_m_trans hello_def;
 
 Theorem hello_app_thm =
   cfMonadLib.mk_app_of_ArrowP res |> SPEC_ALL

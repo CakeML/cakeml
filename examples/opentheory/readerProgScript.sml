@@ -16,7 +16,7 @@ val _ = m_translation_extends "reader_commonProg"
  * Translation
  * ------------------------------------------------------------------------- *)
 
-val r = translate is_newline_def;
+val r = cml_trans is_newline_def;
 
 Quote add_cakeml:
   fun read_from inp =
@@ -116,7 +116,7 @@ Proof
     \\ qunabbrev_tac ‘Q’
     \\ xlet_auto >- xsimpl
     \\ xlet_auto
-    >- (xsimpl \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state])
+    >- (xsimpl \\ match_mp_tac readlines_pre \\ fs [READER_STATE_init_state])
     >- xsimpl
     \\ xlet_auto >- xsimpl
     \\ xlet_auto >- (xcon \\ xsimpl)
@@ -136,7 +136,7 @@ Proof
                 STDIO fs’
   >- (
     xlet_auto \\ xsimpl \\ xlet_auto \\ xsimpl
-    \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state]
+    \\ match_mp_tac readlines_pre \\ fs [READER_STATE_init_state]
   )
   \\ fs [HOL_EXN_TYPE_def]
   \\ xcases
@@ -238,7 +238,7 @@ Proof
     \\ qunabbrev_tac ‘Q’
     \\ xlet_auto >- xsimpl
     \\ xlet_auto
-    >- (xsimpl \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state])
+    >- (xsimpl \\ match_mp_tac readlines_pre \\ fs [READER_STATE_init_state])
     >- xsimpl
     \\ xlet_auto >- xsimpl
     \\ xlet_auto >- (xcon \\ xsimpl)
@@ -259,7 +259,7 @@ Proof
                 STDIO (fastForwardFD fs 0)’
   >- (
     xlet_auto \\ xsimpl \\ xlet_auto \\ xsimpl
-    \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state]
+    \\ match_mp_tac readlines_pre \\ fs [READER_STATE_init_state]
   )
   \\ fs [HOL_EXN_TYPE_def]
   \\ xcases

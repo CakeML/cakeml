@@ -35,7 +35,7 @@ Proof
 QED
 
 val _ = (next_ml_names := ["notb"]);
-val _ = translate word_1comp_eq
+val _ = cml_trans word_1comp_eq
 
 (* arithmetic *)
 val _ = trans "+" ``word_add:word64->word64->word64``;
@@ -61,7 +61,7 @@ val concat_all_impl =
   REWRITE_RULE [concat_word_list_def, dimindex_8, ZERO_SHIFT, WORD_OR_CLAUSES] concat_all_def;
 
 val _ = (next_ml_names := ["concatAll"]);
-val _ = translate concat_all_impl;
+val _ = cml_trans concat_all_impl;
 
 val sigs = module_signatures ["fromInt", "toInt", "andb",
   "orb", "xorb", "notb", "+", "-", "<<", ">>", "~>>", "concatAll"];

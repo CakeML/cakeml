@@ -51,18 +51,18 @@ Proof
   xsimpl
 QED
 
-val res = translate miscTheory.enumerate_def;
+val res = cml_trans miscTheory.enumerate_def;
 
 (* 1 arg *)
 Definition max_lit_fml_def:
   max_lit_fml fml = Num (max_lit 0 (MAP (max_lit 0) fml))
 End
 
-val res = translate max_lit_fml_def;
+val res = cml_trans_pre "" max_lit_fml_def;
 
-val max_lit_fml_side = Q.prove(
-  `∀x. max_lit_fml_side x = T`,
-  rw[definition"max_lit_fml_side_def"]>>
+val max_lit_fml_pre = Q.prove(
+  `∀x. max_lit_fml_pre x = T`,
+  rw[definition"max_lit_fml_pre_def"]>>
   `0 ≤ 0:int` by fs[]>> drule max_lit_max_1>>
   simp[])
   |> update_precondition;
@@ -239,13 +239,13 @@ Definition enc_def:
   enc () = ramsey_lpr 4 18
 End
 
-val res = translate choose_def;
-val res = translate (COUNT_LIST_GENLIST);
-val res = translate transpose_def;
-val res = translate encoder_def;
-val res = translate clique_edges_def;
-val res = translate ramsey_lpr_def;
-val res = translate enc_def;
+val res = cml_trans choose_def;
+val res = cml_trans (COUNT_LIST_GENLIST);
+val res = cml_trans transpose_def;
+val res = cml_trans encoder_def;
+val res = cml_trans clique_edges_def;
+val res = cml_trans ramsey_lpr_def;
+val res = cml_trans enc_def;
 
 val usage_string = ‘
 Usage: ramsey_check <LPR proof files>
@@ -267,7 +267,7 @@ Definition usage_string_def:
   usage_string = strlit ^usage_string_tm
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Quote add_cakeml:
   fun check_unsat u =

@@ -85,25 +85,25 @@ Proof
   THEN FULL_SIMP_TAC std_ss []
 QED
 
-val _ = translate
+val _ = cml_trans_pre ""
   (unifyTheory.t_vwalk_eqn
     |> SIMP_RULE std_ss [PULL_FORALL] |> SPEC_ALL
     |> MATCH_MP PRECONDITION_INTRO);
 
-Theorem t_vwalk_side_def[allow_rebind] = Q.prove(`
-  !s v. t_vwalk_side s v <=> t_wfs s`,
+Theorem t_vwalk_pre_def[allow_rebind] = Q.prove(`
+  !s v. t_vwalk_pre s v <=> t_wfs s`,
   STRIP_TAC THEN reverse (Cases_on `t_wfs s`) THEN FULL_SIMP_TAC std_ss []
-  THEN1 (ONCE_REWRITE_TAC [fetch "-" "t_vwalk_side_def"]
+  THEN1 (ONCE_REWRITE_TAC [fetch "-" "t_vwalk_pre_def"]
          THEN FULL_SIMP_TAC std_ss [])
   THEN STRIP_TAC THEN POP_ASSUM (fn th => MP_TAC th THEN MP_TAC th)
   THEN Q.SPEC_TAC (`v`,`v`) THEN Q.SPEC_TAC (`s`,`s`)
   THEN HO_MATCH_MP_TAC t_vwalk_ind
   THEN REPEAT STRIP_TAC THEN FULL_SIMP_TAC std_ss []
-  THEN ONCE_REWRITE_TAC [fetch "-" "t_vwalk_side_def"]
+  THEN ONCE_REWRITE_TAC [fetch "-" "t_vwalk_pre_def"]
   THEN FULL_SIMP_TAC std_ss [PULL_FORALL])
   |> update_precondition;
 
-val _ = translate unifyTheory.t_walk_eqn;
+val _ = cml_trans_pre "" unifyTheory.t_walk_eqn;
 
 Theorem t_walkstar_ind:
    !P.
@@ -121,21 +121,21 @@ Proof
   SIMP_TAC std_ss [FUN_EQ_THM]
 QED
 
-val _ = translate
+val _ = cml_trans_pre ""
   (unifyTheory.t_walkstar_eqn
     |> RW1 [expand_lemma] |> SIMP_RULE std_ss [PULL_FORALL]
     |> SPEC_ALL |> MATCH_MP PRECONDITION_INTRO)
 
-Theorem t_walkstar_side_def[allow_rebind] = Q.prove(`
-  !s v. t_walkstar_side s v <=> t_wfs s`,
+Theorem t_walkstar_pre_def[allow_rebind] = Q.prove(`
+  !s v. t_walkstar_pre s v <=> t_wfs s`,
   STRIP_TAC THEN reverse (Cases_on `t_wfs s`) THEN FULL_SIMP_TAC std_ss []
-  THEN1 (ONCE_REWRITE_TAC [fetch "-" "t_walkstar_side_def"]
+  THEN1 (ONCE_REWRITE_TAC [fetch "-" "t_walkstar_pre_def"]
          THEN FULL_SIMP_TAC std_ss [])
   THEN STRIP_TAC THEN POP_ASSUM (fn th => MP_TAC th THEN MP_TAC th)
   THEN Q.SPEC_TAC (`v`,`v`) THEN Q.SPEC_TAC (`s`,`s`)
   THEN HO_MATCH_MP_TAC t_walkstar_ind THEN REPEAT STRIP_TAC
-  THEN ONCE_REWRITE_TAC [fetch "-" "t_walkstar_side_def"]
-  THEN FULL_SIMP_TAC std_ss [fetch "-" "t_walk_side_def"]
+  THEN ONCE_REWRITE_TAC [fetch "-" "t_walkstar_pre_def"]
+  THEN FULL_SIMP_TAC std_ss [fetch "-" "t_walk_pre_def"]
   THEN METIS_TAC [])
   |> update_precondition;
 
@@ -157,29 +157,29 @@ Proof
   Induct THEN SRW_TAC [] []
 QED
 
-val _ = translate
+val _ = cml_trans_pre ""
   (unifyTheory.t_oc_eqn
     |> SIMP_RULE std_ss [PULL_FORALL] |> SPEC_ALL
     |> RW1 [EXISTS_LEMMA] |> MATCH_MP PRECONDITION_INTRO)
 
-val t_oc_side_lemma = Q.prove(
-  `!s t v. t_wfs s ==> t_wfs s ==> t_oc_side s t v`,
+val t_oc_pre_lemma = Q.prove(
+  `!s t v. t_wfs s ==> t_wfs s ==> t_oc_pre s t v`,
   HO_MATCH_MP_TAC t_oc_ind THEN REPEAT STRIP_TAC
   THEN FULL_SIMP_TAC std_ss [AND_IMP_INTRO]
-  THEN ONCE_REWRITE_TAC [fetch "-" "t_oc_side_def"]
-  THEN ASM_SIMP_TAC std_ss [fetch "-" "t_walk_side_def",PULL_FORALL]
+  THEN ONCE_REWRITE_TAC [fetch "-" "t_oc_pre_def"]
+  THEN ASM_SIMP_TAC std_ss [fetch "-" "t_walk_pre_def",PULL_FORALL]
   THEN REPEAT STRIP_TAC THEN FULL_SIMP_TAC (srw_ss()) [])
   |> SIMP_RULE std_ss [];
 
-Theorem t_oc_side_def[allow_rebind] = Q.prove(`
-  !s t v. t_oc_side s t v <=> t_wfs s`,
+Theorem t_oc_pre_def[allow_rebind] = Q.prove(`
+  !s t v. t_oc_pre s t v <=> t_wfs s`,
   STRIP_TAC THEN Cases_on `t_wfs s`
-  THEN FULL_SIMP_TAC std_ss [t_oc_side_lemma]
-  THEN ONCE_REWRITE_TAC [fetch "-" "t_oc_side_def"]
+  THEN FULL_SIMP_TAC std_ss [t_oc_pre_lemma]
+  THEN ONCE_REWRITE_TAC [fetch "-" "t_oc_pre_def"]
   THEN FULL_SIMP_TAC std_ss [])
   |> update_precondition;
 
-val _ = translate unifyTheory.t_ext_s_check_eqn;
+val _ = cml_trans_pre "" unifyTheory.t_ext_s_check_eqn;
 
 val t_unify_lemma = Q.prove(
   `t_wfs s ==>
@@ -215,54 +215,54 @@ val t_unify_lemma = Q.prove(
   |> UNDISCH |> CONJUNCTS
   |> map (MATCH_MP PRECONDITION_INTRO o DISCH_ALL) |> LIST_CONJ
 
-val _ = translate t_unify_lemma
+val _ = cml_trans_pre "" t_unify_lemma
 
-val t_unify_side_rw = fetch "-" "t_unify_side_def"
+val t_unify_pre_rw = fetch "-" "t_unify_pre_def"
 
-val t_unify_side_lemma = Q.prove(
-  `(!s t v. t_wfs s ==> t_wfs s ==> t_unify_side s t v) /\
-    (!s ts v. t_wfs s ==> t_wfs s ==> ts_unify_side s ts v)`,
+val t_unify_pre_lemma = Q.prove(
+  `(!s t v. t_wfs s ==> t_wfs s ==> t_unify_pre s t v) /\
+    (!s ts v. t_wfs s ==> t_wfs s ==> ts_unify_pre s ts v)`,
   HO_MATCH_MP_TAC unifyTheory.t_unify_ind THEN REPEAT STRIP_TAC
   THEN FULL_SIMP_TAC std_ss [AND_IMP_INTRO]
-  THEN ONCE_REWRITE_TAC [fetch "-" "t_unify_side_def"]
-  THEN ASM_SIMP_TAC std_ss [fetch "-" "t_walk_side_def",
-         fetch "-" "t_ext_s_check_side_def", PULL_FORALL]
+  THEN ONCE_REWRITE_TAC [fetch "-" "t_unify_pre_def"]
+  THEN ASM_SIMP_TAC std_ss [fetch "-" "t_walk_pre_def",
+         fetch "-" "t_ext_s_check_pre_def", PULL_FORALL]
   THEN REPEAT STRIP_TAC THEN FULL_SIMP_TAC (srw_ss()) []
   THEN METIS_TAC [unifyTheory.t_unify_unifier]) |> SIMP_RULE std_ss [];
 
-Theorem t_unify_side_def[allow_rebind] = Q.prove(`
-  !s t v. t_unify_side s t v <=> t_wfs s`,
+Theorem t_unify_pre_def[allow_rebind] = Q.prove(`
+  !s t v. t_unify_pre s t v <=> t_wfs s`,
   STRIP_TAC THEN Cases_on `t_wfs s`
-  THEN FULL_SIMP_TAC std_ss [t_unify_side_lemma]
-  THEN ONCE_REWRITE_TAC [t_unify_side_rw]
+  THEN FULL_SIMP_TAC std_ss [t_unify_pre_lemma]
+  THEN ONCE_REWRITE_TAC [t_unify_pre_rw]
   THEN FULL_SIMP_TAC std_ss [])
   |> update_precondition;
 
-Theorem ts_unify_side_def[allow_rebind] = Q.prove(`
-  !s t v. ts_unify_side s t v <=> t_wfs s`,
+Theorem ts_unify_pre_def[allow_rebind] = Q.prove(`
+  !s t v. ts_unify_pre s t v <=> t_wfs s`,
   STRIP_TAC THEN Cases_on `t_wfs s`
-  THEN FULL_SIMP_TAC std_ss [t_unify_side_lemma]
-  THEN ONCE_REWRITE_TAC [t_unify_side_rw]
+  THEN FULL_SIMP_TAC std_ss [t_unify_pre_lemma]
+  THEN ONCE_REWRITE_TAC [t_unify_pre_rw]
   THEN FULL_SIMP_TAC std_ss [])
   |> update_precondition;
 
-val r = translate alist_nub_def;
-val r = translate (oneline ns_nub_def);
+val r = cml_trans alist_nub_def;
+val r = cml_trans (oneline ns_nub_def);
 
 val _ = (extra_preprocessing :=
   [MEMBER_INTRO, MAP, OPTION_BIND_THM, st_ex_bind_def, st_ex_ignore_bind_def,
    st_ex_return_def, failwith_def, guard_def, read_def, write_def]);
 
-val _ = translate (def_of_const ``id_to_string``)
-val _ = translate (def_of_const ``lookup_st_ex``)
-val _ = translate (def_of_const ``fresh_uvar``)
-val _ = translate (def_of_const ``n_fresh_uvar``)
-val _ = translate (def_of_const ``init_infer_state``)
-val _ = translate (def_of_const ``infer$init_state``)
-val _ = translate (def_of_const ``get_next_uvar``)
-val _ = translate (def_of_const ``infer_deBruijn_subst``)
-val _ = translate (def_of_const ``generalise``)
-val _ = translate (def_of_const ``infer_type_subst``)
+val _ = cml_trans (def_of_const ``id_to_string``)
+val _ = cml_trans (def_of_const ``lookup_st_ex``)
+val _ = cml_trans (def_of_const ``fresh_uvar``)
+val _ = cml_trans (def_of_const ``n_fresh_uvar``)
+val _ = cml_trans (def_of_const ``init_infer_state``)
+val _ = cml_trans (def_of_const ``infer$init_state``)
+val _ = cml_trans (def_of_const ``get_next_uvar``)
+val _ = cml_trans (def_of_const ``infer_deBruijn_subst``)
+val _ = cml_trans (def_of_const ``generalise``)
+val _ = cml_trans (def_of_const ``infer_type_subst``)
 
 Theorem pair_abs_hack[local]:
   (\(v2:mlstring,v1:infer_t). (v2,0,v1)) =
@@ -379,13 +379,13 @@ fun full_infer_def aggressive const = let
 val infer_def = full_infer_def false;
 val aggr_infer_def = full_infer_def true;
 
-val _ = translate (infer_def ``apply_subst``);
-val _ = fetch "-" "apply_subst_side_def" |> update_precondition;
+val _ = cml_trans_pre "" (infer_def ``apply_subst``);
+val _ = fetch "-" "apply_subst_pre_def" |> update_precondition;
 
-val _ = translate (infer_def ``apply_subst_list``);
-val _ = fetch "-" "apply_subst_list_side_def" |> update_precondition;
+val _ = cml_trans_pre "" (infer_def ``apply_subst_list``);
+val _ = fetch "-" "apply_subst_list_pre_def" |> update_precondition;
 
-val _ = translate infer_tTheory.get_tyname_def;
+val _ = cml_trans infer_tTheory.get_tyname_def;
 
 Theorem ty_var_name_eq:
   ty_var_name n =
@@ -396,34 +396,34 @@ Proof
   \\ fs [mlstringTheory.concat_def,mlstringTheory.chr_to_str_def]
 QED
 
-val _ = translate ty_var_name_eq;
+val _ = cml_trans ty_var_name_eq;
 
-val _ = translate infer_tTheory.commas_def;
-val _ = translate infer_tTheory.add_parens_def;
-val _ = translate infer_tTheory.inf_type_to_string_rec_def;
-val _ = translate infer_tTheory.inf_type_to_string_def;
-val _ = translate ns_to_alist_def;
-val _ = translate inf_env_to_types_string_def;
+val _ = cml_trans infer_tTheory.commas_def;
+val _ = cml_trans infer_tTheory.add_parens_def;
+val _ = cml_auto_trans infer_tTheory.inf_type_to_string_rec_def;
+val _ = cml_trans infer_tTheory.inf_type_to_string_def;
+val _ = cml_trans ns_to_alist_def;
+val _ = cml_trans inf_env_to_types_string_def;
 
-val _ = translate (infer_def ``add_constraint``);
+val _ = cml_trans_pre "" (infer_def ``add_constraint``);
 
-val add_constraint_side_def = definition"add_constraint_side_def"
+val add_constraint_pre_def = definition"add_constraint_pre_def"
 
-val _ = translate (infer_def ``add_constraints``);
+val _ = cml_trans_pre "" (infer_def ``add_constraints``);
 
-Theorem add_constraint_side_thm:
-   ∀l x y z. t_wfs z.subst ⇒ add_constraint_side l x y z
+Theorem add_constraint_pre_thm:
+   ∀l x y z. t_wfs z.subst ⇒ add_constraint_pre l x y z
 Proof
-  rw[add_constraint_side_def]
+  rw[add_constraint_pre_def]
 QED
 
-Theorem add_constraints_side_thm:
-   ∀l x y z. t_wfs z.subst ⇒ add_constraints_side l x y z
+Theorem add_constraints_pre_thm:
+   ∀l x y z. t_wfs z.subst ⇒ add_constraints_pre l x y z
 Proof
   recInduct add_constraints_ind
-  \\ rw[Once(theorem"add_constraints_side_def")]
-  \\ rw[Once(theorem"add_constraints_side_def")]
-  \\ rw[add_constraint_side_def]
+  \\ rw[Once(theorem"add_constraints_pre_def")]
+  \\ rw[Once(theorem"add_constraints_pre_def")]
+  \\ rw[add_constraint_pre_def]
   \\ first_x_assum match_mp_tac
   \\ fs[add_constraint_def]
   \\ every_case_tac \\ fs[] \\ rw[]
@@ -441,7 +441,7 @@ val def = infer_def ``constrain_op``
   |> CONV_RULE (DEPTH_CONV pmatch_app_distrib_conv)
   |> SIMP_RULE bool_ss [listTheory.MAP_ID]
 
-val r = translate def
+val r = cml_auto_trans_pre "" def
 
 Theorem MAP_type_name_subst_ms[local]:
     MAP (type_name_subst_ms tenvT) ts =
@@ -456,7 +456,7 @@ Proof
   AP_TERM_TAC \\ fs [FUN_EQ_THM,FORALL_PROD]
 QED
 
-val _ = translate (build_ctor_tenv_ms_def
+val _ = cml_auto_trans (build_ctor_tenv_ms_def
          |> REWRITE_RULE [MAP_type_name_subst_ms]
                     |> SIMP_RULE std_ss [lemma]);
 
@@ -472,15 +472,15 @@ Proof
   Induct THEN SRW_TAC [] []
 QED
 
-val _ = translate (infer_def ``check_freevars``
+val _ = cml_trans (infer_def ``check_freevars``
                    |> RW1 [EVERY_EQ_EVERY])
 
-val _ = translate (infer_def ``check_dup_ctors``
+val _ = cml_trans (infer_def ``check_dup_ctors``
                    |> SIMP_RULE std_ss [EVERY_INTRO,LET_DEF])
 
-val _ = translate (infer_def ``check_ctor_tenv``)
+val _ = cml_auto_trans (infer_def ``check_ctor_tenv``)
 
-val _ = translate (infer_def ``is_value``
+val _ = cml_trans (infer_def ``is_value``
             |> RW1 [prove(``~b <=> (b = F)``,SIMP_TAC std_ss [])]
             |> RW1 [EVERY_EQ_EVERY])
 
@@ -498,42 +498,42 @@ val inter_p_lemma1 = prove(
 
 val infer_p_ind = theorem "infer_p_ind";
 
-val res = translate inter_p_lemma1;
+val res = cml_auto_trans_pre "" inter_p_lemma1;
 
-val infer_p_side_def = theorem"infer_p_side_def";
+val infer_p_pre_def = theorem"infer_p_pre_def";
 
-Theorem infer_p_side_thm:
-   (!l cenv p st. t_wfs st.subst ⇒ infer_p_side l cenv p st) ∧
-   (!l cenv ps st. t_wfs st.subst ⇒ infer_ps_side l cenv ps st)
+Theorem infer_p_pre_thm:
+   (!l cenv p st. t_wfs st.subst ⇒ infer_p_pre l cenv p st) ∧
+   (!l cenv ps st. t_wfs st.subst ⇒ infer_ps_pre l cenv ps st)
 Proof
   ho_match_mp_tac infer_p_ind >>
   rw [] >>
-  rw [Once infer_p_side_def] >>
+  rw [Once infer_p_pre_def] >>
   fs [success_eqns, rich_listTheory.LENGTH_COUNT_LIST] >>
-  rw [add_constraint_side_def] >>
+  rw [add_constraint_pre_def] >>
   TRY(qmatch_goalsub_rename_tac`FST pp` >> PairCases_on`pp`) >> fs[] >>
-  TRY(match_mp_tac add_constraints_side_thm >> fs[]) >>
+  TRY(match_mp_tac add_constraints_pre_thm >> fs[]) >>
   every_case_tac >> fs[] >> rw[] >>
   metis_tac[infer_p_wfs,PAIR]
 QED
 
-val _ = translate (infer_def ``ienv_con_arity``);
+val _ = cml_trans (infer_def ``ienv_con_arity``);
 
-val res = translate (infer_def ``infer_shape``);
+val res = cml_trans_pre "" (infer_def ``infer_shape``);
 
-val infer_shape_side_def = theorem "infer_shape_side_def";
+val infer_shape_pre_def = theorem "infer_shape_pre_def";
 
-Theorem infer_shape_side_thm:
-  (!l ienv sa t st. t_wfs st.subst ⇒ infer_shape_side l ienv sa t st) ∧
-  (!l ienv sas ts st. t_wfs st.subst ⇒ infer_shapes_side l ienv sas ts st)
+Theorem infer_shape_pre_thm:
+  (!l ienv sa t st. t_wfs st.subst ⇒ infer_shape_pre l ienv sa t st) ∧
+  (!l ienv sas ts st. t_wfs st.subst ⇒ infer_shapes_pre l ienv sas ts st)
 Proof
   ho_match_mp_tac inferTheory.infer_shape_ind >> rw [] >>
-  rw [Once infer_shape_side_def] >>
-  gvs [add_constraint_side_thm, infer_p_side_thm, n_fresh_uvar_success,
+  rw [Once infer_shape_pre_def] >>
+  gvs [add_constraint_pre_thm, infer_p_pre_thm, n_fresh_uvar_success,
        fresh_uvar_def]
   >~ [`infer_p`] >- (
     rename1 `infer_p _ _ _ _ = (M_success pr, _)` >> PairCases_on `pr` >>
-    imp_res_tac infer_p_wfs >> gvs [add_constraint_side_thm]) >>
+    imp_res_tac infer_p_wfs >> gvs [add_constraint_pre_thm]) >>
   imp_res_tac (cj 1 infer_shape_wfs) >>
   gvs [add_constraint_success] >>
   imp_res_tac unifyTheory.t_unify_wfs >> gvs []
@@ -559,33 +559,33 @@ val inter_e_lemma1 = prove(
 
 val infer_e_ind = theorem "infer_e_ind";
 
-val res = translate inter_e_lemma1;
+val res = cml_auto_trans_pre "" inter_e_lemma1;
 
-val apply_subst_list_side_def = definition"apply_subst_list_side_def";
-val apply_subst_side_def = definition"apply_subst_side_def";
-val constrain_op_side_def = definition"constrain_op_side_def";
-val infer_e_side_def = theorem"infer_e_side_def"
+val apply_subst_list_pre_def = definition"apply_subst_list_pre_def";
+val apply_subst_pre_def = definition"apply_subst_pre_def";
+val constrain_op_pre_def = definition"constrain_op_pre_def";
+val infer_e_pre_def = theorem"infer_e_pre_def"
   |> SIMP_RULE std_ss [PULL_FORALL] |> SPEC_ALL
 
-Theorem infer_e_side_thm:
-   (!l menv e st. t_wfs st.subst ⇒ infer_e_side l menv e st) /\
-   (!l menv es st. t_wfs st.subst ⇒ infer_es_side l menv es st) /\
-   (!l menv pes t1 t2 st. t_wfs st.subst ⇒ infer_pes_side l menv pes t1 t2 st) /\
-   (!l menv funs st. t_wfs st.subst ⇒ infer_funs_side l menv funs st)
+Theorem infer_e_pre_thm:
+   (!l menv e st. t_wfs st.subst ⇒ infer_e_pre l menv e st) /\
+   (!l menv es st. t_wfs st.subst ⇒ infer_es_pre l menv es st) /\
+   (!l menv pes t1 t2 st. t_wfs st.subst ⇒ infer_pes_pre l menv pes t1 t2 st) /\
+   (!l menv funs st. t_wfs st.subst ⇒ infer_funs_pre l menv funs st)
 Proof
   ho_match_mp_tac infer_e_ind >>
   rw [] >>
-  rw [Once infer_e_side_def] >>
-  TRY (irule add_constraint_side_thm) >>
-  TRY (irule add_constraints_side_thm) >>
+  rw [Once infer_e_pre_def] >>
+  TRY (irule add_constraint_pre_thm) >>
+  TRY (irule add_constraints_pre_thm) >>
   fs [success_eqns, rich_listTheory.LENGTH_COUNT_LIST] >>
-  rw [constrain_op_side_def, apply_subst_side_def, apply_subst_list_side_def] >>
+  rw [constrain_op_pre_def, apply_subst_pre_def, apply_subst_list_pre_def] >>
   fs [success_eqns, rich_listTheory.LENGTH_COUNT_LIST] >>
-  TRY (irule add_constraint_side_thm) >>
-  TRY (irule add_constraints_side_thm) >>
+  TRY (irule add_constraint_pre_thm) >>
+  TRY (irule add_constraints_pre_thm) >>
   TRY (imp_res_tac infer_e_wfs >>
        imp_res_tac unifyTheory.t_unify_wfs >>
-       rw [infer_shape_side_thm] >>
+       rw [infer_shape_pre_thm] >>
        NO_TAC)
   THEN1 (every_case_tac \\ fs[] \\ imp_res_tac infer_e_wfs >>
          imp_res_tac unifyTheory.t_unify_wfs >>
@@ -595,7 +595,7 @@ Proof
          \\ match_mp_tac pure_add_constraints_wfs
          \\ asm_exists_tac \\ rw[]
          \\ imp_res_tac infer_e_wfs \\ fs[])
-  THEN1 (metis_tac [infer_p_side_thm])
+  THEN1 (metis_tac [infer_p_pre_thm])
   THEN1 (fs [bool_case_eq] \\ rveq >>
          rename1 `SND x26` \\ PairCases_on `x26` >>
          imp_res_tac infer_p_wfs >>
@@ -652,7 +652,7 @@ Theorem ns_copy_eq[local] =
           (CONJUNCT1 mlstring_namespaceTheory.ns_copy_def))
        (CONJUNCT2 mlstring_namespaceTheory.ns_copy_def);
 
-val _ = translate ns_copy_eq;
+val _ = cml_trans ns_copy_eq;
 
 val infer_d_acc_eqs = let
   fun head th = th |> SPEC_ALL |> concl |> lhs |> strip_comb |> fst
@@ -661,10 +661,10 @@ val infer_d_acc_eqs = let
   val acc_eqs = infer_def ``infer_ds_acc`` |> CONJUNCTS
   in LIST_CONJ (d_eqs @ acc_eqs) |> REWRITE_RULE [infer_ds_eq_infer_ds_acc] end
 
-val _ = translate infer_d_acc_eqs
+val _ = cml_auto_trans_pre "" infer_d_acc_eqs
 val _ = print "Translated infer_d\n";
 
-val infer_d_side_def = fetch "-" "infer_d_side_def";
+val infer_d_pre_def = fetch "-" "infer_d_pre_def";
 
 Theorem generalise_list_length[local]:
   !min start s x.
@@ -692,18 +692,18 @@ val infer_p_wfs_dest = infer_p_wfs |> BODY_CONJUNCTS
 val unify_t_wfs_dest = unifyTheory.t_unify_wfs
     |> CONV_RULE (ONCE_DEPTH_CONV (REWR_CONV CONJ_COMM))
 
-Theorem infer_d_acc_side_thm[local]:
-   (!d ienv s. t_wfs s.subst ==> infer_d_side ienv d s) /\
-   (!ds ienv acc s. t_wfs s.subst ==> infer_ds_acc_side ienv acc ds s)
+Theorem infer_d_acc_pre_thm[local]:
+   (!d ienv s. t_wfs s.subst ==> infer_d_pre ienv d s) /\
+   (!ds ienv acc s. t_wfs s.subst ==> infer_ds_acc_pre ienv acc ds s)
 Proof
   ho_match_mp_tac (fetch "-" "gen_d_ind_ind")
   \\ rpt conj_tac \\ rpt gen_tac \\ strip_tac >>
-  once_rewrite_tac [infer_d_side_def] >> rw [FORALL_PROD] >>
+  once_rewrite_tac [infer_d_pre_def] >> rw [FORALL_PROD] >>
   fs [init_state_def, success_eqns] >>
-  rw [apply_subst_list_side_def] >>
+  rw [apply_subst_list_pre_def] >>
   EVERY (map (TRY o irule) (List.concat (map BODY_CONJUNCTS
-    [infer_e_side_thm, infer_p_side_thm, add_constraint_side_thm,
-        add_constraints_side_thm]))) >>
+    [infer_e_pre_thm, infer_p_pre_thm, add_constraint_pre_thm,
+        add_constraints_pre_thm]))) >>
   EVERY (map (TRY o drule) (infer_p_wfs_dest @ BODY_CONJUNCTS infer_e_wfs
     @ BODY_CONJUNCTS infer_d_wfs
     @ [unify_t_wfs_dest, pure_add_constraints_wfs])) >>
@@ -713,13 +713,13 @@ Proof
   imp_res_tac infer_d_wfs
 QED
 
-val _ = translate (infer_ds_eq_infer_ds_acc |> RW1 [FUN_EQ_THM]);
+val _ = cml_trans_pre "" (infer_ds_eq_infer_ds_acc |> RW1 [FUN_EQ_THM]);
 
-Theorem infer_d_side_thm:
-   (!d ienv s. t_wfs s.subst ==> infer_d_side ienv d s) /\
-   (!ds ienv s. t_wfs s.subst ==> infer_ds_side ienv ds s)
+Theorem infer_d_pre_thm:
+   (!d ienv s. t_wfs s.subst ==> infer_d_pre ienv d s) /\
+   (!ds ienv s. t_wfs s.subst ==> infer_ds_pre ienv ds s)
 Proof
-  rw [fetch "-" "infer_ds_side_def", infer_d_acc_side_thm]
+  rw [fetch "-" "infer_ds_pre_def", infer_d_acc_pre_thm]
 QED
 
 Theorem MEM_anub[local]:
@@ -791,12 +791,12 @@ Proof
     res_tac>>fs[]>>every_case_tac>>fs[])
 QED
 
-val res = translate infertype_prog_def;
+val res = cml_auto_trans_pre "" infertype_prog_def;
 
-Theorem infertype_prog_side_thm = Q.prove(`
-  infertype_prog_side x y`,
-  fs [fetch "-" "infertype_prog_side_def"]
-  \\ match_mp_tac (CONJUNCT2 infer_d_side_thm) \\ fs [])
+Theorem infertype_prog_pre_thm = Q.prove(`
+  infertype_prog_pre x y`,
+  fs [fetch "-" "infertype_prog_pre_def"]
+  \\ match_mp_tac (CONJUNCT2 infer_d_pre_thm) \\ fs [])
   |> update_precondition;
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);

@@ -9,7 +9,7 @@ Libs
 
 val _ = translation_extends "basisProg";
 
-val res = translate main_function_def;
+val res = cml_trans main_function_def;
 
 val _ = type_of “main_function” = “:mlstring -> mlstring”
         orelse failwith "The main_function has the wrong type.";

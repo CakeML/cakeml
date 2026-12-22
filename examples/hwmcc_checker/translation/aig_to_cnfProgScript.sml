@@ -20,31 +20,31 @@ val to_num =
    the parsed circuit: xor/ite detection
  *----------------------------------------------------------------------*)
 
-val r = translate (xaig_to_cnfTheory.match_xor_def |> to_num);
-val r = translate (xaig_to_cnfTheory.match_ite_def |> to_num);
+val r = cml_trans (xaig_to_cnfTheory.match_xor_def |> to_num);
+val r = cml_trans (xaig_to_cnfTheory.match_ite_def |> to_num);
 
 (*----------------------------------------------------------------------*
    the lowering to CNF
  *----------------------------------------------------------------------*)
 
-val r = translate cnfTheory.negate_def;
+val r = cml_trans cnfTheory.negate_def;
 
-val r = translate xaig_to_cnfTheory.xvar_to_num_def;
-val r = translate xaig_to_cnfTheory.xvar_to_lit_def;
-val r = translate xaig_to_cnfTheory.eq_every_pos_def;
-val r = translate xaig_to_cnfTheory.eq_every_neg_def;
-val r = translate xaig_to_cnfTheory.or_every_pos_def;
-val r = translate xaig_to_cnfTheory.or_every_neg_def;
-val r = translate xaig_to_cnfTheory.xor_pos_def;
-val r = translate xaig_to_cnfTheory.xor_neg_def;
-val r = translate xaig_to_cnfTheory.ite_pos_def;
-val r = translate xaig_to_cnfTheory.ite_neg_def;
-val r = translate xaig_to_cnfTheory.gty_pos_def;
-val r = translate xaig_to_cnfTheory.gty_neg_def;
-val r = translate xaig_to_cnfTheory.xgty_to_cnf_def;
+val r = cml_trans xaig_to_cnfTheory.xvar_to_num_def;
+val r = cml_trans xaig_to_cnfTheory.xvar_to_lit_def;
+val r = cml_trans xaig_to_cnfTheory.eq_every_pos_def;
+val r = cml_trans xaig_to_cnfTheory.eq_every_neg_def;
+val r = cml_trans xaig_to_cnfTheory.or_every_pos_def;
+val r = cml_trans xaig_to_cnfTheory.or_every_neg_def;
+val r = cml_trans xaig_to_cnfTheory.xor_pos_def;
+val r = cml_trans xaig_to_cnfTheory.xor_neg_def;
+val r = cml_trans xaig_to_cnfTheory.ite_pos_def;
+val r = cml_trans xaig_to_cnfTheory.ite_neg_def;
+val r = cml_trans xaig_to_cnfTheory.gty_pos_def;
+val r = cml_trans xaig_to_cnfTheory.gty_neg_def;
+val r = cml_trans xaig_to_cnfTheory.xgty_to_cnf_def;
 
-val r = translate xaig_to_cnfTheory.flip_pol_def;
-val r = translate xaig_to_cnfTheory.gty_pols_def;
+val r = cml_trans xaig_to_cnfTheory.flip_pol_def;
+val r = cml_trans xaig_to_cnfTheory.gty_pols_def;
 
 (*----------------------------------------------------------------------*
    the monadic state: arrays standing in for the finite maps of the
@@ -222,10 +222,10 @@ Termination
   \\ rw [list_size_def]
 End
 
-val _ = translate lit_g_def;
-val _ = translate lit_i_def;
-val _ = translate lit_l_def;
-val _ = translate max_names_def;
+val _ = cml_trans lit_g_def;
+val _ = cml_trans lit_i_def;
+val _ = cml_trans lit_l_def;
+val _ = cml_trans max_names_def;
 
 (* Each fold is monotone in its accumulator. *)
 
@@ -342,7 +342,7 @@ Definition mark_each_gate_def:
     | _      => mark_each_gate xs)
 End
 
-val _ = m_translate mark_each_gate_def;
+val _ = cml_m_trans mark_each_gate_def;
 
 Definition xprune_loop_def:
   (xprune_loop ([]:(num,num,num) xaig) acc = return acc) ∧
@@ -360,7 +360,7 @@ Definition xprune_loop_def:
      od)
 End
 
-val _ = m_translate xprune_loop_def;
+val _ = cml_m_trans xprune_loop_def;
 
 Definition xprune_for_array_def:
   xprune_for_array root aig =
@@ -370,7 +370,7 @@ Definition xprune_for_array_def:
     od
 End
 
-val _ = m_translate xprune_for_array_def;
+val _ = cml_m_trans xprune_for_array_def;
 
 Definition run_xprune_def:
   run_xprune root aig l =
@@ -380,7 +380,7 @@ Definition run_xprune_def:
          pm_array := (0,NONE) |>
 End
 
-val run_xprune_v_thm = m_translate_run run_xprune_def;
+val run_xprune_v_thm = cml_m_trans_run run_xprune_def;
 
 Definition state_rel_def:
   state_rel s seen aig ⇔
@@ -502,7 +502,7 @@ Proof
   \\ DEP_REWRITE_TAC [EL_REPLICATE] \\ simp []
 QED
 
-val _ = translate xprune_for_sz_def;
+val _ = cml_trans xprune_for_sz_def;
 
 (* Pruning only drops gates, so any bound on the input bounds the output. *)
 
@@ -563,7 +563,7 @@ Definition xrename_lit_M_def:
     | Base Ff => return (Base Ff,b)
 End
 
-val _ = m_translate xrename_lit_M_def;
+val _ = cml_m_trans xrename_lit_M_def;
 
 Definition xrename_lits_M_def:
   (xrename_lits_M ([]:(num,num,num) aig$lit list) acc = return acc) ∧
@@ -571,7 +571,7 @@ Definition xrename_lits_M_def:
     do t1 <- xrename_lit_M t; xrename_lits_M ts (t1::acc) od)
 End
 
-val _ = m_translate xrename_lits_M_def;
+val _ = cml_m_trans xrename_lits_M_def;
 
 Definition xrename_gty_M_def:
   (xrename_gty_M (And ts : (num,num,num) gty) =
@@ -589,7 +589,7 @@ Definition xrename_gty_M_def:
     do ts1 <- xrename_lits_M ts []; return (Or ts1) od)
 End
 
-val _ = m_translate xrename_gty_M_def;
+val _ = cml_m_trans xrename_gty_M_def;
 
 Definition xaig_rename_loop_def:
   (xaig_rename_loop ([]:(num,num,num) xaig) acc = return acc) ∧
@@ -603,7 +603,7 @@ Definition xaig_rename_loop_def:
     od)
 End
 
-val _ = m_translate xaig_rename_loop_def;
+val _ = cml_m_trans xaig_rename_loop_def;
 
 Definition xaig_rename_M_def:
   xaig_rename_M xs =
@@ -614,7 +614,7 @@ Definition xaig_rename_M_def:
     od
 End
 
-val _ = m_translate xaig_rename_M_def;
+val _ = cml_m_trans xaig_rename_M_def;
 
 Definition run_rename_def:
   run_rename xs lg li ll =
@@ -624,7 +624,7 @@ Definition run_rename_def:
          pm_array := (0,NONE) |>
 End
 
-val run_rename_v_thm = m_translate_run run_rename_def;
+val run_rename_v_thm = cml_m_trans_run run_rename_def;
 
 Definition ren_rel_def:
   ren_rel s next im lm nm ⇔
@@ -842,7 +842,7 @@ Proof
   \\ gvs [ren_rel_def]
 QED
 
-val _ = translate xaig_rename_sz_def;
+val _ = cml_trans xaig_rename_sz_def;
 
 (* Every name the renaming hands out is a value of its counter, which only
    grows, so the renamed circuit is bounded by the final counter. *)
@@ -987,8 +987,8 @@ Definition opt_pair_def:
     | _ => NONE
 End
 
-val _ = translate and2_gates_def;
-val _ = translate opt_pair_def;
+val _ = cml_trans and2_gates_def;
+val _ = cml_trans opt_pair_def;
 
 Theorem optimize_gate_and2:
   optimize_gate g gm =
@@ -1019,7 +1019,7 @@ Definition optimize_gate_M_def:
         od
 End
 
-val _ = m_translate optimize_gate_M_def;
+val _ = cml_m_trans optimize_gate_M_def;
 
 Definition add_and_M_def:
   add_and_M n (g:(num,num,num) gty) =
@@ -1028,7 +1028,7 @@ Definition add_and_M_def:
     | _ => return ()
 End
 
-val _ = m_translate add_and_M_def;
+val _ = cml_m_trans add_and_M_def;
 
 Definition xaig_opt_loop_def:
   (xaig_opt_loop ([]:(num,num,num) xaig) acc = return acc) ∧
@@ -1040,13 +1040,13 @@ Definition xaig_opt_loop_def:
     od)
 End
 
-val _ = m_translate xaig_opt_loop_def;
+val _ = cml_m_trans xaig_opt_loop_def;
 
 Definition xaig_opt_M_def:
   xaig_opt_M xs = xaig_opt_loop xs []
 End
 
-val _ = m_translate xaig_opt_M_def;
+val _ = cml_m_trans xaig_opt_M_def;
 
 Definition run_opt_def:
   run_opt xs l =
@@ -1056,7 +1056,7 @@ Definition run_opt_def:
          pm_array := (0,NONE) |>
 End
 
-val run_opt_v_thm = m_translate_run run_opt_def;
+val run_opt_v_thm = cml_m_trans_run run_opt_def;
 
 Definition gm_rel_def:
   gm_rel s gm ⇔
@@ -1137,7 +1137,7 @@ Proof
   \\ simp [gm_rel_def, EL_REPLICATE]
 QED
 
-val _ = translate xaig_opt_sz_def;
+val _ = cml_trans xaig_opt_sz_def;
 
 (* The detection keeps the gate names and only builds gates from literals
    already in the circuit, so it preserves any bound. *)
@@ -1196,7 +1196,7 @@ Definition pol_of_M_def:
     od
 End
 
-val _ = m_translate pol_of_M_def;
+val _ = cml_m_trans pol_of_M_def;
 
 Definition add_pol_M_def:
   add_pol_M (p,n) m =
@@ -1206,7 +1206,7 @@ Definition add_pol_M_def:
     od
 End
 
-val _ = m_translate add_pol_M_def;
+val _ = cml_m_trans add_pol_M_def;
 
 Definition add_lit_pol_M_def:
   add_lit_pol_M pl ((v,b):(num,num,num) aig$lit) =
@@ -1215,7 +1215,7 @@ Definition add_lit_pol_M_def:
     | Base _ => return ()
 End
 
-val _ = m_translate add_lit_pol_M_def;
+val _ = cml_m_trans add_lit_pol_M_def;
 
 Definition add_lits_pol_M_def:
   (add_lits_pol_M [] = return ()) ∧
@@ -1223,13 +1223,13 @@ Definition add_lits_pol_M_def:
     do u <- add_lit_pol_M pl t; add_lits_pol_M rest od)
 End
 
-val _ = m_translate add_lits_pol_M_def;
+val _ = cml_m_trans add_lits_pol_M_def;
 
 Definition add_gty_pol_M_def:
   add_gty_pol_M pl gt = add_lits_pol_M (gty_pols pl gt)
 End
 
-val _ = m_translate add_gty_pol_M_def;
+val _ = cml_m_trans add_gty_pol_M_def;
 
 Definition xto_cnf_loop_def:
   (xto_cnf_loop ([]:(num,num,num) xaig) acc = return acc) ∧
@@ -1241,7 +1241,7 @@ Definition xto_cnf_loop_def:
     od)
 End
 
-val _ = m_translate xto_cnf_loop_def;
+val _ = cml_m_trans xto_cnf_loop_def;
 
 Definition direct_M_def:
   direct_M (xaig:(num,num,num) xaig) =
@@ -1255,7 +1255,7 @@ Definition direct_M_def:
         od
 End
 
-val _ = m_translate direct_M_def;
+val _ = cml_m_trans direct_M_def;
 
 Definition run_direct_def:
   run_direct xaig l =
@@ -1265,7 +1265,7 @@ Definition run_direct_def:
          pm_array := (l,NONE) |>
 End
 
-val run_direct_v_thm = m_translate_run run_direct_def;
+val run_direct_v_thm = cml_m_trans_run run_direct_def;
 
 Definition pm_rel_def:
   pm_rel s pm ⇔
@@ -1409,7 +1409,7 @@ Proof
   \\ strip_tac \\ simp [direct_xaig_to_cnf_def]
 QED
 
-val _ = translate direct_sz_def;
+val _ = cml_trans direct_sz_def;
 
 (*----------------------------------------------------------------------*
    plugging everything together: the circuit is measured once, pruning
@@ -1448,4 +1448,4 @@ Proof
   \\ simp [direct_sz_eq]
 QED
 
-val r = translate xaig_to_cnf_alt;
+val r = cml_trans xaig_to_cnf_alt;

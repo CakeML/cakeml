@@ -17,18 +17,18 @@ val _ = register_type``:lprstep``;
 val _ = register_type``:'a spt``;
 
 (* TODO: make sure these get inlined! *)
-val _ = translate w8z_def;
-val _ = translate w8o_def;
-val _ = translate index_def;
+val _ = cml_trans w8z_def;
+val _ = cml_trans w8o_def;
+val _ = cml_trans_pre "" index_def;
 
 val w8z_v_thm = fetch "-" "w8z_v_thm";
 val w8o_v_thm = fetch "-" "w8o_v_thm";
 
-val index_side_def = fetch "-" "index_side_def"
+val index_pre_def = fetch "-" "index_pre_def"
 
-val index_side = Q.prove(`
-  !x. index_side x ⇔ T`,
-  simp[index_side_def]>>
+val index_pre = Q.prove(`
+  !x. index_pre x ⇔ T`,
+  simp[index_pre_def]>>
   intLib.ARITH_TAC) |> update_precondition;
 
 Quote add_cakeml:
@@ -49,7 +49,7 @@ Definition eq_w8o_def:
   eq_w8o v ⇔ v = w8o
 End
 
-val _ = translate (eq_w8o_def |> SIMP_RULE std_ss [w8o_def]);
+val _ = cml_trans (eq_w8o_def |> SIMP_RULE std_ss [w8o_def]);
 
 Quote add_cakeml:
   fun every_one_arr carr cs =
@@ -64,7 +64,7 @@ Definition format_failure_def:
   «c Checking failed at line: » ^ toString lno ^ «. Reason: » ^ s ^ «\n»
 End
 
-val _ = translate format_failure_def;
+val _ = cml_trans format_failure_def;
 
 Definition unwrap_TYPE_def:
   unwrap_TYPE P x y =
@@ -469,12 +469,12 @@ Proof
   simp[LENGTH_set_list_bound]
 QED
 
-val _ = translate (check_overlap_def |> SIMP_RULE (srw_ss()) [MEMBER_INTRO] |> INST_TYPE [alpha |-> ``:int``]);
-val _ = translate flip_def;
-val _ = translate (delete_literals_def |> SIMP_RULE (srw_ss()) [MEMBER_INTRO]);
-val _ = translate overlap_assignment_def;
+val _ = cml_trans (check_overlap_def |> SIMP_RULE (srw_ss()) [MEMBER_INTRO] |> INST_TYPE [alpha |-> ``:int``]);
+val _ = cml_trans flip_def;
+val _ = cml_trans (delete_literals_def |> SIMP_RULE (srw_ss()) [MEMBER_INTRO]);
+val _ = cml_trans overlap_assignment_def;
 
-val _ = translate overlap_assignment_def;
+val _ = cml_trans overlap_assignment_def;
 
 Quote add_cakeml:
   fun check_RAT_arr lno fml carr np c ik i ci =
@@ -701,10 +701,10 @@ QED
   NOTE: The underspecification of pattern match does not matter since ls rs will always
   be the same length
 *)
-(* val res = translate filter_reindex_def;
-val res = translate filter_reindex_full_def; *)
+(* val res = cml_trans filter_reindex_def;
+val res = cml_trans filter_reindex_full_def; *)
 
-val res = translate min_opt_def;
+val res = cml_trans min_opt_def;
 
 Quote add_cakeml:
   fun list_min_opt_arr min earr ls =
@@ -754,7 +754,7 @@ Proof
   xsimpl
 QED
 
-val res = translate REV_DEF;
+val res = cml_trans REV_DEF;
 
 Quote add_cakeml:
   fun every_check_RAT_inds_arr lno fml carr np d ik mini ls acc =
@@ -1121,10 +1121,10 @@ Proof
   match_mp_tac EVERY2_LUPDATE_same>> simp[OPTION_TYPE_def]
 QED
 
-val _ = translate safe_hd_def;
+val _ = cml_trans safe_hd_def;
 
-val _ = translate MAX_LIST_def;
-val _ = translate list_max_index_def;
+val _ = cml_trans MAX_LIST_def;
+val _ = cml_trans list_max_index_def;
 
 (* bump up the length to a large number *)
 Quote add_cakeml:
@@ -1228,7 +1228,7 @@ Proof
   match_mp_tac LIST_REL_update_resize>>fs[OPTION_TYPE_def]
 QED
 
-val result = translate sorted_insert_def;
+val result = cml_trans sorted_insert_def;
 
 
 Quote add_cakeml:
@@ -1298,9 +1298,9 @@ Proof
   xapp>>xsimpl
 QED
 
-val _ = translate list_min_aux_def;
+val _ = cml_trans list_min_aux_def;
 
-val _ = translate list_min_def;
+val _ = cml_trans list_min_def;
 
 Quote add_cakeml:
   fun hint_earliest_arr c w ik fml inds earr =
@@ -1373,7 +1373,7 @@ Definition every_less_def:
   every_less (mindel:num) cls ⇔ EVERY ($< mindel) cls
 End
 
-val _ = translate every_less_def;
+val _ = cml_trans every_less_def;
 
 Quote add_cakeml:
   fun check_lpr_step_arr lno mindel step fml ls carr earr =
@@ -1594,8 +1594,8 @@ Proof
   rw[] >> fs[]
 QED
 
-val _ = translate sorted_dup_def;
-val _ = translate canon_clause_def;
+val _ = cml_trans sorted_dup_def;
+val _ = cml_trans canon_clause_def;
 
 (* Optimized combination of reindex and contains_clauses
   for checking that a single clause
@@ -1702,8 +1702,8 @@ Definition order_lists_def:
     else if x > y then Greater else order_lists xs ys)
 End
 
-val _ = translate hash_func_def;
-val _ = translate order_lists_def;
+val _ = cml_trans hash_func_def;
+val _ = cml_trans order_lists_def;
 
 Quote add_cakeml:
   fun contains_clauses_arr fml ls cls =

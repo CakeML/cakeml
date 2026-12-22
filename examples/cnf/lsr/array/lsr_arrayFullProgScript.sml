@@ -32,9 +32,9 @@ Definition drop_taut_def:
   if taut_sorted (sort ilit_le (toList c)) then vcc_none else c
 End
 
-val res = translate ilit_le_def;
-val res = translate taut_sorted_def;
-val res = translate drop_taut_def;
+val res = cml_trans ilit_le_def;
+val res = cml_trans taut_sorted_def;
+val res = cml_trans drop_taut_def;
 
 Theorem ilit_le_total_transitive:
   total ilit_le ∧ transitive ilit_le
@@ -154,7 +154,7 @@ Definition usage_string_def:
   usage_string = strlit ^usage_string_tm
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 (* == Build info =========================================================== *)
 
@@ -187,13 +187,13 @@ Definition current_build_info_str_def:
   current_build_info_str = ^current_build_info_str_tm
 End
 
-val res = translate current_build_info_str_def;
+val res = cml_trans current_build_info_str_def;
 
 Definition mk_usage_string_def:
   mk_usage_string s = current_build_info_str ^ «\n\n» ^ s
 End
 
-val res = translate mk_usage_string_def;
+val res = cml_trans mk_usage_string_def;
 
 (*
   Checker takes up to 2 file arguments:
@@ -234,9 +234,9 @@ Quote add_cakeml:
         TextIO.output TextIO.stdErr "c empty clause not derived at end of proof\n")
 End
 
-val _ = translate max_cnf_def;
-val _ = translate print_cnf_def;
-val _ = translate unconv_cfml_def;
+val _ = cml_trans max_cnf_def;
+val _ = cml_trans print_cnf_def;
+val _ = cml_trans unconv_cfml_def;
 
 Quote add_cakeml:
   fun check_unsat_1 f1 =
@@ -334,7 +334,7 @@ Definition split_flags_def:
       case split_flags d as of (r, ps) => (r, a::ps)
 End
 
-val _ = translate split_flags_def;
+val _ = cml_trans split_flags_def;
 
 Theorem split_flags_MEM:
   ∀as d r ps x. split_flags d as = (r, ps) ∧ MEM x ps ⇒ MEM x as

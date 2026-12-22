@@ -33,7 +33,7 @@ val bw0_v_thm = fetch "ccnf_arrayProg" "bw0_v_thm";
 
 (*** Adding XORs into a byte array, in place ***)
 
-val res = translate toByte_def;
+val res = cml_trans toByte_def;
 
 Quote add_cakeml:
   fun strxor_c_arr s t =
@@ -246,7 +246,7 @@ Definition eq_w8z_def:
   eq_w8z (v:word8) ⇔ v = 0w
 End
 
-val _ = translate eq_w8z_def;
+val _ = cml_trans eq_w8z_def;
 
 Definition all_zero8_def:
   all_zero8 (w1:word8) w2 w3 w4 w5 w6 w7 w8 ⇔
@@ -254,7 +254,7 @@ Definition all_zero8_def:
     (word_or w5 (word_or w6 (word_or w7 w8)))))) = 0w
 End
 
-val _ = translate all_zero8_def;
+val _ = cml_trans all_zero8_def;
 
 Theorem all_zero8_eq:
   all_zero8 w1 w2 w3 w4 w5 w6 w7 w8 ⇔
@@ -271,7 +271,7 @@ Definition get_bit_word'_def:
   (w && nw <> 0w)
 End
 
-val res = translate get_bit_word'_def;
+val res = cml_trans get_bit_word'_def;
 
 Quote add_cakeml:
   fun get_bit_arr s n = Unsafe.w8subBit s n
@@ -317,7 +317,7 @@ Definition nabs_def:
   nabs x = Num (ABS x)
 End
 
-val res = translate nabs_def;
+val res = cml_trans nabs_def;
 
 Quote add_cakeml:
   fun flip_bit_arr s n =
@@ -526,7 +526,7 @@ Proof
     reverse IF_CASES_TAC>>gvs[]
     >- xsimpl>>
     xlet_auto
-    >- (xsimpl>>gvs[UnsafeProgTheory.vsub_side_def])>>
+    >- (xsimpl>>gvs[UnsafeProgTheory.vsub_pre_def])>>
     xapp>>
     xsimpl>>
     qexists_tac`sub (EL h fmlls) 0`>>
@@ -651,7 +651,7 @@ Definition bits_of_char_def:
   get_bit_word' b 7]
 End
 
-val res = translate bits_of_char_def;
+val res = cml_trans bits_of_char_def;
 
 Definition print_bits_aux_def:
   (print_bits_aux [] n acc = REVERSE acc) ∧
@@ -674,8 +674,8 @@ Definition print_xor_string_def:
     (concatWith « + » (print_bits_aux t 1 []) ^ bb)
 End
 
-val res = translate print_bits_aux_def;
-val res = translate print_xor_string_def;
+val res = cml_trans print_bits_aux_def;
+val res = cml_trans print_xor_string_def;
 
 Quote add_cakeml:
   fun xor_to_string r =
@@ -1359,7 +1359,7 @@ Proof
   rpt strip_tac>>
   xcf "ren_flip_vb_arr" (get_ml_prog_state ())>>
   xlet_auto
-  >- (xsimpl>>fs[parse_vb_int_side])>>
+  >- (xsimpl>>fs[parse_vb_int_pre])>>
   Cases_on`parse_vb_int l i len`>>
   rename1`parse_vb_int l i len = (x,j)`>>
   gvs[PAIR_TYPE_def]>>
@@ -1649,7 +1649,7 @@ Proof
     reverse IF_CASES_TAC>>gvs[]
     >- xsimpl>>
     xlet_auto
-    >- (xsimpl>>gvs[UnsafeProgTheory.vsub_side_def])>>
+    >- (xsimpl>>gvs[UnsafeProgTheory.vsub_pre_def])>>
     xapp>>
     xsimpl>>
     qexists_tac`sub (EL h fmlls) 0`>>
@@ -1674,9 +1674,9 @@ Proof
   gvs[LIST_TYPE_def]
 QED
 
-val res = translate clauses_from_rawxor_def;
-val res = translate (imp_cclause_def |> SIMP_RULE std_ss [MEMBER_INTRO]);
-val res = translate check_rawxor_imp_def;
+val res = cml_trans clauses_from_rawxor_def;
+val res = cml_trans (imp_cclause_def |> SIMP_RULE std_ss [MEMBER_INTRO]);
+val res = cml_trans check_rawxor_imp_def;
 
 Quote add_cakeml:
   fun is_xfromc_arr lno fml is rx =
@@ -1723,8 +1723,8 @@ Definition map_to_ilit_def:
   map_to_ilit ls = MAP to_ilit ls
 End
 
-val r = translate to_ilit_def;
-val r = translate map_to_ilit_def;
+val r = cml_trans to_ilit_def;
+val r = cml_trans map_to_ilit_def;
 
 Quote add_cakeml:
   fun conv_xor_mv_arr mv x =
@@ -1978,7 +1978,7 @@ Proof
   simp[Once add_xors_aux_vb_list_def]>>
   xcf "add_xors_aux_vb_arr" (get_ml_prog_state ())>>
   xlet_auto
-  >- (xsimpl>>fs[parse_vb_int_side])>>
+  >- (xsimpl>>fs[parse_vb_int_pre])>>
   Cases_on`parse_vb_int s i len`>>
   rename1`parse_vb_int s i len = (m,j)`>>
   gvs[PAIR_TYPE_def]>>
@@ -2074,7 +2074,7 @@ Proof
   simp[Once get_units_vb_list_def]>>
   xcf "get_units_vb_arr" (get_ml_prog_state ())>>
   xlet_auto
-  >- (xsimpl>>fs[parse_vb_int_side])>>
+  >- (xsimpl>>fs[parse_vb_int_pre])>>
   Cases_on`parse_vb_int s i len`>>
   rename1`parse_vb_int s i len = (m,j)`>>
   gvs[PAIR_TYPE_def]>>
@@ -2111,7 +2111,7 @@ Proof
     reverse IF_CASES_TAC>>gvs[]
     >- xsimpl>>
     xlet_auto
-    >- (xsimpl>>gvs[UnsafeProgTheory.vsub_side_def])>>
+    >- (xsimpl>>gvs[UnsafeProgTheory.vsub_pre_def])>>
     xapp>>
     xsimpl>>
     qexists_tac`sub (EL n fmlls) 0`>>
@@ -2413,7 +2413,7 @@ Proof
   simp[Once get_constrs_vb_list_def]>>
   xcf "get_constrs_vb_arr" (get_ml_prog_state ())>>
   xlet_auto
-  >- (xsimpl>>fs[parse_vb_int_side])>>
+  >- (xsimpl>>fs[parse_vb_int_pre])>>
   Cases_on`parse_vb_int s i len`>>
   rename1`parse_vb_int s i len = (m,j)`>>
   gvs[PAIR_TYPE_def]>>
@@ -2450,7 +2450,7 @@ Proof
     reverse IF_CASES_TAC>>gvs[]
     >- xsimpl>>
     xlet_auto
-    >- (xsimpl>>gvs[UnsafeProgTheory.vsub_side_def])>>
+    >- (xsimpl>>gvs[UnsafeProgTheory.vsub_pre_def])>>
     xapp>>
     xsimpl>>
     qexists_tac`sub (EL n fmlls) 0`>>
@@ -2526,17 +2526,17 @@ QED
 
 (*** The original XORs, as a finite map ***)
 
-val _ = translate lit_cmp_def;
+val _ = cml_trans lit_cmp_def;
 
 Theorem cmsxor_cmp_eq[local] =
   cmsxor_cmp_def |> SRULE [FUN_EQ_THM];
 
-val _ = translate cmsxor_cmp_eq;
+val _ = cml_trans cmsxor_cmp_eq;
 
 val _ = add_fmap_for_cmp TotOrd_cmsxor_cmp;
 
-val _ = translate build_xorig_map_def;
-val _ = translate xorig_mem_def;
+val _ = cml_trans build_xorig_map_def;
+val _ = cml_trans xorig_mem_def;
 
 (*** One checker step ***)
 
@@ -3242,17 +3242,17 @@ Finalise check_xlrup_arr_spec;
   toks and parse_until_zero are already translated in input_lexProg, and
   parse_until_zero_nn, starts_with and mk_lit in ccnf_parseProg. ***)
 
-val _ = translate parse_rup_def;
-val _ = translate parse_until_c_zero_nn_def;
-val _ = translate parse_u_rest_def;
-val _ = translate parse_id_rest_def;
-val _ = translate parse_id_u_rest_def;
-val _ = translate parse_rup_del_def;
-val _ = translate parse_xadd_xdel_def;
-val _ = translate parse_imply_def;
-val _ = translate parse_xor_nomv_def;
-val _ = translate parse_orig_def;
-val _ = translate parse_xlrup_def;
+val _ = cml_trans parse_rup_def;
+val _ = cml_trans parse_until_c_zero_nn_def;
+val _ = cml_trans parse_u_rest_def;
+val _ = cml_trans parse_id_rest_def;
+val _ = cml_trans parse_id_u_rest_def;
+val _ = cml_trans parse_rup_del_def;
+val _ = cml_trans parse_xadd_xdel_def;
+val _ = cml_trans parse_imply_def;
+val _ = cml_trans parse_xor_nomv_def;
+val _ = cml_trans parse_orig_def;
+val _ = cml_trans parse_xlrup_def;
 
 (*** Parsing the binary format ***)
 
@@ -3299,23 +3299,23 @@ Proof
   simp[parse_xlrupb_chunk_def,smallnum_lt_str_def]
 QED
 
-val res = translate parse_xlrupb_chunk_small;
+val res = cml_trans_pre "" parse_xlrupb_chunk_small;
 
-Theorem parse_xlrupb_chunk_side[local]:
-  ∀s. parse_xlrupb_chunk_side s
+Theorem parse_xlrupb_chunk_pre[local]:
+  ∀s. parse_xlrupb_chunk_pre s
 Proof
-  rw[fetch "-" "parse_xlrupb_chunk_side_def",smallnum_lt_str_def]>>
-  simp[parse_vb_num_side]
+  rw[fetch "-" "parse_xlrupb_chunk_pre_def",smallnum_lt_str_def]>>
+  simp[parse_vb_num_pre]
   >- (
-    irule parse_vb_ilits_fwd_side>>
+    irule parse_vb_ilits_fwd_pre>>
     drule parse_vb_num_le>>
     simp[])>>
-  irule parse_vb_ilits_side>>
+  irule parse_vb_ilits_pre>>
   drule parse_vb_num_le>>
   simp[]
 QED
 
-val _ = parse_xlrupb_chunk_side |> update_precondition;
+val _ = parse_xlrupb_chunk_pre |> update_precondition;
 
 Definition parse_and_run_list_def:
   parse_and_run_list xm cfml xfml tn def Clist b l =

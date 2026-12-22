@@ -12,21 +12,21 @@ val _ = hide_environments true;
 
 val _ = translation_extends"ccnf_arrayProg";
 
-val res = translate mk_lit_def;
+val res = cml_trans mk_lit_def;
 
-val res = translate parse_until_zero_nn_aux_def;
-val res = translate parse_until_zero_nn_def;
+val res = cml_trans parse_until_zero_nn_aux_def;
+val res = cml_trans parse_until_zero_nn_def;
 
-val res = translate starts_with_def;
+val res = cml_trans starts_with_def;
 
-val res = translate var_lit_def;
+val res = cml_trans var_lit_def;
 
 (*** Printing back out in the DIMACS-style surface syntax ***)
 
-val res = translate print_lit_def;
-val res = translate print_lits_def;
-val res = translate max_list_def;
-val res = translate print_header_line_def;
+val res = cml_trans print_lit_def;
+val res = cml_trans print_lits_def;
+val res = cml_trans max_list_def;
+val res = cml_trans print_header_line_def;
 
 Theorem STDIO_refl:
   STDIO A ==>>
@@ -40,7 +40,7 @@ Definition nulc_def:
   nulc = CHR 0
 End
 
-val res = translate nulc_def;
+val res = cml_trans nulc_def;
 
 (* The buffer size for reading proofs. TextIO's openInSetBufferSize and
   openStdInSetBufferSize allocate min 65535 (max (bsize + 4) 1028) bytes,
@@ -49,7 +49,7 @@ Definition proof_buffer_size_def:
   proof_buffer_size = 65531n
 End
 
-val res = translate proof_buffer_size_def;
+val res = cml_trans proof_buffer_size_def;
 
 Theorem EqualityType_CNF_LIT_TYPE:
   EqualityType (CNF_LIT_TYPE NUM)
@@ -128,7 +128,7 @@ QED
   The DIMACS front end shared by the checkers
  ***)
 
-val _ = translate parse_vclause_def;
+val _ = cml_trans parse_vclause_def;
 
 Overload "VCFML_TYPE" = ``LIST_TYPE vcclause_TYPE``
 

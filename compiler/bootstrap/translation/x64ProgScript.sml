@@ -267,11 +267,11 @@ val d1 = CONJ d1 $ Define ‘x64_enc_FPFromInt a b =
 
 val def = x64_enc_thm |> SIMP_RULE std_ss [APPEND] |> SIMP_RULE std_ss [GSYM d1];
 
-val res = CONJUNCTS d1 |> map SPEC_ALL |> map translate;
+val res = CONJUNCTS d1 |> map SPEC_ALL |> map cml_trans;
 
-val res = translate def;
+val res = cml_trans def;
 
-Theorem x64_config_v_thm[allow_rebind] = translate (x64_config_def |> gconv);
+Theorem x64_config_v_thm[allow_rebind] = cml_trans (x64_config_def |> gconv);
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 

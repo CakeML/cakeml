@@ -26,7 +26,7 @@ fun def_of_const tm = let
 
 val _ = find_def_for_const := def_of_const;
 
-val _ = translate parse_patch_header_def;
+val _ = cml_trans_pre "" parse_patch_header_def;
 
 Theorem tokens_less_eq[local]:
   !s f. EVERY (\x. strlen x <= strlen s) (tokens f s)
@@ -80,40 +80,40 @@ Proof
   rw[isHexDigit_def,isDigit_def]
 QED
 
-val parse_patch_header_side = Q.prove(`!s. parse_patch_header_side s = T`,
-  rw[fetch "-" "parse_patch_header_side_def"]
+val parse_patch_header_pre = Q.prove(`!s. parse_patch_header_pre s = T`,
+  rw[fetch "-" "parse_patch_header_pre_def"]
   >> TRY(match_mp_tac(MATCH_MP EVERY_MONOTONIC hexDigit_IMP_digit) >> fs[])
   >> TRY(match_mp_tac hexDigit_IMP_digit >> fs[])
   >> metis_tac[tokens_two_less]) |> update_precondition;
 
-val r = translate(depatch_line_def);
+val r = cml_trans(depatch_line_def);
 
 Theorem patch_aux_ind =
   patch_aux_ind |> REWRITE_RULE (map GSYM [mllistTheory.take_def,
                                            mllistTheory.drop_def])
 val _ = add_preferred_thy"-";
-val _ = translate(patch_aux_def |> REWRITE_RULE (map GSYM [mllistTheory.take_def,
+val _ = cml_auto_trans(patch_aux_def |> REWRITE_RULE (map GSYM [mllistTheory.take_def,
                                                            mllistTheory.drop_def]));
 
-val _ = translate patch_alg_def;
+val _ = cml_trans patch_alg_def;
 
 Definition notfound_string_def:
   notfound_string f = concat[«cake_patch: »;f;«: No such file or directory\n»]
 End
 
-val r = translate notfound_string_def;
+val r = cml_trans notfound_string_def;
 
 Definition usage_string_def:
   usage_string = «Usage: patch <file> <patch>\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Definition rejected_patch_string_def:
   rejected_patch_string = «cake_patch: Patch rejected\n»
 End
 
-val r = translate rejected_patch_string_def;
+val r = cml_trans rejected_patch_string_def;
 
 Quote add_cakeml:
   fun patch' fname1 fname2 =

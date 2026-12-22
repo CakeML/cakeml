@@ -10,26 +10,26 @@ Libs
 
 val _ = translation_extends"graphProg";
 
-val res = translate enc_string_def;
-val res = translate colour_obj_def;
-val res = translate FOLDN_def;
-val res = translate annot_string_def;
+val res = cml_trans enc_string_def;
+val res = cml_trans colour_obj_def;
+val res = cml_trans FOLDN_def;
+val res = cml_trans annot_string_def;
 
 val _ = use_sub_check true;
 
-val res = translate gen_constraint_def;
+val res = cml_trans gen_constraint_def;
 
 val _ = use_sub_check false;
 
-val res = translate full_encode_eq;
+val res = cml_trans full_encode_eq;
 
 (* Translation for parsing an OPB file *)
-val r = translate pb_parseTheory.nocomment_line_def;
-val r = translate parse_op_def;
-val r = translate parse_constraint_def;
-val r = translate parse_annot_def;
-val r = translate parse_annot_constraint_def;
-val r = translate parse_constraints_def;
+val r = cml_trans pb_parseTheory.nocomment_line_def;
+val r = cml_trans parse_op_def;
+val r = cml_trans parse_constraint_def;
+val r = cml_trans parse_annot_def;
+val r = cml_trans parse_annot_constraint_def;
+val r = cml_trans parse_constraints_def;
 
 Definition parse_annots_def:
   (parse_annots [] acc = SOME acc) ∧
@@ -53,10 +53,10 @@ Definition parse_pbf_ann_def:
     | _ => NONE)
 End
 
-val r = translate parse_obj_def;
-val r = translate parse_obj_maybe_def;
-val r = translate parse_annots_def;
-val r = translate parse_pbf_ann_def;
+val r = cml_trans parse_obj_def;
+val r = cml_trans parse_obj_maybe_def;
+val r = cml_trans parse_annots_def;
+val r = cml_trans parse_pbf_ann_def;
 
 Quote add_cakeml:
   fun parse_pbf_full f =
@@ -189,7 +189,7 @@ Definition mk_prob_def:
     (mlstring list # (mlstring pbhd # (int # mlstring pbc$lit) list # int)) list
 End
 
-val res = translate mk_prob_def;
+val res = cml_trans mk_prob_def;
 
 Definition check_unsat_1_sem_def:
   check_unsat_1_sem fs f1 out ⇔
@@ -244,12 +244,12 @@ Proof
   xsimpl
 QED
 
-val _ = translate parse_col_header_def;
-val _ = translate strip_num_def;
-val _ = translate parse_col_line_def;
-val _ = translate parse_col_lines_def;
-val _ = translate mk_col_def;
-val _ = translate parse_col_toks_def;
+val _ = cml_trans parse_col_header_def;
+val _ = cml_trans strip_num_def;
+val _ = cml_trans parse_col_line_def;
+val _ = cml_trans parse_col_lines_def;
+val _ = cml_trans mk_col_def;
+val _ = cml_trans parse_col_toks_def;
 
 Quote add_cakeml:
   fun parse_col f =
@@ -376,39 +376,39 @@ Definition check_unsat_4_sem_def:
     colour_sem g lb k f)
 End
 
-val _ = translate check_k_colour_aux_def;
-val _ = translate check_k_colour_def;
+val _ = cml_trans check_k_colour_aux_def;
+val _ = cml_trans check_k_colour_def;
 
-val _ = translate MAX_LIST_def;
-val _ = translate parse_cu_def;
-val _ = translate guess_n_def;
+val _ = cml_trans MAX_LIST_def;
+val _ = cml_trans parse_cu_def;
+val _ = cml_trans guess_n_def;
 
 val _ = use_sub_check true;
 
-val _ = translate mk_key_ann_def;
+val _ = cml_trans_pre "" mk_key_ann_def;
 
 val _ = use_sub_check false;
 
-Theorem mk_key_ann_side[local]:
-  mk_key_ann_side x
+Theorem mk_key_ann_pre[local]:
+  mk_key_ann_pre x
 Proof
-  rw[fetch "-" "mk_key_ann_side_def"]>>
+  rw[fetch "-" "mk_key_ann_pre_def"]>>
   CCONTR_TAC>>fs[]
 QED
 
-val _ = mk_key_ann_side |> update_precondition;
+val _ = mk_key_ann_pre |> update_precondition;
 
-val _ = translate mk_key_def;
+val _ = cml_trans mk_key_def;
 
-val _ = translate lazy_constraint_aux_def;
-val _ = translate lazy_constraint_def;
+val _ = cml_trans lazy_constraint_aux_def;
+val _ = cml_trans lazy_constraint_def;
 
-val _ = translate lazy_encode_def;
-val _ = translate lazy_colour_obj_def;
-val res = translate lazy_full_encode_def;
+val _ = cml_trans lazy_encode_def;
+val _ = cml_trans lazy_colour_obj_def;
+val res = cml_trans lazy_full_encode_def;
 
-val res = translate lazy_constraints_def;
-val res = translate lazy_full_encode_ann_def;
+val res = cml_trans lazy_constraints_def;
+val res = cml_trans lazy_full_encode_ann_def;
 
 (* f1: graph, f2: opb, f3: proof, f4: colouring *)
 Quote add_cakeml:
@@ -545,11 +545,11 @@ Definition map_concl_to_string_def:
     | NONE => INL «c Unexpected conclusion type for min colouring problem.\n»)
 End
 
-val res = translate conv_concl_def;
-val res = translate colour_eq_str_def;
-val res = translate colour_bound_str_def;
-val res = translate print_colour_str_def;
-val res = translate map_concl_to_string_def;
+val res = cml_trans conv_concl_def;
+val res = cml_trans colour_eq_str_def;
+val res = cml_trans colour_bound_str_def;
+val res = cml_trans print_colour_str_def;
+val res = cml_trans map_concl_to_string_def;
 
 Definition mk_prob2_def:
   mk_prob2 (obj,f) = (NONE,SOME obj,f):mlstring list option #
@@ -557,7 +557,7 @@ Definition mk_prob2_def:
     (mlstring pbhd # (int # mlstring pbc$lit) list # int) list
 End
 
-val res = translate mk_prob2_def;
+val res = cml_trans mk_prob2_def;
 
 Quote add_cakeml:
   fun check_unsat_4 f1 f2 f3 f4 =
@@ -683,7 +683,7 @@ Definition usage_string_def:
   usage_string = «Usage: cake_pb_colour <DIMACS graph file> <OPB file> <PB proof file> <colouring file>\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Quote add_cakeml:
   fun main u =
@@ -747,7 +747,7 @@ Proof
     xlet_auto
     >- (
       xsimpl>>
-      simp[npbc_arrayProgTheory.el_side_def]>>
+      simp[npbc_arrayProgTheory.el_pre_def]>>
       CCONTR_TAC>>gvs[])>>
     xapp>>xsimpl>>
     rpt(first_x_assum (irule_at Any)>>xsimpl)>>
@@ -759,7 +759,7 @@ Proof
     rpt (xlet_auto
     >- (
       xsimpl>>
-      simp[npbc_arrayProgTheory.el_side_def]>>
+      simp[npbc_arrayProgTheory.el_pre_def]>>
       rw[]>>gvs[ADD1]>>
       CCONTR_TAC>>gvs[quantHeuristicsTheory.CONS_EQ_REWRITE]))>>
     xapp>>xsimpl>>

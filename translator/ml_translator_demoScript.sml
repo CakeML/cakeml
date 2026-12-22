@@ -9,10 +9,10 @@ Libs
 
 (* --- qsort translation --- *)
 
-val res = translate sortingTheory.PART_DEF;
-val res = translate sortingTheory.PARTITION_DEF;
+val res = cml_trans sortingTheory.PART_DEF;
+val res = cml_trans sortingTheory.PARTITION_DEF;
 val qsort = REWRITE_RULE [GSYM APPEND_ASSOC,APPEND] sortingTheory.QSORT_DEF;
-val res = translate qsort;
+val res = cml_trans qsort;
 
 
 (* --- all of the important lemmas about qsort --- *)

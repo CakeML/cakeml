@@ -40,7 +40,7 @@ End
 
 (* It should never happen that get_ffi_index returns the default 0 ---
    nonetheless, having a default prevents the translator from generating
-   painful side conditions.
+   painful preconditions.
  *)
 Definition get_ffi_index_def:
   get_ffi_index ffis s =

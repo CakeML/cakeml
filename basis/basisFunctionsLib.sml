@@ -29,7 +29,7 @@ fun trans ml_name rhs = let
   val tm = mk_eq(mk_var(hol_name,type_of rhs),rhs)
   val def = Define `^tm`
   val _ = (next_ml_names := [ml_name])
-  val v_thm = translate (def |> SIMP_RULE std_ss [FUN_EQ_THM])
+  val (v_thm,_) = cml_trans_any (def |> SIMP_RULE std_ss [FUN_EQ_THM])
   val v_thm = v_thm |> REWRITE_RULE [def]
                     |> CONV_RULE (DEPTH_CONV ETA_CONV)
   val v_name = v_thm |> concl |> rand |> dest_const |> fst

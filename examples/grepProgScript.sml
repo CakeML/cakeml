@@ -37,10 +37,10 @@ val _ = ml_translatorLib.pick_name :=
   end
 
 val spec64 = INST_TYPE[alpha|->``:64``]
-val _ = translate(word_bit_test |> spec64);
+val _ = cml_trans(word_bit_test |> spec64);
 
-val _ = translate (charsetTheory.charset_full_def |> CONV_RULE (RHS_CONV EVAL));
-val _ = translate charset_mem_def;
+val _ = cml_trans (charsetTheory.charset_full_def |> CONV_RULE (RHS_CONV EVAL));
+val _ = cml_auto_trans charset_mem_def;
 
 val _ = register_type``:regexp``;
 
@@ -53,91 +53,91 @@ val EqualityType_regexp = EqualityType_rule [] ``:regexp``;
    different -- interface. The duplication doesn't matter due to
    source_dce removing all the unused functions during compilation. *)
 
-val _ = translate balanced_mapTheory.size_def;
-val _ = translate balanced_mapTheory.singleton_def;
-val _ = translate balanced_mapTheory.ratio_def;
-val _ = translate balanced_mapTheory.delta_def;
-val _ = translate balanced_mapTheory.balanceL_def;
-val _ = translate balanced_mapTheory.balanceR_def;
+val _ = cml_trans balanced_mapTheory.size_def;
+val _ = cml_trans balanced_mapTheory.singleton_def;
+val _ = cml_trans balanced_mapTheory.ratio_def;
+val _ = cml_trans balanced_mapTheory.delta_def;
+val _ = cml_trans balanced_mapTheory.balanceL_def;
+val _ = cml_trans balanced_mapTheory.balanceR_def;
 
-val _ = translate balanced_mapTheory.deleteFindMax_def;
+val _ = cml_trans_pre "" balanced_mapTheory.deleteFindMax_def;
 
-val deleteFindmax_side_thm = Q.prove (
-  `!m. m ≠ Tip ⇒ deletefindmax_side m`,
+val deleteFindmax_pre_thm = Q.prove (
+  `!m. m ≠ Tip ⇒ deletefindmax_pre m`,
   ho_match_mp_tac balanced_mapTheory.deleteFindMax_ind >>
-  ONCE_REWRITE_TAC [theorem "deletefindmax_side_def"] >>
+  ONCE_REWRITE_TAC [theorem "deletefindmax_pre_def"] >>
   rw [] >>
-  ONCE_REWRITE_TAC [theorem "deletefindmax_side_def"] >>
+  ONCE_REWRITE_TAC [theorem "deletefindmax_pre_def"] >>
   rw [] >>
   metis_tac []) |> update_precondition;
 
-val _ = translate balanced_mapTheory.deleteFindMin_def;
+val _ = cml_trans_pre "" balanced_mapTheory.deleteFindMin_def;
 
-val deleteFindmin_side_thm = Q.prove (
-  `!m. m ≠ Tip ⇒ deletefindmin_side m`,
+val deleteFindmin_pre_thm = Q.prove (
+  `!m. m ≠ Tip ⇒ deletefindmin_pre m`,
   ho_match_mp_tac balanced_mapTheory.deleteFindMin_ind >>
-  ONCE_REWRITE_TAC [theorem "deletefindmin_side_def"] >>
+  ONCE_REWRITE_TAC [theorem "deletefindmin_pre_def"] >>
   rw [] >>
-  ONCE_REWRITE_TAC [theorem "deletefindmin_side_def"] >>
+  ONCE_REWRITE_TAC [theorem "deletefindmin_pre_def"] >>
   rw [] >>
   metis_tac []) |> update_precondition;
 
-val _ = translate balanced_mapTheory.glue_def;
+val _ = cml_trans_pre "" balanced_mapTheory.glue_def;
 
-val glue_side_thm = Q.prove (
-  `!m n. glue_side m n`,
-  rw [fetch "-" "glue_side_def"] >>
-  metis_tac [deleteFindmin_side_thm, deleteFindmax_side_thm,
+val glue_pre_thm = Q.prove (
+  `!m n. glue_pre m n`,
+  rw [fetch "-" "glue_pre_def"] >>
+  metis_tac [deleteFindmin_pre_thm, deleteFindmax_pre_thm,
     balanced_mapTheory.balanced_map_distinct])
   |> update_precondition;
 
-val _ = translate balanced_mapTheory.trim_help_greater_def;
-val _ = translate balanced_mapTheory.trim_help_lesser_def;
-val _ = translate balanced_mapTheory.trim_help_middle_def;
-val _ = translate balanced_mapTheory.trim_def;
-val _ = translate balanced_mapTheory.insertMin_def;
-val _ = translate balanced_mapTheory.insertMax_def;
-val _ = translate balanced_mapTheory.bin_def;
-val _ = translate balanced_mapTheory.link_def;
-val _ = translate balanced_mapTheory.filterLt_help_def;
-val _ = translate balanced_mapTheory.filterLt_def;
-val _ = translate balanced_mapTheory.filterGt_help_def;
-val _ = translate balanced_mapTheory.filterGt_def;
-val _ = translate balanced_mapTheory.insertR_def;
-val _ = translate balanced_mapTheory.hedgeUnion_def;
-val _ = translate balanced_mapTheory.splitLookup_def;
-val _ = translate balanced_mapTheory.submap'_def;
+val _ = cml_trans balanced_mapTheory.trim_help_greater_def;
+val _ = cml_trans balanced_mapTheory.trim_help_lesser_def;
+val _ = cml_trans balanced_mapTheory.trim_help_middle_def;
+val _ = cml_trans balanced_mapTheory.trim_def;
+val _ = cml_trans balanced_mapTheory.insertMin_def;
+val _ = cml_trans balanced_mapTheory.insertMax_def;
+val _ = cml_trans balanced_mapTheory.bin_def;
+val _ = cml_trans balanced_mapTheory.link_def;
+val _ = cml_trans balanced_mapTheory.filterLt_help_def;
+val _ = cml_trans balanced_mapTheory.filterLt_def;
+val _ = cml_trans balanced_mapTheory.filterGt_help_def;
+val _ = cml_trans balanced_mapTheory.filterGt_def;
+val _ = cml_trans balanced_mapTheory.insertR_def;
+val _ = cml_trans balanced_mapTheory.hedgeUnion_def;
+val _ = cml_trans balanced_mapTheory.splitLookup_def;
+val _ = cml_trans balanced_mapTheory.submap'_def;
 
-val _ = translate balanced_mapTheory.null_def;
-val _ = translate balanced_mapTheory.lookup_def;
-val _ = translate balanced_mapTheory.member_def;
-val _ = translate balanced_mapTheory.empty_def;
-val _ = translate balanced_mapTheory.insert_def;
-val _ = translate balanced_mapTheory.delete_def;
-val _ = translate balanced_mapTheory.union_def;
-val _ = translate balanced_mapTheory.foldrWithKey_def;
-val _ = translate balanced_mapTheory.toAscList_def;
-val _ = translate balanced_mapTheory.compare_def;
-val _ = translate balanced_mapTheory.map_def;
-val _ = translate balanced_mapTheory.isSubmapOfBy_def;
-val _ = translate balanced_mapTheory.isSubmapOf_def;
-val _ = translate balanced_mapTheory.fromList_def;
+val _ = cml_trans balanced_mapTheory.null_def;
+val _ = cml_trans balanced_mapTheory.lookup_def;
+val _ = cml_trans balanced_mapTheory.member_def;
+val _ = cml_trans balanced_mapTheory.empty_def;
+val _ = cml_trans balanced_mapTheory.insert_def;
+val _ = cml_trans balanced_mapTheory.delete_def;
+val _ = cml_trans balanced_mapTheory.union_def;
+val _ = cml_trans balanced_mapTheory.foldrWithKey_def;
+val _ = cml_trans balanced_mapTheory.toAscList_def;
+val _ = cml_trans balanced_mapTheory.compare_def;
+val _ = cml_auto_trans balanced_mapTheory.map_def;
+val _ = cml_trans balanced_mapTheory.isSubmapOfBy_def;
+val _ = cml_trans balanced_mapTheory.isSubmapOf_def;
+val _ = cml_trans balanced_mapTheory.fromList_def;
 
 (* -- end of translation of balanced_map -- *)
 
-val r = translate regexp_compareW_def;
+val r = cml_auto_trans regexp_compareW_def;
 
 val _ = add_preferred_thy "-";
 Theorem mergesortN_ind =
   mergesortTheory.mergesortN_ind |> REWRITE_RULE[GSYM mllistTheory.drop_def]
-val r = translate (mergesortTheory.mergesortN_def |> REWRITE_RULE[GSYM mllistTheory.drop_def,GSYM mllistTheory.take_def]);
+val r = cml_auto_trans_pre "" (mergesortTheory.mergesortN_def |> REWRITE_RULE[GSYM mllistTheory.drop_def,GSYM mllistTheory.take_def]);
 
-Theorem mergesortn_side[local]:
+Theorem mergesortn_pre[local]:
   ∀x y z.
-  mergesortn_side x y z
+  mergesortn_pre x y z
 Proof
   completeInduct_on`y`>>
-  rw[Once (fetch "-" "mergesortn_side_def")]>>
+  rw[Once (fetch "-" "mergesortn_pre_def")]>>
   simp[arithmeticTheory.DIV2_def]
   >- (
     first_x_assum match_mp_tac>>
@@ -148,18 +148,18 @@ Proof
     match_mp_tac DIV_LESS_EQ>>
     simp[]
 QED
-val _ = mergesortn_side |> update_precondition;
+val _ = mergesortn_pre |> update_precondition;
 
 val _ = use_mem_intro := true;
-val r = translate build_or_def;
+val r = cml_auto_trans build_or_def;
 val _ = use_mem_intro := false;
 
-val r = translate normalize_def;
+val r = cml_auto_trans normalize_def;
 
-val r = translate mem_regexp_def;
-val r = translate exec_dfa_def;
+val r = cml_trans mem_regexp_def;
+val r = cml_trans_pre "" exec_dfa_def;
 
-val r = translate Brz_def;
+val r = cml_auto_trans_pre "" Brz_def;
 
 (* Version of compile_regexp that avoids dom_Brz and Brzozo.
    The latter functions are probably untranslatable. *)
@@ -212,7 +212,7 @@ Proof
   >> rw[pairTheory.ELIM_UNCURRY]
 QED
 
-val r = translate compile_regexp_with_limit_def;
+val r = cml_auto_trans_pre "" compile_regexp_with_limit_def;
 
 Definition regexp_matcher_with_limit_def:
   regexp_matcher_with_limit r s =
@@ -236,7 +236,7 @@ Proof
   >> rw[pairTheory.ELIM_UNCURRY]
 QED
 
-val r = translate regexp_matcher_with_limit_def;
+val r = cml_auto_trans_pre "" regexp_matcher_with_limit_def;
 
 Theorem mem_tolist[local]:
   MEM (toList l) (MAP toList ll) = MEM l ll
@@ -264,16 +264,16 @@ Proof
   >> fs[mlvectorTheory.length_toList]
 QED
 
-Theorem exec_dfa_side_imp[local]:
+Theorem exec_dfa_pre_imp[local]:
   !finals table n s.
    good_vec (MAP toList (toList table)) (toList finals)
     /\ EVERY (λc. MEM (ORD c) ALPHABET) (EXPLODE s)
     /\ n < length finals
-   ==> exec_dfa_side finals table n s
+   ==> exec_dfa_pre finals table n s
 Proof
   Induct_on `s`
-  >- fs[fetch "-" "exec_dfa_side_def"]
-  >> PURE_ONCE_REWRITE_TAC [fetch "-" "exec_dfa_side_def"]
+  >- fs[fetch "-" "exec_dfa_pre_def"]
+  >> PURE_ONCE_REWRITE_TAC [fetch "-" "exec_dfa_pre_def"]
   >> fs[good_vec_def,mlvectorTheory.length_toList]
   >> rpt GEN_TAC
   >> Induct_on `table`
@@ -322,8 +322,8 @@ Proof
 QED
 
 
-val compile_regexp_with_limit_side_def =
-    fetch"-" "compile_regexp_with_limit_side_def"
+val compile_regexp_with_limit_pre_def =
+    fetch"-" "compile_regexp_with_limit_pre_def"
 
 Theorem lem[local]:
   !bst. balanced_map$null bst <=> (bst = Tip)
@@ -331,22 +331,22 @@ Proof
   Cases >> rw[balanced_mapTheory.null_def]
 QED
 
-val brz_side_def =
-  fetch "-" "brz_side_def"
-    |> simp_rule [deleteFindmin_side_thm,lem]
+val brz_pre_def =
+  fetch "-" "brz_pre_def"
+    |> simp_rule [deleteFindmin_pre_thm,lem]
 
-Theorem brz_side_thm[local]:
-  !a b c d. brz_side a b c d
+Theorem brz_pre_thm[local]:
+  !a b c d. brz_pre a b c d
 Proof
-  Induct_on `d` >> rw[Once brz_side_def]
+  Induct_on `d` >> rw[Once brz_pre_def]
 QED
 
-val regexp_matcher_with_limit_side_def = Q.prove
-(`!r s. regexp_matcher_with_limit_side r s ⇔ T`,
-  rw[fetch "-" "regexp_matcher_with_limit_side_def"]
+val regexp_matcher_with_limit_pre_def = Q.prove
+(`!r s. regexp_matcher_with_limit_pre r s ⇔ T`,
+  rw[fetch "-" "regexp_matcher_with_limit_pre_def"]
   >> rpt strip_tac
-  >- simp[compile_regexp_with_limit_side_def, brz_side_thm]
-  >- (match_mp_tac exec_dfa_side_imp
+  >- simp[compile_regexp_with_limit_pre_def, brz_pre_thm]
+  >- (match_mp_tac exec_dfa_pre_imp
       >> rpt strip_tac
       >- (rw[tolist_fromlist_map_cancel]
        >> metis_tac[compile_regexp_with_limit_dom_brz,
@@ -381,7 +381,7 @@ Proof
   \\ fs [locationTheory.locnle_def] \\ EVAL_TAC \\ fs []
 QED
 
-val _ = translate locnle;
+val _ = cml_trans locnle;
 
 Theorem INTRO_FLOOKUP:
    (if n ∈ FDOM G.rules then
@@ -417,24 +417,24 @@ Proof
   \\ fs [EL_GENLIST]
 QED
 
-val r = translate all_charsets_eq;
-val r = translate charset_sing_eq;
+val r = cml_trans all_charsets_eq;
+val r = cml_trans_pre "" charset_sing_eq;
 
-val charset_sing_side = prove(
-  ``!c. charset_sing_side c = T``,
-  fs [fetch "-" "charset_sing_side_def"] \\ rw []
+val charset_sing_pre = prove(
+  ``!c. charset_sing_pre c = T``,
+  fs [fetch "-" "charset_sing_pre_def"] \\ rw []
   \\ match_mp_tac LESS_LESS_EQ_TRANS
   \\ qexists_tac `256` \\ fs [ORD_BOUND] \\ EVAL_TAC)
   |> update_precondition
 
 val _ = use_mem_intro := true;
-val r = translate EscapableChar_def;
+val r = cml_trans EscapableChar_def;
 val _ = use_mem_intro := false;
 
-val r = translate uncharset_char_def
-val uncharset_char_side = Q.prove(
-  `!x. uncharset_char_side x = T`,
-    rw[definition"uncharset_char_side_def"]
+val r = cml_trans_pre "" uncharset_char_def
+val uncharset_char_pre = Q.prove(
+  `!x. uncharset_char_pre x = T`,
+    rw[definition"uncharset_char_pre_def"]
     \\ once_rewrite_tac[WORD_AND_COMM]
     \\ `255n = 2 ** 8 - 1` by simp[] \\ pop_assum SUBST1_TAC
     \\ rename1`w  && _` \\ Cases_on`w`
@@ -458,15 +458,15 @@ val termination_lemma =
 
 (* top-level vals must not call functions (no_ptr_eq), so DigitSet is
    evaluated to a charset literal *)
-val _ = translate (DigitSet_def |> CONV_RULE (RHS_CONV EVAL));
+val _ = cml_trans (DigitSet_def |> CONV_RULE (RHS_CONV EVAL));
 
-val _ = translate
+val _ = cml_auto_trans_pre ""
   (parse_regexp_def |> SRULE [pegexecTheory.peg_exec_def,coreloop_def', rePEG_def,
        FUPDATE_LIST, option_CASE_FLOOKUP_SIMP]);
 
-val parse_regexp_side = Q.prove(
-  `∀x. parse_regexp_side x = T`,
-  rw[definition"parse_regexp_side_def"] \\
+val parse_regexp_pre = Q.prove(
+  `∀x. parse_regexp_pre x = T`,
+  rw[definition"parse_regexp_pre_def"] \\
   qspec_then`MAP add_loc x`strip_assume_tac (GEN_ALL termination_lemma) \\
   qmatch_abbrev_tac`IS_SOME (OWHILE f g h)` \\
   qmatch_assum_abbrev_tac`OWHILE f g' h = SOME _` \\
@@ -577,7 +577,7 @@ Definition notfound_string_def:
   notfound_string f = concat[«cake_grep: »;f;«: No such file or directory\n»]
 End
 
-val r = translate notfound_string_def;
+val r = cml_trans notfound_string_def;
 
 Quote add_cakeml:
   fun print_matching_lines_in_file m file =
@@ -667,7 +667,7 @@ Definition usage_string_def:
   usage_string = «Usage: grep <regex> <file> <file>...\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 val usage_string_v_thm = theorem"usage_string_v_thm";
 
@@ -675,7 +675,7 @@ Definition parse_failure_string_def:
   parse_failure_string r = concat[«Could not parse regexp: »;r;«\n»]
 End
 
-val r = translate parse_failure_string_def;
+val r = cml_trans parse_failure_string_def;
 
 (* TODO: This approach (with matcher argument as a function) does not play nicely with CF
 Definition match_line_def:
@@ -683,14 +683,14 @@ Definition match_line_def:
   case matcher line of | SOME T => T | _ => F
 End
 
-val r = translate match_line_def;
+val r = cml_trans match_line_def;
 *)
 Definition match_line_def:
   match_line r s =
     case regexp_matcher_with_limit r s of | SOME T => T | _ => F
 End
 
-val r = translate match_line_def;
+val r = cml_trans match_line_def;
 
 Definition build_matcher_def:
   build_matcher r s =
@@ -700,7 +700,7 @@ Definition build_matcher_def:
       match_line r (FRONT (explode s))
 End
 
-val r = translate build_matcher_def;
+val r = cml_trans build_matcher_def;
 
 val build_matcher_v_thm = theorem"build_matcher_v_thm";
 

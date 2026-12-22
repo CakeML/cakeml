@@ -14,7 +14,7 @@ val _ = diminish_srw_ss ["ABBREV"]
 val _ = translation_extends"lpr_arrayProg";
 
 (* TODO: Mostly copied from mlintTheory *)
-val result = translate (fromChar_unsafe_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val result = cml_trans (fromChar_unsafe_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
 Definition fromChars_range_unsafe_tail_def:
   fromChars_range_unsafe_tail b n str mul acc =
@@ -48,104 +48,88 @@ Proof
   rw[fromChars_range_unsafe_tail_eq]
 QED
 
-val result = translate fromChars_range_unsafe_tail_def;
+val result = cml_trans_pre "" fromChars_range_unsafe_tail_def;
 
-val fromchars_range_unsafe_tail_side_def = theorem"fromchars_range_unsafe_tail_side_def";
+val fromchars_range_unsafe_tail_pre_def = theorem"fromchars_range_unsafe_tail_pre_def";
 
-Theorem fromchars_range_unsafe_tail_side_def[allow_rebind]:
+Theorem fromchars_range_unsafe_tail_pre_def[allow_rebind]:
   ∀a1 a0 a2 a3 a4.
-    fromchars_range_unsafe_tail_side a0 a1 a2 a3 a4 ⇔
+    fromchars_range_unsafe_tail_pre a0 a1 a2 a3 a4 ⇔
       ¬(a1 ≤ a0) ⇒
       (T ∧ a1 < 1 + strlen a2 ∧ 0 < strlen a2) ∧
-      fromchars_range_unsafe_tail_side a0 (a1 − 1) a2 (a3 * 10)
+      fromchars_range_unsafe_tail_pre a0 (a1 − 1) a2 (a3 * 10)
                                        (a4 + fromChar_unsafe (strsub a2 (a1 − 1)) * a3)
 Proof
   Induct>>
-  rw[Once fromchars_range_unsafe_tail_side_def]>>
+  rw[Once fromchars_range_unsafe_tail_pre_def]>>
   simp[]>>eq_tac>>rw[ADD1]>>
   gvs[]
 QED
 
-val result = translate fromChars_range_unsafe_alt;
+val result = cml_trans_pre "" fromChars_range_unsafe_alt;
 
-val res = translate_no_ind (mlintTheory.fromChars_unsafe_def
+val res = cml_trans_pre "" (mlintTheory.fromChars_unsafe_def
                               |> REWRITE_RULE[maxSmall_DEC_def,padLen_DEC_eq]);
 
-Theorem fromChars_unsafe_ind[local]:
-  fromchars_unsafe_ind
-Proof
-  rewrite_tac [fetch "-" "fromchars_unsafe_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
-  \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
-  \\ rpt strip_tac
-  \\ fs [FORALL_PROD]
-  \\ fs [padLen_DEC_eq,ADD1]
-QED
+val result = cml_trans_pre "" lpr_parsingTheory.fromString_unsafe_def;
 
-val _ = fromChars_unsafe_ind |> update_precondition;
+val fromstring_unsafe_pre_def = definition"fromstring_unsafe_pre_def";
+val fromchars_unsafe_pre_def = theorem"fromchars_unsafe_pre_def";
+val fromchars_range_unsafe_pre_def = fetch "-" "fromchars_range_unsafe_pre_def";
 
-val result = translate lpr_parsingTheory.fromString_unsafe_def;
-
-val fromstring_unsafe_side_def = definition"fromstring_unsafe_side_def";
-val fromchars_unsafe_side_def = theorem"fromchars_unsafe_side_def";
-val fromchars_range_unsafe_side_def = fetch "-" "fromchars_range_unsafe_side_def";
-
-Theorem fromchars_unsafe_side_thm:
-  ∀n s. n ≤ LENGTH s ⇒ fromchars_unsafe_side n (strlit s)
+Theorem fromchars_unsafe_pre_thm:
+  ∀n s. n ≤ LENGTH s ⇒ fromchars_unsafe_pre n (strlit s)
 Proof
   completeInduct_on`n` \\ rw[]
-  \\ rw[Once fromchars_unsafe_side_def,fromchars_range_unsafe_side_def,fromchars_range_unsafe_tail_side_def]
+  \\ rw[Once fromchars_unsafe_pre_def,fromchars_range_unsafe_pre_def,fromchars_range_unsafe_tail_pre_def]
 QED
 
-val fromString_unsafe_side = Q.prove(
-  `∀x. fromstring_unsafe_side x = T`,
+val fromString_unsafe_pre = Q.prove(
+  `∀x. fromstring_unsafe_pre x = T`,
                                    Cases
-    \\ rw[fromstring_unsafe_side_def]
+    \\ rw[fromstring_unsafe_pre_def]
     \\ Cases_on`s` \\ fs[mlstringTheory.substring_def]
     \\ simp_tac bool_ss [ONE,SEG_SUC_CONS,SEG_LENGTH_ID]
-    \\ match_mp_tac fromchars_unsafe_side_thm
+    \\ match_mp_tac fromchars_unsafe_pre_thm
     \\ rw[]) |> update_precondition;
 
-val _ = translate blanks_def;
-val _ = translate tokenize_def;
+val _ = cml_trans blanks_def;
+val _ = cml_trans tokenize_def;
 
-val _ = translate tokenize_fast_def;
+val _ = cml_trans tokenize_fast_def;
 
-val _ = translate toks_def;
-val _ = translate parse_until_zero_def;
-val _ = translate parse_until_nn_def;
+val _ = cml_trans toks_def;
+val _ = cml_trans parse_until_zero_def;
+val _ = cml_trans_pre "" parse_until_nn_def;
 
-val parse_until_nn_side_def = theorem "parse_until_nn_side_def"
+val parse_until_nn_pre_def = theorem "parse_until_nn_pre_def"
 
-val parse_until_nn_side = Q.prove(`
-                                  !x y. parse_until_nn_side x y ⇔ T`,
+val parse_until_nn_pre = Q.prove(`
+                                  !x y. parse_until_nn_pre x y ⇔ T`,
                                                                    Induct>>
-                                  simp[parse_until_nn_def,Once parse_until_nn_side_def]>>
+                                  simp[parse_until_nn_def,Once parse_until_nn_pre_def]>>
                                   rw[]>>fs[]>>
                                   intLib.ARITH_TAC) |> update_precondition
 
-val _ = translate parse_PR_hint_def;
-(* val _ = translate lit_from_int_def;
+val _ = cml_trans parse_PR_hint_def;
+(* val _ = cml_trans lit_from_int_def;
 
-val lit_from_int_side_def = fetch "-" "lit_from_int_side_def"
+val lit_from_int_pre_def = fetch "-" "lit_from_int_pre_def"
 
-val lit_from_int_side = Q.prove(`
-  !x. lit_from_int_side x ⇔ T`,
-  rw[lit_from_int_side_def]>>
+val lit_from_int_pre = Q.prove(`
+  !x. lit_from_int_pre x ⇔ T`,
+  rw[lit_from_int_pre_def]>>
   intLib.ARITH_TAC) |> update_precondition *)
 
-val _ = translate parse_until_k_def;
-val _ = translate parse_clause_witness_def;
+val _ = cml_trans parse_until_k_def;
+val _ = cml_trans parse_clause_witness_def;
 
-val _ = translate parse_lprstep_def;
-val parse_lprstep_side_def = definition"parse_lprstep_side_def";
+val _ = cml_trans_pre "" parse_lprstep_def;
+val parse_lprstep_pre_def = definition"parse_lprstep_pre_def";
 
-val parse_lprstep_side = Q.prove(
-  `∀x. parse_lprstep_side x = T`,
-                               rw[parse_lprstep_side_def] >>
+val parse_lprstep_pre = Q.prove(
+  `∀x. parse_lprstep_pre x = T`,
+                               rw[parse_lprstep_pre_def] >>
     fs[integerTheory.int_ge]) |> update_precondition;
 
 (* Uncompressed parsing *)
@@ -263,54 +247,54 @@ Proof
              xsimpl
 QED
 
-val res = translate parse_vb_string_aux_def;
-val parse_vb_string_aux_side = Q.prove(
+val res = cml_trans_pre "" parse_vb_string_aux_def;
+val parse_vb_string_aux_pre = Q.prove(
   `∀a b c x y z. c <= strlen a ⇒
-    parse_vb_string_aux_side a b c x y z`,
+    parse_vb_string_aux_pre a b c x y z`,
                              ho_match_mp_tac parse_vb_string_aux_ind>>rw[]>>
-    rw[Once (fetch "-" "parse_vb_string_aux_side_def")]>>
+    rw[Once (fetch "-" "parse_vb_string_aux_pre_def")]>>
     fs[])
                                  |> update_precondition;
 
-val res = translate (parse_vb_string_def |> REWRITE_RULE [GSYM sub_check_def]);
-val parse_vb_string_side = Q.prove(
-  `∀a. parse_vb_string_side a = T`,
+val res = cml_trans_pre "" (parse_vb_string_def |> REWRITE_RULE [GSYM sub_check_def]);
+val parse_vb_string_pre = Q.prove(
+  `∀a. parse_vb_string_pre a = T`,
                                  EVAL_TAC>>
     rw[]>>
-    match_mp_tac parse_vb_string_aux_side>>
+    match_mp_tac parse_vb_string_aux_pre>>
     simp[]) |> update_precondition;
 
-val res = translate (parse_vb_string_head_def |> REWRITE_RULE [GSYM sub_check_def]);
-val parse_vb_string_head_side = Q.prove(
-  `∀a. parse_vb_string_head_side a = T`,
+val res = cml_trans_pre "" (parse_vb_string_head_def |> REWRITE_RULE [GSYM sub_check_def]);
+val parse_vb_string_head_pre = Q.prove(
+  `∀a. parse_vb_string_head_pre a = T`,
                                       EVAL_TAC>>
     rw[]>>
-    match_mp_tac parse_vb_string_aux_side>>
+    match_mp_tac parse_vb_string_aux_pre>>
     simp[]) |> update_precondition;
 
-val res = translate clausify_aux_def;
-val res = translate clausify_def;
+val res = cml_trans clausify_aux_def;
+val res = cml_trans clausify_def;
 
-val res = translate parse_vb_until_k_def;
-val res = translate parse_vb_clause_witness_def;
-val res = translate parse_vb_until_nn_def;
+val res = cml_trans parse_vb_until_k_def;
+val res = cml_trans parse_vb_clause_witness_def;
+val res = cml_trans_pre "" parse_vb_until_nn_def;
 
-val parse_vb_until_nn_side = Q.prove(
+val parse_vb_until_nn_pre = Q.prove(
   `∀a b.
-      parse_vb_until_nn_side a b = T`,
+      parse_vb_until_nn_pre a b = T`,
                                     Induct>>
-    rw[Once (fetch "-" "parse_vb_until_nn_side_def")]>>
+    rw[Once (fetch "-" "parse_vb_until_nn_pre_def")]>>
     intLib.ARITH_TAC)
                                |> update_precondition;
 
-val res = translate parse_vb_PR_hint_def;
+val res = cml_trans parse_vb_PR_hint_def;
 
-val res = translate do_PR_def;
+val res = cml_trans_pre "" do_PR_def;
 
-val do_pr_side = Q.prove(
+val do_pr_pre = Q.prove(
   `∀a b.
-      do_pr_side a b = T`,
-                        rw[Once (fetch "-" "do_pr_side_def")]>>
+      do_pr_pre a b = T`,
+                        rw[Once (fetch "-" "do_pr_pre_def")]>>
     intLib.ARITH_TAC)
                    |> update_precondition;
 
@@ -318,7 +302,7 @@ Definition c0_def:
   c0 = CHR 0
 End
 
-val c0_v_thm = translate c0_def;
+val c0_v_thm = cml_trans c0_def;
 
 Quote add_cakeml:
 fun parse_one_c lno fd =
@@ -647,8 +631,8 @@ Definition good_char_opt_def:
   (good_char_opt (SOME c) = good_char c)
 End
 
-val res = translate good_char_def;
-val res = translate good_char_opt_def;
+val res = cml_trans good_char_def;
+val res = cml_trans good_char_opt_def;
 
 (* Implements the general unsat checking routine that can be called
    in several different ways
@@ -981,30 +965,30 @@ Proof
   intLib.ARITH_TAC
 QED
 
-val _ = translate abs_compute;
+val _ = cml_trans abs_compute;
 
-val _ = translate max_lit_def;
+val _ = cml_trans max_lit_def;
 
-val toStdString_v_thm = translate toStdString_def;
+val toStdString_v_thm = cml_trans toStdString_def;
 
-val _ = translate print_clause_def;
+val _ = cml_trans print_clause_def;
 
-(* val _ = translate spt_center_def;
-val _ = translate apsnd_cons_def;
-val _ = translate spt_centers_def;
-val _ = translate spt_right_def;
-val _ = translate spt_left_def;
-val _ = translate combine_rle_def;
-val _ = translate spts_to_alist_def;
-val _ = translate toSortedAList_def; *)
+(* val _ = cml_trans spt_center_def;
+val _ = cml_trans apsnd_cons_def;
+val _ = cml_trans spt_centers_def;
+val _ = cml_trans spt_right_def;
+val _ = cml_trans spt_left_def;
+val _ = cml_trans combine_rle_def;
+val _ = cml_trans spts_to_alist_def;
+val _ = cml_trans toSortedAList_def; *)
 
-val _ = translate print_header_line_def;
+val _ = cml_trans print_header_line_def;
 
-val _ = translate print_dimacs_def;
+val _ = cml_trans_pre "" print_dimacs_def;
 
-val print_dimacs_side = Q.prove(
-  `∀x. print_dimacs_side x = T`,
-  rw[definition"print_dimacs_side_def"]>>
+val print_dimacs_pre = Q.prove(
+  `∀x. print_dimacs_pre x = T`,
+  rw[definition"print_dimacs_pre_def"]>>
   `0 ≤ 0:int` by fs[]>> drule max_lit_max_1>>
   simp[])
   |> update_precondition;
@@ -1322,7 +1306,7 @@ Proof
   simp[ADD1]
 QED
 
-val _ = translate rev_enum_def;
+val _ = cml_trans rev_enum_def;
 
 Definition rev_enum_full_def:
   rev_enum_full k fml =
@@ -1336,7 +1320,7 @@ Proof
   rw[rev_enum_full_def,rev_enum_rev_enumerate]
 QED
 
-val _ = translate rev_enum_full_def;
+val _ = cml_trans rev_enum_full_def;
 
 Theorem fml_rel_check_lpr_list:
   ∀steps mindel fml fmlls inds fmlls' inds' Clist earliest.

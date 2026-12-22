@@ -53,41 +53,38 @@ val _ = use_long_names := true;
  *   - This is a discrepancy between HOL's standard libraries and mllist.
  *     Probably the compiler should be using the mllist versions?
  *)
-val res = translate listTheory.EL;
-val list_el_side = Q.prove(
-  `!n xs. list_el_side n xs = (n < LENGTH xs)`,
-  Induct THEN Cases_on `xs` THEN ONCE_REWRITE_TAC [fetch "-" "list_el_side_def"]
+val res = cml_trans_pre "" listTheory.EL;
+val list_el_pre = Q.prove(
+  `!n xs. list_el_pre n xs = (n < LENGTH xs)`,
+  Induct THEN Cases_on `xs` THEN ONCE_REWRITE_TAC [fetch "-" "list_el_pre_def"]
   THEN fs[CONTAINER_def])
   |> update_precondition;
 
 (* -- *)
 
-val res = translate listTheory.REV_DEF;
-val res = translate listTheory.TAKE_def;
-val res = translate listTheory.DROP_def;
+val res = cml_trans listTheory.REV_DEF;
+val res = cml_trans listTheory.TAKE_def;
+val res = cml_trans listTheory.DROP_def;
 
-val r = translate_no_ind (INST_TYPE [beta |-> alpha] listTheory.LIST_TO_SET_DEF);
+val list_list_to_set_pre_def =
+  cml_trans_pre "" (INST_TYPE [beta |-> alpha] listTheory.LIST_TO_SET_DEF);
 
-Theorem list_list_to_set_ind[local]:
-  list_list_to_set_ind (:'a)
+Theorem list_list_to_set_pre[local]:
+  ∀l x. list_list_to_set_pre l x
 Proof
-  once_rewrite_tac [fetch "-" "list_list_to_set_ind_def"]
-  \\ rpt strip_tac
-  \\ qid_spec_tac ‘v4’
-  \\ Induct_on ‘v3’
-  \\ rpt strip_tac
-  \\ first_assum irule
+  Induct
+  \\ once_rewrite_tac [list_list_to_set_pre_def]
   \\ gvs []
 QED
 
-val _ = list_list_to_set_ind |> update_precondition;
+val _ = list_list_to_set_pre |> update_precondition;
 
-val _ = translate rich_listTheory.COUNT_LIST_AUX_def
+val _ = cml_trans rich_listTheory.COUNT_LIST_AUX_def
 
-val _ = translate rich_listTheory.COUNT_LIST_compute
+val _ = cml_trans rich_listTheory.COUNT_LIST_compute
 
-val res = translate $ listTheory.OPT_MMAP_def;
-val res = translate $ listTheory.dropWhile_def;
+val res = cml_auto_trans $ listTheory.OPT_MMAP_def;
+val res = cml_trans $ listTheory.dropWhile_def;
 
 (* ------------------------------------------------------------------------- *)
 (* sptree                                                                    *)
@@ -109,90 +106,87 @@ val _ = MapProgLib.add_fmap_for_cmp miscTheory.TotOrd_num_cmp;
 
 val RW = REWRITE_RULE;
 
-val _ = translate (alistTheory.alist_to_fmap_def |> RW [GSYM miscTheory.fmap_update_def]
+val _ = cml_trans (alistTheory.alist_to_fmap_def |> RW [GSYM miscTheory.fmap_update_def]
                                      |> INST_TYPE [alpha|->“:mlstring”]);
 
-val _ = translate (alistTheory.alist_to_fmap_def |> RW [GSYM miscTheory.fmap_update_def]
+val _ = cml_trans (alistTheory.alist_to_fmap_def |> RW [GSYM miscTheory.fmap_update_def]
                                      |> INST_TYPE [alpha|->“:int”]);
 
-val _ = translate (alistTheory.alist_to_fmap_def |> RW [GSYM miscTheory.fmap_update_def]
+val _ = cml_trans (alistTheory.alist_to_fmap_def |> RW [GSYM miscTheory.fmap_update_def]
                                      |> INST_TYPE [alpha|->“:num”]);
 
-val _ = translate (miscTheory.fmap_update_def |> GSYM |> oneline
+val _ = cml_trans (miscTheory.fmap_update_def |> GSYM |> oneline
                                               |> INST_TYPE [alpha|->“:mlstring”]);
 
-val _ = translate (miscTheory.fmap_update_def |> GSYM |> oneline
+val _ = cml_trans (miscTheory.fmap_update_def |> GSYM |> oneline
                                               |> INST_TYPE [alpha|->“:int”]);
 
-val _ = translate (miscTheory.fmap_update_def |> GSYM |> oneline
+val _ = cml_trans (miscTheory.fmap_update_def |> GSYM |> oneline
                                               |> INST_TYPE [alpha|->“:num”]);
 
 val _ = use_long_names := true;
 
-val res = translate (finite_mapTheory.FUPDATE_LIST_THM |> INST_TYPE [alpha |-> “:mlstring”]);
-val res = translate $ alistTheory.ADELKEY_def;
+val res = cml_trans (finite_mapTheory.FUPDATE_LIST_THM |> INST_TYPE [alpha |-> “:mlstring”]);
+val res = cml_trans $ alistTheory.ADELKEY_def;
 
-val r = translate miscTheory.make_even_def;
+val r = cml_trans miscTheory.make_even_def;
 
-val res = translate_no_ind miscTheory.anub_def;
+val misc_anub_pre_def = cml_auto_trans_pre "" miscTheory.anub_def;
 
-Theorem misc_anub_ind[local]:
-  misc_anub_ind (:'a) (:'b)
+Theorem misc_anub_pre[local]:
+  ∀l acc. misc_anub_pre l acc
 Proof
-  once_rewrite_tac [fetch "-" "misc_anub_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
+  ho_match_mp_tac miscTheory.anub_ind
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [misc_anub_pre_def]
   \\ rpt strip_tac
   \\ gvs [FORALL_PROD]
 QED
 
-val _ = misc_anub_ind |> update_precondition;
+val _ = misc_anub_pre |> update_precondition;
 
-val _ = translate miscTheory.lookup_any_def;
-val res = translate miscTheory.the_def;
+val _ = cml_trans miscTheory.lookup_any_def;
+val res = cml_trans miscTheory.the_def;
 
 (* ------------------------------------------------------------------------- *)
 (* pair, sum and option                                                      *)
 (* ------------------------------------------------------------------------- *)
 
-val res = translate sumTheory.ISL;
-val res = translate sumTheory.ISR;
-val r = translate optionTheory.IS_NONE_DEF;
-val _ = translate pairTheory.PAIR_MAP
-val _ = translate optionTheory.OPTION_BIND_def;
-val res = translate pairTheory.LEX_DEF;
+val res = cml_trans sumTheory.ISL;
+val res = cml_trans sumTheory.ISR;
+val r = cml_trans optionTheory.IS_NONE_DEF;
+val _ = cml_trans pairTheory.PAIR_MAP
+val _ = cml_trans optionTheory.OPTION_BIND_def;
+val res = cml_trans pairTheory.LEX_DEF;
 
 (* ------------------------------------------------------------------------- *)
 (* sorting                                                                   *)
 (* ------------------------------------------------------------------------- *)
 
-val res = translate sortingTheory.PART_DEF;
-val res = translate sortingTheory.PARTITION_DEF;
+val res = cml_trans sortingTheory.PART_DEF;
+val res = cml_trans sortingTheory.PARTITION_DEF;
 
 (* ------------------------------------------------------------------------- *)
 (* int_bitwise                                                               *)
 (* ------------------------------------------------------------------------- *)
 
 (* Signed constants and bit operations are independent of the target width. *)
-val _ = translate int_bitwiseTheory.int_not_def;
-val _ = translate int_bitwiseTheory.bits_of_num_def;
-val _ = translate int_bitwiseTheory.bits_of_int_def;
+val _ = cml_trans int_bitwiseTheory.int_not_def;
+val _ = cml_trans int_bitwiseTheory.bits_of_num_def;
+val _ = cml_trans_pre "" int_bitwiseTheory.bits_of_int_def;
 
-Theorem int_bitwise_bits_of_int_side[local]:
-  ∀i. int_bitwise_bits_of_int_side i
+Theorem int_bitwise_bits_of_int_pre[local]:
+  ∀i. int_bitwise_bits_of_int_pre i
 Proof
-  rw [fetch "-" "int_bitwise_bits_of_int_side_def",
+  rw [fetch "-" "int_bitwise_bits_of_int_pre_def",
       int_bitwiseTheory.int_not_def] \\ intLib.COOPER_TAC
 QED
-val _ = update_precondition int_bitwise_bits_of_int_side;
+val _ = update_precondition int_bitwise_bits_of_int_pre;
 
-val _ = translate int_bitwiseTheory.num_of_bits_def;
-val _ = translate int_bitwiseTheory.int_of_bits_def;
-val _ = translate int_bitwiseTheory.bits_bitwise_def;
-val _ = translate int_bitwiseTheory.int_bitwise_def;
+val _ = cml_trans int_bitwiseTheory.num_of_bits_def;
+val _ = cml_trans int_bitwiseTheory.int_of_bits_def;
+val _ = cml_trans int_bitwiseTheory.bits_bitwise_def;
+val _ = cml_trans int_bitwiseTheory.int_bitwise_def;
 Theorem boolean_ops[local]:
   (($/\ : bool -> bool -> bool) = λx y. x /\ y) ∧
   (($\/ : bool -> bool -> bool) = λx y. x \/ y)
@@ -200,10 +194,10 @@ Proof
   simp [FUN_EQ_THM]
 QED
 
-val _ = translate (int_bitwiseTheory.int_and_def |> SRULE [FUN_EQ_THM]
+val _ = cml_trans (int_bitwiseTheory.int_and_def |> SRULE [FUN_EQ_THM]
   |> ONCE_REWRITE_RULE [boolean_ops]);
-val _ = translate (int_bitwiseTheory.int_or_def |> SRULE [FUN_EQ_THM] |> ONCE_REWRITE_RULE [boolean_ops]);
-val _ = translate (int_bitwiseTheory.int_xor_def |> SRULE [FUN_EQ_THM] |> ONCE_REWRITE_RULE [boolean_ops]);
+val _ = cml_trans (int_bitwiseTheory.int_or_def |> SRULE [FUN_EQ_THM] |> ONCE_REWRITE_RULE [boolean_ops]);
+val _ = cml_trans (int_bitwiseTheory.int_xor_def |> SRULE [FUN_EQ_THM] |> ONCE_REWRITE_RULE [boolean_ops]);
 
 (* ------------------------------------------------------------------------- *)
 (* integer_word, multiword and byte                                          *)
@@ -213,20 +207,22 @@ val _ = translate (int_bitwiseTheory.int_xor_def |> SRULE [FUN_EQ_THM] |> ONCE_R
 fun translate_word_conversions ty = let
   val spec = INST_TYPE [alpha |-> ty]
   val conv = GEN_ALL o CONV_RULE wordsLib.WORD_CONV o spec o SPEC_ALL
-  val _ = translate (integer_wordTheory.w2i_eq_w2n |> conv)
-  val r = translate_no_ind (multiwordTheory.n2mw_def |> conv)
-  val pre_tm = hd (hyp r)
-  val pre_name = fst (dest_const pre_tm)
-  val pre_def = fetch "-" (pre_name ^ "_def")
+  val _ = cml_trans (integer_wordTheory.w2i_eq_w2n |> conv)
+  val pre_def = cml_trans_pre "" (multiwordTheory.n2mw_def |> conv)
+  val pre_tm = pre_def |> SPEC_ALL |> concl |> lhs
+  val n = mk_var ("n", type_of (rand pre_tm))
+  val pre_tm = mk_forall (n, mk_comb (rator pre_tm, n))
+  val pre_name = fst (dest_const (rator (snd (dest_forall pre_tm))))
   val total = prove (pre_tm,
-    rw [pre_def] \\ completeInduct_on `v1` \\ last_x_assum irule
+    completeInduct_on `n` \\ once_rewrite_tac [pre_def]
     \\ rw [] \\ first_x_assum irule \\ simp [DIV_LT_X])
+
   val _ = save_thm (pre_name ^ "_total", total)
   val _ = update_precondition total
-  val _ = translate (multiwordTheory.i2mw_def |> conv)
-  val _ = translate (byteTheory.byte_index_def |> conv)
-  val _ = translate (if ty = “:32” then byteTheory.set_byte_32 else byteTheory.set_byte_64)
-  val _ = translate (byteTheory.bytes_to_word_def |> conv)
+  val _ = cml_trans (multiwordTheory.i2mw_def |> conv)
+  val _ = cml_trans (byteTheory.byte_index_def |> conv)
+  val _ = cml_trans (if ty = “:32” then byteTheory.set_byte_32 else byteTheory.set_byte_64)
+  val _ = cml_trans (byteTheory.bytes_to_word_def |> conv)
  in () end;
 val _ = List.app translate_word_conversions [“:32”,“:64”];
 
@@ -246,18 +242,18 @@ Proof
   \\ fs [locationTheory.locnle_def] \\ EVAL_TAC \\ fs []
 QED
 
-val _ = translate locnle;
+val _ = cml_trans locnle;
 
-val _ = translate grammarTheory.ptree_head_def
+val _ = cml_trans grammarTheory.ptree_head_def
 
 (* ------------------------------------------------------------------------- *)
 (* errorLogMonad                                                             *)
 (* ------------------------------------------------------------------------- *)
 
-val res = translate $ errorLogMonadTheory.return_def;
-val res = translate $ errorLogMonadTheory.bind_def;
-val res = translate $ errorLogMonadTheory.log_def;
-val res = translate $ errorLogMonadTheory.error_def;
+val res = cml_trans $ errorLogMonadTheory.return_def;
+val res = cml_auto_trans $ errorLogMonadTheory.bind_def;
+val res = cml_trans $ errorLogMonadTheory.log_def;
+val res = cml_trans $ errorLogMonadTheory.error_def;
 
 (* ------------------------------------------------------------------------- *)
 (* bitstring and numposrep                                                   *)
@@ -265,21 +261,21 @@ val res = translate $ errorLogMonadTheory.error_def;
 
 val _ = use_long_names := false;
 
-val _ = translate bitstringTheory.zero_extend_def
-val _ = translate bitstringTheory.fixwidth_def
-val _ = translate bitstringTheory.field_def
-val _ = translate bitstringTheory.v2n_def;
+val _ = cml_trans bitstringTheory.zero_extend_def
+val _ = cml_trans bitstringTheory.fixwidth_def
+val _ = cml_auto_trans bitstringTheory.field_def
+val _ = cml_auto_trans_pre "" bitstringTheory.v2n_def;
 
-Theorem l2n_side:
-  ∀b a. a ≠ 0 ⇒ l2n_side a b
+Theorem l2n_pre:
+  ∀b a. a ≠ 0 ⇒ l2n_pre a b
 Proof
   Induct>>
-  rw[Once (fetch"-""l2n_side_def")]
+  rw[Once (fetch"-""l2n_pre_def")]
 QED
 
-val _ = update_precondition l2n_side;
+val _ = update_precondition l2n_pre;
 
-val v2n_side = Q.prove(`
-  v2n_side v ⇔ T`,
+val v2n_pre = Q.prove(`
+  v2n_pre v ⇔ T`,
   EVAL_TAC>>
-  fs[l2n_side]) |> update_precondition;
+  fs[l2n_pre]) |> update_precondition;

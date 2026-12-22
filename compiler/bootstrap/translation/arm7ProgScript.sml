@@ -48,9 +48,9 @@ fun def_of_const tm = let
 
 val _ = (find_def_for_const := def_of_const);
 
-val _ = translate (conv32_RHS integer_wordTheory.WORD_LEi);
+val _ = cml_trans (conv32_RHS integer_wordTheory.WORD_LEi);
 
-val _ = translate EncodeARMImmediate_eqn;
+val _ = cml_trans EncodeARMImmediate_eqn;
 
 val cases_defs = LIST_CONJ
   [TypeBase.case_def_of “:asm$inst”,
@@ -281,11 +281,11 @@ val d1 = CONJ d1 $ Define ‘arm7_enc_FPFma a b c =
 
 val def = arm7_enc_thm |> SIMP_RULE std_ss [APPEND] |> SIMP_RULE std_ss [GSYM d1];
 
-val res = CONJUNCTS d1 |> map SPEC_ALL |> map translate;
+val res = CONJUNCTS d1 |> map SPEC_ALL |> map cml_auto_trans;
 
-val res = translate def;
+val res = cml_trans def;
 
-val res = translate (arm7_config_def |> SIMP_RULE std_ss[valid_immediate_def] |> gconv)
+val res = cml_auto_trans (arm7_config_def |> SIMP_RULE std_ss[valid_immediate_def] |> gconv)
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 

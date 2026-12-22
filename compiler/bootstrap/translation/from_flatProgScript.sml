@@ -71,49 +71,49 @@ val _ = use_long_names:=true;
 (* flat_to_clos                                                              *)
 (* ------------------------------------------------------------------------- *)
 
-val r = translate flat_to_closTheory.dest_pat_pmatch;
-val r = translate flat_to_closTheory.arg1_pmatch;
-val r = translate flat_to_closTheory.arg2_pmatch;
-val r = translate flat_to_closTheory.dest_nop_def;
+val r = cml_trans flat_to_closTheory.dest_pat_pmatch;
+val r = cml_trans flat_to_closTheory.arg1_pmatch;
+val r = cml_trans flat_to_closTheory.arg2_pmatch;
+val r = cml_trans flat_to_closTheory.dest_nop_def;
 
 val _ = patternMatchesSyntax.temp_enable_pmatch();
 
-val _ = translate flat_to_closTheory.CopyWord_checked_def;
+val _ = cml_auto_trans_pre "" flat_to_closTheory.CopyWord_checked_def;
 
 Theorem flat_to_clos_copyword_checked_total[local]:
   ∀trace source_array alloc_new.
-    flat_to_clos_copyword_checked_side trace source_array alloc_new ⇔ T
+    flat_to_clos_copyword_checked_pre trace source_array alloc_new ⇔ T
 Proof
   rpt gen_tac
   \\ Cases_on `alloc_new`
-  \\ simp [DB.fetch "-" "flat_to_clos_copyword_checked_side_def"]
+  \\ simp [DB.fetch "-" "flat_to_clos_copyword_checked_pre_def"]
 QED
 
 val _ = update_precondition flat_to_clos_copyword_checked_total;
 
-val _ = translate flat_to_closTheory.compile_smallnum_const_arith_def;
+val _ = cml_auto_trans_pre "" flat_to_closTheory.compile_smallnum_const_arith_def;
 
 Theorem flat_to_clos_compile_smallnum_const_arith_total[local]:
-  ∀t a xs. flat_to_clos_compile_smallnum_const_arith_side t a xs ⇔ T
+  ∀t a xs. flat_to_clos_compile_smallnum_const_arith_pre t a xs ⇔ T
 Proof
-  rw [DB.fetch "-" "flat_to_clos_compile_smallnum_const_arith_side_def"]
+  rw [DB.fetch "-" "flat_to_clos_compile_smallnum_const_arith_pre_def"]
   \\ intLib.ARITH_TAC
 QED
 
 val _ = update_precondition flat_to_clos_compile_smallnum_const_arith_total;
 
-val r = translate flat_to_closTheory.compile_def;
+val r = cml_auto_trans flat_to_closTheory.compile_def;
 
-val r = translate flat_to_closTheory.compile_decs_def;
+val r = cml_trans flat_to_closTheory.compile_decs_def;
 
-val r = translate (EVAL “clos_interpreter”)
+val r = cml_trans (EVAL “clos_interpreter”)
 
-val r = translate clos_interpTheory.can_interpret_op_pmatch;
+val r = cml_trans clos_interpTheory.can_interpret_op_pmatch;
 val _ = temp_delsimps ["NORMEQ_CONV"]
 
-val r = translate (clos_interpTheory.check_size_op_pmatch |> RW [GSYM sub_check_def]);
+val r = cml_trans (clos_interpTheory.check_size_op_pmatch |> RW [GSYM sub_check_def]);
 
-val r = translate clos_interpTheory.to_constant_op_pmatch;
+val r = cml_trans clos_interpTheory.to_constant_op_pmatch;
 
 fun one_line_ify_mutrec def = let
   val ths = CONJUNCTS def |> map SPEC_ALL
@@ -129,44 +129,43 @@ fun one_line_ify_mutrec def = let
 Theorem can_interpret_ind = (DefnBase.lookup_indn “can_interpret” |> valOf |> fst);
 Theorem check_size_ind = (DefnBase.lookup_indn “check_size” |> valOf |> fst);
 
-val res = translate_no_ind $ one_line_ify_mutrec (clos_interpTheory.check_size_def |> RW [GSYM sub_check_def]);
+val clos_interp_check_size_pre_def =
+  cml_auto_trans_pre "" $ one_line_ify_mutrec (clos_interpTheory.check_size_def |> RW [GSYM sub_check_def]);
 
-Theorem clos_interp_check_size_ind[local]:
-  clos_interp_check_size_ind
+Theorem clos_interp_check_size_pre[local]:
+  (∀n x. clos_interp_check_size_pre n x) ∧
+  (∀n xs. clos_interp_check_size_list_pre n xs)
 Proof
-  once_rewrite_tac [fetch "-" "clos_interp_check_size_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
+  ho_match_mp_tac (latest_ind ())
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [clos_interp_check_size_pre_def]
   \\ rpt strip_tac
   \\ gvs [FORALL_PROD, sub_check_def]
 QED
 
-val res = clos_interp_check_size_ind |> update_precondition;
+val res = clos_interp_check_size_pre |> update_precondition;
 
-val r = translate clos_interpTheory.insert_interp_def;
+val r = cml_auto_trans clos_interpTheory.insert_interp_def;
 
-val r = translate flat_to_closTheory.inc_compile_decs_def;
-
-val _ = (length (hyp r) = 0)
-        orelse failwith "Unproved side condition: flat_to_clos_inc_compile_decs";
-
-val r = translate clos_interpTheory.clos_interpreter_def;
-val r = translate clos_interpTheory.compile_init_def;
-val r = translate closLangTheory.has_install_def;
-val r = translate clos_interpTheory.attach_interpreter_def;
-val r = translate flat_to_closTheory.compile_prog_def;
+val r = cml_trans flat_to_closTheory.inc_compile_decs_def;
 
 val _ = (length (hyp r) = 0)
-        orelse failwith "Unproved side condition: flat_to_clos_compile_prog";
+        orelse failwith "Unproved precondition: flat_to_clos_inc_compile_decs";
+
+val r = cml_auto_trans clos_interpTheory.clos_interpreter_def;
+val r = cml_trans clos_interpTheory.compile_init_def;
+val r = cml_trans closLangTheory.has_install_def;
+val r = cml_trans clos_interpTheory.attach_interpreter_def;
+val r = cml_trans flat_to_closTheory.compile_prog_def;
+
+val _ = (length (hyp r) = 0)
+        orelse failwith "Unproved precondition: flat_to_clos_compile_prog";
 
 (* ------------------------------------------------------------------------- *)
 (* backend                                                                   *)
 (* ------------------------------------------------------------------------- *)
 
-val _ = translate backendTheory.from_flat_def;
+val _ = cml_trans backendTheory.from_flat_def;
 
 (* ------------------------------------------------------------------------- *)
 

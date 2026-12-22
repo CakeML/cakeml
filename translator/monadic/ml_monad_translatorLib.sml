@@ -462,7 +462,7 @@ fun get_curr_env () =
     nsLookup env.v (Short "f") = SOME (Recclosure env1 code "f")
   for each local function that they depend on. There can be many of these and
   they mention no variables apart from environments, so they are kept as
-  hypotheses, i.e. they are not made part of the side conditions.
+  hypotheses, i.e. they are not made part of the preconditions.
 *)
 fun is_local_lookup tm =
   can (match_term nsLookup_pat) tm andalso
@@ -478,7 +478,7 @@ fun disch_unless p th =
   List.foldl (fn (h,th) => if p h then th else DISCH h th) th (hyp th);
 
 (* Same as disch_asms, but leaves the lookups of local functions *)
-fun disch_side_asms th =
+fun disch_nonlocal_asms th =
   let val discharged = disch_unless is_local_lookup th
                        |> PURE_REWRITE_RULE [AND_IMP_INTRO]
   in if is_imp (concl discharged) then discharged
@@ -1365,7 +1365,7 @@ fun inst_EvalM_bind th1 th2 = let
     val st_var = mk_var("st", !(#refs_type translator_state))
     val n_st = my_list_mk_comb(SND_const, [mk_comb(x,st_var)])
     val th2' = INST [st_var |-> n_st] th2'
-    val th1' = disch_side_asms th1
+    val th1' = disch_nonlocal_asms th1
     val result = MATCH_MP EvalM_bind (CONJ th1' th2')
     val result = UNDISCH result
 in result end;
@@ -1824,7 +1824,7 @@ fun inst_list_EvalM_env xl th = let
                  |> REWRITE_RULE [lookup_cons_write,lookup_var_write]
                  |> CONV_RULE (DEPTH_CONV mlstring_EQ_CONV)
                  |> SIMP_RULE bool_ss [SafeVar_def]
-                 |> disch_side_asms
+                 |> disch_nonlocal_asms
 
     val state_var = get_EvalM_state (UNDISCH_ALL th1 |> concl)
 
@@ -1977,7 +1977,7 @@ and pmatch_m2deep ctxt tm = let
 
   val _ = pmatch_index := (!pmatch_index - 1)
   val th = MY_MATCH_MP th (x_res |> UNDISCH)
-  (* ^ strange bug with MATCH_MP: the side function
+  (* ^ strange bug with MATCH_MP: the precondition
        variable is sometimes renamed?? *)
   val th = UNDISCH_ALL (th |> CONJUNCT2)
   in th end handle HOL_ERR e =>
@@ -2079,7 +2079,7 @@ and inst_EvalM_handle ctxt EvalM_th tm = let
         val a_th = prove_in ctxt (a,EVAL_TAC)
     in MP th a_th end
     val lemma2 = prove_assumption lemma1 |> prove_assumption |> UNDISCH
-    val lemma3 = MATCH_MP lemma2 (disch_side_asms thx)
+    val lemma3 = MATCH_MP lemma2 (disch_nonlocal_asms thx)
 
     (* Match with thy2 *)
     val lemma4 = PURE_REWRITE_RULE [write_list_def] lemma3
@@ -2119,14 +2119,14 @@ and inst_EvalM_otherwise ctxt tm = let
                   |> REWRITE_RULE [lookup_cons_write,lookup_var_write]
                   |> CONV_RULE (DEPTH_CONV mlstring_EQ_CONV)
                   |> REWRITE_RULE []
-                  |> REWRITE_RULE [SafeVar_def] |> disch_side_asms
+                  |> REWRITE_RULE [SafeVar_def] |> disch_nonlocal_asms
     val st2 = concl th2 |> dest_imp |> snd |> get_EvalM_state
     val assums = concl th2 |> dest_imp |> fst
     val assums_eq = mk_comb(mk_abs(st2, assums), st2) |> BETA_CONV
     val th3 = CONV_RULE ((RATOR_CONV o RAND_CONV)
                 (PURE_ONCE_REWRITE_CONV [GSYM assums_eq])) th2 |>
               Q.GEN `i` |> GEN st2
-    val th4 = CONJ (disch_side_asms th1) th3
+    val th4 = CONJ (disch_nonlocal_asms th1) th3
     val result = MATCH_MP (SPEC_ALL EvalM_otherwise) th4 |>
                  CONV_RULE ((RATOR_CONV o RAND_CONV) (DEPTH_CONV BETA_CONV)) |>
                  UNDISCH
@@ -2142,8 +2142,8 @@ and m2deep_normal_fun_app ctxt tm = let
                 (PURE_REWRITE_CONV [ArrowM_def])))
     val thf = INST_ro thf
     val (thx,is_monad) = (
-      (hol2deep ctxt x |> HO_MATCH_MP (ISPEC_EvalM Eval_IMP_PURE) |> disch_side_asms, false)
-      handle _ => (disch_side_asms (m2deep ctxt x), true)
+      (hol2deep ctxt x |> HO_MATCH_MP (ISPEC_EvalM Eval_IMP_PURE) |> disch_nonlocal_asms, false)
+      handle _ => (disch_nonlocal_asms (m2deep ctxt x), true)
     )
     val thx = INST_ro thx
     (* If the argument is monadic, clean it by removing Eq and EqSt*)
@@ -2328,8 +2328,8 @@ and m2deep ctxt tm =
     val th2 = m2deep ctxt x2
     val (th1,th2) = inst_ro th1 th2
     val result = MATCH_MP (ISPEC_EvalM EvalM_PtrEq_If)
-               (LIST_CONJ (List.map disch_side_asms [th0, th1, th2]))
-      |> ml_translatorLib.discharge_ptr_eq_side |> UNDISCH
+               (LIST_CONJ (List.map disch_nonlocal_asms [th0, th1, th2]))
+      |> ml_translatorLib.discharge_ptr_eq_pre |> UNDISCH
     in check_inv "if ptr_eq" tm result end else
   (* if statements *)
   if can (match_term if_statement_pat) tm then let
@@ -2339,7 +2339,7 @@ and m2deep ctxt tm =
     val th1 = m2deep ctxt x1
     val th2 = m2deep ctxt x2
     val (th1,th2) = inst_ro th1 th2
-    val th = MATCH_MP (ISPEC_EvalM EvalM_If) (LIST_CONJ (List.map disch_side_asms [th0, th1, th2]))
+    val th = MATCH_MP (ISPEC_EvalM EvalM_If) (LIST_CONJ (List.map disch_nonlocal_asms [th0, th1, th2]))
     val result = UNDISCH th
     in check_inv "if" tm result end else
   (* access functions *)
@@ -2467,6 +2467,7 @@ and m2deep ctxt tm =
     val _ = debug_print "normal function application" tm
     val result = m2deep_normal_fun_app ctxt tm
     in check_inv "comb" tm result end else
+  if is_const tm then raise UnableToTranslate tm else
   failwith ("cannot translate: " ^ term_to_string tm);
 
 
@@ -2562,41 +2563,16 @@ local (* ported from ml_translatorLib *)
 
 in
 
-  fun print_unable_to_prove_ind_thm goal original_def ml_name = let
+  fun print_unable_to_prove_ind_thm original_def = let
     val name = guess_def_name original_def
-    val thy_const = original_def |> SPEC_ALL |> CONJUNCTS |> hd |>
-                    SPEC_ALL |> concl |> dest_eq |> fst |> repeat rator
-                    |> dest_thy_const
-    val _ = print ("\nERROR: Unable to prove induction for "^name^"\n")
-    val _ = print ("\n")
-    val _ = HOLFlags.with_bflags [(Parse.show_types, true)] print_term goal
+    val _ = print ("\nERROR: Unable to prove induction for "^name^".\n")
     val line_length = 53
     val _ = map print (break_line_at line_length "\n  "
-      ("This induction goal has been left as an assumption on the theorem "^
-       "returned by the translator. You can prove it with something like "^
-       "the following before "^(#Name thy_const)^" is used in subsequent "^
-       "translations."))
-    val _ = print ("\n")
-    val _ = print ("\nval res = m_translate "^name^";")
-    val _ = print ("\n")
-    val _ = print ("\nval ind_lemma = Q.prove(")
-    val _ = print ("\n  `^(first is_forall (hyp res))`,")
-    val _ = print ("\n  rpt gen_tac")
-    val _ = print ("\n  \\\\ strip_tac")
-    val _ = print ("\n  \\\\ ho_match_mp_tac (<relevant induction theorem>)")
-    val _ = print ("\n  \\\\ rpt strip_tac")
-    val _ = print ("\n  \\\\ match_mp_tac <relevant helper theorem>")
-    val _ = print ("\n  \\\\ last_x_assum match_mp_tac")
-    val _ = print ("\n  \\\\ rpt strip_tac")
-    val _ = print ("\n  \\\\ <unfold definitions and finish proof>)")
-    val _ = print ("\n  |> update_precondition;")
-    val _ = print ("\n")
-    val _ = map print (break_line_at line_length "\n  "
-      ("The relevant induction theorem will likely be saved in the database " ^
-       "as "^(#Name thy_const)^"_ind. Some helper theorems have been saved " ^
-       "in the database as "^(#Name thy_const)^"_helper_X."))
-    val _ = print ("\n")
-    val _ = print ("\n")
+      ("Translate it with cml_m_trans_pre instead. That proves the " ^
+       "certificate by induction on the precondition it defines, " ^
+       "which can then be proved by the user, e.g. by induction on " ^
+       "the definition, and be removed using update_precondition."))
+    val _ = print ("\n\n")
     in () end;
 
 end (* end local *)
@@ -2773,33 +2749,14 @@ fun apply_ind ctxt thms ind = let
         \\ fs[]
         \\ metis_tac[])
 
-    fun store_helper_theorems fname index [] = ()
-      | store_helper_theorems fname index (thm::thms) =
-          let val name = (fname ^ "_helper_" ^ int_to_string(index))
-          in
-            #induction_helper_thms translator_state :=
-              (name, thm) :: (!(#induction_helper_thms translator_state));
-            store_helper_theorems fname (index + 1) thms
-          end
-
     val lemma = prove_ind_thm goal goals ind_thm
     handle HOL_ERR _ => let
-      val (_,ml_name,def,_,_) = hd thms
-      val ind_hyp = ind_thm |> UNDISCH_ALL |> hyp |> hd
-      val lemma = mk_imp(hs, ind_hyp) |> ASSUME |> UNDISCH_ALL |>
-                  HO_MATCH_MP ind_thm |> DISCH hs (* leave goal on assumptions *)
+      val (_,_,def,_,_) = hd thms
       in
-        store_helper_theorems ml_name 0 (List.map (fst o snd) goals);
-        print_unable_to_prove_ind_thm (mk_imp (hs, ind_hyp)) def ml_name;
-        lemma
-      end
-    handle _ => let
-      val (_,ml_name,def,_,_) = hd thms
-      val lemma = ASSUME goal |> UNDISCH_ALL |> DISCH hs
-      in
-        store_helper_theorems ml_name 0 (List.map (fst o snd) goals);
-        print_unable_to_prove_ind_thm goal def ml_name;
-        lemma
+        print_unable_to_prove_ind_thm def;
+        raise ERR "cml_m_trans" ("unable to prove induction for " ^
+                  comma (List.map #1 thms) ^
+                  ": translate with cml_m_trans_pre instead")
       end
 
     val results = UNDISCH lemma |> CONJUNCTS |> List.map SPEC_ALL
@@ -2842,7 +2799,7 @@ fun get_manip_functions_defs () = let
         defs_list (!(#farrays_functions_defs translator_state))
 in defs_list end
 
-fun extract_precondition_non_rec th pre_var =
+fun extract_precondition_non_rec allow_pre th pre_var =
   if not (is_imp (concl th)) then (th, NONE) else let
     val rw_thms =
       case (!(#store_pinv_def translator_state)) of
@@ -2858,6 +2815,8 @@ fun extract_precondition_non_rec th pre_var =
     in if Teq rhs then
       (UNDISCH_ALL (SIMP_RULE std_ss [EVAL_PRECONDITION_T] th),NONE)
     else let
+    val _ = allow_pre orelse
+            raise PreconditionGenerated [pre_var |> repeat rator |> dest_var |> fst]
     val def_tm = mk_eq(pre_var,rhs)
     val pre_def = quietDefine [ANTIQUOTE def_tm]
     val c = REWR_CONV (GSYM pre_def)
@@ -2876,12 +2835,14 @@ fun get_monad_pre_var th lhs fname = let
           fun mk_fun_ty (tm, acc) = mk_type("fun", [type_of tm, acc])
           val args = state_var :: (dest_args lhs)
           val ty = List.foldr mk_fun_ty bool args
-          val v = mk_var(fname ^ "_side", ty)
+          val v = mk_var(pre_name_of fname, ty)
         in
           List.foldl (fn (x, y) => mk_comb(y, x)) v args end)
   end;
 
-fun extract_precondition_rec thms = let
+(* allow_pre: whether a precondition may be defined; force_pre: whether a
+   precondition is to be defined even if none is needed *)
+fun extract_precondition_rec allow_pre force_pre thms = let
   fun rephrase_pre (fname,ml_fname,def,th) = let
     val (lhs,_) = dest_eq (concl def)
     val pre_var = get_monad_pre_var th lhs fname
@@ -2918,9 +2879,11 @@ fun extract_precondition_rec thms = let
                 ([rw2, PreImp_def, PRECONDITION_def, CONTAINER_def] @ rw_thms) THENC SIMP_CONV (srw_ss()++ARITH_ss) [FALSE_def,TRUE_def])
           |> concl |> rand) |> Teq)
   val no_pre = (not o (List.exists (fn x => not x))) (List.map is_true_pre thms)
+  val _ = no_pre orelse allow_pre orelse
+          raise PreconditionGenerated (List.map #1 thms)
 
   (* if no pre then remove pre_var from thms *)
-  in if no_pre then let
+  in if no_pre andalso not force_pre then let
     fun remove_pre_var (fname,ml_fname,def,th,pre_var,tm1,tm2,rw2) = let
       val th5 = INST ss th
                 |> SIMP_RULE bool_ss [PRECONDITION_EQ_CONTAINER]
@@ -2934,7 +2897,7 @@ fun extract_precondition_rec thms = let
     fun get_pre_var_EvalM_pair (fname,ml_fname,def,th,pre_var,tm1,tm2,rw2) = let
         val EvalM_tm = UNDISCH_ALL th |> concl
         val pre_var =
-          get_monad_pre_var th (concl def |> dest_eq |> fst) ml_fname
+          get_monad_pre_var th (concl def |> dest_eq |> fst) fname
     in (pre_var, EvalM_tm) end
     val pre_var_EvalM_pairs = List.map get_pre_var_EvalM_pair thms
     (* Those rewrites won't be used for any proof:
@@ -3082,7 +3045,10 @@ in tys end;
 
 ******************************************************************************)
 
-fun m_translate_main ctxt def =
+(* allow_pre: whether the translation may have a precondition; force_pre:
+   whether it must have one; pre_names: the names for the preconditions of the
+   functions in def, or [] for the default names *)
+fun m_translate_main ctxt (allow_pre,force_pre,pre_names) def =
   (let
     (* Instantiate the monadic type if necessary -
        the state and the exceptions can't be polymorphic *)
@@ -3104,6 +3070,13 @@ fun m_translate_main ctxt def =
     val (is_rec,defs,ind) = preprocess_def ctxt def
     val info = List.map get_info defs
     val msg = comma (List.map (fn (fname,_,_,_,_) => fname) info)
+    val _ = null pre_names orelse length pre_names = length info orelse
+            raise ERR "cml_m_trans_pre"
+              ("the number of precondition names (" ^
+               Int.toString (length pre_names) ^ ") does not match " ^
+               "the number of functions (" ^ msg ^ ")")
+    val _ = set_pre_names (if null pre_names then [] else
+                           zip (List.map #1 info) pre_names)
     (* val (fname,ml_fname,lhs,tm,def) = List.hd info *)
     (* derive deep embedding *)
 
@@ -3129,7 +3102,7 @@ fun m_translate_main ctxt def =
                         (EvalM_P_CONV (REWRITE_CONV [CONTAINER_def] THENC
                                        ONCE_REWRITE_CONV [GSYM def]))
         (* optimised generated code - do nothing *)
-        val th = (if is_rec then disch_asms else disch_side_asms) th
+        val th = (if is_rec then disch_asms else disch_nonlocal_asms) th
         val (th,v) = if no_params then (th,T) else let
             val params = (if is_rec then butlast rev_params else rev_params)
             val (x, xs) = (hd params, tl params)
@@ -3153,17 +3126,24 @@ fun m_translate_main ctxt def =
           (* remove parameters *)
           val th = DISCH_ALL th |> PURE_REWRITE_RULE[GSYM AND_IMP_INTRO] |>
                    UNDISCH_ALL
-          val th = disch_side_asms (clean_assumptions (disch_side_asms th))
+          val th = disch_nonlocal_asms (clean_assumptions (disch_nonlocal_asms th))
           val th = CONV_RULE (QCONV (DEPTH_CONV ETA_CONV)) th
           val th = CONV_RULE ((RATOR_CONV o RAND_CONV)
                               (SIMP_CONV std_ss [EVAL_T_F])) th
-          val th = clean_assumptions (disch_side_asms th)
+          val th = clean_assumptions (disch_nonlocal_asms th)
           val (lhs,rhs) = dest_eq (concl def)
 
           (* Precondition *)
           val pre_var = get_monad_pre_var th lhs fname
           val rev_params = def |> concl |> dest_eq |> fst |> rev_param_list
-          val (th,pre) = extract_precondition_non_rec th pre_var
+          val (th,pre) = extract_precondition_non_rec allow_pre th pre_var
+            handle PreconditionGenerated _ =>
+              raise ERR "cml_m_trans" (msg ^ " would get a precondition: " ^
+                "translate with cml_m_trans_pre instead")
+          val _ = isSome pre orelse not force_pre orelse
+                  raise ERR "cml_m_trans_pre" (msg ^
+                    " does not get a precondition: " ^
+                    "translate with cml_m_trans instead")
           (* Remove Eq *)
           val th = remove_Eq th
           (* simpliy EqualityType *)
@@ -3230,7 +3210,10 @@ fun m_translate_main ctxt def =
           val thms = List.map apply_recc thms
 
           (* collect precondition *)
-          val thms = extract_precondition_rec thms
+          val thms = extract_precondition_rec allow_pre force_pre thms
+            handle PreconditionGenerated _ =>
+              raise ERR "cml_m_trans" (msg ^ " would get a precondition: " ^
+                "translate with cml_m_trans_pre instead")
 
           (* Apply the induction if necessary:
              recursive functions with no preconditions *)
@@ -3343,12 +3326,14 @@ fun update_local_precondition new_pre = let
     new_pre
   end
 
-fun m_translate def =
+fun m_translate mode def =
   let
     val def = REWRITE_RULE [st_ex_ignore_bind_eq_bind] def |> BETA_RULE
     val (is_rec,is_fun,results) =
-      m_translate_main (Context.snapshot()) (* m_translate *) def
-  in
+      m_translate_main (Context.snapshot()) mode def
+    val pres = List.mapPartial #5 results
+    val pre_defs = if null pres then TRUTH else LIST_CONJ pres
+  in (
     if is_rec then
     let
       val recc = results |> List.map (#4) |> hd |>
@@ -3394,7 +3379,7 @@ fun m_translate def =
           val assum = concl th |> dest_imp |> fst
           val v = th |> hyp |> first (can (match_term assum)) |> rand
           val th = INST [rand assum |-> v] th |> UNDISCH
-          val th = disch_side_asms th |> REWRITE_RULE lemmas
+          val th = disch_nonlocal_asms th |> REWRITE_RULE lemmas
                      |> SIMP_RULE std_ss [lookup_var_def]
                      |> clean_assumptions |> UNDISCH_ALL
           val pre_def = (case pre of NONE => TRUTH | SOME pre_def => pre_def)
@@ -3421,7 +3406,7 @@ fun m_translate def =
         val lemma = th |> DISCH lookup_var_assum
                        |> GENL [state_var, v_env]
                        |> MATCH_MP LOOKUP_VAR_EvalM_ArrowM_IMP
-                       |> disch_side_asms |> clean_assumptions |> UNDISCH_ALL
+                       |> disch_nonlocal_asms |> clean_assumptions |> UNDISCH_ALL
         val pre_def = (case pre of NONE => TRUTH | SOME pre_def => pre_def)
         val th =
           if !(#local_state_init_H translator_state) then let
@@ -3441,7 +3426,8 @@ fun m_translate def =
               val _ = add_v_thms (fname,ml_fname,v_thm,pre_def)
           in save_thm(fname ^ "_v_thm",v_thm) end
         in th end
-      else (failwith "Monadic translation of constants not supported"; th) end
+      else (failwith "Monadic translation of constants not supported"; th) end,
+    pre_defs)
   end
   handle
     UnableToTranslate tm => (
@@ -3454,11 +3440,41 @@ fun m_translate def =
     )
   | HOL_ERR err => (
       print "\n\nml_translate: \
-        \unexpected error when translating definition:\n\n";
+        \error when translating definition:\n\n";
       print_thm def;
+      print "\n\n";
+      print (Feedback.exn_to_string (HOL_ERR err));
       print "\n\n";
       raise (HOL_ERR err)
     )
+
+(* whether a constant of type ty returns a monadic value *)
+fun is_monadic_type ty =
+  can dest_monad_type ty orelse
+  (can dom_rng ty andalso is_monadic_type (snd (dom_rng ty)))
+
+fun cml_m_trans_main auto mode def = let
+  val saved_pre_names = get_pre_names ()
+  fun restore () = set_pre_names saved_pre_names
+  in (m_translate (options_of_mode mode) def before restore ())
+     handle UnableToTranslate tm =>
+       (restore ();
+        uninstall_rec_patterns ();
+        if not auto then raise UnableToTranslate tm else let
+          val dep_def = find_def_for_const_wrapper tm
+          val _ = if is_monadic_type (type_of tm)
+                  then ignore (cml_m_trans_main true No_pre dep_def)
+                  else ignore (cml_auto_trans dep_def)
+          in cml_m_trans_main auto mode def end)
+          | e => (restore (); Portable.reraise e)
+  end
+
+fun cml_m_trans def = fst (cml_m_trans_main false No_pre def);
+fun cml_m_trans_pre names def =
+  snd (cml_m_trans_main false (With_pre names) def);
+fun cml_m_auto_trans def = fst (cml_m_trans_main true No_pre def);
+fun cml_m_auto_trans_pre names def =
+  snd (cml_m_trans_main true (With_pre names) def);
 
 (******************************************************************************
 
@@ -3621,8 +3637,8 @@ in (PURE_ONCE_REWRITE_TAC[renamed_w_th] \\ strip_tac) g end
 
 fun create_local_references ctxt init_state th = let
     (* Check that FST and SND are already translated *)
-    val _ = if not(can (hol2deep ctxt) FST_const) then translate FST else TRUTH
-    val _ = if not(can (hol2deep ctxt) SND_const) then translate SND else TRUTH
+    val _ = if not(can (hol2deep ctxt) FST_const) then cml_trans FST else TRUTH
+    val _ = if not(can (hol2deep ctxt) SND_const) then cml_trans SND else TRUTH
 
     (* *)
     val th = PURE_REWRITE_RULE[!(#H_def translator_state)] th
@@ -3823,7 +3839,7 @@ fun m_translate_run_preprocess_def def = let
     val _ = register_term_types register_type (concl def)
 in def end
 
-fun m_translate_run def =
+fun m_translate_run (allow_pre,force_pre,pre_names) def =
   let
     (* Preprocess *)
     val def = m_translate_run_preprocess_def def |> rename_bound_vars_rule "v"
@@ -4007,6 +4023,13 @@ fun m_translate_run def =
                (SIMP_CONV (srw_ss()) [EQ_def,PRECONDITION_def])) (disch_asms th)
     val precond = concl th |> dest_imp |> fst
     val is_precond_T = same_const (concl TRUTH) precond
+    val _ = is_precond_T orelse allow_pre orelse
+            raise ERR "cml_m_trans_run" (fname ^ " would get a precondition: " ^
+              "translate with cml_m_trans_run_pre instead")
+    val _ = not is_precond_T orelse not force_pre orelse
+            raise ERR "cml_m_trans_run_pre" (fname ^
+              " does not get a precondition: " ^
+              "translate with cml_m_trans_run instead")
     val (th,pre) =
       if is_precond_T then (MP th TRUTH, TRUTH)
       else let
@@ -4016,7 +4039,8 @@ fun m_translate_run def =
                               List.filter (fn var => not (tmem var all_params))
         val pre_type = List.foldr (fn (x,y) => x --> y) pre_type
                       (List.map type_of extra_free_vars)
-        val pre_var = mk_var(fname ^"_side", pre_type)
+        val pre_name = case pre_names of [n] => n | _ => pre_name_of fname
+        val pre_var = mk_var(pre_name, pre_type)
         val pre = list_mk_comb (pre_var, extra_free_vars @ all_params)
         val def_tm = mk_eq(pre,precond)
         val pre_def = quietDefine [ANTIQUOTE def_tm]
@@ -4049,7 +4073,11 @@ fun m_translate_run def =
     val _ = print "Added to v_thms\n"
     val th = save_thm(fname ^ "_v_thm",th)
     val _ = print ("Saved theorem ____ :" ^fname ^ "_v_thm\n")
-  in th end
+  in (th,pre) end
+
+fun cml_m_trans_run def = fst (m_translate_run (options_of_mode No_pre) def);
+fun cml_m_trans_run_pre names def =
+  snd (m_translate_run (options_of_mode (With_pre names)) def);
 
 
 (******************************************************************************

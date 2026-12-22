@@ -70,30 +70,30 @@ Definition flatten_all_def:
 End
 
 (* a function that is also translated in parExprProg *)
-val r = abs_translate listTheory.REV_DEF;
+val r = cml_abs_trans listTheory.REV_DEF;
 
 Definition rev_flatten_def:
   rev_flatten t = REV (flatten t) []
 End
 
-val r = abs_translate aux_def;
-val r = abs_translate flatten_def;
-val r = abs_translate insert_def;
-val r = abs_translate build_def;
-val r = abs_translate tree_sort_def;
-val r = abs_translate flatten_all_def;
-val r = abs_translate occurs_def;
-val r = abs_translate occurs_num_def;
-val r = abs_translate root_def;
-val r = abs_translate root_or_def;
-val r = abs_translate even_odd_depth_def;
-val r = abs_translate rev_flatten_def;
+val r = cml_abs_trans aux_def;
+val r = cml_abs_trans flatten_def;
+val r = cml_abs_trans insert_def;
+val r = cml_abs_trans build_def;
+val r = cml_abs_trans tree_sort_def;
+val r = cml_abs_trans flatten_all_def;
+val r = cml_abs_trans occurs_def;
+val r = cml_abs_trans occurs_num_def;
+val r = cml_abs_trans_pre "" root_def;
+val r = cml_abs_trans_pre "" root_or_def;
+val r = cml_abs_trans even_odd_depth_def;
+val r = cml_abs_trans rev_flatten_def;
 
-Theorem root_or_side[local]:
-  root_or_side d t
+Theorem root_or_pre[local]:
+  root_or_pre d t
 Proof
   Cases_on ‘t’
-  \\ simp [fetch "-" "root_or_side_def", fetch "-" "root_side_def", size_of_def]
+  \\ simp [fetch "-" "root_or_pre_def", fetch "-" "root_pre_def", size_of_def]
 QED
 
-val _ = update_precondition root_or_side;
+val _ = update_precondition root_or_pre;

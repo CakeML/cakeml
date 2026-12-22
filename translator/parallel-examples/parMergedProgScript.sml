@@ -22,7 +22,7 @@ Definition test_merged_def:
     (sorted_evals (some_expr::xs), occurs_num 3 t, root_or 2 t, even_depth t)
 End
 
-val r = translate test_merged_def;
+val r = cml_trans test_merged_def;
 
 val _ = ml_prog_update (close_module NONE);
 

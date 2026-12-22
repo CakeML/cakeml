@@ -24,133 +24,130 @@ val _ = use_full_type_names := true;
 
 (* printer functions *)
 
-val r = translate newline_def;
-val r = translate breakdist_def;
-val r = translate REPLICATE;
-val r = translate (blanks_def |> REWRITE_RULE [GSYM sub_check_def]);
-val r = translate SmartAppend_def;
-val r = translate_no_ind (print_list_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = cml_trans newline_def;
+val r = cml_trans breakdist_def;
+val r = cml_trans REPLICATE;
+val r = cml_trans (blanks_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = cml_trans SmartAppend_def;
+val r = cml_trans_pre "" (print_list_def |> REWRITE_RULE [GSYM sub_check_def]);
 
-Theorem print_list_ind[local]:
-  print_list_ind
+Theorem print_list_pre[local]:
+  ∀bs af sp mr xs. print_list_pre bs af sp mr xs
 Proof
-  once_rewrite_tac [fetch "-" "print_list_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac prettyTheory.print_list_ind
+  ho_match_mp_tac prettyTheory.print_list_ind
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [fetch "-" "print_list_pre_def"]
   \\ rpt strip_tac
   \\ gvs [FORALL_PROD,sub_check_def]
 QED
 
-val _ = print_list_ind |> update_precondition;
+val _ = print_list_pre |> update_precondition;
 
-val r = translate pr_def;
-val r = translate tlength_def;
-val r = translate mk_blo_def;
-val r = translate mk_str_def;
-val r = translate mk_brk_def;
-val r = translate pp_margin_def;
+val r = cml_trans pr_def;
+val r = cml_trans tlength_def;
+val r = cml_trans mk_blo_def;
+val r = cml_trans mk_str_def;
+val r = cml_trans mk_brk_def;
+val r = cml_trans pp_margin_def;
 
 (* type printer *)
 
-val r = translate pp_tyop_aux_def;
-val r = translate pp_with_sep_def;
-val r = translate pp_type_def;
+val r = cml_trans pp_tyop_aux_def;
+val r = cml_trans pp_with_sep_def;
+val r = cml_trans pp_type_def;
 
 (* term printer *)
 
-val r = translate fixity_of_def;
-val r = translate name_of_def;
-val r = translate is_binop_PMATCH;
-val r = translate is_binder_PMATCH;
-val r = translate is_cond_PMATCH;
-val r = translate is_neg_PMATCH;
-val r = translate collect_vars_PMATCH;
-val r = translate dest_binary_PMATCH;
-val r = translate dest_binder_PMATCH;
-val r = translate pp_paren_blk_def;
-val r = translate pp_seq_def;
-val r = translate interleave_def;
-val r = translate pp_term_def;
+val r = cml_trans fixity_of_def;
+val r = cml_trans name_of_def;
+val r = cml_trans is_binop_PMATCH;
+val r = cml_trans is_binder_PMATCH;
+val r = cml_trans is_cond_PMATCH;
+val r = cml_trans is_neg_PMATCH;
+val r = cml_trans collect_vars_PMATCH;
+val r = cml_trans dest_binary_PMATCH;
+val r = cml_trans dest_binder_PMATCH;
+val r = cml_trans pp_paren_blk_def;
+val r = cml_trans pp_seq_def;
+val r = cml_trans interleave_def;
+val r = cml_trans_pre "" pp_term_def;
 
-Theorem pp_term_side[local]:
-  ∀x y. pp_term_side x y
+Theorem pp_term_pre[local]:
+  ∀x y. pp_term_pre x y
 Proof
   recInduct pp_term_ind \\ rw []
-  \\ rw [Once (fetch "-" "pp_term_side_def")]
+  \\ rw [Once (fetch "-" "pp_term_pre_def")]
   \\ TRY strip_tac \\ rw []
   \\ fs [is_binop_def, is_binder_def, is_cond_def]
 QED
 
-val _ = update_precondition pp_term_side;
+val _ = update_precondition pp_term_pre;
 
 (* theorem printer *)
 
-val r = translate pp_thm_def;
+val r = cml_trans pp_thm_def;
 
-val r = translate term2str_applist_def;
-val r = translate thm2str_applist_def;
+val r = cml_trans term2str_applist_def;
+val r = cml_trans thm2str_applist_def;
 
 (* ------------------------------------------------------------------------- *)
 (* Translate readerTheory                                                    *)
 (* ------------------------------------------------------------------------- *)
 
-val r = translate init_state_def;
+val r = cml_trans init_state_def;
 val _ = ml_sptreeLib.translate_sptree_funs
   ["insert","delete","lookup","toAList"];
-val r = translate push_def;
-val r = translate insert_dict_def;
-val r = translate delete_dict_def;
-val r = translate first_def;
-val r = translate stringTheory.isDigit_def;
+val r = cml_trans push_def;
+val r = cml_trans insert_dict_def;
+val r = cml_trans delete_dict_def;
+val r = cml_trans first_def;
+val r = cml_trans stringTheory.isDigit_def;
 
 (* TODO This could be done in the Kernel module *)
 
 val _ = (use_mem_intro := true);
-val r = translate holSyntaxLibTheory.REV_ASSOCD_def;
-val r = translate holSyntaxExtraTheory.tymatch_def;
+val r = cml_trans holSyntaxLibTheory.REV_ASSOCD_def;
+val r = cml_trans holSyntaxExtraTheory.tymatch_def;
 val _ = (use_mem_intro := false);
-val r = translate OPTION_MAP_DEF;
-val r = translate FOLDL;
-val r = translate holSyntaxExtraTheory.match_type_def;
+val r = cml_trans OPTION_MAP_DEF;
+val r = cml_trans FOLDL;
+val r = cml_trans holSyntaxExtraTheory.match_type_def;
 
-val r = m_translate find_axiom_def;
+val r = cml_m_trans_pre "" find_axiom_def;
 
-Theorem find_axiom_side:
-  EVERY welltyped (FST x) ∧ welltyped (SND x) ⇒ find_axiom_side st x
+Theorem find_axiom_pre:
+  EVERY welltyped (FST x) ∧ welltyped (SND x) ⇒ find_axiom_pre st x
 Proof
-  once_rewrite_tac [fetch "-" "find_axiom_side_def"]
-  >> rw [aconv_1_side_def]
-  >> match_mp_tac raconv_side
+  once_rewrite_tac [fetch "-" "find_axiom_pre_def"]
+  >> rw [aconv_1_pre_def]
+  >> match_mp_tac raconv_pre
   >> gvs [EVERY_MEM]
 QED
-val _ = update_precondition find_axiom_side
+val _ = update_precondition find_axiom_pre
 
-val r = m_translate getNum_PMATCH;
-val r = m_translate getName_PMATCH;
-val r = m_translate getList_PMATCH;
-val r = m_translate getTypeOp_PMATCH;
-val r = m_translate getType_PMATCH;
-val r = m_translate getConst_PMATCH;
-val r = m_translate getVar_PMATCH;
-val r = m_translate getTerm_PMATCH;
-val r = m_translate getThm_PMATCH;
-val r = m_translate pop_def;
-val r = m_translate peek_def;
-val r = m_translate getPair_PMATCH;
-val r = m_translate getNvs_def;
-val r = m_translate getCns_def;
-val r = m_translate getTys_def;
-val r = m_translate getTms_def;
-val r = m_translate BETA_CONV_def;
+val r = cml_m_trans getNum_PMATCH;
+val r = cml_m_trans getName_PMATCH;
+val r = cml_m_trans getList_PMATCH;
+val r = cml_m_trans getTypeOp_PMATCH;
+val r = cml_m_trans getType_PMATCH;
+val r = cml_m_trans getConst_PMATCH;
+val r = cml_m_trans getVar_PMATCH;
+val r = cml_m_trans getTerm_PMATCH;
+val r = cml_m_trans getThm_PMATCH;
+val r = cml_m_trans pop_def;
+val r = cml_m_trans peek_def;
+val r = cml_m_trans getPair_PMATCH;
+val r = cml_m_trans getNvs_def;
+val r = cml_m_trans getCns_def;
+val r = cml_m_trans getTys_def;
+val r = cml_m_trans getTms_def;
+val r = cml_m_trans_pre "" BETA_CONV_def;
 
-Theorem beta_conv_side:
-  STATE defs st ∧ TERM defs x ⇒ beta_conv_side st x
+Theorem beta_conv_pre:
+  STATE defs st ∧ TERM defs x ⇒ beta_conv_pre st x
 Proof
-  rw [fetch "-" "beta_conv_side_def"]
-  \\ match_mp_tac inst_side
+  rw [fetch "-" "beta_conv_pre_def"]
+  \\ match_mp_tac inst_pre
   \\ drule_all BETA_thm \\ rw []
   \\ Cases_on ‘x’ \\ gvs [dest_comb_def, raise_Failure_def, st_ex_return_def]
   \\ rename [‘dest_abs f st’]
@@ -165,17 +162,17 @@ Proof
   \\ drule_all BETA_thm \\ rw []
   \\ irule THM_sequent_ok_syn \\ metis_tac []
 QED
-val _ = update_precondition beta_conv_side;
+val _ = update_precondition beta_conv_pre;
 
 (* stack and dictionary dumping *)
-val r = translate commas_def;
-val r = translate listof_def;
-val r = translate obj_t_def;
-val r = translate obj2str_applist_def;
-val r = translate st2str_applist_def;
+val r = cml_trans commas_def;
+val r = cml_trans listof_def;
+val r = cml_trans obj_t_def;
+val r = cml_trans obj2str_applist_def;
+val r = cml_trans st2str_applist_def;
 
-val r = m_translate holKernelTheory.map_def;
-val r = m_translate readLine_def;
+val r = cml_m_trans holKernelTheory.map_def;
+val r = cml_m_trans_pre "" readLine_def;
 
 (* The reader's stack and object accessors leave the kernel state unchanged. *)
 
@@ -219,7 +216,7 @@ Proof
 QED
 
 (* The same facts as in readerProofTheory, for the FST-style hypotheses that
-   the translator's side conditions produce. *)
+   the translator's preconditions produce. *)
 
 Theorem pop_FST[local]:
   FST (pop l s) = M_success (a, l') ⇒
@@ -301,62 +298,62 @@ fun fwd_tac lemmas th =
   FIRST (map (fn l => fn g =>
     drule_all_then strip_assume_tac (MATCH_MP l th) g) lemmas);
 
-Theorem readline_side[local]:
-  ∀st1 l s. STATE defs st1 ∧ READER_STATE defs l ⇒ readline_side st1 l s
+Theorem readline_pre[local]:
+  ∀st1 l s. STATE defs st1 ∧ READER_STATE defs l ⇒ readline_pre st1 l s
 Proof
-  rw [fetch "-" "readline_side_def"] \\ gvs []
+  rw [fetch "-" "readline_pre_def"] \\ gvs []
   \\ TRY intLib.COOPER_TAC
   \\ rpt (first_x_assum (fwd_tac
        [pop_FST, getThm_FST, getTerm_FST, getList_FST, getPair_FST,
         map_getTerm_FST, map_getTys_FST, INST_TYPE_FST]))
-  \\ TRY (match_mp_tac find_axiom_side
+  \\ TRY (match_mp_tac find_axiom_pre
            \\ gvs [EVERY_MEM] \\ metis_tac [TERM_welltyped])
-  \\ TRY (match_mp_tac beta_conv_side \\ metis_tac [])
+  \\ TRY (match_mp_tac beta_conv_pre \\ metis_tac [])
   \\ TRY (FIRST (map match_mp_tac
-            [inst_side, eq_mp_side, trans_side, inst_type_side,
-             alpha_thm_side]))
+            [inst_pre, eq_mp_pre, trans_pre, inst_type_pre,
+             alpha_thm_pre]))
   \\ irule THM_sequent_ok_syn \\ metis_tac []
 QED
 
-val _ = update_precondition readline_side;
+val _ = update_precondition readline_pre;
 
 Theorem readline_spec = mk_app_of_ArrowP (theorem "readline_v_thm");
 
-val r = translate unescape_PMATCH;
-val r = translate unescape_ml_def;
-val r = translate fix_fun_typ_def;
-val r = translate current_line_def;
-val r = translate lines_read_def;
-val r = translate next_line_def;
-val r = translate line_Fail_def;
-val r = translate strh_aux_def;
+val r = cml_trans unescape_PMATCH;
+val r = cml_trans unescape_ml_def;
+val r = cml_trans fix_fun_typ_def;
+val r = cml_trans current_line_def;
+val r = cml_trans lines_read_def;
+val r = cml_trans next_line_def;
+val r = cml_trans line_Fail_def;
+val r = cml_trans strh_aux_def;
 
-val r = translate strh_def;
-val r = translate (s2c_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = cml_trans strh_def;
+val r = cml_trans_pre "" (s2c_def |> REWRITE_RULE [GSYM sub_check_def]);
 
-Theorem s2c_side[local]:
-  ∀s. s2c_side s
+Theorem s2c_pre[local]:
+  ∀s. s2c_pre s
 Proof
   namedCases ["x"]
-  \\ rw [fetch "-" "s2c_side_def"]
+  \\ rw [fetch "-" "s2c_pre_def"]
   \\ Cases_on ‘x’ \\ fs [sub_check_def]
 QED
-val _ = update_precondition s2c_side;
+val _ = update_precondition s2c_pre;
 
-val r = translate (str_prefix_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = cml_trans (str_prefix_def |> REWRITE_RULE [GSYM sub_check_def]);
 
-val r = translate tokenize_def;
+val r = cml_trans tokenize_def;
 
-val r = m_translate readLines_def;
-Theorem readlines_side:
-  ∀st1 l s. STATE defs st1 ∧ READER_STATE defs l ⇒ readlines_side st1 l s
+val r = cml_m_trans_pre "" readLines_def;
+Theorem readlines_pre:
+  ∀st1 l s. STATE defs st1 ∧ READER_STATE defs l ⇒ readlines_pre st1 l s
 Proof
   qsuff_tac ‘∀s defs st1 l.
-               STATE defs st1 ∧ READER_STATE defs l ⇒ readlines_side st1 l s’
+               STATE defs st1 ∧ READER_STATE defs l ⇒ readlines_pre st1 l s’
   >- metis_tac []
   \\ Induct
-  \\ rw [Once (fetch "-" "readlines_side_def")]
-  >- (irule readline_side \\ metis_tac [])
+  \\ rw [Once (fetch "-" "readlines_pre_def")]
+  >- (irule readline_pre \\ metis_tac [])
   \\ Cases_on ‘readLine l h st1’
   \\ drule_all readLine_thm \\ strip_tac
   \\ gvs [handle_Failure_def]
@@ -371,37 +368,37 @@ Theorem readLines_spec = mk_app_of_ArrowP (theorem "readlines_v_thm");
 (* Translate reader_initTheory                                               *)
 (* ------------------------------------------------------------------------- *)
 
-val r = m_translate mk_true_def;
-val r = m_translate mk_univ_def;
-val r = m_translate mk_forall_def;
-val r = m_translate mk_eta_ax_def;
-val r = translate select_const_def;
-val r = m_translate mk_conj_const_def;
-val r = m_translate mk_conj_def;
-val r = m_translate mk_imp_const_def;
-val r = m_translate mk_imp_def;
-val r = m_translate mk_select_ax_def;
-val r = m_translate mk_ex_def;
-val r = m_translate mk_exists_def;
-val r = m_translate mk_surj_def;
-val r = m_translate mk_inj_def;
-val r = m_translate mk_false_def;
-val r = m_translate mk_neg_const_def;
-val r = m_translate mk_neg_def;
-val r = m_translate mk_infinity_ax_def;
-val r = translate select_sym_def;
-val r = translate ind_type_def;
-val r = m_translate init_reader_def;
+val r = cml_m_trans mk_true_def;
+val r = cml_m_trans mk_univ_def;
+val r = cml_m_trans mk_forall_def;
+val r = cml_m_trans mk_eta_ax_def;
+val r = cml_trans select_const_def;
+val r = cml_m_trans mk_conj_const_def;
+val r = cml_m_trans mk_conj_def;
+val r = cml_m_trans mk_imp_const_def;
+val r = cml_m_trans mk_imp_def;
+val r = cml_m_trans mk_select_ax_def;
+val r = cml_m_trans mk_ex_def;
+val r = cml_m_trans mk_exists_def;
+val r = cml_m_trans mk_surj_def;
+val r = cml_m_trans mk_inj_def;
+val r = cml_m_trans mk_false_def;
+val r = cml_m_trans mk_neg_const_def;
+val r = cml_m_trans mk_neg_def;
+val r = cml_m_trans mk_infinity_ax_def;
+val r = cml_trans select_sym_def;
+val r = cml_trans ind_type_def;
+val r = cml_m_trans init_reader_def;
 
 Theorem init_reader_spec = mk_app_of_ArrowP (theorem "init_reader_v_thm");
 
-val r = translate pp_namepair_def;
-val r = translate pp_update_def;
-val r = translate upd2str_applist_def;
+val r = cml_trans pp_namepair_def;
+val r = cml_trans pp_update_def;
+val r = cml_trans upd2str_applist_def;
 
-val r = translate msg_success_def;
-val r = translate msg_usage_def;
-val r = translate msg_bad_name_def;
+val r = cml_trans msg_success_def;
+val r = cml_trans msg_usage_def;
+val r = cml_trans msg_bad_name_def;
 
 (* ------------------------------------------------------------------------- *)
 (* Things needed by whole_prog_spec                                          *)

@@ -1351,7 +1351,7 @@ Proof
   >> rw [perms_ok_def]
 QED
 
-(* Functions translated with 'm_translate' should be proved for kernel_perms *)
+(* Functions translated with 'cml_m_trans' should be proved for kernel_perms *)
 
 Theorem perms_ok_the_type_constants[simp]:
   perms_ok kernel_perms the_type_constants

@@ -27,17 +27,17 @@ val _ = trans "<=" stringSyntax.char_le_tm;
 val _ = trans ">=" stringSyntax.char_ge_tm;
 
 val _ = next_ml_names := ["isSpace"];
-val res = translate stringTheory.isSpace_def;
+val res = cml_trans stringTheory.isSpace_def;
 val _ = next_ml_names := ["isLower"];
-val res = translate stringTheory.isLower_def;
+val res = cml_trans stringTheory.isLower_def;
 val _ = next_ml_names := ["isUpper"];
-val res = translate stringTheory.isUpper_def;
+val res = cml_trans stringTheory.isUpper_def;
 val _ = next_ml_names := ["isDigit"];
-val res = translate stringTheory.isDigit_def;
+val res = cml_trans stringTheory.isDigit_def;
 val _ = next_ml_names := ["isAlpha"];
-val res = translate stringTheory.isAlpha_def;
+val res = cml_trans stringTheory.isAlpha_def;
 val _ = next_ml_names := ["isAlphaNum"];
-val res = translate stringTheory.isAlphaNum_def;
+val res = cml_trans stringTheory.isAlphaNum_def;
 
 val _ = trans "fromByte" “mlstring$word8_to_char”;
 
@@ -61,20 +61,20 @@ QED
 
 val _ = ml_prog_update open_local_block;
 
-val res = translate (EVAL “some_chars_vector”);
+val res = cml_trans (EVAL “some_chars_vector”);
 
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["some"];
-val res = translate some_char_def;
+val res = cml_trans_pre "" some_char_def;
 
-Theorem some_char_side_thm[local]:
-  some_char_side v = T
+Theorem some_char_pre_thm[local]:
+  some_char_pre v = T
 Proof
-  fs [fetch "-" "some_char_side_def"] \\ EVAL_TAC \\ fs [ORD_BOUND]
+  fs [fetch "-" "some_char_pre_def"] \\ EVAL_TAC \\ fs [ORD_BOUND]
 QED
 
-val _ = update_precondition some_char_side_thm;
+val _ = update_precondition some_char_pre_thm;
 
 val _ = ml_prog_update close_local_blocks;
 
@@ -93,6 +93,6 @@ Proof
 QED
 
 val _ = next_ml_names := ["contains"];
-val res = translate contains_scanEq;
+val res = cml_trans contains_scanEq;
 
 val _ = ml_prog_update (close_module NONE);

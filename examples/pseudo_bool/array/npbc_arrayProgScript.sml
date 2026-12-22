@@ -41,18 +41,18 @@ Definition format_failure_def:
   «c Checking failed for top-level proof step starting at line: » ^ toString lno ^ « (error may be in subproofs). Reason: » ^ s ^ «\n»
 End
 
-val r = translate format_failure_def;
+val r = cml_trans format_failure_def;
 
-val r = translate OPTION_MAP2_DEF;
+val r = cml_trans OPTION_MAP2_DEF;
 
 (* Translate steps in check_cutting *)
-val r = translate listTheory.REV_DEF;
-val r = translate offset_def;
+val r = cml_trans listTheory.REV_DEF;
+val r = cml_trans offset_def;
 
-val r = translate add_terms_def;
-val r = translate add_listsLR_def;
-val r = translate add_listsLR_thm;
-val r = translate (add_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val r = cml_trans add_terms_def;
+val r = cml_trans add_listsLR_def;
+val r = cml_trans add_listsLR_thm;
+val r = cml_trans (add_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
 Theorem multiply_eq[local]:
   multiply c k =
@@ -65,65 +65,65 @@ Proof
   fs[GSYM LAMBDA_PROD,MAP_ID]
 QED
 
-val r = translate multiply_eq;
-val r = translate minus_def;
+val r = cml_trans multiply_eq;
+val r = cml_trans minus_def;
 
-val r = translate IQ_def;
-val r = translate div_ceiling_def;
-val r = translate div_ceiling_up_def;
-val r = translate divide_def;
+val r = cml_trans_pre "" IQ_def;
+val r = cml_trans_pre "" div_ceiling_def;
+val r = cml_trans_pre "" div_ceiling_up_def;
+val r = cml_trans_pre "" divide_def;
 
-val r = translate strip_zero_def;
+val r = cml_trans strip_zero_def;
 
-val r = translate cg_offset_def;
+val r = cml_trans_pre "" cg_offset_def;
 
-val cg_offset_side_def = fetch "-" "cg_offset_side_def";
+val cg_offset_pre_def = fetch "-" "cg_offset_pre_def";
 
-val cg_offset_side = Q.prove(
-  `∀x y. y ≠ 0 ⇒ cg_offset_side x y`,
+val cg_offset_pre = Q.prove(
+  `∀x y. y ≠ 0 ⇒ cg_offset_pre x y`,
   ho_match_mp_tac cg_offset_ind>>
   rw[]>>
-  simp[Once cg_offset_side_def]) |> update_precondition;
+  simp[Once cg_offset_pre_def]) |> update_precondition;
 
-val r = translate var_divide_def;
+val r = cml_trans_pre "" var_divide_def;
 
-val r = translate mir_coeff_def;
+val r = cml_trans_pre "" mir_coeff_def;
 
-val r = translate mir_def;
+val r = cml_trans_pre "" mir_def;
 
-val r = translate var_form_offset_def;
-val r = translate integerTheory.INT_MIN;
-val r = translate var_mir_coeff_def;
+val r = cml_trans var_form_offset_def;
+val r = cml_trans integerTheory.INT_MIN;
+val r = cml_trans_pre "" var_mir_coeff_def;
 
-val var_mir_coeff_side = Q.prove(
-  `∀x y z. y ≠ 0 ⇒ var_mir_coeff_side x y z`,
+val var_mir_coeff_pre = Q.prove(
+  `∀x y z. y ≠ 0 ⇒ var_mir_coeff_pre x y z`,
   EVAL_TAC>>rw[]>>
   intLib.ARITH_TAC) |> update_precondition;
 
-val r = translate var_mir_def;
+val r = cml_trans_pre "" var_mir_def;
 
-val divide_side = Q.prove(
-  `∀x y. divide_side x y ⇔ y ≠ 0`,
+val divide_pre = Q.prove(
+  `∀x y. divide_pre x y ⇔ y ≠ 0`,
   Cases>>
   EVAL_TAC>>
   rw[EQ_IMP_THM]>>
   intLib.ARITH_TAC
   ) |> update_precondition
 
-val var_divide_side = Q.prove(
-  `∀x y. var_divide_side x y ⇔ y ≠ 0`,
+val var_divide_pre = Q.prove(
+  `∀x y. var_divide_pre x y ⇔ y ≠ 0`,
   Cases>>
   EVAL_TAC>>
   rw[EQ_IMP_THM]>>
   rw[]>>gvs[]
-  >- (irule cg_offset_side>>fs[])
+  >- (irule cg_offset_pre>>fs[])
   >- intLib.ARITH_TAC
   >- intLib.ARITH_TAC
-  >- (irule cg_offset_side>>fs[])
+  >- (irule cg_offset_pre>>fs[])
   >- intLib.ARITH_TAC) |> update_precondition;
 
-val mir_side = Q.prove(
-  `∀x y. mir_side x y ⇔ y ≠ 0`,
+val mir_pre = Q.prove(
+  `∀x y. mir_pre x y ⇔ y ≠ 0`,
   Cases>>
   EVAL_TAC>>
   rw[EQ_IMP_THM]>>
@@ -132,8 +132,8 @@ val mir_side = Q.prove(
   >- intLib.ARITH_TAC
   >- (irule INT_MOD_nat_nn>>fs[])) |> update_precondition;
 
-val var_mir_side = Q.prove(
-  `∀x y. var_mir_side x y ⇔ y ≠ 0`,
+val var_mir_pre = Q.prove(
+  `∀x y. var_mir_pre x y ⇔ y ≠ 0`,
   Cases>>
   EVAL_TAC>>
   rw[EQ_IMP_THM]>>
@@ -141,10 +141,10 @@ val var_mir_side = Q.prove(
   >- intLib.ARITH_TAC
   >- (irule INT_MOD_nat_nn>>fs[])) |> update_precondition;
 
-val r = translate npbc_checkTheory.do_divide_def;
+val r = cml_trans_pre "" npbc_checkTheory.do_divide_def;
 
-val do_divide_side = Q.prove(
-  `do_divide_side dty x y ⇔ y ≠ 0`,
+val do_divide_pre = Q.prove(
+  `do_divide_pre dty x y ⇔ y ≠ 0`,
   EVAL_TAC>>
   Cases_on`dty`>>rw[]) |> update_precondition;
 
@@ -208,27 +208,27 @@ Proof
   rw[]
 QED
 
-val r = translate sat_map_def;
-val r = translate saturate_eq;
+val r = cml_trans sat_map_def;
+val r = cml_trans saturate_eq;
 
-val r = translate integerTheory.INT_ABS;
+val r = cml_trans integerTheory.INT_ABS;
 
-val r = translate (weaken_aux_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val r = cml_trans (weaken_aux_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
-val r = translate weaken_def;
+val r = cml_trans weaken_def;
 
-val res = translate npbc_checkTheory.mk_strict_aux_def;
-val res = translate npbc_checkTheory.mk_strict_def;
-val res = translate npbc_checkTheory.mk_strict_sorted_num_def;
+val res = cml_trans npbc_checkTheory.mk_strict_aux_def;
+val res = cml_trans npbc_checkTheory.mk_strict_def;
+val res = cml_trans npbc_checkTheory.mk_strict_sorted_num_def;
 
-val r = translate npbc_checkTheory.weaken_sorted_def;
+val r = cml_trans npbc_checkTheory.weaken_sorted_def;
 
-val r = translate npbc_checkTheory.fuse_weaken_def;
-val r = translate npbc_checkTheory.sing_lit_def;
-val r = translate npbc_checkTheory.clean_triv_def;
+val r = cml_trans npbc_checkTheory.fuse_weaken_def;
+val r = cml_trans npbc_checkTheory.sing_lit_def;
+val r = cml_trans npbc_checkTheory.clean_triv_def;
 
-val r = translate npbc_checkTheory.bal_add_round_def;
-val r = translate npbc_checkTheory.bal_add_def;
+val r = cml_trans npbc_checkTheory.bal_add_round_def;
+val r = cml_trans npbc_checkTheory.bal_add_def;
 
 Definition lookup_err_string_def:
   lookup_err_string b =
@@ -237,7 +237,7 @@ Definition lookup_err_string_def:
     else «invalid constraint id: »
 End
 
-val r = translate lookup_err_string_def;
+val r = cml_trans lookup_err_string_def;
 
 (* Overload notation for long _TYPE relations *)
 Overload "constraint_TYPE" = ``PAIR_TYPE (LIST_TYPE (PAIR_TYPE INT NUM)) INT``
@@ -327,67 +327,67 @@ Proof
   metis_tac[]
 QED
 
-val r = translate sum_max_abs_def;
-val r = translate terms_fst_def;
-val r = translate terms_snd_def;
-val r = translate terms_neg_fst_def;
-val r = translate enc_thm;
+val r = cml_trans sum_max_abs_def;
+val r = cml_trans terms_fst_def;
+val r = cml_trans terms_snd_def;
+val r = cml_trans terms_neg_fst_def;
+val r = cml_trans enc_thm;
 
-val r = translate dec_terms_def;
-val r = translate dec_def;
+val r = cml_trans_pre "" dec_terms_def;
+val r = cml_trans_pre "" dec_def;
 
-Theorem dec_terms_side[local]:
+Theorem dec_terms_pre[local]:
   ∀i cs vs acc.
-  i ≤ length cs ∧ i ≤ length vs ⇒ dec_terms_side cs vs i acc
+  i ≤ length cs ∧ i ≤ length vs ⇒ dec_terms_pre cs vs i acc
 Proof
   Induct>>
   rw[]>>
-  simp[Once (fetch "-" "dec_terms_side_def")]
+  simp[Once (fetch "-" "dec_terms_pre_def")]
 QED
 
-Theorem dec_side:
-  wf_slot s ⇒ dec_side s
+Theorem dec_pre:
+  wf_slot s ⇒ dec_pre s
 Proof
   Cases_on`s`>>
-  rw[fetch "-" "dec_side_def",wf_slot_def]>>
-  irule dec_terms_side>>
+  rw[fetch "-" "dec_pre_def",wf_slot_def]>>
+  irule dec_terms_pre>>
   simp[]
 QED
 
-val r = translate vterms_def;
-val r = translate vmerge_def;
-val r = translate lmerge_def;
-val r = translate abs_sum_def;
-val r = translate lmerge_round_def;
-val r = translate bal_lmerge_def;
-val r = translate vstart_def;
-val r = translate lincomb_r1_def;
-val r = translate lincomb_bound_def;
-val r = translate merge_degree_def;
-val r = translate lincomb_slow_def;
-val r = translate lincomb_eval_def;
+val r = cml_trans_pre "" vterms_def;
+val r = cml_trans_pre "" vmerge_def;
+val r = cml_trans_pre "" lmerge_def;
+val r = cml_trans_pre "" abs_sum_def;
+val r = cml_trans_pre "" lmerge_round_def;
+val r = cml_trans_pre "" bal_lmerge_def;
+val r = cml_trans vstart_def;
+val r = cml_trans_pre "" lincomb_r1_def;
+val r = cml_trans lincomb_bound_def;
+val r = cml_trans_pre "" merge_degree_def;
+val r = cml_trans_pre "" lincomb_slow_def;
+val r = cml_trans_pre "" lincomb_eval_def;
 
 (* The small-arithmetic preconditions of the merge kernels: indices within
   their vectors, coefficients, their products and sums, and variables
   below 2 ** 30 *)
 
-Theorem vterms_side_thm:
+Theorem vterms_pre_thm:
   ∀cs vs i k.
   i ≤ length vs ∧ length cs = length vs ∧ ABS k < 2 ** 30 ∧
   (∀j. i ≤ j ∧ j < length vs ⇒
     ABS (sub cs j) < 2 ** 30 ∧ ABS (k * sub cs j) < 2 ** 30) ⇒
-  vterms_side cs vs i k
+  vterms_pre cs vs i k
 Proof
   ho_match_mp_tac vterms_ind>>
   rw[]>>
-  simp[Once (fetch "-" "vterms_side_def")]>>
+  simp[Once (fetch "-" "vterms_pre_def")]>>
   rw[smallnum_lt_vec_def,smallnum_add_vec_def]>>
   qpat_x_assum`∀j. _ ⇒ ABS _ < _ ∧ _` (qspec_then`i` mp_tac)>>
   simp[]>>
   intLib.ARITH_TAC
 QED
 
-Theorem vmerge_side_thm:
+Theorem vmerge_pre_thm:
   ∀cs1 vs1 i k1 cs2 vs2 j k2.
   i ≤ length vs1 ∧ length cs1 = length vs1 ∧
   j ≤ length vs2 ∧ length cs2 = length vs2 ∧
@@ -398,23 +398,23 @@ Theorem vmerge_side_thm:
   (∀x. j ≤ x ∧ x < length vs2 ⇒
     ABS (sub cs2 x) < 2 ** 30 ∧ ABS (k2 * sub cs2 x) ≤ &B2 ∧
     sub vs2 x < 2 ** 30) ⇒
-  vmerge_side cs1 vs1 i k1 cs2 vs2 j k2
+  vmerge_pre cs1 vs1 i k1 cs2 vs2 j k2
 Proof
   ho_match_mp_tac vmerge_ind>>
   rw[]>>
-  simp[Once (fetch "-" "vmerge_side_def")]>>
+  simp[Once (fetch "-" "vmerge_pre_def")]>>
   rw[smallnum_lt_vec_def,smallnum_add_vec_def,smallnum_lt_def]>>
   simp[smallint_add_def,smallint_mul_def]
-  >~ [`vterms_side cs1`] >- (
-    irule vterms_side_thm>>
+  >~ [`vterms_pre cs1`] >- (
+    irule vterms_pre_thm>>
     rw[]>>
     qpat_x_assum`∀x. _ ≤ x ∧ x < length vs1 ⇒ _` drule_all>>
     rw[]>>
     irule integerTheory.INT_LET_TRANS>>
     qexists_tac`&B1`>>
     simp[])
-  >~ [`vterms_side cs2`] >- (
-    irule vterms_side_thm>>
+  >~ [`vterms_pre cs2`] >- (
+    irule vterms_pre_thm>>
     rw[]>>
     qpat_x_assum`∀x. _ ≤ x ∧ x < length vs2 ⇒ _` drule_all>>
     rw[]>>
@@ -427,43 +427,43 @@ Proof
   intLib.ARITH_TAC
 QED
 
-Theorem lmerge_side_thm:
+Theorem lmerge_pre_thm:
   ∀xs ys.
   lslack xs + lslack ys < 2 ** 30 ∧
   EVERY (λ(c,v). v < 2 ** 30) xs ∧ EVERY (λ(c,v). v < 2 ** 30) ys ⇒
-  lmerge_side xs ys
+  lmerge_pre xs ys
 Proof
   ho_match_mp_tac lmerge_ind>>
   rpt strip_tac>>
-  simp[Once (fetch "-" "lmerge_side_def")]>>
+  simp[Once (fetch "-" "lmerge_pre_def")]>>
   rw[]>>
   gvs[lslack_def,smallnum_lt_def,smallint_add_def]>>
   qpat_x_assum`Num _ + _ < _` mp_tac>>
   intLib.ARITH_TAC
 QED
 
-Theorem lmerge_round_side_thm:
+Theorem lmerge_round_pre_thm:
   ∀L.
   SUM (MAP lslack L) < 2 ** 30 ∧ EVERY (EVERY (λ(c,v). v < 2 ** 30)) L ⇒
-  lmerge_round_side L
+  lmerge_round_pre L
 Proof
   ho_match_mp_tac lmerge_round_ind>>
   rw[]>>
-  simp[Once (fetch "-" "lmerge_round_side_def")]>>
-  irule lmerge_side_thm>>
+  simp[Once (fetch "-" "lmerge_round_pre_def")]>>
+  irule lmerge_pre_thm>>
   simp[]
 QED
 
-Theorem bal_lmerge_side_thm:
+Theorem bal_lmerge_pre_thm:
   ∀L.
   SUM (MAP lslack L) < 2 ** 30 ∧ EVERY (EVERY (λ(c,v). v < 2 ** 30)) L ⇒
-  bal_lmerge_side L
+  bal_lmerge_pre L
 Proof
   ho_match_mp_tac bal_lmerge_ind>>
   rw[]>>
-  simp[Once (fetch "-" "bal_lmerge_side_def")]>>
+  simp[Once (fetch "-" "bal_lmerge_pre_def")]>>
   rw[]
-  >- (irule lmerge_round_side_thm>>gvs[])>>
+  >- (irule lmerge_round_pre_thm>>gvs[])>>
   first_x_assum irule>>
   conj_tac
   >- (
@@ -474,19 +474,19 @@ Proof
   simp[]
 QED
 
-Theorem abs_sum_side_thm:
-  ∀l acc. 0 ≤ acc ∧ acc + &lslack l < 2 ** 30 ⇒ abs_sum_side l acc
+Theorem abs_sum_pre_thm:
+  ∀l acc. 0 ≤ acc ∧ acc + &lslack l < 2 ** 30 ⇒ abs_sum_pre l acc
 Proof
   Induct>>
-  simp[Once (fetch "-" "abs_sum_side_def"),FORALL_PROD]>>
+  simp[Once (fetch "-" "abs_sum_pre_def"),FORALL_PROD]>>
   rw[]>>
   gvs[smallint_lt_def,smallint_sub_def,smallint_add_def]
-  >~ [`abs_sum_side _ (_ - _)`] >- (
+  >~ [`abs_sum_pre _ (_ - _)`] >- (
     first_x_assum irule>>
     gvs[lslack_def]>>
     qpat_x_assum`acc + _ < _` mp_tac>>
     intLib.ARITH_TAC)
-  >~ [`abs_sum_side _ (_ + _)`] >- (
+  >~ [`abs_sum_pre _ (_ + _)`] >- (
     first_x_assum irule>>
     gvs[lslack_def]>>
     qpat_x_assum`acc + _ < _` mp_tac>>
@@ -512,16 +512,16 @@ Proof
 QED
 
 (* The kernels on a stored operand from its start index *)
-Theorem vterms_slot_side[local]:
+Theorem vterms_slot_pre[local]:
   wf_slot (Stored cs vs d mc sm b h) ∧ k < 2 ** 29 ∧ k * sm < 2 ** 30 ⇒
-  vterms_side cs vs (vstart vs k) (&k)
+  vterms_pre cs vs (vstart vs k) (&k)
 Proof
   strip_tac>>
   `length cs = length vs` by fs[wf_slot_def]>>
   `∀j. j < length cs ⇒
     ABS (sub cs j) ≤ &sm ∧ ABS (&k * sub cs j) ≤ &(k * sm)` by
     metis_tac[wf_slot_scaled_coeff]>>
-  irule vterms_side_thm>>
+  irule vterms_pre_thm>>
   rw[vstart_def]>>
   gvs[]>>
   first_x_assum drule>>
@@ -531,13 +531,13 @@ Proof
   intLib.ARITH_TAC
 QED
 
-Theorem vmerge_slot_side[local]:
+Theorem vmerge_slot_pre[local]:
   wf_slot (Stored cs1 vs1 d1 mc1 sm1 b1 h1) ∧
   slot_bound (Stored cs1 vs1 d1 mc1 sm1 b1 h1) (2 ** 30) ∧
   wf_slot (Stored cs2 vs2 d2 mc2 sm2 b2 h2) ∧
   slot_bound (Stored cs2 vs2 d2 mc2 sm2 b2 h2) (2 ** 30) ∧
   k1 < 2 ** 29 ∧ k2 < 2 ** 29 ∧ k1 * sm1 + k2 * sm2 < 2 ** 30 ⇒
-  vmerge_side cs1 vs1 (vstart vs1 k1) (&k1) cs2 vs2 (vstart vs2 k2) (&k2)
+  vmerge_pre cs1 vs1 (vstart vs1 k1) (&k1) cs2 vs2 (vstart vs2 k2) (&k2)
 Proof
   strip_tac>>
   `length cs1 = length vs1 ∧ length cs2 = length vs2` by fs[wf_slot_def]>>
@@ -547,7 +547,7 @@ Proof
   `∀j. j < length cs2 ⇒
     ABS (sub cs2 j) ≤ &sm2 ∧ ABS (&k2 * sub cs2 j) ≤ &(k2 * sm2)` by
     metis_tac[wf_slot_scaled_coeff]>>
-  irule vmerge_side_thm>>
+  irule vmerge_pre_thm>>
   reverse conj_tac
   >- (rw[vstart_def]>>gvs[])>>
   qexistsl_tac[`k1 * sm1`,`k2 * sm2`]>>
@@ -570,35 +570,35 @@ Proof
   intLib.ARITH_TAC
 QED
 
-Theorem lincomb_r1_side_thm:
+Theorem lincomb_r1_pre_thm:
   ∀sks.
   EVERY (λ(s,k). wf_slot s ∧ s ≠ Empty ∧ slot_bound s (2 ** 30) ∧
     k < 2 ** 29) sks ∧
   SUM (MAP (λ(s,k). k * lslack (FST (dec s))) sks) < 2 ** 30 ⇒
-  lincomb_r1_side sks
+  lincomb_r1_pre sks
 Proof
   ho_match_mp_tac lincomb_r1_ind>>
   rw[]>>
-  simp[Once (fetch "-" "lincomb_r1_side_def")]>>
+  simp[Once (fetch "-" "lincomb_r1_pre_def")]>>
   rw[]
   >- (
-    irule vmerge_slot_side>>
+    irule vmerge_slot_pre>>
     gvs[]>>
     rpt (first_assum (irule_at Any))>>
     gvs[wf_slot_def,dec_def])>>
-  irule vterms_slot_side>>
+  irule vterms_slot_pre>>
   gvs[]>>
   qpat_assum`wf_slot _` (irule_at Any)>>
   gvs[wf_slot_def,dec_def]
 QED
 
 (* The merge path of lincomb_eval under its guards *)
-Theorem lincomb_merge_side[local]:
+Theorem lincomb_merge_pre[local]:
   EVERY (λ(s,k). wf_slot s ∧ slot_bound s vb) sks ∧
   vb ≤ 536870912 ∧ lincomb_bound sks 0 0 = SOME (g,dd) ∧
   g < 536870912 ⇒
-  lincomb_r1_side sks ∧ bal_lmerge_side (lincomb_r1 sks) ∧
-  merge_degree_side dd (&g) (bal_lmerge (lincomb_r1 sks))
+  lincomb_r1_pre sks ∧ bal_lmerge_pre (lincomb_r1 sks) ∧
+  merge_degree_pre dd (&g) (bal_lmerge (lincomb_r1 sks))
 Proof
   strip_tac>>
   `EVERY (λ(s,k). wf_slot s) sks` by
@@ -612,7 +612,7 @@ Proof
   `vb ≤ 2 ** 30` by simp[]>>
   rpt conj_tac
   >- (
-    irule lincomb_r1_side_thm>>
+    irule lincomb_r1_pre_thm>>
     conj_tac
     >- gvs[]>>
     fs[EVERY_MEM,FORALL_PROD]>>
@@ -623,47 +623,47 @@ Proof
     qexists_tac`vb`>>
     simp[])
   >- (
-    irule bal_lmerge_side_thm>>
+    irule bal_lmerge_pre_thm>>
     conj_tac
     >- gvs[]>>
     fs[EVERY_MEM,FORALL_PROD]>>
     rw[]>>
     res_tac>>
     gvs[])>>
-  simp[fetch "-" "merge_degree_side_def"]>>
-  irule abs_sum_side_thm>>
+  simp[fetch "-" "merge_degree_pre_def"]>>
+  irule abs_sum_pre_thm>>
   qspec_then`lincomb_r1 sks` assume_tac bal_lmerge_lslack>>
   simp[]
 QED
 
-Theorem lincomb_eval_side:
+Theorem lincomb_eval_pre:
   EVERY (λ(s,k). wf_slot s ∧ slot_bound s vb) sks ⇒
-  lincomb_eval_side vb sks ncs
+  lincomb_eval_pre vb sks ncs
 Proof
   strip_tac>>
-  `lincomb_slow_side sks ncs` by (
-    rw[fetch "-" "lincomb_slow_side_def"]>>
+  `lincomb_slow_pre sks ncs` by (
+    rw[fetch "-" "lincomb_slow_pre_def"]>>
     fs[EVERY_MEM,FORALL_PROD]>>
-    metis_tac[dec_side])>>
+    metis_tac[dec_pre])>>
   `∀g dd.
     vb ≤ 536870912 ∧ lincomb_bound sks 0 0 = SOME (g,dd) ∧
     g < 536870912 ⇒
-    lincomb_r1_side sks ∧ bal_lmerge_side (lincomb_r1 sks) ∧
-    merge_degree_side dd (&g) (bal_lmerge (lincomb_r1 sks))` by
-    metis_tac[lincomb_merge_side]>>
-  simp[fetch "-" "lincomb_eval_side_def"]>>
+    lincomb_r1_pre sks ∧ bal_lmerge_pre (lincomb_r1 sks) ∧
+    merge_degree_pre dd (&g) (bal_lmerge (lincomb_r1 sks))` by
+    metis_tac[lincomb_merge_pre]>>
+  simp[fetch "-" "lincomb_eval_pre_def"]>>
   rw[]>>
   gvs[]
-  >~ [`vterms_side`] >- (
-    irule vterms_slot_side>>
+  >~ [`vterms_pre`] >- (
+    irule vterms_slot_pre>>
     qpat_assum`wf_slot _` (irule_at Any)>>
     gvs[])>>
-  simp[fetch "-" "lincomb_r1_side_def",fetch "-" "bal_lmerge_side_def",
+  simp[fetch "-" "lincomb_r1_pre_def",fetch "-" "bal_lmerge_pre_def",
     lincomb_r1_def]
 QED
 
-val res = translate core_slot_def;
-val res = translate core_only_def;
+val res = cml_trans core_slot_def;
+val res = cml_trans core_only_def;
 
 Theorem wf_slot_core_only:
   wf_slot s ⇒ wf_slot (core_only b s)
@@ -900,7 +900,7 @@ Proof
         rw[any_el_ALT,wf_slot_def]>>
         gvs[EVERY_EL])>>
       fs[fml_bound_def])>>
-    drule lincomb_eval_side>>
+    drule lincomb_eval_pre>>
     strip_tac>>
     xapp>>
     xsimpl>>
@@ -931,7 +931,7 @@ Proof
     xlet_autop>>
     xapp>>xsimpl>>
     qexists_tac`lookup_core_only_list b fmlls n`>>
-    gvs[fslot_TYPE_def,dec_side]>>
+    gvs[fslot_TYPE_def,dec_pre]>>
     Cases_on`lookup_core_only_list b fmlls n`>>gvs[])
   >~[`Add`] >- (
     fs[check_cutting_list_def,NPBC_CHECK_CONSTR_TYPE_def]>>
@@ -1016,26 +1016,26 @@ QED
 Theorem check_cutting_arr_spec = CONJUNCT1 check_cutting_arr_spec_aux
 
 (*
-val res = translate npbcTheory.add_terms_spt_def;
-val res = translate npbcTheory.lookup_default_def;
-val res = translate npbcTheory.add_lists_spt_def;
-val res = translate npbcTheory.add_spt_def;
-val res = translate npbc_checkTheory.spt_of_list_def;
+val res = cml_trans npbcTheory.add_terms_spt_def;
+val res = cml_trans npbcTheory.lookup_default_def;
+val res = cml_trans npbcTheory.add_lists_spt_def;
+val res = cml_trans npbcTheory.add_spt_def;
+val res = cml_trans npbc_checkTheory.spt_of_list_def;
 
-val res = translate npbcTheory.multiply_spt_def;
-val res = translate npbcTheory.divide_spt_def;
+val res = cml_trans npbcTheory.multiply_spt_def;
+val res = cml_trans npbcTheory.divide_spt_def;
 
-val divide_spt_side = Q.prove(
-  `∀x y. divide_spt_side x y ⇔ y ≠ 0`,
+val divide_spt_pre = Q.prove(
+  `∀x y. divide_spt_pre x y ⇔ y ≠ 0`,
   Cases>>
   EVAL_TAC>>
   rw[EQ_IMP_THM]>>
   intLib.ARITH_TAC
   ) |> update_precondition
 
-val res = translate npbcTheory.saturate_spt_def;
-val res = translate npbcTheory.weaken_spt_def;
-val res = translate npbc_checkTheory.spt_of_lit_def
+val res = cml_trans npbcTheory.saturate_spt_def;
+val res = cml_trans npbcTheory.weaken_spt_def;
+val res = cml_trans npbc_checkTheory.spt_of_lit_def
 
 Quote add_cakeml:
   fun check_cutting_spt_arr lno fml constr =
@@ -1062,7 +1062,7 @@ Quote add_cakeml:
   | Lit l => spt_of_lit l
 End
 
-val res = translate npbc_checkTheory.constraint_of_spt_def;
+val res = cml_trans npbc_checkTheory.constraint_of_spt_def;
 
 Quote add_cakeml:
   fun check_cutting_alt_arr lno fml constr =
@@ -1072,8 +1072,8 @@ End
 
 (* Translation for pb checking *)
 
-val r = translate check_lslack_def;
-val r = translate check_contradiction_def;
+val r = cml_trans check_lslack_def;
+val r = cml_trans check_contradiction_def;
 
 Quote add_cakeml:
   fun delete_arr i fml =
@@ -1176,10 +1176,10 @@ Proof
   metis_tac[]
 QED
 
-val res = translate (not_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
-val res = translate sorted_insert_def;
+val res = cml_trans (not_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
+val res = cml_trans sorted_insert_def;
 
-val res = translate contr_slot_def;
+val res = cml_trans contr_slot_def;
 
 Quote add_cakeml:
   fun check_contradiction_fml_arr b fml n =
@@ -1225,19 +1225,19 @@ Definition err_imp_string_def:
     npbc_constr_string c']
 End
 
-val res = translate coeff_lit_string_def;
+val res = cml_trans_pre "" coeff_lit_string_def;
 
-val coeff_lit_string_side = Q.prove(
-  `∀n. coeff_lit_string_side n ⇔ T`,
+val coeff_lit_string_pre = Q.prove(
+  `∀n. coeff_lit_string_pre n ⇔ T`,
   EVAL_TAC>>rw[]>>
   intLib.ARITH_TAC
 ) |> update_precondition;
 
-val res = translate npbc_lhs_string_def;
-val res = translate npbc_constr_string_def;
-val res = translate npbc_string_def;
-val res = translate err_check_string_def;
-val res = translate err_imp_string_def;
+val res = cml_trans npbc_lhs_string_def;
+val res = cml_trans npbc_constr_string_def;
+val res = cml_trans npbc_string_def;
+val res = cml_trans err_check_string_def;
+val res = cml_trans err_imp_string_def;
 
 Quote add_cakeml:
   fun delete_ids_arr mindel fml ls =
@@ -1706,7 +1706,7 @@ Definition nabs_def:
   nabs i = Num (ABS i)
 End
 
-val res = translate nabs_def;
+val res = cml_trans nabs_def;
 
 Definition w8z_def:
   w8z = (0w: word8)
@@ -1716,8 +1716,8 @@ Definition w8o_def:
   w8o = (1w: word8)
 End
 
-val w8z_v_thm = translate w8z_def;
-val w8o_v_thm = translate w8o_def;
+val w8z_v_thm = cml_trans w8z_def;
+val w8o_v_thm = cml_trans w8o_def;
 
 (* The slack of the constraint over its terms from index i down, stopping
   once it reaches lim *)
@@ -2634,95 +2634,92 @@ Proof
   xcon>>xsimpl
 QED
 
-val res = translate npbc_checkTheory.map_app_list_def;
-val res = translate npbc_checkTheory.mul_triv_def;
-val res = translate SmartAppend_def;
-val res = translate npbc_checkTheory.is_sum_def;
-val res = translate npbc_checkTheory.mk_lincomb_def;
-val res = translate npbc_checkTheory.to_triv_def;
+val res = cml_trans npbc_checkTheory.map_app_list_def;
+val res = cml_trans npbc_checkTheory.mul_triv_def;
+val res = cml_trans SmartAppend_def;
+val res = cml_trans npbc_checkTheory.is_sum_def;
+val res = cml_trans npbc_checkTheory.mk_lincomb_def;
+val res = cml_trans_pre "" npbc_checkTheory.to_triv_def;
 
-Theorem to_triv_ind_thm[local]:
-  to_triv_ind (:'a)
+Theorem to_triv_pre[local]:
+  (∀c:α constr. to_triv_pre c) ∧ (∀(c:α constr) m acc. to_lin_pre c m acc)
 Proof
-  once_rewrite_tac [fetch "-" "to_triv_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
+  ho_match_mp_tac npbc_checkTheory.to_triv_ind
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [fetch "-" "to_triv_pre_def"]
   \\ rpt strip_tac
   \\ gvs [FORALL_PROD]
 QED
 
-val _ = to_triv_ind_thm |> update_precondition;
+val _ = to_triv_pre |> update_precondition;
 
-val res = translate check_trivial_def;
-val res = translate match_sign_def;
-val res = translate imp_terms_def;
-val res = translate check_imp_lists_def;
-val res = translate check_imp_def;
-val res = translate imp_def;
+val res = cml_trans check_trivial_def;
+val res = cml_trans match_sign_def;
+val res = cml_trans imp_terms_def;
+val res = cml_trans check_imp_lists_def;
+val res = cml_trans check_imp_def;
+val res = cml_trans imp_def;
 
-val res = translate eq_terms_def;
-val res = translate eq_slot_def;
-val res = translate check_lslack_slot_def;
-val res = translate check_imp_slot_def;
-val res = translate imp_slot_def;
+val res = cml_trans_pre "" eq_terms_def;
+val res = cml_trans_pre "" eq_slot_def;
+val res = cml_trans_pre "" check_lslack_slot_def;
+val res = cml_trans_pre "" check_imp_slot_def;
+val res = cml_trans_pre "" imp_slot_def;
 
-Theorem eq_terms_side[local]:
+Theorem eq_terms_pre[local]:
   ∀cs vs n i l.
-  n ≤ length cs ∧ n ≤ length vs ⇒ eq_terms_side cs vs n i l
+  n ≤ length cs ∧ n ≤ length vs ⇒ eq_terms_pre cs vs n i l
 Proof
   ho_match_mp_tac eq_terms_ind>>
   rw[]>>
-  simp[Once (fetch "-" "eq_terms_side_def")]
+  simp[Once (fetch "-" "eq_terms_pre_def")]
 QED
 
-Theorem eq_slot_side:
-  wf_slot s ⇒ eq_slot_side c s
+Theorem eq_slot_pre:
+  wf_slot s ⇒ eq_slot_pre c s
 Proof
   Cases_on`s`>>
-  rw[fetch "-" "eq_slot_side_def",wf_slot_def]>>
-  irule eq_terms_side>>
+  rw[fetch "-" "eq_slot_pre_def",wf_slot_def]>>
+  irule eq_terms_pre>>
   simp[]
 QED
 
-val res = translate eq_stored_def;
+val res = cml_trans_pre "" eq_stored_def;
 
-Theorem eq_stored_side:
-  wf_slot s ⇒ eq_stored_side c s
+Theorem eq_stored_pre:
+  wf_slot s ⇒ eq_stored_pre c s
 Proof
-  rw[fetch "-" "eq_stored_side_def"]>>
-  irule eq_slot_side>>
+  rw[fetch "-" "eq_stored_pre_def"]>>
+  irule eq_slot_pre>>
   simp[]
 QED
 
-Theorem check_lslack_slot_side[local]:
+Theorem check_lslack_slot_pre[local]:
   ∀cs n i rhs.
-  n ≤ length cs ⇒ check_lslack_slot_side cs n i rhs
+  n ≤ length cs ⇒ check_lslack_slot_pre cs n i rhs
 Proof
   ho_match_mp_tac check_lslack_slot_ind>>
   rw[]>>
-  simp[Once (fetch "-" "check_lslack_slot_side_def")]
+  simp[Once (fetch "-" "check_lslack_slot_pre_def")]
 QED
 
-Theorem check_imp_slot_side[local]:
+Theorem check_imp_slot_pre[local]:
   ∀drhs cs vs n i ls rhs.
   n ≤ length cs ∧ n ≤ length vs ⇒
-  check_imp_slot_side drhs cs vs n i ls rhs
+  check_imp_slot_pre drhs cs vs n i ls rhs
 Proof
   ho_match_mp_tac check_imp_slot_ind>>
   rw[]>>
-  simp[Once (fetch "-" "check_imp_slot_side_def")]>>
-  rw[check_lslack_slot_side]
+  simp[Once (fetch "-" "check_imp_slot_pre_def")]>>
+  rw[check_lslack_slot_pre]
 QED
 
-Theorem imp_slot_side:
-  wf_slot s ⇒ imp_slot_side s c
+Theorem imp_slot_pre:
+  wf_slot s ⇒ imp_slot_pre s c
 Proof
   Cases_on`s`>>
-  rw[fetch "-" "imp_slot_side_def",wf_slot_def]>>
-  irule check_imp_slot_side>>
+  rw[fetch "-" "imp_slot_pre_def",wf_slot_def]>>
+  irule check_imp_slot_pre>>
   simp[]
 QED
 
@@ -2957,7 +2954,7 @@ Proof
         xapp>>xsimpl>>
         gvs[fslot_TYPE_def]>>
         qexistsl_tac[`p'`,`Stored cs vs d mc sm cb h`]>>
-        simp[imp_slot_side])>>
+        simp[imp_slot_pre])>>
       xif
       >- (
         rpt xlet_autop>>
@@ -2970,7 +2967,7 @@ Proof
         xapp>>xsimpl>>
         gvs[fslot_TYPE_def]>>
         qexists_tac`Stored cs vs d mc sm cb h`>>
-        simp[dec_side])>>
+        simp[dec_pre])>>
       rpt xlet_autop>>
       xraise>>xsimpl>>
       metis_tac[SEP_IMP_REFL,SEP_IMP_REFL_gc,STAR_COMM,Fail_exn_def])
@@ -2989,7 +2986,7 @@ Proof
         xapp>>xsimpl>>
         gvs[fslot_TYPE_def]>>
         qexistsl_tac[`p'`,`Stored cs vs d mc sm cb h`]>>
-        simp[eq_slot_side])>>
+        simp[eq_slot_pre])>>
       xif
       >- (
         rpt xlet_autop>>
@@ -3002,7 +2999,7 @@ Proof
         xapp>>xsimpl>>
         gvs[fslot_TYPE_def]>>
         qexists_tac`Stored cs vs d mc sm cb h`>>
-        simp[dec_side])>>
+        simp[dec_pre])>>
       rpt xlet_autop>>
       xraise>>xsimpl>>
       metis_tac[SEP_IMP_REFL,SEP_IMP_REFL_gc,STAR_COMM,Fail_exn_def])
@@ -3218,113 +3215,110 @@ Proof
 QED
 *)
 
-val res = translate is_Pos_def;
-val res = translate subst_aux_def;
-val res = translate partition_def;
-val res = translate clean_up_def;
-val res = translate subst_lhs_def;
-val res = translate (subst_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val res = cml_trans is_Pos_def;
+val res = cml_trans subst_aux_def;
+val res = cml_trans partition_def;
+val res = cml_trans clean_up_def;
+val res = cml_trans subst_lhs_def;
+val res = cml_trans (subst_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
-val res = translate (obj_constraint_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val res = cml_trans (obj_constraint_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
 val _ = register_type ``:'a lmap``;
-val res = translate spt_to_vecTheory.bsearch_def;
+val res = cml_trans_pre "" spt_to_vecTheory.bsearch_def;
 
-Theorem bsearch_side[local]:
-  ∀v n lo hi. hi ≤ length v ⇒ bsearch_side v n lo hi
+Theorem bsearch_pre[local]:
+  ∀v n lo hi. hi ≤ length v ⇒ bsearch_pre v n lo hi
 Proof
   recInduct spt_to_vecTheory.bsearch_ind \\ rw []
-  \\ simp [Once (fetch "-" "bsearch_side_def")]
+  \\ simp [Once (fetch "-" "bsearch_pre_def")]
   \\ strip_tac
   \\ ‘(hi + lo) DIV 2 < hi’ by simp [DIV_LT_X]
   \\ rw []
 QED
 
-val res = translate spt_to_vecTheory.map_lookup_def;
+val res = cml_trans_pre "" spt_to_vecTheory.map_lookup_def;
 
-Theorem map_lookup_side[local]:
-  map_lookup_side m n
+Theorem map_lookup_pre[local]:
+  map_lookup_pre m n
 Proof
-  rw [fetch "-" "map_lookup_side_def"] \\ simp [bsearch_side]
+  rw [fetch "-" "map_lookup_pre_def"] \\ simp [bsearch_pre]
 QED
 
-val _ = map_lookup_side |> update_precondition;
+val _ = map_lookup_pre |> update_precondition;
 
-val r = translate spt_to_vecTheory.prepend_def;
-val r = translate (spt_to_vecTheory.to_flat_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
+val r = cml_trans spt_to_vecTheory.prepend_def;
+val r = cml_trans_pre "" (spt_to_vecTheory.to_flat_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
 
-Theorem to_flat_ind[local]:
-  to_flat_ind (:'a)
+Theorem to_flat_pre[local]:
+  ∀n l acc. to_flat_pre n l acc
 Proof
-  once_rewrite_tac [fetch "-" "to_flat_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
+  ho_match_mp_tac (latest_ind ())
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [fetch "-" "to_flat_pre_def"]
   \\ rpt strip_tac
   \\ gvs [FORALL_PROD,sub_check_def]
 QED
 
-val _ = to_flat_ind |> update_precondition;
+val _ = to_flat_pre |> update_precondition;
 
-val res = translate spt_to_vecTheory.sorted_dedup_def;
-val res = translate spt_to_vecTheory.has_at_least_def;
-val res = translate spt_to_vecTheory.dense_ok_def;
-val res = translate (spt_to_vecTheory.mk_map_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val res = cml_trans spt_to_vecTheory.sorted_dedup_def;
+val res = cml_trans spt_to_vecTheory.has_at_least_def;
+val res = cml_trans spt_to_vecTheory.dense_ok_def;
+val res = cml_trans (spt_to_vecTheory.mk_map_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
-val res = translate npbc_checkTheory.subst_fun_def;
+val res = cml_trans npbc_checkTheory.subst_fun_def;
 
-val res = translate subst_fun_slot_def;
+val res = cml_trans_pre "" subst_fun_slot_def;
 
-Theorem subst_fun_slot_side[local]:
-  subst_fun_slot_side s n
+Theorem subst_fun_slot_pre[local]:
+  subst_fun_slot_pre s n
 Proof
-  rw [fetch "-" "subst_fun_slot_side_def"] \\ simp [bsearch_side]
+  rw [fetch "-" "subst_fun_slot_pre_def"] \\ simp [bsearch_pre]
 QED
 
-val _ = subst_fun_slot_side |> update_precondition;
+val _ = subst_fun_slot_pre |> update_precondition;
 
-val res = translate subst_aux_slot_def;
-val res = translate subst_same_slot_def;
-val res = translate subst_slot_def;
-val res = translate subst_opt_slot_def;
+val res = cml_trans_pre "" subst_aux_slot_def;
+val res = cml_trans_pre "" subst_same_slot_def;
+val res = cml_trans_pre "" subst_slot_def;
+val res = cml_trans_pre "" subst_opt_slot_def;
 
-Theorem subst_aux_slot_side[local]:
+Theorem subst_aux_slot_pre[local]:
   ∀i f cs vs old new k.
   i ≤ length cs ∧ i ≤ length vs ⇒
-  subst_aux_slot_side f cs vs i old new k
+  subst_aux_slot_pre f cs vs i old new k
 Proof
   Induct>>
   rw[]>>
-  simp[Once (fetch "-" "subst_aux_slot_side_def")]
+  simp[Once (fetch "-" "subst_aux_slot_pre_def")]
 QED
 
-Theorem subst_same_slot_side[local]:
+Theorem subst_same_slot_pre[local]:
   ∀s cs vs i len.
   len ≤ length cs ∧ len ≤ length vs ⇒
-  subst_same_slot_side s cs vs i len
+  subst_same_slot_pre s cs vs i len
 Proof
   ho_match_mp_tac subst_same_slot_ind>>
   rw[]>>
-  simp[Once (fetch "-" "subst_same_slot_side_def")]
+  simp[Once (fetch "-" "subst_same_slot_pre_def")]
 QED
 
-Theorem subst_slot_side:
-  wf_slot s ⇒ subst_slot_side f s
+Theorem subst_slot_pre:
+  wf_slot s ⇒ subst_slot_pre f s
 Proof
   Cases_on`s`>>
-  rw[fetch "-" "subst_slot_side_def",wf_slot_def]>>
-  irule subst_aux_slot_side>>
+  rw[fetch "-" "subst_slot_pre_def",wf_slot_def]>>
+  irule subst_aux_slot_pre>>
   simp[]
 QED
 
-Theorem subst_opt_slot_side:
-  wf_slot s ⇒ subst_opt_slot_side f s
+Theorem subst_opt_slot_pre:
+  wf_slot s ⇒ subst_opt_slot_pre f s
 Proof
   Cases_on`s`>>
-  rw[fetch "-" "subst_opt_slot_side_def",wf_slot_def]>>
-  metis_tac[subst_same_slot_side,subst_slot_side,imp_slot_side,
+  rw[fetch "-" "subst_opt_slot_pre_def",wf_slot_def]>>
+  metis_tac[subst_same_slot_pre,subst_slot_pre,imp_slot_pre,
     wf_slot_def,LESS_EQ_REFL]
 QED
 
@@ -3440,7 +3434,7 @@ Proof
     >- (
       xapp>>xsimpl>>
       qexistsl_tac[`Stored cs vs d mc sm cb h`,`s`]>>
-      gvs[fslot_TYPE_def,subst_slot_side])>>
+      gvs[fslot_TYPE_def,subst_slot_pre])>>
     ntac 5 xlet_autop>>
     xlet`POSTve
       (λv. ARRAY_OF fslot_TYPE fmlv fmlls *
@@ -3487,27 +3481,27 @@ Proof
   metis_tac[]
 QED
 
-val res = translate EL;
-val res = translate npbc_checkTheory.mk_scope_def;
+val res = cml_trans_pre "" EL;
+val res = cml_trans_pre "" npbc_checkTheory.mk_scope_def;
 
-Theorem el_side[local]:
+Theorem el_pre[local]:
   ∀xs n.
   n < LENGTH xs ⇒
-  el_side n xs
+  el_pre n xs
 Proof
   Induct>>
-  rw[Once (fetch "-" "el_side_def")]
+  rw[Once (fetch "-" "el_pre_def")]
 QED
 
-val _ = el_side |> update_precondition;
+val _ = el_pre |> update_precondition;
 
-Theorem mk_scope_side[local]:
-  mk_scope_side x y
+Theorem mk_scope_pre[local]:
+  mk_scope_pre x y
 Proof
   EVAL_TAC>>rw[]>>
-  metis_tac[el_side]
+  metis_tac[el_pre]
 QED
-val _ = mk_scope_side |> update_precondition;
+val _ = mk_scope_pre |> update_precondition;
 
 Quote add_cakeml:
   fun extract_scopes_arr lno scopes s b fml rsubs pfs =
@@ -3630,7 +3624,7 @@ Proof
   >- (
     xapp>>xsimpl>>
     qexistsl_tac[`lookup_core_only_list b fmlls h`,`s`]>>
-    gvs[fslot_TYPE_def,subst_opt_slot_side])>>
+    gvs[fslot_TYPE_def,subst_opt_slot_pre])>>
   simp[subst_indexes_def]>>
   TOP_CASE_TAC>>fs[OPTION_TYPE_def]>>xmatch
   >- (
@@ -3701,8 +3695,8 @@ Proof
   xsimpl
 QED
 
-val res = translate set_core_slot_def;
-val res = translate sc_slot_def;
+val res = cml_trans set_core_slot_def;
+val res = cml_trans sc_slot_def;
 
 Quote add_cakeml:
   fun list_insert_sc_arr ls b id fml assg st =
@@ -4011,39 +4005,39 @@ Proof
   metis_tac[]
 QED
 
-val res = translate npbc_checkTheory.extract_pids_def;
+val res = cml_trans npbc_checkTheory.extract_pids_def;
 
-val res = translate npbc_checkTheory.list_list_insert_def;
-val res = translate npbcTheory.mk_lit_def;
-val res = translate npbcTheory.mk_bit_lit_def;
-val res = translate spt_to_vecTheory.vec_lookup_def;
-val res = translate npbc_checkTheory.dom_subst_def;
+val res = cml_trans npbc_checkTheory.list_list_insert_def;
+val res = cml_trans npbcTheory.mk_lit_def;
+val res = cml_trans npbcTheory.mk_bit_lit_def;
+val res = cml_trans spt_to_vecTheory.vec_lookup_def;
+val res = cml_trans npbc_checkTheory.dom_subst_def;
 
-val res = translate obj_single_aux_def;
-val res = translate obj_single_def;
-val res = translate full_obj_single_def;
+val res = cml_trans obj_single_aux_def;
+val res = cml_trans obj_single_def;
+val res = cml_trans full_obj_single_def;
 
-val res = translate fast_obj_constraint_def;
+val res = cml_trans fast_obj_constraint_def;
 
-val res = translate ord_ww0_def;
-val res = translate formal_terms_def;
-val res = translate mk_ord_rec_def;
-val res = translate ord_index_aux_def;
-val res = translate ord_index_def;
-val res = translate compact_terms_def;
-val res = translate mk_ord_pre_def;
-val res = translate ord_touched_aux_def;
-val res = translate ord_touched_def;
-val res = translate delta_terms_def;
-val res = translate touched_rec_def;
-val res = translate touched_not_def;
-val res = translate fast_rn_def;
-val res = translate fast_rn_not_def;
-val res = translate fast_rn_sc_def;
-val res = translate dom_subst_fast_def;
-val res = translate neg_dom_subst_fast_def;
-val res = translate dom_subst_list_def;
-val res = translate fast_red_subgoals_def;
+val res = cml_trans ord_ww0_def;
+val res = cml_trans formal_terms_def;
+val res = cml_trans mk_ord_rec_def;
+val res = cml_trans ord_index_aux_def;
+val res = cml_trans ord_index_def;
+val res = cml_trans compact_terms_def;
+val res = cml_trans mk_ord_pre_def;
+val res = cml_trans ord_touched_aux_def;
+val res = cml_trans ord_touched_def;
+val res = cml_trans delta_terms_def;
+val res = cml_trans touched_rec_def;
+val res = cml_trans touched_not_def;
+val res = cml_trans fast_rn_def;
+val res = cml_trans fast_rn_not_def;
+val res = cml_trans fast_rn_sc_def;
+val res = cml_trans dom_subst_fast_def;
+val res = cml_trans neg_dom_subst_fast_def;
+val res = cml_trans dom_subst_list_def;
+val res = cml_trans_pre "" fast_red_subgoals_def;
 
 Overload "fterms_TYPE" = ``LIST_TYPE (PAIR_TYPE INT (PAIR_TYPE NUM BOOL))``
 
@@ -4056,15 +4050,15 @@ Overload "po_TYPE" = ``OPTION_TYPE (PAIR_TYPE (LIST_TYPE ord_rec_TYPE)
     (PAIR_TYPE (SPT_TO_VEC_LMAP_TYPE (LIST_TYPE NUM))
       (SPT_TO_VEC_LMAP_TYPE (LIST_TYPE NUM))))))``
 
-Theorem fast_red_subgoals_side:
-  wf_slot fc ⇒ fast_red_subgoals_side ord po s sr fc obj vomap hs
+Theorem fast_red_subgoals_pre:
+  wf_slot fc ⇒ fast_red_subgoals_pre ord po s sr fc obj vomap hs
 Proof
-  rw[fetch "-" "fast_red_subgoals_side_def",subst_slot_side]
+  rw[fetch "-" "fast_red_subgoals_pre_def",subst_slot_pre]
 QED
 
-val res = translate npbc_checkTheory.list_pair_eq_def;
-val res = translate npbc_checkTheory.equal_constraint_def;
-val res = translate npbc_checkTheory.mem_constraint_def;
+val res = cml_trans npbc_checkTheory.list_pair_eq_def;
+val res = cml_trans npbc_checkTheory.equal_constraint_def;
+val res = cml_trans npbc_checkTheory.mem_constraint_def;
 
 Definition lookup_hash_imp_def:
   lookup_hash_imp r c skipped (id,cs) =
@@ -4085,80 +4079,68 @@ Proof
   every_case_tac>>gvs[]
 QED
 
-val res = translate npbc_checkTheory.check_hash_imp_def;
-val res = translate miscTheory.enumerate_def;
-val res = translate (lookup_hash_imp_def |> REWRITE_RULE [MEMBER_INTRO]);
-val res = translate check_hash_goals_eq;
+val res = cml_trans npbc_checkTheory.check_hash_imp_def;
+val res = cml_trans miscTheory.enumerate_def;
+val res = cml_trans (lookup_hash_imp_def |> REWRITE_RULE [MEMBER_INTRO]);
+val res = cml_trans check_hash_goals_eq;
 
-val res = translate (lookup_hash_imp_slot_def |> REWRITE_RULE [MEMBER_INTRO]);
-val res = translate check_hash_goals_slot_def;
+val res = cml_trans_pre "" (lookup_hash_imp_slot_def |> REWRITE_RULE [MEMBER_INTRO]);
+val res = cml_trans_pre "" check_hash_goals_slot_def;
 
-Theorem check_hash_goals_slot_side:
-  wf_slot nfc ⇒ check_hash_goals_slot_side nfc skipped r rsubs
+Theorem check_hash_goals_slot_pre:
+  wf_slot nfc ⇒ check_hash_goals_slot_pre nfc skipped r rsubs
 Proof
-  rw[fetch "-" "check_hash_goals_slot_side_def",
-    fetch "-" "lookup_hash_imp_slot_side_def",imp_slot_side]
+  rw[fetch "-" "check_hash_goals_slot_pre_def",
+    fetch "-" "lookup_hash_imp_slot_pre_def",imp_slot_pre]
 QED
 
 val hash_simps = [h_base_def, h_base_sq_def, h_mod_def];
 
-val res = translate (hash_term_def |> REWRITE_RULE hash_simps);
+val res = cml_trans_pre "" (hash_term_def |> REWRITE_RULE hash_simps);
 
-Theorem hash_term_side[local]:
-  hash_term_side i n
+Theorem hash_term_pre[local]:
+  hash_term_pre i n
 Proof
-  rw[Once (fetch "-" "hash_term_side_def")]>>
+  rw[Once (fetch "-" "hash_term_pre_def")]>>
   intLib.ARITH_TAC
 QED
 
-val _ = hash_term_side |> update_precondition;
+val _ = hash_term_pre |> update_precondition;
 
-val res = translate (hash_list_def |> REWRITE_RULE hash_simps);
+val res = cml_trans_pre "" (hash_list_def |> REWRITE_RULE hash_simps);
 
-Theorem hash_list_ind_thm[local]:
-  hash_list_ind
+Theorem hash_list_pre[local]:
+  ∀xs acc. hash_list_pre acc xs
 Proof
-  rw[fetch "-" "hash_list_ind_def"]>>
-  qid_spec_tac`v5`>>
-  Induct_on`v6`>>
-  rw[]
-QED
-
-val _ = hash_list_ind_thm |> update_precondition;
-
-val res = translate (hash_constraint_def |> REWRITE_RULE hash_simps);
-val res = translate (hash_terms_slot_def |> REWRITE_RULE hash_simps);
-
-Theorem hash_terms_slot_ind_thm[local]:
-  hash_terms_slot_ind
-Proof
-  rw[fetch "-" "hash_terms_slot_ind_def"]>>
-  `∀k v2 v5 v4 v3 v1. v4 - v3 = k ⇒ P v2 v5 v4 v3 v1`
-    suffices_by metis_tac[]>>
   Induct>>
-  rw[]
+  once_rewrite_tac [fetch "-" "hash_list_pre_def"]>>
+  rw[]>>
+  simp[]
 QED
 
-val _ = hash_terms_slot_ind_thm |> update_precondition;
+val _ = hash_list_pre |> update_precondition;
 
-val res = translate (hash_slot_def |> REWRITE_RULE hash_simps);
+val res = cml_trans (hash_constraint_def |> REWRITE_RULE hash_simps);
+val res = cml_trans_pre "" (hash_terms_slot_def |> REWRITE_RULE hash_simps);
 
-Theorem hash_terms_slot_side[local]:
+val res = cml_trans_pre "" (hash_slot_def |> REWRITE_RULE hash_simps);
+
+Theorem hash_terms_slot_pre[local]:
   ∀k cs vs n i acc.
   n - i = k ∧ n ≤ length cs ∧ n ≤ length vs ⇒
-  hash_terms_slot_side cs vs n i acc
+  hash_terms_slot_pre cs vs n i acc
 Proof
   Induct>>
   rw[]>>
-  simp[Once (fetch "-" "hash_terms_slot_side_def")]
+  simp[Once (fetch "-" "hash_terms_slot_pre_def")]
 QED
 
-Theorem hash_slot_side:
-  wf_slot s ⇒ hash_slot_side s
+Theorem hash_slot_pre:
+  wf_slot s ⇒ hash_slot_pre s
 Proof
   Cases_on`s`>>
-  rw[fetch "-" "hash_slot_side_def",wf_slot_def]>>
-  irule hash_terms_slot_side>>
+  rw[fetch "-" "hash_slot_pre_def",wf_slot_def]>>
+  irule hash_terms_slot_pre>>
   simp[]
 QED
 
@@ -4166,7 +4148,7 @@ QED
 Overload ht_TYPE =
   ``PAIR_TYPE NUM (PAIR_TYPE NUM (PAIR_TYPE NUM (($=):v->v->bool)))``
 
-val res = translate ht_next_def;
+val res = cml_trans ht_next_def;
 
 Quote add_cakeml:
   fun ht_put_arr i tbl j fuel =
@@ -4268,7 +4250,7 @@ Proof
   >- (
     xapp>>xsimpl>>
     qexistsl_tac[`s`,`c`]>>
-    simp[eq_stored_side])>>
+    simp[eq_stored_pre])>>
   xlog>>
   xsimpl>>
   rw[]
@@ -4394,7 +4376,7 @@ Proof
   >- (
     xapp>>xsimpl>>
     qexists_tac`Stored cs vs d mc sm cb hn`>>
-    gvs[SLOT_TYPE_def,hash_slot_side])>>
+    gvs[SLOT_TYPE_def,hash_slot_pre])>>
   xlet_auto >- (xsimpl>>Cases_on`tbl`>>gvs[])>>
   xlet`POSTv u. ARRAY_OF fslot_TYPE fmlv fmlls *
     ARRAY_OF NUM tblv (ht_put h tbl j (LENGTH tbl))`
@@ -4409,9 +4391,9 @@ Proof
   metis_tac[LENGTH_ht_put,LENGTH_NIL]
 QED
 
-val res = translate ht_regrow_def;
+val res = cml_trans ht_regrow_def;
 val _ = use_sub_check true;
-val res = translate ht_size_def;
+val res = cml_trans ht_size_def;
 val _ = use_sub_check false;
 
 Quote add_cakeml:
@@ -4598,14 +4580,14 @@ Proof
   xcon>>xsimpl
 QED
 
-val res = translate split_goals_pure_def;
+val res = cml_trans_pre "" split_goals_pure_def;
 
-Theorem split_goals_pure_side:
+Theorem split_goals_pure_pre:
   ∀goals lp lf.
-  wf_slot extra ⇒ split_goals_pure_side proved extra goals lp lf
+  wf_slot extra ⇒ split_goals_pure_pre proved extra goals lp lf
 Proof
   Induct>>
-  rw[Once (fetch "-" "split_goals_pure_side_def"),imp_slot_side]
+  rw[Once (fetch "-" "split_goals_pure_pre_def"),imp_slot_pre]
 QED
 
 (* The first goal of ls that neither matches a slot (core only, if b) of
@@ -4682,13 +4664,13 @@ Proof
   metis_tac[]
 QED
 
-val res = translate split_goals_pids_def;
+val res = cml_trans_pre "" split_goals_pids_def;
 
-Theorem split_goals_pids_side:
-  wf_slot extra ⇒ split_goals_pids_side pids extra goals
+Theorem split_goals_pids_pre:
+  wf_slot extra ⇒ split_goals_pids_pre pids extra goals
 Proof
-  rw[fetch "-" "split_goals_pids_side_def"]>>
-  irule split_goals_pure_side>>
+  rw[fetch "-" "split_goals_pids_pre_def"]>>
+  irule split_goals_pure_pre>>
   simp[]
 QED
 
@@ -4736,7 +4718,7 @@ Proof
   >- (
     xapp>>xsimpl>>
     qexistsl_tac[`pids`,`goals`,`extra`]>>
-    simp[split_goals_pids_side])>>
+    simp[split_goals_pids_pre])>>
   Cases_on`split_goals_pids pids extra goals`>>
   rename1`_ = (lp,lf)`>>
   qpat_x_assum`PAIR_TYPE _ _ (lp,lf) _`
@@ -4777,9 +4759,9 @@ Proof
   xsimpl
 QED
 
-val res = translate npbc_checkTheory.extract_scope_val_def;
-val res = translate extract_pids_list_def;
-val res = translate extract_scoped_pids_list_def;
+val res = cml_trans npbc_checkTheory.extract_scope_val_def;
+val res = cml_trans extract_pids_list_def;
+val res = cml_trans extract_scoped_pids_list_def;
 
 Quote add_cakeml:
   fun red_cond_check_arr b fml inds base ht extra pfs rsubs goals skipped =
@@ -4835,7 +4817,7 @@ Proof
     (strip_assume_tac o REWRITE_RULE[PAIR_TYPE_def])>>
   gvs[]>>
   xmatch>>
-  xlet_auto >- (xsimpl>>simp[check_hash_goals_slot_side])>>
+  xlet_auto >- (xsimpl>>simp[check_hash_goals_slot_pre])>>
   xif
   >- (
     xapp>>xsimpl>>
@@ -4877,10 +4859,10 @@ Definition print_subproofs_err_def:
   print_subproofs pfs *)
 End
 
-(* val res = translate print_subgoal_def;
-val res = translate print_subproofs_def; *)
-val res = translate print_expected_subproofs_def;
-val res = translate print_subproofs_err_def;
+(* val res = cml_trans print_subgoal_def;
+val res = cml_trans print_subproofs_def; *)
+val res = cml_trans print_expected_subproofs_def;
+val res = cml_trans print_subproofs_err_def;
 
 Definition format_failure_2_def:
   format_failure_2 (lno:num) s s2 =
@@ -4888,47 +4870,47 @@ Definition format_failure_2_def:
   ^ « Info: » ^ s2 ^ «\n»
 End
 
-val r = translate format_failure_2_def;
+val r = cml_trans format_failure_2_def;
 
-val r = translate red_fast_def;
+val r = cml_trans red_fast_def;
 
-val res = translate neg_terms_def;
-val res = translate not_slot_def;
+val res = cml_trans_pre "" neg_terms_def;
+val res = cml_trans_pre "" not_slot_def;
 
-Theorem neg_terms_side[local]:
-  ∀i cs acc. i ≤ length cs ⇒ neg_terms_side cs i acc
+Theorem neg_terms_pre[local]:
+  ∀i cs acc. i ≤ length cs ⇒ neg_terms_pre cs i acc
 Proof
   Induct>>
   rw[]>>
-  simp[Once (fetch "-" "neg_terms_side_def")]
+  simp[Once (fetch "-" "neg_terms_pre_def")]
 QED
 
-Theorem not_slot_side[local]:
-  not_slot_side s b
+Theorem not_slot_pre[local]:
+  not_slot_pre s b
 Proof
-  simp[fetch "-" "not_slot_side_def",neg_terms_side]
+  simp[fetch "-" "not_slot_pre_def",neg_terms_pre]
 QED
 
-val _ = not_slot_side |> update_precondition;
+val _ = not_slot_pre |> update_precondition;
 
-val res = translate max_var_vs_def;
-val res = translate slot_max_var_def;
+val res = cml_trans_pre "" max_var_vs_def;
+val res = cml_trans_pre "" slot_max_var_def;
 
-Theorem max_var_vs_side[local]:
-  ∀i vs m. i ≤ length vs ⇒ max_var_vs_side vs i m
+Theorem max_var_vs_pre[local]:
+  ∀i vs m. i ≤ length vs ⇒ max_var_vs_pre vs i m
 Proof
   Induct>>
   rw[]>>
-  simp[Once (fetch "-" "max_var_vs_side_def")]
+  simp[Once (fetch "-" "max_var_vs_pre_def")]
 QED
 
-Theorem slot_max_var_side[local]:
-  slot_max_var_side s
+Theorem slot_max_var_pre[local]:
+  slot_max_var_pre s
 Proof
-  simp[fetch "-" "slot_max_var_side_def",max_var_vs_side]
+  simp[fetch "-" "slot_max_var_pre_def",max_var_vs_pre]
 QED
 
-val _ = slot_max_var_side |> update_precondition;
+val _ = slot_max_var_pre |> update_precondition;
 
 Quote add_cakeml:
   fun check_red_arr_fast lno b fml inds id fc mv pf cid vimap assg st ht =
@@ -5052,11 +5034,11 @@ Proof
   metis_tac[SEP_IMP_REFL,SEP_IMP_REFL_gc,STAR_COMM,Fail_exn_def]
 QED
 
-val res = translate ind_lim_def;
-val res = translate drop_derived_def;
-val res = translate vent_insert_def;
-val res = translate vent_fresh_def;
-val res = translate derived_len_def;
+val res = cml_trans ind_lim_def;
+val res = cml_trans drop_derived_def;
+val res = cml_trans vent_insert_def;
+val res = cml_trans vent_fresh_def;
+val res = cml_trans derived_len_def;
 
 Quote add_cakeml:
   fun fill_slot_arr m cap ents i cs vs k =
@@ -5462,10 +5444,10 @@ Proof
   xapp>>xsimpl
 QED
 
-val res = translate get_inds_rhs_list_def;
-val res = translate merge_desc_def;
-val res = translate merge_pairs_def;
-val res = translate merge_all_def;
+val res = cml_trans get_inds_rhs_list_def;
+val res = cml_trans merge_desc_def;
+val res = cml_trans merge_pairs_def;
+val res = cml_trans merge_all_def;
 
 Quote add_cakeml:
   fun do_reindex_rhs_arr fml rhs pinds ninds =
@@ -5846,8 +5828,8 @@ QED
 
 Overload "vomap_TYPE" = ``STRING_TYPE``
 
-val r = translate spt_to_vecTheory.spt_to_vec_def;
-val res = translate npbc_checkTheory.mk_subst_def;
+val r = cml_trans spt_to_vecTheory.spt_to_vec_def;
+val res = cml_trans npbc_checkTheory.mk_subst_def;
 
 (*
 Definition print_lno_mini_def:
@@ -5856,18 +5838,18 @@ Definition print_lno_mini_def:
   | SOME (i:num) => toString lno ^ «  » ^ toString i ^ «\n»
 End
 
-val res = translate print_lno_mini_def; *)
+val res = cml_trans print_lno_mini_def; *)
 
-val res = translate npbc_checkTheory.check_pres_def;
+val res = cml_trans npbc_checkTheory.check_pres_def;
 
-val res = translate npbc_checkTheory.untouched_order_impl_def;
-val res = translate (npbc_checkTheory.skip_ord_subgoal_def |> SIMP_RULE std_ss [SUC_LEMMA]);
-val res = translate reads_vimap_def;
+val res = cml_trans npbc_checkTheory.untouched_order_impl_def;
+val res = cml_trans (npbc_checkTheory.skip_ord_subgoal_def |> SIMP_RULE std_ss [SUC_LEMMA]);
+val res = cml_trans reads_vimap_def;
 
-val res = translate check_fresh_aux_obj_vomap_def;
-val res = translate (npbc_checkTheory.check_fresh_aux_constr_def);
-val res = translate npbc_checkTheory.filter_map_inr_def;
-val res = translate (npbc_checkTheory.check_fresh_aux_subst_def);
+val res = cml_trans check_fresh_aux_obj_vomap_def;
+val res = cml_trans (npbc_checkTheory.check_fresh_aux_constr_def);
+val res = cml_trans npbc_checkTheory.filter_map_inr_def;
+val res = cml_trans (npbc_checkTheory.check_fresh_aux_subst_def);
 
 Quote add_cakeml:
   fun check_fresh_ents_arr xs ents =
@@ -5931,26 +5913,26 @@ Proof
   simp[check_fresh_aux_fml_vimap_def]
 QED
 
-val res = translate fresh_vs_def;
-val res = translate check_fresh_aux_constr_slot_def;
+val res = cml_trans_pre "" fresh_vs_def;
+val res = cml_trans_pre "" check_fresh_aux_constr_slot_def;
 
-Theorem fresh_vs_side[local]:
-  ∀i asv vs. i ≤ length vs ⇒ fresh_vs_side asv vs i
+Theorem fresh_vs_pre[local]:
+  ∀i asv vs. i ≤ length vs ⇒ fresh_vs_pre asv vs i
 Proof
   Induct>>
   rw[]>>
-  simp[Once (fetch "-" "fresh_vs_side_def")]
+  simp[Once (fetch "-" "fresh_vs_pre_def")]
 QED
 
-Theorem check_fresh_aux_constr_slot_side[local]:
-  check_fresh_aux_constr_slot_side asv s
+Theorem check_fresh_aux_constr_slot_pre[local]:
+  check_fresh_aux_constr_slot_pre asv s
 Proof
-  simp[fetch "-" "check_fresh_aux_constr_slot_side_def",fresh_vs_side]
+  simp[fetch "-" "check_fresh_aux_constr_slot_pre_def",fresh_vs_pre]
 QED
 
-val _ = check_fresh_aux_constr_slot_side |> update_precondition;
+val _ = check_fresh_aux_constr_slot_pre |> update_precondition;
 
-val res = translate mk_get_ord_def;
+val res = cml_trans mk_get_ord_def;
 
 Quote add_cakeml:
   fun check_fresh_aspo_arr c s ord vimap vomap =
@@ -6053,7 +6035,7 @@ Proof
   xcon>>xsimpl
 QED
 
-val res = translate npbc_checkTheory.has_scope_def;
+val res = cml_trans npbc_checkTheory.has_scope_def;
 
 Quote add_cakeml:
   fun check_red_arr lno pres ord po obj b tcb fml inds id
@@ -6240,7 +6222,7 @@ Proof
   gvs[]>>
   xmatch>>
   xlet_auto >- (xsimpl>>simp (eq_lemmas()))>>
-  xlet_auto >- (xsimpl>>simp[fast_red_subgoals_side])>>
+  xlet_auto >- (xsimpl>>simp[fast_red_subgoals_pre])>>
   `∃rsubs rscopes.
     fast_red_subgoals ord (mk_ord_pre ord) (mk_subst inds' s) s fc obj vomap
       (has_scope pfs) =
@@ -6445,25 +6427,25 @@ Definition get_pres_def:
   get_pres pc = pc.pres
 End
 
-val res = translate get_pres_def;
+val res = cml_trans get_pres_def;
 
 Definition get_ord_def:
   get_ord pc = pc.ord
 End
 
-val res = translate get_ord_def;
+val res = cml_trans get_ord_def;
 
 Definition get_obj_def:
   get_obj pc = pc.obj
 End
 
-val res = translate get_obj_def;
+val res = cml_trans get_obj_def;
 
 Definition get_tcb_def:
   get_tcb pc = pc.tcb
 End
 
-val res = translate get_tcb_def;
+val res = cml_trans get_tcb_def;
 
 Quote add_cakeml:
   fun check_sstep_arr lno step fml inds id vimap cfg assg st ht =
@@ -6622,43 +6604,43 @@ QED
 
 val _ = register_type ``:cstep ``
 
-val res = translate npbc_checkTheory.trans_subst_def;
-val res = translate npbc_checkTheory.build_fml_def;
+val res = cml_trans npbc_checkTheory.trans_subst_def;
+val res = cml_trans npbc_checkTheory.build_fml_def;
 
-val res = translate npbc_checkTheory.lookup_core_only_def;
-val res = translate npbc_checkTheory.extract_clauses_def;
+val res = cml_trans npbc_checkTheory.lookup_core_only_def;
+val res = cml_trans_pre "" npbc_checkTheory.extract_clauses_def;
 
-val extract_clauses_side = Q.prove(
-  `∀a b c d e f. extract_clauses_side a b c d e f`,
-  Induct_on`e`>>rw[Once (fetch "-" "extract_clauses_side_def")]>>
-  gvs[el_side]) |> update_precondition
+val extract_clauses_pre = Q.prove(
+  `∀a b c d e f. extract_clauses_pre a b c d e f`,
+  Induct_on`e`>>rw[Once (fetch "-" "extract_clauses_pre_def")]>>
+  gvs[el_pre]) |> update_precondition
 
-val res = translate FOLDL;
-val res = translate npbc_checkTheory.lookup_lincomb_def;
-val res = translate npbc_checkTheory.check_cutting_def;
-val res = translate npbc_checkTheory.check_contradiction_fml_def;
-val res = translate npbc_checkTheory.insert_fml_def;
+val res = cml_trans FOLDL;
+val res = cml_trans npbc_checkTheory.lookup_lincomb_def;
+val res = cml_trans npbc_checkTheory.check_cutting_def;
+val res = cml_trans npbc_checkTheory.check_contradiction_fml_def;
+val res = cml_trans npbc_checkTheory.insert_fml_def;
 
-val res = translate npbc_checkTheory.rup_pass1_def;
-val res = translate (npbc_checkTheory.rup_pass2_def |> REWRITE_RULE [GSYM fmap_update_def]);
-val res = translate npbc_checkTheory.update_assg_def;
-val res = translate npbc_checkTheory.model_bounding_def;
-val res = translate npbc_checkTheory.get_rup_constraint_def;
-val res = translate npbc_checkTheory.check_rup_def;
-val res = translate npbc_checkTheory.check_lstep_def;
-val res = translate npbc_checkTheory.list_insert_fml_def;
-val res = translate npbc_checkTheory.check_subproofs_def;
+val res = cml_trans npbc_checkTheory.rup_pass1_def;
+val res = cml_trans (npbc_checkTheory.rup_pass2_def |> REWRITE_RULE [GSYM fmap_update_def]);
+val res = cml_trans npbc_checkTheory.update_assg_def;
+val res = cml_trans npbc_checkTheory.model_bounding_def;
+val res = cml_trans npbc_checkTheory.get_rup_constraint_def;
+val res = cml_trans npbc_checkTheory.check_rup_def;
+val res = cml_trans npbc_checkTheory.check_lstep_def;
+val res = cml_trans npbc_checkTheory.list_insert_fml_def;
+val res = cml_trans npbc_checkTheory.check_subproofs_def;
 
-val res = translate insert_distinct_def;
-val res = translate check_ws_fast_def;
-val res = translate check_ws_eq;
-val res = translate
+val res = cml_trans insert_distinct_def;
+val res = cml_trans check_ws_fast_def;
+val res = cml_trans check_ws_eq;
+val res = cml_trans
   (npbc_checkTheory.check_transitivity_def |> REWRITE_RULE [MEMBER_INTRO]);
 
-val res = translate npbc_checkTheory.refl_subst_def;
-val res = translate npbc_checkTheory.check_reflexivity_def;
+val res = cml_trans npbc_checkTheory.refl_subst_def;
+val res = cml_trans npbc_checkTheory.check_reflexivity_def;
 
-val res = translate npbc_checkTheory.check_support_def;
+val res = cml_trans npbc_checkTheory.check_support_def;
 
 Quote add_cakeml:
   fun check_spec_aux_arr lno aa fml inds id gs vimap assg st ht =
@@ -6808,8 +6790,8 @@ Proof
   metis_tac[SEP_IMP_REFL,SEP_IMP_REFL_gc,STAR_COMM]
 QED
 
-val res = translate npbc_checkTheory.mk_as_vec_def;
-val res = translate spec_max_var_def;
+val res = cml_trans npbc_checkTheory.mk_as_vec_def;
+val res = cml_trans spec_max_var_def;
 
 Quote add_cakeml:
   fun check_spec_arr lno vvs gs assg st =
@@ -6918,9 +6900,9 @@ Proof
   xcon>>xsimpl
 QED
 
-val res = translate npbc_checkTheory.mk_aord_def;
-val res = translate check_good_aord_fast_def;
-val res = translate check_good_aord_eq;
+val res = cml_trans npbc_checkTheory.mk_aord_def;
+val res = cml_trans check_good_aord_fast_def;
+val res = cml_trans check_good_aord_eq;
 
 Quote add_cakeml:
   fun check_storeorder_arr lno vvs gs f pfst pfsr assg st =
@@ -7014,11 +6996,11 @@ Proof
   gvs[PAIR_TYPE_def]
 QED
 
-val res = translate npbcTheory.b2n_def;
-val res = translate npbcTheory.eval_lit_def;
+val res = cml_trans npbcTheory.b2n_def;
+val res = cml_trans_pre "" npbcTheory.eval_lit_def;
 
-val eval_lit_side = Q.prove(
-  `eval_lit_side x y z`,
+val eval_lit_pre = Q.prove(
+  `eval_lit_pre x y z`,
   EVAL_TAC>>
   Cases_on`x z`>>simp[b2n_def]
   ) |> update_precondition
@@ -7035,10 +7017,10 @@ Proof
   intLib.ARITH_TAC
 QED
 
-val res = translate eval_term_compute;
+val res = cml_trans_pre "" eval_term_compute;
 
-val eval_term_side = Q.prove(
-  `eval_term_side x yz`,
+val eval_term_pre = Q.prove(
+  `eval_term_pre x yz`,
   EVAL_TAC>>
   rw[]>>
   intLib.ARITH_TAC
@@ -7060,11 +7042,11 @@ Proof
   intLib.ARITH_TAC
 QED
 
-val res = translate eval_obj_compute;
-val res = translate npbc_checkTheory.opt_lt_def;
+val res = cml_trans eval_obj_compute;
+val res = cml_trans npbc_checkTheory.opt_lt_def;
 
-val res = translate vec_lookup_d_def;
-val res = translate cube_assg_def;
+val res = cml_trans vec_lookup_d_def;
+val res = cml_trans cube_assg_def;
 
 (* A translated function applied to one argument, whatever its result type *)
 Theorem Arrow_app_one:
@@ -7076,32 +7058,32 @@ Proof
   metis_tac[Arrow_IMP_app_basic]
 QED
 
-val res = translate npbc_checkTheory.model_improving_def;
+val res = cml_trans npbc_checkTheory.model_improving_def;
 
-val res = translate npbc_checkTheory.neg_dom_subst_def;
-val res = translate dom_subgoals_list_def;
+val res = cml_trans npbc_checkTheory.neg_dom_subst_def;
+val res = cml_trans dom_subgoals_list_def;
 
-val res = translate cube_scan_def;
-val res = translate cube_slot_def;
-val res = translate hint_lit_def;
+val res = cml_trans_pre "" cube_scan_def;
+val res = cml_trans_pre "" cube_slot_def;
+val res = cml_trans hint_lit_def;
 
-Theorem cube_scan_side[local]:
+Theorem cube_scan_pre[local]:
   ∀cv cs vs len p r.
   len ≤ length cs ∧ len ≤ length vs ⇒
-  cube_scan_side cv cs vs len p r
+  cube_scan_pre cv cs vs len p r
 Proof
   ho_match_mp_tac cube_scan_ind>>
   rw[]>>
-  simp[Once (fetch "-" "cube_scan_side_def")]>>
+  simp[Once (fetch "-" "cube_scan_pre_def")]>>
   gvs[smallnum_add_vec_def,index_in_bounds_int]
 QED
 
-Theorem cube_slot_side:
-  wf_slot s ⇒ cube_slot_side cv s
+Theorem cube_slot_pre:
+  wf_slot s ⇒ cube_slot_pre cv s
 Proof
   Cases_on`s`>>
-  rw[fetch "-" "cube_slot_side_def",wf_slot_def]>>
-  irule cube_scan_side>>
+  rw[fetch "-" "cube_slot_pre_def",wf_slot_def]>>
+  irule cube_scan_pre>>
   simp[]
 QED
 
@@ -7116,17 +7098,17 @@ Proof
   Induct>>rw[every_cube_slot_def]
 QED
 
-val res = translate every_cube_slot_def;
+val res = cml_trans_pre "" every_cube_slot_def;
 
-Theorem every_cube_slot_side:
-  ∀ss. EVERY wf_slot ss ⇒ every_cube_slot_side cv ss
+Theorem every_cube_slot_pre:
+  ∀ss. EVERY wf_slot ss ⇒ every_cube_slot_pre cv ss
 Proof
   Induct>>
   rw[]>>
-  simp[Once (fetch "-" "every_cube_slot_side_def"),cube_slot_side]
+  simp[Once (fetch "-" "every_cube_slot_pre_def"),cube_slot_pre]
 QED
 
-val res = translate
+val res = cml_trans_pre ""
   (check_obj_slots_def |> REWRITE_RULE[GSYM every_cube_slot_EVERY]);
 
 (* The failure messages of the objective and solution checks *)
@@ -7142,8 +7124,8 @@ Definition sol_fail_string_def:
     «satisfy constraints»]
 End
 
-val res = translate obj_fail_string_def;
-val res = translate sol_fail_string_def;
+val res = cml_trans obj_fail_string_def;
+val res = cml_trans sol_fail_string_def;
 
 (* The check of the slot at i against the cube vector cv when the slot is
   core, as slot_hint cv: the slot's hint is updated in place; it fails with
@@ -7269,7 +7251,7 @@ Proof
         reverse (rw[])
         >- gvs[]>>
         xlet_auto
-        >- (xsimpl>>gvs[UnsafeProgTheory.vsub_side_def])>>
+        >- (xsimpl>>gvs[UnsafeProgTheory.vsub_pre_def])>>
         xapp_spec (mlbasicsProgTheory.eq_v_thm |>
           INST_TYPE [alpha |-> ``:num``])>>
         xsimpl>>
@@ -7303,7 +7285,7 @@ Proof
       rw[]
       >- gvs[]>>
       xlet_auto
-      >- (xsimpl>>gvs[UnsafeProgTheory.vsub_side_def])>>
+      >- (xsimpl>>gvs[UnsafeProgTheory.vsub_pre_def])>>
       xapp_spec (mlbasicsProgTheory.eq_v_thm |>
         INST_TYPE [alpha |-> ``:num``])>>
       xsimpl>>
@@ -7322,7 +7304,7 @@ Proof
     >- (
       xapp>>xsimpl>>
       qexistsl_tac[`length cs`,`cv`,`cs`,`vs`,`d`]>>
-      simp[cube_scan_side])>>
+      simp[cube_scan_pre])>>
     `¬((d:int) ≤ 0)` by fs[integerTheory.INT_NOT_LE]>>
     `cube_scan cv cs vs (length cs) 0 d ≤ length cs` by simp[cube_scan_le]>>
     simp[]>>
@@ -7336,7 +7318,7 @@ Proof
         intLib.COOPER_TAC)>>
       simp[]>>
       xlet_auto
-      >- (xsimpl>>gvs[UnsafeProgTheory.vsub_side_def])>>
+      >- (xsimpl>>gvs[UnsafeProgTheory.vsub_pre_def])>>
       xlet_autop>>
       xlet`POSTv bv. ARRAY_OF fslot_TYPE fmlv fmlls *
         &BOOL (d ≤ sub cs (cube_scan cv cs vs (length cs) 0 d) ∨
@@ -7357,7 +7339,7 @@ Proof
       >- (
         simp[set_hint_slot_def]>>
         xlet_auto
-        >- (xsimpl>>gvs[UnsafeProgTheory.vsub_side_def])>>
+        >- (xsimpl>>gvs[UnsafeProgTheory.vsub_pre_def])>>
         rpt xlet_autop>>
         xapp_spec (Q.ISPEC`fslot_TYPE` ARRAY_OF_unsafe_update_spec)>>
         xsimpl>>
@@ -7597,7 +7579,7 @@ Proof
   qexists_tac`x`>>xsimpl
 QED
 
-val res = translate cube_max_var_def;
+val res = cml_trans cube_max_var_def;
 
 (* cube_free, cube_pos and the test of the negative literals of mk_cube,
   on the array arr, which holds an entry for every variable of wm and fl *)
@@ -7958,10 +7940,10 @@ Proof
   qexists_tac`fmlls'`>>xsimpl
 QED
 
-val res = translate lost_lits_def;
-val res = translate cube_pend_def;
-val res = translate cube_transfer_def;
-val res = translate cube_core_from_def;
+val res = cml_trans lost_lits_def;
+val res = cml_trans cube_pend_def;
+val res = cml_trans cube_transfer_def;
+val res = cml_trans cube_core_from_def;
 
 Quote add_cakeml:
   fun cube_range_arr lno cv fml i id =
@@ -8216,10 +8198,10 @@ Proof
   xsimpl
 QED
 
-val res = translate npbc_checkTheory.find_scope_1_def;
+val res = cml_trans npbc_checkTheory.find_scope_1_def;
 
-val res = translate npbc_checkTheory.update_bound_def;
-val res = translate npbc_checkTheory.update_dbound_def;
+val res = cml_trans npbc_checkTheory.update_bound_def;
+val res = cml_trans npbc_checkTheory.update_dbound_def;
 
 Quote add_cakeml:
   fun core_from_inds_arr lno fml is =
@@ -8448,12 +8430,12 @@ Proof
   simp[OPTION_TYPE_def]
 QED
 
-val res = translate npbc_checkTheory.change_obj_subgoals_def;
-val res = translate emp_vec_def;
-val res = translate do_change_check_def;
-val res = translate npbc_checkTheory.add_obj_def;
-val res = translate npbc_checkTheory.mk_diff_obj_def;
-val res = translate npbc_checkTheory.mk_tar_obj_def;
+val res = cml_trans npbc_checkTheory.change_obj_subgoals_def;
+val res = cml_trans emp_vec_def;
+val res = cml_trans do_change_check_def;
+val res = cml_trans npbc_checkTheory.add_obj_def;
+val res = cml_trans npbc_checkTheory.mk_diff_obj_def;
+val res = cml_trans npbc_checkTheory.mk_tar_obj_def;
 
 Quote add_cakeml:
   fun check_change_obj_arr lno b fml id obj fc' pfs assg st =
@@ -8559,11 +8541,11 @@ Proof
 QED
 
 
-val res = translate npbc_checkTheory.add_lit_def;
-val res = translate npbc_checkTheory.v_iff_npbc_def;
-val res = translate npbc_checkTheory.change_pres_subgoals_def;
-val res = translate npbc_checkTheory.pres_only_def;
-val res = translate npbc_checkTheory.update_pres_def;
+val res = cml_trans npbc_checkTheory.add_lit_def;
+val res = cml_trans npbc_checkTheory.v_iff_npbc_def;
+val res = cml_trans npbc_checkTheory.change_pres_subgoals_def;
+val res = cml_trans npbc_checkTheory.pres_only_def;
+val res = cml_trans npbc_checkTheory.update_pres_def;
 
 Quote add_cakeml:
   fun check_change_pres_arr lno b fml id pres v c pfs assg st =
@@ -8680,39 +8662,39 @@ Definition get_orders_def:
   get_orders pc = pc.orders
 End
 
-val res = translate get_orders_def;
+val res = cml_trans get_orders_def;
 
 Definition get_chk_def:
   get_chk pc = pc.chk
 End
 
-val res = translate get_chk_def;
+val res = cml_trans get_chk_def;
 
 Definition get_bound_def:
   get_bound pc = pc.bound
 End
 
-val res = translate get_bound_def;
+val res = cml_trans get_bound_def;
 
 Definition get_dbound_def:
   get_dbound pc = pc.dbound
 End
 
-val res = translate get_dbound_def;
+val res = cml_trans get_dbound_def;
 
 Definition set_ord_def:
   set_ord pc ord' = pc with ord := ord'
 End
 
-val res = translate set_ord_def;
+val res = cml_trans set_ord_def;
 
 Definition check_tcb_idopt_pc_def:
   check_tcb_idopt_pc pc idopt =
   check_tcb_idopt pc.tcb idopt
 End
 
-val res = translate npbc_checkTheory.check_tcb_idopt_def;
-val res = translate check_tcb_idopt_pc_def;
+val res = cml_trans npbc_checkTheory.check_tcb_idopt_def;
+val res = cml_trans check_tcb_idopt_pc_def;
 
 Definition check_tcb_ord_def:
   check_tcb_ord pc ⇔
@@ -8720,25 +8702,25 @@ Definition check_tcb_ord_def:
     case pc.ord of NONE => T | SOME _ => F
 End
 
-val res = translate check_tcb_ord_def;
+val res = cml_trans check_tcb_ord_def;
 
 Definition set_chk_def:
   set_chk pc chk' = pc with chk := chk'
 End
 
-val res = translate set_chk_def;
+val res = cml_trans set_chk_def;
 
 Definition set_tcb_def:
   set_tcb pc tcb' = pc with tcb := tcb'
 End
 
-val res = translate set_tcb_def;
+val res = cml_trans set_tcb_def;
 
 Definition set_orders_def:
   set_orders pc orders' = pc with orders := orders'
 End
 
-val res = translate set_orders_def;
+val res = cml_trans set_orders_def;
 
 Definition obj_update_def:
   obj_update pc bound' dbound' =
@@ -8747,28 +8729,28 @@ Definition obj_update_def:
              dbound := dbound' |>
 End
 
-val res = translate obj_update_def;
+val res = cml_trans obj_update_def;
 
 Definition change_obj_update_def:
   change_obj_update pc fc' =
   pc with obj := SOME fc'
 End
 
-val res = translate change_obj_update_def;
+val res = cml_trans change_obj_update_def;
 
 Definition assert_obj_update_def:
   assert_obj_update pc dbound' =
   pc with dbound := dbound'
 End
 
-val res = translate assert_obj_update_def;
+val res = cml_trans assert_obj_update_def;
 
 Definition change_pres_update_def:
   change_pres_update pc pres' =
   pc with pres := SOME pres'
 End
 
-val res = translate change_pres_update_def;
+val res = cml_trans change_pres_update_def;
 
 Definition sol_update_def:
   sol_update pc bound' dbound' (k:num) =
@@ -8778,7 +8760,7 @@ Definition sol_update_def:
              enum := pc.enum + 2 ** k |>
 End
 
-val res = translate sol_update_def;
+val res = cml_trans sol_update_def;
 
 Definition npbc_obj_string_def:
   (npbc_obj_string (xs,i:int) =
@@ -8799,10 +8781,10 @@ Definition err_obj_check_string_def:
     npbc_obj_string fc]
 End
 
-val res = translate npbc_obj_string_def;
-val res = translate err_obj_check_string_def;
-val res = translate npbc_checkTheory.eq_obj_def;
-val res = translate npbc_checkTheory.check_eq_obj_def;
+val res = cml_trans npbc_obj_string_def;
+val res = cml_trans err_obj_check_string_def;
+val res = cml_trans npbc_checkTheory.eq_obj_def;
+val res = cml_trans npbc_checkTheory.check_eq_obj_def;
 
 Quote add_cakeml:
   fun fold_update_resize_bitset ls acc =
@@ -8907,9 +8889,9 @@ Proof
   EVAL_TAC
 QED
 
-val res = translate (npbc_checkTheory.guard_ord_t_def |> SIMP_RULE std_ss[MEMBER_INTRO]);
+val res = cml_trans (npbc_checkTheory.guard_ord_t_def |> SIMP_RULE std_ss[MEMBER_INTRO]);
 
-val res = translate (npbc_checkTheory.mk_ordsub_def);
+val res = cml_trans (npbc_checkTheory.mk_ordsub_def);
 
 Definition err_pres_check_string_def:
   err_pres_check_string (fc:num_set option) (fc':num_set) =
@@ -8922,24 +8904,24 @@ Definition err_pres_check_string_def:
     concatWith « » (MAP (toString o FST) (toSortedAList fc))]
 End
 
-val res = translate err_pres_check_string_def;
-val res = translate npbc_checkTheory.check_eq_pres_def;
+val res = cml_trans err_pres_check_string_def;
+val res = cml_trans npbc_checkTheory.check_eq_pres_def;
 
 Definition obj_check_def:
   obj_check on ⇔ on = NONE
 End
 
-val res = translate obj_check_def;
+val res = cml_trans obj_check_def;
 
 Definition obj_chk_check_def:
   obj_chk_check on chk ⇔ on = NONE ∧ chk
 End
 
-val res = translate obj_chk_check_def;
+val res = cml_trans obj_chk_check_def;
 
-val res = translate ban_terms_def;
-val res = translate model_banning_cv_def;
-val res = translate free_ok_list_def;
+val res = cml_trans ban_terms_def;
+val res = cml_trans model_banning_cv_def;
+val res = cml_trans free_ok_list_def;
 
 (* The final check of a dominance step after its subproofs; rolls back
   the subproofs' constraints and returns the table *)
@@ -9067,7 +9049,7 @@ Proof
   metis_tac[]
 QED
 
-val res = translate neg_pos_slot_def;
+val res = cml_trans neg_pos_slot_def;
 
 (* A dominance step *)
 Quote add_cakeml:
@@ -10248,17 +10230,17 @@ Proof
   rename1`any_el n fmlls Empty = Stored cs vs d mc sm cb h`>>
   xapp>>xsimpl>>
   qexistsl_tac[`c`,`Stored cs vs d mc sm cb h`]>>
-  simp[SLOT_TYPE_def,imp_slot_side]
+  simp[SLOT_TYPE_def,imp_slot_pre]
 QED
 
-val res = translate check_sat_def;
-val res = translate npbc_checkTheory.opt_le_def;
-val res = translate check_ub_def;
+val res = cml_trans check_sat_def;
+val res = cml_trans npbc_checkTheory.opt_le_def;
+val res = cml_trans check_ub_def;
 
-Theorem check_obj_slots_side:
-  EVERY wf_slot ss ⇒ check_obj_slots_side obj cv ss bopt
+Theorem check_obj_slots_pre:
+  EVERY wf_slot ss ⇒ check_obj_slots_pre obj cv ss bopt
 Proof
-  rw[fetch "-" "check_obj_slots_side_def",every_cube_slot_side]
+  rw[fetch "-" "check_obj_slots_pre_def",every_cube_slot_pre]
 QED
 
 (* check_wit, with the cube vector built by mk_cube_arr *)
@@ -10317,13 +10299,13 @@ Proof
     xlet_autop>>
     gvs[LIST_TYPE_fslot_TYPE]>>
     xapp>>xsimpl>>
-    simp[check_obj_slots_side,OPTION_TYPE_def])>>
+    simp[check_obj_slots_pre,OPTION_TYPE_def])>>
   xcon>>xsimpl
 QED
 
 val _ = register_type ``:'a hconcl``
 
-val res = translate npbc_checkTheory.lower_bound_def;
+val res = cml_trans npbc_checkTheory.lower_bound_def;
 
 Definition hdsat_res_def:
   hdsat_res b =
@@ -10331,7 +10313,7 @@ Definition hdsat_res_def:
   else SOME «conclusion SATISFIABLE check failed: [assignment check] T»
 End
 
-val res = translate hdsat_res_def;
+val res = cml_trans hdsat_res_def;
 
 Definition bool_to_string_def:
   bool_to_string b =
@@ -10349,8 +10331,8 @@ Definition hdunsat_res_def:
   )
 End
 
-val res = translate bool_to_string_def;
-val res = translate hdunsat_res_def;
+val res = cml_trans bool_to_string_def;
+val res = cml_trans hdunsat_res_def;
 
 Definition hobounds_res_def:
   hobounds_res b1 b2 b3 =
@@ -10363,7 +10345,7 @@ Definition hobounds_res_def:
   )
 End
 
-val res = translate hobounds_res_def;
+val res = cml_trans hobounds_res_def;
 
 Definition heenum_res_def:
   heenum_res (obj:((int # num) list # int) option) (n:num) enum b3 b4 =
@@ -10381,7 +10363,7 @@ Definition heenum_res_def:
   )
 End
 
-val res = translate heenum_res_def;
+val res = cml_trans heenum_res_def;
 
 Quote add_cakeml:
   fun check_hconcl_arr fml obj fml' obj' bound' dbound' enum hconcl =
@@ -10608,7 +10590,7 @@ Proof
   >- (
     xapp>>xsimpl>>
     qexistsl_tac[`s`,`c`]>>
-    simp[eq_stored_side])>>
+    simp[eq_stored_pre])>>
   xlet`POSTv v. ARRAY_OF fslot_TYPE fmlv fmlls * ARRAY_OF NUM tblv tbl *
     W8ARRAY mkv (marks_bytes mk1) * &BOOL (found ∨ eq_stored c s) v`
   >- (
@@ -10803,7 +10785,7 @@ Proof
     >- (
       xapp>>xsimpl>>
       qexists_tac`Stored cs vs d mc sm cb h`>>
-      simp[SLOT_TYPE_def,dec_side])>>
+      simp[SLOT_TYPE_def,dec_pre])>>
     xlet_autop>>
     xcon>>xsimpl>>
     simp[OPTION_TYPE_def]>>
@@ -10818,7 +10800,7 @@ Definition print_opt_string_def:
   (print_opt_string (SOME s) = s)
 End
 
-val res = translate print_opt_string_def;
+val res = cml_trans print_opt_string_def;
 
 Definition derivable_res_def:
   derivable_res (dbound :int option) b2opt =
@@ -10831,7 +10813,7 @@ Definition derivable_res_def:
       « [core in output] » ^ print_opt_string b2opt)
 End
 
-val res = translate derivable_res_def;
+val res = cml_trans derivable_res_def;
 
 Definition equisatisfiable_res_def:
   equisatisfiable_res
@@ -10852,9 +10834,9 @@ Definition equisatisfiable_res_def:
   )
 End
 
-val res = translate equisatisfiable_res_def;
+val res = cml_trans equisatisfiable_res_def;
 
-val res = translate npbc_checkTheory.opt_eq_obj_def;
+val res = cml_trans npbc_checkTheory.opt_eq_obj_def;
 
 Definition opt_err_obj_check_string_def:
   (opt_err_obj_check_string (SOME fc) (SOME fc') =
@@ -10862,7 +10844,7 @@ Definition opt_err_obj_check_string_def:
   (opt_err_obj_check_string _ _ = «missing objective»)
 End
 
-val res = translate opt_err_obj_check_string_def;
+val res = cml_trans opt_err_obj_check_string_def;
 
 Definition equioptimal_res_def:
   equioptimal_res
@@ -10886,7 +10868,7 @@ Definition equioptimal_res_def:
   )
 End
 
-val res = translate equioptimal_res_def;
+val res = cml_trans equioptimal_res_def;
 
 Definition pres_string_def:
   (pres_string (xs:num_set) =
@@ -10911,12 +10893,12 @@ Definition opt_err_pres_string_def:
   (opt_err_pres_string _ _ = «missing projection set»)
 End
 
-val res = translate pres_string_def;
-val res = translate err_pres_string_def;
-val res = translate opt_err_pres_string_def;
+val res = cml_trans pres_string_def;
+val res = cml_trans err_pres_string_def;
+val res = cml_trans opt_err_pres_string_def;
 
-val res = translate npbc_checkTheory.opt_eq_obj_opt_def;
-val res = translate npbc_checkTheory.opt_eq_pres_def;
+val res = cml_trans npbc_checkTheory.opt_eq_obj_opt_def;
+val res = cml_trans npbc_checkTheory.opt_eq_pres_def;
 
 Definition equisolvable_res_def:
   equisolvable_res
@@ -10944,7 +10926,7 @@ Definition equisolvable_res_def:
   )
 End
 
-val res = translate equisolvable_res_def;
+val res = cml_trans equisolvable_res_def;
 
 Quote add_cakeml:
   fun check_output_arr fml inds id ht

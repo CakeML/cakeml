@@ -18,9 +18,9 @@ Proof
   Cases_on `ri` \\ fs [ri2bits_def] \\ blastLib.BBLAST_TAC
 QED
 
-val r = translate ri2bits_eq;
-val r = translate ag32Theory.funcT2num_thm;
-val r = translate ag32Theory.shiftT2num_thm;
+val r = cml_trans ri2bits_eq;
+val r = cml_trans ag32Theory.funcT2num_thm;
+val r = cml_trans ag32Theory.shiftT2num_thm;
 
 Theorem enc_eq[local]:
     ag32$enc (func,w,a,b,opc') =
@@ -33,7 +33,7 @@ Proof
   fs [enc_def] \\ blastLib.BBLAST_TAC
 QED
 
-val r = translate enc_eq;
+val r = cml_trans enc_eq;
 
 Theorem encShift_eq[local]:
     encShift (sh,w,a,b,opc') =
@@ -46,7 +46,7 @@ Proof
   fs [encShift_def] \\ blastLib.BBLAST_TAC
 QED
 
-val r = translate encShift_eq;
+val r = cml_trans encShift_eq;
 
 Theorem v2w_sing[local]:
     v2w [b] = if b then 1w else 0w:word1
@@ -58,13 +58,13 @@ val Encode_eq = Encode_def
   |> SIMP_RULE (srw_ss()) [wordsTheory.word_concat_def,v2w_sing,
                            wordsTheory.word_join_def,LET_THM];
 
-val r = translate Encode_eq;
+val r = cml_trans Encode_eq;
 
 val def = ag32_encode1_def
   |> SIMP_RULE (srw_ss()) [wordsTheory.word_extract_def,
                            wordsTheory.word_bits_mask];
 
-val r = translate def;
+val r = cml_trans def;
 
 Theorem ag32_encode_eq[local]:
     ag32_encode [] = [] /\
@@ -73,7 +73,7 @@ Proof
   fs [ag32_encode_def]
 QED
 
-val r = translate ag32_encode_eq;
+val r = cml_trans ag32_encode_eq;
 
 Theorem word_msb_word_bit[local]:
     word_msb w = word_bit (dimindex (:'a) - 1) (w:'a word)
@@ -87,9 +87,9 @@ Proof
   rw []
 QED
 
-val r = translate ag32_bop_def;
-val r = translate ag32_sh_def;
-val r = translate ag32_cmp_def;
+val r = cml_trans ag32_bop_def;
+val r = cml_trans ag32_sh_def;
+val r = cml_trans ag32_cmp_def;
 
 fun format_def def = def
   |> SIMP_RULE std_ss [pred_setTheory.IN_INSERT,pred_setTheory.NOT_IN_EMPTY,
@@ -101,7 +101,7 @@ fun format_def def = def
                        EVAL ``dimindex (:32)``,wordsTheory.word_bit_test]
   |> REWRITE_RULE [word_neg];
 
-val r = translate (format_def ag32_jump_constant_def);
+val r = cml_trans (format_def ag32_jump_constant_def);
 
 val ag32_enc_thm = (format_def ag32_enc_def);
 
@@ -158,10 +158,10 @@ val d1 = CONJ d1 $ Define ‘ag32_enc_Binop_Imm bop r1 r2 i =
 
 val def = ag32_enc_thm |> SIMP_RULE std_ss [APPEND] |> SIMP_RULE std_ss [GSYM d1];
 
-val res = CONJUNCTS d1 |> map SPEC_ALL |> map translate;
+val res = CONJUNCTS d1 |> map SPEC_ALL |> map cml_trans;
 
-val res = translate def;
+val res = cml_trans def;
 
-val r = translate (format_def ag32_config_def);
+val r = cml_trans (format_def ag32_config_def);
 
 val _ = (ml_translatorLib.clean_on_exit := true);
