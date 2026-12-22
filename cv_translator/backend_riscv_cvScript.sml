@@ -3,8 +3,8 @@
 *)
 Theory backend_riscv_cv[no_sig_docs]
 Ancestors
-  cv_std backend_cv backend_word_cv backend_riscv riscv riscv_target
-  to_data_cv export_riscv riscv_config
+  cv_std backend_cv word_to_word_cv backend_word_cv backend_riscv riscv
+  riscv_target to_data_cv presLang_cv export_riscv riscv_config
 Libs
   preamble cv_transLib
 

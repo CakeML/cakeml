@@ -1,9 +1,11 @@
 (*
-  Translate the shared backend for every target.
+  Translation of the passes from dataLang to wordLang, and from wordLang to
+  labLang, that are shared by every target. The passes that go from wordLang
+  to wordLang are in word_to_word_cv.
 *)
 Theory backend_word_cv[no_sig_docs]
 Ancestors
-  cv_std backend_cv to_data_cv backend int_bitwise
+  cv_std basis_cv backend backend_types_cv
 Libs
   preamble cv_transLib
 
@@ -11,25 +13,6 @@ val _ = cv_memLib.use_long_names := true;
 
 Overload Num[local] = “cv$Num”;
 Overload Pair[local] = “cv$Pair”;
-
-(* Translate signed bitwise operations through their finite bit lists. *)
-val _ = cv_trans int_bitwiseTheory.int_not_def;
-val _ = cv_trans_rec int_bitwiseTheory.bits_of_num_def
-  (WF_REL_TAC ‘measure cv$c2n’ \\ Cases \\ gvs [DIV_LT_X]
-   \\ Cases_on ‘m’ \\ gvs []);
-val _ = cv_auto_trans int_bitwiseTheory.bits_of_int_def;
-val _ = cv_auto_trans int_bitwiseTheory.num_of_bits_def;
-val _ = cv_auto_trans int_bitwiseTheory.int_of_bits_def;
-
-Definition bits_and_def:
-  bits_and p q = int_bitwise$bits_bitwise ($/\ : bool -> bool -> bool) p q
-End
-Definition bits_or_def:
-  bits_or p q = int_bitwise$bits_bitwise ($\/ : bool -> bool -> bool) p q
-End
-Definition bits_xor_def:
-  bits_xor p q = int_bitwise$bits_bitwise ($<> : bool -> bool -> bool) p q
-End
 
 fun prove_pre ind pre =
  let
@@ -42,32 +25,66 @@ fun prove_pre ind pre =
     |> strip_comb |> fst |> dest_const |> fst;
  in save_thm (name ^ "[cv_pre]",total); () end;
 
-fun translate_bits f def =
- let
-  val ind = int_bitwiseTheory.bits_bitwise_ind
-    |> INST_TYPE [alpha |-> “:bool”, beta |-> “:bool”, gamma |-> “:bool”]
-    |> Q.SPEC ‘λf p q. P p q’ |> SRULE [] |> Q.GEN ‘P’;
-  val equations = int_bitwiseTheory.bits_bitwise_def
-  |> INST_TYPE [alpha |-> “:bool”, beta |-> “:bool”, gamma |-> “:bool”]
-  |> CONJUNCTS
-  |> map (INST [“f:bool -> bool -> bool” |-> f] o SPEC_ALL) |> LIST_CONJ
-  |> REWRITE_RULE [GSYM def];
-  val pre = cv_trans_pre_rec "" equations
-    (WF_REL_TAC ‘measure (λ(p,q). cv_size p + cv_size q)’
-     \\ cv_termination_tac);
- in
-  prove_pre ind pre
- end;
-val _ = translate_bits “$/\ : bool -> bool -> bool” bits_and_def;
-val _ = translate_bits “$\/ : bool -> bool -> bool” bits_or_def;
-val _ = translate_bits “$<> : bool -> bool -> bool” bits_xor_def;
+Theorem shift_def[cv_inline] = backend_commonTheory.word_shift_def;
 
-val _ = cv_auto_trans (int_bitwiseTheory.int_and_def
-  |> SRULE [FUN_EQ_THM,int_bitwiseTheory.int_bitwise_def,GSYM bits_and_def]);
-val _ = cv_auto_trans (int_bitwiseTheory.int_or_def
-  |> SRULE [FUN_EQ_THM,int_bitwiseTheory.int_bitwise_def,GSYM bits_or_def]);
-val _ = cv_auto_trans (int_bitwiseTheory.int_xor_def
-  |> SRULE [FUN_EQ_THM,int_bitwiseTheory.int_bitwise_def,GSYM bits_xor_def]);
+val _ = asmTheory.arch_width_bits_def |> cv_trans;
+val _ = asmTheory.arch_bytes_def |> cv_trans;
+val _ = asmTheory.arch_shift_def |> cv_trans;
+val _ = asmTheory.int_offset_ok_def |> cv_trans;
+val _ = data_to_wordTheory.get_gen_size_def |> cv_trans;
+
+val _ = word_to_stackTheory.format_var_def |> cv_trans;
+val _ = word_to_stackTheory.perf_rbp_def |> cv_trans;
+val _ = word_to_stackTheory.perf_rsp_def |> cv_trans;
+val _ = word_to_stackTheory.handler_slots_def |> cv_trans;
+
+val _ = cv_trans stack_to_labTheory.find_lab_def;
+val _ = cv_trans stack_to_labTheory.negate_def;
+val _ = cv_trans stack_to_labTheory.is_gen_gc_def;
+val _ = stack_namesTheory.dest_find_name_def |> cv_trans;
+val _ = stack_removeTheory.store_list_def |> cv_trans;
+val _ = cv_auto_trans stack_removeTheory.store_pos_def;
+val _ = stack_removeTheory.store_length_def |> CONV_RULE (RAND_CONV EVAL) |> cv_trans;
+val _ = stack_removeTheory.stub_names_def |> cv_trans;
+val _ = cv_trans data_to_wordTheory.shift_length_def;
+val _ = cv_trans data_to_wordTheory.small_shift_length_def;
+val _ = word_to_stackTheory.insert_bitmap_def |> cv_trans;
+val _ = word_to_stackTheory.stack_arg_count_def |> cv_trans;
+
+Definition split_at_pki_def:
+  split_at_pki p k [] i acc = k (REVERSE acc) [] ∧
+  split_at_pki p k (h::t) i acc =
+    if p i h then k (REVERSE acc) (h::t) else
+      split_at_pki p k t (i+1:num) (h::acc)
+End
+
+Theorem split_at_pki_thm[cv_inline]:
+  splitAtPki p k xs = split_at_pki p k (xs:'a list) 0 []
+Proof
+  qsuff_tac ‘∀(xs:'a list) p k i acc.
+               split_at_pki p k xs i acc =
+               splitAtPki (λn. p (n + i)) (λx y. k (REVERSE acc ++ x) y) xs’
+  >- gvs [SF ETA_ss]
+  \\ Induct \\ gvs [split_at_pki_def,listTheory.splitAtPki_def] \\ rw []
+  \\ rewrite_tac [GSYM APPEND_ASSOC,APPEND]
+  \\ gvs [o_DEF,ADD1]
+QED
+
+val _ = cv_auto_trans parmoveTheory.fstep_def;
+val _ = cv_trans parmoveTheory.pmov_def;
+val _ = cv_auto_trans parmoveTheory.parmove_def;
+
+Definition map_pair_def:
+  map_pair f g [] = [] ∧
+  map_pair f g ((x,y)::xs) = (f x, g y) :: map_pair f g xs
+End
+
+Theorem map_pair_thm[cv_inline]:
+  MAP (f ## g) = map_pair f g
+Proof
+  gvs [FUN_EQ_THM]
+  \\ Induct \\ gvs [map_pair_def,FORALL_PROD]
+QED
 
 val _ = data_to_wordTheory.SetBool_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.AssignCmp_def |> SRULE [] |> cv_trans;
@@ -252,201 +269,39 @@ QED
     \\ rw [] \\ gvs []);
   val _ = prove_pre (word_to_stackTheory.const_words_to_bitmap_ind |> SRULE []) pre;
 
+Definition adjust_vars_def:
+  adjust_vars [] = [] ∧
+  adjust_vars (x::xs) = adjust_var x :: adjust_vars xs
+End
 
-val _ = wordLangTheory.max_var_inst_def |> cv_trans
-
-val pre = max_var_exp_eq |> cv_trans_pre "";
-Theorem wordLang_max_var_exp_pre[cv_pre]:
-  (∀v. wordLang_max_var_exp_pre v) ∧
-  (∀v. backend_cv_max_var_exp_list_pre v)
+Theorem to_adjust_vars:
+  MAP adjust_var = adjust_vars
 Proof
-  qsuff_tac ‘∀v. wordLang_max_var_exp_pre v’
-  >- (strip_tac \\ gvs [] \\ Induct \\ gvs [Once pre])
-  \\ ho_match_mp_tac wordLangTheory.exp_induction \\ rw [] \\ simp [Once pre]
-  \\ Induct_on ‘l’ \\ rw [] \\ simp [Once pre] \\ gvs []
+  gvs [FUN_EQ_THM] \\ Induct \\ gvs [adjust_vars_def]
 QED
 
-val _ = wordLangTheory.max_var_def |> cv_auto_trans;
+val _ = cv_trans data_to_wordTheory.adjust_var_def;
+val _ = cv_trans adjust_vars_def;
+val _ = cv_auto_trans data_to_wordTheory.adjust_set_def;
+val _ = data_to_wordTheory.adjust_sets_def |> cv_trans;
+val _ = cv_trans data_to_wordTheory.get_names_def;
+val _ = cv_trans data_to_wordTheory.lookup_word_op_def;
+val _ = cv_trans data_to_wordTheory.fp_cmp_inst_def;
+val _ = cv_trans data_to_wordTheory.fp_top_inst_def;
+val _ = cv_trans data_to_wordTheory.fp_bop_inst_def;
+val _ = cv_trans data_to_wordTheory.fp_uop_inst_def;
+val _ = bitTheory.SLICE_def |> SRULE [bitTheory.MOD_2EXP_def] |> cv_trans;
 
-val pre = every_stack_var'_eq |> cv_trans_pre "";
-Theorem backend_cv_every_stack_var'_pre[cv_pre]:
-  ∀v m. backend_cv_every_stack_var'_pre m v
+Definition map_compile_part_def:
+  map_compile_part c [] = [] ∧
+  map_compile_part c (p::ps) = data_to_word$compile_part c p :: map_compile_part c ps
+End
+
+Theorem to_map_compile_part:
+  ∀ps. MAP (compile_part c) ps = map_compile_part c ps
 Proof
-  ho_match_mp_tac (wordLangTheory.every_stack_var_ind
-    |> Q.SPEC ‘λx. Q’ |> SRULE [] |> GEN_ALL)
-  \\ rw [] \\ simp [Once pre]
+  Induct \\ gvs [map_compile_part_def]
 QED
-
-val _ = apply_colour_imm'_eq |> cv_trans;
-val _ = apply_colour_inst'_eq |> cv_trans;
-
-val pre = apply_colour_exp'_eq |> cv_trans_pre "";
-Theorem backend_cv_apply_colour_exp'_pre[cv_pre]:
-  (∀v colour. backend_cv_apply_colour_exp'_pre colour v) ∧
-  (∀v colour. backend_cv_apply_colour_exp'_list_pre colour v)
-Proof
-  qsuff_tac ‘∀v colour. backend_cv_apply_colour_exp'_pre colour v’
-  >- (strip_tac \\ gvs [] \\ Induct \\ gvs [Once pre])
-  \\ ho_match_mp_tac wordLangTheory.exp_induction \\ rw [] \\ simp [Once pre]
-  \\ Induct_on ‘l’ \\ rw [] \\ simp [Once pre] \\ gvs []
-QED
-
-val pre = apply_colour'_eq |> cv_auto_trans_pre "";
-Theorem apply_colour'_pre[cv_pre]:
-  ∀v colour. backend_cv_apply_colour'_pre colour v
-Proof
-  ho_match_mp_tac (word_allocTheory.apply_colour_ind
-                  |> Q.SPEC ‘λx. Q’ |> SRULE [] |> GEN_ALL)
-  \\ rw [] \\ simp [Once pre]
-QED
-
-val _ = oracle_colour_ok_eq |> cv_auto_trans;
-
-val pre = get_reads_exp_eq |> cv_trans_pre "";
-Theorem word_alloc_get_reads_exp_pre[cv_pre]:
-  (∀v. word_alloc_get_reads_exp_pre v) ∧
-  (∀v. backend_cv_get_reads_exp_list_pre v)
-Proof
-  qsuff_tac ‘∀v. word_alloc_get_reads_exp_pre v’
-  >- (strip_tac \\ gvs [] \\ Induct \\ gvs [Once pre])
-  \\ ho_match_mp_tac wordLangTheory.exp_induction \\ rw [] \\ simp [Once pre]
-  \\ Induct_on ‘l’ \\ rw [] \\ simp [Once pre] \\ gvs []
-QED
-
-val _ = word_allocTheory.get_delta_inst_def |> cv_trans;
-val _ = word_allocTheory.get_clash_tree_def |> cv_trans;
-val _ = word_removeTheory.remove_must_terminate_def |> cv_trans;
-
-val pre = word_allocTheory.remove_dead_def |> cv_auto_trans_pre "";
-Theorem word_alloc_remove_dead_pre[cv_pre]:
-  ∀bits v live nlive lt. word_alloc_remove_dead_pre bits v live nlive lt
-Proof
-  ho_match_mp_tac word_allocTheory.remove_dead_ind \\ rw [] \\ simp [Once pre]
-QED
-
-val _ = word_allocTheory.remove_dead_prog_def |> cv_trans;
-
-val _ = word_instTheory.op_consts_def |> cv_trans;
-
-val _ = word_instTheory.reduce_const_def |> cv_auto_trans;
-
-val _ = cv_auto_trans word_simpTheory.int_op_def;
-
-val pre = word_instTheory.optimize_consts_def |> cv_auto_trans_pre "";
-Theorem optimize_consts_pre:
-  ∀op ls. op ≠ Sub ⇒ word_inst_optimize_consts_pre op ls
-Proof
-  simp [Once pre]
-  \\ gvs [word_simpTheory.int_op_def |> oneline, AllCaseEqs()]
-  \\ rw [] \\ gvs []
-  \\ Cases_on ‘PARTITION is_const ls’ \\ gvs []
-  \\ Cases_on ‘op’ \\ gvs []
-QED
-
-val _ = word_instTheory.convert_sub_def |> cv_auto_trans;
-
-val pre = pull_exp_eq |> cv_trans_pre "";
-Theorem word_inst_pull_exp_pre[cv_pre]:
-  (∀v. word_inst_pull_exp_pre v) ∧
-  (∀v. backend_cv_pull_exp_list_pre v)
-Proof
-  qsuff_tac ‘∀v. word_inst_pull_exp_pre v’
-  >- (strip_tac \\ gvs [] \\ Induct \\ gvs [Once pre])
-  \\ ho_match_mp_tac wordLangTheory.exp_induction \\ rw [] \\ simp [Once pre]
-  \\ ‘backend_cv_pull_exp_list_pre l’
-       by (Induct_on ‘l’ \\ rw [] \\ simp [Once pre] \\ gvs [])
-  \\ rw [] \\ gvs [] \\ irule optimize_consts_pre \\ gvs []
-QED
-
-val pre = flatten_exp_eq |> cv_trans_pre "";
-Theorem word_inst_flatten_exp_pre[cv_pre]:
-  (∀v. word_inst_flatten_exp_pre v) ∧
-  (∀v. backend_cv_flatten_exp_list_pre v)
-Proof
-  qsuff_tac
-    ‘∀n. (∀v. exp_size v = n ⇒ word_inst_flatten_exp_pre v) ∧
-         (∀v. list_size (exp_size) v = n ⇒ backend_cv_flatten_exp_list_pre v)’
-  >- metis_tac []
-  \\ completeInduct_on ‘n’ \\ reverse (rw []) \\ gvs [PULL_FORALL]
-  \\ simp [Once pre]
-QED
-
-
-val _ = word_allocTheory.limit_var_def |> cv_trans;
-val _ = word_allocTheory.setup_ssa_def |> cv_trans;
-val _ = word_allocTheory.ssa_cc_trans_inst_def |> cv_trans;
-
-val pre = ssa_cc_trans_exp_eq |> cv_trans_pre "";
-Theorem word_alloc_ssa_cc_trans_exp_pre[cv_pre,local]:
-  (∀v t. word_alloc_ssa_cc_trans_exp_pre t v) ∧
-  (∀v t. backend_cv_ssa_cc_trans_exp_list_pre t v)
-Proof
-  qsuff_tac ‘∀v t. word_alloc_ssa_cc_trans_exp_pre t v’
-  >- (strip_tac \\ gvs [] \\ Induct \\ gvs [Once pre])
-  \\ ho_match_mp_tac wordLangTheory.exp_induction \\ rw [] \\ simp [Once pre]
-  \\ Induct_on ‘l’ \\ rw [] \\ simp [Once pre] \\ gvs []
-QED
-
-val pre = word_allocTheory.ssa_cc_trans_def |> cv_auto_trans_pre "";
-Theorem word_alloc_ssa_cc_trans_pre[cv_pre]:
-  ∀bits v ssa na lt. word_alloc_ssa_cc_trans_pre bits v ssa na lt
-Proof
-  ho_match_mp_tac word_allocTheory.ssa_cc_trans_ind \\ rw[] \\ simp [Once pre]
-QED
-
-val _ = word_allocTheory.full_ssa_cc_trans_def |> cv_trans;
-
-val _ = word_simpTheory.SmartSeq_def |> cv_trans;
-val _ = word_simpTheory.Seq_assoc_def |> cv_trans;
-val _ = word_simpTheory.const_fp_inst_cs_def |> cv_trans;
-val _ = word_simpTheory.strip_const_def |> cv_trans;
-val pre = cv_trans_pre "" word_simpTheory.int_unsigned_def;
-Theorem word_simp_int_unsigned_pre[cv_pre]:
-  ∀bits i. word_simp_int_unsigned_pre bits i
-Proof
-  simp [pre]
-QED
-
-val _ = cv_trans word_simpTheory.int_signed_def;
-val pre = cv_trans_pre "" word_simpTheory.int_sh_def;
-Theorem word_simp_int_sh_pre[cv_pre]:
-  ∀bits sh i j. word_simp_int_sh_pre bits sh i j
-Proof
-  rw [pre] \\ Cases_on ‘sh’ \\ gvs []
-QED
-
-val _ = cv_trans word_simpTheory.int_cmp_def;
-
-val pre = const_fp_exp_eq |> cv_auto_trans_pre "";
-Theorem word_simp_const_fp_exp_pre[cv_pre,local]:
-  (∀bits t v. word_simp_const_fp_exp_pre bits t v) ∧
-  (∀bits t v. backend_cv_const_fp_exp_list_pre bits t v)
-Proof
-  qsuff_tac ‘∀bits t v. word_simp_const_fp_exp_pre bits t v’
-  >- (strip_tac \\ gvs [] \\ gen_tac \\ Induct \\ gvs [Once pre])
-  \\ gen_tac
-  \\ ho_match_mp_tac wordLangTheory.exp_induction \\ rw [] \\ simp [Once pre]
-  \\ Induct_on ‘l’ \\ rw [] \\ simp [Once pre] \\ gvs []
-QED
-
-val pre = word_simpTheory.const_fp_loop_def |> cv_auto_trans_pre "";
-Theorem word_simp_const_fp_loop_pre[cv_pre,local]:
-  ∀bits v cs. word_simp_const_fp_loop_pre bits v cs
-Proof
-  ho_match_mp_tac word_simpTheory.const_fp_loop_ind \\ rw[] \\ simp [Once pre]
-QED
-
-val _ = word_simpTheory.const_fp_def |> cv_trans;
-val _ = word_simpTheory.is_simple_def |> cv_trans;
-val _ = word_simpTheory.dest_Raise_num_def |> cv_trans;
-val _ = word_simpTheory.try_if_hoist2_def |> cv_trans;
-val _ = word_simpTheory.rewrite_duplicate_if_max_reassoc_def |> cv_trans;
-val _ = word_simpTheory.try_if_hoist1_def |> cv_trans;
-val _ = word_simpTheory.simp_duplicate_if_def |> cv_trans;
-val _ = word_simpTheory.dest_Assign_And_def |> cv_trans;
-val _ = word_simpTheory.use_test_def |> cv_trans;
-val _ = word_simpTheory.simp_test_def |> cv_trans;
-val _ = word_simpTheory.compile_exp_def |> cv_trans;
 
 val _ = data_to_wordTheory.real_addr_def
           |> SRULE [backend_commonTheory.word_shift_def] |> cv_trans;
@@ -608,37 +463,4 @@ val _ = map_compile_part_def |> cv_trans;
 val _ = word_bignumTheory.generated_bignum_stubs_def
   |> SPEC_ALL |> CONV_RULE (RAND_CONV EVAL) |> SRULE [] |> cv_trans;
 
-val _ = word_allocTheory.get_prefs_def |> cv_auto_trans;
-val _ = word_allocTheory.add_occ_def |> cv_trans;
-
-val lam = word_allocTheory.add_occ_exp_def |> SPEC_ALL |> concl |> find_term is_abs;
-
-Definition add_occ_foldi_def:
-  add_occ_foldi = foldi ^lam
-End
-
-val add_occ_foldi_eq = sptreeTheory.foldi_def
-  |> CONJUNCTS |> map (ISPEC lam) |> LIST_CONJ
-  |> REWRITE_RULE [GSYM add_occ_foldi_def] |> SIMP_RULE std_ss [];
-
-val pre = cv_trans_pre "add_occ_foldi_pre" add_occ_foldi_eq;
-
-Theorem add_occ_foldi_pre[cv_pre]:
-  ∀a0 a1 a2. add_occ_foldi_pre a0 a1 a2
-Proof
-  Induct_on ‘a2’ \\ gvs [] \\ simp [Once pre]
-QED
-
-val _ = word_allocTheory.add_occ_exp_def
-  |> REWRITE_RULE [GSYM add_occ_foldi_def] |> cv_trans;
-val _ = word_allocTheory.get_heu_inst_def |> cv_trans;
-
-val pre = word_allocTheory.get_heu_def |> cv_auto_trans_pre "";
-Theorem word_alloc_get_heu_pre[cv_pre]:
-  ∀fc v0 v. word_alloc_get_heu_pre fc v0 v
-Proof
-  simp [FORALL_PROD]
-  \\ ho_match_mp_tac word_allocTheory.get_heu_ind \\ rw [] \\ simp [Once pre]
-QED
-
-val _ = word_allocTheory.get_heuristics_def |> cv_auto_trans;
+val _ = cv_auto_trans data_to_wordTheory.stub_names_def;
