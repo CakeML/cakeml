@@ -919,6 +919,7 @@ Proof
       qexists_tac`0`>>simp[])
     >- (
       DISJ1_TAC>>
+      qmatch_assum_rename_tac`i < LENGTH ys`>>
       qexists_tac`SUC i`>>simp[]>>
       Cases>>simp[])
     >- (
@@ -927,6 +928,7 @@ Proof
   >- (
     rw[]
     >- (
+      qmatch_assum_rename_tac`i < SUC (LENGTH ys)`>>
       Cases_on`i`>>gvs[]>>
       DISJ2_TAC>>
       CONJ_TAC >- (
@@ -935,6 +937,7 @@ Proof
       DISJ1_TAC>>
       first_x_assum $ irule_at Any>>
       rw[]>>
+      qmatch_goalsub_rename_tac`EL j xs = _`>>
       first_x_assum(qspec_then`SUC j` mp_tac)>>simp[])>>
     DISJ2_TAC>>
     CONJ_TAC >- (
@@ -942,6 +945,7 @@ Proof
       simp[])>>
     DISJ2_TAC>>
     rw[]>>
+    qmatch_goalsub_rename_tac`EL j xs = _`>>
     first_x_assum(qspec_then`SUC j` mp_tac)>>simp[])
 QED
 
@@ -956,7 +960,7 @@ Theorem row_ge_alt:
   LENGTH xs ≥ LENGTH ys ∧
   (∀j. j < LENGTH ys ⇒ EL j xs = EL j ys)
 Proof
-  rw[row_gt_alt]>>
+  qx_genl_tac [`xs`,`ys`]>>rw[row_gt_alt]>>
   eq_tac>>rw[]
   >- metis_tac[]
   >- (DISJ2_TAC>>simp[])
@@ -990,7 +994,7 @@ Proof
       intLib.ARITH_TAC)>>
     last_x_assum kall_tac>>
     intLib.ARITH_TAC)>>
-  Cases_on`ys`>>rw[row_gt_def]
+  qmatch_goalsub_rename_tac`row_gt ys []`>>Cases_on`ys`>>rw[row_gt_def]
 QED
 
 Definition lex_sem_def:
@@ -1534,7 +1538,7 @@ Proof
   qexists_tac`IMAGE (λn. lb + &n) (count (Num (ub - lb) + 1))`>>
   CONJ_TAC >- (irule IMAGE_FINITE>>simp[])>>
   simp[SUBSET_DEF,PULL_EXISTS,IN_IMAGE,IN_COUNT]>>
-  rw[]>>
+  qx_gen_tac`x`>>rw[]>>
   qexists_tac`Num (x - lb)`>>
   `0 ≤ x - lb` by intLib.ARITH_TAC>>
   `&Num (x - lb) = x - lb` by metis_tac[integerTheory.INT_OF_NUM]>>
@@ -1552,6 +1556,7 @@ Proof
   >- (
     irule SUBSET_FINITE>>
     qexists_tac`{[]}`>>simp[SUBSET_DEF]>>rw[])>>
+  qmatch_goalsub_rename_tac`_ h::MAP _ vs`>>
   irule SUBSET_FINITE>>
   qexists_tac`IMAGE (λ(a,l). a::l)
     (IMAGE (λw. w h) ws CROSS IMAGE (λw. MAP w vs) ws)`>>
@@ -1569,6 +1574,7 @@ Proof
     Cases_on`bnd h`>>rw[])>>
   rw[SUBSET_DEF]>>
   gvs[IN_IMAGE]>>
+  rename1`w ∈ ws`>>
   qexists_tac`(w h, MAP w vs)`>>
   simp[IN_CROSS,IN_IMAGE]>>
   metis_tac[]

@@ -32,10 +32,12 @@ Theorem EL_FILTER[local]:
     m < LENGTH (FILTER P Xs) ∧
     EL n Xs = EL m (FILTER P Xs)
 Proof
-  Induct>>rw[]>>
+  Induct>-rw[]>>
+  qx_genl_tac [`h`,`n`]>>qmatch_goalsub_rename_tac`h::Xs`>>rw[]>>
   Cases_on`n`>>gvs[]
   >- (qexists_tac`0`>>simp[])>>
   first_x_assum drule_all>>rw[]>>
+  qmatch_assum_rename_tac`m < LENGTH (FILTER P Xs)`>>
   qexists_tac`SUC m`>>simp[]
 QED
 
@@ -50,14 +52,17 @@ Theorem EL_FILTER2[local]:
     EL n Xs = EL m (FILTER P Xs) ∧
     EL n' Xs = EL m' (FILTER P Xs)
 Proof
-  Induct>>rw[]>>
+  Induct>-rw[]>>
+  qx_genl_tac [`h`,`n`,`n'`]>>qmatch_goalsub_rename_tac`h::Xs`>>rw[]>>
   Cases_on`n`>>
   Cases_on`n'`>>gvs[]
   >- (
     qexists_tac`0`>>simp[]>>
     drule_all EL_FILTER>>rw[]>>
+    qmatch_assum_rename_tac`m < LENGTH (FILTER P Xs)`>>
     qexists_tac`SUC m`>>simp[])>>
   first_x_assum $ drule_all>>rw[]>>
+  qmatch_assum_rename_tac`m' < LENGTH (FILTER P Xs)`>>qmatch_assum_rename_tac`m < m'`>>
   qexists_tac`SUC m`>>
   qexists_tac`SUC m'`>>
   simp[]
@@ -226,11 +231,13 @@ Proof
   >- (
     rw[EL_ALL_DISTINCT_EL_EQ]>>
     eq_tac>>rw[]>>
+    qmatch_rename_tac`n1 = n2`>>
     gvs[EL_MAP]>>
     first_assum(qspec_then `n1` mp_tac)>>
     first_x_assum(qspec_then `n2` mp_tac)>>
     simp[])
   >- (
+    qmatch_goalsub_rename_tac`varc w (EL i Xs) = &j + start ⇔ _`>>
     first_assum(qspec_then `i` mp_tac)>>
     first_x_assum(qspec_then `j` mp_tac)>>
     rw[]>>eq_tac>>rw[]>>gvs[]>>
@@ -238,6 +245,7 @@ Proof
     gvs[])
   >- (
     gvs[EVERY_EL]>>last_x_assum drule>>rw[]>>
+    qmatch_assum_rename_tac`i < LENGTH Xs`>>
     first_x_assum(qspecl_then[`i`,`Num (varc w Xs❲i❳ − start)`] mp_tac)>>
     simp[]>>
     intLib.ARITH_TAC)
@@ -297,6 +305,7 @@ Proof
   simp[EVERY_FLAT,Once EVERY_MEM]>>
   simp[MEM_FLAT,MEM_MAPi,PULL_EXISTS,EVERY_FLAT]>>
   simp[Once EVERY_MEM,MEM_MAPi,PULL_EXISTS,PULL_FORALL]>>
+  qmatch_goalsub_rename_tac`varc wi (EL i Xs) = &j + start ⇔ _`>>
   Cases_on`i=j`>>simp[]>>
   wlog_tac `i < j` [`i`,`j`]
   >- (
@@ -598,7 +607,8 @@ Proof
     reify_flag_def,reify_flag_counting_def,MEM_FLAT,AllCaseEqs(),
     SF DNF_ss,reify_reif_def]>>
   drule split_varc_in_list_eq>>rw[]>>
-  Cases_on`y`>>gvs[]
+  rename1`MEM y Xs`>>
+  namedCases_on`y` ["x","c"]>>gvs[]
   >- (
     `MEM (INL x) (FILTER ISL Xs)` by fs[MEM_FILTER]>>
     DISJ1_TAC>>gvs[MEM_EL]>>
@@ -673,8 +683,9 @@ Proof
     metis_tac[MEM_EL,MEM_FILTER])
   >- (
     gvs[MEM_FLAT,MEM_MAP,AllCaseEqs(),Once EVERY_MEM,SF DNF_ss,MEM_FILTER]>>
+    rename1`MEM y Xs`>>
     first_x_assum $ irule_at Any>>
-    Cases_on`y`>>gvs[varc_def])
+    namedCases_on`y` ["x","c"]>>gvs[varc_def])
 QED
 
 Theorem encode_count_sem_2:
@@ -748,7 +759,8 @@ Theorem iSUM_ALL_DISTINCT_MEM:
   iSUM (MAP (λx. b2i (f x)) ls) =
   b2i (MEM y ls)
 Proof
-  Induct>>rw[iSUM_def]>>
+  Induct>- rw[iSUM_def]>>
+  qx_gen_tac`h`>>rw[iSUM_def]>>
   Cases_on`f h`>>gvs[]
 QED
 
@@ -1031,7 +1043,7 @@ Proof
     irule cencode_proper_index_sem_1>>
     gvs[EVERY_EL])>>
   simp[Once EVERY_MEM,MEM_MAPi,PULL_EXISTS]>>
-  rpt strip_tac>>
+  qx_gen_tac`b`>>strip_tac>>
   ‘bin_load b (ZIP (Xs,sizes)) wi =
     iSUM (MAP (λ(c,a). c * b2i (reify_avar cs wi a))
       (bp_atoms (MAP (λ(X,s). (X,s,varc_bnd bnd X)) (ZIP (Xs,sizes))) (&b)))’
@@ -1068,10 +1080,10 @@ Proof
     simp[])>>
   qpat_x_assum ‘EVERY _ (MAPi _ Bs)’ mp_tac>>
   simp[Once EVERY_MEM,MEM_MAPi,PULL_EXISTS]>>
-  strip_tac>>gen_tac>>strip_tac>>
+  strip_tac>>qx_gen_tac`b`>>strip_tac>>
   ‘∀X. MEM X Xs ∧ in_bnd (varc_bnd bnd X) (&b) ⇒
     (wb (INL (Eq X (&b))) ⇔ varc wi X = &b)’ by (
-    rpt strip_tac>>
+    qx_gen_tac ‘X’>>rpt strip_tac>>
     qpat_x_assum ‘∀X i. _’ (qspecl_then [‘X’,‘&b’] mp_tac)>>
     simp[])>>
   ‘bin_load b (ZIP (Xs,sizes)) wi =
@@ -1165,11 +1177,11 @@ Theorem encode_counting_constr_sem_1:
   EVERY (λx. iconstraint_sem x (wi,reify_avar cs wi))
     (encode_counting_constr bnd c name)
 Proof
-  Cases_on`c`>>
+  namedCases_on`c` ["Xs","Xs iS","p","Xs Y","Xs Y Z","Xs vs Y","Xs Y","Xs Y","Xs vs Ys b","Xs sizes Bs b"]>>
   rw[encode_counting_constr_def,counting_constr_sem_def]
   >- metis_tac[encode_all_equal_sem_1]
   >- metis_tac[encode_all_different_except_sem_1]
-  >- (Cases_on`p`>>fs[]>>metis_tac[encode_symmetric_all_different_sem_1])
+  >- (namedCases_on`p` ["Xs start"]>>fs[]>>metis_tac[encode_symmetric_all_different_sem_1])
   >- metis_tac[encode_n_value_sem_1]
   >- metis_tac[encode_count_sem_1]
   >- metis_tac[encode_among_sem_1]
@@ -1185,11 +1197,11 @@ Theorem encode_counting_constr_sem_2:
     (encode_counting_constr bnd c name) ⇒
   counting_constr_sem c wi
 Proof
-  Cases_on`c`>>
+  namedCases_on`c` ["Xs","Xs iS","p","Xs Y","Xs Y Z","Xs vs Y","Xs Y","Xs Y","Xs vs Ys b","Xs sizes Bs b"]>>
   rw[encode_counting_constr_def,counting_constr_sem_def]
   >- metis_tac[encode_all_equal_sem_2]
   >- metis_tac[encode_all_different_except_sem_2]
-  >- (Cases_on`p`>>fs[]>>metis_tac[encode_symmetric_all_different_sem_2])
+  >- (namedCases_on`p` ["Xs start"]>>fs[]>>metis_tac[encode_symmetric_all_different_sem_2])
   >- metis_tac[encode_n_value_sem_2]
   >- metis_tac[encode_count_sem_2]
   >- metis_tac[encode_among_sem_2]
@@ -1221,11 +1233,11 @@ Theorem cencode_counting_constr_sem:
   cencode_counting_constr bnd c name ec = (es, ec') ⇒
   enc_rel wi es (encode_counting_constr bnd c name) ec ec'
 Proof
-  Cases_on ‘c’>>
+  namedCases_on`c` ["Xs","Xs iS","p","Xs Y","Xs Y Z","Xs vs Y","Xs Y","Xs Y","Xs vs Ys b","Xs sizes Bs b"]>>
   simp[cencode_counting_constr_def,encode_counting_constr_def]
   >- simp[cencode_all_equal_def,encode_all_equal_def]
   >- simp[cencode_all_different_except_sem]
-  >- (Cases_on`p`>>simp[cencode_symmetric_all_different_sem])
+  >- (namedCases_on`p` ["Xs start"]>>simp[cencode_symmetric_all_different_sem])
   >- simp[cencode_n_value_sem]
   >- simp[cencode_count_def,encode_count_def]
   >- simp[cencode_among_sem]

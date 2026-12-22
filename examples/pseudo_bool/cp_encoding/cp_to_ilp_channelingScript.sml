@@ -70,6 +70,8 @@ Proof
   simp[encode_inverse_def,cencode_inverse_rows_def,append_thm,
        abstr_cencode_inverse_pairs]>>
   rpt (pairarg_tac>>fs[inverse_sem_def])>>
+  qmatch_asmsub_rename_tac`Xsi = (Xs,offx)`>>
+  qmatch_asmsub_rename_tac`Ysi = (Ys,offy)`>>
   rw[cmk_bounds_all_sem]
   >~[‘encode_full_eq _ _ _’]
   >-(
@@ -79,7 +81,7 @@ Proof
   >-(
     ntac 2 (rw[EVERY_FLAT,Once EVERY_MEM,MEM_MAPi])>>
     simp[reify_avar_def,reify_reif_def]>>
-    rename1‘j < LENGTH Ys’>>
+    qmatch_goalsub_rename_tac‘varc _ (EL i Xs) = _ ⇔ varc _ (EL j Ys) = _’>>
 
     ntac 2 (pop_assum mp_tac)>>
     pop_assum $ qspecl_then[‘&i + offx’,‘&j + offy’] mp_tac>>
@@ -121,6 +123,7 @@ Proof
   >- (
     rw[EVERY_MEM,mk_array_ind_def]>>
     qpat_x_assum`∀X. MEM X Ys ⇒ _`drule>>intLib.ARITH_TAC)>>
+  rename1‘offx ≤ i’>>rename1‘offy ≤ j’>>
   `Num (i − offx) < LENGTH Ys ∧ Num (j − offy) < LENGTH Ys ∧
    offx + &Num (i − offx) = i ∧ offy + &Num (j − offy) = j` by intLib.ARITH_TAC>>
   qabbrev_tac`a = Num (i − offx)`>>

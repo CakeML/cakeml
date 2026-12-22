@@ -358,6 +358,7 @@ Proof
   simp[pref_imp_pref_sem,dec_imp_pref_sem,dec_imp_gt_sem,pref_imp_eq_sem]>>
   simp[mk_lex_gte_al1_sem]>>rw[]
   >- (
+    rename1`wb (INR (name,Indices [i] _))`>>
     DISJ1_TAC>>DISJ1_TAC>>
     qexists_tac`i`>>simp[EL_MAP]>>
     Cases_on`i`>>gvs[ADD1]>>
@@ -397,6 +398,7 @@ Proof
   simp[pref_imp_pref_sem,inc_imp_pref_sem,inc_imp_lt_sem,pref_imp_eq_sem]>>
   simp[mk_lex_lte_al1_sem]>>rw[]
   >- (
+    rename1`wb (INR (name,Indices [i] _))`>>
     DISJ1_TAC>>DISJ1_TAC>>
     qexists_tac`i`>>simp[EL_MAP]>>
     gvs[integerTheory.INT_GT]>>
@@ -1091,6 +1093,7 @@ Proof
   rw[]
   >- simp[vp_first_occ_le]
   >- (CCONTR_TAC>>gvs[NOT_LESS_EQUAL]>>metis_tac[vp_first_occ_least])>>
+  rename1`i < LENGTH Xs`>>
   Cases_on`vp_first_occ wi Xs v = i`
   >- (
     `varc wi (EL i Xs) = v` by metis_tac[vp_first_occ_occ]>>
@@ -1130,6 +1133,7 @@ Theorem vp_fo_allp[local]:
     vp_first_occ wi Xs (EL i ch) < vp_first_occ wi Xs (EL j ch)
 Proof
   strip_tac>>Induct_on`j`>>rw[]>>
+  qmatch_assum_rename_tac`i < SUC j`>>
   `vp_first_occ wi Xs (EL j ch) < vp_first_occ wi Xs (EL (SUC j) ch)` by
     (qpat_x_assum`∀k. SUC k < LENGTH ch ⇒ _`irule>>gvs[])>>
   Cases_on`i = j`>>fs[]>>
@@ -1154,8 +1158,9 @@ Proof
   Induct_on`ch`>>simp[Once vp_fo_holds_def]>>
   Cases_on`ch`>>simp[]>>
   gen_tac>>eq_tac>>rw[]
-  >- (Cases_on`k`>>fs[])
+  >- (qmatch_assum_rename_tac`k < SUC (LENGTH t)`>>Cases_on`k`>>fs[])
   >- (first_x_assum(qspec_then`0`mp_tac)>>fs[])>>
+  qmatch_assum_rename_tac`k < LENGTH t`>>
   first_x_assum(qspec_then`SUC k`mp_tac)>>fs[]
 QED
 
@@ -1166,6 +1171,8 @@ Proof
   rw[vp_fo_holds_adj,value_precede_sem_def]>>
   eq_tac>>rw[]
   >- (
+    qmatch_asmsub_rename_tac`EL jj (MAP _ _) = EL j ch`>>
+    rename1`i < j`>>
     `jj < LENGTH Xs` by fs[]>>
     `varc wi (EL jj Xs) = EL j ch` by gvs[EL_MAP]>>
     `vp_first_occ wi Xs (EL j ch) ≤ jj` by metis_tac[vp_first_occ_leq]>>
@@ -1177,6 +1184,7 @@ Proof
     `varc wi (EL (vp_first_occ wi Xs (EL i ch)) Xs) = EL i ch` by
       metis_tac[vp_first_occ_occ]>>
     gvs[EL_MAP])>>
+  qmatch_goalsub_rename_tac`vp_first_occ _ _ (EL k _) < _`>>
   `varc wi (EL (vp_first_occ wi Xs (EL (SUC k) ch)) Xs) = EL (SUC k) ch` by
     metis_tac[vp_first_occ_occ]>>
   first_x_assum(qspecl_then[`k`,`SUC k`]mp_tac)>>
@@ -1184,6 +1192,7 @@ Proof
   disch_then(qspec_then`vp_first_occ wi Xs (EL (SUC k) ch)`mp_tac)>>
   impl_tac>- gvs[EL_MAP]>>
   rw[]>>
+  qmatch_asmsub_rename_tac`EL ii (MAP _ _) = EL k ch`>>
   `varc wi (EL ii Xs) = EL k ch` by gvs[EL_MAP]>>
   `vp_first_occ wi Xs (EL k ch) ≤ ii` by metis_tac[vp_first_occ_leq]>>
   gvs[]
@@ -1204,8 +1213,9 @@ Proof
     metis_tac[vp_pos_num_reify]>>
   Induct_on`ch`>>
   rw[Once vp_precede_holds_def,Once vp_fo_holds_def]>>
-  Cases_on`ch`>>gvs[]>>
-  Cases_on`vp_fo_holds wi Xs (h'::t)`>>
+  namedCases_on`ch` ["","w t"]>>gvs[]>>
+  qmatch_goalsub_rename_tac`if v = w then _ else _`>>
+  Cases_on`vp_fo_holds wi Xs (w::t)`>>
   gvs[integerTheory.INT_GE,integerTheory.INT_LE]>>
   rw[]>>gvs[]>>intLib.ARITH_TAC
 QED
@@ -1226,6 +1236,7 @@ Proof
   >- (simp[vp_precede_blocks_sem]>>metis_tac[vp_precede_holds_reify])>>
   simp[EVERY_FLAT,EVERY_MEM,MEM_MAP,PULL_EXISTS]>>
   rw[]>>
+  rename1`MEM y ch`>>
   `EVERY (λx. iconstraint_sem x (wi,reify_avar cs wi))
      (abstr (vp_value_block bnd name (MAP (λX. (X, varc_bnd bnd X)) Xs) (vp_width (LENGTH Xs)) y))` by
     (irule vp_value_block_reify>>metis_tac[])>>
@@ -1257,6 +1268,7 @@ Proof
   qabbrev_tac`P = eval_lin_term wb (vp_pos_num name v (vp_width (LENGTH Xs)))`>>
   `0 ≤ P` by simp[Abbr`P`,vp_pos_num_def,pos_num_num_of_bits]>>
   `∃p. P = &p` by (qexists_tac`Num P`>>simp[integerTheory.INT_OF_NUM])>>
+  qmatch_asmsub_rename_tac`P = &p`>>
   sg`p < LENGTH Xs ⇒ varc wi (EL p Xs) = v`
   >- (
     strip_tac>>
@@ -1310,45 +1322,46 @@ Proof
   simp[GSYM vp_fo_holds_value_precede]>>
   Induct_on`ch`>>
   simp[Once vp_precede_holds_def,Once vp_fo_holds_def]>>
-  Cases_on`ch`>>simp[]>>
+  namedCases_on`ch` ["","w t"]>>simp[]>>
   strip_tac>>strip_tac>>
+  qmatch_goalsub_rename_tac`vp_first_occ wi Xs u < vp_first_occ wi Xs w`>>
   reverse conj_tac
   >- (first_x_assum irule>>simp[]>>metis_tac[])>>
   strip_tac>>
-  `vp_first_occ wi Xs h' ≤ LENGTH Xs ∧ vp_first_occ wi Xs h ≤ LENGTH Xs` by
+  `vp_first_occ wi Xs u ≤ LENGTH Xs ∧ vp_first_occ wi Xs w ≤ LENGTH Xs` by
     simp[vp_first_occ_le]>>
-  `eval_lin_term wb (vp_pos_num name h (vp_width (LENGTH Xs))) =
-   &(vp_first_occ wi Xs h)` by metis_tac[]>>
-  Cases_on`h' = h`
+  `eval_lin_term wb (vp_pos_num name w (vp_width (LENGTH Xs))) =
+   &(vp_first_occ wi Xs w)` by metis_tac[]>>
+  Cases_on`u = w`
   >- gvs[integerTheory.INT_GE]>>
   gvs[]>>
-  `¬(&vp_first_occ wi Xs h ≥ &LENGTH Xs)` by
+  `¬(&vp_first_occ wi Xs w ≥ &LENGTH Xs)` by
     gvs[integerTheory.INT_GE,integerTheory.INT_LE]>>
   gvs[]>>
-  reverse (Cases_on`vp_first_occ wi Xs h' < LENGTH Xs`)
+  reverse (Cases_on`vp_first_occ wi Xs u < LENGTH Xs`)
   >- (
-    (* h' absent: its readback forces eval ≥ n, contradicting the precede bound *)
-    `vp_first_occ wi Xs h' = LENGTH Xs` by gvs[]>>
-    `eval_lin_term wb (vp_pos_num name h' (vp_width (LENGTH Xs))) ≥ &LENGTH Xs`
+    (* u absent: its readback forces eval ≥ n, contradicting the precede bound *)
+    `vp_first_occ wi Xs u = LENGTH Xs` by gvs[]>>
+    `eval_lin_term wb (vp_pos_num name u (vp_width (LENGTH Xs))) ≥ &LENGTH Xs`
       by metis_tac[]>>
     `F` suffices_by simp[]>>
-    qpat_x_assum`&vp_first_occ wi Xs h ≥ _`mp_tac>>
+    qpat_x_assum`&vp_first_occ wi Xs w ≥ _`mp_tac>>
     qpat_x_assum`eval_lin_term _ _ ≥ &LENGTH Xs`mp_tac>>
-    qpat_x_assum`¬(&vp_first_occ wi Xs h ≥ _)`mp_tac>>
+    qpat_x_assum`¬(&vp_first_occ wi Xs w ≥ _)`mp_tac>>
     rpt(pop_assum kall_tac)>>
-    qabbrev_tac`A = &vp_first_occ wi Xs h : int`>>
+    qabbrev_tac`A = &vp_first_occ wi Xs w : int`>>
     qabbrev_tac`N = &LENGTH Xs : int`>>
-    qabbrev_tac`E = eval_lin_term wb (vp_pos_num name h' (vp_width (LENGTH Xs)))`>>
+    qabbrev_tac`E = eval_lin_term wb (vp_pos_num name u (vp_width (LENGTH Xs)))`>>
     intLib.ARITH_TAC)>>
-  `eval_lin_term wb (vp_pos_num name h' (vp_width (LENGTH Xs))) =
-   &(vp_first_occ wi Xs h')` by metis_tac[]>>
+  `eval_lin_term wb (vp_pos_num name u (vp_width (LENGTH Xs))) =
+   &(vp_first_occ wi Xs u)` by metis_tac[]>>
   gvs[]>>
-  `&vp_first_occ wi Xs h' < &vp_first_occ wi Xs h` suffices_by
+  `&vp_first_occ wi Xs u < &vp_first_occ wi Xs w` suffices_by
     simp[integerTheory.INT_LT]>>
-  qpat_x_assum`&vp_first_occ wi Xs h ≥ _`mp_tac>>
+  qpat_x_assum`&vp_first_occ wi Xs w ≥ _`mp_tac>>
   rpt(pop_assum kall_tac)>>
-  qabbrev_tac`A = &vp_first_occ wi Xs h : int`>>
-  qabbrev_tac`B = &vp_first_occ wi Xs h' : int`>>
+  qabbrev_tac`A = &vp_first_occ wi Xs w : int`>>
+  qabbrev_tac`B = &vp_first_occ wi Xs u : int`>>
   intLib.ARITH_TAC
 QED
 
@@ -1430,7 +1443,7 @@ Theorem value_precede_all_pins[local]:
        eval_lin_term wb (vp_pos_num name v (vp_width (LENGTH Xs))) ≥
        &LENGTH Xs)
 Proof
-  strip_tac>>gen_tac>>strip_tac>>
+  strip_tac>>qx_gen_tac`v`>>strip_tac>>
   `MEM v (nub ch)` by simp[MEM_nub]>>
   `EVERY (λx. iconstraint_sem x (wi,wb))
      (abstr (vp_value_block bnd name (MAP (λX. (X, varc_bnd bnd X)) Xs) (vp_width (LENGTH Xs)) v))` by (
@@ -1491,7 +1504,8 @@ Theorem vp_seq_ub[local]:
     varc wi X ≤ FOLDR (λX a. int_max (SND (varc_bnd bnd X)) a) 0 Xs
 Proof
   strip_tac>>Induct_on`Xs`>- simp[]>>
-  gen_tac>>strip_tac>>strip_tac>>
+  qx_gen_tac`h`>>strip_tac>>strip_tac>>
+  qmatch_assum_rename_tac`MEM X (h::Xs)`>>
   `varc wi X ≤ SND (varc_bnd bnd X)` by metis_tac[varc_bnd_valid]>>
   gvs[]
   >- (rw[integerTheory.INT_MAX]>>intLib.ARITH_TAC)>>
@@ -1521,6 +1535,7 @@ Proof
   strip_tac>>
   completeInduct_on`jj`>>
   rw[]>>
+  qmatch_assum_rename_tac`jj < LENGTH Xs`>>
   reverse(Cases_on`2 ≤ varc wi (EL jj Xs)`)
   >- (
     irule integerTheory.INT_LE_TRANS>>qexists_tac`1`>>CONJ_TAC
@@ -1531,6 +1546,7 @@ Proof
     qpat_x_assum`seq_precede_chain_sem _ _`mp_tac>>
     simp[seq_precede_chain_sem_def]>>
     disch_then match_mp_tac>>fs[])>>
+    qmatch_asmsub_rename_tac`EL i (MAP (varc wi) Xs) = EL jj (MAP (varc wi) Xs) − 1`>>
   `i < LENGTH Xs` by fs[]>>
   `EL i (MAP (varc wi) Xs) = varc wi (EL i Xs)` by (irule EL_MAP>>fs[])>>
   `varc wi (EL i Xs) = varc wi (EL jj Xs) − 1` by fs[]>>
@@ -1555,6 +1571,7 @@ Proof
   strip_tac>>
   completeInduct_on`b`>>
   rw[]>>
+  qmatch_assum_rename_tac`varc wi (EL jj Xs) = &b`>>qmatch_assum_rename_tac`a < b`>>
   `2 ≤ b` by fs[]>>
   `EL jj (MAP (varc wi) Xs) = varc wi (EL jj Xs)` by (irule EL_MAP>>fs[])>>
   `2 ≤ varc wi (EL jj Xs)` by
@@ -1563,6 +1580,7 @@ Proof
     qpat_x_assum`seq_precede_chain_sem _ _`mp_tac>>
     simp[seq_precede_chain_sem_def]>>
     disch_then match_mp_tac>>fs[])>>
+    qmatch_asmsub_rename_tac`EL q (MAP (varc wi) Xs) = EL jj (MAP (varc wi) Xs) − 1`>>
   `q < LENGTH Xs` by fs[]>>
   `EL q (MAP (varc wi) Xs) = varc wi (EL q Xs)` by (irule EL_MAP>>fs[])>>
   `varc wi (EL q Xs) = &(b − 1)` by
@@ -1577,6 +1595,7 @@ Proof
   disch_then(qspec_then`a`mp_tac)>>
   impl_tac >- fs[]>>
   strip_tac>>
+  qmatch_assum_rename_tac`varc wi (EL ii Xs) = &a`>>
   qexists_tac`ii`>>fs[]
 QED
 
@@ -1586,6 +1605,7 @@ Theorem vp_seq_len_ub[local]:
   ∀jj. jj < LENGTH Xs ⇒ varc wi (EL jj Xs) ≤ &(LENGTH Xs)
 Proof
   rw[]>>
+  qmatch_assum_rename_tac`jj < LENGTH Xs`>>
   Cases_on`1 ≤ varc wi (EL jj Xs)`
   >- (
     `varc wi (EL jj Xs) ≤ &(jj+1)` by metis_tac[vp_seq_pigeon]>>
@@ -1603,6 +1623,7 @@ Theorem vp_seq_clamp_sound[local]:
   ∀X. MEM X Xs ⇒ varc wi X ≤ &(vp_seq_m bnd Xs)
 Proof
   rw[]>>
+  qmatch_assum_rename_tac`MEM X Xs`>>
   `∃jj. jj < LENGTH Xs ∧ X = EL jj Xs` by metis_tac[MEM_EL]>>
   `varc wi X ≤ FOLDR (λX a. int_max (SND (varc_bnd bnd X)) a) 0 Xs` by metis_tac[vp_seq_ub]>>
   `varc wi X ≤ &(LENGTH Xs)` by metis_tac[vp_seq_len_ub]>>
@@ -1642,6 +1663,7 @@ Proof
     qpat_x_assum`EVERY _ (abstr (vp_clamp _ _ _ _))`mp_tac>>
     simp[vp_clamp_sem]>>disch_then drule>>simp[])>>
   rw[]>>
+  qmatch_assum_rename_tac`MEM X Xs`>>
   `varc wi X ≤ 0` by metis_tac[vp_seq_zero_ub]>>
   `vp_seq_m bnd Xs = 0` by fs[]>>
   `(0:int) ≤ &(vp_seq_m bnd Xs)` by simp[]>>
@@ -1654,6 +1676,8 @@ Theorem value_precede_of_seq[local]:
   value_precede_sem (GENLIST (λk. &(k+1)) m) Xs wi
 Proof
   rw[value_precede_sem_def]>>
+  qmatch_asmsub_rename_tac`EL jj (MAP _ _) = &(j + 1)`>>
+  rename1`i < j`>>
   `jj < LENGTH Xs` by fs[]>>
   `EL jj (MAP (varc wi) Xs) = varc wi (EL jj Xs)` by (irule EL_MAP>>fs[])>>
   `EL j (GENLIST (λk. &(k+1)) m) = &(j+1)` by (simp[EL_GENLIST]>>fs[])>>
@@ -1662,6 +1686,7 @@ Proof
     drule vp_seq_back>>
     disch_then(qspecl_then[`j+1`,`jj`,`i+1`]mp_tac)>>
     disch_then irule>>fs[])>>
+  rename1`ii < jj`>>
   qexists_tac`ii`>>
   `ii < LENGTH Xs` by fs[]>>
   `EL ii (MAP (varc wi) Xs) = varc wi (EL ii Xs)` by (irule EL_MAP>>fs[])>>
@@ -1693,6 +1718,7 @@ Proof
       (simp[EL_GENLIST]>>`Num v − 1 + 1 = Num v` by fs[]>>simp[])>>
     fs[])>>
   strip_tac>>
+  rename1`ii < j`>>
   qexists_tac`ii`>>
   `ii < LENGTH Xs` by fs[]>>
   `EL ii (MAP (varc wi) Xs) = varc wi (EL ii Xs)` by (irule EL_MAP>>fs[])>>
@@ -1737,6 +1763,7 @@ Proof
   `∀X. MEM X Xs ⇒ varc wi X ≤ &(vp_seq_m bnd Xs)` by metis_tac[vp_seq_clamp_holds]>>
   simp[seq_precede_chain_sem_def]>>
   rw[]>>
+  qmatch_asmsub_rename_tac`2 ≤ EL j _`>>
   `EL j (MAP (varc wi) Xs) = varc wi (EL j Xs)` by (irule EL_MAP>>fs[])>>
   `MEM (EL j Xs) Xs` by (simp[MEM_EL]>>metis_tac[])>>
   `2 ≤ varc wi (EL j Xs)` by fs[]>>
@@ -1751,6 +1778,7 @@ Proof
     metis_tac[encode_value_precede_sem_2])>>
   `∃i. i < j ∧ varc wi (EL i Xs) = varc wi (EL j Xs) − 1` by
     metis_tac[value_precede_seq_step]>>
+  rename1`i < j`>>
   qexists_tac`i`>>fs[EL_MAP]
 QED
 

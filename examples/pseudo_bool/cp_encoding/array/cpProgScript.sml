@@ -1129,6 +1129,7 @@ Proof
   rw[]>>
   xcf"parse_and_enc"(get_ml_prog_state())>>
   xlet_autop>>
+  qmatch_assum_rename_tac`SUM_TYPE _ _ res _`>>
   Cases_on`res`>>gvs[SUM_TYPE_def]>>
   xmatch
   >- (
@@ -1238,7 +1239,8 @@ Proof
   xcf "check_unsat_2" (get_ml_prog_state ())>>
   reverse (Cases_on `STD_streams fs`) >- (fs [TextIOProofTheory.STDIO_def] \\ xpull) >>
   xlet_autop>>
-  Cases_on`res`>>fs[SUM_TYPE_def]
+  rename1`SUM_TYPE _ _ res _`>>
+  namedCases_on`res` ["x","y"]>>fs[SUM_TYPE_def]
   >- (
     xmatch>>
     xapp_spec output_stderr_spec \\ xsimpl>>
@@ -1301,6 +1303,7 @@ Proof
     fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
     xsimpl)
   >- (
+    rename1`get_cp_inst _ _ = SOME inst`>>rename1`conv_concl _ _ = SOME x`>>
     xapp>>xsimpl>>
     asm_exists_tac>>simp[]>>
     qexists_tac`emp`>>qexists_tac`fs`>>xsimpl>>
@@ -1313,6 +1316,7 @@ Proof
     rw[]>>
     qexists_tac`x`>>simp[]>>
     `∃bnd cs pty. inst = (bnd,cs,pty)` by metis_tac[PAIR]>>
+    qmatch_asmsub_rename_tac`inst = (bnd,cs,pty)`>>
     gvs[]>>
     irule full_encode_sem_concl>>
     gvs[get_cp_inst_def,AllCaseEqs()]>>
@@ -1358,7 +1362,8 @@ Proof
   xcf "check_unsat_1" (get_ml_prog_state ())>>
   reverse (Cases_on `STD_streams fs`) >- (fs [TextIOProofTheory.STDIO_def] \\ xpull) >>
   xlet_autop>>
-  Cases_on`res`>>fs[SUM_TYPE_def]
+  rename1`SUM_TYPE _ _ res _`>>
+  namedCases_on`res` ["x","y"]>>fs[SUM_TYPE_def]
   >- (
     xmatch>>
     xapp_spec output_stderr_spec \\ xsimpl>>
@@ -1426,8 +1431,8 @@ Proof
   reverse (Cases_on `STD_streams fs`) >- (fs [TextIOProofTheory.STDIO_def] \\ xpull) >>
   reverse(Cases_on`wfcl cl`) >- (fs[COMMANDLINE_def] \\ xpull)>>
   rpt xlet_autop >>
-  Cases_on `cl` >- fs[wfcl_def] >>
-  Cases_on`t`>>fs[LIST_TYPE_def]
+  namedCases_on `cl` ["","c0 args"] >- fs[wfcl_def] >>
+  namedCases_on`args` ["","f1 rest"]>>fs[LIST_TYPE_def]
   >- (
     xmatch>>
     assume_tac (theorem "usage_string_v_thm")>>
@@ -1441,14 +1446,14 @@ Proof
     rw[]>>
     fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
     metis_tac[STDIO_refl])>>
-  Cases_on`t'`>>fs[LIST_TYPE_def]
+  namedCases_on`rest` ["","f2 rest2"]>>fs[LIST_TYPE_def]
   >- (
     xmatch>>
     xapp>>rw[]>>
     rpt(first_x_assum (irule_at Any)>>xsimpl)>>
     fs[wfcl_def]>>
     rw[]>>metis_tac[STDIO_refl])>>
-  Cases_on`t`>>fs[LIST_TYPE_def]
+  namedCases_on`rest2` ["","f3 rest3"]>>fs[LIST_TYPE_def]
   >- (
     xmatch>>
     xapp>>rw[]>>
@@ -1488,10 +1493,11 @@ Proof
   \\ match_mp_tac (MP_CANON (DISCH_ALL (MATCH_MP app_wgframe (UNDISCH main_spec))))
   \\ xsimpl
   \\ rw[PULL_EXISTS]
-  \\ qexists_tac`add_stdout (add_stderr fs x') x`
+  \\ qmatch_goalsub_rename_tac`COMMANDLINE cl * STDIO (add_stdout (add_stderr _ err) out)`
+  \\ qexists_tac`add_stdout (add_stderr fs err) out`
   \\ xsimpl
-  \\ qexists_tac`x`
-  \\ qexists_tac`x'`
+  \\ qexists_tac`out`
+  \\ qexists_tac`err`
   \\ xsimpl
   \\ simp[GSYM add_stdo_with_numchars,with_same_numchars]
 QED

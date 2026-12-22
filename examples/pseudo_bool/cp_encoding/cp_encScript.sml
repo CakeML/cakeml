@@ -80,7 +80,7 @@ Theorem bit_faithful_unreify_epb:
 Proof
   rw [bit_faithful_def] >> pairarg_tac >> simp [avar_epb_def] >>
   rw []
-  >- (drule_then (qspecl_then [`w`,`k`] mp_tac) int_bit_unreify_epb >> simp []) >>
+  >- (rename1`k < h` >> drule_then (qspecl_then [`w`,`k`] mp_tac) int_bit_unreify_epb >> simp []) >>
   drule_then (qspec_then `w` mp_tac) sign_unreify_epb >> simp []
 QED
 
@@ -277,6 +277,8 @@ Theorem split_bracket_not:
 Proof
   ho_match_mp_tac split_bracket_ind \\ rw []
   \\ simp [split_bracket_def]
+  >- gvs [naive_needs_escaping_def]
+  \\ qmatch_asmsub_rename_tac ‘naive_needs_escaping n (STRING c s)’
   \\ Cases_on ‘c = #"\\"’ \\ gvs [naive_needs_escaping_def]
   \\ Cases_on ‘c = #"["’ \\ gvs [naive_needs_escaping_def]
   \\ rewrite_tac [GSYM APPEND_ASSOC, APPEND] \\ fs []
@@ -423,10 +425,10 @@ Theorem avar_cases[local]:
     (∃q l. x = INR (q,Indices l NONE)) ∨
     (∃q l y. x = INR (q,Indices l (SOME y)))
 Proof
-  Cases
-  >- (Cases_on ‘x'’ \\ gvs [] \\ Cases_on ‘s’ \\ gvs [])
-  \\ Cases_on ‘y’ \\ Cases_on ‘r’ \\ gvs []
-  \\ Cases_on ‘o'’ \\ gvs []
+  namedCases ["a","y"]
+  >- (namedCases_on ‘a’ ["s i","s i","s k","s"] \\ gvs [] \\ Cases_on ‘s’ \\ gvs [])
+  \\ namedCases_on ‘y’ ["q fl"] \\ namedCases_on ‘fl’ ["l opt","m","l opt"] \\ gvs []
+  \\ Cases_on ‘opt’ \\ gvs []
 QED
 
 Theorem split_var_Eq_INL[local]:
@@ -612,7 +614,8 @@ Theorem str_divider_lemma[local]:
     STRCAT s1 (STRING c xs1) = STRCAT s2 (STRING c xs2) ∧ ~MEM c s1 ∧ ~MEM c s2 ⇒
     s1 = s2 ∧ xs1 = xs2
 Proof
-  Induct \\ Cases_on ‘s2’
+  Induct \\ rpt gen_tac \\ qmatch_goalsub_rename_tac ‘STRCAT _ _ = STRCAT s2 _’
+  \\ Cases_on ‘s2’
   >- simp []
   >- simp []
   >- (pop_assum kall_tac \\ simp [])
@@ -657,17 +660,17 @@ Theorem concatWith_MAP_11[local]:
     xs = ys
 Proof
   strip_tac \\ Induct
-  >- (rw [concatWith_nil]
-      \\ Cases_on ‘ys’ \\ gvs []
+  >- (qx_gen_tac ‘ys’ \\ rw [concatWith_nil]
+      \\ namedCases_on ‘ys’ ["","y t"] \\ gvs []
       \\ Cases_on ‘t’
       \\ gvs [concatWith_sing, concatWith_cons2]
-      \\ Cases_on ‘f h’
+      \\ Cases_on ‘f y’
       \\ gvs [mlstringTheory.strcat_def, mlstringTheory.concat_def])
-  \\ rw []
-  \\ Cases_on ‘ys’ \\ gvs [concatWith_nil]
+  \\ qx_genl_tac [‘x’,‘ys’] \\ qmatch_goalsub_rename_tac ‘x::xs’ \\ rw []
+  \\ namedCases_on ‘ys’ ["","y t"] \\ gvs [concatWith_nil]
   >- (Cases_on ‘xs’
       \\ gvs [concatWith_sing, concatWith_cons2]
-      \\ Cases_on ‘f h’
+      \\ Cases_on ‘f x’
       \\ gvs [mlstringTheory.strcat_def, mlstringTheory.concat_def])
   \\ Cases_on ‘xs’ \\ Cases_on ‘t’
   \\ gvs [concatWith_sing, concatWith_cons2]
@@ -741,7 +744,7 @@ QED
 Theorem format_string_INJ:
   INJ format_string UNIV UNIV
 Proof
-  gvs [INJ_DEF] \\ Cases \\ Cases_on ‘y’
+  gvs [INJ_DEF] \\ namedCases ["x","x n","v"] \\ namedCases ["y","y m","w"]
   \\ disch_tac
   \\ dxrule to_split_brackets
   \\ gvs [split_Sign, split_Bit, escape_bad_brackets_11,
@@ -787,6 +790,7 @@ Theorem unreify_epb_cong[local]:
 Proof
   strip_tac >>
   rw [unreify_epb_def] >> pairarg_tac >> gvs [] >>
+  qmatch_asmsub_rename_tac`bit_width bnd X = (comp,h)` >>
   `GENLIST (λi. w1 (Bit X i)) h = GENLIST (λi. w2 (Bit X i)) h` by
     (simp [GENLIST_FUN_EQ] >> rw [] >> first_x_assum irule >>
      metis_tac [MEM_proj_ivar_Bit]) >>
@@ -801,7 +805,7 @@ Theorem unreify_INTER[local]:
   MAP (unreify_epb bnd w) vs
 Proof
   irule MAP_CONG >> simp [] >> rw [] >>
-  irule unreify_epb_cong >> rw [] >>
+  irule unreify_epb_cong >> qx_gen_tac`e` >> rw [] >>
   `MEM e (FLAT (MAP (proj_ivar bnd) vs))` by
     (simp [MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac []) >>
   simp [IN_INTER, IN_APP]
@@ -813,10 +817,11 @@ Theorem proj_ivar_bit[local]:
 Proof
   strip_tac >>
   `∃comp h. bit_width bnd y = (comp,h)` by metis_tac [PAIR] >>
+  qmatch_asmsub_rename_tac`bit_width bnd y = (comp,h)`>>
   Cases_on`comp` >> gvs [proj_ivar_def, MEM_GENLIST]
   >- (qexists_tac`h` >> rw [] >> drule int_bit_unreify_epb >> simp [])
-  >- (qexists_tac`i` >> rw [] >> drule int_bit_unreify_epb >> simp [])
-  >- (qexists_tac`i` >> rw [] >> drule int_bit_unreify_epb >> simp [])
+  >- (rename1`i < h` >> qexists_tac`i` >> rw [] >> drule int_bit_unreify_epb >> simp [])
+  >- (rename1`i < h` >> qexists_tac`i` >> rw [] >> drule int_bit_unreify_epb >> simp [])
 QED
 
 Theorem mem_proj_unreify_eq[local]:
@@ -834,7 +839,9 @@ Proof
   strip_tac >>
   `∀X. MEM X vs ⇒ unreify_epb bnd w X = unreify_epb bnd w' X` by fs [MAP_EQ_f] >>
   simp [EXTENSION, IN_INTER, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  rw [] >> eq_tac >> rw [] >> qexists_tac`y` >> simp [] >>
+  rw [] >> eq_tac >> rw [] >>
+  qmatch_asmsub_rename_tac`MEM x (proj_ivar bnd y)` >>
+  qexists_tac`y` >> simp [] >>
   `w x ⇔ w' x` by
     (irule mem_proj_unreify_eq >> first_assum (irule_at Any) >>
      first_x_assum irule >> simp []) >>
@@ -853,12 +860,16 @@ Proof
   qexists_tac`λt. MAP (unreify_epb (bnd_lookup bnd) t) vs` >>
   simp [proj_pres_def, cp_proj_def, BIJ_DEF, INJ_DEF, SURJ_DEF, PULL_EXISTS] >>
   rpt conj_tac
-  >- (rw [] >> qexists_tac`unreify_epb (bnd_lookup bnd) w` >>
+  >- (rw [] >> qmatch_assum_rename_tac`satisfies w _` >>
+      qexists_tac`unreify_epb (bnd_lookup bnd) w` >>
       simp [unreify_INTER] >> irule encode_sem_2 >> simp [])
   >- (rw [] >> irule proj_INJ >> fs [unreify_INTER])
-  >- (rw [] >> qexists_tac`unreify_epb (bnd_lookup bnd) w` >>
+  >- (rw [] >> qmatch_assum_rename_tac`satisfies w _` >>
+      qexists_tac`unreify_epb (bnd_lookup bnd) w` >>
       simp [unreify_INTER] >> irule encode_sem_2 >> simp [])
   >- (rw [] >> drule_all encode_sem_1 >> rw [] >>
+      qmatch_assum_rename_tac`cp_sat _ _ w` >>
+      qmatch_asmsub_rename_tac`satisfies (reify_epb (_,wb)) _` >>
       qexists_tac`reify_epb (w,wb)` >> simp [unreify_INTER] >>
       irule MAP_CONG >> simp [] >> rw [] >>
       irule unreify_reify >> fs [cp_sat_def])

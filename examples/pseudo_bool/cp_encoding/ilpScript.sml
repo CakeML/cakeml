@@ -91,6 +91,7 @@ Proof
   rename1`(x,y)`>>
   rw[valid_assignment_def,eval_iterm_def,min_iterm_def]>>
   pairarg_tac>>fs[]>>
+  qmatch_asmsub_rename_tac`bit_width bnd y = (comp,h)`>>
   `?lb ub. bnd y = (lb,ub)` by metis_tac[PAIR]>>
   first_x_assum drule>>gvs[]>>
   strip_tac>>
@@ -190,6 +191,7 @@ Proof
   rename1`(x,y)`>>
   rw[valid_assignment_def,eval_iterm_def,max_iterm_def]>>
   pairarg_tac>>fs[]>>
+  qmatch_asmsub_rename_tac`bit_width bnd y = (comp,h)`>>
   `?lb ub. bnd y = (lb,ub)` by metis_tac[PAIR]>>
   first_x_assum drule>>gvs[]>>
   strip_tac>>

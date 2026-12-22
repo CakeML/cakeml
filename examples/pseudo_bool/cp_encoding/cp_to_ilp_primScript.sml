@@ -719,6 +719,7 @@ Theorem eval_mult_prod_row[local]:
 Proof
   Induct>>
   rw[pos_num_GENLIST,GENLIST,SNOC_APPEND]>>
+  qmatch_goalsub_rename_tac‘&(2 ** (i + m))’>>
   Cases_on ‘g’>>Cases_on ‘wb (by m)’>>
   gvs[EXP_ADD,integerTheory.INT_LDISTRIB]
 QED
@@ -733,6 +734,7 @@ Proof
   Induct>>
   rw[mult_prod_term_GENLIST,pos_num_GENLIST,GENLIST,SNOC_APPEND]>>
   gvs[GSYM pos_num_GENLIST,GSYM mult_prod_term_GENLIST]>>
+  qmatch_goalsub_rename_tac‘pos_num bx n’>>
   ‘eval_lin_term wb (GENLIST (λj. (&(2 ** (j + n)),Pos (pf n j))) m) =
    &(2 ** n) * b2i (wb (bx n)) * eval_lin_term wb (pos_num by m)’ by
     (once_rewrite_tac[arithmeticTheory.ADD_COMM]>>
@@ -804,6 +806,8 @@ Proof
   rw[encode_mult_def]>>
   simp[reify_avar_def,reify_reif_def]>>
   rw[cencode_mult_body_def]>>rpt(pairarg_tac>>gvs[])>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd X = (lbx,ubx)`>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd Y = (lby,uby)`>>
   simp[mult_mag_rows_sem,reify_avar_def,reify_reif_def]>>
   ‘∀b. b2i b ≥ 1 ⇔ b’ by (Cases>>simp[])>>
   simp[]>>
@@ -843,6 +847,8 @@ Theorem encode_mult_sem_2:
 Proof
   rw[encode_mult_def]>>
   fs[cencode_mult_body_def]>>rpt(pairarg_tac>>gvs[])>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd X = (lbx,ubx)`>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd Y = (lby,uby)`>>
   gs[mult_mag_rows_sem,mult_prod_block_sem]>>
   ‘∀b. b2i b ≥ 1 ⇔ b’ by (Cases>>simp[])>>
   fs[mult_bin_term_def]>>
@@ -1105,7 +1111,8 @@ Proof
   rpt conj_tac
   >- (
     ‘y int_divides (x - z)’ suffices_by
-      (simp[integerTheory.INT_DIVIDES]>>strip_tac>>qexists_tac ‘m’>>intLib.ARITH_TAC)>>
+      (simp[integerTheory.INT_DIVIDES]>>disch_then (qx_choose_then ‘m’ assume_tac)>>
+       qexists_tac ‘m’>>intLib.ARITH_TAC)>>
     ‘x - z = p ∨ x - z = -p’ by (
       Cases_on ‘0 ≤ x’ >- (gs[])>>
       ‘x ≤ 0’ by intLib.ARITH_TAC>>gs[]>>intLib.ARITH_TAC)>>
@@ -1206,6 +1213,8 @@ Proof
   rw[encode_div_def]>>
   simp[reify_avar_def,reify_reif_def]>>
   rw[cencode_div_body_def]>>rpt(pairarg_tac>>gvs[])>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd Y = (lby,uby)`>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd Z = (lbz,ubz)`>>
   simp[mult_mag_rows_sem,reify_avar_def,reify_reif_def]>>
   ‘∀b. b2i b ≥ 1 ⇔ b’ by (Cases>>simp[])>>
   simp[]>>
@@ -1247,6 +1256,8 @@ Theorem encode_div_sem_2:
 Proof
   rw[encode_div_def]>>
   fs[cencode_div_body_def]>>rpt(pairarg_tac>>gvs[])>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd Y = (lby,uby)`>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd Z = (lbz,ubz)`>>
   gs[mult_mag_rows_sem,mult_prod_block_sem]>>
   ‘∀b. b2i b ≥ 1 ⇔ b’ by (Cases>>simp[])>>
   fs[mult_bin_term_def]>>
@@ -1363,6 +1374,8 @@ Proof
   rw[encode_mod_def]>>
   simp[reify_avar_def,reify_reif_def]>>
   rw[cencode_mod_body_def]>>rpt(pairarg_tac>>gvs[])>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd X = (lbx,ubx)`>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd Y = (lby,uby)`>>
   simp[mult_mag_rows_sem,reify_avar_def,reify_reif_def]>>
   ‘∀b. b2i b ≥ 1 ⇔ b’ by (Cases>>simp[])>>
   simp[]>>
@@ -1425,6 +1438,8 @@ Theorem encode_mod_sem_2:
 Proof
   rw[encode_mod_def]>>
   fs[cencode_mod_body_def]>>rpt(pairarg_tac>>gvs[])>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd X = (lbx,ubx)`>>
+  qmatch_asmsub_rename_tac`varc_bnd bnd Y = (lby,uby)`>>
   gs[mult_mag_rows_sem,mult_prod_block_sem]>>
   ‘∀b. b2i b ≥ 1 ⇔ b’ by (Cases>>simp[])>>
   fs[mult_bin_term_def]>>
@@ -1506,18 +1521,17 @@ Theorem encode_prim_constr_sem_1:
   EVERY (λx. iconstraint_sem x (wi,reify_avar cs wi))
     (encode_prim_constr bnd c name)
 Proof
-  Cases_on`c`>>
+  namedCases_on`c` ["uop X Y","bop X Y Z","nlop X Y Z","Zr cmp X Y"]>>
   rw[encode_prim_constr_def,prim_constr_sem_def]
-  >- (Cases_on`p`>>gvs[]>>
+  >- (Cases_on`uop`>>gvs[]>>
       metis_tac[encode_negative_sem_1,encode_abs_sem_1])
-  >- (Cases_on`p`>>gvs[]>>
+  >- (Cases_on`bop`>>gvs[]>>
       metis_tac[encode_plus_sem_1,encode_minus_sem_1,
                 encode_min_sem_1,encode_max_sem_1])
-  >- (Cases_on`p`>>gvs[nlop_sem_def,nlop_val_def,guard_nlop_def]>>
+  >- (Cases_on`nlop`>>gvs[nlop_sem_def,nlop_val_def,guard_nlop_def]>>
       metis_tac[encode_mult_sem_1,encode_div_sem_1,encode_mod_sem_1])
   >- (
-    rename1`cmpop_sem _ p`>>
-    Cases_on`p`>>fs[]
+    Cases_on`cmp`>>fs[]
     >- (irule encode_order_cmpops_sem_1>>
         gvs[cmpop_sem_def,cmpop_val_def])
     >- (irule encode_equal_sem_1>>
@@ -1531,18 +1545,17 @@ Theorem encode_prim_constr_sem_2:
   EVERY (λx. iconstraint_sem x (wi,wb)) (encode_prim_constr bnd c name) ⇒
   prim_constr_sem c wi
 Proof
-  Cases_on`c`>>
+  namedCases_on`c` ["uop X Y","bop X Y Z","nlop X Y Z","Zr cmp X Y"]>>
   rw[encode_prim_constr_def,prim_constr_sem_def]
-  >- (Cases_on`p`>>gvs[]>>
+  >- (Cases_on`uop`>>gvs[]>>
       metis_tac[encode_negative_sem_2,encode_abs_sem_2])
-  >- (Cases_on`p`>>gvs[]>>
+  >- (Cases_on`bop`>>gvs[]>>
       metis_tac[encode_plus_sem_2,encode_minus_sem_2,
                 encode_min_sem_2,encode_max_sem_2])
-  >- (Cases_on`p`>>gvs[nlop_sem_def,nlop_val_def,guard_nlop_def]>>
+  >- (Cases_on`nlop`>>gvs[nlop_sem_def,nlop_val_def,guard_nlop_def]>>
       metis_tac[encode_mult_sem_2,encode_div_sem_2,encode_mod_sem_2])
   >- (
-    rename1`cmpop_sem _ p`>>
-    Cases_on`p`>>fs[]
+    Cases_on`cmp`>>fs[]
     >- (gvs[cmpop_sem_def]>>
         metis_tac[encode_order_cmpops_sem_2])
     >- (gvs[cmpop_sem_def,cmpop_val_def]>>

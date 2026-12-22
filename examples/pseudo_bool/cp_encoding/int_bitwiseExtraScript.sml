@@ -148,7 +148,8 @@ Theorem BIT_num_of_bits_EL:
   ∀L b. b < LENGTH L ⇒ (BIT b (num_of_bits L) ⇔ EL b L)
 Proof
   Induct >> simp[] >>
-  gen_tac >> Cases_on`b` >> simp[]
+  qx_genl_tac [`h`,`b`] >> qmatch_goalsub_rename_tac`num_of_bits (h::L)` >>
+  Cases_on`b` >> simp[]
   >- (Cases_on`h`>>
       simp[num_of_bits_def,bitTheory.BIT0_ODD,arithmeticTheory.ODD_ADD,
            arithmeticTheory.ODD_MULT])>>
@@ -164,7 +165,7 @@ QED
 Theorem BIT_bits_of_num:
   ∀n b. BIT b n ⇔ b < LENGTH (bits_of_num n) ∧ EL b (bits_of_num n)
 Proof
-  ho_match_mp_tac bits_of_num_ind>>rw[]>>
+  ho_match_mp_tac bits_of_num_ind>>qx_gen_tac`n`>>strip_tac>>qx_gen_tac`b`>>rw[]>>
   Cases_on`n = 0`>>simp[Once bits_of_num_def]>>
   `bits_of_num n = ODD n::bits_of_num (n DIV 2)` by simp[Once bits_of_num_def]>>
   pop_assum SUBST_ALL_TAC>>
@@ -230,7 +231,8 @@ Proof
       `&Num (int_not v) = int_not v` by metis_tac[integerTheory.INT_OF_NUM]>>
       simp[int_not_not])>>
   simp[int_bit_def,MAP_GENLIST,combinTheory.o_DEF,num_of_bits_GENLIST_BIT]>>
-  `?n. v = &n` by intLib.ARITH_TAC>>gvs[]>>
+  `?n. v = &n` by intLib.ARITH_TAC>>
+  qmatch_asmsub_rename_tac`v = &n`>>gvs[]>>
   `n < 2**h` by intLib.ARITH_TAC>>
   simp[arithmeticTheory.LESS_MOD]
 QED

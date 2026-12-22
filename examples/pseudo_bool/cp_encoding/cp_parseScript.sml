@@ -1334,7 +1334,7 @@ End
 Theorem sorted_fast_lt_SORTED[local]:
   ∀ls. sorted_fast_lt ls ⇔ SORTED fast_lt ls
 Proof
-  Cases >> rw[sorted_fast_lt_def]
+  namedCases ["", "h t"] >> rw[sorted_fast_lt_def]
   >> qid_spec_tac ‘h’ >> Induct_on ‘t’
   >> rw[sorted_fast_lt_aux_def, sortingTheory.SORTED_DEF]
 QED

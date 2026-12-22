@@ -402,7 +402,7 @@ Proof
   \\ Induct
   \\ simp [naive_needs_escaping_def, Once needs_escaping_def, strsub_unsafe_eq_strsub]
   \\ simp [EL_APPEND2]
-  \\ rpt gen_tac
+  \\ qx_genl_tac [‘h’,‘xs’,‘d’]
   \\ Cases_on ‘h = #"\\"’ \\ fs []
   \\ Cases_on ‘h = CHR 255’ \\ fs []
   \\ Cases_on ‘h = #"["’ \\ fs []
@@ -412,7 +412,7 @@ Proof
     \\ simp [integerTheory.INT_ADD])
   \\ Cases_on ‘h = #"]"’ \\ fs []
   >-
-   (Cases_on ‘d’ \\ fs [ADD1, GSYM integerTheory.INT_ADD]
+   (namedCases_on ‘d’ ["","n"] \\ fs [ADD1, GSYM integerTheory.INT_ADD]
     \\ last_x_assum $ qspecl_then [‘xs ++ [h]’,‘n’] mp_tac \\ fs [ADD1]
     \\ rewrite_tac [int_arithTheory.elim_minus_ones]
     \\ rewrite_tac [GSYM APPEND_ASSOC, APPEND])
@@ -423,13 +423,14 @@ QED
 Theorem escape_chars_11[local]:
   ∀xs ys. escape_chars xs = escape_chars ys ⇔ xs = ys
 Proof
-  Induct \\ Cases_on ‘ys’ \\ fs [escape_chars_def] \\ rw [] \\ fs []
+  Induct \\ rpt gen_tac \\ qmatch_goalsub_rename_tac ‘_ = escape_chars ys’
+  \\ Cases_on ‘ys’ \\ fs [escape_chars_def] \\ rw [] \\ fs []
 QED
 
 Theorem mlstring_forall:
   (∀s. P s) = ∀xs. P (implode xs)
 Proof
-  eq_tac \\ rw []
+  eq_tac \\ rw [] \\ qmatch_goalsub_rename_tac ‘P s’
   \\ first_x_assum $ qspec_then ‘explode s’ mp_tac
   \\ gvs []
 QED
@@ -439,7 +440,7 @@ Theorem escape_bad_brackets_11:
 Proof
   simp [mlstringTheory.escape_char_def, mlstring_forall,
         escape_bad_brackets_def, needs_escaping_eq]
-  \\ rw [] \\ Cases_on ‘xs = xs'’ \\ gvs [escape_chars_11]
+  \\ qx_genl_tac [‘xs’,‘ys’] \\ rw [] \\ Cases_on ‘xs = ys’ \\ gvs [escape_chars_11]
   \\ strip_tac \\ gvs [naive_needs_escaping_def]
 QED
 
@@ -633,18 +634,21 @@ Theorem ivar_bits_sem:
 Proof
   rw[ivar_bits_def]>>
   pairarg_tac>>gvs[]>>
+  qmatch_asmsub_rename_tac`bit_width bnd X = (comp,h)`>>
   `(∀k. k < h ⇒ (wb (INL (Bit X k)) ⇔ int_bit k (wi X))) ∧
    (comp ⇒ (wb (INL (Sign X)) ⇔ wi X < 0))` by (
     gvs[bit_faithful_def]>>
     first_x_assum (qspec_then `X` mp_tac)>>
     simp[])>>
   `?q r. bnd X = (q,r)` by metis_tac[PAIR]>>
+  qmatch_asmsub_rename_tac`bnd X = (q,r)`>>
   `q ≤ wi X ∧ wi X ≤ r` by (gvs[valid_assignment_def]>>metis_tac[])>>
   `-&(2 ** h) ≤ wi X ∧ wi X < &(2 ** h)` by (
     conj_tac
     >- (
       Cases_on`0 ≤ wi X` >- (`(0:int) ≤ &(2**h)` by simp[]>>intLib.ARITH_TAC)>>
       `?m. wi X = -&m ∧ 0 < m` by (Cases_on`wi X`>>gvs[]>>intLib.ARITH_TAC)>>
+      qmatch_asmsub_rename_tac`wi X = -&m`>>
       `q < 0` by intLib.ARITH_TAC>>
       `bit_width bnd X = (T,h)` by gvs[bit_width_def]>>
       `q ≤ -&m` by intLib.ARITH_TAC>>
@@ -652,6 +656,7 @@ Proof
       rw[]>>intLib.ARITH_TAC)>>
     Cases_on`wi X < 0` >- (`(0:int) ≤ &(2**h)` by simp[]>>intLib.ARITH_TAC)>>
     `?n. wi X = &n` by intLib.ARITH_TAC>>
+    qmatch_asmsub_rename_tac`wi X = &n`>>
     `&n ≤ r` by intLib.ARITH_TAC>>
     drule_all bit_width_lemma1>>
     rw[]>>intLib.ARITH_TAC)>>
@@ -785,8 +790,8 @@ Theorem encode_full_eqs_reify:
   EVERY (λx. iconstraint_sem x (wi,reify_avar cs wi))
     (FLAT (MAP (λ(X,v). encode_full_eq bnd X v) l))
 Proof
-  strip_tac>>Induct_on`l`>>rw[]>>
-  PairCases_on`h`>>gvs[]>>
+  strip_tac>>Induct_on`l`>- rw[]>>
+  namedCases ["X v"]>>rw[]>>gvs[]>>
   simp[reify_avar_def,reify_reif_def]
 QED
 
@@ -1142,8 +1147,8 @@ Proof
   Induct
   >-simp[split_iclin_term_def, eval_iclin_term_def, eval_ilin_term_def, iSUM_def]
   >-(
-    Cases>>
-    Cases_on ‘r’>>
+    namedCases ["c v"]>>
+    Cases_on ‘v’>>
     rw[split_iclin_term_def]>>
     last_x_assum $ drule_then mp_tac>>
     rw[eval_iclin_term_def, eval_ilin_term_def, iSUM_def, varc_def]>>
@@ -1161,7 +1166,7 @@ Theorem varc_bnd_valid:
   valid_assignment bnd wi ⇒
   FST (varc_bnd bnd vc) ≤ varc wi vc ∧ varc wi vc ≤ SND (varc_bnd bnd vc)
 Proof
-  Cases_on`vc`>>rw[varc_bnd_def,varc_def]>>
+  namedCases_on`vc` ["x","c"]>>rw[varc_bnd_def,varc_def]>>
   gvs[valid_assignment_def]>>
   first_x_assum(qspec_then`x`mp_tac)>>
   Cases_on`bnd x`>>simp[]
@@ -1302,13 +1307,16 @@ Theorem TotOrd_varc_compare:
 Proof
   rw[totoTheory.TotOrd]
   >- (
+    qmatch_goalsub_rename_tac`varc_compare x y = Equal`>>
     Cases_on`x`>>Cases_on`y`>>
     gvs[varc_compare_def]>>
     metis_tac[TotOrd_fast_compare,mlintTheory.TotOrd_int_cmp,totoTheory.TotOrd])
   >- (
+    qmatch_goalsub_rename_tac`varc_compare x y = Greater`>>
     Cases_on`x`>>Cases_on`y`>>
     gvs[varc_compare_def]>>
     metis_tac[TotOrd_fast_compare,mlintTheory.TotOrd_int_cmp,totoTheory.TotOrd])>>
+  qmatch_goalsub_rename_tac`varc_compare x z`>>qmatch_asmsub_rename_tac`varc_compare x y = Less`>>
   Cases_on`x`>>Cases_on`y`>>Cases_on`z`>>
   gvs[varc_compare_def]>>
   metis_tac[TotOrd_fast_compare,mlintTheory.TotOrd_int_cmp,totoTheory.TotOrd]
@@ -1581,7 +1589,8 @@ Theorem LENGTH_FILTER_two:
   ∀l. 2 ≤ LENGTH (FILTER P l) ⇔
   ∃i j. i < LENGTH l ∧ j < LENGTH l ∧ i ≠ j ∧ P (EL i l) ∧ P (EL j l)
 Proof
-  Induct>>rw[]
+  Induct>-rw[]>>
+  qx_gen_tac`h`>>qmatch_goalsub_rename_tac`h::l`>>rw[]
   >- (
     `2 ≤ SUC (LENGTH (FILTER P l)) ⇔ ∃k. k < LENGTH l ∧ P (EL k l)`
       by (`2 ≤ SUC (LENGTH (FILTER P l)) ⇔ FILTER P l ≠ []`
@@ -1589,12 +1598,14 @@ Proof
           simp[FILTER_EQ_NIL,NOT_EVERY,EXISTS_MEM,MEM_EL,PULL_EXISTS]>>
           metis_tac[])>>
     simp[]>>eq_tac>>rw[]
-    >- (qexistsl_tac[`0`,`SUC k`]>>simp[])>>
+    >- (qmatch_assum_rename_tac`k < LENGTH l`>>qexistsl_tac[`0`,`SUC k`]>>simp[])>>
+    qmatch_assum_rename_tac`i ≠ j`>>
     Cases_on`i`>>gvs[]
     >- (Cases_on`j`>>gvs[]>>metis_tac[])>>
     metis_tac[])>>
   eq_tac>>rw[]
-  >- (qexistsl_tac[`SUC i`,`SUC j`]>>simp[])>>
+  >- (qmatch_assum_rename_tac`i ≠ j`>>qexistsl_tac[`SUC i`,`SUC j`]>>simp[])>>
+  qmatch_assum_rename_tac`i ≠ j`>>
   Cases_on`i`>>Cases_on`j`>>gvs[]>>
   metis_tac[]
 QED
@@ -1666,7 +1677,7 @@ Proof
   Cases_on ‘X’>>
   rw[domlist_def,valid_assignment_def,varc_def]>>
   rename1 ‘bnd x’>>
-  Cases_on ‘bnd x’>>
+  namedCases_on ‘bnd x’ ["q r"]>>
   rw[MEM_GENLIST]>>
   res_tac
   >-intLib.ARITH_TAC>>
@@ -2145,6 +2156,7 @@ Theorem iSUM_MAP_eval_term_wbitsum_pos[local]:
 Proof
   Induct_on ‘CBs’>>rw[iSUM_def]>>
   rpt strip_tac>>
+  qmatch_goalsub_rename_tac ‘eval_term wb (_ h)’>>
   Cases_on ‘h’>>rw[iSUM_def]
 QED
 
@@ -2154,6 +2166,7 @@ Theorem iSUM_MAP_eval_term_wbitsum_neg[local]:
 Proof
   Induct_on ‘CBs’>>rw[iSUM_def]>>
   rpt strip_tac>>
+  qmatch_goalsub_rename_tac ‘eval_term wb (_ h)’>>
   Cases_on ‘h’>>rw[iSUM_def]>>
   pop_assum kall_tac>>
   intLib.ARITH_TAC
@@ -2250,7 +2263,8 @@ Theorem nub_int_aux_nub[local]:
   ∀xs. FDOM (FST (nub_int_aux xs)) = set xs ∧ SND (nub_int_aux xs) = nub xs
 Proof
   Induct>>simp[nub_int_aux_def,nub_def]>>
-  qx_gen_tac ‘x’>>pairarg_tac>>gvs[FLOOKUP_DEF]>>
+  qx_gen_tac ‘x’>>qmatch_goalsub_rename_tac ‘x INSERT set xs’>>
+  pairarg_tac>>gvs[FLOOKUP_DEF]>>
   Cases_on ‘MEM x xs’>>gvs[ABSORPTION_RWT]
 QED
 
@@ -2560,10 +2574,12 @@ Theorem FILTER_EL[local]:
     EL m Xs = EL n (FILTER P Xs) ∧
     P (EL m Xs)
 Proof
-  Induct>>rw[]>>
+  Induct>-rw[]>>
+  qx_genl_tac [`h`,`n`]>>qmatch_goalsub_rename_tac`h::Xs`>>rw[]>>
   Cases_on`n`>>gvs[]
   >- (qexists_tac`0`>>simp[])>>
   first_x_assum drule_all>>rw[]>>
+  qmatch_assum_rename_tac`m < LENGTH Xs`>>
   qexists_tac`SUC m`>>gvs[]
 QED
 
@@ -2578,20 +2594,24 @@ Theorem FILTER_EL2[local]:
     EL m' Xs = EL n' (FILTER P Xs) ∧
     P (EL m Xs) ∧ P (EL m' Xs)
 Proof
-  Induct>>rw[]
+  Induct>-rw[]>>
+  qx_genl_tac [`h`,`n`,`n'`]>>qmatch_goalsub_rename_tac`h::Xs`>>rw[]
   >- (
     Cases_on`n`>>
     Cases_on`n'`>>gvs[]
     >- (
       qexists_tac`0`>>simp[]>>
       drule_all FILTER_EL>>rw[]>>
+      qmatch_assum_rename_tac`m < LENGTH Xs`>>
       qexists_tac`SUC m`>>gvs[])
     >- (
       first_x_assum $ drule_all>>rw[]>>
+      qmatch_assum_rename_tac`m' < LENGTH Xs`>>qmatch_assum_rename_tac`m < m'`>>
       qexists_tac`SUC m`>>
       qexists_tac`SUC m'`>>
       gvs[]))>>
   first_x_assum drule_all>>rw[]>>
+  qmatch_assum_rename_tac`m' < LENGTH Xs`>>qmatch_assum_rename_tac`m < m'`>>
   qexists_tac`SUC m`>>
   qexists_tac`SUC m'`>>
   gvs[]
@@ -2607,6 +2627,7 @@ Theorem all_different_except_sem_imp:
   all_different_except_sem Xs iS wi
 Proof
   rw[all_different_except_sem_def,EL_ALL_DISTINCT_EL_EQ]>>
+  qmatch_goalsub_rename_tac`EL n1 _ = EL n2 _ ⇔ _`>>
   Cases_on`n1 = n2`>>simp[]>>
   wlog_tac `n1 < n2` [`n1`,`n2`]
   >- (

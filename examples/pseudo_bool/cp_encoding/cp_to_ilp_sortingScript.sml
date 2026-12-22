@@ -18,6 +18,7 @@ Proof
   simp[COUNT_LIST_GENLIST]>>
   Induct>>
   simp[GENLIST,SNOC_APPEND,iSUM_APPEND,FILTER_APPEND,iSUM_def,combinTheory.I_THM]>>
+  qmatch_goalsub_rename_tac`b2i (P n)`>>
   Cases_on`P n`>>simp[b2i_def]>>intLib.ARITH_TAC
 QED
 
@@ -48,7 +49,8 @@ Proof
   rpt conj_tac
   >- (simp[MEM_MAP,MEM_COUNT_LIST]>>rw[]>>eq_tac>>rw[]
       >- (gvs[]>>first_x_assum irule>>simp[])
-      >- (`∃i. i < n ∧ f i = x` by (irule inj_count_surj>>metis_tac[])>>
+      >- (rename1`x < n`>>
+          `∃i. i < n ∧ f i = x` by (irule inj_count_surj>>metis_tac[])>>
           metis_tac[]))
   >- (irule ALL_DISTINCT_MAP_INJ>>simp[all_distinct_count_list,MEM_COUNT_LIST]>>
       metis_tac[])
@@ -124,6 +126,7 @@ Proof
     `n - 1 ≤ f (n - 1)` by metis_tac[]>>
     `f (n - 1) < n` by metis_tac[]>>
     fs[])>>
+  qmatch_assum_rename_tac`SUC k < n`>>
   `k < n` by fs[]>>
   `f (n - 1 - k) = n - 1 - k` by metis_tac[]>>
   `n - (SUC k + 1) < n - 1 - k ∧ n - 1 - k < n ∧ n - (SUC k + 1) < n` by simp[]>>
@@ -140,12 +143,13 @@ Proof
   `∀j. j < n ⇒ j ≤ f j` by (
     Induct>-simp[]>>
     rw[]>>
+    qmatch_goalsub_rename_tac`f (SUC j)`>>
     `j < n` by fs[]>>
     `j ≤ f j` by metis_tac[]>>
     `f j < f (SUC j)` by metis_tac[prim_recTheory.LESS_SUC_REFL]>>
     fs[])>>
   `∀k. k < n ⇒ f (n - 1 - k) = n - 1 - k` by metis_tac[strict_mono_ge]>>
-  rw[]>>
+  qx_gen_tac`j`>>rw[]>>
   `n - 1 - j < n ∧ n - 1 - (n - 1 - j) = j` by simp[]>>
   first_x_assum (qspec_then`n - 1 - j`mp_tac)>>
   simp[]
@@ -159,15 +163,16 @@ Theorem strict_mono_iff_id[local]:
 Proof
   strip_tac>>eq_tac>>strip_tac
   >- (match_mp_tac strict_mono_id>>conj_tac>>first_x_assum ACCEPT_TAC)
-  >- (rw[]>>`a < n` by fs[]>>`f a = a ∧ f b = b` by fs[]>>fs[])
+  >- (qx_genl_tac [`a`,`b`]>>rw[]>>`a < n` by fs[]>>`f a = a ∧ f b = b` by fs[]>>fs[])
 QED
 
 (* at most one element can map (under an injective g) to a fixed value *)
 Theorem ALL_DISTINCT_MAP_FILTER_le_1[local]:
   ∀l. ALL_DISTINCT (MAP g l) ⇒ LENGTH (FILTER (λx. g x = c) l) ≤ 1
 Proof
-  Induct>>rw[]>>
-  `FILTER (λx. g x = g h) l = []` by
+  Induct>- rw[]>>
+  qx_gen_tac`y`>>qmatch_goalsub_rename_tac`y::l`>>rw[]>>
+  `FILTER (λx. g x = g y) l = []` by
     (simp[FILTER_EQ_NIL,EVERY_MEM]>>gvs[MEM_MAP]>>metis_tac[])>>
   simp[]
 QED
@@ -189,6 +194,7 @@ Theorem EL_adj_pairs[local]:
   ∀l j. j < LENGTH l - 1 ⇒ EL j (adj_pairs l) = (EL j l, EL (j+1) l)
 Proof
   ho_match_mp_tac adj_pairs_ind>>rw[adj_pairs_def]>>
+  qmatch_assum_rename_tac`j < SUC (LENGTH rest)`>>
   Cases_on`j`>>gvs[GSYM ADD1,EL]
 QED
 
@@ -454,7 +460,7 @@ Proof
   `∀p q. p < LENGTH Xs ∧ q < LENGTH Xs ∧ idx_lt (MAP (varc wi) Xs) p q ⇒
      CARD {ip | ip < LENGTH Xs ∧ idx_lt (MAP (varc wi) Xs) ip p} <
      CARD {ip | ip < LENGTH Xs ∧ idx_lt (MAP (varc wi) Xs) ip q}` by (
-    rw[]>>
+    qx_genl_tac [`p`,`q`]>>rw[]>>
     irule CARD_PSUBSET>>
     conj_tac
     >- (irule SUBSET_FINITE>>qexists`count (LENGTH Xs)`>>simp[SUBSET_DEF])>>
@@ -529,8 +535,7 @@ Proof
   eq_tac>>rw[]>>
   first_x_assum drule>>
   simp[EL_PAD_RIGHT_bits |> SIMP_RULE std_ss [PAD_RIGHT]]>>
-  rw[]>>gvs[lit_def]>>
-  Cases_on`BIT b j`>>gvs[lit_def]
+  rw[]>>gvs[lit_def]
 QED
 
 (* block-level semantics *)
@@ -555,9 +560,11 @@ Proof
     (rw[sort_before_def,mk_constraint_ge_sem]>>intLib.ARITH_TAC)>>
   eq_tac>>rw[]
   >- (
+    qmatch_assum_rename_tac`ip ≠ i`>>
     qpat_x_assum`∀n. _ ⇒ ∀ip. _ ⇒ EVERY _ _`(qspec_then`i`mp_tac)>>
     simp[]>>disch_then (qspec_then`ip`mp_tac)>>simp[])>>
-  Cases_on`ip = n`>>simp[]
+  qmatch_goalsub_rename_tac`Indices [ip; i]`>>
+  Cases_on`ip = i`>>simp[]
 QED
 
 (* (d) the rank equation forces the bit-sum to equal the before-flag count *)
@@ -589,7 +596,7 @@ Proof
   simp[EVERY_FLAT]>>
   simp[Once EVERY_MEM,MEM_MAPi,PULL_EXISTS]>>
   `∀g (a:int) b. ((g ⇒ a + -1*b ≥ 0) ∧ (g ⇒ b + -1*a ≥ 0)) ⇔ (g ⇒ b = a)` by
-    (rw[]>>Cases_on`g`>>simp[]>>intLib.ARITH_TAC)>>
+    (qx_genl_tac [`g`,`a`,`b`]>>rw[]>>Cases_on`g`>>simp[]>>intLib.ARITH_TAC)>>
   metis_tac[]
 QED
 
@@ -620,12 +627,12 @@ Proof
   `∀r. r < n ⇒ f (g r) = r ∧ g r < n` by (
     gen_tac>>strip_tac>>simp[Abbr`g`]>>SELECT_ELIM_TAC>>metis_tac[])>>
   `∀a. a < n ⇒ g (f a) = a` by (
-    rw[]>>`f a < n` by metis_tac[]>>
+    qx_gen_tac`a`>>rw[]>>`f a < n` by metis_tac[]>>
     `f (g (f a)) = f a ∧ g (f a) < n` by metis_tac[]>>
     metis_tac[])>>
   (* reading xs along g is non-decreasing *)
   `∀a b. a < b ∧ b < n ⇒ xs❲g a❳ ≤ xs❲g b❳` by (
-    rpt strip_tac>>
+    qx_genl_tac [`a`,`b`]>>rpt strip_tac>>
     `a < n` by simp[]>>
     `f (g a) = a ∧ g a < n` by
       (qpat_assum`∀r. r < n ⇒ f (g r) = _ ∧ _`(qspec_then`a`mp_tac)>>simp[])>>
@@ -642,8 +649,8 @@ Proof
     simp[Abbr`zs`]>>irule SORTED_le_GENLIST>>rw[]>>first_x_assum irule>>simp[])>>
   `(∀a. a < n ⇒ g a < n) ∧ (∀a b. a < n ∧ b < n ∧ g a = g b ⇒ a = b)` by (
     conj_tac
-    >- (rw[]>>qpat_assum`∀r. r < n ⇒ f (g r) = _ ∧ _`(qspec_then`a`mp_tac)>>simp[])
-    >- (rw[]>>
+    >- (qx_gen_tac`a`>>rw[]>>qpat_assum`∀r. r < n ⇒ f (g r) = _ ∧ _`(qspec_then`a`mp_tac)>>simp[])
+    >- (qx_genl_tac [`a`,`b`]>>rw[]>>
         `f (g a) = a ∧ f (g b) = b` by
           (qpat_assum`∀r. r < n ⇒ f (g r) = _ ∧ _`(fn th =>
              mp_tac (Q.SPEC`a` th)>>mp_tac (Q.SPEC`b` th))>>simp[])>>
@@ -759,6 +766,7 @@ Proof
      DEP_REWRITE_TAC[sort_pos_num_reify,sort_before_sum_reify]>>gvs[])
   >- (* (e) position channel: pos[i]=j forces y[j]=x[i] *)
     (simp[sort_chan_lines_sem]>>rw[]>>
+     qmatch_asmsub_rename_tac`sort_guard _ _ i j`>>
      `j < 2 ** sort_width (LENGTH Ys)` by
        (`LENGTH Ys ≤ 2 ** sort_width (LENGTH Ys)` by (irule sort_width_bound>>gvs[])>>gvs[])>>
      `∀k. k < sort_width (LENGTH Ys) ⇒ (BIT k (sort_rank wi Xs i) ⇔ BIT k j)` by
@@ -785,6 +793,7 @@ Proof
   rw[sort_before_sum_count,sort_rank_def]>>
   AP_TERM_TAC>>
   simp[FILTER_EQ,MEM_COUNT_LIST]>>rw[]>>
+  rename1`ip < LENGTH Xs`>>
   Cases_on`ip = i`>>simp[sort_before_irrefl]>>
   first_x_assum drule_all>>simp[]
 QED
@@ -839,11 +848,11 @@ Proof
   (* (b)+(d)+(e): the sorted permutation places x[i] at its stable rank *)
   `∀i. i < LENGTH Xs ⇒
      EL (sort_rank wi Xs i) (MAP (varc wi) Ys) = EL i (MAP (varc wi) Xs)` by (
-    rw[]>>
+    qx_gen_tac`i`>>rw[]>>
     `sort_rank wi Xs i < LENGTH Xs` by simp[sort_rank_lt]>>
     `sort_rank wi Xs i < 2 ** sort_width (LENGTH Xs)` by (irule sort_rank_2EXP>>simp[])>>
     `eval_lin_term wb (sort_before_sum name (LENGTH Xs) i) = &(sort_rank wi Xs i)` by (
-      irule sort_before_sum_count_eq>>rw[]>>
+      irule sort_before_sum_count_eq>>qx_gen_tac`ip`>>rw[]>>
       qpat_x_assum`∀ip i. _ ⇒ (wb _ ⇔ _)`(qspecl_then[`ip`,`i`]mp_tac)>>simp[])>>
     `num_of_bits (GENLIST (λb. wb (sort_posbit name i b)) (sort_width (LENGTH Xs))) =
        sort_rank wi Xs i` by (
@@ -1396,7 +1405,7 @@ Proof
     match_mp_tac sorted_stable_lt_rank>>conj_tac>>first_assum ACCEPT_TAC)>>
   pop_assum SUBST1_TAC>>
   ho_match_mp_tac strict_mono_iff_id>>
-  rw[]>>
+  qx_gen_tac`j`>>rw[]>>
   `EL j qs < LENGTH Xs` by fs[]>>
   drule sort_rank_lt>>fs[]
 QED
@@ -1426,9 +1435,9 @@ Proof
   `∀k. k < LENGTH Xs ⇒
      eval_lin_term wb (sort_pos_num name k (sort_width (LENGTH Xs))) =
        &(sort_rank wi Xs k)` by (
-    rw[]>>
+    qx_gen_tac`k`>>rw[]>>
     `eval_lin_term wb (sort_before_sum name (LENGTH Xs) k) = &(sort_rank wi Xs k)` by (
-      irule sort_before_sum_count_eq>>rw[]>>
+      irule sort_before_sum_count_eq>>qx_gen_tac`ip`>>rw[]>>
       qpat_x_assum`∀ip i. _ ⇒ (wb _ ⇔ _)`(qspecl_then[`ip`,`k`]mp_tac)>>simp[])>>
     metis_tac[])>>
   rpt (qpat_x_assum`EVERY _ _`kall_tac)>>
@@ -1436,7 +1445,7 @@ Proof
   qmatch_goalsub_abbrev_tac`PERM qs _`>>
   `LENGTH qs = LENGTH Xs` by simp[Abbr`qs`]>>
   `∀j. j < LENGTH Xs ⇒ &(EL j qs) = varc wi (EL j Ps) − offset` by (
-    rw[]>>
+    qx_gen_tac`j`>>rw[]>>
     `j < LENGTH Ps` by fs[]>>
     `offset ≤ varc wi (EL j Ps)` by (
       qpat_x_assum`∀j. j < LENGTH Ps ⇒ offset ≤ _ ∧ _`(qspec_then`j`mp_tac)>>simp[])>>
@@ -1445,7 +1454,7 @@ Proof
     simp[integerTheory.INT_SUB_LE])>>
   `∀j. j < LENGTH Xs ⇒
      EL j qs < LENGTH Xs ∧ varc wi (EL j Ps) = offset + &(EL j qs)` by (
-    rw[]>>
+    qx_gen_tac`j`>>rw[]>>
     `&(EL j qs) = varc wi (EL j Ps) − offset` by (first_x_assum irule>>simp[])>>
     `j < LENGTH Ps` by fs[]>>
     `varc wi (EL j Ps) ≤ offset + &LENGTH Xs − 1` by (
@@ -1459,7 +1468,7 @@ Proof
   qpat_x_assum`∀i. i < LENGTH Xs ⇒ eval_lin_term _ _ = eval_lin_term _ _`kall_tac>>
   qpat_x_assum`∀j. j < LENGTH Xs ⇒ &(EL j qs) = _`kall_tac>>
   `∀j. j < LENGTH Xs ⇒ sort_rank wi Xs (EL j qs) = j` by (
-    rw[]>>
+    qx_gen_tac`j`>>rw[]>>
     `EL j qs < LENGTH Xs ∧ varc wi (EL j Ps) = offset + &(EL j qs)` by (
       qpat_x_assum`∀j. j < LENGTH Xs ⇒ EL j qs < LENGTH Xs ∧ _`
         (qspec_then`j`mp_tac)>>simp[])>>
@@ -1475,12 +1484,14 @@ Proof
     gvs[integerTheory.INT_INJ])>>
   `PERM qs (COUNT_LIST (LENGTH Xs))` by (
     irule PERM_inj_COUNT_LIST>>simp[]>>rw[]>>
+    qmatch_rename_tac`i = j`>>
     `sort_rank wi Xs (EL i qs) = i ∧ sort_rank wi Xs (EL j qs) = j` by
       (conj_tac>>first_x_assum irule>>simp[])>>
     metis_tac[])>>
   rpt conj_tac
   >- (simp[EVERY_MAP,EVERY_EL]>>rw[]>>
-      qpat_x_assum`∀j. j < LENGTH Ps ⇒ offset ≤ _ ∧ _`(qspec_then`n'`mp_tac)>>
+      qmatch_goalsub_rename_tac`EL j Ps`>>
+      qpat_x_assum`∀j. j < LENGTH Ps ⇒ offset ≤ _ ∧ _`(qspec_then`j`mp_tac)>>
       simp[]>>intLib.ARITH_TAC)
   >- first_assum ACCEPT_TAC
   >- metis_tac[argsort_rank_inv]
@@ -1551,7 +1562,7 @@ Proof
   strip_tac>>
   `FST (case EL k Xs of INL v => bnd v | INR c => (c,c)) ≤ varc wi (EL k Xs) ∧
    varc wi (EL k Xs) ≤ SND (case EL k Xs of INL v => bnd v | INR c => (c,c))` by (
-    Cases_on`EL k Xs`>>simp[varc_def]>>
+    namedCases_on`EL k Xs` ["x","c"]>>simp[varc_def]>>
     gvs[valid_assignment_def]>>first_x_assum(qspec_then`x`mp_tac)>>
     Cases_on`bnd x`>>simp[])>>
   `lb ≤ varc wi (EL k Xs)` by (
@@ -1569,6 +1580,7 @@ Proof
     Cases_on`0 ≤ varc wi (EL k Xs)`
     >- intLib.ARITH_TAC>>
     `∃m. varc wi (EL k Xs) = -&m` by intLib.ARITH_TAC>>
+    qmatch_asmsub_rename_tac`varc wi (EL k Xs) = -&m`>>
     `lb < 0` by intLib.ARITH_TAC>>
     `comp = T` by (qpat_x_assum`bit_width _ _ = _`mp_tac>>rw[bit_width_def])>>
     `bit_width (λu. (lb,ub)) () = (T,h)` by gvs[]>>
@@ -1581,6 +1593,7 @@ Proof
     Cases_on`0 ≤ varc wi (EL k Xs)`
     >- (
       `∃m. varc wi (EL k Xs) = &m` by intLib.ARITH_TAC>>
+      qmatch_asmsub_rename_tac`varc wi (EL k Xs) = &m`>>
       `&m ≤ ub` by (qpat_x_assum`varc wi _ = &m`(fn th => fs[GSYM th]))>>
       `m < 2 ** h` by
         (drule bit_width_lemma1>>disch_then(qspecl_then[`ub`,`lb`,`m`]mp_tac)>>gvs[])>>
@@ -1636,6 +1649,7 @@ Proof
   rw[]>>
   `LENGTH Ps = LENGTH Xs` by fs[argsort_sem_def]>>
   `∃comp h. argsort_width bnd Xs = (comp,h)` by metis_tac[PAIR]>>
+  qmatch_asmsub_rename_tac`argsort_width bnd Xs = (comp,h)`>>
   fs[argsort_sem_def]>>
   qmatch_asmsub_abbrev_tac`PERM qs _`>>
   `LENGTH qs = LENGTH Xs` by gvs[Abbr`qs`]>>
@@ -1648,7 +1662,7 @@ Proof
     rw[]>>first_x_assum drule>>strip_tac>>
     qpat_x_assum`varc wi _ < _`mp_tac>>rpt(pop_assum kall_tac)>>intLib.ARITH_TAC)>>
   `∀j. j < LENGTH Xs ⇒ varc wi (EL j Ps) = offset + &(EL j qs)` by (
-    rw[]>>
+    qx_gen_tac`j`>>rw[]>>
     `offset ≤ varc wi (EL j Ps)` by metis_tac[]>>
     `&(EL j qs) = varc wi (EL j Ps) − offset` by (
       `EL j qs = Num (varc wi (EL j Ps) − offset)` by gvs[Abbr`qs`,EL_MAP]>>
@@ -1657,21 +1671,21 @@ Proof
       asm_simp_tac (srw_ss())[integerTheory.INT_OF_NUM])>>
     qpat_x_assum`&(EL j qs) = _`(fn th => simp[th])>>intLib.ARITH_TAC)>>
   `∀j. j < LENGTH Xs ⇒ argsort_yval wi Xs j = varc wi (EL (EL j qs) Xs)` by (
-    rw[]>>
+    qx_gen_tac`j`>>rw[]>>
     `sort_rank wi Xs (EL j qs) = j` by metis_tac[]>>
     `EL j qs < LENGTH Xs` by metis_tac[]>>
     metis_tac[argsort_yval_rank])>>
   `∀j. j < LENGTH Xs ⇒
      -&(2 ** h) ≤ argsort_yval wi Xs j ∧ argsort_yval wi Xs j < &(2 ** h) ∧
      (¬comp ⇒ 0 ≤ argsort_yval wi Xs j)` by (
-    rw[]>>
+    qx_gen_tac`j`>>rw[]>>
     `argsort_yval wi Xs j = varc wi (EL (EL j qs) Xs)` by metis_tac[]>>
     `EL j qs < LENGTH Xs` by metis_tac[]>>
     metis_tac[argsort_y_width])>>
   `∀j. j < LENGTH Xs ⇒
      eval_lin_term (reify_avar cs wi) (argsort_y_num name j (comp,h)) =
      argsort_yval wi Xs j` by (
-    rw[]>>
+    qx_gen_tac`j`>>rw[]>>
     `-&(2 ** h) ≤ argsort_yval wi Xs j ∧ argsort_yval wi Xs j < &(2 ** h) ∧
      (¬comp ⇒ 0 ≤ argsort_yval wi Xs j)` by metis_tac[]>>
     metis_tac[argsort_y_reconstruct])>>
@@ -1682,6 +1696,7 @@ Proof
   >- (simp[argsort_eq_grid_sem]>>rw[]>>simp[reify_avar_def,reify_reif_def])
   >- (
     simp[argsort_chain_le_sem]>>rpt strip_tac>>
+    qmatch_assum_rename_tac`j < LENGTH Xs - 1`>>
     `j + 1 < LENGTH Xs` by simp[]>>
     `EL j qs < LENGTH Xs ∧ EL (j + 1) qs < LENGTH Xs` by
       (qpat_x_assum`∀j. j < LENGTH Xs ⇒ EL j qs < LENGTH Xs`mp_tac>>simp[])>>
@@ -1700,6 +1715,7 @@ Proof
     metis_tac[])
   >- (
     simp[argsort_pos_chan_sem]>>rpt strip_tac>>
+    qmatch_asmsub_rename_tac`sort_guard _ _ i j`>>
     `j < 2 ** sort_width (LENGTH Xs)` by
       (`LENGTH Xs ≤ 2 ** sort_width (LENGTH Xs)` by (irule sort_width_bound>>gvs[])>>gvs[])>>
     `∀k. k < sort_width (LENGTH Xs) ⇒ (BIT k (sort_rank wi Xs i) ⇔ BIT k j)` by
@@ -1722,6 +1738,7 @@ Proof
   >- (simp[argsort_p_range_sem]>>gvs[])
   >- (
     simp[argsort_perm_sem]>>rw[]>>
+    qmatch_goalsub_rename_tac`offset + &k`>>
     `MAP (b2i ∘ lit (reify_avar cs wi))
        (MAP (λpj. Pos (INL (Eq pj (offset + &k)))) Ps) =
      MAP (b2i ∘ (λpj. varc wi pj = offset + &k)) Ps` by
@@ -1739,6 +1756,7 @@ Proof
     intLib.ARITH_TAC)
   >- (
     simp[argsort_valchan_sem]>>rpt strip_tac>>
+    qmatch_assum_rename_tac`reify_avar _ _ (INL (Eq (EL j Ps) (offset + &k)))`>>
     `j < LENGTH Xs` by gvs[]>>
     qpat_x_assum`reify_avar _ _ (INL (Eq _ _))`mp_tac>>
     simp[reify_avar_def,reify_reif_def]>>strip_tac>>
@@ -1756,6 +1774,7 @@ Proof
     rpt(qpat_x_assum`∀j. _`kall_tac)>>gvs[])
   >- (
     simp[argsort_rankchan_sem]>>rpt strip_tac>>
+    qmatch_assum_rename_tac`reify_avar _ _ (INL (Eq (EL j Ps) (offset + &k)))`>>
     `j < LENGTH Xs` by gvs[]>>
     qpat_x_assum`reify_avar _ _ (INL (Eq _ _))`mp_tac>>
     simp[reify_avar_def,reify_reif_def]>>strip_tac>>
@@ -1775,6 +1794,7 @@ Proof
     conj_tac
     >- (
       rpt strip_tac>>
+      qmatch_assum_rename_tac`j < LENGTH Xs - 1`>>
       `j + 1 < LENGTH Xs ∧ j < LENGTH Xs` by simp[]>>
       `eval_lin_term (reify_avar cs wi) (argsort_y_num name j (comp,h)) = argsort_yval wi Xs j` by
         (qpat_x_assum`∀j. j < LENGTH Xs ⇒ eval_lin_term _ _ = _`(qspec_then`j`mp_tac)>>simp[])>>
@@ -1784,6 +1804,7 @@ Proof
       qpat_x_assum`∀i. reify_avar _ _ _ ⇔ _`(qspec_then`j`mp_tac)>>simp[])
     >- (
       rpt strip_tac>>
+      qmatch_assum_rename_tac`j < LENGTH Xs - 1`>>
       `j + 1 < LENGTH Xs ∧ j < LENGTH Xs` by simp[]>>
       `EL j qs < LENGTH Xs ∧ EL (j+1) qs < LENGTH Xs` by
         (qpat_x_assum`∀j. j < LENGTH Xs ⇒ EL j qs < LENGTH Xs`mp_tac>>simp[])>>

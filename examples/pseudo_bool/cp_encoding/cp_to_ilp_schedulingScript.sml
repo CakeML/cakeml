@@ -60,6 +60,7 @@ Proof
   simp[Once EVERY_MEM,MEM_MAPi,PULL_EXISTS]>>
   eq_tac>>rw[]
   >- (
+    qmatch_assum_rename_tac`i ≠ j`>>
     rpt (pairarg_tac>>gvs[])>>rw[]>>
     gvs[PULL_FORALL]>>
     first_x_assum(qspecl_then[`i`,`j`] mp_tac)>>
@@ -142,6 +143,7 @@ Proof
   simp[MEM_FLAT,MEM_MAP,PULL_EXISTS,append_flat_app,MEM_MAPi]>>
   eq_tac>>rw[]
   >- (
+    qmatch_assum_rename_tac`i ≠ j`>>
     rpt (pairarg_tac>>gvs[])>>rw[]>>
     qpat_x_assum`∀ls i j. _`(assume_tac o SIMP_RULE (srw_ss()) [COND_RAND])>>
     Cases_on`i < j`
@@ -153,6 +155,7 @@ Proof
     simp[MEM_FLAT,MEM_MAP,PULL_EXISTS]>>rw[]>>gvs[lit_def]>>
     metis_tac[])>>
   pop_assum mp_tac>>rw[]>>gvs[]>>
+  qmatch_assum_rename_tac`j < LENGTH ts`>>qmatch_assum_rename_tac`¬(j ≤ i)`>>
   first_x_assum (qspecl_then [`i`,`j`] mp_tac)>>simp[]>>
   rpt (pairarg_tac>>gvs[])>>rw[]>>
   gvs[MEM_FLAT,MEM_MAP,PULL_EXISTS]>>
@@ -197,7 +200,7 @@ Theorem val_lit_sem:
    ∃v. P = INL v ∧ wi v = if b then 1 else 0)
 Proof
   strip_tac>>
-  Cases_on`P`>>simp[val_lit_def]>>
+  namedCases_on`P` ["x","c"]>>simp[val_lit_def]>>
   rw[lit_def]>>
   gvs[bit_faithful_def,valid_assignment_def]>>
   qpat_x_assum`∀x lb ub. _`(drule_then strip_assume_tac)>>
@@ -327,7 +330,7 @@ Proof
   drule_then (drule_then assume_tac) encode_full_eqs_sem_2>>
   `∀v. EL k Ps = INL v ∧ bnd v ≠ (0,1) ⇒
      (wb (INL (Eq (EL k Ps) 0)) ⇔ wi v = 0)` by (
-    rw[]>>
+    qx_gen_tac`v`>>rw[]>>
     first_x_assum (qspecl_then[`INL v`,`0`]mp_tac)>>
     impl_tac >- (
       simp[MEM_disj_pres_eqs]>>
@@ -426,6 +429,7 @@ Proof
   DEP_REWRITE_TAC[disj_task_esc]>>
   simp[reify_avar_def,reify_flag_def,reify_reif_def,encode_full_eqs_reify]>>
   gvs[EVERY_EL,EL_MAP]>>
+  rename1`i ≠ j`>>
   qpat_x_assum`∀i j. _`(qspecl_then[`i`,`j`]mp_tac)>>
   qpat_assum`∀n. n < LENGTH Ps ⇒ _`(qspec_then`i`mp_tac)>>
   qpat_x_assum`∀n. n < LENGTH Ps ⇒ _`(qspec_then`j`mp_tac)>>
@@ -448,6 +452,7 @@ Proof
   simp[disjunctive_sem_def]>>
   rw[]>>
   gvs[EL_MAP]>>
+  rename1`i ≠ j`>>
   qmatch_asmsub_abbrev_tac`FILTER _ ti`>>
   `¬SND (EL i ti) ∧ ¬SND (EL j ti) ∧ LENGTH ti = LENGTH Ws` by (
     simp[Abbr`ti`]>>
@@ -536,7 +541,7 @@ Proof
   drule_then (drule_then assume_tac) encode_full_eqs_sem_2>>
   `∀v. EL k Ps = INL v ∧ bnd v ≠ (0,1) ⇒
      (wb (INL (Eq (EL k Ps) 0)) ⇔ wi v = 0)` by (
-    rw[]>>
+    qx_gen_tac`v`>>rw[]>>
     first_x_assum (qspecl_then[`INL v`,`0`]mp_tac)>>
     impl_tac >- (
       simp[MEM_disj_pres_eqs]>>
@@ -653,6 +658,7 @@ Proof
   DEP_REWRITE_TAC[disj2d_task_esc]>>
   simp[reify_avar_def,reify_flag_def,reify_reif_def,encode_full_eqs_reify]>>
   gvs[EVERY_EL,EL_MAP]>>
+  rename1`i ≠ j`>>
   qpat_x_assum`∀i j. _`(qspecl_then[`i`,`j`]mp_tac)>>
   qpat_assum`∀n. n < LENGTH Ps ⇒ _`(qspec_then`i`mp_tac)>>
   qpat_x_assum`∀n. n < LENGTH Ps ⇒ _`(qspec_then`j`mp_tac)>>
@@ -676,6 +682,7 @@ Proof
   simp[disjunctive2d_sem_def]>>
   rw[]>>
   gvs[EL_MAP]>>
+  rename1`i ≠ j`>>
   qmatch_asmsub_abbrev_tac`FILTER _ ti`>>
   `¬SND (EL i ti) ∧ ¬SND (EL j ti) ∧ LENGTH ti = LENGTH Ws` by (
     simp[Abbr`ti`]>>
@@ -756,8 +763,15 @@ Theorem cumul_diag_sem:
 Proof
   strip_tac>>
   drule_then (qspec_then`w`strip_assume_tac) varc_bnd_valid>>
-  `pl = [] ∨ ∃l. pl = [l]` by (Cases_on`pl`>>gvs[]>>Cases_on`t`>>gvs[])>>
-  gvs[]>>
+  namedCases_on`pl` ["","l t"]>>gvs[]
+  >- (
+    Cases_on`w`>>
+    gvs[cumul_diag_def,varc_bnd_def,varc_def,iconstraint_sem_def,
+      eval_ilin_term_def,iSUM_def,lit_def]>>
+    Cases_on`wb (INR (name,Values [&j; &j] (SOME «sact»)))`>>
+    gvs[pbc_encodeTheory.b2i_alt]>>
+    intLib.ARITH_TAC)>>
+  Cases_on`t`>>gvs[]>>
   Cases_on`w`>>
   gvs[cumul_diag_def,varc_bnd_def,varc_def,iconstraint_sem_def,
     eval_ilin_term_def,iSUM_def,lit_def]>>
@@ -794,7 +808,7 @@ Theorem FLAT_MAP_cumul_active:
     else []) ts)
 Proof
   Induct>>simp[cumul_active_def]>>
-  qx_gen_tac`t`>>PairCases_on`t`>>rpt gen_tac>>
+  qx_gen_tac`t`>>PairCases_on`t`>>qx_genl_tac [`k`,`f`]>>
   pop_assum (fn ih =>
     rw[cumul_active_def,indexedListsTheory.MAPi_def,combinTheory.o_DEF,ADD1,ih])>>
   `∀i. k + (i + 1) = i + (k + 1)` by simp[]>>
@@ -981,8 +995,9 @@ Theorem eval_lin_term_ones:
   ∀ls. eval_lin_term wb (MAP (λl. (1,l)) ls) ≤ &LENGTH ls ∧
     (&LENGTH ls ≤ eval_lin_term wb (MAP (λl. (1,l)) ls) ⇔ EVERY (lit wb) ls)
 Proof
-  Induct>>rw[]>>
-  Cases_on`lit wb h`>>
+  Induct>- rw[]>>
+  qx_gen_tac`l`>>rw[]>>
+  Cases_on`lit wb l`>>
   gvs[integerTheory.INT,
     intLib.ARITH_PROVE``∀a b:int. a + 1 ≤ 1 + b ⇔ a ≤ b``]>>
   intLib.ARITH_TAC
@@ -1005,6 +1020,7 @@ Proof
   `∀a b. b2i a + (b2i b + eval_lin_term wb (MAP (λl. (1,l)) pl)) ≥
      2 + &LENGTH pl ⇔
    a ∧ b ∧ &LENGTH pl ≤ eval_lin_term wb (MAP (λl. (1,l)) pl)` by (
+    qx_genl_tac [`a`,`b`]>>
     qspec_then`pl`(assume_tac o CONJUNCT1) eval_lin_term_ones>>
     rw[]>>Cases_on`a`>>Cases_on`b`>>simp[pbc_encodeTheory.b2i_alt]>>
     intLib.ARITH_TAC)>>
@@ -1035,6 +1051,7 @@ Proof
   >- (
     rename1 `bit_width bnd hv`>>
     `∃comp w. bit_width bnd hv = (comp,w)` by metis_tac[PAIR]>>
+    qmatch_asmsub_rename_tac`bit_width bnd hv = (comp,w)`>>
     gvs[]>>
     qpat_x_assum`EVERY _ (FLAT _)`mp_tac>>
     simp[MAP_GENLIST,combinTheory.o_DEF,abstr_cbimply_var]>>
@@ -1072,6 +1089,7 @@ Proof
   >- (
     rename1 `bit_width bnd hv`>>
     `∃comp w. bit_width bnd hv = (comp,w)` by metis_tac[PAIR]>>
+    qmatch_asmsub_rename_tac`bit_width bnd hv = (comp,w)`>>
     `varc wi (INL hv) = wi hv` by simp[varc_def]>>
     `eval_lin_term (reify_avar cs wi) (ivar_bits bnd hv) = wi hv` by
       simp[ivar_bits_sem]>>
@@ -1110,7 +1128,7 @@ Proof
   `∀B X. eval_lin_term wb (if B then X else []) =
      if B then eval_lin_term wb X else 0` by rw[eval_lin_term_NIL]>>
   `∀A B (e:int). (if A then if B then e else 0 else 0) = if A ∧ B then e else 0` by
-    (Cases_on`A`>>simp[])>>
+    (qx_genl_tac [`A`,`B`,`e`]>>Cases_on`A`>>simp[])>>
   simp[cumul_scap_row_def,FLAT_MAP_cumul_active]>>
   Cases_on`cap`>>Cases_on`w_j`>>Cases_on`h_j`>>Cases_on`p_j`>>
   gvs[iconstraint_sem_def,eval_ilin_term_def,iSUM_def,varc_def,
@@ -1123,9 +1141,10 @@ QED
 Theorem exists_max_int[local]:
   ∀(f:'a -> int) ls. ls ≠ [] ⇒ ∃m. MEM m ls ∧ ∀y. MEM y ls ⇒ f y ≤ f m
 Proof
-  gen_tac>>Induct>>simp[]>>
-  qx_gen_tac`x`>>
+  qx_gen_tac`f`>>Induct>>simp[]>>
+  qx_gen_tac`x`>>qmatch_assum_rename_tac`ls ≠ [] ⇒ _`>>
   Cases_on`ls = []`>>gvs[]>>
+  qmatch_assum_rename_tac`MEM m ls`>>
   Cases_on`f x ≤ f m`
   >- (qexists`m`>>rw[]>>gvs[])>>
   qexists`x`>>rw[]>>res_tac>>intLib.ARITH_TAC
@@ -1175,13 +1194,14 @@ Proof
   qspecl_then [`λi. EL i ss`,`R`] mp_tac exists_max_int>>
   simp[]>>strip_tac>>
   gvs[Abbr`R`,MEM_FILTER,MEM_COUNT_LIST]>>
+  qmatch_asmsub_rename_tac`EL m ss ≤ t`>>
   qexists`m`>>
   `0 < EL m ls` by (
     qpat_x_assum`EL m ss ≤ t`mp_tac>>
     qpat_x_assum`t < EL m ss + EL m ls`mp_tac>>
     rpt (pop_assum kall_tac)>>intLib.ARITH_TAC)>>
   simp[]>>
-  irule iSUM_GENLIST_le>>rw[]
+  irule iSUM_GENLIST_le>>qx_gen_tac`i`>>rw[]
   >- (
     Cases_on`0 < EL i hs`
     >- (
@@ -1207,6 +1227,7 @@ Proof
   Cases_on`EL i Hs`>>gvs[cumul_gate_def,cumul_hw_def]>>
   rename1`bit_width bnd hv`>>
   `∃comp w. bit_width bnd hv = (comp,w)` by metis_tac[PAIR]>>
+  qmatch_asmsub_rename_tac`bit_width bnd hv = (comp,w)`>>
   gvs[append_thm,MAP_GENLIST,combinTheory.o_DEF,abstr_cbimply_var]>>
   Cases_on`comp`>>
   gvs[abstr_cbimply_var,EVERY_FLAT,EVERY_GENLIST,EVERY_REVERSE,bimply_bit_sem,
@@ -1381,11 +1402,12 @@ Proof
     (gvs[EVERY_EL,LENGTH_ZIP]>>rw[]>>first_x_assum drule>>simp[EL_ZIP])>>
   `∀i. i < LENGTH Ps ∧ cumul_task_active bnd (EL i Ws) (EL i Hs) (EL i Ps) ⇒
      (EVERY (lit wb) (val_lit bnd T (EL i Ps)) ⇔ varc wi (EL i Ps) = 1)` by (
-    rw[]>>
+    qx_gen_tac`i`>>rw[]>>
     irule val_lit_T_every>>
     simp[]>>
     reverse conj_tac >- fs[cumul_task_active_def]>>
     rw[]>>
+    qmatch_asmsub_rename_tac`EL i Ps = INL v`>>
     first_x_assum (qspecl_then[`INL v`,`1`]mp_tac)>>
     impl_tac >- (
       simp[MEM_cumul_pres_eqs]>>
@@ -1403,7 +1425,7 @@ Proof
     simp[MAPi_ZIP4_GENLIST,MAP_GENLIST,EVERY_FLAT,EVERY_GENLIST,
          combinTheory.o_DEF]>>
     strip_tac>>
-    rw[]>>
+    qx_gen_tac`j`>>rw[]>>
     qpat_x_assum`∀j. j < _ ⇒ EVERY _ _`(qspec_then`j`mp_tac)>>
     simp[append_thm,EVERY_APPEND,cumul_scap_row_sem,MAPi_ZIP4_GENLIST]>>
     strip_tac>>
@@ -1462,11 +1484,12 @@ Proof
                                  else 0) (LENGTH Hs))
          else 0) (LENGTH Hs)` by (
     rw[GENLIST_FUN_EQ,EL_MAP]>>
+    qmatch_goalsub_rename_tac`EL i Ps`>>
     Cases_on`varc wi (EL i Ps) = 1`>>simp[])>>
   pop_assum (fn eq =>
     qpat_x_assum`∀j. _ ∧ _ ⇒ iSUM _ ≤ _`(assume_tac o REWRITE_RULE[eq])>>
     REWRITE_TAC[eq])>>
-  gen_tac>>
+  qx_gen_tac`t`>>
   qmatch_goalsub_abbrev_tac`iSUM ld ≤ _`>>
   Cases_on`iSUM ld ≤ 0`
   >- (
@@ -1483,6 +1506,7 @@ Proof
     fs[integerTheory.INT_NOT_LE,EVERY_GENLIST]>>
     rw[])>>
   strip_tac>>
+  qmatch_assum_rename_tac`j < LENGTH Hs`>>
   gvs[EL_MAP]>>
   Cases_on`varc wi (EL j Ps) = 1`>>gvs[]>>
   irule integerTheory.INT_LE_TRANS>>

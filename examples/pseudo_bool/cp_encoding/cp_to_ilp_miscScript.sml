@@ -105,7 +105,7 @@ Proof
   simp[Abbr‘P’,EVERY_MEM,MEM_EL,SF DNF_ss]>>
   rw[Abbr‘Q’,Abbr‘R’]>>
   ‘∀i j. dom i ⇒ dom (FUNPOW suc j i)’ by (
-    Induct_on‘j’>>
+    qx_genl_tac [‘i’,‘j’]>>Induct_on‘j’>>
     simp[FUNPOW_0,FUNPOW_SUC])>>
   iff_tac
   >-( (* forward direction *)
@@ -219,7 +219,7 @@ Proof
       metis_tac[integerTheory.INT_OF_NUM])>>
     last_x_assum $ drule_then assume_tac>>
     ‘∀i j. dom i ⇒ pos (FUNPOW suc j i) = (pos i + j) MOD n’ by (
-      Induct_on‘j’>>
+      qx_genl_tac [‘i’,‘j’]>>Induct_on‘j’>>
       rw[FUNPOW_SUC,ADD1])>>
     ntac 3 strip_tac>>
     rename1‘FUNPOW _ j i ≠ i’>>
@@ -262,7 +262,7 @@ Proof
   simp[Abbr‘P’,EVERY_MEM,MEM_EL,SF DNF_ss]>>
   rw[Abbr‘Q’,Abbr‘R’]>>
   ‘∀i j. dom i ⇒ dom (FUNPOW suc j i)’ by (
-    Induct_on‘j’>>
+    qx_genl_tac [‘i’,‘j’]>>Induct_on‘j’>>
     simp[FUNPOW_0,FUNPOW_SUC])>>
   iff_tac
   >-( (* forward direction *)
@@ -630,7 +630,7 @@ Proof
     eval_lin_term
       (reify_avar cs wi)
       (ub_num name i (n − 1)) = &pos i’ by (
-    rw[ub_num_num_of_bits,reify_avar_def,reify_flag_def]>>
+    qx_gen_tac ‘i’>>rw[ub_num_num_of_bits,reify_avar_def,reify_flag_def]>>
     qmatch_goalsub_abbrev_tac‘BIT _ m’>>
     qmatch_goalsub_abbrev_tac‘num_of_bits (GENLIST f _) = p’>>
     ‘FINITE dom’ by (
@@ -760,7 +760,8 @@ Proof
        0 ≤ varc wi (EL m Xs) ∧ varc wi (EL m Xs) ≤ &(LENGTH Xs − 1)` by (
       qpat_x_assum`EVERY _ (abstr (cmk_bounds_all _ _ _ _ _ _))` mp_tac>>
       simp[cmk_bounds_all_sem,integerTheory.INT_GE]>>
-      rpt strip_tac>>first_x_assum (qspec_then`EL m Xs`mp_tac)>>simp[EL_MEM]>>
+      rpt strip_tac>>qmatch_goalsub_rename_tac`EL m Xs`>>
+      first_x_assum (qspec_then`EL m Xs`mp_tac)>>simp[EL_MEM]>>
       qpat_x_assum`0 < LENGTH Xs`mp_tac>>rpt (pop_assum kall_tac)>>intLib.ARITH_TAC)>>
     (* the bulky constraint assumptions are spent; drop them so the
        remaining simplification stays cheap *)
@@ -771,6 +772,7 @@ Proof
     simp[]
     >- ((* successor: pos (Xs[i]) = (pos i + 1) MOD n *)
       rw[]>>
+      qmatch_goalsub_rename_tac`(pos i + 1) MOD _`>>
       `varc wi (EL i Xs) = &(Num (varc wi (EL i Xs)))` by
         metis_tac[integerTheory.INT_OF_NUM]>>
       qabbrev_tac`v = Num (varc wi (EL i Xs))`>>
@@ -786,7 +788,7 @@ Proof
       simp[MEM_FLAT,MEM_MAP,MEM_GENLIST,PULL_EXISTS,append_thm,abstrl_mk_annotate]>>
       disch_then(fn th => mp_tac (Q.SPEC`v` (CONV_RULE SWAP_FORALL_CONV th)))>>
       simp[]>>
-      strip_tac>>Cases_on`v`>>
+      strip_tac>>namedCases_on`v` ["","n"]>>
       qpat_x_assum`∀x. MEM x _ ⇒ _`mp_tac>>
       simp[DISJ_IMP_THM,FORALL_AND_THM,bits_imply_sem,iconstraint_sem_def,
         pbcTheory.eval_lin_term_append,pair_idfun,ub_num_neg]>>
@@ -1134,17 +1136,19 @@ Proof
   >- (
     rw[mindist_realised_def,pos_dist_def,EQ_IMP_THM]
     >- (
+      qmatch_assum_rename_tac`i ≠ j`>>
       Cases_on`varc w (EL i Xs) = varc w (EL j Xs)`
       >- (disj1_tac>>qpat_assum`i ≠ j`(irule_at Any)>>gvs[EVERY_EL])>>
       disj2_tac>>
       `∃n m. varc w (EL i Xs) = (&n:int) ∧ varc w (EL j Xs) = &m`
         by (gvs[EVERY_EL]>>metis_tac[integerTheory.NUM_POSINT_EXISTS])>>
+        qmatch_asmsub_rename_tac`varc w (EL i Xs) = &n`>>qmatch_asmsub_rename_tac`varc w (EL j Xs) = &m`>>
       gvs[]>>
       Cases_on`n < m`
       >- (irule_at Any EQ_REFL>>gvs[]>>metis_tac[MEM_MAP_f,EL_MEM])>>
       qpat_x_assum`∀i j. _ ⇒ EL _ (EL _ D) = _`(irule_at Any)>>
       gvs[EVERY_EL]>>metis_tac[MEM_MAP_f,EL_MEM,integerTheory.NUM_OF_INT])
-    >- (qpat_assum`i ≠ j`(irule_at Any)>>gvs[EVERY_EL])>>
+    >- (qmatch_assum_rename_tac`i ≠ j`>>qpat_assum`i ≠ j`(irule_at Any)>>gvs[EVERY_EL])>>
     gvs[MEM_MAP,MEM_EL,intLib.ARITH_PROVE``(&a = x ⇔ 0 ≤ x ∧ a = Num x) ∧ (x = &a ⇔ 0 ≤ x ∧ a = Num (x:int))``]>>
     irule_at Any EQ_REFL>>rw[]>>strip_tac>>gvs[])>>
   conj_asm1_tac
@@ -1152,6 +1156,7 @@ Proof
     qpat_x_assum`∀d. mindist_realised _ _ _ _ ⇔ _`kall_tac>>
     rw[mindist_realised_def,pos_dist_def,EQ_IMP_THM]
     >- (
+      qmatch_assum_rename_tac`i ≠ j`>>
       Cases_on`i < j`
       >- (irule_at Any EQ_REFL>>simp[])>>
       qexistsl_tac[`j`,`i`]>>simp[]>>
@@ -1216,6 +1221,7 @@ Proof
   strip_tac>>drule_then strip_assume_tac (iffLR mindist_ctx_def)>>
   rpt strip_tac
   >- (
+    qmatch_assum_rename_tac`MEM X Xs`>>
     drule_all_then strip_assume_tac mindist_prep_facts>>gvs[]>>
     irule encode_full_eqs_sem_2>>
     qpat_assum`EVERY _ (FLAT (MAP (λ(X,v). _) _))`(irule_at Any)>>
@@ -1277,6 +1283,7 @@ Theorem mindist_range_sem[local]:
   EVERY (λX. 0 ≤ varc wi X ∧ Num (varc wi X) < n) Xs)
 Proof
   rw[cmk_bounds_all_sem,EVERY_MEM,EQ_IMP_THM]>>
+  rename1`MEM X Xs`>>
   first_x_assum drule>>
   qspec_then`varc wi X`strip_assume_tac integerTheory.INT_NUM_CASES>>
   gvs[]>>intLib.ARITH_TAC
@@ -1310,6 +1317,7 @@ Proof
   qpat_x_assum`∀a. MEM a sites ⇔ _`kall_tac>>
   qpat_assum`∀a. MEM a sites ⇒ _`(drule_then assume_tac)>>
   rw[FILTER_FILTER,rich_listTheory.FILTER_EQ]>>
+  rename1`MEM X Xs`>>
   Cases_on`varc wi X = &a`
   >- (drule_all_then assume_tac (cj 1 mindist_val_psites)>>gvs[])>>
   CCONTR_TAC>>gvs[]
@@ -1608,6 +1616,7 @@ Proof
     spose_not_then (assume_tac o SRULE[NOT_LESS_EQUAL])>>
     drule_then assume_tac LESS_IMP_LESS_OR_EQ>>
     qpat_x_assum`∀d. P d ∧ t0 ≤ d ⇒ _`drule_all>>rw[]>>strip_tac>>
+    qmatch_assum_rename_tac`P d`>>
     qpat_x_assum`∀t. MEM t ts ⇒ d < t`drule>>simp[])
   >- (
     first_assum (irule_at Any)>>rw[]>>
@@ -1667,8 +1676,7 @@ Theorem mindist_ladder_sem:
 Proof
   Induct
   >- simp[mindist_ladder_def]>>
-  rpt gen_tac>>strip_tac>>
-  rename1`t0::ts`>>
+  qx_genl_tac [`t0`,`macc`]>>qmatch_goalsub_rename_tac`t0::ts`>>strip_tac>>
   drule_all_then strip_assume_tac mindist_level_step>>
   fs[]>>
   fs[RIGHT_AND_OVER_OR,DISJ_IMP_THM,FORALL_AND_THM]>>
@@ -1761,6 +1769,7 @@ Proof
     gvs[LENGTH_FILTER_two]>>
     strip_tac>>qpat_assum`_ ≠ _`(irule_at Any)>>fs[])>>
   drule_all_then strip_assume_tac mindist_same_site>>
+  qmatch_assum_rename_tac`MEM a sites`>>
   qpat_assum`MEM a sites`(irule_at Any)>>
   qpat_x_assum`∀a. _ ∧ _ ⇒ (wb _ ⇔ _)`drule_all>>
   drule_all_then (fn th => rewrite_tac[th]) mindist_at_filter>>
@@ -1863,6 +1872,7 @@ Proof
     by (irule arithmeticTheory.WOP>>
         simp[mindist_realised_def,PULL_EXISTS]>>
         qexistsl_tac[`0`,`1`]>>simp[])>>
+        qmatch_asmsub_rename_tac`mindist_realised Xs D wi mu`>>
   `varc wi Z = &mu` suffices_by simp[]>>
   simp[GSYM integerTheory.INT_LE_ANTISYM]>>
   (* z < mu would violate the ladder's guard at level mu *)
@@ -1924,8 +1934,8 @@ Theorem mindist_req_row_sem[local]:
     ¬wb (INL (Eq Xi (&a))) ∨ ¬wb (INL (Eq (FST (EL m xps)) (&b)))
 Proof
   Induct>>simp[mindist_req_row_def]>>
-  gen_tac>>PairCases_on`h`>>rename1`(Xj,psj)::xps`>>
-  namedCases_on`rs`["","r rs"]>>simp[mindist_req_row_def]>>
+  namedCases ["Xj psj"]>>
+  qx_gen_tac`rs`>>namedCases_on`rs`["","r rs"]>>simp[mindist_req_row_def]>>
   gen_tac>>
   CONV_TAC (RAND_CONV (HO_REWR_CONV arithmeticTheory.FORALL_NUM))>>
   simp[SF COND_elim_ss,MAP_MAP_o,o_DEF]>>
@@ -1948,8 +1958,8 @@ Theorem mindist_req_sem:
     ¬wb (INL (Eq (FST (EL m (DROP (k + 1) xps))) (&b)))
 Proof
   Induct>>simp[mindist_req_def]>>
-  gen_tac>>PairCases_on`h`>>rename1`(Xi,psi)::xps`>>
-  namedCases_on`Rs`["","R Rs"]>>simp[mindist_req_def,mindist_req_row_sem]>>
+  namedCases ["Xi psi"]>>
+  qx_gen_tac`Rs`>>namedCases_on`Rs`["","R Rs"]>>simp[mindist_req_def,mindist_req_row_sem]>>
   gen_tac>>
   CONV_TAC (RAND_CONV (HO_REWR_CONV arithmeticTheory.FORALL_NUM))>>
   simp[ADD1]
@@ -1973,6 +1983,7 @@ Proof
   >- (
     (* R[i][j] > dist i j would violate the row for the two current sites *)
     CCONTR_TAC>>fs[integerTheory.INT_NOT_LE]>>
+    qmatch_assum_rename_tac`j < LENGTH Xs`>>qmatch_assum_rename_tac`i < j`>>
     `LENGTH (EL i R) = LENGTH Xs ∧
       0 ≤ varc wi (EL i Xs) ∧ Num (varc wi (EL i Xs)) < LENGTH D ∧
       0 ≤ varc wi (EL j Xs) ∧ Num (varc wi (EL j Xs)) < LENGTH D` by gvs[EVERY_EL]>>
@@ -1981,6 +1992,8 @@ Proof
     simp[EL_DROP,EL_MAP,mindist_val_psites,EL_MEM,integerTheory.INT_OF_NUM]>>
     gvs[mindist_dist_dtab,EVERY_EL])>>
   (* a violated row would put two positions closer than R allows *)
+  qmatch_goalsub_rename_tac
+    `¬wb (INL (Eq (EL k Xs) (&a))) ∨ ¬wb (INL (Eq (EL (k + (m + 1)) Xs) (&b)))`>>
   `LENGTH (EL k R) = LENGTH Xs` by gvs[EVERY_EL]>>
   `a < LENGTH D ∧ b < LENGTH D` by gvs[mindist_psites_thm,EL_DROP,EL_MAP]>>
   gvs[EL_DROP,EL_MAP,mindist_dist_dtab,EVERY_EL]>>
@@ -2044,6 +2057,7 @@ Theorem cencode_mindistance_sem:
 Proof
   rw[cencode_mindistance_def,encode_mindistance_def]>>
   rpt (pairarg_tac>>gvs[])>>
+  qmatch_asmsub_rename_tac`cencode_full_eqs _ _ ec = (_,ec1)`>>
   REWRITE_TAC[GSYM APPEND_ASSOC]>>
   irule enc_rel_Append>>qexists_tac`ec1`>>conj_tac
   >- (irule enc_rel_cencode_full_eqs>>simp[])>>
@@ -2069,6 +2083,7 @@ Proof
     Cases_on`optR`>>gvs[])>>
   pairarg_tac>>gvs[mindist_rows_def]>>
   pairarg_tac>>gvs[]>>
+  qmatch_asmsub_rename_tac`mindist_prep bnd Xs D = (dt,xps,sites,pm,dps,levels)`>>
   drule_then assume_tac mindist_reify_flags>>
   drule_all_then (fn th => fs[th]) (cj 5 mindist_realised_thm)>>
   `mindist_ctx bnd Xs D wi (dt,xps,sites,pm,dps,levels) ∧
@@ -2091,8 +2106,9 @@ Proof
   conj_tac
   >- (rpt strip_tac>>drule_all_then (fn th => simp[th]) mindist_at_filter)>>
   rpt strip_tac>>
+  rename1`MEM t levels`>>
   qpat_x_assum`0 ≤ varc wi Z`
-    (strip_assume_tac o MATCH_MP integerTheory.NUM_POSINT_EXISTS)>>
+    (qx_choose_then`n` assume_tac o MATCH_MP integerTheory.NUM_POSINT_EXISTS)>>
   gvs[]>>
   Cases_on`t ≤ n`>>simp[integerTheory.int_ge]>>
   first_assum (irule_at Any)>>simp[]
@@ -2110,6 +2126,7 @@ Proof
   gvs[encode_mindistance_def]>>
   pairarg_tac>>gvs[mindist_rows_def]>>
   pairarg_tac>>gvs[]>>
+  qmatch_asmsub_rename_tac`mindist_prep bnd Xs D = (dt,xps,sites,pm,dps,levels)`>>
   qpat_assum`mindist_valid _ _ _`(strip_assume_tac o SRULE[mindist_valid_thm])>>
   drule_all_then (fn th => fs[th]) mindist_range_sem>>
   `mindist_ctx bnd Xs D wi (dt,xps,sites,pm,dps,levels)`

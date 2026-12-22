@@ -69,13 +69,16 @@ Theorem encode_ivar_sem_1:
 Proof
   rw[encode_ivar_GENLIST]>>
   pairarg_tac>>gvs[]>>
+  qmatch_asmsub_rename_tac`bit_width bnd X = (comp,h)`>>
   `?q r. bnd X = (q,r)` by metis_tac[PAIR]>>
+  qmatch_asmsub_rename_tac`bnd X = (q,r)`>>
   `q ≤ wi X ∧ wi X ≤ r` by (gvs[valid_assignment_def]>>metis_tac[])>>
   `-&(2 ** h) ≤ wi X ∧ wi X < &(2 ** h)` by (
     conj_tac
     >- (
       Cases_on`0 ≤ wi X` >- (`(0:int) ≤ &(2**h)` by simp[]>>intLib.ARITH_TAC)>>
       `?m. wi X = -&m ∧ 0 < m` by (Cases_on`wi X`>>gvs[]>>intLib.ARITH_TAC)>>
+      qmatch_asmsub_rename_tac`wi X = -&m`>>
       `q < 0` by intLib.ARITH_TAC>>
       `bit_width bnd X = (T,h)` by gvs[bit_width_def]>>
       `q ≤ -&m` by intLib.ARITH_TAC>>
@@ -83,6 +86,7 @@ Proof
       rw[]>>intLib.ARITH_TAC)>>
     Cases_on`wi X < 0` >- (`(0:int) ≤ &(2**h)` by simp[]>>intLib.ARITH_TAC)>>
     `?n. wi X = &n` by intLib.ARITH_TAC>>
+    qmatch_asmsub_rename_tac`wi X = &n`>>
     `&n ≤ r` by intLib.ARITH_TAC>>
     drule_all bit_width_lemma1>>
     rw[]>>intLib.ARITH_TAC)>>
@@ -255,7 +259,7 @@ Theorem encode_bound_all_sem_2:
 Proof
   simp[valid_assignment_def]>>
   strip_tac>>
-  strip_tac>>
+  qx_gen_tac`x`>>
   Cases_on`bnd x = (0,0)`
   >- (
     simp[unreify_epb_def,bit_width_def,bits_of_int_def]>>

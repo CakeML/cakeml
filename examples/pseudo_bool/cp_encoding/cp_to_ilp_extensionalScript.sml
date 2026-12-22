@@ -144,6 +144,7 @@ Proof
   simp[MEM_MAPi,PULL_EXISTS,reify_avar_def,reify_flag_def]>>
   qpat_x_assum`MEM _ _` mp_tac>>
   simp[Once MEM_EL]>>rw[]>>
+  rename1`n < LENGTH tss`>>
   qexists_tac`n`>>
   simp[MEM_enumerate]
 QED
@@ -196,6 +197,7 @@ Proof
   IF_CASES_TAC>>fs[]>>
   rw[]>>
   gvs[MEM_MAPi]>>
+  rename1`n < LENGTH tss`>>
   qexists_tac`EL n tss`>>
   simp[MEM_EL,PULL_EXISTS]>>
   first_assum $ irule_at Any>>
@@ -407,8 +409,9 @@ Theorem FILTER_LENGTH_le_1_unique:
 Proof
   Induct>>rw[]>>
   gvs[FILTER]>>
-  Cases_on`P h`>>gvs[]
-  >~ [`¬P h`] >- (Cases_on`i`>>Cases_on`j`>>gvs[]>>metis_tac[])>>
+  qmatch_goalsub_rename_tac`i = j`>>qmatch_asmsub_rename_tac`P (EL i (x::ls))`>>
+  Cases_on`P x`>>gvs[]
+  >~ [`¬P x`] >- (Cases_on`i`>>Cases_on`j`>>gvs[]>>metis_tac[])>>
   `LENGTH (FILTER P ls) = 0` by (qpat_x_assum`SUC _ ≤ 1` mp_tac>>DECIDE_TAC)>>
   gvs[LENGTH_NIL,FILTER_EQ_NIL,EVERY_EL]>>
   Cases_on`i`>>Cases_on`j`>>gvs[]
@@ -435,6 +438,7 @@ Proof
     gvs[nfa_accepts_def]>>
     qpat_x_assum`∀i. i ≤ _ ⇒ _`(qspec_then`0` mp_tac)>>
     simp[])>>
+  qmatch_goalsub_rename_tac`nfa_accepts _ _ _ (HD run) (h::vs)`>>
   simp[nfa_accepts_def]>>
   conj_asm1_tac
   >- (qpat_x_assum`∀i. i ≤ _ ⇒ _`(qspec_then`0` mp_tac)>>simp[])>>
@@ -447,9 +451,11 @@ Proof
   rw[EL_DROP,LENGTH_DROP]
   >~ [`MEM (_,_) _`]
   >- (
+    rename1`i < LENGTH vs`>>
+    qmatch_asmsub_rename_tac`EL _ (x::vs)`>>
     qpat_x_assum`∀i. i < _ ⇒ MEM _ _`(qspec_then`i+1` mp_tac)>>impl_tac
     >- simp[]>>
-    `EL (i+1) (h::vs) = EL i vs` by simp[GSYM ADD1,EL]>>
+    `EL (i+1) (x::vs) = EL i vs` by simp[GSYM ADD1,EL]>>
     `i + 1 + 1 = i + 2` by simp[]>>
     simp[])>>
   qpat_x_assum`MEM _ finals`mp_tac>>simp[ADD1]
@@ -476,6 +482,7 @@ Proof
   >- (simp[nfa_run_def]>>metis_tac[nfa_accepts_lt])
   >- simp[nfa_run_def]
   >- (
+    qmatch_assum_rename_tac`SUC i ≤ LENGTH as`>>
     `i < LENGTH as` by gvs[]>>
     fs[]>>
     `DROP i as = EL i as :: DROP (SUC i) as` by
@@ -486,6 +493,7 @@ Proof
     >- metis_tac[]>>
     metis_tac[nfa_accepts_lt])
   >- (
+    qmatch_assum_rename_tac`SUC i ≤ LENGTH as`>>
     `i < LENGTH as` by gvs[]>>
     fs[]>>
     `DROP i as = EL i as :: DROP (SUC i) as` by
@@ -510,6 +518,7 @@ Proof
   rw[]
   >- simp[nfa_run_def]
   >- (
+    qmatch_assum_rename_tac`i < LENGTH as`>>
     `i ≤ LENGTH as` by gvs[]>>
     first_x_assum drule>>strip_tac>>
     `DROP i as = EL i as :: DROP (SUC i) as` by
@@ -665,6 +674,7 @@ Proof
   rw[encode_regular_def,EVERY_APPEND]>>
   qpat_x_assum`EVERY _ (abstr (reg_frame _ _ _ _))` mp_tac>>
   simp[reg_frame_sem]>>strip_tac>>
+  rename1`MEM f finals`>>
   qpat_x_assum`EVERY _ (abstr (reg_trans _ _ _ _ _))` mp_tac>>
   simp[reg_trans_sem]>>strip_tac>>
   `∀X v. MEM (X,v) (reg_eq_pairs bnd Xs) ⇒
@@ -679,7 +689,7 @@ Proof
     metis_tac[])>>
   `∀idx q. idx ≤ LENGTH Xs ∧ q < nstates ∧ wb (reg_state name idx q) ⇒
      q = run idx` by (
-    rw[]>>
+    qx_genl_tac [`idx`,`q`]>>rw[]>>
     `run idx < nstates ∧ wb (reg_state name idx (run idx))` by
       (first_x_assum irule>>gvs[])>>
     `iSUM (MAP (b2i o lit wb)
@@ -694,6 +704,7 @@ Proof
   qexists_tac`GENLIST run (LENGTH Xs + 1)`>>
   rw[EL_GENLIST]
   >- (
+    rename1`i < LENGTH Xs`>>
     `MEM (EL i Xs, varc wi (EL i Xs)) (reg_eq_pairs bnd Xs)` by
       (irule MEM_reg_eq_pairs>>simp[MEM_domlist])>>
     `wb (INL (Eq (EL i Xs) (varc wi (EL i Xs))))` by metis_tac[]>>
@@ -703,6 +714,7 @@ Proof
     impl_tac >- gvs[]>>
     strip_tac>>
     gvs[EL_MAP]>>
+    qmatch_asmsub_rename_tac`MEM (_,t) (trans_edges trans (run i))`>>
     `t = run (i + 1)` by (first_x_assum irule>>gvs[ADD1])>>
     gvs[])
   >- (
@@ -725,7 +737,8 @@ Proof
   irule_at Any enc_rel_fold_cenc>>
   first_x_assum (irule_at Any)>>
   rw[]>>
-  PairCases_on‘h’>>gvs[enc_rel_encode_full_eq]
+  qmatch_goalsub_rename_tac‘enc_rel _ _ (_ p) _ _’>>
+  namedCases_on‘p’ ["X v"]>>gvs[enc_rel_encode_full_eq]
 QED
 
 (* --- MDD run theory (crux of mdd completeness) --- *)
@@ -750,6 +763,7 @@ Theorem run_imp_mdd_accepts:
 Proof
   Induct>>rw[]>>
   simp[mdd_accepts_def,CONJ_ASSOC]>>
+  qmatch_goalsub_rename_tac‘HD run < _’>>
   conj_asm1_tac
   >- (
     qpat_x_assum‘∀i. i ≤ _ ⇒ _’ $ qspec_then‘0’ mp_tac>>
@@ -759,14 +773,14 @@ Proof
   fs[EL_DROP,ADD1]>>
   CONJ_TAC
   >- (
-    ntac 2 strip_tac>>
+    qx_gen_tac‘i’>>strip_tac>>
     last_x_assum $ qspec_then‘i + 1’ assume_tac>>
     gvs[])>>
   reverse CONJ_TAC
   >- (
     first_x_assum $ qspec_then‘0’ assume_tac>>
     gvs[])>>
-  rw[]>>
+  qx_gen_tac‘i’>>rw[]>>
   first_x_assum $ qspec_then‘i + 1’ mp_tac>>
   simp[]>>
   qmatch_goalsub_abbrev_tac‘MEM (a,_) _ ⇒ MEM (b,_) _’>>
@@ -787,6 +801,7 @@ Proof
   Induct
   >- (simp[mdd_run_def]>>drule mdd_accepts_lt>>simp[])>>
   strip_tac>>
+  qmatch_assum_rename_tac‘SUC i ≤ LENGTH as’>>
   ‘i < LENGTH as’ by simp[]>>
   fs[]>>
   ‘DROP i as = EL i as :: DROP (SUC i) as’ by (irule DROP_CONS_EL>>simp[])>>
@@ -814,6 +829,7 @@ Proof
   rw[]
   >- simp[mdd_run_def]
   >- (
+    qmatch_assum_rename_tac‘i < LENGTH as’>>
     qpat_x_assum ‘∀i. i ≤ LENGTH as ⇒ _’ (qspec_then ‘i’ mp_tac)>>
     ‘DROP i as = EL i as :: DROP (SUC i) as’ by (irule DROP_CONS_EL>>simp[])>>
     simp[Once mdd_accepts_def,GSYM ADD1]>>
@@ -846,12 +862,14 @@ Proof
     MAP_MAPi,o_DEF]>>
   simp[EVERY_MEM,MEM_MAPi,PULL_EXISTS,node_tabs_EL,EL_MAP]>>
   simp[MEM_MAP,MEM_edge_lookup_edge_map,PULL_EXISTS,lit_def]>>
-  eq_tac>>rpt strip_tac
+  eq_tac
   >- (
+    strip_tac>>qx_genl_tac [‘q’,‘v’]>>rpt strip_tac>>
     qpat_x_assum ‘MEM v _’ (strip_assume_tac o REWRITE_RULE[MEM_EL])>>
     gvs[]>>
     qpat_x_assum ‘∀vi. _’ irule>>
     simp[])>>
+  rpt strip_tac>>
   qpat_x_assum ‘∀q v. _’ irule>>
   simp[EL_MEM]
 QED
@@ -870,7 +888,7 @@ Theorem mdd_trans_sem:
 Proof
   Induct
   >- simp[Once mdd_trans_def]>>
-  qx_genl_tac [‘X’,‘idx’,‘npl’,‘trans’]>>strip_tac>>
+  qx_genl_tac [‘X’,‘idx’,‘npl’,‘trans’]>>qmatch_goalsub_rename_tac‘X::Xs’>>strip_tac>>
   namedCases_on ‘npl’ ["","nq npl1"]>>gvs[]>>
   namedCases_on ‘npl1’ ["","nq' npl2"]>>gvs[]>>
   namedCases_on ‘trans’ ["","tr trans1"]>>gvs[]>>
@@ -880,18 +898,20 @@ Proof
     strip_tac>>
     qx_gen_tac ‘i’>>
     namedCases_on ‘i’ ["","j"]>>
-    rpt strip_tac
+    qx_genl_tac [‘q’,‘v’]>>rpt strip_tac
     >- (
       qpat_x_assum ‘∀q v. q < nq ∧ _ ⇒ _’ (qspecl_then [‘q’,‘v’] mp_tac)>>
       gvs[])>>
     qpat_x_assum ‘∀i q v. i < LENGTH Xs ∧ _ ⇒ _’
       (qspecl_then [‘j’,‘q’,‘v’] mp_tac)>>
     gvs[ADD1,EL_CONS,PRE_SUB1])>>
-  rpt strip_tac
+  strip_tac>>conj_tac
   >- (
+    qx_genl_tac [‘q’,‘v’]>>rpt strip_tac>>
     qpat_x_assum ‘∀i q v. i < SUC _ ∧ _ ⇒ _’
       (qspecl_then [‘0’,‘q’,‘v’] mp_tac)>>
     gvs[])>>
+  qx_genl_tac [‘i’,‘q’,‘v’]>>rpt strip_tac>>
   qpat_x_assum ‘∀i q v. i < SUC _ ∧ _ ⇒ _’
     (qspecl_then [‘SUC i’,‘q’,‘v’] mp_tac)>>
   gvs[ADD1,EL_CONS,PRE_SUB1]
@@ -941,6 +961,7 @@ Proof
       iSUM_GENLIST_b2i_eq])>>
   simp[mdd_trans_sem]>>
   rw[reify_avar_def,reify_reif_def,reify_flag_def]>>
+  rename1‘i < LENGTH Xs’>>
   qpat_x_assum ‘∀i. i < LENGTH Xs ⇒ MEM _ _’ drule>>
   ‘i + 1 ≤ LENGTH Xs’ by simp[]>>
   qpat_x_assum ‘∀i. i ≤ LENGTH Xs ⇒ _’ drule>>
@@ -956,6 +977,7 @@ Proof
   rw[encode_mdd_def,mdd_sem_def]>>
   qpat_x_assum ‘EVERY _ (abstr (mdd_frame _ _ _ _ _))’ mp_tac>>
   simp[mdd_frame_sem]>>strip_tac>>
+  rename1‘MEM f finals’>>
   qpat_x_assum ‘EVERY _ (abstr (mdd_trans _ _ _ _ _ _))’ mp_tac>>
   simp[mdd_trans_sem]>>strip_tac>>
   ‘∀X v. MEM (X,v) (reg_eq_pairs bnd Xs) ⇒
@@ -972,7 +994,7 @@ Proof
     gvs[LE_LT1])>>
   ‘∀idx q. idx ≤ LENGTH Xs ∧ q < EL idx nodes_per_layer ∧
      wb (reg_state name idx q) ⇒ q = run idx’ by (
-    rw[]>>
+    qx_genl_tac [‘idx’,‘q’]>>rw[]>>
     ‘run idx < EL idx nodes_per_layer ∧ wb (reg_state name idx (run idx))’ by
       gvs[]>>
     ‘iSUM (MAP (b2i o lit wb)
@@ -983,6 +1005,7 @@ Proof
   qexists_tac ‘GENLIST run (LENGTH Xs + 1)’>>
   rw[EL_GENLIST]
   >- (
+    rename1‘i < LENGTH Xs’>>
     ‘MEM (EL i Xs,varc wi (EL i Xs)) (reg_eq_pairs bnd Xs)’ by (
       irule MEM_reg_eq_pairs>>simp[MEM_domlist])>>
     ‘wb (INL (Eq (EL i Xs) (varc wi (EL i Xs))))’ by (
@@ -1072,6 +1095,7 @@ Proof
   strip_tac>>
   simp[EVERY_FLAT,Once EVERY_MEM,MEM_MAPi,PULL_EXISTS,EL_MAP]>>
   rw[]>>
+  rename1`n < LENGTH tss`>>
   `LENGTH (EL n tss) = LENGTH Xs` by (fs[EVERY_MEM]>>metis_tac[MEM_EL])>>
   `¬EVERY (λ(X,t). varc wi X = t) (filter_match (ZIP (Xs, EL n tss)))` by (
     DEP_REWRITE_TAC[GSYM match_row_filter_match]>>simp[]>>metis_tac[MEM_EL])>>
@@ -1101,6 +1125,7 @@ Theorem encode_negative_table_sem_2:
 Proof
   simp[encode_negative_table_def,negative_table_sem_def]>>IF_CASES_TAC>>simp[]>>
   strip_tac>>rw[]>>
+  rename1`MEM ts tss`>>
   `LENGTH ts = LENGTH Xs` by fs[EVERY_MEM]>>
   DEP_REWRITE_TAC[match_row_filter_match]>>simp[]>>
   gvs[MEM_EL]>>
@@ -1304,15 +1329,15 @@ Theorem smart_entry_lit_sem:
   (lit wb (smart_entry_lit name look k j e) ⇔ smart_entry_holds e wi)
 Proof
   strip_tac>>
-  Cases_on`e`
+  namedCases_on`e` ["X cmp Y","X b vs"]
   >- (
     simp[encode_smart_entry_def,smart_entry_lit_def,smart_entry_holds_def]>>
-    Cases_on`s0`>>simp[]
+    namedCases_on`Y` ["y","c"]>>simp[]
     >- (
       qpat_x_assum`∀key. _`mp_tac>>
-      Cases_on`c`
+      namedCases_on`cmp` ["lop","",""]
       >- (
-        Cases_on`l`>>
+        Cases_on`lop`>>
         simp[smart_entry_keys_def,smart_cmp_kind_def,smart_key_holds_def,lit_def,
              cmpop_val_def,integerTheory.int_ge,integerTheory.int_gt,
              integerTheory.INT_NOT_LT])>>
@@ -1367,12 +1392,13 @@ Proof
   drule smart_pos_ALOOKUP>>strip_tac>>
   qabbrev_tac`p = smart_pos (ALOOKUP (smart_positions rows)) kj key`>>
   PairCases_on`key`>>
+  qmatch_goalsub_rename_tac`smart_key_holds wi (X,Y,kd)`>>
   gvs[MEM_smart_positions]>>
-  `∃cmp. EL (SND p) (EL (FST p) rows) = SCmp key0 cmp key1` by (
+  `∃cmp. EL (SND p) (EL (FST p) rows) = SCmp X cmp Y` by (
     qpat_x_assum`MEM _ (smart_entry_keys _)`mp_tac>>
     Cases_on`EL (SND p) (EL (FST p) rows)`>>
     rw[smart_entry_keys_def]>>every_case_tac>>gvs[])>>
-  `smart_pos (ALOOKUP (smart_positions rows)) kj (key0,key1,key2) = p` by
+  `smart_pos (ALOOKUP (smart_positions rows)) kj (X,Y,kd) = p` by
     simp[Abbr`p`]>>
   gvs[smart_flag_def,reify_avar_def,smart_reify_def,reify_smart_flag_def,
       smart_key_holds_def]
@@ -1387,12 +1413,11 @@ Theorem smart_entry_reify:
        (EL j (EL k rows)))
 Proof
   strip_tac>>
-  Cases_on`EL j (EL k rows)`
+  namedCases_on`EL j (EL k rows)` ["v1 cmp Y","X b vs"]
   >- (
     simp[encode_smart_entry_def]>>
-    Cases_on`s0`
+    namedCases_on`Y` ["y","c"]
     >- (
-      rename1`SCmp v1 cmp (INL y)`>>
       `∀kind. MEM (v1,INL y,kind) (smart_entry_keys (SCmp v1 cmp (INL y))) ⇒
          (reify_avar cs wi
             (smart_flag name (ALOOKUP (smart_positions rows)) (k,j) (v1,INL y,kind)) ⇔
@@ -1400,7 +1425,8 @@ Proof
         rw[]>>irule smart_flag_reify>>simp[MEM_smart_positions])>>
       simp[cencode_smart_defs_sem]>>
       rw[]>>
-      PairCases_on`key`>>
+      rename1`MEM key (smart_entry_keys _)`>>
+      namedCases_on`key` ["key0 key1 key2"]>>
       `key0 = v1 ∧ key1 = INL y ∧
        (key2 ≠ «sgt» ∧ key2 ≠ «slt» ⇒
           MEM (v1,INL y,«sgt») (smart_entry_keys (SCmp v1 cmp (INL y))) ∧
@@ -1518,6 +1544,7 @@ Proof
   >- (
     simp[abstr_cat_least_one,at_least_one_sem,MEM_MAPi,PULL_EXISTS]>>
     gvs[smart_table_sem_def,MEM_EL]>>
+    rename1`n < LENGTH rows`>>
     qexists_tac`n`>>
     gs[smart_reify_def,lit_def,reify_avar_def,reify_smart_flag_def])
 QED
@@ -1540,7 +1567,7 @@ Proof
           (smart_key_body name (ALOOKUP (smart_positions rows))
              (smart_pos (ALOOKUP (smart_positions rows)) q ky) ky) (wi,wb))`
   >- (
-    rpt strip_tac>>
+    qx_genl_tac [`ky`,`q`]>>rpt strip_tac>>
     drule smart_pos_ALOOKUP>>strip_tac>>
     qabbrev_tac`p = smart_pos (ALOOKUP (smart_positions rows)) q ky`>>
     qpat_x_assum`MEM (_,p) _`mp_tac>>
@@ -1558,25 +1585,26 @@ Proof
       (PairCases_on`ky`>>simp[smart_flag_def,smart_pos_def])>>
     simp[])>>
   PairCases_on`key`>>
-  qpat_assum`∀ky q. _`(qspecl_then [`(key0,key1,key2)`,`kj`] mp_tac)>>
+  qmatch_goalsub_rename_tac`smart_key_holds wi (X,Y,kd)`>>
+  qpat_assum`∀ky q. _`(qspecl_then [`(X,Y,kd)`,`kj`] mp_tac)>>
   simp[]>>
   irule smart_key_body_sem>>
   strip_tac>>
   drule smart_pos_ALOOKUP>>strip_tac>>
-  qabbrev_tac`p = smart_pos (ALOOKUP (smart_positions rows)) kj (key0,key1,key2)`>>
-  `MEM ((key0,key1,«sgt»),p) (smart_positions rows) ∧
-   MEM ((key0,key1,«slt»),p) (smart_positions rows)` by (
+  qabbrev_tac`p = smart_pos (ALOOKUP (smart_positions rows)) kj (X,Y,kd)`>>
+  `MEM ((X,Y,«sgt»),p) (smart_positions rows) ∧
+   MEM ((X,Y,«slt»),p) (smart_positions rows)` by (
     qpat_x_assum`MEM (_,p) _`mp_tac>>
     simp[MEM_smart_positions]>>strip_tac>>
     qpat_x_assum`MEM _ (smart_entry_keys _)`mp_tac>>
     Cases_on`EL (SND p) (EL (FST p) rows)`>>simp[smart_entry_keys_def]>>
     rw[]>>gvs[])>>
   `∀kind. (kind = «sgt» ∨ kind = «slt») ∧
-     MEM ((key0,key1,kind),p) (smart_positions rows) ⇒
-     (wb (smart_flag name (ALOOKUP (smart_positions rows)) p (key0,key1,kind)) ⇔
-      smart_key_holds wi (key0,key1,kind))` by (
-    rpt strip_tac>>
-    qpat_assum`∀ky q. _`(qspecl_then [`(key0,key1,kind)`,`p`] mp_tac)>>
+     MEM ((X,Y,kind),p) (smart_positions rows) ⇒
+     (wb (smart_flag name (ALOOKUP (smart_positions rows)) p (X,Y,kind)) ⇔
+      smart_key_holds wi (X,Y,kind))` by (
+    qx_gen_tac`kind`>>rpt strip_tac>>
+    qpat_assum`∀ky q. _`(qspecl_then [`(X,Y,kind)`,`p`] mp_tac)>>
     simp[]>>
     irule smart_key_body_sem>>gvs[])>>
   gvs[smart_key_holds_def]
@@ -1600,7 +1628,7 @@ Proof
        (encode_smart_entry bnd name (ALOOKUP (smart_positions rows)) k j
           (EL j (EL k rows)))`
   >- (
-    rw[]>>first_x_assum drule>>
+    qx_genl_tac [`k`,`j`]>>rw[]>>first_x_assum drule>>
     simp[encode_smart_row_def,EVERY_APPEND]>>
     strip_tac>>
     qpat_x_assum`EVERY _ (FLAT (MAPi _ (EL k rows)))`mp_tac>>
@@ -1642,14 +1670,14 @@ Theorem amo_rows_aux_sem[local]:
 Proof
   Induct
   >- rw[amo_rows_aux_def]>>
-  rpt gen_tac>>
+  qx_genl_tac [`x`,`pre`]>>qmatch_goalsub_rename_tac`amo_rows_aux pre (x::Xs) v`>>
   gs[amo_rows_aux_def,EVERY_APPEND,EVERY_MAP,combinTheory.o_DEF]>>
   qmatch_goalsub_abbrev_tac`EVERY PR pre`>>
   gs[smart_entry_holds_def,cmpop_val_def,varc_INR]>>
   `EVERY (λX. varc wi X ≠ v) Xs ⇔ FILTER (λX. varc wi X = v) Xs = []` by
     simp[FILTER_EQ_NIL]>>
   `FILTER (λX. varc wi X = v) Xs ≠ [] ⇒ Xs ≠ []` by (Cases_on`Xs`>>simp[])>>
-  Cases_on`varc wi h = v`>>
+  Cases_on`varc wi x = v`>>
   Cases_on`FILTER (λX. varc wi X = v) Xs`>>
   gvs[FILTER_EQ_NIL,EVERY_MEM,EXISTS_MEM]>>
   qpat_x_assum`Abbrev _`kall_tac>>
@@ -1667,6 +1695,7 @@ Theorem row_gt_TAKE[local]:
 Proof
   ho_match_mp_tac row_gt_ind>>
   rw[row_gt_def]>>
+  qmatch_assum_rename_tac`row_gt xs ys ⇔ _`>>
   `MIN (SUC (LENGTH xs)) (SUC (LENGTH ys)) − 1 = MIN (LENGTH xs) (LENGTH ys)`
     by simp[MIN_DEF]>>
   gvs[]>>
@@ -1900,10 +1929,10 @@ Theorem cencode_smart_entry_sem:
   enc_rel wi es (encode_smart_entry bnd name look k j e) ec ec'
 Proof
   strip_tac>>
-  Cases_on`e`>>
+  namedCases_on`e` ["X cmp Y","X b vs"]>>
   gvs[cencode_smart_entry_def,encode_smart_entry_def]
   >- (
-    Cases_on`s0`>>gvs[]>>
+    namedCases_on`Y` ["y","c"]>>gvs[]>>
     metis_tac[enc_rel_encode_reif_gen])
   >- (
     pairarg_tac>>gvs[]>>
