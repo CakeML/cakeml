@@ -30,6 +30,9 @@ Formalization of the CP to ILP phase (counting constraints)
 [cp_to_ilp_extensionalScript.sml](cp_to_ilp_extensionalScript.sml):
 Formalization of the CP to ILP phase (extensional constraints)
 
+[cp_to_ilp_graphScript.sml](cp_to_ilp_graphScript.sml):
+Formalization of the CP to ILP phase (graph constraints)
+
 [cp_to_ilp_lexicographicalScript.sml](cp_to_ilp_lexicographicalScript.sml):
 Formalization of the CP to ILP phase (lexicographical constraints)
 
