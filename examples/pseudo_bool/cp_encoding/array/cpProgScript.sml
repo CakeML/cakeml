@@ -904,7 +904,6 @@ val res = cml_trans mk_bnd_map_def;
 val res = cml_trans map_bnd_lookup_def;
 
 val res = cml_trans cp_encTheory.encode_def;
-val res = cml_trans encode_nivar_def;
 val res = cml_trans proj_ivar_def;
 val res = cml_trans encode_prob_type_def;
 val res = cml_trans format_string_def;

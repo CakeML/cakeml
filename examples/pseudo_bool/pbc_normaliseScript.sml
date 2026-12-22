@@ -901,19 +901,19 @@ Theorem full_normalise_optimal_val:
   normalise_lhs
     (MAP (λ(a,b). (a, map_lit hashString b)) f) [] 0 = (f',m') ⇒
     optimal_val (set (full_normalise pbf)) (SOME (f',m'+c)) =
-    optimal_val (set pbf) (f,c)
+    optimal_val (set pbf) (SOME (PMin,f,c))
 Proof
   reverse (rw[optimal_val_def])
   >- (
     fs[pbcTheory.optimal_val_def,satisfiable_def,pbcTheory.satisfiable_def]>>
     metis_tac[full_normalise_satisfies])>>
   qmatch_goalsub_abbrev_tac`eval_obj _ w`>>
-  qsuff_tac `optimal (w o hashString) (set pbf) f`
+  qsuff_tac `optimal (w o hashString) (set pbf) (SOME (PMin,f,c))`
   >- (
     drule normalise_lhs_normalises>>
     simp[GSYM eval_lin_term_def,eval_lin_term_MAP]>>
     rw[]>>drule optimal_optimal_val>>
-    simp[eval_obj_def,integerTheory.INT_ADD_ASSOC])>>
+    simp[eval_obj_def,pbcTheory.eval_obj_def,integerTheory.INT_ADD_ASSOC])>>
   `optimal w (set (full_normalise pbf)) (SOME (f',m'+c))` by
     (fs[satisfiable_def]>>
     imp_res_tac optimal_exists>>
@@ -925,7 +925,7 @@ Proof
   >- (
     drule full_normalise_satisfies_2>>
     metis_tac[])>>
-  rw[]>>
+  rw[obj_cost_def,pbcTheory.eval_obj_def]>>
   drule normalise_lhs_normalises>>
   simp[GSYM eval_lin_term_def,eval_lin_term_MAP]>>
   rw[]>>
@@ -1469,9 +1469,9 @@ QED
 
 Definition name_to_num_obj_def:
   (name_to_num_obj NONE s = (NONE,s)) ∧
-  (name_to_num_obj (SOME (f,c)) s =
+  (name_to_num_obj (SOME (d,f,c)) s =
     let (f',t) = name_to_num_lin_term f s [] in
-    (SOME(f',c),t))
+    (SOME(d,f',c),t))
 End
 
 Definition name_to_num_list_def:
@@ -1509,7 +1509,7 @@ Proof
   >-
     (rw[]>>gvs[name_to_num_obj_def,map_obj_def,obj_vars_def])>>
   strip_tac>>
-  Cases_on`x`>>fs[name_to_num_obj_def]>>
+  PairCases_on`x`>>fs[name_to_num_obj_def]>>
   pairarg_tac>>gvs[]>>
   drule name_to_num_lin_term>>
   simp[]>>
@@ -1582,12 +1582,15 @@ Proof
   simp[pres_set_list_def]
 QED
 
+(* Normalise an objective, as minimising its cost *)
 Definition normalise_obj_def:
-  (normalise_obj NONE = NONE) ∧
-  (normalise_obj (SOME (f,c)) =
-    let (f',c') = compact_lhs (sort term_le f) 0 in
-    let (f'', c'') = normalise_lhs f' [] 0 in
-    SOME (f'',c + c'+c''))
+  normalise_obj obj =
+    case min_obj obj of
+      NONE => NONE
+    | SOME (d,f,c) =>
+      let (f',c') = compact_lhs (sort term_le f) 0 in
+      let (f'', c'') = normalise_lhs f' [] 0 in
+      SOME (f'',c + c'+c'')
 End
 
 Definition normalise_obj_pbf_def:
@@ -1602,12 +1605,13 @@ Definition normalise_prob_def:
 End
 
 Theorem eval_obj_normalise_obj:
-  eval_obj (normalise_obj obj) w = eval_obj obj w
+  eval_obj (normalise_obj obj) w = pbc$eval_obj (min_obj obj) w
 Proof
-  Cases_on`obj`>>
-  simp[normalise_obj_def,eval_obj_def,pbcTheory.eval_obj_def]>>
-  Cases_on`x`>>
-  simp[normalise_obj_def,eval_lin_term_def]>>
+  simp[normalise_obj_def]>>
+  Cases_on`min_obj obj`>>
+  simp[eval_obj_def,pbcTheory.eval_obj_def]>>
+  PairCases_on`x`>>
+  simp[eval_lin_term_def]>>
   pairarg_tac>>fs[]>>
   pairarg_tac>>fs[]>>
   drule normalise_lhs_normalises>>
@@ -1635,24 +1639,34 @@ Proof
   simp[EXTENSION,domain_list_to_num_set]
 QED
 
+(* The normalised objective is minimised, so conclusions and bounds about it
+  are about the cost of the original objective *)
 Theorem normalise_prob_sem_concl:
   normalise_prob (pres,obj,fml) = (pres',obj',fml') ⇒
-  pbc$sem_concl (set fml) obj (pres_set_list pres) concl =
+  pbc$sem_concl (set fml) obj (pres_set_list pres) (obj_cost_concl obj concl) =
   npbc$sem_concl (set fml') obj' (pres_set_spt pres') concl
 Proof
+  ONCE_REWRITE_TAC[GSYM sem_concl_min_obj]>>
   Cases_on`concl`>>
   rw[normalise_prob_def,normalise_obj_pbf_def,sem_concl_def,
     pbcTheory.sem_concl_def,satisfiable_normalise,pbcTheory.unsatisfiable_def,
     unsatisfiable_def,eval_obj_normalise_obj,normalise_thm]>>
-  simp[satisfiable_normalise,eval_obj_normalise_obj,normalise_thm,pres_set_spt_pres_set_list]
+  simp[satisfiable_normalise,eval_obj_normalise_obj,normalise_thm,pres_set_spt_pres_set_list]>>
+  qspec_then`obj` strip_assume_tac min_obj_cases>>
+  simp[]
 QED
 
 Theorem normalise_prob_sem_output:
   normalise_prob (pres1,obj1,fml1) = (pres1',obj1',fml1') ∧
   normalise_prob (pres2,obj2,fml2) = (pres2',obj2',fml2') ⇒
-  (pbc$sem_output (set fml1) obj1 (pres_set_list pres1) bound (set fml2) obj2 (pres_set_list pres2) output ⇔
-  npbc$sem_output (set fml1') obj1' (pres_set_spt pres1') bound (set fml2') obj2' (pres_set_spt pres2') output)
+  (pbc$sem_output (set fml1) obj1 (pres_set_list pres1)
+    (OPTION_MAP (obj_cost obj1) bound)
+    (set fml2) obj2 (pres_set_list pres2) output ⇔
+  npbc$sem_output (set fml1') obj1' (pres_set_spt pres1') bound
+    (set fml2') obj2' (pres_set_spt pres2') output)
 Proof
+  ONCE_REWRITE_TAC[GSYM sem_output_min_obj]>>
+  simp[OPTION_MAP_COMPOSE,combinTheory.o_DEF]>>
   Cases_on`output`>>
   rw[npbcTheory.sem_output_def,pbcTheory.sem_output_def,normalise_prob_def,normalise_obj_pbf_def]>>
   simp[satisfiable_normalise,eval_obj_normalise_obj,normalise_thm,pres_set_spt_pres_set_list]
@@ -1681,8 +1695,8 @@ QED
 Theorem name_to_num_prob_concl_thm:
   ∀concl
     (fml: α pbc list) (fml': num pbc list)
-    (obj : (α lin_term # int) option)
-    (obj': (num lin_term # int) option)
+    (obj : α pbobj option)
+    (obj': num pbobj option)
     (pres : α list option)
     (pres' : num list option)
     s t.
@@ -1713,7 +1727,7 @@ Proof
    map_obj f obj` by (
     Cases_on`obj`>>
     simp[map_obj_def]>>
-    Cases_on`x`>>
+    PairCases_on`x`>>
     fs[map_obj_def,obj_vars_def,Abbr`f`]>>
     fs[MAP_EQ_f,FORALL_PROD,SUBSET_DEF,MEM_MAP,PULL_EXISTS]>>
     rw[]>>first_x_assum drule>>
@@ -1773,6 +1787,27 @@ Proof
     gvs[])
 QED
 
+Theorem name_to_num_prob_obj_cost:
+  name_to_num_prob (pres,obj,fml) s = ((pres',obj',fml'),t) ⇒
+  obj_cost obj' = obj_cost obj ∧
+  obj_cost_concl obj' = obj_cost_concl obj
+Proof
+  simp[name_to_num_prob_def]>>
+  rpt(pairarg_tac>>simp[])>>
+  strip_tac>>
+  simp[FUN_EQ_THM]>>
+  Cases_on`obj`>>gvs[name_to_num_obj_def]
+  >- (
+    rw[obj_cost_def]>>
+    rename1`obj_cost_concl _ cc`>>
+    Cases_on`cc`>>simp[obj_cost_concl_def])>>
+  PairCases_on`x`>>gvs[name_to_num_obj_def]>>
+  pairarg_tac>>gvs[]>>
+  rw[obj_cost_def]>>
+  rename1`obj_cost_concl _ cc`>>
+  Cases_on`cc`>>simp[obj_cost_concl_def]
+QED
+
 Theorem name_to_num_state_ok_name_to_num_prob:
   name_to_num_state_ok (s:'a name_to_num_state) ∧
   name_to_num_prob res s = (res',t) ⇒
@@ -1792,14 +1827,14 @@ QED
 Theorem name_to_num_prob_output_thm:
   ∀output
     (fml: α pbc list) (fml': num pbc list)
-    (obj : (α lin_term # int) option)
-    (obj': (num lin_term # int) option)
+    (obj : α pbobj option)
+    (obj': num pbobj option)
     (pres : (α list) option)
     (pres' : (num list) option)
     s t
     (fmlt: 'b pbc list) (fmlt': num pbc list)
-    (objt : ('b lin_term # int) option)
-    (objt': (num lin_term # int) option)
+    (objt : 'b pbobj option)
+    (objt': num pbobj option)
     (prest : ('b list) option)
     (prest' : (num list) option)
     st tt.
@@ -1833,7 +1868,7 @@ Proof
    map_obj f obj` by (
     Cases_on`obj`>>
     simp[map_obj_def]>>
-    Cases_on`x`>>
+    PairCases_on`x`>>
     fs[map_obj_def,obj_vars_def,Abbr`f`]>>
     fs[MAP_EQ_f,FORALL_PROD,SUBSET_DEF,MEM_MAP,PULL_EXISTS]>>
     rw[]>>first_x_assum drule>>
@@ -1880,7 +1915,7 @@ Proof
    map_obj ft objt` by (
     Cases_on`objt`>>
     simp[map_obj_def]>>
-    Cases_on`x`>>
+    PairCases_on`x`>>
     fs[map_obj_def,obj_vars_def,Abbr`ft`]>>
     fs[MAP_EQ_f,FORALL_PROD,SUBSET_DEF,MEM_MAP,PULL_EXISTS]>>
     rw[]>>first_x_assum drule>>
@@ -2079,7 +2114,7 @@ QED
 Theorem name_norm_prob_sem_concl:
   name_norm_prob (pres,obj,fml) s = ((pres',obj',fml'),t) ∧
   name_to_num_state_ok s ⇒
-  pbc$sem_concl (set fml) obj (pres_set_list pres) concl =
+  pbc$sem_concl (set fml) obj (pres_set_list pres) (obj_cost_concl obj concl) =
   npbc$sem_concl (set fml') obj' (pres_set_spt pres') concl
 Proof
   rw[name_norm_prob_thm]>>
@@ -2087,6 +2122,8 @@ Proof
   rename1`name_to_num_prob _ s = (nprob,u)`>>
   PairCases_on`nprob`>>
   gvs[]>>
+  drule name_to_num_prob_obj_cost>>
+  strip_tac>>
   drule_all name_to_num_prob_concl_thm>>
   metis_tac[normalise_prob_sem_concl]
 QED
@@ -2096,7 +2133,8 @@ Theorem name_norm_prob_sem_output:
   name_norm_prob (prest,objt,fmlt) st = ((prest',objt',fmlt'),tt) ∧
   name_to_num_state_ok s ∧
   name_to_num_state_ok st ⇒
-  pbc$sem_output (set fml) obj (pres_set_list pres) bound
+  pbc$sem_output (set fml) obj (pres_set_list pres)
+    (OPTION_MAP (obj_cost obj) bound)
     (set fmlt) objt (pres_set_list prest) output =
   npbc$sem_output (set fml') obj' (pres_set_spt pres') bound
     (set fmlt') objt' (pres_set_spt prest') output
@@ -2109,6 +2147,9 @@ Proof
   rename1`name_to_num_prob _ st = (nprobt,ut)`>>
   PairCases_on`nprobt`>>
   gvs[]>>
+  qpat_assum`name_to_num_prob (pres,obj,fml) s = _`
+    (strip_assume_tac o MATCH_MP name_to_num_prob_obj_cost)>>
+  qpat_x_assum`obj_cost _ = obj_cost obj` (SUBST1_TAC o SYM)>>
   qpat_x_assum`name_to_num_prob (pres,obj,fml) s = _`
     (mp_then (Pos hd) mp_tac name_to_num_prob_output_thm)>>
   disch_then (qpat_x_assum`name_to_num_prob (prest,objt,fmlt) st = _` o
@@ -2124,9 +2165,11 @@ Theorem name_norm_prob_2_sem:
   name_to_num_state_ok s ∧
   name_norm_prob (pres,obj,fml) s = ((pres',obj',fml'),t) ∧
   name_norm_prob (prest,objt,fmlt) t = ((prest',objt',fmlt'),u) ⇒
-  (pbc$sem_concl (set fml) obj (pres_set_list pres) concl ⇔
+  (pbc$sem_concl (set fml) obj (pres_set_list pres)
+     (obj_cost_concl obj concl) ⇔
    npbc$sem_concl (set fml') obj' (pres_set_spt pres') concl) ∧
-  (pbc$sem_output (set fml) obj (pres_set_list pres) bound
+  (pbc$sem_output (set fml) obj (pres_set_list pres)
+     (OPTION_MAP (obj_cost obj) bound)
      (set fmlt) objt (pres_set_list prest) output ⇔
    npbc$sem_output (set fml') obj' (pres_set_spt pres') bound
      (set fmlt') objt' (pres_set_spt prest') output)

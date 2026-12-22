@@ -366,7 +366,9 @@ val _ = parse_delc_header_pre |> update_precondition;
 val res = cml_trans OPTION_BIND_def;
 
 val res = cml_trans (strip_obju_end_def |> SIMP_RULE std_ss [GSYM mllistTheory.take_def,GSYM mllistTheory.drop_def]);
+val res = cml_trans pbcTheory.min_obj_def;
 val res = cml_trans normalise_obj_def;
+val res = cml_trans normalise_min_obj_def;
 val res = cml_trans parse_obj_term_def;
 val res = cml_trans parse_b_obj_term_def;
 val res = cml_trans parse_preserve_def;
@@ -4531,7 +4533,7 @@ Quote add_cakeml:
         (vars,(gspec,(f,(pfr,(pft,lno'))))) =>
         (Inr (Storeorder name vars gspec f pfr pft), lno'))
     | Objuhd b f =>
-      (case normalise_obj (Some f) of
+      (case normalise_min_obj f of
         None => raise Fail (format_failure lno "objective has no normal form")
       | Some f1 =>
         case parse_subproof_imp tv fd (lno+1) of
@@ -4955,18 +4957,8 @@ Proof
   >~ [`ObjuHd b f`]
   >- (
     gvs[]>>
-    xlet`POSTv w.
-      STDIO (forwardFD fs fd k) *
-      INSTREAM_LINES #"\n" fd fdv lns (forwardFD fs fd k) *
-      NT_TABLE lim s1 tv *
-      &OPTION_TYPE (PAIR_TYPE (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE NUM))) INT)
-        (SOME f) w`
-    >- (
-      xcon>>
-      xsimpl>>
-      simp[OPTION_TYPE_def])>>
     xlet_autop>>
-    namedCases_on`normalise_obj (SOME f)`["","f1"]>>
+    namedCases_on`normalise_min_obj f`["","f1"]>>
     fs[OPTION_TYPE_def]>>
     xmatch
     >- (
@@ -6655,17 +6647,18 @@ Quote add_cakeml:
   fun nt_obj tv obj =
     case obj of
       None => None
-    | Some (f,c) => Some (nt_lin tv 0 f,c)
+    | Some (d,(f,c)) => Some (d,(nt_lin tv 0 f,c))
 End
 
 Theorem nt_obj_spec:
-  OPTION_TYPE (PAIR_TYPE (lin_TYPE STRING_TYPE) INT) obj objv ⇒
+  OPTION_TYPE (PAIR_TYPE PBC_OBJDIR_TYPE (PAIR_TYPE (lin_TYPE STRING_TYPE) INT))
+    obj objv ⇒
   app (p:'ffi ffi_proj) ^(fetch_v "nt_obj" (get_ml_prog_state()))
     [tv; objv]
     (NT_TABLE NONE s tv)
     (POSTv v.
       NT_TABLE NONE (SND (name_to_num_obj obj s)) tv *
-      &OPTION_TYPE (PAIR_TYPE (lin_TYPE NUM) INT)
+      &OPTION_TYPE (PAIR_TYPE PBC_OBJDIR_TYPE (PAIR_TYPE (lin_TYPE NUM) INT))
         (FST (name_to_num_obj obj s)) v)
 Proof
   rw[]>>
@@ -6683,9 +6676,9 @@ Proof
   xmatch>>
   xlet`POSTve
     (λv. SEP_EXISTS xs1 s1. NT_TABLE NONE s1 tv *
-      &(name_lin NONE fc0 s = SOME (xs1,s1) ∧ lin_TYPE NUM xs1 v))
+      &(name_lin NONE fc1 s = SOME (xs1,s1) ∧ lin_TYPE NUM xs1 v))
     (λe. SEP_EXISTS s1. NT_TABLE NONE s1 tv *
-      &(Fail_exn e ∧ name_lin NONE fc0 s = NONE))`
+      &(Fail_exn e ∧ name_lin NONE fc1 s = NONE))`
   >- (
     xapp>>
     xsimpl>>
@@ -6719,9 +6712,10 @@ Overload "prob_TYPE" = ``
     (LIST_TYPE STRING_TYPE))
   (PAIR_TYPE
   (OPTION_TYPE
+    (PAIR_TYPE PBC_OBJDIR_TYPE
     (PAIR_TYPE
     (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE)))
-    INT))
+    INT)))
   (LIST_TYPE
     (PAIR_TYPE (PBC_PBHD_TYPE STRING_TYPE)
       (PAIR_TYPE
@@ -6770,6 +6764,18 @@ Proof
   xsimpl
 QED
 
+(* A checker result for the normalised problem, stated for its objective obj
+  before normalisation *)
+Definition obj_cost_res_def:
+  (obj_cost_res (obj:mlstring pbobj option) (INL (err:mlstring)) = INL err) ∧
+  (obj_cost_res obj (INR (output:output,bound,concl)) =
+    INR (output,OPTION_MAP (obj_cost obj) bound,obj_cost_concl obj concl))
+End
+
+val res = cml_trans pbcTheory.obj_cost_def;
+val res = cml_trans pbcTheory.obj_cost_concl_def;
+val res = cml_trans obj_cost_res_def;
+
 Quote add_cakeml:
   fun check_unsat_top_norm b prob probt fname =
   let
@@ -6777,10 +6783,12 @@ Quote add_cakeml:
     val nprob = nt_norm_prob tv prob
     val nprobt = nt_norm_prob tv probt
   in
+    case prob of (_,(pobj,_)) =>
     case nprob of (pres,(obj,fml)) =>
     case nprobt of (prest,(objt,fmlt)) =>
     case enc_list_mv fml [] 0 of (fmls,mx) =>
-    check_unsat_top b tv fmls mx pres obj fmlt prest objt fname
+    obj_cost_res pobj
+      (check_unsat_top b tv fmls mx pres obj fmlt prest objt fname)
   end
 End
 
@@ -6845,9 +6853,11 @@ Proof
     rw[]>>
     simp[]>>
     xsimpl)>>
+  PairCases_on`prob`>>
   PairCases_on`nprob`>>
   PairCases_on`nprobt`>>
   fs[PAIR_TYPE_def]>>
+  xmatch>>
   xmatch>>
   xmatch>>
   xlet_autop>>
@@ -6864,19 +6874,34 @@ Proof
   rename1`LIST_TYPE NPBC_SLOT_SLOT_TYPE _ fmlsv`>>
   `LIST_TYPE fslot_TYPE (MAP (λc. enc c T 0) nprob2) fmlsv` by
     gvs[npbc_arrayProgTheory.LIST_TYPE_fslot_TYPE,EVERY_MAP]>>
+  xlet`POSTv v. STDIO fs *
+    SEP_EXISTS res st'. NT_TABLE NONE st' tv *
+    &(SUM_TYPE STRING_TYPE
+        (PAIR_TYPE PBC_OUTPUT_TYPE
+          (PAIR_TYPE (OPTION_TYPE INT) PBC_CONCL_TYPE))
+        res v ∧
+      case res of
+        INR (output,bound,concl) =>
+        npbc$sem_concl (set nprob2) nprob1 (pres_set_spt nprob0) concl ∧
+        npbc$sem_output (set nprob2) nprob1 (pres_set_spt nprob0) bound
+          (set nprobt2) nprobt1 (pres_set_spt nprobt0) output
+      | INL l => T)`
+  >- (
+    xapp>>
+    xsimpl>>
+    metis_tac[])>>
   xapp>>
   xsimpl>>
-  qexistsl_tac[`emp`,`s2`,`nprobt0`,`nprob0`,`nprobt1`,`nprob1`,`NONE`,`fs`,
-               `nprobt2`,`nprob2`,`b`,`f`,`max_var_list nprob2 0`]>>
-  xsimpl>>
+  qexistsl_tac[`res`,`prob1`]>>
+  first_assum (irule_at (Pos hd))>>
+  first_assum (irule_at (Pos hd))>>
   rw[]>>
-  qexists_tac`x`>>
-  Cases_on`x`>>
-  fs[]>>
+  qexists_tac`obj_cost_res prob1 res`>>
+  Cases_on`res`>>
+  gvs[obj_cost_res_def]>>
   rename1`INR y`>>
   PairCases_on`y`>>
-  fs[]>>
-  PairCases_on`prob`>>
+  gvs[obj_cost_res_def]>>
   PairCases_on`probt`>>
   assume_tac (Q.INST [`n`|->`0`] nt_init_ok)>>
   drule_all name_norm_prob_2_sem>>
@@ -6889,9 +6914,10 @@ Overload "annot_prob_TYPE" = ``
     (LIST_TYPE STRING_TYPE))
   (PAIR_TYPE
   (OPTION_TYPE
+    (PAIR_TYPE PBC_OBJDIR_TYPE
     (PAIR_TYPE
     (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE)))
-    INT))
+    INT)))
   (LIST_TYPE
     (PAIR_TYPE (LIST_TYPE STRING_TYPE)
     ((PAIR_TYPE (PBC_PBHD_TYPE STRING_TYPE)
@@ -6906,6 +6932,7 @@ val res = cml_trans rel_string_def;
 val res = cml_trans lits_string_def;
 val res = cml_trans pbc_string_def;
 val res = cml_trans annot_pbc_string_def;
+val res = cml_trans objdir_string_def;
 val res = cml_trans obj_string_def;
 val res = cml_trans pb_parseTheory.pres_string_def;
 val res = cml_trans print_prob_def;
@@ -6916,7 +6943,7 @@ val res = cml_trans strip_annot_prob_def;
 Definition default_prob_def:
   default_prob = (NONE,NONE,[]):
     mlstring list option #
-    ((int # mlstring pbc$lit) list # int) option #
+    mlstring pbobj option #
     (mlstring pbhd # (int # mlstring pbc$lit) list # int) list
 End
 

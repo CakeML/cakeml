@@ -53,6 +53,7 @@ Definition parse_pbf_ann_def:
     | _ => NONE)
 End
 
+val r = cml_trans parse_objdir_def;
 val r = cml_trans parse_obj_def;
 val r = cml_trans parse_obj_maybe_def;
 val r = cml_trans parse_annots_def;
@@ -78,9 +79,10 @@ End
 
 Overload "annots_TYPE" = ``
 (PAIR_TYPE
+  (PAIR_TYPE PBC_OBJDIR_TYPE
   (PAIR_TYPE
     (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE)))
-    INT)
+    INT))
   (LIST_TYPE STRING_TYPE))``;
 
 Theorem parse_pbf_full_spec:
@@ -153,9 +155,9 @@ Theorem parse_and_enc_spec:
     & ∃res.
        SUM_TYPE STRING_TYPE
          (PAIR_TYPE
-            (OPTION_TYPE (PAIR_TYPE
+            (OPTION_TYPE (PAIR_TYPE PBC_OBJDIR_TYPE (PAIR_TYPE
               (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE)))
-            INT))
+            INT)))
             (LIST_TYPE
               (PAIR_TYPE
               (LIST_TYPE STRING_TYPE)
@@ -185,7 +187,7 @@ QED
 
 Definition mk_prob_def:
   mk_prob objf = (NONE,objf):mlstring list option #
-    ((int # mlstring pbc$lit) list # int) option #
+    mlstring pbobj option #
     (mlstring list # (mlstring pbhd # (int # mlstring pbc$lit) list # int)) list
 End
 
@@ -459,8 +461,9 @@ Theorem parse_and_check_spec:
         SUM_TYPE STRING_TYPE
           (PAIR_TYPE NUM (PAIR_TYPE NUM
             (PAIR_TYPE
+              (PAIR_TYPE PBC_OBJDIR_TYPE
               (PAIR_TYPE
-                (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE))) INT)
+                (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE))) INT))
               (LIST_TYPE
                 (PAIR_TYPE (PBC_PBHD_TYPE STRING_TYPE)
                   (PAIR_TYPE
@@ -531,8 +534,8 @@ Proof
   drule parse_dimacs_good_graph>>
   rw[]>>
   rename1`check_k_colour k f g`>>
-  rename1`lazy_full_encode_ann _ (obj1,obj2) anns = SOME (n,fml)`>>
-  qexists_tac`INR (k,n,(obj1,obj2),fml)`>>
+  rename1`lazy_full_encode_ann _ (dir,obj1,obj2) anns = SOME (n,fml)`>>
+  qexists_tac`INR (k,n,(dir,obj1,obj2),fml)`>>
   simp[SUM_TYPE_def,PAIR_TYPE_def]>>
   metis_tac[check_k_colour_is_k_colour]
 QED
@@ -553,7 +556,7 @@ val res = cml_trans map_concl_to_string_def;
 
 Definition mk_prob2_def:
   mk_prob2 (obj,f) = (NONE,SOME obj,f):mlstring list option #
-    ((int # mlstring pbc$lit) list # int) option #
+    mlstring pbobj option #
     (mlstring pbhd # (int # mlstring pbc$lit) list # int) list
 End
 

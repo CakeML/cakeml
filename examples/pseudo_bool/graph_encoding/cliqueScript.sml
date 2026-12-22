@@ -118,8 +118,8 @@ End
 (* Objective is to minimize the number of negated variables *)
 Definition clique_obj_def:
   clique_obj v =
-  SOME((GENLIST (λb. (1, Neg b)) v), 0)
-  : ((num lin_term # int) option)
+  SOME(PMin, (GENLIST (λb. (1, Neg b)) v), 0)
+  : (num pbobj option)
 End
 
 Theorem iSUM_SNOC:
@@ -406,7 +406,8 @@ Proof
     simp[])>>
   Cases_on`concl`>>fs[conv_concl_def]>>
   rename1`OBounds lbi ubi`>>
-  simp[sem_concl_def]>>
+  DEP_REWRITE_TAC[sem_concl_OBounds_min]>>
+  CONJ_TAC >- simp[clique_obj_def,min_obj_def]>>
   Cases_on`g`>>
   drule encode_correct>>
   rw[]

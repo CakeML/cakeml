@@ -115,7 +115,7 @@ val res = cml_trans map_concl_to_string_def;
 
 Definition mk_prob_def:
   mk_prob (pres,f) = (pres,NONE,f):mlstring list option #
-    ((int # mlstring pbc$lit) list # int) option #
+    mlstring pbobj option #
     (mlstring list # (mlstring pbhd # (int # mlstring pbc$lit) list # int)) list
 End
 

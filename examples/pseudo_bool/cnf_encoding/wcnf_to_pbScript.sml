@@ -112,7 +112,7 @@ Definition wfml_to_pbf_def:
   let ls = MAP wclause_to_pbc (enumerate 1 wfml) in
   let pbf = FLAT (MAP FST ls) in
   let obj = FLAT (MAP SND ls) in
-  (SOME (obj,0:int), pbf)
+  (SOME (PMin,obj,0:int), pbf)
 End
 
 (* Map abstract variables into string names *)
@@ -399,7 +399,8 @@ Proof
     simp[])>>
   Cases_on`concl`>>fs[conv_concl_def]>>
   rename1`OBounds lbi ubi`>>
-  simp[sem_concl_def]>>
+  DEP_REWRITE_TAC[sem_concl_OBounds_min]>>
+  CONJ_TAC >- gvs[wfml_to_pbf_def,min_obj_def]>>
   rw[]
   >- ( (* Lower bound from PB optimization *)
     pop_assum kall_tac>>
@@ -503,7 +504,9 @@ Proof
     disch_then match_mp_tac>>
     simp[])>>
   Cases_on`output`>>fs[conv_output_def]>>
-  simp[sem_output_def]>>
+  `min_obj obj' = obj' ∧ min_obj obj'' = obj''` by
+    gvs[wfml_to_pbf_def,min_obj_def]>>
+  fs[sem_output_def,obj_cost_min]>>
   simp[EQ_IMP_THM]>>rw[]>>
   gvs[FORALL_AND_THM,PULL_EXISTS,AllCaseEqs()]
   >- (

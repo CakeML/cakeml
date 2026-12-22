@@ -128,7 +128,7 @@ val res = cml_trans (res_to_string_def |> SIMP_RULE std_ss [UNSAT_string_def,SAT
 
 Definition mk_prob_def:
   mk_prob (pres,fml) = (pres,NONE,fml):mlstring list option #
-    ((int # mlstring pbc$lit) list # int) option #
+    mlstring pbobj option #
     (mlstring list #
       (mlstring pbhd # (int # mlstring pbc$lit) list # int)) list
 End

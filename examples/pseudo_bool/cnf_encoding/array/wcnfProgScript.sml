@@ -295,9 +295,9 @@ Theorem parse_and_enc_spec:
     & ∃res.
        SUM_TYPE STRING_TYPE
          (PAIR_TYPE
-            (OPTION_TYPE (PAIR_TYPE
+            (OPTION_TYPE (PAIR_TYPE PBC_OBJDIR_TYPE (PAIR_TYPE
               (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE)))
-            INT))
+            INT)))
             (LIST_TYPE (PAIR_TYPE (PBC_PBHD_TYPE STRING_TYPE) (PAIR_TYPE (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE))) INT)))
             ) res v ∧
        case res of
@@ -416,7 +416,7 @@ val res = cml_trans map_concl_to_string_def;
 
 Definition mk_prob_def:
   mk_prob objf = (NONE,objf):mlstring list option #
-    ((int # mlstring pbc$lit) list # int) option #
+    mlstring pbobj option #
     (mlstring pbhd # (int # mlstring pbc$lit) list # int) list
 End
 

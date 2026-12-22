@@ -73,13 +73,18 @@ Definition annot_pbc_string_def:
 End
 
 (* printing a string pbf, possibly with string annotation *)
+Definition objdir_string_def:
+  (objdir_string PMin = «min: ») ∧
+  (objdir_string PMax = «max: »)
+End
+
 Definition obj_string_def:
-  obj_string (f,c:int) =
+  obj_string (d,f,c:int) =
   let c_string =
     if c = 0 then «» else
     « » ^
       int_to_string #"-" c in
-  «min: » ^ lhs_string f ^ c_string ^ « ;\n»
+  objdir_string d ^ lhs_string f ^ c_string ^ « ;\n»
 End
 
 Definition pres_string_def:
@@ -425,7 +430,7 @@ Definition nocomment_line_def:
   (nocomment_line _ = T)
 End
 
-(* Allow the min objective to end with either a constant or not:
+(* Allow the objective to end with either a constant or not:
   lin_term constant
   lin_term
 *)
@@ -440,17 +445,30 @@ Definition parse_obj_term_def:
   | _ => NONE
 End
 
+Definition parse_objdir_def:
+  parse_objdir x =
+    if x = INL «min:» then SOME PMin
+    else if x = INL «max:» then SOME PMax
+    else NONE
+End
+
 (* parse objective line in PBF *)
 Definition parse_obj_def:
   (parse_obj [] = NONE) ∧
   (parse_obj (x::xs) =
-    if x = INL «min:» then
-      OPTION_BIND (strip_term_line xs) parse_obj_term
-    else NONE
-  )
+    case parse_objdir x of
+      NONE => NONE
+    | SOME d =>
+      OPTION_MAP (λfc. (d,fc)) (OPTION_BIND (strip_term_line xs) parse_obj_term))
+End
+
+(* Objectives in proofs are minimised *)
+Definition normalise_min_obj_def:
+  normalise_min_obj f = normalise_obj (SOME (PMin,f))
 End
 
 (*
+  EVAL``parse_obj (toks «max: 1 ~x199 1 x2 ~5 ;»)``
   EVAL``parse_obj (toks «min: 1 ~x199 1 x2 ~5 ;»)``
   EVAL``parse_obj (toks «min: 1 ~x199 1 x2 ~5;»)``
   EVAL``parse_obj (toks «min: 1 ~x199 1 x2 ;»)``
@@ -1068,6 +1086,24 @@ Proof
   rpt (TOP_CASE_TAC>>gvs[])>>
   strip_tac>>
   simp[name_norm_prob_def,strip_annot_prob_def]
+QED
+
+(* The objective, read from the first two lines *)
+Definition header_obj_def:
+  header_obj tokss =
+  let nocomments = FILTER nocomment_line tokss in
+    FST (split_header (oHD nocomments) (oHD (DROP 1 nocomments)))
+End
+
+Theorem parse_pbf_toks_header_obj:
+  parse_pbf_toks tokss = SOME (pres,obj,fml) ⇒
+  header_obj tokss = obj
+Proof
+  rw[parse_pbf_toks_def,header_obj_def,split_header_oHD]>>
+  pairarg_tac>>gvs[AllCaseEqs()]>>
+  drule parse_obj_pres_maybe_TAKE>>
+  rw[]>>
+  simp[]
 QED
 
 (*
@@ -2226,7 +2262,7 @@ Definition fin_cstep_def:
   (fin_cstep (SolL a b ov) = SOME (Obj a b ov)) ∧
   (fin_cstep (SolxL a fr) = SOME (Sol a fr)) ∧
   (fin_cstep (EObj f) =
-    case normalise_obj (SOME f) of
+    case normalise_min_obj f of
       NONE => NONE
     | SOME f1 => SOME (CheckObj f1)) ∧
   (fin_cstep (EPres vs) = SOME (CheckPres (list_to_num_set vs))) ∧
@@ -2708,7 +2744,7 @@ Definition parse_cstep_def:
         | SOME (vars,gspec,f,pfr,pft,s2,rest) =>
           SOME (INR (StoreOrder name vars gspec f pfr pft),s2,rest))
       | ObjuHd b f =>
-        (case normalise_obj (SOME f) of NONE => NONE
+        (case normalise_min_obj f of NONE => NONE
         | SOME f1 =>
           case parse_subproof lim s1 ls of NONE => NONE
           | SOME (pf,s2,l2,rest) =>

@@ -205,7 +205,7 @@ End
 
 Definition colour_obj_def:
   colour_obj (n:num) =
-    SOME (GENLIST (λc. (1, Pos (ColorUsed c))) n,0): ((var lin_term # int) option)
+    SOME (PMin,GENLIST (λc. (1, Pos (ColorUsed c))) n,0): (var pbobj option)
 End
 
 Theorem iSUM_GE_1[local]:
@@ -715,7 +715,7 @@ QED
     map_obj enc_string (colour_obj n) = SOME obj
 *)
 Definition lazy_colour_obj_def:
-  lazy_colour_obj n (obj: mlstring lin_term # int) ⇔
+  lazy_colour_obj n (obj: mlstring pbobj) ⇔
     map_obj enc_string (colour_obj n) = SOME obj
 End
 
@@ -734,8 +734,8 @@ Definition parse_cu_def:
 End
 
 Definition guess_n_def:
-  guess_n (obj:mlstring lin_term # int) =
-    MAX_LIST (MAP parse_cu (FST obj))
+  guess_n ((d,f,c):mlstring pbobj) =
+    MAX_LIST (MAP parse_cu f)
 End
 
 Definition lazy_full_encode_def:
@@ -797,7 +797,9 @@ Proof
   rename1`full_encode n (v,e) = (SOME obj,fmll)`>>
   rename1`OBounds (SOME lb) ub`>>
   `sem_concl (set (MAP SND fmll)) (SOME obj) {} (OBounds (SOME lb) NONE)` by (
-    fs[sem_concl_def]>>
+    `min_obj (SOME obj) = SOME obj` by
+      gvs[full_encode_def,colour_obj_def,map_obj_def,min_obj_def]>>
+    gvs[sem_concl_OBounds_min]>>
     rw[]>>first_x_assum irule>>
     fs[satisfies_def,SUBSET_DEF])>>
   qpat_x_assum`sem_concl _ _ _ _` mp_tac>>
@@ -814,7 +816,9 @@ Proof
     drule INJ_SUBSET>>
     disch_then match_mp_tac>>
     simp[])>>
-  rw[sem_concl_def]>>
+  DEP_REWRITE_TAC[sem_concl_OBounds_min]>>
+  CONJ_TAC >- simp[colour_obj_def,min_obj_def]>>
+  rw[]>>
   last_x_assum $ qspec_then ‘w’ mp_tac >>
   impl_tac >- simp [] >>
   simp [] >>
@@ -907,7 +911,9 @@ Proof
   rename1`full_encode n (v,e) = (SOME obj,fmll)`>>
   rename1`OBounds (SOME lb) ub`>>
   `sem_concl (set (MAP SND fmll)) (SOME obj) {} (OBounds (SOME lb) NONE)` by (
-    fs[sem_concl_def]>>
+    `min_obj (SOME obj) = SOME obj` by
+      gvs[full_encode_def,colour_obj_def,map_obj_def,min_obj_def]>>
+    gvs[sem_concl_OBounds_min]>>
     rw[]>>first_x_assum irule>>
     fs[satisfies_def,SUBSET_DEF])>>
   qpat_x_assum`sem_concl _ _ _ _` mp_tac>>
@@ -924,7 +930,9 @@ Proof
     drule INJ_SUBSET>>
     disch_then match_mp_tac>>
     simp[])>>
-  rw[sem_concl_def]>>
+  DEP_REWRITE_TAC[sem_concl_OBounds_min]>>
+  CONJ_TAC >- simp[colour_obj_def,min_obj_def]>>
+  rw[]>>
   last_x_assum $ qspec_then ‘w’ mp_tac >>
   impl_tac >- simp [] >>
   simp [] >>

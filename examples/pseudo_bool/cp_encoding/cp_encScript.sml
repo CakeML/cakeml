@@ -75,11 +75,6 @@ Definition encode_def:
   append (Append bndcs (List cs'))
 End
 
-Definition encode_nivar_def:
-  encode_nivar bnd V =
-  mul_lin_term (-1) (encode_ivar bnd V)
-End
-
 (* The projection variables for X *)
 Definition proj_ivar_def:
   proj_ivar bnd (X:'a) =
@@ -95,8 +90,8 @@ Definition encode_prob_type_def:
   encode_prob_type bnd pty =
   case pty of
     Decide => (NONE, NONE)
-  | Minimize v => (NONE, SOME (encode_ivar (bnd_lookup bnd) v, 0i))
-  | Maximize v => (NONE, SOME (encode_nivar (bnd_lookup bnd) v, 0i))
+  | Minimize v => (NONE, SOME (PMin, encode_ivar (bnd_lookup bnd) v, 0i))
+  | Maximize v => (NONE, SOME (PMax, encode_ivar (bnd_lookup bnd) v, 0i))
   | Enumerate vs =>
     (SOME
       (FLAT (MAP (proj_ivar (bnd_lookup bnd)) vs)),
@@ -844,8 +839,7 @@ End
 Definition conv_concl_def:
   (conv_concl pty (OBounds lbi ubi) =
     case pty of
-      Maximize v =>
-        SOME (OBounds (OPTION_MAP (λv. -v) ubi) (OPTION_MAP (λv. -v) lbi))
+      Maximize v => SOME (OBounds lbi ubi)
     | Minimize v => SOME (OBounds lbi ubi)
     | _ => NONE) ∧
   (conv_concl pty (EEnum n complete) =
@@ -922,12 +916,11 @@ Proof
     >- (
       simp[cp_is_ub_def,cp_has_lb_def]>>
       CONJ_TAC >- (
-        Cases_on`ubi`>>fs[]>>
+        Cases_on`lbi`>>fs[]>>
         drule encode_sem_2>>
         disch_then (irule_at Any)>>
-        fs[GSYM encode_ivar_sem_2,eval_obj_def,encode_nivar_def]>>
-        intLib.ARITH_TAC)>>
-      Cases_on`lbi`>>fs[]
+        fs[GSYM encode_ivar_sem_2,eval_obj_def])>>
+      Cases_on`ubi`>>fs[]
       >- (
         fs[cp_unsatisfiable_def,cp_satisfiable_def,unsatisfiable_def,satisfiable_def]>>
         metis_tac[encode_sem_1,encode_sem_2,PAIR])>>
@@ -935,10 +928,9 @@ Proof
       drule_all encode_sem_1>>
       rw[]>>fs[]>>
       first_x_assum drule>>
-      simp[eval_obj_def,encode_nivar_def]>>
+      simp[eval_obj_def]>>
       DEP_REWRITE_TAC[encode_ivar_sem_1]>>
-      fs[cp_sat_def]>>
-      intLib.ARITH_TAC))
+      fs[cp_sat_def]))
   >~[`EEnum n b`]
   >- (
     gvs[AllCaseEqs(),cp_inst_sem_concl_def,cp_sem_concl_def,

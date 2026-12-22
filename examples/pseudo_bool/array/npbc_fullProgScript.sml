@@ -28,6 +28,7 @@ val r = cml_trans parse_annot_def;
 val r = cml_trans parse_annot_constraint_def;
 val r = cml_trans parse_constraints_def;
 
+val r = cml_trans parse_objdir_def;
 val r = cml_trans parse_obj_def;
 val r = cml_trans parse_obj_maybe_def;
 val r = cml_trans parse_var_raw_def;
@@ -162,15 +163,18 @@ End
 val r = cml_trans noparse_line_string_def;
 
 Overload "nprob_TYPE" = ``
-  PAIR_TYPE pres_TYPE (PAIR_TYPE obj_TYPE
-    (PAIR_TYPE (LIST_TYPE fslot_TYPE) NUM))``
+  PAIR_TYPE
+    (OPTION_TYPE (PAIR_TYPE PBC_OBJDIR_TYPE
+      (PAIR_TYPE (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE))) INT)))
+  (PAIR_TYPE pres_TYPE (PAIR_TYPE obj_TYPE
+    (PAIR_TYPE (LIST_TYPE fslot_TYPE) NUM)))``
 
 (* The parsed problem with its constraints stored, and their largest
-  variable *)
+  variable, together with the objective pobj before normalisation *)
 Definition enc_prob_def:
-  enc_prob ((pres,obj,fml):
+  enc_prob (pobj:mlstring pbobj option) ((pres,obj,fml):
     num_set option # ((int # num) list # int) option # npbc list) =
-  (pres,obj,enc_list fml,max_var_list fml 0)
+  (pobj,pres,obj,enc_list fml,max_var_list fml 0)
 End
 
 (* Stores the new constraints in front of acc; also returns the largest of
@@ -591,7 +595,7 @@ Quote add_cakeml:
       case parse_norm_body_arr lno2 fd tv acc mx of
         Inl n => Inl n
       | Inr (acc1,mx1) =>
-        Inr (pres1,(normalise_obj obj1,(List.rev acc1,mx1)))
+        Inr (obj,(pres1,(normalise_obj obj1,(List.rev acc1,mx1))))
   end
 End
 
@@ -607,7 +611,8 @@ Theorem parse_norm_toks_arr_spec:
         SUM_TYPE NUM nprob_TYPE
           (case parse_norm_pbf_toks (MAP toks lines) s of
             NONE => INL n
-          | SOME (prob,t) => INR (enc_prob prob)) v ∧
+          | SOME (prob,t) =>
+            INR (enc_prob (header_obj (MAP toks lines)) prob)) v ∧
         ∀prob t. parse_norm_pbf_toks (MAP toks lines) s = SOME (prob,t) ⇒
           s' = t) *
       SEP_EXISTS k lines'.
@@ -781,7 +786,7 @@ Proof
   xsimpl>>
   qexistsl_tac[`k3`,`lines3`]>>
   gvs[enc_prob_def,enc_list_def,MAP_REVERSE,max_var_list_REVERSE,
-      PAIR_TYPE_def]>>
+      PAIR_TYPE_def,header_obj_def]>>
   xsimpl
 QED
 
@@ -813,7 +818,8 @@ Theorem parse_norm_pbf_full_spec:
       &(∃err. SUM_TYPE STRING_TYPE nprob_TYPE
         (case get_fml fs f of
           NONE => INL err
-        | SOME prob => INR (enc_prob (FST (name_norm_prob prob s)))) v ∧
+        | SOME prob =>
+          INR (enc_prob (FST (SND prob)) (FST (name_norm_prob prob s)))) v ∧
         ∀prob. get_fml fs f = SOME prob ⇒ s' = SND (name_norm_prob prob s)) *
       STDIO fs)
 Proof
@@ -856,7 +862,8 @@ Proof
         SUM_TYPE NUM nprob_TYPE
           (case parse_norm_pbf_toks (MAP toks lines) s of
             NONE => INL n
-          | SOME (prob,t) => INR (enc_prob prob)) v ∧
+          | SOME (prob,t) =>
+            INR (enc_prob (header_obj (MAP toks lines)) prob)) v ∧
         ∀prob t. parse_norm_pbf_toks (MAP toks lines) s = SOME (prob,t) ⇒
           s' = t) *
       SEP_EXISTS k lines'.
@@ -907,8 +914,11 @@ Proof
       simp[])>>
     xsimpl)>>
   rename1`parse_pbf_toks _ = SOME aprob`>>
-  Cases_on`name_norm_prob (strip_annot_prob aprob) s`>>
-  fs[SUM_TYPE_def]>>
+  PairCases_on`aprob`>>
+  drule parse_pbf_toks_header_obj>>
+  strip_tac>>
+  Cases_on`name_norm_prob (strip_annot_prob (aprob0,aprob1,aprob2)) s`>>
+  fs[SUM_TYPE_def,strip_annot_prob_def]>>
   xmatch>>
   xcon>>
   xsimpl
@@ -939,10 +949,11 @@ Quote add_cakeml:
   let val tv = nt_new None 0 in
   case parse_norm_pbf_full f1 tv of
     Inl err => TextIO.output TextIO.stdErr err
-  | Inr (pres,(obj,(fml,mx))) =>
+  | Inr (pobj,(pres,(obj,(fml,mx)))) =>
     (case
       map_concl_to_string
-        (check_unsat_top False tv fml mx pres obj [] None None f2) of
+        (obj_cost_res pobj
+          (check_unsat_top False tv fml mx pres obj [] None None f2)) of
       Inl err => TextIO.output TextIO.stdErr err
     | Inr s => TextIO.print s)
   end
@@ -981,7 +992,8 @@ Proof
     &(∃err. SUM_TYPE STRING_TYPE nprob_TYPE
       (case get_fml fs f1 of
         NONE => INL err
-      | SOME prob => INR (enc_prob (FST (name_norm_prob prob (nt_init 0))))) v ∧
+      | SOME prob =>
+        INR (enc_prob (FST (SND prob)) (FST (name_norm_prob prob (nt_init 0))))) v ∧
       ∀prob. get_fml fs f1 = SOME prob ⇒
         s' = SND (name_norm_prob prob (nt_init 0))) *
     STDIO fs`
@@ -1032,8 +1044,9 @@ Proof
     xsimpl>>
     rpt (TOP_CASE_TAC>>gvs[]))>>
   xlet_autop>>
+  xlet_autop>>
   namedCases_on`res`["errs","outc"]>>
-  fs[map_concl_to_string_def,SUM_TYPE_def]
+  fs[obj_cost_res_def,map_concl_to_string_def,SUM_TYPE_def]
   >- (
     xmatch>>
     xapp_spec output_stderr_spec>>
@@ -1045,20 +1058,21 @@ Proof
     fs[STD_streams_add_stderr,STD_streams_stdout,add_stdo_nil]>>
     xsimpl)>>
   PairCases_on`outc`>>
-  fs[SUM_TYPE_def,map_concl_to_string_def]>>
+  fs[SUM_TYPE_def,obj_cost_res_def,map_concl_to_string_def]>>
+  qabbrev_tac`c = obj_cost_concl prob1 outc2`>>
   xmatch>>
   xapp>>
   xsimpl>>
-  qexistsl_tac[`NT_TABLE NONE st' tv`,`concl_to_string outc2`,`fs`]>>
+  qexistsl_tac[`NT_TABLE NONE st' tv`,`concl_to_string c`,`fs`]>>
   xsimpl>>
   rw[]>>
-  qexistsl_tac[`concl_to_string outc2`,`«»`]>>
+  qexistsl_tac[`concl_to_string c`,`«»`]>>
   simp[STD_streams_stderr,add_stdo_nil]>>
   xsimpl>>
   rw[]>>
-  qexists_tac`outc2`>>
+  qexists_tac`c`>>
   drule name_norm_prob_sem_concl>>
-  simp[nt_init_ok]
+  simp[nt_init_ok,Abbr`c`]
 QED
 
 Definition check_unsat_1_sem_def:
@@ -1156,14 +1170,15 @@ Quote add_cakeml:
   let val tv = nt_new None 0 in
   case parse_norm_pbf_full f1 tv of
     Inl err => TextIO.output TextIO.stdErr err
-  | Inr (pres,(obj,(fml,mx))) =>
+  | Inr (pobj,(pres,(obj,(fml,mx)))) =>
   (case parse_norm_pbf_full f3 tv of
     Inl err => TextIO.output TextIO.stdErr err
-  | Inr (prest,(objt,(fmlt,mxt))) =>
+  | Inr (pobjt,(prest,(objt,(fmlt,mxt)))) =>
     (case
       map_out_concl_to_string
-        (check_unsat_top True tv
-          fml mx pres obj (dec_list fmlt) prest objt f2) of
+        (obj_cost_res pobj
+          (check_unsat_top True tv
+            fml mx pres obj (dec_list fmlt) prest objt f2)) of
       Inl err => TextIO.output TextIO.stdErr err
     | Inr s => TextIO.print s))
   end
@@ -1203,7 +1218,8 @@ Proof
     &(∃err. SUM_TYPE STRING_TYPE nprob_TYPE
       (case get_fml fs f1 of
         NONE => INL err
-      | SOME prob => INR (enc_prob (FST (name_norm_prob prob (nt_init 0))))) v ∧
+      | SOME prob =>
+        INR (enc_prob (FST (SND prob)) (FST (name_norm_prob prob (nt_init 0))))) v ∧
       ∀prob. get_fml fs f1 = SOME prob ⇒
         s' = SND (name_norm_prob prob (nt_init 0))) *
     STDIO fs`
@@ -1235,7 +1251,8 @@ Proof
     &(∃err. SUM_TYPE STRING_TYPE nprob_TYPE
       (case get_fml fs f3 of
         NONE => INL err
-      | SOME prob => INR (enc_prob (FST (name_norm_prob prob t)))) v ∧
+      | SOME prob =>
+        INR (enc_prob (FST (SND prob)) (FST (name_norm_prob prob t)))) v ∧
       ∀prob. get_fml fs f3 = SOME prob ⇒
         s2 = SND (name_norm_prob prob t)) *
     STDIO fs`
@@ -1303,8 +1320,9 @@ Proof
     qexists_tac`max_var_list fml 0`>>
     simp[])>>
   xlet_autop>>
+  xlet_autop>>
   namedCases_on`res`["errs","outc"]>>
-  fs[map_out_concl_to_string_def,SUM_TYPE_def]
+  fs[obj_cost_res_def,map_out_concl_to_string_def,SUM_TYPE_def]
   >- (
     xmatch>>
     xapp_spec output_stderr_spec>>
@@ -1316,22 +1334,24 @@ Proof
     fs[STD_streams_add_stderr,STD_streams_stdout,add_stdo_nil]>>
     xsimpl)>>
   PairCases_on`outc`>>
-  fs[SUM_TYPE_def,map_out_concl_to_string_def]>>
+  fs[SUM_TYPE_def,obj_cost_res_def,map_out_concl_to_string_def]>>
+  qabbrev_tac`c = obj_cost_concl prob1 outc2`>>
+  qabbrev_tac`bnd = OPTION_MAP (obj_cost prob1) outc1`>>
   xmatch>>
   xapp>>
   xsimpl>>
   qexistsl_tac[`NT_TABLE NONE st' tv`,
-               `concl_to_string outc2 ^ output_to_string outc1 outc0`,`fs`]>>
+               `concl_to_string c ^ output_to_string bnd outc0`,`fs`]>>
   xsimpl>>
   rw[]>>
-  qexistsl_tac[`concl_to_string outc2 ^ output_to_string outc1 outc0`,`«»`]>>
+  qexistsl_tac[`concl_to_string c ^ output_to_string bnd outc0`,`«»`]>>
   simp[STD_streams_stderr,add_stdo_nil]>>
   xsimpl>>
   rw[]>>
-  qexistsl_tac[`outc0`,`outc1`,`outc2`]>>
+  qexistsl_tac[`outc0`,`bnd`,`c`]>>
   assume_tac (Q.INST [`n`|->`0`] nt_init_ok)>>
   drule_all name_norm_prob_2_sem>>
-  simp[]
+  simp[Abbr`c`,Abbr`bnd`]
 QED
 
 Definition usage_string_def:

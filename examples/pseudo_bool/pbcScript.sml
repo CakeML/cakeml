@@ -67,6 +67,14 @@ End
 
 Type pbc[pp] = ``:('a pbhd # 'a lin_term # int)``
 
+(* An objective is an affine term f + c, together with whether it is to be
+  minimised or maximised *)
+Datatype:
+  objdir = PMin | PMax
+End
+
+Type pbobj[pp] = ``:objdir # 'a lin_term # int``
+
 (* The unreified heads *)
 Overload PGe = “Fwd [] (RIneq GreaterEqual)”
 Overload PGt = “Fwd [] (RIneq Greater)”
@@ -194,18 +202,37 @@ Definition unsatisfiable_def:
   unsatisfiable pbf ⇔ ¬satisfiable pbf
 End
 
-(* Optimality of an assignment wrt an affine term *)
+(* The value of an objective under w.
+  NONE is treated as the constant objective 0 (minimised) *)
+Definition eval_obj_def:
+  eval_obj fopt w =
+    case fopt of NONE => 0
+    | SOME (d:objdir,f,c:int) =>
+      eval_lin_term w f + c
+End
+
+(* The cost of an objective value x: x when minimising, -x when maximising,
+  so that a smaller cost is always better *)
+Definition obj_cost_def:
+  obj_cost fopt (x:int) =
+    case fopt of
+      SOME (PMax,_) => -x
+    | _ => x
+End
+
+(* Optimality of an assignment wrt an objective *)
 Definition optimal_def:
-  optimal w pbf f ⇔
+  optimal w pbf fopt ⇔
     satisfies w pbf ∧
     ∀w'.
-      satisfies w' pbf ⇒ eval_lin_term w f ≤ eval_lin_term w' f
+      satisfies w' pbf ⇒
+      obj_cost fopt (eval_obj fopt w) ≤ obj_cost fopt (eval_obj fopt w')
 End
 
 Definition optimal_val_def:
-  optimal_val pbf (f,c) =
+  optimal_val pbf fopt =
     if satisfiable pbf then
-      SOME (eval_lin_term (@w. optimal w pbf f) f + c)
+      SOME (eval_obj fopt (@w. optimal w pbf fopt))
     else
       NONE
 End
@@ -230,63 +257,115 @@ Proof
   intLib.ARITH_TAC
 QED
 
+Theorem obj_cost_11[simp]:
+  obj_cost fopt x = obj_cost fopt y ⇔ x = y
+Proof
+  rw[obj_cost_def]>>
+  every_case_tac>>
+  intLib.ARITH_TAC
+QED
+
+Theorem obj_cost_obj_cost[simp]:
+  obj_cost fopt (obj_cost fopt x) = x
+Proof
+  rw[obj_cost_def]>>
+  every_case_tac>>
+  simp[]
+QED
+
+Theorem ABS_obj_cost[simp]:
+  ABS (obj_cost fopt x) = ABS x
+Proof
+  rw[obj_cost_def]>>
+  every_case_tac>>
+  simp[]
+QED
+
+Theorem obj_cost_le_ABS:
+  obj_cost fopt x ≤ ABS x
+Proof
+  rw[obj_cost_def]>>
+  every_case_tac>>
+  intLib.ARITH_TAC
+QED
+
+Theorem eval_term_bounded:
+  ABS (eval_term w h) ≤ ABS (FST h)
+Proof
+  Cases_on`h`>>
+  Cases_on`lit w r`>>
+  simp[integerTheory.INT_ABS_POS]
+QED
+
+Theorem eval_lin_term_bounded:
+  ABS (eval_lin_term w lin) ≤ iSUM (MAP (ABS o FST) lin)
+Proof
+  simp[eval_lin_term_def]>>
+  Induct_on`lin`>>
+  rw[iSUM_def]>>
+  ‘ABS (eval_term w h) ≤ ABS (FST h)’ by
+    simp[eval_term_bounded]>>
+  intLib.ARITH_TAC
+QED
+
+(* The value of an objective is bounded uniformly over all assignments *)
+Theorem eval_obj_bounded:
+  ∃v. ∀w. ABS (eval_obj fopt w) ≤ v
+Proof
+  rw[eval_obj_def]>>
+  TOP_CASE_TAC
+  >- (
+    qexists_tac`0`>>
+    simp[])>>
+  PairCases_on`x`>>
+  qexists_tac`iSUM (MAP (ABS o FST) x1) + ABS x2`>>
+  rw[]>>
+  ‘ABS (eval_lin_term w x1) ≤ iSUM (MAP (ABS o FST) x1)’ by
+    simp[eval_lin_term_bounded]>>
+  intLib.ARITH_TAC
+QED
+
 Theorem optimal_exists:
   satisfies w pbf ⇒
   ∃w'.
-    optimal w' pbf f
+    optimal w' pbf fopt
 Proof
   rw[]>>
-  qabbrev_tac`solns = {w | satisfies w pbf}`>>
-  qabbrev_tac`(mv:int) =
-    iSUM (MAP (λ(c,l). if c < 0 then c else 0) f)`>>
-  qabbrev_tac`objs = IMAGE (λw. Num (eval_lin_term w f - mv)) solns`>>
-  qabbrev_tac`opt = MIN_SET objs`>>
-
+  `∃v. ∀w. ABS (eval_obj fopt w) ≤ v` by
+    metis_tac[eval_obj_bounded]>>
+  qabbrev_tac`cost = λw. obj_cost fopt (eval_obj fopt w)`>>
+  `∀u. 0 ≤ cost u + v` by (
+    rw[Abbr`cost`]>>
+    ‘ABS (obj_cost fopt (eval_obj fopt u)) ≤ v’ by
+      simp[]>>
+    qpat_x_assum ‘∀w. _’ kall_tac>>
+    intLib.ARITH_TAC)>>
+  qabbrev_tac`objs = IMAGE (λw. Num (cost w + v)) {w | satisfies w pbf}`>>
   `objs ≠ {}` by (
-    unabbrev_all_tac>>
-    fs[EXTENSION]>>
+    simp[Abbr`objs`,EXTENSION]>>
     metis_tac[])>>
   drule MIN_SET_LEM>>
+  simp[Abbr`objs`,PULL_EXISTS]>>
   rw[]>>
-  unabbrev_all_tac>>fs[]>>
   qexists_tac`w'`>>
-  fs[optimal_def,PULL_EXISTS]>>rw[]>>
+  rw[optimal_def]>>
   first_x_assum drule>>
-  rw[]>>
-  pop_assum mp_tac>>
-  DEP_REWRITE_TAC [NUM_LE]>>
-  simp[]>>
-  `∀w f. 0 ≤
-   eval_lin_term w f -
-   iSUM (MAP (λ(c,l). if c < 0 then c else 0) f)` by
-    (rpt(pop_assum kall_tac)>>
-    strip_tac>>Induct>>
-    fs[eval_lin_term_def]>>rw[iSUM_def]>>
-    Cases_on`h`>>rw[]>>
-    Cases_on`r`>>fs[]>>
-    Cases_on`w a`>>fs[]>>
-    intLib.ARITH_TAC)>>
-  simp[]>>
-  pop_assum kall_tac>>
-  intLib.ARITH_TAC
+  simp[NUM_LE]>>
+  simp[Abbr`cost`]
 QED
 
 Theorem optimal_obj_eq:
-  optimal w pbf f ∧
-  optimal w' pbf f ⇒
-  eval_lin_term w f =
-  eval_lin_term w' f
+  optimal w pbf fopt ∧
+  optimal w' pbf fopt ⇒
+  eval_obj fopt w = eval_obj fopt w'
 Proof
   rw[optimal_def]>>
-  last_x_assum drule>>
-  qpat_x_assum`_ w' _` kall_tac>>
-  first_x_assum drule>>
-  intLib.ARITH_TAC
+  metis_tac[obj_cost_11,integerTheory.INT_LE_ANTISYM]
 QED
 
 Theorem optimal_optimal_val:
-  optimal w pbf f ⇒
-  optimal_val pbf (f,c) = SOME (eval_lin_term w f + c)
+  optimal w pbf fopt ⇒
+  optimal_val pbf fopt = SOME (eval_obj fopt w)
 Proof
   rw[]>>
   drule optimal_obj_eq>>
@@ -294,27 +373,29 @@ Proof
   >- (
     fs[satisfiable_def,optimal_def]>>
     metis_tac[])>>
-  `optimal (@w. optimal w pbf f) pbf f` by
+  `optimal (@w. optimal w pbf fopt) pbf fopt` by
     metis_tac[SELECT_AX]>>
   metis_tac[]
 QED
 
+(* w is optimal if no solution is strictly better than it *)
 Theorem optimal_witness:
   satisfies w pbf ∧
   unsatisfiable (
-    (PLt,f,(eval_lin_term w f)) INSERT pbf) ⇒
-  optimal_val pbf (f,c) = SOME (eval_lin_term w f + c)
+    ((case d of PMin => PLt | PMax => PGt),f,eval_lin_term w f) INSERT pbf) ⇒
+  optimal_val pbf (SOME (d,f,c)) = SOME (eval_lin_term w f + c)
 Proof
   rw[]>>
-  match_mp_tac optimal_optimal_val>>
+  ‘optimal w pbf (SOME (d,f,c))’ suffices_by (
+    strip_tac>>
+    drule optimal_optimal_val>>
+    simp[eval_obj_def])>>
   rw[optimal_def]>>
-  fs[unsatisfiable_def,satisfiable_def,satisfies_def,PULL_EXISTS]>>
-  first_x_assum (qspec_then `w'` assume_tac)>>
-  reverse (rw[])
-  >-
-    metis_tac[]>>
-  fs[satisfies_pbc_def]>>
-  intLib.ARITH_TAC
+  gvs[unsatisfiable_def,satisfiable_def,satisfies_def,PULL_EXISTS]>>
+  first_x_assum (qspec_then `w'` mp_tac)>>
+  Cases_on`d`>>
+  rw[eval_obj_def,obj_cost_def]>>
+  gvs[integerTheory.INT_NOT_LT,integerTheory.int_gt]
 QED
 
 Theorem satisfies_simp[simp]:
@@ -666,14 +747,6 @@ Proof
   metis_tac[]
 QED
 
-(* NOTE: NONE case is a dummy, we never use it *)
-Definition eval_obj_def:
-  eval_obj fopt w =
-    case fopt of NONE => 0
-    | SOME (f,c:int) =>
-      eval_lin_term w f + c
-End
-
 (* projecting set ws of solutions onto preserved set *)
 Definition proj_pres_def:
   proj_pres pres ws =
@@ -705,27 +778,47 @@ End
 
 (* Semantics of a conclusion
   Note: lbi, ubi are optional values where
-    NONE represents (positive) infinity
+    NONE represents positive infinity when minimising and
+    negative infinity when maximising (for both lbi and ubi)
 
+  When minimising:
   if lbi = NONE (infinity), then the formula is unsat
   else, lbi = SOME lb where lb is a lower bound on the objective
 
   if ubi = NONE (infinity), no conclusion
   else, ubi = SOME ub where ub is attained by some assignment
+
+  When maximising, symmetrically:
+  if ubi = NONE (-infinity), then the formula is unsat
+  else, ubi = SOME ub where ub is an upper bound on the objective
+
+  if lbi = NONE (-infinity), no conclusion
+  else, lbi = SOME lb where lb is attained by some assignment
 *)
 Definition sem_concl_def:
   (sem_concl pbf obj pres NoConcl = T) ∧
   (sem_concl pbf obj pres DSat = satisfiable pbf) ∧
   (sem_concl pbf obj pres DUnsat = unsatisfiable pbf) ∧
   (sem_concl pbf obj pres (OBounds lbi ubi) =
-    ((case lbi of
-      NONE => unsatisfiable pbf
-    | SOME lb =>
-      (∀w. satisfies w pbf ⇒ lb ≤ eval_obj obj w)) ∧
-    (case ubi of
-      NONE => T
-    | SOME ub =>
-      (∃w. satisfies w pbf ∧ eval_obj obj w ≤ ub)))) ∧
+    case obj of
+      SOME (PMax,_) =>
+      ((case lbi of
+        NONE => T
+      | SOME lb =>
+        (∃w. satisfies w pbf ∧ lb ≤ eval_obj obj w)) ∧
+      (case ubi of
+        NONE => unsatisfiable pbf
+      | SOME ub =>
+        (∀w. satisfies w pbf ⇒ eval_obj obj w ≤ ub)))
+    | _ =>
+      ((case lbi of
+        NONE => unsatisfiable pbf
+      | SOME lb =>
+        (∀w. satisfies w pbf ⇒ lb ≤ eval_obj obj w)) ∧
+      (case ubi of
+        NONE => T
+      | SOME ub =>
+        (∃w. satisfies w pbf ∧ eval_obj obj w ≤ ub)))) ∧
   (sem_concl pbf obj pres (EEnum n complete) =
     (n ≤ CARD (proj_pres pres {w | satisfies w pbf}) ∧
     (complete ⇒
@@ -752,14 +845,14 @@ QED
 
 Definition obj_vars_def:
   (obj_vars NONE = {}) ∧
-  (obj_vars (SOME (xs,c)) =
+  (obj_vars (SOME (d,xs,c)) =
     set (MAP (lit_var o SND) xs))
 End
 
 Definition map_obj_def:
   (map_obj f NONE = NONE) ∧
-  (map_obj f (SOME (xs,c)) =
-    SOME(MAP (λ(a,b). (a, map_lit f b)) xs,c))
+  (map_obj f (SOME (d,xs,c)) =
+    SOME(d,MAP (λ(a,b). (a, map_lit f b)) xs,c))
 End
 
 Theorem eval_obj_map_obj:
@@ -767,7 +860,17 @@ Theorem eval_obj_map_obj:
   eval_obj obj (w o f)
 Proof
   Cases_on`obj`>>rw[map_obj_def,eval_obj_def]>>
-  Cases_on`x`>>simp[map_obj_def,eval_lin_term_MAP]
+  PairCases_on`x`>>simp[map_obj_def,eval_lin_term_MAP]
+QED
+
+Theorem obj_cost_map_obj[simp]:
+  obj_cost (map_obj f obj) x = obj_cost obj x
+Proof
+  Cases_on`obj`
+  >- simp[map_obj_def,obj_cost_def]>>
+  rename1`SOME ob`>>
+  PairCases_on`ob`>>
+  simp[map_obj_def,obj_cost_def]
 QED
 
 Theorem eval_obj_cong:
@@ -775,10 +878,38 @@ Theorem eval_obj_cong:
   eval_obj obj f = eval_obj obj g
 Proof
   Cases_on`obj`>>rw[eval_obj_def]>>
-  TOP_CASE_TAC>>fs[obj_vars_def,MEM_MAP]>>
+  PairCases_on`x`>>fs[obj_vars_def,MEM_MAP]>>
   match_mp_tac eval_lin_term_cong>>
   fs[PULL_EXISTS,FORALL_PROD]>>rw[]>>first_x_assum drule>>
   Cases_on`p_2`>>fs[]
+QED
+
+(* An injective renaming of a formula and objective preserves the objective
+  values of its solutions, in both directions *)
+Theorem sols_map_obj_INJ:
+  INJ f (pbf_vars pbf ∪ obj_vars obj) UNIV ⇒
+  (∀fw. satisfies fw (IMAGE (map_pbc f) pbf) ⇒
+    satisfies (fw o f) pbf ∧
+    eval_obj (map_obj f obj) fw = eval_obj obj (fw o f)) ∧
+  (∀w. satisfies w pbf ⇒
+    ∃fw. satisfies fw (IMAGE (map_pbc f) pbf) ∧
+      eval_obj (map_obj f obj) fw = eval_obj obj w)
+Proof
+  rw[]
+  >- gvs[satisfies_map_pbf]
+  >- simp[eval_obj_map_obj]>>
+  qabbrev_tac`s = pbf_vars pbf ∪ obj_vars obj`>>
+  qexists_tac`w o LINV f s`>>
+  CONJ_TAC
+  >- (
+    irule satisfies_INJ>>
+    simp[Abbr`s`])>>
+  simp[eval_obj_map_obj]>>
+  match_mp_tac eval_obj_cong>>
+  rw[]>>
+  DEP_REWRITE_TAC[LINV_DEF]>>
+  simp[Abbr`s`]>>
+  metis_tac[]
 QED
 
 (* take x, y, z -> bool
@@ -789,9 +920,9 @@ Theorem image_sol_set:
   IMAGE (λpfw. pfw o f)
   (proj_pres (IMAGE f pres)
     {fw | satisfies fw (IMAGE (map_pbc f) pbf) ∧
-           eval_obj (map_obj f obj) fw ≤ v}) =
+           obj_cost obj (eval_obj (map_obj f obj) fw) ≤ v}) =
   proj_pres pres
-    {w | satisfies w pbf ∧ eval_obj obj w ≤ v}
+    {w | satisfies w pbf ∧ obj_cost obj (eval_obj obj w) ≤ v}
 Proof
   rw[proj_pres_def,Once EXTENSION,EQ_IMP_THM]
   >- (
@@ -830,6 +961,7 @@ Proof
     >-
       rw[]>>
     unabbrev_all_tac>>
+    simp[]>>
     match_mp_tac eval_obj_cong>>rw[]>>
     DEP_REWRITE_TAC[LINV_DEF]>>
     fs[]>>metis_tac[])
@@ -908,53 +1040,29 @@ Proof
     first_x_assum (irule_at Any)>>
     simp[SUBSET_DEF])
   >- (
-    simp[eval_obj_map_obj]>>
-    match_mp_tac
-      (METIS_PROVE [] ``(A ⇔ C) ∧ (B ⇔ D) ⇒ ((A ∧ B) ⇔ (C ∧ D))``)>>
-    CONJ_TAC
+    ‘INJ f (pbf_vars pbf ∪ obj_vars obj) UNIV’ by (
+      match_mp_tac INJ_SUBSET>>
+      first_x_assum (irule_at Any)>>
+      simp[SUBSET_DEF])>>
+    drule sols_map_obj_INJ>>
+    strip_tac>>
+    ‘unsatisfiable (IMAGE (map_pbc f) pbf) ⇔ unsatisfiable pbf’ by (
+      simp[unsatisfiable_def]>>
+      match_mp_tac satisfiable_INJ_iff>>
+      match_mp_tac INJ_SUBSET>>
+      first_x_assum (irule_at Any)>>
+      simp[SUBSET_DEF])>>
+    Cases_on`obj`
     >- (
-      every_case_tac>>fs[]
-      >- (
-        simp[unsatisfiable_def]>>
-        match_mp_tac (GSYM satisfiable_INJ_iff)>>
-        match_mp_tac INJ_SUBSET>>
-        first_x_assum (irule_at Any)>>
-        simp[SUBSET_DEF])>>
-      rw[EQ_IMP_THM]
-      >- (
-        first_x_assum match_mp_tac>>
-        metis_tac[satisfies_map_pbf])>>
-      (drule_at Any) satisfies_INJ>>
-      disch_then drule>>simp[]>>
-      impl_tac >- simp[SUBSET_DEF]>>
-      rw[]>>
-      first_x_assum drule>>
-      qmatch_goalsub_abbrev_tac`_ ≤ A ⇒ _ ≤ B`>>
-      qsuff_tac`A=B`
-      >-
-        rw[]>>
-      unabbrev_all_tac>>
-      match_mp_tac eval_obj_cong>>rw[]>>
-      DEP_REWRITE_TAC[LINV_DEF]>>
-      fs[]>>metis_tac[])>>
-    every_case_tac>>fs[]>>
-    rw[EQ_IMP_THM]
-    >- (
-      (drule_at Any) satisfies_INJ>>
-      disch_then drule>>simp[]>>
-      impl_tac >- simp[SUBSET_DEF]>>
-      rw[]>>
-      asm_exists_tac>>simp[]>>
-      qpat_x_assum`_ ≤ _` mp_tac>>
-      qmatch_goalsub_abbrev_tac`A ≤ _ ⇒ B ≤ _`>>
-      qsuff_tac`A=B`
-      >-
-        rw[]>>
-      unabbrev_all_tac>>
-      match_mp_tac eval_obj_cong>>rw[]>>
-      DEP_REWRITE_TAC[LINV_DEF]>>
-      fs[]>>metis_tac[])>>
-    metis_tac[satisfies_map_pbf])
+      gvs[map_obj_def]>>
+      every_case_tac>>
+      metis_tac[])>>
+    rename1`SOME ob`>>
+    PairCases_on`ob`>>
+    Cases_on`ob0`>>
+    gvs[map_obj_def]>>
+    every_case_tac>>
+    metis_tac[])
   >- (
     qmatch_goalsub_abbrev_tac`_ ≤ A ∧ _ ⇔ _ ≤ B ∧ _`>>
     `A = B` by (
@@ -983,6 +1091,12 @@ Datatype:
 End
 
 (* Semantics of an output section wrt a derived bound.
+  The bound b is a value of the input objective obj: only solutions strictly
+  better than b (below b when minimising, above b when maximising) need to
+  be preserved. Solutions are compared by the cost of their objective value
+  (see obj_cost), at every cost threshold v better than the bound's cost.
+  If obj and obj' have different directions, their optimal values are
+  negations of each other.
   TODO: BIJ f uniform or non-uniform in v for Equisolvable?
   TODO: support partial enumeration *)
 Definition sem_output_def:
@@ -993,20 +1107,22 @@ Definition sem_output_def:
     (satisfiable pbf ⇔ satisfiable pbf')) ∧
   (sem_output pbf obj pres bound pbf' obj' pres' Equioptimal =
     ∀v.
-    (case bound of NONE => T | SOME b => v < b) ⇒
+    (case bound of NONE => T | SOME b => v < obj_cost obj b) ⇒
     (
-      (∃w. satisfies w pbf ∧ eval_obj obj w ≤ v) ⇔
-      (∃w'. satisfies w' pbf' ∧ eval_obj obj' w' ≤ v)
+      (∃w. satisfies w pbf ∧ obj_cost obj (eval_obj obj w) ≤ v) ⇔
+      (∃w'. satisfies w' pbf' ∧ obj_cost obj' (eval_obj obj' w') ≤ v)
     )
   ) ∧
   (sem_output pbf obj pres bound pbf' obj' pres' Equisolvable =
     ∀v.
-    (case bound of NONE => T | SOME b => v < b) ⇒
+    (case bound of NONE => T | SOME b => v < obj_cost obj b) ⇒
     ∃f.
     (
         BIJ f
-        (proj_pres pres {w | satisfies w pbf ∧ eval_obj obj w ≤ v})
-        (proj_pres pres' {w' | satisfies w' pbf' ∧ eval_obj obj' w' ≤ v})
+        (proj_pres pres
+          {w | satisfies w pbf ∧ obj_cost obj (eval_obj obj w) ≤ v})
+        (proj_pres pres'
+          {w' | satisfies w' pbf' ∧ obj_cost obj' (eval_obj obj' w') ≤ v})
     )
   )
 End
@@ -1019,39 +1135,29 @@ Proof
   metis_tac[integerTheory.INT_LE_TOTAL]
 QED
 
+(* Equioptimal problems have the same optimal cost; in particular, the same
+  optimal value when their objectives have the same direction *)
 Theorem sem_output_equioptimal_NONE_optimal_val:
-  sem_output pbf (SOME obj) pres NONE pbf' (SOME obj') pres' Equioptimal ⇒
-  optimal_val pbf obj = optimal_val pbf' obj'
+  sem_output pbf obj pres NONE pbf' obj' pres' Equioptimal ⇒
+  OPTION_MAP (obj_cost obj) (optimal_val pbf obj) =
+  OPTION_MAP (obj_cost obj') (optimal_val pbf' obj')
 Proof
-  strip_tac>>drule sem_output_equioptimal_NONE_imp_equisatisfiable>>
-  gvs[sem_output_def]>>
-  Cases_on`obj`>>Cases_on`obj'`>>
-  rename1`optimal_val _ (f,c) = _ _ (f',c')`>>
+  strip_tac>>
+  drule sem_output_equioptimal_NONE_imp_equisatisfiable>>
   reverse (Cases_on`satisfiable pbf`)
   >-
-    rw[optimal_val_def]>>
-  rw[]>>
+    rw[sem_output_def,optimal_val_def]>>
+  rw[sem_output_def]>>
   gvs[satisfiable_def]>>
-  imp_res_tac optimal_exists >>
-  pop_assum (qspec_then`f` mp_tac)>>
-  pop_assum (qspec_then`f'` mp_tac)>>
-  rw[]>>
-  drule optimal_optimal_val>>
-  disch_then(qspec_then`c` mp_tac)>>
-  pop_assum mp_tac>>
-  drule optimal_optimal_val>>
-  disch_then(qspec_then`c'` mp_tac)>>
-  rw[]>>gvs[eval_obj_def,optimal_def]>>
-  gvs[EQ_IMP_THM,FORALL_AND_THM,PULL_EXISTS]>>
-  last_x_assum drule>>
-  last_x_assum drule>>
-  rename1`eval_lin_term ww _ + _ = eval_lin_term ww' _ + _`>>
-  disch_then(qspec_then`eval_lin_term ww' f' + c'` assume_tac)>>
-  disch_then(qspec_then`eval_lin_term ww f + c` assume_tac)>>
-  gvs[]>>
-  last_x_assum drule>>
-  last_x_assum drule>>
-  intLib.ARITH_TAC
+  ‘∃w1. optimal w1 pbf obj’ by
+    metis_tac[optimal_exists]>>
+  ‘∃w2. optimal w2 pbf' obj'’ by
+    metis_tac[optimal_exists]>>
+  imp_res_tac optimal_optimal_val>>
+  simp[]>>
+  gvs[sem_output_def,optimal_def]>>
+  metis_tac[integerTheory.INT_LE_ANTISYM,integerTheory.INT_LE_TRANS,
+    integerTheory.INT_LE_REFL]
 QED
 
 Theorem sem_output_equisolvable_imp_equioptimal:
@@ -1064,37 +1170,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem eval_term_bounded:
-  eval_term w h ≤ ABS (FST h)
-Proof
-  Cases_on`h`>>rw[]>>
-  Cases_on`r`>>rw[]>>
-  Cases_on`w a`>>fs[]>>
-  intLib.ARITH_TAC
-QED
-
-Theorem eval_lin_term_bounded:
-  ∀w. eval_lin_term w lin ≤ iSUM (MAP (ABS o FST) lin)
-Proof
-  simp[eval_lin_term_def]>>
-  Induct_on`lin`>>rw[iSUM_def]>>
-  rw[]>>
-  assume_tac eval_term_bounded>>
-  last_x_assum (qspec_then`w` assume_tac)>>
-  intLib.ARITH_TAC
-QED
-
-(* Can give a more precise bound ... *)
-Theorem eval_obj_bounded:
-  ∃v. ∀w. eval_obj obj w ≤ v
-Proof
-  rw[eval_obj_def]>>every_case_tac>>gvs[]
-  >- intLib.ARITH_TAC>>
-  qexists_tac`iSUM(MAP(ABS o FST) q) + r`>>
-  simp[]>>
-  metis_tac[eval_lin_term_bounded]
-QED
-
 (* The unbounded version, i.e., all solutions are preserved.
   This should be the main case where we will use this... *)
 Theorem sem_output_equisolvable_NONE:
@@ -1104,50 +1179,44 @@ Theorem sem_output_equisolvable_NONE:
       (proj_pres pres {w | satisfies w pbf})
       (proj_pres pres' {w' | satisfies w' pbf'})
 Proof
-  rw[sem_output_def,EQ_IMP_THM]>>
+  rw[sem_output_def]>>
   `∃v.
-    (∀w. eval_obj obj w ≤ v) ∧
-    (∀w. eval_obj obj' w ≤ v) ` by
-      metis_tac[eval_obj_bounded,integerTheory.INT_LE_TRANS,integerTheory.INT_LE_TOTAL]>>
-  rw[]>>
-  first_x_assum(qspec_then`v` mp_tac)>>
-  rw[]
+    (∀w. ABS (eval_obj obj w) ≤ v) ∧
+    (∀w. ABS (eval_obj obj' w) ≤ v)` by
+      metis_tac[eval_obj_bounded,integerTheory.INT_LE_TRANS,
+        integerTheory.INT_LE_TOTAL]>>
+  first_x_assum(qspec_then`v` strip_assume_tac)>>
+  qexists_tac`f`>>
+  qmatch_asmsub_abbrev_tac`BIJ f (_ _ A) (_ _ B)`>>
+  `A = {w | satisfies w pbf} ∧ B = {w' | satisfies w' pbf'}` by (
+    unabbrev_all_tac>>
+    rw[EXTENSION]>>
+    metis_tac[obj_cost_le_ABS,integerTheory.INT_LE_TRANS])>>
+  gvs[]
 QED
 
+(* The optimal solutions are those whose cost is at most the optimal cost *)
 Theorem optimal_val_iff:
-  optimal_val pbf (ob,c) = SOME v ⇒
-  (optimal w pbf ob
+  optimal_val pbf obj = SOME v ⇒
+  (optimal w pbf obj
   ⇔
-  satisfies w pbf ∧ eval_obj (SOME (ob,c)) w ≤ v)
+  satisfies w pbf ∧ obj_cost obj (eval_obj obj w) ≤ obj_cost obj v)
 Proof
-  strip_tac>>
-  eq_tac
-  >- (
-    strip_tac>>
-    drule optimal_optimal_val>>
-    disch_then(qspec_then`c` assume_tac)>>
-    gvs[optimal_val_def,eval_obj_def,optimal_def])>>
-  rw[]>>
-  drule optimal_exists>>
-  disch_then(qspec_then`ob` assume_tac)>>
-  gvs[]>>
-  drule optimal_optimal_val>>
-  disch_then(qspec_then`c` assume_tac)>>
-  gvs[]>>
+  rw[optimal_val_def]>>
+  gvs[satisfiable_def]>>
+  ‘optimal (@w. optimal w pbf obj) pbf obj’ by
+    metis_tac[optimal_exists,SELECT_AX]>>
   gvs[optimal_def]>>
-  rw[]>>
-  gvs[eval_obj_def]>>
-  first_x_assum drule>>
-  intLib.ARITH_TAC
+  metis_tac[integerTheory.INT_LE_TRANS]
 QED
 
 (* In particular, there is a bijection on projections of the optimal solutions *)
 Theorem sem_output_equisolvable_NONE_2:
-  sem_output pbf (SOME (ob,c)) pres NONE pbf' (SOME (ob',c')) pres' Equisolvable ⇒
+  sem_output pbf obj pres NONE pbf' obj' pres' Equisolvable ⇒
   ∃f.
     BIJ f
-      (proj_pres pres {w | optimal w pbf ob})
-      (proj_pres pres' {w' | optimal w' pbf' ob'})
+      (proj_pres pres {w | optimal w pbf obj})
+      (proj_pres pres' {w' | optimal w' pbf' obj'})
 Proof
   rw[]>>
   reverse (Cases_on`satisfiable pbf`)
@@ -1160,10 +1229,13 @@ Proof
   drule sem_output_equioptimal_NONE_optimal_val>>
   pop_assum kall_tac>>
   strip_tac>>
-  `∃v. optimal_val pbf (ob,c) = SOME v` by
+  `∃v. optimal_val pbf obj = SOME v` by
     gvs[optimal_val_def]>>
+  `∃v'. optimal_val pbf' obj' = SOME v'` by (
+    Cases_on`optimal_val pbf' obj'`>>
+    gvs[])>>
   gvs[sem_output_def]>>
-  first_x_assum(qspec_then`v` mp_tac)>>
+  first_x_assum(qspec_then`obj_cost obj v` mp_tac)>>
   rw[]>>
   qexists_tac`f`>>
   qmatch_asmsub_abbrev_tac`BIJ f (_ _ A) (_ _ B)`>>
@@ -1203,90 +1275,22 @@ Proof
     match_mp_tac INJ_SUBSET>>
     asm_exists_tac>>simp[SUBSET_DEF])
   >- (
-    simp[eval_obj_map_obj]>>
-    ho_match_mp_tac (METIS_PROVE []
-    ``(∀v. P v ⇒ (X v ⇔ Y v)) ⇒
-      ((∀v. P v ⇒ X v) ⇔ (∀v. P v ⇒ Y v))``)>>
-    rw[EQ_IMP_THM]>>
-    fs[PULL_EXISTS]
-    >- (
-      (* Undo mapping g in concl *)
-      (irule_at Any) satisfies_INJ>>
-      first_assum (irule_at Any)>>
-      simp[SUBSET_DEF]>>
-      (* Undo mapping f in assms *)
-      drule (iffLR satisfies_map_pbf)>> strip_tac>>
-      (* implies *)
-      first_x_assum drule_all>>rw[]>>
-      (* Solve *)
+    `INJ f (pbf_vars pbf ∪ obj_vars obj) UNIV ∧
+     INJ g (pbf_vars pbf' ∪ obj_vars obj') UNIV` by (
+      conj_tac>>
+      match_mp_tac INJ_SUBSET>>
       first_x_assum (irule_at Any)>>
-      pop_assum mp_tac>>
-      qmatch_goalsub_abbrev_tac`A ≤ _ ⇒ B ≤ _`>>
-      qsuff_tac`A=B`
-      >-
-        rw[]>>
-      unabbrev_all_tac>>
-      match_mp_tac eval_obj_cong>>rw[]>>
-      DEP_REWRITE_TAC[LINV_DEF]>>
-      fs[]>>metis_tac[])
-    >- (
-      (* Undo mapping f in concl *)
-      (irule_at Any) satisfies_INJ>>
-      first_assum (irule_at Any)>>
-      simp[SUBSET_DEF]>>
-      (* Undo mapping g in assms *)
-      drule (iffLR satisfies_map_pbf)>> strip_tac>>
-      (* implies *)
-      first_x_assum drule_all>>rw[]>>
-      (* Solve *)
-      first_x_assum (irule_at Any)>>
-      pop_assum mp_tac>>
-      qmatch_goalsub_abbrev_tac`A ≤ _ ⇒ B ≤ _`>>
-      qsuff_tac`A=B`
-      >-
-        rw[]>>
-      unabbrev_all_tac>>
-      match_mp_tac eval_obj_cong>>rw[]>>
-      DEP_REWRITE_TAC[LINV_DEF]>>
-      fs[]>>metis_tac[])
-    >- (
-      (* map f in assums *)
-      (drule_at Any) satisfies_INJ>>
-      disch_then drule>>simp[SUBSET_DEF]>>
-      strip_tac>>
-      (* implies *)
-      first_x_assum drule>>
-      impl_tac>- (
-        qpat_x_assum`_ ≤ v` mp_tac>>
-        qmatch_goalsub_abbrev_tac`A ≤ _ ⇒ B ≤ _`>>
-        qsuff_tac`A=B`
-        >-
-          rw[]>>
-        unabbrev_all_tac>>
-        match_mp_tac eval_obj_cong>>rw[]>>
-        DEP_REWRITE_TAC[LINV_DEF]>>
-        fs[]>>metis_tac[])>>
-      rw[]>>
-      metis_tac[satisfies_map_pbf])
-    >- (
-      (* map g in assums *)
-      (drule_at Any) (INST_TYPE [beta |-> delta] satisfies_INJ)>>
-      disch_then drule>>simp[SUBSET_DEF]>>
-      strip_tac>>
-      (* implies *)
-      first_x_assum drule>>
-      impl_tac>- (
-        qpat_x_assum`_ ≤ v` mp_tac>>
-        qmatch_goalsub_abbrev_tac`A ≤ _ ⇒ B ≤ _`>>
-        qsuff_tac`A=B`
-        >-
-          rw[]>>
-        unabbrev_all_tac>>
-        match_mp_tac eval_obj_cong>>rw[]>>
-        DEP_REWRITE_TAC[LINV_DEF]>>
-        fs[]>>metis_tac[])>>
-      rw[]>>
-      metis_tac[satisfies_map_pbf]))
+      simp[SUBSET_DEF])>>
+    imp_res_tac sols_map_obj_INJ>>
+    `∀v.
+      ((∃w. satisfies w pbf ∧ obj_cost obj (eval_obj obj w) ≤ v) ⇔
+       (∃fw. satisfies fw (IMAGE (map_pbc f) pbf) ∧
+         obj_cost obj (eval_obj (map_obj f obj) fw) ≤ v)) ∧
+      ((∃w. satisfies w pbf' ∧ obj_cost obj' (eval_obj obj' w) ≤ v) ⇔
+       (∃gw. satisfies gw (IMAGE (map_pbc g) pbf') ∧
+         obj_cost obj' (eval_obj (map_obj g obj') gw) ≤ v))` by
+      metis_tac[]>>
+    simp[])
   >- (
     qmatch_asmsub_abbrev_tac`INJ f fd _`>>
     qmatch_asmsub_abbrev_tac`INJ g gd _`>>
@@ -1328,6 +1332,126 @@ Proof
         simp[Once BIJ_SYM]>>
         metis_tac[BIJ_IMAGE_proj_pres]) >>
       metis_tac[BIJ_SYM,BIJ_TRANS]))
+QED
+
+(* Every objective is equivalent to minimising its cost *)
+Definition min_obj_def:
+  min_obj NONE = NONE ∧
+  min_obj (SOME (PMin,f,c)) = SOME (PMin,f,c) ∧
+  min_obj (SOME (PMax,f,c)) = SOME (PMin,MAP (λ(a,l). (-a,l)) f,-c)
+End
+
+Theorem eval_lin_term_neg:
+  eval_lin_term w (MAP (λ(a,l). (-a,l)) f) = -eval_lin_term w f
+Proof
+  Induct_on`f`>>
+  simp[FORALL_PROD,integerTheory.INT_NEG_ADD,integerTheory.INT_MUL_LNEG]
+QED
+
+Theorem eval_obj_min_obj:
+  eval_obj (min_obj obj) w = obj_cost obj (eval_obj obj w)
+Proof
+  Cases_on`obj`
+  >- simp[min_obj_def,eval_obj_def,obj_cost_def]>>
+  rename1`SOME ob`>>
+  PairCases_on`ob`>>
+  Cases_on`ob0`>>
+  simp[min_obj_def,eval_obj_def,obj_cost_def,eval_lin_term_neg,
+    integerTheory.INT_NEG_ADD]
+QED
+
+Theorem min_obj_cases:
+  ∀obj. min_obj obj = NONE ∨ ∃f c. min_obj obj = SOME (PMin,f,c)
+Proof
+  Cases
+  >- simp[min_obj_def]>>
+  rename1`SOME ob`>>
+  PairCases_on`ob`>>
+  Cases_on`ob0`>>
+  simp[min_obj_def]
+QED
+
+Theorem obj_cost_min_obj[simp]:
+  obj_cost (min_obj obj) x = x
+Proof
+  Cases_on`obj`
+  >- simp[min_obj_def,obj_cost_def]>>
+  rename1`SOME ob`>>
+  PairCases_on`ob`>>
+  Cases_on`ob0`>>
+  simp[min_obj_def,obj_cost_def]
+QED
+
+(* A conclusion about the cost of obj, i.e., about minimising min_obj obj.
+  Bounds on the value of a maximised objective are negated and swapped *)
+Definition obj_cost_concl_def:
+  (obj_cost_concl obj (OBounds lbi ubi) =
+    case obj of
+      SOME (PMax,_) =>
+        OBounds (OPTION_MAP (λv. -v) ubi) (OPTION_MAP (λv. -v) lbi)
+    | _ => OBounds lbi ubi) ∧
+  (obj_cost_concl obj concl = concl)
+End
+
+Theorem obj_cost_concl_obj_cost_concl[simp]:
+  obj_cost_concl obj (obj_cost_concl obj concl) = concl
+Proof
+  Cases_on`concl`>>
+  rw[obj_cost_concl_def]>>
+  every_case_tac>>
+  gvs[obj_cost_concl_def,OPTION_MAP_COMPOSE,combinTheory.o_DEF]
+QED
+
+Theorem sem_concl_min_obj:
+  sem_concl pbf (min_obj obj) pres (obj_cost_concl obj concl) =
+  sem_concl pbf obj pres concl
+Proof
+  Cases_on`concl`>>
+  simp[obj_cost_concl_def,sem_concl_def]>>
+  rename1`OBounds lbi ubi`>>
+  Cases_on`obj`
+  >- simp[min_obj_def,sem_concl_def]>>
+  rename1`SOME ob`>>
+  PairCases_on`ob`>>
+  Cases_on`ob0`>>
+  simp[sem_concl_def,eval_obj_min_obj]>>
+  simp[min_obj_def,obj_cost_def]>>
+  Cases_on`lbi`>>
+  Cases_on`ubi`>>
+  simp[CONJ_COMM]
+QED
+
+Theorem sem_output_min_obj:
+  sem_output pbf (min_obj obj) pres (OPTION_MAP (obj_cost obj) bound)
+    pbf' (min_obj obj') pres' output =
+  sem_output pbf obj pres bound pbf' obj' pres' output
+Proof
+  Cases_on`output`>>
+  Cases_on`bound`>>
+  simp[sem_output_def,eval_obj_min_obj]
+QED
+
+(* For a minimisation objective (min_obj obj = obj), the cost is the value and
+  the bounds conclusion takes its minimisation form *)
+Theorem obj_cost_min:
+  min_obj obj = obj ⇒ obj_cost obj x = x
+Proof
+  metis_tac[obj_cost_min_obj]
+QED
+
+Theorem sem_concl_OBounds_min:
+  min_obj obj = obj ⇒
+  (sem_concl pbf obj pres (OBounds lbi ubi) ⇔
+    (case lbi of
+      NONE => unsatisfiable pbf
+    | SOME lb => ∀w. satisfies w pbf ⇒ lb ≤ eval_obj obj w) ∧
+    (case ubi of
+      NONE => T
+    | SOME ub => ∃w. satisfies w pbf ∧ eval_obj obj w ≤ ub))
+Proof
+  strip_tac>>
+  ‘obj = NONE ∨ ∃f c. obj = SOME (PMin,f,c)’ by metis_tac[min_obj_cases]>>
+  gvs[sem_concl_def]
 QED
 
 (* More convenient input representation as lists, used downstream *)
