@@ -121,7 +121,7 @@ Definition find_min_def:
 (find_min (Tree Empty x b) = x) ∧
 (find_min (Tree a x b) = find_min a)
 End
-val r = cml_trans_pre "" find_min_def;
+val r = cml_trans_pre "find_min_pre" find_min_def;
 
 val find_min_ind = fetch "-" "find_min_ind"
 
@@ -130,7 +130,7 @@ Definition delete_min_def:
 (delete_min (Tree (Tree Empty x b) y c) = Tree b y c) ∧
 (delete_min (Tree (Tree a x b) y c) = Tree (delete_min a) x (Tree b y c))
 End
-val r = cml_trans_pre "" delete_min_def;
+val r = cml_trans_pre "delete_min_pre" delete_min_def;
 
 val delete_min_ind = fetch "-" "delete_min_ind"
 

@@ -482,7 +482,9 @@ val def = DEDUCT_ANTISYM_RULE_def |> cml_m_trans
 val def = new_specification_def |> cml_m_trans
 val def = new_basic_definition_def |> assert_check [‘tm’] |> cml_m_trans
 
-val def = holSyntaxExtraTheory.instance_subst_def |> PURE_REWRITE_RULE [MEM_EXISTS] |> cml_trans_pre ""
+val def = holSyntaxExtraTheory.instance_subst_def
+          |> PURE_REWRITE_RULE [MEM_EXISTS]
+          |> cml_trans_pre "instance_subst_pre"
 
 Theorem instance_subst_pre[local]:
   ∀l s e. instance_subst_pre l s e
@@ -611,7 +613,7 @@ val def = holSyntaxExtraTheory.unify_types_def
                                 GSYM normalise_tyvars_subst_alt_eqn,
                                 MEM_EXISTS,
                                 PURE_REWRITE_RULE[GSYM FUN_EQ_THM] (GSYM (cj 1 holKernelProofTheory.type_subst))]
-          |> cml_trans_pre ""
+          |> cml_trans_pre "unify_types_pre"
 
 Theorem unify_types_pre[local]:
   ∀l sigma. unify_types_pre l sigma
@@ -691,7 +693,7 @@ val def = holSyntaxCyclicityTheory.instance_LR_compute_def |> cml_trans
 
 val def = holSyntaxCyclicityTheory.is_instance_LR_compute_def |> cml_trans
 
-val def = dep_step_compute_def |> cml_m_trans_pre ""
+val def = dep_step_compute_def |> cml_m_trans_pre "dep_step_compute_pre"
 
 val _ = Q.prove(
   ‘∀dep l res s. dep_step_compute_pre s dep l res’,

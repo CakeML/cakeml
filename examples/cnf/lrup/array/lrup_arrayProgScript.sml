@@ -121,7 +121,7 @@ QED
   frame association and GC slack *)
 val sep_triv = metis_tac[SEP_IMP_REFL_gc,SEP_IMP_REFL,STAR_ASSOC,STAR_COMM];
 
-val res = cml_trans_pre "" parse_lrup_chunk_def;
+val res = cml_trans_pre "parse_lrup_chunk_pre" parse_lrup_chunk_def;
 
 Theorem parse_lrup_chunk_pre[local]:
   ∀s. parse_lrup_chunk_pre s

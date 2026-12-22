@@ -53,7 +53,7 @@ val _ = use_long_names := true;
  *   - This is a discrepancy between HOL's standard libraries and mllist.
  *     Probably the compiler should be using the mllist versions?
  *)
-val res = cml_trans_pre "" listTheory.EL;
+val res = cml_trans_pre "list_el_pre" listTheory.EL;
 val list_el_pre = Q.prove(
   `!n xs. list_el_pre n xs = (n < LENGTH xs)`,
   Induct THEN Cases_on `xs` THEN ONCE_REWRITE_TAC [fetch "-" "list_el_pre_def"]
@@ -67,7 +67,7 @@ val res = cml_trans listTheory.TAKE_def;
 val res = cml_trans listTheory.DROP_def;
 
 val list_list_to_set_pre_def =
-  cml_trans_pre "" (INST_TYPE [beta |-> alpha] listTheory.LIST_TO_SET_DEF);
+  cml_trans_pre "list_list_to_set_pre" (INST_TYPE [beta |-> alpha] listTheory.LIST_TO_SET_DEF);
 
 Theorem list_list_to_set_pre[local]:
   ∀l x. list_list_to_set_pre l x
@@ -131,7 +131,7 @@ val res = cml_trans $ alistTheory.ADELKEY_def;
 
 val r = cml_trans miscTheory.make_even_def;
 
-val misc_anub_pre_def = cml_auto_trans_pre "" miscTheory.anub_def;
+val misc_anub_pre_def = cml_auto_trans_pre "misc_anub_pre" miscTheory.anub_def;
 
 Theorem misc_anub_pre[local]:
   ∀l acc. misc_anub_pre l acc
@@ -173,7 +173,7 @@ val res = cml_trans sortingTheory.PARTITION_DEF;
 (* Signed constants and bit operations are independent of the target width. *)
 val _ = cml_trans int_bitwiseTheory.int_not_def;
 val _ = cml_trans int_bitwiseTheory.bits_of_num_def;
-val _ = cml_trans_pre "" int_bitwiseTheory.bits_of_int_def;
+val _ = cml_trans_pre "int_bitwise_bits_of_int_pre" int_bitwiseTheory.bits_of_int_def;
 
 Theorem int_bitwise_bits_of_int_pre[local]:
   ∀i. int_bitwise_bits_of_int_pre i
@@ -208,7 +208,9 @@ fun translate_word_conversions ty = let
   val spec = INST_TYPE [alpha |-> ty]
   val conv = GEN_ALL o CONV_RULE wordsLib.WORD_CONV o spec o SPEC_ALL
   val _ = cml_trans (integer_wordTheory.w2i_eq_w2n |> conv)
-  val pre_def = cml_trans_pre "" (multiwordTheory.n2mw_def |> conv)
+  val width = Arbnum.toString (fcpSyntax.dest_numeric_type ty)
+  val pre_def = cml_trans_pre ("multiword_n2mw_" ^ width ^ "_pre")
+                  (multiwordTheory.n2mw_def |> conv)
   val pre_tm = pre_def |> SPEC_ALL |> concl |> lhs
   val n = mk_var ("n", type_of (rand pre_tm))
   val pre_tm = mk_forall (n, mk_comb (rator pre_tm, n))
@@ -264,7 +266,7 @@ val _ = use_long_names := false;
 val _ = cml_trans bitstringTheory.zero_extend_def
 val _ = cml_trans bitstringTheory.fixwidth_def
 val _ = cml_auto_trans bitstringTheory.field_def
-val _ = cml_auto_trans_pre "" bitstringTheory.v2n_def;
+val _ = cml_auto_trans_pre "v2n_pre" bitstringTheory.v2n_def;
 
 Theorem l2n_pre:
   ∀b a. a ≠ 0 ⇒ l2n_pre a b

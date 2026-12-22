@@ -29,7 +29,7 @@ val r = cml_trans breakdist_def;
 val r = cml_trans REPLICATE;
 val r = cml_trans (blanks_def |> REWRITE_RULE [GSYM sub_check_def]);
 val r = cml_trans SmartAppend_def;
-val r = cml_trans_pre "" (print_list_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = cml_trans_pre "print_list_pre" (print_list_def |> REWRITE_RULE [GSYM sub_check_def]);
 
 Theorem print_list_pre[local]:
   ∀bs af sp mr xs. print_list_pre bs af sp mr xs
@@ -70,7 +70,7 @@ val r = cml_trans dest_binder_PMATCH;
 val r = cml_trans pp_paren_blk_def;
 val r = cml_trans pp_seq_def;
 val r = cml_trans interleave_def;
-val r = cml_trans_pre "" pp_term_def;
+val r = cml_trans_pre "pp_term_pre" pp_term_def;
 
 Theorem pp_term_pre[local]:
   ∀x y. pp_term_pre x y
@@ -113,13 +113,13 @@ val r = cml_trans OPTION_MAP_DEF;
 val r = cml_trans FOLDL;
 val r = cml_trans holSyntaxExtraTheory.match_type_def;
 
-val r = cml_m_trans_pre "" find_axiom_def;
+val r = cml_m_trans_pre "find_axiom_pre" find_axiom_def;
 
 Theorem find_axiom_pre:
   EVERY welltyped (FST x) ∧ welltyped (SND x) ⇒ find_axiom_pre st x
 Proof
   once_rewrite_tac [fetch "-" "find_axiom_pre_def"]
-  >> rw [aconv_1_pre_def]
+  >> rw [aconv_pre_def]
   >> match_mp_tac raconv_pre
   >> gvs [EVERY_MEM]
 QED
@@ -141,7 +141,7 @@ val r = cml_m_trans getNvs_def;
 val r = cml_m_trans getCns_def;
 val r = cml_m_trans getTys_def;
 val r = cml_m_trans getTms_def;
-val r = cml_m_trans_pre "" BETA_CONV_def;
+val r = cml_m_trans_pre "beta_conv_pre" BETA_CONV_def;
 
 Theorem beta_conv_pre:
   STATE defs st ∧ TERM defs x ⇒ beta_conv_pre st x
@@ -172,7 +172,7 @@ val r = cml_trans obj2str_applist_def;
 val r = cml_trans st2str_applist_def;
 
 val r = cml_m_trans holKernelTheory.map_def;
-val r = cml_m_trans_pre "" readLine_def;
+val r = cml_m_trans_pre "readline_pre" readLine_def;
 
 (* The reader's stack and object accessors leave the kernel state unchanged. *)
 
@@ -329,7 +329,7 @@ val r = cml_trans line_Fail_def;
 val r = cml_trans strh_aux_def;
 
 val r = cml_trans strh_def;
-val r = cml_trans_pre "" (s2c_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = cml_trans_pre "s2c_pre" (s2c_def |> REWRITE_RULE [GSYM sub_check_def]);
 
 Theorem s2c_pre[local]:
   ∀s. s2c_pre s
@@ -344,7 +344,7 @@ val r = cml_trans (str_prefix_def |> REWRITE_RULE [GSYM sub_check_def]);
 
 val r = cml_trans tokenize_def;
 
-val r = cml_m_trans_pre "" readLines_def;
+val r = cml_m_trans_pre "readlines_pre" readLines_def;
 Theorem readlines_pre:
   ∀st1 l s. STATE defs st1 ∧ READER_STATE defs l ⇒ readlines_pre st1 l s
 Proof

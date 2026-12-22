@@ -11,7 +11,7 @@ Libs
 val _ = translation_extends "npbc_parseProg";
 
 val _ = cml_trans mk_lit_def;
-val _ = cml_trans_pre "" parse_wclause_def;
+val _ = cml_trans_pre "parse_wclause_pre" parse_wclause_def;
 
 val parse_wclause_pre = Q.prove(`
   parse_wclause_pre x ⇔ T`,
@@ -252,7 +252,7 @@ val res = cml_trans lit_le_def;
 val res = cml_trans sorted_nub_aux_def;
 val res = cml_trans sorted_nub_def;
 val res = cml_trans canon_clause_def;
-val res = cml_trans_pre "" wclause_to_pbc_def;
+val res = cml_trans_pre "wclause_to_pbc_pre" wclause_to_pbc_def;
 
 val wclause_to_pbc_pre = Q.prove(`
   wclause_to_pbc_pre x <=> T`,
@@ -402,8 +402,8 @@ Definition map_concl_to_string_def:
     | NONE => INL «c Unexpected conclusion type\n»)
 End
 
-val res = cml_trans_pre "" nn_int_def;
-val res = cml_trans_pre "" conv_concl_def;
+val res = cml_trans_pre "nn_int_pre" nn_int_def;
+val res = cml_trans_pre "conv_concl_pre" conv_concl_def;
 
 val conv_concl_pre = Q.prove(
   `∀y. conv_concl_pre y <=> T`,

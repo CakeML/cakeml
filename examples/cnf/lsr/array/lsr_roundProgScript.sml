@@ -17,7 +17,7 @@ val _ = translation_extends "ccnf_parseProg";
   RUP-level additions
  ***)
 
-val res = cml_trans_pre "" skip_hints_vb_def;
+val res = cml_trans_pre "skip_hints_vb_pre" skip_hints_vb_def;
 
 Theorem skip_hints_vb_pre:
   ∀s i len. len ≤ strlen s ∧ i ≤ len ⇒ skip_hints_vb_pre s i len

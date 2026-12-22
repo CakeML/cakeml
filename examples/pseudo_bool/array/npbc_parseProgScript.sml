@@ -14,7 +14,7 @@ val _ = computeLib.upd_compset (fn c => computeLib.set_skip c “COND” (SOME 1
 
 val r = cml_trans numbers_ok_def;
 val r = cml_trans rup_hint_ok_def;
-val r = cml_trans_pre "" tok_nums_def;
+val r = cml_trans_pre "tok_nums_pre" tok_nums_def;
 
 Theorem tok_nums_pre[local]:
   (∀xs. numbers_ok xs ⇒ tok_nums_pre xs) ∧
@@ -26,7 +26,7 @@ Proof
   gvs[numbers_ok_def,rup_hint_ok_def,AllCaseEqs(),integerTheory.int_ge]
 QED
 
-val r = cml_trans_pre "" strip_numbers_ok;
+val r = cml_trans_pre "strip_numbers_pre" strip_numbers_ok;
 
 Theorem strip_numbers_pre[local]:
   strip_numbers_pre xs ⇔ T
@@ -51,7 +51,7 @@ Proof
 QED
 
 (* Character codes are below 256: compared as small integers *)
-val r = cml_trans_pre "" (goodChars_small
+val r = cml_trans_pre "goodchars_pre" (goodChars_small
   |> REWRITE_RULE [goodChar_eq]
   |> REWRITE_RULE [GSYM smallnum_lt_def,GSYM smallnum_le_def,GSYM smallnum_eq_def]);
 
@@ -66,7 +66,7 @@ Proof
   decide_tac
 QED
 
-val r = cml_trans_pre "" goodString_def;
+val r = cml_trans_pre "goodstring_pre" goodString_def;
 
 Theorem goodstring_pre[local]:
   ∀x. goodstring_pre x = T
@@ -91,7 +91,7 @@ Proof
   rw[smallnum_lt_str_def,smallnum_sub_str_def]
 QED
 
-val r = cml_trans_pre "" (parse_lit_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "parse_lit_pre" (parse_lit_def |> REWRITE_RULE [strlen_small]);
 
 Theorem parse_lit_pre[local]:
   parse_lit_pre s ⇔ T
@@ -106,7 +106,8 @@ val _ = parse_lit_pre |> update_precondition;
 
 val r = cml_trans binopc_def;
 
-val r = cml_trans_pre "" (parse_cutting_aux_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "parse_cutting_aux_pre"
+          (parse_cutting_aux_def |> REWRITE_RULE [strlen_small]);
 
 Theorem parse_cutting_aux_pre[local]:
   ∀y z. parse_cutting_aux_pre y z ⇔ T
@@ -146,7 +147,7 @@ val r = cml_trans pbcTheory.negate_op_def;
 val r = cml_trans ge_of_def;
 val r = cml_trans pbcTheory.negate_def;
 val r = cml_trans rel_ges_def;
-val r = cml_trans_pre "" (merge_const_def |> REWRITE_RULE [lit_var_case]);
+val r = cml_trans_pre "merge_const_pre" (merge_const_def |> REWRITE_RULE [lit_var_case]);
 
 Theorem merge_const_pre[local]:
   ∀c1 l1 xs n. merge_const_pre c1 l1 xs n
@@ -160,7 +161,7 @@ QED
 
 val _ = merge_const_pre |> update_precondition;
 
-val r = cml_trans_pre "" (merge_terms_def |> REWRITE_RULE [lit_var_case]);
+val r = cml_trans_pre "merge_terms_pre" (merge_terms_def |> REWRITE_RULE [lit_var_case]);
 
 Theorem merge_terms_pre[local]:
   ∀c1 l1 xs. merge_terms_pre c1 l1 xs
@@ -194,7 +195,7 @@ val r = cml_trans mk_npbc_def;
 val r = cml_trans parse_constraint_front_def;
 val r = cml_trans parse_pbc_rest_def;
 
-val r = cml_trans_pre "" strip_rup_hint_ok;
+val r = cml_trans_pre "strip_rup_hint_pre" strip_rup_hint_ok;
 
 Theorem strip_rup_hint_pre[local]:
   strip_rup_hint_pre xs ⇔ T
@@ -211,7 +212,7 @@ val r = cml_trans start_subproof_def;
 val r = cml_trans parse_red_header_def;
 val r = cml_trans parse_pbc_header_def;
 
-val r = cml_trans_pre "" (strip_term_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "strip_term_pre" (strip_term_def |> REWRITE_RULE [strlen_small]);
 
 Theorem strip_term_pre[local]:
   strip_term_pre s ⇔ T
@@ -226,7 +227,7 @@ val _ = strip_term_pre |> update_precondition;
 val _ = cml_trans is_numeric_def;
 val _ = cml_trans is_num_prefix_def;
 
-val r = cml_trans_pre "" (int_start_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "int_start_pre" (int_start_def |> REWRITE_RULE [strlen_small]);
 
 Theorem int_start_pre[local]:
   int_start_pre s ⇔ T
@@ -243,7 +244,7 @@ val r = cml_trans term_last_def;
 val r = cml_trans replace_last_def;
 val r = cml_trans strip_term_line_last;
 
-val r = cml_trans_pre "" colon_id_opt_def;
+val r = cml_trans_pre "colon_id_opt_pre" colon_id_opt_def;
 val colon_id_opt_pre_def = fetch "-" "colon_id_opt_pre_def";
 val colon_id_opt_pre = Q.prove(
   `∀x. colon_id_opt_pre x <=> T`,
@@ -298,7 +299,7 @@ Proof
   metis_tac[]
 QED
 
-val r = cml_trans_pre "" (parse_hash_num_def |> REWRITE_RULE [strlen_small]
+val r = cml_trans_pre "parse_hash_num_pre" (parse_hash_num_def |> REWRITE_RULE [strlen_small]
   |> ONCE_REWRITE_RULE [GSYM sub_check_def]);
 
 Theorem parse_hash_num_pre[local]:
@@ -313,7 +314,7 @@ QED
 
 val _ = parse_hash_num_pre |> update_precondition;
 
-val r = cml_trans_pre "" parse_subgoal_num_def;
+val r = cml_trans_pre "parse_subgoal_num_pre" parse_subgoal_num_def;
 
 val parse_subgoal_num_pre_def = fetch "-" "parse_subgoal_num_pre_def";
 val parse_subgoal_num_pre = Q.prove(
@@ -335,7 +336,7 @@ val r = cml_trans split_lit_def;
 val r = cml_trans parse_lits_line_aux_def;
 val r = cml_trans parse_assg_def;
 
-val r = cml_trans_pre "" (parse_solx_aux_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "parse_solx_aux_pre" (parse_solx_aux_def |> REWRITE_RULE [strlen_small]);
 
 Theorem parse_solx_aux_pre[local]:
   ∀ss assg free. parse_solx_aux_pre ss assg free ⇔ T
@@ -350,7 +351,7 @@ QED
 
 val _ = parse_solx_aux_pre |> update_precondition;
 
-val res = cml_trans_pre "" parse_delc_header_def;
+val res = cml_trans_pre "parse_delc_header_pre" parse_delc_header_def;
 
 Theorem parse_delc_header_pre[local]:
   ∀x. parse_delc_header_pre x ⇔ T
@@ -383,7 +384,7 @@ val r = cml_trans fin_cstep_def;
 (*
   The name table
 *)
-val r = cml_trans_pre "" lz97_aux_def;
+val r = cml_trans_pre "lz97_aux_pre" lz97_aux_def;
 
 Theorem lz97_aux_pre[local]:
   ∀s n i h. n = strlen s ∧ i ≤ n ∧ h < 2 ** 30 ⇒ lz97_aux_pre s n i h
@@ -399,7 +400,7 @@ Proof
   rw[]
 QED
 
-val r = cml_trans_pre "" lz97_def;
+val r = cml_trans_pre "lz97_pre" lz97_def;
 
 Theorem lz97_pre[local]:
   lz97_pre s ⇔ T
@@ -410,7 +411,7 @@ QED
 
 val _ = lz97_pre |> update_precondition;
 
-val r = cml_trans_pre "" bfind_def;
+val r = cml_trans_pre "bfind_pre" bfind_def;
 
 (* Every hash stored in b is a small number *)
 Definition bucket_small_def:
@@ -427,7 +428,7 @@ Proof
   intLib.ARITH_TAC
 QED
 
-val r = cml_trans_pre "" bidx_def;
+val r = cml_trans_pre "bidx_pre" bidx_def;
 
 Theorem bidx_pre[local]:
   bidx_pre h m ⇔ h < 2 ** 30 ∧ 0 < m ∧ m < 2 ** 30
@@ -439,7 +440,7 @@ val r = cml_trans tb_sizes_def;
 val r = cml_trans next_size_aux_def;
 val r = cml_trans next_size_def;
 
-val r = cml_trans_pre "" read_nat_def;
+val r = cml_trans_pre "read_nat_pre" read_nat_def;
 
 Theorem read_nat_pre[local]:
   n = strlen s ∧ i ≤ n ⇒ read_nat_pre s i n
@@ -449,7 +450,7 @@ Proof
   fs[integerTheory.INT_NOT_LT]
 QED
 
-val r = cml_trans_pre "" x_initial_def;
+val r = cml_trans_pre "x_initial_pre" x_initial_def;
 
 Theorem x_initial_pre[local]:
   x_initial_pre s ⇔ T
@@ -732,7 +733,7 @@ Definition nt_grow_due_def:
   nt_grow_due (m:num) n1 base ⇔ m < 2 * (n1 − base)
 End
 
-val res = cml_trans_pre "" nt_grow_due_def;
+val res = cml_trans_pre "nt_grow_due_pre" nt_grow_due_def;
 
 Quote add_cakeml:
   fun nt_find_ins tabr nxtr base v =
@@ -5429,7 +5430,7 @@ QED
 
 val _ = cml_trans rev_enum_full_def;
 
-val res = cml_trans_pre "" parse_unsat_def;
+val res = cml_trans_pre "parse_unsat_pre" parse_unsat_def;
 
 val parse_unsat_pre = Q.prove(
   `∀x. parse_unsat_pre x <=> T`,
@@ -5439,7 +5440,7 @@ val parse_unsat_pre = Q.prove(
 val res = cml_trans parse_sat_def;
 
 val res = cml_trans parse_int_inf_def;
-val res = cml_trans_pre "" parse_lb_def;
+val res = cml_trans_pre "parse_lb_pre" parse_lb_def;
 
 val parse_lb_pre = Q.prove(
   `∀x. parse_lb_pre x <=> T`,
@@ -5449,7 +5450,7 @@ val parse_lb_pre = Q.prove(
 val res = cml_trans parse_ub_def;
 val res = cml_trans parse_bounds_def;
 
-val res = cml_trans_pre "" parse_enum_def;
+val res = cml_trans_pre "parse_enum_pre" parse_enum_def;
 
 val parse_enum_pre_def = fetch "-" "parse_enum_pre_def";
 val parse_enum_pre = Q.prove(

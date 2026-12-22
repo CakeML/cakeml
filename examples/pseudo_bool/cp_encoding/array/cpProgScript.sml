@@ -26,7 +26,7 @@ val res = cml_trans integerTheory.INT_MAX;
 
 val res = cml_trans int_not_def;
 val res = cml_trans bits_of_num_def;
-val res = cml_trans_pre "" bits_of_int_def;
+val res = cml_trans_pre "bits_of_int_pre" bits_of_int_def;
 
 Theorem bits_of_int_pre:
   bits_of_int_pre i ⇔ T
@@ -44,8 +44,8 @@ val res = cml_trans (nub_def |> REWRITE_RULE [MEMBER_INTRO]);
 
 val res = cml_trans ISL;
 val res = cml_trans ISR;
-val res = cml_trans_pre "" OUTL;
-val res = cml_trans_pre "" OUTR;
+val res = cml_trans_pre "outl_pre" OUTL;
+val res = cml_trans_pre "outr_pre" OUTR;
 
 val res = cml_trans MIN_DEF;
 val res = cml_trans TAKE_def;
@@ -93,7 +93,7 @@ val res = cml_trans sexp_cmpop_sym_def;
 val res = cml_trans sexp_reify_cmp_def;
 val res = cml_trans sexp_reify_cmp_list_def;
 
-val res = cml_trans_pre "" strip_reif_suffix_def;
+val res = cml_trans_pre "strip_reif_suffix_pre" strip_reif_suffix_def;
 
 Theorem strip_reif_suffix_pre:
   strip_reif_suffix_pre ms ⇔ T
@@ -128,7 +128,7 @@ val _ = check_pre res;
 val res = cml_trans sexp_value_precede_body_def;
 val res = cml_trans sexp_seq_precede_chain_body_def;
 
-val res = cml_trans_pre "" strip_prefix_def;
+val res = cml_trans_pre "strip_prefix_pre" strip_prefix_def;
 
 Theorem strip_prefix_pre:
   strip_prefix_pre pre s ⇔ T
@@ -161,7 +161,7 @@ val res = cml_trans cpTheory.amo_smart_rows_def;
 val res = cml_trans sexp_lex_smart_table_body_def;
 val res = cml_trans sexp_amo_smart_table_body_def;
 
-val res = cml_trans_pre "" sexp_num_def;
+val res = cml_trans_pre "sexp_num_pre" sexp_num_def;
 
 Theorem sexp_num_pre:
   sexp_num_pre i ⇔ T
@@ -290,7 +290,7 @@ val res = cml_trans encode_iconstraint_one_def;
 
 val res = cml_trans escape_chars_def;
 
-val res = cml_trans_pre "" needs_escaping_def;
+val res = cml_trans_pre "needs_escaping_pre" needs_escaping_def;
 
 val needs_escaping_pre_def = theorem "needs_escaping_pre_def";
 
@@ -303,7 +303,7 @@ QED
 
 val res = needs_escaping_pre |> update_precondition;
 
-val res = cml_trans_pre "" escape_bad_brackets_def;
+val res = cml_trans_pre "escape_bad_brackets_pre" escape_bad_brackets_def;
 
 Theorem escape_bad_brackets_pre:
   escape_bad_brackets_pre s
@@ -349,7 +349,7 @@ val res = cml_trans cat_least_one_def;
 val res = cml_trans at_most_one_def;
 val res = cml_trans cat_most_one_def;
 
-val res = cml_trans_pre "" intnum_def;
+val res = cml_trans_pre "intnum_pre" intnum_def;
 
 Theorem intnum_pre:
   intnum_pre i ⇔ T
@@ -362,7 +362,7 @@ val _ = update_precondition intnum_pre;
 
 val res = cml_trans numint_def;
 val res = cml_trans numset_to_intlist_def;
-val res = cml_trans_pre "" domlist_def;
+val res = cml_trans_pre "domlist_pre" domlist_def;
 
 Theorem domlist_pre:
   domlist_pre x y ⇔ T
@@ -597,7 +597,7 @@ val res = cml_trans cp_to_ilp_arrayTheory.cencode_element_def;
 val res = cml_trans cp_to_ilp_arrayTheory.encode_element2d_aux_def;
 val res = cml_trans cp_to_ilp_arrayTheory.cencode_element2d_aux_def;
 
-val res = cml_trans_pre "" cp_to_ilp_arrayTheory.cencode_element2d_def;
+val res = cml_trans_pre "cencode_element2d_pre" cp_to_ilp_arrayTheory.cencode_element2d_def;
 
 Theorem cencode_element2d_pre:
   cencode_element2d_pre a b c d e f g ⇔ T
@@ -644,7 +644,7 @@ Proof
   Induct>>rw[Once npbc_arrayProgTheory.el_pre_def]
 QED
 
-val res = cml_trans_pre "" cpTheory.nfa_edges_def;
+val res = cml_trans_pre "nfa_edges_pre" cpTheory.nfa_edges_def;
 
 Theorem nfa_edges_pre:
   nfa_edges_pre trans q ⇔ T
@@ -723,7 +723,7 @@ val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_value_block_def;
 val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_precede_blocks_def;
 val res = cml_trans cp_to_ilp_lexicographicalTheory.vp_blocks_def;
 val res = cml_trans cp_to_ilp_lexicographicalTheory.cencode_value_precede_def;
-val res = cml_trans_pre "" cp_to_ilp_lexicographicalTheory.vp_seq_m_def;
+val res = cml_trans_pre "vp_seq_m_pre" cp_to_ilp_lexicographicalTheory.vp_seq_m_def;
 
 Theorem vp_seq_m_pre[local]:
   vp_seq_m_pre bnd Xs ⇔ T
@@ -752,7 +752,7 @@ val _ = check_pre res;
 
 (* cp_to_ilp_misc *)
 
-val res = cml_trans_pre "" cp_to_ilp_miscTheory.cencode_circuit_pos_def;
+val res = cml_trans_pre "cencode_circuit_pos_pre" cp_to_ilp_miscTheory.cencode_circuit_pos_def;
 
 Theorem cencode_circuit_pos_pre[local]:
   cencode_circuit_pos_pre bnd Xs nm ⇔ 1 ≤ LENGTH Xs
@@ -762,7 +762,7 @@ QED
 
 val _ = update_precondition cencode_circuit_pos_pre;
 
-val res = cml_trans_pre "" cp_to_ilp_miscTheory.cencode_circuit_aux_def;
+val res = cml_trans_pre "cencode_circuit_aux_pre" cp_to_ilp_miscTheory.cencode_circuit_aux_def;
 
 Theorem cencode_circuit_aux_pre[local]:
   cencode_circuit_aux_pre bnd Xs nm ⇔ 1 ≤ LENGTH Xs
@@ -772,7 +772,7 @@ QED
 
 val _ = update_precondition cencode_circuit_aux_pre;
 
-val res = cml_trans_pre "" cp_to_ilp_miscTheory.cencode_circuit_def;
+val res = cml_trans_pre "cencode_circuit_pre" cp_to_ilp_miscTheory.cencode_circuit_def;
 
 Theorem cencode_circuit_pre:
   cencode_circuit_pre bnd Xs nm ec ⇔ T
@@ -805,7 +805,7 @@ val res = cml_trans cp_to_ilp_schedulingTheory.cumul_before_def;
 val res = cml_trans cp_to_ilp_schedulingTheory.cumul_after_def;
 val res = cml_trans cp_to_ilp_schedulingTheory.cumul_active_def;
 val res = cml_trans cp_to_ilp_schedulingTheory.cumul_cbit_def;
-val res = cml_trans_pre "" cp_to_ilp_schedulingTheory.cumul_ub_num_def;
+val res = cml_trans_pre "cumul_ub_num_pre" cp_to_ilp_schedulingTheory.cumul_ub_num_def;
 
 Theorem cumul_ub_num_pre[local]:
   cumul_ub_num_pre a b c d ⇔ T
@@ -821,7 +821,7 @@ val res = cml_trans cp_to_ilp_schedulingTheory.mk_cumul_active_def;
 val res = cml_trans cp_to_ilp_schedulingTheory.task_lo_def;
 val res = cml_trans cp_to_ilp_schedulingTheory.task_hi_def;
 val res = cml_trans cp_to_ilp_schedulingTheory.cumul_covers_def;
-val res = cml_trans_pre "" cp_to_ilp_schedulingTheory.cumul_ts_task_def;
+val res = cml_trans_pre "cumul_ts_task_pre" cp_to_ilp_schedulingTheory.cumul_ts_task_def;
 
 Theorem cumul_ts_task_pre[local]:
   cumul_ts_task_pre a b c ⇔ T

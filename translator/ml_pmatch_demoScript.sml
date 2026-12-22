@@ -22,7 +22,7 @@ val c = (PMATCH_INTRO_CONV THENC PMATCH_SIMP_CONV)
 
 val def = CONV_RULE (TOP_DEPTH_CONV c) foo_def
 
-val res = cml_trans_pre "" def;
+val res = cml_trans_pre "foo_pre" def;
 
 (* red-black tree example *)
 

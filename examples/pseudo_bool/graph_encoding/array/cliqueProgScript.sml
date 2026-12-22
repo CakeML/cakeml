@@ -116,7 +116,7 @@ Definition map_concl_to_string_def:
     | NONE => INL «c Unexpected conclusion type for max clique problem.\n»)
 End
 
-val res = cml_trans_pre "" (conv_concl_def |> REWRITE_RULE [GSYM sub_check_def]) ;
+val res = cml_trans_pre "conv_concl_pre" (conv_concl_def |> REWRITE_RULE [GSYM sub_check_def]) ;
 
 val conv_concl_pre = Q.prove(
   `∀x y. conv_concl_pre x y <=> T`,

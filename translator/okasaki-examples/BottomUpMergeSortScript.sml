@@ -81,12 +81,12 @@ End
 
 val add_seg_ind = fetch "-" "add_seg_ind"
 
-val _ = cml_trans_pre "" add_seg_def;
+val _ = cml_trans_pre "add_seg_pre" add_seg_def;
 
 Definition add_def:
 add leq x (size,segs) = (size+1, add_seg leq [x] segs size)
 End
-val r = cml_trans_pre "" add_def;
+val r = cml_trans_pre "add_pre" add_def;
 
 Definition mrg_all_def:
 (mrg_all leq xs [] = xs) ∧

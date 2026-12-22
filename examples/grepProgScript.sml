@@ -60,7 +60,7 @@ val _ = cml_trans balanced_mapTheory.delta_def;
 val _ = cml_trans balanced_mapTheory.balanceL_def;
 val _ = cml_trans balanced_mapTheory.balanceR_def;
 
-val _ = cml_trans_pre "" balanced_mapTheory.deleteFindMax_def;
+val _ = cml_trans_pre "deletefindmax_pre" balanced_mapTheory.deleteFindMax_def;
 
 val deleteFindmax_pre_thm = Q.prove (
   `!m. m ≠ Tip ⇒ deletefindmax_pre m`,
@@ -71,7 +71,7 @@ val deleteFindmax_pre_thm = Q.prove (
   rw [] >>
   metis_tac []) |> update_precondition;
 
-val _ = cml_trans_pre "" balanced_mapTheory.deleteFindMin_def;
+val _ = cml_trans_pre "deletefindmin_pre" balanced_mapTheory.deleteFindMin_def;
 
 val deleteFindmin_pre_thm = Q.prove (
   `!m. m ≠ Tip ⇒ deletefindmin_pre m`,
@@ -82,7 +82,7 @@ val deleteFindmin_pre_thm = Q.prove (
   rw [] >>
   metis_tac []) |> update_precondition;
 
-val _ = cml_trans_pre "" balanced_mapTheory.glue_def;
+val _ = cml_trans_pre "glue_pre" balanced_mapTheory.glue_def;
 
 val glue_pre_thm = Q.prove (
   `!m n. glue_pre m n`,
@@ -130,7 +130,9 @@ val r = cml_auto_trans regexp_compareW_def;
 val _ = add_preferred_thy "-";
 Theorem mergesortN_ind =
   mergesortTheory.mergesortN_ind |> REWRITE_RULE[GSYM mllistTheory.drop_def]
-val r = cml_auto_trans_pre "" (mergesortTheory.mergesortN_def |> REWRITE_RULE[GSYM mllistTheory.drop_def,GSYM mllistTheory.take_def]);
+val r = cml_auto_trans_pre "mergesortn_pre"
+          (mergesortTheory.mergesortN_def
+           |> REWRITE_RULE[GSYM mllistTheory.drop_def,GSYM mllistTheory.take_def]);
 
 Theorem mergesortn_pre[local]:
   ∀x y z.
@@ -157,9 +159,9 @@ val _ = use_mem_intro := false;
 val r = cml_auto_trans normalize_def;
 
 val r = cml_trans mem_regexp_def;
-val r = cml_trans_pre "" exec_dfa_def;
+val r = cml_trans_pre "exec_dfa_pre" exec_dfa_def;
 
-val r = cml_auto_trans_pre "" Brz_def;
+val r = cml_auto_trans_pre "brz_pre" Brz_def;
 
 (* Version of compile_regexp that avoids dom_Brz and Brzozo.
    The latter functions are probably untranslatable. *)
@@ -212,7 +214,7 @@ Proof
   >> rw[pairTheory.ELIM_UNCURRY]
 QED
 
-val r = cml_auto_trans_pre "" compile_regexp_with_limit_def;
+val r = cml_auto_trans_pre "compile_regexp_with_limit_pre" compile_regexp_with_limit_def;
 
 Definition regexp_matcher_with_limit_def:
   regexp_matcher_with_limit r s =
@@ -236,7 +238,7 @@ Proof
   >> rw[pairTheory.ELIM_UNCURRY]
 QED
 
-val r = cml_auto_trans_pre "" regexp_matcher_with_limit_def;
+val r = cml_auto_trans_pre "regexp_matcher_with_limit_pre" regexp_matcher_with_limit_def;
 
 Theorem mem_tolist[local]:
   MEM (toList l) (MAP toList ll) = MEM l ll
@@ -418,7 +420,7 @@ Proof
 QED
 
 val r = cml_trans all_charsets_eq;
-val r = cml_trans_pre "" charset_sing_eq;
+val r = cml_trans_pre "charset_sing_pre" charset_sing_eq;
 
 val charset_sing_pre = prove(
   ``!c. charset_sing_pre c = T``,
@@ -431,7 +433,7 @@ val _ = use_mem_intro := true;
 val r = cml_trans EscapableChar_def;
 val _ = use_mem_intro := false;
 
-val r = cml_trans_pre "" uncharset_char_def
+val r = cml_trans_pre "uncharset_char_pre" uncharset_char_def
 val uncharset_char_pre = Q.prove(
   `!x. uncharset_char_pre x = T`,
     rw[definition"uncharset_char_pre_def"]
@@ -460,7 +462,7 @@ val termination_lemma =
    evaluated to a charset literal *)
 val _ = cml_trans (DigitSet_def |> CONV_RULE (RHS_CONV EVAL));
 
-val _ = cml_auto_trans_pre ""
+val _ = cml_auto_trans_pre "parse_regexp_pre"
   (parse_regexp_def |> SRULE [pegexecTheory.peg_exec_def,coreloop_def', rePEG_def,
        FUPDATE_LIST, option_CASE_FLOOKUP_SIMP]);
 

@@ -102,7 +102,7 @@ Proof
   fs [semanticPrimitivesTheory.ws_to_chars_def]
 QED
 
-val r = cml_trans_pre "" ws_to_chars_eq;
+val r = cml_trans_pre "semanticprimitives_ws_to_chars_pre" ws_to_chars_eq;
 
 Theorem semanticprimitives_ws_to_chars_pre[local]:
   !ws. semanticprimitives_ws_to_chars_pre ws

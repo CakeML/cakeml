@@ -14,18 +14,18 @@ val _ = translation_extends "basisProg";
 
 val r = cml_trans (delimits_next_def |> SRULE [MEMBER_INTRO]);
 val r = cml_trans (read_bool_def |> SRULE [MEMBER_INTRO]);
-val r = cml_trans_pre "" read_num_def;
-val r = cml_trans_pre "" read_word_def;
+val r = cml_trans_pre "read_num_pre" read_num_def;
+val r = cml_trans_pre "read_word_pre" read_word_def;
 val r = cml_trans end_line_def;
-val r = cml_trans_pre "" (lex_def |> SRULE [MEMBER_INTRO]);
-val r = cml_trans_pre "" lexer_def;
+val r = cml_trans_pre "lex_pre" (lex_def |> SRULE [MEMBER_INTRO]);
+val r = cml_trans_pre "lexer_pre" lexer_def;
 (*val r = cml_trans scheme_valuesTheory.list_def;*)
 (*val r = cml_trans scheme_valuesTheory.name_def;*)
 val r = cml_trans scheme_valuesTheory.head_def;
 (*val r = cml_trans quote_def;*)
 val r = cml_trans (IN_UNION |> SIMP_RULE bool_ss [SPECIFICATION]);
 val list_to_set_pre_def =
-  cml_trans_pre "" (INST_TYPE [beta |-> alpha] LIST_TO_SET_DEF);
+  cml_trans_pre "list_to_set_pre" (INST_TYPE [beta |-> alpha] LIST_TO_SET_DEF);
 
 Theorem list_to_set_pre[local]:
   ∀l x. list_to_set_pre l x
@@ -38,13 +38,13 @@ QED
 val _ = list_to_set_pre |> update_precondition;
 
 val r = cml_trans static_scope_def;
-val r = cml_trans_pre "" parse_def;
+val r = cml_trans_pre "parse_pre" parse_def;
 val r = cml_trans pair_to_list_def;
 val r = cml_trans cons_formals_def;
-val r = cml_trans_pre "" cons_ast_def;
+val r = cml_trans_pre "cons_ast_pre cons_ast_list_pre cons_ast_bindings_pre" cons_ast_def;
 val r = cml_trans EMPTY_DEF;
 val r = cml_trans static_scope_check_def;
-val r = cml_trans_pre "" parse_to_ast_def;
+val r = cml_trans_pre "parse_to_ast_pre" parse_to_ast_def;
 
 (* codegen *)
 
@@ -55,7 +55,10 @@ val r = cml_trans proc_ml_def;
 val r = cml_trans letpreinit_ml_def;
 val r = cml_trans refunc_set_def;
 val r = cml_trans letinit_ml_def;
-val cps_transform_pre_def = cml_trans_pre "" cps_transform_def;
+val cps_transform_pre_def =
+  cml_trans_pre ("cps_transform_pre cps_transform_app_pre " ^
+                 "cps_transform_letinit_pre cps_transform_seq_pre")
+    cps_transform_def;
 
 Theorem cps_transform_pre[local]:
   (∀e k. cps_transform_pre e k) ∧
@@ -84,8 +87,8 @@ val r = cml_trans codegen_def;
 
 val r = cml_trans cake_prog_to_string_def;
 val r = cml_trans cake_for_err_def;
-val r = cml_trans_pre "" compile_def;
-val r = cml_trans_pre "" main_function_def;
+val r = cml_trans_pre "compile_pre" compile_def;
+val r = cml_trans_pre "main_function_pre" main_function_def;
 
 (* main function *)
 

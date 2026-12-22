@@ -21,7 +21,7 @@ val () = next_ml_names := ["isSome"];
 val result = cml_trans IS_SOME_DEF;
 
 val result = next_ml_names := ["valOf"];
-val result = cml_trans_pre "" THE_DEF;
+val result = cml_trans_pre "the_pre" THE_DEF;
 val the_pre_def = Q.prove(
   `the_pre = IS_SOME`,
   FULL_SIMP_TAC std_ss [FUN_EQ_THM] THEN Cases

@@ -26,7 +26,7 @@ fun def_of_const tm = let
 
 val _ = find_def_for_const := def_of_const;
 
-val _ = cml_trans_pre "" parse_patch_header_def;
+val _ = cml_trans_pre "parse_patch_header_pre" parse_patch_header_def;
 
 Theorem tokens_less_eq[local]:
   !s f. EVERY (\x. strlen x <= strlen s) (tokens f s)

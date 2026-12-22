@@ -48,14 +48,14 @@ Definition snoc_def:
   (snoc (Deep f m Zero) y = Deep f m (One y)) /\
   (snoc (Deep f m (One x)) y = Deep f (snoc m (Twice x y)) Zero)
 End
-val r = cml_trans_pre "" snoc_def;
+val r = cml_trans_pre "snoc_pre" snoc_def;
 
 Definition head_def:
   (head (Shallow (One x)) = x) /\
   (head (Deep (One x) m r) = x) /\
   (head (Deep (Two x y) m r) = x)
 End
-val r = cml_trans_pre "" head_def;
+val r = cml_trans_pre "head_pre" head_def;
 
 Definition tail_def:
   (tail (Shallow (One x)) = empty) /\
@@ -64,7 +64,7 @@ Definition tail_def:
      if is_empty q then Shallow r else
        case head q of Twice y z => Deep (Two y z) (tail q) r)
 End
-val r = cml_trans_pre "" tail_def;
+val r = cml_trans_pre "tail_pre" tail_def;
 
 (* verification *)
 

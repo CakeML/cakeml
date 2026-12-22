@@ -385,7 +385,7 @@ val _ = cml_trans guess_n_def;
 
 val _ = use_sub_check true;
 
-val _ = cml_trans_pre "" mk_key_ann_def;
+val _ = cml_trans_pre "mk_key_ann_pre" mk_key_ann_def;
 
 val _ = use_sub_check false;
 

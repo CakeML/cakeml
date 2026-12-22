@@ -26,7 +26,7 @@ fun def_of_const tm = let
 
 val _ = find_def_for_const := def_of_const;
 
-val _ = cml_auto_trans_pre "" dynamic_lcs_def
+val _ = cml_auto_trans_pre "dynamic_lcs_pre" dynamic_lcs_def
 
 (*val _ = cml_trans (optimised_lcs_def |> REWRITE_RULE [GSYM mllistTheory.drop_def]);*)
 
@@ -53,7 +53,10 @@ val dynamic_lcs_pre_def = Q.prove(
   rw[fetch "-" "dynamic_lcs_pre_def",dynamic_lcs_rows_pre_def,LENGTH_REPLICATE])
   |> update_precondition;
 
-val _ = cml_auto_trans_pre ""(diff_alg2_def |> REWRITE_RULE [GSYM mllistTheory.drop_def,GSYM mllistTheory.take_def, GSYM ml_translatorTheory.sub_check_def]);
+val _ = cml_auto_trans_pre "diff_alg2_pre"
+          (diff_alg2_def
+           |> REWRITE_RULE [GSYM mllistTheory.drop_def,GSYM mllistTheory.take_def,
+                            GSYM ml_translatorTheory.sub_check_def]);
 
 val longest_common_suffix_length_pre = Q.prove(
   `!l l' n. longest_common_suffix_length_pre l l' n = (LENGTH l = LENGTH l')`,

@@ -14,7 +14,7 @@ val _ = translation_extends "UnsafeProg";
 
 val r = cml_trans blanks_def;
 
-val r = cml_trans_pre "" scan_end_def;
+val r = cml_trans_pre "scan_end_pre" scan_end_def;
 
 Theorem scan_end_pre[local]:
   ∀s n j. n = strlen s ∧ j ≤ n ⇒ scan_end_pre s n j
@@ -29,7 +29,7 @@ Proof
      mlstringTheory.strsub_unsafe_eq_strsub]
 QED
 
-val r = cml_trans_pre "" num_run_def;
+val r = cml_trans_pre "num_run_pre" num_run_def;
 
 Theorem num_run_pre:
   ∀s e j acc k.
@@ -55,7 +55,7 @@ Proof
   rw[EXP_ADD]
 QED
 
-val r = cml_trans_pre "" tok_val_def;
+val r = cml_trans_pre "tok_val_pre" tok_val_def;
 
 Theorem tok_val_pre[local]:
   i < e ∧ e ≤ strlen s ⇒ tok_val_pre s i e
@@ -69,7 +69,7 @@ Proof
   simp[]
 QED
 
-val r = cml_trans_pre "" scan_toks_def;
+val r = cml_trans_pre "scan_toks_pre" scan_toks_def;
 
 Theorem scan_toks_pre[local]:
   ∀s n j. n = strlen s ∧ j ≤ n ⇒ scan_toks_pre s n j
@@ -94,7 +94,7 @@ Proof
   simp[]
 QED
 
-val r = cml_trans_pre "" toks_scan_toks;
+val r = cml_trans_pre "toks_pre" toks_scan_toks;
 
 Theorem toks_pre[local]:
   toks_pre s ⇔ T
@@ -109,7 +109,7 @@ val _ = toks_pre |> update_precondition;
 
 val r = cml_trans keep_line_def;
 
-val r = cml_trans_pre "" parse_header_line_def;
+val r = cml_trans_pre "parse_header_line_pre" parse_header_line_def;
 
 Theorem parse_header_line_pre_thm[local]:
   ∀x. parse_header_line_pre x ⇔ T

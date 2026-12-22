@@ -53,13 +53,13 @@ Definition pf_def:
   pf x = (if EVEN x then x else ARB)
 End
 val _ = cml_trans arithmeticTheory.EVEN;
-val pf_v_thm = cml_trans_pre "" pf_def;
+val pf_v_thm = cml_trans_pre "pf_pre" pf_def;
 val pf_pre_def = definition "pf_pre_def";
 
 Definition mf_def:
   mf () = do x <- get_the_num; return(pf x) od
 End
-val mf_v_thm = cml_m_trans_pre "" mf_def;
+val mf_v_thm = cml_m_trans_pre "mf_pre" mf_def;
 val mf_pre_def = definition "mf_pre_def";
 
 Definition mf2_def:
@@ -70,7 +70,7 @@ val mf2_v_thm = cml_m_trans mf2_def;
 Definition mf3_def:
   mf3 x = set_the_num x
 End
-val mf3_v_thm = cml_m_trans_pre "" mf3_def;
+val mf3_v_thm = cml_m_trans_pre "mf3_pre" mf3_def;
 val mf3_pre_def = definition"mf3_pre_def";
 
 Definition mf4_def:

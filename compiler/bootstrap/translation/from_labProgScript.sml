@@ -78,15 +78,21 @@ val farrays_manip_list_64 = [
      monadic_enc64Theory.hash_tab_64_sub_def,
      monadic_enc64Theory.update_hash_tab_64_def)];
 
-val _ = cml_trans_pre "" (monadic_encTheory.hash_reg_imm_def)
+val _ = cml_trans_pre "monadic_enc_hash_reg_imm_pre" (monadic_encTheory.hash_reg_imm_def)
 val _ = cml_trans monadic_encTheory.hash_binop_def
 val _ = cml_trans monadic_encTheory.hash_cmp_def
 val _ = cml_trans monadic_encTheory.hash_shift_def
-val _ = cml_trans_pre "" (monadic_encTheory.hash_arith_def |> SIMP_RULE std_ss [monadic_encTheory.roll_hash_def])
+val _ = cml_trans_pre "monadic_enc_hash_arith_pre"
+          (monadic_encTheory.hash_arith_def
+           |> SIMP_RULE std_ss [monadic_encTheory.roll_hash_def])
 val _ = cml_trans monadic_encTheory.hash_memop_def
 val _ = cml_trans (monadic_encTheory.hash_fp_def |> SIMP_RULE std_ss [monadic_encTheory.roll_hash_def])
-val _ = cml_trans_pre "" (monadic_encTheory.hash_inst_def |> SIMP_RULE std_ss [monadic_encTheory.roll_hash_def])
-val _ = cml_trans_pre "" (monadic_encTheory.hash_asm_def |> SIMP_RULE std_ss [monadic_encTheory.roll_hash_def])
+val _ = cml_trans_pre "monadic_enc_hash_inst_pre"
+          (monadic_encTheory.hash_inst_def
+           |> SIMP_RULE std_ss [monadic_encTheory.roll_hash_def])
+val _ = cml_trans_pre "monadic_enc_hash_asm_pre"
+          (monadic_encTheory.hash_asm_def
+           |> SIMP_RULE std_ss [monadic_encTheory.roll_hash_def])
 
 (* Initialization *)
 
@@ -114,7 +120,7 @@ Proof
   simp[FLAT_REPLICATE_NIL]
 QED
 
-val _ = cml_auto_trans_pre "" pad_nops_alt;
+val _ = cml_auto_trans_pre "lab_to_target_pad_nops_pre" pad_nops_alt;
 
 Theorem lab_to_target_pad_nops_pre[local]:
   lab_to_target_pad_nops_pre nop len bytes
@@ -133,18 +139,27 @@ val _ = cml_trans sptreeTheory.toAList_def;
 
 (* the assembler loop, with the encodings cached in a hash table *)
 
-val _ = cml_m_trans_pre "" monadic_enc64Theory.lookup_ins_table_64_def;
-val _ = cml_m_trans_pre "" monadic_enc64Theory.enc_asms_hash_64_def;
-val _ = cml_m_trans_pre "" monadic_enc64Theory.enc_code_hash_64_def;
-val _ = cml_m_trans_pre "" monadic_enc64Theory.upd_bytes_hash_64_def;
-val _ = cml_m_trans_pre "" monadic_enc64Theory.upd_instrs_hash_64_def;
-val _ = cml_m_trans_pre "" monadic_enc64Theory.upd_blocks_hash_64_def;
-val _ = cml_m_trans_pre "" monadic_enc64Theory.upd_secs_hash_64_def;
-val _ = cml_m_trans_pre "" monadic_enc64Theory.remove_labels_loop_hash_64_def;
+val _ = cml_m_trans_pre "monadic_enc64_lookup_ins_table_64_pre"
+          monadic_enc64Theory.lookup_ins_table_64_def;
+val _ = cml_m_trans_pre "monadic_enc64_enc_asms_hash_64_pre"
+          monadic_enc64Theory.enc_asms_hash_64_def;
+val _ = cml_m_trans_pre "monadic_enc64_enc_code_hash_64_pre"
+          monadic_enc64Theory.enc_code_hash_64_def;
+val _ = cml_m_trans_pre "monadic_enc64_upd_bytes_hash_64_pre"
+          monadic_enc64Theory.upd_bytes_hash_64_def;
+val _ = cml_m_trans_pre "monadic_enc64_upd_instrs_hash_64_pre"
+          monadic_enc64Theory.upd_instrs_hash_64_def;
+val _ = cml_m_trans_pre "monadic_enc64_upd_blocks_hash_64_pre"
+          monadic_enc64Theory.upd_blocks_hash_64_def;
+val _ = cml_m_trans_pre "monadic_enc64_upd_secs_hash_64_pre"
+          monadic_enc64Theory.upd_secs_hash_64_def;
+val _ = cml_m_trans_pre "monadic_enc64_remove_labels_loop_hash_64_pre"
+          monadic_enc64Theory.remove_labels_loop_hash_64_def;
 
 val _ = cml_m_trans_run_pre "" monadic_enc64Theory.remove_labels_loop_64_aux_def;
 
-val _ = cml_trans_pre "" monadic_enc64Theory.remove_labels_loop_64_def;
+val _ = cml_trans_pre "monadic_enc64_remove_labels_loop_64_pre"
+          monadic_enc64Theory.remove_labels_loop_64_def;
 
 (* the preconditions hold for a non-empty hash table *)
 

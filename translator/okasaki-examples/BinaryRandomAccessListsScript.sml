@@ -58,7 +58,7 @@ Definition uncons_tree_def:
   case uncons_tree ts of
     | (Node _ t1 t2, ts') => (t1, One t2 :: ts'))
 End
-val r = cml_trans_pre "" uncons_tree_def;
+val r = cml_trans_pre "uncons_tree_pre" uncons_tree_def;
 
 Definition cons_def:
 cons x ts = cons_tree (Leaf x) ts
@@ -70,12 +70,12 @@ head ts =
   case uncons_tree ts of
     | (Leaf x, _) => x
 End
-val r = cml_trans_pre "" head_def;
+val r = cml_trans_pre "head_pre" head_def;
 
 Definition tail_def:
 tail ts = let (x,ts') = uncons_tree ts in ts'
 End
-val r = cml_trans_pre "" tail_def;
+val r = cml_trans_pre "tail_pre" tail_def;
 
 Definition lookup_tree_def:
 (lookup_tree i (Leaf x) = if i = 0 then x else ARB) ∧
@@ -85,7 +85,7 @@ Definition lookup_tree_def:
   else
     lookup_tree (i - w DIV 2) t2)
 End
-val r = cml_trans_pre "" lookup_tree_def;
+val r = cml_trans_pre "lookup_tree_pre" lookup_tree_def;
 
 Definition update_tree_def:
 (update_tree i y (Leaf x) = if i = 0 then Leaf y else ARB) ∧
@@ -95,7 +95,7 @@ Definition update_tree_def:
   else
     Node w t1 (update_tree (i - w DIV 2) y t2))
 End
-val r = cml_trans_pre "" update_tree_def;
+val r = cml_trans_pre "update_tree_pre" update_tree_def;
 
 Definition def:
 (lookup i (Zero::ts) = lookup i ts) ∧
@@ -114,5 +114,5 @@ Definition update_def:
   else
     One t :: update (i - size t) y ts)
 End
-val r = cml_trans_pre "" update_def;
+val r = cml_trans_pre "update_pre" update_def;
 

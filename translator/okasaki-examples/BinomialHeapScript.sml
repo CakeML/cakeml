@@ -109,21 +109,21 @@ Definition remove_min_tree_def:
     else
       (t',t::ts'))
 End
-val r = cml_trans_pre "" remove_min_tree_def;
+val r = cml_trans_pre "remove_min_tree_pre" remove_min_tree_def;
 
 Definition find_min_def:
 find_min get_key leq ts =
   let (t,ts') = remove_min_tree get_key leq ts in
     root t
 End
-val r = cml_trans_pre "" find_min_def;
+val r = cml_trans_pre "find_min_pre" find_min_def;
 
 Definition delete_min_def:
 delete_min get_key leq ts =
   case remove_min_tree get_key leq ts of
     | (Node _ x ts1, ts2) => merge get_key leq (REVERSE ts1) ts2
 End
-val r = cml_trans_pre "" delete_min_def;
+val r = cml_trans_pre "delete_min_pre" delete_min_def;
 
 
 (* Functional correctness proof *)

@@ -21,12 +21,12 @@ val res = cml_trans get_cols_def;
 val res = cml_trans (REWRITE_RULE [MEMBER_INTRO] nub_def);
 val res = cml_trans oEL_def;
 val res = cml_trans get_element_def;
-val res = cml_trans_pre "" get_lr_diagonals_def;
-val res = cml_trans_pre "" get_rl_diagonals_def;
-val res = cml_trans_pre "" get_diagonals_def;
+val res = cml_trans_pre "get_lr_diagonals_pre" get_lr_diagonals_def;
+val res = cml_trans_pre "get_rl_diagonals_pre" get_rl_diagonals_def;
+val res = cml_trans_pre "get_diagonals_pre" get_diagonals_def;
 val res = cml_trans every_at_least_one_def;
-val res = cml_trans_pre "" nqueens_to_pseudoBool_def;
-val res = cml_trans_pre "" nqueens_to_cnf_def
+val res = cml_trans_pre "nqueens_to_pseudobool_pre" nqueens_to_pseudoBool_def;
+val res = cml_trans_pre "nqueens_to_cnf_pre" nqueens_to_cnf_def
 
 Definition from_v_to_num_def:
   from_v_to_num (Num n) = n ∧
@@ -100,7 +100,7 @@ val res = cml_trans clause_to_output_def;
 val res = cml_trans cnf_to_output_def;
 val res = cml_trans get_max_var_def;
 val res = cml_trans get_max_var_and_clauses_def;
-val res = cml_trans_pre "" encode_to_output_def;
+val res = cml_trans_pre "encode_to_output_pre" encode_to_output_def;
 val res = cml_trans sat_to_assignment_inner_def;
 val res = cml_trans sat_to_assignment_def;
 val res = cml_trans bool_to_output_def;
@@ -108,7 +108,7 @@ val res = cml_trans row_to_output_def;
 val res = cml_trans problem_to_output_def;
 val res = cml_trans get_solved_rows_def;
 val res = cml_trans solve_to_output_def;
-val res = cml_trans_pre "" main_function_def;
+val res = cml_trans_pre "main_function_pre" main_function_def;
 
 val _ = type_of “main_function” = “:mlstring -> mlstring app_list”
         orelse failwith "The main_function has the wrong type.";

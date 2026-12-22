@@ -182,7 +182,7 @@ insert lt x s =
   case ins lt x s of
      | Tree _ a y b => Tree Black a y b
 End
-val r = cml_trans_pre "" insert_def;
+val r = cml_trans_pre "insert_pre" insert_def;
 
 
 (* Proof of functional correctness *)

@@ -35,7 +35,7 @@ Definition parse_strlit_innards_def:
          | [] => NONE)
 End
 
-val res = parse_strlit_innards_def |> cml_trans_pre "";
+val res = parse_strlit_innards_def |> cml_trans_pre "parse_strlit_innards_pre";
 
 Definition parse_strlit_def:
   parse_strlit cs =

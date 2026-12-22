@@ -85,7 +85,7 @@ val _ = ml_translatorLib.pick_name :=
 
 val spec64 = INST_TYPE[alpha|->``:64``]
 
-val _ = cml_auto_trans_pre "" matcher_def
+val _ = cml_auto_trans_pre "matcher_pre" matcher_def
 
 Theorem mem_tolist[local]:
   MEM (toList l) (MAP toList ll) = MEM l ll
@@ -292,7 +292,7 @@ Proof
       >> fs[mlstringTheory.strcat_thm])
 QED
 
-val _ = cml_auto_trans_pre "" cut_at_null_def;
+val _ = cml_auto_trans_pre "cut_at_null_pre" cut_at_null_def;
 
 val cut_at_null_pre_lem = Q.prove(`!s. cut_at_null_pre s <=> T`,
   rw[fetch "-" "cut_at_null_pre_def"]

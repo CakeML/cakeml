@@ -146,7 +146,7 @@ val r = parse_def
   |> RW [pegexecTheory.peg_exec_def, GSYM peg_pancake_rules_def,
          pegexecTheory.coreloop_def, INTRO_FLOOKUP]
   |> SRULE [pancake_peg_def]
-  |> with_flag (use_long_names, true) (cml_auto_trans_pre "");
+  |> with_flag (use_long_names, true) (cml_auto_trans_pre "panpeg_parse_pre");
 
 Theorem panpeg_parse_pre_lemma:
   !x. panpeg_parse_pre x = T

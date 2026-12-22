@@ -110,7 +110,7 @@ Proof
   metis_tac[integerTheory.INT_ABS_EQ_ID]
 QED
 
-val res = cml_auto_trans_pre "" (specv64 ``:'M`` DecodeBitMasks_def |> SIMP_RULE
+val res = cml_auto_trans_pre "decodebitmasks_pre" (specv64 ``:'M`` DecodeBitMasks_def |> SIMP_RULE
   (srw_ss()++ARITH_ss) [hsb_compute, v2w_Ones, Replicate_def,
   bitstringTheory.length_pad_left, Ones_def, GSYM
   bitstringTheory.n2w_v2n, Num_rw] |> CONV_RULE (wordsLib.WORD_CONV) o

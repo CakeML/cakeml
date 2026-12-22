@@ -56,9 +56,9 @@ val _ = (find_def_for_const := def_of_const);
 
 val _ = register_type “:panLexer$token”;
 
-val _ = cml_auto_trans_pre "" (next_atom_def |> REWRITE_RULE [GSYM sub_check_def]);
+val _ = cml_auto_trans_pre "next_atom_pre" (next_atom_def |> REWRITE_RULE [GSYM sub_check_def]);
 
-val _ = cml_auto_trans_pre "" pancake_lex_def;
+val _ = cml_auto_trans_pre "pancake_lex_pre" pancake_lex_def;
 
 Theorem unhex_alt_1_pre[local]:
   ∀x. unhex_alt_1_pre x

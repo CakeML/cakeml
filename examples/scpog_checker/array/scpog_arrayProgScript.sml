@@ -19,7 +19,7 @@ val _ = register_type``:'a spt``;
 (* TODO: make sure these get inlined! *)
 val _ = cml_trans w8z_def;
 val _ = cml_trans w8o_def;
-val _ = cml_trans_pre "" index_def;
+val _ = cml_trans_pre "index_pre" index_def;
 
 val w8z_v_thm = fetch "-" "w8z_v_thm";
 val w8o_v_thm = fetch "-" "w8o_v_thm";
@@ -1274,7 +1274,7 @@ QED
 
 (* Hooking up to parser *)
 val res = cml_trans parse_root_def;
-val res = cml_trans_pre "" parse_until_nn_def;
+val res = cml_trans_pre "parse_until_nn_pre" parse_until_nn_def;
 
 val parse_until_nn_pre_def = theorem "parse_until_nn_pre_def"
 
@@ -1647,7 +1647,8 @@ val res = cml_trans opt_hd_def;
 
 val res = cml_trans prepend_def;
 
-val r = cml_trans_pre "" (to_flat_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
+val r = cml_trans_pre "to_flat_pre"
+          (to_flat_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
 
 Theorem to_flat_pre[local]:
   ∀n l acc. to_flat_pre n l acc
@@ -1661,7 +1662,8 @@ QED
 
 val _ = to_flat_pre |> update_precondition;
 
-val r = cml_trans_pre "" (to_flat_chr_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
+val r = cml_trans_pre "to_flat_chr_pre"
+          (to_flat_chr_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
 
 Theorem to_flat_chr_pre[local]:
   ∀n l acc. to_flat_chr_pre n l acc
@@ -1675,7 +1677,7 @@ QED
 
 val _ = to_flat_chr_pre |> update_precondition;
 
-val res = cml_trans_pre "" to_lit_string_def;
+val res = cml_trans_pre "to_lit_string_pre" to_lit_string_def;
 
 val to_lit_string_pre_def = fetch "-" "to_lit_string_pre_def";
 
@@ -1694,7 +1696,7 @@ val res = cml_trans map_scpnv_def;
 
 val res = cml_trans alist_to_vec_def;
 val res = cml_trans vec_lookup_def;
-val res = cml_trans_pre "" falsify_lit_def;
+val res = cml_trans_pre "falsify_lit_pre" falsify_lit_def;
 
 Theorem falsify_lit_pre:
   falsify_lit_pre obs i ⇔ T

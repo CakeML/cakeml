@@ -11,7 +11,7 @@ Libs
 val _ = translation_extends"npbc_parseProg";
 
 (* Translation for parsing an OPB file *)
-val r = cml_trans_pre "" (nocomment_line_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "nocomment_line_pre" (nocomment_line_def |> REWRITE_RULE [strlen_small]);
 
 Theorem nocomment_line_pre[local]:
   ∀l. nocomment_line_pre l ⇔ T
@@ -139,7 +139,7 @@ End
 
 (* Parsing an OPB file one line at a time, numbering and normalising each
   constraint as it is read *)
-val r = cml_trans_pre "" (skip_annot_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "skip_annot_pre" (skip_annot_def |> REWRITE_RULE [strlen_small]);
 
 Theorem skip_annot_pre[local]:
   ∀line. skip_annot_pre line ⇔ T
@@ -202,7 +202,7 @@ Definition dec_list_def:
   (dec_list (s::ss) = let c = dec s in c :: dec_list ss)
 End
 
-val r = cml_trans_pre "" dec_list_def;
+val r = cml_trans_pre "dec_list_pre" dec_list_def;
 
 Theorem dec_list_pre:
   ∀ss. EVERY wf_slot ss ⇒ dec_list_pre ss

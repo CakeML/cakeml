@@ -27,7 +27,7 @@ val r = cml_trans presLangTheory.default_tap_config_def;
 val r = backend_passesTheory.to_flat_all_def |> cml_trans;
 val r = backend_passesTheory.to_clos_all_def |> cml_trans;
 val r = backend_passesTheory.to_bvl_all_def |> cml_trans;
-val r = backend_passesTheory.to_bvi_all_def |> cml_trans_pre "";
+val r = backend_passesTheory.to_bvi_all_def |> cml_trans_pre "backend_passes_to_bvi_all_pre";
 
 Theorem backend_passes_to_bvi_all_pre[local]:
   backend_passes_to_bvi_all_pre c p

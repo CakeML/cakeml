@@ -70,7 +70,7 @@ val _ = use_long_names:=true;
 
 val r = cml_auto_trans bvi_to_dataTheory.op_requires_names_pmatch;
 
-val res = cml_auto_trans_pre "" bvi_to_dataTheory.compile_def;
+val res = cml_auto_trans_pre "bvi_to_data_compile_pre" bvi_to_dataTheory.compile_def;
 
 Theorem bvi_to_data_compile_pre[local]:
   ∀a b c d e. bvi_to_data_compile_pre a b c d e ⇔ T

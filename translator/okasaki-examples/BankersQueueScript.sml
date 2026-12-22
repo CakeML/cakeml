@@ -41,12 +41,12 @@ val r = cml_trans snoc_def;
 Definition head_def:
   head (QUEUE lenf (x::xs) lenr r) = x
 End
-val r = cml_trans_pre "" head_def;
+val r = cml_trans_pre "head_pre" head_def;
 
 Definition tail_def:
   tail (QUEUE lenf (x::xs) lenr r) = checkf (QUEUE (lenf-1) xs lenr r)
 End
-val r = cml_trans_pre "" tail_def;
+val r = cml_trans_pre "tail_pre" tail_def;
 
 (* verification proof *)
 

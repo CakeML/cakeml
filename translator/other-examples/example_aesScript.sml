@@ -29,8 +29,8 @@ fun find_def tm0 = let
 val AES_def = save_thm("AES_def", AES_def);
 val AES_CORRECT = save_thm("AES_CORRECT",AES_CORRECT);
 
-val res = cml_auto_trans_pre "" (find_def ``Sbox``);
-val res = cml_auto_trans_pre "" (find_def ``InvSbox``);
+val res = cml_auto_trans_pre "sbox_pre" (find_def ``Sbox``);
+val res = cml_auto_trans_pre "invsbox_pre" (find_def ``InvSbox``);
 
 Theorem el_pre_thm[local]:
   !n xs. el_pre n xs <=> n < LENGTH xs

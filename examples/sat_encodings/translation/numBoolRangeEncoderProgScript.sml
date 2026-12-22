@@ -197,8 +197,8 @@ val res = cml_trans numVarAssignment_to_output_def;
 val res = cml_trans boolExp_to_constFree_def;
 val res = cml_trans get_fresh_name_constFree_def;
 
-val res = cml_trans_pre "" main_function2_def;
-val res = cml_trans_pre "" main_function_def;
+val res = cml_trans_pre "main_function2_pre" main_function2_def;
+val res = cml_trans_pre "main_function_pre" main_function_def;
 
 val _ = type_of “main_function” = “:mlstring -> mlstring app_list”
         orelse failwith "The main_function has the wrong type.";

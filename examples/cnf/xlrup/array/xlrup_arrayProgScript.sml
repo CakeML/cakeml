@@ -3299,7 +3299,7 @@ Proof
   simp[parse_xlrupb_chunk_def,smallnum_lt_str_def]
 QED
 
-val res = cml_trans_pre "" parse_xlrupb_chunk_small;
+val res = cml_trans_pre "parse_xlrupb_chunk_pre" parse_xlrupb_chunk_small;
 
 Theorem parse_xlrupb_chunk_pre[local]:
   ∀s. parse_xlrupb_chunk_pre s

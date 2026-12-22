@@ -21,7 +21,7 @@ val _ = cml_trans nocomment_line_def;
 val res = cml_trans parse_one_def;
 val res = cml_trans parse_ext_dimacs_body_def;
 
-val _ = cml_trans_pre "" parse_header_line_def;
+val _ = cml_trans_pre "parse_header_line_pre" parse_header_line_def;
 
 val parse_header_line_pre = Q.prove(`
    ∀x. parse_header_line_pre x= T`,

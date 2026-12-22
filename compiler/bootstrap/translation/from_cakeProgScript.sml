@@ -102,7 +102,10 @@ val res = cml_trans (source_dceTheory.is_used_def |> REWRITE_RULE [IN_FDOM_FLOOK
 val res = cml_auto_trans source_dceTheory.add_name_def;
 
 val source_dce_free_vars_pre_def =
-  cml_auto_trans_pre "" (source_dceTheory.free_vars_def |> RW (!extra_preprocessing));
+  cml_auto_trans_pre
+    ("source_dce_free_vars_pre source_dce_free_vars_list_pre " ^
+     "source_dce_free_vars_pes_pre source_dce_free_vars_funs_pre")
+    (source_dceTheory.free_vars_def |> RW (!extra_preprocessing));
 
 Theorem source_dce_free_vars_pre[local]:
   (∀locals acc e. source_dce_free_vars_pre locals acc e) ∧
@@ -129,7 +132,9 @@ Proof
   PairCases_on ‘x’ \\ PairCases_on ‘y’ \\ simp [source_dceTheory.union_names_def]
 QED
 
-val source_dce_union_names_pre_def = cml_auto_trans_pre "" union_names_eq;
+val source_dce_union_names_pre_def =
+  cml_auto_trans_pre "source_dce_union_names_pre source_dce_union_longs_pre"
+    union_names_eq;
 
 Theorem source_dce_union_names_pre[local]:
   (∀x y. source_dce_union_names_pre x y) ∧
@@ -148,7 +153,8 @@ val res = cml_auto_trans source_dceTheory.update_names_def;
 
 val res = cml_auto_trans source_dceTheory.can_remove_def;
 val source_dce_prune_pat_pre_def =
-  cml_auto_trans_pre "" source_dceTheory.prune_pat_def;
+  cml_auto_trans_pre "source_dce_prune_pat_pre source_dce_prune_pat_list_pre"
+    source_dceTheory.prune_pat_def;
 
 Theorem source_dce_prune_pat_pre[local]:
   (∀used p. source_dce_prune_pat_pre used p) ∧
@@ -167,7 +173,7 @@ val res = cml_trans source_dceTheory.prune_dec_def;
 val res = cml_trans source_dceTheory.strip_mod_def;
 
 val source_dce_dce_decs_pre_def =
-  cml_auto_trans_pre "" source_dceTheory.dce_decs_def;
+  cml_auto_trans_pre "source_dce_dce_decs_pre source_dce_dce_dec_pre" source_dceTheory.dce_decs_def;
 
 Theorem source_dce_dce_decs_pre[local]:
   (∀used ds. source_dce_dce_decs_pre used ds) ∧
@@ -249,7 +255,11 @@ Theorem lift_exp_eq[local] =
           (CONJUNCT1 source_lift_constsTheory.lift_exp_def))
        (CONJUNCT2 source_lift_constsTheory.lift_exp_def);
 
-val source_lift_consts_lift_exp_pre_def = cml_auto_trans_pre "" lift_exp_eq;
+val source_lift_consts_lift_exp_pre_def =
+  cml_auto_trans_pre
+    ("source_lift_consts_lift_exp_pre source_lift_consts_lower_exp_pre " ^
+     "source_lift_consts_lift_exps_pre source_lift_consts_lift_pes_pre " ^
+     "source_lift_consts_lift_funs_pre") lift_exp_eq;
 
 (* the translator's preprocessing turns λ(f,x,e). (f,x) into a case *)
 Theorem case_triple_eq[local]:

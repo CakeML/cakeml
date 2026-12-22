@@ -13,7 +13,7 @@ val _ = diminish_srw_ss ["ABBREV"]
 
 val _ = translation_extends"lpr_arrayParsingProg";
 
-val _ = cml_trans_pre "" parse_header_line_def;
+val _ = cml_trans_pre "parse_header_line_pre" parse_header_line_def;
 
 val parse_header_line_pre = Q.prove(`
    ∀x. parse_header_line_pre x= T`,

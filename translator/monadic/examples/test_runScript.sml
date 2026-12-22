@@ -33,9 +33,9 @@ val _ = start_translation config;
 
 Overload failwith = ``raise_Fail``
 
-val hd_v_thm = cml_trans_pre "" HD;
-val tl_v_thm = cml_trans_pre "" TL;
-val el_v_thm = cml_trans_pre "" EL;
+val hd_v_thm = cml_trans_pre "hd_pre" HD;
+val tl_v_thm = cml_trans_pre "tl_pre" TL;
+val el_v_thm = cml_trans_pre "el_pre" EL;
 
 (* Some tests *)
 Definition f1_def:
@@ -46,12 +46,12 @@ val f1_v_thm = cml_m_trans f1_def;
 Definition f2_def:
   f2 x y (z : num) = return ((HD x) + y + z)
 End
-val f2_v_thm = cml_m_trans_pre "" f2_def;
+val f2_v_thm = cml_m_trans_pre "f2_pre" f2_def;
 
 Definition f3_def:
   f3 x = return (HD x)
 End
-val f3_v_thm = cml_m_trans_pre "" f3_def;
+val f3_v_thm = cml_m_trans_pre "f3_pre" f3_def;
 
 Definition f4_def:
   f4 x = do y <- return x; return y od
@@ -61,12 +61,12 @@ val f4_v_thm = cml_m_trans f4_def;
 Definition f5_def:
   f5 l n1 = do n2 <- get_the_num; return (EL (n1 + n2) l) od
 End
-val f5_v_thm = cml_m_trans_pre "" f5_def;
+val f5_v_thm = cml_m_trans_pre "f5_pre" f5_def;
 
 Definition f6_def:
   f6 l n = f5 l n
 End
-val f6_v_thm = cml_m_trans_pre "" f6_def;
+val f6_v_thm = cml_m_trans_pre "f6_pre" f6_def;
 
 Definition f7_def:
   f7 x y z = f1 x y z
@@ -83,7 +83,7 @@ Definition f9_def:
   (f9 (x::xs) n = (do l <- f9 xs n; return (1+l) od)) /\
   (f9 []      n = return ((HD n) : num))
 End
-val f9_v_thm = cml_m_trans_pre "" f9_def;
+val f9_v_thm = cml_m_trans_pre "f9_pre" f9_def;
 
 Definition f10_def:
 f10 y = handle_Fail (
@@ -99,7 +99,7 @@ Definition f11_def:
       []    => return (0 : num)
     | x::xs => (do l <- f11 xs; return (1 + l) od)
 End
-val f11_v_thm = cml_m_trans_pre "" f11_def;
+val f11_v_thm = cml_m_trans_pre "f11_pre" f11_def;
 val f11_pre_def = fetch "-" "f11_pre_def"
 Theorem f11_pre_true[local]:
   !xs st. f11_pre st xs
@@ -115,7 +115,7 @@ val f12_v_thm = cml_m_trans f12_def;
 Definition f13_def:
   f13 l1 n1 l2 n2 = do x1 <- f5 l1 n1; f5 l2 n2 od
 End
-val f13_v_thm = cml_m_trans_pre "" f13_def;
+val f13_v_thm = cml_m_trans_pre "f13_pre" f13_def;
 
 (* Mutually recursive function with preconditions *)
 Datatype:
@@ -135,7 +135,7 @@ Definition tree_sum_def:
     return (x1 + x2)
   od
 End
-val tree_sum_v_thm = cml_m_trans_pre "" tree_sum_def;
+val tree_sum_v_thm = cml_m_trans_pre "tree_sum_pre tree_suml_pre" tree_sum_def;
 
 (* No precondition *)
 Definition tree_sum2_def:

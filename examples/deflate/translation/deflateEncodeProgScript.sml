@@ -80,7 +80,8 @@ val res = cml_trans find_repeat_def;
 val res = cml_trans (encode_rle_aux_def |> REWRITE_RULE [GSYM sub_check_def]);
 val res = cml_trans encode_rle_def;
 val res = cml_trans decode_repeating_def;
-val res = cml_trans_pre "" (decode_rle_aux_def |> REWRITE_RULE [GSYM sub_check_def]);
+val res = cml_trans_pre "decode_rle_aux_pre"
+            (decode_rle_aux_def |> REWRITE_RULE [GSYM sub_check_def]);
 
 Theorem decode_rle_aux_pre[local]:
   ∀bl clens_rem tree acc prev drop_bits.
@@ -101,7 +102,7 @@ val res = cml_trans decode_rle_def;
 val res = cml_trans matchLength_def;
 val res = cml_trans getMatch_def;
 val res = cml_trans (LZmatch_def |> REWRITE_RULE [GSYM sub_check_def]);
-val res = cml_trans_pre "" (LZcomp_def |> REWRITE_RULE [GSYM sub_check_def]);
+val res = cml_trans_pre "lzcomp_pre" (LZcomp_def |> REWRITE_RULE [GSYM sub_check_def]);
 
 Theorem lzcomp_pre[local]:
   ∀s split bufSize lookSize. lzcomp_pre s split bufSize lookSize

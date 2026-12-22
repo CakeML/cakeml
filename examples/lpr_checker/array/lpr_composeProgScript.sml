@@ -112,7 +112,8 @@ End
 
 val _ = cml_trans parse_rng_def;
 
-val res = cml_trans_pre "" (get_range_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val res = cml_trans_pre "get_range_pre"
+            (get_range_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
 Theorem get_range_pre:
   get_range_pre x y = T

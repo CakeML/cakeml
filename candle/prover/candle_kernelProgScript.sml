@@ -44,7 +44,7 @@ val r = cml_trans dest_numeral_opt_PMATCH;
 val r = cml_trans list_dest_comb_def;
 val r = cml_trans mapOption_def;
 val r = cml_trans app_type_def;
-val r = cml_trans_pre "" dest_cexp_def;
+val r = cml_trans_pre "dest_cexp_pre" dest_cexp_def;
 
 Theorem dest_cexp_pre[local]:
   ∀x. dest_cexp_pre x
@@ -71,7 +71,7 @@ val r = assert_check [‘ths’] compute_init_def |> cml_trans;
 val r = cml_m_trans check_var_def;
 
 val _ = use_mem_intro := true;
-val res = cml_trans_pre "" check_cexp_closed_def;
+val res = cml_trans_pre "check_cexp_closed_pre" check_cexp_closed_def;
 
 Theorem check_cexp_closed_pre[local]:
   ∀bvs x. check_cexp_closed_pre bvs x

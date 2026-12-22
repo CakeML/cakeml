@@ -43,7 +43,7 @@ Definition invalidate_def:
   | Appending ok f' r' => Appending (ok-1) f' r'
   | s => s
 End
-val r = cml_trans_pre "" invalidate_def;
+val r = cml_trans_pre "invalidate_pre" invalidate_def;
 
 Definition exec2_def:
   exec2 (QUEUE lenf f state lenr r) =
@@ -81,13 +81,13 @@ val r = cml_trans snoc_def;
 Definition head_def:
   head (QUEUE _ (x::_) _ _ _) = x
 End
-val r = cml_trans_pre "" head_def;
+val r = cml_trans_pre "head_pre" head_def;
 
 Definition tail_def:
   tail (QUEUE lenf (x::f) state lenr r) =
     check (QUEUE (lenf-1) f (invalidate state) lenr r)
 End
-val r = cml_trans_pre "" tail_def;
+val r = cml_trans_pre "tail_pre" tail_def;
 
 (* verification proof
 

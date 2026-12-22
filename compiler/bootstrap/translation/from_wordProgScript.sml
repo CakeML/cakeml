@@ -55,7 +55,7 @@ val res = word_cseTheory.map_insert_def |> DefnBase.one_line_ify NONE |> cml_tra
 val res = cml_auto_trans word_cseTheory.bm_inter_eq_def;
 val res = cml_trans word_cseTheory.merge_data_def;
 
-val _ = cml_trans_pre "" word_cseTheory.intToNum_def;
+val _ = cml_trans_pre "word_cse_inttonum_pre" word_cseTheory.intToNum_def;
 
 Theorem word_cse_inttonum_pre:
   word_cse_inttonum_pre i
@@ -65,7 +65,7 @@ QED
 val _ = word_cse_inttonum_pre |> update_precondition;
 
 val res = cml_auto_trans (word_cseTheory.word_cseInst_def);
-val res = cml_auto_trans_pre "" (word_cseTheory.word_cse_def);
+val res = cml_auto_trans_pre "word_cse_word_cse_pre" (word_cseTheory.word_cse_def);
 
 Theorem word_cse_pre[local]:
   ∀data p. word_cse_word_cse_pre data p
@@ -95,7 +95,7 @@ val _ = cml_trans (word_simpTheory.const_fp_inst_cs_def)
 val _ = cml_trans word_simpTheory.int_op_def;
 val _ = cml_trans word_simpTheory.int_unsigned_def;
 val _ = cml_trans word_simpTheory.int_signed_def;
-val _ = cml_trans_pre "" word_simpTheory.int_sh_def;
+val _ = cml_trans_pre "word_simp_int_sh_pre" word_simpTheory.int_sh_def;
 Theorem int_unsigned_nonnegative[local,simp]:
   ∀bits i. 0 ≤ int_unsigned bits i
 Proof
@@ -132,7 +132,9 @@ val _ = cml_auto_trans (wordLangTheory.max_var_inst_def)
 val _ = cml_auto_trans (wordLangTheory.max_var_def)
 
 val _ = cml_trans (word_instTheory.is_Lookup_CurrHeap_pmatch)
-val res = cml_trans_pre "" (word_instTheory.inst_select_exp_pmatch |> SIMP_RULE std_ss [word_mul_def,word_2comp_def])
+val res = cml_trans_pre "word_inst_inst_select_exp_pre"
+            (word_instTheory.inst_select_exp_pmatch
+             |> SIMP_RULE std_ss [word_mul_def,word_2comp_def])
 
 Theorem inst_select_exp_pre[local]:
   ∀bits c tar temp exp. word_inst_inst_select_exp_pre bits c tar temp exp
@@ -164,7 +166,10 @@ val _ = cml_trans (word_instTheory.op_consts_pmatch)
 
 val _ = cml_trans (word_instTheory.convert_sub_pmatch |> SIMP_RULE std_ss [word_2comp_def,word_mul_def])
 
-val r = cml_auto_trans_pre "" (word_instTheory.pull_exp_def(*_pmatch*)) (* TODO: MAP pull_exp inside pmatch seems to throw the translator into an infinite loop *)
+(* TODO: MAP pull_exp inside pmatch seems to throw the translator into an
+   infinite loop *)
+val r = cml_auto_trans_pre "word_inst_pull_exp_pre"
+          (word_instTheory.pull_exp_def(*_pmatch*))
 
 val word_inst_pull_exp_pre = Q.prove(`
   ∀x. word_inst_pull_exp_pre x ⇔ T`,
@@ -219,8 +224,9 @@ val _ = cml_auto_trans word_to_wordTheory.compile_alt;
 val _ = cml_trans word_to_stackTheory.bits_to_word_def;
 val _ = cml_trans word_to_stackTheory.word_list_def;
 val _ = cml_trans word_to_stackTheory.chunk_to_bits_def;
-val _ = cml_trans_pre "" word_to_stackTheory.chunk_to_bitmap_def;
-val _ = cml_trans_pre "" word_to_stackTheory.const_words_to_bitmap_def;
+val _ = cml_trans_pre "word_to_stack_chunk_to_bitmap_pre" word_to_stackTheory.chunk_to_bitmap_def;
+val _ = cml_trans_pre "word_to_stack_const_words_to_bitmap_pre"
+          word_to_stackTheory.const_words_to_bitmap_def;
 Theorem word_to_stack_chunk_to_bitmap_pre_total[local]:
   ∀bits ws. word_to_stack_chunk_to_bitmap_pre bits ws
 Proof
@@ -244,7 +250,7 @@ val _ = cml_trans (word_to_stackTheory.write_bitmap_def
   |> REWRITE_RULE (!extra_preprocessing));
 val _ = cml_auto_trans (word_to_stackTheory.wLive_def |> SIMP_RULE std_ss [LET_THM]);
 
-val _ = cml_trans_pre "" parmoveTheory.fstep_def
+val _ = cml_trans_pre "parmove_fstep_pre" parmoveTheory.fstep_def
 
 val parmove_fstep_pre = Q.prove(`
   ∀x. parmove_fstep_pre x ⇔ T`,
@@ -315,8 +321,9 @@ val r = backend_passesTheory.any_prog_pp_def |> cml_trans;
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 
 val _ = use_long_names := false;
-val _ = cml_auto_trans_pre "" lexer_implTheory.num_from_dec_string_alt_def;
-val _ = cml_trans_pre "" lexer_implTheory.num_from_hex_string_alt_def;
+val _ = cml_auto_trans_pre "num_from_dec_string_alt_pre"
+          lexer_implTheory.num_from_dec_string_alt_def;
+val _ = cml_trans_pre "num_from_hex_string_alt_pre" lexer_implTheory.num_from_hex_string_alt_def;
 
 Theorem unhex_alt_pre_total[local]:
   ∀c. unhex_alt_pre c
@@ -349,7 +356,7 @@ val _ = update_precondition num_from_hex_string_alt_pre;
 val _ = use_long_names := true;
 
 val res = cml_trans all_bytes_eq
-val res = cml_trans_pre "" byte_to_string_eq
+val res = cml_trans_pre "export_byte_to_string_pre" byte_to_string_eq
 val res = cml_trans escape_sym_char_def
 val res = cml_trans get_sym_label_def
 val res = cml_trans get_sym_labels_def

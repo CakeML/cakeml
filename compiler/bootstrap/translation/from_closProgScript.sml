@@ -68,7 +68,7 @@ val _ = use_long_names:=true;
 (* clos_mti                                                                  *)
 (* ------------------------------------------------------------------------- *)
 
-val r = cml_auto_trans_pre "" clos_mtiTheory.intro_multi_def;
+val r = cml_auto_trans_pre "clos_mti_intro_multi_pre" clos_mtiTheory.intro_multi_def;
 
 val clos_mti_intro_multi_pre = Q.prove(`
   ∀max_app a. clos_mti_intro_multi_pre max_app a ⇔ T`,
@@ -127,7 +127,7 @@ Proof
   rw[]>>intLib.COOPER_TAC
 QED
 
-val r = cml_trans_pre "" (clos_knownTheory.known_op_def
+val r = cml_trans_pre "clos_known_known_op_pre" (clos_knownTheory.known_op_def
                    |> ONCE_REWRITE_RULE [num_abs_intro]
                    |> SIMP_RULE std_ss []);
 
@@ -138,7 +138,7 @@ val clos_known_known_op_pre = Q.prove(`
   fs[]>>rw[]>>
   intLib.COOPER_TAC) |> update_precondition;
 
-val r = cml_auto_trans_pre "" clos_knownTheory.free_def;
+val r = cml_auto_trans_pre "clos_known_free_pre" clos_knownTheory.free_def;
 
 Theorem clos_known_free_pre = Q.prove(
   `!x. clos_known_free_pre x`,
@@ -151,7 +151,9 @@ Theorem clos_known_free_pre = Q.prove(
   \\ once_rewrite_tac [fetch "-" "clos_known_free_pre_def"] \\ fs []
   \\ rw [] \\ fs [] \\ metis_tac []) |> update_precondition;
 
-val r = cml_auto_trans_pre "" (clos_knownTheory.get_size_sc_aux_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = cml_auto_trans_pre "clos_known_get_size_sc_aux_pre"
+          (clos_knownTheory.get_size_sc_aux_def
+           |> REWRITE_RULE [GSYM sub_check_def]);
 
 Theorem clos_known_get_size_sc_aux_pre[local]:
   ∀n xs. clos_known_get_size_sc_aux_pre n xs
@@ -167,7 +169,7 @@ val _ = clos_known_get_size_sc_aux_pre |> update_precondition;
 
 val r = cml_trans (clos_knownTheory.get_size_sc_def |> REWRITE_RULE [GSYM sub_check_def]);
 
-val r = cml_auto_trans_pre "" clos_knownTheory.known_def;
+val r = cml_auto_trans_pre "clos_known_known_pre" clos_knownTheory.known_def;
 
 val clos_known_known_pre = Q.prove(`
   ∀a b c d. clos_known_known_pre a b c d ⇔ T`,
@@ -179,7 +181,7 @@ val clos_known_known_pre = Q.prove(`
   \\ rw [] \\ simp [Once (fetch "-" "clos_known_known_pre_def")]
   \\ metis_tac [FST,PAIR]) |> update_precondition;
 
-val r = cml_trans_pre "" clos_ticksTheory.remove_ticks_def;
+val r = cml_trans_pre "clos_ticks_remove_ticks_pre" clos_ticksTheory.remove_ticks_def;
 
 val clos_ticks_remove_ticks_pre = Q.prove(`
   ∀a. clos_ticks_remove_ticks_pre a ⇔ T`,
@@ -192,7 +194,7 @@ val clos_ticks_remove_ticks_pre = Q.prove(`
   \\ rw [] \\ simp [Once (fetch "-" "clos_ticks_remove_ticks_pre_def")]
   \\ metis_tac [FST,PAIR]) |> update_precondition;
 
-val r = cml_auto_trans_pre "" clos_letopTheory.let_op_def;
+val r = cml_auto_trans_pre "clos_letop_let_op_pre" clos_letopTheory.let_op_def;
 
 val clos_letop_let_op_pre = Q.prove(`
   ∀a. clos_letop_let_op_pre a ⇔ T`,
@@ -205,7 +207,7 @@ val clos_letop_let_op_pre = Q.prove(`
   \\ rw [] \\ simp [Once (fetch "-" "clos_letop_let_op_pre_def")]
   \\ metis_tac [FST,PAIR]) |> update_precondition;
 
-val r = cml_trans_pre "" clos_fvsTheory.remove_fvs_def;
+val r = cml_trans_pre "clos_fvs_remove_fvs_pre" clos_fvsTheory.remove_fvs_def;
 
 val clos_fvs_remove_fvs_pre = Q.prove(`
   ∀a b. clos_fvs_remove_fvs_pre a b ⇔ T`,
@@ -231,7 +233,7 @@ val r = cml_trans clos_knownTheory.known_static_conf_def;
 (* clos_call                                                                 *)
 (* ------------------------------------------------------------------------- *)
 
-val r = cml_auto_trans_pre "" clos_callTheory.calls_def;
+val r = cml_auto_trans_pre "clos_call_calls_pre" clos_callTheory.calls_def;
 
 val clos_call_free_pre = Q.prove(`
   ∀a. clos_call_free_pre a ⇔ T`,
@@ -265,7 +267,7 @@ val r = cml_trans clos_callTheory.cond_call_compile_inc_def;
 (* clos_annotate                                                             *)
 (* ------------------------------------------------------------------------- *)
 
-val r = cml_auto_trans_pre "" clos_annotateTheory.shift_def;
+val r = cml_auto_trans_pre "clos_annotate_shift_pre" clos_annotateTheory.shift_def;
 
 val clos_annotate_shift_pre = Q.prove(`
   ∀a b c d. clos_annotate_shift_pre a b c d ⇔ T`,
@@ -277,7 +279,7 @@ val clos_annotate_shift_pre = Q.prove(`
   simp[Once (fetch "-" "clos_annotate_shift_pre_def")]>>
   rw[]>> metis_tac[]) |> update_precondition;
 
-val r = cml_auto_trans_pre "" clos_annotateTheory.compile_def;
+val r = cml_auto_trans_pre "clos_annotate_compile_pre" clos_annotateTheory.compile_def;
 
 val clos_annotate_alt_free_pre = Q.prove(
   `∀x. clos_annotate_alt_free_pre x ⇔ T`,
@@ -294,7 +296,7 @@ val clos_annotate_compile_pre = Q.prove(
   METIS_TAC[clos_annotateTheory.shift_SING,clos_annotateTheory.alt_free_SING,
             FST,PAIR,list_distinct]) |> update_precondition;
 
-val r = cml_trans_pre "" clos_annotateTheory.compile_inc_def;
+val r = cml_trans_pre "clos_annotate_compile_inc_pre" clos_annotateTheory.compile_inc_def;
 
 val clos_annotate_compile_inc_pre = Q.prove(
   `∀x. clos_annotate_compile_inc_pre x = T`,
@@ -313,7 +315,9 @@ val r = cml_auto_trans clos_to_bvlTheory.add_parts_def;
 val r = cml_trans (clos_to_bvlTheory.compile_const_def |> DefnBase.one_line_ify NONE);
 val r = cml_auto_trans clos_to_bvlTheory.compile_op_pmatch;
 
-val r = cml_auto_trans_pre "" (bvl_jumpTheory.JumpList_def |> REWRITE_RULE [GSYM mllistTheory.take_def,GSYM mllistTheory.drop_def]);
+val r = cml_auto_trans_pre "bvl_jump_jumplist_pre"
+          (bvl_jumpTheory.JumpList_def
+           |> REWRITE_RULE [GSYM mllistTheory.take_def,GSYM mllistTheory.drop_def]);
 
 val bvl_jump_jumplist_pre = Q.prove(`
   ∀a b. bvl_jump_jumplist_pre a b ⇔ T`,
@@ -340,7 +344,9 @@ val r = cml_auto_trans (clos_to_bvlTheory.recc_Let_def |> REWRITE_RULE [GSYM sub
 val r = cml_trans (clos_to_bvlTheory.recc_Let0_def |> REWRITE_RULE [GSYM sub_check_def]);
 val r = cml_trans (clos_to_bvlTheory.num_stubs_def |> REWRITE_RULE [GSYM sub_check_def]);
 
-val r = cml_auto_trans_pre "" (clos_to_bvlTheory.compile_exps_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = cml_auto_trans_pre "clos_to_bvl_compile_exps_pre"
+          (clos_to_bvlTheory.compile_exps_def
+           |> REWRITE_RULE [GSYM sub_check_def]);
 
 val clos_to_bvl_recc_lets_pre = Q.prove(`
   ∀a b c d.
@@ -378,7 +384,7 @@ val r = cml_trans (clos_to_bvlTheory.partial_app_fn_location_def |> REWRITE_RULE
 
 val r = cml_trans (clos_to_bvlTheory.compile_prog_def |> REWRITE_RULE [GSYM sub_check_def]);
 
-val r = cml_auto_trans_pre "" clos_to_bvlTheory.compile_def;
+val r = cml_auto_trans_pre "clos_to_bvl_compile_pre" clos_to_bvlTheory.compile_def;
 
 val clos_to_bvl_compile_pre = Q.prove(`
   clos_to_bvl_compile_pre v10 v11 = T`,

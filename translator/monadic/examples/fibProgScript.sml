@@ -76,7 +76,7 @@ Definition fibm_def:
 End
 
 val res = cml_m_trans hd_def
-val res = cml_m_trans_pre "" str_to_num_def
+val res = cml_m_trans_pre "str_to_num_pre" str_to_num_def
 
 val str_to_num_pre = Q.prove (
   `str_to_num_pre st1 v2 <=> T`,

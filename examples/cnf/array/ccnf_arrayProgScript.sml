@@ -431,7 +431,7 @@ Proof
   simp[smallnum_sub_vec_def]
 QED
 
-val res = cml_trans_pre "" sz_lit_map_small;
+val res = cml_trans_pre "sz_lit_map_pre" sz_lit_map_small;
 
 Theorem sz_lit_map_pre:
   ∀i v m.
@@ -801,7 +801,7 @@ Proof
     smallnum_sub_def]
 QED
 
-val res = cml_trans_pre "" parse_vb_num_aux_small;
+val res = cml_trans_pre "parse_vb_num_aux_pre" parse_vb_num_aux_small;
 
 val parse_vb_num_aux_pre_def = theorem "parse_vb_num_aux_pre_def"
 
@@ -821,7 +821,7 @@ QED
 
 val _ = parse_vb_num_aux_pre |> update_precondition;
 
-val res = cml_trans_pre "" parse_vb_num_def;
+val res = cml_trans_pre "parse_vb_num_pre" parse_vb_num_def;
 
 Theorem parse_vb_num_pre:
  !s i len.
@@ -884,7 +884,7 @@ Proof
     smallnum_sub_def,smallint_sub_def,integerTheory.INT_SUB_LZERO]
 QED
 
-val res = cml_trans_pre "" vb_int_hi_def;
+val res = cml_trans_pre "vb_int_hi_pre" vb_int_hi_def;
 
 (* Assumes ORD c < 256 and w2n w < dimword for every ORD and w2n term of the
   goal, so that byte arithmetic bounds become linear arithmetic *)
@@ -912,7 +912,7 @@ QED
 
 val _ = vb_int_hi_pre |> update_precondition;
 
-val res = cml_trans_pre "" vb_int_lo_small;
+val res = cml_trans_pre "vb_int_lo_pre" vb_int_lo_small;
 
 Theorem vb_int_lo_pre[local]:
  !a b c.
@@ -926,7 +926,7 @@ QED
 
 val _ = vb_int_lo_pre |> update_precondition;
 
-val res = cml_trans_pre "" parse_vb_int_eq;
+val res = cml_trans_pre "parse_vb_int_pre" parse_vb_int_eq;
 
 Theorem parse_vb_int_pre:
  !s i len.
@@ -937,7 +937,7 @@ QED
 
 val _ = parse_vb_int_pre |> update_precondition;
 
-val res = cml_trans_pre "" parse_vb_ilits_def;
+val res = cml_trans_pre "parse_vb_ilits_pre" parse_vb_ilits_def;
 
 Theorem parse_vb_ilits_pre:
   ∀s i len acc.
@@ -954,7 +954,7 @@ QED
 
 val _ = parse_vb_ilits_pre |> update_precondition;
 
-val res = cml_trans_pre "" parse_vb_ilits_fwd_def;
+val res = cml_trans_pre "parse_vb_ilits_fwd_pre" parse_vb_ilits_fwd_def;
 
 Theorem parse_vb_ilits_fwd_pre:
   ∀s i len.

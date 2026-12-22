@@ -27,7 +27,7 @@ val _ = cml_trans ratio_def;
 val _ = cml_trans delta_def;
 val _ = cml_trans balanceL_def;
 val _ = cml_trans balanceR_def;
-val _ = cml_trans_pre "" deleteFindMax_def;
+val _ = cml_trans_pre "deletefindmax_pre" deleteFindMax_def;
 
 Theorem deleteFindmax_pre_thm[local]:
   !m. m ≠ Tip ⇒ deletefindmax_pre m
@@ -41,7 +41,7 @@ Proof
 QED
 val _ = update_precondition deleteFindmax_pre_thm;
 
-val _ = cml_trans_pre "" deleteFindMin_def;
+val _ = cml_trans_pre "deletefindmin_pre" deleteFindMin_def;
 
 Theorem deleteFindmin_pre_thm[local]:
   !m. m ≠ Tip ⇒ deletefindmin_pre m
@@ -55,7 +55,7 @@ Proof
 QED
 val _ = update_precondition deleteFindmin_pre_thm;
 
-val _ = cml_trans_pre "" glue_def;
+val _ = cml_trans_pre "glue_pre" glue_def;
 
 Theorem glue_pre_thm[local]:
   !m n. glue_pre m n

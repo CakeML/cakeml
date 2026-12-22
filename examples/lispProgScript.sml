@@ -26,8 +26,8 @@ val res = cml_trans list_def;
 val res = cml_trans quote_def;
 val res = cml_trans parse_def;
 val res = cml_trans end_line_def;
-val res = cml_trans_pre "" read_num_def;
-val res = cml_trans_pre "" (REWRITE_RULE [MEMBER_INTRO] lex_def);
+val res = cml_trans_pre "read_num_pre" read_num_def;
+val res = cml_trans_pre "lex_pre" (REWRITE_RULE [MEMBER_INTRO] lex_def);
 
 Theorem read_num_pre_thm[local]:
   ∀cs l h f x acc. x ≤ ORD l ⇒ read_num_pre l h f x acc cs
@@ -60,7 +60,7 @@ val res = cml_trans from_str_def;
 
 (* --- functions from printingTheory --- *)
 
-val res = cml_trans_pre "" num2str_def;
+val res = cml_trans_pre "num2str_pre" num2str_def;
 
 Theorem num2str_pre[local]:
   ∀n. num2str_pre n
@@ -73,7 +73,7 @@ QED
 val _ = update_precondition num2str_pre;
 
 val res = cml_trans num2ascii_def;
-val res = cml_trans_pre "" ascii_name_def;
+val res = cml_trans_pre "ascii_name_pre" ascii_name_def;
 
 Theorem ascii_name_pre[local]:
   ∀n. ascii_name_pre n

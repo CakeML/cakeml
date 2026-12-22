@@ -58,7 +58,7 @@ Definition max_lit_fml_def:
   max_lit_fml fml = Num (max_lit 0 (MAP (max_lit 0) fml))
 End
 
-val res = cml_trans_pre "" max_lit_fml_def;
+val res = cml_trans_pre "max_lit_fml_pre" max_lit_fml_def;
 
 val max_lit_fml_pre = Q.prove(
   `∀x. max_lit_fml_pre x = T`,

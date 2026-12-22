@@ -84,8 +84,8 @@ val r = cml_abs_trans tree_sort_def;
 val r = cml_abs_trans flatten_all_def;
 val r = cml_abs_trans occurs_def;
 val r = cml_abs_trans occurs_num_def;
-val r = cml_abs_trans_pre "" root_def;
-val r = cml_abs_trans_pre "" root_or_def;
+val r = cml_abs_trans_pre "root_pre" root_def;
+val r = cml_abs_trans_pre "root_or_pre" root_or_def;
 val r = cml_abs_trans even_odd_depth_def;
 val r = cml_abs_trans rev_flatten_def;
 

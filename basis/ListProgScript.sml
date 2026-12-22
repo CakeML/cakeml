@@ -50,7 +50,7 @@ Theorem append_v_thm[allow_rebind] =
 (* val append_v_thm = cml_trans APPEND; *)
 (* Theorem append_v_thm = append_v_thm *)
 
-val result = cml_trans_pre "" HD;
+val result = cml_trans_pre "hd_pre" HD;
 val hd_pre_def = Q.prove(
   `!xs. hd_pre xs = ~(xs = [])`,
   Cases THEN FULL_SIMP_TAC (srw_ss()) [fetch "-" "hd_pre_def"])
@@ -58,7 +58,7 @@ val hd_pre_def = Q.prove(
 
 val result = cml_trans TL_DEF;
 
-val result = cml_trans_pre "" LAST_DEF;
+val result = cml_trans_pre "last_pre" LAST_DEF;
 
 val _ = next_ml_names := ["getItem"];
 val result = cml_trans mllistTheory.getItem_def;
@@ -70,7 +70,7 @@ Proof
   gvs [mllistTheory.nth_def,listTheory.EL]
 QED
 
-val result = cml_trans_pre "" nth_thm;
+val result = cml_trans_pre "nth_pre" nth_thm;
 val nth_pre_def = theorem"nth_pre_def";
 
 val result = cml_trans (TAKE_def |> REWRITE_RULE[GSYM take_def]);
@@ -357,7 +357,7 @@ val result = cml_trans REV_DEF;
 val result = cml_trans merge_tail_def;
 val result = cml_trans DIV2_def;
 val result = cml_trans DROP_def;
-val result = cml_trans_pre "" mergesortN_tail_def;
+val result = cml_trans_pre "mergesortn_tail_pre" mergesortN_tail_def;
 
 Theorem mergesortn_tail_pre[local]:
 

@@ -48,7 +48,7 @@ Proof
   rw[fromChars_range_unsafe_tail_eq]
 QED
 
-val result = cml_trans_pre "" fromChars_range_unsafe_tail_def;
+val result = cml_trans_pre "fromchars_range_unsafe_tail_pre" fromChars_range_unsafe_tail_def;
 
 val fromchars_range_unsafe_tail_pre_def = theorem"fromchars_range_unsafe_tail_pre_def";
 
@@ -66,12 +66,12 @@ Proof
   gvs[]
 QED
 
-val result = cml_trans_pre "" fromChars_range_unsafe_alt;
+val result = cml_trans_pre "fromchars_range_unsafe_pre" fromChars_range_unsafe_alt;
 
-val res = cml_trans_pre "" (mlintTheory.fromChars_unsafe_def
+val res = cml_trans_pre "fromchars_unsafe_pre" (mlintTheory.fromChars_unsafe_def
                               |> REWRITE_RULE[maxSmall_DEC_def,padLen_DEC_eq]);
 
-val result = cml_trans_pre "" lpr_parsingTheory.fromString_unsafe_def;
+val result = cml_trans_pre "fromstring_unsafe_pre" lpr_parsingTheory.fromString_unsafe_def;
 
 val fromstring_unsafe_pre_def = definition"fromstring_unsafe_pre_def";
 val fromchars_unsafe_pre_def = theorem"fromchars_unsafe_pre_def";
@@ -100,7 +100,7 @@ val _ = cml_trans tokenize_fast_def;
 
 val _ = cml_trans toks_def;
 val _ = cml_trans parse_until_zero_def;
-val _ = cml_trans_pre "" parse_until_nn_def;
+val _ = cml_trans_pre "parse_until_nn_pre" parse_until_nn_def;
 
 val parse_until_nn_pre_def = theorem "parse_until_nn_pre_def"
 
@@ -124,7 +124,7 @@ val lit_from_int_pre = Q.prove(`
 val _ = cml_trans parse_until_k_def;
 val _ = cml_trans parse_clause_witness_def;
 
-val _ = cml_trans_pre "" parse_lprstep_def;
+val _ = cml_trans_pre "parse_lprstep_pre" parse_lprstep_def;
 val parse_lprstep_pre_def = definition"parse_lprstep_pre_def";
 
 val parse_lprstep_pre = Q.prove(
@@ -247,7 +247,7 @@ Proof
              xsimpl
 QED
 
-val res = cml_trans_pre "" parse_vb_string_aux_def;
+val res = cml_trans_pre "parse_vb_string_aux_pre" parse_vb_string_aux_def;
 val parse_vb_string_aux_pre = Q.prove(
   `∀a b c x y z. c <= strlen a ⇒
     parse_vb_string_aux_pre a b c x y z`,
@@ -256,7 +256,8 @@ val parse_vb_string_aux_pre = Q.prove(
     fs[])
                                  |> update_precondition;
 
-val res = cml_trans_pre "" (parse_vb_string_def |> REWRITE_RULE [GSYM sub_check_def]);
+val res = cml_trans_pre "parse_vb_string_pre"
+            (parse_vb_string_def |> REWRITE_RULE [GSYM sub_check_def]);
 val parse_vb_string_pre = Q.prove(
   `∀a. parse_vb_string_pre a = T`,
                                  EVAL_TAC>>
@@ -264,7 +265,8 @@ val parse_vb_string_pre = Q.prove(
     match_mp_tac parse_vb_string_aux_pre>>
     simp[]) |> update_precondition;
 
-val res = cml_trans_pre "" (parse_vb_string_head_def |> REWRITE_RULE [GSYM sub_check_def]);
+val res = cml_trans_pre "parse_vb_string_head_pre"
+            (parse_vb_string_head_def |> REWRITE_RULE [GSYM sub_check_def]);
 val parse_vb_string_head_pre = Q.prove(
   `∀a. parse_vb_string_head_pre a = T`,
                                       EVAL_TAC>>
@@ -277,7 +279,7 @@ val res = cml_trans clausify_def;
 
 val res = cml_trans parse_vb_until_k_def;
 val res = cml_trans parse_vb_clause_witness_def;
-val res = cml_trans_pre "" parse_vb_until_nn_def;
+val res = cml_trans_pre "parse_vb_until_nn_pre" parse_vb_until_nn_def;
 
 val parse_vb_until_nn_pre = Q.prove(
   `∀a b.
@@ -289,7 +291,7 @@ val parse_vb_until_nn_pre = Q.prove(
 
 val res = cml_trans parse_vb_PR_hint_def;
 
-val res = cml_trans_pre "" do_PR_def;
+val res = cml_trans_pre "do_pr_pre" do_PR_def;
 
 val do_pr_pre = Q.prove(
   `∀a b.
@@ -984,7 +986,7 @@ val _ = cml_trans toSortedAList_def; *)
 
 val _ = cml_trans print_header_line_def;
 
-val _ = cml_trans_pre "" print_dimacs_def;
+val _ = cml_trans_pre "print_dimacs_pre" print_dimacs_def;
 
 val print_dimacs_pre = Q.prove(
   `∀x. print_dimacs_pre x = T`,

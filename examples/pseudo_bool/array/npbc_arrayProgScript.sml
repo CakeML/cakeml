@@ -68,14 +68,14 @@ QED
 val r = cml_trans multiply_eq;
 val r = cml_trans minus_def;
 
-val r = cml_trans_pre "" IQ_def;
-val r = cml_trans_pre "" div_ceiling_def;
-val r = cml_trans_pre "" div_ceiling_up_def;
-val r = cml_trans_pre "" divide_def;
+val r = cml_trans_pre "iq_pre" IQ_def;
+val r = cml_trans_pre "div_ceiling_pre" div_ceiling_def;
+val r = cml_trans_pre "div_ceiling_up_pre" div_ceiling_up_def;
+val r = cml_trans_pre "divide_pre" divide_def;
 
 val r = cml_trans strip_zero_def;
 
-val r = cml_trans_pre "" cg_offset_def;
+val r = cml_trans_pre "cg_offset_pre" cg_offset_def;
 
 val cg_offset_pre_def = fetch "-" "cg_offset_pre_def";
 
@@ -85,22 +85,22 @@ val cg_offset_pre = Q.prove(
   rw[]>>
   simp[Once cg_offset_pre_def]) |> update_precondition;
 
-val r = cml_trans_pre "" var_divide_def;
+val r = cml_trans_pre "var_divide_pre" var_divide_def;
 
-val r = cml_trans_pre "" mir_coeff_def;
+val r = cml_trans_pre "mir_coeff_pre" mir_coeff_def;
 
-val r = cml_trans_pre "" mir_def;
+val r = cml_trans_pre "mir_pre" mir_def;
 
 val r = cml_trans var_form_offset_def;
 val r = cml_trans integerTheory.INT_MIN;
-val r = cml_trans_pre "" var_mir_coeff_def;
+val r = cml_trans_pre "var_mir_coeff_pre" var_mir_coeff_def;
 
 val var_mir_coeff_pre = Q.prove(
   `∀x y z. y ≠ 0 ⇒ var_mir_coeff_pre x y z`,
   EVAL_TAC>>rw[]>>
   intLib.ARITH_TAC) |> update_precondition;
 
-val r = cml_trans_pre "" var_mir_def;
+val r = cml_trans_pre "var_mir_pre" var_mir_def;
 
 val divide_pre = Q.prove(
   `∀x y. divide_pre x y ⇔ y ≠ 0`,
@@ -141,7 +141,7 @@ val var_mir_pre = Q.prove(
   >- intLib.ARITH_TAC
   >- (irule INT_MOD_nat_nn>>fs[])) |> update_precondition;
 
-val r = cml_trans_pre "" npbc_checkTheory.do_divide_def;
+val r = cml_trans_pre "do_divide_pre" npbc_checkTheory.do_divide_def;
 
 val do_divide_pre = Q.prove(
   `do_divide_pre dty x y ⇔ y ≠ 0`,
@@ -333,8 +333,8 @@ val r = cml_trans terms_snd_def;
 val r = cml_trans terms_neg_fst_def;
 val r = cml_trans enc_thm;
 
-val r = cml_trans_pre "" dec_terms_def;
-val r = cml_trans_pre "" dec_def;
+val r = cml_trans_pre "dec_terms_pre" dec_terms_def;
+val r = cml_trans_pre "dec_pre" dec_def;
 
 Theorem dec_terms_pre[local]:
   ∀i cs vs acc.
@@ -354,18 +354,18 @@ Proof
   simp[]
 QED
 
-val r = cml_trans_pre "" vterms_def;
-val r = cml_trans_pre "" vmerge_def;
-val r = cml_trans_pre "" lmerge_def;
-val r = cml_trans_pre "" abs_sum_def;
-val r = cml_trans_pre "" lmerge_round_def;
-val r = cml_trans_pre "" bal_lmerge_def;
+val r = cml_trans_pre "vterms_pre" vterms_def;
+val r = cml_trans_pre "vmerge_pre" vmerge_def;
+val r = cml_trans_pre "lmerge_pre" lmerge_def;
+val r = cml_trans_pre "abs_sum_pre" abs_sum_def;
+val r = cml_trans_pre "lmerge_round_pre" lmerge_round_def;
+val r = cml_trans_pre "bal_lmerge_pre" bal_lmerge_def;
 val r = cml_trans vstart_def;
-val r = cml_trans_pre "" lincomb_r1_def;
+val r = cml_trans_pre "lincomb_r1_pre" lincomb_r1_def;
 val r = cml_trans lincomb_bound_def;
-val r = cml_trans_pre "" merge_degree_def;
-val r = cml_trans_pre "" lincomb_slow_def;
-val r = cml_trans_pre "" lincomb_eval_def;
+val r = cml_trans_pre "merge_degree_pre" merge_degree_def;
+val r = cml_trans_pre "lincomb_slow_pre" lincomb_slow_def;
+val r = cml_trans_pre "lincomb_eval_pre" lincomb_eval_def;
 
 (* The small-arithmetic preconditions of the merge kernels: indices within
   their vectors, coefficients, their products and sums, and variables
@@ -1225,7 +1225,7 @@ Definition err_imp_string_def:
     npbc_constr_string c']
 End
 
-val res = cml_trans_pre "" coeff_lit_string_def;
+val res = cml_trans_pre "coeff_lit_string_pre" coeff_lit_string_def;
 
 val coeff_lit_string_pre = Q.prove(
   `∀n. coeff_lit_string_pre n ⇔ T`,
@@ -2639,7 +2639,7 @@ val res = cml_trans npbc_checkTheory.mul_triv_def;
 val res = cml_trans SmartAppend_def;
 val res = cml_trans npbc_checkTheory.is_sum_def;
 val res = cml_trans npbc_checkTheory.mk_lincomb_def;
-val res = cml_trans_pre "" npbc_checkTheory.to_triv_def;
+val res = cml_trans_pre "to_triv_pre to_lin_pre" npbc_checkTheory.to_triv_def;
 
 Theorem to_triv_pre[local]:
   (∀c:α constr. to_triv_pre c) ∧ (∀(c:α constr) m acc. to_lin_pre c m acc)
@@ -2660,11 +2660,11 @@ val res = cml_trans check_imp_lists_def;
 val res = cml_trans check_imp_def;
 val res = cml_trans imp_def;
 
-val res = cml_trans_pre "" eq_terms_def;
-val res = cml_trans_pre "" eq_slot_def;
-val res = cml_trans_pre "" check_lslack_slot_def;
-val res = cml_trans_pre "" check_imp_slot_def;
-val res = cml_trans_pre "" imp_slot_def;
+val res = cml_trans_pre "eq_terms_pre" eq_terms_def;
+val res = cml_trans_pre "eq_slot_pre" eq_slot_def;
+val res = cml_trans_pre "check_lslack_slot_pre" check_lslack_slot_def;
+val res = cml_trans_pre "check_imp_slot_pre" check_imp_slot_def;
+val res = cml_trans_pre "imp_slot_pre" imp_slot_def;
 
 Theorem eq_terms_pre[local]:
   ∀cs vs n i l.
@@ -2684,7 +2684,7 @@ Proof
   simp[]
 QED
 
-val res = cml_trans_pre "" eq_stored_def;
+val res = cml_trans_pre "eq_stored_pre" eq_stored_def;
 
 Theorem eq_stored_pre:
   wf_slot s ⇒ eq_stored_pre c s
@@ -3225,7 +3225,7 @@ val res = cml_trans (subst_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_che
 val res = cml_trans (obj_constraint_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
 val _ = register_type ``:'a lmap``;
-val res = cml_trans_pre "" spt_to_vecTheory.bsearch_def;
+val res = cml_trans_pre "bsearch_pre" spt_to_vecTheory.bsearch_def;
 
 Theorem bsearch_pre[local]:
   ∀v n lo hi. hi ≤ length v ⇒ bsearch_pre v n lo hi
@@ -3237,7 +3237,7 @@ Proof
   \\ rw []
 QED
 
-val res = cml_trans_pre "" spt_to_vecTheory.map_lookup_def;
+val res = cml_trans_pre "map_lookup_pre" spt_to_vecTheory.map_lookup_def;
 
 Theorem map_lookup_pre[local]:
   map_lookup_pre m n
@@ -3248,7 +3248,9 @@ QED
 val _ = map_lookup_pre |> update_precondition;
 
 val r = cml_trans spt_to_vecTheory.prepend_def;
-val r = cml_trans_pre "" (spt_to_vecTheory.to_flat_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
+val r = cml_trans_pre "to_flat_pre"
+          (spt_to_vecTheory.to_flat_def
+           |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
 
 Theorem to_flat_pre[local]:
   ∀n l acc. to_flat_pre n l acc
@@ -3269,7 +3271,7 @@ val res = cml_trans (spt_to_vecTheory.mk_map_def |> REWRITE_RULE [GSYM ml_transl
 
 val res = cml_trans npbc_checkTheory.subst_fun_def;
 
-val res = cml_trans_pre "" subst_fun_slot_def;
+val res = cml_trans_pre "subst_fun_slot_pre" subst_fun_slot_def;
 
 Theorem subst_fun_slot_pre[local]:
   subst_fun_slot_pre s n
@@ -3279,10 +3281,10 @@ QED
 
 val _ = subst_fun_slot_pre |> update_precondition;
 
-val res = cml_trans_pre "" subst_aux_slot_def;
-val res = cml_trans_pre "" subst_same_slot_def;
-val res = cml_trans_pre "" subst_slot_def;
-val res = cml_trans_pre "" subst_opt_slot_def;
+val res = cml_trans_pre "subst_aux_slot_pre" subst_aux_slot_def;
+val res = cml_trans_pre "subst_same_slot_pre" subst_same_slot_def;
+val res = cml_trans_pre "subst_slot_pre" subst_slot_def;
+val res = cml_trans_pre "subst_opt_slot_pre" subst_opt_slot_def;
 
 Theorem subst_aux_slot_pre[local]:
   ∀i f cs vs old new k.
@@ -3481,8 +3483,8 @@ Proof
   metis_tac[]
 QED
 
-val res = cml_trans_pre "" EL;
-val res = cml_trans_pre "" npbc_checkTheory.mk_scope_def;
+val res = cml_trans_pre "el_pre" EL;
+val res = cml_trans_pre "mk_scope_pre" npbc_checkTheory.mk_scope_def;
 
 Theorem el_pre[local]:
   ∀xs n.
@@ -4037,7 +4039,7 @@ val res = cml_trans fast_rn_sc_def;
 val res = cml_trans dom_subst_fast_def;
 val res = cml_trans neg_dom_subst_fast_def;
 val res = cml_trans dom_subst_list_def;
-val res = cml_trans_pre "" fast_red_subgoals_def;
+val res = cml_trans_pre "fast_red_subgoals_pre" fast_red_subgoals_def;
 
 Overload "fterms_TYPE" = ``LIST_TYPE (PAIR_TYPE INT (PAIR_TYPE NUM BOOL))``
 
@@ -4084,8 +4086,9 @@ val res = cml_trans miscTheory.enumerate_def;
 val res = cml_trans (lookup_hash_imp_def |> REWRITE_RULE [MEMBER_INTRO]);
 val res = cml_trans check_hash_goals_eq;
 
-val res = cml_trans_pre "" (lookup_hash_imp_slot_def |> REWRITE_RULE [MEMBER_INTRO]);
-val res = cml_trans_pre "" check_hash_goals_slot_def;
+val res = cml_trans_pre "lookup_hash_imp_slot_pre"
+            (lookup_hash_imp_slot_def |> REWRITE_RULE [MEMBER_INTRO]);
+val res = cml_trans_pre "check_hash_goals_slot_pre" check_hash_goals_slot_def;
 
 Theorem check_hash_goals_slot_pre:
   wf_slot nfc ⇒ check_hash_goals_slot_pre nfc skipped r rsubs
@@ -4096,7 +4099,7 @@ QED
 
 val hash_simps = [h_base_def, h_base_sq_def, h_mod_def];
 
-val res = cml_trans_pre "" (hash_term_def |> REWRITE_RULE hash_simps);
+val res = cml_trans_pre "hash_term_pre" (hash_term_def |> REWRITE_RULE hash_simps);
 
 Theorem hash_term_pre[local]:
   hash_term_pre i n
@@ -4107,7 +4110,7 @@ QED
 
 val _ = hash_term_pre |> update_precondition;
 
-val res = cml_trans_pre "" (hash_list_def |> REWRITE_RULE hash_simps);
+val res = cml_trans_pre "hash_list_pre" (hash_list_def |> REWRITE_RULE hash_simps);
 
 Theorem hash_list_pre[local]:
   ∀xs acc. hash_list_pre acc xs
@@ -4121,9 +4124,9 @@ QED
 val _ = hash_list_pre |> update_precondition;
 
 val res = cml_trans (hash_constraint_def |> REWRITE_RULE hash_simps);
-val res = cml_trans_pre "" (hash_terms_slot_def |> REWRITE_RULE hash_simps);
+val res = cml_trans_pre "hash_terms_slot_pre" (hash_terms_slot_def |> REWRITE_RULE hash_simps);
 
-val res = cml_trans_pre "" (hash_slot_def |> REWRITE_RULE hash_simps);
+val res = cml_trans_pre "hash_slot_pre" (hash_slot_def |> REWRITE_RULE hash_simps);
 
 Theorem hash_terms_slot_pre[local]:
   ∀k cs vs n i acc.
@@ -4580,7 +4583,7 @@ Proof
   xcon>>xsimpl
 QED
 
-val res = cml_trans_pre "" split_goals_pure_def;
+val res = cml_trans_pre "split_goals_pure_pre" split_goals_pure_def;
 
 Theorem split_goals_pure_pre:
   ∀goals lp lf.
@@ -4664,7 +4667,7 @@ Proof
   metis_tac[]
 QED
 
-val res = cml_trans_pre "" split_goals_pids_def;
+val res = cml_trans_pre "split_goals_pids_pre" split_goals_pids_def;
 
 Theorem split_goals_pids_pre:
   wf_slot extra ⇒ split_goals_pids_pre pids extra goals
@@ -4874,8 +4877,8 @@ val r = cml_trans format_failure_2_def;
 
 val r = cml_trans red_fast_def;
 
-val res = cml_trans_pre "" neg_terms_def;
-val res = cml_trans_pre "" not_slot_def;
+val res = cml_trans_pre "neg_terms_pre" neg_terms_def;
+val res = cml_trans_pre "not_slot_pre" not_slot_def;
 
 Theorem neg_terms_pre[local]:
   ∀i cs acc. i ≤ length cs ⇒ neg_terms_pre cs i acc
@@ -4893,8 +4896,8 @@ QED
 
 val _ = not_slot_pre |> update_precondition;
 
-val res = cml_trans_pre "" max_var_vs_def;
-val res = cml_trans_pre "" slot_max_var_def;
+val res = cml_trans_pre "max_var_vs_pre" max_var_vs_def;
+val res = cml_trans_pre "slot_max_var_pre" slot_max_var_def;
 
 Theorem max_var_vs_pre[local]:
   ∀i vs m. i ≤ length vs ⇒ max_var_vs_pre vs i m
@@ -5913,8 +5916,8 @@ Proof
   simp[check_fresh_aux_fml_vimap_def]
 QED
 
-val res = cml_trans_pre "" fresh_vs_def;
-val res = cml_trans_pre "" check_fresh_aux_constr_slot_def;
+val res = cml_trans_pre "fresh_vs_pre" fresh_vs_def;
+val res = cml_trans_pre "check_fresh_aux_constr_slot_pre" check_fresh_aux_constr_slot_def;
 
 Theorem fresh_vs_pre[local]:
   ∀i asv vs. i ≤ length vs ⇒ fresh_vs_pre asv vs i
@@ -6608,7 +6611,7 @@ val res = cml_trans npbc_checkTheory.trans_subst_def;
 val res = cml_trans npbc_checkTheory.build_fml_def;
 
 val res = cml_trans npbc_checkTheory.lookup_core_only_def;
-val res = cml_trans_pre "" npbc_checkTheory.extract_clauses_def;
+val res = cml_trans_pre "extract_clauses_pre" npbc_checkTheory.extract_clauses_def;
 
 val extract_clauses_pre = Q.prove(
   `∀a b c d e f. extract_clauses_pre a b c d e f`,
@@ -6997,7 +7000,7 @@ Proof
 QED
 
 val res = cml_trans npbcTheory.b2n_def;
-val res = cml_trans_pre "" npbcTheory.eval_lit_def;
+val res = cml_trans_pre "eval_lit_pre" npbcTheory.eval_lit_def;
 
 val eval_lit_pre = Q.prove(
   `eval_lit_pre x y z`,
@@ -7017,7 +7020,7 @@ Proof
   intLib.ARITH_TAC
 QED
 
-val res = cml_trans_pre "" eval_term_compute;
+val res = cml_trans_pre "eval_term_pre" eval_term_compute;
 
 val eval_term_pre = Q.prove(
   `eval_term_pre x yz`,
@@ -7063,8 +7066,8 @@ val res = cml_trans npbc_checkTheory.model_improving_def;
 val res = cml_trans npbc_checkTheory.neg_dom_subst_def;
 val res = cml_trans dom_subgoals_list_def;
 
-val res = cml_trans_pre "" cube_scan_def;
-val res = cml_trans_pre "" cube_slot_def;
+val res = cml_trans_pre "cube_scan_pre" cube_scan_def;
+val res = cml_trans_pre "cube_slot_pre" cube_slot_def;
 val res = cml_trans hint_lit_def;
 
 Theorem cube_scan_pre[local]:
@@ -7098,7 +7101,7 @@ Proof
   Induct>>rw[every_cube_slot_def]
 QED
 
-val res = cml_trans_pre "" every_cube_slot_def;
+val res = cml_trans_pre "every_cube_slot_pre" every_cube_slot_def;
 
 Theorem every_cube_slot_pre:
   ∀ss. EVERY wf_slot ss ⇒ every_cube_slot_pre cv ss
@@ -7108,7 +7111,7 @@ Proof
   simp[Once (fetch "-" "every_cube_slot_pre_def"),cube_slot_pre]
 QED
 
-val res = cml_trans_pre ""
+val res = cml_trans_pre "check_obj_slots_pre"
   (check_obj_slots_def |> REWRITE_RULE[GSYM every_cube_slot_EVERY]);
 
 (* The failure messages of the objective and solution checks *)

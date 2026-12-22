@@ -68,7 +68,7 @@ val res = cml_trans vMap_to_orderBool_def;
 val res = cml_trans encode_combinations_def;
 val res = cml_trans encode_add_def;
 val res = cml_trans encode_leq_def;
-val res = cml_trans_pre "" EL;
+val res = cml_trans_pre "el_pre" EL;
 
 val el_pre_def = fetch "-" "el_pre_def";
 
@@ -87,7 +87,7 @@ Proof
   >> rw[Once el_pre_def]
 QED
 
-val res = cml_trans_pre "" encode_eqConst_def; (* side *)
+val res = cml_trans_pre "encode_eqconst_pre" encode_eqConst_def; (* side *)
 
 val encode_eqconst_pre_def = fetch "-" "encode_eqconst_pre_def";
 
@@ -106,7 +106,7 @@ QED
 
 val _ = update_precondition encode_eqconst_pre;
 
-val res = cml_trans_pre "" encode_leqConst_def; (* side *)
+val res = cml_trans_pre "encode_leqconst_pre" encode_leqConst_def; (* side *)
 
 val encode_leqconst_pre_def = fetch "-" "encode_leqconst_pre_def";
 
@@ -155,9 +155,9 @@ val res = cml_trans equation_to_numBoolRange_def;
 val res = cml_trans get_setName_def;
 val res = cml_trans elementVarAssignment_to_numVarAssignment_inner_def;
 val res = cml_trans elementVarAssignment_to_numVarAssignment_def;
-val res = cml_trans_pre "" get_max_def;
-val res = cml_trans_pre "" equation_to_rangeList_inner_def;
-val res = cml_trans_pre "" equation_to_rangeList_def;
+val res = cml_trans_pre "get_max_pre" get_max_def;
+val res = cml_trans_pre "equation_to_rangelist_inner_pre" equation_to_rangeList_inner_def;
+val res = cml_trans_pre "equation_to_rangelist_pre" equation_to_rangeList_def;
 val res = cml_trans cnfTheory.satisfies_lit_def;
 val res = cml_trans eval_rhs_def;
 val res = cml_trans make_assignments_def;
@@ -168,11 +168,12 @@ val res = cml_trans orderBool_to_assignment_def;
 val res = cml_trans numBoolExp_to_assignment_def;
 val res = cml_trans numBoolExtended_to_assignment_def;
 val res = cml_trans numBoolRange_to_assignment_def;
-val res = cml_trans_pre "" encode_assignment_unorderedSet_def;
+val res = cml_trans_pre "encode_assignment_unorderedset_pre" encode_assignment_unorderedSet_def;
 val res = cml_trans oEL_def;
 val res = cml_trans numVarAssignment_to_elementVarAssignment_inner_def;
 val res = cml_trans numVarAssignment_to_elementVarAssignment_def;
-val res = cml_trans_pre "" assignment_to_elementVarAssignment_def;
+val res = cml_trans_pre "assignment_to_elementvarassignment_pre"
+            assignment_to_elementVarAssignment_def;
 
 val res = cml_trans constFree_to_cnf_inner_def;
 val res = cml_trans constFree_to_cnf_def;
@@ -182,9 +183,9 @@ val res = cml_trans orderBool_to_cnf_def;
 val res = cml_trans numBool_to_cnf_def;
 val res = cml_trans numBoolExtended_to_cnf_def;
 val res = cml_trans numBoolRange_to_cnf_def;
-val res = cml_trans_pre "" equation_to_cnf_def;
+val res = cml_trans_pre "equation_to_cnf_pre" equation_to_cnf_def;
 val res = cml_trans rangeList_ok_def;
 val res = cml_trans (exp_rangeList_ok_def |> PURE_REWRITE_RULE [MEMBER_INTRO]);
 val res = cml_trans (numVarAssignment_range_ok_def |> PURE_REWRITE_RULE [MEMBER_INTRO]);
 val res = cml_trans get_first_non_boolVar_num_def
-val res = cml_trans_pre "" get_boolVar_list_def
+val res = cml_trans_pre "get_boolvar_list_pre" get_boolVar_list_def

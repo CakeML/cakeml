@@ -26,16 +26,17 @@ val res = cml_trans (get_col_positions_def |> CONV_RULE (RHS_CONV EVAL));
 val res = cml_trans (get_block_positions_def |> CONV_RULE (RHS_CONV EVAL));
 val res = cml_trans (get_row_col_block_positions_def |> CONV_RULE (RHS_CONV EVAL));
 val res = cml_trans one_cage_to_numBoolRanges_def;
-val res = cml_trans_pre "" cages_to_numBoolRanges_inner_def;
-val res = cml_trans_pre "" cages_to_numBoolRanges_def;
-val res = cml_trans_pre "" killerSudoku_to_numBoolRanges_def;
-val res = cml_trans_pre "" one_cage_to_rangeList_def;
-val res = cml_trans_pre "" cages_to_rangeList_def;
-val res = cml_trans_pre "" get_killerSudoku_rangeList_def;
-val res = cml_trans_pre "" killerSudoku_to_cnf_def;
+val res = cml_trans_pre "cages_to_numboolranges_inner_pre" cages_to_numBoolRanges_inner_def;
+val res = cml_trans_pre "cages_to_numboolranges_pre" cages_to_numBoolRanges_def;
+val res = cml_trans_pre "killersudoku_to_numboolranges_pre" killerSudoku_to_numBoolRanges_def;
+val res = cml_trans_pre "one_cage_to_rangelist_pre" one_cage_to_rangeList_def;
+val res = cml_trans_pre "cages_to_rangelist_pre" cages_to_rangeList_def;
+val res = cml_trans_pre "get_killersudoku_rangelist_pre" get_killerSudoku_rangeList_def;
+val res = cml_trans_pre "killersudoku_to_cnf_pre" killerSudoku_to_cnf_def;
 val res = cml_trans (get_all_positions_def |> CONV_RULE (RHS_CONV EVAL));
 val res = cml_trans (REWRITE_RULE [MEMBER_INTRO] killerSudoku_ok_def);
-val res = cml_trans_pre "" assignment_to_cellAssignment_killerSudoku_def;
+val res = cml_trans_pre "assignment_to_cellassignment_killersudoku_pre"
+            assignment_to_cellAssignment_killerSudoku_def;
 
 (* ----------------- v to cageList ----------------------- *)
 
@@ -125,13 +126,13 @@ val res = cml_trans get_max_var_and_clauses_def;
 val res = cml_trans from_v_to_num_def;
 val res = cml_trans v2cage_def;
 val res = cml_trans v2cageList_def;
-val res = cml_trans_pre "" encode_to_output_def;
+val res = cml_trans_pre "encode_to_output_pre" encode_to_output_def;
 val res = cml_trans sat_to_assignment_inner_def;
 val res = cml_trans sat_to_assignment_def;
 val res = cml_trans row_to_output_def;
 val res = cml_trans sudoku_to_output_def;
-val res = cml_trans_pre "" solve_to_output_def;
-val res = cml_trans_pre "" main_function_def;
+val res = cml_trans_pre "solve_to_output_pre" solve_to_output_def;
+val res = cml_trans_pre "main_function_pre" main_function_def;
 
 val _ = type_of “main_function” = “:mlstring -> mlstring app_list”
         orelse failwith "The main_function has the wrong type.";

@@ -85,7 +85,7 @@ Proof
   THEN FULL_SIMP_TAC std_ss []
 QED
 
-val _ = cml_trans_pre ""
+val _ = cml_trans_pre "t_vwalk_pre"
   (unifyTheory.t_vwalk_eqn
     |> SIMP_RULE std_ss [PULL_FORALL] |> SPEC_ALL
     |> MATCH_MP PRECONDITION_INTRO);
@@ -103,7 +103,7 @@ Theorem t_vwalk_pre_def[allow_rebind] = Q.prove(`
   THEN FULL_SIMP_TAC std_ss [PULL_FORALL])
   |> update_precondition;
 
-val _ = cml_trans_pre "" unifyTheory.t_walk_eqn;
+val _ = cml_trans_pre "t_walk_pre" unifyTheory.t_walk_eqn;
 
 Theorem t_walkstar_ind:
    !P.
@@ -121,7 +121,7 @@ Proof
   SIMP_TAC std_ss [FUN_EQ_THM]
 QED
 
-val _ = cml_trans_pre ""
+val _ = cml_trans_pre "t_walkstar_pre"
   (unifyTheory.t_walkstar_eqn
     |> RW1 [expand_lemma] |> SIMP_RULE std_ss [PULL_FORALL]
     |> SPEC_ALL |> MATCH_MP PRECONDITION_INTRO)
@@ -157,7 +157,7 @@ Proof
   Induct THEN SRW_TAC [] []
 QED
 
-val _ = cml_trans_pre ""
+val _ = cml_trans_pre "t_oc_pre"
   (unifyTheory.t_oc_eqn
     |> SIMP_RULE std_ss [PULL_FORALL] |> SPEC_ALL
     |> RW1 [EXISTS_LEMMA] |> MATCH_MP PRECONDITION_INTRO)
@@ -179,7 +179,7 @@ Theorem t_oc_pre_def[allow_rebind] = Q.prove(`
   THEN FULL_SIMP_TAC std_ss [])
   |> update_precondition;
 
-val _ = cml_trans_pre "" unifyTheory.t_ext_s_check_eqn;
+val _ = cml_trans_pre "t_ext_s_check_pre" unifyTheory.t_ext_s_check_eqn;
 
 val t_unify_lemma = Q.prove(
   `t_wfs s ==>
@@ -215,7 +215,7 @@ val t_unify_lemma = Q.prove(
   |> UNDISCH |> CONJUNCTS
   |> map (MATCH_MP PRECONDITION_INTRO o DISCH_ALL) |> LIST_CONJ
 
-val _ = cml_trans_pre "" t_unify_lemma
+val _ = cml_trans_pre "t_unify_pre ts_unify_pre" t_unify_lemma
 
 val t_unify_pre_rw = fetch "-" "t_unify_pre_def"
 
@@ -379,10 +379,10 @@ fun full_infer_def aggressive const = let
 val infer_def = full_infer_def false;
 val aggr_infer_def = full_infer_def true;
 
-val _ = cml_trans_pre "" (infer_def ``apply_subst``);
+val _ = cml_trans_pre "apply_subst_pre" (infer_def ``apply_subst``);
 val _ = fetch "-" "apply_subst_pre_def" |> update_precondition;
 
-val _ = cml_trans_pre "" (infer_def ``apply_subst_list``);
+val _ = cml_trans_pre "apply_subst_list_pre" (infer_def ``apply_subst_list``);
 val _ = fetch "-" "apply_subst_list_pre_def" |> update_precondition;
 
 val _ = cml_trans infer_tTheory.get_tyname_def;
@@ -405,11 +405,11 @@ val _ = cml_trans infer_tTheory.inf_type_to_string_def;
 val _ = cml_trans ns_to_alist_def;
 val _ = cml_trans inf_env_to_types_string_def;
 
-val _ = cml_trans_pre "" (infer_def ``add_constraint``);
+val _ = cml_trans_pre "add_constraint_pre" (infer_def ``add_constraint``);
 
 val add_constraint_pre_def = definition"add_constraint_pre_def"
 
-val _ = cml_trans_pre "" (infer_def ``add_constraints``);
+val _ = cml_trans_pre "add_constraints_pre" (infer_def ``add_constraints``);
 
 Theorem add_constraint_pre_thm:
    ∀l x y z. t_wfs z.subst ⇒ add_constraint_pre l x y z
@@ -441,7 +441,7 @@ val def = infer_def ``constrain_op``
   |> CONV_RULE (DEPTH_CONV pmatch_app_distrib_conv)
   |> SIMP_RULE bool_ss [listTheory.MAP_ID]
 
-val r = cml_auto_trans_pre "" def
+val r = cml_auto_trans_pre "constrain_op_pre" def
 
 Theorem MAP_type_name_subst_ms[local]:
     MAP (type_name_subst_ms tenvT) ts =
@@ -498,7 +498,7 @@ val inter_p_lemma1 = prove(
 
 val infer_p_ind = theorem "infer_p_ind";
 
-val res = cml_auto_trans_pre "" inter_p_lemma1;
+val res = cml_auto_trans_pre "infer_p_pre infer_ps_pre" inter_p_lemma1;
 
 val infer_p_pre_def = theorem"infer_p_pre_def";
 
@@ -519,7 +519,7 @@ QED
 
 val _ = cml_trans (infer_def ``ienv_con_arity``);
 
-val res = cml_trans_pre "" (infer_def ``infer_shape``);
+val res = cml_trans_pre "infer_shape_pre infer_shapes_pre" (infer_def ``infer_shape``);
 
 val infer_shape_pre_def = theorem "infer_shape_pre_def";
 
@@ -559,7 +559,7 @@ val inter_e_lemma1 = prove(
 
 val infer_e_ind = theorem "infer_e_ind";
 
-val res = cml_auto_trans_pre "" inter_e_lemma1;
+val res = cml_auto_trans_pre "infer_e_pre infer_es_pre infer_pes_pre infer_funs_pre" inter_e_lemma1;
 
 val apply_subst_list_pre_def = definition"apply_subst_list_pre_def";
 val apply_subst_pre_def = definition"apply_subst_pre_def";
@@ -661,7 +661,7 @@ val infer_d_acc_eqs = let
   val acc_eqs = infer_def ``infer_ds_acc`` |> CONJUNCTS
   in LIST_CONJ (d_eqs @ acc_eqs) |> REWRITE_RULE [infer_ds_eq_infer_ds_acc] end
 
-val _ = cml_auto_trans_pre "" infer_d_acc_eqs
+val _ = cml_auto_trans_pre "infer_d_pre infer_ds_acc_pre" infer_d_acc_eqs
 val _ = print "Translated infer_d\n";
 
 val infer_d_pre_def = fetch "-" "infer_d_pre_def";
@@ -713,7 +713,7 @@ Proof
   imp_res_tac infer_d_wfs
 QED
 
-val _ = cml_trans_pre "" (infer_ds_eq_infer_ds_acc |> RW1 [FUN_EQ_THM]);
+val _ = cml_trans_pre "infer_ds_pre" (infer_ds_eq_infer_ds_acc |> RW1 [FUN_EQ_THM]);
 
 Theorem infer_d_pre_thm:
    (!d ienv s. t_wfs s.subst ==> infer_d_pre ienv d s) /\
@@ -791,7 +791,7 @@ Proof
     res_tac>>fs[]>>every_case_tac>>fs[])
 QED
 
-val res = cml_auto_trans_pre "" infertype_prog_def;
+val res = cml_auto_trans_pre "infertype_prog_pre" infertype_prog_def;
 
 Theorem infertype_prog_pre_thm = Q.prove(`
   infertype_prog_pre x y`,

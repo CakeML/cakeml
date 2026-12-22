@@ -66,7 +66,7 @@ val res = register_type``:MMLnonT``;
 (* checking GRAMMAR_PARSETREE_TYPE etc is known to be an EqualityType *)
 val EqType_PT_rule = EqualityType_rule [] ``:(tokens$token,MMLnonT,location$locs) parsetree``;
 
-val _ = cml_trans_pre "" (def_of_const ``validAddSym``);
+val _ = cml_trans_pre "validaddsym_pre" (def_of_const ``validAddSym``);
 
 Theorem validaddsym_pre_lemma[local]:
   ∀x. validaddsym_pre x = T
@@ -169,7 +169,8 @@ val def =
                            OPTION_IGNORE_BIND_def |> DefnBase.one_line_ify NONE,
                            OPTION_GUARD_def |> DefnBase.one_line_ify NONE]
 
-val ptree_decl_pre_def = cml_auto_trans_pre "" def;
+val ptree_decl_pre_def =
+  cml_auto_trans_pre "ptree_decl_pre ptree_decls_pre ptree_structure_pre" def;
 
 Theorem ptree_decl_pre[local]:
   (∀pt. ptree_decl_pre pt) ∧ (∀pt. ptree_decls_pre pt) ∧
@@ -248,7 +249,7 @@ val def = cml_parse_nTopLevelDecs_def
             GSYM peg_cml_rules_def]
   |> SRULE [cmlPEG_def];
 
-val _ = cml_auto_trans_pre "" def;
+val _ = cml_auto_trans_pre "cml_parse_ntopleveldecs_pre" def;
 
 Theorem cml_parse_ntopleveldecs_pre_lemma[local]:
   !x. cml_parse_ntopleveldecs_pre x = T

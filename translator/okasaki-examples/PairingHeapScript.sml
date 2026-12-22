@@ -85,12 +85,12 @@ val merge_pairs_ind = fetch "-" "merge_pairs_ind"
 Definition find_min_def:
 find_min (Tree x _) = x
 End
-val r = cml_trans_pre "" find_min_def;
+val r = cml_trans_pre "find_min_pre" find_min_def;
 
 Definition delete_min_def:
 delete_min get_key leq (Tree x hs) = merge_pairs get_key leq hs
 End
-val r = cml_trans_pre "" delete_min_def;
+val r = cml_trans_pre "delete_min_pre" delete_min_def;
 
 
 (* Functional correctness proof *)

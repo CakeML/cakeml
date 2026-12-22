@@ -36,12 +36,18 @@ fun prove_index_pre smallnum_pre pre_def = let
     \\ rw [Once pre_def, smallnum_pre]
     \\ simp [DIV_LT_X]) end;
 
+(* the precondition of a function f is named f_pre *)
+fun pre_name def =
+  (def |> SPEC_ALL |> CONJUNCTS |> hd |> SPEC_ALL |> concl |> lhs
+       |> head_const |> dest_const |> fst) ^ "_pre";
+
 (* eq must have the form: f k .. = if k < bound then f_smallnum k .. else .. *)
 fun translate_index smallnum_def eq = let
   val bound = eq |> SPEC_ALL |> concl |> rhs |> dest_cond |> #1 |> rand
   val smallnum_pre =
-    cml_trans_pre "" smallnum_def |> prove_smallnum_pre bound
-  val _ = cml_trans_pre "" eq |> prove_index_pre smallnum_pre
+    cml_trans_pre (pre_name smallnum_def) smallnum_def
+    |> prove_smallnum_pre bound
+  val _ = cml_trans_pre (pre_name eq) eq |> prove_index_pre smallnum_pre
           |> update_precondition
   in () end;
 
@@ -59,8 +65,8 @@ fun prove_foldi_inc_pre pre_def = let
 
 fun translate_foldi () = let
   val foldi_inc_pre =
-    cml_trans_pre "" foldi_inc_def |> prove_foldi_inc_pre
-  val pre_def = cml_trans_pre "" foldi_eq
+    cml_trans_pre "foldi_inc_pre" foldi_inc_def |> prove_foldi_inc_pre
+  val pre_def = cml_trans_pre "foldi_pre" foldi_eq
   val (pre_tm,args) = dest_pre_def pre_def
   val _ = prove(list_mk_forall (args, mk_eq (pre_tm, T)),
                 rw [pre_def, foldi_inc_pre, lrnext_le])

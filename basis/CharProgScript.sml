@@ -66,7 +66,7 @@ val res = cml_trans (EVAL “some_chars_vector”);
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["some"];
-val res = cml_trans_pre "" some_char_def;
+val res = cml_trans_pre "some_char_pre" some_char_def;
 
 Theorem some_char_pre_thm[local]:
   some_char_pre v = T

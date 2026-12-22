@@ -24,7 +24,7 @@ Definition string_to_num_def:
     b0 + b1 * 256 + b2 * 65536 + b3 * (16777216:num)
 End
 
-val res = cml_trans_pre "" string_to_num_def;
+val res = cml_trans_pre "string_to_num_pre" string_to_num_def;
 
 Theorem string_to_num_pre:
   string_to_num_pre s ⇔

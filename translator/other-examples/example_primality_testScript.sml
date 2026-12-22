@@ -56,16 +56,16 @@ val factor_twos_def = find_def ``factor_twos``;
 val _ = cml_trans factor_twos_def;
 
 val def = find_def ``exp_mod_step``;
-val _ = cml_trans_pre "" def;
+val _ = cml_trans_pre "exp_mod_step_pre" def;
 
 val def = find_def ``exp_mod_binary``;
-val _ = cml_trans_pre "" def;
+val _ = cml_trans_pre "exp_mod_binary_pre" def;
 
 val witness_tail_def = find_def ``witness_tail``;
-val _ = cml_trans_pre "" witness_tail_def;
+val _ = cml_trans_pre "witness_tail_pre" witness_tail_def;
 
 val def = find_def ``witness``;
-val _ = cml_trans_pre "" def;
+val _ = cml_trans_pre "witness_pre" def;
 
 val def = find_def ``shd``;
 val _ = cml_trans def;
@@ -77,11 +77,11 @@ val def = find_def ``prob_unif``;
 val _ = cml_trans def;
 
 val def = find_def ``prob_uniform_cut``;
-val _ = cml_trans_pre "" def;
+val _ = cml_trans_pre "prob_uniform_cut_pre" def;
 
-val _ = cml_trans_pre "" miller_rabin_1_def;
+val _ = cml_trans_pre "miller_rabin_1_pre" miller_rabin_1_def;
 
-val _ = cml_trans_pre "" miller_rabin_def;
+val _ = cml_trans_pre "miller_rabin_pre" miller_rabin_def;
 
 (* discharging the preconditions *)
 

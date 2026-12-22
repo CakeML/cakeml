@@ -38,7 +38,7 @@ val res = cml_auto_trans jsonLangTheory.encode_str_def;
 val res = cml_trans jsonLangTheory.concat_with_def;
 
 val json_to_mlstring_pre_def =
-  cml_trans_pre "" jsonLangTheory.json_to_mlstring_def;
+  cml_trans_pre "json_to_mlstring_pre mem_to_string_pre" jsonLangTheory.json_to_mlstring_def;
 
 Theorem json_to_mlstring_pre[local]:
   (∀obj. json_to_mlstring_pre obj) ∧ (∀n_obj. mem_to_string_pre n_obj)
@@ -66,7 +66,7 @@ val res = cml_auto_trans presLangTheory.source_to_strs_def;
 val res = cml_auto_trans presLangTheory.flat_to_strs_def;
 val res = cml_auto_trans presLangTheory.clos_op_to_display_def;
 
-val r = cml_trans_pre "" presLangTheory.num_to_varn_aux_def
+val r = cml_trans_pre "num_to_varn_aux_pre" presLangTheory.num_to_varn_aux_def
 
 Theorem num_to_varn_aux_pre[local]:
   ∀n. num_to_varn_aux_pre n

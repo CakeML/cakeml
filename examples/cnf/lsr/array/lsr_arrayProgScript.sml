@@ -2516,7 +2516,7 @@ QED
 
 (*** Reading and checking a proof file, one record at a time ***)
 
-val res = cml_trans_pre "" parse_vb_cl_def;
+val res = cml_trans_pre "parse_vb_cl_pre" parse_vb_cl_def;
 
 Theorem parse_vb_cl_pre[local]:
   ∀s i len p acc.
@@ -2554,7 +2554,7 @@ QED
 val res = cml_trans top_entry_def;
 val res = cml_trans lsr_pairs_def;
 val res = cml_trans split_witness_def;
-val res = cml_trans_pre "" parse_lsr_chunk_def;
+val res = cml_trans_pre "parse_lsr_chunk_pre" parse_lsr_chunk_def;
 
 Theorem parse_lsr_chunk_pre[local]:
   ∀s. parse_lsr_chunk_pre s

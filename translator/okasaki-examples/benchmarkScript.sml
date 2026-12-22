@@ -44,14 +44,14 @@ Definition snoc_def:
   (snoc (Deep f m Zero) y = Deep f m (One y)) /\
   (snoc (Deep f m (One x)) y = Deep f (snoc m (Twice x y)) Zero)
 End
-val r = cml_trans_pre "" snoc_def;
+val r = cml_trans_pre "snoc_pre" snoc_def;
 
 Definition head_def:
   (head (Shallow (One x)) = x) /\
   (head (Deep (One x) m r) = x) /\
   (head (Deep (Two x y) m r) = x)
 End
-val r = cml_trans_pre "" head_def;
+val r = cml_trans_pre "head_pre" head_def;
 
 Definition tail_def:
   (tail (Shallow (One x)) = empty) /\
@@ -60,7 +60,7 @@ Definition tail_def:
      if is_empty q then Shallow r else
        case head q of Twice y z => Deep (Two y z) (tail q) r)
 End
-val r = cml_trans_pre "" tail_def;
+val r = cml_trans_pre "tail_pre" tail_def;
 
 
 Definition use_queue_def:
@@ -68,7 +68,7 @@ Definition use_queue_def:
 (use_queue (SUC n) q ⇔
   use_queue n (tail (snoc (snoc q (Once n)) (Once n))))
 End
-val r = cml_trans_pre "" use_queue_def;
+val r = cml_trans_pre "use_queue_pre" use_queue_def;
 
 Definition run_queue_def:
 run_queue ⇔ head (use_queue 1000 empty)
@@ -185,7 +185,7 @@ Definition find_min_def:
 (find_min (Tree Empty x b) = x) ∧
 (find_min (Tree a x b) = find_min a)
 End
-val r = cml_trans_pre "" find_min_def;
+val r = cml_trans_pre "find_min_pre" find_min_def;
 
 val find_min_ind = fetch "-" "find_min_ind"
 
@@ -194,7 +194,7 @@ Definition delete_min_def:
 (delete_min (Tree (Tree Empty x b) y c) = Tree b y c) ∧
 (delete_min (Tree (Tree a x b) y c) = Tree (delete_min a) x (Tree b y c))
 End
-val r = cml_trans_pre "" delete_min_def;
+val r = cml_trans_pre "delete_min_pre" delete_min_def;
 
 val delete_min_ind = fetch "-" "delete_min_ind"
 
@@ -203,7 +203,7 @@ Definition use_heap_def:
 (use_heap (SUC n) h ⇔
   use_heap n (insert (\x.x) ((\x y. x < y) :num->num->bool) n (delete_min (insert (\x.x) ((\x y. x < y) :num->num->bool) (n + 400000) h))))
 End
-val r = cml_trans_pre "" use_heap_def;
+val r = cml_trans_pre "use_heap_pre" use_heap_def;
 
 Definition run_heap:
 run_heap ⇔ find_min (use_heap 1000 empty')

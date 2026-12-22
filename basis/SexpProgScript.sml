@@ -66,7 +66,7 @@ val r = cml_trans mlsexpTheory.read_string_aux_def;
 val r = cml_trans mlsexpTheory.read_string_def;
 val r = cml_trans $ SRULE [isSpace_def] mlsexpTheory.read_symbol_def;
 
-val r = cml_trans_pre "" mlsexpTheory.lex_aux_def;
+val r = cml_trans_pre "lex_aux_pre" mlsexpTheory.lex_aux_def;
 
 Theorem lex_aux_pre[local]:
   ∀depth cs acc. lex_aux_pre depth cs acc
@@ -177,9 +177,9 @@ val _ = cml_trans mlsexpTheory.smart_remove_def;
 val _ = cml_trans mlsexpTheory.annotate_def;
 val _ = cml_trans mlsexpTheory.newlines_def;
 val _ = cml_trans mlsexpTheory.v2pretty_def;
-val _ = cml_trans_pre "" mlsexpTheory.str_every_def;
+val _ = cml_trans_pre "str_every_pre" mlsexpTheory.str_every_def;
 val _ = cml_trans (mlsexpTheory.is_safe_char_def |> SRULE []);
-val _ = cml_trans_pre "" mlsexpTheory.make_str_safe_def;
+val _ = cml_trans_pre "make_str_safe_pre" mlsexpTheory.make_str_safe_def;
 
 Theorem str_every_pre:
   ∀x n P. n ≤ strlen x ⇒ str_every_pre P n x

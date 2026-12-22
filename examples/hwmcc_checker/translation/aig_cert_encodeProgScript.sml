@@ -75,7 +75,7 @@ val r = cml_trans topological_sortTheory.top_sort_aux_def;
 val r = cml_trans topological_sortTheory.top_sort_def;
 
 val r = cml_trans topological_sortTheory.to_nums_def;
-val r = cml_trans_pre "" topological_sortTheory.top_sort_any_def;
+val r = cml_trans_pre "top_sort_any_pre" topological_sortTheory.top_sort_any_def;
 
 Theorem top_sort_any_pre[local]:
   ∀x. top_sort_any_pre x ⇔ T

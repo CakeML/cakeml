@@ -78,7 +78,8 @@ val r = cml_trans flat_to_closTheory.dest_nop_def;
 
 val _ = patternMatchesSyntax.temp_enable_pmatch();
 
-val _ = cml_auto_trans_pre "" flat_to_closTheory.CopyWord_checked_def;
+val _ = cml_auto_trans_pre "flat_to_clos_copyword_checked_pre"
+          flat_to_closTheory.CopyWord_checked_def;
 
 Theorem flat_to_clos_copyword_checked_total[local]:
   ∀trace source_array alloc_new.
@@ -91,7 +92,8 @@ QED
 
 val _ = update_precondition flat_to_clos_copyword_checked_total;
 
-val _ = cml_auto_trans_pre "" flat_to_closTheory.compile_smallnum_const_arith_def;
+val _ = cml_auto_trans_pre "flat_to_clos_compile_smallnum_const_arith_pre"
+          flat_to_closTheory.compile_smallnum_const_arith_def;
 
 Theorem flat_to_clos_compile_smallnum_const_arith_total[local]:
   ∀t a xs. flat_to_clos_compile_smallnum_const_arith_pre t a xs ⇔ T
@@ -130,7 +132,9 @@ Theorem can_interpret_ind = (DefnBase.lookup_indn “can_interpret” |> valOf |
 Theorem check_size_ind = (DefnBase.lookup_indn “check_size” |> valOf |> fst);
 
 val clos_interp_check_size_pre_def =
-  cml_auto_trans_pre "" $ one_line_ify_mutrec (clos_interpTheory.check_size_def |> RW [GSYM sub_check_def]);
+  cml_auto_trans_pre "clos_interp_check_size_pre clos_interp_check_size_list_pre"
+    $ one_line_ify_mutrec
+        (clos_interpTheory.check_size_def |> RW [GSYM sub_check_def]);
 
 Theorem clos_interp_check_size_pre[local]:
   (∀n x. clos_interp_check_size_pre n x) ∧

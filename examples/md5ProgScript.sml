@@ -53,7 +53,7 @@ val res = cml_trans genlist_rev_def;
 val res = cml_trans (update_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 val final_v = cml_trans (final_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 val res = cml_trans hxd_def;
-val res = cml_trans_pre "" EL;
+val res = cml_trans_pre "el_pre" EL;
 
 Theorem el_pre_thm:
   ∀n xs. el_pre n xs ⇔ n < LENGTH xs
@@ -65,7 +65,7 @@ QED
 
 val _ = update_precondition el_pre_thm;
 
-val res = cml_trans_pre "" byte2hex_def;
+val res = cml_trans_pre "byte2hex_pre" byte2hex_def;
 
 Theorem byte2hex_pre_thm:
   ∀n acc. byte2hex_pre n acc = T

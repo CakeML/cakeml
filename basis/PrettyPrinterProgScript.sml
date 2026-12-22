@@ -32,7 +32,7 @@ val res = cml_trans app_intersperse_def;
 val res = cml_trans app_list_wrap_def;
 val res = cml_trans pp_paren_contents_def;
 
-val _ = cml_trans_pre "" escape_str_app_list_def;
+val _ = cml_trans_pre "escape_str_app_list_pre" escape_str_app_list_def;
 
 Theorem escape_str_app_list_pre[local]:
   !i s. escape_str_app_list_pre i s <=> i <= strlen s

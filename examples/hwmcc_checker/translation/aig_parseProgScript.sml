@@ -22,7 +22,7 @@ val r = cml_trans aig_parseTheory.consume_space_def;
 val r = cml_trans aig_parseTheory.consume_line_def;
 val r = cml_trans aig_parseTheory.expect_char_def;
 
-val r = cml_trans_pre "" aig_parseTheory.parse_number_aux_def;
+val r = cml_trans_pre "parse_number_aux_pre" aig_parseTheory.parse_number_aux_def;
 val parse_number_aux_pre_def = theorem "parse_number_aux_pre_def";
 Theorem parse_number_aux_pre[local]:
   ∀s i acc. parse_number_aux_pre s i acc
@@ -32,7 +32,7 @@ Proof
 QED
 val r = update_precondition parse_number_aux_pre;
 
-val r = cml_trans_pre "" aig_parseTheory.parse_number_def;
+val r = cml_trans_pre "parse_number_pre" aig_parseTheory.parse_number_def;
 val parse_number_pre_def = definition "parse_number_pre_def";
 Theorem parse_number_pre[local]:
   parse_number_pre s i

@@ -31,28 +31,28 @@ Definition rotate_def:
   (rotate (QUEUE [] (y::_) a) = y::a) /\
   (rotate (QUEUE (x::xs) (y::ys) a) = x::rotate (QUEUE xs ys (y::a)))
 End
-val r = cml_trans_pre "" rotate_def;
+val r = cml_trans_pre "rotate_pre" rotate_def;
 
 Definition exec_def:
   (exec (QUEUE f r (x::s)) = QUEUE f r s) /\
   (exec (QUEUE f r []) = let f = rotate (QUEUE f r []) in QUEUE f [] f)
 End
-val r = cml_trans_pre "" exec_def;
+val r = cml_trans_pre "exec_pre" exec_def;
 
 Definition snoc_def:
   snoc (QUEUE f r s) x = exec (QUEUE f (x::r) s)
 End
-val r = cml_trans_pre "" snoc_def;
+val r = cml_trans_pre "snoc_pre" snoc_def;
 
 Definition head_def:
   head (QUEUE (x::f) r s) = x
 End
-val r = cml_trans_pre "" head_def;
+val r = cml_trans_pre "head_pre" head_def;
 
 Definition tail_def:
   tail (QUEUE (x::f) r s) = exec (QUEUE f r s)
 End
-val r = cml_trans_pre "" tail_def;
+val r = cml_trans_pre "tail_pre" tail_def;
 
 (* verification proof *)
 

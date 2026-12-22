@@ -166,12 +166,12 @@ val r = cml_trans insert_def;
 Definition find_min_def:
 find_min (Tree x _ _) = x
 End
-val r = cml_trans_pre "" find_min_def;
+val r = cml_trans_pre "find_min_pre" find_min_def;
 
 Definition delete_min_def:
 delete_min get_key leq (Tree _ a b) = merge get_key leq a b
 End
-val r = cml_trans_pre "" delete_min_def;
+val r = cml_trans_pre "delete_min_pre" delete_min_def;
 
 (* Functional correctness *)
 

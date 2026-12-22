@@ -69,7 +69,7 @@ val r = cml_auto_trans addPrintValsTheory.print_of_val_opts_def;
 
 val r = cml_trans (oneline addPrintValsTheory.nsContents_def);
 
-val r = cml_auto_trans_pre ""
+val r = cml_auto_trans_pre "printtweaks_add_print_features_pre"
   (printTweaksTheory.add_print_features_def
    |> SIMP_RULE (srw_ss()) [inferTheory.init_infer_state_def]);
 
@@ -118,7 +118,8 @@ val lemma4 = Q.prove(`printtweaks_add_print_features_pre x y = T`,
   \\ TRY (drule_then irule (inferPropsTheory.infer_d_wfs |> CONJUNCT2)) \\ fs [])
   |> update_precondition;
 
-val r = cml_auto_trans_pre "" printTweaksTheory.add_print_then_read_def;
+val r = cml_auto_trans_pre "printtweaks_add_print_then_read_pre"
+          printTweaksTheory.add_print_then_read_def;
 
 val lemma5 = prove(“printtweaks_add_print_then_read_pre x y = T”,
   rw [fetch "-" "printtweaks_add_print_then_read_pre_def"]

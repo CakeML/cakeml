@@ -63,7 +63,7 @@ val _ = cml_trans (data_to_wordTheory.GiveUp_def
 val _ = cml_auto_trans data_to_wordTheory.WriteWord32_on_32_def;
 val _ = cml_trans data_to_wordTheory.WriteWord64_on_32_def;
 val _ = cml_trans data_to_wordTheory.WordOp64_on_32_def;
-val _ = cml_trans_pre "" data_to_wordTheory.ShiftVar_def;
+val _ = cml_trans_pre "data_to_word_shiftvar_pre" data_to_wordTheory.ShiftVar_def;
 Theorem data_to_word_shiftvar_pre[local]:
   ∀bits sh v n. data_to_word_shiftvar_pre bits sh v n ⇔
     bits ≠ 0 ∨ sh ≠ Ror
@@ -124,7 +124,8 @@ fun tweak_assign_def th =
 fun trans_assign_def def = let
   val c = def |> SPEC_ALL |> concl |> lhs |> repeat rator |> dest_const |> fst
   in if String.isPrefix "assign_BoundsCheck" c
-     then (cml_auto_trans_pre "" def; ()) else (cml_auto_trans def; ()) end;
+     then (cml_auto_trans_pre ("data_to_word_" ^ String.map Char.toLower c ^ "_pre")
+             def; ()) else (cml_auto_trans def; ()) end;
 val _ = data_to_wordTheory.all_assign_defs |> CONJUNCTS |> rev |> map tweak_assign_def |> List.app trans_assign_def;
 Theorem arch_width_bits_nonzero[local,simp]:
   arch_width_bits aw ≠ 0

@@ -101,7 +101,7 @@ val _ = ((cml_trans explicit_native_state_def; false) handle HOL_ERR _ => true)
         orelse failwith "Native state translation unexpectedly proved induction";
 val _ = aconv (concl (latest_ind ())) (concl native_state_ind) orelse
         failwith "Native state induction was replaced";
-val native_state_pre_def = cml_trans_pre "" explicit_native_state_def;
+val native_state_pre_def = cml_trans_pre "native_state_step_pre" explicit_native_state_def;
 val _ = print "Native state recursion: saved _ind selected; precondition defined.\n";
 
 (* A state-passing rewrite needs induction over the explicit state argument.
@@ -154,7 +154,7 @@ Definition induction_fold_recursion_def:
 End
 
 val _ = register_type ``:'a induction_tree``;
-val induction_fold_pre_def = cml_trans_pre "" induction_fold_recursion_def;
+val induction_fold_pre_def = cml_trans_pre "induction_fold_pre" induction_fold_recursion_def;
 
 Theorem induction_fold_pre[local]:
   ∀n tree. induction_fold_pre n tree
@@ -177,7 +177,7 @@ val _ = null (hyp induction_fold_complete) orelse
 (* Partial patterns must retain their domain precondition after flattening. *)
 val _ = ((cml_trans listTheory.LAST_DEF; false) handle HOL_ERR _ => true)
         orelse failwith "LAST translation lost its domain precondition";
-val last_pre_def = cml_trans_pre "" listTheory.LAST_DEF;
+val last_pre_def = cml_trans_pre "last_pre" listTheory.LAST_DEF;
 
 Datatype:
   a_ty = A1 | B1 (b_ty list) ;
@@ -304,7 +304,7 @@ val _ = (ml_translatorLib.trace_timing_to
     := SOME "ml_translator_test_timing.txt")
 *)
 
-val res = cml_trans_pre "" ZIP2_def;
+val res = cml_trans_pre "zip2_pre" ZIP2_def;
 
 val res = cml_trans APPEND;
 val res = cml_trans REVERSE_DEF;
@@ -335,7 +335,7 @@ Definition ZIP4_def:
   ZIP4 xs = ZIP2 xs 6
 End
 
-val res = cml_trans_pre "" ZIP4_def;
+val res = cml_trans_pre "zip4_pre" ZIP4_def;
 
 Definition char_to_byte_def:
   char_to_byte c = (n2w (ORD c) : word8)
@@ -512,7 +512,7 @@ QED
 
 val res = cml_trans word64_msb_thm;
 
-val res = cml_trans_pre "" (miscTheory.arith_shift_right_def
+val res = cml_trans_pre "arith_shift_right_pre" (miscTheory.arith_shift_right_def
                      |> INST_TYPE [alpha|->``:64``]
                      |> PURE_REWRITE_RULE [wordsTheory.dimindex_64]
                      |> CONV_RULE (DEPTH_CONV wordsLib.WORD_GROUND_CONV));
@@ -600,7 +600,7 @@ Definition test3_def:
    | EE1 (x, y) => REVERSE (test3 x) ++ test3 y)
 End
 
-val r = cml_trans_pre "" test3_def;
+val r = cml_trans_pre "test3_pre" test3_def;
 
 (* registering types inside modules *)
 
@@ -625,7 +625,7 @@ End
 
 val _ = ml_prog_update (open_module "My_other_module");
 val r = register_type ``:my_type3``;
-val res3 = cml_trans_pre "" optionTheory.THE_DEF
+val res3 = cml_trans_pre "the_pre" optionTheory.THE_DEF
 val _ = ml_prog_update (close_module NONE);
 
 (* test the abstract translator is working *)
@@ -776,7 +776,7 @@ Definition str_ex1_def:
                   if EL 0 s1 = #"\n" then s1 else STRCAT s1 s2
 End
 
-val res = cml_trans_pre "" str_ex1_def;
+val res = cml_trans_pre "str_ex1_pre" str_ex1_def;
 
 val str_ex1_pre_thm = Q.prove(
   `str_ex1_pre s1 s2 = T`,
@@ -801,7 +801,7 @@ Definition str_ex4_def:
   str_ex4 s1 = MAP CHR (str_ex3 s1)
 End
 
-val res = cml_trans_pre "" str_ex4_def;
+val res = cml_trans_pre "str_ex4_pre" str_ex4_def;
 
 val str_ex4_pre_thm = Q.prove(
   `str_ex4_pre s1 = T`,
@@ -813,7 +813,7 @@ Definition str_ex5_def:
   str_ex5 s1 = if s1 = "Hello" then "There!" else IMPLODE (MAP CHR (str_ex3 s1))
 End
 
-val res = cml_trans_pre "" str_ex5_def;
+val res = cml_trans_pre "str_ex5_pre" str_ex5_def;
 
 val str_ex5_pre_thm = Q.prove(
   `str_ex5_pre s1 = T`,
@@ -876,7 +876,7 @@ Definition foo_sub_def:
 End
 
 (* default: generates a precondition *)
-val res = cml_trans_pre "" foo_sub_def;
+val res = cml_trans_pre "foo_sub_pre" foo_sub_def;
 
 val _ = use_sub_check true;
 
@@ -908,8 +908,8 @@ Definition char_at_unsafe_def:
   char_at_unsafe s n = strsub_unsafe s n
 End
 
-val res = cml_trans_pre "" char_at_def;
-val res = cml_trans_pre "" char_at_unsafe_def;
+val res = cml_trans_pre "char_at_pre" char_at_def;
+val res = cml_trans_pre "char_at_unsafe_pre" char_at_unsafe_def;
 
 val _ = let
   fun uses op_tm name =
@@ -945,25 +945,25 @@ Definition smallnum_div_test_def:
   smallnum_div_test x y = smallnum_div x y
 End
 
-val _ = cml_trans_pre "" smallnum_div_test_def;
+val _ = cml_trans_pre "smallnum_div_test_pre" smallnum_div_test_def;
 
 Definition smallint_div_test_def:
   smallint_div_test x y = smallint_div x y
 End
 
-val _ = cml_trans_pre "" smallint_div_test_def;
+val _ = cml_trans_pre "smallint_div_test_pre" smallint_div_test_def;
 
 Definition smallnum_add_vec_test_def:
   smallnum_add_vec_test x y witness = smallnum_add_vec x y witness
 End
 
-val _ = cml_trans_pre "" smallnum_add_vec_test_def;
+val _ = cml_trans_pre "smallnum_add_vec_test_pre" smallnum_add_vec_test_def;
 
 Definition smallint_lt_vec_test_def:
   smallint_lt_vec_test x y witness = smallint_lt_vec x y witness
 End
 
-val _ = cml_trans_pre "" smallint_lt_vec_test_def;
+val _ = cml_trans_pre "smallint_lt_vec_test_pre" smallint_lt_vec_test_def;
 
 val _ = let
   fun check name primitive arity = let
@@ -982,9 +982,9 @@ val _ = let
 (* Each example checks the preconditions with and without a vector witness. *)
 local
   fun check_precondition def expected = let
-    val _ = cml_trans_pre "" def
     val name = def |> SPEC_ALL |> concl |> lhs |> strip_comb |> fst
                    |> dest_const |> fst
+    val _ = cml_trans_pre (name ^ "_pre") def
     val (call, condition) = fetch "-" (name ^ "_pre_def")
       |> SPEC_ALL |> concl |> dest_eq
     val (args, wanted) = strip_abs expected

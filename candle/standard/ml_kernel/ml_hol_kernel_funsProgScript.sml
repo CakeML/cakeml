@@ -153,7 +153,7 @@ val res = cml_trans stringTheory.string_le_def
 
 (* -- *)
 
-val res = cml_trans_pre "" holKernelTheory.type_eq_def;
+val res = cml_trans_pre "type_eq_pre type_list_eq_pre" holKernelTheory.type_eq_def;
 
 Theorem type_eq_ind'[local]:
   ∀P0 P1.
@@ -188,7 +188,7 @@ Proof
 QED
 val _ = type_eq_pre |> update_precondition
 
-val res = cml_trans_pre "" holKernelTheory.term_eq_def;
+val res = cml_trans_pre "term_eq_pre" holKernelTheory.term_eq_def;
 
 Theorem term_eq_pre[local]:
   ∀x y. term_eq_pre x y
@@ -236,7 +236,7 @@ val _ = ml_prog_update open_local_block;
 
 val res = cml_trans alphavars_def;
 
-val res = cml_trans_pre "" holKernelPmatchTheory.raconv_def;
+val res = cml_trans_pre "raconv_pre" holKernelPmatchTheory.raconv_def;
 
 
 Theorem alphavars_refl[local]:
@@ -263,7 +263,7 @@ Proof
 QED
 val _ = raconv_pre |> update_precondition;
 
-val res = cml_trans_pre "" (assert_check [‘tm1’,‘tm2’] aconv_def);
+val res = cml_trans_pre "aconv_pre" (assert_check [‘tm1’,‘tm2’] aconv_def);
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -341,7 +341,7 @@ val res = cml_trans concl_def;
 
 val _ = ml_prog_update open_local_block;
 
-val res = cml_trans_pre "" holKernelTheory.type_cmp_def;
+val res = cml_trans_pre "type_cmp_pre type_list_cmp_pre" holKernelTheory.type_cmp_def;
 Theorem type_cmp_ind[local]:
   ∀P0 P1.
     (∀t1 t2.
@@ -390,7 +390,7 @@ Proof
 QED
 val _ = type_cmp_pre |> update_precondition;
 
-val res = cml_trans_pre "" holKernelTheory.term_cmp_def;
+val res = cml_trans_pre "term_cmp_pre" holKernelTheory.term_cmp_def;
 
 Theorem term_cmp_refl[local]:
   term_cmp t t = Equal
@@ -411,7 +411,7 @@ val res = cml_trans (assert_check [‘ty’] holKernelPmatchTheory.codomain_def)
 val res = cml_trans holSyntaxTheory.typeof_def;
 val res = cml_trans holKernelTheory.ordav_def;
 
-val res = cml_trans_pre "" holKernelTheory.orda_def;
+val res = cml_trans_pre "orda_pre" holKernelTheory.orda_def;
 
 Theorem ordav_refl[local]:
   ∀env v. (∀x y. MEM (x,y) env ⇒ x = y) ⇒ ordav env v v = EQUAL
@@ -476,7 +476,7 @@ val def = holKernelPmatchTheory.type_of_def |> cml_m_trans; (* PMATCH *)
 val _ = (next_ml_names := ["type_of"]);
 
 val def = can_def |> cml_m_trans;
-val def = term_image_def |> cml_m_trans_pre "";
+val def = term_image_def |> cml_m_trans_pre "term_image_pre";
 
 Theorem term_image_pre:
   ∀z x y. hypset_ok z ⇒ term_image_pre x y z
@@ -559,7 +559,7 @@ val _ = next_ml_names := ["new_type"];
 val def = call_new_type_def |> assert_check [‘n’] |> cml_m_trans
 
 val _ = next_ml_names := ["EQ_MP", "ASSUME"];
-val def = holKernelPmatchTheory.EQ_MP_def |> cml_m_trans_pre ""
+val def = holKernelPmatchTheory.EQ_MP_def |> cml_m_trans_pre "eq_mp_pre"
 Theorem eq_mp_pre:
   sequent_ok_syn y ⇒ eq_mp_pre st x y
 Proof
@@ -594,7 +594,7 @@ val _ = ml_prog_update open_local_in_block;
 val _ = next_ml_names :=
   ["REFL", "TRANS", "MK_COMB", "ABS", "BETA"];
 val def = REFL_def |> assert_check [‘tm’] |> cml_m_trans
-val def = holKernelPmatchTheory.TRANS_def |> cml_m_trans_pre ""
+val def = holKernelPmatchTheory.TRANS_def |> cml_m_trans_pre "trans_pre"
 
 Theorem trans_pre:
   sequent_ok_syn y ⇒ trans_pre st x y
@@ -628,7 +628,8 @@ val def = new_specification_def |> cml_m_trans
 val def = new_basic_definition_def |> assert_check [‘tm’] |> cml_m_trans
 
 val _ = next_ml_names := ["INST_TYPE", "INST"];
-val def = (INST_TYPE_def |> SIMP_RULE std_ss [LET_DEF]) |> assert_check [‘theta’] |> cml_m_trans_pre ""
+val def = (INST_TYPE_def |> SIMP_RULE std_ss [LET_DEF]) |> assert_check [‘theta’]
+          |> cml_m_trans_pre "inst_type_pre"
 Theorem inst_type_pre:
   sequent_ok_syn y ⇒ inst_type_pre st x y
 Proof
@@ -638,11 +639,12 @@ Proof
 QED
 val _ = inst_type_pre |> update_precondition
 
-val def = (INST_def |> SIMP_RULE std_ss [LET_DEF]) |> assert_check [‘theta’] |> cml_m_trans_pre ""
+val def = (INST_def |> SIMP_RULE std_ss [LET_DEF]) |> assert_check [‘theta’]
+          |> cml_m_trans_pre "inst_pre"
 Theorem inst_pre:
-  sequent_ok_syn y ⇒ inst_1_pre st x y
+  sequent_ok_syn y ⇒ inst_pre st x y
 Proof
-  rw [definition "inst_1_pre_def"]
+  rw [definition "inst_pre_def"]
   >> match_mp_tac term_image_pre
   >> fs [holKernelProofTheory.sequent_ok_syn_def]
 QED

@@ -119,7 +119,7 @@ Proof
   SIMP_TAC std_ss [LEAST_DEF,o_DEF,SUC_LEMMA]
 QED
 
-val res = cml_trans_pre "" LEAST_LEMMA;
+val res = cml_trans_pre "least_pre" LEAST_LEMMA;
 
 Theorem FUNPOW_LEMMA[local]:
   !n m. FUNPOW (\x. x + 1) n m = n + m

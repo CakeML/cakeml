@@ -182,7 +182,7 @@ val _ = cml_trans $ pan_globalsTheory.compile_def;
 
 val _ = cml_trans panLangTheory.size_of_shape_def;
 
-val _ = cml_auto_trans_pre "" $ pan_globalsTheory.compile_decs_def;
+val _ = cml_auto_trans_pre "pan_globals_compile_decs_pre" $ pan_globalsTheory.compile_decs_def;
 
 Theorem pan_globals_compile_decs_pre[local]:
   ∀ctxt ds. pan_globals_compile_decs_pre ctxt ds
@@ -284,7 +284,7 @@ val _ = cml_trans $ INST_TYPE[alpha|->``:mlstring``,beta|->``:shape``] pan_to_cr
 
 val _ = cml_auto_trans $ pan_to_crepTheory.compile_exp_def;
 
-val res = cml_auto_trans_pre "" $ pan_to_crepTheory.compile_def;
+val res = cml_auto_trans_pre "pan_to_crep_compile_pre" $ pan_to_crepTheory.compile_def;
 
 Theorem pan_to_crep_compile_pre[local]:
   ∀ctxt p. pan_to_crep_compile_pre ctxt p
@@ -331,7 +331,7 @@ val _ = cml_trans $ crep_arithTheory.dest_const_def;
 
 val _ = cml_trans pancake_log2_def;
 
-val _ = cml_trans_pre "" mul_const_pancake_log2;
+val _ = cml_trans_pre "crep_arith_mul_const_pre" mul_const_pancake_log2;
 
 Theorem crep_arith_mul_const_pre_total[local]:
   ∀aw e c. crep_arith_mul_const_pre aw e c
@@ -401,7 +401,7 @@ QED
 
 val res = cml_trans $ conv_const_thm;
 
-val res = cml_trans_pre "" panPtreeConversionTheory.conv_nat_def;
+val res = cml_trans_pre "panptreeconversion_conv_nat_pre" panPtreeConversionTheory.conv_nat_def;
 
 Theorem conv_nat_pre[local]:
   ∀x. panptreeconversion_conv_nat_pre x
@@ -429,7 +429,7 @@ QED
 val res = panPtreeConversionTheory.conv_Shape_def
   |> REWRITE_RULE [OPT_MMAP_eq_MAP, (oneline optionTheory.OPTION_BIND_def), option_map_thm]
   |> SIMP_RULE bool_ss [o_DEF]
-  |> cml_auto_trans_pre ""
+  |> cml_auto_trans_pre "panptreeconversion_conv_shape_pre"
 
 Theorem panptreeconversion_conv_shape_pre[local]:
   !sh. panptreeconversion_conv_shape_pre sh
@@ -474,7 +474,13 @@ val res = cml_trans $ panPtreeConversionTheory.conv_panop_def;
 val res = panPtreeConversionTheory.conv_Exp_def
   |> REWRITE_RULE [OPT_MMAP_eq_MAP, (oneline optionTheory.OPTION_BIND_def), option_map_thm]
   |> SIMP_RULE bool_ss [o_DEF]
-  |> time (cml_auto_trans_pre "")
+  |> time (cml_auto_trans_pre
+       ("panptreeconversion_conv_arglist_pre " ^
+        "panptreeconversion_conv_fieldlist_pre " ^
+        "panptreeconversion_conv_field_pre panptreeconversion_conv_exp_pre " ^
+        "panptreeconversion_conv_binaryexps_pre " ^
+        "panptreeconversion_conv_panops_pre " ^
+        "panptreeconversion_conv_shifts_pre"))
 
 Theorem panptreeconversion_conv_arglist_pre[local]:
   (∀t:(panLexer$token, pancakeNT, α) parsetree. panptreeconversion_conv_arglist_pre t) ∧
@@ -511,7 +517,8 @@ val res = cml_trans $ panPtreeConversionTheory.conv_DecCall_def;
 
 val res = preprocess $ panPtreeConversionTheory.conv_Ret_def;
 
-val res = preprocess $ panPtreeConversionTheory.conv_Prog_def |> cml_auto_trans_pre "";
+val res = preprocess $ panPtreeConversionTheory.conv_Prog_def
+          |> cml_auto_trans_pre "panptreeconversion_conv_prog_pre";
 
 Theorem panptreeconversion_conv_prog_pre[local]:
   ∀t. panptreeconversion_conv_prog_pre t
@@ -535,7 +542,8 @@ val res = cml_trans $ panPtreeConversionTheory.conv_StructName_def;
 
 val res = cml_auto_trans $ panPtreeConversionTheory.conv_TopDec_def;
 
-val res = cml_auto_trans_pre "" $ panPtreeConversionTheory.conv_TopDecList_def;
+val res = cml_auto_trans_pre "panptreeconversion_conv_topdeclist_pre" $
+            panPtreeConversionTheory.conv_TopDecList_def;
 
 Theorem panptreeconversion_conv_topdeclist_pre[local]:
   ∀t. panptreeconversion_conv_topdeclist_pre t
@@ -555,7 +563,8 @@ val res = cml_trans $ panPtreeConversionTheory.collect_globals_def;
 
 val res = cml_trans $ panPtreeConversionTheory.localise_exp_def;
 
-val res = cml_auto_trans_pre "" $ preprocess $ panPtreeConversionTheory.localise_prog_def;
+val res = cml_auto_trans_pre "panptreeconversion_localise_prog_pre" $
+            preprocess $ panPtreeConversionTheory.localise_prog_def;
 
 Theorem panptreeconversion_localise_prog_pre[local]:
   ∀m p. panptreeconversion_localise_prog_pre m p

@@ -34,9 +34,9 @@ val res = cml_trans integerTheory.INT_ABS;
 val _ = ml_prog_update open_local_block;
 
 val res = cml_trans exp_for_dec_enc_def;
-val res = cml_trans_pre "" toChar_def;
+val res = cml_trans_pre "tochar_pre" toChar_def;
 
-val res = cml_trans_pre "" num_to_chars_def;
+val res = cml_trans_pre "num_to_chars_pre" num_to_chars_def;
 
 Theorem tochar_pre_dec[local]:
   i < 10 ==> tochar_pre i
@@ -77,7 +77,7 @@ val _ = ml_prog_update open_local_block;
 
 val th = EVAL``ORD #"0"``;
 val result = cml_trans (fromChar_unsafe_def |> SIMP_RULE std_ss [th, GSYM ml_translatorTheory.sub_check_def]);
-val result = cml_trans_pre "" fromChars_range_unsafe_def;
+val result = cml_trans_pre "fromchars_range_unsafe_pre" fromChars_range_unsafe_def;
 
 val result = cml_trans padLen_DEC_eq;
 val result = cml_trans maxSmall_DEC_def;
@@ -85,10 +85,10 @@ val result = cml_trans maxSmall_DEC_def;
 val _ = add_preferred_thy "-";
 Theorem fromChars_unsafe_ind =
   fromChars_unsafe_ind |> REWRITE_RULE[maxSmall_DEC_def,padLen_DEC_eq]
-val result = cml_trans_pre "" (fromChars_unsafe_def
+val result = cml_trans_pre "fromchars_unsafe_pre" (fromChars_unsafe_def
   |> REWRITE_RULE[maxSmall_DEC_def,padLen_DEC_eq]);
 
-val result = cml_trans_pre "" fromString_unsafe_def;
+val result = cml_trans_pre "fromstring_unsafe_pre" fromString_unsafe_def;
 
 val fromstring_unsafe_pre_def = definition"fromstring_unsafe_pre_def";
 val fromchars_unsafe_pre_def = theorem"fromchars_unsafe_pre_def";
@@ -186,14 +186,14 @@ QED
 
 Theorem fromChars_acc_ind[allow_rebind] =
   fromChars_acc_ind |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]
-val result = cml_trans_pre ""
+val result = cml_trans_pre "fromchars_acc_pre"
   (fromChars_acc_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
-val result = cml_trans_pre "" fromChars_eq;
+val result = cml_trans_pre "fromchars_pre" fromChars_eq;
 
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["fromString"];
-val result = cml_trans_pre "" fromString_def;
+val result = cml_trans_pre "fromstring_pre" fromString_def;
 val fromstring_pre_def = definition"fromstring_pre_def";
 val fromchars_pre_def = theorem"fromchars_pre_def";
 val fromchars_acc_pre_def = theorem"fromchars_acc_pre_def";

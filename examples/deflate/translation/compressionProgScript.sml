@@ -12,8 +12,8 @@ val _ = translation_extends "lispProg";
 
 val _ = HOLFlags.set_bflag (Parse.show_assums, true);
 
-val res = cml_trans_pre "" TAKE;
-val res = cml_trans_pre "" DROP;
+val res = cml_trans_pre "take_pre" TAKE;
+val res = cml_trans_pre "drop_pre" DROP;
 val res = cml_trans LENGTH;
 
 val res = cml_trans ml_translatorTheory.MEMBER_def;
@@ -21,8 +21,8 @@ val res = cml_trans FLAT;
 val res = cml_trans SNOC;
 val res = cml_trans GENLIST;
 val res = cml_trans DIV2_def;
-val res = cml_trans_pre "" PAD_LEFT;
-val res = cml_trans_pre "" HEX_def;
+val res = cml_trans_pre "pad_left_pre" PAD_LEFT;
+val res = cml_trans_pre "hex_pre" HEX_def;
 
 val res = cml_trans PART_DEF;
 val res = cml_trans PARTITION_DEF;
@@ -30,15 +30,16 @@ val res = cml_trans QSORT_DEF;
 val res = cml_trans ZIP_def;
 val res = cml_trans IS_PREFIX;
 
-val res = cml_trans_pre "" n2l_def;
-val res = cml_trans_pre "" n2s_def;
-val res = cml_trans_pre "" num_to_bin_string_def;
+val res = cml_trans_pre "n2l_pre" n2l_def;
+val res = cml_trans_pre "n2s_pre" n2s_def;
+val res = cml_trans_pre "num_to_bin_string_pre" num_to_bin_string_def;
 
 val res = cml_trans DIV2_def;
 val res = cml_trans LOG2_def;
 val res = cml_trans (nub_def |> REWRITE_RULE [MEMBER_INTRO]);
 val res = cml_trans find_match_def;
-val res = cml_trans_pre "" (tab_sub_def |> SIMP_RULE std_ss [GSYM mllistTheory.drop_def]);
+val res = cml_trans_pre "tab_sub_pre"
+            (tab_sub_def |> SIMP_RULE std_ss [GSYM mllistTheory.drop_def]);
 
 Theorem tab_sub_pre[local]:
   ∀s tab. tab_sub_pre s tab
@@ -59,8 +60,8 @@ val res = cml_trans (extract_fixed_substrings_def |> SIMP_RULE std_ss [GSYM mlli
 val res = cml_trans extract_substrings_n;
 val res = cml_trans extract_keys_def;
 
-val res = cml_trans_pre "" gen_fix_codes;
-val res = cml_trans_pre "" create_fixed_dict_def;
+val res = cml_trans_pre "gen_fix_codes_pre" gen_fix_codes;
+val res = cml_trans_pre "create_fixed_dict_pre" create_fixed_dict_def;
 val res = cml_trans (lorem_dict_def |> CONV_RULE (RHS_CONV EVAL));
 val res = cml_trans FLIP_ALIST_def;
 

@@ -19,7 +19,7 @@ val _ = register_type``:'a spt``;
 (* TODO: make sure these get inlined! *)
 val _ = cml_trans w8z_def;
 val _ = cml_trans w8o_def;
-val _ = cml_trans_pre "" index_def;
+val _ = cml_trans_pre "index_pre" index_def;
 
 val w8z_v_thm = fetch "-" "w8z_v_thm";
 val w8o_v_thm = fetch "-" "w8o_v_thm";

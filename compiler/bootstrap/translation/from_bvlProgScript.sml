@@ -80,7 +80,7 @@ val r = cml_trans bvl_constTheory.dest_EqualInt_pmatch;
 val r = cml_trans bvl_constTheory.case_op_const_pmatch;
 val r = cml_trans bvl_constTheory.SmartOp_flip_pmatch;
 (* val r = cml_trans bvl_constTheory.SmartOp2_pmatch *) (* prove_EvalPatBind *)
-val r = cml_auto_trans_pre "" bvl_constTheory.SmartOp2_def;
+val r = cml_auto_trans_pre "bvl_const_smartop2_pre" bvl_constTheory.SmartOp2_def;
 
 Theorem bvl_const_smartop2_size:
   bvl_const_smartop2_pre v = T
@@ -97,7 +97,7 @@ val r = cml_auto_trans bvl_constTheory.SmartOp_pmatch;
 val r = cml_trans bvl_constTheory.extract_pmatch;
 val r = cml_trans bvl_constTheory.extract_list_def;
 val r = cml_trans bvl_constTheory.delete_var_pmatch;
-val r = cml_auto_trans_pre "" bvl_constTheory.compile_def;
+val r = cml_auto_trans_pre "bvl_const_compile_pre" bvl_constTheory.compile_def;
 
 val bvl_const_compile_pre = Q.prove(`
   ∀x y. bvl_const_compile_pre x y ⇔ T`,
@@ -119,7 +119,7 @@ val r = cml_trans bvl_constTheory.compile_exp_def;
 val r = cml_auto_trans (bvl_handleTheory.LetLet_def
                    |> SIMP_RULE std_ss [MAPi_enumerate_MAP]);
 
-val r = cml_auto_trans_pre "" bvl_handleTheory.compile_def;
+val r = cml_auto_trans_pre "bvl_handle_compile_pre" bvl_handleTheory.compile_def;
 
 val bvl_handle_compile_pre = Q.prove(`
   ∀x y z. bvl_handle_compile_pre x y z ⇔ T`,
@@ -134,7 +134,7 @@ val bvl_handle_compile_pre = Q.prove(`
   rw[]>>fs[]>>
   metis_tac[]) |> update_precondition;
 
-val r = cml_auto_trans_pre "" bvl_handleTheory.compile_exp_def;
+val r = cml_auto_trans_pre "bvl_handle_compile_exp_pre" bvl_handleTheory.compile_exp_def;
 
 val bvl_handle_compile_exp_pre = Q.prove(`
   ∀x y z. bvl_handle_compile_exp_pre x y z ⇔ T`,
@@ -146,7 +146,7 @@ val bvl_handle_compile_exp_pre = Q.prove(`
 (* bvl_inline                                                                *)
 (* ------------------------------------------------------------------------- *)
 
-val r = cml_auto_trans_pre "" bvl_inlineTheory.tick_inline_def;
+val r = cml_auto_trans_pre "bvl_inline_tick_inline_pre" bvl_inlineTheory.tick_inline_def;
 
 val bvl_inline_tick_inline_pre = Q.prove (
   `!a0 a1. bvl_inline_tick_inline_pre a0 a1 <=> T`,
@@ -163,7 +163,8 @@ val bvl_inline_tick_inline_pre = Q.prove (
   \\ fs [])
   |> update_precondition;
 
-val r = cml_auto_trans_pre "" (bvl_inlineTheory.is_small_aux_def |> REWRITE_RULE [GSYM sub_check_def]);
+val r = cml_auto_trans_pre "bvl_inline_is_small_aux_pre"
+          (bvl_inlineTheory.is_small_aux_def |> REWRITE_RULE [GSYM sub_check_def]);
 
 Theorem bvl_inline_is_small_aux_pre[local]:
   ∀n xs. bvl_inline_is_small_aux_pre n xs
@@ -177,7 +178,7 @@ QED
 
 val _ = bvl_inline_is_small_aux_pre |> update_precondition;
 
-val r = cml_auto_trans_pre "" bvl_inlineTheory.tick_inline_all_def;
+val r = cml_auto_trans_pre "bvl_inline_tick_inline_all_pre" bvl_inlineTheory.tick_inline_all_def;
 
 val bvl_inline_tick_inline_all_pre = Q.prove (
   `!a0 a1 a2 a3. bvl_inline_tick_inline_all_pre a0 a1 a2 a3 <=> T`,
@@ -191,7 +192,7 @@ val bvl_inline_tick_inline_all_pre = Q.prove (
   \\ fs [])
   |> update_precondition;
 
-val r = cml_auto_trans_pre "" bvl_inlineTheory.let_op_def;
+val r = cml_auto_trans_pre "bvl_inline_let_op_pre" bvl_inlineTheory.let_op_def;
 
 Theorem let_op_SING_NOT_NIL[simp]:
    let_op [x] <> []
@@ -206,7 +207,7 @@ val bvl_inline_let_op_pre = Q.prove(`
   \\ once_rewrite_tac [fetch "-" "bvl_inline_let_op_pre_def"] \\ fs [])
   |> update_precondition;
 
-val r = cml_trans_pre "" bvl_inlineTheory.remove_ticks_def;
+val r = cml_trans_pre "bvl_inline_remove_ticks_pre" bvl_inlineTheory.remove_ticks_def;
 
 Theorem bvl_inline_remove_ticks_pre = Q.prove(`
   !a. bvl_inline_remove_ticks_pre a`,
@@ -219,7 +220,7 @@ Theorem bvl_inline_remove_ticks_pre = Q.prove(`
   \\ rw [] \\ rw [Once (fetch "-" "bvl_inline_remove_ticks_pre_def")])
   |> update_precondition;
 
-val r = cml_auto_trans_pre "" bvl_inlineTheory.compile_prog_def;
+val r = cml_auto_trans_pre "bvl_inline_compile_prog_pre" bvl_inlineTheory.compile_prog_def;
 
 Theorem bvl_inline_compile_prog_pre = Q.prove(`
   !a b c d. bvl_inline_compile_prog_pre a b c d`,
@@ -245,7 +246,7 @@ Theorem bvl_inline_compile_inc_pre = Q.prove(`
 (* bvi_let                                                                   *)
 (* ------------------------------------------------------------------------- *)
 
-val r = cml_auto_trans_pre "" bvi_letTheory.compile_def;
+val r = cml_auto_trans_pre "bvi_let_compile_pre" bvi_letTheory.compile_def;
 
 val bvi_let_compile_pre = Q.prove(`
   ∀x y z. bvi_let_compile_pre x y z ⇔ T`,
@@ -321,7 +322,7 @@ val r = cml_trans bvi_tmcTheory.pure_exp_eq;
 
 val r = cml_auto_trans bvi_tmcTheory.bvi_to_cb_aux_def;
 
-val r = cml_trans_pre "" bvi_tmcTheory.subst_def;
+val r = cml_trans_pre "bvi_tmc_subst_pre bvi_tmc_substs_pre" bvi_tmcTheory.subst_def;
 
 Theorem bvi_tmc_subst_pre[local]:
   (∀xs e. bvi_tmc_subst_pre xs e) ∧
@@ -342,7 +343,7 @@ val _ = bvi_tmc_subst_pre |> update_precondition;
 val r = cml_trans bvl_to_bviTheory.compile_int_def;
 val r = cml_auto_trans bvl_to_bviTheory.compile_aux_def;
 val r = cml_auto_trans bvl_to_bviTheory.compile_op_def;
-val r = cml_auto_trans_pre "" bvl_to_bviTheory.compile_exps_def;
+val r = cml_auto_trans_pre "bvl_to_bvi_compile_exps_pre" bvl_to_bviTheory.compile_exps_def;
 
 val bvl_to_bvi_compile_exps_pre = Q.prove(`
   ∀x y. bvl_to_bvi_compile_exps_pre x y ⇔ T`,
@@ -354,7 +355,7 @@ val bvl_to_bvi_compile_exps_pre = Q.prove(`
   rw[]>>simp[Once (fetch "-" "bvl_to_bvi_compile_exps_pre_def")]>>
   metis_tac[]) |> update_precondition;
 
-val r = cml_auto_trans_pre "" bvl_to_bviTheory.compile_single_def;
+val r = cml_auto_trans_pre "bvl_to_bvi_compile_single_pre" bvl_to_bviTheory.compile_single_def;
 
 val bvl_to_bvi_compile_single_pre = Q.prove(`
   ∀x y. bvl_to_bvi_compile_single_pre x y ⇔ T`,

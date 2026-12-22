@@ -216,7 +216,7 @@ val res = cml_trans def;
 
 val def = bvi_exp_dec'_def |> DefnBase.one_line_ify NONE
           |> ONCE_REWRITE_RULE [list_dec'_eq_MAP,option_dec'_eq_OPTION_MAP];
-val res = cml_auto_trans_pre "" def;
+val res = cml_auto_trans_pre "bvi_exp_dec'_pre" def;
 
 Theorem bvi_exp_dec'_pre[local]:
   ∀t. bvi_exp_dec'_pre t
@@ -245,7 +245,7 @@ val def = closLang_exp_dec'_def |> DefnBase.one_line_ify NONE
           |> ONCE_REWRITE_RULE [list_dec'_eq_MAP]
           |> ONCE_REWRITE_RULE [pair_dec'_eq]
           |> CONV_RULE (DEPTH_CONV BETA_CONV)
-val res = cml_auto_trans_pre "" def;
+val res = cml_auto_trans_pre "closlang_exp_dec'_pre" def;
 
 Theorem closlang_exp_dec'_pre[local]:
   ∀t. closlang_exp_dec'_pre t
