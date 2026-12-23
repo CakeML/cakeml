@@ -81,6 +81,8 @@ Proof
   \\ once_rewrite_tac [fetch "-" "check_cexp_closed_pre_def"]
   \\ rpt strip_tac
   \\ fs [FORALL_PROD, GSYM ml_translatorTheory.MEMBER_INTRO]
+  \\ qpat_x_assum ‘_ = _ ++ [x] ++ _’ (assume_tac o Q.AP_TERM ‘MEM x’)
+  \\ gvs []
 QED
 
 val _ = check_cexp_closed_pre |> update_precondition;

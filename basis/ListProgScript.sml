@@ -111,7 +111,18 @@ QED
 val _ = add_preferred_thy "-"; (* so that the translator finds MAP_ind above *)
 
 val result = next_ml_names := ["map"]
-val result = cml_trans MAP_let;
+val result = cml_trans_ho_pre "map_pre" MAP_let;
+
+Theorem map_pre_thm:
+  map_pre f_pre f xs <=> !x. MEM x xs ==> f_pre x
+Proof
+  qid_spec_tac `xs` \\ qid_spec_tac `f` \\ ho_match_mp_tac MAP_ind \\ rw []
+  \\ simp [Once (fetch "-" "map_pre_def")]
+  \\ Cases_on `xs` \\ gvs [] \\ rename1 `ys = []`
+  \\ Cases_on `ys` \\ gvs [] \\ metis_tac []
+QED
+
+val _ = update_precondition map_pre_thm;
 
 val _ = ml_prog_update open_local_block;
 val result = cml_trans mllistTheory.mapi_def;
@@ -129,7 +140,15 @@ End
 val result = cml_trans FIND_thm;
 
 val result = next_ml_names := ["filter"];
-val result = cml_trans FILTER;
+val result = cml_trans_ho_pre "filter_pre" FILTER;
+
+Theorem filter_pre_thm:
+  filter_pre P_pre P xs <=> !x. MEM x xs ==> P_pre x
+Proof
+  Induct_on `xs` \\ simp [Once (fetch "-" "filter_pre_def")] \\ metis_tac []
+QED
+
+val _ = update_precondition filter_pre_thm;
 
 val _ = ml_prog_update open_local_block;
 val result = cml_trans partition_aux_def;
@@ -147,14 +166,56 @@ val _ = ml_prog_update open_local_in_block;
 val result = next_ml_names := ["foldli"];
 val result = cml_trans foldli_def;
 
-val result = cml_trans FOLDR;
+val result = cml_trans_ho_pre "foldr_pre" FOLDR;
+
+Theorem foldr_pre_thm:
+  foldr_pre f_pre f e xs <=>
+  !ys x zs. xs = ys ++ x::zs ==> f_pre x (FOLDR f e zs)
+Proof
+  qid_spec_tac `xs` \\ Induct
+  \\ simp [Once (fetch "-" "foldr_pre_def")]
+  \\ qx_gen_tac `y` \\ eq_tac \\ rw []
+  \\ Cases_on `ys` \\ gvs []
+QED
+
+val _ = update_precondition foldr_pre_thm;
 val result = next_ml_names := ["foldri"];
 val result = cml_trans (FOLDRi_def |> REWRITE_RULE[o_DEF]);
 
-val result = cml_trans EXISTS_DEF;
+(* EXISTS and EVERY only apply P to the elements up to the first one that
+   decides the result *)
+val result = cml_trans_ho_pre "exists_pre" EXISTS_DEF;
+
+Theorem exists_pre_thm:
+  exists_pre P_pre P xs <=>
+  !ys x zs. xs = ys ++ x::zs /\ ~EXISTS P ys ==> P_pre x
+Proof
+  qid_spec_tac `xs` \\ Induct
+  \\ simp [Once (fetch "-" "exists_pre_def")]
+  \\ qx_gen_tac `y` \\ eq_tac \\ rw []
+  >- (Cases_on `ys` \\ gvs [] \\ metis_tac [])
+  >- (first_x_assum (qspec_then `[]` mp_tac) \\ simp [])
+  \\ first_x_assum (qspecl_then [`y::ys`,`x`,`zs`] mp_tac) \\ simp []
+QED
+
+val _ = update_precondition exists_pre_thm;
 
 val result = next_ml_names := ["all"];
-val result = cml_trans EVERY_DEF;
+val result = cml_trans_ho_pre "every_pre" EVERY_DEF;
+
+Theorem every_pre_thm:
+  every_pre P_pre P xs <=>
+  !ys x zs. xs = ys ++ x::zs /\ EVERY P ys ==> P_pre x
+Proof
+  qid_spec_tac `xs` \\ Induct
+  \\ simp [Once (fetch "-" "every_pre_def")]
+  \\ qx_gen_tac `y` \\ eq_tac \\ rw []
+  >- (Cases_on `ys` \\ gvs [] \\ metis_tac [])
+  >- (first_x_assum (qspec_then `[]` mp_tac) \\ simp [])
+  \\ first_x_assum (qspecl_then [`y::ys`,`x`,`zs`] mp_tac) \\ simp []
+QED
+
+val _ = update_precondition every_pre_thm;
 
 val result = cml_trans SNOC;
 

@@ -22,7 +22,21 @@ val _ = cml_trans singleton_def;
 
 (* Helpers *)
 
-val _ = cml_trans FOLDL;
+val _ = cml_trans_ho_pre "foldl_pre" FOLDL;
+
+Theorem foldl_pre_thm:
+  foldl_pre f_pre f e xs <=>
+  !ys x zs. xs = ys ++ x::zs ==> f_pre (FOLDL f e ys) x
+Proof
+  qid_spec_tac `e` \\ qid_spec_tac `xs` \\ Induct
+  \\ simp [Once (fetch "-" "foldl_pre_def")]
+  \\ qx_genl_tac [`y`,`e`] \\ eq_tac \\ rw []
+  >- (Cases_on `ys` \\ gvs [])
+  >- (first_x_assum (qspecl_then [`y::ys`,`x`,`zs`] mp_tac) \\ simp [])
+  \\ first_x_assum (qspecl_then [`[]`,`y`,`xs`] mp_tac) \\ simp []
+QED
+
+val _ = update_precondition foldl_pre_thm;
 val _ = cml_trans ratio_def;
 val _ = cml_trans delta_def;
 val _ = cml_trans balanceL_def;

@@ -1014,6 +1014,36 @@ val FUN_EXISTS_Eq = Q.prove(
 Theorem FUN_QUANT_SIMP =
   LIST_CONJ [FUN_EXISTS_Eq,FUN_FORALL_PUSH1,FUN_FORALL_PUSH2]
 
+(* Lemmas for function arguments with preconditions. A function argument
+   f : 'a -> 'b -> 'c with precondition f_pre has the invariant
+   FUN_FORALL x. Eq a x --> And b (f_pre x) --> c, i.e. the precondition is
+   checked at the last application; for one argument, And a f_pre --> c. *)
+
+Theorem Eval_FUN_FORALL_SPEC:
+  !y. Eval env exp ((FUN_FORALL x. p x) f) ==> Eval env exp ((p y) f)
+Proof
+  rw [GSYM Eval_FUN_FORALL_EQ]
+QED
+
+Theorem Eval_And_intro:
+  Eval env exp (a x) ==> !P. PRECONDITION (P x) ==> Eval env exp (And a P x)
+Proof
+  rw [Eval_def, And_def, PRECONDITION_def]
+QED
+
+Theorem Eval_Fun_ForallEq:
+  (!v x. a x v ==> Eval (write name v env) body ((b x) (f x))) ==>
+  Eval env (Fun name body) ((FUN_FORALL x. Eq a x --> b x) f)
+Proof
+  rw [GSYM Eval_FUN_FORALL_EQ] \\ irule Eval_Fun_Eq \\ rw []
+QED
+
+Theorem And_T:
+  And a (\x. T) = a
+Proof
+  rw [FUN_EQ_THM, And_def]
+QED
+
 Theorem Eval_Recclosure_ALT:
    !funs fname name body.
       (ALL_DISTINCT (MAP (\ (f,x,e). f) funs)) ==>
@@ -4438,6 +4468,12 @@ Theorem pair_CASE_UNCURRY:
    !x y. pair_CASE x y = UNCURRY y x
 Proof
   Cases \\ EVAL_TAC \\ fs []
+QED
+
+Theorem pair_CASE_ABS:
+  pair_CASE p f = (\z. pair_CASE p (\x y. f x y z))
+Proof
+  Cases_on `p` \\ simp [FUN_EQ_THM]
 QED
 
 Theorem IF_T:

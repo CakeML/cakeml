@@ -31,6 +31,20 @@ sig
     val cml_auto_trans       : thm -> thm
     val cml_auto_trans_pre   : string -> thm -> thm
 
+    (* The ho_pre variants are as the _pre ones, but each function-typed
+       parameter f of the translated functions also gets a precondition
+       f_pre, which takes all the arguments of f. These become the first
+       arguments of the defined precondition, e.g. cml_trans_ho_pre on MAP
+       defines map_pre f_pre f xs. Its certificate then accepts functions
+       that have preconditions, e.g. (\x. 100 DIV x), and once
+       map_pre f_pre f xs <=> !x. MEM x xs ==> f_pre x is proved and given
+       to update_precondition, the callers' preconditions only need to hold
+       for the elements of the list. Without ho, function-typed parameters
+       must be total, i.e. callers must prove their preconditions for all
+       arguments. *)
+    val cml_trans_ho_pre      : string -> thm -> thm
+    val cml_auto_trans_ho_pre : string -> thm -> thm
+
     (* for use in libraries: translates a definition whose translation may or
        may not get a precondition, and returns the certificate theorem and
        the definition of the precondition, or TRUTH if there is none *)
@@ -42,11 +56,15 @@ sig
     val cml_abs_trans_pre      : string -> thm -> thm
     val cml_abs_auto_trans     : thm -> thm
     val cml_abs_auto_trans_pre : string -> thm -> thm
+    val cml_abs_trans_ho_pre      : string -> thm -> thm
+    val cml_abs_auto_trans_ho_pre : string -> thm -> thm
 
     (* how preconditions are handled: none allowed (as by cml_trans),
-       required with the given names (as by cml_trans_pre), or allowed
-       (used for the functions that come with registered types) *)
-    datatype pre_mode = No_pre | With_pre of string | Any_pre
+       required with the given names (as by cml_trans_pre), the same with
+       preconditions for function-typed parameters (as by cml_trans_ho_pre),
+       or allowed (used for the functions that come with registered types) *)
+    datatype pre_mode = No_pre | With_pre of string | With_ho_pre of string
+                      | Any_pre
     val options_of_mode : pre_mode -> bool * bool * string list
 
 

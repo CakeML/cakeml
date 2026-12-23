@@ -32,7 +32,15 @@ val result = next_ml_names := ["join"];
 val result = cml_trans OPTION_JOIN_DEF;
 
 val result = next_ml_names := ["map"];
-val result = cml_trans OPTION_MAP_DEF;
+val result = cml_trans_ho_pre "option_map_pre" OPTION_MAP_DEF;
+
+Theorem option_map_pre_thm:
+  option_map_pre f_pre f x <=> !y. x = SOME y ==> f_pre y
+Proof
+  Cases_on `x` \\ simp [fetch "-" "option_map_pre_def"]
+QED
+
+val _ = update_precondition option_map_pre_thm;
 
 val () = next_ml_names := ["mapPartial"];
 val result = cml_trans (OPTION_BIND_def |> REWRITE_RULE[GSYM mapPartial_def]);
