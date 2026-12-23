@@ -147,9 +147,9 @@ QED
 (* a case expression is pure only if one of its patterns always matches *)
 Theorem test_pure_mat[local]:
   compile_decs
-    [Dlet l (Pvar «x») (Mat (Var (Short «y»)) [(Pany, Lit (IntLit 2))]);
-     Dlet l Pany (Mat (Var (Short «y»)) [(Plit (IntLit 1), Lit (IntLit 2))])] =
-    [Dlet l Pany (Mat (Var (Short «y»)) [(Plit (IntLit 1), Lit (IntLit 2))])]
+    [Dlet l (Pvar «x») (Mat (Var (Short «y»)) [(Pany, NONE, Lit (IntLit 2))]);
+     Dlet l Pany (Mat (Var (Short «y»)) [(Plit (IntLit 1), NONE, Lit (IntLit 2))])] =
+    [Dlet l Pany (Mat (Var (Short «y»)) [(Plit (IntLit 1), NONE, Lit (IntLit 2))])]
 Proof
   EVAL_TAC
 QED
@@ -241,12 +241,12 @@ Theorem test_effect[local]:
      Dlet l (Pvar «g») (Fun «x» (Var (Short «x»)));
      Dlet l Pany
        (Mat (Lit (IntLit 1))
-          [(Pvar «g», App Opapp [Var (Short «f»); Var (Short «g»)])])] =
+          [(Pvar «g», NONE, App Opapp [Var (Short «f»); Var (Short «g»)])])] =
     [Dlet l (Pvar «r») (App Opref [Lit (IntLit 0)]);
      Dlet l (Pvar «f») (Fun «x» (App Opassign [Var (Short «r»); Var (Short «x»)]));
      Dlet l Pany
        (Mat (Lit (IntLit 1))
-          [(Pvar «g», App Opapp [Var (Short «f»); Var (Short «g»)])])]
+          [(Pvar «g», NONE, App Opapp [Var (Short «f»); Var (Short «g»)])])]
 Proof
   EVAL_TAC
 QED

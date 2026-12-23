@@ -130,8 +130,10 @@ Definition free_vars_def:
   free_vars_list locals acc (e::es) =
     free_vars_list locals (free_vars locals acc e) es ∧
   free_vars_pes locals acc [] = acc ∧
-  free_vars_pes locals acc ((p,e)::pes) =
-    free_vars_pes locals (free_vars (pat_bindings p ++ locals) acc e) pes ∧
+  free_vars_pes locals acc ((p,g,e)::pes) =
+    (let locals1 = pat_bindings p ++ locals in
+     let acc1 = (case g of NONE => acc | SOME ge => free_vars locals1 acc ge) in
+       free_vars_pes locals (free_vars locals1 acc1 e) pes) ∧
   free_vars_funs locals acc [] = acc ∧
   free_vars_funs locals acc ((f,x,e)::funs) =
     free_vars_funs locals (free_vars (x::locals) acc e) funs
@@ -140,7 +142,8 @@ Termination
                            | INL (_,_,e) => exp_size e
                            | INR (INL (_,_,es)) => list_size exp_size es
                            | INR (INR (INL (_,_,pes))) =>
-                               list_size (pair_size pat_size exp_size) pes
+                               list_size (pair_size pat_size
+                                 (pair_size (option_size exp_size) exp_size)) pes
                            | INR (INR (INR (_,_,funs))) =>
                                list_size (pair_size mlstring_size
                                  (pair_size mlstring_size exp_size)) funs)’
@@ -256,13 +259,15 @@ Definition pure_exp_def:
   pure_exp_list [] = T ∧
   pure_exp_list (e::es) = (pure_exp e ∧ pure_exp_list es) ∧
   pure_exp_pes [] = T ∧
-  pure_exp_pes ((p,e)::pes) = (pure_exp e ∧ pure_exp_pes pes)
+  (* a guarded row might be skipped, so matches with guards are not removed *)
+  pure_exp_pes ((p,g,e)::pes) = (g = NONE ∧ pure_exp e ∧ pure_exp_pes pes)
 Termination
   wf_rel_tac ‘measure (λx. case x of
                            | INL e => exp_size e
                            | INR (INL es) => list_size exp_size es
                            | INR (INR pes) =>
-                               list_size (pair_size pat_size exp_size) pes)’
+                               list_size (pair_size pat_size
+                                 (pair_size (option_size exp_size) exp_size)) pes)’
 End
 
 (* -------------------------------------------------------------------------
@@ -290,6 +295,7 @@ Definition prune_pat_def:
   prune_pat used (Pref p) = Pref (prune_pat used p) ∧
   prune_pat used (Pas p n) =
     (if is_used used n then Pas (prune_pat used p) n else prune_pat used p) ∧
+  prune_pat used (Por p1 p2) = Por (prune_pat used p1) (prune_pat used p2) ∧
   prune_pat used (Ptannot p t) = Ptannot (prune_pat used p) t ∧
   prune_pat_list used [] = [] ∧
   prune_pat_list used (p::ps) = prune_pat used p :: prune_pat_list used ps

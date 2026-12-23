@@ -476,7 +476,7 @@ QED
     Restrictions:
     - the CakeML pattern-matching must "typecheck" (does not raise
       Match_type_error)
-    - patterns that use [Pref] are not currently supported
+    - patterns that use [Pref], [Pas] or [Por] are not currently supported
 *)
 
 val pat_bindings_def = astTheory.pat_bindings_def
@@ -488,6 +488,7 @@ Definition pat_wildcards_def:
   pat_wildcards (Pvar _) = 0n /\
   pat_wildcards (Plit _) = 0n /\
   pat_wildcards (Pref _) = 0n /\
+  pat_wildcards (Por _ _) = 0n /\
   pat_wildcards (Pcon _ args) = pats_wildcards args /\
   pat_wildcards (Ptannot p _) = pat_wildcards p /\
   pat_wildcards (Pas p _) = pat_wildcards p /\
@@ -809,6 +810,7 @@ Definition pat_without_Pref_Pas_def:
   pat_without_Pref_Pas (Pref _) = F /\
   pat_without_Pref_Pas (Ptannot p _) = pat_without_Pref_Pas p /\
   pat_without_Pref_Pas (Pas p _) = F /\
+  pat_without_Pref_Pas (Por _ _) = F /\
   pat_without_Pref_Pas _ = T
 Termination
   WF_REL_TAC `measure pat_size` \\ simp[] \\
@@ -936,6 +938,7 @@ Proof
     fs [pat_bindings_def] \\ Q.LIST_EXISTS_TAC [`insts`, `wildcards`] \\ fs [] \\
     rewrite_tac [v_of_pat_def] \\ every_case_tac \\ fs []
   )
+  THEN1 (fs [pat_without_Pref_Pas_def])
   THEN1 (fs [pat_without_Pref_Pas_def])
   THEN1 (fs [pat_without_Pref_Pas_def])
   THEN1 (fs [pat_without_Pref_Pas_def,pat_bindings_def,v_of_pat_def,pmatch_def]
@@ -2038,10 +2041,13 @@ Definition cf_def:
   cf (p:'ffi ffi_proj) (If cond e1 e2) =
     cf_if cond (cf p e1) (cf p e2) /\
   cf (p:'ffi ffi_proj) (Mat e branches) =
-    cf_match e (MAP (\b. (FST b, cf p (SND b))) branches) /\
+    cf_match e (MAP (\b. (FST b, if FST (SND b) = NONE then cf p (SND (SND b))
+                                 else cf_bottom (* guard *))) branches) /\
   cf (p:'ffi ffi_proj) (Raise e) = cf_raise e /\
   cf (p:'ffi ffi_proj) (Handle e branches) =
-    cf_handle (cf p e) (MAP (\b. (FST b, cf p (SND b))) branches) /\
+    cf_handle (cf p e)
+      (MAP (\b. (FST b, if FST (SND b) = NONE then cf p (SND (SND b))
+                        else cf_bottom (* guard *))) branches) /\
   cf (p:'ffi ffi_proj) (Lannot e _) = cf p e /\
   cf (p:'ffi ffi_proj) (Tannot e _) = cf p e /\
   cf _ _ = cf_bottom
@@ -2329,8 +2335,11 @@ QED
 val _ = print "Proving cf_cases_evaluate_match\n";
 Theorem cf_cases_evaluate_match[local]:
   !v env H Q nomatch_exn rows p st h_i h_k.
-   EVERY (\b. sound p (SND b) (cf p (SND b))) rows ==>
-   cf_cases v nomatch_exn (MAP (\r. (FST r, cf p (SND r))) rows) env H Q ==>
+   EVERY (\b. FST (SND b) = NONE ==>
+              sound p (SND (SND b)) (cf p (SND (SND b)))) rows ==>
+   cf_cases v nomatch_exn
+     (MAP (\r. (FST r, if FST (SND r) = NONE then cf p (SND (SND r))
+                       else cf_bottom)) rows) env H Q ==>
    SPLIT (st2heap p st) (h_i, h_k) ==> H h_i ==>
    ?r h_f h_g heap.
      can_pmatch_all env.c st.refs (MAP FST rows) v /\
@@ -2379,15 +2388,16 @@ Proof
   rename1 `H1 h1` \\ rename1 `H2 h2` \\
   fs [STARPOST_def, SEP_IMPPOST_def, SEP_IMP_def, STAR_def] \\
   `SPLIT (st2heap p st) (h1, h2 UNION h_k)` by SPLIT_TAC \\
-  rename1 `v_of_pat_norest _ (FST row) _` \\ Cases_on `row` \\ fs [] \\
-  rename1 `v_of_pat_norest _ pat _` \\ rename1 `sound _ row_cf _` \\
+  rename1 `v_of_pat_norest _ (FST row) _` \\ PairCases_on `row` \\ fs [] \\
+  rename1 `(pat, guard, body)` \\
   first_assum (qspec_then `st.refs` assume_tac) \\
   qpat_x_assum `validate_pat _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [validate_pat_def]) \\
   simp [evaluate_def] \\
-  full_case_tac \\ fs []
+  qpat_x_assum `if _ then _ else _` mp_tac \\
+  Cases_on `pmatch env.c st.refs pat v []` \\ fs []
   THEN1 ((* No_match *)
-    every_case_tac \\ fs []
+    IF_CASES_TAC \\ strip_tac \\ fs []
     THEN1 (progress v_of_pat_norest_pmatch \\ fs [])
     THEN1 (
       last_assum progress \\ qexists_tac `r` \\ instantiate \\
@@ -2400,12 +2410,15 @@ Proof
   )
   THEN1 ((* Match_type_error *) fs [pat_typechecks_def]) \\
   (* Match *)
-  every_case_tac \\ fs [] THEN_LT REVERSE_LT
+  reverse IF_CASES_TAC \\ strip_tac \\ fs []
   THEN1 (
     progress pmatch_v_of_pat_norest \\ fs [] \\ rw [] \\
     metis_tac []
   ) \\
-  first_x_assum progress \\ progress pmatch_v_of_pat_norest \\ rw [] \\
+  first_x_assum progress \\
+  reverse (Cases_on `guard`) \\ fs []
+  THEN1 (fs [cf_bottom_def, local_def] \\ metis_tac []) \\
+  progress pmatch_v_of_pat_norest \\ rw [] \\
   progress v_of_pat_norest_insts_unique \\
   pop_assum (qspecl_then [`insts`, `wildcards`] assume_tac) \\ rfs [] \\ rw [] \\
   qpat_x_assum `sound _ _ _`
@@ -2778,10 +2791,11 @@ Proof
       rename1 `evaluate_ck _ _ _ [e] = (_, Rerr (Rraise v))` \\
       first_x_assum (qspec_then `v` assume_tac) \\
       fs [] \\
-      `EVERY (\b. sound p (SND b) (cf p (SND b))) branches` by
+      `EVERY (\b. FST (SND b) = NONE ==>
+                   sound p (SND (SND b)) (cf p (SND (SND b)))) branches` by
         (fs [EVERY_MAP, EVERY_MEM] \\ NO_TAC) \\
       progress SPLIT_of_SPLIT3_2u3 \\
-      drule cf_cases_evaluate_match \\
+      drule (REWRITE_RULE [cf_bottom_def] cf_cases_evaluate_match) \\
       disch_then (qspecl_then
         [`v`, `env`, `Q' (Exn v)`, `Q`, `v`, `st'`, `h_f`, `h_k UNION h_g`]
         mp_tac) \\ rw [] \\
@@ -3631,9 +3645,10 @@ QED
 
 Resume cf_sound[Mat]:
   cf_strip_sound_full_tac
-  \\ `EVERY (\b. sound p (SND b) (cf p (SND b))) branches` by
+  \\ `EVERY (\b. FST (SND b) = NONE ==>
+                   sound p (SND (SND b)) (cf p (SND (SND b)))) branches` by
        (fs [EVERY_MAP, EVERY_MEM] \\ NO_TAC)
-  \\ progress cf_cases_evaluate_match
+  \\ progress (REWRITE_RULE [cf_bottom_def] cf_cases_evaluate_match)
   \\ instantiate
   THEN (
     reverse (Cases_on `r`) \\ fs []

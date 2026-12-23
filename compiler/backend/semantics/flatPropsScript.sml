@@ -3,7 +3,7 @@
 *)
 Theory flatProps
 Ancestors
-  flatLang flatSem lprefix_lub[qualified]
+  flatLang flatSem raised lprefix_lub[qualified]
   semanticPrimitivesProps[qualified] evaluateProps[qualified]
 Libs
   preamble
@@ -79,10 +79,7 @@ Theorem pmatch_bindings:
 Proof
   ho_match_mp_tac flatSemTheory.pmatch_ind >>
   rw [pmatch_def, flatLangTheory.pat_bindings_def] >>
-  rw [] >>
-  every_case_tac >>
-  fs [] >>
-  metis_tac [APPEND, APPEND_ASSOC, CONS_APPEND]
+  gvs [AllCaseEqs()]
 QED
 
 Theorem pmatch_length:
@@ -96,20 +93,41 @@ Proof
   metis_tac [LENGTH_APPEND, LENGTH_MAP]
 QED
 
+Theorem map_match_eq_case:
+  map_match f v = (case v of Match m => Match (f m) | _ => v)
+Proof
+  Cases_on `v` \\ fs []
+QED
+
+Theorem pmatch_append:
+    (∀ ^s p v env pred_env.
+      map_match (combin$C APPEND tail_env) (pmatch s p v env) =
+        pmatch s p v (env ++ tail_env)) ∧
+    (∀ ^s ps vs env n.
+      map_match (combin$C APPEND tail_env) (pmatch_list s ps vs env) =
+       pmatch_list s ps vs (env ++ tail_env))
+Proof
+  ho_match_mp_tac pmatch_ind >>
+  srw_tac[][pmatch_def] >> fs[] >> rfs [] >>
+  every_case_tac >> fs []
+QED
+
+Theorem pmatch_nil = pmatch_append
+    |> BODY_CONJUNCTS
+    |> map (GEN_ALL o GSYM o Q.INST [`env` |-> `[]`])
+    |> LIST_CONJ
+    |> SIMP_RULE list_ss []
+
 Theorem pmatch_any_match:
     (∀ ^s p v env env'. pmatch s p v env = Match env' ⇒
        ∀env. ∃env'. pmatch s p v env = Match env') ∧
     (∀ ^s ps vs env env'. pmatch_list s ps vs env = Match env' ⇒
        ∀env. ∃env'. pmatch_list s ps vs env = Match env')
 Proof
-  ho_match_mp_tac pmatch_ind >>
-  srw_tac[][pmatch_def] >> fs[] >> rfs [] >>
-  pop_assum mp_tac >>
-  BasicProvers.CASE_TAC >>
-  full_simp_tac(srw_ss())[] >> strip_tac >> full_simp_tac(srw_ss())[] >>
-  BasicProvers.CASE_TAC >> full_simp_tac(srw_ss())[] >>
-  fs [CaseEq"match_result"] >>
-  metis_tac[semanticPrimitivesTheory.match_result_distinct]
+  rpt strip_tac >> pop_assum mp_tac >>
+  once_rewrite_tac [pmatch_nil] >>
+  simp [map_match_eq_case, AllCaseEqs(), PULL_EXISTS] >>
+  rw [] >> gvs []
 QED
 
 Theorem pmatch_any_no_match:
@@ -118,15 +136,10 @@ Theorem pmatch_any_no_match:
     (∀ ^s ps vs env. pmatch_list s ps vs env = No_match ⇒
        ∀env. pmatch_list s ps vs env = No_match)
 Proof
-  ho_match_mp_tac pmatch_ind >>
-  srw_tac[][pmatch_def] >> fs[] >> rfs [] >>
-  pop_assum mp_tac >>
-  BasicProvers.CASE_TAC >>
-  full_simp_tac(srw_ss())[] >> strip_tac >> full_simp_tac(srw_ss())[] >>
-  BasicProvers.CASE_TAC >> full_simp_tac(srw_ss())[] >>
-  fs [CaseEq"match_result"] >>
-  imp_res_tac pmatch_any_match >>
-  metis_tac[semanticPrimitivesTheory.match_result_distinct]
+  rpt strip_tac >> pop_assum mp_tac >>
+  once_rewrite_tac [pmatch_nil] >>
+  simp [map_match_eq_case, AllCaseEqs(), PULL_EXISTS] >>
+  rw [] >> gvs []
 QED
 
 Theorem pmatch_any_match_error:
@@ -195,31 +208,6 @@ Proof
   \\ every_case_tac
 QED
 
-Theorem map_match_eq_case:
-  map_match f v = (case v of Match m => Match (f m) | _ => v)
-Proof
-  Cases_on `v` \\ fs []
-QED
-
-Theorem pmatch_append:
-    (∀ ^s p v env pred_env.
-      map_match (combin$C APPEND tail_env) (pmatch s p v env) =
-        pmatch s p v (env ++ tail_env)) ∧
-    (∀ ^s ps vs env n.
-      map_match (combin$C APPEND tail_env) (pmatch_list s ps vs env) =
-       pmatch_list s ps vs (env ++ tail_env))
-Proof
-  ho_match_mp_tac pmatch_ind >>
-  srw_tac[][pmatch_def] >> fs[] >> rfs [] >>
-  every_case_tac >> fs []
-QED
-
-Theorem pmatch_nil = pmatch_append
-    |> BODY_CONJUNCTS
-    |> map (GEN_ALL o GSYM o Q.INST [`env` |-> `[]`])
-    |> LIST_CONJ
-    |> SIMP_RULE list_ss []
-
 Theorem pmatch_ignore_clock:
   pmatch (s with clock := s') p v env = pmatch s p v env ∧
   pmatch_list (s with clock := s') ps vs env =
@@ -228,20 +216,18 @@ Proof
   simp [pmatch_state |> SIMP_RULE bool_ss []]
 QED
 
-Theorem pmatch_rows_ignore_clock[simp]:
-  !pes s v c.
-    pmatch_rows pes (s with clock := c) v = pmatch_rows pes s v
+Theorem can_pmatch_all_ignore_clock[simp]:
+  ∀ps s v c.
+    can_pmatch_all (s with clock := c) ps v = can_pmatch_all s ps v
 Proof
-  Induct \\ fs [FORALL_PROD,pmatch_rows_def,pmatch_ignore_clock]
+  Induct \\ simp [can_pmatch_all_def, pmatch_ignore_clock]
 QED
 
-Theorem pmatch_rows_IMP_pmatch:
-  pmatch_rows pes s v = Match (env',p',e') ==>
-  pmatch s p' v [] = Match env' /\ MEM (p',e') pes
+Theorem can_pmatch_all_EVERY:
+  ∀ps s v.
+    can_pmatch_all s ps v ⇔ EVERY (λp. pmatch s p v [] ≠ Match_type_error) ps
 Proof
-  Induct_on `pes`
-  \\ fs [pmatch_rows_def,FORALL_PROD,CaseEq"match_result"]
-  \\ rw [] \\ fs []
+  Induct \\ simp [can_pmatch_all_def]
 QED
 
 Theorem build_rec_env_help_lem[local]:
@@ -266,12 +252,14 @@ QED
 
 Theorem evaluate_length:
    (∀env ^s ls s' vs.
-      evaluate env s ls = (s',Rval vs) ⇒ LENGTH vs = LENGTH ls)
+      evaluate env s ls = (s',Rval vs) ⇒ LENGTH vs = LENGTH ls) ∧
+   (∀env ^s v pes err s' vs.
+      evaluate_match env s v pes err = (s',Rval vs) ⇒ LENGTH vs = 1)
 Proof
-  ho_match_mp_tac (evaluate_ind |> Q.SPECL [`P`, `\_ _. T`, `\_ _. T`]
-    |> SIMP_RULE bool_ss [] |> Q.GEN `P`) >>
-  srw_tac[][evaluate_def, LET_THM] >> srw_tac[][] >>
-  every_case_tac >> full_simp_tac(srw_ss())[] >> srw_tac[][]
+  ho_match_mp_tac (evaluate_ind
+    |> Q.SPECL [`P`, `P1`, `\_ _. T`, `\_ _. T`]
+    |> SIMP_RULE bool_ss [] |> Q.GEN `P1` |> Q.GEN `P`) >>
+  rw [evaluate_def] >> gvs [AllCaseEqs()]
 QED
 
 Theorem evaluate_cons:
@@ -371,6 +359,11 @@ Theorem evaluate_add_to_clock:
        r ≠ Rerr (Rabort Rtimeout_error) ⇒
        evaluate env (s with clock := s.clock + extra) es =
          (s' with clock := s'.clock + extra,r)) ∧
+   (∀env ^s v pes err s' r.
+       evaluate_match env s v pes err = (s',r) ∧
+       r ≠ Rerr (Rabort Rtimeout_error) ⇒
+       evaluate_match env (s with clock := s.clock + extra) v pes err =
+         (s' with clock := s'.clock + extra,r)) ∧
    (∀^s d s' r.
        evaluate_dec s d = (s',r) ∧
        r ≠ SOME (Rabort Rtimeout_error) ⇒
@@ -382,21 +375,25 @@ Theorem evaluate_add_to_clock:
        evaluate_decs (s with clock := s.clock + extra) ds =
          (s' with clock := s'.clock + extra,r))
 Proof
-  ho_match_mp_tac evaluate_ind \\ rw [evaluate_def]
+  ho_match_mp_tac evaluate_ind \\ rpt strip_tac
+  >~ [‘evaluate_match _ _ _ (_::_) _ = _’]
+  >- (
+    Cases_on ‘ALL_DISTINCT (pat_bindings p)’ \\ gvs [evaluate_def]
+    \\ Cases_on ‘pmatch s p v []’ \\ gvs [pmatch_ignore_clock]
+    \\ Cases_on ‘g’ \\ gvs []
+    \\ qmatch_asmsub_rename_tac ‘evaluate _ _ [ge]’
+    \\ qmatch_asmsub_abbrev_tac ‘evaluate env1 s [ge]’
+    \\ Cases_on ‘evaluate env1 s [ge]’ \\ gvs []
+    \\ rename1 ‘evaluate env1 s [ge] = (s1,r1)’
+    \\ reverse (Cases_on ‘r1’) \\ gvs []
+    \\ rw [] \\ gvs [])
+  \\ rpt (pop_assum mp_tac) \\ rw [evaluate_def]
   \\ fs [case_eq_thms, pair_case_eq] \\ rw [] \\ fs [PULL_EXISTS]
-  \\ rw [] \\ fs [pmatch_ignore_clock]
-  \\ fs [case_eq_thms, pair_case_eq, bool_case_eq, CaseEq"match_result"] \\ rw []
-  \\ fs [dec_clock_def]
-  >-
-   (gvs [CaseEq "sum",CaseEq"bool"]
-    \\ gvs [CaseEq"prod"]
-    \\ Cases_on ‘v1 = Rerr (Rabort Rtimeout_error)’ \\ gvs []
-    \\ gvs [AllCaseEqs()])
+  \\ gvs [dec_clock_def, stop_exits_cases, AllCaseEqs()]
   \\ map_every imp_res_tac
       [do_app_add_to_clock_NONE,
        do_app_add_to_clock] \\ fs []
-  \\ ‘extra + s.clock − 1 = extra + (s.clock − 1)’ by decide_tac
-  \\ asm_rewrite_tac []
+  \\ metis_tac []
 QED
 
 Theorem evaluate_decs_add_to_clock:
@@ -422,20 +419,27 @@ QED
 Theorem evaluate_io_events_mono:
    (∀env ^s es.
       s.ffi.io_events ≼ (FST (evaluate env s es)).ffi.io_events) ∧
+   (∀env ^s v pes err.
+      s.ffi.io_events ≼
+      (FST (evaluate_match env s v pes err)).ffi.io_events) ∧
    (∀^s d.
       s.ffi.io_events ≼ (FST (evaluate_dec s d)).ffi.io_events) ∧
    (∀^s ds.
       s.ffi.io_events ≼ (FST (evaluate_decs s ds)).ffi.io_events)
 Proof
-  ho_match_mp_tac evaluate_ind \\ rw [evaluate_def]
-  \\ every_case_tac \\ fs [] \\ rfs []
-  \\ fs [dec_clock_def]
-  \\ imp_res_tac do_app_io_events_mono \\ fs []
+  ho_match_mp_tac evaluate_ind \\ rpt strip_tac
+  \\ simp [evaluate_def]
+  \\ rpt (TOP_CASE_TAC \\ gvs [])
+  \\ gvs [dec_clock_def, stop_exits_cases]
+  \\ imp_res_tac do_app_io_events_mono
+  \\ gvs [evaluate_def]
   \\ metis_tac [IS_PREFIX_TRANS]
 QED
 
 Theorem evaluate_io_events_mono_IMP:
    (evaluate env s es = (s', r) ==>
+      s.ffi.io_events ≼ s'.ffi.io_events) ∧
+   (evaluate_match env s v pes err = (s', r) ==>
       s.ffi.io_events ≼ s'.ffi.io_events) ∧
    (evaluate_dec s d = (s', r') ==>
       s.ffi.io_events ≼ s'.ffi.io_events) ∧
@@ -451,11 +455,27 @@ Proof
   EVAL_TAC
 QED
 
+Theorem evaluate_extra_clock[local]:
+  evaluate env s es = (q,r) ⇒
+  ∀extra.
+    ∃q1 r1.
+      evaluate env (s with clock := extra + s.clock) es = (q1,r1) ∧
+      (r ≠ Rerr (Rabort Rtimeout_error) ⇒
+       q1 = q with clock := extra + q.clock ∧ r1 = r)
+Proof
+  rw [] \\ Cases_on ‘evaluate env (s with clock := extra + s.clock) es’
+  \\ rw [] \\ imp_res_tac evaluate_add_to_clock \\ gvs []
+QED
+
 Theorem evaluate_add_to_clock_io_events_mono:
    (∀env ^s es.
        (FST (evaluate env s es)).ffi.io_events ≼
        (FST (evaluate env (s with clock := s.clock + extra) es)).ffi.io_events)
    ∧
+   (∀env ^s v pes err.
+       (FST (evaluate_match env s v pes err)).ffi.io_events ≼
+       (FST (evaluate_match env (s with clock := s.clock + extra) v pes err)).
+          ffi.io_events) ∧
    (∀^s d.
        (FST (evaluate_dec s d)).ffi.io_events ≼
        (FST (evaluate_dec (s with clock := s.clock + extra) d)).ffi.io_events) ∧
@@ -463,30 +483,63 @@ Theorem evaluate_add_to_clock_io_events_mono:
        (FST (evaluate_decs s ds)).ffi.io_events ≼
        (FST (evaluate_decs (s with clock := s.clock + extra) ds)).ffi.io_events)
 Proof
-  ho_match_mp_tac evaluate_ind \\ rw [evaluate_def, LET_THM] \\ fs []
-  \\ rpt (PURE_FULL_CASE_TAC \\ fs []) \\ rfs []
-  \\ map_every imp_res_tac [evaluate_add_to_clock,
-                            evaluate_io_events_mono,
-                            do_app_add_to_clock_NONE,
-                            do_app_add_to_clock,
-                            evaluate_io_events_mono_IMP]
-  \\ fs [dec_clock_def, pmatch_ignore_clock]
-  \\ rw [] \\ fs [] \\ rw [] \\ fs []
-  \\ rfs []
-  \\ fsrw_tac [SATISFY_ss] [IS_PREFIX_TRANS]
-  \\ gvs [AppUnit_def]
-  \\ metis_tac [IS_PREFIX_TRANS, FST, PAIR,
-                evaluate_io_events_mono,
-                with_clock_ffi,
-                do_app_io_events_mono]
+  ho_match_mp_tac evaluate_ind \\ rpt strip_tac
+  >~ [‘evaluate_match _ _ _ (_::_) _’]
+  >- (
+    Cases_on ‘ALL_DISTINCT (pat_bindings p)’ \\ gvs [evaluate_def]
+    \\ Cases_on ‘pmatch s p v []’ \\ gvs [pmatch_ignore_clock]
+    \\ Cases_on ‘g’ \\ gvs []
+    \\ qmatch_goalsub_rename_tac ‘evaluate _ _ [ge]’
+    \\ qmatch_goalsub_abbrev_tac ‘evaluate env1 s [ge]’
+    \\ Cases_on ‘evaluate env1 s [ge]’ \\ gvs []
+    \\ rename1 ‘evaluate env1 s [ge] = (s1,r1)’
+    \\ Cases_on ‘r1 = Rerr (Rabort Rtimeout_error)’ \\ gvs []
+    >- (
+      Cases_on ‘evaluate env1 (s with clock := extra + s.clock) [ge]’ \\ gvs []
+      \\ rpt (TOP_CASE_TAC \\ gvs [])
+      \\ metis_tac [IS_PREFIX_TRANS, evaluate_io_events_mono])
+    \\ imp_res_tac evaluate_add_to_clock \\ gvs []
+    \\ rpt TOP_CASE_TAC \\ gvs [])
+  >~ [‘evaluate_decs _ (_::_)’]
+  >- (
+    simp [evaluate_def |> CONJUNCTS |> last]
+    \\ Cases_on ‘evaluate_dec s d’ \\ gvs []
+    \\ rename1 ‘evaluate_dec s d = (q,r)’
+    \\ Cases_on ‘r = SOME (Rabort Rtimeout_error)’ \\ gvs []
+    >- (
+      Cases_on ‘evaluate_dec (s with clock := extra + s.clock) d’ \\ gvs []
+      \\ rpt (TOP_CASE_TAC \\ gvs [])
+      \\ metis_tac [IS_PREFIX_TRANS, evaluate_io_events_mono])
+    \\ imp_res_tac evaluate_add_to_clock \\ gvs []
+    \\ CASE_TAC \\ gvs [])
+  >~ [‘evaluate_dec _ _’]
+  >- (
+    simp [evaluate_def]
+    \\ Cases_on ‘evaluate <|v := []|> s [d]’
+    \\ imp_res_tac evaluate_extra_clock
+    \\ first_x_assum $ qspec_then ‘extra’ strip_assume_tac
+    \\ rename1 ‘evaluate _ s [d] = (q,r)’
+    \\ Cases_on ‘r = Rerr (Rabort Rtimeout_error)’ \\ gvs []
+    \\ rpt (TOP_CASE_TAC \\ gvs [stop_exits_cases]))
+  \\ simp [evaluate_def]
+  \\ TOP_CASE_TAC \\ gvs []
+  \\ imp_res_tac evaluate_extra_clock
+  \\ first_x_assum $ qspec_then ‘extra’ strip_assume_tac
+  \\ Cases_on ‘r = Rerr (Rabort Rtimeout_error)’ \\ gvs []
+  \\ rpt (TOP_CASE_TAC \\ gvs [])
+  \\ gvs [dec_clock_def, stop_exits_cases]
+  \\ imp_res_tac do_app_io_events_mono \\ gvs []
+  \\ imp_res_tac do_app_add_to_clock_NONE
+  \\ imp_res_tac do_app_add_to_clock \\ gvs []
+  \\ imp_res_tac evaluate_io_events_mono_IMP \\ gvs []
+  \\ metis_tac [IS_PREFIX_TRANS, evaluate_io_events_mono, with_clock_ffi]
 QED
 
 Theorem evaluate_dec_io_events_mono:
   ∀z y.
      y.ffi.io_events ≼ (FST (evaluate_dec y z)).ffi.io_events
 Proof
-  rw [evaluate_def] \\ every_case_tac \\ fs [] \\ rw []
-  \\ metis_tac [evaluate_io_events_mono, FST]
+  simp [evaluate_io_events_mono]
 QED
 
 Theorem evaluate_dec_add_to_clock_io_events_mono:
@@ -838,16 +891,18 @@ End
 
 Definition set_globals_def[simp]:
   (set_globals (Raise t e) = set_globals e) /\
-  (set_globals (Handle t e pes) = set_globals e ⊎ elist_globals (MAP SND pes)) /\
+  (set_globals (Handle t e pes) = set_globals e ⊎ elist_globals (row_exps pes)) /\
   (set_globals (Con t id es) = elist_globals es) /\
   (set_globals (Fun t v e) = set_globals e) /\
   (set_globals (App t op es) = elist_globals es ⊎ op_gbag op) /\
   (set_globals (If t e1 e2 e3) =
     set_globals e1 ⊎ set_globals e2 ⊎ set_globals e3) /\
-  (set_globals (Mat t e pes) = set_globals e ⊎ elist_globals (MAP SND pes)) /\
+  (set_globals (Mat t e pes) = set_globals e ⊎ elist_globals (row_exps pes)) /\
   (set_globals (Let t v e1 e2) = set_globals e1 ⊎ set_globals e2) /\
   (set_globals (Letrec t fs e) =
     set_globals e ⊎ elist_globals (MAP (SND o SND) fs)) /\
+  (set_globals (Join t xs e1 e2) = set_globals e1 ⊎ set_globals e2) /\
+  (set_globals (Exit t n es) = elist_globals es) /\
   (set_globals (Tick t e) = set_globals e) /\
   (set_globals _ = {||}) /\
   (elist_globals [] = {||}) /\
@@ -862,32 +917,31 @@ Termination
            (pair_size mlstring_size
               (pair_size mlstring_size exp_size)) fs’
     \\ gvs [] \\ Induct_on ‘fs’ \\ gvs [FORALL_PROD])
-  \\ irule LESS_EQ_LESS_TRANS
-  \\ qexists_tac ‘list_size (pair_size pat_size exp_size) pes’ \\ gvs []
-  \\ Induct_on ‘pes’ \\ gvs [FORALL_PROD]
+  \\ qspec_then ‘pes’ mp_tac row_exps_size \\ simp []
 End
-
 
 Definition esgc_free_def:
   (esgc_free (Raise t e) <=> esgc_free e) /\
   (esgc_free (Handle t e pes) <=>
-    esgc_free e /\ EVERY esgc_free (MAP SND pes)) /\
+    esgc_free e /\ EVERY esgc_free (row_exps pes)) /\
   (esgc_free (Con t id es) <=> EVERY esgc_free es) /\
   (esgc_free (Fun t v e) <=> set_globals e = {||}) /\
   (esgc_free (App t op es) <=> EVERY esgc_free es) /\
   (esgc_free (If t e1 e2 e3) <=>
     esgc_free e1 /\ esgc_free e2 /\ esgc_free e3) /\
-  (esgc_free (Mat t e pes) <=> esgc_free e /\ EVERY esgc_free (MAP SND pes)) /\
+  (esgc_free (Mat t e pes) <=> esgc_free e /\ EVERY esgc_free (row_exps pes)) /\
   (esgc_free (Let t v e1 e2) <=> esgc_free e1 /\ esgc_free e2) /\
   (esgc_free (Letrec t fs e) <=>
     esgc_free e /\ elist_globals (MAP (SND o SND) fs) = {||}) /\
+  (esgc_free (Join t xs e1 e2) <=> esgc_free e1 /\ esgc_free e2) /\
+  (esgc_free (Exit t n es) <=> EVERY esgc_free es) /\
   (esgc_free (Tick t e) <=> esgc_free e) /\
   (esgc_free _ <=> T)
 Termination
   WF_REL_TAC `measure exp_size` \\ rw []
-  \\ gvs [list_size_pair_size_MAP_FST_SND]
-  \\ drule MEM_list_size
-  \\ disch_then $ qspec_then ‘exp_size’ mp_tac
+  \\ imp_res_tac MEM_row_exps_size
+  \\ imp_res_tac MEM_list_size
+  \\ pop_assum $ qspec_then ‘exp_size’ mp_tac
   \\ gvs []
 End
 
@@ -1583,86 +1637,6 @@ Proof
   \\ gvs [optionTheory.OPTREL_def]
 QED
 
-Definition evaluate_match_def:
-  evaluate_match env s v pes err_v =
-    case pmatch_rows pes s v of
-    | Match_type_error => (s, Rerr (Rabort Rtype_error))
-    | No_match => (s, Rerr (Rraise err_v))
-    | Match (env', p', e') =>
-        if ALL_DISTINCT (pat_bindings p')
-        then evaluate (env with v := env' ++ env.v) s [e']
-        else (s, Rerr (Rabort Rtype_error))
-End
-
-Theorem evaluate_Mat:
-  evaluate env s [Mat tra e pes] =
-  case evaluate env s [e] of
-  | (s, Rval v) =>
-      if pmatch_rows pes s (HD v) <> Match_type_error
-      then evaluate_match env s (HD v) pes bind_exn_v
-      else (s,Rerr (Rabort Rtype_error))
-  | res => res
-Proof
-  fs [evaluate_def,evaluate_match_def]
-  \\ every_case_tac
-QED
-
-Theorem evaluate_Handle:
-  evaluate env s [Handle _ e pes] =
-  case evaluate env s [e] of
-  | (s, Rerr (Rraise v)) =>
-      if pmatch_rows pes s v <> Match_type_error
-      then evaluate_match env s v pes v
-      else (s,Rerr (Rabort Rtype_error))
-  | res => res
-Proof
-  fs [evaluate_def,evaluate_match_def]
-  \\ every_case_tac
-QED
-
-Theorem evaluate_match_NIL:
-  evaluate_match env s v [] err_v =
-    (s, Rerr(Rraise err_v))
-Proof
-  fs [evaluate_match_def,pmatch_rows_def]
-QED
-
-Theorem evaluate_match_CONS:
-  evaluate_match env s v ((p,e)::pes) err_v =
-    case pmatch s p v [] of
-    | No_match => evaluate_match env s v pes err_v
-    | Match_type_error => (s, Rerr(Rabort Rtype_error))
-    | Match env_v' =>
-        if ALL_DISTINCT (pat_bindings p) /\
-           pmatch_rows pes s v <> Match_type_error
-        then evaluate (env with v := env_v' ++ env.v) s [e]
-        else (s, Rerr(Rabort Rtype_error))
-Proof
-  fs [evaluate_match_def,pmatch_rows_def]
-  \\ Cases_on `pmatch s p v [] = Match_type_error` \\ fs []
-  \\ Cases_on `pmatch_rows pes s v = Match_type_error` \\ fs []
-  THEN1 (CASE_TAC \\ fs [])
-  \\ rpt (CASE_TAC \\ fs [])
-QED
-
-local
-  val tm1 = ``flatLang$Mat``
-  val tm2 = ``flatLang$Handle``
-in
-  val flat_evaluate_def =
-    flatSemTheory.evaluate_def
-    |> CONJUNCTS
-    |> filter (fn th => not (can (find_term (aconv tm1)) (concl th)) andalso
-                        not (can (find_term (aconv tm2)) (concl th)))
-    |> (fn thms => thms @ [GEN_ALL evaluate_Handle])
-    |> (fn thms => thms @ [GEN_ALL evaluate_Mat])
-    |> (fn thms => thms @ [GEN_ALL evaluate_match_NIL])
-    |> (fn thms => thms @ [GEN_ALL evaluate_match_CONS])
-    |> LIST_CONJ
-end
-
-Theorem flat_evaluate_def = flat_evaluate_def
-
 Definition store_v_vs_def[simp]:
   store_v_vs (Varray vs) = vs /\
   store_v_vs (Refv v) = [v] /\
@@ -1676,6 +1650,31 @@ Definition result_vs_def[simp]:
   result_vs (Rerr (Rabort y)) = []
 End
 
+(* no join points and no exits; source_to_flat produces only such code *)
+Definition no_exit_def[simp]:
+  (no_exit (flatLang$Raise t e) ⇔ no_exit e) ∧
+  (no_exit (Handle t e pes) ⇔ no_exit e ∧ EVERY no_exit (row_exps pes)) ∧
+  (no_exit (Lit t l) ⇔ T) ∧
+  (no_exit (Con t n es) ⇔ EVERY no_exit es) ∧
+  (no_exit (Var_local t v) ⇔ T) ∧
+  (no_exit (Fun t v e) ⇔ no_exit e) ∧
+  (no_exit (App t op es) ⇔ EVERY no_exit es) ∧
+  (no_exit (If t x1 x2 x3) ⇔ no_exit x1 ∧ no_exit x2 ∧ no_exit x3) ∧
+  (no_exit (Mat t e pes) ⇔ no_exit e ∧ EVERY no_exit (row_exps pes)) ∧
+  (no_exit (Let t vo e1 e2) ⇔ no_exit e1 ∧ no_exit e2) ∧
+  (no_exit (Letrec t funs e) ⇔
+    EVERY no_exit (MAP (SND o SND) funs) ∧ no_exit e) ∧
+  (no_exit (Join t xs e1 e2) ⇔ F) ∧
+  (no_exit (Exit t n es) ⇔ F) ∧
+  (no_exit (Tick t e) ⇔ no_exit e)
+Termination
+  WF_REL_TAC ‘measure flatLang$exp_size’ \\ rw []
+  \\ imp_res_tac MEM_row_exps_size
+  \\ imp_res_tac MEM_list_size
+  \\ pop_assum $ qspec_then ‘exp_size’ mp_tac
+  \\ gvs [list_size_pair_size_MAP_FST_SND]
+End
+
 Definition no_Mat_def[simp]:
   (no_Mat (flatLang$Raise t e) <=> no_Mat e) /\
   (no_Mat (Lit t l) <=> T) /\
@@ -1686,12 +1685,15 @@ Definition no_Mat_def[simp]:
   (no_Mat (If t x1 x2 x3) <=> no_Mat x1 /\ no_Mat x2 /\ no_Mat x3) /\
   (no_Mat (Let t vo e1 e2) <=> no_Mat e1 /\ no_Mat e2) /\
   (no_Mat (Mat t e pes) <=> F) /\
-  (no_Mat (Handle t e pes) <=> no_Mat e /\ EVERY no_Mat (MAP SND pes) /\
-    (case pes of [(Pvar _, _)] => T | _ => F)) /\
+  (no_Mat (Handle t e pes) <=> no_Mat e /\ EVERY no_Mat (row_exps pes) /\
+    (case pes of [(Pvar _, NONE, _)] => T | _ => F)) /\
   (no_Mat (Letrec t funs e) <=> EVERY no_Mat (MAP (SND o SND) funs) /\ no_Mat e) /\
+  (no_Mat (Join t xs e1 e2) <=> no_Mat e1 /\ no_Mat e2) /\
+  (no_Mat (Exit t n es) <=> EVERY no_Mat es) /\
   (no_Mat (Tick t e) <=> no_Mat e)
 Termination
   WF_REL_TAC `measure (flatLang$exp_size)` \\ rw []
+  \\ imp_res_tac MEM_row_exps_size
   \\ imp_res_tac MEM_list_size
   \\ pop_assum $ qspec_then ‘exp_size’ mp_tac
   \\ gvs [list_size_pair_size_MAP_FST_SND]

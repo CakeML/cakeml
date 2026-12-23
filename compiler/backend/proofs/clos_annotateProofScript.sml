@@ -57,7 +57,10 @@ Theorem alt_fv:
          EXISTS (λ(num_args,x). alt_fv (n + num_args + LENGTH fns) [x]) fns ∨
          alt_fv (n + LENGTH fns) [x1]) ∧
     (∀x2 x1 v9 n. alt_fv n [Handle v9 x1 x2] ⇔ alt_fv n [x1] ∨ alt_fv (n + 1) [x2]) ∧
-    ∀xs v10 ticks n dest. alt_fv n [Call v10 ticks dest xs] ⇔ alt_fv n xs
+    (∀xs v10 ticks n dest. alt_fv n [Call v10 ticks dest xs] ⇔ alt_fv n xs) ∧
+    (∀x2 x1 v11 k n.
+       alt_fv n [Join v11 k x1 x2] ⇔ alt_fv (n + k) [x1] ∨ alt_fv n [x2]) ∧
+    ∀xs v12 k n. alt_fv n [Exit v12 k xs] ⇔ alt_fv n xs
 Proof
   rw [alt_fv_def,alt_free_def]
   \\ rpt (pairarg_tac \\ fs [])
@@ -344,7 +347,7 @@ Theorem do_app_lemma[local]:
       Rval (x,s1) =>
         ∃y t1. v_rel x y ∧ state_rel s1 t1 ∧ do_app opp ys t = Rval (y,t1)
     | Rerr err1 =>
-        ∃err2. do_app opp ys t = Rerr err2 ∧ exc_rel v_rel err1 err2
+        ∃err2. do_app opp ys t = Rerr err2 ∧ exc_rel (raised_rel v_rel) err1 err2
 Proof
   match_mp_tac simple_val_rel_do_app
   \\ conj_tac THEN1
@@ -396,7 +399,7 @@ Theorem do_app_err_thm[local]:
   state_rel s1 t1 /\ EVERY2 v_rel xs ys /\
    do_app op xs s1 = Rerr err /\ (err <> Rabort Rtype_error) ==>
      ?w. do_app op ys t1 = Rerr w /\
-          exc_rel v_rel err w
+          exc_rel (raised_rel v_rel) err w
 Proof
   srw_tac[][]
   \\ imp_res_tac do_app_err \\ fsrw_tac[][]
@@ -638,7 +641,7 @@ Theorem shift_correct[local]:
      state_rel s1 t1 ==>
      ?res' t2.
         (evaluate (shift (FST (alt_free xs)) m l i,env',t1) = (res',t2)) /\
-        result_rel (LIST_REL v_rel) v_rel res res' /\
+        result_rel (LIST_REL v_rel) (raised_rel v_rel) res res' /\
         state_rel s2 t2) /\
    (!loc_opt f args (s1:('c,'ffi) closSem$state) res s2 f' args' s1'.
      (evaluate_app loc_opt f args s1 = (res,s2)) /\
@@ -649,7 +652,7 @@ Theorem shift_correct[local]:
      state_rel s1 s1' /\ res <> Rerr (Rabort Rtype_error) ==>
      ?res' s2'.
        (evaluate_app loc_opt f' args' s1' = (res',s2')) /\
-       result_rel (LIST_REL v_rel) v_rel res res' /\
+       result_rel (LIST_REL v_rel) (raised_rel v_rel) res res' /\
        state_rel s2 s2')
 Proof
   HO_MATCH_MP_TAC (evaluate_ind |> Q.SPEC `λ(x1,x2,x3). P0 x1 x2 x3` |> Q.GEN `P0`
@@ -807,7 +810,10 @@ Proof
     \\ full_simp_tac(srw_ss())[] \\ SRW_TAC [] []
     \\ Cases_on `e` \\ full_simp_tac(srw_ss())[] \\ SRW_TAC [] []
     \\ full_simp_tac(srw_ss())[] \\ SRW_TAC [] []
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`v'::env'`,`t2`,`m`,`l+1`,`i`]) \\ full_simp_tac(srw_ss())[]
+    \\ rename1 `raised_rel v_rel rr _`
+    \\ Cases_on `rr` \\ full_simp_tac(srw_ss())[] \\ SRW_TAC [] []
+    \\ full_simp_tac(srw_ss())[] \\ rename1 `v_rel _ w`
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`w::env'`,`t2`,`m`,`l+1`,`i`]) \\ full_simp_tac(srw_ss())[]
     \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC \\ full_simp_tac(srw_ss())[]
     \\ full_simp_tac(srw_ss())[AC ADD_ASSOC ADD_COMM,ADD1]
     \\ full_simp_tac(srw_ss())[SUBSET_DEF,IN_DEF]
@@ -833,6 +839,7 @@ Proof
     >- ( (* Install case *)
       pop_assum mp_tac
       \\ simp[case_eq_thms,pair_case_eq,PULL_EXISTS]
+      \\ simp [Once block_exits_cases]
       \\ drule (GEN_ALL do_install_thm)
       \\ qmatch_assum_rename_tac`LIST_REL v_rel vs ws`
       \\ disch_then(qspecl_then[`REVERSE ws`,`REVERSE vs`]mp_tac)
@@ -843,10 +850,18 @@ Proof
        (rveq \\ fs [] \\ rveq \\ fs []
         \\ Cases_on `err` \\ fs []
         \\ imp_res_tac do_install_not_Rraise \\ fs [])
+      THEN1 (rveq \\ fs [] \\ rveq \\ fs [])
+      THEN1 (rveq \\ fs [] \\ rveq \\ fs [])
       >- (
         rveq \\ fs[] \\ rfs[]
         \\ fsrw_tac[DNF_ss][annotate_def]
-        \\ first_x_assum match_mp_tac \\ fs[]
+        \\ qmatch_goalsub_abbrev_tac`evaluate (_,[],tt1)`
+        \\ first_x_assum(qspecl_then[`[]`,`tt1`,`LN`]mp_tac)
+        \\ reverse impl_tac
+        >- (
+          rw [] \\ fs []
+          \\ imp_res_tac block_exits_exc_rel_ok \\ fs [])
+        \\ fs []
         \\ qpat_x_assum`_ = (Rval _,r)`mp_tac
         \\ simp[do_install_def,case_eq_thms]
         \\ strip_tac \\ pairarg_tac \\ fs[CaseEq"bool",CaseEq"option",CaseEq"prod"]
@@ -1125,6 +1140,7 @@ Proof
     \\ `s2'.clock = t2.clock` by full_simp_tac(srw_ss())[state_rel_def] \\ full_simp_tac(srw_ss())[]
     \\ Cases_on `t2.clock < ticks+1` \\ full_simp_tac(srw_ss())[]
     THEN1 (SRW_TAC [] [] \\ fs[state_rel_def])
+    \\ drule_all block_exits_ok \\ strip_tac \\ full_simp_tac(srw_ss())[]
     \\ FIRST_X_ASSUM (qspecl_then[`v'`,`dec_clock (ticks+1) t2`,`0`,
          `LENGTH v'`,`LN`]mp_tac)
     \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
@@ -1143,7 +1159,42 @@ Proof
         \\ IMP_RES_TAC EVERY2_EL \\ METIS_TAC [])
       \\ fs[FEVERY_ALL_FLOOKUP]
       \\ res_tac \\ fs[])
-    \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[] \\ rev_full_simp_tac(srw_ss())[])
+    \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[] \\ rev_full_simp_tac(srw_ss())[]
+    \\ imp_res_tac block_exits_rel_ok \\ fs [])
+  THEN1 (* Join *)
+   (fs [alt_free_def]
+    \\ rpt (pairarg_tac \\ gvs [])
+    \\ imp_res_tac alt_free_SING \\ gvs [shift_def, evaluate_def]
+    \\ rename1 ‘evaluate ([body],env,s1)’
+    \\ Cases_on ‘evaluate ([body],env,s1)’ \\ fs []
+    \\ rename1 ‘evaluate ([body],env,s1) = (r1,s3)’
+    \\ ‘alt_fv_set [body] SUBSET env_ok m l i env env'’ by
+      fs [SUBSET_DEF,IN_DEF,alt_fv,alt_fv1_thm]
+    \\ ‘r1 ≠ Rerr (Rabort Rtype_error)’ by (strip_tac \\ fs [])
+    \\ first_x_assum (qspecl_then [‘env'’,‘t1’,‘m’,‘l’,‘i’] mp_tac) \\ fs []
+    \\ strip_tac \\ fs []
+    \\ reverse (Cases_on ‘∃vs. r1 = Rerr (Rraise (ExitTo 0 vs)) ∧ LENGTH vs = n’)
+    >- (Cases_on ‘r1’ \\ gvs [AllCaseEqs()] \\ imp_res_tac LIST_REL_LENGTH \\ gvs [])
+    \\ gvs [] \\ imp_res_tac LIST_REL_LENGTH \\ gvs []
+    \\ rename1 ‘LIST_REL v_rel vs ws’
+    \\ first_x_assum (qspecl_then [‘ws ++ env'’,‘t2’,‘m’,‘l + LENGTH ws’,‘i’] mp_tac)
+    \\ impl_tac >-
+     (code_tac \\ fs [SUBSET_DEF,IN_DEF] \\ rw []
+      \\ match_mp_tac env_ok_EXTEND \\ fs [] \\ rw []
+      \\ fs [alt_fv,alt_fv1_thm]
+      \\ first_x_assum match_mp_tac \\ disj1_tac \\ fs [])
+    \\ simp [])
+  THEN1 (* Exit *)
+   (fs [alt_free_def]
+    \\ rpt (pairarg_tac \\ gvs [])
+    \\ fs [shift_def, evaluate_def]
+    \\ Cases_on ‘evaluate (xs,env,s1)’ \\ fs []
+    \\ rename1 ‘evaluate (xs,env,s1) = (r1,s3)’
+    \\ ‘alt_fv_set xs SUBSET env_ok m l i env env'’ by
+      fs [SUBSET_DEF,IN_DEF,alt_fv,alt_fv1_thm]
+    \\ ‘r1 ≠ Rerr (Rabort Rtype_error)’ by (strip_tac \\ fs [])
+    \\ first_x_assum (qspecl_then [‘env'’,‘t1’,‘m’,‘l’,‘i’] mp_tac) \\ fs []
+    \\ strip_tac \\ gvs [AllCaseEqs()])
   THEN1 (* evaluate_app NIL *)
    (full_simp_tac(srw_ss())[] \\ SRW_TAC [] []
     \\ full_simp_tac(srw_ss())[evaluate_def] \\ SRW_TAC [] [])
@@ -1201,8 +1252,9 @@ Proof
       \\ Q.PAT_ABBREV_TAC `n3 =
            (SUC (LENGTH ys) - (LENGTH ys + 1 - (n - LENGTH vals')))`
       \\ strip_tac
-      \\ Cases_on `evaluate ([e],env3,dec_clock n3 s1)` \\ full_simp_tac(srw_ss())[]
+      \\ Cases_on `block_exits (evaluate ([e],env3,dec_clock n3 s1))` \\ full_simp_tac(srw_ss())[]
       \\ `q <> Rerr(Rabort Rtype_error)` by (REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[])
+      \\ drule_all block_exits_ok \\ strip_tac \\ full_simp_tac(srw_ss())[]
       \\ Q.PAT_ABBREV_TAC `env3' =
            REVERSE (TAKE (n - LENGTH vals') (REVERSE ys ++ [y])) ++
            vals' ++ env'`
@@ -1226,6 +1278,7 @@ Proof
         \\ MATCH_MP_TAC EVERY2_TAKE
         \\ MATCH_MP_TAC rich_listTheory.EVERY2_APPEND_suff \\ fs[])
       \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[]
+      \\ imp_res_tac block_exits_rel_ok \\ full_simp_tac(srw_ss())[]
       \\ reverse (Cases_on `q`) \\ full_simp_tac(srw_ss())[]
       \\ SRW_TAC [] [] \\ full_simp_tac(srw_ss())[]
       \\ reverse (Cases_on `a`) \\ full_simp_tac(srw_ss())[]
@@ -1255,8 +1308,9 @@ Proof
     \\ Q.PAT_ABBREV_TAC `n3 =
            (SUC (LENGTH ys) - (LENGTH ys + 1 - (q - LENGTH vals')))`
     \\ strip_tac
-    \\ Cases_on `evaluate ([e],env3,dec_clock n3 s1)` \\ full_simp_tac(srw_ss())[]
+    \\ Cases_on `block_exits (evaluate ([e],env3,dec_clock n3 s1))` \\ full_simp_tac(srw_ss())[]
     \\ `q'' <> Rerr(Rabort Rtype_error)` by (REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[])
+    \\ drule_all block_exits_ok \\ strip_tac \\ full_simp_tac(srw_ss())[]
     \\ Q.ABBREV_TAC `env3' =
            REVERSE (TAKE (q - LENGTH vals') (REVERSE ys ++ [y])) ++ vals' ++
            GENLIST (Recclosure o' [] env' cs') (LENGTH cs') ++ env'`
@@ -1292,6 +1346,7 @@ Proof
       \\ full_simp_tac(srw_ss())[v_rel_simp] \\ REPEAT STRIP_TAC
       \\ full_simp_tac(srw_ss())[])
     \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[]
+    \\ imp_res_tac block_exits_rel_ok \\ full_simp_tac(srw_ss())[]
     \\ reverse (Cases_on `q''`) \\ full_simp_tac(srw_ss())[]
     \\ SRW_TAC [] [] \\ full_simp_tac(srw_ss())[]
     \\ reverse (Cases_on `a`) \\ full_simp_tac(srw_ss())[]
@@ -1638,6 +1693,7 @@ Proof
   \\ fs [state_rel_def]
   \\ Cases_on `res1` \\ fs []
   \\ Cases_on `e` \\ fs []
+  \\ imp_res_tac raised_rel_IMP_T \\ fs []
 QED
 
 (* more syntactic properties *)

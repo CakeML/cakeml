@@ -3820,7 +3820,7 @@ End
 Theorem Eval_force_unit_type:
     Eval env x1 (UNIT_TYPE u) ==>
     Eval env x2 ((a:'a -> v -> bool) y) ==>
-    Eval env (Mat x1 [(Pcon NONE [], x2)]) (a (force_unit_type u y))
+    Eval env (Mat x1 [(Pcon NONE [], NONE, x2)]) (a (force_unit_type u y))
 Proof
   fs [Eval_rw] \\ rw []
   \\ fs[Eval_rw,UNIT_TYPE_def,CaseEq"result",pair_case_eq,PULL_EXISTS,CaseEq"bool",
@@ -4322,7 +4322,8 @@ Definition no_change_refs_def:
   no_change_refs (Lannot e _) = no_change_refs e /\
   no_change_refs (Assert e _) = no_change_refs e /\
   no_change_refs (Mat e pats) =
-    (no_change_refs e /\ EVERY no_change_refs (MAP SND pats)) /\
+    (no_change_refs e /\
+     EVERY (λ(p,g,e). OPTION_ALL no_change_refs g /\ no_change_refs e) pats) /\
   no_change_refs (App oper es) = ((case oper of
           Opassign => F
         | Opapp => F
@@ -4359,7 +4360,8 @@ Theorem evaluate_no_change_refs:
      evaluate s env es = (s1,Rval vs) ∧ EVERY no_change_refs es ⇒
      s1.refs = s.refs) ∧
   (∀(s:'ffi state) env v pes errv s1 vs.
-     evaluate_match s env v pes errv = (s1,Rval vs) ∧ EVERY no_change_refs (MAP SND pes) ⇒
+     evaluate_match s env v pes errv = (s1,Rval vs) ∧
+     EVERY (λ(p,g,e). OPTION_ALL no_change_refs g ∧ no_change_refs e) pes ⇒
      s1.refs = s.refs)
 Proof
   ho_match_mp_tac evaluate_ind
@@ -4622,10 +4624,11 @@ QED
 (* pattern match translation *)
 
 Definition Mat_cases_def:
-  Mat_cases (INL (vars,x:exp)) = [(Pcon NONE (MAP Pvar vars),x)] /\
+  Mat_cases (INL (vars,x:exp)) =
+    [(Pcon NONE (MAP Pvar vars),NONE:exp option,x)] /\
   Mat_cases (INR ps) =
     MAP (\ (name,vars,x:exp,t:stamp).
-      (Pcon (SOME name) (MAP Pvar vars),x)) ps
+      (Pcon (SOME name) (MAP Pvar vars),NONE,x)) ps
 End
 
 Definition good_cons_env_def:
@@ -4645,7 +4648,7 @@ Theorem evaluate_match_MAP = Q.prove(`
       evaluate_match (s:'ffi state) env
         (Conv (SOME t1) vals)
         (MAP (λ(name,vars,x,t). (Pcon (SOME name)
-           (MAP Pvar vars),x)) l1 ++ xs) err =
+           (MAP Pvar vars),NONE,x)) l1 ++ xs) err =
       evaluate_match s env (Conv (SOME t1) vals) xs err`,
   Induct
   \\ fs [FORALL_PROD,evaluate_def,pmatch_def,pat_bindings_def]

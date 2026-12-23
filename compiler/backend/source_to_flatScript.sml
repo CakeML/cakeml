@@ -72,6 +72,8 @@ Definition compile_pat_def:
       (MAP (compile_pat env) ps)) ∧
   (compile_pat env (Pref p) = Pref (compile_pat env p)) ∧
   (compile_pat env (Pas p i) = Pas (compile_pat env p) i) ∧
+  (compile_pat env (Por p1 p2) =
+    Por (compile_pat env p1) (compile_pat env p2)) ∧
   (compile_pat env (Ptannot p t) = compile_pat env p)
 Termination
   WF_REL_TAC `measure (pat_size o SND)`
@@ -258,7 +260,7 @@ Definition compile_op_app_def:
     else
     if op = Eval then
       flatLang$Mat None (Con None NONE ces)
-        [(Pcon NONE [Pany; Pany; Pany; Pany; Pvar «bytes»; Pvar «words»],
+        [(Pcon NONE [Pany; Pany; Pany; Pany; Pvar «bytes»; Pvar «words»], NONE,
             flatLang$Let None NONE (flatLang$App None (Src Eval)
                     (MAP (Var_local None) [«bytes»; «words»]))
                 (Let None (SOME «r») (App None (GlobalVarLookup 0) [])
@@ -333,9 +335,15 @@ Definition compile_exp_def:
   (compile_exps t env (e::es) =
      compile_exp t env e :: compile_exps t env es) ∧
   (compile_pes t env [] = []) ∧
-  (compile_pes t env ((p,e)::pes) =
+  (compile_pes t env ((p,NONE,e)::pes) =
     let pts = MAP (\x. (x, Local None x)) (pat_bindings p) in
-    (compile_pat env p, compile_exp t (env with v := msBindList pts env.v) e)
+    let env1 = (env with v := msBindList pts env.v) in
+    (compile_pat env p, NONE, compile_exp t env1 e)
+    :: compile_pes t env pes) ∧
+  (compile_pes t env ((p,SOME g,e)::pes) =
+    let pts = MAP (\x. (x, Local None x)) (pat_bindings p) in
+    let env1 = (env with v := msBindList pts env.v) in
+    (compile_pat env p, SOME (compile_exp t env1 g), compile_exp t env1 e)
     :: compile_pes t env pes) ∧
   (compile_funs t env [] = []) ∧
   (compile_funs t env ((f,x,e)::funs) =
@@ -345,7 +353,8 @@ Termination
   WF_REL_TAC `inv_image $< (\x. case x of INL (t,x,e) => exp_size e
    | INR (INL (t,x,es)) => list_size exp_size es
    | INR (INR (INL (t,x,pes))) =>
-       list_size (pair_size pat_size exp_size) pes
+       list_size (pair_size pat_size
+                   (pair_size (option_size exp_size) exp_size)) pes
    | INR (INR (INR (t,x,funs))) =>
        list_size (pair_size mlstring_size
                   (pair_size mlstring_size exp_size)) funs)`
@@ -502,9 +511,16 @@ Definition compile_exp_acc_def:
   (compile_exps_acc t env (e::es) =
      compile_exp_acc t env e [] :: compile_exps_acc t env es) ∧
   (compile_pes_acc t env [] = []) ∧
-  (compile_pes_acc t env ((p,e)::pes) =
+  (compile_pes_acc t env ((p,NONE,e)::pes) =
     let pts = MAP (\x. (x, Local None x)) (pat_bindings p) in
-    (compile_pat env p, compile_exp_acc t (env with v := msBindList pts env.v) e [])
+    let env1 = (env with v := msBindList pts env.v) in
+    (compile_pat env p, NONE, compile_exp_acc t env1 e [])
+    :: compile_pes_acc t env pes) ∧
+  (compile_pes_acc t env ((p,SOME g,e)::pes) =
+    let pts = MAP (\x. (x, Local None x)) (pat_bindings p) in
+    let env1 = (env with v := msBindList pts env.v) in
+    (compile_pat env p, SOME (compile_exp_acc t env1 g []),
+     compile_exp_acc t env1 e [])
     :: compile_pes_acc t env pes) ∧
   (compile_funs_acc t env [] = []) ∧
   (compile_funs_acc t env ((f,x,e)::funs) =
@@ -514,7 +530,8 @@ Termination
   WF_REL_TAC `inv_image $< (\x. case x of INL (t,x,e,cs) => exp_size e
    | INR (INL (t,x,es)) => list_size exp_size es
    | INR (INR (INL (t,x,pes))) =>
-       list_size (pair_size pat_size exp_size) pes
+       list_size (pair_size pat_size
+                   (pair_size (option_size exp_size) exp_size)) pes
    | INR (INR (INR (t,x,funs))) =>
        list_size (pair_size mlstring_size
                   (pair_size mlstring_size exp_size)) funs)`
@@ -784,7 +801,7 @@ Definition compile_decs_acc_def:
                c := msEmpty |>,
             envs,
             [Mat None e'
-               [(compile_pat env p, make_varls 0 None next.vidx xs)]])) ∧
+               [(compile_pat env p, NONE, make_varls 0 None next.vidx xs)]])) ∧
   (compile_dec t n next env envs (ast$Dletrec locs funs) =
      let fun_names = MAP FST funs in
      let new_env = msBindList (MAP (\x. (x, Local None x)) fun_names) env.v in

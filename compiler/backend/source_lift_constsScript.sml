@@ -51,6 +51,7 @@ Definition bump_pat_def:
   bump_pat n (Pas p x) = bump_pat (bump x n) p ∧
   bump_pat n (Ptannot p y) = bump_pat n p ∧
   bump_pat n (Pcon _ ps) = bump_pats n ps ∧
+  bump_pat n (Por p1 p2) = bump_pat (bump_pat n p1) p2 ∧
   bump_pats n [] = n ∧
   bump_pats n (p::ps) = bump_pats (bump_pat n p) ps
 End
@@ -97,6 +98,32 @@ Definition max_list_def:
   (max_list [] = 0) ∧
   (max_list (x::xs) = MAX x (max_list xs))
 End
+
+(* The passes below work on rows without guards: a guarded row becomes two
+   rows with the same pattern, one for the guard and one for the body. *)
+Definition flatten_rows_def:
+  flatten_rows [] = [] ∧
+  flatten_rows ((p,NONE,e)::pes) = (p,e) :: flatten_rows pes ∧
+  flatten_rows ((p,SOME g,e)::pes) = (p,g) :: (p,e) :: flatten_rows pes
+End
+
+(* The first argument is the original list of rows. *)
+Definition unflatten_rows_def:
+  unflatten_rows ((p,NONE,_)::pes) ((_,e)::rows) =
+    (p,NONE,e) :: unflatten_rows pes rows ∧
+  unflatten_rows ((p,SOME _,_)::pes) ((_,g)::(_,e)::rows) =
+    (p,SOME g,e) :: unflatten_rows pes rows ∧
+  unflatten_rows _ _ = []
+End
+
+Theorem flatten_rows_size:
+  ∀pes.
+    list_size (pair_size (K 0) f) (flatten_rows pes) ≤
+    list_size (pair_size g (pair_size (option_size f) f)) pes
+Proof
+  Induct \\ simp [flatten_rows_def]
+  \\ PairCases \\ Cases_on ‘h1’ \\ simp [flatten_rows_def]
+QED
 
 Definition is_Fun_def:
   is_Fun (Fun _ _) = T ∧
@@ -157,12 +184,12 @@ Definition annotate_exp_def:
        (Lift (Raise e) fvs F [a],n,fvs)) ∧
   (annotate_exp t (Mat e pes) =
      let (a,n,fvs) = annotate_exp t e in
-     let (bs,n',fvs1) = annotate_pes t pes in
+     let (bs,n',fvs1) = annotate_pes t (flatten_rows pes) in
      let fvs = FUNION fvs fvs1 in
        (Lift (Mat e pes) fvs F (a::bs),MAX n n',fvs)) ∧
   (annotate_exp t (Handle e pes) =
      let (a,n,fvs) = annotate_exp t e in
-     let (bs,n',fvs1) = annotate_pes t pes in
+     let (bs,n',fvs1) = annotate_pes t (flatten_rows pes) in
      let fvs = FUNION fvs fvs1 in
        (Lift (Handle e pes) fvs F (a::bs),MAX n n',fvs)) ∧
   (annotate_exp t (Tannot e _) = annotate_exp t e) ∧
@@ -195,10 +222,12 @@ Termination
    | INL (t,e) => exp_size e
    | INR (INL (t,es)) => list_size exp_size es
    | INR (INR (INL (t,pes))) =>
-       list_size (pair_size pat_size exp_size) pes
+       list_size (pair_size (K 0) exp_size) pes
    | INR (INR (INR (t,funs))) =>
        list_size (pair_size mlstring_size
                   (pair_size mlstring_size exp_size)) funs’
+  \\ rw [] \\ irule LESS_EQ_LESS_TRANS
+  \\ irule_at Any flatten_rows_size \\ qexists_tac ‘pat_size’ \\ simp []
 End
 
 (* --------------------------------------------------------- *
@@ -420,12 +449,12 @@ Definition lift_exp_def:
      lift_exp mode bound ren st a) ∧
   (lower_exp mode bound ren st (Lift (Mat e pes) fvs value (a::bs)) =
      let (e,st) = lift_exp mode bound ren st a in
-     let (pes,st) = lift_pes mode bound ren st (MAP FST pes) bs in
-       (Mat e pes,st)) ∧
+     let (rows,st) = lift_pes mode bound ren st (MAP FST (flatten_rows pes)) bs in
+       (Mat e (unflatten_rows pes rows),st)) ∧
   (lower_exp mode bound ren st (Lift (Handle e pes) fvs value (a::bs)) =
      let (e,st) = lift_exp mode bound ren st a in
-     let (pes,st) = lift_pes mode bound ren st (MAP FST pes) bs in
-       (Handle e pes,st)) ∧
+     let (rows,st) = lift_pes mode bound ren st (MAP FST (flatten_rows pes)) bs in
+       (Handle e (unflatten_rows pes rows),st)) ∧
   (lower_exp mode bound ren st (Lift e fvs value children) = (e,st)) ∧
   (lift_exps mode bound ren st [] = ([],st)) ∧
   (lift_exps mode bound ren st (a::bs) =

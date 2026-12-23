@@ -52,7 +52,14 @@ Definition renumber_code_locs_def:
        (n,Handle t x1 x2)) /\
   (renumber_code_locs n (Call t ticks dest xs) =
      let (n,xs) = renumber_code_locs_list n xs in
-       (n,Op t (IntOp Add) xs)) (* this case cannot occur *)
+       (n,Op t (IntOp Add) xs)) (* this case cannot occur *) /\
+  (renumber_code_locs n (Join t k x1 x2) =
+     let (n,x2) = renumber_code_locs n x2 in
+     let (n,x1) = renumber_code_locs n x1 in
+       (n,Join t k x1 x2)) /\
+  (renumber_code_locs n (Exit t k xs) =
+     let (n,xs) = renumber_code_locs_list n xs in
+       (n,Exit t k xs))
 Termination
   WF_REL_TAC `inv_image $< (λx. case x of INL p => list_size exp_size (SND p) | INR p => exp_size (SND p))` >>
  rw [] >>

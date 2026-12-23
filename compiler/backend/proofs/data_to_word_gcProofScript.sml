@@ -4559,7 +4559,7 @@ Definition code_rel_def:
     EVERY (\(n,x). lookup n t_code = SOME x) (stubs_md c) /\
     !n arg_count prog md.
       (lookup n s_code = SOME (arg_count:num,prog,md)) ==>
-      (lookup n t_code = SOME (arg_count+1,FST (comp c n 2 prog),md))
+      (lookup n t_code = SOME (arg_count+1,FST (comp c n 2 [] prog),md))
 End
 
 Definition stack_rel_def:
@@ -5491,7 +5491,7 @@ Theorem find_code_thm = Q.prove(`
       get_vars (0::MAP adjust_var args) t = SOME (Loc l1 l2::ws) /\
       find_code dest x s.code fs = SOME (q,r,ss) ==>
       ?args1 n1 n2.
-        find_code dest (Loc l1 l2::ws) t.code fs = SOME (args1,FST (comp c n1 n2 r),ss) /\
+        find_code dest (Loc l1 l2::ws) t.code fs = SOME (args1,FST (comp c n1 n2 [] r),ss) /\
         state_rel c l1 l2 (call_env q ss (dec_clock s))
           (call_env args1 ss (dec_clock t)) NONE locs`,
   Cases_on `dest` \\ srw_tac[][] \\ full_simp_tac(srw_ss())[find_code_def]
@@ -5506,7 +5506,7 @@ Theorem find_code_thm = Q.prove(`
           \\ qpat_x_assum `ws <> []` (assume_tac)
           \\ imp_res_tac NOT_NIL_IMP_LAST \\ full_simp_tac(srw_ss())[])
   \\ imp_res_tac get_vars_IMP_LENGTH \\ full_simp_tac(srw_ss())[]
-  \\ rename [`comp c n 2 r`]
+  \\ rename [`comp c n 2 [] r`]
   \\ Q.LIST_EXISTS_TAC [`n`,`2`] \\ full_simp_tac(srw_ss())[]
   \\ imp_res_tac state_rel_call_env \\ full_simp_tac(srw_ss())[]
   \\ `args <> []` by (Cases_on `args` \\ full_simp_tac(srw_ss())[] \\ Cases_on `x` \\ full_simp_tac(srw_ss())[])
@@ -5764,7 +5764,7 @@ Theorem find_code_thm_ret:
       dataSem$cut_env r s.locals = SOME x /\
       wordSem$cut_envs (adjust_sets r) t.locals = SOME y ==>
       ?args1 n1 n2.
-        find_code dest (Loc q l::ws) t.code fs = SOME (args1,FST (comp c n1 n2 prog),ss) /\
+        find_code dest (Loc q l::ws) t.code fs = SOME (args1,FST (comp c n1 n2 [] prog),ss) /\
         state_rel c q l (call_env ys ss (push_env x F (dec_clock s)))
           (call_env args1 ss (push_env y NONE
           (dec_clock t))) NONE ((l1,l2)::locs)
@@ -5803,7 +5803,7 @@ Theorem find_code_thm_handler:
       dataSem$cut_env r s.locals = SOME x /\
       wordSem$cut_envs (adjust_sets r) t.locals = SOME y ==>
       ?args1 n1 n2.
-        find_code dest (Loc q l::ws) t.code fs = SOME (args1,FST (comp c n1 n2 prog),ss) /\
+        find_code dest (Loc q l::ws) t.code fs = SOME (args1,FST (comp c n1 n2 [] prog),ss) /\
         state_rel c q l (call_env ys ss (push_env x T (dec_clock s)))
           (call_env args1 ss (push_env y
              (SOME (adjust_var x0,(prog1:wordLang$prog),nn,l + 1))
@@ -6132,7 +6132,7 @@ QED
 
 Theorem eval_push_env_T_Raise_IMP_stack_length:
    evaluate (p,call_env ys ss (push_env x T (dec_clock (s:('c,'ffi)dataSem$state)))) =
-       (SOME (Rerr (Rraise a)),r') ==>
+       (SOME (Rerr (Rraise (Exn a))),r') ==>
     LENGTH r'.stack = LENGTH s.stack
 Proof
   qspecl_then [`p`,`call_env ys ss (push_env x T (dec_clock s))`]
@@ -6159,7 +6159,7 @@ QED
 
 Theorem eval_exc_stack_shorter:
    evaluate (c,call_env ys ss (push_env x F (dec_clock (s:('c,'ffi)dataSem$state)))) =
-      (SOME (Rerr (Rraise a)),r') ==>
+      (SOME (Rerr (Rraise (Exn a))),r') ==>
     LENGTH r'.stack < LENGTH s.stack
 Proof
   srw_tac[][] \\ qspecl_then [`c`,`call_env ys ss (push_env x F (dec_clock s))`]

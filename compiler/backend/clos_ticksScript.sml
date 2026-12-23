@@ -38,7 +38,12 @@ Definition remove_ticks_def:
      let new_fns = MAP (\(num_args, x). (num_args, HD (remove_ticks [x]))) fns in
      [Letrec t loc_opt vs new_fns (HD (remove_ticks [x1]))]) /\
   (remove_ticks [Fn t loc_opt vs num_args x1] =
-     [Fn t loc_opt vs num_args (HD (remove_ticks [x1]))])
+     [Fn t loc_opt vs num_args (HD (remove_ticks [x1]))]) /\
+  (remove_ticks [Join t n x1 x2] =
+     [Join t n (HD (remove_ticks [x1]))
+               (HD (remove_ticks [x2]))]) /\
+  (remove_ticks [Exit t n xs] =
+     [Exit t n (remove_ticks xs)])
 End
 
 Definition remove_ticks_sing_def:
@@ -65,7 +70,11 @@ Definition remove_ticks_sing_def:
      let new_fns = remove_ticks_let fns in
      (Letrec t loc_opt vs new_fns ( (remove_ticks_sing (x1))))) /\
   (remove_ticks_sing (Fn t loc_opt vs num_args x1) =
-     (Fn t loc_opt vs num_args ( (remove_ticks_sing (x1))))) ∧
+     (Fn t loc_opt vs num_args ( (remove_ticks_sing (x1))))) /\
+  (remove_ticks_sing (Join t n x1 x2) =
+     (Join t n (remove_ticks_sing x1) (remove_ticks_sing x2))) /\
+  (remove_ticks_sing (Exit t n xs) =
+     (Exit t n (remove_ticks_list xs))) ∧
   (remove_ticks_list [] = []) /\
   (remove_ticks_list ((x:closLang$exp)::xs) =
      remove_ticks_sing x :: remove_ticks_list xs) ∧

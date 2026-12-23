@@ -254,6 +254,25 @@ Proof
   \\ qexistsl_tac [`t::ts`, `ticks`, `es`] \\ fs [mk_Ticks_def]
 QED
 
+Theorem remove_ticks_Join_IMP_mk_Ticks:
+   !x t n e1' e2'. [Join t n e1' e2'] = remove_ticks [x] ==>
+                  (?ts e1 e2. x = mk_Ticks ts (Join t n e1 e2) /\
+                   [e1'] = remove_ticks [e1] /\ [e2'] = remove_ticks [e2])
+Proof
+  reverse (Induct \\ fs [remove_ticks_def]) \\ rpt strip_tac
+  THEN1 (qexists_tac `[]` \\ fs [mk_Ticks_def])
+  \\ res_tac \\ qexistsl_tac [`t::ts`, `e1`, `e2`] \\ fs [mk_Ticks_def]
+QED
+
+Theorem remove_ticks_Exit_IMP_mk_Ticks:
+   !x t n es'. [Exit t n es'] = remove_ticks [x] ==>
+      ?ts es. x = mk_Ticks ts (Exit t n es) /\ es' = remove_ticks es
+Proof
+  reverse (Induct \\ fs [remove_ticks_def]) \\ rpt strip_tac
+  THEN1 (qexists_tac `[]` \\ fs [mk_Ticks_def])
+  \\ res_tac \\ qexistsl_tac [`t::ts`, `es`] \\ fs [mk_Ticks_def]
+QED
+
 Theorem remove_ticks_mk_Ticks:
    !tr e. remove_ticks [mk_Ticks tr e] = remove_ticks [e]
 Proof
@@ -295,7 +314,7 @@ Theorem do_app_lemma[local]:
     state_rel s t /\ LIST_REL v_rel xs ys ==>
     case do_app opp ys t of
       | Rerr err2 => ?err1. do_app opp xs s = Rerr err1 /\
-                            exc_rel v_rel err1 err2
+                            exc_rel (raised_rel v_rel) err1 err2
       | Rval (y, t1) => ?x s1. v_rel x y /\ state_rel s1 t1 /\
                                do_app opp xs s = Rval (x, s1)
 Proof
@@ -307,7 +326,7 @@ Theorem do_install_lemma[local]:
     state_rel s t /\ LIST_REL v_rel xs ys ==>
     case do_install xs s of
       | (Rerr err1, s1) => ?err2 t1. do_install ys t = (Rerr err2, t1) /\
-                            exc_rel v_rel err1 err2 /\ state_rel s1 t1
+                            exc_rel (raised_rel v_rel) err1 err2 /\ state_rel s1 t1
       | (Rval exps1, s1) => ?exps2 t1. state_rel s1 t1 /\ (~ (exps1 = [])) /\
                                code_rel exps1 exps2 /\
                                do_install ys t = (Rval exps2, t1)
@@ -427,7 +446,7 @@ Theorem evaluate_remove_ticks:
      state_rel s1 t1 /\ code_rel xs ys ==>
      ?ck res1 s2.
         (evaluate (xs,env1,s1 with clock := s1.clock + ck) = (res1,s2)) /\
-        result_rel (LIST_REL v_rel) v_rel res1 res2 /\
+        result_rel (LIST_REL v_rel) (raised_rel v_rel) res1 res2 /\
         state_rel s2 t2) /\
    (!loc_opt f2 args2 (t1:('c,'ffi) closSem$state) res2 t2 f1 args1 s1.
      (evaluate_app loc_opt f2 args2 t1 = (res2,t2)) /\
@@ -435,7 +454,7 @@ Theorem evaluate_remove_ticks:
      state_rel s1 t1 ==>
      ?ck res1 s2.
        (evaluate_app loc_opt f1 args1 (s1 with clock := s1.clock + ck) = (res1,s2)) /\
-       result_rel (LIST_REL v_rel) v_rel res1 res2 /\
+       result_rel (LIST_REL v_rel) (raised_rel v_rel) res1 res2 /\
        state_rel s2 t2)
 Proof
   (**)
@@ -571,11 +590,12 @@ Proof
     \\ disch_then drule
     \\ disch_then (mp_tac o Q.SPEC `[e1]`)
     \\ fs [] \\ strip_tac
-    \\ fs [case_eq_thms] \\ rveq \\ Cases_on `res1` \\ fs []
+    \\ fs [case_eq_thms, CaseEq "raised"] \\ rveq \\ Cases_on `res1` \\ fs []
     (* Close the Rval and Rerr Rabort cases using TRY *)
     \\ TRY (qexists_tac `ck + LENGTH ts` THEN1 fs [])
+    \\ rename1 `v_rel w v`
     \\ qpat_x_assum `!x. _` mp_tac
-    \\ disch_then (mp_tac o Q.SPEC `v'::env1`) \\ fs []
+    \\ disch_then (mp_tac o Q.SPEC `w::env1`) \\ fs []
     \\ disch_then drule
     \\ disch_then (mp_tac o Q.SPEC `[e2]`) \\ fs []
     \\ strip_tac
@@ -623,11 +643,13 @@ Proof
         \\ fs [] \\ rveq \\ fs [] \\ rfs []
       )
       \\ rw [] \\ fs [CaseEq "prod"] \\ rfs []
+      \\ drule_then strip_assume_tac block_exits_imp
       \\ FIRST_X_ASSUM drule
       \\ disch_then drule
       \\ disch_then (drule o SIMP_RULE bool_ss [GSYM code_rel_def])
       \\ fs [code_rel_def]
       \\ rw []
+      \\ drule_then drule block_exits_rel_rev \\ strip_tac \\ rveq
       \\ qexists_tac `ck' + ck + LENGTH ts` \\ rw[]
       \\ imp_res_tac evaluate_clock
       \\ imp_res_tac evaluate_add_clock \\ fs []
@@ -758,7 +780,7 @@ Proof
            \\ bump_assum `evaluate (es, _, _) = _`
            \\ drule evaluate_add_clock
            \\ Cases_on `res1` \\ fs [])
-    \\ ntac 2 (rename1 `result_rel (LIST_REL v_rel) v_rel rrr (Rval _)`
+    \\ ntac 2 (rename1 `result_rel (LIST_REL v_rel) (raised_rel v_rel) rrr (Rval _)`
                \\ Cases_on `rrr` \\ fs [])
     \\ imp_res_tac evaluate_SING \\ rveq
     \\ fs [LIST_REL_LENGTH] \\ rveq \\ fs []
@@ -793,6 +815,50 @@ Proof
     \\ fs [find_code_def]
     \\ fs [case_eq_thms] \\ rveq
     \\ Cases_on `res1` \\ fs [])
+  THEN1 (* Join *)
+   (fs [LENGTH_EQ_NUM_compute] \\ rveq
+    \\ fs [code_rel_def]
+    \\ imp_res_tac remove_ticks_Join_IMP_mk_Ticks \\ rveq
+    \\ fs [remove_ticks_mk_Ticks, remove_ticks_def]
+    \\ simp [evaluate_mk_Ticks, dec_clock_def]
+    \\ fs [evaluate_def]
+    \\ fs [pair_case_eq] \\ fs []
+    \\ first_x_assum drule
+    \\ disch_then drule
+    \\ disch_then (mp_tac o Q.SPEC `[e2]`)
+    \\ fs [] \\ strip_tac
+    \\ rename1 ‘result_rel _ (raised_rel v_rel) res1 res3’
+    \\ reverse (Cases_on ‘∃vs. res3 = Rerr (Rraise (ExitTo 0 vs)) ∧ LENGTH vs = n’)
+    >- (
+      qexists_tac `ck + LENGTH ts`
+      \\ Cases_on ‘res1’ \\ gvs [AllCaseEqs()]
+      \\ imp_res_tac LIST_REL_LENGTH \\ gvs [])
+    \\ Cases_on ‘res1’ \\ gvs [] \\ imp_res_tac LIST_REL_LENGTH \\ gvs []
+    \\ rename1 ‘LIST_REL v_rel vs1 vs2’
+    \\ `LIST_REL v_rel (vs1 ++ env1) (vs2 ++ env2)` by
+         (irule EVERY2_APPEND_suff \\ fs [])
+    \\ first_x_assum drule
+    \\ disch_then drule
+    \\ disch_then (mp_tac o Q.SPEC `[e1]`) \\ fs []
+    \\ strip_tac
+    \\ imp_res_tac evaluate_clock \\ fs []
+    \\ qexists_tac `ck + ck' + LENGTH ts` \\ fs []
+    \\ bump_assum `evaluate ([e2], _, _) = _`
+    \\ drule evaluate_add_clock \\ fs [])
+  THEN1 (* Exit *)
+   (fs [LENGTH_EQ_NUM_compute] \\ rveq
+    \\ fs [code_rel_def]
+    \\ imp_res_tac remove_ticks_Exit_IMP_mk_Ticks \\ rveq
+    \\ fs [remove_ticks_mk_Ticks, remove_ticks_def]
+    \\ simp [evaluate_mk_Ticks, dec_clock_def]
+    \\ fs [evaluate_def]
+    \\ fs [pair_case_eq] \\ fs []
+    \\ first_x_assum drule
+    \\ disch_then drule
+    \\ disch_then (mp_tac o Q.SPEC `es`)
+    \\ fs [] \\ strip_tac
+    \\ qexists_tac `ck + LENGTH ts`
+    \\ Cases_on ‘res1’ \\ gvs [AllCaseEqs()])
   THEN1 (* evaluate_app NIL *)
    (fs [evaluate_def] \\ rw [] \\ qexists_tac `0` \\ fs [state_component_equality])
   (* evaluate_app CONS *)
@@ -863,7 +929,7 @@ Proof
     \\ IF_CASES_TAC \\ fs [] \\ rveq
     \\ fs [LENGTH_REVERSE]
     \\ fs [state_rel_def])
-  \\ fs [pair_case_eq, case_eq_thms] \\ rveq \\ fs []
+  \\ fs [pair_case_eq, case_eq_thms, block_exits_cases] \\ rveq \\ fs []
   THEN1
    (imp_res_tac dest_closure_SOME_IMP \\ fs [] \\ rveq
     \\ imp_res_tac LIST_REL_LENGTH
@@ -929,7 +995,7 @@ Proof
     \\ qexists_tac `ck + ck'`
     \\ imp_res_tac evaluate_clock \\ fs []
     \\ drule evaluate_add_clock \\ fs [])
-  THEN (* Solves two subgoals *)
+  THEN (* Solves the remaining subgoals *)
    (imp_res_tac dest_closure_SOME_IMP \\ fs [] \\ rveq
     \\ imp_res_tac LIST_REL_LENGTH
     \\ fs [dest_closure_def]
@@ -949,6 +1015,7 @@ Proof
       \\ disch_then drule
       \\ strip_tac
       \\ Cases_on `res1` \\ fs [] \\ rveq
+      \\ imp_res_tac block_exits_exc_rel_rev_ok
       \\ qexists_tac `ck` \\ fs [])
     THEN1
      (Cases_on `EL i fns` \\ fs []
@@ -976,6 +1043,7 @@ Proof
       \\ disch_then drule
       \\ strip_tac
       \\ Cases_on `res1` \\ fs [] \\ rveq
+      \\ imp_res_tac block_exits_exc_rel_rev_ok
       \\ qexists_tac `ck` \\ fs []))
 QED
 
@@ -985,7 +1053,7 @@ Theorem remove_ticks_correct:
      LIST_REL v_rel env1 env2 /\ state_rel s1 t1 ==>
      ?ck res1 s2.
         (evaluate (xs,env1,s1 with clock := s1.clock + ck) = (res1,s2)) /\
-        result_rel (LIST_REL v_rel) v_rel res1 res2 /\
+        result_rel (LIST_REL v_rel) (raised_rel v_rel) res1 res2 /\
         state_rel s2 t2)
 Proof
   rpt strip_tac \\ drule (CONJUNCT1 evaluate_remove_ticks) \\ simp [code_rel_def]
@@ -1016,9 +1084,10 @@ Proof
   \\ simp [initial_state_def]
   \\ strip_tac
   \\ qexists_tac `ck` \\ simp []
-  \\ rename1 `result_rel _ v_rel res2 _`
+  \\ rename1 `result_rel _ (raised_rel v_rel) res2 _`
   \\ Cases_on `res2` \\ fs []
   \\ TRY (Cases_on `e` \\ fs [])
+  \\ imp_res_tac raised_rel_IMP_T \\ fs []
   \\ fs [state_rel_def]
 QED
 

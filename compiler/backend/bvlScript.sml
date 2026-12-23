@@ -36,6 +36,8 @@ Datatype:
       | Force num (* loc to call for evaluation of unevaluated thunk *)
               num (* var holding thunk *)
       | Op closLang$op (exp list)
+      | Join num exp exp (* number of arguments, join point, body *)
+      | Exit num (exp list) (* index of the enclosing Join, arguments *)
 End
 
 Definition Bool_def:

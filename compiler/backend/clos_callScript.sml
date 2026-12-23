@@ -57,7 +57,14 @@ Definition free_def:
        ([Handle t (HD c1) (HD c2)],mk_Union l1 (Shift 1 l2))) /\
   (free [Call t ticks dest xs] =
      let (c1,l1) = free xs in
-       ([Call t ticks dest c1],l1))
+       ([Call t ticks dest c1],l1)) /\
+  (free [Join t n x1 x2] =
+     let (c1,l1) = free [x1] in
+     let (c2,l2) = free [x2] in
+       ([Join t n (HD c1) (HD c2)],mk_Union (Shift n l1) l2)) /\
+  (free [Exit t n xs] =
+     let (c1,l1) = free xs in
+       ([Exit t n c1],l1))
 End
 
 val free_ind = theorem "free_ind";
@@ -105,7 +112,14 @@ Definition free_sing_def:
        (Handle t c1 c2,mk_Union l1 (Shift 1 l2))) /\
   (free_sing (Call t ticks dest xs) =
      let (c1,l1) = free_list xs in
-       (Call t ticks dest c1,l1)) ∧
+       (Call t ticks dest c1,l1)) /\
+  (free_sing (Join t n x1 x2) =
+     let (c1,l1) = free_sing x1 in
+     let (c2,l2) = free_sing x2 in
+       (Join t n c1 c2,mk_Union (Shift n l1) l2)) /\
+  (free_sing (Exit t n xs) =
+     let (c1,l1) = free_list xs in
+       (Exit t n c1,l1)) ∧
 
   (free_list [] = ([],Empty)) /\
   (free_list ((x:closLang$exp)::xs) =
@@ -299,7 +313,16 @@ Definition calls_def:
        else
          let (fns1,g) = calls (MAP SND fns) g in
          let (e1,g) = calls [x1] g in
-           ([Letrec t loc_opt ws (ZIP (MAP FST fns,fns1)) (HD e1)],g))
+           ([Letrec t loc_opt ws (ZIP (MAP FST fns,fns1)) (HD e1)],g)) /\
+  (calls [Join t n x1 x2] g =
+     let (e2,g) = calls [x2] g in
+     let (e1,g) = calls [x1] g in
+     let e1 = HD e1 in
+     let e2 = HD e2 in
+       ([Join t n e1 e2],g)) /\
+  (calls [Exit t n xs] g =
+     let (xs,g) = calls xs g in
+       ([Exit t n xs],g))
 Termination
   WF_REL_TAC `measure (list_size exp_size o FST)`
   \\ REPEAT STRIP_TAC
@@ -368,7 +391,14 @@ Definition calls_sing_def:
        else
          let (fns1,g) = calls_sing_list (MAP SND fns) g in
          let (e1,g) = calls_sing x1 g in
-           (Letrec t loc_opt ws (ZIP (MAP FST fns,fns1)) e1,g)) ∧
+           (Letrec t loc_opt ws (ZIP (MAP FST fns,fns1)) e1,g)) /\
+  (calls_sing (Join t n x1 x2) g =
+     let (e2,g) = calls_sing x2 g in
+     let (e1,g) = calls_sing x1 g in
+       (Join t n e1 e2,g)) /\
+  (calls_sing (Exit t n xs) g =
+     let (xs,g) = calls_sing_list xs g in
+       (Exit t n xs,g)) ∧
 
   (calls_sing_list [] g = ([],g)) /\
   (calls_sing_list ((x:closLang$exp)::xs) g =

@@ -1288,15 +1288,6 @@ val pat_sound_tac =
  fs [] >>
  NO_TAC;
 
-Theorem type_p_pat_bindings[local]:
-  (∀tvs tenv p t tbinds.
-    type_p tvs tenv p t tbinds ⇒ pat_bindings p = MAP FST tbinds) ∧
-  (∀tvs tenv ps ts tbinds.
-    type_ps tvs tenv ps ts tbinds ⇒ pats_bindings ps = MAP FST tbinds)
-Proof
-  ho_match_mp_tac type_p_ind >> rw[pat_bindings_def]
-QED
-
 Theorem reorder_bindings_sound[local]:
   LIST_REL (λ(x,v) (x',t). x = x' ∧ R v t) binds tbinds' ∧
   PERM tbinds tbinds' ∧ ALL_DISTINCT (MAP FST tbinds) ⇒
@@ -1364,7 +1355,7 @@ Proof
    >> first_x_assum drule_all
    >> strip_tac
    >> gvs[]
-   >> imp_res_tac type_p_pat_bindings
+   >> imp_res_tac (GSYM type_p_pat_bindings)
    >> gvs[]
    >> irule LIST_REL_APPEND_suff
    >> simp[]
@@ -1375,7 +1366,7 @@ Proof
  >- (
    CCONTR_TAC
    >> gvs [Once type_p_cases]
-   >> imp_res_tac type_p_pat_bindings
+   >> imp_res_tac (GSYM type_p_pat_bindings)
    >> metis_tac [PERM_MAP])
  >- pat_sound_tac
  >- (

@@ -31,6 +31,8 @@ Definition pure_exp_def:
   (pure_exp n (Force _ _) = F) ∧
   (pure_exp n (LetCall _ _ _ _ _) = F) ∧
   (pure_exp n (Return _) = F) ∧
+  (pure_exp n (Join _ _ _) = F) ∧
+  (pure_exp n (Exit _ _) = F) ∧
   (pure_exp n (Op op args) = (pure_op op args ∧ pure_exps n args)) ∧
   (pure_exps n [] = T) ∧
   (pure_exps n (h::t) = (pure_exp n h ∧ pure_exps n t))
@@ -69,6 +71,8 @@ Theorem pure_exps_eqns:
   (pure_exps n [bvi$Force fl fw] ⇔ F) ∧
   (pure_exps n [bvi$LetCall la lb lc largs lce] ⇔ F) ∧
   (pure_exps n [bvi$Return res] ⇔ F) ∧
+  (pure_exps n [bvi$Join ja jb jc] ⇔ F) ∧
+  (pure_exps n [bvi$Exit ea eb] ⇔ F) ∧
   (pure_exps n [bvi$Op oop oargs] ⇔ pure_op oop oargs ∧ pure_exps n oargs) ∧
   (pure_exps n (x1::x2::xs) ⇔ pure_exps n [x1] ∧ pure_exps n (x2::xs))
 Proof
@@ -566,6 +570,8 @@ Definition subst_def:
   (subst xs (Force _ _) = NONE) ∧
   (subst xs (LetCall _ _ _ _ _) = NONE) ∧
   (subst xs (Return _) = NONE) ∧
+  (subst xs (Join _ _ _) = NONE) ∧
+  (subst xs (Exit _ _) = NONE) ∧
   (substs xs [] = SOME ([], [])) ∧
   (substs xs (e::es) =
      case subst xs e of
@@ -816,6 +822,14 @@ Definition rewrite_wrapper_def:
     | SOME (bs,CallBlock tag left child right) =>
         SOME $ Let bs $ cb_to_bvi_wrapper tag left child right loc_opt
     | _ => NONE) ∧
+  (rewrite_wrapper loc loc_opt n (Join k xj xb) =
+    let opt_j = rewrite_wrapper loc loc_opt (n + k) xj in
+    let opt_b = rewrite_wrapper loc loc_opt n xb in
+    case (opt_j, opt_b) of
+    | (NONE, NONE) => NONE
+    | (SOME yj, NONE) => SOME $ Join k yj xb
+    | (NONE, SOME yb) => SOME $ Join k xj yb
+    | (SOME yj, SOME yb) => SOME $ Join k yj yb) ∧
   (rewrite_wrapper loc loc_opt _ _ = NONE)
 End
 
@@ -854,6 +868,11 @@ Definition rewrite_worker_def:
            Let bs $ cb_to_bvi_worker cb loc_opt (offset + i_old_ptr) (offset + i_old_idx))
     | NONE =>
         fill_hole i_old_ptr i_old_idx $ Call ts l args h)) ∧
+  (rewrite_worker loc loc_opt i_old_ptr i_old_idx n (Join k xj xb) =
+    let yj = rewrite_worker loc loc_opt (i_old_ptr + k) (i_old_idx + k) (n + k) xj in
+    let yb = rewrite_worker loc loc_opt i_old_ptr i_old_idx n xb in
+      Join k yj yb) ∧
+  (rewrite_worker loc loc_opt i_old_ptr i_old_idx _ (Exit k xs) = Exit k xs) ∧
   (rewrite_worker loc loc_opt i_old_ptr i_old_idx _ expr =
    fill_hole i_old_ptr i_old_idx expr)
 End

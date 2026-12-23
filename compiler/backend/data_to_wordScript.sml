@@ -3228,7 +3228,7 @@ Definition force_thunk_def:
 End
 
 Definition comp_def:
-  comp c (secn:num) (l:num) (p:dataLang$prog) =
+  comp c (secn:num) (l:num) (js:num list) (p:dataLang$prog) =
     case p of
     | Skip => (Skip:wordLang$prog,l)
     | Tick => (Tick,l)
@@ -3236,12 +3236,12 @@ Definition comp_def:
     | Return ns => (Return 0 (MAP adjust_var ns),l)
     | Move n1 n2 => (Move 0 [(adjust_var n1 ,adjust_var n2)],l)
     | Seq p1 p2 =>
-        let (q1,l1) = comp c secn l p1 in
-        let (q2,l2) = comp c secn l1 p2 in
+        let (q1,l1) = comp c secn l js p1 in
+        let (q2,l2) = comp c secn l1 js p2 in
           (Seq q1 q2,l2)
     | If n p1 p2 =>
-        let (q1,l1) = comp c secn l p1 in
-        let (q2,l2) = comp c secn l1 p2 in
+        let (q1,l1) = comp c secn l js p1 in
+        let (q2,l2) = comp c secn l1 js p2 in
           (If Equal (adjust_var n) (Imm 2) q1 q2,l2)
     | MakeSpace n names =>
         let k = arch_bytes c.arch_width in
@@ -3254,6 +3254,17 @@ Definition comp_def:
                             SilentFFI c 3 (adjust_sets names)])
                 Skip),l)
     | Assign dest op args names => assign c secn l dest op args names
+    | Exit k => (Break (any_el k js 0),l)
+    | Join names0 p1 names1 p2 names2 =>
+        (* body jumps to p2 by leaving the inner loop; js maps each enclosing
+           Join to the number of loops to leave *)
+        let (q1,l1) = comp c secn l (0 :: MAP (λk. k+2) js) p1 in
+        let (q2,l2) = comp c secn l1 (MAP (λk. k+1) js) p2 in
+          (Loop (insert 0 () (adjust_set names0))
+             (Seq (Loop (insert 0 () (adjust_set names0)) (Seq q1 (Break 1))
+                        (insert 0 () (adjust_set names1)))
+                  (Seq q2 (Break 0)))
+             (insert 0 () (adjust_set names2)),l2)
     | Force ret loc v => force_thunk c secn l ret loc v
     | Call ret target args handler =>
         case ret of
@@ -3263,13 +3274,13 @@ Definition comp_def:
               case handler of
               | NONE => (Call ret target (MAP adjust_var args) NONE, l+1)
               | SOME (n,p) =>
-                  let (q1,l1) = comp c secn (l+2) p in
+                  let (q1,l1) = comp c secn (l+2) js p in
                   let handler = SOME (adjust_var n, q1, secn, l+1) in
                     (Call ret target (MAP adjust_var args) handler, l1)
 End
 
 Definition compile_part_def:
-  compile_part c (n,arg_count,p,md) = (n,arg_count+1n,FST (comp c n 2 p),md)
+  compile_part c (n,arg_count,p,md) = (n,arg_count+1n,FST (comp c n 2 [] p),md)
 End
 
 Definition MemCopy_code_def:

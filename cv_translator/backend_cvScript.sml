@@ -49,8 +49,10 @@ Definition collect_conses_def:
   (collect_conses_list p (e::es) =
      collect_conses_list (collect_conses p e) es) ∧
   (collect_conses_list2 p [] = p) ∧
-  (collect_conses_list2 p ((v,e)::es) =
+  (collect_conses_list2 p ((v,NONE,e)::es) =
      collect_conses_list2 (collect_conses p e) es) ∧
+  (collect_conses_list2 p ((v,SOME g,e)::es) =
+     collect_conses_list2 (collect_conses (collect_conses p g) e) es) ∧
   (collect_conses_list3 p [] = p) ∧
   (collect_conses_list3 p ((v,x,e)::es) =
      collect_conses_list3 (collect_conses p e) es)
@@ -58,7 +60,9 @@ Termination
   WF_REL_TAC ‘measure $ λx. case x of
                 | INL (p,e) => exp_size e
                 | INR (INL (p,e)) => list_size exp_size e
-                | INR (INR (INL (p,e))) => list_size (exp_size o SND) e
+                | INR (INR (INL (p,e))) =>
+                    list_size (pair_size pat_size
+                      (pair_size (option_size exp_size) exp_size)) e
                 | INR (INR (INR (p,e))) => list_size (exp_size o SND o SND) e’
   \\ gvs []
   \\ rw[list_size_pair_size_MAP_FST_SND]
@@ -156,7 +160,8 @@ Theorem do_con_checks_collect_conses_thm:
      (do_con_checks env_c p ∧ EVERY (check_exp_constructors env_c) v)) ∧
   (∀p v env_c.
      do_con_checks env_c (collect_conses_list2 p v) =
-     (do_con_checks env_c p ∧ EVERY (λ(x,e). check_exp_constructors env_c e) v)) ∧
+     (do_con_checks env_c p ∧ EVERY (λ(x,g,e). OPTION_ALL (check_exp_constructors env_c) g ∧
+                    check_exp_constructors env_c e) v)) ∧
   (∀p v env_c.
      do_con_checks env_c (collect_conses_list3 p v) =
      (do_con_checks env_c p ∧ EVERY (λ(x,y,e). check_exp_constructors env_c e) v))

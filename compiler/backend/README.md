@@ -202,7 +202,7 @@ replaces them with if, and removes the AallocEmpty primitive op and
 replaces it with an alloc call with 0.
 
 [flat_patternScript.sml](flat_patternScript.sml):
-Interface between flatLang and pattern compiler.
+The pattern-match compiler: it removes Mat and all non-trivial patterns.
 
 [flat_ticksScript.sml](flat_ticksScript.sml):
 This compiler phase removes all Tick expressions from flatLang
@@ -245,9 +245,6 @@ This directory contains the MIPS-specific part of the compiler backend.
 [mlstring_namespaceScript.sml](mlstring_namespaceScript.sml):
 Namespaces keyed by mlstring whose bindings are held in balanced binary
 trees ordered by fast_compare.
-
-[pattern_matching](pattern_matching):
-The CakeML pattern matching expressions compiler.
 
 [presLangLib.sml](presLangLib.sml):
 Library that helps pretty print code

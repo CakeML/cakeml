@@ -561,6 +561,11 @@ Proof
   >~ [`LetCall`]
   >- (gvs [case_eq_thms, evaluate_def, ty_rel_def, CaseEq"exn_or_ret"]
       \\ imp_res_tac evaluate_SING_IMP \\ fs [])
+  >~ [`Join`]
+  >- (gvs [evaluate_def, ty_rel_def, AllCaseEqs()]
+      \\ imp_res_tac evaluate_SING_IMP \\ fs [])
+  >~ [`Exit`]
+  >- gvs [evaluate_def, AllCaseEqs()]
   (*Op*)
   \\ CASE_TAC \\ fs [evaluate_def]
   >>~- ([‘dest_thunk’],
@@ -1356,6 +1361,10 @@ Proof
   >- suspend "Return"
   \\ Cases_on `∃rets ticks dest es y. h = LetCall rets ticks dest es y` \\ fs [] \\ rveq
   >- suspend "LetCall"
+  \\ Cases_on `∃n es. h = Exit n es` \\ fs [] \\ rveq
+  >- suspend "Exit"
+  \\ Cases_on `∃n rhs body. h = Join n rhs body` \\ fs [] \\ rveq
+  >- suspend "Join"
   \\ Cases_on `h` \\ fs []
 QED
 
@@ -2453,6 +2462,40 @@ Resume evaluate_rewrite_tail[LetCall]:
           `REPLICATE (LENGTH (ret_vs ++ env1)) Any`,`ty`] mp_tac)
     \\ impl_tac >- fs []
     \\ rw []))))
+QED
+
+Resume evaluate_rewrite_tail[Exit]:
+   (simp [scan_expr_def, evaluate_def, rewrite_def]
+    \\ `env_rel ty F acc env1 env2` by fs [env_rel_def]
+    \\ CASE_TAC \\ fs []
+    \\ fs [pair_case_eq, case_eq_thms, case_elim_thms, bool_case_eq, PULL_EXISTS]
+    \\ first_x_assum (qspecl_then [`es`,`s`] mp_tac)
+    \\ simp [bviTheory.exp_size_def]
+    \\ rpt (disch_then drule) \\ rw [] \\ rfs [])
+QED
+
+Resume evaluate_rewrite_tail[Join]:
+   (simp [scan_expr_def, evaluate_def]
+    \\ `env_rel ty F acc env1 env2` by fs [env_rel_def]
+    \\ Cases_on `evaluate ([body],env1,s)`
+    \\ rename1 `evaluate ([body],env1,s) = (res1,s1)`
+    \\ strip_tac
+    \\ `res1 ≠ Rerr (Rabort Rtype_error)` by (strip_tac \\ gvs [])
+    \\ first_assum (qspecl_then [`[body]`, `s`] mp_tac)
+    \\ impl_tac >- simp [bviTheory.exp_size_def]
+    \\ rpt (disch_then drule) \\ fs []
+    \\ strip_tac
+    \\ reverse (Cases_on `∃vs. res1 = Rerr (Rraise (Jump 0 vs)) ∧ LENGTH vs = n`)
+    >- gvs [AllCaseEqs()]
+    \\ gvs []
+    \\ first_x_assum (qspecl_then [`[rhs]`, `s1`] mp_tac)
+    \\ impl_tac
+    >- (imp_res_tac evaluate_clock \\ simp [bviTheory.exp_size_def])
+    \\ `env_rel ty F acc (vs ++ env1) (vs ++ env2)` by
+         (gvs [env_rel_def, IS_PREFIX_APPEND])
+    \\ `ty_rel (vs ++ env1) (REPLICATE (LENGTH (vs ++ env1)) Any)` by
+         fs [ty_rel_def, LIST_REL_EL_EQN, EL_REPLICATE]
+    \\ rpt (disch_then drule) \\ fs [])
 QED
 
 Finalise evaluate_rewrite_tail;

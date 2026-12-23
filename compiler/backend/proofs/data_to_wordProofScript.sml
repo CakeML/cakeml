@@ -360,16 +360,110 @@ QED
 
 Finalise state_rel_pop_env_set_vars_IMP;
 
+(* the code generated for Join: two nested loops that are never repeated *)
+
+Theorem cut_env_insert_0[local]:
+  wordSem$cut_env (insert 0 () (adjust_set names),LN) l =
+  wordSem$cut_env (adjust_sets names) l
+Proof
+  fs [wordSemTheory.cut_env_def,wordSemTheory.cut_envs_def,
+      wordSemTheory.cut_names_def,adjust_sets_def]
+  \\ Cases_on `0 IN domain l` \\ fs []
+  \\ Cases_on `domain (adjust_set names) SUBSET domain l` \\ fs []
+  \\ simp [spt_eq_thm,wf_union,wf_inter,lookup_union,lookup_inter_alt]
+  \\ gen_tac \\ Cases_on ‘n = 0’ \\ Cases_on ‘n IN domain (adjust_set names)’ \\ gvs []
+  \\ every_case_tac \\ fs []
+QED
+
+Theorem state_rel_cut_state[local]:
+  state_rel c l1 l2 s t NONE locs /\
+  dataSem$cut_env names s.locals = SOME x ==>
+  ?y. wordSem$cut_state (insert 0 () (adjust_set names),LN) t =
+        SOME (t with locals := y) /\
+      state_rel c l1 l2 (s with locals := x) (t with locals := y) NONE locs
+Proof
+  rw [wordSemTheory.cut_state_def,cut_env_insert_0]
+  \\ drule_all cut_env_IMP_cut_env \\ strip_tac \\ fs []
+  \\ irule state_rel_cut_env_cut_env \\ metis_tac []
+QED
+
+Theorem cut_state_cut_state[local]:
+  wordSem$cut_state (names,LN) t = SOME t1 ==>
+  wordSem$cut_state (names,LN) t1 = SOME t1
+Proof
+  rw [wordSemTheory.cut_state_def,AllCaseEqs(),wordSemTheory.cut_env_def,
+      wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def]
+  \\ fs [wordSemTheory.state_component_equality]
+  \\ simp [spt_eq_thm,wf_union,wf_inter,lookup_union,lookup_inter_alt,
+           domain_union,domain_inter,SUBSET_DEF]
+  \\ rw [] \\ fs [SUBSET_DEF]
+QED
+
+Theorem evaluate_join_loops_body[local]:
+  !n0 t t0 q1 r1 t1 n1 q2 n2.
+  wordSem$cut_state (n0,LN) t = SOME t0 /\ evaluate (q1,t0) = (r1,t1) /\
+  (!k. r1 <> SOME (Continue k)) /\ r1 <> SOME (Break 0) /\ r1 <> SOME (Break 1) ==>
+  evaluate (Loop n0 (Seq (Loop n0 (Seq q1 (Break 1)) n1) (Seq q2 (Break 0))) n2,t) =
+  case r1 of
+  | NONE => (case cut_state (n2,LN) t1 of
+             | NONE => (SOME Error,t1)
+             | SOME t2 => (NONE,t2))
+  | SOME (Break k) => (SOME (Break (k-2)),t1)
+  | _ => (r1,t1)
+Proof
+  rpt strip_tac \\ imp_res_tac cut_state_cut_state
+  \\ simp [wordSemTheory.evaluate_def]
+  \\ Cases_on `r1` \\ fs []
+  \\ rename1 `_ = (SOME r,t1)` \\ Cases_on `r` \\ fs []
+QED
+
+Theorem evaluate_join_loops_rhs[local]:
+  !n0 t t0 q1 t1 n1 t2 q2 r2 t3 n2.
+  wordSem$cut_state (n0,LN) t = SOME t0 /\ evaluate (q1,t0) = (SOME (Break 0),t1) /\
+  cut_state (n1,LN) t1 = SOME t2 /\ evaluate (q2,t2) = (r2,t3) /\
+  (!k. r2 <> SOME (Continue k)) /\ r2 <> SOME (Break 0) ==>
+  evaluate (Loop n0 (Seq (Loop n0 (Seq q1 (Break 1)) n1) (Seq q2 (Break 0))) n2,t) =
+  case r2 of
+  | NONE => (case cut_state (n2,LN) t3 of
+             | NONE => (SOME Error,t3)
+             | SOME t4 => (NONE,t4))
+  | SOME (Break k) => (SOME (Break (k-1)),t3)
+  | _ => (r2,t3)
+Proof
+  rpt strip_tac \\ imp_res_tac cut_state_cut_state
+  \\ simp [wordSemTheory.evaluate_def]
+  \\ Cases_on `r2` \\ fs []
+  \\ rename1 `_ = (SOME r,t3)` \\ Cases_on `r` \\ fs []
+QED
+
+Theorem evaluate_Break_jump_exc[local]:
+  wordSem$evaluate (q,t) = (SOME (Break k),t1:('a,'b,'c) wordSem$state) ==>
+  mk_loc (jump_exc t1) = ((mk_loc (jump_exc t)):'a word_loc) /\
+  (jump_exc t1 = NONE <=> jump_exc t = NONE)
+Proof
+  strip_tac
+  \\ qspecl_then [`q`,`t`] mp_tac wordPropsTheory.evaluate_stack_swap
+  \\ simp [] \\ strip_tac
+  \\ conj_tac
+  >- (fs [wordSemTheory.jump_exc_def]
+      \\ imp_res_tac s_key_eq_LENGTH \\ fs []
+      \\ imp_res_tac s_key_eq_LASTN
+      \\ pop_assum (qspec_then `t.handler + 1` mp_tac)
+      \\ every_case_tac \\ fs [s_key_eq_def,s_frame_key_eq_def,mk_loc_def])
+  \\ imp_res_tac s_key_eq_handler_eq_IMP \\ metis_tac []
+QED
+
 Theorem data_compile_correct:
-   !prog s c n l l1 l2 res s1 (t:('a,'c,'ffi)wordSem$state) locs.
+   !prog s c n l js l1 l2 res s1 (t:('a,'c,'ffi)wordSem$state) locs.
       (dataSem$evaluate (prog,s) = (res,s1)) /\
       res <> SOME (Rerr (Rabort Rtype_error)) /\
+      (!k vs. res = SOME (Rerr (Rraise (ExitTo k vs))) ==> k < LENGTH js) /\
       state_rel c l1 l2 s t NONE locs /\
       ptr_eq_link c s t /\
       t.termdep > 1
       ==>
       ?t1 res1.
-        (wordSem$evaluate (FST (comp c n l prog),t) = (res1,t1)) /\
+        (wordSem$evaluate (FST (comp c n l js prog),t) = (res1,t1)) /\
          option_le t1.stack_max s1.stack_max /\
         (res1 = SOME NotEnoughSpace ==>
            t1.ffi.io_events ≼ s1.ffi.io_events /\
@@ -383,7 +477,10 @@ Theorem data_compile_correct:
                   state_rel c l1 l2 s1 t1 (SOME (ZIP (v,ws))) locs /\
                   (res1 = SOME (Result (Loc l1 l2) ws)) /\
                   ptr_eq_link c s1 t1
-         | SOME (Rerr (Rraise v)) => (t1.ffi = s1.ffi) /\ ptr_eq_link c s1 t1 /\
+         | SOME (Rerr (Rraise (ExitTo k vs))) =>
+             state_rel c l1 l2 s1 t1 NONE locs /\ ptr_eq_link c s1 t1 /\
+             res1 = SOME (Break (EL k js))
+         | SOME (Rerr (Rraise (Exn v))) => (t1.ffi = s1.ffi) /\ ptr_eq_link c s1 t1 /\
              ?w l5 l6 ll.
                (res1 = SOME (Exception (mk_loc (jump_exc t)) w)) /\
                (jump_exc t <> NONE ==>
@@ -417,6 +514,10 @@ Proof
   suspend "If"
   >~ [‘evaluate (Call ret dest args handler,s)’] >-
   suspend "Call"
+  >~ [‘evaluate (Join _ _ _ _ _,s)’] >-
+  suspend "Join"
+  >~ [‘evaluate (Exit _,s)’] >-
+  suspend "Exit"
 QED
 
 Resume data_compile_correct[Skip]:
@@ -665,8 +766,13 @@ Resume data_compile_correct[Force]:
       \\ IF_CASES_TAC \\ gvs []
       >- simp [wordSemTheory.flush_state_def]
       \\ gvs [CaseEq"prod",CaseEq"option",PULL_EXISTS]
+      \\ rename1 ‘dataSem$evaluate _ = (SOME v2,s2)’
+      \\ ‘res = SOME v2 ∧ s1 = s2 ∧
+          ∀k vs. v2 ≠ Rerr (Rraise (ExitTo k vs))’ by
+        (Cases_on ‘v2’ \\ gvs [AllCaseEqs()])
+      \\ gvs []
       \\ qmatch_goalsub_abbrev_tac ‘(FST _, t8)’
-      \\ last_x_assum $ qspecl_then [‘c’,‘loc’,‘2’,‘l1’,‘l2’,‘t8’,‘locs’] mp_tac
+      \\ last_x_assum $ qspecl_then [‘c’,‘loc’,‘2’,‘[]’,‘l1’,‘l2’,‘t8’,‘locs’] mp_tac
       \\ impl_tac >-
        (fs [state_rel_thm,dataSemTheory.call_env_def,
             dataSemTheory.dec_clock_def,wordSemTheory.dec_clock_def,
@@ -693,13 +799,8 @@ Resume data_compile_correct[Force]:
         \\ EVAL_TAC
         \\ simp [SF DNF_ss])
       \\ strip_tac \\ fs []
-      \\ Cases_on ‘res1’ \\ gvs []
-      \\ IF_CASES_TAC
-      >- (rename [‘bad_fun_return (SOME tt)’] \\ Cases_on ‘tt’ \\ fs [])
-      \\ simp []
-      \\ strip_tac \\ gvs []
-      \\ CASE_TAC \\ gvs []
-      \\ CASE_TAC \\ gvs []
+      \\ Cases_on ‘res1 = SOME NotEnoughSpace’ \\ gvs []
+      \\ rpt (TOP_CASE_TAC \\ gvs [])
       \\ ‘(jump_exc t8 = NONE ⇔ jump_exc t = NONE) ∧
           mk_loc (jump_exc t8) = mk_loc (jump_exc t) : 'a word_loc’ by
        (gvs [wordSemTheory.jump_exc_def,Abbr‘t8’,wordSemTheory.call_env_def,
@@ -755,11 +856,14 @@ Resume data_compile_correct[Force]:
       \\ Cases_on ‘lookup loc s.stack_frame_sizes’ \\ fs []
       \\ Cases_on ‘size_of_stack s.stack’ \\ fs [])
     \\ gvs [CaseEq"prod",CaseEq"option",PULL_EXISTS]
+    \\ rename1 ‘dataSem$evaluate _ = (SOME v2,s2)’
+    \\ ‘∀k vs. v2 ≠ Rerr (Rraise (ExitTo k vs))’ by (rpt strip_tac \\ gvs [])
     \\ qmatch_goalsub_abbrev_tac ‘(FST _, t8)’
     \\ last_x_assum
-         $ qspecl_then [‘c’,‘loc’,‘2’,‘n’,‘l’,‘t8’,‘(l1,l2)::locs’] mp_tac
+         $ qspecl_then [‘c’,‘loc’,‘2’,‘[]’,‘n’,‘l’,‘t8’,‘(l1,l2)::locs’] mp_tac
     \\ impl_tac >-
      (conj_tac >- (CCONTR_TAC \\ gvs [])
+      \\ conj_tac >- gvs []
       \\ reverse conj_tac
       >- gvs [Abbr‘t8’, ptr_eq_link_def, dataSemTheory.call_env_def,
               dataSemTheory.push_env_def, dataSemTheory.dec_clock_def,
@@ -795,6 +899,7 @@ Resume data_compile_correct[Force]:
       \\ full_simp_tac(srw_ss())[jump_exc_call_env,jump_exc_dec_clock,
                                  jump_exc_push_env_NONE,Abbr‘t8’,jump_exc_locals]
       THEN1 (every_case_tac \\ fs[])
+      \\ rename1 ‘(SOME (Rerr (Rraise rz)),_)’ \\ Cases_on ‘rz’ \\ gvs []
       \\ Cases_on ‘jump_exc t = NONE’ \\ full_simp_tac(srw_ss())[]
       \\ full_simp_tac(srw_ss())[jump_exc_push_env_NONE_simp,jump_exc_locals]
       \\ ‘LENGTH locs = LENGTH s.stack’ by
@@ -964,16 +1069,16 @@ QED
 
 Resume data_compile_correct[Seq]:
   (once_rewrite_tac [data_to_wordTheory.comp_def] \\ fs []
-    \\ Cases_on `comp c n l c1` \\ fs [LET_DEF]
-    \\ Cases_on `comp c n r c2` \\ fs [LET_DEF]
+    \\ Cases_on `comp c n l js c1` \\ fs [LET_DEF]
+    \\ Cases_on `comp c n r js c2` \\ fs [LET_DEF]
     \\ fs [dataSemTheory.evaluate_def,wordSemTheory.evaluate_def]
     \\ Cases_on `evaluate (c1,s)` \\ fs [LET_DEF]
     \\ `q'' <> SOME (Rerr (Rabort Rtype_error))` by
          (Cases_on `q'' = NONE` \\ fs []) \\ fs []
     \\ fs[GSYM AND_IMP_INTRO]
-    \\ first_x_assum (drule_all_then assume_tac)
-    \\ fs[]
-    \\ pop_assum (qspecl_then [`n`,`l`] mp_tac)
+    \\ first_x_assum
+         (qspecl_then [`c`,`n`,`l`,`js`,`l1`,`l2`,`t`,`locs`] mp_tac)
+    \\ impl_tac THEN1 (rw [] \\ gvs [])
     \\ rpt strip_tac \\ rfs []
     \\ reverse (Cases_on `q'' = NONE`) \\ fs []
     THEN1 (fs [] \\ rpt strip_tac \\ fs []
@@ -990,10 +1095,10 @@ Resume data_compile_correct[Seq]:
       \\ match_mp_tac backendPropsTheory.option_le_trans
       \\ asm_exists_tac \\ fs [])
     \\ srw_tac[][]
-    \\ qpat_x_assum `state_rel c l1 l2 _ _ NONE locs` (fn th =>
-             first_x_assum (fn th1 => mp_tac (MATCH_MP th1 th)))
     \\ imp_res_tac wordSemTheory.evaluate_clock \\ fs[]
-    \\ strip_tac \\ pop_assum (qspecl_then [`n`,`r`] mp_tac)
+    \\ first_x_assum
+         (qspecl_then [`c`,`n`,`r`,`js`,`l1`,`l2`,`t1`,`locs`] mp_tac)
+    \\ impl_tac THEN1 fs []
     \\ rpt strip_tac \\ rfs [] \\ rpt strip_tac \\ fs []
     \\ BasicProvers.EVERY_CASE_TAC \\ fs [mk_loc_def] \\ fs []
     \\ imp_res_tac evaluate_mk_loc_EQ \\ fs []
@@ -1004,8 +1109,8 @@ QED
 Resume data_compile_correct[If]:
   (once_rewrite_tac [data_to_wordTheory.comp_def] \\ fs []
     \\ fs [LET_DEF]
-    \\ pairarg_tac \\ fs [] \\ rename1 `comp c n4 l c1 = (q4,l4)`
-    \\ pairarg_tac \\ fs [] \\ rename1 `comp c _ _ _ = (q5,l5)`
+    \\ pairarg_tac \\ fs [] \\ rename1 `comp c n4 l js c1 = (q4,l4)`
+    \\ pairarg_tac \\ fs [] \\ rename1 `comp c _ _ _ _ = (q5,l5)`
     \\ fs [dataSemTheory.evaluate_def,wordSemTheory.evaluate_def]
     \\ Cases_on `get_var n s.locals` \\ fs []
     \\ fs [] \\ imp_res_tac state_rel_get_var_IMP
@@ -1014,15 +1119,15 @@ Resume data_compile_correct[If]:
     \\ fs[GSYM AND_IMP_INTRO]
     \\ Cases_on `isBool T x` \\ fs [] THEN1
      (simp [asmTheory.word_cmp_def]
-      \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` (fn th =>
-                 first_x_assum (fn th1 => mp_tac (MATCH_MP th1 th)))
-      \\ strip_tac \\ pop_assum (qspecl_then [`n4`,`l`] mp_tac)
+      \\ first_x_assum
+           (qspecl_then [`c`,`n4`,`l`,`js`,`l1`,`l2`,`t`,`locs`] mp_tac)
+      \\ impl_tac THEN1 fs []
       \\ rpt strip_tac \\ rfs [])
     \\ Cases_on `isBool F x` \\ fs [] THEN1
      (simp [asmTheory.word_cmp_def]
-      \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` (fn th =>
-                 first_x_assum (fn th1 => mp_tac (MATCH_MP th1 th)))
-      \\ strip_tac \\ pop_assum (qspecl_then [`n4`,`l4`] mp_tac)
+      \\ first_x_assum
+           (qspecl_then [`c`,`n4`,`l4`,`js`,`l1`,`l2`,`t`,`locs`] mp_tac)
+      \\ impl_tac THEN1 fs []
       \\ rpt strip_tac \\ rfs []))
 QED
 
@@ -1049,20 +1154,23 @@ Resume data_compile_correct[Call]:
     THEN1 (fs[flush_state_def,wordSemTheory.flush_state_def,state_rel_def])
     THEN1 (fs[flush_state_def,wordSemTheory.flush_state_def,state_rel_def])
     \\ fs [CaseEq"option",pair_case_eq] \\ rveq
-    \\ fs [] \\ res_tac
-    \\ pop_assum kall_tac
-    \\ pop_assum mp_tac \\ impl_tac
-    >- fs[wordSemTheory.call_env_def,wordSemTheory.dec_clock_def,
-          dataSemTheory.call_env_def,dataSemTheory.dec_clock_def,
-          ptr_eq_link_def]
+    \\ fs []
+    \\ rename1 `evaluate (_,call_env _ _ _) = (SOME v2,s2)`
+    \\ `res = SOME v2 /\ s1 = s2 /\
+        !k vs. v2 <> Rerr (Rraise (ExitTo k vs))` by
+      (every_case_tac \\ gvs [])
+    \\ rveq \\ fs []
+    \\ first_x_assum (qspecl_then [`c`,`n1`,`n2`,`[]`,`l1`,`l2`,
+         `call_env args1 z2 (dec_clock t)`,`locs`] mp_tac)
     \\ impl_tac
-    >- fs[wordSemTheory.call_env_def,wordSemTheory.dec_clock_def,
-          dataSemTheory.call_env_def,dataSemTheory.dec_clock_def,
-          ptr_eq_link_def]
-    \\ disch_then (qspecl_then [`n1`,`n2`] strip_assume_tac) \\ fs[]
+    >- (
+      asm_rewrite_tac []
+      \\ fs[wordSemTheory.call_env_def,wordSemTheory.dec_clock_def,
+            dataSemTheory.call_env_def,dataSemTheory.dec_clock_def,
+            ptr_eq_link_def])
+    \\ strip_tac \\ fs[]
     \\ `t.clock <> 0` by fs [state_rel_def]
-    \\ Cases_on `res1` \\ fs [] \\ srw_tac[][] \\ fs[]
-    >- (rename [‘bad_fun_return (SOME tt)’] \\ Cases_on ‘tt’ \\ fs [])
+    \\ Cases_on `res1 = SOME NotEnoughSpace` \\ fs []
     \\ every_case_tac \\ fs [mk_loc_def]
     \\ fs [wordSemTheory.jump_exc_def,wordSemTheory.call_env_def,
            wordSemTheory.dec_clock_def]
@@ -1105,19 +1213,15 @@ Resume data_compile_correct[Call]:
     >- (Cases_on `evaluate (prog,call_env ys ss (push_env x F (dec_clock s)))`
     \\ full_simp_tac(srw_ss())[] \\ Cases_on `q'` \\ full_simp_tac(srw_ss())[]
     \\ Cases_on `x' = Rerr (Rabort Rtype_error)` \\ full_simp_tac(srw_ss())[]
-    \\ res_tac (* inst ind hyp *)
-    \\ pop_assum kall_tac
-    \\ pop_assum mp_tac \\ impl_tac >-
-      fs[wordSemTheory.call_env_def,wordSemTheory.push_env_def,
-         wordSemTheory.env_to_list_def,wordSemTheory.dec_clock_def,
-         dataSemTheory.call_env_def,dataSemTheory.push_env_def,
-         dataSemTheory.dec_clock_def,ptr_eq_link_def]
+    \\ `!k vs. x' <> Rerr (Rraise (ExitTo k vs))` by (rpt strip_tac \\ gvs [])
+    \\ first_x_assum (drule_at (Pat `state_rel _ _ _ _ _ _ _`))
+    \\ disch_then (qspecl_then [`n1`,`n2`,`[]`] mp_tac)
     \\ impl_tac >-
       fs[wordSemTheory.call_env_def,wordSemTheory.push_env_def,
          wordSemTheory.env_to_list_def,wordSemTheory.dec_clock_def,
          dataSemTheory.call_env_def,dataSemTheory.push_env_def,
          dataSemTheory.dec_clock_def,ptr_eq_link_def]
-    \\ disch_then (qspecl_then [`n1`,`n2`] strip_assume_tac)
+    \\ strip_tac
     \\ full_simp_tac(srw_ss())[]
     \\ Cases_on `res1 = SOME NotEnoughSpace` \\ full_simp_tac(srw_ss())[]
     >- (sg `s1.ffi = r'.ffi` \\ full_simp_tac(srw_ss())[]
@@ -1132,6 +1236,7 @@ Resume data_compile_correct[Call]:
     >- (reverse (Cases_on `e`) \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
       \\ full_simp_tac(srw_ss())[jump_exc_call_env,jump_exc_dec_clock,jump_exc_push_env_NONE]
       THEN1 (every_case_tac \\ fs[])
+      \\ rename1 `(SOME (Rerr (Rraise rz)),_)` \\ Cases_on `rz` \\ gvs []
       \\ Cases_on `jump_exc t = NONE` \\ full_simp_tac(srw_ss())[]
       \\ full_simp_tac(srw_ss())[jump_exc_push_env_NONE_simp]
       \\ `LENGTH locs = LENGTH s.stack` by
@@ -1151,7 +1256,7 @@ Resume data_compile_correct[Call]:
     \\ fs [wordSemTheory.set_vars_def, dataSemTheory.set_vars_def, ptr_eq_link_def])))
   >- ((* with handler *)
   PairCases_on `x` \\ full_simp_tac(srw_ss())[]
-  \\ `?prog1 h1. comp c n (l + 2) x1 = (prog1,h1)` by METIS_TAC [PAIR]
+  \\ `?prog1 h1. comp c n (l + 2) js x1 = (prog1,h1)` by METIS_TAC [PAIR]
   \\ fs[wordSemTheory.evaluate_def,wordSemTheory.add_ret_loc_def]
   \\ Cases_on `find_code dest x' s.code s.stack_frame_sizes` \\ fs[] \\ PairCases_on `x` \\ fs[]
   \\ imp_res_tac data_find_code
@@ -1180,19 +1285,15 @@ Resume data_compile_correct[Call]:
   \\ Cases_on `x' = Rerr (Rabort Rtype_error)` \\ full_simp_tac(srw_ss())[]
   \\ `t.clock = s.clock /\
       t.stack_size = s.stack_frame_sizes` by full_simp_tac(srw_ss())[state_rel_def]
-  \\ res_tac (* inst ind hyp *)
-  \\ pop_assum kall_tac
-  \\ pop_assum mp_tac \\ impl_tac >-
-      fs[wordSemTheory.call_env_def,wordSemTheory.push_env_def,
-         wordSemTheory.env_to_list_def,wordSemTheory.dec_clock_def,
-         dataSemTheory.call_env_def,dataSemTheory.push_env_def,
-         dataSemTheory.dec_clock_def,ptr_eq_link_def]
+  \\ `!k vs. x' <> Rerr (Rraise (ExitTo k vs))` by (rpt strip_tac \\ gvs [])
+  \\ first_x_assum (drule_at (Pat `state_rel _ _ _ _ _ _ _`))
+  \\ disch_then (qspecl_then [`n1`,`n2`,`[]`] mp_tac)
   \\ impl_tac >-
-      fs[wordSemTheory.call_env_def,wordSemTheory.push_env_def,
-         wordSemTheory.env_to_list_def,wordSemTheory.dec_clock_def,
-         dataSemTheory.call_env_def,dataSemTheory.push_env_def,
-         dataSemTheory.dec_clock_def,ptr_eq_link_def]
-  \\ disch_then (qspecl_then [`n1`,`n2`] strip_assume_tac) \\ fs[]
+    fs[wordSemTheory.call_env_def,wordSemTheory.push_env_def,
+       wordSemTheory.env_to_list_def,wordSemTheory.dec_clock_def,
+       dataSemTheory.call_env_def,dataSemTheory.push_env_def,
+       dataSemTheory.dec_clock_def,ptr_eq_link_def]
+  \\ strip_tac \\ fs[]
   \\ Cases_on `res1 = SOME NotEnoughSpace` \\ full_simp_tac(srw_ss())[]
   >- (full_simp_tac(srw_ss())[]
     \\ qsuff_tac `r'.ffi.io_events ≼ s1.ffi.io_events /\ option_le r'.stack_max s1.stack_max`
@@ -1203,7 +1304,7 @@ Resume data_compile_correct[Call]:
       \\ fs [CaseEq"option",pair_case_eq,pop_env_def,
              CaseEq"semanticPrimitives$result",
              CaseEq"semanticPrimitives$error_result",
-             CaseEq"list",CaseEq"stack"] \\ rveq
+             CaseEq"raised",CaseEq"list",CaseEq"stack"] \\ rveq
       \\ fs [set_var_def,dataSemTheory.set_vars_def]
       \\ imp_res_tac evaluate_safe_for_space_mono \\ fs []
       \\ every_case_tac \\ gvs [dataSemTheory.set_vars_def]
@@ -1230,9 +1331,9 @@ Resume data_compile_correct[Call]:
     \\ fs [wordSemTheory.set_vars_def, dataSemTheory.set_vars_def, ptr_eq_link_def])
   \\ reverse (Cases_on `e`) \\ full_simp_tac(srw_ss())[]
   THEN1 (full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ every_case_tac \\ fs[])
+  \\ rename1 `(SOME (Rerr (Rraise rz)),_)` \\ Cases_on `rz` \\ fs []
   \\ full_simp_tac(srw_ss())[mk_loc_jump_exc]
   \\ imp_res_tac evaluate_IMP_domain_EQ_Exc \\ full_simp_tac(srw_ss())[]
-  \\ qpat_x_assum `!x y z.bbb` kall_tac
   \\ full_simp_tac(srw_ss())[jump_exc_push_env_NONE_simp,jump_exc_push_env_SOME]
   \\ imp_res_tac eval_push_env_T_Raise_IMP_stack_length
   \\ `LENGTH s.stack = LENGTH locs` by
@@ -1246,19 +1347,14 @@ Resume data_compile_correct[Call]:
     \\ pairarg_tac \\ fs [LASTN_ADD1])
   \\ strip_tac \\ rveq
   \\ first_x_assum (qspec_then `x0` assume_tac)
-  \\ res_tac (* inst ind hyp *)
-  \\ pop_assum kall_tac
-  \\ pop_assum mp_tac \\ impl_tac >-
-    (imp_res_tac wordSemTheory.evaluate_clock>>
-    fs[wordSemTheory.set_var_def,wordSemTheory.call_env_def,wordSemTheory.push_env_def,
-       wordSemTheory.env_to_list_def,wordSemTheory.dec_clock_def,
-       dataSemTheory.set_var_def,ptr_eq_link_def])
+  \\ first_x_assum (drule_at (Pat `state_rel _ _ _ _ _ _ _`))
+  \\ disch_then (qspecl_then [`n`,`l+2`,`js`] mp_tac)
   \\ impl_tac >-
     (imp_res_tac wordSemTheory.evaluate_clock>>
     fs[wordSemTheory.set_var_def,wordSemTheory.call_env_def,wordSemTheory.push_env_def,
        wordSemTheory.env_to_list_def,wordSemTheory.dec_clock_def,
        dataSemTheory.set_var_def,ptr_eq_link_def])
-  \\ disch_then (qspecl_then [`n`,`l+2`] strip_assume_tac) \\ rfs []
+  \\ strip_tac \\ rfs []
   \\ `jump_exc (set_var (adjust_var x0) w t1) = jump_exc t1` by
         fs[wordSemTheory.set_var_def,wordSemTheory.jump_exc_def]
   \\ full_simp_tac(srw_ss())[] \\ rpt strip_tac \\ full_simp_tac(srw_ss())[]
@@ -1272,8 +1368,113 @@ Resume data_compile_correct[Call]:
   \\ full_simp_tac(srw_ss())[jump_exc_inc_clock_EQ_NONE] \\ metis_tac []))
 QED
 
+Resume data_compile_correct[Exit]:
+  (fs [comp_def,dataSemTheory.evaluate_def,wordSemTheory.evaluate_def]
+    \\ rveq \\ fs [any_el_ALT] \\ fs [state_rel_def])
+QED
+
+Resume data_compile_correct[Join]:
+  (rename1 `evaluate (Join names0 c1 names1 c2 names2,s)`
+    \\ once_rewrite_tac [data_to_wordTheory.comp_def] \\ fs []
+    \\ rpt (pairarg_tac \\ fs [])
+    \\ rename1 `comp c n l _ c1 = (q1,l3)`
+    \\ rename1 `comp c n l3 _ c2 = (q2,l4)`
+    \\ fs [dataSemTheory.evaluate_def]
+    \\ Cases_on `dataSem$cut_env names0 s.locals` \\ fs []
+    \\ rename1 `_ = SOME x0`
+    \\ drule_all state_rel_cut_state \\ strip_tac
+    \\ `?r2 s2. evaluate (c1,s with locals := x0) = (r2,s2)` by metis_tac [PAIR]
+    \\ fs []
+    \\ `r2 <> SOME (Rerr (Rabort Rtype_error))` by (strip_tac \\ gvs [])
+    \\ last_x_assum (qspecl_then
+         [`c`,`n`,`l`,`0::MAP (\k. k + 2) js`,`l1`,`l2`,`t with locals := y`,`locs`]
+         mp_tac)
+    \\ impl_tac
+    >- (fs [ptr_eq_link_def] \\ rw [] \\ gvs [] \\ Cases_on `k` \\ gvs [])
+    \\ strip_tac \\ rfs []
+    \\ rename1 `evaluate (q1,_) = (w1,t1)`
+    \\ Cases_on `?ws. r2 = SOME (Rerr (Rraise (ExitTo 0 ws))) /\
+                       w1 <> SOME NotEnoughSpace`
+    >- (
+      gvs []
+      \\ `t1.termdep > 1` by (imp_res_tac wordSemTheory.evaluate_clock \\ fs [])
+      \\ Cases_on `dataSem$cut_env names1 s2.locals` \\ fs []
+      \\ rename1 `_ = SOME x1`
+      \\ drule_all state_rel_cut_state
+      \\ disch_then (qx_choose_then `y1` strip_assume_tac)
+      \\ `?r3 s3. evaluate (c2,s2 with locals := x1) = (r3,s3)` by metis_tac [PAIR]
+      \\ fs []
+      \\ `r3 <> SOME (Rerr (Rabort Rtype_error))` by (strip_tac \\ gvs [])
+      \\ first_x_assum (qspecl_then
+           [`c`,`n`,`l3`,`MAP (\k. k + 1) js`,`l1`,`l2`,`t1 with locals := y1`,`locs`]
+           mp_tac)
+      \\ impl_tac
+      >- (fs [ptr_eq_link_def] \\ rw [] \\ gvs [])
+      \\ strip_tac \\ rfs []
+      \\ rename1 `evaluate (q2,_) = (w3,t3)`
+      \\ drule_all evaluate_Break_jump_exc \\ strip_tac
+      \\ `!k vs. r3 = SOME (Rerr (Rraise (ExitTo k vs))) ==> k < LENGTH js` by
+        (rw [] \\ gvs [])
+      \\ `(!k. w3 <> SOME (Continue k)) /\ w3 <> SOME (Break 0)` by
+        (Cases_on `w3 = SOME NotEnoughSpace` \\ fs []
+         \\ every_case_tac \\ fs [EL_MAP])
+      \\ qspecl_then [`insert 0 () (adjust_set names0)`,`t`,`t with locals := y`,
+           `q1`,`t1`,`insert 0 () (adjust_set names1)`,`t1 with locals := y1`,
+           `q2`,`w3`,`t3`,`insert 0 () (adjust_set names2)`]
+           mp_tac evaluate_join_loops_rhs
+      \\ simp [] \\ disch_then kall_tac
+      \\ Cases_on `w3 = SOME NotEnoughSpace`
+      >- (fs [] \\ every_case_tac \\ gvs [])
+      \\ fs [] \\ Cases_on `r3` \\ fs []
+      >- (Cases_on `dataSem$cut_env names2 s3.locals` \\ gvs []
+          \\ drule_all state_rel_cut_state
+          \\ disch_then (qx_choose_then `y2` strip_assume_tac)
+          \\ simp [] \\ fs [ptr_eq_link_def])
+      \\ gvs [] \\ every_case_tac \\ gvs [EL_MAP,jump_exc_locals] \\ metis_tac [])
+    \\ `!k vs. r2 = SOME (Rerr (Rraise (ExitTo k vs))) /\ k <> 0 ==>
+           k - 1 < LENGTH js` by (rw [] \\ gvs [])
+    \\ `(!k. w1 <> SOME (Continue k)) /\ w1 <> SOME (Break 0) /\
+        w1 <> SOME (Break 1)` by
+      (Cases_on `w1 = SOME NotEnoughSpace` \\ fs []
+       \\ every_case_tac \\ fs []
+       \\ rename1 `EL i (0::_)` \\ Cases_on `i` \\ fs [EL_MAP])
+    \\ qspecl_then [`insert 0 () (adjust_set names0)`,`t`,`t with locals := y`,
+         `q1`,`w1`,`t1`,`insert 0 () (adjust_set names1)`,
+         `q2`,`insert 0 () (adjust_set names2)`]
+         mp_tac evaluate_join_loops_body
+    \\ simp [] \\ disch_then kall_tac
+    \\ Cases_on `w1 = SOME NotEnoughSpace`
+    >- (fs []
+        \\ `s2.ffi.io_events ≼ s1.ffi.io_events /\
+            option_le s2.stack_max s1.stack_max /\
+            (s1.safe_for_space ==> s2.safe_for_space)` by
+          (gvs [AllCaseEqs()]
+           \\ imp_res_tac dataPropsTheory.evaluate_io_events_mono
+           \\ imp_res_tac evaluate_option_le_stack_max
+           \\ imp_res_tac evaluate_safe_for_space_mono \\ fs [])
+        \\ imp_res_tac IS_PREFIX_TRANS
+        \\ imp_res_tac backendPropsTheory.option_le_trans
+        \\ fs [] \\ rw [] \\ strip_tac \\ fs [])
+    \\ fs [] \\ Cases_on `r2` \\ fs []
+    >- (Cases_on `dataSem$cut_env names2 s2.locals` \\ gvs []
+        \\ drule_all state_rel_cut_state
+        \\ disch_then (qx_choose_then `y2` strip_assume_tac)
+        \\ simp [] \\ fs [ptr_eq_link_def])
+    \\ `!k. k <> 0 /\ k < LENGTH js + 1 ==>
+          EL k (0::MAP (\k. k + 2) js) - 2 = EL (k - 1) js` by
+      (Cases \\ rw [EL_MAP])
+    \\ every_case_tac \\ gvs [jump_exc_locals] \\ metis_tac [])
+QED
+
 Finalise data_compile_correct;
 
+Theorem evaluate_Call_no_exit[local]:
+  dataSem$evaluate (Call NONE dest args NONE,s) = (res,s1) ==>
+  !k vs. res <> SOME (Rerr (Rraise (ExitTo k vs)))
+Proof
+  rw [dataSemTheory.evaluate_def,AllCaseEqs()] \\ gvs []
+  \\ CCONTR_TAC \\ gvs []
+QED
 
 Theorem compile_correct_lemma:
    !s c l1 l2 res s1 (t:('a,'c,'ffi) wordSem$state) start.
@@ -1299,8 +1500,10 @@ Theorem compile_correct_lemma:
         | SOME (Rerr (Rabort e)) => (res1 = SOME TimeOut) /\ t1.ffi = s1.ffi)
 Proof
   rpt strip_tac
-  \\ drule data_compile_correct \\ fs []
-  \\ ntac 2 (disch_then drule) \\ fs [comp_def]
+  \\ drule evaluate_Call_no_exit \\ strip_tac
+  \\ drule data_compile_correct
+  \\ disch_then (qspecl_then [`c`,`n`,`l`,`[]`,`l1`,`l2`,`t`,`[]`] mp_tac)
+  \\ fs [comp_def]
   \\ strip_tac
   \\ qexists_tac `t1`
   \\ qexists_tac `res1`

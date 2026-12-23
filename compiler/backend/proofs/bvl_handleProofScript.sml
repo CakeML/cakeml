@@ -8,9 +8,9 @@ Libs
   preamble
 
 Theorem can_raise_thm:
-  (∀e env s (s:('a,'b) state).
+  (∀e env (s:('a,'b) state) a r.
     evaluate ([e],env,s) = (Rerr (Rraise a),r) ⇒ can_raise e) ∧
-  (∀es env s (s:('a,'b) state).
+  (∀es env (s:('a,'b) state) a r.
     evaluate (es,env,s) = (Rerr (Rraise a),r) ⇒ can_raise1 es)
 Proof
   ho_match_mp_tac can_raise_ind
@@ -62,13 +62,17 @@ Proof
          (qspecl_then [‘vs ++ xs’, ‘a’] mp_tac)
     \\ simp [])
   >~ [‘evaluate ([handle_adj_vars (_ + 1) _ _],_::_,_)’] >- (
-    namedCases_on ‘evaluate ([x],xs ++ env,r)’ ["res s1"]
-    \\ Cases_on ‘res’ \\ simp []
-    \\ rename1 ‘Rerr err’ \\ Cases_on ‘err’ \\ simp []
-    \\ rename1 ‘Rraise exn’
+    rpt (TOP_CASE_TAC \\ gvs [])
+    \\ rename1 ‘evaluate _ = (Rerr (Rraise (Exn exn)),_)’
     \\ qpat_x_assum ‘∀xs' a' env r. LENGTH xs + 1 = _ ∧ _ ⇒ _’
          (qspecl_then [‘exn::xs’, ‘a’] mp_tac)
     \\ simp [ADD1])
+  >~ [‘evaluate ([handle_adj_vars (_ + _) _ _],_ ++ _,_)’] >- (
+    rpt (TOP_CASE_TAC \\ gvs [])
+    \\ rename1 ‘evaluate _ = (Rerr (Rraise (ExitTo 0 vs)),_)’
+    \\ qpat_x_assum ‘∀xs' a' env r. LENGTH vs + LENGTH xs = _ ∧ _ ⇒ _’
+         (qspecl_then [‘vs ++ xs’, ‘a’] mp_tac)
+    \\ simp [])
   >~ [‘evaluate (handle_adj_vars _ _ _ :: _,_,_)’] >- (
     once_rewrite_tac [evaluate_CONS] \\ simp [])
   \\ rw [] \\ gvs [EL_APPEND]
@@ -139,7 +143,7 @@ Proof
     >- (Cases_on ‘e'’ \\ fs [] \\ imp_res_tac can_raise_thm \\ fs [])
     \\ TOP_CASE_TAC \\ Cases_on ‘q’ \\ fs []
     \\ imp_res_tac evaluate_IMP_LENGTH \\ fs []
-    \\ Cases_on ‘e'’ \\ fs [] \\ imp_res_tac can_raise_thm \\ fs []
+    \\ Cases_on ‘e'’ \\ fs [] \\ TOP_CASE_TAC \\ fs []
     \\ irule (evaluate_handle_adj_vars |> Q.SPEC ‘[x]’
               |> SIMP_RULE std_ss [LENGTH,ADD1,APPEND]) \\ fs [])
   \\ Cases_on ‘dest_handle_If x1’ \\ gvs []
@@ -150,7 +154,8 @@ Proof
     \\ imp_res_tac evaluate_SING \\ gvs []
     \\ TRY (irule handle_adj_vars_evaluate \\ fs [])
     \\ Cases_on ‘e’ \\ fs []
-    \\ TRY (irule handle_adj_vars_evaluate \\ fs []))
+    \\ TOP_CASE_TAC \\ fs []
+    \\ irule handle_adj_vars_evaluate \\ fs [])
   \\ gvs [DefnBase.one_line_ify NONE dest_handle_If_def,AllCaseEqs()]
   \\ simp [evaluate_def]
   \\ CASE_TAC
@@ -174,6 +179,60 @@ Definition let_ok_def:
   (let_ok _ = F)
 End
 
+(* every free Exit k, i.e. one that leaves the expression, has k < n *)
+Definition exits_below_def:
+  (exits_below n [] <=> T) /\
+  (exits_below n ((x:bvl$exp)::y::xs) <=>
+     exits_below n [x] /\ exits_below n (y::xs)) /\
+  (exits_below n [Var v] <=> T) /\
+  (exits_below n [If x1 x2 x3] <=>
+     exits_below n [x1] /\ exits_below n [x2] /\ exits_below n [x3]) /\
+  (exits_below n [Let xs x2] <=> exits_below n xs /\ exits_below n [x2]) /\
+  (exits_below n [Raise x1] <=> exits_below n [x1]) /\
+  (exits_below n [Tick x1] <=> exits_below n [x1]) /\
+  (exits_below n [Op op xs] <=> exits_below n xs) /\
+  (* an Exit in the body of a Handle is a type error *)
+  (exits_below n [Handle x1 x2] <=> exits_below n [x2]) /\
+  (exits_below n [Force loc v] <=> T) /\
+  (exits_below n [Call ticks dest xs] <=> exits_below n xs) /\
+  (exits_below n [Join k x1 x2] <=>
+     exits_below n [x1] /\ exits_below (n + 1) [x2]) /\
+  (exits_below n [Exit k xs] <=> k < n /\ exits_below n xs)
+Termination
+  WF_REL_TAC `measure (list_size exp_size o SND)`
+End
+
+Theorem evaluate_exits_below:
+  ∀xs env (s:('c,'ffi) bvlSem$state) n k vs t.
+    evaluate (xs,env,s) = (Rerr (Rraise (ExitTo k vs)),t) ∧
+    exits_below n xs ⇒ k < n
+Proof
+  recInduct evaluate_ind \\ rw []
+  \\ gvs [evaluate_def,exits_below_def,AllCaseEqs(),
+          closSemTheory.block_exits_cases]
+  \\ imp_res_tac do_app_err \\ gvs []
+  \\ res_tac \\ fs []
+QED
+
+Theorem exits_below_mono:
+  ∀m xs n. exits_below m xs ∧ m ≤ n ⇒ exits_below n xs
+Proof
+  ho_match_mp_tac exits_below_ind \\ rw [exits_below_def]
+  \\ first_x_assum irule \\ fs []
+QED
+
+Theorem exits_below_CONS:
+  exits_below n (x::xs) ⇔ exits_below n [x] ∧ exits_below n xs
+Proof
+  Cases_on ‘xs’ \\ fs [exits_below_def]
+QED
+
+Theorem exits_below_EVERY:
+  ∀xs. exits_below n xs ⇔ EVERY (λx. exits_below n [x]) xs
+Proof
+  Induct \\ fs [exits_below_def] \\ simp [Once exits_below_CONS]
+QED
+
 Definition handle_ok_def:
   (handle_ok [] <=> T) /\
   (handle_ok ((x:bvl$exp)::y::xs) <=>
@@ -183,7 +242,8 @@ Definition handle_ok_def:
      handle_ok [x1] /\ handle_ok [x2] /\ handle_ok [x3]) /\
   (handle_ok [Let xs x2] <=>
      if LENGTH xs = 0 then
-       let_ok x2 /\ (!ys y. x2 = Let ys y ==> handle_ok [y])
+       let_ok x2 /\ exits_below 0 [x2] /\
+       (!ys y. x2 = Let ys y ==> handle_ok [y])
      else
        handle_ok xs /\ handle_ok [x2]) /\
   (handle_ok [Raise x1] <=> handle_ok [x1]) /\
@@ -196,7 +256,9 @@ Definition handle_ok_def:
          handle_ok [b] /\ handle_ok [x2]
      | _ => F) /\
   (handle_ok [Force loc n] <=> T) ∧
-  (handle_ok [Call ticks dest xs] <=> handle_ok xs)
+  (handle_ok [Call ticks dest xs] <=> handle_ok xs) ∧
+  (handle_ok [Join n x1 x2] <=> handle_ok [x1] /\ handle_ok [x2]) ∧
+  (handle_ok [Exit n xs] <=> handle_ok xs)
 Termination
   WF_REL_TAC `measure (list_size exp_size)`
 End
@@ -329,7 +391,7 @@ Proof
 QED
 
 Theorem OptionalLetLet_IMP[local]:
-  (ys,l,s',nr') = OptionalLetLet y (LENGTH env) lx s1 limit nr /\
+  (ys,l,s',nr',ex') = OptionalLetLet y (LENGTH env) lx s1 limit nr ex /\
     (∀env2 extra.
       env_rel l env env2 ⇒ evaluate ([y],env2 ++ extra,s) = res) /\
     env_rel l env env1 /\ b ==>
@@ -346,7 +408,7 @@ Proof
 QED
 
 Theorem OptionalLetLet_limit:
-   (ys,l,s',nr') = OptionalLetLet e (LENGTH env) lx s1 limit nr /\
+   (ys,l,s',nr',ex') = OptionalLetLet e (LENGTH env) lx s1 limit nr ex /\
     env_rel l env env1 ==> env_rel lx env env1
 Proof
   rw [OptionalLetLet_def,GSYM db_varsTheory.vars_to_list_def,
@@ -354,19 +416,27 @@ Proof
 QED
 
 Theorem OptionalLetLet_nr:
-   (ys,l,s',nr') = OptionalLetLet e (LENGTH env) lx s1 limit nr ==>
+   (ys,l,s',nr',ex') = OptionalLetLet e (LENGTH env) lx s1 limit nr ex ==>
     nr' = nr
 Proof
   rw [OptionalLetLet_def,GSYM db_varsTheory.vars_to_list_def,
       GSYM db_varsTheory.vars_flatten_def,env_rel_def] \\ fs []
 QED
 
-Theorem compile_correct = Q.prove(`
-  !xs env s1 ys env1 res s2 extra l s nr.
-      compile limit (LENGTH env) xs = (ys,l,s,nr) /\ env_rel l env env1 /\
+Theorem env_rel_Shift[local]:
+  env_rel (Shift (LENGTH a) l) env env1 ⇒ env_rel l (a ++ env) (a ++ env1)
+Proof
+  fs [env_rel_def,LIST_RELi_EL_EQN] \\ rw []
+  \\ Cases_on `i < LENGTH a` \\ fs [EL_APPEND1,NOT_LESS,EL_APPEND2]
+QED
+
+Theorem compile_correct_lemma[local]:
+  !xs env s1 ys env1 res s2 extra l s nr ex.
+      compile limit (LENGTH env) xs = (ys,l,s,nr,ex) /\ env_rel l env env1 /\
       (evaluate (xs,env,s1) = (res,s2)) /\ res <> Rerr(Rabort Rtype_error) ==>
       (evaluate (ys,env1 ++ extra,s1) = (res,s2)) /\
-      (nr ==> !e. res <> Rerr (Rraise e))`,
+      (nr ==> !e. res <> Rerr (Rraise (Exn e)))
+Proof
   SIMP_TAC std_ss [Once EQ_SYM_EQ]
   \\ recInduct evaluate_ind \\ rpt conj_tac \\ rpt gen_tac \\ strip_tac
   \\ FULL_SIMP_TAC std_ss [compile_def,evaluate_def]
@@ -441,11 +511,14 @@ Theorem compile_correct = Q.prove(`
     \\ Cases_on `nr1` \\ fs [] \\ rveq
     THEN1
      (Cases_on `q` \\ fs [] \\ rveq \\ fs []
-      \\ Cases_on `e` \\ fs [] \\ rfs [] \\ rveq \\ fs [])
+      \\ Cases_on `e` \\ fs [] \\ rfs [] \\ rveq \\ fs []
+      \\ rename1 `Rraise rr` \\ Cases_on `rr` \\ fs []
+      \\ res_tac \\ fs [])
     \\ fs [evaluate_def,env_rel_mk_Union]
     \\ drule evaluate_LetLet \\ fs []
     \\ every_case_tac \\ fs [ADD1] \\ rw [] \\ rfs[]
-    \\ `env_rel l2 (a::env) (a::env1)` by
+    \\ rename1 `evaluate ([x2],exn::env,_) = _`
+    \\ `env_rel l2 (exn::env) (exn::env1)` by
      (fs [env_rel_def,LIST_RELi_EL_EQN]
       \\ Cases \\ fs [ADD1]) \\ res_tac \\ fs [])
   THEN1 (* Op *)
@@ -480,7 +553,23 @@ Theorem compile_correct = Q.prove(`
     \\ imp_res_tac OptionalLetLet_nr
     \\ fs [env_rel_mk_Union] \\ strip_tac
     \\ Cases_on `evaluate (xs,env,s1)` \\ Cases_on `q` \\ fs [] \\ rw[]
-    \\ res_tac \\ fs [evaluate_def]))
+    \\ res_tac \\ fs [evaluate_def])
+  THEN1 (* Join *)
+   (fs [env_rel_mk_Union] \\ rpt gen_tac \\ strip_tac
+    \\ drule (GEN_ALL OptionalLetLet_IMP) \\ strip_tac
+    \\ pop_assum match_mp_tac
+    \\ drule (GEN_ALL OptionalLetLet_limit)
+    \\ imp_res_tac OptionalLetLet_nr
+    \\ fs [env_rel_mk_Union] \\ strip_tac
+    \\ gvs [AllCaseEqs(),evaluate_def] \\ rw []
+    \\ res_tac \\ imp_res_tac env_rel_Shift
+    \\ res_tac \\ fs [] \\ metis_tac [])
+  (* Exit *)
+  \\ rw [] \\ gvs [AllCaseEqs(),evaluate_def]
+  \\ res_tac \\ fs []
+QED
+
+Theorem compile_correct = compile_correct_lemma
   |> Q.SPECL [`xs`,`env`,`s1`,`ys`,`env`,`res`,`s2`,`[]`]
   |> SIMP_RULE std_ss [APPEND_NIL,env_rel_refl];
 
@@ -514,11 +603,11 @@ QED
 Theorem compile_seqs_correct:
    !l x acc s1 s2 s3 res res3.
       evaluate ([x],[],s1) = (res,s2) /\
-      (!y r. acc = SOME y /\ res = Rval r ==>
+      (!y ok r. acc = SOME (y,ok) /\ res = Rval r ==>
              res3 <> Rerr (Rabort Rtype_error) /\
              evaluate ([y],[],s2) = (res3,s3)) /\
       res <> Rerr (Rabort Rtype_error) ==>
-      evaluate ([compile_seqs l x acc],[],s1) =
+      evaluate ([FST (compile_seqs l x acc)],[],s1) =
         if acc = NONE then (res,s2) else
           case res of Rval _ => (res3,s3) | _ => (res,s2)
 Proof
@@ -526,17 +615,20 @@ Proof
   \\ once_rewrite_tac [compile_seqs_def]
   \\ Cases_on `dest_Seq x` \\ fs []
   THEN1
-   (CASE_TAC \\ fs []
+   (pairarg_tac \\ drule compile_exp_ex_thm \\ strip_tac \\ gvs []
+    \\ CASE_TAC \\ fs []
     THEN1 (match_mp_tac compile_correct \\ fs [])
+    \\ PairCases_on `x'` \\ fs []
     \\ fs [bvlSemTheory.evaluate_def]
     \\ drule (GEN_ALL compile_correct) \\ fs [] \\ rw []
     \\ CASE_TAC \\ fs []
     \\ pop_assum kall_tac
     \\ rename1 `evaluate ([y],[],s2) = (res3,s3)`
     \\ `FST (evaluate ([y],[],s2)) <> Rerr (Rabort Rtype_error)` by fs []
-    \\ drule evaluate_expand_env \\ fs [])
+    \\ drule evaluate_expand_env \\ fs [evaluate_def])
   \\ rename1 `dest_Seq x = SOME y` \\ PairCases_on `y`
   \\ fs [dest_Seq_thm] \\ rveq
+  \\ Cases_on `compile_seqs l y1 acc`
   \\ fs [evaluate_def]
   \\ Cases_on `evaluate ([y0],[],s1)` \\ fs []
   \\ rename1 `evaluate ([y0],[],s1) = (res5,s5)`
@@ -551,7 +643,8 @@ Proof
   \\ strip_tac \\ rveq \\ fs [] \\ rveq \\ fs []
   \\ qpat_x_assum `!x1 x2 x3 x4. _` kall_tac
   \\ first_x_assum drule \\ fs []
-  \\ Cases_on `acc` \\ fs []
+  \\ namedCases_on `acc` ["","acc1"] \\ fs []
+  \\ Cases_on `acc1` \\ fs []
 QED
 
 Theorem compile_any_correct:
@@ -624,7 +717,7 @@ QED
 
 Theorem bVarBound_OptionalLetLet:
    bVarBound m [e] /\ n <= m ==>
-    bVarBound m (FST (OptionalLetLet e n l s limit nr))
+    bVarBound m (FST (OptionalLetLet e n l s limit nr ex))
 Proof
   rw [OptionalLetLet_def,bVarBound_LetLet]
 QED
@@ -661,18 +754,20 @@ QED
 
 Theorem compile_seqs_bVarBound:
    !l x acc.
-      (!y. acc = SOME y ==> bVarBound 0 [y]) ==>
-      bVarBound 0 [compile_seqs l x acc]
+      (!y ok. acc = SOME (y,ok) ==> bVarBound 0 [y]) ==>
+      bVarBound 0 [FST (compile_seqs l x acc)]
 Proof
   HO_MATCH_MP_TAC compile_seqs_ind \\ rw []
   \\ once_rewrite_tac [compile_seqs_def]
   \\ Cases_on `dest_Seq x` \\ fs []
   THEN1
-   (CASE_TAC \\ fs [compile_exp_bVarBound]
+   (pairarg_tac \\ drule compile_exp_ex_thm \\ strip_tac \\ gvs []
+    \\ CASE_TAC \\ fs [compile_exp_bVarBound]
+    \\ PairCases_on `x'` \\ rw [compile_exp_bVarBound]
     \\ match_mp_tac bVarBound_LESS_EQ
     \\ asm_exists_tac \\ fs [])
   \\ rename1 `dest_Seq x = SOME y` \\ PairCases_on `y`
-  \\ fs [] \\ first_x_assum match_mp_tac \\ fs []
+  \\ fs [] \\ Cases_on `compile_seqs l y1 acc` \\ fs []
 QED
 
 Theorem bEvery_CONS:
@@ -694,15 +789,57 @@ Proof
   rw [SmartLet_def,handle_ok_def] \\ fs [NULL_EQ,LENGTH_NIL,handle_ok_def]
 QED
 
-Theorem handle_ok_OptionalLetLet:
-   handle_ok [e] /\ bVarBound n [e] ==>
-    handle_ok (FST (OptionalLetLet e n lx s l nr))
+Theorem exits_below_LetLet:
+   exits_below k [LetLet n fvs e] <=> exits_below k [e]
 Proof
-  rw [OptionalLetLet_def] \\ fs [handle_ok_def]
+  `∀xs. exits_below k (MAP Var xs)` by
+    (rw [] \\ once_rewrite_tac [exits_below_EVERY]
+     \\ simp [EVERY_MAP,exits_below_def])
+  \\ `∀f m. (∀i. exits_below k [f i]) ⇒ exits_below k (GENLIST f m)` by
+    (rw [] \\ once_rewrite_tac [exits_below_EVERY] \\ simp [EVERY_GENLIST])
+  \\ fs [LetLet_def,exits_below_def]
+  \\ qmatch_goalsub_abbrev_tac `SmartLet ys e`
+  \\ `exits_below k ys` by
+    (fs [Abbr`ys`] \\ first_x_assum irule \\ rw []
+     \\ CASE_TAC \\ fs [exits_below_def])
+  \\ rw [SmartLet_def,exits_below_def]
+QED
+
+Theorem exits_below_OptionalLetLet:
+   OptionalLetLet e n lx s l nr ex = (ys,l1,s1,nr1,ex1) /\
+   exits_below ex [e] ==>
+   exits_below ex1 ys
+Proof
+  rw [OptionalLetLet_def] \\ gvs [exits_below_def,exits_below_LetLet]
+QED
+
+Theorem compile_exits_below:
+   ∀l n xs ys lx s nr ex.
+      compile l n xs = (ys,lx,s,nr,ex) ⇒ exits_below ex ys
+Proof
+  ho_match_mp_tac compile_ind \\ rw [] \\ fs [compile_def]
+  \\ rpt (pairarg_tac \\ fs []) \\ gvs [exits_below_def,AllCaseEqs()]
+  \\ imp_res_tac compile_sing \\ gvs [exits_below_def]
+  >~ [‘exits_below _ (_::_)’] >- (
+    once_rewrite_tac [exits_below_CONS]
+    \\ rw [] \\ irule exits_below_mono \\ first_x_assum $ irule_at Any \\ fs [])
+  \\ rpt (drule_then irule exits_below_OptionalLetLet)
+  \\ simp [exits_below_def]
+  \\ rw [] \\ irule exits_below_mono \\ first_x_assum $ irule_at Any
+  \\ fs [MAX_DEF]
+QED
+
+Theorem handle_ok_OptionalLetLet:
+   handle_ok [e] /\ bVarBound n [e] /\ exits_below ex [e] ==>
+    handle_ok (FST (OptionalLetLet e n lx s l nr ex))
+Proof
+  rw [OptionalLetLet_def] \\ gvs [handle_ok_def]
   \\ reverse conj_tac THEN1
-   (fs [LetLet_def,handle_ok_SmartLet]
+   (conj_tac THEN1 fs [exits_below_LetLet]
+    \\ fs [LetLet_def,handle_ok_SmartLet]
     \\ match_mp_tac handle_ok_Var_Const_list
     \\ rw [EVERY_MEM,MEM_GENLIST] \\ every_case_tac \\ fs [])
+  \\ fs [let_ok_def,exits_below_LetLet]
   \\ fs [let_ok_def,LetLet_def]
   \\ fs [LetLet_def,EVERY_MEM,MEM_MAP,PULL_EXISTS,isVar_def]
   \\ conj_tac THEN1
@@ -724,10 +861,15 @@ Proof
   \\ fs [handle_ok_def]
   \\ fs [LetLet_def,EVERY_MEM,MEM_MAP,PULL_EXISTS,isVar_def]
   \\ imp_res_tac compile_IMP_LENGTH \\ fs []
-  \\ TRY (match_mp_tac handle_ok_OptionalLetLet)
+  >>~- ([‘OptionalLetLet’],
+    match_mp_tac handle_ok_OptionalLetLet
+    \\ imp_res_tac compile_IMP_bVarBound
+    \\ imp_res_tac compile_exits_below
+    \\ fs [handle_ok_def,exits_below_def] \\ rw [] \\ fs []
+    \\ irule exits_below_mono \\ first_x_assum $ irule_at Any
+    \\ fs [MAX_DEF])
   \\ imp_res_tac compile_IMP_bVarBound
   \\ fs [handle_ok_def]
-  >- (rw[] \\ fs[])
   \\ conj_tac
   >- (
     conj_tac
@@ -760,28 +902,43 @@ Proof
   \\ fs []
 QED
 
+Theorem compile_exp_ex_exits_below:
+   compile_exp_ex l n x = (y,T) ==> exits_below 0 [y]
+Proof
+  rw [compile_exp_ex_def] \\ pairarg_tac \\ gvs []
+  \\ imp_res_tac bvl_handleTheory.compile_sing \\ gvs []
+  \\ imp_res_tac compile_exits_below
+QED
+
 Theorem compile_seqs_handle_ok:
    !l x acc.
-      (!y. acc = SOME y ==> handle_ok [y] /\ bVarBound 0 [y]) ==>
-      handle_ok [compile_seqs l x acc]
+      (!y ok. acc = SOME (y,ok) ==>
+              handle_ok [y] /\ bVarBound 0 [y] /\ (ok ==> exits_below 0 [y])) ==>
+      handle_ok [FST (compile_seqs l x acc)] /\
+      (SND (compile_seqs l x acc) ==> exits_below 0 [FST (compile_seqs l x acc)])
 Proof
-  HO_MATCH_MP_TAC compile_seqs_ind \\ rw []
+  HO_MATCH_MP_TAC compile_seqs_ind
+  \\ ntac 2 (rpt gen_tac \\ strip_tac)
   \\ once_rewrite_tac [compile_seqs_def]
   \\ Cases_on `dest_Seq x` \\ fs []
   THEN1
-   (CASE_TAC \\ fs [compile_exp_handle_ok]
-    \\ fs [handle_ok_def,compile_exp_handle_ok]
-    \\ fs [let_ok_def])
+   (pairarg_tac \\ drule compile_exp_ex_thm \\ strip_tac \\ gvs []
+    \\ CASE_TAC \\ fs [compile_exp_handle_ok]
+    >- (rw [] \\ imp_res_tac compile_exp_ex_exits_below)
+    \\ PairCases_on `x'` \\ fs []
+    \\ rw [] \\ imp_res_tac compile_exp_ex_exits_below
+    \\ fs [handle_ok_def,compile_exp_handle_ok,exits_below_def,let_ok_def])
   \\ rename1 `dest_Seq x = SOME y` \\ PairCases_on `y`
-  \\ fs [] \\ first_x_assum match_mp_tac \\ fs []
-  \\ match_mp_tac compile_seqs_bVarBound \\ fs []
+  \\ qspecl_then [`l`,`y1`,`acc`] mp_tac compile_seqs_bVarBound
+  \\ impl_tac THEN1 (rw [] \\ res_tac)
+  \\ Cases_on `compile_seqs l y1 acc` \\ fs []
 QED
 
 Theorem compile_any_handle_ok:
    handle_ok [compile_any split_seq l n x]
 Proof
   rw [compile_any_def,compile_exp_handle_ok]
-  \\ match_mp_tac compile_seqs_handle_ok \\ fs []
+  \\ rw [compile_seqs_handle_ok]
 QED
 
 Theorem handle_ok_CONS:
@@ -847,23 +1004,21 @@ Theorem get_code_labels_handle_simp:
 Proof
   ho_match_mp_tac handle_simp_ind
   \\ rw [] \\ once_rewrite_tac [handle_simp_def] \\ fs []
-  >- fs [SUBSET_DEF]
-  >- fs [SUBSET_DEF]
-  >- fs [SUBSET_DEF]
-  >- fs [SUBSET_DEF]
-  >- fs [SUBSET_DEF]
-  \\ reverse (Cases_on ‘dest_handle_Raise c’) \\ gvs []
-  >-
-   (gvs [DefnBase.one_line_ify NONE dest_handle_Raise_def, AllCaseEqs()]
-    \\ gvs [get_code_labels_handle_adj_vars] \\ fs [SUBSET_DEF])
-  \\ reverse (Cases_on ‘dest_handle_Let c’) \\ gvs []
-  >-
-   (gvs [DefnBase.one_line_ify NONE dest_handle_Let_def, AllCaseEqs()]
-    \\ fs [SUBSET_DEF] \\ metis_tac [])
-  \\ Cases_on ‘dest_handle_If c’ \\ fs []
-  \\ gvs [DefnBase.one_line_ify NONE dest_handle_If_def, AllCaseEqs()]
-  \\ gvs [get_code_labels_handle_adj_vars] \\ fs [SUBSET_DEF]
-  \\ metis_tac []
+  >~ [‘dest_handle_Raise’]
+  >- (
+    reverse (Cases_on ‘dest_handle_Raise c’) \\ gvs []
+    >-
+     (gvs [DefnBase.one_line_ify NONE dest_handle_Raise_def, AllCaseEqs()]
+      \\ gvs [get_code_labels_handle_adj_vars] \\ fs [SUBSET_DEF])
+    \\ reverse (Cases_on ‘dest_handle_Let c’) \\ gvs []
+    >-
+     (gvs [DefnBase.one_line_ify NONE dest_handle_Let_def, AllCaseEqs()]
+      \\ fs [SUBSET_DEF] \\ metis_tac [])
+    \\ Cases_on ‘dest_handle_If c’ \\ fs []
+    \\ gvs [DefnBase.one_line_ify NONE dest_handle_If_def, AllCaseEqs()]
+    \\ gvs [get_code_labels_handle_adj_vars] \\ fs [SUBSET_DEF]
+    \\ metis_tac [])
+  \\ fs [SUBSET_DEF]
 QED
 
 Theorem compile_exp_code_labels:
@@ -885,14 +1040,16 @@ QED
 
 Theorem compile_seqs_code_labels:
    !cut e acc.
-     get_code_labels (compile_seqs cut e acc) SUBSET
+     get_code_labels (FST (compile_seqs cut e acc)) SUBSET
      get_code_labels e UNION
-     (case acc of NONE => {} | SOME r => get_code_labels r)
+     (case acc of NONE => {} | SOME (r,ok) => get_code_labels r)
 Proof
   ho_match_mp_tac bvl_handleTheory.compile_seqs_ind \\ rw []
   \\ rw [Once bvl_handleTheory.compile_seqs_def]
   \\ rpt (PURE_TOP_CASE_TAC \\ fs []) \\ rw []
-  \\ fs [dest_Seq_thm] \\ rw []
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ imp_res_tac compile_exp_ex_thm
+  \\ fs [dest_Seq_thm,pair_CASE_def] \\ rw []
   \\ metis_tac [compile_exp_code_labels, SUBSET_UNION, SUBSET_TRANS, UNION_SUBSET]
 QED
 

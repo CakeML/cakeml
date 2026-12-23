@@ -170,9 +170,9 @@ QED
 Definition to_data_all_def:
   to_data_all (c:config) p =
     let (ps,c,p) = to_bvi_all c p in
-    let p = MAP (λ(a,n,e,md). (a,n,FST (compile n (COUNT_LIST n) T [] [e]),md)) p in
+    let p = MAP (λ(a,n,e,md). (a,n,FST (compile n (COUNT_LIST n) T [] [] [e]),md)) p in
     let ps = ps ++ [(«after bvi_to_data»,Data p)] in
-    let p = MAP (λ(a,n,e,md). (a,n,FST (data_live$compile e LN),md)) p in
+    let p = MAP (λ(a,n,e,md). (a,n,FST (data_live$compile e [] LN),md)) p in
     let ps = ps ++ [(«after data_live»,Data p)] in
     let p = MAP (λ(a,n,e,md). (a,n,data_simp$simp e Skip,md)) p in
     let ps = ps ++ [(«after data_simp»,Data p)] in

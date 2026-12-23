@@ -95,6 +95,19 @@ Proof
   simp [pat_bindings_compile_pat]
 QED
 
+Theorem EVERY_rows_MAP[local]:
+  ∀pes.
+    (∀p g e a. MEM (p,g,e) pes ∧ g = SOME a ⇒ (P (f a) ⇔ P a)) ∧
+    (∀p g e. MEM (p,g,e) pes ⇒ (P (f e) ⇔ P e)) ⇒
+    (EVERY (λ(p,g,e). OPTION_ALL P g ∧ P e)
+       (MAP (λ(p,g,e). (h p,OPTION_MAP f g,f e)) pes) ⇔
+     EVERY (λ(p,g,e). OPTION_ALL P g ∧ P e) pes)
+Proof
+  Induct \\ simp [] \\ qx_gen_tac ‘row’ \\ PairCases_on ‘row’
+  \\ Cases_on ‘row1’ \\ rw [] \\ gvs [DISJ_IMP_THM, FORALL_AND_THM]
+  \\ metis_tac []
+QED
+
 Theorem check_exp_constructors_compile_exp[simp]:
   ∀e envc. check_exp_constructors envc (compile_exp e) =
            check_exp_constructors envc e
@@ -102,6 +115,9 @@ Proof
   ho_match_mp_tac compile_exp_ind
   \\ rw [compile_exp_def]
   \\ every_case_tac
+  >>~- ([‘OPTION_MAP _ _’],
+    simp [check_exp_constructors_def] \\ AP_TERM_TAC
+    \\ irule EVERY_rows_MAP \\ simp [] \\ metis_tac [])
   \\ gvs [check_exp_constructors_def, EVERY_MAP, EVERY_MEM, FORALL_PROD,
           do_con_check_def]
   \\ metis_tac []
@@ -803,6 +819,23 @@ Proof
   \\ qpat_x_assum ‘∀n. n < LENGTH refs1 ⇒ _’ drule \\ rw [] \\ gvs []
 QED
 
+Theorem LIST_REL_rename_reorder_bindings[local]:
+  LIST_REL (λ(n1,x1) (n2,x2). n2 = rename n1 ∧ R x1 x2) bs1 bs2 ∧
+  (∀n. MEM n names ⇒ MEM n (MAP FST bs1)) ⇒
+  LIST_REL (λ(n1,x1) (n2,x2). n2 = rename n1 ∧ R x1 x2)
+    (reorder_bindings names bs1) (reorder_bindings (MAP rename names) bs2)
+Proof
+  strip_tac
+  \\ simp [reorder_bindings_def, MAP_MAP_o, o_DEF, EVERY2_MAP]
+  \\ irule EVERY2_refl \\ rw []
+  \\ first_x_assum drule
+  \\ qpat_x_assum ‘LIST_REL _ _ _’ mp_tac
+  \\ qid_spec_tac ‘bs2’
+  \\ Induct_on ‘bs1’
+  \\ simp [PULL_EXISTS, FORALL_PROD]
+  \\ rw [] \\ gvs []
+QED
+
 Theorem pmatch_rel:
   (∀envC refs1 p v1 bs1 refs2 v2 bs2.
      pmatch envC refs1 p v1 bs1 ≠ Match_type_error ∧
@@ -835,6 +868,7 @@ Proof
   >- suspend "con"
   >- suspend "tup"
   >- suspend "ref"
+  >- suspend "or"
   \\ suspend "list"
 QED
 
@@ -854,6 +888,19 @@ QED
 Resume pmatch_rel[tup]:
   Cases_on ‘LENGTH ps = LENGTH ys’ \\ gvs []
   \\ first_x_assum drule_all \\ simp []
+QED
+
+Resume pmatch_rel[or]:
+  qmatch_asmsub_rename_tac ‘PERM (pat_bindings p1) (pat_bindings p2)’
+  \\ Cases_on ‘PERM (pat_bindings p1) (pat_bindings p2)’
+  \\ gvs [pat_bindings_compile_pat, PERM_MAP]
+  \\ Cases_on ‘pmatch envC refs1 p1 v1 bs1’ \\ gvs []
+  \\ Cases_on ‘pmatch envC refs1 p2 v1 []’ \\ gvs []
+  \\ first_x_assum drule_all \\ strip_tac
+  \\ first_x_assum drule_all \\ strip_tac \\ gvs []
+  \\ irule LIST_REL_APPEND_suff \\ simp []
+  \\ irule LIST_REL_rename_reorder_bindings \\ simp []
+  \\ imp_res_tac (cj 1 pmatch_extend) \\ gvs [] \\ metis_tac [MEM_PERM]
 QED
 
 Resume pmatch_rel[ref]:
@@ -2144,7 +2191,8 @@ Theorem compile_evaluate_lemma:
        v_rel fr pe v v2 ∧ v_rel fr pe err_v err_v2 ⇒
        ∃ck fr1 t1 r1.
          evaluate_match (t with clock := t.clock + ck) env2 v2
-           (MAP (λ(p,e). (compile_pat p, compile_exp e)) pes) err_v2 =
+           (MAP (λ(p,g,e). (compile_pat p,OPTION_MAP compile_exp g,compile_exp e))
+              pes) err_v2 =
            (t1,r1) ∧
          fr ⊑ fr1 ∧ state_rel H G C fr1 pe s1 t1 ∧
          res_rel (LIST_REL (v_rel fr1 pe)) (v_rel fr1 pe) r r1) ∧
@@ -2634,8 +2682,37 @@ Resume compile_evaluate_lemma[match_cons]:
   \\ simp []
   \\ strip_tac
   \\ drule_all env_rel_alist_to_ns \\ strip_tac
+  >- (
+    first_x_assum drule_all \\ strip_tac
+    \\ qexistsl_tac [‘ck’,‘fr1’] \\ simp [])
+  \\ qpat_x_assum ‘∀G C fr pe t env2. _ ⇒
+       ∃ck fr1 t1 r1. evaluate _ _ [compile_exp ge] = _ ∧ _’ drule_all \\ strip_tac
+  >~ [‘evaluate s _ [ge] = (_,Rerr err)’] >- (
+    qexistsl_tac [‘ck’,‘fr1’] \\ simp []
+    \\ Cases_on ‘err’ \\ gvs [])
+  \\ imp_res_tac evaluate_sing \\ gvs []
+  >- (
+    drule_then (qspec_then ‘T’ assume_tac) (GEN_ALL v_rel_Boolv) \\ gvs []
+    \\ drule_all env_rel_SUBMAP \\ strip_tac
+    \\ first_x_assum drule_all \\ strip_tac
+    \\ qpat_assum ‘evaluate (t with clock := _) _ [compile_exp ge] = _’
+         (mp_tac o MATCH_MP lift_exp)
+    \\ simp [] \\ disch_then (qspec_then ‘ck'’ assume_tac)
+    \\ qexistsl_tac [‘ck + ck'’,‘fr1'’]
+    \\ gvs [MAP_MAP_o, o_DEF, LAMBDA_PROD]
+    \\ metis_tac [SUBMAP_TRANS])
+  \\ drule_then (qspec_then ‘F’ assume_tac) (GEN_ALL v_rel_Boolv) \\ gvs []
+  \\ ‘refs_rel fr1 pe st'.refs t1.refs’ by gvs [state_rel_def]
+  \\ ‘env_rel fr1 pe env env2 ∧ v_rel fr1 pe v v2 ∧ v_rel fr1 pe err_v err_v2’
+    by metis_tac [env_rel_SUBMAP, v_rel_SUBMAP]
+  \\ drule_all can_pmatch_all_rel \\ strip_tac
   \\ first_x_assum drule_all \\ strip_tac
-  \\ qexistsl_tac [‘ck’,‘fr1’] \\ simp []
+  \\ qpat_assum ‘evaluate (t with clock := _) _ [compile_exp ge] = _’
+       (mp_tac o MATCH_MP lift_exp)
+  \\ simp [] \\ disch_then (qspec_then ‘ck'’ assume_tac)
+  \\ qexistsl_tac [‘ck + ck'’,‘fr1'’]
+  \\ gvs [MAP_MAP_o, o_DEF, LAMBDA_PROD]
+  \\ metis_tac [SUBMAP_TRANS]
 QED
 
 Resume compile_evaluate_lemma[decs_nil]:

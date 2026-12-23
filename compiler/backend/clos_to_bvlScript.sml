@@ -483,7 +483,14 @@ Definition compile_exps_def:
        ([Handle (HD c1) (HD c2)], aux2)) /\
   (compile_exps max_app [Call t ticks dest xs] aux =
      let (c1,aux1) = compile_exps max_app xs aux in
-       ([Call ticks (SOME (dest + (num_stubs max_app))) c1],aux1))
+       ([Call ticks (SOME (dest + (num_stubs max_app))) c1],aux1)) /\
+  (compile_exps max_app [Join t n x1 x2] aux =
+     let (c2,aux1) = compile_exps max_app [x2] aux in
+     let (c1,aux2) = compile_exps max_app [x1] aux1 in
+       ([Join n (HD c1) (HD c2)], aux2)) /\
+  (compile_exps max_app [Exit t n xs] aux =
+     let (c1,aux1) = compile_exps max_app xs aux in
+       ([Exit n c1],aux1))
 Termination
   WF_REL_TAC `measure (list_size exp_size o FST o SND)` >>
   srw_tac [ARITH_ss] [list_size_pair_size_MAP_FST_SND]
@@ -563,6 +570,13 @@ Definition compile_exp_sing_def:
   (compile_exp_sing max_app (Call t ticks dest xs) aux =
      let (c1,aux1) = compile_exp_list max_app xs aux in
        (Call ticks (SOME (dest + (num_stubs max_app))) c1,aux1)) ∧
+  (compile_exp_sing max_app (Join t n x1 x2) aux =
+     let (c2,aux1) = compile_exp_sing max_app x2 aux in
+     let (c1,aux2) = compile_exp_sing max_app x1 aux1 in
+       (Join n c1 c2, aux2)) /\
+  (compile_exp_sing max_app (Exit t n xs) aux =
+     let (c1,aux1) = compile_exp_list max_app xs aux in
+       (Exit n c1,aux1)) ∧
 
   (compile_exp_list max_app [] aux = ([],aux)) /\
   (compile_exp_list max_app ((x:closLang$exp)::xs) aux =
@@ -620,7 +634,9 @@ Definition get_src_names_def:
     (let l0 = get_src_names (MAP SND funs) l in
      let l1 = get_src_names [x] l0 in
        case loc_opt of NONE => l1
-                       | SOME n => add_src_names n names l1)
+                       | SOME n => add_src_names n names l1) ∧
+  get_src_names [Join _ _ x y] l = get_src_names [x] (get_src_names [y] l) ∧
+  get_src_names [Exit _ _ xs] l = get_src_names xs l
 Termination
   WF_REL_TAC ‘measure (list_size closLang$exp_size o FST)’
   \\ srw_tac [ARITH_ss] [list_size_pair_size_MAP_FST_SND]
@@ -648,6 +664,9 @@ Definition get_src_names_sing_def:
      let l1 = get_src_names_sing x l0 in
        case loc_opt of NONE => l1
                        | SOME n => add_src_names n names l1) ∧
+  get_src_names_sing (Join _ _ x y) l =
+    get_src_names_sing x (get_src_names_sing y l) ∧
+  get_src_names_sing (Exit _ _ xs) l = get_src_names_list xs l ∧
 
   get_src_names_list [] l = l ∧
   get_src_names_list (x::xs) l = get_src_names_list xs (get_src_names_sing x l)

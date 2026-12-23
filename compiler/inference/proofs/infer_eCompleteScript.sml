@@ -1365,16 +1365,6 @@ Proof
   metis_tac []
 QED
 
-Theorem type_p_pat_bindings:
- (∀tvs tenv p t new_bindings.
-  type_p tvs tenv p t new_bindings ⇒ MAP FST new_bindings = pat_bindings p) ∧
- (∀tvs tenv ps ts new_bindings.
-  type_ps tvs tenv ps ts new_bindings ⇒ MAP FST new_bindings = pats_bindings ps)
-Proof
- ho_match_mp_tac type_p_ind >>
- rw [pat_bindings_def]
-QED
-
 Theorem t_compat_ground_walkstar[local]:
   t_compat s s' ∧ check_t n {} (t_walkstar s h) ⇒
   t_walkstar s' h = t_walkstar s h
@@ -1396,6 +1386,27 @@ Proof
   rw[]>>
   first_x_assum(qspecl_then[`count n`,`s`,`tvs`,`t`] mp_tac)>>
   impl_tac>>fs[]
+QED
+
+Theorem infer_e_sub_completion[local]:
+  infer_e l ienv e st = (M_success t, st') ∧
+  sub_completion n st'.next_uvar st'.subst constraints s ∧
+  FDOM s = count st'.next_uvar ∧
+  t_wfs st.subst ∧
+  ienv_ok (count st.next_uvar) ienv
+  ⇒
+  st.next_uvar ≤ st'.next_uvar ∧ t_wfs st'.subst ∧ t_wfs s ∧
+  check_t 0 (count st'.next_uvar) t ∧
+  check_t n {} (t_walkstar s t)
+Proof
+  strip_tac >>
+  drule_all (cj 1 infer_e_wfs) >> strip_tac >>
+  drule (cj 1 infer_e_next_uvar_mono) >> strip_tac >>
+  `t_wfs s` by metis_tac [sub_completion_wfs] >>
+  `check_t 0 (count st'.next_uvar) t`
+    by (drule (cj 1 infer_e_check_t) >> fs [ienv_ok_def]) >>
+  simp [] >>
+  irule sub_completion_completes >> fs [sub_completion_def]
 QED
 
 Theorem infer_p_complete:
@@ -2212,14 +2223,8 @@ Proof
       simp [] >> strip_tac >>
       rename1 `infer_e l ienv2 ge _ = (M_success tg, st2)` >>
       rename1 `sub_completion _ st2.next_uvar st2.subst c2 s2` >>
-      drule (cj 1 infer_e_wfs) >>
-      drule (cj 1 infer_e_next_uvar_mono) >>
-      simp [] >> rpt strip_tac >>
-      `t_wfs s2` by metis_tac [sub_completion_wfs] >>
-      `check_t 0 (count st2.next_uvar) tg`
-        by (drule (cj 1 infer_e_check_t) >> fs [ienv_ok_def]) >>
-      `check_t (num_tvs tenvE) {} (t_walkstar s2 tg)`
-        by (irule sub_completion_completes >> fs [sub_completion_def]) >>
+      drule infer_e_sub_completion >> simp [] >>
+      disch_then drule >> simp [] >> strip_tac >>
       `t_walkstar s2 tg = t_walkstar s2 (Infer_Tapp [] Tbool_num)`
         by (
           drule check_t_empty_unconvert_convert_id >>
@@ -2247,14 +2252,7 @@ Proof
   simp [] >> strip_tac >>
   rename1 `infer_e l ienv2 e st3 = (M_success te, st4)` >>
   rename1 `sub_completion _ st4.next_uvar st4.subst c4 s4` >>
-  drule (cj 1 infer_e_wfs) >>
-  drule (cj 1 infer_e_next_uvar_mono) >>
-  simp [] >> rpt strip_tac >>
-  `t_wfs s4` by metis_tac [sub_completion_wfs] >>
-  `check_t 0 (count st4.next_uvar) te`
-    by (drule (cj 1 infer_e_check_t) >> fs [ienv_ok_def]) >>
-  `check_t (num_tvs tenvE) {} (t_walkstar s4 te)`
-    by (irule sub_completion_completes >> fs [sub_completion_def]) >>
+  drule_all infer_e_sub_completion >> strip_tac >>
   `t_compat s' s4` by metis_tac [t_compat_trans] >>
   `t_walkstar s4 t2' = t_walkstar s4 te`
     by metis_tac [t_compat_ground_walkstar, check_t_empty_unconvert_convert_id] >>
@@ -2566,14 +2564,7 @@ Proof
     simp [] >> strip_tac >>
     rename1 `infer_e loc ienv e st = (M_success te, st1)` >>
     rename1 `sub_completion _ st1.next_uvar st1.subst c1 s1` >>
-    drule (cj 1 infer_e_wfs) >>
-    drule (cj 1 infer_e_next_uvar_mono) >>
-    simp [] >> rpt strip_tac >>
-    `t_wfs s1` by metis_tac [sub_completion_wfs] >>
-    `check_t 0 (count st1.next_uvar) te`
-      by (drule (cj 1 infer_e_check_t) >> fs [ienv_ok_def]) >>
-    `check_t (num_tvs tenvE) {} (t_walkstar s1 te)`
-      by (irule sub_completion_completes >> fs [sub_completion_def]) >>
+    drule_all infer_e_sub_completion >> strip_tac >>
     `env_rel_complete s1 ienv tenv tenvE`
       by (
         irule env_rel_complete_t_compat >> simp [] >>
@@ -2975,14 +2966,7 @@ Proof
     simp [] >> strip_tac >>
     rename1 `infer_e loc ienv e st = (M_success te, st1)` >>
     rename1 `sub_completion _ st1.next_uvar st1.subst c1 s1` >>
-    drule (cj 1 infer_e_wfs) >>
-    drule (cj 1 infer_e_next_uvar_mono) >>
-    simp [] >> rpt strip_tac >>
-    `t_wfs s1` by metis_tac [sub_completion_wfs] >>
-    `check_t 0 (count st1.next_uvar) te`
-      by (drule (cj 1 infer_e_check_t) >> fs [ienv_ok_def]) >>
-    `check_t (num_tvs tenvE) {} (t_walkstar s1 te)`
-      by (irule sub_completion_completes >> fs [sub_completion_def]) >>
+    drule_all infer_e_sub_completion >> strip_tac >>
     `env_rel_complete s1 ienv tenv tenvE`
       by (
         irule env_rel_complete_t_compat >> simp [] >>
@@ -3024,12 +3008,8 @@ Proof
         simp [] >> strip_tac >>
         rename1 `infer_e loc ienv2 body st2 = (M_success tb, st3)` >>
         rename1 `sub_completion _ st3.next_uvar st3.subst c3 s3` >>
-        drule (cj 1 infer_e_wfs) >> simp [] >> strip_tac >>
-        `t_wfs s3` by metis_tac [sub_completion_wfs] >>
-        `check_t 0 (count st3.next_uvar) tb`
-          by (drule (cj 1 infer_e_check_t) >> fs [ienv_ok_def]) >>
-        irule check_t_to_check_freevars >>
-        irule sub_completion_completes >> fs [sub_completion_def]) >>
+        drule_all infer_e_sub_completion >> strip_tac >>
+        simp [check_t_to_check_freevars]) >>
     qspecl_then [`t'`, `st1`, `s1`, `num_tvs tenvE`, `c1`] mp_tac
       (SIMP_RULE bool_ss [LET_THM] (GEN_ALL extend_one_props)) >>
     impl_tac >- fs [sub_completion_def] >>

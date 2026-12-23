@@ -457,8 +457,9 @@ Theorem evaluate_apps_Clos_long[local]:
       LENGTH ts < s1.clock /\ LENGTH ts < LENGTH ys /\
       1 ≤ s1.max_app ==>
       evaluate_apps (Closure NONE [] env 1 (mk_Fns ts e1)) ys s1 =
-        case evaluate ([e1],REVERSE (TAKE (1+LENGTH ts) (REVERSE ys)) ++ env,
-                dec_clock (1+LENGTH ts) s1) of
+        case block_exits
+               (evaluate ([e1],REVERSE (TAKE (1+LENGTH ts) (REVERSE ys)) ++ env,
+                  dec_clock (1+LENGTH ts) s1)) of
         | (Rval [v],s) =>
              evaluate_apps v (REVERSE (DROP (1+LENGTH ts) (REVERSE ys))) s
         | res => res
@@ -469,7 +470,7 @@ Proof
   \\ Cases_on `ts` \\ fs [mk_Fns_def,evaluate_def]
   THEN1
    (fs [REVERSE_SNOC]
-    \\ Cases_on `evaluate ([e1],x::env,dec_clock 1 s1)` \\ fs []
+    \\ Cases_on `block_exits (evaluate ([e1],x::env,dec_clock 1 s1))` \\ fs []
     \\ Cases_on `q` \\ fs []
     \\ Cases_on `a` \\ fs []
     \\ Cases_on `t` \\ fs [])
@@ -589,7 +590,7 @@ Theorem do_app_lemma:
   state_rel s (t:('c,'ffi) closSem$state) /\ LIST_REL (v_rel s.max_app) xs ys ==>
     case do_app opp ys t of
     | Rerr err2 => (?err1. do_app opp xs s = Rerr err1 /\
-                           exc_rel (v_rel s.max_app) err1 err2)
+                           exc_rel (raised_rel (v_rel s.max_app)) err1 err2)
     | Rval (y,t1) => ?x s1. v_rel s.max_app x y /\ state_rel s1 t1 /\
                             do_app opp xs s = Rval (x,s1)
 Proof
@@ -620,7 +621,7 @@ Theorem do_install_lemma[local]:
     state_rel s t /\ LIST_REL (v_rel s.max_app) xs ys ==>
     case do_install xs s of
       | (Rerr err1, s1) => ?err2 t1. do_install ys t = (Rerr err2, t1) /\
-                            exc_rel (v_rel s.max_app) err1 err2 /\
+                            exc_rel (raised_rel (v_rel s.max_app)) err1 err2 /\
                             s1.max_app = s.max_app /\ state_rel s1 t1
       | (Rval exps1, s1) => ?exps2 t1. (s1.max_app = s.max_app /\
                                state_rel s1 t1) /\ (~ (exps1 = [])) /\
@@ -665,7 +666,7 @@ Theorem evaluate_intro_multi:
      state_rel s1 t1 /\ code_rel s1.max_app xs ys ==>
      ?res1 s2.
         (evaluate (xs,env1,s1) = (res1,s2)) /\
-        result_rel (LIST_REL (v_rel s1.max_app)) (v_rel s1.max_app) res1 res2 /\
+        result_rel (LIST_REL (v_rel s1.max_app)) (raised_rel (v_rel s1.max_app)) res1 res2 /\
         state_rel s2 t2) /\
    (!loc_opt f2 args2 (t1:('c,'ffi) closSem$state) res2 t2 f1 args1 s1.
      (evaluate_app loc_opt f2 args2 t1 = (res2,t2)) /\ loc_opt = NONE /\
@@ -673,7 +674,7 @@ Theorem evaluate_intro_multi:
      state_rel s1 t1 /\ LENGTH args1 <= s1.max_app ==>
      ?res1 s2.
        (evaluate_apps f1 args1 s1 = (res1,s2)) /\
-       result_rel (LIST_REL (v_rel s1.max_app)) (v_rel s1.max_app) res1 res2 /\
+       result_rel (LIST_REL (v_rel s1.max_app)) (raised_rel (v_rel s1.max_app)) res1 res2 /\
        state_rel s2 t2)
 Proof
   ho_match_mp_tac (evaluate_ind |> Q.SPEC `λ(x1,x2,x3). P0 x1 x2 x3`
@@ -765,7 +766,7 @@ Proof
     \\ Cases_on `h` \\ fs [code_rel_def,intro_multi_def] \\ rveq \\ fs []
     \\ fs [no_mti_def] \\ rveq \\ fs [intro_multi_def]
     \\ TRY pairarg_tac \\ fs [evaluate_def,HD_intro_multi]
-    \\ reverse (fs [evaluate_def,case_eq_thms,pair_case_eq] \\ rveq)
+    \\ reverse (fs [evaluate_def,case_eq_thms,pair_case_eq,CaseEq "raised"] \\ rveq)
     \\ first_x_assum drule \\ fs []
     \\ disch_then drule \\ fs []
     \\ disch_then (qspec_then `[e]` mp_tac) \\ fs []
@@ -794,9 +795,12 @@ Proof
       \\ TOP_CASE_TAC
       \\ TOP_CASE_TAC \\ rw [] \\ fs [] \\ rveq \\ fs []
       \\ fs [code_rel_def]
-      \\ fs [CaseEq "prod", CaseEq "result"] \\ first_x_assum drule
+      \\ fs [CaseEq "prod", CaseEq "result"]
+      \\ drule_then strip_assume_tac block_exits_imp
+      \\ first_x_assum drule
       \\ rpt (disch_then drule)
       \\ rw []
+      \\ drule_then drule block_exits_rel_rev \\ strip_tac \\ fs []
       \\ fs [result_rel_Rval2]
       \\ ho_match_mp_tac LIST_REL_LAST
       \\ fs []
@@ -961,6 +965,39 @@ Proof
     \\ Cases_on `h` \\ fs [code_rel_def,intro_multi_def] \\ rveq \\ fs []
     \\ fs [no_mti_def] \\ rveq \\ fs [intro_multi_def]
     \\ TRY pairarg_tac \\ fs [])
+  THEN1 (* Join *)
+   (Cases_on `xs` \\ fs [] \\ rveq
+    \\ Cases_on `h` \\ fs [code_rel_def,intro_multi_def] \\ rveq \\ fs []
+    \\ fs [no_mti_def] \\ rveq \\ fs [intro_multi_def]
+    \\ rpt (pairarg_tac \\ fs [])
+    \\ fs [evaluate_def,HD_intro_multi]
+    \\ qmatch_asmsub_rename_tac ‘evaluate (intro_multi _ [body],env2,t1)’
+    \\ Cases_on ‘evaluate (intro_multi s1.max_app [body],env2,t1)’ \\ fs []
+    \\ rename1 ‘_ = (r2,t3)’
+    \\ first_x_assum drule \\ fs []
+    \\ disch_then (qspec_then ‘[body]’ mp_tac) \\ fs []
+    \\ strip_tac \\ fs []
+    \\ rename1 ‘evaluate ([body],env1,s1) = (r1,s3)’
+    \\ ‘s1.max_app = s3.max_app’ by (imp_res_tac evaluate_const \\ fs [])
+    \\ reverse (Cases_on ‘∃vs. r1 = Rerr (Rraise (ExitTo 0 vs)) ∧ LENGTH vs = n’)
+    >- (Cases_on ‘r1’ \\ gvs [AllCaseEqs()]
+        \\ imp_res_tac LIST_REL_LENGTH \\ gvs [])
+    \\ gvs [] \\ imp_res_tac LIST_REL_LENGTH \\ gvs []
+    \\ first_x_assum match_mp_tac \\ simp []
+    \\ irule EVERY2_APPEND_suff \\ simp [])
+  THEN1 (* Exit *)
+   (Cases_on `xs` \\ fs [] \\ rveq
+    \\ Cases_on `h` \\ fs [code_rel_def,intro_multi_def] \\ rveq \\ fs []
+    \\ fs [no_mti_def] \\ rveq \\ fs [intro_multi_def]
+    \\ rpt (pairarg_tac \\ fs [])
+    \\ fs [evaluate_def]
+    \\ rename1 ‘EVERY no_mti es’
+    \\ Cases_on ‘evaluate (intro_multi s1.max_app es,env2,t1)’ \\ fs []
+    \\ first_x_assum drule \\ fs []
+    \\ disch_then (qspec_then ‘es’ mp_tac) \\ fs []
+    \\ strip_tac \\ fs []
+    \\ rename1 ‘evaluate (es,env1,s1) = (r1,s3)’
+    \\ Cases_on ‘r1’ \\ gvs [AllCaseEqs()])
   THEN1 (* app NIL *)
    (fs [evaluate_def,evaluate_apps_def] \\ rveq \\ fs [])
   (* app CONS *)
@@ -1117,7 +1154,8 @@ Proof
     \\ disch_then drule \\ fs []
     \\ disch_then kall_tac \\ fs [ADD1]
     \\ qmatch_goalsub_abbrev_tac `([_],e7,_)`
-    \\ Cases_on `evaluate ([e],e5,dec_clock (LENGTH ts + 1) t1)` \\ fs []
+    \\ Cases_on `block_exits (evaluate ([e],e5,dec_clock (LENGTH ts + 1) t1))` \\ fs []
+    \\ drule_then strip_assume_tac block_exits_imp \\ fs []
     \\ `LIST_REL (v_rel (dec_clock (LENGTH ts + 1) s1).max_app) e7 e5` by
      (unabbrev_all_tac
       \\ match_mp_tac EVERY2_APPEND_suff \\ fs [dec_clock_def]
@@ -1130,8 +1168,9 @@ Proof
     \\ fs [EVAL ``(dec_clock n s).max_app``]
     \\ impl_tac THEN1 fs [state_rel_def,dec_clock_def]
     \\ strip_tac \\ fs []
+    \\ drule_then drule block_exits_rel_rev \\ strip_tac \\ fs []
     \\ Cases_on `q` \\ fs [] \\ rveq \\ fs []
-    \\ Cases_on `res1` \\ fs []
+    \\ Cases_on `q1` \\ fs []
     \\ Cases_on `a` \\ fs [] \\ rveq
     \\ Cases_on `t` \\ fs [] \\ rveq \\ fs []
     \\ qmatch_goalsub_abbrev_tac `evaluate_apps _ e8`
@@ -1187,9 +1226,10 @@ Proof
         metis_tac [REVERSE_SNOC,REVERSE_DEF,SNOC_APPEND] \\ fs []
     \\ Cases_on `ts` \\ fs [mk_Fns_def,evaluate_def]
     THEN1
-     (Cases_on `evaluate ([e], z::
+     (Cases_on `block_exits (evaluate ([e], z::
                (GENLIST (Recclosure NONE [] clo_env fns)
-                  (LENGTH funs1) ⧺ clo_env),dec_clock 1 t1)`
+                  (LENGTH funs1) ⧺ clo_env),dec_clock 1 t1))`
+      \\ drule_then strip_assume_tac block_exits_imp
       \\ fs [PULL_EXISTS]
       \\ helperLib.SEP_I_TAC "evaluate"
       \\ rfs [EVAL ``(dec_clock 1 s1).max_app``]
@@ -1200,7 +1240,8 @@ Proof
         \\ fs [LIST_REL_GENLIST] \\ rw []
         \\ simp [])
       \\ strip_tac \\ fs []
-      \\ Cases_on `res1` \\ fs [] \\ rveq \\ fs [] \\ rveq \\ fs []
+      \\ drule_then drule block_exits_rel_rev \\ strip_tac \\ fs []
+      \\ Cases_on `q1` \\ fs [] \\ rveq \\ fs [] \\ rveq \\ fs []
       \\ imp_res_tac evaluate_SING \\ rveq \\ fs []
       \\ rename1 `state_rel s9 t9`
       \\ `s1.max_app = s9.max_app` by
@@ -1214,7 +1255,8 @@ Proof
     \\ qmatch_goalsub_abbrev_tac `([_],e7,_)`
     \\ qpat_x_assum `_ = (res2,t2)` mp_tac
     \\ qmatch_goalsub_abbrev_tac `([_],e8,_)`
-    \\ Cases_on `evaluate ([e],e8,dec_clock (LENGTH t + 2) t1)` \\ fs []
+    \\ Cases_on `block_exits (evaluate ([e],e8,dec_clock (LENGTH t + 2) t1))` \\ fs []
+    \\ drule_then strip_assume_tac block_exits_imp \\ fs []
     \\ `LIST_REL (v_rel (dec_clock (LENGTH t + 2) s1).max_app) e7 e8` by
      (unabbrev_all_tac \\ fs [dec_clock_def]
       \\ match_mp_tac EVERY2_APPEND_suff \\ fs []
@@ -1229,8 +1271,9 @@ Proof
     \\ impl_tac THEN1 fs [state_rel_def,dec_clock_def]
     \\ strip_tac \\ fs [] \\ strip_tac
     \\ fs [dec_clock_def] \\ rfs []
+    \\ drule_then drule block_exits_rel_rev \\ strip_tac \\ fs []
     \\ Cases_on `q` \\ fs [] \\ rveq \\ fs []
-    \\ Cases_on `res1` \\ fs []
+    \\ Cases_on `q1` \\ fs []
     \\ drule evaluate_SING \\ strip_tac \\ rveq \\ fs [] \\ rveq \\ fs []
     \\ `s1.max_app = s2.max_app` by (imp_res_tac evaluate_const \\ fs [])
     \\ fs [] \\ first_x_assum match_mp_tac \\ fs []
@@ -1263,7 +1306,8 @@ Proof
     \\ qmatch_goalsub_abbrev_tac `([_],e7,_)`
     \\ qpat_x_assum `_ = (res2,t2)` mp_tac
     \\ qmatch_goalsub_abbrev_tac `([_],e8,_)`
-    \\ Cases_on `evaluate ([e2],e8,dec_clock (LENGTH ts + 1) t1)` \\ fs []
+    \\ Cases_on `block_exits (evaluate ([e2],e8,dec_clock (LENGTH ts + 1) t1))` \\ fs []
+    \\ drule_then strip_assume_tac block_exits_imp \\ fs []
     \\ `LIST_REL (v_rel (dec_clock (LENGTH ts + 1) s1).max_app) e7 e8` by
      (unabbrev_all_tac \\ fs [dec_clock_def]
       \\ match_mp_tac EVERY2_APPEND_suff \\ fs []
@@ -1277,8 +1321,9 @@ Proof
     \\ impl_tac THEN1 fs [state_rel_def,dec_clock_def]
     \\ strip_tac \\ fs [] \\ strip_tac
     \\ fs [dec_clock_def] \\ rfs []
+    \\ drule_then drule block_exits_rel_rev \\ strip_tac \\ fs []
     \\ Cases_on `q` \\ fs [] \\ rveq \\ fs []
-    \\ Cases_on `res1` \\ fs []
+    \\ Cases_on `q1` \\ fs []
     \\ drule evaluate_SING \\ strip_tac \\ rveq \\ fs [] \\ rveq \\ fs []
     \\ `s1.max_app = s2.max_app` by (imp_res_tac evaluate_const \\ fs [])
     \\ fs [] \\ first_x_assum match_mp_tac \\ fs []
@@ -1293,7 +1338,7 @@ Theorem intro_multi_correct:
       LIST_REL (v_rel s1.max_app) env1 env2 /\ state_rel s1 t1 ==>
       ?res2 t2.
         evaluate (intro_multi s1.max_app xs,env2,t1) = (res2,t2) /\
-        result_rel (LIST_REL (v_rel s1.max_app)) (v_rel s1.max_app) res1
+        result_rel (LIST_REL (v_rel s1.max_app)) (raised_rel (v_rel s1.max_app)) res1
           res2 /\ state_rel s2 t2
 Proof
   rpt gen_tac
@@ -1661,6 +1706,7 @@ Proof
   \\ fs [] \\ fs [state_rel_def]
   \\ Cases_on `res1` \\ fs []
   \\ Cases_on `e` \\ fs []
+  \\ imp_res_tac raised_rel_IMP_T \\ fs []
 QED
 
 Theorem semantics_compile:

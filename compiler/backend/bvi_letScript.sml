@@ -100,7 +100,11 @@ Definition compile_def:
   (compile env d [Return xs] = [Return (compile env d xs)]) /\
   (compile env d [LetCall rets t dest xs y] =
      [LetCall rets t dest (compile env d xs)
-        (HD (compile (REPLICATE rets 0 ++ env) d [y]))])
+        (HD (compile (REPLICATE rets 0 ++ env) d [y]))]) /\
+  (compile env d [Join n x1 x2] =
+     [Join n (HD (compile (REPLICATE n 0 ++ env) d [x1]))
+             (HD (compile env d [x2]))]) /\
+  (compile env d [Exit n xs] = [Exit n (compile env d xs)])
 Termination
   WF_REL_TAC `measure (list_size bvi$exp_size o SND o SND)`
   \\ rw [] \\ fs [LENGTH_NIL]
@@ -146,6 +150,10 @@ Definition compile_sing_def:
   (compile_sing env d (LetCall rets t dest xs y) =
      LetCall rets t dest (compile_list env d xs)
         (compile_sing (REPLICATE rets 0 ++ env) d y)) /\
+  (compile_sing env d (Join n x1 x2) =
+     Join n (compile_sing (REPLICATE n 0 ++ env) d x1)
+            (compile_sing env d x2)) /\
+  (compile_sing env d (Exit n xs) = Exit n (compile_list env d xs)) /\
   (compile_list env d [] = []) /\
   (compile_list env d (x::xs) =
     compile_sing env d x :: compile_list env d xs)

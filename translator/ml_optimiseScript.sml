@@ -48,8 +48,8 @@ Definition BOTTOM_UP_OPT_def[nocompute]:
   (BOTTOM_UP_OPT_LIST f (y::ys) =
      BOTTOM_UP_OPT f y :: BOTTOM_UP_OPT_LIST f ys) /\
   (BOTTOM_UP_OPT_PAT f [] = []) /\
-  (BOTTOM_UP_OPT_PAT f ((p,y)::ys) =
-     (p,BOTTOM_UP_OPT f y) :: BOTTOM_UP_OPT_PAT f ys)
+  (BOTTOM_UP_OPT_PAT f ((p,g,y)::ys) =
+     (p,g,BOTTOM_UP_OPT f y) :: BOTTOM_UP_OPT_PAT f ys)
 End
 
 Theorem BOTTOM_UP_OPT_def[allow_rebind,compute] =
@@ -331,7 +331,28 @@ Proof
    )
   THEN1 (* match *)
    (
-    fs [match_result_case_eq]
+    gvs [match_result_case_eq,option_case_eq,pair_case_eq,result_case_eq,
+         bool_case_eq,MAP_FST_BOTTOM_UP_OPT_PAT]
+    >~ [`HD _ = Boolv T`]
+    >- (
+      rename1 `evaluate _ _ [ge] = (st2,_)`
+      \\ `? st_x ck_x. st2 = (st_x with clock := ck_x) /\ st_x.clock = s.clock`
+        by (qexists_tac `st2 with clock := s.clock` \\ simp [state_component_equality])
+      \\ fs []
+      \\ first_x_assum drule \\ rw []
+      \\ dxrule_then dxrule evaluate_two_steps_clock
+      \\ rw []
+      \\ qexistsl_tac [`n_ck1`,`n_ck3`] \\ simp [])
+    >~ [`HD _ = Boolv F`]
+    >- (
+      rename1 `evaluate _ _ [ge] = (st2,_)`
+      \\ `? st_x ck_x. st2 = (st_x with clock := ck_x) /\ st_x.clock = s.clock`
+        by (qexists_tac `st2 with clock := s.clock` \\ simp [state_component_equality])
+      \\ fs []
+      \\ first_x_assum drule \\ rw []
+      \\ dxrule_then dxrule evaluate_and_match_clock
+      \\ rw []
+      \\ qexistsl_tac [`n_ck1`,`n_ck3`] \\ simp [])
     \\ fsrw_tac [SATISFY_ss] []
    )
 QED

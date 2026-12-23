@@ -338,6 +338,7 @@ Definition pat_to_display_def:
                         Tuple (pat_to_display_list pats)]
   | Pas t v => Item NONE «Pas» [pat_to_display t; String v]
   | Pref t => Item NONE «Pref» [pat_to_display t]
+  | Por x y => Item NONE «Por» [pat_to_display x; pat_to_display y]
   | Ptannot x y => Item NONE «Ptannot» [pat_to_display x; ast_t_to_display y])
   ∧
   (pat_to_display_list [] = []) ∧
@@ -389,8 +390,13 @@ Definition exp_to_display_def:
   (exp_to_display_list (x::xs) =
     exp_to_display x :: exp_to_display_list xs) ∧
   (pat_exp_to_display_list [] = []) ∧
-  (pat_exp_to_display_list ((p,e)::xs) =
+  (pat_exp_to_display_list ((p,NONE,e)::xs) =
     Tuple [pat_to_display p; exp_to_display e]::
+    pat_exp_to_display_list xs) ∧
+  (pat_exp_to_display_list ((p,SOME g,e)::xs) =
+    Tuple [pat_to_display p;
+           Item NONE «when» [exp_to_display g];
+           exp_to_display e]::
     pat_exp_to_display_list xs) ∧
   (fun_to_display_list [] = []) ∧
   (fun_to_display_list ((m,n,e)::xs) =
@@ -451,7 +457,9 @@ Definition flat_pat_to_display_def:
             (flat_pat_to_display_list pats)
        | Pas pat varN => Item NONE «Pas» [flat_pat_to_display pat;
                                                    string_imp varN]
-       | Pref pat => Item NONE «Pref» [flat_pat_to_display pat])  ∧
+       | Pref pat => Item NONE «Pref» [flat_pat_to_display pat]
+       | Por p1 p2 => Item NONE «Por» [flat_pat_to_display p1;
+                                       flat_pat_to_display p2])  ∧
   (flat_pat_to_display_list [] = []) ∧
   (flat_pat_to_display_list (x::xs) =
     flat_pat_to_display x :: flat_pat_to_display_list xs)
@@ -518,12 +526,21 @@ Definition flat_to_display_def:
   )  ∧
   (flat_to_display (flatLang$Tick tra exp) =
     Item (SOME tra) «tick» [flat_to_display exp]) ∧
+  (flat_to_display (flatLang$Join tra xs rhs body) =
+    Item (SOME tra) «join» [Tuple (MAP string_imp xs);
+        flat_to_display rhs; flat_to_display body]) ∧
+  (flat_to_display (flatLang$Exit tra n exps) =
+    Item (SOME tra) «exit» (num_to_display n :: flat_to_display_list exps)) ∧
   (flat_to_display_list [] = []) ∧
   (flat_to_display_list (x::xs) =
     flat_to_display x :: flat_to_display_list xs)  ∧
   (pat_flat_to_display_list [] = []) ∧
-  (pat_flat_to_display_list ((pat,exp)::xs) =
+  (pat_flat_to_display_list ((pat,NONE,exp)::xs) =
     displayLang$Tuple [flat_pat_to_display pat; flat_to_display exp] :: pat_flat_to_display_list xs) ∧
+  (pat_flat_to_display_list ((pat,SOME g,exp)::xs) =
+    displayLang$Tuple [flat_pat_to_display pat;
+                       Item NONE «when» [flat_to_display g];
+                       flat_to_display exp] :: pat_flat_to_display_list xs) ∧
   (fun_flat_to_display_list [] = []) ∧
   (fun_flat_to_display_list ((v1,v2,e)::xs) =
      Tuple [string_imp v1; string_imp v2; flat_to_display e] ::
@@ -749,6 +766,13 @@ Definition clos_to_display_def:
   (clos_to_display ns h (Op t op xs) =
     Item (SOME t) «op» (clos_op_to_display LN op ::
         (clos_to_display_list ns h xs))) /\
+  (clos_to_display ns h (Join t n x y) =
+    Item (SOME t) «join»
+        [Tuple (REVERSE $ GENLIST (λi. display_num_as_varn (h+i)) n);
+         clos_to_display ns (h+n) x;
+         clos_to_display ns h y]) /\
+  (clos_to_display ns h (Exit t n xs) =
+    Item (SOME t) «exit» (num_to_display n :: clos_to_display_list ns h xs)) /\
   (clos_to_display_list ns h [] = []) ∧
   (clos_to_display_list ns h (x::xs) =
     clos_to_display ns h x :: clos_to_display_list ns h xs) ∧
@@ -815,6 +839,13 @@ Definition bvl_to_display_def:
   (bvl_to_display ns h (Op op xs) =
     Item NONE «op» (clos_op_to_display ns op ::
                              (bvl_to_display_list ns h xs)))  ∧
+  (bvl_to_display ns h (Join n x y) =
+    Item NONE «join»
+        [Tuple (REVERSE $ GENLIST (λi. display_num_as_varn (h+i)) n);
+         bvl_to_display ns (h+n) x;
+         bvl_to_display ns h y]) ∧
+  (bvl_to_display ns h (Exit n xs) =
+    Item NONE «exit» (num_to_display n :: bvl_to_display_list ns h xs)) ∧
   (bvl_to_display_list ns h [] = []) ∧
   (bvl_to_display_list ns h (x::xs) =
     bvl_to_display ns h x :: bvl_to_display_list ns h xs) ∧
@@ -877,6 +908,13 @@ Definition bvi_to_display_def:
            (String (attach_name ns (SOME dest)) :: bvi_to_display_list ns h xs);
          Tuple (REVERSE $ GENLIST (λi. display_num_as_varn (h+i)) rets);
          bvi_to_display ns (h + rets) y]) ∧
+  (bvi_to_display ns h (Join n x y) =
+    Item NONE «join»
+        [Tuple (REVERSE $ GENLIST (λi. display_num_as_varn (h+i)) n);
+         bvi_to_display ns (h+n) x;
+         bvi_to_display ns h y]) ∧
+  (bvi_to_display ns h (Exit n xs) =
+    Item NONE «exit» (num_to_display n :: bvi_to_display_list ns h xs)) ∧
   (bvi_to_display_list ns h [] = []) ∧
   (bvi_to_display_list ns h (x::xs) =
     bvi_to_display ns h x :: bvi_to_display_list ns h xs) /\
@@ -974,6 +1012,11 @@ Definition data_prog_to_display_def:
     | Raise n => Item NONE «raise» [num_to_display n]
     | Return ns => Item NONE «return» [list_to_display num_to_display ns]
     | Tick => empty_item «tick»
+    | Join l0 x l1 y l2 => Item NONE «join»
+        [num_set_to_display l0; data_prog_to_display k ns x;
+         num_set_to_display l1; data_prog_to_display k ns y;
+         num_set_to_display l2]
+    | Exit n => Item NONE «exit» [num_to_display n]
   )  ∧
   (data_prog_to_display_list k ns [] = []) ∧
   (data_prog_to_display_list k ns (x::xs) =

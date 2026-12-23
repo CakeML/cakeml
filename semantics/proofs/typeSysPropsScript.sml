@@ -969,6 +969,16 @@ srw_tac[][check_freevars_def, bind_tvar_def, bind_var_list_def] >>
 metis_tac []
 QED
 
+Theorem type_p_pat_bindings:
+ (∀tvs tenv p t new_bindings.
+  type_p tvs tenv p t new_bindings ⇒ MAP FST new_bindings = pat_bindings p) ∧
+ (∀tvs tenv ps ts new_bindings.
+  type_ps tvs tenv ps ts new_bindings ⇒ MAP FST new_bindings = pats_bindings ps)
+Proof
+ ho_match_mp_tac type_p_ind >>
+ rw [pat_bindings_def]
+QED
+
 Theorem type_p_subst:
  (!n tenv p t new_bindings. type_p n tenv p t new_bindings ⇒
     !targs' inc tvs targs.

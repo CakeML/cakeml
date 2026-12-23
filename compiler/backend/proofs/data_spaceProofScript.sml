@@ -47,13 +47,21 @@ Proof
   rw [do_stack_def,stack_consumed_def]
 QED
 
+Theorem call_env_dec_clock_with_locals[local,simp]:
+  call_env args ss (dec_clock (s with locals := l)) =
+  call_env args ss (dec_clock s)
+Proof
+  simp [state_component_equality,dec_clock_def,call_env_def]
+QED
+
 Theorem evaluate_compile[local]:
   !c s res s2 vars l.
      res <> SOME (Rerr(Rabort Rtype_error)) /\ (evaluate (c,s) = (res,s2)) /\
      locals_ok s.locals l ==>
      ?w safe peak smx.
       (evaluate (compile c, s with locals := l) =
-         (res,if res = NONE then s2 with <| locals := w;
+         (res,if res = NONE \/ (?k vs. res = SOME (Rerr (Rraise (ExitTo k vs))))
+              then s2 with <| locals := w;
                                             safe_for_space := safe;
                                             peak_heap_length := peak;
                                             stack_max := smx |>
@@ -64,6 +72,10 @@ Theorem evaluate_compile[local]:
 Proof
   SIMP_TAC std_ss [compile_def]
   \\ recInduct evaluate_ind \\ REPEAT STRIP_TAC
+  >~ [`Join`]
+  >- suspend "Join"
+  >~ [`Exit`]
+  >- suspend "Exit"
   \\ fs[evaluate_def,space_def,pMakeSpace_def]
   >- suspend "Skip"
   >- suspend "Move"
@@ -113,7 +125,8 @@ Resume evaluate_compile[Assign]:
         \\ fs[lookup_insert] \\ gvs[]
         \\ METIS_TAC[do_app_const])
      >-(
-       fs[flush_state_def]
+       imp_res_tac do_app_err \\ gvs[]
+       \\ fs[flush_state_def]
        \\ gvs[] \\ fs[state_component_equality]
        \\ fs[locals_ok_def]))
     >-(
@@ -263,7 +276,7 @@ Resume evaluate_compile[Seq]:
                           evaluate_smx_safe_peak_swap
             \\ fs [state_fupdcanon]
             \\ MAP_EVERY Q.EXISTS_TAC [`w'`,`safe''`,`peak''`,`smx''`]
-            \\ Cases_on `res` \\ fs[state_component_equality,locals_ok_def])
+            \\ IF_CASES_TAC \\ fs[state_component_equality,locals_ok_def])
         >- (MAP_EVERY Q.EXISTS_TAC [`w`,`safe`,`peak`,`smx`] \\ fs[]))
       >- (Cases_on `op_requires_names o'` \\ fs[] \\ SRW_TAC [] []
         \\ Cases_on `get_vars l' s.locals` \\ fs[] \\ SRW_TAC [] []
@@ -340,7 +353,7 @@ Resume evaluate_compile[Seq]:
             UNABBREV_ALL_TAC \\ fs [state_component_equality])
            \\ MAP_EVERY qexists_tac [`safe''`,`peak''`,`smx`]
            \\ fs[]
-           \\ Cases_on`res` \\ fs[]
+           \\ IF_CASES_TAC \\ fs[]
            \\ fs[locals_ok_def])
         \\ IF_CASES_TAC THEN1 fs []
         \\ REV_FULL_SIMP_TAC std_ss []
@@ -386,7 +399,7 @@ Resume evaluate_compile[Seq]:
         \\ fs [state_fupdcanon]
         \\ qexists_tac `w`
         \\ MAP_EVERY qexists_tac [`safe'''`,`peak'''`,`smx`]
-        \\ Cases_on `res` \\ fs[]
+        \\ IF_CASES_TAC \\ fs[]
         \\ fs [locals_ok_def]))
     THEN1 (* Move *)
      (fs[pMakeSpace_def,space_def]
@@ -452,7 +465,7 @@ Resume evaluate_compile[Seq]:
       \\ drule_then (qspecl_then [`SAFE0`,`PEAK0`] ASSUME_TAC)
                     evaluate_safe_peak_swap
       \\ fs [state_fupdcanon]
-      \\ Cases_on `res` \\ fs[]
+      \\ IF_CASES_TAC \\ fs[]
       \\ fs[dataSemTheory.state_component_equality] \\ SRW_TAC [] []
       \\ METIS_TAC [locals_ok_def])
     THEN1 (* Skip *)
@@ -479,22 +492,8 @@ Resume evaluate_compile[Force]:
       gvs [set_var_def, state_component_equality, locals_ok_def]
       \\ rw [lookup_insert])
      >- gvs [flush_state_def, state_component_equality, locals_ok_def]
-     >- (
-      `call_env args1 ss (dec_clock (s with locals := l)) =
-          call_env args1 ss (dec_clock s)`
-        by gvs [state_component_equality, dec_clock_def, call_env_def] \\ gvs []
-      \\ gvs [state_component_equality]
-      \\ metis_tac [locals_ok_refl])
-     >- (
-      gvs [PULL_EXISTS]
-      \\ gvs [call_env_def, dec_clock_def, push_env_def, locals_ok_def]
-      \\ gvs [state_component_equality])
-    >- (
-      gvs [call_env_def, push_env_def, dec_clock_def, state_component_equality]
-      \\ metis_tac [locals_ok_refl])
-    >- (
-      gvs [call_env_def, push_env_def, dec_clock_def, state_component_equality]
-      \\ metis_tac [locals_ok_refl]))
+    \\ gvs [call_env_def, push_env_def, dec_clock_def, state_component_equality]
+    \\ metis_tac [locals_ok_refl])
 QED
 
 Resume evaluate_compile[Call]:
@@ -545,13 +544,65 @@ Resume evaluate_compile[Call]:
     \\ rw [locals_ok_refl,with_same_locals,state_component_equality])
 QED
 
+Resume evaluate_compile[Join]:
+  fs [evaluate_def,space_def,pMakeSpace_def]
+  \\ Cases_on `cut_env names0 s.locals` \\ gvs []
+  \\ rename1 `cut_env names0 s.locals = SOME env0`
+  \\ drule_all locals_ok_cut_env \\ strip_tac \\ gvs []
+  \\ Cases_on `evaluate (c1,s with locals := env0)`
+  \\ rename1 `evaluate (c1,_) = (res1,s1)`
+  \\ `res1 <> SOME (Rerr (Rabort Rtype_error))` by (strip_tac \\ gvs [])
+  \\ first_x_assum (qspecl_then [`res1`,`s1`,`env0`] mp_tac)
+  \\ simp [locals_ok_refl] \\ strip_tac \\ simp []
+  \\ Cases_on `res1` \\ gvs []
+  >- (
+    Cases_on `cut_env names2 s1.locals` \\ gvs []
+    \\ drule_all locals_ok_cut_env \\ strip_tac \\ gvs []
+    \\ rename1 `cut_env names2 w = SOME env2`
+    \\ qexistsl_tac [`env2`,`safe`,`peak`,`smx`]
+    \\ simp [state_component_equality,locals_ok_refl])
+  \\ rename1 `evaluate (c1,_) = (SOME res3,s1)`
+  \\ reverse (Cases_on `?k vs. res3 = Rerr (Rraise (ExitTo k vs))`)
+  >- (every_case_tac \\ gvs [] \\ metis_tac [])
+  \\ gvs []
+  \\ Cases_on `k <> 0`
+  >- (gvs [] \\ metis_tac [])
+  \\ gvs []
+  \\ Cases_on `cut_env names1 s1.locals` \\ gvs []
+  \\ rename1 `cut_env names1 s1.locals = SOME env1`
+  \\ drule_all locals_ok_cut_env \\ strip_tac \\ gvs []
+  \\ Cases_on `evaluate (c2,s1 with locals := env1)`
+  \\ rename1 `evaluate (c2,_) = (res2,s3)`
+  \\ `res2 <> SOME (Rerr (Rabort Rtype_error))` by (strip_tac \\ gvs [])
+  \\ first_x_assum (qspecl_then [`res2`,`s3`,`env1`] mp_tac)
+  \\ simp [locals_ok_refl] \\ strip_tac
+  \\ rename1 `locals_ok s3.locals w1`
+  \\ drule_then (qspecl_then [`smx`,`safe`,`peak`] strip_assume_tac)
+       evaluate_smx_safe_peak_swap
+  \\ fs [state_fupdcanon]
+  \\ Cases_on `res2` \\ gvs []
+  >- (
+    Cases_on `cut_env names2 s3.locals` \\ gvs []
+    \\ drule_all locals_ok_cut_env \\ strip_tac \\ gvs []
+    \\ simp [state_component_equality,locals_ok_refl])
+  \\ IF_CASES_TAC \\ gvs [state_component_equality]
+  \\ metis_tac []
+QED
+
+Resume evaluate_compile[Exit]:
+  gvs [evaluate_def,space_def,pMakeSpace_def]
+  \\ qexistsl_tac [`l`,`s.safe_for_space`,`s.peak_heap_length`,`s.stack_max`]
+  \\ simp [state_component_equality]
+QED
+
 Finalise evaluate_compile;
 
 
 Theorem compile_correct:
    !c s.
       FST (evaluate (c,s)) <> NONE /\
-      FST (evaluate (c,s)) <> SOME (Rerr(Rabort Rtype_error)) ==>
+      FST (evaluate (c,s)) <> SOME (Rerr(Rabort Rtype_error)) /\
+      (!k vs. FST (evaluate (c,s)) <> SOME (Rerr(Rraise (ExitTo k vs)))) ==>
       ∃safe peak smx. evaluate (compile c, s) =
                       (I ## λs. s with <| safe_for_space := safe;
                                           peak_heap_length := peak;
@@ -567,22 +618,37 @@ Proof
   \\ METIS_TAC []
 QED
 
+Theorem get_code_labels_pMakeSpace[local]:
+  (!y y0 y1 y2.
+     (x = INL y ==> get_code_labels y = l) /\
+     (x = INR (y0,y1,y2) ==> get_code_labels y2 = l)) ==>
+  get_code_labels (pMakeSpace x) = l
+Proof
+  Cases_on `x` \\ fs [data_spaceTheory.pMakeSpace_def]
+  \\ rename1 `INR y` \\ PairCases_on `y` \\ fs [data_spaceTheory.pMakeSpace_def]
+QED
+
 Theorem get_code_labels_space:
    ∀x y y0 y1 y2.
    (space x = INL y ⇒ get_code_labels y = get_code_labels x) ∧
    (space x = INR (y0,y1,y2) ⇒ get_code_labels y2 = get_code_labels x)
 Proof
   recInduct data_spaceTheory.space_ind
+  \\ rpt conj_tac \\ rpt gen_tac \\ rpt disch_tac
+  >~ [`If`]
+  >- (
+    fs [data_spaceTheory.space_def] \\ rw []
+    \\ imp_res_tac get_code_labels_pMakeSpace \\ simp [])
+  >~ [`Join`]
+  >- (
+    fs [data_spaceTheory.space_def] \\ rw []
+    \\ imp_res_tac get_code_labels_pMakeSpace \\ simp [])
   \\ rw[data_spaceTheory.space_def] \\ simp[]
   \\ fs[CaseEq"sum",CaseEq"dataLang$prog"] \\ rveq \\ fs[data_spaceTheory.space_def]
   \\ fs[data_spaceTheory.pMakeSpace_def]
   \\ every_case_tac \\ fs[data_spaceTheory.pMakeSpace_def,CaseEq"option",data_spaceTheory.space_def]
   \\ rveq \\ fs[]
   \\ every_case_tac \\ fs[data_spaceTheory.pMakeSpace_def,CaseEq"option",data_spaceTheory.space_def]
-  \\ Cases_on`space c2` \\ Cases_on`space c3` \\ fs[] \\ TRY(PairCases_on`y`)
-  \\ fs[data_spaceTheory.pMakeSpace_def,CaseEq"option",data_spaceTheory.space_def]
-  \\ PairCases_on`y'`
-  \\ fs[data_spaceTheory.pMakeSpace_def,CaseEq"option",data_spaceTheory.space_def]
 QED
 
 Theorem get_code_labels_compile[simp]:

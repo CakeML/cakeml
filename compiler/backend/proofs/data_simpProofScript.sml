@@ -20,6 +20,13 @@ Proof
   SRW_TAC [] [pSeq_def] \\ fs [evaluate_Seq_Skip]
 QED
 
+Theorem evaluate_Seq_cong[local]:
+  evaluate (c1,s) = evaluate (c2,s) ==>
+  evaluate (Seq c1 c,s) = evaluate (Seq c2 c,s)
+Proof
+  rw [evaluate_def]
+QED
+
 (* The Seq-with-Skip continuation is the identity on a result pair: the
    inner lambda from unfolding `evaluate (Seq _ Skip)` collapses. *)
 Theorem lam_skip_id[local]:
@@ -31,7 +38,16 @@ QED
 Theorem evaluate_simp[local]:
   !c1 s c2. evaluate (simp c1 c2,s) = evaluate (Seq c1 c2,s)
 Proof
-  recInduct evaluate_ind \\ reverse (REPEAT STRIP_TAC) THEN1
+  recInduct evaluate_ind \\ reverse (REPEAT STRIP_TAC)
+  >~ [`Join`]
+  >- (
+    fs [simp_def,evaluate_pSeq]
+    \\ irule evaluate_Seq_cong
+    \\ simp [Once evaluate_def] \\ simp [Once evaluate_def,SimpRHS]
+    \\ rpt (CASE_TAC \\ gvs [evaluate_Seq_Skip]))
+  >~ [`Exit`]
+  >- fs [simp_def,evaluate_def]
+  THEN1
    (Cases_on `handler` \\ fs [simp_def,evaluate_pSeq]
     \\ Cases_on `x` \\ fs [simp_def,evaluate_pSeq]
     \\ fs [evaluate_def]

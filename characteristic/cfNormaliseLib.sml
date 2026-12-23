@@ -42,6 +42,11 @@ in (x, y, z) end
 fun mk_triple (t1, t2, t3) =
   pairLib.mk_pair (t1, pairLib.mk_pair (t2, t3))
 
+(* applies f to the expression of an optional guard *)
+fun map_guard f g =
+  if optionSyntax.is_none g then g
+  else optionSyntax.mk_some (f (optionSyntax.dest_some g))
+
 fun strip_annot_pat p =
   if is_Pvar p
      orelse is_Plit p
@@ -54,6 +59,9 @@ fun strip_annot_pat p =
   else if is_Pref p then
     let val p' = dest_Pref p in
     mk_Pref (strip_annot_pats p') end
+  else if is_Por p then
+    let val (p1, p2) = dest_Por p in
+    mk_Por (strip_annot_pat p1, strip_annot_pat p2) end
   else if is_Ptannot p then
     let val (p', _) = dest_Ptannot p in
     strip_annot_pat p' end
@@ -110,9 +118,9 @@ in listSyntax.mk_list (es', ty) end
 and strip_annot_pes tm = let
   val (pes, ty) = listSyntax.dest_list tm
   val pes' = map (fn tm => let
-      val (p, e) = pairLib.dest_pair tm
-      val (p', e') = (strip_annot_pat p, strip_annot_exp e)
-    in pairLib.mk_pair (p', e') end) pes
+      val (p, g, e) = dest_triple tm
+      val g' = map_guard strip_annot_exp g
+    in mk_triple (strip_annot_pat p, g', strip_annot_exp e) end) pes
 in listSyntax.mk_list (pes', ty) end
 
 and strip_annot_funs tm = let
@@ -180,6 +188,9 @@ fun record_pat_names record_var pat =
   in List.app (record_pat_names record_var) pats end
   else if is_Pref pat then
     record_pat_names record_var (dest_Pref pat)
+  else if is_Por pat then
+    (* both sides bind the same names *)
+    record_pat_names record_var (fst (dest_Por pat))
   else if is_Ptannot pat then
    record_pat_names record_var (fst (dest_Ptannot pat))
   else raise (ERR "unknown constructor" "record_pat_names")
@@ -356,10 +367,11 @@ fun norm_exp gen e = let
   in Lets b e' end
 
   and protect_row is_named row = let
-    val (row_pat, row_body) = pairLib.dest_pair row
+    val (row_pat, row_guard, row_body) = dest_triple row
     val _ = record_pat_names record_var row_pat
+    val row_g' = map_guard (protect is_named) row_guard
     val row_e' = protect is_named row_body
-  in pairLib.mk_pair (row_pat, row_e') end
+  in mk_triple (row_pat, row_g', row_e') end
 
   and protect_letrec_branch is_named branch = let
     val (f, x, body) = dest_triple branch

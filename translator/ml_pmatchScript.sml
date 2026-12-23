@@ -16,7 +16,7 @@ Definition EvalPatRel_def:
   EvalPatRel env a p pat ⇔
     ∀x av. a x av ⇒ ∀refs po.
       evaluate_match (build_state refs po) env av
-        [(p,Con NONE [])] ARB =
+        [(p,NONE,Con NONE [])] ARB =
         (build_state refs po,
          if ∃vars. pat vars = x
          then Rval([Conv NONE []]) else Rerr(Rraise ARB))
@@ -74,6 +74,10 @@ Definition Pmatch_def:
    | SOME (Refv v) => Pmatch env refs [p] [v]
    | _ => NONE) ∧
   (Pmatch env refs [Ptannot p t] [v] = Pmatch env refs [p] [v]) ∧
+  (Pmatch env refs [Por p1 p2] [v] =
+     case pmatch env.c refs (Por p1 p2) v [] of
+     | Match ext => SOME (env with v := nsAppend (alist_to_ns ext) env.v)
+     | _ => NONE) ∧
   (Pmatch env refs _ _ = NONE)
 End
 
@@ -98,6 +102,24 @@ Proof
   Cases_on`ps`>>simp[Pmatch_def]
 QED
 
+Theorem pmatch_Por_Pmatch[local]:
+  case pmatch aenv.c s (Por p1 p2) v env of
+  | Match env' =>
+    ∃ext. env' = ext ++ env ∧
+          Pmatch aenv s [Por p1 p2] [v] =
+          SOME (aenv with v := nsAppend (alist_to_ns ext) aenv.v)
+  | No_match => Pmatch aenv s [Por p1 p2] [v] = NONE
+  | _ => T
+Proof
+  simp_tac std_ss [Pmatch_def]
+  \\ qspecl_then [‘aenv.c’,‘s’,‘Por p1 p2’,‘v’,‘[]’] mp_tac (cj 1 pmatch_acc)
+  \\ rewrite_tac [APPEND]
+  \\ namedCases_on ‘pmatch aenv.c s (Por p1 p2) v []’ ["","","ext"]
+  \\ asm_rewrite_tac [] \\ strip_tac \\ fs []
+  \\ first_x_assum (qspecl_then [‘ext’,‘env’] mp_tac)
+  \\ simp [] \\ metis_tac []
+QED
+
 Theorem pmatch_imp_Pmatch = Q.prove(
   `(∀envC s p v env aenv.
       envC = aenv.c ⇒
@@ -116,6 +138,8 @@ Theorem pmatch_imp_Pmatch = Q.prove(
       | No_match => Pmatch aenv s ps vs = NONE
       | _ => T)`,
   ho_match_mp_tac pmatch_ind >>
+  rpt conj_tac
+  >~ [‘Por _ _’] >- simp_tac bool_ss [pmatch_Por_Pmatch] >>
   rw[pmatch_def,Pmatch_def,write_def]
   >> TRY (rw[]>>NO_TAC)
   >- (
@@ -160,7 +184,7 @@ Theorem Pmatch_SOME_const:
 Proof
   ho_match_mp_tac Pmatch_ind >> simp[Pmatch_def] >>
   rw[] >> BasicProvers.EVERY_CASE_TAC >> fs[] >>
-  fs[write_def]
+  fs[write_def] >> rveq >> fs[]
 QED
 
 Theorem pmatch_PMATCH_ROW_COND_No_match:
@@ -201,7 +225,7 @@ End
 
 Definition pmatch_all_no_type_error_def:
   pmatch_all_no_type_error envC a [] = T /\
-  pmatch_all_no_type_error envC a ((p,e)::rows) =
+  pmatch_all_no_type_error envC a ((p,g,e)::rows) =
     (pmatch_no_type_error envC a p /\
      pmatch_all_no_type_error envC a rows)
 End
@@ -209,7 +233,7 @@ End
 Theorem Eval_PMATCH_NIL:
    !b x xv a.
       Eval env x (a xv) ==>
-      pmatch_all_no_type_error env.c a ([]:(pat # exp) list) /\
+      pmatch_all_no_type_error env.c a ([]:(pat # exp option # exp) list) /\
       (CONTAINER F ==>
        Eval env (Mat x []) (b (PMATCH xv [])))
 Proof
@@ -237,10 +261,10 @@ Theorem Eval_PMATCH:
         EvalPatBind env a p pat vars env2 ∧ p2 vars ⇒
         Eval env2 e (b (res vars))) ⇒
       pmatch_all_no_type_error env.c a ys ⇒
-      pmatch_all_no_type_error env.c a ((p,e)::ys) /\
+      pmatch_all_no_type_error env.c a ((p,NONE,e)::ys) /\
       ((∀vars. CONTAINER (PMATCH_ROW_COND pat (K T) xv vars) ⇒ p2 vars) ∧
        ((∀vars. ¬CONTAINER (PMATCH_ROW_COND pat (K T) xv vars)) ⇒ p1 xv) ⇒
-       Eval env (Mat x ((p,e)::ys)) (b (PMATCH xv ((PMATCH_ROW pat (K T) res)::yrs))))
+       Eval env (Mat x ((p,NONE,e)::ys)) (b (PMATCH xv ((PMATCH_ROW pat (K T) res)::yrs))))
 Proof
   rpt gen_tac \\ rewrite_tac [AND_IMP_INTRO] \\ strip_tac
   \\ conj_asm1_tac

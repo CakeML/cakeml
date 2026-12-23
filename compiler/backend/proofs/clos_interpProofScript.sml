@@ -197,6 +197,43 @@ Proof
   rw []
 QED
 
+Theorem block_exits_any_state[local]:
+  block_exits (r,s:'s) = (q,s1) ⇒ ∀t:'s. block_exits (r,t) = (q,t)
+Proof
+  rw [block_exits_cases]
+QED
+
+Theorem evaluate_app_no_exit[local]:
+  ∀loc f args s k vs s1.
+    evaluate_app loc f args s ≠ (Rerr (Rraise (ExitTo k vs)),s1)
+Proof
+  rpt gen_tac \\ qid_spec_tac ‘s’ \\ qid_spec_tac ‘f’
+  \\ completeInduct_on ‘LENGTH args’ \\ rpt strip_tac
+  \\ Cases_on ‘args’
+  \\ gvs [evaluate_def, AllCaseEqs(), block_exits_cases, PULL_FORALL]
+  \\ imp_res_tac dest_closure_length \\ fs []
+  \\ metis_tac []
+QED
+
+Theorem can_interpret_no_exit[local]:
+  (∀e env (s:('c,'ffi) closSem$state) s1 k vs.
+     can_interpret e ⇒
+     evaluate ([e],env,s) ≠ (Rerr (Rraise (ExitTo k vs)),s1)) ∧
+  (∀es env (s:('c,'ffi) closSem$state) s1 k vs.
+     can_interpret_list es ⇒
+     evaluate (es,env,s) ≠ (Rerr (Rraise (ExitTo k vs)),s1))
+Proof
+  ho_match_mp_tac to_constant_ind \\ rpt conj_tac
+  \\ rpt gen_tac \\ simp [can_interpret_def]
+  \\ rpt strip_tac
+  \\ gvs [evaluate_def, AllCaseEqs(), evaluate_app_no_exit]
+  >- (gvs [LENGTH_EQ_NUM_compute, can_interpret_def])
+  >>~- ([‘can_interpret_op’],
+        gvs [oneline can_interpret_op_def, AllCaseEqs(), do_app_def])
+  \\ qpat_x_assum ‘_ = (Rerr _,_)’ mp_tac
+  \\ simp [Once evaluate_CONS, AllCaseEqs()]
+QED
+
 Theorem clos_interpreter_correct:
   (∀e env (s4:('c,'ffi) closSem$state) (t4:('c,'ffi) closSem$state) r s5.
      evaluate ([e],env,s4) = (r,s5) ∧
@@ -208,7 +245,7 @@ Theorem clos_interpreter_correct:
        evaluate ([clos_interpreter_body],
                  [make_const (to_constant e); Block 0 []; list_to_v env],
                  t4 with clock := c + t4.clock) = (r,t5) ∧
-       state_rel s5 t5) ∧
+       state_rel s5 t5 ∧ ∀t. block_exits (r,t:('c,'ffi) closSem$state) = (r,t)) ∧
   (∀es env (s4:('c,'ffi) closSem$state) (t4:('c,'ffi) closSem$state) r s5.
      evaluate (es,env,s4) = (r,s5) ∧
      can_interpret_list es ∧
@@ -219,12 +256,16 @@ Theorem clos_interpreter_correct:
        evaluate ([clos_interpreter_body],
                  [make_const (to_constant_list es); Block 1 []; list_to_v env],
                  t4 with clock := c + t4.clock) = (r5,t5) ∧
-       state_rel s5 t5 ∧
+       state_rel s5 t5 ∧ (∀t. block_exits (r,t:('c,'ffi) closSem$state) = (r,t)) ∧
        case r of
        | Rval vs => r5 = Rval [list_to_v vs]
        | _ => r = r5)
 Proof
   ho_match_mp_tac to_constant_ind \\ reverse (rw [])
+  \\ ‘∀t:('c,'ffi) closSem$state. block_exits (r,t) = (r,t)’
+    by (strip_tac \\ irule block_exits_same
+        \\ metis_tac [can_interpret_no_exit])
+  \\ asm_rewrite_tac []
   \\ fs [can_interpret_def]
   >~ [‘to_constant_list []’] >-
    (fs [to_constant_def,make_const_def]
@@ -268,7 +309,7 @@ Proof
     \\ rename [‘evaluate ([e],env,s4) = (r9,s9)’]
     \\ strip_tac
     \\ reverse $ Cases_on ‘r9’ \\ gvs []
-    >- (first_x_assum $ irule_at $ Pos $ hd \\ fs [])
+    >- (qexists_tac ‘c’ \\ fs [])
     \\ gvs [CaseEq"prod"]
     \\ qpat_x_assum ‘evaluate (es,env,s9) = _’ assume_tac
     \\ rename [‘evaluate (es,env,s9) = (r10,s10)’]
@@ -415,6 +456,8 @@ Proof
     \\ rename [‘_ = (Rerr e,_)’]
     \\ reverse $ Cases_on ‘e’ \\ fs []
     >- (qexists_tac ‘c’ \\ gvs [])
+    \\ rename [‘Rraise e’]
+    \\ reverse $ Cases_on ‘e’ \\ fs []
     \\ dxrule $ SIMP_RULE std_ss [] (CONJUNCT1 evaluate_add_to_clock)
     \\ simp []
     \\ last_x_assum drule
@@ -778,6 +821,8 @@ Proof
     \\ gvs [CaseEq"bool"]
     >- (qexists_tac ‘0’ \\ gvs [state_rel_def,dec_clock_def,AllCaseEqs(),PULL_EXISTS])
     \\ gvs [CaseEq"prod"]
+    \\ drule_then strip_assume_tac block_exits_imp
+    \\ drule_then assume_tac block_exits_any_state
     \\ last_x_assum $ drule_at $ Pos $ el 3
     \\ disch_then $ qspec_then ‘(dec_clock (SUC (LENGTH t) − LENGTH l0) t1)’ mp_tac
     \\ ‘(dec_clock (SUC (LENGTH t) − LENGTH l0) s1).clock < t1.clock’ by
@@ -953,6 +998,33 @@ Proof
     >- (qexists_tac ‘ck’ \\ fs [])
     \\ gvs [CaseEq"option"]
     \\ gvs [find_code_def,state_rel_def])
+  >~ [‘Join t n e1 e2’] >-
+   (gvs [evaluate_def,CaseEq"prod",PULL_EXISTS]
+    \\ first_assum $ drule_at $ Pos $ el 3
+    \\ disch_then $ drule_at $ Pos last
+    \\ impl_tac >- (fs [dec_clock_def] \\ strip_tac \\ gvs [])
+    \\ strip_tac
+    \\ rename [‘evaluate _ = (r3,s3)’]
+    \\ reverse $ Cases_on ‘∃vs. r3 = Rerr (Rraise (ExitTo 0 vs)) ∧ LENGTH vs = n’
+    >- (qexists_tac ‘ck’ \\ gvs [AllCaseEqs()])
+    \\ gvs []
+    \\ qpat_x_assum ‘evaluate ([_],_ ++ _,_) = _’ assume_tac
+    \\ first_assum $ drule_at $ Pos $ el 3
+    \\ disch_then $ drule_at $ Pos last
+    \\ imp_res_tac evaluate_clock
+    \\ impl_tac >- fs []
+    \\ strip_tac \\ fs []
+    \\ qpat_x_assum ‘evaluate _ = (Rerr _,_)’ assume_tac
+    \\ drule evaluate_add_clock \\ fs []
+    \\ disch_then $ qspec_then ‘ck'’ assume_tac
+    \\ qexists_tac ‘ck+ck'’ \\ gvs [])
+  >~ [‘Exit’] >-
+   (gvs [evaluate_def,CaseEq"prod",PULL_EXISTS]
+    \\ first_assum $ drule_at $ Pos $ el 3
+    \\ disch_then $ drule_at $ Pos last
+    \\ impl_tac >- (fs [dec_clock_def] \\ strip_tac \\ gvs [])
+    \\ strip_tac \\ qexists_tac ‘ck’ \\ fs []
+    \\ gvs [AllCaseEqs()])
   >~ [‘Letrec’] >-
    (gvs [evaluate_def,CaseEq"prod",PULL_EXISTS]
     \\ ‘s1.max_app = t1.max_app’ by fs [state_rel_def]
@@ -993,7 +1065,9 @@ Proof
     \\ strip_tac
     \\ qexists_tac ‘ck’ \\ fs []
     \\ reverse $ gvs [AllCaseEqs()]
-    \\ gvs [Abbr‘vr’] >- (Cases_on ‘err’ \\ gvs [])
+    \\ gvs [Abbr‘vr’]
+    >- (Cases_on ‘err’ \\ gvs []
+        \\ rename [‘raised_rel _ x’] \\ Cases_on ‘x’ \\ gvs [LIST_REL_eq'])
     \\ fs [state_rel_def,state_rel_1_def]
     \\ drule_then irule do_app_oHD_globals \\ fs [])
   >~ [`do_install`] >- (
@@ -1023,6 +1097,8 @@ Proof
      (fs [state_rel_def,FUN_EQ_THM]
       \\ rpt (first_x_assum (qspec_then ‘0:num’ assume_tac) \\ gvs [FUPDATE_LIST]))
     \\ gvs [SWAP_REVERSE_SYM,CaseEq"prod"]
+    \\ drule_then strip_assume_tac block_exits_imp
+    \\ drule_then assume_tac block_exits_any_state
     \\ drule_at (Pos $ el 2) evaluate_insert_interp \\ fs [FUPDATE_LIST]
     \\ disch_then $ qspec_then ‘t3 with
                 <|clock := t3.clock − 1;
@@ -1103,7 +1179,8 @@ End
 
 Definition res_ok_def[simp]:
   res_ok (Rerr (Rabort _)) = T ∧
-  res_ok (Rerr (Rraise v)) = v_ok v ∧
+  res_ok (Rerr (Rraise (Exn v))) = v_ok v ∧
+  res_ok (Rerr (Rraise (ExitTo n vs))) = EVERY v_ok vs ∧
   res_ok (Rval v) = EVERY v_ok v
 End
 
@@ -1203,6 +1280,12 @@ Proof
   >~ [‘evaluate ([Handle _ _ _],env,t1)’] >-
    (gvs [evaluate_def,AllCaseEqs(),EVERY_EL]
     \\ res_tac \\ gvs [])
+  >~ [‘evaluate ([Join _ _ _ _],env,t1)’] >-
+   (gvs [evaluate_def,AllCaseEqs(),EVERY_EL]
+    \\ res_tac \\ gvs [])
+  >~ [‘evaluate ([Exit _ _ _],env,t1)’] >-
+   (gvs [evaluate_def,AllCaseEqs(),EVERY_EL]
+    \\ res_tac \\ gvs [])
   >~ [‘Fn’] >-
    (gvs [evaluate_def,AllCaseEqs(),state_rel'_def]
     \\ res_tac \\ gvs [SF ETA_ss]
@@ -1294,7 +1377,9 @@ Proof
         \\ res_tac \\ fs []))
     \\ gvs [AllCaseEqs()]
     \\ gvs [Abbr‘vr’]
-    \\ Cases_on ‘err’ \\ gvs [])
+    \\ Cases_on ‘err’ \\ gvs []
+    \\ rename [‘raised_rel _ x’] \\ Cases_on ‘x’
+    \\ gvs [res_ok_def,LIST_REL_EL_EQN,EVERY_EL,LIST_EQ_REWRITE])
   >~ [‘Letrec’] >-
    (gvs [evaluate_def,AllCaseEqs()]
     \\ first_x_assum drule
@@ -1314,7 +1399,7 @@ Proof
     \\ res_tac \\ fs []
     \\ imp_res_tac evaluate_SING \\ gvs [])
   >~ [‘evaluate_app’] >-
-   (gvs [evaluate_def,AllCaseEqs()]
+   (gvs [evaluate_def,AllCaseEqs(),block_exits_cases]
     \\ ‘s.max_app = t1.max_app’ by fs [state_rel'_def] \\ fs []
     \\ TRY (fs [state_rel'_def,dec_clock_def] \\ NO_TAC)
     >-
@@ -1352,6 +1437,13 @@ Theorem init_globals[local]:
   (initial_state ffi max_app f co cc pe ck).globals = []
 Proof
   EVAL_TAC
+QED
+
+Theorem exc_rel_T_refl[local,simp]:
+  exc_rel (raised_rel (λx y. T)) e e
+Proof
+  Cases_on ‘e’ \\ fs [] \\ rename1 ‘raised_rel _ x _’
+  \\ Cases_on ‘x’ \\ simp [LIST_REL_EL_EQN]
 QED
 
 Theorem semantics_attach_interpreter:

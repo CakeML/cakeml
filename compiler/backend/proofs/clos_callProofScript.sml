@@ -365,6 +365,11 @@ End
 
 val wfv_ind = theorem"wfv_ind";
 
+Definition raised_all_def[simp]:
+  (raised_all P (Exn v) ⇔ P v) ∧
+  (raised_all P (ExitTo n vs) ⇔ EVERY P vs)
+End
+
 Definition wfv_state_def:
   wfv_state g l code s ⇔
     EVERY (OPTION_ALL (wfv g l code)) s.globals ∧
@@ -2476,10 +2481,10 @@ Theorem calls_correct:
                             t.code t.compile t.compile_oracle ∧
       wfv_state g2 l2 t.code s ∧
       subg g1 g2 ∧ wfg g2 ∧ l1 ⊆ l2 ∧ DISJOINT l2 (domain (FST g2)) ∧
-      every_result (EVERY (wfv g2 l2 t.code)) (wfv g2 l2 t.code) res ∧
+      every_result (EVERY (wfv g2 l2 t.code)) (raised_all (wfv g2 l2 t.code)) res ∧
       evaluate (ys,env2,t0 with clock := t0.clock + ck) = (res',t) ∧
       state_rel g2 l2 s t ∧
-      result_rel (LIST_REL (v_rel g2 l2 t.code)) (v_rel g2 l2 t.code) res res') ∧
+      result_rel (LIST_REL (v_rel g2 l2 t.code)) (raised_rel (v_rel g2 l2 t.code)) res res') ∧
   (∀loco f args s0 loc g l ^t0 res s f' args'.
     evaluate_app loco f args s0 = (res,s) ∧
     res ≠ Rerr (Rabort Rtype_error) ∧
@@ -2494,11 +2499,11 @@ Theorem calls_correct:
       code_inv (SOME g2) l2 s.code s.compile s.compile_oracle
                             t.code t.compile t.compile_oracle ∧
       wfv_state g2 l2 t.code s ∧
-      every_result (EVERY (wfv g2 l2 t.code)) (wfv g2 l2 t.code) res ∧
+      every_result (EVERY (wfv g2 l2 t.code)) (raised_all (wfv g2 l2 t.code)) res ∧
       evaluate_app loco f' args' (t0 with clock := t0.clock + ck) = (res',t) ∧
       state_rel g2 l2 s t ∧
       subg g g2 ∧ wfg g2 ∧ l ⊆ l2 ∧ DISJOINT l2 (domain (FST g2)) ∧
-      result_rel (LIST_REL (v_rel g2 l2 t.code)) (v_rel g2 l2 t.code) res res')
+      result_rel (LIST_REL (v_rel g2 l2 t.code)) (raised_rel (v_rel g2 l2 t.code)) res res')
 Proof
   ho_match_mp_tac evaluate_ind
   \\ conj_tac >- (
@@ -2969,6 +2974,7 @@ Proof
     \\ reverse (Cases_on `e`) \\ rveq \\ fs [] \\ rveq \\ fs []
     THEN1 (fs [evaluate_def] \\ rw [] \\ qexists_tac `ck`
       \\ asm_exists_tac \\ fs [])
+    \\ rename1 `Rraise rr` \\ reverse (Cases_on `rr`) \\ fs []
     \\ strip_tac
     \\ first_x_assum drule \\ fs []
     \\ `ALL_DISTINCT (code_locs [x2])` by
@@ -2991,7 +2997,8 @@ Proof
     \\ `env_rel (v_rel g2 l2 t.code) env env2 0 [(0,Handle v5 y' y)]` by
         (match_mp_tac (GEN_ALL env_rel_subg) \\ asm_exists_tac \\ fs []
          \\ imp_res_tac evaluate_mono \\ fs [wfg_subg_refl])
-    \\ disch_then (qspecl_then [`v'::env2`] mp_tac)
+    \\ rename1 `v_rel g2 l2 t.code _ w`
+    \\ disch_then (qspecl_then [`w::env2`] mp_tac)
     \\ impl_tac THEN1
      (imp_res_tac code_includes_subg
       \\ reverse conj_tac
@@ -3119,14 +3126,15 @@ Proof
       \\ rpt (disch_then drule) \\ strip_tac
       \\ `t.clock <> 0` by fs [state_rel_def] \\ fs []
       \\ fs [state_rel_def,FUPDATE_LIST]
-      \\ Cases_on `evaluate
+      \\ Cases_on `block_exits (evaluate
                 (exps,[],
                  r with
                  <|clock := t.clock − 1;
                    compile_oracle := (λi. r.compile_oracle (i + 1));
                    ptr_eq_oracle := (λi. r.ptr_eq_oracle (i + 1));
-                   code := FEMPTY|>)` \\ fs [] \\ rveq \\ fs []
+                   code := FEMPTY|>))` \\ fs [] \\ rveq \\ fs []
       \\ `q ≠ Rerr (Rabort Rtype_error)` by (every_case_tac \\ fs [] \\ rveq \\ fs [])
+      \\ drule_all block_exits_ok \\ strip_tac
       \\ fs []
       \\ first_x_assum drule
       \\ disch_then (qspecl_then [`[]`,`t with
@@ -3145,6 +3153,7 @@ Proof
         \\ qexists_tac `ck+ck'` \\ fs [] \\ rfs []
         \\ fs [do_install_def,shift_seq_def,FUPDATE_LIST]
         \\ asm_exists_pat_tac `result_rel (LIST_REL _)`
+        \\ imp_res_tac block_exits_rel_ok \\ fs []
         \\ TOP_CASE_TAC \\ fs []
         \\ FULL_CASE_TAC \\ fs [] \\ rveq \\ fs []
         \\ imp_res_tac evaluate_IMP_LENGTH
@@ -3958,7 +3967,7 @@ Proof
     \\ fs [evaluate_app_rw]
     \\ simp[Once dec_clock_def]
     \\ simp[evaluate_def,evaluate_GENLIST_Var_tra,TAKE_APPEND1,find_code_def]
-    \\ qpat_x_assum`(case evaluate ([Call _ _ _ _],_,_) of
+    \\ qpat_x_assum`(case block_exits (evaluate ([Call _ _ _ _],_,_)) of
                        (Rval [],s1) => _ | (Rval [v],s1) => _
                      | (Rval (v::v15::v16),s1) => _ | (Rerr v8,s1) => _) = _`mp_tac
     \\ imp_res_tac state_rel_clock \\ fs[]
@@ -4059,6 +4068,127 @@ Proof
     \\ Cases_on `q` \\ fs [] \\ rveq \\ fs []
     \\ qexists_tac `ck` \\ fs [evaluate_def]
     \\ asm_exists_tac \\ fs [])
+  (* Join *)
+  \\ conj_tac >- (
+    say "Join"
+    \\ fs [evaluate_def,calls_def] \\ rw []
+    \\ pairarg_tac \\ fs [] \\ rw []
+    \\ Cases_on `evaluate ([body],env,s1)` \\ fs []
+    \\ pairarg_tac \\ fs [] \\ rw []
+    \\ `subg g' g` by
+     (match_mp_tac calls_subg \\ fs []
+      \\ asm_exists_tac \\ fs []
+      \\ fs[code_locs_def,ALL_DISTINCT_APPEND]
+      \\ strip_tac THEN1
+       (match_mp_tac calls_ALL_DISTINCT
+        \\ asm_exists_tac \\ fs [wfg_def])
+      \\ imp_res_tac calls_ALL_DISTINCT \\ fs[]
+      \\ imp_res_tac calls_add_SUC_code_locs
+      \\ fs[IN_DISJOINT,SUBSET_DEF]
+      \\ metis_tac[numTheory.INV_SUC])
+    \\ `wfg g'` by
+     (match_mp_tac calls_wfg \\ asm_exists_tac \\ fs []
+      \\ fs [code_locs_def,ALL_DISTINCT_APPEND])
+    \\ imp_res_tac calls_sing \\ fs [] \\ rveq
+    \\ `q ≠ Rerr (Rabort Rtype_error)` by (rpt strip_tac \\ fs []) \\ fs []
+    \\ first_x_assum drule
+    \\ fs[code_locs_def]
+    \\ rpt (disch_then drule) \\ fs []
+    \\ fs [GSYM PULL_FORALL,GSYM AND_IMP_INTRO]
+    \\ fs [AND_IMP_INTRO,PUSH_EXISTS_IMP,GSYM PULL_EXISTS]
+    \\ impl_tac THEN1
+     (imp_res_tac subg_trans \\ fs []
+      \\ imp_res_tac code_includes_subg \\ fs []
+      \\ conj_tac THEN1 (fs [code_locs_def,ALL_DISTINCT_APPEND])
+      \\ match_mp_tac SUBSET_TRANS
+      \\ simp [Once CONJ_COMM] \\ asm_exists_tac \\ fs []
+      \\ fs [SUBSET_DEF,DISJOINT_DEF,EXTENSION] \\ rw []
+      \\ drule (GEN_ALL NOT_IN_domain_FST_g)
+      \\ rpt (disch_then drule \\ fs []) \\ NO_TAC)
+    \\ simp [PULL_FORALL]
+    \\ disch_then (qspecl_then [`env2`] mp_tac)
+    \\ simp [AND_IMP_INTRO]
+    \\ impl_tac THEN1
+     (imp_res_tac code_includes_subg
+      \\ fs [env_rel_def] \\ IF_CASES_TAC \\ fs []
+      \\ ntac 2 strip_tac \\ first_x_assum match_mp_tac \\ fs []
+      \\ pop_assum mp_tac \\ fs [EXISTS_MAP]
+      \\ EVAL_TAC \\ fs [fv_exists]
+      \\ CONV_TAC (DEPTH_CONV ETA_CONV) \\ fs [])
+    \\ strip_tac
+    \\ reverse (Cases_on `∃vs. q = Rerr (Rraise (ExitTo 0 vs)) ∧ LENGTH vs = n`)
+    >- (
+      qexists_tac `ck`
+      \\ Cases_on `q` \\ gvs [AllCaseEqs(),evaluate_def]
+      \\ imp_res_tac LIST_REL_LENGTH \\ gvs []
+      \\ asm_exists_tac \\ fs [])
+    \\ gvs []
+    \\ first_x_assum drule \\ fs []
+    \\ `ALL_DISTINCT (code_locs [rhs])` by
+          (fs [code_locs_def,ALL_DISTINCT_APPEND] \\ NO_TAC)
+    \\ fs [GSYM PULL_FORALL,GSYM AND_IMP_INTRO]
+    \\ disch_then drule \\ fs []
+    \\ `EVERY (wfv g2 l2 t.code) env` by
+        (match_mp_tac (GEN_ALL EVERY_wfv_subg) \\ asm_exists_tac \\ fs []
+         \\ imp_res_tac evaluate_mono \\ fs [])
+    \\ fs [GSYM PULL_FORALL,GSYM AND_IMP_INTRO]
+    \\ fs [AND_IMP_INTRO] \\ impl_tac THEN1
+     (fs [code_locs_def,ALL_DISTINCT_APPEND,wfg_def] \\ rfs []
+      \\ imp_res_tac calls_add_SUC_code_locs
+      \\ fs [DISJOINT_IMAGE_SUC] \\ fs [IN_DISJOINT]
+      \\ CCONTR_TAC \\ fs [] \\ rfs [IMAGE_SUC_SUBSET_UNION]
+      \\ fs [SUBSET_DEF]
+      \\ metis_tac [subg_trans])
+    \\ fs [PULL_FORALL,AND_IMP_INTRO]
+    \\ rename1 `LIST_REL (v_rel g2 l2 t.code) vs1 vs2`
+    \\ rename1 `[(0,Join tr (LENGTH vs1) rhs1 body1)]`
+    \\ `env_rel (v_rel g2 l2 t.code) env env2 0 [(0,Join tr (LENGTH vs1) rhs1 body1)]` by
+        (match_mp_tac (GEN_ALL env_rel_subg) \\ asm_exists_tac \\ fs []
+         \\ imp_res_tac evaluate_mono \\ fs [wfg_subg_refl])
+    \\ disch_then (qspecl_then [`vs2 ++ env2`] mp_tac)
+    \\ imp_res_tac LIST_REL_LENGTH
+    \\ impl_tac THEN1
+     (imp_res_tac code_includes_subg
+      \\ reverse conj_tac
+      THEN1 (imp_res_tac evaluate_mono \\ imp_res_tac code_includes_SUBMAP \\ fs [])
+      \\ fs [env_rel_def] \\ IF_CASES_TAC \\ fs []
+      THEN1 (match_mp_tac EVERY2_APPEND_suff \\ fs [])
+      \\ ntac 2 strip_tac
+      \\ fs [EL_APPEND_EQN,LIST_REL_EL_EQN]
+      \\ IF_CASES_TAC \\ fs []
+      \\ qpat_x_assum `!x. _ ==> x < LENGTH env /\ _` (qspec_then `x - LENGTH vs2` mp_tac)
+      \\ fs [fv1_thm,SUB_ADD])
+    \\ strip_tac
+    \\ qpat_x_assum `_ = (Rerr _,t)` assume_tac
+    \\ drule evaluate_add_clock \\ fs []
+    \\ disch_then (qspec_then `ck'` assume_tac)
+    \\ qexists_tac `ck+ck'` \\ fs [AC ADD_COMM ADD_ASSOC]
+    \\ asm_exists_tac
+    \\ fs [evaluate_def]
+    \\ metis_tac [subg_trans, SUBSET_TRANS])
+  (* Exit *)
+  \\ conj_tac >- (
+    say "Exit"
+    \\ fs [evaluate_def,calls_def] \\ rw []
+    \\ pairarg_tac \\ fs [] \\ rw []
+    \\ fs [evaluate_def]
+    \\ Cases_on `evaluate (xs,env,s)` \\ fs []
+    \\ `q ≠ Rerr (Rabort Rtype_error)` by (CCONTR_TAC \\ fs []) \\ fs []
+    \\ first_x_assum drule \\ fs [code_locs_def]
+    \\ rpt (disch_then drule \\ fs[])
+    \\ fs [GSYM PULL_EXISTS,PUSH_EXISTS_IMP,GSYM PULL_FORALL]
+    \\ disch_then (qspecl_then [`env2`] mp_tac)
+    \\ impl_tac THEN1
+     (fs [env_rel_def] \\ IF_CASES_TAC \\ fs []
+      \\ ntac 2 strip_tac
+      \\ first_x_assum match_mp_tac
+      \\ pop_assum mp_tac
+      \\ fs [EXISTS_MAP,fv_exists]
+      \\ CONV_TAC (DEPTH_CONV ETA_CONV) \\ fs []
+      \\ EVAL_TAC \\ fs [fv_exists])
+    \\ strip_tac
+    \\ Cases_on `q` \\ fs [] \\ rveq \\ fs []
+    \\ qexists_tac `ck` \\ fs [] \\ asm_exists_tac \\ fs [])
   \\ say "evaluate_app_NIL"
   \\ conj_tac >- ( rw[evaluate_def] \\ qexists_tac`0`
                    \\ asm_exists_tac
@@ -4076,7 +4206,7 @@ Proof
     \\ rename [`_ (x1::xs) = _`]
     \\ qabbrev_tac `t1 = if s0.clock < SUC (LENGTH xs) then t0 with clock := 0
                          else dec_clock (SUC (LENGTH xs)) t0`
-    \\ `every_result (EVERY (wfv g l t1.code)) (wfv g l t1.code) res` by (
+    \\ `every_result (EVERY (wfv g l t1.code)) (raised_all (wfv g l t1.code)) res` by (
       every_case_tac \\ fs[] \\ rveq \\ fs[Abbr`t1`,dec_clock_def]
       \\ match_mp_tac (GEN_ALL dest_closure_partial_wfv)
       \\ asm_exists_tac \\ fs[] )
@@ -4148,6 +4278,7 @@ Proof
     \\ rpt(first_x_assum drule) \\ simp[]
     \\ CCONTR_TAC \\ fs [])
   \\ rfs []
+  \\ drule_all block_exits_ok \\ strip_tac
   \\ simp[]
   \\ qmatch_asmsub_abbrev_tac`COND b`
   \\ rveq \\ fs []
@@ -4195,6 +4326,7 @@ Proof
       \\ match_mp_tac (MP_CANON (GEN_ALL code_includes_subg))
       \\ asm_exists_tac \\ fs [])
     \\ strip_tac
+    \\ imp_res_tac block_exits_rel_ok
     \\ imp_res_tac calls_length \\ fs[]
     \\ simp[EL_ZIP]
     \\ fs[dec_clock_def]
@@ -4391,6 +4523,7 @@ Proof
     \\ asm_exists_tac \\ simp[EL_ZIP,EL_MAP]))
   \\ fs[dec_clock_def]
   \\ strip_tac
+  \\ imp_res_tac block_exits_rel_ok
   \\ qmatch_goalsub_abbrev_tac`_:num < dk'`
   \\ `dk' = dk`
   by (
@@ -4406,7 +4539,12 @@ Proof
     \\ qexists_tac`ck+1` \\ simp[]
     \\ `ck + (t0.clock − dk) = ck + t0.clock − dk` by decide_tac
     \\ fs []
-    \\ asm_exists_tac \\ fs [])
+    \\ asm_exists_tac \\ fs []
+    \\ rename1 `exc_rel _ _ err2`
+    \\ `block_exits (Rerr err2:(closSem$v list,closSem$v raised) result,t) =
+         (Rerr err2,t)` by
+      (imp_res_tac block_exits_exc_rel_ok \\ simp [block_exits_cases])
+    \\ fs [])
   \\ imp_res_tac evaluate_IMP_LENGTH
   \\ fs[LENGTH_EQ_NUM_compute]
   \\ rveq \\ fs []
@@ -4557,7 +4695,8 @@ Proof
     \\ rveq \\ fs []
     \\ fs [state_rel_def]
     \\ Cases_on `res1` \\ fs []
-    \\ Cases_on `e` \\ fs [])
+    \\ Cases_on `e` \\ fs []
+    \\ imp_res_tac raised_rel_IMP_T \\ fs [])
   \\ fs [env_rel_def,state_rel_def,initial_state_def,code_includes_def]
   \\ rveq \\ fs []
   \\ drule calls_wfg

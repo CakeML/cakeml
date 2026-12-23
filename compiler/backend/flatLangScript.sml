@@ -54,6 +54,7 @@ Datatype:
   | Plit lit
   | Pcon ((ctor_id # type_group_id) option) (pat list)
   | Pas pat varN
+  | Por pat pat
   | Pref pat
 End
 
@@ -63,6 +64,7 @@ Definition pat_bindings_def:
   (pat_bindings (Plit l) = []) ∧
   (pat_bindings (Pcon _ ps) = pats_bindings ps) ∧
   (pat_bindings (Pas p i) = pat_bindings p ++ [i]) ∧
+  (pat_bindings (Por p1 p2) = pat_bindings p1) ∧
   (pat_bindings (Pref p) = pat_bindings p) ∧
   (pats_bindings [] = []) ∧
   (pats_bindings (p::ps) = pats_bindings ps ++ pat_bindings p)
@@ -71,19 +73,57 @@ End
 Datatype:
   exp =
     Raise tra exp
-  | Handle tra exp ((pat # exp) list)
+  | Handle tra exp ((pat # exp option # exp) list)
   | Lit tra lit
   | Con tra ((ctor_id # type_id) option) (exp list)
   | Var_local tra varN
   | Fun varN varN exp
   | App tra op (exp list)
   | If tra exp exp exp
-  | Mat tra exp ((pat # exp) list)
+  | Mat tra exp ((pat # exp option # exp) list)
   | Let tra (varN option) exp exp
   | Letrec varN ((varN # varN # exp) list) exp
+  (* Join t xs rhs body: evaluate the body; an Exit in the body that targets
+     this Join evaluates rhs with xs bound to the arguments of the Exit *)
+  | Join tra (varN list) exp exp
+  (* Exit t n args: jump to the n:th enclosing Join, counting from zero *)
+  | Exit tra num (exp list)
   (* evaluate the body, then consume one clock tick *)
   | Tick tra exp
 End
+
+(* the guards and right-hand sides of match rows, in order *)
+Definition row_exps_def[simp]:
+  row_exps [] = [] ∧
+  row_exps ((p,NONE,e)::pes) = e :: row_exps pes ∧
+  row_exps ((p,SOME g,e)::pes) = g :: e :: row_exps pes
+End
+
+Theorem row_exps_append:
+  ∀xs ys. row_exps (xs ++ ys) = row_exps xs ++ row_exps ys
+Proof
+  Induct \\ simp [] \\ qx_gen_tac ‘row’ \\ PairCases_on ‘row’
+  \\ Cases_on ‘row1’ \\ simp []
+QED
+
+Theorem row_exps_size:
+  ∀pes. list_size exp_size (row_exps pes) ≤
+        list_size (pair_size pat_size
+                    (pair_size (option_size exp_size) exp_size)) pes
+Proof
+  Induct \\ simp [] \\ qx_gen_tac ‘row’ \\ PairCases_on ‘row’
+  \\ Cases_on ‘row1’ \\ simp [basicSizeTheory.pair_size_def]
+QED
+
+Theorem MEM_row_exps_size:
+  MEM e (row_exps pes) ⇒
+  exp_size e ≤ list_size (pair_size pat_size
+                           (pair_size (option_size exp_size) exp_size)) pes
+Proof
+  rw [] \\ irule LESS_EQ_TRANS
+  \\ irule_at Any row_exps_size
+  \\ simp [MEM_list_size]
+QED
 
 Definition bool_id_def:
   bool_id = 0n

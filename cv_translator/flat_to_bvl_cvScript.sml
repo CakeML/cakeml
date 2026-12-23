@@ -58,6 +58,12 @@ Definition flat_to_clos_compile_alt_def:
           (flat_to_clos_compile_alt new_m (e)))) ∧
   (flat_to_clos_compile_alt m (flatLang$Tick t e) =
      closLang$Let t [flat_to_clos_compile_alt m e] (closLang$Tick t (Var t 0))) ∧
+  (flat_to_clos_compile_alt m (flatLang$Join t xs rhs body) =
+     closLang$Join t (LENGTH xs)
+       (flat_to_clos_compile_alt (REVERSE (MAP SOME xs) ++ m) rhs)
+       (flat_to_clos_compile_alt m body)) ∧
+  (flat_to_clos_compile_alt m (flatLang$Exit t n es) =
+     closLang$Exit t n (flat_to_clos_compile_alts m (REVERSE es))) ∧
   (flat_to_clos_compile_lets_alt m [] = []) /\
   (flat_to_clos_compile_lets_alt m ((f,v,x)::xs) = (1, flat_to_clos_compile_alt (SOME v :: m) x) :: flat_to_clos_compile_lets_alt m xs)
 Termination
@@ -83,6 +89,10 @@ val pre = cv_auto_trans_pre_rec "" flat_to_clos_compile_alt_def
                            | INR (INL (m,e)) => cv_size e
                            | INR (INR (m,e)) => cv_size e’ >>
    cv_termination_tac
+   >~ [‘cv_REVERSE’]
+   >- (irule LESS_EQ_LESS_TRANS >>
+       irule_at (Pos last) cv_REVERSE_size >>
+       rw[])
    >~ [‘cv_REVERSE’]
    >- (irule LESS_EQ_LESS_TRANS >>
        irule_at (Pos last) cv_REVERSE_size >>
@@ -181,6 +191,10 @@ Definition intro_multi_alt_def:
      (Letrec t NONE (SOME fvs) funs ((intro_multi_alt ck max_app (e))))) ∧
   (intro_multi_alt (SUC ck) max_app (Op t op es) =
     (Op t op (intro_multis_alt ck max_app es))) ∧
+  (intro_multi_alt (SUC ck) max_app (Join t n e1 e2) =
+    (Join t n (intro_multi_alt ck max_app e1) (intro_multi_alt ck max_app e2))) ∧
+  (intro_multi_alt (SUC ck) max_app (Exit t n es) =
+    (Exit t n (intro_multis_alt ck max_app es))) ∧
   (intro_multis_alt 0 max_app _ = []) ∧
   (intro_multis_alt (SUC ck) max_app [] = []) ∧
   (intro_multis_alt (SUC ck) max_app (e1::es) =
@@ -209,6 +223,8 @@ Definition exp_size_alt_def:
   exp_size_alt (Fn a0 a1 a2 a3 a4) = 1 + exp_size_alt a4 ∧
   exp_size_alt (Letrec a0 a1 a2 a3 a4) = 1 + exp_sizes_alt (MAP SND a3) + exp_size_alt a4 ∧
   exp_size_alt (Op a0 a1 a2) = 1 + exp_sizes_alt a2 ∧
+  exp_size_alt (Join a0 a1 a2 a3) = 1 + exp_size_alt a2 + exp_size_alt a3 ∧
+  exp_size_alt (Exit a0 a1 a2) = 1 + exp_sizes_alt a2 ∧
   exp_sizes_alt [] = 0 ∧
   exp_sizes_alt (x::xs) = 1 + exp_size_alt x + exp_sizes_alt xs
 Termination
@@ -394,6 +410,13 @@ Definition get_size_sc_aux_alt_def:
      let n = n - 1 in if n = 0 then 0 else
      let n = get_size_sc_aux_alt n x1 in if n = 0 then 0 else
        get_size_sc_aux_alts n xs) ∧
+  (get_size_sc_aux_alt n (Join t k x1 x2) =
+     let n = n - 1 in if n = 0 then 0 else
+     let n = get_size_sc_aux_alt n x1 in if n = 0 then 0 else
+       get_size_sc_aux_alt n x2) /\
+  (get_size_sc_aux_alt n (Exit t k xs) =
+     let n = n - 1 in if n = 0 then 0 else
+       get_size_sc_aux_alts n xs) /\
   (get_size_sc_aux_alts n [] = n) /\
   (get_size_sc_aux_alts n (x::xs) =
      if n = 0n then n else
@@ -478,6 +501,13 @@ Definition free_alt_def:
   (free_alt (Call t ticks dest xs) =
      let (c1,l1) = free_alts xs in
        ((Call t ticks dest c1),l1)) ∧
+  (free_alt (Join t n x1 x2) =
+     let (c1,l1) = free_alt x1 in
+     let (c2,l2) = free_alt x2 in
+       (Join t n c1 c2,mk_Union (Shift n l1) l2)) /\
+  (free_alt (Exit t n xs) =
+     let (c1,l1) = free_alts xs in
+       (Exit t n c1,l1)) /\
   (free_alts [] = ([],Empty)) /\
   (free_alts ((x:closLang$exp)::xs) =
      let (c1,l1) = free_alt x in
@@ -555,6 +585,10 @@ Definition contains_closures_alt_def:
   (contains_closures_alt (App t loc_opt x1 xs) =
      if contains_closures_alt (x1) then T else
        contains_closures_alts xs) ∧
+  (contains_closures_alt (Join t n x1 x2) =
+     if contains_closures_alt x1 then T else
+       contains_closures_alt x2) /\
+  (contains_closures_alt (Exit t n xs) = contains_closures_alts xs) /\
   (contains_closures_alts [] = F) /\
   (contains_closures_alts (x::xs) =
     if contains_closures_alt x then T else
@@ -670,6 +704,10 @@ Definition pure_alt_def:
   (pure_alt (Letrec _ _ _ _ x) ⇔ pure_alt x)
     ∧
   (pure_alt (Op _ opn es) ⇔ pure_alts es ∧ pure_op opn)
+    ∧
+  (pure_alt (Join _ _ _ _) ⇔ F)
+    ∧
+  (pure_alt (Exit _ _ _) ⇔ F)
     ∧
   (pure_alts [] = T)
     ∧
@@ -815,6 +853,16 @@ Definition known_alt_def:
      let (ea1,g) = known_alt inl_factor inl_max (x1) (clos ++ vs) g in
      let (e1,a1) = ea1 in
        (((Letrec t loc_opt NONE new_fns e1,a1)),g)) ∧
+  (known_alt inl_factor inl_max (Join t n x1 x2) vs g =
+     let (ea2,g) = known_alt inl_factor inl_max x2 vs g in
+     let (ea1,g) = known_alt inl_factor inl_max x1
+                     (REPLICATE n Other ++ vs) g in
+     let (e1,a1) = ea1 in
+     let (e2,a2) = ea2 in
+       ((Join t n e1 e2,merge a2 a1),g)) /\
+  (known_alt inl_factor inl_max (Exit t n xs) vs g =
+     let (ea1,g) = known_alts inl_factor inl_max xs vs g in
+       ((Exit t n (MAP FST ea1),Impossible),g)) /\
   (known_alts inl_factor inl_max [] vs (g:val_approx spt) = ([],g)) /\
   (known_alts inl_factor inl_max ((x:closLang$exp)::xs) vs g =
      let (eas1,g) = known_alt inl_factor inl_max (x) vs g in

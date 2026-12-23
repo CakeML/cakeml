@@ -419,6 +419,17 @@ Proof
   \\ simp []
 QED
 
+Theorem LIST_REL_PAIR_REL_reorder_bindings[local]:
+  LIST_REL ((=) ### R) binds1 binds2 ∧
+  (∀n. MEM n names ⇒ MEM n (MAP FST binds1)) ⇒
+  LIST_REL ((=) ### R)
+    (reorder_bindings names binds1) (reorder_bindings names binds2)
+Proof
+  ‘((=) ### R) = (λx y. FST x = FST y ∧ R (SND x) (SND y))’
+    by simp [FUN_EQ_THM, FORALL_PROD]
+  \\ asm_rewrite_tac [LIST_REL_reorder_bindings]
+QED
+
 Theorem pmatch:
   s_rel ^ci s t /\ es = orac_s t.eval_state /\ env_rel (v_rel es) env env' ==>
   (!env_c s_refs p x binds y binds'.
@@ -462,6 +473,14 @@ Proof
     \\ every_case_tac \\ fs []
     \\ rw [OPTREL_SOME, sv_rel_cases]
     \\ fs []
+  )
+  >- (
+    rpt (first_x_assum drule_all)
+    \\ rpt strip_tac
+    \\ every_case_tac \\ gvs []
+    \\ irule LIST_REL_APPEND_suff \\ simp []
+    \\ irule LIST_REL_PAIR_REL_reorder_bindings \\ simp []
+    \\ imp_res_tac (cj 1 pmatch_extend) \\ gvs [] \\ metis_tac [MEM_PERM]
   )
   >- (
     first_x_assum (drule_then drule)
@@ -1715,11 +1734,23 @@ Resume eval_simulation[match]:
   \\ insts_tac
   \\ fs [match_result_rel_def]
   \\ insts_tac
-  \\ first_x_assum (qsubterm_then `evaluate _ _ _` mp_tac)
-  \\ impl_tac \\ rw [] \\ insts_tac
-  \\ simp [nsAppend_to_nsBindList]
-  \\ irule env_rel_add_nsBindList
-  \\ simp [nsAppend_to_nsBindList]
+  \\ qmatch_asmsub_rename_tac ‘LIST_REL _ binds1 binds2’
+  \\ ‘env_rel (v_rel (orac_s t.eval_state))
+        (env with v := nsAppend (alist_to_ns binds1) env.v)
+        (env' with v := nsAppend (alist_to_ns binds2) env'.v)’
+    by (
+      simp [nsAppend_to_nsBindList]
+      \\ irule env_rel_add_nsBindList
+      \\ simp [nsAppend_to_nsBindList])
+  \\ first_x_assum drule \\ strip_tac
+  \\ insts_tac
+  \\ qmatch_asmsub_rename_tac ‘evaluate t _ [ge] = (t1,Rval [Boolv F])’
+  \\ ‘env_rel (v_rel (orac_s t1.eval_state)) env env' ∧
+      v_rel (orac_s t1.eval_state) x y ∧
+      v_rel (orac_s t1.eval_state) err_x err_y’
+    by (rpt conj_tac \\ forward_tac \\ simp [])
+  \\ drule_all can_pmatch_all \\ strip_tac
+  \\ insts_tac
 QED
 
 Resume eval_simulation[cons_decs]:
@@ -2024,6 +2055,14 @@ Proof
   \\ rpt conj_tac
   )
   \\ rpt (gen_tac ORELSE disch_tac)
+  >~ [‘evaluate_match _ _ _ ((_,_)::_) _ = _’] >- (
+    qpat_x_assum ‘_ ∧ _’ mp_tac
+    \\ simp [Once full_evaluate_def, AllCaseEqs()]
+    \\ rpt strip_tac \\ rpt BasicProvers.VAR_EQ_TAC
+    \\ full_simp_tac bool_ss
+         [record_forward_refl, match_result_11, match_result_distinct,
+          SOME_11, NOT_SOME_NONE, PAIR_EQ, result_11, result_distinct]
+    \\ metis_tac [record_forward_trans])
   \\ fs [full_evaluate_def]
   \\ rveq \\ fs []
   \\ fs []
@@ -2130,6 +2169,7 @@ Proof
   ho_match_mp_tac (name_ind_cases [``Let``, ``Mat``, ``Dlet``] full_evaluate_ind)
   \\ rpt conj_tac
   \\ rpt (gen_tac ORELSE disch_tac)
+  >~ [‘evaluate_match _ _ _ ((_,_)::_) _ = _’] >- suspend "match"
   \\ fs [full_evaluate_def]
   \\ fs []
   \\ rveq \\ fs []
@@ -2147,6 +2187,19 @@ Proof
     \\ simp []
     \\ gvs [EVERY_MEM,EXISTS_MEM]
   ) \\ NO_TAC)
+QED
+
+Resume insert_oracle_correct[match]:
+  qpat_x_assum ‘_ ∧ _’ mp_tac
+  \\ simp [Once full_evaluate_def, AllCaseEqs()]
+  \\ rpt strip_tac \\ rpt BasicProvers.VAR_EQ_TAC
+  \\ full_simp_tac bool_ss
+       [record_forward_refl, match_result_11, match_result_distinct,
+        SOME_11, NOT_SOME_NONE, PAIR_EQ, result_11, result_distinct]
+  \\ imp_res_tac (cj 1 evaluate_is_record_forward)
+  \\ imp_res_tac (cj 2 evaluate_is_record_forward)
+  \\ imp_res_tac orac_agrees_backward
+  \\ simp [full_evaluate_def]
 QED
 
 Resume insert_oracle_correct[App]:
@@ -2290,6 +2343,20 @@ Proof
   ho_match_mp_tac full_evaluate_ind
   \\ rpt conj_tac
   \\ rpt (gen_tac ORELSE disch_tac)
+  >~ [‘evaluate_match _ _ _ ((_,_)::_) _ = _’] >- (
+    qpat_x_assum ‘_ ∧ _’ mp_tac
+    \\ simp [Once full_evaluate_def, AllCaseEqs()]
+    \\ rpt strip_tac \\ rpt BasicProvers.VAR_EQ_TAC
+    \\ full_simp_tac bool_ss
+         [record_forward_refl, match_result_11, match_result_distinct,
+          SOME_11, NOT_SOME_NONE, PAIR_EQ, result_11, result_distinct]
+    \\ imp_res_tac (cj 1 evaluate_is_record_forward)
+    \\ imp_res_tac (cj 2 evaluate_is_record_forward)
+    \\ rpt (qpat_x_assum ‘∀x s'. _’ kall_tac)
+    \\ fs [LET_THM]
+    \\ simp [full_evaluate_def]
+    \\ rw [] \\ fs []
+    \\ metis_tac [record_forward_trans])
   \\ fs [full_evaluate_def]
   \\ rveq \\ fs []
   \\ simp [record_forward_refl]
@@ -2809,9 +2876,30 @@ QED
 
 Resume evaluate_ptr_eq_prefix[match_cons]:
   `is_record ci t.eval_state` by (drule ptr_eq_lockstep_simps \\ simp [])
-  \\ imp_res_tac ptr_eq_lockstep_simps
+  \\ `t.refs = s.refs` by (drule ptr_eq_lockstep_simps \\ simp [])
+  \\ Cases_on `ALL_DISTINCT (pat_bindings p)` \\ gvs []
+  \\ Cases_on `pmatch env.c s.refs p x []` \\ gvs []
+  >- (first_x_assum drule \\ strip_tac \\ gvs [])
+  \\ qmatch_asmsub_rename_tac `alist_to_ns binds`
+  \\ qabbrev_tac `env1 = env with v := nsAppend (alist_to_ns binds) env.v`
+  \\ Cases_on `g` \\ gvs []
+  >- (first_x_assum drule \\ strip_tac \\ gvs [])
+  \\ qmatch_asmsub_rename_tac `evaluate _ env1 [ge]`
+  \\ Cases_on `evaluate s env1 [ge]` \\ Cases_on `evaluate t env1 [ge]`
+  \\ gvs []
+  \\ first_x_assum drule \\ strip_tac
+  \\ gvs []
+  \\ imp_res_tac evaluate_is_record_forward
+  >- (
+    imp_res_tac ptr_eq_lockstep_simps
+    \\ every_case_tac \\ gvs []
+    \\ first_x_assum drule \\ strip_tac \\ gvs []
+  )
   \\ every_case_tac \\ gvs []
-  \\ first_x_assum drule \\ strip_tac \\ gvs []
+  \\ rpt disj2_tac
+  \\ drule_then irule ptr_eq_settled_forward
+  \\ imp_res_tac evaluate_is_record_forward
+  \\ simp [record_forward_refl]
 QED
 
 Resume evaluate_ptr_eq_prefix[dec_cons]:

@@ -849,7 +849,36 @@ Proof
      \\ qmatch_goalsub_abbrev_tac ‘safe_for_space_fupd (K ssnew)’
      \\ qmatch_goalsub_abbrev_tac ‘peak_heap_length_fupd (K phlnew)’
      \\ first_x_assum $ qspecl_then [‘fl’,‘smnew’,‘ssnew’,‘phlnew’] strip_assume_tac
-     \\ gvs [pop_env_def, set_var_def, AllCaseEqs()])
+     \\ gvs [pop_env_def, set_var_def, AllCaseEqs()]
+     \\ simp [state_component_equality])
+  (* Join *)
+  >- (
+    fs [evaluate_def]
+    \\ Cases_on `cut_env names0 s.locals` \\ fs []
+    >- (rw [] \\ simp [state_component_equality])
+    \\ rename1 `cut_env names0 s.locals = SOME env0`
+    \\ Cases_on `evaluate (c1,s with locals := env0)`
+    \\ rename1 `evaluate (c1,_) = (res1,s1)`
+    \\ fs []
+    \\ Cases_on `fl` \\ fs []
+    >- (
+      last_x_assum (qspecl_then [`T`,`smx`,`safe`,`peak`] strip_assume_tac)
+      \\ fs []
+      \\ rename1 `s1 with <|stack_max := smx1; safe_for_space := safe1;
+                            peak_heap_length := peak1|>`
+      \\ gvs [AllCaseEqs()] \\ simp [state_component_equality]
+      \\ first_x_assum (qspecl_then [`T`,`smx1`,`safe1`,`peak1`] strip_assume_tac)
+      \\ gvs [] \\ simp [state_component_equality])
+    \\ last_x_assum (qspecl_then [`F`,`s.stack_max`,`safe`,`peak`] strip_assume_tac)
+    \\ fs []
+    \\ rename1 `s1 with <|stack_max := s1.stack_max; safe_for_space := safe1;
+                          peak_heap_length := peak1|>`
+    \\ gvs [AllCaseEqs()] \\ simp [state_component_equality]
+    \\ first_x_assum (qspecl_then [`F`,`s1.stack_max`,`safe1`,`peak1`] strip_assume_tac)
+    \\ gvs [] \\ simp [state_component_equality])
+  (* Exit *)
+  >- (
+    gvs [evaluate_def] \\ rw [] \\ simp [state_component_equality])
   (* Call *)
   >- (
      Cases_on ‘fl’
@@ -930,6 +959,22 @@ Proof
   conj_tac >> rw[state_component_equality]
 QED
 
+Theorem jump_exc_swap[local]:
+  s1.handler = s.handler ∧ s1.stack = s.stack ⇒
+  (∀env.
+     jump_exc (s1 with locals := env) =
+     OPTION_MAP (λr. s1 with <|locals := r.locals; locals_size := r.locals_size;
+                               stack := r.stack; handler := r.handler|>)
+       (jump_exc s)) ∧
+  (∀env xs lsz.
+     jump_exc (s1 with <|locals := env; locals_size := lsz; stack := xs|>) =
+     OPTION_MAP (λr. s1 with <|locals := r.locals; locals_size := r.locals_size;
+                               stack := r.stack; handler := r.handler|>)
+       (jump_exc (s with stack := xs)))
+Proof
+  rw [jump_exc_def] \\ every_case_tac \\ gvs []
+QED
+
 Theorem evaluate_stack_and_locals_swap:
   !c ^s.
      case evaluate (c,s) of
@@ -943,14 +988,14 @@ Theorem evaluate_stack_and_locals_swap:
                                                            stack_max := smx;
                                                            peak_heap_length := phl
                                                            |>))
-          | (SOME (Rerr (Rraise t)),s1) =>
+          | (SOME (Rerr (Rraise (Exn t))),s1) =>
                 (?s2. (jump_exc s = SOME s2) /\ (s2.locals = s1.locals) /\
                       (s2.stack = s1.stack)  /\ (s2.handler = s1.handler) /\
                       (!xs s7 lsz. (jump_exc (s with <|stack := xs; locals_size := lsz |>) = SOME s7) /\
                                (LENGTH s.stack = LENGTH xs) ==>
                                ?lss sfs smx phl.
                                (evaluate (c,s with <|stack := xs; locals_size := lsz |>) =
-                                  (SOME (Rerr (Rraise t)),
+                                  (SOME (Rerr (Rraise (Exn t))),
                                    s1 with <| stack := s7.stack ;
                                               handler := s7.handler ;
                                               locals := s7.locals ;
@@ -1060,7 +1105,7 @@ Proof
     >- simp [state_component_equality]
     >- simp [state_component_equality]
     >- simp [state_component_equality]
-    >- (
+    >>~- ([`call_env _ _ (dec_clock _)`],
       rpt (PURE_CASE_TAC \\ gvs [])
       \\ gvs [call_env_def,flush_state_def,dec_clock_def,jump_exc_def,
               AllCaseEqs(), PULL_EXISTS]
@@ -1098,51 +1143,93 @@ Proof
       \\ gvs [pop_env_def, AllCaseEqs(), PULL_EXISTS]
       \\ simp[state_component_equality])
     >- (
-      rpt (TOP_CASE_TAC \\ gvs [])
+      gvs [push_env_def, call_env_def, dec_clock_def]
+      \\ Ho_Rewrite.PURE_REWRITE_TAC [GSYM PULL_EXISTS, CONJ_ASSOC]
+      \\ simp [GSYM PULL_EXISTS, CONJ_ASSOC]
+      \\ conj_tac
       >- (
-        gvs [push_env_def, call_env_def, dec_clock_def]
-        \\ Ho_Rewrite.PURE_REWRITE_TAC [GSYM PULL_EXISTS, CONJ_ASSOC]
-        \\ simp [GSYM PULL_EXISTS, CONJ_ASSOC]
-        \\ conj_tac
-        >- (
-          qmatch_asmsub_abbrev_tac ‘stack_max_fupd (K smnew)’
-          \\ qmatch_asmsub_abbrev_tac ‘safe_for_space_fupd (K ssnew)’
-          \\ gvs [pop_env_def, AllCaseEqs()]
-          \\ gvs [jump_exc_def, AllCaseEqs()]
-          \\ Cases_on ‘s.handler = LENGTH s.stack’ \\ gvs [LASTN_LEMMA]
-          \\ ‘s.handler < LENGTH s.stack’ by DECIDE_TAC \\ gvs []
-          \\ simp [PULL_EXISTS]
-          \\ gvs [LASTN_CONS])
-        \\ rpt strip_tac
-        \\ qmatch_goalsub_abbrev_tac `evaluate
-            (q', s with <|locals:= _; locals_size := _;  stack := _;
-                          stack_max := smnew; clock := _;
-                          safe_for_space := ssnew |>)`
-        \\ first_x_assum $ qspecl_then [‘Env lsz env::xs’] mp_tac
+        qmatch_asmsub_abbrev_tac ‘stack_max_fupd (K smnew)’
+        \\ qmatch_asmsub_abbrev_tac ‘safe_for_space_fupd (K ssnew)’
+        \\ gvs [pop_env_def, AllCaseEqs()]
         \\ gvs [jump_exc_def, AllCaseEqs()]
-        \\ gvs [LASTN_CONS]
-        \\ disch_then $ qspec_then ‘ss’ strip_assume_tac
-        \\ drule evaluate_smx_safe_peak_swap_aux
-        \\ disch_then
-          $ qspecl_then [‘smnew’,‘ssnew’,‘s.peak_heap_length’] mp_tac
-        \\ simp[]
-        \\ strip_tac \\ gvs []
-        \\ simp [state_component_equality])
-      \\ (
-        rw []
-        \\ gvs [call_env_def, push_env_def, dec_clock_def]
-        \\ qmatch_goalsub_abbrev_tac ‘stack_max_fupd (K smnew)’
-        \\ qmatch_goalsub_abbrev_tac ‘safe_for_space_fupd (K ssnew)’
-        \\ qmatch_goalsub_abbrev_tac ‘stack_fupd (K (el1::_))’
-        \\ last_x_assum $ qspec_then ‘el1::xs’ mp_tac
-        \\ qunabbrev_tac ‘el1’
-        \\ simp [] \\ disch_then $ qspec_then ‘ss’ strip_assume_tac
-        \\ drule evaluate_smx_safe_peak_swap_aux
-        \\ disch_then
-            $ qspecl_then [‘smnew’,‘ssnew’,‘s.peak_heap_length’] mp_tac
-        \\ simp []
-        \\ strip_tac \\ fs[]
-        \\ simp[state_component_equality])))
+        \\ Cases_on ‘s.handler = LENGTH s.stack’ \\ gvs [LASTN_LEMMA]
+        \\ ‘s.handler < LENGTH s.stack’ by DECIDE_TAC \\ gvs []
+        \\ simp [PULL_EXISTS]
+        \\ gvs [LASTN_CONS])
+      \\ rpt strip_tac
+      \\ qmatch_goalsub_abbrev_tac `evaluate
+          (q', s with <|locals:= _; locals_size := _;  stack := _;
+                        stack_max := smnew; clock := _;
+                        safe_for_space := ssnew |>)`
+      \\ first_x_assum $ qspecl_then [‘Env lsz env::xs’] mp_tac
+      \\ gvs [jump_exc_def, AllCaseEqs()]
+      \\ gvs [LASTN_CONS]
+      \\ disch_then $ qspec_then ‘ss’ strip_assume_tac
+      \\ drule evaluate_smx_safe_peak_swap_aux
+      \\ disch_then
+        $ qspecl_then [‘smnew’,‘ssnew’,‘s.peak_heap_length’] mp_tac
+      \\ simp[]
+      \\ strip_tac \\ gvs []
+      \\ simp [state_component_equality])
+    \\ rpt (TOP_CASE_TAC \\ gvs [])
+    \\ rpt strip_tac
+    \\ gvs [call_env_def, push_env_def, dec_clock_def]
+    \\ qmatch_goalsub_abbrev_tac ‘stack_max_fupd (K smnew)’
+    \\ qmatch_goalsub_abbrev_tac ‘safe_for_space_fupd (K ssnew)’
+    \\ qmatch_goalsub_abbrev_tac ‘stack_fupd (K (el1::_))’
+    \\ last_x_assum $ qspec_then ‘el1::xs’ mp_tac
+    \\ qunabbrev_tac ‘el1’
+    \\ simp [] \\ disch_then $ qspec_then ‘ss’ strip_assume_tac
+    \\ drule evaluate_smx_safe_peak_swap_aux
+    \\ disch_then
+        $ qspecl_then [‘smnew’,‘ssnew’,‘s.peak_heap_length’] mp_tac
+    \\ simp []
+    \\ strip_tac \\ fs[]
+    \\ simp[state_component_equality])
+  (* Join *)
+  >- (
+    rename1 `evaluate (Join names0 c1 names1 c2 names2,_)`
+    \\ fs [evaluate_def]
+    \\ Cases_on `cut_env names0 s.locals` \\ gvs []
+    \\ rename1 `cut_env names0 s.locals = SOME env0`
+    \\ Cases_on `evaluate (c1,s with locals := env0)`
+    \\ rename1 `evaluate (c1,_) = (res1,s1)`
+    \\ `∀env. jump_exc (s with locals := env) = jump_exc s` by simp [jump_exc_def]
+    \\ `∀env xs lsz. jump_exc (s with <|locals := env; locals_size := lsz; stack := xs|>) =
+                     jump_exc (s with stack := xs)`
+      by simp [jump_exc_def]
+    \\ `∀xs lsz. jump_exc (s with <|locals_size := lsz; stack := xs|>) =
+                 jump_exc (s with stack := xs)`
+      by simp [jump_exc_def]
+    \\ fs []
+    \\ Cases_on `∃vs env1. res1 = SOME (Rerr (Rraise (ExitTo 0 vs))) ∧
+                           cut_env names1 s1.locals = SOME env1`
+    >- (
+      gvs []
+      \\ Cases_on `evaluate (c2,s1 with locals := env1)`
+      \\ rename1 `evaluate (c2,_) = (res2,s2)`
+      \\ drule_all jump_exc_swap \\ strip_tac
+      \\ Cases_on `cut_env names2 s2.locals` \\ Cases_on `res2` \\ gvs []
+      \\ rpt (TOP_CASE_TAC \\ gvs [])
+      \\ rpt strip_tac
+      \\ qpat_x_assum `∀xs lsz. _ ⇒ ∃lss sfs smx phl. evaluate (c1,_) = _`
+           (drule_all_then (qspec_then `lsz` strip_assume_tac))
+      \\ fs [PULL_EXISTS]
+      \\ qpat_x_assum `∀xs lsz. jump_exc _ = _` kall_tac
+      \\ first_x_assum (qspecl_then [`xs`,`lss`] mp_tac)
+      \\ simp [] \\ strip_tac
+      \\ drule_then (qspecl_then [`smx`,`sfs`,`phl`] strip_assume_tac)
+           evaluate_smx_safe_peak_swap
+      \\ gvs [] \\ simp [state_component_equality])
+    \\ last_x_assum kall_tac
+    \\ rpt (TOP_CASE_TAC \\ gvs [])
+    \\ gvs [AllCaseEqs()]
+    \\ rpt strip_tac
+    \\ first_x_assum (drule_all_then (qspec_then `lsz` strip_assume_tac))
+    \\ gvs [] \\ simp [state_component_equality])
+  (* Exit *)
+  >- (
+    gvs [evaluate_def] \\ simp [state_component_equality])
   (* Call *)
   >- (fs[evaluate_def]
      \\ Cases_on `get_vars args s.locals` \\ fs[]
@@ -1151,10 +1238,11 @@ Proof
      \\ Cases_on `r` \\ fs []
      \\ Cases_on `ret` \\ fs[]
      >- (
-        every_case_tac \\ fs[]
+        Cases_on `handler` \\ fs[]
+        \\ Cases_on `s.clock = 0` \\ fs[]
+        >- (rw [flush_state_def] >> rw [state_component_equality])
+        \\ every_case_tac \\ fs[]
         \\ fs[call_env_def,flush_state_def,dec_clock_def,jump_exc_def]
-        >- (rw [] >> rw [state_component_equality])
-        >- (rw [] >> rw [state_component_equality])
         >- (
           rw [] >>
           first_x_assum drule >> strip_tac >>
@@ -1216,7 +1304,8 @@ Proof
          rw[call_env_def,push_env_def,dec_clock_def,state_component_equality]
         ) >>
      TOP_CASE_TAC >>
-     fs[CaseEq "option",CaseEq"prod",CaseEq"error_result",CaseEq "result"] >> rveq >> fs[] >>
+     fs[CaseEq "option",CaseEq"prod",CaseEq"error_result",CaseEq "result",CaseEq"raised"] >>
+     rveq >> fs[] >>
      simp[PULL_EXISTS,set_var_def]
      >- ((* Rval *)
           gvs [AllCaseEqs()]
@@ -1333,7 +1422,7 @@ Proof
               disch_then(qspecl_then [`smx'`,`safe`,`peak`] mp_tac) >>
               simp[] >> strip_tac >> simp[] >>
               simp[state_component_equality])
-          >- ((* Handler yields Rraise *)
+          >- ((* Handler yields Exn *)
               Ho_Rewrite.PURE_REWRITE_TAC[GSYM PULL_EXISTS,CONJ_ASSOC] >>
               conj_tac >-
                 (fs[set_var_def,jump_exc_def,call_env_def,push_env_def,dec_clock_def,
@@ -1361,6 +1450,33 @@ Proof
               simp[state_component_equality] >>
               rpt(PRED_ASSUM is_eq (mp_tac o GSYM)) >>
               rw[])
+          >- ((* Handler yields ExitTo *)
+              conj_tac >-
+                (fs[set_var_def,jump_exc_def,call_env_def,push_env_def,dec_clock_def,
+                    LASTN_ALT] >> rveq >> fs[]) >>
+              conj_tac >-
+                (fs[set_var_def,jump_exc_def,call_env_def,push_env_def,dec_clock_def,
+                    LASTN_ALT] >> rveq >> fs[]) >>
+              rw[] >> fs[set_var_def] >>
+              fs[set_var_def,jump_exc_def,call_env_def,push_env_def,dec_clock_def,
+                 LASTN_ALT] >>
+              rveq >> fs[] >>
+              qmatch_goalsub_abbrev_tac `stack_max_fupd(K smnew)` >>
+              qmatch_goalsub_abbrev_tac `safe_for_space_fupd(K ssnew)` >>
+              last_x_assum(qspec_then `Exc lsz s2.locals s2.handler::xs` mp_tac) >>
+              fs[LASTN_ALT] >>
+              disch_then(qspec_then `r'` strip_assume_tac) >>
+              drule evaluate_smx_safe_peak_swap_aux >>
+              disch_then(qspecl_then [`smnew`,`ssnew`,`s.peak_heap_length`] mp_tac) >>
+              simp[] >>
+              strip_tac >> simp[] >>
+              first_x_assum(qspecl_then [`xs`,`lss`] mp_tac) >>
+              impl_tac >- metis_tac[] >>
+              strip_tac >>
+              drule evaluate_smx_safe_peak_swap_aux >>
+              disch_then(qspecl_then [`smx'`,`safe`,`peak`] mp_tac) >>
+              simp[] >> strip_tac >> simp[] >>
+              simp[state_component_equality])
           >- ((* Handler yields timeout *)
               rw[] >> fs[set_var_def] >>
               fs[set_var_def,jump_exc_def,call_env_def,push_env_def,dec_clock_def,
@@ -1435,14 +1551,14 @@ Theorem evaluate_stack_swap:
                                                            stack_max := smx;
                                                            peak_heap_length := phl
                                                            |>))
-          | (SOME (Rerr (Rraise t)),s1) =>
+          | (SOME (Rerr (Rraise (Exn t))),s1) =>
                 (?s2. (jump_exc s = SOME s2) /\ (s2.locals = s1.locals) /\
                       (s2.stack = s1.stack)  /\ (s2.handler = s1.handler) /\
                       (!xs s7. (jump_exc (s with stack := xs) = SOME s7) /\
                                (LENGTH s.stack = LENGTH xs) ==>
                                ?lss sfs smx phl.
                                (evaluate (c,s with stack := xs) =
-                                  (SOME (Rerr (Rraise t)),
+                                  (SOME (Rerr (Rraise (Exn t))),
                                    s1 with <| stack := s7.stack ;
                                               handler := s7.handler ;
                                               locals := s7.locals ;
@@ -1472,7 +1588,7 @@ Theorem evaluate_stack:
       case evaluate (c,s) of
       | (SOME (Rerr(Rabort Rtype_error)),s1) => T
       | (SOME (Rerr(Rabort _)),s1) => (s1.stack = [])
-      | (SOME (Rerr _),s1) =>
+      | (SOME (Rerr (Rraise (Exn _))),s1) =>
             (?s2. (jump_exc s = SOME s2) /\ (s2.locals = s1.locals) /\
                   (s2.stack = s1.stack) /\ (s2.handler = s1.handler))
       | (_,s1) => (s1.stack = s.stack) /\ (s1.handler = s.handler)
@@ -1606,7 +1722,7 @@ Theorem evaluate_locals:
       res <> SOME (Rerr(Rabort Rtype_error)) /\ (evaluate (c,s) = (res,s2)) /\
       locals_ok s.locals l ==>
       ?w safe peak sm. (evaluate (c, s with locals := l) =
-             (res,if res = NONE
+             (res,if res = NONE ∨ ∃k vs. res = SOME (Rerr (Rraise (ExitTo k vs)))
                   then (s2 with <| locals := w;
                                    safe_for_space := safe;
                                    stack_max := sm;
@@ -1729,6 +1845,15 @@ Proof
     \\ qexistsl [‘s2.locals’,‘s2.safe_for_space’,‘s2.peak_heap_length’,
                  ‘s2.stack_max’]
     \\ rw [state_component_equality, locals_ok_refl])
+  (* Join *)
+  >- (
+    Cases_on `cut_env names0 s.locals` \\ gvs []
+    \\ drule_all locals_ok_cut_env \\ strip_tac \\ gvs []
+    \\ qexistsl_tac [`s2.locals`,`s2.safe_for_space`,`s2.peak_heap_length`,`s2.stack_max`]
+    \\ rw [locals_ok_refl] \\ simp [state_component_equality])
+  (* Exit *)
+  >- (
+    gvs [] \\ simp [state_component_equality])
   (* Call *)
   >- (Cases_on `get_vars args s.locals` \\ fs []
      \\ IMP_RES_TAC locals_ok_get_vars \\ fs []
@@ -2146,6 +2271,9 @@ Proof
     \\ gvs [flush_state_def, set_var_def, call_env_def, dec_clock_def,
             push_env_def, pop_env_def]
     \\ gvs [AllCaseEqs(), PULL_EXISTS])
+  (* Join *)
+  >- (
+    gvs [AllCaseEqs(), PULL_EXISTS])
   >- (every_case_tac >> fs[] >> srw_tac[][] >> rfs[]
      \\ fsrw_tac[ARITH_ss][call_env_def,flush_state_def,dec_clock_def,push_env_def,pop_env_def,set_var_def,set_vars_def,LET_THM]
      \\ TRY(first_x_assum(qspec_then`ck`mp_tac) >> simp[]
@@ -2246,7 +2374,33 @@ Theorem evaluate_add_clock_io_events_mono:
     (SND(evaluate(exps,s))).ffi.io_events ≼
     (SND(evaluate(exps,s with clock := s.clock + extra))).ffi.io_events
 Proof
-  recInduct evaluate_ind
+  recInduct evaluate_ind \\ rpt strip_tac
+  >~ [`Join names0 c1 names1 c2 names2`]
+  >- (
+    fs [evaluate_def]
+    \\ Cases_on `cut_env names0 s.locals` \\ fs []
+    \\ rename1 `cut_env names0 s.locals = SOME env0`
+    \\ Cases_on `evaluate (c1,s with locals := env0)`
+    \\ rename1 `evaluate (c1,_) = (res1,s1)`
+    \\ reverse (Cases_on `res1 = SOME (Rerr (Rabort Rtimeout_error))`) \\ fs []
+    >- (
+      drule evaluate_add_clock \\ simp [] \\ disch_then kall_tac
+      \\ Cases_on `∃vs env1. res1 = SOME (Rerr (Rraise (ExitTo 0 vs))) ∧
+                             cut_env names1 s1.locals = SOME env1`
+      \\ gvs []
+      >- (
+        rpt (first_x_assum (qspec_then `extra` mp_tac)) \\ simp []
+        \\ Cases_on `evaluate (c2,s1 with locals := env1)`
+        \\ Cases_on `evaluate (c2,s1 with <|locals := env1; clock := extra + s1.clock|>)`
+        \\ fs [] \\ rpt (TOP_CASE_TAC \\ fs []))
+      \\ rpt (TOP_CASE_TAC \\ fs []))
+    \\ last_x_assum (qspec_then `extra` mp_tac)
+    \\ Cases_on `evaluate (c1,s with <|locals := env0; clock := extra + s.clock|>)`
+    \\ rename1 `evaluate (c1,s with <|locals := env0; clock := _|>) = (res3,s3)`
+    \\ fs [] \\ strip_tac
+    \\ irule IS_PREFIX_TRANS \\ first_x_assum $ irule_at Any
+    \\ rpt (TOP_CASE_TAC \\ fs [])
+    \\ imp_res_tac evaluate_io_events_mono \\ fs [])
   \\ srw_tac[][evaluate_def,LET_THM]
   \\ full_simp_tac(srw_ss())[cut_state_opt_with_const,set_var_with_const,jump_exc_with_const,
    do_app_with_clock,OPTION_CASE_OPTION_MAP,o_ABS_L]
@@ -2326,6 +2480,7 @@ Definition get_code_labels_def[simp]:
   (get_code_labels (Seq p1 p2) = get_code_labels p1 ∪ get_code_labels p2) ∧
   (get_code_labels (If _ p1 p2) = get_code_labels p1 ∪ get_code_labels p2) ∧
   (get_code_labels (Assign _ op _ _) = closLang$assign_get_code_label op) ∧
+  (get_code_labels (Join _ p1 _ p2 _) = get_code_labels p1 ∪ get_code_labels p2) ∧
   (get_code_labels _ = {})
 End
 
@@ -2389,6 +2544,8 @@ Theorem evaluate_safe_for_space_mono:
     evaluate (prog,s) = (res,s1) /\ s1.safe_for_space ==> s.safe_for_space
 Proof
   recInduct evaluate_ind \\ fs [evaluate_def] \\ rw[]
+  >~ [‘ExitTo 0’]
+  >- (gvs [AllCaseEqs()])
   >~ [‘dest_thunk’]
   >- (gvs [AllCaseEqs()]
       \\ gvs [flush_state_def, set_var_def, call_env_def, dec_clock_def, push_env_def,
@@ -2521,7 +2678,7 @@ Proof
       \\ drule_then (qspecl_then [‘smnew’,‘ssnew’,‘s.peak_heap_length’]
                                  strip_assume_tac)
                     evaluate_smx_safe_peak_swap
-      \\ gvs [state_component_equality])
+      \\ gvs [AllCaseEqs()] \\ simp [state_component_equality])
     \\ Cases_on ‘x'’ \\ gvs []
     \\ Cases_on ‘cut_env r' s.locals’ \\ gvs []
     >- gvs [state_component_equality]
@@ -2538,6 +2695,22 @@ Proof
                   evaluate_smx_safe_peak_swap \\ gvs []
     \\ gvs [set_var_def, pop_env_def, state_component_equality]
     \\ gvs [AllCaseEqs()])
+  (* Join *)
+  >- (
+    fs [evaluate_def]
+    \\ qpat_x_assum `_ = (r,s')` (strip_assume_tac o SRULE [AllCaseEqs()])
+    \\ gvs []
+    \\ rpt (first_x_assum (qspec_then `limits'` strip_assume_tac))
+    \\ gvs [] \\ simp [state_component_equality]
+    \\ rename1 `evaluate (c2,s1 with <|locals := _; stack_max := smx1; limits := _;
+                                       safe_for_space := safe1;
+                                       peak_heap_length := peak1|>)`
+    \\ drule_then (qspecl_then [`smx1`,`safe1`,`peak1`] strip_assume_tac)
+         evaluate_smx_safe_peak_swap
+    \\ gvs [] \\ simp [state_component_equality])
+  (* Exit *)
+  >- (
+    gvs [evaluate_def] \\ simp [state_component_equality])
   (* Call *)
   >> fs [evaluate_def]
   >> Cases_on `get_vars args s.locals` >> fs [] >> rveq >> fs []
@@ -2558,7 +2731,7 @@ Proof
           >> qpat_abbrev_tac `ssnew = (_ /\ _)`
           >> drule_then (qspecl_then [`smnew`,`ssnew`,`s.peak_heap_length`] strip_assume_tac)
               evaluate_smx_safe_peak_swap
-          >> fs[] >> rw[state_component_equality])
+          >> gvs[AllCaseEqs()] >> simp[state_component_equality])
       >> rw[state_component_equality])
   (* returning call *)
    >> Cases_on `x'` >> fs []
@@ -2589,7 +2762,15 @@ Proof
    first_x_assum(qspec_then `limits'` strip_assume_tac) >>
    drule_then(qspecl_then [`smx'`,`safe'`,`peak'`] strip_assume_tac) evaluate_smx_safe_peak_swap >>
    fs[set_var_def] >> rw[state_component_equality] >>
-   gvs[AllCaseEqs(), pop_env_def, set_var_def, set_vars_def] >> metis_tac[]
+   gvs[AllCaseEqs(), pop_env_def, set_var_def, set_vars_def]
+   >~ [`evaluate (h, s2 with <|locals := _; stack_max := smx1; limits := _;
+                              safe_for_space := safe1;
+                              peak_heap_length := peak1|>) = (r,_)`]
+   >- (first_x_assum(qspec_then `limits'` strip_assume_tac) >>
+       drule_then(qspecl_then [`smx1`,`safe1`,`peak1`] strip_assume_tac)
+         evaluate_smx_safe_peak_swap >>
+       fs[] >> simp[state_component_equality]) >>
+   simp[state_component_equality]
 QED
 
 Theorem evaluate_zero_limits_FST[local]:
@@ -2783,7 +2964,7 @@ Proof
       \\ drule_then (qspecl_then [‘smnew’,‘ssnew’,‘s.peak_heap_length’]
                                  strip_assume_tac)
                     evaluate_smx_safe_peak_swap
-      \\ gvs [] \\ rw [state_component_equality])
+      \\ gvs [AllCaseEqs()] \\ simp [state_component_equality])
     \\ Cases_on ‘x'’ \\ gvs []
     \\ Cases_on ‘cut_env r' s.locals’ \\ gvs []
     >- gvs [state_component_equality]
@@ -2807,6 +2988,27 @@ Proof
     \\ imp_res_tac LIST_REL_LENGTH \\ gvs []
     \\ fs [pop_env_def, CaseEq"list", CaseEq"stack"] \\ rveq \\ fs[]
     \\ rfs [] \\ Cases_on ‘y’ \\ fs [stack_frame_size_rel_def])
+  (* Join *)
+  >- (
+    fs [evaluate_def]
+    \\ qpat_x_assum `_ = (r,s')` (strip_assume_tac o SRULE [AllCaseEqs()])
+    \\ gvs []
+    >- (simp [state_component_equality] \\ metis_tac [])
+    \\ last_x_assum drule
+    \\ disch_then (qspecl_then [`lsz`,`sfs`] strip_assume_tac)
+    \\ gvs [] \\ simp [state_component_equality]
+    \\ first_x_assum drule
+    \\ rename1 `evaluate (c2,s1 with <|locals := _; locals_size := lsz1; stack := _;
+                                       stack_max := smx1; stack_frame_sizes := sfs1;
+                                       safe_for_space := safe1;
+                                       peak_heap_length := peak1|>)`
+    \\ disch_then (qspecl_then [`lsz1`,`sfs1`] strip_assume_tac)
+    \\ drule_then (qspecl_then [`smx1`,`safe1`,`peak1`] strip_assume_tac)
+         evaluate_smx_safe_peak_swap
+    \\ gvs [] \\ simp [state_component_equality])
+  (* Exit *)
+  >- (
+    gvs [evaluate_def] \\ simp [state_component_equality] \\ metis_tac [])
   (* Call *)
   >> fs [evaluate_def]
   >> Cases_on `get_vars args s.locals` >> fs [] >> rveq >> fs []
@@ -2832,7 +3034,7 @@ Proof
           >> qpat_abbrev_tac `smnew = OPTION_MAP2 MAX _ _`
           >> qpat_abbrev_tac `ssnew = (_ /\ _)`
           >> drule_then (qspecl_then [`smnew`,`ssnew`,`s.peak_heap_length`] strip_assume_tac) evaluate_smx_safe_peak_swap
-          >> fs[] >> rw[state_component_equality])
+          >> gvs[AllCaseEqs()] >> simp[state_component_equality])
       >> rw[state_component_equality])
   (* returning call *)
    >> Cases_on `x'` >> fs []
@@ -2853,7 +3055,7 @@ Proof
        >- ((* NONE: no handler *)
            fs [push_env_def, call_env_def, dec_clock_def]
            >> fs[CaseEq "option", CaseEq "prod", CaseEq"result", CaseEq "error_result",
-                 CaseEq "bool", PULL_EXISTS]
+                 CaseEq "bool", CaseEq "raised", PULL_EXISTS]
            >> rveq
            >> qmatch_goalsub_abbrev_tac `stack_max_fupd(K smnew)`
            >> qmatch_goalsub_abbrev_tac `safe_for_space_fupd(K ssnew)`
@@ -2874,7 +3076,7 @@ Proof
        >- ((* SOME: handler present *)
            fs [push_env_def, call_env_def, dec_clock_def]
            >> fs[CaseEq "option", CaseEq "prod", CaseEq"result", CaseEq "error_result",
-                 CaseEq "bool", PULL_EXISTS]
+                 CaseEq "bool", CaseEq "raised", PULL_EXISTS]
            >> rveq
            >> qmatch_goalsub_abbrev_tac `stack_max_fupd(K smnew)`
            >> qmatch_goalsub_abbrev_tac `safe_for_space_fupd(K ssnew)`
@@ -3067,7 +3269,14 @@ Proof
       (match_mp_tac option_le_trans \\ HINT_EXISTS_TAC \\ rw []
        \\ Cases_on ‘s.stack_max’ \\ rw [OPTION_MAP2_DEF, IS_SOME_EXISTS])
       ORELSE (
-        Cases_on ‘s.stack_max’ \\ rw [OPTION_MAP2_DEF,IS_SOME_EXISTS]))) >>
+        Cases_on ‘s.stack_max’ \\ rw [OPTION_MAP2_DEF,IS_SOME_EXISTS])))
+  (* Join *)
+  >- (
+    gvs [evaluate_def, AllCaseEqs()]
+    \\ metis_tac [option_le_trans, option_le_refl])
+  (* Exit *)
+  >- (
+    gvs [evaluate_def]) >>
   (* Call: Cases_on handler makes IS_SOME concrete so push_env unfolds; then
      the new LENGTH/set_vars guard cases all close by option_le monotonicity. *)
   Cases_on `handler` >>
@@ -3321,7 +3530,7 @@ Proof
   \\ gvs [CaseEq"prod"]
   \\ drule_then (qspecl_then [‘x'’,‘r'’,‘F’,‘q’] strip_assume_tac)
                 cc_co_only_diff_call_env
-  \\ gvs [CaseEq "option", CaseEq "result", CaseEq "error_result"]
+  \\ gvs [CaseEq "option", CaseEq "result", CaseEq "error_result", CaseEq "raised"]
   \\ gvs [set_var_def, PULL_EXISTS]
   \\ imp_res_tac pop_env_safe_for_space \\ gvs []
   \\ res_tac \\ gvs []
@@ -3341,7 +3550,32 @@ Proof
   >- (* LENGTH ≠ 1 *)
     (qpat_x_assum ‘∀t'. _ ⇒ _’
        (qspec_then ‘call_env q r' (push_env x' F (dec_clock t))’ assume_tac)
-     \\ gvs [])) >>
+     \\ gvs []))
+  (* Join *)
+  >- (
+    `t.locals = s.locals` by fs [cc_co_only_diff_def]
+    \\ fs [evaluate_def]
+    \\ Cases_on `cut_env names0 s.locals` \\ gvs []
+    \\ rename1 `cut_env names0 s.locals = SOME env0`
+    \\ Cases_on `evaluate (c1,s with locals := env0)`
+    \\ rename1 `evaluate (c1,_) = (res1,s2)`
+    \\ fs []
+    \\ `s2.safe_for_space` by
+      (gvs [AllCaseEqs()] \\ imp_res_tac evaluate_safe_for_space_mono \\ gvs [])
+    \\ `cc_co_only_diff (s with locals := env0) (t with locals := env0)`
+      by fs [cc_co_only_diff_def]
+    \\ last_x_assum drule_all \\ strip_tac
+    \\ `t1.locals = s2.locals` by fs [cc_co_only_diff_def]
+    \\ `∀env. cc_co_only_diff (s2 with locals := env) (t1 with locals := env)`
+      by fs [cc_co_only_diff_def]
+    \\ gvs [AllCaseEqs()]
+    \\ rename1 `cut_env names1 s2.locals = SOME env1`
+    \\ first_x_assum (qspec_then `t1 with locals := env1` mp_tac)
+    \\ simp [] \\ strip_tac
+    \\ gvs [cc_co_only_diff_def])
+  (* Exit *)
+  >- (
+    gvs [evaluate_def]) >>
   (* Call *)
   qhdtm_assum `cc_co_only_diff` (strip_assume_tac o REWRITE_RULE[cc_co_only_diff_def]) >>
   fs[evaluate_def] >>
@@ -3356,7 +3590,7 @@ Proof
      TRY(fs[cc_co_only_diff_def] >> NO_TAC) >>
      first_x_assum (qspec_then `call_env args1 ss (dec_clock t)` mp_tac) >>
      fs[cc_co_only_diff_def,call_env_def,dec_clock_def] >>
-     strip_tac >> fs []) >>
+     strip_tac >> gvs [AllCaseEqs()]) >>
   fs[CaseEq "prod"] >>
   IF_CASES_TAC >- fs[cc_co_only_diff_def] >>
   fs[] >>
@@ -3371,7 +3605,7 @@ Proof
   >- ((* handler = NONE: no exception handler.  The new returning-call
          LENGTH/ALL_DISTINCT guard (CaseEq "bool") splits into pop_env NONE/SOME
          and the length-mismatch error case. *)
-      fs[CaseEq "option",CaseEq "result",CaseEq "error_result",CaseEq "bool"] >>
+      fs[CaseEq "option",CaseEq "result",CaseEq "error_result",CaseEq "bool",CaseEq "raised"] >>
       rveq >> fs[set_var_def,set_vars_def,PULL_EXISTS] >> rfs[] >>
       imp_res_tac pop_env_safe_for_space >> fs[] >>
       res_tac >> fs[] >>
@@ -3381,7 +3615,7 @@ Proof
       metis_tac[cc_co_only_diff_def]) >>
   (* handler = SOME (n,h): exception handler present *)
   Cases_on `x'` >>
-  fs[CaseEq "option",CaseEq "result",CaseEq "error_result",CaseEq "bool"] >>
+  fs[CaseEq "option",CaseEq "result",CaseEq "error_result",CaseEq "bool",CaseEq "raised"] >>
   rveq >> fs[set_var_def,set_vars_def,PULL_EXISTS] >> rfs[] >>
   imp_res_tac pop_env_safe_for_space >>
   imp_res_tac evaluate_safe_for_space_mono >> fs[] >>
@@ -3487,11 +3721,20 @@ Proof
     \\ rpt (PRED_ASSUM is_forall kall_tac)
     \\ gvs [call_env_def, dec_clock_def, push_env_def, set_var_def]
     \\ imp_res_tac the_le_IMP_option_le
-    \\ gvs [option_le_max]) >>
+    \\ gvs [option_le_max])
+  (* Join *)
+  >- (
+    gvs [evaluate_def, AllCaseEqs()]
+    \\ imp_res_tac evaluate_safe_for_space_mono
+    \\ imp_res_tac evaluate_stack_limit
+    \\ gvs [])
+  (* Exit *)
+  >- (
+    gvs [evaluate_def]) >>
   (* Call *)
   ntac 3 (pop_assum mp_tac) >>
   rw[evaluate_def,CaseEq"option",CaseEq"bool",CaseEq"prod",flush_state_def,
-     CaseEq "result", CaseEq "error_result",
+     CaseEq "result", CaseEq "error_result", CaseEq "raised",
      pop_env_def,set_vars_def,
      CaseEq "list", CaseEq "stack"] >>
   TRY(first_x_assum ACCEPT_TAC)

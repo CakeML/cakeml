@@ -38,9 +38,9 @@ val _ = cv_auto_trans (backend_passesTheory.to_bvi_all_def
                          |> REWRITE_RULE [bvl_inlineTheory.remove_ticks_sing,HD]);
 
 Theorem bvi_to_data_compile_sing[local]:
-  FST (bvi_to_data$compile n env t l [x]) = FST (compile_sing n env t l x)
+  FST (bvi_to_data$compile n env t l js [x]) = FST (compile_sing n env t l js x)
 Proof
-  ‘∃y. compile_sing n env t l x = y’ by gvs []
+  ‘∃y. compile_sing n env t l js x = y’ by gvs []
   \\ PairCases_on ‘y’ \\ gvs []
   \\ imp_res_tac bvi_to_dataTheory.compile_sing_eq \\ gvs []
 QED

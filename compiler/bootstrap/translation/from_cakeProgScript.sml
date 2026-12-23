@@ -334,10 +334,6 @@ val _ = (length (hyp res) = 0)
 (* ------------------------------------------------------------------------- *)
 
 val _ = cml_trans flatLangTheory.SmartIf_PMATCH
-val _ = cml_trans pattern_compTheory.is_True_def
-val _ = cml_trans pattern_compTheory.is_Any_def
-val _ = cml_trans pattern_compTheory.take_until_Any_def
-val _ = cml_auto_trans pattern_compTheory.comp_def
 
 val res = cml_auto_trans flat_patternTheory.enc_num_to_name_def;
 

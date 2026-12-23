@@ -145,6 +145,10 @@ Syntactic properties of the code produced by data_to_word
 Some proof tools, mostly quite experimental, used in some of
 the proofs in this directory
 
+[flat_matchProofScript.sml](flat_matchProofScript.sml):
+Proofs about the pattern-match compiler in flat_pattern. This file is only
+about the tests, i.e. it relates pmatch to formulas and decision trees.
+
 [flat_patternProofScript.sml](flat_patternProofScript.sml):
 Correctness proof for flat_pattern
 

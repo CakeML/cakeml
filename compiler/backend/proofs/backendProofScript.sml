@@ -1459,7 +1459,7 @@ Proof
   \\ PairCases_on`pp4`
   \\ pop_assum(assume_tac o SYM o SIMP_RULE std_ss [markerTheory.Abbrev_def])
   \\ fs[data_to_wordTheory.compile_part_def]
-  \\ qspecl_then[`c4_data_conf`,`pp40`,`2`,`pp42`]mp_tac data_to_word_syntaxProofTheory.data_to_word_lab_pres_lem
+  \\ qspecl_then[`c4_data_conf`,`pp40`,`2`,`[]`,`pp42`]mp_tac data_to_word_syntaxProofTheory.data_to_word_lab_pres_lem
   \\ simp[]
   \\ pairarg_tac \\ fs[]
   \\ simp[EVERY_MEM]
@@ -2603,7 +2603,7 @@ Proof
   \\ PairCases_on`pp4`
   \\ pop_assum(assume_tac o SYM o SIMP_RULE std_ss [markerTheory.Abbrev_def])
   \\ fs[data_to_wordTheory.compile_part_def]
-  \\ qspecl_then[`c4_data_conf`,`pp40`,`2`,`pp42`]mp_tac data_to_word_syntaxProofTheory.data_to_word_lab_pres_lem
+  \\ qspecl_then[`c4_data_conf`,`pp40`,`2`,`[]`,`pp42`]mp_tac data_to_word_syntaxProofTheory.data_to_word_lab_pres_lem
   \\ simp[]
   \\ pairarg_tac \\ fs[]
   \\ simp[EVERY_MEM]
@@ -2888,6 +2888,16 @@ Proof
   \\ simp [source_to_flatTheory.inc_compile_prog_def, UNCURRY]
   \\ simp [cake_orac_def, UNCURRY, config_tuple1_def]
   \\ drule_then (simp o single) cake_orac_config_eqs
+QED
+
+Theorem inc_compile_prog_oracle_no_exit[local]:
+  EVERY flatProps$no_exit (flat_ticks$remove_ticks_decs (SND
+    (state_co (λc (env_id,decs). source_to_flat$inc_compile_prog env_id c (f decs))
+       orac n)))
+Proof
+  simp [SND_state_co, UNCURRY,
+        flat_ticksProofTheory.remove_ticks_decs_no_exit,
+        source_to_flatProofTheory.inc_compile_prog_no_exit]
 QED
 
 (* the source eval state for a compiler instance: Eval may be initialised
@@ -3489,6 +3499,8 @@ Proof
           flat_patternProofTheory.install_conf_rel_def, mk_flat_install_conf_def]
     \\ conj_tac
     >- simp [FUN_EQ_THM, pure_cc_def, source_to_flatTheory.compile_flat_def]
+    \\ conj_tac
+    >- simp [Abbr ‘prog_co’, inc_compile_prog_oracle_no_exit]
     \\ fs [markerTheory.Abbrev_def]
     \\ drule state_co_inc_compile_has_flat_comp
     \\ simp [GSYM source_to_flat_orac_eq]
@@ -3738,6 +3750,8 @@ Proof
           flat_patternProofTheory.install_conf_rel_def, mk_flat_install_conf_def]
     \\ conj_tac
     >- simp [FUN_EQ_THM, pure_cc_def, source_to_flatTheory.compile_flat_def]
+    \\ conj_tac
+    >- simp [Abbr ‘prog_co’, inc_compile_prog_oracle_no_exit]
     \\ fs [markerTheory.Abbrev_def]
     \\ drule state_co_inc_compile_has_flat_comp
     \\ simp [GSYM source_to_flat_orac_eq]

@@ -40,13 +40,15 @@ Definition compile_pat_def:
   compile_pat (Pcon cn ps) = Pcon cn (MAP compile_pat ps) ∧
   compile_pat (Pref p) = Pref (compile_pat p) ∧
   compile_pat (Pas p n) = Pas (compile_pat p) (rename n) ∧
+  compile_pat (Por p1 p2) = Por (compile_pat p1) (compile_pat p2) ∧
   compile_pat (Ptannot p t) = Ptannot (compile_pat p) t
 End
 
 Definition compile_exp_def:
   compile_exp (Raise e) = Raise (compile_exp e) ∧
   compile_exp (Handle e pes) =
-    Handle (compile_exp e) (MAP (λ(p,e). (compile_pat p, compile_exp e)) pes) ∧
+    Handle (compile_exp e)
+      (MAP (λ(p,g,e). (compile_pat p, OPTION_MAP compile_exp g, compile_exp e)) pes) ∧
   compile_exp (Lit l) = Lit l ∧
   compile_exp (Con cn es) = Con cn (MAP compile_exp es) ∧
   compile_exp (Var id) = Var (rename_id id) ∧
@@ -64,7 +66,8 @@ Definition compile_exp_def:
   compile_exp (If e1 e2 e3) =
     If (compile_exp e1) (compile_exp e2) (compile_exp e3) ∧
   compile_exp (Mat e pes) =
-    Mat (compile_exp e) (MAP (λ(p,e). (compile_pat p, compile_exp e)) pes) ∧
+    Mat (compile_exp e)
+      (MAP (λ(p,g,e). (compile_pat p, OPTION_MAP compile_exp g, compile_exp e)) pes) ∧
   compile_exp (Let xo e1 e2) =
     Let (OPTION_MAP rename xo) (compile_exp e1) (compile_exp e2) ∧
   compile_exp (Letrec funs e) =
@@ -100,7 +103,7 @@ End
 Definition init_body_def:
   init_body =
     Mat (Var (Short «x»))
-      [(Pcon NONE [Pvar «s»; Pvar «c»],
+      [(Pcon NONE [Pvar «s»; Pvar «c»], NONE,
         Let NONE (App Opassign [Var (Short «pending»); Lit (IntLit 0)])
           (Let NONE (App Opassign [Var (Short «state»); Var (Short «s»)])
              (App Opassign [Var (Short «compiler»); Var (Short «c»)])))]
@@ -121,9 +124,9 @@ End
 Definition eval_body_def:
   eval_body =
     Mat (Var (Short «x»))
-      [(Pcon NONE [Pvar «env»; Pvar «decs»],
+      [(Pcon NONE [Pvar «env»; Pvar «decs»], NONE,
         Mat (App Opderef [Var (Short «pending»)])
-          [(Plit (IntLit 0),
+          [(Plit (IntLit 0), NONE,
             Let (SOME «st») (App Opderef [Var (Short «state»)])
               (Mat (Handle
                       (Con NONE
@@ -132,12 +135,13 @@ Definition eval_body_def:
                                      Con NONE [App Env_id [Var (Short «env»)];
                                                Var (Short «st»);
                                                Var (Short «decs»)]]])
-                      [(Pany, Con NONE [Lit (IntLit 1);
-                                        Con NONE [Lit (IntLit 0);
-                                                  Lit (IntLit 0);
-                                                  Lit (IntLit 0)]])])
+                      [(Pany, NONE,
+                        Con NONE [Lit (IntLit 1);
+                                  Con NONE [Lit (IntLit 0);
+                                            Lit (IntLit 0);
+                                            Lit (IntLit 0)]])])
                  [(Pcon NONE [Plit (IntLit 0);
-                              Pcon NONE [Pvar «st2»; Pvar «bs»; Pvar «ws»]],
+                              Pcon NONE [Pvar «st2»; Pvar «bs»; Pvar «ws»]], NONE,
                    Let NONE
                      (App Opassign [Var (Short «state»); Var (Short «st2»)])
                      (Con NONE
@@ -145,8 +149,8 @@ Definition eval_body_def:
                                    Var (Short «decs»); Var (Short «st2»);
                                    Var (Short «bs»); Var (Short «ws»)];
                          Lit (StrLit «»)]));
-                  (Pany, eval_fail)]));
-           (Pany, eval_fail)])]
+                  (Pany, NONE, eval_fail)]));
+           (Pany, NONE, eval_fail)])]
 End
 
 (* $init and $eval are defined by one declaration so that their

@@ -42,7 +42,11 @@ Definition remove_fvs_def:
      [Letrec t loc_opt vs new_fns (HD (remove_fvs (m + fvs) [x1]))]) /\
   (remove_fvs fvs [Fn t loc_opt vs num_args x1] =
     let fvs = case vs of NONE => fvs | SOME x => LENGTH x in
-    [Fn t loc_opt vs num_args (HD (remove_fvs (num_args+fvs) [x1]))])
+    [Fn t loc_opt vs num_args (HD (remove_fvs (num_args+fvs) [x1]))]) /\
+  (remove_fvs fvs [Join t n x1 x2] =
+     [Join t n (HD (remove_fvs (fvs+n) [x1]))
+               (HD (remove_fvs fvs [x2]))]) /\
+  (remove_fvs fvs [Exit t n xs] = [Exit t n (remove_fvs fvs xs)])
 End
 
 Definition remove_fvs_sing_def:
@@ -77,7 +81,11 @@ Definition remove_fvs_sing_def:
      Letrec t loc_opt vs new_fns (remove_fvs_sing (m + fvs) x1)) /\
   (remove_fvs_sing fvs (Fn t loc_opt vs num_args x1) =
     let fvs = case vs of NONE => fvs | SOME x => LENGTH x in
-    Fn t loc_opt vs num_args (remove_fvs_sing (num_args+fvs) x1)) ∧
+    Fn t loc_opt vs num_args (remove_fvs_sing (num_args+fvs) x1)) /\
+  (remove_fvs_sing fvs (Join t n x1 x2) =
+     Join t n (remove_fvs_sing (fvs+n) x1)
+              (remove_fvs_sing fvs x2)) /\
+  (remove_fvs_sing fvs (Exit t n xs) = Exit t n (remove_fvs_list fvs xs)) ∧
   (remove_fvs_list fvs [] = []) /\
   (remove_fvs_list fvs ((x:closLang$exp)::xs) =
      remove_fvs_sing fvs x :: remove_fvs_list fvs xs) ∧

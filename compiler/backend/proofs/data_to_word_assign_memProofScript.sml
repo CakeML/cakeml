@@ -4793,7 +4793,7 @@ Theorem do_app_aux_CopyWord_T[local]:
     (copy_result_values = [] ∧ v = Block 0 0 [] ∧ s2 = s ∨
      copy_result_values ≠ [] ∧
      with_fresh_ts s 1 (λts next. Rval (Block ts 0 copy_result_values,next)) =
-       (Rval (v,s2) :(v # ('a,'b) dataSem$state, v) semanticPrimitives$result))
+       (Rval (v,s2) :(v # ('a,'b) dataSem$state, v raised) semanticPrimitives$result))
 Proof
   simp [do_app_aux_def,AllCaseEqs(),word_copy_source_def,PULL_EXISTS]
   >> eq_tac >> rw [] >> gvs []

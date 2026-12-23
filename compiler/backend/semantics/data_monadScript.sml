@@ -7,7 +7,7 @@ Ancestors
 Libs
   preamble
 
-Type M = ``:('c,'ffi) dataSem$state -> (v list, v) result option # ('c,'ffi) dataSem$state``
+Type M = ``:('c,'ffi) dataSem$state -> (v list, v raised) result option # ('c,'ffi) dataSem$state``
 
 val s = ``s:('c,'ffi) dataSem$state``
 val f = ``f: ('c,'ffi) M``
@@ -67,7 +67,10 @@ Definition tailcall_def:
         if s.clock = 0
         then timeout (flush_state T s)
         else let (res,s) = evaluate (prog, call_env args ss (dec_clock s))
-             in if res = NONE then fail s else (res,s)
+             in case res of
+                | NONE => fail s
+                | SOME (Rerr(Rraise (ExitTo _ _))) => fail s
+                | _ => (res,s)
 End
 
 Definition call_def:
@@ -94,12 +97,13 @@ Definition call_def:
                             | NONE => fail s2
                             | SOME s1 => (NONE, set_vars ns xs s1))
                          else fail s2)
-                      | (SOME (Rerr(Rraise x)),s2) =>
+                      | (SOME (Rerr(Rraise (Exn x))),s2) =>
                         (* if handler is present, then handle exc *)
                         (case handler of
-                         | NONE => (SOME (Rerr(Rraise x)),s2)
+                         | NONE => (SOME (Rerr(Rraise (Exn x))),s2)
                          | SOME (n,h) => evaluate (h, set_var n x s2))
                       | (NONE,s) => (SOME (Rerr(Rabort Rtype_error)),s)
+                      | (SOME (Rerr(Rraise (ExitTo _ _))),s) => fail s
                       | res => res)))
 End
 
@@ -150,6 +154,7 @@ Definition force_def:
                else
                  (case evaluate (prog, call_env args1 ss (dec_clock s)) of
                   | (NONE,s) => fail s
+                  | (SOME (Rerr(Rraise (ExitTo _ _))),s) => fail s
                   | (SOME res,s) => (SOME res,s)))
             | SOME (dest,names) =>
               (case cut_env names s.locals of
@@ -167,6 +172,7 @@ Definition force_def:
                               | SOME s1 => (NONE, set_var dest (HD xs) s1))
                            else fail s2)
                         | (NONE,s) => fail s
+                        | (SOME (Rerr(Rraise (ExitTo _ _))),s) => fail s
                         | res => res)))))
 End
 
@@ -194,7 +200,35 @@ Definition raise_def:
     | SOME x =>
       (case jump_exc s of
        | NONE => fail s
-       | SOME s => (SOME (Rerr(Rraise x)),s))
+       | SOME s => (SOME (Rerr(Rraise (Exn x))),s))
+End
+
+Definition join_def:
+  join names0 ^f names1 ^g names2 s =
+    case cut_env names0 s.locals of
+    | NONE => fail s
+    | SOME env =>
+      (case f (s with locals := env) of
+       | (NONE,s1) =>
+         (case cut_env names2 s1.locals of
+          | NONE => fail s1
+          | SOME env => (NONE,s1 with locals := env))
+       | (SOME (Rerr(Rraise (ExitTo k vs))),s1) =>
+         if k ≠ 0 then (SOME (Rerr(Rraise (ExitTo (k-1) vs))),s1) else
+           (case cut_env names1 s1.locals of
+            | NONE => fail s1
+            | SOME env =>
+              (case g (s1 with locals := env) of
+               | (NONE,s2) =>
+                 (case cut_env names2 s2.locals of
+                  | NONE => fail s2
+                  | SOME env => (NONE,s2 with locals := env))
+               | res => res))
+       | res => res)
+End
+
+Definition exit_def:
+  exit k ^s = (SOME (Rerr(Rraise (ExitTo k []))),s)
 End
 
 Definition to_shallow_def:
@@ -210,7 +244,10 @@ Definition to_shallow_def:
   to_shallow (Call NONE       dest args NONE) = tailcall dest args /\
   to_shallow (Call NONE       dest args (SOME x)) = fail /\
   to_shallow (Call (SOME ret) dest args handler) = call ret dest args handler /\
-  to_shallow (If n p1 p2) = if_var n (to_shallow p1) (to_shallow p2)
+  to_shallow (If n p1 p2) = if_var n (to_shallow p1) (to_shallow p2) /\
+  to_shallow (Join names0 p1 names1 p2 names2) =
+    join names0 (to_shallow p1) names1 (to_shallow p2) names2 /\
+  to_shallow (Exit k) = exit k
 End
 
 Theorem to_shallow_thm:
@@ -245,6 +282,10 @@ Proof
   >- rw[tick_def,timeout_def,call_env_def,state_component_equality,fromList_def]
   (* Force *)
   >- rw [force_def, timeout_def]
+  (* Join *)
+  >- (rw [join_def] \\ rpt (TOP_CASE_TAC \\ fs []))
+  (* Exit *)
+  >- rw [exit_def]
 QED
 
 Overload monad_unitbind[local] = ``bind``
@@ -266,7 +307,7 @@ val to_shallow_thm =
   ``to_shallow ^challenge_program``
   |> REWRITE_CONV [to_shallow_def]
 
-val res = ``(res:(v list, v) result option)``
+val res = ``(res:(v list, v raised) result option)``
 
 Definition data_safe_def:
   data_safe (^res ,^s) = s.safe_for_space
