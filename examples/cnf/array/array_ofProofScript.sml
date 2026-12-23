@@ -280,6 +280,13 @@ Proof
   rw[NUM_def,INT_def]
 QED
 
+Theorem ARRAY_OF_BOOL_HPROP_INJ[hprop_inj]:
+  HPROP_INJ (ARRAY_OF BOOL av xs) (ARRAY_OF BOOL av xs') (xs' = xs)
+Proof
+  irule ARRAY_OF_EqualityType_HPROP_INJ>>
+  simp[EqualityType_NUM_BOOL]
+QED
+
 (* The array bounds the witnessed operations of Unsafe.Arith, as a plain
   array does *)
 Theorem index_witness_array_of:

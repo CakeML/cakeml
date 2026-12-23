@@ -4,7 +4,7 @@
 Theory ccnf_parseProg
 Ancestors
   cnf ccnf ccnf_list array_ofProof ccnf_arith ccnf_arrayProg mlint syntax_helper
-  input_lex input_lexProg
+  input_lex input_lexProg dimacs
 Libs
   preamble basis
 
@@ -132,38 +132,48 @@ val _ = cml_trans parse_vclause_def;
 
 Overload "VCFML_TYPE" = ``LIST_TYPE vcclause_TYPE``
 
-(* The DIMACS body is read one line at a time, tokenizing during input *)
+val _ = cml_trans show_line_def;
+val _ = cml_trans add_proj_def;
+val _ = cml_trans proj_line_def;
+val _ = cml_trans proj_bounded_def;
+val _ = cml_trans check_proj_def;
+
+Overload "PROJ_TYPE" = ``OPTION_TYPE (LIST_TYPE NUM)``
+
+(* The DIMACS body is read one line at a time, tokenizing during input.
+  The comment lines update the projection pr. *)
 Quote add_cakeml:
-  fun parse_body_arr lno maxvar fd acc =
+  fun parse_body_arr lno maxvar fd pr acc =
   case input_toks fd of
-    None => Inr (List.rev acc)
+    None => Inr (pr, List.rev acc)
   | Some l =>
     if keep_line l then
       (case parse_vclause maxvar l of
         None => Inl (format_dimacs_failure lno "failed to parse line")
       | Some cl =>
-        parse_body_arr (lno+1) maxvar fd (cl::acc))
-    else parse_body_arr (lno+1) maxvar fd acc
+        parse_body_arr (lno+1) maxvar fd pr (cl::acc))
+    else parse_body_arr (lno+1) maxvar fd (proj_line l pr) acc
 End
 
 Theorem parse_body_arr_spec:
-  !lines fd fdv fs maxvar maxvarv acc accv lno lnov.
+  !lines fd fdv fs maxvar maxvarv pr prv acc accv lno lnov.
   NUM lno lnov ∧
   NUM maxvar maxvarv ∧
+  OPTION_TYPE PROJ_TYPE pr prv ∧
   VCFML_TYPE acc accv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "parse_body_arr" (get_ml_prog_state()))
-    [lnov; maxvarv; fdv; accv]
+    [lnov; maxvarv; fdv; prv; accv]
     (STDIO fs * INSTREAM_LINES #"\n" fd fdv lines fs)
     (POSTv v.
       &
       (∃err.
-      SUM_TYPE STRING_TYPE VCFML_TYPE
+      SUM_TYPE STRING_TYPE (PAIR_TYPE (OPTION_TYPE PROJ_TYPE) VCFML_TYPE)
         (case parse_body_gen parse_vclause maxvar
           (FILTER keep_line (MAP toks lines)) acc of
           NONE => INL err
-        | SOME x => INR x) v) *
+        | SOME x => INR (parse_proj (MAP toks lines) pr, x)) v) *
       SEP_EXISTS k lines'.
          STDIO (forwardFD fs fd k) * INSTREAM_LINES #"\n" fd fdv lines' (forwardFD fs fd k))
 Proof
@@ -183,10 +193,10 @@ Proof
       qexists_tac ‘fd’>>xsimpl>>fs [])>>
     gvs[OPTION_TYPE_def]>>
     xmatch>>
-    simp[parse_body_gen_def]>>
+    simp[parse_body_gen_def,parse_proj_def]>>
     rpt xlet_autop>>
     xcon>>xsimpl>>
-    simp[SUM_TYPE_def]>>
+    simp[SUM_TYPE_def,PAIR_TYPE_def]>>
     qexistsl_tac [‘k’,‘[]’]>>xsimpl)>>
   xlet ‘(POSTv v.
           SEP_EXISTS k.
@@ -200,11 +210,12 @@ Proof
     rw []>>qexists_tac ‘x’>>xsimpl)>>
   gvs[OPTION_TYPE_def]>>
   xmatch>>fs []>>
+  simp[parse_proj_def]>>
   xlet_autop>>
   reverse IF_CASES_TAC
   >- (
     xif >> asm_exists_tac>>xsimpl>>
-    xlet_autop>>
+    rpt xlet_autop>>
     xapp>> xsimpl>>
     rpt(first_x_assum (irule_at Any))>>
     qexistsl_tac [`forwardFD fs fd k`,`fd`]>>xsimpl>>
@@ -215,7 +226,7 @@ Proof
     metis_tac[])>>
   xif>> asm_exists_tac>>simp[]>>
   xlet_autop>>
-  simp[parse_body_gen_def]>>
+  simp[parse_body_gen_def,proj_line_def,keep_line_show_line]>>
   Cases_on`parse_vclause maxvar (toks h)`>>
   fs[OPTION_TYPE_def]
   >- (
@@ -244,8 +255,13 @@ Proof
   metis_tac[]
 QED
 
+Overload "PCNF_TYPE" =
+  ``PAIR_TYPE NUM (PAIR_TYPE NUM (PAIR_TYPE (OPTION_TYPE PROJ_TYPE) VCFML_TYPE))``
+
+(* The DIMACS file with its projection: the number of variables, the number
+  of clauses, the projection and the clauses *)
 Quote add_cakeml:
-  fun parse_vcnf_toks_arr lno fd =
+  fun parse_vcnf_toks_arr lno fd pr =
   case input_toks fd of
     None => Inl (format_dimacs_failure lno "failed to find header")
   | Some l =>
@@ -253,30 +269,31 @@ Quote add_cakeml:
       (case parse_header_line l of
         None => Inl (format_dimacs_failure lno "failed to parse header")
       | Some res => case res of (vars,ncl) =>
-        (case parse_body_arr lno vars fd [] of
+        (case parse_body_arr lno vars fd pr [] of
           Inl fail => Inl fail
-        | Inr acc =>
+        | Inr res' => case res' of (pr',acc) =>
           if List.length acc = ncl then
-            Inr (vars,(ncl,acc))
+            Inr (vars,(ncl,(pr',acc)))
           else
             Inl (format_dimacs_failure lno "incorrect number of clauses")))
-    else parse_vcnf_toks_arr (lno+1) fd
+    else parse_vcnf_toks_arr (lno+1) fd (proj_line l pr)
 End
 
 Theorem parse_vcnf_toks_arr_spec:
-  !lines fd fdv fs lno lnov.
-  NUM lno lnov
+  !lines fd fdv fs pr prv lno lnov.
+  NUM lno lnov ∧
+  OPTION_TYPE PROJ_TYPE pr prv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "parse_vcnf_toks_arr" (get_ml_prog_state()))
-    [lnov; fdv]
+    [lnov; fdv; prv]
     (STDIO fs * INSTREAM_LINES #"\n" fd fdv lines fs)
     (POSTv v.
-      & (∃err. SUM_TYPE STRING_TYPE
-        (PAIR_TYPE NUM (PAIR_TYPE NUM VCFML_TYPE))
+      & (∃err. SUM_TYPE STRING_TYPE PCNF_TYPE
       (case parse_vcnf_toks (MAP toks lines) of
         NONE => INL err
-      | SOME x => INR x) v) *
+      | SOME (nv,ncl,cs) =>
+        INR (nv,ncl,parse_proj (MAP toks lines) pr,cs)) v) *
       SEP_EXISTS k lines'.
          STDIO (forwardFD fs fd k) * INSTREAM_LINES #"\n" fd fdv lines' (forwardFD fs fd k))
 Proof
@@ -315,23 +332,26 @@ Proof
   gvs [OPTION_TYPE_def]>>
   xmatch>>fs []>>
   xlet_autop>>
-  simp[parse_vcnf_toks_def,parse_dimacs_toks_gen_def]>>
+  simp[parse_vcnf_toks_def,parse_dimacs_toks_gen_def,parse_proj_def]>>
   reverse IF_CASES_TAC
   >- (
     xif >> asm_exists_tac>>xsimpl>>
-    xlet_autop>>
+    rpt xlet_autop>>
     xapp>> xsimpl>>
-    asm_exists_tac>> simp[]>>
-    qexists_tac`emp`>>xsimpl>>
-    qexistsl_tac [`forwardFD fs fd k`,`fd`]>>xsimpl>>
+    qexistsl_tac [`emp`,`proj_line (toks h) pr`,`forwardFD fs fd k`,`fd`]>>
+    xsimpl>>
+    asm_exists_tac>>simp[]>>
     rw[]>>
     fs[parse_vcnf_toks_def,parse_dimacs_toks_gen_def]>>
-    qexists_tac`k+x`>>
+    qmatch_goalsub_rename_tac
+      `INSTREAM_LINES _ fd fdv ls2 (forwardFD (forwardFD fs fd k) fd k2)`>>
+    qexistsl_tac [`k+k2`,`ls2`]>>
     simp[GSYM fsFFIPropsTheory.forwardFD_o]>>
-    qexists_tac`x'`>>xsimpl>>
+    xsimpl>>
     metis_tac[])>>
   xif>> asm_exists_tac>>simp[]>>
   xlet_autop>>
+  simp[proj_line_def,keep_line_show_line]>>
   Cases_on`parse_header_line (toks h)`>>fs[OPTION_TYPE_def]
   >- (
     xmatch>>
@@ -347,16 +367,16 @@ Proof
   xmatch>>
   xlet_autop>>
   xlet `(POSTv v.
-      & (∃err. SUM_TYPE STRING_TYPE VCFML_TYPE
+      & (∃err. SUM_TYPE STRING_TYPE (PAIR_TYPE (OPTION_TYPE PROJ_TYPE) VCFML_TYPE)
       (case parse_body_gen parse_vclause hdr0
         (FILTER keep_line (MAP toks lines)) [] of
         NONE => INL err
-      | SOME x => INR x) v) *
+      | SOME x => INR (parse_proj (MAP toks lines) pr, x)) v) *
       SEP_EXISTS k lines'.
          STDIO (forwardFD fs fd k) * INSTREAM_LINES #"\n" fd fdv lines' (forwardFD fs fd k))`
   >- (
     xapp>>xsimpl>>
-    qexistsl_tac [`emp`,`hdr0`,`lines`,`forwardFD fs fd k`,`fd`,`[]`,
+    qexistsl_tac [`emp`,`pr`,`hdr0`,`lines`,`forwardFD fs fd k`,`fd`,`[]`,
       `lno`]>>
     xsimpl>>
     simp[LIST_TYPE_def]>>
@@ -373,7 +393,8 @@ Proof
     xsimpl>>
     qexists_tac`k`>>qexists_tac`lines'`>>xsimpl>>
     metis_tac[])>>
-  strip_tac>>fs[SUM_TYPE_def]>>
+  strip_tac>>fs[SUM_TYPE_def,PAIR_TYPE_def]>>
+  xmatch>>
   xmatch>>
   drule LENGTH_parse_body_gen>>
   strip_tac>>gvs[]>>
@@ -397,10 +418,10 @@ QED
 
 (* parse_vcnf_toks_arr on the file named fname *)
 Quote add_cakeml:
-  fun parse_full fname =
+  fun parse_pcnf_full fname =
   let
     val fd = TextIO.openIn fname
-    val res = parse_vcnf_toks_arr 0 fd
+    val res = parse_vcnf_toks_arr 0 fd (Some None)
     val close = TextIO.closeIn fd;
   in
     res
@@ -408,24 +429,25 @@ Quote add_cakeml:
   handle TextIO.BadFileName => Inl (notfound_string fname)
 End
 
-Theorem parse_full_spec:
+Theorem parse_pcnf_full_spec:
   STRING_TYPE f fv ∧
   validArg f ∧
   hasFreeFD fs
   ⇒
-  app (p:'ffi ffi_proj) ^(fetch_v"parse_full"(get_ml_prog_state()))
+  app (p:'ffi ffi_proj) ^(fetch_v"parse_pcnf_full"(get_ml_prog_state()))
     [fv]
     (STDIO fs)
     (POSTv v.
-    & (∃err. (SUM_TYPE STRING_TYPE (PAIR_TYPE NUM (PAIR_TYPE NUM VCFML_TYPE))
+    & (∃err. (SUM_TYPE STRING_TYPE PCNF_TYPE
     (if inFS_fname fs f then
     (case parse_vcnf_toks (MAP toks (all_lines_file fs f)) of
       NONE => INL err
-    | SOME x => INR x)
+    | SOME (nv,ncl,cs) =>
+      INR (nv,ncl,parse_proj (MAP toks (all_lines_file fs f)) (SOME NONE),cs))
     else INL err) v)) * STDIO fs)
 Proof
   rw[]>>
-  xcf"parse_full"(get_ml_prog_state()) >>
+  xcf"parse_pcnf_full"(get_ml_prog_state()) >>
   fs[validArg_def]>>
   reverse (Cases_on `STD_streams fs`)
   >- (fs [TextIOProofTheory.STDIO_def]>>xpull) >>
@@ -451,18 +473,25 @@ Proof
   xlet_auto_spec (SOME (openIn_spec_lines |> Q.GEN `c0` |> Q.SPEC `#"\n"`))>>xsimpl>>
   qmatch_goalsub_abbrev_tac`STDIO fss`>>
   qmatch_goalsub_abbrev_tac`INSTREAM_LINES _ fdd fddv lines fss`>>
+  rpt xlet_autop>>
   xlet`(POSTv v.
-      & (∃err. SUM_TYPE STRING_TYPE (PAIR_TYPE NUM (PAIR_TYPE NUM VCFML_TYPE))
+      & (∃err. SUM_TYPE STRING_TYPE PCNF_TYPE
       (case parse_vcnf_toks (MAP toks lines) of
         NONE => INL err
-      | SOME x => INR x) v) *
+      | SOME (nv,ncl,cs) =>
+        INR (nv,ncl,parse_proj (MAP toks lines) (SOME NONE),cs)) v) *
       SEP_EXISTS k lines'.
          STDIO (forwardFD fss fdd k) * INSTREAM_LINES #"\n" fdd fddv lines' (forwardFD fss fdd k))`
   >- (
     xapp>>xsimpl>>
-    qexistsl_tac [`emp`,`lines`,`fss`,`fdd`]>>xsimpl>>
+    qexistsl_tac [`emp`,`SOME NONE`,`lines`,`fss`,`fdd`]>>
+    simp[OPTION_TYPE_def]>>
+    xsimpl>>
     rw[]>>
-    qexistsl_tac [`x`,`x'`]>>xsimpl>>
+    qmatch_goalsub_rename_tac
+      `INSTREAM_LINES _ fdd fddv ls2 (forwardFD fss fdd k2)`>>
+    qexistsl_tac [`k2`,`ls2`]>>
+    xsimpl>>
     metis_tac[])>>
   xlet `POSTv v. STDIO fs`
   >- (
@@ -485,4 +514,44 @@ Proof
   xvar>>
   xsimpl>>
   metis_tac[]
+QED
+
+(* The DIMACS file without its projection *)
+Quote add_cakeml:
+  fun parse_full fname =
+  case parse_pcnf_full fname of
+    Inl err => Inl err
+  | Inr res => case res of (vars,(ncl,(pr,acc))) => Inr (vars,(ncl,acc))
+End
+
+Theorem parse_full_spec:
+  STRING_TYPE f fv ∧
+  validArg f ∧
+  hasFreeFD fs
+  ⇒
+  app (p:'ffi ffi_proj) ^(fetch_v"parse_full"(get_ml_prog_state()))
+    [fv]
+    (STDIO fs)
+    (POSTv v.
+    & (∃err. (SUM_TYPE STRING_TYPE (PAIR_TYPE NUM (PAIR_TYPE NUM VCFML_TYPE))
+    (if inFS_fname fs f then
+    (case parse_vcnf_toks (MAP toks (all_lines_file fs f)) of
+      NONE => INL err
+    | SOME x => INR x)
+    else INL err) v)) * STDIO fs)
+Proof
+  rw[]>>
+  xcf"parse_full"(get_ml_prog_state()) >>
+  xlet_autop>>
+  reverse (Cases_on`inFS_fname fs f`)>>fs[SUM_TYPE_def]
+  >- (xmatch>>xcon>>xsimpl>>metis_tac[])>>
+  namedCases_on`parse_vcnf_toks (MAP toks (all_lines_file fs f))` ["","res"]>>
+  fs[SUM_TYPE_def]
+  >- (xmatch>>xcon>>xsimpl>>metis_tac[])>>
+  PairCases_on`res`>>gvs[SUM_TYPE_def,PAIR_TYPE_def]>>
+  xmatch>>
+  xmatch>>
+  rpt xlet_autop>>
+  xcon>>xsimpl>>
+  simp[SUM_TYPE_def,PAIR_TYPE_def]
 QED

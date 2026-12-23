@@ -169,6 +169,10 @@ examples/cnf/lsr
 examples/cnf/lsr/array
 examples/cnf/lsr/array/compilation
 examples/cnf/lsr/array/compilation/proofs
+examples/cnf/scpog
+examples/cnf/scpog/array
+examples/cnf/scpog/array/compilation
+examples/cnf/scpog/array/compilation/proofs
 
 examples/hwmcc_checker
 examples/hwmcc_checker/translation

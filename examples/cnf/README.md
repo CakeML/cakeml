@@ -29,6 +29,9 @@ An LRUP checker for compressed (variable-byte encoded) proofs
 [lsr](lsr):
 An LSR checker for compressed (variable-byte encoded) proofs
 
+[scpog](scpog):
+An SCPOG checker for projected knowledge compilation
+
 [syntax_helperScript.sml](syntax_helperScript.sml):
 Syntactic print/parse helper files
 
