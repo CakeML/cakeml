@@ -2212,6 +2212,8 @@ val (n,f,fxs,pxs,tm,exp,xs) = el 1 ts
       \\ (FIRST_ASSUM ACCEPT_TAC ORELSE case_hyp_tac ORELSE fs []))
     val case_lemma = case_lemma |> PURE_REWRITE_RULE [TAG_def,Mat_cases_def,MAP]
                        |> CONV_RULE (DEPTH_CONV (PairRules.PBETA_CONV))
+                       (* Pair beta-reduction exposes MAP Pvar on concrete lists. *)
+                       |> PURE_REWRITE_RULE [MAP]
     val _ = end_timing start
     in (case_lemma,ts) end
     handle (e as HOL_ERR _) => raise (wrap_exn "ml_translatorLib" "prove_case_of_lemma" e);
@@ -5832,9 +5834,8 @@ val (fname,ml_fname,th,def) = hd thms
     (* replace rhs with lhs *)
     val th = th |> CONV_RULE ((RAND_CONV o RAND_CONV)
              (REWRITE_CONV [CONTAINER_def] THENC ONCE_REWRITE_CONV [GSYM def]))
-    (* optimise generated code *)
-    val th = MATCH_MP Eval_OPTIMISE (UNDISCH_ALL th)
-    val th = CONV_RULE ((RATOR_CONV o RAND_CONV) EVAL) th |> D
+    (* normalise certificate *)
+    val th = th |> D
     (* abstract parameters *)
     val rev_params = def |> concl |> dest_eq |> fst |> rev_param_list
     val (th,v) = if (length rev_params = 0) then (th,T) else

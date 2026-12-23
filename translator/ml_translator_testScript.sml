@@ -34,6 +34,11 @@ val _ = null (hyp nested_tuple_termination_translation) orelse
 val _ = register_type “:'a list”;
 val _ = register_type “:'a option”;
 
+(* Both [] and :: should have concrete pattern lists in the cached lemma. *)
+val _ = not (can (find_term (aconv ``MAP ast$Pvar``))
+                 (concl (case_of ``:'a list``))) orelse
+        failwith "List case lemma retained MAP Pvar";
+
 (* A mutual definition whose saved induction theorem uses the definition name. *)
 Definition parity_def:
   (my_even 0 = T) /\

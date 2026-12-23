@@ -215,14 +215,49 @@ val _ = balanced_mapTheory.size_def |> cv_trans;
 val _ = balanced_mapTheory.balanceR_def |> oneline |> fix |> cv_trans;
 val _ = balanced_mapTheory.balanceL_def |> oneline |> fix |> cv_trans;
 
+(* link_def, passing on the subtree it leaves unchanged instead of rebuilding it *)
+Theorem link_eq[local]:
+  balanced_map$link k v left right =
+    case (left,right) of
+    | (balanced_map$Tip, _) => balanced_map$insertMin k v right
+    | (_, balanced_map$Tip) => balanced_map$insertMax k v left
+    | (balanced_map$Bin sl kl vl ll lr, balanced_map$Bin sr kr vr rl rr) =>
+        if balanced_map$delta * sl < sr then
+          balanced_map$balanceL kr vr (balanced_map$link k v left rl) rr
+        else if balanced_map$delta * sr < sl then
+          balanced_map$balanceR kl vl ll (balanced_map$link k v lr right)
+        else balanced_map$bin k v left right
+Proof
+  Cases_on ‘left’ \\ Cases_on ‘right’ \\ simp [balanced_mapTheory.link_def]
+QED
+
+val link_pre = cv_auto_trans_pre_rec "" (fix link_eq)
+  (WF_REL_TAC ‘measure (λ(_,_,l,r). cv_size l + cv_size r)’
+   \\ cv_termination_tac);
+
+Theorem balanced_map_link_pre[cv_pre,local]:
+  ∀k v left right. balanced_map_link_pre k v left right
+Proof
+  ho_match_mp_tac (fix balanced_mapTheory.link_ind)
+  \\ rw []
+  \\ simp [Once link_pre]
+QED
+
 (* -- balanced_map at the fast_compare ordering on mlstrings -- *)
+
+fun at_fast_compare def = let
+  fun specialise clause = let
+    val eq = SPEC_ALL clause
+    val cmp = eq |> concl |> lhs |> strip_comb |> snd |> hd
+    in INST_TY_TERM (match_term cmp “fast_compare”) eq end
+  in def |> CONJUNCTS |> map specialise |> LIST_CONJ end;
 
 Definition lookup_fast_compare_def:
   lookup_fast_compare = balanced_map$lookup fast_compare
 End
 
 val lookup_fast_compare_eq =
-  balanced_mapTheory.lookup_def |> CONJUNCTS |> map (ISPEC “fast_compare”) |> LIST_CONJ
+  at_fast_compare balanced_mapTheory.lookup_def
     |> REWRITE_RULE [GSYM lookup_fast_compare_def];
 
 val pre = cv_trans_pre "" lookup_fast_compare_eq;
@@ -238,7 +273,7 @@ Definition insert_fast_compare_def:
 End
 
 val insert_fast_compare_eq =
-  balanced_mapTheory.insert_def |> CONJUNCTS |> map (ISPEC “fast_compare”) |> LIST_CONJ
+  at_fast_compare balanced_mapTheory.insert_def
     |> REWRITE_RULE [GSYM insert_fast_compare_def, balanced_mapTheory.singleton_def];
 
 val pre = insert_fast_compare_eq |> cv_trans_pre "";
@@ -265,20 +300,39 @@ QED
 
 val _ = cv_trans fromList_fast_compare_def;
 
-Definition foldr_insert_fast_compare_def:
-  foldr_insert_fast_compare balanced_map$Tip acc = acc ∧
-  foldr_insert_fast_compare (balanced_map$Bin s k x l r) acc =
-    foldr_insert_fast_compare l
-      (insert_fast_compare k x (foldr_insert_fast_compare r acc))
+Definition insertR_fast_compare_def:
+  insertR_fast_compare = balanced_map$insertR fast_compare
 End
 
-Theorem foldr_insert_fast_compare_thm:
-  ∀t acc.
-    balanced_map$foldrWithKey (λk x t. balanced_map$insert fast_compare k x t) acc t =
-    foldr_insert_fast_compare t acc
+val insertR_pre = at_fast_compare balanced_mapTheory.insertR_def
+  |> REWRITE_RULE [GSYM insertR_fast_compare_def, balanced_mapTheory.singleton_def]
+  |> cv_trans_pre "";
+
+Theorem insertR_fast_compare_pre[cv_pre,local]:
+  ∀k v tree. insertR_fast_compare_pre k v tree
 Proof
-  Induct \\ simp [balanced_mapTheory.foldrWithKey_def, foldr_insert_fast_compare_def,
-                  insert_fast_compare_def]
+  Induct_on ‘tree’ \\ simp [Once insertR_pre]
 QED
 
-val _ = cv_trans foldr_insert_fast_compare_def;
+Definition hedgeUnion_fast_compare_def:
+  hedgeUnion_fast_compare = balanced_map$hedgeUnion fast_compare
+End
+
+val hedge_pre = cv_auto_trans_pre ""
+  (at_fast_compare balanced_mapTheory.hedgeUnion_def
+   |> REWRITE_RULE [GSYM hedgeUnion_fast_compare_def, GSYM insertR_fast_compare_def]
+   |> measure_args [2]);
+
+Theorem hedgeUnion_fast_compare_pre[cv_pre,local]:
+  ∀left blo bhi right. hedgeUnion_fast_compare_pre blo bhi left right
+Proof
+  Induct \\ rw [] \\ simp [Once hedge_pre]
+QED
+
+Definition union_fast_compare_def:
+  union_fast_compare = balanced_map$union fast_compare
+End
+
+val _ = at_fast_compare balanced_mapTheory.union_def
+  |> REWRITE_RULE [GSYM union_fast_compare_def, GSYM hedgeUnion_fast_compare_def]
+  |> cv_trans;

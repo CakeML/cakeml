@@ -3,8 +3,8 @@
 *)
 Theory backend_arm8_cv[no_sig_docs]
 Ancestors
-  cv_std backend_cv backend_word_cv backend_arm8 arm8 arm8_target
-  to_data_cv export_arm8 arm8_config
+  cv_std backend_cv word_to_word_cv backend_word_cv backend_arm8 arm8
+  arm8_target to_data_cv presLang_cv export_arm8 arm8_config
 Libs
   preamble cv_transLib
 

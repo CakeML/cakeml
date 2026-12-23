@@ -7,6 +7,7 @@ Libs
   basisFunctionsLib runtime_checkLib
 Ancestors
   ml_hol_kernel_funsProg compute print_thm
+  holPrune holPruneContext
   (* compute: *) compute_syntax compute_eval compute_pmatch
   runtime_check
 
@@ -20,7 +21,49 @@ val r = cml_trans ty_to_v_def;
 val r = cml_trans term_to_v_def;
 val r = cml_trans thm_to_v_def;
 val r = cml_trans update_to_v_def;
+val r = cml_trans is_binder_def;
+val r = cml_trans infix_prec_def;
+val r = cml_trans name_text_def;
+val r = cml_trans paren_def;
+val r = cml_trans infix_text_def;
+val r = cml_trans term_to_text_def;
+val r = cml_trans commas_def;
+val r = cml_trans type_to_text_def;
+val r = cml_trans type_decl_text_def;
+val r = cml_trans type_params_def;
+val r = cml_trans hyps_text_def;
+val r = cml_trans thm_to_text_def;
+val r = cml_trans is_def_def;
+val r = cml_trans set_text_def;
+val r = cml_trans update_to_text_def;
+val r = cml_trans wrap_words_def;
+val r = cml_trans wrap_def;
+val r = cml_trans one_line_def;
+val r = cml_trans comment_def;
 val r = cml_trans thm_to_string_def;
+
+val r = cml_trans type_deps_def;
+val r = cml_trans term_deps_def;
+val r = cml_trans update_deps_def;
+val r = cml_trans introduces_def;
+val r = cml_trans sequent_deps_def;
+val r = cml_trans (prune_def |> REWRITE_RULE [ml_translatorTheory.MEMBER_INTRO]);
+
+val r = cml_trans simple_drop_def;
+val r = cml_trans protected_count_def;
+val r = cml_trans (eta_prop_def |> CONV_RULE (RAND_CONV EVAL));
+val r = cml_trans (select_prop_def |> CONV_RULE (RAND_CONV EVAL));
+val r = cml_trans (choice_basis_def |> CONV_RULE (RAND_CONV EVAL));
+val r = cml_trans ground_type_def;
+val r = cml_trans ground_term_def;
+val r = cml_trans (supported_def |> REWRITE_RULE [holSyntaxTheory.equation_def]);
+val r = cml_trans non_subtype_def;
+val r = cml_trans before_subtypes_def;
+val r = cml_trans (has_basis_def |> REWRITE_RULE [ml_translatorTheory.MEMBER_INTRO]);
+val r = cml_trans good_axioms_def;
+val r = cml_trans (may_drop_def |> REWRITE_RULE [ml_translatorTheory.MEMBER_INTRO]);
+val r = cml_trans shrink_context_def;
+val r = cml_trans prune_context_def;
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -28,7 +71,7 @@ Quote add_cakeml:
   val print_thm = fn th => case th of Sequent tms c =>
     let
       val ctxt = !the_context
-      val str = thm_to_string ctxt th
+      val str = thm_to_string (prune_context ctxt th) th
       val arr = Word8Array.array 0 (Word8.fromInt 0)
     in
       #(kernel_ffi) str arr

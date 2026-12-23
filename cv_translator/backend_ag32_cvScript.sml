@@ -3,8 +3,8 @@
 *)
 Theory backend_ag32_cv[no_sig_docs]
 Ancestors
-  cv_std backend_cv backend_word_cv backend_ag32 ag32 ag32_target
-  to_data_cv export_ag32 ag32_config
+  cv_std backend_cv word_to_word_cv backend_word_cv backend_ag32 ag32
+  ag32_target to_data_cv presLang_cv export_ag32 ag32_config
 Libs
   preamble cv_transLib
 

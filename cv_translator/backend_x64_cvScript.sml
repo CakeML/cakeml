@@ -3,8 +3,8 @@
 *)
 Theory backend_x64_cv[no_sig_docs]
 Ancestors
-  cv_std backend_cv backend_word_cv backend_x64 x64 x64_target
-  to_data_cv export_x64 x64_config
+  cv_std backend_cv word_to_word_cv backend_word_cv backend_x64 x64
+  x64_target to_data_cv presLang_cv export_x64 x64_config
 Libs
   preamble cv_transLib
 
