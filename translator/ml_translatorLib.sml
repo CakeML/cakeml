@@ -4534,7 +4534,8 @@ and hol2deep_allow allow ctxt tm = (
                   let
                     val new_target = subst [HOL_STRING_TYPE |-> get_term "list-type-char"] target
                   in
-                    match_term res new_target
+                    match_term res new_target handle HOL_ERR _ =>
+                    match_term (erase_fn_pre (rm_fix res)) (rm_fix new_target)
                   end handle HOL_ERR _ => ([],[])
     val result = INST ss (INST_TYPE ii th)
     in check_inv "lookup_v_thm" tm result end handle NotFoundVThm _ =>

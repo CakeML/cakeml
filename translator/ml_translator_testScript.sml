@@ -348,7 +348,17 @@ End
 
 val res = cml_trans char_to_byte_def;
 
-val res = cml_trans MAP;
+(* as in the basis, MAP's precondition only requires that of its function
+   argument for the elements of the list *)
+val res = cml_trans_ho_pre "map_pre" MAP;
+
+Theorem map_pre_thm[local]:
+  map_pre f_pre f xs <=> !x. MEM x xs ==> f_pre x
+Proof
+  Induct_on ‘xs’ \\ simp [Once (fetch "-" "map_pre_def")] \\ metis_tac []
+QED
+
+val _ = update_precondition map_pre_thm;
 
 (* Primitive recursion under MAP: no induction theorem is saved, and the
    recursive call is stated unapplied or partially applied. *)
@@ -786,7 +796,15 @@ val str_ex1_pre_thm = Q.prove(
   rw [fetch "-" "str_ex1_pre_def",DECIDE ``0 < n <=> n <> 0n``])
   |> update_precondition;
 
-val res = cml_trans MAP;
+val res = cml_trans_ho_pre "map_1_pre" MAP;
+
+Theorem map_1_pre_thm[local]:
+  map_1_pre f_pre f xs <=> !x. MEM x xs ==> f_pre x
+Proof
+  Induct_on ‘xs’ \\ simp [Once (fetch "-" "map_1_pre_def")] \\ metis_tac []
+QED
+
+val _ = update_precondition map_1_pre_thm;
 
 Definition str_ex2_def:
   str_ex2 s1 = MAP ORD (str_ex1 s1 "Test")
