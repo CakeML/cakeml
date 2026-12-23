@@ -3077,15 +3077,13 @@ Proof
     rfs[AND_IMP_INTRO]>>
     fs[hide_def,numset_list_insert_def,wf_cutsets_def,wf_names_def,wf_union])
   >- (* Raise *)
-    (start_tac>>
-    fs[numset_list_delete_def,numset_list_insert_def]>>
-    metis_tac[INSERT_SING_UNION,UNION_COMM])
+    (imp_res_tac check_col_INJ>>
+    rveq>>
+    fs[hide_def,wf_insert,wf_def])
   >- (* Return *)
-    (start_tac>>
-    fs[numset_list_delete_def,numset_list_insert_def]>>
-    `domain live ∪ {num1;num2} = num1 INSERT num2 INSERT domain live` by
-      (fs[EXTENSION]>>metis_tac[])>>
-    fs[] >> metis_tac[INSERT_SING_UNION,UNION_ASSOC,UNION_COMM])
+    (imp_res_tac check_col_INJ>>
+    rveq>>
+    fs[hide_def,wf_insert,wf_def,numset_list_insert_swap])
   >- (* Tick *)
     (start_tac>>
     fs[numset_list_delete_def,numset_list_insert_def])
