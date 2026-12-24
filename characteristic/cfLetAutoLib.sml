@@ -737,7 +737,7 @@ fun xlet_find_spec ctxt g =
   let
     (* Find the specification *)
     val dummy_spec = `POSTv (v:v). &T`
-    val g' = xlet dummy_spec g ctxt |> #1 |> List.hd
+    val g' = xlet_first dummy_spec g ctxt |> #1 |> List.hd
   in
     SPEC_ALL(find_spec ctxt g')
   end;
