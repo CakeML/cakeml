@@ -125,7 +125,6 @@ val _ = cml_trans smerge_def;
 
 Theorem rewrite_subs[local]:
   (st_ex_MAP adj_ls_sub = st_ex_MAP (\v. adj_ls_sub v)) ∧
-  (st_ex_MAP node_tag_sub = st_ex_MAP (\v. node_tag_sub v)) ∧
   (st_ex_PARTITION move_related_sub = st_ex_PARTITION (\v. move_related_sub v)) ∧
   (st_ex_MAP degrees_sub = st_ex_MAP (\v. degrees_sub v)) ∧
   (st_ex_FILTER (considered_var k) xs ys = st_ex_FILTER (\v. considered_var k v) xs ys) ∧
@@ -154,6 +153,7 @@ val _ = cml_m_trans is_Fixed_def;
 val _ = cml_m_trans (do_coalesce_real_def |> REWRITE_RULE [MEMBER_INTRO]);
 
 val _ = cml_m_trans is_Atemp_def;
+val _ = cml_m_trans is_Stemp_def;
 val _ = cml_m_trans is_Fixed_k_def;
 val _ = cml_m_trans deg_or_inf_def;
 val _ = cml_m_trans considered_var_def;
@@ -193,7 +193,19 @@ val _ = cml_m_trans assign_Atemps_def;
 val _ = cml_trans tag_col_def;
 val _ = cml_trans unbound_colour_def;
 
-val _ = cml_m_trans (assign_Stemp_tag_def |> REWRITE_RULE [rewrite_subs]);
+val _ = cml_m_trans do_upd_coalesce_def;
+val _ = cml_trans get_class_def;
+val _ = cml_trans class_members_def;
+val _ = cml_m_trans in_class_def;
+val _ = cml_m_trans touches_class_def;
+val _ = cml_m_trans merge_into_def;
+val _ = cml_m_trans merge_classes_def;
+val _ = cml_m_trans merge_partners_def;
+val _ = cml_m_trans merge_Stemps_def;
+val _ = cml_m_trans first_pref_def;
+val _ = cml_m_trans stack_colours_def;
+val _ = cml_m_trans neighbour_colours_def;
+val _ = cml_m_trans colour_Stemp_def;
 val _ = cml_m_trans assign_Stemps_def;
 val _ = cml_m_trans (first_match_col_def |> REWRITE_RULE [MEMBER_INTRO]);
 val _ = cml_m_trans biased_pref_def;
@@ -205,7 +217,6 @@ val _ = cml_m_trans (mk_graph_def |> REWRITE_RULE [MEMBER_INTRO]);
 val _ = cml_m_trans extend_graph_def;
 val _ = cml_m_trans mk_tags_def;
 val _ = cml_m_trans init_ra_state_def;
-val _ = cml_m_trans do_upd_coalesce_def;
 val _ = cml_m_trans (init_alloc1_heu_def |> REWRITE_RULE [rewrite_subs]);
 val _ = cml_m_trans do_alloc1_def;
 val _ = cml_m_trans extract_color_def;

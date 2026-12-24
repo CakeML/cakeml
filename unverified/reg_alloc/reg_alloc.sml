@@ -598,6 +598,7 @@ structure reg_alloc = struct
                     in
                       v1 = Atemp
                      end)
+                    fun  is_stemp x = (Array.sub ( node_tag, x) = Stemp)
                     val  is_fixed_k =
                   (fn  v3 =>
                     (fn  v4 =>
@@ -1001,37 +1002,100 @@ structure reg_alloc = struct
                         in
                           st_ex_foreach v5 (assign_atemp_tag v6 v10)
                         end)))
-                    val  assign_stemp_tag =
-                  (fn  v10 =>
-                    (fn prefs =>
-                    (fn  v9 =>
-                      let val  v8 = Array.sub ( node_tag, v9)
-                      in
-                        case  v8
-                      of  Fixed(v1) =>  ()
-                      |   Atemp =>  ()
-                      |   Stemp =>  (let val  v7 = Array.sub ( adj_ls, v9)
-                          val  v6 =
-                        st_ex_map (fn  v2 => (Array.sub ( node_tag, v2))) v7
-                          val bads = (sort (fn  v4 =>
-                          (fn  v3 => (v4 <= v3))) (map tag_col v6))
-                      in
-                        (let val  v3 = prefs v9 bads
-                         in
-                          case  v3
-                        of  NONE =>  (Array.update ( node_tag, v9, (Fixed (unbound_colour v10 bads))))
-                        |   SOME(v2) =>  (Array.update ( node_tag, v9, (Fixed(v2))))
-                        end)
-                      end)
-                      end)))
-                    val  assign_stemps =
-                  (fn  v4 =>
-                  (fn prefs =>
-                    let val  v3 = !( dim)
-                        val  v2 = genlist (fn  v1 => v1) v3
-                     in
-                      st_ex_foreach v2 (assign_stemp_tag v4 prefs)
-                    end))
+                    val  do_upd_coalesce =
+                  (fn  v1 => Array.update ( coalesced, v1, (0 + v1)))
+                    fun  get_class ms a =
+                case  lookup_1 a ms
+                of  NONE =>  (1, [a])
+                 |   SOME(c) =>  c
+                    fun  class_members ms a =
+                case  lookup_1 a ms
+                of  NONE =>  [a]
+                 |   SOME((_, xs)) =>  xs
+                    fun  in_class ys a =
+                case  ys
+                of  []  =>  false
+                 |   y::ys' =>  (Array.sub ( coalesced, y) = a orelse in_class ys' a)
+                    fun  touches_class xs a =
+                case  xs
+                of  []  =>  false
+                 |   x::xs' =>  (in_class (Array.sub ( adj_ls, x)) a orelse touches_class xs' a)
+                    fun  merge_into a b (sa, xa) (sb, xb) ms =
+                  if  touches_class xb a
+                  then  ms
+                  else  (let val  () = st_ex_foreach xb (fn  x => Array.update ( coalesced, x, a))
+                   in
+                    insert_1 a (sb + sa, xb @ xa) (insert_1 b (0, []) ms)
+                   end)
+                    fun  merge_classes a b ms =
+                  let val  ca = get_class ms a
+                      val  cb = get_class ms b
+                   in
+                    if  #1 cb <= #1 ca
+                    then  merge_into a b ca cb ms
+                    else  merge_into b a cb ca ms
+                   end
+                    fun  merge_partners n ps ms =
+                case  ps
+                of  []  =>  ms
+                 |   m::ps' =>
+                  if  not (m < !( dim) andalso is_stemp m)
+                  then  merge_partners n ps' ms
+                  else  (let val  a = Array.sub ( coalesced, n)
+                      val  b = Array.sub ( coalesced, m)
+                      val  ms' = if  a = b then  ms else  merge_classes a b ms
+                   in
+                    merge_partners n ps' ms'
+                   end)
+                    fun  merge_stemps mvs ns ms =
+                case  ns
+                of  []  =>  ms
+                 |   n::ns' =>
+                  (let val  ms' =
+                    if  is_stemp n
+                    then  merge_partners n (case  lookup_1 n mvs of  NONE =>  [] |  SOME(vs) =>  vs) ms
+                    else  ms
+                   in
+                    merge_stemps mvs ns' ms'
+                   end)
+                    fun  first_pref prefs xs bads =
+                case  xs
+                of  []  =>  NONE
+                 |   x::xs' =>  (case  prefs x bads
+                  of  NONE =>  first_pref prefs xs' bads
+                   |   SOME(y) =>  SOME(y))
+                    fun  stack_colours k ys acc =
+                case  ys
+                of  []  =>  acc
+                 |   y::ys' =>
+                  (let val  c = tag_col (Array.sub ( node_tag, y))
+                   in
+                    stack_colours k ys' (if  k <= c then  c::acc else  acc)
+                   end)
+                    fun  neighbour_colours k xs acc =
+                case  xs
+                of  []  =>  acc
+                 |   x::xs' =>  neighbour_colours k xs' (stack_colours k (Array.sub ( adj_ls, x)) acc)
+                    fun  colour_stemp k prefs ms n =
+                  if  is_stemp n
+                  then  (let val  xs = class_members ms (Array.sub ( coalesced, n))
+                      val  cols = neighbour_colours k xs []
+                      val  bads = sort (fn  v4 => (fn  v3 => (v4 <= v3))) cols
+                      val  col =
+                        case  first_pref prefs xs bads
+                        of  NONE =>  unbound_colour k bads
+                         |   SOME(y) =>  y
+                   in
+                    st_ex_foreach xs (fn  x => Array.update ( node_tag, x, Fixed(col)))
+                   end)
+                  else  ()
+                    fun  assign_stemps k mvs prefs =
+                  let val  cs = genlist (fn  v1 => v1) (!( dim))
+                      val  () = st_ex_foreach cs do_upd_coalesce
+                      val  ms = merge_stemps mvs cs Ln
+                   in
+                    st_ex_foreach cs (colour_stemp k prefs ms)
+                  end
                     fun  first_match_col v5 v6 =
                 case  v6
                 of  []  =>  NONE
@@ -1069,7 +1133,7 @@ structure reg_alloc = struct
                 in
                   case  v2
                 of  Fixed(v1) =>  (
-                if  ((bool_in v1 (list_list_to_set v5)) orelse  (v1 < k))
+                if  ((v1 < k) orelse  (bool_in v1 (list_list_to_set v5)))
                 then (neg_first_match_col k v5 v3)
                 else (SOME(v1)))
                 |   Atemp =>  (neg_first_match_col k v5 v3)
@@ -1188,8 +1252,6 @@ structure reg_alloc = struct
                          in
                           mk_tags v3 fs (sp_default v4)
                         end)))))))
-                    val  do_upd_coalesce =
-                  (fn  v1 => Array.update ( coalesced, v1, (0 + v1)))
                     val  init_alloc1_heu =
                   (fn  v23 =>
                     (fn  v21 =>
@@ -1310,7 +1372,7 @@ structure reg_alloc = struct
                                     val mvs = resort_moves (moves_to_sp v11 Ln)
                                     val  v8 =
                                   assign_atemps v24 v9 (biased_pref mvs)
-                                    val  () = assign_stemps v24 (neg_biased_pref v24 mvs)
+                                    val  () = assign_stemps v24 mvs (neg_biased_pref v24 mvs)
                                     val  v6 = extract_color v16
                                     val _ = if !verbose then print ("moves: "^Int.toString (length v30)^"\tcoalesceable: "^Int.toString (length v10) ^"\tcoalesced: "^Int.toString (length (apply_col (fn x => lookup_1 x v6) v30))^"\n") else ()
                                  in

@@ -263,16 +263,8 @@ QED
 (* The following are also routine theorems, but slightly more complicated.
   TODO: can they be stated generically? *)
 
-(* This asserts, e.g. that the monadic map of (\i.node_tag_sub i) returns
+(* This asserts, e.g. that the monadic map of (\i.adj_ls_sub i) returns
    success if the input list were all within range *)
-Theorem st_ex_MAP_node_tag_sub:
-    ∀ls s.
-  EVERY (λv. v < LENGTH s.node_tag) ls ⇒
-  st_ex_MAP node_tag_sub ls s = (M_success (MAP (λi. EL i s.node_tag) ls),s)
-Proof
-  Induct>>fs[st_ex_MAP_def]>>fs msimps
-QED
-
 Theorem st_ex_MAP_adj_ls_sub:
     ∀ls s.
   EVERY (λv. v < LENGTH s.adj_ls) ls ⇒
@@ -581,105 +573,435 @@ Definition good_neg_pref_def:
     | SOME c => ¬MEM c bads ∧ k <= c
 End
 
-Theorem assign_Stemp_tag_correct:
-  good_ra_state s ∧
-  no_clash s.adj_ls s.node_tag ∧
-  n < s.dim ∧
-  good_neg_pref k prefs ⇒
-  ∃s'.
-  assign_Stemp_tag k prefs n s = (M_success (),s') ∧
-  (∀m.
-    if n = m ∧ EL n s.node_tag = Stemp
-      then ∃k'. EL n s'.node_tag = Fixed k' ∧ k ≤ k'
-      else EL m s'.node_tag = EL m s.node_tag) ∧
-  no_clash s'.adj_ls s'.node_tag ∧
-  good_ra_state s' ∧
-  s' = s with node_tag := s'.node_tag
+Theorem is_Stemp_eqn[local,simp]:
+  is_Stemp n s =
+  if n < LENGTH s.node_tag then
+    (M_success (EL n s.node_tag = Stemp),s)
+  else
+    (M_failure Subscript,s)
 Proof
-  rw[assign_Stemp_tag_def]>>simp msimps>>
-  reverse IF_CASES_TAC >- fs[good_ra_state_def]>>
-  simp[]>>
-  TOP_CASE_TAC>>simp msimps>>
-  simp[ra_state_component_equality]>>
-  reverse IF_CASES_TAC >- fs[good_ra_state_def]>>
-  simp[]>>
-  `EVERY (λv. v< LENGTH s.node_tag) (EL n s.adj_ls)` by
-    fs[good_ra_state_def,EVERY_MEM,MEM_EL,PULL_EXISTS]>>
-  imp_res_tac st_ex_MAP_node_tag_sub>>
-  simp[]>>
-  gvs[good_neg_pref_def]>>
-  first_x_assum drule>>
-  qmatch_goalsub_abbrev_tac`prefs n bads`>>
-  `SORTED (\ x y. x ≤ y) bads` by
-      (fs[Abbr`bads`]>>
-      match_mp_tac sort_SORTED>>
-      fs[relationTheory.transitive_def,relationTheory.total_def])>>
-  disch_then(qspecl_then[`n`,`bads`] assume_tac)>>gvs[]>>
-  TOP_CASE_TAC >> simp[]
-  >- (
-    simp[EL_LUPDATE]>>
-    fs[good_ra_state_def]>>
-    drule unbound_colour_correct>>
-    strip_tac>>fs[]>>
-    match_mp_tac no_clash_LUPDATE_Fixed>>
-    simp[MEM_EL,PULL_EXISTS]>>
-    rw[]>>
-    first_x_assum(qspec_then`k` assume_tac)>>
-    qabbrev_tac`k' = unbound_colour k bads`>>
-    fs[Abbr`bads`,MEM_MAP]>>
-    first_x_assum(qspec_then`Fixed k'` assume_tac)>>fs[tag_col_def]>>
-    pop_assum(qspec_then`EL n' (EL n s.adj_ls)` assume_tac)>>fs[]>>
-    metis_tac[MEM_EL])
-  >- (
-    gvs[EL_LUPDATE,good_ra_state_def]>>
-    match_mp_tac no_clash_LUPDATE_Fixed>>
-    simp[MEM_EL,PULL_EXISTS]>>
-    rw[]>>
-    fs[Abbr`bads`,MEM_MAP]>>
-    first_x_assum(qspec_then`Fixed x` assume_tac)>>fs[tag_col_def]>>
-    pop_assum(qspec_then`EL n' (EL n s.adj_ls)` assume_tac)>>fs[]>>
-    metis_tac[MEM_EL]
-  )
+  rw[is_Stemp_def]>>simp msimps
 QED
 
-(* Almost exactly the same as the FOREACH for Atemps *)
-Theorem assign_Stemps_FOREACH_lem[local]:
-  ∀ls s k.
-  good_ra_state s ∧
-  no_clash s.adj_ls s.node_tag ∧
-  EVERY (\v. v < s.dim) ls ∧
-  good_neg_pref k prefs ⇒
-  ∃s'.
-    st_ex_FOREACH ls (assign_Stemp_tag k prefs) s = (M_success (),s') ∧
-    no_clash s'.adj_ls s'.node_tag ∧
-    good_ra_state s' ∧
-    (∀m.
-      if MEM m ls ∧ EL m s.node_tag = Stemp
-        then ∃k'. EL m s'.node_tag = Fixed k' ∧ k ≤ k'
-        else EL m s'.node_tag = EL m s.node_tag) ∧
-    s' = s with node_tag := s'.node_tag
+Theorem class_members_LN[local,simp]:
+  class_members LN a = [a]
 Proof
-  Induct>>rw[st_ex_FOREACH_def]>>
-  fs msimps>>
-  drule (GEN_ALL assign_Stemp_tag_correct)>>
-  rpt(disch_then drule)>>
-  rw[]>>gvs[]>>
-  first_x_assum drule>>
-  rpt (disch_then drule)>>
-  fs[]>>simp[]>>
-  disch_then(qspec_then`k` assume_tac)>>fs[]>>
-  qpat_x_assum`s' = _` SUBST_ALL_TAC>>rfs[]>>
+  simp[class_members_def,lookup_def]
+QED
+
+Theorem SND_get_class[local,simp]:
+  SND (get_class ms a) = class_members ms a
+Proof
+  Cases_on`lookup a ms`>>simp[get_class_def,class_members_def]
+QED
+
+Theorem in_class_eqn[local]:
+  ∀ys a s.
+  EVERY (λy. y < LENGTH s.coalesced) ys ⇒
+  in_class ys a s = (M_success (EXISTS (λy. EL y s.coalesced = a) ys),s)
+Proof
+  Induct>>rw[in_class_def]>>simp msimps>>rw[]
+QED
+
+Theorem touches_class_eqn[local]:
+  ∀xs a s.
+  good_ra_state s ∧ EVERY (λx. x < s.dim) xs ⇒
+  touches_class xs a s =
+    (M_success (EXISTS (λx. EXISTS (λy. EL y s.coalesced = a) (EL x s.adj_ls)) xs),s)
+Proof
+  Induct>>rw[touches_class_def]>>simp msimps>>
+  rename1`x < s.dim`>>
+  `x < LENGTH s.adj_ls ∧ EVERY (λy. y < LENGTH s.coalesced) (EL x s.adj_ls)` by
+    gvs[good_ra_state_def,EVERY_EL]>>
+  simp[in_class_eqn]>>
   rw[]
-  >-
-    (rpt(first_x_assum (qspec_then`h` mp_tac))>>
+QED
+
+Theorem st_ex_FOREACH_update_coalesced[local]:
+  ∀ls f s.
+  EVERY (λx. x < LENGTH s.coalesced) ls ⇒
+  ∃cs.
+    st_ex_FOREACH ls (λx. update_coalesced x (f x)) s =
+      (M_success (),s with coalesced := cs) ∧
+    LENGTH cs = LENGTH s.coalesced ∧
+    ∀i. i < LENGTH cs ⇒ EL i cs = if MEM i ls then f i else EL i s.coalesced
+Proof
+  Induct>>rw[st_ex_FOREACH_def]>>simp msimps
+  >- (qexists_tac`s.coalesced`>>simp[ra_state_component_equality])>>
+  qmatch_goalsub_abbrev_tac`st_ex_FOREACH _ _ ss`>>
+  first_x_assum(qspecl_then[`f`,`ss`] mp_tac)>>
+  simp[Abbr`ss`]>>
+  rw[]>>
+  qexists_tac`cs`>>rw[]>>
+  gvs[EL_LUPDATE]
+QED
+
+Theorem st_ex_FOREACH_update_node_tag[local]:
+  ∀ls t s.
+  EVERY (λx. x < LENGTH s.node_tag) ls ⇒
+  ∃tags.
+    st_ex_FOREACH ls (λx. update_node_tag x t) s =
+      (M_success (),s with node_tag := tags) ∧
+    LENGTH tags = LENGTH s.node_tag ∧
+    ∀i. i < LENGTH tags ⇒ EL i tags = if MEM i ls then t else EL i s.node_tag
+Proof
+  Induct>>rw[st_ex_FOREACH_def]>>simp msimps
+  >- (qexists_tac`s.node_tag`>>simp[ra_state_component_equality])>>
+  qmatch_goalsub_abbrev_tac`st_ex_FOREACH _ _ ss`>>
+  first_x_assum(qspecl_then[`t`,`ss`] mp_tac)>>
+  simp[Abbr`ss`]>>
+  rw[]>>
+  qexists_tac`tags`>>rw[]>>
+  gvs[EL_LUPDATE]
+QED
+
+(* The classes of assign_Stemps: coalesced[x] is the class of x,
+   class_members ms a lists the members of class a, no two members of a
+   class are adjacent, and a class is coloured all at once *)
+Definition classes_ok_def:
+  classes_ok s (ms:(num # num list) num_map) ⇔
+    (∀x. x < s.dim ⇒ MEM x (class_members ms (EL x s.coalesced))) ∧
+    (∀x a. a < s.dim ∧ MEM x (class_members ms a) ⇒
+      x < s.dim ∧ EL x s.coalesced = a) ∧
+    (∀x y. x < s.dim ∧ y < s.dim ∧ x ≠ y ∧ EL x s.coalesced = EL y s.coalesced ⇒
+      ¬has_edge s.adj_ls x y) ∧
+    (∀x y. x < s.dim ∧ y < s.dim ∧ EL x s.coalesced = EL y s.coalesced ∧
+      EL x s.node_tag = Stemp ⇒ EL y s.node_tag = Stemp)
+End
+
+(* Merging class b into class a, when no member of b is adjacent to a
+   member of a *)
+Theorem merge_into_classes_ok[local]:
+  good_ra_state s ∧ classes_ok s ms ∧
+  n < s.dim ∧ m < s.dim ∧ EL n s.node_tag = Stemp ∧ EL m s.node_tag = Stemp ∧
+  EL n s.coalesced = a ∧ EL m s.coalesced = b ∧ a ≠ b ∧
+  ¬EXISTS (λx. EXISTS (λy. EL y s.coalesced = a) (EL x s.adj_ls))
+    (class_members ms b) ∧
+  LENGTH cs = s.dim ∧
+  (∀i. i < s.dim ⇒
+    EL i cs = if MEM i (class_members ms b) then a else EL i s.coalesced) ⇒
+  good_ra_state (s with coalesced := cs) ∧
+  ∀sz:num. classes_ok (s with coalesced := cs)
+    (insert a (sz,class_members ms b ++ class_members ms a) (insert b (0,[]) ms))
+Proof
+  strip_tac>>
+  `a < s.dim ∧ b < s.dim` by
+    (qpat_x_assum`EL n _ = a`(SUBST1_TAC o SYM)>>
+    qpat_x_assum`EL m _ = b`(SUBST1_TAC o SYM)>>
+    fs[good_ra_state_def,EVERY_EL])>>
+  `∀i. i < s.dim ⇒
+    EL i cs = if EL i s.coalesced = b then a else EL i s.coalesced` by
+    (fs[classes_ok_def]>>metis_tac[])>>
+  `∀sz r. class_members
+        (insert a (sz,class_members ms b ++ class_members ms a) (insert b (0,[]) ms)) r =
+       if r = a then class_members ms b ++ class_members ms a
+       else if r = b then [] else class_members ms r` by
+    rw[class_members_def,lookup_insert]>>
+  conj_tac
+  >- (
+    fs[good_ra_state_def,EVERY_EL]>>
+    rw[])>>
+  qpat_x_assum`∀i. _ ⇒ EL i cs = if MEM _ _ then _ else _` kall_tac>>
+  gen_tac>>
+  fs[classes_ok_def]>>
+  rpt conj_tac
+  >- (rw[]>>metis_tac[])
+  >- (rw[]>>metis_tac[])
+  >- (
+    rpt strip_tac>>
+    `undirected s.adj_ls` by fs[good_ra_state_def]>>
+    `∀u v. u < s.dim ∧ v < s.dim ∧ EL u s.coalesced = a ∧ EL v s.coalesced = b ⇒
+       ¬has_edge s.adj_ls u v` by (
+      rpt strip_tac>>
+      `has_edge s.adj_ls v u` by metis_tac[undirected_def]>>
+      fs[has_edge_def,EVERY_MEM,EXISTS_MEM]>>
+      metis_tac[])>>
+    qpat_x_assum`EL x cs = EL y cs`mp_tac>>
     simp[]>>
-    strip_tac>>IF_CASES_TAC>>fs[])
-  >- metis_tac[]>>
-  fs[]>>(
-  rpt(first_x_assum (qspec_then`m` mp_tac))>>
+    rw[]>>
+    metis_tac[undirected_def])>>
+  rpt strip_tac>>
+  qpat_x_assum`EL x cs = EL y cs`mp_tac>>
   simp[]>>
-  strip_tac>>IF_CASES_TAC>>fs[]>>
-  metis_tac[])
+  rw[]>>
+  metis_tac[]
+QED
+
+Theorem merge_into_correct[local]:
+  good_ra_state s ∧ classes_ok s ms ∧
+  n < s.dim ∧ m < s.dim ∧ EL n s.node_tag = Stemp ∧ EL m s.node_tag = Stemp ∧
+  EL n s.coalesced = a ∧ EL m s.coalesced = b ∧ a ≠ b ⇒
+  ∃ms' s'.
+    merge_into a b (get_class ms a) (get_class ms b) ms s = (M_success ms',s') ∧
+    s' = s with coalesced := s'.coalesced ∧
+    good_ra_state s' ∧ classes_ok s' ms'
+Proof
+  rw[merge_into_def]>>
+  `LENGTH s.coalesced = s.dim ∧ EL n s.coalesced < s.dim ∧ EL m s.coalesced < s.dim` by
+    fs[good_ra_state_def,EVERY_EL]>>
+  `EVERY (λx. x < s.dim) (class_members ms (EL m s.coalesced))` by
+    (fs[classes_ok_def,EVERY_MEM]>>metis_tac[])>>
+  simp (touches_class_eqn::msimps)>>
+  IF_CASES_TAC>- (simp[]>>qexists_tac`s`>>simp[])>>
+  qspecl_then [`class_members ms (EL m s.coalesced)`,`λx. EL n s.coalesced`,`s`]
+    (mp_tac o BETA_RULE) st_ex_FOREACH_update_coalesced>>
+  impl_tac>- simp[]>>
+  strip_tac>>
+  simp[]>>
+  mp_tac (Q.INST [`a` |-> `EL n s.coalesced`, `b` |-> `EL m s.coalesced`]
+            merge_into_classes_ok)>>
+  impl_tac>- fs[]>>
+  simp[]
+QED
+
+Theorem merge_classes_correct[local]:
+  good_ra_state s ∧ classes_ok s ms ∧
+  n < s.dim ∧ m < s.dim ∧ EL n s.node_tag = Stemp ∧ EL m s.node_tag = Stemp ∧
+  EL n s.coalesced ≠ EL m s.coalesced ⇒
+  ∃ms' s'.
+    merge_classes (EL n s.coalesced) (EL m s.coalesced) ms s = (M_success ms',s') ∧
+    s' = s with coalesced := s'.coalesced ∧
+    good_ra_state s' ∧ classes_ok s' ms'
+Proof
+  rw[merge_classes_def]>>simp msimps>>
+  IF_CASES_TAC
+  >- (
+    irule (Q.INST [`a` |-> `EL n s.coalesced`, `b` |-> `EL m s.coalesced`]
+             merge_into_correct)>>
+    simp[])>>
+  irule (Q.INST [`n` |-> `m`, `m` |-> `n`, `a` |-> `EL m s.coalesced`,
+                 `b` |-> `EL n s.coalesced`] merge_into_correct)>>
+  simp[]
+QED
+
+Theorem merge_partners_correct[local]:
+  ∀ps n ms s.
+  good_ra_state s ∧ classes_ok s ms ∧
+  n < s.dim ∧ EL n s.node_tag = Stemp ⇒
+  ∃ms' s'.
+    merge_partners n ps ms s = (M_success ms',s') ∧
+    s' = s with coalesced := s'.coalesced ∧
+    good_ra_state s' ∧ classes_ok s' ms'
+Proof
+  Induct>- (rw[merge_partners_def]>>simp msimps)>>
+  qx_gen_tac`m`>>rw[merge_partners_def]>>simp (get_dim_def::msimps)>>
+  `LENGTH s.node_tag = s.dim ∧ LENGTH s.coalesced = s.dim` by fs[good_ra_state_def]>>
+  reverse (Cases_on`m < s.dim ∧ EL m s.node_tag = Stemp`)
+  >- (Cases_on`m < s.dim`>>fs[])>>
+  fs[]>>
+  Cases_on`EL n s.coalesced = EL m s.coalesced`>>fs[]>>
+  mp_tac merge_classes_correct>>
+  impl_tac>- simp[]>>
+  disch_then(qx_choosel_then[`ms1`,`s1`] strip_assume_tac)>>
+  simp[]>>
+  `s1.dim = s.dim ∧ s1.node_tag = s.node_tag` by
+    (qpat_x_assum`s1 = _`SUBST1_TAC>>simp[])>>
+  last_x_assum(qspecl_then[`n`,`ms1`,`s1`] mp_tac)>>
+  impl_tac>- simp[]>>
+  disch_then(qx_choosel_then[`ms2`,`s2`] strip_assume_tac)>>
+  qexists_tac`ms2`>>qexists_tac`s2`>>
+  fs[ra_state_component_equality]
+QED
+
+Theorem merge_Stemps_correct[local]:
+  ∀ns mvs ms s.
+  good_ra_state s ∧ classes_ok s ms ∧
+  EVERY (λn. n < s.dim) ns ⇒
+  ∃ms' s'.
+    merge_Stemps mvs ns ms s = (M_success ms',s') ∧
+    s' = s with coalesced := s'.coalesced ∧
+    good_ra_state s' ∧ classes_ok s' ms'
+Proof
+  Induct>- (rw[merge_Stemps_def]>>simp msimps)>>
+  qx_gen_tac`n`>>rw[merge_Stemps_def]>>simp msimps>>
+  `n < LENGTH s.node_tag` by fs[good_ra_state_def]>>
+  simp[]>>
+  reverse IF_CASES_TAC>- fs[]>>
+  qmatch_goalsub_abbrev_tac`merge_partners n ps ms s`>>
+  `∃ms1 s1.
+     merge_partners n ps ms s = (M_success ms1,s1) ∧
+     s1 = s with coalesced := s1.coalesced ∧
+     good_ra_state s1 ∧ classes_ok s1 ms1` by
+    (irule merge_partners_correct>>fs[])>>
+  `s1.dim = s.dim` by
+    (qpat_x_assum`s1 = _`SUBST1_TAC>>simp[])>>
+  `∃ms2 s2.
+     merge_Stemps mvs ns ms1 s1 = (M_success ms2,s2) ∧
+     s2 = s1 with coalesced := s2.coalesced ∧
+     good_ra_state s2 ∧ classes_ok s2 ms2` by
+    (last_x_assum irule>>fs[])>>
+  qexists_tac`ms2`>>qexists_tac`s2`>>
+  fs[ra_state_component_equality]
+QED
+
+Theorem first_pref_correct[local]:
+  ∀xs k prefs bads s.
+  good_neg_pref k prefs ∧ good_ra_state s ⇒
+  ∃res.
+    first_pref prefs xs bads s = (M_success res,s) ∧
+    case res of NONE => T | SOME c => ¬MEM c bads ∧ k ≤ c
+Proof
+  Induct>>rw[first_pref_def]>>simp msimps>>
+  `∃res. prefs h bads s = (M_success res,s) ∧
+     case res of NONE => T | SOME c => ¬MEM c bads ∧ k ≤ c` by
+    metis_tac[good_neg_pref_def]>>
+  simp[]>>
+  TOP_CASE_TAC>>fs[]
+QED
+
+Theorem stack_colours_correct[local]:
+  ∀ys acc s.
+  EVERY (λy. y < LENGTH s.node_tag) ys ⇒
+  ∃cols.
+    stack_colours k ys acc s = (M_success cols,s) ∧
+    ∀c. MEM c cols ⇔
+      MEM c acc ∨ ∃y. MEM y ys ∧ c = tag_col (EL y s.node_tag) ∧ k ≤ c
+Proof
+  Induct>- simp(stack_colours_def::msimps)>>
+  qx_gen_tac`y`>>rw[stack_colours_def]>>simp msimps>>
+  qmatch_goalsub_abbrev_tac`stack_colours k ys acc' s`>>
+  first_x_assum(qspecl_then[`acc'`,`s`] mp_tac)>>
+  impl_tac>- simp[]>>
+  strip_tac>>
+  simp[Abbr`acc'`]>>
+  rw[]>>
+  metis_tac[]
+QED
+
+Theorem neighbour_colours_correct[local]:
+  ∀xs acc s.
+  good_ra_state s ∧ EVERY (λx. x < s.dim) xs ⇒
+  ∃cols.
+    neighbour_colours k xs acc s = (M_success cols,s) ∧
+    ∀c. MEM c cols ⇔
+      MEM c acc ∨
+      ∃x y. MEM x xs ∧ MEM y (EL x s.adj_ls) ∧ c = tag_col (EL y s.node_tag) ∧ k ≤ c
+Proof
+  Induct>- simp(neighbour_colours_def::msimps)>>
+  qx_gen_tac`x`>>rw[neighbour_colours_def]>>simp msimps>>
+  `x < LENGTH s.adj_ls ∧ EVERY (λy. y < LENGTH s.node_tag) (EL x s.adj_ls)` by
+    gvs[good_ra_state_def,EVERY_EL]>>
+  qspecl_then[`EL x s.adj_ls`,`acc`,`s`] mp_tac stack_colours_correct>>
+  impl_tac>- simp[]>>
+  disch_then(qx_choose_then`cols1` strip_assume_tac)>>
+  simp[]>>
+  first_x_assum(qspecl_then[`cols1`,`s`] mp_tac)>>
+  impl_tac>- simp[]>>
+  strip_tac>>
+  simp[]>>
+  metis_tac[]
+QED
+
+Theorem colour_Stemp_correct[local]:
+  good_ra_state s ∧ classes_ok s ms ∧
+  no_clash s.adj_ls s.node_tag ∧ good_neg_pref k prefs ∧ n < s.dim ⇒
+  ∃s'.
+    colour_Stemp k prefs ms n s = (M_success (),s') ∧
+    s' = s with node_tag := s'.node_tag ∧
+    good_ra_state s' ∧ classes_ok s' ms ∧ no_clash s'.adj_ls s'.node_tag ∧
+    EL n s'.node_tag ≠ Stemp ∧
+    ∀m. m < s.dim ⇒
+      EL m s'.node_tag = EL m s.node_tag ∨
+      EL m s.node_tag = Stemp ∧ ∃c. k ≤ c ∧ EL m s'.node_tag = Fixed c
+Proof
+  rw[colour_Stemp_def]>>simp msimps>>
+  `n < LENGTH s.node_tag ∧ n < LENGTH s.coalesced ∧
+   LENGTH s.adj_ls = s.dim ∧ LENGTH s.node_tag = s.dim` by
+    fs[good_ra_state_def]>>
+  reverse (Cases_on`EL n s.node_tag = Stemp`)>- simp[]>>
+  simp[]>>
+  qabbrev_tac`xs = class_members ms (EL n s.coalesced)`>>
+  `EL n s.coalesced < s.dim` by fs[good_ra_state_def,EVERY_EL]>>
+  `MEM n xs ∧ EVERY (λx. x < s.dim) xs ∧
+   (∀x. MEM x xs ⇒ EL x s.coalesced = EL n s.coalesced)` by
+    (fs[classes_ok_def,EVERY_MEM,Abbr`xs`]>>metis_tac[])>>
+  `∀x. MEM x xs ⇒ EL x s.node_tag = Stemp` by
+    (fs[classes_ok_def,EVERY_MEM]>>metis_tac[])>>
+  `∀x y. MEM x xs ∧ MEM y xs ∧ x ≠ y ⇒ ¬has_edge s.adj_ls x y` by
+    (fs[classes_ok_def,EVERY_MEM]>>metis_tac[])>>
+  qspecl_then[`xs`,`[]`,`s`] mp_tac neighbour_colours_correct>>
+  impl_tac>- simp[]>>
+  disch_then(qx_choose_then`cols` strip_assume_tac)>>
+  simp[]>>
+  qmatch_goalsub_abbrev_tac`first_pref prefs xs bads`>>
+  `∃res. first_pref prefs xs bads s = (M_success res,s) ∧
+     case res of NONE => T | SOME c => ¬MEM c bads ∧ k ≤ c` by
+    metis_tac[first_pref_correct]>>
+  simp[]>>
+  qabbrev_tac`col = case res of NONE => unbound_colour k bads | SOME y => y`>>
+  `k ≤ col ∧ ¬MEM col bads` by
+    (`SORTED (λx y. x ≤ y) bads` by
+       (simp[Abbr`bads`]>>
+       match_mp_tac sort_SORTED>>
+       fs[relationTheory.transitive_def,relationTheory.total_def])>>
+    Cases_on`res`>>fs[Abbr`col`]>>
+    metis_tac[unbound_colour_correct])>>
+  qspecl_then[`xs`,`Fixed col`,`s`] mp_tac st_ex_FOREACH_update_node_tag>>
+  impl_tac>- fs[EVERY_MEM]>>
+  strip_tac>>simp[]>>
+  rpt conj_tac
+  >- fs[good_ra_state_def]
+  >- (
+    `∀x. x < s.dim ∧ EL x s.coalesced = EL n s.coalesced ⇒ MEM x xs` by
+      (fs[classes_ok_def,Abbr`xs`]>>metis_tac[])>>
+    fs[classes_ok_def]>>
+    rpt strip_tac>>
+    rfs[]>>
+    Cases_on`MEM x xs`>>fs[]>>
+    Cases_on`MEM y xs`>>fs[]>>
+    metis_tac[])
+  >- (
+    `∀x y. MEM x xs ∧ has_edge s.adj_ls x y ⇒ EL y s.node_tag ≠ Fixed col` by
+      (rw[has_edge_def]>>strip_tac>>
+      qpat_x_assum`¬MEM col bads`mp_tac>>
+      simp[Abbr`bads`,sort_MEM]>>
+      metis_tac[tag_col_def])>>
+    `undirected s.adj_ls` by fs[good_ra_state_def]>>
+    rw[no_clash_def]>>
+    `x < s.dim ∧ y < s.dim` by fs[has_edge_def]>>
+    rfs[]>>
+    Cases_on`MEM x xs`>>Cases_on`MEM y xs`>>fs[]
+    >- metis_tac[]
+    >- (TOP_CASE_TAC>>rw[]>>metis_tac[])
+    >- (TOP_CASE_TAC>>rw[]>>metis_tac[undirected_def])>>
+    qpat_x_assum`no_clash _ _`mp_tac>>
+    simp[no_clash_def]>>
+    disch_then drule>>
+    simp[])>>
+  rw[]>>metis_tac[]
+QED
+
+Theorem colour_Stemps_FOREACH[local]:
+  ∀ms ns s.
+  good_ra_state s ∧ classes_ok s ms ∧
+  no_clash s.adj_ls s.node_tag ∧ good_neg_pref k prefs ∧
+  EVERY (λn. n < s.dim) ns ⇒
+  ∃s'.
+    st_ex_FOREACH ns (colour_Stemp k prefs ms) s = (M_success (),s') ∧
+    s' = s with node_tag := s'.node_tag ∧
+    good_ra_state s' ∧ no_clash s'.adj_ls s'.node_tag ∧
+    (∀m. MEM m ns ⇒ EL m s'.node_tag ≠ Stemp) ∧
+    ∀m. m < s.dim ⇒
+      EL m s'.node_tag = EL m s.node_tag ∨
+      EL m s.node_tag = Stemp ∧ ∃c. k ≤ c ∧ EL m s'.node_tag = Fixed c
+Proof
+  gen_tac>>Induct>>rw[st_ex_FOREACH_def]>>simp msimps>>
+  drule_all colour_Stemp_correct>>
+  disch_then(qx_choose_then`s1` strip_assume_tac)>>
+  simp[]>>
+  `s1.dim = s.dim` by
+    (qpat_x_assum`s1 = _`SUBST1_TAC>>simp[])>>
+  qpat_x_assum`∀s. _ ⇒ ∃s'. st_ex_FOREACH _ _ _ = _ ∧ _`
+    (qspec_then`s1` mp_tac)>>
+  impl_tac>- fs[]>>
+  disch_then(qx_choose_then`s2` strip_assume_tac)>>
+  qexists_tac`s2`>>
+  simp[]>>
+  rpt conj_tac
+  >- fs[ra_state_component_equality]
+  >- (rw[]>>metis_tac[])>>
+  rw[]>>
+  metis_tac[]
 QED
 
 Theorem assign_Stemps_correct:
@@ -687,10 +1009,10 @@ Theorem assign_Stemps_correct:
   no_clash s.adj_ls s.node_tag ∧
   good_neg_pref k prefs ⇒
   ∃s'.
-    assign_Stemps k prefs s = (M_success (),s') ∧
+    assign_Stemps k mvs prefs s = (M_success (),s') ∧
     no_clash s'.adj_ls s'.node_tag ∧
     good_ra_state s' ∧
-    s' = s with node_tag := s'.node_tag ∧
+    s' = s with <| node_tag := s'.node_tag; coalesced := s'.coalesced |> ∧
     ∀m.
       m < LENGTH s.node_tag ==>
       if EL m s.node_tag = Stemp then
@@ -698,18 +1020,38 @@ Theorem assign_Stemps_correct:
       else
       EL m s'.node_tag = EL m s.node_tag
 Proof
-  rw[assign_Stemps_def]>>
-  simp msimps>>
-  simp [get_dim_def]>>
-  drule assign_Stemps_FOREACH_lem>>
+  rw[assign_Stemps_def]>>simp (get_dim_def::msimps)>>
+  `LENGTH s.coalesced = s.dim ∧ LENGTH s.node_tag = s.dim` by
+    fs[good_ra_state_def]>>
+  `do_upd_coalesce = λx. update_coalesced x x` by
+    simp[FUN_EQ_THM,do_upd_coalesce_def]>>
+  pop_assum SUBST1_TAC>>
+  qspecl_then[`GENLIST (λx. x) s.dim`,`λx. x`,`s`]
+    (mp_tac o BETA_RULE) st_ex_FOREACH_update_coalesced>>
+  impl_tac>- simp[EVERY_GENLIST]>>
+  strip_tac>>simp[]>>
+  `∀i. i < s.dim ⇒ EL i cs = i` by simp[MEM_GENLIST]>>
+  qabbrev_tac`s1 = s with coalesced := cs`>>
+  `good_ra_state s1 ∧ classes_ok s1 LN` by
+    (simp[Abbr`s1`,classes_ok_def]>>
+    fs[good_ra_state_def,EVERY_EL]>>
+    metis_tac[])>>
+  `∃ms2 s2.
+     merge_Stemps mvs (GENLIST (λx. x) s.dim) LN s1 = (M_success ms2,s2) ∧
+     s2 = s1 with coalesced := s2.coalesced ∧
+     good_ra_state s2 ∧ classes_ok s2 ms2` by
+    (irule merge_Stemps_correct>>simp[Abbr`s1`,EVERY_GENLIST])>>
+  `s2.dim = s.dim ∧ s2.adj_ls = s.adj_ls ∧ s2.node_tag = s.node_tag` by
+    (qpat_x_assum`s2 = _`SUBST1_TAC>>simp[Abbr`s1`])>>
+  qspecl_then[`ms2`,`GENLIST (λx. x) s.dim`,`s2`] mp_tac colour_Stemps_FOREACH>>
+  impl_tac>- simp[EVERY_GENLIST]>>
+  disch_then(qx_choose_then`s3` strip_assume_tac)>>
+  qexists_tac`s3`>>
   simp[]>>
-  qmatch_goalsub_abbrev_tac`st_ex_FOREACH ls _`>>
-  disch_then (qspecl_then [`prefs`,`ls`,`k`] mp_tac)>>
-  impl_tac>-
-    fs[Abbr`ls`,EVERY_GENLIST]>>
-  strip_tac>>
-  fs[Abbr`ls`,MEM_GENLIST]>>
-  fs[good_ra_state_def]>>
+  conj_tac
+  >- fs[Abbr`s1`,ra_state_component_equality]>>
+  rw[]>>
+  gvs[MEM_GENLIST]>>
   metis_tac[]
 QED
 
@@ -3363,7 +3705,7 @@ Proof
   disch_then (qspecl_then[`k`,`ls`,`biased_pref mov`] assume_tac)>>
   fs[good_pref_biased_pref]>>
   drule (GEN_ALL assign_Stemps_correct)>>
-  disch_then(qspecl_then[`neg_biased_pref k mov`,`k`] mp_tac)>>
+  disch_then(qspecl_then[`neg_biased_pref k mov`,`mov`,`k`] mp_tac)>>
   impl_tac >- simp[good_neg_pref_neg_biased_pref]>>
   rw[]>>simp[]>>
   drule (GEN_ALL extract_color_succeeds)>>
