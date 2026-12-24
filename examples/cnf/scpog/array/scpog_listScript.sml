@@ -480,14 +480,14 @@ Proof
 QED
 
 Definition is_unit_def:
-  is_unit (r:int) v ⇔ length v = 1 ∧ sub v 0 = r
+  is_unit (r:int) v ⇔ length v = 1 ∧ sub_unsafe v 0 = r
 End
 
 Theorem is_unit_eq:
   is_unit r v ⇔ v = Vector [r]
 Proof
   namedCases_on`v` ["l"]>>
-  simp[is_unit_def,length_def,sub_def]>>
+  simp[is_unit_def,length_def,sub_unsafe_def]>>
   Cases_on`l`>>simp[]>>
   simp[Once CONJ_COMM]
 QED

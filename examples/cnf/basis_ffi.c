@@ -14,15 +14,16 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* madvise, for the huge-page hint on the heap and stack */
-#include <sys/mman.h>
-
 #ifdef EVAL
 #error "This minimal FFI does not support EVAL"
 #endif
 
-#ifndef CML_HEAP_SIZE
-#define CML_HEAP_SIZE 4096
+/* Sizes in MiB. The heap consists of two halves, the limits are for one half. */
+#ifndef CML_HEAP_MIN
+#define CML_HEAP_MIN 128
+#endif
+#ifndef CML_HEAP_MAX
+#define CML_HEAP_MAX 2048
 #endif
 #ifndef CML_STACK_SIZE
 #define CML_STACK_SIZE 4096
@@ -242,29 +243,37 @@ static size_t cml_memory_size(const char *name, const char *value,
 
 static void cml_wrapper_help (const char *progname) {
   printf(
-    "usage: %s [--CML_HEAP_SIZE=<n>] [--CML_STACK_SIZE=<n>] [--h] <program arguments ...>\n"
+    "usage: %s [--CML_HEAP_MIN=<n>] [--CML_HEAP_MAX=<n>] [--CML_STACK_SIZE=<n>] [--h] <program arguments ...>\n"
     "\n"
     "This help message is printed by the C wrapper (basis_ffi.c) hosting the\n"
     "CakeML program. It documents the wrapper's own flags only; it is NOT the\n"
     "help for the underlying program itself, which receives all remaining\n"
     "arguments unchanged.\n"
     "\n"
-    "  --CML_HEAP_SIZE=<n>   set the CakeML heap size to <n> MiB (default: %d)\n"
+    "The CakeML heap has two halves of the same size, which grow and shrink\n"
+    "together between the limits below; the whole heap is twice as large.\n"
+    "\n"
+    "  --CML_HEAP_MIN=<n>    start with heap halves of <n> MiB (default: %d)\n"
+    "  --CML_HEAP_MAX=<n>    let the heap halves grow up to <n> MiB (default: %d)\n"
     "  --CML_STACK_SIZE=<n>  set the CakeML stack size to <n> MiB (default: %d)\n"
     "  --h                   print this wrapper help message and exit\n",
-    progname, CML_HEAP_SIZE, CML_STACK_SIZE);
+    progname, CML_HEAP_MIN, CML_HEAP_MAX, CML_STACK_SIZE);
 }
 
 /* Consume wrapper flags and pass the remaining arguments to CakeML. */
-static void cml_parse_wrapper_args(size_t *heap_size, size_t *stack_size) {
+static void cml_parse_wrapper_args(size_t *heap_min, size_t *heap_max,
+                                   size_t *stack_size) {
   unsigned int kept = 1;
   for (unsigned int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "--h") == 0) {
       cml_wrapper_help(argv[0]);
       exit(0);
-    } else if (strncmp(argv[i], "--CML_HEAP_SIZE=", 16) == 0) {
-      *heap_size = cml_memory_size("--CML_HEAP_SIZE", argv[i] + 16,
-                                   CML_HEAP_SIZE);
+    } else if (strncmp(argv[i], "--CML_HEAP_MIN=", 15) == 0) {
+      *heap_min = cml_memory_size("--CML_HEAP_MIN", argv[i] + 15,
+                                  CML_HEAP_MIN);
+    } else if (strncmp(argv[i], "--CML_HEAP_MAX=", 15) == 0) {
+      *heap_max = cml_memory_size("--CML_HEAP_MAX", argv[i] + 15,
+                                  CML_HEAP_MAX);
     } else if (strncmp(argv[i], "--CML_STACK_SIZE=", 17) == 0) {
       *stack_size = cml_memory_size("--CML_STACK_SIZE", argv[i] + 17,
                                     CML_STACK_SIZE);
@@ -277,12 +286,10 @@ static void cml_parse_wrapper_args(size_t *heap_size, size_t *stack_size) {
 }
 
 static void cml_init_memory(void) {
-  size_t heap_size = cml_memory_size("--CML_HEAP_SIZE", NULL, CML_HEAP_SIZE);
+  size_t heap_min = cml_memory_size("--CML_HEAP_MIN", NULL, CML_HEAP_MIN);
+  size_t heap_max = cml_memory_size("--CML_HEAP_MAX", NULL, CML_HEAP_MAX);
   size_t stack_size = cml_memory_size("--CML_STACK_SIZE", NULL, CML_STACK_SIZE);
-  cml_parse_wrapper_args(&heap_size, &stack_size);
-  if (heap_size > SIZE_MAX - stack_size) {
-    cml_runtime_error(0, "heap and stack size overflow");
-  }
+  cml_parse_wrapper_args(&heap_min, &heap_max, &stack_size);
 
   /**
    *  CakeML and its default assembly wrapper expects the following memory layout:
@@ -300,19 +307,20 @@ static void cml_init_memory(void) {
    *  All cml_* pointers must be word aligned.
    *  The position cml_stack may be (slightly) dynamically adjusted by CakeML,
    *  see `get_stack_heap_limit` in stack_removeProof
+   *
+   *  In malloc mode the heap part is empty: the program allocates its heap
+   *  through cml_malloc. It reads the limits on the size of a heap half from
+   *  the second and third last words of the stack, see `malloc_init_code` in
+   *  stack_removeScript.sml.
    **/
-  /* MiB alignment puts the heap on a page boundary, as madvise requires;
-   * the size is a whole number of MiB, as aligned_alloc requires. */
-  cml_heap = aligned_alloc(1024 * 1024, heap_size + stack_size);
+  cml_heap = malloc(stack_size);
   if (cml_heap == NULL) {
-    cml_runtime_error(errno, "cannot allocate the heap and stack");
+    cml_runtime_error(errno, "cannot allocate the stack");
   }
-#ifdef MADV_HUGEPAGE
-  /* Ask Linux to back the heap and stack with transparent huge pages. */
-  madvise(cml_heap, heap_size + stack_size, MADV_HUGEPAGE);
-#endif
-  cml_stack = (uint8_t *)cml_heap + heap_size;
+  cml_stack = cml_heap;
   cml_stackend = (uint8_t *)cml_stack + stack_size;
+  ((size_t *)cml_stackend)[-2] = heap_min;
+  ((size_t *)cml_stackend)[-3] = heap_max;
 }
 
 int main(int local_argc, char **local_argv) {

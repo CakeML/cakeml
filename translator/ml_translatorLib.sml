@@ -3092,14 +3092,15 @@ end
 
 ******************************************************************************)
 
-val smallnum_operations = ["add", "sub", "mul", "div", "mod", "lt", "le", "gt", "ge", "eq"];
+val smallnum_operations =
+  ["add", "sub", "mul", "div", "mod", "and", "or", "xor", "lt", "le", "gt", "ge", "eq"];
 
 fun smallnum_evals suffix =
   List.concat (map (fn (prefix, operations) =>
     map (fn name => DB.fetch "ml_translator" ("Eval_" ^ prefix ^ "_" ^ name ^ suffix))
       operations)
     [("smallnum", smallnum_operations @ ["shift_left", "shift_right"]),
-     ("smallint", smallnum_operations)]);
+     ("smallint", smallnum_operations @ ["shift"])]);
 
 val builtin_quadops =
   [Eval_scan_eq, Eval_scan_neq]

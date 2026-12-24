@@ -1134,42 +1134,14 @@ Proof
   simp[LIST_TYPE_def]
 QED
 
-Quote add_cakeml:
-  fun is_unit_arr r v =
-    Vector.length v = 1 andalso Unsafe.vsub v 0 = r
-End
-
-Theorem is_unit_arr_spec:
-  INT r rv ∧
-  vcclause_TYPE v vv
-  ⇒
-  app (p : 'ffi ffi_proj)
-    ^(fetch_v "is_unit_arr" (get_ml_prog_state()))
-    [rv; vv]
-    emp
-    (POSTv bv. &BOOL (is_unit r v) bv)
-Proof
-  rw[]>>
-  xcf "is_unit_arr" (get_ml_prog_state ())>>
-  rpt xlet_autop>>
-  xlog>>
-  simp[is_unit_def]>>
-  IF_CASES_TAC
-  >- (
-    xlet_autop>>
-    xapp>>
-    qexists_tac`INT`>>
-    simp[EqualityType_NUM_BOOL])>>
-  xsimpl>>
-  gvs[]
-QED
+val res = cml_trans is_unit_def;
 
 Quote add_cakeml:
   fun contains_unit_arr_aux fml r i =
   if i = 0 then False
   else
     let val i1 = Unsafe.Arith.subWitness i 1 fml in
-    is_unit_arr r (Unsafe.sub fml i1) orelse
+    is_unit r (Unsafe.sub fml i1) orelse
     contains_unit_arr_aux fml r i1
     end
 End
@@ -1251,62 +1223,39 @@ val res = cml_trans (all_contain_def |> REWRITE_RULE [MEMBER_INTRO]);
 val res = cml_trans all_ones_def;
 val res = cml_trans batch_mask_def;
 
-(* smallnum_or and smallnum_and *)
-val _ = append_decs
-  ``[mk_binop «bit_or» (UnsafeIndexArith Or);
-     mk_binop «bit_and» (UnsafeIndexArith And)]``;
+Definition bit_or_def[simp]:
+  bit_or x y = smallnum_or x y
+End
 
-Theorem bit_or_spec:
-  NUM x xv ∧ NUM y yv ∧ x < 2 ** 30 ∧ y < 2 ** 30 ⇒
-  app (p : 'ffi ffi_proj)
-    ^(fetch_v "bit_or" (get_ml_prog_state()))
-    [xv; yv]
-    emp
-    (POSTv v. &NUM (smallnum_or x y) v)
+val res = cml_trans_pre "bit_or_pre" bit_or_def;
+
+Theorem bit_or_pre[local]:
+  bit_or_pre x y ⇔ x < 2 ** 30 ∧ y < 2 ** 30
 Proof
-  strip_tac>>
-  `smallnum_or x y < 2 ** 30` by simp[smallnum_or_lt]>>
-  fs[NUM_def,INT_def,fetch "-" "bit_or_v_def"]>>
-  irule Word8ArrayProofTheory.app_Closure_Fun>>
-  irule app_weaken>>
-  irule_at (Pos last) Word8ArrayProofTheory.app_Closure_evaluate>>
-  qexists_tac`Litv (IntLit (&smallnum_or x y))`>>
-  CONJ_TAC >- (
-    rw[evaluateTheory.evaluate_def,ml_progTheory.nsLookup_nsBind_compute,
-      semanticPrimitivesTheory.do_app_def,
-      semanticPrimitivesTheory.do_unsafe_index_arith_def,
-      semanticPrimitivesTheory.unsafe_index_bound_def,
-      semanticPrimitivesTheory.do_arith_def,
-      semanticPrimitivesTheory.check_type_def,int_or_smallnum_or,
-      semanticPrimitivesTheory.state_component_equality])>>
-  xsimpl
+  `x < 2 ** 30 ∧ y < 2 ** 30 ⇒ smallnum_or x y < 2 ** 30` by
+    metis_tac[smallnum_or_lt]>>
+  fs[fetch "-" "bit_or_pre_def",int_or_smallnum_or,
+    semanticPrimitivesTheory.index_in_bounds_def]
 QED
 
-Theorem bit_and_spec:
-  NUM x xv ∧ NUM y yv ∧ x < 2 ** 30 ∧ y < 2 ** 30 ⇒
-  app (p : 'ffi ffi_proj)
-    ^(fetch_v "bit_and" (get_ml_prog_state()))
-    [xv; yv]
-    emp
-    (POSTv v. &NUM (smallnum_and x y) v)
+val _ = update_precondition bit_or_pre;
+
+Definition bit_and_def[simp]:
+  bit_and x y = smallnum_and x y
+End
+
+val res = cml_trans_pre "bit_and_pre" bit_and_def;
+
+Theorem bit_and_pre[local]:
+  bit_and_pre x y ⇔ x < 2 ** 30 ∧ y < 2 ** 30
 Proof
-  strip_tac>>
-  `smallnum_and x y < 2 ** 30` by simp[smallnum_and_lt]>>
-  fs[NUM_def,INT_def,fetch "-" "bit_and_v_def"]>>
-  irule Word8ArrayProofTheory.app_Closure_Fun>>
-  irule app_weaken>>
-  irule_at (Pos last) Word8ArrayProofTheory.app_Closure_evaluate>>
-  qexists_tac`Litv (IntLit (&smallnum_and x y))`>>
-  CONJ_TAC >- (
-    rw[evaluateTheory.evaluate_def,ml_progTheory.nsLookup_nsBind_compute,
-      semanticPrimitivesTheory.do_app_def,
-      semanticPrimitivesTheory.do_unsafe_index_arith_def,
-      semanticPrimitivesTheory.unsafe_index_bound_def,
-      semanticPrimitivesTheory.do_arith_def,
-      semanticPrimitivesTheory.check_type_def,int_and_smallnum_and,
-      semanticPrimitivesTheory.state_component_equality])>>
-  xsimpl
+  `x < 2 ** 30 ∧ y < 2 ** 30 ⇒ smallnum_and x y < 2 ** 30` by
+    metis_tac[smallnum_and_lt]>>
+  fs[fetch "-" "bit_and_pre_def",int_and_smallnum_and,
+    semanticPrimitivesTheory.index_in_bounds_def]
 QED
+
+val _ = update_precondition bit_and_pre;
 
 Quote add_cakeml:
   fun index_lits_arr nv v ls pos neg =
