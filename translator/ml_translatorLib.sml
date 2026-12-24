@@ -462,7 +462,7 @@ in
       val th1 = D th
       val (new_pre,th1) =
         (if is_imp (concl (SPEC_ALL new_pre))
-         then (* case: new_pre is an induction theorem *)
+         then (* case: new_pre holds under a condition *)
            (((MATCH_MP IMP_EQ_T (MP (D new_pre) TRUTH)
              handle HOL_ERR _ => new_pre)
              |> PURE_REWRITE_RULE [GSYM CONJ_ASSOC]),
@@ -701,7 +701,7 @@ fun type_in_text ty = let
   in if String.isPrefix ":" s then String.extract (s, 1, NONE) else s end
 
 fun unsupported_type_error ty =
-  ERR "translate" ("cannot translate the type " ^ type_in_text ty ^
+  ERR "cml_trans" ("cannot translate the type " ^ type_in_text ty ^
     (case unsupported_type_reason ty of
        SOME reason => ": " ^ reason
      | NONE => ", which has not been registered (see register_type)"))
@@ -2377,7 +2377,7 @@ in
          val prefix = "cannot translate the type "
          val msg = message_of r
          in if String.isPrefix prefix msg then
-              raise ERR "translate" (prefix ^ type_in_text ty ^
+              raise ERR "cml_trans" (prefix ^ type_in_text ty ^
                 ", which contains the type " ^
                 String.extract (msg, size prefix, NONE))
             else raise e end;
@@ -5631,7 +5631,7 @@ fun check_is_definition def = let
     val l = if is_eq tm then lhs tm else if is_neg tm then dest_neg tm else tm
     val c = repeat rator l
     in if is_const c andalso not (Teq c) andalso not (Feq c) then () else
-         raise ERR "translate"
+         raise ERR "cml_trans"
            ("expected a definition, i.e. equations f x1 ... xn = e where f " ^
             "is a constant, but got:\n  " ^ term_to_string tm) end
   in List.app check (CONJUNCTS (SPEC_ALL def)) end
@@ -5780,7 +5780,7 @@ fun translate_main_aux ctxt (allow_pre,force_pre,pre_names) ho recurse
   val _ = timing_message ("fnames: " ^ msg)
   (* names of the preconditions *)
   val _ = null pre_names orelse length pre_names = length info orelse
-          raise ERR "translate" ("the number of precondition names (" ^
+          raise ERR "cml_trans_pre" ("the number of precondition names (" ^
                     Int.toString (length pre_names) ^ ") does not match " ^
                     "the number of functions (" ^ msg ^ ")")
   val _ = set_pre_names (if null pre_names then [] else
@@ -5805,7 +5805,7 @@ fun translate_main_aux ctxt (allow_pre,force_pre,pre_names) ho recurse
         NONE => raise UnableToTranslate tm
       | SOME translate => let
           val _ = not (tmem tm translated) orelse
-                  raise ERR "translate" ("the translation of " ^
+                  raise ERR "cml_auto_trans" ("the translation of " ^
                     term_to_string tm ^ " cannot be used at the type " ^
                     type_to_string (type_of tm))
           val inner_pre_names = get_pre_names ()
@@ -5852,7 +5852,7 @@ val (fname,ml_fname,th,def) = hd thms
   val (is_fun,results) = if not is_rec then let
     (* non-recursive case *)
     val _ = length thms = 1 orelse
-            raise ERR "translate" (msg ^ " are not mutually recursive: " ^
+            raise ERR "cml_trans" (msg ^ " are not mutually recursive: " ^
                                    "translate them one at a time")
     val (code_def,(fname,ml_fname,def,th,v)) = abbrev_code (hd thms)
     val fname = get_unique_name fname
@@ -5868,10 +5868,10 @@ val (fname,ml_fname,th,def) = hd thms
     val rev_params = def |> concl |> dest_eq |> fst |> rev_param_list
     val (th,pre) = extract_precondition_non_rec allow_pre th pre_var
       handle PreconditionGenerated (_, pres) =>
-        raise precondition_error "translate" msg pres "cml_trans_pre"
+        raise precondition_error "cml_trans" msg pres "cml_trans_pre"
     val _ = isSome pre orelse not force_pre orelse
-            raise ERR "translate" (msg ^ " does not get a precondition: " ^
-                                   "translate with cml_trans instead")
+            raise ERR "cml_trans_pre" (msg ^ " does not get a precondition: " ^
+                                       "translate with cml_trans instead")
     val th = remove_Eq th
     (* simpliy EqualityType *)
     val th = SIMP_EqualityType_ASSUMS th
@@ -5925,7 +5925,7 @@ val (fname,ml_fname,def,th,v) = hd thms
     (* collect precondition *)
     val (thms,pre_info) = extract_precondition_rec allow_pre force_pre thms
       handle PreconditionGenerated (_, pres) =>
-        raise precondition_error "translate" msg pres "cml_trans_pre"
+        raise precondition_error "cml_trans" msg pres "cml_trans_pre"
 
     (* proof using the induction theorem of the definition *)
     fun prove_using_def_ind () = let
@@ -5978,7 +5978,7 @@ val (fname,ml_fname,def,th,v) = hd thms
     in MP (DISCH ind_thm_goal th) (prove_ind_thm ctxt ind ind_thm_goal)
        handle HOL_ERR _ =>
          (print_unable_to_prove_ind_thm original_def;
-          raise ERR "translate" ("unable to prove induction for " ^
+          raise ERR "cml_trans" ("unable to prove induction for " ^
                                  comma (map #1 thms) ^
                                  ": translate with cml_trans_pre instead")) end
 

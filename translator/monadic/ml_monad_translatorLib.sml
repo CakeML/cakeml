@@ -255,9 +255,6 @@ val translator_state = {
   rarrays_functions_defs = ref([] : (thm * thm * thm * thm * thm * thm) list),
   farrays_functions_defs = ref([] : (thm * thm * thm * thm * thm) list),
 
-  induction_helper_thms = ref ([] : (string * thm) list),
-  (* ^theorems saved in case induction can't be proved, left to aid user *)
-
   local_environment_var_name = ref "%env",
   num_local_environment_vars = ref 0,
 
@@ -2981,9 +2978,6 @@ in tys end;
 
 ******************************************************************************)
 
-(* allow_pre: whether the translation may have a precondition; force_pre:
-   whether it must have one; pre_names: the names for the preconditions of the
-   functions in def, or [] for the default names *)
 fun def_names def =
   def |> SPEC_ALL |> CONJUNCTS
       |> List.map (fst o dest_const o repeat rator o fst o dest_eq o
@@ -2993,6 +2987,9 @@ fun def_names def =
 fun print_failed_translation def reason =
   print ("Failed translation: " ^ comma (def_names def) ^ reason ^ "\n")
 
+(* allow_pre: whether the translation may have a precondition; force_pre:
+   whether it must have one; pre_names: the names for the preconditions of the
+   functions in def, or [] for the default names *)
 fun m_translate_main ctxt (allow_pre,force_pre,pre_names) def =
   (let
     (* Instantiate the monadic type if necessary -
@@ -3004,7 +3001,6 @@ fun m_translate_main ctxt (allow_pre,force_pre,pre_names) def =
     val _ = (#H translator_state) := (!(#default_H translator_state))
     val _ = pmatch_index := 1
     val _ = undef_local_code_abbrevs ()
-    val _ = (#induction_helper_thms translator_state := [])
     (* perform preprocessing -- reformulate def, register types *)
     fun register_pure_type ty =
       (* Register a type which is neither the monadic state type nor the exc type *)
@@ -3176,11 +3172,6 @@ fun m_translate_main ctxt (allow_pre,force_pre,pre_names) def =
             (fname, ml_fname, def, fix_thm th, pre)
 
           val results = List.map fix thms
-          val _ = (
-            #induction_helper_thms translator_state :=
-              List.map ((fn x => x) ## fix_thm)
-                (!(#induction_helper_thms translator_state))
-            )
 
           val _ = List.map
             (delete_const o fst o dest_const o fst o dest_eq o concl) code_defs
@@ -3233,7 +3224,7 @@ fun update_local_precondition new_pre = let
     let val th1 = disch_asms th
         val (new_pre,th1) =
           (if is_imp (concl (SPEC_ALL new_pre))
-           then (* case: new_pre is an induction theorem *)
+           then (* case: new_pre holds under a condition *)
              (((MATCH_MP IMP_EQ_T (MP (disch_asms new_pre) TRUTH)
                handle HOL_ERR _ => new_pre)
                |> PURE_REWRITE_RULE [GSYM CONJ_ASSOC]),
@@ -3285,21 +3276,6 @@ fun m_translate mode def =
         (if !(#local_state_init_H translator_state) then []
           else [v_env |-> get_curr_env()])
       val lemmas = LOOKUP_VAR_def :: List.map GSYM v_defs
-
-      fun inst_helper_envs (name, th) =
-        let val th' = th |> ii |> jj |> disch_asms |> REWRITE_RULE lemmas |>
-                      SIMP_RULE std_ss [lookup_var_def] |> clean_assumptions |>
-                      DISCH_ALL
-        in
-          save_thm(name, th');
-          print ("Saved theorem ____ :" ^ name ^ "\n");
-          (name, th')
-        end
-
-      val _ = (
-        #induction_helper_thms translator_state :=
-          List.map inst_helper_envs (!(#induction_helper_thms translator_state))
-        )
 
       fun inst_envs (fname,ml_fname,def,th,pre) = let
           val th = th |> ii |> jj
@@ -3757,7 +3733,7 @@ fun m_translate_run_preprocess_def def = let
     val tys = get_monadic_types_inst
       (def |> concl |> strip_forall |> snd |> rhs |> rator |> rand)
     val _ = if List.length tys > 0 then
-      print "m_translate_run: instantiated monadic types\n" else ()
+      print "cml_m_trans_run: instantiated monadic types\n" else ()
     val def = Thm.INST_TYPE tys def
     val _ = undef_local_code_abbrevs ()
 
@@ -3882,7 +3858,7 @@ fun m_translate_run (allow_pre,force_pre,pre_names) def =
                         DB.find "EXC_TYPE_def")
                        |> List.hd |> #2 |> #1
                        handle Empty =>
-                        raise (ERR "m_translate_run" "The `exc` type needs to \
+                        raise (ERR "cml_m_trans_run" "The `exc` type needs to \
                                \be registered in the current program")
     val EXC_TYPE_stamp = concl EXC_TYPE_def |> list_dest dest_conj |> List.hd
                       |> strip_forall |> snd |> rhs |> strip_exists |> snd
