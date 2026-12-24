@@ -5,7 +5,7 @@ Theory scpog_arrayProg
 Ancestors
   misc mllist UnsafeProof array_ofProof ccnf_arith ccnf_arrayProg ccnf_parseProg
   cnf ccnf ccnf_list ccnf_dm syntax_helper input_lex input_lexProg
-  scpog_cnf scpog scpog_list scpog_parsing
+  scpog_cnf scpog scpog_sweep scpog_list scpog_parsing
   mlint mlvector sptree
 Libs
   preamble basis
@@ -38,6 +38,7 @@ val res = cml_trans check_pro_def;
 val res = cml_trans mk_sko_def;
 val res = cml_trans mk_pro_def;
 val res = cml_trans declare_pro_def;
+val res = cml_trans one_input_def;
 val res = cml_trans check_sum_def;
 val res = cml_trans mk_sum_def;
 val res = cml_trans declare_sum_def;
@@ -56,6 +57,12 @@ Definition get_nc_def:
 End
 
 val res = cml_trans get_nc_def;
+
+Definition get_nv_def:
+  get_nv pc = pc.nv
+End
+
+val res = cml_trans get_nv_def;
 
 (*** The clause store: the shared clause array and the tag array ***)
 
@@ -1074,101 +1081,57 @@ QED
 
 (*** The final check ***)
 
+(* TMC *)
 Quote add_cakeml:
-  fun iter_input_fml_arr i n fml p =
-    if n < i then True
+  fun input_clauses_arr i n fml =
+    if n < i then []
     else
       let val v = Array.lookup fml vcc_none i in
-        (is_vcc_none_arr v orelse p (Vector.toList v)) andalso
-        iter_input_fml_arr (i+1) n fml p
+        if is_vcc_none_arr v then input_clauses_arr (i+1) n fml
+        else v :: input_clauses_arr (i+1) n fml
       end
 End
 
-Theorem iter_input_fml_arr_spec:
-  ∀i n fmlls P iv nv Pv.
+Theorem input_clauses_arr_spec:
+  ∀i n fmlls iv nv.
   NUM i iv ∧
-  NUM n nv ∧
-  (LIST_TYPE INT --> BOOL) P Pv
+  NUM n nv
   ⇒
   app (p : 'ffi ffi_proj)
-    ^(fetch_v "iter_input_fml_arr" (get_ml_prog_state()))
-    [iv; nv; fmlv; Pv]
+    ^(fetch_v "input_clauses_arr" (get_ml_prog_state()))
+    [iv; nv; fmlv]
     (ARRAY_OF vcclause_TYPE fmlv fmlls)
     (POSTv v.
       ARRAY_OF vcclause_TYPE fmlv fmlls *
-      &BOOL (iter_input_fml i n fmlls P) v)
+      &LIST_TYPE vcclause_TYPE (input_clauses i n fmlls) v)
 Proof
-  ho_match_mp_tac iter_input_fml_ind>>rw[]>>
-  simp[Once iter_input_fml_def]>>
-  xcf "iter_input_fml_arr" (get_ml_prog_state ())>>
+  ho_match_mp_tac input_clauses_ind>>
+  rw[]>>
+  xcf "input_clauses_arr" (get_ml_prog_state ())>>
   xlet_autop>>
+  simp[Once input_clauses_def]>>
   xif
-  >- (xcon>>xsimpl)>>
-  xlet`POSTv cv. ARRAY_OF vcclause_TYPE fmlv fmlls *
-    &vcclause_TYPE (any_el i fmlls vcc_none) cv`
+  >- (
+    xcon>>xsimpl>>
+    simp[LIST_TYPE_def])>>
+  xlet`POSTv v.
+    ARRAY_OF vcclause_TYPE fmlv fmlls *
+    &vcclause_TYPE (any_el i fmlls vcc_none) v`
   >- (
     xapp_spec (Q.ISPEC`vcclause_TYPE` ARRAY_OF_lookup_spec)>>
     qexistsl_tac [`emp`,`fmlls`,`i`,`vcc_none`]>>
     xsimpl>>
     simp[vcc_none_v_thm])>>
   xlet_autop>>
-  xlet`POSTv ov. ARRAY_OF vcclause_TYPE fmlv fmlls *
-    &BOOL (any_el i fmlls vcc_none = vcc_none ∨
-      P (toList (any_el i fmlls vcc_none))) ov`
-  >- (
-    xlog>>
-    rw[]
-    >- (xsimpl>>gvs[])>>
-    xlet_autop>>
-    xapp>>
-    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,
-      `toList (any_el i fmlls vcc_none)`,`P`]>>
-    xsimpl)>>
-  xlog>>
-  IF_CASES_TAC
-  >- (
-    xlet_autop>>
-    xapp>>
-    xsimpl)>>
-  xsimpl>>
-  gvs[]
-QED
-
-Quote add_cakeml:
-  fun clean_arr i fml =
-    if Array.length fml <= i then ()
-    else (Unsafe.update fml i vcc_none; clean_arr (i+1) fml)
-End
-
-Theorem clean_arr_spec:
-  ∀i fmlls iv.
-  NUM i iv
-  ⇒
-  app (p : 'ffi ffi_proj)
-    ^(fetch_v "clean_arr" (get_ml_prog_state()))
-    [iv; fmlv]
-    (ARRAY_OF vcclause_TYPE fmlv fmlls)
-    (POSTv v.
-      &UNIT_TYPE () v *
-      ARRAY_OF vcclause_TYPE fmlv (clean_list i fmlls))
-Proof
-  ho_match_mp_tac clean_list_ind>>rw[]>>
-  xcf "clean_arr" (get_ml_prog_state ())>>
-  simp[Once clean_list_def]>>
-  xlet_auto_spec (SOME (Q.ISPEC`vcclause_TYPE` ARRAY_OF_length_spec))
-  >- xsimpl>>
-  xlet_autop>>
   xif
-  >- (xcon>>xsimpl)>>
-  xlet`POSTv uv. &UNIT_TYPE () uv *
-    ARRAY_OF vcclause_TYPE fmlv (LUPDATE vcc_none i fmlls)`
   >- (
-    xapp_spec (Q.ISPEC`vcclause_TYPE` ARRAY_OF_unsafe_update_spec)>>
-    xsimpl>>
-    simp[vcc_none_v_thm])>>
+    xlet_autop>>
+    xapp>>xsimpl)>>
+  fs[]>>
   xlet_autop>>
-  xapp>>
-  xsimpl
+  xlet_auto>>
+  xcon>>xsimpl>>
+  simp[LIST_TYPE_def]
 QED
 
 Quote add_cakeml:
@@ -1275,197 +1238,1152 @@ Proof
   xsimpl
 QED
 
-val r = cml_trans mergesortTheory.sort2_def;
-val r = cml_trans mergesortTheory.sort3_def;
-val r = cml_trans mergesortTheory.merge_def;
+val res = cml_trans child_nodes_def;
+val res = cml_trans to_scpnv_def;
+val SCPOG_SWEEP_SCPNV_TYPE_def = fetch "-" "SCPOG_SWEEP_SCPNV_TYPE_def";
+val res = cml_trans to_nodes_def;
+val res = cml_trans scpnv_args_def;
+val res = cml_trans max_num_def;
+val res = cml_trans max_node_def;
+val res = cml_trans scpn_args_def;
+val res = cml_trans var_clauses_def;
+val res = cml_trans (all_contain_def |> REWRITE_RULE [MEMBER_INTRO]);
+val res = cml_trans all_ones_def;
+val res = cml_trans batch_mask_def;
 
-val res = cml_trans split_lit_def;
-val res = cml_trans split_lits_def;
-val res = cml_trans mk_strict_aux_def;
-val res = cml_trans mk_strict_def;
-val res = cml_trans mk_strict_sorted_def;
-val res = cml_trans opt_hd_def;
+(* smallnum_or and smallnum_and *)
+val _ = append_decs
+  ``[mk_binop «bit_or» (UnsafeIndexArith Or);
+     mk_binop «bit_and» (UnsafeIndexArith And)]``;
 
-val res = cml_trans prepend_def;
-
-val r = cml_trans_pre "to_flat_pre"
-          (to_flat_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
-
-Theorem to_flat_pre[local]:
-  ∀n l acc. to_flat_pre n l acc
+Theorem bit_or_spec:
+  NUM x xv ∧ NUM y yv ∧ x < 2 ** 30 ∧ y < 2 ** 30 ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "bit_or" (get_ml_prog_state()))
+    [xv; yv]
+    emp
+    (POSTv v. &NUM (smallnum_or x y) v)
 Proof
-  ho_match_mp_tac (latest_ind ())>>
-  rpt strip_tac>>
-  once_rewrite_tac [fetch "-" "to_flat_pre_def"]>>
-  rpt strip_tac>>
-  gvs [FORALL_PROD,sub_check_def]
+  strip_tac>>
+  `smallnum_or x y < 2 ** 30` by simp[smallnum_or_lt]>>
+  fs[NUM_def,INT_def,fetch "-" "bit_or_v_def"]>>
+  irule Word8ArrayProofTheory.app_Closure_Fun>>
+  irule app_weaken>>
+  irule_at (Pos last) Word8ArrayProofTheory.app_Closure_evaluate>>
+  qexists_tac`Litv (IntLit (&smallnum_or x y))`>>
+  CONJ_TAC >- (
+    rw[evaluateTheory.evaluate_def,ml_progTheory.nsLookup_nsBind_compute,
+      semanticPrimitivesTheory.do_app_def,
+      semanticPrimitivesTheory.do_unsafe_index_arith_def,
+      semanticPrimitivesTheory.unsafe_index_bound_def,
+      semanticPrimitivesTheory.do_arith_def,
+      semanticPrimitivesTheory.check_type_def,int_or_smallnum_or,
+      semanticPrimitivesTheory.state_component_equality])>>
+  xsimpl
 QED
 
-val _ = to_flat_pre |> update_precondition;
-
-val r = cml_trans_pre "to_flat_chr_pre"
-          (to_flat_chr_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
-
-Theorem to_flat_chr_pre[local]:
-  ∀n l acc. to_flat_chr_pre n l acc
+Theorem bit_and_spec:
+  NUM x xv ∧ NUM y yv ∧ x < 2 ** 30 ∧ y < 2 ** 30 ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "bit_and" (get_ml_prog_state()))
+    [xv; yv]
+    emp
+    (POSTv v. &NUM (smallnum_and x y) v)
 Proof
-  ho_match_mp_tac (latest_ind ())>>
-  rpt strip_tac>>
-  once_rewrite_tac [fetch "-" "to_flat_chr_pre_def"]>>
-  rpt strip_tac>>
-  gvs [FORALL_PROD,sub_check_def]
+  strip_tac>>
+  `smallnum_and x y < 2 ** 30` by simp[smallnum_and_lt]>>
+  fs[NUM_def,INT_def,fetch "-" "bit_and_v_def"]>>
+  irule Word8ArrayProofTheory.app_Closure_Fun>>
+  irule app_weaken>>
+  irule_at (Pos last) Word8ArrayProofTheory.app_Closure_evaluate>>
+  qexists_tac`Litv (IntLit (&smallnum_and x y))`>>
+  CONJ_TAC >- (
+    rw[evaluateTheory.evaluate_def,ml_progTheory.nsLookup_nsBind_compute,
+      semanticPrimitivesTheory.do_app_def,
+      semanticPrimitivesTheory.do_unsafe_index_arith_def,
+      semanticPrimitivesTheory.unsafe_index_bound_def,
+      semanticPrimitivesTheory.do_arith_def,
+      semanticPrimitivesTheory.check_type_def,int_and_smallnum_and,
+      semanticPrimitivesTheory.state_component_equality])>>
+  xsimpl
 QED
-
-val _ = to_flat_chr_pre |> update_precondition;
-
-val res = cml_trans_pre "to_lit_string_pre" to_lit_string_def;
-
-Theorem to_lit_string_pre[local]:
-  to_lit_string_pre x ⇔ T
-Proof
-  rw[fetch "-" "to_lit_string_pre_def"]>>
-  drule (EVERY_opt_hd_mk_strict_sorted |> SIMP_RULE std_ss [EVERY_MEM])>>
-  intLib.ARITH_TAC
-QED
-
-val _ = to_lit_string_pre |> update_precondition;
-
-val res = cml_trans scpn_to_scpnv_def;
-val res = cml_trans map_scpnv_def;
-
-val res = cml_trans alist_to_vec_def;
-val res = cml_trans vec_lookup_def;
-val res = cml_trans_pre "falsify_lit_pre" falsify_lit_def;
-
-Theorem falsify_lit_pre[local]:
-  falsify_lit_pre obs i ⇔ T
-Proof
-  Cases_on`obs`>>
-  rw[fetch "-" "falsify_lit_pre_def"]>>
-  intLib.ARITH_TAC
-QED
-
-val _ = falsify_lit_pre |> update_precondition;
-
-val res = cml_trans falsify_vec_def;
-
-val res = cml_trans PART_DEF;
-val res = cml_trans PARTITION_DEF;
-val res = cml_trans clean_vec_def;
-val res = cml_trans (falsify_vec_sat_scpv_def |> REWRITE_RULE [MEMBER_INTRO]);
-val res = cml_trans falsify_top_def;
-
-val res = cml_trans get_node_vars_def;
-val res = cml_trans big_union_def;
-val res = cml_trans SORTED_DEF;
-val res = cml_trans mk_pro_vm_def;
-val res = cml_trans mk_strict_sorted_num_def;
-val res = cml_trans mk_sum_vm_def;
-val res = cml_trans mk_sko_vm_def;
-val res = cml_trans check_dec_def;
-
-Definition dec_fail_str_def:
-  dec_fail_str (v:num) =
-  «final condition check failed: input is not decomposable at » ^
-  toString v ^ «\n»
-End
-
-val res = cml_trans dec_fail_str_def;
-
-Definition check_dec_top_def:
-  check_dec_top scp =
-  case check_dec scp of
-    INL v => INL (dec_fail_str v)
-  | INR vs => INR ()
-End
-
-val res = cml_trans check_dec_top_def;
 
 Quote add_cakeml:
-  fun check_inputs_scp_arr r pc scp fml =
-  let val u = clean_arr (get_nc pc + 1) fml in
-  case check_dec_top scp of
-    Inl v => Inl v
-  | Inr res =>
-  if is_data_var pc (var_ilit r)
-  then
-    if iter_input_fml_arr 0 (get_nc pc) fml (List.member r)
-    then Inr (Inr (r,scp))
-    else Inl ("final condition check failed: could not delete all input clauses using POG\n")
+  fun index_lits_arr nv v ls pos neg =
+  case ls of
+    [] => ()
+  | (l::ls) =>
+    let val x = var_ilit l in
+      (if nv < x then ()
+       else if l > 0 then Array.update pos x (v :: Array.sub pos x)
+       else Array.update neg x (v :: Array.sub neg x);
+       index_lits_arr nv v ls pos neg)
+    end
+End
+
+Theorem index_lits_arr_spec:
+  ∀ls lsv ps qs.
+  NUM nv nvv ∧ NUM v vv ∧
+  LIST_TYPE INT ls lsv ∧
+  LENGTH ps = nv + 1 ∧ LENGTH qs = nv + 1
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "index_lits_arr" (get_ml_prog_state()))
+    [nvv; vv; lsv; psv; qsv]
+    (ARRAY_OF (LIST_TYPE NUM) psv ps * ARRAY_OF (LIST_TYPE NUM) qsv qs)
+    (POSTv uv. &UNIT_TYPE () uv *
+      ARRAY_OF (LIST_TYPE NUM) psv (FST (index_lits nv v ls ps qs)) *
+      ARRAY_OF (LIST_TYPE NUM) qsv (SND (index_lits nv v ls ps qs)))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "index_lits_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    simp[index_lits_def]>>
+    xcon>>xsimpl)>>
+  rename1`INT l lv`>>
+  rpt xlet_autop>>
+  xlet`POSTv uv.
+    ARRAY_OF (LIST_TYPE NUM) psv
+      (if ¬(nv < var_ilit l) ∧ l > 0
+       then LUPDATE (v::EL (var_ilit l) ps) (var_ilit l) ps else ps) *
+    ARRAY_OF (LIST_TYPE NUM) qsv
+      (if ¬(nv < var_ilit l) ∧ ¬(l > 0)
+       then LUPDATE (v::EL (var_ilit l) qs) (var_ilit l) qs else qs)`
+  >- (
+    xif
+    >- (xcon>>xsimpl)>>
+    xlet_autop>>
+    xif
+    >- (
+      xlet_auto_spec (SOME (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_sub_spec))
+      >- xsimpl>>
+      xlet_autop>>
+      xapp_spec (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_update_spec)>>
+      qexistsl_tac [`ARRAY_OF (LIST_TYPE NUM) qsv qs`,`ps`,
+        `v::EL (var_ilit l) ps`,`var_ilit l`]>>
+      xsimpl>>
+      simp[LIST_TYPE_def])>>
+    xlet_auto_spec (SOME (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_sub_spec))
+    >- xsimpl>>
+    xlet_autop>>
+    xapp_spec (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_update_spec)>>
+    qexistsl_tac [`ARRAY_OF (LIST_TYPE NUM) psv ps`,`qs`,
+      `v::EL (var_ilit l) qs`,`var_ilit l`]>>
+    xsimpl>>
+    simp[LIST_TYPE_def])>>
+  qmatch_goalsub_abbrev_tac`ARRAY_OF _ psv ps1 * ARRAY_OF _ qsv qs1`>>
+  `index_lits nv v (l::ls) ps qs = index_lits nv v ls ps1 qs1 ∧
+    LENGTH ps1 = nv + 1 ∧ LENGTH qs1 = nv + 1` by (
+    Cases_on`nv < var_ilit l`>>
+    Cases_on`l > 0`>>
+    simp[index_lits_def,Abbr`ps1`,Abbr`qs1`])>>
+  simp[]>>
+  xapp>>
+  simp[]
+QED
+
+Quote add_cakeml:
+  fun index_scp_arr nv scp pos neg =
+  case scp of
+    [] => ()
+  | ((v,n)::ns) =>
+    (index_lits_arr nv v (scpn_args n) pos neg;
+     index_scp_arr nv ns pos neg)
+End
+
+Theorem index_scp_arr_spec:
+  ∀ns nsv ps qs.
+  NUM nv nvv ∧
+  LIST_TYPE (PAIR_TYPE NUM SCPOG_CNF_SCPN_TYPE) ns nsv ∧
+  LENGTH ps = nv + 1 ∧ LENGTH qs = nv + 1
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "index_scp_arr" (get_ml_prog_state()))
+    [nvv; nsv; psv; qsv]
+    (ARRAY_OF (LIST_TYPE NUM) psv ps * ARRAY_OF (LIST_TYPE NUM) qsv qs)
+    (POSTv uv. &UNIT_TYPE () uv *
+      ARRAY_OF (LIST_TYPE NUM) psv (FST (index_scp nv ns ps qs)) *
+      ARRAY_OF (LIST_TYPE NUM) qsv (SND (index_scp nv ns ps qs)))
+Proof
+  Induct
+  >- (
+    rw[]>>
+    xcf "index_scp_arr" (get_ml_prog_state ())>>
+    gvs[LIST_TYPE_def]>>
+    xmatch>>
+    simp[index_scp_def]>>
+    xcon>>xsimpl)>>
+  Cases>>
+  rename1`(v,n)::ns`>>
+  rw[]>>
+  xcf "index_scp_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def,PAIR_TYPE_def]>>
+  xmatch>>
+  xlet_autop>>
+  xlet_autop>>
+  namedCases_on`index_lits nv v (scpn_args n) ps qs` ["ps1 qs1"]>>
+  drule index_lits_thm>>
+  rw[]>>
+  simp[index_scp_def]>>
+  xapp>>
+  qexistsl_tac [`emp`,`qs1`,`ps1`]>>
+  xsimpl
+QED
+
+(* b becomes the array of the first i lists of a, as vectors *)
+Quote add_cakeml:
+  fun freeze_arr a b i =
+  if i = 0 then ()
+  else
+    let val i = i - 1 in
+      (Array.update b i (Vector.fromList (Array.sub a i));
+       freeze_arr a b i)
+    end
+End
+
+Theorem freeze_arr_spec:
+  ∀i iv ys.
+  NUM i iv ∧
+  i ≤ LENGTH xs ∧ LENGTH ys = LENGTH xs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "freeze_arr" (get_ml_prog_state()))
+    [av; bv; iv]
+    (ARRAY_OF (LIST_TYPE NUM) av xs * ARRAY_OF (VECTOR_TYPE NUM) bv ys)
+    (POSTv uv. &UNIT_TYPE () uv *
+      ARRAY_OF (LIST_TYPE NUM) av xs *
+      ARRAY_OF (VECTOR_TYPE NUM) bv (MAP Vector (TAKE i xs) ++ DROP i ys))
+Proof
+  completeInduct_on`i`>>
+  rw[]>>
+  xcf "freeze_arr" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif
+  >- (xcon>>xsimpl)>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`VECTOR_TYPE NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  `MAP Vector (TAKE i xs) ++ DROP i ys =
+    MAP Vector (TAKE (i-1) xs) ++
+      DROP (i-1) (LUPDATE (Vector (EL (i-1) xs)) (i-1) ys)` by (
+    simp[LIST_EQ_REWRITE]>>
+    rpt strip_tac>>
+    `x < i - 1 ∨ x = i - 1 ∨ i ≤ x` by simp[]>>
+    simp[EL_APPEND_EQN,EL_MAP,EL_TAKE,EL_DROP,EL_LUPDATE])>>
+  xapp>>
+  qexistsl_tac [`emp`,`LUPDATE (Vector (EL (i-1) xs)) (i-1) ys`,`i-1`]>>
+  xsimpl
+QED
+
+val res = cml_trans no_input_def;
+
+Quote add_cakeml:
+  fun blank_sums_arr nv scp vals =
+  case scp of
+    [] => ()
+  | ((v,n)::ns) =>
+    (if no_input nv n then Array.update vals v all_ones else ();
+     blank_sums_arr nv ns vals)
+End
+
+Theorem blank_sums_arr_spec:
+  ∀ns nsv vals.
+  NUM nv nvv ∧
+  LIST_TYPE (PAIR_TYPE NUM SCPOG_CNF_SCPN_TYPE) ns nsv ∧
+  EVERY (λv. v < LENGTH vals) (MAP FST ns)
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "blank_sums_arr" (get_ml_prog_state()))
+    [nvv; nsv; valsv]
+    (ARRAY_OF NUM valsv vals)
+    (POSTv uv. &UNIT_TYPE () uv *
+      ARRAY_OF NUM valsv (blank_sums nv ns vals))
+Proof
+  Induct
+  >- (
+    rw[]>>
+    xcf "blank_sums_arr" (get_ml_prog_state ())>>
+    gvs[LIST_TYPE_def]>>
+    xmatch>>
+    simp[blank_sums_def]>>
+    xcon>>xsimpl)>>
+  Cases>>
+  rename1`(v,n)::ns`>>
+  rw[]>>
+  xcf "blank_sums_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def,PAIR_TYPE_def]>>
+  xmatch>>
+  xlet_autop>>
+  xlet`POSTv uv.
+    ARRAY_OF NUM valsv
+      (if no_input nv n then LUPDATE all_ones v vals else vals)`
+  >- (
+    xif
+    >- (
+      xapp_spec (Q.ISPEC`NUM` ARRAY_OF_update_spec)>>
+      qexistsl_tac [`emp`,`vals`,`all_ones`,`v`]>>
+      xsimpl>>
+      simp[fetch "-" "all_ones_v_thm"])>>
+    xcon>>xsimpl)>>
+  simp[blank_sums_def]>>
+  xapp>>
+  xsimpl>>
+  rw[]
+QED
+
+Quote add_cakeml:
+  fun set_nodes_arr b vs i vals clash =
+  if Vector.length vs <= i then clash
+  else
+    let val v = Vector.sub vs i
+        val x = Array.sub vals v in
+      (Array.update vals v (bit_or x b);
+       set_nodes_arr b vs (i+1) vals (bit_or clash (bit_and x b)))
+    end
+End
+
+Theorem set_nodes_arr_spec:
+  ∀i vals clash iv cv.
+  NUM b bv ∧ VECTOR_TYPE NUM (Vector vs) vsv ∧
+  NUM i iv ∧ NUM clash cv ∧
+  b < 2 ** 30 ∧ clash < 2 ** 30 ∧
+  vals_ok n vals ∧ EVERY (λv. v < n) vs ∧
+  set_nodes b (DROP i vs) vals clash = (vals1,clash1)
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "set_nodes_arr" (get_ml_prog_state()))
+    [bv; vsv; iv; valsv; cv]
+    (ARRAY_OF NUM valsv vals)
+    (POSTv cv'.
+      ARRAY_OF NUM valsv vals1 *
+      &(NUM clash1 cv' ∧ vals_ok n vals1 ∧ clash1 < 2 ** 30))
+Proof
+  completeInduct_on`LENGTH vs - i`>>
+  rw[]>>
+  xcf "set_nodes_arr" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xlet_autop>>
+  xif
+  >- (
+    gvs[length_def,DROP_LENGTH_TOO_LONG,set_nodes_def]>>
+    xvar>>xsimpl)>>
+  gvs[length_def,NOT_LESS_EQUAL]>>
+  `EL i vs < n` by fs[EVERY_EL]>>
+  drule_all vals_ok_EL>>
+  strip_tac>>
+  xlet_auto
+  >- (
+    xsimpl>>
+    simp[length_def])>>
+  gvs[sub_def,DROP_EL_CONS,set_nodes_def]>>
+  qmatch_asmsub_abbrev_tac`LUPDATE (smallnum_or x b) v vals`>>
+  `smallnum_or x b < 2 ** 30 ∧ smallnum_and x b < 2 ** 30 ∧
+    smallnum_or clash (smallnum_and x b) < 2 ** 30` by
+    simp[smallnum_or_lt,smallnum_and_lt]>>
+  `vals_ok n (LUPDATE (smallnum_or x b) v vals)` by
+    simp[vals_ok_LUPDATE]>>
+  fs[]>>
+  xlet`POSTv xv. ARRAY_OF NUM valsv vals * &NUM x xv`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_sub_spec)>>
+    qexistsl_tac [`emp`,`vals`,`v`]>>
+    xsimpl)>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  rpt xlet_autop>>
+  xapp>>
+  xsimpl>>
+  qexistsl_tac [`smallnum_or clash (smallnum_and x b)`,`i+1`,`vs`]>>
+  unabbrev_all_tac>>
+  simp[]
+QED
+
+(* The literal index: for every variable, the nodes that have it as a positive
+  and as a negative argument *)
+Overload "INDEX" = ``λpsv qsv ps qs.
+  ARRAY_OF (VECTOR_TYPE NUM) psv (MAP Vector ps) *
+  ARRAY_OF (VECTOR_TYPE NUM) qsv (MAP Vector qs)``
+
+Quote add_cakeml:
+  fun set_lits_arr nv pos neg b ls vals clash =
+  case ls of
+    [] => clash
+  | (l::ls) =>
+    let val x = var_ilit l in
+      if nv < x then set_lits_arr nv pos neg b ls vals clash
+      else
+        let val vs = if l > 0 then Array.sub pos x else Array.sub neg x
+            val clash = set_nodes_arr b vs 0 vals clash in
+          set_lits_arr nv pos neg b ls vals clash
+        end
+    end
+End
+
+Theorem set_lits_arr_spec:
+  ∀ls lsv vals clash cv.
+  NUM nv nvv ∧ NUM b bv ∧
+  LIST_TYPE INT ls lsv ∧ NUM clash cv ∧
+  b < 2 ** 30 ∧ clash < 2 ** 30 ∧
+  vals_ok n vals ∧ index_bnd nv n ps qs ∧
+  set_lits nv ps qs b ls vals clash = (vals1,clash1)
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "set_lits_arr" (get_ml_prog_state()))
+    [nvv; psv; qsv; bv; lsv; valsv; cv]
+    (INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals)
+    (POSTv cv'.
+      INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals1 *
+      &(NUM clash1 cv' ∧ vals_ok n vals1 ∧ clash1 < 2 ** 30))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "set_lits_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    gvs[set_lits_def]>>
+    xvar>>xsimpl)>>
+  rename1`INT l lv`>>
+  rpt xlet_autop>>
+  gvs[set_lits_def]>>
+  xif
+  >- (
+    gvs[]>>
+    xapp>>
+    xsimpl>>
+    qexists_tac`clash`>>
+    simp[])>>
+  gvs[]>>
+  pairarg_tac>>
+  gvs[]>>
+  rename1`set_nodes _ _ _ _ = (vals2,clash2)`>>
+  xlet_autop>>
+  xlet`POSTv vsv.
+    INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals *
+    &VECTOR_TYPE NUM
+      (Vector (if l > 0 then EL (var_ilit l) ps else EL (var_ilit l) qs)) vsv`
+  >- (
+    gvs[index_bnd_def]>>
+    xif>>
+    xapp_spec (Q.ISPEC`VECTOR_TYPE NUM` ARRAY_OF_sub_spec)
+    >- (
+      qexistsl_tac [`ARRAY_OF (VECTOR_TYPE NUM) qsv (MAP Vector qs) *
+        ARRAY_OF NUM valsv vals`,`MAP Vector ps`,`var_ilit l`]>>
+      xsimpl>>
+      simp[EL_MAP])>>
+    qexistsl_tac [`ARRAY_OF (VECTOR_TYPE NUM) psv (MAP Vector ps) *
+      ARRAY_OF NUM valsv vals`,`MAP Vector qs`,`var_ilit l`]>>
+    xsimpl>>
+    simp[EL_MAP])>>
+  qmatch_asmsub_abbrev_tac`VECTOR_TYPE NUM (Vector vs)`>>
+  `EVERY (λv. v < n) vs` by (
+    gvs[index_bnd_def,Abbr`vs`]>>
+    rw[]>>
+    fs[EVERY_EL])>>
+  xlet`POSTv cv1.
+    INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals2 *
+    &(NUM clash2 cv1 ∧ vals_ok n vals2 ∧ clash2 < 2 ** 30)`
+  >- (
+    xapp>>
+    xsimpl>>
+    qexistsl_tac [`INDEX psv qsv ps qs`,`vals2`,`vals`,`n`,`clash2`,`b`,
+      `clash`,`vs`]>>
+    xsimpl)>>
+  xapp>>
+  xsimpl>>
+  qexists_tac`clash2`>>
+  simp[]
+QED
+
+Quote add_cakeml:
+  fun fill_arr nv pos neg b cs vals clash =
+  case cs of
+    [] => clash
+  | (c::cs) =>
+    let val clash =
+          set_lits_arr nv pos neg b (Vector.toList c) vals clash in
+      fill_arr nv pos neg (2 * b) cs vals clash
+    end
+End
+
+Theorem fill_arr_spec:
+  ∀cs csv b bv vals clash cv.
+  NUM nv nvv ∧ NUM b bv ∧
+  VCFML_TYPE cs csv ∧ NUM clash cv ∧
+  b * 2 ** LENGTH cs ≤ 2 ** 30 ∧ clash < 2 ** 30 ∧
+  vals_ok n vals ∧ index_bnd nv n ps qs ∧
+  fill nv ps qs b cs vals clash = (vals1,clash1)
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "fill_arr" (get_ml_prog_state()))
+    [nvv; psv; qsv; bv; csv; valsv; cv]
+    (INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals)
+    (POSTv cv'.
+      INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals1 *
+      &(NUM clash1 cv' ∧ vals_ok n vals1 ∧ clash1 < 2 ** 30))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "fill_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    gvs[fill_def]>>
+    xvar>>xsimpl)>>
+  gvs[fill_def]>>
+  pairarg_tac>>
+  gvs[]>>
+  rename1`set_lits _ _ _ _ _ _ _ = (vals2,clash2)`>>
+  rename1`toList c`>>
+  `2 * b * 2 ** LENGTH cs ≤ 2 ** 30` by gvs[EXP]>>
+  `2 * b ≤ 2 ** 30` by (
+    irule LESS_EQ_TRANS>>
+    first_assum (irule_at Any)>>
+    simp[])>>
+  `b < 2 ** 30` by fs[]>>
+  xlet_autop>>
+  xlet`POSTv cv1.
+    INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals2 *
+    &(NUM clash2 cv1 ∧ vals_ok n vals2 ∧ clash2 < 2 ** 30)`
+  >- (
+    xapp>>
+    qexistsl_tac [`emp`,`vals2`,`vals`,`qs`,`ps`,`n`,`clash2`]>>
+    xsimpl>>
+    qexistsl_tac [`b`,`clash`,`toList c`,`nv`]>>
+    fs[])>>
+  xlet_autop>>
+  xapp>>
+  xsimpl>>
+  qexistsl_tac [`2 * b`,`clash2`]>>
+  fs[]
+QED
+
+Quote add_cakeml:
+  fun sweep_and_arr v ns vals clash =
+  case ns of
+    [] => clash
+  | (n::ns) =>
+    let val x = Array.sub vals v
+        val y = Array.sub vals n in
+      (Array.update vals v (bit_or x y);
+       sweep_and_arr v ns vals (bit_or clash (bit_and x y)))
+    end
+End
+
+Theorem sweep_and_arr_spec:
+  ∀ns nsv vals clash cv.
+  NUM v vv ∧ LIST_TYPE NUM ns nsv ∧ NUM clash cv ∧
+  clash < 2 ** 30 ∧ vals_ok n vals ∧
+  v < n ∧ EVERY (λu. u < n) ns ∧
+  sweep_and v ns vals clash = (vals1,clash1)
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "sweep_and_arr" (get_ml_prog_state()))
+    [vv; nsv; valsv; cv]
+    (ARRAY_OF NUM valsv vals)
+    (POSTv cv'.
+      ARRAY_OF NUM valsv vals1 *
+      &(NUM clash1 cv' ∧ vals_ok n vals1 ∧ clash1 < 2 ** 30))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "sweep_and_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    gvs[sweep_and_def]>>
+    xvar>>xsimpl)>>
+  rename1`u < n`>>
+  gvs[sweep_and_def]>>
+  drule vals_ok_EL>>
+  disch_then (fn th =>
+    qspec_then`v` mp_tac th>>
+    qspec_then`u` mp_tac th)>>
+  rw[]>>
+  qmatch_asmsub_abbrev_tac`LUPDATE (smallnum_or x y) v vals`>>
+  `smallnum_or x y < 2 ** 30 ∧ smallnum_and x y < 2 ** 30 ∧
+    smallnum_or clash (smallnum_and x y) < 2 ** 30` by
+    simp[smallnum_or_lt,smallnum_and_lt]>>
+  `vals_ok n (LUPDATE (smallnum_or x y) v vals)` by
+    simp[vals_ok_LUPDATE]>>
+  fs[]>>
+  xlet`POSTv xv. ARRAY_OF NUM valsv vals * &NUM x xv`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_sub_spec)>>
+    qexistsl_tac [`emp`,`vals`,`v`]>>
+    xsimpl)>>
+  xlet`POSTv yv. ARRAY_OF NUM valsv vals * &NUM y yv`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_sub_spec)>>
+    qexistsl_tac [`emp`,`vals`,`u`]>>
+    xsimpl)>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  rpt xlet_autop>>
+  xapp>>
+  xsimpl>>
+  qexists_tac`smallnum_or clash (smallnum_and x y)`>>
+  unabbrev_all_tac>>
+  simp[]
+QED
+
+Quote add_cakeml:
+  fun sweep_or_arr conj v ns vals =
+  case ns of
+    [] => ()
+  | (n::ns) =>
+    let val x = Array.sub vals v
+        val y = Array.sub vals n in
+      (Array.update vals v (if conj then bit_and x y else bit_or x y);
+       sweep_or_arr conj v ns vals)
+    end
+End
+
+Theorem sweep_or_arr_spec:
+  ∀ns nsv vals.
+  BOOL conj conjv ∧ NUM v vv ∧ LIST_TYPE NUM ns nsv ∧
+  vals_ok n vals ∧ v < n ∧ EVERY (λu. u < n) ns
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "sweep_or_arr" (get_ml_prog_state()))
+    [conjv; vv; nsv; valsv]
+    (ARRAY_OF NUM valsv vals)
+    (POSTv uv.
+      ARRAY_OF NUM valsv (sweep_or conj v ns vals) *
+      &(UNIT_TYPE () uv ∧ vals_ok n (sweep_or conj v ns vals)))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "sweep_or_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    gvs[sweep_or_def]>>
+    xcon>>xsimpl)>>
+  rename1`u < n`>>
+  simp[sweep_or_def]>>
+  drule vals_ok_EL>>
+  disch_then (fn th =>
+    qspec_then`v` mp_tac th>>
+    qspec_then`u` mp_tac th)>>
+  ntac 2 (impl_tac >- simp[]>>strip_tac)>>
+  fs[]>>
+  qmatch_goalsub_abbrev_tac`if conj then smallnum_and x y else _`>>
+  qmatch_goalsub_abbrev_tac`LUPDATE z v vals`>>
+  `z < 2 ** 30` by (
+    `x < 2 ** 30 ∧ y < 2 ** 30` by simp[]>>
+    `smallnum_or x y < 2 ** 30 ∧ smallnum_and x y < 2 ** 30` by
+      metis_tac[smallnum_or_lt,smallnum_and_lt]>>
+    fs[Abbr`z`]>>
+    rw[])>>
+  `vals_ok n (LUPDATE z v vals)` by simp[vals_ok_LUPDATE]>>
+  xlet`POSTv xv. ARRAY_OF NUM valsv vals * &NUM x xv`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_sub_spec)>>
+    qexistsl_tac [`emp`,`vals`,`v`]>>
+    xsimpl)>>
+  xlet`POSTv yv. ARRAY_OF NUM valsv vals * &NUM y yv`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_sub_spec)>>
+    qexistsl_tac [`emp`,`vals`,`u`]>>
+    xsimpl)>>
+  xlet`POSTv zv. ARRAY_OF NUM valsv vals * &NUM z zv`
+  >- (
+    xif>>
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM valsv vals`,`y`,`x`]>>
+    simp[Abbr`z`]>>
+    xsimpl)>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  xapp>>
+  qexistsl_tac [`emp`,`LUPDATE z v vals`]>>
+  xsimpl
+QED
+
+Quote add_cakeml:
+  fun sweep_arr conj nodes vals clash =
+  case nodes of
+    [] => clash
+  | ((v,n)::ns) =>
+    (case n of
+      Andv ls => sweep_arr conj ns vals (sweep_and_arr v ls vals clash)
+    | Orv ls =>
+      (sweep_or_arr conj v ls vals;
+       sweep_arr conj ns vals clash))
+End
+
+Theorem sweep_arr_spec:
+  ∀nodes nodesv vals clash cv.
+  BOOL conj conjv ∧
+  LIST_TYPE (PAIR_TYPE NUM SCPOG_SWEEP_SCPNV_TYPE) nodes nodesv ∧
+  NUM clash cv ∧
+  clash < 2 ** 30 ∧ vals_ok n vals ∧ nodes_bnd n nodes ∧
+  sweep conj nodes vals clash = (vals1,clash1)
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "sweep_arr" (get_ml_prog_state()))
+    [conjv; nodesv; valsv; cv]
+    (ARRAY_OF NUM valsv vals)
+    (POSTv cv'.
+      ARRAY_OF NUM valsv vals1 *
+      &(NUM clash1 cv' ∧ vals_ok n vals1 ∧ clash1 < 2 ** 30))
+Proof
+  Induct
+  >- (
+    rw[]>>
+    xcf "sweep_arr" (get_ml_prog_state ())>>
+    gvs[LIST_TYPE_def]>>
+    xmatch>>
+    gvs[sweep_def]>>
+    xvar>>xsimpl)>>
+  Cases>>
+  rename1`(v,node)::nodes`>>
+  rw[nodes_bnd_CONS]>>
+  xcf "sweep_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def,PAIR_TYPE_def]>>
+  xmatch>>
+  Cases_on`node`>>
+  gvs[sweep_def,scpnv_args_def,SCPOG_SWEEP_SCPNV_TYPE_def]>>
+  xmatch
+  >- (
+    pairarg_tac>>
+    gvs[]>>
+    rename1`sweep_and _ _ _ _ = (vals2,clash2)`>>
+    xlet`POSTv cv1.
+      ARRAY_OF NUM valsv vals2 *
+      &(NUM clash2 cv1 ∧ vals_ok n vals2 ∧ clash2 < 2 ** 30)`
+    >- (
+      xapp>>
+      qexistsl_tac [`emp`,`vals2`,`vals`,`n`,`clash2`]>>
+      xsimpl>>
+      qexistsl_tac [`clash`,`l`,`v`]>>
+      simp[])>>
+    xapp>>
+    xsimpl>>
+    qexists_tac`clash2`>>
+    simp[])>>
+  xlet_autop>>
+  xapp>>
+  xsimpl>>
+  qexists_tac`clash`>>
+  simp[]
+QED
+
+Quote add_cakeml:
+  fun run_arr conj root nodes nv pos neg blank cs vals =
+  if List.null cs then None
   else
     let
-      val ns = map_scpnv pc scp
-      val ov = alist_to_vec ns
-      val iter = List.length scp
+      val batch = List.take cs 30
+      val u = Array.copyVec blank vals 0
+      val clash = fill_arr nv pos neg 1 batch vals 0
+      val clash = sweep_arr conj nodes vals clash
+      val bad =
+        if conj then
+          let val mask = batch_mask batch in
+            mask - bit_and mask (Array.sub vals root)
+          end
+        else clash
     in
-      if iter_input_fml_arr 0 (get_nc pc) fml
-        (falsify_top pc iter (var_ilit r) ov)
-      then Inr (Inr (r,scp))
-      else Inl ("final condition check failed: could not delete all input clauses using POG\n")
+      if bad = 0 then
+        run_arr conj root nodes nv pos neg blank (List.drop cs 30) vals
+      else Some (bad,batch)
     end
+End
+
+Theorem run_arr_spec:
+  ∀cs csv vals.
+  BOOL conj conjv ∧ NUM root rootv ∧
+  LIST_TYPE (PAIR_TYPE NUM SCPOG_SWEEP_SCPNV_TYPE) nodes nodesv ∧
+  NUM nv nvv ∧ VECTOR_TYPE NUM (Vector blank) blankv ∧
+  VCFML_TYPE cs csv ∧
+  vals_ok n blank ∧ LENGTH vals = n ∧
+  root < n ∧ nodes_bnd n nodes ∧ index_bnd nv n ps qs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "run_arr" (get_ml_prog_state()))
+    [conjv; rootv; nodesv; nvv; psv; qsv; blankv; csv; valsv]
+    (INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals)
+    (POSTv v. SEP_EXISTS vals1.
+      INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals1 *
+      &(LENGTH vals1 = n ∧
+        OPTION_TYPE (PAIR_TYPE NUM VCFML_TYPE)
+          (run conj root nodes nv ps qs blank cs) v))
+Proof
+  gen_tac>>
+  completeInduct_on`LENGTH cs`>>
+  rw[]>>
+  xcf "run_arr" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif
+  >- (
+    gvs[NULL_EQ]>>
+    simp[Once run_def]>>
+    xcon>>xsimpl>>
+    qexists_tac`vals`>>
+    simp[OPTION_TYPE_def]>>
+    xsimpl)>>
+  gvs[NULL_EQ]>>
+  xlet_autop>>
+  fs[mllistTheory.take_def]>>
+  xlet`POSTv uv. INDEX psv qsv ps qs * ARRAY_OF NUM valsv blank`
+  >- (
+    `LENGTH blank = LENGTH vals` by fs[vals_ok_def]>>
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_copyVec_spec)>>
+    qexistsl_tac [`INDEX psv qsv ps qs`,`vals`,`blank`,`0`]>>
+    simp[DROP_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  simp[Once run_def]>>
+  qabbrev_tac`batch = TAKE 30 cs`>>
+  `LENGTH batch ≤ 30` by simp[Abbr`batch`,LENGTH_TAKE_EQ]>>
+  qpat_x_assum`Abbrev (batch = _)` kall_tac>>
+  pairarg_tac>>
+  simp[]>>
+  rename1`fill _ _ _ _ _ _ _ = (vals1,clash1)`>>
+  pairarg_tac>>
+  simp[]>>
+  rename1`sweep _ _ _ _ = (vals2,clash2)`>>
+  xlet`POSTv cv1.
+    INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals1 *
+    &(NUM clash1 cv1 ∧ vals_ok (LENGTH vals) vals1 ∧ clash1 < 2 ** 30)`
+  >- (
+    xapp>>
+    qexistsl_tac [`emp`,`vals1`,`blank`,`qs`,`ps`,`LENGTH vals`,`clash1`]>>
+    xsimpl>>
+    qexistsl_tac [`batch`,`nv`]>>
+    `2 ** LENGTH batch ≤ 2 ** 30` by simp[]>>
+    fs[])>>
+  xlet`POSTv cv2.
+    INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals2 *
+    &(NUM clash2 cv2 ∧ vals_ok (LENGTH vals) vals2 ∧ clash2 < 2 ** 30)`
+  >- (
+    xapp>>
+    qexistsl_tac [`INDEX psv qsv ps qs`,`vals2`,`vals1`,`LENGTH vals`,
+      `clash2`]>>
+    xsimpl>>
+    qexistsl_tac [`clash1`,`conj`,`nodes`]>>
+    simp[])>>
+  qmatch_goalsub_abbrev_tac`if bad = 0 then _ else SOME _`>>
+  xlet`POSTv badv.
+    INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals2 * &NUM bad badv`
+  >- (
+    xif
+    >- (
+      drule batch_mask_bounds>>
+      disch_then (qspec_then`EL root vals2` strip_assume_tac)>>
+      drule_all vals_ok_EL>>
+      strip_tac>>
+      xlet_autop>>
+      xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+      >- xsimpl>>
+      xlet_autop>>
+      xapp>>
+      qexistsl_tac [`INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals2`,
+        `&(smallnum_and (batch_mask batch) (EL root vals2))`,
+        `&(batch_mask batch)`]>>
+      fs[NUM_def,integerTheory.INT_SUB,Abbr`bad`]>>
+      xsimpl)>>
+    xvar>>
+    xsimpl>>
+    fs[Abbr`bad`])>>
+  qpat_x_assum`Abbrev (bad = _)` kall_tac>>
+  xlet_autop>>
+  xif
+  >- (
+    xlet_autop>>
+    fs[mllistTheory.drop_def]>>
+    xapp>>
+    fs[vals_ok_def]>>
+    Cases_on`cs`>>
+    fs[])>>
+  xlet_autop>>
+  xcon>>
+  xsimpl>>
+  qexists_tac`vals2`>>
+  fs[OPTION_TYPE_def,PAIR_TYPE_def,vals_ok_def]>>
+  xsimpl
+QED
+
+val res = cml_trans bad_var_def;
+
+val res = cml_trans overlap_str_def;
+
+Quote add_cakeml:
+  fun check_circuit_arr r nv scp cs =
+  let
+    val nodes = to_nodes nv scp []
+    val root = var_ilit r
+    val size = max_node nodes root + 1
+    val posl = Array.array (nv+1) []
+    val negl = Array.array (nv+1) []
+    val u = index_scp_arr nv scp posl negl
+    val pos = Array.array (nv+1) (Vector.fromList [])
+    val neg = Array.array (nv+1) (Vector.fromList [])
+    val u = freeze_arr posl pos (nv+1)
+    val u = freeze_arr negl neg (nv+1)
+    val vals = Array.array size 0
+    val zeros = Array.subvector vals 0 size
+    val u = blank_sums_arr nv scp vals
+    val blank = Array.subvector vals 0 size
+  in
+    case
+      run_arr False root nodes nv pos neg zeros (var_clauses 1 nv) vals
+    of
+      Some bad => Inl (overlap_str bad)
+    | None =>
+      if
+        (if root <= nv then all_contain r cs
+        else
+          case run_arr True root nodes nv pos neg blank cs vals of
+            None => True
+          | Some bad => False)
+      then Inr (Inr r)
+      else Inl ("final condition check failed: could not delete all input clauses using POG\n")
   end
 End
 
-Theorem EqualityType_INT[local]:
-  EqualityType INT
-Proof
-  simp[EqualityType_NUM_BOOL]
-QED
+Overload "res_TYPE" = ``SUM_TYPE UNIT_TYPE INT``
 
-Theorem app_falsify_top_v:
-  SCPOG_PROB_CONF_TYPE u uv ∧
-  NUM w wv ∧
-  NUM x xv ∧
-  VECTOR_TYPE (OPTION_TYPE SCPOG_SCPNV_TYPE) y yv ⇒
-  app (p : 'ffi ffi_proj) falsify_top_v [uv;wv;xv;yv] emp
+Theorem check_circuit_arr_spec:
+  INT r rv ∧ NUM nv nvv ∧
+  LIST_TYPE (PAIR_TYPE NUM SCPOG_CNF_SCPN_TYPE) scp scpv ∧
+  VCFML_TYPE cs csv
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "check_circuit_arr" (get_ml_prog_state()))
+    [rv; nvv; scpv; csv]
+    emp
     (POSTv v.
-       &(LIST_TYPE INT --> BOOL)
-         (falsify_top u w x y) v)
+      &(∃err.
+        SUM_TYPE STRING_TYPE res_TYPE
+        (if check_circuit r nv scp cs then INR (INR r) else INL err) v))
 Proof
   rw[]>>
-  simp[app_def]>>
-  `app_basic p falsify_top_v uv emp
-    (POSTv g. &app_basic p g wv emp
-        (POSTv g. &app_basic p g xv emp
-        (POSTv g. &app_basic p g yv emp
-          (POSTv v. &(LIST_TYPE INT --> BOOL)
-          (falsify_top u w x y) v))))` by (
-    assume_tac (fetch "-" "falsify_top_v_thm")>>
-    drule Arrow_IMP_app_basic>>
-    disch_then drule>>
-    disch_then(qspec_then`p` mp_tac)>>
-    ho_match_mp_tac app_basic_weaken>>
-    rw[cfAppTheory.POSTv_cond]>>
-    qpat_x_assum`NUM w wv` assume_tac>>
-    drule Arrow_IMP_app_basic>>
-    disch_then drule>>
-    disch_then(qspec_then`p` mp_tac)>>
-    ho_match_mp_tac app_basic_weaken>>
-    rw[cfAppTheory.POSTv_cond]>>
-    drule Arrow_IMP_app_basic>>
-    qpat_x_assum`NUM x xv` assume_tac>>
-    disch_then drule>>
-    disch_then(qspec_then`p` mp_tac)>>
-    ho_match_mp_tac app_basic_weaken>>
-    rw[cfAppTheory.POSTv_cond]>>
-    drule Arrow_IMP_app_basic>>
-    disch_then drule>>
-    disch_then(qspec_then`p` mp_tac)>>
-    ho_match_mp_tac app_basic_weaken>>
-    rw[cfAppTheory.POSTv_cond])>>
-  gvs[GSYM app_def]>>
-  drule_then irule app_weaken>>
-  xsimpl>> rw[]>>
-  qexists_tac`emp`>>xsimpl>>
-  drule_then irule app_weaken>>
-  xsimpl>> rw[]>>
-  qexists_tac`emp`>>xsimpl>>
-  drule_then irule app_weaken>>
-  xsimpl>> rw[]>>
-  qexists_tac`emp`>>xsimpl
+  xcf "check_circuit_arr" (get_ml_prog_state ())>>
+  xlet`POSTv v.
+    &LIST_TYPE (PAIR_TYPE NUM SCPOG_SWEEP_SCPNV_TYPE) [] v`
+  >- (xcon>>xsimpl>>simp[LIST_TYPE_def])>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_autop>>
+  simp[check_circuit_def]>>
+  pairarg_tac>>
+  rename1`index_scp _ _ _ _ = (ps,qs)`>>
+  simp[]>>
+  qabbrev_tac`nodes = to_nodes nv scp []`>>
+  qabbrev_tac`root = var_ilit r`>>
+  qabbrev_tac`sz = max_node nodes root + 1`>>
+  `root < sz ∧ nodes_bnd sz nodes ∧
+    EVERY (λv. v < sz) (MAP FST scp)` by (
+    qspecl_then [`nodes`,`root`] strip_assume_tac max_node_thm>>
+    `∀v. MEM v (MAP FST scp) ⇔ MEM v (MAP FST nodes)` by
+      simp[Abbr`nodes`,MEM_to_nodes]>>
+    fs[Abbr`sz`,nodes_bnd_def,EVERY_MEM,MEM_MAP,FORALL_PROD,PULL_EXISTS,
+      GSYM LE_LT1]>>
+    metis_tac[])>>
+  `index_bnd nv sz ps qs` by (
+    drule_at (Pos last) index_scp_bnd>>
+    disch_then irule>>
+    simp[index_bnd_def,EVERY_REPLICATE])>>
+  `vals_ok sz (REPLICATE sz 0)` by simp[vals_ok_def,EVERY_REPLICATE]>>
+  xlet`POSTv plv. ARRAY_OF (LIST_TYPE NUM) plv (REPLICATE (nv+1) [])`
+  >- (
+    xapp_spec (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_alloc_spec)>>
+    simp[LIST_TYPE_def])>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet`POSTv nlv.
+    ARRAY_OF (LIST_TYPE NUM) plv (REPLICATE (nv+1) []) *
+    ARRAY_OF (LIST_TYPE NUM) nlv (REPLICATE (nv+1) [])`
+  >- (
+    xapp_spec (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`ARRAY_OF (LIST_TYPE NUM) plv (REPLICATE (nv+1) [])`,
+      `[]`,`nv+1`]>>
+    xsimpl>>
+    simp[LIST_TYPE_def])>>
+  xlet`POSTv uv.
+    ARRAY_OF (LIST_TYPE NUM) plv ps * ARRAY_OF (LIST_TYPE NUM) nlv qs`
+  >- (
+    xapp>>
+    qexistsl_tac [`emp`,`REPLICATE (nv+1) []`,`REPLICATE (nv+1) []`,`nv`,
+      `scp`]>>
+    xsimpl)>>
+  qabbrev_tac`LISTS = ARRAY_OF (LIST_TYPE NUM) plv ps *
+    ARRAY_OF (LIST_TYPE NUM) nlv qs`>>
+  qabbrev_tac`es = REPLICATE (nv+1) (Vector []:num vector)`>>
+  xlet_autop>>
+  xlet`POSTv ev. LISTS * &VECTOR_TYPE NUM (Vector []) ev`
+  >- (
+    xapp_spec (INST_TYPE [alpha |-> ``:num``]
+      VectorProgTheory.vector_fromlist_v_thm)>>
+    xsimpl>>
+    qexistsl_tac [`[]`,`NUM`]>>
+    simp[LIST_TYPE_def])>>
+  xlet_autop>>
+  xlet`POSTv psv. LISTS * ARRAY_OF (VECTOR_TYPE NUM) psv es`
+  >- (
+    xapp_spec (Q.ISPEC`VECTOR_TYPE NUM` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`LISTS`,`Vector []`,`nv+1`]>>
+    simp[Abbr`es`]>>
+    xsimpl)>>
+  xlet_autop>>
+  xlet`POSTv ev.
+    LISTS * ARRAY_OF (VECTOR_TYPE NUM) psv es * &VECTOR_TYPE NUM (Vector []) ev`
+  >- (
+    xapp_spec (INST_TYPE [alpha |-> ``:num``]
+      VectorProgTheory.vector_fromlist_v_thm)>>
+    xsimpl>>
+    qexistsl_tac [`[]`,`NUM`]>>
+    simp[LIST_TYPE_def])>>
+  xlet_autop>>
+  xlet`POSTv qsv.
+    LISTS * ARRAY_OF (VECTOR_TYPE NUM) psv es *
+    ARRAY_OF (VECTOR_TYPE NUM) qsv es`
+  >- (
+    xapp_spec (Q.ISPEC`VECTOR_TYPE NUM` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`LISTS * ARRAY_OF (VECTOR_TYPE NUM) psv es`,`Vector []`,
+      `nv+1`]>>
+    simp[Abbr`es`]>>
+    xsimpl)>>
+  `LENGTH ps = nv + 1 ∧ LENGTH qs = nv + 1` by fs[index_bnd_def]>>
+  simp[Abbr`LISTS`]>>
+  xlet_autop>>
+  xlet`POSTv uv.
+    ARRAY_OF (LIST_TYPE NUM) nlv qs *
+    ARRAY_OF (VECTOR_TYPE NUM) psv (MAP Vector ps) *
+    ARRAY_OF (VECTOR_TYPE NUM) qsv es`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF (LIST_TYPE NUM) nlv qs *
+      ARRAY_OF (VECTOR_TYPE NUM) qsv es`,`es`,`ps`,`nv+1`]>>
+    simp[Abbr`es`,TAKE_LENGTH_TOO_LONG,DROP_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  xlet_autop>>
+  xlet`POSTv uv. INDEX psv qsv ps qs`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF (VECTOR_TYPE NUM) psv (MAP Vector ps)`,`es`,`qs`,
+      `nv+1`]>>
+    simp[Abbr`es`,TAKE_LENGTH_TOO_LONG,DROP_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  xlet`POSTv valsv.
+    INDEX psv qsv ps qs * ARRAY_OF NUM valsv (REPLICATE sz 0)`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`INDEX psv qsv ps qs`,`0`,`sz`]>>
+    xsimpl)>>
+  xlet`POSTv zerosv.
+    INDEX psv qsv ps qs * ARRAY_OF NUM valsv (REPLICATE sz 0) *
+    &VECTOR_TYPE NUM (Vector (REPLICATE sz 0)) zerosv`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_subvector_spec)>>
+    qexistsl_tac [`INDEX psv qsv ps qs`,`REPLICATE sz 0`,`0`,`sz`]>>
+    simp[TAKE_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  xlet`POSTv uv.
+    INDEX psv qsv ps qs *
+    ARRAY_OF NUM valsv (blank_sums nv scp (REPLICATE sz 0))`
+  >- (
+    xapp>>
+    qexistsl_tac [`INDEX psv qsv ps qs`,`REPLICATE sz 0`,`nv`,`scp`]>>
+    simp[]>>
+    xsimpl)>>
+  xlet`POSTv blankv.
+    INDEX psv qsv ps qs *
+    ARRAY_OF NUM valsv (blank_sums nv scp (REPLICATE sz 0)) *
+    &VECTOR_TYPE NUM (Vector (blank_sums nv scp (REPLICATE sz 0))) blankv`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_subvector_spec)>>
+    qexistsl_tac [`INDEX psv qsv ps qs`,
+      `blank_sums nv scp (REPLICATE sz 0)`,`0`,`sz`]>>
+    simp[TAKE_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  `vals_ok sz (blank_sums nv scp (REPLICATE sz 0))` by
+    simp[blank_sums_vals_ok]>>
+  qabbrev_tac`zeros = REPLICATE sz 0n`>>
+  qabbrev_tac`blank = blank_sums nv scp zeros`>>
+  xlet_autop>>
+  xlet`POSTv fv. INDEX psv qsv ps qs * ARRAY_OF NUM valsv blank * &BOOL F fv`
+  >- (xcon>>xsimpl>>EVAL_TAC)>>
+  xlet`POSTv ov. SEP_EXISTS vals1.
+    INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals1 *
+    &(LENGTH vals1 = sz ∧
+      OPTION_TYPE (PAIR_TYPE NUM VCFML_TYPE)
+        (run F root nodes nv ps qs zeros (var_clauses 1 nv)) ov)`
+  >- (
+    xapp>>
+    fs[vals_ok_def])>>
+  Cases_on`run F root nodes nv ps qs zeros (var_clauses 1 nv)`>>
+  gvs[OPTION_TYPE_def]
+  >- (
+    xmatch>>
+    xlet_autop>>
+    xlet`POSTv bv.
+      &BOOL (if root ≤ nv then all_contain r cs
+        else run T root nodes nv ps qs blank cs = NONE) bv`
+    >- (
+      xif
+      >- (
+        xapp_spec (INST_TYPE [alpha |-> ``:int``]
+          (fetch "-" "all_contain_v_thm"))>>
+        qexistsl_tac [`INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals1`,
+          `cs`,`r`]>>
+        xsimpl>>
+        qexists_tac`INT`>>
+        simp[EqualityType_NUM_BOOL])>>
+      xlet`POSTv tv.
+        INDEX psv qsv ps qs * ARRAY_OF NUM valsv vals1 * &BOOL T tv`
+      >- (xcon>>xsimpl>>EVAL_TAC)>>
+      xlet`POSTv ov.
+        &OPTION_TYPE (PAIR_TYPE NUM VCFML_TYPE)
+          (run T root nodes nv ps qs blank cs) ov`
+      >- (
+        xapp>>
+        xsimpl>>
+        qexistsl_tac [`emp`,`vals1`,`root`,`qs`,`ps`,`nv`,`nodes`,`cs`,`T`,
+          `blank`]>>
+        simp[]>>
+        xsimpl)>>
+      Cases_on`run T root nodes nv ps qs blank cs`>>
+      gvs[OPTION_TYPE_def]>>
+      xmatch>>
+      xcon>>
+      xsimpl>>
+      EVAL_TAC)>>
+    xif
+    >- (
+      xlet_autop>>
+      xcon>>
+      xsimpl>>
+      simp[SUM_TYPE_def])>>
+    xcon>>
+    xsimpl>>
+    simp[SUM_TYPE_def,STRING_TYPE_def])>>
+  xmatch>>
+  xlet_autop>>
+  xcon>>
+  xsimpl>>
+  qexists_tac`overlap_str x`>>
+  simp[SUM_TYPE_def]
 QED
 
-Overload "res_TYPE" = ``SUM_TYPE UNIT_TYPE (PAIR_TYPE INT (LIST_TYPE (PAIR_TYPE NUM SCPOG_CNF_SCPN_TYPE)))``
+Quote add_cakeml:
+  fun check_inputs_scp_arr r pc scp fml =
+  check_circuit_arr r (get_nv pc) scp
+    (input_clauses_arr 0 (get_nc pc) fml)
+End
 
 Theorem check_inputs_scp_arr_spec:
   INT r rv ∧
@@ -1477,8 +2395,7 @@ Theorem check_inputs_scp_arr_spec:
     [rv; pcv; scpv; fmlv]
     (ARRAY_OF vcclause_TYPE fmlv fmlls)
     (POSTv v.
-      SEP_EXISTS fmlls'.
-      ARRAY_OF vcclause_TYPE fmlv fmlls' *
+      ARRAY_OF vcclause_TYPE fmlv fmlls *
       &(∃err.
         SUM_TYPE STRING_TYPE res_TYPE
         (case check_inputs_scp_list r pc scp fmlls of
@@ -1487,62 +2404,20 @@ Theorem check_inputs_scp_arr_spec:
 Proof
   rw[]>>
   xcf "check_inputs_scp_arr" (get_ml_prog_state ())>>
-  simp[check_inputs_scp_list_def]>>
-  rpt xlet_autop>>
-  gvs[get_nc_def]>>
-  xlet`POSTv uv. &UNIT_TYPE () uv *
-    ARRAY_OF vcclause_TYPE fmlv (clean_list (pc.nc + 1) fmlls)`
-  >- (xapp>>xsimpl)>>
   xlet_autop>>
-  qabbrev_tac`cfml = clean_list (pc.nc + 1) fmlls`>>
-  Cases_on`check_dec_top scp`>>
-  gvs[SUM_TYPE_def,check_dec_top_def,AllCaseEqs()]>>
-  xmatch
+  xlet`POSTv v. ARRAY_OF vcclause_TYPE fmlv fmlls *
+    &VCFML_TYPE (input_clauses 0 (get_nc pc) fmlls) v`
   >- (
-    xcon>>xsimpl>>
-    first_assum (irule_at Any)>>
-    qexists_tac`cfml`>>
+    xapp>>
     xsimpl)>>
-  rpt xlet_autop>>
-  xif
-  >- (
-    xlet`POSTv v. ARRAY_OF vcclause_TYPE fmlv cfml *
-      &((LIST_TYPE INT --> BOOL) (MEM r) v)`
-    >- (
-      assume_tac ((ListProgTheory.member_v_thm |> DISCH_ALL |> MATCH_MP)
-        EqualityType_INT)>>
-      drule Arrow_IMP_app_basic>>
-      disch_then drule>>
-      simp[GSYM app_def]>>
-      rw[]>>
-      xapp>>xsimpl>>
-      simp[MEMBER_INTRO])>>
-    rpt xlet_autop>>
-    gvs[get_nc_def]>>
-    xif
-    >- (
-      rpt xlet_autop>>
-      xcon>>xsimpl>>
-      qexists_tac`cfml`>>
-      simp[SUM_TYPE_def,PAIR_TYPE_def]>>
-      xsimpl)>>
-    xcon>>xsimpl>>
-    qexists_tac`cfml`>>
-    simp[SUM_TYPE_def,STRING_TYPE_def]>>
-    xsimpl)>>
-  rpt xlet_autop>>
-  gvs[get_nc_def]>>
-  xif
-  >- (
-    rpt xlet_autop>>
-    xcon>>xsimpl>>
-    qexists_tac`cfml`>>
-    simp[SUM_TYPE_def,PAIR_TYPE_def]>>
-    xsimpl)>>
-  xcon>>xsimpl>>
-  qexists_tac`cfml`>>
-  simp[SUM_TYPE_def,STRING_TYPE_def]>>
-  xsimpl
+  xlet_autop>>
+  xapp>>
+  qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,`scp`,`r`,`get_nv pc`,
+    `input_clauses 0 (get_nc pc) fmlls`]>>
+  simp[check_inputs_scp_list_def,get_nv_def,get_nc_def]>>
+  xsimpl>>
+  rw[]>>
+  metis_tac[]
 QED
 
 Definition get_root_def:
@@ -1592,8 +2467,7 @@ Theorem check_final_arr_spec:
   [pcv; scv; fmlv]
   (ARRAY_OF vcclause_TYPE fmlv fmlls)
   (POSTv v.
-    SEP_EXISTS fmlls'.
-    ARRAY_OF vcclause_TYPE fmlv fmlls' *
+    ARRAY_OF vcclause_TYPE fmlv fmlls *
     &(∃err.
       SUM_TYPE STRING_TYPE res_TYPE
       (case check_final_list pc sc fmlls of
@@ -1607,9 +2481,7 @@ Proof
   xmatch
   >- (
     xcon>>xsimpl>>
-    qexists_tac`fmlls`>>
-    simp[SUM_TYPE_def,STRING_TYPE_def]>>
-    xsimpl)>>
+    simp[SUM_TYPE_def,STRING_TYPE_def])>>
   qmatch_asmsub_rename_tac`sc.root = SOME r`>>
   xlet_autop>>
   xif
@@ -1624,13 +2496,9 @@ Proof
     >- (
       rpt xlet_autop>>
       xcon>>xsimpl>>
-      qexists_tac`fmlls`>>
-      simp[SUM_TYPE_def]>>
-      xsimpl)>>
+        simp[SUM_TYPE_def])>>
     xcon>>xsimpl>>
-    qexists_tac`fmlls`>>
-    simp[SUM_TYPE_def,STRING_TYPE_def]>>
-    xsimpl)>>
+    simp[SUM_TYPE_def,STRING_TYPE_def])>>
   xlet`POSTv uv. ARRAY_OF vcclause_TYPE fmlv fmlls *
     &BOOL (contains_unit_list fmlls r) uv`
   >- (
@@ -1640,17 +2508,13 @@ Proof
   reverse xif
   >- (
     xcon>>xsimpl>>
-    qexists_tac`fmlls`>>
-    simp[SUM_TYPE_def,STRING_TYPE_def]>>
-    xsimpl)>>
+    simp[SUM_TYPE_def,STRING_TYPE_def])>>
   xlet_autop>>
   gvs[is_data_ext_lit_run_Ev_def]>>
   reverse xif
   >- (
     xcon>>xsimpl>>
-    qexists_tac`fmlls`>>
-    simp[SUM_TYPE_def,STRING_TYPE_def]>>
-    xsimpl)>>
+    simp[SUM_TYPE_def,STRING_TYPE_def])>>
   xlet_autop>>
   gvs[get_scp_def]>>
   xapp>>

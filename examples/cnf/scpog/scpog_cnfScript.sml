@@ -195,17 +195,6 @@ Proof
   Cases_on`i`>>Cases_on`j`>>gvs[]
 QED
 
-Theorem all_disjoint_APPEND:
-  ∀xs.
-  all_disjoint (xs ++ ys) ⇔
-  all_disjoint xs ∧ all_disjoint ys ∧
-  ∀x y. MEM x xs ∧ MEM y ys ⇒ DISJOINT x y
-Proof
-  Induct>>rw[all_disjoint_CONS]
-  >- simp[all_disjoint_def]>>
-  metis_tac[]
-QED
-
 Theorem all_disjoint_SUBSET:
   LIST_REL (λx y. y ⊆ x) xs ys ∧
   all_disjoint xs ⇒
@@ -546,3 +535,40 @@ Definition models_def:
   models D ws = IMAGE (λw. D ∩ w) ws
 End
 
+Theorem vars_scp_SUBSET:
+  ∀ns r.
+  dir_scp D Y E ns ∧
+  (var_ilit r ∈ D ∪ Y ∨ MEM (var_ilit r) (MAP FST ns)) ⇒
+  vars_scp T r ns ⊆ D ∪ Y
+Proof
+  Induct
+  >- (rw[vars_scp_def]>>gvs[])>>
+  Cases>>
+  rw[]>>
+  gvs[vars_scp_def,dir_scp_def]>>
+  rw[]>>
+  gvs[]>>
+  TOP_CASE_TAC>>
+  gvs[EVERY_MEM,is_data_ext_lit_def,BIGUNION_SUBSET,PULL_EXISTS]>>
+  metis_tac[IN_UNION]
+QED
+
+Theorem all_disjoint_FILTER:
+  ∀ls.
+  (∀x. LENGTH (FILTER (λi. x ∈ f i) ls) ≤ 1) ⇒
+  all_disjoint (MAP f ls)
+Proof
+  Induct
+  >- rw[all_disjoint_def]>>
+  rw[all_disjoint_CONS,MEM_MAP]
+  >- (
+    rw[DISJOINT_ALT]>>
+    strip_tac>>
+    first_x_assum(qspec_then`x` mp_tac)>>
+    simp[DECIDE``1 ≤ n ⇔ n ≠ 0n``,FILTER_EQ_NIL,EXISTS_MEM]>>
+    metis_tac[])>>
+  first_x_assum irule>>
+  rw[]>>
+  first_x_assum(qspec_then`x` mp_tac)>>
+  rw[]
+QED

@@ -82,7 +82,7 @@ val r = cml_trans init_sc_def;
 
 Definition print_result_def:
   (print_result (INL ()) = «s VERIFIED UNSAT\n») ∧
-  (print_result (INR (r,scp)) =
+  (print_result (INR r) =
     «s VERIFIED CPOG REPRESENTATION\n»)
 End
 
@@ -271,9 +271,8 @@ Proof
   qexistsl_tac [`print_result rv`,`«»`]>>
   simp[STD_streams_stderr,add_stdo_nil]>>
   reverse conj_tac >- xsimpl>>
-  namedCases_on`rv` ["u","rs"]
+  namedCases_on`rv` ["u","r"]
   >- (Cases_on`u`>>gvs[print_result_def])>>
-  namedCases_on`rs` ["r scp"]>>
   gvs[print_result_def]
 QED
 

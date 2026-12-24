@@ -4,7 +4,7 @@
 *)
 Theory scpog_list
 Ancestors
-  scpog_cnf scpog cnf ccnf ccnf_dm ccnf_list mlvector
+  scpog_cnf scpog_eval scpog scpog_sweep cnf ccnf ccnf_dm ccnf_list mlvector
 Libs
   preamble basis
 
@@ -526,89 +526,59 @@ Proof
   simp[contains_unit_list_def,contains_unit_list_aux]
 QED
 
-Definition iter_input_fml_def:
-  iter_input_fml i n fmlls P =
-    if n < i then T
+(* The clauses with an id from i to n *)
+(* TMC *)
+Definition input_clauses_def:
+  input_clauses i n fmlls =
+    if n < i then []
     else
       let v = any_el i fmlls vcc_none in
-      (v = vcc_none ∨ P (toList v)) ∧
-      iter_input_fml (i+1) n fmlls P
+      if v = vcc_none then input_clauses (i+1) n fmlls
+      else v::input_clauses (i+1) n fmlls
 Termination
   WF_REL_TAC`measure (λ(a,b,_). b+1-a)`
 End
 
-Theorem fml_rel_iter_input_fml:
-  ∀i nc fmlls P.
-  fml_rel fml fmlls ∧ wf_fml fml ⇒
-  (iter_input_fml i nc fmlls P ⇔
-  ∀v n. i ≤ n ∧ n ≤ nc ∧ FLOOKUP fml n = SOME v ⇒ P (toList v))
+Theorem MEM_input_clauses:
+  ∀i n fmlls.
+  MEM v (input_clauses i n fmlls) ⇔
+  ∃k. i ≤ k ∧ k ≤ n ∧ any_el k fmlls vcc_none = v ∧ v ≠ vcc_none
 Proof
-  ho_match_mp_tac iter_input_fml_ind>>
+  ho_match_mp_tac input_clauses_ind>>
   rw[]>>
-  simp[Once iter_input_fml_def]>>
-  Cases_on`nc < i`>>gvs[]
+  once_rewrite_tac[input_clauses_def]>>
+  Cases_on`n < i`
   >- (
-    rpt strip_tac>>
-    `F` by decide_tac)>>
-  Cases_on`FLOOKUP fml i`
-  >- (
-    `any_el i fmlls vcc_none = vcc_none` by metis_tac[wf_fml_any_el_vcc_none]>>
     simp[]>>
-    eq_tac>>rw[]
-    >- (
-      `n ≠ i` by (strip_tac>>gvs[])>>
-      qpat_x_assum`∀v n. i + 1 ≤ n ∧ _ ⇒ _` irule>>
-      qexists_tac`n`>>simp[])>>
-    qpat_x_assum`∀v n. i ≤ n ∧ _ ⇒ _` irule>>
-    qexists_tac`n`>>simp[])>>
-  rename1`FLOOKUP fml i = SOME v`>>
-  `any_el i fmlls vcc_none = v` by (
-    gvs[fml_rel_def]>>
-    first_x_assum(qspec_then`i` mp_tac)>>
-    simp[])>>
-  `v ≠ vcc_none` by metis_tac[wf_fml_any_el_vcc_none,NOT_SOME_NONE]>>
-  simp[]>>
-  eq_tac>>rw[]
-  >- (
-    Cases_on`n = i`
-    >- gvs[]>>
-    qpat_x_assum`∀v n. i + 1 ≤ n ∧ _ ⇒ _` irule>>
-    qexists_tac`n`>>simp[])
-  >- (
-    qpat_x_assum`∀v n. i ≤ n ∧ _ ⇒ _` irule>>
-    qexists_tac`i`>>simp[])>>
-  qpat_x_assum`∀v n. i ≤ n ∧ _ ⇒ _` irule>>
-  qexists_tac`n`>>simp[]
+    metis_tac[NOT_LESS,LESS_EQ_TRANS])>>
+  `∀k. i ≤ k ⇔ k = i ∨ i + 1 ≤ k` by simp[]>>
+  rw[]>>
+  metis_tac[NOT_LESS]
 QED
 
-Definition clean_list_def:
-  clean_list i fmlls =
-  if LENGTH fmlls <= i
-  then fmlls
-  else
-    clean_list (i+1) (LUPDATE vcc_none i fmlls)
-Termination
-  WF_REL_TAC`measure (λ(i,f). LENGTH f - i)`>>rw[]
-End
+Theorem fml_rel_input_clauses:
+  fml_rel fml fmlls ∧ wf_fml fml ⇒
+  set (MAP toList (input_clauses 0 nc fmlls)) = get_input_fml nc fml
+Proof
+  rw[EXTENSION,MEM_MAP,MEM_input_clauses,get_input_fml_def]>>
+  `∀k v. any_el k fmlls vcc_none = v ∧ v ≠ vcc_none ⇔
+    FLOOKUP fml k = SOME v` by (
+    rpt gen_tac>>
+    drule_all wf_fml_any_el_vcc_none>>
+    disch_then (qspec_then`k` assume_tac)>>
+    fs[fml_rel_def]>>
+    first_x_assum (qspec_then`k` mp_tac)>>
+    TOP_CASE_TAC>>
+    rw[]>>
+    metis_tac[])>>
+  metis_tac[]
+QED
 
 Definition check_inputs_scp_list_def:
   check_inputs_scp_list r pc scp fmlls =
-  let fmlls = clean_list (pc.nc+1) fmlls in
-  if ISL (check_dec scp) then NONE
-  else
-  if is_data_var pc (var_ilit r)
-  then
-    if iter_input_fml 0 pc.nc fmlls (MEM r)
-    then SOME (INR (r,scp))
-    else NONE
-  else
-    let ns = map_scpnv pc scp in
-    let ov = alist_to_vec ns in
-    let iter = LENGTH scp in
-    if iter_input_fml 0 pc.nc fmlls
-      (falsify_top pc iter (var_ilit r) ov)
-    then SOME (INR (r,scp))
-    else NONE
+  if check_circuit r pc.nv scp (input_clauses 0 pc.nc fmlls)
+  then SOME (INR r)
+  else NONE
 End
 
 Definition check_final_list_def:
@@ -630,57 +600,25 @@ Definition check_final_list_def:
         NONE
 End
 
-Theorem any_el_clean_list:
-  ∀j fmlls.
-  k < j ⇒
-  any_el k (clean_list j fmlls) vcc_none = any_el k fmlls vcc_none
-Proof
-  ho_match_mp_tac clean_list_ind>>
-  rw[]>>
-  simp[Once clean_list_def]>>
-  rw[]>>
-  simp[any_el_ALT,EL_LUPDATE]
-QED
-
-Theorem iter_input_fml_cong:
-  ∀i n fmlls P.
-  (∀k. i ≤ k ∧ k ≤ n ⇒
-    any_el k fmlls vcc_none = any_el k fmlls' vcc_none) ⇒
-  (iter_input_fml i n fmlls P ⇔ iter_input_fml i n fmlls' P)
-Proof
-  ho_match_mp_tac iter_input_fml_ind>>
-  rw[]>>
-  once_rewrite_tac[iter_input_fml_def]>>
-  Cases_on`n < i`>>simp[]>>
-  `any_el i fmlls vcc_none = any_el i fmlls' vcc_none` by simp[]>>
-  `iter_input_fml (i + 1) n fmlls P ⇔ iter_input_fml (i + 1) n fmlls' P` by (
-    qpat_x_assum`¬(n < i) ⇒ _` irule>>
-    simp[])>>
-  simp[]
-QED
-
-Theorem iter_input_fml_clean_list:
-  iter_input_fml i nc (clean_list (nc + 1) fmlls) P =
-  iter_input_fml i nc fmlls P
-Proof
-  irule iter_input_fml_cong>>
-  simp[any_el_clean_list]
-QED
-
 Theorem fml_rel_check_inputs_scp_list:
-  fml_rel fml fmlls ∧ wf_fml fml ⇒
-  check_inputs_scp_list r pc sc fmlls =
-  check_inputs_scp r pc sc fml
+  fml_rel fml fmlls ∧ wf_fml fml ∧
+  good_pc pc ∧ conf_inv pc sc ∧ r ≠ 0 ∧
+  is_data_ext_lit_run pc sc.Ev r ⇒
+  check_inputs_scp_list r pc sc.scp fmlls =
+  check_inputs_scp r pc sc.scp fml
 Proof
   strip_tac>>
-  drule_all fml_rel_iter_input_fml>>
+  drule_all check_circuit_thm>>
+  drule_all fml_rel_input_clauses>>
+  disch_then (qspec_then`pc.nc` (assume_tac o SYM))>>
   strip_tac>>
   simp[check_inputs_scp_list_def,check_inputs_scp_def,
-    iter_input_fml_clean_list,get_input_fml_def,PULL_EXISTS]
+    EVERY_MEM,MEM_MAP,PULL_EXISTS]
 QED
 
 Theorem fml_rel_check_final_list:
-  fml_rel fml fmlls ∧ wf_fml fml ⇒
+  fml_rel fml fmlls ∧ wf_fml fml ∧
+  good_pc pc ∧ conf_inv pc sc ⇒
   check_final_list pc sc fmlls =
   check_final pc sc fml
 Proof
@@ -714,7 +652,8 @@ Theorem check_scp_final_list_sound:
     init_sc (REPLICATE n 0) 1 = SOME res ⇒
   case res of
     INL () => {w | satisfies_cfml w (set fml)} = {}
-  | INR (r,scp) =>
+  | INR r =>
+    ∃scp.
     circuit_of ls = (SOME r, scp) ∧
     models (get_data_vars pc) (sat_scp F r scp) =
       models (get_data_vars pc) {w | satisfies_cfml w (set fml)} ∧
@@ -733,19 +672,20 @@ Proof
     simp[wf_fml_def,range_build_cfml,MEM_MAP,PULL_EXISTS,toList_thm]>>
     gvs[EVERY_MEM])>>
   strip_tac>>
+  drule_all check_scpsteps_init_conf_inv>>
+  strip_tac>>
   drule_all fml_rel_check_final_list>>
   strip_tac>>
   gvs[]>>
-  namedCases_on`res` ["u","rs"]
+  namedCases_on`res` ["u","r"]
   >- (
     gvs[]>>
     drule_all scpog_soundness_special>>
     simp[])>>
-  namedCases_on`rs` ["r scp"]>>
   drule_all scpog_soundness>>
   strip_tac>>
   drule check_scpsteps_circuit_of>>
-  `sc'.root = SOME r ∧ sc'.scp = scp` by
+  `sc'.root = SOME r` by
     gvs[check_final_def,check_inputs_scp_def,AllCaseEqs()]>>
   simp[]
 QED
@@ -761,7 +701,8 @@ Theorem check_scp_final_list_conv_sound:
     init_sc (REPLICATE n 0) 1 = SOME res ⇒
   case res of
     INL () => unsatisfiable_cnf (set cfml)
-  | INR (r,scp) =>
+  | INR r =>
+    ∃scp.
     circuit_of ls = (SOME r, scp) ∧
     models (get_data_vars pc) (sat_scp F r scp) =
       models (get_data_vars pc) {w | satisfies_cnf w (set cfml)} ∧

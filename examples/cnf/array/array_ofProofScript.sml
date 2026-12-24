@@ -228,6 +228,32 @@ Proof
   simp[LIST_REL_TAKE,LIST_REL_DROP]
 QED
 
+Theorem ARRAY_OF_copyVec_spec:
+  ∀A xs ys av vv off offv.
+  VECTOR_TYPE A (Vector xs) vv ∧ NUM off offv ∧
+  off + LENGTH xs ≤ LENGTH ys ⇒
+  app (p:'ffi ffi_proj) Array_copyVec_v
+    [vv; av; offv]
+    (ARRAY_OF A av ys)
+    (POSTv uv.
+      ARRAY_OF A av (TAKE off ys ++ xs ++ DROP (off + LENGTH xs) ys))
+Proof
+  rw[ARRAY_OF_def,VECTOR_TYPE_def]>>
+  xpull>>
+  rename1`LIST_REL A xs us`>>
+  imp_res_tac LIST_REL_LENGTH>>
+  `vs = TAKE off vs ++ TAKE (LENGTH us) (DROP off vs) ++
+    DROP (LENGTH us + off) vs` by
+    rewrite_tac[GSYM DROP_DROP_T,GSYM APPEND_ASSOC,TAKE_DROP]>>
+  pop_assum SUBST1_TAC>>
+  xapp_spec array_copyVec_spec>>
+  qexistsl_tac [`emp`,`TAKE (LENGTH us) (DROP off vs)`,`TAKE off vs`,
+    `DROP (LENGTH us + off) vs`]>>
+  xsimpl>>
+  rpt (irule_at Any LIST_REL_APPEND_suff)>>
+  simp[EVERY2_TAKE,EVERY2_DROP]
+QED
+
 Theorem LIST_REL_unique:
   (∀x y v. A x v ∧ A y v ⇒ x = y) ⇒
   ∀xs ys vs. LIST_REL A xs vs ∧ LIST_REL A ys vs ⇒ xs = ys
