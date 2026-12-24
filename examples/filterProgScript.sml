@@ -165,7 +165,7 @@ val matcher_pre_lem = Q.prove(
 
 val _ = cml_trans match_string_def
 
-(* val _ = translate(word_bit_test |> spec64); *)
+(* val _ = cml_trans(word_bit_test |> spec64); *)
 
 (* TODO: this is largely copied from the bootstrap translation
          can it be properly abstracted out? *)
@@ -474,7 +474,7 @@ QED
 
 (*---------------------------------------------------------------------------*)
 (* Loop processing input stream. Currently limited to strings <= 256 chars.  *)
-(* This is not a HOL function so is not being pushed through translate.      *)
+(* This is not a HOL function so is not being pushed through cml_trans.      *)
 (*---------------------------------------------------------------------------*)
 
 val dummyarr_e = ``(App Aw8alloc [Lit (IntLit 0); Lit (Word8 0w)])``

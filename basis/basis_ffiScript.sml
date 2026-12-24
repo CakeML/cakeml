@@ -187,7 +187,7 @@ End
    They can be generalised to admit a wider class of ext should a caller need it.
    What the proofs actually require is that ext leaves the UStream part of infds
    and inode_tbl alone -- File inodes are irrelevant here -- so the generalised
-   form would take such a precondition as an antecedent, and the ext branches
+   form would take such a side condition as an antecedent, and the ext branches
    would transfer that property through the induction instead of being discharged
    as impossible. *)
 

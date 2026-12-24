@@ -96,7 +96,7 @@ Overload axiom_free = ``λl. EVERY (λu. ∀p. u ≠ NewAxiom p) l``
    to ctxt visits precisely the suffixes of ctxt. Any suffix that still has
    c0 below it is therefore one of them, and the update sitting directly on
    top of such a suffix is one the chain performed - which is where every
-   freshness precondition below comes from.
+   freshness side condition below comes from.
    ------------------------------------------------------------------------ *)
 
 (* the chain cannot already have arrived at c0, since c0 sits strictly below

@@ -109,8 +109,8 @@ val res = start_dynamic_init_fixed_store_translation
 
 (* the pure parts of the assembler loop *)
 
-(* pad_nops with no padding for an empty nop, so that it has no side
-   condition *)
+(* pad_nops with no padding for an empty nop, so that its precondition
+   always holds *)
 Theorem pad_nops_alt[local]:
   pad_nops nop len bytes =
     if len ≤ LENGTH bytes ∨ NULL nop then bytes

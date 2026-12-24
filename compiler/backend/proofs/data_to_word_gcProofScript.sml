@@ -7243,7 +7243,7 @@ Proof
     \\ simp [Once v_inv_def]
     \\ strip_tac
     \\ rpt var_eq_tac
-    (* Discard the unused MutBlock precondition. *)
+    (* Discard the unused MutBlock side condition. *)
     \\ qpat_x_assum
          `!tg fin ls centre rs.
             lookup r refs = SOME (MutBlock tg fin ls centre rs) ==> ~r1`

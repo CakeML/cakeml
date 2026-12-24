@@ -12,7 +12,8 @@ sig
 
     (* cml_trans_pre translates a definition whose translation gets a
        precondition, and returns the definition of the precondition. It fails
-       if the translation does not get a precondition. The string gives the
+       for a non-recursive function that needs none; a recursive function
+       always gets one, even if it is trivially true. The string gives the
        names of the preconditions, one for each function of a mutually
        recursive definition, separated by spaces; the empty string gives the
        default names, f_pre for a function f. The precondition of a recursive

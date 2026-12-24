@@ -40,7 +40,8 @@ sig
 
     (* Translation functions, in the style of cml_trans etc. from
        ml_translatorLib: cml_m_trans fails if the translation would get a
-       precondition, cml_m_trans_pre requires one and returns its definition.
+       precondition, cml_m_trans_pre returns the definition of one, and fails
+       for a non-recursive function that needs none, as cml_trans_pre does.
        The string gives the names of the preconditions, separated by spaces;
        the empty string gives the default names f_pre for a function f. The
        auto variants also translate the definitions of the constants that

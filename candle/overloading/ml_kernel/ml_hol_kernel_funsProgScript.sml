@@ -560,7 +560,7 @@ val def = MAX_LIST_def |> cml_trans
 Proof
 QED*)
 
-(*val def = FOLDL |> translate*)
+(*val def = FOLDL |> cml_trans*)
 
 Theorem lambda_lemma[local]:
   (λx y. (λ(a,b) c. P a b c) y x) = λc (a,b). P a b c

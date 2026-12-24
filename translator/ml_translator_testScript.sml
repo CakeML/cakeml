@@ -177,7 +177,7 @@ val _ = update_precondition induction_fold_pre;
 val induction_fold_complete = fetch "-" "induction_fold_v_thm"
                               |> SPEC_ALL |> UNDISCH_ALL;
 val _ = null (hyp induction_fold_complete) orelse
-        failwith "Nested-datatype fold induction was not discharged";
+        failwith "Nested-datatype fold retained a precondition";
 
 (* Partial patterns must retain their domain precondition after flattening. *)
 val _ = ((cml_trans listTheory.LAST_DEF; false) handle HOL_ERR _ => true)
@@ -514,7 +514,7 @@ End
 
 val _ = register_exn_type ``:exn_type``
 
-(* test no_ind *)
+(* test cml_trans_pre on a recursive function *)
 
 Theorem word64_msb_thm[local]:
   !w. word_msb (w:word64) =
@@ -597,7 +597,7 @@ End
 
 val _ = register_type ``:tt``;
 
-(* test no_ind again *)
+(* test cml_trans_pre on a recursive function again *)
 
 Definition test3_def:
   test3 x =
@@ -1191,7 +1191,7 @@ val _ = List.app (fn (name, primitive) => let
    ("smallint_mod_str_pre_test", “UnsafeIndexArith (ast$Mod RoundDown)”),
    ("smallint_lt_str_pre_test", “UnsafeIndexTest (Compare Lt)”)];
 
-(* if ptr_eq: a pointer-equality fast path. The precondition
+(* if ptr_eq: a pointer-equality fast path. The proof obligation
    x = y ⇒ t1 = t2 is discharged automatically when simp can prove it. *)
 Definition ptr_eq_fast_eq_def:
   ptr_eq_fast_eq (xs:num list) ys = if ptr_eq xs ys then T else xs = ys
@@ -1213,8 +1213,8 @@ End
 val _ = check_precondition ptr_eq_pre_test_def
   “λ(x:num) (y:num). x ≠ y”;
 
-(* assert_shape: translated to an Assert expression, with the shape side
-   condition discharged from the refinement invariant *)
+(* assert_shape: translated to an Assert expression, with the proof
+   obligation on the shape discharged from the refinement invariant *)
 Definition assert_shape_test_def:
   assert_shape_test (xs:(mlstring # num) list) =
     LENGTH (assert_shape (ListA (TupleA [PrimA StrT; PrimA IntT])) xs)

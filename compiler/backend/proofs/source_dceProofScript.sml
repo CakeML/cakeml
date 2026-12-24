@@ -1914,7 +1914,7 @@ Proof
   gvs [extend_dec_env_def, sem_env_component_equality]
 QED
 
-(* nsAppend's lookup as a deterministic rewrite: the preconditions of
+(* nsAppend's lookup as a deterministic rewrite: the side conditions of
    nsLookup_nsAppend_some/none amount to a single module lookup, since a
    failed one-step module lookup makes every longer path fail too *)
 Theorem nsLookup_Long_nsLookupMod[local]:

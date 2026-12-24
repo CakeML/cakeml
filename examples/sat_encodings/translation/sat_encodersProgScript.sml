@@ -87,7 +87,7 @@ Proof
   >> rw[Once el_pre_def]
 QED
 
-val res = cml_trans_pre "encode_eqconst_pre" encode_eqConst_def; (* side *)
+val res = cml_trans_pre "encode_eqconst_pre" encode_eqConst_def;
 
 val encode_eqconst_pre_def = fetch "-" "encode_eqconst_pre_def";
 
@@ -106,7 +106,7 @@ QED
 
 val _ = update_precondition encode_eqconst_pre;
 
-val res = cml_trans_pre "encode_leqconst_pre" encode_leqConst_def; (* side *)
+val res = cml_trans_pre "encode_leqconst_pre" encode_leqConst_def;
 
 val encode_leqconst_pre_def = fetch "-" "encode_leqconst_pre_def";
 

@@ -798,7 +798,7 @@ QED
 
 (* The inlined form of a Call evaluates exactly like the Call it replaces:
    the extra environment entries are unreachable, and the two differ on a
-   [Ret]-raise only, which the precondition excludes. *)
+   [Ret]-raise only, which the side condition excludes. *)
 Theorem evaluate_inlined_call[local]:
   lookup n t.code = SOME (LENGTH ys,body,md) ∧
   FST (evaluate ([Call ticks (SOME n) ys NONE],env,t)) ≠
