@@ -175,7 +175,7 @@ Proof
   \\ imp_res_tac upd_blocks_erase \\ gvs[erase_asec_def]
 QED
 
-Theorem remove_labels_loop_erase[local]:
+Theorem remove_labels_loop_erase:
   ∀clock c A nop ffis pos init_labs aprog aprog1 labs.
     remove_labels_loop clock c A nop ffis pos init_labs aprog =
       SOME (aprog1, labs) ⇒
@@ -204,7 +204,7 @@ Proof
   \\ Cases \\ rw[init_blocks_def, erase_ablock_def, MAP_FST_init_instrs]
 QED
 
-Theorem erase_init_sec[local,simp]:
+Theorem erase_init_sec[simp]:
   erase_asec (init_sec A s) = s
 Proof
   Cases_on `s` \\ simp[init_sec_def, erase_asec_def, erase_init_blocks]

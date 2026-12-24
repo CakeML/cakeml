@@ -345,7 +345,8 @@ Proof
     \\ gvs[] \\ res_tac \\ fs[x64_flag_rel_def])
   \\ gvs[x64_isem_not_flags, asm_x64_enc_not_flags, asm_x64_ok_not_flags]
   \\ Q.ISPECL_THEN [`x64_target`] mp_tac (GEN_ALL inst_correct_asm)
-  \\ simp[inst_correct_def, asm_instance_def, asm_assembler_def]
+  \\ simp[inst_correct_def, asm_instance_def, checked_assembler_def,
+          asm_assembler_def]
   \\ disch_then (qspecl_then [`mc`,`x64_to_asm i`,`m`,`ds`,`d`,`t`,`ms`,`p`,
                               `labs`,`ffi`] mp_tac)
   \\ impl_tac >- (gvs[] \\ simp[x64_target_def] \\ first_assum ACCEPT_TAC)
@@ -407,6 +408,6 @@ Proof
   \\ `assembler_ok x64_target.config x64_assembler`
        by simp[x64_target_def, assembler_ok_x64]
   \\ simp[]
-  \\ conj_tac >- (qexistsl_tac [`c`,`c'`] \\ gvs[])
-  \\ qexists_tac `x64_flag_rel` \\ simp[inst_correct_x64, cond_correct_x64]
+  \\ qexistsl_tac [`x64_assembler`,`c`,`c'`,`x64_flag_rel`]
+  \\ gvs[inst_correct_x64, cond_correct_x64]
 QED

@@ -2433,6 +2433,7 @@ Proof
   \\ drule labels_ok_imp
   \\ simp[]
   \\ strip_tac
+  \\ conj_tac >- suspend "encoding"
   \\ conj_tac >- suspend "disjoint"
   \\ ‘(cake_configs (:'a) mc.target.config c' syntax i).stack_conf.perf_calls = F’
      by (drule cake_orac_config_eqs \\ fs [backend_config_ok_def])
@@ -2453,6 +2454,45 @@ QED
 Resume good_code_lab_oracle[labels]:
     drule_then (match_mp_tac o Q.SPECL [`syntax`,`i`]) (Q.GEN `cfg` lab_labels_ok_oracle)
     \\ simp [cake_orac_def, compile_inc_progs_defs, stack_to_labTheory.compile_no_stubs_def]
+QED
+
+Resume good_code_lab_oracle[encoding]:
+    fs [backend_config_ok_def]
+    \\ irule prog_to_section_asm_insts_ok
+    \\ simp[Abbr`ppg`]
+    \\ irule stack_namesProofTheory.stack_names_stack_asm_ok
+    \\ drule cake_orac_config_eqs
+    \\ strip_tac
+    \\ simp[Once EVERY_MAP]
+    \\ simp[LAMBDA_PROD]
+    \\ simp[stack_removeTheory.prog_comp_def]
+    \\ simp[Once EVERY_MEM, FORALL_PROD]
+    \\ rpt gen_tac \\ strip_tac
+    \\ irule stack_removeProofTheory.stack_remove_comp_stack_asm_name
+    \\ simp[]
+    \\ rfs [stack_removeProofTheory.arch_size]
+    \\ conj_tac >- fs[mc_conf_ok_def]
+    \\ rpt (conj_tac >- ( fs[] \\ EVAL_TAC \\ fs[] ))
+    \\ pop_assum mp_tac
+    \\ simp[Once MEM_MAP, EXISTS_PROD]
+    \\ simp[stack_allocTheory.prog_comp_def]
+    \\ simp[FST_EQ_EQUIV]
+    \\ strip_tac
+    \\ qhdtm_x_assum`comp`mp_tac
+    \\ specl_args_of_then``stack_alloc$comp`` stack_allocProofTheory.stack_alloc_comp_stack_asm_name
+          (Q.ISPEC_THEN`mc.target.config`mp_tac o Q.GEN`c`)
+    \\ ntac 2 strip_tac \\ fs[]
+    \\ rfs []
+    \\ first_x_assum match_mp_tac
+    \\ qmatch_asmsub_abbrev_tac`compile_word_to_stack ac F kkk pp qq`
+    \\ Cases_on`compile_word_to_stack ac F kkk pp qq`
+    \\ fs[Abbr`ac`]
+    \\ drule compile_word_to_stack_convs
+    \\ impl_tac
+    >- suspend "word_convs"
+    \\ simp[EVERY_MEM, FORALL_PROD] \\ fs[]
+    \\ disch_then drule
+    \\ simp[]
 QED
 
 Resume good_code_lab_oracle[disjoint]:
@@ -2480,6 +2520,50 @@ Resume good_code_lab_oracle[disjoint]:
     \\ metis_tac []
 QED
 
+Resume good_code_lab_oracle[word_convs]:
+      simp []
+      \\ reverse conj_tac
+      >- ( fs[Abbr`kkk`] \\ drule_then (simp o single) cake_orac_config_eqs )
+      \\ qmatch_asmsub_abbrev_tac`Abbrev (pp = MAP _ pp0)`
+      \\ drule_then assume_tac (GEN_ALL MAP_full_compile_single_to_compile)
+      \\ drule_then (rfs o single) cake_orac_config_eqs
+      \\ drule compile_to_word_conventions2
+      \\ impl_tac
+      >- (fs[Abbr‘pp0’]>>
+          irule_at Any EVERY_MONOTONIC>>
+          qexists ‘λx. wordConvs$no_share_inst (FST $ SND $ SND x)’>>
+          simp[FORALL_PROD]>>
+          fs[EVERY_MAP,LAMBDA_PROD]>>
+          simp[data_to_wordTheory.compile_part_def]>>
+          simp[EVERY_MEM]>>rw[]>>
+          pairarg_tac>>fs[]>>
+          irule comp_no_share_inst>>metis_tac[PAIR])
+      \\ simp[]
+      \\ simp[EVERY_MEM, UNCURRY, Abbr`kkk`]
+      \\ rw[]
+      \\ first_x_assum drule
+      (* kills a bad split *)
+      \\ simp[CONJ_ASSOC]
+      \\ rename1`_ ∧ P ⇒ _`
+      \\ rw[]
+      \\ first_x_assum irule
+      \\ simp[Abbr`pp0`, FORALL_PROD]
+      \\ simp[MEM_MAP, EXISTS_PROD]
+      \\ simp[data_to_wordTheory.compile_part_def]
+      \\ simp[PULL_EXISTS]
+      \\ rw[]
+      \\ irule data_to_word_syntaxProofTheory.comp_no_inst
+      \\ simp []
+      \\ EVAL_TAC
+      \\ fs[backend_config_ok_def, asmTheory.int_offset_ok_def,
+            data_to_wordTheory.conf_ok_def]
+      \\ pairarg_tac \\ fs[]
+      \\ pairarg_tac \\ fs[]
+      \\ fsrw_tac[DNF_ss][]
+      \\ conj_tac \\ first_x_assum irule
+      \\ fs[mc_conf_ok_def]
+      \\ fs[]
+QED
 
 Finalise good_code_lab_oracle;
 
@@ -2625,7 +2709,8 @@ Theorem to_lab_good_code_lemma:
   compile aw c.stack_conf c.data_conf lim1 lim2 offs stack_prog = code /\
   compile (asm_conf3:asm_config) F (word_prog:(num # num # wordLang$prog # metadata) list) = (bm, wc, fs, stack_prog) /\
   compile data_conf word_conf asm_conf2 data_prog = (col, word_prog) /\
-  stack_to_labProof$labels_ok code
+  stack_to_labProof$labels_ok code /\
+  asm_insts_ok conf code
   ==>
   lab_to_targetProof$good_code conf LN code
 Proof
@@ -4332,6 +4417,14 @@ Resume compile_correct_evalSem[data_word]:
     metis_tac[ALOOKUP_MEM] ) \\
   `word_to_wordProof$code_rel_ext (dimindex (:'a)) (fromAList t_code) (fromAList p5)` by metis_tac[word_to_wordProofTheory.code_rel_ext_word_to_word] \\
   (* syntactic properties from stack_to_lab *)
+  `asm_insts_ok mc.target.config p7` by (
+    fs[Abbr`p7`,Abbr`stoff`,Abbr`stk`]>>
+    match_mp_tac stack_to_lab_compile_asm_insts_ok>>
+    fs[stackPropsTheory.reg_name_def,Abbr`c4`,mc_conf_ok_def]>>
+    unabbrev_all_tac >>
+    fs[EVERY_MEM,MEM_MAP,PULL_EXISTS,FORALL_PROD]>>rfs[]>>
+    `-8 ≤ (0:int) ∧ (0:int) ≤ 8` by fs[]>>
+    metis_tac[])>>
   `stack_to_labProof$labels_ok p7` by
     (fs[Abbr`p7`]>>
     match_mp_tac stack_to_lab_compile_lab_pres>>
@@ -4653,6 +4746,8 @@ Resume compile_correct_evalSem[lab_target]:
       qpat_x_assum`Abbrev(p7 = _)` mp_tac
       \\ disch_then (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def])
       \\ irule (GEN_ALL to_lab_good_code_lemma)
+      \\ qpat_x_assum `asm_insts_ok _ _` mp_tac \\ simp []
+      \\ disch_tac
       \\ first_x_assum (irule_at Any)
       \\ first_x_assum (irule_at Any)
       \\ simp [data_to_wordTheory.compile_def]
