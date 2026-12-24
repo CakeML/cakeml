@@ -201,8 +201,21 @@ fun xpull_core (g as (_, w)) =
   else
     hclean g
 
-val xpull =
-  xpull_core \\ rpt strip_tac THEN_LT (NTH_GOAL xlocal 1)
+(* On a CF goal, hclean may leave a side goal [is_local F] first, for
+   xlocal, or prove it itself: then xlocal must not be applied to the CF
+   goal, which it would unfold. *)
+local
+  val is_local_tm = prim_mk_const {Thy = "cfHeaps", Name = "is_local"}
+  fun xlocal_if_is_local (g as (_, w)) =
+    if same_const is_local_tm (fst (strip_comb w)) then xlocal g
+    else ALL_TAC g
+in
+val xpull = fn (g as (_, w)) =>
+  if is_sep_imp w orelse is_sep_imppost w then
+    (xpull_core \\ rpt strip_tac THEN_LT (NTH_GOAL xlocal 1)) g
+  else
+    (xpull_core \\ rpt strip_tac THEN_LT (NTH_GOAL xlocal_if_is_local 1)) g
+end
 
 (* [xsimpl] *)
 
@@ -635,7 +648,7 @@ fun xspec ffi_ty f (ttac: thm_tactic) (g as (asl, w)) ctxt =
            ttac (cf_spec ctxt ffi_ty k thm) g ctxt)
         | NONE =>
           raise ERR "xspec" ("Could not find a specification for " ^
-                             fst (dest_const f))
+                             term_to_string f)
 
 (* [xapp] *)
 
