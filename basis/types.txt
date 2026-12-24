@@ -485,7 +485,8 @@ AstSexp.from_locs: Ast.locs -> Sexp.sexp
 AstSexp.from_shapes: Ast.shape_assert list -> Sexp.sexp list
 AstSexp.from_shape: Ast.shape_assert -> Sexp.sexp
 AstSexp.from_funs: (string * (string * Ast.exp)) list -> Sexp.sexp list
-AstSexp.from_pes: (Ast.pat * Ast.exp) list -> Sexp.sexp list
+AstSexp.from_guard: Ast.exp option -> Sexp.sexp
+AstSexp.from_pes: (Ast.pat * (Ast.exp option * Ast.exp)) list -> Sexp.sexp list
 AstSexp.from_exps: Ast.exp list -> Sexp.sexp list
 AstSexp.from_exp: Ast.exp -> Sexp.sexp
 AstSexp.from_ctor: string * Ast.ast_t list -> Sexp.sexp
@@ -521,7 +522,8 @@ AstSexp.to_shapes: Sexp.sexp list -> Ast.shape_assert list option
 AstSexp.to_shape: Sexp.sexp -> Ast.shape_assert option
 AstSexp.opt_mmap: ('a -> 'b option) -> 'a list -> 'b list option
 AstSexp.to_funs: Sexp.sexp list -> (string * (string * Ast.exp)) list option
-AstSexp.to_pes: Sexp.sexp list -> (Ast.pat * Ast.exp) list option
+AstSexp.to_guard: Sexp.sexp -> Ast.exp option option
+AstSexp.to_pes: Sexp.sexp list -> (Ast.pat * (Ast.exp option * Ast.exp)) list option
 AstSexp.to_exps: Sexp.sexp list -> Ast.exp list option
 AstSexp.to_exp: Sexp.sexp -> Ast.exp option
 AstSexp.to_ctor: Sexp.sexp -> (string * Ast.ast_t list) option

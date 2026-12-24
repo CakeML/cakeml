@@ -155,7 +155,7 @@ val _ = parsetest0 ``nE`` ``ptree_Expr nE``
  (SOME ``Let NONE (App Opapp [V «print»; Lit (StrLit «foo»)])
            (Let (SOME «z») (Lit (IntLit 10))
               (Mat (App Opapp [V «g»; V «z»])
-                   [(Pcon NONE [Pvar «x»; Pvar «y»],
+                   [(Pcon NONE [Pvar «x»; Pvar «y»], NONE,
                      Letrec [(«h», «x»,
                               vbinop (Short «+») (V «x») (Lit (IntLit 1)))]
                             (vbinop (Short «+») (V «x») (V «y»)))]))``)
@@ -165,10 +165,10 @@ val _ = parsetest0 ``nE`` ``ptree_Expr nE``
             \ val [h] = f a\
          \ in x + y * h end"
  (SOME ``Mat (App Opapp [V «g»; V «z»])
-             [(Pcon NONE [Pvar «x»; Pvar «y»],
+             [(Pcon NONE [Pvar «x»; Pvar «y»], NONE,
                Mat (App Opapp [V «f»; V «a»])
                    [(Pcon (SOME (Short «::»))
-                          [Pvar «h»; Pcon (SOME (Short «[]»)) []],
+                          [Pvar «h»; Pcon (SOME (Short «[]»)) []], NONE,
                      vbinop (Short «+») (V «x»)
                             (vbinop (Short «*») (V «y») (V «h»)))])]``)
 
@@ -252,7 +252,7 @@ val _ = parsetest0 ``nE`` ``ptree_Expr nE`` "fn x => x"
                    (SOME ``Fun «x» (Var (Short «x»))``)
 val _ = parsetest0 ``nE`` ``ptree_Expr nE`` "fn (x,y) => x + y"
                    (SOME ``Fun «» (Mat (Var (Short «»))
-                                       [(Pcon NONE [Pvar «x»; Pvar «y»],
+                                       [(Pcon NONE [Pvar «x»; Pvar «y»], NONE,
                                          vbinop (Short «+»)
                                                 (Var (Short «x»))
                                                 (Var (Short «y»)))])``)
@@ -267,10 +267,10 @@ val _ = parsetest0 ``nDecl`` ``ptree_Decl`` "fun f 0 NONE = 3"
                    (SOME ``Dletrec locs
                             [(«f»,«»,
                               Mat (Var (Short «»))
-                                  [(Plit (IntLit 0),
+                                  [(Plit (IntLit 0), NONE,
                                     Fun «»
                                         (Mat (Var (Short «»))
-                                             [(Pcon (SOME (Short «NONE»)) [],
+                                             [(Pcon (SOME (Short «NONE»)) [], NONE,
                                                Lit (IntLit 3))]))])]``)
 
 val _ = parsetest0 ``nDecl`` ``ptree_Decl`` "fun f (x,y) (SOME z) = x * y + z"
@@ -278,11 +278,11 @@ val _ = parsetest0 ``nDecl`` ``ptree_Decl`` "fun f (x,y) (SOME z) = x * y + z"
                       ``Dletrec locs
                          [(«f»,«»,
                            Mat (Var (Short «»))
-                               [(Pcon NONE [Pvar «x»; Pvar «y»],
+                               [(Pcon NONE [Pvar «x»; Pvar «y»], NONE,
                                  Fun «»
                                      (Mat (Var (Short «»))
                                           [(Pcon (SOME (Short «SOME»))
-                                                 [Pvar «z»],
+                                                 [Pvar «z»], NONE,
                                             vbinop (Short «+»)
                                                    (vbinop (Short «*»)
                                                            (Var (Short «x»))
@@ -337,25 +337,25 @@ val _ = parsetest0 ``nDecl`` ``ptree_Decl`` "val [] = f x"
 val _ = parsetest0 ``nE`` ``ptree_Expr nE``
                    "case x of [] => 3 | [] :: _ => 1 | (h::t) :: rest => 2"
           (SOME ``Mat (Var (Short «x»))
-                    [(Pcon (SOME (Short «[]»)) [],Lit (IntLit 3));
+                    [(Pcon (SOME (Short «[]»)) [], NONE, Lit (IntLit 3));
                      (Pcon (SOME (Short «::»))
-                               [Pcon (SOME (Short «[]»)) []; Pany],
+                               [Pcon (SOME (Short «[]»)) []; Pany], NONE,
                       Lit (IntLit 1));
                      (Pcon (SOME (Short «::»))
                                [Pcon (SOME (Short «::»))
                                          [Pvar «h»; Pvar «t»];
-                                Pvar «rest»],
+                                Pvar «rest»], NONE,
                       Lit (IntLit 2))]``)
 
 
 val _ = parsetest0 ``nE`` ``ptree_Expr nE`` "case x of [] => 3 | [e, _] => e"
            (SOME ``Mat (Var (Short «x»))
-                     [(Pcon (SOME (Short «[]»)) [],Lit (IntLit 3));
+                     [(Pcon (SOME (Short «[]»)) [], NONE, Lit (IntLit 3));
                       (Pcon (SOME (Short «::»))
                                 [Pvar «e»;
                                  Pcon (SOME (Short «::»))
                                           [Pany;
-                                           Pcon (SOME (Short «[]»)) []]],
+                                           Pcon (SOME (Short «[]»)) []]], NONE,
                        Var (Short «e»))]``)
 
 val _ = parsetest0 ``nE`` ``ptree_Expr nE`` "[3,4]"
@@ -447,9 +447,9 @@ val _ = tytest "('a,bool list)++"
                      (Dlet
                         (Pvar «it»)
                         (Mat (Var (Short «g»))
-                                 [(Pcon (SOME (Short «C»)) [Pvar «p1»],
+                                 [(Pcon (SOME (Short «C»)) [Pvar «p1»], NONE,
                                    Var (Short «e1»));
-                                  (Pvar «p2», Var (Short «e2»))]))``)
+                                  (Pvar «p2», NONE, Var (Short «e2»))]))``)
 
 val _ = parsetest0 ``nREPLTop`` ``ptree_REPLTop``
                    "structure s :> sig type 'a t type ('b,'c) u val z : 'a t end = struct end;"
@@ -463,7 +463,7 @@ val _ = parsetest0 ``nREPLTop`` ``ptree_REPLTop``
 val _ = parsetest0 ``nE`` ``ptree_Expr nE`` "4 handle IntError x => 3 + 4"
                    (SOME ``Handle (Lit (IntLit 4))
                                       [(Pcon (SOME (Short «IntError»))
-                                                [Pvar «x»],
+                                                [Pvar «x»], NONE,
                                         vbinop (Short «+»)
                                                (Lit (IntLit 3))
                                                (Lit (IntLit 4)))]``)
@@ -476,7 +476,7 @@ val _ = parsetest0 ``nE`` ``ptree_Expr nE``
                                   (Handle
                                      (Lit (IntLit 3))
                                      [(Pcon (SOME(Short «IntError»))
-                                                [Pvar«f»],
+                                                [Pvar«f»], NONE,
                                        Lit (IntLit 23))])``);
 
 val _ = parsetest ``nE`` ``ptree_Expr nE``
@@ -626,12 +626,12 @@ val _ = parsetest0 ``nE`` ``ptree_Expr nE``
                   \        | Cons(h,t) => case h of 0 => 0\n\
                   \                               | x => x*2 + len t"
                  (SOME “Mat (V «x»)
-                       [(Pcon (SOME (Short «Nil»)) [],
+                       [(Pcon (SOME (Short «Nil»)) [], NONE,
                          Lit (IntLit 0));
                         (Pcon (SOME (Short «Cons»))
-                              [Pcon NONE [Pvar «h»; Pvar «t»]],
-                        Mat (V «h») [(Plit (IntLit 0), Lit (IntLit 0));
-                                     (Pvar «x»,
+                              [Pcon NONE [Pvar «h»; Pvar «t»]], NONE,
+                        Mat (V «h») [(Plit (IntLit 0), NONE, Lit (IntLit 0));
+                                     (Pvar «x», NONE,
                                       vbinop (Short «+»)
                                              (vbinop (Short «*»)
                                                      (V «x»)
@@ -640,10 +640,10 @@ val _ = parsetest0 ``nE`` ``ptree_Expr nE``
 val _ = parsetest0 “nE” “ptree_Expr nE”
                    "case x of N => e handle C => 0 | D => 1"
                    (SOME “Mat (V «x»)
-                         [(Pc «N» [],
+                         [(Pc «N» [], NONE,
                            Handle (V «e»)
-                                  [(Pc «C» [], Lit (IntLit 0));
-                                   (Pc «D» [], Lit (IntLit 1));])]”)
+                                  [(Pc «C» [], NONE, Lit (IntLit 0));
+                                   (Pc «D» [], NONE, Lit (IntLit 1));])]”)
 val _ = parsetest ``nE`` ``ptree_Expr nE`` "let in 3 end"
 val _ = parsetest ``nE`` ``ptree_Expr nE`` "let ; in 3 end"
 val _ = parsetest ``nE`` ``ptree_Expr nE``
@@ -733,8 +733,8 @@ val _ = parsetest ``nE`` ``ptree_Expr nE`` "fn v => v + 2"
 val _ = parsetest ``nE`` ``ptree_Expr nE`` "#\"a\" + 1"
 val _ = parsetest0 ``nE`` ``ptree_Expr nE`` "case c of #\"a\" => 1 | _ => 2"
                    (SOME ``Mat (Var (Short «c»))
-                               [(Plit (Char #"a"), Lit (IntLit 1));
-                                (Pany, Lit (IntLit 2))]``)
+                               [(Plit (Char #"a"), NONE, Lit (IntLit 1));
+                                (Pany, NONE, Lit (IntLit 2))]``)
 
 (* val _ = parsetest0 ``nE`` ``ptree_Expr nE`` "let val op+ = 3 in f op+ end"
                    NONE *)

@@ -129,7 +129,7 @@ val _ = append_prog
       (Fun «x» (App Eval [Var (Short «x»)]));
      Dlet (Locs (1,2) (2,21)) (Pvar «eval_prim»)
       (Fun «x» (Mat (Var (Short «x»))
-        [(Pcon NONE [Pvar «env»; Pvar «decs»],
+        [(Pcon NONE [Pvar «env»; Pvar «decs»], NONE,
           App Eval [Var (Short «env»); Var (Short «decs»)])]))]``;
 
 Datatype:

@@ -13,7 +13,7 @@ Definition every_exp_def[simp]:
   (every_exp f (Handle e pes) <=>
      f (Handle e pes) /\
      every_exp f e /\
-     EVERY (every_exp f) (MAP SND pes)) /\
+     EVERY (λ(p,g,e). OPTION_ALL (every_exp f) g /\ every_exp f e) pes) /\
   (every_exp f (Con ts es) <=>
      f (Con ts es) /\
      EVERY (every_exp f) es) /\
@@ -35,7 +35,7 @@ Definition every_exp_def[simp]:
   (every_exp f (Mat e pes) <=>
     f (Mat e pes) /\
     every_exp f e /\
-    EVERY (every_exp f) (MAP SND pes)) /\
+    EVERY (λ(p,g,e). OPTION_ALL (every_exp f) g /\ every_exp f e) pes) /\
   (every_exp f (Let n x e) <=>
     f (Let n x e) /\
     every_exp f x /\
@@ -76,7 +76,8 @@ Theorem every_exp_mono:
     (!e. P e ==> P' e) ==> every_exp P e ==> every_exp P' e
 Proof
   ho_match_mp_tac every_exp_ind
-  \\ fsrw_tac [SATISFY_ss] [EVERY_MEM]
+  \\ fsrw_tac [SATISFY_ss] [EVERY_MEM, FORALL_PROD, OPTION_ALL_FORALL]
+  \\ metis_tac []
 QED
 
 Definition every_pat_def[simp]:
@@ -117,8 +118,9 @@ Definition freevars_def[simp]:
   freevars (Lit l) = {} ∧
   freevars (Raise e) = freevars e ∧
   freevars (Handle e pes) =
-      (freevars e ∪ BIGUNION (set (MAP (λ(p,e). freevars e DIFF
-                                   set (MAP Short (pat_bindings p))) pes))) ∧
+      (freevars e ∪ BIGUNION (set (MAP (λ(p,g,e).
+                     (freevars e ∪ (case g of NONE => {} | SOME x => freevars x)) DIFF
+                     set (MAP Short (pat_bindings p))) pes))) ∧
   freevars (Con cn es) = BIGUNION (set (MAP freevars es)) ∧
   freevars (Var n) = {n} ∧
   freevars (Fun n e) = freevars e DIFF {Short n} ∧
@@ -126,8 +128,9 @@ Definition freevars_def[simp]:
   freevars (Log lop x y) = (freevars x ∪ freevars y) ∧
   freevars (If x y z) = (freevars x ∪ freevars y ∪ freevars z) ∧
   freevars (Mat e pes) =
-      (freevars e ∪ BIGUNION (set (MAP (λ(p,e). freevars e DIFF
-                                   set (MAP Short (pat_bindings p))) pes))) ∧
+      (freevars e ∪ BIGUNION (set (MAP (λ(p,g,e).
+                     (freevars e ∪ (case g of NONE => {} | SOME x => freevars x)) DIFF
+                     set (MAP Short (pat_bindings p))) pes))) ∧
   freevars (Let opt x y) =
       (freevars x ∪
        (freevars y DIFF (case opt of SOME n => {Short n} | _ => {}))) ∧
@@ -155,3 +158,22 @@ Definition do_partial_app_def:
         SOME (Closure (env with v := nsBind n v env.v) n' e)
     | _ => NONE
 End
+
+(* The values bound by the right-hand side of an or-pattern survive the
+   reordering of its bindings. *)
+Theorem EVERY_reorder_bindings:
+  pmatch envC s p2 v [] = Match binds ∧
+  PERM (pat_bindings p1) (pat_bindings p2) ∧
+  EVERY P (MAP SND binds) ⇒
+    EVERY P (MAP SND (reorder_bindings (pat_bindings p1) binds))
+Proof
+  rw [semanticPrimitivesTheory.reorder_bindings_def, EVERY_MEM, MEM_MAP,
+      PULL_EXISTS]
+  \\ rename1 `MEM n _`
+  \\ `MAP FST binds = pat_bindings p2`
+    by (drule (CONJUNCT1 pmatch_extend) \\ rw [] \\ simp [])
+  \\ `MEM n (MAP FST binds)` by metis_tac [MEM_PERM]
+  \\ `∃x. ALOOKUP binds n = SOME x` by metis_tac [ALOOKUP_NONE, option_CASES]
+  \\ drule_then assume_tac ALOOKUP_MEM
+  \\ first_x_assum drule \\ simp []
+QED

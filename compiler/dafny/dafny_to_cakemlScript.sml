@@ -62,7 +62,7 @@ End
 Definition cml_tup_case_def:
   cml_tup_case len cml_te cml_e =
   let tup_pvars = GENLIST (λn. Pvar (cml_tup_vname n)) len in
-    Mat cml_te [Pstuple tup_pvars, cml_e]
+    Mat cml_te [Pstuple tup_pvars, NONE, cml_e]
 End
 
 Definition cml_tup_select_def:
@@ -286,7 +286,7 @@ Definition par_assign_def:
            then result_mmap2 assign_single lhss (MAP (Var ∘ Short) vars)
            else return [];
     return (Mat (Stuple (REVERSE rhss))
-                [Pstuple (MAP Pvar (REVERSE vars)), Seqs ass])
+                [Pstuple (MAP Pvar (REVERSE vars)), NONE, Seqs ass])
   od
 End
 
@@ -484,7 +484,7 @@ Definition from_member_decl_def:
       cml_tup <<- Stuple (MAP cml_read_var out_ns);
       cml_body <<-
         Handle cml_body
-          [(Pcon (SOME (mk_id [] «Return»)) [], cml_tup)];
+          [(Pcon (SOME (mk_id [] «Return»)) [], NONE, cml_tup)];
       cml_body <<- cml_new_refs out_ns cml_body;
       return (set_up_cml_fun n ins cml_body)
     od
@@ -503,7 +503,7 @@ Definition from_program_def:
     (* TODO Optimize: Only put mutually recursive functions together *)
     cml_funs <<- Dletrec NoLocs cml_funs;
     main_call <<- Handle (cml_fapp [] «dfy_Main» [Unit])
-              [(Pcon (SOME (mk_id [] «Return»)) [], Unit)];
+              [(Pcon (SOME (mk_id [] «Return»)) [], NONE, Unit)];
     cml_main <<- Dlet NoLocs Pany main_call;
     return ([return_exn;
              cml_dec_to_string_dlet;

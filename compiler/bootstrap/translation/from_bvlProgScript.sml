@@ -119,7 +119,8 @@ val r = cml_trans bvl_constTheory.compile_exp_def;
 val r = cml_auto_trans (bvl_handleTheory.LetLet_def
                    |> SIMP_RULE std_ss [MAPi_enumerate_MAP]);
 
-val r = cml_auto_trans_pre "bvl_handle_compile_pre" bvl_handleTheory.compile_def;
+val r = cml_auto_trans_pre "bvl_handle_compile_pre"
+          (bvl_handleTheory.compile_def |> REWRITE_RULE [GSYM sub_check_def]);
 
 val bvl_handle_compile_pre = Q.prove(`
   ∀x y z. bvl_handle_compile_pre x y z ⇔ T`,
@@ -141,6 +142,19 @@ val bvl_handle_compile_exp_pre = Q.prove(`
   EVAL_TAC \\ rpt strip_tac
   \\ pop_assum(mp_tac o Q.AP_TERM`LENGTH`)
   \\ rw[]) |> update_precondition;
+
+val r = cml_auto_trans_pre "bvl_handle_compile_exp_ex_pre"
+          bvl_handleTheory.compile_exp_ex_def;
+
+Theorem bvl_handle_compile_exp_ex_pre[local]:
+  ∀x y z. bvl_handle_compile_exp_ex_pre x y z ⇔ T
+Proof
+  rw [fetch "-" "bvl_handle_compile_exp_ex_pre_def"]
+  \\ strip_tac \\ gvs []
+  \\ imp_res_tac bvl_handleTheory.compile_sing \\ fs []
+QED
+
+val _ = bvl_handle_compile_exp_ex_pre |> update_precondition;
 
 (* ------------------------------------------------------------------------- *)
 (* bvl_inline                                                                *)

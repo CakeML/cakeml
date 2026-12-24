@@ -55,7 +55,28 @@ Proof
     \\ first_x_assum irule \\ gs []
     \\ first_x_assum drule \\ gs [ref_ok_def])
   >- (
+    gvs [CaseEqs ["bool", "match_result"], v_ok_def, SF SFY_ss]
+    \\ drule_all EVERY_reorder_bindings \\ simp [])
+  >- (
     gvs [CaseEq "match_result", v_ok_def, SF SFY_ss])
+QED
+
+Theorem env_ok_pmatch:
+  pmatch env.c s.refs p v [] = Match binds ∧
+  env_ok ctxt env ∧
+  state_ok ctxt s ∧
+  v_ok ctxt v ⇒
+    env_ok ctxt (env with v := nsAppend (alist_to_ns binds) env.v)
+Proof
+  strip_tac
+  \\ gs [env_ok_def, SF SFY_ss]
+  \\ simp [nsLookup_nsAppend_some, nsLookup_alist_to_ns_some,
+           nsLookup_alist_to_ns_none]
+  \\ rw [] \\ gs [SF SFY_ss]
+  \\ drule_then assume_tac ALOOKUP_MEM
+  \\ drule_then drule (CONJUNCT1 pmatch_v_ok)
+  \\ gs [env_ok_def, state_ok_def, SF SFY_ss, EVERY_MAP, LAMBDA_PROD,
+         EVERY_MEM, FORALL_PROD]
 QED
 
 Theorem env_ok_open_dec_env:
@@ -119,7 +140,7 @@ local
         env_ok ctxt env ∧
         v_ok ctxt v ∧
         v_ok ctxt errv ∧
-        EVERY safe_exp (MAP SND ps) ⇒
+        EVERY (λ(p,g,e). OPTION_ALL safe_exp g ∧ safe_exp e) ps ⇒
           ∃ctxt'.
             (∀v. v_ok ctxt v ⇒ v_ok ctxt' v) ∧
             case res of
@@ -174,8 +195,8 @@ Proof
   >~ [`Lannot`] >- suspend "Lannot"
   >~ [`Open`] >- suspend "Open"
   >~ [`Assert`] >- suspend "Assert"
-  >~ [`[] : (pat # exp) list`] >- suspend "pmatch_Nil"
-  >~ [`_::_ : (pat # exp) list`] >- suspend "pmatch_Cons"
+  >~ [`[] : (pat # exp option # exp) list`] >- suspend "pmatch_Nil"
+  >~ [`_::_ : (pat # exp option # exp) list`] >- suspend "pmatch_Cons"
   >~ [`[]:dec list`] >- suspend "decs_Nil"
   >~ [`_::_::_:dec list`] >- suspend "decs_Cons"
   >~ [`Dlet`] >- suspend "decs_Dlet"
@@ -1134,24 +1155,32 @@ Resume evaluate_v_ok[pmatch_Nil]:
 QED
 
 Resume evaluate_v_ok[pmatch_Cons]:
-  rw [evaluate_def] \\ gs []
-  \\ gvs [AllCaseEqs()]
-  >~ [‘Match env1’] >- (
-    ‘env_ok ctxt (env with v := nsAppend (alist_to_ns env1) env.v)’
-      suffices_by (
-        strip_tac
-        \\ first_x_assum (drule_all_then strip_assume_tac)
-        \\ first_assum (irule_at Any) \\ gs [])
-    \\ gs [env_ok_def, SF SFY_ss]
-    \\ simp [nsLookup_nsAppend_some, nsLookup_alist_to_ns_some,
-             nsLookup_alist_to_ns_none]
-    \\ rw [] \\ gs [SF SFY_ss]
-    \\ drule_then assume_tac ALOOKUP_MEM
-    \\ drule_then drule (CONJUNCT1 pmatch_v_ok)
-    \\ gs [env_ok_def, state_ok_def, SF SFY_ss, EVERY_MAP, LAMBDA_PROD,
-           EVERY_MEM, FORALL_PROD])
-  \\ gs [state_ok_def]
-  \\ first_assum (irule_at Any) \\ gs []
+  rpt gen_tac \\ strip_tac \\ rpt gen_tac \\ strip_tac
+  \\ qpat_x_assum `evaluate_match _ _ _ (_::_) _ = _`
+       (mp_tac o SIMP_RULE std_ss [evaluate_match_def])
+  \\ `EVERY ok_event st.ffi.io_events` by fs [state_ok_def]
+  \\ reverse (Cases_on `ALL_DISTINCT (pat_bindings p)`)
+  >- (simp [] \\ rw [] \\ simp [])
+  \\ Cases_on `pmatch env.c st.refs p v []` \\ simp []
+  >- (strip_tac \\ fs [])
+  >- (rw [] \\ simp [])
+  \\ rename1 `pmatch _ _ _ _ _ = Match binds`
+  \\ qabbrev_tac `env1 = env with v := nsAppend (alist_to_ns binds) env.v`
+  \\ `env_ok ctxt env1`
+    by (qunabbrev_tac `env1` \\ drule_then irule env_ok_pmatch \\ fs [])
+  \\ namedCases_on `g` ["","grd"] \\ fs []
+  \\ Cases_on `evaluate st env1 [grd]`
+  \\ rename1 `evaluate st env1 [grd] = (s1,r)` \\ fs []
+  \\ first_x_assum (drule_all_then (qx_choose_then `ctxt1` strip_assume_tac))
+  \\ reverse (Cases_on `r`) \\ fs []
+  >- (strip_tac \\ qexists_tac `ctxt1` \\ gvs [])
+  \\ `env_ok ctxt1 env1 ∧ env_ok ctxt1 env` by fs [env_ok_def, SF SFY_ss]
+  \\ `v_ok ctxt1 v ∧ v_ok ctxt1 err_v` by fs []
+  \\ `EVERY ok_event s1.ffi.io_events` by fs [state_ok_def]
+  \\ rpt IF_CASES_TAC \\ fs [] \\ strip_tac
+  >~ [`_ = Rerr (Rabort Rtype_error)`] >- (qexists_tac `ctxt1` \\ gvs [])
+  \\ first_x_assum (drule_all_then (qx_choose_then `ctxt2` strip_assume_tac))
+  \\ qexists_tac `ctxt2` \\ fs []
 QED
 
 Resume evaluate_v_ok[decs_Nil]:
