@@ -233,7 +233,7 @@ Proof
           get_scpog fs f2 = SOME stps ∧
           check_scp_final_list stps pc
             (build_cfml_list 1 (conv_cfml cfml) (2 * LENGTH (conv_cfml cfml)))
-            (REPLICATE (2 * LENGTH (conv_cfml cfml)) F)
+            (REPLICATE (2 * LENGTH (conv_cfml cfml)) Plain)
             init_sc (REPLICATE (nv + 1) 0) 1 = SOME rv)`
   >- (
     assume_tac (fetch "-" "init_sc_v_thm")>>

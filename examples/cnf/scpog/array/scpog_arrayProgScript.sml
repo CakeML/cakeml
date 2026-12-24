@@ -34,10 +34,8 @@ val res = cml_trans every_not_is_fresh_def;
 
 val res = cml_trans is_data_var_def;
 val res = cml_trans is_data_ext_lit_run_def;
+val res = cml_trans add_node_def;
 val res = cml_trans check_pro_def;
-val res = cml_trans mk_sko_def;
-val res = cml_trans mk_pro_def;
-val res = cml_trans declare_pro_def;
 val res = cml_trans one_input_def;
 val res = cml_trans check_sum_def;
 val res = cml_trans mk_sum_def;
@@ -51,6 +49,12 @@ Definition mk_cl_def:
 End
 
 val res = cml_trans mk_cl_def;
+
+Definition unit_cl_def:
+  unit_cl (v:num) = [(&v):int]
+End
+
+val res = cml_trans unit_cl_def;
 
 Definition get_nc_def:
   get_nc pc = pc.nc
@@ -66,11 +70,63 @@ val res = cml_trans get_nv_def;
 
 (*** The clause store: the shared clause array and the tag array ***)
 
+Definition is_plain_def:
+  (is_plain Plain ⇔ T) ∧
+  (is_plain _ ⇔ F)
+End
+
+Theorem is_plain_eq[simp]:
+  is_plain t ⇔ t = Plain
+Proof
+  Cases_on`t`>>simp[is_plain_def]
+QED
+
+val res = cml_trans is_plain_def;
+val SCPOG_LIST_TAG_TYPE_def = fetch "-" "SCPOG_LIST_TAG_TYPE_def";
+
+Overload tag_TYPE = ``SCPOG_LIST_TAG_TYPE``
+
+val res = cml_trans neg_lits_def;
+val res = cml_trans_pre "pro_clause_pre" pro_clause_def;
+
+Theorem pro_clause_pre_thm:
+  n ≤ i ∧ i ≤ n + length ls ⇒
+  pro_clause_pre n v ls i
+Proof
+  rw[Once (fetch "-" "pro_clause_pre_def")]
+QED
+
+Quote add_cakeml:
+  fun tag_arr tgs i = Array.lookup tgs Plain i
+End
+
+Theorem tag_arr_spec:
+  NUM i iv
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "tag_arr" (get_ml_prog_state()))
+    [tgv; iv]
+    (ARRAY_OF tag_TYPE tgv tgls)
+    (POSTv v.
+      ARRAY_OF tag_TYPE tgv tgls *
+      &tag_TYPE (any_el i tgls Plain) v)
+Proof
+  rw[]>>
+  xcf "tag_arr" (get_ml_prog_state ())>>
+  xlet`POSTv pv. ARRAY_OF tag_TYPE tgv tgls * &tag_TYPE Plain pv`
+  >- (xcon>>xsimpl>>simp[SCPOG_LIST_TAG_TYPE_def])>>
+  xapp_spec (Q.ISPEC`tag_TYPE` ARRAY_OF_lookup_spec)>>
+  qexistsl_tac [`emp`,`tgls`,`i`,`Plain`]>>
+  xsimpl
+QED
+
 Quote add_cakeml:
   fun all_tagged_arr tgs is =
     case is of
       [] => True
-    | (i::is) => Array.lookup tgs False i andalso all_tagged_arr tgs is
+    | (i::is) =>
+      if is_plain (tag_arr tgs i) then False
+      else all_tagged_arr tgs is
 End
 
 Theorem all_tagged_arr_spec:
@@ -80,33 +136,111 @@ Theorem all_tagged_arr_spec:
   app (p : 'ffi ffi_proj)
     ^(fetch_v "all_tagged_arr" (get_ml_prog_state()))
     [tgv; isv]
-    (ARRAY_OF BOOL tgv tgls)
+    (ARRAY_OF tag_TYPE tgv tgls)
     (POSTv v.
-      ARRAY_OF BOOL tgv tgls *
-      &BOOL (EVERY (λi. any_el i tgls F) is) v)
+      ARRAY_OF tag_TYPE tgv tgls *
+      &BOOL (EVERY (λi. any_el i tgls Plain ≠ Plain) is) v)
 Proof
   Induct>>rw[]>>
   xcf "all_tagged_arr" (get_ml_prog_state ())>>
   gvs[LIST_TYPE_def]>>
   xmatch
   >- (xcon>>xsimpl)>>
-  qmatch_goalsub_rename_tac`any_el i tgls F ∧ _`>>
-  xlet`POSTv fv. ARRAY_OF BOOL tgv tgls * &BOOL F fv`
-  >- (xcon>>xsimpl>>EVAL_TAC)>>
-  xlet`POSTv bv. ARRAY_OF BOOL tgv tgls * &BOOL (any_el i tgls F) bv`
+  qmatch_goalsub_rename_tac`any_el i tgls Plain`>>
+  xlet`POSTv v. ARRAY_OF tag_TYPE tgv tgls * &tag_TYPE (any_el i tgls Plain) v`
+  >- (xapp>>simp[])>>
+  xlet_autop>>
+  gvs[]>>
+  xif
+  >- (xcon>>xsimpl>>simp[])>>
+  xapp>>xsimpl>>
+  simp[]
+QED
+
+Quote add_cakeml:
+  fun load_hints_arr fml tgs is loaded =
+    case is of
+      [] => (fml, loaded)
+    | (i::is) =>
+      (case tag_arr tgs i of
+        Product n v ls =>
+          load_hints_arr (insert_clause_arr fml i (pro_clause n v ls i)) tgs is
+            (i::loaded)
+      | _ => load_hints_arr fml tgs is loaded)
+End
+
+Theorem load_hints_arr_spec:
+  ∀is isv fmlv fmlls loaded loadedv.
+  LIST_TYPE NUM is isv ∧
+  LIST_TYPE NUM loaded loadedv ∧
+  tgs_ok tgls sz
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "load_hints_arr" (get_ml_prog_state()))
+    [fmlv; tgv; isv; loadedv]
+    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls)
+    (POSTv v.
+      SEP_EXISTS v1 v2 fmlls' loaded'.
+        &(v = Conv NONE [v1; v2]) *
+        ARRAY_OF vcclause_TYPE v1 fmlls' *
+        ARRAY_OF tag_TYPE tgv tgls *
+        &(load_hints fmlls tgls is loaded = (fmlls',loaded') ∧
+          LIST_TYPE NUM loaded' v2))
+Proof
+  Induct>>rw[]>>
+  xcf "load_hints_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
   >- (
-    xapp_spec (Q.ISPEC`BOOL` ARRAY_OF_lookup_spec)>>
-    qexistsl_tac [`emp`,`tgls`,`i`,`F`]>>
+    simp[load_hints_def]>>
+    xcon>>xsimpl)>>
+  simp[load_hints_def]>>
+  qmatch_goalsub_rename_tac`any_el i tgls Plain`>>
+  xlet`POSTv v. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+    &tag_TYPE (any_el i tgls Plain) v`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,`tgls`,`i`]>>
     xsimpl)>>
-  xlog>>xsimpl>>
-  rw[]>>gvs[]>>
-  xapp>>xsimpl
+  namedCases_on`any_el i tgls Plain` ["","","n x ls"]>>
+  gvs[SCPOG_LIST_TAG_TYPE_def]>>
+  xmatch
+  >- (
+    xapp>>xsimpl>>
+    first_assum (irule_at Any)>>
+    simp[])
+  >- (
+    xapp>>xsimpl>>
+    first_assum (irule_at Any)>>
+    simp[])>>
+  `pro_clause_pre n x ls i` by (
+    irule pro_clause_pre_thm>>
+    fs[tgs_ok_def]>>
+    first_x_assum (qspec_then`i` mp_tac)>>
+    simp[])>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet`POSTv fv. ARRAY_OF tag_TYPE tgv tgls *
+    ARRAY_OF vcclause_TYPE fv (insert_vcc_list fmlls i (pro_clause n x ls i))`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF tag_TYPE tgv tgls`,`pro_clause n x ls i`,`i`,
+      `fmlls`]>>
+    xsimpl)>>
+  xapp>>
+  qexistsl_tac [`emp`,`i::loaded`,
+    `insert_vcc_list fmlls i (pro_clause n x ls i)`]>>
+  simp[LIST_TYPE_def]>>
+  xsimpl
 QED
 
 Quote add_cakeml:
   fun is_rup_tag_arr lno is_struct fml tgs carr b c is =
     if (if is_struct then all_tagged_arr tgs is else True)
-    then is_rup_arr lno fml carr b (Vector.fromList c) is
+    then
+      (case load_hints_arr fml tgs is [] of (fml', loaded) =>
+        (case is_rup_arr lno fml' carr b (Vector.fromList c) is of (carr', b') =>
+          (delete_ids_arr vcc_none fml' loaded; (fml', carr', b'))))
     else
       raise Fail (format_failure lno
         "structural RUP step uses a non-structural hint")
@@ -118,21 +252,22 @@ Theorem is_rup_tag_arr_spec:
   NUM b bv ∧
   LIST_TYPE INT c cv ∧
   LIST_TYPE NUM is isv ∧
-  dm_ok fmlls Clist b
+  store_ok fmlls tgls Clist b
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "is_rup_tag_arr" (get_ml_prog_state()))
     [lnov; is_structv; fmlv; tgv; Carrv; bv; cv; isv]
-    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
+    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
       ARRAY_OF NUM Carrv Clist)
     (POSTve
       (λres.
-        ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
-        SEP_EXISTS b' Carrv' Clist'.
-        ARRAY_OF NUM Carrv' Clist' *
-        &(PAIR_TYPE ($=) NUM (Carrv', b') res ∧
+        SEP_EXISTS v1 v2 v3 fmlls' Clist' b'.
+        &(res = Conv NONE [v1; v2; v3]) *
+        ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF tag_TYPE tgv tgls *
+        ARRAY_OF NUM v2 Clist' *
+        &(NUM b' v3 ∧
           is_rup_tag_list is_struct fmlls tgls Clist b c is =
-            (T,(Clist',b'))))
+            (T,fmlls',Clist',b')))
       (λe.
         &(Fail_exn e ∧
           FST (is_rup_tag_list is_struct fmlls tgls Clist b c is) = F)))
@@ -140,9 +275,9 @@ Proof
   rw[]>>
   xcf "is_rup_tag_arr" (get_ml_prog_state ())>>
   xlet`POSTv tv.
-    ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
+    ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
     ARRAY_OF NUM Carrv Clist *
-    &BOOL (is_struct ⇒ EVERY (λi. any_el i tgls F) is) tv`
+    &BOOL (is_struct ⇒ EVERY (λi. any_el i tgls Plain ≠ Plain) is) tv`
   >- (
     xif
     >- (
@@ -153,29 +288,123 @@ Proof
       xsimpl)>>
     xcon>>xsimpl)>>
   simp[is_rup_tag_list_def]>>
-  xif
+  reverse xif
   >- (
-    xlet_autop>>
+    rpt xlet_autop>>
+    xraise>>xsimpl>>
+    simp[Fail_exn_def]>>
+    first_assum (irule_at Any))>>
+  fs[store_ok_def]>>
+  xlet`POSTv nv.
+    ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+    ARRAY_OF NUM Carrv Clist * &LIST_TYPE NUM [] nv`
+  >- (xcon>>xsimpl>>simp[LIST_TYPE_def])>>
+  xlet`POSTv v.
+    SEP_EXISTS v1 v2 fmlls1 loaded.
+      &(v = Conv NONE [v1; v2]) *
+      ARRAY_OF vcclause_TYPE v1 fmlls1 *
+      ARRAY_OF tag_TYPE tgv tgls *
+      ARRAY_OF NUM Carrv Clist *
+      &(load_hints fmlls tgls is [] = (fmlls1,loaded) ∧
+        LIST_TYPE NUM loaded v2)`
+  >- (
+    xapp>>xsimpl>>
+    rpt (first_assum (irule_at Any))>>
+    qexistsl_tac [`fmlls`,`ARRAY_OF NUM Carrv Clist`]>>
+    xsimpl)>>
+  gvs[]>>
+  xmatch>>
+  `dm_ok fmlls1 Clist b` by (
+    fs[dm_ok_def]>>
+    metis_tac[bnd_fml_load_hints])>>
+  xlet_autop>>
+  xlet`POSTve
+    (λres.
+      ARRAY_OF vcclause_TYPE v1 fmlls1 * ARRAY_OF tag_TYPE tgv tgls *
+      SEP_EXISTS b' Carrv' Clist'.
+      ARRAY_OF NUM Carrv' Clist' *
+      &(PAIR_TYPE ($=) NUM (Carrv', b') res ∧
+        is_rup_list fmlls1 Clist b (Vector c) is = (T,(Clist',b'))))
+    (λe.
+      &(Fail_exn e ∧
+        FST (is_rup_list fmlls1 Clist b (Vector c) is) = F))`
+  >- (
     xapp>>
-    qexistsl_tac [`ARRAY_OF BOOL tgv tgls`,`Vector c`,`is`,`fmlls`,`b`,
+    qexistsl_tac [`ARRAY_OF tag_TYPE tgv tgls`,`Vector c`,`is`,`fmlls1`,`b`,
       `Clist`]>>
     xsimpl>>
     first_assum (irule_at Any)>>
     rw[]>>
     first_assum (irule_at Any)>>
+    xsimpl)
+  >- (
+    xsimpl>>rw[]>>
+    pairarg_tac>>gvs[])>>
+  gvs[PAIR_TYPE_def]>>
+  xmatch>>
+  xlet`POSTv uv.
+    ARRAY_OF vcclause_TYPE v1 (delete_ids_list vcc_none fmlls1 loaded) *
+    ARRAY_OF tag_TYPE tgv tgls * ARRAY_OF NUM Carrv' Clist'`
+  >- (
+    xapp_spec (INST_TYPE [alpha |-> ``:int vector``] delete_ids_arr_spec)>>
+    qexistsl_tac [`ARRAY_OF tag_TYPE tgv tgls * ARRAY_OF NUM Carrv' Clist'`,
+      `loaded`,`fmlls1`,`vcc_none`,`vcclause_TYPE`]>>
+    xsimpl>>
+    simp[vcc_none_v_thm])>>
+  xcon>>xsimpl
+QED
+
+Quote add_cakeml:
+  fun is_free_arr fml tgs i =
+    is_plain (tag_arr tgs i) andalso
+    is_vcc_none_arr (Array.lookup fml vcc_none i)
+End
+
+Theorem is_free_arr_spec:
+  NUM i iv
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "is_free_arr" (get_ml_prog_state()))
+    [fmlv; tgv; iv]
+    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls)
+    (POSTv v.
+      ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+      &BOOL (is_free fmlls tgls i) v)
+Proof
+  rw[]>>
+  xcf "is_free_arr" (get_ml_prog_state ())>>
+  simp[is_free_def]>>
+  xlet`POSTv v. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+    &tag_TYPE (any_el i tgls Plain) v`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,`tgls`,`i`]>>
     xsimpl)>>
-  rpt xlet_autop>>
-  xraise>>xsimpl>>
-  simp[Fail_exn_def]>>
-  first_assum (irule_at Any)
+  xlet_autop>>
+  gvs[]>>
+  xlog>>
+  reverse IF_CASES_TAC>>
+  gvs[]
+  >- xsimpl>>
+  xlet`POSTv cv'.
+    ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+    &vcclause_TYPE (any_el i fmlls vcc_none) cv'`
+  >- (
+    xapp_spec (Q.ISPEC`vcclause_TYPE` ARRAY_OF_lookup_spec)>>
+    qexistsl_tac [`ARRAY_OF tag_TYPE tgv tgls`,`fmlls`,`i`,`vcc_none`]>>
+    xsimpl>>
+    simp[vcc_none_v_thm])>>
+  xapp>>
+  xsimpl>>
+  metis_tac[]
 QED
 
 Quote add_cakeml:
   fun insert_one_arr lno tag fml tgs i c =
-    if is_vcc_none_arr (Array.lookup fml vcc_none i)
+    if is_free_arr fml tgs i
     then
       (insert_clause_arr fml i (Vector.fromList c),
-       Array.updateResize tgs False i tag)
+       Array.updateResize tgs Plain i tag)
     else
       raise Fail (format_failure lno
         ("cannot overwrite existing clause at id: " ^ Int.toString i))
@@ -183,20 +412,20 @@ End
 
 Theorem insert_one_arr_spec:
   NUM lno lnov ∧
-  BOOL tag tagv ∧
+  tag_TYPE tag tagv ∧
   NUM i iv ∧
   LIST_TYPE INT c cv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "insert_one_arr" (get_ml_prog_state()))
     [lnov; tagv; fmlv; tgv; iv; cv]
-    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls)
+    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls)
     (POSTve
       (λv.
         SEP_EXISTS v1 v2 fmlls' tgls'.
           &(v = Conv NONE [v1; v2]) *
           ARRAY_OF vcclause_TYPE v1 fmlls' *
-          ARRAY_OF BOOL v2 tgls' *
+          ARRAY_OF tag_TYPE v2 tgls' *
           &(insert_one_list tag fmlls tgls i c = SOME (fmlls',tgls')))
       (λe.
         &(Fail_exn e ∧ insert_one_list tag fmlls tgls i c = NONE)))
@@ -204,25 +433,19 @@ Proof
   rw[]>>
   xcf "insert_one_arr" (get_ml_prog_state ())>>
   simp[insert_one_list_def]>>
-  xlet`POSTv cv'.
-    ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
-    &vcclause_TYPE (any_el i fmlls vcc_none) cv'`
-  >- (
-    xapp_spec (Q.ISPEC`vcclause_TYPE` ARRAY_OF_lookup_spec)>>
-    qexistsl_tac [`ARRAY_OF BOOL tgv tgls`,`fmlls`,`i`,`vcc_none`]>>
-    xsimpl>>
-    simp[vcc_none_v_thm])>>
-  xlet_autop>>
+  xlet`POSTv fv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+    &BOOL (is_free fmlls tgls i) fv`
+  >- (xapp>>simp[])>>
   xif
   >- (
-    xlet`POSTv fv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
-      &BOOL F fv`
-    >- (xcon>>xsimpl>>EVAL_TAC)>>
+    xlet`POSTv pv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+      &tag_TYPE Plain pv`
+    >- (xcon>>xsimpl>>simp[SCPOG_LIST_TAG_TYPE_def])>>
     xlet`POSTv tgv'. ARRAY_OF vcclause_TYPE fmlv fmlls *
-      ARRAY_OF BOOL tgv' (update_resize tgls F tag i)`
+      ARRAY_OF tag_TYPE tgv' (update_resize tgls Plain tag i)`
     >- (
-      xapp_spec (Q.ISPEC`BOOL` ARRAY_OF_updateResize_spec)>>
-      qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,`tgls`,`tag`,`i`,`F`]>>
+      xapp_spec (Q.ISPEC`tag_TYPE` ARRAY_OF_updateResize_spec)>>
+      qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,`tgls`,`tag`,`i`,`Plain`]>>
       xsimpl)>>
     xlet_autop>>
     xlet_autop>>
@@ -245,20 +468,20 @@ End
 Theorem insert_list_arr_spec:
   ∀cs csv i iv fmlv fmlls tgv tgls.
   NUM lno lnov ∧
-  BOOL tag tagv ∧
+  tag_TYPE tag tagv ∧
   NUM i iv ∧
   LIST_TYPE (LIST_TYPE INT) cs csv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "insert_list_arr" (get_ml_prog_state()))
     [lnov; tagv; fmlv; tgv; iv; csv]
-    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls)
+    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls)
     (POSTve
       (λv.
         SEP_EXISTS v1 v2 fmlls' tgls'.
           &(v = Conv NONE [v1; v2]) *
           ARRAY_OF vcclause_TYPE v1 fmlls' *
-          ARRAY_OF BOOL v2 tgls' *
+          ARRAY_OF tag_TYPE v2 tgls' *
           &(insert_list_list tag fmlls tgls i cs = SOME (fmlls',tgls')))
       (λe.
         &(Fail_exn e ∧ insert_list_list tag fmlls tgls i cs = NONE)))
@@ -275,7 +498,7 @@ Proof
   xlet`POSTve
     (λv. SEP_EXISTS v1 v2 fmlls' tgls'.
       &(v = Conv NONE [v1; v2]) *
-      ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF BOOL v2 tgls' *
+      ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF tag_TYPE v2 tgls' *
       &(insert_one_list tag fmlls tgls i c = SOME (fmlls',tgls')))
     (λe. &(Fail_exn e ∧ insert_one_list tag fmlls tgls i c = NONE))`
   >- (
@@ -286,6 +509,131 @@ Proof
   xmatch>>
   xlet_autop>>
   xapp>>xsimpl
+QED
+
+Quote add_cakeml:
+  fun tag_ids_arr lno tag fml tgs i m =
+    if m < i then tgs
+    else if is_free_arr fml tgs i
+    then tag_ids_arr lno tag fml (Array.updateResize tgs Plain i tag) (i+1) m
+    else
+      raise Fail (format_failure lno
+        ("cannot overwrite existing clause at id: " ^ Int.toString i))
+End
+
+Theorem tag_ids_arr_spec:
+  ∀tag fmlls tgls i m iv mv tgv tagv.
+  NUM lno lnov ∧
+  tag_TYPE tag tagv ∧
+  NUM i iv ∧
+  NUM m mv
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "tag_ids_arr" (get_ml_prog_state()))
+    [lnov; tagv; fmlv; tgv; iv; mv]
+    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls)
+    (POSTve
+      (λv.
+        SEP_EXISTS tgls'.
+          ARRAY_OF vcclause_TYPE fmlv fmlls *
+          ARRAY_OF tag_TYPE v tgls' *
+          &(tag_ids_list tag fmlls tgls i m = SOME tgls'))
+      (λe.
+        &(Fail_exn e ∧ tag_ids_list tag fmlls tgls i m = NONE)))
+Proof
+  ho_match_mp_tac tag_ids_list_ind>>
+  rw[]>>
+  xcf "tag_ids_arr" (get_ml_prog_state ())>>
+  simp[Once tag_ids_list_def]>>
+  xlet_autop>>
+  xif
+  >- (xvar>>xsimpl>>simp[Once tag_ids_list_def])>>
+  xlet`POSTv fv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+    &BOOL (is_free fmlls tgls i) fv`
+  >- (xapp>>simp[])>>
+  xif
+  >- (
+    xlet_autop>>
+    xlet`POSTv pv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+      &tag_TYPE Plain pv`
+    >- (xcon>>xsimpl>>simp[SCPOG_LIST_TAG_TYPE_def])>>
+    xlet`POSTv tgv'. ARRAY_OF vcclause_TYPE fmlv fmlls *
+      ARRAY_OF tag_TYPE tgv' (update_resize tgls Plain tag i)`
+    >- (
+      xapp_spec (Q.ISPEC`tag_TYPE` ARRAY_OF_updateResize_spec)>>
+      qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,`tgls`,`tag`,`i`,`Plain`]>>
+      xsimpl)>>
+    xapp>>xsimpl>>
+    rw[]>>
+    simp[Once tag_ids_list_def])>>
+  rpt xlet_autop>>
+  xraise>>xsimpl>>
+  simp[Once tag_ids_list_def,Fail_exn_def]>>
+  first_assum (irule_at Any)
+QED
+
+Quote add_cakeml:
+  fun insert_pro_arr lno fml tgs n v ls =
+    let val len = Vector.length ls in
+      if len = 0 then insert_one_arr lno Struct fml tgs n (unit_cl v)
+      else (fml, tag_ids_arr lno (Product n v ls) fml tgs n (n + len))
+    end
+End
+
+Theorem insert_pro_arr_spec:
+  NUM lno lnov ∧
+  NUM n nv ∧
+  NUM v vv ∧
+  vcclause_TYPE ls lsv
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "insert_pro_arr" (get_ml_prog_state()))
+    [lnov; fmlv; tgv; nv; vv; lsv]
+    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls)
+    (POSTve
+      (λv'.
+        SEP_EXISTS v1 v2 fmlls' tgls'.
+          &(v' = Conv NONE [v1; v2]) *
+          ARRAY_OF vcclause_TYPE v1 fmlls' *
+          ARRAY_OF tag_TYPE v2 tgls' *
+          &(insert_pro_list fmlls tgls n v ls = SOME (fmlls',tgls')))
+      (λe.
+        &(Fail_exn e ∧ insert_pro_list fmlls tgls n v ls = NONE)))
+Proof
+  rw[]>>
+  xcf "insert_pro_arr" (get_ml_prog_state ())>>
+  simp[insert_pro_list_def]>>
+  xlet_autop>>
+  xlet_autop>>
+  xif
+  >- (
+    xlet_autop>>
+    xlet`POSTv sv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+      &tag_TYPE Struct sv`
+    >- (xcon>>xsimpl>>simp[SCPOG_LIST_TAG_TYPE_def])>>
+    gvs[unit_cl_def]>>
+    xapp>>xsimpl>>
+    first_assum (irule_at Any)>>
+    simp[])>>
+  xlet_autop>>
+  xlet`POSTv pv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+    &tag_TYPE (Product n v ls) pv`
+  >- (xcon>>xsimpl>>simp[SCPOG_LIST_TAG_TYPE_def])>>
+  xlet`POSTve
+    (λv'.
+      SEP_EXISTS tgls'.
+        ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE v' tgls' *
+        &(tag_ids_list (Product n v ls) fmlls tgls n (n + length ls) =
+          SOME tgls'))
+    (λe.
+      &(Fail_exn e ∧
+        tag_ids_list (Product n v ls) fmlls tgls n (n + length ls) = NONE))`
+  >- (
+    xapp>>xsimpl>>
+    first_assum (irule_at Any)>>
+    simp[])
+  >- (xsimpl>>simp[])>>
+  xcon>>xsimpl
 QED
 
 Quote add_cakeml:
@@ -345,15 +693,16 @@ Quote add_cakeml:
       if i <= nc then
         raise Fail (format_failure lno
           ("unable to delete an input clause index: " ^ Int.toString i))
-      else if is_vcc_none_arr (Array.lookup fml vcc_none i) then
-        raise Fail (format_failure lno
-          ("missing id for arbitrary deletion: " ^ Int.toString i))
-      else if Array.lookup tgs False i then
+      else if is_plain (tag_arr tgs i) then
+        if is_vcc_none_arr (Array.lookup fml vcc_none i) then
+          raise Fail (format_failure lno
+            ("missing id for arbitrary deletion: " ^ Int.toString i))
+        else
+          (delete_arr vcc_none fml i; arb_delete_arr lno nc tgs is fml)
+      else
         raise Fail (format_failure lno
           ("invalid arbitrary deletion of structural clause at id: " ^
             Int.toString i))
-      else
-        (delete_arr vcc_none fml i; arb_delete_arr lno nc tgs is fml)
 End
 
 Theorem arb_delete_arr_spec:
@@ -365,13 +714,13 @@ Theorem arb_delete_arr_spec:
   app (p : 'ffi ffi_proj)
     ^(fetch_v "arb_delete_arr" (get_ml_prog_state()))
     [lnov; ncv; tgv; isv; fmlv]
-    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls)
+    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls)
     (POSTve
       (λv.
         &UNIT_TYPE () v *
         SEP_EXISTS fmlls'.
           ARRAY_OF vcclause_TYPE fmlv fmlls' *
-          ARRAY_OF BOOL tgv tgls *
+          ARRAY_OF tag_TYPE tgv tgls *
           &(arb_delete_list nc tgls is fmlls = SOME fmlls'))
       (λe.
         &(Fail_exn e ∧ arb_delete_list nc tgls is fmlls = NONE)))
@@ -392,12 +741,26 @@ Proof
     xraise>>xsimpl>>
     simp[Fail_exn_def]>>
     first_assum (irule_at Any))>>
+  xlet`POSTv v. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+    &tag_TYPE (any_el i tgls Plain) v`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,`tgls`,`i`]>>
+    xsimpl)>>
+  xlet_autop>>
+  gvs[]>>
+  reverse xif
+  >- (
+    rpt xlet_autop>>
+    xraise>>xsimpl>>
+    simp[Fail_exn_def]>>
+    first_assum (irule_at Any))>>
   xlet`POSTv cv'.
-    ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
+    ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
     &vcclause_TYPE (any_el i fmlls vcc_none) cv'`
   >- (
     xapp_spec (Q.ISPEC`vcclause_TYPE` ARRAY_OF_lookup_spec)>>
-    qexistsl_tac [`ARRAY_OF BOOL tgv tgls`,`fmlls`,`i`,`vcc_none`]>>
+    qexistsl_tac [`ARRAY_OF tag_TYPE tgv tgls`,`fmlls`,`i`,`vcc_none`]>>
     xsimpl>>
     simp[vcc_none_v_thm])>>
   xlet_autop>>
@@ -407,27 +770,12 @@ Proof
     xraise>>xsimpl>>
     simp[Fail_exn_def]>>
     first_assum (irule_at Any))>>
-  xlet`POSTv fv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
-    &BOOL F fv`
-  >- (xcon>>xsimpl>>EVAL_TAC)>>
-  xlet`POSTv bv'. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
-    &BOOL (any_el i tgls F) bv'`
-  >- (
-    xapp_spec (Q.ISPEC`BOOL` ARRAY_OF_lookup_spec)>>
-    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,`tgls`,`i`,`F`]>>
-    xsimpl)>>
-  xif
-  >- (
-    rpt xlet_autop>>
-    xraise>>xsimpl>>
-    simp[Fail_exn_def]>>
-    first_assum (irule_at Any))>>
   xlet`POSTv uv. &UNIT_TYPE () uv *
     ARRAY_OF vcclause_TYPE fmlv (delete_list vcc_none fmlls i) *
-    ARRAY_OF BOOL tgv tgls`
+    ARRAY_OF tag_TYPE tgv tgls`
   >- (
     xapp_spec (INST_TYPE [alpha |-> ``:int vector``] delete_arr_spec)>>
-    qexistsl_tac [`ARRAY_OF BOOL tgv tgls`,`i`,`fmlls`,`vcc_none`,
+    qexistsl_tac [`ARRAY_OF tag_TYPE tgv tgls`,`i`,`fmlls`,`vcc_none`,
       `vcclause_TYPE`]>>
     xsimpl>>
     simp[vcc_none_v_thm])>>
@@ -445,29 +793,36 @@ Quote add_cakeml:
       None => raise Fail (format_failure lno "invalid root declaration")
     | Some sc' => (fml, tgs, sc', carr, b))
   | Rupadd is_struct n c i0 =>
-    (case is_rup_tag_arr lno is_struct fml tgs carr b c i0 of (carr', b') =>
+    (case is_rup_tag_arr lno is_struct fml tgs carr b c i0 of
+      (fml1, carr', b') =>
       if every_not_is_fresh pc sc c
       then
-        (case insert_one_arr lno is_struct fml tgs n c of (fml', tgs') =>
-          (fml', tgs', sc, carr', b'))
+        (case
+          insert_one_arr lno (if is_struct then Struct else Plain) fml1 tgs n c
+        of
+          (fml', tgs') => (fml', tgs', sc, carr', b'))
       else raise Fail (format_failure lno "clause has fresh variable"))
   | Arbdel ls =>
     (arb_delete_arr lno (get_nc pc) tgs ls fml; (fml, tgs, sc, carr, b))
   | Declpro n v ls =>
-    (case declare_pro pc sc v ls of
-      Some (cs, sc') =>
-        (case insert_list_arr lno True fml tgs n cs of (fml', tgs') =>
-          (case resize_dm_cls_arr carr b cs of (carr', b') =>
-            (fml', tgs', sc', carr', b')))
-    | None =>
+    if check_pro pc sc v ls
+    then
+      let val vec = Vector.fromList ls in
+        (case insert_pro_arr lno fml tgs n v vec of (fml', tgs') =>
+          (case resize_dm carr b vec of (carr', b') =>
+            (case resize_dm carr' b' (Vector.fromList (unit_cl v)) of
+              (carr'', b'') =>
+              (fml', tgs', add_node sc v (Pro vec), carr'', b''))))
+      end
+    else
       raise Fail (format_failure lno
-        "Product node freshness/variable checks failed"))
+        "Product node freshness/variable checks failed")
   | Declsum n v l1 l2 i0 =>
     (case is_rup_tag_arr lno True fml tgs carr b (mk_cl l1 l2) i0 of
-      (carr', b') =>
+      (fml1, carr', b') =>
       (case declare_sum pc sc v l1 l2 of
         Some (cs, sc') =>
-          (case insert_list_arr lno True fml tgs n cs of (fml', tgs') =>
+          (case insert_list_arr lno Struct fml1 tgs n cs of (fml', tgs') =>
             (case resize_dm_cls_arr carr' b' cs of (carr'', b'') =>
               (fml', tgs', sc', carr'', b'')))
       | None =>
@@ -476,7 +831,7 @@ Quote add_cakeml:
   | Declsko n v ls =>
     (case declare_sko pc sc v ls of
       Some (ct, sc') =>
-        (case insert_one_arr lno True fml tgs n ct of (fml', tgs') =>
+        (case insert_one_arr lno Struct fml tgs n ct of (fml', tgs') =>
           (case resize_dm carr b (Vector.fromList ct) of (carr', b') =>
             (fml', tgs', sc', carr', b')))
     | None =>
@@ -485,6 +840,7 @@ Quote add_cakeml:
 End
 
 val SCPOG_SCPSTEP_TYPE_def = fetch "-" "SCPOG_SCPSTEP_TYPE_def";
+val SCPOG_CNF_SCPN_TYPE_def = fetch "-" "SCPOG_CNF_SCPN_TYPE_def";
 
 Theorem check_scpstep_arr_spec:
   NUM lno lnov ∧
@@ -492,23 +848,23 @@ Theorem check_scpstep_arr_spec:
   SCPOG_PROB_CONF_TYPE pc pcv ∧
   SCPOG_SCPOG_CONF_TYPE sc scv ∧
   NUM b bv ∧
-  dm_ok fmlls Clist b
+  store_ok fmlls tgls Clist b
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "check_scpstep_arr" (get_ml_prog_state()))
     [lnov; stepv; pcv; fmlv; tgv; scv; Carrv; bv]
-    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
+    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
       ARRAY_OF NUM Carrv Clist)
     (POSTve
       (λv.
         SEP_EXISTS v1 v2 v3 v4 v5 fmlls' tgls' sc' Clist' b'.
           &(v = Conv NONE [v1; v2; v3; v4; v5]) *
           ARRAY_OF vcclause_TYPE v1 fmlls' *
-          ARRAY_OF BOOL v2 tgls' *
+          ARRAY_OF tag_TYPE v2 tgls' *
           ARRAY_OF NUM v4 Clist' *
           &(check_scpstep_list step pc fmlls tgls sc Clist b =
               SOME (fmlls',tgls',sc',Clist',b') ∧
-            dm_ok fmlls' Clist' b' ∧
+            store_ok fmlls' tgls' Clist' b' ∧
             SCPOG_SCPOG_CONF_TYPE sc' v3 ∧ NUM b' v5))
       (λe.
         &(Fail_exn e ∧
@@ -517,9 +873,9 @@ Proof
   strip_tac>>
   `∀fmlls' tgls' sc' Clist' b'.
     check_scpstep_list step pc fmlls tgls sc Clist b =
-      SOME (fmlls',tgls',sc',Clist',b') ⇒ dm_ok fmlls' Clist' b'` by (
+      SOME (fmlls',tgls',sc',Clist',b') ⇒ store_ok fmlls' tgls' Clist' b'` by (
     rw[]>>
-    drule_all check_scpstep_list_dm_ok>>
+    drule_all check_scpstep_list_store_ok>>
     simp[])>>
   xcf "check_scpstep_arr" (get_ml_prog_state ())>>
   Cases_on`step`>>
@@ -559,41 +915,45 @@ Resume check_scpstep_arr_spec[RupAdd]:
   simp[check_scpstep_list_def]>>
   xlet`POSTve
     (λres.
-      ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
-      SEP_EXISTS b' Carrv' Clist'.
-      ARRAY_OF NUM Carrv' Clist' *
-      &(PAIR_TYPE ($=) NUM (Carrv', b') res ∧
-        is_rup_tag_list s fmlls tgls Clist b c hs = (T,(Clist',b'))))
+      SEP_EXISTS v1 v2 v3 fmlls1 Clist' b'.
+      &(res = Conv NONE [v1; v2; v3]) *
+      ARRAY_OF vcclause_TYPE v1 fmlls1 * ARRAY_OF tag_TYPE tgv tgls *
+      ARRAY_OF NUM v2 Clist' *
+      &(NUM b' v3 ∧
+        is_rup_tag_list s fmlls tgls Clist b c hs = (T,fmlls1,Clist',b')))
     (λe.
       &(Fail_exn e ∧ FST (is_rup_tag_list s fmlls tgls Clist b c hs) = F))`
   >- (
     xapp>>xsimpl>>
     qexistsl_tac [`emp`,`tgls`,`s`,`hs`,`fmlls`,`c`,`b`,`Clist`,`lno`]>>
-    xsimpl>>
-    rw[]>>
-    first_assum (irule_at Any)>>
     xsimpl)
   >- (
-    xsimpl>>rw[]>>
+    xsimpl>>
     Cases_on`is_rup_tag_list s fmlls tgls Clist b c hs`>>
-    gvs[])>>
-  gvs[PAIR_TYPE_def]>>
+    simp[])>>
+  gvs[]>>
   xmatch>>
   xlet_autop>>
   gvs[every_not_is_fresh_def]>>
   xif
   >- (
+    xlet`POSTv tv. ARRAY_OF vcclause_TYPE v1 fmlls1 * ARRAY_OF tag_TYPE tgv tgls *
+      ARRAY_OF NUM v2 Clist' *
+      &tag_TYPE (if s then Struct else Plain) tv`
+    >- (xif>>xcon>>xsimpl>>simp[SCPOG_LIST_TAG_TYPE_def])>>
     xlet`POSTve
-      (λv. SEP_EXISTS v1 v2 fmlls' tgls'.
-        &(v = Conv NONE [v1; v2]) *
-        ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF BOOL v2 tgls' *
-        ARRAY_OF NUM Carrv' Clist' *
-        &(insert_one_list s fmlls tgls n c = SOME (fmlls',tgls')))
-      (λe. &(Fail_exn e ∧ insert_one_list s fmlls tgls n c = NONE))`
+      (λv. SEP_EXISTS fv' tv' fmlls' tgls'.
+        &(v = Conv NONE [fv'; tv']) *
+        ARRAY_OF vcclause_TYPE fv' fmlls' * ARRAY_OF tag_TYPE tv' tgls' *
+        ARRAY_OF NUM v2 Clist' *
+        &(insert_one_list (if s then Struct else Plain) fmlls1 tgls n c =
+            SOME (fmlls',tgls')))
+      (λe. &(Fail_exn e ∧
+        insert_one_list (if s then Struct else Plain) fmlls1 tgls n c = NONE))`
     >- (
       xapp>>xsimpl>>
-      qexistsl_tac [`ARRAY_OF NUM Carrv' Clist'`,`tgls`,`s`,`n`,`fmlls`,`c`,
-        `lno`]>>
+      qexistsl_tac [`ARRAY_OF NUM v2 Clist'`,`tgls`,
+        `if s then Struct else Plain`,`n`,`fmlls1`,`c`,`lno`]>>
       xsimpl)
     >- (xsimpl>>simp[])>>
     gvs[]>>
@@ -614,7 +974,7 @@ Resume check_scpstep_arr_spec[ArbDel]:
   xlet`POSTve
     (λv. &UNIT_TYPE () v *
       SEP_EXISTS fmlls'.
-      ARRAY_OF vcclause_TYPE fmlv fmlls' * ARRAY_OF BOOL tgv tgls *
+      ARRAY_OF vcclause_TYPE fmlv fmlls' * ARRAY_OF tag_TYPE tgv tgls *
       ARRAY_OF NUM Carrv Clist *
       &(arb_delete_list pc.nc tgls l fmlls = SOME fmlls'))
     (λe. &(Fail_exn e ∧ arb_delete_list pc.nc tgls l fmlls = NONE))`
@@ -630,58 +990,74 @@ Resume check_scpstep_arr_spec[ArbDel]:
 QED
 
 Resume check_scpstep_arr_spec[DeclPro]:
+  qmatch_goalsub_rename_tac`check_scpstep_list (DeclPro n x ls) _ _ _ _ _ _`>>
   simp[check_scpstep_list_def]>>
   xlet_autop>>
-  qmatch_asmsub_rename_tac`declare_pro pc sc x ls`>>
-  Cases_on`declare_pro pc sc x ls`
+  reverse xif
   >- (
-    gvs[OPTION_TYPE_def]>>
-    xmatch>>
     rpt xlet_autop>>
     xraise>>xsimpl>>
     simp[Fail_exn_def]>>
     first_assum (irule_at Any))>>
-  qmatch_asmsub_rename_tac`declare_pro pc sc x ls = SOME csc`>>
-  Cases_on`csc`>>
-  qmatch_asmsub_rename_tac`declare_pro pc sc x ls = SOME (cs,sc')`>>
-  gvs[OPTION_TYPE_def,PAIR_TYPE_def]>>
-  xmatch>>
-  xlet`POSTv tv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
-    ARRAY_OF NUM Carrv Clist * &BOOL T tv`
-  >- (xcon>>xsimpl>>EVAL_TAC)>>
+  xlet_autop>>
   xlet`POSTve
     (λv. SEP_EXISTS v1 v2 fmlls' tgls'.
       &(v = Conv NONE [v1; v2]) *
-      ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF BOOL v2 tgls' *
+      ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF tag_TYPE v2 tgls' *
       ARRAY_OF NUM Carrv Clist *
-      &(insert_list_list T fmlls tgls n cs = SOME (fmlls',tgls')))
-    (λe. &(Fail_exn e ∧ insert_list_list T fmlls tgls n cs = NONE))`
+      &(insert_pro_list fmlls tgls n x (Vector ls) = SOME (fmlls',tgls')))
+    (λe. &(Fail_exn e ∧ insert_pro_list fmlls tgls n x (Vector ls) = NONE))`
   >- (
     xapp>>xsimpl>>
-    qexistsl_tac [`ARRAY_OF NUM Carrv Clist`,`tgls`,`T`,`n`,`fmlls`,`cs`,
-      `lno`]>>
+    qexistsl_tac [`ARRAY_OF NUM Carrv Clist`,`x`,`tgls`,`n`,`Vector ls`,
+      `fmlls`,`lno`]>>
     xsimpl)
   >- (xsimpl>>simp[])>>
   gvs[]>>
   xmatch>>
-  `stamps_ok Clist b` by gvs[dm_ok_def]>>
+  `stamps_ok Clist b` by gvs[store_ok_def,dm_ok_def]>>
   qmatch_goalsub_rename_tac`ARRAY_OF vcclause_TYPE fmlv1 fmlls1 *
-    ARRAY_OF BOOL tgv1 tgls1`>>
-  xlet`POSTv rv. SEP_EXISTS Carrv' b' Clist'.
-    ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF BOOL tgv1 tgls1 *
-    ARRAY_OF NUM Carrv' Clist' *
-    &(PAIR_TYPE ($=) NUM (Carrv', b') rv ∧
-      resize_dm_cls Clist b cs = (Clist',b'))`
+    ARRAY_OF tag_TYPE tgv1 tgls1`>>
+  xlet`POSTv rv. SEP_EXISTS Carrv1 b1 Clist1.
+    ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF tag_TYPE tgv1 tgls1 *
+    ARRAY_OF NUM Carrv1 Clist1 *
+    &(PAIR_TYPE ($=) NUM (Carrv1, b1) rv ∧
+      resize_dm Clist b (Vector ls) = (Clist1,b1))`
   >- (
     xapp>>xsimpl>>
-    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF BOOL tgv1 tgls1`,
-      `cs`,`b`,`Clist`]>>
+    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv1 fmlls1 *
+      ARRAY_OF tag_TYPE tgv1 tgls1`,`Vector ls`,`b`,`Clist`]>>
+    xsimpl>>
+    rw[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl)>>
+  drule_all stamps_ok_resize_dm>>
+  strip_tac>>
+  gvs[PAIR_TYPE_def]>>
+  xmatch>>
+  xlet_autop>>
+  xlet_autop>>
+  gvs[unit_cl_def]>>
+  xlet`POSTv rv. SEP_EXISTS Carrv2 b2 Clist2.
+    ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF tag_TYPE tgv1 tgls1 *
+    ARRAY_OF NUM Carrv2 Clist2 *
+    &(PAIR_TYPE ($=) NUM (Carrv2, b2) rv ∧
+      resize_dm Clist1 b1 (Vector [&x]) = (Clist2,b2))`
+  >- (
+    xapp>>xsimpl>>
+    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv1 fmlls1 *
+      ARRAY_OF tag_TYPE tgv1 tgls1`,`Vector [&x]`,`b1`,`Clist1`]>>
     xsimpl>>
     rw[]>>
     rpt (first_assum (irule_at Any))>>
     xsimpl)>>
   gvs[PAIR_TYPE_def]>>
   xmatch>>
+  xlet`POSTv nv. ARRAY_OF vcclause_TYPE fmlv1 fmlls1 *
+    ARRAY_OF tag_TYPE tgv1 tgls1 * ARRAY_OF NUM Carrv2 Clist2 *
+    &SCPOG_CNF_SCPN_TYPE (Pro (Vector ls)) nv`
+  >- (xcon>>xsimpl>>simp[SCPOG_CNF_SCPN_TYPE_def])>>
+  xlet_autop>>
   xcon>>xsimpl>>
   first_x_assum irule>>
   simp[check_scpstep_list_def]
@@ -692,16 +1068,18 @@ Resume check_scpstep_arr_spec[DeclSum]:
   simp[check_scpstep_list_def]>>
   xlet_autop>>
   gvs[mk_cl_def]>>
-  xlet`POSTv tv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
+  xlet`POSTv tv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
     ARRAY_OF NUM Carrv Clist * &BOOL T tv`
   >- (xcon>>xsimpl>>EVAL_TAC)>>
   xlet`POSTve
     (λres.
-      ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
-      SEP_EXISTS b' Carrv' Clist'.
+      SEP_EXISTS fmlv0 Carrv' bv' fmlls0 Clist' b'.
+      &(res = Conv NONE [fmlv0; Carrv'; bv']) *
+      ARRAY_OF vcclause_TYPE fmlv0 fmlls0 * ARRAY_OF tag_TYPE tgv tgls *
       ARRAY_OF NUM Carrv' Clist' *
-      &(PAIR_TYPE ($=) NUM (Carrv', b') res ∧
-        is_rup_tag_list T fmlls tgls Clist b [-l1;-l2] hs = (T,(Clist',b'))))
+      &(NUM b' bv' ∧
+        is_rup_tag_list T fmlls tgls Clist b [-l1;-l2] hs =
+          (T,fmlls0,Clist',b')))
     (λe.
       &(Fail_exn e ∧
         FST (is_rup_tag_list T fmlls tgls Clist b [-l1;-l2] hs) = F))`
@@ -709,21 +1087,15 @@ Resume check_scpstep_arr_spec[DeclSum]:
     xapp>>xsimpl>>
     qexistsl_tac [`emp`,`tgls`,`T`,`hs`,`fmlls`,`[-l1;-l2]`,`b`,`Clist`,
       `lno`]>>
-    xsimpl>>
-    rw[]>>
-    first_assum (irule_at Any)>>
     xsimpl)
   >- (
     xsimpl>>rw[]>>
     Cases_on`is_rup_tag_list T fmlls tgls Clist b [-l1;-l2] hs`>>
     gvs[])>>
-  gvs[PAIR_TYPE_def]>>
+  gvs[]>>
   xmatch>>
-  `stamps_ok Clist' b'` by (
-    qpat_x_assum`is_rup_tag_list _ _ _ _ _ _ _ = _` mp_tac>>
-    rw[is_rup_tag_list_def]>>
-    drule_all dm_ok_is_rup_list>>
-    simp[dm_ok_def])>>
+  `stamps_ok Clist' b'` by
+    metis_tac[store_ok_is_rup_tag_list,store_ok_def,dm_ok_def]>>
   xlet_autop>>
   qmatch_asmsub_rename_tac`declare_sum pc sc x l1 l2`>>
   Cases_on`declare_sum pc sc x l1 l2`
@@ -739,34 +1111,34 @@ Resume check_scpstep_arr_spec[DeclSum]:
   qmatch_asmsub_rename_tac`declare_sum pc sc x l1 l2 = SOME (cs,sc')`>>
   gvs[OPTION_TYPE_def,PAIR_TYPE_def]>>
   xmatch>>
-  xlet`POSTv tv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
-    ARRAY_OF NUM Carrv' Clist' * &BOOL T tv`
-  >- (xcon>>xsimpl>>EVAL_TAC)>>
+  xlet`POSTv tv. ARRAY_OF vcclause_TYPE fmlv0 fmlls0 * ARRAY_OF tag_TYPE tgv tgls *
+    ARRAY_OF NUM Carrv' Clist' * &tag_TYPE Struct tv`
+  >- (xcon>>xsimpl>>simp[SCPOG_LIST_TAG_TYPE_def])>>
   xlet`POSTve
     (λv. SEP_EXISTS v1 v2 fmlls' tgls'.
       &(v = Conv NONE [v1; v2]) *
-      ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF BOOL v2 tgls' *
+      ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF tag_TYPE v2 tgls' *
       ARRAY_OF NUM Carrv' Clist' *
-      &(insert_list_list T fmlls tgls n cs = SOME (fmlls',tgls')))
-    (λe. &(Fail_exn e ∧ insert_list_list T fmlls tgls n cs = NONE))`
+      &(insert_list_list Struct fmlls0 tgls n cs = SOME (fmlls',tgls')))
+    (λe. &(Fail_exn e ∧ insert_list_list Struct fmlls0 tgls n cs = NONE))`
   >- (
     xapp>>xsimpl>>
-    qexistsl_tac [`ARRAY_OF NUM Carrv' Clist'`,`tgls`,`T`,`n`,`fmlls`,`cs`,
+    qexistsl_tac [`ARRAY_OF NUM Carrv' Clist'`,`tgls`,`Struct`,`n`,`fmlls0`,`cs`,
       `lno`]>>
     xsimpl)
   >- (xsimpl>>simp[])>>
   gvs[]>>
   xmatch>>
   qmatch_goalsub_rename_tac`ARRAY_OF vcclause_TYPE fmlv1 fmlls1 *
-    ARRAY_OF BOOL tgv1 tgls1`>>
+    ARRAY_OF tag_TYPE tgv1 tgls1`>>
   xlet`POSTv rv. SEP_EXISTS Carrv'' b'' Clist''.
-    ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF BOOL tgv1 tgls1 *
+    ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF tag_TYPE tgv1 tgls1 *
     ARRAY_OF NUM Carrv'' Clist'' *
     &(PAIR_TYPE ($=) NUM (Carrv'', b'') rv ∧
       resize_dm_cls Clist' b' cs = (Clist'',b''))`
   >- (
     xapp>>xsimpl>>
-    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF BOOL tgv1 tgls1`,
+    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF tag_TYPE tgv1 tgls1`,
       `cs`,`b'`,`Clist'`]>>
     xsimpl>>
     rw[]>>
@@ -796,36 +1168,36 @@ Resume check_scpstep_arr_spec[DeclSko]:
   qmatch_asmsub_rename_tac`declare_sko pc sc x ls = SOME (ct,sc')`>>
   gvs[OPTION_TYPE_def,PAIR_TYPE_def]>>
   xmatch>>
-  xlet`POSTv tv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
-    ARRAY_OF NUM Carrv Clist * &BOOL T tv`
-  >- (xcon>>xsimpl>>EVAL_TAC)>>
+  xlet`POSTv tv. ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
+    ARRAY_OF NUM Carrv Clist * &tag_TYPE Struct tv`
+  >- (xcon>>xsimpl>>simp[SCPOG_LIST_TAG_TYPE_def])>>
   xlet`POSTve
     (λv. SEP_EXISTS v1 v2 fmlls' tgls'.
       &(v = Conv NONE [v1; v2]) *
-      ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF BOOL v2 tgls' *
+      ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF tag_TYPE v2 tgls' *
       ARRAY_OF NUM Carrv Clist *
-      &(insert_one_list T fmlls tgls n ct = SOME (fmlls',tgls')))
-    (λe. &(Fail_exn e ∧ insert_one_list T fmlls tgls n ct = NONE))`
+      &(insert_one_list Struct fmlls tgls n ct = SOME (fmlls',tgls')))
+    (λe. &(Fail_exn e ∧ insert_one_list Struct fmlls tgls n ct = NONE))`
   >- (
     xapp>>xsimpl>>
-    qexistsl_tac [`ARRAY_OF NUM Carrv Clist`,`tgls`,`T`,`n`,`fmlls`,`ct`,
+    qexistsl_tac [`ARRAY_OF NUM Carrv Clist`,`tgls`,`Struct`,`n`,`fmlls`,`ct`,
       `lno`]>>
     xsimpl)
   >- (xsimpl>>simp[])>>
   gvs[]>>
   xmatch>>
-  `stamps_ok Clist b` by gvs[dm_ok_def]>>
+  `stamps_ok Clist b` by gvs[store_ok_def,dm_ok_def]>>
   xlet_autop>>
   qmatch_goalsub_rename_tac`ARRAY_OF vcclause_TYPE fmlv1 fmlls1 *
-    ARRAY_OF BOOL tgv1 tgls1`>>
+    ARRAY_OF tag_TYPE tgv1 tgls1`>>
   xlet`POSTv rv. SEP_EXISTS Carrv' b' Clist'.
-    ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF BOOL tgv1 tgls1 *
+    ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF tag_TYPE tgv1 tgls1 *
     ARRAY_OF NUM Carrv' Clist' *
     &(PAIR_TYPE ($=) NUM (Carrv', b') rv ∧
       resize_dm Clist b (Vector ct) = (Clist',b'))`
   >- (
     xapp>>xsimpl>>
-    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF BOOL tgv1 tgls1`,
+    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv1 fmlls1 * ARRAY_OF tag_TYPE tgv1 tgls1`,
       `Vector ct`,`b`,`Clist`]>>
     xsimpl>>
     rw[]>>
@@ -872,23 +1244,23 @@ Theorem parse_and_run_arr_spec:
   SCPOG_PROB_CONF_TYPE pc pcv ∧
   SCPOG_SCPOG_CONF_TYPE sc scv ∧
   NUM b bv ∧
-  dm_ok fmlls Clist b
+  store_ok fmlls tgls Clist b
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "parse_and_run_arr" (get_ml_prog_state()))
     [lnov; pcv; fmlv; tgv; scv; Carrv; bv; lv]
-    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
+    (ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
       ARRAY_OF NUM Carrv Clist)
     (POSTve
       (λv.
         SEP_EXISTS v1 v2 v3 v4 v5 fmlls' tgls' sc' Clist' b'.
           &(v = Conv NONE [v1; v2; v3; v4; v5]) *
           ARRAY_OF vcclause_TYPE v1 fmlls' *
-          ARRAY_OF BOOL v2 tgls' *
+          ARRAY_OF tag_TYPE v2 tgls' *
           ARRAY_OF NUM v4 Clist' *
           &(parse_and_run_list pc fmlls tgls sc Clist b l =
               SOME (fmlls',tgls',sc',Clist',b') ∧
-            dm_ok fmlls' Clist' b' ∧
+            store_ok fmlls' tgls' Clist' b' ∧
             SCPOG_SCPOG_CONF_TYPE sc' v3 ∧ NUM b' v5))
       (λe.
         &(Fail_exn e ∧
@@ -963,13 +1335,13 @@ Theorem check_unsat''_spec:
   SCPOG_PROB_CONF_TYPE pc pcv ∧
   SCPOG_SCPOG_CONF_TYPE sc scv ∧
   NUM b bv ∧
-  dm_ok fmlls Clist b
+  store_ok fmlls tgls Clist b
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "check_unsat''" (get_ml_prog_state()))
     [fdv; lnov; pcv; fmlv; tgv; scv; Carrv; bv]
     (STDIO fs * ARRAY_OF vcclause_TYPE fmlv fmlls *
-      ARRAY_OF BOOL tgv tgls * ARRAY_OF NUM Carrv Clist *
+      ARRAY_OF tag_TYPE tgv tgls * ARRAY_OF NUM Carrv Clist *
       INSTREAM_LINES #"\n" fd fdv lines fs)
     (POSTve
       (λv.
@@ -992,14 +1364,14 @@ Proof
   xcf "check_unsat''" (get_ml_prog_state ())
   >- (
     xlet`POSTv v. SEP_EXISTS k.
-      ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
+      ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
       ARRAY_OF NUM Carrv Clist *
       STDIO (forwardFD fs fd k) *
       INSTREAM_LINES #"\n" fd fdv [] (forwardFD fs fd k) *
       &OPTION_TYPE (LIST_TYPE (SUM_TYPE STRING_TYPE INT)) NONE v`
     >- (
       xapp_spec input_toks_spec>>
-      qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
+      qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
         ARRAY_OF NUM Carrv Clist`,`[]`,`fs`,`fd`]>>
       xsimpl>>
       rpt strip_tac>>
@@ -1014,14 +1386,14 @@ Proof
     xsimpl)>>
   qmatch_goalsub_rename_tac`INSTREAM_LINES _ fd fdv (ln::lines) fs`>>
   xlet`POSTv v. SEP_EXISTS k.
-    ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
+    ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
     ARRAY_OF NUM Carrv Clist *
     STDIO (forwardFD fs fd k) *
     INSTREAM_LINES #"\n" fd fdv lines (forwardFD fs fd k) *
     &OPTION_TYPE (LIST_TYPE (SUM_TYPE STRING_TYPE INT)) (SOME (toks ln)) v`
   >- (
     xapp_spec input_toks_spec>>
-    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF BOOL tgv tgls *
+    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls * ARRAY_OF tag_TYPE tgv tgls *
       ARRAY_OF NUM Carrv Clist`,`ln::lines`,`fs`,`fd`]>>
     xsimpl>>
     rpt strip_tac>>
@@ -1035,11 +1407,11 @@ Proof
       STDIO (forwardFD fs fd k) *
       INSTREAM_LINES #"\n" fd fdv lines (forwardFD fs fd k) *
       &(v = Conv NONE [v1; v2; v3; v4; v5]) *
-      ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF BOOL v2 tgls' *
+      ARRAY_OF vcclause_TYPE v1 fmlls' * ARRAY_OF tag_TYPE v2 tgls' *
       ARRAY_OF NUM v4 Clist' *
       &(parse_and_run_list pc fmlls tgls sc Clist b (toks ln) =
           SOME (fmlls',tgls',sc',Clist',b') ∧
-        dm_ok fmlls' Clist' b' ∧
+        store_ok fmlls' tgls' Clist' b' ∧
         SCPOG_SCPOG_CONF_TYPE sc' v3 ∧ NUM b' v5))
     (λe.
       STDIO (forwardFD fs fd k) *
@@ -1217,7 +1589,7 @@ val res = cml_trans to_nodes_def;
 val res = cml_trans scpnv_args_def;
 val res = cml_trans max_num_def;
 val res = cml_trans max_node_def;
-val res = cml_trans scpn_args_def;
+val res = cml_trans scpn_vec_def;
 val res = cml_trans var_clauses_def;
 val res = cml_trans (all_contain_def |> REWRITE_RULE [MEMBER_INTRO]);
 val res = cml_trans all_ones_def;
@@ -1258,49 +1630,57 @@ QED
 val _ = update_precondition bit_and_pre;
 
 Quote add_cakeml:
-  fun index_lits_arr nv v ls pos neg =
-  case ls of
-    [] => ()
-  | (l::ls) =>
-    let val x = var_ilit l in
+  fun index_lits_arr nv v ls i pos neg =
+  if Vector.length ls <= i then ()
+  else
+    let val l = Vector.sub ls i
+        val x = var_ilit l in
       (if nv < x then ()
        else if l > 0 then Array.update pos x (v :: Array.sub pos x)
        else Array.update neg x (v :: Array.sub neg x);
-       index_lits_arr nv v ls pos neg)
+       index_lits_arr nv v ls (i+1) pos neg)
     end
 End
 
 Theorem index_lits_arr_spec:
-  ∀ls lsv ps qs.
+  ∀i iv ps qs.
   NUM nv nvv ∧ NUM v vv ∧
-  LIST_TYPE INT ls lsv ∧
+  VECTOR_TYPE INT (Vector ls) lsv ∧ NUM i iv ∧
   LENGTH ps = nv + 1 ∧ LENGTH qs = nv + 1
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "index_lits_arr" (get_ml_prog_state()))
-    [nvv; vv; lsv; psv; qsv]
+    [nvv; vv; lsv; iv; psv; qsv]
     (ARRAY_OF (LIST_TYPE NUM) psv ps * ARRAY_OF (LIST_TYPE NUM) qsv qs)
     (POSTv uv. &UNIT_TYPE () uv *
-      ARRAY_OF (LIST_TYPE NUM) psv (FST (index_lits nv v ls ps qs)) *
-      ARRAY_OF (LIST_TYPE NUM) qsv (SND (index_lits nv v ls ps qs)))
+      ARRAY_OF (LIST_TYPE NUM) psv (FST (index_lits nv v (DROP i ls) ps qs)) *
+      ARRAY_OF (LIST_TYPE NUM) qsv (SND (index_lits nv v (DROP i ls) ps qs)))
 Proof
-  Induct>>
+  completeInduct_on`LENGTH ls - i`>>
   rw[]>>
   xcf "index_lits_arr" (get_ml_prog_state ())>>
-  gvs[LIST_TYPE_def]>>
-  xmatch
+  xlet_autop>>
+  xlet_autop>>
+  xif
   >- (
-    simp[index_lits_def]>>
+    gvs[length_def,DROP_LENGTH_TOO_LONG,index_lits_def]>>
     xcon>>xsimpl)>>
-  rename1`INT l lv`>>
+  gvs[length_def,NOT_LESS_EQUAL]>>
+  xlet_auto
+  >- (
+    xsimpl>>
+    simp[length_def])>>
+  gvs[sub_def,DROP_EL_CONS]>>
   rpt xlet_autop>>
   xlet`POSTv uv.
     ARRAY_OF (LIST_TYPE NUM) psv
-      (if ¬(nv < var_ilit l) ∧ l > 0
-       then LUPDATE (v::EL (var_ilit l) ps) (var_ilit l) ps else ps) *
+      (if ¬(nv < var_ilit (EL i ls)) ∧ EL i ls > 0
+       then LUPDATE (v::EL (var_ilit (EL i ls)) ps) (var_ilit (EL i ls)) ps
+       else ps) *
     ARRAY_OF (LIST_TYPE NUM) qsv
-      (if ¬(nv < var_ilit l) ∧ ¬(l > 0)
-       then LUPDATE (v::EL (var_ilit l) qs) (var_ilit l) qs else qs)`
+      (if ¬(nv < var_ilit (EL i ls)) ∧ ¬(EL i ls > 0)
+       then LUPDATE (v::EL (var_ilit (EL i ls)) qs) (var_ilit (EL i ls)) qs
+       else qs)`
   >- (
     xif
     >- (xcon>>xsimpl)>>
@@ -1312,7 +1692,7 @@ Proof
       xlet_autop>>
       xapp_spec (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_update_spec)>>
       qexistsl_tac [`ARRAY_OF (LIST_TYPE NUM) qsv qs`,`ps`,
-        `v::EL (var_ilit l) ps`,`var_ilit l`]>>
+        `v::EL (var_ilit (EL i ls)) ps`,`var_ilit (EL i ls)`]>>
       xsimpl>>
       simp[LIST_TYPE_def])>>
     xlet_auto_spec (SOME (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_sub_spec))
@@ -1320,17 +1700,21 @@ Proof
     xlet_autop>>
     xapp_spec (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_update_spec)>>
     qexistsl_tac [`ARRAY_OF (LIST_TYPE NUM) psv ps`,`qs`,
-      `v::EL (var_ilit l) qs`,`var_ilit l`]>>
+      `v::EL (var_ilit (EL i ls)) qs`,`var_ilit (EL i ls)`]>>
     xsimpl>>
     simp[LIST_TYPE_def])>>
   qmatch_goalsub_abbrev_tac`ARRAY_OF _ psv ps1 * ARRAY_OF _ qsv qs1`>>
-  `index_lits nv v (l::ls) ps qs = index_lits nv v ls ps1 qs1 ∧
+  `index_lits nv v (EL i ls::DROP (i+1) ls) ps qs =
+      index_lits nv v (DROP (i+1) ls) ps1 qs1 ∧
     LENGTH ps1 = nv + 1 ∧ LENGTH qs1 = nv + 1` by (
-    Cases_on`nv < var_ilit l`>>
-    Cases_on`l > 0`>>
+    Cases_on`nv < var_ilit (EL i ls)`>>
+    Cases_on`EL i ls > 0`>>
     simp[index_lits_def,Abbr`ps1`,Abbr`qs1`])>>
   simp[]>>
+  xlet_autop>>
   xapp>>
+  xsimpl>>
+  qexistsl_tac [`qs1`,`ps1`,`i+1`]>>
   simp[]
 QED
 
@@ -1339,7 +1723,7 @@ Quote add_cakeml:
   case scp of
     [] => ()
   | ((v,n)::ns) =>
-    (index_lits_arr nv v (scpn_args n) pos neg;
+    (index_lits_arr nv v (scpn_vec n) 0 pos neg;
      index_scp_arr nv ns pos neg)
 End
 
@@ -1372,29 +1756,32 @@ Proof
   gvs[LIST_TYPE_def,PAIR_TYPE_def]>>
   xmatch>>
   xlet_autop>>
+  namedCases_on`scpn_vec n` ["ls"]>>
   xlet_autop>>
-  namedCases_on`index_lits nv v (scpn_args n) ps qs` ["ps1 qs1"]>>
+  namedCases_on`index_lits nv v ls ps qs` ["ps1 qs1"]>>
   drule index_lits_thm>>
   rw[]>>
-  simp[index_scp_def]>>
+  simp[index_scp_def,scpn_args_def,toList_thm]>>
   xapp>>
   qexistsl_tac [`emp`,`qs1`,`ps1`]>>
   xsimpl
 QED
 
-(* b becomes the array of the first i lists of a, as vectors *)
+(* b becomes the array of the first i lists of a, as vectors. Each list is
+  removed from a, so that it does not stay in memory with its copy. *)
 Quote add_cakeml:
   fun freeze_arr a b i =
   if i = 0 then ()
   else
     let val i = i - 1 in
       (Array.update b i (Vector.fromList (Array.sub a i));
+       Array.update a i [];
        freeze_arr a b i)
     end
 End
 
 Theorem freeze_arr_spec:
-  ∀i iv ys.
+  ∀i iv xs ys.
   NUM i iv ∧
   i ≤ LENGTH xs ∧ LENGTH ys = LENGTH xs
   ⇒
@@ -1403,7 +1790,7 @@ Theorem freeze_arr_spec:
     [av; bv; iv]
     (ARRAY_OF (LIST_TYPE NUM) av xs * ARRAY_OF (VECTOR_TYPE NUM) bv ys)
     (POSTv uv. &UNIT_TYPE () uv *
-      ARRAY_OF (LIST_TYPE NUM) av xs *
+      ARRAY_OF (LIST_TYPE NUM) av (REPLICATE i [] ++ DROP i xs) *
       ARRAY_OF (VECTOR_TYPE NUM) bv (MAP Vector (TAKE i xs) ++ DROP i ys))
 Proof
   completeInduct_on`i`>>
@@ -1418,15 +1805,26 @@ Proof
   xlet_autop>>
   xlet_auto_spec (SOME (Q.ISPEC`VECTOR_TYPE NUM` ARRAY_OF_update_spec))
   >- xsimpl>>
+  xlet_autop>>
+  qabbrev_tac`xs1 = LUPDATE [] (i-1) xs`>>
+  qabbrev_tac`ys1 = LUPDATE (Vector (EL (i-1) xs)) (i-1) ys`>>
+  xlet`POSTv uv.
+    ARRAY_OF (LIST_TYPE NUM) av xs1 * ARRAY_OF (VECTOR_TYPE NUM) bv ys1`
+  >- (
+    xapp_spec (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_update_spec)>>
+    qexistsl_tac [`ARRAY_OF (VECTOR_TYPE NUM) bv ys1`,`xs`,`[]`,`i-1`]>>
+    simp[LIST_TYPE_def]>>
+    xsimpl)>>
   `MAP Vector (TAKE i xs) ++ DROP i ys =
-    MAP Vector (TAKE (i-1) xs) ++
-      DROP (i-1) (LUPDATE (Vector (EL (i-1) xs)) (i-1) ys)` by (
-    simp[LIST_EQ_REWRITE]>>
+      MAP Vector (TAKE (i-1) xs1) ++ DROP (i-1) ys1 ∧
+    REPLICATE i [] ++ DROP i xs = REPLICATE (i-1) [] ++ DROP (i-1) xs1` by (
+    simp[Abbr`xs1`,Abbr`ys1`,LIST_EQ_REWRITE]>>
     rpt strip_tac>>
     `x < i - 1 ∨ x = i - 1 ∨ i ≤ x` by simp[]>>
-    simp[EL_APPEND_EQN,EL_MAP,EL_TAKE,EL_DROP,EL_LUPDATE])>>
+    simp[EL_APPEND_EQN,EL_MAP,EL_TAKE,EL_DROP,EL_LUPDATE,EL_REPLICATE])>>
   xapp>>
-  qexistsl_tac [`emp`,`LUPDATE (Vector (EL (i-1) xs)) (i-1) ys`,`i-1`]>>
+  qexistsl_tac [`emp`,`ys1`,`xs1`,`i-1`]>>
+  simp[Abbr`xs1`,Abbr`ys1`]>>
   xsimpl
 QED
 
@@ -2331,7 +2729,7 @@ QED
 Quote add_cakeml:
   fun check_inputs_scp_arr r pc scp fml =
   check_circuit_arr r (get_nv pc) scp
-    (input_clauses_arr 0 (get_nc pc) fml)
+    (input_clauses_arr 1 (get_nc pc) fml)
 End
 
 Theorem check_inputs_scp_arr_spec:
@@ -2355,14 +2753,14 @@ Proof
   xcf "check_inputs_scp_arr" (get_ml_prog_state ())>>
   xlet_autop>>
   xlet`POSTv v. ARRAY_OF vcclause_TYPE fmlv fmlls *
-    &VCFML_TYPE (input_clauses 0 (get_nc pc) fmlls) v`
+    &VCFML_TYPE (input_clauses 1 (get_nc pc) fmlls) v`
   >- (
     xapp>>
     xsimpl)>>
   xlet_autop>>
   xapp>>
   qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,`scp`,`r`,`get_nv pc`,
-    `input_clauses 0 (get_nc pc) fmlls`]>>
+    `input_clauses 1 (get_nc pc) fmlls`]>>
   simp[check_inputs_scp_list_def,get_nv_def,get_nc_def]>>
   xsimpl>>
   rw[]>>
@@ -2477,7 +2875,7 @@ Quote add_cakeml:
   let
     val fd = TextIO.openInSetBufferSize fname proof_buffer_size
     val fml = build_cfml_arr nc 1 vcfml
-    val tgs = Array.array nc False
+    val tgs = Array.array nc Plain
     val carr = Array.array n 0
     val chk = Inr (check_unsat'' fd 1 pc fml tgs sc carr 1)
       handle Fail s => Inl s
@@ -2513,7 +2911,7 @@ Theorem check_unsat'_spec:
             NONE => INL err
           | SOME stps =>
             (case check_scp_final_list stps pc
-                (build_cfml_list 1 vcfml nc) (REPLICATE nc F)
+                (build_cfml_list 1 vcfml nc) (REPLICATE nc Plain)
                 sc (REPLICATE n 0) 1 of
               NONE => INL err
             | SOME res => INR res))
@@ -2549,28 +2947,28 @@ Proof
   xlet_autop>>
   xlet`POSTv fv0. ARRAY_OF vcclause_TYPE resv (build_cfml_list 1 vcfml nc) *
     INSTREAM_LINES #"\n" (nextFD fs) is (all_lines_file fs f) fss *
-    STDIO fss * &BOOL F fv0`
-  >- (xcon>>xsimpl>>EVAL_TAC)>>
+    STDIO fss * &tag_TYPE Plain fv0`
+  >- (xcon>>xsimpl>>simp[SCPOG_LIST_TAG_TYPE_def])>>
   xlet`POSTv tgv. ARRAY_OF vcclause_TYPE resv (build_cfml_list 1 vcfml nc) *
     INSTREAM_LINES #"\n" (nextFD fs) is (all_lines_file fs f) fss *
-    STDIO fss * ARRAY_OF BOOL tgv (REPLICATE nc F)`
+    STDIO fss * ARRAY_OF tag_TYPE tgv (REPLICATE nc Plain)`
   >- (
-    xapp_spec (Q.ISPEC`BOOL` ARRAY_OF_alloc_spec)>>
+    xapp_spec (Q.ISPEC`tag_TYPE` ARRAY_OF_alloc_spec)>>
     qexistsl_tac [`ARRAY_OF vcclause_TYPE resv (build_cfml_list 1 vcfml nc) *
       INSTREAM_LINES #"\n" (nextFD fs) is (all_lines_file fs f) fss *
-      STDIO fss`,`F`,`nc`]>>
+      STDIO fss`,`Plain`,`nc`]>>
     xsimpl)>>
   xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_alloc_spec))
   >- xsimpl>>
   qabbrev_tac`fmlls = build_cfml_list 1 vcfml nc`>>
   qabbrev_tac`Clist = REPLICATE n (0:num)`>>
   qabbrev_tac`lines = all_lines_file fs f`>>
-  `dm_ok fmlls Clist 1` by (
-    simp[Abbr`fmlls`,Abbr`Clist`]>>
+  qabbrev_tac`tgls = REPLICATE nc Plain`>>
+  `store_ok fmlls tgls Clist 1` by (
+    simp[Abbr`fmlls`,Abbr`Clist`,Abbr`tgls`,store_ok_def]>>
     irule dm_ok_REPLICATE>>
     irule bnd_fml_build_cfml_list>>
     simp[])>>
-  qabbrev_tac`tgls = REPLICATE nc F`>>
   Cases_on`parse_and_run_file_list lines pc fmlls tgls sc Clist 1`
   >- (
     xlet`POSTv chkv. SEP_EXISTS k rest.

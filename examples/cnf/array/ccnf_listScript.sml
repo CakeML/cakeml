@@ -1077,6 +1077,17 @@ Proof
   gvs[]
 QED
 
+Theorem any_el_delete_ids_list:
+  ∀ls fmlls.
+  any_el i (delete_ids_list d fmlls ls) d =
+  if MEM i ls then d else any_el i fmlls d
+Proof
+  simp[delete_ids_list_def]>>
+  Induct>>
+  rw[any_el_delete_list]>>
+  gvs[]
+QED
+
 Theorem fml_rel_delete_list:
   fml_rel fml fmlls ⇒
   fml_rel (fml \\ l) (delete_list vcc_none fmlls l)
@@ -1289,6 +1300,7 @@ QED
 Theorem bnd_fml_is_rup_list:
   bnd_fml fmlls (LENGTH dml) ∧
   is_rup_list fmlls dml b vc hints = (res,dml',b') ⇒
+  LENGTH dml ≤ LENGTH dml' ∧
   bnd_clause vc (LENGTH dml') ∧
   bnd_fml fmlls (LENGTH dml')
 Proof

@@ -190,21 +190,25 @@ Datatype:
   | Orv (num list)
 End
 
+(* The arguments that are nodes, from position i on *)
 (* TMC *)
 Definition child_nodes_def:
-  (child_nodes nv [] = []) ∧
-  (child_nodes nv (l::ls) =
-    let x = var_ilit l in
-    if nv < x then x::child_nodes nv ls
-    else child_nodes nv ls)
+  child_nodes nv ls i =
+  if i < length ls then
+    let x = var_ilit (sub ls i) in
+    if nv < x then x::child_nodes nv ls (i+1)
+    else child_nodes nv ls (i+1)
+  else []
+Termination
+  WF_REL_TAC`measure (λ(nv,ls,i). length ls - i)`
 End
 
 Definition to_scpnv_def:
   to_scpnv nv n =
   case n of
-    Pro ls => Andv (child_nodes nv ls)
-  | Sum ls => Orv (child_nodes nv ls)
-  | Sko ls => Andv (child_nodes nv ls)
+    Pro ls => Andv (child_nodes nv ls 0)
+  | Sum ls => Orv (child_nodes nv ls 0)
+  | Sko ls => Andv (child_nodes nv ls 0)
 End
 
 (* The circuit has the newest node first, the result has it last *)
@@ -231,12 +235,16 @@ Definition max_node_def:
     max_node ns (max_num (v::scpnv_args n) m))
 End
 
-Definition scpn_args_def:
-  scpn_args n =
+Definition scpn_vec_def:
+  scpn_vec n =
   case n of
     Pro ls => ls
   | Sum ls => ls
   | Sko ls => ls
+End
+
+Definition scpn_args_def:
+  scpn_args n = toList (scpn_vec n)
 End
 
 (* pos and neg list, for every input variable, the nodes that have it as a
@@ -270,7 +278,7 @@ End
 Definition no_input_def:
   no_input nv n =
   case n of
-    Sum ls => EVERY (λl. nv < var_ilit l) ls
+    Sum ls => all (λl. nv < var_ilit l) ls
   | _ => F
 End
 
@@ -819,33 +827,52 @@ Proof
   metis_tac[]
 QED
 
-Theorem child_nodes_LENGTH:
+Theorem child_nodes_thm:
+  ∀nv ls i.
+  child_nodes nv ls i = FILTER ($< nv) (MAP var_ilit (DROP i (toList ls)))
+Proof
+  ho_match_mp_tac child_nodes_ind>>
+  rpt gen_tac>>
+  strip_tac>>
+  once_rewrite_tac[child_nodes_def]>>
+  reverse IF_CASES_TAC
+  >- (
+    `DROP i (toList ls) = []` by simp[DROP_EQ_NIL,length_toList]>>
+    simp[])>>
+  `DROP i (toList ls) = sub ls i::DROP (i+1) (toList ls)` by
+    simp[DROP_EL_CONS,length_toList,EL_toList]>>
+  gvs[]>>
+  rw[]
+QED
+
+Theorem LENGTH_FILTER_nodes:
   (∀l. f l ⇒ var_ilit l ≤ nv) ⇒
   ∀ls.
   (∀l. MEM l ls ⇒ (g l ⇔ if nv < var_ilit l then h (var_ilit l) else f l)) ⇒
   LENGTH (FILTER g ls) =
-  LENGTH (FILTER f ls) + LENGTH (FILTER h (child_nodes nv ls))
+  LENGTH (FILTER f ls) +
+  LENGTH (FILTER h (FILTER ($< nv) (MAP var_ilit ls)))
 Proof
   strip_tac>>
   Induct>>
-  rw[child_nodes_def]>>
+  rw[]>>
   gvs[SF DNF_ss]>>
   metis_tac[NOT_LESS]
 QED
 
 (* This needs the restriction to one input literal *)
-Theorem child_nodes_EVERY:
+Theorem EVERY_nodes:
   (∀l. f l ⇒ var_ilit l ≤ nv) ⇒
   ∀ls.
   (∀l. MEM l ls ⇒ (g l ⇔ if nv < var_ilit l then h (var_ilit l) else f l)) ∧
   one_input nv ls ⇒
   (EVERY g ls ⇔
     (EXISTS f ls ∨ EVERY (λl. nv < var_ilit l) ls) ∧
-    EVERY h (child_nodes nv ls))
+    EVERY h (FILTER ($< nv) (MAP var_ilit ls)))
 Proof
   strip_tac>>
   Induct>>
-  rw[child_nodes_def]>>
+  rw[]>>
   gvs[SF DNF_ss,one_input_def]
   >- metis_tac[NOT_LESS]>>
   `LENGTH (FILTER (λl. var_ilit l ≤ nv) ls) = 0` by decide_tac>>
@@ -853,14 +880,6 @@ Proof
     fs[FILTER_EQ_NIL,EVERY_MEM,NOT_LESS_EQUAL]>>
     metis_tac[NOT_LESS])>>
   metis_tac[EXISTS_MEM]
-QED
-
-Theorem MEM_child_nodes:
-  MEM u (child_nodes nv ls) ⇔ ∃l. MEM l ls ∧ nv < var_ilit l ∧ u = var_ilit l
-Proof
-  Induct_on`ls`>>
-  rw[child_nodes_def]>>
-  metis_tac[]
 QED
 
 (* The nodes are numbered above the variables, each node comes after its
@@ -903,7 +922,7 @@ Theorem sweep_node_thm:
     (eval_scp Q f l ns ⇔
       if nv < var_ilit l then BIT i (EL (var_ilit l) vals) else f l)) ∧
   one_input_sum nv (v,n) ∧
-  v < LENGTH vals ∧ ¬MEM v (child_nodes nv (scpn_args n)) ∧
+  v < LENGTH vals ∧ ¬MEM v (child_nodes nv (scpn_vec n) 0) ∧
   (BIT i (EL v vals) ⇔ EXISTS f (scpn_args n) ∨ conj ∧ no_input nv n) ∧
   (¬conj ∧ 1 < LENGTH (FILTER f (scpn_args n)) ⇒ BIT i clash) ∧
   (¬conj ∧ overlap_scp EXISTS f ns ⇒ BIT i clash) ∧
@@ -917,33 +936,40 @@ Proof
   strip_tac>>
   `LENGTH (FILTER (λl. eval_scp Q f l ns) (scpn_args n)) =
     LENGTH (FILTER f (scpn_args n)) +
-    LENGTH (FILTER (λu. BIT i (EL u vals)) (child_nodes nv (scpn_args n)))` by (
-    irule child_nodes_LENGTH>>
+    LENGTH (FILTER (λu. BIT i (EL u vals)) (child_nodes nv (scpn_vec n) 0))` by (
+    rewrite_tac[child_nodes_thm,DROP_0,GSYM scpn_args_def]>>
+    irule LENGTH_FILTER_nodes>>
     simp[])>>
   Cases_on`∃ls. n = Sum ls`
   >- (
-    gvs[sweep_def,to_scpnv_def,scpn_args_def,no_input_def,one_input_sum_def]>>
+    pop_assum strip_assume_tac>>
+    namedCases_on`ls` ["args"]>>
+    gvs[sweep_def,to_scpnv_def,scpn_args_def,scpn_vec_def,no_input_def,
+      one_input_sum_def,all_thm,toList_thm]>>
     simp[eval_scp_def,overlap_scp_def,sweep_or_thm]>>
     reverse (Cases_on`conj`)>>
     gvs[]
     >- (
       fs[EXISTS_LENGTH_FILTER,ZERO_LESS_ADD]>>
       metis_tac[])>>
-    `EVERY (λl. eval_scp EVERY f l ns) ls ⇔
-      (EXISTS f ls ∨ EVERY (λl. nv < var_ilit l) ls) ∧
-      EVERY (λu. BIT i (EL u vals)) (child_nodes nv ls)` by (
-      irule child_nodes_EVERY>>
+    `EVERY (λl. eval_scp EVERY f l ns) args ⇔
+      (EXISTS f args ∨ EVERY (λl. nv < var_ilit l) args) ∧
+      EVERY (λu. BIT i (EL u vals)) (child_nodes nv (Vector args) 0)` by (
+      rewrite_tac[child_nodes_thm,DROP_0,toList_thm]>>
+      irule EVERY_nodes>>
       simp[])>>
     metis_tac[])>>
-  `to_scpnv nv n = Andv (child_nodes nv (scpn_args n)) ∧
+  `to_scpnv nv n = Andv (child_nodes nv (scpn_vec n) 0) ∧
     ¬no_input nv n ∧
     (eval_scp Q f (&v) ((v,n)::ns) ⇔
       EXISTS (λl. eval_scp Q f l ns) (scpn_args n)) ∧
     (overlap_scp EXISTS f ((v,n)::ns) ⇔
       1 < LENGTH (FILTER (λl. eval_scp EXISTS f l ns) (scpn_args n)) ∨
       overlap_scp EXISTS f ns)` by (
-    Cases_on`n`>>
-    gvs[to_scpnv_def,scpn_args_def,no_input_def,eval_scp_def,overlap_scp_def])>>
+    namedCases_on`n` ["ls","ls","ls"]>>
+    Cases_on`ls`>>
+    gvs[to_scpnv_def,scpn_args_def,scpn_vec_def,no_input_def,eval_scp_def,
+      overlap_scp_def,toList_thm])>>
   gvs[sweep_def]>>
   pairarg_tac>>
   gvs[]>>
@@ -1007,8 +1033,8 @@ Proof
     fs[EVERY_MEM]
     >- metis_tac[NOT_LESS]>>
     metis_tac[eval_scp_input,NOT_LESS])>>
-  `¬MEM v (child_nodes nv (scpn_args n))` by (
-    fs[MEM_child_nodes,EVERY_MEM]>>
+  `¬MEM v (child_nodes nv (scpn_vec n) 0)` by (
+    fs[child_nodes_thm,GSYM scpn_args_def,MEM_FILTER,MEM_MAP,EVERY_MEM]>>
     metis_tac[NOT_LESS])>>
   `LENGTH vals' = LENGTH vals1 ∧
     (∀u. u ≠ v ⇒ EL u vals' = EL u vals1) ∧
@@ -1081,8 +1107,9 @@ Proof
     irule LENGTH_FILTER_LEQ_MONO>>
     simp[]>>
     metis_tac[eval_scp_input])>>
-  Cases_on`m`>>
-  gvs[scpn_args_def,one_input_sum_def,one_input_def]
+  namedCases_on`m` ["ls","ls","ls"]>>
+  Cases_on`ls`>>
+  gvs[scpn_args_def,scpn_vec_def,one_input_sum_def,one_input_def,toList_thm]
 QED
 
 (* What the run has to find out for a clause *)
@@ -1364,8 +1391,9 @@ Proof
   Cases>>
   rename1`(v,n)::ns`>>
   rw[scp_ok_def,dir_scp_def]>>
-  Cases_on`n`>>
-  gvs[scpn_args_def,EVERY_MEM,is_data_ext_lit_def]>>
+  namedCases_on`n` ["ls","ls","ls"]>>
+  Cases_on`ls`>>
+  gvs[scpn_args_def,scpn_vec_def,EVERY_MEM,is_data_ext_lit_def,toList_thm]>>
   metis_tac[LE_LT1]
 QED
 

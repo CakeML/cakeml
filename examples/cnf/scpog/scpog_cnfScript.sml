@@ -4,7 +4,7 @@
 *)
 Theory scpog_cnf
 Ancestors
-  misc cnf ccnf dimacs
+  misc cnf ccnf dimacs mlvector
 Libs
   preamble
 
@@ -24,9 +24,9 @@ QED
 (* This is the raw type for SCPOG nodes *)
 Datatype:
   scpn =
-  | Pro (int list)
-  | Sum (int list)
-  | Sko (int list)
+  | Pro (int vector)
+  | Sum (int vector)
+  | Sko (int vector)
 End
 
 (* An SCPOG is represented by an indexed list of nodes, where
@@ -58,11 +58,11 @@ Definition dir_scp_def:
     (v ∈ E ∧
     dir_scp D Y E ns ∧
     case n of
-      Pro ls =>
+      Pro (Vector ls) =>
         EVERY (is_data_ext_lit D ns) ls
-    | Sum ls =>
+    | Sum (Vector ls) =>
         EVERY (is_data_ext_lit D ns) ls
-    | Sko ls => EVERY (λl. var_ilit l ∈ Y) ls))
+    | Sko (Vector ls) => EVERY (λl. var_ilit l ∈ Y) ls))
 End
 
 (*
@@ -75,9 +75,9 @@ Definition sat_scp_def:
     if v = var_ilit r then
       match_lit r
         (case n of
-          Pro ls => EVERY (λi. sat_scp sko i ns w) ls
-        | Sum ls => EXISTS (λi. sat_scp sko i ns w) ls
-        | Sko ls =>
+          Pro (Vector ls) => EVERY (λi. sat_scp sko i ns w) ls
+        | Sum (Vector ls) => EXISTS (λi. sat_scp sko i ns w) ls
+        | Sko (Vector ls) =>
           (sko ⇒ EVERY (λi. sat_scp sko i ns w) ls)
         )
     else
@@ -89,11 +89,11 @@ Definition vars_scp_def:
   (vars_scp sko (r:int) ((v,n)::ns) =
     if v = var_ilit r then
       (case n of
-        Pro ls =>
+        Pro (Vector ls) =>
           BIGUNION (IMAGE (λi. vars_scp sko i ns) (set ls))
-      | Sum ls =>
+      | Sum (Vector ls) =>
           BIGUNION (IMAGE (λi. vars_scp sko i ns) (set ls))
-      | Sko ls =>
+      | Sko (Vector ls) =>
         (if sko then
           BIGUNION (IMAGE (λi. vars_scp sko i ns) (set ls))
         else {}))
@@ -117,12 +117,12 @@ Definition decomposable_scp_def:
   (decomposable_scp sko (r:int) ((v,n)::ns) =
     if v = var_ilit r then
       (case n of
-        Pro ls =>
+        Pro (Vector ls) =>
           all_disjoint (MAP (λi. vars_scp sko i ns) ls) ∧
           EVERY (λi. decomposable_scp sko i ns) ls
-      | Sum ls =>
+      | Sum (Vector ls) =>
           EVERY (λi. decomposable_scp sko i ns) ls
-      | Sko ls =>
+      | Sko (Vector ls) =>
           sko ⇒
             all_disjoint (MAP (λi. vars_scp sko i ns) ls) ∧
             EVERY (λi. decomposable_scp sko i ns) ls
@@ -138,12 +138,12 @@ Definition deterministic_scp_def:
   (deterministic_scp sko (r:int) ((v,n)::ns) =
     if v = var_ilit r then
       (case n of
-        Pro ls =>
+        Pro (Vector ls) =>
           EVERY (λi. deterministic_scp sko i ns) ls
-      | Sum ls =>
+      | Sum (Vector ls) =>
           all_disjoint (MAP (λi. sat_scp sko i ns) ls) ∧
           EVERY (λi. deterministic_scp sko i ns) ls
-      | Sko ls =>
+      | Sko (Vector ls) =>
           (sko ⇒ EVERY (λi. deterministic_scp sko i ns) ls))
     else
       deterministic_scp sko r ns
@@ -160,7 +160,7 @@ Proof
     rw[vars_scp_def]>>
   Cases>>
   rw[vars_scp_def]>>
-  TOP_CASE_TAC>>
+  ntac 2 TOP_CASE_TAC>>
   gvs[SUBSET_DEF]>>
   metis_tac[]
 QED
@@ -287,7 +287,7 @@ Proof
   >- (
     first_x_assum match_mp_tac>>
     gvs[is_data_ext_lit_def,dir_scp_def])>>
-  TOP_CASE_TAC>>gvs[]>>
+  ntac 2 TOP_CASE_TAC>>gvs[]>>
   AP_TERM_TAC>>
   gvs[EVERY_MEM,EXISTS_MEM]>>
   metis_tac[]
@@ -339,7 +339,7 @@ Proof
     gvs[agree_on_def]>>
     irule satisfies_ilit_eq>>
     simp[])>>
-  TOP_CASE_TAC>>gvs[PULL_FORALL,AND_IMP_INTRO]
+  ntac 2 TOP_CASE_TAC>>gvs[PULL_FORALL,AND_IMP_INTRO]
   >- (
     AP_TERM_TAC>>
     match_mp_tac EVERY_CONG>>
@@ -548,7 +548,7 @@ Proof
   gvs[vars_scp_def,dir_scp_def]>>
   rw[]>>
   gvs[]>>
-  TOP_CASE_TAC>>
+  ntac 2 TOP_CASE_TAC>>
   gvs[EVERY_MEM,is_data_ext_lit_def,BIGUNION_SUBSET,PULL_EXISTS]>>
   metis_tac[IN_UNION]
 QED

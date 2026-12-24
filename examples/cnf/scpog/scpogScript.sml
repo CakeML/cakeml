@@ -125,15 +125,17 @@ Definition check_pro_def:
     is_fresh pc sc v)
 End
 
+Definition add_node_def[simp]:
+  add_node sc v n =
+  sc with <| scp := (v,n)::sc.scp; Ev := insert v () sc.Ev |>
+End
+
 Definition declare_pro_def:
   declare_pro pc sc (v:num) ls =
   if
     check_pro pc sc v ls
   then
-    SOME (mk_pro v ls,
-      (sc with
-        <| scp := (v,Pro ls)::sc.scp;
-           Ev := insert v () sc.Ev|>))
+    SOME (mk_pro v ls, add_node sc v (Pro (Vector ls)))
   else
     NONE
 End
@@ -163,10 +165,7 @@ Definition declare_sum_def:
   if
     check_sum pc sc v [l1;l2]
   then
-    SOME (mk_sum v [l1;l2] ,
-      (sc with
-        <| scp := (v,Sum [l1;l2])::sc.scp;
-           Ev := insert v () sc.Ev|>))
+    SOME (mk_sum v [l1;l2], add_node sc v (Sum (Vector [l1;l2])))
   else
     NONE
 End
@@ -191,10 +190,7 @@ Definition declare_sko_def:
   if
     check_sko pc sc v ls
   then
-    SOME ([(&v):int],
-      (sc with
-        <| scp := (v,Sko ls)::sc.scp;
-           Ev := insert v () sc.Ev|>))
+    SOME ([(&v):int], add_node sc v (Sko (Vector ls)))
   else
     NONE
 End
@@ -641,9 +637,9 @@ Definition circuit_of_def:
     let (r,ns) = circuit_of steps in
     case step of
       Root l => (SOME l, ns)
-    | DeclPro n v ls => (r, ns ++ [(v,Pro ls)])
-    | DeclSum n v l1 l2 i0 => (r, ns ++ [(v,Sum [l1;l2])])
-    | DeclSko n v ls => (r, ns ++ [(v,Sko ls)])
+    | DeclPro n v ls => (r, ns ++ [(v,Pro (Vector ls))])
+    | DeclSum n v l1 l2 i0 => (r, ns ++ [(v,Sum (Vector [l1;l2]))])
+    | DeclSko n v ls => (r, ns ++ [(v,Sko (Vector ls))])
     | _ => (r, ns))
 End
 
@@ -826,11 +822,11 @@ Definition wf_scp_def:
   wf_scp (v,scpn) =
   (v ≠ 0n ∧
   case scpn of
-    Pro ls =>
+    Pro (Vector ls) =>
       EVERY (λi. i ≠ 0) ls
-  | Sum ls =>
+  | Sum (Vector ls) =>
       EVERY (λi. i ≠ 0) ls ∧ LENGTH ls = 2
-  | Sko ls =>
+  | Sko (Vector ls) =>
       EVERY (λi. i ≠ 0) ls
   )
 End
@@ -838,7 +834,7 @@ End
 Definition one_input_sum_def:
   one_input_sum nv (v,scpn) =
   case scpn of
-    Sum ls => one_input nv ls
+    Sum (Vector ls) => one_input nv ls
   | _ => T
 End
 
@@ -886,10 +882,10 @@ QED
 Definition mk_enc_one_def:
   mk_enc_one (v,scpn) =
   case scpn of
-    Pro ls =>
+    Pro (Vector ls) =>
       mk_pro v ls
-  | Sum ls => mk_sum v ls
-  | Sko ls => [[(&v):int]]
+  | Sum (Vector ls) => mk_sum v ls
+  | Sko (Vector ls) => [[(&v):int]]
 End
 
 Theorem EVERY_mk_enc_one_sat_scp:
@@ -991,7 +987,8 @@ Proof
   >- (gvs[agree_on_def] >> rw[])
   >- (
     simp[sat_scp_def,mk_enc_one_def]>>
-    Cases_on`r`>>gvs[wf_scp_def]
+    namedCases_on`r` ["ls","ls","ls"]>>
+    Cases_on`ls`>>gvs[wf_scp_def]
     >- ( (* Pro *)
       gvs[mk_pro_sem,sat_scp_def,match_lit_def,EVERY_MEM]>>
       ho_match_mp_tac equiv_imp_imp>>
@@ -1236,7 +1233,7 @@ QED
 
 Definition get_input_fml_def:
   get_input_fml nc fml =
-    {toList c | ∃n. n ≤ nc:num ∧ FLOOKUP fml n = SOME c}
+    {toList c | ∃n. 1 ≤ n ∧ n ≤ nc:num ∧ FLOOKUP fml n = SOME c}
 End
 
 Definition wf_clause_def:
@@ -1465,7 +1462,7 @@ Proof
   >- rw[eval_scp_def]>>
   Cases>>
   rw[eval_scp_def]>>
-  TOP_CASE_TAC>>
+  ntac 2 TOP_CASE_TAC>>
   gvs[wf_scp_def,EVERY_MEM,EXISTS_MEM]>>
   metis_tac[]
 QED
@@ -1480,7 +1477,7 @@ Proof
   >- rw[overlap_scp_def]>>
   Cases>>
   rw[overlap_scp_def]>>
-  TOP_CASE_TAC>>
+  ntac 2 TOP_CASE_TAC>>
   gvs[wf_scp_def]>>
   rename1`FILTER _ ls`>>
   `FILTER (λi. eval_scp EXISTS (λl. l = 0) i ns) ls = []` by (

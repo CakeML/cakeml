@@ -21,9 +21,9 @@ Definition eval_scp_def:
   (eval_scp Q f r ((v,n)::ns) =
     if v = var_ilit r then
       case n of
-        Pro ls => EXISTS (λi. eval_scp Q f i ns) ls
-      | Sum ls => Q (λi. eval_scp Q f i ns) ls
-      | Sko ls => EXISTS (λi. eval_scp Q f i ns) ls
+        Pro (Vector ls) => EXISTS (λi. eval_scp Q f i ns) ls
+      | Sum (Vector ls) => Q (λi. eval_scp Q f i ns) ls
+      | Sko (Vector ls) => EXISTS (λi. eval_scp Q f i ns) ls
     else
       eval_scp Q f r ns)
 End
@@ -33,9 +33,9 @@ Definition overlap_scp_def:
   (overlap_scp Q f [] = F) ∧
   (overlap_scp Q f ((v,n)::ns) =
     ((case n of
-        Pro ls => 1 < LENGTH (FILTER (λi. eval_scp Q f i ns) ls)
-      | Sum ls => F
-      | Sko ls => 1 < LENGTH (FILTER (λi. eval_scp Q f i ns) ls)) ∨
+        Pro (Vector ls) => 1 < LENGTH (FILTER (λi. eval_scp Q f i ns) ls)
+      | Sum (Vector ls) => F
+      | Sko (Vector ls) => 1 < LENGTH (FILTER (λi. eval_scp Q f i ns) ls)) ∨
     overlap_scp Q f ns))
 End
 
@@ -66,7 +66,8 @@ Proof
   rename1`(v,n)::ns`>>
   rw[eval_scp_def,sat_scp_def,dir_scp_def]>>
   gvs[match_lit_def]>>
-  Cases_on`n`>>
+  namedCases_on`n` ["ls","ls","ls"]>>
+  Cases_on`ls`>>
   gvs[EVERY_MEM,EXISTS_MEM,is_data_ext_lit_def,EXTENSION]>>
   metis_tac[]
 QED
@@ -80,7 +81,7 @@ Proof
   >- (rw[eval_scp_def,vars_scp_def]>>metis_tac[])>>
   Cases>>
   rw[eval_scp_def,vars_scp_def]>>
-  TOP_CASE_TAC>>
+  ntac 2 TOP_CASE_TAC>>
   rw[EXISTS_MEM,PULL_EXISTS]>>
   metis_tac[]
 QED
@@ -121,7 +122,7 @@ Proof
         metis_tac[])>>
       metis_tac[SUBSET_DEF])>>
     simp[])>>
-  TOP_CASE_TAC>>
+  ntac 2 TOP_CASE_TAC>>
   gvs[dir_scp_def,overlap_scp_def,eval_scp_EXISTS_vars_scp,NOT_LESS]>>
   first_x_assum irule>>
   gvs[EVERY_MEM,is_data_ext_lit_def]>>
@@ -135,7 +136,7 @@ Proof
   >- rw[eval_scp_def]>>
   Cases>>
   rw[eval_scp_def]>>
-  TOP_CASE_TAC>>
+  ntac 2 TOP_CASE_TAC>>
   rw[]
 QED
 
@@ -146,6 +147,6 @@ Proof
   >- rw[overlap_scp_def]>>
   Cases>>
   rw[overlap_scp_def,eval_scp_EXISTS_F]>>
-  TOP_CASE_TAC>>
+  ntac 2 TOP_CASE_TAC>>
   rw[]
 QED
