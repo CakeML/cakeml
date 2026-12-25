@@ -1,0 +1,3919 @@
+(*
+  This refines ddnnf_check to use arrays: checks a circuit file against a CNF
+  in one pass over its nodes, and a proof that the circuit has every model of
+  the CNF, with the two files read side by side
+*)
+Theory ddnnf_arrayProg
+Ancestors
+  misc bit pred_set UnsafeProof fsFFIProps array_ofProof smallnum_bits ccnf_dm
+  ccnf_list ccnf_arrayProg ccnf_parseProg mlint mlvector syntax_helper cnf ccnf
+  dimacs ddnnf ddnnf_check ddnnf_parsing ddnnf_parseProg basis_ffi
+Libs
+  preamble basis
+
+val _ = hide_environments true;
+
+val _ = translation_extends "ddnnf_parseProg";
+
+val DDNNF_NODE_TYPE_def = fetch "ddnnf_parseProg" "DDNNF_NODE_TYPE_def";
+val DDNNF_PARSING_RDPOS_TYPE_def =
+  fetch "ddnnf_parseProg" "DDNNF_PARSING_RDPOS_TYPE_def";
+val DDNNF_PARSING_RDNEXT_TYPE_def =
+  fetch "ddnnf_parseProg" "DDNNF_PARSING_RDNEXT_TYPE_def";
+val DDNNF_CHECK_PSTEP_TYPE_def =
+  fetch "ddnnf_parseProg" "DDNNF_CHECK_PSTEP_TYPE_def";
+
+val res = cml_trans all_ones_def;
+val res = cml_trans bit_masks_def;
+val res = cml_trans_pre "bit_mask_pre" bit_mask_def;
+
+Theorem bit_mask_pre[local]:
+  ∀i. bit_mask_pre i
+Proof
+  simp[fetch "-" "bit_mask_pre_def",bit_masks_def,length_def]
+QED
+
+val _ = update_precondition bit_mask_pre;
+
+val res = cml_trans_pre "get_bit_pre"
+  (get_bit_def |> REWRITE_RULE [GSYM bit_and_def]);
+val res = cml_trans_pre "add_occ_pre"
+  (add_occ_def |> REWRITE_RULE [GSYM bit_or_def]);
+val res = cml_trans (is_taut_def |> REWRITE_RULE [MEMBER_INTRO]);
+val res = cml_trans drop_tauts_def;
+val res = cml_trans_pre "double_shown_pre" double_shown_def;
+val res = cml_trans_pre "double_missing_pre" double_missing_def;
+val res = cml_trans_pre "lits_clash_pre" lits_clash_def;
+val res = cml_trans_pre "clash_all_pre" clash_all_def;
+val res = cml_trans_pre "arcs_clash_pre" arcs_clash_def;
+val res = cml_trans_pre "all_set_pre"
+  (all_set_def |> REWRITE_RULE [GSYM bit_and_def]);
+val res = cml_trans var_ilit_def;
+val res = cml_trans arc_children_def;
+val res = cml_trans node_children_def;
+
+(*** The preconditions of the translated functions ***)
+
+Theorem get_bit_pre_thm:
+  row_ok vw w xs V J ∧ i DIV 30 < w ⇒
+  get_bit_pre (Vector xs) i
+Proof
+  strip_tac>>
+  `EL (i DIV 30) xs < 2 ** 30 ∧ LENGTH xs = w` by
+    metis_tac[row_ok_EL,row_ok_LENGTH]>>
+  `bit_mask i < 2 ** 30` by simp_tac bool_ss [bit_mask_lt]>>
+  fs[fetch "-" "get_bit_pre_def",length_def,sub_def]
+QED
+
+Theorem add_occ_pre_thm:
+  occs_ok vw w cs l occs ⇒
+  add_occ_pre k (bit_mask i) occs
+Proof
+  strip_tac>>
+  `bit_mask i < 2 ** 30` by simp_tac bool_ss [bit_mask_lt]>>
+  rw[fetch "-" "add_occ_pre_def"]>>
+  fs[occs_ok_def]
+QED
+
+Theorem double_shown_pre_thm:
+  ∀vs n.
+  (∀v. MEM v vs ⇒ get_bit_pre xm v) ⇒
+  double_shown_pre xm vs n
+Proof
+  Induct>>
+  rw[Once (fetch "-" "double_shown_pre_def")]
+QED
+
+Theorem double_missing_pre_thm:
+  ∀x n.
+  (∀y. 1 ≤ y ∧ y ≤ x ⇒ get_bit_pre xm y ∧ get_bit_pre row y) ⇒
+  double_missing_pre xm row x n
+Proof
+  Induct>>
+  rw[Once (fetch "-" "double_missing_pre_def")]
+QED
+
+Theorem lits_clash_pre_thm:
+  ∀xm ls ls'.
+  (∀l. MEM l ls ⇒ get_bit_pre xm (var_lit l)) ⇒
+  lits_clash_pre xm ls ls'
+Proof
+  ho_match_mp_tac lits_clash_ind>>
+  rpt conj_tac>>
+  rpt gen_tac>>
+  strip_tac>>
+  rw[Once (fetch "-" "lits_clash_pre_def")]>>
+  gvs[DISJ_IMP_THM,FORALL_AND_THM]
+QED
+
+Theorem arcs_clash_pre_thm:
+  ∀arcs.
+  (∀ls c l. MEM (ls,c) arcs ∧ MEM l ls ⇒ get_bit_pre xm (var_lit l)) ⇒
+  arcs_clash_pre xm arcs
+Proof
+  `∀ls arcs. (∀l. MEM l ls ⇒ get_bit_pre xm (var_lit l)) ⇒
+    clash_all_pre xm ls arcs` by (
+    strip_tac>>
+    Induct>>
+    rw[Once (fetch "-" "clash_all_pre_def")]>>
+    irule lits_clash_pre_thm>>
+    simp[])>>
+  Induct>>
+  rw[Once (fetch "-" "arcs_clash_pre_def")]>>
+  metis_tac[]
+QED
+
+Theorem all_set_pre_thm:
+  ∀v k n.
+  EVERY (λx. x < 2 ** 30) (toList v) ∧ k + (n + 29) DIV 30 ≤ length v ⇒
+  all_set_pre v k n
+Proof
+  ho_match_mp_tac all_set_ind>>
+  rpt strip_tac>>
+  Cases_on`v`>>
+  fs[length_def,sub_def,toList_thm]>>
+  simp[Once (fetch "-" "all_set_pre_def")]>>
+  qx_gen_tac`m`>>
+  strip_tac>>
+  `(SUC m + 29) DIV 30 = m DIV 30 + 1` by intLib.ARITH_TAC>>
+  `k < LENGTH l` by (
+    gvs[]>>
+    simp[])>>
+  `EL k l < 1073741824` by fs[EVERY_EL]>>
+  `bit_mask n < 2 ** 30 ∧ 1 ≤ bit_mask n` by (
+    simp_tac bool_ss [bit_mask_lt]>>
+    simp[bit_mask_EXP])>>
+  gvs[]>>
+  rw[length_def,sub_def]>>
+  gvs[]
+QED
+
+(*** First read: the root, and for each node the last node that uses it ***)
+
+Quote add_cakeml:
+  fun mark_uses self cs last =
+    case cs of
+      [] => last
+    | (c::cs) =>
+      if c < 2 then mark_uses self cs last
+      else mark_uses self cs (Array.updateResize last 0 c self)
+End
+
+Theorem mark_uses_spec:
+  ∀cs csv lastv ls.
+  NUM self selfv ∧ LIST_TYPE NUM cs csv
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "mark_uses" (get_ml_prog_state()))
+    [selfv; csv; lastv]
+    (ARRAY_OF NUM lastv ls)
+    (POSTv rv. SEP_EXISTS ls'. ARRAY_OF NUM rv ls')
+Proof
+  Induct>>
+  rw[]>>
+  xcf "mark_uses" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xvar>>
+    xsimpl>>
+    qexists_tac`ls`>>
+    xsimpl)>>
+  xlet_autop>>
+  xif
+  >- (
+    xapp>>
+    xsimpl)>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_updateResize_spec))>>
+  xapp>>
+  xsimpl
+QED
+
+(* The last node that uses each node. The root counts as used at the end, so
+  that its row is kept. *)
+Quote add_cakeml:
+  fun last_uses_loop nv nxt last is pos =
+    case nxt of
+      Done root top => (Array.updateResize last 0 root top,(root,top))
+    | More rp =>
+      (case rp of Rdpos self left start len edges lits idx =>
+       case rd_next nv rp is pos of (nd,nxt) =>
+         last_uses_loop nv nxt
+           (mark_uses self (node_children nd) last) is pos)
+End
+
+Theorem last_uses_loop_spec:
+  ∀k nxt nxtv lastv ls ns s.
+  k = rd_left fcs ns nxt ∧
+  NUM nv nvv ∧ DDNNF_PARSING_RDNEXT_TYPE nxt nxtv ∧ rd_at nv fcs ns nxt s
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "last_uses_loop" (get_ml_prog_state()))
+    [nvv; nxtv; lastv; is; psv]
+    (ARRAY_OF NUM lastv ls * READ fs fd is psv s)
+    (POSTve
+      (λv. SEP_EXISTS lastv' ls' rootv topv s' b.
+        ARRAY_OF NUM lastv' ls' * READ fs fd is psv s' *
+        &(v = Conv NONE [lastv'; Conv NONE [rootv; topv]] ∧
+          parse_bdnnf fcs = SOME b ∧ b.nvars = nv ∧
+          NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv))
+      (λe. SEP_EXISTS s'. READ fs fd is psv s' * &Fail_exn e))
+Proof
+  completeInduct_on`k`>>
+  rw[]>>
+  xcf "last_uses_loop" (get_ml_prog_state ())>>
+  reverse (Cases_on`nxt`)>>
+  gvs[DDNNF_PARSING_RDNEXT_TYPE_def]>>
+  xmatch
+  >- (
+    fs[rd_at_def]>>
+    `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+    xlet_autop>>
+    xlet`POSTv av. ARRAY_OF NUM av (update_resize ls 0 (LENGTH ns + 2) n) *
+      READ fs fd is psv s`
+    >- (
+      xapp_spec (Q.ISPEC`NUM` ARRAY_OF_updateResize_spec)>>
+      qexistsl_tac [`READ fs fd is psv s`,`ls`]>>
+      xsimpl>>
+      rpt (first_assum (irule_at Any))>>
+      xsimpl)>>
+    xcon>>
+    xsimpl>>
+    simp[]>>
+    qexistsl_tac [`update_resize ls 0 (LENGTH ns + 2) n`,`s`]>>
+    xsimpl)>>
+  rename1`DDNNF_PARSING_RDPOS_TYPE rp rpv`>>
+  Cases_on`rp`>>
+  rename1`Rdpos self left start len edges lits idx`>>
+  `self = LENGTH ns + 2` by fs[rd_at_def]>>
+  gvs[DDNNF_PARSING_RDPOS_TYPE_def]>>
+  xmatch>>
+  xlet`POSTve
+    (λv. SEP_EXISTS nd nxt s'.
+      ARRAY_OF NUM lastv ls * READ fs fd is psv s' *
+      &(PAIR_TYPE (DDNNF_NODE_TYPE NUM) DDNNF_PARSING_RDNEXT_TYPE
+          (nd,nxt) v ∧
+        rd_at nv fcs ((LENGTH ns + 2,nd)::ns) nxt s'))
+    (λe. SEP_EXISTS s'. READ fs fd is psv s' * &Fail_exn e)`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM lastv ls`,`s`,`nv`,`ns`,`fs`,`fd`,`fcs`]>>
+    conj_tac
+    >- (
+      simp[]>>
+      first_assum (irule_at (Pos last))>>
+      simp[DDNNF_PARSING_RDPOS_TYPE_def])>>
+    xsimpl>>
+    rw[]>>
+    rpt (first_assum (irule_at Any))>>
+    simp[READ_GC])
+  >- xsimpl>>
+  fs[PAIR_TYPE_def]>>
+  xmatch>>
+  xlet_autop>>
+  rename1`LIST_TYPE NUM (node_children nd) csv`>>
+  xlet`POSTv rv. SEP_EXISTS ls1. ARRAY_OF NUM rv ls1 * READ fs fd is psv s'`
+  >- (
+    xapp>>
+    qexistsl_tac [`READ fs fd is psv s'`,`ls`]>>
+    conj_tac
+    >- metis_tac[]>>
+    xsimpl>>
+    metis_tac[SEP_IMP_REFL_gc])>>
+  first_x_assum (qspec_then `rd_left fcs ((LENGTH ns + 2,nd)::ns) nxt` mp_tac)>>
+  impl_tac
+  >- metis_tac[rd_left_next]>>
+  rename1`DDNNF_PARSING_RDNEXT_TYPE nxt nxtv`>>
+  disch_then (qspecl_then [`nxt`,`nxtv`,`rv`,`ls1`,
+    `(LENGTH ns + 2,nd)::ns`,`s'`] mp_tac)>>
+  simp[]>>
+  strip_tac>>
+  xapp
+QED
+
+(*** The index of the clauses and the shown variables ***)
+
+Quote add_cakeml:
+  fun index_clause_arr w m ls pos neg =
+    case ls of
+      [] => ()
+    | (l::ls) =>
+      let val x = var_ilit l in
+        (if 0 < l then Array.update pos x (add_occ w m (Array.sub pos x))
+         else Array.update neg x (add_occ w m (Array.sub neg x));
+         index_clause_arr w m ls pos neg)
+      end
+End
+
+Overload OCCS_TYPE = ``LIST_TYPE (PAIR_TYPE NUM NUM)``
+
+Theorem index_clause_arr_spec:
+  ∀ls lsv ps qs.
+  NUM (vw + j DIV 30) wv ∧ NUM (bit_mask j) mv ∧ LIST_TYPE INT ls lsv ∧
+  occ_index vw w cs nv ps qs ∧ j < LENGTH cs ∧ vw + j DIV 30 < w ∧
+  EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv ∧ MEM l (EL j cs)) ls
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "index_clause_arr" (get_ml_prog_state()))
+    [wv; mv; lsv; posv; negv]
+    (ARRAY_OF OCCS_TYPE posv ps * ARRAY_OF OCCS_TYPE negv qs)
+    (POSTv uv. &UNIT_TYPE () uv * SEP_EXISTS ps' qs'.
+      ARRAY_OF OCCS_TYPE posv ps' * ARRAY_OF OCCS_TYPE negv qs' *
+      &occ_index vw w cs nv ps' qs')
+Proof
+  Induct>>
+  rw[]>>
+  xcf "index_clause_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xcon>>xsimpl>>
+    qexistsl_tac [`ps`,`qs`]>>
+    xsimpl)>>
+  rename1`INT l lv`>>
+  xlet_autop>>
+  xlet_autop>>
+  `LENGTH ps = nv + 1 ∧ LENGTH qs = nv + 1 ∧ var_ilit l < nv + 1` by
+    gvs[occ_index_def]>>
+  xlet`POSTv uv. &UNIT_TYPE () uv * SEP_EXISTS ps' qs'.
+    ARRAY_OF OCCS_TYPE posv ps' * ARRAY_OF OCCS_TYPE negv qs' *
+    &occ_index vw w cs nv ps' qs'`
+  >- (
+    xif
+    >- (
+      qabbrev_tac`x = var_ilit l`>>
+      `occs_ok vw w cs (Pos x) (EL x ps) ∧ to_ilit (Pos x) = l` by (
+        fs[occ_index_def,Abbr`x`,to_ilit_def,var_ilit_def]>>
+        intLib.ARITH_TAC)>>
+      drule add_occ_pre_thm>>
+      disch_then (qspecl_then [`vw + j DIV 30`,`j`] assume_tac)>>
+      xlet_auto_spec (SOME (Q.ISPEC`OCCS_TYPE` ARRAY_OF_sub_spec))
+      >- xsimpl>>
+      xlet_autop>>
+      xapp_spec (Q.ISPEC`OCCS_TYPE` ARRAY_OF_update_spec)>>
+      qmatch_asmsub_abbrev_tac`OCCS_TYPE os _`>>
+      qexistsl_tac [`ARRAY_OF OCCS_TYPE negv qs`,`ps`,`os`,`x`]>>
+      simp[]>>
+      xsimpl>>
+      rw[]>>
+      qexistsl_tac [`LUPDATE os x ps`,`qs`]>>
+      xsimpl>>
+      irule occ_index_update_pos>>
+      metis_tac[occs_ok_add_occ])>>
+    qabbrev_tac`x = var_ilit l`>>
+    `occs_ok vw w cs (Neg x) (EL x qs) ∧ to_ilit (Neg x) = l` by (
+      fs[occ_index_def,Abbr`x`,to_ilit_def,var_ilit_def]>>
+      intLib.ARITH_TAC)>>
+    drule add_occ_pre_thm>>
+    disch_then (qspecl_then [`vw + j DIV 30`,`j`] assume_tac)>>
+    xlet_auto_spec (SOME (Q.ISPEC`OCCS_TYPE` ARRAY_OF_sub_spec))
+    >- xsimpl>>
+    xlet_autop>>
+    xapp_spec (Q.ISPEC`OCCS_TYPE` ARRAY_OF_update_spec)>>
+    qmatch_asmsub_abbrev_tac`OCCS_TYPE os _`>>
+    qexistsl_tac [`ARRAY_OF OCCS_TYPE posv ps`,`qs`,`os`,`x`]>>
+    simp[]>>
+    xsimpl>>
+    rw[]>>
+    qexistsl_tac [`ps`,`LUPDATE os x qs`]>>
+    xsimpl>>
+    irule occ_index_update_neg>>
+    metis_tac[occs_ok_add_occ])>>
+  xapp>>
+  simp[]
+QED
+
+(* The clauses from number i on; vw numbers of a row are for variables *)
+Quote add_cakeml:
+  fun index_clauses_arr vw i cs pos neg =
+    case cs of
+      [] => ()
+    | (c::cs) =>
+      (index_clause_arr (vw + i div 30) (bit_mask i) c pos neg;
+       index_clauses_arr vw (i+1) cs pos neg)
+End
+
+Theorem index_clauses_arr_spec:
+  ∀cs1 csv i iv ps qs.
+  NUM vw vwv ∧ NUM i iv ∧ LIST_TYPE (LIST_TYPE INT) cs1 csv ∧
+  occ_index vw w cs nv ps qs ∧ cs1 = DROP i cs ∧ i ≤ LENGTH cs ∧
+  vw + (LENGTH cs + 29) DIV 30 ≤ w ∧
+  EVERY (EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv)) cs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "index_clauses_arr" (get_ml_prog_state()))
+    [vwv; iv; csv; posv; negv]
+    (ARRAY_OF OCCS_TYPE posv ps * ARRAY_OF OCCS_TYPE negv qs)
+    (POSTv uv. &UNIT_TYPE () uv * SEP_EXISTS ps' qs'.
+      ARRAY_OF OCCS_TYPE posv ps' * ARRAY_OF OCCS_TYPE negv qs' *
+      &occ_index vw w cs nv ps' qs')
+Proof
+  Induct>>
+  rw[]>>
+  xcf "index_clauses_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xcon>>xsimpl>>
+    qexistsl_tac [`ps`,`qs`]>>
+    xsimpl)>>
+  rename1`c::cs1 = DROP i cs`>>
+  `i < LENGTH cs ∧ EL i cs = c ∧ DROP (i+1) cs = cs1` by (
+    `i < LENGTH cs` by (
+      CCONTR_TAC>>
+      gvs[NOT_LESS,DROP_LENGTH_TOO_LONG])>>
+    gvs[DROP_EL_CONS])>>
+  `vw + i DIV 30 < w` by (
+    `i DIV 30 < (LENGTH cs + 29) DIV 30` by intLib.ARITH_TAC>>
+    simp[])>>
+  rpt xlet_autop>>
+  `EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv ∧ MEM l (EL i cs)) c` by (
+    gvs[EVERY_EL]>>
+    rw[MEM_EL]>>
+    metis_tac[])>>
+  xlet`POSTv uv. &UNIT_TYPE () uv * SEP_EXISTS ps' qs'.
+    ARRAY_OF OCCS_TYPE posv ps' * ARRAY_OF OCCS_TYPE negv qs' *
+    &occ_index vw w cs nv ps' qs'`
+  >- (
+    xapp>>
+    simp[]>>
+    qexistsl_tac [`i`,`c`]>>
+    simp[])>>
+  xlet_autop>>
+  xapp>>
+  simp[]>>
+  qexists_tac`i + 1`>>
+  simp[]
+QED
+
+Quote add_cakeml:
+  fun show_vars_arr a vs =
+    case vs of
+      [] => ()
+    | (v::vs) =>
+      let val w = v div 30 in
+        (Array.update a w (bit_or (Array.sub a w) (bit_mask v));
+         show_vars_arr a vs)
+      end
+End
+
+Theorem show_vars_arr_spec:
+  ∀vs vsv xs X.
+  LIST_TYPE NUM vs vsv ∧ row_ok vw w xs X J ∧
+  EVERY (λv. v DIV 30 < vw) vs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "show_vars_arr" (get_ml_prog_state()))
+    [av; vsv]
+    (ARRAY_OF NUM av xs)
+    (POSTv uv. &UNIT_TYPE () uv * SEP_EXISTS ys.
+      ARRAY_OF NUM av ys * &row_ok vw w ys (X ∪ set vs) J)
+Proof
+  Induct>>
+  rw[]>>
+  xcf "show_vars_arr" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xcon>>xsimpl>>
+    first_assum (irule_at Any)>>
+    xsimpl)>>
+  rename1`NUM v vv`>>
+  imp_res_tac row_ok_LENGTH>>
+  `v DIV 30 < LENGTH xs` by simp[]>>
+  `EL (v DIV 30) xs < 2 ** 30 ∧ bit_mask v < 2 ** 30` by
+    metis_tac[row_ok_EL,bit_mask_lt]>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  drule_all row_ok_var>>
+  strip_tac>>
+  xapp>>
+  qexistsl_tac [`emp`,`LUPDATE (smallnum_or (EL (v DIV 30) xs) (bit_mask v))
+    (v DIV 30) xs`,`v INSERT X`]>>
+  simp[]>>
+  `X ∪ (v INSERT set vs) = v INSERT X ∪ set vs` by (
+    simp[EXTENSION]>>
+    metis_tac[])>>
+  simp[INSERT_UNION_EQ]>>
+  xsimpl
+QED
+
+(* The variables from 1 to n *)
+Quote add_cakeml:
+  fun show_all_arr a n =
+    if n = 0 then ()
+    else
+      let val w = n div 30 in
+        (Array.update a w (bit_or (Array.sub a w) (bit_mask n));
+         show_all_arr a (n-1))
+      end
+End
+
+Theorem show_all_arr_spec:
+  ∀n nnv xs X.
+  NUM n nnv ∧ row_ok vw w xs X J ∧ n DIV 30 < vw
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "show_all_arr" (get_ml_prog_state()))
+    [av; nnv]
+    (ARRAY_OF NUM av xs)
+    (POSTv uv. &UNIT_TYPE () uv * SEP_EXISTS ys.
+      ARRAY_OF NUM av ys * &row_ok vw w ys (X ∪ {x | 1 ≤ x ∧ x ≤ n}) J)
+Proof
+  completeInduct_on`n`>>
+  rw[]>>
+  xcf "show_all_arr" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif
+  >- (
+    xcon>>
+    xsimpl>>
+    gvs[]>>
+    first_assum (irule_at Any)>>
+    xsimpl)>>
+  imp_res_tac row_ok_LENGTH>>
+  `EL (n DIV 30) xs < 2 ** 30 ∧ bit_mask n < 2 ** 30` by
+    metis_tac[row_ok_EL,bit_mask_lt,LESS_LESS_EQ_TRANS]>>
+  drule_all row_ok_var>>
+  strip_tac>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  `(n - 1) DIV 30 < vw` by (
+    irule LESS_EQ_LESS_TRANS>>
+    first_assum (irule_at Any)>>
+    simp[DIV_LE_MONOTONE])>>
+  first_x_assum (qspec_then `n - 1` mp_tac)>>
+  impl_tac >- simp[]>>
+  disch_then drule_all>>
+  strip_tac>>
+  xapp>>
+  `(n INSERT X) ∪ {x | 1 ≤ x ∧ x ≤ n - 1} = X ∪ {x | 1 ≤ x ∧ x ≤ n}` by (
+    simp[EXTENSION]>>
+    qx_gen_tac`x`>>
+    Cases_on`x = n`>>
+    Cases_on`x ∈ X`>>
+    simp[])>>
+  gvs[]>>
+  xsimpl
+QED
+
+(* The bits of the shown variables *)
+Quote add_cakeml:
+  fun shown_mask nv d =
+    let val vw = nv div 30 + 1
+        val a = Array.array vw 0
+        val u =
+          case d of
+            None => show_all_arr a nv
+          | Some vs => show_vars_arr a vs in
+      Array.subvector a 0 vw
+    end
+End
+
+Theorem shown_mask_spec:
+  NUM nv nvv ∧ OPTION_TYPE (LIST_TYPE NUM) d dv ∧
+  data_vars nv d ⊆ count (nv + 1)
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "shown_mask" (get_ml_prog_state()))
+    [nvv; dv]
+    emp
+    (POSTv rv. SEP_EXISTS ms Jx.
+      &(VECTOR_TYPE NUM (Vector ms) rv ∧
+        row_ok (nv DIV 30 + 1) (nv DIV 30 + 1) ms (data_vars nv d) Jx))
+Proof
+  rw[]>>
+  xcf "shown_mask" (get_ml_prog_state ())>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  xlet_autop>>
+  xlet_autop>>
+  qabbrev_tac`vw = nv DIV 30 + 1`>>
+  xlet`POSTv av. ARRAY_OF NUM av (REPLICATE vw 0)`
+  >- (
+    xapp_spec ARRAY_OF_alloc_spec>>
+    simp[])>>
+  `row_ok vw vw (REPLICATE vw 0) {} {}` by simp[row_ok_zeros]>>
+  xlet`POSTv uv. SEP_EXISTS ys.
+    ARRAY_OF NUM av ys * &row_ok vw vw ys (data_vars nv d) {}`
+  >- (
+    Cases_on`d`>>
+    gvs[OPTION_TYPE_def]>>
+    xmatch
+    >- (
+      xapp>>
+      qexistsl_tac [`emp`,`REPLICATE vw 0`,`vw`,`vw`,`nv`,`{}`,`{}`]>>
+      simp[Abbr`vw`]>>
+      `count (nv + 1) DELETE 0 = {x | 1 ≤ x ∧ x ≤ nv}` by simp[EXTENSION]>>
+      simp[data_vars_def]>>
+      xsimpl>>
+      rw[]>>
+      first_assum (irule_at Any)>>
+      xsimpl)>>
+    `EVERY (λv. v DIV 30 < vw) x` by (
+      fs[data_vars_def,SUBSET_DEF,EVERY_MEM]>>
+      rw[]>>
+      first_x_assum drule>>
+      strip_tac>>
+      `v DIV 30 ≤ nv DIV 30` by simp[DIV_LE_MONOTONE]>>
+      simp[Abbr`vw`])>>
+    xapp>>
+    qexistsl_tac [`emp`,`REPLICATE vw 0`,`vw`,`vw`,`x`,`{}`,`{}`]>>
+    simp[data_vars_def]>>
+    xsimpl>>
+    rw[]>>
+    first_assum (irule_at Any)>>
+    xsimpl)>>
+  `LENGTH ys = vw` by metis_tac[row_ok_LENGTH]>>
+  xapp_spec (Q.ISPEC`NUM` ARRAY_OF_subvector_spec)>>
+  xsimpl>>
+  qexistsl_tac [`emp`,`ys`,`vw`]>>
+  simp[TAKE_LENGTH_TOO_LONG]>>
+  xsimpl>>
+  metis_tac[]
+QED
+
+(*** The row of a node, in the array a ***)
+
+(* The frozen index of the occurrences *)
+Overload INDEX = ``λposv negv ps qs.
+  ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) posv (MAP Vector ps) *
+  ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) negv (MAP Vector qs)``
+
+(* Numbers i to n-1 of a become x *)
+Quote add_cakeml:
+  fun fill_row a i n x =
+    if i = n then ()
+    else (Array.update a i x; fill_row a (i+1) n x)
+End
+
+Theorem fill_row_spec:
+  ∀i iv xs.
+  NUM i iv ∧ NUM n nv ∧ NUM x xv ∧ i ≤ n ∧ n ≤ LENGTH xs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "fill_row" (get_ml_prog_state()))
+    [av; iv; nv; xv]
+    (ARRAY_OF NUM av xs)
+    (POSTv uv. &UNIT_TYPE () uv *
+      ARRAY_OF NUM av (TAKE i xs ++ REPLICATE (n - i) x ++ DROP n xs))
+Proof
+  completeInduct_on`n - i`>>
+  rw[]>>
+  xcf "fill_row" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif
+  >- (
+    xcon>>
+    gvs[]>>
+    xsimpl)>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  first_x_assum (qspec_then `n - (i + 1)` mp_tac)>>
+  impl_tac >- simp[]>>
+  disch_then (qspecl_then [`n`,`i + 1`] mp_tac)>>
+  simp[]>>
+  disch_then drule>>
+  disch_then (qspec_then `LUPDATE x i xs` mp_tac)>>
+  simp[]>>
+  strip_tac>>
+  `TAKE (i + 1) (LUPDATE x i xs) ++ REPLICATE (n - (i + 1)) x ++
+      DROP n (LUPDATE x i xs) =
+    TAKE i xs ++ REPLICATE (n - i) x ++ DROP n xs` by (
+    rw[LIST_EQ_REWRITE,EL_APPEND_EQN,EL_TAKE,EL_DROP,EL_LUPDATE,
+      EL_REPLICATE]>>
+    gvs[])>>
+  gvs[]>>
+  xapp>>
+  xsimpl
+QED
+
+Quote add_cakeml:
+  fun set_occs a occs i =
+    if Vector.length occs <= i then ()
+    else
+      case Vector.sub occs i of (w,m) =>
+        (Array.update a w (bit_or (Array.sub a w) m);
+         set_occs a occs (i+1))
+End
+
+Theorem set_occs_spec:
+  ∀i iv xs J.
+  VECTOR_TYPE (PAIR_TYPE NUM NUM) (Vector occs) ov ∧ NUM i iv ∧
+  i ≤ LENGTH occs ∧ row_ok vw w xs V J ∧
+  EVERY (λ(k,m). vw ≤ k ∧ k < w ∧ m < 2 ** 30) occs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "set_occs" (get_ml_prog_state()))
+    [av; ov; iv]
+    (ARRAY_OF NUM av xs)
+    (POSTv uv. &UNIT_TYPE () uv * SEP_EXISTS ys.
+      ARRAY_OF NUM av ys *
+      &row_ok vw w ys V (J ∪ occ_clauses vw (DROP i occs)))
+Proof
+  completeInduct_on`LENGTH occs - i`>>
+  rw[]>>
+  xcf "set_occs" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xlet_autop>>
+  xif
+  >- (
+    xcon>>
+    xsimpl>>
+    gvs[length_def,DROP_LENGTH_TOO_LONG,occ_clauses_NIL]>>
+    first_assum (irule_at Any)>>
+    xsimpl)>>
+  `i < length (Vector occs)` by fs[]>>
+  xlet_autop>>
+  Cases_on`EL i occs`>>
+  rename1`EL i occs = (k,m)`>>
+  fs[length_def,sub_def,PAIR_TYPE_def]>>
+  xmatch>>
+  imp_res_tac row_ok_LENGTH>>
+  `vw ≤ k ∧ k < w ∧ m < 2 ** 30` by (
+    fs[EVERY_EL]>>
+    first_x_assum drule>>
+    simp[])>>
+  `EL k xs < 2 ** 30` by metis_tac[row_ok_EL]>>
+  `row_ok vw w (LUPDATE (smallnum_or (EL k xs) m) k xs) V
+    (J ∪ occ_clauses vw [(k,m)])` by metis_tac[row_ok_occ]>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  first_x_assum (qspec_then `LENGTH occs - (i + 1)` mp_tac)>>
+  impl_tac >- simp[]>>
+  disch_then (qspecl_then [`occs`,`i + 1`] mp_tac)>>
+  simp[]>>
+  disch_then drule>>
+  disch_then drule>>
+  strip_tac>>
+  xapp>>
+  `occ_clauses vw (DROP i occs) =
+    occ_clauses vw [(k,m)] ∪ occ_clauses vw (DROP (i + 1) occs)` by
+    metis_tac[DROP_EL_CONS,occ_clauses_CONS]>>
+  simp[UNION_ASSOC]>>
+  xsimpl
+QED
+
+(* clash collects the bits of variables that were already set *)
+Quote add_cakeml:
+  fun set_var a v clash =
+    let val w = v div 30
+        val m = bit_mask v
+        val x = Array.sub a w in
+      (Array.update a w (bit_or x m); bit_or clash (bit_and x m))
+    end
+End
+
+Theorem set_var_spec:
+  NUM v vv ∧ NUM clash cv ∧ clash < 2 ** 30 ∧
+  row_ok vw w xs V J ∧ v DIV 30 < vw
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "set_var" (get_ml_prog_state()))
+    [av; vv; cv]
+    (ARRAY_OF NUM av xs)
+    (POSTv cv'. SEP_EXISTS ys clash'.
+      ARRAY_OF NUM av ys *
+      &(NUM clash' cv' ∧ clash' < 2 ** 30 ∧ row_ok vw w ys (v INSERT V) J ∧
+        (clash' = 0 ⇔ clash = 0 ∧ v ∉ V)))
+Proof
+  rw[]>>
+  xcf "set_var" (get_ml_prog_state ())>>
+  imp_res_tac row_ok_LENGTH>>
+  `EL (v DIV 30) xs < 2 ** 30 ∧ bit_mask v < 2 ** 30` by
+    metis_tac[row_ok_EL,bit_mask_lt,LESS_LESS_EQ_TRANS]>>
+  drule_all row_ok_var>>
+  strip_tac>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  `smallnum_and (EL (v DIV 30) xs) (bit_mask v) < 2 ** 30` by
+    metis_tac[smallnum_and_lt]>>
+  xapp>>
+  xsimpl>>
+  first_assum (irule_at Any)>>
+  first_assum (irule_at Any)>>
+  fs[]>>
+  rw[]>>
+  first_assum (irule_at (Pos (el 1)))>>
+  first_assum (irule_at Any)>>
+  xsimpl>>
+  metis_tac[smallnum_or_lt,smallnum_or_eq_0,EVAL ``2n ** 30``]
+QED
+
+Quote add_cakeml:
+  fun set_lits a pos neg ls clash =
+    case ls of
+      [] => clash
+    | (l::ls) =>
+      (case l of
+        Pos v =>
+          (set_occs a (Array.sub pos v) 0;
+           set_lits a pos neg ls (set_var a v clash))
+      | Neg v =>
+          (set_occs a (Array.sub neg v) 0;
+           set_lits a pos neg ls (set_var a v clash)))
+End
+
+Theorem set_lits_spec:
+  ∀ls lsv xs V J clash cv.
+  LIST_TYPE (CNF_LIT_TYPE NUM) ls lsv ∧ NUM clash cv ∧ clash < 2 ** 30 ∧
+  row_ok vw w xs V J ∧ occ_index vw w cs nv ps qs ∧ lits_ok nv ls ∧
+  nv DIV 30 < vw
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "set_lits" (get_ml_prog_state()))
+    [av; posv; negv; lsv; cv]
+    (ARRAY_OF NUM av xs * INDEX posv negv ps qs)
+    (POSTv cv'. SEP_EXISTS ys clash'.
+      ARRAY_OF NUM av ys * INDEX posv negv ps qs *
+      &(NUM clash' cv' ∧ clash' < 2 ** 30 ∧
+        row_ok vw w ys (V ∪ set (MAP var_lit ls))
+          (J ∪ BIGUNION (set (MAP (lit_clauses vw ps qs) ls))) ∧
+        (clash' = 0 ⇒
+          clash = 0 ∧ all_disjoint (MAP (λl. {var_lit l}) ls) ∧
+          DISJOINT V (set (MAP var_lit ls)))))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "set_lits" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xvar>>
+    xsimpl>>
+    rpt (first_assum (irule_at Any))>>
+    simp[all_disjoint_CONS]>>
+    xsimpl)>>
+  rename1`lits_ok nv (l::ls)`>>
+  `occs_ok vw w cs l (occ_of ps qs l) ∧ var_lit l < LENGTH ps ∧
+    var_lit l < LENGTH qs ∧ lits_ok nv ls` by (
+    fs[lits_ok_def]>>
+    drule_all occ_index_occ_of>>
+    fs[occ_index_def])>>
+  `var_lit l DIV 30 < vw` by (
+    irule LESS_EQ_LESS_TRANS>>
+    first_assum (irule_at Any)>>
+    irule DIV_LE_MONOTONE>>
+    fs[lits_ok_def])>>
+  Cases_on`l`>>
+  fs[CNF_LIT_TYPE_def,occ_of_def]>>
+  xmatch
+  >- (
+    xlet`POSTv v. INDEX posv negv ps qs * ARRAY_OF NUM av xs *
+      &VECTOR_TYPE (PAIR_TYPE NUM NUM) (Vector (EL a ps)) v`
+    >- (
+      xapp_spec (Q.ISPEC`VECTOR_TYPE (PAIR_TYPE NUM NUM)` ARRAY_OF_sub_spec)>>
+      qexistsl_tac [`ARRAY_OF NUM av xs *
+        ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) negv (MAP Vector qs)`,
+        `MAP Vector ps`,`a`]>>
+      xsimpl>>
+      simp[EL_MAP])>>
+    xlet`POSTv uv. SEP_EXISTS ys. ARRAY_OF NUM av ys * INDEX posv negv ps qs *
+      &row_ok vw w ys V (J ∪ lit_clauses vw ps qs (Pos a))`
+    >- (
+      xapp>>
+      qexistsl_tac [`INDEX posv negv ps qs`,`xs`,`w`,`vw`,`EL a ps`,`0`,
+        `V`,`J`]>>
+      fs[occs_ok_def,lit_clauses_def,occ_of_def]>>
+      xsimpl>>
+      rw[]>>
+      first_assum (irule_at Any)>>
+      xsimpl)>>
+    xlet`POSTv cv1. SEP_EXISTS zs clash1.
+      ARRAY_OF NUM av zs * INDEX posv negv ps qs *
+      &(NUM clash1 cv1 ∧ clash1 < 2 ** 30 ∧
+        row_ok vw w zs (a INSERT V) (J ∪ lit_clauses vw ps qs (Pos a)) ∧
+        (clash1 = 0 ⇔ clash = 0 ∧ a ∉ V))`
+    >- (
+      xapp>>
+      qexistsl_tac [`INDEX posv negv ps qs`,`ys`,`w`,`vw`,`a`,`clash`,`V`,
+        `J ∪ lit_clauses vw ps qs (Pos a)`]>>
+      simp[]>>
+      xsimpl>>
+      rw[]>>
+      rpt (first_assum (irule_at Any))>>
+      xsimpl)>>
+    first_x_assum drule>>
+    rpt (disch_then drule)>>
+    strip_tac>>
+    xapp>>
+    qexists_tac`emp`>>
+    `(a INSERT V) ∪ set (MAP var_lit ls) =
+      V ∪ (a INSERT set (MAP var_lit ls))` by (
+      simp[EXTENSION]>>
+      metis_tac[])>>
+    gvs[UNION_ASSOC]>>
+    xsimpl>>
+    qx_genl_tac [`rv`,`us`,`c`]>>
+    strip_tac>>
+    qexistsl_tac [`us`,`c`]>>
+    simp[]>>
+    xsimpl>>
+    rw[]>>
+    fs[all_disjoint_CONS,MEM_MAP,PULL_EXISTS]>>
+    metis_tac[])>>
+  xlet`POSTv v. INDEX posv negv ps qs * ARRAY_OF NUM av xs *
+    &VECTOR_TYPE (PAIR_TYPE NUM NUM) (Vector (EL a qs)) v`
+  >- (
+    xapp_spec (Q.ISPEC`VECTOR_TYPE (PAIR_TYPE NUM NUM)` ARRAY_OF_sub_spec)>>
+    qexistsl_tac [`ARRAY_OF NUM av xs *
+      ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) posv (MAP Vector ps)`,
+      `MAP Vector qs`,`a`]>>
+    xsimpl>>
+    simp[EL_MAP])>>
+  xlet`POSTv uv. SEP_EXISTS ys. ARRAY_OF NUM av ys * INDEX posv negv ps qs *
+    &row_ok vw w ys V (J ∪ lit_clauses vw ps qs (Neg a))`
+  >- (
+    xapp>>
+    qexistsl_tac [`INDEX posv negv ps qs`,`xs`,`w`,`vw`,`EL a qs`,`0`,
+      `V`,`J`]>>
+    fs[occs_ok_def,lit_clauses_def,occ_of_def]>>
+    xsimpl>>
+    rw[]>>
+    first_assum (irule_at Any)>>
+    xsimpl)>>
+  xlet`POSTv cv1. SEP_EXISTS zs clash1.
+    ARRAY_OF NUM av zs * INDEX posv negv ps qs *
+    &(NUM clash1 cv1 ∧ clash1 < 2 ** 30 ∧
+      row_ok vw w zs (a INSERT V) (J ∪ lit_clauses vw ps qs (Neg a)) ∧
+      (clash1 = 0 ⇔ clash = 0 ∧ a ∉ V))`
+  >- (
+    xapp>>
+    qexistsl_tac [`INDEX posv negv ps qs`,`ys`,`w`,`vw`,`a`,`clash`,`V`,
+      `J ∪ lit_clauses vw ps qs (Neg a)`]>>
+    simp[]>>
+    xsimpl>>
+    rw[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl)>>
+  first_x_assum drule>>
+  rpt (disch_then drule)>>
+  strip_tac>>
+  xapp>>
+  qexists_tac`emp`>>
+  `(a INSERT V) ∪ set (MAP var_lit ls) =
+    V ∪ (a INSERT set (MAP var_lit ls))` by (
+    simp[EXTENSION]>>
+    metis_tac[])>>
+  gvs[UNION_ASSOC]>>
+  xsimpl>>
+  qx_genl_tac [`rv`,`us`,`c`]>>
+  strip_tac>>
+  qexistsl_tac [`us`,`c`]>>
+  simp[]>>
+  xsimpl>>
+  rw[]>>
+  fs[all_disjoint_CONS,MEM_MAP,PULL_EXISTS]>>
+  metis_tac[]
+QED
+
+Quote add_cakeml:
+  fun set_frees a fs clash =
+    case fs of
+      [] => clash
+    | (f::fs) => set_frees a fs (set_var a f clash)
+End
+
+Theorem set_frees_spec:
+  ∀fs fsv xs V clash cv.
+  LIST_TYPE NUM fs fsv ∧ NUM clash cv ∧ clash < 2 ** 30 ∧
+  row_ok vw w xs V J ∧ EVERY (λf. f DIV 30 < vw) fs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "set_frees" (get_ml_prog_state()))
+    [av; fsv; cv]
+    (ARRAY_OF NUM av xs)
+    (POSTv cv'. SEP_EXISTS ys clash'.
+      ARRAY_OF NUM av ys *
+      &(NUM clash' cv' ∧ clash' < 2 ** 30 ∧ row_ok vw w ys (V ∪ set fs) J ∧
+        (clash' = 0 ⇒
+          clash = 0 ∧ all_disjoint (MAP (λv. {v}) fs) ∧
+          DISJOINT V (set fs))))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "set_frees" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xvar>>
+    xsimpl>>
+    rpt (first_assum (irule_at Any))>>
+    simp[all_disjoint_CONS]>>
+    xsimpl)>>
+  xlet_autop>>
+  first_x_assum drule>>
+  rpt (disch_then drule)>>
+  strip_tac>>
+  xapp>>
+  xsimpl>>
+  rw[]>>
+  rename1`row_ok vw w zs (_ ∪ set fs) J`>>
+  qexists_tac`zs`>>
+  `(h INSERT V) ∪ set fs = V ∪ (h INSERT set fs)` by (
+    simp[EXTENSION]>>
+    metis_tac[])>>
+  gvs[]>>
+  xsimpl>>
+  rw[]>>
+  fs[all_disjoint_CONS,MEM_MAP,PULL_EXISTS]>>
+  metis_tac[]
+QED
+
+(* The variables of a child *)
+Quote add_cakeml:
+  fun join_vars a row i vw clash =
+    if i = vw then clash
+    else
+      let val x = Array.sub a i
+          val y = Vector.sub row i in
+        (Array.update a i (bit_or x y);
+         join_vars a row (i+1) vw (bit_or clash (bit_and x y)))
+      end
+End
+
+Theorem join_vars_spec:
+  ∀i iv xs V clash cv.
+  VECTOR_TYPE NUM (Vector ys) rv ∧ NUM i iv ∧ NUM vw vwv ∧
+  NUM clash cv ∧ clash < 2 ** 30 ∧ i ≤ vw ∧
+  row_ok vw w xs V J ∧ row_ok vw w ys Vr Jr
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "join_vars" (get_ml_prog_state()))
+    [av; rv; iv; vwv; cv]
+    (ARRAY_OF NUM av xs)
+    (POSTv cv'. SEP_EXISTS zs c.
+      ARRAY_OF NUM av zs *
+      &(NUM c cv' ∧ c < 2 ** 30 ∧
+        row_ok vw w zs (V ∪ {x | x ∈ Vr ∧ i ≤ x DIV 30}) J ∧
+        (c = 0 ⇒ clash = 0 ∧ DISJOINT V {x | x ∈ Vr ∧ i ≤ x DIV 30})))
+Proof
+  completeInduct_on`vw - i`>>
+  rw[]>>
+  xcf "join_vars" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif
+  >- (
+    xvar>>
+    gvs[]>>
+    `{x | x ∈ Vr ∧ i ≤ x DIV 30} = {}` by (
+      simp[EXTENSION]>>
+      metis_tac[row_ok_bounds,NOT_LESS])>>
+    xsimpl>>
+    rpt (first_assum (irule_at Any))>>
+    simp[]>>
+    xsimpl)>>
+  imp_res_tac row_ok_LENGTH>>
+  `i < vw` by fs[]>>
+  `i < length (Vector ys)` by simp[length_def]>>
+  `EL i xs < 2 ** 30 ∧ EL i ys < 2 ** 30` by
+    metis_tac[row_ok_EL,LESS_LESS_EQ_TRANS]>>
+  `smallnum_and (EL i xs) (EL i ys) < 2 ** 30` by
+    metis_tac[smallnum_and_lt]>>
+  `smallnum_or clash (smallnum_and (EL i xs) (EL i ys)) < 2 ** 30` by (
+    irule smallnum_or_lt>>
+    simp[])>>
+  `row_ok vw w (LUPDATE (smallnum_or (EL i xs) (EL i ys)) i xs)
+      (V ∪ {x | x ∈ Vr ∧ x DIV 30 = i}) J ∧
+    (smallnum_and (EL i xs) (EL i ys) = 0 ⇔
+      DISJOINT V {x | x ∈ Vr ∧ x DIV 30 = i})` by
+    metis_tac[row_ok_join_vars]>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  fs[sub_def]>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_autop>>
+  `V ∪ {x | x ∈ Vr ∧ x DIV 30 = i} ∪ {x | x ∈ Vr ∧ i + 1 ≤ x DIV 30} =
+    V ∪ {x | x ∈ Vr ∧ i ≤ x DIV 30}` by (
+    rw[EXTENSION]>>
+    Cases_on`x ∈ V`>>
+    Cases_on`x ∈ Vr`>>
+    simp[])>>
+  first_x_assum (qspec_then `vw - (i + 1)` mp_tac)>>
+  impl_tac >- simp[]>>
+  disch_then (qspecl_then [`vw`,`i + 1`] mp_tac)>>
+  impl_tac >- simp[]>>
+  rename1`NUM (i + 1) iv1`>>
+  rename1`NUM (smallnum_or clash _) cv1`>>
+  disch_then (qspecl_then [`iv1`,
+    `LUPDATE (smallnum_or (EL i xs) (EL i ys)) i xs`,
+    `V ∪ {x | x ∈ Vr ∧ x DIV 30 = i}`,
+    `smallnum_or clash (smallnum_and (EL i xs) (EL i ys))`,`cv1`] mp_tac)>>
+  impl_tac >- simp[]>>
+  strip_tac>>
+  xapp>>
+  xsimpl>>
+  qx_genl_tac [`rv'`,`us`,`c`]>>
+  strip_tac>>
+  qexistsl_tac [`us`,`c`]>>
+  gvs[]>>
+  xsimpl>>
+  strip_tac>>
+  gvs[smallnum_or_eq_0]>>
+  fs[IN_DISJOINT]>>
+  qx_gen_tac`x`>>
+  `i ≤ x DIV 30 ⇒ x DIV 30 = i ∨ i + 1 ≤ x DIV 30` by simp[]>>
+  metis_tac[]
+QED
+
+(* The clauses of a child *)
+Quote add_cakeml:
+  fun join_clauses a row i w =
+    if i = w then ()
+    else
+      (Array.update a i (bit_or (Array.sub a i) (Vector.sub row i));
+       join_clauses a row (i+1) w)
+End
+
+Theorem join_clauses_spec:
+  ∀i iv xs J.
+  VECTOR_TYPE NUM (Vector ys) rv ∧ NUM i iv ∧ NUM w wv ∧
+  vw ≤ i ∧ i ≤ w ∧
+  row_ok vw w xs V J ∧ row_ok vw w ys Vr Jr
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "join_clauses" (get_ml_prog_state()))
+    [av; rv; iv; wv]
+    (ARRAY_OF NUM av xs)
+    (POSTv uv. &UNIT_TYPE () uv * SEP_EXISTS zs.
+      ARRAY_OF NUM av zs *
+      &row_ok vw w zs V (J ∪ {j | j ∈ Jr ∧ i ≤ vw + j DIV 30}))
+Proof
+  completeInduct_on`w - i`>>
+  rw[]>>
+  xcf "join_clauses" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif
+  >- (
+    xcon>>
+    gvs[]>>
+    `{j | j ∈ Jr ∧ i ≤ vw + j DIV 30} = {}` by (
+      simp[EXTENSION]>>
+      metis_tac[row_ok_bounds,NOT_LESS])>>
+    xsimpl>>
+    first_assum (irule_at Any)>>
+    xsimpl)>>
+  imp_res_tac row_ok_LENGTH>>
+  `i < w` by fs[]>>
+  `i < length (Vector ys)` by simp[length_def]>>
+  `EL i xs < 2 ** 30 ∧ EL i ys < 2 ** 30` by metis_tac[row_ok_EL]>>
+  `row_ok vw w (LUPDATE (smallnum_or (EL i xs) (EL i ys)) i xs) V
+      (J ∪ {j | j ∈ Jr ∧ vw + j DIV 30 = i})` by
+    metis_tac[row_ok_join_clauses]>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  fs[sub_def]>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  `J ∪ {j | j ∈ Jr ∧ vw + j DIV 30 = i} ∪
+      {j | j ∈ Jr ∧ i + 1 ≤ vw + j DIV 30} =
+    J ∪ {j | j ∈ Jr ∧ i ≤ vw + j DIV 30}` by (
+    rw[EXTENSION]>>
+    Cases_on`x ∈ J`>>
+    Cases_on`x ∈ Jr`>>
+    simp[])>>
+  first_x_assum (qspec_then `w - (i + 1)` mp_tac)>>
+  impl_tac >- simp[]>>
+  disch_then (qspecl_then [`w`,`i + 1`] mp_tac)>>
+  impl_tac >- simp[]>>
+  rename1`NUM (i + 1) iv1`>>
+  disch_then (qspecl_then [`iv1`,
+    `LUPDATE (smallnum_or (EL i xs) (EL i ys)) i xs`,
+    `J ∪ {j | j ∈ Jr ∧ vw + j DIV 30 = i}`] mp_tac)>>
+  impl_tac >- simp[]>>
+  strip_tac>>
+  xapp>>
+  gvs[]>>
+  xsimpl
+QED
+
+Definition node_error_def:
+  node_error (n:num) s =
+  concat [«c Node »; toString (&n:int); « of the circuit »; s; «\n»]
+End
+
+val res = cml_trans node_error_def;
+
+Overload VALS = ``ARRAY_OF (PAIR_TYPE (VECTOR_TYPE NUM) NUM)``
+
+(* vals has a row and a count for each node, or an empty row *)
+Quote add_cakeml:
+  fun join_children self a cs vals vw w clash n =
+    case cs of
+      [] => (clash,n)
+    | (c::cs) =>
+      case Array.sub vals c of (row,k) =>
+      if Vector.length row = w then
+        let val clash = join_vars a row 0 vw clash
+            val u = join_clauses a row vw w in
+          join_children self a cs vals vw w clash (n * k)
+        end
+      else raise Fail (node_error self "uses a node that was dropped")
+End
+
+Theorem join_children_spec:
+  ∀cs csv xs V J clash cv n nv.
+  LIST_TYPE NUM cs csv ∧ NUM self selfv ∧ NUM vw vwv ∧ NUM w wv ∧
+  NUM clash cv ∧ clash < 2 ** 30 ∧ NUM n nv ∧
+  row_ok vw w xs V J ∧ rows_ok vw w vals ∧ EVERY (λc. c < LENGTH vals) cs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "join_children" (get_ml_prog_state()))
+    [selfv; av; csv; valsv; vwv; wv; cv; nv]
+    (ARRAY_OF NUM av xs * VALS valsv vals)
+    (POSTve
+      (λrv. SEP_EXISTS ys c.
+        ARRAY_OF NUM av ys * VALS valsv vals *
+        &(PAIR_TYPE NUM NUM
+            (c, n * FOLDR (λc m. child_count vals c * m) 1 cs) rv ∧
+          c < 2 ** 30 ∧
+          EVERY (λc. LENGTH (child_row vals c) = w) cs ∧
+          row_ok vw w ys
+            (V ∪ BIGUNION (set (MAP (child_vars vw vals) cs)))
+            (J ∪ BIGUNION (set (MAP (child_clauses vw vals) cs))) ∧
+          (c = 0 ⇒
+            clash = 0 ∧ all_disjoint (MAP (child_vars vw vals) cs) ∧
+            DISJOINT V (BIGUNION (set (MAP (child_vars vw vals) cs))))))
+      (λe. SEP_EXISTS ys.
+        ARRAY_OF NUM av ys * VALS valsv vals *
+        &(Fail_exn e ∧ LENGTH ys = w)))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "join_children" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xcon>>
+    xsimpl>>
+    rpt (first_assum (irule_at Any))>>
+    simp[PAIR_TYPE_def,all_disjoint_CONS]>>
+    xsimpl)>>
+  rename1`c < LENGTH vals`>>
+  xlet_auto_spec (SOME (Q.ISPEC`PAIR_TYPE (VECTOR_TYPE NUM) NUM`
+    ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  `∃ys k. EL c vals = (Vector ys,k)` by (
+    Cases_on`EL c vals`>>
+    rename1`(row,k)`>>
+    Cases_on`row`>>
+    simp[])>>
+  `child_row vals c = ys ∧ child_count vals c = k` by
+    simp[child_row_def,child_count_def,toList_thm]>>
+  gvs[PAIR_TYPE_def]>>
+  xmatch>>
+  xlet_autop>>
+  xlet_autop>>
+  reverse xif
+  >- (
+    xlet_autop>>
+    xlet_autop>>
+    xraise>>
+    xsimpl>>
+    metis_tac[Fail_exn_def,row_ok_LENGTH,ARRAY_OF_refl])>>
+  fs[length_def]>>
+  `row_ok vw w (child_row vals c) (child_vars vw vals c)
+    (child_clauses vw vals c)` by fs[rows_ok_def]>>
+  `vw ≤ w` by metis_tac[row_ok_LENGTH]>>
+  xlet`POSTv cv1. SEP_EXISTS zs c1.
+    ARRAY_OF NUM av zs * VALS valsv vals *
+    &(NUM c1 cv1 ∧ c1 < 2 ** 30 ∧
+      row_ok vw w zs (V ∪ child_vars vw vals c) J ∧
+      (c1 = 0 ⇒ clash = 0 ∧ DISJOINT V (child_vars vw vals c)))`
+  >- (
+    xapp>>
+    qexistsl_tac [`VALS valsv vals`,`xs`,`w`,`vw`,`0`,`clash`,
+      `child_vars vw vals c`,`V`,`J`]>>
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl>>
+    qx_genl_tac [`v`,`zs`,`c1`]>>
+    strip_tac>>
+    qexistsl_tac [`zs`,`c1`]>>
+    simp[]>>
+    xsimpl)>>
+  xlet`POSTv uv. SEP_EXISTS zs1.
+    ARRAY_OF NUM av zs1 * VALS valsv vals *
+    &(row_ok vw w zs1 (V ∪ child_vars vw vals c)
+      (J ∪ child_clauses vw vals c))`
+  >- (
+    xapp>>
+    qexistsl_tac [`VALS valsv vals`,`zs`,`w`,`vw`,`vw`,
+      `V ∪ child_vars vw vals c`,`child_clauses vw vals c`,`J`]>>
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl>>
+    rw[]>>
+    first_assum (irule_at Any)>>
+    xsimpl)>>
+  xlet_autop>>
+  first_x_assum drule>>
+  disch_then (qspecl_then [`zs1`,`V ∪ child_vars vw vals c`,
+    `J ∪ child_clauses vw vals c`,`c1`,`cv1`,`n * child_count vals c`]
+    mp_tac)>>
+  simp[]>>
+  disch_then drule>>
+  strip_tac>>
+  xapp>>
+  qexists_tac`emp`>>
+  xsimpl>>
+  qx_genl_tac [`v`,`us`,`c2`]>>
+  strip_tac>>
+  qexistsl_tac [`us`,`c2`]>>
+  gvs[UNION_ASSOC]>>
+  xsimpl>>
+  rw[]>>
+  fs[all_disjoint_CONS,EVERY_MEM]>>
+  metis_tac[]
+QED
+
+(* The row of a conjunction of children, literals and free variables; the
+  result is its count *)
+Quote add_cakeml:
+  fun and_row self a cs ls fs xm vals pos neg vw w =
+    let val u = fill_row a 0 w 0
+        val clash = set_lits a pos neg ls 0
+        val clash = set_frees a fs clash in
+      case join_children self a cs vals vw w clash 1 of (clash,n) =>
+      if clash = 0 then double_shown xm fs n
+      else raise Fail (node_error self "is not decomposable")
+    end
+End
+
+Theorem and_row_spec:
+  NUM self selfv ∧ LIST_TYPE NUM ds dsv ∧
+  LIST_TYPE (CNF_LIT_TYPE NUM) ls lsv ∧ LIST_TYPE NUM fs fsv ∧
+  VECTOR_TYPE NUM (Vector ms) xmv ∧ NUM vw vwv ∧ NUM w wv ∧
+  row_ok vw vw ms X Jx ∧ rows_ok vw w vals ∧ occ_index vw w cs nv ps qs ∧
+  LENGTH xs = w ∧ vw ≤ w ∧ nv DIV 30 < vw ∧
+  EVERY (λc. c < LENGTH vals) ds ∧ lits_ok nv ls ∧ EVERY (λf. f ≤ nv) fs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "and_row" (get_ml_prog_state()))
+    [selfv; av; dsv; lsv; fsv; xmv; valsv; posv; negv; vwv; wv]
+    (ARRAY_OF NUM av xs * VALS valsv vals * INDEX posv negv ps qs)
+    (POSTve
+      (λrv. SEP_EXISTS ys V J n.
+        ARRAY_OF NUM av ys * VALS valsv vals * INDEX posv negv ps qs *
+        &(NUM n rv ∧ row_ok vw w ys V J ∧
+          and_row_ok vw w vals ps qs X ds ls fs V J n))
+      (λe. SEP_EXISTS ys.
+        ARRAY_OF NUM av ys * VALS valsv vals * INDEX posv negv ps qs *
+        &(Fail_exn e ∧ LENGTH ys = w)))
+Proof
+  rw[]>>
+  xcf "and_row" (get_ml_prog_state ())>>
+  qabbrev_tac`w = LENGTH xs`>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  xlet`POSTv uv. ARRAY_OF NUM av (REPLICATE w 0) * VALS valsv vals *
+    INDEX posv negv ps qs`
+  >- (
+    xapp>>
+    qexistsl_tac [`VALS valsv vals * INDEX posv negv ps qs`,`xs`,`0`,`w`,`0`]>>
+    simp[Abbr`w`,DROP_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  `row_ok vw w (REPLICATE w 0) {} {}` by simp[row_ok_zeros]>>
+  xlet`POSTv cv. SEP_EXISTS xs1 c1.
+    ARRAY_OF NUM av xs1 * VALS valsv vals * INDEX posv negv ps qs *
+    &(NUM c1 cv ∧ c1 < 2 ** 30 ∧
+      row_ok vw w xs1 (set (MAP var_lit ls))
+        (BIGUNION (set (MAP (lit_clauses vw ps qs) ls))) ∧
+      (c1 = 0 ⇒ all_disjoint (MAP (λl. {var_lit l}) ls)))`
+  >- (
+    xapp>>
+    qexistsl_tac [`VALS valsv vals`,`REPLICATE w 0`,`w`,`vw`,`qs`,`ps`,`ls`,
+      `0`,`{}`,`{}`]>>
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl>>
+    qx_genl_tac [`v`,`us`,`c1`]>>
+    strip_tac>>
+    qexistsl_tac [`us`,`c1`]>>
+    simp[]>>
+    xsimpl)>>
+  `EVERY (λf. f DIV 30 < vw) fs` by (
+    fs[EVERY_MEM]>>
+    rw[]>>
+    `f DIV 30 ≤ nv DIV 30` by simp[DIV_LE_MONOTONE]>>
+    simp[])>>
+  xlet`POSTv cv. SEP_EXISTS xs2 c2.
+    ARRAY_OF NUM av xs2 * VALS valsv vals * INDEX posv negv ps qs *
+    &(NUM c2 cv ∧ c2 < 2 ** 30 ∧
+      row_ok vw w xs2 (set (MAP var_lit ls) ∪ set fs)
+        (BIGUNION (set (MAP (lit_clauses vw ps qs) ls))) ∧
+      (c2 = 0 ⇒
+        c1 = 0 ∧ all_disjoint (MAP (λv. {v}) fs) ∧
+        DISJOINT (set (MAP var_lit ls)) (set fs)))`
+  >- (
+    xapp>>
+    qexistsl_tac [`VALS valsv vals * INDEX posv negv ps qs`,`xs1`,`w`,`vw`,
+      `fs`,`c1`,`set (MAP var_lit ls)`,
+      `BIGUNION (set (MAP (lit_clauses vw ps qs) ls))`]>>
+    simp[]>>
+    xsimpl>>
+    qx_genl_tac [`v`,`us`,`c2`]>>
+    strip_tac>>
+    qexistsl_tac [`us`,`c2`]>>
+    simp[]>>
+    xsimpl)>>
+  qpat_x_assum`row_ok vw w xs2 _ _` assume_tac>>
+  xlet`POSTve
+    (λrv. SEP_EXISTS ys c3.
+      ARRAY_OF NUM av ys * VALS valsv vals * INDEX posv negv ps qs *
+      &(PAIR_TYPE NUM NUM (c3, FOLDR (λc m. child_count vals c * m) 1 ds) rv ∧
+        c3 < 2 ** 30 ∧
+        EVERY (λc. LENGTH (child_row vals c) = w) ds ∧
+        row_ok vw w ys
+          (set (MAP var_lit ls) ∪ set fs ∪
+            BIGUNION (set (MAP (child_vars vw vals) ds)))
+          (BIGUNION (set (MAP (lit_clauses vw ps qs) ls)) ∪
+            BIGUNION (set (MAP (child_clauses vw vals) ds))) ∧
+        (c3 = 0 ⇒
+          c2 = 0 ∧ all_disjoint (MAP (child_vars vw vals) ds) ∧
+          DISJOINT (set (MAP var_lit ls) ∪ set fs)
+            (BIGUNION (set (MAP (child_vars vw vals) ds))))))
+    (λe. SEP_EXISTS ys.
+      ARRAY_OF NUM av ys * VALS valsv vals * INDEX posv negv ps qs *
+      &(Fail_exn e ∧ LENGTH ys = w))`
+  >- (
+    xapp>>
+    qexistsl_tac [`INDEX posv negv ps qs`,`xs2`,`w`,`vw`,`vals`,`1`,`ds`,`c2`,
+      `set (MAP var_lit ls) ∪ set fs`,
+      `BIGUNION (set (MAP (lit_clauses vw ps qs) ls))`]>>
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl>>
+    conj_tac
+    >- (
+      qx_genl_tac [`v`,`us`,`c3`]>>
+      strip_tac>>
+      qexistsl_tac [`us`,`c3`]>>
+      simp[]>>
+      xsimpl)>>
+    metis_tac[ARRAY_OF_refl])
+  >- (
+    xsimpl)>>
+  fs[PAIR_TYPE_def]>>
+  xmatch>>
+  xlet_autop>>
+  reverse xif
+  >- (
+    rpt xlet_autop>>
+    xraise>>
+    xsimpl>>
+    metis_tac[Fail_exn_def,row_ok_LENGTH,ARRAY_OF_refl])>>
+  gvs[]>>
+  qabbrev_tac`k = FOLDR (λc m. m * child_count vals c) 1 ds`>>
+  `double_shown_pre (Vector ms) fs k` by (
+    irule double_shown_pre_thm>>
+    fs[EVERY_MEM]>>
+    metis_tac[get_bit_pre_thm])>>
+  `double_shown (Vector ms) fs k =
+    k * FOLDR (λv m. (if v ∈ X then 2 else 1) * m) 1 fs` by (
+    irule double_shown_FOLDR>>
+    fs[EVERY_MEM]>>
+    metis_tac[get_bit_row])>>
+  xapp>>
+  xsimpl>>
+  rpt (first_assum (irule_at Any))>>
+  rw[]>>
+  qexists_tac`ys`>>
+  xsimpl>>
+  rpt (first_assum (irule_at Any))>>
+  simp[and_row_ok_def,all_disjoint_APPEND,BIGUNION_singletons]>>
+  conj_tac
+  >- (
+    fs[IN_DISJOINT,MEM_MAP,PULL_EXISTS]>>
+    rw[]>>
+    simp[]>>
+    metis_tac[])>>
+  simp[AC UNION_ASSOC UNION_COMM]
+QED
+
+(* Joins the variables of an arc in t to a; both have the same shown ones *)
+Quote add_cakeml:
+  fun merge_vars self a t xm i vw =
+    if i = vw then ()
+    else
+      let val x = Array.sub a i
+          val y = Array.sub t i
+          val m = Vector.sub xm i in
+        if bit_and x m = bit_and y m then
+          (Array.update a i (bit_or x y); merge_vars self a t xm (i+1) vw)
+        else raise Fail (node_error self "is not smooth")
+      end
+End
+
+Theorem merge_vars_spec:
+  ∀i iv xs V.
+  NUM self selfv ∧ VECTOR_TYPE NUM (Vector ms) xmv ∧ NUM i iv ∧ NUM vw vwv ∧
+  i ≤ vw ∧
+  row_ok vw w xs V J ∧ row_ok vw w ys Vt Jt ∧ row_ok vw vw ms X Jx
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "merge_vars" (get_ml_prog_state()))
+    [selfv; av; tv; xmv; iv; vwv]
+    (ARRAY_OF NUM av xs * ARRAY_OF NUM tv ys)
+    (POSTve
+      (λuv. SEP_EXISTS zs.
+        ARRAY_OF NUM av zs * ARRAY_OF NUM tv ys *
+        &(UNIT_TYPE () uv ∧
+          row_ok vw w zs (V ∪ {x | x ∈ Vt ∧ i ≤ x DIV 30}) J ∧
+          ∀x. x ∈ X ∧ i ≤ x DIV 30 ⇒ (x ∈ V ⇔ x ∈ Vt)))
+      (λe. SEP_EXISTS zs.
+        ARRAY_OF NUM av zs * ARRAY_OF NUM tv ys *
+        &(Fail_exn e ∧ LENGTH zs = w)))
+Proof
+  completeInduct_on`vw - i`>>
+  rw[]>>
+  xcf "merge_vars" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif
+  >- (
+    xcon>>
+    gvs[]>>
+    `{x | x ∈ Vt ∧ i ≤ x DIV 30} = {}` by (
+      simp[EXTENSION]>>
+      metis_tac[row_ok_bounds,NOT_LESS])>>
+    xsimpl>>
+    first_assum (irule_at Any)>>
+    xsimpl>>
+    metis_tac[row_ok_bounds,NOT_LESS])>>
+  imp_res_tac row_ok_LENGTH>>
+  `i < vw ∧ i < w` by fs[]>>
+  `i < length (Vector ms)` by simp[length_def]>>
+  `EL i xs < 2 ** 30 ∧ EL i ys < 2 ** 30 ∧ EL i ms < 2 ** 30` by
+    metis_tac[row_ok_EL]>>
+  `row_ok vw w (LUPDATE (smallnum_or (EL i xs) (EL i ys)) i xs)
+      (V ∪ {x | x ∈ Vt ∧ x DIV 30 = i}) J` by
+    metis_tac[row_ok_join_vars]>>
+  `smallnum_and (EL i xs) (EL i ms) = smallnum_and (EL i ys) (EL i ms) ⇔
+    ∀x. x DIV 30 = i ∧ x ∈ X ⇒ (x ∈ V ⇔ x ∈ Vt)` by
+    metis_tac[row_ok_same_shown]>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  fs[sub_def]>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_autop>>
+  reverse xif
+  >- (
+    rpt xlet_autop>>
+    xraise>>
+    xsimpl>>
+    metis_tac[Fail_exn_def,ARRAY_OF_refl])>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- (
+    xsimpl)>>
+  xlet_autop>>
+  `V ∪ {x | x ∈ Vt ∧ x DIV 30 = i} ∪ {x | x ∈ Vt ∧ i + 1 ≤ x DIV 30} =
+    V ∪ {x | x ∈ Vt ∧ i ≤ x DIV 30}` by (
+    rw[EXTENSION]>>
+    Cases_on`x ∈ V`>>
+    Cases_on`x ∈ Vt`>>
+    simp[])>>
+  last_x_assum (qspec_then `vw - (i + 1)` mp_tac)>>
+  impl_tac >- simp[]>>
+  disch_then (qspecl_then [`vw`,`i + 1`] mp_tac)>>
+  impl_tac >- simp[]>>
+  rename1`NUM (i + 1) iv1`>>
+  disch_then (qspecl_then [`iv1`,
+    `LUPDATE (smallnum_or (EL i xs) (EL i ys)) i xs`,
+    `V ∪ {x | x ∈ Vt ∧ x DIV 30 = i}`] mp_tac)>>
+  impl_tac >- simp[]>>
+  strip_tac>>
+  xapp>>
+  xsimpl>>
+  rw[]>>
+  first_assum (irule_at Any)>>
+  xsimpl>>
+  qx_gen_tac`k`>>
+  strip_tac>>
+  `k DIV 30 = i ∨ i + 1 ≤ k DIV 30` by simp[]>>
+  metis_tac[]
+QED
+
+Quote add_cakeml:
+  fun merge_clauses a t i w =
+    if i = w then ()
+    else
+      (Array.update a i (bit_and (Array.sub a i) (Array.sub t i));
+       merge_clauses a t (i+1) w)
+End
+
+Theorem merge_clauses_spec:
+  ∀i iv xs J.
+  NUM i iv ∧ NUM w wv ∧ vw ≤ i ∧ i ≤ w ∧
+  row_ok vw w xs V J ∧ row_ok vw w ys Vt Jt
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "merge_clauses" (get_ml_prog_state()))
+    [av; tv; iv; wv]
+    (ARRAY_OF NUM av xs * ARRAY_OF NUM tv ys)
+    (POSTv uv. &UNIT_TYPE () uv * SEP_EXISTS zs.
+      ARRAY_OF NUM av zs * ARRAY_OF NUM tv ys *
+      &row_ok vw w zs V {j | j ∈ J ∧ (i ≤ vw + j DIV 30 ⇒ j ∈ Jt)})
+Proof
+  completeInduct_on`w - i`>>
+  rw[]>>
+  xcf "merge_clauses" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif
+  >- (
+    xcon>>
+    gvs[]>>
+    `{j | j ∈ J ∧ (i ≤ vw + j DIV 30 ⇒ j ∈ Jt)} = J` by (
+      simp[EXTENSION]>>
+      metis_tac[row_ok_bounds,NOT_LESS])>>
+    xsimpl>>
+    first_assum (irule_at Any)>>
+    xsimpl)>>
+  imp_res_tac row_ok_LENGTH>>
+  `i < w` by fs[]>>
+  `EL i xs < 2 ** 30 ∧ EL i ys < 2 ** 30` by metis_tac[row_ok_EL]>>
+  `row_ok vw w (LUPDATE (smallnum_and (EL i xs) (EL i ys)) i xs) V
+      {j | j ∈ J ∧ (vw + j DIV 30 = i ⇒ j ∈ Jt)}` by
+    metis_tac[row_ok_meet_clauses]>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  `{j | (j ∈ J ∧ (vw + j DIV 30 = i ⇒ j ∈ Jt)) ∧
+      (i + 1 ≤ vw + j DIV 30 ⇒ j ∈ Jt)} =
+    {j | j ∈ J ∧ (i ≤ vw + j DIV 30 ⇒ j ∈ Jt)}` by (
+    rw[EXTENSION]>>
+    Cases_on`x ∈ J`>>
+    Cases_on`x ∈ Jt`>>
+    simp[])>>
+  first_x_assum (qspec_then `w - (i + 1)` mp_tac)>>
+  impl_tac >- simp[]>>
+  disch_then (qspecl_then [`w`,`i + 1`] mp_tac)>>
+  impl_tac >- simp[]>>
+  rename1`NUM (i + 1) iv1`>>
+  disch_then (qspecl_then [`iv1`,
+    `LUPDATE (smallnum_and (EL i xs) (EL i ys)) i xs`,
+    `{j | j ∈ J ∧ (vw + j DIV 30 = i ⇒ j ∈ Jt)}`] mp_tac)>>
+  impl_tac >- simp[]>>
+  strip_tac>>
+  xapp>>
+  gvs[]>>
+  xsimpl
+QED
+
+Quote add_cakeml:
+  fun or_rows self a t arcs xm vals pos neg vw w n =
+    case arcs of
+      [] => n
+    | (arc::arcs) =>
+      case arc of (ls,c) =>
+      let val k = and_row self t [c] ls [] xm vals pos neg vw w
+          val u = merge_vars self a t xm 0 vw
+          val u = merge_clauses a t vw w in
+        or_rows self a t arcs xm vals pos neg vw w (n + k)
+      end
+End
+
+Theorem or_rows_spec:
+  ∀arcs arcsv xs zs V J n nnv.
+  NUM self selfv ∧
+  LIST_TYPE (PAIR_TYPE (LIST_TYPE (CNF_LIT_TYPE NUM)) NUM) arcs arcsv ∧
+  VECTOR_TYPE NUM (Vector ms) xmv ∧ NUM vw vwv ∧ NUM w wv ∧ NUM n nnv ∧
+  row_ok vw vw ms X Jx ∧ rows_ok vw w vals ∧ occ_index vw w cs nv ps qs ∧
+  LENGTH zs = LENGTH xs ∧ nv DIV 30 < vw ∧ row_ok vw w xs V J ∧
+  EVERY (λ(ls,c). c < LENGTH vals ∧ lits_ok nv ls) arcs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "or_rows" (get_ml_prog_state()))
+    [selfv; av; tv; arcsv; xmv; valsv; posv; negv; vwv; wv; nnv]
+    (ARRAY_OF NUM av xs * ARRAY_OF NUM tv zs * VALS valsv vals *
+      INDEX posv negv ps qs)
+    (POSTve
+      (λrv. SEP_EXISTS ys us.
+        ARRAY_OF NUM av ys * ARRAY_OF NUM tv us * VALS valsv vals *
+        INDEX posv negv ps qs *
+        &(NUM (n + SUM (MAP (child_count vals o SND) arcs)) rv ∧
+          LENGTH us = w ∧
+          row_ok vw w ys (V ∪ BIGUNION (set (MAP (arc_row_vars vw vals) arcs)))
+            (J ∩ BIGINTER (set (MAP (arc_row_clauses vw vals ps qs) arcs))) ∧
+          arcs_row_ok vw w vals ps qs X (V ∩ X) arcs))
+      (λe. SEP_EXISTS ys us.
+        ARRAY_OF NUM av ys * ARRAY_OF NUM tv us * VALS valsv vals *
+        INDEX posv negv ps qs *
+        &(Fail_exn e ∧ LENGTH ys = w ∧ LENGTH us = w)))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "or_rows" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xvar>>
+    xsimpl>>
+    simp[arcs_row_ok_def]>>
+    first_assum (irule_at (Pos (el 2)))>>
+    qexists_tac`zs`>>
+    xsimpl>>
+    metis_tac[row_ok_LENGTH])>>
+  rename1`LIST_TYPE _ arcs _`>>
+  namedCases_on`h` ["ls c"]>>
+  fs[PAIR_TYPE_def]>>
+  xmatch>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_autop>>
+  `LENGTH xs = w ∧ vw ≤ w` by metis_tac[row_ok_LENGTH]>>
+  rename1`csv = Conv _ [_; nilv]`>>
+  rename1`nilv = fsv`>>
+  `LIST_TYPE NUM [c] csv ∧ LIST_TYPE NUM [] fsv` by simp[LIST_TYPE_def]>>
+  xlet`POSTve
+    (λkv. SEP_EXISTS us Vt Jt k.
+      ARRAY_OF NUM av xs * ARRAY_OF NUM tv us * VALS valsv vals *
+      INDEX posv negv ps qs *
+      &(NUM k kv ∧ row_ok vw w us Vt Jt ∧
+        and_row_ok vw w vals ps qs X [c] ls [] Vt Jt k))
+    (λe. SEP_EXISTS us.
+      ARRAY_OF NUM av xs * ARRAY_OF NUM tv us * VALS valsv vals *
+      INDEX posv negv ps qs * &(Fail_exn e ∧ LENGTH us = w))`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM av xs`,`zs`,`w`,`vw`,`vals`,`qs`,`ps`,`ls`,`[]`,
+      `[c]`,`X`]>>
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl>>
+    conj_tac
+    >- (
+      rw[]>>
+      rpt (first_assum (irule_at Any))>>
+      xsimpl)>>
+    metis_tac[ARRAY_OF_refl])
+  >- (
+    xsimpl>>
+    qx_genl_tac [`e`,`us`]>>
+    strip_tac>>
+    qexistsl_tac [`xs`,`us`]>>
+    simp[]>>
+    xsimpl)>>
+  `arc_row_vars vw vals (ls,c) = Vt ∧
+    arc_row_clauses vw vals ps qs (ls,c) = Jt ∧ child_count vals c = k` by
+    metis_tac[and_row_ok_arc]>>
+  xlet`POSTve
+    (λuv. SEP_EXISTS ys1.
+      ARRAY_OF NUM av ys1 * ARRAY_OF NUM tv us * VALS valsv vals *
+      INDEX posv negv ps qs *
+      &(row_ok vw w ys1 (V ∪ Vt) J ∧ ∀x. x ∈ X ⇒ (x ∈ V ⇔ x ∈ Vt)))
+    (λe. SEP_EXISTS ys1.
+      ARRAY_OF NUM av ys1 * ARRAY_OF NUM tv us * VALS valsv vals *
+      INDEX posv negv ps qs * &(Fail_exn e ∧ LENGTH ys1 = w))`
+  >- (
+    xapp>>
+    qexistsl_tac [`VALS valsv vals * INDEX posv negv ps qs`,`us`,`xs`,`w`,`vw`,
+      `0`,`X`,`Vt`,`V`,`J`]>>
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl>>
+    metis_tac[ARRAY_OF_refl])
+  >- (
+    xsimpl>>
+    qx_genl_tac [`e`,`ys1`]>>
+    strip_tac>>
+    qexistsl_tac [`ys1`,`us`]>>
+    imp_res_tac row_ok_LENGTH>>
+    simp[]>>
+    xsimpl)>>
+  xlet`POSTv uv. SEP_EXISTS ys2.
+    ARRAY_OF NUM av ys2 * ARRAY_OF NUM tv us * VALS valsv vals *
+    INDEX posv negv ps qs * &row_ok vw w ys2 (V ∪ Vt) (J ∩ Jt)`
+  >- (
+    xapp>>
+    qexistsl_tac [`VALS valsv vals * INDEX posv negv ps qs`,`us`,`ys1`,`w`,`vw`,
+      `vw`,`V ∪ Vt`,`Jt`,`J`]>>
+    `{j | j ∈ J ∧ j ∈ Jt} = J ∩ Jt` by simp[INTER_DEF]>>
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl>>
+    metis_tac[ARRAY_OF_refl])>>
+  xlet_autop>>
+  imp_res_tac row_ok_LENGTH>>
+  rename1`NUM (k + n) nkv`>>
+  `(V ∪ Vt) ∩ X = V ∩ X ∧ Vt ∩ X = V ∩ X` by (
+    simp[EXTENSION]>>
+    metis_tac[])>>
+  last_x_assum drule>>
+  disch_then (qspecl_then [`ys2`,`us`,`V ∪ Vt`,`J ∩ Jt`,`k + n`,`nkv`]
+    mp_tac)>>
+  impl_tac
+  >- (
+    simp[])>>
+  strip_tac>>
+  xapp>>
+  qexists_tac`emp`>>
+  xsimpl>>
+  qx_genl_tac [`rv`,`ys3`,`us3`]>>
+  strip_tac>>
+  qexistsl_tac [`ys3`,`us3`]>>
+  fs[UNION_ASSOC,INTER_ASSOC,arcs_row_ok_def]>>
+  xsimpl
+QED
+
+Quote add_cakeml:
+  fun node_row self nd a t xm vals pos neg vw w =
+    case nd of
+      And cs us fs => and_row self a cs us fs xm vals pos neg vw w
+    | Or arcs =>
+      (case arcs of
+        [] => (fill_row a 0 vw 0; fill_row a vw w all_ones; 0)
+      | (arc::rest) =>
+        case arc of (ls,c) =>
+        if arcs_clash xm arcs then
+          let val n = and_row self a [c] ls [] xm vals pos neg vw w in
+            or_rows self a t rest xm vals pos neg vw w n
+          end
+        else raise Fail (node_error self "is not deterministic"))
+End
+
+Theorem node_row_spec:
+  NUM self selfv ∧ DDNNF_NODE_TYPE NUM nd ndv ∧
+  VECTOR_TYPE NUM (Vector ms) xmv ∧ NUM vw vwv ∧ NUM w wv ∧
+  row_ok vw vw ms X Jx ∧ rows_ok vw w vals ∧ occ_index vw w cs nv ps qs ∧
+  LENGTH xs = w ∧ LENGTH zs = w ∧ vw ≤ w ∧ nv DIV 30 < vw ∧
+  node_ok nv self nd ∧ self ≤ LENGTH vals
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "node_row" (get_ml_prog_state()))
+    [selfv; ndv; av; tv; xmv; valsv; posv; negv; vwv; wv]
+    (ARRAY_OF NUM av xs * ARRAY_OF NUM tv zs * VALS valsv vals *
+      INDEX posv negv ps qs)
+    (POSTve
+      (λrv. SEP_EXISTS ys us n.
+        ARRAY_OF NUM av ys * ARRAY_OF NUM tv us * VALS valsv vals *
+        INDEX posv negv ps qs *
+        &(NUM n rv ∧ LENGTH us = w ∧
+          node_row_ok vw w vals ps qs X nd ys n))
+      (λe. SEP_EXISTS ys us.
+        ARRAY_OF NUM av ys * ARRAY_OF NUM tv us * VALS valsv vals *
+        INDEX posv negv ps qs *
+        &(Fail_exn e ∧ LENGTH ys = w ∧ LENGTH us = w)))
+Proof
+  rw[]>>
+  xcf "node_row" (get_ml_prog_state ())>>
+  qabbrev_tac`w = LENGTH xs`>>
+  namedCases_on`nd` ["ds ls fs","arcs"]>>
+  gvs[DDNNF_NODE_TYPE_def,node_ok_def]>>
+  xmatch
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM tv zs`,`xs`,`LENGTH zs`,`vw`,`vals`,`qs`,`ps`,
+      `ls`,`fs`,`ds`,`X`]>>
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    conj_tac
+    >- (
+      fs[EVERY_MEM]>>
+      metis_tac[LESS_LESS_EQ_TRANS])>>
+    xsimpl>>
+    simp[node_row_ok_def]>>
+    rpt conj_tac
+    >- fs[EVERY_MEM]
+    >- (
+      qx_genl_tac [`v`,`ys`,`V`,`J`,`n`]>>
+      strip_tac>>
+      qexistsl_tac [`ys`,`zs`,`n`]>>
+      simp[]>>
+      xsimpl>>
+      metis_tac[])>>
+    qx_genl_tac [`v`,`ys`]>>
+    strip_tac>>
+    qexistsl_tac [`ys`,`zs`]>>
+    simp[]>>
+    xsimpl)>>
+  Cases_on`arcs`>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+    xlet`POSTv uv.
+      ARRAY_OF NUM av (REPLICATE vw 0 ++ DROP vw xs) * ARRAY_OF NUM tv zs *
+      VALS valsv vals * INDEX posv negv ps qs`
+    >- (
+      xapp>>
+      qexistsl_tac [`ARRAY_OF NUM tv zs * VALS valsv vals *
+        INDEX posv negv ps qs`,`xs`,`0`,`vw`,`0`]>>
+      simp[]>>
+      xsimpl)>>
+    xlet`POSTv uv.
+      ARRAY_OF NUM av (REPLICATE vw 0 ++ REPLICATE (LENGTH zs - vw) all_ones) *
+      ARRAY_OF NUM tv zs * VALS valsv vals * INDEX posv negv ps qs`
+    >- (
+      xapp>>
+      qexistsl_tac [`ARRAY_OF NUM tv zs * VALS valsv vals *
+        INDEX posv negv ps qs`,`REPLICATE vw 0 ++ DROP vw xs`,`all_ones`,
+        `LENGTH zs`,`vw`]>>
+      `vw - LENGTH zs = 0 ∧ DROP (LENGTH zs - vw) (DROP vw xs) = []` by
+        simp[DROP_LENGTH_TOO_LONG]>>
+      simp[fetch "-" "all_ones_v_thm",TAKE_APPEND,DROP_APPEND,
+        TAKE_LENGTH_TOO_LONG]>>
+      xsimpl)>>
+    xlit>>
+    xsimpl>>
+    qexistsl_tac [`REPLICATE vw 0 ++ REPLICATE (LENGTH zs - vw) all_ones`,`zs`]>>
+    simp[node_row_ok_def,row_ok_ones]>>
+    xsimpl)>>
+  namedCases_on`h` ["ls c"]>>
+  fs[PAIR_TYPE_def]>>
+  xmatch>>
+  `∀ls' c' l. MEM (ls',c') ((ls,c)::t) ∧ MEM l ls' ⇒ var_lit l DIV 30 < vw` by (
+    `∀v. v ≤ nv ⇒ v DIV 30 < vw` by (
+      rw[]>>
+      `v DIV 30 ≤ nv DIV 30` by simp[DIV_LE_MONOTONE]>>
+      simp[])>>
+    rw[]>>
+    first_x_assum irule>>
+    fs[EVERY_MEM,lits_ok_def]>>
+    first_x_assum drule>>
+    simp[])>>
+  xlet`POSTv bv.
+    ARRAY_OF NUM av xs * ARRAY_OF NUM tv zs * VALS valsv vals *
+    INDEX posv negv ps qs *
+    &BOOL (arcs_clash (Vector ms) ((ls,c)::t)) bv`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM av xs * ARRAY_OF NUM tv zs * VALS valsv vals *
+      INDEX posv negv ps qs`,`(ls,c)::t`,`Vector ms`]>>
+    conj_tac
+    >- (
+      conj_tac
+      >- (
+        irule arcs_clash_pre_thm>>
+        metis_tac[get_bit_pre_thm])>>
+      simp[LIST_TYPE_def,PAIR_TYPE_def])>>
+    xsimpl)>>
+  reverse xif
+  >- (
+    rpt xlet_autop>>
+    xraise>>
+    xsimpl>>
+    qexistsl_tac [`xs`,`zs`]>>
+    simp[Fail_exn_def]>>
+    xsimpl>>
+    metis_tac[])>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_autop>>
+  rename1`csv = Conv _ [_; nilv]`>>
+  rename1`nilv = fsv`>>
+  `LIST_TYPE NUM [c] csv ∧ LIST_TYPE NUM [] fsv` by simp[LIST_TYPE_def]>>
+  `all_opposite X ((ls,c)::t)` by (
+    irule arcs_clash_opposite>>
+    first_assum (irule_at Any)>>
+    metis_tac[get_bit_row])>>
+  qpat_x_assum`∀ls' c' l. _` kall_tac>>
+  `EVERY (λ(ls,c). c < LENGTH vals ∧ lits_ok nv ls) t` by (
+    irule EVERY_MONOTONIC>>
+    qpat_x_assum`EVERY _ t` (irule_at Any)>>
+    simp[FORALL_PROD])>>
+  xlet`POSTve
+    (λkv. SEP_EXISTS ys V J k.
+      ARRAY_OF NUM av ys * ARRAY_OF NUM tv zs * VALS valsv vals *
+      INDEX posv negv ps qs *
+      &(NUM k kv ∧ row_ok vw (LENGTH zs) ys V J ∧
+        and_row_ok vw (LENGTH zs) vals ps qs X [c] ls [] V J k))
+    (λe. SEP_EXISTS ys.
+      ARRAY_OF NUM av ys * ARRAY_OF NUM tv zs * VALS valsv vals *
+      INDEX posv negv ps qs * &(Fail_exn e ∧ LENGTH ys = LENGTH zs))`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM tv zs`,`xs`,`LENGTH zs`,`vw`,`vals`,`qs`,`ps`,
+      `ls`,`[]`,`[c]`,`X`]>>
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl>>
+    conj_tac
+    >- (
+      rw[]>>
+      rpt (first_assum (irule_at Any))>>
+      xsimpl)>>
+    metis_tac[ARRAY_OF_refl])
+  >- (
+    xsimpl>>
+    qx_genl_tac [`e`,`ys`]>>
+    strip_tac>>
+    qexistsl_tac [`ys`,`zs`]>>
+    simp[]>>
+    xsimpl)>>
+  `arc_row_vars vw vals (ls,c) = V ∧
+    arc_row_clauses vw vals ps qs (ls,c) = J ∧ child_count vals c = k` by
+    metis_tac[and_row_ok_arc]>>
+  imp_res_tac row_ok_LENGTH>>
+  xapp>>
+  qexistsl_tac [`emp`,`zs`,`ys`,`LENGTH zs`,`vw`,`vals`,`qs`,`ps`,`k`,`t`,`X`,
+    `V`,`J`]>>
+  simp[]>>
+  rpt (first_assum (irule_at Any))>>
+  xsimpl>>
+  qx_genl_tac [`rv`,`ys1`,`us`]>>
+  strip_tac>>
+  qexistsl_tac [`ys1`,`us`,`k + SUM (MAP (child_count vals o SND) t)`]>>
+  simp[node_row_ok_def]>>
+  xsimpl>>
+  qexists_tac`V ∩ X`>>
+  fs[arcs_row_ok_def]
+QED
+
+(*** Second read: the rows of all nodes ***)
+
+(* Drops the rows of the children that node self is the last one to use *)
+Quote add_cakeml:
+  fun drop_rows self cs last vals none =
+    case cs of
+      [] => ()
+    | (c::cs) =>
+      (if Array.lookup last 0 c = self then Array.update vals c none else ();
+       drop_rows self cs last vals none)
+End
+
+Theorem drop_rows_spec:
+  ∀ds dsv vals.
+  NUM self selfv ∧ LIST_TYPE NUM ds dsv ∧
+  PAIR_TYPE (VECTOR_TYPE NUM) NUM (Vector [],0) nonev ∧
+  vals_ok X cs vw w vals ns ∧ 0 < w ∧ EVERY (λc. c < LENGTH vals) ds
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "drop_rows" (get_ml_prog_state()))
+    [selfv; dsv; lastv; valsv; nonev]
+    (ARRAY_OF NUM lastv ls * VALS valsv vals)
+    (POSTv uv. &UNIT_TYPE () uv * SEP_EXISTS vals'.
+      ARRAY_OF NUM lastv ls * VALS valsv vals' *
+      &(vals_ok X cs vw w vals' ns ∧ LENGTH vals' = LENGTH vals))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "drop_rows" (get_ml_prog_state ())>>
+  fs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xcon>>
+    xsimpl>>
+    first_assum (irule_at Any)>>
+    xsimpl)>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_lookup_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet`POSTv uv. SEP_EXISTS vals1.
+    ARRAY_OF NUM lastv ls * VALS valsv vals1 *
+    &(vals_ok X cs vw w vals1 ns ∧ LENGTH vals1 = LENGTH vals)`
+  >- (
+    xif
+    >- (
+      xapp_spec (Q.ISPEC`PAIR_TYPE (VECTOR_TYPE NUM) NUM` ARRAY_OF_update_spec)>>
+      xsimpl>>
+      qexistsl_tac [`ARRAY_OF NUM lastv ls`,`vals`,`(Vector [],0)`,`h`]>>
+      simp[]>>
+      xsimpl>>
+      rw[]>>
+      qexists_tac`LUPDATE (Vector [],0) h vals`>>
+      simp[vals_ok_drop]>>
+      xsimpl)>>
+    xcon>>
+    xsimpl>>
+    first_assum (irule_at Any)>>
+    xsimpl)>>
+  first_x_assum (qspecl_then [`v2_2`,`vals1`] mp_tac)>>
+  simp[]>>
+  strip_tac>>
+  xapp>>
+  xsimpl
+QED
+
+Quote add_cakeml:
+  fun sweep_loop nv nxt last none a t xm vals pos neg vw w is ps =
+    case nxt of
+      Done r top => ()
+    | More rp =>
+      (case rp of Rdpos self left start len edges lits idx =>
+       case rd_next nv rp is ps of (nd,nxt) =>
+       let val n = node_row self nd a t xm vals pos neg vw w
+           val u =
+             if 0 < Array.lookup last 0 self
+             then Array.update vals self (Array.subvector a 0 w, n)
+             else ()
+           val u = drop_rows self (node_children nd) last vals none in
+         sweep_loop nv nxt last none a t xm vals pos neg vw w is ps
+       end)
+End
+
+Theorem sweep_loop_spec:
+  ∀k nxt nxtv vals xs zs ns s.
+  k = rd_left fcs ns nxt ∧
+  NUM nv nvv ∧ DDNNF_PARSING_RDNEXT_TYPE nxt nxtv ∧
+  PAIR_TYPE (VECTOR_TYPE NUM) NUM (Vector [],0) nonev ∧
+  VECTOR_TYPE NUM (Vector ms) xmv ∧ NUM vw vwv ∧ NUM w wv ∧
+  row_ok vw vw ms X Jx ∧ occ_index vw w cs nv ps qs ∧
+  LENGTH xs = w ∧ LENGTH zs = w ∧ vw ≤ w ∧ nv DIV 30 < vw ∧
+  parse_bdnnf fcs = SOME b ∧ rd_at nv fcs ns nxt s ∧
+  LENGTH vals = LENGTH (bdnnf_dag b) ∧
+  vals_ok X cs vw w vals (ns ++ [(1, And [] [] []); (0, Or [])])
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "sweep_loop" (get_ml_prog_state()))
+    [nvv; nxtv; lastv; nonev; av; tv; xmv; valsv; posv; negv; vwv; wv; is; psv]
+    (ARRAY_OF NUM lastv ls * ARRAY_OF NUM av xs * ARRAY_OF NUM tv zs *
+      VALS valsv vals * INDEX posv negv ps qs * READ fs fd is psv s)
+    (POSTve
+      (λuv. SEP_EXISTS vals' s'.
+        VALS valsv vals' * READ fs fd is psv s' *
+        &(UNIT_TYPE () uv ∧ LENGTH vals' = LENGTH vals ∧
+          vals_ok X cs vw w vals' (bdnnf_dag b)))
+      (λe. SEP_EXISTS s'. READ fs fd is psv s' * &Fail_exn e))
+Proof
+  completeInduct_on`k`>>
+  rw[]>>
+  xcf "sweep_loop" (get_ml_prog_state ())>>
+  reverse (Cases_on`nxt`)>>
+  gvs[DDNNF_PARSING_RDNEXT_TYPE_def]>>
+  xmatch
+  >- (
+    gvs[rd_at_def]>>
+    xcon>>
+    xsimpl>>
+    qexistsl_tac [`vals`,`s`]>>
+    fs[bdnnf_dag_def]>>
+    xsimpl)>>
+  rename1`DDNNF_PARSING_RDPOS_TYPE rp rpv`>>
+  Cases_on`rp`>>
+  rename1`Rdpos self left start len edges lits idx`>>
+  `self = LENGTH ns + 2` by fs[rd_at_def]>>
+  gvs[DDNNF_PARSING_RDPOS_TYPE_def]>>
+  xmatch>>
+  qmatch_goalsub_abbrev_tac`arrs * READ fs fd is psv s`>>
+  xlet`POSTve
+    (λv. SEP_EXISTS nd nxt s'.
+      arrs * READ fs fd is psv s' *
+      &(PAIR_TYPE (DDNNF_NODE_TYPE NUM) DDNNF_PARSING_RDNEXT_TYPE
+          (nd,nxt) v ∧
+        rd_at nv fcs ((LENGTH ns + 2,nd)::ns) nxt s'))
+    (λe. SEP_EXISTS s'. READ fs fd is psv s' * &Fail_exn e)`
+  >- (
+    xapp>>
+    qexistsl_tac [`arrs`,`s`,`nv`,`ns`,`fs`,`fd`,`fcs`]>>
+    conj_tac
+    >- (
+      simp[]>>
+      first_assum (irule_at (Pos last))>>
+      simp[DDNNF_PARSING_RDPOS_TYPE_def])>>
+    xsimpl>>
+    rw[]>>
+    rpt (first_assum (irule_at Any))>>
+    simp[READ_GC])
+  >- xsimpl>>
+  fs[PAIR_TYPE_def]>>
+  xmatch>>
+  drule_all rd_at_nodes>>
+  strip_tac>>
+  drule parse_bdnnf_ok>>
+  strip_tac>>
+  qmatch_asmsub_abbrev_tac`vals_ok X cs vw _ vals ns1`>>
+  `nodes_ok nv ((LENGTH ns1,nd)::ns1) ∧ LENGTH ns1 < LENGTH vals ∧
+    LENGTH ns1 = LENGTH ns + 2` by (
+    qpat_x_assum`nodes_ok _ _` mp_tac>>
+    simp[bdnnf_dag_def,Abbr`ns1`]>>
+    metis_tac[nodes_ok_append,APPEND_ASSOC,APPEND])>>
+  rename1`DDNNF_NODE_TYPE NUM nd ndv`>>
+  rename1`DDNNF_PARSING_RDNEXT_TYPE nxt nxtv`>>
+  drule vals_ok_rows_ok>>
+  strip_tac>>
+  qunabbrev_tac`arrs`>>
+  xlet`POSTve
+    (λrv. SEP_EXISTS ys us n.
+      ARRAY_OF NUM av ys * ARRAY_OF NUM tv us * VALS valsv vals *
+      INDEX posv negv ps qs * ARRAY_OF NUM lastv ls * READ fs fd is psv s' *
+      &(NUM n rv ∧ LENGTH us = LENGTH zs ∧
+        node_row_ok vw (LENGTH zs) vals ps qs X nd ys n))
+    (λe. READ fs fd is psv s' * &Fail_exn e)`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM lastv ls * READ fs fd is psv s'`,`zs`,`xs`,
+      `LENGTH zs`,`vw`,`vals`,`qs`,`ps`,`nd`,`X`]>>
+    conj_tac
+    >- (
+      simp[]>>
+      conj_tac
+      >- metis_tac[]>>
+      qexistsl_tac [`cs`,`nv`,`LENGTH ns1`]>>
+      fs[nodes_ok_def])>>
+    xsimpl>>
+    qx_genl_tac [`rv`,`ys`,`us`,`n`]>>
+    strip_tac>>
+    qexistsl_tac [`ys`,`us`,`n`]>>
+    simp[]>>
+    xsimpl)
+  >- (
+    xsimpl>>
+    metis_tac[SEP_IMP_REFL])>>
+  `LENGTH ys = LENGTH zs` by fs[node_row_ok_def,row_ok_def]>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_lookup_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet`POSTv uv. SEP_EXISTS vals1.
+    ARRAY_OF NUM av ys * ARRAY_OF NUM tv us * VALS valsv vals1 *
+    INDEX posv negv ps qs * ARRAY_OF NUM lastv ls * READ fs fd is psv s' *
+    &(vals_ok X cs vw (LENGTH zs) vals1 ((LENGTH ns1,nd)::ns1) ∧
+      LENGTH vals1 = LENGTH vals)`
+  >- (
+    xif
+    >- (
+      `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+      xlet`POSTv rowv.
+        ARRAY_OF NUM av ys * ARRAY_OF NUM tv us * VALS valsv vals *
+        INDEX posv negv ps qs * ARRAY_OF NUM lastv ls *
+        READ fs fd is psv s' * &VECTOR_TYPE NUM (Vector ys) rowv`
+      >- (
+        xapp_spec (Q.ISPEC`NUM` ARRAY_OF_subvector_spec)>>
+        qexistsl_tac [`ARRAY_OF NUM tv us * VALS valsv vals *
+          INDEX posv negv ps qs * ARRAY_OF NUM lastv ls *
+          READ fs fd is psv s'`,`ys`,`0`,`LENGTH zs`]>>
+        simp[TAKE_LENGTH_TOO_LONG]>>
+        xsimpl)>>
+      xlet_autop>>
+      xapp_spec (Q.ISPEC`PAIR_TYPE (VECTOR_TYPE NUM) NUM` ARRAY_OF_update_spec)>>
+      qexistsl_tac [`ARRAY_OF NUM av ys * ARRAY_OF NUM tv us *
+        INDEX posv negv ps qs * ARRAY_OF NUM lastv ls *
+        READ fs fd is psv s'`,`vals`,`(Vector ys,n)`,`LENGTH ns + 2`]>>
+      simp[PAIR_TYPE_def]>>
+      xsimpl>>
+      rw[]>>
+      qexists_tac`LUPDATE (Vector ys,n) (LENGTH ns1) vals`>>
+      simp[]>>
+      `vals_ok X cs vw (LENGTH zs)
+        (LUPDATE (Vector ys,n) (LENGTH ns1) vals) ((LENGTH ns1,nd)::ns1)` by (
+        irule vals_ok_node>>
+        rpt (first_assum (irule_at Any))>>
+        gvs[nodes_ok_def])>>
+      gvs[]>>
+      xsimpl)>>
+    xcon>>
+    xsimpl>>
+    qexists_tac`vals`>>
+    `vals_ok X cs vw (LENGTH zs) vals ((LENGTH ns1,nd)::ns1)` by (
+      irule vals_ok_skip>>
+      simp[])>>
+    gvs[]>>
+    xsimpl)>>
+  xlet_autop>>
+  rename1`LIST_TYPE NUM (node_children nd) dsv`>>
+  xlet`POSTv uv. SEP_EXISTS vals2.
+    ARRAY_OF NUM av ys * ARRAY_OF NUM tv us * VALS valsv vals2 *
+    INDEX posv negv ps qs * ARRAY_OF NUM lastv ls * READ fs fd is psv s' *
+    &(vals_ok X cs vw (LENGTH zs) vals2 ((LENGTH ns1,nd)::ns1) ∧
+      LENGTH vals2 = LENGTH vals)`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM av ys * ARRAY_OF NUM tv us *
+      INDEX posv negv ps qs * READ fs fd is psv s'`,`LENGTH zs`,`vw`,`vals1`,
+      `(LENGTH ns1,nd)::ns1`,`ls`,`cs`,`X`]>>
+    conj_tac
+    >- (
+      simp[PAIR_TYPE_def]>>
+      conj_tac
+      >- metis_tac[]>>
+      first_assum (irule_at (Pos last))>>
+      fs[nodes_ok_def]>>
+      drule node_ok_children>>
+      simp[EVERY_MEM]>>
+      rw[]>>
+      res_tac>>
+      simp[])>>
+    xsimpl>>
+    rw[]>>
+    first_assum (irule_at Any)>>
+    simp[]>>
+    xsimpl)>>
+  first_x_assum (qspec_then `rd_left fcs ((LENGTH ns + 2,nd)::ns) nxt` mp_tac)>>
+  impl_tac
+  >- metis_tac[rd_left_next]>>
+  disch_then (qspecl_then [`nxt`,`nxtv`,`vals2`,`ys`,`us`,
+    `(LENGTH ns + 2,nd)::ns`,`s'`] mp_tac)>>
+  impl_tac
+  >- (
+    simp[]>>
+    fs[Abbr`ns1`])>>
+  simp[]>>
+  strip_tac>>
+  xapp>>
+  xsimpl
+QED
+
+(* The count of the circuit with root root and all nodes below top. cs are
+  the clauses, d the shown variables. *)
+Quote add_cakeml:
+  fun sweep_stream nv d cs last root top is ps =
+    let
+      val cs = drop_tauts cs
+      val m = List.length cs
+      val vw = nv div 30 + 1
+      val w = vw + (m + 29) div 30
+      val posl = Array.array (nv+1) []
+      val negl = Array.array (nv+1) []
+      val u = index_clauses_arr vw 0 cs posl negl
+      val pos = Array.array (nv+1) (Vector.fromList [])
+      val neg = Array.array (nv+1) (Vector.fromList [])
+      val u = freeze_arr posl pos (nv+1)
+      val u = freeze_arr negl neg (nv+1)
+      val xm = shown_mask nv d
+      val none = (Vector.fromList [], 0)
+      val vals = Array.array top none
+      val a = Array.array w 0
+      val t = Array.array w 0
+      val u = Array.update vals 1 (Array.subvector a 0 w, 1)
+      val u = fill_row a vw w all_ones
+      val u = Array.update vals 0 (Array.subvector a 0 w, 0)
+      val nxt = rd_start nv is ps
+      val u = sweep_loop nv nxt last none a t xm vals pos neg vw w is ps
+    in
+      case Array.sub vals root of (row,n) =>
+      if Vector.length row = w then
+        if all_set row vw m then double_missing xm row nv n
+        else raise Fail "c The circuit does not imply the formula\n"
+      else raise Fail "c The root of the circuit has no row\n"
+    end
+End
+
+Theorem sweep_stream_spec:
+  NUM nv nvv ∧ OPTION_TYPE (LIST_TYPE NUM) d dv ∧
+  LIST_TYPE (VECTOR_TYPE INT) fml fmlv ∧
+  data_vars nv d ⊆ count (nv + 1) ∧ 0 ∉ data_vars nv d ∧
+  EVERY (λc. EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv) (toList c)) fml ∧
+  parse_bdnnf fcs = SOME b ∧ b.nvars = nv ∧
+  NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "sweep_stream" (get_ml_prog_state()))
+    [nvv; dv; fmlv; lastv; rootv; topv; is; psv]
+    (ARRAY_OF NUM lastv ls * READ fs fd is psv (0,fcs))
+    (POSTve
+      (λrv. SEP_EXISTS s'. READ fs fd is psv s' *
+        &(NUM (CARD (models (data_vars nv d)
+              {w | sat w (bdnnf_dag b) b.root})) rv ∧
+          ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
+          ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml))
+      (λe. SEP_EXISTS s'. READ fs fd is psv s' * &Fail_exn e))
+Proof
+  rw[]>>
+  xcf "sweep_stream" (get_ml_prog_state ())>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  ntac 7 xlet_autop>>
+  qabbrev_tac`cs = drop_tauts fml`>>
+  qabbrev_tac`vw = b.nvars DIV 30 + 1`>>
+  qabbrev_tac`w = vw + (LENGTH cs + 29) DIV 30`>>
+  qabbrev_tac`R = ARRAY_OF NUM lastv ls * READ fs fd is psv (0,fcs)`>>
+  rename1`LIST_TYPE (LIST_TYPE INT) cs csv`>>
+  rename1`NUM vw vwv`>>
+  rename1`NUM (b.nvars DIV 30 + _) wv`>>
+  rename1`NUM (LENGTH cs) mv`>>
+  `NUM w wv` by fs[Abbr`w`,Abbr`vw`]>>
+  qpat_x_assum`NUM (b.nvars DIV 30 + _) wv` kall_tac>>
+  xlet_autop>>
+  xlet_autop>>
+  qabbrev_tac`es = REPLICATE (b.nvars + 1) ([]:(num # num) list)`>>
+  qabbrev_tac`vs = REPLICATE (b.nvars + 1) (Vector []:(num # num) vector)`>>
+  xlet`POSTv plv. R * ARRAY_OF OCCS_TYPE plv es`
+  >- (
+    xapp_spec (Q.ISPEC`OCCS_TYPE` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`R`,`[]`,`b.nvars + 1`]>>
+    simp[LIST_TYPE_def,Abbr`es`]>>
+    xsimpl)>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet`POSTv nlv. R * ARRAY_OF OCCS_TYPE plv es * ARRAY_OF OCCS_TYPE nlv es`
+  >- (
+    xapp_spec (Q.ISPEC`OCCS_TYPE` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`R * ARRAY_OF OCCS_TYPE plv es`,`[]`,`b.nvars + 1`]>>
+    simp[LIST_TYPE_def,Abbr`es`]>>
+    xsimpl)>>
+  `EVERY (EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ b.nvars)) cs` by (
+    simp[Abbr`cs`]>>
+    irule drop_tauts_EVERY>>
+    simp[])>>
+  `occ_index vw w cs b.nvars es es` by simp[Abbr`es`,occ_index_start]>>
+  xlet`POSTv uv. SEP_EXISTS ps qs.
+    R * ARRAY_OF OCCS_TYPE plv ps * ARRAY_OF OCCS_TYPE nlv qs *
+    &occ_index vw w cs b.nvars ps qs`
+  >- (
+    xapp>>
+    qexistsl_tac [`R`,`w`,`vw`,`es`,`es`,`b.nvars`,`cs`]>>
+    conj_tac
+    >- (
+      simp[Abbr`w`]>>
+      qexists_tac`0`>>
+      simp[])>>
+    xsimpl>>
+    metis_tac[SEP_IMP_REFL_gc])>>
+  `LENGTH ps = b.nvars + 1 ∧ LENGTH qs = b.nvars + 1` by
+    fs[occ_index_def]>>
+  qabbrev_tac`LISTS = R * ARRAY_OF OCCS_TYPE plv ps * ARRAY_OF OCCS_TYPE nlv qs`>>
+  xlet_autop>>
+  xlet`POSTv ev. LISTS * &VECTOR_TYPE (PAIR_TYPE NUM NUM) (Vector []) ev`
+  >- (
+    xapp_spec (INST_TYPE [alpha |-> ``:num # num``]
+      VectorProgTheory.vector_fromlist_v_thm)>>
+    xsimpl>>
+    qexistsl_tac [`[]`,`PAIR_TYPE NUM NUM`]>>
+    simp[LIST_TYPE_def])>>
+  xlet_autop>>
+  xlet`POSTv posv. LISTS * ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) posv vs`
+  >- (
+    xapp_spec (Q.ISPEC`VECTOR_TYPE (PAIR_TYPE NUM NUM)` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`LISTS`,`Vector []`,`b.nvars + 1`]>>
+    simp[Abbr`vs`]>>
+    xsimpl)>>
+  xlet_autop>>
+  xlet`POSTv ev.
+    LISTS * ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) posv vs *
+    &VECTOR_TYPE (PAIR_TYPE NUM NUM) (Vector []) ev`
+  >- (
+    xapp_spec (INST_TYPE [alpha |-> ``:num # num``]
+      VectorProgTheory.vector_fromlist_v_thm)>>
+    xsimpl>>
+    qexistsl_tac [`[]`,`PAIR_TYPE NUM NUM`]>>
+    simp[LIST_TYPE_def])>>
+  xlet_autop>>
+  xlet`POSTv negv.
+    LISTS * ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) posv vs *
+    ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) negv vs`
+  >- (
+    xapp_spec (Q.ISPEC`VECTOR_TYPE (PAIR_TYPE NUM NUM)` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`LISTS * ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) posv vs`,
+      `Vector []`,`b.nvars + 1`]>>
+    simp[Abbr`vs`]>>
+    xsimpl)>>
+  simp[Abbr`LISTS`]>>
+  xlet_autop>>
+  xlet`POSTv uv.
+    R * ARRAY_OF OCCS_TYPE nlv qs *
+    ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) posv (MAP Vector ps) *
+    ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) negv vs`
+  >- (
+    xapp_spec (Q.ISPEC`PAIR_TYPE NUM NUM` freeze_arr_spec)>>
+    qexistsl_tac [`R * ARRAY_OF OCCS_TYPE nlv qs *
+      ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) negv vs`,`vs`,`ps`,
+      `b.nvars + 1`]>>
+    simp[Abbr`vs`,TAKE_LENGTH_TOO_LONG,DROP_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  xlet_autop>>
+  xlet`POSTv uv. R * INDEX posv negv ps qs`
+  >- (
+    xapp_spec (Q.ISPEC`PAIR_TYPE NUM NUM` freeze_arr_spec)>>
+    qexistsl_tac [`R *
+      ARRAY_OF (VECTOR_TYPE (PAIR_TYPE NUM NUM)) posv (MAP Vector ps)`,`vs`,
+      `qs`,`b.nvars + 1`]>>
+    simp[Abbr`vs`,TAKE_LENGTH_TOO_LONG,DROP_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  qabbrev_tac`C = R * INDEX posv negv ps qs`>>
+  qabbrev_tac`X = data_vars b.nvars d`>>
+  xlet`POSTv xmv. SEP_EXISTS ms Jx. C *
+    &(VECTOR_TYPE NUM (Vector ms) xmv ∧ row_ok vw vw ms X Jx)`
+  >- (
+    xapp>>
+    qexistsl_tac [`C`,`b.nvars`,`d`]>>
+    simp[Abbr`X`]>>
+    xsimpl>>
+    rw[]>>
+    metis_tac[SEP_IMP_REFL_gc])>>
+  xlet_autop>>
+  xlet`POSTv ev. C * &VECTOR_TYPE NUM (Vector []) ev`
+  >- (
+    xapp_spec (INST_TYPE [alpha |-> ``:num``]
+      VectorProgTheory.vector_fromlist_v_thm)>>
+    xsimpl>>
+    qexistsl_tac [`[]`,`NUM`]>>
+    simp[LIST_TYPE_def])>>
+  xlet`POSTv nonev. C *
+    &PAIR_TYPE (VECTOR_TYPE NUM) NUM (Vector [],0) nonev`
+  >- (
+    xcon>>
+    xsimpl>>
+    simp[PAIR_TYPE_def])>>
+  qabbrev_tac`vals0 = REPLICATE (LENGTH b.nodes + 2) (Vector ([]:num list),0n)`>>
+  xlet`POSTv valsv. C * VALS valsv vals0`
+  >- (
+    xapp_spec (Q.ISPEC`PAIR_TYPE (VECTOR_TYPE NUM) NUM` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`C`,`(Vector [],0)`,`LENGTH b.nodes + 2`]>>
+    simp[Abbr`vals0`]>>
+    xsimpl)>>
+  xlet`POSTv av. C * VALS valsv vals0 * ARRAY_OF NUM av (REPLICATE w 0)`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`C * VALS valsv vals0`,`0`,`w`]>>
+    simp[]>>
+    xsimpl)>>
+  xlet`POSTv tv. C * VALS valsv vals0 * ARRAY_OF NUM av (REPLICATE w 0) *
+    ARRAY_OF NUM tv (REPLICATE w 0)`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`C * VALS valsv vals0 * ARRAY_OF NUM av (REPLICATE w 0)`,`0`,
+      `w`]>>
+    simp[]>>
+    xsimpl)>>
+  qabbrev_tac`D = C * ARRAY_OF NUM tv (REPLICATE w 0)`>>
+  xlet`POSTv rowv. D * VALS valsv vals0 * ARRAY_OF NUM av (REPLICATE w 0) *
+    &VECTOR_TYPE NUM (Vector (REPLICATE w 0)) rowv`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_subvector_spec)>>
+    qexistsl_tac [`D * VALS valsv vals0`,`REPLICATE w 0`,`0`,`w`]>>
+    simp[TAKE_LENGTH_TOO_LONG,Abbr`D`]>>
+    xsimpl)>>
+  xlet`POSTv pv. D * VALS valsv vals0 * ARRAY_OF NUM av (REPLICATE w 0) *
+    &PAIR_TYPE (VECTOR_TYPE NUM) NUM (Vector (REPLICATE w 0),1) pv`
+  >- (
+    xcon>>
+    xsimpl>>
+    simp[PAIR_TYPE_def])>>
+  qabbrev_tac`vals1 = LUPDATE (Vector (REPLICATE w 0),1) 1 vals0`>>
+  xlet`POSTv uv. D * VALS valsv vals1 * ARRAY_OF NUM av (REPLICATE w 0)`
+  >- (
+    xapp_spec (Q.ISPEC`PAIR_TYPE (VECTOR_TYPE NUM) NUM` ARRAY_OF_update_spec)>>
+    qexistsl_tac [`D * ARRAY_OF NUM av (REPLICATE w 0)`,`vals0`,
+      `(Vector (REPLICATE w 0),1)`,`1`]>>
+    simp[Abbr`vals0`,Abbr`vals1`]>>
+    xsimpl)>>
+  qabbrev_tac`ones = REPLICATE vw 0 ++ REPLICATE (w - vw) all_ones`>>
+  `vw ≤ w` by simp[Abbr`w`]>>
+  xlet`POSTv uv. D * VALS valsv vals1 * ARRAY_OF NUM av ones`
+  >- (
+    xapp>>
+    qexistsl_tac [`D * VALS valsv vals1`,`REPLICATE w 0`,`all_ones`,`w`,`vw`]>>
+    `TAKE vw (REPLICATE w 0) = REPLICATE vw (0:num)` by
+      simp[LIST_EQ_REWRITE,EL_TAKE,EL_REPLICATE]>>
+    simp[fetch "-" "all_ones_v_thm",DROP_LENGTH_TOO_LONG,Abbr`ones`]>>
+    xsimpl)>>
+  `LENGTH ones = w` by simp[Abbr`ones`]>>
+  xlet`POSTv rowv. D * VALS valsv vals1 * ARRAY_OF NUM av ones *
+    &VECTOR_TYPE NUM (Vector ones) rowv`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_subvector_spec)>>
+    qexistsl_tac [`D * VALS valsv vals1`,`ones`,`0`,`w`]>>
+    simp[TAKE_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  xlet`POSTv pv. D * VALS valsv vals1 * ARRAY_OF NUM av ones *
+    &PAIR_TYPE (VECTOR_TYPE NUM) NUM (Vector ones,0) pv`
+  >- (
+    xcon>>
+    xsimpl>>
+    simp[PAIR_TYPE_def])>>
+  qabbrev_tac`vals2 = LUPDATE (Vector ones,0) 0 vals1`>>
+  xlet`POSTv uv. D * VALS valsv vals2 * ARRAY_OF NUM av ones`
+  >- (
+    xapp_spec (Q.ISPEC`PAIR_TYPE (VECTOR_TYPE NUM) NUM` ARRAY_OF_update_spec)>>
+    qexistsl_tac [`D * ARRAY_OF NUM av ones`,`vals1`,`(Vector ones,0)`,`0`]>>
+    simp[Abbr`vals0`,Abbr`vals1`,Abbr`vals2`]>>
+    xsimpl)>>
+  `0 < w` by simp[Abbr`w`,Abbr`vw`]>>
+  `LENGTH vals2 = LENGTH b.nodes + 2` by
+    simp[Abbr`vals0`,Abbr`vals1`,Abbr`vals2`]>>
+  `vals_ok X cs vw w vals2 [(1, And [] [] []); (0, Or [])]` by (
+    simp[Abbr`vals0`,Abbr`vals1`,Abbr`vals2`,Abbr`ones`]>>
+    irule vals_ok_start>>
+    simp[]>>
+    metis_tac[])>>
+  qabbrev_tac`E = ARRAY_OF NUM lastv ls * INDEX posv negv ps qs *
+    ARRAY_OF NUM tv (REPLICATE w 0) * VALS valsv vals2 *
+    ARRAY_OF NUM av ones`>>
+  xlet`POSTve
+    (λv. SEP_EXISTS nxt s'. E * READ fs fd is psv s' *
+      &(DDNNF_PARSING_RDNEXT_TYPE nxt v ∧ rd_at b.nvars fcs [] nxt s'))
+    (λe. SEP_EXISTS s'. READ fs fd is psv s' * &Fail_exn e)`
+  >- (
+    xapp>>
+    qexistsl_tac [`E`,`b.nvars`,`fs`,`fd`,`fcs`]>>
+    simp[Abbr`E`,Abbr`D`,Abbr`C`,Abbr`R`]>>
+    xsimpl>>
+    rw[]>>
+    rpt (first_assum (irule_at Any))>>
+    simp[READ_GC])
+  >- xsimpl>>
+  xlet`POSTve
+    (λuv. SEP_EXISTS vals s1. VALS valsv vals * READ fs fd is psv s1 *
+      &(LENGTH vals = LENGTH vals2 ∧
+        vals_ok X cs vw w vals (bdnnf_dag b)))
+    (λe. SEP_EXISTS s'. READ fs fd is psv s' * &Fail_exn e)`
+  >- (
+    simp[Abbr`E`]>>
+    xapp>>
+    qexistsl_tac [`emp`,`REPLICATE w 0`,`ones`,`w`,`vw`,`vals2`,`s'`,`qs`,`ps`,
+      `ls`,`fs`,`fd`,`cs`,`b`,`X`]>>
+    conj_tac
+    >- (
+      simp[bdnnf_dag_def]>>
+      conj_tac
+      >- metis_tac[]>>
+      qexistsl_tac [`fcs`,`[]`,`b.nvars`,`nxt`]>>
+      simp[]>>
+      simp[Abbr`vw`])>>
+    xsimpl>>
+    rw[]>>
+    first_assum (irule_at Any)>>
+    simp[]>>
+    irule_at Any SEP_IMP_REFL_gc)
+  >- xsimpl>>
+  drule parse_bdnnf_ok>>
+  strip_tac>>
+  `b.root < LENGTH vals` by fs[bdnnf_dag_def]>>
+  xlet`POSTv pv. VALS valsv vals * READ fs fd is psv s1 *
+    &PAIR_TYPE (VECTOR_TYPE NUM) NUM (EL b.root vals) pv`
+  >- (
+    xapp_spec (Q.ISPEC`PAIR_TYPE (VECTOR_TYPE NUM) NUM` ARRAY_OF_sub_spec)>>
+    qexistsl_tac [`READ fs fd is psv s1`,`vals`,`b.root`]>>
+    simp[]>>
+    xsimpl)>>
+  Cases_on`EL b.root vals`>>
+  rename1`EL b.root vals = (row,n)`>>
+  Cases_on`row`>>
+  rename1`EL b.root vals = (Vector xs,n)`>>
+  `child_row vals b.root = xs ∧ child_count vals b.root = n` by
+    simp[child_row_def,child_count_def,toList_thm]>>
+  fs[PAIR_TYPE_def]>>
+  xmatch>>
+  xlet_autop>>
+  xlet_autop>>
+  reverse xif
+  >- (
+    xlet_autop>>
+    xraise>>
+    xsimpl>>
+    simp[Fail_exn_def]>>
+    qexists_tac`s1`>>
+    xsimpl)>>
+  `LENGTH xs = w` by fs[length_def,Abbr`w`,Abbr`vw`]>>
+  `row_ok vw w xs (child_vars vw vals b.root)
+    (child_clauses vw vals b.root)` by (
+    `rows_ok vw w vals` by metis_tac[vals_ok_rows_ok]>>
+    pop_assum mp_tac>>
+    simp[rows_ok_def]>>
+    disch_then (qspec_then `b.root` mp_tac)>>
+    simp[])>>
+  xlet`POSTv bv. VALS valsv vals * READ fs fd is psv s1 *
+    &BOOL (all_set (Vector xs) vw (LENGTH cs)) bv`
+  >- (
+    xapp>>
+    qexistsl_tac [`VALS valsv vals * READ fs fd is psv s1`,`vw`,`Vector xs`,
+      `LENGTH cs`]>>
+    conj_tac
+    >- (
+      simp[]>>
+      irule all_set_pre_thm>>
+      fs[row_ok_def,toList_thm]>>
+      simp[Abbr`w`,Abbr`vw`])>>
+    xsimpl)>>
+  reverse xif
+  >- (
+    xlet_autop>>
+    xraise>>
+    xsimpl>>
+    simp[Fail_exn_def]>>
+    qexists_tac`s1`>>
+    xsimpl)>>
+  `ddnnf X (bdnnf_dag b) b.root ∧
+    (∀a. sat a (bdnnf_dag b) b.root ⇒ EVERY (satisfies_cclause a) cs) ∧
+    double_missing (Vector ms) (Vector xs) b.nvars n =
+      CARD (models X {a | sat a (bdnnf_dag b) b.root})` by (
+    drule root_ok>>
+    disch_then (qspecl_then [`xs`,`b.root`,`b.nvars`,`ms`,`Jx`] mp_tac)>>
+    simp[Abbr`w`,Abbr`vw`])>>
+  xapp>>
+  qexistsl_tac [`VALS valsv vals * READ fs fd is psv s1`,`Vector ms`,`b.nvars`,
+    `Vector xs`,`n`]>>
+  conj_tac
+  >- (
+    simp[]>>
+    irule double_missing_pre_thm>>
+    qx_gen_tac`y`>>
+    strip_tac>>
+    `y DIV 30 ≤ b.nvars DIV 30` by simp[DIV_LE_MONOTONE]>>
+    `y DIV 30 < vw ∧ y DIV 30 < w` by simp[Abbr`w`,Abbr`vw`]>>
+    metis_tac[get_bit_pre_thm])>>
+  `∀a. EVERY (satisfies_vcclause a) fml ⇔ EVERY (satisfies_cclause a) cs` by (
+    gen_tac>>
+    simp[Abbr`cs`]>>
+    irule drop_tauts_thm>>
+    qpat_x_assum`EVERY _ fml` mp_tac>>
+    simp[EVERY_MEM]>>
+    metis_tac[])>>
+  xsimpl>>
+  rw[]>>
+  qexists_tac`s1`>>
+  xsimpl
+QED
+
+(*** The clauses of a proof step ***)
+
+val res = cml_trans_pre "neg_shown_pre" neg_shown_def;
+val res = cml_trans neg_children_def;
+val res = cml_trans LLOOKUP_def;
+val res = cml_trans_pre "arc_clause_pre"
+  (arc_clause_def |> REWRITE_RULE [MEMBER_INTRO]);
+
+Theorem neg_shown_pre_thm:
+  ∀ls acc.
+  lits_ok nv ls ∧ row_ok vw w xs X V ∧ nv DIV 30 < vw ⇒
+  neg_shown_pre (Vector xs) ls acc
+Proof
+  Induct>>
+  rw[Once (fetch "-" "neg_shown_pre_def")]>>
+  fs[lits_ok_def]>>
+  drule_then irule get_bit_pre_thm>>
+  irule LESS_EQ_LESS_TRANS>>
+  qexists_tac`nv DIV 30`>>
+  fs[row_ok_def]>>
+  irule DIV_LE_MONOTONE>>
+  simp[]
+QED
+
+Theorem arc_clause_pre_thm:
+  node_ok nv i nd ∧ row_ok vw w xs X V ∧ nv DIV 30 < vw ⇒
+  arc_clause_pre (Vector xs) nv i nd k
+Proof
+  rw[fetch "-" "arc_clause_pre_def"]>>
+  gvs[node_ok_def,LLOOKUP_THM]>>
+  irule neg_shown_pre_thm>>
+  rpt (first_assum (irule_at Any))>>
+  fs[EVERY_EL]>>
+  first_x_assum drule>>
+  simp[]
+QED
+
+(*** The stored clauses ***)
+
+(* The array fmlls holds clauses that every assignment in M satisfies, and
+  dml and b are fit for checking a clause against them *)
+Definition store_ok_def:
+  store_ok M fmlls dml b ⇔
+  dm_ok fmlls dml b ∧
+  (∃dm. dm_rel dm dml b) ∧
+  ∃fm. fml_rel fm fmlls ∧ ∀a c. a ∈ M ∧ c ∈ FRANGE fm ⇒ satisfies_vcclause a c
+End
+
+Theorem store_ok_start:
+  EVERY (λc. bnd_clause c sz) cs ∧ (∀a. a ∈ M ⇒ EVERY (satisfies_vcclause a) cs) ⇒
+  store_ok M (build_cfml_list k cs n) (REPLICATE sz 0) 1
+Proof
+  rw[store_ok_def]
+  >- metis_tac[dm_ok_REPLICATE,bnd_fml_build_cfml_list]
+  >- metis_tac[dm_rel_FEMPTY_REPLICATE]>>
+  irule_at Any fml_rel_build_cfml_list>>
+  fs[range_build_cfml,EVERY_MEM]
+QED
+
+Theorem store_ok_rup:
+  store_ok M fmlls dml b ∧
+  is_rup_list fmlls dml b c hs = (T,dml',b') ⇒
+  store_ok M fmlls dml' b' ∧ LENGTH dml ≤ LENGTH dml' ∧
+  bnd_clause c (LENGTH dml') ∧
+  ∀a. a ∈ M ⇒ satisfies_vcclause a c
+Proof
+  strip_tac>>
+  fs[store_ok_def]>>
+  drule_all dm_ok_is_rup_list>>
+  strip_tac>>
+  drule_all is_rup_list>>
+  strip_tac>>
+  fs[dm_ok_def]>>
+  drule_all bnd_fml_is_rup_list>>
+  strip_tac>>
+  rw[]
+  >- metis_tac[]
+  >- metis_tac[]>>
+  drule_then irule is_rup_sound>>
+  simp[satisfies_vcfml_def,satisfies_fml_gen_def]
+QED
+
+Theorem store_ok_insert:
+  store_ok M fmlls dml b ∧ bnd_clause c (LENGTH dml) ∧
+  (∀a. a ∈ M ⇒ satisfies_vcclause a c) ⇒
+  store_ok M (insert_vcc_list fmlls n c) dml b
+Proof
+  rw[store_ok_def]
+  >- (
+    fs[dm_ok_def]>>
+    irule bnd_fml_insert_vcc_list>>
+    simp[])>>
+  drule fml_rel_insert_vcc_list>>
+  disch_then (irule_at Any)>>
+  simp[insert_vcc_def,FRANGE_FUPDATE,GSYM fmap_domsub]>>
+  metis_tac[FRANGE_DOMSUB_SUBSET,SUBSET_DEF]
+QED
+
+Theorem store_ok_delete:
+  store_ok M fmlls dml b ⇒ store_ok M (delete_list vcc_none fmlls i) dml b
+Proof
+  rw[store_ok_def]
+  >- (
+    fs[dm_ok_def,bnd_fml_def,any_el_delete_list]>>
+    rw[]>>
+    metis_tac[])>>
+  drule fml_rel_delete_list>>
+  disch_then (irule_at Any)>>
+  metis_tac[FRANGE_DOMSUB_SUBSET,SUBSET_DEF]
+QED
+
+Theorem store_ok_delete_ids:
+  ∀hs fmlls.
+  store_ok M fmlls dml b ⇒ store_ok M (delete_ids_list vcc_none fmlls hs) dml b
+Proof
+  fs[delete_ids_list_def]>>
+  Induct>>
+  rw[]>>
+  first_x_assum irule>>
+  simp[store_ok_delete]
+QED
+
+(* An empty clause *)
+Theorem no_assignments:
+  (∀a. a ∈ M ⇒ satisfies_vcclause a (Vector [])) ⇒ M = {}
+Proof
+  simp[satisfies_vcclause_def,satisfies_cclause_def,toList_thm,EXTENSION]
+QED
+
+(*** Third read: for each clause the last step that uses it, up to the empty
+  clause ***)
+
+Quote add_cakeml:
+  fun mark_ids id hs last =
+    case hs of
+      [] => last
+    | (h::hs) => mark_ids id hs (Array.updateResize last 0 h id)
+End
+
+Theorem mark_ids_spec:
+  ∀hs hsv lastv ls.
+  NUM id idv ∧ LIST_TYPE NUM hs hsv
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "mark_ids" (get_ml_prog_state()))
+    [idv; hsv; lastv]
+    (ARRAY_OF NUM lastv ls)
+    (POSTv rv. SEP_EXISTS ls'. ARRAY_OF NUM rv ls')
+Proof
+  Induct>>
+  rw[]>>
+  xcf "mark_ids" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xvar>>
+    xsimpl>>
+    qexists_tac`ls`>>
+    xsimpl)>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_updateResize_spec))>>
+  xapp>>
+  xsimpl
+QED
+
+Quote add_cakeml:
+  fun proof_uses nv m top i id last is pos =
+    case rd_step nv m top i id is pos of (step,i) =>
+    case step of
+      Lemma ls hs =>
+        let val last = mark_ids id hs last in
+          if List.null ls then (last,id)
+          else proof_uses nv m top i (id+1) last is pos
+        end
+    | Arc j k => proof_uses nv m top i (id+1) last is pos
+    | Notroot => proof_uses nv m top i (id+1) last is pos
+    | Delete hs => proof_uses nv m top i id last is pos
+End
+
+Theorem proof_uses_spec:
+  ∀n i iv id idv lastv ls s.
+  LENGTH (SND s) = n ∧
+  NUM nv nvv ∧ NUM m mv ∧ NUM tp topv ∧ NUM i iv ∧ NUM id idv
+  ⇒
+  app (p : 'ffi ffi_proj) ^(fetch_v "proof_uses" (get_ml_prog_state()))
+    [nvv; mv; topv; iv; idv; lastv; is; posv]
+    (ARRAY_OF NUM lastv ls * READ fs fd is posv s)
+    (POSTve
+      (λv. SEP_EXISTS lastv' ls' sizev size s'.
+        ARRAY_OF NUM lastv' ls' * READ fs fd is posv s' *
+        &(v = Conv NONE [lastv'; sizev] ∧ NUM size sizev))
+      (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e))
+Proof
+  completeInduct_on`n`>>
+  rw[]>>
+  xcf "proof_uses" (get_ml_prog_state ())>>
+  xlet`POSTve
+    (λv. SEP_EXISTS s'.
+      ARRAY_OF NUM lastv ls * READ fs fd is posv s' * &step_val s v s')
+    (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e)`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM lastv ls`,`s`,`fs`,`fd`]>>
+    conj_tac
+    >- metis_tac[]>>
+    xsimpl>>
+    rw[]>>
+    irule_at Any READ_GC>>
+    simp[])
+  >- xsimpl>>
+  rename1`step_val s _ s1`>>
+  fs[step_val_def]>>
+  qpat_x_assum`∀j k. _ ⇒ _` kall_tac>>
+  fs[PAIR_TYPE_def]>>
+  xmatch>>
+  rename1`NUM j jv`>>
+  first_x_assum (qspec_then `LENGTH (SND s1)` mp_tac)>>
+  simp[]>>
+  strip_tac>>
+  Cases_on`step`>>
+  gvs[DDNNF_CHECK_PSTEP_TYPE_def]>>
+  xmatch
+  >- (
+    rename1`LIST_TYPE INT cl clv`>>
+    rename1`LIST_TYPE NUM hs hsv`>>
+    xlet`POSTv rv. SEP_EXISTS ls1. ARRAY_OF NUM rv ls1 * READ fs fd is posv s1`
+    >- (
+      xapp>>
+      qexistsl_tac [`READ fs fd is posv s1`,`ls`]>>
+      conj_tac
+      >- metis_tac[]>>
+      xsimpl>>
+      metis_tac[SEP_IMP_REFL_gc])>>
+    xlet_autop>>
+    xif
+    >- (
+      xcon>>
+      xsimpl>>
+      simp[]>>
+      metis_tac[SEP_IMP_REFL_gc])>>
+    xlet_autop>>
+    rename1`NUM (id + 1) idv1`>>
+    first_x_assum (qspecl_then
+      [`j`,`jv`,`id + 1`,`idv1`,`rv`,`ls1`,`s1`] mp_tac)>>
+    simp[]>>
+    strip_tac>>
+    xapp)
+  >- (
+    xlet_autop>>
+    rename1`NUM (id + 1) idv1`>>
+    first_x_assum (qspecl_then
+      [`j`,`jv`,`id + 1`,`idv1`,`lastv`,`ls`,`s1`] mp_tac)>>
+    simp[]>>
+    strip_tac>>
+    xapp)
+  >- (
+    xlet_autop>>
+    rename1`NUM (id + 1) idv1`>>
+    first_x_assum (qspecl_then
+      [`j`,`jv`,`id + 1`,`idv1`,`lastv`,`ls`,`s1`] mp_tac)>>
+    simp[]>>
+    strip_tac>>
+    xapp)>>
+  first_x_assum (qspecl_then
+    [`j`,`jv`,`id`,`idv`,`lastv`,`ls`,`s1`] mp_tac)>>
+  simp[]>>
+  strip_tac>>
+  xapp
+QED
+
+(*** Fourth read: checks the proof, with the circuit read as far as needed ***)
+
+(* Reads the circuit up to node j. nd1 is node i, the newest one read, and
+  nd2 is node i - 1. *)
+Quote add_cakeml:
+  fun fetch_node nv j nxt i nd1 nd2 cis cpos =
+    if j <= i then (nxt,(i,(nd1,nd2)))
+    else
+      case nxt of
+        Done r top => raise Fail "c Node out of range in the proof\n"
+      | More rp =>
+        case rd_next nv rp cis cpos of (nd,nxt) =>
+          fetch_node nv j nxt (i+1) nd nd1 cis cpos
+End
+
+(* Nodes n and n - 1, when the nodes from 2 on in ns have been read *)
+Definition newest_def:
+  newest ns n nd1 nd2 ⇔
+  n = LENGTH ns + 1 ∧
+  ∃rest. ns ++ [(1,And [] [] []); (0,Or [])] = (n,nd1)::(n-1,nd2)::rest
+End
+
+Theorem newest_start:
+  newest [] 1 (And [] [] []) (Or [])
+Proof
+  simp[newest_def]
+QED
+
+Theorem newest_next:
+  newest ns n nd1 nd2 ⇒ newest ((LENGTH ns + 2,nd)::ns) (n + 1) nd nd1
+Proof
+  rw[newest_def]>>
+  simp[]
+QED
+
+Theorem fetch_node_spec:
+  ∀k nxt nxtv n nnv nd1 nd1v nd2 nd2v ns s.
+  k = rd_left cs ns nxt ∧
+  NUM nv nvv ∧ NUM j jv ∧ NUM n nnv ∧ DDNNF_PARSING_RDNEXT_TYPE nxt nxtv ∧
+  DDNNF_NODE_TYPE NUM nd1 nd1v ∧ DDNNF_NODE_TYPE NUM nd2 nd2v ∧
+  rd_at nv cs ns nxt s ∧ newest ns n nd1 nd2
+  ⇒
+  app (p : 'ffi ffi_proj) ^(fetch_v "fetch_node" (get_ml_prog_state()))
+    [nvv; jv; nxtv; nnv; nd1v; nd2v; cis; cposv]
+    (READ fs fd cis cposv s)
+    (POSTve
+      (λv. SEP_EXISTS ns' nxt' n' nd1' nd2' s'.
+        READ fs fd cis cposv s' *
+        &(PAIR_TYPE DDNNF_PARSING_RDNEXT_TYPE (PAIR_TYPE NUM
+            (PAIR_TYPE (DDNNF_NODE_TYPE NUM) (DDNNF_NODE_TYPE NUM)))
+            (nxt',(n',(nd1',nd2'))) v ∧
+          rd_at nv cs ns' nxt' s' ∧ newest ns' n' nd1' nd2'))
+      (λe. SEP_EXISTS s'. READ fs fd cis cposv s' * &Fail_exn e))
+Proof
+  completeInduct_on`k`>>
+  rw[]>>
+  xcf "fetch_node" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif
+  >- (
+    rpt xlet_autop>>
+    xcon>>
+    xsimpl>>
+    simp[PAIR_TYPE_def]>>
+    rpt (first_assum (irule_at Any))>>
+    simp[READ_GC])>>
+  reverse (Cases_on`nxt`)>>
+  gvs[DDNNF_PARSING_RDNEXT_TYPE_def]>>
+  xmatch
+  >- (
+    xlet_autop>>
+    xraise>>
+    xsimpl>>
+    simp[Fail_exn_def]>>
+    irule_at Any READ_GC)>>
+  rename1`DDNNF_PARSING_RDPOS_TYPE rp rpv`>>
+  xlet`POSTve
+    (λv. SEP_EXISTS nd nxt s'.
+      READ fs fd cis cposv s' *
+      &(PAIR_TYPE (DDNNF_NODE_TYPE NUM) DDNNF_PARSING_RDNEXT_TYPE
+          (nd,nxt) v ∧
+        rd_at nv cs ((LENGTH ns + 2,nd)::ns) nxt s'))
+    (λe. SEP_EXISTS s'. READ fs fd cis cposv s' * &Fail_exn e)`
+  >- (
+    xapp>>
+    simp[]>>
+    metis_tac[])
+  >- xsimpl>>
+  qpat_x_assum`PAIR_TYPE _ _ _ _`
+    (strip_assume_tac o SRULE [PAIR_TYPE_def])>>
+  xmatch>>
+  xlet_autop>>
+  rename1`DDNNF_NODE_TYPE NUM nd ndv`>>
+  rename1`DDNNF_PARSING_RDNEXT_TYPE nxt nxtv`>>
+  rename1`NUM (n + 1) nnv1`>>
+  drule newest_next>>
+  disch_then (qspec_then `nd` assume_tac)>>
+  first_x_assum (qspec_then `rd_left cs ((LENGTH ns + 2,nd)::ns) nxt` mp_tac)>>
+  impl_tac
+  >- metis_tac[rd_left_next]>>
+  disch_then (qspecl_then [`nxt`,`nxtv`,`n + 1`,`nnv1`,`nd`,`ndv`,`nd1`,
+    `nd1v`,`(LENGTH ns + 2,nd)::ns`,`s'`] mp_tac)>>
+  impl_tac
+  >- simp[]>>
+  strip_tac>>
+  xapp
+QED
+
+(* Deletes the clauses that step id is the last one to use *)
+Quote add_cakeml:
+  fun delete_used id hs last fml =
+    case hs of
+      [] => ()
+    | (h::hs) =>
+      (if Array.lookup last 0 h = id then delete_arr vcc_none fml h else ();
+       delete_used id hs last fml)
+End
+
+Theorem delete_used_spec:
+  ∀hs hsv fmlls.
+  NUM id idv ∧ LIST_TYPE NUM hs hsv ∧ store_ok M fmlls dml b
+  ⇒
+  app (p : 'ffi ffi_proj) ^(fetch_v "delete_used" (get_ml_prog_state()))
+    [idv; hsv; lastv; fmlv]
+    (ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls)
+    (POSTv uv. SEP_EXISTS fmlls'.
+      ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls' *
+      &(UNIT_TYPE () uv ∧ store_ok M fmlls' dml b))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "delete_used" (get_ml_prog_state ())>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xcon>>
+    xsimpl>>
+    metis_tac[SEP_IMP_REFL_gc])>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_lookup_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet`POSTv uv. SEP_EXISTS fmlls1.
+    ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls1 *
+    &store_ok M fmlls1 dml b`
+  >- (
+    xif
+    >- (
+      xapp_spec (INST_TYPE [alpha |-> ``:int vector``] delete_arr_spec)>>
+      qexistsl_tac [`ARRAY_OF NUM lastv ls`,`h`,`fmlls`,`vcc_none`,
+        `vcclause_TYPE`]>>
+      simp[vcc_none_v_thm]>>
+      xsimpl>>
+      rw[]>>
+      qexists_tac`delete_list vcc_none fmlls h`>>
+      simp[store_ok_delete]>>
+      xsimpl)>>
+    xcon>>
+    xsimpl>>
+    metis_tac[SEP_IMP_REFL_gc])>>
+  xapp>>
+  xsimpl
+QED
+
+(* Adds the clause of step id if a later step uses it *)
+Quote add_cakeml:
+  fun add_clause id v last fml =
+    if 0 < Array.lookup last 0 id then insert_clause_arr fml id v else fml
+End
+
+Theorem add_clause_spec:
+  NUM id idv ∧ vcclause_TYPE c cv ∧ store_ok M fmlls dml b ∧
+  bnd_clause c (LENGTH dml) ∧ (∀a. a ∈ M ⇒ satisfies_vcclause a c)
+  ⇒
+  app (p : 'ffi ffi_proj) ^(fetch_v "add_clause" (get_ml_prog_state()))
+    [idv; cv; lastv; fmlv]
+    (ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls)
+    (POSTv fmlv'. SEP_EXISTS fmlls'.
+      ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv' fmlls' *
+      &store_ok M fmlls' dml b)
+Proof
+  rw[]>>
+  xcf "add_clause" (get_ml_prog_state ())>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  xlet`POSTv kv. SEP_EXISTS k.
+    ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls * &NUM k kv`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_lookup_spec)>>
+    qexistsl_tac [`ARRAY_OF vcclause_TYPE fmlv fmlls`,`ls`,`id`,`0`]>>
+    simp[]>>
+    xsimpl>>
+    metis_tac[])>>
+  xlet_autop>>
+  xif
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM lastv ls`,`c`,`id`,`fmlls`]>>
+    simp[]>>
+    xsimpl>>
+    rw[]>>
+    qexists_tac`insert_vcc_list fmlls id c`>>
+    simp[store_ok_insert]>>
+    xsimpl)>>
+  xvar>>
+  xsimpl>>
+  metis_tac[SEP_IMP_REFL_gc]
+QED
+
+Quote add_cakeml:
+  fun step_error id s =
+    "c The step for clause " ^ Int.toString id ^ " of the proof: " ^ s ^ "\n"
+End
+
+Theorem step_error_spec:
+  NUM id idv ∧ STRING_TYPE s sv
+  ⇒
+  app (p : 'ffi ffi_proj) ^(fetch_v "step_error" (get_ml_prog_state()))
+    [idv; sv]
+    emp
+    (POSTv v. &(∃s'. STRING_TYPE s' v))
+Proof
+  rw[]>>
+  xcf "step_error" (get_ml_prog_state ())>>
+  rpt xlet_autop>>
+  xapp>>
+  xsimpl>>
+  metis_tac[]
+QED
+
+val res = cml_trans notroot_clause_def;
+
+(* The nodes of the circuit that a step can name *)
+Theorem newest_nodes:
+  parse_bdnnf fcs = SOME bd ∧ bd.nvars = nv ∧ rd_at nv fcs ns nxt s ∧
+  newest ns n nd1 nd2 ∧
+  (j = n ∧ nd = nd1 ∨ j + 1 = n ∧ nd = nd2) ⇒
+  ∃ms ns'. bdnnf_dag bd = ms ++ (j,nd)::ns'
+Proof
+  strip_tac>>
+  drule_all rd_at_nodes>>
+  strip_tac>>
+  gvs[newest_def,bdnnf_dag_def]>>
+  metis_tac[APPEND_ASSOC,APPEND]
+QED
+
+Theorem shown_sat_true:
+  nodes_ok nv (bdnnf_dag bd) ⇒ shown_sat X w (bdnnf_dag bd) 1
+Proof
+  rw[bdnnf_dag_def]>>
+  drule nodes_ok_dag_ok>>
+  strip_tac>>
+  drule shown_sat_node>>
+  simp[node_val_lit_alg]
+QED
+
+Theorem arc_step_pre:
+  parse_bdnnf fcs = SOME bd ∧ bd.nvars = nv ∧
+  bdnnf_dag bd = ms ++ (j,nd)::ns ∧ row_ok (nv DIV 30 + 1) w xs X Jx ⇒
+  arc_clause_pre (Vector xs) nv j nd k
+Proof
+  strip_tac>>
+  irule arc_clause_pre_thm>>
+  first_assum (irule_at (Pos last))>>
+  drule parse_bdnnf_ok>>
+  strip_tac>>
+  `nodes_ok nv ((j,nd)::ns)` by metis_tac[nodes_ok_append]>>
+  fs[nodes_ok_def]
+QED
+
+Theorem arc_step_ok:
+  parse_bdnnf fcs = SOME bd ∧ bd.nvars = nv ∧
+  bdnnf_dag bd = ms ++ (j,nd)::ns ∧ j ≠ 0 ∧
+  row_ok (nv DIV 30 + 1) w xs X Jx ∧ LENGTH (bdnnf_dag bd) + nv ≤ sz ⇒
+  ∀c. arc_clause (Vector xs) nv j nd k = SOME c ⇒
+    bnd_clause (Vector c) sz ∧
+    ∀a. a ∈ missing nv X (bdnnf_dag bd) root fml ⇒
+      satisfies_vcclause a (Vector c)
+Proof
+  ntac 3 strip_tac>>
+  drule parse_bdnnf_ok>>
+  strip_tac>>
+  `nodes_ok nv ((j,nd)::ns)` by metis_tac[nodes_ok_append]>>
+  gvs[nodes_ok_def]>>
+  conj_tac
+  >- (
+    simp[bnd_clause_EVERY,toList_thm,GSYM var_ilit_def]>>
+    irule arc_clause_bnd>>
+    qexistsl_tac [`LENGTH ns`,`k`,`nd`,`bd.nvars`,`Vector xs`]>>
+    simp[])>>
+  rw[satisfies_vcclause_def,toList_thm]>>
+  qpat_x_assum`bdnnf_dag bd = _` (assume_tac o SYM)>>
+  irule arc_clause_missing>>
+  qexistsl_tac [`X`,`fml`,`LENGTH ns`,`k`,`ms`,`nd`,`ns`,`bd.nvars`,`root`,
+    `Vector xs`]>>
+  `ms ++ (LENGTH ns,nd)::ns = ms ++ [(LENGTH ns,nd)] ++ ns` by simp[]>>
+  pop_assum SUBST_ALL_TAC>>
+  qpat_x_assum`_ = bdnnf_dag bd` SUBST_ALL_TAC>>
+  rpt conj_tac
+  >- metis_tac[shown_sat_true]
+  >- (
+    rw[]>>
+    drule_then irule get_bit_row>>
+    `v DIV 30 ≤ bd.nvars DIV 30` by simp[DIV_LE_MONOTONE]>>
+    simp[])>>
+  fs[]
+QED
+
+(* fml, carr and b are the clauses and the assignment of the RUP check *)
+Quote add_cakeml:
+  fun check_steps nv m root top xm last nxt n nd1 nd2 i id fml carr b
+      cis cpos is pos =
+    case rd_step nv m top i id is pos of (step,i) =>
+    case step of
+      Lemma ls hs =>
+        let val v = Vector.fromList ls in
+          case is_rup_arr id fml carr b v hs of (carr,b) =>
+          if List.null ls then ()
+          else
+            let val u = delete_used id hs last fml
+                val fml = add_clause id v last fml in
+              check_steps nv m root top xm last nxt n nd1 nd2 i (id+1)
+                fml carr b cis cpos is pos
+            end
+        end
+    | Arc j k =>
+      (case fetch_node nv j nxt n nd1 nd2 cis cpos of (nxt,(n,(nd1,nd2))) =>
+        let val nd =
+              if j = n then nd1
+              else if j + 1 = n then nd2
+              else raise Fail (step_error id
+                "it goes back in the circuit by more than one node") in
+          case arc_clause xm nv j nd k of
+            None => raise Fail (step_error id "the node has no such arc")
+          | Some c =>
+            let val fml = add_clause id (Vector.fromList c) last fml in
+              check_steps nv m root top xm last nxt n nd1 nd2 i (id+1)
+                fml carr b cis cpos is pos
+            end
+        end)
+    | Notroot =>
+        let val fml =
+              if 2 <= root then
+                add_clause id (Vector.fromList (notroot_clause nv root))
+                  last fml
+              else fml in
+          check_steps nv m root top xm last nxt n nd1 nd2 i (id+1)
+            fml carr b cis cpos is pos
+        end
+    | Delete hs =>
+        (delete_ids_arr vcc_none fml hs;
+         check_steps nv m root top xm last nxt n nd1 nd2 i id
+           fml carr b cis cpos is pos)
+End
+
+Theorem check_steps_spec:
+  ∀l nxt nxtv n nnv nd1 nd1v nd2 nd2v i iv id idv fmlv fmlls carrv dml b bv
+    ns cs1 s1.
+  LENGTH (SND s1) = l ∧
+  NUM nv nvv ∧ NUM m mv ∧ NUM bd.root rootv ∧
+  NUM (LENGTH bd.nodes + 2) topv ∧ VECTOR_TYPE NUM (Vector ms) xmv ∧
+  DDNNF_PARSING_RDNEXT_TYPE nxt nxtv ∧ NUM n nnv ∧
+  DDNNF_NODE_TYPE NUM nd1 nd1v ∧ DDNNF_NODE_TYPE NUM nd2 nd2v ∧
+  NUM i iv ∧ NUM id idv ∧ NUM b bv ∧
+  fd1 ≠ fd2 ∧ parse_bdnnf fcs = SOME bd ∧ bd.nvars = nv ∧
+  row_ok (nv DIV 30 + 1) w ms X Jx ∧
+  rd_at nv fcs ns nxt cs1 ∧ newest ns n nd1 nd2 ∧
+  store_ok (missing nv X (bdnnf_dag bd) bd.root fml) fmlls dml b ∧
+  nv + LENGTH (bdnnf_dag bd) ≤ LENGTH dml
+  ⇒
+  app (p : 'ffi ffi_proj) ^(fetch_v "check_steps" (get_ml_prog_state()))
+    [nvv; mv; rootv; topv; xmv; lastv; nxtv; nnv; nd1v; nd2v; iv; idv; fmlv;
+     carrv; bv; cis; cposv; is; posv]
+    (ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls *
+      ARRAY_OF NUM carrv dml * READ2 fs fd1 is posv s1 fd2 cis cposv cs1)
+    (POSTve
+      (λv. SEP_EXISTS s1' cs1'. READ2 fs fd1 is posv s1' fd2 cis cposv cs1' *
+        &(UNIT_TYPE () v ∧ missing nv X (bdnnf_dag bd) bd.root fml = {}))
+      (λe. SEP_EXISTS s1' cs1'.
+        READ2 fs fd1 is posv s1' fd2 cis cposv cs1' * &Fail_exn e))
+Proof
+  completeInduct_on`l`>>
+  rw[]>>
+  xcf "check_steps" (get_ml_prog_state ())>>
+  xlet`POSTve
+    (λv. SEP_EXISTS s2.
+      ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls *
+      ARRAY_OF NUM carrv dml *
+      READ2 fs fd1 is posv s2 fd2 cis cposv cs1 * &step_val s1 v s2)
+    (λe. SEP_EXISTS s1' cs1'. READ2 fs fd1 is posv s1' fd2 cis cposv cs1' *
+      &Fail_exn e)`
+  >- (
+    simp[READ2_fst]>>
+    xpull>>
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls *
+      ARRAY_OF NUM carrv dml * HELD fs k fd2 cis cposv cs1`,`s1`,
+      `forwardFD fs fd2 k`,`fd1`]>>
+    conj_tac
+    >- metis_tac[]>>
+    xsimpl>>
+    conj_tac
+    >- (
+      qx_genl_tac [`v`,`s2`]>>
+      strip_tac>>
+      qexistsl_tac [`s2`,`k`]>>
+      simp[]>>
+      xsimpl)>>
+    qx_genl_tac [`e`,`s2`]>>
+    strip_tac>>
+    qexistsl_tac [`s2`,`cs1`,`k`]>>
+    xsimpl)
+  >- xsimpl>>
+  drule parse_bdnnf_ok>>
+  strip_tac>>
+  fs[step_val_def]>>
+  qpat_x_assum`PAIR_TYPE _ _ _ _`
+    (strip_assume_tac o SRULE [PAIR_TYPE_def])>>
+  xmatch>>
+  rename1`NUM j1 jv1`>>
+  qpat_x_assum`∀j k. step = _ ⇒ _` mp_tac>>
+  first_x_assum (qspec_then `LENGTH (SND s2)` mp_tac)>>
+  impl_tac
+  >- simp[]>>
+  ntac 2 strip_tac>>
+  namedCases_on`step` ["cl hs","jd kd","","hs"]>>
+  gvs[DDNNF_CHECK_PSTEP_TYPE_def]>>
+  xmatch
+  >- (
+    rename1`LIST_TYPE INT cl clv`>>
+    rename1`LIST_TYPE NUM hs hsv`>>
+    xlet_autop>>
+    rename1`VECTOR_TYPE INT (Vector cl) vv`>>
+    xlet`POSTve
+      (λv. SEP_EXISTS carrv' dml' bv' b'.
+        ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls *
+        ARRAY_OF NUM carrv' dml' *
+        READ2 fs fd1 is posv s2 fd2 cis cposv cs1 *
+        &(v = Conv NONE [carrv'; bv'] ∧ NUM b' bv' ∧
+          is_rup_list fmlls dml b (Vector cl) hs = (T,dml',b')))
+      (λe. SEP_EXISTS s1' cs1'. READ2 fs fd1 is posv s1' fd2 cis cposv cs1' *
+        &Fail_exn e)`
+    >- (
+      xapp>>
+      qexistsl_tac [`ARRAY_OF NUM lastv ls *
+        READ2 fs fd1 is posv s2 fd2 cis cposv cs1`,
+        `Vector cl`,`hs`,`fmlls`,`b`,`dml`]>>
+      conj_tac
+      >- (
+        qpat_x_assum`store_ok _ _ _ _` mp_tac>>
+        simp[store_ok_def]>>
+        rw[]>>
+        qexists_tac`id`>>
+        simp[])>>
+      xsimpl>>
+      conj_tac
+      >- (
+        rw[]>>
+        gvs[PAIR_TYPE_def]>>
+        rpt (first_assum (irule_at Any))>>
+        xsimpl)>>
+      rw[]>>
+      qexistsl_tac [`s2`,`cs1`]>>
+      xsimpl)
+    >- xsimpl>>
+    xmatch>>
+    drule_all store_ok_rup>>
+    strip_tac>>
+    xlet_autop>>
+    xif
+    >- (
+      gvs[NULL_EQ]>>
+      drule no_assignments>>
+      strip_tac>>
+      xcon>>
+      xsimpl>>
+      qexistsl_tac [`s2`,`cs1`]>>
+      xsimpl)>>
+    xlet`POSTv uv. SEP_EXISTS fmlls1.
+      ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls1 *
+      ARRAY_OF NUM carrv' dml' *
+      READ2 fs fd1 is posv s2 fd2 cis cposv cs1 *
+      &store_ok (missing bd.nvars X (bdnnf_dag bd) bd.root fml) fmlls1 dml' b'`
+    >- (
+      xapp>>
+      qexistsl_tac [`ARRAY_OF NUM carrv' dml' *
+        READ2 fs fd1 is posv s2 fd2 cis cposv cs1`]>>
+      qexistsl_tac [`ls`,`fmlls`,`dml'`,`b'`,
+        `missing bd.nvars X (bdnnf_dag bd) bd.root fml`]>>
+      conj_tac
+      >- (
+        simp[]>>
+        metis_tac[])>>
+      xsimpl>>
+      metis_tac[SEP_IMP_REFL_gc])>>
+    xlet`POSTv fmlv2. SEP_EXISTS fmlls2.
+      ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv2 fmlls2 *
+      ARRAY_OF NUM carrv' dml' *
+      READ2 fs fd1 is posv s2 fd2 cis cposv cs1 *
+      &store_ok (missing bd.nvars X (bdnnf_dag bd) bd.root fml) fmlls2 dml' b'`
+    >- (
+      xapp>>
+      qexistsl_tac [`ARRAY_OF NUM carrv' dml' *
+        READ2 fs fd1 is posv s2 fd2 cis cposv cs1`]>>
+      qexistsl_tac [`ls`,`fmlls1`,`dml'`,`b'`,
+        `missing bd.nvars X (bdnnf_dag bd) bd.root fml`]>>
+      conj_tac
+      >- (
+        simp[]>>
+        metis_tac[])>>
+      xsimpl>>
+      metis_tac[SEP_IMP_REFL_gc])>>
+    xlet_autop>>
+    rename1`NUM (id + 1) idv1`>>
+    first_x_assum (qspecl_then [`nxt`,`nxtv`,`n`,`nnv`,`nd1`,`nd1v`,`nd2`,
+          `nd2v`,`j1`,`jv1`,`id + 1`,`idv1`,`fmlv2`,`fmlls2`,
+          `carrv'`,`dml'`,`b'`,`bv'`,`ns`,`cs1`,`s2`] mp_tac)>>
+    impl_tac
+    >- simp[]>>
+    strip_tac>>
+    xapp)
+  >- (
+    xlet`POSTve
+      (λv. SEP_EXISTS ns' nxt' n' nd1' nd2' cs2.
+        ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls *
+        ARRAY_OF NUM carrv dml *
+        READ2 fs fd1 is posv s2 fd2 cis cposv cs2 *
+        &(PAIR_TYPE DDNNF_PARSING_RDNEXT_TYPE (PAIR_TYPE NUM
+            (PAIR_TYPE (DDNNF_NODE_TYPE NUM) (DDNNF_NODE_TYPE NUM)))
+            (nxt',(n',(nd1',nd2'))) v ∧
+          rd_at bd.nvars fcs ns' nxt' cs2 ∧ newest ns' n' nd1' nd2'))
+      (λe. SEP_EXISTS s1' cs1'. READ2 fs fd1 is posv s1' fd2 cis cposv cs1' *
+        &Fail_exn e)`
+    >- (
+      rename1`NUM jd jdv`>>
+      simp[READ2_snd]>>
+      xpull>>
+      xapp>>
+      qexistsl_tac [`ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls *
+        ARRAY_OF NUM carrv dml * HELD fs k fd1 is posv s2`,`cs1`,`bd.nvars`,
+        `forwardFD fs fd1 k`,`fd2`,`fcs`]>>
+      conj_tac
+      >- (
+        simp[]>>
+        metis_tac[])>>
+      xsimpl>>
+      conj_tac
+      >- (
+        rw[]>>
+        rpt (first_assum (irule_at Any))>>
+        qexists_tac`k`>>
+        xsimpl)>>
+      qx_genl_tac [`e`,`cs2`]>>
+      strip_tac>>
+      qexistsl_tac [`s2`,`cs2`,`k`]>>
+      xsimpl)
+    >- xsimpl>>
+    qpat_x_assum`PAIR_TYPE _ _ _ _`
+      (strip_assume_tac o SRULE [PAIR_TYPE_def])>>
+    xmatch>>
+    rename1`newest ns1 n1 nda ndb`>>
+    rename1`rd_at bd.nvars fcs ns1 nxt1 cs2`>>
+    rename1`DDNNF_PARSING_RDNEXT_TYPE nxt1 nxt1v`>>
+    rename1`DDNNF_NODE_TYPE NUM nda ndav`>>
+    rename1`DDNNF_NODE_TYPE NUM ndb ndbv`>>
+    rename1`NUM n1 n1v`>>
+    rename1`NUM jd jdv`>>
+    `∀nd. (jd = n1 ∧ nd = nda ∨ jd + 1 = n1 ∧ nd = ndb) ⇒
+      ∃ms1 ns2. bdnnf_dag bd = ms1 ++ [(jd,nd)] ++ ns2` by (
+      rpt strip_tac>>
+      simp_tac std_ss [GSYM APPEND_ASSOC,APPEND]>>
+      irule newest_nodes>>
+      qexistsl_tac [`fcs`,`n1`,`nda`,`ndb`,`ns1`,`bd.nvars`,`nxt1`,`cs2`]>>
+      simp[])>>
+    xlet_autop>>
+    xlet`POSTve
+      (λndv. ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls *
+      ARRAY_OF NUM carrv dml * READ2 fs fd1 is posv s2 fd2 cis cposv cs2 *
+        &(∃nd ms1 ns2. DDNNF_NODE_TYPE NUM nd ndv ∧
+          bdnnf_dag bd = ms1 ++ [(jd,nd)] ++ ns2))
+      (λe. SEP_EXISTS s1' cs1'. READ2 fs fd1 is posv s1' fd2 cis cposv cs1' *
+        &Fail_exn e)`
+    >- (
+      qpat_x_assum`∀nxt nxtv. _` kall_tac>>
+      xif
+      >- (
+        xvar>>
+        xsimpl>>
+        metis_tac[])>>
+      xlet_autop>>
+      xlet_autop>>
+      xif
+      >- (
+        xvar>>
+        xsimpl>>
+        metis_tac[])>>
+      xlet_autop>>
+      xlet_autop>>
+      xraise>>
+      xsimpl>>
+      simp[Fail_exn_def]>>
+      qexistsl_tac [`s2`,`cs2`]>>
+      xsimpl>>
+      metis_tac[])
+    >- xsimpl>>
+    qpat_x_assum`∀nd. _ ⇒ _` kall_tac>>
+    `arc_clause_pre (Vector ms) bd.nvars jd nd kd` by (
+      irule arc_step_pre>>
+      metis_tac[APPEND_ASSOC,APPEND])>>
+    `∀c. arc_clause (Vector ms) bd.nvars jd nd kd = SOME c ⇒
+      bnd_clause (Vector c) (LENGTH dml) ∧
+      ∀a. a ∈ missing bd.nvars X (bdnnf_dag bd) bd.root fml ⇒
+        satisfies_vcclause a (Vector c)` by (
+      `bdnnf_dag bd = ms1 ++ (jd,nd)::ns2 ∧ jd ≠ 0` by simp[]>>
+      match_mp_tac (GEN_ALL arc_step_ok)>>
+      metis_tac[])>>
+    qpat_x_assum`bdnnf_dag bd = _` kall_tac>>
+    xlet_autop>>
+    qpat_x_assum`OPTION_TYPE _ _ _` mp_tac>>
+    Cases_on`arc_clause (Vector ms) bd.nvars jd nd kd`>>
+    simp[OPTION_TYPE_def]>>
+    rpt strip_tac>>
+    xmatch
+    >- (
+      xlet_autop>>
+      xlet_autop>>
+      xraise>>
+      xsimpl>>
+      simp[Fail_exn_def]>>
+      qexistsl_tac [`s2`,`cs2`]>>
+      xsimpl>>
+      metis_tac[])>>
+    rename1`arc_clause _ _ _ _ _ = SOME c`>>
+    rename1`LIST_TYPE INT c clv`>>
+    xlet_autop>>
+    rename1`VECTOR_TYPE INT (Vector c) cv`>>
+    xlet`POSTv fmlv2. SEP_EXISTS fmlls2.
+      ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv2 fmlls2 *
+      ARRAY_OF NUM carrv dml * READ2 fs fd1 is posv s2 fd2 cis cposv cs2 *
+      &store_ok (missing bd.nvars X (bdnnf_dag bd) bd.root fml) fmlls2 dml b`
+    >- (
+      xapp>>
+      qexistsl_tac [`ARRAY_OF NUM carrv dml *
+        READ2 fs fd1 is posv s2 fd2 cis cposv cs2`,
+        `ls`,`fmlls`,`dml`,`b`,`missing bd.nvars X (bdnnf_dag bd) bd.root fml`]>>
+      conj_tac
+      >- (
+        simp[]>>
+        metis_tac[])>>
+      xsimpl>>
+      metis_tac[SEP_IMP_REFL_gc])>>
+    xlet_autop>>
+    rename1`NUM (id + 1) idv1`>>
+    first_x_assum (qspecl_then [`nxt1`,`nxt1v`,`n1`,`n1v`,`nda`,`ndav`,`ndb`,
+      `ndbv`,`j1`,`jv1`,`id + 1`,`idv1`,`fmlv2`,`fmlls2`,
+      `carrv`,`dml`,`b`,`bv`,`ns1`,`cs2`,`s2`] mp_tac)>>
+    impl_tac
+    >- simp[]>>
+    strip_tac>>
+    xapp)
+  >- (
+    xlet_autop>>
+    xlet`POSTv fmlv2. SEP_EXISTS fmlls2.
+      ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv2 fmlls2 *
+      ARRAY_OF NUM carrv dml * READ2 fs fd1 is posv s2 fd2 cis cposv cs1 *
+      &store_ok (missing bd.nvars X (bdnnf_dag bd) bd.root fml) fmlls2 dml b`
+    >- (
+      qpat_x_assum`∀nxt nxtv. _` kall_tac>>
+      reverse xif
+      >- (
+        xvar>>
+        xsimpl>>
+        qexists_tac`fmlls`>>
+        simp[]>>
+        xsimpl)>>
+      xlet_autop>>
+      xlet_autop>>
+      rename1`VECTOR_TYPE INT (Vector _) cv`>>
+      xapp>>
+      qexistsl_tac [`ARRAY_OF NUM carrv dml *
+        READ2 fs fd1 is posv s2 fd2 cis cposv cs1`,
+        `ls`,`fmlls`,`dml`,`b`,`missing bd.nvars X (bdnnf_dag bd) bd.root fml`]>>
+      conj_tac
+      >- (
+        simp[]>>
+        conj_tac
+        >- metis_tac[]>>
+        qexists_tac`Vector (notroot_clause bd.nvars bd.root)`>>
+        simp[]>>
+        conj_tac
+        >- (
+          rw[satisfies_vcclause_def,toList_thm]>>
+          drule_then irule notroot_clause_missing>>
+          simp[])>>
+        simp[bnd_clause_EVERY,toList_thm,notroot_clause_def,node_var_def])>>
+      xsimpl>>
+      metis_tac[SEP_IMP_REFL_gc])>>
+    xlet_autop>>
+    rename1`NUM (id + 1) idv1`>>
+    first_x_assum (qspecl_then [`nxt`,`nxtv`,`n`,`nnv`,`nd1`,`nd1v`,`nd2`,
+          `nd2v`,`j1`,`jv1`,`id + 1`,`idv1`,`fmlv2`,`fmlls2`,
+          `carrv`,`dml`,`b`,`bv`,`ns`,`cs1`,`s2`] mp_tac)>>
+    impl_tac
+    >- simp[]>>
+    strip_tac>>
+    xapp)>>
+  rename1`LIST_TYPE NUM hs hsv`>>
+  xlet`POSTv uv. SEP_EXISTS fmlls2.
+    ARRAY_OF NUM lastv ls * ARRAY_OF vcclause_TYPE fmlv fmlls2 *
+    ARRAY_OF NUM carrv dml * READ2 fs fd1 is posv s2 fd2 cis cposv cs1 *
+    &store_ok (missing bd.nvars X (bdnnf_dag bd) bd.root fml) fmlls2 dml b`
+  >- (
+    xapp_spec (Q.ISPEC`vcclause_TYPE` (Q.GEN`A` delete_ids_arr_spec))>>
+    qexistsl_tac [`ARRAY_OF NUM lastv ls * ARRAY_OF NUM carrv dml *
+      READ2 fs fd1 is posv s2 fd2 cis cposv cs1`,
+      `hs`,`fmlls`,`vcc_none`]>>
+    simp[vcc_none_v_thm]>>
+    xsimpl>>
+    rw[]>>
+    qexists_tac`delete_ids_list vcc_none fmlls hs`>>
+    simp[store_ok_delete_ids]>>
+    xsimpl)>>
+  first_x_assum (qspecl_then [`nxt`,`nxtv`,`n`,`nnv`,`nd1`,`nd1v`,`nd2`,
+        `nd2v`,`j1`,`jv1`,`id`,`idv`,`fmlv`,`fmlls2`,
+        `carrv`,`dml`,`b`,`bv`,`ns`,`cs1`,`s2`] mp_tac)>>
+  impl_tac
+  >- simp[]>>
+  strip_tac>>
+  xapp
+QED
+
+(* cs are the m clauses of the formula, d the shown variables, and last and
+  size come from the third read *)
+Quote add_cakeml:
+  fun check_streams nv m d cs root top last size cis cpos is pos =
+    let
+      val xm = shown_mask nv d
+      val fml = build_cfml_arr (size+1) 1 cs
+      val carr = Array.array (nv+top) 0
+      val u = rd_proof_start nv m is pos
+      val nxt = rd_start nv cis cpos
+    in
+      check_steps nv m root top xm last nxt 1 (And [] [] []) (Or []) 0 (m+1)
+        fml carr 1 cis cpos is pos
+    end
+End
+
+(* The clauses of the formula hold for every missing assignment *)
+Theorem store_ok_formula:
+  EVERY (λc. EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv) (toList c)) fml ∧ nv < sz ⇒
+  store_ok (missing nv X ns root fml) (build_cfml_list k fml n)
+    (REPLICATE sz 0) 1
+Proof
+  strip_tac>>
+  irule store_ok_start>>
+  conj_tac
+  >- (
+    rw[]>>
+    drule_then irule formula_clauses_missing>>
+    fs[EVERY_MEM]>>
+    metis_tac[])>>
+  fs[EVERY_MEM,bnd_clause_EVERY,GSYM var_ilit_def]>>
+  rw[]>>
+  first_x_assum drule_all>>
+  simp[]
+QED
+
+Theorem check_streams_spec:
+  NUM nv nvv ∧ NUM (LENGTH fml) mv ∧ OPTION_TYPE (LIST_TYPE NUM) d dv ∧
+  LIST_TYPE vcclause_TYPE fml fmlv ∧
+  data_vars nv d ⊆ count (nv + 1) ∧
+  EVERY (λc. EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv) (toList c)) fml ∧
+  parse_bdnnf fcs = SOME bd ∧ bd.nvars = nv ∧ fd1 ≠ fd2 ∧
+  NUM bd.root rootv ∧ NUM (LENGTH bd.nodes + 2) topv ∧ NUM len sizev
+  ⇒
+  app (p : 'ffi ffi_proj) ^(fetch_v "check_streams" (get_ml_prog_state()))
+    [nvv; mv; dv; fmlv; rootv; topv; lastv; sizev; cis; cposv; is; posv]
+    (ARRAY_OF NUM lastv ls * READ2 fs fd1 is posv s1 fd2 cis cposv (0,fcs))
+    (POSTve
+      (λv. SEP_EXISTS s1' cs1'. READ2 fs fd1 is posv s1' fd2 cis cposv cs1' *
+        &(UNIT_TYPE () v ∧
+          ∀w. EVERY (satisfies_vcclause w) fml ⇒
+            shown_sat (data_vars nv d) w (bdnnf_dag bd) bd.root))
+      (λe. SEP_EXISTS s1' cs1'.
+        READ2 fs fd1 is posv s1' fd2 cis cposv cs1' * &Fail_exn e))
+Proof
+  rw[]>>
+  xcf "check_streams" (get_ml_prog_state ())>>
+  qabbrev_tac`X = data_vars bd.nvars d`>>
+  xlet`POSTv xmv. SEP_EXISTS ms Jx.
+    ARRAY_OF NUM lastv ls * READ2 fs fd1 is posv s1 fd2 cis cposv (0,fcs) *
+    &(VECTOR_TYPE NUM (Vector ms) xmv ∧
+      row_ok (bd.nvars DIV 30 + 1) (bd.nvars DIV 30 + 1) ms X Jx)`
+  >- (
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM lastv ls *
+      READ2 fs fd1 is posv s1 fd2 cis cposv (0,fcs)`,
+      `bd.nvars`,`d`]>>
+    simp[Abbr`X`]>>
+    xsimpl>>
+    metis_tac[])>>
+  xlet_autop>>
+  `NUM 1 (Litv (IntLit 1))` by simp[NUM_def,INT_def]>>
+  xlet_autop>>
+  rename1`ARRAY_OF vcclause_TYPE fmlv2 _`>>
+  xlet_autop>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  xlet`POSTv carrv. ARRAY_OF NUM lastv ls *
+    ARRAY_OF vcclause_TYPE fmlv2 (build_cfml_list 1 fml (len + 1)) *
+      ARRAY_OF NUM carrv (REPLICATE (LENGTH bd.nodes + (bd.nvars + 2)) 0) *
+      READ2 fs fd1 is posv s1 fd2 cis cposv (0,fcs)`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_alloc_spec)>>
+    qexistsl_tac [`ARRAY_OF NUM lastv ls *
+      ARRAY_OF vcclause_TYPE fmlv2 (build_cfml_list 1 fml (len + 1)) *
+      READ2 fs fd1 is posv s1 fd2 cis cposv (0,fcs)`,
+      `0`,`LENGTH bd.nodes + (bd.nvars + 2)`]>>
+    simp[]>>
+    xsimpl)>>
+  xlet`POSTve
+    (λv. SEP_EXISTS s2.
+      ARRAY_OF NUM lastv ls *
+      ARRAY_OF vcclause_TYPE fmlv2 (build_cfml_list 1 fml (len + 1)) *
+      ARRAY_OF NUM carrv (REPLICATE (LENGTH bd.nodes + (bd.nvars + 2)) 0) *
+      READ2 fs fd1 is posv s2 fd2 cis cposv (0,fcs))
+    (λe. SEP_EXISTS s1' cs1'. READ2 fs fd1 is posv s1' fd2 cis cposv cs1' *
+      &Fail_exn e)`
+  >- (
+    simp[READ2_fst]>>
+    xpull>>
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM lastv ls *
+      ARRAY_OF vcclause_TYPE fmlv2 (build_cfml_list 1 fml (len + 1)) *
+      ARRAY_OF NUM carrv (REPLICATE (LENGTH bd.nodes + (bd.nvars + 2)) 0) *
+      HELD fs k fd2 cis cposv (0,fcs)`,`s1`,`forwardFD fs fd2 k`,`fd1`]>>
+    conj_tac
+    >- metis_tac[]>>
+    xsimpl>>
+    conj_tac
+    >- (
+      qx_genl_tac [`v`,`s2`]>>
+      strip_tac>>
+      qexistsl_tac [`s2`,`k`]>>
+      xsimpl)>>
+    qx_genl_tac [`e`,`s2`]>>
+    strip_tac>>
+    qexistsl_tac [`s2`,`(0,fcs)`,`k`]>>
+    xsimpl)
+  >- xsimpl>>
+  xlet`POSTve
+    (λv. SEP_EXISTS nxt cs2.
+      ARRAY_OF NUM lastv ls *
+      ARRAY_OF vcclause_TYPE fmlv2 (build_cfml_list 1 fml (len + 1)) *
+      ARRAY_OF NUM carrv (REPLICATE (LENGTH bd.nodes + (bd.nvars + 2)) 0) *
+      READ2 fs fd1 is posv s2 fd2 cis cposv cs2 *
+      &(DDNNF_PARSING_RDNEXT_TYPE nxt v ∧ rd_at bd.nvars fcs [] nxt cs2))
+    (λe. SEP_EXISTS s1' cs1'. READ2 fs fd1 is posv s1' fd2 cis cposv cs1' *
+      &Fail_exn e)`
+  >- (
+    simp[READ2_snd]>>
+    xpull>>
+    xapp>>
+    qexistsl_tac [`ARRAY_OF NUM lastv ls *
+      ARRAY_OF vcclause_TYPE fmlv2 (build_cfml_list 1 fml (len + 1)) *
+      ARRAY_OF NUM carrv (REPLICATE (LENGTH bd.nodes + (bd.nvars + 2)) 0) *
+      HELD fs k fd1 is posv s2`,`bd.nvars`,
+      `forwardFD fs fd1 k`,`fd2`,`fcs`]>>
+    simp[]>>
+    xsimpl>>
+    conj_tac
+    >- (
+      qx_genl_tac [`v`,`nxt`,`cs2`]>>
+      strip_tac>>
+      qexistsl_tac [`nxt`,`cs2`,`k`]>>
+      simp[]>>
+      xsimpl)>>
+    qx_genl_tac [`e`,`cs2`]>>
+    strip_tac>>
+    qexistsl_tac [`s2`,`cs2`,`k`]>>
+    xsimpl)
+  >- xsimpl>>
+  `store_ok (missing bd.nvars X (bdnnf_dag bd) bd.root fml)
+    (build_cfml_list 1 fml (len + 1))
+    (REPLICATE (LENGTH bd.nodes + (bd.nvars + 2)) 0) 1` by (
+    irule store_ok_formula>>
+    simp[])>>
+  rpt xlet_autop>>
+  `LENGTH (bdnnf_dag bd) = LENGTH bd.nodes + 2` by simp[bdnnf_dag_def]>>
+  xapp>>
+  qexistsl_tac [`emp`,`s2`,`bd.nvars`,`ls`,`fs`,
+    `build_cfml_list 1 fml (len + 1)`,`fml`,`fd2`,`fd1`,
+    `REPLICATE (LENGTH bd.nodes + (bd.nvars + 2)) 0`,`cs2`,`bd`,`X`]>>
+  conj_tac
+  >- (
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    irule_at Any newest_start>>
+    simp[DDNNF_NODE_TYPE_def,LIST_TYPE_def])>>
+  xsimpl>>
+  qx_genl_tac [`u`,`s3`,`cs3`]>>
+  rw[missing_empty]>>
+  qexistsl_tac [`s3`,`cs3`]>>
+  xsimpl
+QED

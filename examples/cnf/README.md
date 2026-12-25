@@ -12,6 +12,9 @@ A concrete CNF representation as lists of integers that will be packed.
 [cnfScript.sml](cnfScript.sml):
 Syntax and semantics of CNF
 
+[ddnnf](ddnnf):
+A d-DNNF checker for certified model counting
+
 [dimacsScript.sml](dimacsScript.sml):
 Syntax and semantics of CNF in the DIMACS format
 

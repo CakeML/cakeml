@@ -173,6 +173,10 @@ examples/cnf/scpog
 examples/cnf/scpog/array
 examples/cnf/scpog/array/compilation
 examples/cnf/scpog/array/compilation/proofs
+examples/cnf/ddnnf
+examples/cnf/ddnnf/array
+examples/cnf/ddnnf/array/compilation
+examples/cnf/ddnnf/array/compilation/proofs
 
 examples/hwmcc_checker
 examples/hwmcc_checker/translation
