@@ -1499,18 +1499,19 @@ Quote add_cakeml:
 End
 
 Theorem freeze_arr_spec:
-  ∀i iv xs ys.
+  ∀A i iv xs ys.
   NUM i iv ∧
   i ≤ LENGTH xs ∧ LENGTH ys = LENGTH xs
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "freeze_arr" (get_ml_prog_state()))
     [av; bv; iv]
-    (ARRAY_OF (LIST_TYPE NUM) av xs * ARRAY_OF (VECTOR_TYPE NUM) bv ys)
+    (ARRAY_OF (LIST_TYPE A) av xs * ARRAY_OF (VECTOR_TYPE A) bv ys)
     (POSTv uv. &UNIT_TYPE () uv *
-      ARRAY_OF (LIST_TYPE NUM) av (REPLICATE i [] ++ DROP i xs) *
-      ARRAY_OF (VECTOR_TYPE NUM) bv (MAP Vector (TAKE i xs) ++ DROP i ys))
+      ARRAY_OF (LIST_TYPE A) av (REPLICATE i [] ++ DROP i xs) *
+      ARRAY_OF (VECTOR_TYPE A) bv (MAP Vector (TAKE i xs) ++ DROP i ys))
 Proof
+  gen_tac>>
   completeInduct_on`i`>>
   rw[]>>
   xcf "freeze_arr" (get_ml_prog_state ())>>
@@ -1518,19 +1519,30 @@ Proof
   xif
   >- (xcon>>xsimpl)>>
   xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_sub_spec))
-  >- xsimpl>>
+  xlet`POSTv lsv. ARRAY_OF (LIST_TYPE A) av xs * ARRAY_OF (VECTOR_TYPE A) bv ys *
+    &LIST_TYPE A (EL (i-1) xs) lsv`
+  >- (
+    xapp_spec (Q.ISPEC`LIST_TYPE A` ARRAY_OF_sub_spec)>>
+    qexistsl_tac [`ARRAY_OF (VECTOR_TYPE A) bv ys`,`xs`,`i-1`,`A`]>>
+    simp[]>>
+    xsimpl)>>
   xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`VECTOR_TYPE NUM` ARRAY_OF_update_spec))
-  >- xsimpl>>
+  xlet`POSTv uv. ARRAY_OF (LIST_TYPE A) av xs *
+    ARRAY_OF (VECTOR_TYPE A) bv (LUPDATE (Vector (EL (i-1) xs)) (i-1) ys)`
+  >- (
+    xapp_spec (Q.ISPEC`VECTOR_TYPE A` ARRAY_OF_update_spec)>>
+    qexistsl_tac [`ARRAY_OF (LIST_TYPE A) av xs`,`ys`,`Vector (EL (i-1) xs)`,
+      `i-1`,`A`]>>
+    simp[]>>
+    xsimpl)>>
   xlet_autop>>
   qabbrev_tac`xs1 = LUPDATE [] (i-1) xs`>>
   qabbrev_tac`ys1 = LUPDATE (Vector (EL (i-1) xs)) (i-1) ys`>>
   xlet`POSTv uv.
-    ARRAY_OF (LIST_TYPE NUM) av xs1 * ARRAY_OF (VECTOR_TYPE NUM) bv ys1`
+    ARRAY_OF (LIST_TYPE A) av xs1 * ARRAY_OF (VECTOR_TYPE A) bv ys1`
   >- (
-    xapp_spec (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_update_spec)>>
-    qexistsl_tac [`ARRAY_OF (VECTOR_TYPE NUM) bv ys1`,`xs`,`[]`,`i-1`]>>
+    xapp_spec (Q.ISPEC`LIST_TYPE A` ARRAY_OF_update_spec)>>
+    qexistsl_tac [`ARRAY_OF (VECTOR_TYPE A) bv ys1`,`xs`,`[]`,`i-1`,`A`]>>
     simp[LIST_TYPE_def]>>
     xsimpl)>>
   `MAP Vector (TAKE i xs) ++ DROP i ys =

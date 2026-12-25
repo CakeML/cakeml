@@ -2524,7 +2524,7 @@ Proof
     ARRAY_OF (VECTOR_TYPE NUM) psv (MAP Vector ps) *
     ARRAY_OF (VECTOR_TYPE NUM) qsv es`
   >- (
-    xapp>>
+    xapp_spec (Q.ISPEC`NUM` freeze_arr_spec)>>
     qexistsl_tac [`ARRAY_OF (LIST_TYPE NUM) nlv qs *
       ARRAY_OF (VECTOR_TYPE NUM) qsv es`,`es`,`ps`,`nv+1`]>>
     simp[Abbr`es`,TAKE_LENGTH_TOO_LONG,DROP_LENGTH_TOO_LONG]>>
@@ -2532,7 +2532,7 @@ Proof
   xlet_autop>>
   xlet`POSTv uv. INDEX psv qsv ps qs`
   >- (
-    xapp>>
+    xapp_spec (Q.ISPEC`NUM` freeze_arr_spec)>>
     qexistsl_tac [`ARRAY_OF (VECTOR_TYPE NUM) psv (MAP Vector ps)`,`es`,`qs`,
       `nv+1`]>>
     simp[Abbr`es`,TAKE_LENGTH_TOO_LONG,DROP_LENGTH_TOO_LONG]>>

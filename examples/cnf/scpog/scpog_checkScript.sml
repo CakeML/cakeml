@@ -678,13 +678,6 @@ Proof
   strip_tac>>gvs[]
 QED
 
-Theorem agree_on_trans:
-  agree_on D w w' ∧ agree_on D w' w'' ⇒
-  agree_on D w w''
-Proof
-  rw[agree_on_def]
-QED
-
 Theorem extends_over_trans:
   extends_over D x y ∧ extends_over D y z ⇒
   extends_over D x z
@@ -881,17 +874,6 @@ Theorem INTER_INSERT:
   if x ∈ A then x INSERT (A ∩ B) else A ∩ B
 Proof
   rw[EXTENSION]>>metis_tac[]
-QED
-
-Theorem all_disjoint_2:
-  all_disjoint [X;Y] ⇔
-  DISJOINT X Y
-Proof
-  rw[all_disjoint_def]>>
-  `∀i. i < 2 ⇔ i = 0n ∨ i = 1` by
-    intLib.ARITH_TAC>>
-  rw[SF DNF_ss]>>
-  metis_tac[DISJOINT_SYM]
 QED
 
 Definition mk_enc_one_def:

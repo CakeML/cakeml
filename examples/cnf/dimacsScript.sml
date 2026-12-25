@@ -256,3 +256,33 @@ Proof
   first_x_assum drule>>
   simp[]
 QED
+
+Theorem parse_proj_nz_var[local]:
+  ∀tokss P.
+  parse_proj tokss P = SOME (SOME vs) ∧ (∀us. P = SOME (SOME us) ⇒ ¬MEM 0 us) ⇒
+  ¬MEM 0 vs
+Proof
+  Induct>>
+  simp[parse_proj_def]>>
+  rpt gen_tac>>
+  strip_tac>>
+  first_x_assum drule>>
+  disch_then irule>>
+  rpt gen_tac>>
+  simp[proj_line_def,oneline show_line_def,AllCaseEqs(),add_proj_def]>>
+  strip_tac>>
+  gvs[]>>
+  imp_res_tac parse_until_zero_nn_nz
+QED
+
+(* No variable is called 0 *)
+Theorem parse_pcnf_toks_nz_var:
+  parse_pcnf_toks tokss = SOME (nv,D,cs) ⇒
+  0 ∉ data_vars nv D
+Proof
+  rw[parse_pcnf_toks_def,check_proj_def,AllCaseEqs()]>>
+  Cases_on`D`>>
+  simp[data_vars_def]>>
+  drule parse_proj_nz_var>>
+  simp[]
+QED

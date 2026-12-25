@@ -799,6 +799,28 @@ Definition parse_until_zero_nn_def:
     parse_until_zero_nn_aux ls []
 End
 
+Theorem parse_until_zero_nn_aux_nz[local]:
+  ∀ls acc.
+  parse_until_zero_nn_aux ls acc = SOME (ns,rest) ∧ ¬MEM 0 acc ⇒
+  ¬MEM 0 ns
+Proof
+  Induct>>
+  rw[parse_until_zero_nn_aux_def,AllCaseEqs()]
+  >- simp[]>>
+  first_x_assum drule>>
+  disch_then irule>>
+  simp[]>>
+  intLib.ARITH_TAC
+QED
+
+Theorem parse_until_zero_nn_nz:
+  parse_until_zero_nn ls = SOME (ns,rest) ⇒ ¬MEM 0 ns
+Proof
+  rw[parse_until_zero_nn_def]>>
+  drule parse_until_zero_nn_aux_nz>>
+  simp[]
+QED
+
 (* If a line starts with the character,
   return INR without that char
   otherwise INL or line unchanged *)

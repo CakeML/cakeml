@@ -113,13 +113,6 @@ Definition vars_scp_def:
       vars_scp sko r ns)
 End
 
-Definition all_disjoint_def:
-  all_disjoint ls ⇔
-  (∀i j.
-    i < LENGTH ls ∧ j < LENGTH ls ∧ i ≠ j ⇒
-    DISJOINT (EL i ls) (EL j ls))
-End
-
 (* We will define partitioning separately for products and sums and both
   controlled by a flag determining whether Skolem nodes are in play. *)
 
@@ -177,45 +170,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem all_disjoint_CONS:
-  all_disjoint (x::ys) ⇔
-  ((∀y. MEM y ys ⇒ DISJOINT x y) ∧
-  all_disjoint ys)
-Proof
-  rw[all_disjoint_def]>>eq_tac>>rw[]
-  >- (
-    gvs[MEM_EL]>>
-    first_x_assum(qspecl_then[`0`,`SUC n`] mp_tac)>>
-    simp[])
-  >- (
-    first_x_assum(qspecl_then[`SUC i`,`SUC j`] mp_tac)>>
-    simp[])>>
-  rw[EL_CONS_IF]>>gvs[]
-  >- (
-    first_x_assum match_mp_tac>>
-    simp[MEM_EL]>>
-    Cases_on`j`>>fs[]>>
-    metis_tac[])
-  >- (
-    simp[Once DISJOINT_SYM]>>
-    first_x_assum match_mp_tac>>
-    simp[MEM_EL]>>
-    Cases_on`i`>>fs[]>>
-    metis_tac[]) >>
-  first_x_assum match_mp_tac>>
-  simp[]>>
-  Cases_on`i`>>Cases_on`j`>>gvs[]
-QED
-
-Theorem all_disjoint_SUBSET:
-  LIST_REL (λx y. y ⊆ x) xs ys ∧
-  all_disjoint xs ⇒
-  all_disjoint ys
-Proof
-  rw[all_disjoint_def,LIST_REL_EL_EQN]>>
-  metis_tac[DISJOINT_SYM,DISJOINT_SUBSET]
-QED
-
 (* Skolem decomposable implies non-Skolem decomposable but not vice-versa *)
 Theorem decomposable_scp_T_to_F:
   ∀ns r.
@@ -269,17 +223,6 @@ Proof
   metis_tac[]
 QED
 
-Definition agree_on_def:
-  agree_on D w w' ⇔
-  ∀x. x ∈ D ⇒ w x = w' x
-End
-
-Theorem agree_on_refl[simp]:
-  agree_on D X X
-Proof
-  rw[agree_on_def]
-QED
-
 Theorem agree_on_sat_scp_F:
   agree_on D w w' ⇒
   ∀ns r.
@@ -330,14 +273,6 @@ Proof
     metis_tac[])>>
   gvs[match_lit_def,dir_scp_def,EVERY_MEM,EXISTS_MEM]>>
   metis_tac[]
-QED
-
-Theorem agree_on_SUBSET:
-  agree_on s w w' ∧
-  t ⊆ s ⇒
-  agree_on t w w'
-Proof
-  rw[agree_on_def,SUBSET_DEF]
 QED
 
 Theorem sat_scp_vars_scp:
@@ -574,24 +509,4 @@ Proof
   >- gvs[is_data_ext_lit_def]>>
   ntac 2 TOP_CASE_TAC>>
   gvs[EVERY_MEM,BIGUNION_SUBSET,PULL_EXISTS]
-QED
-
-Theorem all_disjoint_FILTER:
-  ∀ls.
-  (∀x. LENGTH (FILTER (λi. x ∈ f i) ls) ≤ 1) ⇒
-  all_disjoint (MAP f ls)
-Proof
-  Induct
-  >- rw[all_disjoint_def]>>
-  rw[all_disjoint_CONS,MEM_MAP]
-  >- (
-    rw[DISJOINT_ALT]>>
-    strip_tac>>
-    first_x_assum(qspec_then`x` mp_tac)>>
-    simp[DECIDE``1 ≤ n ⇔ n ≠ 0n``,FILTER_EQ_NIL,EXISTS_MEM]>>
-    metis_tac[])>>
-  first_x_assum irule>>
-  rw[]>>
-  first_x_assum(qspec_then`x` mp_tac)>>
-  rw[]
 QED
