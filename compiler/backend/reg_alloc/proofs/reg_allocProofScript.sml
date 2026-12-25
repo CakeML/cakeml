@@ -1377,77 +1377,6 @@ Proof
   metis_tac[GT_TRANS]
 QED
 
-Theorem sorted_mem_below[local]:
-  z < x ⇒ (sorted_mem z (x::xs) ⇔ sorted_mem z xs)
-Proof
-  rw[sorted_mem_def]
-QED
-
-Theorem sorted_mem_head[local]:
-  sorted_mem x (x::xs) ∧ (x < y ⇒ ¬sorted_mem y (x::xs))
-Proof
-  rw[sorted_mem_def]
-QED
-
-Theorem PART_cong[local]:
-  ∀l a1 a2.
-  (∀z. MEM z l ⇒ (P z ⇔ Q z)) ⇒
-  PART P l a1 a2 = PART Q l a1 a2
-Proof
-  Induct>>
-  rw[sortingTheory.PART_DEF]>>
-  metis_tac[]
-QED
-
-Theorem sorted_split_PART:
-  ∀xs ys a1 a2.
-  SORTED $> ys ⇒
-  sorted_split xs ys a1 a2 = PART (λv. sorted_mem v xs) ys a1 a2
-Proof
-  ho_match_mp_tac sorted_split_ind>>
-  rw[]
-  >- simp[sorted_split_def, sortingTheory.PART_DEF]
-  >- fs[sorted_split_def, sortingTheory.PART_DEF, sorted_mem_def, GT_sorted_eq]>>
-  fs[GT_sorted_eq]>>
-  simp[Once sorted_split_def]>>
-  rw[]
-  >- (
-    simp[Once sortingTheory.PART_DEF, sorted_mem_head]>>
-    irule PART_cong>>
-    rw[]>>
-    metis_tac[sorted_mem_below, GREATER_DEF])
-  >- (
-    irule PART_cong>>
-    rw[]>>
-    metis_tac[sorted_mem_below, GT_TRANS, GREATER_DEF])>>
-  simp[Once sortingTheory.PART_DEF, sorted_mem_head]
-QED
-
-Theorem sorted_diff_FILTER:
-  ∀xs ys.
-  SORTED $> xs ⇒
-  sorted_diff xs ys = FILTER (λv. ¬sorted_mem v ys) xs
-Proof
-  ho_match_mp_tac sorted_diff_ind>>
-  rpt conj_tac>>
-  rpt gen_tac>>
-  rpt strip_tac
-  >- simp[sorted_diff_def]
-  >- simp[sorted_diff_def, sorted_mem_def, FILTER_T]>>
-  fs[GT_sorted_eq]>>
-  simp[Once sorted_diff_def]>>
-  Cases_on `x = y`>>
-  gvs[sorted_mem_head, sorted_mem_below]
-  >- (
-    rw[rich_listTheory.FILTER_EQ]>>
-    metis_tac[sorted_mem_below, GREATER_DEF])>>
-  Cases_on `x > y`>>
-  gvs[sorted_mem_head, sorted_mem_below]>>
-  `x < y` by decide_tac>>
-  rw[rich_listTheory.FILTER_EQ]>>
-  metis_tac[sorted_mem_below, GT_TRANS, GREATER_DEF]
-QED
-
 Theorem sorted_mem_correct:
     ∀ls.
   SORTED $> ls ⇒
@@ -2719,25 +2648,259 @@ Proof
   IF_CASES_TAC>>fs[]
 QED
 
-val st_ex_MAP_deg_or_inf = Q.prove(`
-  ∀ls s.
-  good_ra_state s ∧
-  EVERY (\x. x < s.dim) ls ⇒
-  ∃degs.
-  st_ex_MAP (deg_or_inf k) ls s =
-  (M_success degs,s)`,
-  Induct>>fs[st_ex_MAP_def,deg_or_inf_def,is_Fixed_k_def]>>
+(* For lists sorted by >: the elements of xs not in ys, in their order. *)
+Definition sorted_diff_def:
+  (sorted_diff [] (ys:num list) = []) ∧
+  (sorted_diff xs [] = xs) ∧
+  (sorted_diff (x::xs) (y::ys) =
+    if x = y then sorted_diff xs ys
+    else if x > y then x :: sorted_diff xs (y::ys)
+    else sorted_diff (x::xs) ys)
+End
+
+(* considered_var k v, as a function of the state *)
+Definition bg_considered_def:
+  bg_considered k s v ⇔
+    EL v s.node_tag = Atemp ∨ ∃n. EL v s.node_tag = Fixed n ∧ n < k
+End
+
+(* The degree of v, a register below j counting as having degree j *)
+Definition bg_deg_def:
+  bg_deg j s v =
+    if ∃n. EL v s.node_tag = Fixed n ∧ n < j then j else EL v s.degrees
+End
+
+(* The Briggs and George test that bg_ok computes, as a function of the state:
+   the considered nodes of cases 1 and 2 in the order st_ex_FILTER leaves
+   them, and the number of nodes of each case of degree ≥ k, a register
+   counting as having degree k (k + 1 in case 1, whose nodes lose one) *)
+Definition bg_ok_spec_def:
+  bg_ok_spec k s x y =
+  let (a1,a2) = sorted_split (EL x s.adj_ls) (EL y s.adj_ls) [] [] in
+  let case1 = REVERSE (FILTER (bg_considered k s) a1) in
+  let case2 = REVERSE (FILTER (bg_considered k s) a2) in
+  let c2len = LENGTH (FILTER (λd. d ≥ k) (MAP (bg_deg k s) case2)) in
+  if c2len = 0 then SOME (case1,case2)
+  else
+  let case3 = FILTER (bg_considered k s) (sorted_diff (EL x s.adj_ls) (EL y s.adj_ls)) in
+  let c1len = LENGTH (FILTER (λd. d - 1 ≥ k) (MAP (bg_deg (k + 1) s) case1)) in
+  let c3len = LENGTH (FILTER (λd. d ≥ k) (MAP (bg_deg k s) case3)) in
+  if c1len + c2len + c3len < k then SOME (case1,case2) else NONE
+End
+
+Theorem LENGTH_FILTER_MAP_FILTER[local]:
+  ∀l. LENGTH (FILTER P (MAP f (FILTER Q l))) = LENGTH (FILTER (λv. Q v ∧ P (f v)) l)
+Proof
+  Induct>>rw[]>>gvs[]
+QED
+
+Theorem st_ex_FILTER_considered_var_eqn[local]:
+  ∀ls acc s.
+  EVERY (λx. x < LENGTH s.node_tag) ls ⇒
+  st_ex_FILTER (considered_var k) ls acc s =
+    (M_success (REVERSE (FILTER (bg_considered k s) ls) ++ acc),s)
+Proof
+  Induct>-
+    simp(st_ex_FILTER_def::msimps)>>
+  qx_gen_tac`v`>>
+  rw[st_ex_FILTER_def,considered_var_def,is_Atemp_def,is_Fixed_k_def]>>
   simp msimps>>
-  reverse (rw[])
-  >- metis_tac[good_ra_state_def]>>
-  qmatch_goalsub_abbrev_tac`if cc then _ else _`>>
-  IF_CASES_TAC>>fs[]
-  >-
-    (first_x_assum drule>>rw[]>>
-    simp[])
-  >>
-  first_x_assum drule>>rw[]>>
-  fs[good_ra_state_def])|>GEN_ALL;
+  Cases_on`EL v s.node_tag`>>gvs[bg_considered_def]>>
+  rw[]>>gvs[]
+QED
+
+Theorem significant_eqn[local]:
+  v < LENGTH s.node_tag ∧ v < LENGTH s.degrees ⇒
+  significant k v s =
+    (M_success (bg_considered k s v ∧ bg_deg k s v ≥ k),s)
+Proof
+  rw[significant_def]>>simp msimps>>
+  Cases_on`EL v s.node_tag`>>simp[bg_considered_def,bg_deg_def]
+QED
+
+Theorem significant1_eqn[local]:
+  v < LENGTH s.node_tag ∧ v < LENGTH s.degrees ⇒
+  significant1 k v s =
+    (M_success (bg_considered k s v ∧ bg_deg (k + 1) s v - 1 ≥ k),s)
+Proof
+  rw[significant1_def]>>simp msimps>>
+  Cases_on`EL v s.node_tag`>>simp[bg_considered_def,bg_deg_def]
+QED
+
+Theorem bg_case2_eqn[local]:
+  ∀ys acc c s.
+  EVERY (λy. y < LENGTH s.node_tag ∧ y < LENGTH s.degrees) ys ⇒
+  bg_case2 k ys acc c s =
+    (M_success
+      (if 0 < LENGTH (FILTER (λv. bg_considered k s v ∧ bg_deg k s v ≥ k) ys) ∧
+          k ≤ c + LENGTH (FILTER (λv. bg_considered k s v ∧ bg_deg k s v ≥ k) ys)
+       then NONE
+       else
+         SOME (REVERSE (FILTER (bg_considered k s) ys) ++ acc,
+               c + LENGTH (FILTER (λv. bg_considered k s v ∧ bg_deg k s v ≥ k) ys))),s)
+Proof
+  Induct>-
+    simp(bg_case2_def::msimps)>>
+  qx_gen_tac`v`>>
+  simp(bg_case2_def::msimps)>>rpt strip_tac>>
+  Cases_on`EL v s.node_tag`>>gvs[bg_considered_def,bg_deg_def]>>
+  rw[]>>gvs[]
+QED
+
+Theorem bg_case1_eqn[local]:
+  ∀xs c s.
+  EVERY (λx. x < LENGTH s.node_tag ∧ x < LENGTH s.degrees) xs ⇒
+  ∃r.
+    bg_case1 k xs c s = (M_success r,s) ∧
+    (k ≤ r ⇔
+     k ≤ c + LENGTH (FILTER (λv. bg_considered k s v ∧ bg_deg (k + 1) s v - 1 ≥ k) xs)) ∧
+    (r < k ⇒
+     r = c + LENGTH (FILTER (λv. bg_considered k s v ∧ bg_deg (k + 1) s v - 1 ≥ k) xs))
+Proof
+  Induct>-
+    simp(bg_case1_def::msimps)>>
+  qx_gen_tac`v`>>
+  simp(bg_case1_def::msimps)>>rpt strip_tac>>
+  simp[significant1_eqn]>>
+  reverse (Cases_on`bg_considered k s v ∧ bg_deg (k + 1) s v - 1 ≥ k`)
+  >- (
+    first_x_assum(qspecl_then[`c`,`s`] mp_tac)>>
+    simp[]>>strip_tac>>gvs[])>>
+  simp[]>>
+  Cases_on`c + 1 ≥ k`>>simp[]>>
+  first_x_assum(qspecl_then[`c + 1`,`s`] mp_tac)>>
+  simp[]>>strip_tac>>simp[]
+QED
+
+Theorem bg_case3_eqn[local]:
+  ∀k xs ys c s.
+  EVERY (λx. x < LENGTH s.node_tag ∧ x < LENGTH s.degrees) xs ⇒
+  ∃r.
+    bg_case3 k xs ys c s = (M_success r,s) ∧
+    (k ≤ r ⇔
+     k ≤ c + LENGTH (FILTER (λv. bg_considered k s v ∧ bg_deg k s v ≥ k) (sorted_diff xs ys))) ∧
+    (r < k ⇒
+     r = c + LENGTH (FILTER (λv. bg_considered k s v ∧ bg_deg k s v ≥ k) (sorted_diff xs ys)))
+Proof
+  ho_match_mp_tac bg_case3_ind>>
+  rpt conj_tac
+  >- simp(bg_case3_def::sorted_diff_def::msimps)
+  >- (
+    rpt gen_tac>>strip_tac>>gen_tac>>
+    simp[]>>strip_tac>>
+    `sorted_diff xs [] = xs` by (Cases_on`xs`>>simp[sorted_diff_def])>>
+    simp(bg_case3_def::sorted_diff_def::significant_eqn::msimps)>>
+    reverse (Cases_on`bg_considered k s x ∧ bg_deg k s x ≥ k`)
+    >- (
+      qpat_x_assum`∀b. ¬b ⇒ _`(qspec_then`F` mp_tac)>>
+      simp[]>>
+      disch_then(qspec_then`s` mp_tac)>>
+      simp[]>>strip_tac>>simp[])>>
+    simp[]>>
+    Cases_on`c + 1 ≥ k`>>simp[]>>
+    qpat_x_assum`∀b. b ∧ _ ⇒ _`(qspec_then`T` mp_tac)>>
+    simp[]>>
+    disch_then(qspec_then`s` mp_tac)>>
+    simp[]>>strip_tac>>simp[])>>
+  rpt gen_tac>>strip_tac>>gen_tac>>
+  simp[]>>strip_tac>>
+  simp[Once bg_case3_def,sorted_diff_def]>>
+  Cases_on`x = y`
+  >- (
+    qpat_x_assum`x = y ⇒ _` mp_tac>>
+    simp[]>>
+    disch_then(qspec_then`s` mp_tac)>>
+    simp[])>>
+  reverse (Cases_on`x > y`)
+  >- (
+    qpat_x_assum`x ≠ y ∧ ¬(x > y) ⇒ _` mp_tac>>
+    simp[]>>
+    disch_then(qspec_then`s` mp_tac)>>
+    simp[])>>
+  simp(significant_eqn::msimps)>>
+  reverse (Cases_on`bg_considered k s x ∧ bg_deg k s x ≥ k`)
+  >- (
+    qpat_x_assum`∀b. x ≠ y ∧ x > y ∧ ¬b ⇒ _`(qspec_then`F` mp_tac)>>
+    simp[]>>
+    disch_then(qspec_then`s` mp_tac)>>
+    simp[]>>strip_tac>>simp[])>>
+  simp[]>>
+  Cases_on`c + 1 ≥ k`>>simp[]>>
+  qpat_x_assum`∀b. x ≠ y ∧ x > y ∧ b ∧ _ ⇒ _`(qspec_then`T` mp_tac)>>
+  simp[]>>
+  disch_then(qspec_then`s` mp_tac)>>
+  simp[]>>strip_tac>>simp[]
+QED
+
+Theorem sorted_split_MEM[local]:
+  ∀xs ys a1 a2 v.
+  MEM v (FST (sorted_split xs ys a1 a2)) ∨ MEM v (SND (sorted_split xs ys a1 a2)) ⇒
+  MEM v ys ∨ MEM v a1 ∨ MEM v a2
+Proof
+  ho_match_mp_tac sorted_split_ind>>
+  rw[sorted_split_def]>>
+  metis_tac[MEM]
+QED
+
+Theorem bg_ok_eqn[local]:
+  good_ra_state s ∧ x < s.dim ∧ y < s.dim ⇒
+  bg_ok k x y s = (M_success (bg_ok_spec k s x y),s)
+Proof
+  strip_tac>>
+  `x < LENGTH s.adj_ls ∧ y < LENGTH s.adj_ls` by fs[good_ra_state_def]>>
+  Cases_on`sorted_split (EL x s.adj_ls) (EL y s.adj_ls) [] []`>>
+  rename1`sorted_split _ _ _ _ = (a1,a2)`>>
+  `∀v. MEM v a1 ∨ MEM v a2 ∨ MEM v (EL x s.adj_ls) ⇒
+       v < LENGTH s.node_tag ∧ v < LENGTH s.degrees` by (
+    rpt gen_tac>>strip_tac>>
+    qspecl_then[`EL x s.adj_ls`,`EL y s.adj_ls`,`[]`,`[]`,`v`] mp_tac sorted_split_MEM>>
+    gvs[good_ra_state_def,EVERY_MEM]>>
+    metis_tac[MEM_EL])>>
+  `EVERY (λv. v < LENGTH s.node_tag ∧ v < LENGTH s.degrees) a1 ∧
+   EVERY (λv. v < LENGTH s.node_tag ∧ v < LENGTH s.degrees) a2 ∧
+   EVERY (λv. v < LENGTH s.node_tag ∧ v < LENGTH s.degrees) (EL x s.adj_ls) ∧
+   EVERY (λv. v < LENGTH s.node_tag) a1` by
+    simp[EVERY_MEM]>>
+  simp(bg_ok_def::bg_case2_eqn::st_ex_FILTER_considered_var_eqn::msimps)>>
+  qabbrev_tac`cs1 = REVERSE (FILTER (bg_considered k s) a1)`>>
+  qabbrev_tac`cs2 = REVERSE (FILTER (bg_considered k s) a2)`>>
+  qabbrev_tac`n1 = LENGTH (FILTER (λv. bg_considered k s v ∧ bg_deg (k + 1) s v - 1 ≥ k) cs1)`>>
+  qabbrev_tac`n2 = LENGTH (FILTER (λv. bg_considered k s v ∧ bg_deg k s v ≥ k) a2)`>>
+  qabbrev_tac`n3 = LENGTH (FILTER (λv. bg_considered k s v ∧ bg_deg k s v ≥ k)
+                    (sorted_diff (EL x s.adj_ls) (EL y s.adj_ls)))`>>
+  `bg_ok_spec k s x y =
+   if n2 = 0 then SOME (cs1,cs2)
+   else if n1 + n2 + n3 < k then SOME (cs1,cs2) else NONE` by (
+    `∀Q l. FILTER (λv. bg_considered k s v ∧ Q v) (FILTER (bg_considered k s) l) =
+           FILTER (λv. bg_considered k s v ∧ Q v) l` by (
+      gen_tac>>Induct>>rw[])>>
+    simp[bg_ok_spec_def,Abbr`cs1`,Abbr`cs2`,Abbr`n1`,Abbr`n2`,Abbr`n3`,
+         MAP_REVERSE,FILTER_REVERSE,LENGTH_FILTER_MAP_FILTER])>>
+  pop_assum SUBST1_TAC>>
+  `EVERY (λv. v < LENGTH s.node_tag ∧ v < LENGTH s.degrees) cs1` by
+    gvs[Abbr`cs1`,EVERY_MEM,MEM_FILTER]>>
+  qunabbrev_tac`cs1`>>
+  Cases_on`n2 = 0`
+  >- simp(st_ex_FILTER_considered_var_eqn::msimps)>>
+  Cases_on`k ≤ n2`
+  >- simp[]>>
+  simp(st_ex_FILTER_considered_var_eqn::msimps)>>
+  qspecl_then[`REVERSE (FILTER (bg_considered k s) a1)`,`n2`,`s`] mp_tac bg_case1_eqn>>
+  impl_tac>- simp[]>>
+  disch_then(qx_choose_then`c1` strip_assume_tac)>>
+  qpat_x_assum`Abbrev (n1 = _)`
+    (SUBST_ALL_TAC o SYM o REWRITE_RULE[markerTheory.Abbrev_def])>>
+  simp[]>>
+  Cases_on`c1 ≥ k`
+  >- gvs[]>>
+  qspecl_then[`k`,`EL x s.adj_ls`,`EL y s.adj_ls`,`c1`,`s`] mp_tac bg_case3_eqn>>
+  impl_tac>- simp[]>>
+  disch_then(qx_choose_then`c3` strip_assume_tac)>>
+  qpat_x_assum`Abbrev (n3 = _)`
+    (SUBST_ALL_TAC o SYM o REWRITE_RULE[markerTheory.Abbrev_def])>>
+  gvs[]>>
+  Cases_on`c3 ≥ k`>>gvs[]
+QED
 
 Theorem bg_ok_success[local]:
   good_ra_state s ∧
@@ -2749,52 +2912,16 @@ Theorem bg_ok_success[local]:
   | SOME (case1,case2) =>
     EVERY (\v. v < s.dim) case1 ∧ EVERY (\v.v<s.dim) case2
 Proof
-  rw[bg_ok_def]>>simp msimps>>
-  every_case_tac>>fs[]>>TRY(fs[good_ra_state_def]>>NO_TAC)>>
-  `SORTED $> (EL x s.adj_ls) ∧ SORTED $> (EL y s.adj_ls)` by
-    fs[good_ra_state_def, EVERY_EL]>>
-  simp[sorted_split_PART, GSYM sortingTheory.PARTITION_DEF, sorted_diff_FILTER]>>
-  pairarg_tac>>fs[]>>
-  `EVERY (λx. x < LENGTH s.node_tag) case1 ∧
-   EVERY (λx. x < LENGTH s.node_tag) case2` by
-    (first_x_assum(assume_tac o SYM)>>
-    drule PERM_PARTITION>>
-    strip_tac>>
-    drule MEM_PERM>>
-    fs[EVERY_MEM,EL_MEM,good_ra_state_def]>>
-    metis_tac[MEM_EL])>>
-  FREEZE_THEN drule st_ex_FILTER_considered_var>>
-  pop_assum mp_tac>>
-  FREEZE_THEN drule st_ex_FILTER_considered_var>>
-  disch_then(qspec_then`[]` assume_tac)>>
   strip_tac>>
-  disch_then(qspec_then`[]` assume_tac)>>
-  fs[]>>
-  drule st_ex_MAP_deg_or_inf>>
-  disch_then (qspecl_then[`k`,`ts'`] mp_tac)>>
-  impl_tac >- (fs[good_ra_state_def,EVERY_MEM]>>metis_tac[])>>
-  rw[]>>simp[]>>
-  IF_CASES_TAC>>simp[]
-  >-
-    (fs[good_ra_state_def,EVERY_MEM]>>metis_tac[])>>
-  qmatch_goalsub_abbrev_tac`st_ex_FILTER _ case3 _ _`>>
-  `EVERY (λx. x < LENGTH s.node_tag) case3` by
-    (fs[EVERY_MEM,EL_MEM]>>
-    rw[]>>fs[Abbr`case3`,MEM_FILTER]>>
-    fs[good_ra_state_def,EVERY_MEM]>>
+  simp[bg_ok_eqn,bg_ok_spec_def]>>
+  Cases_on`sorted_split (EL x s.adj_ls) (EL y s.adj_ls) [] []`>>
+  rename1`sorted_split _ _ _ _ = (a1,a2)`>>
+  `∀v. MEM v a1 ∨ MEM v a2 ⇒ v < s.dim` by (
+    rpt gen_tac>>strip_tac>>
+    qspecl_then[`EL x s.adj_ls`,`EL y s.adj_ls`,`[]`,`[]`,`v`] mp_tac sorted_split_MEM>>
+    gvs[good_ra_state_def,EVERY_MEM]>>
     metis_tac[MEM_EL])>>
-  FREEZE_THEN drule st_ex_FILTER_considered_var>>
-  disch_then(qspec_then`[]` assume_tac)>>
-  fs[]>>
-  drule st_ex_MAP_deg_or_inf>>
-  disch_then (qspecl_then[`k+1`,`ts`] mp_tac)>>
-  impl_tac >- (fs[good_ra_state_def,EVERY_MEM]>>metis_tac[])>>
-  drule st_ex_MAP_deg_or_inf>>
-  disch_then (qspecl_then[`k`,`ts''`] mp_tac)>>
-  impl_tac >- (fs[good_ra_state_def,EVERY_MEM]>>metis_tac[])>>
-  rw[]>>simp[]>>
-  IF_CASES_TAC>>fs[good_ra_state_def,EVERY_MEM]>>
-  metis_tac[]
+  rw[EVERY_MEM,MEM_FILTER]
 QED
 
 Theorem coalesce_parent_success[local]:

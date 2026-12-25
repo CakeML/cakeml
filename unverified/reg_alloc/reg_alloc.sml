@@ -282,16 +282,6 @@ structure reg_alloc = struct
   else  (if  (v8 > v6)
   then  (sorted_split v7 v2 v3 v4)
   else  (sorted_split v1 v5 v3 (v6::v4)))));
-  fun  sorted_diff v1 v2 =
-  case  v1
-  of  []  =>  []
-  |   v4::v3 =>  (case  v2
-  of  []  =>  v1
-  |   v6::v5 =>  (if  (v4 = v6)
-  then  (sorted_diff v3 v5)
-  else  (if  (v4 > v6)
-  then  (v4::(sorted_diff v3 v2))
-  else  (sorted_diff v1 v5))));
   fun  sorted_insert v3 v4 =
   case  v4
   of  []  =>  [v3]
@@ -609,15 +599,6 @@ structure reg_alloc = struct
                       |   Atemp =>  (0 < 0)
                       |   Stemp =>  (0 < 0)
                       end))
-                    val  deg_or_inf =
-                  (fn  v2 =>
-                    (fn  v3 =>
-                      let val  v1 = is_fixed_k v2 v3
-                       in
-                        if  v1
-                       then  v2
-                       else  (Array.sub ( degrees, v3))
-                      end))
                     val  considered_var =
                   (fn  v3 =>
                     (fn  v4 =>
@@ -626,58 +607,76 @@ structure reg_alloc = struct
                        in
                         v2 orelse  v1
                        end))
-                    val  bg_ok =
-                  (fn  v27 =>
-                    (fn  v28 =>
-                      (fn  v29 =>
-                        let val  v26 = Array.sub ( adj_ls, v28)
-                            val  v25 = Array.sub ( adj_ls, v29)
-                            val  v23 =
-                          sorted_split v26 v25 [] []
-                         in
-                          case  v23
-                        of  (v22,v21) =>  (let val  v20 =
-                          st_ex_filter (fn  v1 => (considered_var v27 v1)) v22 []
-                             val  v19 =
-                          st_ex_filter (fn  v2 => (considered_var v27 v2)) v21 []
-                             val  v18 =
-                          st_ex_map (fn  v3 => (deg_or_inf v27 v3)) v19
-                            val  v16 =
-                          length (filter (fn  v17 => (v17 >= v27)) v18)
-                        in
-                          if  (v16 = 0)
-                        then  (let val  x = (v20,v19)
-                        in
-                          SOME(x)
-                        end)
-                        else  (let val  v14 =
-                          sorted_diff v26 v25
-                            val  v13 =
-                          st_ex_filter (fn  v4 => (considered_var v27 v4)) v14 []
-                             val  v12 =
-                          st_ex_map (fn  v5 => (deg_or_inf (v27 + 1) v5)) v20
-                            val  v11 =
-                          st_ex_map (fn  v6 => (deg_or_inf v27 v6)) v13
-                            val  v10 =
-                          length (filter (fn  v7 =>
-                            ((let val  k = v7 - 1
-                             in
-                              if  (k < 0)
-                            then  0
-                             else  k
-                             end) >= v27)) v12)
-                            val  v9 =
-                          length (filter (fn  v8 => (v8 >= v27)) v11)
-                        in
-                          if  (((v10 + v16) + v9) < v27)
-                        then  (let val  x = (v20,v19)
-                        in
-                          SOME(x)
-                        end)
-                        else  NONE
-                         end)
-                        end)
-                        end)))
+                    fun  significant k x =
+                case  Array.sub ( node_tag, x)
+                of  Fixed(n) =>  n < k
+                 |   Atemp =>  Array.sub ( degrees, x) >= k
+                 |   Stemp =>  false
+                    fun  significant1 k x =
+                case  Array.sub ( node_tag, x)
+                of  Fixed(n) =>  n < k
+                 |   Atemp =>  (let val  d = Array.sub ( degrees, x) - 1
+                   in
+                    (if  d < 0 then  0 else  d) >= k
+                   end)
+                 |   Stemp =>  false
+                    fun  bg_case2 k ys acc c =
+                case  ys
+                of  []  =>  SOME((acc, c))
+                 |   y::ys' =>
+                  (case  Array.sub ( node_tag, y)
+                   of  Fixed(n) =>
+                     if  n < k
+                     then  (if  c + 1 >= k then  NONE else  bg_case2 k ys' (y::acc) (c + 1))
+                     else  bg_case2 k ys' acc c
+                    |   Atemp =>
+                     if  Array.sub ( degrees, y) >= k
+                     then  (if  c + 1 >= k then  NONE else  bg_case2 k ys' (y::acc) (c + 1))
+                     else  bg_case2 k ys' (y::acc) c
+                    |   Stemp =>  bg_case2 k ys' acc c)
+                    fun  bg_case1 k xs c =
+                case  xs
+                of  []  =>  c
+                 |   x::xs' =>
+                  if  significant1 k x
+                  then  (if  c + 1 >= k then  c + 1 else  bg_case1 k xs' (c + 1))
+                  else  bg_case1 k xs' c
+                    fun  bg_case3 k xs ys c =
+                case  xs
+                of  []  =>  c
+                 |   x::xs' =>
+                  (case  ys
+                   of  []  =>
+                     if  significant k x
+                     then  (if  c + 1 >= k then  c + 1 else  bg_case3 k xs' [] (c + 1))
+                     else  bg_case3 k xs' [] c
+                    |   y::ys' =>
+                     if  x = y then  bg_case3 k xs' ys' c
+                     else  if  x > y
+                     then  (if  significant k x
+                            then  (if  c + 1 >= k then  c + 1 else  bg_case3 k xs' ys (c + 1))
+                            else  bg_case3 k xs' ys c)
+                     else  bg_case3 k xs ys' c)
+                    fun  bg_ok k x y =
+                  let val  adjx = Array.sub ( adj_ls, x)
+                      val  adjy = Array.sub ( adj_ls, y)
+                      val  (case1, case2) = sorted_split adjx adjy [] []
+                   in
+                    case  bg_case2 k case2 [] 0
+                    of  NONE =>  NONE
+                     |   SOME((case2', c2)) =>
+                      (let val  case1' = st_ex_filter (fn  v => considered_var k v) case1 []
+                       in
+                        if  c2 = 0 then  SOME((case1', case2'))
+                        else
+                          let val  c1 = bg_case1 k case1' c2
+                           in
+                            if  c1 >= k then  NONE
+                            else  if  bg_case3 k adjx adjy c1 >= k then  NONE
+                            else  SOME((case1', case2'))
+                          end
+                       end)
+                  end
                     val  consistency_ok =
                   (fn  v6 =>
                     (fn  v7 =>

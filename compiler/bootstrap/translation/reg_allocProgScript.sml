@@ -127,15 +127,13 @@ Theorem rewrite_subs[local]:
   (st_ex_MAP adj_ls_sub = st_ex_MAP (\v. adj_ls_sub v)) ∧
   (st_ex_PARTITION move_related_sub = st_ex_PARTITION (\v. move_related_sub v)) ∧
   (st_ex_MAP degrees_sub = st_ex_MAP (\v. degrees_sub v)) ∧
-  (st_ex_FILTER (considered_var k) xs ys = st_ex_FILTER (\v. considered_var k v) xs ys) ∧
-  (st_ex_MAP (deg_or_inf kk) xs = st_ex_MAP (\x. deg_or_inf kk x) xs)
+  (st_ex_FILTER (considered_var k) xs ys = st_ex_FILTER (\v. considered_var k v) xs ys)
 Proof
   metis_tac[ETA_AX]
 QED
 
 val _ = cml_trans sorted_mem_def;
 val _ = cml_trans sorted_split_def;
-val _ = cml_trans sorted_diff_def;
 
 val _ = cml_m_trans (revive_moves_def |> REWRITE_RULE[rewrite_subs]);
 
@@ -155,10 +153,14 @@ val _ = cml_m_trans (do_coalesce_real_def |> REWRITE_RULE [MEMBER_INTRO]);
 val _ = cml_m_trans is_Atemp_def;
 val _ = cml_m_trans is_Stemp_def;
 val _ = cml_m_trans is_Fixed_k_def;
-val _ = cml_m_trans deg_or_inf_def;
 val _ = cml_m_trans considered_var_def;
+val _ = cml_m_trans significant_def;
+val _ = cml_m_trans significant1_def;
+val _ = cml_m_trans bg_case2_def;
+val _ = cml_m_trans bg_case1_def;
+val _ = cml_m_trans bg_case3_def;
 
-val _ = cml_m_trans  (bg_ok_def |> REWRITE_RULE [MEMBER_INTRO,rewrite_subs])
+val _ = cml_m_trans (bg_ok_def |> REWRITE_RULE [rewrite_subs])
 
 (* TODO: something in the monadic translator automatically rewrites
   the ¬ (a ∧ b) check

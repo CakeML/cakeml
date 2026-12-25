@@ -213,16 +213,6 @@ Definition sorted_split_def:
     else sorted_split (x::xs) ys a1 (y::a2))
 End
 
-(* For lists sorted by >: the elements of xs not in ys, in their order. *)
-Definition sorted_diff_def:
-  (sorted_diff [] (ys:num list) = []) ∧
-  (sorted_diff xs [] = xs) ∧
-  (sorted_diff (x::xs) (y::ys) =
-    if x = y then sorted_diff xs ys
-    else if x > y then x :: sorted_diff xs (y::ys)
-    else sorted_diff (x::xs) ys)
-End
-
 Definition insert_edge_def:
   insert_edge x y =
   do
@@ -545,43 +535,119 @@ Definition considered_var_def:
   od
 End
 
-(* Fixed vars are treated as having infinite degree *)
-Definition deg_or_inf_def:
-  deg_or_inf k x =
+(* x counts towards the Briggs bound: a register, or an Atemp of degree ≥ k.
+   Fixed vars are treated as having infinite degree *)
+Definition significant_def:
+  significant k x =
   do
-    bx <- is_Fixed_k k x;
-    if bx then return k else degrees_sub x
+    xt <- node_tag_sub x;
+    case xt of
+      Fixed n => return (n < k)
+    | Atemp => do d <- degrees_sub x; return (d ≥ k) od
+    | Stemp => return F
   od
 End
 
+(* significant, after x loses one neighbour (case 1) *)
+Definition significant1_def:
+  significant1 k x =
+  do
+    xt <- node_tag_sub x;
+    case xt of
+      Fixed n => return (n < k)
+    | Atemp => do d <- degrees_sub x; return (d - 1 ≥ k) od
+    | Stemp => return F
+  od
+End
+
+(* The considered nodes of ys prepended to acc, and c plus the number of
+   significant ones; NONE as soon as that number reaches k *)
+Definition bg_case2_def:
+  (bg_case2 k [] acc c = return (SOME (acc,c))) ∧
+  (bg_case2 k (y::ys) acc c =
+    do
+      yt <- node_tag_sub y;
+      case yt of
+        Fixed n =>
+          if n < k then
+            if c + 1 ≥ k then return NONE else bg_case2 k ys (y::acc) (c + 1)
+          else bg_case2 k ys acc c
+      | Atemp =>
+        do
+          d <- degrees_sub y;
+          if d ≥ k then
+            if c + 1 ≥ k then return NONE else bg_case2 k ys (y::acc) (c + 1)
+          else bg_case2 k ys (y::acc) c
+        od
+      | Stemp => bg_case2 k ys acc c
+    od)
+End
+
+(* c plus the number of nodes of xs that are significant after losing a
+   neighbour, stopping once it reaches k *)
+Definition bg_case1_def:
+  (bg_case1 k [] c = return c) ∧
+  (bg_case1 k (x::xs) c =
+    do
+      b <- significant1 k x;
+      if b then
+        if c + 1 ≥ k then return (c + 1) else bg_case1 k xs (c + 1)
+      else bg_case1 k xs c
+    od)
+End
+
+(* c plus the number of significant nodes of xs not in ys (both sorted by >),
+   stopping once it reaches k *)
+Definition bg_case3_def:
+  (bg_case3 k [] ys c = return c) ∧
+  (bg_case3 k (x::xs) [] c =
+    do
+      b <- significant k x;
+      if b then
+        if c + 1 ≥ k then return (c + 1) else bg_case3 k xs [] (c + 1)
+      else bg_case3 k xs [] c
+    od) ∧
+  (bg_case3 k (x::xs) (y::ys) c =
+    if x = y then bg_case3 k xs ys c
+    else if x > y then
+      do
+        b <- significant k x;
+        if b then
+          if c + 1 ≥ k then return (c + 1) else bg_case3 k xs (y::ys) (c + 1)
+        else bg_case3 k xs (y::ys) c
+      od
+    else bg_case3 k (x::xs) ys c)
+End
+
+(* Briggs or George for coalescing y into x, with the cases of
+   do_coalesce_real: the considered nodes of cases 1 and 2 if it passes.
+   George holds when no case-2 node is significant; Briggs when fewer than k
+   nodes of the three cases are *)
 Definition bg_ok_def:
   bg_ok k x y =
   do
     adjx <- adj_ls_sub x;
     adjy <- adj_ls_sub y;
-    (* see do_coalesce_real for the cases *)
     let (case1,case2) = sorted_split adjx adjy [] [] in
     do
-      (* the "true" case1 and 2s *)
-      case1 <- st_ex_FILTER (considered_var k) case1 [];
-      case2 <- st_ex_FILTER (considered_var k) case2 [];
-      (* Check the George criterion *)
-      case2degs <- st_ex_MAP (deg_or_inf k) case2;
-      let c2len = LENGTH (FILTER (λx. x >= k) case2degs) in
-      if c2len = 0 then return (SOME (case1,case2)) (* george criterion*)
-      else
-      let case3 = sorted_diff adjx adjy in
-      do
-        case3 <- st_ex_FILTER (considered_var k) case3 [];
-        case1degs <- st_ex_MAP (deg_or_inf (k+1)) case1; (*k+1 is infinity here..*)
-        case3degs <- st_ex_MAP (deg_or_inf k) case3;
-        c1len <- return (LENGTH (FILTER (λx. x-1 >= k) case1degs));
-        c3len <- return (LENGTH (FILTER (λx. x >= k) case3degs));
-        if c1len+c2len+c3len < k then
-          return (SOME(case1,case2))
-        else
-          return NONE
-      od
+      r2 <- bg_case2 k case2 [] 0;
+      case r2 of
+        NONE => return NONE
+      | SOME (case2,c2) =>
+        do
+          case1 <- st_ex_FILTER (considered_var k) case1 [];
+          if c2 = 0 then return (SOME (case1,case2))
+          else
+          do
+            c1 <- bg_case1 k case1 c2;
+            if c1 ≥ k then return NONE
+            else
+            do
+              c3 <- bg_case3 k adjx adjy c1;
+              if c3 ≥ k then return NONE else return (SOME (case1,case2))
+            od
+          od
+        od
     od
   od
 End
