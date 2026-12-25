@@ -3,7 +3,7 @@
 *)
 Theory scpog_parsing
 Ancestors
-  misc input_lex syntax_helper mlint scpog
+  misc input_lex syntax_helper mlint scpog scpog_check
 Libs
   preamble
 

@@ -207,7 +207,7 @@ End
   there is no show line *)
 Definition data_vars_def:
   data_vars nv D =
-    case D of NONE => count (nv + 1) | SOME vs => set vs
+    case D of NONE => count (nv + 1) DELETE 0 | SOME vs => set vs
 End
 
 (* The projection, when every show line is well formed and shows only

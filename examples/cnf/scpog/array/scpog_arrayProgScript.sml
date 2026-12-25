@@ -5,8 +5,8 @@ Theory scpog_arrayProg
 Ancestors
   misc mllist UnsafeProof array_ofProof ccnf_arith ccnf_arrayProg ccnf_parseProg
   cnf ccnf ccnf_list ccnf_dm syntax_helper input_lex input_lexProg
-  scpog_cnf scpog scpog_sweep scpog_list scpog_parsing
-  mlint mlvector sptree
+  scpog scpog_check scpog_sweep scpog_list scpog_parsing
+  mlint mlvector sptree smallnum_bits
 Libs
   preamble basis
 
@@ -839,14 +839,14 @@ Quote add_cakeml:
         "Skolem node freshness/variable checks failed"))
 End
 
-val SCPOG_SCPSTEP_TYPE_def = fetch "-" "SCPOG_SCPSTEP_TYPE_def";
-val SCPOG_CNF_SCPN_TYPE_def = fetch "-" "SCPOG_CNF_SCPN_TYPE_def";
+val SCPOG_CHECK_SCPSTEP_TYPE_def = fetch "-" "SCPOG_CHECK_SCPSTEP_TYPE_def";
+val SCPOG_SCPN_TYPE_def = fetch "-" "SCPOG_SCPN_TYPE_def";
 
 Theorem check_scpstep_arr_spec:
   NUM lno lnov ∧
-  SCPOG_SCPSTEP_TYPE step stepv ∧
-  SCPOG_PROB_CONF_TYPE pc pcv ∧
-  SCPOG_SCPOG_CONF_TYPE sc scv ∧
+  SCPOG_CHECK_SCPSTEP_TYPE step stepv ∧
+  SCPOG_CHECK_PROB_CONF_TYPE pc pcv ∧
+  SCPOG_CHECK_SCPOG_CONF_TYPE sc scv ∧
   NUM b bv ∧
   store_ok fmlls tgls Clist b
   ⇒
@@ -865,7 +865,7 @@ Theorem check_scpstep_arr_spec:
           &(check_scpstep_list step pc fmlls tgls sc Clist b =
               SOME (fmlls',tgls',sc',Clist',b') ∧
             store_ok fmlls' tgls' Clist' b' ∧
-            SCPOG_SCPOG_CONF_TYPE sc' v3 ∧ NUM b' v5))
+            SCPOG_CHECK_SCPOG_CONF_TYPE sc' v3 ∧ NUM b' v5))
       (λe.
         &(Fail_exn e ∧
           check_scpstep_list step pc fmlls tgls sc Clist b = NONE)))
@@ -879,7 +879,7 @@ Proof
     simp[])>>
   xcf "check_scpstep_arr" (get_ml_prog_state ())>>
   Cases_on`step`>>
-  gvs[SCPOG_SCPSTEP_TYPE_def]>>
+  gvs[SCPOG_CHECK_SCPSTEP_TYPE_def]>>
   xmatch
   >- suspend "Skip"
   >- suspend "Root"
@@ -1055,8 +1055,8 @@ Resume check_scpstep_arr_spec[DeclPro]:
   xmatch>>
   xlet`POSTv nv. ARRAY_OF vcclause_TYPE fmlv1 fmlls1 *
     ARRAY_OF tag_TYPE tgv1 tgls1 * ARRAY_OF NUM Carrv2 Clist2 *
-    &SCPOG_CNF_SCPN_TYPE (Pro (Vector ls)) nv`
-  >- (xcon>>xsimpl>>simp[SCPOG_CNF_SCPN_TYPE_def])>>
+    &SCPOG_SCPN_TYPE (Pro (Vector ls)) nv`
+  >- (xcon>>xsimpl>>simp[SCPOG_SCPN_TYPE_def])>>
   xlet_autop>>
   xcon>>xsimpl>>
   first_x_assum irule>>
@@ -1241,8 +1241,8 @@ End
 Theorem parse_and_run_arr_spec:
   NUM lno lnov ∧
   LIST_TYPE (SUM_TYPE STRING_TYPE INT) l lv ∧
-  SCPOG_PROB_CONF_TYPE pc pcv ∧
-  SCPOG_SCPOG_CONF_TYPE sc scv ∧
+  SCPOG_CHECK_PROB_CONF_TYPE pc pcv ∧
+  SCPOG_CHECK_SCPOG_CONF_TYPE sc scv ∧
   NUM b bv ∧
   store_ok fmlls tgls Clist b
   ⇒
@@ -1261,7 +1261,7 @@ Theorem parse_and_run_arr_spec:
           &(parse_and_run_list pc fmlls tgls sc Clist b l =
               SOME (fmlls',tgls',sc',Clist',b') ∧
             store_ok fmlls' tgls' Clist' b' ∧
-            SCPOG_SCPOG_CONF_TYPE sc' v3 ∧ NUM b' v5))
+            SCPOG_CHECK_SCPOG_CONF_TYPE sc' v3 ∧ NUM b' v5))
       (λe.
         &(Fail_exn e ∧
           parse_and_run_list pc fmlls tgls sc Clist b l = NONE)))
@@ -1332,8 +1332,8 @@ QED
 Theorem check_unsat''_spec:
   ∀lines fs fmlv fmlls tgv tgls Clist Carrv lno lnov pc pcv sc scv b bv.
   NUM lno lnov ∧
-  SCPOG_PROB_CONF_TYPE pc pcv ∧
-  SCPOG_SCPOG_CONF_TYPE sc scv ∧
+  SCPOG_CHECK_PROB_CONF_TYPE pc pcv ∧
+  SCPOG_CHECK_SCPOG_CONF_TYPE sc scv ∧
   NUM b bv ∧
   store_ok fmlls tgls Clist b
   ⇒
@@ -1352,7 +1352,7 @@ Theorem check_unsat''_spec:
           ARRAY_OF vcclause_TYPE v1 fmlls' *
           &(parse_and_run_file_list lines pc fmlls tgls sc Clist b =
               SOME (fmlls',sc') ∧
-            SCPOG_SCPOG_CONF_TYPE sc' v2))
+            SCPOG_CHECK_SCPOG_CONF_TYPE sc' v2))
       (λe.
         SEP_EXISTS k lines'.
           STDIO (forwardFD fs fd k) *
@@ -1412,7 +1412,7 @@ Proof
       &(parse_and_run_list pc fmlls tgls sc Clist b (toks ln) =
           SOME (fmlls',tgls',sc',Clist',b') ∧
         store_ok fmlls' tgls' Clist' b' ∧
-        SCPOG_SCPOG_CONF_TYPE sc' v3 ∧ NUM b' v5))
+        SCPOG_CHECK_SCPOG_CONF_TYPE sc' v3 ∧ NUM b' v5))
     (λe.
       STDIO (forwardFD fs fd k) *
       INSTREAM_LINES #"\n" fd fdv lines (forwardFD fs fd k) *
@@ -1595,40 +1595,6 @@ val res = cml_trans (all_contain_def |> REWRITE_RULE [MEMBER_INTRO]);
 val res = cml_trans all_ones_def;
 val res = cml_trans batch_mask_def;
 
-Definition bit_or_def[simp]:
-  bit_or x y = smallnum_or x y
-End
-
-val res = cml_trans_pre "bit_or_pre" bit_or_def;
-
-Theorem bit_or_pre[local]:
-  bit_or_pre x y ⇔ x < 2 ** 30 ∧ y < 2 ** 30
-Proof
-  `x < 2 ** 30 ∧ y < 2 ** 30 ⇒ smallnum_or x y < 2 ** 30` by
-    metis_tac[smallnum_or_lt]>>
-  fs[fetch "-" "bit_or_pre_def",int_or_smallnum_or,
-    semanticPrimitivesTheory.index_in_bounds_def]
-QED
-
-val _ = update_precondition bit_or_pre;
-
-Definition bit_and_def[simp]:
-  bit_and x y = smallnum_and x y
-End
-
-val res = cml_trans_pre "bit_and_pre" bit_and_def;
-
-Theorem bit_and_pre[local]:
-  bit_and_pre x y ⇔ x < 2 ** 30 ∧ y < 2 ** 30
-Proof
-  `x < 2 ** 30 ∧ y < 2 ** 30 ⇒ smallnum_and x y < 2 ** 30` by
-    metis_tac[smallnum_and_lt]>>
-  fs[fetch "-" "bit_and_pre_def",int_and_smallnum_and,
-    semanticPrimitivesTheory.index_in_bounds_def]
-QED
-
-val _ = update_precondition bit_and_pre;
-
 Quote add_cakeml:
   fun index_lits_arr nv v ls i pos neg =
   if Vector.length ls <= i then ()
@@ -1730,7 +1696,7 @@ End
 Theorem index_scp_arr_spec:
   ∀ns nsv ps qs.
   NUM nv nvv ∧
-  LIST_TYPE (PAIR_TYPE NUM SCPOG_CNF_SCPN_TYPE) ns nsv ∧
+  LIST_TYPE (PAIR_TYPE NUM SCPOG_SCPN_TYPE) ns nsv ∧
   LENGTH ps = nv + 1 ∧ LENGTH qs = nv + 1
   ⇒
   app (p : 'ffi ffi_proj)
@@ -1767,67 +1733,6 @@ Proof
   xsimpl
 QED
 
-(* b becomes the array of the first i lists of a, as vectors. Each list is
-  removed from a, so that it does not stay in memory with its copy. *)
-Quote add_cakeml:
-  fun freeze_arr a b i =
-  if i = 0 then ()
-  else
-    let val i = i - 1 in
-      (Array.update b i (Vector.fromList (Array.sub a i));
-       Array.update a i [];
-       freeze_arr a b i)
-    end
-End
-
-Theorem freeze_arr_spec:
-  ∀i iv xs ys.
-  NUM i iv ∧
-  i ≤ LENGTH xs ∧ LENGTH ys = LENGTH xs
-  ⇒
-  app (p : 'ffi ffi_proj)
-    ^(fetch_v "freeze_arr" (get_ml_prog_state()))
-    [av; bv; iv]
-    (ARRAY_OF (LIST_TYPE NUM) av xs * ARRAY_OF (VECTOR_TYPE NUM) bv ys)
-    (POSTv uv. &UNIT_TYPE () uv *
-      ARRAY_OF (LIST_TYPE NUM) av (REPLICATE i [] ++ DROP i xs) *
-      ARRAY_OF (VECTOR_TYPE NUM) bv (MAP Vector (TAKE i xs) ++ DROP i ys))
-Proof
-  completeInduct_on`i`>>
-  rw[]>>
-  xcf "freeze_arr" (get_ml_prog_state ())>>
-  xlet_autop>>
-  xif
-  >- (xcon>>xsimpl)>>
-  xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_sub_spec))
-  >- xsimpl>>
-  xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`VECTOR_TYPE NUM` ARRAY_OF_update_spec))
-  >- xsimpl>>
-  xlet_autop>>
-  qabbrev_tac`xs1 = LUPDATE [] (i-1) xs`>>
-  qabbrev_tac`ys1 = LUPDATE (Vector (EL (i-1) xs)) (i-1) ys`>>
-  xlet`POSTv uv.
-    ARRAY_OF (LIST_TYPE NUM) av xs1 * ARRAY_OF (VECTOR_TYPE NUM) bv ys1`
-  >- (
-    xapp_spec (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_update_spec)>>
-    qexistsl_tac [`ARRAY_OF (VECTOR_TYPE NUM) bv ys1`,`xs`,`[]`,`i-1`]>>
-    simp[LIST_TYPE_def]>>
-    xsimpl)>>
-  `MAP Vector (TAKE i xs) ++ DROP i ys =
-      MAP Vector (TAKE (i-1) xs1) ++ DROP (i-1) ys1 ∧
-    REPLICATE i [] ++ DROP i xs = REPLICATE (i-1) [] ++ DROP (i-1) xs1` by (
-    simp[Abbr`xs1`,Abbr`ys1`,LIST_EQ_REWRITE]>>
-    rpt strip_tac>>
-    `x < i - 1 ∨ x = i - 1 ∨ i ≤ x` by simp[]>>
-    simp[EL_APPEND_EQN,EL_MAP,EL_TAKE,EL_DROP,EL_LUPDATE,EL_REPLICATE])>>
-  xapp>>
-  qexistsl_tac [`emp`,`ys1`,`xs1`,`i-1`]>>
-  simp[Abbr`xs1`,Abbr`ys1`]>>
-  xsimpl
-QED
-
 val res = cml_trans no_input_def;
 
 Quote add_cakeml:
@@ -1842,7 +1747,7 @@ End
 Theorem blank_sums_arr_spec:
   ∀ns nsv vals.
   NUM nv nvv ∧
-  LIST_TYPE (PAIR_TYPE NUM SCPOG_CNF_SCPN_TYPE) ns nsv ∧
+  LIST_TYPE (PAIR_TYPE NUM SCPOG_SCPN_TYPE) ns nsv ∧
   EVERY (λv. v < LENGTH vals) (MAP FST ns)
   ⇒
   app (p : 'ffi ffi_proj)
@@ -2502,7 +2407,7 @@ Overload "res_TYPE" = ``SUM_TYPE UNIT_TYPE INT``
 
 Theorem check_circuit_arr_spec:
   INT r rv ∧ NUM nv nvv ∧
-  LIST_TYPE (PAIR_TYPE NUM SCPOG_CNF_SCPN_TYPE) scp scpv ∧
+  LIST_TYPE (PAIR_TYPE NUM SCPOG_SCPN_TYPE) scp scpv ∧
   VCFML_TYPE cs csv
   ⇒
   app (p : 'ffi ffi_proj)
@@ -2734,8 +2639,8 @@ End
 
 Theorem check_inputs_scp_arr_spec:
   INT r rv ∧
-  SCPOG_PROB_CONF_TYPE pc pcv ∧
-  LIST_TYPE (PAIR_TYPE NUM SCPOG_CNF_SCPN_TYPE) scp scpv
+  SCPOG_CHECK_PROB_CONF_TYPE pc pcv ∧
+  LIST_TYPE (PAIR_TYPE NUM SCPOG_SCPN_TYPE) scp scpv
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "check_inputs_scp_arr" (get_ml_prog_state()))
@@ -2807,8 +2712,8 @@ Quote add_cakeml:
 End
 
 Theorem check_final_arr_spec:
-  SCPOG_PROB_CONF_TYPE pc pcv ∧
-  SCPOG_SCPOG_CONF_TYPE sc scv
+  SCPOG_CHECK_PROB_CONF_TYPE pc pcv ∧
+  SCPOG_CHECK_SCPOG_CONF_TYPE sc scv
   ⇒
   app (p:'ffi ffi_proj) ^(fetch_v"check_final_arr"(get_ml_prog_state()))
   [pcv; scv; fmlv]
@@ -2893,8 +2798,8 @@ Theorem check_unsat'_spec:
   NUM n nv ∧
   NUM nc ncv ∧
   LIST_TYPE vcclause_TYPE vcfml vcfmlv ∧
-  SCPOG_PROB_CONF_TYPE pc pcv ∧
-  SCPOG_SCPOG_CONF_TYPE sc scv ∧
+  SCPOG_CHECK_PROB_CONF_TYPE pc pcv ∧
+  SCPOG_CHECK_SCPOG_CONF_TYPE sc scv ∧
   FILENAME f fv ∧
   hasFreeFD fs ∧
   EVERY (λv. bnd_clause v n) vcfml
@@ -2974,7 +2879,7 @@ Proof
     xlet`POSTv chkv. SEP_EXISTS k rest.
       STDIO (forwardFD fss (nextFD fs) k) *
       INSTREAM_LINES #"\n" (nextFD fs) is rest (forwardFD fss (nextFD fs) k) *
-      &(∃s. SUM_TYPE STRING_TYPE (PAIR_TYPE $= SCPOG_SCPOG_CONF_TYPE)
+      &(∃s. SUM_TYPE STRING_TYPE (PAIR_TYPE $= SCPOG_CHECK_SCPOG_CONF_TYPE)
         (INL s) chkv)`
     >- (
       xhandle`POSTe e. SEP_EXISTS k rest.
@@ -3034,21 +2939,21 @@ Proof
     STDIO (forwardFD fss (nextFD fs) k) *
     INSTREAM_LINES #"\n" (nextFD fs) is [] (forwardFD fss (nextFD fs) k) *
     ARRAY_OF vcclause_TYPE fmlv' fmlls' *
-    &SUM_TYPE STRING_TYPE (PAIR_TYPE $= SCPOG_SCPOG_CONF_TYPE)
+    &SUM_TYPE STRING_TYPE (PAIR_TYPE $= SCPOG_CHECK_SCPOG_CONF_TYPE)
       (INR (fmlv',sc')) chkv`
   >- (
     xhandle`POSTv chkv. SEP_EXISTS k fmlv'.
       STDIO (forwardFD fss (nextFD fs) k) *
       INSTREAM_LINES #"\n" (nextFD fs) is [] (forwardFD fss (nextFD fs) k) *
       ARRAY_OF vcclause_TYPE fmlv' fmlls' *
-      &SUM_TYPE STRING_TYPE (PAIR_TYPE $= SCPOG_SCPOG_CONF_TYPE)
+      &SUM_TYPE STRING_TYPE (PAIR_TYPE $= SCPOG_CHECK_SCPOG_CONF_TYPE)
         (INR (fmlv',sc')) chkv`
     >- (
       xlet`POSTv v. SEP_EXISTS k fmlv'.
         STDIO (forwardFD fss (nextFD fs) k) *
         INSTREAM_LINES #"\n" (nextFD fs) is [] (forwardFD fss (nextFD fs) k) *
         ARRAY_OF vcclause_TYPE fmlv' fmlls' *
-        &PAIR_TYPE $= SCPOG_SCPOG_CONF_TYPE (fmlv',sc') v`
+        &PAIR_TYPE $= SCPOG_CHECK_SCPOG_CONF_TYPE (fmlv',sc') v`
       >- (
         xapp_spec check_unsat''_spec>>
         qexistsl_tac [`emp`,`tgls`,`sc`,`pc`,`lines`,`fss`,`fmlls`,

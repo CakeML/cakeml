@@ -4,7 +4,7 @@
 *)
 Theory scpog_list
 Ancestors
-  scpog_cnf scpog_eval scpog scpog_sweep cnf ccnf ccnf_dm ccnf_list mlvector
+  scpog scpog_check scpog_sweep cnf ccnf ccnf_dm ccnf_list mlvector
 Libs
   preamble basis
 
@@ -1259,6 +1259,8 @@ Theorem check_scp_final_list_sound:
     circuit_of ls = (SOME r, scp) ∧
     models (get_data_vars pc) (sat_scp F r scp) =
       models (get_data_vars pc) {w | satisfies_cfml w (set fml)} ∧
+    vars_scp F r scp ⊆ get_data_vars pc ∧
+    wf_scp pc.nv (get_data_vars pc) r scp ∧
     decomposable_scp F r scp ∧
     deterministic_scp F r scp
 Proof
@@ -1310,6 +1312,8 @@ Theorem check_scp_final_list_conv_sound:
     circuit_of ls = (SOME r, scp) ∧
     models (get_data_vars pc) (sat_scp F r scp) =
       models (get_data_vars pc) {w | satisfies_cnf w (set cfml)} ∧
+    vars_scp F r scp ⊆ get_data_vars pc ∧
+    wf_scp pc.nv (get_data_vars pc) r scp ∧
     decomposable_scp F r scp ∧
     deterministic_scp F r scp
 Proof

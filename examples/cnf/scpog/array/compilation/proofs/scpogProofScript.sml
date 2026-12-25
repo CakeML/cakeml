@@ -6,7 +6,7 @@
 Theory scpogProof
 Ancestors
   semanticsProps backendProof x64_configProof TextIOProof
-  cnf dimacs scpog_cnf scpog scpog_arrayFullProg scpogCompile
+  cnf dimacs scpog scpog_check scpog_arrayFullProg scpogCompile
 Libs
   preamble
 
@@ -96,6 +96,8 @@ Theorem machine_code_sound:
            circuit_of stps = (SOME r, scp) ∧
            models (data_vars nv D) (sat_scp F r scp) =
              models (data_vars nv D) {w | satisfies_cnf w (set fml)} ∧
+           vars_scp F r scp ⊆ data_vars nv D ∧
+           wf_scp nv (data_vars nv D) r scp ∧
            decomposable_scp F r scp ∧
            deterministic_scp F r scp))
   else out = «»

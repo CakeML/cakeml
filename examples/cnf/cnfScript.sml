@@ -44,6 +44,11 @@ Definition unsatisfiable_cnf_def:
   ¬ satisfiable_cnf fml
 End
 
+(* The assignments in ws, each restricted to the variables in D *)
+Definition models_def:
+  models D (ws:'a assignment -> bool) = IMAGE (λw. D ∩ w) ws
+End
+
 (* Free variables *)
 Definition var_lit_def[simp]:
   (var_lit (Pos v) = v) ∧

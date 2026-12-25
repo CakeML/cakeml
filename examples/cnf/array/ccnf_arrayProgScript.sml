@@ -5,6 +5,7 @@ Theory ccnf_arrayProg
 Ancestors
   UnsafeProg UnsafeProof input_lexProg
   ccnf ccnf_list ccnf_dm mlint syntax_helper array_ofProof ccnf_arith
+  smallnum_bits
 Libs
   preamble basis blastLib
 
@@ -354,6 +355,40 @@ Definition bw0_def[simp]:
 End
 
 val bw0_v_thm = cml_trans bw0_def;
+
+Definition bit_or_def[simp]:
+  bit_or x y = smallnum_or x y
+End
+
+val res = cml_trans_pre "bit_or_pre" bit_or_def;
+
+Theorem bit_or_pre[local]:
+  bit_or_pre x y ⇔ x < 2 ** 30 ∧ y < 2 ** 30
+Proof
+  `x < 2 ** 30 ∧ y < 2 ** 30 ⇒ smallnum_or x y < 2 ** 30` by
+    metis_tac[smallnum_or_lt]>>
+  fs[fetch "-" "bit_or_pre_def",int_or_smallnum_or,
+    semanticPrimitivesTheory.index_in_bounds_def]
+QED
+
+val _ = update_precondition bit_or_pre;
+
+Definition bit_and_def[simp]:
+  bit_and x y = smallnum_and x y
+End
+
+val res = cml_trans_pre "bit_and_pre" bit_and_def;
+
+Theorem bit_and_pre[local]:
+  bit_and_pre x y ⇔ x < 2 ** 30 ∧ y < 2 ** 30
+Proof
+  `x < 2 ** 30 ∧ y < 2 ** 30 ⇒ smallnum_and x y < 2 ** 30` by
+    metis_tac[smallnum_and_lt]>>
+  fs[fetch "-" "bit_and_pre_def",int_and_smallnum_and,
+    semanticPrimitivesTheory.index_in_bounds_def]
+QED
+
+val _ = update_precondition bit_and_pre;
 
 Quote add_cakeml:
   fun reset_dm_arr carr b sz =
@@ -1448,4 +1483,65 @@ Proof
   qrefinel [`_`,`LENGTH fmlls`,`fmlls`]>>
   xsimpl>>
   simp[contains_emp_list_def]
+QED
+
+(* b becomes the array of the first i lists of a, as vectors. Each list is
+  removed from a, so that it does not stay in memory with its copy. *)
+Quote add_cakeml:
+  fun freeze_arr a b i =
+  if i = 0 then ()
+  else
+    let val i = i - 1 in
+      (Array.update b i (Vector.fromList (Array.sub a i));
+       Array.update a i [];
+       freeze_arr a b i)
+    end
+End
+
+Theorem freeze_arr_spec:
+  ∀i iv xs ys.
+  NUM i iv ∧
+  i ≤ LENGTH xs ∧ LENGTH ys = LENGTH xs
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "freeze_arr" (get_ml_prog_state()))
+    [av; bv; iv]
+    (ARRAY_OF (LIST_TYPE NUM) av xs * ARRAY_OF (VECTOR_TYPE NUM) bv ys)
+    (POSTv uv. &UNIT_TYPE () uv *
+      ARRAY_OF (LIST_TYPE NUM) av (REPLICATE i [] ++ DROP i xs) *
+      ARRAY_OF (VECTOR_TYPE NUM) bv (MAP Vector (TAKE i xs) ++ DROP i ys))
+Proof
+  completeInduct_on`i`>>
+  rw[]>>
+  xcf "freeze_arr" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif
+  >- (xcon>>xsimpl)>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`VECTOR_TYPE NUM` ARRAY_OF_update_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  qabbrev_tac`xs1 = LUPDATE [] (i-1) xs`>>
+  qabbrev_tac`ys1 = LUPDATE (Vector (EL (i-1) xs)) (i-1) ys`>>
+  xlet`POSTv uv.
+    ARRAY_OF (LIST_TYPE NUM) av xs1 * ARRAY_OF (VECTOR_TYPE NUM) bv ys1`
+  >- (
+    xapp_spec (Q.ISPEC`LIST_TYPE NUM` ARRAY_OF_update_spec)>>
+    qexistsl_tac [`ARRAY_OF (VECTOR_TYPE NUM) bv ys1`,`xs`,`[]`,`i-1`]>>
+    simp[LIST_TYPE_def]>>
+    xsimpl)>>
+  `MAP Vector (TAKE i xs) ++ DROP i ys =
+      MAP Vector (TAKE (i-1) xs1) ++ DROP (i-1) ys1 ∧
+    REPLICATE i [] ++ DROP i xs = REPLICATE (i-1) [] ++ DROP (i-1) xs1` by (
+    simp[Abbr`xs1`,Abbr`ys1`,LIST_EQ_REWRITE]>>
+    rpt strip_tac>>
+    `x < i - 1 ∨ x = i - 1 ∨ i ≤ x` by simp[]>>
+    simp[EL_APPEND_EQN,EL_MAP,EL_TAKE,EL_DROP,EL_LUPDATE,EL_REPLICATE])>>
+  xapp>>
+  qexistsl_tac [`emp`,`ys1`,`xs1`,`i-1`]>>
+  simp[Abbr`xs1`,Abbr`ys1`]>>
+  xsimpl
 QED

@@ -5,181 +5,10 @@
 *)
 Theory scpog_sweep
 Ancestors
-  misc cnf ccnf mlstring mlvector mlint bit integer int_bitwise scpog_cnf
-  scpog_eval scpog
+  misc cnf ccnf mlstring mlvector mlint bit integer smallnum_bits scpog
+  scpog_check
 Libs
   preamble
-
-(*** The bits of a number ***)
-
-(* Facts about the bitwise operations of mlint: the integer operation they
-   stand for, their bits and their bounds. Nothing here is about SCPOG. *)
-
-Theorem int_bit_nonneg:
-  (∀n. m ≤ n ⇒ ¬int_bit n i) ⇒ 0 ≤ i
-Proof
-  rw[]>>
-  CCONTR_TAC>>
-  `i < 0` by intLib.ARITH_TAC>>
-  fs[int_bit_def]>>
-  `¬BIT (m + Num (int_not i)) (Num (int_not i))` by (
-    irule NOT_BIT_GT_TWOEXP>>
-    irule LESS_EQ_LESS_TRANS>>
-    irule_at Any X_LT_EXP_X>>
-    simp[])>>
-  metis_tac[LESS_EQ_ADD]
-QED
-
-Theorem not_BIT_ADD:
-  x + y ≤ n ⇒ ¬BIT n x ∧ ¬BIT n y
-Proof
-  strip_tac>>
-  `n < 2 ** n` by simp[X_LT_EXP_X]>>
-  rw[]>>
-  irule NOT_BIT_GT_TWOEXP>>
-  simp[]
-QED
-
-Theorem int_or_smallnum_or:
-  int_or (&x) (&y) = &(smallnum_or x y)
-Proof
-  `0 ≤ int_or (&x) (&y)` by (
-    irule int_bit_nonneg>>
-    qexists_tac`x + y`>>
-    rw[int_bit_or,int_bit_def]>>
-    metis_tac[not_BIT_ADD])>>
-  simp[smallnum_or_def]
-QED
-
-Theorem int_and_smallnum_and:
-  int_and (&x) (&y) = &(smallnum_and x y)
-Proof
-  `0 ≤ int_and (&x) (&y)` by (
-    irule int_bit_nonneg>>
-    qexists_tac`x + y`>>
-    rw[int_bit_and,int_bit_def]>>
-    metis_tac[not_BIT_ADD])>>
-  simp[smallnum_and_def]
-QED
-
-Theorem int_xor_smallnum_xor:
-  int_xor (&x) (&y) = &(smallnum_xor x y)
-Proof
-  `0 ≤ int_xor (&x) (&y)` by (
-    irule int_bit_nonneg>>
-    qexists_tac`x + y`>>
-    rw[int_bit_xor,int_bit_def]>>
-    metis_tac[not_BIT_ADD])>>
-  simp[smallnum_xor_def]
-QED
-
-Theorem int_shift_smallnum_shift_left:
-  int_shift (&x) (&k) = &(smallnum_shift_left x k)
-Proof
-  simp[int_shift_def,smallnum_shift_left_def,INT_EXP]
-QED
-
-Theorem int_shift_smallnum_shift_right:
-  int_shift (&x) (-&k) = &(smallnum_shift_right x k)
-Proof
-  rw[int_shift_def,smallnum_shift_right_def,INT_DIV,INT_EXP]
-QED
-
-Theorem BIT_smallnum_or[simp]:
-  BIT n (smallnum_or x y) ⇔ BIT n x ∨ BIT n y
-Proof
-  `int_bit n (&(smallnum_or x y)) ⇔ int_bit n (&x) ∨ int_bit n (&y)` by
-    simp[GSYM int_or_smallnum_or,int_bit_or]>>
-  fs[int_bit_def]
-QED
-
-Theorem BIT_smallnum_and[simp]:
-  BIT n (smallnum_and x y) ⇔ BIT n x ∧ BIT n y
-Proof
-  `int_bit n (&(smallnum_and x y)) ⇔ int_bit n (&x) ∧ int_bit n (&y)` by
-    simp[GSYM int_and_smallnum_and,int_bit_and]>>
-  fs[int_bit_def]
-QED
-
-Theorem BIT_smallnum_xor[simp]:
-  BIT n (smallnum_xor x y) ⇔ (BIT n x ⇎ BIT n y)
-Proof
-  `int_bit n (&(smallnum_xor x y)) ⇔ (int_bit n (&x) ⇎ int_bit n (&y))` by
-    simp[GSYM int_xor_smallnum_xor,int_bit_xor]>>
-  fs[int_bit_def]
-QED
-
-Theorem BIT_smallnum_shift_left[simp]:
-  BIT n (smallnum_shift_left x k) ⇔ k ≤ n ∧ BIT (n - k) x
-Proof
-  Cases_on`k ≤ n`>>
-  simp[smallnum_shift_left_def,BIT_SHIFT_THM2,BIT_SHIFT_THM3]
-QED
-
-Theorem BIT_smallnum_shift_right[simp]:
-  BIT n (smallnum_shift_right x k) ⇔ BIT (n + k) x
-Proof
-  simp[smallnum_shift_right_def,BIT_SHIFT_THM4]
-QED
-
-Theorem lt_exp_BIT:
-  x < 2 ** k ⇔ ∀n. k ≤ n ⇒ ¬BIT n x
-Proof
-  eq_tac>>rw[]
-  >- (
-    irule NOT_BIT_GT_TWOEXP>>
-    irule LESS_LESS_EQ_TRANS>>
-    first_x_assum (irule_at Any)>>
-    simp[])>>
-  CCONTR_TAC>>
-  `x ≠ 0 ∧ x < 2 ** x` by (
-    gvs[NOT_LESS,X_LT_EXP_X]>>
-    strip_tac>>
-    gvs[])>>
-  metis_tac[EXISTS_BIT_IN_RANGE,NOT_LESS]
-QED
-
-Theorem smallnum_or_lt:
-  x < 2 ** k ∧ y < 2 ** k ⇒ smallnum_or x y < 2 ** k
-Proof
-  rw[lt_exp_BIT]
-QED
-
-Theorem smallnum_and_lt:
-  x < 2 ** k ⇒ smallnum_and x y < 2 ** k
-Proof
-  rw[lt_exp_BIT]
-QED
-
-Theorem smallnum_xor_lt:
-  x < 2 ** k ∧ y < 2 ** k ⇒ smallnum_xor x y < 2 ** k
-Proof
-  rw[lt_exp_BIT]
-QED
-
-Theorem smallnum_shift_left_lt:
-  x < 2 ** j ⇒ smallnum_shift_left x k < 2 ** (j + k)
-Proof
-  rw[lt_exp_BIT]
-QED
-
-Theorem smallnum_shift_right_lt:
-  x < 2 ** (j + k) ⇒ smallnum_shift_right x k < 2 ** j
-Proof
-  rw[lt_exp_BIT]
-QED
-
-Theorem eq_BIT:
-  x = y ⇔ ∀n. BIT n x ⇔ BIT n y
-Proof
-  metis_tac[C_BIT_11]
-QED
-
-Theorem eq_0_BIT:
-  x = 0 ⇔ ∀n. ¬BIT n x
-Proof
-  metis_tac[BIT_ZERO,BIT_LOG2]
-QED
 
 (*** The state ***)
 
@@ -268,11 +97,6 @@ Definition index_scp_def:
 End
 
 (*** One batch ***)
-
-(* 2 ** 30 - 1 *)
-Definition all_ones_def:
-  all_ones = 1073741823n
-End
 
 (* A sum whose arguments are all nodes *)
 Definition no_input_def:
@@ -430,19 +254,6 @@ Definition check_circuit_def:
 End
 
 (*** Filling a batch ***)
-
-Theorem mask_sub_eq_0:
-  2 ** k - 1 - smallnum_and (2 ** k - 1) x = 0 ⇔
-  ∀n. n < k ⇒ BIT n x
-Proof
-  `smallnum_and (2 ** k - 1) x < 2 ** k` by (
-    irule smallnum_and_lt>>
-    simp[])>>
-  `2 ** k - 1 - smallnum_and (2 ** k - 1) x = 0 ⇔
-    smallnum_and (2 ** k - 1) x = 2 ** k - 1` by simp[]>>
-  simp[eq_BIT,BIT_EXP_SUB1]>>
-  metis_tac[]
-QED
 
 Theorem set_nodes_APPEND:
   ∀xs vals clash.
@@ -1342,14 +1153,6 @@ Proof
   rw[blank_sums_def]
 QED
 
-Theorem BIT_all_ones:
-  BIT i all_ones ⇔ i < 30
-Proof
-  `all_ones = 2 ** 30 - 1` by simp[all_ones_def]>>
-  pop_assum SUBST1_TAC>>
-  rewrite_tac[BIT_EXP_SUB1]
-QED
-
 Theorem blank_sums_thm:
   ∀ns vals u.
   ALL_DISTINCT (MAP FST ns) ∧
@@ -1382,7 +1185,7 @@ Proof
     simp[])>>
   qpat_x_assum`domain _ = _` kall_tac>>
   qpat_x_assum`count _ ∩ _ = _` kall_tac>>
-  qpat_x_assum`EVERY wf_scp _` kall_tac>>
+  qpat_x_assum`EVERY wf_scpn _` kall_tac>>
   qpat_x_assum`∀r. deterministic_scp _ _ _` kall_tac>>
   rpt (pop_assum mp_tac)>>
   qspec_tac (`sc.scp`,`ns`)>>
@@ -1462,16 +1265,11 @@ Proof
     drule_all eval_scp_input>>
     simp[all_contain_thm])>>
   `MEM (var_ilit r) (MAP FST sc.scp) ∧ &(var_ilit r) = r` by (
-    `var_ilit r ∉ get_data_vars pc` by (
-      fs[good_pc_def,SUBSET_DEF]>>
-      strip_tac>>
-      res_tac>>
-      fs[])>>
-    fs[is_data_ext_lit_run_def,is_data_var_get_data_vars,conf_inv_def]>>
-    `var_ilit r ∈ domain sc.Ev` by (
-      Cases_on`lookup (var_ilit r) sc.Ev`>>
-      fs[domain_lookup])>>
-    gvs[])>>
+    `var_ilit r ∉ get_data_vars pc` by simp[good_pc_not_data_var]>>
+    fs[conf_inv_def]>>
+    drule_all is_data_ext_lit_run_sem>>
+    strip_tac>>
+    gvs[is_data_ext_lit_def])>>
   `blank_ok T pc.nv sc.scp (blank_sums pc.nv sc.scp (REPLICATE sz 0))` by (
     fs[blank_ok_def]>>
     rpt strip_tac>>

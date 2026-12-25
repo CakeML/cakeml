@@ -516,6 +516,22 @@ Proof
   metis_tac[]
 QED
 
+(* The projected CNF in the file f, when the file exists and parses *)
+Definition get_pcnf_def:
+  get_pcnf fs f =
+  if inFS_fname fs f
+  then parse_pcnf (all_lines_file fs f)
+  else NONE
+End
+
+(* The error message for a file whose check_proj fails *)
+Definition bad_proj_string_def:
+  bad_proj_string =
+    «c Input file: malformed show line or undeclared shown variable\n»
+End
+
+val res = cml_trans bad_proj_string_def;
+
 (* The DIMACS file without its projection *)
 Quote add_cakeml:
   fun parse_full fname =

@@ -4,7 +4,7 @@
 Theory scpog_arrayFullProg
 Ancestors
   misc UnsafeProof cnf ccnf ccnf_list ccnf_arrayProg ccnf_parseProg
-  syntax_helper dimacs scpog_cnf scpog scpog_list scpog_parsing
+  syntax_helper dimacs scpog scpog_check scpog_list scpog_parsing
   scpog_arrayProg basis_ffi
 Libs
   preamble basis
@@ -88,13 +88,6 @@ End
 
 val r = cml_trans print_result_def;
 
-Definition bad_proj_string_def:
-  bad_proj_string =
-    «c Input file: malformed show line or undeclared shown variable\n»
-End
-
-val r = cml_trans bad_proj_string_def;
-
 (*
   The stamp array is indexed by variable, so nv+1 slots suffice for the
   input formula. The clause and tag arrays grow on demand.
@@ -121,15 +114,6 @@ Quote add_cakeml:
   | _ => TextIO.output TextIO.stdErr (mk_usage_string usage_string)
 End
 
-(* The projected formula a run of the checker is about: the contents of the
-  input file, when it exists and parses *)
-Definition get_pcnf_def:
-  get_pcnf fs f =
-  if inFS_fname fs f
-  then parse_pcnf (all_lines_file fs f)
-  else NONE
-End
-
 (* The SCPOG steps of the proof file, when it exists and parses *)
 Definition get_scpog_def:
   get_scpog fs f =
@@ -140,7 +124,8 @@ End
 
 (* An UNSAT verdict means the formula is unsatisfiable. A CPOG verdict means
   the circuit the proof declares has the formula's models on the data
-  variables, and is decomposable and deterministic. *)
+  variables, has no other variables, and is well formed, decomposable and
+  deterministic. *)
 Definition check_unsat_2_sem_def:
   check_unsat_2_sem fs f1 f2 out ⇔
   (out ≠ «» ⇒
@@ -153,11 +138,14 @@ Definition check_unsat_2_sem_def:
          circuit_of stps = (SOME r, scp) ∧
          models (data_vars nv D) (sat_scp F r scp) =
            models (data_vars nv D) {w | satisfies_cnf w (set fml)} ∧
+         vars_scp F r scp ⊆ data_vars nv D ∧
+         wf_scp nv (data_vars nv D) r scp ∧
          decomposable_scp F r scp ∧
          deterministic_scp F r scp))
 End
 
-Theorem get_data_vars_mk_pc[local]:
+Theorem mk_pc_simps[local]:
+  (mk_pc nv nc D).nv = nv ∧
   get_data_vars (mk_pc nv nc D) = data_vars nv D
 Proof
   Cases_on`D`>>
@@ -213,7 +201,7 @@ Proof
   fs[OPTION_TYPE_def]
   >- (
     xmatch>>
-    assume_tac (fetch "-" "bad_proj_string_v_thm")>>
+    assume_tac (fetch "ccnf_parseProg" "bad_proj_string_v_thm")>>
     xapp_spec output_stderr_spec>>xsimpl>>
     asm_exists_tac>>xsimpl>>
     qexists_tac`emp`>>qexists_tac`fs`>>xsimpl>>
@@ -261,8 +249,8 @@ Proof
   impl_tac >- (
     drule parse_pcnf_toks_bound>>
     drule parse_pcnf_toks_nz_lit>>
-    simp[Abbr`pc`,good_pc_def,get_data_vars_mk_pc,mk_pc_def,conv_cfml_def])>>
-  simp[Abbr`pc`,get_data_vars_mk_pc]>>
+    simp[Abbr`pc`,good_pc_def,mk_pc_simps,mk_pc_def,conv_cfml_def])>>
+  simp[Abbr`pc`,mk_pc_simps]>>
   strip_tac>>
   xlet_autop>>
   xapp_spec print_spec>>xsimpl>>
