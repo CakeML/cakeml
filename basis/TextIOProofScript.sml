@@ -2908,6 +2908,15 @@ Proof
   \\ asm_rewrite_tac []
 QED
 
+Theorem TAKE_DROP_EQ_CONS_EL[local]:
+  ∀n pos xs y ys.
+    TAKE n (DROP pos xs) = y::ys ⇒ pos < LENGTH xs ∧ EL pos xs = y
+Proof
+  rpt gen_tac \\ Cases_on ‘pos < LENGTH xs’
+  >- (drule rich_listTheory.DROP_CONS_EL \\ Cases_on ‘n’ \\ simp [])
+  \\ gvs [NOT_LESS, DROP_LENGTH_TOO_LONG]
+QED
+
 Theorem input1_IOFS_spec:
   !fd fdv fs content pos bactive.
   get_fd_content fs fd = SOME(content, pos) ⇒
@@ -3006,27 +3015,17 @@ Proof
         \\ rw[] \\ simp[TAKE_SEG, DROP_SEG, SEG_SEG]
         \\ fs[explode_fromI_def, take_fromI_def] \\ xsimpl
         \\ conj_tac
-        >-(qabbrev_tac `bytes = (DROP pos (MAP (n2w ∘ ORD) content)) : word8 list`
-          \\ `[h] = TAKE 1 (TAKE (w' − r') bytes)`
-                by fs[Abbr`bytes`]
-          \\ `1 <= (w' − r')` by fs[]
-          \\ `[h] = TAKE 1 bytes`
-                by fs[Abbr`bytes`,TAKE_TAKE_T]
-          \\ `bytes <> []`
-                by fs[Abbr`bytes`,LENGTH_DROP, LENGTH_TAKE, DROP_NIL]
-          \\ `h:word8 = EL 0 bytes` by fs[TAKE1]
-          \\ `0 + pos < LENGTH (MAP (n2w ∘ ORD) content)` by fs[Abbr`bytes`]
-          \\ `h = EL pos (MAP (n2w ∘ ORD) content)` by fs[Abbr`bytes`, EL_DROP]
-          \\ `h = (n2w o ORD) (EL pos content)` by fs[EL_MAP]
-          \\ `h = n2w (ORD (EL pos content))` by fs[o_THM]
-          \\ qpat_x_assum `h = EL pos _` kall_tac \\ qpat_x_assum `h = EL 0 _` kall_tac
-          \\ qpat_x_assum `h = (n2w o ORD) _` kall_tac \\ rw[]
-          \\ fs[CHR_w2n_n2w_ORD_simp])
-        >-(simp[SEG_TAKE_DROP]
-          \\ fs [GSYM NOT_LESS]
-          \\ qpat_x_assum `TAKE (w' − r') (DROP pos (MAP (n2w ∘ ORD) content)) = _ :: _`
-                 assume_tac
-          \\ drule TAKE_DROP_EQ_CONS_IMP \\ rewrite_tac [GSYM SUB_PLUS]
+        >-(qpat_x_assum `TAKE _ (DROP pos _) = _`
+             (strip_assume_tac o REWRITE_RULE [LENGTH_MAP] o
+              MATCH_MP TAKE_DROP_EQ_CONS_EL)
+          \\ qpat_x_assum `EL _ _ = h` (SUBST_ALL_TAC o SYM)
+          \\ qpat_x_assum `OPTION_TYPE _ _ _` mp_tac
+          \\ simp [EL_MAP, ORD_BOUND, LESS_MOD])
+        >-(`w' − (r' + 1) + (r' − 3) ≤ LENGTH rest` by simp []
+          \\ simp [SEG_TAKE_DROP]
+          \\ qpat_x_assum `TAKE _ (DROP pos _) = _`
+                 (mp_tac o MATCH_MP TAKE_DROP_EQ_CONS_IMP)
+          \\ rewrite_tac [GSYM SUB_PLUS]
           \\ simp_tac std_ss [rich_listTheory.DROP_DROP_T,DROP_TAKE]
           \\ simp [])))
     \\ Cases_on ‘bactive’ >- fs []
@@ -3135,22 +3134,12 @@ Proof
           \\ `t = DROP 1 (TAKE (w' − r') (DROP (r' − 4) rest))` by fs[]
           \\ rw[] \\ simp[TAKE_SEG, DROP_SEG, SEG_SEG]
           \\ fs[explode_fromI_def, take_fromI_def] \\ xsimpl
-          \\ qabbrev_tac `bytes = (DROP pos (MAP (n2w ∘ ORD) content)) : word8 list`
-          \\ `[h] = TAKE 1 (TAKE (w' − r') bytes)`
-            by fs[Abbr`bytes`]
-          \\ `1 <= (w' − r')` by fs[]
-          \\ `[h] = TAKE 1 bytes`
-            by fs[Abbr`bytes`,TAKE_TAKE_T]
-          \\ `bytes <> []`
-            by fs[Abbr`bytes`,LENGTH_DROP, LENGTH_TAKE, DROP_NIL]
-          \\ `h:word8 = EL 0 bytes` by fs[TAKE1]
-          \\ `0 + pos < LENGTH (MAP (n2w ∘ ORD) content)` by fs[Abbr`bytes`]
-          \\ `h = EL pos (MAP (n2w ∘ ORD) content)` by fs[Abbr`bytes`, EL_DROP]
-          \\ `h = (n2w o ORD) (EL pos content)` by fs[EL_MAP]
-          \\ `h = n2w (ORD (EL pos content))` by fs[o_THM]
-          \\ qpat_x_assum `h = EL pos _` kall_tac \\ qpat_x_assum `h = EL 0 _` kall_tac
-          \\ qpat_x_assum `h = (n2w o ORD) _` kall_tac \\ rw[]
-          \\ fs[CHR_w2n_n2w_ORD_simp]))
+          \\ qpat_x_assum `TAKE _ (DROP pos _) = _`
+               (strip_assume_tac o REWRITE_RULE [LENGTH_MAP] o
+                MATCH_MP TAKE_DROP_EQ_CONS_EL)
+          \\ qpat_x_assum `EL _ _ = h` (SUBST_ALL_TAC o SYM)
+          \\ qpat_x_assum `OPTION_TYPE _ _ _` mp_tac
+          \\ simp [EL_MAP, ORD_BOUND, LESS_MOD]))
     \\ Cases_on ‘bactive’ >- fs []
     \\ simp [INSTREAM_BUFFERED_FD_def, REF_NUM_def] \\ xpull
     \\ qpat_x_assum ‘OPTION_TYPE _ _ _’
@@ -5631,7 +5620,7 @@ Proof
   \\ fs[NUM_def] \\ xpull \\ xapp \\ CONV_TAC(RESORT_EXISTS_CONV List.rev)
   \\ fs[NUM_def] \\ asm_exists_tac \\ qexists_tac `&w − &r`
   \\ xsimpl \\ rpt strip_tac \\ map_every qexists_tac [`r''`,`w''`]
-  \\ fs[] \\ fs[Abbr`take_n`]
+  \\ fs[] \\ qunabbrev_tac `take_n`
   \\ rename [`INT _ v_6`]
   \\ `INT ((&MIN (STRLEN content − pos)
         (r + req − w)) + (&w − &r)) v_6`

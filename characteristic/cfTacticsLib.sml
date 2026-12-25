@@ -775,12 +775,22 @@ fun reduce_hiding_conv is_target tm = let
                SIMP_CONV (srw_ss()) [])) (rhs (concl th1))
 in TRANS th1 th2 end
 
+(* fails if the condition is T or F, as then the simplification in
+   xif_base leaves a single goal and conj_tac fails anyway *)
+fun if_cond_not_literal (g as (_, w)) = let
+  fun is_lit_imp c = is_imp_only c andalso
+    (let val a = fst (dest_imp c) in Teq a orelse Feq a end)
+in
+  if List.exists is_lit_imp (strip_conj w) then NO_TAC g else ALL_TAC g
+end
+
 val xif_base =
   xpull_check_not_needed \\
   head_unfold cf_if_def \\
   irule local_elim \\ hnf \\
   CONV_TAC (reduce_hiding_conv is_code_or_env) \\
   TRY (asm_exists_tac
+       \\ if_cond_not_literal
        \\ full_simp_tac std_ss []
        \\ conj_tac \\ DISCH_TAC)
 

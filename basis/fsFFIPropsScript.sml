@@ -1358,40 +1358,64 @@ Proof
  fs[STD_streams_def]
 QED
 
-Theorem lemma[local]:
-  UStream «stdin» ≠ UStream «stdout» ∧
-   UStream «stdin» ≠ UStream «stderr» ∧
-   UStream «stdout» ≠ UStream «stderr»
+Theorem STD_streams_AFUPDKEY[local]:
+  fd ≠ 1 ∧ fd ≠ 2 ⇒
+  (STD_streams (fs with infds updated_by AFUPDKEY fd (I ## I ## f)) ⇔
+   STD_streams fs)
 Proof
-  rw[]
+  rw [STD_streams_def, AFUPDKEY_ALOOKUP]
+  \\ Cases_on ‘ALOOKUP fs.infds fd’
+  >- (
+    ‘∀k. (case ALOOKUP fs.infds k of NONE => NONE
+          | SOME v => if k = fd then SOME ((I ## I ## f) v) else SOME v) =
+         ALOOKUP fs.infds k’
+      by (gen_tac \\ Cases_on ‘ALOOKUP fs.infds k’ \\ rw [] \\ gvs [])
+    \\ asm_rewrite_tac [])
+  \\ PairCases_on ‘x’
+  \\ ‘∀k. (case ALOOKUP fs.infds k of NONE => NONE
+          | SOME v => if k = fd then SOME ((I ## I ## f) v) else SOME v) =
+         if k = fd then SOME (x0, x1, f x2) else ALOOKUP fs.infds k’
+       by (gen_tac \\ Cases_on ‘k = fd’ \\ gvs [PAIR_MAP]
+           \\ Cases_on ‘ALOOKUP fs.infds k’ \\ simp [])
+  \\ asm_rewrite_tac []
+  \\ ‘∀s md off k. x0 ≠ s ⇒
+        ((if k = fd then SOME (x0,x1,f x2) else ALOOKUP fs.infds k) =
+         SOME (s,md,off) ⇔ ALOOKUP fs.infds k = SOME (s,md,off))’
+       by (rw [] \\ gvs [])
+  \\ Cases_on ‘x0 = UStream «stdin» ∨ x0 = UStream «stdout» ∨
+                x0 = UStream «stderr»’
+  >- (
+    eq_tac \\ strip_tac
+    >- (
+      qpat_assum ‘∀fd md off. _ = SOME (UStream «stdin»,md,off) ⇔ _’
+           (qspecl_then [‘fd’,‘x1’,‘f x2’] assume_tac)
+      \\ qpat_assum ‘∀fd md off. _ = SOME (UStream «stdout»,md,off) ⇔ _’
+           (qspecl_then [‘fd’,‘x1’,‘f x2’] assume_tac)
+      \\ qpat_assum ‘∀fd md off. _ = SOME (UStream «stderr»,md,off) ⇔ _’
+           (qspecl_then [‘fd’,‘x1’,‘f x2’] assume_tac)
+      \\ gvs []
+      \\ qexists_tac ‘x2’ \\ rw []
+      \\ Cases_on ‘fd = 0’ >- (gvs [] \\ eq_tac \\ rw [])
+      \\ qpat_x_assum ‘∀fd md off. (if _ then _ else _) =
+                        SOME (UStream «stdin»,md,off) ⇔ _’
+           (qspecl_then [‘fd’,‘md’,‘off’] mp_tac)
+      \\ simp [])
+    \\ qpat_assum ‘∀fd md off. _ = SOME (UStream «stdin»,md,off) ⇔ _’
+           (qspecl_then [‘fd’,‘x1’,‘x2’] assume_tac)
+    \\ qpat_assum ‘∀fd md off. _ = SOME (UStream «stdout»,md,off) ⇔ _’
+           (qspecl_then [‘fd’,‘x1’,‘x2’] assume_tac)
+    \\ qpat_assum ‘∀fd md off. _ = SOME (UStream «stderr»,md,off) ⇔ _’
+           (qspecl_then [‘fd’,‘x1’,‘x2’] assume_tac)
+    \\ gvs []
+    \\ qexists_tac ‘f inp’ \\ rw [] \\ eq_tac \\ rw [])
+  \\ gvs []
 QED
 
 Theorem STD_streams_forwardFD:
    fd ≠ 1 ∧ fd ≠ 2 ⇒
    (STD_streams (forwardFD fs fd n) = STD_streams fs)
 Proof
-  rw[STD_streams_def,forwardFD_def,AFUPDKEY_ALOOKUP]
-  \\ Cases_on`fd = 0`
-  >- (
-    EQ_TAC \\ rw[]
-    \\ fsrw_tac[ETA_ss][option_case_eq,PULL_EXISTS,PAIR_MAP]
-    >- (
-      qexists_tac`inp-n` \\ rw[]
-      >- (
-        Cases_on`fd = 0` \\ fs[]
-        >- (
-          last_x_assum(qspecl_then[`fd`,`ReadMode`,`inp`]mp_tac)
-          \\ rw[] \\ rw[] \\ rename1 ‘SND (SND v)’ \\ PairCases_on`v` \\ fs[]
-          \\ metis_tac[])
-        \\ last_x_assum(qspecl_then[`fd`,`md`,`off`]mp_tac)
-        \\ rw[] )
-      \\ metis_tac[SOME_11, lemma, PAIR, FST, SND, DECIDE``1n ≠ 0 ∧ 2 ≠ 0n``])
-    \\ qexists_tac`inp+n` \\ rw[]
-    \\ metis_tac[PAIR,SOME_11,FST,SND,lemma,ADD_COMM] )
-  \\ EQ_TAC \\ rw[]
-  \\ fsrw_tac[ETA_ss][option_case_eq,PULL_EXISTS,PAIR_MAP]
-  \\ qexists_tac`inp` \\ rw[]
-  \\ metis_tac[PAIR,SOME_11,FST,SND,lemma]
+  rw [forwardFD_def, STD_streams_AFUPDKEY]
 QED
 
 Theorem STD_streams_bumpFD:
@@ -1440,14 +1464,7 @@ Proof
   \\ Cases_on`ALOOKUP fs.infds fd` \\ fs[miscTheory.the_def]
   \\ pairarg_tac \\ fs[]
   \\ Cases_on`ALOOKUP fs.inode_tbl ino` \\ fs[miscTheory.the_def]
-  \\ EQ_TAC \\ rw[STD_streams_def,option_case_eq,AFUPDKEY_ALOOKUP,PAIR_MAP] \\ rw[]
-  >- (
-    qmatch_assum_rename_tac`ALOOKUP _ ino = SOME r` \\
-    qexists_tac`if fd = 0 then off else inp` \\ rw[] \\
-    metis_tac[SOME_11,PAIR,FST,SND,lemma] ) \\
-  qmatch_assum_rename_tac`ALOOKUP _ ino = SOME r` \\
-  qexists_tac`if fd = 0 then MAX (LENGTH r) off else inp` \\ rw[EXISTS_PROD] \\
-  metis_tac[SOME_11,PAIR,FST,SND,lemma]
+  \\ simp [STD_streams_AFUPDKEY]
 QED
 
 Theorem get_fd_content_stdout:
