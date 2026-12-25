@@ -1582,6 +1582,7 @@ Proof
   xsimpl
 QED
 
+val res = cml_trans (node_pos_def |> REWRITE_RULE [GSYM sub_check_def]);
 val res = cml_trans child_nodes_def;
 val res = cml_trans to_scpnv_def;
 val SCPOG_SWEEP_SCPNV_TYPE_def = fetch "-" "SCPOG_SWEEP_SCPNV_TYPE_def";
@@ -1689,7 +1690,7 @@ Quote add_cakeml:
   case scp of
     [] => ()
   | ((v,n)::ns) =>
-    (index_lits_arr nv v (scpn_vec n) 0 pos neg;
+    (index_lits_arr nv (node_pos nv v) (scpn_vec n) 0 pos neg;
      index_scp_arr nv ns pos neg)
 End
 
@@ -1722,9 +1723,10 @@ Proof
   gvs[LIST_TYPE_def,PAIR_TYPE_def]>>
   xmatch>>
   xlet_autop>>
+  xlet_autop>>
   namedCases_on`scpn_vec n` ["ls"]>>
   xlet_autop>>
-  namedCases_on`index_lits nv v ls ps qs` ["ps1 qs1"]>>
+  namedCases_on`index_lits nv (node_pos nv v) ls ps qs` ["ps1 qs1"]>>
   drule index_lits_thm>>
   rw[]>>
   simp[index_scp_def,scpn_args_def,toList_thm]>>
@@ -1740,7 +1742,7 @@ Quote add_cakeml:
   case scp of
     [] => ()
   | ((v,n)::ns) =>
-    (if no_input nv n then Array.update vals v all_ones else ();
+    (if no_input nv n then Array.update vals (node_pos nv v) all_ones else ();
      blank_sums_arr nv ns vals)
 End
 
@@ -1748,7 +1750,7 @@ Theorem blank_sums_arr_spec:
   ∀ns nsv vals.
   NUM nv nvv ∧
   LIST_TYPE (PAIR_TYPE NUM SCPOG_SCPN_TYPE) ns nsv ∧
-  EVERY (λv. v < LENGTH vals) (MAP FST ns)
+  EVERY (λv. node_pos nv v < LENGTH vals) (MAP FST ns)
   ⇒
   app (p : 'ffi ffi_proj)
     ^(fetch_v "blank_sums_arr" (get_ml_prog_state()))
@@ -1774,12 +1776,13 @@ Proof
   xlet_autop>>
   xlet`POSTv uv.
     ARRAY_OF NUM valsv
-      (if no_input nv n then LUPDATE all_ones v vals else vals)`
+      (if no_input nv n then LUPDATE all_ones (node_pos nv v) vals else vals)`
   >- (
     xif
     >- (
+      xlet_autop>>
       xapp_spec (Q.ISPEC`NUM` ARRAY_OF_update_spec)>>
-      qexistsl_tac [`emp`,`vals`,`all_ones`,`v`]>>
+      qexistsl_tac [`emp`,`vals`,`all_ones`,`node_pos nv v`]>>
       xsimpl>>
       simp[fetch "-" "all_ones_v_thm"])>>
     xcon>>xsimpl)>>
@@ -2373,7 +2376,8 @@ Quote add_cakeml:
   fun check_circuit_arr r nv scp cs =
   let
     val nodes = to_nodes nv scp []
-    val root = var_ilit r
+    val x = var_ilit r
+    val root = node_pos nv x
     val size = max_node nodes root + 1
     val posl = Array.array (nv+1) []
     val negl = Array.array (nv+1) []
@@ -2393,7 +2397,7 @@ Quote add_cakeml:
       Some bad => Inl (overlap_str bad)
     | None =>
       if
-        (if root <= nv then all_contain r cs
+        (if x <= nv then all_contain r cs
         else
           case run_arr True root nodes nv pos neg blank cs vals of
             None => True
@@ -2430,20 +2434,23 @@ Proof
   xlet_autop>>
   xlet_autop>>
   xlet_autop>>
+  xlet_autop>>
   simp[check_circuit_def]>>
   pairarg_tac>>
   rename1`index_scp _ _ _ _ = (ps,qs)`>>
   simp[]>>
   qabbrev_tac`nodes = to_nodes nv scp []`>>
-  qabbrev_tac`root = var_ilit r`>>
+  qabbrev_tac`vr = var_ilit r`>>
+  qabbrev_tac`root = node_pos nv vr`>>
   qabbrev_tac`sz = max_node nodes root + 1`>>
   `root < sz ∧ nodes_bnd sz nodes ∧
-    EVERY (λv. v < sz) (MAP FST scp)` by (
+    EVERY (λv. node_pos nv v < sz) (MAP FST scp)` by (
     qspecl_then [`nodes`,`root`] strip_assume_tac max_node_thm>>
-    `∀v. MEM v (MAP FST scp) ⇔ MEM v (MAP FST nodes)` by
+    `∀v. MEM v (MAP FST scp) ⇒ MEM (node_pos nv v) (MAP FST nodes)` by (
       simp[Abbr`nodes`,MEM_to_nodes]>>
-    fs[Abbr`sz`,nodes_bnd_def,EVERY_MEM,MEM_MAP,FORALL_PROD,PULL_EXISTS,
-      GSYM LE_LT1]>>
+      metis_tac[MEM_MAP])>>
+    fs[Abbr`sz`,nodes_bnd_def,EVERY_MEM,MEM_MAP,EXISTS_PROD,FORALL_PROD,
+      PULL_EXISTS,GSYM LE_LT1]>>
     metis_tac[])>>
   `index_bnd nv sz ps qs` by (
     drule_at (Pos last) index_scp_bnd>>
@@ -2583,7 +2590,7 @@ Proof
     xmatch>>
     xlet_autop>>
     xlet`POSTv bv.
-      &BOOL (if root ≤ nv then all_contain r cs
+      &BOOL (if vr ≤ nv then all_contain r cs
         else run T root nodes nv ps qs blank cs = NONE) bv`
     >- (
       xif

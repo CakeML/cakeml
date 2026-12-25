@@ -19,13 +19,20 @@ Datatype:
   | Orv (num list)
 End
 
-(* The arguments that are nodes, from position i on *)
+(* The place of node v in the arrays. The names of the nodes start above the
+  input variables 1 to nv, and SCPOG files use them in order, without gaps. The
+  arrays are then as long as the circuit; gaps only make them longer. *)
+Definition node_pos_def:
+  node_pos nv v = v - (nv + 1n)
+End
+
+(* The places of the arguments that are nodes, from position i on *)
 (* TMC *)
 Definition child_nodes_def:
   child_nodes nv ls i =
   if i < length ls then
     let x = var_ilit (sub ls i) in
-    if nv < x then x::child_nodes nv ls (i+1)
+    if nv < x then node_pos nv x::child_nodes nv ls (i+1)
     else child_nodes nv ls (i+1)
   else []
 Termination
@@ -44,7 +51,7 @@ End
 Definition to_nodes_def:
   (to_nodes nv [] acc = acc) ∧
   (to_nodes nv ((v,n)::ns) acc =
-    to_nodes nv ns ((v,to_scpnv nv n)::acc))
+    to_nodes nv ns ((node_pos nv v,to_scpnv nv n)::acc))
 End
 
 Definition scpnv_args_def:
@@ -92,7 +99,7 @@ End
 Definition index_scp_def:
   (index_scp nv [] pos neg = (pos,neg)) ∧
   (index_scp nv ((v,n)::ns) pos neg =
-    let (pos,neg) = index_lits nv v (scpn_args n) pos neg in
+    let (pos,neg) = index_lits nv (node_pos nv v) (scpn_args n) pos neg in
       index_scp nv ns pos neg)
 End
 
@@ -112,7 +119,7 @@ Definition blank_sums_def:
   (blank_sums nv [] vals = vals) ∧
   (blank_sums nv ((v,n)::ns) vals =
     blank_sums nv ns
-      (if no_input nv n then LUPDATE all_ones v vals else vals))
+      (if no_input nv n then LUPDATE all_ones (node_pos nv v) vals else vals))
 End
 
 (* Set a bit in the values of some nodes. clash collects the bits that were
@@ -242,13 +249,14 @@ End
 Definition check_circuit_def:
   check_circuit r nv scp Cs =
   let nodes = to_nodes nv scp [] in
-  let root = var_ilit r in
+  let x = var_ilit r in
+  let root = node_pos nv x in
   let size = max_node nodes root + 1 in
   let (pos,neg) =
     index_scp nv scp (REPLICATE (nv+1) []) (REPLICATE (nv+1) []) in
   let zeros = REPLICATE size 0 in
     run F root nodes nv pos neg zeros (var_clauses 1 nv) = NONE ∧
-    if root ≤ nv
+    if x ≤ nv
     then all_contain r Cs
     else run T root nodes nv pos neg (blank_sums nv scp zeros) Cs = NONE
 End
@@ -457,16 +465,25 @@ Definition node_args_def:
   | SOME n => scpn_args n
 End
 
+Theorem node_pos_11:
+  nv < u ∧ nv < v ⇒
+  (node_pos nv u = node_pos nv v ⇔ u = v)
+Proof
+  rw[node_pos_def]
+QED
+
 Theorem index_scp_thm:
   ∀ns pos neg pos' neg'.
   index_scp nv ns pos neg = (pos',neg') ∧
-  ALL_DISTINCT (MAP FST ns) ∧
+  ALL_DISTINCT (MAP FST ns) ∧ EVERY ($< nv) (MAP FST ns) ∧
   LENGTH pos = nv + 1 ∧ LENGTH neg = nv + 1 ⇒
   LENGTH pos' = nv + 1 ∧ LENGTH neg' = nv + 1 ∧
   ∀l u.
     LENGTH (FILTER ($= u) (lit_nodes nv pos' neg' l)) =
     LENGTH (FILTER ($= u) (lit_nodes nv pos neg l)) +
-    if var_ilit l ≤ nv then LENGTH (FILTER ($= l) (node_args ns u)) else 0
+    if var_ilit l ≤ nv
+    then LENGTH (FILTER ($= l) (node_args ns (u + (nv + 1))))
+    else 0
 Proof
   Induct
   >- (
@@ -488,7 +505,8 @@ Proof
   strip_tac>>
   simp[]>>
   rpt gen_tac>>
-  Cases_on`u = v`>>
+  `u = node_pos nv v ⇔ u + (nv + 1) = v` by simp[node_pos_def]>>
+  Cases_on`u + (nv + 1) = v`>>
   gvs[node_args_def,GSYM ALOOKUP_NONE]>>
   rw[]
 QED
@@ -499,17 +517,19 @@ Definition index_ok_def:
   index_ok nv ns pos neg ⇔
   ∀l u.
     LENGTH (FILTER ($= u) (lit_nodes nv pos neg l)) =
-    if var_ilit l ≤ nv then LENGTH (FILTER ($= l) (node_args ns u)) else 0
+    if var_ilit l ≤ nv
+    then LENGTH (FILTER ($= l) (node_args ns (u + (nv + 1))))
+    else 0
 End
 
 Theorem index_ok_MEM:
   index_ok nv ns pos neg ⇒
   (MEM u (FLAT (MAP (lit_nodes nv pos neg) C)) ⇔
-  EXISTS (λl. MEM l C ∧ var_ilit l ≤ nv) (node_args ns u))
+  EXISTS (λl. MEM l C ∧ var_ilit l ≤ nv) (node_args ns (u + (nv + 1))))
 Proof
   strip_tac>>
   `∀l. MEM u (lit_nodes nv pos neg l) ⇔
-    var_ilit l ≤ nv ∧ MEM l (node_args ns u)` by (
+    var_ilit l ≤ nv ∧ MEM l (node_args ns (u + (nv + 1)))` by (
     simp[MEM_LENGTH_FILTER]>>
     fs[index_ok_def]>>
     rw[])>>
@@ -534,7 +554,8 @@ Theorem index_ok_LENGTH:
   ∀C.
   ALL_DISTINCT C ⇒
   LENGTH (FILTER ($= u) (FLAT (MAP (lit_nodes nv pos neg) C))) =
-  LENGTH (FILTER (λl. MEM l C ∧ var_ilit l ≤ nv) (node_args ns u))
+  LENGTH (FILTER (λl. MEM l C ∧ var_ilit l ≤ nv)
+    (node_args ns (u + (nv + 1))))
 Proof
   strip_tac>>
   Induct>>
@@ -640,7 +661,8 @@ QED
 
 Theorem child_nodes_thm:
   ∀nv ls i.
-  child_nodes nv ls i = FILTER ($< nv) (MAP var_ilit (DROP i (toList ls)))
+  child_nodes nv ls i =
+    MAP (node_pos nv) (FILTER ($< nv) (MAP var_ilit (DROP i (toList ls))))
 Proof
   ho_match_mp_tac child_nodes_ind>>
   rpt gen_tac>>
@@ -659,10 +681,11 @@ QED
 Theorem LENGTH_FILTER_nodes:
   (∀l. f l ⇒ var_ilit l ≤ nv) ⇒
   ∀ls.
-  (∀l. MEM l ls ⇒ (g l ⇔ if nv < var_ilit l then h (var_ilit l) else f l)) ⇒
+  (∀l. MEM l ls ⇒
+    (g l ⇔ if nv < var_ilit l then h (node_pos nv (var_ilit l)) else f l)) ⇒
   LENGTH (FILTER g ls) =
   LENGTH (FILTER f ls) +
-  LENGTH (FILTER h (FILTER ($< nv) (MAP var_ilit ls)))
+  LENGTH (FILTER h (MAP (node_pos nv) (FILTER ($< nv) (MAP var_ilit ls))))
 Proof
   strip_tac>>
   Induct>>
@@ -675,11 +698,12 @@ QED
 Theorem EVERY_nodes:
   (∀l. f l ⇒ var_ilit l ≤ nv) ⇒
   ∀ls.
-  (∀l. MEM l ls ⇒ (g l ⇔ if nv < var_ilit l then h (var_ilit l) else f l)) ∧
+  (∀l. MEM l ls ⇒
+    (g l ⇔ if nv < var_ilit l then h (node_pos nv (var_ilit l)) else f l)) ∧
   one_input nv ls ⇒
   (EVERY g ls ⇔
     (EXISTS f ls ∨ EVERY (λl. nv < var_ilit l) ls) ∧
-    EVERY h (FILTER ($< nv) (MAP var_ilit ls)))
+    EVERY h (MAP (node_pos nv) (FILTER ($< nv) (MAP var_ilit ls))))
 Proof
   strip_tac>>
   Induct>>
@@ -731,16 +755,20 @@ Theorem sweep_node_thm:
   Q = (if conj then EVERY else EXISTS) ∧
   (∀l. MEM l (scpn_args n) ⇒
     (eval_scp Q f l ns ⇔
-      if nv < var_ilit l then BIT i (EL (var_ilit l) vals) else f l)) ∧
+      if nv < var_ilit l
+      then BIT i (EL (node_pos nv (var_ilit l)) vals)
+      else f l)) ∧
   one_input_sum nv (v,n) ∧
-  v < LENGTH vals ∧ ¬MEM v (child_nodes nv (scpn_vec n) 0) ∧
-  (BIT i (EL v vals) ⇔ EXISTS f (scpn_args n) ∨ conj ∧ no_input nv n) ∧
+  node_pos nv v < LENGTH vals ∧
+  ¬MEM (node_pos nv v) (child_nodes nv (scpn_vec n) 0) ∧
+  (BIT i (EL (node_pos nv v) vals) ⇔
+    EXISTS f (scpn_args n) ∨ conj ∧ no_input nv n) ∧
   (¬conj ∧ 1 < LENGTH (FILTER f (scpn_args n)) ⇒ BIT i clash) ∧
   (¬conj ∧ overlap_scp EXISTS f ns ⇒ BIT i clash) ∧
-  sweep conj [(v,to_scpnv nv n)] vals clash = (vals',clash') ⇒
+  sweep conj [(node_pos nv v,to_scpnv nv n)] vals clash = (vals',clash') ⇒
   LENGTH vals' = LENGTH vals ∧
-  (∀u. u ≠ v ⇒ EL u vals' = EL u vals) ∧
-  (BIT i (EL v vals') ⇔ eval_scp Q f (&v) ((v,n)::ns)) ∧
+  (∀u. u ≠ node_pos nv v ⇒ EL u vals' = EL u vals) ∧
+  (BIT i (EL (node_pos nv v) vals') ⇔ eval_scp Q f (&v) ((v,n)::ns)) ∧
   (¬conj ⇒
     (BIT i clash' ⇔ BIT i clash ∨ overlap_scp EXISTS f ((v,n)::ns)))
 Proof
@@ -799,17 +827,18 @@ Theorem sweep_thm:
   ∀ns vals clash vals' clash'.
   sweep conj (to_nodes nv ns []) vals clash = (vals',clash') ∧
   scp_ok nv ns ∧
-  EVERY (λv. v < LENGTH vals) (MAP FST ns) ∧
+  EVERY (λv. node_pos nv v < LENGTH vals) (MAP FST ns) ∧
   (∀v n. MEM (v,n) ns ⇒
-    (BIT i (EL v vals) ⇔
+    (BIT i (EL (node_pos nv v) vals) ⇔
       EXISTS f (scpn_args n) ∨ conj ∧ no_input nv n)) ∧
   (¬conj ⇒
     ∀v n. MEM (v,n) ns ∧ 1 < LENGTH (FILTER f (scpn_args n)) ⇒
       BIT i clash) ⇒
   LENGTH vals' = LENGTH vals ∧
-  (∀u. ¬MEM u (MAP FST ns) ⇒ EL u vals' = EL u vals) ∧
+  (∀u. nv < u ∧ ¬MEM u (MAP FST ns) ⇒
+    EL (node_pos nv u) vals' = EL (node_pos nv u) vals) ∧
   (∀l. MEM (var_ilit l) (MAP FST ns) ⇒
-    (BIT i (EL (var_ilit l) vals') ⇔ eval_scp Q f l ns)) ∧
+    (BIT i (EL (node_pos nv (var_ilit l)) vals') ⇔ eval_scp Q f l ns)) ∧
   (¬conj ⇒
     (BIT i clash' ⇔ BIT i clash ∨ overlap_scp EXISTS f ns))
 Proof
@@ -839,17 +868,19 @@ Proof
   fs[scp_ok_def]>>
   `∀l. MEM l (scpn_args n) ⇒
     (eval_scp Q f l ns ⇔
-      if nv < var_ilit l then BIT i (EL (var_ilit l) vals1) else f l)` by (
+      if nv < var_ilit l
+      then BIT i (EL (node_pos nv (var_ilit l)) vals1)
+      else f l)` by (
     rw[]>>
     fs[EVERY_MEM]
     >- metis_tac[NOT_LESS]>>
     metis_tac[eval_scp_input,NOT_LESS])>>
-  `¬MEM v (child_nodes nv (scpn_vec n) 0)` by (
+  `¬MEM (node_pos nv v) (child_nodes nv (scpn_vec n) 0)` by (
     fs[child_nodes_thm,GSYM scpn_args_def,MEM_FILTER,MEM_MAP,EVERY_MEM]>>
-    metis_tac[NOT_LESS])>>
+    metis_tac[NOT_LESS,node_pos_11])>>
   `LENGTH vals' = LENGTH vals1 ∧
-    (∀u. u ≠ v ⇒ EL u vals' = EL u vals1) ∧
-    (BIT i (EL v vals') ⇔ eval_scp Q f (&v) ((v,n)::ns)) ∧
+    (∀u. u ≠ node_pos nv v ⇒ EL u vals' = EL u vals1) ∧
+    (BIT i (EL (node_pos nv v) vals') ⇔ eval_scp Q f (&v) ((v,n)::ns)) ∧
     (¬conj ⇒
       (BIT i clash' ⇔ BIT i clash1 ∨ overlap_scp EXISTS f ((v,n)::ns)))` by (
     match_mp_tac sweep_node_thm>>
@@ -857,9 +888,14 @@ Proof
     metis_tac[])>>
   simp[]>>
   CONJ_TAC >- (
+    rpt strip_tac>>
+    `node_pos nv u ≠ node_pos nv v` by simp[node_pos_11]>>
+    simp[])>>
+  CONJ_TAC >- (
     rpt strip_tac
     >- gvs[eval_scp_def]>>
-    `v ≠ var_ilit l` by metis_tac[]>>
+    `v ≠ var_ilit l ∧ nv < var_ilit l` by metis_tac[scp_ok_lt]>>
+    `node_pos nv (var_ilit l) ≠ node_pos nv v` by simp[node_pos_11]>>
     simp[eval_scp_def]>>
     metis_tac[])>>
   strip_tac>>
@@ -886,13 +922,15 @@ QED
 
 Theorem index_ok_lt:
   index_ok nv ns pos neg ∧
-  EVERY (λv. v < k:num) (MAP FST ns) ⇒
+  EVERY (λv. node_pos nv v < k) (MAP FST ns) ⇒
   EVERY (λv. v < k) (lit_nodes nv pos neg l)
 Proof
   rw[EVERY_MEM]>>
-  first_x_assum irule>>
-  CCONTR_TAC>>
-  gvs[GSYM ALOOKUP_NONE,index_ok_def,MEM_LENGTH_FILTER,node_args_def]
+  `MEM (v + (nv + 1)) (MAP FST ns)` by (
+    CCONTR_TAC>>
+    gvs[GSYM ALOOKUP_NONE,index_ok_def,MEM_LENGTH_FILTER,node_args_def])>>
+  first_x_assum drule>>
+  simp[node_pos_def]
 QED
 
 (* Two true input literals are an overlap by themselves *)
@@ -934,9 +972,9 @@ End
 (* What the values before a batch have to satisfy *)
 Definition blank_ok_def:
   blank_ok conj nv scp blank ⇔
-  EVERY (λv. v < LENGTH blank) (MAP FST scp) ∧
+  EVERY (λv. node_pos nv v < LENGTH blank) (MAP FST scp) ∧
   ∀v n i. MEM (v,n) scp ⇒
-    (BIT i (EL v blank) ⇔ conj ∧ i < 30 ∧ no_input nv n)
+    (BIT i (EL (node_pos nv v) blank) ⇔ conj ∧ i < 30 ∧ no_input nv n)
 End
 
 Theorem batch_bits:
@@ -948,7 +986,7 @@ Theorem batch_bits:
   sweep conj (to_nodes nv scp []) vals clash = (vals',clash') ∧
   f = (λl. i < LENGTH batch ∧ MEM l (toList (EL i batch)) ∧ var_ilit l ≤ nv) ⇒
   if conj
-  then BIT i (EL root vals') ⇔ eval_scp EVERY f (&root) scp
+  then BIT i (EL (node_pos nv root) vals') ⇔ eval_scp EVERY f (&root) scp
   else BIT i clash' ⇔ overlap_scp EXISTS f scp
 Proof
   strip_tac>>
@@ -957,12 +995,12 @@ Proof
     metis_tac[index_ok_lt])>>
   `∀l. f l ⇒ var_ilit l ≤ nv` by simp[]>>
   `∀v. MEM v (clause_nodes nv pos neg batch i) ⇔
-    EXISTS f (node_args scp v)` by (
+    EXISTS f (node_args scp (v + (nv + 1)))` by (
     drule index_ok_MEM>>
     rw[clause_nodes_def])>>
   `¬conj ⇒ ∀v.
     LENGTH (FILTER ($= v) (clause_nodes nv pos neg batch i)) =
-    LENGTH (FILTER f (node_args scp v))` by (
+    LENGTH (FILTER f (node_args scp (v + (nv + 1))))` by (
     drule index_ok_LENGTH>>
     rw[clause_nodes_def]>>
     gvs[EVERY_EL])>>
@@ -971,15 +1009,23 @@ Proof
   simp[]>>
   strip_tac>>
   `∀v n. MEM (v,n) scp ⇒
-    v < LENGTH blank ∧
-    (BIT i (EL v blank) ⇔ conj ∧ no_input nv n) ∧
-    node_args scp v = scpn_args n` by (
+    node_pos nv v < LENGTH blank ∧
+    (BIT i (EL (node_pos nv v) blank) ⇔ conj ∧ no_input nv n) ∧
+    node_args scp (node_pos nv v + (nv + 1)) = scpn_args n` by (
+    rpt gen_tac>>
+    strip_tac>>
+    `nv < v` by (
+      irule scp_ok_lt>>
+      first_assum (irule_at Any)>>
+      simp[MEM_MAP,EXISTS_PROD]>>
+      metis_tac[])>>
+    `node_pos nv v + (nv + 1) = v` by simp[node_pos_def]>>
     fs[blank_ok_def,EVERY_MEM,MEM_MAP,PULL_EXISTS,FORALL_PROD]>>
     metis_tac[scp_ok_node_args])>>
   `¬conj ∧ BIT i clash ⇒
     ∃v n. MEM (v,n) scp ∧ 1 < LENGTH (FILTER f (scpn_args n))` by (
     rw[]>>
-    Cases_on`ALOOKUP scp v`
+    Cases_on`ALOOKUP scp (v + (nv + 1))`
     >- (
       gvs[node_args_def]>>
       Cases_on`BIT i (EL v blank)`>>
@@ -987,7 +1033,7 @@ Proof
     imp_res_tac ALOOKUP_MEM>>
     first_x_assum drule>>
     strip_tac>>
-    gvs[]>>
+    gvs[node_pos_def]>>
     metis_tac[])>>
   `∃Q. Q = if conj then EVERY else EXISTS : (int -> bool) -> int list -> bool` by
     simp[]>>
@@ -1000,9 +1046,9 @@ Proof
     CONJ_TAC >- fs[blank_ok_def]>>
     CONJ_TAC >- metis_tac[]>>
     rw[]>>
-    qexists_tac`v`>>
+    qexists_tac`node_pos nv v`>>
     res_tac>>
-    simp[])>>
+    fs[])>>
   strip_tac>>
   Cases_on`conj`>>
   gvs[]
@@ -1021,7 +1067,8 @@ Theorem batch_thm:
   fill nv pos neg 1 batch blank 0 = (vals,clash) ∧
   sweep conj (to_nodes nv scp []) vals clash = (vals',clash') ⇒
   ((if conj then
-      batch_mask batch - smallnum_and (batch_mask batch) (EL root vals')
+      batch_mask batch -
+        smallnum_and (batch_mask batch) (EL (node_pos nv root) vals')
     else clash') = 0 ⇔
   EVERY (clause_ok conj root nv scp) batch)
 Proof
@@ -1030,7 +1077,7 @@ Proof
     f = (λl. i < LENGTH batch ∧ MEM l (toList (EL i batch)) ∧
       var_ilit l ≤ nv) ⇒
     if conj
-    then BIT i (EL root vals') ⇔ eval_scp EVERY f (&root) scp
+    then BIT i (EL (node_pos nv root) vals') ⇔ eval_scp EVERY f (&root) scp
     else BIT i clash' ⇔ overlap_scp EXISTS f scp` by (
     rpt strip_tac>>
     irule batch_bits>>
@@ -1057,7 +1104,8 @@ Theorem run_thm:
   (conj ⇒ MEM root (MAP FST scp)) ⇒
   ∀Cs.
   (¬conj ⇒ EVERY (λC. ALL_DISTINCT (toList C)) Cs) ⇒
-  (run conj root (to_nodes nv scp []) nv pos neg blank Cs = NONE ⇔
+  (run conj (node_pos nv root) (to_nodes nv scp []) nv pos neg blank Cs =
+    NONE ⇔
     EVERY (clause_ok conj root nv scp) Cs)
 Proof
   strip_tac>>
@@ -1072,7 +1120,8 @@ Proof
     EVERY (clause_ok conj root nv scp) (TAKE 30 Cs) ∧
     EVERY (clause_ok conj root nv scp) (DROP 30 Cs)` by
     metis_tac[TAKE_DROP,EVERY_APPEND]>>
-  `run conj root (to_nodes nv scp []) nv pos neg blank (DROP 30 Cs) = NONE ⇔
+  `run conj (node_pos nv root) (to_nodes nv scp []) nv pos neg blank
+      (DROP 30 Cs) = NONE ⇔
     EVERY (clause_ok conj root nv scp) (DROP 30 Cs)` by (
     first_x_assum irule>>
     Cases_on`Cs`>>
@@ -1108,7 +1157,7 @@ QED
 Theorem MEM_to_nodes:
   ∀ns acc.
   MEM v (MAP FST (to_nodes nv ns acc)) ⇔
-  MEM v (MAP FST ns) ∨ MEM v (MAP FST acc)
+  MEM v (MAP (node_pos nv) (MAP FST ns)) ∨ MEM v (MAP FST acc)
 Proof
   Induct
   >- simp[to_nodes_def]>>
@@ -1155,19 +1204,19 @@ QED
 
 Theorem blank_sums_thm:
   ∀ns vals u.
-  ALL_DISTINCT (MAP FST ns) ∧
-  EVERY (λv. v < LENGTH vals) (MAP FST ns) ⇒
-  EL u (blank_sums nv ns vals) =
+  ALL_DISTINCT (MAP FST ns) ∧ EVERY ($< nv) (MAP FST ns) ∧
+  EVERY (λv. node_pos nv v < LENGTH vals) (MAP FST ns) ∧ nv < u ⇒
+  EL (node_pos nv u) (blank_sums nv ns vals) =
   case ALOOKUP ns u of
-    NONE => EL u vals
-  | SOME n => if no_input nv n then all_ones else EL u vals
+    NONE => EL (node_pos nv u) vals
+  | SOME n => if no_input nv n then all_ones else EL (node_pos nv u) vals
 Proof
   Induct
   >- rw[blank_sums_def]>>
   Cases>>
   rename1`(v,n)::ns`>>
   rw[blank_sums_def]>>
-  gvs[GSYM ALOOKUP_NONE,EL_LUPDATE]
+  gvs[GSYM ALOOKUP_NONE,EL_LUPDATE,node_pos_11]
 QED
 
 Theorem conf_inv_scp_ok:
@@ -1227,12 +1276,16 @@ Proof
   rename1`index_scp _ _ _ _ = (ps,qs)`>>
   simp[]>>
   qmatch_goalsub_abbrev_tac`REPLICATE sz 0`>>
-  `EVERY (λv. v < sz) (MAP FST sc.scp) ∧ var_ilit r < sz` by (
-    qspecl_then [`to_nodes pc.nv sc.scp []`,`var_ilit r`] strip_assume_tac
-      max_node_thm>>
-    `∀v. MEM v (MAP FST sc.scp) ⇔
-      MEM v (MAP FST (to_nodes pc.nv sc.scp []))` by simp[MEM_to_nodes]>>
-    fs[Abbr`sz`,EVERY_MEM,MEM_MAP,FORALL_PROD,PULL_EXISTS,GSYM LE_LT1]>>
+  `EVERY ($< pc.nv) (MAP FST sc.scp)` by (
+    rw[EVERY_MEM]>>
+    metis_tac[scp_ok_lt])>>
+  `EVERY (λv. node_pos pc.nv v < sz) (MAP FST sc.scp)` by (
+    qspecl_then [`to_nodes pc.nv sc.scp []`,`node_pos pc.nv (var_ilit r)`]
+      strip_assume_tac max_node_thm>>
+    rw[EVERY_MEM]>>
+    `MEM (node_pos pc.nv v) (MAP FST (to_nodes pc.nv sc.scp []))` by
+      metis_tac[MEM_to_nodes,MEM_MAP]>>
+    fs[Abbr`sz`,EVERY_MEM,MEM_MAP,EXISTS_PROD,FORALL_PROD,GSYM LE_LT1]>>
     metis_tac[])>>
   `index_ok pc.nv sc.scp ps qs` by (
     drule index_scp_thm>>
@@ -1245,7 +1298,7 @@ Proof
     rw[]>>
     res_tac>>
     simp[EL_REPLICATE])>>
-  `run F (var_ilit r) (to_nodes pc.nv sc.scp []) pc.nv ps qs
+  `run F (node_pos pc.nv (var_ilit r)) (to_nodes pc.nv sc.scp []) pc.nv ps qs
       (REPLICATE sz 0) (var_clauses 1 pc.nv) = NONE ⇔
     ∀x. 1 ≤ x ∧ x ≤ pc.nv ⇒
       ¬overlap_scp EXISTS (λl. var_ilit l = x) sc.scp` by (
@@ -1273,7 +1326,7 @@ Proof
   `blank_ok T pc.nv sc.scp (blank_sums pc.nv sc.scp (REPLICATE sz 0))` by (
     fs[blank_ok_def]>>
     rpt strip_tac>>
-    `v < sz ∧ ALOOKUP sc.scp v = SOME n` by (
+    `node_pos pc.nv v < sz ∧ pc.nv < v ∧ ALOOKUP sc.scp v = SOME n` by (
       fs[EVERY_MEM,MEM_MAP,PULL_EXISTS,FORALL_PROD,conf_inv_def]>>
       metis_tac[ALOOKUP_ALL_DISTINCT_MEM])>>
     `ALL_DISTINCT (MAP FST sc.scp)` by fs[conf_inv_def]>>
@@ -1349,7 +1402,7 @@ QED
 Theorem index_scp_bnd:
   ∀ns ps qs.
   index_bnd nv n ps qs ∧
-  EVERY (λv. v < n) (MAP FST ns) ∧
+  EVERY (λv. node_pos nv v < n) (MAP FST ns) ∧
   index_scp nv ns ps qs = (ps1,qs1) ⇒
   index_bnd nv n ps1 qs1
 Proof
