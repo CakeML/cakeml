@@ -176,7 +176,7 @@ val _ = cml_m_trans st_ex_FIRST_def;
 val _ = cml_m_trans (respill_def |> REWRITE_RULE [MEMBER_INTRO]);
 val _ = cml_m_trans do_coalesce_def;
 
-val _ = cml_m_trans reset_move_related_def;
+val _ = cml_m_trans mark_move_related_def;
 val _ = cml_m_trans (do_prefreeze_def |> REWRITE_RULE [rewrite_subs]);
 val _ = cml_m_trans do_freeze_def;
 

@@ -469,7 +469,7 @@ val add_reg_alloc_compset = extend_compset
     reg_allocTheory.st_ex_FIRST_def,
     reg_allocTheory.do_coalesce_def,
     reg_allocTheory.is_not_coalesced_def,
-    reg_allocTheory.reset_move_related_def,
+    reg_allocTheory.mark_move_related_def,
     reg_allocTheory.do_prefreeze_def,
     reg_allocTheory.do_freeze_def,
     reg_allocTheory.ratio_lt_def,

@@ -30,6 +30,9 @@ val _ = hide "state";
 
   2) adjacency lists are ALWAYS sorted
 
+  3) When do_prefreeze runs, only nodes of the freeze and spill worklists
+     can be move related
+
   assign_Stemps reuses coalesced for its classes, so 1) no longer holds from
   then on.
 *)
@@ -804,22 +807,16 @@ End
 
 *)
 
-Definition reset_move_related_def:
-  reset_move_related ls =
-  do
-    d <- get_dim;
-    (* zero out move_related *)
-    st_ex_FOREACH (COUNT_LIST d) (λx. update_move_related x F);
-    (* reset to correct values *)
+Definition mark_move_related_def:
+  mark_move_related ls =
     st_ex_FOREACH ls (λ(_,(x,y)).
         do
-          (* make sure fixed are kept as NOT move_related *)
+          (* Fixed nodes are never move related *)
           bx <- is_Fixed x;
           by <- is_Fixed y;
           update_move_related x (~bx);
           update_move_related y (~by)
         od)
-  od
 End
 
 Definition do_prefreeze_def:
@@ -834,7 +831,11 @@ Definition do_prefreeze_def:
 
     uam_pre <- get_unavail_moves_wl;
     uam <- st_ex_FILTER (λ(_,(x,y)).consistency_ok x y) uam_pre [];
-    reset_move_related uam;
+    (* only nodes of the freeze and spill worklists can be move related
+       (invariant 3) *)
+    st_ex_FOREACH fwl (λx. update_move_related x F);
+    st_ex_FOREACH swl (λx. update_move_related x F);
+    mark_move_related uam;
     uam <- set_unavail_moves_wl uam;
 
     (ltkfreeze,ltksimp) <- st_ex_PARTITION (move_related_sub) fwl [] [];
@@ -1509,7 +1510,7 @@ Definition init_alloc1_heu_def:
 
     st_ex_FOREACH ds do_upd_coalesce;
     set_avail_moves_wl (sort_moves moves);
-    reset_move_related moves;
+    mark_move_related moves;
 
     (ltk,gtk) <- st_ex_PARTITION (split_degree d k) allocs [] [];
     (ltkfreeze,ltksimp) <- st_ex_PARTITION (move_related_sub) ltk [] [];

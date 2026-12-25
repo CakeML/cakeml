@@ -3143,30 +3143,22 @@ Proof
   first_x_assum (qspec_then `ss` assume_tac)>>fs[Abbr`ss`]
 QED
 
-Theorem reset_move_related_success[local]:
+Theorem mark_move_related_success[local]:
   ∀ls s.
   good_ra_state s ∧
   EVERY (λ(p,(x,y)). x < s.dim ∧ y < s.dim) ls
   ⇒
   ∃mv.
-  reset_move_related ls s = (M_success (), s with move_related:= mv) ∧
+  mark_move_related ls s = (M_success (), s with move_related:= mv) ∧
   LENGTH mv = s.dim
 Proof
-  rw[reset_move_related_def]>>fs msimps>>
-  fs[get_dim_def]>>
-  `EVERY (\v. v< LENGTH s.move_related) (COUNT_LIST s.dim)` by
-    fs[EVERY_MEM,MEM_COUNT_LIST,good_ra_state_def]>>
-  drule st_ex_FOREACH_update_move_related>>
-  disch_then(qspec_then `F` assume_tac)>>
-  rw[]>>simp[]>>
-  pop_assum mp_tac>>
-  ntac 2 (last_x_assum mp_tac)>>
-  map_every qid_spec_tac [`s`,`lss`,`ls`]>>
-  rpt (pop_assum kall_tac)>>
-  Induct>>fs[st_ex_FOREACH_def]>>fs msimps>>
+  Induct>>fs[mark_move_related_def,st_ex_FOREACH_def]>>fs msimps>>
   fs[ra_state_component_equality,good_ra_state_def]>>
   fs[FORALL_PROD]>>rw[]>>
-  fs[is_Fixed_def]>>fs msimps
+  fs[is_Fixed_def]>>fs msimps>>
+  qmatch_goalsub_abbrev_tac`st_ex_FOREACH _ _ ss`>>
+  first_x_assum (qspec_then `ss` mp_tac)>>
+  simp[Abbr`ss`]
 QED
 
 Theorem do_prefreeze_success[local]:
@@ -3191,10 +3183,18 @@ Proof
   (Q.ISPECL_THEN [`s.unavail_moves_wl`] mp_tac st_ex_FILTER_consistency_ok )>>
   disch_then (qspecl_then [`[]`,`s with spill_wl := ts'`] assume_tac)>>
   rfs[good_ra_state_def]>>
-  Q.ISPECL_THEN [`ts''`,`s with spill_wl := ts'`] mp_tac reset_move_related_success>>
+  qspecl_then[`ts`,`s with spill_wl := ts'`,`F`] mp_tac st_ex_FOREACH_update_move_related>>
+  impl_tac>- simp[]>>
+  strip_tac>>simp[]>>
+  qmatch_goalsub_abbrev_tac`st_ex_FOREACH _ _ s1`>>
+  qspecl_then[`ts'`,`s1`,`F`] mp_tac st_ex_FOREACH_update_move_related>>
+  impl_tac>- simp[Abbr`s1`]>>
+  strip_tac>>simp[Abbr`s1`]>>
+  qmatch_goalsub_abbrev_tac`mark_move_related _ s2`>>
+  Q.ISPECL_THEN [`ts''`,`s2`] mp_tac mark_move_related_success>>
   impl_tac>-
-    fs[good_ra_state_def]>>
-  rw[]>>simp[]>>
+    fs[good_ra_state_def,Abbr`s2`]>>
+  rw[]>>simp[Abbr`s2`]>>
   qmatch_goalsub_abbrev_tac`_ _ _ [] [] ss`>>
   `EVERY (λx. x < LENGTH ss.move_related) ts` by
     fs[Abbr`ss`]>>
@@ -3482,7 +3482,7 @@ Proof
   simp[]>>
   fs[ra_state_component_equality]>>
   qmatch_goalsub_abbrev_tac`_ moves ss`>>
-  Q.ISPECL_THEN [`moves`,`ss`] mp_tac  reset_move_related_success>>
+  Q.ISPECL_THEN [`moves`,`ss`] mp_tac  mark_move_related_success>>
   impl_tac>-
     (fs[good_ra_state_def,Abbr`ss`]>>
     fs[EVERY_MEM,FORALL_PROD,sort_moves_def]>>

@@ -805,13 +805,8 @@ structure reg_alloc = struct
                      end)))))
                     end)
                     end)
-                    val  reset_move_related =
+                    val  mark_move_related =
                   (fn  v12 =>
-                    let val  v11 = !( dim)
-                        val  v10 =
-                      st_ex_foreach (count_list v11) (fn  v1 =>
-                        (Array.update ( move_related, v1, (0 < 0))))
-                    in
                       st_ex_foreach v12 (fn  v9 =>
                       (case  v9
                       of  (v8,v7) =>  (case  v7
@@ -821,8 +816,7 @@ structure reg_alloc = struct
                         Array.update ( move_related, v6, (not v4))
                       in
                         Array.update ( move_related, v5, (not v3))
-                      end))))
-                    end)
+                      end)))))
                     val  do_prefreeze =
                   (fn  v21 =>
                     let val  v20 = !( freeze_wl)
@@ -836,7 +830,9 @@ structure reg_alloc = struct
                         (case  v5
                         of  (v4,v3) =>  (case  v3
                         of  (v2,v1) =>  (consistency_ok v2 v1)))) v15 []
-                         val  v13 = reset_move_related v14
+                         val  () = st_ex_foreach v19 (fn  x => Array.update ( move_related, x, false))
+                         val  () = st_ex_foreach v17 (fn  x => Array.update ( move_related, x, false))
+                         val  v13 = mark_move_related v14
                         val  v12 = unavail_moves_wl := v14
                         val  v11 =
                       st_ex_partition (fn  v6 =>
@@ -1267,7 +1263,7 @@ structure reg_alloc = struct
                             end))
                             val  v17 = st_ex_foreach v20 do_upd_coalesce
                             val  v16 = avail_moves_wl := (sort_moves v23)
-                            val  v15 = reset_move_related v23
+                            val  v15 = mark_move_related v23
                             val  v14 =
                           st_ex_partition (split_degree v21 v22) v19 [] []
                          in
