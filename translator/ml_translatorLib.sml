@@ -1,6 +1,18 @@
 (*
   The HOL to CakeML translator itself.
-  The main entry point is the translate function.
+  The main entry points are cml_trans and cml_trans_pre, and their variants
+  cml_auto_trans and cml_auto_trans_pre, which translate the definitions of
+  constants that have not been translated yet, cml_trans_ho_pre etc., which
+  also give function-typed parameters preconditions, and cml_abs_trans etc.
+  for abstract translations.
+
+  Sections: utilities; translator settings; the translator's state
+  (certificate theorems and program, type information); names of CakeML
+  identifiers; timing; saving and loading the state; registering datatypes;
+  PMATCH; builtin operations; preprocessing of definitions; hol2deep, which
+  translates terms; preconditions; the main translation routines; declaring
+  translated functions; CakeML signatures; the entry points; concretisation
+  of abstract translations.
 *)
 structure ml_translatorLib :> ml_translatorLib =
 struct
@@ -14,12 +26,21 @@ open ml_translatorTheory ml_translatorSyntax intLib;
 open arithmeticTheory listTheory combinTheory pairTheory pairLib;
 open integerTheory intLib ml_optimiseTheory ml_pmatchTheory;
 open mlstringLib mlstringSyntax mlvectorSyntax packLib ml_progTheory ml_progLib
+open ml_translatorStateLib
 local open integer_wordSyntax permLib comparisonTheory in end
+
+(******************************************************************************
+
+  Utilities and frequently used terms
+
+******************************************************************************)
 
 val ERR = mk_HOL_ERR "ml_translatorLib";
 
 val RW = REWRITE_RULE;
 val RW1 = ONCE_REWRITE_RULE;
+
+val match_term = quick_match_term;
 
 fun allowing_rebind f = HOLFlags.trace ("Theory.allow_rebinds", 1) f
 
@@ -45,10 +66,6 @@ local
      ("nsLookup",``nsLookup (e:('a,'b,v) namespace) s = SOME (x:v)``),
          (*TODO: Should this be e or e.v?*)
      ("eq remove",``!b x. Eq b x = (b:'a->v->bool)``),
-     ("map pat",``MAP (f:'a->'b)``),
-     ("filter pat",``FILTER (f:'a->bool)``),
-     ("every pat",``EVERY (f:'a->bool)``),
-     ("exists pat",``EXISTS (f:'a->bool)``),
      ("n = 0",``(n = (0:num))``),
      ("0 = n",``(0 = (n:num))``),
      ("bind",``(Con(SOME(Short«Bind»)) [])``),
@@ -56,22 +73,16 @@ local
      ("arrow eq",``Arrow (Eq a (x:'a)) (b:'b->v->bool)``),
      ("precond = T",``!b. PRECONDITION b = T``),
      ("WF",``WF:('a -> 'a -> bool) -> bool``),
-     ("COND",``COND:bool -> 'a -> 'a -> 'a``),
      ("not eq",``~(x = y:'a)``),
      ("lookup_cons eq",``lookup_cons n env = x``),
      ("Eval Var",``Eval env (Var n) (a (y:'a))``),
-     ("PMATCH_ROW",``(PMATCH_ROW f1 f2):('a -> 'c) -> 'b -> 'c option``),
      ("PMATCH_ROW_T",``(PMATCH_ROW (f1:'a->'b) (K T) f3):'b -> 'c option``),
      ("PMATCH",``PMATCH x (l :('a -> 'b option) list)``),
      ("evaluate_pat",``evaluate (_ : α semanticPrimitives$state) _ _``),
      ("PreImp_Eval",``PreImp _ (Eval _ _ _)``),
      ("nsLookup_pat",``nsLookup (env:(α,β,γ) namespace) name``),
      ("pmatch_eq_Match_type_error",``pmatch _ _ _ _ _ = Match_type_error``),
-     ("auto eq proof 1",``!x1:α x2:β x3:γ x4:δ. bbb``),
-     ("auto eq proof 2",``!x1:α x2:β. bbb ==> bbbb``),
      ("remove lookup_cons",``!x1 x2 x3. (lookup_cons x1 x2 = SOME x3) = T``),
-     ("no_closure_pat",``!(x:α) v. p x v ==> no_closures v``),
-     ("types_match_pat",``!x1:α v1 x2:α v2. p x1 v1 /\ p x2 v2 ==> types_match v1 v2``),
      ("prim_exn_list",prim_exn_list),
      ("list-type-char",``LIST_TYPE CHAR``),
      ("OPTION_TYPE_SIMP",``!OPTION_TYPE x. CONTAINER OPTION_TYPE
@@ -83,61 +94,9 @@ in
 end (* local *)
 fun primCases_on tm = Cases_on [ANTIQUOTE tm]
 
-fun print_time s f x = f x
-(*
-let
-  val () = print "Starting "
-  val () = print s
-  val () = print "...\n"
-  val r = time f x
-  val () = print s
-  val () = print " done\n"
-in r end
-*)
-
 exception UnableToTranslate of term;
 exception UnsupportedType of hol_type;
 exception NotFoundVThm of term;
-
-(* non-persistent state *)
-
-local
-  val use_string_type_ref = ref false;
-  val use_sub_check_ref = ref false; (* whether to default to checked num - *)
-  val finalise_function = ref (I:unit -> unit);
-in
-  fun use_string_type b =
-    (use_string_type_ref := b;
-     if b then print "Translator now treats `char list` as a CakeML string.\n"
-     else print "Translator now treats `char list` as a list of characters in CakeML.\n");
-  fun use_hol_string_type () = !use_string_type_ref
-  fun use_sub_check b =
-    (use_sub_check_ref := b;
-     if b then print "Translator now uses checked subtraction on num.\n"
-     else print "Translator now generates side conditions for subtraction on num.\n");
-  fun sub_check () = !use_sub_check_ref
-  fun sub_generates_precondition () = not (sub_check ())
-  fun add_finalise_function f = let
-    val old_f = !finalise_function
-    in (finalise_function := (fn () => (old_f (); f ()))) end
-  fun run_finalise_function () = (!finalise_function) ()
-end
-
-
-(* / non-persistent state *)
-
-
-(* code for managing state of certificate theorems *)
-
-fun MY_MP name th1 th2 =
-  MP th1 th2 handle e =>
-    let
-      val _ = print ("\n\n "^name^" MP th1 th2 failed, th1 is:\n\n")
-      val _ = print_thm th1
-      val _ = print "\n\nth2 is:\n\n"
-      val _ = print_thm th2
-      val _ = print "\n\n"
-    in raise e end
 
 fun reraise fname message r = raise (ERR fname (message ^ ": " ^ message_of r))
 
@@ -158,21 +117,6 @@ val no_locs = prim_mk_const {Name = "NoLocs", Thy = "ast"}
 val word8 = wordsSyntax.mk_int_word_type 8
 val word = wordsSyntax.mk_word_type alpha
 val venvironment = mk_environment v_ty
-val empty_dec_list = listSyntax.mk_nil astSyntax.dec_ty;
-val Dtype_x = astSyntax.mk_Dtype
-                (no_locs,
-                 mk_var("x",#1(dom_rng(#2(dom_rng(type_of astSyntax.Dtype_tm))))));
-val Dletrec_funs = astSyntax.mk_Dletrec
-                    (no_locs,
-                     mk_var("funs",#1(dom_rng(#2(dom_rng(type_of astSyntax.Dletrec_tm))))));
-val Dexn_n_l =
-  let val args = tl(#1(boolSyntax.strip_fun(type_of astSyntax.Dexn_tm))) in
-    astSyntax.mk_Dexn (no_locs,mk_var("n",el 1 args), mk_var("l",el 2 args))
-  end
-val Dlet_v_x =
-  let val args = tl(#1(boolSyntax.strip_fun(type_of astSyntax.Dlet_tm))) in
-    astSyntax.mk_Dlet (no_locs,mk_var("v",el 1 args), mk_var("x",el 2 args))
-  end
 fun Dtype ls = astSyntax.mk_Dtype
                 (no_locs,
                 listSyntax.mk_list(ls,listSyntax.dest_list_type
@@ -191,14 +135,6 @@ val env_tm = mk_var("env",venvironment)
 val cl_env_tm = mk_var("cl_env",venvironment)
 val state_refs_tm = prim_mk_const{Name=TypeBasePure.mk_recordtype_fieldsel {fieldname="refs",tyname="state"},Thy="semanticPrimitives"}
 val state_ptr_eq_oracle_tm = prim_mk_const{Name=TypeBasePure.mk_recordtype_fieldsel {fieldname="ptr_eq_oracle",tyname="state"},Thy="semanticPrimitives"}
-fun mk_tid name =
-  optionSyntax.mk_some
-    (astSyntax.mk_Short
-      (mlstringSyntax.mk_mlstring name))
-val true_tid = mk_tid "true"
-val false_tid = mk_tid "false"
-val true_exp_tm = (Eval_Val_BOOL_TRUE |> concl |> rator |> rand)
-val false_exp_tm = (Eval_Val_BOOL_FALSE |> concl |> rator |> rand)
 
 fun D th = let
   val th = th |> DISCH_ALL |> PURE_REWRITE_RULE [AND_IMP_INTRO]
@@ -228,9 +164,135 @@ fun remove_Eq_from_v_thm th = let
 fun normalise_assums th =
   th |> DISCH_ALL |> PURE_REWRITE_RULE[GSYM AND_IMP_INTRO] |> UNDISCH_ALL
 
-(* new state *)
+fun dest_args tm =
+  let val (x,y) = dest_comb tm in dest_args x @ [y] end
+  handle HOL_ERR _ => []
+
+fun list_dest f tm =
+  let val (x,y) = f tm in list_dest f x @ list_dest f y end
+  handle HOL_ERR _ => [tm];
+
+fun dest_fun_type ty = let
+  val (name,args) = dest_type ty
+  in if name = "fun" then (el 1 args, el 2 args) else failwith("not fun type") end
+
+fun mk_fun_type ty1 ty2 = mk_type("fun",[ty1,ty2])
+
+fun list_mk_fun_type [ty] = ty
+  | list_mk_fun_type (ty1::tys) =
+      mk_fun_type ty1 (list_mk_fun_type tys)
+  | list_mk_fun_type _ = fail()
+
+fun domain ty = ty |> dest_fun_type |> fst;
+fun codomain ty = ty |> dest_fun_type |> snd;
+
+fun every [] = true
+  | every (x::xs) = x andalso every xs
+
+fun comma [] = ""
+  | comma [x] = x
+  | comma (x::xs) = x ^ ", " ^ comma xs
+
+fun force_thm_the (SOME x) = x | force_thm_the NONE = TRUTH
+
+fun the (SOME x) = x | the _ = failwith("the of NONE")
+
+(* like total, but only HOL_ERR gives NONE: other exceptions propagate *)
+fun total_hol_err f x = SOME (f x) handle HOL_ERR _ => NONE
+
+(* the innermost subterm whose translation raised an error, and the error's
+   message: recorded as the error passes through hol2deep (the outer
+   subterms see the same message), and printed if the translation fails *)
+val failed_subterm = ref (NONE : (term * string) option);
+
+fun note_failed_subterm tm e =
+  case e of
+    HOL_ERR r => let
+      val msg = message_of r
+      in case !failed_subterm of
+           SOME (_, m) => if m <> "" andalso String.isSubstring m msg then ()
+                          else failed_subterm := SOME (tm, msg)
+         | NONE => failed_subterm := SOME (tm, msg) end
+  | _ => ()
+
+fun reset_failed_subterm () = failed_subterm := NONE
+
+(* prints the subterm whose translation raised e, if it is known *)
+fun print_failed_subterm e =
+  case (e, !failed_subterm) of
+    (HOL_ERR r, SOME (t, m)) =>
+      if String.isSubstring m (message_of r) then
+        print ("The error arose in the translation of:\n\n  " ^
+               term_to_string t ^ "\n\n")
+      else ()
+  | _ => ()
+
+fun clean_lowercase s = let
+  fun f c = if #"a" <= c andalso c <= #"z" then implode [c] else
+            if #"A" <= c andalso c <= #"Z" then implode [chr (ord c + 32)] else
+            if #"0" <= c andalso c <= #"9" then implode [c] else
+            if c = #"," then "pair" else
+            if mem c [#"_",#"'"] then implode [c] else ""
+  in String.translate f s end;
+
+fun clean_uppercase s = let
+  fun f c = if #"a" <= c andalso c <= #"z" then implode [chr (ord c - 32)] else
+            if #"A" <= c andalso c <= #"Z" then implode [c] else
+            if #"0" <= c andalso c <= #"9" then implode [c] else
+            if c = #"," then "PAIR" else
+            if mem c [#"_",#"'"] then implode [c] else ""
+  in String.translate f s end;
+
+val quietDefine = (* quiet version of Define -- by Anthony Fox *)
+  Lib.with_flag (Feedback.emit_WARNING, false) $
+  Lib.with_flag (Feedback.emit_ERR, false) $
+  Lib.with_flag (Feedback.emit_MESG, false) $
+  HOLFlags.trace ("Definition.auto_tgoal", 0) $
+  allowing_rebind $
+    TotalDefn.Define
+
+(******************************************************************************
+
+  Translator settings (not saved in the theory)
+
+******************************************************************************)
+
+local
+  val use_string_type_ref = ref false;
+  val use_sub_check_ref = ref false; (* whether to default to checked num - *)
+  val finalise_function = ref (I:unit -> unit);
+in
+  fun use_string_type b =
+    (use_string_type_ref := b;
+     if b then print "Translator now treats `char list` as a CakeML string.\n"
+     else print "Translator now treats `char list` as a list of characters in CakeML.\n");
+  fun use_hol_string_type () = !use_string_type_ref
+  fun use_sub_check b =
+    (use_sub_check_ref := b;
+     if b then print "Translator now uses checked subtraction on num.\n"
+     else print "Translator now generates preconditions for subtraction on num.\n");
+  fun sub_check () = !use_sub_check_ref
+  fun sub_generates_precondition () = not (sub_check ())
+  fun add_finalise_function f = let
+    val old_f = !finalise_function
+    in (finalise_function := (fn () => (old_f (); f ()))) end
+  fun run_finalise_function () = (!finalise_function) ()
+end
+
+(******************************************************************************
+
+  State: certificate theorems, constructor names and the CakeML program
+
+******************************************************************************)
 
 val clean_on_exit = ref false;
+
+(* assumptions of the form produced by lookup_abs_v_thm, i.e.
+     !x1 ... xn. PRECONDITION (...) ==> Eval env (Var name) ... *)
+fun is_abs_assum tm = let
+  val tm1 = snd (strip_forall tm)
+  val tm2 = snd (dest_imp tm1) handle HOL_ERR _ => tm1
+  in is_Eval tm2 end;
 
 (* make the qualified identifier for some item, where "base" is its base name
    (parameter of Short) in its local scope, mods is the module scope it was
@@ -247,37 +309,62 @@ fun mk_qualified_relative_name curr_mods mods base = let
   in mk_name rel_mods base_nm end
 
 local
-  val v_thms = ref ([] : (string (* name: "name" *) *
-                          string (* ML name: "mlname" *) *
-                          term (* HOL term: name *) *
-                          thm (* certificate:
-                                  (concrete mode)
-                                    |- A name name_v
-                                  (abstract mode)
-                                    |- Eval env (Var (Short "mlname")) (A name) (inside module, or no module)
-                                    |- Eval env (Var (Long "modname" "mlname")) (A name) (after module) *) *
-                          thm (* precond definition: |- T or |- name_side ... = ... or user-provided *) *
-                          string list (* module scope *)) list);
-  val eval_thms = ref ([] : (string (* name *) *
-                            term (* HOL term *) *
-                            thm (* certificate: Eval env exp (P tm) *)) list);
-  val prog_state = ref ml_progLib.init_state;
-  val cons_name_state = ref ([] : (string  *       (* %%thy%%type%%ctor *)
-                                  (term *         (* constructor name  *)
-                                   string list) (* module scope *)) list);
-  val type_mod_state = ref ([] : (string * (* type name *)
-                                  string list (* module scope *)) list);
+  type v_thm = string (* name: "name" *) *
+               string (* ML name: "mlname" *) *
+               term (* HOL term: name *) *
+               thm (* certificate:
+                       (concrete mode)
+                         |- A name name_v
+                       (abstract mode)
+                         |- Eval env (Var (Short "mlname")) (A name) *) *
+               thm (* precond definition: |- T or |- name_pre ... = ... or user-provided *) *
+               string list (* module scope *)
+  val empty_v_thms = table_empty
+    {pattern = (fn ((_,_,tm,_,_,_):v_thm) => tm),
+     name = (fn ((_,ml_name,_,_,_,_):v_thm) => ml_name)}
+  val empty_eval_thms = [] : (string (* name *) *
+                              term (* HOL term *) *
+                              thm (* certificate: Eval env exp (P tm) *)) list
+  val empty_cons_names = ilist_empty String.compare fst
+                 : (string, string  *       (* %%thy%%type%%ctor *)
+                            (term *         (* constructor name  *)
+                             string list)   (* module scope *)) ilist
+  val empty_type_mods = ilist_empty String.compare fst
+                 : (string, string *        (* type name *)
+                            string list     (* module scope *)) ilist
+  val v_thms = ref empty_v_thms
+  val eval_thms = ref empty_eval_thms
+  val prog_state = ref ml_progLib.init_state
+  val cons_name_state = ref empty_cons_names
+  val type_mod_state = ref empty_type_mods
+  (* the state that the translation in this theory started from *)
+  val base_state =
+    ref (empty_eval_thms, ml_progLib.init_state, empty_cons_names, empty_type_mods)
+  (* strict abstract mode, where the program must not be updated *)
+  val strict_abs_mode = ref false
 in
   fun get_ml_name (_:string,nm:string,_:term,_:thm,_:thm,_:string list) = nm
   fun get_const (_:string,_:string,tm:term,_:thm,_:thm,_:string list) = tm
+  fun get_name (name:string,_:string,_:term,_:thm,_:thm,_:string list) = name
   fun get_cert (_:string,_:string,_:term,th:thm,_:thm,_:string list) = th
+  fun get_scope (_:string,_:string,_:term,_:thm,_:thm,mods:string list) = mods
   fun get_pre (_:string,_:string,_:term,_:thm,th:thm,_:string list) = th
-  fun get_v_thms () = !v_thms
+  fun is_abs_v_thm (_,_,_,th,_,_) = is_Eval (concl th)
   fun v_thms_reset () =
-    (v_thms := [];
-     eval_thms := [];
+    (v_thms := empty_v_thms;
+     eval_thms := empty_eval_thms;
      prog_state := ml_progLib.init_state);
-  fun ml_prog_update f = (prog_state := f (!prog_state));
+  fun set_strict_abs_mode b = (strict_abs_mode := b)
+  fun check_not_strict_abs name msg =
+    if !strict_abs_mode then raise ERR name
+      ("not possible in strict abstract mode, i.e. after a call to " ^
+       "abs_translation_extends: " ^ msg)
+    else ()
+  fun ml_prog_update f =
+    (check_not_strict_abs "ml_prog_update" "the CakeML program cannot be \
+       \updated (use cml_abs_trans instead of cml_trans, and translate types \
+       \in one of the extended theories)";
+     prog_state := f (!prog_state));
   fun get_ml_prog_state () = (!prog_state)
   fun get_curr_env () = get_env (!prog_state);
   fun get_curr_state () = get_state (!prog_state);
@@ -293,47 +380,64 @@ in
     val modules = get_curr_modules ()
     val _ = if Teq (concl pre_def) then () else
             (print ("\nWARNING: " ^ml_name^" has a precondition.\n\n"))
-    in (v_thms := (name,ml_name,tm,th,pre_def,modules) :: (!v_thms)) end;
-  fun filter_v_thms f = let
-    val xs = (!v_thms)
-    val ys = filter f xs
-    val _ = (v_thms := ys)
-    in length xs - length ys end
-  (* if the order didn't matter...
-  fun replace_v_thm c th = let
-    val (found_v_thms,left_v_thms) = partition (same_const c o get_const) (!v_thms)
-    val (name,ml_name,_,_,pre,m) = hd found_v_thms
-  in v_thms := (name,ml_name,c,th,pre,m) :: left_v_thms end
-  *)
-  fun replace_v_thm c th = let
-    fun f [] = failwith "replace_v_thm: not found"
-      | f ((name,ml_name,c',th',pre,m)::vths) =
-        if same_const c c' then ((name,ml_name,c,th,pre,m)::vths)
-        else (name,ml_name,c',th',pre,m)::f vths
-    in v_thms := f (!v_thms) end
+    in (v_thms := table_add (name,ml_name,tm,th,pre_def,modules) (!v_thms)) end;
+  fun filter_v_thm_entries f = let
+    val ids = table_entries (!v_thms) |> filter (not o f) |> map fst
+    val _ = (v_thms := foldl (fn (id,t) => table_delete id t) (!v_thms) ids)
+    in length ids end
+  fun is_changed_v_thm id = table_changed id (!v_thms)
+  (* replaces the certificate of an entry; this happens when the entry is
+     concretised, which makes it a part of the current module *)
+  fun replace_v_thm id th = let
+    val (name,ml_name,tm,_,pre,_) = table_lookup id (!v_thms)
+    val entry = (name,ml_name,tm,th,pre,get_curr_modules ())
+    in v_thms := table_update id entry (!v_thms) end
   fun add_user_proved_v_thm th = let
     val th = UNDISCH_ALL th
     val v = th |> concl |> rand
     val _ = (type_of v = v_ty) orelse failwith("add_user_proved_v_thm not a v thm")
     val tm = th |> concl |> rator |> rand
     val (name,ml_name,_,_,_,module_name) = first (fn (name,ml_name,tm,th,_,_) =>
-          aconv (th |> concl |> rand) v) (!v_thms)
-    in ((v_thms := (name,ml_name,tm,th,TRUTH,module_name) :: (!v_thms)); th) end;
-  fun get_bare_v_thm const = first (can (C match_term const) o get_const) (!v_thms)
+          aconv (th |> concl |> rand) v) (table_items (!v_thms))
+    in (v_thms := table_add (name,ml_name,tm,th,TRUTH,module_name) (!v_thms); th) end;
+  fun delete_v_thm id = (v_thms := table_delete id (!v_thms))
+  fun get_v_thm_entries const = table_match const (!v_thms)
+  fun get_v_thm_entries_named ml_name = table_named ml_name (!v_thms)
+  fun get_v_thm_entries_for_head tm = table_same_head tm (!v_thms)
+  fun get_v_thm_entry const =
+    case get_v_thm_entries const of
+      (x::_) => x
+    | [] => raise ERR "get_v_thm_entry" "not found"
+  val get_bare_v_thm = snd o get_v_thm_entry
   fun get_qualified_name mods base = mk_qualified_relative_name
     (get_curr_modules ()) mods base
-  fun lookup_v_thm const = let
-    val (name,ml_name,c,th,pre,m) = get_bare_v_thm const
+  fun inst_v_thm (name,ml_name,c,th,pre,m) = let
     val th = th |> SPEC_ALL |> UNDISCH_ALL
     val iden = get_qualified_name m (mlstringSyntax.mk_mlstring ml_name)
     val th = MATCH_MP Eval_Var_general th
         |> SPEC iden |> UNDISCH_ALL
     in th end
+  fun lookup_v_thm const = inst_v_thm (get_bare_v_thm const)
+  (* Parallel translations can use the same ML name for different constants.
+     This check fails if the given entry is hidden by such a constant. *)
+  fun check_not_shadowed (id,(_,ml_name,c,_,_,m)) =
+    case List.find (fn (_,(_,_,_,_,_,m1)) => m1 = m) (table_named ml_name (!v_thms)) of
+      NONE => ()
+    | SOME (id1,(_,_,c1,_,_,_)) =>
+        if id = id1 orelse same_const c c1 then () else let
+          fun full_name tm = let val (thy,name) = head_const tm in thy ^ "$" ^ name end
+          val msg = "The abstract translation of " ^ full_name c ^
+            " is hidden by the translation of " ^ full_name c1 ^
+            ", because both use the ML name " ^ ml_name ^
+            ". Use next_ml_names to pick a different ML name for one of them."
+          in print ("\nERROR: " ^ msg ^ "\n\n"); raise ERR "lookup_abs_v_thm" msg end
   fun lookup_abs_v_thm const =
     let
-      val (name,ml_name,c,th,pre,m) = get_bare_v_thm const
+      val entry = get_v_thm_entry const handle HOL_ERR _ => raise NotFoundVThm const
+      val (name,ml_name,c,th,pre,m) = snd entry
       val cth = concl th
       val _ = is_Eval cth orelse raise NotFoundVThm const
+      val _ = check_not_shadowed entry
       val tm =
         let
           val precond = first is_PRECONDITION (hyp th)
@@ -342,25 +446,23 @@ in
           |> curry list_mk_forall (free_vars precond)
         end handle HOL_ERR _ => th |> concl
       val code = rand(rator cth)
+      (* Short is correct here because concretise puts all declarations in
+         the same module *)
       val tm =
-        if is_Ident code then tm else
-          (* TODO: mk_Long depending on m *)
-          subst [code |-> mk_Ident(mk_Short (mlstringSyntax.mk_mlstring ml_name))] tm
+        subst [code |-> mk_Ident(mk_Short (mlstringSyntax.mk_mlstring ml_name))] tm
     in
       ASSUME tm |> SPEC_ALL |> UNDISCH_ALL
-    end handle e as HOL_ERR holerr =>
-      if top_function_of holerr = "first" then
-         raise NotFoundVThm const
-      else raise e
+    end
   fun lookup_eval_thm const = let
     val (name,c,th) = (first (fn c => can (match_term (#2 c)) const) (!eval_thms))
     in th |> SPEC_ALL |> UNDISCH_ALL end
   fun update_precondition new_pre = let
-    fun update_aux (name,ml_name,tm,th,pre,module) = let
+    (* only entries with assumptions can have preconditions *)
+    fun update_aux (id,(name,ml_name,tm,th,pre,module)) = if null (hyp th) then () else let
       val th1 = D th
       val (new_pre,th1) =
         (if is_imp (concl (SPEC_ALL new_pre))
-         then (* case: new_pre is an induction theorem *)
+         then (* case: new_pre holds under a condition *)
            (((MATCH_MP IMP_EQ_T (MP (D new_pre) TRUTH)
              handle HOL_ERR _ => new_pre)
              |> PURE_REWRITE_RULE [GSYM CONJ_ASSOC]),
@@ -368,7 +470,7 @@ in
         else (new_pre,th1))
       val th2 = PURE_REWRITE_RULE [new_pre,PRECONDITION_T] th1
       in if aconv (concl th1) (concl th2)
-         then (name,ml_name,tm,th,pre,module) else
+         then () else
            let
              val th2 = REWRITE_RULE [] th2
              val th = remove_Eq_from_v_thm th2
@@ -378,9 +480,11 @@ in
              val new_pre = if can (find_term is_PRECONDITION) (concl (SPEC_ALL th))
                            then new_pre else TRUTH
              val th = th |> UNDISCH_ALL
-           in (name,ml_name,tm,th,new_pre,module) end
+             val th = if is_Eval (concl th) then normalise_assums th else th
+             val entry = (name,ml_name,tm,th,new_pre,module)
+           in v_thms := table_update id entry (!v_thms) end
       end
-    val _ = (v_thms := map update_aux (!v_thms))
+    val _ = List.app update_aux (table_entries (!v_thms))
     in new_pre end
   fun add_eval_thm th = let
     val tm = concl (th |> SPEC_ALL |> UNDISCH_ALL)
@@ -388,70 +492,71 @@ in
     val n = term_to_string const
     val _ = (eval_thms := (n,const,th)::(!eval_thms))
     in th end;
-  fun check_no_ind_assum tm th = let
+  fun check_no_ind_assum tm th = if null (hyp th) then () else let
     val hs = th |> DISCH_ALL |> REWRITE_RULE [GSYM AND_IMP_INTRO]
                 |> UNDISCH_ALL |> hyp
-    in if can (first is_forall) hs then let
+    in if can (first is_forall) (filter (not o is_abs_assum) hs) then let
          val str = "User must prove skipped induction theorem for " ^
                    term_to_string tm
          in print ("\nERROR: " ^ str ^ "\n\n") ; failwith str end
        else ()
     end
-  fun pack_v_thms () = let
-    fun check_no_ind_assum_in_v (_,_,tm,th,_,_) = check_no_ind_assum tm th
-    val _ = map check_no_ind_assum_in_v (!v_thms)
-    val pack_vs = pack_list (pack_6tuple pack_string pack_string pack_term
-                             pack_thm pack_thm (pack_list pack_string))
-    val pack_evals = pack_list (pack_triple pack_string pack_term pack_thm)
-    val cleaner = if !clean_on_exit then ml_progLib.clean_state else I
-    in pack_triple pack_vs pack_evals pack_ml_prog_state
-         (!v_thms,!eval_thms, cleaner (!prog_state)) end
-  fun unpack_v_thms th = let
-    val unpack_vs = unpack_list (unpack_6tuple unpack_string unpack_string unpack_term
-                                 unpack_thm unpack_thm (unpack_list unpack_string))
-    val unpack_evals = unpack_list (unpack_triple
-                          unpack_string unpack_term unpack_thm)
-    val (x1,x2,x3) = unpack_triple unpack_vs unpack_evals unpack_ml_prog_state th
-    val _ = v_thms := x1
-    val _ = eval_thms := x2
-    val _ = prog_state := x3
-    in () end
-  fun pack_cons_names () =
-    let
-      val pack_ns =
-        pack_pair pack_string (pack_pair pack_term (pack_list pack_string))
-    in
-      pack_list pack_ns (!cons_name_state)
-    end
-  fun pack_type_mods () =
-    let
-      val pack_ns = pack_pair pack_string (pack_list pack_string)
-    in
-      pack_list pack_ns (!type_mod_state)
-    end
-  fun unpack_type_mods th =
-    let
-      val unpack_ns = unpack_pair unpack_string (unpack_list unpack_string)
-      val tyms = unpack_list unpack_ns th
-    in
-      type_mod_state := tyms
-    end
-  fun unpack_cons_names th =
-    let
-      val unpack_ns =
-        unpack_pair unpack_string
-                    (unpack_pair unpack_term (unpack_list unpack_string))
-      val tyns = unpack_list unpack_ns th
-    in
-      cons_name_state := tyns
-    end
-  fun get_names() = map (#2) (!v_thms)
-  fun get_v_thms_ref() = v_thms (* for the monadic translator *)
-  fun get_type_mods () = !type_mod_state
-  fun type_mods_reset () = type_mod_state := []
+  (* pack/unpack: only what has changed since base_state was set *)
+  local
+    val pack_cons = pack_pair pack_string (pack_pair pack_term (pack_list pack_string))
+    val unpack_cons =
+      unpack_pair unpack_string (unpack_pair unpack_term (unpack_list unpack_string))
+    val pack_mod = pack_pair pack_string (pack_list pack_string)
+    val unpack_mod = unpack_pair unpack_string (unpack_list unpack_string)
+    val pack_eval = pack_triple pack_string pack_term pack_thm
+    val unpack_eval = unpack_triple unpack_string unpack_term unpack_thm
+    val pack_v =
+      pack_6tuple pack_string pack_string pack_term pack_thm pack_thm (pack_list pack_string)
+      o (fn (x as (_,_,tm,th,_,_)) => (check_no_ind_assum tm th; x))
+    val unpack_v = unpack_6tuple unpack_string unpack_string unpack_term
+                                 unpack_thm unpack_thm (unpack_list unpack_string)
+  in
+    fun pack_v_thms () = let
+      val (evals0,_,cons0,mods0) = !base_state
+      in pack_4tuple (pack_table_delta pack_v) (pack_list_delta pack_eval)
+           (pack_ilist_delta pack_cons) (pack_ilist_delta pack_mod)
+           (!v_thms, (evals0,!eval_thms), (cons0,!cons_name_state),
+            (mods0,!type_mod_state)) end
+    fun unpack_v_thms data = let
+      val (x1,x2,x3,x4) = unpack_4tuple
+        (unpack_table_delta unpack_v (!v_thms))
+        (unpack_list_delta unpack_eval (!eval_thms))
+        (unpack_ilist_delta unpack_cons (!cons_name_state))
+        (unpack_ilist_delta unpack_mod (!type_mod_state)) data
+      val _ = v_thms := x1
+      val _ = eval_thms := x2
+      val _ = cons_name_state := x3
+      val _ = type_mod_state := x4
+      in () end
+  end
+  fun is_prog_changed () =
+    not (Portable.pointer_eq (get_thm_raw (#2 (!base_state)), get_thm_raw (!prog_state)))
+  fun get_new_top_names () =
+    ml_progLib.get_new_top_names (#2 (!base_state)) (!prog_state)
+  (* NONE is returned if the program has not been changed *)
+  fun pack_prog_state () =
+    if not (is_prog_changed ()) then NONE else let
+      val cleaner = if !clean_on_exit then ml_progLib.clean_state else I
+      in SOME (pack_ml_prog_state (#2 (!base_state)) (cleaner (!prog_state))) end
+  fun unpack_prog_state data =
+    (prog_state := unpack_ml_prog_state (!prog_state) data)
+  fun set_v_thms_base () =
+    (v_thms := table_start (!v_thms);
+     base_state := (!eval_thms, !prog_state, !cons_name_state, !type_mod_state))
+  fun is_used_ml_name name = not (null (table_named name (!v_thms)))
+  fun get_abs_v_thm_entries () =
+    table_entries (!v_thms) |> filter (is_abs_v_thm o snd)
+  fun is_older_v_thm id1 id2 = table_older (!v_thms) id1 id2
+  fun type_mods_reset () = type_mod_state := empty_type_mods
   fun lookup_type_mod tyname =
-    SOME (Lib.assoc tyname (!type_mod_state))
-    handle HOL_ERR _ => NONE
+    case ilist_find tyname (!type_mod_state) of
+      ((_,mods)::_) => SOME mods
+    | [] => NONE
   (* TODO not sure we'll ever encounter duplicate type names - they should
    *      be entered with their full name. *)
   fun enter_type_mod tyname =
@@ -462,10 +567,9 @@ in
     in
       case mods of
         [] => ()
-      | _ => type_mod_state := (tyname,mods)::(!type_mod_state)
+      | _ => type_mod_state := ilist_cons (tyname,mods) (!type_mod_state)
     end
-  fun get_cons_names () = !cons_name_state
-  fun cons_names_reset () = cons_name_state := []
+  fun cons_names_reset () = cons_name_state := empty_cons_names
   fun mk_cons_name tm =
     let
       val (_, ty) = strip_fun (type_of tm)
@@ -476,7 +580,10 @@ in
       (* separating with underscores is more prone to name clashes *)
       String.concat ["%%", thyn, "%%", tyn, "%%", name, "%%"]
     end
-  fun lookup_cons_name key = Lib.assoc key (!cons_name_state)
+  fun lookup_cons_name key =
+    case ilist_find key (!cons_name_state) of
+      ((_,x)::_) => x
+    | [] => raise ERR "lookup_cons_name" ("not found: " ^ key)
   fun enter_cons_name (tm, v_tm) =
     let
       val key   = mk_cons_name tm
@@ -485,7 +592,7 @@ in
                             handle HOL_ERR _ => (v_tm, mods)
     in
       if aconv v_tm' v_tm andalso mods = mods' then
-        key before cons_name_state := (key, (v_tm, mods)) :: (!cons_name_state)
+        key before cons_name_state := ilist_cons (key, (v_tm, mods)) (!cons_name_state)
       else
         raise ERR "enter_cons_name"
                 ("already entered with different value: " ^ term_to_string v_tm)
@@ -502,7 +609,11 @@ fun full_id n =
     NONE => astSyntax.mk_Short n
   | SOME type_mod => get_qualified_name type_mod n;
 
-(* code for managing type information *)
+(******************************************************************************
+
+  State: type information
+
+******************************************************************************)
 
 fun get_ty_case_const ty = let
   val th = TypeBase.case_def_of ty
@@ -555,6 +666,46 @@ fun word_ty_ok ty =
     end
   else false;
 
+(* why the translator cannot translate the type ty, if it knows a reason;
+   only called when a translation has failed *)
+fun unsupported_type_reason ty =
+  if wordsSyntax.is_word_type ty andalso not (word_ty_ok ty) then
+    SOME (if fcpSyntax.is_numeric_type (wordsSyntax.dest_word_type ty) then
+            "words are supported only up to 64 bits, i.e. word1 to word64"
+          else
+            "words are supported only at a fixed width of at most 64 bits; " ^
+            "instantiate the width, e.g. with INST_TYPE [alpha |-> ``:64``]")
+  else case total dest_thy_type ty of
+    NONE => NONE
+  | SOME {Thy, Tyop, ...} =>
+    if Thy = "realax" andalso Tyop = "real" then
+      SOME ("real numbers are supported, as rationals, once basis/RatProg " ^
+            "is loaded: translation_extends a theory that extends RatProg, " ^
+            "e.g. one built on the basis")
+    else if Thy = "finite_map" andalso Tyop = "fmap" then
+      SOME ("finite maps are supported only once the key type has been " ^
+            "given a total order with MapProgLib.add_fmap_for_cmp; see " ^
+            "translator/other-examples/example_fmapProgScript.sml")
+    else if Thy = "fcp" andalso Tyop = "cart" then
+      SOME ("finite Cartesian products (fcp) are supported only as words; " ^
+            "use lists or vectors instead")
+    else if not (can TypeBase.axiom_of ty) then
+      SOME ("it is not a datatype, and only datatypes can be registered " ^
+            "automatically; other types need a refinement invariant, " ^
+            "registered with add_type_inv")
+    else NONE
+
+(* the type as it is written in a sentence, i.e. without the leading colon *)
+fun type_in_text ty = let
+  val s = type_to_string ty
+  in if String.isPrefix ":" s then String.extract (s, 1, NONE) else s end
+
+fun unsupported_type_error ty =
+  ERR "cml_trans" ("cannot translate the type " ^ type_in_text ty ^
+    (case unsupported_type_reason ty of
+       SOME reason => ": " ^ reason
+     | NONE => ", which has not been registered (see register_type)"))
+
 val mlstring_ty = mlstringSyntax.mlstring_ty;
 
 local
@@ -580,32 +731,48 @@ val default_eq_lemmas = CONJUNCTS EqualityType_NUM_BOOL
     @ [IsTypeRep_PAIR, IsTypeRep_LIST, IsTypeRep_VECTOR]
 
 local
-  val type_mappings = ref ([]:(hol_type * hol_type) list)
-  val other_types = ref ([]:(hol_type * term) list)
+  (* these are indexed on the outermost type operator *)
+  val empty_type_mappings = ilist_empty compare_name (head_type o fst)
+                          : (name, hol_type * hol_type) ilist
+  val empty_other_types = ilist_empty compare_name (head_type o fst)
+                          : (name, hol_type * term) ilist
+  val empty_type_memory = ilist_empty compare_name (fn (ty,_,_,_) => head_type ty)
+                          : (name, hol_type * thm * (term * thm) list * thm) ilist
+  (* lemmas of the form .. ==> EqualityType inv and .. ==> IsTypeRep f inv are
+     indexed on the outermost constant of inv *)
+  fun eq_lemma_key th =
+    th |> concl |> strip_imp |> snd |> rand |> head_const handle HOL_ERR _ => ("","")
+  val init_eq_lemmas = ilist_set default_eq_lemmas (ilist_empty compare_name eq_lemma_key)
+  val type_mappings = ref empty_type_mappings
+  val other_types = ref empty_other_types
   val preprocessor_rws = ref ([]:thm list)
-  val type_memory = ref ([]:(hol_type * thm * (term * thm) list * thm) list)
-  val deferred_dprogs = ref ([]:term list)
-  val all_eq_lemmas = ref default_eq_lemmas
+  val type_memory = ref empty_type_memory
+  val all_eq_lemmas = ref init_eq_lemmas
+  fun get_type_state () =
+    (!type_mappings,!other_types,!preprocessor_rws,!type_memory,!all_eq_lemmas)
+  (* the state that the translation in this theory started from *)
+  val base_state = ref (get_type_state ())
+  (* cached: the rewrites from basic_preprocessor_rws and preprocessor_rws *)
+  val basic_preprocessor_rws = [ADD1,boolTheory.literal_case_DEF,num_case_thm]
+  fun mk_preprocessor_rewrites rws =
+    (rws, Rewrite.add_rewrites Rewrite.empty_rewrites (basic_preprocessor_rws @ rws))
+  val preprocessor_rewrites = ref (mk_preprocessor_rewrites [])
 in
   fun type_reset () =
-    (type_mappings := [];
-     other_types := [];
+    (type_mappings := empty_type_mappings;
+     other_types := empty_other_types;
      preprocessor_rws := [];
-     type_memory := [];
-     deferred_dprogs := [];
-     all_eq_lemmas := default_eq_lemmas)
-  fun dest_fun_type ty = let
-    val (name,args) = dest_type ty
-    in if name = "fun" then (el 1 args, el 2 args) else failwith("not fun type") end
+     type_memory := empty_type_memory;
+     all_eq_lemmas := init_eq_lemmas)
   fun find_type_mapping ty =
-    first (fn (t,_) => can (match_type t) ty) (!type_mappings)
+    first (fn (t,_) => can (match_type t) ty) (ilist_find (head_type ty) (!type_mappings))
   fun free_typevars ty =
     if can dest_vartype ty then [ty] else let
     val (name,tt) = dest_type ty
     in Lib.flatten (map free_typevars tt) end
     handle HOL_ERR _ => []
   fun add_new_type_mapping ty target_ty =
-    (type_mappings := (ty,target_ty) :: (!type_mappings))
+    (type_mappings := ilist_cons (ty,target_ty) (!type_mappings))
   fun string_tl s = s |> explode |> tl |> implode
   fun prim_type name = Atapp [] (astSyntax.mk_Short(mlstringSyntax.mk_mlstring name))
   val bool_ast_t = prim_type "bool"
@@ -687,78 +854,95 @@ in
       in VECTOR_TYPE_def |> ISPEC inv |> SPEC_ALL
          |> concl |> dest_eq |> fst |> rator |> rator end
     else
-      list_inst_type_inv ty (!other_types)
+      list_inst_type_inv ty (ilist_find (head_type ty) (!other_types))
       handle HOL_ERR _ => raise UnsupportedType ty
-  fun new_type_inv ty inv = (other_types := (ty,inv) :: (!other_types))
+  fun new_type_inv ty inv = (other_types := ilist_cons (ty,inv) (!other_types))
   fun add_type_inv tm target_ty = let
     val ty = fst (dest_fun_type (type_of tm))
     val _ = add_new_type_mapping ty target_ty
     in new_type_inv ty tm end
-  fun add_deferred_dprog dprog =
-    if listSyntax.is_nil dprog then ()
-    else deferred_dprogs := dprog::(!deferred_dprogs)
-  fun pop_deferred_dprogs () =
-    List.rev (!deferred_dprogs) before deferred_dprogs := []
-  fun get_user_supplied_types () = map fst (!other_types)
+  (* returns a test for whether a type currently has a refinement invariant *)
+  fun get_is_user_supplied_type () = let
+    val tys = !other_types
+    in fn ty => exists (fn (ty1,_) => can (match_type ty1) ty)
+                  (ilist_find (head_type ty) tys) end
   fun add_eq_lemma eq_lemma =
     if Teq (concl eq_lemma) then () else
-      (all_eq_lemmas := eq_lemma :: (!all_eq_lemmas))
+      (all_eq_lemmas := ilist_cons eq_lemma (!all_eq_lemmas))
   fun add_type_thms (rws1,rws2,res,tr_lemmas) = let
     val _ = map (fn (ty,eq_lemma,inv_def,conses,case_lemma,ts) => add_eq_lemma eq_lemma) res
     val _ = map add_eq_lemma tr_lemmas
-    val _ = (type_memory := map (fn (ty,eq_lemma,inv_def,conses,case_lemma,ts) => (ty,inv_def,conses,case_lemma)) res @ (!type_memory))
+    val _ = (type_memory := foldr (fn ((ty,eq_lemma,inv_def,conses,case_lemma,ts),mem) =>
+                              ilist_cons (ty,inv_def,conses,case_lemma) mem) (!type_memory) res)
     val _ = (preprocessor_rws := rws2 @ (!preprocessor_rws))
     in () end
-  fun ignore_type ty = (type_memory := (ty,TRUTH,[],TRUTH) :: (!type_memory));
-  fun lookup_type_thms ty = first (fn (ty1,_,_,_) => can (match_type ty1) ty) (!type_memory)
-  fun eq_lemmas () = (!all_eq_lemmas)
-  fun get_preprocessor_rws () = (!preprocessor_rws)
-  (* store/load to/from a single thm *)
-  fun pack_types () =
-    pack_6tuple
-      (pack_list (pack_pair pack_type pack_type))
-      (pack_list (pack_pair pack_type pack_term))
-      (pack_list pack_thm)
-      (pack_list (pack_4tuple pack_type pack_thm (pack_list (pack_pair pack_term pack_thm)) pack_thm))
-      (pack_list pack_term)
-      (pack_list pack_thm)
-        ((!type_mappings), (!other_types), (!preprocessor_rws),
-         (!type_memory), (!deferred_dprogs), (!all_eq_lemmas))
-  fun unpack_types th = let
-    val (t1,t2,t3,t4,t5,t6) = unpack_6tuple
-      (unpack_list (unpack_pair unpack_type unpack_type))
-      (unpack_list (unpack_pair unpack_type unpack_term))
-      (unpack_list unpack_thm)
-      (unpack_list (unpack_4tuple unpack_type unpack_thm (unpack_list (unpack_pair unpack_term unpack_thm)) unpack_thm))
-      (unpack_list unpack_term)
-      (unpack_list unpack_thm) th
-    val _ = (type_mappings := t1)
-    val _ = (other_types := t2)
-    val _ = (preprocessor_rws := t3)
-    val _ = (type_memory := t4)
-    val _ = (deferred_dprogs := t5)
-    val _ = (all_eq_lemmas := t6)
-    in () end
+  fun ignore_type ty = (type_memory := ilist_cons (ty,TRUTH,[],TRUTH) (!type_memory));
+  fun lookup_type_thms ty =
+    first (fn (ty1,_,_,_) => can (match_type ty1) ty)
+      (ilist_find (head_type ty) (!type_memory))
+  fun eq_lemmas () = ilist_items (!all_eq_lemmas)
+  (* the lemmas with a conclusion about the given refinement invariant *)
+  fun eq_lemmas_for inv = ilist_find (head_const inv) (!all_eq_lemmas)
+  (* the lemmas that are relevant for proving something about the constants in tm *)
+  fun relevant_eq_lemmas tm = let
+    val consts = map head_const o find_terms is_const
+    fun close [] seen = seen
+      | close (c::cs) seen =
+          if HOLset.member (seen,c) then close cs seen else let
+            val new = ilist_find c (!all_eq_lemmas)
+                      |> map (flatten o map consts o fst o strip_imp o concl) |> flatten
+            in close (new @ cs) (HOLset.add (seen,c)) end
+    val seen = close (("","") :: consts tm) (HOLset.empty compare_name)
+    in filter (fn th => HOLset.member (seen,eq_lemma_key th)) (eq_lemmas ()) end
+  fun PREPROCESSOR_REWRITE_RULE th = let
+    val _ = if Portable.pointer_eq (fst (!preprocessor_rewrites), !preprocessor_rws) then ()
+            else preprocessor_rewrites := mk_preprocessor_rewrites (!preprocessor_rws)
+    in Rewrite.GEN_REWRITE_RULE TOP_DEPTH_CONV (snd (!preprocessor_rewrites)) [] th end
+  (* pack/unpack: only what has changed since base_state was set *)
+  local
+    val pack_conses = pack_list (pack_pair pack_term pack_thm)
+    val unpack_conses = unpack_list (unpack_pair unpack_term unpack_thm)
+  in
+    fun pack_types () = let
+      val (t1,t2,t3,t4,t5) = !base_state
+      val (x1,x2,x3,x4,x5) = get_type_state ()
+      in pack_5tuple
+           (pack_ilist_delta (pack_pair pack_type pack_type))
+           (pack_ilist_delta (pack_pair pack_type pack_term))
+           (pack_list_delta pack_thm)
+           (pack_ilist_delta (pack_4tuple pack_type pack_thm pack_conses pack_thm))
+           (pack_ilist_delta pack_thm)
+           ((t1,x1),(t2,x2),(t3,x3),(t4,x4),(t5,x5)) end
+    fun unpack_types data = let
+      val (t1,t2,t3,t4,t5) = get_type_state ()
+      val (x1,x2,x3,x4,x5) = unpack_5tuple
+        (unpack_ilist_delta (unpack_pair unpack_type unpack_type) t1)
+        (unpack_ilist_delta (unpack_pair unpack_type unpack_term) t2)
+        (unpack_list_delta unpack_thm t3)
+        (unpack_ilist_delta (unpack_4tuple unpack_type unpack_thm unpack_conses unpack_thm) t4)
+        (unpack_ilist_delta unpack_thm t5) data
+      val _ = (type_mappings := x1)
+      val _ = (other_types := x2)
+      val _ = (preprocessor_rws := x3)
+      val _ = (type_memory := x4)
+      val _ = (all_eq_lemmas := x5)
+      in () end
+  end
+  fun set_types_base () = (base_state := get_type_state ())
+  (* registering a type records the invariants of its types before they are
+     defined; restoring the state undoes a registration that failed *)
+  val saved_type_state = get_type_state
+  fun restore_type_state (x1,x2,x3,x4,x5) =
+    (type_mappings := x1; other_types := x2; preprocessor_rws := x3;
+     type_memory := x4; all_eq_lemmas := x5)
 end
 
 
-(* misc *)
+(******************************************************************************
 
-fun clean_lowercase s = let
-  fun f c = if #"a" <= c andalso c <= #"z" then implode [c] else
-            if #"A" <= c andalso c <= #"Z" then implode [chr (ord c + 32)] else
-            if #"0" <= c andalso c <= #"9" then implode [c] else
-            if c = #"," then "pair" else
-            if mem c [#"_",#"'"] then implode [c] else ""
-  in String.translate f s end;
+  Names of CakeML identifiers
 
-fun clean_uppercase s = let
-  fun f c = if #"a" <= c andalso c <= #"z" then implode [chr (ord c - 32)] else
-            if #"A" <= c andalso c <= #"Z" then implode [c] else
-            if #"0" <= c andalso c <= #"9" then implode [c] else
-            if c = #"," then "PAIR" else
-            if mem c [#"_",#"'"] then implode [c] else ""
-  in String.translate f s end;
+******************************************************************************)
 
 val sml_keywords_and_predefined = ["o", "+", "-", "*", "div", "mod",
   "<", ">", "<=", ">=", "ref", "and", "andalso", "case", "datatype",
@@ -769,94 +953,21 @@ val sml_keywords_and_predefined = ["o", "+", "-", "*", "div", "mod",
   "withtype"]
 
 fun get_unique_name str = let
-  val names = get_names() @ sml_keywords_and_predefined
+  fun is_used name = is_used_ml_name name orelse mem name sml_keywords_and_predefined
   fun find_name str n = let
     val new_name = str ^ "_" ^ (int_to_string n)
-    in if mem new_name names then find_name str (n+1) else new_name end
+    in if is_used new_name then find_name str (n+1) else new_name end
   fun find_new_name str =
-    if mem str names then find_name str 1 else str
+    if is_used str then find_name str 1 else str
   val initial_name = clean_lowercase str
   val initial_name = if size initial_name = 0 then "f" else initial_name
   in find_new_name initial_name end
 
-fun dest_args tm =
-  let val (x,y) = dest_comb tm in dest_args x @ [y] end
-  handle HOL_ERR _ => []
+(******************************************************************************
 
-fun allowing_rebind f = HOLFlags.trace ("Theory.allow_rebinds", 1) f
+  Timing
 
-val quietDefine = (* quiet version of Define -- by Anthony Fox *)
-  Lib.with_flag (Feedback.emit_WARNING, false) $
-  Lib.with_flag (Feedback.emit_ERR, false) $
-  Lib.with_flag (Feedback.emit_MESG, false) $
-  HOLFlags.trace ("Definition.auto_tgoal", 0) $
-  allowing_rebind $
-    TotalDefn.Define
-
-(* printing output e.g. SML syntax *)
-
-val print_asts = ref false;
-
-local
-  val base_filename = ref "";
-  val prelude_decl_count = ref 0;
-  datatype print_item = Translation of string * thm | InvDef of thm
-  val print_items = ref ([]:print_item list)
-  val prelude_name = ref (NONE: string option);
-in
-  fun add_print_item i = (print_items := i :: (!print_items))
-  val files = ["_ml.txt","_hol.txt","_thm.txt","_ast.txt"]
-  fun check_suffix suffix = mem suffix files orelse failwith("bad file suffix")
-  fun clear_file suffix = if (!base_filename) = "" then () else let
-    val _ = check_suffix suffix
-    val t = TextIO.openOut((!base_filename) ^ suffix)
-    val _ = TextIO.closeOut(t)
-    in () end
-  fun get_filename () =
-    if not (!print_asts) then "" else
-    if !base_filename = "" then let
-      val name = current_theory()
-      val _ = (base_filename := name)
-      val _ = map clear_file files
-      in name end
-    else !base_filename
-  fun append_to_file suffix strs = if get_filename() = "" then () else let
-    val _ = check_suffix suffix
-    val t = TextIO.openAppend(get_filename() ^ suffix)
-    val _ = map (fn s => TextIO.output(t,s)) strs
-    val _ = TextIO.closeOut(t)
-    in () end
-  fun print_decls_aux xs suffix f =
-    map (fn tm => append_to_file suffix (f tm)) xs
-  fun drop n [] = [] | drop n xs = if n = 0 then xs else drop (n-1) (tl xs)
-  fun print_str str = str
-  fun print_prelude_comment suffix =
-    case !prelude_name of
-      NONE => ()
-    | SOME name => append_to_file suffix ["\n(* This code extends '"^name^"'. *)\n"]
-  fun print_decls () = ();
-  fun print_item _ = ()
-  fun print_decl_abbrev () = ()
-  fun print_prelude_name () = ()
-  fun print_reset () =
-    (base_filename := "";
-     prelude_decl_count := 0;
-     print_items := [];
-     prelude_name := NONE)
-  fun init_printer name = let
-    val _ = map clear_file files
-    val _ = (prelude_name := SOME name)
-    val _ = (prelude_decl_count := (length []))
-    in () end
-  fun print_translation_output () =
-    (print_prelude_name (); map print_item (rev (!print_items));
-     print_decl_abbrev (); print_decls ());
-  fun print_fname fname def = add_print_item (Translation (fname,def));
-  fun print_inv_def inv_def = add_print_item (InvDef inv_def);
-end
-
-
-(* timing output *)
+******************************************************************************)
 
 val trace_timing_to = ref (NONE : string option)
 
@@ -893,7 +1004,11 @@ fun do_timing nm f x = let
     val r = f x
   in end_timing start; r end
 
-(* code for loading and storing translations into a single thm *)
+(******************************************************************************
+
+  Saving and loading the translator state
+
+******************************************************************************)
 
 fun check_uptodate_term t =
   if ThyDataSexp.uptodate t then () else (* let
@@ -908,53 +1023,99 @@ fun check_uptodate_term t =
 
 
 
+(* Each theory stores the names of the theories its translation extends and how
+   it changed the state that those theories provide:
+    - the list of theories that this theory extends,
+    - changes to the CakeML program, if there were any, together with the name
+      of the theory that made the previous change to the program,
+    - information about types, and
+    - certificate theorems and names.
+   The state of the translator is recovered by applying these changes in order.
+   Theories that did not change the program can be combined freely. *)
+
 local
   val {export,segment_data,set} = ThyDataSexp.new {
-    thydataty = "foo",
+    thydataty = "ml_translator",
     merge = fn {old, new} => new,
     load = fn _ => (), other_tds = fn (t,_) => SOME t}
-  fun pack_state () = let
-    val p1 = pack_types()
-    val p2 = pack_v_thms()
-    val p3 = pack_cons_names()
-    val p4 = pack_type_mods()
-    val p = pack_4tuple I I I I (p1,p2,p3,p4)
+  val extended_thys = ref ([]:string list)
+  val last_prog_thy = ref (NONE:string option)
+  fun reset_extended () = (extended_thys := []; last_prog_thy := NONE)
+  fun set_base () = (set_types_base (); set_v_thms_base ())
+  val pack_state = pack_4tuple (pack_list pack_string)
+    (pack_option (pack_pair (pack_option pack_string) I)) I I
+  val unpack_state = unpack_4tuple (unpack_list unpack_string)
+    (unpack_option (unpack_pair (unpack_option unpack_string) I)) I I
+  fun export_state () = let
+    val prog_data = pack_prog_state () |> Option.map (fn p => (!last_prog_thy,p))
+    val p = pack_state (!extended_thys, prog_data, pack_types (), pack_v_thms ())
     val _ = check_uptodate_term p
     in export p end
-  fun unpack_state data = let
-    val (p1,p2,p3,p4) = unpack_4tuple I I I I data
-    val _ = unpack_types p1
-    val _ = unpack_v_thms p2
-    val _ = unpack_cons_names p3
-    val _ = unpack_type_mods p4
-    in () end;
+  fun load_state name data = let
+    val (_,prog_data,types,v_thms) = unpack_state data
+    val _ = case prog_data of NONE => () | SOME (prev,p) =>
+      if prev = !last_prog_thy then
+        (unpack_prog_state p; last_prog_thy := SOME name)
+      else let
+        fun thy_name NONE = "the initial program"
+          | thy_name (SOME thy) = "the program of " ^ thy
+        in raise ERR "translation_extends"
+             ("Cannot combine these translations: " ^ name ^ " extends " ^
+              thy_name prev ^ ", but " ^ thy_name (!last_prog_thy) ^
+              " was expected. At most one of the extended theories can have a \
+              \CakeML program that the others do not extend; use \
+              \abs_translation_extends in theories that are to be combined.") end
+    val _ = unpack_types types
+    val _ = unpack_v_thms v_thms
+    in () end
+  fun reset_state () =
+    (v_thms_reset (); type_reset (); type_mods_reset (); cons_names_reset ();
+     reset_extended ())
+  fun load_states names = let
+    val seen = ref (HOLset.empty String.compare)
+    fun load name = if HOLset.member (!seen,name) then () else let
+      val _ = (seen := HOLset.add (!seen,name))
+      val data = case segment_data {thyname=name} of
+                   SOME data => data
+                 | NONE => raise ERR "translation_extends"
+                             ("No translator data in theory " ^ name)
+      val _ = List.app load (#1 (unpack_state data))
+      in load_state name data end
+    in List.app load names end
   val finalised = ref false
 in
-  fun finalise_reset () = (finalised := false)
+  fun finalise_reset () =
+    (finalised := false; set_strict_abs_mode false; reset_extended (); set_base ())
   fun finalise_translation () =
     if !finalised then () else let
       val _ = (finalised := true)
       val _ = run_finalise_function ()
-      val _ = pack_state ()
-      val _ = print_translation_output ()
+      val _ = export_state ()
       in () end
-  fun translation_extends name = let
-    val _ = print ("Loading translation: " ^ name ^ " ... ")
-    val _ =
-        case segment_data {thyname=name} of
-            NONE => raise mk_HOL_ERR "ml_translatorLib" "translation_extends"
-                          ("No translator data in theory " ^ name)
-          | SOME data => unpack_state data
-    val _ = init_printer name
+  fun translation_extends_list names = let
+    val str = String.concatWith ", " names
+    val _ = print ("Loading translation: " ^ str ^ " ... ")
+    val _ = set_strict_abs_mode false
+    val _ = (reset_state (); load_states names)
+            handle e => (reset_state (); raise e)
+    val _ = (extended_thys := names)
+    val _ = set_base ()
     val _ = print ("done.\n")
     in () end;
+  fun translation_extends name = translation_extends_list [name]
+  fun abs_translation_extends names =
+    (translation_extends_list names; set_strict_abs_mode true)
   val _ = Theory.register_hook(
             "CakeML.ml_translator",
             (fn TheoryDelta.ExportTheory _ => finalise_translation() | _ => ()))
 
 end
 
-(* support for user-defined data-types *)
+(******************************************************************************
+
+  Registering datatypes
+
+******************************************************************************)
 
 fun type_of_cases_const ty = let
   val th = TypeBase.case_def_of ty
@@ -1026,12 +1187,17 @@ val prove_lookup_cons_eq_fail = ref T;
 *)
 fun prove_lookup_cons_eq tm =
   let
-    val res = (* TODO: remove the SIMP_CONV and tidy up *)
-      tm |> (REWRITE_CONV [lookup_cons_def]
-             THENC TOP_DEPTH_CONV nsLookup_conv THENC EVAL
-             THENC SIMP_CONV (srw_ss())
-               [optionTheory.OPTION_CHOICE_EQ_NONE,empty_env_def]
-             THENC EVAL THENC nsLookup_conv THENC EVAL)
+    (* the later steps are slow and rarely needed *)
+    fun until_T_or_F [] tm = ALL_CONV tm
+      | until_T_or_F (c::cs) tm =
+          if aconv tm T orelse aconv tm F then ALL_CONV tm
+          else (c THENC until_T_or_F cs) tm
+    val res =
+      tm |> QCONV (until_T_or_F
+             [REWRITE_CONV [lookup_cons_def], TOP_DEPTH_CONV nsLookup_conv, EVAL,
+              SIMP_CONV (srw_ss())
+                [optionTheory.OPTION_CHOICE_EQ_NONE,empty_env_def],
+              EVAL, nsLookup_conv, EVAL])
     val c = res |> concl |> rand
     val _ = not (null (free_vars tm)) orelse aconv c T orelse aconv c F orelse
               raise ERR "prove_lookup_cons_eq" "prove_lookup_cons_eq failed to reduce to F or T"
@@ -1065,8 +1231,6 @@ fun tag_name type_name const_name =
         in if not (is_taken_name new_name) then new_name else
            find_unique name (n+1) end
     in find_unique name 1 end;
-
-val last_def_fail = ref T
 
 fun derive_record_specific_thms ctxt ty = let
   val ty_name = name_of_type ty
@@ -1158,10 +1322,6 @@ fun rename_bound_vars_rule prefix th = let
     val _ = not (String.isPrefix prefix (fst (dest_var v))) orelse fail()
     in ALPHA_CONV (next_var v) tm end handle HOL_ERR _ => NO_CONV tm
   in CONV_RULE (DEPTH_CONV next_alpha_conv) th end;
-
-fun list_dest f tm =
-  let val (x,y) = f tm in list_dest f x @ list_dest f y end
-  handle HOL_ERR _ => [tm];
 
 (*
   val ty = ``:'a + 'b``
@@ -1280,6 +1440,68 @@ fun mk_EqualityType_ind ctxt typ = let
         val xs = markerSyntax.dest_Case (concl thm) |> pairSyntax.spine_pair
         val ys = map adj xs
       in insts (hd ys) (tl ys) end)
+    (* If each constructor of a type puts a different position k into the
+       stamps TypeStamp s tn k of its values, then EqualityType_at_split_ctor
+       restricts the comparison to values with the same constructor: the
+       proof below then simplifies n instead of n * n cases for a type with
+       n constructors. The other types are split into n * n cases. *)
+    val inv_clauses = ty_inv_defs
+        |> map (map SPEC_ALL o CONJUNCTS o SPEC_ALL) |> flatten
+    (* explicit variables: a quotation would read a variable named like a
+       constant of the current theory as that constant *)
+    val tn_var = mk_var ("tn", numSyntax.num)
+    val k_var = mk_var ("k", numSyntax.num)
+    val stamp_pat =
+      ``Conv (SOME (TypeStamp ^(mk_var ("s", mlstringSyntax.mlstring_ty))
+                              ^tn_var ^k_var))
+             ^(mk_var ("vs", listSyntax.mk_list_type v_ty))``
+    fun split_for ty = let
+      val cs = TypeBase.constructors_of ty
+               |> map (fn c => inst (match_type
+                     (snd (strip_fun (type_of c))) ty) c)
+      val case_def = TypeBase.case_def_of ty
+      fun stamp_of c = let
+        fun is_for cl = same_const c (fst (strip_comb (rand (rator
+                          (lhs (concl cl))))))
+        val cl = first is_for inv_clauses
+        val st = find_term (can (match_term stamp_pat)) (rhs (concl cl))
+        val (i, _) = match_term stamp_pat st
+        in (subst i tn_var, subst i k_var) end
+      val stamps = map stamp_of cs
+      val tn = fst (hd stamps)
+      val ks = map snd stamps
+      val _ = (all (aconv tn o fst) stamps andalso
+               all numSyntax.is_numeral ks andalso
+               length (op_mk_set aconv ks) = length ks) orelse fail()
+      val z = mk_var ("z", ty)
+      fun branch (c, k) = let
+        val arg_tys = fst (strip_fun (type_of c))
+        val args = map (fn (i, t) => mk_var ("a" ^ int_to_string i, t))
+                     (zip (upto 1 (length arg_tys)) arg_tys)
+        in list_mk_abs (args, k) end
+      val pos = mk_abs (z, list_mk_icomb (TypeBase.case_const_of ty,
+                             z :: map branch (zip cs ks)))
+      val lemma = EqualityType_at_split_ctor |> INST_TYPE [alpha |-> ty]
+      val (pre, _) = dest_imp (concl lemma)
+      fun var_named s = first (fn v => fst (dest_var v) = s) (free_vars pre)
+      val lemma = INST [var_named "TY" |-> get_type_inv ty,
+                        var_named "tn" |-> tn, var_named "pos" |-> pos] lemma
+      val shape = prove_in ctxt (fst (dest_imp (concl lemma)),
+        Cases \\ BETA_TAC \\ REWRITE_TAC [case_def] \\ BETA_TAC
+        \\ simp_tac ss (ty_inv_defs @ [PULL_EXISTS]))
+      val split = MP lemma shape |> CONV_RULE (DEPTH_CONV BETA_CONV) |> GEN_ALL
+      val pos_conv = PURE_REWRITE_CONV [case_def] THENC DEPTH_CONV BETA_CONV
+                     THENC reduceLib.NEQ_CONV
+      val split_tac =
+        REWRITE_TAC [split, case_def] \\ BETA_TAC \\ Cases
+        \\ CONV_TAC (STRIP_QUANT_CONV (LAND_CONV pos_conv))
+        \\ REWRITE_TAC []
+      in (ty, split_tac) end
+    val split_tacs = mapfilter split_for proof_tys
+    fun split_or_cases_tac (g as (_, w)) =
+      case List.find (fn (ty, _) => ty = type_of (rand w)) split_tacs of
+        SOME (_, split_tac) => split_tac g
+      | NONE => (REWRITE_TAC [EqualityType_at_eq_Case_rearranged] \\ Cases) g
     val gl = map (ml_translatorSyntax.mk_EqualityType o get_type_inv) proof_tys
         |> list_mk_conj
     val assums = map (ml_translatorSyntax.mk_EqualityType o get_type_inv) ex_assum_tys
@@ -1289,8 +1511,7 @@ fun mk_EqualityType_ind ctxt typ = let
         \\ REWRITE_TAC [EqualityType_eq_at]
         \\ ho_match_mp_tac ind
         \\ rpt strip_tac
-        \\ REWRITE_TAC [EqualityType_at_eq_Case_rearranged]
-        \\ Cases
+        \\ split_or_cases_tac
         \\ simp_tac ss (ty_inv_defs @ [PULL_EXISTS, types_match_def,
             semanticPrimitivesTheory.ctor_same_type_def,
             semanticPrimitivesTheory.lit_same_type_def,
@@ -1333,7 +1554,7 @@ fun fetch_v_fun_ex extra_tms extra_thms ty = case assoc1 ty extra_tms of
     val inv_head = fst (strip_comb inv)
     (* this special case solves the issue with HOL_STRING_TYPE *)
     val (_, tys) = if is_const inv then ("s", []) else dest_type ty
-    val f_opts = extra_thms @ eq_lemmas ()
+    val f_opts = extra_thms @ eq_lemmas_for inv
         |> map (fn t => ((snd o strip_imp o concl) t, t))
         |> mapfilter (apfst ml_translatorSyntax.dest_IsTypeRep)
         |> filter (same_const inv_head o fst o strip_comb o snd o fst)
@@ -1423,7 +1644,7 @@ fun define_type_reps ctxt [] = []
   in more @ reps end;
 
 fun EqualityType_cc dir tm = let
-    val lemmas = map (REWRITE_RULE [AND_IMP_INTRO]) (eq_lemmas ())
+    val lemmas = map (REWRITE_RULE [AND_IMP_INTRO]) (relevant_eq_lemmas tm)
     val cc = ConseqConv.CONSEQ_REWRITE_CONV (lemmas, [], [])
   in cc dir tm end
 
@@ -1664,9 +1885,6 @@ val (ml_ty_name,x::xs,ty,lhs,input) = hd ys
   in (name,res,type_rep_lemmas) end
   handle (e as HOL_ERR _) => raise (wrap_exn "ml_translatorLib" "define_ref_inv" e);
 
-fun domain ty = ty |> dest_fun_type |> fst;
-fun codomain ty = ty |> dest_fun_type |> snd;
-
 val (FILTER_ASSUM_TAC : (term -> bool) -> tactic) = let
   fun sing f [x] = f x
     | sing f _ = raise ERR "sing" "Bind Error"
@@ -1676,19 +1894,6 @@ val (FILTER_ASSUM_TAC : (term -> bool) -> tactic) = let
            (foldr add_assum th (filter (not o p) asl))))
   in f end;
 
-(*
-val ty = ``:lit``; derive_thms_for_type false ty
-val ty = ``:unit``; derive_thms_for_type false ty
-val ty = ``:'a list``; derive_thms_for_type false ty
-val ty = ``:'a # 'b``; derive_thms_for_type false ty
-val ty = ``:num option``; derive_thms_for_type false ty
-val ty = ``:'a + num``; derive_thms_for_type false ty
-val is_exn_type = false;
-val _ = Datatype `my_exn_type = MyExn | Chr | MyOtherExn | Bind | Subscript`
-val ty = ``:my_exn_type``
-val is_exn_type = true
-val res = derive_thms_for_type is_exn_type ty
-*)
 
 fun avoid_v_subst ty = let
   val tyargs = (ty::find_mutrec_types ty) |> map (List.rev o type_vars) |> List.concat |> map dest_vartype
@@ -1709,7 +1914,6 @@ fun derive_thms_for_type ctxt is_exn_type ty = let
   val start = start_timing "derive_thms_for_type"
   val tsubst = avoid_v_subst ty;
   val ty = type_subst tsubst ty;
-  val is_word_type = wordsSyntax.is_word_type ty
   val (_,tyargs) = dest_type ty
   val (ty_pre,ret_ty_pre) = dest_fun_type (type_subst tsubst (type_of_cases_const ty))
   val (_,gen_tyargs) = dest_type ty_pre
@@ -1736,7 +1940,6 @@ fun derive_thms_for_type ctxt is_exn_type ty = let
   val case_thms = map (fn ty => (ty, get_nchotomy_of ctxt ty)) tys
   (* define coupling invariant for data refinement and prove EqualityType lemmas *)
   val (name,inv_defs,tr_lemmas) = define_ref_inv ctxt is_exn_type tys
-  val _ = map (fn (_,inv_def,_) => print_inv_def inv_def) inv_defs
   fun list_mk_type [] ret_ty = ret_ty
     | list_mk_type (x::xs) ret_ty = mk_type("fun",[type_of x,list_mk_type xs ret_ty])
   (* define a CakeML datatype declaration *)
@@ -1943,6 +2146,35 @@ val (n,f,fxs,pxs,tm,exp,xs) = el 1 ts
     val goal = mk_imp(type_assum,mk_imp(tt,mk_imp(hyps,result)))
     val Mat_lemma = ISPEC (rator x) IMP_Eval_Mat_cases |> SPEC input_var
     val is_simple_case = name = "PAIR_TYPE" orelse name = "UNIT_TYPE"
+    (* In each case, the value has the stamp of one of the patterns: pick
+       that pattern as the witness instead of letting the simplifier compare
+       the stamp with the stamp of every pattern. *)
+    fun pick_pattern_tac (g as (asl, w)) = let
+      val (_, ps) = listSyntax.dest_mem (find_term listSyntax.is_mem w)
+      val v = w |> strip_exists |> snd |> strip_conj |> hd |> lhs
+      val v_eq = first (fn c => is_eq c andalso aconv (lhs c) v) asl
+      val st = v_eq |> rhs |> rator |> rand |> rand
+      val vals = v_eq |> rhs |> rand
+      val p = first (fn p => aconv (last (pairSyntax.strip_pair p)) st)
+                (fst (listSyntax.dest_list ps))
+      val (name, vars, exp) = case pairSyntax.strip_pair p of
+          [a, b, c, _] => (a, b, c) | _ => fail ()
+      in (PAT_X_ASSUM v_eq SUBST_ALL_TAC
+          \\ MAP_EVERY EXISTS_TAC [name, vals, st, vars, exp]
+          \\ REWRITE_TAC [MEM]) g end
+    (* The assumption about the cases is !xs. b0 /\ (C x = C1 xs ==> b1 xs)
+       /\ ... for the value C x at hand: instantiate the conjunct for C
+       instead of letting the simplifier decide C x = Ci xs for each i. *)
+    fun case_hyp_tac (g as (asl, w)) = let
+      fun from th = let
+        fun try1 c =
+          if aconv (concl c) w then c else let
+            val (l, r) = dest_eq (fst (dest_imp (concl c)))
+            val (s, _) = match_term r l
+            val c' = MP (INST s c) (REFL l)
+            in if aconv (concl c') w then c' else fail () end
+        in tryfind try1 (CONJUNCTS (SPEC_ALL th)) end
+      in FIRST_ASSUM (fn th => ACCEPT_TAC (from th)) g end
 (*
   set_goal([],goal)
 *)
@@ -1965,12 +2197,19 @@ val (n,f,fxs,pxs,tm,exp,xs) = el 1 ts
         \\ once_rewrite_tac [GSYM ALL_DISTINCT_REVERSE]
         \\ asm_simp_tac std_ss [REVERSE_DEF,APPEND] \\ EVAL_TAC)
       \\ Cases_on `^input_var` \\ rewrite_tac [inv_def]
+      \\ TRY (gen_tac \\ disch_then strip_assume_tac \\ pick_pattern_tac)
       \\ simp_tac std_ss [mlstringTheory.mlstring_11,v_11,MEM,stamp_11,CONS_11,ZIP,write_list_def,
            stringTheory.CHR_11,LENGTH,NOT_NIL_CONS,NOT_CONS_NIL,PULL_EXISTS]
       \\ simp_tac (srw_ss()) [cases_th]
       \\ rpt (pop_assum mp_tac) \\ rewrite_tac [TAG_def,CONTAINER_def]
       \\ rpt strip_tac
-      \\ first_x_assum match_mp_tac \\ fs [])
+      \\ first_x_assum match_mp_tac
+      (* the Eval assumptions of the other cases are not needed, and fs
+         would simplify each of them in each case *)
+      \\ POP_ASSUM_LIST (MAP_EVERY ASSUME_TAC o rev o
+                         filter (not o can (find_term is_Eval) o concl))
+      \\ rpt conj_tac
+      \\ (FIRST_ASSUM ACCEPT_TAC ORELSE case_hyp_tac ORELSE fs []))
     val case_lemma = case_lemma |> PURE_REWRITE_RULE [TAG_def,Mat_cases_def,MAP]
                        |> CONV_RULE (DEPTH_CONV (PairRules.PBETA_CONV))
                        (* Pair beta-reduction exposes MAP Pvar on concrete lists. *)
@@ -2059,7 +2298,7 @@ val (n,f,fxs,pxs,tm,exp,xs) = el 2 ts
     val input = mk_var("input",type_of x)
     val inv_lhs = subst [x|->input] inv_lhs
     val (case_lemma,ts) = prove_case_of_lemma (ty,case_th,inv_lhs,inv_def)
-    val conses = print_time "conses" (map (derive_cons ty inv_lhs inv_def)) ts
+    val conses = map (derive_cons ty inv_lhs inv_def) ts
     in (ty,eq_lemma,inv_def,conses,case_lemma,ts) end
 
   val res = map make_calls (zip case_thms inv_defs)
@@ -2096,10 +2335,13 @@ val (n,f,fxs,pxs,tm,exp,xs) = el 2 ts
 local
   val translator = ref (fn th => I (th:thm))
   fun do_translate th = (!translator) th
-  fun store_dprog abstract_mode dprog =
-    (* if abstract_mode then add_deferred_dprog dprog else *)
-    ml_prog_update (add_prog dprog I)
-  fun add_type ctxt abstract_mode ty = let
+  fun store_dprog dprog = ml_prog_update (add_prog dprog I)
+  fun check_can_add_type name ty =
+    check_not_strict_abs name
+      ("the type " ^ type_to_string ty ^ " has not been translated. Translate \
+       \it, i.e. register it, in a theory that this theory extends.")
+  fun add_type ctxt ty = let
+    val _ = check_can_add_type "register_type" ty
     val start = start_timing ("adding type " ^ Parse.type_to_string ty)
     val fcps = ((filter fcpSyntax.is_numeric_type) o snd o dest_type) ty
     val (rws1,rws2,res,tr_lemmas,dprog) = derive_thms_for_type ctxt false ty
@@ -2109,31 +2351,46 @@ local
           (map insts rws1,map insts rws2)
         end
       else (rws1,rws2)
-    val _ = store_dprog abstract_mode dprog
+    val _ = store_dprog dprog
     val _ = add_type_thms (rws1,rws2,res,tr_lemmas)
     val _ = map do_translate rws1
     val _ = end_timing start
     in res end
     handle (e as HOL_ERR _) =>
-    raise wrap_exn "ml_translatorLib" "add_type" e
-  fun lookup_add_type ctxt abstract_mode ty =
-    lookup_type_thms ty handle HOL_ERR _ => (add_type ctxt abstract_mode ty; lookup_type_thms ty)
+      if isSome (unsupported_type_reason ty) then raise unsupported_type_error ty
+      else raise wrap_exn "ml_translatorLib" "add_type" e
+  fun lookup_add_type ctxt ty =
+    lookup_type_thms ty handle HOL_ERR _ => (add_type ctxt ty; lookup_type_thms ty)
   fun conses_of ty = let
     val (ty,inv_def,conses,case_lemma) = lookup_type_thms ty
     in conses end
 in
   fun set_translator t = (translator := t)
-  fun register_type_main abstract_mode ty =
-    (lookup_add_type (Context.snapshot()) abstract_mode ty; ())
+  (* a failure to register a type ty1 that ty contains is reported as
+     "cannot translate the type ty, which contains the type ty1: ..." *)
+  fun register_type_main ty = let
+    val saved = saved_type_state ()
+    in ((lookup_add_type (Context.snapshot()) ty; ())
     handle UnsupportedType ty1 =>
-      (register_type_main abstract_mode ty1;
-       register_type_main abstract_mode ty)
-  val register_type = allowing_rebind (register_type_main false)
-  val abs_register_type = allowing_rebind (register_type_main true)
+      (register_type_main ty1
+       handle e as HOL_ERR r => let
+         val prefix = "cannot translate the type "
+         val msg = message_of r
+         in if String.isPrefix prefix msg then
+              raise ERR "cml_trans" (prefix ^ type_in_text ty ^
+                ", which contains the type " ^
+                String.extract (msg, size prefix, NONE))
+            else raise e end;
+       register_type_main ty))
+    handle e as HOL_ERR _ => (restore_type_state saved; raise e) end
+  val register_type = allowing_rebind register_type_main
+  val abs_register_type = register_type
   fun cons_for tm = let
     val ty = type_of tm
     val conses = conses_of ty
-    val (pat,th) = first (fn (x,th) => can (match_term x) tm) conses
+    val name = head_const tm
+    val (pat,th) = first (fn (x,th) => head_const x = name andalso
+                                       can (match_term x) tm) conses
     val i = snd (match_term pat tm)
     val ii = map (fn {redex = x, residue = y} => (x,y)) i
     val ss = map (fn (x,y) => (inst i (get_type_inv x) |-> get_type_inv y)) ii
@@ -2143,17 +2400,17 @@ in
     val (ty,inv_def,conses,case_lemma) = lookup_type_thms ty
     in (case_lemma) end
   fun store_eq_thm th = (add_eq_lemma th; th)
-  fun register_exn_type_main abstract_mode ty = let
+  fun register_exn_type ty = let
+    val _ = check_can_add_type "register_exn_type" ty
     val start = start_timing ("adding exn type " ^ Parse.type_to_string ty)
     val (rws1,rws2,res,tr_lemmas,dprog) =
       derive_thms_for_type (Context.snapshot()) true ty
-    val _ = store_dprog abstract_mode dprog
+    val _ = store_dprog dprog
     val _ = do_timing "add_type_thms" add_type_thms (rws1,rws2,res,tr_lemmas)
     val _ = do_timing "map do_translate rws1" (map do_translate) rws1
     val _ = end_timing start
     in () end
-  val register_exn_type = register_exn_type_main false
-  val abs_register_exn_type = register_exn_type_main true
+  val abs_register_exn_type = register_exn_type
 end
 
 fun register_term_types register_type tm = let
@@ -2164,32 +2421,41 @@ fun register_term_types register_type tm = let
   val special_types = [numSyntax.num,intSyntax.int_ty,bool,stringSyntax.char_ty,
                        mlstringSyntax.mlstring_ty,mk_vector_type alpha,
                        wordsSyntax.mk_word_type alpha, float64_ty]
-                      @ get_user_supplied_types ()
+  val is_user_supplied_type = get_is_user_supplied_type ()
   fun ignore_type ty =
-    if can (first (fn ty1 => can (match_type ty1) ty)) special_types then true else
+    if exists (fn ty1 => can (match_type ty1) ty) special_types then true else
+    if is_user_supplied_type ty then true else
     if not (can dest_type ty) then true else
     if can (dest_fun_type) ty then true else
     if fcpSyntax.is_numeric_type ty andalso fcpSyntax.dest_int_numeric_type ty > 1 then true else false
-  fun typeops ty = let
+  (* terms have many subterms but not many different types *)
+  val seen = ref (HOLset.empty Type.compare)
+  fun typeops ty =
+    if HOLset.member (!seen,ty) then [] else let
+    val _ = (seen := HOLset.add (!seen,ty))
     val (tname,targs) = dest_type ty
     in ty :: flatten (map typeops targs) end
     handle HOL_ERR _ => []
-  fun register_term_type tm = let
-    val tys = typeops (type_of tm) |> filter (not o ignore_type)
-    val _ = map register_type tys
-    in () end
+  (* on failure, the subterm shown is a variable that has the type in its
+     type, if there is one, since that is usually where it comes from *)
+  fun occurs_in ty ty2 =
+    ty = ty2 orelse exists (occurs_in ty) (snd (dest_type ty2))
+    handle HOL_ERR _ => false
+  fun example ty t =
+    find_term (fn v => is_var v andalso occurs_in ty (type_of v)) tm
+    handle HOL_ERR _ => t
+  fun register_term_type t = let
+    val tys = typeops (type_of t) |> filter (not o ignore_type)
+    fun reg ty = register_type ty
+      handle e as HOL_ERR _ => (note_failed_subterm (example ty t) e; raise e)
+    in List.app reg tys end
   in every_term register_term_type tm end;
 
-(* tests:
-register_type ``:'a list``;
-register_type ``:'a # 'b``;
-register_type ``:'a + num``;
-register_type ``:num option``;
-register_type ``:unit``;
-*)
 
-fun inst_cons_thm tm hol2deep = let
-  val th = cons_for tm |> UNDISCH
+(* th: the constructor theorem from cons_for tm; returns NONE for a
+   HOL string literal, which hol2deep translates separately *)
+fun inst_cons_thm th tm hol2deep = let
+  val th = th |> UNDISCH
   val res = th |> UNDISCH_ALL |> concl |> rand |> rand
   fun args tm = let val (x,y) = dest_comb tm in args x @ [y] end
                 handle HOL_ERR _ => []
@@ -2207,14 +2473,14 @@ fun inst_cons_thm tm hol2deep = let
           in res end
     in map insert_HOL_STRING (zip ys refs) end handle HOL_ERR _ => ys
   val th1 = if length ys = 0 then TRUTH else LIST_CONJ ys
-  in MATCH_MP th (UNDISCH_ALL th1)
+  in SOME (MATCH_MP th (UNDISCH_ALL th1))
      handle HOL_ERR _ =>
        if use_hol_string_type () andalso stringSyntax.is_string tm
-       then raise failwith "string cons"
+       then NONE
        else raise UnableToTranslate tm end
 
 val inst_case_thm_for_fail = ref T;
-val tm = !inst_case_thm_for_fail
+(* val tm = !inst_case_thm_for_fail *)
 
 fun inst_case_thm_for tm = let
   val (_,_,names) = TypeBase.dest_case tm
@@ -2261,8 +2527,8 @@ val last_fail = ref T;
   val tm = y
 *)
 
-fun inst_case_thm tm hol2deep = let
-  val th = inst_case_thm_for tm
+(* th: the case theorem from inst_case_thm_for tm *)
+fun inst_case_thm th tm hol2deep = let
   val th = CONV_RULE (RATOR_CONV (PURE_REWRITE_CONV [CONJ_ASSOC])) th
   val (hyps,rest) = dest_imp (concl th)
   fun list_dest_forall tm = let
@@ -2280,10 +2546,11 @@ fun inst_case_thm tm hol2deep = let
                 |> PURE_REWRITE_RULE [lookup_cons_write]
     val (x1,x2) = dest_conj x handle HOL_ERR _ => (T,x)
     val (z1,z2) = dest_imp (concl lemma)
+    (* the plain rewriting is there to leave little for SIMP_CONV to do *)
     val thz =
-      QCONV (SIMP_CONV std_ss [ASSUME x1,Eval_Var_SIMP,
-                 lookup_var_write] THENC
+      QCONV (PURE_REWRITE_CONV [Eval_Var_SIMP,lookup_var_write] THENC
              DEPTH_CONV (mlstring_EQ_CONV) THENC
+             REWRITE_CONV [ASSUME x1] THENC
              SIMP_CONV std_ss []) z1 |> DISCH x1
     val lemma = MATCH_MP sat_hyp_lemma (CONJ thz lemma)
     val bs = List.take(vs, length vs div 2)
@@ -2295,8 +2562,7 @@ fun inst_case_thm tm hol2deep = let
     val lemma = GENL vs lemma
     val _ = can (match_term tm) (concl lemma) orelse failwith("sat_hyp failed")
     in lemma |> remove_primes end
-      handle (e as HOL_ERR _) => (print_term tm; last_fail := tm; raise e)
-           | UnableToTranslate t => (last_fail := tm; raise UnableToTranslate t)
+      handle e => (last_fail := tm; Portable.reraise e)
   fun sat_hyps tm = if is_conj tm then let
     val (x,y) = dest_conj tm
     in CONJ (sat_hyps x) (sat_hyps y) end else sat_hyp tm
@@ -2308,23 +2574,31 @@ fun inst_case_thm tm hol2deep = let
   in th end;
 
 fun SIMP_EqualityType_ASSUMS th = let
-  val lemmas = eq_lemmas () |> map (UNDISCH_ALL o RW [GSYM AND_IMP_INTRO])
+  fun get_lemmas tm =
+    eq_lemmas_for (rand tm) |> map (UNDISCH_ALL o RW [GSYM AND_IMP_INTRO])
   val th = th |> DISCH_ALL |> PURE_REWRITE_RULE [GSYM AND_IMP_INTRO] |> UNDISCH_ALL
-  val xs = map (fn th => (concl th,th)) lemmas
-  fun find_match [] tm = fail()
-    | find_match ((pat,th1)::xs) tm = let
-        val (ss,i) = match_term pat tm
-        in INST ss (INST_TYPE i th1) end
+  fun find_match [] tm = NONE
+    | find_match (th1::xs) tm = let
+        val (ss,i) = match_term (concl th1) tm
+        in SOME (tm, INST ss (INST_TYPE i th1)) end
         handle HOL_ERR _ => find_match xs tm
+  fun find_lemma [] = fail()
+    | find_lemma (tm::hs) =
+        if not (is_comb tm) then find_lemma hs else
+          case find_match (get_lemmas tm) tm of
+            NONE => find_lemma hs
+          | SOME x => x
   fun remove_one th = let
-    val hs = hyp th
-    val tm = first (can (find_match xs)) hs
-    val lemma = find_match xs tm
+    val (tm,lemma) = find_lemma (hyp th)
     val th = MP (DISCH tm th) lemma
     in remove_one th end handle HOL_ERR _ => th
   in remove_one th end;
 
-(* PMATCH translation *)
+(******************************************************************************
+
+  Translation of PMATCH pattern matching
+
+******************************************************************************)
 
 val () = computeLib.add_funs [pat_bindings_def]
 
@@ -2349,6 +2623,75 @@ in
 end
 
 val lookup_cons_pat = get_term "lookup_cons eq"
+
+(* Proves goals of the form EvalPatRel env a p pat. This splits only those
+   variables that the pattern looks into and, for each case, computes pmatch. *)
+local
+  fun is_literal tm =
+    numSyntax.is_numeral tm orelse intSyntax.is_int_literal tm orelse
+    stringSyntax.is_char_literal tm orelse stringSyntax.is_string_literal tm orelse
+    mlstringSyntax.is_mlstring_literal tm orelse wordsSyntax.is_word_literal tm
+  (* finds the first variable in x that the pattern p looks into *)
+  fun find_split (p,x) =
+    if is_var p then NONE else
+    if is_var x then SOME (p,x) else
+      let val (f,ps) = strip_comb p
+          val (g,xs) = strip_comb x
+      in if same_const f g andalso length ps = length xs
+         then find_first (ListPair.zip (ps,xs)) else NONE end
+      handle HOL_ERR _ => NONE
+  and find_first [] = NONE
+    | find_first (y::ys) = case find_split y of NONE => find_first ys | r => r
+  fun next_split w = let
+    val eq = w |> dest_imp |> snd |> dest_cond |> #1 |> strip_exists |> snd
+    in find_split (dest_eq eq) end handle HOL_ERR _ => NONE
+  val rewrites = [pmatch_def,same_type_def,same_ctor_def,id_to_n_def,
+    lit_same_type_def,INT_def,NUM_def,CHAR_def,STRING_TYPE_def,
+    explode_eq,eq_explode]
+  (* |- !a. $? ($= a) = T, for the form EVAL leaves ?x. a = x in *)
+  val exists_eq_eta = let
+    val a = mk_var("a",alpha)
+    val x = mk_var("x",alpha)
+    in EXISTS (mk_exists(x,mk_eq(a,x)),a) (REFL a)
+       |> CONV_RULE (RAND_CONV ETA_CONV) |> EQT_INTRO |> GEN a end
+  (* The leaf goal is an if-then-else whose condition compares constructors.
+     The fast tactic decides the condition and then computes pmatch with EVAL,
+     using the nsLookup assumptions about the constructor names. It is tried
+     first since asm_simp_tac with srw_ss is slow on the large goals that
+     tuple patterns produce. *)
+  val fast_leaf_tac =
+    CONV_TAC ((RATOR_CONV o RAND_CONV) EVAL)
+    \\ rpt strip_tac
+    \\ rpt var_eq_tac
+    \\ CONV_TAC ((RATOR_CONV o RATOR_CONV o RAND_CONV) (SIMP_CONV (srw_ss()) []))
+    \\ REWRITE_TAC [COND_CLAUSES]
+    \\ rpt (CHANGED_TAC (ASM_REWRITE_TAC [exists_eq_eta] \\ CONV_TAC EVAL))
+    \\ NO_TAC
+  val leaf_tac =
+    fast_leaf_tac ORELSE
+    (CONV_TAC ((RATOR_CONV o RAND_CONV) EVAL)
+     \\ rpt strip_tac
+     \\ rpt var_eq_tac
+     \\ asm_simp_tac (srw_ss()) rewrites
+     \\ fs rewrites)
+  fun split_tac (g as (_,w)) =
+    (case next_split w of
+       NONE => leaf_tac
+     | SOME (p,x) =>
+         if is_literal p then
+           ASM_CASES_TAC (mk_eq(x,p)) THENL [var_eq_tac \\ split_tac, leaf_tac]
+         else primCases_on x \\ split_tac) g
+in
+  fun prove_EvalPatRel_by_pmatch ctxt asms goal =
+    auto_prove_asms ctxt "prove_EvalPatRel" ((asms,goal),
+      match_mp_tac IMP_EvalPatRel
+      \\ conj_tac THEN1 EVAL_TAC
+      \\ full_simp_tac bool_ss [lookup_cons_def]
+      \\ simp_tac std_ss [EXISTS_PROD]
+      \\ rpt gen_tac
+      \\ split_tac)
+end
+
 val prove_EvalPatRel_fail = ref T;
 val goal = !prove_EvalPatRel_fail;
 
@@ -2387,7 +2730,8 @@ fun prove_EvalPatRel ctxt goal hol2deep = let
   (*
     set_goal(asms,goal)
   *)
-  val th = auto_prove_asms ctxt "prove_EvalPatRel" ((asms,goal),
+  val th = prove_EvalPatRel_by_pmatch ctxt asms goal handle HOL_ERR _ =>
+   auto_prove_asms ctxt "prove_EvalPatRel" ((asms,goal),
     simp[EvalPatRel_def,EXISTS_PROD] >>
     SRW_TAC [] [] \\ fs [] >>
     POP_ASSUM MP_TAC >>
@@ -2419,10 +2763,101 @@ fun prove_EvalPatRel ctxt goal hol2deep = let
 val prove_EvalPatBind_fail = ref T;
 val goal = !prove_EvalPatBind_fail;
 
+(* The theorem |- tm[write n v env/env] = tm, for a term tm that consists of
+   preconditions produced by hol2deep. *)
+local
+  val rewrites = [Eval_Var_SIMP,lookup_cons_write,lookup_var_write]
+  val logical_consts = [boolSyntax.conjunction, boolSyntax.disjunction,
+    boolSyntax.implication, boolSyntax.negation, boolSyntax.universal,
+    boolSyntax.existential, prim_mk_const {Thy="ml_translator",Name="CONTAINER"},
+    prim_mk_const {Thy="ml_translator",Name="PRECONDITION"},
+    prim_mk_const {Thy="ml_translator",Name="PreImp"}]
+in
+  fun prove_write_irrelevant env_var new_env tm = let
+    val known = ref (Redblackmap.mkDict Term.compare : (term, thm) Redblackmap.dict)
+    fun prove_atom tm =
+      case Redblackmap.peek (!known, tm) of
+        SOME th => th
+      | NONE => let
+          val goal = mk_eq (subst [env_var |-> new_env] tm, tm)
+          val th = EQT_ELIM (SIMP_CONV (srw_ss()) rewrites goal)
+          val _ = (known := Redblackmap.insert (!known,tm,th))
+          in th end
+    fun prove tm =
+      if not (free_in env_var tm) then REFL tm
+      else if is_abs tm then
+        ABS (bvar tm) (prove (body tm))
+      else let
+        val (f,xs) = strip_comb tm
+        in if exists (same_const f) logical_consts
+           then foldl (fn (x,th) => MK_COMB (th, prove x)) (REFL f) xs
+           else prove_atom tm end
+    in prove tm end
+end
+
+(* A case in a pattern match is proved to be correct without looking inside the
+   code, the value or the preconditions of the case. These can be large and
+   the tactics would simplify them several times. They are replaced by variables
+   in the goal, and instantiated after the proof.
+
+     vars      pattern variables
+     rhs_fun   value of the case as a function of vars
+     exp       code for the case
+     names     names of the variables bound by the pattern
+     th        vs |- conds ==> Eval env exp (... value ...)
+     goal      is to be proved from th by prove, which is given: the new goal,
+               variable for exp, new conds, new version of D th, and rewrites *)
+fun prove_with_opaque_case env_var vars rhs_fun exp names th goal prove = let
+  val ws = free_vars vars
+  val conds = fst (dest_imp (concl th))
+  val exp_var = genvar (type_of exp)
+  val rhs_var = genvar (type_of rhs_fun)
+  val conds_fun = list_mk_abs (env_var :: ws, conds)
+  val conds_var = genvar (type_of conds_fun)
+  (* theorem about the case *)
+  val value = snd (dest_pabs rhs_fun)
+  fun intro_rhs_fun tm =
+    if aconv tm value then SYM (PairRules.PBETA_CONV (mk_comb (rhs_fun,vars)))
+    else NO_CONV tm
+  fun add_assum (v,th) = DISCH v th |> CONV_RULE (REWR_CONV AND_IMP_INTRO)
+  val vs = hyp th
+  val case_th = th |> CONV_RULE (RAND_CONV (RAND_CONV (ONCE_DEPTH_CONV intro_rhs_fun)))
+                   |> (fn th => foldr add_assum th vs)
+                   |> GENL (env_var :: ws)
+  val new_conds = list_mk_comb (conds_var, env_var :: ws)
+  val case_tm = list_mk_forall (env_var :: ws,
+    mk_imp (foldr mk_conj new_conds vs,
+            th |> concl |> rand
+               |> subst [exp |-> exp_var, value |-> mk_comb (rhs_var,vars)]))
+  (* the preconditions do not depend on the variables bound by the pattern *)
+  val v = genvar v_ty
+  fun write_th name = let
+    val new_env = mk_write (name,v,env_var)
+    val th = prove_write_irrelevant env_var new_env conds |> GENL (v :: env_var :: ws)
+    val tm = mk_eq (list_mk_comb (conds_var, new_env :: ws), new_conds)
+    in (list_mk_forall (v :: env_var :: ws, tm), th) end
+  val write_ths = map write_th names
+  (* proof *)
+  val th1 = prove (subst [rhs_fun |-> rhs_var] goal) exp_var new_conds
+                  (SPEC_ALL (ASSUME case_tm)) (map (ASSUME o fst) write_ths)
+  val assums = (case_tm,case_th) :: write_ths
+  val th2 = foldr (fn ((tm,_),th) => DISCH tm th) th1 assums
+  (* instantiation, which makes beta-redexes where conds_var was applied *)
+  fun beta_conv old_tm =
+    if is_abs old_tm then ABS_CONV (beta_conv (body old_tm))
+    else if is_comb old_tm then
+      if aconv (repeat rator old_tm) conds_var then LIST_BETA_CONV
+      else RATOR_CONV (beta_conv (rator old_tm)) THENC
+           RAND_CONV (beta_conv (rand old_tm))
+    else ALL_CONV
+  val th3 = INST [exp_var |-> exp, rhs_var |-> rhs_fun, conds_var |-> conds_fun] th2
+            |> CONV_RULE (beta_conv (concl th2))
+  in foldl (fn ((_,th),th3) => MP th3 th) th3 assums end;
+
 fun prove_EvalPatBind ctxt goal hol2deep = let
-  val (vars,rhs_tm) = repeat (snd o dest_forall) goal
-                      |> rand |> rand |> rand |> rator
-                      |> dest_pabs
+  val rhs_fun = repeat (snd o dest_forall) goal
+                |> rand |> rand |> rand |> rator
+  val (vars,rhs_tm) = dest_pabs rhs_fun
   val res = hol2deep rhs_tm
   val exp = res |> concl |> rator |> rand
   val th = D res
@@ -2433,13 +2868,22 @@ fun prove_EvalPatBind ctxt goal hol2deep = let
   fun delete_var tm =
     if tmem tm vs' then MATCH_MP IMP_EQ_T (ASSUME tm) else NO_CONV tm
   val th = CONV_RULE (RATOR_CONV (DEPTH_CONV delete_var)) th
-  val th = CONV_RULE ((RATOR_CONV o RAND_CONV)
-              (PairRules.UNPBETA_CONV vars)) th
-  val p = th |> concl |> dest_imp |> fst |> rator
-  val p2 = goal |> dest_forall |> snd |> dest_forall |> snd
-                |> dest_imp |> fst |> rand |> rator
   val ws = free_vars vars
   val vs = filter (fn tm => not (tmem (rand (rand tm)) ws)) vs' |> op_mk_set aconv
+  (* variables introduced by to_pattern *)
+  val names = goal |> find_terms astSyntax.is_Pvar |> map rand |> op_mk_set aconv
+  val prove = prove_EvalPatBind_aux ctxt vars vs
+  in prove_with_opaque_case env_tm vars rhs_fun exp names th goal prove
+     handle HOL_ERR _ =>
+     prove goal exp (fst (dest_imp (concl th))) (D res) [] end
+  handle HOL_ERR e =>
+  (prove_EvalPatBind_fail := goal;
+   failwith "prove_EvalPatBind failed")
+
+and prove_EvalPatBind_aux ctxt vars vs goal exp conds res_th rewrites = let
+  val p = PairRules.UNPBETA_CONV vars conds |> concl |> rand |> rator
+  val p2 = goal |> dest_forall |> snd |> dest_forall |> snd
+                |> dest_imp |> fst |> rand |> rator
   val new_goal = goal |> subst [mk_var("e",astSyntax.exp_ty)|->exp,p2 |-> p]
   val new_goal = foldr mk_imp new_goal vs
   val OPTION_TYPE_SIMP = let
@@ -2477,7 +2921,7 @@ fun prove_EvalPatBind ctxt goal hol2deep = let
     \\ fsrw_tac[]([Pmatch_def,PMATCH_option_case_rwt,LIST_TYPE_def,PAIR_TYPE_def]@thms)
   end (asms,goal)
   fun find_equality_type_thm tm =
-    first (can (C match_term tm) o rand o snd o strip_imp o concl) (eq_lemmas())
+    first (can (C match_term tm) o rand o snd o strip_imp o concl) (eq_lemmas_for tm)
   fun tac2 (asms,concl) = (asms,concl) |>
     (if is_PRECONDITION concl then
       METIS_TAC []
@@ -2499,23 +2943,21 @@ fun prove_EvalPatBind ctxt goal hol2deep = let
   val th = auto_prove ctxt "prove_EvalPatBind" (new_goal,
     NTAC (length vs) STRIP_TAC \\ STRIP_TAC
     \\ full_simp_tac std_ss [FORALL_PROD] \\ REPEAT STRIP_TAC
-    \\ (MATCH_MP_TAC (D res) ORELSE
-        MATCH_MP_TAC (D(res |> SIMP_RULE (std_ss) [FORALL_PROD])))
+    \\ (MATCH_MP_TAC res_th ORELSE
+        MATCH_MP_TAC (res_th |> SIMP_RULE (std_ss) [FORALL_PROD]))
     \\ fsrw_tac[][]
     \\ fsrw_tac[][EvalPatBind_def,Pmatch_def]
     \\ tac
     \\ BasicProvers.EVERY_CASE_TAC \\ fsrw_tac[][]
-    \\ rpt(CHANGED_TAC(SRW_TAC [] [Eval_Var_SIMP,
-             lookup_cons_write,lookup_var_write]))
+    \\ rpt(CHANGED_TAC(SRW_TAC [] ([Eval_Var_SIMP,
+             lookup_cons_write,lookup_var_write] @ rewrites)))
     \\ TRY (first_x_assum match_mp_tac >> METIS_TAC[])
     \\ TRY tac3
     \\ fsrw_tac[][GSYM FORALL_PROD,(*lookup_var_id_def,*)lookup_cons_def,LIST_TYPE_IF_ELIM]
     \\ TRY tac2 \\ TRY (fs[CONTAINER_def] >> NO_TAC)
     \\ TRY (EVAL_TAC >> NO_TAC)
     \\ metis_tac [CONTAINER_def])
-  in UNDISCH_ALL th end handle HOL_ERR e =>
-  (prove_EvalPatBind_fail := goal;
-   failwith "prove_EvalPatBind failed");
+  in UNDISCH_ALL th end;
 
 fun to_pattern tm =
   if astSyntax.is_Ident tm then
@@ -2643,6 +3085,147 @@ in
     QCONV (RAND_CONV (list_conv (pmatch_row_preprocess_conv ctxt))) tm
     handle HOL_ERR _ => failwith "pmatch_preprocess_conv failed"
 end
+
+(******************************************************************************
+
+  Builtin operations
+
+******************************************************************************)
+
+val smallnum_operations = ["add", "sub", "mul", "div", "mod", "lt", "le", "gt", "ge", "eq"];
+
+fun smallnum_evals suffix =
+  List.concat (map (fn (prefix, operations) =>
+    map (fn name => DB.fetch "ml_translator" ("Eval_" ^ prefix ^ "_" ^ name ^ suffix))
+      operations)
+    [("smallnum", smallnum_operations @ ["shift_left", "shift_right"]),
+     ("smallint", smallnum_operations)]);
+
+val builtin_quadops =
+  [Eval_scan_eq, Eval_scan_neq]
+  |> map (fn th =>
+      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> strip_comb |> fst, th))
+
+val builtin_terops =
+  ([Eval_substring,
+    Eval_subvector,
+    Eval_FLOAT_FMA] @ smallnum_evals "_vec" @ smallnum_evals "_str")
+  |> map (fn th =>
+      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator |> rator |> rator, th))
+
+val builtin_binops =
+  ([Eval_NUM_ADD,
+   Eval_NUM_SUB,
+   Eval_NUM_SUB_check,
+   Eval_NUM_MULT,
+   Eval_NUM_DIV,
+   Eval_NUM_MOD,
+   Eval_NUM_LESS,
+   Eval_NUM_LESS_EQ,
+   Eval_NUM_GREATER,
+   Eval_NUM_GREATER_EQ,
+   Eval_NUM_EQ,
+   Eval_BOOL_EQ,
+   Eval_char_lt,
+   Eval_char_le,
+   Eval_char_gt,
+   Eval_char_ge,
+   Eval_char_eq,
+   Eval_str_eq,
+   Eval_INT_ADD,
+   Eval_INT_SUB,
+   Eval_INT_MULT,
+   Eval_INT_DIV,
+   Eval_INT_MOD,
+   Eval_INT_QUOT,
+   Eval_INT_REM,
+   Eval_INT_EQ,
+   Eval_INT_LESS,
+   Eval_INT_LESS_EQ,
+   Eval_INT_GREATER,
+   Eval_INT_GREATER_EQ,
+   Eval_FLOAT_ADD,
+   Eval_FLOAT_SUB,
+   Eval_FLOAT_MULT,
+   Eval_FLOAT_DIV,
+   Eval_FLOAT_LESS,
+   Eval_FLOAT_LESS_EQ,
+   Eval_FLOAT_GREATER,
+   Eval_FLOAT_GREATER_EQ,
+   Eval_FLOAT_EQ,
+   Eval_force_gc_to_run,
+   Eval_force_unit_type,
+   Eval_strsub,
+   Eval_ListAppend,
+   Eval_mlstring_lt,
+   Eval_mlstring_le,
+   Eval_mlstring_gt,
+   Eval_mlstring_ge,
+   Eval_fast_lt,
+   Eval_fast_le,
+   Eval_fast_gt,
+   Eval_fast_ge,
+   Eval_sub,
+   Eval_sub_unsafe,
+   Eval_strsub_unsafe,
+   Eval_Implies,
+   Eval_pure_seq] @ smallnum_evals "")
+ |> map (fn th =>
+      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator |> rator, th))
+
+val builtin_monops =
+  [Eval_implode,
+   Eval_explode,
+   Eval_strlen,
+   Eval_concat,
+   Eval_Bool_Not,
+   Eval_int_negate,
+   Eval_length,
+   Eval_vector,
+   Eval_int_of_num,
+   Eval_num_of_int,
+   Eval_FLOAT_ABS,
+   Eval_FLOAT_SQRT,
+   Eval_FLOAT_NEG,
+   Eval_FP_fromWord,
+   Eval_FP_toWord,
+   Eval_empty_ffi,
+   Eval_force_out_of_memory_error,
+   Eval_char_to_word8,
+   Eval_word8_to_char,
+   Eval_Chr,
+   Eval_Ord]
+  |> map (fn th =>
+      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator, th))
+
+val builtin_hol_string_binops =
+  [Eval_HOL_STRING_EL,
+   Eval_HOL_STRING_CONS,
+   Eval_HOL_STRING_APPEND]
+  |> map (fn th =>
+      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator |> rator, th))
+
+val builtin_hol_string_monops =
+  [Eval_HOL_STRING_LENGTH,
+   Eval_HOL_STRING_IMPLODE,
+   Eval_HOL_STRING_EXPLODE,
+   Eval_HOL_STRING_HD,
+   Eval_HOL_STRING_FLAT,
+   Eval_implode_nop,
+   Eval_HOL_STRING_explode]
+  |> map (fn th =>
+      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator, th))
+
+val builtin_sub_check =
+  [Eval_NUM_SUB_check']
+ |> map (fn th =>
+      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator |> rator, th))
+
+(******************************************************************************
+
+  Preprocessing of definitions
+
+******************************************************************************)
 
 (* The preprocessor -- returns (def,ind). Here def is the original
    definition stated as a single line:
@@ -2790,13 +3373,6 @@ fun split_let_and_conv ctxt tm = let
                           THEN REWRITE_TAC [])
   in lemma end handle HOL_ERR _ => NO_CONV tm;
 
-fun mk_fun_type ty1 ty2 = mk_type("fun",[ty1,ty2])
-
-fun list_mk_fun_type [ty] = ty
-  | list_mk_fun_type (ty1::tys) =
-      mk_fun_type ty1 (list_mk_fun_type tys)
-  | list_mk_fun_type _ = fail()
-
 fun get_induction_for_def ctxt def = let
   val names = def |> SPEC_ALL |> CONJUNCTS |> map (fn x => x |>SPEC_ALL |> concl |> dest_eq |> fst |> repeat rator |> dest_thy_const) |> mk_set
   fun get_ind [] = raise ERR "get_ind" "Bind Error"
@@ -2942,135 +3518,6 @@ fun mutual_to_single_line_def ctxt def = let
   val (def,ind) = single_line_def def
   in ([def],ind) end
 
-val smallnum_operations = ["add", "sub", "mul", "div", "mod", "lt", "le", "gt", "ge", "eq"];
-
-fun smallnum_evals suffix =
-  List.concat (map (fn (prefix, operations) =>
-    map (fn name => DB.fetch "ml_translator" ("Eval_" ^ prefix ^ "_" ^ name ^ suffix))
-      operations)
-    [("smallnum", smallnum_operations @ ["shift_left", "shift_right"]),
-     ("smallint", smallnum_operations)]);
-
-val builtin_quadops =
-  [Eval_scan_eq, Eval_scan_neq]
-  |> map (fn th =>
-      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> strip_comb |> fst, th))
-
-val builtin_terops =
-  ([Eval_substring,
-    Eval_subvector,
-    Eval_FLOAT_FMA] @ smallnum_evals "_vec" @ smallnum_evals "_str")
-  |> map (fn th =>
-      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator |> rator |> rator, th))
-
-val builtin_binops =
-  ([Eval_NUM_ADD,
-   Eval_NUM_SUB,
-   Eval_NUM_SUB_check,
-   Eval_NUM_MULT,
-   Eval_NUM_DIV,
-   Eval_NUM_MOD,
-   Eval_NUM_LESS,
-   Eval_NUM_LESS_EQ,
-   Eval_NUM_GREATER,
-   Eval_NUM_GREATER_EQ,
-   Eval_NUM_EQ,
-   Eval_BOOL_EQ,
-   Eval_char_lt,
-   Eval_char_le,
-   Eval_char_gt,
-   Eval_char_ge,
-   Eval_char_eq,
-   Eval_str_eq,
-   Eval_INT_ADD,
-   Eval_INT_SUB,
-   Eval_INT_MULT,
-   Eval_INT_DIV,
-   Eval_INT_MOD,
-   Eval_INT_QUOT,
-   Eval_INT_REM,
-   Eval_INT_EQ,
-   Eval_INT_LESS,
-   Eval_INT_LESS_EQ,
-   Eval_INT_GREATER,
-   Eval_INT_GREATER_EQ,
-   Eval_FLOAT_ADD,
-   Eval_FLOAT_SUB,
-   Eval_FLOAT_MULT,
-   Eval_FLOAT_DIV,
-   Eval_FLOAT_LESS,
-   Eval_FLOAT_LESS_EQ,
-   Eval_FLOAT_GREATER,
-   Eval_FLOAT_GREATER_EQ,
-   Eval_FLOAT_EQ,
-   Eval_force_gc_to_run,
-   Eval_force_unit_type,
-   Eval_strsub,
-   Eval_ListAppend,
-   Eval_mlstring_lt,
-   Eval_mlstring_le,
-   Eval_mlstring_gt,
-   Eval_mlstring_ge,
-   Eval_fast_lt,
-   Eval_fast_le,
-   Eval_fast_gt,
-   Eval_fast_ge,
-   Eval_sub,
-   Eval_sub_unsafe,
-   Eval_strsub_unsafe,
-   Eval_Implies,
-   Eval_pure_seq] @ smallnum_evals "")
- |> map (fn th =>
-      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator |> rator, th))
-
-val builtin_monops =
-  [Eval_implode,
-   Eval_explode,
-   Eval_strlen,
-   Eval_concat,
-   Eval_Bool_Not,
-   Eval_int_negate,
-   Eval_length,
-   Eval_vector,
-   Eval_int_of_num,
-   Eval_num_of_int,
-   Eval_FLOAT_ABS,
-   Eval_FLOAT_SQRT,
-   Eval_FLOAT_NEG,
-   Eval_FP_fromWord,
-   Eval_FP_toWord,
-   Eval_empty_ffi,
-   Eval_force_out_of_memory_error,
-   Eval_char_to_word8,
-   Eval_word8_to_char,
-   Eval_Chr,
-   Eval_Ord]
-  |> map (fn th =>
-      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator, th))
-
-val builtin_hol_string_binops =
-  [Eval_HOL_STRING_EL,
-   Eval_HOL_STRING_CONS,
-   Eval_HOL_STRING_APPEND]
-  |> map (fn th =>
-      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator |> rator, th))
-
-val builtin_hol_string_monops =
-  [Eval_HOL_STRING_LENGTH,
-   Eval_HOL_STRING_IMPLODE,
-   Eval_HOL_STRING_EXPLODE,
-   Eval_HOL_STRING_HD,
-   Eval_HOL_STRING_FLAT,
-   Eval_implode_nop,
-   Eval_HOL_STRING_explode]
-  |> map (fn th =>
-      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator, th))
-
-val builtin_sub_check =
-  [Eval_NUM_SUB_check']
- |> map (fn th =>
-      (th |> SPEC_ALL |> UNDISCH_ALL |> concl |> rand |> rand |> rator |> rator, th))
-
 (* fns: the functions being defined, each with the arity of its equations.
    Their partial applications are expanded as well, since match_rec_pattern
    recognises a recursive call only when fully applied. *)
@@ -3136,8 +3583,7 @@ fun preprocess_def ctxt def = let
     val def = if def |> SPEC_ALL |> concl |> dest_eq |> fst |> is_const
               then SPEC_ALL (RW1 [FUN_EQ_THM] def) else def
     val def = CONV_RULE (DEPTH_CONV mlstringLib.mlstring_case_conv) def
-    val def = PURE_REWRITE_RULE ([ADD1,boolTheory.literal_case_DEF,
-                num_case_thm] @ get_preprocessor_rws()) def
+    val def = PREPROCESSOR_REWRITE_RULE def
     val def = CONV_RULE (AUTO_ETA_EXPAND_CONV fns THENC REDEPTH_CONV BETA_CONV) def
     val def = rename_bound_vars_rule "v" (GEN_ALL def) |> SPEC_ALL
     in def end;
@@ -3145,8 +3591,7 @@ fun preprocess_def ctxt def = let
   val ind = if is_rec andalso is_NONE ind then SOME (find_ind_thm (hd defs)) else ind
   (* TODO: This performs e.g.special <| |> rewrites that are also applied to defs in the rephrase step to the induction theorem so that they match up *)
   fun rephrase_ind th = let
-    val th = PURE_REWRITE_RULE ([ADD1,boolTheory.literal_case_DEF,
-                num_case_thm] @ get_preprocessor_rws()) th
+    val th = PREPROCESSOR_REWRITE_RULE th
     in th end;
   val ind = case ind of SOME ind => SOME (rephrase_ind ind) | NONE => ind
   fun option_apply f NONE = NONE | option_apply f (SOME x) = SOME (f x)
@@ -3156,7 +3601,11 @@ fun preprocess_def ctxt def = let
   in (is_rec,defs,ind) end;
 
 
-(* definition of the main work horse: hol2deep: term -> thm *)
+(******************************************************************************
+
+  hol2deep: helper functions
+
+******************************************************************************)
 
 fun dest_builtin_quadop tm = let
   val (pxxx,r4) = dest_comb tm
@@ -3197,23 +3646,111 @@ fun dest_builtin_monop tm = let
   val th = INST ss (INST_TYPE ii th)
   in (p,r,th) end handle HOL_ERR _ => failwith("Not a builtin operator")
 
+(* Preconditions of function arguments. In the modes that allow
+   preconditions, each parameter f of function type of the functions being
+   translated gets a precondition f_pre, which takes all the arguments of f
+   (by type). For f : 'a -> 'b -> 'c, the invariant of f is then
+
+     FUN_FORALL x. Eq a x --> And b (f_pre x) --> c
+
+   i.e. the precondition is checked at the last application (for one
+   argument, it is And a f_pre --> c). This is the fn-pre form of an
+   invariant, which other function-typed terms can also get, e.g. lambdas
+   whose bodies have preconditions. The preconditions of the functions being
+   translated take the f_pre as their first arguments. *)
+
+val FUN_FORALL_const = prim_mk_const{Thy="ml_translator",Name="FUN_FORALL"}
+val And_const = prim_mk_const{Thy="ml_translator",Name="And"}
+val Eq_const = prim_mk_const{Thy="ml_translator",Name="Eq"}
+
+fun is_FUN_FORALL tm =
+  is_comb tm andalso same_const (rator tm) FUN_FORALL_const
+
+fun dest_binop_of c tm =
+  case strip_comb tm of
+    (h,[x,y]) => if same_const h c then (x,y) else failwith "dest_binop_of"
+  | _ => failwith "dest_binop_of"
+
+val dest_And = dest_binop_of And_const
+val dest_Eq = dest_binop_of Eq_const
+
+(* the application of the precondition P to x, beta-reduced *)
+fun app_pre P x = if is_abs P then beta_conv (mk_comb (P,x)) else mk_comb (P,x)
+
+(* the fn-pre form of the invariant of a function whose arguments have the
+   invariants arg_invs, whose result has the invariant res_inv and whose
+   precondition is P *)
+fun mk_fn_pre_inv_gen [a] res_inv P = mk_Arrow (mk_And (a,P), res_inv)
+  | mk_fn_pre_inv_gen (a::rest) res_inv P = let
+      val ty = a |> type_of |> dom_rng |> fst
+      val avoid = free_varsl (P :: res_inv :: a :: rest)
+      val x = variant avoid (mk_var ("x",ty))
+      val body = mk_Arrow (mk_Eq (a,x),
+                           mk_fn_pre_inv_gen rest res_inv (app_pre P x))
+      in mk_icomb (FUN_FORALL_const, mk_abs (x,body)) end
+  | mk_fn_pre_inv_gen [] _ _ = failwith "mk_fn_pre_inv_gen"
+
+fun fn_pre_inv ty P = let
+  val (args,res) = strip_fun ty
+  in mk_fn_pre_inv_gen (map get_type_inv args) (get_type_inv res) P end
+
+(* the precondition and the number of arguments of an invariant in fn-pre
+   form *)
+fun dest_fn_pre inv =
+  if is_FUN_FORALL inv then let
+    val (x,body) = dest_abs (rand inv)
+    val (a,b) = dest_Arrow body
+    val (_,y) = dest_Eq a
+    val _ = aconv x y orelse failwith "dest_fn_pre"
+    val (q,k) = dest_fn_pre b
+    val P = if is_comb q andalso aconv (rand q) x andalso
+               not (free_in x (rator q))
+            then rator q else mk_abs (x,q)
+    in (P,k+1) end
+  else let
+    val (a,_) = dest_Arrow inv
+    val (_,P) = dest_And a
+    in (P,1) end
+
+(* the function-typed parameters of the functions being translated that have
+   preconditions, with their precondition variables *)
+local
+  val fn_pres = ref ([] : (term * term) list)
+in
+  fun get_fn_pres () = !fn_pres
+  fun set_fn_pres xs = (fn_pres := xs)
+  fun fn_pre_of v =
+    Option.map snd (List.find (fn (x,_) => aconv x v) (!fn_pres))
+end
+
+(* the invariant of a variable: in fn-pre form for parameters with
+   preconditions *)
+fun get_var_inv v =
+  case fn_pre_of v of
+    SOME P => fn_pre_inv (type_of v) P
+  | NONE => get_type_inv (type_of v)
+
 fun inst_Eval_env v th = let
   val thx = th
   val name = fst (dest_var v)
   val str = mlstringSyntax.mk_mlstring name
-  val inv = get_type_inv (type_of v)
+  val inv = get_var_inv v
   val assum = mk_Eval(env_tm,
                       astSyntax.mk_Ident(astSyntax.mk_Short(str)),
                         mk_comb(inv, v))
   val new_env = mk_write(str,mk_var("v",v_ty),env_tm)
   val old_env = new_env |> rand
-  val c = SIMP_CONV bool_ss [Eval_Var_SIMP,lookup_var_write]
-                           (* TODO lift out *)
+  val c = PURE_REWRITE_CONV [Eval_Var_SIMP,lookup_var_write]
           THENC DEPTH_CONV (mlstring_EQ_CONV)
           THENC REWRITE_CONV []
+  (* a precondition in the invariant, e.g. of a function argument, can
+     mention the environment and the assumption about v *)
+  val inv_conv = if free_in env_tm (rand (concl thx))
+                 then (RAND_CONV o RAND_CONV) else K ALL_CONV
   val c = (RATOR_CONV o RAND_CONV) c THENC
-          (RAND_CONV o RATOR_CONV o RAND_CONV) c
-  val c1 = ((RATOR_CONV o RAND_CONV) (REWRITE_CONV [ASSUME assum]))
+          (RAND_CONV o RATOR_CONV o RAND_CONV) c THENC RAND_CONV (inv_conv c)
+  val c1 = (RATOR_CONV o RAND_CONV) (REWRITE_CONV [ASSUME assum]) THENC
+           inv_conv (REWRITE_CONV [ASSUME assum])
   val th = thx |> D |> CONV_RULE c1 |> DISCH assum
                |> INST [old_env|->new_env]
                |> PURE_REWRITE_RULE [lookup_cons_write,lookup_var_write,nsLookup_write]
@@ -3260,7 +3797,7 @@ fun apply_Eval_Recclosure recc fname v th = let
                              RATOR_CONV o RAND_CONV) EVAL)
   val pat = lemma |> concl |> find_term (can (match_term (get_term "find_recfun")))
   val lemma = SIMP_RULE std_ss [EVAL pat] lemma
-  val inv = get_type_inv (type_of v)
+  val inv = get_var_inv v
   val pat = Eval_def |> SPEC_ALL |> concl |> dest_eq |> fst |> rator |> rator
   val pat = lemma |> concl |> find_term (can (match_term pat))
   val new_env = pat |> rand
@@ -3314,6 +3851,18 @@ val th = D res
 val be_quiet = true
 *)
 
+(* The environment env in nsLookup env.v name, nsLookup env.c name and
+   lookup_cons name env. Nothing can be proved about these if env is a var. *)
+fun lookup_env tm =
+  if is_lookup_cons tm then rand tm else
+    let val x = rand (rator tm)
+    in if is_comb x andalso type_of (rand x) = type_of env_tm
+       then rand x else x end;
+
+(* constants of the recursive functions being translated: their recursive
+   calls are not assumptions of abstract translations (see below) *)
+val clean_assumptions_rec_consts = ref ([]:term list);
+
 fun clean_assumptions_aux be_quiet th = let
   val start = start_timing "clean assumptions"
   val lhs1 = get_term "nsLookup_pat"
@@ -3322,6 +3871,7 @@ fun clean_assumptions_aux be_quiet th = let
   val pattern2 = mk_eq(lhs2,mk_var("_",type_of lhs2))
   val lookup_assums = find_terms (fn tm => can (match_term pattern1) tm
                                     orelse can (match_term pattern2) tm) (concl th)
+               |> filter (not o is_var o lookup_env o lhs)
   val lemmas = map prove_lookup_cons_eq lookup_assums
                |> filter (fn th => th |> concl |> rand |> is_const)
   val _ = case List.find (fn l => Feq (l |> concl |> rand)) lemmas of
@@ -3343,6 +3893,26 @@ fun clean_assumptions_aux be_quiet th = let
   val pattern = get_term "nsLookup"
   val nsLookup_assums = find_terms (can (match_term pattern)) (concl th)
   val th = REWRITE_RULE (map ASSUME nsLookup_assums) th
+  (* lift out the assumptions of abstract translations, Eval env (Var n) P,
+     which mention no variables other than environments and type invariants;
+     the PreImpEval step below misses them when they sit under binders *)
+  val th = let
+    fun ok_var v = let val ty = type_of v
+                   in ty = venvironment orelse
+                      can (match_type (alpha --> v_ty --> bool)) ty end
+    fun is_rec_call tm =
+      exists (fn c => can (find_term (same_const c)) tm)
+             (!clean_assumptions_rec_consts)
+    fun is_closed_Eval tm =
+      is_Eval tm andalso
+      (let val (_,e,_) = dest_Eval tm
+       in #Name (dest_thy_const (rator e)) = "Ident" end
+       handle HOL_ERR _ => false) andalso
+      all ok_var (free_vars tm) andalso not (is_rec_call tm)
+    val abs_assums = concl th |> strip_imp_only |> fst
+                     |> map (find_terms is_closed_Eval) |> flatten
+    in if null abs_assums then th
+       else REWRITE_RULE (map (EQT_INTRO o ASSUME) abs_assums) th end
   (* lift Eval out *)
   val th1 = th |> REWRITE_RULE [GSYM PreImpEval_def]
   val th2 = CONV_RULE (QCONV (LAND_CONV (ONCE_DEPTH_CONV move_Eval_conv))) th1
@@ -3353,12 +3923,28 @@ fun clean_assumptions_aux be_quiet th = let
 fun clean_assumptions th = clean_assumptions_aux false th;
 fun clean_assumptions_quietly th = clean_assumptions_aux true th;
 
+(* names given by the user for the preconditions of the functions being
+   translated; the default name of the precondition of f is f_pre *)
+local
+  val pre_names = ref ([] : (string * string) list)
+in
+  fun get_pre_names () = !pre_names
+  fun set_pre_names names = (pre_names := names)
+  fun pre_name_of fname =
+    case List.find (fn (f,_) => f = fname) (!pre_names) of
+      SOME (_,n) => n
+    | NONE => fname ^ "_pre"
+end
+
+(* the precondition of fname applied to the arguments of lhs, preceded by the
+   preconditions of its function-typed parameters *)
 fun get_pre_var lhs fname = let
   fun list_mk_type [] ret_ty = ret_ty
     | list_mk_type (x::xs) ret_ty = mk_type("fun",[type_of x,list_mk_type xs ret_ty])
   val args = dest_args lhs
+  val args = List.mapPartial fn_pre_of args @ args
   val ty = list_mk_type args bool
-  val v = mk_var(fname ^ "_side",ty)
+  val v = mk_var(pre_name_of fname,ty)
   in (foldl (fn (x,y) => mk_comb(y,x)) v args) end
 
 local
@@ -3371,24 +3957,23 @@ in
     val pats = (!rec_patterns)
     val (lhs,fname,ml_fname) = first (fn (pat,_,_) => can (match_term pat) tm) pats
     in (lhs,ml_fname,get_pre_var lhs fname) end
-  fun get_rec_patterns () = (!rec_patterns)
 end
 
 val check_inv_fail = ref T;
 
+(* the error for a translation step (name) that derived a certificate for
+   tm2 instead of tm: the callers of hol2deep may recover from it, so it is
+   reported only if it reaches the user *)
+fun check_inv_error name tm tm2 = let
+  val show = HOLFlags.with_bflags [(Parse.show_types, true)] term_to_string
+  in ERR "hol2deep" ("the translation step '" ^ name ^
+       "' derived a certificate for the term\n\n" ^ show tm2 ^
+       "\n\ninstead of\n\n" ^ show tm ^ "\n") end
+
 fun check_inv name tm result = let
   val tm2 = result |> concl |> rand |> rand
-  in if aconv tm2 tm then result else let
-    val _ = (check_inv_fail := tm)
-    val old = HOLFlags.get_bflag Parse.show_types
-    val _ = (HOLFlags.set_bflag (Parse.show_types, true))
-    val _ = print ("\n\nhol2deep failed at '" ^ name ^ "'\n\ntarget:\n\n")
-    val _ = print_term tm
-    val _ = print "\n\nbut derived:\n\n"
-    val _ = print_term tm2
-    val _ = print "\n\n\n"
-    val _ = (HOLFlags.set_bflag (Parse.show_types, old))
-    in failwith("checkinv") end end
+  in if aconv tm2 tm then result else
+       (check_inv_fail := tm; raise check_inv_error name tm tm2) end
 
 fun MY_MATCH_MP th1 th2 = let
   val tm1 = fst (dest_imp (concl th1))
@@ -3396,9 +3981,23 @@ fun MY_MATCH_MP th1 th2 = let
   val (s,i) = match_term tm1 tm2
   in MP (INST s (INST_TYPE i th1)) th2 end;
 
+(* the arguments of Eq in the structure of an invariant, but not those
+   inside the preconditions of And *)
+fun inv_eq_args inv =
+  case total dest_Eq inv of
+    SOME (a,x) => x :: inv_eq_args a
+  | NONE => (case total dest_And inv of
+      SOME (a,_) => inv_eq_args a
+    | NONE => if is_FUN_FORALL inv then inv_eq_args (body (rand inv))
+              else case total dest_Arrow inv of
+                SOME (a,b) => inv_eq_args a @ inv_eq_args b
+              | NONE => [])
+
 fun force_remove_fix thx = let
-  val pat = Eq_def |> SPEC_ALL |> concl |> dest_eq |> fst
-  val xs = map rand (find_terms (can (match_term pat)) (concl thx))
+  (* the bound variables of FUN_FORALL are not to be generalised *)
+  val fvs = free_vars (concl thx)
+  val xs = inv_eq_args (thx |> concl |> rand |> rator)
+           |> filter (fn x => tmem x fvs) |> op_mk_set aconv
   val s = SIMP_RULE std_ss [Eval_FUN_FORALL_EQ,FUN_QUANT_SIMP]
   val thx = foldr (fn (x,th) => s (FORCE_GEN x th)) thx xs
   in thx end;
@@ -3408,20 +4007,214 @@ fun rm_fix res = let
   val tm2 = QCONV (REWRITE_CONV [lemma]) res |> concl |> dest_eq |> snd
   in tm2 end
 
-val MAP_pattern = get_term "map pat"
-val FILTER_pattern = get_term "filter pat"
-val EVERY_pattern = get_term "every pat"
-val EXISTS_pattern = get_term "exists pat"
 val is_precond = is_PRECONDITION
 
+(* the invariant of the certificate th: Eval env exp (inv tm) *)
+fun inv_of th = th |> concl |> rand |> rator
+
+val beta_norm_conv = QCONV (DEPTH_CONV BETA_CONV)
+
+(* For k arguments, the generic theorems that relate the fn-pre form of the
+   invariant of a function and its plain form a0 --> ... --> b:
+     the fn-pre form with the precondition \x0 ... . T equals the plain form;
+     Eval env e (fn-pre form with P) f ==> (!x0 ... . P x0 ...) ==>
+     Eval env e (plain form f) *)
 local
-  val ty = word8
+  val cache = ref ([] : (int * (thm * thm)) list)
+  fun build k = let
+    val idx = List.tabulate (k, fn i => i)
+    fun nm s i = s ^ Int.toString i
+    val tys = map (fn i => mk_vartype (nm "'a" i)) idx
+    val rty = mk_vartype "'r"
+    val invs = map (fn i => mk_var (nm "a" i, el (i+1) tys --> v_ty --> bool)) idx
+    val res = mk_var ("b", rty --> v_ty --> bool)
+    val xs = map (fn i => mk_var (nm "x" i, el (i+1) tys)) idx
+    val P = mk_var ("P", list_mk_fun (tys, bool))
+    val TP = list_mk_abs (xs, T)
+    val plain = foldr mk_Arrow res invs
+    val eqT = SIMP_CONV std_ss [And_T, FUN_QUANT_SIMP]
+                (mk_fn_pre_inv_gen invs res TP)
+    val _ = aconv (rhs (concl eqT)) plain orelse
+            failwith "fn_pre_lemmas: unexpected plain form"
+    val f = mk_var ("f", list_mk_fun (tys, rty))
+    val e = mk_var ("e", astSyntax.exp_ty)
+    val ev = mk_Eval (env_tm, e, mk_comb (mk_fn_pre_inv_gen invs res P, f))
+    val allP = list_mk_forall (xs, list_mk_comb (P, xs))
+    val PT = TAC_PROOF (([], mk_imp (allP, mk_eq (P, TP))),
+               STRIP_TAC THEN SIMP_TAC std_ss [FUN_EQ_THM] THEN
+               ASM_REWRITE_TAC [])
+    val Pv = genvar (type_of P)
+    val forced = SUBST [Pv |-> UNDISCH PT] (subst [P |-> Pv] ev) (ASSUME ev)
+                 |> CONV_RULE (RAND_CONV (RATOR_CONV
+                      (beta_norm_conv THENC REWR_CONV eqT)))
+                 |> DISCH allP |> DISCH ev
+    in (eqT, forced) end
 in
-  fun is_word8_literal tm =
-    if type_of tm = ty
-    then numSyntax.is_numeral (rand tm)
-    else false
+  fun fn_pre_lemmas k =
+    case List.find (fn (i,_) => i = k) (!cache) of
+      SOME (_,r) => r
+    | NONE => let val r = build k in cache := (k,r) :: !cache; r end
 end
+
+(* HO_MATCH_MP, but without the universal quantifiers it adds for the free
+   variables of the result, and failing only with HOL_ERR *)
+fun ho_match_mp th1 th2 = SPEC_ALL (HO_MATCH_MP th1 th2)
+  handle e as HOL_ERR _ => raise e
+       | Interrupt => raise Interrupt
+       | _ => failwith "ho_match_mp: no match"
+
+(* discharges the antecedent of th if it is trivially true, otherwise
+   makes it an assumption *)
+fun undisch_trivial th = let
+  val ant = fst (dest_imp (concl th))
+  val c = QCONV (REWRITE_CONV [PRECONDITION_def, CONTAINER_def])
+  in if Teq (rhs (concl (c ant))) then MP th (EQT_ELIM (c ant))
+     else UNDISCH th end
+
+(* turns a certificate with an invariant in fn-pre form into one with the
+   plain form: the precondition must then hold for all arguments *)
+fun to_plain th =
+  case total dest_fn_pre (inv_of th) of
+    NONE => th
+  | SOME (_,k) => ho_match_mp (snd (fn_pre_lemmas k)) th
+                  |> CONV_RULE (LAND_CONV beta_norm_conv)
+                  |> undisch_trivial
+
+(* turns a certificate with a plain invariant (of at least k arguments) into
+   one in fn-pre form for k arguments, with the precondition \x0 ... . T *)
+fun to_fn_pre_T k th =
+  CONV_RULE (RAND_CONV (RATOR_CONV (REWR_CONV (SYM (fst (fn_pre_lemmas k))))))
+    th
+
+(* the certificate thx with the invariant And a P, where thx has invariant a
+   and P is applied to the term of thx *)
+fun and_intro P thx =
+  MATCH_MP Eval_And_intro thx |> ISPEC P
+  |> CONV_RULE (LAND_CONV (RAND_CONV (TRY_CONV LIST_BETA_CONV)))
+  |> undisch_trivial
+
+(* specialises the invariant FUN_FORALL x. p x of th to p y *)
+fun spec_fun_forall y th =
+  if is_FUN_FORALL (inv_of th) then let
+    (* the type variables of the lemma must not clash with those of y *)
+    val lemma = Eval_FUN_FORALL_SPEC
+    val lemma = INST_TYPE (map (fn a => a |-> gen_tyvar ())
+                             (type_vars_in_term (concl lemma))) lemma
+    in ho_match_mp (ISPEC y lemma) th end
+    |> CONV_RULE (RAND_CONV (RATOR_CONV beta_norm_conv))
+  else th
+
+(* as MY_MATCH_MP, but with higher-order matching, which is needed for the
+   preconditions in fn-pre forms of invariants; the preconditions of the
+   parameters of the functions being translated are not instantiated *)
+fun HO_MY_MATCH_MP th1 th2 = MY_MATCH_MP th1 th2 handle HOL_ERR _ => let
+  val tm1 = fst (dest_imp (concl th1))
+  val fixed = HOLset.fromList Term.compare (map snd (get_fn_pres ()))
+  (* ho_match_term can fail with exceptions other than HOL_ERR *)
+  val (s,i) = ho_match_term [] fixed tm1 (concl th2)
+              handle Interrupt => raise Interrupt
+                   | _ => failwith "HO_MY_MATCH_MP: no match"
+  val th1 = INST s (INST_TYPE i th1)
+  val ant = fst (dest_imp (concl th1))
+  val e1 = beta_norm_conv ant
+  val e2 = beta_norm_conv (concl th2)
+  val _ = aconv (rhs (concl e1)) (rhs (concl e2)) orelse
+          failwith "HO_MY_MATCH_MP: no match"
+  val res = MP th1 (EQ_MP (TRANS e2 (SYM e1)) th2)
+            |> CONV_RULE (RAND_CONV (RATOR_CONV beta_norm_conv))
+  (* the instantiated preconditions are beta-reduced in the assumptions *)
+  fun is_redex t = is_comb t andalso is_abs (rator t)
+  fun norm_hyp (h,th) =
+    if can (find_term is_redex) h then
+      th |> DISCH h |> CONV_RULE (LAND_CONV beta_norm_conv) |> undisch_trivial
+    else th
+  in foldl norm_hyp res (hyp res) end
+
+(* replaces the assumptions of th that are conjunctions by their conjuncts *)
+fun split_conj_hyps th =
+  case List.find is_conj (hyp th) of
+    NONE => th
+  | SOME h => let
+      val (l,r) = dest_conj h
+      in split_conj_hyps (PROVE_HYP (CONJ (ASSUME l) (ASSUME r)) th) end
+
+(* the number of parameters with Eq invariants at the start of inv *)
+fun count_Eq_args inv = let
+  val (a,b) = dest_Arrow inv
+  val _ = dest_Eq a
+  in 1 + count_Eq_args b end handle HOL_ERR _ => 0
+
+(* whether tm is a partial application of a previously translated function
+   whose certificate has a precondition on its remaining parameters: the
+   translation of such a term would keep those parameters (Eq invariants), so
+   it is eta-expanded instead *)
+fun needs_eta tm =
+  can dom_rng (type_of tm) andalso
+  (let
+     val (h,args) = strip_comb tm
+     val _ = is_const h orelse failwith "needs_eta"
+     val th = get_cert (get_bare_v_thm h)
+     val c = concl th
+     val inv = if is_Eval c then inv_of th else c |> rator |> rator
+   in not (null (hyp th)) andalso count_Eq_args inv > length args end
+   handle HOL_ERR _ => false)
+
+(* moves lambdas out of pair cases, e.g. a paired lambda \(a,b) (c,d). t,
+   which is \x. case x of (a,b) => \y. case y of (c,d) => t, becomes
+   \x y. case x of (a,b) => case y of (c,d) => t, so that a precondition of t
+   can be given at the last argument *)
+local
+  val pair_case_tm = prim_mk_const {Thy="pair",Name="pair_CASE"}
+  fun dest_pair_case tm = let
+    val (c,args) = strip_comb tm
+    in if same_const c pair_case_tm andalso length args = 2
+       then (hd args, el 2 args) else failwith "dest_pair_case" end
+  fun pull_conv tm = let
+    val (p,f) = dest_pair_case tm
+    val (a,f1) = dest_abs f
+    val (b,f2) = dest_abs f1
+    val (y,body) = dest_abs f2
+    val y1 = variant (free_vars tm @ [a,b]) y
+    val f' = mk_abs (a, mk_abs (b, subst [y |-> y1] body))
+    val tm' = mk_abs (y1, mk_icomb (mk_icomb (pair_case_tm, p), f'))
+    val th = (REWR_CONV pair_CASE_ABS THENC
+              ABS_CONV (RAND_CONV (ABS_CONV (ABS_CONV LIST_BETA_CONV)))) tm
+    in TRANS th (ALPHA (rhs (concl th)) tm') end
+in
+  fun pull_abs_conv tm =
+    if is_abs tm then ABS_CONV pull_abs_conv tm
+    else if can dest_pair_case tm andalso
+            can (dest_abs o snd o dest_abs) (rand tm) then
+      (RAND_CONV (ABS_CONV (ABS_CONV pull_abs_conv)) THENC
+       (fn tm => if can pull_conv tm
+                 then (pull_conv THENC ABS_CONV pull_abs_conv) tm
+                 else ALL_CONV tm)) tm
+    else ALL_CONV tm
+end
+
+(* the precondition variables of the certificate th of a previously
+   translated function, and its Eq parameters: these are renamed to fresh
+   variables, so that they do not clash with the variables of the current
+   translation *)
+fun rename_v_thm_vars th = let
+  val c = concl th
+  val fvs = free_vars c
+  val eq_args = find_terms (can dest_Eq) c |> map rand
+  val pres = find_terms (can dest_And) c
+             |> map (fn t => repeat rator (snd (dest_And t)))
+  val vs = op_mk_set aconv (filter (fn v => is_var v andalso tmem v fvs)
+                                   (eq_args @ pres))
+  in INST (map (fn v => v |-> genvar (type_of v)) vs) th end
+
+(* the invariant inv without And and FUN_FORALL, for matching invariants in
+   fn-pre form against plain invariants *)
+fun erase_fn_pre tm =
+  if is_FUN_FORALL tm then erase_fn_pre (snd (dest_abs (rand tm))) else
+  case total dest_And tm of
+    SOME (a,_) => erase_fn_pre a
+  | NONE => if is_comb tm then
+              mk_comb (erase_fn_pre (rator tm), erase_fn_pre (rand tm))
+            else tm
 
 fun is_word_literal tm =
   if wordsSyntax.is_word_type (type_of tm) andalso
@@ -3437,10 +4230,10 @@ fun starts_with_ptr_eq tm =
   if is_conj tm then starts_with_ptr_eq (fst (dest_conj tm))
   else can (match_term PtrEq_pat) tm
 
-fun discharge_ptr_eq_side th = let
+fun discharge_ptr_eq_pre th = let
   val th = CONV_RULE ((RATOR_CONV o RAND_CONV) (REWRITE_CONV [ptr_eq_def])) th
-  val side = th |> concl |> dest_imp |> fst
-  in MP th (EQT_ELIM (QCONV (SIMP_CONV (srw_ss()) []) side))
+  val cond = th |> concl |> dest_imp |> fst
+  in MP th (EQT_ELIM (QCONV (SIMP_CONV (srw_ss()) []) cond))
      handle HOL_ERR _ =>
        th |> CONV_RULE ((RATOR_CONV o RAND_CONV)
                (REWR_CONV (GSYM (SPEC_ALL PRECONDITION_def))))
@@ -3468,6 +4261,34 @@ val word_shift_rewrites =
   [shift_count8_def, shift_count64_def, shift_distinct,
    word_size_distinct, ONCE_REWRITE_RULE [EQ_SYM_EQ] word_size_distinct];
 
+(* Simplifies the code in the conclusion of a lemma about a word operation, and
+   the lemma's preconditions, i.e. the assumptions that are not about Eval *)
+fun word_lemma_conv tm =
+  if is_imp_only tm then let
+    val is_pre = not (can (find_term is_Eval) (fst (dest_imp_only tm)))
+    in ((if is_pre then LAND_CONV wordsLib.WORD_CONV else ALL_CONV)
+        THENC RAND_CONV word_lemma_conv) tm end
+  else RATOR_CONV wordsLib.WORD_CONV tm;
+
+(* The lemmas about word operations are simplified for specific word sizes and
+   shift amounts. This is done once, before the lemmas are used, because
+   simplification of the results would traverse all of the generated code. *)
+local
+  val compare = pair_compare (String.compare,
+                  pair_compare (list_compare Type.compare, list_compare Term.compare))
+  val cache = ref (Redblackmap.mkDict compare
+                   : (string * (hol_type list * term list), thm) Redblackmap.dict)
+in
+  fun get_word_lemma name dims args mk_lemma = let
+    val key = (name,(dims,args))
+    in case Redblackmap.peek (!cache,key) of
+         SOME th => th
+       | NONE => let
+           val th = mk_lemma ()
+           val _ = (cache := Redblackmap.insert (!cache,key,th))
+           in th end end
+end
+
 fun dest_word_shift tm =
   if wordsSyntax.is_word_lsl tm then Eval_word_lsl else
   if wordsSyntax.is_word_lsr tm then Eval_word_lsr else
@@ -3481,39 +4302,6 @@ fun dest_word_shift_bv tm =
   if wordsSyntax.is_word_asr_bv tm then Eval_word_asr_bv else
     failwith("not a variable-length word shift")
 
-(* CakeML signature generation and manipulation *)
-val generate_sigs = ref false;
-
-fun sig_of_mlname name = definition (ml_progLib.pick_name name ^ "_sig") |> concl |> rhs;
-
-fun module_signatures names = T
-  (* failwith "module signatures are currently not supported" *)
-  (* listSyntax.mk_list(map sig_of_mlname names, spec_ty); *)
-
-fun sig_of_const cake_name tm = T
-  (* failwith "module signatures are currently not supported" *)
-  (* mk_Sval (stringSyntax.fromMLstring (ml_progLib.pick_name cake_name), type2t (type_of tm)); *)
-
-fun generate_sig_thms results = let
-  fun const_from_def th = th |> concl |> strip_conj |> hd |> strip_forall |> #2
-                             |> dest_eq |> #1 |> strip_comb |> #1;
-
-  fun mk_sig_thm sval = TRUTH
-  (* failwith "module signatures are currently not supported" *)
-  (* let
-    val cake_name = dest_Sval sval |> #1 |> fromHOLstring;
-    val sig_const_nm = cake_name ^ "_sig";
-    val sig_const_tm = mk_var(sig_const_nm, spec_ty);
-
-    val def = Definition.new_definition(sig_const_nm, mk_eq(sig_const_tm, sval));
-    in def end *)
-
-  val signatures = map (fn (_, ml_fname, def, _, _) => sig_of_const ml_fname (const_from_def def))
-                       results;
-
-  in map mk_sig_thm signatures
-end
-
 (*
 val tm = rhs
 val tm = rhs_tm
@@ -3521,15 +4309,6 @@ val tm = ``case v3 of (v2,v1) => QSORT v7 v2 ++ [v6] ++ QSORT v7 v1``
 val tm = sortingTheory.PARTITION_DEF |> SPEC_ALL |> concl |> rhs
 val tm = def |> SPEC_ALL |> concl |> rand
 *)
-
-val float64_ty = mk_thy_type{
-      Args = [
-          fcpSyntax.mk_numeric_type (Arbnum.fromInt 52),
-          fcpSyntax.mk_numeric_type (Arbnum.fromInt 11)
-      ],
-      Thy = "binary_ieee",
-      Tyop = "float"
-    }
 
 (* slightly more generous than binary_ieeeSyntax.dest_floating_point which
    insists on the record fields in the exp-sign-signif order *)
@@ -3543,7 +4322,7 @@ fun is_float_literal tm =
     end handle HOL_ERR _ => false
 
 (* Runtime shape assertions: assert_shape sa x is translated to Assert exp sa.
-   The side condition, that the refinement invariant of x guarantees the shape,
+   The proof obligation, that the refinement invariant of x guarantees the shape,
    is proved by recursion on the shape for AnyA, PrimA, TupleA (pairs) and
    ListA over the basic refinement invariants. *)
 val assert_shape_tm = prim_mk_const {Thy = "ml_translator", Name = "assert_shape"}
@@ -3617,15 +4396,26 @@ fun prove_check_shape c inv sa = let
     failwith ("assert_shape: unable to prove that the refinement invariant " ^
               term_to_string inv ^ " guarantees the shape " ^ term_to_string sa)
 
-fun hol2deep ctxt tm =
+(******************************************************************************
+
+  hol2deep: the translation of terms
+
+******************************************************************************)
+
+(* allow: whether the result may have an invariant in fn-pre form; this is
+   the case for function applications and their arguments *)
+fun hol2deep ctxt tm = hol2deep_allow false ctxt tm
+
+and hol2deep_allow allow ctxt tm = (
   (* variables *)
   if is_var tm then let
     val (name,ty) = dest_var tm
-    val inv = get_type_inv ty
+    val inv = get_var_inv tm
     val str = mlstringSyntax.mk_mlstring name
     val result = ASSUME (mk_Eval(env_tm,
                        astSyntax.mk_Ident(astSyntax.mk_Short(str)),
                        mk_comb(inv,tm)))
+    val result = if allow then result else to_plain result
     in check_inv "var" tm result end else
   (* constants *)
   if tm ~~ oneSyntax.one_tm then Eval_Val_UNIT else
@@ -3665,13 +4455,21 @@ fun hol2deep ctxt tm =
     val x = el 2 args
     val th = hol2deep ctxt x
     val inv = concl th |> rand |> rator
-    val (side, _) = prove_check_shape ``(^env_tm).c`` inv sa
-    val result = MATCH_MP (SPEC sa Eval_Assert) (CONJ th (SPEC x side))
+    val (shape_th, _) = prove_check_shape ``(^env_tm).c`` inv sa
+    val result = MATCH_MP (SPEC sa Eval_Assert) (CONJ th (SPEC x shape_th))
     in check_inv "assert_shape" tm result end else
-  (* data-type constructor *)
-  inst_cons_thm tm (hol2deep ctxt) handle HOL_ERR _ =>
-  (* data-type pattern-matching *)
-  inst_case_thm tm (hol2deep ctxt) handle HOL_ERR _ =>
+  (* data-type constructor: as for case expressions below, a failure in
+     the translation of an argument is the error to report *)
+  case (case total_hol_err cons_for tm of
+          NONE => NONE
+        | SOME cons_th => inst_cons_thm cons_th tm (hol2deep ctxt)) of
+    SOME result => result
+  | NONE =>
+  (* data-type pattern-matching: once the term is recognised as a case
+     expression, a failure in one of its arms is the error to report *)
+  case total_hol_err inst_case_thm_for tm of
+    SOME case_th => inst_case_thm case_th tm (hol2deep ctxt)
+  | NONE =>
   (* recursive pattern *)
   if can match_rec_pattern tm then let
     val (lhs,fname,pre_var) = match_rec_pattern tm
@@ -3679,21 +4477,31 @@ fun hol2deep ctxt tm =
     val xs = dest_args tm
     val f = repeat rator lhs
     val str = mlstringSyntax.mk_mlstring fname
-    fun mk_fix tm = let
-      val inv = get_type_inv (type_of tm)
+    (* the arguments for parameters with preconditions get invariants in
+       fn-pre form, and their preconditions are arguments of pre *)
+    fun arg_th (x,p) =
+      case fn_pre_of p of
+        NONE => (hol2deep ctxt x, NONE)
+      | SOME pv => let
+          val k = length (fst (strip_fun (type_of p)))
+          val th = fit_arity ctxt k x I (translate_arg ctxt x)
+          in (th, SOME (pv |-> fst (dest_fn_pre (inv_of th)))) end
+    val arg_ths = map arg_th (zip xs (dest_args lhs))
+    fun mk_fix (tm,(th,pre_s)) = let
+      val inv = if isSome pre_s then inv_of th else get_type_inv (type_of tm)
       in mk_Eq(inv,tm) end
     fun mk_arrow x y = mk_Arrow(x,y)
     fun mk_inv [] res = res
       | mk_inv (x::xs) res = mk_inv xs (mk_arrow (mk_fix x) res)
-    val inv = mk_inv xs (get_type_inv (type_of tm))
+    val inv = mk_inv (zip xs arg_ths) (get_type_inv (type_of tm))
     val ss = fst (match_term lhs tm)
-    val pre = subst ss pre_var
+    val pre = subst (ss @ List.mapPartial snd arg_ths) pre_var
     val pre_imp = mk_PreImp(pre, mk_Eval(env_tm,
                                          astSyntax.mk_Ident(astSyntax.mk_Short(str)),
                                          mk_comb(inv,f)))
     val h = ASSUME pre_imp
             |> RW [PreImp_def] |> UNDISCH
-    val ys = map (fn tm => MATCH_MP Eval_Eq (hol2deep ctxt tm)) xs
+    val ys = map (fn (th,_) => MATCH_MP Eval_Eq th) arg_ths
     fun apply_arrow hyp [] = hyp
       | apply_arrow hyp (x::xs) =
           MATCH_MP (MATCH_MP Eval_Arrow (apply_arrow hyp xs)) x
@@ -3701,35 +4509,36 @@ fun hol2deep ctxt tm =
     in check_inv "rec_pattern" tm result end else
   (* previously translated term *)
   let
-    val th = lookup_abs_v_thm tm
-    val _ = check_no_ind_assum tm th
+    val th = lookup_abs_v_thm tm |> rename_v_thm_vars
     val inv = get_type_inv (type_of tm)
     val target = mk_comb(inv,tm)
     val res = th |> UNDISCH_ALL |> concl |> rand
     val (ss,ii) = match_term res target handle HOL_ERR _ =>
-                  match_term (rm_fix res) (rm_fix target) handle HOL_ERR _ => ([],[])
+                  match_term (rm_fix res) (rm_fix target) handle HOL_ERR _ =>
+                  match_term (erase_fn_pre (rm_fix res)) (rm_fix target)
+                  handle HOL_ERR _ => ([],[])
     val result = INST ss (INST_TYPE ii th)
   in check_inv "lookup_abs_v_thm" tm result end handle NotFoundVThm _ =>
   (* previously translated term *)
-  if can lookup_v_thm tm then let
-    val th = lookup_v_thm tm
+  let
+    val th = lookup_v_thm tm handle HOL_ERR _ => raise NotFoundVThm tm
     val _ = check_no_ind_assum tm th
-    val pat = Eq_def |> SPEC_ALL |> concl |> dest_eq |> fst
-    val xs = find_terms (can (match_term pat)) (concl th) |> map rand
-    val ss = map (fn v => v |-> genvar(type_of v)) xs
-    val th = INST ss th
+    val th = rename_v_thm_vars th
     val res = th |> UNDISCH_ALL |> concl |> rand
     val inv = get_type_inv (type_of tm)
     val target = mk_comb(inv,tm)
     val (ss,ii) = match_term res target handle HOL_ERR _ =>
                   match_term (rm_fix res) (rm_fix target) handle HOL_ERR _ =>
+                  match_term (erase_fn_pre (rm_fix res)) (rm_fix target)
+                  handle HOL_ERR _ =>
                   let
                     val new_target = subst [HOL_STRING_TYPE |-> get_term "list-type-char"] target
                   in
-                    match_term res new_target
+                    match_term res new_target handle HOL_ERR _ =>
+                    match_term (erase_fn_pre (rm_fix res)) (rm_fix new_target)
                   end handle HOL_ERR _ => ([],[])
     val result = INST ss (INST_TYPE ii th)
-    in check_inv "lookup_v_thm" tm result end else
+    in check_inv "lookup_v_thm" tm result end handle NotFoundVThm _ =>
   (* previously translated term *)
   if can lookup_eval_thm tm then let
     val th = lookup_eval_thm tm
@@ -3804,7 +4613,7 @@ fun hol2deep ctxt tm =
     val th = MATCH_MP Eval_Or (LIST_CONJ [D th1, D th2])
     val result = UNDISCH th
     in check_inv "or" tm result end else
-  (* if ptr_eq x y /\ ... then t1 else t2: the side condition
+  (* if ptr_eq x y /\ ... then t1 else t2: the proof obligation
      guard ==> t1 = t2 is proved by simp if possible, otherwise it becomes
      a precondition *)
   if is_cond tm andalso starts_with_ptr_eq (#1 (dest_cond tm)) then let
@@ -3813,7 +4622,7 @@ fun hol2deep ctxt tm =
     val th3 = hol2deep ctxt t1
     val th4 = hol2deep ctxt t2
     val result = MATCH_MP Eval_PtrEq_If (LIST_CONJ [D th1, D th3, D th4])
-                 |> discharge_ptr_eq_side |> UNDISCH
+                 |> discharge_ptr_eq_pre |> UNDISCH
     in check_inv "ptr_eq" tm result end else
   (* if statements *)
   if is_cond tm then
@@ -3847,37 +4656,43 @@ fun hol2deep ctxt tm =
   if wordsSyntax.is_n2w tm andalso word_ty_ok (type_of tm) then let
     val dim = wordsSyntax.dim_of tm
     val th1 = hol2deep ctxt (rand tm)
-    val result = MATCH_MP (INST_TYPE [alpha|->dim] Eval_n2w
-                           |> REWRITE_RULE word_shift_rewrites
-                           |> CONV_RULE wordsLib.WORD_CONV) th1
+    val lemma = get_word_lemma "n2w" [dim] [] (fn () =>
+                  INST_TYPE [alpha|->dim] Eval_n2w
+                  |> REWRITE_RULE word_shift_rewrites
+                  |> CONV_RULE wordsLib.WORD_CONV)
+    val result = MATCH_MP lemma th1
     in check_inv "n2w" tm result end else
   (* i2w 'a word for known 'a *)
   if integer_wordSyntax.is_i2w tm andalso word_ty_ok (type_of tm) then let
     val dim = wordsSyntax.dim_of tm
     val th1 = hol2deep ctxt (rand tm)
-    val result = MATCH_MP (INST_TYPE [alpha|->dim] Eval_i2w
-                           |> REWRITE_RULE word_shift_rewrites
-                           |> CONV_RULE wordsLib.WORD_CONV) th1
+    val lemma = get_word_lemma "i2w" [dim] [] (fn () =>
+                  INST_TYPE [alpha|->dim] Eval_i2w
+                  |> REWRITE_RULE word_shift_rewrites
+                  |> CONV_RULE wordsLib.WORD_CONV)
+    val result = MATCH_MP lemma th1
     in check_inv "i2w" tm result end else
   (* w2n 'a word for known 'a *)
   if wordsSyntax.is_w2n tm andalso word_ty_ok (type_of (rand tm)) then let
     val x1 = tm |> rand
     val dim = wordsSyntax.dim_of x1
     val th1 = hol2deep ctxt x1
-    (* th1 should have instantiated 'a already *)
-    val result = MATCH_MP Eval_w2n th1
-                   |> REWRITE_RULE word_shift_rewrites
-                   |> CONV_RULE (RATOR_CONV wordsLib.WORD_CONV)
+    val lemma = get_word_lemma "w2n" [dim] [] (fn () =>
+                  INST_TYPE [alpha|->dim] Eval_w2n
+                  |> REWRITE_RULE word_shift_rewrites
+                  |> CONV_RULE word_lemma_conv)
+    val result = MATCH_MP lemma th1
     in check_inv "w2n" tm result end else
   (* w2i 'a word for known 'a *)
   if integer_wordSyntax.is_w2i tm andalso word_ty_ok (type_of (rand tm)) then let
     val x1 = tm |> rand
     val dim = wordsSyntax.dim_of x1
     val th1 = hol2deep ctxt x1
-    (* th1 should have instantiated 'a already *)
-    val result = MATCH_MP Eval_w2i th1
-                   |> REWRITE_RULE word_shift_rewrites
-                   |> CONV_RULE (RATOR_CONV wordsLib.WORD_CONV)
+    val lemma = get_word_lemma "w2i" [dim] [] (fn () =>
+                  INST_TYPE [alpha|->dim] Eval_w2i
+                  |> REWRITE_RULE word_shift_rewrites
+                  |> CONV_RULE word_lemma_conv)
+    val result = MATCH_MP lemma th1
     in check_inv "w2i" tm result end else
   (* w2w 'a word for known 'a *)
   if wordsSyntax.is_w2w tm andalso word_ty_ok (type_of (rand tm))
@@ -3886,38 +4701,42 @@ fun hol2deep ctxt tm =
     val dim1 = wordsSyntax.dim_of tm
     val dim2 = wordsSyntax.dim_of x1
     val th1 = hol2deep ctxt x1
-    val lemma = INST_TYPE [alpha|->dim1,beta|->dim2]Eval_w2w
-                  |> REWRITE_RULE word_shift_rewrites
-    val h = lemma |> concl |> dest_imp |> fst
-    val h_thm = EVAL h
-    val lemma = REWRITE_RULE [h_thm] lemma
-    val _ = Teq (rand (concl h_thm)) orelse failwith "false pre for w2w"
-    val result =
-        MATCH_MP (lemma |> SIMP_RULE std_ss [LET_THM]
-                        |> CONV_RULE (RAND_CONV (RATOR_CONV wordsLib.WORD_CONV))
-                        |> REWRITE_RULE word_shift_rewrites)
-          (hol2deep ctxt x1)
+    val lemma = get_word_lemma "w2w" [dim1,dim2] [] (fn () => let
+      val lemma = INST_TYPE [alpha|->dim1,beta|->dim2]Eval_w2w
+                    |> REWRITE_RULE word_shift_rewrites
+      val h = lemma |> concl |> dest_imp |> fst
+      val h_thm = EVAL h
+      val lemma = REWRITE_RULE [h_thm] lemma
+      val _ = Teq (rand (concl h_thm)) orelse failwith "false pre for w2w"
+      in lemma |> SIMP_RULE std_ss [LET_THM]
+               |> CONV_RULE (RAND_CONV (RATOR_CONV wordsLib.WORD_CONV))
+               |> REWRITE_RULE word_shift_rewrites end)
+    val result = MATCH_MP lemma th1
     in check_inv "w2w" tm result end else
   (* word_add, _and, _or, _xor, _sub *)
   if can dest_word_binop tm andalso word_ty_ok (type_of (rand tm)) then let
-    val lemma = dest_word_binop tm
+    val dim = wordsSyntax.dim_of (rand tm)
+    val name = tm |> repeat rator |> dest_const |> fst
+    val lemma = get_word_lemma name [dim] [] (fn () =>
+                  dest_word_binop tm |> INST_TYPE [alpha|->dim] |> CONV_RULE word_lemma_conv)
     val th1 = hol2deep ctxt (tm |> rator |> rand)
     val th2 = hol2deep ctxt (tm |> rand)
     val result = MATCH_MP lemma (CONJ th1 th2)
-                |> CONV_RULE (RATOR_CONV wordsLib.WORD_CONV)
     in check_inv "word_binop" tm result end else
   (* word_lsl, _lsr, _asr, _ror *)
   if can dest_word_shift tm andalso word_ty_ok (type_of tm) then let
     val n = tm |> rand
     in if numSyntax.is_numeral n then let
-    val lemma = dest_word_shift tm |> SPEC n
+    val dim = wordsSyntax.dim_of tm
+    val name = tm |> repeat rator |> dest_const |> fst
+    val lemma = get_word_lemma name [dim] [n] (fn () =>
+                  dest_word_shift tm |> SPEC n
                   |> SIMP_RULE std_ss (LET_THM :: word_shift_rewrites)
+                  |> INST_TYPE [alpha|->dim]
+                  |> CONV_RULE word_lemma_conv |> REWRITE_RULE word_shift_rewrites
+                  |> CONV_RULE word_lemma_conv |> REWRITE_RULE word_shift_rewrites)
     val th1 = hol2deep ctxt (tm |> rator |> rand)
     val result = MATCH_MP lemma th1
-                   |> CONV_RULE (RATOR_CONV wordsLib.WORD_CONV)
-                   |> REWRITE_RULE word_shift_rewrites
-                   |> CONV_RULE (RATOR_CONV wordsLib.WORD_CONV)
-                   |> REWRITE_RULE word_shift_rewrites
     in check_inv "word_shift" tm result end else let
     val dim = wordsSyntax.dim_of tm
     val (lemma, count_def, lookup_def) =
@@ -3929,7 +4748,8 @@ fun hol2deep ctxt tm =
     val sh = if wordsSyntax.is_word_lsl tm then ``Lsl`` else
              if wordsSyntax.is_word_lsr tm then ``Lsr`` else
              if wordsSyntax.is_word_asr tm then ``Asr`` else ``Ror``
-    val lemma = INST [``sh:shift`` |-> sh, ``n:num`` |-> n] lemma
+    val lemma = INST [mk_var ("sh", type_of sh) |-> sh,
+                      mk_var ("n", numSyntax.num) |-> n] lemma
                   |> REWRITE_RULE
                        [count_def, lookup_def, shift_case_def, shift_distinct, MIN_DEF]
     val count = lemma |> concl |> dest_imp |> fst |> dest_conj |> snd
@@ -3942,14 +4762,16 @@ fun hol2deep ctxt tm =
     in check_inv "variable_word_shift" tm result end end else
   (* word_lsl_bv, _lsr_bv, _asr_bv *)
   if can dest_word_shift_bv tm andalso word_ty_ok (type_of tm) then let
-    val lemma = dest_word_shift_bv tm |> SIMP_RULE std_ss [LET_THM]
+    val dim = wordsSyntax.dim_of tm
+    val name = tm |> repeat rator |> dest_const |> fst
+    val lemma = get_word_lemma name [dim] [] (fn () =>
+                  dest_word_shift_bv tm |> SIMP_RULE std_ss [LET_THM]
+                  |> INST_TYPE [alpha|->dim]
+                  |> CONV_RULE word_lemma_conv |> REWRITE_RULE word_shift_rewrites
+                  |> CONV_RULE word_lemma_conv |> REWRITE_RULE word_shift_rewrites)
     val th1 = hol2deep ctxt (tm |> rator |> rand)
     val th2 = hol2deep ctxt (tm |> rand)
     val result = MATCH_MP (MATCH_MP lemma th1) th2
-                   |> CONV_RULE (RATOR_CONV wordsLib.WORD_CONV)
-                   |> REWRITE_RULE word_shift_rewrites
-                   |> CONV_RULE (RATOR_CONV wordsLib.WORD_CONV)
-                   |> REWRITE_RULE word_shift_rewrites
     in check_inv "word_shift_bv" tm result end else
   (* word_ror_bv (only for word8 and word64) *)
   if wordsSyntax.is_word_ror_bv tm andalso
@@ -3986,25 +4808,6 @@ fun hol2deep ctxt tm =
     val th2 = INST [v|->z] th2
     val result = MATCH_MP Eval_Let (CONJ th1 th2)
     in check_inv "let" tm result end else
-  (* special pattern *) let
-    fun pat_match pat tm = (match_term pat tm; rator pat)
-    val r = pat_match MAP_pattern tm handle HOL_ERR _ =>
-            pat_match EVERY_pattern tm handle HOL_ERR _ =>
-            pat_match EXISTS_pattern tm handle HOL_ERR _ =>
-          (* pat_match FILTER_pattern tm handle HOL_ERR _ => *) fail()
-    val (m,f) = dest_comb tm
-    val th_m = hol2deep ctxt r
-    val (v,x) = dest_abs f
-    val th_f = hol2deep ctxt x
-    val th_f = apply_Eval_Fun v th_f true
-    val thi = th_f |> DISCH_ALL |> RW [AND_IMP_INTRO] |> GEN v
-    val thi = HO_MATCH_MP Eq_IMP_And thi
-    val thi = MATCH_MP (MATCH_MP Eval_Arrow th_m) thi
-    val thi = RW [LIST_TYPE_And] thi
-    val thi = MATCH_MP And_IMP_Eq thi
-    val thi = SIMP_RULE std_ss [EVERY_MEM_CONTAINER] thi
-    val result = thi |> UNDISCH_ALL
-    in check_inv "map" tm result end handle HOL_ERR _ =>
   (* PMATCH *)
   if is_pmatch tm then let
    (*
@@ -4019,25 +4822,50 @@ fun hol2deep ctxt tm =
   (* normal function applications *)
   if is_comb tm then let
     val (f,x) = dest_comb tm
-    val thf = hol2deep ctxt f |> remove_primes
-    val thx = hol2deep ctxt x |> remove_primes
+    val thf = hol2deep_allow true ctxt f |> remove_primes |> spec_fun_forall x
+    val thx = translate_arg ctxt x |> remove_primes
     val thx = force_remove_fix thx
-    val result = MATCH_MP (MATCH_MP Eval_Arrow thf) thx handle HOL_ERR _ =>
-                 MY_MATCH_MP (MATCH_MP Eval_Arrow thf) (MATCH_MP Eval_Eq thx)
+    val th_arrow = MATCH_MP Eval_Arrow thf
+    (* the invariant of the argument expected by thf *)
+    val expected = th_arrow |> concl |> dest_imp |> fst |> rand |> rator
+    fun apply thx =
+      MATCH_MP th_arrow thx handle HOL_ERR _ =>
+      HO_MY_MATCH_MP th_arrow thx handle HOL_ERR _ =>
+      HO_MY_MATCH_MP th_arrow (MATCH_MP Eval_Eq thx)
+    (* the argument with its precondition, or a function argument whose
+       invariant is converted to the expected form *)
+    fun apply_conv thx =
+      case total dest_And expected of
+        SOME (_,P) => apply (and_intro P (to_plain thx))
+      | NONE =>
+      apply thx handle HOL_ERR e =>
+        if not (can dom_rng (type_of x)) then raise HOL_ERR e else let
+          val exp0 = fst (dest_Eq expected) handle HOL_ERR _ => expected
+          in case total dest_fn_pre exp0 of
+               SOME (_,k) =>
+                 apply (fit_arity ctxt k x (force_remove_fix o remove_primes)
+                          thx)
+             | NONE => apply (to_plain thx) end
+    val result = apply_conv thx
                  handle HOL_ERR e =>
                    let (* patch up difference between HOL_STRING_TYPE and LIST_TYPE CHAR *)
                      val thx' = MATCH_MP Eval_HOL_STRING_DEST thx
-                     val res = MATCH_MP (MATCH_MP Eval_Arrow thf) thx' handle HOL_ERR _ =>
-                               MY_MATCH_MP (MATCH_MP Eval_Arrow thf) (MATCH_MP Eval_Eq thx')
+                     val res = apply thx'
                      val _ = print "Warning: automatically added string EXPLODE "
                      val _ = print "due to HOL_STRING_TYPE\n"
-                   in res end handle HOL_ERR _ => raise (HOL_ERR e)
+                   in res end handle HOL_ERR _ =>
+                     raise ERR "hol2deep" ("the translations of a function " ^
+                       "and its argument do not fit together (" ^
+                       message_of e ^ ")")
+    val result = if allow then result else to_plain result
     in check_inv "comb" tm result end else
   (* lambda applications *)
   if is_abs tm then let
-    val (v,x) = dest_abs tm
-    val thx = hol2deep ctxt x
-    val result = apply_Eval_Fun v thx false
+    val result =
+      if allow then abs_with_pre ctxt tm else let
+        val (v,x) = dest_abs tm
+        val thx = hol2deep ctxt x
+        in apply_Eval_Fun v thx false end
     in check_inv "abs" tm result end else
   if is_arb tm then let
     val inv = get_type_inv (type_of tm)
@@ -4047,7 +4875,110 @@ fun hol2deep ctxt tm =
                               mk_comb(inv,tm)))
     val result = auto_prove ctxt "hol2deep" (goal,SIMP_TAC std_ss [PRECONDITION_def]) |> UNDISCH
     in check_inv "arb" tm result end
-  else raise (UnableToTranslate tm)
+  else raise (UnableToTranslate tm))
+  handle e as HOL_ERR _ => (note_failed_subterm tm e; raise e)
+       | e as UnsupportedType ty =>
+           (note_failed_subterm tm (unsupported_type_error ty); raise e)
+
+(* the translation of a function argument x: its invariant may be in fn-pre
+   form; a partial application with a precondition is eta-expanded *)
+and translate_arg ctxt x =
+  if needs_eta x then let
+    val y = variant (free_vars x) (mk_var ("x", fst (dom_rng (type_of x))))
+    val th = hol2deep_allow true ctxt (mk_abs (y, mk_comb (x,y)))
+    in CONV_RULE ((RAND_CONV o RAND_CONV) ETA_CONV) th end
+  else hol2deep_allow true ctxt x
+
+(* converts th, the translation of the function argument x, to fn-pre form
+   for k arguments. If its precondition is placed at fewer arguments, e.g.
+   for \x. f x where f x is a state function, x is translated again
+   eta-expanded to k arguments, so that the precondition need not be forced
+   for all inputs; post is applied to that new translation *)
+and fit_arity ctxt k x post th =
+  case total dest_fn_pre (inv_of th) of
+    NONE => to_fn_pre_T k th
+  | SOME (_,k1) =>
+      if k1 = k then th else let
+        val th2 = if k1 < k then post (eta_translate_arg ctxt k x)
+                  else th
+        in case total dest_fn_pre (inv_of th2) of
+             SOME (_,k2) => if k2 = k then th2 else to_fn_pre_T k (to_plain th)
+           | NONE => to_fn_pre_T k (to_plain th) end
+        handle HOL_ERR _ => to_fn_pre_T k (to_plain th)
+
+(* the translation of x eta-expanded to k arguments, for the term x *)
+and eta_translate_arg ctxt k x = let
+  val (bvs,b) = strip_abs x
+  val _ = length bvs < k orelse failwith "eta_translate_arg"
+  val tys = List.take (fst (strip_fun (type_of b)), k - length bvs)
+  (* fresh names without primes, which remove_primes would strip *)
+  fun fresh avoid i = if mem ("s" ^ Int.toString i) avoid
+                      then fresh avoid (i+1) else "s" ^ Int.toString i
+  fun mk_vars avoid [] = []
+    | mk_vars avoid (ty::tys) = let val n = fresh avoid 0
+                                in mk_var (n,ty) :: mk_vars (n::avoid) tys end
+  val extra = mk_vars (map (fst o dest_var) (all_vars x)) tys
+  val y = list_mk_abs (bvs @ extra, list_mk_comb (b, extra))
+  val th = translate_arg ctxt y
+  val t = th |> concl |> rand |> rand
+  val c = QCONV (DEPTH_CONV ETA_CONV)
+  in CONV_RULE ((RAND_CONV o RAND_CONV) (K (TRANS (c t) (SYM (c x))))) th end
+
+(* the translation of a lambda in a position where its invariant may be in
+   fn-pre form: the assumptions of the body that mention the bound
+   variables become the precondition of the last bound variable; if the
+   body is itself a function, e.g. a recursive call that returns a function,
+   then this precondition is needed before the body's own arguments are
+   given *)
+and abs_with_pre ctxt tm0 = let
+  val norm = QCONV pull_abs_conv tm0
+  val tm = rhs (concl norm)
+  val (vs,body) = strip_abs tm
+  val thb = translate_arg ctxt body |> split_conj_hyps
+  fun is_var_assum h =
+    is_Eval h andalso astSyntax.is_Ident (#2 (dest_Eval h))
+  fun mentions h = exists (fn v => free_in v h) vs
+  fun pre_assums th =
+    filter (fn h => mentions h andalso not (is_var_assum h)) (hyp th)
+  val v_var = mk_var ("v",v_ty)
+  in let
+       (* inst_Eval_env leaves the term as (\v. body) v, but higher-order
+          matching needs it beta-reduced *)
+       val beta_term = CONV_RULE (RAND_CONV (RAND_CONV (RAND_CONV BETA_CONV)))
+       (* the assumptions hs become the precondition of v *)
+       fun fold_pre v hs th = let
+         val ant = fst (dest_imp (concl th))
+         val hc = list_mk_conj hs
+         val th1 = foldl (fn ((h,hth),th) => PROVE_HYP hth th) (UNDISCH th)
+                     (zip hs (CONJ_LIST (length hs) (ASSUME hc)))
+         in th1 |> DISCH ant |> beta_term |> DISCH hc
+                |> GEN v |> GEN v_var
+                |> ho_match_mp Eval_Fun_And end
+       (* the invariant of the body mentions v or is in fn-pre form *)
+       fun forall_eq v th =
+         th |> beta_term |> GEN v |> GEN v_var
+            |> ho_match_mp Eval_Fun_ForallEq
+            |> CONV_RULE (RAND_CONV (RATOR_CONV beta_norm_conv))
+       (* higher-order matching can leave the invariant eta-expanded *)
+       val eta_inv = CONV_RULE (RAND_CONV (RATOR_CONV
+                       (QCONV (DEPTH_CONV ETA_CONV))))
+       fun level (v,th) = let
+         val th = inst_Eval_env v th |> split_conj_hyps
+         val hs = pre_assums th
+         val inv = th |> concl |> dest_imp |> snd |> rand |> rator
+         in if not (null hs) then eta_inv (fold_pre v hs th)
+            else if free_in v inv orelse can dest_fn_pre inv
+            then eta_inv (forall_eq v th)
+            else MATCH_MP Eval_Fun (GEN v_var (GEN v th)) end
+       (* higher-order matching can eta-reduce the term *)
+       val th = foldr level thb vs
+       val t = th |> concl |> rand |> rand
+       val eq = if aconv t tm then SYM norm else let
+                  val c = QCONV (DEPTH_CONV ETA_CONV)
+                  in TRANS (TRANS (c t) (SYM (c tm))) (SYM norm) end
+       in if aconv t tm0 then th
+          else CONV_RULE ((RAND_CONV o RAND_CONV) (K eq)) th end
+  end
 
 and ptr_eq_guard ctxt tm =
   if can (match_term PtrEq_pat) tm then let
@@ -4068,13 +4999,29 @@ fun hol2val tm = let
             |> EVAL |> SIMP_RULE std_ss [] |> concl |> rand |> rand
   in res end;
 
-(* collect precondition *)
+(******************************************************************************
 
-fun every [] = true
-  | every (x::xs) = x andalso every xs
+  Preconditions
+
+******************************************************************************)
+
+(* the simplifier eta-reduces quantifiers, e.g. !y. P x y to $! (P x),
+   which arise from the preconditions of function arguments; this expands
+   them again *)
+val quant_eta_expand_conv = let
+  fun c tm = let
+    val (q,f) = dest_comb tm
+    val _ = (same_const q boolSyntax.universal orelse
+             same_const q boolSyntax.existential) andalso not (is_abs f)
+            orelse failwith "quant_eta_expand_conv"
+    val ty = fst (dom_rng (type_of f))
+    val x = variant (free_vars f) (mk_var ("x", ty))
+    in RAND_CONV (K (SYM (ETA_CONV (mk_abs (x, mk_comb (f, x)))))) tm end
+  in QCONV (DEPTH_CONV c) end
 
 fun clean_precondition pre_def = let
   val th = SIMP_RULE (srw_ss()) [] pre_def
+           |> CONV_RULE quant_eta_expand_conv
   val th = REWRITE_RULE [CONTAINER_def] th
   val th = rename_bound_vars_rule "v" (GEN_ALL th) |> SPEC_ALL
   in th end;
@@ -4093,17 +5040,33 @@ fun ex_rename_bound_vars_rule th = let
     in ALPHA_CONV (next_var v) tm end handle HOL_ERR _ => NO_CONV tm
   in CONV_RULE (DEPTH_CONV next_alpha_conv) th end
 
-fun extract_precondition_non_rec th pre_var =
+(* raised when a translation that must not have a precondition would get
+   one: the names of the functions and, if known, the preconditions *)
+exception PreconditionGenerated of string list * term list
+
+(* the error for PreconditionGenerated: fnames would get the preconditions
+   pres; alt is the translation function to use instead *)
+fun precondition_error origin fnames pres alt =
+  ERR origin (fnames ^ " would get a precondition" ^
+    (if null pres then ": " else
+       ":\n\n  " ^ String.concatWith "\n  " (map term_to_string pres) ^
+       "\n\n") ^ "translate with " ^ alt ^ " instead")
+
+fun extract_precondition_non_rec allow_pre th pre_var =
   if not (is_imp (concl th)) then (th,NONE) else let
     val c = (REWRITE_CONV [CONTAINER_def,PRECONDITION_def] THENC
              ONCE_REWRITE_CONV [GSYM PRECONDITION_def] THENC
-             SIMP_CONV (srw_ss()++ARITH_ss) [FALSE_def,TRUE_def])
+             SIMP_CONV (srw_ss()++ARITH_ss) [FALSE_def,TRUE_def] THENC
+             quant_eta_expand_conv)
     val c = (RATOR_CONV o RAND_CONV) c
     val th = CONV_RULE c th
     val rhs = th |> concl |> dest_imp |> fst |> rand
     in if Teq rhs then
       (UNDISCH_ALL (SIMP_RULE std_ss [EVAL (mk_PRECONDITION T)] th),NONE)
     else let
+    val _ = allow_pre orelse
+            raise PreconditionGenerated
+              ([pre_var |> repeat rator |> dest_var |> fst], [rhs])
     val def_tm = mk_eq(pre_var,rhs)
     val pre_def = quietDefine [ANTIQUOTE def_tm]
     val c = REWR_CONV (GSYM pre_def)
@@ -4113,6 +5076,12 @@ fun extract_precondition_non_rec th pre_var =
     in (th,SOME pre_def) end end
 
 fun derive_split tm =
+  (* the precondition of a function applied to a function argument whose
+     precondition contains recursive calls *)
+  if is_PRECONDITION tm andalso can (find_term is_PreImp) (rand tm) then
+    derive_split (rand tm)
+    |> CONV_RULE (RAND_CONV (fn t => SYM (SPEC t PRECONDITION_def)))
+  else
   if can (match_term (PRE_IMP |> concl |> rand)) tm then let
     val m = fst (match_term (PRE_IMP |> concl |> rand) tm)
     in INST m PRE_IMP end else
@@ -4135,7 +5104,11 @@ fun derive_split tm =
     in MATCH_MP FORALL_SPLIT (GEN v th) end else
   SPEC tm DEFAULT_IMP
 
-fun extract_precondition_rec thms = let
+(* allow_pre: whether a precondition may be defined; force_pre: whether a
+   precondition is to be defined even if none is needed. Besides the
+   certificates, this returns what is needed for proving them by induction on
+   the precondition (see prove_by_pre_ind). *)
+fun extract_precondition_rec allow_pre force_pre thms = let
 (*
   val (fname,ml_fname,def,th) = hd thms
 *)
@@ -4171,9 +5144,11 @@ val (fname,def,th,pre_var,tm1,tm2,rw2) = hd thms
           |> QCONV (REWRITE_CONV [rw2,PreImp_def,PRECONDITION_def,CONTAINER_def] THENC SIMP_CONV (srw_ss()++ARITH_ss) [FALSE_def,TRUE_def])
           |> concl |> rand))
   val no_pre = every (map is_true_pre thms)
+  val _ = no_pre orelse allow_pre orelse
+          raise PreconditionGenerated (map #1 thms, [])
 
   (* if no pre then remove pre_var from thms *)
-  in if no_pre then let
+  in if no_pre andalso not force_pre then let
     fun remove_pre_var (fname,ml_fname,def,th,pre_var,tm1,tm2,rw2) =
     let
       val th5 = INST ss th
@@ -4183,7 +5158,7 @@ val (fname,def,th,pre_var,tm1,tm2,rw2) = hd thms
                                 (RATOR_CONV o RAND_CONV) (REWRITE_CONV []))
 
       in (fname,ml_fname,def,th5,NONE) end
-    in map remove_pre_var thms end else let
+    in (map remove_pre_var thms, NONE) end else let
 
 (*
   val (fname,def,th,pre_var,tm1,tm2,rw2) = hd thms
@@ -4207,7 +5182,8 @@ val (fname,def,lemma,pre_var) = hd thms2
     val ws = ws @ op_set_diff aconv vs ws
     in list_mk_forall(ws,mk_imp(tm,pre_var)) end) thms2
     |> list_mk_conj
-  val (_,_,pre_def) = Hol_reln [ANTIQUOTE all_pres]
+  val (_,pre_ind,pre_def) = Hol_reln [ANTIQUOTE all_pres]
+  val pre_def = CONV_RULE quant_eta_expand_conv pre_def
   val clean_pre_def = pre_def |> PURE_REWRITE_RULE [CONTAINER_def]
   val name = clean_pre_def |> SPEC_ALL |> CONJUNCTS |> hd |> SPEC_ALL
                |> concl |> dest_eq |> fst |> repeat rator |> dest_const |> fst
@@ -4234,17 +5210,112 @@ val (pre,(fname,def,lemma,pre_var)) = hd thms3
   fun compact_pre (pre,(fname,ml_fname,def,lemma,pre_var)) = let
     val vs = pre |> concl |> dest_eq |> fst |> list_dest dest_comb |> tl
     val ws = lemma |> UNDISCH_ALL |> concl |> rand |> rator |> list_dest_Eq_Arrow
+    val ws = List.mapPartial fn_pre_of ws @ ws
     val i = map (fn (x,y) => x |-> y) (zip vs ws) handle HOL_ERR _ => []
-    val c = (RATOR_CONV o RAND_CONV) (REWR_CONV (SYM (INST i pre)))
+    (* the antecedent can differ from the rhs of pre up to eta, e.g.
+       $! (f_pre x) instead of !y. f_pre x y *)
+    val eq = SYM (INST i pre)
+    fun rewr tm = REWR_CONV eq tm handle HOL_ERR _ => let
+      val n = QCONV (DEPTH_CONV ETA_CONV)
+      in TRANS (TRANS (n tm) (SYM (n (lhs (concl eq))))) eq end
+    val c = (RATOR_CONV o RAND_CONV) rewr
     val lemma = lemma |> INST ss |> CONV_RULE c
                       |> MATCH_MP IMP_PreImp_LEMMA
     val pre = pre |> PURE_REWRITE_RULE [CONTAINER_def]
     in (fname,ml_fname,def,lemma,SOME pre) end
   val thms4 = map compact_pre thms3
-  in thms4 end end
+  val pre_info = (pre_ind, map (fn (_,_,_,lemma,pre_var) => (lemma,pre_var)) thms2)
+  in (thms4, SOME pre_info) end end
 
 
-(* main translation routines *)
+(* Proves the certificates of recursive functions with preconditions by
+   induction on their inductively defined preconditions, so that no induction
+   theorem is needed for the functions themselves. For each function, the
+   lemma is A_pre ==> A_rest ==> Eval env (Var f) (... f args), where A_pre is
+   the body of the rule that defines the precondition f_pre and A_rest assumes
+   PreImp (f_pre ys) (Eval env (Var f) (... f ys)) for the recursive calls.
+   Instantiating each f_pre with \args. Eval env (Var f) (... f args) turns
+   A_rest into T (up to facts about the patterns of pattern matching and
+   conditions that A_pre also states, which are proved separately) and A_pre into the corresponding rule of the induction
+   theorem of the precondition. The result is the conjunction of
+   !args. PreImp (f_pre args) (Eval env (Var f) (... f args)), in the order
+   of the lemmas. *)
+fun prove_by_pre_ind (pre_ind, lemmas) = let
+  fun get_P (lemma, pre_var) = let
+    val (v, args) = strip_comb pre_var
+    val e = lemma |> concl |> dest_imp |> snd |> dest_imp |> snd
+    in (v, list_mk_abs (args, e)) end
+  val Ps = map get_P lemmas
+  val lambdas = map snd Ps
+  fun is_P_app tm = let
+    val (f, xs) = strip_comb tm
+    in not (null xs) andalso is_abs f andalso exists (aconv f) lambdas end
+  val beta_conv = TOP_DEPTH_CONV (fn tm =>
+    if is_P_app tm then LIST_BETA_CONV tm else NO_CONV tm)
+  fun to_rule (lemma, _) = let
+    val th = INST (map (op |->) Ps) lemma |> CONV_RULE beta_conv
+    val th = CONV_RULE (RAND_CONV (LAND_CONV (REWRITE_CONV
+               [PreImp_def, PRECONDITION_def, CONTAINER_def]))) th
+    val (a_pre, rest) = dest_imp (concl th)
+    (* A_rest is T, unless pattern matching left facts about the patterns,
+       or conditions of the precondition, which then follow from A_pre *)
+    val a_rest = fst (dest_imp rest)
+    val a_rest_th =
+      if Teq a_rest then TRUTH else
+      EQT_ELIM (QCONV (SIMP_CONV (srw_ss()) []) a_rest)
+      handle HOL_ERR _ =>
+        UNDISCH (TAC_PROOF (([], mk_imp (a_pre, a_rest)),
+          REWRITE_TAC [CONTAINER_def]
+          THEN rpt STRIP_TAC THEN RES_TAC THEN fs []))
+    in DISCH a_pre (MP (UNDISCH th) a_rest_th) end
+  val rules = map to_rule lemmas
+  (* instantiate the induction theorem *)
+  val (pvars, body) = strip_forall (concl pre_ind)
+  val (_, ind_concl) = dest_imp body
+  fun lambda_for pvar = let
+    fun is_for c = let
+      val (_, b) = strip_forall c
+      in aconv (repeat rator (snd (dest_imp b))) pvar end
+    val c = first is_for (strip_conj ind_concl)
+    val pre_c = c |> strip_forall |> snd |> dest_imp |> fst |> repeat rator
+    val name = fst (dest_const pre_c)
+    in snd (first (fn (v, _) => fst (dest_var v) = name) Ps) end
+  val ind = SPECL (map lambda_for pvars) pre_ind |> CONV_RULE beta_conv
+  val (hyp_tm, _) = dest_imp (concl ind)
+  fun split_n 1 tm = [tm]
+    | split_n n tm = let val (x, y) = dest_conj tm in x :: split_n (n-1) y end
+  val hyp_tms = split_n (length lemmas) hyp_tm
+  fun prove_hyp tm = let
+    val (ws, b) = strip_forall tm
+    fun try_rule rule = let
+      val (i, t) = match_term (concl rule) b
+      val th = INST i (INST_TYPE t rule)
+      in if aconv (concl th) b then GENL ws th else fail () end
+    in tryfind try_rule rules end
+  val res = MP ind (LIST_CONJ (map prove_hyp hyp_tms))
+  (* turn !args. f_pre args ==> Eval ... into !args. PreImp (f_pre args) ... *)
+  fun to_PreImp th = let
+    val (vs, b) = strip_forall (concl th)
+    val (p, e) = dest_imp b
+    val eq = ISPECL [p, e] PreImp_def
+             |> CONV_RULE (RAND_CONV (LAND_CONV (REWR_CONV PRECONDITION_def)))
+    in GENL vs (EQ_MP (SYM eq) (SPECL vs th)) end
+  val ths = map to_PreImp (CONJUNCTS res)
+  fun for_lemma (lemma, pre_var) = let
+    val name = pre_var |> repeat rator |> dest_var |> fst
+    fun is_for th = (th |> concl |> strip_forall |> snd |> rator |> rand
+                        |> repeat rator |> dest_const |> fst) = name
+    (* use the variable names of the definition, not those of the
+       precondition's definition (a0, a1, ...) *)
+    val args = snd (strip_comb pre_var)
+    in GENL args (SPECL args (first is_for ths)) end
+  in LIST_CONJ (map for_lemma lemmas) end
+
+(******************************************************************************
+
+  Main translation routines
+
+******************************************************************************)
 
 val use_long_names = ref false;
 val pick_name = ref (fn (c:term) => (fail(); ""));
@@ -4264,10 +5335,6 @@ fun get_info def = let
              else name
   val fname = get_unique_name ((!pick_name) c handle HOL_ERR _ => name)
   in (fname,get_next_ml_name fname,lhs,rhs,def) end;
-
-fun comma [] = ""
-  | comma [x] = x
-  | comma (x::xs) = x ^ ", " ^ comma xs
 
 fun remove_Eq th = let
   val pat = get_term "arrow eq"
@@ -4290,7 +5357,6 @@ fun reset_translation () =
    type_reset();
    type_mods_reset();
    cons_names_reset();
-   print_reset();
    finalise_reset());
 
 fun abbrev_code (fname,ml_fname,def,th,v) = let
@@ -4301,8 +5367,14 @@ fun abbrev_code (fname,ml_fname,def,th,v) = let
   val th = CONV_RULE ((RATOR_CONV o RAND_CONV) (K (GSYM code_def))) th
   in (code_def,(fname,ml_fname,def,th,v)) end
 
-val find_def_for_const =
-  ref ((fn const => raise UnableToTranslate const) : term -> thm);
+(* the definition used by the cml_auto_ translations for a constant that
+   has not been translated yet: by default, the user definition in DefnBase *)
+fun find_userdef_for_const const =
+  case DefnBase.lookup_userdef const of
+    SOME {thm = DefnBase.STDEQNS def, ...} => def
+  | _ => raise UnableToTranslate const
+
+val find_def_for_const = ref find_userdef_for_const;
 
 val last_const = ref T;
 
@@ -4316,14 +5388,25 @@ fun find_def_for_const_wrapper tm = let
             fst (dest_const tm))
   in def end
 
-fun force_thm_the (SOME x) = x | force_thm_the NONE = TRUTH
-
-fun the (SOME x) = x | the _ = failwith("the of NONE")
-
 fun prove_ind_thm ctxt ind ind_thm_goal =
 (*
 set_goal([],ind_thm_goal)
 *)
+  (* fast attempt: the constructor mismatches are discharged without touching
+     the assumptions, which fs [] would otherwise simplify for each of them *)
+  auto_prove ctxt "prove_ind_thm" (ind_thm_goal,
+    rpt gen_tac
+    \\ rewrite_tac [TRUE_def,FALSE_def]
+    \\ rpt (disch_then strip_assume_tac)
+    \\ simp_tac std_ss [FORALL_PROD,SUC_SUB1_LEMMA]
+    \\ match_mp_tac (the ind)
+    \\ rewrite_tac [UNCURRY_SIMP]
+    \\ rpt strip_tac
+    \\ last_x_assum match_mp_tac
+    \\ simp_tac (srw_ss()) []
+    \\ rpt strip_tac
+    \\ first_assum ACCEPT_TAC)
+  handle HOL_ERR _ =>
   auto_prove ctxt "prove_ind_thm" (ind_thm_goal,
     rpt gen_tac
     \\ rewrite_tac [TRUE_def,FALSE_def]
@@ -4353,7 +5436,25 @@ set_goal([],ind_thm_goal)
     \\ imp_res_tac LENGTH_EQ_SUC_IMP
     \\ rpt var_eq_tac
     \\ fs [ADD1,UNCURRY_SIMP]
-    \\ metis_tac []);
+    \\ metis_tac [])
+  handle HOL_ERR _ =>
+  (* recursion through a function argument whose precondition gives the
+     element as xs = ys ++ x::zs, e.g. that of EVERY: the induction hypothesis
+     is chosen by matching before the simplifier normalises the arguments *)
+  auto_prove ctxt "prove_ind_thm" (ind_thm_goal,
+    rpt gen_tac
+    \\ rewrite_tac [TRUE_def,FALSE_def]
+    \\ rpt (disch_then strip_assume_tac)
+    \\ simp_tac std_ss [FORALL_PROD,SUC_SUB1_LEMMA]
+    \\ match_mp_tac (the ind)
+    \\ rewrite_tac [UNCURRY_SIMP]
+    \\ rpt strip_tac
+    \\ last_x_assum match_mp_tac
+    \\ rpt strip_tac
+    \\ rpt var_eq_tac
+    \\ imp_res_tac (MEM_SPLIT |> SPEC_ALL |> EQ_IMP_RULE |> snd)
+    \\ TRY (first_x_assum irule \\ fs [ADD1,UNCURRY_SIMP] \\ NO_TAC)
+    \\ fs []);
 
 fun get_ind_thm_goal goals =
   let
@@ -4464,47 +5565,18 @@ fun break_line_at k prefix text = let
   val lines = break_lines_at k words
   in map (fn str => prefix ^ str) lines end;
 
-fun print_unable_to_prove_ind_thm ind_goal_def original_def ml_name = let
+fun print_unable_to_prove_ind_thm original_def = let
   val name = guess_def_name original_def
-  val thy_const = original_def |> SPEC_ALL |> CONJUNCTS |> hd |>
-                  SPEC_ALL |> concl |> dest_eq |> fst |> repeat rator
-                  |> dest_thy_const
-  val _ = print ("\nERROR: Unable to prove induction for "^name^".")
-  val _ = print ("\n")
-  val ind_name = ind_goal_def |> concl |> dest_eq |> fst |> repeat rator |> dest_const |> fst
+  val _ = print ("\nERROR: Unable to prove induction for "^name^".\n")
   val line_length = 53
   val _ = map print (break_line_at line_length "\n  "
-    ("This induction goal has been left as an assumption on the theorem "^
-     "returned by the translator. You can prove it with something like "^
-     "the following before "^(#Name thy_const)^" is used in subsequent "^
-     "translations."))
-  val _ = print ("\n")
-  val _ = print ("\nval res = translate_no_ind "^name^";")
-  val _ = print ("\n")
-  val _ = print ("\nTheorem " ^ ind_name ^ "[local]:")
-  val _ = print ("\n  " ^ ind_name)
-  val _ = print ("\nProof")
-  val _ = print ("\n  once_rewrite_tac [fetch \"-\" \"" ^ ind_name ^ "_def\"]")
-  val _ = print ("\n  \\\\ rpt gen_tac")
-  val _ = print ("\n  \\\\ rpt (disch_then strip_assume_tac)")
-  val _ = print ("\n  \\\\ match_mp_tac (latest_ind ())")
-  val _ = print ("\n  \\\\ rpt strip_tac")
-  val _ = print ("\n  \\\\ last_x_assum match_mp_tac")
-  val _ = print ("\n  \\\\ rpt strip_tac")
-  val _ = print ("\n  \\\\ gvs [FORALL_PROD]")
-  val _ = print ("\nQED")
-  val _ = print ("\n")
-  val _ = print ("\nval _ = " ^ ind_name ^ " |> update_precondition;")
-  val _ = print ("\n")
-  val _ = map print (break_line_at line_length "\n  "
-    ("Here `translate_no_ind` does the same as `translate` " ^
-     "except it does not attempt the induction proof."))
-  val _ = print ("\n")
-  val _ = print ("\n")
+    ("Translate it with cml_trans_pre instead. That proves the " ^
+     "certificate by induction on the precondition it defines, " ^
+     "which can then be proved by the user, e.g. by induction on " ^
+     "the definition, and be removed using update_precondition."))
+  val _ = print ("\n\n")
   in () end;
 
-datatype options = NoInd;
-val options = ([]:options list);
 
 local
   val latest_ind_thm = ref (NONE: thm option)
@@ -4548,60 +5620,154 @@ fun instantiate_cons_name th =
     INST tyis th
   end
 
-(* assumes ind_goal is fst (dest_imp (concl th1)),
-   packages it up as a constant and moves out it to assumptions *)
-fun hide_ind_goal_rule name th1 =
-  let
-    val name_ind = name ^ "_ind"
-    val ind_goal = th1 |> concl |> dest_imp |> fst
-    fun mk_itself a = mk_type("itself",[a])
-    val tys = List.rev (type_vars_in_term ind_goal)
-    val vs = map mk_itself tys
-    val ty = foldr (uncurry mk_fun_type) bool vs
-    val args = map (curry mk_const "the_value") vs
-    val lhs_ = foldl (fn (x,y) => mk_comb(y,x)) (mk_var(name_ind,ty)) args
-    val def_tm = mk_eq(lhs_,ind_goal)
-    val def_thm = zDefine [ANTIQUOTE def_tm]
-  in
-      ((th1 |> CONV_RULE ((RATOR_CONV o RAND_CONV) (REWR_CONV (GSYM def_thm)))
-            |> UNDISCH),
-       def_thm)
-  end
-
-(*
-
-val _ = (next_ml_names := ["+","+","+","+","+"]);
-
-val def = Define `foo n = if n = 0 then 0:num else foo (n-1n)`
-
-val def = listTheory.APPEND;
-val def = sortingTheory.PART_DEF;
-val def = mlstringTheory.explode_aux_def;
-
-val def = Define `
-  (ZIP2 ([],[]) z = []) /\
-  (ZIP2 (x::xs,y::ys) z = (x,y) :: ZIP2 (xs, ys) (5:int))`
 
 
-val word64_msb_thm = Q.prove(
-  `!w. word_msb (w:word64) =
-         ((w && 0x8000000000000000w) = 0x8000000000000000w)`,
-  blastLib.BBLAST_TAC);
+(* the translator takes definitions: conjunctions of universally quantified
+   equations f x1 ... xn = e, where f is a constant; P x1 ... xn and
+   ~P x1 ... xn stand for P x1 ... xn = T and P x1 ... xn = F *)
+fun check_is_definition def = let
+  fun check th = let
+    val tm = concl (SPEC_ALL th)
+    val l = if is_eq tm then lhs tm else if is_neg tm then dest_neg tm else tm
+    val c = repeat rator l
+    in if is_const c andalso not (Teq c) andalso not (Feq c) then () else
+         raise ERR "cml_trans"
+           ("expected a definition, i.e. equations f x1 ... xn = e where f " ^
+            "is a constant, but got:\n  " ^ term_to_string tm) end
+  in List.app check (CONJUNCTS (SPEC_ALL def)) end
 
-val res = translate word64_msb_thm;
+(* why the constant tm cannot be translated, if it is one of the usual
+   suspects *)
+fun unsupported_const_reason tm =
+  case total dest_thy_const tm of
+    NONE => NONE
+  | SOME {Thy, Name, ...} =>
+    if Thy = "bool" andalso mem Name ["!", "?", "?!"] then
+      SOME ("Quantifiers cannot be computed in general. Express the " ^
+            "condition with a computable function instead, e.g. EVERY P xs " ^
+            "for (∀x. MEM x xs ⇒ P x), EXISTS P xs for (∃x. MEM x xs ∧ P x), " ^
+            "or a recursive function for a bounded quantifier such as " ^
+            "(∀i. i < n ⇒ P i).")
+    else if Thy = "min" andalso Name = "@" then
+      SOME ("Hilbert choice (@) cannot be computed: replace it with a " ^
+            "function that computes the chosen value.")
+    else if Thy = "pred_set" orelse (Thy = "bool" andalso Name = "IN") orelse
+            (Thy = "list" andalso Name = "LIST_TO_SET") then
+      SOME ("Sets (pred_set) are functions of type α -> bool, so most " ^
+            "operations on them, e.g. CARD, ∪ and set comprehensions, " ^
+            "cannot be computed. Represent finite sets differently, e.g. " ^
+            "as lists (MEM x xs instead of x ∈ set xs), " ^
+            "as num_set (sptree) for sets of numbers, or as mlset$mlset " ^
+            "from basis/SetProg.")
+    else NONE
 
-val def = (miscTheory.arith_shift_right_def
-                     |> INST_TYPE [alpha |-> fcpSyntax.mk_int_numeric_type 64]
-                     |> PURE_REWRITE_RULE [wordsTheory.dimindex_64]
-                     |> CONV_RULE (DEPTH_CONV wordsLib.WORD_GROUND_CONV));
+(* a note on constants that the translator supports only in part *)
+fun partly_supported_const_note tm =
+  case total dest_thy_const tm of
+    NONE => NONE
+  | SOME {Thy, ...} =>
+    if Thy = "finite_map" then
+      SOME ("Of the operations on finite maps, FEMPTY, FLOOKUP, |+, \\\\, " ^
+            "FUNION and mlmap$fdiff_fdom are supported once " ^
+            "MapProgLib.add_fmap_for_cmp has been applied to the key type; " ^
+            "others need a definition in terms of these.")
+    else if mem Thy ["realax", "real", "transc"] then
+      SOME ("Of the operations on real numbers, only those in basis/RatProg " ^
+            "are supported; others need a definition in terms of these.")
+    else NONE
 
-*)
+(* the explanation printed when a term cannot be translated *)
+fun print_unable_to_translate tm auto = let
+  val _ = print "\n\nCannot translate term:  "
+  val _ = print_term tm
+  val _ = print "\n\nwhich has type:\n\n"
+  val _ = print_type (type_of tm)
+  val _ = print "\n\n"
+  val other_types =
+    if not (is_const tm) then [] else
+      (map (fn (_,(_,_,c,_,_,_)) => type_of c) (get_v_thm_entries_for_head tm) @
+       (builtin_quadops @ builtin_terops @ builtin_binops @ builtin_monops
+        |> map fst |> filter (fn c => is_const c andalso same_const c tm)
+        |> map type_of))
+      |> op_mk_set (fn x => fn y => x = y) |> map type_to_string
+  fun word_types ty =
+    if wordsSyntax.is_word_type ty then [ty] else
+      flatten (map word_types (snd (dest_type ty))) handle HOL_ERR _ => []
+  val bad_words = filter (not o word_ty_ok) (word_types (type_of tm))
+  val reason =
+    case unsupported_const_reason tm of
+      SOME r => SOME r
+    | NONE =>
+      if null bad_words then NONE else
+        SOME ("It is used at the type " ^ type_in_text (hd bad_words) ^
+              ", but " ^ valOf (unsupported_type_reason (hd bad_words)) ^ ".")
+  fun print_note () =
+    case partly_supported_const_note tm of
+      SOME note => print (note ^ "\n\n")
+    | NONE => ()
+  in if not (null other_types) then
+       print ("The translator supports it only at these types:\n  " ^
+              String.concatWith "\n  " other_types ^ "\n\n")
+     else if isSome reason then
+       print (valOf reason ^ "\n\n")
+     else if not (is_const tm) then
+       print ("The translator supports no term of this form.\n\n")
+     else if auto then
+       (print ("No definition of it was found to translate.\n\n");
+        print_note ())
+     else
+       (print ("Translate it first, or use cml_auto_trans (cml_m_auto_trans " ^
+               "for monadic functions), which translates the definitions " ^
+               "of such constants.\n\n");
+        print_note ()) end
 
-fun translate_main ctxt options translate register_type def = (let
+(* the function-typed parameters of the functions in info, with new
+   variables for their preconditions, named after the parameters of the
+   original definition (preprocessing renames the parameters) *)
+fun fn_pre_params original_def info = let
+  val orig_lhss = original_def |> SPEC_ALL |> CONJUNCTS
+                  |> map (fst o dest_eq o concl o SPEC_ALL)
+                  handle HOL_ERR _ => []
+  fun orig_name (p,lhs) = let
+    val (c,args) = strip_comb lhs
+    val i = index (aconv p) args
+    fun arg_at l = let
+      val (c1,args1) = strip_comb l
+      in if same_const c c1 then [List.nth (args1,i)] else [] end
+      handle Subscript => [] | HOL_ERR _ => []
+    val names = orig_lhss |> map arg_at |> flatten
+                |> filter (fn v => is_var v andalso type_of v = type_of p)
+    in case names of v::_ => fst (dest_var v) | [] => fst (dest_var p) end
+    handle HOL_ERR _ => fst (dest_var p)
+  val params = info |> map (fn (_,_,lhs,_,_) =>
+                             map (fn p => (p,lhs)) (dest_args lhs)) |> flatten
+                    |> filter (fn (p,_) => is_var p andalso
+                                           can dom_rng (type_of p))
+                    |> op_mk_set (fn (p,_) => fn (q,_) => aconv p q)
+  val avoid = (all_vars (concl original_def) ::
+               map (fn (_,_,_,_,def) => all_vars (concl def)) info) |> flatten
+  fun mk_pre ((p,lhs),(acc,avoid)) = let
+    val pre_ty = list_mk_fun (fst (strip_fun (type_of p)), bool)
+    val pre = variant avoid (mk_var (orig_name (p,lhs) ^ "_pre", pre_ty))
+    in ((p,pre)::acc, pre::avoid) end
+  in rev (fst (foldl mk_pre ([],avoid) params)) end
 
+(* allow_pre: whether the translation may have a precondition; force_pre:
+   whether it must have one; pre_names: the names for the preconditions of the
+   functions in def, or [] for the default names; ho: whether the
+   function-typed parameters get preconditions, which become the first
+   arguments of the preconditions of the functions in def; recurse: how to
+   translate constants that have not been translated yet, if at all *)
+fun translate_main_aux ctxt (allow_pre,force_pre,pre_names) ho recurse
+                       register_type def = let
+  (* the constant, used by def, whose translation failed: that translation
+     has already reported its error *)
+  val failed_dependency = ref (NONE : term option)
+  in (let
+  val _ = check_is_definition def
+  val _ = reset_failed_subterm ()
   val start = start_timing "translate_main"
   val original_def = def
-  fun the (SOME x) = x | the _ = failwith("the of NONE")
   (* preprocessing: reformulate def, read off info and register types *)
   val prep_start = start_timing "preprocessing+registering"
   val _ = register_term_types register_type (concl def)
@@ -4612,26 +5778,51 @@ fun translate_main ctxt options translate register_type def = (let
   val info = map get_info defs
   val msg = comma (map (fn (fname,_,_,_,_) => fname) info)
   val _ = timing_message ("fnames: " ^ msg)
+  (* names of the preconditions *)
+  val _ = null pre_names orelse length pre_names = length info orelse
+          raise ERR "cml_trans_pre" ("the number of precondition names (" ^
+                    Int.toString (length pre_names) ^ ") does not match " ^
+                    "the number of functions (" ^ msg ^ ")")
+  val _ = set_pre_names (if null pre_names then [] else
+                         zip (map #1 info) pre_names)
+  (* preconditions of function-typed parameters, if requested (ho) *)
+  val _ = set_fn_pres (if ho then fn_pre_params original_def info else [])
   (* derive deep embedding *)
   fun compute_deep_embedding info = let
     val _ = map (fn (fname,ml_fname,lhs,_,_) =>
                    install_rec_pattern lhs fname ml_fname) info
     val thms = map (fn (fname,ml_fname,lhs,rhs,def) =>
                       (fname,ml_fname,hol2deep ctxt rhs,def)) info
+               handle e => (uninstall_rec_patterns (); Portable.reraise e)
     val _ = uninstall_rec_patterns ()
     in thms end
-  fun loop info =
+  (* translated: the dependencies translated so far; one that is still not
+     usable after its translation would otherwise be translated forever *)
+  fun loop translated info =
     compute_deep_embedding info
-    handle UnableToTranslate tm => let
-      val _ = translate (find_def_for_const_wrapper tm)
-      in loop info end
+    handle UnableToTranslate tm =>
+      case recurse of
+        NONE => raise UnableToTranslate tm
+      | SOME translate => let
+          val _ = not (tmem tm translated) orelse
+                  raise ERR "cml_auto_trans" ("the translation of " ^
+                    term_to_string tm ^ " cannot be used at the type " ^
+                    type_to_string (type_of tm))
+          val inner_pre_names = get_pre_names ()
+          val inner_fn_pres = get_fn_pres ()
+          val dependency_def = find_def_for_const_wrapper tm
+          val _ = translate dependency_def
+                  handle e => (failed_dependency := SOME tm; Portable.reraise e)
+          val _ = set_pre_names inner_pre_names
+          val _ = set_fn_pres inner_fn_pres
+          in loop (tm :: translated) info end
 
 (*
 val _ = map (fn (fname,ml_name,lhs,_,_) => install_rec_pattern lhs fname) info
 val (fname,ml_name,lhs,rhs,def) = el 1 info
 can (find_term is_arb) (rhs |> rand |> rator)
 *)
-  val thms = do_timing "doing loop" loop info
+  val thms = do_timing "doing loop" (loop []) info
   val thms = do_timing "instantiating cons names"
     (map (fn (x0,x1,th,x2) => (x0,x1,instantiate_cons_name th,x2))) thms
 
@@ -4660,7 +5851,9 @@ val (fname,ml_fname,th,def) = hd thms
 
   val (is_fun,results) = if not is_rec then let
     (* non-recursive case *)
-    val _ = length thms = 1 orelse failwith "multiple non-rec definitions"
+    val _ = length thms = 1 orelse
+            raise ERR "cml_trans" (msg ^ " are not mutually recursive: " ^
+                                   "translate them one at a time")
     val (code_def,(fname,ml_fname,def,th,v)) = abbrev_code (hd thms)
     val fname = get_unique_name fname
     (* remove parameters *)
@@ -4673,7 +5866,12 @@ val (fname,ml_fname,th,def) = hd thms
     val (lhs,rhs) = dest_eq (concl def)
     val pre_var = get_pre_var lhs fname
     val rev_params = def |> concl |> dest_eq |> fst |> rev_param_list
-    val (th,pre) = extract_precondition_non_rec th pre_var
+    val (th,pre) = extract_precondition_non_rec allow_pre th pre_var
+      handle PreconditionGenerated (_, pres) =>
+        raise precondition_error "cml_trans" msg pres "cml_trans_pre"
+    val _ = isSome pre orelse not force_pre orelse
+            raise ERR "cml_trans_pre" (msg ^ " does not get a precondition: " ^
+                                       "translate with cml_trans instead")
     val th = remove_Eq th
     (* simpliy EqualityType *)
     val th = SIMP_EqualityType_ASSUMS th
@@ -4717,10 +5915,20 @@ val (fname,ml_fname,def,th,v) = hd thms
                |> CONV_RULE ((RATOR_CONV o RAND_CONV) (SIMP_CONV std_ss [EVAL_T_F]))
       val th = clean_assumptions th
       in (fname,ml_fname,def,th) end
+    val rec_consts = map (fn (_,_,def,_,_) =>
+          def |> concl |> dest_eq |> fst |> repeat rator) thms
+    val _ = clean_assumptions_rec_consts := rec_consts
     val thms = map apply_recc thms
+               handle e => (clean_assumptions_rec_consts := []; raise e)
+    val _ = clean_assumptions_rec_consts := []
 
     (* collect precondition *)
-    val thms = extract_precondition_rec thms
+    val (thms,pre_info) = extract_precondition_rec allow_pre force_pre thms
+      handle PreconditionGenerated (_, pres) =>
+        raise precondition_error "cml_trans" msg pres "cml_trans_pre"
+
+    (* proof using the induction theorem of the definition *)
+    fun prove_using_def_ind () = let
 
     (* construct ind goal *)
     fun get_goal (fname,ml_fname,def,th,pre) = let
@@ -4766,21 +5974,18 @@ val (fname,ml_fname,def,th,v) = hd thms
       in MP lem lemma1 end
     val th = MP lemma lemma1
 
-    (* attempt to prove induction assumption *)
+    (* prove induction assumption *)
+    in MP (DISCH ind_thm_goal th) (prove_ind_thm ctxt ind ind_thm_goal)
+       handle HOL_ERR _ =>
+         (print_unable_to_prove_ind_thm original_def;
+          raise ERR "cml_trans" ("unable to prove induction for " ^
+                                 comma (map #1 thms) ^
+                                 ": translate with cml_trans_pre instead")) end
+
     val _ = set_latest_ind ind
-    val th = if mem NoInd options then let
-               val name = thms |> hd |> #1
-               val th1 = DISCH ind_thm_goal th
-               in fst (hide_ind_goal_rule name th1) end
-             else (MP (DISCH ind_thm_goal th) (prove_ind_thm ctxt ind ind_thm_goal)
-                   handle HOL_ERR _ => let
-                     val (_,ml_name,_,_,_) = hd thms
-                     val name = thms |> hd |> #1
-                     val th1 = DISCH ind_thm_goal th
-                     val (th2,ind_goal_def) = hide_ind_goal_rule name th1
-                     in (print_unable_to_prove_ind_thm ind_goal_def original_def ml_name;
-                         th2)
-                   end)
+    val th = case pre_info of
+               NONE => prove_using_def_ind ()
+             | SOME info => prove_by_pre_ind info
 
     val results = th |> CONJUNCTS |> map SPEC_ALL
 (*
@@ -4811,38 +6016,49 @@ val (th,(fname,ml_fname,def,_,pre)) = hd (zip results thms)
     val f = can (find_term (can (match_term (get_term "WF")))) (th |> D |> concl)
     in if f then failwith "WF" else (is_rec,is_fun,results) end
   in check results end handle UnableToTranslate tm => let
-    val _ = print "\n\nCannot translate term:  "
-    val _ = print_term tm
-    val _ = print "\n\nwhich has type:\n\n"
-    val _ = print_type (type_of tm)
-    val _ = print "\n\n"
-    in raise UnableToTranslate tm end)
+    val _ = isSome (!failed_dependency) orelse
+            (print_unable_to_translate tm (isSome recurse); true)
+    in raise UnableToTranslate tm end
+  | UnsupportedType ty => raise unsupported_type_error ty)
   handle e => let
    fun get_name clause = if is_const clause then fst (dest_const clause)
     else if is_var clause then "var:" ^ fst (dest_var clause)
     else if is_eq clause then get_name (lhs clause)
     else get_name (rator clause)
    val names =
-     def |> SPEC_ALL |> CONJUNCTS |> map (get_name o concl)
+     def |> SPEC_ALL |> CONJUNCTS |> map (get_name o concl o SPEC_ALL)
          |> mk_set handle HOL_ERR _ => ["<unknown name>"]
-   val _ = print ("Failed translation: " ^ comma names ^ "\n")
+   val reason = case !failed_dependency of NONE => "" | SOME c =>
+                  " (it uses " ^ fst (dest_const c) ^
+                  ", whose translation failed)"
+   val _ = print ("Failed translation: " ^ comma names ^ reason ^ "\n")
+   val _ = if isSome (!failed_dependency) then () else print_failed_subterm e
    in Portable.reraise e end
   handle (e as HOL_ERR _) => raise (wrap_exn "ml_translatorLib" "translate_main" e)
+  end
 
-(*
-val def = Define `d = [5:num]`
-val options = tl [NoInd]
-val options = [NoInd]
-*)
+fun translate_main ctxt mode ho recurse register_type def = let
+  val saved_pre_names = get_pre_names ()
+  val saved_fn_pres = get_fn_pres ()
+  fun restore () = (set_pre_names saved_pre_names; set_fn_pres saved_fn_pres)
+  in translate_main_aux ctxt mode ho recurse register_type def
+     before restore ()
+     handle e => (restore (); Portable.reraise e) end
 
-(* a top-level val must satisfy no_ptr_eq; th is an Eval theorem for it *)
-fun check_no_ptr_eq v_name th =
+(******************************************************************************
+
+  Declaring translated functions and values in the program
+
+******************************************************************************)
+
+(* a top-level val must satisfy no_ptr_eq; exp is its expression *)
+fun check_no_ptr_eq v_name exp =
   ml_progLib.prove_no_ptr_eq
-    ("translate: cannot declare " ^ v_name ^ " as a top-level val")
+    ("cml_trans: cannot declare " ^ v_name ^ " as a top-level val")
     ("Evaluate the right-hand side first, e.g. " ^
-     "translate (foo_def |> CONV_RULE (RHS_CONV EVAL)), " ^
+     "cml_trans (foo_def |> CONV_RULE (RHS_CONV EVAL)), " ^
      "or make the definition a function.")
-    (th |> concl |> rator |> rand)
+    exp
 
 (* the state after a top-level declaration depends on the oracle the program
    starts at (root_po): specify the names as Skolem functions of root_po *)
@@ -4871,9 +6087,8 @@ fun val_constant_spec lemma args (refs_eq,po_eq) root_po
 (* the specification of a val whose value is not pinned uniquely by its type:
    add_Dlet requires no_ptr_eq, under which the value does not depend on the
    oracle *)
-fun no_ptr_eq_constant_spec th (curr_refs,curr_refs_eq) (curr_po,curr_po_eq)
-                            root_po names = let
-  val no_ptr_eq_thm = check_no_ptr_eq (#1 names) th
+fun no_ptr_eq_constant_spec no_ptr_eq_thm th (curr_refs,curr_refs_eq)
+                            (curr_po,curr_po_eq) root_po names = let
   val lemma =
     Eval_constant_no_ptr_eq
     |> C MATCH_MP no_ptr_eq_thm
@@ -4884,147 +6099,272 @@ fun no_ptr_eq_constant_spec th (curr_refs,curr_refs_eq) (curr_po,curr_po_eq)
   in val_constant_spec lemma [curr_po] (curr_refs_eq,curr_po_eq) root_po names
   end
 
-fun translate_options options def =
+(* The functions below declare the code of translated functions and values, i.e.
+   add declarations to the program, and return certificate theorems about the
+   declared values. The argument prep is applied to each theorem after its
+   environment has been instantiated. *)
+
+fun declare_rec_funs prep results = let
+  val start_rec = start_timing "processing rec case"
+  val recc = results |> map (fn (fname,_,th) => th) |> hd |> hyp
+    |> first (can (find_term (aconv Recclosure_tm)))
+    |> rand |> rator |> rand
+  val ii = INST [cl_env_tm |-> get_curr_env()]
+  val v_names = map (fn x => find_const_name (#1 x ^ "_v")) results
+  val _ = ml_prog_update (add_Dletrec no_locs recc v_names)
+  val v_defs = List.take(get_curr_v_defs (), length v_names)
+  val jj = INST [env_tm |-> get_curr_env()]
+  val lemmas = LOOKUP_VAR_def :: map GSYM v_defs
+  fun inst_envs (fname,ml_fname,th) =
+    th |> ii |> jj |> prep |> D |> REWRITE_RULE lemmas
+       |> SIMP_RULE std_ss [Eval_Var]
+       |> SIMP_RULE std_ss [lookup_var_def]
+       |> clean_assumptions |> UNDISCH_ALL
+  val res = map inst_envs results
+  val _ = end_timing start_rec
+  in res end
+
+fun declare_fun prep (fname,ml_fname,th) = let
+  val start_fun = start_timing "processing fun case"
+  val th = th |> INST [cl_env_tm |-> get_curr_env()] |> prep
+  val n = ml_fname |> mlstringSyntax.mk_mlstring
+  val lookup_var_assum = th |> hyp
+    |> first (can (match_term(LOOKUP_VAR_def |> SPEC n |> SPEC_ALL |> concl |> lhs)))
+  val lemma = th |> DISCH lookup_var_assum
+                 |> GEN env_tm
+                 |> MATCH_MP Eval_Var_LOOKUP_VAR_elim
+                 |> D |> clean_assumptions |> UNDISCH_ALL
+  val v = lemma |> concl |> rand |> rator |> rand
+  val exp = lemma |> concl |> rand |> rand
+  val v_name = find_const_name (fname ^ "_v")
+  val _ = ml_prog_update (add_Dlet_Fun no_locs n v exp v_name)
+  val v_def = hd (get_curr_v_defs ())
+  val v_thm = lemma |> CONV_RULE (RAND_CONV (REWR_CONV (GSYM v_def)))
+  val _ = end_timing start_fun
+  in v_thm end
+
+(* A large closed val expression (e.g. the deep embedding of a program) is
+   abbreviated by a new constant <fname>_exp during the steps of declare_val,
+   which would otherwise each traverse it. Its no_ptr_eq is proved (by EVAL)
+   once, before the constant is defined. The expression is unfolded again
+   before it is added to the program, so the constant never occurs in it. *)
+val large_val_exp_size = 20000
+
+fun abbrev_large_val_exp v_name fname th = let
+  (* th is Eval env exp P, possibly under implications *)
+  fun exp_conv c tm = if is_imp_only tm then RAND_CONV (exp_conv c) tm
+                      else (RATOR_CONV o RAND_CONV) c tm
+  fun get_exp tm = if is_imp_only tm then get_exp (rand tm)
+                   else tm |> rator |> rand
+  val exp = get_exp (concl th)
+  val safe_thm = check_no_ptr_eq v_name exp
+  in if not (null (free_vars exp)) orelse
+        term_size exp < large_val_exp_size then (th,safe_thm,NONE) else let
+    val name = find_const_name (fname ^ "_exp")
+    val def = new_definition(name ^ "_def",
+                             mk_eq(mk_var(name,type_of exp),exp))
+    in (CONV_RULE (exp_conv (K (GSYM def))) th, safe_thm, SOME def) end end
+
+fun declare_val prep (fname,ml_fname,th) = let
+  val start_v = start_timing "processing val case"
+  val th = th |> INST [env_tm |-> get_curr_env()] |> prep
+  val v_name = find_const_name (fname ^ "_v")
+  (* fail before any constants are created *)
+  val (th,safe_thm,exp_def) = abbrev_large_val_exp v_name fname th
+  val th = UNDISCH_ALL (clean_assumptions (D th))
+  val curr_state = get_curr_state()
+  val curr_refs =
+    mk_icomb(state_refs_tm,curr_state)
+  val curr_refs_eq = EVAL curr_refs
+  val curr_po = mk_icomb(state_ptr_eq_oracle_tm,curr_state)
+  val curr_po_eq = EVAL curr_po
+  val vs = free_vars (concl th)
+  fun aux (v,th) = let
+    val (ss,ii) = match_term v UNIT_TYPE
+    in INST ss (INST_TYPE ii th) end
+  val th1 = foldl aux th vs
+  val P_tm = th1 |> concl |> rand
+  (* the residual refs and oracle depend on the oracle the program starts
+     at, so they are Skolem functions of that root oracle *)
+  val root_po = curr_po_eq |> concl |> rhs |> free_vars
+                |> first (fn v => type_of v = type_of curr_po)
+  val refs_name = find_const_name (fname  ^ "_refs")
+  val po_name = find_const_name (fname  ^ "_po")
+  val refs_spec =
+    case unique_value_thm (rator P_tm) (rand P_tm) of
+      SOME uniq => let
+        val lemma =
+          Eval_constant_unique
+          |> C MATCH_MP uniq
+          |> C MATCH_MP th1
+          |> D |> SIMP_RULE std_ss [PULL_EXISTS_EXTRA]
+        in val_constant_spec lemma [curr_refs, curr_po]
+             (curr_refs_eq,curr_po_eq) root_po
+             (v_name,refs_name,po_name) end
+    | NONE =>
+        no_ptr_eq_constant_spec
+          (case exp_def of NONE => safe_thm
+           | SOME def => CONV_RULE (RAND_CONV (K (GSYM def))) safe_thm)
+          th1 (curr_refs,curr_refs_eq)
+          (curr_po,curr_po_eq) root_po (v_name,refs_name,po_name)
+  val ref_def = CONJUNCT2 refs_spec
+  val _ = let
+    val unabbrev = case exp_def of NONE => ALL_CONV
+                   | SOME def => PURE_REWRITE_CONV [def]
+    val c = SIMP_CONV std_ss [EVERY_DEF,MAP,SND,no_change_refs_def]
+            THENC unabbrev THENC EVAL
+    val ref_def_lemma = CONV_RULE ((RATOR_CONV o RAND_CONV) c) ref_def
+    val ref_def = MP ref_def_lemma TRUTH |> GEN root_po
+    val def_name = refs_name ^ "_def"
+    val saved = allowing_rebind save_thm(def_name, ref_def)
+    val _ = computeLib.add_persistent_funs [def_name]
+    in saved end
+    handle HOL_ERR _ => TRUTH
+  val v_thm = MATCH_MP Eval_evaluate_IMP (CONJ th (CONJUNCT1 refs_spec))
+              |> SIMP_EqualityType_ASSUMS |> UNDISCH_ALL
+  val eval_lemma = ISPEC curr_state (Q.GEN `s` evaluate_empty_state_IMP)
+                   |> PURE_REWRITE_RULE [curr_refs_eq, curr_po_eq]
+  val eval_thm = MATCH_MP eval_lemma (CONJUNCT1 refs_spec)
+  (* eval_rel s cenv exp s' v: unfold an abbreviated exp *)
+  val eval_thm = case exp_def of NONE => eval_thm
+    | SOME def => CONV_RULE ((RATOR_CONV o RATOR_CONV o RAND_CONV) (K def))
+                    eval_thm
+  val _ = ml_prog_update (add_Dlet_no_ptr_eq safe_thm eval_thm ml_fname)
+  val _ = end_timing start_v
+  in v_thm end
+
+fun save_v_thm fname th = allowing_rebind save_thm(fname ^ "_v_thm",th)
+
+fun normalise_v_thm v_thm =
+  v_thm |> DISCH_ALL
+        |> PURE_REWRITE_RULE [GSYM AND_IMP_INTRO]
+        |> UNDISCH_ALL
+
+(******************************************************************************
+
+  CakeML signatures (currently not supported: no signatures are generated)
+
+******************************************************************************)
+
+val generate_sigs = ref false;
+
+fun sig_of_mlname name = definition (ml_progLib.pick_name name ^ "_sig") |> concl |> rhs;
+
+fun module_signatures names = T
+  (* failwith "module signatures are currently not supported" *)
+  (* listSyntax.mk_list(map sig_of_mlname names, spec_ty); *)
+
+fun sig_of_const cake_name tm = T
+  (* failwith "module signatures are currently not supported" *)
+  (* mk_Sval (stringSyntax.fromMLstring (ml_progLib.pick_name cake_name), type2t (type_of tm)); *)
+
+fun generate_sig_thms results = let
+  fun const_from_def th = th |> concl |> strip_conj |> hd |> strip_forall |> #2
+                             |> dest_eq |> #1 |> strip_comb |> #1;
+
+  fun mk_sig_thm sval = TRUTH
+  (* failwith "module signatures are currently not supported" *)
+  (* let
+    val cake_name = dest_Sval sval |> #1 |> fromHOLstring;
+    val sig_const_nm = cake_name ^ "_sig";
+    val sig_const_tm = mk_var(sig_const_nm, spec_ty);
+
+    val def = Definition.new_definition(sig_const_nm, mk_eq(sig_const_tm, sval));
+    in def end *)
+
+  val signatures = map (fn (_, ml_fname, def, _, _) => sig_of_const ml_fname (const_from_def def))
+                       results;
+
+  in map mk_sig_thm signatures
+end
+
+(******************************************************************************
+
+  Entry points: cml_trans and its variants
+
+******************************************************************************)
+
+(* precondition modes: none allowed, required (with the names given for the
+   preconditions, separated by spaces or commas; empty for the default names
+   f_pre), required with preconditions also for the function-typed
+   parameters, or allowed (used internally) *)
+datatype pre_mode = No_pre | With_pre of string | With_ho_pre of string
+                  | Any_pre
+
+fun options_of_mode No_pre = (false,false,[])
+  | options_of_mode Any_pre = (true,false,[])
+  | options_of_mode (With_pre names) =
+      (true,true,String.tokens (fn c => c = #" " orelse c = #",") names)
+  | options_of_mode (With_ho_pre names) = options_of_mode (With_pre names)
+
+fun is_ho_mode (With_ho_pre _) = true
+  | is_ho_mode _ = false
+
+fun pre_defs_of results = let
+  val pres = List.mapPartial #5 results
+  in if null pres then TRUTH else LIST_CONJ pres end
+
+fun cml_trans_gen recurse mode def =
   let
     val start = start_timing "translation"
-
+    val _ = check_not_strict_abs "cml_trans" "use cml_abs_trans instead"
     val (is_rec,is_fun,results) =
-      translate_main (Context.snapshot()) options (translate_options options)
-        register_type def
+      translate_main (Context.snapshot()) (options_of_mode mode)
+        (is_ho_mode mode) recurse register_type def
 
     val () =
       if !generate_sigs then
         let val _ = do_timing "generate_sig_thms" generate_sig_thms results
         in () end
       else ()
-  in
-    if is_rec then
-    let
-      val start_rec = start_timing "processing rec case"
-      val recc = results |> map (fn (fname,_,def,th,pre) => th) |> hd |> hyp
-        |> first (can (find_term (aconv Recclosure_tm)))
-        |> rand |> rator |> rand
-      val ii = INST [cl_env_tm |-> get_curr_env()]
-      val v_names = map (fn x => find_const_name (#1 x ^ "_v")) results
-      val _ = ml_prog_update (add_Dletrec no_locs recc v_names)
-      val v_defs = List.take(get_curr_v_defs (), length v_names)
-      val jj = INST [env_tm |-> get_curr_env()]
-  (*
-      val (fname,ml_fname,def,th,pre) = hd results
-  *)
-      fun inst_envs (fname,ml_fname,def,th,pre) = let
-        val lemmas = LOOKUP_VAR_def :: map GSYM v_defs
-        val th = th |> ii |> jj |> D |> REWRITE_RULE lemmas
-                    |> SIMP_RULE std_ss [Eval_Var]
-                    |> SIMP_RULE std_ss [lookup_var_def]
-                    |> clean_assumptions |> UNDISCH_ALL
-        val pre_def = (case pre of NONE => TRUTH | SOME pre_def => pre_def)
-        val _ = add_v_thms (fname,ml_fname,th,pre_def)
-        in allowing_rebind save_thm(fname ^ "_v_thm", th) end
-      val v_thm = map inst_envs results |> LIST_CONJ
-      val v_thm = v_thm |> DISCH_ALL
-                  |> PURE_REWRITE_RULE [GSYM AND_IMP_INTRO]
-                  |> UNDISCH_ALL
-      val _ = (end_timing start_rec; end_timing start)
-      in v_thm end
-    else (* not is_rec *)
-    let
-      val (fname,ml_fname,def,th,pre) = hd results
-    in
-      if is_fun then let
-        val start_fun = start_timing "processing fun case"
-        val th = th |> INST [cl_env_tm |-> get_curr_env()]
-        val n = ml_fname |> mlstringSyntax.mk_mlstring
-        val lookup_var_assum = th |> hyp
-          |> first (can (match_term(LOOKUP_VAR_def |> SPEC n |> SPEC_ALL |> concl |> lhs)))
-        val lemma = th |> DISCH lookup_var_assum
-                       |> GEN env_tm
-                       |> MATCH_MP Eval_Var_LOOKUP_VAR_elim
-                       |> D |> clean_assumptions |> UNDISCH_ALL
-        val v = lemma |> concl |> rand |> rator |> rand
-        val exp = lemma |> concl |> rand |> rand
-        val v_name = find_const_name (fname ^ "_v")
-        val _ = ml_prog_update (add_Dlet_Fun no_locs n v exp v_name)
-        val v_def = hd (get_curr_v_defs ())
-        val v_thm = lemma |> CONV_RULE (RAND_CONV (REWR_CONV (GSYM v_def)))
-        val pre_def = (case pre of NONE => TRUTH | SOME pre_def => pre_def)
-        val _ = add_v_thms (fname,ml_fname,v_thm,pre_def)
-        val _ = (end_timing start_fun; end_timing start)
-        in allowing_rebind save_thm(fname ^ "_v_thm",v_thm) end
-      else let (* not is_fun *)
+    fun get_pre_def (fname,ml_fname,def,th,pre) =
+      case pre of NONE => TRUTH | SOME pre_def => pre_def
+    fun get_input (fname,ml_fname,def,th,pre) = (fname,ml_fname,th)
+    fun store (r,th) = let
+      val (fname,ml_fname,_) = get_input r
+      val _ = add_v_thms (fname,ml_fname,th,get_pre_def r)
+      in (fname,th) end
+    val res =
+      if is_rec then let
+        val xs = declare_rec_funs I (map get_input results)
+                 |> zip results |> map store |> map (uncurry save_v_thm)
+        in normalise_v_thm (LIST_CONJ xs) end
+      else let
+        val r = hd results
+        val th = (if is_fun then declare_fun else declare_val) I (get_input r)
+        val (fname,th) = store (r,th)
+        in save_v_thm fname (if is_fun then th else normalise_v_thm th) end
+    val _ = end_timing start
+  in (res,pre_defs_of results) end
 
-        val start_v = start_timing "processing val case"
-        val th = th |> INST [env_tm |-> get_curr_env()]
-        val th = UNDISCH_ALL (clean_assumptions (D th))
-        val curr_state = get_curr_state()
-        val curr_refs =
-          mk_icomb(state_refs_tm,curr_state)
-        val curr_refs_eq = EVAL curr_refs
-        val curr_po = mk_icomb(state_ptr_eq_oracle_tm,curr_state)
-        val curr_po_eq = EVAL curr_po
-        val vs = free_vars (concl th)
-        fun aux (v,th) = let
-          val (ss,ii) = match_term v UNIT_TYPE
-          in INST ss (INST_TYPE ii th) end
-        val th1 = foldl aux th vs
-        val P_tm = th1 |> concl |> rand
-        (* the residual refs and oracle depend on the oracle the program starts
-           at, so they are Skolem functions of that root oracle *)
-        val root_po = curr_po_eq |> concl |> rhs |> free_vars
-                      |> first (fn v => type_of v = type_of curr_po)
-        val v_name = find_const_name (fname ^ "_v")
-        val refs_name = find_const_name (fname  ^ "_refs")
-        val po_name = find_const_name (fname  ^ "_po")
-        (* fail before any constants are created *)
-        val _ = check_no_ptr_eq v_name th
-        val refs_spec =
-          case unique_value_thm (rator P_tm) (rand P_tm) of
-            SOME uniq => let
-              val lemma =
-                Eval_constant_unique
-                |> C MATCH_MP uniq
-                |> C MATCH_MP th1
-                |> D |> SIMP_RULE std_ss [PULL_EXISTS_EXTRA]
-              in val_constant_spec lemma [curr_refs, curr_po]
-                   (curr_refs_eq,curr_po_eq) root_po
-                   (v_name,refs_name,po_name) end
-          | NONE =>
-              no_ptr_eq_constant_spec th1 (curr_refs,curr_refs_eq)
-                (curr_po,curr_po_eq) root_po (v_name,refs_name,po_name)
-        val ref_def = CONJUNCT2 refs_spec
-        val _ = let
-          val c = SIMP_CONV std_ss [EVERY_DEF,MAP,SND,no_change_refs_def] THENC EVAL
-          val ref_def_lemma = CONV_RULE ((RATOR_CONV o RAND_CONV) c) ref_def
-          val ref_def = MP ref_def_lemma TRUTH |> GEN root_po
-          val def_name = refs_name ^ "_def"
-          val saved = allowing_rebind save_thm(def_name, ref_def)
-          val _ = computeLib.add_persistent_funs [def_name]
-          in saved end
-          handle HOL_ERR _ => TRUTH
-        val v_thm = MATCH_MP Eval_evaluate_IMP (CONJ th (CONJUNCT1 refs_spec))
-                    |> SIMP_EqualityType_ASSUMS |> UNDISCH_ALL
-        val eval_lemma = ISPEC curr_state (Q.GEN `s` evaluate_empty_state_IMP)
-                         |> PURE_REWRITE_RULE [curr_refs_eq, curr_po_eq]
-        val eval_thm = MATCH_MP eval_lemma (CONJUNCT1 refs_spec)
-        val var_str = ml_fname
-        val pre_def = (case pre of NONE => TRUTH | SOME pre_def => pre_def)
-        val _ = ml_prog_update (add_Dlet eval_thm var_str)
-        val _ = add_v_thms (fname,var_str,v_thm,pre_def)
-        val v_thm = v_thm |> DISCH_ALL
-                    |> PURE_REWRITE_RULE [GSYM AND_IMP_INTRO]
-                    |> UNDISCH_ALL
-        val _ = (end_timing start_v; end_timing start)
-        in allowing_rebind save_thm(fname ^ "_v_thm",v_thm) end end
-  end
+(* as in the cv translator, the auto variants translate the dependencies
+   without allowing preconditions, unless the top-level translation allows
+   them; the dependencies' preconditions then show up in its precondition *)
+fun dep_mode No_pre = No_pre
+  | dep_mode _ = Any_pre
 
-val translate = translate_options [];
-val translate_no_ind = translate_options [NoInd];
+fun cml_trans_main auto mode def =
+  cml_trans_gen
+    (if auto then SOME (fn d => fst (cml_trans_main true (dep_mode mode) d))
+     else NONE)
+    mode def
 
-fun abs_translate_options options def =
+fun cml_trans def = fst (cml_trans_main false No_pre def);
+fun cml_trans_pre names def = snd (cml_trans_main false (With_pre names) def);
+fun cml_auto_trans def = fst (cml_trans_main true No_pre def);
+fun cml_trans_any def = cml_trans_main false Any_pre def;
+fun cml_auto_trans_pre names def =
+  snd (cml_trans_main true (With_pre names) def);
+fun cml_trans_ho_pre names def =
+  snd (cml_trans_main false (With_ho_pre names) def);
+fun cml_auto_trans_ho_pre names def =
+  snd (cml_trans_main true (With_ho_pre names) def);
+
+fun cml_abs_trans_gen recurse mode def =
   let
     val (is_rec,is_fun,results) =
-        translate_main (Context.snapshot()) options (abs_translate_options options)
-          abs_register_type def
+        translate_main (Context.snapshot()) (options_of_mode mode)
+          (is_ho_mode mode) recurse abs_register_type def
     (*
       val (fname,ml_fname,def,th,preopt) = hd results
     *)
@@ -5036,270 +6376,193 @@ fun abs_translate_options options def =
       th
     end
   in
-    LIST_CONJ (map mapthis results)
+    (LIST_CONJ (map mapthis results),pre_defs_of results)
   end
 
-val abs_translate = abs_translate_options [];
-val abs_translate_no_ind = abs_translate_options [NoInd];
+fun cml_abs_trans_main auto mode def =
+  cml_abs_trans_gen
+    (if auto then
+       SOME (fn d => fst (cml_abs_trans_main true (dep_mode mode) d))
+     else NONE)
+    mode def
 
-val _ = set_translator translate;
+fun cml_abs_trans def = fst (cml_abs_trans_main false No_pre def);
+fun cml_abs_trans_pre names def =
+  snd (cml_abs_trans_main false (With_pre names) def);
+fun cml_abs_auto_trans def = fst (cml_abs_trans_main true No_pre def);
+fun cml_abs_auto_trans_pre names def =
+  snd (cml_abs_trans_main true (With_pre names) def);
+fun cml_abs_trans_ho_pre names def =
+  snd (cml_abs_trans_main false (With_ho_pre names) def);
+fun cml_abs_auto_trans_ho_pre names def =
+  snd (cml_abs_trans_main true (With_ho_pre names) def);
 
-(* TODO: make desired a more efficient datastructure *)
-fun get_desired_v_thms desired [] acc = acc
-  | get_desired_v_thms desired (vth::vths) acc =
-    let
-      val (found,desired) = List.partition (same_const (get_const vth)) desired
-    in
-      if List.null found
-      then get_desired_v_thms desired vths acc
-      else
-      let
-        val hyps = hyp (get_cert vth)
-        val deps =
-          List.mapPartial (total (rand o rand o assert is_Eval)) hyps
-        val deps2 =
-          List.mapPartial (total (rand o rand o assert is_Eval o rand o #2 o strip_forall)) hyps
-      in
-        get_desired_v_thms (desired @ deps @ deps2) vths (vth::acc)
-      end
-    end
+(* used for the functions that come with registered types *)
+val _ = set_translator (fn def => fst (cml_trans_main false Any_pre def));
 
-fun prove_Eval_assumptions th =
-  let
-    val eval_assums = filter (can (find_term is_Eval)) (hyp th)
-    (* val tm = el 1 eval_assums *)
-    fun prove_Eval_assum tm =
-      let
-        val th1 =
-          (ONCE_DEPTH_CONV(REWR_CONV Eval_Var_nsLookup THENC nsLookup_conv)) tm
-        val const =
-          th1 |> concl |> rand |> strip_forall |> #2 |> repeat (#2 o dest_imp) |> rator |> rand
-        val cert = get_cert (get_bare_v_thm const)
-        val cert' = D cert |> MATCH_MP EQ_COND_INTRO
-      in ONCE_REWRITE_RULE[cert'] th1 |> SIMP_RULE bool_ss [] end
-    fun foldthis (tm,th) = PROVE_HYP (prove_Eval_assum tm) th
-  in
-    foldl foldthis th eval_assums
-  end
+(******************************************************************************
 
-(* TODO: consolidate with concrete-mode translate? *)
-fun add_dec_for_v_thm ((fname,ml_fname,tm,cert,pre,mn),state) =
-  let
-    val vname = assert is_Ident (cert |> concl |> rator |> rand) |> rand |> rand
-    val LOOKUP_VAR_pat = LOOKUP_VAR_def |> SPEC vname |> SPEC_ALL |> concl |> lhs
-    val cert = cert |> DISCH_ALL |> PURE_REWRITE_RULE[GSYM AND_IMP_INTRO] |> UNDISCH_ALL
-    val lookup_var_hyp = first (can (match_term LOOKUP_VAR_pat)) (hyp cert)
-    val v = rand lookup_var_hyp
-  in
-    if is_Recclosure v
-    then
-      let
-        val recc = v |> rator |> rand
-        val recc_names = recc |> listSyntax.dest_list |> #1
-                              |> map (#1 o pairSyntax.dest_pair)
-        val previous_v =
-          lookup_var_def
-          |> ISPECL [el 1 recc_names, get_env state]
-          |> concl |> lhs |> EVAL
-          |> concl |> rhs
-        val already_defined = optionSyntax.is_some previous_v
-        val cl_env =
-          if already_defined
-          then
-              Lib.first
-                (same_const (optionSyntax.dest_some previous_v) o lhs o concl)
-                (get_v_defs state)
-              |> concl |> rhs |> funpow 2 rator |> rand
-          else get_env state
-        val state' =
-          if already_defined then state else
-          let
-            val v_names =
-              map (fn x => find_const_name (mlstringSyntax.dest_mlstring x ^ "_v"))
-                  recc_names
-          in add_Dletrec no_locs recc v_names state end
-        val lemmas = LOOKUP_VAR_def :: map GSYM (get_v_defs state')
-        val th = cert
-                  |> INST[cl_env_tm |-> cl_env, env_tm |-> get_env state']
-                  |> prove_Eval_assumptions
-                  |> D |> REWRITE_RULE lemmas
-                  |> SIMP_RULE std_ss [Eval_Var]
-                  |> SIMP_RULE std_ss [lookup_var_def]
-                  |> clean_assumptions |> UNDISCH_ALL
-        val _ = replace_v_thm tm th
-        val _ = allowing_rebind save_thm(fname ^ "_v_thm", th)
-      in state' end
-    else if is_Closure v
-    then
-      let
-        val cl_env = get_env state
-        val th = cert |> DISCH lookup_var_hyp
-                 |> GEN env_tm
-                 |> MATCH_MP Eval_Var_LOOKUP_VAR_elim
-        val v_name = find_const_name (fname ^ "_v")
-        val (_,x,exp) = dest_Closure v
-        val state' = add_Dlet_Fun no_locs (mlstringSyntax.mk_mlstring ml_fname) x exp v_name state
-        val lemmas = LOOKUP_VAR_def :: map GSYM (get_v_defs state')
-        val th = cert
-                  |> INST[cl_env_tm |-> cl_env, env_tm |-> get_env state']
-                  |> prove_Eval_assumptions
-                  |> D |> REWRITE_RULE lemmas
-                  |> SIMP_RULE std_ss [Eval_Var]
-                  |> SIMP_RULE std_ss [lookup_var_def]
-                  |> clean_assumptions |> UNDISCH_ALL
-        val _ = replace_v_thm tm th
-        val _ = save_thm(fname ^ "_v_thm", th)
-      in state' end
-    else failwith "bad v_thm"
-  end
-  handle HOL_ERR _ =>
-  let
-    val code = concl cert |> rator |> rand
-    val curr_state = get_state state
-    val curr_env = get_env state
-    val curr_refs = mk_icomb(state_refs_tm,curr_state)
-    val curr_refs_eq = EVAL curr_refs
-    val curr_po = mk_icomb(state_ptr_eq_oracle_tm,curr_state)
-    val curr_po_eq = EVAL curr_po
-    val th = cert |> INST[env_tm |-> curr_env]
-             |> prove_Eval_assumptions
-             |> D |> clean_assumptions
-             |> UNDISCH_ALL
-    val P_tm = th |> concl |> rand
-    val root_po = curr_po_eq |> concl |> rhs |> free_vars
-                  |> first (fn v => type_of v = type_of curr_po)
-    val v_name = find_const_name (fname ^ "_v")
-    val refs_name = find_const_name (fname  ^ "_refs")
-    val po_name = find_const_name (fname  ^ "_po")
-    val refs_spec =
-      case unique_value_thm (rator P_tm) (rand P_tm) of
-        SOME uniq => let
-          val lemma =
-            Eval_constant_unique
-            |> C MATCH_MP uniq
-            |> C MATCH_MP th
-            |> D |> SIMP_RULE std_ss [PULL_EXISTS_EXTRA]
-          in val_constant_spec lemma [curr_refs, curr_po]
-               (curr_refs_eq,curr_po_eq) root_po (v_name,refs_name,po_name) end
-      | NONE =>
-          no_ptr_eq_constant_spec th (curr_refs,curr_refs_eq)
-            (curr_po,curr_po_eq) root_po (v_name,refs_name,po_name)
-    val v_thm = MATCH_MP Eval_evaluate_IMP (CONJ th (CONJUNCT1 refs_spec))
-                |> SIMP_EqualityType_ASSUMS |> UNDISCH_ALL
-    val eval_lemma = ISPEC curr_state (Q.GEN `s` evaluate_empty_state_IMP)
-                     |> PURE_REWRITE_RULE [curr_refs_eq, curr_po_eq]
-    val eval_thm = MATCH_MP eval_lemma (CONJUNCT1 refs_spec)
-    val state' = add_Dlet eval_thm ml_fname state
-    val _ = replace_v_thm tm v_thm
-    val _ = allowing_rebind save_thm(fname ^ "_v_thm", v_thm)
-  in state' end
+  Concretisation: turns abstract translations into declarations
 
-fun concretise_main desired_tms = let
-  val desired_v_thms =
-    case desired_tms of
-      NONE => List.rev (get_v_thms())
-    | SOME tms => get_desired_v_thms tms (get_v_thms()) []
-  val dprogs = pop_deferred_dprogs ()
-  in
-    ml_prog_update (C (foldl (uncurry (C ml_progLib.add_prog I))) dprogs);
-    ml_prog_update (C (foldl add_dec_for_v_thm) desired_v_thms)
-  end
+******************************************************************************)
 
-fun concretise tms = concretise_main (SOME tms)
-fun concretise_all () = concretise_main NONE
+val LOOKUP_VAR_tm = LOOKUP_VAR_def |> SPEC_ALL |> concl |> lhs |> repeat rator;
 
-(*
-val _ = show_assums := true
+(* the closure that a function is bound to according to an abstract certificate
+   theorem, or NONE if the certificate theorem is not about a function *)
+fun dest_abs_closure th =
+  hyp th |> List.find (can (assert (same_const LOOKUP_VAR_tm) o repeat rator))
+         |> Option.map rand;
 
-val () = reset_translation();
-val _ = Datatype`num_or_list = Num num | List ('a list)`;
-val len_def = Define`len (Num n) = n ∧ len (List ls) = LENGTH ls`;
-val res = abs_register_type``:'a num_or_list``;
-val res = abs_translate LENGTH;
-val res = abs_translate APPEND;
-val res = abs_translate len_def;
-val test_def = Define`test = len (List [3n])`;
-val res = abs_translate test_def;
+(* the functions that are defined by the same Dletrec as the given entry, in
+   the order of the Dletrec; NONE if the entry isn't about such a function *)
+fun get_rec_entries (entry as (id,x)) = let
+  fun dest_recc x =
+    case dest_abs_closure (get_cert x) of
+      NONE => NONE
+    | SOME v => if is_Recclosure v then SOME (rand (rator v)) else NONE
+  in case dest_recc x of NONE => NONE | SOME recc => let
+    fun is_for_recc (_,x1) =
+      case dest_recc x1 of NONE => false | SOME recc1 => aconv recc recc1
+    fun get_entry name =
+      if name = get_ml_name x then entry else
+      case filter is_for_recc (get_v_thm_entries_named name) of
+        (y::_) => y
+      | [] => raise ERR "concretise" ("no abstract translation for " ^ name)
+    in recc |> listSyntax.dest_list |> fst
+            |> map (get_entry o mlstringSyntax.dest_mlstring o fst o pairSyntax.dest_pair)
+            |> SOME end end;
 
-val res = concretise [``test``]
-val thm = get_thm (get_ml_prog_state())
+(* splits !xs. PRECONDITION (...) ==> Eval env (Var (Short name)) (P tm) *)
+fun dest_abs_assum assum = let
+  val (vs,body) = strip_forall assum
+  val (pre,body) = if is_imp body then (fn (x,y) => (SOME x,y)) (dest_imp body)
+                   else (NONE,body)
+  in (vs,pre,body) end;
 
-val () = reset_translation();
-val even_def = Define`
-  (even 0n = T) /\ (even (SUC n) = odd n) /\
-  (odd 0 = F) /\ (odd (SUC n) = even n)`;
-val res = abs_translate even_def;
-val res = abs_translate sortingTheory.PART_DEF
-val res = abs_translate sortingTheory.PARTITION_DEF
-val res = abs_translate APPEND
-val res = abs_translate MAP
-val res = abs_translate LENGTH
-val res = abs_translate sortingTheory.QSORT_DEF
-val res = abs_translate HD;
-val qsort_test_def = Define`qsort_test = (even (HD (QSORT (\x y. x <= y) [1n;3;2])) ∧ odd 1n)`
-val res = abs_translate qsort_test_def;
+(* The abstract entries that are needed for the concretisation of the given
+   entry. The assumptions of a certificate theorem mention both the constant and
+   its ML name. An entry can only depend on older entries. *)
+fun get_abs_deps (id,x) = let
+  fun get_dep assum = let
+    val (_,_,eval_tm) = dest_abs_assum assum
+    val name = eval_tm |> rator |> rand |> rand |> rand |> mlstringSyntax.dest_mlstring
+    val const = eval_tm |> rand |> rand
+    fun is_dep (id1,x1) = is_abs_v_thm x1 andalso get_ml_name x1 = name andalso
+                          is_older_v_thm id1 id
+    in List.find is_dep (get_v_thm_entries const) end
+  in List.mapPartial get_dep (filter is_abs_assum (hyp (get_cert x))) end;
 
-(* TODO: better support for preconditions with mutual recursion: the
-   preconditions should only apply to the function they are about *)
-(*
-val even_def = Define`
-  (even 0n = T) /\ (even (SUC n) = odd n) /\
-  (odd 0 = ARB) /\ (odd (SUC n) = even n)`;
-val res = abs_translate even_def;
-*)
-(*
-val even_def = Define`
-  (even n = case n of 0 => T | SUC n => odd n) /\
-  (odd n = case n of SUC n => even n)`;
-val res = abs_translate even_def;
-*)
-(*
-val even_def = Define`
-  (even n = case n of 0 => T | SUC n => odd n) /\
-  (odd n = case n of 0 => 0 = n DIV n | SUC n => even n)`;
-val res = abs_translate even_def;
-*)
+(* all abstract entries needed for the given entries, oldest first *)
+fun get_needed_entries entries = let
+  fun add [] seen = seen
+    | add ((entry as (id,_))::rest) seen =
+        if isSome (Redblackmap.peek (seen,id)) then add rest seen else let
+          val group = case get_rec_entries entry of NONE => [entry] | SOME es => es
+          val seen = foldl (fn ((id,x),s) => Redblackmap.insert (s,id,x)) seen group
+          in add (flatten (map get_abs_deps group) @ rest) seen end
+  val needed = add entries
+                 (Redblackmap.mkDict (pair_compare (String.compare,Int.compare)))
+  in Listsort.sort (fn ((id1,_),(id2,_)) =>
+                      if id1 = id2 then EQUAL else
+                      if is_older_v_thm id1 id2 then LESS else GREATER)
+       (Redblackmap.listItems needed) end;
 
-1. put in deferred_dprogs (after filtering? in reverse order?)
-2. do add_dec_for_v_thm for each desired_v_thms
+(* Proves the assumptions about the variables that an abstract translation
+   refers to. They are assumptions about the current environment. *)
+fun prove_Eval_assumptions th = let
+  fun prove_Eval_assum assum = let
+    val (vs,pre,eval_tm) = dest_abs_assum assum
+    val const = eval_tm |> rand |> rand
+    fun failed msg = raise ERR "concretise"
+      ("cannot refer to the translation of " ^ term_to_string const ^
+       " using the ML variable in " ^ term_to_string (rand (rator eval_tm)) ^
+       ", because " ^ msg)
+    val eval_eq = (REWR_CONV Eval_Var_nsLookup THENC nsLookup_conv) eval_tm
+    val goal = rhs (concl eval_eq)
+    val _ = not (Feq goal) orelse failed "there is no such variable here"
+    val v = rand goal
+    val cert =
+      case List.find (fn (_,x) => aconv (rand (concl (get_cert x))) v)
+             (filter (not o is_abs_v_thm o snd) (get_v_thm_entries const)) of
+        SOME (_,x) => get_cert x |> SPEC_ALL |> UNDISCH_ALL
+      | NONE => failed ("it has the value " ^ term_to_string v)
+    val (s,i) = match_term (concl cert) goal
+    val lemma = EQ_MP (SYM eval_eq) (INST s (INST_TYPE i cert))
+    in GENL vs (case pre of NONE => lemma | SOME p => DISCH p lemma) end
+  in th |> hyp |> filter is_abs_assum |> map prove_Eval_assum
+        |> foldl (uncurry PROVE_HYP) th |> SIMP_EqualityType_ASSUMS |> UNDISCH_ALL end;
 
-val test_def = Define`test = 3n`;
-val res = abs_translate test_def;
-val test2_def= Define`test2 = test + test`;
-val res = abs_translate test2_def;
+(* Theories that were translated in parallel can each have a translation of the
+   same constant. This tests whether there is already a declaration of the
+   constant that can be used instead of the given entry. *)
+fun is_already_declared (_,x) = let
+  fun has_no_pre y = Teq (concl (get_pre y))
+  fun is_visible y = let
+    val _ = inst_v_thm y |> INST [env_tm |-> get_curr_env ()]
+                         |> D |> clean_assumptions_quietly
+    in true end handle HOL_ERR _ => false
+  fun is_same (_,y) =
+    not (is_abs_v_thm y) andalso get_ml_name x = get_ml_name y andalso
+    aconv (get_const x) (get_const y) andalso has_no_pre y andalso
+    get_scope y = get_curr_modules () andalso is_visible y
+  in has_no_pre x andalso exists is_same (get_v_thm_entries (get_const x)) end;
 
-val _ = Datatype`foo = NF | CO num foo`
-val res = abs_register_type``:foo``
-val lenfoo_def = Define`lenfoo NF = 0 /\ lenfoo (CO _ ls) = 1 + lenfoo ls`
-val res = abs_translate lenfoo_def
-get_thm (!prog_state)
+(* replaces the abstract entries by declarations in the program *)
+fun concretise_entries [] = ()
+  | concretise_entries ((entry as (id,x))::rest) = let
+  val group = case get_rec_entries entry of NONE => [entry] | SOME es => es
+  val ids = map fst group
+  val rest = filter (fn (id1,_) => not (mem id1 ids)) rest
+  fun get_input (_,(name,ml_name,_,cert,_,_)) = (name,ml_name,cert)
+  val prep = prove_Eval_assumptions
+  fun store ((id,x),th) =
+    (replace_v_thm id th; save_v_thm (get_name x) (normalise_v_thm th))
+  val _ =
+    if all is_already_declared group then List.app delete_v_thm ids else let
+      val ths =
+        case dest_abs_closure (get_cert x) of
+          NONE => [declare_val prep (get_input entry)]
+        | SOME v => if is_Recclosure v
+                    then declare_rec_funs prep (map get_input group)
+                    else [declare_fun prep (get_input entry)]
+      in ignore (map store (zip group ths)) end
+  in concretise_entries rest end;
 
-n.b.
-  The concrete mode (translate, register_type, register_exn_type) is only here
-  temporarily for backwards compatibility.
-  It should be replaced by the abstract mode (abs_translate, abs_register_type,
-  abs_register_exn_type) plus the linearisation phase.
+fun concretise_main get_entries = let
+  val _ = check_not_strict_abs "concretise"
+            "concretise in a theory that uses translation_extends"
+  in concretise_entries (get_needed_entries (get_entries ())) end;
 
-TODO:
-  - add support for modules
+(* concretises the given constants and everything that they depend on *)
+fun concretise tms = let
+  fun get_entry tm =
+    case get_v_thm_entries_for_head tm of
+      (entry as (_,x))::_ => if is_abs_v_thm x then SOME entry else NONE
+    | [] => raise ERR "concretise" ("no translation found for " ^ term_to_string tm)
+  in concretise_main (fn () => List.mapPartial get_entry tms) end;
 
-val state = get_ml_prog_state()
-val (fname,ml_fname,tm,cert,pre,mn) = el 8 desired_v_thms
-val state' = add_dec_for_v_thm (el 8 desired_v_thms,state)
-val state = state'
+fun concretise_all () = concretise_main get_abs_v_thm_entries;
 
-*)
-
-(*
-  val xs = get_v_thms ()
-  val (_,_,c_tm,_,_,_) = hd (tl (get_v_thms ()))
-*)
 fun clean_v_thms () = let
   val inst_env = INST [env_tm |-> get_curr_env()]
-  fun can_lookup_constant (_,_,c_tm,_,_,_) =
-    ((can clean_assumptions_quietly (D (inst_env (lookup_v_thm c_tm))))
+  (* abstract entries do not refer to the program *)
+  fun is_reachable entry = is_abs_v_thm entry orelse
+    ((can clean_assumptions_quietly (D (inst_env (inst_v_thm entry))))
      handle Interrupt => raise Interrupt | _ => false)
-  val delete_count = filter_v_thms can_lookup_constant
+  (* An entry from an earlier theory was reachable at the end of that theory.
+     It can only have become unreachable if this theory binds its name, or the
+     name of a module that it is in, at the top level. *)
+  val needs_check =
+    case get_new_top_names () of
+      NONE => K true
+    | SOME names => let
+        val names = HOLset.addList (HOLset.empty String.compare, names)
+        fun bound s = HOLset.member (names,s)
+        in fn (id,entry) => is_changed_v_thm id orelse
+             bound (get_ml_name entry) orelse exists bound (get_scope entry) end
+  fun keep (id,entry) = not (needs_check (id,entry)) orelse is_reachable entry
+  val delete_count = if is_prog_changed () then filter_v_thm_entries keep else 0
   in if delete_count < 1 then () else
        print ("Removed " ^ int_to_string delete_count ^
               " unreachable v thms from translator's state.\n") end;
@@ -5313,7 +6576,7 @@ fun declare_new_ref name tm = let
   val init_val_th = translate_tm tm
   val ml_thm = get_ml_prog_state ()
                  |> ml_progLib.clean_state
-                 |> ml_progLib.get_thm
+                 |> ml_progLib.get_thm_raw
   val state_tm = ml_thm |> concl |> rand
   val env_tm = get_env (get_ml_prog_state ())
   val env_var = init_val_th |> concl |> rator |> rator |> rand

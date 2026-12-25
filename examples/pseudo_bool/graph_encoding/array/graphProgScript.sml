@@ -11,24 +11,24 @@ val _ = translation_extends"npbc_parseProg";
 
 Overload "graph_TYPE" = ``PAIR_TYPE NUM (SPTREE_SPT_TYPE (SPTREE_SPT_TYPE UNIT_TYPE))``;
 
-val res = translate is_edge_def;
-val res = translate check_good_edges_def;
-val res = translate check_good_graph_def;
+val res = cml_trans is_edge_def;
+val res = cml_trans check_good_edges_def;
+val res = cml_trans check_good_graph_def;
 
-val res = translate neighbours_sp_def;
-val res = translate neighbours_def;
-val res = translate COUNT_LIST_AUX_def;
-val res = translate COUNT_LIST_compute;
-val res = translate not_neighbours_def;
-val res = translate strict_not_neighbours_def;
+val res = cml_trans neighbours_sp_def;
+val res = cml_trans neighbours_def;
+val res = cml_trans COUNT_LIST_AUX_def;
+val res = cml_trans COUNT_LIST_compute;
+val res = cml_trans not_neighbours_def;
+val res = cml_trans strict_not_neighbours_def;
 
 (* shared parsing LAD and DIMACS *)
-val _ = translate graph_basicTheory.tokenize_num_def;
+val _ = cml_trans graph_basicTheory.tokenize_num_def;
 
 (* LAD parser *)
-val _ = translate parse_lad_num_list_def;
-val _ = translate parse_lad_edges_def;
-val _ = translate parse_lad_toks_def;
+val _ = cml_trans parse_lad_num_list_def;
+val _ = cml_trans parse_lad_edges_def;
+val _ = cml_trans parse_lad_toks_def;
 
 val tokenize_num_v_thm = theorem "tokenize_num_v_thm";
 
@@ -45,7 +45,7 @@ Definition noparse_string_def:
   noparse_string f s = concat[«c Input file: »;f;« unable to parse in format: »; s;«\n»]
 End
 
-val r = translate noparse_string_def;
+val r = cml_trans noparse_string_def;
 
 (* The graph parsed from the tokens of a LAD file f, or the error *)
 Definition lad_result_def:
@@ -57,7 +57,7 @@ Definition lad_result_def:
     else INL («c Input graph » ^ f ^ « fails undirectedness check\n»)
 End
 
-val r = translate lad_result_def;
+val r = cml_trans lad_result_def;
 
 Quote add_cakeml:
   fun parse_lad f =
@@ -132,13 +132,13 @@ Proof
 QED
 
 (* DIMACS parser *)
-val _ = translate parse_dimacs_header_def;
-val _ = translate insert_dir_edge_def;
-val _ = translate insert_edge_def;
-val _ = translate parse_dimacs_edge_def;
-val _ = translate parse_dimacs_edges_def;
-val _ = translate nocomment_line_def;
-val _ = translate parse_dimacs_toks_def;
+val _ = cml_trans parse_dimacs_header_def;
+val _ = cml_trans insert_dir_edge_def;
+val _ = cml_trans insert_edge_def;
+val _ = cml_trans parse_dimacs_edge_def;
+val _ = cml_trans parse_dimacs_edges_def;
+val _ = cml_trans nocomment_line_def;
+val _ = cml_trans parse_dimacs_toks_def;
 
 Quote add_cakeml:
   fun parse_dimacs f =

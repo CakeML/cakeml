@@ -84,20 +84,20 @@ Definition byte_7_def:
   byte_7 (d:word64) = (w2w (d >>> 56)):word8
 End
 
-val _ = translate byte_0_def;
-val _ = translate byte_1_def;
-val _ = translate byte_2_def;
-val _ = translate byte_3_def;
-val _ = translate byte_4_def;
-val _ = translate byte_5_def;
-val _ = translate byte_6_def;
-val _ = translate byte_7_def;
+val _ = cml_trans byte_0_def;
+val _ = cml_trans byte_1_def;
+val _ = cml_trans byte_2_def;
+val _ = cml_trans byte_3_def;
+val _ = cml_trans byte_4_def;
+val _ = cml_trans byte_5_def;
+val _ = cml_trans byte_6_def;
+val _ = cml_trans byte_7_def;
 
 Definition is_0_byte_def:
   is_0_byte (c: word8) = (c = n2w 0)
 End
 
-val _ = translate is_0_byte_def;
+val _ = cml_trans is_0_byte_def;
 
 Quote add_cakeml:
   fun read_bytes offset =
@@ -134,7 +134,7 @@ End
 Definition prepareString_def:
   prepareString (s:mlstring) = translate (\c. if c = #"~" then #"-" else c) s
 End
-val _ = translate prepareString_def;
+val _ = cml_trans prepareString_def;
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -370,9 +370,9 @@ Proof
   simp[WORD_AND_CLAUSES]
 QED
 
-val _ = translate significand_def
-val _ = translate exponent_def
-val _ = translate sign_def
+val _ = cml_trans significand_def
+val _ = cml_trans exponent_def
+val _ = cml_trans sign_def
 
 (* ----------------------------------------------------------------------
     Putting a float together from its constituent parts (layout order)
@@ -439,7 +439,7 @@ Proof
   simp[WORD_AND_CLAUSES]
 QED
 
-val _ = translate construct_def
+val _ = cml_trans construct_def
 
 Definition fnext_hi_def:
   fnext_hi f = fp64_to_float (float_to_fp64 f + 1w)
@@ -449,8 +449,8 @@ Definition fnext_lo_def:
   fnext_lo f = fp64_to_float (float_to_fp64 f - 1w)
 End
 
-val _ = translate fnext_hi_def
-val _ = translate fnext_lo_def
+val _ = cml_trans fnext_hi_def
+val _ = cml_trans fnext_lo_def
 
 Overload f2r[local] = “float_to_real”
 Overload nl[local] = “next_lo”
@@ -467,7 +467,7 @@ Proof
   pop_assum SUBST1_TAC >> simp[]
 QED
 
-val _ = translate float_is_finite_characterisation
+val _ = cml_trans float_is_finite_characterisation
 
 Theorem float_is_zero_characterisation:
   float_is_zero f ⇔ exponent f = 0w ∧ significand f = 0w
@@ -476,14 +476,14 @@ Proof
        significand_correct, w2w_eq_n2w]
 QED
 
-val _ = translate float_is_zero_characterisation
+val _ = cml_trans float_is_zero_characterisation
 
 Definition flt_max_def:
   flt_max : (52,11) float =
   <| Sign := 0w; Exponent := 0x7FEw; Significand := 0xFFFFFFFFFFFFFw |>
 End
 
-val _ = translate flt_max_def
+val _ = cml_trans flt_max_def
 
 Theorem flt_max_correct:
   flt_max = float_top (:52 # 11)
@@ -500,7 +500,7 @@ Definition maxulp_def:
   |>
 End
 
-val _ = translate maxulp_def
+val _ = cml_trans maxulp_def
 
 Definition twicemaxulp_def:
   twicemaxulp : (52,11) float = <|
@@ -508,7 +508,7 @@ Definition twicemaxulp_def:
   |>
 End
 
-val _ = translate twicemaxulp_def
+val _ = cml_trans twicemaxulp_def
 
 Definition ffloat_ulp_def:
   ffloat_ulp (f0:(52,11)float) =
@@ -520,31 +520,31 @@ Definition ffloat_ulp_def:
     else
       twicemaxulp
 End
-val _ = translate ffloat_ulp_def
+val _ = cml_trans ffloat_ulp_def
 
 Definition posinf64_def:
   posinf64 : (52,11)float = <|
     Sign := 0w; Exponent := 0x7ffw; Significand := 0w
   |>
 End
-val _ = translate posinf64_def
+val _ = cml_trans posinf64_def
 
 Definition neginf64_def:
   neginf64 : (52,11) float = <|
     Sign := 1w; Exponent := 0x7ffw; Significand :=  0w
   |>
 End
-val _ = translate neginf64_def
+val _ = cml_trans neginf64_def
 
 Definition posmin64_def:
   posmin64 = ^(rhs $ concl $ EVAL “fp64_to_float 1w”)
 End
-val _ = translate posmin64_def
+val _ = cml_trans posmin64_def
 
 Definition poszero64_def:
   poszero64 = ^(rhs $ concl $ EVAL “fp64_to_float 0w”)
 End
-val _ = translate poszero64_def
+val _ = cml_trans poszero64_def
 
 Theorem word_addR_concat:
   FINITE 𝕌(:α) ∧ FINITE 𝕌(:β) ∧

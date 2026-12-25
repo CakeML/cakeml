@@ -34,7 +34,7 @@ End
 Definition empty_def:
 empty = Empty
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 Definition member_def:
 (member lt x Empty = F) ∧
@@ -46,7 +46,7 @@ Definition member_def:
   else
     T)
 End
-val r = translate member_def;
+val r = cml_trans member_def;
 
 Definition insert_def:
 (insert lt x Empty = Tree Empty x Empty) ∧
@@ -58,7 +58,7 @@ Definition insert_def:
   else
     Tree a y b)
 End
-val r = translate insert_def;
+val r = cml_trans insert_def;
 
 
 (* Correctness proof *)

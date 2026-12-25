@@ -75,7 +75,7 @@ End
 Definition empty_def:
 empty = Empty
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 Definition member_def:
 (member lt x Empty = F) ∧
@@ -87,7 +87,7 @@ Definition member_def:
   else
     T)
 End
-val r = translate member_def;
+val r = cml_trans member_def;
 
 Definition balance_def:
 (balance Black (Tree Red (Tree Red a x b) y c) z d =
@@ -116,7 +116,7 @@ Definition balance_left_left_def:
          SOME (Tree Red (Tree Black a x b) y (Tree Black c z d))
     | _ => NONE
 End
-val r = translate balance_left_left_def;
+val r = cml_trans balance_left_left_def;
 
 Definition balance_left_right_def:
   balance_left_right a z d =
@@ -125,7 +125,7 @@ Definition balance_left_right_def:
          SOME (Tree Red (Tree Black a x b) y (Tree Black c z d))
     | _ => NONE
 End
-val r = translate balance_left_right_def;
+val r = cml_trans balance_left_right_def;
 
 Definition balance_right_left_def:
   balance_right_left a x b =
@@ -134,7 +134,7 @@ Definition balance_right_left_def:
          SOME (Tree Red (Tree Black a x b) y (Tree Black c z d))
     | _ => NONE
 End
-val r = translate balance_right_left_def;
+val r = cml_trans balance_right_left_def;
 
 Definition balance_right_right_def:
   balance_right_right a x b =
@@ -143,7 +143,7 @@ Definition balance_right_right_def:
          SOME (Tree Red (Tree Black a x b) y (Tree Black c z d))
     | _ => NONE
 End
-val r = translate balance_right_right_def;
+val r = cml_trans balance_right_right_def;
 
 Definition balance'_def:
 balance' c a x b =
@@ -163,7 +163,7 @@ balance' c a x b =
   else
     Tree c a x b
 End
-val r = translate balance'_def;
+val r = cml_trans balance'_def;
 
 Definition ins_def:
 (ins lt x Empty = Tree Red Empty x Empty) ∧
@@ -175,14 +175,14 @@ Definition ins_def:
   else
     Tree col a y b)
 End
-val r = translate ins_def;
+val r = cml_trans ins_def;
 
 Definition insert_def:
 insert lt x s =
   case ins lt x s of
      | Tree _ a y b => Tree Black a y b
 End
-val r = translate insert_def;
+val r = cml_trans_pre "insert_pre" insert_def;
 
 
 (* Proof of functional correctness *)
@@ -442,15 +442,15 @@ fs [red_black_invariant1_def, rbinv1_root_def]
 QED
 
 
-(* Simplify the side conditions on the generated certificate theorems,
+(* Simplify the preconditions on the generated certificate theorems,
  * based on the verification. *)
 
-val insert_side_def = fetch "-" "insert_side_def"
+val insert_pre_def = fetch "-" "insert_pre_def"
 
-Theorem insert_side[local]:
-  ∀leq x t. insert_side leq x t
+Theorem insert_pre[local]:
+  ∀leq x t. insert_pre leq x t
 Proof
-  rw [insert_side_def] >>
+  rw [insert_pre_def] >>
 `?c t1 y t2. ins leq x t = Tree c t1 y t2` by metis_tac [ins_tree] >>
 rw []
 QED

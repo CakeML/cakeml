@@ -12,32 +12,32 @@ val _ = translation_extends"npbc_arrayProg";
 
 val _ = computeLib.upd_compset (fn c => computeLib.set_skip c “COND” (SOME 1));
 
-val r = translate numbers_ok_def;
-val r = translate rup_hint_ok_def;
-val r = translate tok_nums_def;
+val r = cml_trans numbers_ok_def;
+val r = cml_trans rup_hint_ok_def;
+val r = cml_trans_pre "tok_nums_pre" tok_nums_def;
 
-Theorem tok_nums_side[local]:
-  (∀xs. numbers_ok xs ⇒ tok_nums_side xs) ∧
-  (∀xs. rup_hint_ok xs ⇒ tok_nums_side xs)
+Theorem tok_nums_pre[local]:
+  (∀xs. numbers_ok xs ⇒ tok_nums_pre xs) ∧
+  (∀xs. rup_hint_ok xs ⇒ tok_nums_pre xs)
 Proof
   conj_tac>>
   Induct>>
-  rw[Once (fetch "-" "tok_nums_side_def")]>>
+  rw[Once (fetch "-" "tok_nums_pre_def")]>>
   gvs[numbers_ok_def,rup_hint_ok_def,AllCaseEqs(),integerTheory.int_ge]
 QED
 
-val r = translate strip_numbers_ok;
+val r = cml_trans_pre "strip_numbers_pre" strip_numbers_ok;
 
-Theorem strip_numbers_side[local]:
-  strip_numbers_side xs ⇔ T
+Theorem strip_numbers_pre[local]:
+  strip_numbers_pre xs ⇔ T
 Proof
-  rw[fetch "-" "strip_numbers_side_def"]>>
-  irule (CONJUNCT1 tok_nums_side)>>simp[]
+  rw[fetch "-" "strip_numbers_pre_def"]>>
+  irule (CONJUNCT1 tok_nums_pre)>>simp[]
 QED
 
-val _ = strip_numbers_side |> update_precondition;
+val _ = strip_numbers_pre |> update_precondition;
 
-val r = translate pbcTheory.map_lit_def;
+val r = cml_trans pbcTheory.map_lit_def;
 
 Theorem goodChars_small:
   goodChars n str =
@@ -51,47 +51,31 @@ Proof
 QED
 
 (* Character codes are below 256: compared as small integers *)
-val r = translate_no_ind (goodChars_small
+val r = cml_trans_pre "goodchars_pre" (goodChars_small
   |> REWRITE_RULE [goodChar_eq]
   |> REWRITE_RULE [GSYM smallnum_lt_def,GSYM smallnum_le_def,GSYM smallnum_eq_def]);
 
-Theorem goodchars_ind_small[local]:
-  goodchars_ind
-Proof
-  once_rewrite_tac [fetch "-" "goodchars_ind_def"]>>
-  rpt strip_tac>>
-  rename1`P n s`>>
-  completeInduct_on`n`>>
-  rpt strip_tac>>
-  last_x_assum match_mp_tac>>
-  rw[]>>
-  first_x_assum irule>>
-  gvs[smallnum_eq_str_def,smallnum_sub_str_def]
-QED
-
-val _ = goodchars_ind_small |> update_precondition;
-
-Theorem goodchars_side:
-  ∀n s. n ≤ strlen s ⇒ goodchars_side n s
+Theorem goodchars_pre:
+  ∀n s. n ≤ strlen s ⇒ goodchars_pre n s
 Proof
   Induct>>
-  rw[Once (fetch "-" "goodchars_side_def")]>>
+  rw[Once (fetch "-" "goodchars_pre_def")]>>
   gvs[semanticPrimitivesTheory.index_in_bounds_def,smallnum_eq_str_def,
       smallnum_sub_str_def]>>
   qspec_then`strsub_unsafe s n` assume_tac ORD_BOUND>>
   decide_tac
 QED
 
-val r = translate goodString_def;
+val r = cml_trans_pre "goodstring_pre" goodString_def;
 
-Theorem goodstring_side[local]:
-  ∀x. goodstring_side x = T
+Theorem goodstring_pre[local]:
+  ∀x. goodstring_pre x = T
 Proof
-  rw[fetch "-" "goodstring_side_def"]>>
-  irule goodchars_side>>simp[]
+  rw[fetch "-" "goodstring_pre_def"]>>
+  irule goodchars_pre>>simp[]
 QED
 
-val _ = goodstring_side |> update_precondition;
+val _ = goodstring_pre |> update_precondition;
 
 (* The parsers' length tests on a token s, as small-integer arithmetic with s
   as the witness *)
@@ -107,60 +91,46 @@ Proof
   rw[smallnum_lt_str_def,smallnum_sub_str_def]
 QED
 
-val r = translate (parse_lit_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "parse_lit_pre" (parse_lit_def |> REWRITE_RULE [strlen_small]);
 
-Theorem parse_lit_side[local]:
-  parse_lit_side s ⇔ T
+Theorem parse_lit_pre[local]:
+  parse_lit_pre s ⇔ T
 Proof
-  rw[fetch "-" "parse_lit_side_def",smallnum_lt_str_def,smallnum_sub_str_def,
+  rw[fetch "-" "parse_lit_pre_def",smallnum_lt_str_def,smallnum_sub_str_def,
      semanticPrimitivesTheory.index_in_bounds_def]>>
   rpt (pop_assum kall_tac)>>
   intLib.ARITH_TAC
 QED
 
-val _ = parse_lit_side |> update_precondition;
+val _ = parse_lit_pre |> update_precondition;
 
-val r = translate binopc_def;
+val r = cml_trans binopc_def;
 
-val r = translate_no_ind (parse_cutting_aux_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "parse_cutting_aux_pre"
+          (parse_cutting_aux_def |> REWRITE_RULE [strlen_small]);
 
-Theorem parse_cutting_aux_ind_small[local]:
-  parse_cutting_aux_ind
+Theorem parse_cutting_aux_pre[local]:
+  ∀y z. parse_cutting_aux_pre y z ⇔ T
 Proof
-  once_rewrite_tac [fetch "-" "parse_cutting_aux_ind_def"]>>
-  rpt gen_tac>>
-  rpt (disch_then strip_assume_tac)>>
-  match_mp_tac pb_parseTheory.parse_cutting_aux_ind>>
-  rpt strip_tac>>
-  last_x_assum match_mp_tac>>
-  rpt strip_tac>>
-  gvs[strlen_small]
-QED
-
-val _ = parse_cutting_aux_ind_small |> update_precondition;
-
-Theorem parse_cutting_aux_side[local]:
-  ∀y z. parse_cutting_aux_side y z ⇔ T
-Proof
-  Induct>>rw[Once (fetch "-" "parse_cutting_aux_side_def")]>>
+  Induct>>rw[Once (fetch "-" "parse_cutting_aux_pre_def")]>>
   gvs[smallnum_lt_str_def,semanticPrimitivesTheory.index_in_bounds_def,
       integerTheory.int_ge]>>
   qpat_x_assum `∀z. _` kall_tac>>
   intLib.ARITH_TAC
 QED
 
-val _ = parse_cutting_aux_side |> update_precondition;
+val _ = parse_cutting_aux_pre |> update_precondition;
 
-val r = translate parse_cutting_def;
+val r = cml_trans parse_cutting_def;
 
-val r = translate parse_var_def;
+val r = cml_trans parse_var_def;
 
-val r = translate parse_subst_aux_def;
+val r = cml_trans parse_subst_aux_def;
 
-val r = translate parse_subst_def;
+val r = cml_trans parse_subst_def;
 
-val r = translate pbcTheory.lit_var_def;
-val r = translate compact_lhs_def;
+val r = cml_trans pbcTheory.lit_var_def;
+val r = cml_trans compact_lhs_def;
 
 Theorem lit_var_case[local]:
   lit_var l = case l of Pos v => v | Neg v => v
@@ -168,141 +138,136 @@ Proof
   Cases_on`l`>>simp[]
 QED
 
-val r = translate (term_le_def |> REWRITE_RULE [lit_var_case]);
-val r = translate mk_coeff_def;
-val r = translate normalise_lhs_def;
+val r = cml_trans (term_le_def |> REWRITE_RULE [lit_var_case]);
+val r = cml_trans mk_coeff_def;
+val r = cml_trans normalise_lhs_def;
 
-val r = translate flip_coeffs_def;
-val r = translate pbcTheory.negate_op_def;
-val r = translate ge_of_def;
-val r = translate pbcTheory.negate_def;
-val r = translate rel_ges_def;
-val r = translate (merge_const_def |> REWRITE_RULE [lit_var_case]);
+val r = cml_trans flip_coeffs_def;
+val r = cml_trans pbcTheory.negate_op_def;
+val r = cml_trans ge_of_def;
+val r = cml_trans pbcTheory.negate_def;
+val r = cml_trans rel_ges_def;
+val r = cml_trans_pre "merge_const_pre" (merge_const_def |> REWRITE_RULE [lit_var_case]);
 
-Theorem merge_const_ind_thm[local]:
-  merge_const_ind (:'a)
+Theorem merge_const_pre[local]:
+  ∀c1 l1 xs n. merge_const_pre c1 l1 xs n
 Proof
-  once_rewrite_tac [fetch "-" "merge_const_ind_def"]>>
-  rpt gen_tac>>
-  rpt (disch_then strip_assume_tac)>>
-  match_mp_tac merge_const_ind>>
+  ho_match_mp_tac merge_const_ind>>
   rpt strip_tac>>
-  last_x_assum match_mp_tac>>
+  once_rewrite_tac [fetch "-" "merge_const_pre_def"]>>
   rpt strip_tac>>
   gvs[GSYM lit_var_case]
 QED
 
-val _ = merge_const_ind_thm |> update_precondition;
+val _ = merge_const_pre |> update_precondition;
 
-val r = translate (merge_terms_def |> REWRITE_RULE [lit_var_case]);
+val r = cml_trans_pre "merge_terms_pre" (merge_terms_def |> REWRITE_RULE [lit_var_case]);
 
-Theorem merge_terms_ind_thm[local]:
-  merge_terms_ind (:'a)
+Theorem merge_terms_pre[local]:
+  ∀c1 l1 xs. merge_terms_pre c1 l1 xs
 Proof
-  once_rewrite_tac [fetch "-" "merge_terms_ind_def"]>>
-  rpt gen_tac>>
-  rpt (disch_then strip_assume_tac)>>
-  match_mp_tac merge_terms_ind>>
+  ho_match_mp_tac merge_terms_ind>>
   rpt strip_tac>>
-  last_x_assum match_mp_tac>>
+  once_rewrite_tac [fetch "-" "merge_terms_pre_def"]>>
   rpt strip_tac>>
   gvs[GSYM lit_var_case]
 QED
 
-val _ = merge_terms_ind_thm |> update_precondition;
-val r = translate to_npbc_fast;
-val r = translate to_gnpbc_def;
-val r = translate inject_def;
+val _ = merge_terms_pre |> update_precondition;
 
-val r = translate parse_constraint_LHS_aux_def;
-val r = translate parse_constraint_LHS_def;
+val r = cml_trans to_npbc_fast;
+val r = cml_trans to_gnpbc_def;
+val r = cml_trans inject_def;
 
-val r = translate is_arrow_def;
-val r = translate parse_reif_aux_def;
-val r = translate parse_op_def;
-val r = translate mk_hd_def;
+val r = cml_trans parse_constraint_LHS_aux_def;
+val r = cml_trans parse_constraint_LHS_def;
 
-val r = translate pbcTheory.map_pbhd_def;
+val r = cml_trans is_arrow_def;
+val r = cml_trans parse_reif_aux_def;
+val r = cml_trans parse_op_def;
+val r = cml_trans mk_hd_def;
+
+val r = cml_trans pbcTheory.map_pbhd_def;
 val PBC_PBHD_TYPE_def = fetch "-" "PBC_PBHD_TYPE_def";
-val r = translate pbcTheory.map_pbc_def;
-val r = translate pbcTheory.map_obj_def;
-val r = translate mk_npbc_def;
-val r = translate parse_constraint_front_def;
-val r = translate parse_pbc_rest_def;
+val r = cml_trans pbcTheory.map_pbc_def;
+val r = cml_trans pbcTheory.map_obj_def;
+val r = cml_trans mk_npbc_def;
+val r = cml_trans parse_constraint_front_def;
+val r = cml_trans parse_pbc_rest_def;
 
-val r = translate strip_rup_hint_ok;
+val r = cml_trans_pre "strip_rup_hint_pre" strip_rup_hint_ok;
 
-Theorem strip_rup_hint_side[local]:
-  strip_rup_hint_side xs ⇔ T
+Theorem strip_rup_hint_pre[local]:
+  strip_rup_hint_pre xs ⇔ T
 Proof
-  rw[fetch "-" "strip_rup_hint_side_def"]>>
-  irule (CONJUNCT2 tok_nums_side)>>simp[]
+  rw[fetch "-" "strip_rup_hint_pre_def"]>>
+  irule (CONJUNCT2 tok_nums_pre)>>simp[]
 QED
 
-val _ = strip_rup_hint_side |> update_precondition;
-val r = translate parse_rup_hint_def;
-val r = translate parse_rup_def;
+val _ = strip_rup_hint_pre |> update_precondition;
+val r = cml_trans parse_rup_hint_def;
+val r = cml_trans parse_rup_def;
 
-val r = translate start_subproof_def;
-val r = translate parse_red_header_def;
-val r = translate parse_pbc_header_def;
+val r = cml_trans start_subproof_def;
+val r = cml_trans parse_red_header_def;
+val r = cml_trans parse_pbc_header_def;
 
-val r = translate (strip_term_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "strip_term_pre" (strip_term_def |> REWRITE_RULE [strlen_small]);
 
-Theorem strip_term_side[local]:
-  strip_term_side s ⇔ T
+Theorem strip_term_pre[local]:
+  strip_term_pre s ⇔ T
 Proof
-  rw[fetch "-" "strip_term_side_def",smallnum_lt_str_def,smallnum_sub_str_def,
+  rw[fetch "-" "strip_term_pre_def",smallnum_lt_str_def,smallnum_sub_str_def,
      semanticPrimitivesTheory.index_in_bounds_def]>>
   intLib.ARITH_TAC
 QED
 
-val _ = strip_term_side |> update_precondition;
+val _ = strip_term_pre |> update_precondition;
 
-val _ = translate is_numeric_def;
-val _ = translate is_num_prefix_def;
+val _ = cml_trans is_numeric_def;
+val _ = cml_trans is_num_prefix_def;
 
-val r = translate (int_start_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "int_start_pre" (int_start_def |> REWRITE_RULE [strlen_small]);
 
-Theorem int_start_side[local]:
-  int_start_side s ⇔ T
+Theorem int_start_pre[local]:
+  int_start_pre s ⇔ T
 Proof
-  rw[fetch "-" "int_start_side_def",smallnum_lt_str_def,smallnum_sub_str_def,
+  rw[fetch "-" "int_start_pre_def",smallnum_lt_str_def,smallnum_sub_str_def,
      semanticPrimitivesTheory.index_in_bounds_def]>>
   intLib.ARITH_TAC
 QED
 
-val _ = int_start_side |> update_precondition;
+val _ = int_start_pre |> update_precondition;
 
-val r = translate tokenize_eq;
-val r = translate term_last_def;
-val r = translate replace_last_def;
-val r = translate strip_term_line_last;
+val r = cml_trans tokenize_eq;
+val r = cml_trans term_last_def;
+val r = cml_trans replace_last_def;
+val r = cml_trans strip_term_line_last;
 
-val r = translate colon_id_opt_def;
-val colon_id_opt_side_def = fetch "-" "colon_id_opt_side_def";
-val colon_id_opt_side = Q.prove(
-  `∀x. colon_id_opt_side x <=> T`,
-  rw[Once colon_id_opt_side_def]>>
+val r = cml_trans_pre "colon_id_opt_pre" colon_id_opt_def;
+val colon_id_opt_pre_def = fetch "-" "colon_id_opt_pre_def";
+val colon_id_opt_pre = Q.prove(
+  `∀x. colon_id_opt_pre x <=> T`,
+  rw[Once colon_id_opt_pre_def]>>
   intLib.ARITH_TAC) |> update_precondition;
 
 
-val r = translate check_end_def;
+val r = cml_trans check_end_def;
 
-val r = translate check_mark_qed_id_opt_def;
-val r = translate check_mark_qed_id_def;
+val r = cml_trans check_mark_qed_id_opt_def;
+val r = cml_trans check_mark_qed_id_def;
 
 Definition check_mark_qed_id_pbc_def:
   check_mark_qed_id_pbc s = check_mark_qed_id (INL «pbc») s
 End
 
-val r = translate check_mark_qed_id_pbc_def;
+val r = cml_trans check_mark_qed_id_pbc_def;
 
 (* Just ensuring failing to parse line has the right index *)
 Definition sub_one_def:
   sub_one (n:num) = if n = 0 then 0 else n - 1
 End
-val r = translate sub_one_def;
+val r = cml_trans sub_one_def;
 
 Theorem EqualityType_SUM_TYPE:
   EqualityType t1 ∧ EqualityType t2 ⇒
@@ -334,113 +299,99 @@ Proof
   metis_tac[]
 QED
 
-val r = translate (parse_hash_num_def |> REWRITE_RULE [strlen_small]
+val r = cml_trans_pre "parse_hash_num_pre" (parse_hash_num_def |> REWRITE_RULE [strlen_small]
   |> ONCE_REWRITE_RULE [GSYM sub_check_def]);
 
-Theorem parse_hash_num_side[local]:
-  ∀x. parse_hash_num_side x ⇔ T
+Theorem parse_hash_num_pre[local]:
+  ∀x. parse_hash_num_pre x ⇔ T
 Proof
   Induct>>
-  rw[Once (fetch "-" "parse_hash_num_side_def"),sub_check_def,
+  rw[Once (fetch "-" "parse_hash_num_pre_def"),sub_check_def,
      smallnum_lt_str_def,smallnum_sub_str_def,
      semanticPrimitivesTheory.index_in_bounds_def]>>
   intLib.ARITH_TAC
 QED
 
-val _ = parse_hash_num_side |> update_precondition;
+val _ = parse_hash_num_pre |> update_precondition;
 
-val r = translate parse_subgoal_num_def;
+val r = cml_trans_pre "parse_subgoal_num_pre" parse_subgoal_num_def;
 
-val parse_subgoal_num_side_def = fetch "-" "parse_subgoal_num_side_def";
-val parse_subgoal_num_side = Q.prove(
-  `∀x . parse_subgoal_num_side x <=> T`,
-  Induct>>rw[Once parse_subgoal_num_side_def]>>
+val parse_subgoal_num_pre_def = fetch "-" "parse_subgoal_num_pre_def";
+val parse_subgoal_num_pre = Q.prove(
+  `∀x . parse_subgoal_num_pre x <=> T`,
+  Induct>>rw[Once parse_subgoal_num_pre_def]>>
   intLib.ARITH_TAC) |> update_precondition;
 
-val r = translate parse_proofgoal_def;
-val r = translate mk_acc_def;
-val r = translate mk_proofgoal_mark_def;
+val r = cml_trans parse_proofgoal_def;
+val r = cml_trans mk_acc_def;
+val r = cml_trans mk_proofgoal_mark_def;
 
-val r = translate parse_scopetext_def;
-val r = translate parse_scopehead_def;
-val r = translate mk_scope_mark_def;
-val r = translate check_qed_def;
+val r = cml_trans parse_scopetext_def;
+val r = cml_trans parse_scopehead_def;
+val r = cml_trans mk_scope_mark_def;
+val r = cml_trans check_qed_def;
 
 (* Parsing one proof line *)
-val r = translate split_lit_def;
-val r = translate parse_lits_line_aux_def;
-val r = translate parse_assg_def;
+val r = cml_trans split_lit_def;
+val r = cml_trans parse_lits_line_aux_def;
+val r = cml_trans parse_assg_def;
 
-val r = translate_no_ind (parse_solx_aux_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "parse_solx_aux_pre" (parse_solx_aux_def |> REWRITE_RULE [strlen_small]);
 
-Theorem parse_solx_aux_ind_small[local]:
-  parse_solx_aux_ind (:'a)
-Proof
-  once_rewrite_tac [fetch "-" "parse_solx_aux_ind_def"]>>
-  rpt gen_tac>>
-  rpt (disch_then strip_assume_tac)>>
-  match_mp_tac pb_parseTheory.parse_solx_aux_ind>>
-  rpt strip_tac>>
-  last_x_assum match_mp_tac>>
-  gvs[strlen_small]
-QED
-
-val _ = parse_solx_aux_ind_small |> update_precondition;
-
-Theorem parse_solx_aux_side[local]:
-  ∀ss assg free. parse_solx_aux_side ss assg free ⇔ T
+Theorem parse_solx_aux_pre[local]:
+  ∀ss assg free. parse_solx_aux_pre ss assg free ⇔ T
 Proof
   ho_match_mp_tac parse_solx_aux_ind>>
   rw[]>>
-  simp[Once (fetch "-" "parse_solx_aux_side_def")]>>
+  simp[Once (fetch "-" "parse_solx_aux_pre_def")]>>
   rw[smallnum_lt_str_def,smallnum_sub_str_def]>>
   gvs[semanticPrimitivesTheory.index_in_bounds_def]>>
   intLib.ARITH_TAC
 QED
 
-val _ = parse_solx_aux_side |> update_precondition;
+val _ = parse_solx_aux_pre |> update_precondition;
 
-val res = translate parse_delc_header_def;
+val res = cml_trans_pre "parse_delc_header_pre" parse_delc_header_def;
 
-Theorem parse_delc_header_side[local]:
-  ∀x. parse_delc_header_side x ⇔ T
+Theorem parse_delc_header_pre[local]:
+  ∀x. parse_delc_header_pre x ⇔ T
 Proof
-  simp[fetch "-" "parse_delc_header_side_def"]>>
+  simp[fetch "-" "parse_delc_header_pre_def"]>>
   rw[]>>
   intLib.ARITH_TAC
 QED
 
-val _ = parse_delc_header_side |> update_precondition;
+val _ = parse_delc_header_pre |> update_precondition;
 
-val res = translate OPTION_BIND_def;
+val res = cml_trans OPTION_BIND_def;
 
-val res = translate (strip_obju_end_def |> SIMP_RULE std_ss [GSYM mllistTheory.take_def,GSYM mllistTheory.drop_def]);
-val res = translate normalise_obj_def;
-val res = translate parse_obj_term_def;
-val res = translate parse_b_obj_term_def;
-val res = translate parse_preserve_def;
-val res = translate parse_vars_line_aux_def;
-val res = translate parse_vars_line_def;
+val res = cml_trans (strip_obju_end_def |> SIMP_RULE std_ss [GSYM mllistTheory.take_def,GSYM mllistTheory.drop_def]);
+val res = cml_trans normalise_obj_def;
+val res = cml_trans parse_obj_term_def;
+val res = cml_trans parse_b_obj_term_def;
+val res = cml_trans parse_preserve_def;
+val res = cml_trans parse_vars_line_aux_def;
+val res = cml_trans parse_vars_line_def;
 
-val r = translate parse_line_def;
+val r = cml_trans parse_line_def;
 
 val PB_PARSE_PLINE_TYPE_def = fetch "-" "PB_PARSE_PLINE_TYPE_def";
 
-val r = translate is_lstep_def;
-val r = translate fin_lstep_def;
-val r = translate fin_cstep_def;
+val r = cml_trans is_lstep_def;
+val r = cml_trans fin_lstep_def;
+val r = cml_trans fin_cstep_def;
 
 (*
   The name table
 *)
-val r = translate lz97_aux_def;
+val r = cml_trans_pre "lz97_aux_pre" lz97_aux_def;
 
-Theorem lz97_aux_side[local]:
-  ∀s n i h. n = strlen s ∧ i ≤ n ∧ h < 2 ** 30 ⇒ lz97_aux_side s n i h
+Theorem lz97_aux_pre[local]:
+  ∀s n i h. n = strlen s ∧ i ≤ n ∧ h < 2 ** 30 ⇒ lz97_aux_pre s n i h
 Proof
   ho_match_mp_tac lz97_aux_ind>>
   rpt strip_tac>>
-  simp[Once (fetch "-" "lz97_aux_side_def")]>>
+  simp[Once (fetch "-" "lz97_aux_pre_def")]>>
   qspecl_then [`h`,`strsub_unsafe s i`] assume_tac lz97_step_bound>>
   `(if h < 11069489 then h else h MOD 11069489) < 11069489` by rw[]>>
   fs[smallnum_lt_str_def,smallnum_add_str_def,smallnum_lt_def,
@@ -449,18 +400,18 @@ Proof
   rw[]
 QED
 
-val r = translate lz97_def;
+val r = cml_trans_pre "lz97_pre" lz97_def;
 
-Theorem lz97_side[local]:
-  lz97_side s ⇔ T
+Theorem lz97_pre[local]:
+  lz97_pre s ⇔ T
 Proof
-  rw[fetch "-" "lz97_side_def"]>>
-  irule lz97_aux_side>>simp[]
+  rw[fetch "-" "lz97_pre_def"]>>
+  irule lz97_aux_pre>>simp[]
 QED
 
-val _ = lz97_side |> update_precondition;
+val _ = lz97_pre |> update_precondition;
 
-val r = translate bfind_def;
+val r = cml_trans_pre "bfind_pre" bfind_def;
 
 (* Every hash stored in b is a small number *)
 Definition bucket_small_def:
@@ -468,47 +419,47 @@ Definition bucket_small_def:
   (bucket_small (Bnode h w n rest) ⇔ h < 2 ** 30 ∧ bucket_small rest)
 End
 
-Theorem bfind_side[local]:
-  ∀h v b. h < 2 ** 30 ∧ bucket_small b ⇒ bfind_side h v b
+Theorem bfind_pre[local]:
+  ∀h v b. h < 2 ** 30 ∧ bucket_small b ⇒ bfind_pre h v b
 Proof
   Induct_on`b`>>
-  rw[Once (fetch "-" "bfind_side_def"),bucket_small_def,
+  rw[Once (fetch "-" "bfind_pre_def"),bucket_small_def,
      semanticPrimitivesTheory.index_in_bounds_def]>>
   intLib.ARITH_TAC
 QED
 
-val r = translate bidx_def;
+val r = cml_trans_pre "bidx_pre" bidx_def;
 
-Theorem bidx_side[local]:
-  bidx_side h m ⇔ h < 2 ** 30 ∧ 0 < m ∧ m < 2 ** 30
+Theorem bidx_pre[local]:
+  bidx_pre h m ⇔ h < 2 ** 30 ∧ 0 < m ∧ m < 2 ** 30
 Proof
-  rw[fetch "-" "bidx_side_def",semanticPrimitivesTheory.index_in_bounds_def]
+  rw[fetch "-" "bidx_pre_def",semanticPrimitivesTheory.index_in_bounds_def]
 QED
 
-val r = translate tb_sizes_def;
-val r = translate next_size_aux_def;
-val r = translate next_size_def;
+val r = cml_trans tb_sizes_def;
+val r = cml_trans next_size_aux_def;
+val r = cml_trans next_size_def;
 
-val r = translate read_nat_def;
+val r = cml_trans_pre "read_nat_pre" read_nat_def;
 
-Theorem read_nat_side[local]:
-  n = strlen s ∧ i ≤ n ⇒ read_nat_side s i n
+Theorem read_nat_pre[local]:
+  n = strlen s ∧ i ≤ n ⇒ read_nat_pre s i n
 Proof
-  rw[fetch "-" "read_nat_side_def",smallnum_lt_str_def,smallnum_add_str_def]
-  >>~- ([`num_run_side _ _ _ _ _`], irule num_run_side>>simp[])>>
+  rw[fetch "-" "read_nat_pre_def",smallnum_lt_str_def,smallnum_add_str_def]
+  >>~- ([`num_run_pre _ _ _ _ _`], irule num_run_pre>>simp[])>>
   fs[integerTheory.INT_NOT_LT]
 QED
 
-val r = translate x_initial_def;
+val r = cml_trans_pre "x_initial_pre" x_initial_def;
 
-Theorem x_initial_side[local]:
-  x_initial_side s ⇔ T
+Theorem x_initial_pre[local]:
+  x_initial_pre s ⇔ T
 Proof
-  rw[fetch "-" "x_initial_side_def",smallnum_lt_str_def,
+  rw[fetch "-" "x_initial_pre_def",smallnum_lt_str_def,
      semanticPrimitivesTheory.index_in_bounds_def]
 QED
 
-val _ = x_initial_side |> update_precondition;
+val _ = x_initial_pre |> update_precondition;
 
 val NAME_TABLE_BUCKET_TYPE_def = fetch "-" "NAME_TABLE_BUCKET_TYPE_def";
 
@@ -612,7 +563,7 @@ Proof
     xapp>>
     xsimpl>>
     qexistsl_tac[`LENGTH bs2`,`h`]>>
-    simp[bidx_side,bidx_def,smallnum_mod_def])>>
+    simp[bidx_pre,bidx_def,smallnum_mod_def])>>
   `h MOD LENGTH bs2 < LENGTH bs2` by simp[]>>
   xlet_auto_spec
     (SOME (Q.ISPEC`NAME_TABLE_BUCKET_TYPE` ARRAY_OF_unsafe_sub_spec))
@@ -782,7 +733,7 @@ Definition nt_grow_due_def:
   nt_grow_due (m:num) n1 base ⇔ m < 2 * (n1 − base)
 End
 
-val res = translate nt_grow_due_def;
+val res = cml_trans_pre "nt_grow_due_pre" nt_grow_due_def;
 
 Quote add_cakeml:
   fun nt_find_ins tabr nxtr base v =
@@ -867,7 +818,7 @@ Proof
     xapp>>
     xsimpl>>
     qexistsl_tac[`LENGTH bs`,`lz97 v`]>>
-    gvs[bidx_side,bidx_def,smallnum_mod_def,Abbr`i`])>>
+    gvs[bidx_pre,bidx_def,smallnum_mod_def,Abbr`i`])>>
   xlet_auto_spec
     (SOME (Q.ISPEC`NAME_TABLE_BUCKET_TYPE` ARRAY_OF_unsafe_sub_spec))
   >- xsimpl>>
@@ -879,7 +830,7 @@ Proof
     xsimpl>>
     qexistsl_tac[`v`,`lz97 v`,`EL i bs`]>>
     gvs[]>>
-    irule bfind_side>>
+    irule bfind_pre>>
     simp[])>>
   `(lookup_index s v = NONE ⇔ bfind (lz97 v) v (EL i bs) = Bnil) ∧
    ∀h' w n rest. bfind (lz97 v) v (EL i bs) = Bnode h' w n rest ⇒
@@ -921,7 +872,7 @@ Proof
       REF tabr av * REF nxtr nv2`
     >- (xapp>>simp[]>>xsimpl)>>
     xlet_auto
-    >- (xsimpl>>simp[fetch "-" "nt_grow_due_side_def"])>>
+    >- (xsimpl>>simp[fetch "-" "nt_grow_due_pre_def"])>>
     xlet`POSTv u. SEP_EXISTS av' bs'. REF tabr av' *
       ARRAY_OF NAME_TABLE_BUCKET_TYPE av' bs' * REF nxtr nv2 *
       &tb_rel bs' (s1:mlstring name_to_num_state)`
@@ -1020,7 +971,7 @@ Proof
       xapp>>
       xsimpl>>
       qexistsl_tac[`v`,`strlen v`]>>
-      simp[read_nat_side,read_nat_fromNatString])>>
+      simp[read_nat_pre,read_nat_fromNatString])>>
     namedCases_on`fromNatString (substring v 1 (strlen v - 1))`["","n"]>>
     gvs[OPTION_TYPE_def]>>
     xmatch
@@ -2674,25 +2625,25 @@ Definition check_mark_qed_id_opt_red_def:
   check_mark_qed_id_opt_red s = check_mark_qed_id_opt (INL «red») s
 End
 
-val r = translate check_mark_qed_id_opt_red_def;
+val r = cml_trans check_mark_qed_id_opt_red_def;
 
 Definition check_mark_qed_id_opt_dom_def:
   check_mark_qed_id_opt_dom s = check_mark_qed_id_opt (INL «dom») s
 End
 
-val r = translate check_mark_qed_id_opt_dom_def;
+val r = cml_trans check_mark_qed_id_opt_dom_def;
 
 Definition check_mark_qed_id_opt_delc_def:
   check_mark_qed_id_opt_delc s = check_mark_qed_id_opt (INL «delc») s
 End
 
-val r = translate check_mark_qed_id_opt_delc_def;
+val r = cml_trans check_mark_qed_id_opt_delc_def;
 
 Definition check_mark_qed_id_opt_obju_def:
   check_mark_qed_id_opt_obju s = check_mark_qed_id_opt (INL «obju») s
 End
 
-val r = translate check_mark_qed_id_opt_obju_def;
+val r = cml_trans check_mark_qed_id_opt_obju_def;
 
 Definition check_mark_qed_id_opt_preserve_def:
   check_mark_qed_id_opt_preserve b s =
@@ -2700,14 +2651,14 @@ Definition check_mark_qed_id_opt_preserve_def:
       (if b then INL «preserved_add» else INL «preserved_rm») s
 End
 
-val r = translate check_mark_qed_id_opt_preserve_def;
+val r = cml_trans check_mark_qed_id_opt_preserve_def;
 
 (*
   The order block of a def_order step, read one line at a time
   (parse_pre_order)
 *)
-val r = translate parse_cmp_deg_def;
-val r = translate parse_constraint_ns_def;
+val r = cml_trans parse_cmp_deg_def;
+val r = cml_trans parse_constraint_ns_def;
 
 Quote add_cakeml:
   fun read_toks lno fd =
@@ -2804,7 +2755,7 @@ Quote add_cakeml:
     end
 End
 
-val res = translate trans_vars_head_def;
+val res = cml_trans trans_vars_head_def;
 
 Quote add_cakeml:
   fun parse_trans_vars_arr tv fd lno =
@@ -5463,7 +5414,7 @@ Proof
   simp[ADD1]
 QED
 
-val _ = translate rev_enum_def;
+val _ = cml_trans rev_enum_def;
 
 Definition rev_enum_full_def:
   rev_enum_full k fml =
@@ -5477,39 +5428,39 @@ Proof
   rw[rev_enum_full_def,rev_enum_rev_enumerate]
 QED
 
-val _ = translate rev_enum_full_def;
+val _ = cml_trans rev_enum_full_def;
 
-val res = translate parse_unsat_def;
+val res = cml_trans_pre "parse_unsat_pre" parse_unsat_def;
 
-val parse_unsat_side = Q.prove(
-  `∀x. parse_unsat_side x <=> T`,
+val parse_unsat_pre = Q.prove(
+  `∀x. parse_unsat_pre x <=> T`,
   EVAL_TAC>>rw[]>>
   intLib.ARITH_TAC) |> update_precondition;
 
-val res = translate parse_sat_def;
+val res = cml_trans parse_sat_def;
 
-val res = translate parse_int_inf_def;
-val res = translate parse_lb_def;
+val res = cml_trans parse_int_inf_def;
+val res = cml_trans_pre "parse_lb_pre" parse_lb_def;
 
-val parse_lb_side = Q.prove(
-  `∀x. parse_lb_side x <=> T`,
+val parse_lb_pre = Q.prove(
+  `∀x. parse_lb_pre x <=> T`,
   EVAL_TAC>>rw[]>>
   intLib.ARITH_TAC) |> update_precondition;
 
-val res = translate parse_ub_def;
-val res = translate parse_bounds_def;
+val res = cml_trans parse_ub_def;
+val res = cml_trans parse_bounds_def;
 
-val res = translate parse_enum_def;
+val res = cml_trans_pre "parse_enum_pre" parse_enum_def;
 
-val parse_enum_side_def = fetch "-" "parse_enum_side_def";
-val parse_enum_side = Q.prove(
-  `∀x. parse_enum_side x <=> T`,
-  rw[parse_enum_side_def]>>
+val parse_enum_pre_def = fetch "-" "parse_enum_pre_def";
+val parse_enum_pre = Q.prove(
+  `∀x. parse_enum_pre x <=> T`,
+  rw[parse_enum_pre_def]>>
   intLib.ARITH_TAC) |> update_precondition;
 
-val res = translate parse_concl_def;
+val res = cml_trans parse_concl_def;
 
-val res = translate parse_output_def;
+val res = cml_trans parse_output_def;
 
 val endtrm = rconc (EVAL``toks «end pseudo-Boolean proof»``);
 
@@ -5521,7 +5472,7 @@ Definition last_two_ls_def:
   (last_two_ls _ = NONE)
 End
 
-val res = translate last_two_ls_def;
+val res = cml_trans last_two_ls_def;
 
 (* output is the first line in s
   Followed by the two conclusion lines
@@ -5538,14 +5489,14 @@ Definition parse_output_concl_def:
         SOME (output,concl)))
 End
 
-val res = translate parse_output_concl_def;
+val res = cml_trans parse_output_concl_def;
 
 (* The output and conclusion sections, from the remaining lines of a proof *)
 Definition parse_output_concl_lines_def:
   parse_output_concl_lines s ls = parse_output_concl s (MAP toks ls)
 End
 
-val res = translate parse_output_concl_lines_def;
+val res = cml_trans parse_output_concl_lines_def;
 
 Definition cons_line_def:
   cons_line ls =
@@ -5554,7 +5505,7 @@ Definition cons_line_def:
     (λn. case n of INL s => s | INR i => int_to_string #"-" i) ls)
 End
 
-val res = translate cons_line_def;
+val res = cml_trans cons_line_def;
 
 Definition mk_parse_err_def:
   mk_parse_err s =
@@ -5562,7 +5513,7 @@ Definition mk_parse_err_def:
     cons_line s
 End
 
-val res = translate mk_parse_err_def;
+val res = cml_trans mk_parse_err_def;
 
 Definition format_err_def:
   (format_err NONE NONE = NONE) ∧
@@ -5571,7 +5522,7 @@ Definition format_err_def:
   (format_err (SOME s1) (SOME s2) = SOME (s1 ^ « ; »^ s2))
 End
 
-val res = translate format_err_def;
+val res = cml_trans format_err_def;
 
 Quote add_cakeml:
   fun check_output_hconcl_arr
@@ -5815,10 +5766,10 @@ Definition conv_boutput_hconcl_def:
     INR (out, bound, hconcl_concl con))
 End
 
-val res = translate init_conf_def;
+val res = cml_trans init_conf_def;
 
-val res = translate hconcl_concl_def;
-val res = translate conv_boutput_hconcl_def;
+val res = cml_trans hconcl_concl_def;
+val res = cml_trans conv_boutput_hconcl_def;
 
 Quote add_cakeml:
   fun mk_vomap_opt_arr obj =
@@ -5850,7 +5801,7 @@ Definition get_enum_def:
   get_enum pc = pc.enum
 End
 
-val res = translate get_enum_def;
+val res = cml_trans get_enum_def;
 
 (* mx is the largest variable of the slots fml; the index starts empty,
   with the input ids 1 to LENGTH fml *)
@@ -6201,7 +6152,7 @@ Definition check_f_line_def:
   | x::xs => x = INL «f»
 End
 
-val r = translate check_f_line_def;
+val r = cml_trans check_f_line_def;
 
 (* The proof format versions accepted are 3.0 up to 3.proof_minor_max *)
 Definition proof_minor_max_def:
@@ -6219,9 +6170,9 @@ Definition parse_proof_header_line_def:
   parse_proof_header_line s ⇔ proof_header_upto s proof_minor_max
 End
 
-val r = translate proof_minor_max_def;
-val r = translate proof_header_upto_def;
-val r = translate parse_proof_header_line_def;
+val r = cml_trans proof_minor_max_def;
+val r = cml_trans proof_header_upto_def;
+val r = cml_trans parse_proof_header_line_def;
 
 Definition check_header_full_def:
   check_header_full s (s':(mlstring + int) list option) =
@@ -6235,7 +6186,7 @@ Definition check_header_full_def:
   else SOME 1
 End
 
-val r = translate check_header_full_def;
+val r = cml_trans check_header_full_def;
 
 Quote add_cakeml:
   fun check_header fd =
@@ -6496,17 +6447,17 @@ QED
 *)
 
 (* normalise *)
-val res = translate normalise_acc_def;
-val res = translate normalise_eq;
-val res = translate normalise_obj_pbf_def;
-val res = translate normalise_prob_def;
+val res = cml_trans normalise_acc_def;
+val res = cml_trans normalise_eq;
+val res = cml_trans normalise_obj_pbf_def;
+val res = cml_trans normalise_prob_def;
 
 (* The normal forms of a numbered constraint, in reverse *)
 Definition norm_pbc_def:
   norm_pbc (c:num pbc) = REVERSE (MAP inject (to_gnpbc c))
 End
 
-val res = translate norm_pbc_def;
+val res = cml_trans norm_pbc_def;
 
 Theorem name_norm_pbc_norm_pbc:
   name_norm_pbc c s acc =
@@ -6521,7 +6472,7 @@ Definition enc_list_def:
   enc_list fml = MAP (λc. enc c T 0) fml
 End
 
-val res = translate enc_list_def;
+val res = cml_trans enc_list_def;
 
 (* The largest of mx and the variables of the constraints *)
 Definition max_var_list_def:
@@ -6586,7 +6537,7 @@ Definition enc_list_mv_def:
     enc_list_mv cs (s::acc) (if mx < m then m else mx))
 End
 
-val res = translate enc_list_mv_def;
+val res = cml_trans enc_list_mv_def;
 
 Theorem enc_list_mv_thm:
   ∀fml acc mx.
@@ -6948,18 +6899,18 @@ Overload "annot_prob_TYPE" = ``
         (LIST_TYPE (PAIR_TYPE INT (PBC_LIT_TYPE STRING_TYPE)))
         INT))))))``
 
-val res = translate lit_string_def;
-val res = translate lhs_string_def;
-val res = translate op_string_def;
-val res = translate rel_string_def;
-val res = translate lits_string_def;
-val res = translate pbc_string_def;
-val res = translate annot_pbc_string_def;
-val res = translate obj_string_def;
-val res = translate pb_parseTheory.pres_string_def;
-val res = translate print_prob_def;
-val res = translate print_annot_prob_def;
-val res = translate strip_annot_prob_def;
+val res = cml_trans lit_string_def;
+val res = cml_trans lhs_string_def;
+val res = cml_trans op_string_def;
+val res = cml_trans rel_string_def;
+val res = cml_trans lits_string_def;
+val res = cml_trans pbc_string_def;
+val res = cml_trans annot_pbc_string_def;
+val res = cml_trans obj_string_def;
+val res = cml_trans pb_parseTheory.pres_string_def;
+val res = cml_trans print_prob_def;
+val res = cml_trans print_annot_prob_def;
+val res = cml_trans strip_annot_prob_def;
 
 (* An empty formula *)
 Definition default_prob_def:
@@ -6969,7 +6920,7 @@ Definition default_prob_def:
     (mlstring pbhd # (int # mlstring pbc$lit) list # int) list
 End
 
-val res = translate default_prob_def;
+val res = cml_trans default_prob_def;
 
 (* == Build info =========================================================== *)
 
@@ -7003,10 +6954,10 @@ Definition current_build_info_str_def:
   current_build_info_str = ^current_build_info_str_tm
 End
 
-val res = translate current_build_info_str_def;
+val res = cml_trans current_build_info_str_def;
 
 Definition mk_usage_string_def:
   mk_usage_string s = current_build_info_str ^ «\n\n» ^ s
 End
 
-val res = translate mk_usage_string_def;
+val res = cml_trans mk_usage_string_def;

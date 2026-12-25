@@ -16,30 +16,30 @@ val () = generate_sigs := true;
 val _ = ml_prog_update (add_dec
   ``Dtabbrev NoLocs [«'a»] «list» (Atapp [Atvar «'a»] (Short «list»))`` I);
 
-val r = translate NULL;
+val r = cml_trans NULL;
 
 val _ = ml_prog_update open_local_block;
-val res = translate LENGTH_AUX_def;
+val res = cml_trans LENGTH_AUX_def;
 val _ = ml_prog_update open_local_in_block;
 
 val result = next_ml_names := ["length"]
-val res = translate LENGTH_AUX_THM;
+val res = cml_trans LENGTH_AUX_THM;
 
 val _ = ml_prog_update open_local_block;
-val res = translate REV_DEF;
-val res = translate map_rev'_def;
-val res = translate filter_rev'_def;
-val res = translate flat_rev'_def;
+val res = cml_trans REV_DEF;
+val res = cml_trans map_rev'_def;
+val res = cml_trans filter_rev'_def;
+val res = cml_trans flat_rev'_def;
 val _ = ml_prog_update open_local_in_block;
 
 val result = next_ml_names := ["rev"];
-val res = translate REVERSE_REV;
+val res = cml_trans REVERSE_REV;
 val result = next_ml_names := ["mapRev"];
-val res = translate map_rev_def;
+val res = cml_trans map_rev_def;
 val result = next_ml_names := ["filterRev"];
-val res = translate filter_rev_def;
+val res = cml_trans filter_rev_def;
 val result = next_ml_names := ["flatRev"];
-val res = translate flat_rev_def;
+val res = cml_trans flat_rev_def;
 
 (* New list-append translation *)
 val append_v_thm = trans "@" listSyntax.append_tm;
@@ -47,21 +47,21 @@ Theorem append_v_thm[allow_rebind] =
   append_v_thm
 
 (* Old list-append translation *)
-(* val append_v_thm = translate APPEND; *)
+(* val append_v_thm = cml_trans APPEND; *)
 (* Theorem append_v_thm = append_v_thm *)
 
-val result = translate HD;
-val hd_side_def = Q.prove(
-  `!xs. hd_side xs = ~(xs = [])`,
-  Cases THEN FULL_SIMP_TAC (srw_ss()) [fetch "-" "hd_side_def"])
+val result = cml_trans_pre "hd_pre" HD;
+val hd_pre_def = Q.prove(
+  `!xs. hd_pre xs = ~(xs = [])`,
+  Cases THEN FULL_SIMP_TAC (srw_ss()) [fetch "-" "hd_pre_def"])
   |> update_precondition;
 
-val result = translate TL_DEF;
+val result = cml_trans TL_DEF;
 
-val result = translate LAST_DEF;
+val result = cml_trans_pre "last_pre" LAST_DEF;
 
 val _ = next_ml_names := ["getItem"];
-val result = translate mllistTheory.getItem_def;
+val result = cml_trans mllistTheory.getItem_def;
 
 Theorem nth_thm[local]:
   mllist$nth l 0 = HD l ∧
@@ -70,24 +70,24 @@ Proof
   gvs [mllistTheory.nth_def,listTheory.EL]
 QED
 
-val result = translate nth_thm;
-val nth_side_def = theorem"nth_side_def";
+val result = cml_trans_pre "nth_pre" nth_thm;
+val nth_pre_def = theorem"nth_pre_def";
 
-val result = translate (TAKE_def |> REWRITE_RULE[GSYM take_def]);
-val result = translate (DROP_def |> REWRITE_RULE[GSYM drop_def]);
+val result = cml_trans (TAKE_def |> REWRITE_RULE[GSYM take_def]);
+val result = cml_trans (DROP_def |> REWRITE_RULE[GSYM drop_def]);
 
 val _ = next_ml_names := ["takeUntil","dropUntil"];
-val result = translate takeUntil_def;
-val result = translate dropUntil_def;
+val result = cml_trans takeUntil_def;
+val result = cml_trans dropUntil_def;
 
 val _ = next_ml_names := ["cmp"];
-val result = translate list_compare_def;
+val result = cml_trans list_compare_def;
 
 val result = next_ml_names := ["concat"];
-val result = translate FLAT;
+val result = cml_trans FLAT;
 
 val result = next_ml_names := ["intersperse"];
-val result = translate mllistTheory.intersperse_def;
+val result = cml_trans mllistTheory.intersperse_def;
 
 (* unrolled for speed, lets for evaluation order and tailrec-mod-cons opt *)
 Theorem MAP_let[local]:
@@ -111,64 +111,125 @@ QED
 val _ = add_preferred_thy "-"; (* so that the translator finds MAP_ind above *)
 
 val result = next_ml_names := ["map"]
-val result = translate MAP_let;
+val result = cml_trans_ho_pre "map_pre" MAP_let;
+
+Theorem map_pre_thm:
+  map_pre f_pre f xs <=> !x. MEM x xs ==> f_pre x
+Proof
+  qid_spec_tac `xs` \\ qid_spec_tac `f` \\ ho_match_mp_tac MAP_ind \\ rw []
+  \\ simp [Once (fetch "-" "map_pre_def")]
+  \\ Cases_on `xs` \\ gvs [] \\ rename1 `ys = []`
+  \\ Cases_on `ys` \\ gvs [] \\ metis_tac []
+QED
+
+val _ = update_precondition map_pre_thm;
 
 val _ = ml_prog_update open_local_block;
-val result = translate mllistTheory.mapi_def;
+val result = cml_trans mllistTheory.mapi_def;
 val _ = ml_prog_update open_local_in_block;
 
 val result = next_ml_names := ["mapi","mapPartial"];
-val result = translate MAPI_thm;
-val result = translate listTheory.mapPartial_def;
+val result = cml_trans MAPI_thm;
+val result = cml_trans listTheory.mapPartial_def;
 
 Quote add_cakeml:
   fun app f ls = case ls of [] => ()
     | (x::xs) => (f x; app f xs)
 End
 
-val result = translate FIND_thm;
+val result = cml_trans FIND_thm;
 
 val result = next_ml_names := ["filter"];
-val result = translate FILTER;
+val result = cml_trans_ho_pre "filter_pre" FILTER;
+
+Theorem filter_pre_thm:
+  filter_pre P_pre P xs <=> !x. MEM x xs ==> P_pre x
+Proof
+  Induct_on `xs` \\ simp [Once (fetch "-" "filter_pre_def")] \\ metis_tac []
+QED
+
+val _ = update_precondition filter_pre_thm;
 
 val _ = ml_prog_update open_local_block;
-val result = translate partition_aux_def;
+val result = cml_trans partition_aux_def;
 val _ = ml_prog_update open_local_in_block;
 
 val result = next_ml_names := ["partition"];
-val result = translate mllistTheory.partition_def;
+val result = cml_trans mllistTheory.partition_def;
 
-val result = translate foldl_def;
+val result = cml_trans foldl_def;
 
 val _ = ml_prog_update open_local_block;
-val result = translate foldli_aux_def;
+val result = cml_trans foldli_aux_def;
 val _ = ml_prog_update open_local_in_block;
 
 val result = next_ml_names := ["foldli"];
-val result = translate foldli_def;
+val result = cml_trans foldli_def;
 
-val result = translate FOLDR;
+val result = cml_trans_ho_pre "foldr_pre" FOLDR;
+
+Theorem foldr_pre_thm:
+  foldr_pre f_pre f e xs <=>
+  !ys x zs. xs = ys ++ x::zs ==> f_pre x (FOLDR f e zs)
+Proof
+  qid_spec_tac `xs` \\ Induct
+  \\ simp [Once (fetch "-" "foldr_pre_def")]
+  \\ qx_gen_tac `y` \\ eq_tac \\ rw []
+  \\ Cases_on `ys` \\ gvs []
+QED
+
+val _ = update_precondition foldr_pre_thm;
 val result = next_ml_names := ["foldri"];
-val result = translate (FOLDRi_def |> REWRITE_RULE[o_DEF]);
+val result = cml_trans (FOLDRi_def |> REWRITE_RULE[o_DEF]);
 
-val result = translate EXISTS_DEF;
+(* EXISTS and EVERY only apply P to the elements up to the first one that
+   decides the result *)
+val result = cml_trans_ho_pre "exists_pre" EXISTS_DEF;
+
+Theorem exists_pre_thm:
+  exists_pre P_pre P xs <=>
+  !ys x zs. xs = ys ++ x::zs /\ ~EXISTS P ys ==> P_pre x
+Proof
+  qid_spec_tac `xs` \\ Induct
+  \\ simp [Once (fetch "-" "exists_pre_def")]
+  \\ qx_gen_tac `y` \\ eq_tac \\ rw []
+  >- (Cases_on `ys` \\ gvs [] \\ metis_tac [])
+  >- (first_x_assum (qspec_then `[]` mp_tac) \\ simp [])
+  \\ first_x_assum (qspecl_then [`y::ys`,`x`,`zs`] mp_tac) \\ simp []
+QED
+
+val _ = update_precondition exists_pre_thm;
 
 val result = next_ml_names := ["all"];
-val result = translate EVERY_DEF;
+val result = cml_trans_ho_pre "every_pre" EVERY_DEF;
 
-val result = translate SNOC;
+Theorem every_pre_thm:
+  every_pre P_pre P xs <=>
+  !ys x zs. xs = ys ++ x::zs /\ EVERY P ys ==> P_pre x
+Proof
+  qid_spec_tac `xs` \\ Induct
+  \\ simp [Once (fetch "-" "every_pre_def")]
+  \\ qx_gen_tac `y` \\ eq_tac \\ rw []
+  >- (Cases_on `ys` \\ gvs [] \\ metis_tac [])
+  >- (first_x_assum (qspec_then `[]` mp_tac) \\ simp [])
+  \\ first_x_assum (qspecl_then [`y::ys`,`x`,`zs`] mp_tac) \\ simp []
+QED
+
+val _ = update_precondition every_pre_thm;
+
+val result = cml_trans SNOC;
 
 val _ = ml_prog_update open_local_block;
 
-val result = translate GENLIST_AUX;
+val result = cml_trans GENLIST_AUX;
 
 val _ = ml_prog_update open_local_in_block;
 
 val result = next_ml_names := ["genlist"];
-val result = translate GENLIST_GENLIST_AUX;
+val result = cml_trans GENLIST_GENLIST_AUX;
 
 val result = next_ml_names := ["tabulate"];
-val result = translate tabulate_aux_def;
+val result = cml_trans tabulate_aux_def;
 
 local
   val st = get_ml_prog_state();
@@ -221,7 +282,7 @@ QED
 end
 
 val result = next_ml_names := ["tabulate"];
-val result = translate tabulate_def;
+val result = cml_trans tabulate_def;
 
 local
   val st = get_ml_prog_state();
@@ -244,7 +305,7 @@ Proof
 QED
 end
 
-val result = translate collate_def;
+val result = cml_trans collate_def;
 
 (* curried to avoid allocating a pair of lists for each recursive call *)
 Definition zip_aux_def:
@@ -263,14 +324,14 @@ Proof
 QED
 
 val _ = ml_prog_update open_local_block;
-val result = translate zip_aux_def;
+val result = cml_trans zip_aux_def;
 val _ = ml_prog_update open_local_in_block;
 
-val result = translate ZIP_eq;
+val result = cml_trans ZIP_eq;
 
-val result = translate MEMBER_def;
+val result = cml_trans MEMBER_def;
 
-val result = translate SUM;
+val result = cml_trans SUM;
 
 Theorem UNZIP_eq:
   !xs.
@@ -292,17 +353,17 @@ Proof
   \\ Induct \\ rw []
 QED
 
-val result = translate UNZIP_eq;
+val result = cml_trans UNZIP_eq;
 
-val result = translate (PAD_RIGHT |> REWRITE_RULE [GSYM sub_check_def]);
-val result = translate (PAD_LEFT |> REWRITE_RULE [GSYM sub_check_def]);
-val result = translate (ALL_DISTINCT |> REWRITE_RULE [MEMBER_INTRO]);
+val result = cml_trans (PAD_RIGHT |> REWRITE_RULE [GSYM sub_check_def]);
+val result = cml_trans (PAD_LEFT |> REWRITE_RULE [GSYM sub_check_def]);
+val result = cml_trans (ALL_DISTINCT |> REWRITE_RULE [MEMBER_INTRO]);
 val _ = next_ml_names := ["isPrefix"];
-val result = translate isPREFIX;
-val result = translate FRONT_DEF;
+val result = cml_trans isPREFIX;
+val result = cml_trans FRONT_DEF;
 
 val _ = next_ml_names := ["splitAtPki"];
-val result = translate (splitAtPki_def |> REWRITE_RULE [SUC_LEMMA])
+val result = cml_trans (splitAtPki_def |> REWRITE_RULE [SUC_LEMMA])
 
 Theorem SPLITP_alt[local]:
   SPLITP P [] = ([],[]) ∧
@@ -314,17 +375,17 @@ Proof
   rw[rich_listTheory.SPLITP,pairTheory.ELIM_UNCURRY]
 QED
 val _ = next_ml_names := ["split"];
-val result = translate SPLITP_alt
+val result = cml_trans SPLITP_alt
 
-val last_side_def = Q.prove(
-  `!xs. last_side xs = ~(xs = [])`,
-  Induct THEN ONCE_REWRITE_TAC [fetch "-" "last_side_def"]
+val last_pre_def = Q.prove(
+  `!xs. last_pre xs = ~(xs = [])`,
+  Induct THEN ONCE_REWRITE_TAC [fetch "-" "last_pre_def"]
   THEN FULL_SIMP_TAC (srw_ss()) [CONTAINER_def])
   |> update_precondition;
 
-val nth_side_def = Q.prove(
-  `!n xs. nth_side xs n = (n < LENGTH xs)`,
-  Induct THEN Cases_on `xs` THEN ONCE_REWRITE_TAC [fetch "-" "nth_side_def"]
+val nth_pre_def = Q.prove(
+  `!n xs. nth_pre xs n = (n < LENGTH xs)`,
+  Induct THEN Cases_on `xs` THEN ONCE_REWRITE_TAC [fetch "-" "nth_pre_def"]
   THEN fs[CONTAINER_def])
   |> update_precondition;
 
@@ -344,41 +405,27 @@ Proof
 QED
 
 val _ = next_ml_names := ["update"];
-val result = translate LUPDATE_eq;
+val result = cml_trans LUPDATE_eq;
 
 val _ = (next_ml_names := ["compare"]);
-val _ = translate mllistTheory.list_compare_def;
+val _ = cml_trans mllistTheory.list_compare_def;
 
 val _ = ml_prog_update open_local_block;
 
-val result = translate sort2_tail_def;
-val result = translate sort3_tail_def;
-val result = translate REV_DEF;
-val result = translate merge_tail_def;
-val result = translate DIV2_def;
-val result = translate DROP_def;
-val result = translate_no_ind mergesortN_tail_def;
+val result = cml_trans sort2_tail_def;
+val result = cml_trans sort3_tail_def;
+val result = cml_trans REV_DEF;
+val result = cml_trans merge_tail_def;
+val result = cml_trans DIV2_def;
+val result = cml_trans DROP_def;
+val result = cml_trans_pre "mergesortn_tail_pre" mergesortN_tail_def;
 
-Theorem mergesortn_tail_ind[local]:
-  mergesortn_tail_ind (:'a)
-Proof
-  once_rewrite_tac [fetch "-" "mergesortn_tail_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
-  \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
-  \\ rpt strip_tac
-  \\ gvs [FORALL_PROD, DIV2_def]
-QED
+Theorem mergesortn_tail_pre[local]:
 
-val result = mergesortn_tail_ind |> update_precondition;
-
-Theorem mergesortn_tail_side[local]:
-  !w x y z. mergesortn_tail_side w x y z
+  !w x y z. mergesortn_tail_pre w x y z
 Proof
   completeInduct_on `y`
-  \\ once_rewrite_tac[(fetch "-" "mergesortn_tail_side_def")]
+  \\ once_rewrite_tac[(fetch "-" "mergesortn_tail_pre_def")]
   \\ rpt gen_tac \\ rename1 `SUC x1`
   \\ rw[DIV2_def]
      >- (
@@ -396,14 +443,14 @@ Proof
       )
 QED
 
-val result = mergesortn_tail_side |> update_precondition;
-val result = translate mergesort_tail_def
+val result = mergesortn_tail_pre |> update_precondition;
+val result = cml_trans mergesort_tail_def
 
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["sort"];
 
-val result = translate sort_def;
+val result = cml_trans sort_def;
 
 val _ =  ml_prog_update close_local_blocks;
 val _ =  ml_prog_update (close_module NONE);
@@ -429,7 +476,7 @@ val _ = add_type_inv ``FMAP_TYPE (a:'a -> v -> bool) (b:'b -> v -> bool)``
 *)
 
 val _ = next_ml_names := ["lookup"];
-val ALOOKUP_eval = translate ALOOKUP_def;
+val ALOOKUP_eval = cml_trans ALOOKUP_def;
 
 (*
 
@@ -448,7 +495,7 @@ val _ = next_ml_names := ["update"];
 Definition AUPDATE_def:
   AUPDATE l (x:'a,y:'b) = (x,y)::l
 End
-val AUPDATE_eval = translate AUPDATE_def;
+val AUPDATE_eval = cml_trans AUPDATE_def;
 
 (*
 
@@ -495,8 +542,8 @@ Definition AEVERY_def:
   AEVERY = AEVERY_AUX []
 End
 val _ = next_ml_names := ["every","every"];
-val _ = translate AEVERY_AUX_def;
-val AEVERY_eval = translate AEVERY_def;
+val _ = cml_trans AEVERY_AUX_def;
+val AEVERY_eval = cml_trans AEVERY_def;
 
 (*
 
@@ -542,7 +589,7 @@ Definition AMAP_def:
   (AMAP f [] = []) /\
   (AMAP f ((x:'a,y:'b)::xs) = (x,(f y):'c) :: AMAP f xs)
 End
-val AMAP_eval = translate AMAP_def;
+val AMAP_eval = cml_trans AMAP_def;
 
 (*
 
@@ -608,7 +655,7 @@ Definition ADEL_def:
   (ADEL [] z = []) /\
   (ADEL ((x:'a,y:'b)::xs) z = if x = z then ADEL xs z else (x,y)::ADEL xs z)
 End
-val ADEL_eval = translate ADEL_def;
+val ADEL_eval = cml_trans ADEL_def;
 
 (*
 

@@ -30,7 +30,7 @@ End
 Theorem num_str_cmp_eq[local] =
   num_str_cmp_def |> SRULE [sum_cmp_def, FUN_EQ_THM];
 
-val _ = translate num_str_cmp_eq;
+val _ = cml_trans num_str_cmp_eq;
 
 Theorem TotOrd_num_str_cmp:
   TotOrd num_str_cmp
@@ -49,7 +49,7 @@ End
 Theorem num_str_pair_cmp_eq[local] =
   num_str_pair_cmp_def |> SRULE [comparisonTheory.pair_cmp_def, FUN_EQ_THM];
 
-val _ = translate num_str_pair_cmp_eq;
+val _ = cml_trans num_str_pair_cmp_eq;
 
 Theorem TotOrd_num_str_pair_cmp:
   TotOrd num_str_pair_cmp
@@ -61,7 +61,7 @@ QED
 
 (* :mlstring list *)
 
-val _ = translate ternaryComparisonsTheory.list_compare_def;
+val _ = cml_trans ternaryComparisonsTheory.list_compare_def;
 
 Definition str_list_cmp_def:
   str_list_cmp = list_cmp mlstring$compare
@@ -70,7 +70,7 @@ End
 Theorem str_list_cmp_eq[local] =
   str_list_cmp_def |> SRULE [FUN_EQ_THM];
 
-val _ = translate str_list_cmp_eq;
+val _ = cml_trans str_list_cmp_eq;
 
 Theorem TotOrd_str_list_cmp:
   TotOrd str_list_cmp
@@ -110,7 +110,7 @@ Definition ekey_cmp_def:
               | GREATER => GREATER))
 End
 
-val _ = translate ekey_cmp_def;
+val _ = cml_trans ekey_cmp_def;
 
 Theorem ekey_forall[local]:
   (∀x. P x) ⇔ (∀s. P (KName s)) ∧ (∀n. P (KIdx n)) ∧ (∀s n. P (KBoth s n))
@@ -137,7 +137,7 @@ End
 Theorem ekey_num_cmp_eq[local] =
   ekey_num_cmp_def |> SRULE [comparisonTheory.pair_cmp_def, FUN_EQ_THM];
 
-val _ = translate ekey_num_cmp_eq;
+val _ = cml_trans ekey_num_cmp_eq;
 
 Theorem TotOrd_ekey_num_cmp[local]:
   TotOrd ekey_num_cmp
@@ -154,7 +154,7 @@ End
 Theorem ekey_num_list_cmp_eq[local] =
   ekey_num_list_cmp_def |> SRULE [FUN_EQ_THM];
 
-val _ = translate ekey_num_list_cmp_eq;
+val _ = cml_trans ekey_num_list_cmp_eq;
 
 Theorem TotOrd_ekey_num_list_cmp:
   TotOrd ekey_num_list_cmp
@@ -188,7 +188,7 @@ Definition build_ekey_map_def:
   build_ekey_map ((k,v)::rest) = fmap_update (build_ekey_map rest) k v
 End
 
-val _ = translate build_ekey_map_def;
+val _ = cml_trans build_ekey_map_def;
 
 (* FLOOKUP, at :num + mlstring *)
 
@@ -199,7 +199,7 @@ Definition lookup_default_def:
     | SOME v => v
 End
 
-val _ = translate lookup_default_def;
+val _ = cml_trans lookup_default_def;
 
 (* DOMSUB, at :mlstring list *)
 
@@ -208,7 +208,7 @@ Definition delete_keys_def:
   delete_keys m (k::ks) = delete_keys (m \\ k) ks
 End
 
-val _ = translate delete_keys_def;
+val _ = cml_trans delete_keys_def;
 
 (* FUNION, at :(ekey # num) list *)
 
@@ -216,7 +216,7 @@ Definition merge_maps_def:
   merge_maps (m1 : (ekey # num) list |-> mlstring) m2 = FUNION m1 m2
 End
 
-val _ = translate merge_maps_def;
+val _ = cml_trans merge_maps_def;
 
 (* a finite map whose values are themselves finite maps *)
 
@@ -227,4 +227,4 @@ Definition insert_inner_def:
     | SOME inner => fmap_update m outer (fmap_update inner k v)
 End
 
-val _ = translate insert_inner_def;
+val _ = cml_trans insert_inner_def;

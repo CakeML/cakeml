@@ -33,7 +33,7 @@ Definition usage_string_def:
   usage_string = strlit ^usage_string_tm
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 (* Make sure the inputs are valid *)
 Definition parse_numbers_def:
@@ -44,7 +44,7 @@ Definition parse_numbers_def:
   | _ => NONE
 End
 
-val r = translate parse_numbers_def;
+val r = cml_trans parse_numbers_def;
 
 (* NOTE: still written in the old style since this doesn't actually use the UNSAT checker *)
 (* 3 arg *)
@@ -99,35 +99,35 @@ Proof
   qexists_tac`emp`>>qexists_tac`fs`>>xsimpl
 QED
 
-val res = translate balanced_mapTheory.lookup_def;
-val res = translate balanced_mapTheory.singleton_def;
-val res = translate balanced_mapTheory.ratio_def;
-val res = translate balanced_mapTheory.size_def;
-val res = translate balanced_mapTheory.delta_def;
-val res = translate balanced_mapTheory.balanceL_def;
-val res = translate balanced_mapTheory.balanceR_def;
-val res = translate balanced_mapTheory.insert_def;
-val res = translate balanced_mapTheory.empty_def;
-val res = translate remap_var_def;
-val res = translate remap_lit_def;
-val res = translate remap_clause_def;
-val res = translate remap_fml_def;
-val res = translate cmp_pair_def;
-val res = translate cmp_num_def;
-val res = translate cmp_int_def;
-val res = translate cmp_nii_def;
-val res = translate cmp_nii_def;
-val res = translate remap_nii_def;
+val res = cml_trans balanced_mapTheory.lookup_def;
+val res = cml_trans balanced_mapTheory.singleton_def;
+val res = cml_trans balanced_mapTheory.ratio_def;
+val res = cml_trans balanced_mapTheory.size_def;
+val res = cml_trans balanced_mapTheory.delta_def;
+val res = cml_trans balanced_mapTheory.balanceL_def;
+val res = cml_trans balanced_mapTheory.balanceR_def;
+val res = cml_trans balanced_mapTheory.insert_def;
+val res = cml_trans balanced_mapTheory.empty_def;
+val res = cml_trans remap_var_def;
+val res = cml_trans remap_lit_def;
+val res = cml_trans remap_clause_def;
+val res = cml_trans remap_fml_def;
+val res = cml_trans cmp_pair_def;
+val res = cml_trans cmp_num_def;
+val res = cml_trans cmp_int_def;
+val res = cml_trans cmp_nii_def;
+val res = cml_trans cmp_nii_def;
+val res = cml_trans remap_nii_def;
 
-val res = translate packingTheory.fix_col_def;
-val res = translate packingTheory.in_ball_def;
-val res = translate packingTheory.vertices_def;
-val res = translate packingTheory.fix_cols_def;
-val res = translate (packingTheory.restrict_col_def |> REWRITE_RULE [GSYM sub_check_def]);
-val res = translate packingTheory.restrict_cols_def;
-val res = translate packingTheory.full_restrict_def;
-val res = translate packingTheory.encode_def;
-val res = translate full_encode_def;
+val res = cml_trans packingTheory.fix_col_def;
+val res = cml_trans packingTheory.in_ball_def;
+val res = cml_trans packingTheory.vertices_def;
+val res = cml_trans packingTheory.fix_cols_def;
+val res = cml_trans (packingTheory.restrict_col_def |> REWRITE_RULE [GSYM sub_check_def]);
+val res = cml_trans packingTheory.restrict_cols_def;
+val res = cml_trans packingTheory.full_restrict_def;
+val res = cml_trans packingTheory.encode_def;
+val res = cml_trans full_encode_def;
 
 Quote add_cakeml:
   fun main u =

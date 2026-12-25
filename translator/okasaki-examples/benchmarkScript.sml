@@ -30,13 +30,13 @@ End
 Definition empty_def:
   empty = Shallow Zero
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 Definition is_empty_def:
   (is_empty (Shallow Zero) = T) /\
   (is_empty _ = F)
 End
-val r = translate is_empty_def;
+val r = cml_trans is_empty_def;
 
 Definition snoc_def:
   (snoc (Shallow Zero) y = Shallow (One y)) /\
@@ -44,14 +44,14 @@ Definition snoc_def:
   (snoc (Deep f m Zero) y = Deep f m (One y)) /\
   (snoc (Deep f m (One x)) y = Deep f (snoc m (Twice x y)) Zero)
 End
-val r = translate snoc_def;
+val r = cml_trans_pre "snoc_pre" snoc_def;
 
 Definition head_def:
   (head (Shallow (One x)) = x) /\
   (head (Deep (One x) m r) = x) /\
   (head (Deep (Two x y) m r) = x)
 End
-val r = translate head_def;
+val r = cml_trans_pre "head_pre" head_def;
 
 Definition tail_def:
   (tail (Shallow (One x)) = empty) /\
@@ -60,7 +60,7 @@ Definition tail_def:
      if is_empty q then Shallow r else
        case head q of Twice y z => Deep (Two y z) (tail q) r)
 End
-val r = translate tail_def;
+val r = cml_trans_pre "tail_pre" tail_def;
 
 
 Definition use_queue_def:
@@ -68,12 +68,12 @@ Definition use_queue_def:
 (use_queue (SUC n) q ⇔
   use_queue n (tail (snoc (snoc q (Once n)) (Once n))))
 End
-val r = translate use_queue_def;
+val r = cml_trans_pre "use_queue_pre" use_queue_def;
 
 Definition run_queue_def:
 run_queue ⇔ head (use_queue 1000 empty)
 End
-val r = translate (run_queue_def |> CONV_RULE (RHS_CONV EVAL));
+val r = cml_trans (run_queue_def |> CONV_RULE (RHS_CONV EVAL));
 
 
 (* Copied from SplayHeapScript *)
@@ -100,13 +100,13 @@ End
 Definition empty'_def:
   empty' = Empty
 End
-val r = translate empty'_def;
+val r = cml_trans empty'_def;
 
 Definition is_empty'_def:
 (is_empty' Empty = T) ∧
 (is_empty' _ = F)
 End
-val r = translate is_empty'_def;
+val r = cml_trans is_empty'_def;
 
 Definition partition_def:
 (partition get_key leq pivot Empty = (Empty, Empty)) ∧
@@ -132,7 +132,7 @@ Definition partition_def:
             let (small, big) = partition get_key leq pivot a1 in
               (small, Tree big y (Tree a2 x b))))
 End
-val r = translate partition_def;
+val r = cml_trans partition_def;
 
 val partition_ind = fetch "-" "partition_ind"
 val heap_size_def = fetch "-" "heap_size_def"
@@ -160,7 +160,7 @@ insert get_key leq x t =
   let (a, b) = partition get_key leq x t in
     Tree a x b
 End
-val r = translate insert_def;
+val r = cml_trans insert_def;
 
 Definition merge_def:
 (merge get_key leq Empty h2 = h2) ∧
@@ -177,7 +177,7 @@ Termination
  full_simp_tac (srw_ss() ++ ARITH_ss) [partition_size]
 End
 
-val _ = translate merge_def
+val _ = cml_trans merge_def
 
 val merge_ind = fetch "-" "merge_ind"
 
@@ -185,7 +185,7 @@ Definition find_min_def:
 (find_min (Tree Empty x b) = x) ∧
 (find_min (Tree a x b) = find_min a)
 End
-val r = translate find_min_def;
+val r = cml_trans_pre "find_min_pre" find_min_def;
 
 val find_min_ind = fetch "-" "find_min_ind"
 
@@ -194,7 +194,7 @@ Definition delete_min_def:
 (delete_min (Tree (Tree Empty x b) y c) = Tree b y c) ∧
 (delete_min (Tree (Tree a x b) y c) = Tree (delete_min a) x (Tree b y c))
 End
-val r = translate delete_min_def;
+val r = cml_trans_pre "delete_min_pre" delete_min_def;
 
 val delete_min_ind = fetch "-" "delete_min_ind"
 
@@ -203,10 +203,10 @@ Definition use_heap_def:
 (use_heap (SUC n) h ⇔
   use_heap n (insert (\x.x) ((\x y. x < y) :num->num->bool) n (delete_min (insert (\x.x) ((\x y. x < y) :num->num->bool) (n + 400000) h))))
 End
-val r = translate use_heap_def;
+val r = cml_trans_pre "use_heap_pre" use_heap_def;
 
 Definition run_heap:
 run_heap ⇔ find_min (use_heap 1000 empty')
 End
-val r = translate (run_heap |> CONV_RULE (RHS_CONV EVAL));
+val r = cml_trans (run_heap |> CONV_RULE (RHS_CONV EVAL));
 

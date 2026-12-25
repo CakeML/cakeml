@@ -18,7 +18,7 @@ Definition thm_to_string_def:
   thm_to_string (ctxt:update list) (th:thm) = «thm here!»
 End
 
-val _ = translate thm_to_string_def;
+val _ = cml_trans thm_to_string_def;
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -62,6 +62,3 @@ Theorem EqualityType_TERM_TYPE = EqualityType_rule [] “:term”;
 Theorem EqualityType_THM_TYPE = EqualityType_rule [] “:thm”;
 
 Theorem EqualityType_UPDATE_TYPE = EqualityType_rule [] “:update”;
-
-val _ = (print_asts := true);
-

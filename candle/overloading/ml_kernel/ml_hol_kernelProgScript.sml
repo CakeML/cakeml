@@ -12,21 +12,21 @@ val _ = m_translation_extends "ml_hol_kernel_funsProg"
 
 (* Translation of functions used by e.g. the OpenTheory checker. *)
 
-val def = m_translate mk_eq_def;
-val res = translate aconv_def;
-val res = translate holKernelPmatchTheory.is_eq_def;
-val def = m_translate mk_fun_ty_def;
+val def = cml_m_trans mk_eq_def;
+val res = cml_trans aconv_def;
+val res = cml_trans holKernelPmatchTheory.is_eq_def;
+val def = cml_m_trans mk_fun_ty_def;
 
 val _ = next_ml_names := ["SYM"];
-val def = m_translate holKernelPmatchTheory.SYM_def;
+val def = cml_m_trans holKernelPmatchTheory.SYM_def;
 
 val _ = next_ml_names := ["PROVE_HYP"];
-val def = m_translate PROVE_HYP_def;
+val def = cml_m_trans PROVE_HYP_def;
 
 val _ = next_ml_names := ["ALPHA_THM"];
-val def = m_translate ALPHA_THM_def;
+val def = cml_m_trans ALPHA_THM_def;
 
-val def = m_translate context_def;
+val def = cml_m_trans context_def;
 
 val _ = ml_prog_update close_local_blocks;
 val _ = ml_prog_update (close_module NONE);
@@ -57,6 +57,3 @@ Theorem EqualityType_TERM_TYPE = EqualityType_rule [] “:term”;
 Theorem EqualityType_THM_TYPE = EqualityType_rule [] “:thm”;
 
 Theorem EqualityType_UPDATE_TYPE = EqualityType_rule [] “:update”;
-
-val _ = (print_asts := true);
-

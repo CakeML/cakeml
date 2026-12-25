@@ -3,6 +3,8 @@ all: $(DEFAULT_TARGETS) README.md
 
 sinclude $(CAKEMLDIR)/developers/readme.mk
 
+INCLUDES = heap
+
 ifdef POLY
-HOLHEAP = $(CAKEMLDIR)/basis/basis-heap
+HOLHEAP = heap/bootstrap-heap
 endif

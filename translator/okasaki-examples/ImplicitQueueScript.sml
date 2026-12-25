@@ -34,13 +34,13 @@ End
 Definition empty_def:
   empty = Shallow Zero
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 Definition is_empty_def:
   (is_empty (Shallow Zero) = T) /\
   (is_empty _ = F)
 End
-val r = translate is_empty_def;
+val r = cml_trans is_empty_def;
 
 Definition snoc_def:
   (snoc (Shallow Zero) y = Shallow (One y)) /\
@@ -48,14 +48,14 @@ Definition snoc_def:
   (snoc (Deep f m Zero) y = Deep f m (One y)) /\
   (snoc (Deep f m (One x)) y = Deep f (snoc m (Twice x y)) Zero)
 End
-val r = translate snoc_def;
+val r = cml_trans_pre "snoc_pre" snoc_def;
 
 Definition head_def:
   (head (Shallow (One x)) = x) /\
   (head (Deep (One x) m r) = x) /\
   (head (Deep (Two x y) m r) = x)
 End
-val r = translate head_def;
+val r = cml_trans_pre "head_pre" head_def;
 
 Definition tail_def:
   (tail (Shallow (One x)) = empty) /\
@@ -64,7 +64,7 @@ Definition tail_def:
      if is_empty q then Shallow r else
        case head q of Twice y z => Deep (Two y z) (tail q) r)
 End
-val r = translate tail_def;
+val r = cml_trans_pre "tail_pre" tail_def;
 
 (* verification *)
 

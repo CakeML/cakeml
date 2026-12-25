@@ -541,7 +541,10 @@ fun start_translation (translator_config : config) =
 
 
 (* Translation functions from ml_translatorLib *)
-val translate = ml_translatorLib.translate;
+val cml_trans = ml_translatorLib.cml_trans;
+val cml_trans_pre = ml_translatorLib.cml_trans_pre;
+val cml_auto_trans = ml_translatorLib.cml_auto_trans;
+val cml_auto_trans_pre = ml_translatorLib.cml_auto_trans_pre;
 val translation_extends = ml_translatorLib.translation_extends;
 val update_precondition = ml_translatorLib.update_precondition;
 
@@ -549,8 +552,12 @@ val update_precondition = ml_translatorLib.update_precondition;
 val register_type = ml_monad_translatorLib.register_type;
 val update_local_precondition =
   ml_monad_translatorLib.update_local_precondition;
-val m_translate = ml_monad_translatorLib.m_translate;
-val m_translate_run = ml_monad_translatorLib.m_translate_run;
+val cml_m_trans = ml_monad_translatorLib.cml_m_trans;
+val cml_m_trans_pre = ml_monad_translatorLib.cml_m_trans_pre;
+val cml_m_auto_trans = ml_monad_translatorLib.cml_m_auto_trans;
+val cml_m_auto_trans_pre = ml_monad_translatorLib.cml_m_auto_trans_pre;
+val cml_m_trans_run = ml_monad_translatorLib.cml_m_trans_run;
+val cml_m_trans_run_pre = ml_monad_translatorLib.cml_m_trans_run_pre;
 
 (* From ml_monadBaseLib *)
 val define_run = ml_monadBaseLib.define_run;

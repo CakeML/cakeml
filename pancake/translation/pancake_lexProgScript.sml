@@ -56,15 +56,15 @@ val _ = (find_def_for_const := def_of_const);
 
 val _ = register_type “:panLexer$token”;
 
-val _ = translate (next_atom_def |> REWRITE_RULE [GSYM sub_check_def]);
+val _ = cml_auto_trans_pre "next_atom_pre" (next_atom_def |> REWRITE_RULE [GSYM sub_check_def]);
 
-val _ = translate pancake_lex_def;
+val _ = cml_auto_trans_pre "pancake_lex_pre" pancake_lex_def;
 
-Theorem unhex_alt_1_side[local]:
-  ∀x. unhex_alt_1_side x
+Theorem unhex_alt_1_pre[local]:
+  ∀x. unhex_alt_1_pre x
 Proof
-  simp[Once (fetch "-" "unhex_alt_1_side_def"),
-       Once (fetch "from_wordProg" "unhex_side_def"),
+  simp[Once (fetch "-" "unhex_alt_1_pre_def"),
+       Once (fetch "from_wordProg" "unhex_pre_def"),
        isHexDigit_def]>>
   Cases>>
   fs[ORD_CHR]>>
@@ -72,54 +72,54 @@ Proof
   fs[]
 QED
 
-val _ = update_precondition unhex_alt_1_side;
+val _ = update_precondition unhex_alt_1_pre;
 
-Theorem num_from_dec_string_alt_1_side[local]:
-  ∀x. num_from_dec_string_alt_1_side x
+Theorem num_from_dec_string_alt_1_pre[local]:
+  ∀x. num_from_dec_string_alt_1_pre x
 Proof
-  simp [Once (fetch "-" "num_from_dec_string_alt_1_side_def"),
-        Once (fetch "from_wordProg" "s2n_side_def"),
-        hol_baseProgTheory.l2n_side,unhex_alt_1_side]
+  simp [Once (fetch "-" "num_from_dec_string_alt_1_pre_def"),
+        Once (fetch "from_wordProg" "s2n_pre_def"),
+        hol_baseProgTheory.l2n_pre,unhex_alt_1_pre]
 QED
 
-val _ = update_precondition num_from_dec_string_alt_1_side;
+val _ = update_precondition num_from_dec_string_alt_1_pre;
 
-Theorem next_atom_side[local]:
-  ∀x y. next_atom_side x y
+Theorem next_atom_pre[local]:
+  ∀x y. next_atom_pre x y
 Proof
   ho_match_mp_tac next_atom_ind>>
   rw []>>
-  simp [Once (fetch "-" "next_atom_side_def")]>>
+  simp [Once (fetch "-" "next_atom_pre_def")]>>
   rpt strip_tac >>
-  fs [num_from_dec_string_alt_1_side]
+  fs [num_from_dec_string_alt_1_pre]
 QED
 
-val _ = update_precondition next_atom_side;
+val _ = update_precondition next_atom_pre;
 
-Theorem next_token_side[local]:
-  ∀x y. next_token_side x y
+Theorem next_token_pre[local]:
+  ∀x y. next_token_pre x y
 Proof
-  simp [Once (fetch "-" "next_token_side_def"), next_atom_side]
+  simp [Once (fetch "-" "next_token_pre_def"), next_atom_pre]
 QED
 
-val _ = update_precondition next_token_side;
+val _ = update_precondition next_token_pre;
 
-Theorem pancake_lex_aux_side[local]:
-  ∀s n. pancake_lex_aux_side s n
+Theorem pancake_lex_aux_pre[local]:
+  ∀s n. pancake_lex_aux_pre s n
 Proof
   ho_match_mp_tac pancake_lex_aux_ind>>rw[]>>
-  simp [Once (fetch "-" "pancake_lex_aux_side_def"), next_token_side]
+  simp [Once (fetch "-" "pancake_lex_aux_pre_def"), next_token_pre]
 QED
 
-val _ = update_precondition pancake_lex_aux_side;
+val _ = update_precondition pancake_lex_aux_pre;
 
-Theorem pancake_lex_side[local]:
-  ∀x. pancake_lex_side x
+Theorem pancake_lex_pre[local]:
+  ∀x. pancake_lex_pre x
 Proof
-  simp[Once (fetch "-" "pancake_lex_side_def"), pancake_lex_aux_side]
+  simp[Once (fetch "-" "pancake_lex_pre_def"), pancake_lex_aux_pre]
 QED
 
-val _ = update_precondition pancake_lex_side;
+val _ = update_precondition pancake_lex_pre;
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 val _ = ml_translatorLib.clean_on_exit := true;

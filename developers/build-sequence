@@ -223,6 +223,7 @@ examples/template/translation
 examples/template/compilation
 
 translator/okasaki-examples
+translator/parallel-examples
 translator/other-examples
 translator/other-examples/auxiliary
 compiler/parsing/tests
@@ -241,6 +242,7 @@ compiler/benchmarks/cakeml_benchmarks/cakeml
 compiler/benchmarks/mlton_benchmarks/cakeml
 
 # compiler HOL bootstrap
+compiler/bootstrap/translation/heap
 compiler/bootstrap/translation
 compiler/bootstrap/translation/proofs
 pancake/translation

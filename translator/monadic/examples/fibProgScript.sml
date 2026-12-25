@@ -75,15 +75,15 @@ Definition fibm_def:
           od)
 End
 
-val res = m_translate hd_def
-val res = m_translate str_to_num_def
+val res = cml_m_trans hd_def
+val res = cml_m_trans_pre "str_to_num_pre" str_to_num_def
 
-val str_to_num_side = Q.prove (
-  `str_to_num_side st1 v2 <=> T`,
-  rw [fetch "-" "str_to_num_side_def"] >> intLib.COOPER_TAC
+val str_to_num_pre = Q.prove (
+  `str_to_num_pre st1 v2 <=> T`,
+  rw [fetch "-" "str_to_num_pre_def"] >> intLib.COOPER_TAC
   )
   |> update_precondition;
 
-val res = translate num_to_str_def
-val res = translate fiba_def
-val res = m_translate fibm_def
+val res = cml_trans num_to_str_def
+val res = cml_trans fiba_def
+val res = cml_m_trans fibm_def

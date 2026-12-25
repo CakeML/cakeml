@@ -10,13 +10,13 @@ Libs
 val _ = translation_extends"graphProg";
 
 (* The encoder *)
-val res = translate enc_string_def;
+val res = cml_trans enc_string_def;
 
-val res = translate unmapped_obj_def;
+val res = cml_trans unmapped_obj_def;
 
-val res = translate FOLDN_def;
+val res = cml_trans FOLDN_def;
 
-val res = translate full_encode_mcis_eq;
+val res = cml_trans full_encode_mcis_eq;
 
 (* parse input from f1 f2 and run encoder into pbc *)
 Quote add_cakeml:
@@ -131,18 +131,18 @@ Definition map_concl_to_string_def:
     | NONE => INL «c Unexpected conclusion for MCIS problem.\n»)
 End
 
-val res = translate (conv_concl_def |> REWRITE_RULE [GSYM sub_check_def]) ;
+val res = cml_trans_pre "conv_concl_pre" (conv_concl_def |> REWRITE_RULE [GSYM sub_check_def]) ;
 
-val conv_concl_side = Q.prove(
-  `∀x y. conv_concl_side x y <=> T`,
+val conv_concl_pre = Q.prove(
+  `∀x y. conv_concl_pre x y <=> T`,
   EVAL_TAC>>
   rw[]>>
   intLib.ARITH_TAC) |> update_precondition;
 
-val res = translate mcis_eq_str_def;
-val res = translate mcis_bound_str_def;
-val res = translate print_mcis_str_def;
-val res = translate map_concl_to_string_def;
+val res = cml_trans mcis_eq_str_def;
+val res = cml_trans mcis_bound_str_def;
+val res = cml_trans print_mcis_str_def;
+val res = cml_trans map_concl_to_string_def;
 
 Definition mk_prob_def:
   mk_prob objf = (NONE,objf):mlstring list option #
@@ -151,7 +151,7 @@ Definition mk_prob_def:
       (mlstring pbhd # (int # mlstring pbc$lit) list # int)) list
 End
 
-val res = translate mk_prob_def;
+val res = cml_trans mk_prob_def;
 
 Quote add_cakeml:
   fun check_unsat_3 f1 f2 f3 =
@@ -356,7 +356,7 @@ Definition usage_string_def:
   usage_string = «Usage: cake_pb_mcis <LAD file (pattern)> <LAD file (target)> <optional: PB proof file>\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Quote add_cakeml:
   fun main u =

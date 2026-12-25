@@ -84,44 +84,44 @@ val _ = start_dynamic_init_fixed_store_translation
 (*
  * Translate the register allocator
  *)
-val _ = m_translate st_ex_FOREACH_def;
-val _ = m_translate st_ex_MAP_def;
-val _ = m_translate st_ex_PARTITION_def;
-val _ = m_translate st_ex_FILTER_def;
+val _ = cml_m_trans st_ex_FOREACH_def;
+val _ = cml_m_trans st_ex_MAP_def;
+val _ = cml_m_trans st_ex_PARTITION_def;
+val _ = cml_m_trans st_ex_FILTER_def;
 
 (* MISC stuff, for standalone translation only
 
-val _ = translate lookup_def;
-val _ = translate insert_def;
-val _ = translate lrnext_def;
-val _ = translate foldi_def;
-val _ = translate toAList_def;
-val _ = translate map_def;
-val _ = translate COUNT_LIST_AUX_def
-val _ = translate COUNT_LIST_compute
+val _ = cml_trans lookup_def;
+val _ = cml_trans insert_def;
+val _ = cml_trans lrnext_def;
+val _ = cml_trans foldi_def;
+val _ = cml_trans toAList_def;
+val _ = cml_trans map_def;
+val _ = cml_trans COUNT_LIST_AUX_def
+val _ = cml_trans COUNT_LIST_compute
 
 *)
 
-val _ = translate list_remap_def;
-val _ = translate mk_bij_aux_def;
+val _ = cml_trans list_remap_def;
+val _ = cml_trans mk_bij_aux_def;
 
-val _ = translate mk_bij_def;
-val _ = translate is_phy_var_def;
-val _ = translate sp_default_def;
-val _ = translate extract_tag_def;
+val _ = cml_trans mk_bij_def;
+val _ = cml_trans is_phy_var_def;
+val _ = cml_trans sp_default_def;
+val _ = cml_trans extract_tag_def;
 
-val _ = m_translate dec_deg_def;
-val _ = m_translate dec_degree_def;
-val _ = m_translate add_simp_wl_def;
-val _ = m_translate add_spill_wl_def;
-val _ = m_translate add_freeze_wl_def;
-val _ = m_translate push_stack_def;
-val _ = m_translate add_unavail_moves_wl_def;
+val _ = cml_m_trans dec_deg_def;
+val _ = cml_m_trans dec_degree_def;
+val _ = cml_m_trans add_simp_wl_def;
+val _ = cml_m_trans add_spill_wl_def;
+val _ = cml_m_trans add_freeze_wl_def;
+val _ = cml_m_trans push_stack_def;
+val _ = cml_m_trans add_unavail_moves_wl_def;
 
-val _ = m_translate is_not_coalesced_def;
-val _ = m_translate split_degree_def;
-val _ = translate sort_moves_def;
-val _ = translate smerge_def;
+val _ = cml_m_trans is_not_coalesced_def;
+val _ = cml_m_trans split_degree_def;
+val _ = cml_trans sort_moves_def;
+val _ = cml_trans smerge_def;
 
 Theorem rewrite_subs[local]:
   (st_ex_MAP adj_ls_sub = st_ex_MAP (\v. adj_ls_sub v)) ∧
@@ -134,92 +134,92 @@ Proof
   metis_tac[ETA_AX]
 QED
 
-val _ = translate sorted_mem_def;
-val _ = translate sorted_split_def;
-val _ = translate sorted_diff_def;
+val _ = cml_trans sorted_mem_def;
+val _ = cml_trans sorted_split_def;
+val _ = cml_trans sorted_diff_def;
 
-val _ = m_translate (revive_moves_def |> REWRITE_RULE[rewrite_subs]);
+val _ = cml_m_trans (revive_moves_def |> REWRITE_RULE[rewrite_subs]);
 
-val _ = m_translate (unspill_def |> REWRITE_RULE [rewrite_subs]);
+val _ = cml_m_trans (unspill_def |> REWRITE_RULE [rewrite_subs]);
 
-val _ = m_translate do_simplify_def;
-val _ = m_translate inc_deg_def;
+val _ = cml_m_trans do_simplify_def;
+val _ = cml_m_trans inc_deg_def;
 
-val _ = translate sorted_insert_def;
-val _ = m_translate (insert_edge_def)
-val _ = m_translate list_insert_edge_def
+val _ = cml_trans sorted_insert_def;
+val _ = cml_m_trans (insert_edge_def)
+val _ = cml_m_trans list_insert_edge_def
 
-val _ = m_translate is_Fixed_def;
+val _ = cml_m_trans is_Fixed_def;
 
-val _ = m_translate (do_coalesce_real_def |> REWRITE_RULE [MEMBER_INTRO]);
+val _ = cml_m_trans (do_coalesce_real_def |> REWRITE_RULE [MEMBER_INTRO]);
 
-val _ = m_translate is_Atemp_def;
-val _ = m_translate is_Fixed_k_def;
-val _ = m_translate deg_or_inf_def;
-val _ = m_translate considered_var_def;
+val _ = cml_m_trans is_Atemp_def;
+val _ = cml_m_trans is_Fixed_k_def;
+val _ = cml_m_trans deg_or_inf_def;
+val _ = cml_m_trans considered_var_def;
 
-val _ = m_translate  (bg_ok_def |> REWRITE_RULE [MEMBER_INTRO,rewrite_subs])
+val _ = cml_m_trans  (bg_ok_def |> REWRITE_RULE [MEMBER_INTRO,rewrite_subs])
 
 (* TODO: something in the monadic translator automatically rewrites
   the ¬ (a ∧ b) check
   and then fails on the original def*)
 
-val _ = m_translate (consistency_ok_def |> REWRITE_RULE [MEMBER_INTRO,
+val _ = cml_m_trans (consistency_ok_def |> REWRITE_RULE [MEMBER_INTRO,
                            METIS_PROVE [] ``~(b1 /\ b2) <=> ~b1 \/ ~b2``]);
 
-val _ = m_translate coalesce_parent_def;
-val _ = m_translate coalesce_root_def;
-val _ = m_translate canonize_move_def;
-val _ = m_translate st_ex_FIRST_def;
-val _ = m_translate (respill_def |> REWRITE_RULE [MEMBER_INTRO]);
-val _ = m_translate do_coalesce_def;
+val _ = cml_m_trans coalesce_parent_def;
+val _ = cml_m_trans coalesce_root_def;
+val _ = cml_m_trans canonize_move_def;
+val _ = cml_m_trans st_ex_FIRST_def;
+val _ = cml_m_trans (respill_def |> REWRITE_RULE [MEMBER_INTRO]);
+val _ = cml_m_trans do_coalesce_def;
 
-val _ = m_translate reset_move_related_def;
-val _ = m_translate (do_prefreeze_def |> REWRITE_RULE [rewrite_subs]);
-val _ = m_translate do_freeze_def;
+val _ = cml_m_trans reset_move_related_def;
+val _ = cml_m_trans (do_prefreeze_def |> REWRITE_RULE [rewrite_subs]);
+val _ = cml_m_trans do_freeze_def;
 
-val _ = translate ratio_lt_def;
-val _ = m_translate st_ex_list_MIN_cost_def;
-val _ = m_translate st_ex_list_MAX_deg_def;
-val _ = m_translate do_spill_def;
+val _ = cml_trans ratio_lt_def;
+val _ = cml_m_trans st_ex_list_MIN_cost_def;
+val _ = cml_m_trans st_ex_list_MAX_deg_def;
+val _ = cml_m_trans do_spill_def;
 
-val _ = m_translate (do_step_def |> SIMP_RULE std_ss []);
+val _ = cml_m_trans (do_step_def |> SIMP_RULE std_ss []);
 
-val _ = m_translate rpt_do_step_def;
-val _ = m_translate remove_colours_def;
-val _ = m_translate assign_Atemp_tag_def;
-val _ = m_translate assign_Atemps_def;
+val _ = cml_m_trans rpt_do_step_def;
+val _ = cml_m_trans remove_colours_def;
+val _ = cml_m_trans assign_Atemp_tag_def;
+val _ = cml_m_trans assign_Atemps_def;
 
-val _ = translate tag_col_def;
-val _ = translate unbound_colour_def;
+val _ = cml_trans tag_col_def;
+val _ = cml_trans unbound_colour_def;
 
-val _ = m_translate (assign_Stemp_tag_def |> REWRITE_RULE [rewrite_subs]);
-val _ = m_translate assign_Stemps_def;
-val _ = m_translate (first_match_col_def |> REWRITE_RULE [MEMBER_INTRO]);
-val _ = m_translate biased_pref_def;
-val _ = m_translate neg_first_match_col_def;
-val _ = m_translate neg_biased_pref_def;
-val _ = m_translate clique_insert_edge_def;
-val _ = m_translate (extend_clique_def |> REWRITE_RULE [MEMBER_INTRO]);
-val _ = m_translate (mk_graph_def |> REWRITE_RULE [MEMBER_INTRO]);
-val _ = m_translate extend_graph_def;
-val _ = m_translate mk_tags_def;
-val _ = m_translate init_ra_state_def;
-val _ = m_translate do_upd_coalesce_def;
-val _ = m_translate (init_alloc1_heu_def |> REWRITE_RULE [rewrite_subs]);
-val _ = m_translate do_alloc1_def;
-val _ = m_translate extract_color_def;
+val _ = cml_m_trans (assign_Stemp_tag_def |> REWRITE_RULE [rewrite_subs]);
+val _ = cml_m_trans assign_Stemps_def;
+val _ = cml_m_trans (first_match_col_def |> REWRITE_RULE [MEMBER_INTRO]);
+val _ = cml_m_trans biased_pref_def;
+val _ = cml_m_trans neg_first_match_col_def;
+val _ = cml_m_trans neg_biased_pref_def;
+val _ = cml_m_trans clique_insert_edge_def;
+val _ = cml_m_trans (extend_clique_def |> REWRITE_RULE [MEMBER_INTRO]);
+val _ = cml_m_trans (mk_graph_def |> REWRITE_RULE [MEMBER_INTRO]);
+val _ = cml_m_trans extend_graph_def;
+val _ = cml_m_trans mk_tags_def;
+val _ = cml_m_trans init_ra_state_def;
+val _ = cml_m_trans do_upd_coalesce_def;
+val _ = cml_m_trans (init_alloc1_heu_def |> REWRITE_RULE [rewrite_subs]);
+val _ = cml_m_trans do_alloc1_def;
+val _ = cml_m_trans extract_color_def;
 
-val _ = translate pri_move_insert_def;
-val _ = translate undir_move_insert_def;
-val _ = translate moves_to_sp_def;
-val _ = translate resort_moves_def;
+val _ = cml_trans pri_move_insert_def;
+val _ = cml_trans undir_move_insert_def;
+val _ = cml_trans moves_to_sp_def;
+val _ = cml_trans resort_moves_def;
 
-val _ = m_translate (full_consistency_ok_def |> REWRITE_RULE [MEMBER_INTRO,
+val _ = cml_m_trans (full_consistency_ok_def |> REWRITE_RULE [MEMBER_INTRO,
                            METIS_PROVE [] ``~(b1 /\ b2) <=> ~b1 \/ ~b2``]);
-val _ = translate update_move_def;
-val _ = translate coalescable_moves_def;
-val _ = m_translate do_reg_alloc_def;
+val _ = cml_trans update_move_def;
+val _ = cml_trans coalescable_moves_def;
+val _ = cml_m_trans do_reg_alloc_def;
 
 (* Finish the monadic translation *)
 (* Rewrite reg_alloc_aux before giving it to the monadic translator *)
@@ -244,10 +244,10 @@ Proof
 QED
 
 val def = reg_alloc_aux_trans_def
-val _ = m_translate_run reg_alloc_aux_trans_def;
+val _ = cml_m_trans_run reg_alloc_aux_trans_def;
 
 (* The final function used by the compiler *)
-val _ = translate reg_alloc_def;
+val _ = cml_trans reg_alloc_def;
 
 (* === Translation of linear scan register allocator === *)
 
@@ -299,10 +299,10 @@ val _ = start_dynamic_init_fixed_store_translation
 
 (* Translate basics *)
 
-val res = translate numset_list_delete_def;
-val res = translate linear_scanTheory.numset_list_insert_def;
-val res = translate is_stack_var_def;
-val res = translate is_phy_var_def;
+val res = cml_trans numset_list_delete_def;
+val res = cml_trans linear_scanTheory.numset_list_insert_def;
+val res = cml_trans is_stack_var_def;
+val res = cml_trans is_phy_var_def;
 
 (* Translate linear scan register allocator *)
 
@@ -321,68 +321,68 @@ Proof
   \\ Induct \\ fs [map_colors_sub_def,st_ex_MAP_def]
 QED
 
-val res = m_translate linear_scanTheory.spill_register_def;
-val res = m_translate linear_scanTheory.MAP_colors_def;
-val res = m_translate linear_scanTheory.st_ex_FOLDL_def;
-val res = m_translate map_colors_sub_def;
-val res = m_translate linear_scanTheory.remove_inactive_intervals_def;
+val res = cml_m_trans linear_scanTheory.spill_register_def;
+val res = cml_m_trans linear_scanTheory.MAP_colors_def;
+val res = cml_m_trans linear_scanTheory.st_ex_FOLDL_def;
+val res = cml_m_trans map_colors_sub_def;
+val res = cml_m_trans linear_scanTheory.remove_inactive_intervals_def;
 
-val res = translate linear_scanTheory.linear_reg_alloc_pass1_initial_state_def;
-val res = translate linear_scanTheory.linear_reg_alloc_pass2_initial_state_def;
-val res = translate linear_scanTheory.add_active_interval_def;
-val res = translate linear_scanTheory.find_color_in_list_def;
-val res = translate linear_scanTheory.find_color_in_colornum_def;
-val res = translate linear_scanTheory.find_color_def;
-val res = m_translate linear_scanTheory.color_register_def;
-val res = m_translate linear_scanTheory.find_last_stealable_def;
-val res = m_translate linear_scanTheory.find_spill_def;
-val res = m_translate (linear_scanTheory.linear_reg_alloc_step_aux_def
+val res = cml_trans linear_scanTheory.linear_reg_alloc_pass1_initial_state_def;
+val res = cml_trans linear_scanTheory.linear_reg_alloc_pass2_initial_state_def;
+val res = cml_trans linear_scanTheory.add_active_interval_def;
+val res = cml_trans linear_scanTheory.find_color_in_list_def;
+val res = cml_trans linear_scanTheory.find_color_in_colornum_def;
+val res = cml_trans linear_scanTheory.find_color_def;
+val res = cml_m_trans linear_scanTheory.color_register_def;
+val res = cml_m_trans linear_scanTheory.find_last_stealable_def;
+val res = cml_m_trans linear_scanTheory.find_spill_def;
+val res = cml_m_trans (linear_scanTheory.linear_reg_alloc_step_aux_def
                        |> REWRITE_RULE [MEMBER_INTRO]);
-val res = m_translate (linear_scanTheory.linear_reg_alloc_step_pass1_def
+val res = cml_m_trans (linear_scanTheory.linear_reg_alloc_step_pass1_def
                        |> REWRITE_RULE [GSYM map_colors_sub_eq]);
-val res = m_translate (linear_scanTheory.linear_reg_alloc_step_pass2_def
+val res = cml_m_trans (linear_scanTheory.linear_reg_alloc_step_pass2_def
                        |> REWRITE_RULE [GSYM map_colors_sub_eq]);
 
-val res = m_translate linear_scanTheory.find_reg_exchange_def;
-val res = m_translate linear_scanTheory.apply_reg_exchange_def;
+val res = cml_m_trans linear_scanTheory.find_reg_exchange_def;
+val res = cml_m_trans linear_scanTheory.apply_reg_exchange_def;
 
-val res = m_translate linear_scanTheory.list_to_sorted_regs_def;
+val res = cml_m_trans linear_scanTheory.list_to_sorted_regs_def;
 
-val res = m_translate linear_scanTheory.swap_regs_def;
-val res = m_translate linear_scanTheory.partition_regs_def;
+val res = cml_m_trans linear_scanTheory.swap_regs_def;
+val res = cml_m_trans linear_scanTheory.partition_regs_def;
 
-val res = m_translate linear_scanTheory.sort_regs_def;
-val res = m_translate linear_scanTheory.sorted_regs_to_list_def;
+val res = cml_m_trans linear_scanTheory.sort_regs_def;
+val res = cml_m_trans linear_scanTheory.sorted_regs_to_list_def;
 
-val res = translate linear_scanTheory.sort_moves_rev_def;
+val res = cml_trans linear_scanTheory.sort_moves_rev_def;
 
-val res = m_translate linear_scanTheory.edges_to_adjlist_def;
-val res = m_translate linear_scanTheory.st_ex_FILTER_good_def;
+val res = cml_m_trans linear_scanTheory.edges_to_adjlist_def;
+val res = cml_m_trans linear_scanTheory.st_ex_FILTER_good_def;
 
-val res = m_translate (linear_scanTheory.linear_reg_alloc_intervals_def)
+val res = cml_m_trans (linear_scanTheory.linear_reg_alloc_intervals_def)
 
-val res = m_translate linear_scanTheory.extract_coloration_def;
-val res = translate linear_scanTheory.find_bijection_init_def;
-val res = translate linear_scanTheory.find_bijection_step_def;
-val res = translate linear_scanTheory.apply_bijection_def;
+val res = cml_m_trans linear_scanTheory.extract_coloration_def;
+val res = cml_trans linear_scanTheory.find_bijection_init_def;
+val res = cml_trans linear_scanTheory.find_bijection_step_def;
+val res = cml_trans linear_scanTheory.apply_bijection_def;
 
-val res = m_translate linear_scanTheory.numset_list_add_if_lt_monad_def;
-val res = m_translate linear_scanTheory.numset_list_add_if_gt_monad_def;
-val res = m_translate linear_scanTheory.get_intervals_ct_monad_aux_def;
-val res = m_translate linear_scanTheory.get_intervals_ct_monad_def;
-val res = m_translate linear_scanTheory.linear_reg_alloc_and_extract_coloration_def;
-val res = m_translate_run linear_scanTheory.run_linear_reg_alloc_intervals_def;
+val res = cml_m_trans linear_scanTheory.numset_list_add_if_lt_monad_def;
+val res = cml_m_trans linear_scanTheory.numset_list_add_if_gt_monad_def;
+val res = cml_m_trans linear_scanTheory.get_intervals_ct_monad_aux_def;
+val res = cml_m_trans linear_scanTheory.get_intervals_ct_monad_def;
+val res = cml_m_trans linear_scanTheory.linear_reg_alloc_and_extract_coloration_def;
+val res = cml_m_trans_run linear_scanTheory.run_linear_reg_alloc_intervals_def;
 
-val res = translate linear_scanTheory.get_live_tree_def;
-val res = translate linear_scanTheory.get_live_backward_def;
-val res = translate linear_scanTheory.fix_domination_def;
-val res = translate linear_scanTheory.numset_list_add_if_def;
-val res = translate linear_scanTheory.numset_list_add_if_lt_def;
-val res = translate linear_scanTheory.numset_list_add_if_gt_def;
-val res = translate linear_scanTheory.get_intervals_def;
-val res = translate linear_scanTheory.find_bijection_clash_tree_def;
-val res = translate linear_scanTheory.apply_bij_on_clash_tree_def;
-val res = translate linear_scanTheory.size_of_clash_tree_def;
-val res = translate linear_scanTheory.linear_scan_reg_alloc_def;
+val res = cml_trans linear_scanTheory.get_live_tree_def;
+val res = cml_trans linear_scanTheory.get_live_backward_def;
+val res = cml_trans linear_scanTheory.fix_domination_def;
+val res = cml_trans linear_scanTheory.numset_list_add_if_def;
+val res = cml_trans linear_scanTheory.numset_list_add_if_lt_def;
+val res = cml_trans linear_scanTheory.numset_list_add_if_gt_def;
+val res = cml_trans linear_scanTheory.get_intervals_def;
+val res = cml_trans linear_scanTheory.find_bijection_clash_tree_def;
+val res = cml_trans linear_scanTheory.apply_bij_on_clash_tree_def;
+val res = cml_trans linear_scanTheory.size_of_clash_tree_def;
+val res = cml_trans linear_scanTheory.linear_scan_reg_alloc_def;
 
 val _ = (ml_translatorLib.clean_on_exit := true);

@@ -432,10 +432,44 @@ fun xspec_in_db f : (string * string * spec_kind * thm) option =
          | NONE => fail())
     | _ => NONE
 
+(* A translator certificate can require the function arguments of the
+   function to satisfy preconditions, given by variables P in invariants
+   And a P (see cml_trans_ho_pre). As a specification, these are
+   instantiated with preconditions that always hold, which gives the
+   specification for total function arguments. *)
+fun total_fn_args_rule th0 = let
+  val th = SPEC_ALL th0
+  val And_tm = prim_mk_const {Thy = "ml_translator", Name = "And"}
+  fun pre_var tm =
+    case strip_comb tm of
+      (c, [_, p]) => if same_const c And_tm then
+                       let val h = fst (strip_comb p)
+                       in if is_var h then SOME h else NONE end
+                     else NONE
+    | _ => NONE
+  val hyp_vars = free_varsl (hyp th)
+  val ps = find_terms (isSome o pre_var) (concl th)
+           |> List.mapPartial pre_var
+           |> filter (fn v => not (tmem v hyp_vars))
+           |> op_mk_set aconv
+  fun total p = let
+    val tys = fst (strip_fun (type_of p))
+    val xs = map (fn (i, ty) => mk_var ("x" ^ Int.toString i, ty))
+                 (zip (List.tabulate (length tys, I)) tys)
+    in p |-> list_mk_abs (xs, T) end
+  in if null ps then th0 else
+       INST (map total ps) th
+       |> CONV_RULE (DEPTH_CONV BETA_CONV)
+       |> REWRITE_RULE [ml_translatorTheory.And_T,
+                        ml_translatorTheory.FUN_QUANT_SIMP,
+                        ml_translatorTheory.PRECONDITION_T]
+  end
+
 fun cf_spec ctxt (ffi_ty : hol_type) (kind : spec_kind) (spec : thm) : thm =
   case kind of
       CF_spec => spec
-    | Translator_spec => app_of_Arrow_rule ctxt ffi_ty spec
+    | Translator_spec =>
+        app_of_Arrow_rule ctxt ffi_ty (total_fn_args_rule spec)
 
 (* todo: variants *)
 fun xspec ffi_ty f (ttac: thm_tactic) (g as (asl, w)) ctxt =

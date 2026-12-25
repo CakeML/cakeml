@@ -63,4 +63,4 @@ An example showing how to use the monadic translator with
 references, arrays and exceptions.
 
 [test_runScript.sml](test_runScript.sml):
-An example showing how to make use of m_translate_run
+An example showing how to make use of cml_m_trans_run

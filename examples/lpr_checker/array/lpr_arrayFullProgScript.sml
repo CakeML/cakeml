@@ -13,25 +13,25 @@ val _ = diminish_srw_ss ["ABBREV"]
 
 val _ = translation_extends"lpr_arrayParsingProg";
 
-val _ = translate parse_header_line_def;
+val _ = cml_trans_pre "parse_header_line_pre" parse_header_line_def;
 
-val parse_header_line_side = Q.prove(`
-   ∀x. parse_header_line_side x= T`,
-  rw[definition"parse_header_line_side_def"]>>
+val parse_header_line_pre = Q.prove(`
+   ∀x. parse_header_line_pre x= T`,
+  rw[definition"parse_header_line_pre_def"]>>
   intLib.ARITH_TAC)
   |> update_precondition;
 
-val _ = translate parse_clause_aux_def;
-val _ = translate parse_clause_def;
+val _ = cml_trans parse_clause_aux_def;
+val _ = cml_trans parse_clause_def;
 
-val _ = translate nocomment_line_def;
+val _ = cml_trans nocomment_line_def;
 
 Definition format_dimacs_failure_def:
   format_dimacs_failure (lno:num) s =
   «c DIMACS parse failed at line: » ^ toString lno ^ «. Reason: » ^ s ^ «\n»
 End
 
-val _ = translate format_dimacs_failure_def;
+val _ = cml_trans format_dimacs_failure_def;
 
 val inputLineTokens_specialize =
   inputLineTokens_spec_lines
@@ -458,7 +458,7 @@ Definition usage_string_def:
   usage_string = strlit ^usage_string_tm
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 val _ = register_type``:step``;
 
@@ -627,7 +627,7 @@ Definition mapf_def:
   mapf ls = MAP FST (ls: (int list # num list) list)
 End
 
-val _ = translate mapf_def;
+val _ = cml_trans mapf_def;
 
 Quote add_cakeml:
   fun check_lpr_range_arr fname fml inds earr mv n pf i j =
@@ -817,15 +817,15 @@ QED
   4 args (CNF file, top-level proof, range a-b, LPR proof file)
 *)
 
-val _ = translate parse_proofstep_def;
-val _ = translate parse_proof_toks_aux_def;
-val _ = translate parse_proof_toks_def;
+val _ = cml_trans parse_proofstep_def;
+val _ = cml_trans parse_proof_toks_aux_def;
+val _ = cml_trans parse_proof_toks_def;
 
 Definition noparse_string_def:
   noparse_string f s = concat[«c Input file: »;f;« unable to parse in format: »; s;«\n»]
 End
 
-val r = translate noparse_string_def;
+val r = cml_trans noparse_string_def;
 
 (* parse_proof with simple wrapper *)
 Quote add_cakeml:
@@ -870,7 +870,7 @@ Definition transformation_err_def:
   concat[«c transformation clause: »;print_clause cl;«c not derived at end of proof\n»]
 End
 
-val _ = translate transformation_err_def;
+val _ = cml_trans transformation_err_def;
 
 Quote add_cakeml:
   fun check_unsat_3 f1 f2 f3 =
@@ -899,13 +899,13 @@ Definition check_cond_def:
   check_cond i j pf = (i ≤ j ∧ j ≤ LENGTH pf)
 End
 
-val _ = translate check_cond_def;
+val _ = cml_trans check_cond_def;
 
 Definition success_str_def:
   success_str cnf_md5 proof_md5 rng = expected_prefix cnf_md5 proof_md5 ^ rng ^ «\n»
 End
 
-val _ = translate success_str_def;
+val _ = cml_trans success_str_def;
 
 Definition parse_rng_or_check_def:
   parse_rng_or_check rngc =
@@ -913,9 +913,9 @@ Definition parse_rng_or_check_def:
   else OPTION_MAP INR (parse_rng rngc)
 End
 
-val _ = translate parse_rng_or_check_def;
+val _ = cml_trans parse_rng_or_check_def;
 
-val _ = translate print_rng_def;
+val _ = cml_trans print_rng_def;
 
 Quote add_cakeml:
   fun check_unsat_4 f1 f2 rng f3 =

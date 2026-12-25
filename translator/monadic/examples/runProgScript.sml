@@ -30,12 +30,12 @@ val _ = temp_tight_equality ();
 Definition test1_def:
   test1 x = do y <- get_the_num; return (x + y) od
 End
-val test1_v_th = m_translate test1_def;
+val test1_v_th = cml_m_trans test1_def;
 
 Definition test2_def:
   test2 (x : num) y = return (x + y)
 End
-val test2_v_th = m_translate test2_def;
+val test2_v_th = cml_m_trans test2_def;
 
 Definition test3_def:
 test3 n m z =
@@ -45,30 +45,30 @@ test3 n m z =
        return x
    od
 End
-val test3_v_th = m_translate test3_def;
+val test3_v_th = cml_m_trans test3_def;
 
 (* Several non recursive functions *)
 Definition run_test3_def:
   run_test3 n m z refs = run (test3 n m z) refs
 End
 
-val run_test3_v_th = m_translate_run run_test3_def;
+val run_test3_v_th = cml_m_trans_run run_test3_def;
 Definition test3'_def:
   test3' (n, m, z, refs) = run_test3 n m z refs :(num, unit) exc
 End
-val res = translate test3'_def;
+val res = cml_trans test3'_def;
 
 (* Recursive function *)
 Definition test4_def:
   test4 (x::l) = do y <- test4 l; return (x + y) od /\
   test4 []     = return (0 : num)
 End
-val test4_v_th = m_translate test4_def;
+val test4_v_th = cml_m_trans test4_def;
 
 Definition run_test4_def:
   run_test4 l state = run (test4 l) state
 End
-val run_test4_v_thm = m_translate_run run_test4_def;
+val run_test4_v_thm = cml_m_trans_run run_test4_def;
 
 (* Mutual recursion *)
 Datatype:
@@ -87,34 +87,34 @@ Definition data_length_def:
       return (y1 + y2)
     od
 End
-val data_length_v_th = m_translate data_length_def;
+val data_length_v_th = cml_m_trans data_length_def;
 
 Definition run_data_length1_def:
   run_data_length d state = run (data_length1 d) state
 End
-val run_data_length1_v_thm = m_translate_run run_data_length1_def;
+val run_data_length1_v_thm = cml_m_trans_run run_data_length1_def;
 
 (* Other test *)
 Definition test6_def:
   test6 (x::l) = do y <- test6 l; z <- test1 x; return (x + y + z) od /\
   test6 []     = return (0 : num)
 End
-val test6_v_th = m_translate test6_def;
+val test6_v_th = cml_m_trans test6_def;
 
 Definition run_test6_def:
   run_test6 l state = run (test6 l) state
 End
-val run_test6_v_th = m_translate_run run_test6_def;
+val run_test6_v_th = cml_m_trans_run run_test6_def;
 
 (* Mix standard and monadic functions *)
-val LENGTH_v_thm = translate LENGTH;
+val LENGTH_v_thm = cml_trans LENGTH;
 
 Definition test7_def:
   test7 x l = do y <- test1 x; return (y + (LENGTH l)) od
 End
-val test7_v_thm = m_translate test7_def;
+val test7_v_thm = cml_m_trans test7_def;
 
 Definition run_test7_def:
   run_test7 x l state = run (test7 x l) state
 End
-val run_test7_v_thm = m_translate_run run_test7_def;
+val run_test7_v_thm = cml_m_trans_run run_test7_def;

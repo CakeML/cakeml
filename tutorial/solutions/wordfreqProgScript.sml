@@ -92,16 +92,16 @@ QED
 
 (* Translation of wordfreq helper functions *)
 
-val res = translate FOLDL;
-val res = translate lookup0_def;
-val res = translate insert_word_def;
-val res = translate (insert_line_def |> REWRITE_RULE[splitwords_def]);
+val res = cml_trans FOLDL;
+val res = cml_trans lookup0_def;
+val res = cml_trans insert_word_def;
+val res = cml_trans (insert_line_def |> REWRITE_RULE[splitwords_def]);
 
 Definition format_output_def:
   format_output (k,v) = concat [k; «: »; toString (&v); «\n»]
 End
 
-val res = translate format_output_def;
+val res = cml_trans format_output_def;
 
 Definition empty_def:
   empty = mlmap$empty compare
@@ -112,8 +112,8 @@ Definition compute_wordfreq_output_def:
     MAP format_output (toAscList (FOLDL insert_line empty input_lines))
 End
 
-val res = translate (empty_def |> SRULE [mlmapTheory.empty_def, balanced_mapTheory.empty_def]);
-val res = translate compute_wordfreq_output_def;
+val res = cml_trans (empty_def |> SRULE [mlmapTheory.empty_def, balanced_mapTheory.empty_def]);
+val res = cml_trans compute_wordfreq_output_def;
 
 (* Main wordfreq implementation *)
 
@@ -184,7 +184,7 @@ QED
 (* Now we can define a function that is the unique valid output for a given
    file_contents. Note that this function does not have a computable
    definition. So we cannot use it directly as our implementation.
-   (translate wordfreq_output_spec_def will fail.)
+   (cml_trans wordfreq_output_spec_def will fail.)
 *)
 
 val wordfreq_output_spec_def =

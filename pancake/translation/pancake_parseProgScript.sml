@@ -57,45 +57,45 @@ val _ = (find_def_for_const := def_of_const);
 val _ = register_type “:(panLexer$token, pancakeNT, location$locs) parsetree”;
 val _ = register_type “:pancakeNT”;
 
-val _ = translate $ INST_TYPE [alpha|->“:panLexer$token”,
+val _ = cml_trans $ INST_TYPE [alpha|->“:panLexer$token”,
                              beta|->“:(panLexer$token, pancakeNT, location$locs) parsetree list”,
                              gamma|->“:string”] mknt_def
 
-val _ = translate $ INST_TYPE [alpha|->“:string list”] extract_sum_def
+val _ = cml_trans $ INST_TYPE [alpha|->“:string list”] extract_sum_def
 
-val _ = translate extract_sum_def
+val _ = cml_trans extract_sum_def
 
-val _ = translate $ INST_TYPE [alpha|->“:panLexer$token”,
+val _ = cml_trans $ INST_TYPE [alpha|->“:panLexer$token”,
                              beta|->“:(panLexer$token, pancakeNT, location$locs) parsetree list”,
                              gamma|->“:string”] choicel_def;
 
-val _ = translate choicel_def;
+val _ = cml_trans choicel_def;
 
-val _ = translate pegf_def;
+val _ = cml_trans pegf_def;
 
-val _ = translate seql_def;
+val _ = cml_trans seql_def;
 
-val _ = translate consume_tok_def;
+val _ = cml_trans consume_tok_def;
 
-val _ = translate mknode_def;
+val _ = cml_auto_trans mknode_def;
 
-val _ = translate mksubtree_def;
+val _ = cml_trans mksubtree_def;
 
-val _ = translate mkleaf_def;
+val _ = cml_trans mkleaf_def;
 
-val _ = translate keep_tok_def;
+val _ = cml_trans keep_tok_def;
 
-val _ = translate keep_kw_def;
+val _ = cml_trans keep_kw_def;
 
-val _ = translate consume_kw_def;
+val _ = cml_trans consume_kw_def;
 
-val _ = translate keep_ident_def;
+val _ = cml_trans keep_ident_def;
 
-val _ = translate try_def;
+val _ = cml_trans try_def;
 
-val _ = translate keep_nat_def;
+val _ = cml_trans keep_nat_def;
 
-val _ = translate keep_int_def;
+val _ = cml_trans keep_int_def;
 
 (* add_Dlet only accepts top-level vals whose code does not call functions
    (no_ptr_eq), so try_ProgNT is translated with its combinators unfolded
@@ -107,7 +107,7 @@ Proof
   simp [consume_tok_def, FUN_EQ_THM]
 QED
 
-val _ = translate (REWRITE_RULE [choicel_def, seql_def, pegf_def,
+val _ = cml_trans (REWRITE_RULE [choicel_def, seql_def, pegf_def,
                                  consume_tok_eta, mknt_def, mkleaf_def,
                                  FST, SND, FOLDR] try_ProgNT_def);
 
@@ -140,18 +140,18 @@ End
 val r = peg_pancake_rules_def
   |> RW [pancake_peg_def, oneline OPTION_BIND_def]
   |> SRULE [FUPDATE_LIST, option_CASE_FLOOKUP_SIMP, FOLDL]
-  |> translate;
+  |> cml_auto_trans;
 
 val r = parse_def
   |> RW [pegexecTheory.peg_exec_def, GSYM peg_pancake_rules_def,
          pegexecTheory.coreloop_def, INTRO_FLOOKUP]
   |> SRULE [pancake_peg_def]
-  |> with_flag (use_long_names, true) translate;
+  |> with_flag (use_long_names, true) (cml_auto_trans_pre "panpeg_parse_pre");
 
-Theorem panpeg_parse_side_lemma:
-  !x. panpeg_parse_side x = T
+Theorem panpeg_parse_pre_lemma:
+  !x. panpeg_parse_pre x = T
 Proof
-  SIMP_TAC std_ss [fetch "-" "panpeg_parse_side_def"]
+  SIMP_TAC std_ss [fetch "-" "panpeg_parse_pre_def"]
   \\ rpt strip_tac
   \\ assume_tac PEG_wellformed
   \\ drule_then strip_assume_tac pegexecTheory.peg_exec_total
@@ -170,7 +170,7 @@ Proof
   \\ simp [pancake_peg_def, SF ETA_ss]
 QED
 
-val _ = update_precondition panpeg_parse_side_lemma;
+val _ = update_precondition panpeg_parse_pre_lemma;
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 

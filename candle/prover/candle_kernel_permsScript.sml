@@ -15,7 +15,7 @@ val eval_nsLookup_tac =
   rewrite_tac [ml_progTheory.nsLookup_merge_env]
   \\ CONV_TAC(DEPTH_CONV ml_progLib.nsLookup_conv)
 
-(* Functions translated with 'translate' should be proved for any ps *)
+(* Functions translated with 'cml_trans' should be proved for any ps *)
 
 Theorem perms_ok_word8_fromint_v[simp]:
   perms_ok ps word8_fromint_v
@@ -1525,7 +1525,7 @@ Proof
   >> rw [perms_ok_def]
 QED
 
-(* Functions translated with 'm_translate' should be proved for kernel_perms *)
+(* Functions translated with 'cml_m_trans' should be proved for kernel_perms *)
 
 Theorem perms_ok_the_type_constants[simp]:
   perms_ok kernel_perms the_type_constants

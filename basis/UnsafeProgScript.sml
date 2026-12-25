@@ -51,16 +51,16 @@ Definition vsub_def[simp]:
 End
 
 val _ = (next_ml_names := ["vsub"]);
-val _ = translate vsub_def;
-val _ = update_precondition (fetch "-" "vsub_side_def");
+val _ = cml_trans_pre "vsub_pre" vsub_def;
+val _ = update_precondition (fetch "-" "vsub_pre_def");
 
 Definition unsafe_strsub_def[simp]:
   unsafe_strsub s n = strsub_unsafe s n
 End
 
 val _ = (next_ml_names := ["strsub"]);
-val _ = translate unsafe_strsub_def;
-val _ = update_precondition (fetch "-" "unsafe_strsub_side_def");
+val _ = cml_trans_pre "unsafe_strsub_pre" unsafe_strsub_def;
+val _ = update_precondition (fetch "-" "unsafe_strsub_pre_def");
 
 val _ = ml_prog_update (open_module "Arith");
 

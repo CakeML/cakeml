@@ -74,7 +74,7 @@ Definition test1_def:
       return (x + y)
   od
 End
-val test1_v_thm = test1_def |> m_translate;
+val test1_v_thm = test1_def |> cml_m_trans;
 
 Definition test2_def:
   test2 n =
@@ -83,7 +83,7 @@ Definition test2_def:
       return x
   od
 End
-val test2_v_thm = test2_def |> m_translate;
+val test2_v_thm = test2_def |> cml_m_trans;
 
 Definition test3_def:
   test3 n =
@@ -92,22 +92,22 @@ Definition test3_def:
       return x
   od
 End
-val test3_v_thm = test3_def |> m_translate;
+val test3_v_thm = test3_def |> cml_m_trans;
 
 Definition test4_def:
   test4 n x = update_rarray1 n x
 End
-val test4_v_thm = test4_def |> m_translate;
+val test4_v_thm = test4_def |> cml_m_trans;
 
 Definition test5_def:
   test5 n x = update_farray1 n x
 End
-val test5_v_thm = test5_def |> m_translate;
+val test5_v_thm = test5_def |> cml_m_trans;
 
 Definition test6_def:
   test6 n x = alloc_rarray1 n x
 End
-val test6_v_thm = test6_def |> m_translate;
+val test6_v_thm = test6_def |> cml_m_trans;
 
 (* word8 list arrays are stored as CakeML byte arrays *)
 Definition test7_def:
@@ -118,7 +118,7 @@ Definition test7_def:
       fbarray_length
   od
 End
-val test7_v_thm = test7_def |> m_translate;
+val test7_v_thm = test7_def |> cml_m_trans;
 
 Definition test8_def:
   test8 n =
@@ -129,7 +129,7 @@ Definition test8_def:
       rbarray_length
   od
 End
-val test8_v_thm = test8_def |> m_translate;
+val test8_v_thm = test8_def |> cml_m_trans;
 
 (* bool list arrays are stored as CakeML byte arrays, 8 bools per byte *)
 Definition test9_def:
@@ -140,7 +140,7 @@ Definition test9_def:
       fbits_length
   od
 End
-val test9_v_thm = test9_def |> m_translate;
+val test9_v_thm = test9_def |> cml_m_trans;
 
 (* alloc_rbits n allocates 8 * n bools, all F *)
 Definition test10_def:
@@ -152,6 +152,6 @@ Definition test10_def:
       rbits_length
   od
 End
-val test10_v_thm = test10_def |> m_translate;
+val test10_v_thm = test10_def |> cml_m_trans;
 
 (* ... *)

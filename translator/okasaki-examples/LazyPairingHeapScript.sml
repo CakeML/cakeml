@@ -41,13 +41,13 @@ End
 Definition empty_def:
 empty = Empty
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 Definition is_empty:
 (is_empty Empty = T) ∧
 (is_empty _ = F)
 End
-val r = translate is_empty;
+val r = cml_trans is_empty;
 
 (*
 Definition merge_def:
@@ -156,22 +156,22 @@ Proof
   Cases_on `a` THEN Cases_on `b` THEN SIMP_TAC (srw_ss()) [merge_def]
 QED
 
-val _ = translate merge_thm;
+val _ = cml_trans merge_thm;
 
 Definition insert_def:
 insert get_key leq x a = merge get_key leq (Tree x Empty Empty) a
 End
-val r = translate insert_def;
+val r = cml_trans insert_def;
 
 Definition find_min_def:
 find_min (Tree x _ _) = x
 End
-val r = translate find_min_def;
+val r = cml_trans_pre "find_min_pre" find_min_def;
 
 Definition delete_min_def:
 delete_min get_key leq (Tree _ a b) = merge get_key leq a b
 End
-val r = translate delete_min_def;
+val r = cml_trans_pre "delete_min_pre" delete_min_def;
 
 (* Functional correctness *)
 
@@ -278,22 +278,22 @@ metis_tac [merge_heap_ordered] >>
 rw [heap_to_bag_def, find_min_def, BAG_DIFF_INSERT2]
 QED
 
-(* Simplify the side conditions on the generated certificate theorems *)
+(* Simplify the preconditions on the generated certificate theorems *)
 
-val delete_min_side_def = fetch "-" "delete_min_side_def"
-val find_min_side_def = fetch "-" "find_min_side_def"
+val delete_min_pre_def = fetch "-" "delete_min_pre_def"
+val find_min_pre_def = fetch "-" "find_min_pre_def"
 
-Theorem delete_min_side[local]:
-  !get_key leq h. delete_min_side get_key leq h = (h ≠ Empty)
+Theorem delete_min_pre[local]:
+  !get_key leq h. delete_min_pre get_key leq h = (h ≠ Empty)
 Proof
   cases_on `h` >>
-rw [delete_min_side_def]
+rw [delete_min_pre_def]
 QED
 
-Theorem find_min_side[local]:
-  !h. find_min_side h = (h ≠ Empty)
+Theorem find_min_pre[local]:
+  !h. find_min_pre h = (h ≠ Empty)
 Proof
   cases_on `h` >>
-rw [find_min_side_def]
+rw [find_min_pre_def]
 QED
 

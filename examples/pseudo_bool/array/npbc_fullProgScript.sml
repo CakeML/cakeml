@@ -11,37 +11,37 @@ Libs
 val _ = translation_extends"npbc_parseProg";
 
 (* Translation for parsing an OPB file *)
-val r = translate (nocomment_line_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "nocomment_line_pre" (nocomment_line_def |> REWRITE_RULE [strlen_small]);
 
-Theorem nocomment_line_side[local]:
-  ∀l. nocomment_line_side l ⇔ T
+Theorem nocomment_line_pre[local]:
+  ∀l. nocomment_line_pre l ⇔ T
 Proof
-  rw[fetch "-" "nocomment_line_side_def",smallnum_lt_str_def,
+  rw[fetch "-" "nocomment_line_pre_def",smallnum_lt_str_def,
      semanticPrimitivesTheory.index_in_bounds_def]>>
   intLib.ARITH_TAC
 QED
 
-val _ = nocomment_line_side |> update_precondition;
+val _ = nocomment_line_pre |> update_precondition;
 
-val r = translate parse_constraint_def;
-val r = translate parse_annot_def;
-val r = translate parse_annot_constraint_def;
-val r = translate parse_constraints_def;
+val r = cml_trans parse_constraint_def;
+val r = cml_trans parse_annot_def;
+val r = cml_trans parse_annot_constraint_def;
+val r = cml_trans parse_constraints_def;
 
-val r = translate parse_obj_def;
-val r = translate parse_obj_maybe_def;
-val r = translate parse_var_raw_def;
-val r = translate parse_vars_raw_def;
-val r = translate parse_pres_def;
-val r = translate parse_pres_maybe_def;
-val r = translate parse_obj_pres_maybe_def;
-val r = translate parse_pbf_toks_def;
+val r = cml_trans parse_obj_def;
+val r = cml_trans parse_obj_maybe_def;
+val r = cml_trans parse_var_raw_def;
+val r = cml_trans parse_vars_raw_def;
+val r = cml_trans parse_pres_def;
+val r = cml_trans parse_pres_maybe_def;
+val r = cml_trans parse_obj_pres_maybe_def;
+val r = cml_trans parse_pbf_toks_def;
 
 Definition noparse_string_def:
   noparse_string f s = concat[«c Input file: »;f;« unable to parse in format: »; s;«\n»]
 End
 
-val r = translate noparse_string_def;
+val r = cml_trans noparse_string_def;
 
 Quote add_cakeml:
   fun parse_pbf_full f =
@@ -139,42 +139,27 @@ End
 
 (* Parsing an OPB file one line at a time, numbering and normalising each
   constraint as it is read *)
-val r = translate_no_ind (skip_annot_def |> REWRITE_RULE [strlen_small]);
+val r = cml_trans_pre "skip_annot_pre" (skip_annot_def |> REWRITE_RULE [strlen_small]);
 
-Theorem skip_annot_ind_small[local]:
-  skip_annot_ind (:'a)
-Proof
-  once_rewrite_tac [fetch "-" "skip_annot_ind_def"]>>
-  rpt gen_tac>>
-  rpt (disch_then strip_assume_tac)>>
-  match_mp_tac pb_parseTheory.skip_annot_ind>>
-  rpt strip_tac>>
-  last_x_assum match_mp_tac>>
-  rpt strip_tac>>
-  gvs[strlen_small]
-QED
-
-val _ = skip_annot_ind_small |> update_precondition;
-
-Theorem skip_annot_side[local]:
-  ∀line. skip_annot_side line ⇔ T
+Theorem skip_annot_pre[local]:
+  ∀line. skip_annot_pre line ⇔ T
 Proof
   ho_match_mp_tac skip_annot_ind>>
   rw[]>>
-  simp[Once (fetch "-" "skip_annot_side_def")]>>
+  simp[Once (fetch "-" "skip_annot_pre_def")]>>
   rw[smallnum_lt_str_def,semanticPrimitivesTheory.index_in_bounds_def]>>
   rpt (pop_assum kall_tac)>>
   intLib.ARITH_TAC
 QED
 
-val _ = skip_annot_side |> update_precondition;
+val _ = skip_annot_pre |> update_precondition;
 
 Definition noparse_line_string_def:
   noparse_line_string f (lno:num) =
   noparse_string f («OPB, line » ^ toString lno)
 End
 
-val r = translate noparse_line_string_def;
+val r = cml_trans noparse_line_string_def;
 
 Overload "nprob_TYPE" = ``
   PAIR_TYPE pres_TYPE (PAIR_TYPE obj_TYPE
@@ -198,7 +183,7 @@ Definition app_enc_mv_def:
     (s::ss,mx'))
 End
 
-val r = translate app_enc_mv_def;
+val r = cml_trans app_enc_mv_def;
 
 Theorem app_enc_mv_enc_list:
   ∀new mx.
@@ -217,13 +202,13 @@ Definition dec_list_def:
   (dec_list (s::ss) = let c = dec s in c :: dec_list ss)
 End
 
-val r = translate dec_list_def;
+val r = cml_trans_pre "dec_list_pre" dec_list_def;
 
-Theorem dec_list_side:
-  ∀ss. EVERY wf_slot ss ⇒ dec_list_side ss
+Theorem dec_list_pre:
+  ∀ss. EVERY wf_slot ss ⇒ dec_list_pre ss
 Proof
   Induct>>
-  rw[Once (fetch "-" "dec_list_side_def"),npbc_arrayProgTheory.dec_side]
+  rw[Once (fetch "-" "dec_list_pre_def"),npbc_arrayProgTheory.dec_pre]
 QED
 
 Theorem dec_list_enc_list:
@@ -588,8 +573,8 @@ Proof
   xsimpl
 QED
 
-val res = translate opt_list_def;
-val res = translate split_header_def;
+val res = cml_trans opt_list_def;
+val res = cml_trans split_header_def;
 
 Quote add_cakeml:
   fun parse_norm_toks_arr fd tv =
@@ -945,9 +930,9 @@ Definition map_concl_to_string_def:
   (map_concl_to_string (INR (out,bnd,c)) = (INR (concl_to_string c)))
 End
 
-val res = translate int_inf_to_string_def;
-val res = translate concl_to_string_def;
-val res = translate map_concl_to_string_def;
+val res = cml_trans int_inf_to_string_def;
+val res = cml_trans concl_to_string_def;
+val res = cml_trans map_concl_to_string_def;
 
 Quote add_cakeml:
   fun check_unsat_2 f1 f2 =
@@ -1163,8 +1148,8 @@ Definition map_out_concl_to_string_def:
     (INR (concl_to_string c ^ output_to_string bnd out)))
 End
 
-val res = translate output_to_string_def;
-val res = translate map_out_concl_to_string_def;
+val res = cml_trans output_to_string_def;
+val res = cml_trans map_out_concl_to_string_def;
 
 Quote add_cakeml:
   fun check_unsat_3 f1 f2 f3 =
@@ -1287,7 +1272,7 @@ Proof
     xapp>>
     xsimpl>>
     qexists_tac`enc_list fmlt`>>
-    gvs[npbc_arrayProgTheory.LIST_TYPE_fslot_TYPE,dec_list_side,
+    gvs[npbc_arrayProgTheory.LIST_TYPE_fslot_TYPE,dec_list_pre,
         dec_list_enc_list])>>
   xlet_autop>>
   xlet`POSTv v.
@@ -1353,7 +1338,7 @@ Definition usage_string_def:
   usage_string = «Usage: cake_pb <OPB file> <optional: PB proof file> <optional: output OPB file>\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Quote add_cakeml:
   fun main u =

@@ -53,9 +53,9 @@ Definition instreambuffered_con_stamp_def[simp]:
 End
 
 val _ = (next_ml_names := ["get_out"]);
-val _ = translate get_out_def;
+val _ = cml_trans get_out_def;
 val _ = (next_ml_names := ["get_in"]);
-val _ = translate get_in_def;
+val _ = cml_trans get_in_def;
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -130,11 +130,11 @@ val _ = next_ml_names := ["stdOut","stdErr"];
 
 val r = stdOut_def
           |> SIMP_RULE (srw_ss()) [MarshallingTheory.n2w8_def]
-          |> translate;
+          |> cml_trans;
 
 val r = stdErr_def
           |> SIMP_RULE (srw_ss()) [MarshallingTheory.n2w8_def]
-          |> translate ;
+          |> cml_trans ;
 
 
 val _ = ml_prog_update open_local_block;
@@ -150,7 +150,7 @@ val _ = next_ml_names := ["raw_stdIn"];
 
 val r = raw_stdIn_def
           |> SIMP_RULE (srw_ss()) [MarshallingTheory.n2w8_def]
-          |> translate;
+          |> cml_trans;
 
 Quote add_cakeml:
   fun raw_openIn fname =
