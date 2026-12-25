@@ -2685,51 +2685,6 @@ Proof
   \\ simp []
 QED
 
-Definition is_64_bits_def:
-  is_64_bits (:'a) <=> (dimindex (:'a) = 64)
-End
-
-Definition is_safe_for_space_def:
-  is_safe_for_space (:'a) ffi po asm_conf c prog stack_heap_limit =
-    let data_prog = SND (to_data c prog) in
-    let word_prog : (num # num # wordLang$prog # metadata) list =
-      SND (to_word (asm_conf:asm_config) c prog) in
-      dataSem$data_lang_safe_for_space ffi po (fromAList data_prog)
-        (dataSem$compute_limits c.data_conf.len_size (is_64_bits (:'a)) c.data_conf.has_fp_ops c.data_conf.has_fp_tern stack_heap_limit)
-        (compute_stack_frame_sizes asm_conf word_prog) InitGlobals_location /\
-      c.data_conf.gc_kind <> None /\
-      ~c.data_conf.malloc_heap
-End
-
-Theorem compile_word_conf_eq:
-  ∀c prog code data conf w_conf stack_prog.
-    (backend$compile asm_conf c prog = SOME (code,data:num list,conf)) ∧
-    (to_stack asm_conf c prog = (bm:num list, w_conf,stack_prog))
-    ⇒ conf.word_conf.stack_frame_size = w_conf.word_conf.stack_frame_size
-Proof
-  srw_tac[][FUN_EQ_THM,backendTheory.compile_def,compile_tap_def,
-     to_target_def,
-     to_lab_def,
-     to_stack_def,
-     to_word_def,
-     to_data_def,
-     to_bvi_def,
-     to_bvl_def,
-     to_clos_def,
-     to_flat_def]
-  \\ unabbrev_all_tac
-  \\ rpt (CHANGED_TAC (srw_tac[][] >> full_simp_tac(srw_ss())[] >> srw_tac[][] >> rev_full_simp_tac(srw_ss())[]))
-  \\ rpt (pairarg_tac \\ fs []) \\ rveq \\ rfs []
-  \\ fs [backendTheory.compile_def,compile_tap_def
-        ,compute_stack_frame_sizes_thm
-        ,to_word_def,to_data_def]
-  \\ rpt (pairarg_tac \\ fs []) \\ rveq \\ fs [] \\ rveq \\ rfs [] \\ rveq
-  \\ qmatch_asmsub_abbrev_tac `attach_bitmaps _ _ c0`
-  \\ Cases_on `c0` \\ fs [attach_bitmaps_def]
-  \\ PairCases_on `x` \\ fs [attach_bitmaps_def]
-  \\ UNABBREV_ALL_TAC \\ rfs [] \\ rveq \\ fs []
-QED
-
 Theorem to_word_lab_conf:
   ∀c c' prog p.
     (to_word asm_conf c prog = (c',p))
@@ -2748,22 +2703,6 @@ Proof
         ,compute_stack_frame_sizes_thm
         ,to_word_def,to_data_def]
   \\ rpt (pairarg_tac \\ fs []) \\ rveq \\ fs [] \\ rveq \\ rfs [] \\ rveq
-QED
-
-(* TODO: MOVE *)
-Theorem PERM_toAList_fromAList:
-  ∀p. ALL_DISTINCT (MAP FST p) ⇒ PERM (toAList (fromAList p)) p
-Proof
-  rw []
-  \\ ho_match_mp_tac PERM_ALL_DISTINCT
-  \\ conj_tac
-  >- (qspec_then `FST` ho_match_mp_tac ALL_DISTINCT_MAP
-     \\ rw [ALL_DISTINCT_MAP_FST_toAList])
-  \\ conj_tac
-  >- (drule ALL_DISTINCT_MAP \\ fs [])
-  \\ rw [] \\ PairCases_on `x`
-  \\ rw [MEM_toAList,lookup_fromAList]
-  \\ drule MEM_ALOOKUP \\ rw []
 QED
 
 Theorem compile_word_to_stack_sfs_aux:
@@ -2790,65 +2729,6 @@ Proof
   \\ qmatch_asmsub_abbrev_tac `_ p1 = (prog,_,_)`
   \\ pairarg_tac \\ rveq \\ rfs [] \\ rveq
   \\ pairarg_tac \\ rveq \\ rfs [] \\ rveq
-QED
-
-Theorem IMP_is_safe_for_space:
-  backend_config_ok (asm_conf:asm_config) c ⇒
-  compile asm_conf c prog = SOME (code,data:num list,conf) ⇒
-  to_data c prog = (bvi_conf,data_prog) ⇒
-  c.data_conf.gc_kind <> None ⇒
-  ~c.data_conf.malloc_heap ⇒
-  dataSem$data_lang_safe_for_space ffi po (fromAList data_prog)
-    (dataSem$compute_limits c.data_conf.len_size (is_64_bits (:'a)) c.data_conf.has_fp_ops c.data_conf.has_fp_tern stack_heap_limit)
-    conf.word_conf.stack_frame_size InitGlobals_location
-  ⇒ is_safe_for_space (:'a) ffi po asm_conf c prog stack_heap_limit
-Proof
-  rw [word_to_stackTheory.compile_def,word_to_stackTheory.compile_prog_def
-     ,is_safe_for_space_def]
-  \\ qmatch_goalsub_abbrev_tac `dataSem$data_lang_safe_for_space _ _ _ _ sfs0`
-  \\ qmatch_asmsub_abbrev_tac `dataSem$data_lang_safe_for_space _ _ _ _ sfs1`
-  \\ `sfs0 = sfs1` suffices_by fs []
-  \\ UNABBREV_ALL_TAC
-  \\ fs [compute_stack_frame_sizes_thm]
-  \\ Cases_on `to_stack asm_conf c prog` \\ PairCases_on `r`
-  \\ drule_then drule compile_word_conf_eq
-  \\ rw []
-  \\ fs [to_stack_def,word_to_stackTheory.compile_def]
-  \\ rpt (pairarg_tac \\ fs []) \\ rveq \\ fs []
-  \\ fs [compile_word_to_stack_def]
-  \\ rw [fromAList_def]
-  \\ drule_then drule to_word_labels_ok
-  \\ rw [] \\ ntac 2 (pop_assum kall_tac)
-  \\ fs [mapi_Alist]
-  \\ drule_then assume_tac PERM_toAList_fromAList
-  \\ qmatch_goalsub_abbrev_tac `fromAList (MAP f0 _)`
-  \\ drule_then (qspec_then `f0` assume_tac) PERM_MAP
-  \\ drule PERM_IMP_fromAList_EQ_fromAList
-  \\ impl_tac
-  >- (qspecl_then [`MAP FST (MAP f0 (toAList (fromAList p)))`,
-                  `MAP FST (MAP f0 p)`] mp_tac ALL_DISTINCT_PERM
-     \\ impl_tac >- rw [PERM_MAP]
-     \\ rw [MAP_MAP_o]
-     \\ `FST o f0 = FST` suffices_by fs []
-     \\ rw [FUN_EQ_THM]
-     \\ Cases_on `x`
-     \\ UNABBREV_ALL_TAC
-     \\ rw [])
-  \\ rw [Abbr`f0`]
-  \\ ntac 2 (pop_assum kall_tac)
-  \\ qpat_x_assum `compile_word_to_stack _ _ _ _ _ = _` mp_tac
-  \\ qmatch_goalsub_abbrev_tac `compile_word_to_stack _ _ k0`
-  \\ qmatch_goalsub_abbrev_tac `compile_prog _ _ _ _ k1 `
-  \\ drule to_word_lab_conf
-  \\ drule to_word_perf_calls
-  \\ strip_tac
-  \\ `k0 = k1` suffices_by
-     (rw []
-      \\ ho_match_mp_tac compile_word_to_stack_sfs_aux
-      \\ gvs [backend_config_ok_def]
-      \\ asm_exists_tac \\ fs [])
-  \\ UNABBREV_ALL_TAC
-  \\ rw []
 QED
 
 Definition read_limits_def:
@@ -3847,7 +3727,7 @@ Theorem flat_to_data_semantics:
   {dataSem$semantics ffi (fromAList (SND (to_data c prog)))
      (cake_orac (:'a) asm_conf c' syn (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2)
         (λps. ps.data_prog))
-     (backend_from_data_tuple_cc (:'a) asm_conf c) po c.data_conf.arch_width dataProps$zero_limits LN
+     (backend_from_data_tuple_cc (:'a) asm_conf c) po c.data_conf.arch_width
      InitGlobals_location}
 Proof
   strip_tac
@@ -3942,10 +3822,8 @@ Proof
   \\ rpt (qsubpat_x_assum kall_tac `patSem$semantics`)
   \\ (bvi_to_dataProofTheory.compile_prog_semantics
       |> SIMP_RULE std_ss [GSYM backendPropsTheory.pure_cc_def |> SIMP_RULE std_ss [LET_THM]]
-      |> REWRITE_RULE [GSYM pure_co_def] |> Q.GEN ‘lim’
+      |> REWRITE_RULE [GSYM pure_co_def]
       |> drule)
-  \\ disch_then (qspecl_then [`ARB`,`dataProps$zero_limits`] mp_tac)
-  \\ once_rewrite_tac [dataPropsTheory.semantics_zero_limits]
   \\ disch_then (strip_assume_tac o SYM) \\ fs []
   \\ qmatch_asmsub_rename_tac `bvl_to_bvi_compile _ _ _ = (start,_,_,_,_,_,_)`
   \\ qmatch_goalsub_rename_tac `fromAList (bvi_to_data_compile_prog bvi_code)`
@@ -4035,8 +3913,7 @@ Theorem compile_correct_evalSem:
       c'.lab_conf.shmem_extra ms ⇒
    ∃po.
      machine_sem (mc:(α,β,γ) machine_config) ffi ms ⊆
-       extend_with_resource_limit'
-         (is_safe_for_space (:'a) ffi po asm_conf c prog (read_limits asm_conf c mc ms))
+       extend_with_resource_limit
          (evalSem$semantics_determ (s with ptr_eq_oracle := po) env prog)
 Proof
   disch_then (fn t => mp_tac t >>
@@ -4085,14 +3962,14 @@ Proof
         {dataSem$semantics ffi (fromAList (SND (to_data c prog)))
            (cake_orac (:'a) mc.target.config c' (Syn po)
               (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2) (λps. ps.data_prog))
-           (backend_from_data_tuple_cc (:'a) mc.target.config c) po c.data_conf.arch_width dataProps$zero_limits LN
+           (backend_from_data_tuple_cc (:'a) mc.target.config c) po c.data_conf.arch_width
            InitGlobals_location}` by
     (gen_tac \\ irule flat_to_data_semantics
      \\ simp [backend_config_ok_def])
   \\ `∀po. dataSem$semantics ffi (fromAList (SND (to_data c prog)))
            (cake_orac (:'a) mc.target.config c' (Syn po)
               (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2) (λps. ps.data_prog))
-           (backend_from_data_tuple_cc (:'a) mc.target.config c) po c.data_conf.arch_width dataProps$zero_limits LN
+           (backend_from_data_tuple_cc (:'a) mc.target.config c) po c.data_conf.arch_width
            InitGlobals_location ≠ Fail` by
     (gen_tac
      \\ qpat_x_assum `∀po. ¬evalSem$semantics_determ _ _ _ Fail` (qspec_then `po` mp_tac)
@@ -4222,7 +4099,6 @@ Proof
              Abbr `lab_st`, Abbr `word_oracle`, Abbr `stack_oracle`, Abbr `lab_oracle`]
      \\ fs []) >>
 
-  rewrite_tac [is_safe_for_space_def] \\
   `SND(to_data c prog) = p4 /\ SND(to_word mc.target.config c prog) = p5` by
     fs[to_word_def,to_data_def,to_bvi_def,to_bvl_def,to_clos_def,to_flat_def] \\
   pop_assum (fn th => rewrite_tac [th]) \\
@@ -4432,17 +4308,6 @@ Resume compile_correct_evalSem[data_word]:
                stack_removeProofTheory.init_reduce_def]
         \\ imp_res_tac stackPropsTheory.evaluate_consts \\ fs []) \\
       conj_tac >- (
-        qpat_x_assum `SND _ = SOME _` mp_tac
-        \\ qpat_x_assum `c.data_conf.malloc_heap` mp_tac
-        \\ rpt (pop_assum kall_tac)
-        \\ rpt strip_tac
-        \\ gvs [stack_to_labProofTheory.full_make_init_def,
-                stack_allocProofTheory.make_init_def,
-                stack_removeProofTheory.make_init_malloc_any_def]
-        \\ drule (GEN_ALL stack_removeProofTheory.make_init_malloc_opt_init_prop)
-        \\ simp [stack_removeProofTheory.init_prop_malloc_def]
-        \\ rpt strip_tac \\ fs []) \\
-      conj_tac >- (
         simp [Abbr `data_oracle`]
         \\ simp [GSYM pure_co_def]
         \\ qpat_assum `isa_bits _ = dimindex (:'a)`
@@ -4456,7 +4321,7 @@ Resume compile_correct_evalSem[data_word]:
       \\ simp [Abbr `data_oracle`]
       \\ simp [simple_orac_eqs]
       \\ `TODO_cc' = TODO_cc` suffices_by
-            (once_rewrite_tac [dataPropsTheory.semantics_zero_limits] \\ simp[])
+            simp[]
       \\ simp[Abbr`TODO_cc`,Abbr`TODO_cc'`, FUN_EQ_THM]
       \\ rpt gen_tac
       \\ simp [backend_from_data_tuple_cc_def,Abbr`kkk`,Abbr`stk`,
@@ -4517,14 +4382,6 @@ Resume compile_correct_evalSem[data_word]:
              stack_removeProofTheory.init_reduce_def]
       \\ imp_res_tac stackPropsTheory.evaluate_consts \\ fs [])>>
     conj_tac >- (
-      simp [stack_to_labProofTheory.full_make_init_def,
-            stack_allocProofTheory.make_init_def,
-            stack_removeProofTheory.make_init_any_def]
-      \\ TOP_CASE_TAC \\ fs []
-      \\ fs [stack_removeProofTheory.make_init_opt_def,CaseEq"option",pair_case_eq] \\ rveq
-      \\ fs [stack_removeProofTheory.init_reduce_def]
-      \\ rewrite_tac [GSYM ADD1,stack_removeProofTheory.read_mem_def] \\ simp []) >>
-    conj_tac >- (
       simp [Abbr `data_oracle`]
       \\ simp [GSYM pure_co_def]
       \\ qpat_assum `isa_bits _ = dimindex (:'a)`
@@ -4538,7 +4395,7 @@ Resume compile_correct_evalSem[data_word]:
     \\ simp [Abbr `data_oracle`]
     \\ simp [simple_orac_eqs]
     \\ `TODO_cc' = TODO_cc` suffices_by
-          (once_rewrite_tac [dataPropsTheory.semantics_zero_limits] \\ simp[])
+          simp[]
     \\ simp[Abbr`TODO_cc`,Abbr`TODO_cc'`, FUN_EQ_THM]
     \\ rpt gen_tac
     \\ simp [backend_from_data_tuple_cc_def,Abbr`kkk`,Abbr`stk`,
@@ -4561,10 +4418,10 @@ Resume compile_correct_evalSem[data_word]:
 QED
 
 Resume compile_correct_evalSem[lab_target]:
-  qmatch_abbrev_tac`x ⊆ extend_with_resource_limit' _ y` \\
+  qmatch_abbrev_tac`x ⊆ extend_with_resource_limit y` \\
   `Fail ∉ y` by
     (simp [Abbr `y`] \\ qpat_x_assum `∀po. _ ≠ Fail` (qspec_then `po` mp_tac) \\ simp []) \\
-  pop_assum mp_tac \\ simp[GSYM implements'_def] \\
+  pop_assum mp_tac \\ simp[GSYM implements_def, GSYM implements'_F] \\
   simp[Abbr`y`] \\
   drule $ GEN_ALL $
     INST_TYPE [gamma |-> ``:'ffi``] lab_to_targetProofTheory.semantics_compile \\
@@ -4829,17 +4686,6 @@ Resume compile_correct_evalSem[stack_init]:
   impl_tac >- simp [] \\
   strip_tac \\
 
-  qmatch_goalsub_abbrev_tac `dataSem$data_lang_safe_for_space _ _ _ lim1 fs1` \\
-  qmatch_asmsub_abbrev_tac `dataSem$data_lang_safe_for_space _ _ _ lim2 fs2` \\
-  `~c.data_conf.malloc_heap ⇒ lim1 = lim2 /\ fs1 = fs2` by
-    suspend "limits" \\
-  `(dataSem$data_lang_safe_for_space ffi po (fromAList p4) lim1 fs1 InitGlobals_location ∧
-    c.data_conf.gc_kind ≠ None ∧ ~c.data_conf.malloc_heap) ⇔
-   (dataSem$data_lang_safe_for_space ffi po (fromAList p4) lim2 fs2 InitGlobals_location ∧
-    c.data_conf.gc_kind ≠ None ∧ ~c.data_conf.malloc_heap)` by
-    (Cases_on `~c.data_conf.malloc_heap` \\ fs []) \\
-  pop_assum (rewrite_tac o single) \\
-
   match_mp_tac implements'_trans \\
   qmatch_assum_abbrev_tac`z InitGlobals_location ∈ _ {_}` \\
   qexists_tac`{z InitGlobals_location}` \\
@@ -4859,7 +4705,6 @@ Resume compile_correct_evalSem[stack_init]:
     \\ fs []
     \\ `foo1 = foo2` suffices_by
       (qpat_x_assum `z InitGlobals_location IN _` mp_tac
-       \\ once_rewrite_tac [dataPropsTheory.semantics_zero_limits]
        \\ fs [extend_with_resource_limit'_def])
     \\ simp[Abbr`foo1`,Abbr`foo2`]
     \\ simp[backend_from_data_tuple_cc_def, FUN_EQ_THM, ensure_fp_conf_ok_def]
@@ -4879,13 +4724,7 @@ Resume compile_correct_evalSem[stack_init]:
   qexists_tac `wordSem$word_lang_safe_for_space s_tmp start_tmp` \\
   qunabbrev_tac `s_tmp` \\
   qunabbrev_tac `start_tmp` \\
-  conj_tac >- (
-    qpat_x_assum `dataSem$data_lang_safe_for_space _ _ _ _ _ _ /\ _ ==> _` mp_tac
-    \\ `c4_data_conf.gc_kind = c.data_conf.gc_kind` by fs [Abbr`c4_data_conf`]
-    \\ `c4_data_conf.malloc_heap = c.data_conf.malloc_heap` by
-      fs [Abbr`c4_data_conf`]
-     \\ simp []
-  )
+  conj_tac >- simp []
   \\ (word_to_stackProofTheory.compile_semantics
    |> Q.GENL[`t`,`code`,`asm_conf`,`start`,`pe_rel`]
    |> GEN_ALL
@@ -4974,13 +4813,11 @@ Resume compile_correct_evalSem[stack_init]:
     conj_tac >- (
       fs[EVERY_MEM,FORALL_PROD] \\
       metis_tac[] ) \\
-    fs[extend_with_resource_limit_def,extend_with_resource_limit'_def]
-    \\ qmatch_asmsub_abbrev_tac `if bb then _ else _`
-    \\ Cases_on `bb` \\ pop_assum mp_tac \\ simp [Once markerTheory.Abbrev_def]
+    qpat_x_assum `_ ∈ extend_with_resource_limit _` mp_tac
+    \\ simp [extend_with_resource_limit_def]
     \\ strip_tac \\ fs []
         \\ qpat_x_assum `∀po. _ ≠ Fail` (qspec_then `po` assume_tac)
-    \\ once_rewrite_tac [dataPropsTheory.semantics_zero_limits]
-    \\ qmatch_asmsub_abbrev_tac`dataSem$semantics _ _ orac1 foo1 _ _ _ _ _ ≠ Fail`
+    \\ qmatch_asmsub_abbrev_tac`dataSem$semantics _ _ orac1 foo1 _ _ _ ≠ Fail`
     \\ qmatch_goalsub_abbrev_tac`dataSem$semantics _ _ orac2 foo2`
     \\ `foo1 = foo2 /\ orac1 = orac2` suffices_by metis_tac []
     \\ simp[Abbr`foo1`,Abbr`foo2`,Abbr`orac1`,Abbr`orac2`,FUN_EQ_THM,
@@ -5016,117 +4853,6 @@ Resume compile_correct_evalSem[stack_init]:
   asm_exists_tac \\ simp[] \\
   fs [implements'_def] \\ rw [] \\ fs [] \\
   fs [extend_with_resource_limit'_def]
-QED
-
-Resume compile_correct_evalSem[limits]:
-strip_tac \\
-reverse conj_tac THEN1
-      (simp [Abbr`fs1`,Abbr`fs2`]
-       \\ simp [word_to_stackProofTheory.make_init_def,compute_stack_frame_sizes_thm]
-       \\ qpat_abbrev_tac `kkk2 = _ - (_:num)`
-       \\ qsuff_tac `kkk = kkk2` \\ fs []
-       \\ simp [Abbr`kkk`,Abbr`kkk2`,Abbr`stk`])
-     \\ simp [Abbr`lim1`,Abbr`lim2`]
-     \\ simp [dataSemTheory.limits_component_equality]
-     \\ fs [data_to_wordProofTheory.get_limits_def]
-     \\ simp [dataSemTheory.compute_limits_def,is_64_bits_def]
-     \\ qunabbrev_tac `c4_data_conf` \\ simp []
-     \\ simp [word_to_stackProofTheory.make_init_def,DOMSUB_FAPPLY_THM]
-     \\ fs [stack_to_labProofTheory.full_make_init_def]
-     \\ qpat_x_assum `~c.data_conf.malloc_heap` (fn th =>
-          RULE_ASSUM_TAC (REWRITE_RULE [th,optionTheory.option_case_def])
-          \\ assume_tac th)
-     \\ Cases_on `r` \\ fs []
-     \\ fs [stack_removeProofTheory.make_init_opt_def,CaseEq"option",pair_case_eq]
-     \\ qpat_x_assum `_ = x'` assume_tac \\ var_eq_tac
-     \\ qmatch_asmsub_abbrev_tac `stack_removeProof$read_pointers stack_names_init`
-     \\ qmatch_asmsub_abbrev_tac `stack_removeProof$get_stack_heap_limit real_max_heap`
-     \\ fs [stack_removeProofTheory.init_prop_def]
-     \\ qpat_x_assum `stack_removeProof$stack_heap_limit_ok _ _` assume_tac
-     \\ qpat_assum `_ = stack_st` (fn th => rewrite_tac [GSYM th])
-     \\ rewrite_tac [stack_removeProofTheory.make_init_any_def]
-     \\ simp [stack_removeProofTheory.make_init_opt_def]
-     \\ reverse IF_CASES_TAC THEN1
-      (qsuff_tac `F` \\ fs [] \\ pop_assum mp_tac
-       \\ fs [stack_removeProofTheory.init_prop_def]
-       \\ qexists_tac `len` \\ fs [])
-     \\ simp []
-     \\ simp [stack_allocProofTheory.make_init_def]
-     \\ qpat_abbrev_tac `init_reduce_state = stack_removeProof$init_reduce _ _ _ _ _ _ _ _ _ _`
-     \\ Cases_on `stack_removeProof$get_stack_heap_limit real_max_heap
-                    (stack_removeProof$read_pointers stack_names_init)`
-     \\ fs [stack_removeProofTheory.stack_heap_limit_ok_def]
-     \\ qpat_x_assum `FLOOKUP _ _ = _` mp_tac
-     \\ simp_tac std_ss [FLOOKUP_DEF,wordSemTheory.theWord_def,bytes_in_word_def]
-     \\ strip_tac
-     \\ rename [`_ = (stack_len, heap_len)`]
-     \\ qpat_x_assum `stack_len = _` (assume_tac o GSYM)
-     \\ `LENGTH (stackSem$read_stack init_reduce_state) =
-         stackSem$read_stack_space init_reduce_state + 1`
-           by fs [Abbr`init_reduce_state`,stack_removeProofTheory.init_reduce_def,
-                  stackSemTheory.read_stack_def,stackSemTheory.read_stack_space_def]
-     \\ pop_assum (assume_tac o REWRITE_RULE
-           [stackSemTheory.read_stack_def,stackSemTheory.read_stack_space_def])
-     \\ pop_assum mp_tac \\ asm_rewrite_tac [] \\ pop_assum kall_tac \\ strip_tac
-     \\ Cases_on `stack_len` \\ fs [ADD1]
-     \\ simp [word_mul_n2w]
-     \\ `0 < dimindex (:α) DIV 8` by
-      (fs [lab_to_targetProofTheory.mc_conf_ok_def]
-       \\ qpat_x_assum `good_dimindex _` mp_tac
-       \\ rpt (pop_assum kall_tac)
-       \\ rw [good_dimindex_def] \\ simp [])
-     \\ rewrite_tac[CONJ_ASSOC]
-     \\ simp [MULT_DIV,FST_SND_EQ]
-     \\ qpat_x_assum `_ = (_,_)` (assume_tac o GSYM) \\ simp []
-     \\ suspend "read_limits"
-QED
-
-Resume compile_correct_evalSem[read_limits]:
-     rewrite_tac [read_limits_def]
-     \\ simp [Abbr`real_max_heap`,data_to_wordTheory.max_heap_limit_def,
-              data_to_wordTheory.shift_length_def]
-     \\ AP_TERM_TAC \\ simp [stack_removeProofTheory.read_pointers_def]
-     \\ simp [Abbr`stack_names_init`,stack_namesProofTheory.make_init_def]
-     \\ simp [stack_to_labProofTheory.make_init_def]
-     \\ simp [lab_to_targetProofTheory.make_init_def,Abbr`lab_st`]
-     \\ simp [FUPDATE_LIST]
-     \\ qmatch_goalsub_abbrev_tac `MAP_KEYS fff`
-     \\ drule pred_setTheory.BIJ_LINV_BIJ \\ simp []
-     \\ strip_tac
-     \\ `!m. INJ fff m UNIV` by fs [BIJ_DEF,INJ_DEF]
-     \\ `!x. ((2 = fff x) <=> x = find_name c.stack_conf.reg_names 2) /\
-             ((3 = fff x) <=> x = find_name c.stack_conf.reg_names 3) /\
-             ((4 = fff x) <=> x = find_name c.stack_conf.reg_names 4)` by
-      (rpt (qpat_x_assum `BIJ _ _ _` mp_tac) \\ simp [Abbr`fff`]
-       \\ rpt (pop_assum kall_tac) \\ metis_tac [PERMUTE_IMP_LINV])
-     \\ `∀r. r = 2 ∨ r = 3 ∨ r = 4 ⇒
-            find_name c.stack_conf.reg_names r < mc.target.config.reg_count ∧
-            ¬MEM (find_name c.stack_conf.reg_names r)
-              mc.target.config.avoid_regs` by
-       (qpat_x_assum `mc_init_ok _ _ _` mp_tac
-        \\ qpat_x_assum `lab_to_targetProof$mc_conf_ok _` mp_tac
-        \\ rpt (pop_assum kall_tac)
-        \\ rw[mc_init_ok_def, lab_to_targetProofTheory.mc_conf_ok_def,
-              asmTheory.reg_ok_def] \\ simp[])
-     \\ asm_rewrite_tac [] \\ csimp [FLOOKUP_MAP_KEYS]
-     \\ ASM_SIMP_TAC (srw_ss())
-          [FLOOKUP_DRESTRICT, FDOM_DRESTRICT, FDOM_FMAP, FLOOKUP_FUN_FMAP,
-           FINITE_DIFF, wordSemTheory.theWord_def]
-     \\ fs [targetSemTheory.good_init_state_def]
-     \\ qpat_x_assum `target_state_rel mc.target t ms` assume_tac
-     \\ fs [asmPropsTheory.target_state_rel_def]
-     \\ rpt conj_tac
-     \\ first_x_assum match_mp_tac
-     \\ qpat_x_assum `names_ok _ _ _` mp_tac
-     \\ simp [stack_namesTheory.names_ok_def]
-     \\ qmatch_goalsub_abbrev_tac `GENLIST _ k1`
-     \\ `?k2. k1 = SUC (SUC (SUC (SUC (SUC k2))))` by
-      (`5 <= k1` by fs [Abbr`k1`]
-       \\ drule (DECIDE ``5 <= n ==> n = SUC (SUC (SUC (SUC (SUC (n-5)))))``)
-       \\ strip_tac \\ asm_exists_tac  \\ simp [])
-     \\ pop_assum (fn th => rewrite_tac [th])
-     \\ rewrite_tac [GENLIST_CONS]
-     \\ simp [ADD1,o_DEF]
 QED
 
 Finalise compile_correct_evalSem;
@@ -5179,8 +4905,7 @@ Theorem compile_correct':
       c'.lab_conf.shmem_extra ms ⇒
    ∃po.
      machine_sem (mc:(α,β,γ) machine_config) ffi ms ⊆
-       extend_with_resource_limit'
-         (is_safe_for_space (:'a) ffi po asm_conf c prog (read_limits asm_conf c mc ms))
+       extend_with_resource_limit
          (semantics$semantics_determ (s with ptr_eq_oracle := po) env prog)
 Proof
   rw [] \\ pairarg_tac \\ fs [] \\ rw []
@@ -5237,7 +4962,6 @@ Proof
   \\ fs [semantics_prog_Fail_evalSem]
   \\ strip_tac
   \\ irule SUBSET_TRANS \\ first_x_assum $ irule_at Any
-  \\ irule SUBSET_TRANS \\ irule_at Any extend_with_resource_limit'_SUBSET
   \\ irule extend_with_resource_limit_MONO
   \\ irule evalSem_determ_SUBSET_semantics_prog \\ simp []
 QED
@@ -5248,33 +4972,6 @@ Proof
   fs [EXTENSION,IN_DEF]
   \\ metis_tac [semanticsPropsTheory.semantics_determ_total,
              semanticsPropsTheory.semantics_determ_deterministic]
-QED
-
-Theorem compile_correct_is_safe_for_space:
-  compile (asm_conf:asm_config) (c:config) prog = SOME (bytes,bitmaps,c') ⇒
-  (∀po. is_safe_for_space (:'a) ffi po asm_conf c prog (stack_limit,heap_limit)) ⇒
-  (read_limits asm_conf c mc ms) = (stack_limit,heap_limit) ⇒
-  let (s,env) = THE (prim_sem_env (ffi:'ffi ffi_state)) in
-  ¬semantics_prog s env prog Fail ∧
-  backend_config_ok asm_conf c ∧ lab_to_targetProof$mc_conf_ok (mc:('a,'b,'c) machine_config) ∧ mc_init_ok asm_conf c mc ∧
-  installed bytes cbspace bitmaps data_sp c'.lab_conf.ffi_names
-       (heap_regs c.stack_conf.reg_names) mc
-       c'.lab_conf.shmem_extra ms ⇒
-  machine_sem (mc:(α,β,γ) machine_config) ffi ms ⊆
-  semantics_prog s env prog
-Proof
-  rw [] \\ pairarg_tac \\ fs [] \\ rw []
-  \\ drule prim_sem_env_eval_state \\ strip_tac
-  \\ ‘source_eval_semProof$to_evalSem_ok NONE s’
-    by simp [source_eval_semProofTheory.to_evalSem_ok_def]
-  \\ mp_tac (compile_correct_evalSem |> Q.INST [`ev` |-> `NONE`]
-             |> SIMP_RULE bool_ss [opt_eval_config_wf_def, OPTION_MAP_DEF])
-  \\ fs [semantics_prog_Fail_evalSem]
-  \\ strip_tac
-  \\ qpat_x_assum `∀po. is_safe_for_space _ _ _ _ _ _ _` (qspec_then `po` assume_tac)
-  \\ gvs [extend_with_resource_limit'_def]
-  \\ irule SUBSET_TRANS \\ first_x_assum $ irule_at Any
-  \\ irule evalSem_determ_SUBSET_semantics_prog \\ simp []
 QED
 
 Definition the_EvalDecs_def:
@@ -5300,7 +4997,6 @@ Proof
   \\ mp_tac compile_correct_evalSem
   \\ simp [] \\ strip_tac
   \\ irule SUBSET_TRANS \\ first_x_assum $ irule_at Any
-  \\ irule SUBSET_TRANS \\ irule_at Any extend_with_resource_limit'_SUBSET
   \\ irule extend_with_resource_limit_MONO
   \\ drule_all evalSem_determ_SUBSET_semantics_prog \\ simp []
 QED

@@ -50,7 +50,8 @@ val state_rel_def = data_to_word_gcProofTheory.state_rel_def;
 val do_app = LIST_CONJ [do_app_def,do_app_aux_def,do_space_def,
   data_spaceTheory.op_space_req_def,
   dataLangTheory.op_space_reset_def,
-  do_stack_def,stack_consumed_def];
+  consume_space_def,do_int_op_def,do_block_op_def,do_glob_op_def,
+  do_mem_op_def,do_thunk_op_def,do_ffi_def];
 
 val eval_tac = fs [wordSemTheory.evaluate_def,
   wordSemTheory.word_exp_def, wordSemTheory.set_var_def, set_var_def,
@@ -90,14 +91,13 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ gvs [do_app,AllCaseEqs(),allowed_op_def]
+  \\ gvs [do_app,AllCaseEqs()]
   \\ fs [assign_def,eq_eval,wordSemTheory.get_store_def]
   \\ fs [state_rel_thm,set_var_def]
   \\ fs [the_global_def,miscTheory.the_def,FLOOKUP_DEF]
   \\ fs [FLOOKUP_DEF,wordSemTheory.set_var_def,lookup_insert,
          adjust_var_11,miscTheory.the_def,set_var_def]
   \\ conj_tac >- rw []
-  \\ conj_tac >- fs [option_le_max_right]
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ match_mp_tac memory_rel_insert \\ fs []
   \\ qpat_x_assum ‘_ t.mdomain _’ mp_tac
@@ -112,7 +112,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ gvs [do_app,AllCaseEqs(),allowed_op_def]
+  \\ gvs [do_app,AllCaseEqs()]
   \\ fs [assign_def,eq_eval,wordSemTheory.get_store_def]
   \\ ‘∃curr.
         FLOOKUP t.store CurrHeap = SOME (Word curr) ∧
@@ -122,7 +122,7 @@ Proof
   \\ fs [state_rel_thm,option_le_max_right,set_var_def]
   \\ gvs [the_global_def,miscTheory.the_def]
   \\ qmatch_asmsub_abbrev_tac ‘(xs1 ++ [(RefPtr T ptr,t.store ' Globals)] ++ xs2)’
-  \\ ‘memory_rel c t.be (THE s.tstamps) s.refs s.space t.store t.memory
+  \\ ‘memory_rel c t.be s.refs s.space t.store t.memory
           t.mdomain ((RefPtr T ptr,t.store ' Globals) :: (xs1 ++ xs2))’ by
       (first_x_assum (fn th => mp_tac th \\ match_mp_tac memory_rel_rearrange)
        \\ fs [] \\ rw [] \\ fs [])
@@ -149,7 +149,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ gvs [do_app,AllCaseEqs(),allowed_op_def]
+  \\ gvs [do_app,AllCaseEqs()]
   \\ fs [assign_def,eq_eval,wordSemTheory.get_store_def]
   \\ imp_res_tac state_rel_get_vars_IMP
   \\ gvs [LENGTH_EQ_NUM_compute]
@@ -162,7 +162,7 @@ Proof
   \\ disch_then drule0 \\ fs []
   \\ qmatch_goalsub_abbrev_tac ‘(x1,x2)::(xs1++[(RefPtr T ref_ptr,_)]++xs2)’
   \\ strip_tac
-  \\ ‘memory_rel c t.be (THE s.tstamps) s.refs s.space t.store t.memory t.mdomain
+  \\ ‘memory_rel c t.be s.refs s.space t.store t.memory t.mdomain
         ((RefPtr T ref_ptr,t.store ' Globals)::(x1,x2)::(xs1 ++ xs2))’ by
       (first_x_assum (fn th => mp_tac th \\ match_mp_tac memory_rel_rearrange)
        \\ fs [] \\ rw [] \\ fs [])
@@ -173,7 +173,7 @@ Proof
   \\ drule memory_rel_RefPtr_T_IMP \\ fs [] \\ strip_tac
   \\ fs [glob_real_inv_def,set_var_def]
   \\ fs [wordSemTheory.get_vars_def,AllCaseEqs()]
-  \\ ‘memory_rel c t.be (THE s.tstamps) s.refs s.space t.store t.memory t.mdomain
+  \\ ‘memory_rel c t.be s.refs s.space t.store t.memory t.mdomain
         ((x1,x2)::(RefPtr T ref_ptr,t.store ' Globals)::(xs1 ++ xs2))’ by
       (first_x_assum (fn th => mp_tac th \\ match_mp_tac memory_rel_rearrange)
        \\ fs [] \\ rw [] \\ fs [])
@@ -201,7 +201,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ gvs [do_app,AllCaseEqs(),allowed_op_def]
+  \\ gvs [do_app,AllCaseEqs()]
   \\ fs [assign_def,eq_eval,wordSemTheory.get_store_def]
   \\ imp_res_tac state_rel_get_vars_IMP
   \\ gvs [LENGTH_EQ_NUM_compute]

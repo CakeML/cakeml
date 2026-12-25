@@ -62,7 +62,8 @@ val code_rel_def = data_to_word_gcProofTheory.code_rel_def;
 val do_app = LIST_CONJ [do_app_def,do_app_aux_def,do_space_def,
   data_spaceTheory.op_space_req_def,
   dataLangTheory.op_space_reset_def,
-  do_stack_def,stack_consumed_def];
+  do_int_op_def,do_block_op_def,do_glob_op_def,
+  do_mem_op_def,do_thunk_op_def,do_ffi_def];
 
 val eval_tac = fs [wordSemTheory.evaluate_def,
   wordSemTheory.word_exp_def, wordSemTheory.set_var_def, set_var_def,
@@ -72,12 +73,12 @@ val eval_tac = fs [wordSemTheory.evaluate_def,
   wordSemTheory.word_op_def, wordSemTheory.word_sh_def];
 
 Theorem memory_rel_lookup_var_IMP:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      (join_env ll
         (toAList (inter t.locals (adjust_set ll))) ++ envs) ∧
     get_vars n ll = SOME x ∧
     get_vars (MAP adjust_var n) (t:('a,'c,'ffi) wordSem$state) = SOME w ⇒
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm
       (ZIP (x,w) ++
        join_env ll
          (toAList (inter t.locals (adjust_set ll))) ++ envs)
@@ -165,7 +166,7 @@ End
 
 Theorem InstallData_code_thm:
    !(t:('a,'c,'ffi) wordSem$state) c hv2 v1 q2 a1 a2 ret_val s1 vars sp refs ts.
-      memory_rel c t.be ts refs sp t.store t.memory t.mdomain
+      memory_rel c t.be refs sp t.store t.memory t.mdomain
          ((hv2,a2)::vars) /\
       (?md. lookup InstallData_location t.code = SOME (4,InstallData_code c,md)) /\
       (?md. lookup Install_location t.code = SOME (3,Install_code c,md)) /\
@@ -312,10 +313,10 @@ Proof
 QED
 
 Theorem memory_rel_ignore_buffers[local]:
-    memory_rel c be ts refs sp (st |+ (BitmapBuffer,x)) m dm vars =
-    memory_rel c be ts refs sp st m dm vars /\
-    memory_rel c be ts refs sp (st |+ (CodeBuffer,x)) m dm vars =
-    memory_rel c be ts refs sp st m dm vars
+    memory_rel c be refs sp (st |+ (BitmapBuffer,x)) m dm vars =
+    memory_rel c be refs sp st m dm vars /\
+    memory_rel c be refs sp (st |+ (CodeBuffer,x)) m dm vars =
+    memory_rel c be refs sp st m dm vars
 Proof
   fs [memory_rel_def,heap_in_memory_store_def,FLOOKUP_UPDATE]
 QED
@@ -324,19 +325,6 @@ Theorem compile_part_loc_IMP[local]:
     compile_part c (a1,a2) = (n,x) ==> n = a1
 Proof
   PairCases_on `a2` \\ fs [compile_part_def]
-QED
-
-Theorem do_app_safe_for_space_allowed_op:
-  do_app op xs s = Rval(r,s1) ∧
-  s1.safe_for_space ⇒
-  allowed_op op (LENGTH xs)
-Proof
-  rw[]>>drule do_app_locals>>
-  disch_then(qspec_then`s.locals` assume_tac)>>rw[]>>
-  `s with locals:=s.locals = s` by
-    fs[dataSemTheory.state_component_equality]>>
-  pop_assum SUBST_ALL_TAC>>fs[]>>
-  fs[dataSemTheory.state_component_equality]
 QED
 
 Theorem assign_Install:
@@ -350,8 +338,6 @@ Proof
   \\ drule_all state_rel_cut_state_opt_SOME
   \\ strip_tac
   \\ qpat_x_assum ‘_ (t with locals := y) NONE locs’ $ ASSUME_NAMED_TAC "with_locals"
-  \\ `~s2.safe_for_space` by
-    (drule do_app_safe_for_space_allowed_op \\ fs[allowed_op_def])
   \\ fs [assign_def] \\ rw []
   \\ gvs [do_app,REWRITE_RULE [METIS_PROVE [] ``~b\/c<=>(b==>c)``]
           do_install_def,UNCURRY,AllCaseEqs()]
@@ -606,7 +592,7 @@ Proof
      non-locals field x.f = s.f (x = s with locals := x.locals) in both goal and
      assumptions, so the code_rel asm and the cut memory_rel asm line up. *)
   \\ `(x.code = s.code) /\ (x.refs = s.refs) /\ (x.space = s.space) /\
-      (x.tstamps = s.tstamps) /\ (x.global = s.global) /\ (x.stack = s.stack)` by
+      (x.global = s.global) /\ (x.stack = s.stack)` by
        (qpat_x_assum `x = s with locals := x.locals` (fn th => once_rewrite_tac [th]) \\ simp [])
   \\ pop_assum (fn th => full_simp_tac std_ss (CONJUNCTS th))
   \\ reverse conj_tac
@@ -685,8 +671,7 @@ Proof
   rpt strip_tac \\ imp_res_tac state_rel_arch_width
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
-          dataSemTheory.cut_state_opt_def,
-          dataSemTheory.allowed_op_def]
+          dataSemTheory.cut_state_opt_def]
   \\ gvs [do_app,AllCaseEqs()]
   \\ fs [assign_def,eq_eval]
   \\ fs [state_rel_thm]
@@ -715,7 +700,7 @@ Proof
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
   \\ qpat_x_assum ‘_ (t with locals := y) NONE locs’ $ ASSUME_NAMED_TAC "with_locals"
   \\ qpat_x_assum `_  s t NONE locs`$ ASSUME_NAMED_TAC "old"
-  \\ fs[do_app,dataSemTheory.allowed_op_def] \\ clean_tac
+  \\ fs[do_app] \\ clean_tac
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ every_case_tac \\ fs[] \\ clean_tac
   \\ fs[LENGTH_EQ_NUM_compute] \\ clean_tac
@@ -900,7 +885,7 @@ Proof
   \\ simp[Unit_def,cut_env_adjust_sets_insert_ODD]
   \\ eval_tac
   \\ simp[lookup_insert]
-  \\ ‘x.tstamps = s.tstamps ∧ x.global = s.global ∧ x.stack = s.stack ∧
+  \\ ‘x.global = s.global ∧ x.stack = s.stack ∧
       x.space = s.space’ by
        (qpat_x_assum ‘cut_state_opt _ _ = SOME x’ mp_tac
         \\ simp [dataSemTheory.cut_state_opt_def, dataSemTheory.cut_state_def, AllCaseEqs()]
@@ -913,7 +898,7 @@ Proof
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC,APPEND]
   \\ match_mp_tac memory_rel_Unit
   \\ reverse conj_tac >- simp[]
-  \\ qpat_x_assum ‘memory_rel c t.be (THE s.tstamps) s.refs s.space t.store t.memory t.mdomain ((RefPtr _ cp,_)::_)’ assume_tac
+  \\ qpat_x_assum ‘memory_rel c t.be s.refs s.space t.store t.memory t.mdomain ((RefPtr _ cp,_)::_)’ assume_tac
   \\ dxrule memory_rel_zero_space \\ strip_tac
   \\ dxrule memory_rel_tl \\ strip_tac
   \\ drule memory_rel_write_bytearray \\ simp []
@@ -921,7 +906,7 @@ Proof
   \\ impl_tac >- gvs [ffiTheory.call_FFI_def,AllCaseEqs()]
   \\ strip_tac
   \\ dxrule memory_rel_tl \\ strip_tac
-  \\ qpat_x_assum ‘memory_rel _ _ _ (insert dp _ _) _ _ _ _ (join_env s.locals _ ++ _)’ mp_tac
+  \\ qpat_x_assum ‘memory_rel _ _ (insert dp _ _) _ _ _ _ (join_env s.locals _ ++ _)’ mp_tac
   \\ match_mp_tac memory_rel_rearrange
   \\ ‘x.locals = mk_wf (inter s.locals kept_names)’ by
        (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
@@ -949,7 +934,6 @@ Theorem assign_FFI_final:
    do_app (FFI i) vals x = Rerr(Rabort(Rffi_error f)) ==>
    ?q r.
      evaluate (FST (assign c n l dest (FFI i) args names_opt),t) = (q,r) /\
-     option_le r.stack_max s.stack_max /\
      q <> SOME NotEnoughSpace /\ r.ffi = t.ffi /\ q = SOME(FinalFFI f)
 Proof
   rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
@@ -960,7 +944,7 @@ Proof
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
   \\ qpat_x_assum ‘_ (t with locals := y) NONE locs’ $ ASSUME_NAMED_TAC "with_locals"
   \\ qpat_x_assum `_  s t NONE locs`$ ASSUME_NAMED_TAC "old"
-  \\ fs[do_app,dataSemTheory.allowed_op_def] \\ clean_tac
+  \\ fs[do_app] \\ clean_tac
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ gvs[AllCaseEqs()]
   \\ fs[LENGTH_EQ_NUM_compute] \\ clean_tac
