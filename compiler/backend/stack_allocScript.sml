@@ -480,7 +480,27 @@ Definition grow_len_code_def:
             [Get 7 HeapMax;
              If Lower 3 (Reg 7)
                (list_Seq [move 8 3; add_inst 8 3;
-                          If Lower 7 (Reg 8) Skip (move 7 8)])
+                          If Lower 7 (Reg 8) Skip (move 7 8);
+                          (* if doubling is not enough for the pending
+                             allocation, grow to fit it with a quarter of
+                             the used space as headroom, capped at HeapMax *)
+                          move 8 7; sub_inst 8 2;
+                          If Lower 8 (Reg 5)
+                            (list_Seq
+                               [Get 9 HeapMax; sub_inst 9 2;
+                                If Lower 9 (Reg 5) Skip
+                                  (list_Seq
+                                     [move 8 5; add_inst 8 2;
+                                      move 9 8; right_shift_inst 9 2;
+                                      add_inst 8 9;
+                                      Get 7 HeapMax;
+                                      If Lower 7 (Reg 8) Skip
+                                        (list_Seq
+                                           [move 7 8;
+                                            add_bytes_in_word_inst aw 7; sub_1_inst 7;
+                                            right_shift_inst 7 (word_shift (arch_width_bits aw));
+                                            left_shift_inst 7 (word_shift (arch_width_bits aw))])])])
+                            Skip])
                (move 7 3)])
          (list_Seq
             [move 7 3; move 8 3; right_shift_inst 8 3;

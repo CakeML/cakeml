@@ -729,11 +729,23 @@ End
 
 (* The new length (in bytes) of the heap halves, given their current
    length, the used space, the pending allocation and the limits; the
-   heap only shrinks if the pending allocation still fits. *)
+   heap only shrinks if the pending allocation still fits. When growing,
+   the heap doubles (within mx), or, if that is not enough for the pending
+   allocation but mx is, grows to fit it plus a quarter of the resulting
+   used space as headroom (rounded up to a whole word), capped at mx. *)
 Definition heap_new_len_def:
   heap_new_len (len:'a word) used asz mn mx =
     if heap_grow_needed (len - used) (used >>> 2) asz then
-      (if len <₊ mx then (if mx <₊ len + len then mx else len + len) else len)
+      (if len <₊ mx then
+         (let d = (if mx <₊ len + len then mx else len + len) in
+            if d - used <₊ asz ∧ ¬(mx - used <₊ asz) then
+              (let t = asz + used in
+               let n = t + (t >>> 2) in
+                 if mx <₊ n then mx
+                 else ((n + bytes_in_word - 1w) >>> word_shift (dimindex (:'a)))
+                        << word_shift (dimindex (:'a)))
+            else d)
+       else len)
     else if used ≤₊ len >>> 3 ∧ mn <₊ len then
       (let h = (len >>> (word_shift (dimindex (:'a)) + 1)) <<
                word_shift (dimindex (:'a)) in

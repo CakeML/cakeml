@@ -555,6 +555,57 @@ Proof
   \\ fs [LE_MULT_RCANCEL]
 QED
 
+(* growing the heap to fit the pending allocation, with a quarter of the
+   resulting used space as headroom, rounded up to a whole word, stays
+   within the limit when the headroom does *)
+Theorem heap_round_up_thm[local]:
+  good_dimindex (:'a) /\ 2 ** word_shift (dimindex (:'a)) = d /\ a <= MX /\
+  (!x. x <= 2 * MX ==> d * x < dimword (:'a)) /\
+  ~(n2w (d * MX) - n2w (d * a) <+ (asz:'a word)) /\
+  ~(n2w (d * MX) <+ asz + n2w (d * a) + (asz + n2w (d * a)) >>> 2) ==>
+  ?N. ((asz + n2w (d * a) + (asz + n2w (d * a)) >>> 2 + n2w d - 1w) >>>
+         word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)) =
+      n2w (d * N) /\ a <= N /\ N <= MX
+Proof
+  strip_tac
+  \\ `0 < d /\ d < dimword (:'a)` by
+    (qpat_x_assum `2 ** _ = _` (SUBST_ALL_TAC o SYM)
+     \\ fs [good_dimindex_def] \\ fs [dimword_def,backend_commonTheory.word_shift_def])
+  \\ Cases_on `asz` \\ rename1 `n2w A`
+  \\ `d * a <= d * MX` by simp []
+  \\ `d * MX < dimword (:'a) /\ d * (2 * MX) < dimword (:'a)` by simp []
+  \\ `n2w (d * MX) - n2w (d * a) = n2w (d * MX - d * a) :'a word` by
+    (irule (GSYM n2w_sub) \\ simp [])
+  \\ `A <= d * MX - d * a` by
+    (qpat_x_assum `~(_ - _ <+ _)` mp_tac \\ simp [word_lo_n2w])
+  \\ qabbrev_tac `t = A + d * a`
+  \\ `d * a <= t /\ t <= d * MX /\ t DIV 4 <= t` by simp [Abbr `t`,DIV_LESS_EQ]
+  \\ `t + t DIV 4 < dimword (:'a)` by
+    (`d * (2 * MX) = d * MX + d * MX` by simp []
+     \\ decide_tac)
+  \\ `n2w A + n2w (d * a) + (n2w A + n2w (d * a)) >>> 2 =
+      n2w (t + t DIV 4) :'a word` by
+    simp [word_add_n2w,n2w_lsr_DIV,Abbr `t`]
+  \\ `t + t DIV 4 <= d * MX` by
+    (qpat_x_assum `~(_ <+ _ + _ + _)` mp_tac
+     \\ asm_rewrite_tac [] \\ simp [word_lo_n2w])
+  \\ qabbrev_tac `tot = t + t DIV 4 + d - 1`
+  \\ `tot < dimword (:'a)` by
+    (`MX <> 0 ==> d * MX + d < dimword (:'a)` by
+       (strip_tac \\ qpat_x_assum `!x. _` (qspec_then `MX + 1` mp_tac)
+        \\ simp [LEFT_ADD_DISTRIB])
+     \\ `MX = 0 ==> d * MX = 0` by simp []
+     \\ simp_tac std_ss [Abbr `tot`] \\ decide_tac)
+  \\ `n2w (t + t DIV 4) + n2w d - 1w = n2w tot :'a word` by
+    (`n2w d - 1w = n2w (d - 1) :'a word` by (irule (GSYM n2w_sub) \\ simp [])
+     \\ asm_rewrite_tac [WORD_ADD_SUB_ASSOC,word_add_n2w]
+     \\ simp [Abbr `tot`])
+  \\ asm_rewrite_tac []
+  \\ simp [n2w_lsr_DIV,WORD_MUL_LSL,word_mul_n2w]
+  \\ qexists_tac `tot DIV d`
+  \\ simp [X_LE_DIV,DIV_LE_X,ZERO_LESS_MULT,Abbr `tot`]
+QED
+
 Theorem heap_new_len_thm:
   good_dimindex (:'a) /\ a <= L /\ L <= MX /\ MN <= MX /\
   2 * (MX * (dimindex (:'a) DIV 8)) < dimword (:'a) ==>
@@ -606,9 +657,12 @@ Proof
      \\ CONV_TAC (LAND_CONV (RAND_CONV (REWR_CONV MULT_ASSOC)))
      \\ simp [LT_MULT_RCANCEL])
   \\ `d = 4 \/ d = 8` by fs [good_dimindex_def,Abbr`d`]
+  \\ rpt IF_CASES_TAC
+  >>~- ([`(asz + _ + _ + _ - _) >>> _`],
+        irule heap_round_up_thm \\ asm_rewrite_tac [] \\ decide_tac)
   \\ qpat_x_assum `Abbrev _` kall_tac
   \\ qpat_x_assum `2 ** _ = _` kall_tac
-  \\ rpt IF_CASES_TAC \\ irule_at (Pos hd) EQ_REFL
+  \\ irule_at (Pos hd) EQ_REFL
   \\ rfs [word_lo_n2w,word_ls_n2w]
   \\ gvs [] \\ decide_tac
 QED
