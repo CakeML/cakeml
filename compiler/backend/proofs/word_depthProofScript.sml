@@ -738,8 +738,8 @@ Resume max_depth_call_graph_lemma[Loop]:
   rpt gen_tac \\ simp [evaluate_def, call_graph_def]
   \\ TOP_CASE_TAC \\ fs [] THEN1 (rw [])
   \\ pairarg_tac \\ fs [] \\ strip_tac
-  \\ qpat_x_assum `cut_state _ _ = _` mp_tac
-  \\ simp [cut_state_def, AllCaseEqs()] \\ strip_tac \\ gvs []
+  \\ imp_res_tac cut_state_const \\ gvs []
+  \\ rename1 `evaluate (c, s with locals := env)`
   \\ `res' <> SOME Error` by
     (CCONTR_TAC \\ fs [cont_loop_def, exit_loop_def] \\ gvs [AllCaseEqs()])
   \\ first_x_assum (qspecl_then [`funs`,`n`,`ns`,`funs2`] mp_tac)
@@ -753,38 +753,23 @@ Resume max_depth_call_graph_lemma[Loop]:
   \\ fs []
   \\ gvs [AllCaseEqs(), exit_loop_def, cut_state_def, flush_state_def,
           STOP_def, call_graph_def, dec_clock_def]
-  (* cont_loop case: res' = NONE or Continue 0 *)
+  (* cont_loop case: res' = SOME (Continue 0) *)
   >- (qspecl_then [`c`,`s with locals := env`] mp_tac evaluate_stack_swap
-     \\ fs [] \\ strip_tac \\ gvs [cont_loop_def]
-     \\ Cases_on `res'` \\ gvs [cont_loop_def]
-     (* res' = NONE *)
-     >- (first_x_assum (qspecl_then [`funs`,`n`,`ns`,`funs2`] mp_tac)
-        \\ simp [STOP_def, call_graph_def, dec_clock_def]
-        \\ (impl_tac >-
-          (imp_res_tac evaluate_code_only_grows
-           \\ fs [] \\ imp_res_tac subspt_trans \\ fs []))
-        \\ strip_tac
-        \\ imp_res_tac s_key_eq_stack_size \\ gvs []
-        \\ conj_tac
-        >- (irule option_le_trans \\ first_x_assum (irule_at Any)
-            \\ fs [option_le_max, option_le_max_right, option_le_eq_eqns])
-        >- fs [])
-     (* res' = SOME (Continue 0) *)
-     >- (Cases_on `x''` \\ gvs [cont_loop_def]
-        \\ first_x_assum (qspecl_then [`funs`,`n`,`ns`,`funs2`] mp_tac)
-        \\ simp [STOP_def, call_graph_def, dec_clock_def]
-        \\ (impl_tac >-
-          (imp_res_tac evaluate_code_only_grows
-           \\ fs [] \\ imp_res_tac subspt_trans \\ fs []))
-        \\ strip_tac
-        \\ imp_res_tac s_key_eq_stack_size \\ gvs []
-        \\ conj_tac
-        >- (irule option_le_trans \\ first_x_assum (irule_at Any)
-            \\ fs [option_le_max, option_le_max_right, option_le_eq_eqns])
-        >- fs []))
-  (* exit_loop case — Break 0 auto-solved by gvs with strengthened IH *)
-  >- (Cases_on `res'` \\ gvs [cont_loop_def, exit_loop_def]
-     \\ Cases_on `x''` \\ gvs [exit_loop_def])
+     \\ fs [] \\ strip_tac \\ gvs [oneline cont_loop_def, AllCasePreds()]
+     \\ first_x_assum (qspecl_then [`funs`,`n`,`ns`,`funs2`] mp_tac)
+     \\ simp [STOP_def, call_graph_def, dec_clock_def]
+     \\ (impl_tac >-
+       (imp_res_tac evaluate_code_only_grows
+        \\ fs [] \\ imp_res_tac subspt_trans \\ fs []))
+     \\ strip_tac
+     \\ imp_res_tac s_key_eq_stack_size \\ gvs []
+     \\ conj_tac
+     >- (irule option_le_trans \\ first_x_assum (irule_at Any)
+         \\ fs [option_le_max, option_le_max_right, option_le_eq_eqns])
+     >- fs [])
+  (* leaving the loop: both by break_loop and by exit_loop *)
+  \\ Cases_on `res'` \\ gvs []
+  \\ rename1 `evaluate (c,_) = (SOME r,_)` \\ Cases_on `r` \\ gvs []
 QED
 
 Finalise max_depth_call_graph_lemma;

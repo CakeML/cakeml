@@ -1564,11 +1564,33 @@ Proof
 QED
 
 Theorem cut_state_const:
-  cut_state x s = SOME s' ⇒
-  ∃l. s' = s with locals := l
+  (cut_state x s = SOME s' ⇒ ∃l. s' = s with locals := l) ∧
+  (cut_loop names s = SOME s' ⇒ ∃l. s' = s with locals := l)
 Proof
-  rw[cut_state_def]>>
-  gvs[AllCaseEqs()]
+  rw[cut_loop_def,cut_state_def]>>
+  gvs[AllCaseEqs()]>>
+  qexists_tac`s.locals`>>simp[state_component_equality]
+QED
+
+Theorem cut_loop_simps[simp]:
+  cut_loop NONE s = SOME s ∧
+  cut_loop (SOME names) s = cut_state (names,LN) s
+Proof
+  simp[cut_loop_def]
+QED
+
+Theorem cut_loop_with_const[simp]:
+   cut_loop x (z with clock := k) = OPTION_MAP (λs. s with clock := k) (cut_loop x z) /\
+   cut_loop x (z with code := code) = OPTION_MAP (λs. s with code := code) (cut_loop x z) /\
+   cut_loop x (z with compile := c) = OPTION_MAP (λs. s with compile := c) (cut_loop x z) /\
+   cut_loop x (z with compile_oracle := co) = OPTION_MAP (λs. s with compile_oracle := co) (cut_loop x z) /\
+   cut_loop x (z with permute := perm) = OPTION_MAP (λs. s with permute := perm) (cut_loop x z) /\
+   cut_loop x (z with ptr_eq_oracle := po) = OPTION_MAP (λs. s with ptr_eq_oracle := po) (cut_loop x z) /\
+   cut_loop x (z with ptr_eq_rel := prel) = OPTION_MAP (λs. s with ptr_eq_rel := prel) (cut_loop x z) /\
+   cut_loop x (z with stack := xs) = OPTION_MAP (λs. s with stack := xs) (cut_loop x z)
+Proof
+  simp[cut_loop_def]>>
+  TOP_CASE_TAC>>simp[]
 QED
 
 (* TODO: generated names *)
@@ -1736,7 +1758,7 @@ Proof
     fs[evaluate_def] >>
     rpt (CASE_ONE >> gvs[]) >>
     imp_res_tac cut_state_const >>
-    gvs[oneline cont_loop_def,AllCasePreds()]>>
+    gvs[oneline cont_loop_def,oneline break_loop_def,AllCasePreds()]>>
     strip_tac >> gvs[dec_clock_def]>>rw[]>>
     gvs[oneline exit_loop_def,AllCaseEqs()]
     )
@@ -1833,10 +1855,11 @@ Proof
   >~[`Loop`]
   >-(
     strip_tac >>
-    fs[evaluate_def,cut_state_def,cut_env_def] >>
-    TOP_CASE_TAC >> gvs[] >>
+    fs[evaluate_def] >>
+    Cases_on `cut_loop names s` >> gvs[] >>
     Cases_on `evaluate (c,x)` >> fs[] >>
-    imp_res_tac evaluate_clock >> gvs[] >>
+    imp_res_tac evaluate_clock >>
+    imp_res_tac cut_state_const >> gvs[] >>
     gvs[AllCaseEqs(),AllCasePreds(),flush_state_def,
         dec_clock_def,cut_state_def,cut_env_def,state_component_equality] >>
     imp_res_tac evaluate_add_clock_body >> gvs[] >>
@@ -1943,7 +1966,7 @@ Proof
   >>~-([`pop_env`],
      drule_then (full_simp_tac(srw_ss()) o single) pop_env_const >>
      metis_tac[IS_PREFIX_TRANS])
-  >>~-([`cut_state`],
+  >>~-([`cut_loop`],
     imp_res_tac cut_state_const>>rw[]>>gvs[]>>
     metis_tac[IS_PREFIX_TRANS])
   >> (metis_tac[IS_PREFIX_TRANS])
@@ -2017,7 +2040,7 @@ Proof
   >~[`Loop`]
   >-(
     PURE_ONCE_REWRITE_TAC[evaluate_def] >>
-    Cases_on `cut_state (names,LN) s` >> simp[] >>
+    Cases_on `cut_loop names s` >> simp[] >>
     imp_res_tac cut_state_const >> gvs[] >>
     Cases_on `evaluate (c,s with locals := l)` >>
     Cases_on `evaluate (c,s with <|locals := l; clock := extra + s.clock|>)` >>
@@ -2027,22 +2050,24 @@ Proof
     >- (first_x_assum(qspec_then`extra` mp_tac) >> simp[] >> strip_tac >>
         irule IS_PREFIX_TRANS >> first_x_assum (irule_at Any) >>
         Cases_on `cont_loop q'` >> gvs[]
-        >- (Cases_on `r'.clock = 0` >> gvs[flush_state_def] >>
+        >- (Cases_on `names = NONE` >> gvs[] >>
+            Cases_on `r'.clock = 0` >> gvs[flush_state_def] >>
             Cases_on `evaluate (STOP (Loop names c exit_names), dec_clock r')` >>
             imp_res_tac evaluate_io_events_mono >> gvs[dec_clock_def])
-        >- (Cases_on `q' = SOME (Break 0)` >> gvs[] >>
+        >- (Cases_on `break_loop q'` >> gvs[] >>
             Cases_on `cut_state (exit_names,LN) r'` >> gvs[] >>
             imp_res_tac cut_state_const >> gvs[]))
     (* Non-timeout: evaluate_add_clock unifies both sides *)
     >- (imp_res_tac evaluate_add_clock >> fs[] >>
         first_x_assum(qspec_then`extra`mp_tac) >> simp[] >> strip_tac >> gvs[] >>
         Cases_on `cont_loop q` >> gvs[]
-        >- (Cases_on `r.clock = 0` >> gvs[flush_state_def,dec_clock_def] >>
+        >- (Cases_on `names = NONE` >> gvs[] >>
+            Cases_on `r.clock = 0` >> gvs[flush_state_def,dec_clock_def] >>
             Cases_on `extra = 0` >> gvs[] >>
             Cases_on `evaluate (STOP (Loop names c exit_names),
                                 r with clock := extra − 1)` >>
             imp_res_tac evaluate_io_events_mono >> gvs[])
-        >- (Cases_on `q = SOME (Break 0)` >> gvs[] >>
+        >- (Cases_on `break_loop q` >> gvs[] >>
             Cases_on `cut_state (exit_names,LN) r` >> gvs[] >>
             imp_res_tac cut_state_const >> gvs[])))
   >> fs[evaluate_clock_with_const] >> gvs[SND_alt_def]
@@ -2152,11 +2177,11 @@ Definition ptr_eq_trace_def:
           | NONE => [[]])
      | _ => [[]]) ∧
   (ptr_eq_trace (Loop names c exit_names) s =
-     case cut_state (names,LN) s of
+     case cut_loop names s of
      | NONE => [[]]
      | SOME s0 =>
          (let (res,s1) = evaluate (c,s0) in
-            if cont_loop res ∧ s1.clock ≠ 0 then
+            if cont_loop res ∧ names ≠ NONE ∧ s1.clock ≠ 0 then
               epoch_append (ptr_eq_trace c s0)
                 (ptr_eq_trace (STOP (Loop names c exit_names)) (dec_clock s1))
             else ptr_eq_trace c s0)) ∧
@@ -2456,9 +2481,9 @@ QED
 Resume ptr_eq_trace_agrees[Loop]:
   qpat_x_assum`evaluate (Loop _ _ _,_) = _`
     (mp_tac o SIMP_RULE (srw_ss()) [Once evaluate_def])>>
-  Cases_on`cut_state (names,LN) s`
+  Cases_on`cut_loop names s`
   >- (simp[evaluate_def]>>rw[]>>metis_tac[])>>
-  rename1`cut_state (names,LN) s = SOME s0`>>simp[]>>
+  rename1`cut_loop names s = SOME s0`>>simp[]>>
   Cases_on`evaluate (c,s0)`>>simp[]>>
   rename1`evaluate (c,s0) = (res,s1)`>>
   `trace_agrees (ptr_eq_trace c s0) po` by
@@ -2468,7 +2493,7 @@ Resume ptr_eq_trace_agrees[Loop]:
   imp_res_tac cut_state_const>>gvs[]>>
   res_tac>>gvs[]>>
   simp[evaluate_def]>>
-  `cut_state (names,LN) (s with ptr_eq_oracle := SOME po) =
+  `cut_loop names (s with ptr_eq_oracle := SOME po) =
      SOME (s with <|locals := l; ptr_eq_oracle := SOME po|>)` by gvs[]>>
   gvs[]>>
   reverse (Cases_on`cont_loop res`)
@@ -2476,10 +2501,12 @@ Resume ptr_eq_trace_agrees[Loop]:
     `ptr_eq_trace (Loop names c exit_names) s =
        ptr_eq_trace c (s with locals := l)` by
       (simp[Once ptr_eq_trace_def]>>gvs[])>>
-    gvs[]>>
+    Cases_on`res = SOME Error`>>gvs[]>>
     Cases_on`cut_state (exit_names,LN) s1`>>
     gvs[oneline exit_loop_def,AllCaseEqs()]>>
-    rw[]>>gvs[]>>metis_tac[])>>
+    rw[]>>gvs[]>>irule_at Any EQ_REFL)>>
+  Cases_on`names = NONE`
+  >- (rw[]>>gvs[]>>irule_at Any EQ_REFL)>>
   gvs[]>>
   `res ≠ SOME Error` by (strip_tac>>gvs[])>>
   gvs[]>>
@@ -2886,6 +2913,13 @@ Resume ptr_eq_trace_mono[Loop]:
   qid_spec_tac`extra`>>
   qpat_x_assum`evaluate _ = _` mp_tac>>
   simp[evaluate_def,ptr_eq_trace_def]>>
+  Cases_on`names`
+  >- (
+    simp[]>>pairarg_tac>>gvs[]>>strip_tac>>gen_tac>>
+    first_x_assum(qspec_then`extra`strip_assume_tac)>>
+    Cases_on`evaluate (c,s with clock:=extra+s.clock)`>>
+    Cases_on`res = SOME TimeOut`>>gvs[])>>
+  simp[]>>
   rpt(CASE_ONE>>simp[])>>
   rpt(pairarg_tac>>simp[])>>
   strip_tac>>gvs[]>>
@@ -2899,8 +2933,10 @@ Resume ptr_eq_trace_mono[Loop]:
       first_x_assum(qspec_then`extra`assume_tac)>>
       gvs[dec_clock_add_clock]>>
       irule ptr_eq_trace_prefix_epoch_append_cong>>simp[])
-  >- (drule evaluate_add_clock>>disch_then(qspec_then`extra`assume_tac)>>gvs[])
-  >- (drule evaluate_add_clock>>disch_then(qspec_then`extra`assume_tac)>>gvs[])
+  >- (`res ≠ SOME TimeOut` by (strip_tac>>gvs[])>>
+      drule evaluate_add_clock>>disch_then(qspec_then`extra`assume_tac)>>gvs[])
+  >- (`res ≠ SOME TimeOut` by (strip_tac>>gvs[])>>
+      drule evaluate_add_clock>>disch_then(qspec_then`extra`assume_tac)>>gvs[])
   >- (reverse(Cases_on`res = SOME TimeOut`)>>gvs[]
       >- (drule evaluate_add_clock>>disch_then(qspec_then`extra`assume_tac)>>
           gvs[])>>
@@ -2972,7 +3008,7 @@ QED
    select one branch of the clause. *)
 
 Theorem ptr_eq_trace_Loop_NONE[local]:
-  cut_state (names,LN) s = NONE ⇒
+  cut_loop names s = NONE ⇒
   ptr_eq_trace (Loop names c exit_names) s = [[]]
 Proof
   rw[]>>simp[Once ptr_eq_trace_def]
@@ -3089,9 +3125,9 @@ Proof
 QED
 
 Theorem ptr_eq_trace_Loop_SOME[local]:
-  cut_state (names,LN) s = SOME s0 ∧ evaluate (c,s0) = (res,s1) ⇒
+  cut_loop names s = SOME s0 ∧ evaluate (c,s0) = (res,s1) ⇒
   ptr_eq_trace (Loop names c exit_names) s =
-    if cont_loop res ∧ s1.clock ≠ 0 then
+    if cont_loop res ∧ names ≠ NONE ∧ s1.clock ≠ 0 then
       epoch_append (ptr_eq_trace c s0)
         (ptr_eq_trace (STOP (Loop names c exit_names)) (dec_clock s1))
     else ptr_eq_trace c s0
@@ -3291,7 +3327,7 @@ QED
 
 Resume evaluate_compile_oracle_prefix[Loop]:
   rpt(qpat_x_assum`∀a. _`mp_tac)>>
-  Cases_on`cut_state (names,LN) s`
+  Cases_on`cut_loop names s`
   >- (
     qpat_x_assum`evaluate (Loop _ _ _,_) = _`
       (mp_tac o SIMP_RULE (srw_ss()) [Once evaluate_def])>>
@@ -3303,17 +3339,17 @@ Resume evaluate_compile_oracle_prefix[Loop]:
        [[]]` by (irule ptr_eq_trace_Loop_NONE>>simp[])>>
     ntac 2 (pop_assum (fn th => PURE_REWRITE_TAC[th]))>>
     simp[])>>
-  rename1`cut_state (names,LN) s = SOME s0`>>
-  `cut_state (names,LN) (s with compile_oracle := co') =
+  rename1`cut_loop names s = SOME s0`>>
+  `cut_loop names (s with compile_oracle := co') =
      SOME (s0 with compile_oracle := co')` by simp[]>>
   `s0.compile_oracle = s.compile_oracle` by
     (imp_res_tac cut_state_const>>simp[])>>
   `s0.ptr_eq_oracle = NONE` by (imp_res_tac cut_state_const>>simp[])>>
-  qpat_assum`cut_state (names,LN) (s with compile_oracle := co') = _`
+  qpat_assum`cut_loop names (s with compile_oracle := co') = _`
     (fn cs2 =>
        qpat_x_assum`evaluate (Loop _ _ _,_ with compile_oracle := _) = _`
          (mp_tac o SIMP_RULE (srw_ss()) [Once evaluate_def, cs2]))>>
-  qpat_assum`cut_state (names,LN) s = SOME s0`
+  qpat_assum`cut_loop names s = SOME s0`
     (fn cs =>
        qpat_x_assum`evaluate (Loop _ _ _,_) = _`
          (mp_tac o SIMP_RULE (srw_ss()) [Once evaluate_def, cs]))>>
@@ -3323,13 +3359,13 @@ Resume evaluate_compile_oracle_prefix[Loop]:
   rename1`evaluate (c,s0 with compile_oracle := co') = (res',s1')`>>
   simp[]>>
   `ptr_eq_trace (Loop names c exit_names) s =
-     (if cont_loop res ∧ s1.clock ≠ 0 then
+     (if cont_loop res ∧ names ≠ NONE ∧ s1.clock ≠ 0 then
         epoch_append (ptr_eq_trace c s0)
           (ptr_eq_trace (STOP (Loop names c exit_names)) (dec_clock s1))
       else ptr_eq_trace c s0)` by
     (irule ptr_eq_trace_Loop_SOME>>simp[])>>
   `ptr_eq_trace (Loop names c exit_names) (s with compile_oracle := co') =
-     (if cont_loop res' ∧ s1'.clock ≠ 0 then
+     (if cont_loop res' ∧ names ≠ NONE ∧ s1'.clock ≠ 0 then
         epoch_append (ptr_eq_trace c (s0 with compile_oracle := co'))
           (ptr_eq_trace (STOP (Loop names c exit_names)) (dec_clock s1'))
       else ptr_eq_trace c (s0 with compile_oracle := co'))` by
@@ -3354,7 +3390,7 @@ Resume evaluate_compile_oracle_prefix[Loop]:
     qpat_x_assum`_ ⇒ _ ∧ s1 = _ ∧ _` mp_tac>>
     impl_tac >- (disj1_tac>>first_assum ACCEPT_TAC)>>
     strip_tac>>
-    Cases_on`cont_loop res ∧ s1.clock ≠ 0`
+    Cases_on`cont_loop res ∧ names ≠ NONE ∧ s1.clock ≠ 0`
     >- (
       qpat_x_assum`cont_loop res ∧ _ ⇒ _` mp_tac>>
       `s1.compile_oracle =
@@ -3402,7 +3438,8 @@ Resume evaluate_compile_oracle_prefix[Loop]:
          simp[state_component_equality])>>
       qpat_x_assum`s1 = s1 with compile_oracle := _` kall_tac>>
       Cases_on`cont_loop res`>>gvs[]>>
-      Cases_on`res = SOME (Break 0)`>>gvs[]>>
+      Cases_on`names = NONE`>>gvs[]>>
+      Cases_on`break_loop res`>>gvs[]>>
       Cases_on`cut_state (exit_names,LN) s1`>>gvs[])) >>
   Cases_on`LENGTH (ptr_eq_trace c (s0 with compile_oracle := co')) ≤ n + 1 ∧
            res' ≠ SOME Error`
@@ -3422,8 +3459,8 @@ Resume evaluate_compile_oracle_prefix[Loop]:
     first_x_assum(qspecl_then[`co'`,`n`,`res'`,`s1'`]mp_tac)>>
     impl_tac >- (rpt conj_tac>>first_assum ACCEPT_TAC)>>
     strip_tac>>
-    Cases_on`cont_loop res ∧ s1.clock ≠ 0`>>
-    Cases_on`cont_loop res' ∧ s1'.clock ≠ 0`>>gvs[]>>
+    Cases_on`cont_loop res ∧ names ≠ NONE ∧ s1.clock ≠ 0`>>
+    Cases_on`cont_loop res' ∧ names ≠ NONE ∧ s1'.clock ≠ 0`>>gvs[]>>
     gvs[TAKE_epoch_append_long]>>
     qspecl_then[`STOP (Loop names c exit_names)`,`dec_clock s1`]assume_tac
       ptr_eq_trace_LENGTH_NOT_0>>
@@ -5108,128 +5145,27 @@ Proof
     metis_tac [])
   >~[`Loop`] >- (
     fs[evaluate_def] >>
-    Cases_on `cut_state (names,LN) s` >> gvs[AllCaseEqs()] >>
+    Cases_on `cut_loop names s` >> gvs[AllCaseEqs()] >>
     Cases_on `evaluate(c',x)` >> gvs[] >>
     rename1 `evaluate(c',x) = (bres,bs)` >>
     `x.stack = s.stack ∧ x.handler = s.handler` by
-      (gvs[cut_state_def, AllCaseEqs()]) >>
+      (imp_res_tac cut_state_const >> gvs[]) >>
     Cases_on `bres` >> gvs[]
-    >- (* bres = NONE: cont_loop *)
-    (IF_CASES_TAC >> gvs[flush_state_def]
-     >- (* clock=0: TimeOut *)
-     (rpt strip_tac >>
-      first_x_assum(qspec_then `xs` mp_tac) >> simp[] >> strip_tac >>
-      gvs[flush_state_def, cut_state_def, AllCaseEqs()])
-     >- (* clock>0: recursive *)
-     (gvs[STOP_def] >>
-      Cases_on `evaluate(Loop names c' exit_names, dec_clock bs)` >> gvs[] >>
-      Cases_on `q` >> gvs[]
-      >- (* recursive returns NONE *)
-      (conj_tac >- metis_tac[s_key_eq_trans] >>
-       gen_tac >> strip_tac >>
-       `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
-          metis_tac[PAIR] >>
-       qpat_x_assum `∀xs. s_val_eq s.stack xs ⇒ _`
-         (qspec_then `xs` mp_tac) >>
-       impl_tac >- simp[] >> strip_tac >> gvs[dec_clock_def] >>
-       qpat_x_assum `∀xs. s_val_eq bs.stack xs ⇒ _`
-         (qspec_then `st` mp_tac) >>
-       simp[] >> strip_tac >>
-       qexists_tac `st'` >> simp[] >>
-       metis_tac[s_key_eq_trans])
-      >- (* recursive returns SOME *)
-      (Cases_on `x'` >> gvs[]
-       >- (* Result *)
-       (conj_tac >- metis_tac[s_key_eq_trans] >>
-        gen_tac >> strip_tac >>
-        `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
-           metis_tac[PAIR] >>
-        qpat_x_assum `∀xs. s_val_eq s.stack xs ⇒ _`
-          (qspec_then `xs` mp_tac) >>
-        impl_tac >- simp[] >> strip_tac >> gvs[dec_clock_def] >>
-        qpat_x_assum `∀xs. s_val_eq bs.stack xs ⇒ _`
-          (qspec_then `st` mp_tac) >>
-        simp[] >> strip_tac >>
-        qexists_tac `st'` >> simp[] >>
-        metis_tac[s_key_eq_trans])
-       >- (* Exception: LASTN composition, following Seq pattern *)
-       (`s_key_eq bs.stack s.stack` by fs[Once s_key_eq_sym] >>
-        drule_all s_key_eq_LASTN_exists >> strip_tac >>
-        CONJ_TAC >- (imp_res_tac s_key_eq_length >> fs[]) >>
-        rename1 `LASTN _ s.stack = StackFrame _ _ e_s _ :: ls_s` >>
-        qexistsl [`e0`, `e_s`, `(r.handler, v1)`, `ls_s`, `lss`] >> simp[] >>
-        CONJ_TAC >- metis_tac[s_key_eq_trans] >>
-        rpt strip_tac >>
-        `∃q'' r''. evaluate(c', x with stack := xs) = (q'',r'')` by
-           (Cases_on `evaluate(c', x with stack := xs)` >> simp[]) >>
-        qpat_x_assum `∀xs. s_val_eq s.stack xs ⇒ _`
-          (qspec_then `xs` mp_tac) >>
-        impl_tac >- simp[] >> strip_tac >> gvs[dec_clock_def] >>
-        imp_res_tac s_val_eq_LASTN_exists >>
-        fs[] >> res_tac >> fs[] >>
-        rpt (pop_assum mp_tac) >> gvs[] >>
-        rpt (disch_tac >> gvs[]) >>
-        fs[state_component_equality] >> gvs[] >>
-        CONJ_TAC >-
-        (qexists_tac `lss'` >> simp[] >>
-         imp_res_tac s_key_eq_LASTN_exists >> fs[] >> metis_tac[]) >>
-        imp_res_tac s_key_eq_trans >>
-        first_x_assum match_mp_tac >>
-        imp_res_tac s_key_eq_LASTN_exists >> fs[] >> metis_tac[])
-       >- (* Break *)
-       (conj_tac >- metis_tac[s_key_eq_trans] >>
-        gen_tac >> strip_tac >>
-        `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
-           metis_tac[PAIR] >>
-        qpat_x_assum `∀xs. s_val_eq s.stack xs ⇒ _`
-          (qspec_then `xs` mp_tac) >>
-        impl_tac >- simp[] >> strip_tac >> gvs[dec_clock_def] >>
-        qpat_x_assum `∀xs. s_val_eq bs.stack xs ⇒ _`
-          (qspec_then `st` mp_tac) >>
-        simp[] >> strip_tac >>
-        qexists_tac `st'` >> simp[] >>
-        metis_tac[s_key_eq_trans])
-       >- (* Continue *)
-       (conj_tac >- metis_tac[s_key_eq_trans] >>
-        gen_tac >> strip_tac >>
-        `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
-           metis_tac[PAIR] >>
-        qpat_x_assum `∀xs. s_val_eq s.stack xs ⇒ _`
-          (qspec_then `xs` mp_tac) >>
-        impl_tac >- simp[] >> strip_tac >> gvs[dec_clock_def] >>
-        qpat_x_assum `∀xs. s_val_eq bs.stack xs ⇒ _`
-          (qspec_then `st` mp_tac) >>
-        simp[] >> strip_tac >>
-        qexists_tac `st'` >> simp[] >>
-        metis_tac[s_key_eq_trans])
-       >- (* TimeOut *)
-       (gen_tac >> strip_tac >>
-        `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
-           metis_tac[PAIR] >>
-        qpat_x_assum `∀xs. s_val_eq s.stack xs ⇒ _`
-          (qspec_then `xs` mp_tac) >>
-        impl_tac >- simp[] >> strip_tac >> gvs[dec_clock_def] >>
-        qpat_x_assum `∀xs. s_val_eq bs.stack xs ⇒ _`
-          (qspec_then `st` mp_tac) >> simp[])
-       >- (* NotEnoughSpace *)
-       (gen_tac >> strip_tac >>
-        `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
-           metis_tac[PAIR] >>
-        qpat_x_assum `∀xs. s_val_eq s.stack xs ⇒ _`
-          (qspec_then `xs` mp_tac) >>
-        impl_tac >- simp[] >> strip_tac >> gvs[dec_clock_def] >>
-        qpat_x_assum `∀xs. s_val_eq bs.stack xs ⇒ _`
-          (qspec_then `st` mp_tac) >> simp[])
-       >- (* FinalFFI *)
-       (gen_tac >> strip_tac >>
-        `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
-           metis_tac[PAIR] >>
-        qpat_x_assum `∀xs. s_val_eq s.stack xs ⇒ _`
-          (qspec_then `xs` mp_tac) >>
-        impl_tac >- simp[] >> strip_tac >> gvs[dec_clock_def] >>
-        qpat_x_assum `∀xs. s_val_eq bs.stack xs ⇒ _`
-          (qspec_then `st` mp_tac) >> simp[])
-       )))
+    >- (* bres = NONE: cut_state exit_names *)
+    (Cases_on `cut_state (exit_names,LN) bs` >> gvs[] >>
+     `x'.stack = bs.stack ∧ x'.handler = bs.handler` by
+       (qpat_x_assum `cut_state _ _ = SOME _` mp_tac >>
+        simp[cut_state_def,AllCaseEqs()] >> strip_tac >> gvs[]) >>
+     gvs[] >>
+     gen_tac >> strip_tac >>
+     `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
+         (Cases_on `evaluate(c', x with stack := xs)` >> simp[]) >>
+     qpat_x_assum `∀xs. s_val_eq s.stack xs ⇒ _`
+       (qspec_then `xs` mp_tac) >>
+     impl_tac >- simp[] >> strip_tac >> gvs[] >>
+     qpat_x_assum `cut_state _ _ = SOME _` mp_tac >>
+     simp[cut_state_def,AllCaseEqs()] >> strip_tac >> gvs[] >>
+     qexists_tac `st` >> gvs[state_component_equality])
     >- (* bres = SOME r: body returned SOME x' *)
     (Cases_on `x'` >> gvs[]
      >- (* Result: simple swap *)
@@ -5277,7 +5213,8 @@ Proof
      >- (* Continue *)
      (Cases_on `n = 0` >> gvs[]
       >- (* Continue 0: recursive *)
-      (IF_CASES_TAC >> gvs[flush_state_def]
+      (Cases_on `names = NONE` >> gvs[] >>
+       IF_CASES_TAC >> gvs[flush_state_def]
        >- (rpt strip_tac >>
            `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
            (Cases_on `evaluate(c', x with stack := xs)` >> simp[]) >>
@@ -5874,9 +5811,10 @@ Proof
         qexists_tac `s1 with permute := rp` >>
         gvs[dec_clock_def,state_component_equality])
     (* break *)
-    >- (last_x_assum(qspec_then`perm` assume_tac) >> gvs[] >>
+    >- (`res' ≠ SOME Error` by (strip_tac >> gvs[]) >>
+        last_x_assum(qspec_then`perm` assume_tac) >> gvs[] >>
         rename1 `evaluate (prog,_ with <|locals := _; permute := bp|>) = _` >>
-        qexists_tac `bp` >> qexists_tac `SOME (Break 0)` >>
+        qexists_tac `bp` >> qexists_tac `res'` >>
         qexists_tac `s1 with permute := perm` >>
         gvs[] >> imp_res_tac cut_state_const >> gvs[state_component_equality])
     (* exit_loop *)
@@ -6289,23 +6227,49 @@ Resume locals_rel_evaluate_thm[If]:
 QED
 
 Resume locals_rel_evaluate_thm[Loop]:
+  rename1 `Loop names p s` >>
+  Cases_on `names` >> fs[]
+  >- (
+    qpat_x_assum `evaluate _ = _` mp_tac >>
+    simp[evaluate_def,cut_loop_def] >>
+    Cases_on `evaluate (p,st)` >>
+    rename1 `evaluate (p,st) = (res1,st1)` >>
+    simp[] >> strip_tac >>
+    `res1 ≠ SOME Error` by (strip_tac >> gvs[]) >>
+    first_x_assum (qspec_then `prog_size p` mp_tac) >>
+    impl_tac >- simp[prog_size_def] >>
+    disch_then (qspec_then `p` mp_tac) >> simp[] >>
+    disch_then drule_all >> strip_tac >>
+    gvs[] >>
+    Cases_on `cont_loop res1` >> gvs[] >>
+    Cases_on `break_loop res1` >> gvs[AllCaseEqs(),cut_state_def]
+    >- (
+      `locals_rel temp st1.locals loc'` by
+        gvs[oneline break_loop_def,AllCasePreds()] >>
+      `every_name (λx. x < temp) (s,LN)` by
+        (simp[every_name_def] >> EVAL_TAC) >>
+      drule_all locals_rel_cut_env >> strip_tac >>
+      simp[state_component_equality,locals_rel_def]) >>
+    simp[state_component_equality] >>
+    every_case_tac >> gvs[]) >>
+  rename1 `Loop (SOME s0) p s` >>
   simp[every_name_def] >>
   `every_name (\x. x < temp) (s0,LN)` by (simp[every_name_def] >> EVAL_TAC) >>
   `cut_env (s0,LN) loc = cut_env (s0,LN) st.locals` by (
     qpat_x_assum `evaluate _ = _` mp_tac >>
-    simp[evaluate_def,cut_state_def] >>
+    simp[evaluate_def,cut_loop_def, cut_state_def] >>
     Cases_on `cut_env (s0,LN) st.locals` >> fs[] >>
     strip_tac >>
     imp_res_tac locals_rel_cut_env >> fs[]) >>
-  `evaluate (Loop s0 p s, st with locals := loc) =
-   evaluate (Loop s0 p s, st)` suffices_by (
+  `evaluate (Loop (SOME s0) p s, st with locals := loc) =
+   evaluate (Loop (SOME s0) p s, st)` suffices_by (
     disch_then (fn th => rewrite_tac[th]) >> fs[] >>
     qexists_tac `rst.locals` >>
     fs[state_component_equality] >>
     every_case_tac >> simp[locals_rel_def]) >>
-  simp[Once evaluate_def, cut_state_def] >>
+  simp[Once evaluate_def, cut_loop_def, cut_state_def] >>
   qpat_x_assum `evaluate (Loop _ _ _, st) = _` mp_tac >>
-  simp[Once evaluate_def, cut_state_def] >>
+  simp[Once evaluate_def, cut_loop_def, cut_state_def] >>
   Cases_on `cut_env (s0,LN) st.locals` >> simp[]
 QED
 
@@ -6809,6 +6773,9 @@ Proof
     >- (
       rw[]>>gvs[AllCaseEqs()]>>
       imp_res_tac cut_state_const>>gvs[])>>
+    Cases_on `names = NONE`
+    >- (rw[]>>imp_res_tac cut_state_const>>gvs[])>>
+    simp[]>>
     IF_CASES_TAC>>gvs[]
     >- (
       rw[]>>gvs[AllCaseEqs()]>>
@@ -7790,14 +7757,13 @@ QED
 
 Resume permute_swap_lemma2[Loop]:
   fs[evaluate_def] >>
-  Cases_on `cut_state (names,LN) st` >> fs[] >>
-  `cut_state (names,LN) (st with <|permute := perm; stack := stack|>) =
-   SOME (x with <|permute := perm; stack := stack|>)` by
-    (fs[cut_state_def] >> every_case_tac >> gvs[]) >>
+  Cases_on `cut_loop names st` >> fs[] >>
+  `cut_loop names (st with <|permute := perm; stack := stack|>) =
+   SOME (x with <|permute := perm; stack := stack|>)` by simp[] >>
   Cases_on `evaluate(prog,x)` >> fs[STOP_def] >>
   first_x_assum(qspecl_then [`perm`,`stack`] mp_tac) >>
   impl_tac >- (conj_tac >- (strip_tac >> gvs[]) >>
-               fs[cut_state_def] >> every_case_tac >> gvs[]) >>
+               imp_res_tac cut_state_const >> gvs[]) >>
   strip_tac >>
   qpat_x_assum `LIST_REL _ _ r.stack` mp_tac >>
   gvs[AllCaseEqs(),flush_state_def,dec_clock_def,cut_state_def] >>
@@ -7805,7 +7771,8 @@ Resume permute_swap_lemma2[Loop]:
   simp[state_component_equality] >>
   TRY (first_x_assum(irule_at $ Pos last) >> simp[]) >>
   last_x_assum(qspecl_then [`perm'`,`stack'`] mp_tac) >>
-  impl_tac >- (fs[] >> imp_res_tac no_install_evaluate_const_code >>
+  impl_tac >- (fs[] >> imp_res_tac cut_state_const >>
+               imp_res_tac no_install_evaluate_const_code >>
                gvs[no_alloc_def,no_install_def]) >>
   strip_tac >> gvs[dec_clock_def] >> simp[state_component_equality]
 QED
@@ -7837,6 +7804,23 @@ Proof
   ‘st1 = st2’ by rw[Abbr ‘st1’, Abbr ‘st2’, state_component_equality] >>
   gvs[] >>
   simp[state_component_equality]
+QED
+
+(* A Loop without entry names runs its body once, from the current state. *)
+Theorem evaluate_Loop_NONE_cong:
+  evaluate (c',s) = evaluate (c,s) ⇒
+  evaluate (Loop NONE c' exit_names,s) = evaluate (Loop NONE c exit_names,s)
+Proof
+  simp[evaluate_def,cut_loop_def]
+QED
+
+Theorem evaluate_Loop_NONE_not_Error:
+  evaluate (Loop NONE c exit_names,s) = (res,s1) ∧ res ≠ SOME Error ⇒
+  FST (evaluate (c,s)) ≠ SOME Error
+Proof
+  rw[evaluate_def,cut_loop_def]>>
+  pairarg_tac>>gvs[]>>
+  strip_tac>>gvs[]
 QED
 
 Theorem word_cmp_Word_Word[simp]:

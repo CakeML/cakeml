@@ -120,10 +120,6 @@ Proof
   \\ TOP_CASE_TAC \\ fs []
   \\ TOP_CASE_TAC \\ fs []
   \\ TOP_CASE_TAC \\ fs []
-  >- (first_x_assum match_mp_tac
-      \\ fs [cut_res_def,CaseEq"option",CaseEq"bool",cut_state_def]
-      \\ rveq \\ fs [dec_clock_def]
-      \\ imp_res_tac evaluate_clock \\ fs [dec_clock_def])
   \\ TOP_CASE_TAC \\ fs []
   \\ TOP_CASE_TAC \\ fs []
   \\ first_x_assum match_mp_tac
@@ -412,28 +408,24 @@ Resume unassigned_vars_evaluate_same[Loop]:
 QED
 
 Resume unassigned_vars_evaluate_same[Loop_resN]:
-  Cases_on ‘q’ >> simp []
-  >~ [‘evaluate (Loop _ _ _, _) = _ ⇒ _’]
-  >- (strip_tac >>
-      qpat_x_assum ‘∀v4 s' v s''.
-                    cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ∧
-                    evaluate (body,s') = (v,s'') ∧ v = NONE ⇒ _’
-        (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
-                                clock := s.clock - 1|>’,
-                      ‘NONE’, ‘r’] mp_tac) >>
-      simp [cut_res_def, cut_state_def, dec_clock_def] >>
-      disch_then irule >>
-      simp [assigned_vars_def, survives_def] >>
-      ASM_REWRITE_TAC [] >>
+  Cases_on ‘q = NONE ∨ q = SOME (Break 0)’
+  >- (
+    qpat_x_assum ‘∀v4 s' v s'' v3 v12. _’ kall_tac >>
+    ‘lookup n r.locals = SOME v’ by (
       qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
         (qspecl_then [‘NONE’,
                       ‘s with <|locals := inter s.locals live_in;
                                 clock := s.clock - 1|>’] mp_tac) >>
       simp [cut_res_def, cut_state_def, dec_clock_def] >>
-      disch_then (qspecl_then [‘NONE’, ‘r’, ‘n’, ‘v’] mp_tac) >>
-      simp [assigned_vars_def, survives_def] >>
-      ASM_REWRITE_TAC [])
+      disch_then (qspecl_then [‘n’, ‘v’] mp_tac) >>
+      fs []) >>
+    fs [] >>
+    Cases_on ‘domain live_out ⊆ domain r.locals’ >> simp [] >>
+    IF_CASES_TAC >> simp [] >>
+    rw [] >>
+    simp [lookup_inter_alt]) >>
+  Cases_on ‘q’
+  >- (qpat_x_assum ‘¬(_ ∨ _)’ mp_tac >> simp [])
   >> rename1 ‘evaluate (body, _) = (SOME body_res, _)’ >>
   Cases_on ‘body_res’ >> simp []
   >~ [‘(SOME (Continue _), _)’]
@@ -464,46 +456,16 @@ Resume unassigned_vars_evaluate_same[Loop_resN]:
       >> rw [])
   >~ [‘(SOME (Break _), _)’]
   >- (rename1 ‘Break brk_k’ >>
-      Cases_on ‘brk_k’ >> simp []
-      >- (Cases_on ‘domain live_out ⊆ domain r.locals’ >> simp [] >>
-          IF_CASES_TAC >> simp [] >>
-          rw [] >>
-          simp [lookup_inter_alt, domain_lookup] >>
-          qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
-            (qspecl_then [‘NONE’,
-                          ‘s with <|locals := inter s.locals live_in;
-                                    clock := s.clock - 1|>’] mp_tac) >>
-          simp [cut_res_def, cut_state_def, dec_clock_def] >>
-          disch_then (qspecl_then [‘SOME (Break 0)’, ‘r’, ‘n’, ‘v’] mp_tac) >>
-          simp [assigned_vars_def, survives_def] >>
-          ASM_REWRITE_TAC [domain_lookup])
-      >> rw [])
+      Cases_on ‘brk_k’
+      >- (qpat_x_assum ‘¬(_ ∨ _)’ mp_tac >> simp []) >>
+      rw [])
   >> rw []
 QED
 
 Resume unassigned_vars_evaluate_same[Loop_resC]:
   Cases_on ‘q’ >> simp []
-  >~ [‘evaluate (Loop _ _ _, _) = _ ⇒ _’]
-  >- (strip_tac >>
-      qpat_x_assum ‘∀v4 s' v s''.
-                    cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ∧
-                    evaluate (body,s') = (v,s'') ∧ v = NONE ⇒ _’
-        (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
-                                clock := s.clock - 1|>’,
-                      ‘NONE’, ‘r’] mp_tac) >>
-      simp [cut_res_def, cut_state_def, dec_clock_def] >>
-      disch_then irule >>
-      simp [assigned_vars_def, survives_def] >>
-      ASM_REWRITE_TAC [] >>
-      qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
-        (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
-                                clock := s.clock - 1|>’] mp_tac) >>
-      simp [cut_res_def, cut_state_def, dec_clock_def] >>
-      disch_then (qspecl_then [‘NONE’, ‘r’, ‘n’, ‘v’] mp_tac) >>
-      simp [assigned_vars_def, survives_def] >>
-      ASM_REWRITE_TAC [])
+  >- (Cases_on ‘domain live_out ⊆ domain r.locals’ >> simp [] >>
+      IF_CASES_TAC >> simp [])
   >> rename1 ‘evaluate (body, _) = (SOME body_res, _)’ >>
   Cases_on ‘body_res’ >> simp []
   >~ [‘evaluate (body, _) = (SOME (Continue _), _)’]
@@ -548,27 +510,8 @@ QED
 
 Resume unassigned_vars_evaluate_same[Loop_resB]:
   Cases_on ‘q’ >> simp []
-  >~ [‘evaluate (Loop _ _ _, _) = _ ⇒ _’]
-  >- (strip_tac >>
-      qpat_x_assum ‘∀v4 s' v s''.
-                    cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ∧
-                    evaluate (body,s') = (v,s'') ∧ v = NONE ⇒ _’
-        (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
-                                clock := s.clock - 1|>’,
-                      ‘NONE’, ‘r’] mp_tac) >>
-      simp [cut_res_def, cut_state_def, dec_clock_def] >>
-      disch_then irule >>
-      simp [assigned_vars_def, survives_def] >>
-      ASM_REWRITE_TAC [] >>
-      qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
-        (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
-                                clock := s.clock - 1|>’] mp_tac) >>
-      simp [cut_res_def, cut_state_def, dec_clock_def] >>
-      disch_then (qspecl_then [‘NONE’, ‘r’, ‘n’, ‘v’] mp_tac) >>
-      simp [assigned_vars_def, survives_def] >>
-      ASM_REWRITE_TAC [])
+  >- (Cases_on ‘domain live_out ⊆ domain r.locals’ >> simp [] >>
+      IF_CASES_TAC >> simp [])
   >> rename1 ‘evaluate (body, _) = (SOME body_res, _)’ >>
   Cases_on ‘body_res’ >> simp []
   >~ [‘evaluate (body, _) = (SOME (Continue _), _)’]
@@ -1065,8 +1008,8 @@ Resume evaluate_add_clock_eq[Loop]:
   TOP_CASE_TAC >> fs [] >>
   cases_on ‘evaluate (body,r')’ >> fs [] >> rveq >>
   cases_on ‘q’ >> fs []
-  >- (* body = NONE: recursive Loop *)
-   (first_x_assum match_mp_tac >> fs [Once evaluate_def]) >>
+  >- (* body = NONE: cut_res live_out *)
+   (imp_res_tac cut_res_add_clock >> res_tac >> fs []) >>
   cases_on ‘x’ >> fs [] >> rveq >> fs []
   >~ [‘Continue n’] >-
    (cases_on ‘n’ >> fs []
@@ -1282,10 +1225,7 @@ Resume evaluate_add_clock_io_events_mono[Loop]:
       ‘evaluate (body, s with <|locals := inter s.locals live_in; clock := extra - 1|>)’ >>
     drule_then assume_tac evaluate_io_events_mono >> fs [] >>
     Cases_on ‘q’ >> fs []
-    >- (Cases_on ‘evaluate (Loop live_in body live_out, r)’ >>
-        drule_then assume_tac evaluate_io_events_mono >> fs [] >>
-        ‘s.ffi.io_events ≼ r'.ffi.io_events’
-          by metis_tac [IS_PREFIX_TRANS] >> fs []) >>
+    >- (IF_CASES_TAC >> fs [] >> IF_CASES_TAC >> fs []) >>
     Cases_on ‘x’ >> fs []
     >~ [‘Break n’]
     >- (Cases_on ‘n’ >> fs [] >>
@@ -1311,9 +1251,8 @@ Resume evaluate_add_clock_io_events_mono[Loop]:
     strip_tac >>
     ‘r'.ffi.io_events ≼ r''.ffi.io_events’ by metis_tac [] >>
     Cases_on ‘q'’ >> fs []
-    >- (Cases_on ‘evaluate (Loop live_in body live_out, r'')’ >>
-        drule_then assume_tac evaluate_io_events_mono >> fs [] >>
-        metis_tac [IS_PREFIX_TRANS]) >>
+    >- (Cases_on ‘cut_state live_out r''’ >> fs [] >>
+        rw [] >> fs [cut_state_def] >> rveq >> fs [dec_clock_def]) >>
     Cases_on ‘x’ >> fs []
     >~ [‘Break n’]
     >- (Cases_on ‘n’ >> fs [] >>
@@ -1332,7 +1271,8 @@ Resume evaluate_add_clock_io_events_mono[Loop]:
   drule evaluate_add_clock_eq >> simp [] >>
   disch_then (qspec_then ‘extra’ mp_tac) >>
   strip_tac >> fs [] >>
-  Cases_on ‘q’ >> fs [] >>
+  Cases_on ‘q’ >> fs []
+  >- (fs [cut_state_def] >> rw [] >> fs [] >> rw [] >> fs [dec_clock_def]) >>
   Cases_on ‘x’ >> fs [] >>
   Cases_on ‘n’ >> fs [] >>
   fs [cut_state_def] >>

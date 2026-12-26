@@ -45,7 +45,7 @@ Proof
   \\ Cases_on `evaluate (c, x)`
   \\ first_x_assum irule
   \\ imp_res_tac evaluate_clock
-  \\ gvs [cut_state_def, AllCaseEqs(), dec_clock_def]
+  \\ gvs [cut_loop_def, cut_state_def, AllCaseEqs(), dec_clock_def]
 QED
 
 Theorem evaluate_Loop_body_cong_gc:
@@ -59,13 +59,13 @@ Proof
   \\ once_rewrite_tac [evaluate_def]
   \\ simp [cut_state_def, UNCURRY, STOP_def]
   \\ TOP_CASE_TAC \\ simp []
-  \\ `R x.gc_fun` by gvs [cut_state_def, AllCaseEqs()]
+  \\ `R x.gc_fun` by gvs [cut_loop_def, cut_state_def, AllCaseEqs()]
   \\ fs [] \\ rw []
   \\ Cases_on `evaluate (c, x)`
   \\ first_x_assum irule
   \\ imp_res_tac evaluate_consts
   \\ imp_res_tac evaluate_clock
-  \\ gvs [cut_state_def, AllCaseEqs(), dec_clock_def]
+  \\ gvs [cut_loop_def, cut_state_def, AllCaseEqs(), dec_clock_def]
 QED
 
 Theorem evaluate_Seq_assoc_lemma:
@@ -1055,28 +1055,17 @@ Resume evaluate_sf_gc_consts[Loop]:
   \\ fs [evaluate_def] \\ TOP_CASE_TAC \\ fs []
   \\ strip_tac \\ gvs []
   \\ pairarg_tac \\ fs []
-  \\ qpat_x_assum `cut_state _ _ = _` mp_tac
-  \\ simp [cut_state_def, AllCaseEqs()] \\ strip_tac \\ gvs []
+  \\ imp_res_tac cut_state_const \\ gvs []
   \\ imp_res_tac evaluate_gc_fun_const_ok \\ fs []
   \\ Cases_on `res'` \\ fs [cont_loop_def]
-  >- (* NONE cont_loop *)
-   (Cases_on `s1.clock = 0` \\ gvs [flush_state_def]
-    \\ qpat_x_assum `case _ of NONE => _ | SOME _ => _` mp_tac
-    \\ Cases_on `res` \\ fs [] \\ strip_tac
-    >- (irule EVERY2_trans \\ conj_tac >- metis_tac [sf_gc_consts_trans] \\ qexists_tac `s1.stack` \\ fs [])
-    \\ Cases_on `x` \\ fs []
-    >~ [`Exception`]
-    >- (strip_tac \\ `s.handler < LENGTH s1.stack` by (imp_res_tac LIST_REL_LENGTH \\ fs []) \\ fs []
-        \\ conj_tac >- (match_mp_tac (SRULE [] EVERY2_trans_LASTN_sf_gc_consts) \\ qexists_tac `s1.stack` \\ fs [])
-        \\ irule sf_gc_consts_get_above_handler \\ fs [dec_clock_def])
-    \\ (* Result / Break / Continue *)
-       (irule EVERY2_trans \\ conj_tac >- metis_tac [sf_gc_consts_trans] \\ qexists_tac `s1.stack` \\ fs []))
+  >- (gvs [cut_state_def, AllCaseEqs()] \\ rw [])
   \\ Cases_on `x` \\ fs [cont_loop_def, exit_loop_def] \\ gvs []
   >~ [`Exception`] >- gvs [get_above_handler_def]
   >~ [`Break`]
   >- (Cases_on `n = 0` \\ gvs [cut_state_def, AllCaseEqs()] \\ rw [])
   >~ [`Continue`]
   >- (Cases_on `n = 0` \\ gvs [flush_state_def]
+      \\ Cases_on `names = NONE` \\ gvs []
       \\ Cases_on `s1.clock = 0` \\ gvs [flush_state_def]
       \\ qpat_x_assum `case _ of NONE => _ | SOME _ => _` mp_tac
       \\ Cases_on `res` \\ fs [] \\ strip_tac
@@ -1357,9 +1346,14 @@ Proof
 QED
 
 Resume evaluate_const_fp_loop[Loop]:
-  rw [const_fp_loop_def] \\ rpt (pairarg_tac \\ fs []) \\ gvs []
-  \\ Cases_on `const_fp_loop (dimindex (:'a)) p LN` \\ gvs []
-  \\ `evaluate (Loop names q exit_names, s) = evaluate (Loop names p exit_names, s)` suffices_by fs []
+  rpt gen_tac \\ strip_tac
+  \\ simp [const_fp_loop_def] \\ rpt gen_tac \\ strip_tac \\ gvs []
+  \\ qpat_x_assum `evaluate (Loop _ _ _, _) = _` (rewrite_tac o single o GSYM)
+  \\ Cases_on `const_fp_loop (dimindex (:'a)) p (if names = NONE then cs else LN)`
+  \\ Cases_on `names = NONE` \\ gvs []
+  >- (
+    irule evaluate_Loop_NONE_cong
+    \\ Cases_on `evaluate (p, s)` \\ res_tac \\ gvs [])
   \\ irule evaluate_Loop_body_cong_gc
   \\ qexists_tac `gc_fun_const_ok` \\ rw []
   \\ Cases_on `evaluate (p, v)` \\ res_tac

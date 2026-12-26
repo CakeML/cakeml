@@ -654,6 +654,13 @@ Definition cut_state_def:
     | SOME env => SOME (s with locals := env)
 End
 
+Definition cut_loop_def:
+  cut_loop names ^s =
+    case names of
+    | NONE => SOME s
+    | SOME names => cut_state (names,LN) s
+End
+
 Definition cut_state_opt_def:
   cut_state_opt names ^s =
     case names of
@@ -1199,9 +1206,15 @@ Definition bad_fun_return_def[simp]:
 End
 
 Definition cont_loop_def[simp]:
-  cont_loop NONE = T ∧
   cont_loop (SOME (Continue n)) = (n = 0) ∧
   cont_loop _ = F
+End
+
+(* falling through the body of a Loop is the same as Break 0 *)
+Definition break_loop_def[simp]:
+  break_loop NONE = T ∧
+  break_loop (SOME (Break n)) = (n = 0) ∧
+  break_loop _ = F
 End
 
 Definition exit_loop_def[simp]:
@@ -1335,14 +1348,15 @@ Definition evaluate_def:
       | NONE => (SOME Error,s))
     | _ => (SOME Error,s))) /\
   (evaluate (Loop names c exit_names,s) =
-     case cut_state (names,LN) s of
+     case cut_loop names s of
      | NONE => (SOME Error,s)
      | SOME s =>
          let (res,s1) = fix_clock s (evaluate (c,s)) in
            if cont_loop res then
-             (if s1.clock = 0 then (SOME TimeOut, flush_state T s1) else
+             (if names = NONE then (SOME Error,s1) else
+              if s1.clock = 0 then (SOME TimeOut, flush_state T s1) else
                 evaluate (STOP (Loop names c exit_names), dec_clock s1))
-           else if res = SOME (Break 0) then
+           else if break_loop res then
              case cut_state (exit_names,LN) s1 of
              | NONE => (SOME Error,s1)
              | SOME s2 => (NONE,s2)
@@ -1501,7 +1515,7 @@ Termination
   \\ full_simp_tac(srw_ss())[set_var_def,set_vars_def,push_env_def,call_env_def,dec_clock_def,LET_THM]
   \\ rpt (pairarg_tac \\ full_simp_tac(srw_ss())[])
   \\ full_simp_tac(srw_ss())[pop_env_def] \\ every_case_tac \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
-  \\ gvs [cut_state_def,CaseEq"option"]
+  \\ gvs [cut_loop_def,cut_state_def,CaseEq"option"]
   \\ decide_tac
 End
 
@@ -1675,7 +1689,7 @@ Proof
   \\ TRY (PairCases_on `x''`)
   \\ full_simp_tac(srw_ss())[push_env_def,LET_THM]
   \\ rpt (pairarg_tac \\ full_simp_tac(srw_ss())[])
-  \\ gvs [cut_state_def,CaseEq"option"]
+  \\ gvs [cut_loop_def,cut_state_def,CaseEq"option"]
   \\ decide_tac
 QED
 

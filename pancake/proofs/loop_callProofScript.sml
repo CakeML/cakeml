@@ -394,10 +394,7 @@ Resume compile_correct[Loop]:
     qpat_x_assum ‘∀l'. res ≠ SOME Error ∧ _ ⇒ _’
       (qspec_then ‘LN’ mp_tac) >>
     simp [lookup_def]) >>
-  strip_tac >>
-  qpat_x_assum ‘∀res' s1' l'. evaluate _ = _ ∧ _ ∧ _ ⇒ _’
-    (qspecl_then [‘res’, ‘s1’, ‘LN’] mp_tac) >>
-  simp [labels_in_def, lookup_def]
+  rw [] >> fs [labels_in_def, lookup_def]
 QED
 
 Resume compile_correct[Arith]:

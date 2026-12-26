@@ -62,10 +62,10 @@ Overload "++"[local] = ``misc$Append``
 (* The label counter m allocates the labels of If, Loop and handled
    calls. Tick does not occur: stack_names removes it.
    A branch of an If that is a Break or Continue becomes a conditional
-   jump straight to its label, so a While loop (Loop (If c body (Break 0)))
-   takes one jump per iteration. The back jump of a Loop is left out when its
-   body never falls through, and so is the jump over the handler of a
-   call whose return code never falls through. The return address of a
+   jump straight to its label, so a While loop (Loop (If c
+   (Seq body (Continue 0)) (Break 0))) takes one jump per iteration. Falling
+   through the body of a Loop exits the loop. The jump over the handler of a
+   call is left out when the return code never falls through. The return address of a
    call is the label l2 of the current section (stackLang code has
    l1 = n). *)
 local val flatten_quotation = `
@@ -111,9 +111,7 @@ local val flatten_quotation = `
         let cont_lab = m in
         let break_lab = m+1 in
         let (xs,nr,m) = flatten F p1 n (m+2) (cont_lab :: conts) (break_lab :: breaks) in
-          (List [Lbl cont_lab] ++ xs ++
-           (if nr then List [Lbl break_lab]
-            else List [Trm (Goto (Lab n cont_lab)) NONE; Lbl break_lab]),F,m)
+          (List [Lbl cont_lab] ++ xs ++ List [Lbl break_lab],F,m)
     | Raise r live => (List [Trm (GotoReg r) (SOME live)],T,m)
     | Return r live => (List [Trm (GotoReg r) (SOME live)],T,m)
     | Break k => (List [Trm (Goto (Lab n (find_lab k breaks))) NONE],T,m)

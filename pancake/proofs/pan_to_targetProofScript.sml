@@ -625,6 +625,13 @@ Proof
   \\ Cases_on ‘cut_env x s.locals’ \\ simp []
 QED
 
+Theorem cut_loop_with_mem_const[local]:
+  cut_loop names (s with memory := m) =
+  OPTION_MAP (λs. s with memory := m) (wordSem$cut_loop names s)
+Proof
+  Cases_on ‘names’ \\ simp [cut_state_with_mem_const]
+QED
+
 (* memory update lemma for evaluate *)
 Theorem memory_swap_lemma1[local]:
   ∀prog st res rst m.
@@ -724,9 +731,9 @@ Proof
 QED
 
 Resume memory_swap_lemma1[Loop]:
-  Cases_on ‘cut_state (names,LN) s’ \\ gvs []
+  Cases_on ‘cut_loop names s’ \\ gvs []
   >- (qexists_tac ‘rst with memory := m’
-      \\ simp [cut_state_with_mem_const,
+      \\ simp [cut_loop_with_mem_const,
                wordSemTheory.state_component_equality])
   \\ Cases_on ‘wordSem$evaluate (c,x)’ \\ gvs []
   \\ subgoal ‘fun2set (x.memory,x.mdomain) = fun2set (m,x.mdomain) ∧
@@ -740,10 +747,11 @@ Resume memory_swap_lemma1[Loop]:
   >- (qpat_x_assum ‘st_v with memory := ARB = _ with memory := ARB’ mp_tac
       \\ simp [Abbr ‘mem'’, wordSemTheory.state_component_equality])
   \\ pop_assum SUBST_ALL_TAC
-  \\ simp [cut_state_with_mem_const]
+  \\ simp [cut_state_with_mem_const, cut_loop_with_mem_const]
   \\ Cases_on ‘cont_loop q’ \\ gvs []
   >- (
-    Cases_on ‘r.clock = 0’ \\ gvs []
+    Cases_on ‘names = NONE’ \\ gvs []
+    \\ Cases_on ‘r.clock = 0’ \\ gvs []
     >- (
       first_x_assum (qspec_then ‘mem'’ mp_tac)
       \\ impl_tac
@@ -764,7 +772,7 @@ Resume memory_swap_lemma1[Loop]:
                              store := FEMPTY; stack := []; memory := mem'|>’
     \\ simp [wordSemTheory.state_component_equality]
   )
-  \\ Cases_on ‘q = SOME (Break 0)’ \\ gvs []
+  \\ Cases_on ‘break_loop q’ \\ gvs []
   >- (
     Cases_on ‘cut_state (exit_names,LN) r’ \\ gvs []
     >- (imp_res_tac wordPropsTheory.cut_state_const \\ gvs [])
@@ -1014,7 +1022,8 @@ Proof
     Cases_on `res` >> gvs[wordSemTheory.exit_loop_def] >>
     rename1 `SOME r` >>
     Cases_on `r` >>
-    gvs[wordSemTheory.exit_loop_def, wordSemTheory.cont_loop_def]
+    gvs[wordSemTheory.exit_loop_def, wordSemTheory.cont_loop_def,
+        wordSemTheory.break_loop_def]
   )
   >>
   CCONTR_TAC>> fs[]>>

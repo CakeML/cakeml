@@ -925,7 +925,7 @@ Definition Equal_code_def:
           If Lower 8 (Reg 6) (Assign 10 (Var 8)) Skip;
           Assign 20 (Op Add [Var 20; Const bytes]);
           Assign 40 (Op Add [Var 40; Const bytes]);
-          Loop byte_names
+          Loop (SOME byte_names)
             (If Equal 10 (Imm bytes) (cmp Lower 6 8)
               (list_Seq [
                 Inst (Mem Load8 1 (Addr 20 0));
@@ -933,7 +933,8 @@ Definition Equal_code_def:
                 If Equal 1 (Reg 3) Skip (cmp Lower 1 3);
                 Assign 20 (Op Add [Var 20; Const 1]);
                 Assign 40 (Op Add [Var 40; Const 1]);
-                Assign 10 (Op Sub [Var 10; Const 1])])) byte_names]) Skip;
+                Assign 10 (Op Sub [Var 10; Const 1]);
+                Continue 0])) byte_names]) Skip;
       Assign 1 (Op And [Var 21; Const (tag_mask c)]);
       If Equal 1 (Imm (&(4 * word64_tag)))
         (list_Seq [
@@ -1103,13 +1104,14 @@ Definition ScanByte_step_def:
        If (if neq then NotEqual else Equal) 1 (Reg 2) (Return 0 [8]) Skip;
        Assign 4 (Op Add [Var 4; Const 1]);
        Assign 6 (Op Sub [Var 6; Const 1]);
-       Assign 8 (Op Add [Var 8; Const 2])] :wordLang$prog
+       Assign 8 (Op Add [Var 8; Const 2]);
+       Continue 0] :wordLang$prog
 End
 
 Definition ScanByte_tail_code_def:
   ScanByte_tail_code neq =
     let names = fromAList [(0,());(2,());(4,());(6,());(8,())] in
-    Loop names
+    Loop (SOME names)
       (If Equal 6 (Imm 0) (Return 0 [8]) (ScanByte_step neq)) names
       :wordLang$prog
 End
@@ -1129,13 +1131,14 @@ Definition ScanByte_word_body_def:
                If NotTest 3 (Imm (128 * ones)) (Break 0) Skip]);
          Assign 4 (Op Add [Var 4; Const (&bytes)]);
          Assign 6 (Op Sub [Var 6; Const (&bytes)]);
-         Assign 8 (Op Add [Var 8; Const (2 * &bytes)])]) :wordLang$prog
+         Assign 8 (Op Add [Var 8; Const (2 * &bytes)]);
+         Continue 0]) :wordLang$prog
 End
 
 Definition ScanByte_bulk_def:
   ScanByte_bulk c neq =
     let names = fromAList [(0,());(2,());(4,());(6,());(8,())] in
-    Seq (Loop (insert 10 () names) (ScanByte_word_body c neq) names)
+    Seq (Loop (SOME (insert 10 () names)) (ScanByte_word_body c neq) names)
       (ScanByte_tail_code neq) :wordLang$prog
 End
 
@@ -1145,7 +1148,7 @@ Definition ScanByte_code_def:
     let names = fromAList [(0,());(2,());(4,());(6,());(8,())] in
     list_Seq
       [(* Scan the unaligned prefix. *)
-       Loop names
+       Loop (SOME names)
          (If Equal 6 (Imm 0) (Return 0 [8])
            (If Test 4 (Imm (&bytes - 1)) (Break 0) (ScanByte_step neq)))
          names;
@@ -3256,14 +3259,14 @@ Definition comp_def:
     | Assign dest op args names => assign c secn l dest op args names
     | Exit k => (Break (any_el k js 0),l)
     | Join names0 p1 names1 p2 names2 =>
-        (* body jumps to p2 by leaving the inner loop; js maps each enclosing
-           Join to the number of loops to leave *)
+        (* neither loop is ever repeated: body jumps to p2 by leaving the inner
+           loop; js maps each enclosing Join to the number of loops to leave *)
         let (q1,l1) = comp c secn l (0 :: MAP (λk. k+2) js) p1 in
         let (q2,l2) = comp c secn l1 (MAP (λk. k+1) js) p2 in
-          (Loop (insert 0 () (adjust_set names0))
-             (Seq (Loop (insert 0 () (adjust_set names0)) (Seq q1 (Break 1))
+          (Loop NONE
+             (Seq (Loop NONE (Seq q1 (Break 1))
                         (insert 0 () (adjust_set names1)))
-                  (Seq q2 (Break 0)))
+                  q2)
              (insert 0 () (adjust_set names2)),l2)
     | Force ret loc v => force_thunk c secn l ret loc v
     | Call ret target args handler =>

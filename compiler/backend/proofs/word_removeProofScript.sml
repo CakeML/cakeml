@@ -216,6 +216,13 @@ Proof
   Cases_on `cut_env names s.locals` >> simp[]
 QED
 
+Theorem cut_loop_compile_state[simp]:
+   cut_loop names (compile_state clk c s) =
+   OPTION_MAP (compile_state clk c) (cut_loop names s)
+Proof
+  Cases_on `names` \\ simp[]
+QED
+
 Theorem evaluate_add_clock_compile_state[local]:
   evaluate (p, compile_state clk c s) = (res, compile_state 0 c s') ∧
   res ≠ SOME TimeOut ⇒
@@ -406,20 +413,17 @@ Proof
 QED
 
 Resume word_remove_correct[Loop]:
-  Cases_on `cut_state (names,LN) s` \\ fs[] \\
+  Cases_on `cut_loop names s` \\ fs[] \\
   pairarg_tac \\ fs[] \\
-  `x.compile = s.compile` by
-    (fs[cut_state_def,cut_env_def] \\ every_case_tac \\ gvs[]) \\
+  `x.compile = s.compile` by (imp_res_tac cut_state_const \\ fs[]) \\
   reverse (Cases_on `cont_loop res'` \\ fs[])
   >- ( (* not cont_loop *)
     Cases_on `res' = SOME Error` \\
     gvs[exit_loop_def,cont_loop_def] \\
-    fs[] \\ qexists_tac `clk` \\ fs[cont_loop_def] \\
-    every_case_tac \\ gvs[cont_loop_def,exit_loop_def] )
+    qexists_tac `clk` \\ gvs[AllCaseEqs()] )
   >- ( (* cont_loop *)
-    `res' <> SOME Error /\ res' <> SOME TimeOut` by
-      (Cases_on `res'` \\ gvs[cont_loop_def] \\
-       Cases_on `x'` \\ gvs[cont_loop_def]) \\
+    `names <> NONE` by (strip_tac \\ gvs[]) \\
+    `res' <> SOME Error /\ res' <> SOME TimeOut` by metis_tac[cont_loop_def] \\
     `s1.compile = x.compile` by (imp_res_tac evaluate_consts \\ fs[]) \\
     fs[] \\
     reverse (Cases_on `s1.clock = 0` \\ fs[])

@@ -387,23 +387,11 @@ Proof
   \\ irule state_rel_cut_env_cut_env \\ metis_tac []
 QED
 
-Theorem cut_state_cut_state[local]:
-  wordSem$cut_state (names,LN) t = SOME t1 ==>
-  wordSem$cut_state (names,LN) t1 = SOME t1
-Proof
-  rw [wordSemTheory.cut_state_def,AllCaseEqs(),wordSemTheory.cut_env_def,
-      wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def]
-  \\ fs [wordSemTheory.state_component_equality]
-  \\ simp [spt_eq_thm,wf_union,wf_inter,lookup_union,lookup_inter_alt,
-           domain_union,domain_inter,SUBSET_DEF]
-  \\ rw [] \\ fs [SUBSET_DEF]
-QED
-
 Theorem evaluate_join_loops_body[local]:
-  !n0 t t0 q1 r1 t1 n1 q2 n2.
-  wordSem$cut_state (n0,LN) t = SOME t0 /\ evaluate (q1,t0) = (r1,t1) /\
+  !t q1 r1 t1 n1 q2 n2.
+  wordSem$evaluate (q1,t) = (r1,t1) /\
   (!k. r1 <> SOME (Continue k)) /\ r1 <> SOME (Break 0) /\ r1 <> SOME (Break 1) ==>
-  evaluate (Loop n0 (Seq (Loop n0 (Seq q1 (Break 1)) n1) (Seq q2 (Break 0))) n2,t) =
+  evaluate (Loop NONE (Seq (Loop NONE (Seq q1 (Break 1)) n1) q2) n2,t) =
   case r1 of
   | NONE => (case cut_state (n2,LN) t1 of
              | NONE => (SOME Error,t1)
@@ -411,18 +399,18 @@ Theorem evaluate_join_loops_body[local]:
   | SOME (Break k) => (SOME (Break (k-2)),t1)
   | _ => (r1,t1)
 Proof
-  rpt strip_tac \\ imp_res_tac cut_state_cut_state
+  rpt strip_tac
   \\ simp [wordSemTheory.evaluate_def]
   \\ Cases_on `r1` \\ fs []
   \\ rename1 `_ = (SOME r,t1)` \\ Cases_on `r` \\ fs []
 QED
 
 Theorem evaluate_join_loops_rhs[local]:
-  !n0 t t0 q1 t1 n1 t2 q2 r2 t3 n2.
-  wordSem$cut_state (n0,LN) t = SOME t0 /\ evaluate (q1,t0) = (SOME (Break 0),t1) /\
+  !t q1 t1 n1 t2 q2 r2 t3 n2.
+  wordSem$evaluate (q1,t) = (SOME (Break 0),t1) /\
   cut_state (n1,LN) t1 = SOME t2 /\ evaluate (q2,t2) = (r2,t3) /\
   (!k. r2 <> SOME (Continue k)) /\ r2 <> SOME (Break 0) ==>
-  evaluate (Loop n0 (Seq (Loop n0 (Seq q1 (Break 1)) n1) (Seq q2 (Break 0))) n2,t) =
+  evaluate (Loop NONE (Seq (Loop NONE (Seq q1 (Break 1)) n1) q2) n2,t) =
   case r2 of
   | NONE => (case cut_state (n2,LN) t3 of
              | NONE => (SOME Error,t3)
@@ -430,7 +418,7 @@ Theorem evaluate_join_loops_rhs[local]:
   | SOME (Break k) => (SOME (Break (k-1)),t3)
   | _ => (r2,t3)
 Proof
-  rpt strip_tac \\ imp_res_tac cut_state_cut_state
+  rpt strip_tac
   \\ simp [wordSemTheory.evaluate_def]
   \\ Cases_on `r2` \\ fs []
   \\ rename1 `_ = (SOME r,t3)` \\ Cases_on `r` \\ fs []
@@ -1382,12 +1370,12 @@ Resume data_compile_correct[Join]:
     \\ fs [dataSemTheory.evaluate_def]
     \\ Cases_on `dataSem$cut_env names0 s.locals` \\ fs []
     \\ rename1 `_ = SOME x0`
-    \\ drule_all state_rel_cut_state \\ strip_tac
+    \\ drule_all state_rel_cut_env \\ strip_tac
     \\ `?r2 s2. evaluate (c1,s with locals := x0) = (r2,s2)` by metis_tac [PAIR]
     \\ fs []
     \\ `r2 <> SOME (Rerr (Rabort Rtype_error))` by (strip_tac \\ gvs [])
     \\ last_x_assum (qspecl_then
-         [`c`,`n`,`l`,`0::MAP (\k. k + 2) js`,`l1`,`l2`,`t with locals := y`,`locs`]
+         [`c`,`n`,`l`,`0::MAP (\k. k + 2) js`,`l1`,`l2`,`t`,`locs`]
          mp_tac)
     \\ impl_tac
     >- (fs [ptr_eq_link_def] \\ rw [] \\ gvs [] \\ Cases_on `k` \\ gvs [])
@@ -1418,8 +1406,7 @@ Resume data_compile_correct[Join]:
       \\ `(!k. w3 <> SOME (Continue k)) /\ w3 <> SOME (Break 0)` by
         (Cases_on `w3 = SOME NotEnoughSpace` \\ fs []
          \\ every_case_tac \\ fs [EL_MAP])
-      \\ qspecl_then [`insert 0 () (adjust_set names0)`,`t`,`t with locals := y`,
-           `q1`,`t1`,`insert 0 () (adjust_set names1)`,`t1 with locals := y1`,
+      \\ qspecl_then [`t`,`q1`,`t1`,`insert 0 () (adjust_set names1)`,`t1 with locals := y1`,
            `q2`,`w3`,`t3`,`insert 0 () (adjust_set names2)`]
            mp_tac evaluate_join_loops_rhs
       \\ simp [] \\ disch_then kall_tac
@@ -1438,8 +1425,7 @@ Resume data_compile_correct[Join]:
       (Cases_on `w1 = SOME NotEnoughSpace` \\ fs []
        \\ every_case_tac \\ fs []
        \\ rename1 `EL i (0::_)` \\ Cases_on `i` \\ fs [EL_MAP])
-    \\ qspecl_then [`insert 0 () (adjust_set names0)`,`t`,`t with locals := y`,
-         `q1`,`w1`,`t1`,`insert 0 () (adjust_set names1)`,
+    \\ qspecl_then [`t`,`q1`,`w1`,`t1`,`insert 0 () (adjust_set names1)`,
          `q2`,`insert 0 () (adjust_set names2)`]
          mp_tac evaluate_join_loops_body
     \\ simp [] \\ disch_then kall_tac

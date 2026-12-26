@@ -516,13 +516,13 @@ QED
 
 Theorem evaluate_tick_loop_tick_unfold[local]:
   t1.clock ≠ 0 ⇒
-  evaluate (Seq Tick (Seq (Loop names body exit_names) Tick), t1) =
+  evaluate (Seq Tick (Seq (Loop (SOME names) body exit_names) Tick), t1) =
   (λ(res',s1).
      if res' = NONE then
        if s1.clock = 0 then (SOME TimeOut, flush_state T s1)
        else (NONE, s1 with clock := s1.clock − 1)
      else (res', s1))
-    (evaluate (Loop names body exit_names, t1 with clock := t1.clock − 1))
+    (evaluate (Loop (SOME names) body exit_names, t1 with clock := t1.clock − 1))
 Proof
   strip_tac >>
   simp [Once evaluate_def] >>
@@ -589,7 +589,7 @@ Resume compile_correct[Loop]:
   drule cut_env_mk_new_cutset_IMP >> strip_tac >>
   simp [Once evaluate_def] >>
   simp [evaluate_def] >>
-  fs [cut_state_def, dec_clock_def] >>
+  fs [cut_loop_def, cut_state_def, dec_clock_def] >>
   Cases_on ‘evaluate (body,dec_clock (s with locals := inter s.locals live_in))’ >>
   rename1 ‘evaluate _ = (resb,sb)’ >>
   strip_tac >>
@@ -615,49 +615,19 @@ Resume compile_correct[Loop]:
 QED
 
 Resume compile_correct[Loop_bodyNONE]:
-  fs [] >>
-  Cases_on ‘t1.clock = 0’ >> fs [] >>
-  imp_res_tac state_rel_IMP >>
-  gvs []
-  >- (
-    qpat_x_assum ‘evaluate (Loop _ _ _,sb) = _’ mp_tac >>
-    simp [Once loopSemTheory.evaluate_def,
-          loopSemTheory.cut_res_def, loopSemTheory.cut_state_def] >>
-    Cases_on ‘domain live_in ⊆ domain sb.locals’ >> fs [] >>
-    strip_tac >> gvs []
-  ) >>
-  qpat_x_assum ‘∀s' s''. cut_res live_in (NONE,s) = (NONE,s') ∧
-                          evaluate (body,s') = (NONE,s'') ⇒ _’
-    (qspecl_then [‘dec_clock (s with locals := inter s.locals live_in)’, ‘sb’] mp_tac) >>
-  impl_tac
-  >- (
-    simp [loopSemTheory.cut_res_def, loopSemTheory.cut_state_def,
-          loopSemTheory.dec_clock_def] >>
-    gvs []
-  ) >>
-  disch_then (qspecl_then [‘res’,‘s1’,‘t1’,‘ctxt’,‘retv’,‘l’] mp_tac) >>
-  impl_tac
-  >- (
-    gvs [] >>
-    simp [Once loopSemTheory.evaluate_def,
-          loopSemTheory.cut_res_def, loopSemTheory.cut_state_def] >>
-    gvs []
-  ) >>
-  strip_tac >>
-  ‘t1.clock ≠ 0’ by fs [] >>
-  qspecl_then [‘t1’,‘mk_new_cutset ctxt live_in’,
-               ‘mk_new_cutset ctxt live_out’,‘wbody’]
-    mp_tac (GEN_ALL evaluate_tick_loop_tick_unfold) >>
-  impl_tac >- fs [] >>
-  strip_tac >>
-  qexistsl_tac [‘t1'’,‘res1’] >>
-  fs [STOP_def] >>
-  qpat_x_assum ‘t1.clock = sb.clock’ (fn t => simp [t] >> assume_tac t) >>
-  qpat_x_assum ‘evaluate (FST _,t1) = _’ mp_tac >>
-  simp [] >> strip_tac >>
-  Cases_on ‘res’ >> fs [] >>
-  rename1 ‘res = SOME _’ >>
-  Cases_on ‘x’ >> fs []
+  gvs [] >>
+  qpat_x_assum ‘cut_res live_out (NONE, sb) = _’ mp_tac >>
+  simp [Once loopSemTheory.cut_res_def, loopSemTheory.cut_state_def] >>
+  Cases_on ‘domain live_out ⊆ domain sb.locals’ >> fs [] >>
+  drule cut_env_mk_new_cutset >>
+  rpt (disch_then drule) >> strip_tac >>
+  drule cut_env_mk_new_cutset_IMP >> strip_tac >>
+  simp [] >>
+  ‘sb.clock = t1.clock’ by fs [state_rel_def] >>
+  IF_CASES_TAC >> fs []
+  >- (strip_tac >> rveq >> gvs [flush_state_def]) >>
+  strip_tac >> rveq >>
+  fs [loopSemTheory.dec_clock_def, dec_clock_def, state_rel_def]
 QED
 
 Resume compile_correct[Loop_Exception]:

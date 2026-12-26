@@ -634,9 +634,9 @@ Definition word_cse_def:
   (word_cse data (ShareInst op r exp) =
      let data = (if is_store op then data else invalidate_data data r) in
        (data, ShareInst op r exp)) ∧
-  (* Conservative: optimise the loop body from empty state. *)
+  (* Conservative: optimise the body of a repeating Loop from empty state. *)
   (word_cse data (Loop names c exit_names) =
-     let (_, c') = word_cse empty_data c in
+     let (_, c') = word_cse (if names = NONE then data else empty_data) c in
        (empty_data, Loop names c' exit_names)) ∧
   (word_cse data (Break k) = (data, Break k)) ∧
   (word_cse data (Continue k) = (data, Continue k)) ∧

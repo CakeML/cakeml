@@ -217,9 +217,8 @@ Proof
   \\ TRY (fs [const_fp_loop_def] \\ rw [] \\ fs [extract_labels_def] \\ NO_TAC)
   THEN1 (* Loop *)
    (rw [] \\ fs [const_fp_loop_def]
-    \\ Cases_on `const_fp_loop bits p LN` \\ fs []
     \\ rveq \\ fs [extract_labels_def]
-    \\ res_tac)
+    \\ metis_tac [PAIR])
   THEN1 (* Call *)
    (rw [] \\ fs [const_fp_loop_def]
     \\ gvs[AllCaseEqs()]
@@ -460,12 +459,10 @@ Proof
   \\ pop_assum mp_tac
   \\ qspec_tac (`cs1`,`cs1`) \\ qspec_tac (`p1`,`p1`)
   \\ qspec_tac (`cs`,`cs`) \\ qspec_tac (`p`,`p`) \\ qspec_tac (`bits`,`bits`)
-  \\ ho_match_mp_tac const_fp_loop_ind \\ rw []
+  \\ ho_match_mp_tac const_fp_loop_ind \\ rpt conj_tac \\ rpt gen_tac
   >~ [`Loop names p exit_names`]
-  >- (fs [const_fp_loop_def] \\ rw [] \\ fs [every_inst_def]
-      \\ Cases_on `const_fp_loop bits p LN` \\ fs []
-      \\ first_x_assum drule \\ fs [])
-  \\ fs [const_fp_loop_def] \\ rw [] \\ fs [every_inst_def]
+  >- (rw [const_fp_loop_def] \\ fs [every_inst_def] \\ metis_tac [PAIR])
+  \\ rw [] \\ fs [const_fp_loop_def] \\ rw [] \\ fs [every_inst_def]
   \\ every_case_tac \\ rw [] \\ fs [every_inst_def]
   \\ rpt (pairarg_tac \\ fs [] \\ rw [] \\ fs [every_inst_def])
 QED
@@ -591,8 +588,7 @@ Proof
   \\ gvs [CaseEq "exp", CaseEq "option", CaseEq "bool", CaseEq "prod", not_created_subprogs_def]
   \\ rpt (pairarg_tac \\ fs [])
   \\ gvs [not_created_subprogs_def]
-  \\ Cases_on `const_fp_loop bits p LN` \\ fs []
-  \\ res_tac \\ fs []
+  \\ metis_tac [PAIR]
 QED
 
 Theorem not_created_subprogs_const_fp[local]:
@@ -1284,6 +1280,8 @@ Proof
   >- (EVERY_CASE_TAC>>gs[]>>rveq>>gs[not_created_subprogs_def]>>
     rpt (pairarg_tac>>gs[])>>rveq>>gs[not_created_subprogs_def]>>
     drule fake_moves_not_created_subprogs>>rw[])
+  >- (rw[not_created_subprogs_def]>>
+      every_case_tac>>fs[not_created_subprogs_def])
   >- (drule loop_setup_not_created_subprogs>>rw[]>>
       every_case_tac>>fs[not_created_subprogs_def])
   >> gvs[CaseEq"option",CaseEq"prod"]>>rw[]>>simp[not_created_subprogs_def]
@@ -1373,6 +1371,7 @@ Proof
     \\ rveq \\ fs[]
     \\ imp_res_tac word_get_code_labels_fake_moves
     \\ fs[])
+  >- (rw[] \\ fs[ssa_reconcile_get_code_labels])
   >- (drule loop_setup_get_code_labels \\ rw[]
       \\ rw[] \\ fs[ssa_reconcile_get_code_labels])
   >- (every_case_tac \\ fs[ssa_reconcile_def] \\ rw[] \\ fs[])
@@ -1453,6 +1452,7 @@ Proof
     \\ rveq \\ fs[]
     \\ imp_res_tac word_good_handlers_fake_moves
     \\ fs[])
+  >- (rw[] \\ fs[ssa_reconcile_good_handlers])
   >- (drule loop_setup_good_handlers \\ rw[]
       \\ rw[] \\ fs[ssa_reconcile_good_handlers])
   >- (every_case_tac \\ fs[ssa_reconcile_def] \\ rw[] \\ fs[])

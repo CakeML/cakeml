@@ -1456,7 +1456,7 @@ Definition word_prog_to_display_def:
        word_prog_to_display k ns p1; word_prog_to_display k ns p2]) /\
   (word_prog_to_display (SUC k) ns (Loop ns1 p ns2) =
     Item NONE «Loop»
-      [num_set_to_display ns1;
+      [option_to_display num_set_to_display ns1;
        word_prog_to_display k ns p;
        num_set_to_display ns2]) /\
   (word_prog_to_display (SUC k) ns (Alloc n ms) = Item NONE «alloc»

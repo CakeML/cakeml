@@ -130,9 +130,9 @@ Definition colouring_ok_def:
   (colouring_ok bits f (MustTerminate p) live lt =
     colouring_ok bits f p live lt) ∧
   (colouring_ok bits f (Loop names body exit_names) live lt =
-    (INJ f (domain names) UNIV ∧
+    (INJ f (domain (entry_names names)) UNIV ∧
     INJ f (domain exit_names) UNIV ∧
-    colouring_ok bits f body names ((names,exit_names)::lt))) ∧
+    colouring_ok bits f body exit_names ((entry_names names,exit_names)::lt))) ∧
   (colouring_ok bits f prog live lt =
     (*live before must be fine, and clash set must be fine*)
     let lset = get_live bits prog live lt in
@@ -934,12 +934,28 @@ Proof
   metis_tac[domain_lookup]
 QED
 
+Theorem apply_colour_cut_exit[local]:
+  INJ f (domain exit_names) UNIV ∧
+  strong_locals_rel f (domain exit_names) sloc tloc ∧
+  cut_env (exit_names,LN) sloc = SOME env ⇒
+  ∃env1.
+    cut_env (apply_nummaps_key f (exit_names,LN)) tloc = SOME env1 ∧
+    ∀live. strong_locals_rel f live env env1
+Proof
+  strip_tac>>
+  drule_at (Pos (el 2)) cut_env_lemma>>
+  disch_then (qspecl_then [`tloc`,`f`] mp_tac)>>
+  simp[]>>strip_tac>>
+  fs[strong_locals_rel_def]>>
+  metis_tac[domain_lookup]
+QED
+
 Theorem evaluate_apply_colour_Loop_helper[local]:
   ∀(st:('a,'c,'ffi) wordSem$state) cst f names body exit_names live lt.
-    colouring_ok bits f (Loop names body exit_names) live lt ∧
+    colouring_ok bits f (Loop (SOME names) body exit_names) live lt ∧
     word_state_eq_rel st cst ∧
     strong_locals_rel f
-      (domain (get_live bits (Loop names body exit_names) live lt))
+      (domain (get_live bits (Loop (SOME names) body exit_names) live lt))
       st.locals cst.locals ∧
     (∀(st:('a,'c,'ffi) wordSem$state) cst f live lt.
        colouring_ok bits f body live lt ∧
@@ -970,12 +986,12 @@ Theorem evaluate_apply_colour_Loop_helper[local]:
     ⇒
     ∃perm'.
       (let (res,rst) = evaluate
-                         (Loop names body exit_names,
+                         (Loop (SOME names) body exit_names,
                           st with permute := perm') in
          res = SOME Error ∨
          let (res',rcst) = evaluate
                              (apply_colour f
-                                (Loop names body exit_names),cst) in
+                                (Loop (SOME names) body exit_names),cst) in
            res = res' ∧ word_state_eq_rel rst rcst ∧
            case res of
              NONE =>
@@ -1000,6 +1016,7 @@ Proof
   fs[get_live_def]>>
   simp[Once evaluate_def,apply_colour_def]>>
   simp[Once evaluate_def]>>
+  simp[cut_loop_def]>>
   Cases_on `cut_state (names,LN) st`
   >- (qexists_tac`cst.permute`>>simp[])>>
   simp[]>>
@@ -1013,7 +1030,7 @@ Proof
   strip_tac>>
   fs[apply_nummaps_key_def,apply_nummap_key_def]>>
   gvs[sptreeTheory.toAList_def,sptreeTheory.foldi_def,sptreeTheory.fromAList_def]>>
-  last_assum (qspecl_then [`st with locals := env`,`cst with locals := y`,`f`,`names`,`(names,exit_names)::lt`] mp_tac)>>
+  last_assum (qspecl_then [`st with locals := env`,`cst with locals := y`,`f`,`exit_names`,`(names,exit_names)::lt`] mp_tac)>>
   impl_tac>- (
     fs[colouring_ok_def]>>
     fs[word_state_eq_rel_def]>>
@@ -1027,30 +1044,15 @@ Proof
   >- (qexists_tac`perm'`>>simp[])>>
   gvs[]>>
   Cases_on `q`
-  >- ((* q = NONE, cont_loop fires *)
-    gvs[cont_loop_def,exit_loop_def]>>
-    `r.clock = r'.clock` by fs[word_state_eq_rel_def]>>
-    Cases_on `r.clock = 0` >> fs[]
-    >- (qexists_tac`perm'`>>gvs[flush_state_def, word_state_eq_rel_def, strong_locals_rel_def])>>
-    simp[STOP_def]>>
-    imp_res_tac wordSemTheory.evaluate_clock>>
-    `(dec_clock r).clock < st.clock` by gvs[dec_clock_def]>>
-    first_x_assum drule>>
-    disch_then (qspecl_then [`dec_clock r`,`dec_clock r'`,`f`,`names`,`body`,`exit_names`,`live`,`lt`] mp_tac)>>
-    impl_tac>- (
-      rpt conj_tac
-      >- simp[]
-      >- first_assum ACCEPT_TAC
-      >- fs[word_state_eq_rel_def,dec_clock_def]
-      >- fs[LLOOKUP_def,dec_clock_def]
-      >- first_assum ACCEPT_TAC)>>
-    strip_tac>>
-    Q.ISPECL_THEN [`body`,`st with <|locals:=env; permute:=perm'|>`,`perm''`]
-      assume_tac permute_swap_lemma>>
-    rfs[LET_THM]>>
-    qexists_tac`perm'³'`>>simp[]>>
-    `dec_clock (r with permute := perm'') = dec_clock r with permute := perm''` by simp[dec_clock_def]>>
-    fs[STOP_def])>>
+  >- ((* falling through: both sides cut on exit_names *)
+    qexists_tac`perm'`>>
+    Cases_on `cut_env (exit_names,LN) r.locals`>>gvs[]>>
+    fs[colouring_ok_def]>>
+    qpat_assum `cut_env (exit_names,LN) _ = _`
+      (mp_then (Pos last) mp_tac apply_colour_cut_exit)>>
+    disch_then drule_all>>strip_tac>>
+    gvs[apply_nummaps_key_def,apply_nummap_key_def,word_state_eq_rel_def,
+        sptreeTheory.toAList_def,sptreeTheory.foldi_def,sptreeTheory.fromAList_def])>>
   Cases_on `x`>>fs[cont_loop_def,exit_loop_def]
   >- ((* Result *) qexists_tac`perm'`>>simp[])
   >- ((* Exception *) qexists_tac`perm'`>>simp[])
@@ -1059,21 +1061,13 @@ Proof
     >- ((* Break 0: both sides cut on exit_names *)
       qexists_tac`perm'`>>
       gvs[LLOOKUP_def]>>
-      Cases_on `cut_env (exit_names,LN) r.locals` >> fs[]>>
-      drule_at (Pos (el 2)) cut_env_lemma>>
-      disch_then (qspecl_then [`r'.locals`,`f`] mp_tac)>>
-      impl_tac>- (
-        fs[colouring_ok_def]>>
-        drule_at_then Any irule strong_locals_rel_subset>>
-        simp[SUBSET_UNION])>>
-      strip_tac>>
-      fs[apply_nummaps_key_def,apply_nummap_key_def]>>
-      gvs[sptreeTheory.toAList_def,sptreeTheory.foldi_def,sptreeTheory.fromAList_def]>>
-      conj_tac>- fs[word_state_eq_rel_def]>>
-      fs[strong_locals_rel_def]>>
-      rw[]>>
-      `n ∈ domain x` by metis_tac[domain_lookup]>>
-      metis_tac[])>>
+      Cases_on `cut_env (exit_names,LN) r.locals`>>gvs[]>>
+      fs[colouring_ok_def]>>
+      qpat_assum `cut_env (exit_names,LN) _ = _`
+        (mp_then (Pos last) mp_tac apply_colour_cut_exit)>>
+      disch_then drule_all>>strip_tac>>
+      gvs[apply_nummaps_key_def,apply_nummap_key_def,word_state_eq_rel_def,
+          sptreeTheory.toAList_def,sptreeTheory.foldi_def,sptreeTheory.fromAList_def])>>
     qexists_tac`perm'`>>Cases_on `n`>>gvs[LLOOKUP_def])
   >- ((* Continue n *)
     Cases_on `n = 0` >> fs[]
@@ -1920,6 +1914,35 @@ QED
 
 Resume evaluate_apply_colour[Loop]:
   rename1`Loop names body exit_names`>>
+  Cases_on `names`
+  >- (
+    fs[colouring_ok_def,get_live_def]>>
+    first_x_assum (qspecl_then [`body`,`st`,`cst`,`f`,`exit_names`,
+      `(LN,exit_names)::lt`] mp_tac)>>
+    impl_tac >- simp[]>>
+    impl_tac >- simp[]>>
+    disch_then (qx_choose_then `body_perm` assume_tac)>>
+    qexists_tac `body_perm`>>
+    Cases_on `evaluate (body,st with permute := body_perm)`>>
+    Cases_on `evaluate (apply_colour f body,cst)`>>
+    rename1 `evaluate (body,_) = (res,rst)`>>
+    rename1 `evaluate (apply_colour f body,_) = (res1,rcst)`>>
+    simp[evaluate_def,cut_loop_def,apply_colour_def]>>
+    Cases_on `res = SOME Error`
+    >- simp[exit_loop_def]>>
+    gvs[]>>
+    Cases_on `break_loop res`>>fs[]
+    >- (
+      `strong_locals_rel f (domain exit_names) rst.locals rcst.locals` by
+        gvs[oneline break_loop_def,AllCasePreds(),LLOOKUP_def]>>
+      `¬cont_loop res` by gvs[oneline break_loop_def,AllCasePreds()]>>
+      Cases_on `cut_env (exit_names,LN) rst.locals`>>gvs[cut_state_def]>>
+      drule_all apply_colour_cut_exit>>strip_tac>>
+      gvs[apply_nummaps_key_def,apply_nummap_key_def,word_state_eq_rel_def,
+          sptreeTheory.toAList_def,sptreeTheory.foldi_def,sptreeTheory.fromAList_def])>>
+    Cases_on `res`>>fs[]>>
+    Cases_on `x`>>fs[LLOOKUP_def]>>
+    rw[]>>gvs[])>>
   irule evaluate_apply_colour_Loop_helper>>
   first_assum (irule_at Any)>>
   first_assum (irule_at Any)>>
@@ -3260,7 +3283,8 @@ QED
 
 Resume clash_tree_colouring_ok[Loop]:
   fs[wf_cutsets_def]>>
-  every_case_tac>>fs[]>>
+  Cases_on `names`>>
+  gvs[check_clash_tree_def,get_live_def,AllCaseEqs()]>>
   imp_res_tac check_col_INJ>>
   rveq>>
   last_x_assum $ drule_at (Pos last)>>
@@ -3368,7 +3392,8 @@ Proof
     fs[EVERY_MEM,FORALL_PROD]>>
     metis_tac[])
   >-
-    ((* Loop *) fs[EVERY_MEM,FORALL_PROD]>>metis_tac[])
+    ((* Loop *) every_case_tac>>fs[in_clash_tree_def,EVERY_MEM,FORALL_PROD]>>
+    metis_tac[])
   >-
     (every_case_tac>>fs[in_clash_tree_def,get_forced_def]>>
     Cases_on`r`>>
@@ -3744,9 +3769,9 @@ Theorem evaluate_remove_dead_Loop_helper[local]:
     live nlive lt prog' livein nlivein res rst.
     strong_locals_rel I (domain livein) st.locals t ∧
     live_store_rel nlivein st.store tstore ∧
-    evaluate (Loop names body exit_names, st) = (res,rst) ∧
+    evaluate (Loop (SOME names) body exit_names, st) = (res,rst) ∧
     flat_exp_conventions body ∧
-    remove_dead bits (Loop names body exit_names) live nlive lt =
+    remove_dead bits (Loop (SOME names) body exit_names) live nlive lt =
       (prog',livein,nlivein) ∧
     nlivein = [] ∧
     res ≠ SOME Error ∧
@@ -3754,7 +3779,7 @@ Theorem evaluate_remove_dead_Loop_helper[local]:
        strong_locals_rel I (domain livein') st'.locals t' ∧
        live_store_rel nlivein' st'.store tstore' ∧
        evaluate (body,st') = (res',rst') ∧
-       remove_dead bits body names [] ((names,exit_names)::lt) =
+       remove_dead bits body exit_names [] ((names,exit_names)::lt) =
          (prog'',livein',nlivein') ∧
        res' ≠ SOME Error ⇒
        ∃t'' tstore''.
@@ -3762,7 +3787,7 @@ Theorem evaluate_remove_dead_Loop_helper[local]:
            (res',rst' with <|locals := t''; store := tstore''|>) ∧
          (case res' of
             NONE =>
-              strong_locals_rel I (domain names) rst'.locals t'' ∧
+              strong_locals_rel I (domain exit_names) rst'.locals t'' ∧
               live_store_rel [] rst'.store tstore''
           | SOME (Break n) =>
               rst'.store = tstore'' ∧
@@ -3804,6 +3829,7 @@ Proof
   pairarg_tac>>gvs[]>>
   qpat_x_assum `evaluate (Loop _ _ _, _) = _` mp_tac>>
   simp[Once evaluate_def]>>
+  simp[cut_loop_def]>>
   Cases_on `cut_state (livein,LN) st`
   >- (fs[]>>strip_tac>>gvs[])>>
   gvs[cut_state_def,AllCaseEqs()]>>
@@ -3812,10 +3838,10 @@ Proof
       (GEN_ALL strong_locals_rel_I_cut_env)>>
     fs[domain_union])>>
   ONCE_REWRITE_TAC[evaluate_def]>>
-  simp[cut_state_def]>>
+  simp[cut_loop_def,cut_state_def]>>
   pairarg_tac>>fs[]>>
   strip_tac>>
-  rename1 `remove_dead bits body livein [] ((livein,exit_names)::lt) =
+  rename1 `remove_dead bits body exit_names [] ((livein,exit_names)::lt) =
     (body',bodylivein,bodynlivein)`>>
   qpat_assum `∀st' t' tstore' res' rst'. _` mp_tac>>
   disch_then (qspecl_then
@@ -3832,30 +3858,18 @@ Proof
   strip_tac>>
   Cases_on `res'`>>fs[]
   >- (
-  (* NONE: cont_loop fires; s1.store = tstore'' from body-IH NONE case *)
+  (* falling through: cut exit_names *)
   `tstore'' = s1.store` by fs[]>>
   gvs[]>>
-  Cases_on `s1.clock = 0`>>fs[]
-  >- (qexistsl_tac [`LN`,`FEMPTY`]>>
-      gvs[flush_state_def,state_component_equality])>>
-  simp[STOP_def]>>
-  imp_res_tac wordSemTheory.evaluate_clock>>fs[]>>
-  `(dec_clock s1).clock < st.clock` by fs[dec_clock_def]>>
-  qpat_x_assum `∀m. _ < _ ⇒ _` drule>>
-  disch_then (qspec_then `dec_clock s1` mp_tac)>>
-  simp[dec_clock_def]>>
-  disch_then (qspecl_then
-    [`t''`,`livein`,`body`,`exit_names`,`live`,`nlive`,`lt`,
-     `Loop livein body' exit_names`,`livein`,`res`,`rst`] mp_tac)>>
-  impl_tac>- (
-    qpat_x_assum `evaluate (STOP _,_) = _` mp_tac>>
-    simp[STOP_def,dec_clock_def,remove_dead_def]>>
-    strip_tac>>
-    rpt (pairarg_tac>>fs[])>>
-    first_x_assum ACCEPT_TAC)>>
-  strip_tac>>
-  first_assum (irule_at Any)>>
-  fs[]
+  Cases_on `cut_env (exit_names,LN) s1.locals`>>gvs[]>>
+  rename1 `cut_env _ _ = SOME exit_env`>>
+  `cut_env (exit_names,LN) t'' = SOME exit_env` by (
+    qspecl_then [`exit_env`,`t''`,`s1`,`(exit_names,LN)`] mp_tac
+      (GEN_ALL strong_locals_rel_I_cut_env)>>
+    fs[domain_union])>>
+  simp[]>>
+  qexistsl_tac [`exit_env`,`s1.store`]>>
+  gvs[strong_locals_rel_def,state_component_equality]
 )>>
   Cases_on `x`>>fs[]
   >- ((* Result *) gvs[])
@@ -3893,7 +3907,7 @@ Proof
     simp[dec_clock_def]>>
     disch_then (qspecl_then
       [`t''`,`livein`,`body`,`exit_names`,`live`,`nlive`,`lt`,
-       `Loop livein body' exit_names`,`livein`,`res`,`rst`] mp_tac)>>
+       `Loop (SOME livein) body' exit_names`,`livein`,`res`,`rst`] mp_tac)>>
     impl_tac>- (
       qpat_x_assum `evaluate (STOP _,_) = _` mp_tac>>
       simp[STOP_def,dec_clock_def,remove_dead_def]>>
@@ -4299,9 +4313,37 @@ QED
 Resume evaluate_remove_dead[Loop]:
   gvs[remove_dead_def]>>
   rpt (pairarg_tac>>fs[])>>gvs[]>>
+  rename1 `evaluate (Loop names prog exit_names,st) = (res,rst)`>>
+  qmatch_goalsub_rename_tac
+    `strong_locals_rel I (domain live) _ _ ∧ live_store_rel nlive _ _`>>
+  Cases_on `names`>>gvs[]
+  >- (
+    qpat_x_assum `evaluate _ = _` mp_tac>>
+    simp[Once evaluate_def,cut_loop_def]>>
+    pairarg_tac>>simp[]>>strip_tac>>
+    rename1 `evaluate (prog,st) = (bres,brst)`>>
+    `bres ≠ SOME Error` by (strip_tac>>gvs[])>>
+    first_x_assum (qspecl_then [`st`,`t`,`st.store`] mp_tac)>>
+    simp[]>>
+    disch_then (qx_choosel_then [`blocals`,`bstore`] strip_assume_tac)>>
+    simp[Once evaluate_def,cut_loop_def]>>
+    Cases_on `break_loop bres`>>gvs[]
+    >- (
+      `strong_locals_rel I (domain exit_names) brst.locals blocals ∧
+       brst.store = bstore ∧ ¬cont_loop bres` by
+        gvs[oneline break_loop_def,AllCasePreds(),LLOOKUP_def]>>
+      gvs[cut_state_def,AllCaseEqs()]>>
+      rename1 `cut_env _ _ = SOME exit_env`>>
+      qspecl_then [`exit_env`,`blocals`,`brst`,`(exit_names,LN)`] mp_tac
+        (GEN_ALL strong_locals_rel_I_cut_env)>>
+      simp[domain_union]>>strip_tac>>
+      simp[state_component_equality,strong_locals_rel_def])>>
+    gvs[oneline cont_loop_def,oneline break_loop_def,oneline exit_loop_def,
+        AllCaseEqs(),LLOOKUP_def,state_component_equality])>>
+  rename1 `Loop (SOME names) _ _`>>
   qspecl_then
-    [`dimindex(:α)`,`st`,`t`,`st.store`,`live`,`prog`,`exit_names`,`live'`,`nlive`,`lt`,
-     `Loop live body' exit_names`,`live`,`[]`,`res`,`rst`]
+    [`dimindex(:α)`,`st`,`t`,`st.store`,`names`,`prog`,`exit_names`,`live`,`nlive`,`lt`,
+     `Loop (SOME names) body' exit_names`,`names`,`[]`,`res`,`rst`]
     mp_tac evaluate_remove_dead_Loop_helper>>
   simp[remove_dead_def,flat_exp_conventions_def]
 QED
@@ -6200,7 +6242,8 @@ Proof
     conj_tac >- fs[is_alloc_var_def] >>
     drule_then irule ssa_map_ok_extend >>
     metis_tac[convention_partitions] )
-  >- ((*Loop*) suspend "Loop")
+  >- ((*Loop NONE*) suspend "Loop_NONE")
+  >- ((*Loop SOME*) suspend "Loop")
   >- ((*Break*) suspend "Break")
   >- ((*Continue*) suspend "Continue")
   >- ((*PtrEq*)
@@ -6213,6 +6256,19 @@ Proof
     conj_tac >- fs[is_alloc_var_def] >>
     drule_then irule ssa_map_ok_extend >>
     metis_tac[convention_partitions] )
+QED
+
+Resume ssa_cc_trans_props[Loop_NONE]:
+  strip_tac >>
+  LET_ELIM_TAC >>
+  fs[] >> rveq >>
+  drule_then assume_tac list_next_var_rename_props >>
+  rfs[] >>
+  `ssa_map_ok na_tgt ssa` by (irule ssa_map_ok_more >> metis_tac[]) >>
+  fs[] >>
+  irule ssa_map_ok_inter >>
+  irule ssa_map_ok_more >>
+  metis_tac[]
 QED
 
 Resume ssa_cc_trans_props[Loop]:
@@ -7074,6 +7130,58 @@ Proof
   rpt CASE_TAC >> simp[]
 QED
 
+Theorem list_next_var_rename_INJ[local]:
+  list_next_var_rename ls ssa na = (ls',ssa',na') ∧ ALL_DISTINCT ls ⇒
+  INJ (option_lookup ssa') (set ls) UNIV ∧ set ls ⊆ domain ssa'
+Proof
+  strip_tac >>
+  imp_res_tac list_next_var_rename_lemma_1 >>
+  drule_all list_next_var_rename_lemma_2' >>
+  fs[LET_THM] >> strip_tac >>
+  irule INJ_ALL_DISTINCT_MAP >>
+  `MAP (option_lookup ssa') ls = MAP (λx. THE (lookup x ssa')) ls` by (
+    rw[MAP_EQ_f] >> res_tac >> simp[option_lookup_def]) >>
+  metis_tac[]
+QED
+
+(* Leaving a Loop: both sides cut to the exit names. *)
+Theorem ssa_cut_exit[local]:
+  word_state_eq_rel s t ∧
+  strong_locals_rel (option_lookup ssa) (domain exit_names) s.locals t.locals ∧
+  INJ (option_lookup ssa) (domain exit_names) UNIV ∧
+  domain exit_names ⊆ domain ssa ∧
+  EVERY (λx. x < na) (MAP FST (toAList exit_names)) ∧
+  cut_state (exit_names,LN) s = SOME s1 ⇒
+  ∃t1.
+    cut_state (apply_nummap_key (option_lookup ssa) exit_names,LN) t = SOME t1 ∧
+    word_state_eq_rel s1 t1 ∧
+    ssa_locals_rel na (inter ssa exit_names) s1.locals t1.locals
+Proof
+  rw[cut_state_def,AllCaseEqs()] >>
+  drule_at (Pos (el 2)) cut_env_lemma >>
+  disch_then (qspecl_then [`t.locals`,`option_lookup ssa`] mp_tac) >>
+  simp[] >> strip_tac >>
+  gvs[apply_nummaps_key_def,apply_nummap_key_def,cut_env_fromAList_LN] >>
+  conj_tac >- fs[word_state_eq_rel_def] >>
+  rw[ssa_locals_rel_def]
+  >- (
+    gvs[lookup_inter_alt] >>
+    first_assum (irule_at Any) >>
+    simp[option_lookup_def])
+  >- metis_tac[domain_lookup,SUBSET_DEF]
+  >- metis_tac[domain_lookup]
+  >- (
+    rename1 `lookup v env = SOME w` >>
+    `v ∈ domain exit_names` by metis_tac[domain_lookup] >>
+    `v ∈ domain ssa` by fs[SUBSET_DEF] >>
+    fs[strong_locals_rel_def] >>
+    res_tac >>
+    gvs[domain_lookup,lookup_inter_alt,option_lookup_def])
+  >- (
+    fs[EVERY_MEM,toAList_domain] >>
+    metis_tac[domain_lookup])
+QED
+
 (* Helper for Loop iter; target is the INNER Loop (not the full translation),
    so the clock-IH recursive call lines up with the inner Loop's STOP-recursion
    without re-running the outer fake_prog + refresh_mov setup each iter. *)
@@ -7125,12 +7233,12 @@ Theorem ssa_cc_trans_Loop_helper[local]:
                         strong_locals_rel (option_lookup tgt_ssa)
                           (domain names) rst.locals rcst.locals)
                | SOME _ => rst.locals = rcst.locals))) ⇒
-    let back_moves = ssa_reconcile ssa' ssa_refreshed names in
-    let body_final = if back_moves = Skip then body' else Seq body' back_moves in
+    let exit_moves = ssa_reconcile ssa' ssa_refreshed exit_names in
+    let body_final = if exit_moves = Skip then body' else Seq body' exit_moves in
     let ssa_names = apply_nummap_key (option_lookup ssa_refreshed) names in
     let ssa_exit = apply_nummap_key (option_lookup ssa_refreshed) exit_names in
     ∀res' rcst.
-      evaluate (Loop ssa_names body_final ssa_exit, cst) = (res',rcst) ⇒
+      evaluate (Loop (SOME ssa_names) body_final ssa_exit, cst) = (res',rcst) ⇒
       ∃perm'.
         (λ(res,rst).
             res = SOME Error ∨
@@ -7151,7 +7259,7 @@ Theorem ssa_cc_trans_Loop_helper[local]:
                      strong_locals_rel (option_lookup tgt_ssa)
                        (domain names) rst.locals rcst.locals)
             | SOME _ => rst.locals = rcst.locals)
-          (evaluate (Loop names body exit_names, st with permute := perm'))
+          (evaluate (Loop (SOME names) body exit_names, st with permute := perm'))
 Proof
   gen_tac>>
   qid_spec_tac `st`>>
@@ -7160,7 +7268,7 @@ Proof
   simp[LET_DEF]>>
   rpt gen_tac>>strip_tac>>
   qpat_x_assum `evaluate (Loop _ _ _, cst) = _` mp_tac>>
-  simp[Once evaluate_def]>>
+  simp[Once evaluate_def,cut_loop_def]>>
   TOP_CASE_TAC>>fs[]
   >- ((* target_cut_none *)
       strip_tac >>
@@ -7177,10 +7285,10 @@ Proof
   strip_tac >>
   Cases_on `cut_state (names,LN) st`
   >- (qexists_tac `cst.permute` >>
-      simp[Once evaluate_def]) >>
+      simp[Once evaluate_def,cut_loop_def]) >>
   rename1 `cut_state (names,LN) st = SOME cut_st` >>
   (* core: drive cut_env_lemma *)
-  simp[Once evaluate_def] >>
+  simp[Once evaluate_def,cut_loop_def] >>
   fs[cut_state_def, AllCaseEqs()] >>
   drule_at (Pos (el 2)) cut_env_lemma >>
   disch_then (qspecl_then [`cst.locals`, `option_lookup ssa_refreshed`] mp_tac) >>
@@ -7251,155 +7359,52 @@ Proof
   Cases_on `bres = SOME Error`
   >- (qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) st = SOME (st with locals := env')` by
-        fs[wordSemTheory.cut_state_def] >>
+      `cut_loop (SOME names) st = SOME (st with locals := env')` by
+        fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
       gvs[wordSemTheory.exit_loop_def, wordSemTheory.cont_loop_def]) >>
   fs[] >>
   Cases_on `evaluate (body',cst with locals := env)` >>
   rename1 `evaluate (body', _) = (bres', brcst)` >>
+  `cut_state (names,LN) st = SOME (st with locals := env')` by
+    simp[wordSemTheory.cut_state_def] >>
   fs[] >>
   Cases_on `bres`
-  >- ((* NONE: cont_loop fires; recurse via clock-IH *)
-      (
-  qpat_x_assum `_ (ssa_cc_trans bits body _ _ _)` mp_tac >>
-  simp[LLOOKUP_def] >>
-  strip_tac >>
-  (* Run evaluate_ssa_reconcile to bridge from ssa_locals_rel (body-IH NONE
-     conclusion) to strong_locals_rel.  In Skip case the post-state cst'
-     coincides with brcst (since evaluate(Skip, brcst) = (NONE, brcst));
-     in non-Skip case cst' is the post-ssa_reconcile state. *)
-  mp_tac (let val tvs = type_vars_in_term (Thm.concl evaluate_ssa_reconcile)
-              val delta = List.hd tvs
-              val typed = INST_TYPE [delta |-> Type`:unit`] evaluate_ssa_reconcile
-          in Q.SPECL [`ssa_refreshed`, `brst.locals`, `names`,
-                      `na'`, `ssa'`, `brcst`] (GEN_ALL typed) end) >>
-  impl_tac
-  >- (conj_tac >- first_assum ACCEPT_TAC >> first_assum ACCEPT_TAC) >>
-  strip_tac >>
-  Cases_on `brst.clock = 0`
-  >- ((* TimeOut case *)
+  >- ((* NONE: falling through leaves the loop *)
+      qpat_x_assum `_ (ssa_cc_trans bits body _ _ _)` mp_tac >>
+      simp[LLOOKUP_def] >>
+      strip_tac >>
+      drule_all evaluate_ssa_reconcile >>
+      strip_tac >>
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) st = SOME (st with locals := env')` by
-        fs[wordSemTheory.cut_state_def] >>
-      simp[] >>
-      gvs[] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
-      gvs[wordSemTheory.evaluate_def, wordSemTheory.cont_loop_def]
-      >- (`brcst.clock = 0` by fs[word_state_eq_rel_def] >>
-          gvs[wordSemTheory.flush_state_def, word_state_eq_rel_def]) >>
-      `cst'.clock = 0` by fs[word_state_eq_rel_def] >>
-      gvs[wordSemTheory.flush_state_def, word_state_eq_rel_def]) >>
-  (* clock != 0: source recursive Loop on dec_clock brst, target on dec_clock cst' *)
-  `brst.clock = brcst.clock` by fs[word_state_eq_rel_def] >>
-  `brcst.clock = cst'.clock` by fs[word_state_eq_rel_def] >>
-  Cases_on `cut_env (names, LN) brst.locals`
-  >- ((* source recursive cut fails: source returns Error *)
-      qexists_tac `perm'` >>
-      simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
-         SOME (st with <|permute := perm'; locals := env'|>)` by
-        fs[wordSemTheory.cut_state_def] >>
-      simp[] >>
-      `(brst with clock := brst.clock).clock ≠ 0` by simp[] >>
-      gvs[wordSemTheory.fix_clock_def, wordSemTheory.cont_loop_def,
-          STOP_def, wordSemTheory.dec_clock_def] >>
-      simp[Once wordSemTheory.evaluate_def,
-           wordSemTheory.cut_state_def]) >>
-  imp_res_tac wordSemTheory.evaluate_clock >>
-  `(dec_clock cst').clock < cst.clock` by gvs[dec_clock_def] >>
-  qpat_x_assum `∀m. m < cst.clock ⇒ _`
-    (qspec_then `(dec_clock cst').clock` mp_tac) >>
-  impl_keep_tac >- simp[] >>
-  disch_then (qspec_then `dec_clock cst'` mp_tac) >>
-  simp[] >>
-  `domain names ⊆ domain brst.locals` by
-    (qpat_x_assum `cut_env (names,LN) brst.locals = _`
-       (mp_tac o REWRITE_RULE [wordSemTheory.cut_env_def]) >>
-     simp[AllCaseEqs()] >>
-     rpt strip_tac >>
-     drule cut_envs_domain_SUBSET >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
-  `∀v. v ∈ domain names ⇒
-         option_lookup ssa_refreshed v ∈ domain cst'.locals` by
-    (rpt strip_tac >>
-     `∃v''. lookup v brst.locals = SOME v''` by
-       (`v ∈ domain brst.locals` by
-          (qpat_x_assum `domain names ⊆ domain brst.locals` mp_tac >>
-           simp[SUBSET_DEF] >> disch_then drule >> simp[]) >>
-        qpat_x_assum `v ∈ domain brst.locals` mp_tac >>
-        simp[domain_lookup]) >>
-     `lookup (option_lookup ssa_refreshed v) cst'.locals = SOME v''` by
-       (qpat_x_assum `strong_locals_rel _ _ brst.locals cst'.locals`
-          (mp_tac o REWRITE_RULE [strong_locals_rel_def]) >>
-        disch_then (qspecl_then [`v`, `v''`] mp_tac) >>
-        impl_tac
-        >- (conj_tac
-            >- first_assum ACCEPT_TAC
-            >- first_assum ACCEPT_TAC) >>
-        strip_tac >> first_assum ACCEPT_TAC) >>
-     simp[domain_lookup] >>
-     qexists_tac `v''` >>
-     first_assum ACCEPT_TAC) >>
-  disch_then (qspecl_then
-    [`dec_clock brst`, `ssa_refreshed`, `na_refreshed`,
-     `names`, `body`, `exit_names`, `lt`,
-     `body'`, `ssa'`, `na'`] mp_tac) >>
-  impl_tac
-  >- gvs[word_state_eq_rel_def, dec_clock_def, strong_locals_rel_def] >>
-  strip_tac >>
-  first_x_assum (qspec_then `res'` mp_tac) >>
-  disch_then (qspec_then `rcst` mp_tac) >>
-  impl_tac
-  >- (Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >> gvs[]
-      >- ((* Skip case: derive cst' = brcst, then unfold STOP to match asm *)
-          `cst' = brcst` by
-            (qpat_x_assum `evaluate (Skip, brcst) = _` mp_tac >>
-             simp[Once wordSemTheory.evaluate_def]) >>
-          qpat_x_assum `cst' = brcst` (fn th => REWRITE_TAC [th]) >>
-          qpat_x_assum `evaluate (STOP _, _) = _`
-            (mp_tac o REWRITE_RULE [STOP_def]) >>
-          rw[])
-      >- ((* non-Skip case: body_final = Seq body' ssa_reconcile *)
-          `evaluate (Seq body' (ssa_reconcile ssa' ssa_refreshed names),
-                     cst with locals := env) = (NONE, cst')` by
-            (simp[Once wordSemTheory.evaluate_def] >> gvs[]) >>
-          gvs[wordSemTheory.cont_loop_def, wordSemTheory.fix_clock_def,
-              STOP_def])) >>
-  strip_tac >>
-  Q.ISPECL_THEN
-    [`body`, `st with <|locals := env'; permute := perm'|>`, `perm''`]
-    assume_tac wordPropsTheory.permute_swap_lemma >>
-  rfs[LET_THM] >>
-  pop_assum mp_tac >>
-  impl_keep_tac >- gvs[] >>
-  strip_tac >>
-  qexists_tac `perm'³'` >> simp[] >>
-  simp[Once wordSemTheory.evaluate_def] >>
-  simp[wordSemTheory.cut_state_def] >>
-  `dec_clock (brst with permute := perm'') =
-     dec_clock brst with permute := perm''`
-    by simp[dec_clock_def] >>
-  fs[STOP_def, wordSemTheory.cont_loop_def] >>
-  gvs[]
-)) >>
+      Cases_on `cut_state (exit_names,LN) brst` >> gvs[] >>
+      `word_state_eq_rel brst cst'` by fs[word_state_eq_rel_def] >>
+      `EVERY (λx. x < na') (MAP FST (toAList exit_names))` by (
+        drule ssa_cc_trans_props >>
+        simp[ssa_map_ok_inter] >> strip_tac >>
+        irule MONO_EVERY >>
+        qexists_tac `λx. x < na_refreshed` >> fs[]) >>
+      drule_all ssa_cut_exit >> strip_tac >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
+      gvs[wordSemTheory.evaluate_def, apply_nummap_key_def, cut_state_def,
+          AllCaseEqs()]) >>
   Cases_on `x`
   >- ((* Result *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_loop (SOME names) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
-        fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+        fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
   >- ((* Exception *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_loop (SOME names) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
-        fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+        fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
   >- ((* Break n *)
@@ -7407,76 +7412,26 @@ Proof
       >- ((* Break 0: Loop catches Break 0, cuts on exit_names, returns NONE *)
           qexists_tac `perm'` >>
           simp[Once wordSemTheory.evaluate_def] >>
-          `cut_state (names,LN) (st with permute := perm') =
+          `cut_loop (SOME names) (st with permute := perm') =
              SOME (st with <|permute := perm'; locals := env'|>)` by
-            fs[wordSemTheory.cut_state_def] >>
-          Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
-          gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
-              wordSemTheory.evaluate_def, LLOOKUP_def,
-              wordSemTheory.cut_state_def] >>
-          (
-  Cases_on `cut_env (exit_names,LN) brst.locals` >> gvs[] >>
-  drule_at (Pos (el 2)) cut_env_lemma >>
-  disch_then (qspecl_then [`brcst.locals`, `option_lookup ssa_refreshed`] mp_tac) >>
-  impl_tac
-  >- (simp[domain_union] >>
-      fs[strong_locals_rel_def] >>
-      rw[]) >>
-  strip_tac >>
-  gvs[apply_nummaps_key_def, apply_nummap_key_def, cut_env_fromAList_LN] >>
-  conj_tac >- fs[word_state_eq_rel_def] >>
-  simp[ssa_locals_rel_def] >>
-  rw[] >>
-  TRY (rename1 `_ ∈ domain ssa_refreshed` >>
-       `x' ∈ domain x` by
-         (rewrite_tac[sptreeTheory.domain_lookup] >>
-          qexists_tac `y'` >> first_assum ACCEPT_TAC) >>
-       `x' ∈ domain exit_names` by gvs[] >>
-       fs[SUBSET_DEF] >> NO_TAC) >>
-  TRY (rename1 `_ ∈ domain exit_names` >>
-       `x' ∈ domain x` by
-         (rewrite_tac[sptreeTheory.domain_lookup] >>
-          qexists_tac `y'` >> first_assum ACCEPT_TAC) >>
-       gvs[] >> NO_TAC) >>
-  TRY (rename1 `lookup (THE _) y = SOME _` >>
-       `x' ∈ domain x` by
-         (rewrite_tac[sptreeTheory.domain_lookup] >>
-          qexists_tac `y'` >> first_assum ACCEPT_TAC) >>
-       `x' ∈ domain exit_names` by gvs[] >>
-       `x' ∈ domain ssa_refreshed` by
-         (qpat_x_assum `domain exit_names ⊆ domain ssa_refreshed`
-            (assume_tac o SIMP_RULE std_ss [SUBSET_DEF]) >>
-          first_x_assum drule >> simp[]) >>
-       Cases_on `lookup x' ssa_refreshed`
-       >- fs[sptreeTheory.domain_lookup] >>
-       gvs[sptreeTheory.lookup_inter_alt] >>
-       qpat_x_assum `strong_locals_rel _ _ x _`
-         (mp_tac o REWRITE_RULE [strong_locals_rel_def]) >>
-       disch_then (qspecl_then [`x'`, `y'`] mp_tac) >>
-       simp[option_lookup_def] >> NO_TAC) >>
-  TRY (rename1 `_ < na'` >>
-       `x' ∈ domain x` by
-         (rewrite_tac[sptreeTheory.domain_lookup] >>
-          qexists_tac `y'` >> first_assum ACCEPT_TAC) >>
-       `x' ∈ domain exit_names` by gvs[] >>
-       `x' < na_refreshed` by fs[EVERY_MEM, toAList_domain] >>
-       `ssa_map_ok na_refreshed (inter ssa_refreshed names)` by
-         (irule ssa_map_ok_inter >> first_assum ACCEPT_TAC) >>
-       drule ssa_cc_trans_props >>
-       impl_tac >- gvs[] >>
-       strip_tac >> gvs[] >> NO_TAC) >>
-  TRY (rename1 `word_state_eq_rel _ _` >>
-       fs[word_state_eq_rel_def] >> NO_TAC) >>
-  ((* inter_dom: only inter_dom goals reach here *)
-   qexists_tac `x'` >>
-   gvs[option_lookup_def, sptreeTheory.lookup_inter_alt, AllCaseEqs()])
-))
+            fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
+          Cases_on `cut_state (exit_names,LN) brst` >> gvs[] >>
+          `EVERY (λx. x < na') (MAP FST (toAList exit_names))` by (
+            drule ssa_cc_trans_props >>
+            simp[ssa_map_ok_inter] >> strip_tac >>
+            irule MONO_EVERY >>
+            qexists_tac `λx. x < na_refreshed` >> fs[]) >>
+          fs[LLOOKUP_def] >>
+          drule_all ssa_cut_exit >> strip_tac >>
+          Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
+          gvs[wordSemTheory.evaluate_def, apply_nummap_key_def, cut_state_def,
+              AllCaseEqs()])
       >- (qexists_tac `perm'` >>
           simp[Once wordSemTheory.evaluate_def] >>
-          `cut_state (names,LN) (st with permute := perm') =
+          `cut_loop (SOME names) (st with permute := perm') =
              SOME (st with <|permute := perm'; locals := env'|>)` by
-            fs[wordSemTheory.cut_state_def] >>
-          Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+            fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
+          Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
           gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
               wordSemTheory.evaluate_def, LLOOKUP_def]))
   >- ((* Continue n *)
@@ -7491,15 +7446,15 @@ Proof
   >- ((* TimeOut: clock=0 → both sides flush *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_loop (SOME names) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
-        fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+        fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.flush_state_def, wordSemTheory.evaluate_def,
           word_state_eq_rel_def])
   >- ((* clock != 0: recursive via clock-IH *)
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >> fs[]
+      Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >> fs[]
       >- ((* Skip case: body_final = body' *)
           gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
               STOP_def] >>
@@ -7507,15 +7462,15 @@ Proof
           >- ((* recursive cut fails: source returns Error *)
               qexists_tac `perm'` >>
               simp[Once wordSemTheory.evaluate_def] >>
-              `cut_state (names,LN) (st with permute := perm') =
+              `cut_loop (SOME names) (st with permute := perm') =
                  SOME (st with <|permute := perm'; locals := env'|>)` by
-                fs[wordSemTheory.cut_state_def] >>
+                fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
               simp[] >>
               `(brst with clock := brst.clock).clock ≠ 0` by simp[] >>
               gvs[wordSemTheory.fix_clock_def, wordSemTheory.cont_loop_def,
                   STOP_def, wordSemTheory.dec_clock_def] >>
               simp[Once wordSemTheory.evaluate_def,
-                   wordSemTheory.cut_state_def]) >>
+                   wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def]) >>
           (* recursive cut succeeds: apply IH *)
           imp_res_tac wordSemTheory.evaluate_clock >>
           `(dec_clock brcst).clock < cst.clock` by gvs[dec_clock_def] >>
@@ -7572,14 +7527,14 @@ Proof
           rfs[LET_THM] >>
           qexists_tac `perm'³'` >> simp[] >>
           simp[Once wordSemTheory.evaluate_def] >>
-          simp[wordSemTheory.cut_state_def] >>
+          simp[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
           `dec_clock (brst with permute := perm'') =
              dec_clock brst with permute := perm''`
             by simp[dec_clock_def] >>
           fs[STOP_def, wordSemTheory.cont_loop_def] >>
           gvs[])
       >- ((* non-Skip case: body_final = Seq body' ssa_reconcile *)
-          `evaluate (Seq body' (ssa_reconcile ssa' ssa_refreshed names),
+          `evaluate (Seq body' (ssa_reconcile ssa' ssa_refreshed exit_names),
                      cst with locals := env) = (SOME (Continue 0), brcst)` by
             (simp[Once wordSemTheory.evaluate_def] >> gvs[]) >>
           fs[] >>
@@ -7589,15 +7544,15 @@ Proof
           >- ((* recursive cut fails: source returns Error *)
               qexists_tac `perm'` >>
               simp[Once wordSemTheory.evaluate_def] >>
-              `cut_state (names,LN) (st with permute := perm') =
+              `cut_loop (SOME names) (st with permute := perm') =
                  SOME (st with <|permute := perm'; locals := env'|>)` by
-                fs[wordSemTheory.cut_state_def] >>
+                fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
               simp[] >>
               `(brst with clock := brst.clock).clock ≠ 0` by simp[] >>
               gvs[wordSemTheory.fix_clock_def, wordSemTheory.cont_loop_def,
                   STOP_def, wordSemTheory.dec_clock_def] >>
               simp[Once wordSemTheory.evaluate_def,
-                   wordSemTheory.cut_state_def]) >>
+                   wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def]) >>
           imp_res_tac wordSemTheory.evaluate_clock >>
           `(dec_clock brcst).clock < cst.clock` by gvs[dec_clock_def] >>
           qpat_x_assum `∀m. m < cst.clock ⇒ _`
@@ -7650,7 +7605,7 @@ Proof
           rfs[LET_THM] >>
           qexists_tac `perm'³'` >> simp[] >>
           simp[Once wordSemTheory.evaluate_def] >>
-          simp[wordSemTheory.cut_state_def] >>
+          simp[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
           `dec_clock (brst with permute := perm'') =
              dec_clock brst with permute := perm''`
             by simp[dec_clock_def] >>
@@ -7659,37 +7614,37 @@ Proof
 ))
       >- (qexists_tac `perm'` >>
           simp[Once wordSemTheory.evaluate_def] >>
-          `cut_state (names,LN) (st with permute := perm') =
+          `cut_loop (SOME names) (st with permute := perm') =
              SOME (st with <|permute := perm'; locals := env'|>)` by
-            fs[wordSemTheory.cut_state_def] >>
-          Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+            fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
+          Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
           gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
               wordSemTheory.evaluate_def, LLOOKUP_def]))
   >- ((* TimeOut *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_loop (SOME names) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
-        fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+        fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
   >- ((* NotEnoughSpace *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_loop (SOME names) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
-        fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+        fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
   >- ((* FinalFFI *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_loop (SOME names) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
-        fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+        fs[wordSemTheory.cut_loop_def,wordSemTheory.cut_state_def] >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
   >- gvs[]  (* Error case: contradiction with bres ≠ SOME Error *)
@@ -10152,6 +10107,68 @@ QED
 
 Resume ssa_cc_trans_correct[Loop]:
   rename1 `Loop names body exit_names` >> gvs[] >>
+  Cases_on `names`
+  >- (
+    qpat_x_assum `every_var _ _ _` mp_tac >> simp[every_var_def] >> strip_tac >>
+    `∃ls ssa_tgt na_tgt.
+       list_next_var_rename (MAP FST (toAList exit_names)) ssa na =
+         (ls,ssa_tgt,na_tgt)` by metis_tac[PAIR] >>
+    `na ≤ na_tgt ∧ is_alloc_var na_tgt ∧ ssa_map_ok na_tgt ssa_tgt` by
+      (drule list_next_var_rename_props >> simp[]) >>
+    `INJ (option_lookup ssa_tgt) (domain exit_names) UNIV ∧
+     domain exit_names ⊆ domain ssa_tgt` by (
+      drule list_next_var_rename_INJ >>
+      simp[ALL_DISTINCT_MAP_FST_toAList,set_MAP_FST_toAList_domain]) >>
+    first_x_assum (qspecl_then [`body`,`st`,`cst`,`ssa`,`na_tgt`,
+      `(ssa_tgt,LN,exit_names)::lt`] mp_tac) >>
+    impl_tac >- simp[] >>
+    impl_tac
+    >- (
+      simp[] >> rpt conj_tac
+      >- (irule ssa_locals_rel_more >> metis_tac[])
+      >- (irule every_var_mono >> qexists_tac `λx. x < na` >> simp[])
+      >- (irule ssa_map_ok_more >> metis_tac[])
+      >- fs[lt_ok_def]) >>
+    disch_then (qx_choose_then `perm'` assume_tac) >>
+    qexists_tac `perm'` >>
+    simp[ssa_cc_trans_def,evaluate_def] >>
+    rpt (pairarg_tac >> gvs[]) >>
+    qmatch_asmsub_abbrev_tac `evaluate (Loop NONE body_final _,_)` >>
+    rename1 `evaluate (body,_) = (bres,brst)` >>
+    rename1 `evaluate (body',cst) = (bres,brcst)` >>
+    rename1 `ssa_cc_trans _ body _ _ _ = (body',ssa_end,na_end)` >>
+    `∃cst'.
+       evaluate (body_final,cst) = (bres,cst') ∧ word_state_eq_rel brst cst' ∧
+       if break_loop bres then
+         strong_locals_rel (option_lookup ssa_tgt) (domain exit_names)
+           brst.locals cst'.locals
+       else cst' = brcst` by (
+      Cases_on `bres`
+      >- (
+        fs[] >>
+        drule_all evaluate_ssa_reconcile >> strip_tac >>
+        qexists_tac `cst'` >>
+        `word_state_eq_rel brst cst'` by fs[word_state_eq_rel_def] >>
+        rw[Abbr`body_final`,evaluate_def] >> gvs[evaluate_def]) >>
+      qexists_tac `brcst` >>
+      rw[Abbr`body_final`,evaluate_def] >>
+      gvs[oneline break_loop_def,AllCasePreds(),LLOOKUP_def]) >>
+    qpat_x_assum `evaluate (Loop _ _ _,_) = _` mp_tac >>
+    simp[evaluate_def,cut_loop_def] >> strip_tac >>
+    Cases_on `break_loop bres` >> fs[]
+    >- (
+      `¬cont_loop bres` by gvs[oneline break_loop_def,AllCasePreds()] >>
+      Cases_on `cut_state (exit_names,LN) brst` >> gvs[] >>
+      `EVERY (λx. x < na_end) (MAP FST (toAList exit_names))` by (
+        drule ssa_cc_trans_props >>
+        impl_tac >- (simp[] >> irule ssa_map_ok_more >> metis_tac[]) >>
+        strip_tac >>
+        irule MONO_EVERY >> qexists_tac `λx. x < na` >> fs[]) >>
+      drule_all ssa_cut_exit >> strip_tac >>
+      gvs[apply_nummap_key_def]) >>
+    gvs[oneline cont_loop_def,oneline break_loop_def,oneline exit_loop_def,
+        AllCaseEqs(),LLOOKUP_def]) >>
+  rename1 `Loop (SOME names) body exit_names` >>
   qpat_x_assum `every_var (dimindex(:α)) _ _` mp_tac >> simp[every_var_def] >> strip_tac >>
   simp[ssa_cc_trans_def] >>
   rpt (pairarg_tac >> fs[]) >>
@@ -10830,9 +10847,21 @@ Proof
   >- ( (*ShareInst*)
      fs[ssa_cc_trans_def,UNCURRY_EQ,AllCaseEqs()] >> rveq >>
      simp[pre_alloc_conventions_def,every_stack_var_def,call_arg_convention_def])
-  >- ((*Loop*) suspend "Loop")
+  >- ((*Loop NONE*) suspend "Loop_NONE")
+  >- ((*Loop SOME*) suspend "Loop")
   >- ((*Break*) suspend "Break")
   >- ((*Continue*) suspend "Continue")
+QED
+
+Resume ssa_cc_trans_pre_alloc_conventions[Loop_NONE]:
+  fs[ssa_cc_trans_def]>>
+  rpt(pairarg_tac>>fs[])>>rveq>>
+  drule_then assume_tac list_next_var_rename_props>>rfs[]>>
+  `ssa_map_ok na_tgt ssa` by (irule ssa_map_ok_more>>metis_tac[])>>
+  fs[pre_alloc_conventions_def,every_stack_var_def,call_arg_convention_def]>>
+  IF_CASES_TAC>>fs[every_stack_var_def,call_arg_convention_def]>>
+  fs[ssa_reconcile_def]>>every_case_tac>>
+  fs[every_stack_var_def,call_arg_convention_def]
 QED
 
 Resume ssa_cc_trans_pre_alloc_conventions[Loop]:
@@ -10957,7 +10986,8 @@ Proof
     full_simp_tac(srw_ss())[distinct_tar_reg_def,ssa_map_ok_def,option_lookup_def]>>
     EVERY_CASE_TAC>>srw_tac[][]>>res_tac>>full_simp_tac(srw_ss())[]>>
     fs[is_alloc_var_def]>>CCONTR_TAC>>fs[])
-  >~[`Loop`] >- suspend "Loop"
+  >~[`Loop NONE`] >- suspend "Loop_NONE"
+  >~[`Loop (SOME _)`] >- suspend "Loop"
   >~[`Break`] >- suspend "Break"
   >~[`Continue`] >- suspend "Continue"
   >>
@@ -11039,6 +11069,19 @@ Proof
       rpt(qpat_x_assum`A=(B,C,D)` mp_tac)>>
       LET_ELIM_TAC>>full_simp_tac(srw_ss())[EQ_SYM_EQ,every_inst_def]>>
       metis_tac[fake_moves_distinct_tar_reg]
+QED
+
+Resume ssa_cc_trans_distinct_tar_reg[Loop_NONE]:
+  fs[ssa_cc_trans_def,every_var_def]>>
+  rpt(pairarg_tac>>fs[])>>rveq>>
+  drule_then assume_tac list_next_var_rename_props>>rfs[]>>
+  `ssa_map_ok na_tgt ssa` by (irule ssa_map_ok_more>>metis_tac[])>>
+  `every_var bits (λx. x < na_tgt) prog` by
+    (match_mp_tac every_var_mono>>qexists_tac`λx. x < na`>>fs[]>>DECIDE_TAC)>>
+  fs[every_inst_def]>>
+  IF_CASES_TAC>>fs[every_inst_def]>>
+  fs[ssa_reconcile_def]>>every_case_tac>>
+  fs[every_inst_def]
 QED
 
 Resume ssa_cc_trans_distinct_tar_reg[Loop]:
@@ -11161,7 +11204,8 @@ Proof
     rpt (pop_assum mp_tac)>>
     LET_ELIM_TAC>>full_simp_tac(srw_ss())[full_inst_ok_less_def,EQ_SYM_EQ]>>NO_TAC)
   >- suspend "Call"
-  >~[`Loop`] >- suspend "Loop"
+  >~[`Loop NONE`] >- suspend "Loop_NONE"
+  >~[`Loop (SOME _)`] >- suspend "Loop"
   >~[`Break`] >- suspend "Break"
   >~[`Continue`] >- suspend "Continue"
   >> (*ShareInst*)
@@ -11253,6 +11297,18 @@ Resume ssa_cc_trans_full_inst_ok_less[Call]:
       irule_at Any ssa_map_ok_more >>
       first_x_assum (irule_at Any)>>
       simp[Once convention_partitions]))
+QED
+
+Resume ssa_cc_trans_full_inst_ok_less[Loop_NONE]:
+  qpat_x_assum `every_var bits _ _` mp_tac>>simp[every_var_def]>>strip_tac>>
+  drule_then assume_tac list_next_var_rename_props>>rfs[]>>
+  `ssa_map_ok na_tgt ssa` by (irule ssa_map_ok_more>>metis_tac[])>>
+  `every_var (isa_bits c) (λx. x < na_tgt) prog` by
+    (match_mp_tac every_var_mono>>qexists_tac`λx. x < na`>>fs[]>>DECIDE_TAC)>>
+  first_x_assum (qspec_then `c` mp_tac)>>fs[]>>strip_tac>>
+  IF_CASES_TAC>>fs[full_inst_ok_less_def]>>
+  fs[ssa_reconcile_def]>>every_case_tac>>
+  fs[full_inst_ok_less_def,inst_ok_less_def]
 QED
 
 Resume ssa_cc_trans_full_inst_ok_less[Loop]:
@@ -11402,7 +11458,8 @@ Proof
   >- metis_tac[every_var_exp_apply_colour_exp]
   >- metis_tac[every_var_exp_apply_colour_exp]
   >- (* Loop names *)
-    (rw[]>>Cases_on `x`>>fs[MEM_toAList, lookup_fromAList]>>
+    (rw[]>>Cases_on `x`>>Cases_on `names`>>
+    fs[MEM_toAList, lookup_fromAList, apply_nummap_key_def]>>
     imp_res_tac ALOOKUP_MEM>>fs[MEM_MAP, EXISTS_PROD]>>rw[]>>res_tac>>fs[])
   >- (* Loop exit_names *)
     (rw[]>>Cases_on `x`>>fs[MEM_toAList, lookup_fromAList]>>
@@ -11443,7 +11500,13 @@ Theorem every_var_in_get_clash_tree[local]:
   every_var bits (in_clash_tree (get_clash_tree bits prog lt)) prog
 Proof
   ho_match_mp_tac get_clash_tree_ind>>rw[get_clash_tree_def]
-  >~ [`wordLang$Loop names body exit_names`] >- (fs[every_var_def,in_clash_tree_def,EVERY_MEM,every_name_def,toAList_domain]>>metis_tac[every_var_mono,in_clash_tree_def])
+  >~ [`wordLang$Loop names body exit_names`]
+  >- (
+    Cases_on `names`>>
+    fs[every_var_def,in_clash_tree_def,EVERY_MEM,every_name_def,toAList_domain]>>
+    irule every_var_mono>>
+    first_assum (irule_at Any)>>
+    simp[in_clash_tree_def])
   >~ [`Break n`] >- fs[every_var_def]
   >~ [`Continue n`] >- fs[every_var_def]
   >>

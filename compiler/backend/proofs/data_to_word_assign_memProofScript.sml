@@ -827,7 +827,7 @@ Theorem evaluate_ScanByte_tail[local]:
     get_var 8 t = SOME (Word index) ⇒
     ∃ck.
       evaluate
-        (Loop (fromAList [(0,());(2,());(4,());(6,());(8,())])
+        (Loop (SOME (fromAList [(0,());(2,());(4,());(6,());(8,())]))
           (If Equal 6 (Imm 0) (Return 0 [8]) (ScanByte_step neq))
           (fromAList [(0,());(2,());(4,());(6,());(8,())]),t) =
       (SOME (Result (Loc ret1 ret2)
@@ -916,7 +916,7 @@ Theorem evaluate_ScanByte_word_body[local]:
       if ∃i. i < dimindex (:'a) DIV 8 ∧
               ((get_byte (n2w i) raw t.be = needle) ⇔ ¬neq)
       then (SOME (Break 0),u)
-      else (NONE,set_var 8 (Word (index + 2w * n2w (dimindex (:'a) DIV 8)))
+      else (SOME (Continue 0),set_var 8 (Word (index + 2w * n2w (dimindex (:'a) DIV 8)))
         (set_var 6 (Word (n2w len - n2w (dimindex (:'a) DIV 8)))
           (set_var 4 (Word (pointer + n2w (dimindex (:'a) DIV 8))) u)))
 Proof
@@ -1042,7 +1042,8 @@ Proof
   \\ ‘t.clock ≠ 0’ by decide_tac
   \\ Cases_on ‘∃i. i < dimindex (:'a) DIV 8 ∧
       ((get_byte (n2w i) raw t.be = needle) ⇔ ¬neq)’
-  \\ asm_simp_tac std_ss [wordSemTheory.cont_loop_def,wordSemTheory.exit_loop_def,
+  \\ asm_simp_tac std_ss [wordSemTheory.cont_loop_def,wordSemTheory.break_loop_def,
+                          wordSemTheory.exit_loop_def,
                           wordSemTheory.set_var_def]
   >- (
     ‘get_vars [0;2;4;6;8] tested_state =
@@ -1155,7 +1156,7 @@ Theorem evaluate_ScanByte_step[local]:
         (SOME (Result (Loc ret1 ret2) [Word index]),
          t with <| locals := LN; locals_size := SOME 0 |>)
       else
-        (NONE,set_var 8 (Word (index + 2w))
+        (SOME (Continue 0),set_var 8 (Word (index + 2w))
           (set_var 6 (Word (remaining - 1w))
             (set_var 4 (Word (pointer + 1w))
               (set_var 1 (Word (w2w head)) t))))
@@ -1313,7 +1314,8 @@ Proof
   \\ ‘prefix_state.clock = t.clock’ by simp [Abbr‘prefix_state’]
   \\ ‘t.clock ≠ 0’ by decide_tac
   \\ Cases_on ‘(head = needle) ⇔ ¬neq’
-  \\ asm_simp_tac std_ss [wordSemTheory.cont_loop_def,wordSemTheory.exit_loop_def,
+  \\ asm_simp_tac std_ss [wordSemTheory.cont_loop_def,wordSemTheory.break_loop_def,
+                          wordSemTheory.exit_loop_def,
                           wordSemTheory.set_var_def]
   >- (
     qexists_tac ‘t.clock’ \\ qexists_tac ‘t.stack_max’

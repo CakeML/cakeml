@@ -69,7 +69,8 @@ Datatype:
        | Free num num           (* reg with address, ret_addr *)
 End
 
-Overload While = “λcmp r ri c. Loop (If cmp r ri c (Break 0))”
+(* falling through the body of a Loop exits the loop *)
+Overload While = “λcmp r ri c. Loop (If cmp r ri (Seq c (Continue 0)) (Break 0))”
 
 Overload move = “λdest src. Inst (Arith (Binop Or dest src (Reg src)))”
 Overload sub_1_inst = “λr1. Inst (Arith (Binop Sub r1 r1 (Imm 1)))”

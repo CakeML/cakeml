@@ -154,6 +154,19 @@ Proof
   \\ disch_then (qspec_then ‘y’ mp_tac) \\ fs [domain_union]
 QED
 
+Theorem exit_locals[local]:
+  domain live_out ⊆ domain ls ∧ subspt (inter ls (inter live_out l0)) new ⇒
+  domain (inter live_out l0) ⊆ domain new ∧
+  subspt (inter (inter ls live_out) l0) (inter new (inter live_out l0))
+Proof
+  strip_tac
+  \\ conj_tac
+  >- (irule subspt_inter_domain_cut
+      \\ qexists_tac ‘ls’
+      \\ fs [SUBSET_DEF, domain_inter])
+  \\ fs [subspt_lookup, lookup_inter_alt, domain_inter]
+QED
+
 Resume compile_correct[Loop]:
   rpt gen_tac \\ disch_then assume_tac \\ fs [] \\ rpt gen_tac
   \\ once_rewrite_tac [evaluate_def]
@@ -164,7 +177,7 @@ Resume compile_correct[Loop]:
       strip_tac
       \\ gvs [cut_res_def, cut_state_def, CaseEq"option", CaseEq"bool"]
       >- (Cases_on ‘shrink ((live_in,inter live_out l0)::lt) body
-                           (union live_in (inter live_out l0))’
+                           (inter live_out l0)’
           \\ gvs []
           \\ once_rewrite_tac [evaluate_def]
           \\ gvs [cut_res_def, cut_state_def]
@@ -184,10 +197,11 @@ Resume compile_correct[Loop]:
   \\ Cases_on ‘evaluate (body,r)’ \\ fs []
   \\ Cases_on ‘q’
   >- ((* Loop_body_NONE: body returned NONE *)
-      rpt strip_tac \\ gvs []
+      Cases_on ‘fixedpoint lt live_in LN (inter live_out l0) body’ \\ fs []
       >- ((* no_fix case *)
-          Cases_on ‘shrink ((live_in, inter live_out l0)::lt) body
-                           (union live_in (inter live_out l0))’
+          rpt strip_tac \\ gvs []
+          \\ Cases_on ‘shrink ((live_in, inter live_out l0)::lt) body
+                           (inter live_out l0)’
           \\ gvs []
           \\ once_rewrite_tac [loopSemTheory.evaluate_def]
           \\ gvs [loopSemTheory.cut_res_def, loopSemTheory.cut_state_def]
@@ -199,23 +213,16 @@ Resume compile_correct[Loop]:
           \\ disch_then assume_tac
           \\ first_assum (fn th => drule_then mp_tac th)
           \\ disch_then (qspec_then ‘inter locals l1’ mp_tac)
-          \\ impl_tac
-          >- (fs [subspt_lookup, lookup_inter_alt, CaseEq"option"]
-              \\ rw [] \\ res_tac \\ gvs [])
+          \\ (impl_tac
+              >- (fs [subspt_lookup, lookup_inter_alt, CaseEq"option"]
+                  \\ rw [] \\ res_tac \\ gvs []))
           \\ strip_tac
-          \\ fs [loopSemTheory.dec_clock_def]
-          \\ qpat_x_assum ‘∀_ _ _ _ _. shrink _ (Loop _ _ _) _ = _ ∧ _ ⇒ _’
-               (qspecl_then [‘lt’, ‘new_locals’,
-                             ‘loopLang$Loop l1 q (inter live_out l0)’,
-                             ‘l1’, ‘l0’] mp_tac)
-          \\ impl_tac
-          >- (once_rewrite_tac [loop_liveTheory.shrink_def] \\ fs []
-              \\ fs [subspt_lookup, lookup_inter_alt, CaseEq"option", domain_union]
-              \\ rw [] \\ res_tac \\ gvs [])
-          \\ strip_tac
-          \\ asm_exists_tac \\ fs [])
+          \\ drule_all exit_locals \\ strip_tac
+          \\ gvs [loopSemTheory.dec_clock_def,
+                  loopSemTheory.state_component_equality])
       \\ (* fix case *)
-         drule fixedpoint_thm \\ strip_tac
+         rpt strip_tac \\ gvs []
+      \\ drule fixedpoint_thm \\ strip_tac
       \\ once_rewrite_tac [loopSemTheory.evaluate_def]
       \\ gvs [loopSemTheory.cut_res_def, loopSemTheory.cut_state_def]
       \\ ‘domain (inter live_in v2) ⊆ domain locals’ by
@@ -226,22 +233,13 @@ Resume compile_correct[Loop]:
       \\ disch_then assume_tac
       \\ first_assum (fn th => drule_then mp_tac th)
       \\ disch_then (qspec_then ‘inter locals (inter live_in v2)’ mp_tac)
-      \\ impl_tac
-      >- (fs [subspt_lookup, lookup_inter_alt, CaseEq"option"]
-          \\ rw [] \\ res_tac \\ gvs [domain_inter])
+      \\ (impl_tac
+          >- (fs [subspt_lookup, lookup_inter_alt, CaseEq"option"]
+              \\ rw [] \\ res_tac \\ gvs [domain_inter]))
       \\ strip_tac
-      \\ fs [loopSemTheory.dec_clock_def]
-      \\ qpat_x_assum ‘∀_ _ _ _ _. shrink _ (Loop _ _ _) _ = _ ∧ _ ⇒ _’
-           (qspecl_then [‘lt’, ‘new_locals’,
-                         ‘loopLang$Loop (inter live_in v2) v1 (inter live_out l0)’,
-                         ‘inter live_in v2’, ‘l0’] mp_tac)
-      \\ impl_tac
-      >- (once_rewrite_tac [loop_liveTheory.shrink_def] \\ fs []
-          \\ fs [subspt_lookup, lookup_inter_alt, CaseEq"option", domain_union,
-                 domain_inter]
-          \\ rw [] \\ res_tac \\ gvs [])
-      \\ strip_tac
-      \\ asm_exists_tac \\ fs [])
+      \\ drule_all exit_locals \\ strip_tac
+      \\ gvs [loopSemTheory.dec_clock_def,
+              loopSemTheory.state_component_equality])
   \\ fs [PULL_EXISTS]
   \\ reverse (Cases_on ‘fixedpoint lt live_in LN (inter live_out l0) body’) \\ fs []
   >- ((* Loop_fix *)
@@ -259,7 +257,7 @@ Resume compile_correct[Loop]:
       \\ last_x_assum
            (qspecl_then [‘(inter live_in v2, inter live_out l0)::lt’,
                          ‘inter locals (inter live_in v2)’,
-                         ‘v1’, ‘v2’, ‘union live_in (inter live_out l0)’] mp_tac)
+                         ‘v1’, ‘v2’, ‘inter live_out l0’] mp_tac)
       \\ impl_tac
       >- (fs []
           \\ fs [subspt_lookup, lookup_inter_alt, CaseEq"option", domain_inter]
@@ -294,7 +292,7 @@ Resume compile_correct[Loop]:
       rpt strip_tac
       \\ gvs []
       \\ Cases_on ‘shrink ((live_in,inter live_out l0)::lt) body
-                           (union live_in (inter live_out l0))’
+                           (inter live_out l0)’
       \\ gvs []
       \\ ‘x ≠ Error’ by (Cases_on ‘x’ \\ gvs [])
       \\ once_rewrite_tac [evaluate_def]
@@ -305,7 +303,7 @@ Resume compile_correct[Loop]:
       \\ gvs []
       \\ last_x_assum
            (qspecl_then [‘(l1,inter live_out l0)::lt’, ‘inter locals l1’,
-                         ‘q’, ‘r’, ‘union l1 (inter live_out l0)’] mp_tac)
+                         ‘q’, ‘r’, ‘inter live_out l0’] mp_tac)
       \\ impl_tac
       >- (fs []
           \\ fs [subspt_lookup, lookup_inter_alt, CaseEq"option"]
