@@ -1163,7 +1163,7 @@ Proof
        metis_tac [memory_rel_Number_IMP]
   \\ gvs [get_vars_SOME_IFF,get_vars_SOME_IFF_data]
   \\ qmatch_goalsub_rename_tac
-       `assign c n l dest _ (first_arg::second_arg::_) NONE`
+       `assign c n l err dest _ (first_arg::second_arg::_) NONE`
   \\ qmatch_asmsub_abbrev_tac `smallnum_app smallop left right = SOME small_result`
   \\ mp_tac (Q.INST [`i` |-> `left`,`j` |-> `right`,`result` |-> `small_result`,
        `v1` |-> `first_arg`,`v2` |-> `second_arg`,

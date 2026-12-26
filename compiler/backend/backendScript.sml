@@ -40,6 +40,16 @@ Definition attach_bitmaps_def:
   (attach_bitmaps c bm NONE = NONE)
 End
 
+(* lab_to_target$compile returns NONE when the assembler fails;
+   assemble_error explains why *)
+Definition from_lab_def:
+  from_lab asm_conf c p bm =
+    case attach_bitmaps c bm (lab_to_target$compile asm_conf c.lab_conf p) of
+    | NONE => INL (lab_to_target$assemble_error (asm_assembler asm_conf)
+                     asm_conf c.lab_conf p)
+    | SOME r => INR r
+End
+
 Definition compile_def:
   compile asm_conf c p =
     let p = source_eval_init$compile_decs p in
@@ -61,7 +71,9 @@ Definition compile_def:
     let _ = empty_ffi «finished: bvl_to_bvi» in
     let p = bvi_to_data$compile_prog p in
     let _ = empty_ffi «finished: bvi_to_data» in
-    let (col,p) = data_to_word$compile c.data_conf c.word_to_word_conf asm_conf p in
+    case data_to_word$compile_err c.data_conf c.word_to_word_conf asm_conf p of
+    | INL msg => INL msg
+    | INR (col,p) =>
     let c = c with word_to_word_conf updated_by (λc. c with col_oracle := col) in
     let _ = empty_ffi «finished: data_to_word» in
     let (bm,c',fs,p) = word_to_stack$compile asm_conf c.stack_conf.perf_calls p in
@@ -72,8 +84,7 @@ Definition compile_def:
       (asm_conf.reg_count - (LENGTH asm_conf.avoid_regs +3))
       (asm_conf.addr_offset) p in
     let _ = empty_ffi «finished: stack_to_lab» in
-    let res = attach_bitmaps c (bm:num list)
-      (lab_to_target$compile asm_conf c.lab_conf (p:labLang$prog)) in
+    let res = from_lab asm_conf c (p:labLang$prog) (bm:num list) in
     let _ = empty_ffi «finished: lab_to_target» in
       res
 End
@@ -127,6 +138,8 @@ Definition to_word_0_def:
       (c,p)
 End
 
+(* to_word and the passes after it are those of compile when data_to_word
+   reports no error, see to_target *)
 Definition to_word_def:
   to_word asm_conf c p =
   let (c,p) = to_data c p in
@@ -144,6 +157,64 @@ Theorem to_word_thm:
 Proof
   fs [to_word_def,to_word_0_def,compile_0_def,data_to_wordTheory.compile_def]
   \\ pairarg_tac \\ fs []
+QED
+
+(* the error data_to_word reports, if any *)
+Definition data_to_word_err_def:
+  data_to_word_err asm_conf c p =
+    let (c,p) = to_data c p in
+    let dc = (c.data_conf with
+                <| has_fp_ops := (1 < asm_conf.fp_reg_count);
+                   has_fp_tern := (asm_conf.ISA = ARMv7 /\
+                                   2 < asm_conf.fp_reg_count) |>) in
+      SND (compile_parts dc p)
+End
+
+(* compile succeeds iff data_to_word reports no error and the passes,
+   as they were before data_to_word could report errors, succeed *)
+Theorem compile_eq_SOME:
+  compile asm_conf c p = INR r <=>
+  data_to_word_err asm_conf c p = NONE /\
+  (let p = source_eval_init$compile_decs p in
+      let p = source_to_source$compile p in
+      let _ = empty_ffi «finished: source_to_source» in
+      let (c',p) = source_to_flat$compile c.source_conf p in
+      let _ = empty_ffi «finished: source_to_flat» in
+      let c = c with source_conf := c' in
+      let p = flat_to_clos$compile_prog p in
+      let _ = empty_ffi «finished: flat_to_clos» in
+      let (c',p) = clos_to_bvl$compile c.clos_conf p in
+      let c = c with clos_conf := c' in
+      let _ = empty_ffi «finished: clos_to_bvl» in
+      let (s,p,l,bl,n1,n2,n3) = bvl_to_bvi$compile c.clos_conf.start c.bvl_conf p in
+      let c = c with clos_conf updated_by (λc. c with start:=s) in
+      let c = c with bvl_conf updated_by (λc. c with
+        <| inlines := l; bvi_inlines := bl;
+           next_name1 := n1; next_name2 := n2; next_name3 := n3 |>) in
+      let _ = empty_ffi «finished: bvl_to_bvi» in
+      let p = bvi_to_data$compile_prog p in
+      let _ = empty_ffi «finished: bvi_to_data» in
+      let (col,p) = data_to_word$compile c.data_conf c.word_to_word_conf asm_conf p in
+      let c = c with word_to_word_conf updated_by (λc. c with col_oracle := col) in
+      let _ = empty_ffi «finished: data_to_word» in
+      let (bm,c',fs,p) = word_to_stack$compile asm_conf c.stack_conf.perf_calls p in
+      let c = c with word_conf := c' in
+      let _ = empty_ffi «finished: word_to_stack» in
+      let p = stack_to_lab$compile (arch_wordsize asm_conf.ISA)
+        c.stack_conf c.data_conf (&(2 * max_heap_limit (isa_bits asm_conf) c.data_conf - 1))
+        (asm_conf.reg_count - (LENGTH asm_conf.avoid_regs +3))
+        (asm_conf.addr_offset) p in
+      let _ = empty_ffi «finished: stack_to_lab» in
+      let res = attach_bitmaps c (bm:num list)
+        (lab_to_target$compile asm_conf c.lab_conf (p:labLang$prog)) in
+      let _ = empty_ffi «finished: lab_to_target» in
+        res) = SOME r
+Proof
+  simp [compile_def,data_to_word_err_def,to_data_def,to_bvi_def,to_bvl_def,
+        to_clos_def,to_flat_def,data_to_wordTheory.compile_err_thm,from_lab_def]
+  \\ rpt (pairarg_tac \\ gvs [])
+  \\ CASE_TAC \\ gvs []
+  \\ CASE_TAC \\ gvs []
 QED
 
 Definition to_stack_def:
@@ -166,27 +237,23 @@ End
 
 Definition to_target_def:
   to_target asm_conf c p =
+  case data_to_word_err asm_conf c p of
+  | SOME msg => INL msg
+  | NONE =>
   let (bm,c,p) = to_lab asm_conf c p in
-    attach_bitmaps c bm (
-      lab_to_target$compile
-        asm_conf c.lab_conf p)
+    from_lab asm_conf c p bm
 End
 
 Theorem compile_eq_to_target:
    compile = to_target
 Proof
-  srw_tac[][FUN_EQ_THM,compile_def,
-     to_target_def,
-     to_lab_def,
-     to_stack_def,
-     to_word_def,
-     to_data_def,
-     to_bvi_def,
-     to_bvl_def,
-     to_clos_def,
-     to_flat_def] >>
-  unabbrev_all_tac >>
-  rpt (CHANGED_TAC (srw_tac[][] >> full_simp_tac(srw_ss())[] >> srw_tac[][] >> rev_full_simp_tac(srw_ss())[]))
+  simp [FUN_EQ_THM] \\ rpt gen_tac
+  \\ simp [compile_def,to_target_def,data_to_word_err_def,to_lab_def,
+           to_stack_def,to_word_def,to_word_0_def,to_data_def,to_bvi_def,
+           to_bvl_def,to_clos_def,to_flat_def,data_to_wordTheory.compile_err_thm,
+           data_to_wordTheory.compile_0_def]
+  \\ rpt (pairarg_tac \\ gvs [])
+  \\ CASE_TAC \\ gvs []
 QED
 
 Definition prim_src_config_def:
@@ -205,12 +272,6 @@ End
 
 Theorem prim_config_eq =
   EVAL ``prim_config`` |> SIMP_RULE std_ss [FUNION_FUPDATE_1,FUNION_FEMPTY_1]
-
-Definition from_lab_def:
-  from_lab asm_conf c p bm =
-    attach_bitmaps c bm
-      (lab_to_target$compile asm_conf c.lab_conf p)
-End
 
 Definition from_stack_def:
   from_stack asm_conf c p (bm:num list) =
@@ -237,18 +298,26 @@ End
 
 Definition from_data_def:
   from_data asm_conf c p =
-  let (col,p) = data_to_word$compile c.data_conf c.word_to_word_conf asm_conf p in
+  case data_to_word$compile_err c.data_conf c.word_to_word_conf asm_conf p of
+  | INL msg => INL msg
+  | INR (col,p) =>
   let c = c with word_to_word_conf updated_by (λc. c with col_oracle := col) in
   from_word asm_conf c p
 End
 
 Theorem from_data_thm:
   from_data asm_conf c p =
-  let p = data_to_word$compile_0 c.data_conf asm_conf p in
-  from_word_0 asm_conf c p
+  let dc = (c.data_conf with
+              <| has_fp_ops := (1 < asm_conf.fp_reg_count);
+                 has_fp_tern := (asm_conf.ISA = ARMv7 /\
+                                 2 < asm_conf.fp_reg_count) |>) in
+  case SND (compile_parts dc p) of
+  | SOME msg => INL msg
+  | NONE => from_word_0 asm_conf c (data_to_word$compile_0 c.data_conf asm_conf p)
 Proof
-  fs [from_data_def,data_to_wordTheory.compile_0_def,data_to_wordTheory.compile_def,
-      from_word_0_def]
+  simp [from_data_def,data_to_wordTheory.compile_err_thm,data_to_wordTheory.compile_def,data_to_wordTheory.compile_0_def,
+        from_word_0_def]
+  \\ CASE_TAC \\ simp [] \\ CASE_TAC \\ simp []
 QED
 
 Definition from_bvi_def:
@@ -303,7 +372,9 @@ Proof
      from_clos_def,
      from_flat_def] >>
   unabbrev_all_tac >>
-  rpt (CHANGED_TAC (srw_tac[][] >> full_simp_tac(srw_ss())[] >> srw_tac[][] >> rev_full_simp_tac(srw_ss())[]))
+  rpt (CHANGED_TAC (srw_tac[][] >> full_simp_tac(srw_ss())[] >> srw_tac[][] >> rev_full_simp_tac(srw_ss())[])) >>
+  CASE_TAC >> simp [] >> CASE_TAC >> simp [] >>
+  rpt (pairarg_tac >> gvs [])
 QED
 
 Definition to_livesets_0_def:
@@ -408,18 +479,29 @@ Proof
   gvs [] >> BasicProvers.EVERY_CASE_TAC>>fs[]
 QED
 
+Theorem compile_data_to_word_err:
+  data_to_word_err asm_conf c p = SOME msg ⇒
+  compile asm_conf c p = INL msg
+Proof
+  simp [compile_eq_to_target,to_target_def]
+QED
+
 Theorem compile_oracle:
+  data_to_word_err asm_conf c p = NONE ⇒
   from_livesets asm_conf (to_livesets asm_conf c p) = compile asm_conf c p
 Proof
-  srw_tac[][FUN_EQ_THM,
+  srw_tac[][FUN_EQ_THM,data_to_word_err_def,
      to_data_def,
      to_bvi_def,
      to_bvl_def,
      to_clos_def,
      to_flat_def,to_livesets_def,to_word_0_def] >>
   fs[compile_def, compile_0_def, to_livesets_0_def]>>
-  pairarg_tac>>
-  fs[data_to_wordTheory.compile_def,word_to_wordTheory.compile_def]>>
+  fs[data_to_wordTheory.compile_err_thm,data_to_wordTheory.compile_def]>>
+  qmatch_goalsub_abbrev_tac`word_to_word$compile wconf asm_conf wprog`>>
+  `?col p. word_to_word$compile wconf asm_conf wprog = (col,p)`
+    by metis_tac[pairTheory.PAIR]>>
+  fs[word_to_wordTheory.compile_def]>>
   fs[from_livesets_def,from_word_def,from_stack_def,from_lab_def]>>
   unabbrev_all_tac>>fs[]>>
   rpt (pairarg_tac >> fs []) >>
@@ -453,11 +535,16 @@ QED
 
 Theorem compile_oracle_word_0:
   compile asm_conf c p =
+  case data_to_word_err asm_conf c p of
+  | SOME msg => INL msg
+  | NONE =>
   let (c,p) = to_word_0 asm_conf c p in
   from_word_0 asm_conf c p
 Proof
-  simp[GSYM compile_oracle,from_word_0_to_livesets_0,to_livesets_def]>>
-  pairarg_tac>>simp[]
+  CASE_TAC >- (
+    simp[GSYM compile_oracle,from_word_0_to_livesets_0,to_livesets_def]>>
+    pairarg_tac>>simp[])
+  \\ simp [compile_data_to_word_err]
 QED
 
 (* TODO delete?

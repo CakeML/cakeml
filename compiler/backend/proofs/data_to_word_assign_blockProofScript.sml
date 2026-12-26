@@ -2579,7 +2579,7 @@ Proof
 QED
 
 Theorem assign_BoundsCheckBlock_expand[local]:
-   assign c secn l dest (BlockOp BoundsCheckBlock) args names =
+   assign c secn l err dest (BlockOp BoundsCheckBlock) args names =
       case args of
       | [v1;v2] => (list_Seq [If Test (adjust_var v1) (Imm 1)
                                (Assign 1 (Const 0))
@@ -2591,8 +2591,8 @@ Theorem assign_BoundsCheckBlock_expand[local]:
                               Assign 3 (ShiftVar (arch_width_bits c.arch_width) Ror (adjust_var v2) 1);
                               If Lower 3 (Reg 1)
                                (Assign (adjust_var dest) TRUE_CONST)
-                               (Assign (adjust_var dest) FALSE_CONST)],l)
-      | _ => (Skip:wordLang$prog,l)
+                               (Assign (adjust_var dest) FALSE_CONST)],l,err)
+      | _ => (Skip:wordLang$prog,l,err)
 Proof
   fs [assign_def] \\ every_case_tac \\ fs []
 QED
@@ -4262,7 +4262,7 @@ Proof
 QED
 
 Theorem assign_ConsExtend_expand =
-  ``assign c n l dest (BlockOp (ConsExtend tag)) args names_opt``
+  ``assign c n l err dest (BlockOp (ConsExtend tag)) args names_opt``
   |> SIMP_CONV (srw_ss()) [assign_def]
 
 Theorem get_vars_IMP_domain:
@@ -5294,7 +5294,7 @@ Proof[exclude_simps = EXP_LE_LOG_SIMP EXP_LT_LOG_SIMP LE_EXP_LOG_SIMP LT_EXP_LOG
   \\ `t.termdep <> 0` by fs[]
   \\ rpt_drule0 state_rel_cut_IMP
   \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` kall_tac \\ strip_tac
-  \\ Cases_on `FST (assign c n l dest (BlockOp (Build parts)) args names_opt) = GiveUp`
+  \\ Cases_on `FST (assign c n l err dest (BlockOp (Build parts)) args names_opt) = GiveUp`
   THEN1
    (asm_rewrite_tac [] >> fs [])
   \\ gvs [assign_def]

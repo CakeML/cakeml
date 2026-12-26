@@ -1297,7 +1297,7 @@ QED
 
 (* resource_limit' *)
 Theorem pan_to_target_compile_semantics:
-  compile_prog_max c mc pan_code = (SOME (bytes, nbitmaps, c'), stack_max) ∧
+  compile_prog_max c mc pan_code = (INR (bytes, nbitmaps, c'), stack_max) ∧
   pancake_good_code pan_code ∧
   distinct_params (functions pan_code) ∧
   ALL_DISTINCT (MAP FST(functions pan_code)) ∧
@@ -1354,7 +1354,7 @@ Proof
   rewrite_tac[backendTheory.from_lab_def]>>
   strip_tac>>gs[]>>
   pairarg_tac>>gs[]>>
-  pairarg_tac>>gs[]>>
+  pairarg_tac>>gs[CaseEq "option"]>>
   rename1 ‘_ = (col, wprog)’>>
   qmatch_asmsub_abbrev_tac ‘attach_bitmaps _ _ tprog = _’>>
   qmatch_asmsub_abbrev_tac ‘Abbrev (_ = compile _ _ lprog)’>>

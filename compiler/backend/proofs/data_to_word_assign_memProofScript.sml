@@ -8970,7 +8970,7 @@ Proof
 QED
 
 Theorem assign_BoundsCheckArray:
-   assign c secn l dest (MemOp BoundsCheckArray) args names =
+   assign c secn l err dest (MemOp BoundsCheckArray) args names =
       case args of
       | [v1;v2] => (list_Seq [Assign 1
                                (let addr = real_addr c (adjust_var v1) in
@@ -8980,8 +8980,8 @@ Theorem assign_BoundsCheckArray:
                               Assign 3 (ShiftVar (arch_width_bits c.arch_width) Ror (adjust_var v2) 1);
                               If Lower 3 (Reg 1)
                                (Assign (adjust_var dest) TRUE_CONST)
-                               (Assign (adjust_var dest) FALSE_CONST)],l)
-      | _ => (Skip:wordLang$prog,l)
+                               (Assign (adjust_var dest) FALSE_CONST)],l,err)
+      | _ => (Skip:wordLang$prog,l,err)
 Proof
   fs [assign_def] \\ every_case_tac \\ fs []
 QED
@@ -9050,7 +9050,7 @@ Proof
 QED
 
 Theorem assign_BoundsCheckByte:
-   assign c secn l dest (MemOp (BoundsCheckByte leq)) args names =
+   assign c secn l err dest (MemOp (BoundsCheckByte leq)) args names =
       case args of
       | [v1;v2] => (list_Seq [Assign 1
                                (let addr = real_addr c (adjust_var v1) in
@@ -9062,8 +9062,8 @@ Theorem assign_BoundsCheckByte:
                               (if leq then If NotLower 1 (Reg 3) else
                                            If Lower 3 (Reg 1))
                                (Assign (adjust_var dest) TRUE_CONST)
-                               (Assign (adjust_var dest) FALSE_CONST)],l)
-      | _ => (Skip:wordLang$prog,l)
+                               (Assign (adjust_var dest) FALSE_CONST)],l,err)
+      | _ => (Skip:wordLang$prog,l,err)
 Proof
   fs [assign_def,asmTheory.arch_bytes_def,shift_def] \\ every_case_tac \\ fs [asmTheory.arch_bytes_def,shift_def]
 QED
@@ -9144,7 +9144,7 @@ Proof
 QED
 
 Theorem assign_BoundsCheckBit:
-   assign c secn l dest (MemOp BoundsCheckBit) args names =
+   assign c secn l err dest (MemOp BoundsCheckBit) args names =
       case args of
       | [v1;v2] => (list_Seq [Assign 1
                                (let addr = real_addr c (adjust_var v1) in
@@ -9156,8 +9156,8 @@ Theorem assign_BoundsCheckBit:
                               Assign 3 (ShiftVar (arch_width_bits c.arch_width) Ror (adjust_var v2) 1);
                               If Lower 3 (Reg 1)
                                  (Assign (adjust_var dest) TRUE_CONST)
-                                 (Assign (adjust_var dest) FALSE_CONST)],l)
-      | _ => (Skip:wordLang$prog,l)
+                                 (Assign (adjust_var dest) FALSE_CONST)],l,err)
+      | _ => (Skip:wordLang$prog,l,err)
 Proof
   fs [assign_def,asmTheory.arch_bytes_def,shift_def] \\ every_case_tac \\ fs [asmTheory.arch_bytes_def,shift_def]
 QED

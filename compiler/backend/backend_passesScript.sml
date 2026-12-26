@@ -336,29 +336,32 @@ QED
 
 Definition to_target_all_def:
   to_target_all asm_conf (c:config) p =
+    let err = data_to_word_err asm_conf c p in
     let (ps,bm,c,p) = to_lab_all asm_conf c p in
-    let p = compile_lab asm_conf c.lab_conf p in
-      ((ps: (mlstring # any_prog) list), attach_bitmaps c bm p)
+      ((ps: (mlstring # any_prog) list),
+       case err of
+       | SOME msg => INL msg
+       | NONE => from_lab asm_conf c p bm)
 End
 
 Theorem to_target_thm:
   SND (to_target_all asm_conf c p) = to_target asm_conf c p
 Proof
   assume_tac to_lab_thm
-  \\ fs [to_target_all_def,to_target_def,lab_to_targetTheory.compile_def,lab_to_targetTheory.compile_def]
+  \\ fs [to_target_all_def,to_target_def]
   \\ rpt (pairarg_tac \\ gvs [])
+  \\ CASE_TAC \\ gvs []
 QED
 
 Definition from_lab_all_def:
   from_lab_all ps asm_conf (c:config) p (bm:num list) =
-    let p = compile_lab asm_conf c.lab_conf p in
-      ((ps: (mlstring # any_prog) list), attach_bitmaps c bm p)
+      ((ps: (mlstring # any_prog) list), from_lab asm_conf c p bm)
 End
 
 Theorem from_lab_thm:
   SND (from_lab_all ps asm_conf c p bm) = from_lab asm_conf c p bm
 Proof
-  gvs [from_lab_all_def,from_lab_def,lab_to_targetTheory.compile_def]
+  gvs [from_lab_all_def,from_lab_def]
 QED
 
 Definition from_stack_all_def:
@@ -448,17 +451,23 @@ Definition from_data_all_def:
             <|has_fp_ops := (1 < asm_conf.fp_reg_count);
               has_fp_tern :=
                 (asm_conf.ISA = ARMv7 ∧ 2 < asm_conf.fp_reg_count)|> in
-    let p = stubs_md data_conf ++ MAP (compile_part data_conf) p in
+    let (p,err) = compile_parts data_conf p in
+    let p = stubs_md data_conf ++ p in
     let ps = ps ++ [(«after data_to_word»,Word p)] in
-      from_word_0_all ps asm_conf c p
+    let (ps,out) = from_word_0_all ps asm_conf c p in
+      (ps, case err of SOME msg => INL msg | NONE => out)
 End
 
 Theorem from_data_thm:
   SND (from_data_all ps asm_conf c p) = from_data asm_conf c p
 Proof
-  gvs [from_data_all_def,from_data_def,from_word_0_thm]
-  \\ gvs [backendTheory.from_word_0_def]
-  \\ gvs [data_to_wordTheory.compile_def]
+  gvs [from_data_all_def,backendTheory.from_data_thm,from_word_0_thm,
+       data_to_wordTheory.compile_0_def,GSYM data_to_wordTheory.FST_compile_parts]
+  \\ qmatch_goalsub_abbrev_tac `compile_parts dc dp`
+  \\ Cases_on `compile_parts dc dp` \\ gvs []
+  \\ pairarg_tac \\ gvs []
+  \\ qpat_x_assum `from_word_0_all _ _ _ _ = _` (mp_tac o Q.AP_TERM `SND`)
+  \\ CASE_TAC \\ simp [from_word_0_thm]
 QED
 
 Theorem to_data_all_from_data_all_correctness:
@@ -466,10 +475,16 @@ Theorem to_data_all_from_data_all_correctness:
     let (ps,c',p) = to_data_all c p in
       from_data_all ps asm_conf c' p
 Proof
-  gvs [to_target_all_def,to_lab_all_def,to_stack_all_def,to_word_all_def]
+  gvs [to_target_all_def,to_lab_all_def,to_stack_all_def,to_word_all_def,
+       data_to_word_err_def,GSYM to_data_thm]
   \\ rpt (pairarg_tac \\ gvs [])
   \\ gvs [from_data_all_def,from_word_0_all_def,from_word_all_def,
-          from_stack_all_def,from_lab_all_def]
+          from_stack_all_def,from_lab_all_def,
+          GSYM data_to_wordTheory.FST_compile_parts]
+  \\ qmatch_goalsub_abbrev_tac `compile_parts dc dp`
+  \\ Cases_on `compile_parts dc dp` \\ gvs []
+  \\ CASE_TAC \\ gvs []
+  \\ rpt (pairarg_tac \\ gvs [])
 QED
 
 Theorem compile_eq_to_target_all:

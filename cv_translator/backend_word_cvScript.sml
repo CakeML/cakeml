@@ -426,6 +426,13 @@ fun defines_Equal_code th =
      |> same_const “data_to_word$Equal_code”
   handle HOL_ERR _ => false;
 
+val _ = cv_trans data_to_wordTheory.add_err_def;
+val _ = cv_trans data_to_wordTheory.with_err_def;
+val _ = cv_trans data_to_wordTheory.header_err_def;
+val _ = cv_trans data_to_wordTheory.tag_err_def;
+val _ = cv_trans data_to_wordTheory.mutcons_err_def;
+val _ = cv_trans data_to_wordTheory.const_err_def;
+
 val assigns =
   code_defs @ (data_to_wordTheory.all_assign_defs |> CONJUNCTS)
   |> map (fn th => if defines_Equal_code th then SRULE [inline, LET_THM] th
@@ -451,7 +458,7 @@ val _ = cv_trans (data_to_wordTheory.force_thunk_def);
 
 val pre = data_to_wordTheory.comp_def |> SRULE [to_adjust_vars] |> cv_trans_pre "";
 Theorem data_to_word_comp_pre[cv_pre,local]:
-  ∀c secn l p. data_to_word_comp_pre c secn l p
+  ∀c secn l err p. data_to_word_comp_pre c secn l err p
 Proof
   ho_match_mp_tac (data_to_wordTheory.comp_ind)
   \\ rw [] \\ simp [Once pre]
@@ -459,6 +466,13 @@ QED
 
 val _ = data_to_wordTheory.compile_part_def |> cv_trans;
 val _ = map_compile_part_def |> cv_trans;
+val _ = data_to_wordTheory.in_function_def |> cv_trans;
+val pre = data_to_wordTheory.compile_parts_def |> cv_trans_pre "";
+Theorem data_to_word_compile_parts_pre[cv_pre]:
+  ∀c v. data_to_word_compile_parts_pre c v
+Proof
+  gen_tac \\ Induct \\ rw [Once pre]
+QED
 
 val _ = word_bignumTheory.generated_bignum_stubs_def
   |> SPEC_ALL |> CONV_RULE (RAND_CONV EVAL) |> SRULE [] |> cv_trans;

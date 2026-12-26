@@ -183,7 +183,7 @@ End
 Datatype:
   compile_error = ParseError mlstring
                 | TypeError mlstring
-                | AssembleError
+                | BackendError mlstring
                 | ConfigError mlstring
 End
 
@@ -244,8 +244,8 @@ Definition compile_def:
                («\n» ^ sexp_to_string (ast_sexp$from_dec_list full_prog)))),Nil)
           else
           case backend_passes$compile_tap c.asm_config c.backend_config full_prog of
-          | (NONE, td) => (M_failure AssembleError, td)
-          | (SOME (bytes,data,c), td) => (M_success (bytes,data,c), td)
+          | (INL msg, td) => (M_failure (BackendError msg), td)
+          | (INR (bytes,data,c), td) => (M_success (bytes,data,c), td)
 End
 
 (* The top-level compiler *)
@@ -259,7 +259,8 @@ Definition error_to_str_def:
        concat [«### ERROR: type error\n»; s; «\n»]
      else s) /\
   (error_to_str (ConfigError s) = concat [«### ERROR: config error\n»; s; «\n»]) /\
-  (error_to_str AssembleError = «### ERROR: assembly error\n»)
+  (error_to_str (BackendError s) =
+     concat [«### ERROR: compilation failed\n»; s; «\n»])
 End
 
 Definition parse_top_config_def:

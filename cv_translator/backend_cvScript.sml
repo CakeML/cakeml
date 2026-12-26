@@ -210,6 +210,8 @@ val _ = cv_trans (ml_progTheory.prog_syntax_ok_def
 
 val _ = cv_auto_trans lab_to_targetTheory.get_ffi_index_def;
 val _ = cv_auto_trans lab_to_targetTheory.find_ffi_names_def;
+val _ = cv_auto_trans lab_to_targetTheory.first_missing_ffi_def;
+val _ = cv_auto_trans lab_to_targetTheory.assemble_error_msg_def;
 val _ = cv_trans (lab_to_targetTheory.get_memop_info_def
                     |> INST_TYPE [alpha|->“:8”]);
 

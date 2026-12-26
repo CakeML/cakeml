@@ -933,7 +933,7 @@ Theorem assign_FFI_final:
    t.termdep > 1 /\
    do_app (FFI i) vals x = Rerr(Rabort(Rffi_error f)) ==>
    ?q r.
-     evaluate (FST (assign c n l dest (FFI i) args names_opt),t) = (q,r) /\
+     evaluate (FST (assign c n l err dest (FFI i) args names_opt),t) = (q,r) /\
      q <> SOME NotEnoughSpace /\ r.ffi = t.ffi /\ q = SOME(FinalFFI f)
 Proof
   rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []

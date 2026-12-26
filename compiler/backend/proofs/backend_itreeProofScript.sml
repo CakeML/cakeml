@@ -601,7 +601,7 @@ QED
 
 Theorem itree_compile_correct:
   (∀po. safe_itree (inr P) (itree_semantics po prog)) ∧
-  compile asm_conf c prog = SOME (bytes,bitmaps,c') ∧
+  compile asm_conf c prog = INR (bytes,bitmaps,c') ∧
   backend_config_ok asm_conf c ∧ mc_conf_ok mc ∧ mc_init_ok asm_conf c mc ∧
   installed bytes cbspace bitmaps data_sp c'.lab_conf.ffi_names
     (heap_regs c.stack_conf.reg_names) mc c'.lab_conf.shmem_extra ms

@@ -838,7 +838,7 @@ Theorem assign_goal = ASSUME
    t.termdep > 1 ∧
    do_app op vals x = Rval (v,s2) ==>
    ?q r.
-     evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ∧
+     evaluate (FST (assign c n l err dest op args names_opt),t) = (q,r) ∧
      (q = SOME NotEnoughSpace ==>
       r.ffi = t.ffi) ∧
      (q <> SOME NotEnoughSpace ==>
@@ -855,7 +855,7 @@ Theorem assign_link_goal = ASSUME
    t.termdep > 1 ∧
    do_app op vals x = Rval (v,s2) ==>
    ?q r.
-     evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ∧
+     evaluate (FST (assign c n l err dest op args names_opt),t) = (q,r) ∧
      (q = SOME NotEnoughSpace ==>
       r.ffi = t.ffi) ∧
      (q <> SOME NotEnoughSpace ==>
@@ -923,7 +923,7 @@ Theorem assign_ptr_eq_free:
   op ≠ BlockOp PtrEqual ∧ op ≠ Install ⇒
   ptr_eq_free (set (MAP FST (stubs c)) DIFF
       {Install_location; InstallData_location})
-    (FST (assign c n l dest op args names_opt : wordLang$prog # num))
+    (FST (assign c n l err dest op args names_opt : wordLang$prog # num # mlstring option))
 Proof
   strip_tac
   \\ simp [assign_def, all_assign_defs, arg1_def, arg2_def, arg3_def, arg4_def]
@@ -950,7 +950,7 @@ Theorem assign_ptr_eq_link:
   ptr_eq_link c s t ∧
   cut_state_opt names_opt s = SOME x ∧
   do_app op vals x = Rval (v,s2) ∧
-  evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ⇒
+  evaluate (FST (assign c n l err dest op args names_opt),t) = (q,r) ⇒
   ptr_eq_link c s2 r
 Proof
   rw [ptr_eq_link_def]

@@ -146,7 +146,7 @@ Proof
 QED
 
 Theorem compile_imp_ffi_names:
-  backend$compile asm_conf c p = SOME (b,d,c1) ∧
+  backend$compile asm_conf c p = INR (b,d,c1) ∧
   c1.lab_conf.shmem_extra = [] ∧ f ≠ [] ∧
   c.lab_conf.ffi_names = NONE ∧
   ffinames_to_string_list (the [] c1.lab_conf.ffi_names) = f ⇒
@@ -154,7 +154,7 @@ Theorem compile_imp_ffi_names:
 Proof
   Cases_on ‘c1.lab_conf.ffi_names’
   \\ gvs [miscTheory.the_def,backendTheory.ffinames_to_string_list_def]
-  \\ gvs [backendTheory.compile_def]
+  \\ gvs [backendTheory.compile_eq_SOME]
   \\ rpt (pairarg_tac \\ gvs [])
   \\ gvs [oneline backendTheory.attach_bitmaps_def, AllCaseEqs()]
   \\ strip_tac \\ gvs []
