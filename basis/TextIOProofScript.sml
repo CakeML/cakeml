@@ -2269,10 +2269,13 @@ Proof
      NUM len lenv ∧ NUM 0 countv ⇒
      app (p:'ffi ffi_proj) input0 [offv; lenv; countv]
       (IOFS fs * W8ARRAY bufv buf)
-      (POSTv nv. &(NUM 0 nv) * W8ARRAY bufv buf * IOFS (bumpFD fd fs 0))`
+      (POSTv nv. &(NUM 0 nv) * W8ARRAY bufv buf *
+                 IOFS (if len = 0 then fs else bumpFD fd fs 0))`
     >- (
       rpt strip_tac \\
       first_x_assum match_mp_tac \\
+      xlet_auto >- xsimpl \\
+      xif >- (xvar \\ xsimpl) \\
       xlet_auto >- xsimpl \\
       fs[IOFS_def,IOFS_iobuff_def] \\ xpull \\
       qmatch_assum_rename_tac`LENGTH buff >= _` \\
@@ -2295,6 +2298,8 @@ Proof
     \\ xapp
     \\ xsimpl
     \\ simp[DROP_LENGTH_TOO_LONG,insert_atI_NIL]
+    \\ IF_CASES_TAC
+    >- (rw [] \\ qexists_tac ‘0’ \\ simp [fsupdate_unchanged] \\ xsimpl)
     \\ simp[fsupdate_def,bumpFD_def]
     \\ fs[get_fd_content_def]
     \\ pairarg_tac \\ fs[] \\ rw[]
@@ -2326,65 +2331,15 @@ Proof
  (`?N. len <= N` by (qexists_tac`len` >> fs[]) >>
   FIRST_X_ASSUM MP_TAC >> qid_spec_tac`len` >>
   Induct_on`N` >> rw[]
-  >-(xapp >> fs[IOFS_def,IOFS_iobuff_def] >> xpull >>
-     xlet_auto >- xsimpl >>
-     rename [`W8ARRAY iobuff_loc bdef`] >>
-     Cases_on `bdef` >> fs[] >> qmatch_goalsub_rename_tac`h1::t` >>
-     Cases_on `t` >> fs[] >> qmatch_goalsub_rename_tac`h1::h2::t` >>
-     Cases_on `t` >> fs[] >> qmatch_goalsub_rename_tac`h1::h2::h3::t` >>
-     Cases_on `t` >> fs[] >> qmatch_goalsub_rename_tac`h1::h2::h3::h4::t` >>
-     fs [INSTREAM_def] >>
-     xlet_auto >- xsimpl >> fs [get_in_def] >>
-     `FD fd sv` by fs [FD_def] >>
-     xlet_auto >-(fs[] >> xsimpl) >- xsimpl >>
-     xlet_auto >-xsimpl >>
-     xif >> instantiate >> xlit >> xsimpl >>
-     qexists_tac `1` >>
-     fs[get_fd_content_def] >> pairarg_tac >> rw[] >>
-     fs[wfFS_fsupdate,liveFS_fsupdate,MIN_DEF,MEM_MAP,insert_atI_NIL,
-        validFD_ALOOKUP, bumpFD_def, fsupdate_def,LDROP_1,
-        AFUPDKEY_unchanged,wfFS_def,liveFS_def,live_numchars_def]
-     >-(fs[consistentFS_def] >> metis_tac[]) >>
-     cases_on`fs'.numchars` >> fs[LDROP_1,NOT_LFINITE_DROP_LFINITE] >>
-     cases_on`fs'.numchars` >> fs[LDROP_1] >> cases_on`fs`
-     >-(qmatch_abbrev_tac`IOx _ fs1 ==>> IOx _ fs2 * GC` >>
-     `fs1 = fs2` by (unabbrev_all_tac >>
-                     fs[IO_fs_component_equality,AFUPDKEY_unchanged]) >>
-     xsimpl) >>
-     qmatch_abbrev_tac`IOx _ fs1 ==>> IOx _ fs2 * GC` >>
-     `fs1 = fs2` by (unabbrev_all_tac >>
-                     fs[IO_fs_component_equality,AFUPDKEY_unchanged]) >>
-     xsimpl) >>
-  last_x_assum xapp_spec>> fs[IOFS_def,IOFS_iobuff_def] >> xpull >>
-  rw[] >> cases_on`len'`
-  >-(rw[] >>
-     xlet_auto >- xsimpl >>
-     rename [`W8ARRAY iobuff_loc bdef`] >>
-     Cases_on `bdef` >> fs[] >> qmatch_goalsub_rename_tac`h1::t` >>
-     Cases_on `t` >> fs[] >> qmatch_goalsub_rename_tac`h1::h2::t` >>
-     Cases_on `t` >> fs[] >> qmatch_goalsub_rename_tac`h1::h2::h3::t` >>
-     Cases_on `t` >> fs[] >> qmatch_goalsub_rename_tac`h1::h2::h3::h4::t` >>
-     fs [INSTREAM_def] >>
-     xlet_auto >- xsimpl >> fs [get_in_def] >>
-     `FD fd sv` by fs [FD_def] >>
-     xlet_auto >-(fs[] >> xsimpl) >- xsimpl >>
-     xlet_auto >- xsimpl >> xif >> instantiate >> xlit >> xsimpl >>
-     qexists_tac `1` >>
-     fs[get_fd_content_def] >> pairarg_tac >> rw[] >>
-     fs[wfFS_fsupdate,liveFS_fsupdate,MIN_DEF,MEM_MAP,insert_atI_NIL,
-        validFD_ALOOKUP, bumpFD_def, fsupdate_def,LDROP_1,
-        AFUPDKEY_unchanged,wfFS_def,liveFS_def,live_numchars_def]
-     >-(fs[consistentFS_def] >> metis_tac[]) >>
-     cases_on`fs'.numchars` >> fs[LDROP_1,NOT_LFINITE_DROP_LFINITE] >>
-     cases_on`fs'.numchars` >> fs[LDROP_1] >> cases_on`fs`
-     >-(qmatch_abbrev_tac`IOx _ fs1 ==>> IOx _ fs2 * GC` >>
-     `fs1 = fs2` by (unabbrev_all_tac >>
-                     fs[IO_fs_component_equality,AFUPDKEY_unchanged]) >>
-     xsimpl) >>
-     qmatch_abbrev_tac`IOx _ fs1 ==>> IOx _ fs2 * GC` >>
-     `fs1 = fs2` by (unabbrev_all_tac >>
-                     fs[IO_fs_component_equality,AFUPDKEY_unchanged]) >>
-     xsimpl) >>
+  >-(xapp >> xlet_auto >- xsimpl >> xif >> instantiate >> xvar >> xsimpl >>
+     qexists_tac `0` >>
+     simp[insert_atI_NIL,MIN_EQ_LE,fsupdate_unchanged] >> xsimpl) >>
+  last_x_assum xapp_spec >> rw[] >> cases_on`len'`
+  >-(xlet_auto >- xsimpl >> xif >> instantiate >> xvar >> xsimpl >>
+     qexists_tac `0` >>
+     simp[insert_atI_NIL,MIN_EQ_LE,fsupdate_unchanged] >> xsimpl) >>
+  xlet_auto >- xsimpl >> xif >> instantiate >>
+  fs[IOFS_def,IOFS_iobuff_def] >> xpull >> rw[] >>
   xlet_auto >- xsimpl >>
   rename [`W8ARRAY iobuff_loc bdef`] >>
   Cases_on `bdef` >> fs[] >> qmatch_goalsub_rename_tac`h1::t` >>
@@ -2953,6 +2908,15 @@ Proof
   \\ asm_rewrite_tac []
 QED
 
+Theorem TAKE_DROP_EQ_CONS_EL[local]:
+  ∀n pos xs y ys.
+    TAKE n (DROP pos xs) = y::ys ⇒ pos < LENGTH xs ∧ EL pos xs = y
+Proof
+  rpt gen_tac \\ Cases_on ‘pos < LENGTH xs’
+  >- (drule rich_listTheory.DROP_CONS_EL \\ Cases_on ‘n’ \\ simp [])
+  \\ gvs [NOT_LESS, DROP_LENGTH_TOO_LONG]
+QED
+
 Theorem input1_IOFS_spec:
   !fd fdv fs content pos bactive.
   get_fd_content fs fd = SOME(content, pos) ⇒
@@ -2979,21 +2943,32 @@ Proof
     \\ xcf_with_def TextIO_input1_v_def
     \\ simp[INSTREAM_BUFFERED_FD_def, REF_NUM_def, instream_buffered_inv_def]
     \\ xpull
-    \\ xmatch
-    \\ xlet_auto >- xsimpl
-    \\ xlet_auto >- xsimpl
-    \\ xlet `POSTv bv. & (BOOL (w = r) bv) * IOFS fs
-              * INSTREAM_BUFFERED_BL_FD bcontent
-                  bactive fd is`
-      >- ( xapp_spec eq_num_v_thm
-        \\ xsimpl
-        \\ qexists_tac `r` \\ qexists_tac `w`
-        \\ `NUM w yv' /\ NUM r yv` by (rveq \\ fs[]) \\ simp[]
-        \\ fs[INSTREAM_BUFFERED_BL_FD_def,NUM_def, INT_def, BOOL_def, REF_NUM_def,
-              instream_buffered_inv_def]
-        \\ xsimpl)
-    \\ xif
-    >-(xlet `POSTv dc.
+    \\ xlet `POSTv chv. IOFS fs *
+              case bactive of
+              | [] => &(OPTION_TYPE CHAR NONE chv) *
+                      INSTREAM_BUFFERED_BL_FD bcontent bactive fd is
+              | (c::cs) => &(OPTION_TYPE CHAR (SOME ((CHR o w2n) c)) chv) *
+                           INSTREAM_BUFFERED_FD cs fd is`
+    >- (
+      xapp_spec input1_aux_spec
+      \\ qexistsl [‘IOFS fs’,‘w’,‘r’,‘fd’,‘bcontent’,‘bactive’]
+      \\ simp [INSTREAM_BUFFERED_BL_FD_RW_def, REF_NUM_def, instream_buffered_inv_def]
+      \\ xsimpl
+      \\ rw [] \\ CASE_TAC
+      \\ simp [INSTREAM_BUFFERED_BL_FD_def, INSTREAM_BUFFERED_FD_def, REF_NUM_def,
+               instream_buffered_inv_def]
+      \\ xsimpl
+      \\ rpt strip_tac
+      >- (qexistsl [‘r’,‘w’] \\ gvs [])
+      \\ qexistsl [‘r + 1’,‘w’] \\ gvs [])
+    \\ Cases_on `bactive = []`
+    >- (
+      simp [] \\ xpull
+      \\ qpat_x_assum ‘OPTION_TYPE _ NONE _’
+           (assume_tac o REWRITE_RULE [std_preludeTheory.OPTION_TYPE_def])
+      \\ ‘w = r’ by fs []
+      \\ xmatch
+      \\ xlet `POSTv dc.
               SEP_EXISTS (nr:num) h4 rest.
                 &((nr = 0 ⇔ STRLEN content <= pos) /\
                   LENGTH bcontent = LENGTH (0w::n2w (nr DIV 256)::n2w nr::h4::rest) /\
@@ -3004,7 +2979,8 @@ Proof
                 INSTREAM_BUFFERED_BL_FD
                   (0w::n2w (nr DIV 256)::n2w nr::h4::rest)
                   (explode_fromI nr content pos) fd is`
-      >-(simp[Once INSTREAM_BUFFERED_BL_FD_def, REF_NUM_def, instream_buffered_inv_def]
+      >- (
+        simp[Once INSTREAM_BUFFERED_BL_FD_def, REF_NUM_def, instream_buffered_inv_def]
         \\ xpull \\ xapp \\ xsimpl \\ CONV_TAC(RESORT_EXISTS_CONV List.rev) \\ asm_exists_tac
         \\ map_every qexists_tac [`bactive`,
                                   `bcontent`, `content`,`pos`] \\ xsimpl
@@ -3039,41 +3015,27 @@ Proof
         \\ rw[] \\ simp[TAKE_SEG, DROP_SEG, SEG_SEG]
         \\ fs[explode_fromI_def, take_fromI_def] \\ xsimpl
         \\ conj_tac
-        >-(qabbrev_tac `bytes = (DROP pos (MAP (n2w ∘ ORD) content)) : word8 list`
-          \\ `[h] = TAKE 1 (TAKE (w' − r') bytes)`
-                by fs[Abbr`bytes`]
-          \\ `1 <= (w' − r')` by fs[]
-          \\ `[h] = TAKE 1 bytes`
-                by fs[Abbr`bytes`,TAKE_TAKE_T]
-          \\ `bytes <> []`
-                by fs[Abbr`bytes`,LENGTH_DROP, LENGTH_TAKE, DROP_NIL]
-          \\ `h:word8 = EL 0 bytes` by fs[TAKE1]
-          \\ `0 + pos < LENGTH (MAP (n2w ∘ ORD) content)` by fs[Abbr`bytes`]
-          \\ `h = EL pos (MAP (n2w ∘ ORD) content)` by fs[Abbr`bytes`, EL_DROP]
-          \\ `h = (n2w o ORD) (EL pos content)` by fs[EL_MAP]
-          \\ `h = n2w (ORD (EL pos content))` by fs[o_THM]
-          \\ qpat_x_assum `h = EL pos _` kall_tac \\ qpat_x_assum `h = EL 0 _` kall_tac
-          \\ qpat_x_assum `h = (n2w o ORD) _` kall_tac \\ rw[]
-          \\ fs[CHR_w2n_n2w_ORD_simp])
-        >-(simp[SEG_TAKE_DROP]
-          \\ fs [GSYM NOT_LESS]
-          \\ qpat_x_assum `TAKE (w' − r') (DROP pos (MAP (n2w ∘ ORD) content)) = _ :: _`
-                 assume_tac
-          \\ drule TAKE_DROP_EQ_CONS_IMP \\ rewrite_tac [GSYM SUB_PLUS]
+        >-(qpat_x_assum `TAKE _ (DROP pos _) = _`
+             (strip_assume_tac o REWRITE_RULE [LENGTH_MAP] o
+              MATCH_MP TAKE_DROP_EQ_CONS_EL)
+          \\ qpat_x_assum `EL _ _ = h` (SUBST_ALL_TAC o SYM)
+          \\ qpat_x_assum `OPTION_TYPE _ _ _` mp_tac
+          \\ simp [EL_MAP, ORD_BOUND, LESS_MOD])
+        >-(`w' − (r' + 1) + (r' − 3) ≤ LENGTH rest` by simp []
+          \\ simp [SEG_TAKE_DROP]
+          \\ qpat_x_assum `TAKE _ (DROP pos _) = _`
+                 (mp_tac o MATCH_MP TAKE_DROP_EQ_CONS_IMP)
+          \\ rewrite_tac [GSYM SUB_PLUS]
           \\ simp_tac std_ss [rich_listTheory.DROP_DROP_T,DROP_TAKE]
           \\ simp [])))
-    >-(simp[INSTREAM_BUFFERED_BL_FD_def, REF_NUM_def] \\ xpull
-      \\ xapp \\ xsimpl
-      \\ qexists_tac `IOFS fs`
-      \\ simp[INSTREAM_BUFFERED_BL_FD_RW_def, REF_NUM_def]
-      \\ CONV_TAC (RESORT_EXISTS_CONV List.rev) \\ xsimpl
-      \\ asm_exists_tac \\ map_every qexists_tac [`bactive`,
-                            `r'`,`w'`] \\ fs[]
-      \\ rpt strip_tac
-      \\ CASE_TAC
-      >-(fs[])
-      >-(xsimpl \\ rpt strip_tac \\ map_every qexists_tac [`r' + 1`, `w'`]
-        \\ fs[instream_buffered_inv_def]))
+    \\ Cases_on ‘bactive’ >- fs []
+    \\ simp [INSTREAM_BUFFERED_FD_def, REF_NUM_def] \\ xpull
+    \\ qpat_x_assum ‘OPTION_TYPE _ _ _’
+         (strip_assume_tac o REWRITE_RULE [std_preludeTheory.OPTION_TYPE_def])
+    \\ xmatch \\ xvar \\ xsimpl
+    \\ simp [std_preludeTheory.OPTION_TYPE_def]
+    \\ qmatch_asmsub_rename_tac ‘instream_buffered_inv r1 w1 bc1 t’
+    \\ qexistsl [‘r1’,‘w1’] \\ gvs [instream_buffered_inv_def]
 QED
 
 Theorem peekChar_IOFS_spec:
@@ -3102,21 +3064,31 @@ Proof
     \\ xcf_with_def TextIO_peekChar_v_def
     \\ simp[INSTREAM_BUFFERED_FD_def, REF_NUM_def, instream_buffered_inv_def]
     \\ xpull
-    \\ xmatch
-    \\ xlet_auto >- xsimpl
-    \\ xlet_auto >- xsimpl
-    \\ xlet `POSTv bv. & (BOOL (w = r) bv) *
-              IOFS fs
-              * INSTREAM_BUFFERED_BL_FD_RW bcontent
-                  bactive fd r w is`
-      >- ( xapp_spec eq_num_v_thm
-        \\ xsimpl
-        \\ `NUM w yv' /\ NUM r yv` by (rveq \\ fs[]) \\ simp[]
-        \\ fs[INSTREAM_BUFFERED_BL_FD_RW_def,NUM_def, INT_def, BOOL_def, REF_NUM_def,
-              instream_buffered_inv_def]
-        \\ xsimpl)
-    \\ xif
-    >-(xlet `POSTv dc.
+    \\ xlet `POSTv chv. IOFS fs *
+              case bactive of
+              | [] => &(OPTION_TYPE CHAR NONE chv) *
+                      INSTREAM_BUFFERED_BL_FD_RW bcontent bactive fd r w is
+              | (c::cs) => &(OPTION_TYPE CHAR (SOME ((CHR o w2n) c)) chv) *
+                           INSTREAM_BUFFERED_FD bactive fd is`
+    >- (
+      xapp_spec peekChar_aux_spec
+      \\ qexistsl [‘IOFS fs’,‘w’,‘r’,‘fd’,‘bcontent’,‘bactive’]
+      \\ simp [INSTREAM_BUFFERED_BL_FD_RW_def, REF_NUM_def, instream_buffered_inv_def]
+      \\ xsimpl
+      \\ rw [] \\ CASE_TAC
+      \\ simp [INSTREAM_BUFFERED_BL_FD_def, INSTREAM_BUFFERED_FD_def, REF_NUM_def,
+               instream_buffered_inv_def]
+      \\ xsimpl
+      \\ rpt strip_tac
+      \\ qexistsl [‘r’,‘w’] \\ gvs [])
+    \\ Cases_on `bactive = []`
+    >- (
+      simp [] \\ xpull
+      \\ qpat_x_assum ‘OPTION_TYPE _ NONE _’
+           (assume_tac o REWRITE_RULE [std_preludeTheory.OPTION_TYPE_def])
+      \\ ‘w = r’ by fs []
+      \\ xmatch
+      \\ xlet `POSTv dc.
               SEP_EXISTS (nr:num) h4 rest.
                 &((nr = 0 ⇔ STRLEN content <= pos) /\
                   LENGTH bcontent = LENGTH (0w::n2w (nr DIV 256)::n2w nr::h4::rest) /\
@@ -3162,39 +3134,20 @@ Proof
           \\ `t = DROP 1 (TAKE (w' − r') (DROP (r' − 4) rest))` by fs[]
           \\ rw[] \\ simp[TAKE_SEG, DROP_SEG, SEG_SEG]
           \\ fs[explode_fromI_def, take_fromI_def] \\ xsimpl
-          \\ qabbrev_tac `bytes = (DROP pos (MAP (n2w ∘ ORD) content)) : word8 list`
-          \\ `[h] = TAKE 1 (TAKE (w' − r') bytes)`
-            by fs[Abbr`bytes`]
-          \\ `1 <= (w' − r')` by fs[]
-          \\ `[h] = TAKE 1 bytes`
-            by fs[Abbr`bytes`,TAKE_TAKE_T]
-          \\ `bytes <> []`
-            by fs[Abbr`bytes`,LENGTH_DROP, LENGTH_TAKE, DROP_NIL]
-          \\ `h:word8 = EL 0 bytes` by fs[TAKE1]
-          \\ `0 + pos < LENGTH (MAP (n2w ∘ ORD) content)` by fs[Abbr`bytes`]
-          \\ `h = EL pos (MAP (n2w ∘ ORD) content)` by fs[Abbr`bytes`, EL_DROP]
-          \\ `h = (n2w o ORD) (EL pos content)` by fs[EL_MAP]
-          \\ `h = n2w (ORD (EL pos content))` by fs[o_THM]
-          \\ qpat_x_assum `h = EL pos _` kall_tac \\ qpat_x_assum `h = EL 0 _` kall_tac
-          \\ qpat_x_assum `h = (n2w o ORD) _` kall_tac \\ rw[]
-          \\ fs[CHR_w2n_n2w_ORD_simp]))
-    \\ xapp \\ xsimpl
-    \\ qexists_tac `IOFS fs`
-    \\ CONV_TAC (RESORT_EXISTS_CONV List.rev) \\ xsimpl
-    \\ qexists_tac ‘bactive’ \\ fs []
-    \\ qexists_tac ‘bcontent’ \\ fs []
-    \\ qexists_tac ‘fd’ \\ fs []
-    \\ qexists_tac ‘r’ \\ fs []
-    \\ qexists_tac ‘w’ \\ fs []
-    \\ xsimpl
-    \\ CASE_TAC
-    >-(fs[])
-    \\ fs [INSTREAM_BUFFERED_BL_FD_RW_def,REF_NUM_def]
-    \\ xsimpl \\ rpt strip_tac
-    \\ gvs []
-    \\ qpat_x_assum ‘_ = _::_’ $ irule_at Any o GSYM \\ fs []
-    \\ first_assum $ irule_at $ Pos hd \\ fs []
-    \\ fs [NUM_def,INT_def]
+          \\ qpat_x_assum `TAKE _ (DROP pos _) = _`
+               (strip_assume_tac o REWRITE_RULE [LENGTH_MAP] o
+                MATCH_MP TAKE_DROP_EQ_CONS_EL)
+          \\ qpat_x_assum `EL _ _ = h` (SUBST_ALL_TAC o SYM)
+          \\ qpat_x_assum `OPTION_TYPE _ _ _` mp_tac
+          \\ simp [EL_MAP, ORD_BOUND, LESS_MOD]))
+    \\ Cases_on ‘bactive’ >- fs []
+    \\ simp [INSTREAM_BUFFERED_FD_def, REF_NUM_def] \\ xpull
+    \\ qpat_x_assum ‘OPTION_TYPE _ _ _’
+         (strip_assume_tac o REWRITE_RULE [std_preludeTheory.OPTION_TYPE_def])
+    \\ xmatch \\ xvar \\ xsimpl
+    \\ simp [std_preludeTheory.OPTION_TYPE_def]
+    \\ qmatch_asmsub_rename_tac ‘instream_buffered_inv r1 w1 bc1 _’
+    \\ qexistsl [‘r1’,‘w1’] \\ gvs [instream_buffered_inv_def]
 QED
 
 Theorem input1_spec:
@@ -5667,7 +5620,7 @@ Proof
   \\ fs[NUM_def] \\ xpull \\ xapp \\ CONV_TAC(RESORT_EXISTS_CONV List.rev)
   \\ fs[NUM_def] \\ asm_exists_tac \\ qexists_tac `&w − &r`
   \\ xsimpl \\ rpt strip_tac \\ map_every qexists_tac [`r''`,`w''`]
-  \\ fs[] \\ fs[Abbr`take_n`]
+  \\ fs[] \\ qunabbrev_tac `take_n`
   \\ rename [`INT _ v_6`]
   \\ `INT ((&MIN (STRLEN content − pos)
         (r + req − w)) + (&w − &r)) v_6`
@@ -5747,24 +5700,63 @@ Proof
       \\ strip_tac \\ xsimpl))
 QED
 
+Theorem print_list_aux_spec[local]:
+   ∀ls lv acc accv n nv fs.
+     LIST_TYPE STRING_TYPE ls lv ∧ LIST_TYPE STRING_TYPE acc accv ∧
+     NUM n nv ⇒
+     app (p:'ffi ffi_proj) TextIO_print_list_aux_v [accv; nv; lv]
+       (STDIO fs)
+       (POSTv v. &UNIT_TYPE () v *
+                 STDIO (add_stdout fs (concat (REVERSE acc ++ ls))))
+Proof
+  Induct \\ rw[LIST_TYPE_def]
+  \\ xcf_with_def TextIO_print_list_aux_v_def
+  \\ xmatch
+  >- (
+    xlet_auto >- xsimpl
+    \\ xlet_auto >- xsimpl
+    \\ xapp \\ xsimpl)
+  \\ xlet_auto >- xsimpl
+  \\ xlet_auto >- xsimpl
+  \\ xlet_auto >- xsimpl
+  \\ xif
+  >- (
+    xlet_auto >- (xcon \\ xsimpl)
+    \\ xapp
+    \\ qexistsl [‘emp’,‘fs’,‘h::acc’]
+    \\ simp [LIST_TYPE_def]
+    \\ conj_tac >- (first_assum $ irule_at Any)
+    \\ rewrite_tac [GSYM APPEND_ASSOC, APPEND]
+    \\ xsimpl)
+  \\ reverse (Cases_on ‘STD_streams fs’) >- (fs [STDIO_def] \\ xpull)
+  \\ xlet ‘POSTv v. &LIST_TYPE STRING_TYPE (h::acc) v * STDIO fs’
+  >- (xcon \\ xsimpl \\ simp [LIST_TYPE_def])
+  \\ xlet_auto >- xsimpl
+  \\ xlet_auto >- xsimpl
+  \\ xlet_autop
+  \\ xlet_auto >- (xcon \\ xsimpl)
+  \\ xapp
+  \\ qexistsl [‘emp’,‘add_stdout fs (concat (REVERSE acc ++ [h]))’,‘[]’]
+  \\ simp [LIST_TYPE_def, NUM_def, INT_def]
+  \\ imp_res_tac STD_streams_stdout
+  \\ imp_res_tac add_stdo_o
+  \\ simp [GSYM concat_append]
+  \\ rewrite_tac [GSYM APPEND_ASSOC, APPEND]
+  \\ xsimpl
+QED
+
 Theorem print_list_spec:
    ∀ls lv fs out. LIST_TYPE STRING_TYPE ls lv ⇒
    app (p:'ffi ffi_proj) TextIO_print_list_v [lv]
      (STDIO fs)
      (POSTv v. &UNIT_TYPE () v * STDIO (add_stdout fs (concat ls)))
 Proof
-  Induct \\ rw[LIST_TYPE_def]
+  rw []
   \\ xcf_with_def TextIO_print_list_v_def
-  \\ (reverse(Cases_on`STD_streams fs`) >- (fs[STDIO_def] \\ xpull))
-  \\ xmatch
-  >- (xcon \\ fs[STD_streams_stdout,add_stdo_nil] \\ xsimpl)
-  \\ rename1`STRING_TYPE s sv`
-  \\ xlet_auto >- xsimpl
-  \\ xapp \\ xsimpl
-  \\ imp_res_tac STD_streams_stdout
-  \\ imp_res_tac add_stdo_o
-  \\ simp[concat_cons]
-  \\ map_every qexists_tac [`emp`,`add_stdout fs s`]
+  \\ xlet_auto >- (xcon \\ xsimpl)
+  \\ xapp_spec print_list_aux_spec
+  \\ qexistsl [‘emp’,‘ls’,‘fs’,‘[]’]
+  \\ simp [LIST_TYPE_def]
   \\ xsimpl
 QED
 
@@ -7589,51 +7581,77 @@ Definition sub_spec_none_def:
               (POSTv u. STDIO (fastForwardFD fs 0))
 End
 
+Theorem consume_rest_aux_spec[local]:
+  ∀text fs ne ie.
+    app (p:'ffi ffi_proj) TextIO_consume_rest_v [is]
+      (STDIO fs * INSTREAM_STR' fd is text fs ne ie)
+      (POSTv retv. STDIO (fastForwardFD fs fd))
+Proof
+  strip_tac
+  \\ completeInduct_on ‘2 * LENGTH text + if ne then 0 else 1’
+  \\ rpt strip_tac
+  \\ gvs [PULL_FORALL]
+  \\ xcf_with_def TextIO_consume_rest_v_def
+  \\ simp [INSTREAM_STR'_def] \\ xpull
+  \\ simp [INSTREAM_BUFFERED_FD_def, REF_NUM_def] \\ xpull
+  \\ xmatch
+  \\ xlet_auto >- xsimpl
+  \\ xlet_auto >- xsimpl
+  \\ rename1 ‘get_fd_content fs fd = SOME (STRCAT rd text, _)’
+  \\ xlet ‘POSTv bv. SEP_EXISTS nr.
+             STDIO (forwardFD fs fd nr) *
+             INSTREAM_STR' fd is left (forwardFD fs fd nr)
+               (~(NULL left)) (NULL left) *
+             & BOOL (NULL left) bv’
+  >- (
+    xapp_spec (refillBuffer_with_read_guard_spec_STR |> Q.INST [‘input’|->‘left’])
+    \\ qexistsl [‘emp’,‘left’,‘fs’,‘fd’]
+    \\ simp []
+    \\ conj_tac
+    >- (
+      simp [INSTREAM_STR'_def, INSTREAM_BUFFERED_FD_def, REF_NUM_def]
+      \\ xsimpl
+      \\ qexistsl [‘w’,‘w’] \\ gvs [instream_buffered_inv_def])
+    \\ xsimpl)
+  \\ simp [Once INSTREAM_STR'_get_fd_content] \\ xpull
+  \\ xif
+  >- (
+    xcon
+    \\ ‘left = []’ by (Cases_on ‘left’ \\ fs [])
+    \\ qpat_x_assum ‘is = _’ (fn th => rewrite_tac [GSYM th] \\ assume_tac th)
+    \\ irule SEP_IMP_TRANS
+    \\ qexists_tac ‘STDIO (forwardFD fs fd nr) * INSTREAM_STR fd is "" (forwardFD fs fd nr)’
+    \\ conj_tac
+    >- (simp [INSTREAM_STR'_def, INSTREAM_STR_def] \\ xpull \\ xsimpl \\ gvs [])
+    \\ irule SEP_IMP_TRANS
+    \\ qexists_tac ‘STDIO (fastForwardFD fs fd) *
+                    INSTREAM_STR fd is "" (fastForwardFD fs fd) * GC’
+    \\ simp [INSTREAM_STR_fastForwardFD]
+    \\ rewrite_tac [GSYM STAR_ASSOC]
+    \\ irule SEP_IMP_STAR
+    \\ simp [SEP_IMP_REFL, hsimpl_gc])
+  \\ xapp
+  \\ qexistsl [‘emp’,‘left’,‘T’,‘F’,‘forwardFD fs fd nr’]
+  \\ xsimpl
+  \\ conj_tac >- (Cases_on ‘ne’ \\ fs [] \\ Cases_on ‘active’ \\ fs [])
+  \\ drule_then (qspec_then ‘nr’ mp_tac) fsFFIPropsTheory.fastForwardFD_forwardFD
+  \\ simp [] \\ strip_tac \\ xsimpl
+QED
+
 Theorem consume_rest_spec:
   ∀s fs fd k.
     app (p:'ffi ffi_proj) TextIO_consume_rest_v [is]
       (STDIO (forwardFD fs fd k) * INSTREAM_STR fd is s (forwardFD fs fd k))
       (POSTv retv. STDIO (fastForwardFD fs fd))
 Proof
-  Induct
-  THEN1
-   (rw[]
-    \\ xcf_with_def TextIO_consume_rest_v_def
-    \\ xlet ‘(POSTv chv.
-          STDIO (fastForwardFD fs fd) *
-          INSTREAM_STR fd is "" (fastForwardFD fs fd) *
-          &OPTION_TYPE CHAR NONE chv)’
-    THEN1
-     (xapp_spec (input1_spec_str |> Q.INST [‘s’|->‘[]’] )
-      \\ qexists_tac ‘emp’
-      \\ qexists_tac ‘forwardFD fs fd k’
-      \\ qexists_tac ‘fd’
-      \\ xsimpl \\ rw [fsFFIPropsTheory.forwardFD_o]
-      \\ irule SEP_IMP_TRANS
-      \\ irule_at Any INSTREAM_STR_fastForwardFD
-      \\ xsimpl)
-    \\ gvs [std_preludeTheory.OPTION_TYPE_def]
-    \\ xmatch \\ xvar \\ fs [INSTREAM_STR_fastForwardFD]
-    \\ xsimpl)
-  \\ rw[]
-  \\ xcf_with_def TextIO_consume_rest_v_def
-  \\ xlet ‘(POSTv chv. SEP_EXISTS k.
-            STDIO (forwardFD fs fd k) *
-            INSTREAM_STR fd is s (forwardFD fs fd k) *
-            &OPTION_TYPE CHAR (SOME h) chv)’
-  THEN1
-   (xapp_spec (input1_spec_str |> Q.INST [‘s’|->‘STRING h s’] )
-    \\ qexists_tac ‘emp’
-    \\ qexists_tac ‘s’
-    \\ qexists_tac ‘h’
-    \\ qexists_tac ‘(forwardFD fs fd k)’
-    \\ qexists_tac ‘fd’
-    \\ xsimpl \\ rw []
-    \\ rw [fsFFIPropsTheory.forwardFD_o]
-    \\ qexists_tac ‘k+x’ \\ xsimpl)
-  \\ gvs [std_preludeTheory.OPTION_TYPE_def]
-  \\ xmatch
-  \\ xapp
+  rpt strip_tac
+  \\ simp [GSYM INSTREAM_STR'_F_F]
+  \\ simp [Once INSTREAM_STR'_get_fd_content]
+  \\ xpull
+  \\ xapp_spec consume_rest_aux_spec
+  \\ qexistsl [‘emp’,‘s’,‘F’,‘F’,‘forwardFD fs fd k’,‘fd’]
+  \\ drule_then (qspec_then ‘k’ mp_tac) fsFFIPropsTheory.fastForwardFD_forwardFD
+  \\ simp [] \\ strip_tac \\ xsimpl
 QED
 
 Theorem STDIO_ADELKEY:
@@ -8131,18 +8149,6 @@ Proof
   \\ qexists_tac `0`
   \\ qexists_tac `c0`
   \\ xsimpl \\ rw []
-QED
-
-Theorem extend_array_spec:
-  ∀arrv arr.
-  app (p:'ffi ffi_proj) TextIO_extend_array_v [arrv] (W8ARRAY arrv arr)
-        (POSTv v. W8ARRAY v (arr ++ (REPLICATE (LENGTH arr) 0w)))
-Proof
-  rpt strip_tac
-  \\ xcf_with_def TextIO_extend_array_v_def
-  \\ ntac 5 (xlet_auto >- xsimpl)
-  \\ xret \\ xsimpl
-  \\ simp[DROP_REPLICATE]
 QED
 
 Theorem map_n2w_ord:
