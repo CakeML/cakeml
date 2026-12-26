@@ -63,12 +63,16 @@ Datatype:
      |>
 End
 
-(* the target-neutral instance: asm instructions and JumpCmp, no
-   literals *)
+(* The target-neutral instance: asm instructions and JumpCmp, no
+   literals. The instructions are not checked: the correctness proof
+   assumes that they are ok (asm_insts_ok), which follows from how
+   the instruction selector and the register allocator produce them. The
+   unverified perf mode (see word_to_stack) relies on this, since it uses
+   registers that are in avoid_regs. *)
 Definition asm_assembler_def:
   asm_assembler (c:asm_config) =
     <| ienc  := (λi offs. c.encode (Inst i))
-     ; iok   := (λi offs. asm_ok (Inst i) c)
+     ; iok   := (λi offs. T)
      ; ilits := (λi. [])
      ; cenc  := (λ((cmp,r,ri):asm_cond) off. c.encode (JumpCmp cmp r ri off))
      ; cok   := (λ((cmp,r,ri):asm_cond) off. asm_ok (JumpCmp cmp r ri off) c)

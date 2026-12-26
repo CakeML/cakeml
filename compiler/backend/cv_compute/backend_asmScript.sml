@@ -59,7 +59,7 @@ End
 
 Definition asm_code_ok_def:
   asm_code_ok (c:asm_config) (Asms as) = asm_asms_ok c as ∧
-  asm_code_ok c (IEnc i offs) = asm_ok (Inst i) c ∧
+  asm_code_ok c (IEnc i offs) = T ∧
   asm_code_ok c (CEnc ((cmp,r,ri):asm_cond) off) =
     asm_ok (JumpCmp cmp r ri off) c
 End

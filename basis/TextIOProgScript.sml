@@ -218,9 +218,27 @@ Quote add_cakeml:
   fun print s = output stdOut s
   fun print_err s = output stdErr s
 End
+
+val _ = ml_prog_update open_local_block;
+
+(* collects strings into chunks of at least 2048 bytes, so that print_list
+   makes one write per chunk rather than one write per string *)
 Quote add_cakeml:
-  fun print_list ls =
-    case ls of [] => () | (x::xs) => (print x; print_list xs)
+  fun print_list_aux acc n ls =
+    case ls of
+      [] => print (String.concat (List.rev acc))
+    | (x::xs) =>
+        let val m = n + String.size x in
+          if m < 2048 then print_list_aux (x::acc) m xs
+          else (print (String.concat (List.rev (x::acc)));
+                print_list_aux [] 0 xs)
+        end
+End
+
+val _ = ml_prog_update open_local_in_block;
+
+Quote add_cakeml:
+  fun print_list ls = print_list_aux [] 0 ls
 End
 
 Quote add_cakeml:
@@ -269,23 +287,13 @@ End
 Quote add_cakeml:
   fun raw_input fd buff off len =
   let fun input0 off len count =
+      if len = 0 then count else
       let val nread = read (get_in fd) (min len 2048) in
           if nread = 0 then count else
             (Word8Array.copy iobuff 4 nread buff off;
              input0 (off + nread) (len - nread) (count + nread))
       end
   in input0 off len 0 end
-End
-
-(* helper function:
-   extend a byte array, or, more accurately
-   copy a byte array into a new one twice the size *)
-Quote add_cakeml:
-  fun extend_array arr =
-    let
-      val len = Word8Array.length arr
-      val arr' = Word8Array.array (2*len) (Word8.fromInt 0)
-    in (Word8Array.copy arr 0 len arr' 0; arr') end
 End
 
 val _ = ml_prog_update open_local_in_block;
@@ -416,18 +424,16 @@ val _ = ml_prog_update open_local_in_block;
 
 Quote add_cakeml:
   fun peekChar is =
-    case is of InstreamBuffered fd rref wref surplus =>
-        if (!wref) = (!rref)
-        then (refillBuffer_with_read is; peekChar_aux is)
-        else peekChar_aux is
+    case peekChar_aux is of
+      None => (refillBuffer_with_read is; peekChar_aux is)
+    | res => res
 End
 
 Quote add_cakeml:
   fun input1 is =
-    case is of InstreamBuffered fd rref wref surplus =>
-        if (!wref) = (!rref)
-        then (refillBuffer_with_read is; input1_aux is)
-        else input1_aux is
+    case input1_aux is of
+      None => (refillBuffer_with_read is; input1_aux is)
+    | res => res
 End
 
 val _ = ml_prog_update open_local_block;
@@ -515,9 +521,9 @@ End
 
 Quote add_cakeml:
   fun consume_rest is =
-    case input1 is of
-      None => ()
-    | Some c => consume_rest is;
+    case is of InstreamBuffered fd rref wref surplus =>
+      (rref := (!wref);
+       if refillBuffer_with_read_guard is then () else consume_rest is);
 End
 
 Quote add_cakeml:
