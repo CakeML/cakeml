@@ -3,11 +3,12 @@
 *)
 Theory subgraph_isoProg
 Ancestors
-  basis_ffi pbc_normalise graphProg subgraph_iso graph_basic
+  basis_ffi pbc_normalise graphProg count_stmtProg subgraph_iso graph_basic
+  count_stmt count_stmt_enc result_monad
 Libs
   preamble basis
 
-val _ = translation_extends "graphProg";
+val _ = translation_extends "count_stmtProg";
 
 (* The encoder *)
 
@@ -332,8 +333,170 @@ Proof
   xsimpl
 QED
 
+(* Counting statements *)
+
+Definition iso_count_str_def:
+  iso_count_str (n:num) =
+  «s VERIFIED COUNT OF » ^ toString n ^ « SUBGRAPH ISOMORPHISMS\n»
+End
+
+(* Turn result into string, given the statement's count *)
+Definition res_to_count_string_def:
+  (res_to_count_string n (INL s) = INL s) ∧
+  (res_to_count_string n (INR (out,bnd,h)) =
+    if out = Equisolvable ∧ bnd = NONE then INR (iso_count_str n)
+    else INL «c Expected an equisolvable output and no bound.\n»)
+End
+
+val res = cml_trans iso_count_str_def;
+val res = cml_trans res_to_count_string_def;
+
+Definition check_unsat_4_sem_def:
+  check_unsat_4_sem fs f1 f2 out ⇔
+  (out ≠ «» ⇒
+  ∃gp gt.
+    get_graph_lad fs f1 = SOME gp ∧
+    get_graph_lad fs f2 = SOME gt ∧
+    out = iso_count_str (CARD (subgraph_isos gp gt)))
+End
+
+Quote add_cakeml:
+  fun check_unsat_4 f1 f2 f3 f4 =
+  case parse_and_enc f1 f2 of
+    Inl err => TextIO.output TextIO.stdErr err
+  | Inr presf =>
+  (case parse_stmt_file f4 of
+    Inl err => TextIO.output TextIO.stdErr err
+  | Inr (k,(bnd,(xs,(r,c)))) =>
+    let val probt = full_encode_cstmt k bnd xs r
+        val prob = mk_prob presf
+        val prob = strip_annot_prob prob in
+    (case
+      res_to_count_string c (check_unsat_top_norm False prob probt f3) of
+      Inl err => TextIO.output TextIO.stdErr err
+    | Inr s => TextIO.print s)
+    end)
+End
+
+Theorem check_unsat_4_spec:
+  STRING_TYPE f1 f1v ∧ validArg f1 ∧
+  STRING_TYPE f2 f2v ∧ validArg f2 ∧
+  STRING_TYPE f3 f3v ∧ validArg f3 ∧
+  STRING_TYPE f4 f4v ∧ validArg f4 ∧
+  hasFreeFD fs
+  ⇒
+  app (p:'ffi ffi_proj) ^(fetch_v"check_unsat_4"(get_ml_prog_state()))
+    [f1v; f2v; f3v; f4v]
+    (STDIO fs)
+    (POSTv uv. &UNIT_TYPE () uv *
+    SEP_EXISTS out err.
+      STDIO (add_stdout (add_stderr fs err) out) *
+      &(check_unsat_4_sem fs f1 f2 out))
+Proof
+  rw[check_unsat_4_sem_def]>>
+  xcf "check_unsat_4" (get_ml_prog_state ())>>
+  reverse (Cases_on `STD_streams fs`) >- (fs [TextIOProofTheory.STDIO_def] \\ xpull) >>
+  xlet_autop>>
+  Cases_on`res`>>fs[SUM_TYPE_def]
+  >- (
+    xmatch>>
+    xapp_spec output_stderr_spec \\ xsimpl>>
+    asm_exists_tac>>xsimpl>>
+    qexistsl_tac[`emp`,`fs`]>>xsimpl>>
+    rw[]>>
+    qexists_tac`x`>>xsimpl>>rw[]>>
+    fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
+    xsimpl)
+  >- (
+    xmatch>>
+    xapp_spec output_stderr_spec \\ xsimpl>>
+    asm_exists_tac>>xsimpl>>
+    qexistsl_tac[`emp`,`fs`]>>xsimpl>>
+    rw[]>>
+    qexists_tac`x`>>xsimpl>>rw[]>>
+    fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
+    xsimpl)>>
+  xmatch>>
+  xlet_autop>>
+  Cases_on`res`>>fs[SUM_TYPE_def]
+  >- (
+    xmatch>>
+    xapp_spec output_stderr_spec \\ xsimpl>>
+    asm_exists_tac>>xsimpl>>
+    qexistsl_tac[`emp`,`fs`]>>xsimpl>>
+    rw[]>>
+    qexists_tac`«»`>>
+    rename1`add_stderr _ err`>>
+    qexists_tac`err`>>xsimpl>>rw[]>>
+    fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
+    xsimpl)>>
+  rename1 ‘get_cstmt fs f4 = SOME cst’>>
+  PairCases_on ‘cst’>>
+  fs[PAIR_TYPE_def]>>
+  xmatch>>
+  xlet_autop>>
+  xlet`POSTv v. STDIO fs * &(annot_prob_TYPE (mk_prob (full_encode g1 g2)) v)`
+  >- (
+    xapp>>xsimpl>>
+    qexists_tac`full_encode g1 g2`>>simp[])>>
+  xlet_autop>>
+  xlet`POSTv v. STDIO fs * &BOOL F v`
+  >- (xcon>>xsimpl)>>
+  drule npbc_parseProgTheory.check_unsat_top_norm_spec>>
+  disch_then drule>>
+  qpat_x_assum ‘prob_TYPE (full_encode_cstmt _ _ _ _) _’ assume_tac>>
+  disch_then drule>>
+  strip_tac>>
+  xlet_auto
+  >- (
+    xsimpl>>
+    fs[validArg_def]>>
+    metis_tac[])>>
+  xlet ‘POSTv v. STDIO fs *
+    &SUM_TYPE STRING_TYPE STRING_TYPE (res_to_count_string cst4 res) v’
+  >- (
+    xapp_spec (theorem "res_to_count_string_v_thm"
+      |> INST_TYPE [alpha |-> “:int”, beta |-> “:pbc$concl”])>>
+    xsimpl>>
+    qexistsl_tac [‘res’,‘cst4’,‘INT’,‘PBC_CONCL_TYPE’]>>
+    simp[EqualityType_NUM_BOOL])>>
+  Cases_on ‘res_to_count_string cst4 res’>>
+  fs[SUM_TYPE_def]>>
+  xmatch
+  >- (
+    xapp_spec output_stderr_spec \\ xsimpl>>
+    asm_exists_tac>>xsimpl>>
+    qexistsl_tac[`emp`,`fs`]>>xsimpl>>
+    rw[]>>
+    qexists_tac`«»`>>
+    rename1`add_stderr _ err`>>
+    qexists_tac`err`>>xsimpl>>rw[]>>
+    fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
+    xsimpl)>>
+  gvs[oneline res_to_count_string_def,AllCaseEqs()]>>
+  ‘good_graph g1 ∧ good_graph g2’ by
+    (fs[get_graph_lad_def]>>every_case_tac>>gvs[])>>
+  ‘CARD (subgraph_isos g1 g2) = cst4’ by (
+    gvs[get_cstmt_def,AllCaseEqs()]>>
+    Cases_on ‘full_encode g1 g2’>>
+    ‘∃pres' obj' pbf'. full_encode_cstmt cst0 cst1 cst2 cst3 = (pres',obj',pbf')’
+      by metis_tac[PAIR]>>
+    gvs[mk_prob_def,pb_parseTheory.strip_annot_prob_def]>>
+    drule_at (Pos (el 3)) full_encode_count_cstmt>>
+    simp[]>>
+    disch_then drule_all>>
+    simp[])>>
+  xapp>>xsimpl>>
+  asm_exists_tac>>simp[]>>
+  qexistsl_tac[`emp`,`fs`]>>xsimpl>>
+  rw[]>>
+  qexistsl_tac[`iso_count_str (CARD (subgraph_isos g1 g2))`,`«»`]>>
+  simp[STD_streams_stderr,add_stdo_nil]>>
+  xsimpl
+QED
+
 Definition usage_string_def:
-  usage_string = «Usage: cake_pb_iso <LAD file (pattern)> <LAD file (target)> <optional: PB proof file>\n»
+  usage_string = «Usage: cake_pb_iso <LAD file (pattern)> <LAD file (target)> <optional: PB proof file> <optional: counting statement file>\n»
 End
 
 val r = cml_trans usage_string_def;
@@ -343,6 +506,7 @@ Quote add_cakeml:
   case CommandLine.arguments () of
     [f1,f2] => check_unsat_2 f1 f2
   | [f1,f2,f3] => check_unsat_3 f1 f2 f3
+  | [f1,f2,f3,f4] => check_unsat_4 f1 f2 f3 f4
   | _ => TextIO.output TextIO.stdErr (mk_usage_string usage_string)
 End
 
@@ -352,6 +516,8 @@ Definition main_sem_def:
     check_unsat_2_sem fs (EL 1 cl) (EL 2 cl) out
   else if LENGTH cl = 4 then
     check_unsat_3_sem fs (EL 1 cl) (EL 2 cl) out
+  else if LENGTH cl = 5 then
+    check_unsat_4_sem fs (EL 1 cl) (EL 2 cl) out
   else out = «»
 End
 
@@ -379,6 +545,14 @@ Proof
   reverse (Cases_on `STD_streams fs`) >- (fs [TextIOProofTheory.STDIO_def] \\ xpull) >>
   reverse(Cases_on`wfcl cl`) >- (fs[COMMANDLINE_def] \\ xpull)>>
   rpt xlet_autop >>
+  Cases_on ‘LENGTH cl ∈ {3;4;5}’
+  >- (
+    gvs[LENGTH_EQ_NUM_compute,LIST_TYPE_def]>>
+    xmatch>>
+    xapp>>rw[]>>
+    rpt(first_x_assum (irule_at Any)>>xsimpl)>>
+    fs[wfcl_def]>>
+    rw[]>>metis_tac[STDIO_refl])>>
   Cases_on `cl` >- fs[wfcl_def] >>
   Cases_on`t`>>fs[LIST_TYPE_def]
   >- (
@@ -408,20 +582,9 @@ Proof
     rw[]>>
     fs[STD_streams_add_stderr, STD_streams_stdout,add_stdo_nil]>>
     metis_tac[STDIO_refl])>>
-  Cases_on`t`>>fs[LIST_TYPE_def]
-  >- (
-    xmatch>>
-    xapp>>rw[]>>
-    rpt(first_x_assum (irule_at Any)>>xsimpl)>>
-    fs[wfcl_def]>>
-    rw[]>>metis_tac[STDIO_refl])>>
-  Cases_on`t'`>>fs[LIST_TYPE_def]
-  >- (
-    xmatch>>
-    xapp>>rw[]>>
-    rpt(first_x_assum (irule_at Any)>>xsimpl)>>
-    fs[wfcl_def]>>
-    rw[]>>metis_tac[STDIO_refl])>>
+  Cases_on`t`>>fs[LIST_TYPE_def]>>
+  Cases_on`t'`>>fs[LIST_TYPE_def]>>
+  Cases_on`t`>>fs[LIST_TYPE_def]>>
   xmatch>>
   assume_tac (theorem "usage_string_v_thm")>>
   xlet_autop>>

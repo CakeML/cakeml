@@ -16,6 +16,9 @@ endif
 cake_pb_iso.S : *subgraph_isoCompileScript.sml
 cake_pb_iso_arm8.S : *subgraph_isoCompileScript.sml
 
+cake_pb_count.S : *countCompileScript.sml
+cake_pb_count_arm8.S : *countCompileScript.sml
+
 cake_pb_mcis.S : *mcisCompileScript.sml
 cake_pb_mcis_arm8.S : *mcisCompileScript.sml
 

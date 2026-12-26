@@ -9,6 +9,12 @@ Formalization of the max clique problem
 [colourScript.sml](colourScript.sml):
 Formalization of the min colouring problem
 
+[count_stmtScript.sml](count_stmtScript.sml):
+Semantics of counting statements
+
+[count_stmt_encScript.sml](count_stmt_encScript.sml):
+Encoding of a counting statement as a tagged pseudo-Boolean formula
+
 [graph_basicScript.sml](graph_basicScript.sml):
 Basic graph notions
 

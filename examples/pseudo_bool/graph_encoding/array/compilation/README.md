@@ -6,6 +6,9 @@ Compiles the max clique + PB checker
 [colourCompileScript.sml](colourCompileScript.sml):
 Compiles the min colour + PB checker
 
+[countCompileScript.sml](countCompileScript.sml):
+Compiles the counting statement encoder
+
 [mccisCompileScript.sml](mccisCompileScript.sml):
 Compiles the MCCIS + PB checker
 

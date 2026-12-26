@@ -22,6 +22,9 @@ Formalisation of normalised pseudo-boolean constraints
 [npbc_checkScript.sml](npbc_checkScript.sml):
 Pseudo-boolean constraints proof format and checker
 
+[pb_miscScript.sml](pb_miscScript.sml):
+Generic helpers, independent of pseudo-Boolean constraints
+
 [pb_parseScript.sml](pb_parseScript.sml):
 Parse and print for pbc, npbc_check
 

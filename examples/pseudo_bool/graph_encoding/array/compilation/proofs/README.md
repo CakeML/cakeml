@@ -10,6 +10,11 @@ Compose the semantics theorem and the compiler correctness
 theorem with the compiler evaluation theorem to produce end-to-end
 correctness theorem that reaches final machine code.
 
+[countProofScript.sml](countProofScript.sml):
+Compose the semantics theorem and the compiler correctness
+theorem with the compiler evaluation theorem to produce end-to-end
+correctness theorem that reaches final machine code.
+
 [mccisProofScript.sml](mccisProofScript.sml):
 Compose the semantics theorem and the compiler correctness
 theorem with the compiler evaluation theorem to produce end-to-end

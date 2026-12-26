@@ -870,6 +870,472 @@ Proof
     simp[EXTENSION,PULL_EXISTS])
 QED
 
+(* Top-down version of the semantics.
+  A run fixes the active nodes A, the assignment f, and the position p of
+  the child taken at each active Or node *)
+
+(* The child c is taken at a node *)
+Definition takes_def:
+  takes p (n,nd) c ⇔
+    case nd of
+      And ns => MEM c ns
+    | Or ns => ∃j. j < LENGTH ns ∧ FLOOKUP p n = SOME j ∧ EL j ns = c
+    | _ => F
+End
+
+(* What an active node requires *)
+Definition node_holds_def:
+  node_holds f p (n,nd) ⇔
+    case nd of
+      Cube ys => alist_to_fmap ys ⊑ f
+    | And ns => T
+    | Or ns => ∃j. j < LENGTH ns ∧ FLOOKUP p n = SOME j
+    | Distinct us ts =>
+        (∀u. MEM u us ⇒ ∃t. MEM t ts ∧ FLOOKUP f u = SOME t) ∧
+        ∀u v t.
+          MEM u us ∧ MEM v us ∧ FLOOKUP f u = SOME t ∧ FLOOKUP f v = SOME t ⇒
+          u = v
+End
+
+Definition or_nodes_def:
+  or_nodes xs = {n | ∃ns. MEM (n,Or ns) xs}
+End
+
+(* The active nodes are the root r and the children taken at active nodes,
+  and no others *)
+Definition run_def:
+  run xs r A f p ⇔
+    A ⊆ set (MAP FST xs) ∧
+    FDOM p = or_nodes xs ∩ A ∧
+    (∀n nd. MEM (n,nd) xs ∧ n ∈ A ⇒ node_holds f p (n,nd)) ∧
+    r ∈ A ∧
+    (∀n nd c. MEM (n,nd) xs ∧ n ∈ A ∧ takes p (n,nd) c ⇒ c ∈ A) ∧
+    ∀c. c ∈ A ∧ c ≠ r ⇒ ∃n nd. MEM (n,nd) xs ∧ n ∈ A ∧ takes p (n,nd) c
+End
+
+Theorem scope_fassgs_FDOM:
+  ∀xs cs. scope_fassgs xs = SOME cs ⇒ FDOM cs = set (MAP FST xs)
+Proof
+  Induct>>
+  simp[scope_fassgs_def,FORALL_PROD,AllCaseEqs()]>>
+  rw[]>>
+  gvs[AllCaseEqs()]
+QED
+
+(* Children come after their parents *)
+Theorem scope_fassgs_takes:
+  ∀ys zs cs.
+    scope_fassgs (ys ++ (n,nd)::zs) = SOME cs ∧ takes p (n,nd) c ⇒
+    MEM c (MAP FST zs)
+Proof
+  Induct
+  >- (
+    simp[Once scope_fassgs_def,takes_def,AllCaseEqs()]>>
+    rw[]>>
+    drule scope_fassgs_FDOM>>
+    gvs[AllCaseEqs(),EVERY_MEM]>>
+    metis_tac[EL_MEM])>>
+  simp[FORALL_PROD]>>
+  rw[]>>
+  drule scope_fassgs_cons>>
+  metis_tac[]
+QED
+
+Theorem takes_MEM:
+  scope_fassgs xs = SOME cs ∧ MEM (n,nd) xs ∧ takes p (n,nd) c ⇒
+  MEM c (MAP FST xs)
+Proof
+  rpt strip_tac>>
+  ‘∃ys zs. xs = ys ++ (n,nd)::zs’ by metis_tac[MEM_SPLIT]>>
+  ‘MEM c (MAP FST zs)’ by metis_tac[scope_fassgs_takes]>>
+  simp[]
+QED
+
+(* A node c is only taken at nodes before it *)
+Theorem takes_before:
+  scope_fassgs (ys ++ (c,nd')::zs) = SOME cs ∧
+  ALL_DISTINCT (MAP FST (ys ++ (c,nd')::zs)) ∧
+  MEM (n,nd) (ys ++ (c,nd')::zs) ∧ takes p (n,nd) c ⇒
+  MEM (n,nd) ys
+Proof
+  strip_tac>>
+  CCONTR_TAC>>
+  ‘MEM (n,nd) ((c,nd')::zs)’ by gvs[]>>
+  pop_assum mp_tac>>
+  simp_tac bool_ss [Once MEM_SPLIT]>>
+  rpt strip_tac>>
+  ‘scope_fassgs ((ys ++ l1) ++ (n,nd)::l2) = SOME cs’
+    by metis_tac[APPEND_ASSOC]>>
+  ‘MEM c (MAP FST l2)’ by metis_tac[scope_fassgs_takes]>>
+  Cases_on ‘l1’>>
+  gvs[ALL_DISTINCT_APPEND]
+QED
+
+Theorem node_holds_SUBMAP:
+  node_holds f' p' x ∧ f' ⊑ f ∧ p' ⊑ p ⇒ node_holds f p x
+Proof
+  PairCases_on ‘x’>>
+  Cases_on ‘x1’>>
+  rw[node_holds_def]>>
+  metis_tac[FLOOKUP_SUBMAP,SOME_11,SUBMAP_TRANS]
+QED
+
+Theorem takes_SUBMAP:
+  takes p' x c ∧ p' ⊑ p ⇒ takes p x c
+Proof
+  PairCases_on ‘x’>>
+  Cases_on ‘x1’>>
+  rw[takes_def]>>
+  metis_tac[FLOOKUP_SUBMAP]
+QED
+
+(* The converse of takes_SUBMAP for the active nodes of a run *)
+Theorem run_takes_SUBMAP:
+  run xs r A f' p' ∧ p' ⊑ p ∧ MEM (n,nd) xs ∧ n ∈ A ⇒
+  (takes p (n,nd) c ⇔ takes p' (n,nd) c)
+Proof
+  rw[run_def]>>
+  Cases_on ‘nd’>>
+  simp[takes_def]>>
+  rename1 ‘Or ns’>>
+  ‘n ∈ FDOM p'’ by (simp[or_nodes_def]>>metis_tac[])>>
+  ‘FLOOKUP p n = FLOOKUP p' n’ by gvs[SUBMAP_DEF,FLOOKUP_DEF]>>
+  simp[]
+QED
+
+Theorem run_cons:
+  run xs r A f p ∧ ¬MEM n (MAP FST xs) ⇒ run ((n,nd)::xs) r A f p
+Proof
+  strip_tac>>
+  ‘n ∉ A’ by (gvs[run_def,SUBSET_DEF]>>metis_tac[])>>
+  gvs[run_def]>>
+  conj_tac
+  >- (
+    simp[EXTENSION,or_nodes_def]>>
+    metis_tac[])>>
+  metis_tac[]
+QED
+
+(* A run at a node, from runs R at the children taken there *)
+Theorem run_node:
+  ¬MEM n (MAP FST xs) ∧ node_holds f p (n,nd) ∧
+  (∀c A' f' p'. R c A' f' p' ⇒
+    takes p (n,nd) c ∧ run xs c A' f' p' ∧ f' ⊑ f ∧ p' ⊑ p) ∧
+  (∀c. takes p (n,nd) c ⇒ ∃A' f' p'. R c A' f' p') ∧
+  (∀k. k ∈ FDOM p ⇔
+    k = n ∧ (∃ns. nd = Or ns) ∨ ∃c A' f' p'. R c A' f' p' ∧ k ∈ FDOM p') ⇒
+  run ((n,nd)::xs) n (n INSERT BIGUNION {A' | ∃c f' p'. R c A' f' p'}) f p
+Proof
+  strip_tac>>
+  ‘∀nd. ¬MEM (n,nd) xs’ by gvs[MEM_MAP,FORALL_PROD]>>
+  ‘∀c A' f' p'. R c A' f' p' ⇒ n ∉ A'’ by (
+    rpt strip_tac>>
+    res_tac>>
+    gvs[run_def,SUBSET_DEF])>>
+  simp[run_def]>>
+  rpt conj_tac
+  >- (
+    simp[SUBSET_DEF,PULL_EXISTS]>>
+    rpt strip_tac>>
+    res_tac>>
+    gvs[run_def,SUBSET_DEF])
+  >- (
+    ‘∀c A' f' p' k. R c A' f' p' ⇒
+       (k ∈ FDOM p' ⇔ (∃ns. MEM (k,Or ns) xs) ∧ k ∈ A')’ by (
+      rpt strip_tac>>
+      res_tac>>
+      gvs[run_def,or_nodes_def])>>
+    simp[EXTENSION,or_nodes_def,PULL_EXISTS]>>
+    metis_tac[])
+  >- (
+    rpt strip_tac>>
+    gvs[]>>
+    res_tac>>
+    metis_tac[run_def,node_holds_SUBMAP])
+  >- (
+    rpt strip_tac>>
+    gvs[]
+    >- metis_tac[run_def]
+    >- metis_tac[]>>
+    ‘run xs c' s f' p' ∧ p' ⊑ p’ by metis_tac[]>>
+    ‘takes p' (n',nd') c’ by metis_tac[run_takes_SUBMAP]>>
+    metis_tac[run_def])>>
+  rpt strip_tac>>
+  gvs[]>>
+  ‘run xs c' s f' p' ∧ p' ⊑ p ∧ takes p (n,nd) c'’ by metis_tac[]>>
+  Cases_on ‘c = c'’
+  >- metis_tac[]>>
+  ‘∃m md. MEM (m,md) xs ∧ m ∈ s ∧ takes p' (m,md) c’ by metis_tac[run_def]>>
+  metis_tac[takes_SUBMAP]
+QED
+
+(* The parts of an object of an And node, one for each child *)
+Theorem FOLDR_SET_MAP2_SUBMAP:
+  ∀ns f p.
+    (∀c f p. MEM c ns ∧ (f,p) ∈ ps c ⇒
+      FDOM f = D c ∧ ∀k. k ∈ FDOM p ⇒ D k ≠ ∅ ∧ D k ⊆ D c) ∧
+    (∀i j. i < j ∧ j < LENGTH ns ⇒ DISJOINT (D (EL i ns)) (D (EL j ns))) ∧
+    (f,p) ∈ FOLDR (SET_MAP2 (λ(f1,s1) (f2,s2). (f1 ⊌ f2,s1 ⊌ s2)))
+              {(FEMPTY,FEMPTY)} (MAP ps ns) ⇒
+    (∀c. MEM c ns ⇒ ∃f' p'. (f',p') ∈ ps c ∧ f' ⊑ f ∧ p' ⊑ p) ∧
+    ∀k. k ∈ FDOM p ⇒
+      ∃c f' p'. MEM c ns ∧ (f',p') ∈ ps c ∧ f' ⊑ f ∧ p' ⊑ p ∧ k ∈ FDOM p'
+Proof
+  Induct
+  >- simp[]>>
+  rpt gen_tac>>
+  strip_tac>>
+  gvs[SET_MAP2_def,EXISTS_PROD]>>
+  rename1 ‘(f1,p1) ∈ ps h’>>
+  rename1 ‘(f2,p2) ∈ FOLDR _ _ _’>>
+  qabbrev_tac ‘U = BIGUNION (set (MAP D ns))’>>
+  ‘FDOM f2 = U ∧ ∀k. k ∈ FDOM p2 ⇒ D k ≠ ∅ ∧ D k ⊆ U’ by (
+    qunabbrev_tac ‘U’>>
+    irule FOLDR_SET_MAP2_paths>>
+    qexists_tac ‘ps’>>
+    gvs[SET_MAP2_def]>>
+    metis_tac[])>>
+  ‘DISJOINT (D h) U’ by (
+    simp[Abbr‘U’,DISJOINT_BIGUNION,MEM_MAP,PULL_EXISTS,MEM_EL]>>
+    rw[]>>
+    qpat_x_assum ‘∀i j. _’ (qspecl_then [‘0’,‘SUC n’] mp_tac)>>
+    simp[])>>
+  ‘FDOM f1 = D h ∧ ∀k. k ∈ FDOM p1 ⇒ D k ≠ ∅ ∧ D k ⊆ D h’ by metis_tac[]>>
+  ‘f1 ⊑ f1 ⊌ f2 ∧ p1 ⊑ p1 ⊌ p2’ by simp[SUBMAP_FUNION_ID]>>
+  ‘f2 ⊑ f1 ⊌ f2 ∧ p2 ⊑ p1 ⊌ p2’ by (
+    conj_tac>>
+    irule (cj 2 SUBMAP_FUNION_ID)
+    >- simp[]>>
+    gvs[IN_DISJOINT,SUBSET_DEF,GSYM MEMBER_NOT_EMPTY]>>
+    metis_tac[])>>
+  last_x_assum (qspecl_then [‘f2’,‘p2’] mp_tac)>>
+  impl_tac
+  >- (
+    rpt conj_tac
+    >- metis_tac[]
+    >- (
+      rpt strip_tac>>
+      qpat_x_assum ‘∀i j. _’ (qspecl_then [‘SUC i’,‘SUC j’] mp_tac)>>
+      simp[])>>
+    gvs[SET_MAP2_def])>>
+  strip_tac>>
+  conj_tac
+  >- metis_tac[SUBMAP_TRANS]>>
+  simp[FDOM_FUNION]>>
+  metis_tac[SUBMAP_TRANS]
+QED
+
+Theorem path_fassgs_run:
+  ∀xs cs n f p.
+    scope_fassgs xs = SOME cs ∧ ALL_DISTINCT (MAP FST xs) ∧
+    (f,p) ∈ path_fassgs xs n ⇒
+    ∃A. run xs n A f p
+Proof
+  Induct>>
+  simp[path_fassgs_def,FORALL_PROD]>>
+  qx_genl_tac [‘m’,‘nd’,‘cs’,‘n’,‘f’,‘p’]>>
+  strip_tac>>
+  drule scope_fassgs_cons>>
+  strip_tac>>
+  reverse (Cases_on ‘n = m’)>>
+  gvs[]
+  >- metis_tac[run_cons]>>
+  Cases_on ‘nd’
+  >~[`Cube ys`]
+  >- (
+    gvs[]>>
+    irule_at Any run_node>>
+    qexists_tac ‘λc A' f' p'. F’>>
+    simp[takes_def,node_holds_def])
+  >~[`And ns`]
+  >- (
+    gvs[]>>
+    qpat_x_assum ‘scope_fassgs (_::_) = _’ mp_tac>>
+    simp[Once scope_fassgs_def,AllCaseEqs()]>>
+    strip_tac>>
+    irule_at Any run_node>>
+    qexists_tac ‘λc A' f' p'.
+      MEM c ns ∧ (f',p') ∈ path_fassgs xs c ∧ f' ⊑ f ∧ p' ⊑ p ∧
+      run xs c A' f' p'’>>
+    simp[takes_def,node_holds_def]>>
+    drule_at (Pos last) FOLDR_SET_MAP2_SUBMAP>>
+    disch_then (qspec_then ‘λc. cs' ' c’ mp_tac)>>
+    impl_tac
+    >- (
+      simp[]>>
+      conj_tac
+      >- metis_tac[path_fassgs_dom]>>
+      rw[]>>
+      qpat_x_assum ‘∀i j. _’ (qspecl_then [‘i’,‘j’] mp_tac)>>
+      simp[EL_MAP])>>
+    strip_tac>>
+    conj_tac
+    >- metis_tac[]>>
+    rw[EQ_IMP_THM]
+    >- metis_tac[]>>
+    metis_tac[SUBMAP_DEF])
+  >~[`Or ns`]
+  >- (
+    gvs[MEM_MAPi]>>
+    rename1 ‘insert_path _ _ x’>>
+    PairCases_on ‘x’>>
+    gvs[insert_path_def]>>
+    first_x_assum drule>>
+    strip_tac>>
+    ‘m ∉ FDOM x1’ by (
+      drule FDOM_SND_path_fassgs>>
+      simp[SUBSET_DEF]>>
+      metis_tac[])>>
+    irule_at Any run_node>>
+    qexists_tac ‘λc A' f' p'. c = EL i ns ∧ A' = A ∧ f' = f ∧ p' = x1’>>
+    simp[takes_def,node_holds_def,FLOOKUP_UPDATE,SUBMAP_FUPDATE_EQN]>>
+    metis_tac[])
+  >~[`Distinct us ts`]
+  >- (
+    gvs[]>>
+    irule_at Any run_node>>
+    qexists_tac ‘λc A' f' p'. F’>>
+    simp[takes_def,node_holds_def,FLOOKUP_DEF]>>
+    gvs[INJ_DEF])
+QED
+
+(* Conversely, if A is closed under taking children, then each of its nodes
+  has an object inside f and p *)
+Theorem closed_path_fassgs:
+  ∀xs cs n.
+    scope_fassgs xs = SOME cs ∧ MEM n (MAP FST xs) ∧ n ∈ A ∧
+    (∀n nd. MEM (n,nd) xs ∧ n ∈ A ⇒ node_holds f p (n,nd)) ∧
+    (∀n nd c. MEM (n,nd) xs ∧ n ∈ A ∧ takes p (n,nd) c ⇒ c ∈ A) ⇒
+    ∃f' p'. (f',p') ∈ path_fassgs xs n ∧ f' ⊑ f ∧ p' ⊑ p
+Proof
+  Induct>>
+  simp[path_fassgs_def,FORALL_PROD]>>
+  qx_genl_tac [‘m’,‘nd’,‘cs’,‘n’]>>
+  reverse (Cases_on ‘n = m’)>>
+  simp[]>>
+  strip_tac>>
+  drule scope_fassgs_cons>>
+  strip_tac>>
+  gvs[]
+  >- (
+    last_x_assum (drule_then irule)>>
+    metis_tac[])>>
+  ‘∀c. takes p (m,nd) c ⇒
+     ∃f' p'. (f',p') ∈ path_fassgs xs c ∧ f' ⊑ f ∧ p' ⊑ p’ by (
+    rpt strip_tac>>
+    ‘MEM c (MAP FST xs)’ by metis_tac[scope_fassgs_takes,APPEND]>>
+    last_x_assum (drule_then irule)>>
+    metis_tac[])>>
+  ‘node_holds f p (m,nd)’ by metis_tac[]>>
+  Cases_on ‘nd’
+  >~[`Cube ys`]
+  >- gvs[node_holds_def]
+  >~[`And ns`]
+  >- (
+    qpat_x_assum ‘∀c. takes _ _ _ ⇒ _’ mp_tac>>
+    simp[takes_def]>>
+    rpt (pop_assum kall_tac)>>
+    Induct_on ‘ns’
+    >- simp[]>>
+    rw[]>>
+    first_assum (qspec_then ‘h’ mp_tac)>>
+    impl_tac
+    >- simp[]>>
+    strip_tac>>
+    last_x_assum mp_tac>>
+    impl_tac
+    >- metis_tac[]>>
+    strip_tac>>
+    rename1 ‘(f1,p1) ∈ path_fassgs xs h’>>
+    rename1 ‘(f2,p2) ∈ FOLDR _ _ _’>>
+    qexistsl_tac [‘f1 ⊌ f2’,‘p1 ⊌ p2’]>>
+    simp[SET_MAP2_def,EXISTS_PROD]>>
+    conj_tac
+    >- metis_tac[]>>
+    gvs[SUBMAP_DEF,FUNION_DEF]>>
+    metis_tac[])
+  >~[`Or ns`]
+  >- (
+    gvs[node_holds_def,takes_def]>>
+    simp[MEM_MAPi,PULL_EXISTS]>>
+    qexistsl_tac [‘f'’,‘p' |+ (m,j)’,‘j’,‘(f',p')’]>>
+    simp[insert_path_def]>>
+    gvs[SUBMAP_DEF,FLOOKUP_DEF,FAPPLY_FUPDATE_THM]>>
+    metis_tac[])
+  >~[`Distinct us ts`]
+  >- (
+    gvs[node_holds_def]>>
+    qexists_tac ‘DRESTRICT f (set us)’>>
+    simp[DRESTRICT_SUBMAP,FDOM_DRESTRICT]>>
+    gvs[FLOOKUP_DEF,EXTENSION,INJ_DEF,DRESTRICT_DEF]>>
+    metis_tac[])
+QED
+
+(* The choices determine the active nodes *)
+Theorem run_SUBSET:
+  scope_fassgs xs = SOME cs ∧ ALL_DISTINCT (MAP FST xs) ∧
+  run xs r A f p ∧ run xs r A' f' p' ∧ p' ⊑ p ⇒
+  A ⊆ A'
+Proof
+  strip_tac>>
+  ‘A ⊆ set (MAP FST xs) ∧ r ∈ A' ∧
+   (∀c. c ∈ A ∧ c ≠ r ⇒
+     ∃n nd. MEM (n,nd) xs ∧ n ∈ A ∧ takes p (n,nd) c) ∧
+   (∀n nd c. MEM (n,nd) xs ∧ n ∈ A' ∧ takes p' (n,nd) c ⇒ c ∈ A')’ by (
+    rpt (dxrule (iffLR run_def)>>strip_tac)>>
+    rpt conj_tac>>
+    first_assum ACCEPT_TAC)>>
+  ‘∀ys zs c. xs = ys ++ zs ∧ MEM c (MAP FST ys) ∧ c ∈ A ⇒ c ∈ A'’
+    suffices_by (
+      disch_then (qspecl_then [‘xs’,‘[]’] mp_tac)>>
+      simp[SUBSET_DEF]>>
+      metis_tac[SUBSET_DEF])>>
+  Induct using SNOC_INDUCT
+  >- simp[]>>
+  rpt gen_tac>>
+  PairCases_on ‘x’>>
+  rewrite_tac[SNOC_APPEND,GSYM APPEND_ASSOC,APPEND]>>
+  strip_tac>>
+  Cases_on ‘MEM c (MAP FST ys)’
+  >- metis_tac[]>>
+  ‘c = x0’ by gvs[]>>
+  Cases_on ‘c = r’
+  >- metis_tac[]>>
+  ‘∃n nd. MEM (n,nd) xs ∧ n ∈ A ∧ takes p (n,nd) c’ by metis_tac[]>>
+  ‘MEM (n,nd) ys’ by metis_tac[takes_before]>>
+  ‘MEM n (MAP FST ys)’ by (
+    simp[MEM_MAP,EXISTS_PROD]>>
+    metis_tac[])>>
+  ‘n ∈ A'’ by metis_tac[]>>
+  metis_tac[run_takes_SUBMAP]
+QED
+
+(* The two versions of the semantics agree *)
+Theorem path_fassgs_iff_run:
+  scope_fassgs xs = SOME cs ∧ ALL_DISTINCT (MAP FST xs) ⇒
+  ((f,p) ∈ path_fassgs xs r ⇔ FDOM f = cs ' r ∧ ∃A. run xs r A f p)
+Proof
+  strip_tac>>
+  eq_tac
+  >- metis_tac[path_fassgs_dom,path_fassgs_run]>>
+  strip_tac>>
+  ‘∃f' p'. (f',p') ∈ path_fassgs xs r ∧ f' ⊑ f ∧ p' ⊑ p’ by (
+    drule (iffLR run_def)>>
+    strip_tac>>
+    irule closed_path_fassgs>>
+    metis_tac[SUBSET_DEF])>>
+  ‘∃A'. run xs r A' f' p'’ by metis_tac[path_fassgs_run]>>
+  ‘A ⊆ A'’ by metis_tac[run_SUBSET]>>
+  ‘f' = f’ by metis_tac[EQ_FDOM_SUBMAP,path_fassgs_dom]>>
+  ‘FDOM p = or_nodes xs ∩ A ∧ FDOM p' = or_nodes xs ∩ A'’
+    by metis_tac[run_def]>>
+  ‘p' = p’ by (
+    simp[EQ_FDOM_SUBMAP]>>
+    gvs[SUBMAP_DEF,EXTENSION,SUBSET_DEF]>>
+    metis_tac[])>>
+  gvs[]
+QED
+
 (* Every value an object gives a variable is in that variable's range *)
 Theorem fassgs_range:
   ∀xs n f x.

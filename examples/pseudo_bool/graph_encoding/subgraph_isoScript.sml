@@ -3,7 +3,7 @@
 *)
 Theory subgraph_iso
 Ancestors
-  graph_basic pbc pbc_normalise
+  graph_basic pbc pbc_normalise count_stmt count_stmt_enc
 Libs
   preamble
 
@@ -583,6 +583,29 @@ Proof
   simp[sem_concl_def,unsatisfiable_def,encode_proj_pres]>>
   rw[]>>
   gvs[]
+QED
+
+(* A proof that the encoding is equisolvable with a counting statement's
+  tagged formula counts the subgraph isomorphisms *)
+Theorem full_encode_count_cstmt:
+  good_graph gp ∧
+  good_graph gt ∧
+  full_encode gp gt = (pres,pbf) ∧
+  parse_cstmt s = INR (k,bnd,xs,r,c) ∧
+  full_encode_cstmt k bnd xs r = (pres',obj',pbf') ∧
+  sem_output (set (MAP SND pbf)) NONE (pres_set_list pres) NONE
+    (set pbf') obj' (pres_set_list pres') Equisolvable ⇒
+  CARD (subgraph_isos gp gt) = c
+Proof
+  strip_tac>>
+  drule parse_cstmt_wf>>
+  strip_tac>>
+  drule_all full_encode_cstmt_sound>>
+  strip_tac>>
+  ‘sem_concl (set (MAP SND pbf)) NONE (pres_set_list pres) (EEnum c T)’
+    by gvs[sem_concl_def]>>
+  drule_all full_encode_sem_concl>>
+  simp[]
 QED
 
 Theorem full_encode_eq =

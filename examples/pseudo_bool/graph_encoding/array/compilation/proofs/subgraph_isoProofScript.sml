@@ -82,7 +82,9 @@ Theorem machine_code_sound:
               ∃l.
                 out = iso_bound_str l ∧
                 l ≤ CARD (subgraph_isos gp gt)
-            ))
+            )) ∨
+          (LENGTH cl = 5 ∧
+            out = iso_count_str (CARD (subgraph_isos gp gt)))
         )
     )
 Proof
@@ -94,6 +96,12 @@ Proof
   qpat_x_assum `result = _` SUBST_ALL_TAC>>
   fs[main_sem_def]>>
   every_case_tac>>fs[]
+  >~ [`check_unsat_4_sem`]
+  >- (
+    qexistsl_tac[`out`,`err`]>>simp[]>>
+    fs[check_unsat_4_sem_def]>>
+    strip_tac>>
+    gvs[])
   >- (
     qexists_tac`out`>>qexists_tac`err`>>simp[]>>
     fs[check_unsat_3_sem_def]>>
