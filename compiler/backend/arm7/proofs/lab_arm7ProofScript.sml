@@ -134,7 +134,8 @@ Proof
     \\ `arm7_target.config = arm7_config ∧ arm7_config.encode = arm7_enc`
          by simp[arm7_target_def, arm7_config_def]
     \\ Q.ISPECL_THEN [`arm7_target`] mp_tac (GEN_ALL inst_correct_asm)
-    \\ simp[inst_correct_def, asm_instance_def, asm_assembler_def]
+    \\ simp[inst_correct_def, asm_instance_def, checked_assembler_def,
+            asm_assembler_def]
     \\ disch_then (qspecl_then [`mc`,`i'`,`m`,`ds`,`ds'`,`t`,`ms`,`p`,
                                 `labs`,`ffi`] mp_tac)
     \\ impl_tac >- (gvs[] \\ first_assum ACCEPT_TAC)
@@ -175,10 +176,10 @@ Theorem cond_correct_arm7:
   cond_correct (:'ffi) arm7_target (λf ms. T) arm7_instance arm7_assembler
 Proof
   `arm7_instance.cond = asm_instance.cond ∧
-   arm7_assembler.cenc = (asm_assembler arm7_target.config).cenc ∧
-   arm7_assembler.cok = (asm_assembler arm7_target.config).cok`
+   arm7_assembler.cenc = (checked_assembler arm7_target.config).cenc ∧
+   arm7_assembler.cok = (checked_assembler arm7_target.config).cok`
     by simp[arm7_instance_def, asm_instance_def, arm7_assembler_def,
-            asm_assembler_def, arm7_target_def]
+            checked_assembler_def, asm_assembler_def, arm7_target_def]
   \\ mp_tac (Q.ISPEC `arm7_target` (Q.GEN `tg` cond_correct_asm))
   \\ simp[cond_correct_def]
 QED
@@ -189,8 +190,8 @@ Proof
   `enc_ok arm7_target.config`
     by metis_tac[encoder_correct_def, target_ok_def, arm7_encoder_correct]
   \\ drule assembler_ok_asm
-  \\ simp[assembler_ok_def, asm_assembler_def, arm7_assembler_def, arm7_target_def,
-          FORALL_PROD]
+  \\ simp[assembler_ok_def, checked_assembler_def, asm_assembler_def,
+          arm7_assembler_def, arm7_target_def, FORALL_PROD]
   \\ strip_tac \\ Cases \\ rw[asm_arm7_enc_def, asm_arm7_ok_def]
   \\ gvs[arm7_config_def]
 QED
@@ -242,6 +243,6 @@ Proof
   \\ `assembler_ok arm7_target.config arm7_assembler`
        by simp[arm7_target_def, assembler_ok_arm7]
   \\ gvs[arm7_unpack_def]
-  \\ conj_tac >- (qexistsl_tac [`c`,`c'`] \\ gvs[])
-  \\ qexists_tac `λf ms. T` \\ simp[inst_correct_arm7, cond_correct_arm7]
+  \\ qexistsl_tac [`arm7_assembler`,`c`,`c'`,`λf ms. T`]
+  \\ gvs[inst_correct_arm7, cond_correct_arm7]
 QED

@@ -4117,6 +4117,63 @@ Proof
   irule stack_alloc_prog_comp_no_shmemop>>fs[]
 QED
 
+(*** asm_insts_ok ***)
+
+Theorem flatten_asm_insts_ok:
+  ∀t p n m cs bs.
+    stack_asm_ok c p ⇒
+    EVERY (λx. ∀i. x = Ins i ⇒ ∀j. i = Asm j ⇒ inst_ok j c)
+          (append (FST (flatten t p n m cs bs)))
+Proof
+  recInduct flatten_ind \\ rpt gen_tac \\ strip_tac \\ strip_tac
+  \\ Cases_on `p` \\ once_rewrite_tac [flatten_def]
+  \\ fs[stackPropsTheory.stack_asm_ok_def]
+  \\ every_case_tac \\ fs[]
+  \\ rpt (pairarg_tac \\ fs[]) \\ rw[] \\ fs[]
+QED
+
+Theorem prog_to_section_asm_insts_ok:
+  ∀prog. EVERY (λ(n,p,md). stack_asm_ok c p) prog ⇒
+         asm_insts_ok c (MAP prog_to_section prog)
+Proof
+  Induct \\ simp[asm_insts_ok_def, FORALL_PROD]
+  \\ rpt strip_tac \\ fs[asm_insts_ok_def]
+  \\ simp[prog_to_section_def] \\ pairarg_tac \\ simp[]
+  \\ irule blocks_aux_EVERY
+  \\ qexists_tac `λi. ∀j. i = Asm j ⇒ inst_ok j c` \\ simp[]
+  \\ drule flatten_asm_insts_ok
+  \\ disch_then (qspecl_then [`T`,`p_1`,`next_lab p_1' 2`,`[]`,`[]`] mp_tac)
+  \\ simp[]
+QED
+
+(* stack_names renames registers to obey non-clashing names. It should be
+   sufficient that the incoming registers are < reg_count - avoid_regs, and
+   that the mapping target for these avoids bad registers. *)
+Theorem stack_to_lab_compile_asm_insts_ok:
+  EVERY (λ(n,p,md). stack_asm_name c p) prog ∧
+  EVERY (λ(n,p,md). stack_asm_remove c p) prog ∧
+  names_ok c1.reg_names (c:asm_config).reg_count c.avoid_regs ∧
+  fixed_names c1.reg_names c ∧
+  addr_offset_ok c 0 ∧ good_dimindex (:α) ∧
+  arch_width_bits aw = dimindex (:α) ∧ isa_bits c = dimindex (:α) ∧
+  (∀n. n ≤ max_stack_alloc ⇒
+  c.valid_imm (INL Sub) (&(n * arch_bytes aw)) ∧
+  c.valid_imm (INL Add) (&(n * arch_bytes aw))) ∧
+  c.valid_imm (INL Add) 1 ∧ c.valid_imm (INL Sub) 1 ∧
+  c.valid_imm (INL Add) 4 ∧ c.valid_imm (INL Add) 8 ∧
+  (∀s. addr_offset_ok c (store_offset aw s)) ∧ reg_name 10 c ∧
+  reg_name (sp + 2) c ∧ reg_name (sp + 1) c ∧ reg_name sp c  ∧
+  conf_ok (arch_width_bits aw) c2 ∧ sp ≠ 0 ⇒
+  asm_insts_ok c (compile aw c1 c2 c3 sp c.addr_offset prog)
+Proof
+  rw[stack_to_labTheory.compile_def]>>
+  match_mp_tac prog_to_section_asm_insts_ok>>fs[]>>
+  match_mp_tac stack_names_stack_asm_ok>>fs[]>>
+  match_mp_tac stack_remove_stack_asm_name>>gvs[stackPropsTheory.reg_name_def]>>
+  match_mp_tac stack_alloc_stack_asm_convs>>fs[stackPropsTheory.reg_name_def]>>
+  fs [stack_rawcallProofTheory.stack_alloc_stack_asm_convs]
+QED
+
 (*** no_install ***)
 
 Theorem stack_rawcall_comp_no_install:

@@ -29,7 +29,8 @@ Theorem pan_to_lab_good_code_lemma:
   word_to_word$compile word_conf asm_conf3
     (add_metadata empty_metadata word_prog0) = (col, word_prog) ∧
   pan_to_word_compile_prog asm_conf3.ISA pan_prog = word_prog0 ∧
-  stack_to_labProof$labels_ok code
+  stack_to_labProof$labels_ok code ∧
+  asm_insts_ok conf code
   ⇒
   lab_to_targetProof$good_code conf LN code
 Proof
@@ -1418,7 +1419,7 @@ Proof
     gs[stack_namesTheory.compile_def]>>
     gs[lab_to_targetProofTheory.good_code_def]>>
     gs[labPropsTheory.get_labels_def,backendPropsTheory.restrict_nonzero_def]>>
-    fs[labPropsTheory.no_share_mem_inst_def])>>
+    fs[labPropsTheory.no_share_mem_inst_def,labPropsTheory.asm_insts_ok_def])>>
   first_assum $ irule_at Any>>gs[]>> (* no_install_or_no_share_mem *)
   first_assum $ irule_at Any>>gs[]>>  (* lab_to_target$compile *)
 
@@ -1441,6 +1442,33 @@ Proof
     (* labels_ok *)
     drule_all pan_to_lab_labels_ok>>
     strip_tac>>gs[]>>
+    (* asm_insts_ok mc.target.config lprog *)
+    gs[stack_to_labTheory.compile_def]>>rveq>>
+    irule stack_to_labProofTheory.prog_to_section_asm_insts_ok>>gs[]>>
+    irule stack_namesProofTheory.stack_names_stack_asm_ok>>
+    gs[]>>
+    irule stack_removeProofTheory.stack_remove_stack_asm_name>>
+    gs[lab_to_targetProofTheory.mc_conf_ok_def]>>
+    gs[stackPropsTheory.reg_name_def, Abbr ‘sp’]>>
+    irule stack_allocProofTheory.stack_alloc_stack_asm_convs>>
+    gs[stackPropsTheory.reg_name_def]>>
+    gs[stack_rawcallProofTheory.stack_alloc_stack_asm_convs]>>
+    (* reshaping... *)
+    gs[GSYM EVERY_CONJ]>>
+    simp[LAMBDA_PROD]>>
+    ‘p = SND (SND (SND (word_to_stack_compile mc.target.config F wprog :
+       num list # word_to_stack$config # num list #
+         (num # stackLang$prog # metadata) list)))’
+      by gs[]>>
+    pop_assum (rewrite_tac o single)>>
+    irule word_to_stackProofTheory.word_to_stack_stack_asm_convs>>
+    gs[]>>
+    irule EVERY_MONOTONIC>>
+    qpat_assum ‘EVERY _ wprog’ $ irule_at Any>>
+    rpt strip_tac>>pairarg_tac>>gs[]>>
+    first_x_assum $ irule>>
+    irule pan_to_word_every_inst_ok_less>>
+    conj_tac >- (qexists_tac ‘pan_code’>>gs[pancake_good_code_def])>>
     gs[])>>
   gs[]>>
   first_assum $ irule_at Any>>
