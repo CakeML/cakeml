@@ -1,2 +1,4 @@
 # the exercises are not supposed to build until one solves them
 tutorial/problems
+# The Armv9.4-A ASL target needs an opt-in external model checkout.
+compiler/encoders/arm9_asl
