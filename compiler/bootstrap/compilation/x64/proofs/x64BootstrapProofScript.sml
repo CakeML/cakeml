@@ -349,9 +349,9 @@ QED
 
 (* Every byte string the kernel writes on its own channel decodes back to the
    theorem and the context it was proved in, and that context extends the
-   initial one. So a reader of the channel can decide the shape of the context
-   and, when it is one of the shapes a HOL Light session builds, conclude that
-   the theory the theorem lives in is consistent. *)
+   initial one. So a reader of the channel can check which axioms the context
+   asserts and, when they are HOL Light's with their standard definitions,
+   conclude that the theory the theorem lives in is consistent. *)
 
 Theorem candle_top_level_consistency_axiom_free:
   repl_ready_to_run cl fs ms ∧ res ∈ machine_sem (basis_ffi ext cl fs) ms ⇒
