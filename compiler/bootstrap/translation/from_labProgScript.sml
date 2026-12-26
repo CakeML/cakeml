@@ -132,11 +132,6 @@ val _ = cml_trans lab_to_targetTheory.term_code_def;
 val _ = cml_trans lab_to_targetTheory.sec_pad_def;
 val _ = cml_auto_trans lab_to_targetTheory.compute_labels_def;
 
-(* used by later translations (reg_allocProg) *)
-val _ = cml_trans sptreeTheory.lrnext_def;
-val _ = cml_trans sptreeTheory.foldi_def;
-val _ = cml_trans sptreeTheory.toAList_def;
-
 (* the assembler loop, with the encodings cached in a hash table *)
 
 val _ = cml_m_trans_pre "monadic_enc64_lookup_ins_table_64_pre"

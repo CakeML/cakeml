@@ -41,16 +41,35 @@ val res = cml_trans UPDATE_def;
 
 (* arithmetic *)
 
+(* m ** n * k, by repeated squaring *)
 Definition EXP_AUX_def:
-  EXP_AUX m n k = if n = 0 then k else EXP_AUX m (n-1:num) (m * k:num)
+  EXP_AUX (m:num) (n:num) (k:num) =
+    if n < 2 then if n = 0 then k else m * k
+    else EXP_AUX (m * m) (n DIV 2) (if n MOD 2 = 0 then k else m * k)
 End
 
-val EXP_AUX_THM = Q.prove(
-  `!n k. EXP_AUX m n (m**k) = m**(k+n)`,
-  Induct THEN SIMP_TAC std_ss [EXP,Once EXP_AUX_def,ADD1]
-  THEN ASM_SIMP_TAC std_ss [GSYM EXP]
-  THEN FULL_SIMP_TAC std_ss [ADD1,AC ADD_COMM ADD_ASSOC])
-  |> Q.SPECL [`n`,`0`] |> SIMP_RULE std_ss [EXP] |> GSYM;
+(* The exponent split into its quotient and remainder modulo two *)
+Theorem EXP_HALVES[local]:
+  ∀m n. m ** n = m² ** (n DIV 2) * m ** (n MOD 2)
+Proof
+  rpt gen_tac >>
+  simp[GSYM EXP_EXP_MULT, GSYM EXP_ADD] >>
+  AP_TERM_TAC >>
+  metis_tac[DIVISION, MULT_COMM, DECIDE ``0n < 2``]
+QED
+
+Theorem EXP_AUX_THM[local]:
+  m ** n = EXP_AUX m n 1
+Proof
+  `∀m n k. EXP_AUX m n k = m ** n * k` suffices_by simp[] >>
+  recInduct EXP_AUX_ind >>
+  rpt strip_tac >>
+  simp[Once EXP_AUX_def] >>
+  rw[] >>
+  qspecl_then [`m`,`n`] SUBST1_TAC EXP_HALVES >>
+  Cases_on `EVEN n` >>
+  gvs[MOD_2]
+QED
 
 val _ = next_ml_names := ["exp"];
 val res = cml_trans EXP_AUX_def;
