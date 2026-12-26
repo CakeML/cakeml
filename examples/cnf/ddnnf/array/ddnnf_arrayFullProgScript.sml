@@ -236,21 +236,6 @@ val res = cml_trans count_msg_def;
 val res = cml_trans forward_msg_def;
 val res = cml_trans backward_msg_def;
 
-(* A line that gives the projection in the other way that is in use *)
-Definition is_ind_line_def:
-  (is_ind_line (INL c::INL i::rest) ⇔ c = «c» ∧ i = «ind») ∧
-  (is_ind_line (_:(mlstring + int) list) ⇔ F)
-End
-
-val res = cml_trans is_ind_line_def;
-
-Definition ind_string_def:
-  ind_string =
-    «c Input file: lines starting with c ind are not supported, use c p show\n»
-End
-
-val res = cml_trans ind_string_def;
-
 (* == Opening and closing the streams ======================================= *)
 
 Theorem file_content_SOME[local]:
@@ -410,95 +395,15 @@ Overload RES = ``λH Q.
 
 (* == The passes ============================================================ *)
 
-Quote add_cakeml:
-  fun has_ind_line is =
-    case input_toks is of
-      None => False
-    | Some l => if is_ind_line l then True else has_ind_line is
-End
-
-Theorem has_ind_line_spec:
-  ∀lines fs.
-  app (p:'ffi ffi_proj) ^(fetch_v"has_ind_line"(get_ml_prog_state()))
-    [is]
-    (STDIO fs * INSTREAM_LINES #"\n" fd is lines fs)
-    (POSTv v. SEP_EXISTS b k lines'.
-      STDIO (forwardFD fs fd k) *
-      INSTREAM_LINES #"\n" fd is lines' (forwardFD fs fd k) *
-      &BOOL b v)
-Proof
-  Induct>>
-  rw[]>>
-  xcf "has_ind_line" (get_ml_prog_state ())
-  >- (
-    xlet`POSTv v. SEP_EXISTS k.
-      STDIO (forwardFD fs fd k) *
-      INSTREAM_LINES #"\n" fd is [] (forwardFD fs fd k) *
-      &OPTION_TYPE (LIST_TYPE (SUM_TYPE STRING_TYPE INT)) NONE v`
-    >- (
-      xapp_spec input_toks_spec>>
-      qexistsl_tac [`emp`,`[]`,`fs`,`fd`]>>
-      xsimpl>>
-      rw[]>>
-      qexists_tac`x`>>
-      xsimpl)>>
-    gvs[OPTION_TYPE_def]>>
-    xmatch>>
-    xcon>>
-    xsimpl>>
-    qexistsl_tac [`F`,`k`,`[]`]>>
-    conj_tac
-    >- EVAL_TAC>>
-    xsimpl)>>
-  xlet`POSTv v. SEP_EXISTS k.
-    STDIO (forwardFD fs fd k) *
-    INSTREAM_LINES #"\n" fd is lines (forwardFD fs fd k) *
-    &OPTION_TYPE (LIST_TYPE (SUM_TYPE STRING_TYPE INT)) (SOME (toks h)) v`
-  >- (
-    xapp_spec input_toks_spec>>
-    qexistsl_tac [`emp`,`h::lines`,`fs`,`fd`]>>
-    xsimpl>>
-    rw[]>>
-    qexists_tac`x`>>
-    xsimpl)>>
-  gvs[OPTION_TYPE_def]>>
-  xmatch>>
-  xlet_autop>>
-  xif
-  >- (
-    xcon>>
-    xsimpl>>
-    qexistsl_tac [`T`,`k`,`lines`]>>
-    conj_tac
-    >- EVAL_TAC>>
-    xsimpl)>>
-  xapp>>
-  xsimpl>>
-  qexistsl_tac [`emp`,`forwardFD fs fd k`]>>
-  xsimpl>>
-  qx_genl_tac [`v`,`b`,`k2`,`ls`]>>
-  strip_tac>>
-  qexistsl_tac [`b`,`k + k2`,`ls`]>>
-  simp[forwardFD_o]>>
-  xsimpl
-QED
-
 (* The number of variables, the shown ones, and the clauses *)
 Quote add_cakeml:
   fun read_formula f =
-    let val is = TextIO.openIn f
-        val ind = has_ind_line is
-        val close = TextIO.closeIn is in
-      if ind then Inl ind_string
-      else
-        case parse_pcnf_full f of
-          Inl err => Inl err
-        | Inr (nv,(ncl,(pr,cs))) =>
-          (case check_proj nv pr of
-            None => Inl bad_proj_string
-          | Some d => Inr (nv,(d,cs)))
-    end
-    handle TextIO.BadFileName => Inl (notfound_string f)
+    case parse_pcnf_full f of
+      Inl err => Inl err
+    | Inr (nv,(ncl,(pr,cs))) =>
+      (case check_proj nv pr of
+        None => Inl bad_proj_string
+      | Some d => Inr (nv,(d,cs)))
 End
 
 Theorem read_formula_spec:
@@ -516,65 +421,15 @@ Theorem read_formula_spec:
 Proof
   rw[]>>
   xcf"read_formula"(get_ml_prog_state()) >>
-  `FILENAME f fv` by fs[FILENAME_def,validArg_def]>>
-  reverse (Cases_on `STD_streams fs`)
-  >- (fs [STDIO_def]>>xpull) >>
-  reverse (Cases_on`consistentFS fs`)
-  >- (fs [STDIO_def,IOFS_def,wfFS_def,consistentFS_def]>>xpull>>metis_tac[]) >>
+  xlet_autop>>
   reverse (Cases_on `inFS_fname fs f`)
   >- (
-    xhandle`POSTe ev.
-      &BadFileName_exn ev *
-      &(~inFS_fname fs f) *
-      STDIO fs`
-    >- (xlet_auto_spec (SOME openIn_STDIO_spec)>>xsimpl)>>
-    fs[BadFileName_exn_def]>>
-    xcases>>rw[]>>
-    xlet_auto>>xsimpl>>
-    xcon>>xsimpl>>
-    qexists_tac`INL (notfound_string f)`>>
-    simp[SUM_TYPE_def])>>
-  qmatch_goalsub_abbrev_tac`$POSTv Qval`>>
-  xhandle`$POSTv Qval`>>
-  xsimpl>>
-  qunabbrev_tac`Qval`>>
-  xlet_auto_spec (SOME (openIn_spec_lines |> Q.GEN `c0` |> Q.SPEC `#"\n"`))>>
-  xsimpl>>
-  qmatch_goalsub_abbrev_tac`STDIO fss`>>
-  qmatch_goalsub_abbrev_tac`INSTREAM_LINES _ fd is lines fss`>>
-  xlet`POSTv v. SEP_EXISTS b k lines'.
-    STDIO (forwardFD fss fd k) *
-    INSTREAM_LINES #"\n" fd is lines' (forwardFD fss fd k) *
-    &BOOL b v`
-  >- (
-    xapp>>
-    qexistsl_tac [`emp`,`lines`,`fss`,`fd`]>>
-    xsimpl)>>
-  xlet`POSTv v. STDIO fs`
-  >- (
-    xapp_spec closeIn_spec_lines >>
-    qexistsl_tac [`emp`,`lines'`,`forwardFD fss fd k`,`fd`,`#"\n"`]>>
-    `3 ≤ fd ∧ fd ≤ fs.maxFD` by (
-      unabbrev_all_tac>>
-      simp[STD_streams_nextFD]>>
-      irule nextFD_maxFD>>
-      simp[])>>
-    `validFileFD fd fss.infds ∧ fss with infds updated_by ADELKEY fd = fs` by (
-      unabbrev_all_tac>>
-      simp[validFileFD_nextFD,openFileFS_ADELKEY_nextFD])>>
-    conj_tac
-    >- simp[Abbr`fss`]>>
-    simp[validFileFD_forwardFD,forwardFD_ADELKEY_same]>>
-    xsimpl)>>
-  xif
-  >- (
-    assume_tac (fetch "-" "ind_string_v_thm")>>
+    gvs[SUM_TYPE_def]>>
+    xmatch>>
     xcon>>
     xsimpl>>
-    qexists_tac`INL ind_string`>>
+    qexists_tac`INL err`>>
     simp[SUM_TYPE_def])>>
-  xlet_autop>>
-  unabbrev_all_tac>>
   simp[get_pcnf_def,parse_pcnf_def]>>
   gvs[parse_vcnf_toks]>>
   namedCases_on`parse_cnf_toks (MAP toks (all_lines_file fs f))` ["","res"]>>
@@ -911,186 +766,15 @@ Proof
   xsimpl
 QED
 
-(* The last use of each clause of proof file p, and the last clause *)
+(* Runs chk on the files p and c, opened side by side *)
 Quote add_cakeml:
-  fun read_proof_uses nv m top p =
-    let val is = TextIO.openInSetBufferSize p proof_buffer_size
-        val pos = Ref 0
-        val res =
-          (let val u = rd_proof_start nv m is pos in
-             Inr (proof_uses nv m top 0 (m+1) (Array.array 1024 0) is pos)
-           end)
-          handle Fail s =>
-            Inl (s ^ "c (while reading the proof file, up to its empty clause)\n")
-        val close = TextIO.closeIn is in
-      res
-    end
-    handle TextIO.BadFileName => Inl (notfound_string p)
-End
-
-Theorem read_proof_uses_spec:
-  FILENAME f fv ∧ NUM nv nvv ∧ NUM m mv ∧ NUM tp topv ∧ hasFreeFD fs
-  ⇒
-  app (p:'ffi ffi_proj) ^(fetch_v"read_proof_uses"(get_ml_prog_state()))
-    [nvv; mv; topv; fv]
-    (STDIO fs)
-    (RES (STDIO fs) (λw. SEP_EXISTS lastv ls sizev len.
-      ARRAY_OF NUM lastv ls *
-      &(w = Conv NONE [lastv; sizev] ∧ NUM len sizev)))
-Proof
-  rw[]>>
-  xcf"read_proof_uses"(get_ml_prog_state ())>>
-  assume_tac proof_buffer_size_v_thm>>
-  reverse (Cases_on `STD_streams fs`)
-  >- (fs [STDIO_def]>>xpull)>>
-  reverse (Cases_on`consistentFS fs`)
-  >- (fs [STDIO_def,IOFS_def,wfFS_def,consistentFS_def]>>xpull>>metis_tac[])>>
-  reverse (Cases_on `inFS_fname fs f`)
-  >- (
-    xhandle`POSTe ev.
-      &BadFileName_exn ev *
-      &(~inFS_fname fs f) *
-      STDIO fs`
-    >- (xlet_auto_spec (SOME openInSetBufferSize_STDIO_spec)>>xsimpl)>>
-    fs[BadFileName_exn_def]>>
-    xcases>>rw[]>>
-    xlet_auto>>xsimpl>>
-    xcon>>xsimpl>>
-    qexists_tac`INL (notfound_string f)`>>
-    simp[SUM_TYPE_def]>>
-    xsimpl)>>
-  drule_all file_content_SOME>>
-  strip_tac>>
-  qmatch_goalsub_abbrev_tac`$POSTv Qval`>>
-  xhandle`$POSTv Qval`>>
-  xsimpl>>
-  qunabbrev_tac`Qval`>>
-  xlet`POSTv is.
-    STDIO (openFileFS f fs ReadMode 0) *
-    INSTREAM_STR (nextFD fs) is cs (openFileFS f fs ReadMode 0)`
-  >- (
-    xapp_spec openInSetBufferSize_spec_str>>
-    simp[]>>
-    metis_tac[])>>
-  qmatch_goalsub_abbrev_tac`STDIO fss`>>
-  qabbrev_tac`fd = nextFD fs`>>
-  xlet`POSTv posv. READ fss fd is posv (0,cs)`
-  >- (
-    xref>>
-    simp[READ_def]>>
-    xsimpl>>
-    rw[]>>
-    qexists_tac`0`>>
-    simp[]>>
-    xsimpl)>>
-  xlet`RES (SEP_EXISTS s. READ fss fd is posv s)
-    (λw. SEP_EXISTS lastv ls sizev len.
-      ARRAY_OF NUM lastv ls *
-      &(w = Conv NONE [lastv; sizev] ∧ NUM len sizev))`
-  >- (
-    xhandle`POSTve
-      (λv. SEP_EXISTS s w lastv ls sizev len.
-        READ fss fd is posv s * ARRAY_OF NUM lastv ls *
-        &(SUM_TYPE STRING_TYPE $= (INR w) v ∧
-          w = Conv NONE [lastv; sizev] ∧ NUM len sizev))
-      (λe. SEP_EXISTS s. READ fss fd is posv s * &Fail_exn e)`
-    >- (
-      xlet`POSTve
-        (λv. SEP_EXISTS s. READ fss fd is posv s * &UNIT_TYPE () v)
-        (λe. SEP_EXISTS s. READ fss fd is posv s * &Fail_exn e)`
-      >- (
-        xapp>>
-        qexistsl_tac [`emp`,`(0,cs)`,`fss`,`fd`]>>
-        conj_tac
-        >- metis_tac[]>>
-        xsimpl>>
-        rw[]>>
-        qexists_tac`x`>>
-        xsimpl)
-      >- (xsimpl>>rw[]>>qexists_tac`x`>>xsimpl)>>
-      xlet`POSTv lastv. ARRAY_OF NUM lastv (REPLICATE 1024 0) *
-        READ fss fd is posv s`
-      >- (
-        xapp_spec (Q.ISPEC`NUM` ARRAY_OF_alloc_spec)>>
-        qexistsl_tac [`READ fss fd is posv s`,`0`,`1024`]>>
-        conj_tac
-        >- simp[NUM_def,INT_def]>>
-        xsimpl)>>
-      xlet_autop>>
-      xlet`POSTve
-        (λv. SEP_EXISTS lastv ls sizev len s2.
-          ARRAY_OF NUM lastv ls * READ fss fd is posv s2 *
-          &(v = Conv NONE [lastv; sizev] ∧ NUM len sizev))
-        (λe. SEP_EXISTS s. READ fss fd is posv s * &Fail_exn e)`
-      >- (
-        xapp>>
-        `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
-        metis_tac[])
-      >- (xsimpl>>rw[]>>qexists_tac`x`>>xsimpl)>>
-      xcon>>
-      xsimpl>>
-      simp[SUM_TYPE_def]>>
-      qexistsl_tac [`s2`,`ls`]>>
-      xsimpl>>
-      metis_tac[])
-    >- (
-      xsimpl>>
-      qx_genl_tac [`v`,`s`,`lastv`,`ls`,`sizev`,`len`]>>
-      strip_tac>>
-      first_assum (irule_at Any)>>
-      qexists_tac`s`>>
-      simp[]>>
-      xsimpl>>
-      qexists_tac`ls`>>
-      xsimpl>>
-      metis_tac[])>>
-    qpat_x_assum`Fail_exn _`
-      (qx_choosel_then [`msg`,`msgv`] strip_assume_tac o
-        REWRITE_RULE [Fail_exn_def])>>
-    xcases>>
-    xlet_autop>>
-    xcon>>
-    xsimpl>>
-    qexistsl_tac [`INL (msg ^ «c (while reading the proof file, up to its empty clause)\n»)`,`s`]>>
-    simp[SUM_TYPE_def]>>
-    xsimpl)>>
-  xlet`POSTv u. STDIO fs *
-    (case r of INL err => emp | INR w =>
-      SEP_EXISTS lastv ls sizev len.
-      ARRAY_OF NUM lastv ls *
-      &(w = Conv NONE [lastv; sizev] ∧ NUM len sizev))`
-  >- (
-    xapp_spec closeIn_READ1_spec>>
-    simp[Abbr`fss`,Abbr`fd`]>>
-    qmatch_goalsub_abbrev_tac`READ _ _ _ _ _ * Hr ==>> _`>>
-    qexistsl_tac [`Hr`,`s`,`posv`,`fs`,`f`]>>
-    simp[]>>
-    xsimpl)>>
-  xvar>>
-  xsimpl>>
-  qexists_tac`r`>>
-  Cases_on`r`>>
-  simp[]>>
-  xsimpl>>
-  qx_genl_tac [`lastv`,`ls`,`sizev`,`len`]>>
-  strip_tac>>
-  qexists_tac`ls`>>
-  xsimpl>>
-  metis_tac[]
-QED
-
-(* Checks proof file p, with circuit file c opened next to it *)
-Quote add_cakeml:
-  fun check_proof_files nv m d cs root top last size c p =
+  fun two_streams p c chk =
     let val is = TextIO.openInSetBufferSize p proof_buffer_size
         val pos = Ref 0
         val res =
           (let val cis = TextIO.openInSetBufferSize c proof_buffer_size
                val cpos = Ref 0
-               val res =
-                 Inr (check_streams nv m d cs root top last size
-                   cis cpos is pos)
-                 handle Fail s => Inl s
+               val res = Inr (chk cis cpos is pos) handle Fail s => Inl s
                val close = TextIO.closeIn cis in
              res
            end)
@@ -1101,26 +785,31 @@ Quote add_cakeml:
     handle TextIO.BadFileName => Inl (notfound_string p)
 End
 
-Theorem check_proof_files_spec:
+(* What chk does on two streams with the contents ps and cs *)
+Definition streams_ok_def:
+  streams_ok (p:'ffi ffi_proj) chkv ps cs Q ⇔
+  ∀fs fd1 is posv fd2 cis cposv.
+    fd1 ≠ fd2 ⇒
+    app p chkv [cis; cposv; is; posv]
+      (READ2 fs fd1 is posv (0,ps) fd2 cis cposv (0,cs))
+      (POSTve
+        (λv. SEP_EXISTS s t. READ2 fs fd1 is posv s fd2 cis cposv t * &Q v)
+        (λe. SEP_EXISTS s t. READ2 fs fd1 is posv s fd2 cis cposv t *
+          &Fail_exn e))
+End
+
+Theorem two_streams_spec:
   FILENAME c cv ∧ FILENAME f fv ∧ two_free_fds fs ∧
-  NUM nv nvv ∧ NUM (LENGTH fml) mv ∧ OPTION_TYPE (LIST_TYPE NUM) d dv ∧
-  LIST_TYPE vcclause_TYPE fml fmlv ∧
-  data_vars nv d ⊆ count (nv + 1) ∧
-  EVERY (λc. EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv) (toList c)) fml ∧
-  get_bdnnf fs c = SOME b ∧ b.nvars = nv ∧
-  NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv ∧ NUM len sizev
+  (∀ps cs. file_content fs f = SOME ps ∧ file_content fs c = SOME cs ⇒
+    streams_ok p chkv ps cs Q)
   ⇒
-  app (p:'ffi ffi_proj) ^(fetch_v"check_proof_files"(get_ml_prog_state()))
-    [nvv; mv; dv; fmlv; rootv; topv; lastv; sizev; cv; fv]
-    (STDIO fs * ARRAY_OF NUM lastv ls)
-    (RES (STDIO fs) (λw.
-      &(UNIT_TYPE () w ∧
-        ∀w. EVERY (satisfies_vcclause w) fml ⇒
-          shown_sat (data_vars nv d) w (bdnnf_dag b) b.root)))
+  app (p:'ffi ffi_proj) ^(fetch_v"two_streams"(get_ml_prog_state()))
+    [fv; cv; chkv]
+    (STDIO fs)
+    (RES (STDIO fs) (λw. &Q w))
 Proof
   strip_tac>>
-  qmatch_goalsub_abbrev_tac`RES _ (λw. &(UNIT_TYPE () w ∧ P))`>>
-  xcf"check_proof_files"(get_ml_prog_state ())>>
+  xcf"two_streams"(get_ml_prog_state ())>>
   assume_tac proof_buffer_size_v_thm>>
   drule two_free_fds_hasFreeFD>>
   strip_tac>>
@@ -1128,14 +817,11 @@ Proof
   >- (fs [STDIO_def]>>xpull)>>
   reverse (Cases_on`consistentFS fs`)
   >- (fs [STDIO_def,IOFS_def,wfFS_def,consistentFS_def]>>xpull>>metis_tac[])>>
-  `∃cs. file_content fs c = SOME cs ∧ parse_bdnnf cs = SOME b` by
-    gvs[get_bdnnf_def,AllCaseEqs()]>>
   reverse (Cases_on `inFS_fname fs f`)
   >- (
     xhandle`POSTe ev.
       &BadFileName_exn ev *
       &(~inFS_fname fs f) *
-      ARRAY_OF NUM lastv ls *
       STDIO fs`
     >- (xlet_auto_spec (SOME openInSetBufferSize_STDIO_spec)>>xsimpl)>>
     fs[BadFileName_exn_def]>>
@@ -1150,24 +836,22 @@ Proof
   xhandle`$POSTv Qval`>>
   xsimpl>>
   qunabbrev_tac`Qval`>>
-  xlet`POSTv is. ARRAY_OF NUM lastv ls *
+  xlet`POSTv is.
     STDIO (openFileFS f fs ReadMode 0) *
     INSTREAM_STR (nextFD fs) is ps (openFileFS f fs ReadMode 0)`
   >- (
     xapp_spec openInSetBufferSize_spec_str>>
-    qexistsl_tac [`ARRAY_OF NUM lastv ls`,`ps`,`f`,`fs`]>>
-    conj_tac
-    >- (
-      simp[]>>
-      metis_tac[])>>
-    xsimpl)>>
+    simp[]>>
+    metis_tac[])>>
   qmatch_goalsub_abbrev_tac`STDIO fss`>>
-  `hasFreeFD fss ∧ nextFD fss ≠ nextFD fs ∧ STD_streams fss ∧
-    file_content fss c = SOME cs` by (
+  `hasFreeFD fss ∧ nextFD fss ≠ nextFD fs ∧ STD_streams fss` by (
     drule_all two_free_fds_opened>>
     simp[Abbr`fss`,STD_streams_openFileFS])>>
+  `file_content fss c = file_content fs c ∧
+    inFS_fname fss c = inFS_fname fs c` by
+    simp[Abbr`fss`,inFS_fname_def]>>
   qabbrev_tac`fd = nextFD fs`>>
-  xlet`POSTv posv. ARRAY_OF NUM lastv ls * READ fss fd is posv (0,ps)`
+  xlet`POSTv posv. READ fss fd is posv (0,ps)`
   >- (
     xref>>
     simp[READ_def]>>
@@ -1177,33 +861,54 @@ Proof
     simp[]>>
     xsimpl)>>
   xlet`RES (SEP_EXISTS s. READ fss fd is posv s)
-    (λw. &(UNIT_TYPE () w ∧ P))`
+    (λw. &Q w)`
   >- (
+    reverse (Cases_on `inFS_fname fs c`)
+    >- (
+      xhandle`POSTe ev. READ fss fd is posv (0,ps) * &BadFileName_exn ev`
+      >- (
+        xlet`POSTe ev. READ fss fd is posv (0,ps) * &BadFileName_exn ev`
+        >- (
+          simp[READ_HELD]>>
+          xpull>>
+          xapp_spec openInSetBufferSize_STDIO_spec>>
+          qexistsl_tac [`HELD fss k fd is posv (0,ps)`,`c`,`forwardFD fss fd k`]>>
+          `inFS_fname (forwardFD fss fd k) c = inFS_fname fs c` by
+            fs[inFS_fname_def]>>
+          conj_tac
+          >- (
+            fs[]>>
+            metis_tac[])>>
+          xsimpl>>
+          rw[]>>
+          qexists_tac`k`>>
+          xsimpl)>>
+        xsimpl)>>
+      fs[BadFileName_exn_def]>>
+      xcases>>
+      xlet_autop>>
+      xcon>>
+      xsimpl>>
+      qexistsl_tac [`INL (notfound_string c)`,`(0,ps)`]>>
+      simp[SUM_TYPE_def]>>
+      xsimpl)>>
+    `∃cs. file_content fs c = SOME cs` by metis_tac[file_content_SOME]>>
     qmatch_goalsub_abbrev_tac`$POSTv Qval`>>
     xhandle`$POSTv Qval`>>
     xsimpl>>
     qunabbrev_tac`Qval`>>
     xlet`POSTv cis. SEP_EXISTS k.
-      ARRAY_OF NUM lastv ls *
       STDIO (forwardFD (openFileFS c fss ReadMode 0) fd k) *
       HELD (openFileFS c fss ReadMode 0) k fd is posv (0,ps) *
       INSTREAM_STR (nextFD fss) cis cs
         (forwardFD (openFileFS c fss ReadMode 0) fd k)`
     >- (
       xapp_spec openIn_READ_spec>>
-      qexistsl_tac [`ARRAY_OF NUM lastv ls`,`(0,ps)`,`posv`,`is`,`fss`,`fd`,
-        `cs`,`c`]>>
-      conj_tac
-      >- (
-        simp[]>>
-        metis_tac[])>>
-      xsimpl>>
-      qx_genl_tac [`cis`,`k`]>>
-      qexists_tac`k`>>
-      xsimpl)>>
+      simp[]>>
+      metis_tac[])>>
     qmatch_goalsub_abbrev_tac`STDIO (forwardFD fst fd k)`>>
     qabbrev_tac`cfd = nextFD fss`>>
-    xlet`POSTv cposv. ARRAY_OF NUM lastv ls *
+    xlet`POSTv cposv.
       READ2 fst fd is posv (0,ps) cfd cis cposv (0,cs)`
     >- (
       xref>>
@@ -1214,30 +919,25 @@ Proof
       simp[]>>
       xsimpl)>>
     xlet`RES (SEP_EXISTS s t. READ2 fst fd is posv s cfd cis cposv t)
-      (λw. &(UNIT_TYPE () w ∧ P))`
+      (λw. &Q w)`
     >- (
       xhandle`POSTve
         (λv. SEP_EXISTS s t w.
           READ2 fst fd is posv s cfd cis cposv t *
-          &(SUM_TYPE STRING_TYPE $= (INR w) v ∧ UNIT_TYPE () w ∧ P))
+          &(SUM_TYPE STRING_TYPE $= (INR w) v ∧ Q w))
         (λe. SEP_EXISTS s t.
           READ2 fst fd is posv s cfd cis cposv t * &Fail_exn e)`
       >- (
         xlet`POSTve
           (λw. SEP_EXISTS s t.
-            READ2 fst fd is posv s cfd cis cposv t * &(UNIT_TYPE () w ∧ P))
+            READ2 fst fd is posv s cfd cis cposv t * &Q w)
           (λe. SEP_EXISTS s t.
             READ2 fst fd is posv s cfd cis cposv t * &Fail_exn e)`
         >- (
+          `streams_ok p chkv ps cs Q` by simp[]>>
+          fs[streams_ok_def]>>
           xapp>>
-          qexistsl_tac [`emp`,`(0,ps)`,`nv`,`ls`,`fst`,`fml`,`cfd`,`fd`,
-            `cs`,`d`,`b`]>>
-          conj_tac
-          >- (
-            simp[]>>
-            metis_tac[])>>
-          simp[]>>
-          xsimpl)
+          simp[])
         >- xsimpl>>
         xcon>>
         xsimpl>>
@@ -1262,7 +962,7 @@ Proof
       simp[SUM_TYPE_def]>>
       xsimpl)>>
     xlet`POSTv u. READ fss fd is posv s *
-      (case r of INL err => emp | INR w => &(UNIT_TYPE () w ∧ P))`
+      (case r of INL err => emp | INR w => &Q w)`
     >- (
       xapp_spec closeIn_READ2_spec>>
       qmatch_goalsub_abbrev_tac`READ2 _ _ _ _ _ _ _ _ _ * Hr ==>> _`>>
@@ -1277,7 +977,7 @@ Proof
     simp[]>>
     xsimpl)>>
   xlet`POSTv u. STDIO fs *
-    (case r of INL err => emp | INR w => &(UNIT_TYPE () w ∧ P))`
+    (case r of INL err => emp | INR w => &Q w)`
   >- (
     xapp_spec closeIn_READ1_spec>>
     simp[Abbr`fss`,Abbr`fd`]>>
@@ -1291,6 +991,163 @@ Proof
   Cases_on`r`>>
   simp[]>>
   xsimpl
+QED
+
+(*** The circuit file is read more than once in a full run ***)
+
+(* The next k characters of the two streams are the same *)
+Quote add_cakeml:
+  fun same_start k cis is =
+    if k = 0 then True
+    else
+      case TextIO.input1 cis of
+        None => rd_is_end is
+      | Some c =>
+        case TextIO.input1 is of
+          None => False
+        | Some d => if c = d then same_start (k-1) cis is else False
+End
+
+Theorem same_start_spec:
+  ∀k kv s t.
+  NUM k kv ∧ fd1 ≠ fd2
+  ⇒
+  app (p:'ffi ffi_proj) ^(fetch_v"same_start"(get_ml_prog_state()))
+    [kv; cis; is]
+    (READ2 fs fd1 is posv s fd2 cis cposv t)
+    (POSTv v. SEP_EXISTS s' t'. READ2 fs fd1 is posv s' fd2 cis cposv t' *
+      &(∃b. BOOL b v))
+Proof
+  Induct>>
+  rw[]>>
+  xcf "same_start" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xif>>
+  asm_exists_tac>>
+  simp[]
+  >- (
+    xcon>>
+    xsimpl>>
+    qexistsl_tac [`s`,`t`]>>
+    conj_tac
+    >- (
+      qexists_tac`T`>>
+      EVAL_TAC)>>
+    xsimpl)>>
+  xlet`POSTv chv. READ2 fs fd1 is posv s fd2 cis cposv (FST t,TL (SND t)) *
+    &OPTION_TYPE CHAR (oHD (SND t)) chv`
+  >- (
+    simp[READ2_snd]>>
+    xpull>>
+    xapp_spec input1_READ>>
+    qexistsl_tac [`HELD fs k' fd1 is posv s`,`t`,`cposv`,`forwardFD fs fd1 k'`,
+      `fd2`]>>
+    xsimpl>>
+    rw[]>>
+    qexists_tac`k'`>>
+    xsimpl)>>
+  qabbrev_tac`t1 = (FST t,TL (SND t))`>>
+  Cases_on`SND t`>>
+  gvs[OPTION_TYPE_def]>>
+  xmatch
+  >- (
+    simp[READ2_fst]>>
+    xpull>>
+    xapp>>
+    qexistsl_tac [`HELD fs k' fd2 cis cposv t1`,`s`,`posv`,`forwardFD fs fd2 k'`,
+      `fd1`]>>
+    xsimpl>>
+    rw[]>>
+    qexistsl_tac [`s`,`t1`,`k'`]>>
+    conj_tac
+    >- metis_tac[]>>
+    xsimpl)>>
+  xlet`POSTv chv. READ2 fs fd1 is posv (FST s,TL (SND s)) fd2 cis cposv t1 *
+    &OPTION_TYPE CHAR (oHD (SND s)) chv`
+  >- (
+    simp[READ2_fst]>>
+    xpull>>
+    xapp_spec input1_READ>>
+    qexistsl_tac [`HELD fs k' fd2 cis cposv t1`,`s`,`posv`,`forwardFD fs fd2 k'`,
+      `fd1`]>>
+    xsimpl>>
+    rw[]>>
+    qexists_tac`k'`>>
+    xsimpl)>>
+  qabbrev_tac`s1 = (FST s,TL (SND s))`>>
+  Cases_on`SND s`>>
+  gvs[OPTION_TYPE_def]>>
+  xmatch
+  >- (
+    xcon>>
+    xsimpl>>
+    qexistsl_tac [`s1`,`t1`]>>
+    conj_tac
+    >- (
+      qexists_tac`F`>>
+      EVAL_TAC)>>
+    xsimpl)>>
+  xlet_auto
+  >- (
+    xsimpl>>
+    simp[EqualityType_NUM_BOOL])>>
+  xif
+  >- (
+    xlet_autop>>
+    xapp>>
+    simp[])>>
+  xcon>>
+  xsimpl>>
+  qexistsl_tac [`s1`,`t1`]>>
+  conj_tac
+  >- (
+    qexists_tac`F`>>
+    EVAL_TAC)>>
+  xsimpl
+QED
+
+Definition not_a_file_string_def:
+  not_a_file_string =
+    «c The circuit is read more than once without --forward, so it cannot be a pipe\n»
+End
+
+val res = cml_trans not_a_file_string_def;
+
+(* cis and is are the same file. A pipe continues in the second one, which does
+  not have the start of the circuit then. *)
+Quote add_cakeml:
+  fun same_file cis cpos is pos =
+    if same_start 8 cis is then () else raise Fail not_a_file_string
+End
+
+Theorem same_file_ok:
+  streams_ok (p:'ffi ffi_proj) ^(fetch_v"same_file"(get_ml_prog_state()))
+    ps cs (UNIT_TYPE ())
+Proof
+  rw[streams_ok_def]>>
+  xcf "same_file" (get_ml_prog_state ())>>
+  assume_tac (fetch "-" "not_a_file_string_v_thm")>>
+  xlet`POSTv v. SEP_EXISTS s t. READ2 fs fd1 is posv s fd2 cis cposv t *
+    &(∃b. BOOL b v)`
+  >- (
+    xapp>>
+    conj_tac
+    >- simp[]>>
+    qexists_tac`8`>>
+    simp[NUM_def,INT_def])>>
+  xif
+  >- (
+    xcon>>
+    xsimpl>>
+    qexistsl_tac [`s`,`t`]>>
+    xsimpl)>>
+  xlet_autop>>
+  xraise>>
+  xsimpl>>
+  simp[Fail_exn_def]>>
+  qexistsl_tac [`s`,`t`]>>
+  xsimpl>>
+  metis_tac[]
 QED
 
 (* == What the passes say about the files =================================== *)
@@ -1324,12 +1181,13 @@ Proof
 QED
 
 Theorem forward_sem_intro:
-  get_pcnf fs f = SOME (nv,d,fml) ∧ get_bdnnf fs c = SOME b ∧ b.nvars = nv ∧
-  (∀w. EVERY (satisfies_vcclause w) (conv_cfml fml) ⇒
-    shown_sat (data_vars nv d) w (bdnnf_dag b) b.root) ⇒
+  get_pcnf fs f = SOME (nv,d,fml) ∧ file_content fs c = SOME cs ∧
+  proof_ok nv (data_vars nv d) cs (conv_cfml fml) ⇒
   forward_sem fs f c forward_msg
 Proof
-  rw[forward_sem_def,circuit_models_def,formula_models_def]>>
+  rw[forward_sem_def,circuit_models_def,formula_models_def,proof_ok_def,
+    get_bdnnf_def]>>
+  simp[]>>
   drule get_pcnf_conv>>
   rw[]>>
   irule shown_sat_models>>
@@ -1359,65 +1217,105 @@ QED
 
 (* == The three kinds of run ================================================ *)
 
-(* A circuit that is always true needs no proof *)
 Quote add_cakeml:
-  fun run_forward nv d cs root top c p =
-    if root = 1 then Inr ()
-    else
-      let val m = List.length cs in
-        case read_proof_uses nv m top p of
-          Inl err => Inl err
-        | Inr (last,size) =>
-          check_proof_files nv m d cs root top last size c p
-      end
+  fun run_forward nv d cs c p =
+    let
+      val m = List.length cs
+      fun chk cis cpos is pos = check_streams nv m d cs cis cpos is pos
+    in
+      two_streams p c chk
+    end
 End
 
 Theorem run_forward_spec:
-  FILENAME c cv ∧ FILENAME f fv ∧ two_free_fds fs ∧
+  FILENAME c cv ∧ FILENAME q qv ∧ two_free_fds fs ∧
   NUM nv nvv ∧ OPTION_TYPE (LIST_TYPE NUM) d dv ∧
-  LIST_TYPE vcclause_TYPE fml fmlv ∧
-  data_vars nv d ⊆ count (nv + 1) ∧
-  EVERY (λc. EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv) (toList c)) fml ∧
-  get_bdnnf fs c = SOME b ∧ b.nvars = nv ∧
-  NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv
+  LIST_TYPE vcclause_TYPE (conv_cfml fml) fmlv ∧
+  get_pcnf fs f = SOME (nv,d,fml)
   ⇒
   app (p:'ffi ffi_proj) ^(fetch_v"run_forward"(get_ml_prog_state()))
-    [nvv; dv; fmlv; rootv; topv; cv; fv]
+    [nvv; dv; fmlv; cv; qv]
     (STDIO fs)
     (RES (STDIO fs) (λw.
-      &(UNIT_TYPE () w ∧
-        ∀w. EVERY (satisfies_vcclause w) fml ⇒
-          shown_sat (data_vars nv d) w (bdnnf_dag b) b.root)))
+      &(UNIT_TYPE () w ∧ forward_sem fs f c forward_msg)))
 Proof
   strip_tac>>
   xcf"run_forward"(get_ml_prog_state ())>>
+  reverse (Cases_on`consistentFS fs`)
+  >- (fs [STDIO_def,IOFS_def,wfFS_def,consistentFS_def]>>xpull>>metis_tac[])>>
+  drule get_pcnf_conv>>
+  strip_tac>>
   xlet_autop>>
-  xif
+  xfun_spec`chk`
+    `∀ps cs. file_content fs c = SOME cs ⇒
+      streams_ok p chk ps cs (λw. UNIT_TYPE () w ∧
+        forward_sem fs f c forward_msg)`
   >- (
-    xlet_autop>>
-    xcon>>
+    rw[streams_ok_def]>>
+    first_x_assum match_mp_tac>>
+    xapp>>
+    qexistsl_tac [`emp`,`(0,ps)`,`nv`,`fs'`,`conv_cfml fml`,`fd2`,`fd1`,`cs`,
+      `d`]>>
+    conj_tac
+    >- simp[]>>
     xsimpl>>
-    qexists_tac`INR uv`>>
-    simp[SUM_TYPE_def]>>
-    xsimpl>>
-    rw[]>>
-    irule shown_sat_true>>
-    gvs[get_bdnnf_def,AllCaseEqs()]>>
-    metis_tac[parse_bdnnf_ok])>>
-  xlet_autop>>
-  xlet`RES (STDIO fs) (λw. SEP_EXISTS lastv ls sizev len.
-      ARRAY_OF NUM lastv ls *
-      &(w = Conv NONE [lastv; sizev] ∧ NUM len sizev))`
+    qx_genl_tac [`u`,`s`,`t`]>>
+    strip_tac>>
+    qexistsl_tac [`s`,`t`]>>
+    conj_tac
+    >- metis_tac[forward_sem_intro]>>
+    xsimpl)>>
+  xapp>>
+  qexistsl_tac [`emp`,`fs`,
+    `λw. UNIT_TYPE () w ∧ forward_sem fs f c forward_msg`]>>
+  conj_tac
+  >- metis_tac[]>>
+  xsimpl
+QED
+
+(* Reads circuit file c twice *)
+Quote add_cakeml:
+  fun count_circuit nv d cs c =
+    case read_uses nv c of
+      Inl err => Inl err
+    | Inr (last,(root,top)) => run_backward nv d cs last root top c
+End
+
+Theorem count_circuit_spec:
+  FILENAME c cv ∧ hasFreeFD fs ∧
+  NUM nv nvv ∧ OPTION_TYPE (LIST_TYPE NUM) d dv ∧
+  LIST_TYPE vcclause_TYPE (conv_cfml fml) fmlv ∧
+  get_pcnf fs f = SOME (nv,d,fml)
+  ⇒
+  app (p:'ffi ffi_proj) ^(fetch_v"count_circuit"(get_ml_prog_state()))
+    [nvv; dv; fmlv; cv]
+    (STDIO fs)
+    (RES (STDIO fs) (λw.
+      &(∃n. NUM n w ∧ backward_sem fs f c (backward_msg n))))
+Proof
+  strip_tac>>
+  xcf"count_circuit"(get_ml_prog_state ())>>
+  drule get_pcnf_conv>>
+  strip_tac>>
+  xlet`RES (STDIO fs) (λw. SEP_EXISTS lastv ls rootv topv b.
+    ARRAY_OF NUM lastv ls *
+    &(w = Conv NONE [lastv; Conv NONE [rootv; topv]] ∧
+      get_bdnnf fs c = SOME b ∧ b.nvars = nv ∧
+      NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv))`
   >- (
     xapp>>
-    qexistsl_tac [`emp`,`fs`]>>
-    conj_tac
-    >- metis_tac[two_free_fds_hasFreeFD]>>
+    qexistsl_tac [`emp`,`nv`,`fs`,`c`]>>
+    simp[]>>
     xsimpl>>
     qx_genl_tac [`v`,`r`]>>
     strip_tac>>
     qexists_tac`r`>>
+    Cases_on`r`>>
     simp[]>>
+    xsimpl>>
+    qx_genl_tac [`lastv`,`ls`,`rootv`,`topv`,`b`]>>
+    strip_tac>>
+    qexists_tac`ls`>>
     xsimpl)>>
   namedCases_on`r` ["err","w"]>>
   fs[SUM_TYPE_def]
@@ -1429,22 +1327,22 @@ Proof
     simp[SUM_TYPE_def]>>
     xsimpl)>>
   xpull>>
-  gvs[]>>
+  qpat_x_assum`w = _` SUBST_ALL_TAC>>
   xmatch>>
   xapp>>
-  qexistsl_tac [`emp`,`b.nvars`,`ls`,`fs`,`fml`,`d`,`b`]>>
+  qexistsl_tac [`emp`,`nv`,`ls`,`fs`,`conv_cfml fml`,`d`,`b`]>>
   conj_tac
   >- (
     simp[]>>
     metis_tac[])>>
   xsimpl>>
-  qx_genl_tac [`v`,`r`]>>
+  qx_genl_tac [`resv`,`r`]>>
   strip_tac>>
   qexists_tac`r`>>
   Cases_on`r`>>
   simp[]>>
   xsimpl>>
-  metis_tac[]
+  metis_tac[backward_sem_intro]
 QED
 
 (* The output of a run on formula file f, circuit file c and proof file p *)
@@ -1453,23 +1351,23 @@ Quote add_cakeml:
     case read_formula f of
       Inl err => Inl err
     | Inr (nv,(d,cs)) =>
-      case read_uses nv c of
-        Inl err => Inl err
-      | Inr (last,(root,top)) =>
-        case mode of
-          Forward =>
-            (case run_forward nv d cs root top c p of
-              Inl err => Inl err
-            | Inr u => Inr forward_msg)
-        | Backward =>
-            (case run_backward nv d cs last root top c of
-              Inl err => Inl err
-            | Inr n => Inr (backward_msg n))
-        | Full =>
-            (case run_backward nv d cs last root top c of
+      case mode of
+        Forward =>
+          (case run_forward nv d cs c p of
+            Inl err => Inl err
+          | Inr u => Inr forward_msg)
+      | Backward =>
+          (case count_circuit nv d cs c of
+            Inl err => Inl err
+          | Inr n => Inr (backward_msg n))
+      | Full =>
+          (case two_streams c c same_file of
+            Inl err => Inl err
+          | Inr u =>
+            case count_circuit nv d cs c of
               Inl err => Inl err
             | Inr n =>
-              case run_forward nv d cs root top c p of
+              case run_forward nv d cs c p of
                 Inl err => Inl err
               | Inr u => Inr (count_msg n))
 End
@@ -1522,28 +1420,27 @@ Proof
   rename1`NUM nv nvv`>>
   rename1`LIST_TYPE vcclause_TYPE (conv_cfml fml) fmlv`>>
   rename1`OPTION_TYPE _ d dv`>>
-  drule get_pcnf_conv>>
-  strip_tac>>
   xmatch>>
-  xlet`RES (STDIO fs) (λw. SEP_EXISTS lastv ls rootv topv b.
-    ARRAY_OF NUM lastv ls *
-    &(w = Conv NONE [lastv; Conv NONE [rootv; topv]] ∧
-      get_bdnnf fs c = SOME b ∧ b.nvars = nv ∧
-      NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv))`
+  Cases_on`mode`>>
+  fs[fetch "-" "DDNNF_ARRAYFULLPROG_MODE_TYPE_def",mode_sem_def]
+  >~ [`forward_sem`]
+  >- suspend "Forward"
+  >~ [`backward_sem`]
+  >- suspend "Backward"
+  >- suspend "Full"
+QED
+
+Resume check_files_spec[Forward]:
+  xmatch>>
+  xlet`RES (STDIO fs) (λw.
+    &(UNIT_TYPE () w ∧ forward_sem fs f c forward_msg))`
   >- (
     xapp>>
-    qexistsl_tac [`emp`,`nv`,`fs`,`c`]>>
-    simp[]>>
-    xsimpl>>
-    qx_genl_tac [`v`,`r`]>>
-    strip_tac>>
-    qexists_tac`r`>>
-    Cases_on`r`>>
-    simp[]>>
-    xsimpl>>
-    qx_genl_tac [`lastv`,`ls`,`rootv`,`topv`,`b`]>>
-    strip_tac>>
-    qexists_tac`ls`>>
+    qexistsl_tac [`emp`,`fs`,`f`,`c`]>>
+    conj_tac
+    >- (
+      fs[]>>
+      metis_tac[])>>
     xsimpl)>>
   namedCases_on`r` ["err","w"]>>
   fs[SUM_TYPE_def]
@@ -1554,159 +1451,111 @@ Proof
     qexists_tac`INL err`>>
     simp[SUM_TYPE_def])>>
   xpull>>
-  qpat_x_assum`w = _` SUBST_ALL_TAC>>
   xmatch>>
-  Cases_on`mode`>>
-  fs[fetch "-" "DDNNF_ARRAYFULLPROG_MODE_TYPE_def",mode_sem_def]
-  >~ [`forward_sem`]
-  >- (
-    xmatch>>
-    xlet`RES (STDIO fs) (λw.
-      &(UNIT_TYPE () w ∧
-        ∀w. EVERY (satisfies_vcclause w) (conv_cfml fml) ⇒
-          shown_sat (data_vars nv d) w (bdnnf_dag b) b.root))`
-    >- (
-      xapp>>
-      qexistsl_tac [`ARRAY_OF NUM lastv ls`,`nv`,`fs`,`conv_cfml fml`,`d`,`b`]>>
-      conj_tac
-      >- (
-        simp[]>>
-        metis_tac[])>>
-      xsimpl>>
-      qx_genl_tac [`v`,`r`]>>
-      strip_tac>>
-      qexists_tac`r`>>
-      Cases_on`r`>>
-      simp[]>>
-      xsimpl>>
-      metis_tac[])>>
-    namedCases_on`r` ["err","w"]>>
-    fs[SUM_TYPE_def]
-    >- (
-      xmatch>>
-      xcon>>
-      xsimpl>>
-      qexists_tac`INL err`>>
-      simp[SUM_TYPE_def])>>
-    xpull>>
-    `forward_sem fs f c forward_msg` by metis_tac[forward_sem_intro]>>
-    xmatch>>
-    assume_tac (fetch "-" "forward_msg_v_thm")>>
-    xcon>>
-    xsimpl>>
-    qexists_tac`INR forward_msg`>>
-    simp[SUM_TYPE_def])
-  >~ [`backward_sem`]
-  >- (
-    xmatch>>
-    xlet`RES (STDIO fs) (λw.
-      &(NUM (count_models nv d (circuit_models b)) w ∧
-        ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
-        ∀w. sat w (bdnnf_dag b) b.root ⇒
-          EVERY (satisfies_vcclause w) (conv_cfml fml)))`
-    >- (
-      xapp>>
-      qexistsl_tac [`emp`,`nv`,`ls`,`fs`,`conv_cfml fml`,`d`,`b`]>>
-      conj_tac
-      >- (
-        simp[]>>
-        metis_tac[])>>
-      xsimpl>>
-      qx_genl_tac [`v`,`r`]>>
-      strip_tac>>
-      qexists_tac`r`>>
-      Cases_on`r`>>
-      simp[]>>
-      xsimpl)>>
-    namedCases_on`r` ["err","w"]>>
-    fs[SUM_TYPE_def]
-    >- (
-      xmatch>>
-      xcon>>
-      xsimpl>>
-      qexists_tac`INL err`>>
-      simp[SUM_TYPE_def])>>
-    xpull>>
-    qabbrev_tac`n = count_models nv d (circuit_models b)`>>
-    `backward_sem fs f c (backward_msg n)` by
-      metis_tac[backward_sem_intro]>>
-    xmatch>>
-    xlet_autop>>
-    xcon>>
-    xsimpl>>
-    qexists_tac`INR (backward_msg n)`>>
-    simp[SUM_TYPE_def,Abbr`n`])
-  >- (
-    xmatch>>
-    xlet`RES (STDIO fs) (λw.
-      &(NUM (count_models nv d (circuit_models b)) w ∧
-        ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
-        ∀w. sat w (bdnnf_dag b) b.root ⇒
-          EVERY (satisfies_vcclause w) (conv_cfml fml)))`
-    >- (
-      xapp>>
-      qexistsl_tac [`emp`,`nv`,`ls`,`fs`,`conv_cfml fml`,`d`,`b`]>>
-      conj_tac
-      >- (
-        simp[]>>
-        metis_tac[])>>
-      xsimpl>>
-      qx_genl_tac [`v`,`r`]>>
-      strip_tac>>
-      qexists_tac`r`>>
-      Cases_on`r`>>
-      simp[]>>
-      xsimpl)>>
-    namedCases_on`r` ["err","w"]>>
-    fs[SUM_TYPE_def]
-    >- (
-      xmatch>>
-      xcon>>
-      xsimpl>>
-      qexists_tac`INL err`>>
-      simp[SUM_TYPE_def])>>
-    xpull>>
-    qabbrev_tac`n = count_models nv d (circuit_models b)`>>
-    `backward_sem fs f c (backward_msg n)` by
-      metis_tac[backward_sem_intro]>>
-    xmatch>>
-    xlet`RES (STDIO fs) (λw.
-      &(UNIT_TYPE () w ∧
-        ∀w. EVERY (satisfies_vcclause w) (conv_cfml fml) ⇒
-          shown_sat (data_vars nv d) w (bdnnf_dag b) b.root))`
-    >- (
-      xapp>>
-      qexistsl_tac [`emp`,`nv`,`fs`,`conv_cfml fml`,`d`,`b`]>>
-      conj_tac
-      >- (
-        simp[]>>
-        metis_tac[])>>
-      xsimpl>>
-      qx_genl_tac [`v`,`r`]>>
-      strip_tac>>
-      qexists_tac`r`>>
-      Cases_on`r`>>
-      simp[]>>
-      xsimpl>>
-      metis_tac[])>>
-    namedCases_on`r` ["err","w"]>>
-    fs[SUM_TYPE_def]
-    >- (
-      xmatch>>
-      xcon>>
-      xsimpl>>
-      qexists_tac`INL err`>>
-      simp[SUM_TYPE_def])>>
-    xpull>>
-    `forward_sem fs f c forward_msg` by metis_tac[forward_sem_intro]>>
-    xmatch>>
-    `full_sem fs f c (count_msg n)` by metis_tac[full_sem_intro]>>
-    xlet_autop>>
-    xcon>>
-    xsimpl>>
-    qexists_tac`INR (count_msg n)`>>
-    simp[SUM_TYPE_def,Abbr`n`])
+  assume_tac (fetch "-" "forward_msg_v_thm")>>
+  xcon>>
+  xsimpl>>
+  qexists_tac`INR forward_msg`>>
+  simp[SUM_TYPE_def]
 QED
+
+Resume check_files_spec[Backward]:
+  xmatch>>
+  xlet`RES (STDIO fs) (λw.
+    &(∃n. NUM n w ∧ backward_sem fs f c (backward_msg n)))`
+  >- (
+    xapp>>
+    qexistsl_tac [`emp`,`fs`,`f`,`c`]>>
+    conj_tac
+    >- (
+      fs[]>>
+      metis_tac[])>>
+    xsimpl)>>
+  namedCases_on`r` ["err","w"]>>
+  fs[SUM_TYPE_def]
+  >- (
+    xmatch>>
+    xcon>>
+    xsimpl>>
+    qexists_tac`INL err`>>
+    simp[SUM_TYPE_def])>>
+  xpull>>
+  xmatch>>
+  xlet_autop>>
+  xcon>>
+  xsimpl>>
+  qexists_tac`INR (backward_msg n)`>>
+  simp[SUM_TYPE_def]
+QED
+
+Resume check_files_spec[Full]:
+  xmatch>>
+  xlet`RES (STDIO fs) (λw. &UNIT_TYPE () w)`
+  >- (
+    xapp>>
+    qexistsl_tac [`emp`,`fs`,`UNIT_TYPE ()`]>>
+    conj_tac
+    >- metis_tac[same_file_ok]>>
+    xsimpl)>>
+  namedCases_on`r` ["err","w"]>>
+  fs[SUM_TYPE_def]
+  >- (
+    xmatch>>
+    xcon>>
+    xsimpl>>
+    qexists_tac`INL err`>>
+    simp[SUM_TYPE_def])>>
+  xpull>>
+  xmatch>>
+  xlet`RES (STDIO fs) (λw.
+    &(∃n. NUM n w ∧ backward_sem fs f c (backward_msg n)))`
+  >- (
+    xapp>>
+    qexistsl_tac [`emp`,`fs`,`f`,`c`]>>
+    conj_tac
+    >- (
+      fs[]>>
+      metis_tac[])>>
+    xsimpl)>>
+  namedCases_on`r` ["err","w"]>>
+  fs[SUM_TYPE_def]
+  >- (
+    xmatch>>
+    xcon>>
+    xsimpl>>
+    qexists_tac`INL err`>>
+    simp[SUM_TYPE_def])>>
+  xpull>>
+  xmatch>>
+  xlet`RES (STDIO fs) (λw.
+    &(UNIT_TYPE () w ∧ forward_sem fs f c forward_msg))`
+  >- (
+    xapp>>
+    qexistsl_tac [`emp`,`fs`,`f`,`c`]>>
+    conj_tac
+    >- (
+      fs[]>>
+      metis_tac[])>>
+    xsimpl)>>
+  namedCases_on`r` ["err","w"]>>
+  fs[SUM_TYPE_def]
+  >- (
+    xmatch>>
+    xcon>>
+    xsimpl>>
+    qexists_tac`INL err`>>
+    simp[SUM_TYPE_def])>>
+  xpull>>
+  xmatch>>
+  `full_sem fs f c (count_msg n)` by metis_tac[full_sem_intro]>>
+  xlet_autop>>
+  xcon>>
+  xsimpl>>
+  qexists_tac`INR (count_msg n)`>>
+  simp[SUM_TYPE_def]
+QED
+
+Finalise check_files_spec;
 
 Quote add_cakeml:
   fun print_check mode f c p =

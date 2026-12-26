@@ -2,7 +2,7 @@
   Checks a circuit against a CNF in one pass over its nodes: every node gets
   a row of bits, for the variables below it and the clauses it implies, and a
   count of its models. Defines the clauses of a proof that a circuit has every
-  model of a CNF.
+  model of a CNF, and decodes the steps of such a proof.
 *)
 Theory ddnnf_check
 Ancestors
@@ -1356,46 +1356,395 @@ Datatype:
   | Delete (num list)
 End
 
-(* The node that a proof mentions after node i, given their difference as a
-  zigzag number: 2 * d for d, 2 * d - 1 for -d. It must be from 2 to
-  top - 1. *)
-Definition move_node_def:
-  move_node top i z =
-  let d = (z + 1) DIV 2 in
-  if z MOD 2 = 0 then
-    if 2 ≤ i + d ∧ i + d < top then SOME (i + d) else NONE
-  else
-    if d ≤ i ∧ 2 ≤ i - d ∧ i - d < top then SOME (i - d) else NONE
+(* Codes below 2 ** 30 are taken apart with masks and shifts *)
+Definition half_def:
+  half c = smallnum_shift_right c 1
 End
 
-(* A literal of a clause, given its code c, with the variable u before it in
-  the clause (0 for none) and the node i mentioned last, both updated. A
-  variable is given by its difference to u. *)
-Definition decode_lit_def:
-  decode_lit nv top u i c =
-  let neg = (2 ≤ c MOD 4) in
-  let x = c DIV 4 in
-  if c MOD 2 = 0 then
-    let v = u + x in
-    if 1 ≤ v ∧ v ≤ nv then SOME ((if neg then -&v else &v):int, (v, i))
-    else NONE
-  else
-    case move_node top i x of
-      NONE => NONE
-    | SOME j =>
-      SOME (if neg then -&(node_var nv j) else &(node_var nv j), (u, j))
+Definition is_odd_def:
+  is_odd c ⇔ smallnum_eq (smallnum_and c 1) 1
 End
 
-(* A clause id, given its code h in the step that has the id id. The formula
-  has the clauses 1..m. *)
-Definition decode_id_def:
-  decode_id m id h =
-  let x = h DIV 2 in
-  if h MOD 2 = 0 then
-    if 1 ≤ x ∧ x < id then SOME (id - x) else NONE
-  else
-    if 1 ≤ x ∧ x ≤ m then SOME x else NONE
+Theorem half_eq:
+  half c = c DIV 2
+Proof
+  simp[half_def,smallnum_shift_right_def]
+QED
+
+Theorem is_odd_eq:
+  is_odd c ⇔ c MOD 2 ≠ 0
+Proof
+  `smallnum_and c 1 = c MOD 2` by
+    metis_tac[smallnum_and_mod,EVAL ``2 ** 1 - 1n``,EVAL ``2n ** 1``]>>
+  `c MOD 2 < 2` by simp[]>>
+  simp[is_odd_def,smallnum_eq_def]
+QED
+
+Definition quarter_def:
+  quarter c = smallnum_shift_right c 2
 End
+
+Definition is_neg_def:
+  is_neg c ⇔ smallnum_eq (smallnum_and c 2) 2
+End
+
+(* The same for codes of any size *)
+Definition div2_def:
+  div2 c = if c < 1073741824 then half c else c DIV 2
+End
+
+Theorem div2_eq[simp]:
+  div2 c = c DIV 2
+Proof
+  rw[div2_def,half_eq]
+QED
+
+(***
+  Decoding the steps of a proof in the string s. A reader returns what it read
+  at position j and the position after it, or position 0 if the string ends
+  too early. It rejects nothing: a clause is justified by the checks of its
+  step, whatever the bytes of the step were.
+ ***)
+
+Definition has_byte_def:
+  has_byte s j ⇔ smallnum_lt_str j (strlen s) s
+End
+
+Definition byte_at_def:
+  byte_at s j = ORD (strsub_unsafe s j)
+End
+
+Definition next_pos_def:
+  next_pos s j = smallnum_add_str j 1 s
+End
+
+(* A number is in LEB128: 7 bits in every byte, the lowest ones first, and 128
+  is added to all bytes but the last one. In the following, p is 128 to the
+  number of the bytes before, and n is their value. *)
+Definition one_byte_def:
+  one_byte c ⇔ smallnum_lt c 128
+End
+
+Definition last_byte_def:
+  last_byte n c p = smallnum_add n (smallnum_mul c p)
+End
+
+Definition more_byte_def:
+  more_byte n c p = smallnum_add n (smallnum_mul (smallnum_sub c 128) p)
+End
+
+Definition next_weight_def:
+  next_weight p = smallnum_mul p 128
+End
+
+(* Is there room for one more byte below 2 ** 28? *)
+Definition room_def:
+  room p ⇔ smallnum_lt p 2097152
+End
+
+(* The value and the end of the number at position j, for numbers of any size *)
+Definition rd_big_def:
+  rd_big p n s j =
+  if has_byte s j then
+    let c = byte_at s j in
+    let j = next_pos s j in
+    if one_byte c then (n + c * p,j)
+    else rd_big (p * 128) (n + (c - 128) * p) s j
+  else (0,0)
+Termination
+  WF_REL_TAC`measure (λ(p,n,s,j). strlen s - j)`>>
+  rw[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
+End
+
+Theorem rd_big_range:
+  ∀p n s j h j'.
+    rd_big p n s j = (h,j') ⇒ j' ≤ strlen s ∧ (j' ≠ 0 ⇒ j < j')
+Proof
+  recInduct rd_big_ind>>
+  rpt gen_tac>>
+  strip_tac>>
+  rpt gen_tac>>
+  simp[Once rd_big_def]>>
+  rw[]>>
+  gvs[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]>>
+  first_x_assum drule>>
+  simp[]
+QED
+
+(* The end of the number at position j *)
+Definition num_end_def:
+  num_end s j =
+  if has_byte s j then
+    if one_byte (byte_at s j) then next_pos s j else num_end s (next_pos s j)
+  else 0
+Termination
+  WF_REL_TAC`measure (λ(s,j). strlen s - j)`>>
+  rw[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
+End
+
+(* The value of the number at position j *)
+Definition num_loop_def:
+  num_loop p n s j =
+  if has_byte s j then
+    let c = byte_at s j in
+    let j = next_pos s j in
+    if one_byte c then last_byte n c p
+    else if room p then num_loop (next_weight p) (more_byte n c p) s j
+    else FST (rd_big 268435456 (more_byte n c p) s j)
+  else 0
+Termination
+  WF_REL_TAC`measure (λ(p,n,s,j). strlen s - j)`>>
+  rw[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
+End
+
+Definition num_at_def:
+  num_at s j = num_loop 1 0 s j
+End
+
+(* The position after k numbers *)
+Definition skip_nums_def:
+  skip_nums k s j =
+  if k = 0 then j
+  else if has_byte s j then
+    skip_nums (if one_byte (byte_at s j) then k - 1 else k) s (next_pos s j)
+  else 0
+Termination
+  WF_REL_TAC`measure (λ(k,s,j). strlen s - j)`>>
+  rw[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
+End
+
+(* The node at a distance from node i that is given as a zigzag number: 2 * d
+  for d, 2 * d - 1 for -d *)
+Definition node_at_def:
+  node_at i x =
+  if x < 1073741823 then
+    let d = half (smallnum_add x 1) in
+    if is_odd x then i - d else i + d
+  else
+    let d = (x + 1) DIV 2 in
+    if x MOD 2 = 1 then i - d else i + d
+End
+
+Definition lit_on_def:
+  lit_on neg (v:num) = if neg then -&v else (&v):int
+End
+
+(* The k literals before acc of a clause, the last one first, the node
+  mentioned last and the position after them. A literal is 4 * x, and 1 more
+  for a node at the distance x from the one before, i, and not a variable at
+  the distance x from the one before, u, and 2 more if it is negative. *)
+Definition rd_clause_def:
+  rd_clause nv u i k p n acc s j =
+  if k = 0 then (acc,(i,j))
+  else if has_byte s j then
+    let c = byte_at s j in
+    let j = next_pos s j in
+    if one_byte c then
+      let h = last_byte n c p in
+      let x = quarter h in
+      if is_odd h then
+        let i = node_at i x in
+          rd_clause nv u i (k - 1) 1 0
+            (lit_on (is_neg h) (node_var nv i)::acc) s j
+      else
+        let u = u + x in
+          rd_clause nv u i (k - 1) 1 0 (lit_on (is_neg h) u::acc) s j
+    else if room p then
+      rd_clause nv u i k (next_weight p) (more_byte n c p) acc s j
+    else
+      case rd_big 268435456 (more_byte n c p) s j of (h,j) =>
+      if j = 0 then ([],(0,0))
+      else
+        let x = h DIV 4 in
+        let neg = (2 ≤ h MOD 4) in
+        if h MOD 2 = 1 then
+          let i = node_at i x in
+            rd_clause nv u i (k - 1) 1 0
+              (lit_on neg (node_var nv i)::acc) s j
+        else
+          let u = u + x in
+            rd_clause nv u i (k - 1) 1 0 (lit_on neg u::acc) s j
+  else ([],(0,0))
+Termination
+  WF_REL_TAC`measure (λ(nv,u,i,k,p,n,acc,s,j). strlen s - j)`>>
+  rw[has_byte_def,next_pos_def,smallnum_lt_str_def,
+    smallnum_add_str_def]>>
+  imp_res_tac rd_big_range>>
+  gvs[]
+End
+
+(* A clause id in the step with the id id: x itself, or at the distance x *)
+Definition hint_id_def:
+  hint_id id absolute x = if absolute then x else id - x:num
+End
+
+(* The clause ids up to position e. One is 2 * x, and 1 more if it is x
+  itself. *)
+(* TMC *)
+Definition rd_ids_def:
+  rd_ids id e p n s j =
+  if smallnum_lt_str j e s then
+    let c = byte_at s j in
+    let j = next_pos s j in
+    if one_byte c then
+      let h = last_byte n c p in
+        hint_id id (is_odd h) (half h) :: rd_ids id e 1 0 s j
+    else if room p then rd_ids id e (next_weight p) (more_byte n c p) s j
+    else
+      case rd_big 268435456 (more_byte n c p) s j of (h,j) =>
+      if j = 0 then []
+      else hint_id id (h MOD 2 = 1) (h DIV 2) :: rd_ids id e 1 0 s j
+  else []
+Termination
+  WF_REL_TAC`measure (λ(id,e,p,n,s,j). e - j)`>>
+  rw[next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]>>
+  imp_res_tac rd_big_range>>
+  gvs[]
+End
+
+(* The end of a list of clause ids at position j, which starts with their
+  number, and the ids of one that ends at position e *)
+Definition ids_end_def:
+  ids_end s j =
+  let j1 = num_end s j in
+  if j1 = 0 then 0 else skip_nums (num_at s j) s j1
+End
+
+Definition ids_at_def:
+  ids_at id e s j = rd_ids id e 1 0 s (num_end s j)
+End
+
+(* Next has the step, the id of its clause, the node mentioned last, the next
+  new clause id and the position, all after the step. Cut says that the string
+  ends inside the step. *)
+Datatype:
+  step_result = Cut | Next pstep num num num num
+End
+
+Definition mod4_def:
+  mod4 h = if h < 1073741824 then smallnum_and h 3 else h MOD 4
+End
+
+Definition div4_def:
+  div4 h = if h < 1073741824 then quarter h else h DIV 4
+End
+
+(* The step with the clause id id, after its first number h. next1 is the next
+  new id after it, and next the one before it. *)
+Definition step_body_def:
+  step_body nv i next id next1 h s j =
+  let kind = mod4 h in
+  let x = div4 h in
+  if kind = 0 then
+    case rd_clause nv 0 i x 1 0 [] s j of (ls,(i,j)) =>
+    if j = 0 then Cut
+    else
+      let e = ids_end s j in
+      if e = 0 then Cut else Next (Lemma ls (ids_at id e s j)) id i next1 e
+  else if kind = 1 then
+    let e = num_end s j in
+    if e = 0 then Cut
+    else let i = node_at i x in Next (Arc i (num_at s j)) id i next1 e
+  else if kind = 2 then Next Notroot id i next1 j
+  else
+    let e = ids_end s j in
+    if e = 0 then Cut else Next (Delete (ids_at next e s j)) id i next e
+End
+
+(* The step at position j. Its clause gets the id next, or an id x that is
+  given before the step as the number 4 * x + 2. The next new id stays above
+  all ids that were used. *)
+Definition step_at_def:
+  step_at nv i next s j =
+  let j1 = num_end s j in
+  if j1 = 0 then Cut
+  else
+    let h = num_at s j in
+    if 2 < h ∧ mod4 h = 2 then
+      let j2 = num_end s j1 in
+      if j2 = 0 then Cut
+      else
+        let id = div4 h in
+          step_body nv i next id (if id < next then next else id + 1)
+            (num_at s j1) s j2
+    else step_body nv i next next (next + 1) h s j1
+End
+
+(* The positions are in the string *)
+Theorem num_end_range:
+  ∀s j. num_end s j ≤ strlen s ∧ (num_end s j ≠ 0 ⇒ j < num_end s j)
+Proof
+  recInduct num_end_ind>>
+  rpt gen_tac>>
+  strip_tac>>
+  ONCE_REWRITE_TAC[num_end_def]>>
+  rw[]>>
+  gvs[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
+QED
+
+Theorem skip_nums_range:
+  ∀k s j.
+    j ≤ strlen s ⇒
+    skip_nums k s j ≤ strlen s ∧ (skip_nums k s j ≠ 0 ⇒ j ≤ skip_nums k s j)
+Proof
+  recInduct skip_nums_ind>>
+  rpt gen_tac>>
+  ntac 2 strip_tac>>
+  ONCE_REWRITE_TAC[skip_nums_def]>>
+  rw[]>>
+  gvs[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
+QED
+
+Theorem ids_end_range:
+  ids_end s j ≤ strlen s ∧ (ids_end s j ≠ 0 ⇒ j < ids_end s j)
+Proof
+  rw[ids_end_def]>>
+  metis_tac[num_end_range,skip_nums_range,LESS_LESS_EQ_TRANS]
+QED
+
+Theorem rd_clause_range:
+  ∀nv u i k p n acc s j ls i' j'.
+    rd_clause nv u i k p n acc s j = (ls,(i',j')) ∧ j ≤ strlen s ⇒
+    j' ≤ strlen s ∧ (j' ≠ 0 ⇒ j ≤ j')
+Proof
+  `∀m nv u i k p n acc s j ls i' j'.
+    m = strlen s - j ∧ rd_clause nv u i k p n acc s j = (ls,(i',j')) ∧
+    j ≤ strlen s ⇒
+    j' ≤ strlen s ∧ (j' ≠ 0 ⇒ j ≤ j')` suffices_by metis_tac[]>>
+  completeInduct_on`m`>>
+  fs[PULL_FORALL]>>
+  rpt gen_tac>>
+  ONCE_REWRITE_TAC[rd_clause_def]>>
+  `has_byte s j ⇒ next_pos s j = j + 1 ∧ j < strlen s` by
+    rw[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]>>
+  strip_tac>>
+  gvs[AllCaseEqs()]>>
+  imp_res_tac rd_big_range>>
+  first_x_assum (drule_at (Pos (el 2)))>>
+  simp[]
+QED
+
+Theorem step_body_range:
+  step_body nv i next id next1 h s j = Next step id' i' next' j' ∧
+  j ≤ strlen s ⇒
+  j ≤ j' ∧ j' ≤ strlen s
+Proof
+  simp[step_body_def]>>
+  strip_tac>>
+  gvs[AllCaseEqs()]>>
+  metis_tac[rd_clause_range,num_end_range,ids_end_range,LESS_EQ_TRANS,
+    LESS_IMP_LESS_OR_EQ]
+QED
+
+Theorem step_at_range:
+  step_at nv i next s j = Next step id i' next' j' ⇒ j < j' ∧ j' ≤ strlen s
+Proof
+  simp[step_at_def]>>
+  strip_tac>>
+  gvs[AllCaseEqs()]>>
+  drule step_body_range>>
+  metis_tac[num_end_range,LESS_TRANS,LESS_LESS_EQ_TRANS]
+QED
 
 (* The negations of the literals on shown variables, before the literals in
   acc *)
@@ -1551,63 +1900,6 @@ Proof
   simp[node_val_lit_alg,EXISTS_MEM]>>
   qexists_tac`(ls,c)`>>
   fs[]
-QED
-
-Theorem neg_children_bnd:
-  ∀cs.
-  EVERY (λc. nv + c < b) cs ⇒
-  EVERY (λl. var_ilit l < b) (neg_children nv cs)
-Proof
-  Induct>>
-  rw[neg_children_def]>>
-  gvs[AllCaseEqs()]>>
-  simp[var_ilit_def,node_var_def]
-QED
-
-Theorem neg_shown_bnd:
-  ∀ls acc.
-  lits_ok nv ls ∧ EVERY (λl. var_ilit l < b) acc ∧ nv < b ⇒
-  EVERY (λl. var_ilit l < b) (neg_shown xm ls acc)
-Proof
-  Induct>>
-  rw[neg_shown_def,lits_ok_def]>>
-  gvs[lits_ok_def]>>
-  Cases_on`h`>>
-  gvs[var_ilit_def,var_lit_def]
-QED
-
-Theorem arc_clause_bnd:
-  arc_clause xm nv i nd k = SOME c ∧ node_ok nv i nd ∧ nv + i < b ⇒
-  EVERY (λl. var_ilit l < b) c
-Proof
-  strip_tac>>
-  Cases_on`nd`>>
-  gvs[arc_clause_def,AllCaseEqs(),node_ok_def,LLOOKUP_THM]>>
-  simp[node_var_def]>>
-  irule neg_shown_bnd>>
-  simp[]
-  >- (
-    reverse conj_tac
-    >- (
-      qexists_tac`nv`>>
-      simp[])>>
-    irule neg_children_bnd>>
-    fs[EVERY_MEM]>>
-    rw[]>>
-    res_tac>>
-    simp[])>>
-  rename1`EL k arcs = (ls,c)`>>
-  `MEM (ls,c) arcs` by metis_tac[MEM_EL]>>
-  `c < i ∧ lits_ok nv ls` by (
-    fs[EVERY_MEM]>>
-    res_tac>>
-    fs[])>>
-  reverse conj_tac
-  >- (
-    qexists_tac`nv`>>
-    simp[])>>
-  irule neg_children_bnd>>
-  simp[]
 QED
 
 (***

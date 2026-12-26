@@ -1,11 +1,11 @@
 (*
-  Reads a circuit file one node at a time, and a proof file one step at a
-  time, from input streams
+  Reads a circuit file one node at a time, and a proof file in chunks,
+  from input streams
 *)
 Theory ddnnf_parseProg
 Ancestors
   misc UnsafeProof fsFFIProps ccnf_arrayProg ccnf_parseProg cnf ddnnf
-  ddnnf_check ddnnf_parsing basis_ffi
+  ddnnf_check ddnnf_parsing mlint smallnum_bits basis_ffi
 Libs
   preamble basis
 
@@ -17,13 +17,76 @@ val _ = register_type``:'a node``;
 val _ = register_type``:rdpos``;
 val _ = register_type``:rdnext``;
 val _ = register_type``:pstep``;
+val _ = register_type``:step_result``;
 
 val DDNNF_NODE_TYPE_def = fetch "-" "DDNNF_NODE_TYPE_def";
 val DDNNF_PARSING_RDPOS_TYPE_def = fetch "-" "DDNNF_PARSING_RDPOS_TYPE_def";
 val DDNNF_PARSING_RDNEXT_TYPE_def = fetch "-" "DDNNF_PARSING_RDNEXT_TYPE_def";
 val DDNNF_CHECK_PSTEP_TYPE_def = fetch "-" "DDNNF_CHECK_PSTEP_TYPE_def";
+val DDNNF_CHECK_STEP_RESULT_TYPE_def =
+  fetch "-" "DDNNF_CHECK_STEP_RESULT_TYPE_def";
 
-val res = cml_trans code_lit_def;
+(* The bounds are those of the unchecked operations *)
+Theorem smallnum_and_small[local]:
+  c < 1073741824 ⇒ smallnum_and c d < 1073741824
+Proof
+  metis_tac[smallnum_and_lt,EVAL ``2n ** 30``]
+QED
+
+val res = cml_trans_pre "half_pre" half_def;
+val res = cml_trans_pre "is_odd_pre" is_odd_def;
+
+Theorem half_pre[local]:
+  half_pre c ⇔ c < 1073741824
+Proof
+  simp[fetch "-" "half_pre_def",semanticPrimitivesTheory.index_in_bounds_def]
+QED
+
+val _ = update_precondition half_pre;
+
+Theorem is_odd_pre[local]:
+  is_odd_pre c ⇔ c < 1073741824
+Proof
+  simp[fetch "-" "is_odd_pre_def",int_and_smallnum_and,
+    semanticPrimitivesTheory.index_in_bounds_def]>>
+  metis_tac[smallnum_and_small]
+QED
+
+val _ = update_precondition is_odd_pre;
+
+val res = cml_trans_pre "is_neg_pre" is_neg_def;
+val res = cml_trans_pre "quarter_pre" quarter_def;
+
+Theorem is_neg_pre[local]:
+  is_neg_pre c ⇔ c < 1073741824
+Proof
+  simp[fetch "-" "is_neg_pre_def",int_and_smallnum_and,
+    semanticPrimitivesTheory.index_in_bounds_def]>>
+  metis_tac[smallnum_and_small]
+QED
+
+val _ = update_precondition is_neg_pre;
+
+Theorem quarter_pre[local]:
+  quarter_pre c ⇔ c < 1073741824
+Proof
+  simp[fetch "-" "quarter_pre_def",semanticPrimitivesTheory.index_in_bounds_def]
+QED
+
+val _ = update_precondition quarter_pre;
+
+val res = cml_trans div2_def;
+
+Theorem code_lit_code:
+  code_lit c =
+  if c < 1073741824 then if is_odd c then Neg (half c) else Pos (half c)
+  else if EVEN c then Pos (c DIV 2) else Neg (c DIV 2)
+Proof
+  rw[code_lit_def,half_eq,is_odd_eq]>>
+  gvs[EVEN_MOD2]
+QED
+
+val res = cml_trans code_lit_code;
 val res = cml_trans is_var_def;
 val res = cml_trans node_edges_def;
 val res = cml_trans node_lits_def;
@@ -53,7 +116,7 @@ Proof
   xsimpl
 QED
 
-Theorem input1_READ[local]:
+Theorem input1_READ:
   app (p : 'ffi ffi_proj) TextIO_input1_v
     [is]
     (READ fs fd is posv s)
@@ -518,7 +581,7 @@ Quote add_cakeml:
     else
       let val d = rd_varint is pos
           val c = m + d in
-        if is_var nv (c div 2) then
+        if is_var nv (div2 c) then
           code_lit c :: rd_lits_loop nv (k-1) (c+1) is pos
         else raise Fail "c Variable out of range in the circuit\n"
       end
@@ -1529,7 +1592,7 @@ Theorem rd_next_spec:
       (λv. SEP_EXISTS nd nxt s'.
         READ fs fd is posv s' *
         &(PAIR_TYPE (DDNNF_NODE_TYPE NUM) DDNNF_PARSING_RDNEXT_TYPE
-            (nd,nxt) v ∧
+            (nd,nxt) v ∧ node_ok nv (LENGTH ns + 2) nd ∧
           rd_at nv cs ((LENGTH ns + 2,nd)::ns) nxt s'))
       (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e))
 Proof
@@ -1545,6 +1608,10 @@ Proof
   rename1`rd_node nv self s = SOME (nd,s1)`>>
   `self = LENGTH ns + 2 ∧ edges = SUM (MAP (node_edges o SND) ns) ∧
     lits = SUM (MAP (node_lits o SND) ns)` by fs[rd_at_def]>>
+  `node_ok nv (LENGTH ns + 2) nd` by (
+    irule rd_node_ok>>
+    gvs[]>>
+    metis_tac[])>>
   ntac 6 xlet_autop>>
   xif
   >- (
@@ -1582,9 +1649,74 @@ Proof
   xcon>>
   xsimpl>>
   qexists_tac`nd`>>
+  simp[]>>
   first_x_assum (irule_at (Pos (el 2)))>>
   gvs[PAIR_TYPE_def,DDNNF_PARSING_RDNEXT_TYPE_def,DDNNF_PARSING_RDPOS_TYPE_def]>>
   xsimpl
+QED
+
+(* Reads the rest of the circuit file, down to its end. Returns the root. *)
+Quote add_cakeml:
+  fun rd_to_end nv nxt is pos =
+    case nxt of
+      Done root top => (root,nxt)
+    | More rp =>
+      case rd_next nv rp is pos of (nd,nxt) => rd_to_end nv nxt is pos
+End
+
+Theorem rd_to_end_spec:
+  ∀k ns nxt nxtv s.
+  k = rd_left cs ns nxt ∧
+  NUM nv nvv ∧ DDNNF_PARSING_RDNEXT_TYPE nxt nxtv ∧ rd_at nv cs ns nxt s
+  ⇒
+  app (p : 'ffi ffi_proj) ^(fetch_v "rd_to_end" (get_ml_prog_state()))
+    [nvv; nxtv; is; posv]
+    (READ fs fd is posv s)
+    (POSTve
+      (λv. SEP_EXISTS root tp ns' s'.
+        READ fs fd is posv s' *
+        &(PAIR_TYPE NUM DDNNF_PARSING_RDNEXT_TYPE (root,Done root tp) v ∧
+          rd_at nv cs ns' (Done root tp) s'))
+      (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e))
+Proof
+  completeInduct_on`k`>>
+  rw[]>>
+  xcf "rd_to_end" (get_ml_prog_state ())>>
+  reverse (Cases_on`nxt`)>>
+  gvs[DDNNF_PARSING_RDNEXT_TYPE_def]
+  >- (
+    xmatch>>
+    xcon>>
+    xsimpl>>
+    simp[PAIR_TYPE_def,DDNNF_PARSING_RDNEXT_TYPE_def]>>
+    rpt (first_assum (irule_at Any))>>
+    simp[READ_GC])>>
+  rename1`DDNNF_PARSING_RDPOS_TYPE rp rpv`>>
+  xmatch>>
+  xlet`POSTve
+    (λv. SEP_EXISTS nd nxt s'.
+      READ fs fd is posv s' *
+      &(PAIR_TYPE (DDNNF_NODE_TYPE NUM) DDNNF_PARSING_RDNEXT_TYPE
+          (nd,nxt) v ∧ node_ok nv (LENGTH ns + 2) nd ∧
+        rd_at nv cs ((LENGTH ns + 2,nd)::ns) nxt s'))
+    (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e)`
+  >- (
+    xapp>>
+    simp[]>>
+    metis_tac[])
+  >- xsimpl>>
+  qpat_x_assum`PAIR_TYPE _ _ _ _`
+    (strip_assume_tac o SRULE [PAIR_TYPE_def])>>
+  xmatch>>
+  rename1`DDNNF_PARSING_RDNEXT_TYPE nxt nxtv`>>
+  first_x_assum (qspec_then `rd_left cs ((LENGTH ns + 2,nd)::ns) nxt` mp_tac)>>
+  impl_tac
+  >- metis_tac[rd_left_next]>>
+  disch_then (qspecl_then [`(LENGTH ns + 2,nd)::ns`,`nxt`,`nxtv`,`s'`] mp_tac)>>
+  impl_tac
+  >- simp[]>>
+  strip_tac>>
+  xapp
 QED
 
 val res = cml_trans start_mark_def;
@@ -1825,23 +1957,38 @@ Proof
   simp[AC STAR_ASSOC STAR_COMM]
 QED
 
-(*** The steps of a proof file. u is the variable before in the same clause,
-  i the node mentioned last, id the id of the next clause. ***)
-
-val res = cml_trans node_var_def;
-val res = cml_trans move_node_def;
-val res = cml_trans decode_lit_def;
-val res = cml_trans decode_id_def;
-
+(* Has the whole file been read? *)
 Quote add_cakeml:
-  fun rd_clause nv top u i k acc is pos =
-    if k = 0 then (acc,i)
-    else
-      case decode_lit nv top u i (rd_varint is pos) of
-        None => raise Fail "c Literal out of range in the proof\n"
-      | Some li =>
-        case li of (l,(u,i)) => rd_clause nv top u i (k-1) (l::acc) is pos
+  fun rd_is_end is =
+    case TextIO.peekChar is of None => True | Some c => False
 End
+
+Theorem rd_is_end_spec:
+  app (p : 'ffi ffi_proj) ^(fetch_v "rd_is_end" (get_ml_prog_state()))
+    [is]
+    (READ fs fd is posv s)
+    (POSTv v. READ fs fd is posv s * &BOOL (SND s = []) v)
+Proof
+  xcf "rd_is_end" (get_ml_prog_state ())>>
+  xlet`POSTv chv. READ fs fd is posv s * &OPTION_TYPE CHAR (oHD (SND s)) chv`
+  >- (
+    simp[READ_def]>>
+    xpull>>
+    xapp_spec peekChar_spec_str>>
+    qexistsl_tac [`posv ~~> iv`,`SND s`,`forwardFD fs fd k`,`fd`]>>
+    xsimpl>>
+    rw[]>>
+    rename1`forwardFD (forwardFD fs fd k) fd k1`>>
+    qexists_tac`k + k1`>>
+    simp[fsFFIPropsTheory.forwardFD_o]>>
+    xsimpl)>>
+  Cases_on`SND s`>>
+  gvs[OPTION_TYPE_def]>>
+  xmatch>>
+  xcon>>
+  xsimpl>>
+  EVAL_TAC
+QED
 
 (* What a reader of proof files returns: a value v with P v s', where s' is
   what is left of the file *)
@@ -1850,330 +1997,520 @@ Overload READP = ``λfs fd is posv P.
     (λv. SEP_EXISTS s'. READ fs fd is posv s' * &(P v s'))
     (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e)``
 
-Theorem rd_clause_spec:
-  ∀k kv u uv i iv acc accv s.
-  NUM k kv ∧ NUM nv nvv ∧ NUM tp topv ∧ NUM u uv ∧ NUM i iv ∧
-  LIST_TYPE INT acc accv
-  ⇒
-  app (p : 'ffi ffi_proj) ^(fetch_v "rd_clause" (get_ml_prog_state()))
-    [nvv; topv; uv; iv; kv; accv; is; posv]
+(*** The steps of a proof. They are decoded from strings that hold a part of
+  the file. ***)
+
+Theorem inputChunk_READ[local]:
+  app (p : 'ffi ffi_proj) TextIO_inputChunk_v
+    [is]
     (READ fs fd is posv s)
-    (READP fs fd is posv (λv s'.
-      LENGTH (SND s') ≤ LENGTH (SND s) ∧
-      ∃ls i'. PAIR_TYPE (LIST_TYPE INT) NUM (ls,i') v))
+    (POSTv v. SEP_EXISTS xs rest.
+      READ fs fd is posv (FST s,rest) *
+      &(SND s = xs ++ rest ∧ (xs = "" ⇒ rest = "") ∧
+        OPTION_TYPE STRING_TYPE
+          (if xs = "" then NONE else SOME (implode xs)) v))
 Proof
-  Induct>>
-  rw[]>>
-  xcf "rd_clause" (get_ml_prog_state ())>>
-  xlet_autop>>
-  xif>>
-  asm_exists_tac>>
-  gvs[]
-  >- (
-    xcon>>
-    xsimpl>>
-    qexists_tac`s`>>
-    simp[PAIR_TYPE_def,READ_GC]>>
-    metis_tac[])>>
-  xlet`READS fs fd is posv NUM (rd_varint s)`
-  >- (xapp>>simp[])
-  >- xsimpl>>
-  rename1`rd_varint s = SOME (c,s1)`>>
-  drule rd_varint_LENGTH>>
-  strip_tac>>
-  xlet_autop>>
-  Cases_on`decode_lit nv tp u i c`>>
-  gvs[OPTION_TYPE_def]>>
-  xmatch
-  >- (
-    xlet_autop>>
-    xraise>>
-    xsimpl>>
-    simp[Fail_exn_def]>>
-    irule_at Any READ_GC)>>
-  rename1`decode_lit nv tp u i c = SOME li`>>
-  PairCases_on`li`>>
-  rename1`SOME (l,w,j)`>>
-  gvs[PAIR_TYPE_def]>>
-  xmatch>>
-  xlet_autop>>
-  xlet_autop>>
-  xapp>>
-  qexistsl_tac [`emp`,`s1`]>>
-  conj_tac
-  >- (
-    simp[]>>
-    rpt (first_assum (irule_at Any))>>
-    qexists_tac`l::acc`>>
-    simp[LIST_TYPE_def])>>
+  simp[READ_def]>>
+  xpull>>
+  xapp_spec inputChunk_spec>>
+  qexistsl_tac [`posv ~~> iv`,`SND s`,`forwardFD fs fd k`,`fd`]>>
   xsimpl>>
   rw[]>>
-  irule_at Any READ_GC>>
-  simp[]>>
-  metis_tac[]
+  rename1`forwardFD (forwardFD fs fd k) fd k1`
+  >- (
+    qexists_tac`k + k1`>>
+    simp[fsFFIPropsTheory.forwardFD_o]>>
+    xsimpl)>>
+  rename1`SND s = xs ++ rest`>>
+  qexistsl_tac [`xs`,`rest`,`k + k1`]>>
+  simp[fsFFIPropsTheory.forwardFD_o]>>
+  xsimpl
 QED
 
+(* Strings from the file, together of at least n characters if it has them *)
 (* TMC *)
 Quote add_cakeml:
-  fun rd_ids_loop m id k is pos =
-    if k = 0 then []
-    else
-      case decode_id m id (rd_varint is pos) of
-        None => raise Fail "c Clause id out of range in the proof\n"
-      | Some h => h :: rd_ids_loop m id (k-1) is pos
+  fun more_chunks is n =
+    case TextIO.inputChunk is of
+      None => []
+    | Some c =>
+      let val k = String.size c in
+        if k < n then c :: more_chunks is (n - k) else [c]
+      end
 End
 
-Theorem rd_ids_loop_spec:
-  ∀k kv s.
-  NUM k kv ∧ NUM m mv ∧ NUM id idv
+Theorem more_chunks_spec:
+  ∀n nv s.
+  NUM n nv
   ⇒
-  app (p : 'ffi ffi_proj) ^(fetch_v "rd_ids_loop" (get_ml_prog_state()))
-    [mv; idv; kv; is; posv]
+  app (p : 'ffi ffi_proj) ^(fetch_v "more_chunks" (get_ml_prog_state()))
+    [is; nv]
     (READ fs fd is posv s)
-    (READP fs fd is posv (λv s'.
-      LENGTH (SND s') ≤ LENGTH (SND s) ∧ ∃hs. LIST_TYPE NUM hs v))
+    (POSTv v. SEP_EXISTS cs rest.
+      READ fs fd is posv (FST s,rest) *
+      &(LIST_TYPE STRING_TYPE cs v ∧ SND s = explode (concat cs) ++ rest ∧
+        (if cs = [] then rest = "" else LENGTH rest < LENGTH (SND s))))
 Proof
-  Induct>>
+  completeInduct_on`n`>>
   rw[]>>
-  xcf "rd_ids_loop" (get_ml_prog_state ())>>
-  xlet_autop>>
-  xif>>
-  asm_exists_tac>>
-  gvs[]
+  xcf "more_chunks" (get_ml_prog_state ())>>
+  xlet`POSTv v. SEP_EXISTS xs rest.
+    READ fs fd is posv (FST s,rest) *
+    &(SND s = xs ++ rest ∧ (xs = "" ⇒ rest = "") ∧
+      OPTION_TYPE STRING_TYPE (if xs = "" then NONE else SOME (implode xs)) v)`
   >- (
-    xcon>>
-    xsimpl>>
-    qexists_tac`s`>>
-    simp[READ_GC]>>
-    qexists_tac`[]`>>
-    simp[LIST_TYPE_def])>>
-  xlet`READS fs fd is posv NUM (rd_varint s)`
-  >- (xapp>>simp[])
-  >- xsimpl>>
-  rename1`rd_varint s = SOME (c,s1)`>>
-  drule rd_varint_LENGTH>>
-  strip_tac>>
-  xlet_autop>>
-  Cases_on`decode_id m id c`>>
+    xapp_spec inputChunk_READ>>
+    qexistsl_tac [`emp`,`s`,`posv`,`fs`,`fd`]>>
+    xsimpl)>>
+  Cases_on`xs`>>
   gvs[OPTION_TYPE_def]>>
   xmatch
   >- (
-    xlet_autop>>
-    xraise>>
+    xcon>>
     xsimpl>>
-    simp[Fail_exn_def]>>
-    irule_at Any READ_GC)>>
+    simp[LIST_TYPE_def])>>
+  rename1`SND s = STRING h (t ++ rest)`>>
   xlet_autop>>
-  xlet`READP fs fd is posv (λv s'.
-    LENGTH (SND s') ≤ LENGTH (SND s1) ∧ ∃hs. LIST_TYPE NUM hs v)`
-  >- (xapp>>simp[])
-  >- xsimpl>>
+  xlet_autop>>
+  xif
+  >- (
+    xlet_autop>>
+    xlet`POSTv v. SEP_EXISTS cs rest'.
+      READ fs fd is posv (FST s,rest') *
+      &(LIST_TYPE STRING_TYPE cs v ∧ rest = explode (concat cs) ++ rest' ∧
+        (if cs = [] then rest' = "" else LENGTH rest' < LENGTH rest))`
+    >- (
+      xapp>>
+      qexistsl_tac [`emp`,`(FST s,rest)`]>>
+      conj_tac
+      >- (
+        qexists_tac`n - SUC (STRLEN t)`>>
+        simp[])>>
+      xsimpl)>>
+    xcon>>
+    xsimpl>>
+    qexistsl_tac [`implode (STRING h t)::cs`,`rest'`]>>
+    simp[LIST_TYPE_def,concat_def]>>
+    rw[]>>
+    gvs[]>>
+    xsimpl)>>
+  xlet_autop>>
   xcon>>
   xsimpl>>
-  rename1`decode_id m id c = SOME h`>>
-  rename1`LIST_TYPE NUM hs _`>>
-  rename1`LENGTH (SND s2) ≤ LENGTH (SND s1)`>>
-  qexists_tac`s2`>>
-  simp[READ_GC]>>
-  qexists_tac`h::hs`>>
-  simp[LIST_TYPE_def]
+  qexistsl_tac [`[implode (STRING h t)]`,`rest`]>>
+  simp[LIST_TYPE_def,concat_def]>>
+  xsimpl
 QED
 
+(* What is left of s from position j on, and at least as much again from the
+  file; None if there is nothing *)
 Quote add_cakeml:
-  fun rd_ids m id is pos =
-    let val k = rd_varint is pos in rd_ids_loop m id k is pos end
-End
-
-Theorem rd_ids_spec:
-  NUM m mv ∧ NUM id idv
-  ⇒
-  app (p : 'ffi ffi_proj) ^(fetch_v "rd_ids" (get_ml_prog_state()))
-    [mv; idv; is; posv]
-    (READ fs fd is posv s)
-    (READP fs fd is posv (λv s'.
-      LENGTH (SND s') < LENGTH (SND s) ∧ ∃hs. LIST_TYPE NUM hs v))
-Proof
-  rw[]>>
-  xcf "rd_ids" (get_ml_prog_state ())>>
-  xlet`READS fs fd is posv NUM (rd_varint s)`
-  >- (xapp>>simp[])
-  >- xsimpl>>
-  rename1`rd_varint s = SOME (k,s1)`>>
-  drule rd_varint_LENGTH>>
-  strip_tac>>
-  xapp>>
-  qexistsl_tac [`emp`,`s1`,`fs`,`fd`]>>
-  conj_tac
-  >- metis_tac[]>>
-  xsimpl>>
-  rw[]>>
-  irule_at Any READ_GC>>
-  simp[]>>
-  metis_tac[]
-QED
-
-(* A step, and the node mentioned last after it *)
-Quote add_cakeml:
-  fun rd_step nv m top i id is pos =
-    let val h = rd_varint is pos
-        val kind = h mod 4
-        val x = h div 4 in
-      if kind = 0 then
-        (case rd_clause nv top 0 i x [] is pos of (ls,i) =>
-          let val hs = rd_ids m id is pos in (Lemma ls hs, i) end)
-      else if kind = 1 then
-        (case move_node top i x of
-          None => raise Fail "c Node out of range in the proof\n"
-        | Some i => let val k = rd_varint is pos in (Arc i k, i) end)
-      else if h = 2 then (Notroot, i)
-      else if h = 3 then
-        let val hs = rd_ids m id is pos in (Delete hs, i) end
-      else raise Fail "c Unknown kind of step in the proof\n"
+  fun next_chunk is s j =
+    let val n = String.size s - j in
+      if n = 0 then TextIO.inputChunk is
+      else
+        case more_chunks is n of
+          [] => raise Fail "c Unexpected end of file\n"
+        | cs => Some (String.concat (String.substring s j n :: cs))
     end
 End
 
-(* What rd_step returns; the rest of the file is shorter than s *)
-Definition step_val_def:
-  step_val s v s' ⇔
-  LENGTH (SND s') < LENGTH (SND s) ∧
-  ∃step i. PAIR_TYPE DDNNF_CHECK_PSTEP_TYPE NUM (step,i) v ∧
-    ∀j k. step = Arc j k ⇒ 2 ≤ j
+Theorem next_chunk_spec:
+  STRING_TYPE s sv ∧ NUM j jv ∧ j ≤ strlen s
+  ⇒
+  app (p : 'ffi ffi_proj) ^(fetch_v "next_chunk" (get_ml_prog_state()))
+    [is; sv; jv]
+    (READ fs fd is posv t)
+    (POSTve
+      (λv. SEP_EXISTS res rest.
+        READ fs fd is posv (FST t,rest) *
+        &(OPTION_TYPE STRING_TYPE res v ∧
+          DROP j (explode s) ++ SND t =
+            (case res of NONE => "" | SOME s' => explode s') ++ rest ∧
+          (res ≠ NONE ⇒ LENGTH rest < LENGTH (SND t))))
+      (λe. SEP_EXISTS t'. READ fs fd is posv t' * &Fail_exn e))
+Proof
+  rw[]>>
+  xcf "next_chunk" (get_ml_prog_state ())>>
+  xlet_autop>>
+  xlet_autop>>
+  xlet_autop>>
+  xif
+  >- (
+    xapp_spec inputChunk_READ>>
+    qexistsl_tac [`emp`,`t`,`posv`,`fs`,`fd`]>>
+    xsimpl>>
+    rpt strip_tac>>
+    rename1`SND t = xs ++ rest`>>
+    qexistsl_tac [`if xs = "" then NONE else SOME (implode xs)`,`rest`]>>
+    Cases_on`xs`>>
+    gvs[DROP_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  xlet`POSTv v. SEP_EXISTS ds rest.
+    READ fs fd is posv (FST t,rest) *
+    &(LIST_TYPE STRING_TYPE ds v ∧ SND t = explode (concat ds) ++ rest ∧
+      (if ds = [] then rest = "" else LENGTH rest < LENGTH (SND t)))`
+  >- (
+    xapp>>
+    metis_tac[])>>
+  namedCases_on`ds` ["","d dt"]>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xlet_autop>>
+    xraise>>
+    xsimpl>>
+    simp[Fail_exn_def]>>
+    irule_at Any READ_GC)>>
+  rpt xlet_autop>>
+  qabbrev_tac`s1 = concat (substring s j (strlen s - j)::d::dt)`>>
+  xlet`POSTv v. READ fs fd is posv (FST t,rest) * &STRING_TYPE s1 v`
+  >- (
+    xapp>>
+    xsimpl>>
+    qexists_tac`substring s j (strlen s - j)::d::dt`>>
+    simp[LIST_TYPE_def])>>
+  `explode s1 = DROP j (explode s) ++ explode (concat (d::dt))` by (
+    simp[Abbr`s1`,Once concat_cons]>>
+    Cases_on`s`>>
+    gvs[substring_def,DROP_SEG])>>
+  xcon>>
+  xsimpl>>
+  qexistsl_tac [`SOME s1`,`rest`]>>
+  simp[OPTION_TYPE_def]>>
+  xsimpl
+QED
+
+val res = cml_trans_pre "has_byte_pre" has_byte_def;
+val res = cml_trans_pre "byte_at_pre" byte_at_def;
+val res = cml_trans_pre "next_pos_pre" next_pos_def;
+val res = cml_trans_pre "one_byte_pre" one_byte_def;
+val res = cml_trans_pre "last_byte_pre" last_byte_def;
+val res = cml_trans_pre "more_byte_pre" more_byte_def;
+val res = cml_trans_pre "next_weight_pre" next_weight_def;
+val res = cml_trans_pre "room_pre" room_def;
+
+Theorem has_byte_pre[local]:
+  has_byte_pre b j ⇔ j ≤ 32 * strlen b
+Proof
+  simp[fetch "-" "has_byte_pre_def",
+    semanticPrimitivesTheory.index_in_bounds_def]
+QED
+
+val _ = update_precondition has_byte_pre;
+
+Theorem byte_at_pre[local]:
+  byte_at_pre b j ⇔ j < strlen b
+Proof
+  simp[fetch "-" "byte_at_pre_def"]
+QED
+
+val _ = update_precondition byte_at_pre;
+
+Theorem next_pos_pre[local]:
+  j < strlen b ⇒ next_pos_pre b j
+Proof
+  simp[fetch "-" "next_pos_pre_def",
+    semanticPrimitivesTheory.index_in_bounds_def]
+QED
+
+val _ = update_precondition next_pos_pre;
+
+Theorem one_byte_pre[local]:
+  one_byte_pre c ⇔ c < 1073741824
+Proof
+  simp[fetch "-" "one_byte_pre_def",
+    semanticPrimitivesTheory.index_in_bounds_def]
+QED
+
+val _ = update_precondition one_byte_pre;
+
+Theorem byte_at_lt[local]:
+  byte_at s j < 256
+Proof
+  simp[byte_at_def,ORD_BOUND]
+QED
+
+Theorem has_byte_next[local]:
+  has_byte s j ⇒ j < strlen s ∧ next_pos s j = j + 1
+Proof
+  simp[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
+QED
+
+(* The weights of the first four bytes of a number *)
+Definition is_weight_def:
+  is_weight p ⇔ p = 1 ∨ p = 128 ∨ p = 16384 ∨ p = 2097152n
 End
 
-Theorem rd_step_spec:
-  NUM nv nvv ∧ NUM m mv ∧ NUM tp topv ∧ NUM i iv ∧ NUM id idv
-  ⇒
-  app (p : 'ffi ffi_proj) ^(fetch_v "rd_step" (get_ml_prog_state()))
-    [nvv; mv; topv; iv; idv; is; posv]
-    (READ fs fd is posv s)
-    (READP fs fd is posv (step_val s))
+(* The arithmetic on a number of at most four bytes, where p is the weight of
+  the byte c, and n the value of the bytes before *)
+Theorem weight_pre[local]:
+  is_weight p ⇒
+  room_pre p ∧ (room p ⇒ next_weight_pre p ∧
+    is_weight (next_weight p))
 Proof
-  rw[step_val_def]>>
-  xcf "rd_step" (get_ml_prog_state ())>>
-  xlet`READS fs fd is posv NUM (rd_varint s)`
-  >- (xapp>>simp[])
-  >- xsimpl>>
-  rename1`rd_varint s = SOME (h,s1)`>>
-  drule rd_varint_LENGTH>>
-  strip_tac>>
-  ntac 3 xlet_autop>>
-  xif
-  >- (
-    xlet_autop>>
-    xlet`READP fs fd is posv (λv s'.
-      LENGTH (SND s') ≤ LENGTH (SND s1) ∧
-      ∃ls j. PAIR_TYPE (LIST_TYPE INT) NUM (ls,j) v)`
-    >- (
-      xapp>>
-      qexistsl_tac [`emp`,`s1`,`fs`,`fd`]>>
-      conj_tac
-      >- (
-        simp[]>>
-        rpt (first_assum (irule_at Any))>>
-        qexists_tac`[]`>>
-        simp[LIST_TYPE_def])>>
-      xsimpl>>
-      rw[]>>
-      irule_at Any READ_GC>>
-      simp[]>>
-      metis_tac[])
-    >- xsimpl>>
-    rename1`LENGTH (SND s2) ≤ LENGTH (SND s1)`>>
-    fs[PAIR_TYPE_def]>>
-    xmatch>>
-    xlet`READP fs fd is posv (λv s'.
-      LENGTH (SND s') < LENGTH (SND s2) ∧ ∃hs. LIST_TYPE NUM hs v)`
-    >- (
-      xapp>>
-      qexistsl_tac [`emp`,`s2`,`fs`,`fd`]>>
-      conj_tac
-      >- metis_tac[]>>
-      xsimpl>>
-      rw[]>>
-      irule_at Any READ_GC>>
-      simp[]>>
-      metis_tac[])
-    >- xsimpl>>
-    rename1`LENGTH (SND s3) < LENGTH (SND s2)`>>
-    xlet_autop>>
-    xcon>>
-    xsimpl>>
-    qexists_tac`s3`>>
-    simp[READ_GC]>>
-    rename1`LIST_TYPE INT ls lsv`>>
-    rename1`LIST_TYPE NUM hs hsv`>>
-    rename1`NUM j jv`>>
-    qexistsl_tac [`Lemma ls hs`,`j`]>>
-    simp[DDNNF_CHECK_PSTEP_TYPE_def])>>
-  xlet_autop>>
-  xif
-  >- (
-    xlet_autop>>
-    Cases_on`move_node tp i (h DIV 4)`>>
-    gvs[OPTION_TYPE_def]>>
-    xmatch
-    >- (
-      xlet_autop>>
-      xraise>>
-      xsimpl>>
-      simp[Fail_exn_def]>>
-      irule_at Any READ_GC)>>
-    rename1`move_node tp i _ = SOME j`>>
-    xlet`READS fs fd is posv NUM (rd_varint s1)`
-    >- (xapp>>simp[])
-    >- xsimpl>>
-    rename1`rd_varint s1 = SOME (k,s2)`>>
-    drule rd_varint_LENGTH>>
-    strip_tac>>
-    xlet_autop>>
-    xcon>>
-    xsimpl>>
-    qexists_tac`s2`>>
-    simp[READ_GC]>>
-    qexistsl_tac [`Arc j k`,`j`]>>
-    simp[PAIR_TYPE_def,DDNNF_CHECK_PSTEP_TYPE_def]>>
-    gvs[move_node_def,AllCaseEqs()])>>
-  xlet_autop>>
-  xif
-  >- (
-    xlet_autop>>
-    xcon>>
-    xsimpl>>
-    qexists_tac`s1`>>
-    simp[READ_GC]>>
-    qexistsl_tac [`Notroot`,`i`]>>
-    simp[PAIR_TYPE_def,DDNNF_CHECK_PSTEP_TYPE_def])>>
-  xlet_autop>>
-  xif
-  >- (
-    xlet`READP fs fd is posv (λv s'.
-      LENGTH (SND s') < LENGTH (SND s1) ∧ ∃hs. LIST_TYPE NUM hs v)`
-    >- (
-      xapp>>
-      qexistsl_tac [`emp`,`s1`,`fs`,`fd`]>>
-      conj_tac
-      >- metis_tac[]>>
-      xsimpl>>
-      rw[]>>
-      irule_at Any READ_GC>>
-      simp[]>>
-      metis_tac[])
-    >- xsimpl>>
-    rename1`LENGTH (SND s2) < LENGTH (SND s1)`>>
-    xlet_autop>>
-    xcon>>
-    xsimpl>>
-    qexists_tac`s2`>>
-    simp[READ_GC]>>
-    rename1`LIST_TYPE NUM hs hsv`>>
-    qexistsl_tac [`Delete hs`,`i`]>>
-    simp[PAIR_TYPE_def,DDNNF_CHECK_PSTEP_TYPE_def])>>
-  xlet_autop>>
-  xraise>>
-  xsimpl>>
-  simp[Fail_exn_def]>>
-  irule_at Any READ_GC
+  rw[is_weight_def]>>
+  simp[fetch "-" "room_pre_def",fetch "-" "next_weight_pre_def",
+    next_weight_def,smallnum_mul_def,
+    semanticPrimitivesTheory.index_in_bounds_def]>>
+  gvs[room_def,smallnum_lt_def]
 QED
+
+Theorem last_byte_pre[local]:
+  is_weight p ∧ n < p ∧ one_byte c ⇒
+  last_byte_pre n c p ∧ last_byte n c p < 268435456
+Proof
+  rw[is_weight_def,one_byte_def,smallnum_lt_def]>>
+  gvs[fetch "-" "last_byte_pre_def",last_byte_def,smallnum_add_def,
+    smallnum_mul_def,semanticPrimitivesTheory.index_in_bounds_def]
+QED
+
+Theorem more_byte_pre[local]:
+  is_weight p ∧ n < p ∧ ¬one_byte c ∧ c < 256 ⇒
+  more_byte_pre n c p ∧ more_byte n c p < next_weight p
+Proof
+  rw[is_weight_def,one_byte_def,smallnum_lt_def]>>
+  gvs[fetch "-" "more_byte_pre_def",more_byte_def,next_weight_def,
+    smallnum_add_def,smallnum_sub_def,smallnum_mul_def,
+    semanticPrimitivesTheory.index_in_bounds_def]
+QED
+
+val res = cml_trans_pre "rd_big_pre" rd_big_def;
+
+Theorem rd_big_pre[local]:
+  ∀p n s j. j ≤ strlen s ⇒ rd_big_pre p n s j
+Proof
+  recInduct rd_big_ind>>
+  rpt gen_tac>>
+  ntac 2 strip_tac>>
+  simp[Once (fetch "-" "rd_big_pre_def")]>>
+  strip_tac>>
+  imp_res_tac has_byte_next>>
+  `byte_at s j < 256` by simp[byte_at_lt]>>
+  gvs[next_pos_pre,one_byte_def,smallnum_lt_def]
+QED
+
+val _ = update_precondition rd_big_pre;
+
+val res = cml_trans_pre "num_end_pre" num_end_def;
+
+Theorem num_end_pre[local]:
+  ∀s j. j ≤ strlen s ⇒ num_end_pre s j
+Proof
+  recInduct num_end_ind>>
+  rpt gen_tac>>
+  ntac 2 strip_tac>>
+  simp[Once (fetch "-" "num_end_pre_def")]>>
+  strip_tac>>
+  imp_res_tac has_byte_next>>
+  `byte_at s j < 256` by simp[byte_at_lt]>>
+  gvs[next_pos_pre,one_byte_def,smallnum_lt_def]
+QED
+
+val _ = update_precondition num_end_pre;
+
+val res = cml_trans_pre "num_loop_pre" num_loop_def;
+
+Theorem num_loop_pre[local]:
+  ∀p n s j.
+    is_weight p ∧ n < p ∧ j ≤ strlen s ⇒
+    num_loop_pre p n s j
+Proof
+  recInduct num_loop_ind>>
+  rpt gen_tac>>
+  ntac 2 strip_tac>>
+  simp[Once (fetch "-" "num_loop_pre_def")]>>
+  strip_tac>>
+  drule has_byte_next>>
+  strip_tac>>
+  `byte_at s j < 256` by simp[byte_at_lt]>>
+  drule weight_pre>>
+  strip_tac>>
+  Cases_on`one_byte (byte_at s j)`
+  >- (
+    drule_all last_byte_pre>>
+    simp[next_pos_pre])>>
+  drule_all more_byte_pre>>
+  strip_tac>>
+  gvs[next_pos_pre,rd_big_pre]
+QED
+
+val res = cml_trans_pre "num_at_pre" num_at_def;
+
+Theorem num_at_pre[local]:
+  j ≤ strlen s ⇒ num_at_pre s j
+Proof
+  rw[fetch "-" "num_at_pre_def"]>>
+  irule num_loop_pre>>
+  simp[is_weight_def]
+QED
+
+val _ = update_precondition num_at_pre;
+
+val res = cml_trans_pre "skip_nums_pre" skip_nums_def;
+
+Theorem skip_nums_pre[local]:
+  ∀k s j. j ≤ strlen s ⇒ skip_nums_pre k s j
+Proof
+  recInduct skip_nums_ind>>
+  rpt gen_tac>>
+  ntac 2 strip_tac>>
+  simp[Once (fetch "-" "skip_nums_pre_def")]>>
+  ntac 3 strip_tac>>
+  imp_res_tac has_byte_next>>
+  `byte_at s j < 256` by simp[byte_at_lt]>>
+  gvs[next_pos_pre,one_byte_def,smallnum_lt_def]
+QED
+
+val _ = update_precondition skip_nums_pre;
+
+val _ = use_sub_check true;
+
+val res = cml_trans_pre "node_at_pre" node_at_def;
+val res = cml_trans hint_id_def;
+
+val _ = use_sub_check false;
+
+Theorem node_at_pre[local]:
+  node_at_pre i x
+Proof
+  simp[fetch "-" "node_at_pre_def",smallnum_add_def,
+    semanticPrimitivesTheory.index_in_bounds_def]
+QED
+
+val _ = update_precondition node_at_pre;
+
+val res = cml_trans node_var_def;
+val res = cml_trans lit_on_def;
+val res = cml_trans_pre "rd_clause_pre" rd_clause_def;
+
+Theorem rd_clause_pre[local]:
+  ∀nv u i k p n acc s j.
+    is_weight p ∧ n < p ∧ j ≤ strlen s ⇒
+    rd_clause_pre nv u i k p n acc s j
+Proof
+  `∀m nv u i k p n acc s j.
+    m = strlen s - j ∧ is_weight p ∧ n < p ∧ j ≤ strlen s ⇒
+    rd_clause_pre nv u i k p n acc s j` suffices_by metis_tac[]>>
+  completeInduct_on`m`>>
+  fs[PULL_FORALL]>>
+  rw[]>>
+  simp[Once (fetch "-" "rd_clause_pre_def")]>>
+  ntac 3 strip_tac>>
+  drule has_byte_next>>
+  strip_tac>>
+  `byte_at s j < 256` by simp[byte_at_lt]>>
+  drule weight_pre>>
+  strip_tac>>
+  `is_weight 1` by simp[is_weight_def]>>
+  Cases_on`one_byte (byte_at s j)`
+  >- (
+    drule_all last_byte_pre>>
+    rw[next_pos_pre])>>
+  drule_all more_byte_pre>>
+  strip_tac>>
+  Cases_on`room p`
+  >- gvs[next_pos_pre]>>
+  gvs[next_pos_pre,rd_big_pre]>>
+  rpt strip_tac>>
+  imp_res_tac rd_big_range>>
+  gvs[]
+QED
+
+val res = cml_trans_pre "rd_ids_pre" rd_ids_def;
+
+Theorem rd_ids_pre[local]:
+  ∀id e p n s j.
+    is_weight p ∧ n < p ∧ j ≤ strlen s ∧ e ≤ strlen s ⇒
+    rd_ids_pre id e p n s j
+Proof
+  `∀m id e p n s j.
+    m = strlen s - j ∧ is_weight p ∧ n < p ∧ j ≤ strlen s ∧ e ≤ strlen s ⇒
+    rd_ids_pre id e p n s j` suffices_by metis_tac[]>>
+  completeInduct_on`m`>>
+  fs[PULL_FORALL]>>
+  rw[]>>
+  simp[Once (fetch "-" "rd_ids_pre_def")]>>
+  strip_tac>>
+  `has_byte s j` by gvs[has_byte_def,smallnum_lt_str_def]>>
+  drule has_byte_next>>
+  strip_tac>>
+  `byte_at s j < 256` by simp[byte_at_lt]>>
+  drule weight_pre>>
+  strip_tac>>
+  `is_weight 1` by simp[is_weight_def]>>
+  Cases_on`one_byte (byte_at s j)`
+  >- (
+    drule_all last_byte_pre>>
+    rw[next_pos_pre])>>
+  drule_all more_byte_pre>>
+  strip_tac>>
+  Cases_on`room p`
+  >- gvs[next_pos_pre]>>
+  gvs[next_pos_pre,rd_big_pre]>>
+  rpt strip_tac>>
+  imp_res_tac rd_big_range>>
+  gvs[]
+QED
+
+val res = cml_trans_pre "ids_end_pre" ids_end_def;
+
+Theorem ids_end_pre[local]:
+  j ≤ strlen s ⇒ ids_end_pre s j
+Proof
+  rw[fetch "-" "ids_end_pre_def"]>>
+  metis_tac[num_end_pre,num_at_pre,skip_nums_pre,num_end_range]
+QED
+
+val _ = update_precondition ids_end_pre;
+
+val res = cml_trans_pre "ids_at_pre" ids_at_def;
+
+Theorem ids_at_pre[local]:
+  j ≤ strlen s ∧ e ≤ strlen s ⇒ ids_at_pre id e s j
+Proof
+  rw[fetch "-" "ids_at_pre_def",num_end_pre]>>
+  irule rd_ids_pre>>
+  simp[is_weight_def,num_end_range]
+QED
+
+val _ = update_precondition ids_at_pre;
+
+val res = cml_trans_pre "mod4_pre" mod4_def;
+
+Theorem mod4_pre[local]:
+  mod4_pre h
+Proof
+  simp[fetch "-" "mod4_pre_def",int_and_smallnum_and,
+    semanticPrimitivesTheory.index_in_bounds_def,smallnum_and_small]
+QED
+
+val _ = update_precondition mod4_pre;
+
+val res = cml_trans div4_def;
+val res = cml_trans_pre "step_body_pre" step_body_def;
+
+Theorem step_body_pre[local]:
+  j ≤ strlen s ⇒ step_body_pre nv i next id next1 h s j
+Proof
+  `is_weight 1 ∧ 0 < 1n` by simp[is_weight_def]>>
+  rw[fetch "-" "step_body_pre_def"]>>
+  metis_tac[rd_clause_pre,num_end_pre,num_at_pre,ids_end_pre,ids_at_pre,
+    rd_clause_range,num_end_range,ids_end_range]
+QED
+
+val _ = update_precondition step_body_pre;
+
+val res = cml_trans_pre "step_at_pre" step_at_def;
+
+Theorem step_at_pre:
+  j ≤ strlen s ⇒ step_at_pre nv i next s j
+Proof
+  rw[fetch "-" "step_at_pre_def"]>>
+  metis_tac[num_end_pre,num_at_pre,step_body_pre,num_end_range]
+QED
+
+val _ = update_precondition step_at_pre;
 
 Definition proof_mark_def:
   proof_mark = [0x47n; 0x4E; 0x4B; 0x50; 0x52; 0x4F; 0x4F; 0x46]

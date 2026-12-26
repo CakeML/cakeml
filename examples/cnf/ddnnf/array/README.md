@@ -12,5 +12,5 @@ in one pass over its nodes, and a proof that the circuit has every model of
 the CNF, with the two files read side by side
 
 [ddnnf_parseProgScript.sml](ddnnf_parseProgScript.sml):
-Reads a circuit file one node at a time, and a proof file one step at a
-time, from input streams
+Reads a circuit file one node at a time, and a proof file in chunks,
+from input streams

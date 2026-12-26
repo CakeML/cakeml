@@ -195,6 +195,16 @@ Proof
   metis_tac[]
 QED
 
+Theorem smallnum_and_mod:
+  smallnum_and x (2 ** k - 1) = x MOD 2 ** k
+Proof
+  Cases_on`k`>>
+  rw[eq_BIT,BIT_EXP_SUB1,BIT_ZERO,GSYM BITS_ZERO3]>>
+  rename1`BIT b (BITS h 0 x)`>>
+  Cases_on`b ≤ h`>>
+  simp[BIT_OF_BITS_THM,BIT_OF_BITS_THM2]
+QED
+
 (* 2 ** 30 - 1 *)
 Definition all_ones_def:
   all_ones = 1073741823n
