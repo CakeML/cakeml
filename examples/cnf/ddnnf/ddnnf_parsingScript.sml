@@ -323,7 +323,9 @@ Definition rd_last_def:
 End
 
 (* The node frames, a definitions frame if there is one, then the footer's
-  frame and the trailer. What the definitions frame says is not looked at.
+  frame and the trailer. Between node frames there can be delete frames, which
+  list nodes that no later node uses. They have no nodes, and idx has them too.
+  What delete frames and the definitions frame say is not looked at.
   Every frame takes at least one character, so the number of characters bounds
   the number of frames. *)
 Definition rd_frames_def:
@@ -336,6 +338,13 @@ Definition rd_frames_def:
           (ns,s2) <- rd_nodes nv (LENGTH ns + 2) n ns s1;
           (u,s2) <- rd_tail (FST s1) len s2;
           rd_frames k nv ns (idx ++ [(len + 24,n)]) s2
+        od
+      else if kind = 4 then
+        do
+          assert (n = 0);
+          (bs,s2) <- rd_list rd_byte len s1;
+          (u,s2) <- rd_tail (FST s1) len s2;
+          rd_frames k nv ns (idx ++ [(len + 24,0)]) s2
         od
       else if kind = 3 then
         do
@@ -529,16 +538,17 @@ QED
   payload starts at position start and has length len, and left more nodes
   follow it in this frame. The nodes before self have edges edges and lits
   literals, and idx is the size and the number of nodes of every node frame
-  so far, the last one first. *)
+  and delete frame so far, the last one first. *)
 Datatype:
   rdpos = Rdpos num num num num num num ((num # num) list)
   (* self left start len edges lits idx *)
 End
 
-(* What comes after a node: more nodes, or the end of a file with the root
-  root and all nodes below top *)
+(* What comes after a node: more nodes, a delete frame, or the end of a file
+  with the root root and all nodes below top. For a delete frame the position
+  is the one after its head: self is the next node, and left is 0. *)
 Datatype:
-  rdnext = More rdpos | Done num num
+  rdnext = More rdpos | Dels rdpos | Done num num
   (* Done root top *)
 End
 
@@ -594,7 +604,6 @@ End
 (* s is the input before a frame of the file cs, after the nodes ns *)
 Definition frame_at_def:
   frame_at nv cs ns idx s ⇔
-  LENGTH ns + LENGTH (SND s) ≤ LENGTH cs ∧
   ∃hmeta k.
     LENGTH (SND s) ≤ k ∧
     parse_bdnnf cs = rd_rest nv hmeta k ns (REVERSE idx) s
@@ -612,12 +621,23 @@ Definition rd_at_def:
     self = LENGTH ns + 2 ∧
     edges = SUM (MAP (node_edges o SND) ns) ∧
     lits = SUM (MAP (node_lits o SND) ns) ∧
-    LENGTH ns + LENGTH (SND s) ≤ LENGTH cs ∧
     ∃hmeta k.
       LENGTH (SND s) ≤ k ∧
       parse_bdnnf cs =
         do
           (ns,s) <- rd_nodes nv self (SUC left) ns s;
+          (u,s) <- rd_tail start len s;
+          rd_rest nv hmeta k ns (REVERSE idx) s
+        od) ∧
+  (rd_at nv cs ns (Dels (Rdpos self left start len edges lits idx)) s ⇔
+    self = LENGTH ns + 2 ∧ left = 0 ∧ start = FST s ∧
+    edges = SUM (MAP (node_edges o SND) ns) ∧
+    lits = SUM (MAP (node_lits o SND) ns) ∧
+    ∃hmeta k.
+      LENGTH (SND s) ≤ k ∧
+      parse_bdnnf cs =
+        do
+          (bs,s) <- rd_list rd_byte len s;
           (u,s) <- rd_tail start len s;
           rd_rest nv hmeta k ns (REVERSE idx) s
         od)
@@ -819,6 +839,94 @@ Proof
   fs[]
 QED
 
+(* What f reads can be read as single characters *)
+Definition by_bytes_def:
+  by_bytes f ⇔
+  ∀s x s'. f s = SOME (x,s') ⇒ ∃n bs. rd_list rd_byte n s = SOME (bs,s')
+End
+
+Theorem rd_list_append:
+  ∀m s xs s1.
+  rd_list f m s = SOME (xs,s1) ∧ rd_list f n s1 = SOME (ys,s2) ⇒
+  rd_list f (m + n) s = SOME (xs ++ ys,s2)
+Proof
+  Induct>>
+  rw[rd_list_def,EXISTS_PROD,ADD_CLAUSES]>>
+  res_tac>>
+  simp[]
+QED
+
+Theorem rd_bytes_FST:
+  ∀n s bs s'. rd_list rd_byte n s = SOME (bs,s') ⇒ FST s' = FST s + n
+Proof
+  Induct>>
+  rw[rd_list_def,EXISTS_PROD]>>
+  simp[]>>
+  res_tac>>
+  Cases_on`s`>>
+  rename1`rd_byte (i,cs)`>>
+  Cases_on`cs`>>
+  gvs[rd_byte_def]
+QED
+
+Theorem by_bytes_rd_bytes:
+  by_bytes (rd_list rd_byte n)
+Proof
+  rw[by_bytes_def]>>
+  metis_tac[]
+QED
+
+Theorem by_bytes_rd_byte:
+  by_bytes rd_byte
+Proof
+  rw[by_bytes_def]>>
+  qexistsl_tac [`1`,`[x]`]>>
+  simp[EVAL ``rd_list f 1 s``]
+QED
+
+Theorem by_bytes_rd_varint:
+  by_bytes rd_varint
+Proof
+  `∀k. by_bytes (rd_leb128 k)` by (
+    Induct>>
+    fs[by_bytes_def,rd_leb128_def,EXISTS_PROD]>>
+    rw[]>>
+    gvs[AllCaseEqs(),EXISTS_PROD]>>
+    metis_tac[by_bytes_rd_byte,by_bytes_def,rd_list_append])>>
+  fs[by_bytes_def,rd_varint_def,EXISTS_PROD]>>
+  metis_tac[]
+QED
+
+Theorem by_bytes_rd_pair:
+  by_bytes f ⇒ by_bytes (rd_pair f)
+Proof
+  rw[by_bytes_def,rd_pair_def,EXISTS_PROD]>>
+  metis_tac[rd_list_append]
+QED
+
+Theorem by_bytes_rd_list:
+  by_bytes f ⇒ ∀n. by_bytes (rd_list f n)
+Proof
+  strip_tac>>
+  Induct>>
+  fs[by_bytes_def,rd_list_def,EXISTS_PROD]>>
+  rw[]
+  >- (
+    qexists_tac`0`>>
+    simp[rd_list_def])>>
+  metis_tac[rd_list_append]
+QED
+
+Theorem by_bytes_rd_counted:
+  by_bytes f ⇒ by_bytes (rd_counted f)
+Proof
+  strip_tac>>
+  drule by_bytes_rd_list>>
+  assume_tac by_bytes_rd_varint>>
+  fs[by_bytes_def,rd_counted_def,EXISTS_PROD]>>
+  metis_tac[rd_list_append]
+QED
+
 (*** Steps from one position to the next ***)
 
 Theorem frame_at_start:
@@ -901,6 +1009,58 @@ Proof
   metis_tac[]
 QED
 
+Theorem frame_at_dels:
+  frame_at nv cs ns idx s ∧ rd_head s = SOME ((4,0,len),s1) ⇒
+  rd_at nv cs ns
+    (Dels (Rdpos (LENGTH ns + 2) 0 (FST s1) len
+      (SUM (MAP (node_edges o SND) ns)) (SUM (MAP (node_lits o SND) ns))
+      ((len + 24,0)::idx))) s1
+Proof
+  strip_tac>>
+  drule rd_head_LENGTH>>
+  fs[frame_at_def,rd_at_def]>>
+  strip_tac>>
+  `LENGTH (SND s1) < k` by simp[]>>
+  Cases_on`k`>>
+  fs[]>>
+  rename1`_ < SUC k`>>
+  qexistsl_tac [`hmeta`,`k`]>>
+  simp[rd_rest_def,rd_frames_def]>>
+  Cases_on`rd_list rd_byte len s1`>>
+  simp[]>>
+  pairarg_tac>>
+  simp[]>>
+  rename1`rd_tail _ _ s2`>>
+  Cases_on`rd_tail (FST s1) len s2`>>
+  simp[]>>
+  pairarg_tac>>
+  simp[]
+QED
+
+(* The frame after a delete frame, whatever its payload was read as *)
+Theorem rd_at_dels:
+  rd_at nv cs ns (Dels (Rdpos self left start len edges lits idx)) s ∧
+  by_bytes f ∧ f s = SOME (x,s1) ∧ rd_tail start len s1 = SOME ((),s2) ⇒
+  frame_at nv cs ns idx s2 ∧ LENGTH (SND s2) ≤ LENGTH (SND s)
+Proof
+  strip_tac>>
+  fs[by_bytes_def]>>
+  first_x_assum drule>>
+  strip_tac>>
+  `n = len` by (
+    imp_res_tac rd_bytes_FST>>
+    fs[rd_at_def,rd_tail_def])>>
+  `LENGTH (SND s2) ≤ LENGTH (SND s1) ∧ LENGTH (SND s1) ≤ LENGTH (SND s)` by (
+    assume_tac (GEN_ALL shrinks_rd_tail)>>
+    assume_tac (MATCH_MP shrinks_rd_list shrinks_rd_byte)>>
+    fs[shrinks_def]>>
+    res_tac>>
+    simp[])>>
+  gvs[rd_at_def,frame_at_def]>>
+  irule_at Any EQ_REFL>>
+  simp[]
+QED
+
 Theorem frame_at_defs:
   frame_at nv cs ns idx s ∧ rd_head s = SOME ((3,n,len),s1) ∧
   rd_list rd_byte len s1 = SOME (bs,s2) ∧
@@ -918,7 +1078,7 @@ QED
 
 Theorem frame_at_last:
   frame_at nv cs ns idx s ∧ rd_head s = SOME ((kind,n,len),s1) ∧
-  kind ≠ 1 ∧ kind ≠ 3 ∧
+  kind ≠ 1 ∧ kind ≠ 3 ∧ kind ≠ 4 ∧
   rd_last ns (REVERSE idx) 0 (FST s) (kind,n,len) s1 = SOME (root,meta) ⇒
   rd_at nv cs ns (Done root (LENGTH ns + 2)) s2
 Proof
@@ -998,24 +1158,21 @@ Proof
     gvs[EXISTS_PROD]>>
     imp_res_tac rd_nodes_append>>
     imp_res_tac rd_frames_append>>
+    simp[])
+  >- (
+    rename1`Dels r`>>
+    Cases_on`r`>>
+    rw[rd_at_def,rd_rest_def]>>
+    gvs[EXISTS_PROD]>>
+    imp_res_tac rd_frames_append>>
     simp[])>>
   rw[rd_at_def]>>
   gvs[]
 QED
 
-(* Bounds the number of nodes still to read *)
+(* Bounds the number of steps that are left at a position *)
 Definition rd_left_def:
-  (rd_left cs ns (Done root top) = 0) ∧
-  (rd_left cs ns (More rp) = 1 + (LENGTH cs - LENGTH ns))
+  (rd_left (Done root top) s = 0) ∧
+  (rd_left (More rp) (s:num # string) = 1 + LENGTH (SND s)) ∧
+  (rd_left (Dels rp) s = 1 + LENGTH (SND s))
 End
-
-Theorem rd_left_next:
-  rd_at nv cs ((i,nd)::ns) nxt s ⇒
-  rd_left cs ((i,nd)::ns) nxt < rd_left cs ns (More rp)
-Proof
-  Cases_on`nxt`>>
-  simp[rd_left_def]>>
-  rename1`More r`>>
-  Cases_on`r`>>
-  simp[rd_at_def]
-QED

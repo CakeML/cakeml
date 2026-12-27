@@ -1415,6 +1415,10 @@ Quote add_cakeml:
                rd_frame self edges lits idx is pos)
             else More (Rdpos self (n-1) start len edges lits idx)
           end
+        else if kind = 4 then
+          if n = 0 then
+            Dels (Rdpos self 0 start len edges lits ((len + 24, 0) :: idx))
+          else raise Fail "c Malformed frame in the circuit\n"
         else if kind = 3 then
           (skip_bytes len is pos;
            rd_tail start len is pos;
@@ -1442,7 +1446,8 @@ Theorem rd_frame_spec:
     (POSTve
       (λv. SEP_EXISTS nxt s'.
         READ fs fd is posv s' *
-        &(DDNNF_PARSING_RDNEXT_TYPE nxt v ∧ rd_at nv cs ns nxt s'))
+        &(DDNNF_PARSING_RDNEXT_TYPE nxt v ∧ rd_at nv cs ns nxt s' ∧
+          rd_left nxt s' ≤ LENGTH (SND s)))
       (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e))
 Proof
   completeInduct_on`n`>>
@@ -1456,6 +1461,7 @@ Proof
   rename1`rd_head s = SOME (h,s1)`>>
   PairCases_on`h`>>
   rename1`rd_head s = SOME ((kind,n,len),s1)`>>
+  `LENGTH (SND s1) < LENGTH (SND s)` by metis_tac[rd_head_LENGTH]>>
   fs[PAIR_TYPE_def]>>
   xmatch>>
   xlet`POSTv startv. READ fs fd is posv s1 * &NUM (FST s1) startv`
@@ -1485,14 +1491,14 @@ Proof
       >- xsimpl>>
       rename1`rd_tail _ _ _ = SOME (u,s2)`>>
       Cases_on`u`>>
-      last_x_assum (qspec_then `LENGTH (SND s2)` mp_tac)>>
-      impl_tac
-      >- (
-        drule rd_head_LENGTH>>
+      `LENGTH (SND s2) < LENGTH (SND s)` by (
         assume_tac (GEN_ALL shrinks_rd_tail)>>
         fs[shrinks_def]>>
         res_tac>>
         fs[])>>
+      last_x_assum (qspec_then `LENGTH (SND s2)` mp_tac)>>
+      impl_tac
+      >- simp[]>>
       disch_then (qspecl_then [`s2`,`(len + 24,0)::idx`,`idxv1`] mp_tac)>>
       impl_tac
       >- (
@@ -1500,7 +1506,13 @@ Proof
         drule_all frame_at_skip>>
         simp[])>>
       strip_tac>>
-      xapp)>>
+      xapp>>
+      xsimpl>>
+      qx_genl_tac [`v`,`nxt`,`s3`]>>
+      strip_tac>>
+      qexistsl_tac [`nxt`,`s3`]>>
+      simp[]>>
+      xsimpl)>>
     xlet_autop>>
     drule_all frame_at_nodes>>
     strip_tac>>
@@ -1508,9 +1520,32 @@ Proof
     xcon>>
     xsimpl>>
     first_x_assum (irule_at (Pos (el 2)))>>
-    simp[DDNNF_PARSING_RDNEXT_TYPE_def,DDNNF_PARSING_RDPOS_TYPE_def]>>
+    simp[DDNNF_PARSING_RDNEXT_TYPE_def,DDNNF_PARSING_RDPOS_TYPE_def,
+      rd_left_def]>>
     xsimpl)
   >- (
+    xlet_autop>>
+    xif
+    >- (
+      gvs[]>>
+      xlet_autop>>
+      reverse xif
+      >- (
+        xlet_autop>>
+        xraise>>
+        xsimpl>>
+        simp[Fail_exn_def]>>
+        irule_at Any READ_GC)>>
+      gvs[]>>
+      drule_all frame_at_dels>>
+      strip_tac>>
+      rpt xlet_autop>>
+      xcon>>
+      xsimpl>>
+      first_x_assum (irule_at (Pos (el 2)))>>
+      simp[DDNNF_PARSING_RDNEXT_TYPE_def,DDNNF_PARSING_RDPOS_TYPE_def,
+        LIST_TYPE_def,PAIR_TYPE_def,rd_left_def]>>
+      xsimpl)>>
     xlet_autop>>
     xif
     >- (
@@ -1552,6 +1587,7 @@ Proof
       drule_all frame_at_defs>>
       strip_tac>>
       rpt (first_x_assum (irule_at Any))>>
+      simp[rd_left_def]>>
       irule_at Any READ_GC)>>
     xapp>>
     qexistsl_tac [`emp`,`LENGTH ns + 2`,`s1`,`FST s`,`ns`,`n`,`len`,`kind`,`idx`,
@@ -1562,6 +1598,7 @@ Proof
     drule_all frame_at_last>>
     strip_tac>>
     rpt (first_x_assum (irule_at Any))>>
+    simp[rd_left_def]>>
     irule_at Any READ_GC)
 QED
 
@@ -1593,7 +1630,8 @@ Theorem rd_next_spec:
         READ fs fd is posv s' *
         &(PAIR_TYPE (DDNNF_NODE_TYPE NUM) DDNNF_PARSING_RDNEXT_TYPE
             (nd,nxt) v ∧ node_ok nv (LENGTH ns + 2) nd ∧
-          rd_at nv cs ((LENGTH ns + 2,nd)::ns) nxt s'))
+          rd_at nv cs ((LENGTH ns + 2,nd)::ns) nxt s' ∧
+          rd_left nxt s' ≤ LENGTH (SND s)))
       (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e))
 Proof
   rw[]>>
@@ -1606,6 +1644,7 @@ Proof
   >- (xapp>>simp[])
   >- xsimpl>>
   rename1`rd_node nv self s = SOME (nd,s1)`>>
+  `LENGTH (SND s1) < LENGTH (SND s)` by metis_tac[rd_node_LENGTH]>>
   `self = LENGTH ns + 2 ∧ edges = SUM (MAP (node_edges o SND) ns) ∧
     lits = SUM (MAP (node_lits o SND) ns)` by fs[rd_at_def]>>
   `node_ok nv (LENGTH ns + 2) nd` by (
@@ -1627,11 +1666,16 @@ Proof
     Cases_on`u`>>
     drule_all rd_at_last>>
     strip_tac>>
+    `LENGTH (SND s2) ≤ LENGTH (SND s1)` by (
+      assume_tac (GEN_ALL shrinks_rd_tail)>>
+      fs[shrinks_def]>>
+      res_tac)>>
     xlet`POSTve
       (λv. SEP_EXISTS nxt s3.
         READ fs fd is posv s3 *
         &(DDNNF_PARSING_RDNEXT_TYPE nxt v ∧
-          rd_at nv cs ((LENGTH ns + 2,nd)::ns) nxt s3))
+          rd_at nv cs ((LENGTH ns + 2,nd)::ns) nxt s3 ∧
+          rd_left nxt s3 ≤ LENGTH (SND s2)))
       (λe. SEP_EXISTS s3. READ fs fd is posv s3 * &Fail_exn e)`
     >- (
       xapp>>
@@ -1651,7 +1695,70 @@ Proof
   qexists_tac`nd`>>
   simp[]>>
   first_x_assum (irule_at (Pos (el 2)))>>
-  gvs[PAIR_TYPE_def,DDNNF_PARSING_RDNEXT_TYPE_def,DDNNF_PARSING_RDPOS_TYPE_def]>>
+  gvs[PAIR_TYPE_def,DDNNF_PARSING_RDNEXT_TYPE_def,DDNNF_PARSING_RDPOS_TYPE_def,
+    rd_left_def]>>
+  xsimpl
+QED
+
+(* Skips the delete frame at rp *)
+Quote add_cakeml:
+  fun skip_dels rp is pos =
+    case rp of Rdpos self left start len edges lits idx =>
+      (skip_bytes len is pos;
+       rd_tail start len is pos;
+       rd_frame self edges lits idx is pos)
+End
+
+Theorem skip_dels_spec:
+  DDNNF_PARSING_RDPOS_TYPE rp rpv ∧ rd_at nv cs ns (Dels rp) s
+  ⇒
+  app (p : 'ffi ffi_proj) ^(fetch_v "skip_dels" (get_ml_prog_state()))
+    [rpv; is; posv]
+    (READ fs fd is posv s)
+    (POSTve
+      (λv. SEP_EXISTS nxt s'.
+        READ fs fd is posv s' *
+        &(DDNNF_PARSING_RDNEXT_TYPE nxt v ∧ rd_at nv cs ns nxt s' ∧
+          rd_left nxt s' ≤ LENGTH (SND s)))
+      (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e))
+Proof
+  rw[]>>
+  xcf "skip_dels" (get_ml_prog_state ())>>
+  Cases_on`rp`>>
+  rename1`Rdpos self left start len edges lits idx`>>
+  fs[DDNNF_PARSING_RDPOS_TYPE_def]>>
+  xmatch>>
+  xlet`READS fs fd is posv (λx. UNIT_TYPE ()) (rd_list rd_byte len s)`
+  >- (
+    xapp>>
+    qexistsl_tac [`emp`,`s`,`len`,`fs`,`fd`]>>
+    simp[]>>
+    xsimpl)
+  >- xsimpl>>
+  rename1`rd_list rd_byte len s = SOME (bs,s1)`>>
+  xlet`READS fs fd is posv UNIT_TYPE (rd_tail start len s1)`
+  >- (
+    xapp>>
+    qexistsl_tac [`emp`,`start`,`s1`,`len`,`fs`,`fd`]>>
+    simp[]>>
+    xsimpl)
+  >- xsimpl>>
+  rename1`rd_tail _ _ _ = SOME (u,s2)`>>
+  Cases_on`u`>>
+  `frame_at nv cs ns idx s2 ∧ LENGTH (SND s2) ≤ LENGTH (SND s)` by
+    metis_tac[rd_at_dels,by_bytes_rd_bytes]>>
+  xapp>>
+  fs[rd_at_def]>>
+  qexistsl_tac [`emp`,`s2`,`nv`,`ns`,`fs`,`fd`,`cs`]>>
+  conj_tac
+  >- (
+    simp[]>>
+    metis_tac[])>>
+  xsimpl>>
+  qx_genl_tac [`rv`,`nxt`,`s3`]>>
+  strip_tac>>
+  qexistsl_tac [`nxt`,`s3`]>>
+  simp[]>>
   xsimpl
 QED
 
@@ -1659,14 +1766,15 @@ QED
 Quote add_cakeml:
   fun rd_to_end nv nxt is pos =
     case nxt of
-      Done root top => (root,nxt)
-    | More rp =>
-      case rd_next nv rp is pos of (nd,nxt) => rd_to_end nv nxt is pos
+      More rp =>
+      (case rd_next nv rp is pos of (nd,nxt) => rd_to_end nv nxt is pos)
+    | Dels rp => rd_to_end nv (skip_dels rp is pos) is pos
+    | Done root top => (root,nxt)
 End
 
 Theorem rd_to_end_spec:
   ∀k ns nxt nxtv s.
-  k = rd_left cs ns nxt ∧
+  k = rd_left nxt s ∧
   NUM nv nvv ∧ DDNNF_PARSING_RDNEXT_TYPE nxt nxtv ∧ rd_at nv cs ns nxt s
   ⇒
   app (p : 'ffi ffi_proj) ^(fetch_v "rd_to_end" (get_ml_prog_state()))
@@ -1690,7 +1798,30 @@ Proof
     xsimpl>>
     simp[PAIR_TYPE_def,DDNNF_PARSING_RDNEXT_TYPE_def]>>
     rpt (first_assum (irule_at Any))>>
-    simp[READ_GC])>>
+    simp[READ_GC])
+  >- (
+    rename1`DDNNF_PARSING_RDPOS_TYPE rp rpv`>>
+    xmatch>>
+    xlet`POSTve
+      (λv. SEP_EXISTS nxt s'.
+        READ fs fd is posv s' *
+        &(DDNNF_PARSING_RDNEXT_TYPE nxt v ∧ rd_at nv cs ns nxt s' ∧
+          rd_left nxt s' ≤ LENGTH (SND s)))
+      (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e)`
+    >- (
+      xapp>>
+      simp[]>>
+      metis_tac[])
+    >- xsimpl>>
+    rename1`DDNNF_PARSING_RDNEXT_TYPE nxt nxtv`>>
+    first_x_assum (qspec_then `rd_left nxt s'` mp_tac)>>
+    impl_tac
+    >- fs[rd_left_def]>>
+    disch_then (qspecl_then [`ns`,`nxt`,`nxtv`,`s'`] mp_tac)>>
+    impl_tac
+    >- simp[]>>
+    strip_tac>>
+    xapp)>>
   rename1`DDNNF_PARSING_RDPOS_TYPE rp rpv`>>
   xmatch>>
   xlet`POSTve
@@ -1698,7 +1829,8 @@ Proof
       READ fs fd is posv s' *
       &(PAIR_TYPE (DDNNF_NODE_TYPE NUM) DDNNF_PARSING_RDNEXT_TYPE
           (nd,nxt) v ∧ node_ok nv (LENGTH ns + 2) nd ∧
-        rd_at nv cs ((LENGTH ns + 2,nd)::ns) nxt s'))
+        rd_at nv cs ((LENGTH ns + 2,nd)::ns) nxt s' ∧
+        rd_left nxt s' ≤ LENGTH (SND s)))
     (λe. SEP_EXISTS s'. READ fs fd is posv s' * &Fail_exn e)`
   >- (
     xapp>>
@@ -1709,9 +1841,9 @@ Proof
     (strip_assume_tac o SRULE [PAIR_TYPE_def])>>
   xmatch>>
   rename1`DDNNF_PARSING_RDNEXT_TYPE nxt nxtv`>>
-  first_x_assum (qspec_then `rd_left cs ((LENGTH ns + 2,nd)::ns) nxt` mp_tac)>>
+  first_x_assum (qspec_then `rd_left nxt s'` mp_tac)>>
   impl_tac
-  >- metis_tac[rd_left_next]>>
+  >- fs[rd_left_def]>>
   disch_then (qspecl_then [`(LENGTH ns + 2,nd)::ns`,`nxt`,`nxtv`,`s'`] mp_tac)>>
   impl_tac
   >- simp[]>>
@@ -1836,8 +1968,17 @@ Proof
     gvs[start_ok_def]>>
     simp[rd_header_def])>>
   xapp>>
+  qexistsl_tac [`emp`,`s5`,`nv`,`[]`,`fs`,`fd`,`cs`]>>
+  conj_tac
+  >- (
+    simp[]>>
+    metis_tac[])>>
+  xsimpl>>
+  qx_genl_tac [`rv`,`nxt`,`s6`]>>
+  strip_tac>>
+  qexistsl_tac [`nxt`,`s6`]>>
   simp[]>>
-  metis_tac[]
+  xsimpl
 QED
 
 (*** TODO: move to fsFFIProps. Opening a file and reading from one, next to

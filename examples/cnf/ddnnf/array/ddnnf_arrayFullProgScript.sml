@@ -463,37 +463,38 @@ Proof
   simp[SUM_TYPE_def,PAIR_TYPE_def]
 QED
 
-(* The last uses, the root and the bound on nodes of circuit file c *)
+(* The count of circuit file c *)
 Quote add_cakeml:
-  fun read_uses nv c =
+  fun run_backward nv d cs c =
     let val is = TextIO.openInSetBufferSize c proof_buffer_size
         val pos = Ref 0
         val res =
-          (let val nxt = rd_start nv is pos in
-             Inr (last_uses_loop nv nxt (Array.array 1024 0) is pos)
-           end)
-          handle Fail s =>
-            Inl (s ^ "c (while reading the circuit file)\n")
+          Inr (sweep_stream nv d cs is pos)
+          handle Fail s => Inl s
         val close = TextIO.closeIn is in
       res
     end
     handle TextIO.BadFileName => Inl (notfound_string c)
 End
 
-Theorem read_uses_spec:
-  FILENAME c cv ∧ NUM nv nvv ∧ hasFreeFD fs
+Theorem run_backward_spec:
+  FILENAME c cv ∧ NUM nv nvv ∧ hasFreeFD fs ∧
+  OPTION_TYPE (LIST_TYPE NUM) d dv ∧
+  LIST_TYPE (VECTOR_TYPE INT) fml fmlv ∧
+  data_vars nv d ⊆ count (nv + 1) ∧ 0 ∉ data_vars nv d ∧
+  EVERY (λc. EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv) (toList c)) fml
   ⇒
-  app (p:'ffi ffi_proj) ^(fetch_v"read_uses"(get_ml_prog_state()))
-    [nvv; cv]
+  app (p:'ffi ffi_proj) ^(fetch_v"run_backward"(get_ml_prog_state()))
+    [nvv; dv; fmlv; cv]
     (STDIO fs)
-    (RES (STDIO fs) (λw. SEP_EXISTS lastv ls rootv topv b.
-      ARRAY_OF NUM lastv ls *
-      &(w = Conv NONE [lastv; Conv NONE [rootv; topv]] ∧
-        get_bdnnf fs c = SOME b ∧ b.nvars = nv ∧
-        NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv)))
+    (RES (STDIO fs) (λw.
+      &(∃b. get_bdnnf fs c = SOME b ∧ b.nvars = nv ∧
+        NUM (count_models nv d (circuit_models b)) w ∧
+        ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
+        ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml)))
 Proof
-  rw[]>>
-  xcf"read_uses"(get_ml_prog_state ())>>
+  strip_tac>>
+  xcf"run_backward"(get_ml_prog_state ())>>
   assume_tac proof_buffer_size_v_thm>>
   reverse (Cases_on `STD_streams fs`)
   >- (fs [STDIO_def]>>xpull)>>
@@ -537,190 +538,34 @@ Proof
     qexists_tac`0`>>
     simp[]>>
     xsimpl)>>
-  xlet`RES (SEP_EXISTS s. READ fss fd is posv s)
-    (λw. SEP_EXISTS lastv ls rootv topv b.
-      ARRAY_OF NUM lastv ls *
-      &(w = Conv NONE [lastv; Conv NONE [rootv; topv]] ∧
-        parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
-        NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv))`
-  >- (
-    xhandle`POSTve
-      (λv. SEP_EXISTS s w lastv ls rootv topv b.
-        READ fss fd is posv s * ARRAY_OF NUM lastv ls *
-        &(SUM_TYPE STRING_TYPE $= (INR w) v ∧
-          w = Conv NONE [lastv; Conv NONE [rootv; topv]] ∧
-          parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
-          NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv))
-      (λe. SEP_EXISTS s. READ fss fd is posv s * &Fail_exn e)`
-    >- (
-      xlet`POSTve
-        (λv. SEP_EXISTS nxt s.
-          READ fss fd is posv s *
-          &(DDNNF_PARSING_RDNEXT_TYPE nxt v ∧ rd_at nv cs [] nxt s))
-        (λe. SEP_EXISTS s. READ fss fd is posv s * &Fail_exn e)`
-      >- (xapp>>simp[])
-      >- (xsimpl>>rw[]>>qexists_tac`x`>>xsimpl)>>
-      xlet`POSTv lastv. ARRAY_OF NUM lastv (REPLICATE 1024 0) *
-        READ fss fd is posv s`
-      >- (
-        xapp_spec (Q.ISPEC`NUM` ARRAY_OF_alloc_spec)>>
-        qexistsl_tac [`READ fss fd is posv s`,`0`,`1024`]>>
-        conj_tac
-        >- simp[NUM_def,INT_def]>>
-        xsimpl)>>
-      xlet`POSTve
-        (λv. SEP_EXISTS lastv ls rootv topv s2 b.
-          ARRAY_OF NUM lastv ls * READ fss fd is posv s2 *
-          &(v = Conv NONE [lastv; Conv NONE [rootv; topv]] ∧
-            parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
-            NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv))
-        (λe. SEP_EXISTS s. READ fss fd is posv s * &Fail_exn e)`
-      >- (
-        xapp>>
-        first_assum (irule_at Any)>>
-        simp[])
-      >- (xsimpl>>rw[]>>qexists_tac`x`>>xsimpl)>>
-      xcon>>
-      xsimpl>>
-      simp[SUM_TYPE_def]>>
-      qexistsl_tac [`s2`,`ls`]>>
-      xsimpl)
-    >- (
-      xsimpl>>
-      qx_genl_tac [`v`,`s`,`lastv`,`ls`,`rootv`,`topv`,`b`]>>
-      strip_tac>>
-      first_assum (irule_at Any)>>
-      qexists_tac`s`>>
-      simp[]>>
-      xsimpl>>
-      qexists_tac`ls`>>
-      xsimpl)>>
-    qpat_x_assum`Fail_exn _`
-      (qx_choosel_then [`msg`,`msgv`] strip_assume_tac o
-        REWRITE_RULE [Fail_exn_def])>>
-    xcases>>
-    xlet_autop>>
-    xcon>>
-    xsimpl>>
-    qexistsl_tac [`INL (msg ^ «c (while reading the circuit file)\n»)`,`s`]>>
-    simp[SUM_TYPE_def]>>
-    xsimpl)>>
-  xlet`POSTv u. STDIO fs *
-    (case r of INL err => emp | INR w =>
-      SEP_EXISTS lastv ls rootv topv b.
-      ARRAY_OF NUM lastv ls *
-      &(w = Conv NONE [lastv; Conv NONE [rootv; topv]] ∧
-        parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
-        NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv))`
-  >- (
-    xapp_spec closeIn_READ1_spec>>
-    simp[Abbr`fss`,Abbr`fd`]>>
-    qmatch_goalsub_abbrev_tac`READ _ _ _ _ _ * Hr ==>> _`>>
-    qexistsl_tac [`Hr`,`s`,`posv`,`fs`,`c`]>>
-    simp[]>>
-    xsimpl)>>
-  xvar>>
-  xsimpl>>
-  qexists_tac`r`>>
-  simp[get_bdnnf_def]>>
-  Cases_on`r`>>
-  simp[]>>
-  xsimpl>>
-  qx_genl_tac [`lastv`,`ls`,`rootv`,`topv`,`b`]>>
-  strip_tac>>
-  qexists_tac`ls`>>
-  xsimpl
-QED
-
-(* The count of circuit file c *)
-Quote add_cakeml:
-  fun run_backward nv d cs last root top c =
-    let val is = TextIO.openInSetBufferSize c proof_buffer_size
-        val pos = Ref 0
-        val res =
-          Inr (sweep_stream nv d cs last root top is pos)
-          handle Fail s => Inl s
-        val close = TextIO.closeIn is in
-      res
-    end
-    handle TextIO.BadFileName => Inl (notfound_string c)
-End
-
-Theorem run_backward_spec:
-  FILENAME c cv ∧ NUM nv nvv ∧ hasFreeFD fs ∧
-  OPTION_TYPE (LIST_TYPE NUM) d dv ∧
-  LIST_TYPE (VECTOR_TYPE INT) fml fmlv ∧
-  data_vars nv d ⊆ count (nv + 1) ∧ 0 ∉ data_vars nv d ∧
-  EVERY (λc. EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv) (toList c)) fml ∧
-  get_bdnnf fs c = SOME b ∧ b.nvars = nv ∧
-  NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv
-  ⇒
-  app (p:'ffi ffi_proj) ^(fetch_v"run_backward"(get_ml_prog_state()))
-    [nvv; dv; fmlv; lastv; rootv; topv; cv]
-    (STDIO fs * ARRAY_OF NUM lastv ls)
-    (RES (STDIO fs) (λw.
-      &(NUM (count_models nv d (circuit_models b)) w ∧
-        ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
-        ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml)))
-Proof
-  strip_tac>>
-  xcf"run_backward"(get_ml_prog_state ())>>
-  assume_tac proof_buffer_size_v_thm>>
-  reverse (Cases_on `STD_streams fs`)
-  >- (fs [STDIO_def]>>xpull)>>
-  `∃cs. file_content fs c = SOME cs ∧ parse_bdnnf cs = SOME b` by
-    gvs[get_bdnnf_def,AllCaseEqs()]>>
-  qmatch_goalsub_abbrev_tac`$POSTv Qval`>>
-  xhandle`$POSTv Qval`>>
-  xsimpl>>
-  qunabbrev_tac`Qval`>>
-  xlet`POSTv is. ARRAY_OF NUM lastv ls *
-    STDIO (openFileFS c fs ReadMode 0) *
-    INSTREAM_STR (nextFD fs) is cs (openFileFS c fs ReadMode 0)`
-  >- (
-    xapp_spec openInSetBufferSize_spec_str>>
-    qexistsl_tac [`ARRAY_OF NUM lastv ls`,`cs`,`c`,`fs`]>>
-    conj_tac
-    >- (
-      simp[]>>
-      metis_tac[])>>
-    xsimpl)>>
-  qmatch_goalsub_abbrev_tac`STDIO fss`>>
-  qabbrev_tac`fd = nextFD fs`>>
-  xlet`POSTv posv. ARRAY_OF NUM lastv ls * READ fss fd is posv (0,cs)`
-  >- (
-    xref>>
-    simp[READ_def]>>
-    xsimpl>>
-    rw[]>>
-    qexists_tac`0`>>
-    simp[]>>
-    xsimpl)>>
   xlet`RES (SEP_EXISTS s. READ fss fd is posv s) (λw.
-    &(NUM (count_models nv d (circuit_models b)) w ∧
+    &(∃b. parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
+      NUM (count_models nv d (circuit_models b)) w ∧
       ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
       ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml))`
   >- (
     xhandle`POSTve
-      (λv. SEP_EXISTS s w.
+      (λv. SEP_EXISTS s w b.
         READ fss fd is posv s *
         &(SUM_TYPE STRING_TYPE $= (INR w) v ∧
+          parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
           NUM (count_models nv d (circuit_models b)) w ∧
           ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
           ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml))
       (λe. SEP_EXISTS s. READ fss fd is posv s * &Fail_exn e)`
     >- (
       xlet`POSTve
-        (λw. SEP_EXISTS s.
+        (λw. SEP_EXISTS s b.
           READ fss fd is posv s *
-          &(NUM (count_models nv d (circuit_models b)) w ∧
+          &(parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
+            NUM (count_models nv d (circuit_models b)) w ∧
             ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
             ∀w. sat w (bdnnf_dag b) b.root ⇒
               EVERY (satisfies_vcclause w) fml))
         (λe. SEP_EXISTS s. READ fss fd is posv s * &Fail_exn e)`
       >- (
         xapp>>
-        qexistsl_tac [`emp`,`nv`,`ls`,`fss`,`fml`,`fd`,`cs`,`d`,`b`]>>
+        qexistsl_tac [`emp`,`nv`,`fss`,`fml`,`fd`,`cs`,`d`]>>
         simp[count_models_def,circuit_models_def]>>
         xsimpl)
       >- (xsimpl>>rw[]>>qexists_tac`x`>>xsimpl)>>
@@ -731,7 +576,7 @@ Proof
       xsimpl)
     >- (
       xsimpl>>
-      qx_genl_tac [`v`,`s`,`w`]>>
+      qx_genl_tac [`v`,`s`,`w`,`b`]>>
       strip_tac>>
       first_assum (irule_at Any)>>
       qexists_tac`s`>>
@@ -748,7 +593,8 @@ Proof
     xsimpl)>>
   xlet`POSTv u. STDIO fs *
     (case r of INL err => emp | INR w =>
-      &(NUM (count_models nv d (circuit_models b)) w ∧
+      &(∃b. parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
+        NUM (count_models nv d (circuit_models b)) w ∧
         ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
         ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml))`
   >- (
@@ -762,7 +608,7 @@ Proof
   xsimpl>>
   qexists_tac`r`>>
   Cases_on`r`>>
-  simp[]>>
+  simp[get_bdnnf_def]>>
   xsimpl
 QED
 
@@ -1273,68 +1119,25 @@ Proof
   xsimpl
 QED
 
-(* Reads circuit file c twice *)
-Quote add_cakeml:
-  fun count_circuit nv d cs c =
-    case read_uses nv c of
-      Inl err => Inl err
-    | Inr (last,(root,top)) => run_backward nv d cs last root top c
-End
-
-Theorem count_circuit_spec:
+Theorem run_backward_sem:
   FILENAME c cv ∧ hasFreeFD fs ∧
   NUM nv nvv ∧ OPTION_TYPE (LIST_TYPE NUM) d dv ∧
   LIST_TYPE vcclause_TYPE (conv_cfml fml) fmlv ∧
   get_pcnf fs f = SOME (nv,d,fml)
   ⇒
-  app (p:'ffi ffi_proj) ^(fetch_v"count_circuit"(get_ml_prog_state()))
+  app (p:'ffi ffi_proj) ^(fetch_v"run_backward"(get_ml_prog_state()))
     [nvv; dv; fmlv; cv]
     (STDIO fs)
     (RES (STDIO fs) (λw.
       &(∃n. NUM n w ∧ backward_sem fs f c (backward_msg n))))
 Proof
   strip_tac>>
-  xcf"count_circuit"(get_ml_prog_state ())>>
   drule get_pcnf_conv>>
   strip_tac>>
-  xlet`RES (STDIO fs) (λw. SEP_EXISTS lastv ls rootv topv b.
-    ARRAY_OF NUM lastv ls *
-    &(w = Conv NONE [lastv; Conv NONE [rootv; topv]] ∧
-      get_bdnnf fs c = SOME b ∧ b.nvars = nv ∧
-      NUM b.root rootv ∧ NUM (LENGTH b.nodes + 2) topv))`
-  >- (
-    xapp>>
-    qexistsl_tac [`emp`,`nv`,`fs`,`c`]>>
-    simp[]>>
-    xsimpl>>
-    qx_genl_tac [`v`,`r`]>>
-    strip_tac>>
-    qexists_tac`r`>>
-    Cases_on`r`>>
-    simp[]>>
-    xsimpl>>
-    qx_genl_tac [`lastv`,`ls`,`rootv`,`topv`,`b`]>>
-    strip_tac>>
-    qexists_tac`ls`>>
-    xsimpl)>>
-  namedCases_on`r` ["err","w"]>>
-  fs[SUM_TYPE_def]
-  >- (
-    xmatch>>
-    xcon>>
-    xsimpl>>
-    qexists_tac`INL err`>>
-    simp[SUM_TYPE_def]>>
-    xsimpl)>>
-  xpull>>
-  qpat_x_assum`w = _` SUBST_ALL_TAC>>
-  xmatch>>
   xapp>>
-  qexistsl_tac [`emp`,`nv`,`ls`,`fs`,`conv_cfml fml`,`d`,`b`]>>
+  qexistsl_tac [`emp`,`nv`,`fs`,`conv_cfml fml`,`d`,`c`]>>
   conj_tac
-  >- (
-    simp[]>>
-    metis_tac[])>>
+  >- simp[]>>
   xsimpl>>
   qx_genl_tac [`resv`,`r`]>>
   strip_tac>>
@@ -1357,14 +1160,14 @@ Quote add_cakeml:
             Inl err => Inl err
           | Inr u => Inr forward_msg)
       | Backward =>
-          (case count_circuit nv d cs c of
+          (case run_backward nv d cs c of
             Inl err => Inl err
           | Inr n => Inr (backward_msg n))
       | Full =>
           (case two_streams c c same_file of
             Inl err => Inl err
           | Inr u =>
-            case count_circuit nv d cs c of
+            case run_backward nv d cs c of
               Inl err => Inl err
             | Inr n =>
               case run_forward nv d cs c p of

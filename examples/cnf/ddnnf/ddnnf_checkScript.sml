@@ -126,23 +126,6 @@ Definition all_set_def:
 End
 
 (***
-  The children of a node
- ***)
-
-(* TMC *)
-Definition arc_children_def:
-  (arc_children [] = []) ∧
-  (arc_children ((ls:num lit list,c:num)::arcs) = c::arc_children arcs)
-End
-
-Definition node_children_def:
-  node_children (nd:num node) =
-  case nd of
-    And cs us fs => cs
-  | Or arcs => arc_children arcs
-End
-
-(***
   The bits of a number
  ***)
 
@@ -1188,36 +1171,45 @@ Proof
   fs[]
 QED
 
-(* Node LENGTH ns with row xs and count n *)
-Theorem vals_ok_node:
+Theorem vals_ok_grow:
+  vals_ok X cs vw w vals ns ∧ 0 < w ⇒
+  vals_ok X cs vw w (vals ++ REPLICATE k (Vector [],n)) ns
+Proof
+  strip_tac>>
+  fs[vals_ok_def]>>
+  qx_gen_tac`c`>>
+  strip_tac>>
+  reverse (Cases_on`c < LENGTH vals`)
+  >- gvs[child_row_def,EL_APPEND2,EL_REPLICATE,toList_thm]>>
+  `child_row (vals ++ REPLICATE k (Vector [],n)) c = child_row vals c ∧
+   child_count (vals ++ REPLICATE k (Vector [],n)) c = child_count vals c ∧
+   child_clauses vw (vals ++ REPLICATE k (Vector [],n)) c =
+     child_clauses vw vals c` by
+    simp[child_clauses_def,child_row_def,child_count_def,EL_APPEND1]>>
+  fs[]
+QED
+
+(* Node LENGTH ns with row xs and count n, in an array that grows if needed *)
+Theorem vals_ok_resize:
   node_row_ok vw w vals ps qs X nd xs n ∧
   vals_ok X cs vw w vals ns ∧ occ_index vw w cs nv ps qs ∧
-  node_ok nv (LENGTH ns) nd ∧ LENGTH ns < LENGTH vals ⇒
-  vals_ok X cs vw w (LUPDATE (Vector xs,n) (LENGTH ns) vals)
+  node_ok nv (LENGTH ns) nd ∧ 0 < w ⇒
+  vals_ok X cs vw w
+    (update_resize vals (Vector [],0) (Vector xs,n) (LENGTH ns))
     ((LENGTH ns,nd)::ns)
 Proof
   strip_tac>>
   drule_all node_row_ok_node>>
   strip_tac>>
+  rw[update_resize_def]>>
   irule vals_ok_store>>
-  simp[vals_ok_skip,vars_def,sat_CONS,ddnnf_CONS,ETA_AX]>>
+  simp[vals_ok_skip,vals_ok_grow,vars_def,sat_CONS,ddnnf_CONS,ETA_AX]>>
   metis_tac[]
 QED
 
 (***
   The root
  ***)
-
-(* The nodes below top of a file with nodes ns *)
-Theorem node_ok_children:
-  node_ok nv i nd ⇒ EVERY (λc. c < i) (node_children nd)
-Proof
-  Cases_on`nd`>>
-  simp[node_ok_def,node_children_def]>>
-  rename1`arc_children arcs`>>
-  Induct_on`arcs`>>
-  simp[FORALL_PROD,arc_children_def]
-QED
 
 Definition nodes_ok_def:
   (nodes_ok nv [] ⇔ T) ∧
@@ -1305,21 +1297,23 @@ Proof
     simp[EL_REPLICATE,toList_thm])>>
   qabbrev_tac`ones = REPLICATE vw 0 ++ REPLICATE (w - vw) all_ones`>>
   `vals_ok X cs vw w
-    (LUPDATE (Vector ones,0) (LENGTH ([]:(num # num node) list)) vs)
+    (update_resize vs (Vector [],0) (Vector ones,0)
+      (LENGTH ([]:(num # num node) list)))
     [(LENGTH ([]:(num # num node) list),Or [])]` by (
-    irule vals_ok_node>>
-    simp[node_ok_def,Abbr`vs`]>>
+    irule vals_ok_resize>>
+    simp[node_ok_def]>>
     first_assum (irule_at Any)>>
     simp[node_row_ok_def,Abbr`ones`,row_ok_ones])>>
+  `LENGTH vs = n` by simp[Abbr`vs`]>>
   `vals_ok X cs vw w
-    (LUPDATE (Vector (REPLICATE w 0),1) (LENGTH [(0n,Or [] :num node)])
-      (LUPDATE (Vector ones,0) 0 vs))
+    (update_resize (LUPDATE (Vector ones,0) 0 vs) (Vector [],0)
+      (Vector (REPLICATE w 0),1) (LENGTH [(0n,Or [] :num node)]))
     [(LENGTH [(0n,Or [] :num node)],And [] [] []); (0,Or [])]` by (
-    irule vals_ok_node>>
-    fs[node_ok_def,lits_ok_def,Abbr`vs`]>>
+    irule vals_ok_resize>>
+    gvs[node_ok_def,lits_ok_def,update_resize_def]>>
     first_assum (irule_at Any)>>
     simp[node_row_ok_def,and_row_ok_def,row_ok_zeros,all_disjoint_CONS])>>
-  fs[]>>
+  gvs[update_resize_def]>>
   metis_tac[LUPDATE_commutes,DECIDE``0n ≠ 1``]
 QED
 
