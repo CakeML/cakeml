@@ -2986,7 +2986,8 @@ Theorem backend_from_flat_tuple_cc_eq_compile_inc_progs:
   ((^cake_orac_config_inv_f) c') = ((^cake_orac_config_inv_f) c) /\
   src_cfg = c'.source_conf /\
   c.stack_conf.perf_calls = F ∧
-  c.source_conf.pattern_cfg = prim_src_config.pattern_cfg ==>
+  c.source_conf.pattern_cfg = prim_src_config.pattern_cfg ∧
+  (SND (compile_inc_progs T asm_conf c' (env_id, decs))).target_prog ≠ NONE ==>
   backend_from_flat_tuple_cc (:'a) asm_conf c (SND (config_tuple1 c'))
     (source_to_flat$compile_flat prim_src_config.pattern_cfg
       (SND (inc_compile_prog env_id src_cfg (source_to_source$inc_compile (source_eval_init$inc_compile_decs decs))))) =
@@ -2995,7 +2996,8 @@ Theorem backend_from_flat_tuple_cc_eq_compile_inc_progs:
         MAP (upper_n2w (arch_wordsize asm_conf.ISA)) (ws:num list),
         SND (config_tuple1 c''))) ps.target_prog
 Proof
-  disch_tac
+  strip_tac
+  \\ qpat_x_assum ‘_ ≠ NONE’ mp_tac
   \\ simp [compile_inc_progs_def, pure_cc_def, state_cc_def,
     clos_to_bvlTheory.clos_to_bvl_compile_inc_def,
     clos_to_bvlProofTheory.compile_common_inc_def,
@@ -3009,6 +3011,7 @@ Proof
   \\ fs [source_to_flatTheory.inc_compile_def]
   \\ rpt (pairarg_tac \\ fs [])
   \\ rveq \\ fs []
+  \\ CASE_TAC \\ simp []
   \\ CASE_TAC
   \\ fs [stack_to_labTheory.compile_no_stubs_def, stack_namesTheory.compile_def]
   \\ simp [backend_from_flat_tuple_cc_def, pure_cc_def, state_cc_def,
@@ -3608,6 +3611,10 @@ Proof
       \\ rpt (pairarg_tac \\ fs [])
       \\ rveq \\ fs []
       \\ simp [pure_cc_def]
+      \\ ‘(SND (compile_inc_progs T asm_conf cfg (env_id,decs))).target_prog ≠ NONE’ by (
+        fs [source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def]
+        \\ rfs [opt_eval_config_wf_def, compile_inc_progs_for_eval_def]
+        \\ rpt (pairarg_tac \\ fs []))
       \\ DEP_REWRITE_TAC [backend_from_flat_tuple_cc_eq_compile_inc_progs]
       \\ conj_tac
       >- (

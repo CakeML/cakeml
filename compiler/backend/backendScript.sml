@@ -663,6 +663,7 @@ Definition compile_inc_progs_def:
     let p = bvi_to_data_compile_prog p in
     let ps = ps with <| data_prog := keep_progs k p |> in
     let dc = ensure_fp_conf_ok asm_conf c.data_conf in
+    let err = SND (compile_parts dc p) in
     let p = MAP (compile_part dc) p in
     let reg_count1 = asm_conf.reg_count - (5 + LENGTH asm_conf.avoid_regs) in
     let p = MAP (\p. full_compile_single (isa_bits asm_conf) asm_conf.two_reg_arith reg_count1
@@ -679,8 +680,11 @@ Definition compile_inc_progs_def:
         reg_count2 p in
     let ps = ps with <| lab_prog := keep_progs k p |> in
     let target = lab_to_target$compile asm_conf c.lab_conf (p:labLang$prog) in
-    let ps = ps with <| target_prog := OPTION_MAP
-        (\(bytes, _). (implode (ws_to_chars bytes), cur_bm)) target |> in
+    let ps = ps with <| target_prog :=
+        (case err of
+         | SOME _ => NONE
+         | NONE => OPTION_MAP
+             (\(bytes, _). (implode (ws_to_chars bytes), cur_bm)) target) |> in
     let c = c with lab_conf updated_by (case target of NONE => I
         | SOME (_, c') => K c') in
     (c, ps)
@@ -728,7 +732,8 @@ Theorem compile_inc_progs_for_eval_eq:
     let p = bvi_to_data_compile_prog p in
     let _ = empty_ffi «finished: bvi_to_data» in
     let dc = ensure_fp_conf_ok asm_conf c.data_conf in
-    let p = MAP (compile_part dc) p in
+    let (p,err) = compile_parts dc p in
+    case err of SOME _ => NONE | NONE =>
     let reg_count1 = asm_conf.reg_count - (5 + LENGTH asm_conf.avoid_regs) in
     let p = MAP (\p. full_compile_single_for_eval (isa_bits asm_conf) asm_conf.two_reg_arith reg_count1
         c.word_to_word_conf.reg_alg asm_conf (p, NONE)) p in
@@ -750,8 +755,10 @@ Theorem compile_inc_progs_for_eval_eq:
       OPTION_MAP (λx. (c,implode (ws_to_chars (FST x)),
                       MAP (upper_n2w (arch_wordsize asm_conf.ISA)) (cur_bm:num list))) target
 Proof
-  fs [compile_inc_progs_for_eval_def,compile_inc_progs_def, full_compile_single_for_eval_eq]
+  fs [compile_inc_progs_for_eval_def,compile_inc_progs_def, full_compile_single_for_eval_eq,
+      GSYM data_to_wordTheory.FST_compile_parts]
   \\ rpt (pairarg_tac \\ gvs [])
+  \\ Cases_on ‘err’ \\ simp []
   \\ fs [optionTheory.OPTION_MAP_COMPOSE]
   \\ AP_THM_TAC
   \\ AP_TERM_TAC
