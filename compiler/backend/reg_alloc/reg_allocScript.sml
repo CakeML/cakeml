@@ -29,6 +29,12 @@ val _ = hide "state";
      of index, so coalesce_parent checks is_Fixed before the <= test.
 
   2) adjacency lists are ALWAYS sorted
+
+  3) When do_prefreeze runs, only nodes of the freeze and spill worklists
+     can be move related
+
+  assign_Stemps reuses coalesced for its classes, so 1) no longer holds from
+  then on.
 *)
 
 (*
@@ -208,16 +214,6 @@ Definition sorted_split_def:
     if x = y then sorted_split xs ys (y::a1) a2
     else if x > y then sorted_split xs (y::ys) a1 a2
     else sorted_split (x::xs) ys a1 (y::a2))
-End
-
-(* For lists sorted by >: the elements of xs not in ys, in their order. *)
-Definition sorted_diff_def:
-  (sorted_diff [] (ys:num list) = []) ∧
-  (sorted_diff xs [] = xs) ∧
-  (sorted_diff (x::xs) (y::ys) =
-    if x = y then sorted_diff xs ys
-    else if x > y then x :: sorted_diff xs (y::ys)
-    else sorted_diff (x::xs) ys)
 End
 
 Definition insert_edge_def:
@@ -517,6 +513,14 @@ Definition is_Atemp_def:
   od
 End
 
+Definition is_Stemp_def:
+  is_Stemp d =
+  do
+    dt <- node_tag_sub d;
+    return (dt = Stemp)
+  od
+End
+
 Definition is_Fixed_k_def:
   is_Fixed_k k x =
   do
@@ -534,43 +538,119 @@ Definition considered_var_def:
   od
 End
 
-(* Fixed vars are treated as having infinite degree *)
-Definition deg_or_inf_def:
-  deg_or_inf k x =
+(* x counts towards the Briggs bound: a register, or an Atemp of degree ≥ k.
+   Fixed vars are treated as having infinite degree *)
+Definition significant_def:
+  significant k x =
   do
-    bx <- is_Fixed_k k x;
-    if bx then return k else degrees_sub x
+    xt <- node_tag_sub x;
+    case xt of
+      Fixed n => return (n < k)
+    | Atemp => do d <- degrees_sub x; return (d ≥ k) od
+    | Stemp => return F
   od
 End
 
+(* significant, after x loses one neighbour (case 1) *)
+Definition significant1_def:
+  significant1 k x =
+  do
+    xt <- node_tag_sub x;
+    case xt of
+      Fixed n => return (n < k)
+    | Atemp => do d <- degrees_sub x; return (d - 1 ≥ k) od
+    | Stemp => return F
+  od
+End
+
+(* The considered nodes of ys prepended to acc, and c plus the number of
+   significant ones; NONE as soon as that number reaches k *)
+Definition bg_case2_def:
+  (bg_case2 k [] acc c = return (SOME (acc,c))) ∧
+  (bg_case2 k (y::ys) acc c =
+    do
+      yt <- node_tag_sub y;
+      case yt of
+        Fixed n =>
+          if n < k then
+            if c + 1 ≥ k then return NONE else bg_case2 k ys (y::acc) (c + 1)
+          else bg_case2 k ys acc c
+      | Atemp =>
+        do
+          d <- degrees_sub y;
+          if d ≥ k then
+            if c + 1 ≥ k then return NONE else bg_case2 k ys (y::acc) (c + 1)
+          else bg_case2 k ys (y::acc) c
+        od
+      | Stemp => bg_case2 k ys acc c
+    od)
+End
+
+(* c plus the number of nodes of xs that are significant after losing a
+   neighbour, stopping once it reaches k *)
+Definition bg_case1_def:
+  (bg_case1 k [] c = return c) ∧
+  (bg_case1 k (x::xs) c =
+    do
+      b <- significant1 k x;
+      if b then
+        if c + 1 ≥ k then return (c + 1) else bg_case1 k xs (c + 1)
+      else bg_case1 k xs c
+    od)
+End
+
+(* c plus the number of significant nodes of xs not in ys (both sorted by >),
+   stopping once it reaches k *)
+Definition bg_case3_def:
+  (bg_case3 k [] ys c = return c) ∧
+  (bg_case3 k (x::xs) [] c =
+    do
+      b <- significant k x;
+      if b then
+        if c + 1 ≥ k then return (c + 1) else bg_case3 k xs [] (c + 1)
+      else bg_case3 k xs [] c
+    od) ∧
+  (bg_case3 k (x::xs) (y::ys) c =
+    if x = y then bg_case3 k xs ys c
+    else if x > y then
+      do
+        b <- significant k x;
+        if b then
+          if c + 1 ≥ k then return (c + 1) else bg_case3 k xs (y::ys) (c + 1)
+        else bg_case3 k xs (y::ys) c
+      od
+    else bg_case3 k (x::xs) ys c)
+End
+
+(* Briggs or George for coalescing y into x, with the cases of
+   do_coalesce_real: the considered nodes of cases 1 and 2 if it passes.
+   George holds when no case-2 node is significant; Briggs when fewer than k
+   nodes of the three cases are *)
 Definition bg_ok_def:
   bg_ok k x y =
   do
     adjx <- adj_ls_sub x;
     adjy <- adj_ls_sub y;
-    (* see do_coalesce_real for the cases *)
     let (case1,case2) = sorted_split adjx adjy [] [] in
     do
-      (* the "true" case1 and 2s *)
-      case1 <- st_ex_FILTER (considered_var k) case1 [];
-      case2 <- st_ex_FILTER (considered_var k) case2 [];
-      (* Check the George criterion *)
-      case2degs <- st_ex_MAP (deg_or_inf k) case2;
-      let c2len = LENGTH (FILTER (λx. x >= k) case2degs) in
-      if c2len = 0 then return (SOME (case1,case2)) (* george criterion*)
-      else
-      let case3 = sorted_diff adjx adjy in
-      do
-        case3 <- st_ex_FILTER (considered_var k) case3 [];
-        case1degs <- st_ex_MAP (deg_or_inf (k+1)) case1; (*k+1 is infinity here..*)
-        case3degs <- st_ex_MAP (deg_or_inf k) case3;
-        c1len <- return (LENGTH (FILTER (λx. x-1 >= k) case1degs));
-        c3len <- return (LENGTH (FILTER (λx. x >= k) case3degs));
-        if c1len+c2len+c3len < k then
-          return (SOME(case1,case2))
-        else
-          return NONE
-      od
+      r2 <- bg_case2 k case2 [] 0;
+      case r2 of
+        NONE => return NONE
+      | SOME (case2,c2) =>
+        do
+          case1 <- st_ex_FILTER (considered_var k) case1 [];
+          if c2 = 0 then return (SOME (case1,case2))
+          else
+          do
+            c1 <- bg_case1 k case1 c2;
+            if c1 ≥ k then return NONE
+            else
+            do
+              c3 <- bg_case3 k adjx adjy c1;
+              if c3 ≥ k then return NONE else return (SOME (case1,case2))
+            od
+          od
+        od
     od
   od
 End
@@ -727,22 +807,16 @@ End
 
 *)
 
-Definition reset_move_related_def:
-  reset_move_related ls =
-  do
-    d <- get_dim;
-    (* zero out move_related *)
-    st_ex_FOREACH (COUNT_LIST d) (λx. update_move_related x F);
-    (* reset to correct values *)
+Definition mark_move_related_def:
+  mark_move_related ls =
     st_ex_FOREACH ls (λ(_,(x,y)).
         do
-          (* make sure fixed are kept as NOT move_related *)
+          (* Fixed nodes are never move related *)
           bx <- is_Fixed x;
           by <- is_Fixed y;
           update_move_related x (~bx);
           update_move_related y (~by)
         od)
-  od
 End
 
 Definition do_prefreeze_def:
@@ -757,7 +831,11 @@ Definition do_prefreeze_def:
 
     uam_pre <- get_unavail_moves_wl;
     uam <- st_ex_FILTER (λ(_,(x,y)).consistency_ok x y) uam_pre [];
-    reset_move_related uam;
+    (* only nodes of the freeze and spill worklists can be move related
+       (invariant 3) *)
+    st_ex_FOREACH fwl (λx. update_move_related x F);
+    st_ex_FOREACH swl (λx. update_move_related x F);
+    mark_move_related uam;
     uam <- set_unavail_moves_wl uam;
 
     (ltkfreeze,ltksimp) <- st_ex_PARTITION (move_related_sub) fwl [] [];
@@ -981,38 +1059,177 @@ Definition unbound_colour_def:
       unbound_colour col xs)
 End
 
-(* Second colouring -- turns all Stemps into Fixed ≥ k *)
-Definition assign_Stemp_tag_def:
-  assign_Stemp_tag k prefs n =
+(* work around translator bug *)
+Definition do_upd_coalesce_def:
+  do_upd_coalesce i =
+  update_coalesced i (0+i)
+End
+
+(* Second colouring -- turns all Stemps into Fixed ≥ k.
+
+  Stemps joined by moves are grouped into classes, and each class gets one
+  colour, so that the moves between its members disappear. Two classes are
+  merged only if no member of one is adjacent to a member of the other; the
+  smaller class joins the larger. During this step, coalesced[x] is the class
+  of x, and ms maps a class to its size and its members; a class that ms does
+  not map has just one member, itself. *)
+
+Definition get_class_def:
+  get_class ms (a:num) =
+    case lookup a ms of NONE => (1n,[a]) | SOME c => c
+End
+
+Definition class_members_def:
+  class_members ms (a:num) =
+    case lookup a ms of NONE => [a] | SOME c => SND c
+End
+
+(* Is one of ys in class a? *)
+Definition in_class_def:
+  (in_class [] (a:num) = return F) ∧
+  (in_class (y::ys) a =
+    do
+      c <- coalesced_sub y;
+      if c = a then return T else in_class ys a
+    od)
+End
+
+(* Is a neighbour of one of xs in class a? *)
+Definition touches_class_def:
+  (touches_class [] (a:num) = return F) ∧
+  (touches_class (x::xs) a =
+    do
+      adjs <- adj_ls_sub x;
+      t <- in_class adjs a;
+      if t then return T else touches_class xs a
+    od)
+End
+
+(* Merge class b into class a, unless a member of b is adjacent to a member
+   of a; ca and cb are their sizes and members *)
+Definition merge_into_def:
+  merge_into (a:num) (b:num) (ca:num # num list) (cb:num # num list) ms =
   do
-    ntag <- node_tag_sub n;
-    case ntag of
-      Stemp =>
-      do
-        adjs <- adj_ls_sub n;
-        tags <- st_ex_MAP node_tag_sub adjs;
-        let bads = sort (λx y. x≤y) (MAP tag_col tags) in
-        do
-          c <- prefs n bads;
-          case c of
-            NONE =>
-              update_node_tag n (Fixed (unbound_colour k bads))
-          | SOME y =>
-              update_node_tag n (Fixed y)
-        od
-      od
-    | _ => return ()
+    t <- touches_class (SND cb) a;
+    if t then return ms
+    else
+    do
+      st_ex_FOREACH (SND cb) (λx. update_coalesced x a);
+      return (insert a (FST cb + FST ca, SND cb ++ SND ca) (insert b (0,[]) ms))
+    od
   od
 End
 
+(* Merge two different classes, the smaller into the larger *)
+Definition merge_classes_def:
+  merge_classes a b ms =
+  do
+    ca <- return (get_class ms a);
+    cb <- return (get_class ms b);
+    if FST cb ≤ FST ca then merge_into a b ca cb ms
+    else merge_into b a cb ca ms
+  od
+End
 
-(* The second allocation step *)
+(* Merge the class of each Stemp partner of n with the class of n, when the
+   two classes do not clash; the smaller class joins the larger *)
+Definition merge_partners_def:
+  (merge_partners n [] ms = return ms) ∧
+  (merge_partners n (m::ps) ms =
+    do
+      d <- get_dim;
+      bm <- if m < d then is_Stemp m else return F;
+      if ¬bm then merge_partners n ps ms
+      else
+      do
+        a <- coalesced_sub n;
+        b <- coalesced_sub m;
+        ms' <- if a = b then return ms else merge_classes a b ms;
+        merge_partners n ps ms'
+      od
+    od)
+End
+
+(* Merge the class of every Stemp in ns with the classes of its move
+   partners *)
+Definition merge_Stemps_def:
+  (merge_Stemps mvs [] ms = return ms) ∧
+  (merge_Stemps mvs (n::ns) ms =
+    do
+      bn <- is_Stemp n;
+      ms' <- if bn then
+               merge_partners n (case lookup n mvs of NONE => [] | SOME vs => vs) ms
+             else return ms;
+      merge_Stemps mvs ns ms'
+    od)
+End
+
+(* The first colour any of xs prefers *)
+Definition first_pref_def:
+  (first_pref prefs [] bads = return NONE) ∧
+  (first_pref prefs (x::xs) bads =
+    do
+      c <- prefs x bads;
+      case c of
+        NONE => first_pref prefs xs bads
+      | SOME y => return (SOME y)
+    od)
+End
+
+(* tag_col of each of ys that is ≥ k, prepended to acc; an uncoloured node
+   has tag_col 0, which is kept when k = 0 *)
+Definition stack_colours_def:
+  (stack_colours k [] acc = return acc) ∧
+  (stack_colours k (y::ys) acc =
+    do
+      t <- node_tag_sub y;
+      stack_colours k ys (if k ≤ tag_col t then tag_col t :: acc else acc)
+    od)
+End
+
+(* stack_colours of the neighbours of each of xs *)
+Definition neighbour_colours_def:
+  (neighbour_colours k [] acc = return acc) ∧
+  (neighbour_colours k (x::xs) acc =
+    do
+      adjs <- adj_ls_sub x;
+      acc' <- stack_colours k adjs acc;
+      neighbour_colours k xs acc'
+    od)
+End
+
+(* Colour the class of n, if n is still a Stemp. bads is the sorted list of
+   the colours ≥ k of the neighbours of all members; each preference test may
+   scan it, so a large class can take time proportional to (preference tests
+   × |bads|) *)
+Definition colour_Stemp_def:
+  colour_Stemp k prefs ms n =
+  do
+    bn <- is_Stemp n;
+    if bn then
+    do
+      r <- coalesced_sub n;
+      xs <- return (class_members ms r);
+      cols <- neighbour_colours k xs [];
+      bads <- return (sort (λx y. x ≤ y) cols);
+      c <- first_pref prefs xs bads;
+      col <- return (case c of NONE => unbound_colour k bads | SOME y => y);
+      st_ex_FOREACH xs (λx. update_node_tag x (Fixed col))
+    od
+    else return ()
+  od
+End
+
+(* The second allocation step; mvs maps each node to its move partners, and
+   prefs x bads is given bads sorted, holding colours ≥ k only *)
 Definition assign_Stemps_def:
-  assign_Stemps k prefs =
+  assign_Stemps k mvs prefs =
   do
     d <- get_dim;
     cs <- return (GENLIST (\x.x) d);
-    st_ex_FOREACH cs (assign_Stemp_tag k prefs)
+    st_ex_FOREACH cs do_upd_coalesce;
+    ms <- merge_Stemps mvs cs LN;
+    st_ex_FOREACH cs (colour_Stemp k prefs ms)
   od
 End
 
@@ -1273,12 +1490,6 @@ Definition init_ra_state_def:
   od
 End
 
-(* work around translator bug *)
-Definition do_upd_coalesce_def:
-  do_upd_coalesce i =
-  update_coalesced i (0+i)
-End
-
 (* Initializer for the first allocation step *)
 Definition init_alloc1_heu_def:
   init_alloc1_heu moves d k =
@@ -1299,7 +1510,7 @@ Definition init_alloc1_heu_def:
 
     st_ex_FOREACH ds do_upd_coalesce;
     set_avail_moves_wl (sort_moves moves);
-    reset_move_related moves;
+    mark_move_related moves;
 
     (ltk,gtk) <- st_ex_PARTITION (split_degree d k) allocs [] [];
     (ltkfreeze,ltksimp) <- st_ex_PARTITION (move_related_sub) ltk [] [];
@@ -1450,7 +1661,7 @@ Definition neg_first_match_col_def:
       c <- node_tag_sub x;
       case c of
         Fixed m =>
-          if MEM m bads ∨ m < k
+          if m < k ∨ MEM m bads
           then neg_first_match_col k bads xs
           else return (SOME m)
       | _ => neg_first_match_col k bads xs
@@ -1494,7 +1705,7 @@ Definition do_reg_alloc_def:
     ls <- do_alloc1 moves scost k;
     mvs <- return (resort_moves (moves_to_sp moves0 LN));
     assign_Atemps k ls (biased_pref mvs);
-    assign_Stemps k (neg_biased_pref k mvs);
+    assign_Stemps k mvs (neg_biased_pref k mvs);
     spcol <- extract_color ta;
     return spcol (* return the composed from wordLang into the graph + the allocation *)
   od
