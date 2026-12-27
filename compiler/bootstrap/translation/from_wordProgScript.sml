@@ -323,7 +323,6 @@ val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 val _ = use_long_names := false;
 val _ = cml_auto_trans_pre "num_from_dec_string_alt_pre"
           lexer_implTheory.num_from_dec_string_alt_def;
-val _ = cml_trans_pre "num_from_hex_string_alt_pre" lexer_implTheory.num_from_hex_string_alt_def;
 
 Theorem unhex_alt_pre_total[local]:
   ∀c. unhex_alt_pre c
@@ -343,16 +342,7 @@ Proof
 QED
 
 val _ = update_precondition num_from_dec_string_alt_pre;
-
-Theorem num_from_hex_string_alt_pre:
-  ∀x. num_from_hex_string_alt_pre x
-Proof
-  simp [Once (fetch "-" "num_from_hex_string_alt_pre_def"),
-        Once (fetch "-" "s2n_pre_def"),hol_baseProgTheory.l2n_pre,
-        unhex_alt_pre_total]
-QED
-
-val _ = update_precondition num_from_hex_string_alt_pre;
+val _ = update_precondition unhex_alt_pre_total;
 val _ = use_long_names := true;
 
 val res = cml_trans all_bytes_eq

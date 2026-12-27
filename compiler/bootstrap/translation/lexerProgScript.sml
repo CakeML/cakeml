@@ -58,18 +58,92 @@ fun def_of_const tm = let
 
 val _ = (find_def_for_const := def_of_const);
 
-val _ = cml_trans get_token_eqn
+val _ = cml_trans get_token_impl_def;
 
-val _ = cml_trans (read_char_as_3digits_def |> REWRITE_RULE [GSYM sub_check_def]);
+val _ = cml_trans peek_def;
+val _ = cml_trans scan_while_def;
+val _ = cml_trans read_num_def;
+val _ = cml_auto_trans_pre "read_3digits_pre" read_3digits_def;
 
-val _ = cml_auto_trans read_Ident_def;
+Theorem read_3digits_pre[local]:
+  ∀s i. read_3digits_pre s i
+Proof
+  rw [fetch "-" "read_3digits_pre_def"] >> gvs [isDigit_def]
+QED
 
-val _ = cml_auto_trans (next_sym_alt_def |> REWRITE_RULE [GSYM sub_check_def]);
+val _ = update_precondition read_3digits_pre;
+val _ = cml_trans escape_char_def;
+val _ = cml_trans mk_char_token_def;
+val _ = cml_auto_trans skip_comment_impl_def;
+val _ = cml_auto_trans ident_token_def;
 
-val _ = cml_auto_trans (next_token_def |> SIMP_RULE std_ss [next_sym_eq])
+val _ = cml_auto_trans_pre "join_chunks_pre" join_chunks_def;
 
-val _ = cml_trans lexer_fun_aux_def
-val res = cml_auto_trans lexer_fun_def;
+Theorem join_chunks_pre:
+  k ≤ i ∧ i ≤ strlen s ⇒ join_chunks_pre s k i acc
+Proof
+  rw [fetch "-" "join_chunks_pre_def"]
+QED
+
+val _ = cml_auto_trans_pre "read_string_impl_pre" read_string_impl_def;
+
+Theorem read_string_impl_pre[local]:
+  ∀s k i acc loc.
+    k ≤ i ∧ i ≤ strlen s ⇒ read_string_impl_pre s k i acc loc
+Proof
+  ho_match_mp_tac read_string_impl_ind >> rw [] >>
+  simp [Once (fetch "-" "read_string_impl_pre_def")] >>
+  rw [] >> gvs [join_chunks_pre] >>
+  first_x_assum irule >>
+  gvs [peek_def, escape_char_def, read_3digits_def, AllCaseEqs()]
+QED
+
+val _ = cml_auto_trans_pre "read_fficall_impl_pre" read_FFIcall_impl_def;
+
+Theorem read_fficall_impl_pre[local]:
+  ∀s k i acc loc.
+    k ≤ i ∧ i ≤ strlen s ⇒ read_fficall_impl_pre s k i acc loc
+Proof
+  ho_match_mp_tac read_FFIcall_impl_ind >> rw [] >>
+  simp [Once (fetch "-" "read_fficall_impl_pre_def")] >>
+  rw [] >> gvs [join_chunks_pre]
+QED
+
+val _ = cml_auto_trans_pre "read_ident_impl_pre" read_Ident_impl_def;
+
+Theorem read_ident_impl_pre[local]:
+  ∀s i loc acc. read_ident_impl_pre s i loc acc
+Proof
+  ho_match_mp_tac read_Ident_impl_ind >> rw [] >>
+  simp [Once (fetch "-" "read_ident_impl_pre_def")] >>
+  rw [] >> gvs [] >>
+  qspecl_then [‘isSymbol’,‘s’,‘i+1’] mp_tac scan_while_strlen >>
+  qspecl_then [‘isSymbol’,‘s’,‘i+1’] mp_tac scan_while_LESS_EQ >>
+  qspecl_then [‘isAlphaNumPrime’,‘s’,‘i+1’] mp_tac scan_while_strlen >>
+  qspecl_then [‘isAlphaNumPrime’,‘s’,‘i+1’] mp_tac scan_while_LESS_EQ >>
+  simp []
+QED
+
+val _ = update_precondition read_ident_impl_pre;
+
+val _ = cml_auto_trans_pre "next_token_impl_pre" next_token_impl_def;
+
+Theorem next_token_impl_pre[local]:
+  ∀s i loc. next_token_impl_pre s i loc
+Proof
+  ho_match_mp_tac next_token_impl_ind >> rw [] >>
+  simp [Once (fetch "-" "next_token_impl_pre_def")] >>
+  rw [] >> gvs [peek_def, AllCaseEqs()] >>
+  imp_res_tac read_num_LESS_EQ >>
+  qspecl_then [‘isAlphaNumPrime’,‘s’,‘i+1’] mp_tac scan_while_strlen >>
+  qspecl_then [‘isAlphaNumPrime’,‘s’,‘i+1’] mp_tac scan_while_LESS_EQ >>
+  simp [read_string_impl_pre, read_fficall_impl_pre]
+QED
+
+val _ = update_precondition next_token_impl_pre;
+
+val _ = cml_trans lexer_impl_aux_def;
+val res = cml_auto_trans lexer_impl_def;
 
 val _ = null (hyp res) orelse failwith "Unproved lexer precondition";
 
