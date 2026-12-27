@@ -335,26 +335,6 @@ Proof
   Cases THEN SRW_TAC [] []
 QED
 
-(* Converts PMATCH case expressions applied to an argument, e.g.
-
-     (case x of
-       p1 => λ v1. b1 v1
-     | p2 => λ v2. b2 v2
-     | ....) a
-
-into a case expression with the argument applied in each branch
-
-     case x of
-       p1 => b1 a
-     | p2 => b2 a
-     | ....
-
-*)
-fun pmatch_app_distrib_conv tm = let
-    val (p, y) = dest_comb tm
-    val _ = patternMatchesSyntax.dest_PMATCH p
-  in patternMatchesLib.PMATCH_LIFT_CONV tm end
-
 fun full_infer_def aggressive const = let
   val def = if aggressive then
               def_of_const const
@@ -436,9 +416,13 @@ Proof
   simp [ELIM_UNCURRY]
 QED
 
-val def = infer_def ``constrain_op``
-  |> SIMP_RULE bool_ss [LET3_APP, if_apply]
-  |> CONV_RULE (DEPTH_CONV pmatch_app_distrib_conv)
+(* translating the case form takes about a minute, the PMATCH form over 10 *)
+val def = inferTheory.constrain_op_case_def
+  |> RW (!extra_preprocessing)
+  |> CONV_RULE (DEPTH_CONV BETA_CONV)
+  |> RW [op_apply,if_apply,option_case_apply]
+  |> CONV_RULE (DEPTH_CONV PairRules.PBETA_CONV)
+  |> SIMP_RULE bool_ss [LET3_APP, if_apply, pairTheory.pair_case_thm]
   |> SIMP_RULE bool_ss [listTheory.MAP_ID]
 
 val r = cml_auto_trans_pre "constrain_op_pre" def
