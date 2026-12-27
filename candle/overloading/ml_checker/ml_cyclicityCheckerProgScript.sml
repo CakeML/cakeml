@@ -35,23 +35,7 @@ Definition parse_strlit_innards_def:
          | [] => NONE)
 End
 
-val res = parse_strlit_innards_def |> translate_no_ind;
-
-Theorem parse_strlit_innards_ind[local]:
-  parse_strlit_innards_ind
-Proof
-  rewrite_tac [fetch "-" "parse_strlit_innards_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (fetch "-" "parse_strlit_innards_ind")
-  \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
-  \\ rpt strip_tac
-  \\ fs [FORALL_PROD]
-  \\ Cases_on ‘cs’ >> gvs[]
-QED
-
-val _ = parse_strlit_innards_ind |> update_precondition;
+val res = parse_strlit_innards_def |> cml_trans_pre "parse_strlit_innards_pre";
 
 Definition parse_strlit_def:
   parse_strlit cs =
@@ -61,13 +45,13 @@ Definition parse_strlit_def:
 End
 
 val _ = Q.prove(
-  ‘∀cs acc. parse_strlit_innards_side cs acc’,
+  ‘∀cs acc. parse_strlit_innards_pre cs acc’,
   ho_match_mp_tac (fetch "-" "parse_strlit_innards_ind") >> rw[] >>
-  REWRITE_TAC[Once $ fetch "-" "parse_strlit_innards_side_def"] >>
+  REWRITE_TAC[Once $ fetch "-" "parse_strlit_innards_pre_def"] >>
   Cases_on ‘cs’ >> gvs[]
   ) |> update_precondition
 
-val _ = translate parse_strlit_def
+val _ = cml_trans parse_strlit_def
 
 Quote add_cakeml:
   fun parse_string cs =

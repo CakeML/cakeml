@@ -79,14 +79,14 @@ Definition rel_gc_def:
 End
 
 (*
-val res = translate getBLOCK_def
-val res = translate combinTheory.UPDATE_def
-val res = translate rel_move_def
-val res = translate rel_move_list_def
-val res = translate rel_gc_step_def
-val res = translate rel_gc_loop_def
-val res = translate RANGE_def
-val res = translate CUT_def
-val res = translate rel_gc_def
+val res = cml_trans getBLOCK_def
+val res = cml_trans combinTheory.UPDATE_def
+val res = cml_trans rel_move_def
+val res = cml_trans rel_move_list_def
+val res = cml_trans rel_gc_step_def
+val res = cml_trans rel_gc_loop_def
+val res = cml_trans RANGE_def
+val res = cml_trans CUT_def
+val res = cml_trans rel_gc_def
 *)
 

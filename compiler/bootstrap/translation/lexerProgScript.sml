@@ -58,20 +58,20 @@ fun def_of_const tm = let
 
 val _ = (find_def_for_const := def_of_const);
 
-val _ = translate get_token_eqn
+val _ = cml_trans get_token_eqn
 
-val _ = translate (read_char_as_3digits_def |> REWRITE_RULE [GSYM sub_check_def]);
+val _ = cml_trans (read_char_as_3digits_def |> REWRITE_RULE [GSYM sub_check_def]);
 
-val _ = translate read_Ident_def;
+val _ = cml_auto_trans read_Ident_def;
 
-val _ = translate (next_sym_alt_def |> REWRITE_RULE [GSYM sub_check_def]);
+val _ = cml_auto_trans (next_sym_alt_def |> REWRITE_RULE [GSYM sub_check_def]);
 
-val _ = translate (next_token_def |> SIMP_RULE std_ss [next_sym_eq])
+val _ = cml_auto_trans (next_token_def |> SIMP_RULE std_ss [next_sym_eq])
 
-val _ = translate lexer_fun_aux_def
-val res = translate lexer_fun_def;
+val _ = cml_trans lexer_fun_aux_def
+val res = cml_auto_trans lexer_fun_def;
 
-val _ = null (hyp res) orelse failwith "Unproved lexer side condition";
+val _ = null (hyp res) orelse failwith "Unproved lexer precondition";
 
 val _ = ml_translatorLib.ml_prog_update (ml_progLib.close_module NONE);
 

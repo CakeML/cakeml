@@ -70,27 +70,27 @@ val _ = use_long_names:=true;
 (* source_to_flat                                                            *)
 (* ------------------------------------------------------------------------- *)
 
-val res = translate source_to_flatTheory.alloc_tags1_def;
-val res = translate source_to_flatTheory.alloc_tags_def;
-val res = translate source_to_flatTheory.alloc_env_ref_def;
-val res = translate (source_to_flatTheory.glob_alloc_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
+val res = cml_auto_trans source_to_flatTheory.alloc_tags1_def;
+val res = cml_auto_trans source_to_flatTheory.alloc_tags_def;
+val res = cml_trans source_to_flatTheory.alloc_env_ref_def;
+val res = cml_auto_trans (source_to_flatTheory.glob_alloc_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def]);
 
 (* compile_decs runs compile_exp_acc, which equals compile_exp (compile_exp_acc_thm) *)
-val res = translate source_to_flatTheory.compile_exp_acc_def;
-val res = translate (source_to_flatTheory.compile_decs_acc_def
+val res = cml_auto_trans source_to_flatTheory.compile_exp_acc_def;
+val res = cml_auto_trans (source_to_flatTheory.compile_decs_acc_def
                      |> REWRITE_RULE [GSYM source_to_flatTheory.compile_exp_acc_nil,
                                       GSYM (cj 4 source_to_flatTheory.compile_exp_acc_thm)]);
-val res = translate source_to_flatTheory.compile_decs_def;
-val res = translate source_to_flatTheory.compile_prog_def;
+val res = cml_auto_trans source_to_flatTheory.compile_decs_def;
+val res = cml_trans source_to_flatTheory.compile_prog_def;
 
 val _ = (length (hyp res) = 0)
-        orelse failwith "Unproved side condition: source_to_flat_compile_prog";
+        orelse failwith "Unproved precondition: source_to_flat_compile_prog";
 
 (* ------------------------------------------------------------------------- *)
 (* source_dce                                                                *)
 (* ------------------------------------------------------------------------- *)
 
-val res = translate source_dceTheory.open_free_dec_def;
+val res = cml_auto_trans source_dceTheory.open_free_dec_def;
 
 Theorem IN_FDOM_FLOOKUP[local]:
   x ∈ FDOM f ⇔ IS_SOME (FLOOKUP f x)
@@ -98,26 +98,30 @@ Proof
   rw [FLOOKUP_DEF]
 QED
 
-val res = translate (source_dceTheory.is_used_def |> REWRITE_RULE [IN_FDOM_FLOOKUP]);
+val res = cml_trans (source_dceTheory.is_used_def |> REWRITE_RULE [IN_FDOM_FLOOKUP]);
 
-val res = translate source_dceTheory.add_name_def;
+val res = cml_auto_trans source_dceTheory.add_name_def;
 
-val res = translate (source_dceTheory.free_vars_def |> RW (!extra_preprocessing));
+val source_dce_free_vars_pre_def =
+  cml_auto_trans_pre
+    ("source_dce_free_vars_pre source_dce_free_vars_list_pre " ^
+     "source_dce_free_vars_pes_pre source_dce_free_vars_funs_pre")
+    (source_dceTheory.free_vars_def |> RW (!extra_preprocessing));
 
-Theorem source_dce_free_vars_ind[local]:
-  source_dce_free_vars_ind
+Theorem source_dce_free_vars_pre[local]:
+  (∀locals acc e. source_dce_free_vars_pre locals acc e) ∧
+  (∀locals acc es. source_dce_free_vars_list_pre locals acc es) ∧
+  (∀locals acc pes. source_dce_free_vars_pes_pre locals acc pes) ∧
+  (∀locals acc funs. source_dce_free_vars_funs_pre locals acc funs)
 Proof
-  once_rewrite_tac [fetch "-" "source_dce_free_vars_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac source_dceTheory.free_vars_ind
+  ho_match_mp_tac source_dceTheory.free_vars_ind
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [source_dce_free_vars_pre_def]
   \\ rpt strip_tac
   \\ fs []
 QED
 
-val _ = source_dce_free_vars_ind |> update_precondition;
+val _ = source_dce_free_vars_pre |> update_precondition;
 
 (* without the tuple patterns, which the translator cannot handle here *)
 Theorem union_names_eq[local]:
@@ -129,66 +133,63 @@ Proof
   PairCases_on ‘x’ \\ PairCases_on ‘y’ \\ simp [source_dceTheory.union_names_def]
 QED
 
-val res = translate_no_ind union_names_eq;
+val source_dce_union_names_pre_def =
+  cml_auto_trans_pre "source_dce_union_names_pre source_dce_union_longs_pre"
+    union_names_eq;
 
-Theorem source_dce_union_names_ind[local]:
-  source_dce_union_names_ind
+Theorem source_dce_union_names_pre[local]:
+  (∀x y. source_dce_union_names_pre x y) ∧
+  (∀l1 l2. source_dce_union_longs_pre l1 l2)
 Proof
-  once_rewrite_tac [fetch "-" "source_dce_union_names_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac source_dceTheory.union_names_ind
+  ho_match_mp_tac source_dceTheory.union_names_ind
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [source_dce_union_names_pre_def]
   \\ rpt strip_tac
   \\ gvs [FORALL_PROD]
 QED
 
-val _ = source_dce_union_names_ind |> update_precondition;
+val _ = source_dce_union_names_pre |> update_precondition;
 
-val res = translate source_dceTheory.update_names_def;
+val res = cml_auto_trans source_dceTheory.update_names_def;
 
-val res = translate source_dceTheory.can_remove_def;
-val res = translate source_dceTheory.prune_pat_def;
+val res = cml_auto_trans source_dceTheory.can_remove_def;
+val source_dce_prune_pat_pre_def =
+  cml_auto_trans_pre "source_dce_prune_pat_pre source_dce_prune_pat_list_pre"
+    source_dceTheory.prune_pat_def;
 
-Theorem source_dce_prune_pat_ind[local]:
-  source_dce_prune_pat_ind
+Theorem source_dce_prune_pat_pre[local]:
+  (∀used p. source_dce_prune_pat_pre used p) ∧
+  (∀used ps. source_dce_prune_pat_list_pre used ps)
 Proof
-  once_rewrite_tac [fetch "-" "source_dce_prune_pat_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ qsuff_tac ‘(∀used p. P0 used p) ∧ ∀used ps. P1 used ps’
-  >- metis_tac []
-  \\ ho_match_mp_tac source_dceTheory.prune_pat_ind
+  ho_match_mp_tac source_dceTheory.prune_pat_ind
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [source_dce_prune_pat_pre_def]
   \\ rpt strip_tac
   \\ fs []
 QED
 
-val _ = source_dce_prune_pat_ind |> update_precondition;
+val _ = source_dce_prune_pat_pre |> update_precondition;
 
-val res = translate source_dceTheory.prune_dec_def;
-val res = translate source_dceTheory.strip_mod_def;
+val res = cml_trans source_dceTheory.prune_dec_def;
+val res = cml_trans source_dceTheory.strip_mod_def;
 
-val res = translate source_dceTheory.dce_decs_def;
+val source_dce_dce_decs_pre_def =
+  cml_auto_trans_pre "source_dce_dce_decs_pre source_dce_dce_dec_pre" source_dceTheory.dce_decs_def;
 
-Theorem source_dce_dce_decs_ind[local]:
-  source_dce_dce_decs_ind
+Theorem source_dce_dce_decs_pre[local]:
+  (∀used ds. source_dce_dce_decs_pre used ds) ∧
+  (∀used d. source_dce_dce_dec_pre used d)
 Proof
-  once_rewrite_tac [fetch "-" "source_dce_dce_decs_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac source_dceTheory.dce_decs_ind
+  ho_match_mp_tac source_dceTheory.dce_decs_ind
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [source_dce_dce_decs_pre_def]
   \\ rpt strip_tac
   \\ fs []
 QED
 
-val _ = source_dce_dce_decs_ind |> update_precondition;
+val _ = source_dce_dce_decs_pre |> update_precondition;
 
-val res = translate source_dceTheory.has_Denv_dec_def;
+val res = cml_trans source_dceTheory.has_Denv_dec_def;
 
 (* ------------------------------------------------------------------------- *)
 (* source_lift_consts                                                        *)
@@ -198,9 +199,9 @@ val res = translate source_dceTheory.has_Denv_dec_def;
    hol_baseProg, so the helpers that are polymorphic in the key are translated
    at the key type the pass uses: mlstring. *)
 
-val res = translate source_lift_constsTheory.delete_all_def;
-val res = translate source_lift_constsTheory.bind_all_def;
-val res = translate source_lift_constsTheory.rename_var_def;
+val res = cml_trans source_lift_constsTheory.delete_all_def;
+val res = cml_trans source_lift_constsTheory.bind_all_def;
+val res = cml_trans source_lift_constsTheory.rename_var_def;
 
 (* maps_disjoint compares finite maps, which the translator cannot do;
    it is implemented by a check over the underlying mlmap instead. *)
@@ -209,7 +210,7 @@ Definition mlmap_disjoint_def:
   mlmap_disjoint m1 m2 = mlmap$all (λk v. IS_NONE (mlmap$lookup m2 k)) m1
 End
 
-val mlmap_disjoint_v_thm = translate mlmap_disjoint_def;
+val mlmap_disjoint_v_thm = cml_trans mlmap_disjoint_def;
 
 Theorem mlmap_disjoint_thm[local]:
   mlmap$map_ok m1 ∧ mlmap$map_ok m2 ⇒
@@ -255,7 +256,11 @@ Theorem lift_exp_eq[local] =
           (CONJUNCT1 source_lift_constsTheory.lift_exp_def))
        (CONJUNCT2 source_lift_constsTheory.lift_exp_def);
 
-val res = translate lift_exp_eq;
+val source_lift_consts_lift_exp_pre_def =
+  cml_auto_trans_pre
+    ("source_lift_consts_lift_exp_pre source_lift_consts_lower_exp_pre " ^
+     "source_lift_consts_lift_exps_pre source_lift_consts_lift_pes_pre " ^
+     "source_lift_consts_lift_funs_pre") lift_exp_eq;
 
 (* the translator's preprocessing turns λ(f,x,e). (f,x) into a case *)
 Theorem case_triple_eq[local]:
@@ -264,107 +269,112 @@ Proof
   simp [FUN_EQ_THM, FORALL_PROD]
 QED
 
-(* keeps the large case hypotheses out of the assumptions *)
-Theorem source_lift_consts_lift_exp_ind[local]:
-  source_lift_consts_lift_exp_ind
+Theorem source_lift_consts_lift_exp_pre[local]:
+  (∀mode bound ren st e.
+     source_lift_consts_lift_exp_pre mode bound ren st e) ∧
+  (∀mode bound ren st e.
+     source_lift_consts_lower_exp_pre mode bound ren st e) ∧
+  (∀mode bound ren st es.
+     source_lift_consts_lift_exps_pre mode bound ren st es) ∧
+  (∀mode bound ren st ps es.
+     source_lift_consts_lift_pes_pre mode bound ren st ps es) ∧
+  (∀bound ren st fs es.
+     source_lift_consts_lift_funs_pre bound ren st fs es)
 Proof
-  once_rewrite_tac [fetch "-" "source_lift_consts_lift_exp_ind_def"]
-  \\ rpt gen_tac
-  \\ disch_then $ fn th =>
-       ho_match_mp_tac source_lift_constsTheory.lift_exp_ind
-       \\ rpt strip_tac
-       \\ FIRST (map match_mp_tac (CONJUNCTS th))
+  ho_match_mp_tac source_lift_constsTheory.lift_exp_ind
+  \\ rpt strip_tac
+  \\ once_rewrite_tac [source_lift_consts_lift_exp_pre_def]
   \\ rpt strip_tac
   \\ gvs [case_triple_eq]
 QED
 
-val _ = source_lift_consts_lift_exp_ind |> update_precondition;
+val _ = source_lift_consts_lift_exp_pre |> update_precondition;
 
-val res = translate source_lift_constsTheory.compile_dec_def;
+val res = cml_auto_trans source_lift_constsTheory.compile_dec_def;
 
 (* ------------------------------------------------------------------------- *)
 (* source_to_source                                                          *)
 (* ------------------------------------------------------------------------- *)
 
-val res = translate source_to_sourceTheory.compile_def;
+val res = cml_auto_trans source_to_sourceTheory.compile_def;
 
 val _ = (length (hyp res) = 0)
-        orelse failwith "Unproved side condition: source_to_source_compile";
+        orelse failwith "Unproved precondition: source_to_source_compile";
 
-val res = translate source_to_sourceTheory.inc_compile_def;
+val res = cml_trans source_to_sourceTheory.inc_compile_def;
 
 val _ = (length (hyp res) = 0)
-        orelse failwith "Unproved side condition: source_to_source_inc_compile";
+        orelse failwith "Unproved precondition: source_to_source_inc_compile";
 
 (* ------------------------------------------------------------------------- *)
 (* source_eval_init                                                          *)
 (* ------------------------------------------------------------------------- *)
 
-val res = translate source_eval_initTheory.rename_def;
-val res = translate source_eval_initTheory.rename_id_def;
-val res = translate source_eval_initTheory.compile_pat_def;
-val res = translate source_eval_initTheory.compile_exp_def;
-val res = translate source_eval_initTheory.compile_dec_def;
-val res = translate source_eval_initTheory.init_body_def;
-val res = translate source_eval_initTheory.eval_fail_def;
-val res = translate source_eval_initTheory.eval_body_def;
-val res = translate source_eval_initTheory.prelude_def;
-val res = translate source_eval_initTheory.compile_decs_def;
+val res = cml_trans source_eval_initTheory.rename_def;
+val res = cml_trans source_eval_initTheory.rename_id_def;
+val res = cml_trans source_eval_initTheory.compile_pat_def;
+val res = cml_trans source_eval_initTheory.compile_exp_def;
+val res = cml_trans source_eval_initTheory.compile_dec_def;
+val res = cml_trans source_eval_initTheory.init_body_def;
+val res = cml_trans source_eval_initTheory.eval_fail_def;
+val res = cml_trans source_eval_initTheory.eval_body_def;
+val res = cml_trans source_eval_initTheory.prelude_def;
+val res = cml_trans source_eval_initTheory.compile_decs_def;
 
 val _ = (length (hyp res) = 0)
-        orelse failwith "Unproved side condition: source_eval_init_compile_decs";
+        orelse failwith "Unproved precondition: source_eval_init_compile_decs";
 
-val res = translate source_eval_initTheory.inc_compile_decs_def;
+val res = cml_trans source_eval_initTheory.inc_compile_decs_def;
 
 val _ = (length (hyp res) = 0)
-        orelse failwith "Unproved side condition: source_eval_init_inc_compile_decs";
+        orelse failwith "Unproved precondition: source_eval_init_inc_compile_decs";
 
 (* ------------------------------------------------------------------------- *)
 (* flat_pattern                                                              *)
 (* ------------------------------------------------------------------------- *)
 
-val _ = translate flatLangTheory.SmartIf_PMATCH
-val _ = translate pattern_compTheory.is_True_def
-val _ = translate pattern_compTheory.is_Any_def
-val _ = translate pattern_compTheory.take_until_Any_def
-val _ = translate pattern_compTheory.comp_def
+val _ = cml_trans flatLangTheory.SmartIf_PMATCH
+val _ = cml_trans pattern_compTheory.is_True_def
+val _ = cml_trans pattern_compTheory.is_Any_def
+val _ = cml_trans pattern_compTheory.take_until_Any_def
+val _ = cml_auto_trans pattern_compTheory.comp_def
 
-val res = translate flat_patternTheory.enc_num_to_name_def;
+val res = cml_auto_trans flat_patternTheory.enc_num_to_name_def;
 
-val res = translate (flat_patternTheory.sum_string_ords_def |> RW [GSYM sub_check_def]);
-val res = translate flat_patternTheory.dec_name_to_num_def;
+val res = cml_trans (flat_patternTheory.sum_string_ords_def |> RW [GSYM sub_check_def]);
+val res = cml_trans flat_patternTheory.dec_name_to_num_def;
 
-val res = translate flat_patternTheory.compile_dec_def;
+val res = cml_auto_trans flat_patternTheory.compile_dec_def;
 
 (* ------------------------------------------------------------------------- *)
 (* source_to_flat                                                            *)
 (* ------------------------------------------------------------------------- *)
 
-val res = translate flat_ticksTheory.remove_ticks_exp_def;
-val res = translate flat_ticksTheory.remove_ticks_decs_def;
+val res = cml_trans flat_ticksTheory.remove_ticks_exp_def;
+val res = cml_trans flat_ticksTheory.remove_ticks_decs_def;
 
-val res = translate source_to_flatTheory.compile_flat_def;
+val res = cml_trans source_to_flatTheory.compile_flat_def;
 
-val res = translate source_to_flatTheory.compile_def;
-
-val _ = (length (hyp res) = 0)
-        orelse failwith "Unproved side condition: source_to_flat_compile";
-
-val res = translate source_to_flatTheory.inc_compile_def;
+val res = cml_trans source_to_flatTheory.compile_def;
 
 val _ = (length (hyp res) = 0)
-        orelse failwith "Unproved side condition: source_to_flat_inc_compile";
+        orelse failwith "Unproved precondition: source_to_flat_compile";
+
+val res = cml_auto_trans source_to_flatTheory.inc_compile_def;
+
+val _ = (length (hyp res) = 0)
+        orelse failwith "Unproved precondition: source_to_flat_inc_compile";
 
 (* ------------------------------------------------------------------------- *)
 (* backend                                                                   *)
 (* ------------------------------------------------------------------------- *)
 
-val _ = translate backendTheory.from_source_def;
-val res = translate (backendTheory.from_source_def
+val _ = cml_trans backendTheory.from_source_def;
+val res = cml_trans (backendTheory.from_source_def
   |> REWRITE_RULE [GSYM backendTheory.compile_eq_from_source]);
 
 val _ = null (hyp res)
-        orelse failwith "Unproved side condition: backend_compile";
+        orelse failwith "Unproved precondition: backend_compile";
 
 (* ------------------------------------------------------------------------- *)
 

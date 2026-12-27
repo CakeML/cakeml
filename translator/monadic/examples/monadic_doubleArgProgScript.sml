@@ -47,12 +47,12 @@ Definition double_ref_def:
                                       od
 End
 
-val double_v = double_def |> translate;
+val double_v = double_def |> cml_trans;
 
-val double_tail_rec_aux_v = double_tail_rec_aux_def |> translate;
-val double_tail_rec_v = double_tail_rec_def |> translate;
+val double_tail_rec_aux_v = double_tail_rec_aux_def |> cml_trans;
+val double_tail_rec_v = double_tail_rec_def |> cml_trans;
 
-val double_ref_v = double_ref_def |> m_translate;
+val double_ref_v = double_ref_def |> cml_m_trans;
 
 Theorem double_ref_thm =
   cfMonadLib.mk_app_of_ArrowP double_ref_v |> SPEC_ALL

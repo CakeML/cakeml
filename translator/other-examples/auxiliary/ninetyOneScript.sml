@@ -166,5 +166,5 @@ EVAL ``N 127``;
 
 (* translation to MiniML *)
 
-(* val _ = ml_translatorLib.translate N_def; *)
+(* val _ = ml_translatorLib.cml_trans N_def; *)
 

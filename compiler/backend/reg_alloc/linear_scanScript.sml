@@ -1110,63 +1110,63 @@ val _ = start_dynamic_init_fixed_store_translation
 
 (* Translate basics -- TODO: remove in bootstrap *)
 
-val res = translate NULL
-val res = translate LENGTH
-val res = translate MAP
-val res = translate FILTER
-val res = translate EVEN
-val res = translate FST
-val res = translate SND
-val res = translate HD;
-val res = translate TL;
-val res = translate K_DEF;
-val res = translate LAST_DEF;
-val res = translate FRONT_DEF;
-val res = translate the_def;
-val res = translate MEMBER_def;
+val res = cml_trans NULL
+val res = cml_trans LENGTH
+val res = cml_trans MAP
+val res = cml_trans FILTER
+val res = cml_trans EVEN
+val res = cml_trans FST
+val res = cml_trans SND
+val res = cml_trans HD;
+val res = cml_trans TL;
+val res = cml_trans K_DEF;
+val res = cml_trans LAST_DEF;
+val res = cml_trans FRONT_DEF;
+val res = cml_trans the_def;
+val res = cml_trans MEMBER_def;
 
-val hd_side = prove(
-  ``hd_side x <=> x <> []``,
-  Cases_on `x` \\ fs [fetch "-" "hd_side_def"])
+val hd_pre = prove(
+  ``hd_pre x <=> x <> []``,
+  Cases_on `x` \\ fs [fetch "-" "hd_pre_def"])
   |> update_precondition;
 
-val tl_side = prove(
-  ``tl_side x <=> x <> []``,
-  Cases_on `x` \\ fs [fetch "-" "tl_side_def"])
+val tl_pre = prove(
+  ``tl_pre x <=> x <> []``,
+  Cases_on `x` \\ fs [fetch "-" "tl_pre_def"])
   |> update_precondition;
 
-val last_side = prove(
-  ``!x. last_side x <=> x <> []``,
-  Induct \\ simp [Once (fetch "-" "last_side_def")])
+val last_pre = prove(
+  ``!x. last_pre x <=> x <> []``,
+  Induct \\ simp [Once (fetch "-" "last_pre_def")])
   |> update_precondition;
 
-val front_side = prove(
-  ``!x. front_side x <=> x <> []``,
-  Induct \\ simp [Once (fetch "-" "front_side_def")])
+val front_pre = prove(
+  ``!x. front_pre x <=> x <> []``,
+  Induct \\ simp [Once (fetch "-" "front_pre_def")])
   |> update_precondition;
 
-val res = translate mk_BN_def;
-val res = translate mk_BS_def;
-val res = translate delete_def;
-val res = translate numset_list_delete_def;
-val res = translate lookup_def
-val res = translate insert_def
-val res = translate union_def
-val res = translate map_def
-val res = translate difference_def;
-val res = translate is_stack_var_def
-val res = translate is_phy_var_def
-val res = translate fromAList_def;
-val res = translate sortingTheory.PART_DEF
-val res = translate sortingTheory.PARTITION_DEF
-val res = translate sortingTheory.QSORT_DEF
+val res = cml_trans mk_BN_def;
+val res = cml_trans mk_BS_def;
+val res = cml_trans delete_def;
+val res = cml_trans numset_list_delete_def;
+val res = cml_trans lookup_def
+val res = cml_trans insert_def
+val res = cml_trans union_def
+val res = cml_trans map_def
+val res = cml_trans difference_def;
+val res = cml_trans is_stack_var_def
+val res = cml_trans is_phy_var_def
+val res = cml_trans fromAList_def;
+val res = cml_trans sortingTheory.PART_DEF
+val res = cml_trans sortingTheory.PARTITION_DEF
+val res = cml_trans sortingTheory.QSORT_DEF
 
-val res = translate pairTheory.LEX_DEF
-val res = translate lrnext_def
-val res = translate foldi_def
-val res = translate toAList_def
-val res = translate MAX_DEF;
-val res = translate FOLDL;
+val res = cml_trans pairTheory.LEX_DEF
+val res = cml_trans lrnext_def
+val res = cml_trans foldi_def
+val res = cml_trans toAList_def
+val res = cml_trans MAX_DEF;
+val res = cml_trans FOLDL;
 
 (* Translate linear scan register allocator *)
 
@@ -1183,55 +1183,55 @@ Proof
   \\ Induct \\ fs [map_colors_sub_def,st_ex_MAP_def]
 QED
 
-val res = m_translate spill_register_def;
-val res = m_translate MAP_colors_def;
-val res = m_translate st_ex_FOLDL_def;
-val res = m_translate map_colors_sub_def;
-val res = m_translate remove_inactive_intervals_def;
+val res = cml_m_trans spill_register_def;
+val res = cml_m_trans MAP_colors_def;
+val res = cml_m_trans st_ex_FOLDL_def;
+val res = cml_m_trans map_colors_sub_def;
+val res = cml_m_trans remove_inactive_intervals_def;
 
-val res = translate linear_reg_alloc_pass1_initial_state_def
-val res = translate linear_reg_alloc_pass2_initial_state_def
-val res = translate add_active_interval_def
-val res = translate find_color_in_list_def
-val res = translate find_color_in_colornum_def
-val res = translate find_color_def
-val res = m_translate color_register_def
-val res = m_translate find_last_stealable_def;
-val res = m_translate find_spill_def;
-val res = m_translate (linear_reg_alloc_step_aux_def
+val res = cml_trans linear_reg_alloc_pass1_initial_state_def
+val res = cml_trans linear_reg_alloc_pass2_initial_state_def
+val res = cml_trans add_active_interval_def
+val res = cml_trans find_color_in_list_def
+val res = cml_trans find_color_in_colornum_def
+val res = cml_trans find_color_def
+val res = cml_m_trans color_register_def
+val res = cml_m_trans find_last_stealable_def;
+val res = cml_m_trans find_spill_def;
+val res = cml_m_trans (linear_reg_alloc_step_aux_def
                        |> REWRITE_RULE [MEMBER_INTRO]);
-val res = m_translate (linear_reg_alloc_step_pass1_def
+val res = cml_m_trans (linear_reg_alloc_step_pass1_def
                        |> REWRITE_RULE [GSYM map_colors_sub_eq]);
-val res = m_translate (linear_reg_alloc_step_pass2_def
+val res = cml_m_trans (linear_reg_alloc_step_pass2_def
                        |> REWRITE_RULE [GSYM map_colors_sub_eq]);
 
-val res = m_translate find_reg_exchange_def
-val res = m_translate apply_reg_exchange_def
-val res = translate edges_to_adjlist_impl_def
-val res = m_translate st_ex_FILTER_good_def;
+val res = cml_m_trans find_reg_exchange_def
+val res = cml_m_trans apply_reg_exchange_def
+val res = cml_trans edges_to_adjlist_impl_def
+val res = cml_m_trans st_ex_FILTER_good_def;
 
-val res = translate sort_moves_def;
+val res = cml_trans sort_moves_def;
 
-val res = m_translate (linear_reg_alloc_intervals_def
+val res = cml_m_trans (linear_reg_alloc_intervals_def
                        |> REWRITE_RULE [edges_to_adjlist_impl_thm]);
 
-val res = m_translate extract_coloration_def;
-val res = translate find_bijection_init_def;
-val res = translate find_bijection_step_def;
-val res = translate find_bijection_def;
-val res = translate apply_bijection_def;
+val res = cml_m_trans extract_coloration_def;
+val res = cml_trans find_bijection_init_def;
+val res = cml_trans find_bijection_step_def;
+val res = cml_trans find_bijection_def;
+val res = cml_trans apply_bijection_def;
 
-val res = m_translate linear_reg_alloc_intervals_and_extract_coloration_def;
-val res = m_translate_run run_linear_reg_alloc_intervals_def;
+val res = cml_m_trans linear_reg_alloc_intervals_and_extract_coloration_def;
+val res = cml_m_trans_run run_linear_reg_alloc_intervals_def;
 
-val res = translate get_live_tree_def;
-val res = translate numset_list_insert_def;
-val res = translate get_live_backward_def;
-val res = translate fix_domination_def;
-val res = translate numset_list_add_if_def;
-val res = translate numset_list_add_if_lt_def;
-val res = translate numset_list_add_if_gt_def;
-val res = translate get_intervals_def;
-val res = translate linear_scan_reg_alloc_def;
+val res = cml_trans get_live_tree_def;
+val res = cml_trans numset_list_insert_def;
+val res = cml_trans get_live_backward_def;
+val res = cml_trans fix_domination_def;
+val res = cml_trans numset_list_add_if_def;
+val res = cml_trans numset_list_add_if_lt_def;
+val res = cml_trans numset_list_add_if_gt_def;
+val res = cml_trans get_intervals_def;
+val res = cml_trans linear_scan_reg_alloc_def;
 
 *)

@@ -33,41 +33,41 @@ val _ = start_translation config;
 Definition raise1_def:
   raise1 x = if x then return 1n else raise_Fail1
 End
-val r1 = m_translate raise1_def
+val r1 = cml_m_trans raise1_def
 
 Definition raise2_def:
   raise2 x = raise_Fail2 x
 End
-val r2 = m_translate raise2_def
+val r2 = cml_m_trans raise2_def
 
 Definition raise3_def:
   raise3 x y = raise_Fail3 x y
 End
-val r3 = m_translate raise3_def
+val r3 = cml_m_trans raise3_def
 
 Definition raise4_def:
   raise4 x y z = raise_Fail4 x y z
 End
-val r4 = m_translate raise4_def
+val r4 = cml_m_trans raise4_def
 
 Definition handle1_def:
   handle1 n = handle_Fail1 (return n) (return n)
 End
-val rh1 = m_translate handle1_def
+val rh1 = cml_m_trans handle1_def
 
 Definition handle2_def:
   handle2 n = handle_Fail2 (return n) (\x. return n)
 End
-val rh2 = m_translate handle2_def
+val rh2 = cml_m_trans handle2_def
 
 Definition handle3_def:
   handle3 n = handle_Fail3 (return n) (\x y. return n)
 End
-val rh3 = m_translate handle3_def
+val rh3 = cml_m_trans handle3_def
 
 Definition handle4_def:
   handle4 n = handle_Fail4 (return n) (\x y z. return n)
 End
-val rh4 = m_translate handle4_def
+val rh4 = cml_m_trans handle4_def
 
 (* ... *)

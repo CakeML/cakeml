@@ -28,7 +28,7 @@ val usage_string_tm =
 Definition usage_string_def:
   usage_string = strlit ^usage_string_tm
 End
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 (* == Build info =========================================================== *)
 
@@ -61,18 +61,18 @@ Definition current_build_info_str_def:
   current_build_info_str = ^current_build_info_str_tm
 End
 
-val res = translate current_build_info_str_def;
+val res = cml_trans current_build_info_str_def;
 
 Definition mk_usage_string_def:
   mk_usage_string s = current_build_info_str ^ «\n\n» ^ s
 End
 
-val res = translate mk_usage_string_def;
+val res = cml_trans mk_usage_string_def;
 
 Definition make_fname_def:
   make_fname pfx s = concat [pfx; s; «.cnf»]
 End
-val r = translate make_fname_def;
+val r = cml_trans make_fname_def;
 
 (* By splitting the writes we can write separate CFCML specifications for them,
    making the proof of make_cert's postcondition cleaner.

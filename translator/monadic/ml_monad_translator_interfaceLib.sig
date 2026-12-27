@@ -141,9 +141,16 @@ sig
 
   (* Translation functions *)
   val register_type : hol_type -> unit;
-  val translate : thm -> thm
-  val m_translate : thm -> thm
-  val m_translate_run : thm -> thm
+  val cml_trans : thm -> thm
+  val cml_trans_pre : string -> thm -> thm
+  val cml_auto_trans : thm -> thm
+  val cml_auto_trans_pre : string -> thm -> thm
+  val cml_m_trans : thm -> thm
+  val cml_m_trans_pre : string -> thm -> thm
+  val cml_m_auto_trans : thm -> thm
+  val cml_m_auto_trans_pre : string -> thm -> thm
+  val cml_m_trans_run : thm -> thm
+  val cml_m_trans_run_pre : string -> thm -> thm
 
   (* From ml_monadBaseLib *)
   val define_run : hol_type -> string list -> string -> thm

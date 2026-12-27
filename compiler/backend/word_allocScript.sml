@@ -839,8 +839,9 @@ Definition get_live_def:
      (insert ptr2 () (insert len2 () (union (FST numset) (SND numset)) )))) ∧
   (get_live bits (StoreConsts a b c d ws) live lt =
      (insert c () (insert d () live))) ∧
-  (get_live bits (Raise num) live lt = insert num () live) ∧
-  (get_live bits (Return num1 nums) live lt = insert num1 () (numset_list_insert nums live)) ∧
+  (* Nothing after a Raise or Return runs: only what they read is live *)
+  (get_live bits (Raise num) live lt = insert num () LN) ∧
+  (get_live bits (Return num1 nums) live lt = insert num1 () (numset_list_insert nums LN)) ∧
   (get_live bits Tick live lt = live) ∧
   (get_live bits (LocValue r l1) live lt = delete r live) ∧
   (get_live bits (Set n exp) live lt = union (get_live_exp exp) live) ∧
@@ -1193,8 +1194,9 @@ Definition get_clash_tree_def:
     Delta [] [r2;r1]) ∧
   (get_clash_tree bits (FFI ffi_index ptr1 len1 ptr2 len2 numset) lt =
     Seq (Delta [] [ptr1;len1;ptr2;len2]) (Set (union (FST numset) (SND numset)))) ∧
-  (get_clash_tree bits (Raise num) lt = Delta [] [num]) ∧
-  (get_clash_tree bits (Return num1 nums) lt = Delta [] (num1::nums)) ∧
+  (get_clash_tree bits (Raise num) lt = Set (insert num () LN)) ∧
+  (get_clash_tree bits (Return num1 nums) lt =
+    Set (insert num1 () (numset_list_insert nums LN))) ∧
   (get_clash_tree bits Tick lt = Delta [] []) ∧
   (get_clash_tree bits (LocValue r l1) lt = Delta [r] []) ∧
   (get_clash_tree bits (Set n exp) lt = Delta [] (get_reads_exp exp)) ∧
@@ -1772,6 +1774,9 @@ Definition get_stack_only_aux_def:
      as register uses *)
   (get_stack_only_aux bits (ts,rs,fs) (Loop names body exit_names) =
     get_stack_only_aux bits (ts, union names rs, fs) body) ∧
+  (* The clash tree of Raise and Return is a Set, which the last case ignores *)
+  (get_stack_only_aux bits tfs (Raise num) = add_stack_reads [num] tfs) ∧
+  (get_stack_only_aux bits tfs (Return num1 nums) = add_stack_reads (num1::nums) tfs) ∧
   (get_stack_only_aux bits tfs prog =
     case get_clash_tree bits prog [] of
       Delta ws rs => add_stack_reads rs tfs

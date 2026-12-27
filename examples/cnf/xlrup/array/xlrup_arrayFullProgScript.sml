@@ -13,12 +13,12 @@ Libs
 
 val _ = translation_extends"xlrup_arrayProg";
 
-val _ = translate check_maxvar_def;
-val _ = translate parse_lits_def;
-val _ = translate fix_hd_def;
-val _ = translate parse_xor_def;
-val _ = translate parse_line_def;
-val _ = translate split_cnf_ext_def;
+val _ = cml_trans check_maxvar_def;
+val _ = cml_trans parse_lits_def;
+val _ = cml_trans fix_hd_def;
+val _ = cml_trans parse_xor_def;
+val _ = cml_trans parse_line_def;
+val _ = cml_trans split_cnf_ext_def;
 
 Overload "LL_LIT_TYPE" = ``LIST_TYPE (LIST_TYPE (CNF_LIT_TYPE NUM))``
 Overload "EXT_TYPE" = ``LIST_TYPE XLRUP_CNF_CNF_EXT_TYPE``
@@ -433,7 +433,7 @@ Definition usage_string_def:
   usage_string = strlit ^usage_string_tm
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 (* == Build info =========================================================== *)
 
@@ -466,16 +466,16 @@ Definition current_build_info_str_def:
   current_build_info_str = ^current_build_info_str_tm
 End
 
-val res = translate current_build_info_str_def;
+val res = cml_trans current_build_info_str_def;
 
 Definition mk_usage_string_def:
   mk_usage_string s = current_build_info_str ^ «\n\n» ^ s
 End
 
-val res = translate mk_usage_string_def;
+val res = cml_trans mk_usage_string_def;
 
-val r = translate to_cclause_def;
-val r = translate conv_cfml_def;
+val r = cml_trans to_cclause_def;
+val r = cml_trans conv_cfml_def;
 
 (*
   Checker takes up to 2 file arguments:
@@ -531,10 +531,10 @@ Quote add_cakeml:
   end
 End
 
-val _ = translate print_xor_def;
-val _ = translate max_cnf_def;
-val _ = translate max_cnf_ext_def;
-val _ = translate print_cnf_ext_def;
+val _ = cml_trans print_xor_def;
+val _ = cml_trans max_cnf_def;
+val _ = cml_trans max_cnf_ext_def;
+val _ = cml_trans print_cnf_ext_def;
 
 Quote add_cakeml:
   fun check_unsat_1 f1 =
@@ -627,7 +627,7 @@ Definition split_flags_def:
       case split_flags (b,d) as of (r, ps) => (r, a::ps)
 End
 
-val _ = translate split_flags_def;
+val _ = cml_trans split_flags_def;
 
 Theorem split_flags_MEM:
   ∀as bd r ps x. split_flags bd as = (r, ps) ∧ MEM x ps ⇒ MEM x as

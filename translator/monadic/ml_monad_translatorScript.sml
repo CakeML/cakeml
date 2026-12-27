@@ -5173,6 +5173,63 @@ Proof
   fs[lookup_cons_def]
 QED
 
+Theorem st_ex_ignore_bind_eq_bind:
+  st_ex_ignore_bind = (λx y. st_ex_bind x (λz. y))
+Proof
+  simp [FUN_EQ_THM,st_ex_ignore_bind_def,st_ex_bind_def]
+QED
+
+Theorem nsLookup_build_rec_env_Short[local]:
+  nsLookup (build_rec_env funs cl_env env) (Short name) =
+    if MEM name (MAP FST funs) then SOME (Recclosure cl_env funs name)
+    else nsLookup env (Short name)
+Proof
+  qsuff_tac ‘∀funs1:(mlstring # mlstring # exp) list.
+    nsLookup (FOLDR (λ(f,x,e) env'. nsBind f (Recclosure cl_env funs f) env')
+                env funs1) (Short name) =
+      if MEM name (MAP FST funs1) then SOME (Recclosure cl_env funs name)
+      else nsLookup env (Short name)’
+  >- simp [build_rec_env_def]
+  \\ Induct \\ simp [FORALL_PROD,nsLookup_nsBind_compute] \\ rw [] \\ gvs []
+QED
+
+Theorem nsLookup_build_rec_env_Long[local]:
+  nsLookup (build_rec_env funs cl_env env) (Long mn name) =
+  nsLookup env (Long mn name)
+Proof
+  qsuff_tac ‘∀funs1:(mlstring # mlstring # exp) list.
+    nsLookup (FOLDR (λ(f,x,e) env'. nsBind f (Recclosure cl_env funs f) env')
+                env funs1) (Long mn name) =
+    nsLookup env (Long mn name)’
+  >- simp [build_rec_env_def]
+  \\ Induct \\ simp [FORALL_PROD]
+QED
+
+Theorem Eval_Var_build_rec_env[local]:
+  Eval <|v := build_rec_env funs cl_env env.v; c := env.c|> (Var (Short name)) P =
+    if MEM name (MAP FST funs) then P (Recclosure cl_env funs name)
+    else Eval env (Var (Short name)) P
+Proof
+  rw [Eval_def,eval_rel_def,evaluate_def,nsLookup_build_rec_env_Short,
+      state_component_equality]
+QED
+
+Theorem nsLookup_v_build_rec_env[local]:
+  nsLookup (<|v := build_rec_env funs cl_env env; c := c1|>).v (Short name) =
+    (if MEM name (MAP FST funs) then SOME (Recclosure cl_env funs name)
+     else nsLookup env (Short name)) ∧
+  nsLookup (<|v := build_rec_env funs cl_env env; c := c1|>).v (Long mn id) =
+    nsLookup env (Long mn id)
+Proof
+  simp [nsLookup_build_rec_env_Short,nsLookup_build_rec_env_Long]
+QED
+
+(* These look up names without unfolding the list of functions, i.e. funs can
+   be a constant that abbreviates the list. *)
+Theorem LOOKUP_REC_ENV_SIMP =
+  LIST_CONJ [nsLookup_v_build_rec_env,Eval_Var_build_rec_env,
+             lookup_cons_build_rec_env_simp];
+
 Theorem LOOKUP_ASSUM_SIMP =
   LIST_CONJ[nsBind_to_write,Eval_Var_SIMP,Eval_lookup_var,
     nsLookup_write_simp,sem_env_same_components,lookup_cons_write_simp,
@@ -5260,5 +5317,3 @@ Proof
   rw[] >>
   fs[ETA_THM, EQ_EXT]
 QED
-
-val _ = (print_asts := true);

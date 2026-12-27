@@ -15,18 +15,18 @@ val _ = translation_extends "sat_encodersProg";
 
 val _ = HOLFlags.set_bflag (Parse.show_assums, true);
 
-val res = translate every_at_most_one_def;
-val res = translate get_rows_def;
-val res = translate get_cols_def;
-val res = translate (REWRITE_RULE [MEMBER_INTRO] nub_def);
-val res = translate oEL_def;
-val res = translate get_element_def;
-val res = translate get_lr_diagonals_def;
-val res = translate get_rl_diagonals_def;
-val res = translate get_diagonals_def;
-val res = translate every_at_least_one_def;
-val res = translate nqueens_to_pseudoBool_def;
-val res = translate nqueens_to_cnf_def
+val res = cml_trans every_at_most_one_def;
+val res = cml_trans get_rows_def;
+val res = cml_trans get_cols_def;
+val res = cml_trans (REWRITE_RULE [MEMBER_INTRO] nub_def);
+val res = cml_trans oEL_def;
+val res = cml_trans get_element_def;
+val res = cml_trans_pre "get_lr_diagonals_pre" get_lr_diagonals_def;
+val res = cml_trans_pre "get_rl_diagonals_pre" get_rl_diagonals_def;
+val res = cml_trans_pre "get_diagonals_pre" get_diagonals_def;
+val res = cml_trans every_at_least_one_def;
+val res = cml_trans_pre "nqueens_to_pseudobool_pre" nqueens_to_pseudoBool_def;
+val res = cml_trans_pre "nqueens_to_cnf_pre" nqueens_to_cnf_def
 
 Definition from_v_to_num_def:
   from_v_to_num (Num n) = n ∧
@@ -94,21 +94,21 @@ Definition main_function_def:
     | _ => encode_to_output v_exp
 End
 
-val res = translate from_v_to_num_def;
-val res = translate literal_to_output_def;
-val res = translate clause_to_output_def;
-val res = translate cnf_to_output_def;
-val res = translate get_max_var_def;
-val res = translate get_max_var_and_clauses_def;
-val res = translate encode_to_output_def;
-val res = translate sat_to_assignment_inner_def;
-val res = translate sat_to_assignment_def;
-val res = translate bool_to_output_def;
-val res = translate row_to_output_def;
-val res = translate problem_to_output_def;
-val res = translate get_solved_rows_def;
-val res = translate solve_to_output_def;
-val res = translate main_function_def;
+val res = cml_trans from_v_to_num_def;
+val res = cml_trans literal_to_output_def;
+val res = cml_trans clause_to_output_def;
+val res = cml_trans cnf_to_output_def;
+val res = cml_trans get_max_var_def;
+val res = cml_trans get_max_var_and_clauses_def;
+val res = cml_trans_pre "encode_to_output_pre" encode_to_output_def;
+val res = cml_trans sat_to_assignment_inner_def;
+val res = cml_trans sat_to_assignment_def;
+val res = cml_trans bool_to_output_def;
+val res = cml_trans row_to_output_def;
+val res = cml_trans problem_to_output_def;
+val res = cml_trans get_solved_rows_def;
+val res = cml_trans solve_to_output_def;
+val res = cml_trans_pre "main_function_pre" main_function_def;
 
 val _ = type_of “main_function” = “:mlstring -> mlstring app_list”
         orelse failwith "The main_function has the wrong type.";

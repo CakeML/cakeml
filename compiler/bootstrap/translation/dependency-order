@@ -3,10 +3,12 @@ This file records the current dependency order between the
 translations for the bootstrapped compiler.
 
 This mostly linear dependency graph is required by the concrete mode
-translator (which provides only translation_extends as a method for joining two
-translations). Eventually, when we have an abstract mode translator, the
-different modules can be made more independent and different combinations can
-be selected than simple prefixes of the current ordering.
+translator: each translation updates the CakeML program of the translation that
+it extends. The strict abstract mode of the translator does not have this
+restriction: see translator/parallel-examples for how to translate functions in
+theories that are built in parallel, and how to combine such translations. Using
+it here would make the different modules more independent, and it would be
+possible to select other combinations than prefixes of the current ordering.
 *)
 
 hol_base

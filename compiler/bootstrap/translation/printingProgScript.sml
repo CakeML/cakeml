@@ -52,8 +52,8 @@ val _ = (find_def_for_const := def_of_const);
 
 val _ = use_long_names:=true;
 
-val r = translate typeDecToPPTheory.con_x_i_pat_def;
-val r = translate typeDecToPPTheory.add_pp_decs_def;
+val r = cml_trans typeDecToPPTheory.con_x_i_pat_def;
+val r = cml_auto_trans typeDecToPPTheory.add_pp_decs_def;
 
 Theorem OPT_MAP_I[local]:
   ∀g ls. OPT_MMAP I (MAP g ls) = OPT_MMAP g ls
@@ -61,15 +61,15 @@ Proof
   Induct_on ‘ls’ \\ fs [listTheory.OPT_MMAP_def]
 QED
 
-val r = translate
+val r = cml_auto_trans
   (addPrintValsTheory.inf_t_to_ast_t_mono_def
    |> SIMP_RULE std_ss [Once (GSYM OPT_MAP_I)]);
 
-val r = translate addPrintValsTheory.print_of_val_opts_def;
+val r = cml_auto_trans addPrintValsTheory.print_of_val_opts_def;
 
-val r = translate (oneline addPrintValsTheory.nsContents_def);
+val r = cml_trans (oneline addPrintValsTheory.nsContents_def);
 
-val r = translate
+val r = cml_auto_trans_pre "printtweaks_add_print_features_pre"
   (printTweaksTheory.add_print_features_def
    |> SIMP_RULE (srw_ss()) [inferTheory.init_infer_state_def]);
 
@@ -80,26 +80,26 @@ Theorem t_wfs_inv[local] = print_features_infer_st_invs
   |> SIMP_RULE (std_ss ++ SATISFY_ss) [inferPropsTheory.infer_d_wfs]
 
 val lemma1 = Q.prove(`t_wfs ((SND st).subst) ==>
-    printtweaks_add_err_message_side x y st`,
-  rw [fetch "-" "printtweaks_add_err_message_side_def"]
-  \\ fs [inferProgTheory.infer_d_side_thm])
+    printtweaks_add_err_message_pre x y st`,
+  rw [fetch "-" "printtweaks_add_err_message_pre_def"]
+  \\ fs [inferProgTheory.infer_d_pre_thm])
   |> update_precondition;
 
 val lemma2 = Q.prove(`!xs d_st. t_wfs ((SND (SND d_st)).subst) ==>
-    printtweaks_add_print_from_opts_side nm xs d_st`,
+    printtweaks_add_print_from_opts_pre nm xs d_st`,
   Induct
-  \\ simp [Once (fetch "-" "printtweaks_add_print_from_opts_side_def")]
+  \\ simp [Once (fetch "-" "printtweaks_add_print_from_opts_pre_def")]
   \\ simp [FORALL_PROD, lemma1]
   \\ rw []
-  \\ simp [inferProgTheory.infer_d_side_thm]
+  \\ simp [inferProgTheory.infer_d_pre_thm]
   \\ imp_res_tac t_wfs_inv
   \\ fs [])
   |> update_precondition;
 
 val lemma3 = Q.prove(`!xs d_st. t_wfs ((SND (SND d_st)).subst) ==>
-    printtweaks_add_prints_from_opts_side xs d_st`,
+    printtweaks_add_prints_from_opts_pre xs d_st`,
   Induct
-  \\ simp [Once (fetch "-" "printtweaks_add_prints_from_opts_side_def")]
+  \\ simp [Once (fetch "-" "printtweaks_add_prints_from_opts_pre_def")]
   \\ simp [FORALL_PROD, lemma2]
   \\ rw []
   \\ first_x_assum irule
@@ -110,19 +110,20 @@ val lemma3 = Q.prove(`!xs d_st. t_wfs ((SND (SND d_st)).subst) ==>
   \\ fs [])
   |> update_precondition;
 
-val lemma4 = Q.prove(`printtweaks_add_print_features_side x y = T`,
-  rw [fetch "-" "printtweaks_add_print_features_side_def"]
-  \\ TRY (irule (inferProgTheory.infer_d_side_thm |> CONJUNCT2)) \\ fs []
+val lemma4 = Q.prove(`printtweaks_add_print_features_pre x y = T`,
+  rw [fetch "-" "printtweaks_add_print_features_pre_def"]
+  \\ TRY (irule (inferProgTheory.infer_d_pre_thm |> CONJUNCT2)) \\ fs []
   \\ TRY (irule lemma3) \\ fs []
   \\ TRY (irule lemma1) \\ fs []
   \\ TRY (drule_then irule (inferPropsTheory.infer_d_wfs |> CONJUNCT2)) \\ fs [])
   |> update_precondition;
 
-val r = translate printTweaksTheory.add_print_then_read_def;
+val r = cml_auto_trans_pre "printtweaks_add_print_then_read_pre"
+          printTweaksTheory.add_print_then_read_def;
 
-val lemma5 = prove(“printtweaks_add_print_then_read_side x y = T”,
-  rw [fetch "-" "printtweaks_add_print_then_read_side_def"]
-  \\ TRY (irule (inferProgTheory.infer_d_side_thm |> CONJUNCT2)) \\ fs []
+val lemma5 = prove(“printtweaks_add_print_then_read_pre x y = T”,
+  rw [fetch "-" "printtweaks_add_print_then_read_pre_def"]
+  \\ TRY (irule (inferProgTheory.infer_d_pre_thm |> CONJUNCT2)) \\ fs []
   \\ imp_res_tac t_wfs_inv
   \\ fs [])
   |> update_precondition;

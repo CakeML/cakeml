@@ -9,10 +9,10 @@ Libs
 
 val _ = translation_extends"graphProg";
 
-val res = translate enc_string_def;
-val res = translate mannot_string_def;
-val res = translate FOLDN_def;
-val res = translate full_mencode_eq;
+val res = cml_trans enc_string_def;
+val res = cml_trans mannot_string_def;
+val res = cml_trans FOLDN_def;
+val res = cml_trans full_mencode_eq;
 
 (* parse input from f and run encoder into pbc *)
 Quote add_cakeml:
@@ -98,7 +98,7 @@ Definition check_unsat_2_sem_def:
     mclique_sem g nc)
 End
 
-val res = translate (mconv_concl_def);
+val res = cml_trans (mconv_concl_def);
 
 Definition map_concl_to_string_def:
   (map_concl_to_string (INL s) = (INL s)) ∧
@@ -108,10 +108,10 @@ Definition map_concl_to_string_def:
     | NONE => INL «c Unexpected conclusion type for maximal clique enumeration.\n»)
 End
 
-val res = translate mclique_eq_str_def;
-val res = translate mclique_bound_str_def;
-val res = translate print_mclique_str_def;
-val res = translate map_concl_to_string_def;
+val res = cml_trans mclique_eq_str_def;
+val res = cml_trans mclique_bound_str_def;
+val res = cml_trans print_mclique_str_def;
+val res = cml_trans map_concl_to_string_def;
 
 Definition mk_prob_def:
   mk_prob (pres,f) = (pres,NONE,f):mlstring list option #
@@ -119,7 +119,7 @@ Definition mk_prob_def:
     (mlstring list # (mlstring pbhd # (int # mlstring pbc$lit) list # int)) list
 End
 
-val res = translate mk_prob_def;
+val res = cml_trans mk_prob_def;
 
 Quote add_cakeml:
   fun check_unsat_2 f1 f2 =
@@ -303,7 +303,7 @@ Definition usage_string_def:
   usage_string = «Usage: cake_pb_mclique <DIMACS file> <optional: PB proof file>\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Quote add_cakeml:
   fun main u =

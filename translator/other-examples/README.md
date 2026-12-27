@@ -8,6 +8,9 @@ examples used in the original ICFP paper about the translator.
 This is a simple example of applying the translator to
 the 91 function.
 
+[example_aesScript.sml](example_aesScript.sml):
+This is a simple example of applying the translator to AES.
+
 [example_balanced_bstScript.sml](example_balanced_bstScript.sml):
 This is a simple example of applying the translator to
 a balanced binary tree from HOL.
@@ -34,6 +37,14 @@ efficient primality tester formalised by Joe Hurd.
 This is a simple example of applying the translator to a
 functional version of quick sort.
 
+[example_rc6Script.sml](example_rc6Script.sml):
+This is a simple example of applying the translator to the RC6
+block cipher.
+
 [example_regexp_matcherScript.sml](example_regexp_matcherScript.sml):
 This is a simple example of applying the translator to a
 matcher for regular expressions.
+
+[example_teaScript.sml](example_teaScript.sml):
+This is a simple example of applying the translator to the
+TEA block cipher.

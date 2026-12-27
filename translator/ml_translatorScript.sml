@@ -510,6 +510,31 @@ Proof
   fs [EqualityType_at_def, markerTheory.Case_def] \\ metis_tac []
 QED
 
+(* If the values of a type carry the position of their constructor in their
+   stamp, only values with the same constructor need to be compared. *)
+Theorem EqualityType_at_split_ctor:
+  (!z vz. TY z vz ==> ?s vs. vz = Conv (SOME (TypeStamp s tn (pos z))) vs) ==>
+  (EqualityType_at TY x <=>
+   !y vx vy. pos y = pos x ==> Case (x, y, vx, vy) ==>
+   TY x vx /\ TY y vy ==>
+   (x = y ==> vx = vy ==> no_closures vx)
+         /\ (vx = vy <=> x = y) /\ types_match vx vy)
+Proof
+  strip_tac
+  \\ rewrite_tac [EqualityType_at_eq_Case_rearranged, markerTheory.Case_def]
+  \\ eq_tac \\ strip_tac \\ rpt gen_tac
+  >- (strip_tac \\ first_x_assum (qspecl_then [‘y’,‘vx’,‘vy’] ACCEPT_TAC))
+  \\ Cases_on ‘pos y = pos x’
+  >- (first_x_assum (qspecl_then [‘y’,‘vx’,‘vy’] mp_tac)
+      \\ asm_rewrite_tac [])
+  \\ strip_tac
+  \\ ‘x ≠ y’ by (strip_tac \\ gvs [])
+  \\ qpat_x_assum ‘∀z vz. _’ (fn sh =>
+       qpat_assum ‘TY x vx’ (strip_assume_tac o MATCH_MP sh)
+       \\ qpat_assum ‘TY y vy’ (strip_assume_tac o MATCH_MP sh))
+  \\ gvs [types_match_def, ctor_same_type_def, same_type_def]
+QED
+
 Theorem EqualityType_def_rearranged:
    EqualityType abs = (!x y vx vy. abs x vx /\ abs y vy
     ==> (x = y ==> vx = vy ==> no_closures vx)
@@ -988,6 +1013,36 @@ val FUN_EXISTS_Eq = Q.prove(
 
 Theorem FUN_QUANT_SIMP =
   LIST_CONJ [FUN_EXISTS_Eq,FUN_FORALL_PUSH1,FUN_FORALL_PUSH2]
+
+(* Lemmas for function arguments with preconditions. A function argument
+   f : 'a -> 'b -> 'c with precondition f_pre has the invariant
+   FUN_FORALL x. Eq a x --> And b (f_pre x) --> c, i.e. the precondition is
+   checked at the last application; for one argument, And a f_pre --> c. *)
+
+Theorem Eval_FUN_FORALL_SPEC:
+  !y. Eval env exp ((FUN_FORALL x. p x) f) ==> Eval env exp ((p y) f)
+Proof
+  rw [GSYM Eval_FUN_FORALL_EQ]
+QED
+
+Theorem Eval_And_intro:
+  Eval env exp (a x) ==> !P. PRECONDITION (P x) ==> Eval env exp (And a P x)
+Proof
+  rw [Eval_def, And_def, PRECONDITION_def]
+QED
+
+Theorem Eval_Fun_ForallEq:
+  (!v x. a x v ==> Eval (write name v env) body ((b x) (f x))) ==>
+  Eval env (Fun name body) ((FUN_FORALL x. Eq a x --> b x) f)
+Proof
+  rw [GSYM Eval_FUN_FORALL_EQ] \\ irule Eval_Fun_Eq \\ rw []
+QED
+
+Theorem And_T:
+  And a (\x. T) = a
+Proof
+  rw [FUN_EQ_THM, And_def]
+QED
 
 Theorem Eval_Recclosure_ALT:
    !funs fname name body.
@@ -3856,7 +3911,7 @@ QED
 
 
 (* Runtime shape assertions: assert_shape is the identity at the HOL level and
-   is translated to the Assert expression. The side condition of Eval_Assert
+   is translated to the Assert expression. The hypothesis of Eval_Assert
    says that the refinement invariant guarantees the shape; the lemmas below
    discharge it for common refinement invariants. *)
 
@@ -4413,6 +4468,12 @@ Theorem pair_CASE_UNCURRY:
    !x y. pair_CASE x y = UNCURRY y x
 Proof
   Cases \\ EVAL_TAC \\ fs []
+QED
+
+Theorem pair_CASE_ABS:
+  pair_CASE p f = (\z. pair_CASE p (\x y. f x y z))
+Proof
+  Cases_on `p` \\ simp [FUN_EQ_THM]
 QED
 
 Theorem IF_T:

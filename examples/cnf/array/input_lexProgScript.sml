@@ -12,29 +12,29 @@ val _ = translation_extends "UnsafeProg";
 
 (*** The lexer: toks through scan_toks ***)
 
-val r = translate blanks_def;
+val r = cml_trans blanks_def;
 
-val r = translate scan_end_def;
+val r = cml_trans_pre "scan_end_pre" scan_end_def;
 
-Theorem scan_end_side[local]:
-  ∀s n j. n = strlen s ∧ j ≤ n ⇒ scan_end_side s n j
+Theorem scan_end_pre[local]:
+  ∀s n j. n = strlen s ∧ j ≤ n ⇒ scan_end_pre s n j
 Proof
   ho_match_mp_tac scan_end_ind>>
   rpt gen_tac>>strip_tac>>
   rpt strip_tac>>
   `ORD (strsub s j) < 256` by simp[ORD_BOUND]>>
-  simp[Once (fetch "-" "scan_end_side_def")]>>
+  simp[Once (fetch "-" "scan_end_pre_def")]>>
   fs[smallnum_lt_str_def,smallnum_add_str_def,smallnum_eq_def,smallnum_lt_def,
      semanticPrimitivesTheory.index_in_bounds_def,
      mlstringTheory.strsub_unsafe_eq_strsub]
 QED
 
-val r = translate num_run_def;
+val r = cml_trans_pre "num_run_pre" num_run_def;
 
-Theorem num_run_side:
+Theorem num_run_pre:
   ∀s e j acc k.
   e ≤ strlen s ∧ j ≤ e ∧ k ≤ 9 ∧ (k < 9 ⇒ acc < 10 ** k) ⇒
-  num_run_side s e j acc k
+  num_run_pre s e j acc k
 Proof
   ho_match_mp_tac num_run_ind>>
   rpt gen_tac>>strip_tac>>
@@ -45,7 +45,7 @@ Proof
     irule LESS_LESS_EQ_TRANS>>
     qexists_tac`10 ** k`>>
     simp[EXP_BASE_LE_MONO])>>
-  simp[Once (fetch "-" "num_run_side_def")]>>
+  simp[Once (fetch "-" "num_run_pre_def")]>>
   fs[smallnum_lt_str_def,smallnum_add_str_def,smallnum_le_def,smallnum_lt_def,
      smallnum_add_def,smallnum_sub_def,smallnum_mul_def,
      semanticPrimitivesTheory.index_in_bounds_def,
@@ -55,30 +55,30 @@ Proof
   rw[EXP_ADD]
 QED
 
-val r = translate tok_val_def;
+val r = cml_trans_pre "tok_val_pre" tok_val_def;
 
-Theorem tok_val_side[local]:
-  i < e ∧ e ≤ strlen s ⇒ tok_val_side s i e
+Theorem tok_val_pre[local]:
+  i < e ∧ e ≤ strlen s ⇒ tok_val_pre s i e
 Proof
-  rw[fetch "-" "tok_val_side_def"]>>
+  rw[fetch "-" "tok_val_pre_def"]>>
   `ORD (strsub s i) < 256 ∧ ORD (strsub s (i + 1)) < 256` by simp[ORD_BOUND]>>
   fs[smallnum_lt_str_def,smallnum_add_str_def,smallnum_sub_str_def,
      smallnum_le_def,smallnum_eq_def,smallnum_sub_def,
      mlstringTheory.strsub_unsafe_eq_strsub]>>
-  irule num_run_side>>
+  irule num_run_pre>>
   simp[]
 QED
 
-val r = translate scan_toks_def;
+val r = cml_trans_pre "scan_toks_pre" scan_toks_def;
 
-Theorem scan_toks_side[local]:
-  ∀s n j. n = strlen s ∧ j ≤ n ⇒ scan_toks_side s n j
+Theorem scan_toks_pre[local]:
+  ∀s n j. n = strlen s ∧ j ≤ n ⇒ scan_toks_pre s n j
 Proof
   ho_match_mp_tac scan_toks_ind>>
   rpt gen_tac>>strip_tac>>
   rpt strip_tac>>
   `ORD (strsub s j) < 256` by simp[ORD_BOUND]>>
-  simp[Once (fetch "-" "scan_toks_side_def")]>>
+  simp[Once (fetch "-" "scan_toks_pre_def")]>>
   fs[smallnum_lt_str_def,smallnum_add_str_def,smallnum_eq_def,smallnum_lt_def,
      semanticPrimitivesTheory.index_in_bounds_def,
      mlstringTheory.strsub_unsafe_eq_strsub]>>
@@ -88,40 +88,40 @@ Proof
   simp[]>>
   strip_tac>>
   rw[]
-  >>~- ([`tok_val_side _ _ _`], irule tok_val_side>>simp[])
-  >>~- ([`scan_end_side _ _ _`], irule scan_end_side>>simp[])>>
+  >>~- ([`tok_val_pre _ _ _`], irule tok_val_pre>>simp[])
+  >>~- ([`scan_end_pre _ _ _`], irule scan_end_pre>>simp[])>>
   first_x_assum irule>>
   simp[]
 QED
 
-val r = translate toks_scan_toks;
+val r = cml_trans_pre "toks_pre" toks_scan_toks;
 
-Theorem toks_side[local]:
-  toks_side s ⇔ T
+Theorem toks_pre[local]:
+  toks_pre s ⇔ T
 Proof
-  rw[fetch "-" "toks_side_def"]>>
-  irule scan_toks_side>>simp[]
+  rw[fetch "-" "toks_pre_def"]>>
+  irule scan_toks_pre>>simp[]
 QED
 
-val _ = toks_side |> update_precondition;
+val _ = toks_pre |> update_precondition;
 
 (*** The DIMACS helpers ***)
 
-val r = translate keep_line_def;
+val r = cml_trans keep_line_def;
 
-val r = translate parse_header_line_def;
+val r = cml_trans_pre "parse_header_line_pre" parse_header_line_def;
 
-Theorem parse_header_line_side_thm[local]:
-  ∀x. parse_header_line_side x ⇔ T
+Theorem parse_header_line_pre_thm[local]:
+  ∀x. parse_header_line_pre x ⇔ T
 Proof
-  rw[definition"parse_header_line_side_def"]>>
+  rw[definition"parse_header_line_pre_def"]>>
   intLib.ARITH_TAC
 QED
 
-val _ = parse_header_line_side_thm |> update_precondition;
+val _ = parse_header_line_pre_thm |> update_precondition;
 
-val r = translate parse_until_zero_aux_def;
-val r = translate parse_until_zero_def;
+val r = cml_trans parse_until_zero_aux_def;
+val r = cml_trans parse_until_zero_def;
 
 (* Reported by the DIMACS readers when parsing fails at line lno *)
 Definition format_dimacs_failure_def:
@@ -129,7 +129,7 @@ Definition format_dimacs_failure_def:
   «c DIMACS parse failed at line: » ^ toString lno ^ «. Reason: » ^ s ^ «\n»
 End
 
-val r = translate format_dimacs_failure_def;
+val r = cml_trans format_dimacs_failure_def;
 
 (* Reported by the file-level entry points *)
 Definition notfound_string_def:
@@ -137,7 +137,7 @@ Definition notfound_string_def:
   concat[«c Input file: »; f; « no such file or directory\n»]
 End
 
-val r = translate notfound_string_def;
+val r = cml_trans notfound_string_def;
 
 (*** Reading tokenized lines ***)
 

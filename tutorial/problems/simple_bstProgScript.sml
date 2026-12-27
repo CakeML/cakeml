@@ -10,7 +10,7 @@ Libs
 
 
 (*
-  To translate a HOL function to CakeML, call translate on its definition. For
+  To translate a HOL function to CakeML, call cml_trans on its definition. For
   example, let us start by translating the singleton function from
   simple_bstTheory.
 
@@ -22,13 +22,13 @@ Libs
   CakeML version of the singleton function refines the HOL function singleton.
 *)
 
-val res = translate singleton_def;
+val res = cml_trans singleton_def;
 
 (*
   The translator maintains state, containing the entire current translated program.
   For each top-level declaration in this program, the translator also defines a
   constant representing the state of the CakeML semantics after this
-  As a side effect of calling translate, the program is appended to the state.
+  As a side effect of calling cml_trans, the program is appended to the state.
 
   Let us look at the code in the current program.
 *)
@@ -58,12 +58,12 @@ in current_prog end
   astPP.disable_astPP();
 *)
 
-val res = translate insert_def;
+val res = cml_trans simple_bstTheory.insert_def;
 
-val res = translate lookup_def;
+val res = cml_trans simple_bstTheory.lookup_def;
 
 (*
-val res = translate member_def;
+val res = cml_trans member_def;
 *)
 
 (* TODO: use of certificate theorem to show something about the generated code? *)

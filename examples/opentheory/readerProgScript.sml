@@ -16,7 +16,7 @@ val _ = m_translation_extends "reader_commonProg"
  * Translation
  * ------------------------------------------------------------------------- *)
 
-val r = translate is_newline_def;
+val r = cml_trans is_newline_def;
 
 Quote add_cakeml:
   fun read_from inp =
@@ -116,7 +116,7 @@ Proof
     \\ qunabbrev_tac ‘Q’
     \\ xlet_auto >- xsimpl
     \\ xlet_auto
-    >- (xsimpl \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state])
+    >- (xsimpl \\ match_mp_tac readlines_pre \\ fs [READER_STATE_init_state])
     >- xsimpl
     \\ xlet_auto >- xsimpl
     \\ xlet_auto >- (xcon \\ xsimpl)
@@ -136,7 +136,7 @@ Proof
                 STDIO fs’
   >- (
     xlet_auto \\ xsimpl \\ xlet_auto \\ xsimpl
-    \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state]
+    \\ match_mp_tac readlines_pre \\ fs [READER_STATE_init_state]
   )
   \\ fs [HOL_EXN_TYPE_def]
   \\ xcases
@@ -226,8 +226,6 @@ Proof
     \\ qexists ‘HOL_STORE refs’ \\ xsimpl)
   \\ fs [OPTION_TYPE_def]
   \\ xmatch
-  \\ IF_CASES_TAC >- (pop_assum mp_tac \\ EVAL_TAC)
-  \\ reverse conj_tac >- (EVAL_TAC \\ fs [])
   \\ simp [read_from_def]
   \\ CASE_TAC \\ fs [all_lines_from_def]
   \\ drule_all_then assume_tac all_lines_stdin_lines_of \\ fs []
@@ -238,7 +236,7 @@ Proof
     \\ qunabbrev_tac ‘Q’
     \\ xlet_auto >- xsimpl
     \\ xlet_auto
-    >- (xsimpl \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state])
+    >- (xsimpl \\ match_mp_tac readlines_pre \\ fs [READER_STATE_init_state])
     >- xsimpl
     \\ xlet_auto >- xsimpl
     \\ xlet_auto >- (xcon \\ xsimpl)
@@ -259,7 +257,7 @@ Proof
                 STDIO (fastForwardFD fs 0)’
   >- (
     xlet_auto \\ xsimpl \\ xlet_auto \\ xsimpl
-    \\ match_mp_tac readlines_side \\ fs [READER_STATE_init_state]
+    \\ match_mp_tac readlines_pre \\ fs [READER_STATE_init_state]
   )
   \\ fs [HOL_EXN_TYPE_def]
   \\ xcases
@@ -332,8 +330,6 @@ Proof
    (Cases_on ‘h’ \\ fs [STRING_TYPE_def] \\ rveq
     \\ Cases_on ‘cl’ \\ fs [] \\ rveq
     \\ xmatch
-    \\ IF_CASES_TAC >- (pop_assum mp_tac \\ EVAL_TAC)
-    \\ reverse conj_tac >- (EVAL_TAC \\ fs [])
     \\ xlet_auto >- (xcon \\ xsimpl)
     \\ IF_CASES_TAC
     >-
@@ -355,9 +351,6 @@ Proof
   \\ rename1 ‘TL cl = x1::x2::x3’
   \\ Cases_on `x1` \\ Cases_on `x2` \\ fs [STRING_TYPE_def]
   \\ xmatch
-  \\ IF_CASES_TAC >- (pop_assum mp_tac \\ EVAL_TAC)
-  \\ reverse conj_tac >- (EVAL_TAC \\ fs [])
-  \\ reverse conj_tac >- (EVAL_TAC \\ fs [])
   \\ xapp_spec output_stderr_spec
   \\ Q.LIST_EXISTS_TAC [‘COMMANDLINE cl * HOL_STORE refs'’, ‘msg_usage’, ‘fs’]
   \\ xsimpl

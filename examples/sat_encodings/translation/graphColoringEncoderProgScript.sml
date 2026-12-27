@@ -16,12 +16,13 @@ val _ = translation_extends "sat_encodersProg";
 val _ = HOLFlags.set_bflag (Parse.show_assums, true);
 
 (* Graph coloring *)
-val res = translate vertex_to_equation_def;
-val res = translate graphColoring_to_equation_def;
-val res = translate colorList_to_setList_def;
-val res = translate graphColoring_to_cnf_def;
-val res = translate assignment_to_vertexColorAssignment_def;
-val res = translate graph_ok_def;
+val res = cml_trans vertex_to_equation_def;
+val res = cml_trans graphColoring_to_equation_def;
+val res = cml_trans colorList_to_setList_def;
+val res = cml_trans_pre "graphcoloring_to_cnf_pre" graphColoring_to_cnf_def;
+val res = cml_trans_pre "assignment_to_vertexcolorassognment_pre"
+            assignment_to_vertexColorAssignment_def;
+val res = cml_trans graph_ok_def;
 
 
 (* ------------------------- v to colorList --------------------------- *)
@@ -147,27 +148,27 @@ Definition main_function_def:
     | _ => encode_to_output v
 End
 
-val res = translate literal_to_output_def;
-val res = translate clause_to_output_def;
-val res = translate cnf_to_output_def;
-val res = translate get_max_var_def;
-val res = translate get_max_var_and_clauses_def;
+val res = cml_trans literal_to_output_def;
+val res = cml_trans clause_to_output_def;
+val res = cml_trans cnf_to_output_def;
+val res = cml_trans get_max_var_def;
+val res = cml_trans get_max_var_and_clauses_def;
 
-val res = translate v2color_def;
-val res = translate v2colorList_def;
-val res = translate v2num_def;
-val res = translate v2vertex_def;
-val res = translate v2graph_def;
-val res = translate encode_to_output_def;
-val res = translate sat_to_assignment_inner_def;
-val res = translate sat_to_assignment_def;
-val res = translate neighbours_to_output_inner_def;
-val res = translate neighbours_to_output_def;
-val res = translate vertex_to_output_def;
-val res = translate graph_to_output_inner_def;
-val res = translate graph_to_output_def;
-val res = translate solve_to_output_def;
-val res = translate main_function_def;
+val res = cml_trans v2color_def;
+val res = cml_trans v2colorList_def;
+val res = cml_trans v2num_def;
+val res = cml_trans v2vertex_def;
+val res = cml_trans v2graph_def;
+val res = cml_trans_pre "encode_to_output_pre" encode_to_output_def;
+val res = cml_trans sat_to_assignment_inner_def;
+val res = cml_trans sat_to_assignment_def;
+val res = cml_trans neighbours_to_output_inner_def;
+val res = cml_trans neighbours_to_output_def;
+val res = cml_trans vertex_to_output_def;
+val res = cml_trans graph_to_output_inner_def;
+val res = cml_trans graph_to_output_def;
+val res = cml_trans_pre "solve_to_output_pre" solve_to_output_def;
+val res = cml_trans_pre "main_function_pre" main_function_def;
 
 val _ = type_of “main_function” = “:mlstring -> mlstring app_list”
         orelse failwith "The main_function has the wrong type.";

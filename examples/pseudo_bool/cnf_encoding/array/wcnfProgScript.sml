@@ -10,22 +10,22 @@ Libs
 
 val _ = translation_extends "npbc_parseProg";
 
-val _ = translate mk_lit_def;
-val _ = translate parse_wclause_def;
+val _ = cml_trans mk_lit_def;
+val _ = cml_trans_pre "parse_wclause_pre" parse_wclause_def;
 
-val parse_wclause_side = Q.prove(`
-  parse_wclause_side x ⇔ T`,
+val parse_wclause_pre = Q.prove(`
+  parse_wclause_pre x ⇔ T`,
   EVAL_TAC>>
   rw[]>>intLib.ARITH_TAC) |> update_precondition;
 
-val _ = translate wnocomment_line_def;
+val _ = cml_trans wnocomment_line_def;
 
 Definition format_wcnf_failure_def:
   format_wcnf_failure (lno:num) s =
   «c wcnf parse failed at line: » ^ toString lno ^ «. Reason: » ^ s ^ «\n»
 End
 
-val _ = translate format_wcnf_failure_def;
+val _ = cml_trans format_wcnf_failure_def;
 
 Quote add_cakeml:
   fun parse_wcnf_toks_arr lno fd acc =
@@ -245,26 +245,26 @@ Proof
 QED
 
 (* Translate the encoder *)
-val res = translate enc_lit_def;
-val res = translate enc_clause_def;
-val res = translate pbcTheory.negate_def;
-val res = translate lit_le_def;
-val res = translate sorted_nub_aux_def;
-val res = translate sorted_nub_def;
-val res = translate canon_clause_def;
-val res = translate wclause_to_pbc_def;
+val res = cml_trans enc_lit_def;
+val res = cml_trans enc_clause_def;
+val res = cml_trans pbcTheory.negate_def;
+val res = cml_trans lit_le_def;
+val res = cml_trans sorted_nub_aux_def;
+val res = cml_trans sorted_nub_def;
+val res = cml_trans canon_clause_def;
+val res = cml_trans_pre "wclause_to_pbc_pre" wclause_to_pbc_def;
 
-val wclause_to_pbc_side = Q.prove(`
-  wclause_to_pbc_side x <=> T`,
+val wclause_to_pbc_pre = Q.prove(`
+  wclause_to_pbc_pre x <=> T`,
   EVAL_TAC>>rw[]>>
   CCONTR_TAC>>fs[]) |>update_precondition;
 
-val res = translate miscTheory.enumerate_def;
-val res = translate wfml_to_pbf_def;
+val res = cml_trans miscTheory.enumerate_def;
+val res = cml_trans wfml_to_pbf_def;
 
-val res = translate enc_string_def;
+val res = cml_trans enc_string_def;
 
-val _ = translate full_encode_def;
+val _ = cml_trans full_encode_def;
 
 (* parse input from f1 and run encoder into npbc *)
 Quote add_cakeml:
@@ -402,17 +402,17 @@ Definition map_concl_to_string_def:
     | NONE => INL «c Unexpected conclusion type\n»)
 End
 
-val res = translate nn_int_def;
-val res = translate conv_concl_def;
+val res = cml_trans_pre "nn_int_pre" nn_int_def;
+val res = cml_trans_pre "conv_concl_pre" conv_concl_def;
 
-val conv_concl_side = Q.prove(
-  `∀y. conv_concl_side y <=> T`,
+val conv_concl_pre = Q.prove(
+  `∀y. conv_concl_pre y <=> T`,
   EVAL_TAC>>
   rw[]>>
   intLib.ARITH_TAC) |> update_precondition;
 
-val res = translate print_maxsat_str_def;
-val res = translate map_concl_to_string_def;
+val res = cml_trans print_maxsat_str_def;
+val res = cml_trans map_concl_to_string_def;
 
 Definition mk_prob_def:
   mk_prob objf = (NONE,objf):mlstring list option #
@@ -420,7 +420,7 @@ Definition mk_prob_def:
     (mlstring pbhd # (int # mlstring pbc$lit) list # int) list
 End
 
-val res = translate mk_prob_def;
+val res = cml_trans mk_prob_def;
 
 Quote add_cakeml:
   fun check_unsat_2 f1 f2 =
@@ -636,9 +636,9 @@ Definition map_out_concl_to_string_def:
             print_maxsat_output_str iseqopt )))
 End
 
-val res = translate conv_output_def;
-val res = translate print_maxsat_output_str_def;
-val res = translate map_out_concl_to_string_def;
+val res = cml_trans conv_output_def;
+val res = cml_trans print_maxsat_output_str_def;
+val res = cml_trans map_out_concl_to_string_def;
 
 Quote add_cakeml:
   fun check_unsat_3 f1 f2 f3 =
@@ -794,7 +794,7 @@ Definition usage_string_def:
   usage_string = «Usage: cake_pb_wcnf <wcnf file> <optional: PB proof file> <optional: wcnf output file>\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Quote add_cakeml:
   fun main u =

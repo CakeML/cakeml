@@ -54,14 +54,14 @@ Definition mrg_def:
   else
     y :: mrg leq (x::xs) ys)
 End
-val r = translate mrg_def;
+val r = cml_trans mrg_def;
 
 val mrg_ind = fetch "-" "mrg_ind"
 
 Definition empty_def:
 empty = (0, [])
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 val sptree_size = Parse.hide"size"
 val _ = Parse.hide"seg"
@@ -81,23 +81,23 @@ End
 
 val add_seg_ind = fetch "-" "add_seg_ind"
 
-val _ = translate add_seg_def;
+val _ = cml_trans_pre "add_seg_pre" add_seg_def;
 
 Definition add_def:
 add leq x (size,segs) = (size+1, add_seg leq [x] segs size)
 End
-val r = translate add_def;
+val r = cml_trans_pre "add_pre" add_def;
 
 Definition mrg_all_def:
 (mrg_all leq xs [] = xs) ∧
 (mrg_all leq xs (seg::segs) = mrg_all leq (mrg leq xs seg) segs)
 End
-val r = translate mrg_all_def;
+val r = cml_trans mrg_all_def;
 
 Definition sort_def:
 sort leq (size, segs) = mrg_all leq [] segs
 End
-val r = translate sort_def;
+val r = cml_trans sort_def;
 
 
 
@@ -291,29 +291,29 @@ metis_tac [mrg_all_perm, APPEND]
 QED
 
 
-(* Simplify the side conditions on the generated certificate theorems, based on
+(* Simplify the preconditions on the generated certificate theorems, based on
  * the verification invariant. *)
 
-val add_seg_side_cases = fetch "-" "add_seg_side_def"
+val add_seg_pre_cases = fetch "-" "add_seg_pre_def"
 
-Theorem add_seg_side[local]:
+Theorem add_seg_pre[local]:
   !leq size segs n seg.
-  sortable_inv leq (size,segs) n ⇒ add_seg_side leq seg segs size
+  sortable_inv leq (size,segs) n ⇒ add_seg_pre leq seg segs size
 Proof
   recInduct sortable_inv_ind >>
 rw [] >>
-ONCE_REWRITE_TAC [Once add_seg_side_cases] >>
+ONCE_REWRITE_TAC [Once add_seg_pre_cases] >>
 rw [] >>
 fs [sortable_inv_def] >>
-ONCE_REWRITE_TAC [Once add_seg_side_cases] >>
+ONCE_REWRITE_TAC [Once add_seg_pre_cases] >>
 rw []
 QED
 
-Theorem add_side[local]:
+Theorem add_pre[local]:
   !leq x size segs n.
-  sortable_inv leq (size,segs) n ⇒ add_side leq x (size,segs)
+  sortable_inv leq (size,segs) n ⇒ add_pre leq x (size,segs)
 Proof
-  rw [fetch "-" "add_side_def"] >>
-metis_tac [add_seg_side]
+  rw [fetch "-" "add_pre_def"] >>
+metis_tac [add_seg_pre]
 QED
 

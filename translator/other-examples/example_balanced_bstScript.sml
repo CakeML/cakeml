@@ -10,15 +10,15 @@ Libs
 
 val _ = register_type ``:('k,'v) balanced_map``;
 
-val _ = translate lookup_def;
-val _ = translate singleton_def;
-val _ = translate ratio_def;
-val _ = translate size_def;
-val _ = translate delta_def;
-val _ = translate balanceL_def;
-val _ = translate balanceR_def;
-val _ = translate insert_def;
-val _ = translate num_cmp_def;
+val _ = cml_trans lookup_def;
+val _ = cml_trans singleton_def;
+val _ = cml_trans ratio_def;
+val _ = cml_trans size_def;
+val _ = cml_trans delta_def;
+val _ = cml_trans balanceL_def;
+val _ = cml_trans balanceR_def;
+val _ = cml_trans insert_def;
+val _ = cml_trans num_cmp_def;
 
 (* Code to print the source, unverified *)
 (* taken from the tutorial

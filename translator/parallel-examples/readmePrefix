@@ -1,0 +1,4 @@
+An example of how to use the CakeML translator in theories that can be built
+in parallel. A first theory translates all types. Other theories then use the
+translator's strict abstract mode, which does not update the CakeML program. A
+final theory combines these translations into one concrete CakeML program.

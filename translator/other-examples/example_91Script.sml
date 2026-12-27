@@ -10,5 +10,5 @@ Libs
 
 (* 91 -- easy *)
 
-val res = translate N_def
+val res = cml_trans N_def
 

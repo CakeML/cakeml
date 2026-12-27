@@ -10,85 +10,66 @@ open arithmeticTheory sptreeTheory ml_sptreeTheory;
 
 val index_in_bounds_def = semanticPrimitivesTheory.index_in_bounds_def;
 
-(* The translator picks the names of the side-condition and induction
-   constants, so these are found via the hypotheses of its result. *)
-
 fun head_const tm = fst (strip_comb tm);
 
-fun fetch_def c = DB.fetch (current_theory ()) (fst (dest_const c) ^ "_def");
-
-val is_precondition =
-  same_const (prim_mk_const {Thy = "ml_translator", Name = "PRECONDITION"})
-  o head_const;
-
-fun side_def_of th =
-  hyp th |> first is_precondition |> rand |> head_const |> fetch_def;
-
-fun ind_def_of th =
-  hyp th |> first (not o is_precondition) |> head_const |> fetch_def;
-
-fun dest_side_def side_def = let
-  val lhs_tm = side_def |> SPEC_ALL |> concl |> lhs
+fun dest_pre_def pre_def = let
+  val lhs_tm = pre_def |> SPEC_ALL |> concl |> lhs
   in (lhs_tm, snd (strip_comb lhs_tm)) end;
 
 (* lookup, insert, delete: the key is the first argument and decreases *)
 
-fun prove_index_ind ind_def =
-  prove(ind_def |> concl |> lhs,
-    rewrite_tac [ind_def]
-    \\ gen_tac \\ strip_tac
-    \\ ho_match_mp_tac COMPLETE_INDUCTION \\ rpt strip_tac
-    \\ last_x_assum irule
-    \\ rw [] \\ first_x_assum irule \\ simp [DIV_LT_X]);
-
-fun prove_smallnum_side bound side_def = let
-  val (side_tm,args) = dest_side_def side_def
+fun prove_smallnum_pre bound pre_def = let
+  val (pre_tm,args) = dest_pre_def pre_def
   val key_bound = numSyntax.mk_less (hd args, bound)
-  in prove(list_mk_forall (args, mk_imp (key_bound, side_tm)),
+  in prove(list_mk_forall (args, mk_imp (key_bound, pre_tm)),
     ho_match_mp_tac COMPLETE_INDUCTION \\ rpt strip_tac
-    \\ rw [Once side_def]
+    \\ rw [Once pre_def]
     \\ fs [index_in_bounds_def, mlintTheory.smallnum_div_def,
            mlintTheory.smallnum_sub_def]
     \\ first_x_assum irule
     \\ simp [DIV_LT_X]) end;
 
-fun prove_index_side smallnum_side side_def = let
-  val (side_tm,args) = dest_side_def side_def
-  in prove(list_mk_forall (args, mk_eq (side_tm, T)),
+fun prove_index_pre smallnum_pre pre_def = let
+  val (pre_tm,args) = dest_pre_def pre_def
+  in prove(list_mk_forall (args, mk_eq (pre_tm, T)),
     ho_match_mp_tac COMPLETE_INDUCTION \\ rpt strip_tac
-    \\ rw [Once side_def, smallnum_side]
+    \\ rw [Once pre_def, smallnum_pre]
     \\ simp [DIV_LT_X]) end;
+
+(* the precondition of a function f is named f_pre *)
+fun pre_name def =
+  (def |> SPEC_ALL |> CONJUNCTS |> hd |> SPEC_ALL |> concl |> lhs
+       |> head_const |> dest_const |> fst) ^ "_pre";
 
 (* eq must have the form: f k .. = if k < bound then f_smallnum k .. else .. *)
 fun translate_index smallnum_def eq = let
   val bound = eq |> SPEC_ALL |> concl |> rhs |> dest_cond |> #1 |> rand
-  val smallnum_side =
-    translate smallnum_def |> side_def_of |> prove_smallnum_side bound
-  val th = translate_no_ind eq
-  val _ = ind_def_of th |> prove_index_ind |> update_precondition
-  val _ = side_def_of th |> prove_index_side smallnum_side
+  val smallnum_pre =
+    cml_trans_pre (pre_name smallnum_def) smallnum_def
+    |> prove_smallnum_pre bound
+  val _ = cml_trans_pre (pre_name eq) eq |> prove_index_pre smallnum_pre
           |> update_precondition
   in () end;
 
 (* foldi *)
 
-fun prove_foldi_inc_side side_def = let
-  val (side_tm,args) = dest_side_def side_def
+fun prove_foldi_inc_pre pre_def = let
+  val (pre_tm,args) = dest_pre_def pre_def
   val (i,inc,t) = (el 2 args, el 3 args, el 5 args)
   val i_plus_1 = numSyntax.mk_plus (i, numSyntax.term_of_int 1)
   val inc_bound = numSyntax.mk_leq (inc, i_plus_1)
-  in prove(list_mk_forall (t :: butlast args, mk_imp (inc_bound, side_tm)),
+  in prove(list_mk_forall (t :: butlast args, mk_imp (inc_bound, pre_tm)),
     Induct
-    \\ rw [Once side_def, index_in_bounds_def,
+    \\ rw [Once pre_def, index_in_bounds_def,
            mlintTheory.smallnum_add_def]) end;
 
 fun translate_foldi () = let
-  val foldi_inc_side =
-    translate foldi_inc_def |> side_def_of |> prove_foldi_inc_side
-  val side_def = translate foldi_eq |> side_def_of
-  val (side_tm,args) = dest_side_def side_def
-  val _ = prove(list_mk_forall (args, mk_eq (side_tm, T)),
-                rw [side_def, foldi_inc_side, lrnext_le])
+  val foldi_inc_pre =
+    cml_trans_pre "foldi_inc_pre" foldi_inc_def |> prove_foldi_inc_pre
+  val pre_def = cml_trans_pre "foldi_pre" foldi_eq
+  val (pre_tm,args) = dest_pre_def pre_def
+  val _ = prove(list_mk_forall (args, mk_eq (pre_tm, T)),
+                rw [pre_def, foldi_inc_pre, lrnext_le])
           |> update_precondition
   in () end;
 
@@ -97,7 +78,7 @@ fun translate_foldi () = let
 fun const_of def =
   def |> SPEC_ALL |> CONJUNCTS |> hd |> SPEC_ALL |> concl |> lhs |> head_const;
 
-fun plain def = (const_of def, [def], fn () => ignore (translate def));
+fun plain def = (const_of def, [def], fn () => ignore (cml_trans def));
 
 fun index smallnum_def eq =
   (const_of eq, [smallnum_def, eq], fn () => translate_index smallnum_def eq);

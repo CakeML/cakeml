@@ -91,8 +91,8 @@ End
 
 (* Monadic translation *)
 
-val linear_search_aux_v_thm = m_translate linear_search_aux_def
-val linear_search_v_thm = m_translate linear_search_def;
+val linear_search_aux_v_thm = cml_m_trans linear_search_aux_def
+val linear_search_v_thm = cml_m_trans linear_search_def;
 
-val binary_search_aux_v_thm = m_translate binary_search_aux_def;
-val binary_search_v_thm = m_translate binary_search_def;
+val binary_search_aux_v_thm = cml_m_trans binary_search_aux_def;
+val binary_search_v_thm = cml_m_trans binary_search_def;

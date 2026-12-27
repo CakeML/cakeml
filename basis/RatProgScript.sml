@@ -22,7 +22,7 @@ Definition div_gcd_def:
       if d = 0 \/ d = 1 then RatPair a b else RatPair (a / &d) (b DIV d)
 End
 
-val res = translate div_gcd_def;
+val res = cml_trans div_gcd_def;
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -130,7 +130,7 @@ QED
 (* -- *)
 
 val _ = next_ml_names := ["fromInt"];
-val rational_of_int_v_thm = translate rational_of_int_def;
+val rational_of_int_v_thm = cml_trans rational_of_int_def;
 
 val Eval_RAT_INT = Q.prove(
   `!v. (INT --> RATIONAL_TYPE) rational_of_int v ==>
@@ -177,7 +177,7 @@ Definition pair_le_def:
 End
 
 val _ = next_ml_names := ["<="];
-val pair_le_v_thm = translate pair_le_def;
+val pair_le_v_thm = cml_trans pair_le_def;
 
 val _ = augment_srw_ss [intLib.INT_ARITH_ss]
 
@@ -212,7 +212,7 @@ val Eval_REAL_LE = Q.prove(
   |> add_user_proved_v_thm;
 
 val _ = next_ml_names := [">="];
-val Eval_RAT_GE = translate rat_geq_def;
+val Eval_RAT_GE = cml_trans rat_geq_def;
 
 val Eval_REAL_GE = Q.prove(
   `!v. (RAT_TYPE --> RAT_TYPE --> BOOL) ($>=) v ==>
@@ -227,7 +227,7 @@ Definition pair_lt_def:
 End
 
 val _ = next_ml_names := ["<"];
-val pair_lt_v_thm = translate pair_lt_def;
+val pair_lt_v_thm = cml_trans pair_lt_def;
 
 val Eval_RAT_LT = Q.prove(
   `!v. (RATIONAL_TYPE --> RATIONAL_TYPE --> BOOL) pair_lt v ==>
@@ -260,7 +260,7 @@ val Eval_REAL_LT = Q.prove(
   |> add_user_proved_v_thm;
 
 val _ = next_ml_names := [">"];
-val Eval_RAT_GT = translate rat_gre_def;
+val Eval_RAT_GT = cml_trans rat_gre_def;
 
 val Eval_REAL_GT = Q.prove(
   `!v. (RAT_TYPE --> RAT_TYPE --> BOOL) ($>) v ==>
@@ -284,7 +284,7 @@ Definition rat_compare_def:
 End
 
 val _ = next_ml_names := ["compare"];
-val pair_compare_v_thm = translate pair_compare_def;
+val pair_compare_v_thm = cml_trans pair_compare_def;
 
 val Eval_RAT_COMPARE = Q.prove(
   `!v. (RATIONAL_TYPE --> RATIONAL_TYPE --> ORDERING_TYPE) pair_compare v ==>
@@ -311,7 +311,7 @@ val Eval_RAT_COMPARE = Q.prove(
   |> add_user_proved_v_thm;
 
 val _ = next_ml_names := ["min"];
-val Eval_RAT_MIN = translate rat_min_def;
+val Eval_RAT_MIN = cml_trans rat_min_def;
 
 val Eval_REAL_MIN = Q.prove(
   `!v. (RAT_TYPE --> RAT_TYPE --> RAT_TYPE) rat_min v ==>
@@ -323,7 +323,7 @@ val Eval_REAL_MIN = Q.prove(
   |> add_user_proved_v_thm;
 
 val _ = next_ml_names := ["max"];
-val Eval_RAT_MAX = translate rat_max_def;
+val Eval_RAT_MAX = cml_trans rat_max_def;
 
 val Eval_REAL_MAX = Q.prove(
   `!v. (RAT_TYPE --> RAT_TYPE --> RAT_TYPE) rat_max v ==>
@@ -438,7 +438,7 @@ Definition pair_add_def:
 End
 
 val _ = next_ml_names := ["+"];
-val pair_add_v_thm = translate pair_add_def;
+val pair_add_v_thm = cml_trans pair_add_def;
 
 Theorem abs_rat_ONTO[local]:
   !r. ?f. abs_rat f = r
@@ -485,7 +485,7 @@ Definition pair_sub_def:
 End
 
 val _ = next_ml_names := ["-"];
-val pair_sub_v_thm = translate pair_sub_def;
+val pair_sub_v_thm = cml_trans pair_sub_def;
 
 val Eval_RAT_SUB = Q.prove(
   `!v. (RATIONAL_TYPE --> RATIONAL_TYPE --> RATIONAL_TYPE) pair_sub v ==>
@@ -526,7 +526,7 @@ Proof
 QED
 
 val _ = next_ml_names := ["~"];
-val Eval_RAT_NEG = translate rat_neg_lem;
+val Eval_RAT_NEG = cml_trans rat_neg_lem;
 
 val Eval_REAL_NEG = Q.prove(
   `!v. (RAT_TYPE --> RAT_TYPE) (rat_ainv) v ==>
@@ -542,7 +542,7 @@ Definition pair_mul_def:
 End
 
 val _ = next_ml_names := ["*"];
-val pair_mul_v_thm = translate pair_mul_def;
+val pair_mul_v_thm = cml_trans pair_mul_def;
 
 val Eval_RAT_MUL = Q.prove(
   `!v.
@@ -581,7 +581,7 @@ Definition pair_inv_def:
 End
 
 val _ = next_ml_names := ["inv"];
-val pair_inv_v_thm = translate pair_inv_def;
+val pair_inv_v_thm = cml_trans pair_inv_def;
 
 val Eval_RAT_INV = Q.prove(
   `PRECONDITION (r <> 0) ==>
@@ -632,11 +632,8 @@ val Eval_REAL_INV = Q.prove(
   |> add_user_proved_v_thm;
 
 val _ = (next_ml_names := ["/"])
-val Eval_RAT_DIV = translate ratTheory.RAT_DIV_MULMINV;
-
-val rat_div_side_def = Eval_RAT_DIV
-  |> hyp |> hd |> rand |> repeat rator |> DB.match [] |> hd |> snd |> #1
-  |> update_precondition;
+val (Eval_RAT_DIV, rat_div_pre_def) = cml_trans_any ratTheory.RAT_DIV_MULMINV;
+val rat_div_pre_def = rat_div_pre_def |> update_precondition;
 
 Theorem real_of_rat_eq_0:
   real_of_rat r ≠ 0 ⇒ r ≠ 0
@@ -645,14 +642,14 @@ Proof
 QED
 
 Theorem Eval_REAL_DIV_lemma[local]:
-  !v. (∀v1 v2. PRECONDITION (rat_div_side v1 v2) ⇒
+  !v. (∀v1 v2. PRECONDITION (rat_div_pre v1 v2) ⇒
                (Eq RAT_TYPE v1 --> Eq RAT_TYPE v2 --> RAT_TYPE) (/) v) ==>
       PRECONDITION (r ≠ 0) ⇒ (REAL_TYPE --> Eq REAL_TYPE r --> REAL_TYPE) (/) v
 Proof
   rpt strip_tac
-  \\ fs [rat_div_side_def,PRECONDITION_def,PULL_FORALL]
+  \\ fs [rat_div_pre_def,PRECONDITION_def,PULL_FORALL]
   \\ fs [Arrow_def,AppReturns_def,REAL_TYPE_def,PULL_EXISTS, FORALL_PROD, Eq_def]
-  \\ fs [rat_div_side_def,PRECONDITION_def,PULL_FORALL]
+  \\ fs [rat_div_pre_def,PRECONDITION_def,PULL_FORALL]
   \\ rw []
   \\ rename [‘build_state R po’]
   \\ last_x_assum $ drule_at Any
@@ -680,7 +677,7 @@ val Eval_REAL_DIV =
   |> add_user_proved_v_thm;
 
 val _ = (next_ml_names := ["toString"]);
-val toString_v_thm = translate mlratTheory.toString_def;
+val toString_v_thm = cml_trans mlratTheory.toString_def;
 
 Theorem real_to_str_lemma[local]:
   (RATIONAL_TYPE --> STRING_TYPE) toString v ⇒
@@ -711,7 +708,7 @@ Definition pp_rat_def:
 End
 
 val _ = (next_ml_names := ["pp_rat"]);
-val v = translate pp_rat_def;
+val v = cml_trans pp_rat_def;
 
 Theorem rat_of_int_MUL_num:
   rat_of_int n * &(m:num) = rat_of_int (n * &m) ∧
@@ -829,7 +826,7 @@ Definition pair_num_def:
 End
 
 val _ = next_ml_names := ["numerator"];
-val v = translate pair_num_def;
+val v = cml_trans pair_num_def;
 
 val Eval_RAT_RATN = Q.prove(
   `(RATIONAL_TYPE --> INT) pair_num v ⇒
@@ -851,7 +848,7 @@ Definition pair_denom_def:
 End
 
 val _ = next_ml_names := ["denominator"];
-val v = translate pair_denom_def;
+val v = cml_trans pair_denom_def;
 
 val Eval_RAT_RATD = Q.prove(
   `(RATIONAL_TYPE --> NUM) pair_denom v ⇒
@@ -873,7 +870,7 @@ Definition pair_floor_def:
 End
 
 val _ = next_ml_names := ["floor"];
-val v = translate pair_floor_def;
+val (v, _) = cml_trans_any pair_floor_def;
 
 Definition RAT_INT_FLOOR_def[nocompute]:
   RAT_INT_FLOOR r = INT_FLOOR (real_of_rat r)
@@ -892,13 +889,13 @@ Proof
 QED
 
 val Eval_RAT_FLOOR = Q.prove(
-  `(!r. (PRECONDITION (pair_floor_side r) ==>
+  `(!r. (PRECONDITION (pair_floor_pre r) ==>
       (Eq RATIONAL_TYPE r --> INT) pair_floor v)) ==>
    (RAT_TYPE --> INT) RAT_INT_FLOOR v`,
   rw[]
   \\ FULL_SIMP_TAC (srw_ss()) [Arrow_def,AppReturns_def,RAT_TYPE_def,PULL_EXISTS,FORALL_PROD] \\ rw []
   \\ fs [PRECONDITION_def,Eq_def] \\ rveq
-  \\ fs[ fetch "-" "pair_floor_side_def"]
+  \\ fs[ fetch "-" "pair_floor_pre_def"]
   \\ first_x_assum(qspec_then `RatPair n d` mp_tac)
   \\ simp[]
   \\ disch_then drule
@@ -934,7 +931,7 @@ Proof
 QED
 
 val _ = next_ml_names := ["ceiling"];
-val v = translate RAT_INT_CEILING_compute;
+val v = cml_trans RAT_INT_CEILING_compute;
 
 val Eval_REAL_CEILING = Q.prove(
   `!v. (RAT_TYPE --> INT) RAT_INT_CEILING v ⇒
@@ -949,7 +946,7 @@ Definition pair_is_int_def:
 End
 
 val _ = next_ml_names := ["is_int"];
-val v = translate pair_is_int_def;
+val v = cml_trans pair_is_int_def;
 
 Definition RAT_is_int_def:
   RAT_is_int (x:rat) ⇔

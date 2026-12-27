@@ -13,13 +13,13 @@ val r = register_type “:('i, 'l) bvar”;
 val r = register_type “:('a, 'i, 'l) var”;
 val r = register_type “:('a, 'i, 'l) gty”;
 
-val r = translate aigTheory.not_def;
+val r = cml_trans aigTheory.not_def;
 
-val r = translate aigTheory.bvar_map_def;
-val r = translate aigTheory.var_map_def;
-val r = translate aigTheory.lit_map_def;
+val r = cml_trans aigTheory.bvar_map_def;
+val r = cml_trans aigTheory.var_map_def;
+val r = cml_trans aigTheory.lit_map_def;
 
-val r = translate xaigTheory.gty_lits_def;
-val r = translate xaigTheory.gty_map_def;
-val r = translate xaigTheory.gate_map_def;
-val r = translate xaigTheory.aig_to_xaig_def;
+val r = cml_trans xaigTheory.gty_lits_def;
+val r = cml_trans xaigTheory.gty_map_def;
+val r = cml_trans xaigTheory.gate_map_def;
+val r = cml_trans xaigTheory.aig_to_xaig_def;

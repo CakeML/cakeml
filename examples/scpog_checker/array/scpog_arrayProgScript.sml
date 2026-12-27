@@ -17,18 +17,18 @@ val _ = register_type``:scpstep``;
 val _ = register_type``:'a spt``;
 
 (* TODO: make sure these get inlined! *)
-val _ = translate w8z_def;
-val _ = translate w8o_def;
-val _ = translate index_def;
+val _ = cml_trans w8z_def;
+val _ = cml_trans w8o_def;
+val _ = cml_trans_pre "index_pre" index_def;
 
 val w8z_v_thm = fetch "-" "w8z_v_thm";
 val w8o_v_thm = fetch "-" "w8o_v_thm";
 
-val index_side_def = fetch "-" "index_side_def"
+val index_pre_def = fetch "-" "index_pre_def"
 
-val index_side = Q.prove(`
-  !x. index_side x ⇔ T`,
-  simp[index_side_def]>>
+val index_pre = Q.prove(`
+  !x. index_pre x ⇔ T`,
+  simp[index_pre_def]>>
   intLib.ARITH_TAC) |> update_precondition;
 
 Quote add_cakeml:
@@ -49,7 +49,7 @@ Definition eq_w8o_def:
   eq_w8o v ⇔ v = w8o
 End
 
-val _ = translate (eq_w8o_def |> SIMP_RULE std_ss [w8o_def]);
+val _ = cml_trans (eq_w8o_def |> SIMP_RULE std_ss [w8o_def]);
 
 Quote add_cakeml:
   fun every_one_arr carr cs =
@@ -64,7 +64,7 @@ Definition format_failure_def:
   «c Checking failed at line: » ^ toString lno ^ «. Reason: » ^ s ^ «\n»
 End
 
-val _ = translate format_failure_def;
+val _ = cml_trans format_failure_def;
 
 Definition unwrap_TYPE_def:
   unwrap_TYPE P x y =
@@ -197,7 +197,7 @@ Definition check_imp_def:
   check_imp b b' = (b ⇒ b')
 End
 
-val res = translate check_imp_def;
+val res = cml_trans check_imp_def;
 
 Quote add_cakeml:
   fun is_rup_arr_aux lno is_struct fml ls c carr =
@@ -517,8 +517,8 @@ Proof
   xvar>>xsimpl
 QED
 
-val _ = translate MAX_LIST_def;
-val _ = translate list_max_index_def;
+val _ = cml_trans MAX_LIST_def;
+val _ = cml_trans list_max_index_def;
 
 (* bump up the length to a large number *)
 Quote add_cakeml:
@@ -695,16 +695,16 @@ QED
 val _ = register_type``:scpog_conf``;
 val _ = register_type``:prob_conf``;
 
-val res = translate declare_root_def;
+val res = cml_trans declare_root_def;
 
 Definition every_not_is_fresh_def:
   every_not_is_fresh pc sc c =
     EVERY (λi. ¬is_fresh pc sc (var_lit i) ∧ i ≠ 0) c
 End
 
-val res = translate is_fresh_def;
-val res = translate var_lit_def;
-val res = translate every_not_is_fresh_def;
+val res = cml_trans is_fresh_def;
+val res = cml_trans var_lit_def;
+val res = cml_trans every_not_is_fresh_def;
 
 Quote add_cakeml:
   fun delete_arr i fml =
@@ -821,49 +821,49 @@ Proof
   simp[OPTION_TYPE_def]
 QED
 
-val res = translate is_data_var_def;
-val res = translate is_data_ext_lit_run_def;
-val res = translate check_pro_def;
+val res = cml_trans is_data_var_def;
+val res = cml_trans is_data_ext_lit_run_def;
+val res = cml_trans check_pro_def;
 
-val res = translate FOLDL;
-
-(*
-val res = translate mk_BN_def;
-val res = translate mk_BS_def;
-val res = translate inter_def;
-val res = translate union_def;
-val res = translate big_disjoint_union_def;
-val res = translate get_node_vars_def;
-val res = translate mk_Ev_disj_def; *)
-
-val res = translate mk_sko_def;
-val res = translate mk_pro_def;
-val res = translate declare_pro_def;
-
-val res = translate check_sum_def;
-val res = translate mk_sum_def;
+val res = cml_trans FOLDL;
 
 (*
-val res = translate big_union_def;
-val res = translate mk_Ev_def; *)
+val res = cml_trans mk_BN_def;
+val res = cml_trans mk_BS_def;
+val res = cml_trans inter_def;
+val res = cml_trans union_def;
+val res = cml_trans big_disjoint_union_def;
+val res = cml_trans get_node_vars_def;
+val res = cml_trans mk_Ev_disj_def; *)
 
-val res = translate declare_sum_def;
+val res = cml_trans mk_sko_def;
+val res = cml_trans mk_pro_def;
+val res = cml_trans declare_pro_def;
 
-val res = translate is_forget_lit_run_def;
-val res = translate check_sko_def;
-val res = translate declare_sko_def;
+val res = cml_trans check_sum_def;
+val res = cml_trans mk_sum_def;
+
+(*
+val res = cml_trans big_union_def;
+val res = cml_trans mk_Ev_def; *)
+
+val res = cml_trans declare_sum_def;
+
+val res = cml_trans is_forget_lit_run_def;
+val res = cml_trans check_sko_def;
+val res = cml_trans declare_sko_def;
 
 Definition mk_cl_def:
   mk_cl l1 (l2:int) = [-l1;-l2]
 End
 
-val res = translate mk_cl_def;
+val res = cml_trans mk_cl_def;
 
 Definition get_nc_def:
   get_nc pc = pc.nc
 End
 
-val res = translate get_nc_def;
+val res = cml_trans get_nc_def;
 
 Quote add_cakeml:
   fun check_scpstep_arr lno scpstep pc fml sc carr =
@@ -1273,27 +1273,27 @@ Proof
 QED
 
 (* Hooking up to parser *)
-val res = translate parse_root_def;
-val res = translate parse_until_nn_def;
+val res = cml_trans parse_root_def;
+val res = cml_trans_pre "parse_until_nn_pre" parse_until_nn_def;
 
-val parse_until_nn_side_def = theorem "parse_until_nn_side_def"
+val parse_until_nn_pre_def = theorem "parse_until_nn_pre_def"
 
-val parse_until_nn_side = Q.prove(`
-  !x y. parse_until_nn_side x y ⇔ T`,
+val parse_until_nn_pre = Q.prove(`
+  !x y. parse_until_nn_pre x y ⇔ T`,
   Induct>>
-  simp[parse_until_nn_def,Once parse_until_nn_side_def]>>
+  simp[parse_until_nn_def,Once parse_until_nn_pre_def]>>
   rw[]>>fs[]>>
   intLib.ARITH_TAC) |> update_precondition
 
-val res = translate parse_nat_until_zero_def;
-val res = translate parse_until_zero_def;
-val res = translate parse_rup_add_def;
-val res = translate parse_arb_del_def;
-val res = translate parse_pro_aux_def;
-val res = translate parse_pro_def;
-val res = translate parse_sko_def;
-val res = translate parse_sum_def;
-val res = translate parse_scpstep_def;
+val res = cml_trans parse_nat_until_zero_def;
+val res = cml_trans parse_until_zero_def;
+val res = cml_trans parse_rup_add_def;
+val res = cml_trans parse_arb_del_def;
+val res = cml_trans parse_pro_aux_def;
+val res = cml_trans parse_pro_def;
+val res = cml_trans parse_sko_def;
+val res = cml_trans parse_sum_def;
+val res = cml_trans parse_scpstep_def;
 
 Definition parse_and_run_list_def:
   parse_and_run_list pc fml sc Clist l =
@@ -1365,10 +1365,10 @@ Definition noparse_string_def:
   noparse_string f s = concat[«c Input file: »;f;« unable to parse in format: »; s;«\n»]
 End
 
-val r = translate noparse_string_def;
+val r = cml_trans noparse_string_def;
 
-val _ = translate blanks_def;
-val _ = translate tokenize_def;
+val _ = cml_trans blanks_def;
+val _ = cml_trans tokenize_def;
 
 Quote add_cakeml:
   fun check_unsat'' fd lno pc fml sc carr =
@@ -1580,7 +1580,7 @@ Definition notfound_string_def:
   notfound_string f = concat[«c Input file: »;f;« no such file or directory\n»]
 End
 
-val r = translate notfound_string_def;
+val r = cml_trans notfound_string_def;
 
 Quote add_cakeml:
   fun iter_input_fml_arr i n fml p =
@@ -1634,107 +1634,103 @@ Proof
   xsimpl>>gvs[]
 QED
 
-val r = translate mergesortTheory.sort2_def;
-val r = translate mergesortTheory.sort3_def;
-val r = translate mergesortTheory.merge_def;
+val r = cml_trans mergesortTheory.sort2_def;
+val r = cml_trans mergesortTheory.sort3_def;
+val r = cml_trans mergesortTheory.merge_def;
 
-val res = translate split_lit_def;
-val res = translate split_lits_def;
-val res = translate mk_strict_aux_def;
-val res = translate mk_strict_def;
-val res = translate mk_strict_sorted_def;
-val res = translate opt_hd_def;
+val res = cml_trans split_lit_def;
+val res = cml_trans split_lits_def;
+val res = cml_trans mk_strict_aux_def;
+val res = cml_trans mk_strict_def;
+val res = cml_trans mk_strict_sorted_def;
+val res = cml_trans opt_hd_def;
 
-val res = translate prepend_def;
+val res = cml_trans prepend_def;
 
-val r = translate (to_flat_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
+val r = cml_trans_pre "to_flat_pre"
+          (to_flat_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
 
-Theorem to_flat_ind[local]:
-  to_flat_ind (:'a)
+Theorem to_flat_pre[local]:
+  ∀n l acc. to_flat_pre n l acc
 Proof
-  once_rewrite_tac [fetch "-" "to_flat_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
+  ho_match_mp_tac (latest_ind ())
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [fetch "-" "to_flat_pre_def"]
   \\ rpt strip_tac
   \\ gvs [FORALL_PROD,sub_check_def]
 QED
 
-val _ = to_flat_ind |> update_precondition;
+val _ = to_flat_pre |> update_precondition;
 
-val r = translate (to_flat_chr_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
+val r = cml_trans_pre "to_flat_chr_pre"
+          (to_flat_chr_def |> REWRITE_RULE [GSYM ml_translatorTheory.sub_check_def])
 
-Theorem to_flat_chr_ind[local]:
-  to_flat_chr_ind
+Theorem to_flat_chr_pre[local]:
+  ∀n l acc. to_flat_chr_pre n l acc
 Proof
-  once_rewrite_tac [fetch "-" "to_flat_chr_ind_def"]
-  \\ rpt gen_tac
-  \\ rpt (disch_then strip_assume_tac)
-  \\ match_mp_tac (latest_ind ())
+  ho_match_mp_tac (latest_ind ())
   \\ rpt strip_tac
-  \\ last_x_assum match_mp_tac
+  \\ once_rewrite_tac [fetch "-" "to_flat_chr_pre_def"]
   \\ rpt strip_tac
   \\ gvs [FORALL_PROD,sub_check_def]
 QED
 
-val _ = to_flat_chr_ind |> update_precondition;
+val _ = to_flat_chr_pre |> update_precondition;
 
-val res = translate to_lit_string_def;
+val res = cml_trans_pre "to_lit_string_pre" to_lit_string_def;
 
-val to_lit_string_side_def = fetch "-" "to_lit_string_side_def";
+val to_lit_string_pre_def = fetch "-" "to_lit_string_pre_def";
 
-Theorem to_lit_string_side:
-  to_lit_string_side x ⇔ T
+Theorem to_lit_string_pre:
+  to_lit_string_pre x ⇔ T
 Proof
-  rw[to_lit_string_side_def]>>
+  rw[to_lit_string_pre_def]>>
   drule (EVERY_opt_hd_mk_strict_sorted |> SIMP_RULE std_ss [EVERY_MEM])>>
   intLib.ARITH_TAC
 QED
 
-val _ = to_lit_string_side |> update_precondition;
+val _ = to_lit_string_pre |> update_precondition;
 
-val res = translate scpn_to_scpnv_def;
-val res = translate map_scpnv_def;
+val res = cml_trans scpn_to_scpnv_def;
+val res = cml_trans map_scpnv_def;
 
-val res = translate alist_to_vec_def;
-val res = translate vec_lookup_def;
-val res = translate falsify_lit_def;
+val res = cml_trans alist_to_vec_def;
+val res = cml_trans vec_lookup_def;
+val res = cml_trans_pre "falsify_lit_pre" falsify_lit_def;
 
-Theorem falsify_lit_side:
-  falsify_lit_side obs i ⇔ T
+Theorem falsify_lit_pre:
+  falsify_lit_pre obs i ⇔ T
 Proof
   Cases_on`obs`>> EVAL_TAC>>
   rw[]>>
   intLib.ARITH_TAC
 QED
 
-val _ = falsify_lit_side |> update_precondition;
+val _ = falsify_lit_pre |> update_precondition;
 
-val res = translate falsify_vec_def;
+val res = cml_trans falsify_vec_def;
 
-val res = translate PART_DEF;
-val res = translate PARTITION_DEF;
-val res = translate clean_vec_def;
-val res = translate (falsify_vec_sat_scpv_def |> REWRITE_RULE [MEMBER_INTRO]);
-val res = translate (falsify_top_def);
+val res = cml_trans PART_DEF;
+val res = cml_trans PARTITION_DEF;
+val res = cml_trans clean_vec_def;
+val res = cml_trans (falsify_vec_sat_scpv_def |> REWRITE_RULE [MEMBER_INTRO]);
+val res = cml_trans (falsify_top_def);
 
 Definition get_scp_def:
   get_scp sc = sc.scp
 End
 
-val r = translate get_scp_def;
+val r = cml_trans get_scp_def;
 
 (*
-val r = translate spts_to_alist_add_pause_def;
-val r = translate spt_left_def;
-val r = translate spt_right_def;
-val r = translate spt_center_def;
-val r = translate spts_to_alist_aux_def;
-val r = translate spts_to_alist_def;
-val r = translate toSortedAList_def;
-val r = translate spt_to_vec_def;
+val r = cml_trans spts_to_alist_add_pause_def;
+val r = cml_trans spt_left_def;
+val r = cml_trans spt_right_def;
+val r = cml_trans spt_center_def;
+val r = cml_trans spts_to_alist_aux_def;
+val r = cml_trans spts_to_alist_def;
+val r = cml_trans toSortedAList_def;
+val r = cml_trans spt_to_vec_def;
 *)
 
 Quote add_cakeml:
@@ -1779,21 +1775,21 @@ Proof
   fs[OPTION_TYPE_def]
 QED
 
-val res = translate get_node_vars_def;
-val res = translate big_union_def;
-val res = translate SORTED_DEF;
-val res = translate mk_pro_vm_def;
-val res = translate mk_strict_sorted_num_def;
-val res = translate mk_sum_vm_def;
-val res = translate mk_sko_vm_def;
-val res = translate check_dec_def;
+val res = cml_trans get_node_vars_def;
+val res = cml_trans big_union_def;
+val res = cml_trans SORTED_DEF;
+val res = cml_trans mk_pro_vm_def;
+val res = cml_trans mk_strict_sorted_num_def;
+val res = cml_trans mk_sum_vm_def;
+val res = cml_trans mk_sko_vm_def;
+val res = cml_trans check_dec_def;
 
 Definition dec_fail_str_def:
   dec_fail_str (v:num) =
   «final condition check failed: input is not decomposable at » ^
   toString v ^ «\n»
 End
-val res = translate dec_fail_str_def;
+val res = cml_trans dec_fail_str_def;
 
 Definition check_dec_top_def:
   check_dec_top scp =
@@ -1801,7 +1797,7 @@ Definition check_dec_top_def:
   | INR vs => INR ()
 End
 
-val res = translate check_dec_top_def;
+val res = cml_trans check_dec_top_def;
 
 Quote add_cakeml:
   fun check_inputs_scp_arr r pc scp fml =
@@ -2015,7 +2011,7 @@ Proof
   gvs[get_nc_def,SUM_TYPE_def,PAIR_TYPE_def]
 QED
 
-val is_forward_clause_v_thm = translate is_forward_clause_def;
+val is_forward_clause_v_thm = cml_trans is_forward_clause_def;
 
 Quote add_cakeml:
   fun is_forward_fml_arr arr c =
@@ -2026,14 +2022,14 @@ Definition get_root_def:
   get_root sc = sc.root
 End
 
-val r = translate get_root_def;
+val r = cml_trans get_root_def;
 
 Definition is_data_ext_lit_run_Ev_def:
   is_data_ext_lit_run_Ev pc sc r =
     is_data_ext_lit_run pc sc.Ev r
 End
 
-val r = translate is_data_ext_lit_run_Ev_def;
+val r = cml_trans is_data_ext_lit_run_Ev_def;
 
 Quote add_cakeml:
   fun check_final_arr pc sc fml =

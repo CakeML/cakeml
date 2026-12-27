@@ -27,8 +27,8 @@ Datatype:
 End
 val res = register_type “:example”;
 
-val res = translate TAKE_def;
-val res = translate DROP_def;
+val res = cml_trans TAKE_def;
+val res = cml_trans DROP_def;
 
 Definition muddle_def:
   muddle i xs (Ex_A j ys) = Ex_A (i + j) (TAKE 2 xs ++
@@ -37,32 +37,32 @@ Definition muddle_def:
 Termination
   WF_REL_TAC `measure (example_size o SND o SND)`
 End
-val res = translate muddle_def;
+val res = cml_trans muddle_def;
 
 Definition x1_def:
   x1 = Ex_A 42 [Ex_B 5; Ex_B 7]
 End
-val res = translate x1_def;
+val res = cml_trans x1_def;
 
 Definition x2_def:
   x2 = muddle 3 [x1] x1
 End
-val res = translate (x2_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans (x2_def |> CONV_RULE (RHS_CONV EVAL));
 
 Definition x3_def:
   x3 = [muddle 17 [x2; x1] x2]
 End
-val res = translate (x3_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans (x3_def |> CONV_RULE (RHS_CONV EVAL));
 
 Definition x4_def:
   x4 = SOME (Ex_A 3 x3)
 End
-val res = translate x4_def;
+val res = cml_trans x4_def;
 
 Definition x_list_bool_def:
   x_list_bool = [T; F; T]
 End
-val res = translate x_list_bool_def;
+val res = cml_trans x_list_bool_def;
 
 Definition x_list_chars_def:
   x_list_chars = ["hello"; "there"] ++
@@ -70,17 +70,17 @@ Definition x_list_chars_def:
 End
 
 Theorem x_list_chars_thm = EVAL “x_list_chars”
-val res = translate x_list_chars_thm;
+val res = cml_trans x_list_chars_thm;
 
 Definition x_list_strs_def:
   x_list_strs = MAP implode x_list_chars ++ [implode (FLAT x_list_chars)]
 End
-val res = translate (x_list_strs_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans (x_list_strs_def |> CONV_RULE (RHS_CONV EVAL));
 
 Definition x_maps_def:
   x_maps = [(1i, mlmap$fromList (mlint$int_cmp) [(1i, "x"); (2, "y")])]
 End
-val res = translate (x_maps_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans (x_maps_def |> CONV_RULE (RHS_CONV EVAL));
 
 val _ = ml_prog_update remove_snocs;
 

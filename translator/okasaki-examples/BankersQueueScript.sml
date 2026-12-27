@@ -19,34 +19,34 @@ End
 Definition empty_def:
   empty = QUEUE 0 [] 0 []
 End
-val r = translate empty_def;
+val r = cml_trans empty_def;
 
 Definition is_empty_def:
   is_empty (QUEUE lenf _ _ _) = (lenf = 0)
 End
-val r = translate is_empty_def;
+val r = cml_trans is_empty_def;
 
 Definition checkf_def:
   checkf (QUEUE lenf f lenr r) =
     if lenr <= lenf then QUEUE lenf f lenr r
                     else QUEUE (lenf + lenr) (f ++ REVERSE r) 0 []
 End
-val r = translate checkf_def;
+val r = cml_trans checkf_def;
 
 Definition snoc_def:
   snoc (QUEUE lenf f lenr r) x = checkf (QUEUE lenf f (lenr+1) (x::r))
 End
-val r = translate snoc_def;
+val r = cml_trans snoc_def;
 
 Definition head_def:
   head (QUEUE lenf (x::xs) lenr r) = x
 End
-val r = translate head_def;
+val r = cml_trans_pre "head_pre" head_def;
 
 Definition tail_def:
   tail (QUEUE lenf (x::xs) lenr r) = checkf (QUEUE (lenf-1) xs lenr r)
 End
-val r = translate tail_def;
+val r = cml_trans_pre "tail_pre" tail_def;
 
 (* verification proof *)
 

@@ -497,3 +497,11 @@ Definition no_install_def:
     EVERY (λs. EVERY (λb. case b of Block _ xs _ _ => ¬MEM Install xs)
                (Section_blocks s)) code
 End
+
+(* all asm instructions are ok for the target configuration *)
+Definition asm_insts_ok_def:
+  asm_insts_ok c code ⇔
+    EVERY (λs. EVERY (λb. case b of Block _ xs _ _ =>
+                 EVERY (λi. ∀j. i = Asm j ⇒ inst_ok j c) xs)
+               (Section_blocks s)) code
+End

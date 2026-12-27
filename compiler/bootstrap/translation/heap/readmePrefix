@@ -1,0 +1,2 @@
+This directory builds the HOL heap that the translations of the compiler in
+the parent directory use.

@@ -121,20 +121,20 @@ QED
   frame association and GC slack *)
 val sep_triv = metis_tac[SEP_IMP_REFL_gc,SEP_IMP_REFL,STAR_ASSOC,STAR_COMM];
 
-val res = translate parse_lrup_chunk_def;
+val res = cml_trans_pre "parse_lrup_chunk_pre" parse_lrup_chunk_def;
 
-Theorem parse_lrup_chunk_side[local]:
-  ∀s. parse_lrup_chunk_side s
+Theorem parse_lrup_chunk_pre[local]:
+  ∀s. parse_lrup_chunk_pre s
 Proof
-  rw[fetch "-" "parse_lrup_chunk_side_def"]>>
-  simp[parse_vb_num_side]>>
-  irule parse_vb_ilits_side>>
+  rw[fetch "-" "parse_lrup_chunk_pre_def"]>>
+  simp[parse_vb_num_pre]>>
+  irule parse_vb_ilits_pre>>
   simp[]>>
   drule parse_vb_num_le>>
   simp[]
 QED
 
-val _ = parse_lrup_chunk_side |> update_precondition;
+val _ = parse_lrup_chunk_pre |> update_precondition;
 
 Quote add_cakeml:
   fun parse_lrup_one_arr lno fd =

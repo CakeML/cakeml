@@ -267,7 +267,7 @@ in (array_v_thm, array_loc_def, ref_def, th) end;
 fun derive_eval_thm_ALLOCATE_ARRAY name n init_value_def = let
     val init_value_name = concl init_value_def |> lhs |> dest_const |> fst
     val _ = (next_ml_names := init_value_name::(!next_ml_names))
-    val init_value_v_thm = translate init_value_def
+    val init_value_v_thm = cml_trans init_value_def
 
     val env = get_env(get_ml_prog_state())
     val s = get_state(get_ml_prog_state())
@@ -341,7 +341,7 @@ fun create_store refs_init_list rarrays_init_list farrays_init_list =
       (* Allocate the references *)
       fun create_ref (name, def) =
         let
-          val value_def = translate def
+          val value_def = cml_trans def
           val init_name = concl def |> dest_eq |> fst |> dest_const |> fst
           val init_name = mlstringSyntax.mk_mlstring init_name
           val e = mk_opref_expr init_name

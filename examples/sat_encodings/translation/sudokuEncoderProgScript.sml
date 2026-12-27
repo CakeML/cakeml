@@ -16,27 +16,27 @@ val _ = translation_extends "sat_encodersProg";
 val _ = HOLFlags.set_bflag (Parse.show_assums, true);
 
 (* numberSudoku *)
-val res = translate ns_filled_cells_to_numBoolRange_inner_def;
-val res = translate (get_positions_def |> CONV_RULE (RHS_CONV EVAL));
-val res = translate get_sudoku_with_pos_def;
-val res = translate ns_filled_cells_to_numBoolRange_def;
-val res = translate ns_not_member_def;
-val res = translate ns_all_distinct_def;
-val res = translate ns_every_all_distinct_def;
-val res = translate oEL_def;
-val res = translate get_cell_def;
-val res = translate get_cols_def;
-val res = translate get_blocks_def;
-val res = translate create_row_col_block_lists_def;
-val res = translate ns_sudoku_rules_to_numBoolRange_def;
-val res = translate ns_sudoku_to_numBoolRange_def;
-val res = translate get_value_def;
-val res = translate sudoku_ok_def;
-val res = translate (get_sudoku_rangeList_def |> CONV_RULE (RHS_CONV EVAL));
-val res = translate numberSudoku_to_cnf_def;
-val res = translate assignment_to_cellAssignment_def;
-val res = translate fill_cell_def;
-val res = translate numberSudoku_to_cnf_def;
+val res = cml_trans ns_filled_cells_to_numBoolRange_inner_def;
+val res = cml_trans (get_positions_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans get_sudoku_with_pos_def;
+val res = cml_trans ns_filled_cells_to_numBoolRange_def;
+val res = cml_trans ns_not_member_def;
+val res = cml_trans ns_all_distinct_def;
+val res = cml_trans ns_every_all_distinct_def;
+val res = cml_trans oEL_def;
+val res = cml_trans get_cell_def;
+val res = cml_trans get_cols_def;
+val res = cml_trans get_blocks_def;
+val res = cml_trans create_row_col_block_lists_def;
+val res = cml_trans ns_sudoku_rules_to_numBoolRange_def;
+val res = cml_trans ns_sudoku_to_numBoolRange_def;
+val res = cml_trans get_value_def;
+val res = cml_trans sudoku_ok_def;
+val res = cml_trans (get_sudoku_rangeList_def |> CONV_RULE (RHS_CONV EVAL));
+val res = cml_trans numberSudoku_to_cnf_def;
+val res = cml_trans assignment_to_cellAssignment_def;
+val res = cml_trans fill_cell_def;
+val res = cml_trans numberSudoku_to_cnf_def;
 
 Definition from_v_to_num_def:
   from_v_to_num (Num n) = n ∧
@@ -117,23 +117,23 @@ Definition main_function_def:
     | _ => encode_to_output v_exp
 End
 
-val res = translate from_v_to_num_def;
-val res = translate from_v_to_numberSudoku_def;
-val res = translate parse_to_numberSudoku_def;
-val res = translate literal_to_output_def;
-val res = translate clause_to_output_def;
-val res = translate cnf_to_output_def;
-val res = translate get_max_var_def;
-val res = translate get_max_var_and_clauses_def;
+val res = cml_trans from_v_to_num_def;
+val res = cml_trans from_v_to_numberSudoku_def;
+val res = cml_trans parse_to_numberSudoku_def;
+val res = cml_trans literal_to_output_def;
+val res = cml_trans clause_to_output_def;
+val res = cml_trans cnf_to_output_def;
+val res = cml_trans get_max_var_def;
+val res = cml_trans get_max_var_and_clauses_def;
 
-val res = translate encode_to_output_def;
-val res = translate sat_to_assignment_inner_def;
-val res = translate sat_to_assignment_def;
-val res = translate row_to_output_def;
-val res = translate sudoku_to_output_inner_def;
-val res = translate sudoku_to_output_def;
-val res = translate solve_to_output_def;
-val res = translate main_function_def;
+val res = cml_trans encode_to_output_def;
+val res = cml_trans sat_to_assignment_inner_def;
+val res = cml_trans sat_to_assignment_def;
+val res = cml_trans row_to_output_def;
+val res = cml_trans sudoku_to_output_inner_def;
+val res = cml_trans sudoku_to_output_def;
+val res = cml_trans solve_to_output_def;
+val res = cml_trans main_function_def;
 
 val _ = type_of “main_function” = “:mlstring -> mlstring app_list”
         orelse failwith "The main_function has the wrong type.";

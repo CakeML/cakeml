@@ -438,14 +438,14 @@ QED
 
 
 
-val res = m_translate mk_graph_def;
-val res = m_translate reind_def;
-val res = m_translate set_weight_def;
-val res = m_translate get_weight_def;
-val res = m_translate st_ex_FOR_def;
-val res = m_translate st_ex_FOREACH_def;
-val res = m_translate init_diag_def;
-val res = m_translate relax_def;
-val res = m_translate floyd_warshall_def;
-val res = m_translate init_from_ls_def;
-val res = m_translate do_floyd_def;
+val res = cml_m_trans mk_graph_def;
+val res = cml_m_trans reind_def;
+val res = cml_m_trans set_weight_def;
+val res = cml_m_trans get_weight_def;
+val res = cml_m_trans st_ex_FOR_def;
+val res = cml_m_trans st_ex_FOREACH_def;
+val res = cml_m_trans init_diag_def;
+val res = cml_m_trans relax_def;
+val res = cml_m_trans floyd_warshall_def;
+val res = cml_m_trans init_from_ls_def;
+val res = cml_m_trans do_floyd_def;

@@ -1,0 +1,15 @@
+all: $(DEFAULT_TARGETS) README.md
+.PHONY: all
+
+README_SOURCES = bootstrap_heap.sml
+sinclude $(CAKEMLDIR)/developers/readme.mk
+
+ifdef POLY
+HOLHEAP = $(CAKEMLDIR)/basis/basis-heap
+
+EXTRA_CLEANS = bootstrap-heap
+all: bootstrap-heap
+
+bootstrap-heap: bootstrap_heap.uo
+	$(HOLDIR)/bin/hol buildheap -b $(HOLHEAP) -o $@ $<
+endif

@@ -10,10 +10,10 @@ Libs
 
 val _ = translation_extends "npbc_parseProg";
 
-val _ = translate var_lit_def;
-val _ = translate mk_lit_def;
-val _ = translate check_maxvar_def;
-val _ = translate parse_lits_def;
+val _ = cml_trans var_lit_def;
+val _ = cml_trans mk_lit_def;
+val _ = cml_trans check_maxvar_def;
+val _ = cml_trans parse_lits_def;
 
 Overload "CFML_TYPE" = ``LIST_TYPE (LIST_TYPE (CNF_LIT_TYPE NUM))``
 
@@ -380,13 +380,13 @@ Proof
 QED
 
 (* Translate the encoder *)
-val res = translate lit_le_def;
-val res = translate sorted_nub_aux_def;
-val res = translate sorted_nub_def;
-val res = translate canon_clause_def;
-val res = translate to_pblit_def;
-val res = translate clause_to_pbc_def;
-val res = translate fml_to_pbf_def;
+val res = cml_trans lit_le_def;
+val res = cml_trans sorted_nub_aux_def;
+val res = cml_trans sorted_nub_def;
+val res = cml_trans canon_clause_def;
+val res = cml_trans to_pblit_def;
+val res = cml_trans clause_to_pbc_def;
+val res = cml_trans fml_to_pbf_def;
 
 (* parse input from f1 and run encoder into npbc *)
 Quote add_cakeml:
@@ -477,7 +477,7 @@ Definition default_nobjf_def:
   default_nobjf = (NONE,[]):((int # num) list # int) option # npbc list
 End
 
-val res = translate default_nobjf_def;
+val res = cml_trans default_nobjf_def;
 
 (* Turn result into string *)
 Definition ores_to_string_def:
@@ -492,7 +492,7 @@ Definition ores_to_string_def:
     | _ => INL «c Unexpected conclusion for decision problem.\n»)
 End
 
-val res = translate (ores_to_string_def |> SIMP_RULE std_ss [UNSAT_string_def,SAT_string_def,NO_CONCLUSION_string_def]);
+val res = cml_trans (ores_to_string_def |> SIMP_RULE std_ss [UNSAT_string_def,SAT_string_def,NO_CONCLUSION_string_def]);
 
 Quote add_cakeml:
   fun check_unsat_2 f1 f2 =
@@ -646,7 +646,7 @@ Definition print_npbf_def:
   print_npbf fml = MAP npbc_string fml
 End
 
-val res = translate print_npbf_def;
+val res = cml_trans print_npbf_def;
 
 Quote add_cakeml:
   fun check_unsat_1 f1 =
@@ -707,7 +707,7 @@ Definition usage_string_def:
   usage_string = «Usage: cake_pb_cnf <DIMACS CNF file> <optional: PB proof file>\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Quote add_cakeml:
   fun main u =

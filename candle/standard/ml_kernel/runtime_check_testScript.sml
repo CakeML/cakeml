@@ -15,7 +15,7 @@ Definition rc_test_def:
   rc_test (tm:term) (tys:(type # type) list) (s:mlstring) = (0:num)
 End
 
-val th = translate (assert_check [‘tm’,‘tys’,‘s’] rc_test_def);
+val th = cml_trans (assert_check [‘tm’,‘tys’,‘s’] rc_test_def);
 
 val _ = null (hyp th) orelse failwith "assert_check retained a hypothesis";
 

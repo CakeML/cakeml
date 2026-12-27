@@ -39,7 +39,7 @@ Proof
 QED
 
 val _ = (next_ml_names := ["notb"]);
-val _ = translate word_1comp_eq
+val _ = cml_trans word_1comp_eq
 
 (* arithmetic *)
 val _ = trans "+" ``word_add:word8->word8->word8``;

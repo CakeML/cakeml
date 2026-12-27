@@ -65,15 +65,15 @@ End
 val _ = start_translation config;
 
 (* The polymorphism of simple_fun is taken into account *)
-val simple_fun_v_thm = simple_fun_def |> m_translate;
+val simple_fun_v_thm = simple_fun_def |> cml_m_trans;
 
 (* It is of course possible to translate recursive functions *)
 val def = rec_fun_def
-val rec_fun_v_thm = rec_fun_def |> m_translate;
+val rec_fun_v_thm = rec_fun_def |> cml_m_trans;
 
 (* And others... *)
-val calling_fun_v_thm = calling_fun_def |> m_translate;
-val store_fun_v_thm = store_fun_def |> m_translate;
-val if_fun_v_thm = if_fun_def |> m_translate;
+val calling_fun_v_thm = calling_fun_def |> cml_m_trans;
+val store_fun_v_thm = store_fun_def |> cml_m_trans;
+val if_fun_v_thm = if_fun_def |> cml_m_trans;
 
 (* ... *)

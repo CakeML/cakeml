@@ -183,7 +183,7 @@ Definition char_cons_def:
 End
 
 val _ = (next_ml_names := ["char_cons"]);
-val char_cons_v_thm = translate char_cons_def;
+val char_cons_v_thm = cml_trans char_cons_def;
 
 val _ = ml_prog_update open_local_in_block;
 

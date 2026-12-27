@@ -21,73 +21,73 @@ val _ = (use_full_type_names := true);
 val _ = ml_prog_update open_local_block;
 
 val _ = next_ml_names := ["size", "singleton"];
-val _ = translate size_def;
-val _ = translate singleton_def;
+val _ = cml_trans size_def;
+val _ = cml_trans singleton_def;
 
 (* Helpers *)
-val _ = translate ratio_def;
-val _ = translate delta_def;
-val _ = translate balanceL_def;
-val _ = translate balanceR_def;
-val _ = translate deleteFindMax_def;
+val _ = cml_trans ratio_def;
+val _ = cml_trans delta_def;
+val _ = cml_trans balanceL_def;
+val _ = cml_trans balanceR_def;
+val _ = cml_trans_pre "deletefindmax_pre" deleteFindMax_def;
 
-Theorem deleteFindmax_side_thm[local]:
-  !m. m ≠ Tip ⇒ deletefindmax_side m
+Theorem deleteFindmax_pre_thm[local]:
+  !m. m ≠ Tip ⇒ deletefindmax_pre m
 Proof
   ho_match_mp_tac deleteFindMax_ind >>
-  ONCE_REWRITE_TAC [theorem "deletefindmax_side_def"] >>
+  ONCE_REWRITE_TAC [theorem "deletefindmax_pre_def"] >>
   rw [] >>
-  ONCE_REWRITE_TAC [theorem "deletefindmax_side_def"] >>
+  ONCE_REWRITE_TAC [theorem "deletefindmax_pre_def"] >>
   rw [] >>
   metis_tac []
 QED
-val _ = update_precondition deleteFindmax_side_thm;
+val _ = update_precondition deleteFindmax_pre_thm;
 
-val _ = translate deleteFindMin_def;
+val _ = cml_trans_pre "deletefindmin_pre" deleteFindMin_def;
 
-Theorem deleteFindmin_side_thm[local]:
-  !m. m ≠ Tip ⇒ deletefindmin_side m
+Theorem deleteFindmin_pre_thm[local]:
+  !m. m ≠ Tip ⇒ deletefindmin_pre m
 Proof
   ho_match_mp_tac deleteFindMin_ind >>
-  ONCE_REWRITE_TAC [theorem "deletefindmin_side_def"] >>
+  ONCE_REWRITE_TAC [theorem "deletefindmin_pre_def"] >>
   rw [] >>
-  ONCE_REWRITE_TAC [theorem "deletefindmin_side_def"] >>
+  ONCE_REWRITE_TAC [theorem "deletefindmin_pre_def"] >>
   rw [] >>
   metis_tac []
 QED
-val _ = update_precondition deleteFindmin_side_thm;
+val _ = update_precondition deleteFindmin_pre_thm;
 
-val _ = translate glue_def;
+val _ = cml_trans_pre "glue_pre" glue_def;
 
-Theorem glue_side_thm[local]:
-  !m n. glue_side m n
+Theorem glue_pre_thm[local]:
+  !m n. glue_pre m n
 Proof
-  rw [fetch "-" "glue_side_def"] >>
-  metis_tac [deleteFindmin_side_thm, deleteFindmax_side_thm,
+  rw [fetch "-" "glue_pre_def"] >>
+  metis_tac [deleteFindmin_pre_thm, deleteFindmax_pre_thm,
              balanced_map_distinct]
 QED
-val _ = update_precondition glue_side_thm;
+val _ = update_precondition glue_pre_thm;
 
-val _ = translate trim_help_greater_def;
-val _ = translate trim_help_lesser_def;
-val _ = translate trim_help_middle_def;
-val _ = translate trim_def;
-val _ = translate insertMin_def;
-val _ = translate insertMax_def;
-val _ = translate bin_def;
-val _ = translate link_def;
-val _ = translate link2_def;
-val _ = translate filterLt_help_def;
-val _ = translate filterLt_def;
-val _ = translate filterGt_help_def;
-val _ = translate filterGt_def;
-val _ = translate insertR_def;
-val _ = translate hedgeUnion_def;
+val _ = cml_trans trim_help_greater_def;
+val _ = cml_trans trim_help_lesser_def;
+val _ = cml_trans trim_help_middle_def;
+val _ = cml_trans trim_def;
+val _ = cml_trans insertMin_def;
+val _ = cml_trans insertMax_def;
+val _ = cml_trans bin_def;
+val _ = cml_trans link_def;
+val _ = cml_trans link2_def;
+val _ = cml_trans filterLt_help_def;
+val _ = cml_trans filterLt_def;
+val _ = cml_trans filterGt_help_def;
+val _ = cml_trans filterGt_def;
+val _ = cml_trans insertR_def;
+val _ = cml_trans hedgeUnion_def;
 val _ = next_ml_names := ["lookup"];
-val _ = translate lookup_def;
-val _ = translate hedgeUnionWithKey_def;
-val _ = translate splitLookup_def;
-val _ = translate submap'_def;
+val _ = cml_trans lookup_def;
+val _ = cml_trans hedgeUnionWithKey_def;
+val _ = cml_trans splitLookup_def;
+val _ = cml_trans submap'_def;
 
 (* Exported functions *)
 val _ = next_ml_names :=
@@ -96,26 +96,26 @@ val _ = next_ml_names :=
    "toAscList", "compare", "mapWithKey", "map", "isSubmapOfBy",
    "isSubmapOf", "fromList", "filterWithKey", "filter", "all",
    "exists"];
-val _ = translate null_def;
-val _ = translate member_def;
-val _ = translate empty_def;
-val _ = translate insert_def;
-val _ = translate delete_def;
-val _ = translate union_def;
-val _ = translate unionWithKey_def;
-val _ = translate unionWith_def;
-val _ = translate foldrWithKey_def;
-val _ = translate toAscList_def;
-val _ = translate compare_def;
-val _ = translate mapWithKey_def;
-val _ = translate map_def;
-val _ = translate isSubmapOfBy_def;
-val _ = translate isSubmapOf_def;
-val _ = translate fromList_def;
-val _ = translate filterWithKey_def;
-val _ = translate filter_def;
-val _ = translate every_def;
-val _ = translate exists_def;
+val _ = cml_trans null_def;
+val _ = cml_trans member_def;
+val _ = cml_trans empty_def;
+val _ = cml_trans insert_def;
+val _ = cml_trans delete_def;
+val _ = cml_trans union_def;
+val _ = cml_trans unionWithKey_def;
+val _ = cml_trans unionWith_def;
+val _ = cml_trans foldrWithKey_def;
+val _ = cml_trans toAscList_def;
+val _ = cml_trans compare_def;
+val _ = cml_trans mapWithKey_def;
+val _ = cml_trans map_def;
+val _ = cml_trans isSubmapOfBy_def;
+val _ = cml_trans isSubmapOf_def;
+val _ = cml_trans fromList_def;
+val _ = cml_trans filterWithKey_def;
+val _ = cml_trans filter_def;
+val _ = cml_trans every_def;
+val _ = cml_trans exists_def;
 
 val _ = ml_prog_update open_local_in_block;
 
@@ -127,53 +127,53 @@ val _ = ml_prog_update (add_dec
              (Atapp [Atvar «'a»; Atvar «'b»] (Short «map»))`` I);
 
 val _ = next_ml_names := ["diff"];
-val mlmap_diff_v_thm = translate mlmapTheory.diff_def;
+val mlmap_diff_v_thm = cml_trans mlmapTheory.diff_def;
 val _ = next_ml_names := ["lookup"];
-val mlmap_lookup_v_thm = translate mlmapTheory.lookup_def;
+val mlmap_lookup_v_thm = cml_trans mlmapTheory.lookup_def;
 val _ = next_ml_names := ["member"];
-val _ = translate mlmapTheory.member_def;
+val _ = cml_trans mlmapTheory.member_def;
 val _ = next_ml_names := ["insert"];
-val mlmap_insert_v_thm = translate mlmapTheory.insert_def;
+val mlmap_insert_v_thm = cml_trans mlmapTheory.insert_def;
 val _ = next_ml_names := ["delete"];
-val mlmap_delete_v_thm = translate mlmapTheory.delete_def;
+val mlmap_delete_v_thm = cml_trans mlmapTheory.delete_def;
 val _ = next_ml_names := ["null"];
-val _ = translate mlmapTheory.null_def;
+val _ = cml_trans mlmapTheory.null_def;
 val _ = next_ml_names := ["size"];
-val _ = translate mlmapTheory.size_def;
+val _ = cml_trans mlmapTheory.size_def;
 val _ = next_ml_names := ["empty"];
-val _ = translate mlmapTheory.empty_def;
+val _ = cml_trans mlmapTheory.empty_def;
 val _ = next_ml_names := ["singleton"];
-val _ = translate mlmapTheory.singleton_def;
+val _ = cml_trans mlmapTheory.singleton_def;
 val _ = next_ml_names := ["union"];
-val mlmap_union_v_thm = translate mlmapTheory.union_def;
+val mlmap_union_v_thm = cml_trans mlmapTheory.union_def;
 val _ = next_ml_names := ["unionWith"];
-val _ = translate mlmapTheory.unionWith_def;
+val _ = cml_trans mlmapTheory.unionWith_def;
 val _ = next_ml_names := ["unionWithKey"];
-val _ = translate mlmapTheory.unionWithKey_def;
+val _ = cml_trans mlmapTheory.unionWithKey_def;
 val _ = next_ml_names := ["foldrWithKey"];
-val _ = translate mlmapTheory.foldrWithKey_def;
+val _ = cml_trans mlmapTheory.foldrWithKey_def;
 val _ = next_ml_names := ["map"];
-val _ = translate mlmapTheory.map_def;
+val _ = cml_trans mlmapTheory.map_def;
 val _ = next_ml_names := ["mapWithKey"];
-val _ = translate mlmapTheory.mapWithKey_def;
+val _ = cml_trans mlmapTheory.mapWithKey_def;
 val _ = next_ml_names := ["toAscList"];
-val _ = translate mlmapTheory.toAscList_def;
+val _ = cml_trans mlmapTheory.toAscList_def;
 val _ = next_ml_names := ["fromList"];
-val _ = translate mlmapTheory.fromList_def;
+val _ = cml_trans mlmapTheory.fromList_def;
 val _ = next_ml_names := ["isSubmapBy"];
-val _ = translate mlmapTheory.isSubmapBy_def;
+val _ = cml_trans mlmapTheory.isSubmapBy_def;
 val _ = next_ml_names := ["isSubmap"];
-val _ = translate mlmapTheory.isSubmap_def;
+val _ = cml_trans mlmapTheory.isSubmap_def;
 val _ = next_ml_names := ["all"];
-val _ = translate mlmapTheory.all_def;
+val _ = cml_trans mlmapTheory.all_def;
 val _ = next_ml_names := ["exists"];
-val _ = translate mlmapTheory.exists_def;
+val _ = cml_trans mlmapTheory.exists_def;
 val _ = next_ml_names := ["filterWithKey"];
-val _ = translate mlmapTheory.filterWithKey_def;
+val _ = cml_trans mlmapTheory.filterWithKey_def;
 val _ = next_ml_names := ["filter"];
-val _ = translate mlmapTheory.filter_def;
+val _ = cml_trans mlmapTheory.filter_def;
 val _ = next_ml_names := ["compare"];
-val _ = translate mlmapTheory.compare_def;
+val _ = cml_trans mlmapTheory.compare_def;
 
 val _ = ml_prog_update (close_module NONE);
 

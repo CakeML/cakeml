@@ -113,7 +113,7 @@ Definition usage_string_def:
   usage_string = «Usage: sort <file> <file>...\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 val usage_string_v_thm = theorem"usage_string_v_thm";
 

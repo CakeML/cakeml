@@ -5,6 +5,15 @@ Defines evaluate_dec_list which is an alternative version of
 evaluate_decs from evaluateTheory.  This alternative version is
 adjusted to make translation faster.
 
+[ml_env_tableLib.sml](ml_env_tableLib.sml):
+Fast evaluation of lookups in environments. A function is represented by a
+theorem, sorted_alist_repr str_less al f, where al is an association list
+with the structure of a balanced tree.
+
+[ml_env_tableScript.sml](ml_env_tableScript.sml):
+Theorems used by ml_env_tableLib, which represents environments as sorted
+association lists with the structure of balanced trees.
+
 [ml_module_demoScript.sml](ml_module_demoScript.sml):
 Demonstration of using the translator to produce a CakeML module.
 
@@ -47,12 +56,20 @@ Demonstration of using ml_sptreeLib to translate the sptree functions.
 
 [ml_translatorLib.sml](ml_translatorLib.sml):
 The HOL to CakeML translator itself.
-The main entry point is the translate function.
+The main entry points are cml_trans and cml_trans_pre, and their variants
+cml_auto_trans and cml_auto_trans_pre, which translate the definitions of
+constants that have not been translated yet, cml_trans_ho_pre etc., which
+also give function-typed parameters preconditions, and cml_abs_trans etc.
+for abstract translations.
 
 [ml_translatorScript.sml](ml_translatorScript.sml):
 This script defines Eval and other core definitions used by the
 translator. The theorems about Eval serve as an interface between
 the source semantics and the translator's automation.
+
+[ml_translatorStateLib.sml](ml_translatorStateLib.sml):
+Data structures for the state of the translator: they support fast lookup
+and can be stored in theories as deltas.
 
 [ml_translatorSyntax.sml](ml_translatorSyntax.sml):
 Library for manipulating the HOL terms and types defined in
@@ -75,6 +92,12 @@ algorithms in "Purely Functional Data Structures" by Chris Okasaki (1996).
 
 [other-examples](other-examples):
 A few other examples of HOL functions that can be translated into CakeML.
+
+[parallel-examples](parallel-examples):
+An example of how to use the CakeML translator in theories that can be built
+in parallel. A first theory translates all types. Other theories then use the
+translator's strict abstract mode, which does not update the CakeML program. A
+final theory combines these translations into one concrete CakeML program.
 
 [std_preludeScript.sml](std_preludeScript.sml):
 Translations of various useful HOL functions and datatypes, to serve as a

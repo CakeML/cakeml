@@ -10,6 +10,6 @@ Libs
 
 val _ = translation_extends "dafny_freshenProg";
 
-val r = translate dafny_remove_assertTheory.remove_assert_stmt_def;
-val r = translate dafny_remove_assertTheory.remove_assert_member_def;
-val r = translate dafny_remove_assertTheory.remove_assert_def;
+val r = cml_trans dafny_remove_assertTheory.remove_assert_stmt_def;
+val r = cml_trans dafny_remove_assertTheory.remove_assert_member_def;
+val r = cml_trans dafny_remove_assertTheory.remove_assert_def;

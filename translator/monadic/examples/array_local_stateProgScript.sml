@@ -72,7 +72,7 @@ Definition test1_def:
       return (x + y)
   od
 End
-val test1_v_thm = test1_def |> m_translate;
+val test1_v_thm = test1_def |> cml_m_trans;
 
 Definition test2_def:
   test2 n =
@@ -81,7 +81,7 @@ Definition test2_def:
       return x
   od
 End
-val test2_v_thm = test2_def |> m_translate;
+val test2_v_thm = test2_def |> cml_m_trans;
 
 Definition test3_def:
   test3 n =
@@ -90,22 +90,22 @@ Definition test3_def:
       return x
   od
 End
-val test3_v_thm = test3_def |> m_translate;
+val test3_v_thm = test3_def |> cml_m_trans;
 
 Definition test4_def:
   test4 n x = update_rarray1 n x
 End
-val test4_v_thm = test4_def |> m_translate;
+val test4_v_thm = test4_def |> cml_m_trans;
 
 Definition test5_def:
   test5 n x = update_farray1 n x
 End
-val test5_v_thm = test5_def |> m_translate;
+val test5_v_thm = test5_def |> cml_m_trans;
 
 Definition test6_def:
   test6 n x = alloc_rarray1 n x
 End
-val test6_v_thm = test6_def |> m_translate;
+val test6_v_thm = test6_def |> cml_m_trans;
 
 (* word8 list arrays are stored as CakeML byte arrays *)
 Definition test7_def:
@@ -116,7 +116,7 @@ Definition test7_def:
       fbarray_length
   od
 End
-val test7_v_thm = test7_def |> m_translate;
+val test7_v_thm = test7_def |> cml_m_trans;
 
 Definition test8_def:
   test8 n =
@@ -127,7 +127,7 @@ Definition test8_def:
       rbarray_length
   od
 End
-val test8_v_thm = test8_def |> m_translate;
+val test8_v_thm = test8_def |> cml_m_trans;
 
 (* bool list arrays are stored as CakeML byte arrays, 8 bools per byte *)
 Definition test9_def:
@@ -138,7 +138,7 @@ Definition test9_def:
       fbits_length
   od
 End
-val test9_v_thm = test9_def |> m_translate;
+val test9_v_thm = test9_def |> cml_m_trans;
 
 (* alloc_rbits n allocates 8 * n bools, all F *)
 Definition test10_def:
@@ -150,7 +150,7 @@ Definition test10_def:
       rbits_length
   od
 End
-val test10_v_thm = test10_def |> m_translate;
+val test10_v_thm = test10_def |> cml_m_trans;
 
 (* run translations *)
 (* test 1 *)
@@ -161,121 +161,121 @@ val run_init_state_def =
 Definition run_test1_def:
   run_test1 (x: num) (state: init_state) = run_init_state (test1 x) (state: init_state)
 End
-val run_test1_v_thm = m_translate_run run_test1_def;
+val run_test1_v_thm = cml_m_trans_run_pre "" run_test1_def;
 
 Definition crun_test1_def:
   crun_test1 x =
     run_init_state (test1 x) (init_state 0 0 [] [] (10, 0) (11, 0) (12, 0w) [] 2 [])
 End
-val crun_test1_v_thm = m_translate_run crun_test1_def;
+val crun_test1_v_thm = cml_m_trans_run crun_test1_def;
 
 (* test 2 *)
 Definition run_test2_def:
   run_test2 x state = run_init_state (test2 x) state
 End
-val run_test2_v_thm = m_translate_run run_test2_def;
+val run_test2_v_thm = cml_m_trans_run_pre "" run_test2_def;
 
 Definition crun_test2_def:
   crun_test2 x =
     run_init_state (test2 x) (init_state 0 0 [] [] (10, 0) (11, 0) (12, 0w) [] 2 [])
 End
-val crun_test2_v_thm = m_translate_run crun_test2_def;
+val crun_test2_v_thm = cml_m_trans_run crun_test2_def;
 
 (* test 3 *)
 Definition run_test3_def:
   run_test3 x state = run_init_state (test3 x) state
 End
-val run_test3_v_thm = m_translate_run run_test3_def;
+val run_test3_v_thm = cml_m_trans_run_pre "" run_test3_def;
 
 Definition crun_test3_def:
   crun_test3 x =
     run_init_state (test3 x) (init_state 0 0 [] [] (10, 0) (11, 0) (12, 0w) [] 2 [])
 End
-val crun_test3_v_thm = m_translate_run crun_test3_def;
+val crun_test3_v_thm = cml_m_trans_run crun_test3_def;
 
 (* test 4 *)
 Definition run_test4_def:
   run_test4 n x state = run_init_state (test4 n x) state
 End
-val run_test4_v_thm = m_translate_run run_test4_def;
+val run_test4_v_thm = cml_m_trans_run_pre "" run_test4_def;
 
 Definition crun_test4_def:
   crun_test4 n x =
     run_init_state (test4 n x) (init_state 0 0 [] [] (10, 0) (11, 0) (12, 0w) [] 2 [])
 End
-val crun_test4_v_thm = m_translate_run crun_test4_def;
+val crun_test4_v_thm = cml_m_trans_run crun_test4_def;
 
 (* test 5 *)
 Definition run_test5_def:
   run_test5 n x state = run_init_state (test5 n x) state
 End
-val run_test5_v_thm = m_translate_run run_test5_def;
+val run_test5_v_thm = cml_m_trans_run_pre "" run_test5_def;
 
 Definition crun_test5_def:
   crun_test5 n x =
     run_init_state (test5 n x) (init_state 0 0 [] [] (10, 0) (11, 0) (12, 0w) [] 2 [])
 End
-val crun_test5_v_thm = m_translate_run crun_test5_def;
+val crun_test5_v_thm = cml_m_trans_run crun_test5_def;
 
 (* test 6 *)
 Definition run_test6_def:
   run_test6 n x state = run_init_state (test6 n x) state
 End
-val run_test6_v_thm = m_translate_run run_test6_def;
+val run_test6_v_thm = cml_m_trans_run_pre "" run_test6_def;
 
 Definition crun_test6_def:
   crun_test6 n x =
     run_init_state (test6 n x) (init_state 0 0 [] [] (10, 0) (11, 0) (12, 0w) [] 2 [])
 End
-val crun_test6_v_thm = m_translate_run crun_test6_def;
+val crun_test6_v_thm = cml_m_trans_run crun_test6_def;
 
 (* test 7 *)
 Definition run_test7_def:
   run_test7 n state = run_init_state (test7 n) state
 End
-val run_test7_v_thm = m_translate_run run_test7_def;
+val run_test7_v_thm = cml_m_trans_run_pre "" run_test7_def;
 
 Definition crun_test7_def:
   crun_test7 n =
     run_init_state (test7 n) (init_state 0 0 [] [] (10, 0) (11, 0) (12, 0w) [] 2 [])
 End
-val crun_test7_v_thm = m_translate_run crun_test7_def;
+val crun_test7_v_thm = cml_m_trans_run crun_test7_def;
 
 (* test 8 *)
 Definition run_test8_def:
   run_test8 n state = run_init_state (test8 n) state
 End
-val run_test8_v_thm = m_translate_run run_test8_def;
+val run_test8_v_thm = cml_m_trans_run_pre "" run_test8_def;
 
 Definition crun_test8_def:
   crun_test8 n =
     run_init_state (test8 n) (init_state 0 0 [] [] (10, 0) (11, 0) (12, 0w) [] 2 [])
 End
-val crun_test8_v_thm = m_translate_run crun_test8_def;
+val crun_test8_v_thm = cml_m_trans_run crun_test8_def;
 
 (* test 9 *)
 Definition run_test9_def:
   run_test9 n state = run_init_state (test9 n) state
 End
-val run_test9_v_thm = m_translate_run run_test9_def;
+val run_test9_v_thm = cml_m_trans_run_pre "" run_test9_def;
 
 (* fbits starts as 2 bytes, i.e. 16 bools that are all F *)
 Definition crun_test9_def:
   crun_test9 n =
     run_init_state (test9 n) (init_state 0 0 [] [] (10, 0) (11, 0) (12, 0w) [] 2 [])
 End
-val crun_test9_v_thm = m_translate_run crun_test9_def;
+val crun_test9_v_thm = cml_m_trans_run crun_test9_def;
 
 (* test 10 *)
 Definition run_test10_def:
   run_test10 n state = run_init_state (test10 n) state
 End
-val run_test10_v_thm = m_translate_run run_test10_def;
+val run_test10_v_thm = cml_m_trans_run_pre "" run_test10_def;
 
 Definition crun_test10_def:
   crun_test10 n =
     run_init_state (test10 n) (init_state 0 0 [] [] (10, 0) (11, 0) (12, 0w) [] 2 [])
 End
-val crun_test10_v_thm = m_translate_run crun_test10_def;
+val crun_test10_v_thm = cml_m_trans_run crun_test10_def;
 
 (* ... *)

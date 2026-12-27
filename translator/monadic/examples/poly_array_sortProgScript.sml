@@ -1283,30 +1283,30 @@ QED
 
 *******************************************************************************)
 
-val scan_lower_v_thm = m_translate scan_lower_def;
-val scan_upper_v_thm = m_translate scan_upper_def;
+val scan_lower_v_thm = cml_m_trans scan_lower_def;
+val scan_upper_v_thm = cml_m_trans scan_upper_def;
 
-val partition_helper_v_thm = m_translate partition_helper_def;
+val partition_helper_v_thm = cml_m_trans partition_helper_def;
 
-val quicksort_aux_v_thm = m_translate quicksort_aux_def;
+val quicksort_aux_v_thm = cml_m_trans quicksort_aux_def;
 
-val array_get_aux_v_thm = m_translate array_get_aux_def;
-val array_get_v_thm = m_translate array_get_def;
+val array_get_aux_v_thm = cml_m_trans array_get_aux_def;
+val array_get_v_thm = cml_m_trans array_get_def;
 
-val array_set_aux_v_thm = m_translate array_set_aux_def;
-val array_set_v_thm = m_translate array_set_def;
+val array_set_aux_v_thm = cml_m_trans array_set_aux_def;
+val array_set_v_thm = cml_m_trans array_set_def;
 
-val LENGTH_v_thm = translate LENGTH;
-val quicksort_v_thm = m_translate quicksort_def;
+val LENGTH_v_thm = cml_trans LENGTH;
+val quicksort_v_thm = cml_m_trans quicksort_def;
 
-val run_quicksort_v_thm = m_translate_run run_quicksort_def;
+val run_quicksort_v_thm = cml_m_trans_run run_quicksort_def;
 
-val qsort_v_thm = translate qsort_def;
+val (qsort_v_thm, _) = ml_translatorLib.cml_trans_any qsort_def;
 
 Theorem qsort_v_precond[local]:
-  ∀ cmp l . strict_weak_order cmp ⇒ qsort_side cmp l
+  ∀ cmp l . strict_weak_order cmp ⇒ qsort_pre cmp l
 Proof
-  rw[fetch "-" "qsort_side_def"] >>
+  rw[fetch "-" "qsort_pre_def"] >>
   metis_tac[run_quicksort_Success]
 QED
 

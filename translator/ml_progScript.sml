@@ -743,6 +743,13 @@ Proof
   fs [ML_code_def,Decls_NIL]
 QED
 
+(* used by remove_snocs in ml_progLib *)
+Theorem SNOC_APPEND_CONS:
+  SNOC x l ++ r = l ++ x::r
+Proof
+  rewrite_tac [SNOC_APPEND, GSYM APPEND_ASSOC, APPEND]
+QED
+
 (* opening and closing of modules *)
 
 Theorem ML_code_new_block:

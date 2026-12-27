@@ -22,51 +22,70 @@ val _ = register_type ``:'a app_list``;
 
 (* pair *)
 
-val res = translate FST;
-val res = translate SND;
-val res = translate CURRY_DEF;
-val res = translate UNCURRY;
+val res = cml_trans FST;
+val res = cml_trans SND;
+val res = cml_trans CURRY_DEF;
+val res = cml_trans UNCURRY;
 
 (* combin *)
 
 val _ = next_ml_names := ["o"];
-val res = translate o_DEF;
+val res = cml_trans o_DEF;
 val _ = next_ml_names := ["id"];
-val res = translate I_THM;
+val res = cml_trans I_THM;
 val _ = next_ml_names := ["flip"];
-val res = translate C_DEF;
+val res = cml_trans C_DEF;
 val _ = next_ml_names := ["const"];
-val res = translate K_DEF;
-val res = translate UPDATE_def;
+val res = cml_trans K_DEF;
+val res = cml_trans UPDATE_def;
 
 (* arithmetic *)
 
+(* m ** n * k, by repeated squaring *)
 Definition EXP_AUX_def:
-  EXP_AUX m n k = if n = 0 then k else EXP_AUX m (n-1:num) (m * k:num)
+  EXP_AUX (m:num) (n:num) (k:num) =
+    if n < 2 then if n = 0 then k else m * k
+    else EXP_AUX (m * m) (n DIV 2) (if n MOD 2 = 0 then k else m * k)
 End
 
-val EXP_AUX_THM = Q.prove(
-  `!n k. EXP_AUX m n (m**k) = m**(k+n)`,
-  Induct THEN SIMP_TAC std_ss [EXP,Once EXP_AUX_def,ADD1]
-  THEN ASM_SIMP_TAC std_ss [GSYM EXP]
-  THEN FULL_SIMP_TAC std_ss [ADD1,AC ADD_COMM ADD_ASSOC])
-  |> Q.SPECL [`n`,`0`] |> SIMP_RULE std_ss [EXP] |> GSYM;
+(* The exponent split into its quotient and remainder modulo two *)
+Theorem EXP_HALVES[local]:
+  ∀m n. m ** n = m² ** (n DIV 2) * m ** (n MOD 2)
+Proof
+  rpt gen_tac >>
+  simp[GSYM EXP_EXP_MULT, GSYM EXP_ADD] >>
+  AP_TERM_TAC >>
+  metis_tac[DIVISION, MULT_COMM, DECIDE ``0n < 2``]
+QED
+
+Theorem EXP_AUX_THM[local]:
+  m ** n = EXP_AUX m n 1
+Proof
+  `∀m n k. EXP_AUX m n k = m ** n * k` suffices_by simp[] >>
+  recInduct EXP_AUX_ind >>
+  rpt strip_tac >>
+  simp[Once EXP_AUX_def] >>
+  rw[] >>
+  qspecl_then [`m`,`n`] SUBST1_TAC EXP_HALVES >>
+  Cases_on `EVEN n` >>
+  gvs[MOD_2]
+QED
 
 val _ = next_ml_names := ["exp"];
-val res = translate EXP_AUX_def;
+val res = cml_trans EXP_AUX_def;
 
 val _ = next_ml_names := ["exp"];
-val res = translate EXP_AUX_THM; (* tailrec version of EXP *)
+val res = cml_trans EXP_AUX_THM; (* tailrec version of EXP *)
 
-val res = translate MIN_DEF;
-val res = translate MAX_DEF;
-val res = translate arithmeticTheory.EVEN_MOD2;
-val res = translate (REWRITE_RULE [EVEN_MOD2,DECIDE ``~(n = 0) = (0 < n:num)``] ODD_EVEN);
-val res = translate FUNPOW;
+val res = cml_trans MIN_DEF;
+val res = cml_trans MAX_DEF;
+val res = cml_trans arithmeticTheory.EVEN_MOD2;
+val res = cml_trans (REWRITE_RULE [EVEN_MOD2,DECIDE ``~(n = 0) = (0 < n:num)``] ODD_EVEN);
+val res = cml_trans FUNPOW;
 
-val res = translate ABS_DIFF_def;
+val res = cml_trans ABS_DIFF_def;
 
-val res = translate (DECIDE ``PRE n = n-1`` |> REWRITE_RULE [GSYM sub_check_def]);
+val res = cml_trans (DECIDE ``PRE n = n-1`` |> REWRITE_RULE [GSYM sub_check_def]);
 
 (* while, owhile and least *)
 
@@ -104,8 +123,8 @@ Theorem OWHILE_ind =
 val _ = add_preferred_thy "-";
 
 val _ = next_ml_names := ["while"];
-val res = translate WHILE;
-val res = translate OWHILE_THM;
+val res = cml_trans WHILE;
+val res = cml_trans OWHILE_THM;
 
 Theorem SUC_LEMMA:
   SUC = \x. x+1
@@ -119,7 +138,7 @@ Proof
   SIMP_TAC std_ss [LEAST_DEF,o_DEF,SUC_LEMMA]
 QED
 
-val res = translate LEAST_LEMMA;
+val res = cml_trans_pre "least_pre" LEAST_LEMMA;
 
 Theorem FUNPOW_LEMMA[local]:
   !n m. FUNPOW (\x. x + 1) n m = n + m
@@ -127,9 +146,9 @@ Proof
   Induct THEN FULL_SIMP_TAC std_ss [FUNPOW,ADD1,AC ADD_COMM ADD_ASSOC]
 QED
 
-val least_side_thm = Q.prove(
-  `!s. least_side s = ~(s = {})`,
-  SIMP_TAC std_ss [fetch "-" "least_side_def"]
+val least_pre_thm = Q.prove(
+  `!s. least_pre s = ~(s = {})`,
+  SIMP_TAC std_ss [fetch "-" "least_pre_def"]
   THEN FULL_SIMP_TAC std_ss [OWHILE_def,FUNPOW_LEMMA,FUN_EQ_THM,EMPTY_DEF]
   THEN METIS_TAC [IS_SOME_DEF])
   |> update_precondition;
@@ -137,12 +156,10 @@ val least_side_thm = Q.prove(
 (* app_list *)
 
 val _ = ml_prog_update open_local_block;
-val r = translate miscTheory.append_aux_def;
+val r = cml_trans miscTheory.append_aux_def;
 val _ = ml_prog_update open_local_in_block;
 
-val r = translate miscTheory.append_def;
+val r = cml_trans miscTheory.append_def;
 
 val _ = ml_prog_update close_local_blocks;
-
-val _ = (print_asts := true);
 

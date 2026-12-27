@@ -89,13 +89,14 @@ Proof
   rw[labs_domain_def, lab_lookup_def, EXTENSION]
 QED
 
-(* the asm_ok checks of all instructions are done by the assembler
-   itself, so good_code only constrains the labels *)
+(* the assembler does not check the asm instructions, so good_code
+   requires them to be ok *)
 Definition good_code_def:
   good_code (c:asm_config) labs (code:labLang$prog) ⇔
    EVERY sec_labels_ok code /\
    ALL_DISTINCT (MAP Section_num code) /\
    EVERY (ALL_DISTINCT o extract_labels o Section_blocks) code /\
+   asm_insts_ok c code /\
    DISJOINT (domain labs) (set (MAP Section_num code)) ∧
    restrict_nonzero (get_labels code) ⊆ get_code_labels code ∪ labs_domain labs
 End
@@ -524,10 +525,11 @@ Definition state_rel_def:
          ¬MEM (p + n2w (LENGTH allb + n)) mc.ffi_entry_pcs) ∧
     LENGTH allb + s.code_buffer.space_left < dimword (:'a) ∧
     (* code installed at run time *)
-    s.compile = assemble A mc.target.config ∧
     (no_install s.code ∨
      no_share_mem_inst s.code ∧ ffis = mc.ffi_names ∧
      (∀k. no_share_mem_inst (SND (s.compile_oracle k))) ∧
+     (∀k cfg p. s.compile_oracle k = (cfg,p) ⇒
+        s.compile cfg p = assemble A mc.target.config cfg p) ∧
      (FST (s.compile_oracle 0)).labels = entry_labels labs ∧
      (FST (s.compile_oracle 0)).pos = LENGTH allb ∧
      (FST (s.compile_oracle 0)).ffi_names = SOME mc.ffi_names)
@@ -2953,10 +2955,13 @@ Proof
        map_every assume_tac (CONJUNCTS (REWRITE_RULE [state_rel_def] th)))
   \\ `no_share_mem_inst s.code ∧ ffis = mc.ffi_names ∧
       (∀k. no_share_mem_inst (SND (s.compile_oracle k))) ∧
+      (∀k cfg p. s.compile_oracle k = (cfg,p) ⇒
+         s.compile cfg p = assemble A mc.target.config cfg p) ∧
       (FST (s.compile_oracle 0)).labels = entry_labels labs ∧
       (FST (s.compile_oracle 0)).pos = LENGTH allb ∧
       (FST (s.compile_oracle 0)).ffi_names = SOME mc.ffi_names`
-       by (qpat_x_assum `no_install _ ∨ _` mp_tac \\ simp[])
+       by (qpat_x_assum `no_install _ ∨ _` mp_tac
+           \\ qpat_assum `¬no_install _` (rewrite_tac o single))
   \\ qpat_x_assum `exec_instr _ _ _ = _` mp_tac
   \\ simp[exec_instr_def, install_def, clear_flags_def]
   \\ Cases_on `s.compile_oracle 0` \\ rename1 `s.compile_oracle 0 = (cfg,new_code)`
@@ -2966,6 +2971,9 @@ Proof
   \\ qabbrev_tac `cfg' = FST (shift_seq 1 s.compile_oracle 0)`
   \\ `no_share_mem_inst nc`
        by (qpat_x_assum `∀k. no_share_mem_inst _` (qspec_then `0` mp_tac) \\ simp[])
+  \\ `s.compile cfg nc = assemble A mc.target.config cfg nc`
+       by (qpat_x_assum `∀k cfg p. _ ⇒ _ = assemble _ _ _ _` irule \\ metis_tac[])
+  \\ pop_assum SUBST_ALL_TAC
   \\ drule assemble_SOME \\ simp[] \\ strip_tac
   \\ qabbrev_tac `labs1 = compute_labels (LENGTH allb) aprog labs`
   \\ `check_aprog mc.target.config A mc.ffi_names (LENGTH allb) labs labs1 aprog ∧
@@ -3158,7 +3166,9 @@ Proof
     \\ disj2_tac \\ simp[shift_seq_def]
     \\ qpat_x_assum `no_share_mem_inst s.code` mp_tac
     \\ qpat_x_assum `no_share_mem_inst nc` mp_tac
-    \\ simp[labPropsTheory.no_share_mem_inst_def])
+    \\ simp[labPropsTheory.no_share_mem_inst_def]
+    \\ rpt strip_tac
+    \\ qpat_x_assum `∀k cfg p. _ ⇒ _ = assemble _ _ _ _` drule \\ simp[])
   >- simp[mc_same_def]
   >- simp[]
   >- simp[]
@@ -4028,6 +4038,8 @@ Theorem IMP_state_rel_make_init:
   assembler_ok mc_conf.target.config A ∧
   (no_share_mem_inst code ⇒
      (∀k. no_share_mem_inst (SND (coracle k))) ∧
+     (∀k cfg p. coracle k = (cfg,p) ⇒
+        cmp cfg p = assemble A mc_conf.target.config cfg p) ∧
      (FST (coracle 0)).labels = c'.labels ∧
      (FST (coracle 0)).pos = LENGTH bytes ∧
      (FST (coracle 0)).ffi_names = SOME mc_conf.ffi_names) ∧
@@ -4049,8 +4061,7 @@ Theorem IMP_state_rel_make_init:
   ∃ffis labs q.
     state_rel mc_conf fr A ffis (mc_conf.target.get_pc ms) labs bytes
       (make_init mc_conf (ffi:'ffi ffi_state) t m (dm ∩ byte_aligned)
-         (sdm ∩ byte_aligned) ms code
-         (assemble A mc_conf.target.config)
+         (sdm ∩ byte_aligned) ms code cmp
          (mc_conf.target.get_pc ms + n2w (LENGTH bytes)) cbspace coracle) t ms ∧
     (∃n1 n2. start_pc code = Lab n1 n2 ∧ lab_lookup n1 n2 labs = SOME q) ∧
     t.pc = mc_conf.target.get_pc ms + n2w q
@@ -4183,7 +4194,8 @@ Proof
                \\ qpat_x_assum `EVERY (λx. ∀s. x ≠ ExtCall s) _` mp_tac
                \\ qpat_x_assum `EVERY (λx. ∃s. x = ExtCall s) (MAP FST _)` mp_tac
                \\ simp[PULL_EXISTS])
-      \\ qpat_x_assum `no_share_mem_inst code ⇒ _` mp_tac \\ simp[])
+      \\ qpat_x_assum `no_share_mem_inst code ⇒ _` mp_tac \\ simp[]
+      \\ strip_tac \\ disj2_tac \\ first_assum ACCEPT_TAC)
     >~ [`n2w (_ + LENGTH bytes) + _ ∈ mc_conf.prog_addresses`] >- (
       gen_tac \\ strip_tac
       \\ qpat_x_assum `∀n. n < cbspace ⇒ _` (qspec_then `n` mp_tac) \\ simp[] \\ strip_tac
@@ -4226,6 +4238,8 @@ Theorem semantics_compile_gen:
   cond_correct (:'ffi) mc_conf.target fr isa A ∧ (∀ms. fr FEMPTY ms) ∧
   (no_share_mem_inst code ⇒
      (∀k. no_share_mem_inst (SND (coracle k))) ∧
+     (∀k cfg p. coracle k = (cfg,p) ⇒
+        cmp cfg p = assemble A mc_conf.target.config cfg p) ∧
      (FST (coracle 0)).labels = c'.labels ∧
      (FST (coracle 0)).pos = LENGTH bytes ∧
      (FST (coracle 0)).ffi_names = SOME mc_conf.ffi_names) ∧
@@ -4245,8 +4259,7 @@ Theorem semantics_compile_gen:
   (∀ffis. c.ffi_names = SOME ffis ⇒ EVERY (λx. ∃s. x = ExtCall s) ffis) ⇒
   implements' T (machine_sem mc_conf (ffi:'ffi ffi_state) ms)
     {semantics isa
-       (make_init mc_conf ffi t m (dm ∩ byte_aligned) (sdm ∩ byte_aligned) ms code
-          (assemble A mc_conf.target.config)
+       (make_init mc_conf ffi t m (dm ∩ byte_aligned) (sdm ∩ byte_aligned) ms code cmp
           (mc_conf.target.get_pc ms + n2w (LENGTH bytes)) cbspace coracle)}
 Proof
   strip_tac
@@ -4273,12 +4286,146 @@ QED
 
 (* -- the target-neutral instance -- *)
 
+(* The assembler asm_assembler does not check the asm instructions. The
+   proof is about checked_assembler, which does. The two agree on code
+   that satisfies asm_insts_ok. *)
+Definition checked_assembler_def:
+  checked_assembler c =
+    asm_assembler c with iok := (λi offs. asm_ok (Inst i) c)
+End
+
+Theorem upd_bytes_iok[local]:
+  upd_bytes c (A with iok := f) nop a1 a bs = upd_bytes c A nop a1 a bs
+Proof
+  Cases_on `a1` \\ simp[upd_bytes_def, enc_code_def]
+QED
+
+Theorem upd_instrs_iok[local]:
+  ∀xs lps pos.
+    upd_instrs c (A with iok := f) nop ffis labs lps pos xs =
+    upd_instrs c A nop ffis labs lps pos xs
+Proof
+  Induct \\ simp[upd_instrs_def, FORALL_PROD]
+  \\ Cases \\ simp[upd_bytes_iok, lit_offsets_def]
+QED
+
+Theorem upd_blocks_iok[local]:
+  ∀bs lps pos.
+    upd_blocks c (A with iok := f) nop ffis labs lps pos bs =
+    upd_blocks c A nop ffis labs lps pos bs
+Proof
+  Induct \\ simp[upd_blocks_def]
+  \\ Cases \\ rename1 `ABlock lo xs tt` \\ PairCases_on `tt`
+  \\ simp[upd_blocks_def, upd_instrs_iok, upd_bytes_iok]
+QED
+
+Theorem upd_secs_iok[local]:
+  ∀ss lps pos.
+    upd_secs c (A with iok := f) nop ffis labs lps pos ss =
+    upd_secs c A nop ffis labs lps pos ss
+Proof
+  Induct \\ simp[upd_secs_def] \\ Cases \\ simp[upd_secs_def, upd_blocks_iok]
+QED
+
+Theorem remove_labels_loop_iok[local]:
+  ∀clock aprog.
+    remove_labels_loop clock c (A with iok := f) nop ffis pos init_labs aprog =
+    remove_labels_loop clock c A nop ffis pos init_labs aprog
+Proof
+  Induct \\ once_rewrite_tac[remove_labels_loop_def] \\ simp[upd_secs_iok]
+QED
+
+Theorem init_sec_iok[local]:
+  init_sec (A with iok := f) = init_sec A
+Proof
+  `∀xs. instrs_lits (A with iok := f) xs = instrs_lits A xs`
+    by (Induct \\ simp[instrs_lits_def] \\ Cases \\ simp[instrs_lits_def])
+  \\ `∀bs ls. init_blocks (A with iok := f) ls bs = init_blocks A ls bs`
+    by (Induct \\ simp[init_blocks_def] \\ Cases \\ simp[init_blocks_def])
+  \\ simp[FUN_EQ_THM] \\ Cases \\ simp[init_sec_def]
+QED
+
+Theorem instrs_ok_checked[local]:
+  ∀xs pos.
+    EVERY (λi. ∀j. i = Asm j ⇒ inst_ok j c) (MAP FST xs) ⇒
+    instrs_ok c (checked_assembler c) ffis labs lits pos xs =
+    instrs_ok c (asm_assembler c) ffis labs lits pos xs
+Proof
+  Induct \\ simp[instrs_ok_def, FORALL_PROD] \\ rpt strip_tac
+  \\ qmatch_goalsub_rename_tac `instr_code c ffis labs pos (LENGTH bs) (icode_offs a) i`
+  \\ `instr_code c ffis labs pos (LENGTH bs) (icode_offs a) i = a ⇒
+      (code_ok c (checked_assembler c) a ⇔ code_ok c (asm_assembler c) a) ∧
+      (code_lits_ok (checked_assembler c) lits pos a ⇔
+       code_lits_ok (asm_assembler c) lits pos a)`
+       by (Cases_on `i`
+           \\ simp[instr_code_def] \\ disch_then (SUBST1_TAC o SYM)
+           \\ fs[code_ok_def, code_lits_ok_def, checked_assembler_def,
+                 asm_assembler_def, asm_ok_def])
+  \\ first_x_assum drule \\ strip_tac \\ simp[]
+  \\ pairarg_tac \\ simp[] \\ metis_tac[]
+QED
+
+Theorem blocks_ok_checked[local]:
+  ∀bs pos.
+    EVERY (λb. case b of Block _ xs _ _ =>
+             EVERY (λi. ∀j. i = Asm j ⇒ inst_ok j c) xs) (MAP erase_ablock bs) ⇒
+    blocks_ok c (checked_assembler c) ffis labs lits pos bs =
+    blocks_ok c (asm_assembler c) ffis labs lits pos bs
+Proof
+  Induct \\ simp[blocks_ok_def]
+  \\ Cases \\ rename1 `ABlock lo xs tt` \\ PairCases_on `tt`
+  \\ rename1 `(t,ta,tb,pl)`
+  \\ simp[blocks_ok_def, erase_ablock_def] \\ rpt strip_tac
+  \\ drule instrs_ok_checked \\ strip_tac \\ simp[]
+  \\ `∀p. term_code labs p t = ta ⇒
+          (code_ok c (checked_assembler c) ta ⇔ code_ok c (asm_assembler c) ta)`
+       by (Cases_on `t` \\ simp[term_code_def] \\ rpt strip_tac \\ rveq
+           \\ simp[code_ok_def, checked_assembler_def])
+  \\ first_x_assum drule \\ strip_tac \\ simp[]
+  \\ rpt (pairarg_tac \\ simp[]) \\ metis_tac[]
+QED
+
+Theorem secs_ok_checked[local]:
+  ∀ss pos.
+    asm_insts_ok c (MAP erase_asec ss) ⇒
+    secs_ok c (checked_assembler c) ffis labs lits pos ss =
+    secs_ok c (asm_assembler c) ffis labs lits pos ss
+Proof
+  Induct \\ simp[secs_ok_def, asm_insts_ok_def]
+  \\ Cases \\ simp[secs_ok_def, erase_asec_def] \\ rpt strip_tac
+  \\ drule blocks_ok_checked \\ strip_tac \\ simp[]
+  \\ fs[asm_insts_ok_def]
+QED
+
+Theorem assemble_checked:
+  asm_insts_ok c code ⇒
+  assemble (asm_assembler c) c cfg code =
+  assemble (checked_assembler c) c cfg code
+Proof
+  strip_tac
+  \\ `∀clock pos labs ffis.
+        remove_labels clock c (asm_assembler c) pos labs ffis code =
+        remove_labels clock c (checked_assembler c) pos labs ffis code`
+       by (rpt gen_tac \\ simp[remove_labels_def]
+           \\ `∀nop. remove_labels_loop clock c (checked_assembler c) nop ffis pos labs
+                       (MAP (init_sec (checked_assembler c)) code) =
+                     remove_labels_loop clock c (asm_assembler c) nop ffis pos labs
+                       (MAP (init_sec (asm_assembler c)) code)`
+                by simp[checked_assembler_def, remove_labels_loop_iok, init_sec_iok]
+           \\ simp[]
+           \\ CASE_TAC \\ simp[] \\ CASE_TAC \\ simp[]
+           \\ drule remove_labels_loop_erase
+           \\ simp[MAP_MAP_o, combinTheory.o_DEF] \\ strip_tac
+           \\ simp[check_aprog_def, secs_ok_checked])
+  \\ simp[assemble_def]
+QED
+
 Theorem assembler_ok_asm:
-  enc_ok c ⇒ assembler_ok c (asm_assembler c)
+  enc_ok c ⇒ assembler_ok c (checked_assembler c)
 Proof
   strip_tac
   \\ `∀w. LENGTH (c.encode w) MOD 2 ** c.code_alignment = 0` by fs[enc_ok_def]
-  \\ simp[assembler_ok_def, asm_assembler_def, FORALL_PROD]
+  \\ simp[assembler_ok_def, checked_assembler_def, asm_assembler_def, FORALL_PROD]
 QED
 
 Theorem set_reg_consts[local,simp]:
@@ -4764,9 +4911,10 @@ Proof
 QED
 
 Theorem inst_correct_asm:
-  inst_correct (:'ffi) tg (λf ms. T) asm_instance (asm_assembler tg.config)
+  inst_correct (:'ffi) tg (λf ms. T) asm_instance (checked_assembler tg.config)
 Proof
-  rw[inst_correct_def, asm_instance_def, asm_assembler_def]
+  rw[inst_correct_def, asm_instance_def, checked_assembler_def,
+     asm_assembler_def]
   \\ drule_all asm_isem_sim \\ strip_tac
   \\ qabbrev_tac `nop = mc.target.config.encode (Inst Skip)`
   \\ Q.ISPECL_THEN [`mc`,`t`,`ms`,`ffi`,`Inst i`] mp_tac asm_step_mreach
@@ -4849,10 +4997,10 @@ Proof
 QED
 
 Theorem cond_correct_asm:
-  cond_correct (:'ffi) tg (λf ms. T) asm_instance (asm_assembler tg.config)
+  cond_correct (:'ffi) tg (λf ms. T) asm_instance (checked_assembler tg.config)
 Proof
   rw[cond_correct_def] \\ PairCases_on `j`
-  \\ fs[asm_instance_def, asm_assembler_def]
+  \\ fs[asm_instance_def, checked_assembler_def, asm_assembler_def]
   \\ Q.ISPECL_THEN [`mc`,`t`,`ms`,`ffi`,`JumpCmp j0 j1 j2 off`] mp_tac asm_step_mreach
   \\ impl_tac
   >- (fs[asm_def, jump_to_offset_def, upd_pc_def] \\ rw[])
@@ -4894,18 +5042,22 @@ Theorem semantics_compile:
            cbspace coracle)}
 Proof
   strip_tac
-  \\ `compile asm_conf = assemble (asm_assembler asm_conf) asm_conf`
-       by simp[FUN_EQ_THM, compile_def, compile_lab_def]
+  \\ `∀cfg p. asm_insts_ok asm_conf p ⇒
+        compile asm_conf cfg p = assemble (checked_assembler asm_conf) asm_conf cfg p`
+       by simp[compile_def, compile_lab_def, assemble_checked]
   \\ qpat_x_assum `asm_conf = _` SUBST_ALL_TAC
-  \\ pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) \\ REWRITE_TAC [th])
+  \\ `asm_insts_ok mc_conf.target.config code` by fs[good_code_def]
   \\ irule semantics_compile_gen \\ simp[]
+  \\ qexistsl_tac [`checked_assembler mc_conf.target.config`,`c`,`c'`,`λf ms. T`]
+  \\ simp[inst_correct_asm, cond_correct_asm]
   \\ rpt conj_tac
+  >- fs[]
+  >- (qpat_x_assum `compile _ _ _ = _` mp_tac \\ simp[])
   >- (
-    qexistsl_tac [`c`,`c'`] \\ fs[]
-    \\ strip_tac \\ fs[compiler_oracle_ok_def]
+    strip_tac \\ fs[compiler_oracle_ok_def]
     \\ Cases_on `coracle 0` \\ fs[]
-    \\ rw[] \\ first_x_assum (qspec_then `k` mp_tac)
-    \\ Cases_on `coracle k` \\ simp[])
-  >- fs[mc_conf_ok_def, assembler_ok_asm]
-  \\ qexists_tac `λf ms. T` \\ simp[inst_correct_asm, cond_correct_asm]
+    \\ rpt strip_tac
+    \\ qpat_x_assum `∀k. _` (qspec_then `k` mp_tac)
+    \\ Cases_on `coracle k` \\ simp[good_code_def] \\ fs[])
+  \\ fs[mc_conf_ok_def, assembler_ok_asm]
 QED

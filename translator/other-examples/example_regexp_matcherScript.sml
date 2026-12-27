@@ -12,6 +12,6 @@ Libs
 
 val _ = register_type ``:'a # 'b``;
 
-val res = translate MEMBER_def
-val res = translate (match_def |> REWRITE_RULE [MEMBER_INTRO])
+val res = cml_trans MEMBER_def
+val res = cml_trans (match_def |> REWRITE_RULE [MEMBER_INTRO])
 

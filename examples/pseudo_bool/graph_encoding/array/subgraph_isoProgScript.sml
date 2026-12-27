@@ -12,10 +12,10 @@ val _ = translation_extends "graphProg";
 (* The encoder *)
 
 (* Translate the string converter *)
-val res = translate enc_string_def;
-val res = translate FOLDN_def;
+val res = cml_trans enc_string_def;
+val res = cml_trans FOLDN_def;
 
-val res = translate full_encode_eq;
+val res = cml_trans full_encode_eq;
 
 (* parse input from f1 f2 and run encoder *)
 Quote add_cakeml:
@@ -106,7 +106,7 @@ Definition res_to_string_def:
     | _ => INL «c Unexpected conclusion for subgraph isomorphism problem.\n»)
 End
 
-val res = translate (res_to_string_def |> SIMP_RULE std_ss [UNSAT_string_def,SAT_string_def]);
+val res = cml_trans (res_to_string_def |> SIMP_RULE std_ss [UNSAT_string_def,SAT_string_def]);
 
 Definition mk_prob_def:
   mk_prob fml = (NONE,NONE,fml):mlstring list option #
@@ -115,7 +115,7 @@ Definition mk_prob_def:
       (mlstring pbhd # (int # mlstring pbc$lit) list # int)) list
 End
 
-val res = translate mk_prob_def;
+val res = cml_trans mk_prob_def;
 
 Quote add_cakeml:
   fun check_unsat_3 f1 f2 f3 =
@@ -334,7 +334,7 @@ Definition usage_string_def:
   usage_string = «Usage: cake_pb_iso <LAD file (pattern)> <LAD file (target)> <optional: PB proof file>\n»
 End
 
-val r = translate usage_string_def;
+val r = cml_trans usage_string_def;
 
 Quote add_cakeml:
   fun main u =

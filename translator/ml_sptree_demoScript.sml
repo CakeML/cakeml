@@ -9,7 +9,7 @@ Libs
 
 val _ = translation_extends "std_prelude";
 
-(* num subtraction is to generate side conditions, not run-time checks *)
+(* num subtraction is to generate preconditions, not run-time checks *)
 val _ = use_sub_check false;
 
 (* translates all sptree functions; use translate_sptree_funs for a selection,

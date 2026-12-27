@@ -23,200 +23,200 @@ val _ = trans "sub" ``regexp_compiler$sub``;
 val _ = trans "subvector" ``mlvector$subvector``;
 
 val _ = next_ml_names := ["tabulate"];
-val result = translate tabulate_def;
+val result = cml_trans tabulate_def;
 
 val _ = ml_prog_update open_local_block;
-val result = translate toList_aux_def;
+val result = cml_trans toList_aux_def;
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["toList"];
-val result = translate toList_def;
+val result = cml_trans toList_def;
 
 val _ = next_ml_names := ["update"];
-val result = translate update_def;
+val result = cml_trans update_def;
 
 val _ = next_ml_names := ["concat"];
-val result = translate concat_def;
+val result = cml_trans concat_def;
 
 val _ = next_ml_names := ["map"];
-val result = translate map_def;
+val result = cml_trans map_def;
 val _ = next_ml_names := ["mapi"];
-val result = translate mapi_def;
+val result = cml_trans mapi_def;
 
 val _ = ml_prog_update open_local_block;
-val result = translate foldli_aux_def;
-val foldli_aux_side_def = theorem"foldli_aux_side_def"
+val result = cml_trans_pre "foldli_aux_pre" foldli_aux_def;
+val foldli_aux_pre_def = theorem"foldli_aux_pre_def"
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["foldli"];
-val result = translate foldli_def;
-val foldli_side_def = definition"foldli_1_side_def";
+val result = cml_trans_pre "foldli_pre" foldli_def;
+val foldli_pre_def = definition"foldli_pre_def";
 
-Theorem foldli_aux_side_thm[local]:
-  !f e vec n len. n + len = length vec ==> foldli_aux_side f e vec n len
+Theorem foldli_aux_pre_thm[local]:
+  !f e vec n len. n + len = length vec ==> foldli_aux_pre f e vec n len
 Proof
-  Induct_on`len` \\ rw[Once foldli_aux_side_def]
+  Induct_on`len` \\ rw[Once foldli_aux_pre_def]
 QED
 
-val foldli_side_thm = Q.prove(
-  `foldli_1_side f e vec`,
-  rw[foldli_side_def,foldli_aux_side_thm]) |> update_precondition;
+val foldli_pre_thm = Q.prove(
+  `foldli_pre f e vec`,
+  rw[foldli_pre_def,foldli_aux_pre_thm]) |> update_precondition;
 
 val _ = ml_prog_update open_local_block;
-val result = translate foldl_aux_def;
-val foldl_aux_side_def = theorem"foldl_aux_side_def"
+val result = cml_trans_pre "foldl_aux_pre" foldl_aux_def;
+val foldl_aux_pre_def = theorem"foldl_aux_pre_def"
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["foldl"];
-val result = translate foldl_def;
-val foldl_side_def = definition"foldl_1_side_def";
+val result = cml_trans_pre "foldl_pre" foldl_def;
+val foldl_pre_def = definition"foldl_pre_def";
 
-Theorem foldl_aux_side_thm[local]:
-  !f e vec n len. n + len = length vec ==> foldl_aux_side f e vec n len
+Theorem foldl_aux_pre_thm[local]:
+  !f e vec n len. n + len = length vec ==> foldl_aux_pre f e vec n len
 Proof
-  Induct_on `len` \\ rw [Once foldl_aux_side_def]
+  Induct_on `len` \\ rw [Once foldl_aux_pre_def]
 QED
 
-val foldl_side_thm = Q.prove(
-  `!f e vec. foldl_1_side f e vec`,
-  rw [foldl_side_def, foldl_aux_side_thm]) |> update_precondition;
+val foldl_pre_thm = Q.prove(
+  `!f e vec. foldl_pre f e vec`,
+  rw [foldl_pre_def, foldl_aux_pre_thm]) |> update_precondition;
 
 val _ = ml_prog_update open_local_block;
-val result = translate foldri_aux_def;
-val foldri_aux_side_def = theorem"foldri_aux_side_def";
+val result = cml_trans_pre "foldri_aux_pre" foldri_aux_def;
+val foldri_aux_pre_def = theorem"foldri_aux_pre_def";
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["foldri"];
-val result = translate foldri_def;
-val foldri_side_def = definition"foldri_1_side_def";
+val result = cml_trans_pre "foldri_pre" foldri_def;
+val foldri_pre_def = definition"foldri_pre_def";
 
-Theorem foldri_aux_side_thm[local]:
-  !f e vec len. len <= length vec ==> foldri_aux_side f e vec len
+Theorem foldri_aux_pre_thm[local]:
+  !f e vec len. len <= length vec ==> foldri_aux_pre f e vec len
 Proof
-  Induct_on `len` \\ rw [Once foldri_aux_side_def]
+  Induct_on `len` \\ rw [Once foldri_aux_pre_def]
 QED
 
-val foldri_side_thm = Q.prove(
-  `!f e vec. foldri_1_side f e vec`,
-  rw [foldri_side_def, foldri_aux_side_thm] ) |> update_precondition
+val foldri_pre_thm = Q.prove(
+  `!f e vec. foldri_pre f e vec`,
+  rw [foldri_pre_def, foldri_aux_pre_thm] ) |> update_precondition
 
 val _ = ml_prog_update open_local_block;
-val result = translate foldr_aux_def;
-val foldr_aux_side_def = theorem"foldr_aux_side_def";
+val result = cml_trans_pre "foldr_aux_pre" foldr_aux_def;
+val foldr_aux_pre_def = theorem"foldr_aux_pre_def";
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["foldr"];
-val result = translate foldr_def;
-val foldr_side_def = definition"foldr_1_side_def";
+val result = cml_trans_pre "foldr_pre" foldr_def;
+val foldr_pre_def = definition"foldr_pre_def";
 
-Theorem foldr_aux_side_thm[local]:
-  !f e vec len. len <= length vec ==> foldr_aux_side f e vec len
+Theorem foldr_aux_pre_thm[local]:
+  !f e vec len. len <= length vec ==> foldr_aux_pre f e vec len
 Proof
-  Induct_on `len` \\ rw[Once foldr_aux_side_def]
+  Induct_on `len` \\ rw[Once foldr_aux_pre_def]
 QED
 
-val foldr_side_thm = Q.prove(
-  `!f e vec. foldr_1_side f e vec`,
-  rw [foldr_side_def, foldr_aux_side_thm] ) |> update_precondition
+val foldr_pre_thm = Q.prove(
+  `!f e vec. foldr_pre f e vec`,
+  rw [foldr_pre_def, foldr_aux_pre_thm] ) |> update_precondition
 
 val _ = ml_prog_update open_local_block;
-val result = translate findi_aux_def;
-val findi_aux_side_def = theorem"findi_aux_side_def"
+val result = cml_trans_pre "findi_aux_pre" findi_aux_def;
+val findi_aux_pre_def = theorem"findi_aux_pre_def"
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["findi"];
-val result = translate findi_def;
-val findi_side_def = definition"findi_side_def"
+val result = cml_trans_pre "findi_pre" findi_def;
+val findi_pre_def = definition"findi_pre_def"
 
-Theorem findi_aux_side_thm[local]:
-  !f vec n len. n + len = length vec ==> findi_aux_side f vec n len
+Theorem findi_aux_pre_thm[local]:
+  !f vec n len. n + len = length vec ==> findi_aux_pre f vec n len
 Proof
-  Induct_on `len` \\ rw [Once findi_aux_side_def]
+  Induct_on `len` \\ rw [Once findi_aux_pre_def]
 QED
 
-val findi_side_thm = Q.prove (
-  `!f vec. findi_side f vec`,
-  rw [findi_side_def, findi_aux_side_thm] ) |> update_precondition
+val findi_pre_thm = Q.prove (
+  `!f vec. findi_pre f vec`,
+  rw [findi_pre_def, findi_aux_pre_thm] ) |> update_precondition
 
 val _ = ml_prog_update open_local_block;
-val result = translate find_aux_def;
-val find_aux_side_def = theorem"find_aux_side_def"
+val result = cml_trans_pre "find_aux_pre" find_aux_def;
+val find_aux_pre_def = theorem"find_aux_pre_def"
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["find"];
-val result = translate find_def;
-val find_side_def = definition"find_1_side_def"
+val result = cml_trans_pre "find_pre" find_def;
+val find_pre_def = definition"find_pre_def"
 
-Theorem find_aux_side_thm[local]:
-  !f vec n len. n + len = length vec ==> find_aux_side f vec n len
+Theorem find_aux_pre_thm[local]:
+  !f vec n len. n + len = length vec ==> find_aux_pre f vec n len
 Proof
-  Induct_on `len` \\ rw [Once find_aux_side_def]
+  Induct_on `len` \\ rw [Once find_aux_pre_def]
 QED
 
-val find_side_thm = Q.prove (
-  `!f vec. find_1_side f vec`,
-  rw [find_side_def, find_aux_side_thm]) |> update_precondition
+val find_pre_thm = Q.prove (
+  `!f vec. find_pre f vec`,
+  rw [find_pre_def, find_aux_pre_thm]) |> update_precondition
 
 val _ = ml_prog_update open_local_block;
-val result = translate exists_aux_def;
-val exists_aux_side_def = theorem"exists_aux_side_def";
+val result = cml_trans_pre "exists_aux_pre" exists_aux_def;
+val exists_aux_pre_def = theorem"exists_aux_pre_def";
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["exists"];
-val result = translate exists_def;
-val exists_side_def = definition"exists_1_side_def";
+val result = cml_trans_pre "exists_pre" exists_def;
+val exists_pre_def = definition"exists_pre_def";
 
-Theorem exists_aux_side_thm[local]:
-  !f vec n len. n + len = length vec ==> exists_aux_side f vec n len
+Theorem exists_aux_pre_thm[local]:
+  !f vec n len. n + len = length vec ==> exists_aux_pre f vec n len
 Proof
-  Induct_on `len` \\ rw [Once exists_aux_side_def]
+  Induct_on `len` \\ rw [Once exists_aux_pre_def]
 QED
 
-val exists_side_thm = Q.prove (
-  `!f vec. exists_1_side f vec`,
-  rw [exists_side_def, exists_aux_side_thm]) |> update_precondition
+val exists_pre_thm = Q.prove (
+  `!f vec. exists_pre f vec`,
+  rw [exists_pre_def, exists_aux_pre_thm]) |> update_precondition
 
 val _ = ml_prog_update open_local_block;
-val result = translate all_aux_def;
-val all_aux_side_def = theorem"all_aux_side_def";
+val result = cml_trans_pre "all_aux_pre" all_aux_def;
+val all_aux_pre_def = theorem"all_aux_pre_def";
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["all"];
-val result = translate all_def;
-val all_side_def = definition"all_1_side_def";
+val result = cml_trans_pre "all_pre" all_def;
+val all_pre_def = definition"all_pre_def";
 
-Theorem all_aux_side_thm[local]:
-  !f vec n len. n + len = length vec ==> all_aux_side f vec n len
+Theorem all_aux_pre_thm[local]:
+  !f vec n len. n + len = length vec ==> all_aux_pre f vec n len
 Proof
-  Induct_on `len` \\ rw[Once all_aux_side_def]
+  Induct_on `len` \\ rw[Once all_aux_pre_def]
 QED
 
-val all_side_thm = Q.prove (
-  `!f vec. all_1_side f vec`,
-  rw [all_side_def, all_aux_side_thm]) |> update_precondition
+val all_pre_thm = Q.prove (
+  `!f vec. all_pre f vec`,
+  rw [all_pre_def, all_aux_pre_thm]) |> update_precondition
 
 val _ = ml_prog_update open_local_block;
-val result = translate collate_aux_def;
-val collate_aux_side_def = theorem"collate_aux_side_def";
+val result = cml_trans_pre "collate_aux_pre" collate_aux_def;
+val collate_aux_pre_def = theorem"collate_aux_pre_def";
 val _ = ml_prog_update open_local_in_block;
 
 val _ = next_ml_names := ["collate"];
-val result = translate collate_def;
-val collate_side_def = definition"collate_1_side_def";
+val result = cml_trans_pre "collate_pre" collate_def;
+val collate_pre_def = definition"collate_pre_def";
 
-Theorem collate_aux_side_thm[local]:
+Theorem collate_aux_pre_thm[local]:
   !f vec1 vec2 n ord len. n + len =
     (if length vec1 < length vec2
       then length vec1
     else length vec2) ==>
-        collate_aux_side f vec1 vec2 n ord len
+        collate_aux_pre f vec1 vec2 n ord len
 Proof
-  Induct_on `len` \\ rw[Once collate_aux_side_def]
+  Induct_on `len` \\ rw[Once collate_aux_pre_def]
 QED
 
-val collate_side_thm = Q.prove (
-  `!f vec1 vec2. collate_1_side f vec1 vec2`,
-  rw[collate_side_def, collate_aux_side_thm] ) |> update_precondition
+val collate_pre_thm = Q.prove (
+  `!f vec1 vec2. collate_pre f vec1 vec2`,
+  rw[collate_pre_def, collate_aux_pre_thm] ) |> update_precondition
 
 val _ = ml_prog_update close_local_blocks;
 val _ = ml_prog_update (close_module NONE);

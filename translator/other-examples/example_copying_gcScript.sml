@@ -8,11 +8,11 @@ Ancestors
 Libs
   ml_translatorLib
 
-val res = translate getBLOCK_def;
-val res = translate combinTheory.UPDATE_def;
-val res = translate rel_move_def;
-val res = translate rel_move_list_def;
-val res = translate rel_gc_step_def;
+val res = cml_trans getBLOCK_def;
+val res = cml_trans combinTheory.UPDATE_def;
+val res = cml_trans rel_move_def;
+val res = cml_trans rel_move_list_def;
+val res = cml_trans rel_gc_step_def;
 
 Theorem rel_gc_loop_thm[local]:
   rel_gc_loop z y =
@@ -27,8 +27,8 @@ Proof
   PairCases_on `y` \\ fs [Once rel_gc_loop_def]
 QED
 
-val res = translate rel_gc_loop_thm;
-val res = translate RANGE_def;
-val res = translate CUT_def;
-val res = translate rel_gc_def;
+val res = cml_trans rel_gc_loop_thm;
+val res = cml_trans RANGE_def;
+val res = cml_trans CUT_def;
+val res = cml_trans rel_gc_def;
 
