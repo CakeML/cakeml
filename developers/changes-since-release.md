@@ -2,9 +2,17 @@ Changes since release v3757:
 
 ## Source language and front‑end
 
+The abstract syntax now supports pattern guards and or-patterns. Each row of `Mat` and `Handle` is a triple `(p,g,e)`, where `g` is an optional guard. A guard is evaluated with the variables of `p` in scope and may have side effects; if it returns false, matching continues with the next row in the updated state. The new pattern `Por p1 p2` tries `p1` first, and the type system requires both sides to bind the same names at the same types. All of the semantics, the type soundness proof, the type inferencer and its proofs, and the s-expression format have been updated. There is no concrete syntax for guards or or-patterns yet, but they can be written as s-expressions: a row is now `(p g e)`, where `g` is `NONE` or `(SOME e)`, and an or-pattern is `(Por p1 p2)`.
+
 ## Basis library
 
 ## Compiler backend and runtime
+
+The pattern-match compiler in `flat_pattern` has been rewritten. It compiles the rows of a match, including guards and or-patterns, to a decision tree that never repeats a test. Simple matches still become plain `If`s, but a large right-hand side that is reached from several places in the tree is now shared as a join point instead of being copied. The unused directory `compiler/backend/pattern_matching` has been removed.
+
+The languages from FlatLang to DataLang have new constructs for join points: `Join` and `Exit`. `Exit n` jumps to the right-hand side of the `n`:th enclosing `Join`, counting from zero. In the semantics, an exit propagates like an exception, but it cannot leave a function or the expression that a `Handle` protects. `data_to_word` compiles `Join` to WordLang's `Loop` and `Exit` to `Break`.
+
+Falling through the body of a `Loop` in WordLang and StackLang now exits the loop, i.e. it means `Break 0`; repeating the body requires an explicit `Continue 0`. The entry cutset of WordLang's `Loop` is now optional, where `NONE` means that the loop is never repeated.
 
 LabLang has been redone completely (#1612). A section is now a list of basic blocks and each block is a list of non-branching instructions ending in one terminator. The assembler in `lab_to_target` has been rewritten and returns only the entry label of each section. It supports literal pools (that arm7 uses). The new LabLang supports target-specific instantiations of LabLang. Special instances exist for x64 and arm7.
 
@@ -17,6 +25,8 @@ The GC heap can now optionally be allocated with `malloc` and resized at runtime
 The between-instruction interference oracle `next_interfer` has been removed from the machine configuration in targetSem (#1612). It was a nice idea, but was never really used.
 
 ## Pancake
+
+`Loop` in LoopLang has changed in the same way as in WordLang and StackLang: falling through the body exits the loop, and repeating it requires `Continue 0`. Pancake's source language is unaffected.
 
 ## Candle
 
@@ -40,6 +50,8 @@ Functions passed as arguments can now have preconditions, which replaces the tra
 -Wall -Wextra -Werror -Wno-unused-parameter have been added to CFLAGS, which are now also used more.
 
 ## Proof engineering and tooling
+
+CF, the translators and the cv translator have been adapted to the new match rows. CF does not support guards or or-patterns: `cf` gives no usable specification for a row with a guard, and `Por` is, like `Pref` and `Pas`, not supported in patterns.
 
 The monadic translator accepts the same pure pointer-equality guards in `if ptr_eq x y /\ ... then m1 else m2`, where `m1` and `m2` are monadic.
 
