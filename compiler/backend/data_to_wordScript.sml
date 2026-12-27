@@ -118,6 +118,10 @@ Definition const_err_def:
   const_err = «a constant could not be encoded as heap data»
 End
 
+Definition fp_err_def:
+  fp_err = «a floating-point operation is not supported on this target»
+End
+
 (* Word64 and Float64 share this tag; on 32-bit targets their payload
    stores the high word first, unlike the payload of a positive bignum. *)
 Definition word64_tag_def:
@@ -2933,7 +2937,7 @@ val def = assign_Define `
 val def = assign_Define `
   assign_FP_cmp fpc (c:data_to_word$config) (secn:num)
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
-       (if ~c.has_fp_ops then (GiveUp,l,err) else
+       (if ~c.has_fp_ops then (GiveUp,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
            ((list_Seq [
                Assign 3 (Load (Op Add
@@ -2961,7 +2965,7 @@ val def = assign_Define `
 val def = assign_Define `
   assign_FP_top fpt (c:data_to_word$config) (secn:num)
               (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 v3 =
-       (if ~c.has_fp_ops \/ ~c.has_fp_tern then (GiveUp,l,err) else
+       (if ~c.has_fp_ops \/ ~c.has_fp_tern then (GiveUp,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
           | NONE => (GiveUp,l,add_err err header_err)
@@ -3004,7 +3008,7 @@ val def = assign_Define `
 val def = assign_Define `
   assign_FP_bop fpb (c:data_to_word$config) (secn:num)
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
-       (if ~c.has_fp_ops then (GiveUp,l,err) else
+       (if ~c.has_fp_ops then (GiveUp,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
           | NONE => (GiveUp,l,add_err err header_err)
@@ -3040,7 +3044,7 @@ val def = assign_Define `
 val def = assign_Define `
   assign_FP_uop fpu (c:data_to_word$config) (secn:num)
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 =
-       (if ~c.has_fp_ops then (GiveUp,l,err) else
+       (if ~c.has_fp_ops then (GiveUp,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
           | NONE => (GiveUp,l,add_err err header_err)

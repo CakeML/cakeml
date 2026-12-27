@@ -124,6 +124,7 @@ val _ = cml_trans data_to_wordTheory.header_err_def;
 val _ = cml_trans data_to_wordTheory.tag_err_def;
 val _ = cml_trans data_to_wordTheory.mutcons_err_def;
 val _ = cml_trans data_to_wordTheory.const_err_def;
+val _ = cml_trans data_to_wordTheory.fp_err_def;
 
 fun tweak_assign_def th =
   th |> SIMP_RULE std_ss [loc_values] |> inline_simp;

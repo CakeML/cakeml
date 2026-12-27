@@ -432,6 +432,7 @@ val _ = cv_trans data_to_wordTheory.header_err_def;
 val _ = cv_trans data_to_wordTheory.tag_err_def;
 val _ = cv_trans data_to_wordTheory.mutcons_err_def;
 val _ = cv_trans data_to_wordTheory.const_err_def;
+val _ = cv_trans data_to_wordTheory.fp_err_def;
 
 val assigns =
   code_defs @ (data_to_wordTheory.all_assign_defs |> CONJUNCTS)
