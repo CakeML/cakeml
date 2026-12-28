@@ -6,8 +6,9 @@
 Theory ddnnf_arrayProg
 Ancestors
   misc bit pred_set UnsafeProof fsFFIProps array_ofProof smallnum_bits ccnf_dm
-  ccnf_list ccnf_arrayProg ccnf_parseProg mlint mlvector syntax_helper cnf ccnf
-  dimacs ddnnf ddnnf_check ddnnf_parsing ddnnf_parseProg basis_ffi
+  ccnf_arith ccnf_list ccnf_arrayProg ccnf_parseProg mlint mlvector
+  syntax_helper cnf ccnf dimacs ddnnf ddnnf_check ddnnf_parsing
+  ddnnf_parseProg basis_ffi
 Libs
   preamble basis
 
@@ -514,8 +515,8 @@ Overload INDEX = ``λposv negv ps qs.
 (* Numbers i to n-1 of a become x *)
 Quote add_cakeml:
   fun fill_row a i n x =
-    if i = n then ()
-    else (Array.update a i x; fill_row a (i+1) n x)
+    if Unsafe.Arith.eqWitness i n a then ()
+    else (Unsafe.update a i x; fill_row a (Unsafe.Arith.addWitness i 1 a) n x)
 End
 
 Theorem fill_row_spec:
@@ -532,15 +533,17 @@ Proof
   completeInduct_on`n - i`>>
   rw[]>>
   xcf "fill_row" (get_ml_prog_state ())>>
-  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_eq_arr_spec))
+  >- xsimpl>>
   xif
   >- (
     xcon>>
     gvs[]>>
     xsimpl)>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_update_spec))
   >- xsimpl>>
-  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_add_arr_spec))
+  >- xsimpl>>
   first_x_assum (qspec_then `n - (i + 1)` mp_tac)>>
   impl_tac >- simp[]>>
   disch_then (qspecl_then [`n`,`i + 1`] mp_tac)>>
@@ -562,11 +565,11 @@ QED
 
 Quote add_cakeml:
   fun set_occs a occs i =
-    if Vector.length occs <= i then ()
+    if Unsafe.Arith.leWitness (Vector.length occs) i occs then ()
     else
-      case Vector.sub occs i of (w,m) =>
-        (Array.update a w (bit_or (Array.sub a w) m);
-         set_occs a occs (i+1))
+      case Unsafe.vsub occs i of (w,m) =>
+        (Unsafe.update a w (bit_or (Unsafe.sub a w) m);
+         set_occs a occs (Unsafe.Arith.addWitness i 1 occs))
 End
 
 Theorem set_occs_spec:
@@ -587,7 +590,10 @@ Proof
   rw[]>>
   xcf "set_occs" (get_ml_prog_state ())>>
   xlet_autop>>
-  xlet_autop>>
+  xlet_auto_spec (SOME num_le_vec_spec)
+  >- (
+    xsimpl>>
+    simp[length_def])>>
   xif
   >- (
     xcon>>
@@ -596,7 +602,10 @@ Proof
     first_assum (irule_at Any)>>
     xsimpl)>>
   `i < length (Vector occs)` by fs[]>>
-  xlet_autop>>
+  xlet_auto
+  >- (
+    xsimpl>>
+    simp[UnsafeProgTheory.vsub_pre_def])>>
   Cases_on`EL i occs`>>
   rename1`EL i occs = (k,m)`>>
   fs[length_def,sub_def,PAIR_TYPE_def]>>
@@ -609,12 +618,15 @@ Proof
   `EL k xs < 2 ** 30` by metis_tac[row_ok_EL]>>
   `row_ok vw w (LUPDATE (smallnum_or (EL k xs) m) k xs) V
     (J ∪ occ_clauses vw [(k,m)])` by metis_tac[row_ok_occ]>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_sub_spec))
   >- xsimpl>>
   xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_update_spec))
   >- xsimpl>>
-  xlet_autop>>
+  xlet_auto_spec (SOME num_add_vec_spec)
+  >- (
+    xsimpl>>
+    simp[length_def])>>
   first_x_assum (qspec_then `LENGTH occs - (i + 1)` mp_tac)>>
   impl_tac >- simp[]>>
   disch_then (qspecl_then [`occs`,`i + 1`] mp_tac)>>
@@ -630,13 +642,15 @@ Proof
   xsimpl
 QED
 
-(* clash collects the bits of variables that were already set *)
+(* Variable v is bit b of number w. clash collects the bits of variables that
+  were already set. *)
 Quote add_cakeml:
   fun set_var a v clash =
-    let val w = v div 30
-        val m = bit_mask v
-        val x = Array.sub a w in
-      (Array.update a w (bit_or x m); bit_or clash (bit_and x m))
+    let val w = Unsafe.Arith.divWitness v 30 a
+        val b = Unsafe.Arith.subWitness v (Unsafe.Arith.mulWitness 30 w a) a
+        val m = Unsafe.vsub bit_masks b
+        val x = Unsafe.sub a w in
+      (Unsafe.update a w (bit_or x m); bit_or clash (bit_and x m))
     end
 End
 
@@ -660,24 +674,38 @@ Proof
     metis_tac[row_ok_EL,bit_mask_lt,LESS_LESS_EQ_TRANS]>>
   drule_all row_ok_var>>
   strip_tac>>
-  xlet_autop>>
-  xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
-  >- xsimpl>>
-  xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
-  >- xsimpl>>
-  xlet_autop>>
+  `v < 30 * vw` by gvs[DIV_LT_X]>>
+  `30 * (v DIV 30) ≤ v ∧ v - 30 * (v DIV 30) = v MOD 30` by
+    intLib.ARITH_TAC>>
+  `v MOD 30 < 30` by simp[]>>
   `smallnum_and (EL (v DIV 30) xs) (bit_mask v) < 2 ** 30` by
     metis_tac[smallnum_and_lt]>>
+  assume_tac (fetch "-" "bit_masks_v_thm")>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_div_arr_spec))
+  >- xsimpl>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_mul_arr_spec))
+  >- xsimpl>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_sub_arr_spec))
+  >- xsimpl>>
+  xlet_auto
+  >- (
+    xsimpl>>
+    simp[UnsafeProgTheory.vsub_pre_def,bit_masks_def,length_def])>>
+  fs[GSYM bit_mask_def]>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_sub_spec))
+  >- xsimpl>>
+  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_update_spec))
+  >- xsimpl>>
+  xlet_autop>>
   xapp>>
   xsimpl>>
-  first_assum (irule_at Any)>>
-  first_assum (irule_at Any)>>
-  fs[]>>
+  qexistsl_tac [`smallnum_and (EL (v DIV 30) xs) (bit_mask v)`,`clash`]>>
+  simp[]>>
   rw[]>>
-  first_assum (irule_at (Pos (el 1)))>>
-  first_assum (irule_at Any)>>
+  qexistsl_tac [
+    `LUPDATE (smallnum_or (EL (v DIV 30) xs) (bit_mask v)) (v DIV 30) xs`,
+    `smallnum_or clash (smallnum_and (EL (v DIV 30) xs) (bit_mask v))`]>>
   xsimpl>>
   metis_tac[smallnum_or_lt,smallnum_or_eq_0,EVAL ``2n ** 30``]
 QED
@@ -905,12 +933,13 @@ QED
 (* The variables of a child *)
 Quote add_cakeml:
   fun join_vars a row i vw clash =
-    if i = vw then clash
+    if Unsafe.Arith.eqWitness i vw a then clash
     else
-      let val x = Array.sub a i
-          val y = Vector.sub row i in
-        (Array.update a i (bit_or x y);
-         join_vars a row (i+1) vw (bit_or clash (bit_and x y)))
+      let val x = Unsafe.sub a i
+          val y = Unsafe.vsub row i in
+        (Unsafe.update a i (bit_or x y);
+         join_vars a row (Unsafe.Arith.addWitness i 1 a) vw
+           (bit_or clash (bit_and x y)))
       end
 End
 
@@ -933,7 +962,11 @@ Proof
   completeInduct_on`vw - i`>>
   rw[]>>
   xcf "join_vars" (get_ml_prog_state ())>>
-  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_eq_arr_spec))
+  >- (
+    imp_res_tac row_ok_LENGTH>>
+    xsimpl>>
+    simp[])>>
   xif
   >- (
     xvar>>
@@ -960,16 +993,20 @@ Proof
     (smallnum_and (EL i xs) (EL i ys) = 0 ⇔
       DISJOINT V {x | x ∈ Vr ∧ x DIV 30 = i})` by
     metis_tac[row_ok_join_vars]>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_sub_spec))
   >- xsimpl>>
-  xlet_autop>>
+  xlet_auto
+  >- (
+    xsimpl>>
+    simp[UnsafeProgTheory.vsub_pre_def])>>
   fs[sub_def]>>
   xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_update_spec))
   >- xsimpl>>
   xlet_autop>>
   xlet_autop>>
-  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_add_arr_spec))
+  >- xsimpl>>
   `V ∪ {x | x ∈ Vr ∧ x DIV 30 = i} ∪ {x | x ∈ Vr ∧ i + 1 ≤ x DIV 30} =
     V ∪ {x | x ∈ Vr ∧ i ≤ x DIV 30}` by (
     rw[EXTENSION]>>
@@ -1006,10 +1043,10 @@ QED
 (* The clauses of a child *)
 Quote add_cakeml:
   fun join_clauses a row i w =
-    if i = w then ()
+    if Unsafe.Arith.eqWitness i w a then ()
     else
-      (Array.update a i (bit_or (Array.sub a i) (Vector.sub row i));
-       join_clauses a row (i+1) w)
+      (Unsafe.update a i (bit_or (Unsafe.sub a i) (Unsafe.vsub row i));
+       join_clauses a row (Unsafe.Arith.addWitness i 1 a) w)
 End
 
 Theorem join_clauses_spec:
@@ -1029,7 +1066,11 @@ Proof
   completeInduct_on`w - i`>>
   rw[]>>
   xcf "join_clauses" (get_ml_prog_state ())>>
-  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_eq_arr_spec))
+  >- (
+    imp_res_tac row_ok_LENGTH>>
+    xsimpl>>
+    simp[])>>
   xif
   >- (
     xcon>>
@@ -1047,14 +1088,18 @@ Proof
   `row_ok vw w (LUPDATE (smallnum_or (EL i xs) (EL i ys)) i xs) V
       (J ∪ {j | j ∈ Jr ∧ vw + j DIV 30 = i})` by
     metis_tac[row_ok_join_clauses]>>
-  xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  xlet_auto
+  >- (
+    xsimpl>>
+    simp[UnsafeProgTheory.vsub_pre_def])>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_sub_spec))
   >- xsimpl>>
   fs[sub_def]>>
   xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_update_spec))
   >- xsimpl>>
-  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_add_arr_spec))
+  >- xsimpl>>
   `J ∪ {j | j ∈ Jr ∧ vw + j DIV 30 = i} ∪
       {j | j ∈ Jr ∧ i + 1 ≤ vw + j DIV 30} =
     J ∪ {j | j ∈ Jr ∧ i ≤ vw + j DIV 30}` by (
@@ -1504,13 +1549,14 @@ QED
 (* Joins the variables of an arc in t to a; both have the same shown ones *)
 Quote add_cakeml:
   fun merge_vars self a t xm i vw =
-    if i = vw then ()
+    if Unsafe.Arith.eqWitness i vw a then ()
     else
-      let val x = Array.sub a i
-          val y = Array.sub t i
-          val m = Vector.sub xm i in
+      let val x = Unsafe.sub a i
+          val y = Unsafe.sub t i
+          val m = Unsafe.vsub xm i in
         if bit_and x m = bit_and y m then
-          (Array.update a i (bit_or x y); merge_vars self a t xm (i+1) vw)
+          (Unsafe.update a i (bit_or x y);
+           merge_vars self a t xm (Unsafe.Arith.addWitness i 1 a) vw)
         else raise Fail (node_error self "is not smooth")
       end
 End
@@ -1538,7 +1584,11 @@ Proof
   completeInduct_on`vw - i`>>
   rw[]>>
   xcf "merge_vars" (get_ml_prog_state ())>>
-  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_eq_arr_spec))
+  >- (
+    imp_res_tac row_ok_LENGTH>>
+    xsimpl>>
+    simp[])>>
   xif
   >- (
     xcon>>
@@ -1561,11 +1611,14 @@ Proof
   `smallnum_and (EL i xs) (EL i ms) = smallnum_and (EL i ys) (EL i ms) ⇔
     ∀x. x DIV 30 = i ∧ x ∈ X ⇒ (x ∈ V ⇔ x ∈ Vt)` by
     metis_tac[row_ok_same_shown]>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_sub_spec))
   >- xsimpl>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_sub_spec))
   >- xsimpl>>
-  xlet_autop>>
+  xlet_auto
+  >- (
+    xsimpl>>
+    simp[UnsafeProgTheory.vsub_pre_def])>>
   fs[sub_def]>>
   xlet_autop>>
   xlet_autop>>
@@ -1577,10 +1630,10 @@ Proof
     xsimpl>>
     metis_tac[Fail_exn_def,ARRAY_OF_refl])>>
   xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
-  >- (
-    xsimpl)>>
-  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_update_spec))
+  >- xsimpl>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_add_arr_spec))
+  >- xsimpl>>
   `V ∪ {x | x ∈ Vt ∧ x DIV 30 = i} ∪ {x | x ∈ Vt ∧ i + 1 ≤ x DIV 30} =
     V ∪ {x | x ∈ Vt ∧ i ≤ x DIV 30}` by (
     rw[EXTENSION]>>
@@ -1610,10 +1663,10 @@ QED
 
 Quote add_cakeml:
   fun merge_clauses a t i w =
-    if i = w then ()
+    if Unsafe.Arith.eqWitness i w a then ()
     else
-      (Array.update a i (bit_and (Array.sub a i) (Array.sub t i));
-       merge_clauses a t (i+1) w)
+      (Unsafe.update a i (bit_and (Unsafe.sub a i) (Unsafe.sub t i));
+       merge_clauses a t (Unsafe.Arith.addWitness i 1 a) w)
 End
 
 Theorem merge_clauses_spec:
@@ -1632,7 +1685,11 @@ Proof
   completeInduct_on`w - i`>>
   rw[]>>
   xcf "merge_clauses" (get_ml_prog_state ())>>
-  xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_eq_arr_spec))
+  >- (
+    imp_res_tac row_ok_LENGTH>>
+    xsimpl>>
+    simp[])>>
   xif
   >- (
     xcon>>
@@ -1649,14 +1706,15 @@ Proof
   `row_ok vw w (LUPDATE (smallnum_and (EL i xs) (EL i ys)) i xs) V
       {j | j ∈ J ∧ (vw + j DIV 30 = i ⇒ j ∈ Jt)}` by
     metis_tac[row_ok_meet_clauses]>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_sub_spec))
   >- xsimpl>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_sub_spec))
-  >- xsimpl>>
-  xlet_autop>>
-  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_update_spec))
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_sub_spec))
   >- xsimpl>>
   xlet_autop>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` ARRAY_OF_unsafe_update_spec))
+  >- xsimpl>>
+  xlet_auto_spec (SOME (Q.ISPEC`NUM` num_add_arr_spec))
+  >- xsimpl>>
   `{j | (j ∈ J ∧ (vw + j DIV 30 = i ⇒ j ∈ Jt)) ∧
       (i + 1 ≤ vw + j DIV 30 ⇒ j ∈ Jt)} =
     {j | j ∈ J ∧ (i ≤ vw + j DIV 30 ⇒ j ∈ Jt)}` by (
