@@ -2,6 +2,10 @@ Changes since release v3757:
 
 ## Source language and front‑end
 
+Double literals such as `4.0` and `~0.25` can now be written directly in CakeML source code. The parser turns them into `Float64` word literals using `string_to_fp64` (in `basis/pure/ml_doubleScript.sml`), which is proved to round correctly (to nearest, ties to even). Digits are required on both sides of the decimal point, and exponents are not supported.
+
+The lexer implementation `lexer_impl` and the s-expression parser now walk the input `mlstring` by index, instead of first exploding it into a list of characters.
+
 ## Basis library
 
 ## Compiler backend and runtime
