@@ -65,20 +65,44 @@ End
   Counting
  ***)
 
+(* 2 ** k by repeated squaring *)
+Definition exp2_def:
+  exp2 k =
+  if k < 30n then bit_mask k
+  else
+    let h = exp2 (k DIV 2) in
+      if k MOD 2 = 0 then h * h else 2 * (h * h)
+End
+
+(* n doubled k times *)
+Definition double_times_def:
+  double_times n k = if k = 0n then n else n * exp2 k
+End
+
+(* k and the number of shown variables among vs *)
+Definition num_shown_def:
+  (num_shown xm [] k = k) ∧
+  (num_shown xm (v::vs) k =
+    num_shown xm vs (if get_bit xm v then k + 1n else k))
+End
+
+(* k and the number of shown variables from 1 to x that are not in the row *)
+Definition num_missing_def:
+  num_missing xm row x k =
+  if x = 0 then k
+  else
+    num_missing xm row (x-1)
+      (if get_bit xm x ∧ ¬get_bit row x then k + 1n else k)
+End
+
 (* Doubled for every shown variable among vs *)
 Definition double_shown_def:
-  (double_shown xm [] n = n) ∧
-  (double_shown xm (v::vs) n =
-    double_shown xm vs (if get_bit xm v then 2 * n else n))
+  double_shown xm vs n = double_times n (num_shown xm vs 0)
 End
 
 (* Doubled for every shown variable from 1 to x that is not in the row *)
 Definition double_missing_def:
-  double_missing xm row x n =
-  if x = 0 then n
-  else
-    double_missing xm row (x-1)
-      (if get_bit xm x ∧ ¬get_bit row x then 2 * n else n)
+  double_missing xm row x n = double_times n (num_missing xm row x 0)
 End
 
 (***
@@ -559,14 +583,68 @@ Proof
   metis_tac[]
 QED
 
+Theorem exp2_EXP:
+  ∀k. exp2 k = 2 ** k
+Proof
+  recInduct exp2_ind>>
+  rw[]>>
+  simp[Once exp2_def]>>
+  Cases_on`k < 30`>>
+  simp[bit_mask_EXP]>>
+  fs[]>>
+  rewrite_tac[GSYM EXP_EXP_MULT,GSYM EXP]>>
+  IF_CASES_TAC>>
+  AP_TERM_TAC>>
+  intLib.ARITH_TAC
+QED
+
+Theorem double_times_EXP:
+  double_times n k = n * 2 ** k
+Proof
+  rw[double_times_def,exp2_EXP]
+QED
+
+Theorem num_shown_add[local]:
+  ∀vs k m. num_shown xm vs (k + m) = k + num_shown xm vs m
+Proof
+  Induct>>
+  rw[num_shown_def]>>
+  first_x_assum (qspecl_then [`k`,`m + 1`] mp_tac)>>
+  simp[]
+QED
+
+Theorem num_missing_add[local]:
+  ∀x k m. num_missing xm row x (k + m) = k + num_missing xm row x m
+Proof
+  Induct>>
+  ONCE_REWRITE_TAC[num_missing_def]>>
+  rw[]>>
+  first_x_assum (qspecl_then [`k`,`m + 1`] mp_tac)>>
+  simp[]
+QED
+
 Theorem double_shown_FOLDR:
   ∀vs n.
   (∀v. MEM v vs ⇒ (get_bit xm v ⇔ v ∈ X)) ⇒
   double_shown xm vs n =
   n * FOLDR (λv m. (if v ∈ X then 2 else 1) * m) 1 vs
 Proof
+  simp[double_shown_def,double_times_EXP]>>
   Induct>>
-  rw[double_shown_def]
+  rw[num_shown_def]>>
+  qspecl_then [`vs`,`1`,`0`] mp_tac num_shown_add>>
+  simp[EXP_ADD]
+QED
+
+Theorem double_missing_SUC[local]:
+  double_missing xm row (SUC x) n =
+  double_missing xm row x
+    (if get_bit xm (SUC x) ∧ ¬get_bit row (SUC x) then 2 * n else n)
+Proof
+  simp[double_missing_def,double_times_EXP,Once num_missing_def]>>
+  rw[]>>
+  qspecl_then [`x`,`1`,`0`] mp_tac num_missing_add>>
+  simp[EXP_ADD]
 QED
 
 Theorem double_missing_part_ok:
@@ -580,10 +658,10 @@ Proof
   >- (
     rw[]>>
     `V ∪ {y | 1 ≤ y ∧ y = 0} = V` by rw[EXTENSION]>>
-    simp[Once double_missing_def])>>
+    simp[double_missing_def,double_times_EXP,Once num_missing_def])>>
   rpt gen_tac>>
   strip_tac>>
-  simp[Once double_missing_def]>>
+  simp[double_missing_SUC]>>
   qmatch_goalsub_abbrev_tac`double_missing xm row x n1`>>
   `part_ok X holds P (SUC x INSERT V) J n1` by (
     simp_tac bool_ss [Abbr`n1`]>>
@@ -1574,12 +1652,15 @@ Definition rd_ids_def:
     let j = next_pos s j in
     if one_byte c then
       let h = last_byte n c p in
-        hint_id id (is_odd h) (half h) :: rd_ids id e 1 0 s j
+      let x = hint_id id (is_odd h) (half h) in
+        x :: rd_ids id e 1 0 s j
     else if room p then rd_ids id e (next_weight p) (more_byte n c p) s j
     else
       case rd_big 268435456 (more_byte n c p) s j of (h,j) =>
       if j = 0 then []
-      else hint_id id (h MOD 2 = 1) (h DIV 2) :: rd_ids id e 1 0 s j
+      else
+        let x = hint_id id (h MOD 2 = 1) (h DIV 2) in
+          x :: rd_ids id e 1 0 s j
   else []
 Termination
   WF_REL_TAC`measure (λ(id,e,p,n,s,j). e - j)`>>

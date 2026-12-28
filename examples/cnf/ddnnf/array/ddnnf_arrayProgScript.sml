@@ -41,6 +41,10 @@ val res = cml_trans_pre "add_occ_pre"
   (add_occ_def |> REWRITE_RULE [GSYM bit_or_def]);
 val res = cml_trans (is_taut_def |> REWRITE_RULE [MEMBER_INTRO]);
 val res = cml_trans drop_tauts_def;
+val res = cml_trans exp2_def;
+val res = cml_trans double_times_def;
+val res = cml_trans_pre "num_shown_pre" num_shown_def;
+val res = cml_trans_pre "num_missing_pre" num_missing_def;
 val res = cml_trans_pre "double_shown_pre" double_shown_def;
 val res = cml_trans_pre "double_missing_pre" double_missing_def;
 val res = cml_trans_pre "lits_clash_pre" lits_clash_def;
@@ -74,21 +78,23 @@ Proof
 QED
 
 Theorem double_shown_pre_thm:
-  ∀vs n.
   (∀v. MEM v vs ⇒ get_bit_pre xm v) ⇒
   double_shown_pre xm vs n
 Proof
-  Induct>>
-  rw[Once (fetch "-" "double_shown_pre_def")]
+  simp[fetch "-" "double_shown_pre_def"]>>
+  qspec_tac (`0n`,`k`)>>
+  Induct_on`vs`>>
+  rw[Once (fetch "-" "num_shown_pre_def")]
 QED
 
 Theorem double_missing_pre_thm:
-  ∀x n.
   (∀y. 1 ≤ y ∧ y ≤ x ⇒ get_bit_pre xm y ∧ get_bit_pre row y) ⇒
   double_missing_pre xm row x n
 Proof
-  Induct>>
-  rw[Once (fetch "-" "double_missing_pre_def")]
+  simp[fetch "-" "double_missing_pre_def"]>>
+  qspec_tac (`0n`,`k`)>>
+  Induct_on`x`>>
+  rw[Once (fetch "-" "num_missing_pre_def")]
 QED
 
 Theorem lits_clash_pre_thm:
@@ -1211,14 +1217,114 @@ Proof
   metis_tac[]
 QED
 
+Theorem FOLDR_times_APPEND[local]:
+  ∀xs ys.
+    FOLDR (λx m. f x * m) 1 (xs ++ ys) =
+    FOLDR (λx m. f x * m) 1 xs * FOLDR (λx m. f x * m) (1:num) ys
+Proof
+  Induct>>
+  fs[MULT_ASSOC]
+QED
+
+(* Sets a to the row of the first child, or to zeros. Returns the other
+  children, and the first child's count or 1. *)
+Quote add_cakeml:
+  fun first_child self a cs vals w =
+    case cs of
+      [] => (fill_row a 0 w 0; ([],1))
+    | (c::cs) =>
+      case Array.sub vals c of (row,k) =>
+      if Vector.length row = w then (Array.copyVec row a 0; (cs,k))
+      else raise Fail (node_error self "uses a node that was dropped")
+End
+
+Theorem first_child_spec:
+  NUM self selfv ∧ LIST_TYPE NUM ds dsv ∧ NUM w wv ∧
+  LENGTH xs = w ∧ vw ≤ w ∧ rows_ok vw w vals ∧
+  EVERY (λc. c < LENGTH vals) ds
+  ⇒
+  app (p : 'ffi ffi_proj)
+    ^(fetch_v "first_child" (get_ml_prog_state()))
+    [selfv; av; dsv; valsv; wv]
+    (ARRAY_OF NUM av xs * VALS valsv vals)
+    (POSTve
+      (λrv. SEP_EXISTS ys ts rs.
+        ARRAY_OF NUM av ys * VALS valsv vals *
+        &(PAIR_TYPE (LIST_TYPE NUM) NUM
+            (rs, FOLDR (λc m. child_count vals c * m) 1 ts) rv ∧
+          ts ++ rs = ds ∧
+          EVERY (λc. LENGTH (child_row vals c) = w) ts ∧
+          all_disjoint (MAP (child_vars vw vals) ts) ∧
+          row_ok vw w ys (BIGUNION (set (MAP (child_vars vw vals) ts)))
+            (BIGUNION (set (MAP (child_clauses vw vals) ts)))))
+      (λe. SEP_EXISTS ys.
+        ARRAY_OF NUM av ys * VALS valsv vals *
+        &(Fail_exn e ∧ LENGTH ys = w)))
+Proof
+  rw[]>>
+  xcf "first_child" (get_ml_prog_state ())>>
+  qabbrev_tac`w = LENGTH xs`>>
+  `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
+  namedCases_on`ds` ["","c rs"]>>
+  gvs[LIST_TYPE_def]>>
+  xmatch
+  >- (
+    xlet`POSTv uv. ARRAY_OF NUM av (REPLICATE w 0) * VALS valsv vals`
+    >- (
+      xapp>>
+      qexistsl_tac [`VALS valsv vals`,`xs`,`0`,`w`,`0`]>>
+      simp[Abbr`w`,DROP_LENGTH_TOO_LONG]>>
+      xsimpl)>>
+    xlet_autop>>
+    xcon>>
+    xsimpl>>
+    qexists_tac`REPLICATE w 0`>>
+    simp[PAIR_TYPE_def,LIST_TYPE_def,row_ok_zeros]>>
+    xsimpl)>>
+  xlet_auto_spec (SOME (Q.ISPEC`PAIR_TYPE (VECTOR_TYPE NUM) NUM`
+    ARRAY_OF_sub_spec))
+  >- xsimpl>>
+  `∃ys k. EL c vals = (Vector ys,k)` by (
+    Cases_on`EL c vals`>>
+    rename1`(row,k)`>>
+    Cases_on`row`>>
+    simp[])>>
+  `child_row vals c = ys ∧ child_count vals c = k` by
+    simp[child_row_def,child_count_def,toList_thm]>>
+  gvs[PAIR_TYPE_def]>>
+  xmatch>>
+  xlet_autop>>
+  xlet_autop>>
+  reverse xif
+  >- (
+    xlet_autop>>
+    xlet_autop>>
+    xraise>>
+    xsimpl>>
+    metis_tac[Fail_exn_def,ARRAY_OF_refl])>>
+  fs[length_def]>>
+  `row_ok vw w (child_row vals c) (child_vars vw vals c)
+    (child_clauses vw vals c)` by fs[rows_ok_def]>>
+  xlet`POSTv uv. ARRAY_OF NUM av (child_row vals c) * VALS valsv vals`
+  >- (
+    xapp_spec (Q.ISPEC`NUM` ARRAY_OF_copyVec_spec)>>
+    qexistsl_tac [`VALS valsv vals`,`xs`,`child_row vals c`,`0`]>>
+    simp[DROP_LENGTH_TOO_LONG]>>
+    xsimpl)>>
+  xcon>>
+  xsimpl>>
+  qexistsl_tac [`child_row vals c`,`[c]`,`rs`]>>
+  simp[PAIR_TYPE_def,all_disjoint_CONS]>>
+  xsimpl
+QED
+
 (* The row of a conjunction of children, literals and free variables; the
   result is its count *)
 Quote add_cakeml:
   fun and_row self a cs ls fs xm vals pos neg vw w =
-    let val u = fill_row a 0 w 0
-        val clash = set_lits a pos neg ls 0
-        val clash = set_frees a fs clash in
-      case join_children self a cs vals vw w clash 1 of (clash,n) =>
+    case first_child self a cs vals w of (rest,k) =>
+    case join_children self a rest vals vw w 0 k of (clash,n) =>
+    let val clash = set_frees a fs (set_lits a pos neg ls clash) in
       if clash = 0 then double_shown xm fs n
       else raise Fail (node_error self "is not decomposable")
     end
@@ -1249,30 +1355,94 @@ Proof
   xcf "and_row" (get_ml_prog_state ())>>
   qabbrev_tac`w = LENGTH xs`>>
   `NUM 0 (Litv (IntLit 0))` by simp[NUM_def,INT_def]>>
-  xlet`POSTv uv. ARRAY_OF NUM av (REPLICATE w 0) * VALS valsv vals *
-    INDEX posv negv ps qs`
+  xlet`POSTve
+    (λrv. SEP_EXISTS ys ts rs.
+      ARRAY_OF NUM av ys * VALS valsv vals * INDEX posv negv ps qs *
+      &(PAIR_TYPE (LIST_TYPE NUM) NUM
+          (rs, FOLDR (λc m. child_count vals c * m) 1 ts) rv ∧
+        ts ++ rs = ds ∧
+        EVERY (λc. LENGTH (child_row vals c) = w) ts ∧
+        all_disjoint (MAP (child_vars vw vals) ts) ∧
+        row_ok vw w ys (BIGUNION (set (MAP (child_vars vw vals) ts)))
+          (BIGUNION (set (MAP (child_clauses vw vals) ts)))))
+    (λe. SEP_EXISTS ys.
+      ARRAY_OF NUM av ys * VALS valsv vals * INDEX posv negv ps qs *
+      &(Fail_exn e ∧ LENGTH ys = w))`
   >- (
     xapp>>
-    qexistsl_tac [`VALS valsv vals * INDEX posv negv ps qs`,`xs`,`0`,`w`,`0`]>>
-    simp[Abbr`w`,DROP_LENGTH_TOO_LONG]>>
-    xsimpl)>>
-  `row_ok vw w (REPLICATE w 0) {} {}` by simp[row_ok_zeros]>>
-  xlet`POSTv cv. SEP_EXISTS xs1 c1.
-    ARRAY_OF NUM av xs1 * VALS valsv vals * INDEX posv negv ps qs *
-    &(NUM c1 cv ∧ c1 < 2 ** 30 ∧
-      row_ok vw w xs1 (set (MAP var_lit ls))
-        (BIGUNION (set (MAP (lit_clauses vw ps qs) ls))) ∧
-      (c1 = 0 ⇒ all_disjoint (MAP (λl. {var_lit l}) ls)))`
-  >- (
-    xapp>>
-    qexistsl_tac [`VALS valsv vals`,`REPLICATE w 0`,`w`,`vw`,`qs`,`ps`,`ls`,
-      `0`,`{}`,`{}`]>>
+    qexistsl_tac [`INDEX posv negv ps qs`,`xs`,`w`,`vw`,`vals`,`ds`]>>
     simp[]>>
     rpt (first_assum (irule_at Any))>>
     xsimpl>>
-    qx_genl_tac [`v`,`us`,`c1`]>>
+    conj_tac
+    >- (
+      qx_genl_tac [`res`,`us`,`ts`,`rs`]>>
+      strip_tac>>
+      qexistsl_tac [`us`,`ts`,`rs`]>>
+      simp[]>>
+      xsimpl)>>
+    metis_tac[ARRAY_OF_refl])
+  >- xsimpl>>
+  fs[PAIR_TYPE_def]>>
+  xmatch>>
+  xlet`POSTve
+    (λrv. SEP_EXISTS ys1 c1.
+      ARRAY_OF NUM av ys1 * VALS valsv vals * INDEX posv negv ps qs *
+      &(PAIR_TYPE NUM NUM
+          (c1, FOLDR (λc m. child_count vals c * m) 1 ds) rv ∧
+        c1 < 2 ** 30 ∧
+        EVERY (λc. LENGTH (child_row vals c) = w) ds ∧
+        row_ok vw w ys1 (BIGUNION (set (MAP (child_vars vw vals) ds)))
+          (BIGUNION (set (MAP (child_clauses vw vals) ds))) ∧
+        (c1 = 0 ⇒ all_disjoint (MAP (child_vars vw vals) ds))))
+    (λe. SEP_EXISTS ys.
+      ARRAY_OF NUM av ys * VALS valsv vals * INDEX posv negv ps qs *
+      &(Fail_exn e ∧ LENGTH ys = w))`
+  >- (
+    gvs[]>>
+    `FOLDR (λc m. child_count vals c * m) 1 (ts ++ rs) =
+      FOLDR (λc m. child_count vals c * m) 1 ts *
+      FOLDR (λc m. child_count vals c * m) 1 rs` by
+      rewrite_tac[FOLDR_times_APPEND]>>
+    xapp>>
+    qexistsl_tac [`INDEX posv negv ps qs`,`ys`,`w`,`vw`,`vals`,
+      `FOLDR (λc m. child_count vals c * m) 1 ts`,`rs`,`0`,
+      `BIGUNION (set (MAP (child_vars vw vals) ts))`,
+      `BIGUNION (set (MAP (child_clauses vw vals) ts))`]>>
+    fs[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl>>
+    conj_tac
+    >- (
+      qx_genl_tac [`res`,`us`,`c1`]>>
+      strip_tac>>
+      qexistsl_tac [`us`,`c1`]>>
+      fs[all_disjoint_APPEND]>>
+      xsimpl)>>
+    metis_tac[ARRAY_OF_refl])
+  >- xsimpl>>
+  fs[PAIR_TYPE_def]>>
+  xmatch>>
+  qabbrev_tac`V = BIGUNION (set (MAP (child_vars vw vals) ds))`>>
+  qabbrev_tac`J = BIGUNION (set (MAP (child_clauses vw vals) ds))`>>
+  xlet`POSTv cv. SEP_EXISTS ys2 c2.
+    ARRAY_OF NUM av ys2 * VALS valsv vals * INDEX posv negv ps qs *
+    &(NUM c2 cv ∧ c2 < 2 ** 30 ∧
+      row_ok vw w ys2 (V ∪ set (MAP var_lit ls))
+        (J ∪ BIGUNION (set (MAP (lit_clauses vw ps qs) ls))) ∧
+      (c2 = 0 ⇒
+        c1 = 0 ∧ all_disjoint (MAP (λl. {var_lit l}) ls) ∧
+        DISJOINT V (set (MAP var_lit ls))))`
+  >- (
+    xapp>>
+    qexistsl_tac [`VALS valsv vals`,`ys1`,`w`,`vw`,`qs`,`ps`,`ls`,
+      `c1`,`V`,`J`]>>
+    simp[]>>
+    rpt (first_assum (irule_at Any))>>
+    xsimpl>>
+    qx_genl_tac [`res`,`us`,`c2`]>>
     strip_tac>>
-    qexistsl_tac [`us`,`c1`]>>
+    qexistsl_tac [`us`,`c2`]>>
     simp[]>>
     xsimpl)>>
   `EVERY (λf. f DIV 30 < vw) fs` by (
@@ -1280,65 +1450,27 @@ Proof
     rw[]>>
     `f DIV 30 ≤ nv DIV 30` by simp[DIV_LE_MONOTONE]>>
     simp[])>>
-  xlet`POSTv cv. SEP_EXISTS xs2 c2.
-    ARRAY_OF NUM av xs2 * VALS valsv vals * INDEX posv negv ps qs *
-    &(NUM c2 cv ∧ c2 < 2 ** 30 ∧
-      row_ok vw w xs2 (set (MAP var_lit ls) ∪ set fs)
-        (BIGUNION (set (MAP (lit_clauses vw ps qs) ls))) ∧
-      (c2 = 0 ⇒
-        c1 = 0 ∧ all_disjoint (MAP (λv. {v}) fs) ∧
-        DISJOINT (set (MAP var_lit ls)) (set fs)))`
+  xlet`POSTv cv. SEP_EXISTS ys3 c3.
+    ARRAY_OF NUM av ys3 * VALS valsv vals * INDEX posv negv ps qs *
+    &(NUM c3 cv ∧ c3 < 2 ** 30 ∧
+      row_ok vw w ys3 (V ∪ set (MAP var_lit ls) ∪ set fs)
+        (J ∪ BIGUNION (set (MAP (lit_clauses vw ps qs) ls))) ∧
+      (c3 = 0 ⇒
+        c2 = 0 ∧ all_disjoint (MAP (λv. {v}) fs) ∧
+        DISJOINT (V ∪ set (MAP var_lit ls)) (set fs)))`
   >- (
     xapp>>
-    qexistsl_tac [`VALS valsv vals * INDEX posv negv ps qs`,`xs1`,`w`,`vw`,
-      `fs`,`c1`,`set (MAP var_lit ls)`,
-      `BIGUNION (set (MAP (lit_clauses vw ps qs) ls))`]>>
+    qexistsl_tac [`VALS valsv vals * INDEX posv negv ps qs`,`ys2`,`w`,`vw`,
+      `fs`,`c2`,`V ∪ set (MAP var_lit ls)`,
+      `J ∪ BIGUNION (set (MAP (lit_clauses vw ps qs) ls))`]>>
     simp[]>>
     xsimpl>>
-    qx_genl_tac [`v`,`us`,`c2`]>>
+    qx_genl_tac [`res`,`us`,`c3`]>>
     strip_tac>>
-    qexistsl_tac [`us`,`c2`]>>
+    qexistsl_tac [`us`,`c3`]>>
     simp[]>>
     xsimpl)>>
-  qpat_x_assum`row_ok vw w xs2 _ _` assume_tac>>
-  xlet`POSTve
-    (λrv. SEP_EXISTS ys c3.
-      ARRAY_OF NUM av ys * VALS valsv vals * INDEX posv negv ps qs *
-      &(PAIR_TYPE NUM NUM (c3, FOLDR (λc m. child_count vals c * m) 1 ds) rv ∧
-        c3 < 2 ** 30 ∧
-        EVERY (λc. LENGTH (child_row vals c) = w) ds ∧
-        row_ok vw w ys
-          (set (MAP var_lit ls) ∪ set fs ∪
-            BIGUNION (set (MAP (child_vars vw vals) ds)))
-          (BIGUNION (set (MAP (lit_clauses vw ps qs) ls)) ∪
-            BIGUNION (set (MAP (child_clauses vw vals) ds))) ∧
-        (c3 = 0 ⇒
-          c2 = 0 ∧ all_disjoint (MAP (child_vars vw vals) ds) ∧
-          DISJOINT (set (MAP var_lit ls) ∪ set fs)
-            (BIGUNION (set (MAP (child_vars vw vals) ds))))))
-    (λe. SEP_EXISTS ys.
-      ARRAY_OF NUM av ys * VALS valsv vals * INDEX posv negv ps qs *
-      &(Fail_exn e ∧ LENGTH ys = w))`
-  >- (
-    xapp>>
-    qexistsl_tac [`INDEX posv negv ps qs`,`xs2`,`w`,`vw`,`vals`,`1`,`ds`,`c2`,
-      `set (MAP var_lit ls) ∪ set fs`,
-      `BIGUNION (set (MAP (lit_clauses vw ps qs) ls))`]>>
-    simp[]>>
-    rpt (first_assum (irule_at Any))>>
-    xsimpl>>
-    conj_tac
-    >- (
-      qx_genl_tac [`v`,`us`,`c3`]>>
-      strip_tac>>
-      qexistsl_tac [`us`,`c3`]>>
-      simp[]>>
-      xsimpl)>>
-    metis_tac[ARRAY_OF_refl])
-  >- (
-    xsimpl)>>
-  fs[PAIR_TYPE_def]>>
-  xmatch>>
+  qpat_x_assum`row_ok vw w ys3 _ _` assume_tac>>
   xlet_autop>>
   reverse xif
   >- (
@@ -1346,7 +1478,6 @@ Proof
     xraise>>
     xsimpl>>
     metis_tac[Fail_exn_def,row_ok_LENGTH,ARRAY_OF_refl])>>
-  gvs[]>>
   qabbrev_tac`k = FOLDR (λc m. m * child_count vals c) 1 ds`>>
   `double_shown_pre (Vector ms) fs k` by (
     irule double_shown_pre_thm>>
@@ -1361,17 +1492,13 @@ Proof
   xsimpl>>
   rpt (first_assum (irule_at Any))>>
   rw[]>>
-  qexists_tac`ys`>>
+  qexists_tac`ys3`>>
   xsimpl>>
   rpt (first_assum (irule_at Any))>>
-  simp[and_row_ok_def,all_disjoint_APPEND,BIGUNION_singletons]>>
-  conj_tac
-  >- (
-    fs[IN_DISJOINT,MEM_MAP,PULL_EXISTS]>>
-    rw[]>>
-    simp[]>>
-    metis_tac[])>>
-  simp[AC UNION_ASSOC UNION_COMM]
+  fs[and_row_ok_def,all_disjoint_APPEND,BIGUNION_singletons,
+    Abbr`V`,Abbr`J`,Abbr`k`]>>
+  fs[IN_DISJOINT,MEM_MAP,SF DNF_ss]>>
+  metis_tac[]
 QED
 
 (* Joins the variables of an arc in t to a; both have the same shown ones *)
