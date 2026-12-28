@@ -1693,7 +1693,7 @@ Theorem RefByte_thm:
     do_app (MemOp (RefByte fl)) vals s1 = Rval (v,s2) ==>
     ?q r new_c.
       evaluate (RefByte_code c,t) = (q,r) /\
-      if q = SOME NotEnoughSpace then
+      if q = SOME (Halt 1w) then
         r.ffi = t.ffi
       else
         ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
@@ -5203,8 +5203,8 @@ Proof
   >> disch_then (CONJUNCTS_THEN2
        (assume_named_tac "copy_alloc_failure")
        (assume_named_tac "copy_alloc_success"))
-  >> Cases_on `copy_alloc_result = SOME NotEnoughSpace`
-  >~ [`copy_alloc_result = SOME NotEnoughSpace (* a *)`]
+  >> Cases_on `copy_alloc_result = SOME (Halt 1w)`
+  >~ [`copy_alloc_result = SOME (Halt 1w) (* a *)`]
     >- (
       LABEL_ASSUM "copy_alloc_failure" mp_tac
       >> simp [])
@@ -6897,9 +6897,9 @@ Theorem CopyByteNew_thm:
   do_app (MemOp (CopyByte T)) vals s1 = Rval (v,s2) ==>
   ?q r new_clock.
     evaluate (ByteCopyNew_code c,t) = (q,r) /\
-    (q = SOME NotEnoughSpace ==>
+    (q = SOME (Halt 1w) ==>
       r.ffi = t.ffi) /\
-    (q <> SOME NotEnoughSpace ==>
+    (q <> SOME (Halt 1w) ==>
       ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
         state_rel c r1 r2
           (s2 with <|locals := LN;
@@ -7008,7 +7008,7 @@ Proof
   \\ drule_all_then strip_assume_tac AllocVar_thm
   \\ once_rewrite_tac [list_Seq_def]
   \\ simp [Once wordSemTheory.evaluate_def]
-  \\ Cases_on `allocation_result = SOME NotEnoughSpace`
+  \\ Cases_on `allocation_result = SOME (Halt 1w)`
   \\ fs []
   \\ qmatch_asmsub_abbrev_tac
     `state_rel c l1 l2 allocated_source allocation_state NONE locs`
@@ -7369,7 +7369,7 @@ Proof
          wordSemTheory.bad_dest_args_def,wordSemTheory.find_code_def,wordSemTheory.add_ret_loc_def,
          get_names_def,domain_adjust_sets,Abbr `word_callee`,Abbr `clocked_word`]
   \\ simp []
-  \\ Cases_on `native_result = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `native_result = SOME (Halt 1w)` \\ fs []
   \\ qmatch_asmsub_rename_tac
        `state_rel c n l _ native_state (SOME [(v,copy_result_word)]) ((l1,l2)::locs)`
   \\ qmatch_asmsub_abbrev_tac
@@ -8118,7 +8118,7 @@ Proof
        `if x1 = NONE then
           x2 with locals := insert (adjust_var dest) (Word 0w) x2.locals
         else x2`]
-  \\ Cases_on `x1 = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `x1 = SOME (Halt 1w)` \\ fs []
   >- (* NES arm: alloc fails; only the ffi is preserved. *)
      (first_x_assum (qspec_then `0` mp_tac)
       \\ fs [EVAL ``alloc_size 0``])
@@ -8170,7 +8170,7 @@ Proof
   \\ fs [EVAL ``alloc_size 0``]
   \\ simp []
   \\ strip_tac
-  \\ Cases_on `x1 = SOME NotEnoughSpace` \\ gvs []
+  \\ Cases_on `x1 = SOME (Halt 1w)` \\ gvs []
   >- (* NES arm: alloc fails; only the ffi is preserved. *)
      (first_x_assum (qspec_then `0` mp_tac)
       \\ fs [EVAL ``alloc_size 0``])
@@ -8345,7 +8345,7 @@ Proof
                wordSemTheory.dec_clock_def, wordSemTheory.state_component_equality]
         \\ pairarg_tac \\ fs [] \\ Cases_on `fl` \\ fs [])
   \\ fs []
-  \\ Cases_on `q = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `q = SOME (Halt 1w)` \\ fs []
   >- (* NES arm: alloc/Replicate fails; only the ffi is preserved. *)
      (qpat_x_assum `Abbrev (twAbv = _)`
         (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def])
@@ -8423,9 +8423,9 @@ Theorem AllocVar_thm_binary[local]:
     2 * i < dimword (:'a) ∧
     evaluate (AllocVar c limit (sptree$list_insert [a1; a2] x'), t) = (q,r) ∧
     limit < dimword (:'a) DIV 8 ⇒
-    (q = SOME NotEnoughSpace ⇒
+    (q = SOME (Halt 1w) ⇒
        r.ffi = s.ffi) ∧
-    (q ≠ SOME NotEnoughSpace ⇒
+    (q ≠ SOME (Halt 1w) ⇒
        i < limit ∧
        state_rel c l1 l2
          (s with <|locals := xa; space := i + 1|>) r NONE locs ∧
@@ -8536,7 +8536,7 @@ Proof
         \\ fs [state_rel_def,EVAL ``good_dimindex (:'a)``,dimword_def])
   \\ disch_then drule
   \\ strip_tac
-  \\ Cases_on `q' = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `q' = SOME (Halt 1w)` \\ fs []
   \\ qmatch_asmsub_rename_tac `evaluate (AllocVar _ _ _,_) = (NONE,ralloc)`
   \\ rveq \\ fs []
   \\ simp[list_Seq_def]

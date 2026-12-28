@@ -137,7 +137,7 @@ Theorem evaluate_comp_Inst:
     state_rel i' s1 t1 ∧
     evaluate (comp i' (Inst i),t with clock := ck + t.clock) =
     (r,t1 with stack_space := k1) ∧
-    (r ≠ SOME TimeOut ∧ r ≠ SOME (Halt (Word 2w)) ⇒
+    (r ≠ SOME TimeOut ∧ r ≠ SOME (Halt 2w) ⇒
      k1 = t1.stack_space)
 Proof
   rw [] \\ reverse simple_case
@@ -153,12 +153,12 @@ Theorem comp_correct:
         state_rel i s1 t1 /\
         evaluate (stack_rawcall$comp_top i p,t with clock := t.clock + ck) =
           (r,t1 with stack_space := k1) /\
-        (r <> SOME TimeOut /\ r <> SOME (Halt (Word 2w)) ==> k1 = t1.stack_space)) /\
+        (r <> SOME TimeOut /\ r <> SOME (Halt 2w) ==> k1 = t1.stack_space)) /\
      (?ck t1 k1.
         state_rel i s1 t1 /\
         evaluate (stack_rawcall$comp i p,t with clock := t.clock + ck) =
           (r,t1 with stack_space := k1) /\
-        (r <> SOME TimeOut /\ r <> SOME (Halt (Word 2w)) ==> k1 = t1.stack_space))
+        (r <> SOME TimeOut /\ r <> SOME (Halt 2w) ==> k1 = t1.stack_space))
 Proof
   recInduct evaluate_ind \\ rpt conj_tac \\ rpt gen_tac
   \\ strip_tac \\ simp [comp_top_def]

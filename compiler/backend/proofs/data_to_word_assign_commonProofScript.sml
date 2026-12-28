@@ -680,7 +680,7 @@ Theorem evaluate_BignumHalt2:
    state_rel c l1 l2 s t NONE locs /\
     get_var reg t = SOME (Word w) ==>
     ∃r. (evaluate (BignumHalt reg,t) =
-          if w ' 0 then (SOME NotEnoughSpace,r)
+          if w ' 0 then (SOME (Halt 1w),r)
           else (NONE,t)) ∧ r.ffi = s.ffi ∧ t.ffi = s.ffi
 Proof
   fs [BignumHalt_def,wordSemTheory.evaluate_def,word_exp_rw,
@@ -839,9 +839,9 @@ Theorem assign_goal = ASSUME
    do_app op vals x = Rval (v,s2) ==>
    ?q r.
      evaluate (FST (assign c n l err dest op args names_opt),t) = (q,r) ∧
-     (q = SOME NotEnoughSpace ==>
+     (q = SOME (Halt 1w) ==>
       r.ffi = t.ffi) ∧
-     (q <> SOME NotEnoughSpace ==>
+     (q <> SOME (Halt 1w) ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE)``;
 
 val assign_thm_goal = concl assign_goal;
@@ -856,9 +856,9 @@ Theorem assign_link_goal = ASSUME
    do_app op vals x = Rval (v,s2) ==>
    ?q r.
      evaluate (FST (assign c n l err dest op args names_opt),t) = (q,r) ∧
-     (q = SOME NotEnoughSpace ==>
+     (q = SOME (Halt 1w) ==>
       r.ffi = t.ffi) ∧
-     (q <> SOME NotEnoughSpace ==>
+     (q <> SOME (Halt 1w) ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE ∧
       ptr_eq_link c s2 r)``;
 

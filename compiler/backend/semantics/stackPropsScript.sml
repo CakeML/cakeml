@@ -285,7 +285,7 @@ Theorem alloc_no_grow:
           (case has_space w s.store of
            | NONE => (SOME Error, s)
            | SOME T => (NONE,s)
-           | SOME F => (SOME (Halt (Word 1w)),empty_env s)))
+           | SOME F => (SOME (Halt 1w),empty_env s)))
 Proof
    srw_tac[][alloc_def] >> CASE_TAC >> simp[] >>
    `~x.heap_grow` by (gvs[gc_def,set_store_def,AllCaseEqs()]) >>
@@ -807,7 +807,6 @@ Proof
     gvs [evaluate_def,get_var_def,AllCaseEqs()]
     \\ pairarg_tac \\ gvs [] \\ rw [] \\ gvs [])
   \\ full_simp_tac(srw_ss())[evaluate_def,get_var_def,clock_neutral_def]
-  THEN1 (every_case_tac \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[])
   THEN1 (every_case_tac \\ imp_res_tac inst_clock_neutral \\ full_simp_tac(srw_ss())[])
   THEN1 (Cases_on `evaluate (c1,s)` \\ full_simp_tac(srw_ss())[LET_THM] \\ every_case_tac \\ full_simp_tac(srw_ss())[])
   \\ `get_var_imm ri (s with clock := c) = get_var_imm ri s` by
@@ -1218,8 +1217,6 @@ Definition reg_bound_inst_def[simp]:
 End
 
 Definition reg_bound_def:
-  (reg_bound (Halt v1) k <=>
-     v1 < k) /\
   (reg_bound (Raise v1 _) k <=>
      v1 < k) /\
   (reg_bound (Get v1 n) k <=>
@@ -1243,7 +1240,6 @@ Definition reg_bound_def:
      reg_bound p1 k /\ reg_bound p2 k) /\
   (reg_bound (Loop p1) k <=>
      reg_bound p1 k) /\
-  (reg_bound (Halt n) k <=> n < k) /\
   (reg_bound (FFI ffi_index ptr' len' ptr2' len2' ret') k <=>
      ptr' < k /\ len' < k /\ ptr2' < k /\ len2' < k /\ ret' < k) /\
   (reg_bound (Call x1 dest x2 _) k <=>
@@ -1281,7 +1277,6 @@ Definition call_args_def:
      call_args p2 ptr len ptr2 len2 ret) /\
   (call_args (Loop p1) ptr len ptr2 len2 ret <=>
      call_args p1 ptr len ptr2 len2 ret) /\
-  (call_args (Halt n) ptr len ptr2 len2 ret <=> (n = ptr)) /\
   (call_args (FFI ffi_index ptr' len' ptr2' len2' ret') ptr len ptr2 len2 ret <=>
      ptr' = ptr /\ len' = len /\ ptr2' = ptr2 /\ len2' = len2 /\ ret' = ret) /\
   (call_args (Call x1 _ x2 _) ptr len ptr2 len2 ret <=>

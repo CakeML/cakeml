@@ -1049,7 +1049,7 @@ Theorem AnyArith_thm:
      int_op op_index i j = SOME v ==>
      ?q r new_c.
        evaluate (AnyArith_code c,t) = (q,r) /\
-       if q = SOME NotEnoughSpace then
+       if q = SOME (Halt 1w) then
          r.ffi = t.ffi
        else
          ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
@@ -1116,7 +1116,7 @@ Proof
     \\ fs [get_vars_SOME_IFF_data]
     \\ imp_res_tac state_rel_IMP_num_size_limit \\ rfs []
     \\ fs [state_rel_def,good_dimindex_def] \\ rfs [dimword_def] \\ NO_TAC)
-  \\ strip_tac \\ Cases_on `res = SOME NotEnoughSpace` \\ fs []
+  \\ strip_tac \\ Cases_on `res = SOME (Halt 1w)` \\ fs []
   THEN1 (fs [state_rel_def])
   \\ qpat_x_assum `w2n w1 DIV 2 + 1 = _` assume_tac
   \\ `il + (jl + 1) < 2 ** c.len_size` by
@@ -2061,8 +2061,8 @@ Theorem eval_Call_Arith:
               (Call (SOME ([1],adjust_sets (get_names names_opt),Skip,n,l))
                 (SOME (Arith_location index))
                 [adjust_var a1; adjust_var a2] NONE),t)) = (q,r') ∧
-        (q = SOME NotEnoughSpace ⇒ r'.ffi = s.ffi) ∧
-        (q ≠ SOME NotEnoughSpace ⇒
+        (q = SOME (Halt 1w) ⇒ r'.ffi = s.ffi) ∧
+        (q ≠ SOME (Halt 1w) ⇒
          state_rel c l1 l2
            (x with
             <|locals := insert dest (Number r) x.locals; space := 0|>)
@@ -2171,7 +2171,7 @@ Proof
            call_env_def,wordSemTheory.call_env_def]
   \\ disch_then (qspecl_then [`l2`,`l1`] strip_assume_tac)
   \\ fs []
-  \\ Cases_on `q' = SOME NotEnoughSpace`
+  \\ Cases_on `q' = SOME (Halt 1w)`
   >- fs []
   \\ fs []
   \\ rpt_drule state_rel_pop_env_IMP

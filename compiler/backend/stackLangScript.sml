@@ -64,7 +64,7 @@ Datatype:
        | StackGetSize num       (* used when installing exc handler *)
        | StackSetSize num       (* used by implementation of raise *)
        | BitmapLoad num num     (* load word from read-only region *)
-       | Halt num
+       | Halt word8
        | Malloc num num         (* reg with size in and address out, ret_addr *)
        | Free num num           (* reg with address, ret_addr *)
 End

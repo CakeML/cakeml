@@ -1366,7 +1366,7 @@ Proof
   \\ disch_then (qspecl_then [`x`,`SOME x'`,`n`,`l`,`n2`,`n1`,`dest`,`a2'`,`a1'`] mp_tac)
   \\ impl_tac >- (simp [Abbr`t4`] \\ fs [])
   \\ disch_then (strip_assume_tac o SPEC_ALL) \\ simp []
-  \\ Cases_on `q = SOME NotEnoughSpace` \\ fs [set_var_def]
+  \\ Cases_on `q = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
 Theorem small_int_w2i_Smallnum_sub:
@@ -1498,7 +1498,7 @@ Proof
   \\ disch_then (qspecl_then [`x`,`SOME x'`,`n`,`l`,`n2`,`n1`,`dest`,`a2'`,`a1'`] mp_tac)
   \\ impl_tac >- (simp [Abbr`t4`] \\ fs [])
   \\ disch_then (strip_assume_tac o SPEC_ALL) \\ simp []
-  \\ Cases_on `q = SOME NotEnoughSpace` \\ fs [set_var_def]
+  \\ Cases_on `q = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
 Theorem quad_times_div_half_double:
@@ -1987,7 +1987,7 @@ Proof
       \\ disch_then kall_tac
       \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
         (strip_assume_tac o REWRITE_RULE [state_rel_thm])
-      \\ Cases_on `call_result = SOME NotEnoughSpace` \\ fs [set_var_def])
+      \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def])
     \\ simp []
     \\ `~(small_int (dimindex (:'a)) i1 /\ 0 <= i1 /\
           small_int (dimindex (:'a)) i2 /\ 0 <= i2 /\
@@ -2016,7 +2016,7 @@ Proof
     \\ disch_then kall_tac
     \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
       (strip_assume_tac o REWRITE_RULE [state_rel_thm])
-    \\ Cases_on `call_result = SOME NotEnoughSpace` \\ fs [set_var_def])
+    \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def])
   \\ qmatch_asmsub_rename_tac `cut_state_opt (SOME retained_names) s = SOME x`
   \\ qmatch_asmsub_rename_tac
        `dataSem$get_var left_arg s.locals = SOME (Number i1)`
@@ -2121,7 +2121,7 @@ Proof
   \\ simp [Once wordSemTheory.evaluate_def]
   \\ qpat_x_assum `_ = (_,_)` mp_tac
   \\ simp [list_Seq_def] \\ disch_then kall_tac
-  \\ Cases_on `call_result = SOME NotEnoughSpace` \\ fs [set_var_def]
+  \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
 
@@ -2290,7 +2290,7 @@ Proof
     \\ disch_then kall_tac
     \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
       (strip_assume_tac o REWRITE_RULE [state_rel_thm])
-    \\ Cases_on `call_result = SOME NotEnoughSpace` \\ fs [set_var_def])
+    \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def])
   \\ qmatch_asmsub_rename_tac `cut_state_opt (SOME retained_names) s = SOME x`
   \\ qmatch_asmsub_rename_tac
        `dataSem$get_var left_arg s.locals = SOME (Number i1)`
@@ -2395,7 +2395,7 @@ Proof
   \\ simp [Once wordSemTheory.evaluate_def]
   \\ qpat_x_assum `_ = (_,_)` mp_tac
   \\ simp [list_Seq_def] \\ disch_then kall_tac
-  \\ Cases_on `call_result = SOME NotEnoughSpace` \\ fs [set_var_def]
+  \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
 

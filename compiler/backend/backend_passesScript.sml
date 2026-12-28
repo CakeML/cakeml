@@ -321,7 +321,7 @@ Definition to_lab_all_def:
     let ps = ps ++ [(«after stack_remove»,Stack prog)] in
     let prog = stack_names$compile stack_conf.reg_names prog in
     let ps = ps ++ [(«after stack_names»,Stack prog)] in
-    let p = MAP prog_to_section prog in
+    let p = MAP (prog_to_section (find_name stack_conf.reg_names 1)) prog in
     let ps = ps ++ [(«after stack_to_lab»,Lab p)] in
       ((ps: (mlstring # any_prog) list),bm:num list,c,p:labLang$prog)
 End
@@ -381,7 +381,7 @@ Definition from_stack_all_def:
     let ps = ps ++ [(«after stack_remove»,Stack prog)] in
     let prog = stack_names$compile stack_conf.reg_names prog in
     let ps = ps ++ [(«after stack_names»,Stack prog)] in
-    let p = MAP prog_to_section prog in
+    let p = MAP (prog_to_section (find_name stack_conf.reg_names 1)) prog in
     let ps = ps ++ [(«after stack_to_lab»,Lab p)] in
       from_lab_all ps asm_conf c p bm
 End

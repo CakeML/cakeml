@@ -1125,7 +1125,7 @@ Proof
          (fs [Abbr`tt`,lookup_insert,Abbr`ll`]
           \\ fs [good_dimindex_def,dimword_def])
         \\ strip_tac
-        \\ Cases_on `aa1 = SOME NotEnoughSpace` \\ fs []
+        \\ Cases_on `aa1 = SOME (Halt 1w)` \\ fs []
         >- simp [Abbr `s3`, call_env_def, push_env_def, dataSemTheory.dec_clock_def]
         \\ rveq \\ fs []
           \\ qabbrev_tac `new_sp = w2n ww11 DIV 2 + 1`
@@ -1499,7 +1499,7 @@ Theorem FromList_thm:
     do_app (BlockOp (FromList tag)) [v1; v2] s1 = Rval (v,s2) ==>
     ?q r new_c.
       evaluate (FromList_code c,t) = (q,r) /\
-      if q = SOME NotEnoughSpace then
+      if q = SOME (Halt 1w) then
         r.ffi = t.ffi
       else
         ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
@@ -1919,7 +1919,7 @@ Proof
                wordSemTheory.dec_clock_def, wordSemTheory.state_component_equality]
         \\ pairarg_tac \\ fs [])
   \\ fs []
-  \\ Cases_on `q = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `q = SOME (Halt 1w)` \\ fs []
   >- (* FromListNES arm *)
    (qpat_x_assum `Abbrev (twAbv = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def])
     \\ simp [wordSemTheory.call_env_def, wordSemTheory.push_env_def,

@@ -576,7 +576,7 @@ Theorem grow_code_thm:
   arch_width_bits aw = dimindex (:'a) ∧ good_dimindex (:'a) ⇒
   ∃ck regs1.
     evaluate (grow_code aw, (s:('a,'c,'b)stackSem$state) with clock := s.clock + ck) =
-      ((if r = NONE then SOME (Halt (Word 1w)) else NONE),
+      ((if r = NONE then SOME (Halt 1w) else NONE),
        (if r = NONE then empty_env else I)
          (s with <| memory := m1; mdomain := dm1; store := st1;
                     malloc_state := mst1; malloc_oracle := orc1;
@@ -1975,7 +1975,7 @@ Theorem alloc_correct_lemma_Simple:
            <| use_store := T; use_stack := T; use_alloc := F;
               code := fromAList (compile aw c (toAList s.code));
               regs := l2; gc_fun := anything |>) /\
-       (r <> NONE ==> r = SOME (Halt (Word 1w))) /\
+       (r <> NONE ==> r = SOME (Halt 1w)) /\
        t.regs SUBMAP l2 /\
        (r = NONE ==> FLOOKUP l2 0 = SOME ret)
 Proof
@@ -4952,7 +4952,7 @@ Theorem alloc_correct_lemma_Generational:
            <| use_store := T; use_stack := T; use_alloc := F;
               code := fromAList (compile aw c (toAList s.code));
               regs := l2; gc_fun := anything |>) /\
-       (r <> NONE ==> r = SOME (Halt (Word 1w))) /\
+       (r <> NONE ==> r = SOME (Halt 1w)) /\
        t.regs SUBMAP l2 /\
        (r = NONE ==> FLOOKUP l2 0 = SOME ret)
 Proof
@@ -5380,7 +5380,7 @@ Theorem alloc_correct_lemma_None:
            <| use_store := T; use_stack := T; use_alloc := F;
               code := fromAList (compile aw c (toAList s.code));
               regs := l2; gc_fun := anything |>) /\
-       (r <> NONE ==> r = SOME (Halt (Word 1w))) /\
+       (r <> NONE ==> r = SOME (Halt 1w)) /\
        t.regs SUBMAP l2 /\
        (r = NONE ==> FLOOKUP l2 0 = SOME ret)
 Proof
@@ -5443,7 +5443,7 @@ Theorem alloc_correct_lemma:
            <| use_store := T; use_stack := T; use_alloc := F;
               code := fromAList (compile aw c (toAList s.code));
               regs := l2; gc_fun := anything |>) /\
-       (r <> NONE ==> r = SOME (Halt (Word 1w))) /\
+       (r <> NONE ==> r = SOME (Halt 1w)) /\
        t.regs SUBMAP l2 /\
        (r = NONE ==> FLOOKUP l2 0 = SOME ret)
 Proof

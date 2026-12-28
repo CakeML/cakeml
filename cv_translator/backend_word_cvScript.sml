@@ -96,7 +96,7 @@ val _ = stack_to_labTheory.loop_jump_target_def |> cv_trans;
 
 val pre = stack_to_labTheory.flatten_def |> cv_trans_pre "";
 Theorem stack_to_lab_flatten_pre[cv_pre,local]:
-  ∀t p n m cs bs. stack_to_lab_flatten_pre t p n m cs bs
+  ∀hr t p n m cs bs. stack_to_lab_flatten_pre hr t p n m cs bs
 Proof
   ho_match_mp_tac stack_to_labTheory.flatten_ind \\ rw [] \\ simp [Once pre]
 QED
@@ -113,7 +113,6 @@ val _ = stack_namesTheory.prog_comp_def |> prog_spec |> cv_trans;
 val _ = stack_namesTheory.compile_def |> prog_spec |> cv_auto_trans;
 val _ = stack_removeTheory.word_offset_def |> cv_trans;
 val _ = stack_removeTheory.store_offset_def |> cv_trans;
-val _ = stack_removeTheory.halt_inst_def |> cv_trans;
 val _ = stack_removeTheory.single_stack_alloc_def |> cv_auto_trans;
 val _ = stack_removeTheory.stack_alloc_def |> cv_auto_trans;
 val _ = stack_removeTheory.single_stack_free_def |> cv_auto_trans;

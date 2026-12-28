@@ -964,93 +964,6 @@ Proof
   simp[PAIR_FST_SND_EQ]
 QED
 
-Theorem no_alloc_word_evaluate:
-  ∀prog s res t.
-  wordSem$evaluate (prog,s) = (res,t) ∧
-  no_install_code s.code ∧ no_alloc_code s.code ∧
-  no_install prog ∧ no_alloc prog ⇒
-  res ≠ SOME NotEnoughSpace
-Proof
-  recInduct (name_ind_cases [] wordSemTheory.evaluate_ind)>>
-  rw[wordConvsTheory.no_alloc_def,
-     wordConvsTheory.no_install_def,
-     wordConvsTheory.no_mt_def,
-     wordSemTheory.evaluate_def]
-  >~ [`Case (Call _ _ _ _, _)`]
-  >- (
-    fs [CaseEq "option", CaseEq "word_loc", CaseEq "bool"] >> gvs [] >>
-    fs [CaseEq "prod"] >> gvs [] >>
-    drule wordPropsTheory.no_alloc_find_code >>
-    drule_at (Pos (el 2)) wordPropsTheory.no_install_find_code >>
-    CCONTR_TAC >> gs [] >>
-    fs [CaseEq "option", CaseEq "bool", CaseEq "prod"] >>
-    imp_res_tac wordPropsTheory.no_install_evaluate_const_code >>
-    gvs [] >>
-    fs[AllCaseEqs (), UNCURRY_eq_pair, wordSemTheory.set_var_def,
-       wordSemTheory.pop_env_def] >> gvs []
-  )
-  >~ [`Case (ShareInst op _ _, _)`]
-  >- (
-    fs [CaseEq "option", CaseEq "word_loc"] >>
-    Cases_on `op` >>
-    gs[wordSemTheory.share_inst_def,
-         wordSemTheory.sh_mem_load_def, wordSemTheory.sh_mem_load_byte_def,
-         wordSemTheory.sh_mem_store_def, wordSemTheory.sh_mem_store_byte_def,
-         wordSemTheory.sh_mem_load16_def, wordSemTheory.sh_mem_store16_def,
-         wordSemTheory.sh_mem_load32_def, wordSemTheory.sh_mem_store32_def,
-         ffiTheory.call_FFI_def]>>
-    every_case_tac>>
-    fs[wordSemTheory.sh_mem_set_var_def,
-         wordSemTheory.set_var_def, wordSemTheory.flush_state_def]>>
-    gvs[]
-  )
-  >~ [`Case (Loop _ _ _, _)`]
-  >- (
-    CCONTR_TAC >> fs[] >>
-    gvs[AllCaseEqs(), UNCURRY_eq_pair] >>
-    imp_res_tac wordPropsTheory.cut_state_const >>
-    imp_res_tac wordPropsTheory.no_install_evaluate_const_code >>
-    gs[wordSemTheory.STOP_def, wordConvsTheory.no_install_def,
-       wordConvsTheory.no_alloc_def] >>
-    Cases_on `res` >> gvs[wordSemTheory.exit_loop_def] >>
-    rename1 `SOME r` >>
-    Cases_on `r` >>
-    gvs[wordSemTheory.exit_loop_def, wordSemTheory.cont_loop_def]
-  )
-  >>
-  CCONTR_TAC>> fs[]>>
-  fs[AllCaseEqs (), UNCURRY_eq_pair]>>
-  imp_res_tac wordPropsTheory.no_install_evaluate_const_code>>
-  gs[]
-QED
-
-Theorem panLang_wordSem_neq_NotEnoughSpace:
-  evaluate (Call NONE (SOME start) [0] NONE, s with clock := k) = (res, t) ∧
-  ALL_DISTINCT (MAP FST (functions pan_code)) ∧
-  word_to_word_compile c.word_to_word_conf mc.target.config
-                       (add_metadata empty_metadata
-    (pan_to_word_compile_prog mc.target.config.ISA pan_code)) = (col,wprog) ∧
-  s.code = fromAList wprog ⇒
-  res ≠ SOME NotEnoughSpace
-Proof
-  rw[]>>
-  qmatch_asmsub_abbrev_tac ‘wordSem$evaluate (prg, _) = _’ >>
-  ‘no_install prg /\ no_alloc prg /\ no_mt prg’
-    by gs[wordConvsTheory.no_alloc_def, wordConvsTheory.no_install_def,
-          wordConvsTheory.no_mt_def, Abbr ‘prg’]>>
-  qmatch_asmsub_abbrev_tac ‘word_to_word_compile _ _ (add_metadata _ wprog0)’>>
-  qpat_x_assum ‘Abbrev (_ = _)’ (assume_tac o GSYM o REWRITE_RULE [markerTheory.Abbrev_def])>>
-  ‘ALL_DISTINCT (MAP FST wprog0)’
-    by (drule pan_to_wordProofTheory.first_compile_prog_all_distinct>>
-        strip_tac>>gvs[])>>
-  drule_then irule no_alloc_word_evaluate >>
-  imp_res_tac pan_to_word_compile_prog_no_install_code>>
-  imp_res_tac pan_to_word_compile_prog_no_alloc_code>>
-  imp_res_tac pan_to_word_compile_prog_no_mt_code>>
-  drule word_to_word_compile_no_install_no_alloc>>
-  simp []
-QED
-
 Theorem inst_stack_size_const_panLang:
   ∀i s t.
   wordSem$inst i s = SOME t ==>
@@ -1868,7 +1781,7 @@ Proof
 
   (* introduce init_code_thm *)
   ‘lookup stack_err_lab ssx.code =
-     SOME (halt_inst 2,Metadata (implode "_Halt2") [Stub])’
+     SOME (Halt 2w,Metadata (implode "_Halt2") [Stub])’
     by
     (gs[Abbr ‘ssx’]>>
      gs[lookup_fromAList,stack_removeTheory.compile_def]>>

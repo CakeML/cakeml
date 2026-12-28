@@ -355,8 +355,7 @@ Proof
   >~ [‘StoreConsts’] >- (gvs [evaluate_def,Once comp_def,rename_state_def])
   >~ [‘OpCurrHeap’] >- (gvs [evaluate_def,Once comp_def,rename_state_def])
   >~ [‘Halt’] >- (
-    fs [evaluate_def,Once comp_def] \\ rpt var_eq_tac \\ CASE_TAC \\ fs []
-                    \\ rw [] \\ fs [rename_state_def,empty_env_def])
+    gvs [evaluate_def,Once comp_def,rename_state_def,empty_env_def])
   >~ [‘Inst’] >- (
     fs [evaluate_def,Once comp_def] >>
       every_case_tac >> fs[] >> rveq >> fs[] >>

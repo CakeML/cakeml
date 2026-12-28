@@ -7104,7 +7104,7 @@ Proof
   \\ gvs [MEM_FILTER] \\ metis_tac []
 QED
 
-(* Root-set-generalised alloc chain: the _gen theorems bound the NotEnoughSpace
+(* Root-set-generalised alloc chain: the _gen theorems bound the Halt 1w
    heap usage over any roots2 with PERM roots2 (dups ++ canonical roots) and
    set dups SUBSET roots.  alloc_lemma / AllocVar_thm are corollaries (dups:=[]);
    AllocVar_thm_nary supplies the args-prepended narrow cut as roots2. *)
@@ -7462,7 +7462,7 @@ Theorem word_alloc_no_grow:
            (case has_space w s of
             | NONE => (SOME Error, s)
             | SOME T => (NONE,s)
-            | SOME F => (SOME NotEnoughSpace,flush_state T s)))))
+            | SOME F => (SOME (Halt 1w),flush_state T s)))))
 Proof
   strip_tac \\ simp [wordSemTheory.alloc_def]
   \\ ntac 3 (TOP_CASE_TAC \\ simp [])
@@ -7522,9 +7522,9 @@ Theorem alloc_lemma:
     dataSem$cut_env names s.locals = SOME x /\
     alloc (alloc_size k) (adjust_sets names) t =
       ((q:'a result option),r) ==>
-    (q = SOME NotEnoughSpace ==>
+    (q = SOME (Halt 1w) ==>
      r.ffi = s.ffi) /\
-    (q <> SOME NotEnoughSpace ==>
+    (q <> SOME (Halt 1w) ==>
      state_rel c l1 l2 (s with <|locals := x; space := k|>) r NONE locs /\
      alloc_size k <> -1w:'a word /\
      FLOOKUP r.store (Temp 29w) = FLOOKUP t.store (Temp 29w) /\
@@ -7696,7 +7696,7 @@ QED
 
 Theorem evaluate_GiveUp:
    state_rel c l1 l2 s (t:('a,'c,'ffi) wordSem$state) NONE locs ==>
-    ?r. evaluate (GiveUp,t) = (SOME NotEnoughSpace,r) /\
+    ?r. evaluate (GiveUp,t) = (SOME (Halt 1w),r) /\
         r.ffi = s.ffi /\ t.ffi = s.ffi
 Proof
   fs [integer_wordTheory.i2w_minus_1,GiveUp_def,wordSemTheory.evaluate_def,wordSemTheory.word_exp_def]
@@ -7710,7 +7710,7 @@ Proof
   \\ pop_assum (fn th => fs [th])
   \\ drule (alloc_lemma |> Q.INST [`names`|->`LN`,`k`|->`dimword(:'a)`] |> GEN_ALL)
   \\ fs [dataSemTheory.cut_env_def,set_var_def]
-  \\ Cases_on `q = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `q = SOME (Halt 1w)` \\ fs []
   \\ CCONTR_TAC \\ fs []
   \\ rpt var_eq_tac
   \\ fs [state_rel_def]
@@ -7759,8 +7759,8 @@ Theorem alloc_fail:
   good_dimindex (:α) ∧ state_rel c l1 l2 ^s t NONE locs ∧
   dataSem$cut_env names s.locals = SOME x ∧
   alloc (-1w:'a word) (adjust_sets names) t = (q,r) ⇒
-  (q = SOME NotEnoughSpace ⇒ r.ffi = s.ffi) ∧
-  q = SOME NotEnoughSpace
+  (q = SOME (Halt 1w) ⇒ r.ffi = s.ffi) ∧
+  q = SOME (Halt 1w)
 Proof
   metis_tac [alloc_fail_lemma]
 QED
@@ -7983,8 +7983,8 @@ Theorem AllocVar_thm:
     get_var 1 t = SOME (Word w) /\
     evaluate (AllocVar c limit names,t) = (q,r) /\
     limit < dimword (:'a) DIV 8 ==>
-    (q = SOME NotEnoughSpace ==> r.ffi = s.ffi) /\
-    (q <> SOME NotEnoughSpace ==>
+    (q = SOME (Halt 1w) ==> r.ffi = s.ffi) /\
+    (q <> SOME (Halt 1w) ==>
       w2n w DIV 2 < limit /\
       state_rel c l1 l2 (s with <|locals := x; space := w2n w DIV 2 + 1|>) r NONE locs /\
       FLOOKUP r.store (Temp 29w) = FLOOKUP t.store (Temp 29w) /\
@@ -8135,7 +8135,7 @@ Proof
   \\ pairarg_tac \\ gvs []
   \\ disch_then drule
   \\ strip_tac \\ gvs []
-  \\ Cases_on ‘res = SOME NotEnoughSpace’ \\ gvs []
+  \\ Cases_on ‘res = SOME (Halt 1w)’ \\ gvs []
   \\ qpat_assum ‘state_rel c l1 l2 _ _ _ _’ mp_tac
   \\ simp_tac bool_ss [Once state_rel_def]
   \\ strip_tac
@@ -8162,9 +8162,9 @@ Theorem AllocVar_thm_nary:
     2 * i < dimword (:'a) /\
     evaluate (AllocVar c limit (sptree$list_insert args x'), t) = (q,r) /\
     limit < dimword (:'a) DIV 8 ==>
-    (q = SOME NotEnoughSpace ==>
+    (q = SOME (Halt 1w) ==>
        r.ffi = s.ffi) /\
-    (q <> SOME NotEnoughSpace ==>
+    (q <> SOME (Halt 1w) ==>
        i < limit /\
        state_rel c l1 l2
          (s with <|locals := xa; space := i + 1|>) r NONE locs /\

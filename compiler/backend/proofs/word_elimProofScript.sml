@@ -994,6 +994,7 @@ Proof
       simp[wordSemTheory.evaluate_def] >> rw[] >>
       fs[word_state_rel_def, dest_result_loc_def]
   )
+  >~ [`wordLang$Halt`] >- suspend "Halt"
   >~ [`Call`] >- suspend "Call"
   >~ [`ShareInst`] >- suspend "ShareInst"
   >~ [`FFI`] >- suspend "FFI"
@@ -1017,6 +1018,14 @@ Proof
   >~ [`Alloc`] >- suspend "Alloc"
   >~ [`Skip`] >- suspend "Skip"
   >~ [`PtrEq`] >- suspend "PtrEq"
+QED
+
+Resume word_removal_lemma[Halt]:
+  simp[wordSemTheory.evaluate_def] >> rw[] >>
+  fs[flush_state_def] >> rw[word_state_rel_def] >>
+  rw[find_loc_state_def, domain_union, get_locals_def, get_stack_def,
+     get_store_def] >>
+  fs[domain_find_loc_state, SUBSET_DEF, dest_result_loc_def]
 QED
 
 Resume word_removal_lemma[Skip]:

@@ -2426,8 +2426,8 @@ Proof
   \\ rpt (pairarg_tac \\ fs [])
   \\ rw [] \\ rveq \\ fs []
   \\ simp[stack_to_labTheory.compile_no_stubs_def, good_code_def]
-  \\ qmatch_goalsub_abbrev_tac`MAP prog_to_section ppg`
-  \\ `stack_to_labProof$labels_ok (MAP prog_to_section ppg)`
+  \\ qmatch_goalsub_abbrev_tac`MAP (prog_to_section hr) ppg`
+  \\ `stack_to_labProof$labels_ok (MAP (prog_to_section hr) ppg)`
   by suspend "labels"
   \\ drule labels_ok_imp
   \\ simp[]
@@ -2459,6 +2459,10 @@ Resume good_code_lab_oracle[encoding]:
     fs [backend_config_ok_def]
     \\ irule prog_to_section_asm_insts_ok
     \\ simp[Abbr`ppg`]
+    \\ reverse conj_tac >- (
+      drule cake_orac_config_eqs \\ strip_tac
+      \\ fs [markerTheory.Abbrev_def, stack_namesTheory.names_ok_def,
+             EVERY_GENLIST, asmTheory.reg_ok_def])
     \\ irule stack_namesProofTheory.stack_names_stack_asm_ok
     \\ drule cake_orac_config_eqs
     \\ strip_tac
@@ -2511,7 +2515,7 @@ Resume good_code_lab_oracle[disjoint]:
     \\ drule_then irule DISJOINT_SUBSET
     \\ simp [Abbr `ppg`]
     \\ simp [cake_orac_def, compile_inc_progs_defs, stack_to_labTheory.compile_no_stubs_def]
-    \\ qmatch_goalsub_abbrev_tac`MAP prog_to_section ps`
+    \\ qmatch_goalsub_abbrev_tac`MAP (prog_to_section hr) ps`
     \\ simp [labPropsTheory.get_code_labels_def]
     \\ simp [SUBSET_DEF, MEM_MAP, PULL_EXISTS]
     \\ simp [stack_to_labTheory.prog_to_section_def, UNCURRY, PULL_EXISTS,
@@ -2923,7 +2927,7 @@ Definition backend_from_data_tuple_cc_def:
               (λ(bytes,cfg).
                 (bytes,append (FST bm),(SND bm,cfg)))
               (compile asm_conf cfg
-                (MAP prog_to_section
+                (MAP (prog_to_section (find_name c.stack_conf.reg_names 1))
                   (MAP
                     (prog_comp c.stack_conf.reg_names)
                     (MAP
@@ -3963,6 +3967,12 @@ Proof
   simp[lab_to_targetProofTheory.make_init_def]
 QED
 
+Theorem lab_make_init_ptr_reg[local,simp]:
+  (lab_to_targetProof$make_init a b c d e f g h i j k l).ptr_reg = a.ptr_reg
+Proof
+  simp[lab_to_targetProofTheory.make_init_def]
+QED
+
 Theorem IMP_init_state_ok_any[local]:
   4 < kkk /\
   (bitmaps:'a word list) = 4w::t ∧
@@ -4427,6 +4437,7 @@ Resume compile_correct_evalSem[data_word]:
                ensure_fp_conf_ok_def,full_make_init_compile,
                lab_make_init_compile,
                Abbr`stoff`]
+      \\ `find_name c.stack_conf.reg_names 1 = mc.ptr_reg` by fs[mc_init_ok_def]
       \\ rpt (pairarg_tac \\ fs [])
       \\ drule MAP_upper_n2w_eq_upper_w2w
       \\ disch_then (fn th => simp [th,OPTION_MAP_COMPOSE,o_DEF,LAMBDA_PROD,PAIR_MAP])) \\
@@ -4501,6 +4512,7 @@ Resume compile_correct_evalSem[data_word]:
              ensure_fp_conf_ok_def,full_make_init_compile,
              lab_make_init_compile,
              Abbr`stoff`]
+    \\ `find_name c.stack_conf.reg_names 1 = mc.ptr_reg` by fs[mc_init_ok_def]
     \\ rpt (pairarg_tac \\ fs [])
     \\ drule MAP_upper_n2w_eq_upper_w2w
     \\ disch_then (fn th => simp [th,OPTION_MAP_COMPOSE,o_DEF,LAMBDA_PROD,PAIR_MAP]) ) \\
@@ -4816,6 +4828,7 @@ Resume compile_correct_evalSem[stack_init]:
     \\ simp[full_make_init_compile, Abbr`lab_st`]
     \\ fs[lab_make_init_compile]
     \\ simp[append_def]
+    \\ `find_name c.stack_conf.reg_names 1 = mc.ptr_reg` by fs[mc_init_ok_def]
     \\ rpt (pairarg_tac \\ fs [])
     \\ drule MAP_upper_n2w_eq_upper_w2w
     \\ disch_then (fn th => simp [th,OPTION_MAP_COMPOSE,o_DEF,LAMBDA_PROD,PAIR_MAP])) \\
@@ -4933,6 +4946,7 @@ Resume compile_correct_evalSem[stack_init]:
     \\ fs[full_make_init_compile, Abbr`lab_st`]
     \\ fs[lab_make_init_compile]
     \\ simp[append_def]
+    \\ `find_name c.stack_conf.reg_names 1 = mc.ptr_reg` by fs[mc_init_ok_def]
     \\ rpt (pairarg_tac \\ fs [])
     \\ drule MAP_upper_n2w_eq_upper_w2w
     \\ disch_then (fn th => simp [th,OPTION_MAP_COMPOSE,o_DEF,LAMBDA_PROD,PAIR_MAP])) \\

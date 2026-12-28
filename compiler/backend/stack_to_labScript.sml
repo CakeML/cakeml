@@ -67,21 +67,22 @@ Overload "++"[local] = ``misc$Append``
    body never falls through, and so is the jump over the handler of a
    call whose return code never falls through. The return address of a
    call is the label l2 of the current section (stackLang code has
-   l1 = n). *)
+   l1 = n). Halt w loads the exit code w into register hr, which Exit
+   reads, and exits. *)
 local val flatten_quotation = `
-  flatten t p n m conts breaks =
+  flatten hr t p n m conts breaks =
     case p of
     | Inst Skip => (List [],F,m)
     | Inst a => (List [Ins (Asm a)],F,m)
-    | Halt _ => (List [Trm Exit NONE],T,m)
+    | stackLang$Halt w => (List [Ins (Asm (asm$Const hr (&w2n w))); Trm Exit NONE],T,m)
     | Seq p1 p2 =>
-        let (xs,nr1,m) = flatten F p1 n m conts breaks in
-        let (ys,nr2,m) = flatten F p2 n m conts breaks in
+        let (xs,nr1,m) = flatten hr F p1 n m conts breaks in
+        let (ys,nr2,m) = flatten hr F p2 n m conts breaks in
           if t then (xs ++ List [Lbl 1] ++ ys, nr1 ∨ nr2, m)
           else (xs ++ ys, nr1 ∨ nr2, m)
     | If c r ri p1 p2 =>
-        let (xs,nr1,m) = flatten F p1 n m conts breaks in
-        let (ys,nr2,m) = flatten F p2 n m conts breaks in
+        let (xs,nr1,m) = flatten hr F p1 n m conts breaks in
+        let (ys,nr2,m) = flatten hr F p2 n m conts breaks in
           if (p1 = Skip) /\ (p2 = Skip) then (List [],F,m)
           else if is_loop_jump p2 then
             (List [Trm (CondGoto (negate c,r,ri)
@@ -110,7 +111,7 @@ local val flatten_quotation = `
     | Loop p1 =>
         let cont_lab = m in
         let break_lab = m+1 in
-        let (xs,nr,m) = flatten F p1 n (m+2) (cont_lab :: conts) (break_lab :: breaks) in
+        let (xs,nr,m) = flatten hr F p1 n (m+2) (cont_lab :: conts) (break_lab :: breaks) in
           (List [Lbl cont_lab] ++ xs ++
            (if nr then List [Lbl break_lab]
             else List [Trm (Goto (Lab n cont_lab)) NONE; Lbl break_lab]),F,m)
@@ -121,13 +122,13 @@ local val flatten_quotation = `
     | RawCall n live => (List [Trm (Goto (Lab n 1)) (SOME live)],T,m)
     | Call NONE dest handler live => (List [compile_jump dest (SOME live)],T,m)
     | Call (SOME (p1,lr,l1,l2)) dest handler live =>
-        let (xs,nr1,m) = flatten F p1 n m conts breaks in
+        let (xs,nr1,m) = flatten hr F p1 n m conts breaks in
         let prefix = List [Ins (LocValue lr (Lab n l2));
                            compile_jump dest (SOME (insert lr () live)); Lbl l2] ++ xs in
         (case handler of
         | NONE => (prefix, nr1, m)
         | SOME (p2,k1,k2) =>
-            let (ys,nr2,m) = flatten F p2 n m conts breaks in
+            let (ys,nr2,m) = flatten hr F p2 n m conts breaks in
               if nr1 then (prefix ++ (List [Lbl k2] ++ ys), nr2, m+1)
               else
                 (prefix ++ (List [Trm (Goto (Lab n m)) NONE; Lbl k2] ++
@@ -144,7 +145,7 @@ local val flatten_quotation = `
 in
 val flatten_def = Define flatten_quotation;
 Theorem flatten_pmatch = Q.prove(
-  `∀p n m conts breaks.` @
+  `∀hr p n m conts breaks.` @
     (flatten_quotation |>
      map (fn QUOTE s => Portable.replace_string {from="case",to="pmatch"} s |> QUOTE
          | aq => aq)),
@@ -175,8 +176,8 @@ Definition is_Seq_def:
 End
 
 Definition prog_to_section_def:
-  prog_to_section (n,p,md) =
-    let (items,_,m) = (flatten T p n (next_lab p 2) [] []) in
+  prog_to_section hr (n,p,md) =
+    let (items,_,m) = (flatten hr T p n (next_lab p 2) [] []) in
       Section n (blocks_aux (SOME 0) [] (append (Append items
         (List [Lbl (if is_Seq p then m else 1)])))) md
 End
@@ -201,12 +202,12 @@ Definition compile_def:
    let prog = stack_remove$compile aw stack_conf.jump offset (is_gen_gc data_conf.gc_kind)
                 max_heap (malloc_heap_lim (arch_width_bits aw) data_conf) sp InitGlobals_location prog in
    let prog = stack_names$compile stack_conf.reg_names prog in
-     MAP prog_to_section prog
+     MAP (prog_to_section (find_name stack_conf.reg_names 1)) prog
 End
 
 Definition compile_no_stubs_def:
   compile_no_stubs aw f jump offset sp prog =
-  MAP prog_to_section
+  MAP (prog_to_section (find_name f 1))
     (stack_names$compile f
       (MAP (prog_comp aw jump offset sp)
         (MAP prog_comp prog)))

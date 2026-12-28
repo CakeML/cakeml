@@ -134,7 +134,7 @@ Theorem evaluate_BignumHalt:
    state_rel c l1 l2 s t NONE locs /\
     get_var reg t = SOME (Word w) ==>
     ∃r. (evaluate (BignumHalt reg,t) =
-          if w ' 0 then (SOME NotEnoughSpace,r)
+          if w ' 0 then (SOME (Halt 1w),r)
           else (NONE,t)) ∧ r.ffi = s.ffi ∧ t.ffi = s.ffi
 Proof
   fs [BignumHalt_def,wordSemTheory.evaluate_def,word_exp_rw,
@@ -934,7 +934,7 @@ Theorem assign_FFI_final:
    do_app (FFI i) vals x = Rerr(Rabort(Rffi_error f)) ==>
    ?q r.
      evaluate (FST (assign c n l err dest (FFI i) args names_opt),t) = (q,r) /\
-     q <> SOME NotEnoughSpace /\ r.ffi = t.ffi /\ q = SOME(FinalFFI f)
+     q <> SOME (Halt 1w) /\ r.ffi = t.ffi /\ q = SOME(FinalFFI f)
 Proof
   rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
