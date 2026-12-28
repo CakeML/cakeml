@@ -115,6 +115,15 @@ val add_lexparse_compset = computeLib.extend_compset
       ]
     end,
    computeLib.Defs
+    let open ml_doubleTheory in
+      [string_to_fp64_def
+      ,read_decimal_def
+      ,read_fraction_def
+      ,frac_to_bits_def
+      ,find_scale_compute
+      ]
+    end,
+   computeLib.Defs
     let open tokenUtilsTheory in
       [isInt_def
       ,isTyvarT_def
@@ -127,7 +136,7 @@ val add_lexparse_compset = computeLib.extend_compset
       ,destTyvarPT_def
       ,destLongidT_def
       ,destCharT_def
-      ,destRealT_def
+      ,destDoubleT_def
       ,isLongidT_def
       ,isWhitespaceT_def
       ,isString_def

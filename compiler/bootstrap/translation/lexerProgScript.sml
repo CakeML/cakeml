@@ -127,6 +127,53 @@ QED
 
 val _ = update_precondition read_ident_impl_pre;
 
+(* conversion of literals such as 4.0 to 64-bit floats *)
+
+val _ = cml_trans ml_doubleTheory.find_scale_def;
+val _ = cml_trans_pre "frac_to_bits_pre" ml_doubleTheory.frac_to_bits_def;
+
+Theorem find_scale_pos[local]:
+  ∀q s d s1 d1. find_scale q s d = (s1,d1) ∧ 0 < d ⇒ 0 < d1
+Proof
+  ho_match_mp_tac ml_doubleTheory.find_scale_ind >> rpt gen_tac >> strip_tac >>
+  simp [Once ml_doubleTheory.find_scale_def] >> rw [] >> gvs []
+QED
+
+Theorem frac_to_bits_pre[local]:
+  0 < d ⇒ frac_to_bits_pre n d
+Proof
+  rw [fetch "-" "frac_to_bits_pre_def"] >>
+  metis_tac [find_scale_pos, NOT_ZERO_LT_ZERO]
+QED
+
+val _ = use_sub_check true;
+val _ = cml_trans ml_doubleTheory.read_fraction_def;
+val _ = cml_trans ml_doubleTheory.read_decimal_def;
+val _ = use_sub_check false;
+val _ = cml_trans_pre "string_to_fp64_pre" ml_doubleTheory.string_to_fp64_def;
+
+Theorem read_fraction_pos[local]:
+  ∀cs n d n1 d1. ml_double$read_fraction cs n d = (n1,d1) ∧ 0 < d ⇒ 0 < d1
+Proof
+  Induct >> rw [ml_doubleTheory.read_fraction_def] >> res_tac >> gvs []
+QED
+
+Theorem read_decimal_pos[local]:
+  ∀cs n n1 d1. ml_double$read_decimal cs n = (n1,d1) ⇒ 0 < d1
+Proof
+  Induct >> rw [ml_doubleTheory.read_decimal_def] >>
+  imp_res_tac read_fraction_pos >> gvs [] >> res_tac
+QED
+
+Theorem string_to_fp64_pre[local]:
+  ∀s. string_to_fp64_pre s
+Proof
+  rw [fetch "-" "string_to_fp64_pre_def"] >>
+  metis_tac [frac_to_bits_pre, read_decimal_pos]
+QED
+
+val _ = update_precondition string_to_fp64_pre;
+
 val _ = cml_auto_trans_pre "next_token_impl_pre" next_token_impl_def;
 
 Theorem read_num_strlen[local]:

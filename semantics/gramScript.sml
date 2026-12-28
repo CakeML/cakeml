@@ -167,7 +167,7 @@ val cmlG_def = mk_grammar_def ginfo
        |  ^(``{SymbolT s | s ≠ «»}``)
        |  "*" | "=" ;
 
- Eliteral ::= <IntT> | <CharT> | <StringT> | <WordT> | <RealT> | <FFIT> ;
+ Eliteral ::= <IntT> | <CharT> | <StringT> | <WordT> | <DoubleT> | <FFIT> ;
 
  Ebase ::= "(" Eseq ")" | Etuple | "(" ")" | FQV | ConstructorName | Eliteral
         | "let" LetDecs "in" Eseq "end" | "[" "]"

@@ -536,7 +536,7 @@ Definition next_token_impl_def:
           if k = j then
             SOME (IntT (& n), Locs loc (next_loc (j - i - 1) loc), j)
           else
-            SOME (RealT (substring s i (k - i)),
+            SOME (DoubleT (string_to_fp64 (substring s i (k - i))),
                   Locs loc (next_loc (k - i - 1) loc), k)
     else if c = #"~" ∧ isDigit c1 then (* read negative number *)
       let (n,j) = read_num 10 isDigit s (i + 1) 0 in
@@ -544,7 +544,7 @@ Definition next_token_impl_def:
         if k = j then
           SOME (IntT (0 - & n), Locs loc (next_loc (j - i) loc), j)
         else
-          SOME (RealT (substring s i (k - i)),
+          SOME (DoubleT (string_to_fp64 (substring s i (k - i))),
                 Locs loc (next_loc (k - i) loc), k)
     else if c = #"'" then (* read type variable *)
       let j = scan_while isAlphaNumPrime s (i + 1) in
@@ -1068,7 +1068,7 @@ Theorem next_sym_peek[local]:
           | NONE => SOME (NumberS (& (num_from_dec_string (c::n))),
                           Locs loc (next_loc (LENGTH n) loc), rest)
           | SOME (f,rest) =>
-              SOME (RealS (c::n ++ f),
+              SOME (DoubleS (string_to_fp64 (implode (c::n ++ f))),
                     Locs loc (next_loc (LENGTH n + LENGTH f) loc), rest)
     else if c = #"~" ∧ isDigit c1 then
       let (n,rest) = read_while isDigit str1 [] in
@@ -1076,7 +1076,7 @@ Theorem next_sym_peek[local]:
         | NONE => SOME (NumberS (0 - & (num_from_dec_string n)),
                         Locs loc (next_loc (LENGTH n + 1) loc), rest)
         | SOME (f,rest) =>
-            SOME (RealS (c::n ++ f),
+            SOME (DoubleS (string_to_fp64 (implode (c::n ++ f))),
                   Locs loc (next_loc (LENGTH n + LENGTH f + 1) loc), rest)
     else if c = #"'" then
       let (n,rest) = read_while isAlphaNumPrime str1 [c] in

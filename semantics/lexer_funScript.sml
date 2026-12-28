@@ -3,7 +3,7 @@
 *)
 Theory lexer_fun
 Ancestors
-  location string list tokens ASCIInumbers
+  location string list tokens ASCIInumbers ml_double[qualified]
 Libs
   preamble stringLib intLib
 
@@ -19,7 +19,7 @@ Datatype:
   symbol = StringS string
          | CharS char
          | NumberS int
-         | RealS string
+         | DoubleS word64
          | WordS num
          | LongS (string list) string (* ["Foo";"Bar"] "<" is Foo.Bar.< *)
          | FFIS string
@@ -303,7 +303,7 @@ Definition next_sym_def:
                              Locs loc (next_loc (LENGTH n) loc),
                              rest)
              | SOME (f,rest) =>
-                 SOME (RealS (c::n ++ f),
+                 SOME (DoubleS (string_to_fp64 (implode (c::n ++ f))),
                        Locs loc (next_loc (LENGTH n + LENGTH f) loc),
                        rest)
      else if c = #"~" /\ str <> "" /\ isDigit (HD str) then (* read negative number *)
@@ -313,7 +313,7 @@ Definition next_sym_def:
                          Locs loc (next_loc (LENGTH n + 1) loc),
                          rest)
          | SOME (f,rest) =>
-             SOME (RealS (c::n ++ f),
+             SOME (DoubleS (string_to_fp64 (implode (c::n ++ f))),
                    Locs loc (next_loc (LENGTH n + LENGTH f + 1) loc),
                    rest)
      else if c = #"'" then (* read type variable *)
@@ -507,7 +507,7 @@ Definition token_of_sym_def:
     | StringS s => StringT (implode s)
     | CharS c => CharT c
     | NumberS i => IntT i
-    | RealS s => RealT (implode s)
+    | DoubleS w => DoubleT w
     | WordS n => WordT n
     | LongS xs s => LongidT (to_path (MAP implode xs)) (implode s)
     | FFIS s => FFIT (implode s)

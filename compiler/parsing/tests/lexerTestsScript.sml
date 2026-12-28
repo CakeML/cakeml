@@ -58,9 +58,10 @@ val test22 = run_test “"\"\\a\\b\\r\""” “[StringT «\a\b\r»]”
 
 val test23 = run_test “"#\"\\n\""” “[CharT #"\n"]”
 
-val test24 = run_test “"4.0"” “[RealT «4.0»]”
+val test24 = run_test “"4.0"” “[DoubleT 0x4010000000000000w]”
 
 val test25 = run_test “"~0.250+1.5)"”
-  “[RealT «~0.250»; SymbolT «+»; RealT «1.5»; RparT]”
+  “[DoubleT 0xBFD0000000000000w; SymbolT «+»;
+    DoubleT 0x3FF8000000000000w; RparT]”
 
 val test26 = run_test “"4.x"” “[IntT 4; LexErrorT; AlphaT «x»]”

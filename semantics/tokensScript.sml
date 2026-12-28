@@ -4,7 +4,7 @@
 *)
 Theory tokens
 Ancestors[qualified]
-  integer mlstring
+  integer mlstring words
 
 Datatype:
   path = Mod mlstring path | End
@@ -23,7 +23,7 @@ Datatype:
   | IntT int
   | HexintT mlstring
   | WordT num
-  | RealT mlstring
+  | DoubleT word64
   | StringT mlstring
   | CharT char
   | TyvarT mlstring
