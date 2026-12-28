@@ -1795,7 +1795,8 @@ Theorem do_app_FromList_eq[local]:
   s'.clock = s.clock /\ s'.arch_width = s.arch_width
 Proof
   strip_tac \\ Cases_on ‘ys’
-  \\ gvs [dataSemTheory.do_app_def, dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,dataSemTheory.do_block_op_def,dataSemTheory.do_glob_op_def,dataSemTheory.do_mem_op_def,dataSemTheory.do_thunk_op_def,dataSemTheory.do_ffi_def, dataSemTheory.do_space_def,
+  \\ gvs [dataSemTheory.do_app_def, dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,dataSemTheory.do_block_op_def,dataSemTheory.do_glob_op_def,
+          dataSemTheory.do_mem_op_def,dataSemTheory.do_thunk_op_def,dataSemTheory.do_ffi_def, dataSemTheory.do_space_def,
           dataLangTheory.op_space_reset_def, AllCaseEqs()]
 QED
 
@@ -1904,7 +1905,8 @@ Proof
         \\ simp [Abbr `s_pop`]
         \\ qpat_x_assum `x = s with locals := _` (fn th => full_simp_tac std_ss [th])
         \\ Cases_on `vs`
-        \\ fs [dataSemTheory.do_app_def, dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,dataSemTheory.do_block_op_def,dataSemTheory.do_glob_op_def,dataSemTheory.do_mem_op_def,dataSemTheory.do_thunk_op_def,dataSemTheory.do_ffi_def,
+        \\ fs [dataSemTheory.do_app_def, dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,dataSemTheory.do_block_op_def,dataSemTheory.do_glob_op_def,
+               dataSemTheory.do_mem_op_def,dataSemTheory.do_thunk_op_def,dataSemTheory.do_ffi_def,
                dataSemTheory.do_space_def, dataLangTheory.op_space_reset_def])
   (* apply the args-aware FromList encapsulation lemma; reconcile the Call state. *)
   \\ rpt_drule0 FromList_thm

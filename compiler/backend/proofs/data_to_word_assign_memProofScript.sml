@@ -8076,7 +8076,8 @@ Proof
   >> gvs []
   >> drule_all data_to_word_gcProofTheory.state_rel_get_vars_IMP >> strip_tac
   >> Cases_on ‘vals’ >> fs []
-  >> fs [dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,dataSemTheory.do_block_op_def,dataSemTheory.do_glob_op_def,dataSemTheory.do_mem_op_def,dataSemTheory.do_thunk_op_def,dataSemTheory.do_ffi_def,AllCaseEqs()]
+  >> fs [dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,dataSemTheory.do_block_op_def,dataSemTheory.do_glob_op_def,
+         dataSemTheory.do_mem_op_def,dataSemTheory.do_thunk_op_def,dataSemTheory.do_ffi_def,AllCaseEqs()]
   >> rveq >> gvs []
   >> gvs [LENGTH_EQ_NUM_compute]
   >> fs [data_to_wordTheory.assign_def,EVAL ``op_requires_names (MemOp ConfigGC)``,
@@ -8218,7 +8219,8 @@ Theorem do_app_RefByte_eq[local]:
              <|refs := insert ptr (ByteArray fl (REPLICATE (Num i) w)) s.refs;
                space := 0|>
 Proof
-  simp [dataSemTheory.do_app_def, dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,dataSemTheory.do_block_op_def,dataSemTheory.do_glob_op_def,dataSemTheory.do_mem_op_def,dataSemTheory.do_thunk_op_def,dataSemTheory.do_ffi_def,
+  simp [dataSemTheory.do_app_def, dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,dataSemTheory.do_block_op_def,dataSemTheory.do_glob_op_def,
+        dataSemTheory.do_mem_op_def,dataSemTheory.do_thunk_op_def,dataSemTheory.do_ffi_def,
         dataSemTheory.do_space_def, dataLangTheory.op_space_reset_def, dataSemTheory.consume_space_def, AllCaseEqs()]
   >> strip_tac
   >> gvs []
@@ -8327,7 +8329,8 @@ Proof
         do_app (MemOp (RefByte fl)) [Number i; Number (&w2n w)] s_pop =
           Rval (RefPtr T (LEAST ptr. ptr ∉ domain s.refs), s2_inner)` by
        (simp [Abbr `s_pop`]
-        \\ simp [dataSemTheory.do_app_def, dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,dataSemTheory.do_block_op_def,dataSemTheory.do_glob_op_def,dataSemTheory.do_mem_op_def,dataSemTheory.do_thunk_op_def,dataSemTheory.do_ffi_def,
+        \\ simp [dataSemTheory.do_app_def, dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,dataSemTheory.do_block_op_def,dataSemTheory.do_glob_op_def,
+                 dataSemTheory.do_mem_op_def,dataSemTheory.do_thunk_op_def,dataSemTheory.do_ffi_def,
                  dataSemTheory.do_space_def,
                  dataLangTheory.op_space_reset_def]
         \\ metis_tac [])
