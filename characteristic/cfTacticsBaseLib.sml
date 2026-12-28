@@ -14,9 +14,7 @@ structure Parse =
 struct
   open Parse
   val (Type,Term) = parse_from_grammars
-                      (merge_grammars ["cmlPtreeConversion", "cmlPEG",
-                                       "pegexec",
-                                       "semanticPrimitives", "lexer_fun"])
+                      (merge_grammars ["semanticPrimitives"])
 end
 open Parse
 
@@ -136,50 +134,21 @@ fun rewr_head_conv thm tm =
           else (funpow extra_args_nb RATOR_CONV) (REWR_CONV thm)
   in conv tm end
 
-open cmlPEGTheory gramTheory cmlPtreeConversionTheory
-     grammarTheory lexer_funTheory lexer_implTheory
-
-val parse_t =
-  Lib.with_flag (Feedback.MESG_outstream, (fn s => ()))
-   Parse.Term
-     `\inputnt sem s.
-        case
-          peg_exec cmlPEG (nt (mkNT inputnt) I) (lexer_fun s) [] NONE [] done failed
-        of
-          Result (Success [] [x] _) => sem x : 'a
-        | Result (Success toks _ _) =>
-            ARB (ARB "Parse failed with remaining tokens" toks)
-        | Result (Failure fl fe) => ARB ("Parse failed", fl, fe)
-        | _ => ARB "Parse failed mysteriously"`
-
-fun string_of_q [] = ""
-  | string_of_q (QUOTE s :: qs) = s ^ (string_of_q qs)
-  | string_of_q (ANTIQUOTE s :: qs) = s ^ (string_of_q qs)
-
-fun parse nt sem q =
-  let
-    val (_,r) = dom_rng (type_of sem)
-  in
-    EVAL (list_mk_comb(inst [alpha |-> r] parse_t,
-                       [nt, sem, stringSyntax.fromMLstring (string_of_q q)]))
-         |> concl |> rhs |> rand
-  end
-
-val parse_exp = parse ``nE`` ``ptree_Expr nE``
-val parse_decl = parse ``nDecl`` ``ptree_Decl``
-val parse_topdecs = parse ``nTopLevelDecs`` ``ptree_TopLevelDecs``
+(* Parsing of CakeML concrete syntax. This is done outside of the logic by the
+   SML version of the parser, which is in compiler/parsing/sml. *)
+val parse_exp = cmlParseML.parse_exp
+val parse_decl = cmlParseML.parse_decl
+val parse_topdecs = cmlParseML.parse_topdecs
 
 (* for debugging
 val st = (basis_st())
 val name = "Word8Array.array"
 *)
 
-val nEbase_t = ``nEbase``
-val ptree_t = ``ptree_Expr nEbase``
 fun fetch_v name st =
   let
       val env = ml_progLib.get_env st
-      val ident_expr = parse nEbase_t ptree_t [QUOTE name]
+      val ident_expr = cmlParseML.parse_ebase [QUOTE name]
       val ident_expr = find_term astSyntax.is_Ident ident_expr
       val ident = astSyntax.dest_Ident ident_expr
       val evalth = (REWRITE_CONV [ml_progTheory.nsLookup_merge_env] THENC EVAL)
