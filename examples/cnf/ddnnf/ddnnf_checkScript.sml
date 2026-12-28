@@ -1382,22 +1382,9 @@ Definition is_neg_def:
   is_neg c ⇔ smallnum_eq (smallnum_and c 2) 2
 End
 
-(* The same for codes of any size *)
-Definition div2_def:
-  div2 c = if c < 1073741824 then half c else c DIV 2
-End
-
-Theorem div2_eq[simp]:
-  div2 c = c DIV 2
-Proof
-  rw[div2_def,half_eq]
-QED
-
 (***
-  Decoding the steps of a proof in the string s. A reader returns what it read
-  at position j and the position after it, or position 0 if the string ends
-  too early. It rejects nothing: a clause is justified by the checks of its
-  step, whatever the bytes of the step were.
+  Numbers in the string s. A reader returns what it read at position j and the
+  position after it, or position 0 if the string ends too early.
  ***)
 
 Definition has_byte_def:
@@ -1506,6 +1493,11 @@ Termination
   WF_REL_TAC`measure (λ(k,s,j). strlen s - j)`>>
   rw[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
 End
+
+(***
+  Decoding the steps of a proof. This rejects nothing: a clause is justified by
+  the checks of its step, whatever its bytes were.
+ ***)
 
 (* The node at a distance from node i that is given as a zigzag number: 2 * d
   for d, 2 * d - 1 for -d *)
@@ -1685,6 +1677,75 @@ Proof
   rpt gen_tac>>
   ntac 2 strip_tac>>
   ONCE_REWRITE_TAC[skip_nums_def]>>
+  rw[]>>
+  gvs[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
+QED
+
+Theorem has_byte_next:
+  has_byte s j ⇒ j < strlen s ∧ next_pos s j = j + 1
+Proof
+  simp[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
+QED
+
+Theorem byte_at_lt:
+  byte_at s j < 256
+Proof
+  simp[byte_at_def,ORD_BOUND]
+QED
+
+Theorem num_end_has_byte:
+  num_end s j ≠ 0 ⇒ has_byte s j
+Proof
+  simp[Once num_end_def]>>
+  IF_CASES_TAC>>
+  simp[]
+QED
+
+Theorem num_loop_big:
+  ∀p n s j.
+    (p = 1 ∨ p = 128 ∨ p = 16384 ∨ p = 2097152) ⇒
+    num_loop p n s j = FST (rd_big p n s j)
+Proof
+  recInduct num_loop_ind>>
+  rpt gen_tac>>
+  ntac 2 strip_tac>>
+  CONV_TAC (RHS_CONV (ONCE_REWRITE_CONV [rd_big_def]))>>
+  simp[Once num_loop_def]>>
+  gvs[room_def,next_weight_def,last_byte_def,more_byte_def,one_byte_def,
+    smallnum_lt_def,smallnum_add_def,smallnum_sub_def,smallnum_mul_def]>>
+  rw[]>>
+  gvs[]
+QED
+
+Theorem rd_big_end:
+  ∀p n s j. SND (rd_big p n s j) = num_end s j
+Proof
+  recInduct rd_big_ind>>
+  rpt gen_tac>>
+  strip_tac>>
+  simp[Once rd_big_def,Once num_end_def]>>
+  rw[]>>
+  gvs[]
+QED
+
+Theorem one_byte_num:
+  has_byte s j ∧ one_byte (byte_at s j) ⇒
+  num_end s j = next_pos s j ∧ num_at s j = byte_at s j
+Proof
+  simp[Once num_end_def,num_at_def,Once num_loop_def]>>
+  simp[last_byte_def,smallnum_add_def,smallnum_mul_def]
+QED
+
+Theorem skip_nums_SUC:
+  ∀s j.
+    skip_nums (SUC k) s j =
+    if num_end s j = 0 then 0 else skip_nums k s (num_end s j)
+Proof
+  recInduct num_end_ind>>
+  rpt gen_tac>>
+  strip_tac>>
+  simp[Once skip_nums_def,Once num_end_def]>>
+  simp[Once num_end_def,SimpRHS]>>
   rw[]>>
   gvs[has_byte_def,next_pos_def,smallnum_lt_str_def,smallnum_add_str_def]
 QED

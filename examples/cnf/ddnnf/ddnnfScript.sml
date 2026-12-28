@@ -1,12 +1,12 @@
 (*
-  Syntax and semantics of d-DNNF circuits, counting their models node by node,
-  and circuits with hidden variables
+  Syntax and semantics of d-DNNF circuits, the BDNNF file format, counting
+  models node by node, and circuits with hidden variables
 *)
 Theory ddnnf
 Ancestors
   pred_set cnf
 Libs
-  preamble
+  preamble monadsyntax
 
 val _ = numLib.temp_prefer_num ();
 
@@ -185,6 +185,455 @@ Theorem eval_APPEND:
   eval A (ms ++ ns) r = eval A ns r
 Proof
   Induct>>simp[FORALL_PROD,dag_ok_def,eval_def]
+QED
+
+(***
+  Circuit files in the binary BDNNF format, version 2: a header, frames with
+  nodes, a footer and a trailer. What does not matter for the circuit is
+  skipped without checking it.
+ ***)
+
+val _ = temp_enable_monadsyntax ();
+val _ = temp_enable_monad "option";
+
+(* What a file holds. Variables are 1..nvars. Stored nodes have ids 2, 3, ...
+  in file order; ids 0 and 1 are the constants false and true. *)
+Datatype:
+  bdnnf = <|
+    nvars : num;
+    nodes : (num # num node) list;      (* stored nodes, most recent first *)
+    root : num |>
+End
+
+(* The circuit of a file, with the constants as nodes 0 and 1 *)
+Definition bdnnf_dag_def:
+  bdnnf_dag b = b.nodes ++ [(1, And [] [] []); (0, Or [])]
+End
+
+(*** Bytes and numbers. A reader returns what it read and the rest of s. ***)
+
+(* The next n characters *)
+Definition rd_chars_def:
+  rd_chars n s = if n ≤ LENGTH s then SOME (TAKE n s, DROP n s) else NONE
+End
+
+(* Skips n characters *)
+Definition rd_skip_def:
+  rd_skip n s = if n ≤ LENGTH s then SOME (DROP n s) else NONE
+End
+
+(* A little-endian integer of k bytes *)
+Definition rd_uint_def:
+  (rd_uint 0 s = SOME (0n,s)) ∧
+  (rd_uint (SUC k) [] = NONE) ∧
+  (rd_uint (SUC k) (c::s) =
+    do
+      (n,s) <- rd_uint k s;
+      SOME (ORD c + 256 * n, s)
+    od)
+End
+
+(* An unsigned LEB128 integer: 7 bits per byte, least significant group first,
+  the high bit set on all but the last byte *)
+Definition rd_varint_def:
+  (rd_varint [] = NONE) ∧
+  (rd_varint (c::s) =
+    if ORD c < 128 then SOME (ORD c, s)
+    else
+      do
+        (n,s) <- rd_varint s;
+        SOME (ORD c - 128 + 128 * n, s)
+      od)
+End
+
+(* n items, each read by f *)
+Definition rd_list_def:
+  (rd_list f 0 s = SOME ([],s)) ∧
+  (rd_list f (SUC n) s =
+    do
+      (x,s) <- f s;
+      (xs,s) <- rd_list f n s;
+      SOME (x::xs, s)
+    od)
+End
+
+(* A varint n, then n items, each read by f *)
+Definition rd_counted_def:
+  rd_counted f s =
+    do
+      (n,s) <- rd_varint s;
+      rd_list f n s
+    od
+End
+
+(*** The header ***)
+
+(* The number of variables; the rest of the payload is skipped *)
+Definition rd_header_def:
+  rd_header s =
+    do
+      (magic,s) <- rd_chars 8 s;
+      assert (magic = CHR 0x89 :: "BDNNF\r\n");
+      (version,s) <- rd_uint 4 s;
+      assert (version = 2);
+      (hlen,s) <- rd_uint 4 s;
+      (payload,s) <- rd_chars hlen s;
+      (nvars,skipped) <- rd_varint payload;
+      SOME (nvars,s)
+    od
+End
+
+(*** Frames ***)
+
+(* A frame: its kind, its number of nodes and its uncompressed payload *)
+Definition rd_frame_def:
+  rd_frame s =
+    do
+      (kind,s) <- rd_uint 1 s;
+      (codec,s) <- rd_uint 1 s;
+      (reserved,s) <- rd_uint 2 s;
+      assert (codec = 0 ∧ reserved = 0);
+      (nnodes,s) <- rd_uint 4 s;
+      (stored_len,s) <- rd_uint 4 s;
+      s <- rd_skip 4 s;                 (* raw_len *)
+      s <- rd_skip 4 s;                 (* crc *)
+      (payload,s) <- rd_chars stored_len s;
+      (again,s) <- rd_uint 4 s;
+      assert (again = stored_len);
+      SOME ((kind,nnodes,payload), s)
+    od
+End
+
+(*** Node records ***)
+
+(* Increasing numbers from m on; ds says how many are left out before each *)
+Definition from_gaps_def:
+  (from_gaps m [] = []) ∧
+  (from_gaps m (d::ds) = (m + d)::from_gaps (m + d + 1) ds)
+End
+
+(* A strictly increasing list of numbers, written as gaps *)
+Definition rd_increasing_def:
+  rd_increasing s =
+    do
+      (gaps,s) <- rd_counted rd_varint s;
+      SOME (from_gaps 0 gaps, s)
+    od
+End
+
+(* The code of a literal is 2v for v and 2v + 1 for ¬v *)
+Definition code_lit_def:
+  code_lit code =
+    if EVEN code then Pos (code DIV 2) else Neg (code DIV 2)
+End
+
+(* The variables of a circuit over nvars variables *)
+Definition is_var_def:
+  is_var nvars v ⇔ 1 ≤ v ∧ v ≤ nvars:num
+End
+
+(* Literals over the variables 1..nvars, strictly increasing by their codes *)
+Definition rd_litlist_def:
+  rd_litlist nvars s =
+    do
+      (codes,s) <- rd_increasing s;
+      assert (EVERY (is_var nvars o var_lit o code_lit) codes);
+      SOME (MAP code_lit codes, s)
+    od
+End
+
+(* Variables in 1..nvars, strictly increasing *)
+Definition rd_varlist_def:
+  rd_varlist nvars s =
+    do
+      (vs,s) <- rd_increasing s;
+      assert (EVERY (is_var nvars) vs);
+      SOME (vs,s)
+    od
+End
+
+(* A child of node self: a constant if r < 2, else counted back from self *)
+Definition rd_ref_def:
+  rd_ref self s =
+    do
+      (r,s) <- rd_varint s;
+      assert (r < self);
+      SOME (if r < 2 then r else self + 1 - r, s)
+    od
+End
+
+(* An arc of an Or: literals and a child *)
+Definition rd_arc_def:
+  rd_arc nvars self s =
+    do
+      (ls,s) <- rd_litlist nvars s;
+      (child,s) <- rd_ref self s;
+      SOME ((ls,child),s)
+    od
+End
+
+(* Node self. The tag is 1 for an Or. For an And, bit 2 stands for units and
+  bit 3 for free variables. *)
+Definition rd_node_def:
+  rd_node nvars self s =
+    do
+      (tag,s) <- rd_uint 1 s;
+      if tag = 1 then
+        do
+          (arcs,s) <- rd_counted (rd_arc nvars self) s;
+          SOME (Or arcs, s)
+        od
+      else
+        do
+          assert (tag ∈ {0; 4; 8; 12});
+          (cs,s) <- rd_counted (rd_ref self) s;
+          (us,s) <- if tag ∈ {4; 12} then rd_litlist nvars s else SOME ([],s);
+          (fs,s) <- if tag ∈ {8; 12} then rd_varlist nvars s else SOME ([],s);
+          SOME (And cs us fs, s)
+        od
+    od
+End
+
+(* n nodes after the nodes ns *)
+Definition rd_nodes_def:
+  (rd_nodes nvars 0 ns s = SOME (ns,s)) ∧
+  (rd_nodes nvars (SUC n) ns s =
+    do
+      self <<- LENGTH ns + 2;
+      (nd,s) <- rd_node nvars self s;
+      rd_nodes nvars n ((self,nd)::ns) s
+    od)
+End
+
+(*** The footer and the trailer ***)
+
+(* The root; the counts before it and all that follows are skipped *)
+Definition rd_footer_def:
+  rd_footer s =
+    do
+      (nnodes,s) <- rd_varint s;
+      (nedges,s) <- rd_varint s;
+      (nlits,s) <- rd_varint s;
+      (root,skipped) <- rd_varint s;
+      SOME root
+    od
+End
+
+(* The position of the footer, which is skipped, and the end mark *)
+Definition is_trailer_def:
+  is_trailer s ⇔ rd_skip 8 s = SOME "BDNNFEND"
+End
+
+(*** The file ***)
+
+Theorem rd_uint_LENGTH:
+  ∀k s n s'. rd_uint k s = SOME (n,s') ⇒ LENGTH s = k + LENGTH s'
+Proof
+  recInduct rd_uint_ind>>
+  rw[rd_uint_def,EXISTS_PROD]>>
+  res_tac>>
+  simp[]
+QED
+
+(* All nodes and the root, when ns have been read. Frames have nodes (kind 1),
+  the footer (2), definitions (3) or, as an extension of the format, nodes that
+  are not used any more (4). Kinds 3 and 4 are skipped. *)
+Definition rd_frames_def:
+  rd_frames nvars ns s =
+    do
+      ((kind,nnodes,payload),s) <- rd_frame s;
+      if kind = 1 then
+        do
+          (ns,rest) <- rd_nodes nvars nnodes ns payload;
+          assert (rest = []);
+          rd_frames nvars ns s
+        od
+      else if kind = 2 then
+        do
+          root <- rd_footer payload;
+          assert (root < LENGTH ns + 2 ∧ is_trailer s);
+          SOME (ns,root)
+        od
+      else if kind = 3 ∨ kind = 4 then rd_frames nvars ns s
+      else NONE
+    od
+Termination
+  WF_REL_TAC`measure (λ(nvars,ns,s). LENGTH s)`>>
+  rw[rd_frame_def,rd_chars_def,rd_skip_def,EXISTS_PROD]>>
+  imp_res_tac rd_uint_LENGTH>>
+  fs[]
+End
+
+(* The circuit of a file with the characters s *)
+Definition parse_bdnnf_def:
+  parse_bdnnf s =
+    do
+      (nvars,s) <- rd_header s;
+      (ns,root) <- rd_frames nvars [] s;
+      SOME <| nvars := nvars; nodes := ns; root := root |>
+    od
+End
+
+(*** What a file that is read guarantees ***)
+
+(* The node nd itself, without its children, is over the variables 1..nv *)
+Definition node_over_def:
+  node_over nv nd ⇔ ∀v. v ∈ node_vars (K {}) nd ⇒ is_var nv v
+End
+
+Theorem node_over_thm:
+  (node_over nv (And cs us fs) ⇔
+    EVERY (is_var nv o var_lit) us ∧ EVERY (is_var nv) fs) ∧
+  (node_over nv (Or arcs) ⇔
+    EVERY (λa. EVERY (is_var nv o var_lit) (FST a)) arcs)
+Proof
+  simp[node_over_def,node_vars_def,EVERY_MEM,MEM_MAP,PULL_EXISTS,
+    FORALL_PROD,arc_vars_def]>>
+  metis_tac[]
+QED
+
+Theorem rd_list_EVERY[local]:
+  ∀n s xs s'.
+  rd_list f n s = SOME (xs,s') ∧
+  (∀s x s'. f s = SOME (x,s') ⇒ P x) ⇒
+  EVERY P xs
+Proof
+  Induct>>
+  rw[rd_list_def]>>
+  rpt (pairarg_tac>>gvs[])>>
+  last_x_assum drule_all>>
+  res_tac>>
+  simp[]
+QED
+
+Theorem rd_counted_EVERY[local]:
+  rd_counted f s = SOME (xs,s') ∧ (∀s x s'. f s = SOME (x,s') ⇒ P x) ⇒
+  EVERY P xs
+Proof
+  rw[rd_counted_def]>>
+  rpt (pairarg_tac>>gvs[])>>
+  drule_all rd_list_EVERY>>
+  simp[]
+QED
+
+Theorem rd_ref_less[local]:
+  rd_ref self s = SOME (c,s') ⇒ c < self
+Proof
+  rw[rd_ref_def]>>
+  rpt (pairarg_tac>>gvs[])>>
+  rw[]
+QED
+
+Theorem rd_litlist_over[local]:
+  rd_litlist nv s = SOME (ls,s') ⇒ EVERY (is_var nv o var_lit) ls
+Proof
+  rw[rd_litlist_def]>>
+  rpt (pairarg_tac>>gvs[])>>
+  fs[EVERY_MAP,combinTheory.o_DEF]
+QED
+
+Theorem rd_varlist_over[local]:
+  rd_varlist nv s = SOME (vs,s') ⇒ EVERY (is_var nv) vs
+Proof
+  rw[rd_varlist_def]>>
+  rpt (pairarg_tac>>gvs[])
+QED
+
+Theorem rd_arc_over[local]:
+  rd_arc nv self s = SOME (a,s') ⇒
+  EVERY (is_var nv o var_lit) (FST a) ∧ SND a < self
+Proof
+  strip_tac>>
+  fs[rd_arc_def]>>
+  rpt (pairarg_tac>>gvs[])>>
+  imp_res_tac rd_litlist_over>>
+  imp_res_tac rd_ref_less>>
+  simp[]
+QED
+
+Theorem rd_node_ok:
+  rd_node nv self s = SOME (nd,s') ⇒
+  EVERY (λc. c < self) (children nd) ∧ node_over nv nd
+Proof
+  strip_tac>>
+  `∀s xs s'. rd_counted (rd_ref self) s = SOME (xs,s') ⇒
+    EVERY (λc. c < self) xs` by (
+    rpt strip_tac>>
+    drule rd_counted_EVERY>>
+    disch_then irule>>
+    metis_tac[rd_ref_less])>>
+  `∀s xs s'. rd_counted (rd_arc nv self) s = SOME (xs,s') ⇒
+    EVERY (λa. EVERY (is_var nv o var_lit) (FST a) ∧ SND a < self) xs` by (
+    rpt strip_tac>>
+    drule rd_counted_EVERY>>
+    disch_then irule>>
+    metis_tac[rd_arc_over])>>
+  fs[rd_node_def]>>
+  pairarg_tac>>
+  gvs[AllCaseEqs()]>>
+  rpt (pairarg_tac>>gvs[])>>
+  res_tac>>
+  imp_res_tac rd_litlist_over>>
+  imp_res_tac rd_varlist_over>>
+  fs[node_over_thm,EVERY_MAP,EVERY_CONJ]
+QED
+
+Theorem rd_nodes_ok[local]:
+  ∀n ns s ns' s'.
+  rd_nodes nv n ns s = SOME (ns',s') ∧
+  dag_ok (ns ++ [(1,And [] [] []); (0,Or [])]) ∧
+  EVERY (node_over nv o SND) ns ⇒
+  dag_ok (ns' ++ [(1,And [] [] []); (0,Or [])]) ∧
+  EVERY (node_over nv o SND) ns'
+Proof
+  Induct>>
+  simp[rd_nodes_def]>>
+  rpt gen_tac>>
+  strip_tac>>
+  rpt (pairarg_tac>>gvs[])>>
+  drule rd_node_ok>>
+  strip_tac>>
+  last_x_assum drule>>
+  simp[dag_ok_def]
+QED
+
+Theorem rd_frames_ok[local]:
+  ∀nv ns s ns' root.
+  rd_frames nv ns s = SOME (ns',root) ∧
+  dag_ok (ns ++ [(1,And [] [] []); (0,Or [])]) ∧
+  EVERY (node_over nv o SND) ns ⇒
+  dag_ok (ns' ++ [(1,And [] [] []); (0,Or [])]) ∧
+  EVERY (node_over nv o SND) ns' ∧ root < LENGTH ns' + 2
+Proof
+  recInduct rd_frames_ind>>
+  rpt gen_tac>>
+  strip_tac>>
+  rpt gen_tac>>
+  strip_tac>>
+  qpat_x_assum`rd_frames _ _ _ = _`
+    (strip_assume_tac o SRULE [Once rd_frames_def])>>
+  PairCases_on`x`>>
+  gvs[AllCaseEqs()]>>
+  pairarg_tac>>
+  gvs[]>>
+  drule_all rd_nodes_ok>>
+  strip_tac>>
+  last_x_assum drule_all>>
+  simp[]
+QED
+
+(* The circuit is well-formed, over the variables 1..nvars, and has the root *)
+Theorem parse_bdnnf_ok:
+  parse_bdnnf s = SOME b ⇒
+  dag_ok (bdnnf_dag b) ∧
+  EVERY (node_over b.nvars o SND) b.nodes ∧
+  b.root < LENGTH (bdnnf_dag b)
+Proof
+  strip_tac>>
+  fs[parse_bdnnf_def]>>
+  rpt (pairarg_tac>>gvs[])>>
+  drule rd_frames_ok>>
+  simp[bdnnf_dag_def,dag_ok_def]
 QED
 
 (***

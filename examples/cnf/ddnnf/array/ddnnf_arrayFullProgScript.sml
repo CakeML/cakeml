@@ -257,27 +257,48 @@ Proof
     validFileFD_def]
 QED
 
-Theorem closeIn_READ_spec:
+(*** Opening and closing a file, alone or while another one is open ***)
+
+Theorem openIn_READ1_spec:
+  FILENAME f fv ∧ NUM bsize bsizev ∧ hasFreeFD fs ∧
+  file_content fs f = SOME cs
+  ⇒
+  app (p:'ffi ffi_proj) TextIO_openInSetBufferSize_v [fv; bsizev]
+    (STDIO fs)
+    (POSTv is. READ (openFileFS f fs ReadMode 0) (nextFD fs) is cs)
+Proof
+  rw[READ_def]>>
+  xapp_spec openInSetBufferSize_spec_str>>
+  qexistsl_tac [`emp`,`cs`,`f`,`fs`]>>
+  simp[]>>
+  xsimpl>>
+  first_assum (irule_at Any)>>
+  strip_tac>>
+  qexists_tac`0`>>
+  simp[]>>
+  xsimpl
+QED
+
+Theorem closeIn_READ_spec[local]:
   3 ≤ fd ∧ fd ≤ fs.maxFD ∧ validFileFD fd fs.infds
   ⇒
   app (p:'ffi ffi_proj) TextIO_closeIn_v [is]
-    (READ fs fd is posv s)
+    (READ fs fd is s)
     (POSTv u. &UNIT_TYPE () u * STDIO (fs with infds updated_by ADELKEY fd))
 Proof
   rw[READ_def]>>
   xpull>>
   xapp_spec closeIn_spec_str>>
-  qexistsl_tac [`REF posv iv`,`SND s`,`forwardFD fs fd k`,`fd`]>>
+  qexistsl_tac [`emp`,`s`,`forwardFD fs fd k`,`fd`]>>
   simp[validFileFD_forwardFD,forwardFD_ADELKEY_same]>>
   xsimpl
 QED
 
-(* The only open file *)
 Theorem closeIn_READ1_spec:
   STD_streams fs ∧ hasFreeFD fs ∧ file_content fs f = SOME cs
   ⇒
   app (p:'ffi ffi_proj) TextIO_closeIn_v [is]
-    (READ (openFileFS f fs ReadMode 0) (nextFD fs) is posv s)
+    (READ (openFileFS f fs ReadMode 0) (nextFD fs) is s)
     (POSTv u. &UNIT_TYPE () u * STDIO fs)
 Proof
   strip_tac>>
@@ -285,16 +306,16 @@ Proof
   drule nextFD_maxFD>>
   ntac 2 strip_tac>>
   xapp_spec closeIn_READ_spec>>
-  qexistsl_tac [`emp`,`s`,`posv`,`openFileFS f fs ReadMode 0`,`nextFD fs`]>>
+  qexistsl_tac [`emp`,`s`,`openFileFS f fs ReadMode 0`,`nextFD fs`]>>
   drule_all validFileFD_opened>>
   simp[openFileFS_ADELKEY_nextFD]>>
   xsimpl
 QED
 
-(* Opening file c next to the stream on file descriptor fd *)
+(* What is held of a stream does not change when another file is opened *)
 Theorem HELD_openFileFS[local]:
   fd ≠ nextFD fs ⇒
-  HELD (openFileFS c fs md off) k fd is posv s = HELD fs k fd is posv s
+  HELD (openFileFS c fs md off) k fd is s = HELD fs k fd is s
 Proof
   strip_tac>>
   drule ALOOKUP_openFileFS_other>>
@@ -302,28 +323,46 @@ Proof
   simp[HELD_def,INSTREAM_STR_def,get_fd_content_def,get_mode_def]
 QED
 
-(* The second of two open files. What is held of the first one does not
-  change. *)
-Theorem openIn_READ_spec:
+Theorem openIn_READ2_spec:
   FILENAME c cv ∧ NUM bsize bsizev ∧ hasFreeFD fs ∧ fd ≠ nextFD fs ∧
   file_content fs c = SOME cs
   ⇒
   app (p:'ffi ffi_proj) TextIO_openInSetBufferSize_v [cv; bsizev]
-    (READ fs fd is posv s)
-    (POSTv cis. SEP_EXISTS k.
-      STDIO (forwardFD (openFileFS c fs ReadMode 0) fd k) *
-      HELD (openFileFS c fs ReadMode 0) k fd is posv s *
-      INSTREAM_STR (nextFD fs) cis cs
-        (forwardFD (openFileFS c fs ReadMode 0) fd k))
+    (READ fs fd is s)
+    (POSTv cis. READ2 (openFileFS c fs ReadMode 0) fd is s
+      (nextFD fs) cis cs)
 Proof
-  rw[READ_HELD]>>
+  rw[READ2_snd]>>
+  simp[READ_HELD]>>
   xpull>>
   xapp_spec openInSetBufferSize_spec_str>>
-  qexistsl_tac [`HELD fs k fd is posv s`,`cs`,`c`,`forwardFD fs fd k`]>>
+  qexistsl_tac [`HELD fs k fd is s`,`cs`,`c`,`forwardFD fs fd k`]>>
   simp[openFileFS_forwardFD,HELD_openFileFS,file_content_forwardFD]>>
   xsimpl>>
   first_assum (irule_at Any)>>
   strip_tac>>
+  qexistsl_tac [`k`,`0`]>>
+  simp[HELD_def,HELD_openFileFS]>>
+  xsimpl
+QED
+
+Theorem openIn_READ2_missing_spec:
+  FILENAME c cv ∧ NUM bsize bsizev ∧ hasFreeFD fs ∧ ¬inFS_fname fs c
+  ⇒
+  app (p:'ffi ffi_proj) TextIO_openInSetBufferSize_v [cv; bsizev]
+    (READ fs fd is s)
+    (POSTe ev. READ fs fd is s * &BadFileName_exn ev)
+Proof
+  rw[READ_HELD]>>
+  xpull>>
+  xapp_spec openInSetBufferSize_STDIO_spec>>
+  qexistsl_tac [`HELD fs k fd is s`,`c`,`forwardFD fs fd k`]>>
+  `¬inFS_fname (forwardFD fs fd k) c` by fs[inFS_fname_def]>>
+  simp[]>>
+  conj_tac
+  >- metis_tac[]>>
+  xsimpl>>
+  rw[]>>
   qexists_tac`k`>>
   xsimpl
 QED
@@ -333,9 +372,9 @@ Theorem closeIn_READ2_spec:
   file_content fs c = SOME cs
   ⇒
   app (p:'ffi ffi_proj) TextIO_closeIn_v [cis]
-    (READ2 (openFileFS c fs ReadMode 0) fd is posv s
-      (nextFD fs) cis cposv t)
-    (POSTv u. &UNIT_TYPE () u * READ fs fd is posv s)
+    (READ2 (openFileFS c fs ReadMode 0) fd is s
+      (nextFD fs) cis t)
+    (POSTv u. &UNIT_TYPE () u * READ fs fd is s)
 Proof
   strip_tac>>
   drule STD_streams_nextFD>>
@@ -344,8 +383,8 @@ Proof
   simp[READ2_snd]>>
   xpull>>
   xapp_spec closeIn_READ_spec>>
-  qexistsl_tac [`HELD (openFileFS c fs ReadMode 0) k fd is posv s`,`t`,
-    `cposv`,`forwardFD (openFileFS c fs ReadMode 0) fd k`,`nextFD fs`]>>
+  qexistsl_tac [`HELD (openFileFS c fs ReadMode 0) k fd is s`,`t`,
+    `forwardFD (openFileFS c fs ReadMode 0) fd k`,`nextFD fs`]>>
   drule_all validFileFD_opened>>
   simp[validFileFD_forwardFD]>>
   strip_tac>>
@@ -467,9 +506,8 @@ QED
 Quote add_cakeml:
   fun run_backward nv d cs c =
     let val is = TextIO.openInSetBufferSize c proof_buffer_size
-        val pos = Ref 0
         val res =
-          Inr (sweep_stream nv d cs is pos)
+          Inr (sweep_stream nv d cs is)
           handle Fail s => Inl s
         val close = TextIO.closeIn is in
       res
@@ -520,25 +558,14 @@ Proof
   xhandle`$POSTv Qval`>>
   xsimpl>>
   qunabbrev_tac`Qval`>>
-  xlet`POSTv is.
-    STDIO (openFileFS c fs ReadMode 0) *
-    INSTREAM_STR (nextFD fs) is cs (openFileFS c fs ReadMode 0)`
+  xlet`POSTv is. READ (openFileFS c fs ReadMode 0) (nextFD fs) is cs`
   >- (
-    xapp_spec openInSetBufferSize_spec_str>>
+    xapp_spec openIn_READ1_spec>>
     simp[]>>
     metis_tac[])>>
-  qmatch_goalsub_abbrev_tac`STDIO fss`>>
+  qabbrev_tac`fss = openFileFS c fs ReadMode 0`>>
   qabbrev_tac`fd = nextFD fs`>>
-  xlet`POSTv posv. READ fss fd is posv (0,cs)`
-  >- (
-    xref>>
-    simp[READ_def]>>
-    xsimpl>>
-    rw[]>>
-    qexists_tac`0`>>
-    simp[]>>
-    xsimpl)>>
-  xlet`RES (SEP_EXISTS s. READ fss fd is posv s) (λw.
+  xlet`RES (SEP_EXISTS s. READ fss fd is s) (λw.
     &(∃b. parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
       NUM (count_models nv d (circuit_models b)) w ∧
       ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
@@ -546,23 +573,23 @@ Proof
   >- (
     xhandle`POSTve
       (λv. SEP_EXISTS s w b.
-        READ fss fd is posv s *
+        READ fss fd is s *
         &(SUM_TYPE STRING_TYPE $= (INR w) v ∧
           parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
           NUM (count_models nv d (circuit_models b)) w ∧
           ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
           ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml))
-      (λe. SEP_EXISTS s. READ fss fd is posv s * &Fail_exn e)`
+      (λe. SEP_EXISTS s. READ fss fd is s * &Fail_exn e)`
     >- (
       xlet`POSTve
         (λw. SEP_EXISTS s b.
-          READ fss fd is posv s *
+          READ fss fd is s *
           &(parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
             NUM (count_models nv d (circuit_models b)) w ∧
             ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
             ∀w. sat w (bdnnf_dag b) b.root ⇒
               EVERY (satisfies_vcclause w) fml))
-        (λe. SEP_EXISTS s. READ fss fd is posv s * &Fail_exn e)`
+        (λe. SEP_EXISTS s. READ fss fd is s * &Fail_exn e)`
       >- (
         xapp>>
         qexistsl_tac [`emp`,`nv`,`fss`,`fml`,`fd`,`cs`,`d`]>>
@@ -600,8 +627,8 @@ Proof
   >- (
     xapp_spec closeIn_READ1_spec>>
     simp[Abbr`fss`,Abbr`fd`]>>
-    qmatch_goalsub_abbrev_tac`READ _ _ _ _ _ * Hr ==>> _`>>
-    qexistsl_tac [`Hr`,`s`,`posv`,`fs`,`c`]>>
+    qmatch_goalsub_abbrev_tac`READ _ _ _ _ * Hr ==>> _`>>
+    qexistsl_tac [`Hr`,`s`,`fs`,`c`]>>
     fs[]>>
     xsimpl)>>
   xvar>>
@@ -616,11 +643,9 @@ QED
 Quote add_cakeml:
   fun two_streams p c chk =
     let val is = TextIO.openInSetBufferSize p proof_buffer_size
-        val pos = Ref 0
         val res =
           (let val cis = TextIO.openInSetBufferSize c proof_buffer_size
-               val cpos = Ref 0
-               val res = Inr (chk cis cpos is pos) handle Fail s => Inl s
+               val res = Inr (chk cis is) handle Fail s => Inl s
                val close = TextIO.closeIn cis in
              res
            end)
@@ -634,13 +659,13 @@ End
 (* What chk does on two streams with the contents ps and cs *)
 Definition streams_ok_def:
   streams_ok (p:'ffi ffi_proj) chkv ps cs Q ⇔
-  ∀fs fd1 is posv fd2 cis cposv.
+  ∀fs fd1 is fd2 cis.
     fd1 ≠ fd2 ⇒
-    app p chkv [cis; cposv; is; posv]
-      (READ2 fs fd1 is posv (0,ps) fd2 cis cposv (0,cs))
+    app p chkv [cis; is]
+      (READ2 fs fd1 is ps fd2 cis cs)
       (POSTve
-        (λv. SEP_EXISTS s t. READ2 fs fd1 is posv s fd2 cis cposv t * &Q v)
-        (λe. SEP_EXISTS s t. READ2 fs fd1 is posv s fd2 cis cposv t *
+        (λv. SEP_EXISTS s t. READ2 fs fd1 is s fd2 cis t * &Q v)
+        (λe. SEP_EXISTS s t. READ2 fs fd1 is s fd2 cis t *
           &Fail_exn e))
 End
 
@@ -682,14 +707,12 @@ Proof
   xhandle`$POSTv Qval`>>
   xsimpl>>
   qunabbrev_tac`Qval`>>
-  xlet`POSTv is.
-    STDIO (openFileFS f fs ReadMode 0) *
-    INSTREAM_STR (nextFD fs) is ps (openFileFS f fs ReadMode 0)`
+  xlet`POSTv is. READ (openFileFS f fs ReadMode 0) (nextFD fs) is ps`
   >- (
-    xapp_spec openInSetBufferSize_spec_str>>
+    xapp_spec openIn_READ1_spec>>
     simp[]>>
     metis_tac[])>>
-  qmatch_goalsub_abbrev_tac`STDIO fss`>>
+  qabbrev_tac`fss = openFileFS f fs ReadMode 0`>>
   `hasFreeFD fss ∧ nextFD fss ≠ nextFD fs ∧ STD_streams fss` by (
     drule_all two_free_fds_opened>>
     simp[Abbr`fss`,STD_streams_openFileFS])>>
@@ -697,45 +720,25 @@ Proof
     inFS_fname fss c = inFS_fname fs c` by
     simp[Abbr`fss`,inFS_fname_def]>>
   qabbrev_tac`fd = nextFD fs`>>
-  xlet`POSTv posv. READ fss fd is posv (0,ps)`
-  >- (
-    xref>>
-    simp[READ_def]>>
-    xsimpl>>
-    rw[]>>
-    qexists_tac`0`>>
-    simp[]>>
-    xsimpl)>>
-  xlet`RES (SEP_EXISTS s. READ fss fd is posv s)
+  xlet`RES (SEP_EXISTS s. READ fss fd is s)
     (λw. &Q w)`
   >- (
     reverse (Cases_on `inFS_fname fs c`)
     >- (
-      xhandle`POSTe ev. READ fss fd is posv (0,ps) * &BadFileName_exn ev`
+      xhandle`POSTe ev. READ fss fd is ps * &BadFileName_exn ev`
       >- (
-        xlet`POSTe ev. READ fss fd is posv (0,ps) * &BadFileName_exn ev`
+        xlet`POSTe ev. READ fss fd is ps * &BadFileName_exn ev`
         >- (
-          simp[READ_HELD]>>
-          xpull>>
-          xapp_spec openInSetBufferSize_STDIO_spec>>
-          qexistsl_tac [`HELD fss k fd is posv (0,ps)`,`c`,`forwardFD fss fd k`]>>
-          `inFS_fname (forwardFD fss fd k) c = inFS_fname fs c` by
-            fs[inFS_fname_def]>>
-          conj_tac
-          >- (
-            fs[]>>
-            metis_tac[])>>
-          xsimpl>>
-          rw[]>>
-          qexists_tac`k`>>
-          xsimpl)>>
+          xapp_spec openIn_READ2_missing_spec>>
+          simp[]>>
+          metis_tac[])>>
         xsimpl)>>
       fs[BadFileName_exn_def]>>
       xcases>>
       xlet_autop>>
       xcon>>
       xsimpl>>
-      qexistsl_tac [`INL (notfound_string c)`,`(0,ps)`]>>
+      qexistsl_tac [`INL (notfound_string c)`,`ps`]>>
       simp[SUM_TYPE_def]>>
       xsimpl)>>
     `∃cs. file_content fs c = SOME cs` by metis_tac[file_content_SOME]>>
@@ -743,42 +746,29 @@ Proof
     xhandle`$POSTv Qval`>>
     xsimpl>>
     qunabbrev_tac`Qval`>>
-    xlet`POSTv cis. SEP_EXISTS k.
-      STDIO (forwardFD (openFileFS c fss ReadMode 0) fd k) *
-      HELD (openFileFS c fss ReadMode 0) k fd is posv (0,ps) *
-      INSTREAM_STR (nextFD fss) cis cs
-        (forwardFD (openFileFS c fss ReadMode 0) fd k)`
+    xlet`POSTv cis. READ2 (openFileFS c fss ReadMode 0) fd is ps
+      (nextFD fss) cis cs`
     >- (
-      xapp_spec openIn_READ_spec>>
+      xapp_spec openIn_READ2_spec>>
       simp[]>>
       metis_tac[])>>
-    qmatch_goalsub_abbrev_tac`STDIO (forwardFD fst fd k)`>>
+    qabbrev_tac`fst = openFileFS c fss ReadMode 0`>>
     qabbrev_tac`cfd = nextFD fss`>>
-    xlet`POSTv cposv.
-      READ2 fst fd is posv (0,ps) cfd cis cposv (0,cs)`
-    >- (
-      xref>>
-      simp[READ2_snd,READ_def]>>
-      xsimpl>>
-      rw[]>>
-      qexistsl_tac [`k`,`0`]>>
-      simp[]>>
-      xsimpl)>>
-    xlet`RES (SEP_EXISTS s t. READ2 fst fd is posv s cfd cis cposv t)
+    xlet`RES (SEP_EXISTS s t. READ2 fst fd is s cfd cis t)
       (λw. &Q w)`
     >- (
       xhandle`POSTve
         (λv. SEP_EXISTS s t w.
-          READ2 fst fd is posv s cfd cis cposv t *
+          READ2 fst fd is s cfd cis t *
           &(SUM_TYPE STRING_TYPE $= (INR w) v ∧ Q w))
         (λe. SEP_EXISTS s t.
-          READ2 fst fd is posv s cfd cis cposv t * &Fail_exn e)`
+          READ2 fst fd is s cfd cis t * &Fail_exn e)`
       >- (
         xlet`POSTve
           (λw. SEP_EXISTS s t.
-            READ2 fst fd is posv s cfd cis cposv t * &Q w)
+            READ2 fst fd is s cfd cis t * &Q w)
           (λe. SEP_EXISTS s t.
-            READ2 fst fd is posv s cfd cis cposv t * &Fail_exn e)`
+            READ2 fst fd is s cfd cis t * &Fail_exn e)`
         >- (
           `streams_ok p chkv ps cs Q` by simp[]>>
           fs[streams_ok_def]>>
@@ -807,12 +797,12 @@ Proof
       qexistsl_tac [`INL msg`,`s`,`t`]>>
       simp[SUM_TYPE_def]>>
       xsimpl)>>
-    xlet`POSTv u. READ fss fd is posv s *
+    xlet`POSTv u. READ fss fd is s *
       (case r of INL err => emp | INR w => &Q w)`
     >- (
       xapp_spec closeIn_READ2_spec>>
-      qmatch_goalsub_abbrev_tac`READ2 _ _ _ _ _ _ _ _ _ * Hr ==>> _`>>
-      qexistsl_tac [`Hr`,`t`,`s`,`posv`,`is`,`fss`,`fd`,`cposv`,`c`]>>
+      qmatch_goalsub_abbrev_tac`READ2 _ _ _ _ _ _ _ * Hr ==>> _`>>
+      qexistsl_tac [`Hr`,`t`,`s`,`is`,`fss`,`fd`,`c`]>>
       conj_tac
       >- metis_tac[]>>
       simp[]>>
@@ -827,8 +817,8 @@ Proof
   >- (
     xapp_spec closeIn_READ1_spec>>
     simp[Abbr`fss`,Abbr`fd`]>>
-    qmatch_goalsub_abbrev_tac`READ _ _ _ _ _ * Hr ==>> _`>>
-    qexistsl_tac [`Hr`,`s`,`posv`,`fs`,`f`]>>
+    qmatch_goalsub_abbrev_tac`READ _ _ _ _ * Hr ==>> _`>>
+    qexistsl_tac [`Hr`,`s`,`fs`,`f`]>>
     fs[]>>
     xsimpl)>>
   xvar>>
@@ -860,8 +850,8 @@ Theorem same_start_spec:
   ⇒
   app (p:'ffi ffi_proj) ^(fetch_v"same_start"(get_ml_prog_state()))
     [kv; cis; is]
-    (READ2 fs fd1 is posv s fd2 cis cposv t)
-    (POSTv v. SEP_EXISTS s' t'. READ2 fs fd1 is posv s' fd2 cis cposv t' *
+    (READ2 fs fd1 is s fd2 cis t)
+    (POSTv v. SEP_EXISTS s' t'. READ2 fs fd1 is s' fd2 cis t' *
       &(∃b. BOOL b v))
 Proof
   Induct>>
@@ -880,54 +870,49 @@ Proof
       qexists_tac`T`>>
       EVAL_TAC)>>
     xsimpl)>>
-  xlet`POSTv chv. READ2 fs fd1 is posv s fd2 cis cposv (FST t,TL (SND t)) *
-    &OPTION_TYPE CHAR (oHD (SND t)) chv`
+  xlet`POSTv chv. READ2 fs fd1 is s fd2 cis (TL t) *
+    &OPTION_TYPE CHAR (oHD t) chv`
   >- (
     simp[READ2_snd]>>
     xpull>>
     xapp_spec input1_READ>>
-    qexistsl_tac [`HELD fs k' fd1 is posv s`,`t`,`cposv`,`forwardFD fs fd1 k'`,
-      `fd2`]>>
+    qexistsl_tac [`HELD fs k' fd1 is s`,`t`,`forwardFD fs fd1 k'`,`fd2`]>>
     xsimpl>>
     rw[]>>
     qexists_tac`k'`>>
     xsimpl)>>
-  qabbrev_tac`t1 = (FST t,TL (SND t))`>>
-  Cases_on`SND t`>>
+  namedCases_on`t` ["","y ys"]>>
   gvs[OPTION_TYPE_def]>>
   xmatch
   >- (
     simp[READ2_fst]>>
     xpull>>
     xapp>>
-    qexistsl_tac [`HELD fs k' fd2 cis cposv t1`,`s`,`posv`,`forwardFD fs fd2 k'`,
-      `fd1`]>>
+    qexistsl_tac [`HELD fs k' fd2 cis ""`,`s`,`forwardFD fs fd2 k'`,`fd1`]>>
     xsimpl>>
     rw[]>>
-    qexistsl_tac [`s`,`t1`,`k'`]>>
+    qexistsl_tac [`s`,`""`,`k'`]>>
     conj_tac
     >- metis_tac[]>>
     xsimpl)>>
-  xlet`POSTv chv. READ2 fs fd1 is posv (FST s,TL (SND s)) fd2 cis cposv t1 *
-    &OPTION_TYPE CHAR (oHD (SND s)) chv`
+  xlet`POSTv chv. READ2 fs fd1 is (TL s) fd2 cis ys *
+    &OPTION_TYPE CHAR (oHD s) chv`
   >- (
     simp[READ2_fst]>>
     xpull>>
     xapp_spec input1_READ>>
-    qexistsl_tac [`HELD fs k' fd2 cis cposv t1`,`s`,`posv`,`forwardFD fs fd2 k'`,
-      `fd1`]>>
+    qexistsl_tac [`HELD fs k' fd2 cis ys`,`s`,`forwardFD fs fd2 k'`,`fd1`]>>
     xsimpl>>
     rw[]>>
     qexists_tac`k'`>>
     xsimpl)>>
-  qabbrev_tac`s1 = (FST s,TL (SND s))`>>
-  Cases_on`SND s`>>
+  namedCases_on`s` ["","x xs"]>>
   gvs[OPTION_TYPE_def]>>
   xmatch
   >- (
     xcon>>
     xsimpl>>
-    qexistsl_tac [`s1`,`t1`]>>
+    qexistsl_tac [`""`,`ys`]>>
     conj_tac
     >- (
       qexists_tac`F`>>
@@ -944,7 +929,7 @@ Proof
     simp[])>>
   xcon>>
   xsimpl>>
-  qexistsl_tac [`s1`,`t1`]>>
+  qexistsl_tac [`xs`,`ys`]>>
   conj_tac
   >- (
     qexists_tac`F`>>
@@ -962,7 +947,7 @@ val res = cml_trans not_a_file_string_def;
 (* cis and is are the same file. A pipe continues in the second one, which does
   not have the start of the circuit then. *)
 Quote add_cakeml:
-  fun same_file cis cpos is pos =
+  fun same_file cis is =
     if same_start 8 cis is then () else raise Fail not_a_file_string
 End
 
@@ -973,7 +958,7 @@ Proof
   rw[streams_ok_def]>>
   xcf "same_file" (get_ml_prog_state ())>>
   assume_tac (fetch "-" "not_a_file_string_v_thm")>>
-  xlet`POSTv v. SEP_EXISTS s t. READ2 fs fd1 is posv s fd2 cis cposv t *
+  xlet`POSTv v. SEP_EXISTS s t. READ2 fs fd1 is s fd2 cis t *
     &(∃b. BOOL b v)`
   >- (
     xapp>>
@@ -1067,7 +1052,7 @@ Quote add_cakeml:
   fun run_forward nv d cs c p =
     let
       val m = List.length cs
-      fun chk cis cpos is pos = check_streams nv m d cs cis cpos is pos
+      fun chk cis is = check_streams nv m d cs cis is
     in
       two_streams p c chk
     end
@@ -1100,7 +1085,7 @@ Proof
     rw[streams_ok_def]>>
     first_x_assum match_mp_tac>>
     xapp>>
-    qexistsl_tac [`emp`,`(0,ps)`,`nv`,`fs'`,`conv_cfml fml`,`fd2`,`fd1`,`cs`,
+    qexistsl_tac [`emp`,`ps`,`nv`,`fs'`,`conv_cfml fml`,`fd2`,`fd1`,`cs`,
       `d`]>>
     conj_tac
     >- simp[]>>
