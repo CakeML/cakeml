@@ -62,6 +62,7 @@ val _ = cml_trans get_token_impl_def;
 
 val _ = cml_trans peek_def;
 val _ = cml_trans scan_while_def;
+val _ = cml_trans scan_frac_part_def;
 val _ = cml_trans read_num_def;
 val _ = cml_auto_trans_pre "read_3digits_pre" read_3digits_def;
 
@@ -128,6 +129,30 @@ val _ = update_precondition read_ident_impl_pre;
 
 val _ = cml_auto_trans_pre "next_token_impl_pre" next_token_impl_def;
 
+Theorem read_num_strlen[local]:
+  ∀b P s i n m j.
+    read_num b P s i n = (m,j) ∧ i ≤ strlen s ⇒ j ≤ strlen s
+Proof
+  ho_match_mp_tac read_num_ind >> rpt gen_tac >> strip_tac >>
+  simp [Once read_num_def] >> rw [] >> gvs []
+QED
+
+Theorem scan_frac_part_strlen[local]:
+  i ≤ strlen s ∧ j ≤ strlen s ⇒ i + (scan_frac_part s j - i) ≤ strlen s
+Proof
+  strip_tac >>
+  ‘scan_frac_part s j ≤ strlen s’ by (
+    rw [scan_frac_part_def] >> irule scan_while_strlen >>
+    gvs [peek_def, AllCaseEqs()]) >>
+  simp []
+QED
+
+Theorem scan_frac_part_bounds[local]:
+  i + 1 ≤ j ⇒ i ≤ scan_frac_part s j ∧ 1 ≤ scan_frac_part s j - i
+Proof
+  qspecl_then [‘s’,‘j’] assume_tac scan_frac_part_LESS_EQ >> simp []
+QED
+
 Theorem next_token_impl_pre[local]:
   ∀s i loc. next_token_impl_pre s i loc
 Proof
@@ -135,9 +160,11 @@ Proof
   simp [Once (fetch "-" "next_token_impl_pre_def")] >>
   rw [] >> gvs [peek_def, AllCaseEqs()] >>
   imp_res_tac read_num_LESS_EQ >>
+  imp_res_tac read_num_strlen >>
   qspecl_then [‘isAlphaNumPrime’,‘s’,‘i+1’] mp_tac scan_while_strlen >>
   qspecl_then [‘isAlphaNumPrime’,‘s’,‘i+1’] mp_tac scan_while_LESS_EQ >>
-  simp [read_string_impl_pre, read_fficall_impl_pre]
+  simp [read_string_impl_pre, read_fficall_impl_pre, scan_frac_part_strlen,
+        scan_frac_part_bounds]
 QED
 
 val _ = update_precondition next_token_impl_pre;

@@ -100,6 +100,7 @@ val add_lexparse_compset = computeLib.extend_compset
       ,next_sym_def
       ,token_of_sym_def
       ,read_while_def
+      ,read_frac_part_def
       ,read_string_def
       ,skip_comment_def
       ,isSymbol_def
@@ -126,6 +127,7 @@ val add_lexparse_compset = computeLib.extend_compset
       ,destTyvarPT_def
       ,destLongidT_def
       ,destCharT_def
+      ,destRealT_def
       ,isLongidT_def
       ,isWhitespaceT_def
       ,isString_def

@@ -19,6 +19,7 @@ Datatype:
   symbol = StringS string
          | CharS char
          | NumberS int
+         | RealS string
          | WordS num
          | LongS (string list) string (* ["Foo";"Bar"] "<" is Foo.Bar.< *)
          | FFIS string
@@ -250,6 +251,23 @@ Termination
   \\ Cases_on ‘str’ \\ gvs []
 End
 
+(* reads a decimal point and the digits after it, if there are any digits *)
+Definition read_frac_part_def:
+  read_frac_part str =
+    if isPREFIX "." str ∧ TL str ≠ "" ∧ isDigit (HD (TL str)) then
+      let (n,rest) = read_while isDigit (TL str) [] in
+        SOME (#"."::n, rest)
+    else NONE
+End
+
+Theorem read_frac_part_LESS:
+  read_frac_part str = SOME (n,rest) ⇒ LENGTH rest < LENGTH str
+Proof
+  rw [read_frac_part_def] >> pairarg_tac >> gvs [] >>
+  Cases_on ‘str’ >> gvs [] >>
+  imp_res_tac read_while_thm >> gvs []
+QED
+
 (* next_sym reads the next symbol from a string, returning NONE if at eof *)
 Definition next_sym_def:
   (next_sym "" _ = NONE) /\
@@ -280,14 +298,24 @@ Definition next_sym_def:
                    rest)
          else
            let (n,rest) = read_while isDigit str [] in
-             SOME (NumberS (&(num_from_dec_string (c::n))),
-                   Locs loc (next_loc (LENGTH n) loc),
-                   rest)
+             case read_frac_part rest of
+             | NONE => SOME (NumberS (&(num_from_dec_string (c::n))),
+                             Locs loc (next_loc (LENGTH n) loc),
+                             rest)
+             | SOME (f,rest) =>
+                 SOME (RealS (c::n ++ f),
+                       Locs loc (next_loc (LENGTH n + LENGTH f) loc),
+                       rest)
      else if c = #"~" /\ str <> "" /\ isDigit (HD str) then (* read negative number *)
        let (n,rest) = read_while isDigit str [] in
-         SOME (NumberS (0- &(num_from_dec_string n)),
-               Locs loc (next_loc (LENGTH n + 1) loc),
-               rest)
+         case read_frac_part rest of
+         | NONE => SOME (NumberS (0- &(num_from_dec_string n)),
+                         Locs loc (next_loc (LENGTH n + 1) loc),
+                         rest)
+         | SOME (f,rest) =>
+             SOME (RealS (c::n ++ f),
+                   Locs loc (next_loc (LENGTH n + LENGTH f + 1) loc),
+                   rest)
      else if c = #"'" then (* read type variable *)
        let (n,rest) = read_while isAlphaNumPrime str [c] in
          SOME (OtherS n, Locs loc (next_loc (LENGTH n - 1) loc),
@@ -373,9 +401,10 @@ Proof
   \\ pop_assum mp_tac
   \\ simp [next_sym_def,AllCaseEqs()]
   \\ rpt strip_tac \\ gvs []
-  \\ rpt (pairarg_tac \\ gvs [])
+  \\ rpt (pairarg_tac \\ gvs [AllCaseEqs()])
   \\ imp_res_tac skip_comment_thm \\ simp[]
   \\ imp_res_tac read_while_thm \\ gvs []
+  \\ imp_res_tac read_frac_part_LESS \\ gvs []
   \\ imp_res_tac read_string_thm \\ gvs []
   \\ imp_res_tac read_FFIcall_reduces_input \\ gvs []
   \\ imp_res_tac read_Ident_LESS \\ gvs []
@@ -478,6 +507,7 @@ Definition token_of_sym_def:
     | StringS s => StringT (implode s)
     | CharS c => CharT c
     | NumberS i => IntT i
+    | RealS s => RealT (implode s)
     | WordS n => WordT n
     | LongS xs s => LongidT (to_path (MAP implode xs)) (implode s)
     | FFIS s => FFIT (implode s)

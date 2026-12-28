@@ -3,7 +3,7 @@
 *)
 Theory cmlPtreeConversion
 Ancestors
-  gram tokenUtils ast namespace[qualified]
+  gram tokenUtils ast ml_double[qualified] namespace[qualified]
 Libs
   preamble
 
@@ -843,6 +843,7 @@ Definition ptree_Eliteral_def:
        do c <- destCharT t ; return (Lit (Char c)) od ++
        do s <- destStringT t ; return (Lit (StrLit s)) od ++
        do n <- destWordT t ; return (Lit (Word64 (n2w n))) od ++
+       do s <- destRealT t ; return (Lit (Float64 (string_to_fp64 s))) od ++
        do s <- destFFIT t ; return (App (FFI s) []) od)
     od
 End

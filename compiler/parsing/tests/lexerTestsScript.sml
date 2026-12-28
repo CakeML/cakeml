@@ -57,3 +57,10 @@ val test21 = run_test “"\"1a\\001\\nb\""” “[StringT «1a\001\nb»]”
 val test22 = run_test “"\"\\a\\b\\r\""” “[StringT «\a\b\r»]”
 
 val test23 = run_test “"#\"\\n\""” “[CharT #"\n"]”
+
+val test24 = run_test “"4.0"” “[RealT «4.0»]”
+
+val test25 = run_test “"~0.250+1.5)"”
+  “[RealT «~0.250»; SymbolT «+»; RealT «1.5»; RparT]”
+
+val test26 = run_test “"4.x"” “[IntT 4; LexErrorT; AlphaT «x»]”

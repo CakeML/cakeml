@@ -329,6 +329,14 @@ Termination
   WF_REL_TAC ‘measure (λ(P,s,i). strlen s - i)’
 End
 
+(* the index after a decimal point and its digits; i if there are none at i *)
+Definition scan_frac_part_def:
+  scan_frac_part s i =
+    if peek s i = #"." ∧ isDigit (peek s (i + 1)) then
+      scan_while isDigit s (i + 1)
+    else i
+End
+
 (* reads a number in base b, returns the number and the index after it *)
 Definition read_num_def:
   read_num b P s i n =
@@ -485,6 +493,20 @@ Proof
   simp [Once skip_comment_impl_def] >> rw [] >> gvs []
 QED
 
+Theorem scan_frac_part_LESS_EQ:
+  ∀s i. i ≤ scan_frac_part s i
+Proof
+  rw [scan_frac_part_def] >>
+  qspecl_then [‘isDigit’,‘s’,‘i+1’] assume_tac scan_while_LESS_EQ >>
+  simp []
+QED
+
+Theorem LESS_scan_frac_part[local]:
+  i < j ⇒ i < scan_frac_part s j
+Proof
+  metis_tac [scan_frac_part_LESS_EQ, LESS_LESS_EQ_TRANS]
+QED
+
 (* reads the next token starting from index i, returns NONE at end of input *)
 Definition next_token_impl_def:
   next_token_impl s i loc =
@@ -510,10 +532,20 @@ Definition next_token_impl_def:
           SOME (IntT (& n), Locs loc (next_loc (j - i - 2) loc), j)
       else
         let (n,j) = read_num 10 isDigit s (i + 1) (unhex_alt c) in
-          SOME (IntT (& n), Locs loc (next_loc (j - i - 1) loc), j)
+        let k = scan_frac_part s j in
+          if k = j then
+            SOME (IntT (& n), Locs loc (next_loc (j - i - 1) loc), j)
+          else
+            SOME (RealT (substring s i (k - i)),
+                  Locs loc (next_loc (k - i - 1) loc), k)
     else if c = #"~" ∧ isDigit c1 then (* read negative number *)
       let (n,j) = read_num 10 isDigit s (i + 1) 0 in
-        SOME (IntT (0 - & n), Locs loc (next_loc (j - i) loc), j)
+      let k = scan_frac_part s j in
+        if k = j then
+          SOME (IntT (0 - & n), Locs loc (next_loc (j - i) loc), j)
+        else
+          SOME (RealT (substring s i (k - i)),
+                Locs loc (next_loc (k - i) loc), k)
     else if c = #"'" then (* read type variable *)
       let j = scan_while isAlphaNumPrime s (i + 1) in
         SOME (TyvarT (substring s i (j - i)),
@@ -586,12 +618,12 @@ Proof
   qspecl_then [‘isAlphaNumPrime’,‘s’,‘i+1’] assume_tac scan_while_LESS_EQ >>
   simp [Once next_token_impl_def] >> strip_tac >>
   gvs [AllCaseEqs()] >>
-  rpt (pairarg_tac >> gvs []) >>
+  rpt (pairarg_tac >> gvs [AllCaseEqs()]) >>
   imp_res_tac read_num_LESS_EQ >>
   imp_res_tac read_string_impl_LESS_EQ >>
   imp_res_tac read_FFIcall_impl_LESS_EQ >>
   imp_res_tac read_Ident_impl_LESS >>
-  imp_res_tac skip_comment_impl_LESS_EQ >> gvs []
+  imp_res_tac skip_comment_impl_LESS_EQ >> gvs [LESS_scan_frac_part]
 QED
 
 Definition lexer_impl_aux_def:
@@ -1032,12 +1064,20 @@ Theorem next_sym_peek[local]:
                 Locs loc (next_loc (LENGTH n) loc), rest)
       else
         let (n,rest) = read_while isDigit str1 [] in
-          SOME (NumberS (& (num_from_dec_string (c::n))),
-                Locs loc (next_loc (LENGTH n) loc), rest)
+          case read_frac_part rest of
+          | NONE => SOME (NumberS (& (num_from_dec_string (c::n))),
+                          Locs loc (next_loc (LENGTH n) loc), rest)
+          | SOME (f,rest) =>
+              SOME (RealS (c::n ++ f),
+                    Locs loc (next_loc (LENGTH n + LENGTH f) loc), rest)
     else if c = #"~" ∧ isDigit c1 then
       let (n,rest) = read_while isDigit str1 [] in
-        SOME (NumberS (0 - & (num_from_dec_string n)),
-              Locs loc (next_loc (LENGTH n + 1) loc), rest)
+        case read_frac_part rest of
+        | NONE => SOME (NumberS (0 - & (num_from_dec_string n)),
+                        Locs loc (next_loc (LENGTH n + 1) loc), rest)
+        | SOME (f,rest) =>
+            SOME (RealS (c::n ++ f),
+                  Locs loc (next_loc (LENGTH n + LENGTH f + 1) loc), rest)
     else if c = #"'" then
       let (n,rest) = read_while isAlphaNumPrime str1 [c] in
         SOME (OtherS n, Locs loc (next_loc (LENGTH n - 1) loc), rest)
@@ -1068,6 +1108,57 @@ Proof
   gvs [Once next_sym_def, DROP_explode_NIL, EVAL “isDigit #"\000"”] >>
   rewrite_tac [METIS_PROVE [] “CHR n = strsub s i ⇔ strsub s i = CHR n”,
                METIS_PROVE [] “CHR n = peek s i ⇔ peek s i = CHR n”]
+QED
+
+Theorem isDigit_HD_DROP[local]:
+  DROP i (explode s) ≠ "" ∧ isDigit (HD (DROP i (explode s))) ⇔
+  isDigit (peek s i)
+Proof
+  qspecl_then [‘s’,‘i’] strip_assume_tac peek_cases >>
+  asm_rewrite_tac [] >> simp [EVAL “isDigit #"\000"”]
+QED
+
+Theorem read_frac_part_thm[local]:
+  read_frac_part (DROP i (explode s)) =
+    let k = scan_frac_part s i in
+      if k = i then NONE else
+        SOME (TAKE (k - i) (DROP i (explode s)), DROP k (explode s))
+Proof
+  qspecl_then [‘isDigit’,‘s’,‘i+1’] assume_tac scan_while_LESS_EQ >>
+  qspecl_then [‘s’,‘i’] strip_assume_tac peek_cases
+  >- simp [read_frac_part_def, scan_frac_part_def] >>
+  asm_rewrite_tac [read_frac_part_def, scan_frac_part_def, TL] >>
+  simp [isDigit_HD_DROP, read_while_scan_while] >>
+  Cases_on ‘peek s i = #"."’ >> simp [] >>
+  IF_CASES_TAC >> simp [TAKE_def]
+QED
+
+Theorem LENGTH_scan_frac_part[local]:
+  LENGTH (TAKE (scan_frac_part s i - i) (DROP i (explode s))) =
+  scan_frac_part s i - i
+Proof
+  qspecl_then [‘isDigit’,‘s’,‘i+1’] assume_tac scan_while_LESS_EQ >>
+  qspecl_then [‘isDigit’,‘s’,‘i+1’] assume_tac LENGTH_scan_while >>
+  qspecl_then [‘s’,‘i’] strip_assume_tac peek_cases
+  >- simp [scan_frac_part_def] >>
+  asm_rewrite_tac [scan_frac_part_def] >>
+  IF_CASES_TAC >> gvs [TAKE_def]
+QED
+
+(* the text of a number that has a fraction part *)
+Theorem explode_substring_append[local]:
+  i < strlen s ∧ i < j ∧ j ≤ k ⇒
+  strsub s i :: (TAKE (j - (i + 1)) (DROP (i + 1) (explode s)) ++
+                 TAKE (k - j) (DROP j (explode s))) =
+  explode (substring s i (k - i))
+Proof
+  strip_tac >>
+  ‘∃m n. j = i + 1 + m ∧ k = i + 1 + m + n’
+    by (qexistsl_tac [‘j - (i + 1)’, ‘k - j’] >> simp []) >>
+  ‘i + 1 + m + n - i = SUC (m + n)’ by simp [] >>
+  drule DROP_explode_CONS >> strip_tac >>
+  asm_rewrite_tac [explode_substring] >>
+  simp [TAKE_SUM, DROP_DROP_T]
 QED
 
 Theorem next_token_impl_thm:
@@ -1109,18 +1200,31 @@ Proof
 QED
 
 Resume next_token_impl_thm[digit]:
+  qspecl_then [‘isDigit’,‘s’,‘i+1’] assume_tac scan_while_LESS_EQ >>
   qspecl_then [‘isDigit’,‘s’,‘i+2’] assume_tac scan_while_LESS_EQ >>
   qspecl_then [‘isHexDigit’,‘s’,‘i+3’] assume_tac scan_while_LESS_EQ >>
   simp [read_while_scan_while, read_num_dec, read_num_hex, read_num_dec_cons,
-        LENGTH_scan_while] >>
-  rpt IF_CASES_TAC >> simp [token_of_sym_def, LENGTH_scan_while] >>
+        LENGTH_scan_while, read_frac_part_thm] >>
+  qabbrev_tac ‘j = scan_while isDigit s (i + 1)’ >>
+  qspecl_then [‘s’,‘j’] assume_tac scan_frac_part_LESS_EQ >>
+  qspecl_then [‘s’,‘scan_frac_part s j’,‘j’,‘i’] mp_tac
+    (Q.GENL [‘s’,‘k’,‘j’,‘i’] explode_substring_append) >>
+  simp [] >> strip_tac >>
+  rpt IF_CASES_TAC >>
+  simp [token_of_sym_def, LENGTH_scan_while, LENGTH_scan_frac_part] >>
   AP_THM_TAC >> AP_TERM_TAC >> simp []
 QED
 
 Resume next_token_impl_thm[neg]:
   qspecl_then [‘isDigit’,‘s’,‘i+1’] assume_tac scan_while_LESS_EQ >>
   simp [read_while_scan_while, read_num_dec, LENGTH_scan_while,
-        token_of_sym_def]
+        read_frac_part_thm] >>
+  qabbrev_tac ‘j = scan_while isDigit s (i + 1)’ >>
+  qspecl_then [‘s’,‘j’] assume_tac scan_frac_part_LESS_EQ >>
+  qspecl_then [‘s’,‘scan_frac_part s j’,‘j’,‘i’] mp_tac
+    (Q.GENL [‘s’,‘k’,‘j’,‘i’] explode_substring_append) >>
+  simp [] >> strip_tac >>
+  IF_CASES_TAC >> simp [token_of_sym_def, LENGTH_scan_frac_part]
 QED
 
 Resume next_token_impl_thm[tyvar]:
