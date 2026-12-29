@@ -299,19 +299,18 @@ structure Lexer = struct
           case scan_while [] (fn x => x <> #";") of
             None => None
           | Some s =>
-              (nextChar ();
-               case String.fields (fn x => x = #"\"") s of
+              (case String.fields (fn x => x = #"\"") s of
                  [dir, fname, rest] =>
                    let
                      val dir = trimRight dir
                      val rest = trimLeft rest
                    in
-                     if rest <> "" then Some (T_other ("#" ^ s ^ ";")) else
+                     if rest <> "" then Some (T_other ("#" ^ s)) else
                        case dir_from_string dir of
-                         None => Some (T_other ("#" ^ s ^ ";"))
-                       | Some d => Some (T_directive d fname)
+                         None => Some (T_other ("#" ^ s))
+                       | Some d => (nextChar (); Some (T_directive d fname))
                    end
-               | _ => Some (T_other ("#" ^ s ^ ";")))
+               | _ => Some (T_other ("#" ^ s)))
         fun scan_escaped ch =
           let
             fun nom acc =
