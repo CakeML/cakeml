@@ -230,7 +230,7 @@ val r = cml_trans repl_init_typesTheory.repl_init_types_eq;
 
 Definition parse_cakeml_syntax_def:
   parse_cakeml_syntax input =
-  case parse_prog (lexer_fun (explode input)) of
+  case parse_prog (lexer_impl input) of
   | Success _ x _ => INR x
   | Failure l _ => INL («Parsing failed at » ^ locs_to_string input (SOME l))
 End
@@ -286,7 +286,7 @@ Definition full_compile_host_def:
   else if has_version_flag cl then
     add_stdout fs current_build_info_str
   else
-    let (out, err) = compile_main (host_args host cl) inp in
+    let (out, err) = compile_main (host_args host cl) (implode inp) in
       add_stderr (add_stdout (fastForwardFD fs 0) (concat (append out))) err
 End
 
@@ -309,7 +309,7 @@ Quote add_cakeml:
       print compiler_current_build_info_str
     else
       case compiler_compile_main (host_args host cl)
-             (String.explode (TextIO.inputAll (TextIO.openStdIn ()))) of
+             (TextIO.inputAll (TextIO.openStdIn ())) of
         (c,e) => (print_app_list c; TextIO.output TextIO.stdErr e;
                    compiler_commonprog_nonzero_exit_code_for_error_msg e)
   end
@@ -395,8 +395,8 @@ Proof
     \\ xsimpl)
   \\ xlet_auto >- xsimpl
   \\ xlet_auto >- xsimpl
-  \\ xlet_auto >- xsimpl
-  \\ namedCases_on `compiler$compile_main (host_args host (TL cl)) source_input`
+  \\ namedCases_on `compiler$compile_main (host_args host (TL cl))
+                       (implode source_input)`
        ["compiler_output compiler_diagnostics"]
   \\ gvs [full_compile_host_def,ml_translatorTheory.PAIR_TYPE_def]
   \\ xmatch

@@ -7,7 +7,7 @@
 Theory compiler
 Ancestors
   compiler_common cmlParse infer backend_passes mlint basisProg
-  mlsexp ast_sexp
+  mlsexp ast_sexp sexp_impl
 Libs
   preamble
 
@@ -198,9 +198,9 @@ End
 Definition parse_sexp_input_def:
   parse_sexp_input input =
     let err = «Parsing of sexp syntax failed: » in
-      case mlsexp$parse input of
-      | INL (perr, _) => INL (err ^ perr)
-      | INR (x, _) =>
+      case parse_sexp_impl input of
+      | INL perr => INL (err ^ perr)
+      | INR x =>
         case ast_sexp$to_dec_list x of
         | NONE => INL (err ^ «to_dec_list returned NONE»)
         | SOME x => INR x
@@ -208,8 +208,8 @@ End
 
 Definition parse_cml_input_def:
   parse_cml_input input =
-    case parse_prog (lexer_fun input) of
-    | Failure l _ => INL («Parsing failed at » ^ locs_to_string (implode input) (SOME l))
+    case parse_prog (lexer_impl input) of
+    | Failure l _ => INL («Parsing failed at » ^ locs_to_string input (SOME l))
     | Success _ x _ => INR x
 End
 
@@ -232,7 +232,7 @@ Definition compile_def:
        of
        | M_failure (locs, msg) =>
            (M_failure (TypeError (concat [msg; « at »;
-               ast_locs_to_string (implode input) locs])), Nil)
+               ast_locs_to_string input locs])), Nil)
        | M_success ic =>
           let _ = empty_ffi «finished: type inference» in
           if c.only_print_types then
@@ -329,6 +329,6 @@ Definition full_compile_def:
   else if has_version_flag cl then
     add_stdout fs current_build_info_str
   else
-    let (out, err) = compile_main cl inp in
+    let (out, err) = compile_main cl (implode inp) in
       add_stderr (add_stdout (fastForwardFD fs 0) (concat (append out))) err
 End

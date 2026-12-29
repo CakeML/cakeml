@@ -22,7 +22,7 @@ Quote add_cakeml:
       else if compiler_common_has_version_flag cl then
         print compiler_current_build_info_str
       else
-        case compiler_compile_main cl (String.explode (TextIO.inputAll (TextIO.openStdIn ()))) of
+        case compiler_compile_main cl (TextIO.inputAll (TextIO.openStdIn ())) of
           (c,e) => (print_app_list c; TextIO.output TextIO.stdErr e;
                      compiler_commonprog_nonzero_exit_code_for_error_msg e)
     end
@@ -97,8 +97,7 @@ Proof
     \\ fs [STD_streams_get_mode]
     \\ xsimpl)
   \\ xlet_auto >- xsimpl
-  \\ xlet_auto >- xsimpl
-  \\ namedCases_on `compiler$compile_main (TL cl) source_input`
+  \\ namedCases_on `compiler$compile_main (TL cl) (implode source_input)`
        ["compiler_output compiler_diagnostics"]
   \\ gvs [compilerTheory.full_compile_def,ml_translatorTheory.PAIR_TYPE_def]
   \\ xmatch

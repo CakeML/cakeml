@@ -9,6 +9,10 @@ Definitions to convert between the CakeML AST and s-expressions.
 [basis_cvScript.sml](basis_cvScript.sml):
 Translation of basis types and functions for use with cv_compute.
 
+[ml_doubleScript.sml](ml_doubleScript.sml):
+Conversion of decimal literals, such as 4.0 and ~0.25, to the bits of
+the nearest 64-bit float.
+
 [mlintScript.sml](mlintScript.sml):
 Pure functions for the Int module.
 

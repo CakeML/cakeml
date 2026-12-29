@@ -843,6 +843,7 @@ Definition ptree_Eliteral_def:
        do c <- destCharT t ; return (Lit (Char c)) od ++
        do s <- destStringT t ; return (Lit (StrLit s)) od ++
        do n <- destWordT t ; return (Lit (Word64 (n2w n))) od ++
+       do w <- destDoubleT t ; return (Lit (Float64 w)) od ++
        do s <- destFFIT t ; return (App (FFI s) []) od)
     od
 End

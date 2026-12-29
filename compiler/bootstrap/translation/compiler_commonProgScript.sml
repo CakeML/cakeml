@@ -67,6 +67,37 @@ val _ = r |> hyp |> null orelse
 
 val _ = cml_trans compilerTheory.ast_locs_to_string_def;
 val _ = cml_trans compilerTheory.parse_cml_input_def;
+
+val _ = cml_auto_trans_pre "sexp_string_impl_pre"
+          sexp_implTheory.sexp_string_impl_def;
+
+Theorem sexp_string_impl_pre[local]:
+  ∀s k i acc. k ≤ i ∧ i ≤ strlen s ⇒ sexp_string_impl_pre s k i acc
+Proof
+  ho_match_mp_tac sexp_implTheory.sexp_string_impl_ind \\ rw []
+  \\ simp [Once (fetch "-" "sexp_string_impl_pre_def")]
+  \\ rw [] \\ gvs [lexerProgTheory.join_chunks_pre]
+QED
+
+val _ = cml_auto_trans_pre "parse_sexp_aux_pre"
+          sexp_implTheory.parse_sexp_aux_def;
+
+Theorem parse_sexp_aux_pre[local]:
+  ∀s i xs st. parse_sexp_aux_pre s i xs st
+Proof
+  ho_match_mp_tac sexp_implTheory.parse_sexp_aux_ind \\ rw []
+  \\ simp [Once (fetch "-" "parse_sexp_aux_pre_def")]
+  \\ rw [] \\ gvs [sexp_string_impl_pre]
+  \\ qspecl_then [‘not_symbol_end’,‘s’,‘i+1’] mp_tac
+       lexer_implTheory.scan_while_strlen
+  \\ qspecl_then [‘not_symbol_end’,‘s’,‘i+1’] mp_tac
+       lexer_implTheory.scan_while_LESS_EQ
+  \\ simp []
+QED
+
+val _ = update_precondition parse_sexp_aux_pre;
+
+val _ = cml_trans sexp_implTheory.parse_sexp_impl_def;
 val _ = cml_trans compilerTheory.parse_sexp_input_def;
 
 val res = cml_trans compilerTheory.compile_def;
