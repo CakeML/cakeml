@@ -7,5 +7,9 @@ type inferencer. This file also acts as a test of cv_compute
 evaluation of the type inferencer. It writes the inferred signature to
 new_types.txt, which the Holmakefile diffs against basis/types.txt.
 
+[inferErrorTestsScript.sml](inferErrorTestsScript.sml):
+Tests of the error messages of the type inferencer: each ill-typed program
+must give exactly the expected location and message.
+
 [wordShiftTypeCheckScript.sml](wordShiftTypeCheckScript.sml):
 Type inference and cv_eval regression tests for binary word shifts.

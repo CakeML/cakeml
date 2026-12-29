@@ -119,6 +119,8 @@ val _ = cml_trans maybe_handleRef_eq
    it with its unconditional certificate before either recursive consumer. *)
 val _ = cml_auto_trans (def_of_const ``ptree_ModPath``);
 
+val _ = cml_trans cmlPtreeConversionTheory.ptree_end_def;
+
 val _ = cml_auto_trans (def_of_const ``ptree_Expr``);
 
 val _ = cml_trans (def_of_const ``ptree_linfix``);
@@ -189,7 +191,7 @@ QED
 
 val _ = ptree_decl_pre |> update_precondition;
 
-val _ = cml_trans (def_of_const ``ptree_TopLevelDecs``);
+val _ = cml_auto_trans (def_of_const ``ptree_TopLevelDecs``);
 
 (* parsing: top-level parser *)
 

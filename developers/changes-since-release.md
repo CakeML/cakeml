@@ -6,6 +6,8 @@ Double literals such as `4.0` and `~0.25` can now be written directly in CakeML 
 
 Parse errors now point at the token where the parser got stuck and say what was expected there, e.g. `unexpected ';'; expected ')' or ','`. Previously most errors pointed at the start of the enclosing declaration and gave no reason. The lexer also explains its errors, e.g. `unterminated string literal`, and the locations it produces are now exact: columns used to drift within a line, and the end of a location is now its last character. The PEG machinery is unchanged: when parsing fails, `explain_failure` (in `compiler/parsing/cmlPEGErrorScript.sml`) runs the PEG again to find the failure that is furthest into the input.
 
+Type errors now say what each of the two types belongs to and point at the offending subexpression, e.g. `the argument has type string, but the function expects int`. They also point out types that would have to be infinite and distinct types that share a name. Errors inside `case` and `handle` expressions used to lack a location.
+
 The lexer implementation `lexer_impl` and the s-expression parser now walk the input `mlstring` by index, instead of first exploding it into a list of characters.
 
 ## Basis library

@@ -66,6 +66,7 @@ val _ = r |> hyp |> null orelse
 (* compilerTheory *)
 
 val _ = cml_trans compilerTheory.ast_locs_to_string_def;
+val _ = cml_trans compilerTheory.type_error_to_string_def;
 val _ = cml_trans compiler_commonTheory.parse_error_to_string_def;
 val _ = cml_trans compilerTheory.parse_cml_input_def;
 

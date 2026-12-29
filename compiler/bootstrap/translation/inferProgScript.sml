@@ -385,12 +385,13 @@ val _ = fetch "-" "apply_subst_pre_def" |> update_precondition;
 val _ = cml_trans_pre "apply_subst_list_pre" (infer_def ``apply_subst_list``);
 val _ = fetch "-" "apply_subst_list_pre_def" |> update_precondition;
 
+val _ = cml_auto_trans infer_tTheory.is_tvars_def;
 val _ = cml_trans infer_tTheory.get_tyname_def;
 
 Theorem ty_var_name_eq:
   ty_var_name n =
     concat [«'»;
-            if n < 28 then toString (CHR (n + ORD #"a")) else mlint$toString (&n)]
+            if n < 26 then toString (CHR (n + ORD #"a")) else mlint$toString (&n)]
 Proof
   rw [infer_tTheory.ty_var_name_def]
   \\ fs [mlstringTheory.concat_def,mlstringTheory.chr_to_str_def]
@@ -404,6 +405,13 @@ val _ = cml_auto_trans infer_tTheory.inf_type_to_string_rec_def;
 val _ = cml_trans infer_tTheory.inf_type_to_string_def;
 val _ = cml_trans ns_to_alist_def;
 val _ = cml_trans inf_env_to_types_string_def;
+
+val _ = cml_trans get_uvars_def;
+val _ = cml_trans uvar_index_def;
+val _ = cml_trans rename_uvars_def;
+val _ = cml_trans circular_def;
+val _ = cml_auto_trans explain_mismatch_def;
+val _ = cml_trans mismatch_def;
 
 val _ = cml_trans_pre "add_constraint_pre" (infer_def ``add_constraint``);
 

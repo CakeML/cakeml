@@ -62,6 +62,7 @@ val apply_subst_list_pre = cv_trans_pre ""
 
 val _ = cv_trans infer_tTheory.add_parens_def;
 
+val _ = cv_auto_trans infer_tTheory.is_tvars_def;
 val res = cv_trans_pre "" infer_tTheory.get_tyname_def;
 
 Theorem get_tyname_pre[cv_pre]:
@@ -85,6 +86,13 @@ val res = expand infer_tTheory.inf_type_to_string_rec_def
             |> cv_auto_trans;
 
 val res = infer_tTheory.inf_type_to_string_def |> cv_trans;
+
+val _ = cv_auto_trans get_uvars_def;
+val _ = cv_auto_trans uvar_index_def;
+val _ = cv_auto_trans rename_uvars_def;
+val _ = cv_auto_trans circular_def;
+val _ = cv_auto_trans explain_mismatch_def;
+val _ = cv_auto_trans mismatch_def;
 
 val add_constraint_pre = add_constraint_def |> expand |> cv_auto_trans_pre "";
 val add_constraints_pre = add_constraints_def |> expand |> cv_auto_trans_pre "";

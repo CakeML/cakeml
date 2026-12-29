@@ -22,14 +22,24 @@ Definition id_to_string_def:
     concat [x; implode "."; id_to_string id])
 End
 
+(* ts = MAP Tvar tvs *)
+Definition is_tvars_def:
+  is_tvars [] ts = NULL ts ∧
+  is_tvars (tv::tvs) ts =
+    case ts of
+    | (Tvar v::ts) => v = tv ∧ is_tvars tvs ts
+    | _ => F
+End
+
 Definition get_tyname_def:
   get_tyname n (Bind [] []) = NONE /\
   get_tyname n (Bind [] ((m,ys)::xs)) =
     (case get_tyname n ys of
      | NONE => get_tyname n (Bind [] xs)
      | SOME x => SOME (m ^ «.» ^ x)) /\
-  get_tyname n (Bind ((tyname,_,t)::xs) m) =
-    if (case t of Tapp _ m => m = n | _ => F) then
+  get_tyname n (Bind ((tyname,tvs,t)::xs) m) =
+    (* skips abbreviations for instances of a type, e.g. type u = int t *)
+    if (case t of Tapp ts m => m = n ∧ is_tvars tvs ts | _ => F) then
       SOME tyname
     else get_tyname n (Bind xs m)
 End
@@ -70,7 +80,7 @@ End
 
 Definition ty_var_name_def:
   ty_var_name n =
-    if n < 28 then implode ("'" ++ [CHR (n + ORD #"a")]) else
+    if n < 26 then implode ("'" ++ [CHR (n + ORD #"a")]) else
                    concat [implode "'"; mlint$toString (&n)]
 End
 

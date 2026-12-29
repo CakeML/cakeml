@@ -16,9 +16,24 @@ val _ = monadsyntax.temp_enable_monad "st_ex";
 
 Type err_var = (type_of ``primTypes$prim_tenv.t``)
 
+(* What a constraint t1 = t2 is about; only used for error messages *)
+Datatype:
+  err_ctx =
+    NoCtx
+    (* descriptions that are printed before t1 and t2 *)
+  | MismatchCtx mlstring mlstring
+    (* arguments of this constructor *)
+  | ConCtx ((mlstring,mlstring) id)
+    (* locations of a function and its argument *)
+  | AppCtx (locs option) (locs option)
+    (* location of the expression that is matched against a single pattern *)
+  | RhsCtx (locs option)
+End
+
 Datatype:
   loc_err_info = <| loc : locs option ;
-                    err : err_var |>
+                    err : err_var ;
+                    ctx : err_ctx |>
 End
 
 Definition failwith_def:
@@ -87,17 +102,102 @@ Definition init_state_def:
     (M_success (), init_infer_state st)
 End
 
+(* Error messages for type mismatches *)
+
+(* adds the unification variables of a type to acc, in order of appearance *)
+Definition get_uvars_def:
+  (get_uvars (Infer_Tuvar n) acc = if MEM n acc then acc else acc ++ [n:num]) ∧
+  (get_uvars (Infer_Tvar_db n) acc = acc) ∧
+  (get_uvars (Infer_Tapp ts tc) acc = get_uvars_list ts acc) ∧
+  (get_uvars_list [] acc = acc) ∧
+  (get_uvars_list (t::ts) acc = get_uvars_list ts (get_uvars t acc))
+End
+
+Definition uvar_index_def:
+  uvar_index n [] = 0:num ∧
+  uvar_index n (m::ms) = if n = m:num then 0 else uvar_index n ms + 1
+End
+
+(* makes the names of the unification variables small *)
+Definition rename_uvars_def:
+  (rename_uvars ns (Infer_Tuvar n) = Infer_Tuvar (uvar_index n ns)) ∧
+  (rename_uvars ns (Infer_Tvar_db n) = Infer_Tvar_db n) ∧
+  (rename_uvars ns (Infer_Tapp ts tc) = Infer_Tapp (rename_uvars_list ns ts) tc) ∧
+  (rename_uvars_list ns [] = []) ∧
+  (rename_uvars_list ns (t::ts) = rename_uvars ns t :: rename_uvars_list ns ts)
+End
+
+(* t1 = t2 requires a type that contains itself *)
+Definition circular_def:
+  (circular t1 t2 =
+     case t1 of
+     | Infer_Tuvar n => t2 ≠ Infer_Tuvar n ∧ MEM n (get_uvars t2 [])
+     | Infer_Tvar_db _ => F
+     | Infer_Tapp ts1 tc1 =>
+         case t2 of
+         | Infer_Tuvar n => MEM n (get_uvars t1 [])
+         | Infer_Tvar_db _ => F
+         | Infer_Tapp ts2 tc2 => tc1 = tc2 ∧ circular_list ts1 ts2) ∧
+  (circular_list [] ts2 = F) ∧
+  (circular_list (t1::ts1) ts2 =
+     case ts2 of
+     | [] => F
+     | t2::ts2 => circular t1 t2 ∨ circular_list ts1 ts2)
+End
+
+(* The location to blame, descriptions of the two types and the two types *)
+Definition explain_mismatch_def:
+  explain_mismatch l t1 t2 =
+    case l.ctx of
+    | MismatchCtx s1 s2 => (l.loc, concat [«: »; s1], concat [«, »; s2], t1, t2)
+    | ConCtx cn =>
+        if cn = Short «::» then
+          (l.loc, «: the rest of the list has type»,
+                  «, but its first element requires», t1, t2)
+        else
+          (l.loc, concat [«: an argument of »; id_to_string cn; « has type»],
+                  «, but the expected type is», t1, t2)
+    | AppCtx f_loc arg_loc =>
+        (case t2 of
+         | Infer_Tapp (arg::_) _ =>
+             (let not_fun = (f_loc, «: this is not a function, it has type»,
+                             «, but is applied to an argument of type», t1, arg)
+              in
+                case t1 of
+                | Infer_Tuvar _ =>
+                    (f_loc, «: this has type»,
+                            «, but is applied to an argument of type», t1, arg)
+                | Infer_Tapp (t::_) tc =>
+                    if tc = Tfn_num then
+                      (arg_loc, «: the argument has type»,
+                                «, but the function expects», arg, t)
+                    else not_fun
+                | _ => not_fun)
+         | _ => (l.loc, « between», « and», t1, t2))
+    | _ => (l.loc, « between», « and», t1, t2)
+End
+
+Definition mismatch_def:
+  mismatch l t1 t2 =
+    let (loc, s1, s2, u1, u2) = explain_mismatch l t1 t2 in
+    let ns = get_uvars u2 (get_uvars u1 []) in
+    let str1 = inf_type_to_string l.err (rename_uvars ns u1) in
+    let str2 = inf_type_to_string l.err (rename_uvars ns u2) in
+      (loc : locs option,
+       concat [«Type mismatch»; s1; « »; str1; s2; « »; str2;
+               if circular t1 t2 then «; this would require an infinite type»
+               else if str1 = str2 ∧ u1 ≠ u2 then
+                 «; these are different types with the same name»
+               else «»])
+End
+
 Definition add_constraint_def:
   add_constraint (l : loc_err_info) t1 t2 =
   \st.
     case t_unify st.subst t1 t2 of
       | NONE =>
-          (M_failure (l.loc, concat [«Type mismatch between »;
-                                   inf_type_to_string l.err
-                                         (t_walkstar st.subst t1);
-                                   « and »;
-                                   inf_type_to_string l.err
-                                         (t_walkstar st.subst t2)]), st)
+          (M_failure (mismatch l (t_walkstar st.subst t1)
+                                 (t_walkstar st.subst t2)), st)
       | SOME s =>
           (M_success (), st with <| subst := s |>)
 End
@@ -131,6 +231,56 @@ apply_subst_list ts =
   do st <- read;
      return (MAP (t_walkstar st.subst) ts)
   od
+End
+
+(* The location of an expression *)
+Definition exp_loc_def:
+  exp_loc l e =
+    case e of
+    | Lannot _ (Locs p q) => SOME (Locs p q)
+    | _ => l.loc
+End
+
+(* l for a constraint t1 = t2, with descriptions of t1 and t2 *)
+Definition mismatch_info_def:
+  mismatch_info l s1 s2 = l with ctx := MismatchCtx s1 s2
+End
+
+(* the same, but about the expression e *)
+Definition exp_info_def:
+  exp_info l e s1 s2 = l with <| loc := exp_loc l e; ctx := MismatchCtx s1 s2 |>
+End
+
+Definition app_info_def:
+  app_info l op es =
+    l with ctx :=
+      (case op of
+       | Opapp => (case es of
+                   | [e1; e2] => AppCtx (exp_loc l e1) (exp_loc l e2)
+                   | _ => NoCtx)
+       | _ => NoCtx)
+End
+
+(* for matching the value of e against the patterns in pes *)
+Definition match_info_def:
+  match_info l e pes =
+    l with ctx := (case pes of [_] => RhsCtx (exp_loc l e) | _ => NoCtx)
+End
+
+(* Patterns do not have locations: a pattern is located at the expression e to
+   the right of its arrow, or at the matched expression if there is only one
+   pattern, e.g. in let val (x,y) = f z in ... end *)
+Definition pat_info_def:
+  pat_info l e =
+    l with loc := (case l.ctx of RhsCtx loc => loc | _ => exp_loc l e)
+End
+
+Definition pat_mismatch_info_def:
+  pat_mismatch_info l e =
+    mismatch_info (pat_info l e) «the value being matched has type»
+      (case l.ctx of
+       | RhsCtx _ => «but the pattern has type»
+       | _ => «but the pattern before this expression has type»)
 End
 
 (* We use a state argument for the inferencer's typing environment. This corresponds to the type system's typing environment
@@ -560,7 +710,8 @@ Definition infer_p_def:
                    (concat [«Constructor »; id_to_string cn; « given »;
                             toString (&LENGTH ts''); « arguments, but expected »;
                             toString (&LENGTH ts)]);
-             () <- add_constraints l ts'' (MAP (infer_type_subst (ZIP(tvs',ts'))) ts);
+             () <- add_constraints (l with ctx := ConCtx cn) ts''
+                     (MAP (infer_type_subst (ZIP(tvs',ts'))) ts);
              return (Infer_Tapp ts' tn, tenv)
           od) ∧
   (infer_p l ienv (Pref p) =
@@ -577,7 +728,9 @@ Definition infer_p_def:
               (\tv. concat [«Type variable »; tv; « found in type annotation. »;
                             «Type variables are not supported in type annotations.»])
               ienv.mt [] t;
-      () <- add_constraint l t' (infer_type_subst [] t'');
+      () <- add_constraint
+              (mismatch_info l «the pattern has type» «but its annotation is»)
+              t' (infer_type_subst [] t'');
       return (t', tenv)
    od) ∧
   (infer_ps l ienv [] =
@@ -890,6 +1043,13 @@ Proof
   \\ every_case_tac
 QED
 
+Theorem mismatch_prefix[local]:
+  mismatch l t1 t2 = (l',msg) ⇒ IS_PREFIX (explode msg) "Type mismatch"
+Proof
+  simp [mismatch_def] >> pairarg_tac >> rw [] >>
+  simp [mlstringTheory.concat_thm]
+QED
+
 Theorem constrain_op_error_msg_sanity:
   ∀l op args s l' s' msg.
     LENGTH args = SND (op_to_string op) ∧
@@ -912,6 +1072,7 @@ Proof
     \\ gvs [supported_arith_def, LENGTH_EQ_NUM_compute,
             add_constraints_def, add_constraint_def,
             st_ex_bind_failure, st_ex_return_def, option_case_eq]
+    \\ imp_res_tac mismatch_prefix
     \\ unabbrev_all_tac \\ fs [mlstringTheory.concat_thm]) >>
   cases_on `op` >>
   fs [op_to_string_def, constrain_op_case_def, op_simple_constraints_def] >>
@@ -922,6 +1083,7 @@ Proof
   rw [] >>
   fs [mlstringTheory.concat_thm] >>
   fs [failwith_def] >> rw [] >> fs [] >>
+  imp_res_tac mismatch_prefix >>
   unabbrev_all_tac >> fs [] >>
   pop_assum mp_tac >>
   IF_CASES_TAC >> gvs [] >>
@@ -929,6 +1091,7 @@ Proof
       st_ex_bind_failure, st_ex_return_def, option_case_eq] >>
   fs [mlstringTheory.concat_thm] >>
   fs [failwith_def] >> rw [] >> fs [] >>
+  imp_res_tac mismatch_prefix >>
   unabbrev_all_tac >> fs []
 QED
 
@@ -1019,7 +1182,9 @@ End
 Definition infer_e_def:
   (infer_e l ienv (Raise e) =
     do t2 <- infer_e l ienv e;
-       () <- add_constraint l t2 (Infer_Tapp [] Texn_num);
+       () <- add_constraint
+               (exp_info l e «the raised value has type» «but the expected type is»)
+               t2 (Infer_Tapp [] Texn_num);
        t1 <- fresh_uvar;
        return t1
     od) ∧
@@ -1028,7 +1193,7 @@ Definition infer_e_def:
       failwith l («No patterns in handle»)
     else
       do t1 <- infer_e l ienv e;
-         () <- infer_pes l ienv pes (Infer_Tapp [] Texn_num) t1;
+         () <- infer_pes (l with ctx := NoCtx) ienv pes (Infer_Tapp [] Texn_num) t1;
          return t1
       od) ∧
   (infer_e l ienv (Lit (IntLit i)) =
@@ -1062,7 +1227,8 @@ Definition infer_e_def:
                    (concat [«Constructor »; id_to_string cn; « given »;
                             toString (&LENGTH ts''); « arguments, but expected »;
                             toString (&LENGTH ts)]);
-            () <- add_constraints l ts'' (MAP (infer_type_subst (ZIP(tvs',ts'))) ts);
+            () <- add_constraints (l with ctx := ConCtx cn) ts''
+                    (MAP (infer_type_subst (ZIP(tvs',ts'))) ts);
             return (Infer_Tapp ts' tn)
          od) ∧
   (infer_e l ienv (Fun x e) =
@@ -1073,22 +1239,30 @@ Definition infer_e_def:
     od) ∧
   (infer_e l ienv (App op es) =
     do ts <- infer_es l ienv es;
-       t <- constrain_op l op ts;
+       t <- constrain_op (app_info l op es) op ts;
        return t
     od) ∧
   (infer_e l ienv (Log log e1 e2) =
     do t1 <- infer_e l ienv e1;
        t2 <- infer_e l ienv e2;
-       () <- add_constraint l t1 (Infer_Tapp [] Tbool_num);
-       () <- add_constraint l t2 (Infer_Tapp [] Tbool_num);
+       () <- add_constraint
+               (exp_info l e1 «this operand has type» «but the expected type is»)
+               t1 (Infer_Tapp [] Tbool_num);
+       () <- add_constraint
+               (exp_info l e2 «this operand has type» «but the expected type is»)
+               t2 (Infer_Tapp [] Tbool_num);
        return (Infer_Tapp [] Tbool_num)
     od) ∧
   (infer_e l ienv (If e1 e2 e3) =
     do t1 <- infer_e l ienv e1;
-       () <- add_constraint l t1 (Infer_Tapp [] Tbool_num);
+       () <- add_constraint
+               (exp_info l e1 «the condition has type» «but the expected type is»)
+               t1 (Infer_Tapp [] Tbool_num);
        t2 <- infer_e l ienv e2;
        t3 <- infer_e l ienv e3;
-       () <- add_constraint l t2 t3;
+       () <- add_constraint
+               (exp_info l e3 «the then-branch has type» «but the else-branch has type»)
+               t2 t3;
        return t2
     od) ∧
   (infer_e l ienv (Mat e pes) =
@@ -1097,7 +1271,7 @@ Definition infer_e_def:
     else
       do t1 <- infer_e l ienv e;
          t2 <- fresh_uvar;
-         () <- infer_pes l ienv pes t1 t2;
+         () <- infer_pes (match_info l e pes) ienv pes t1 t2;
          return t2
     od) ∧
   (infer_e l ienv (Let x e1 e2) =
@@ -1141,7 +1315,10 @@ Definition infer_e_def:
        env' <- return (nsAppend (alist_to_ns (list$MAP2 (\(f,x,e) uvar. (f,(0,uvar))) funs uvars)) ienv.inf_v);
        menv' <- return (msBindList (list$MAP2 (\(f,x,e) uvar. (f,(0,uvar))) funs uvars) ienv.mv);
        funs_ts <- infer_funs l (ienv with <| inf_v := env'; mv := menv' |>) funs;
-       () <- add_constraints l uvars funs_ts;
+       () <- add_constraints
+               (mismatch_info l «a use of a recursive function requires type»
+                                «but its definition has type»)
+               uvars funs_ts;
        t <- infer_e l (ienv with <| inf_v := env'; mv := menv' |>) e;
        return t
     od) ∧
@@ -1151,7 +1328,9 @@ Definition infer_e_def:
               (\tv. concat [«Type variable »; tv; « found in type annotation. »;
                             «Type variables are not supported in type annotations.»])
               ienv.mt [] t;
-       () <- add_constraint l t' (infer_type_subst [] t'');
+       () <- add_constraint
+               (exp_info l e «this has type» «but its annotation is»)
+               t' (infer_type_subst [] t'');
        return t'
      od) ∧
   (infer_e l ienv (Lannot e new_l) =
@@ -1175,13 +1354,15 @@ Definition infer_e_def:
   (infer_pes l ienv [] t1 t2 =
      return ()) ∧
   (infer_pes l ienv ((p,e)::pes) t1 t2 =
-    do (t1', env') <- infer_p l ienv p;
-      check_dups l (\n. concat [«Duplicate variable »; n; « in pattern»])
+    do (t1', env') <- infer_p (pat_info l e) ienv p;
+      check_dups (pat_info l e) (\n. concat [«Duplicate variable »; n; « in pattern»])
                 (MAP FST env');
-       () <- add_constraint l t1 t1' ;
+       () <- add_constraint (pat_mismatch_info l e) t1 t1' ;
        t2' <- infer_e l (ienv with <| inf_v := nsAppend (alist_to_ns (MAP (\(n,t). (n,(0,t))) env')) ienv.inf_v;
                                       mv := msBindList (MAP (\(n,t). (n,(0,t))) env') ienv.mv |>) e;
-       () <- add_constraint l t2 t2';
+       () <- add_constraint
+               (exp_info l e «the previous results have type» «but this one has type»)
+               t2 t2';
        () <- infer_pes l ienv pes t1 t2;
        return ()
     od) ∧
@@ -1292,17 +1473,22 @@ Definition infer_d_def:
 (infer_d ienv (Dlet locs p e) =
   do () <- init_state;
      n <- get_next_uvar;
-     t1 <- infer_e <| loc := SOME locs; err := ienv.inf_t |> ienv e;
-     (t2,env') <- infer_p <| loc := SOME locs; err := ienv.inf_t |> ienv p;
-     check_dups <| loc := SOME locs; err := ienv.inf_t |>
+     t1 <- infer_e <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |> ienv e;
+     (t2,env') <- infer_p <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |> ienv p;
+     check_dups <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>
                    (\n. concat [«Duplicate variable »; n;
                                 « in the left-hand side of a definition»])
                 (MAP FST env');
-     () <- add_constraint <| loc := SOME locs; err := ienv.inf_t |> t1 t2;
+     () <- add_constraint
+             (exp_info <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |> e
+                «the right-hand side has type» «but the pattern has type»)
+             t1 t2;
      ts <- apply_subst_list (MAP SND env');
      (num_tvs, s, ts') <- return (generalise_list n 0 FEMPTY ts);
-     () <- guard (num_tvs = 0 ∨ is_value e) <| loc := SOME locs; err := ienv.inf_t |>
-                 («Value restriction violated»);
+     () <- guard (num_tvs = 0 ∨ is_value e) <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>
+                 (concat [«Value restriction violated: this definition would have a »;
+                          «polymorphic type, but its right-hand side is not a »;
+                          «function or another value»]);
      return <| inf_v := alist_to_ns (ZIP (MAP FST env', MAP (\t. (num_tvs, t)) ts'));
                inf_c := nsEmpty;
                inf_t := nsEmpty;
@@ -1312,18 +1498,22 @@ Definition infer_d_def:
   od) ∧
 (infer_d ienv (Dletrec locs funs) =
   do
-    check_dups <| loc := SOME locs; err := ienv.inf_t |>
+    check_dups <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>
        (\n. concat [«Duplicate function name »; n;
-            « a mutually recursive function definition»])
+            « in a mutually recursive function definition»])
                (MAP FST funs);
      () <- init_state;
      next <- get_next_uvar;
      uvars <- n_fresh_uvar (LENGTH funs);
      env' <- return (nsAppend (alist_to_ns (list$MAP2 (\(f,x,e) uvar. (f,(0,uvar))) funs uvars)) ienv.inf_v);
      menv' <- return (msBindList (list$MAP2 (\(f,x,e) uvar. (f,(0,uvar))) funs uvars) ienv.mv);
-     funs_ts <- infer_funs <| loc := SOME locs; err := ienv.inf_t |>
+     funs_ts <- infer_funs <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>
                            (ienv with <| inf_v := env'; mv := menv' |>) funs;
-     () <- add_constraints <| loc := SOME locs; err := ienv.inf_t |> uvars funs_ts;
+     () <- add_constraints
+             (mismatch_info <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>
+                «a use of a recursive function requires type»
+                «but its definition has type»)
+             uvars funs_ts;
      ts <- apply_subst_list uvars;
      (num_gen,s,ts') <- return (generalise_list next 0 FEMPTY ts);
      return <| inf_v := alist_to_ns (list$MAP2 (\(f,x,e) t. (f,(num_gen,t))) funs ts');
@@ -1339,7 +1529,7 @@ Definition infer_d_def:
      ienvT1 <- return (alist_to_ns (MAP2 (\ (tvs,tn,ctors) i . (tn, (tvs, Tapp (MAP Tvar tvs) i))) tdefs tids));
      menvT1 <- return (alist_to_ms (MAP2 (\ (tvs,tn,ctors) i . (tn, (tvs, Tapp (MAP Tvar tvs) i))) tdefs tids));
      menvT2 <- return (msAppendL ienvT1 menvT1 ienv.mt);
-     check_type_definition <| loc := SOME locs; err := ienv.inf_t |> menvT2 tdefs;
+     check_type_definition <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |> menvT2 tdefs;
      ctors <- return (build_ctor_tenv_ms menvT2 tdefs tids);
      return <| inf_v := nsEmpty;
                inf_c := ctors;
@@ -1350,12 +1540,12 @@ Definition infer_d_def:
   od) ∧
 (infer_d ienv (Dtabbrev locs tvs tn t) =
   do
-    check_dups <| loc := SOME locs; err := ienv.inf_t |>
+    check_dups <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>
        (\n. concat [«Duplicate type variable bindings for »;
                     n; « in type abbreviation »;
                     tn])
               tvs;
-     t' <- type_name_check_subst <| loc := SOME locs; err := ienv.inf_t |>
+     t' <- type_name_check_subst <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>
             (\tv. concat [«Unbound type variable »; tv; « in type abbreviation »; tn])
             ienv.mt tvs t;
      return <| inf_v := nsEmpty;
@@ -1367,7 +1557,7 @@ Definition infer_d_def:
   od) ∧
 (infer_d ienv (Dexn locs cn ts) =
   do
-    ts' <- type_name_check_subst_list <| loc := SOME locs; err := ienv.inf_t |>
+    ts' <- type_name_check_subst_list <| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>
             (\tv. concat [«Type variable »; tv; « found in declaration of exception »; cn;
                           «. Type variables are not allowed in exception declarations.»])
             ienv.mt [] ts;
@@ -1379,9 +1569,9 @@ Definition infer_d_def:
               mt := msEmpty |>
   od) ∧
 (infer_d ienv (Dopen locs path) =
-  infer_open <|loc := SOME locs; err := ienv.inf_t|> path ienv) ∧
+  infer_open <|loc := SOME locs; err := ienv.inf_t; ctx := NoCtx|> path ienv) ∧
 (infer_d ienv (Denv n) =
-  failwith <| loc := NONE; err := ienv.inf_t |>
+  failwith <| loc := NONE; err := ienv.inf_t; ctx := NoCtx |>
     («Env declaration (Denv) is not supported.»)) ∧
 (infer_d ienv (Dmod mn ds) =
   do ienv' <- infer_ds ienv ds;
