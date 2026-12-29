@@ -265,6 +265,7 @@ Definition cmlPEG_def[nocompute]:
                         tok isString (bindNT nEliteral o mktokLf);
                         tok isCharT (bindNT nEliteral o mktokLf);
                         tok isWordT (bindNT nEliteral o mktokLf);
+                        tok isDoubleT (bindNT nEliteral o mktokLf);
                         tok (IS_SOME o destFFIT) (bindNT nEliteral o mktokLf)]);
               (mkNT nEbase,
                choicel [pegf (pnt nEliteral) (bindNT nEbase);

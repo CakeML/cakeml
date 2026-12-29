@@ -181,6 +181,12 @@ val _ = parsetest0 ``nE`` ``ptree_Expr nE`` "#(read) byte_array"
 val _ = parsetest0 ``nDecl`` ``ptree_Decl`` "val w = 0wxf"
           (SOME ``Dlet locs (Pvar «w») (Lit (Word64 15w))``)
 
+val _ = parsetest0 ``nDecl`` ``ptree_Decl`` "val d = 4.0"
+          (SOME ``Dlet locs (Pvar «d») (Lit (Float64 0x4010000000000000w))``)
+
+val _ = parsetest0 ``nDecl`` ``ptree_Decl`` "val d = ~0.1"
+          (SOME ``Dlet locs (Pvar «d») (Lit (Float64 0xBFB999999999999Aw))``)
+
 val _ = parsetest0 ``nDecl`` ``ptree_Decl`` "val w = 0w3"
           (SOME ``Dlet locs (Pvar «w») (Lit (Word64 3w))``)
 

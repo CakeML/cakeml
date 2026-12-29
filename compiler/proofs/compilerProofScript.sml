@@ -105,7 +105,7 @@ Theorem compile_correct_gen_determ[local]:
    ∀(st:'ffi semantics$state) (cc:compiler$config) prelude input
      (mc:(α,β,γ) machine_config) data_sp cbspace.
     initial_condition st cc mc ⇒
-    case FST (compiler$compile cc prelude input) of
+    case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics st prelude input = CannotParse
     | M_failure (TypeError e) => semantics st prelude input = IllTyped
     | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
@@ -128,7 +128,7 @@ Proof
   \\ qpat_abbrev_tac `tt = if _ then _ else _`
   \\ BasicProvers.CASE_TAC
   \\ fs[initial_condition_def,Abbr`tt`]
-  \\ fs[parse_cml_input_def]
+  \\ fs[parse_cml_input_def,lexer_implTheory.lexer_impl_thm]
   \\ BasicProvers.CASE_TAC
   \\ fs[initial_condition_def]
   \\ imp_res_tac parse_prog_correct
@@ -188,7 +188,7 @@ Theorem compile_correct_gen:
    ∀(st:'ffi semantics$state) (cc:compiler$config) prelude input
      (mc:(α,β,γ) machine_config) data_sp cbspace.
     initial_condition st cc mc ⇒
-    case FST (compiler$compile cc prelude input) of
+    case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics st prelude input = CannotParse
     | M_failure (TypeError e) => semantics st prelude input = IllTyped
     | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
@@ -208,7 +208,7 @@ Proof
   rpt strip_tac
   \\ drule compile_correct_gen_determ
   \\ disch_then (qspecl_then [`prelude`,`input`,`data_sp`,`cbspace`] mp_tac)
-  \\ Cases_on `FST (compiler$compile cc prelude input)` \\ simp []
+  \\ Cases_on `FST (compiler$compile cc prelude (implode input))` \\ simp []
   \\ PairCases_on `a` \\ rw [] \\ simp []
   \\ rw [] \\ first_x_assum drule \\ strip_tac
   \\ irule SUBSET_TRANS \\ first_x_assum $ irule_at Any
@@ -219,7 +219,7 @@ Theorem compile_correct_lemma:
   ∀(ffi:'ffi ffi_state) prelude input (cc:compiler$config)
     (mc:(α,β,γ) machine_config) data_sp cbspace.
     config_ok cc mc ⇒
-    case FST (compiler$compile cc prelude input) of
+    case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics_init ffi prelude input = CannotParse
     | M_failure (TypeError e) => semantics_init ffi prelude input = IllTyped
     | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
@@ -271,7 +271,7 @@ QED
 Theorem compile_correct:
   ∀(ffi:'ffi ffi_state) prelude input (cc:compiler$config) mc data_sp cbspace.
     config_ok cc mc ⇒
-    case FST (compiler$compile cc prelude input) of
+    case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics_init ffi prelude input = CannotParse
     | M_failure (TypeError e) => semantics_init ffi prelude input = IllTyped
     | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
