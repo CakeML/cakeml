@@ -26,7 +26,7 @@ The compiler backend now reports errors as messages: `backend$compile` returns e
 
 `source_to_flat` inlines the basis wrappers of floating-point operations (e.g. `Double.fma`) at each use, so wrappers that are not used produce no code.
 
-`GiveUp` is gone. StackLang's `Halt` and a new WordLang `Halt` take a `word8` exit code, and WordLang's `NotEnoughSpace` result is now `Halt 1w`. The generated code exits with 1 when the heap is exhausted (including allocations that can never fit), 2 when the stack is exhausted, and 4 or 5 when Eval has no space left in its code or data buffer; 127 marks code for a compile-time error, which is never run because compilation then fails. `cml_exit` in `basis_ffi.c` prints a message for each code.
+`GiveUp` is gone. StackLang's `Halt` and a new WordLang `Halt` take a `word8` exit code, and WordLang's `NotEnoughSpace` result is now `Halt 1w`. The generated code exits with 1 when the heap is exhausted, 2 when the stack is exhausted, 4 or 5 when Eval has no space left in its code or data buffer, and 6 on an allocation that can never fit because its length is a bignum (this is how `Runtime.fail` exits, and how the `cake` executable exits after reporting an error); 127 marks code for a compile-time error, which is never run because compilation then fails. `cml_exit` in `basis_ffi.c` prints a message for each code.
 
 ## Pancake
 

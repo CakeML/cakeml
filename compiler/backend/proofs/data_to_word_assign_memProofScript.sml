@@ -1693,8 +1693,8 @@ Theorem RefByte_thm:
     do_app (MemOp (RefByte fl)) vals s1 = Rval (v,s2) ==>
     ?q r new_c.
       evaluate (RefByte_code c,t) = (q,r) /\
-      if q = SOME (Halt 1w) then
-        r.ffi = t.ffi
+      if (?w. q = SOME (Halt w)) then
+        r.ffi = t.ffi /\ q <> SOME (Halt 0w)
       else
         ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
              state_rel c r1 r2 (s2 with <| locals := LN;
@@ -8345,7 +8345,7 @@ Proof
                wordSemTheory.dec_clock_def, wordSemTheory.state_component_equality]
         \\ pairarg_tac \\ fs [] \\ Cases_on `fl` \\ fs [])
   \\ fs []
-  \\ Cases_on `q = SOME (Halt 1w)` \\ fs []
+  \\ Cases_on `?w. q = SOME (Halt w)` \\ fs []
   >- (* NES arm: alloc/Replicate fails; only the ffi is preserved. *)
      (qpat_x_assum `Abbrev (twAbv = _)`
         (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def])

@@ -71,17 +71,19 @@ End
 (* Exit codes of the Halt instructions in the generated code (see also
    cml_exit in basis/basis_ffi.c):
      0  normal termination
-     1  heap exhausted, including an allocation request that can never fit
-        (e.g. an array whose length is a bignum)
+     1  heap exhausted
      2  stack exhausted (produced by stack_alloc, not here)
      3  error in the C runtime (basis_ffi.c), not produced by the compiler
      4  Eval: no space left in the code buffer for new code
      5  Eval: no space left in the data buffer for new bitmaps
+     6  a length that is a bignum, i.e. an allocation request that can
+        never fit (Runtime.fail exits this way, and so does the cake
+        executable after reporting an error)
    127  placeholder for a compile-time error; never in a compiled program *)
 
-(* Halt with exit code 1 unless register r holds a small integer *)
+(* Halt with exit code 6 unless register r holds a small integer *)
 Definition BignumHalt_def:
-  BignumHalt r = If Test r (Imm 1) Skip (Halt 1w)
+  BignumHalt r = If Test r (Imm 1) Skip (Halt 6w)
 End
 
 (* Compile-time errors are threaded through the compiler like the next

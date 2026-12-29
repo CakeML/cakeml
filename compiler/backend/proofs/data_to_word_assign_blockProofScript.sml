@@ -1499,8 +1499,8 @@ Theorem FromList_thm:
     do_app (BlockOp (FromList tag)) [v1; v2] s1 = Rval (v,s2) ==>
     ?q r new_c.
       evaluate (FromList_code c,t) = (q,r) /\
-      if q = SOME (Halt 1w) then
-        r.ffi = t.ffi
+      if (?w. q = SOME (Halt w)) then
+        r.ffi = t.ffi /\ q <> SOME (Halt 0w)
       else
         ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
              state_rel c r1 r2 (s2 with <| locals := LN;
@@ -1919,7 +1919,7 @@ Proof
                wordSemTheory.dec_clock_def, wordSemTheory.state_component_equality]
         \\ pairarg_tac \\ fs [])
   \\ fs []
-  \\ Cases_on `q = SOME (Halt 1w)` \\ fs []
+  \\ Cases_on `?w. q = SOME (Halt w)` \\ fs []
   >- (* FromListNES arm *)
    (qpat_x_assum `Abbrev (twAbv = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def])
     \\ simp [wordSemTheory.call_env_def, wordSemTheory.push_env_def,

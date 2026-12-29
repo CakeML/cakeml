@@ -766,11 +766,13 @@ static long numAllocBytes = 0;
 /* The compiled program calls cml_exit when it halts. The exit codes are
  * chosen by the compiler (see data_to_wordScript.sml and stack_allocScript.sml):
  *     0  normal termination
- *     1  heap space exhausted, including an allocation request that can
- *        never fit (e.g. an array whose length is a bignum)
+ *     1  heap space exhausted
  *     2  stack space exhausted
  *     4  Eval: no space left in the code buffer for newly compiled code
  *     5  Eval: no space left in the data buffer for newly compiled code
+ *     6  an allocation request that can never fit (a length that is a
+ *        bignum); Runtime.fail exits this way, and so does the cake
+ *        executable after reporting an error
  *   127  internal error: code that the compiler only generates for a
  *        compile-time error (it reports the error and produces no program)
  * Exit code 3 is used by this runtime for its own errors (cml_runtime_error
@@ -793,6 +795,9 @@ void cml_exit(int arg) {
       break;
     case 5:
       fprintf(stderr,"CakeML: Eval: no space left in the data buffer.\n");
+      break;
+    case 6:
+      fprintf(stderr,"CakeML: halted on an allocation that can never fit (as Runtime.fail does).\n");
       break;
     case 127:
       fprintf(stderr,"CakeML: internal error: reached code generated for a compile-time error.\n");
