@@ -111,10 +111,10 @@ Proof
 QED
 
 Theorem memory_rel_lookup:
-   memory_rel c be ts refs s st m dm
+   memory_rel c be refs s st m dm
       (join_env l1 (toAList (inter l2 (adjust_set l1))) ++ xs) ∧
     lookup n l1 = SOME x ∧ lookup (adjust_var n) l2 = SOME w ⇒
-    memory_rel c be ts refs s st m dm
+    memory_rel c be refs s st m dm
      ((x,w)::(join_env l1 (toAList (inter l2 (adjust_set l1))) ++ xs))
 Proof
   fs [memory_rel_def] \\ rw [] \\ asm_exists_tac \\ fs []
@@ -225,28 +225,6 @@ Proof
   \\ rewrite_tac [IS_SOME_ALOOKUP_EQ]
 QED
 
-Theorem size_of_LE_append:
-  !vs ys lims refs seen.
-    FST (size_of lims ys refs seen) <= FST (size_of lims (vs ++ ys) refs seen)
-Proof
-  Induct \\ rw []
-  \\ once_rewrite_tac [data_to_word_gcProofTheory.size_of_cons]
-  \\ Cases_on `size_of lims (vs ++ ys) refs seen`
-  \\ rename1 `_ = (n1,rr1)` \\ PairCases_on `rr1`
-  \\ Cases_on `size_of lims [h] rr10 rr11`
-  \\ rename1 `size_of lims [h] _ _ = (n2,rr2)` \\ PairCases_on `rr2`
-  \\ fs []
-  \\ last_x_assum (qspecl_then [`ys`,`lims`,`refs`,`seen`] assume_tac) \\ gvs []
-QED
-
-Theorem size_of_heap_LE_args:
-  !vs s. size_of_heap s <= size_of_heap_args vs s
-Proof
-  rw [dataSemTheory.size_of_heap_def, dataSemTheory.size_of_heap_args_def]
-  \\ qspecl_then [`vs`,`stack_to_vs s`,`s.limits`,`s.refs`,`LN`] mp_tac size_of_LE_append
-  \\ rpt (pairarg_tac \\ fs [])
-QED
-
 val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj"]
 val _ = temp_delsimps ["DIV_NUMERAL_THM"]
 
@@ -319,7 +297,8 @@ val code_rel_def = data_to_word_gcProofTheory.code_rel_def;
 val do_app = LIST_CONJ [do_app_def,do_app_aux_def,do_space_def,
   data_spaceTheory.op_space_req_def,
   dataLangTheory.op_space_reset_def,
-  do_stack_def,stack_consumed_def];
+  consume_space_def,do_int_op_def,do_block_op_def,do_glob_op_def,
+  do_mem_op_def,do_thunk_op_def,do_ffi_def];
 
 val eval_tac = fs [wordSemTheory.evaluate_def,
   wordSemTheory.word_exp_def, wordSemTheory.set_var_def, set_var_def,
@@ -352,13 +331,6 @@ Proof
   \\ every_case_tac \\ fs [] \\ rw [] \\ fs []
   \\ Cases_on `t` \\ fs [get_vars_def]
   \\ every_case_tac \\ fs [] \\ rw [] \\ fs []
-QED
-
-Theorem state_rel_IMP_tstamps:
-  state_rel c l1 l2 x t p locs ==>
-  ?next_stamp. x.tstamps = SOME next_stamp
-Proof
-  Cases_on `x.tstamps` \\ fs [state_rel_def]
 QED
 
 Theorem INT_EQ_NUM_LEMMA:
@@ -608,7 +580,7 @@ Proof
 QED
 
 Theorem memory_rel_arch_width:
-  memory_rel c be ts refs sp st (m:'a word -> 'a word_loc) dm vars ==>
+  memory_rel c be refs sp st (m:'a word -> 'a word_loc) dm vars ==>
   arch_width_bits c.arch_width = dimindex (:'a)
 Proof
   rw [memory_rel_def,heap_in_memory_store_def]
@@ -629,7 +601,7 @@ val eval_tac = imp_res_tac state_rel_arch_width
   \\ fs [GSYM word_mul_n2w];
 
 Theorem memory_rel_len_size:
-  memory_rel c be ts refs sp st (m:'a word -> 'a word_loc) dm vars ==>
+  memory_rel c be refs sp st (m:'a word -> 'a word_loc) dm vars ==>
   c.len_size <> 0 /\ c.len_size + 9 < dimindex (:'a)
 Proof
   rw [memory_rel_def,heap_in_memory_store_def] \\ fs []
@@ -704,47 +676,18 @@ Proof
         DIMINDEX_GT_0,BIT_X_1] \\ metis_tac []
 QED
 
-(* TODO: should probably replace evaluate_GiveUp directly *)
-
-Theorem evaluate_GiveUp2:
-  state_rel c l1 l2 s (t:('a,'c,'ffi) wordSem$state) NONE locs ==>
-  ?r. evaluate (GiveUp,t) = (SOME NotEnoughSpace,r) /\
-    r.ffi = s.ffi /\ t.ffi = s.ffi ∧
-    option_le r.stack_max t.stack_max
-Proof
-  strip_tac>>drule evaluate_GiveUp>>rw[]>>qexists_tac`r`>>
-  fs [GiveUp_def,wordSemTheory.evaluate_def,wordSemTheory.word_exp_def]>>
-  rw[]>>
-  fs [wordSemTheory.alloc_def]>>every_case_tac>>fs[wordSemTheory.flush_state_def]>>
-  imp_res_tac wordPropsTheory.grow_const>>
-  rw[]>>fs[]>>
-  drule gc_const>>
-  rw[]>>
-  `x''.stack_max = x'.stack_max` by fs[pop_env_const]>>
-  fs[wordSemTheory.push_env_def]>>
-  pairarg_tac>>fs[]>>
-  qmatch_goalsub_abbrev_tac`stack_size tt`>>
-  `stack_size tt = OPTION_MAP2 $+ (stack_size t.stack) t.locals_size` by
-    (simp[Abbr`tt`]>>EVAL_TAC>>
-    simp[OPTION_MAP2_DEF]>>rw[]>>fs[]>>
-    qpat_x_assum`_ = NONE` SUBST_ALL_TAC>>fs[])>>
-  fs[state_rel_def,option_le_OPTION_MAP2_MAX]>>
-  metis_tac[]
-QED
-
 Theorem evaluate_BignumHalt2:
    state_rel c l1 l2 s t NONE locs /\
     get_var reg t = SOME (Word w) ==>
     ∃r. (evaluate (BignumHalt reg,t) =
           if w ' 0 then (SOME NotEnoughSpace,r)
-          else (NONE,t)) ∧ r.ffi = s.ffi ∧ t.ffi = s.ffi /\
-                           option_le r.stack_max t.stack_max
+          else (NONE,t)) ∧ r.ffi = s.ffi ∧ t.ffi = s.ffi
 Proof
   fs [BignumHalt_def,wordSemTheory.evaluate_def,word_exp_rw,
       asmTheory.word_cmp_def,word_and_one_eq_0_iff |> SIMP_RULE (srw_ss()) []]
   \\ IF_CASES_TAC \\ fs []
   THEN1 (rw [] \\ qexists_tac `t` \\ fs [state_rel_def])
-  \\ rw [] \\ match_mp_tac evaluate_GiveUp2 \\ fs []
+  \\ rw [] \\ match_mp_tac evaluate_GiveUp \\ fs []
 QED
 
 Theorem state_rel_get_var_Number_IMP_alt:
@@ -801,72 +744,12 @@ Proof
 QED
 
 Definition is_env_def:
- is_env st = (?n vs. st = Env n vs)
+ is_env st = (?vs. st = dataSem$Env vs)
 End
 
 (* TODO: copypasta from costPropsScript *)
 
-Theorem size_of_Number_head:
-  ∀vs lims refs seen n b.
-  small_num lims.arch_64_bit n ⇒
-  (size_of lims (Number n::vs) refs seen = size_of lims vs refs seen)
-Proof
-  Cases \\ rw [size_of_def] \\ pairarg_tac \\ fs []
-QED
-
 (* TODO: copypaste from costProps *)
-
-Theorem size_of_seen_SUBSET:
-  ∀lims vs refs seen n1 seen1 refs1.
-  (size_of lims vs refs seen = (n1,refs1,seen1))
-  ⇒ domain seen ⊆  domain seen1
-Proof
-  ho_match_mp_tac size_of_ind \\ rw [size_of_def]
-  \\ rpt (pairarg_tac \\ fs []) \\ rveq
-  >- (ho_match_mp_tac SUBSET_TRANS
-     \\ asm_exists_tac \\ fs [])
- \\ every_case_tac \\ fs []
- \\ first_x_assum irule
- \\ rpt (pairarg_tac \\ fs [])
-QED
-
-Theorem size_of_seen_Block:
-  ∀lims vs refs seen n1 refs1 seen1 ts tag l.
-   size_of lims vs refs seen = (n1,refs1,seen1) ==>
-   (MEM (Block ts tag l) vs /\ l <> [] ==>
-    lookup ts seen1 = SOME())
-Proof
-  ho_match_mp_tac size_of_ind >> rpt strip_tac >>
-  fs[size_of_def] >>
-  rpt(pairarg_tac >> fs[] >> rveq) >>
-  fs[size_of_def,DISJ_IMP_THM,FORALL_AND_THM]
-  >- (dxrule_then assume_tac size_of_seen_SUBSET >>
-      fs[SUBSET_DEF,domain_lookup])
-  >- (res_tac >>
-      dxrule_then assume_tac size_of_seen_SUBSET >>
-      fs[SUBSET_DEF,domain_lookup]
-     )
-  >- (fs[CaseEq"bool",IS_SOME_EXISTS] >> rveq >> fs[] >>
-      dxrule_then assume_tac size_of_seen_SUBSET >>
-      fs[SUBSET_DEF,domain_lookup]
-     )
-QED
-
-Theorem size_of_cons_seen_Block:
-  ∀lims vs refs seen ts tag l.
-   MEM (Block ts tag l) vs ==>
-   size_of lims (Block ts tag l::vs) refs seen =
-   let (n,refs1,seen1) = size_of lims vs refs seen in
-     (n + (if l = [] ∧ is_exn_tag tag then 1 else 0),refs1,seen1)
-Proof
-  Cases_on `vs` >> rpt strip_tac
-  >- fs[] >>
-  Cases_on `size_of lims (h::t) refs seen` >>
-  Cases_on `r` >>
-  imp_res_tac size_of_seen_Block >>
-  Cases_on `l` >>
-  simp[size_of_def]
-QED
 
 Theorem state_rel_get_var_Number_IMP:
    state_rel c l1 l2 s t vs locs /\
@@ -957,8 +840,7 @@ Theorem assign_goal = ASSUME
    ?q r.
      evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ∧
      (q = SOME NotEnoughSpace ==>
-      r.ffi = t.ffi ∧ option_le r.stack_max s2.stack_max ∧
-      (c.gc_kind <> None ∧ ~c.malloc_heap ==> ~s2.safe_for_space)) ∧
+      r.ffi = t.ffi) ∧
      (q <> SOME NotEnoughSpace ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE)``;
 
@@ -975,8 +857,7 @@ Theorem assign_link_goal = ASSUME
    ?q r.
      evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ∧
      (q = SOME NotEnoughSpace ==>
-      r.ffi = t.ffi ∧ option_le r.stack_max s2.stack_max ∧
-      (c.gc_kind <> None ∧ ~c.malloc_heap ==> ~s2.safe_for_space)) ∧
+      r.ffi = t.ffi) ∧
      (q <> SOME NotEnoughSpace ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE ∧
       ptr_eq_link c s2 r)``;
@@ -1132,7 +1013,7 @@ Proof
 QED
 
 Theorem v_to_list_EQ_SOME_NIL:
-   v_to_list hv1 = SOME [] <=> ∃ts. hv1 = Block ts 0 []
+   v_to_list hv1 = SOME [] <=> hv1 = Block 0 []
 Proof
   Cases_on `hv1` \\ fs [v_to_list_def]
   \\ Cases_on `l` \\ fs [v_to_list_def] \\ EVAL_TAC
@@ -1151,21 +1032,6 @@ QED
 
 fun cases_on_op q = Cases_on q >|
   map (MAP_EVERY Cases_on) [[], [], [], [], [`b`], [`g`], [`m`], [], [`t`]];
-
-Theorem do_app_aux_safe_for_space_mono:
-  (do_app_aux op xs s = Rval (r,s1)) /\ s1.safe_for_space ==> s.safe_for_space
-Proof
-  cases_on_op `op` \\
-  fs [do_app_aux_def,list_case_eq,option_case_eq,v_case_eq,AllCaseEqs(),
-      bool_case_eq,ffiTheory.call_FFI_def,do_app_def,do_space_def,
-      with_fresh_ts_def,closSemTheory.ref_case_eq,do_install_def,
-      ffiTheory.ffi_result_case_eq,ffiTheory.oracle_result_case_eq,check_lim_def,
-      semanticPrimitivesTheory.eq_result_case_eq,astTheory.word_size_case_eq,
-      pair_case_eq,consume_space_def,dataLangTheory.op_space_reset_def,data_spaceTheory.op_space_req_def]
-  \\ rw [] \\ fs [state_component_equality] \\ rw []
-  \\ rpt (pairarg_tac \\ fs [])
-  \\ EVERY_CASE_TAC \\ fs []
-QED
 
 Theorem state_rel_cut_state_opt_SOME:
   state_rel c l1 l2 s t NONE locs ∧
@@ -1263,27 +1129,6 @@ Proof
   \\ gvs [domain_lookup, lookup_adjust_set, ODD_EVEN] \\ res_tac \\ fs []
 QED
 
-Theorem size_of_app_Number:
-  !xs ys lims i refs seen.
-    size_of lims (xs ++ Number i::ys) refs seen =
-    let (n,refs',seen') = size_of lims (xs ++ ys) refs seen in
-    let k = if small_num lims.arch_64_bit i then 0
-            else bignum_size lims.arch_64_bit i in
-    (n + k,refs',seen')
-Proof
-  Induct
-  >- (rpt strip_tac >> Cases_on ‘ys’ >> simp [size_of_def]
-      >> rpt (pairarg_tac >> fs []) >> fs [])
-  >> rpt strip_tac
-  >> ‘!tail. size_of lims (h::tail) refs seen =
-        let (n1,refs1,seen1) = size_of lims tail refs seen in
-        let (n2,refs2,seen2) = size_of lims [h] refs1 seen1 in
-        (n1+n2,refs2,seen2)’ by simp [Once size_of_cons]
-  >> simp []
-  >> last_x_assum (qspecl_then [‘ys’,‘lims’,‘i’,‘refs’,‘seen’] mp_tac)
-  >> rpt (pairarg_tac >> fs []) >> rw [] >> fs []
-QED
-
 Theorem toList_delete_split:
   !k spt vv.
     sptree$lookup k spt = SOME vv ==>
@@ -1318,26 +1163,6 @@ Proof
       simp [Once sptreeTheory.toListA_append])
 QED
 
-Theorem size_of_heap_delete_Number_LE:
-  !k s i.
-    sptree$lookup k s.locals = SOME (Number i) ==>
-    size_of_heap (s with locals := sptree$delete k s.locals) <= size_of_heap s
-Proof
-  rpt strip_tac >>
-  drule toList_delete_split >> strip_tac >>
-  simp [size_of_heap_def, stack_to_vs_def] >>
-  ‘pre ++ [Number i] ++ post ++ FLAT (MAP extract_stack s.stack) ++ global_to_vs s.global =
-   pre ++ Number i :: (post ++ FLAT (MAP extract_stack s.stack) ++ global_to_vs s.global)’
-    by simp [] >>
-  pop_assum SUBST_ALL_TAC >>
-  ‘pre ++ post ++ FLAT (MAP extract_stack s.stack) ++ global_to_vs s.global =
-   pre ++ (post ++ FLAT (MAP extract_stack s.stack) ++ global_to_vs s.global)’
-    by simp [] >>
-  pop_assum SUBST_ALL_TAC >>
-  rewrite_tac [size_of_app_Number] >>
-  rpt (pairarg_tac >> fs [])
-QED
-
 Theorem wf_FOLDR_delete:
   !ks (L:'a num_map). sptree$wf L ==> sptree$wf (FOLDR sptree$delete L ks)
 Proof
@@ -1351,39 +1176,6 @@ Theorem lookup_FOLDR_delete:
 Proof
   Induct >> rw [sptreeTheory.lookup_delete] >> Cases_on ‘h = h'’ >> fs []
 QED
-
-Theorem size_of_heap_FOLDR_delete_Number_LE:
-  !ks L (state:('a,'b)dataSem$state).
-    sptree$wf L /\
-    (!k. MEM k ks ==> sptree$lookup k L = NONE \/
-                      ?i. sptree$lookup k L = SOME (Number i)) ==>
-    size_of_heap (state with locals := FOLDR sptree$delete L ks) <=
-    size_of_heap (state with locals := L)
-Proof
-  Induct >> rw [] >>
-  ‘wf (FOLDR sptree$delete L ks)’ by simp [wf_FOLDR_delete] >>
-  Cases_on ‘lookup h (FOLDR sptree$delete L ks) = NONE’
-  >- (‘h NOTIN domain (FOLDR sptree$delete L ks)’ by
-        (fs [domain_lookup, lookup_FOLDR_delete] >> rw []) >>
-      ‘delete h (FOLDR sptree$delete L ks) = FOLDR sptree$delete L ks’
-        by metis_tac [sptreeTheory.delete_fail] >>
-      simp [] >> first_x_assum match_mp_tac >> metis_tac []) >>
-  ‘?i. lookup h (FOLDR sptree$delete L ks) = SOME (Number i)’ by
-    (fs [lookup_FOLDR_delete] >>
-     Cases_on ‘MEM h ks’ >> fs [] >>
-     last_x_assum (qspec_then ‘h’ mp_tac) >> simp []) >>
-  irule LESS_EQ_TRANS >>
-  qexists_tac ‘size_of_heap (state' with locals := FOLDR sptree$delete L ks)’ >>
-  conj_tac
-  >- (qspecl_then [‘h’, ‘state' with locals := FOLDR sptree$delete L ks’, ‘i’]
-        mp_tac size_of_heap_delete_Number_LE >>
-      simp []) >>
-  first_x_assum (qspecl_then [‘L’, ‘state'’] mp_tac) >> simp [] >>
-  disch_then irule >>
-  rw [] >> last_x_assum (qspec_then ‘k’ mp_tac) >> simp []
-QED
-
-(* end size_of_heap monotonicity helpers *)
 
 Theorem int_or_zero[local]:
   int_or i 0 = i
@@ -1585,57 +1377,6 @@ QED
 
 (* ConfigGC: assign-specific helper + body *)
 
-Theorem configGC_size_of_heap_LE:
-  !ns s x k1 k2 i1 i2 (state:('a,'b)dataSem$state).
-    dataSem$cut_state_opt (SOME (sptree$insert k2 () (sptree$insert k1 () ns))) s
-      = SOME x /\
-    sptree$lookup k1 x.locals = SOME (Number i1) /\
-    sptree$lookup k2 x.locals = SOME (Number i2) /\
-    state.refs = s.refs /\ state.limits = s.limits /\
-    state.stack = s.stack /\ state.global = s.global ==>
-    size_of_heap (state with locals := sptree$mk_wf (sptree$inter s.locals ns)) <=
-    size_of_heap (state with locals := x.locals)
-Proof
-  rpt strip_tac >>
-  gvs [dataSemTheory.cut_state_opt_def, dataSemTheory.cut_state_def,
-       dataSemTheory.cut_env_def, AllCaseEqs()] >>
-  qabbrev_tac ‘extras = FILTER (λa. lookup a ns = NONE) [k1;k2]’ >>
-  qsuff_tac ‘FOLDR sptree$delete (inter s.locals (insert k2 () (insert k1 () ns))) extras
-              = inter s.locals ns’
-  >- (disch_then (assume_tac o SYM) >> pop_assum SUBST_ALL_TAC >>
-      irule size_of_heap_FOLDR_delete_Number_LE >>
-      conj_tac
-      >- (rw [Abbr ‘extras’] >>
-          fs [sptreeTheory.lookup_inter, sptreeTheory.lookup_insert] >>
-          every_case_tac >> fs []) >>
-      simp [sptreeTheory.wf_inter]) >>
-  ‘wf (FOLDR sptree$delete (inter s.locals (insert k2 () (insert k1 () ns))) extras)
-   /\ wf (inter s.locals ns)’
-    by simp [wf_FOLDR_delete, sptreeTheory.wf_inter] >>
-  rfs [sptreeTheory.spt_eq_thm] >>
-  rw [lookup_FOLDR_delete, Abbr ‘extras’, sptreeTheory.lookup_inter,
-      sptreeTheory.lookup_insert] >>
-  every_case_tac >> fs [] >> rveq >> fs []
-QED
-
-(* Prepending values to the size_of root list never shrinks the heap count.
-   Basis for the args-aware do_space bridge (replaces the two-stage size_of
-   narrow/wide reconciliation helpers). *)
-(* size_of_LE_append and size_of_heap_LE_args are inherited from
-   data_to_word_bignumProof (used there by eval_Call_Arith). *)
-
-Theorem push_env_tstamps:
-  ∀x t s. (push_env x t s).tstamps = s.tstamps
-Proof
-  rw [push_env_def] \\ Cases_on `t` \\ rw [push_env_def]
-QED
-
-Theorem dec_clock_tstamps:
-  ∀s. (dec_clock s).tstamps = s.tstamps
-Proof
- rw [dataSemTheory.dec_clock_def]
-QED
-
 (* Variant of call_env_push_env_dec_clock_lift that also absorbs a `locals
    := insert k v t.locals` field update inside the dec_clock. *)
 
@@ -1650,19 +1391,6 @@ Proof
         wordSemTheory.push_env_def]
   \\ pairarg_tac \\ fs []
   \\ simp [wordSemTheory.state_component_equality]
-QED
-
-Theorem call_env_push_env_dec_clock_stack_max:
-  (call_env args ls (push_env env F (dec_clock (s:('c,'ffi) dataSem$state)))).stack_max =
-    OPTION_MAP2 MAX
-      (OPTION_MAP2 MAX s.stack_max
-         (OPTION_MAP2 (($+):num->num->num) s.locals_size (size_of_stack s.stack)))
-      (OPTION_MAP2 (($+):num->num->num)
-         (OPTION_MAP2 (($+):num->num->num) s.locals_size (size_of_stack s.stack)) ls)
-Proof
-  simp [dataSemTheory.call_env_def, dataSemTheory.push_env_def,
-        dataSemTheory.dec_clock_def, dataSemTheory.size_of_stack_def,
-        dataSemTheory.size_of_stack_frame_def]
 QED
 
 Theorem option_le_stackmax_bridge:
@@ -1716,35 +1444,6 @@ QED
 
 val _ = augment_srw_ss [rewrites [compiler_tag_mask_i2w]];
 
-Theorem state_rel_upd_safe_pkheap:
-  ! c l1 l2 s lcl hpk r locs. state_rel c l1 l2
-               (s with <| locals := lcl; space := 0; stack_max := NONE|>)
-               r NONE locs <=>
-  state_rel c l1 l2
-               (s with
-                <|locals := lcl; stack_max := NONE; space := 0; safe_for_space := F;
-                  peak_heap_length := hpk|>)
-               r NONE locs
-Proof
-  rw [state_rel_def] \\ metis_tac []
-QED
-
-Theorem state_rel_ignore_safe_for_space[simp]:
-  state_rel c l1 l2 (x with <|locals := l; space := s; safe_for_space := m |>) r t locs
-  <=>
-  state_rel c l1 l2 (x with <|locals := l; space := s |>) r t locs
-Proof
-  fs [state_rel_def]
-QED
-
-Theorem state_rel_peak_heap_length[simp]:
-  state_rel c l1 l2 (x with <|locals := l; space := s; peak_heap_length := m |>) r t locs
-  <=>
-  state_rel c l1 l2 (x with <|locals := l; space := s |>) r t locs
-Proof
-  rw [state_rel_def]
-QED
-
 (* TODO: move? *)
 
 Theorem OPTION_MAP2_NONE[simp]:
@@ -1761,16 +1460,6 @@ Proof
   \\ Cases_on `names_opt` \\ fs [] \\ rw [] \\ fs []
   \\ fs [domain_inter,dataSemTheory.state_component_equality]
   \\ fs [lookup_inter_alt]
-QED
-
-Theorem cut_state_opt_extra_const:
-  dataSem$cut_state_opt names_opt s = SOME x ==>
-  s.stack_frame_sizes = x.stack_frame_sizes ∧
-  s.locals_size = x.locals_size
-Proof
-  fs [CaseEq"option",dataSemTheory.cut_state_opt_def,
-      dataSemTheory.cut_state_def,dataSemTheory.cut_env_def]
-  \\ rw [] \\ fs []
 QED
 
 Theorem cut_state_opt_IMP_ffi:

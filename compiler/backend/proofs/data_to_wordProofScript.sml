@@ -104,14 +104,6 @@ Proof
   \\ drule_all assign_ptr_eq_link \\ simp []
 QED
 
-Theorem state_rel_with_locals_sfs[simp]:
-  state_rel c l1 l2 (x with <| locals := l; safe_for_space := m |>) r t locs
-  <=>
-  state_rel c l1 l2 (x with <| locals := l |>) r t locs
-Proof
-  fs [state_rel_def]
-QED
-
 Theorem do_space_code_const:
   do_space op vs (s:('a,'b) dataSem$state) = SOME s1 ==>
   s1.code = s.code /\ s1.compile_oracle = s.compile_oracle
@@ -149,7 +141,7 @@ Proof
 QED
 
 Theorem memory_rel_Thunk_bits:
-  memory_rel c be ts refs sp st m dm ((RefPtr bl p,Word (w :α word))::vars) ∧
+  memory_rel c be refs sp st m dm ((RefPtr bl p,Word (w :α word))::vars) ∧
   lookup p refs = SOME (Thunk ev z) ∧
   good_dimindex (:α) ∧
   get_real_addr c st w = SOME a ∧
@@ -196,7 +188,7 @@ Theorem state_rel_cut_env_IMP_cut_env =
             CaseEq"option",PULL_EXISTS,wordSemTheory.get_vars_def];
 
 Theorem v_inv_Loc[local]:
-  v_inv c v1 s.refs (v2,f,tf,heap) ∧
+  v_inv c v1 s.refs (v2,f,heap) ∧
   word_addr c v2 = Loc n1 n2 ⇒
     n2 = 0
 Proof
@@ -259,7 +251,6 @@ val psv_tail =
                 \\ simp[])
       \\ fs[lookup_union,lookup_fromAList])
   \\ qpat_assum ‘_ t1.mdomain limit’ $ irule_at Any \\ simp[]
-  \\ drule option_le_tl \\ strip_tac \\ simp[]
   \\ conj_tac
   >- (rw[] \\ rename [‘lookup vv (union (fromAList (ZIP (ns,as))) s)’]
       \\ simp[lookup_alist_insert]
@@ -370,10 +361,8 @@ Theorem data_compile_correct:
       ==>
       ?t1 res1.
         (wordSem$evaluate (FST (comp c n l prog),t) = (res1,t1)) /\
-         option_le t1.stack_max s1.stack_max /\
         (res1 = SOME NotEnoughSpace ==>
-           t1.ffi.io_events ≼ s1.ffi.io_events /\
-           (c.gc_kind <> None ∧ ~c.malloc_heap ==> ~s1.safe_for_space)) /\
+           t1.ffi.io_events ≼ s1.ffi.io_events) /\
         (res1 <> SOME NotEnoughSpace ==>
          case res of
          | NONE => state_rel c l1 l2 s1 t1 NONE locs /\ (res1 = NONE) /\
@@ -453,8 +442,6 @@ Resume data_compile_correct[Assign]:
     \\ Cases_on `a` \\ gvs [CaseEq"option"]
     \\ drule_all assign_thm_ptr_eq_link \\ fs []
     \\ disch_then (qspecl_then [`n`,`l`,`dest`] strip_assume_tac)
-    \\ `option_le r'.stack_max r.stack_max` by
-        (Cases_on `q' = SOME NotEnoughSpace` \\ fs [state_rel_def,set_var_def])
     \\ fs [set_var_def]
     \\ imp_res_tac do_app_io_events_mono \\ rfs []
     \\ `s.ffi = t.ffi` by fs [state_rel_def]
@@ -468,7 +455,7 @@ Resume data_compile_correct[Force]:
     \\ TOP_CASE_TAC \\ gvs []
     >- gvs [encode_header_def, encode_header_def, state_rel_def,
             good_dimindex_def, limits_inv_def, dimword_def, memory_rel_def,
-            heap_in_memory_store_def, consume_space_def, arch_size_def,
+            heap_in_memory_store_def, consume_space_def,
             NOT_LESS]
     \\ simp [wordSemTheory.evaluate_def]
     \\ gvs [evaluate_def]
@@ -510,12 +497,6 @@ Resume data_compile_correct[Force]:
               wordSemTheory.get_vars_def, wordSemTheory.flush_state_def,
               flush_state_def]
         \\ gvs [state_rel_thm, ptr_eq_link_def]
-        \\ conj_tac
-        >- (
-          irule backendPropsTheory.option_le_trans
-          \\ first_x_assum $ irule_at Any
-          \\ Cases_on ‘s.locals_size’ \\ fs []
-          \\ Cases_on ‘stack_size t.stack’ \\ fs [])
         \\ qpat_x_assum ‘_ t.mdomain _’ mp_tac
         \\ match_mp_tac memory_rel_rearrange
         \\ simp [SF DNF_ss, join_env_def])
@@ -567,12 +548,6 @@ Resume data_compile_correct[Force]:
               lookup_insert, wordSemTheory.get_vars_def]
         \\ simp [flush_state_def, wordSemTheory.flush_state_def]
         \\ gvs [state_rel_thm, ptr_eq_link_def]
-        \\ conj_tac
-        >-
-         (irule backendPropsTheory.option_le_trans
-          \\ first_x_assum $ irule_at Any
-          \\ Cases_on ‘s.locals_size’ \\ fs []
-          \\ Cases_on ‘stack_size t.stack’ \\ fs [])
         \\ qpat_x_assum ‘_ t.mdomain _’ mp_tac
         \\ match_mp_tac memory_rel_rearrange
         \\ simp [SF DNF_ss, join_env_def])
@@ -583,7 +558,6 @@ Resume data_compile_correct[Force]:
                wordSemTheory.mem_load_def]
       \\ gvs [wordSemTheory.get_var_def, wordSemTheory.set_var_def]
       \\ Cases_on ‘cut_env r s.locals’ \\ gvs []
-      \\ conj_tac >- (simp [set_var_def])
       \\ simp [wordSemTheory.set_var_def, set_var_def]
       \\ fs [state_rel_thm,lookup_insert,adjust_var_11,ptr_eq_link_def]
       \\ conj_tac >- (rw [] \\ gvs [cut_env_def,lookup_inter_alt]
@@ -608,12 +582,6 @@ Resume data_compile_correct[Force]:
               wordSemTheory.get_vars_def]
         \\ simp [flush_state_def, wordSemTheory.flush_state_def]
         \\ gvs [state_rel_thm, ptr_eq_link_def]
-        \\ conj_tac
-        >-
-         (irule backendPropsTheory.option_le_trans
-          \\ first_x_assum $ irule_at Any
-          \\ Cases_on ‘s.locals_size’ \\ fs []
-          \\ Cases_on ‘stack_size t.stack’ \\ fs [])
         \\ qpat_x_assum ‘_ t.mdomain _’ mp_tac
         \\ match_mp_tac memory_rel_rearrange
         \\ simp [SF DNF_ss, join_env_def])
@@ -624,7 +592,6 @@ Resume data_compile_correct[Force]:
                wordSemTheory.mem_load_def]
       \\ gvs [wordSemTheory.get_var_def, wordSemTheory.set_var_def]
       \\ Cases_on ‘cut_env r s.locals’ \\ gvs []
-      \\ conj_tac >- (simp [set_var_def])
       \\ simp [wordSemTheory.set_var_def, set_var_def]
       \\ fs [state_rel_thm,lookup_insert,adjust_var_11,ptr_eq_link_def]
       \\ conj_tac >- (rw [] \\ gvs [cut_env_def,lookup_inter_alt]
@@ -643,10 +610,8 @@ Resume data_compile_correct[Force]:
     \\ simp [wordSemTheory.word_exp_def, wordSemTheory.get_var_def,
              lookup_insert, wordSemTheory.the_words_def, word_op_def,
              wordSemTheory.mem_load_def, wordSemTheory.set_var_def]
-    \\ Cases_on ‘find_code (SOME loc) [RefPtr F n'; a] s.code
-                           s.stack_frame_sizes’ \\ gvs []
+    \\ Cases_on ‘find_code (SOME loc) [RefPtr F n'; a] s.code’ \\ gvs []
     \\ Cases_on ‘x''’ \\ gvs []
-    \\ Cases_on ‘r’ \\ gvs []
     \\ Cases_on ‘ret’ \\ gvs []
     >- (
       simp [wordSemTheory.evaluate_def, wordSemTheory.get_vars_def,
@@ -655,15 +620,13 @@ Resume data_compile_correct[Force]:
       \\ simp [wordSemTheory.bad_dest_args_def]
       \\ gvs [find_code_def]
       \\ Cases_on ‘lookup loc s.code’ \\ gvs []
-      \\ Cases_on ‘x''’ \\ gvs []
+      \\ PairCases_on ‘x''’ \\ gvs []
       \\ simp [wordSemTheory.find_code_def]
       \\ qpat_x_assum ‘code_rel _ _ _’ assume_tac
       \\ gvs [code_rel_def]
-      \\ Cases_on ‘r’ \\ gvs []
       \\ first_x_assum drule \\ strip_tac \\ gvs []
       \\ simp [wordSemTheory.add_ret_loc_def]
       \\ IF_CASES_TAC \\ gvs []
-      >- simp [wordSemTheory.flush_state_def]
       \\ gvs [CaseEq"prod",CaseEq"option",PULL_EXISTS]
       \\ qmatch_goalsub_abbrev_tac ‘(FST _, t8)’
       \\ last_x_assum $ qspecl_then [‘c’,‘loc’,‘2’,‘l1’,‘l2’,‘t8’,‘locs’] mp_tac
@@ -677,16 +640,6 @@ Resume data_compile_correct[Force]:
          (simp [fromList_def,fromList2_def]
           \\ simp [lookup_insert]
           \\ rw [] \\ gvs [])
-        \\ conj_tac >-
-         (Cases_on ‘t.stack_max’ \\ gvs []
-          \\ Cases_on ‘stack_size t.stack’ \\ gvs []
-          \\ Cases_on ‘lookup loc s.stack_frame_sizes’ \\ gvs [] )
-        \\ conj_tac >-
-         (imp_res_tac stack_rel_IMP_size_of_stack
-          \\ Cases_on ‘size_of_stack s.stack’ \\ gvs []
-          \\ Cases_on ‘lookup loc s.stack_frame_sizes’ \\ gvs []
-          \\ Cases_on ‘s.stack_max’ \\ gvs []
-          \\ Cases_on ‘t.stack_max’ \\ gvs [])
         \\ qpat_x_assum ‘_ t.mdomain _’ mp_tac
         \\ match_mp_tac memory_rel_rearrange
         \\ simp [SF DNF_ss]
@@ -721,7 +674,8 @@ Resume data_compile_correct[Force]:
     \\ gvs [code_rel_def]
     \\ first_x_assum drule \\ strip_tac \\ gvs []
     \\ simp [wordSemTheory.add_ret_loc_def, domain_adjust_sets]
-    \\ Cases_on ‘cut_env r s.locals’ \\ gvs []
+    \\ qmatch_asmsub_rename_tac ‘cut_env force_names s.locals’
+    \\ Cases_on ‘cut_env force_names s.locals’ \\ gvs []
     \\ simp [cut_envs_adjust_sets_insert_ODD]
     \\ pop_assum mp_tac
     \\ simp [cut_env_def, SUBSET_DEF, domain_lookup] \\ strip_tac \\ gvs []
@@ -736,24 +690,6 @@ Resume data_compile_correct[Force]:
       \\ first_x_assum $ qspec_then ‘n’ assume_tac \\ gvs []
       \\ Cases_on ‘lookup (adjust_var n) t.locals’ \\ gvs [])
     \\ IF_CASES_TAC \\ gvs []
-    >-
-     (fs [dataSemTheory.call_env_def,wordSemTheory.call_env_def]
-      \\ imp_res_tac stack_rel_IMP_size_of_stack
-      \\ fs [dataSemTheory.push_env_def,wordSemTheory.push_env_def,
-             wordSemTheory.env_to_list_def,dataSemTheory.dec_clock_def,
-             wordSemTheory.stack_size_def,
-             wordSemTheory.stack_size_frame_def,
-             dataSemTheory.size_of_stack_def,
-             dataSemTheory.size_of_stack_frame_def]
-      \\ fs [GSYM wordSemTheory.stack_size_def,
-             GSYM wordSemTheory.stack_size_frame_def,
-             GSYM dataSemTheory.size_of_stack_def,
-             GSYM dataSemTheory.size_of_stack_frame_def]
-      \\ Cases_on ‘s.stack_max’ \\ fs []
-      \\ Cases_on ‘t.stack_max’ \\ fs []
-      \\ Cases_on ‘s.locals_size’ \\ fs []
-      \\ Cases_on ‘lookup loc s.stack_frame_sizes’ \\ fs []
-      \\ Cases_on ‘size_of_stack s.stack’ \\ fs [])
     \\ gvs [CaseEq"prod",CaseEq"option",PULL_EXISTS]
     \\ qmatch_goalsub_abbrev_tac ‘(FST _, t8)’
     \\ last_x_assum
@@ -768,8 +704,8 @@ Resume data_compile_correct[Force]:
       \\ irule state_rel_call_env_push \\ simp []
       \\ conj_tac >-
       (fs [cut_envs_adjust_sets_ODD]
-       \\ qexists_tac ‘r’
-       \\ ‘cut_env r s.locals = SOME (inter s.locals r)’ by
+       \\ qexists_tac ‘force_names’
+       \\ ‘cut_env force_names s.locals = SOME (inter s.locals force_names)’ by
          simp [dataSemTheory.cut_env_def,SUBSET_DEF,domain_lookup]
        \\ drule_all state_rel_cut_env_IMP_cut_env
        \\ strip_tac \\ simp []
@@ -816,9 +752,6 @@ Resume data_compile_correct[Force]:
     >- (imp_res_tac dataPropsTheory.pop_env_const
         \\ imp_res_tac wordPropsTheory.pop_env_const
         \\ gvs [ptr_eq_link_def])
-    >- (imp_res_tac dataPropsTheory.pop_env_const
-        \\ imp_res_tac wordPropsTheory.pop_env_const
-        \\ gvs [])
     \\ simp [Abbr‘t8’]
     \\ drule evaluate_IMP_domain_EQ \\ fs [])))
 QED
@@ -872,7 +805,6 @@ Resume data_compile_correct[MakeSpace]:
       \\ drule_all alloc_lemma \\ strip_tac
       \\ rw [] \\ fs [] \\ rfs [GSYM NOT_LESS,cut_locals_def]
       \\ qpat_x_assum `state_rel c l1 l2 _ _ _ _` mp_tac \\ simp [state_rel_def]
-      \\ Cases_on ‘no_thunks_in_refs s.refs’ \\ gvs []
       \\ imp_res_tac wordPropsTheory.alloc_const \\ fs [ptr_eq_link_def])
     \\ fs [SilentFFI_def,wordSemTheory.evaluate_def,list_Seq_def,eq_eval]
     \\ fs [wordSemTheory.evaluate_def,SilentFFI_def,wordSemTheory.word_exp_def,
@@ -903,8 +835,7 @@ Resume data_compile_correct[MakeSpace]:
     \\ drule_then (drule_at $ Pos last) alloc_lemma
     \\ simp []
     \\ strip_tac \\ Cases_on `res1 = SOME NotEnoughSpace`
-    >- (fs [] \\ rveq \\ rfs [add_space_def,cut_locals_def] \\ fs [GSYM NOT_LESS] \\ gvs []
-        \\ Cases_on ‘no_thunks_in_refs s.refs’ \\ fs [])
+    >- (fs [] \\ rveq \\ rfs [add_space_def,cut_locals_def] \\ fs [GSYM NOT_LESS] \\ gvs [])
     \\ `?end next hlen curr.
           FLOOKUP s1.store CurrHeap = SOME (Word curr) /\
           FLOOKUP s1.store HeapLength = SOME (Word hlen) /\
@@ -948,13 +879,6 @@ Resume data_compile_correct[Return]:
            dataSemTheory.call_env_def,fromList_def,EVAL ``join_env LN []``,
            EVAL ``toAList (inter (fromList2 []) (insert 0 () LN))``,
            wordSemTheory.flush_state_def,flush_state_def,ptr_eq_link_def]
-    \\ conj_tac THEN1
-     (qpat_x_assum `option_le _ t.stack_max` mp_tac
-      \\ rpt (pop_assum kall_tac)
-      \\ Cases_on `stack_size t.stack`
-      \\ Cases_on `t.locals_size`
-      \\ Cases_on `t.stack_max`
-      \\ fs [] \\ rveq \\ fs [])
     \\ asm_exists_tac \\ fs []
     \\ full_simp_tac bool_ss [GSYM APPEND_ASSOC]
     \\ rpt_drule word_ml_inv_get_vars_IMP
@@ -983,12 +907,7 @@ Resume data_compile_correct[Seq]:
     \\ Cases_on `res1 = SOME NotEnoughSpace` \\ fs []
     THEN1 (fs []
       \\ imp_res_tac dataPropsTheory.evaluate_io_events_mono \\ fs []
-      \\ imp_res_tac IS_PREFIX_TRANS \\ fs []
-      \\ rw [] \\ fs []
-      \\ rpt strip_tac \\ imp_res_tac evaluate_safe_for_space_mono
-      \\ imp_res_tac evaluate_option_le_stack_max
-      \\ match_mp_tac backendPropsTheory.option_le_trans
-      \\ asm_exists_tac \\ fs [])
+      \\ imp_res_tac IS_PREFIX_TRANS \\ fs [])
     \\ srw_tac[][]
     \\ qpat_x_assum `state_rel c l1 l2 _ _ NONE locs` (fn th =>
              first_x_assum (fn th1 => mp_tac (MATCH_MP th1 th)))
@@ -1037,16 +956,15 @@ Resume data_compile_correct[Call]:
   >- (fs [wordSemTheory.bad_dest_args_def]
     \\ Cases_on `get_vars args s.locals` \\ fs []
     \\ imp_res_tac state_rel_0_get_vars_IMP \\ fs []
-    \\ Cases_on `find_code dest x s.code s.stack_frame_sizes` \\ fs []
+    \\ Cases_on `find_code dest x s.code` \\ fs []
     \\ rename1 `_ = SOME z` \\ PairCases_on `z` \\ fs []
     \\ Cases_on `handler` \\ fs []
-    \\ `t.clock = s.clock /\
-        t.stack_size = s.stack_frame_sizes` by fs [state_rel_def]
+    \\ `t.clock = s.clock` by fs [state_rel_def]
     \\ fs []
     \\ drule find_code_thm \\ rpt (disch_then drule)
+    \\ disch_then (qspec_then `t.stack_size` strip_assume_tac)
     \\ srw_tac[][] \\ fs []
     \\ Cases_on `s.clock = 0` \\ fs[] \\ srw_tac[][] \\ fs[]
-    THEN1 (fs[flush_state_def,wordSemTheory.flush_state_def,state_rel_def])
     THEN1 (fs[flush_state_def,wordSemTheory.flush_state_def,state_rel_def])
     \\ fs [CaseEq"option",pair_case_eq] \\ rveq
     \\ fs [] \\ res_tac
@@ -1077,32 +995,26 @@ Resume data_compile_correct[Call]:
   \\ Cases_on `get_vars args s.locals` \\ full_simp_tac(srw_ss())[]
   \\ imp_res_tac state_rel_get_vars_IMP \\ full_simp_tac(srw_ss())[]
   \\ full_simp_tac(srw_ss())[wordSemTheory.add_ret_loc_def]
-  >- (Cases_on `find_code dest x s.code s.stack_frame_sizes` \\ fs[]
+  >- (Cases_on `find_code dest x s.code` \\ fs[]
     \\ rename1 `_ = SOME x9` \\ PairCases_on `x9` \\ full_simp_tac(srw_ss())[]
-    \\ rename1 `_ = SOME (actual_args,called_prog,ss)`
+    \\ rename1 `_ = SOME (actual_args,called_prog)`
     \\ imp_res_tac data_find_code
     \\ `¬bad_dest_args dest (MAP adjust_var args)` by
       (full_simp_tac(srw_ss())[wordSemTheory.bad_dest_args_def]>>
       imp_res_tac get_vars_IMP_LENGTH>>
       metis_tac[LENGTH_NIL])
     \\ Q.MATCH_ASSUM_RENAME_TAC
-         `find_code dest xs s.code s.stack_frame_sizes =SOME (ys,prog,ss)`
+         `find_code dest xs s.code =SOME (ys,prog)`
     \\ Cases_on `dataSem$cut_env r s.locals` \\ full_simp_tac(srw_ss())[]
     \\ imp_res_tac cut_env_IMP_cut_env \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
     \\ drule cut_env_IMP_cut_envs \\ strip_tac \\ gvs []
-    \\ `t.clock = s.clock /\
-        t.stack_size = s.stack_frame_sizes` by full_simp_tac(srw_ss())[state_rel_def]
+    \\ `t.clock = s.clock` by full_simp_tac(srw_ss())[state_rel_def]
     \\ full_simp_tac(srw_ss())[]
     \\ rpt_drule find_code_thm_ret
-    \\ disch_then (qspecl_then [`n`,`l`] strip_assume_tac) \\ fs []
+    \\ disch_then (qspecl_then [`n`,`l`,`t.stack_size`] strip_assume_tac) \\ fs []
     \\ Cases_on `s.clock = 0` \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
-    THEN1
-     (fs [state_rel_def] \\ qpat_x_assum `option_le _ _` mp_tac
-      \\ rpt (pop_assum kall_tac)
-      \\ fs [wordSemTheory.flush_state_def,wordSemTheory.call_env_def,
-             wordPropsTheory.push_env_dec_clock_stack])
     THEN1 (fs[call_env_def,wordSemTheory.call_env_def,state_rel_def])
-    >- (Cases_on `evaluate (prog,call_env ys ss (push_env x F (dec_clock s)))`
+    >- (Cases_on `evaluate (prog,call_env ys (push_env x F (dec_clock s)))`
     \\ full_simp_tac(srw_ss())[] \\ Cases_on `q'` \\ full_simp_tac(srw_ss())[]
     \\ Cases_on `x' = Rerr (Rabort Rtype_error)` \\ full_simp_tac(srw_ss())[]
     \\ res_tac (* inst ind hyp *)
@@ -1125,7 +1037,6 @@ Resume data_compile_correct[Call]:
       \\ full_simp_tac(srw_ss())[set_var_def,dataSemTheory.set_vars_def]
       \\ imp_res_tac dataPropsTheory.pop_env_const \\ full_simp_tac(srw_ss())[]
       \\ imp_res_tac wordPropsTheory.pop_env_const \\ full_simp_tac(srw_ss())[]
-      \\ imp_res_tac evaluate_safe_for_space_mono
       \\ fs [pop_env_def,CaseEq"list",CaseEq"stack",dataSemTheory.set_vars_def]
       \\ rveq \\ fs [])
     \\ reverse (Cases_on `x'` \\ full_simp_tac(srw_ss())[])
@@ -1153,33 +1064,24 @@ Resume data_compile_correct[Call]:
   PairCases_on `x` \\ full_simp_tac(srw_ss())[]
   \\ `?prog1 h1. comp c n (l + 2) x1 = (prog1,h1)` by METIS_TAC [PAIR]
   \\ fs[wordSemTheory.evaluate_def,wordSemTheory.add_ret_loc_def]
-  \\ Cases_on `find_code dest x' s.code s.stack_frame_sizes` \\ fs[] \\ PairCases_on `x` \\ fs[]
+  \\ Cases_on `find_code dest x' s.code` \\ fs[] \\ PairCases_on `x` \\ fs[]
   \\ imp_res_tac data_find_code
   \\ `¬bad_dest_args dest (MAP adjust_var args)` by
       (full_simp_tac(srw_ss())[wordSemTheory.bad_dest_args_def]>>
       imp_res_tac get_vars_IMP_LENGTH>>
       metis_tac[LENGTH_NIL])
   \\ Q.MATCH_ASSUM_RENAME_TAC
-       `find_code dest xs s.code s.stack_frame_sizes = SOME (ys,prog,ss)`
+       `find_code dest xs s.code = SOME (ys,prog)`
   \\ Cases_on `dataSem$cut_env r s.locals` \\ full_simp_tac(srw_ss())[]
   \\ imp_res_tac cut_env_IMP_cut_env \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
   \\ drule cut_env_IMP_cut_envs \\ strip_tac \\ gvs []
   \\ rpt_drule find_code_thm_handler \\ fs []
-  \\ disch_then (qspecl_then [`x0`,`n`,`prog1`,`n`,`l`] strip_assume_tac) \\ fs []
-  \\ `t.stack_size = s.stack_frame_sizes` by fs [state_rel_def]
-  \\ full_simp_tac std_ss []
+  \\ disch_then (qspecl_then [`x0`,`n`,`prog1`,`n`,`l`,`t.stack_size`] strip_assume_tac) \\ fs []
   \\ Cases_on `s.clock = 0` \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
-  THEN1
-   (fs [state_rel_def] \\ qpat_x_assum `option_le _ _` mp_tac
-    \\ rpt (pop_assum kall_tac)
-    \\ fs [wordSemTheory.flush_state_def,wordSemTheory.call_env_def,
-           wordPropsTheory.push_env_dec_clock_stack])
   THEN1 (fs[call_env_def,wordSemTheory.call_env_def,state_rel_def])
-  \\ Cases_on `evaluate (prog,call_env ys ss (push_env x T (dec_clock s)))`
+  \\ Cases_on `evaluate (prog,call_env ys (push_env x T (dec_clock s)))`
   \\ full_simp_tac(srw_ss())[] \\ Cases_on `q'` \\ full_simp_tac(srw_ss())[]
   \\ Cases_on `x' = Rerr (Rabort Rtype_error)` \\ full_simp_tac(srw_ss())[]
-  \\ `t.clock = s.clock /\
-      t.stack_size = s.stack_frame_sizes` by full_simp_tac(srw_ss())[state_rel_def]
   \\ res_tac (* inst ind hyp *)
   \\ pop_assum kall_tac
   \\ pop_assum mp_tac \\ impl_tac >-
@@ -1195,28 +1097,24 @@ Resume data_compile_correct[Call]:
   \\ disch_then (qspecl_then [`n1`,`n2`] strip_assume_tac) \\ fs[]
   \\ Cases_on `res1 = SOME NotEnoughSpace` \\ full_simp_tac(srw_ss())[]
   >- (full_simp_tac(srw_ss())[]
-    \\ qsuff_tac `r'.ffi.io_events ≼ s1.ffi.io_events /\ option_le r'.stack_max s1.stack_max`
+    \\ qsuff_tac `r'.ffi.io_events ≼ s1.ffi.io_events`
     THEN1
      (strip_tac \\ imp_res_tac IS_PREFIX_TRANS
-      \\ imp_res_tac backendPropsTheory.option_le_trans
       \\ full_simp_tac(srw_ss())[] \\ rpt strip_tac \\ fs []
       \\ fs [CaseEq"option",pair_case_eq,pop_env_def,
              CaseEq"semanticPrimitives$result",
              CaseEq"semanticPrimitives$error_result",
              CaseEq"list",CaseEq"stack"] \\ rveq
       \\ fs [set_var_def,dataSemTheory.set_vars_def]
-      \\ imp_res_tac evaluate_safe_for_space_mono \\ fs []
       \\ every_case_tac \\ gvs [dataSemTheory.set_vars_def]
       \\ imp_res_tac dataPropsTheory.pop_env_const \\ gvs [])
     \\ every_case_tac \\ fs []
     \\ imp_res_tac dataPropsTheory.evaluate_io_events_mono
-    \\ imp_res_tac dataPropsTheory.evaluate_option_le_stack_max
     \\ imp_res_tac dataPropsTheory.pop_env_const
     \\ gvs [dataSemTheory.set_var_def,dataSemTheory.set_vars_def,
             pop_env_def,CaseEq"list",CaseEq"stack"]
     \\ rfs [] \\ fs []
-    \\ imp_res_tac IS_PREFIX_TRANS
-    \\ imp_res_tac backendPropsTheory.option_le_trans \\ fs [])
+    \\ imp_res_tac IS_PREFIX_TRANS \\ fs [])
   \\ Cases_on `x'` \\ full_simp_tac(srw_ss())[]
   >- (Cases_on `LENGTH a = LENGTH q /\ ALL_DISTINCT q` \\ gvs []
     \\ Cases_on `pop_env r'` \\ gvs []
@@ -1284,10 +1182,8 @@ Theorem compile_correct_lemma:
       ptr_eq_link c s t ==>
       ?t1 res1.
         (wordSem$evaluate (Call NONE (SOME start) [0] NONE,t) = (res1,t1)) /\
-        option_le t1.stack_max s1.stack_max /\
         (res1 = SOME NotEnoughSpace ==>
-           t1.ffi.io_events ≼ s1.ffi.io_events /\
-           (c.gc_kind <> None ∧ ~c.malloc_heap ==> ~s1.safe_for_space)) /\
+           t1.ffi.io_events ≼ s1.ffi.io_events) /\
         (res1 <> SOME NotEnoughSpace ==>
          case res of
         | NONE => (t1.ffi = s1.ffi) /\ (res1 = NONE)
@@ -1338,10 +1234,8 @@ Theorem compile_correct:
       ?ck t1 res1.
         (wordSem$evaluate (Call NONE (SOME start) [0] NONE,
            (wordProps$inc_clock ck t)) = (res1,t1)) /\
-        option_le t1.stack_max s1.stack_max /\
         (res1 = SOME NotEnoughSpace ==>
-           t1.ffi.io_events ≼ s1.ffi.io_events /\
-           (x.gc_kind <> None ∧ ~x.malloc_heap ==> ~s1.safe_for_space)) /\
+           t1.ffi.io_events ≼ s1.ffi.io_events) /\
         (res1 <> SOME NotEnoughSpace ==>
          (t1.ffi = s1.ffi) /\
          case res of
@@ -1429,12 +1323,12 @@ QED
 (* observational semantics preservation *)
 
 Theorem compile_semantics_lemma:
-   state_rel_ext conf 1 0 (initial_state (ffi:'ffi ffi_state) (fromAList prog) co cc po aw T lims t.stack_size t.clock) (t:('a,'c,'ffi) wordSem$state) /\ fs = t.stack_size /\
-   semantics ffi (fromAList prog) co cc po aw lims fs start <> Fail ==>
+   state_rel_ext conf 1 0 (initial_state (ffi:'ffi ffi_state) (fromAList prog) co cc po aw t.clock) (t:('a,'c,'ffi) wordSem$state) /\
+   semantics ffi (fromAList prog) co cc po aw start <> Fail ==>
    semantics t start IN
-     extend_with_resource_limit { semantics ffi (fromAList prog) co cc po aw lims fs start }
+     extend_with_resource_limit { semantics ffi (fromAList prog) co cc po aw start }
 Proof
-  simp[GSYM AND_IMP_INTRO] >> ntac 2 strip_tac >> rveq >>
+  simp[GSYM AND_IMP_INTRO] >> strip_tac >>
   simp[dataSemTheory.semantics_def] >>
   IF_CASES_TAC >> full_simp_tac(srw_ss())[] >>
   DEEP_INTRO_TAC some_intro >> simp[] >>
@@ -1652,269 +1546,6 @@ Proof
   simp[EL_APPEND1]
 QED
 
-Theorem state_rel_ext_arch_width[local]:
-  state_rel_ext c l1 l2 s (t:('a,'c,'ffi) wordSem$state) ==>
-  s.arch_width = if s.limits.arch_64_bit then Arch64 else Arch32
-Proof
-  rw [state_rel_ext_def]
-  \\ fs [state_rel_thm,limits_inv_def]
-  \\ Cases_on `s.arch_width`
-  \\ fs [asmTheory.arch_width_bits_def]
-QED
-
-Theorem compile_semantics_precise_lemma:
-   state_rel_ext conf 1 0 (initial_state (ffi:'ffi ffi_state) (fromAList prog) co cc po aw T lims t.stack_size t.clock) (t:('a,'c,'ffi) wordSem$state) /\ fs = t.stack_size /\
-   data_lang_safe_for_space ffi po (fromAList prog) lims fs start /\ conf.gc_kind <> None /\
-   ~conf.malloc_heap /\
-   semantics ffi (fromAList prog) co cc po aw lims fs start <> Fail ==>
-   semantics t start IN
-     extend_with_resource_limit' T { semantics ffi (fromAList prog) co cc po aw lims fs start }
-Proof
-  simp[GSYM AND_IMP_INTRO] >> ntac 3 strip_tac >> rveq >>
-  simp[dataSemTheory.semantics_def] >>
-  IF_CASES_TAC >> full_simp_tac(srw_ss())[] >>
-  DEEP_INTRO_TAC some_intro >> simp[] >>
-  conj_tac
-  >- (
-    qx_gen_tac`r`>>simp[]>>strip_tac>>
-    strip_tac >>
-    simp[wordSemTheory.semantics_def] >>
-    IF_CASES_TAC >- (
-      full_simp_tac(srw_ss())[] >> rveq >> full_simp_tac(srw_ss())[] >>
-      qhdtm_x_assum`dataSem$evaluate`kall_tac >>
-      last_x_assum(qspec_then`k'`mp_tac)>>simp[] >>
-      goal_term (subterm (fn tm => Cases_on`^(assert(has_pair_type)tm)`)) >>
-      strip_tac >>
-      drule compile_correct >> simp[] >> full_simp_tac(srw_ss())[] >>
-      simp[RIGHT_FORALL_IMP_THM,GSYM AND_IMP_INTRO] >>
-      impl_tac >- (
-        strip_tac >> full_simp_tac(srw_ss())[] ) >>
-      drule state_rel_ext_with_clock >>
-      disch_then(qspec_then`k'`strip_assume_tac) >> full_simp_tac(srw_ss())[] >>
-      disch_then drule >>
-      simp[comp_def] >> strip_tac >>
-      qmatch_assum_abbrev_tac`option_CASE (FST p) _ _` >>
-      Cases_on`p`>>pop_assum(strip_assume_tac o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
-      drule wordPropsTheory.evaluate_add_clock >>
-      simp[RIGHT_FORALL_IMP_THM] >>
-      impl_tac >- (strip_tac >> full_simp_tac(srw_ss())[]) >>
-      disch_then(qspec_then`ck`mp_tac) >>
-      fsrw_tac[ARITH_ss][inc_clock_def] >> srw_tac[][] >>
-      every_case_tac >> full_simp_tac(srw_ss())[] ) >>
-    DEEP_INTRO_TAC some_intro >> simp[] >>
-    conj_tac >- (
-      srw_tac[][extend_with_resource_limit'_def] >> full_simp_tac(srw_ss())[] >>
-      `r' <> Rerr(Rabort Rtype_error)` by(CCONTR_TAC >> fs[]) >>
-      `r' <> Rerr(Rabort Rtimeout_error)` by(CCONTR_TAC >> fs[]) >>
-      drule(dataPropsTheory.evaluate_add_clock)>>simp[]>>
-      disch_then(qspec_then`k'`mp_tac)>>simp[]>>strip_tac>>
-      drule(compile_correct)>>simp[]>>
-      drule state_rel_ext_with_clock >>simp[]>>
-      disch_then(qspec_then `k+k'` assume_tac)>>disch_then drule>>
-      simp[inc_clock_def]>>strip_tac>>
-      `s.safe_for_space` by
-       (qpat_x_assum `data_lang_safe_for_space _ _ _ _ _ _` mp_tac
-        \\ simp [data_lang_safe_for_space_def]
-        \\ qpat_x_assum `_ = (_,s)` assume_tac
-        \\ disch_then (qspec_then `k` mp_tac)
-        \\ pairarg_tac \\ fs [] \\ strip_tac
-        \\ `?s. dataSem$evaluate (Call NONE (SOME start) [] NONE,
-               initial_state ffi (fromAList prog) co cc po aw T lims t.stack_size k) =
-                 (res,s) /\ cc_co_only_diff s' s` by
-             (match_mp_tac evaluate_cc_co_only_diff
-              \\ asm_exists_tac \\ fs []
-              \\ imp_res_tac state_rel_ext_arch_width
-              \\ fs [cc_co_only_diff_def,initial_state_def])
-        \\ fs [] \\ rveq \\ fs [cc_co_only_diff_def]) >>
-      fs [] >> rfs [] >>
-      qpat_x_assum `evaluate _ = (r,_)` assume_tac>>
-      dxrule wordPropsTheory.evaluate_add_clock >>
-      disch_then(qspec_then `ck+k` mp_tac)>>
-      impl_tac>-(CCONTR_TAC>>fs[])>>
-      simp[inc_clock_def]>>strip_tac>>
-      rpt(PURE_FULL_CASE_TAC>>fs[]>>rveq>>fs[])) >>
-    srw_tac[][] >> full_simp_tac(srw_ss())[] >>
-    drule compile_correct >> simp[] >>
-    simp[RIGHT_FORALL_IMP_THM,GSYM AND_IMP_INTRO] >>
-    impl_tac >- (
-      last_x_assum(qspec_then`k`mp_tac)>>simp[] >>
-      srw_tac[][] >> strip_tac >> full_simp_tac(srw_ss())[] ) >>
-    drule_then (qspec_then `k` mp_tac) state_rel_ext_with_clock >> simp[] >> strip_tac >>
-    disch_then drule >>
-    simp[comp_def] >> strip_tac >>
-    first_x_assum(qspec_then`k+ck`mp_tac) >>
-    full_simp_tac(srw_ss())[inc_clock_def] >>
-    first_x_assum(qspec_then`k+ck`mp_tac) >>
-    simp[] >>
-    every_case_tac >> full_simp_tac(srw_ss())[] >> srw_tac[][]) >>
-  rewrite_tac [GSYM IMP_DISJ_THM] >>
-  srw_tac[][] >>
-  simp[wordSemTheory.semantics_def] >>
-  IF_CASES_TAC >- (
-    full_simp_tac(srw_ss())[] >> rveq >> full_simp_tac(srw_ss())[] >>
-    last_x_assum(qspec_then`k`mp_tac)>>simp[] >>
-    goal_term (subterm (fn tm => Cases_on`^(assert(has_pair_type)tm)`)) >>
-    strip_tac >>
-    drule compile_correct >> simp[] >>
-    simp[RIGHT_FORALL_IMP_THM,GSYM AND_IMP_INTRO] >>
-    impl_tac >- ( strip_tac >> full_simp_tac(srw_ss())[] ) >>
-    drule_then (qspec_then `k` mp_tac) state_rel_ext_with_clock >>
-    simp[] >> strip_tac >>
-    disch_then drule >>
-    simp[comp_def] >> strip_tac >>
-    qmatch_assum_abbrev_tac`option_CASE (FST p) _ _` >>
-    Cases_on`p`>>pop_assum(strip_assume_tac o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
-    drule wordPropsTheory.evaluate_add_clock >>
-    simp[RIGHT_FORALL_IMP_THM] >>
-    impl_tac >- (strip_tac >> full_simp_tac(srw_ss())[]) >>
-    disch_then(qspec_then`ck`mp_tac) >>
-    fsrw_tac[ARITH_ss][inc_clock_def] >> srw_tac[][] >>
-    every_case_tac >> full_simp_tac(srw_ss())[] ) >>
-  DEEP_INTRO_TAC some_intro >> simp[] >>
-  conj_tac >-
-   (fs [] \\ rpt strip_tac
-    \\ Cases_on `evaluate (Call NONE (SOME start) [] NONE,
-                    initial_state ffi (fromAList prog) co cc po aw T lims
-                      t.stack_size k)`
-    \\ `state_rel_ext conf 1 0
-          (initial_state ffi (fromAList prog) co cc po aw T lims t.stack_size
-             k) (t with clock := k)` by
-     (drule state_rel_ext_with_clock
-      \\ disch_then (qspec_then `k` mp_tac) \\ fs [initial_state_def])
-    \\ first_assum (mp_then (Pos last) mp_tac compile_correct)
-    \\ disch_then drule
-    \\ impl_tac THEN1
-         (strip_tac >> full_simp_tac(srw_ss())[] >>
-          last_x_assum(qspec_then`k`mp_tac) >>
-          simp[] )
-    \\ `r'.safe_for_space` by
-       (qpat_x_assum `data_lang_safe_for_space _ _ _ _ _ _` mp_tac
-        \\ simp [data_lang_safe_for_space_def]
-        \\ qpat_x_assum `_ = (_,s)` assume_tac
-        \\ disch_then (qspec_then `k` mp_tac)
-        \\ pairarg_tac \\ fs [] \\ strip_tac
-        \\ `?s'. dataSem$evaluate (Call NONE (SOME start) [] NONE,
-               initial_state ffi (fromAList prog) co cc po aw T lims t.stack_size k) =
-                 (res,s') /\ cc_co_only_diff s s'` by
-             (match_mp_tac evaluate_cc_co_only_diff
-              \\ asm_exists_tac \\ fs []
-              \\ imp_res_tac state_rel_ext_arch_width
-              \\ fs [cc_co_only_diff_def,initial_state_def])
-        \\ fs [] \\ rveq \\ fs [cc_co_only_diff_def])
-    \\ fs [] \\ strip_tac \\ fs [] \\ rfs []
-    \\ qpat_x_assum `evaluate _ = (r,_)` assume_tac
-    \\ drule wordPropsTheory.evaluate_add_clock
-    \\ disch_then (qspec_then `ck` mp_tac)
-    \\ impl_tac THEN1 (strip_tac \\ fs [])
-    \\ fs [] \\ strip_tac \\ fs [wordPropsTheory.inc_clock_def]
-    \\ rveq \\ fs []
-    \\ first_x_assum (qspec_then `k+ck` mp_tac) \\ fs []
-    \\ strip_tac \\ fs []
-    \\ last_x_assum (qspec_then `k` assume_tac) \\ rfs []
-    \\ last_x_assum (qspec_then `k` assume_tac) \\ rfs []
-    \\ Cases_on `q` \\ fs []
-    \\ Cases_on `x` \\ fs [] \\ rveq \\ fs []) >>
-  srw_tac[][extend_with_resource_limit'_def] >>
-  qmatch_abbrev_tac`build_lprefix_lub l1 = build_lprefix_lub l2` >>
-  `(lprefix_chain l1 ∧ lprefix_chain l2) ∧ equiv_lprefix_chain l1 l2`
-    suffices_by metis_tac[build_lprefix_lub_thm,lprefix_lub_new_chain,unique_lprefix_lub] >>
-  conj_asm1_tac >- (
-    UNABBREV_ALL_TAC >>
-    conj_tac >>
-    Ho_Rewrite.ONCE_REWRITE_TAC[GSYM o_DEF] >>
-    REWRITE_TAC[IMAGE_COMPOSE] >>
-    match_mp_tac prefix_chain_lprefix_chain >>
-    simp[prefix_chain_def,PULL_EXISTS] >>
-    qx_genl_tac[`k1`,`k2`] >>
-    qspecl_then[`k1`,`k2`]mp_tac LESS_EQ_CASES >>
-    simp[LESS_EQ_EXISTS] >>
-    metis_tac[
-      wordPropsTheory.evaluate_add_clock_io_events_mono,
-      EVAL``((t:('a,'c,'ffi) wordSem$state) with clock := k).clock``,
-      EVAL``((t:('a,'c,'ffi) wordSem$state) with clock := k) with clock := k2``,
-      dataPropsTheory.evaluate_add_clock_io_events_mono,
-      dataPropsTheory.initial_state_with_simp,
-      dataPropsTheory.initial_state_simp]) >>
-  simp[equiv_lprefix_chain_thm] >>
-  unabbrev_all_tac >> simp[PULL_EXISTS] >>
-  pop_assum kall_tac >>
-  simp[LNTH_fromList,PULL_EXISTS] >>
-  simp[GSYM FORALL_AND_THM] >>
-  rpt gen_tac >>
-  reverse conj_tac >> strip_tac >- (
-    qmatch_assum_abbrev_tac`n < LENGTH (_ (_ (SND p)))` >>
-    Cases_on`p`>>pop_assum(assume_tac o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
-    drule compile_correct >>
-    simp[GSYM AND_IMP_INTRO,RIGHT_FORALL_IMP_THM] >>
-    impl_tac >- (
-      last_x_assum(qspec_then`k`mp_tac)>>srw_tac[][]>>
-      strip_tac >> full_simp_tac(srw_ss())[] ) >>
-    drule_then (qspec_then `k` mp_tac) state_rel_ext_with_clock >>
-    simp[] >> strip_tac >>
-    disch_then drule >>
-    simp[comp_def] >> strip_tac >>
-    qexists_tac`k+ck`>>full_simp_tac(srw_ss())[inc_clock_def]>>
-    Cases_on`res1=SOME NotEnoughSpace`>>full_simp_tac(srw_ss())[]>-(
-      first_x_assum(qspec_then`k+ck`mp_tac) >> simp[] >>
-      CASE_TAC >> full_simp_tac(srw_ss())[] ) >>
-    ntac 2 (pop_assum mp_tac) >>
-    CASE_TAC >> full_simp_tac(srw_ss())[] >>
-    TRY CASE_TAC >> full_simp_tac(srw_ss())[] >>
-    TRY CASE_TAC >> full_simp_tac(srw_ss())[] >>
-    strip_tac >> full_simp_tac(srw_ss())[] >>
-    rveq >>
-    rpt(first_x_assum(qspec_then`k+ck`mp_tac)>>simp[]) >>
-    every_case_tac >> fs[]) >>
-  goal_term (fn w => subterm (fn tm => Cases_on`^(Term.subst [{redex = #1(dest_exists w), residue = “k:num”}] (assert(has_pair_type)tm))`) w) >>
-  drule compile_correct >>
-  simp[GSYM AND_IMP_INTRO,RIGHT_FORALL_IMP_THM] >>
-  impl_tac >- (
-    last_x_assum(qspec_then`k`mp_tac)>>srw_tac[][]>>
-    strip_tac >> full_simp_tac(srw_ss())[] ) >>
-  drule_then (qspec_then `k` mp_tac) state_rel_ext_with_clock >>
-  simp[] >> strip_tac >>
-  disch_then drule >>
-  simp[comp_def] >> strip_tac >>
-  full_simp_tac(srw_ss())[inc_clock_def] >>
-  Cases_on`res1=SOME NotEnoughSpace`>>full_simp_tac(srw_ss())[]>-(
-    first_x_assum(qspec_then`k+ck`mp_tac) >> simp[] >>
-    CASE_TAC >> full_simp_tac(srw_ss())[] ) >>
-  qmatch_assum_abbrev_tac`n < LENGTH (SND (evaluate (exps,s: (α, γ, 'ffi) wordSem$state))).ffi.io_events` >>
-  Q.ISPECL_THEN[`exps`,`s`]mp_tac wordPropsTheory.evaluate_add_clock_io_events_mono >>
-  disch_then(qspec_then`ck`mp_tac)>>simp[Abbr`s`]>>strip_tac>>
-  qexists_tac`k`>>simp[]>>
-  `r.ffi.io_events = t1.ffi.io_events` by (
-    ntac 5 (pop_assum mp_tac) >>
-    CASE_TAC >> full_simp_tac(srw_ss())[] >>
-    every_case_tac >> full_simp_tac(srw_ss())[]>>srw_tac[][]>>
-    rpt(first_x_assum(qspec_then`k+ck`mp_tac)>>simp[])) >>
-  REV_FULL_SIMP_TAC(srw_ss()++ARITH_ss)[]>>
-  fsrw_tac[ARITH_ss][IS_PREFIX_APPEND]>>
-  simp[EL_APPEND1]
-QED
-
-Theorem compile_semantics_precise:
-   state_rel_ext conf 1 0 (initial_state (ffi:'ffi ffi_state) (fromAList prog) co cc po aw T lims t.stack_size t.clock) (t:('a,'c,'ffi) wordSem$state) /\
-   fs = t.stack_size /\ conf.gc_kind <> None /\ ~conf.malloc_heap /\
-   semantics ffi (fromAList prog) co cc po aw lims fs start <> Fail /\
-   data_lang_safe_for_space ffi po (fromAList prog) lims fs start ==>
-   semantics t start = semantics ffi (fromAList prog) co cc po aw lims fs start
-Proof
-  rw [] \\ drule compile_semantics_precise_lemma \\ fs []
-  \\ disch_then drule \\ fs [extend_with_resource_limit'_def]
-QED
-
-Definition get_limits_def:
-  get_limits c (t :('a, 'c, 'ffi) wordSem$state) =
-    <| stack_limit := t.stack_limit
-     ; heap_limit := w2n (theWord (t.store ' HeapLength)) DIV (dimindex (:'a) DIV 8)
-     ; length_limit := c.len_size
-     ; arch_64_bit := (dimindex (:'a) = 64)
-     ; has_fp_ops := c.has_fp_ops
-     ; has_fp_tops := c.has_fp_tern
-     |>
-End
-
 Theorem option_le_SOME:
   option_le x (SOME n) <=> ?m. x = SOME m /\ m <= n
 Proof
@@ -1939,7 +1570,6 @@ Theorem compile_semantics_oracle:
   Abbrev (tco = (I ## MAP (compile_part c)) ∘ co) ∧
   (∀n. EVERY (λ(n,_). data_num_stubs <= n) (SND (co n))) ∧
   code_rel_ext (dimindex (:α)) x1 t.code ∧ domain x1 = domain t.code ∧ t.be = c.be ∧
-  t.stack_max = SOME 1 ∧ t.locals_size = SOME 0 ∧ t.stack_limit <> 0 ∧
   isa_bits coo = dimindex (:α) ∧ t.compile_oracle =
   (I ## MAP (λp. full_compile_single (dimindex (:α)) tt kk aa coo (p,NONE))) ∘ tco ∧
   Abbrev
@@ -1947,22 +1577,17 @@ Theorem compile_semantics_oracle:
      (λconf progs.
           t.compile conf
             (MAP (λp. full_compile_single (dimindex (:α)) tt kk aa coo (p,NONE)) progs))) ∧
-  fs = t.stack_size ∧
   t.ptr_eq_rel = word_ptr_eq c ∧ t.ptr_eq_oracle = SOME po ∧
-  Fail ≠ semantics t.ffi (fromAList prog) co cc po c.arch_width zero_limits fs start ⇒
-  (data_lang_safe_for_space t.ffi po (fromAList prog) (get_limits c t) fs start /\
-   c.gc_kind <> None /\ ~c.malloc_heap ⇒ word_lang_safe_for_space t start) ∧
+  Fail ≠ semantics t.ffi (fromAList prog) co cc po c.arch_width start ⇒
   semantics t start ∈
-  extend_with_resource_limit'
-    (data_lang_safe_for_space t.ffi po (fromAList prog) (get_limits c t) fs
-       start /\ c.gc_kind <> None /\ ~c.malloc_heap)
-    {semantics t.ffi (fromAList prog) co cc po c.arch_width zero_limits fs start}
+  extend_with_resource_limit
+    {semantics t.ffi (fromAList prog) co cc po c.arch_width start}
 Proof
   strip_tac
   \\ `state_rel_ext c 1 0
         (initial_state t.ffi (fromAList prog) co
         (λcfg. OPTION_MAP (bytes_to_mlstring ## MAP upper_w2w ## I) ∘ tcc cfg ∘
-                 MAP (compile_part c)) po c.arch_width T (get_limits c t) t.stack_size t.clock) t` by
+                 MAP (compile_part c)) po c.arch_width t.clock) t` by
    (fs[state_rel_ext_def]>>rw[]>>
     fs[code_rel_ext_def]>>
     qexists_tac`t with <|code := x1; termdep := 2; compile_oracle := tco; compile := tcc |>`>>
@@ -1977,21 +1602,12 @@ Proof
       >- (
         match_mp_tac state_rel_init_malloc>>
         unabbrev_all_tac>>fs[code_oracle_rel_def] >>
-        fs [init_store_malloc_ok_def,get_limits_def,bytes_in_word_def,
-            word_mul_n2w] >>
-        fs [FLOOKUP_DEF,wordSemTheory.theWord_def] >>
-        fs [data_to_wordTheory.max_heap_limit_def] >>
-        `0 < dimindex (:α) DIV 8 /\ (dimindex (:α) DIV 8) < dimword (:α)` by
-          fs [good_dimindex_def,dimword_def] >> fs [] >>
-        qsuff_tac `n * (dimindex (:α) DIV 8) < dimword (:α)`
-        THEN1 fs [MULT_DIV] >>
-        fs [good_dimindex_def,dimword_def] >>
-        rfs [backend_commonTheory.word_shift_def] >>
-        fs [good_dimindex_def,dimword_def] >>
-        rfs [backend_commonTheory.word_shift_def]) >>
-      match_mp_tac state_rel_init>>
+        fs [init_store_malloc_ok_def]) >>
+      irule state_rel_init>>
       unabbrev_all_tac>>fs[code_oracle_rel_def] >>
-      fs [init_store_ok_def,get_limits_def,bytes_in_word_def,word_mul_n2w] >>
+      gvs [init_store_ok_def] >>
+      qexists_tac `limit` >>
+      fs [bytes_in_word_def,word_mul_n2w] >>
       fs [FLOOKUP_DEF,wordSemTheory.theWord_def] >>
       fs [data_to_wordTheory.max_heap_limit_def] >>
       `0 < dimindex (:α) DIV 8 /\ (dimindex (:α) DIV 8) < dimword (:α)` by
@@ -2005,78 +1621,10 @@ Proof
       metis_tac[])>>
     fs[FORALL_PROD]>>
     metis_tac[])
-  \\ qmatch_goalsub_abbrev_tac `extend_with_resource_limit' precise`
-  \\ reverse (Cases_on `precise`)
-  THEN1 (* non-precise case *)
-   (fs [extend_with_resource_limit'_def]
-    \\ rpt strip_tac
-    \\ once_rewrite_tac [dataPropsTheory.semantics_zero_limits]
-    \\ match_mp_tac (GEN_ALL compile_semantics_lemma
-         |> ONCE_REWRITE_RULE [dataPropsTheory.semantics_zero_limits])
-    \\ qexists_tac `get_limits c t` \\ fs []
-    \\ qexists_tac `c` \\ fs []
-    \\ qpat_x_assum `Fail <> _` mp_tac
-    \\ once_rewrite_tac [dataPropsTheory.semantics_zero_limits] \\ fs [])
-  \\ fs [markerTheory.Abbrev_def,extend_with_resource_limit'_def]
-  \\ reverse conj_tac
-  THEN1 (* precise case *)
-   (rpt strip_tac
-    \\ once_rewrite_tac [dataPropsTheory.semantics_zero_limits]
-    \\ match_mp_tac (GEN_ALL compile_semantics_precise
-         |> ONCE_REWRITE_RULE [dataPropsTheory.semantics_zero_limits])
-    \\ qexists_tac `get_limits c t` \\ fs []
-    \\ qexists_tac `c` \\ fs []
-    \\ qpat_x_assum `Fail <> _` mp_tac
-    \\ once_rewrite_tac [dataPropsTheory.semantics_zero_limits] \\ fs []
-    \\ rfs [])
-  (* data_lang_safe_for_space ==> word_lang_safe_for_space *)
-  \\ rename [`word_lang_safe_for_space _ _`]
-  \\ fs [wordSemTheory.word_lang_safe_for_space_def,
-         data_lang_safe_for_space_def]
-  \\ rpt strip_tac
-  \\ first_x_assum (qspec_then `k` mp_tac)
-  \\ pairarg_tac \\ fs [] \\ strip_tac
-  \\ drule state_rel_ext_with_clock
-  \\ disch_then (qspec_then `k` assume_tac) \\ fs []
-  \\ `?t1. dataSem$evaluate (Call NONE (SOME start) [] NONE,
-             initial_state t.ffi (fromAList prog) co cc po c.arch_width T (get_limits c t) fs k) =
-           (res',t1) /\ cc_co_only_diff s t1` by
-   (match_mp_tac evaluate_cc_co_only_diff
-    \\ asm_exists_tac \\ fs []
-    \\ imp_res_tac state_rel_ext_arch_width
-    \\ fs [cc_co_only_diff_def,initial_state_def])
-  \\ drule compile_correct
-  \\ simp [GSYM PULL_FORALL,GSYM AND_IMP_INTRO]
-  \\ impl_tac THEN1
-   (CCONTR_TAC \\ fs [] \\ qpat_x_assum `Fail ≠ _` mp_tac \\ fs []
-    \\ once_rewrite_tac [EQ_SYM_EQ] \\ rfs []
-    \\ once_rewrite_tac [semantics_zero_limits]
-    \\ qpat_x_assum `cc = _` (assume_tac o GSYM) \\ fs []
-    \\ qsuff_tac `semantics t.ffi (fromAList prog) co cc po c.arch_width (get_limits c t) fs start = Fail`
-    THEN1 (once_rewrite_tac [semantics_zero_limits] \\ fs [])
-    \\ simp [semantics_def,CaseEq"bool"] \\ rveq
-    \\ disj1_tac \\ qexists_tac `k` \\ rfs [])
-  \\ rfs []
-  \\ disch_then drule
-  \\ strip_tac
-  \\ `t'.stack_limit = t.stack_limit /\
-      s.limits.stack_limit = t.stack_limit` by
-   (imp_res_tac dataPropsTheory.evaluate_stack_limit
-    \\ imp_res_tac evaluate_consts
-    \\ imp_res_tac wordPropsTheory.evaluate_stack_limit
-    \\ fs [initial_state_def,get_limits_def,cc_co_only_diff_def]
-   )
+  \\ gvs []
+  \\ drule compile_semantics_lemma
+  \\ disch_then irule
   \\ fs []
-  \\ `option_le s.stack_max (SOME s.limits.stack_limit)` by
-   (qpat_x_assum `_ = (_,s)` assume_tac
-    \\ drule evaluate_stack_max_le_stack_limit \\ fs []
-    \\ disch_then match_mp_tac
-    \\ fs [initial_state_def,get_limits_def])
-  \\ `option_le t1'.stack_max s.stack_max` by
-        fs [cc_co_only_diff_def]
-  \\ `option_le t'.stack_max t1'.stack_max` by
-        (drule_then drule wordPropsTheory.evaluate_stack_max_only_grows \\ fs [])
-  \\ ntac 5 (rfs [option_le_SOME])
 QED
 
 (* the word-level result at a pointer-equality oracle that reproduces the
@@ -2106,7 +1654,6 @@ Theorem compile_semantics:
   Abbrev (tco = (I ## MAP (compile_part c)) ∘ co) ∧
   (∀n. EVERY (λ(n,_). data_num_stubs <= n) (SND (co n))) ∧
   code_rel_ext (dimindex (:α)) x1 t.code ∧ domain x1 = domain t.code ∧ t.be = c.be ∧
-  t.stack_max = SOME 1 ∧ t.locals_size = SOME 0 ∧ t.stack_limit <> 0 ∧
   t.compile_oracle =
   (I ## MAP (λp. full_compile_single (dimindex (:α)) tt kk aa coo (p,NONE))) ∘ tco ∧
   Abbrev
@@ -2114,32 +1661,15 @@ Theorem compile_semantics:
      (λconf progs.
           t.compile conf
             (MAP (λp. full_compile_single (dimindex (:α)) tt kk aa coo (p,NONE)) progs))) ∧
-  fs = t.stack_size ∧
   t.ptr_eq_rel = word_ptr_eq c ∧ t.ptr_eq_oracle = NONE ∧
-  Fail ≠ semantics t.ffi (fromAList prog) co cc po c.arch_width zero_limits fs start ⇒
-  (data_lang_safe_for_space t.ffi po (fromAList prog) (get_limits c t) fs start /\
-   c.gc_kind <> None /\ ~c.malloc_heap ⇒ word_lang_safe_for_space t start) ∧
+  Fail ≠ semantics t.ffi (fromAList prog) co cc po c.arch_width start ⇒
   semantics t start ∈
-  extend_with_resource_limit'
-    (data_lang_safe_for_space t.ffi po (fromAList prog) (get_limits c t) fs
-       start /\ c.gc_kind <> None /\ ~c.malloc_heap)
-    {semantics t.ffi (fromAList prog) co cc po c.arch_width zero_limits fs start}
+  extend_with_resource_limit
+    {semantics t.ffi (fromAList prog) co cc po c.arch_width start}
 Proof
   strip_tac
   \\ `semantics (t with ptr_eq_oracle := SOME po) start = semantics t start` by
     (irule wordPropsTheory.semantics_ptr_eq_oracle \\ simp [])
-  \\ `get_limits c (t with ptr_eq_oracle := SOME po) = get_limits c t` by
-    simp [get_limits_def]
-  \\ `word_lang_safe_for_space (t with ptr_eq_oracle := SOME po) start ⇒
-      word_lang_safe_for_space t start` by
-    (simp [wordSemTheory.word_lang_safe_for_space_def]
-     \\ strip_tac
-     \\ qx_genl_tac [`k`,`res`,`t1`] \\ strip_tac
-     \\ qpat_x_assum `∀k. ∃rest. _` (qspec_then `k` strip_assume_tac)
-     \\ gvs []
-     \\ first_x_assum
-          (qspecl_then [`k`,`res`,`t1 with ptr_eq_oracle := SOME rest`] mp_tac)
-     \\ simp [])
   \\ mp_tac (Q.INST [`t` |-> `t with ptr_eq_oracle := SOME po`]
                compile_semantics_oracle)
   \\ impl_tac

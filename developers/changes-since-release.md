@@ -20,6 +20,8 @@ The GC heap can now optionally be allocated with `malloc` and resized at runtime
 
 The between-instruction interference oracle `next_interfer` has been removed from the machine configuration in targetSem (#1612). It was a nice idea, but was never really used.
 
+The space cost semantics of DataLang (`safe_for_space`) has been removed, together with the theorems built on it. The stack cost semantics of wordLang is unchanged.
+
 ## Pancake
 
 ## Candle

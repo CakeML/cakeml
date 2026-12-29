@@ -54,7 +54,8 @@ val state_rel_def = data_to_word_gcProofTheory.state_rel_def;
 val do_app = LIST_CONJ [do_app_def,do_app_aux_def,do_space_def,
   data_spaceTheory.op_space_req_def,
   dataLangTheory.op_space_reset_def,
-  do_stack_def,stack_consumed_def];
+  do_int_op_def,do_block_op_def,do_glob_op_def,
+  do_mem_op_def,do_thunk_op_def,do_ffi_def];
 
 val eval_tac = fs [wordSemTheory.evaluate_def,
   wordSemTheory.word_exp_def, wordSemTheory.set_var_def, set_var_def,
@@ -64,8 +65,8 @@ val eval_tac = fs [wordSemTheory.evaluate_def,
   wordSemTheory.word_op_def, wordSemTheory.word_sh_def];
 
 Theorem reorder_2_lemma:
-  memory_rel c be ts x.refs x.space t.store t.memory t.mdomain (x1::x2::xs) ==>
-  memory_rel c be ts x.refs x.space t.store t.memory t.mdomain (x2::x1::xs)
+  memory_rel c be x.refs x.space t.store t.memory t.mdomain (x1::x2::xs) ==>
+  memory_rel c be x.refs x.space t.store t.memory t.mdomain (x2::x1::xs)
 Proof
   match_mp_tac memory_rel_rearrange \\ fs [] \\ rw [] \\ fs []
 QED
@@ -88,15 +89,7 @@ Theorem do_app_AllocThunk:
       Rval
       (RefPtr F (LEAST ptr. ptr ∉ domain s1.refs),
          s1 with <|
-           refs := insert (LEAST ptr. ptr ∉ domain s1.refs) (Thunk m v) s1.refs;
-           safe_for_space := (
-             do_stack
-               (ThunkOp (AllocThunk m)) [v]
-               (do_lim_safe s1 (ThunkOp (AllocThunk m)) [v])).safe_for_space;
-           stack_max := (
-             do_stack
-               (ThunkOp (AllocThunk m)) [v]
-               (do_lim_safe s1 (ThunkOp (AllocThunk m)) [v])).stack_max |>)
+           refs := insert (LEAST ptr. ptr ∉ domain s1.refs) (Thunk m v) s1.refs |>)
 Proof
   gvs [do_app, consume_space_def]
 QED
@@ -104,7 +97,7 @@ QED
 Theorem assign_AllocThunk:
   (∃ev. op = ThunkOp (AllocThunk ev)) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ asm_rewrite_tac [] \\ pop_assum kall_tac
   \\ rpt_drule0 state_rel_cut_IMP
@@ -125,20 +118,8 @@ Proof
   \\ imp_res_tac state_rel_get_vars_IMP
   \\ Cases_on `ws` \\ gvs []
   \\ Cases_on `args` \\ gvs []
-  \\ simp [allowed_op_def]
+  \\ simp []
   \\ TOP_CASE_TAC \\ fs []
-  >- (
-    conj_tac
-    >- (
-      fs [state_rel_def]
-      \\ rw [option_le_max_right]
-      \\ metis_tac[option_le_trans])
-    \\ fs[encode_header_def]
-    \\ fs[encode_header_def, state_rel_def, good_dimindex_def, limits_inv_def,
-          dimword_def, memory_rel_def, heap_in_memory_store_def,
-          consume_space_def, arch_size_def]
-    \\ rfs[NOT_LESS]
-    \\ Cases_on `ev` \\ gvs [])
   \\ simp [state_rel_thm] \\ eval_tac
   \\ fs [state_rel_thm] \\ eval_tac
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
@@ -176,7 +157,6 @@ Proof
   \\ rpt (qpat_x_assum `!x y z. _` kall_tac)
   \\ rw [] \\ fs [] \\ rw [] \\ fs []
   \\ fs [inter_insert_ODD_adjust_set]
-  >- (rw[option_le_max_right] >> metis_tac[option_le_trans])
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ match_mp_tac memory_rel_insert \\ fs []
   \\ fs [make_ptr_def]
@@ -195,7 +175,7 @@ Proof
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs []
-  \\ gvs [do_app,allowed_op_def,AllCaseEqs()]
+  \\ gvs [do_app,AllCaseEqs()]
   \\ imp_res_tac state_rel_get_vars_IMP
   \\ fs [bvlSemTheory.Unit_def] \\ rveq
   \\ fs [GSYM bvlSemTheory.Unit_def] \\ rveq
@@ -226,12 +206,6 @@ Proof
     \\ first_x_assum (fn th => mp_tac th THEN match_mp_tac memory_rel_rearrange)
     \\ rw [] \\ gvs [])
   \\ TOP_CASE_TAC \\ gvs []
-  >- (
-    fs[encode_header_def]
-    \\ fs[encode_header_def, state_rel_def, good_dimindex_def, limits_inv_def,
-          dimword_def, memory_rel_def, heap_in_memory_store_def,
-          consume_space_def, arch_size_def]
-    \\ rfs[NOT_LESS])
   \\ drule0 (memory_rel_UpdateThunk_Evaluated |> GEN_ALL) \\ fs []
   \\ impl_tac >- gvs [bad_thunk_update_def]
   \\ strip_tac \\ clean_tac
@@ -240,7 +214,6 @@ Proof
   \\ fs [wordSemTheory.mem_store_def]
   \\ fs [lookup_insert,adjust_var_11]
   \\ rw []
-  >- simp [option_le_max_right]
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ match_mp_tac memory_rel_insert \\ fs []
   \\ match_mp_tac memory_rel_Unit \\ fs [UPDATE_LIST_THM]

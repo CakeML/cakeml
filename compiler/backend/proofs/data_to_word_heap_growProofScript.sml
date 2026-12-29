@@ -230,10 +230,10 @@ Proof
 QED
 
 Theorem abs_ml_inv_heap_grow:
-  abs_ml_inv conf stack refs (roots,H ++ heap_expand sp,be,a,sp,0,gens) limit ts /\
+  abs_ml_inv conf stack refs (roots,H ++ heap_expand sp,be,a,sp,0,gens) limit /\
   heap_length H = a /\ conf.gc_kind = Simple ==>
   abs_ml_inv conf stack refs
-    (roots,H ++ heap_expand sp2,be,a,sp2,0,gens) (a + sp2) ts
+    (roots,H ++ heap_expand sp2,be,a,sp2,0,gens) (a + sp2)
 Proof
   rw [abs_ml_inv_def]
   >- (fs [roots_ok_def,isSomeDataElement_heap_expand] \\ metis_tac [])
@@ -614,7 +614,7 @@ Proof
 QED
 
 Theorem grow_assemble_mem:
-  word_ml_inv (H ++ heap_expand sp,be,heap_length H,sp,0,gens) L ts c refs vars /\
+  word_ml_inv (H ++ heap_expand sp,be,heap_length H,sp,0,gens) L c refs vars /\
   L = sp + heap_length H /\ c.gc_kind = Simple /\ good_dimindex (:'a) /\
   LENGTH xs = heap_length H /\
   (!(curr1:'a word) frame1 m1 dm1. (word_list curr1 xs * frame1) (fun2set (m1,dm1)) ==>
@@ -633,7 +633,7 @@ Theorem grow_assemble_mem:
   shift (dimindex (:'a)) <= shift_length c /\ c.len_size <> 0 /\
   arch_width_bits c.arch_width = dimindex (:'a) /\
   c.len_size + 9 < dimindex (:'a) /\ shift_length c < dimindex (:'a) ==>
-  memory_rel c be ts refs 0
+  memory_rel c be refs 0
     (st |+ (HeapLength,Word (bytes_in_word * n2w N)) |++
             [(OtherHeap,Word a2); (CurrHeap,Word a1);
              (NextFree,Word (a1 + bytes_in_word * n2w (heap_length H)));
@@ -735,7 +735,7 @@ QED
 
 
 Theorem memory_rel_grow_heap:
-  memory_rel c be ts refs sp st m dm vars /\ c.gc_kind = Simple /\
+  memory_rel c be refs sp st m dm vars /\ c.gc_kind = Simple /\
   good_dimindex (:'a) /\ heap_halves_ok lim st dm arena mst /\
   lim <= heap_grow_limit (dimindex (:'a)) c /\
   FLOOKUP st AllocSize = SOME (Word asz) ==>
@@ -743,15 +743,15 @@ Theorem memory_rel_grow_heap:
     grow_heap arena (m,dm,st,mst,orc) = SOME (r,m1,dm1,st1,mst1,orc1) /\
     (r = SOME F ==> m1 = m /\ dm1 = dm /\ st1 = st /\ mst1 = mst /\ orc1 = orc) /\
     (r = SOME T ==>
-     memory_rel c be ts refs 0 st1 m1 (dm1:'a word set) vars /\
+     memory_rel c be refs 0 st1 m1 (dm1:'a word set) vars /\
      heap_halves_ok lim st1 dm1 arena mst1)
 Proof
   simp [heap_halves_ok_def,heap_lims_ok_def] \\ strip_tac
-  \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ _` (strip_assume_tac o
+  \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _` (strip_assume_tac o
        SIMP_RULE (srw_ss()) [memory_rel_def,heap_in_memory_store_def])
   \\ fs []
   \\ `sp1 = 0` by
-    (qpat_x_assum `word_ml_inv _ _ _ _ _ _` mp_tac
+    (qpat_x_assum `word_ml_inv _ _ _ _ _` mp_tac
      \\ qpat_x_assum `c.gc_kind = Simple` mp_tac \\ rpt (pop_assum kall_tac)
      \\ rw [word_ml_inv_def,abs_ml_inv_def,gc_kind_inv_def] \\ fs [])
   \\ gvs []

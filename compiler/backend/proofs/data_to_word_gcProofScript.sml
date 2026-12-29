@@ -26,6 +26,31 @@ QED
 
 val _ = augment_srw_ss [rewrites [data_to_wordTheory.arch_size]];
 
+(* used for wordSem's stack_max *)
+Theorem OPTION_MAP2_ADD_SOME_0[simp]:
+  OPTION_MAP2 $+ x (SOME 0n) = x
+Proof
+  Cases_on `x` \\ fs []
+QED
+
+Theorem OPTION_MAP2_MAX_CANCEL[simp]:
+  OPTION_MAP2 MAX (OPTION_MAP2 MAX x y) y = OPTION_MAP2 MAX x y
+Proof
+  Cases_on `x` \\ Cases_on `y` \\ fs [] \\ rw [MAX_DEF]
+QED
+
+Theorem OPTION_MAP2_NONE[simp]:
+  OPTION_MAP2 f NONE y = NONE ∧ OPTION_MAP2 f x NONE = NONE
+Proof
+  Cases_on `x` \\ fs []
+QED
+
+Theorem the_NONE[simp]:
+  the x NONE = x
+Proof
+  fs [miscTheory.the_def]
+QED
+
 val _ = temp_delsimps ["NORMEQ_CONV"]
 val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj"]
 val _ = diminish_srw_ss ["ABBREV"]
@@ -307,9 +332,9 @@ Definition join_env_def:
 End
 
 Definition flat_def:
-  (flat (Env _ env::xs) (StackFrame _ _ vs _::ys) =
+  (flat (Env env::xs) (StackFrame _ _ vs _::ys) =
      join_env env vs ++ flat xs ys) /\
-  (flat (Exc _ env _::xs) (StackFrame _ _ vs _::ys) =
+  (flat (Exc env _::xs) (StackFrame _ _ vs _::ys) =
      join_env env vs ++ flat xs ys) /\
   (flat _ _ = [])
 End
@@ -435,11 +460,11 @@ Proof
 QED
 
 Theorem word_ml_inv_lookup:
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
       (ys ++ join_env l1 (toAList (inter l2 (adjust_set l1))) ++ xs) /\
     lookup n l1 = SOME x /\
     lookup (adjust_var n) l2 = SOME w ==>
-    word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+    word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
       (ys ++ [(x,w)] ++ join_env l1 (toAList (inter l2 (adjust_set l1))) ++ xs)
 Proof
   full_simp_tac(srw_ss())[toAList_def,foldi_def,LET_DEF]
@@ -450,16 +475,16 @@ Proof
     \\ full_simp_tac(srw_ss())[adjust_var_NEQ_0] \\ every_case_tac
     \\ full_simp_tac(srw_ss())[lookup_adjust_var_adjust_set_NONE])
   \\ full_simp_tac(srw_ss())[MEM_SPLIT] \\ full_simp_tac(srw_ss())[] \\ full_simp_tac(srw_ss())[adjust_var_def]
-  \\ qpat_x_assum `word_ml_inv yyy limit ts c refs xxx` mp_tac
+  \\ qpat_x_assum `word_ml_inv yyy limit c refs xxx` mp_tac
   \\ match_mp_tac word_ml_inv_rearrange \\ full_simp_tac(srw_ss())[MEM] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
 QED
 
 Theorem word_ml_inv_get_var_IMP_lemma:
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
       (join_env ll (toAList (inter t.locals (adjust_set ll)))++envs) /\
     get_var n ll = SOME x /\
     get_var (adjust_var n) t = SOME w ==>
-    word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+    word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
       ([(x,w)]++join_env ll
           (toAList (inter t.locals (adjust_set ll)))++envs)
 Proof
@@ -469,11 +494,11 @@ Proof
 QED
 
 Theorem word_ml_inv_get_var_IMP:
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
       (join_env s.locals (toAList (inter t.locals (adjust_set s.locals)))++envs) /\
     get_var n s.locals = SOME x /\
     get_var (adjust_var n) t = SOME w ==>
-    word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+    word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
       ([(x,w)]++join_env s.locals
           (toAList (inter t.locals (adjust_set s.locals)))++envs)
 Proof
@@ -484,12 +509,12 @@ QED
 
 Theorem word_ml_inv_get_vars_IMP_lemma[allow_rebind] = Q.prove(`
   !n x w envs.
-      word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+      word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
         (join_env ll
            (toAList (inter t.locals (adjust_set ll)))++envs) /\
       get_vars n ll = SOME x /\
       get_vars (MAP adjust_var n) t = SOME w ==>
-      word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+      word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
         (ZIP(x,w)++join_env ll
            (toAList (inter t.locals (adjust_set ll)))++envs)`,
   Induct \\ full_simp_tac(srw_ss())[get_vars_def,wordSemTheory.get_vars_def]
@@ -498,7 +523,7 @@ Theorem word_ml_inv_get_vars_IMP_lemma[allow_rebind] = Q.prove(`
   \\ imp_res_tac word_ml_inv_get_var_IMP_lemma
   \\ Q.MATCH_ASSUM_RENAME_TAC `dataSem$get_var h ll = SOME x7`
   \\ Q.MATCH_ASSUM_RENAME_TAC `_ (adjust_var h) _ = SOME x8`
-  \\ `word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+  \\ `word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
         (join_env ll (toAList (inter t.locals (adjust_set ll))) ++
         (x7,x8)::envs)` by
    (pop_assum mp_tac \\ match_mp_tac word_ml_inv_rearrange
@@ -509,12 +534,12 @@ Theorem word_ml_inv_get_vars_IMP_lemma[allow_rebind] = Q.prove(`
 
 Theorem word_ml_inv_get_vars_IMP[allow_rebind] = Q.prove(`
   !n x w envs.
-      word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+      word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
         (join_env s.locals
            (toAList (inter t.locals (adjust_set s.locals)))++envs) /\
       get_vars n s.locals = SOME x /\
       get_vars (MAP adjust_var n) t = SOME w ==>
-      word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+      word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
         (ZIP(x,w)++join_env s.locals
            (toAList (inter t.locals (adjust_set s.locals)))++envs)`,
   metis_tac [word_ml_inv_get_vars_IMP_lemma]) |> SPEC_ALL
@@ -539,11 +564,10 @@ Proof
   simp[optionTheory.IS_SOME_EXISTS, domain_lookup]
 QED
 
-
 Theorem word_ml_inv_insert:
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
       ([(x,w)]++join_env d (toAList (inter l (adjust_set d)))++xs) ==>
-    word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+    word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
       (join_env (insert dest x d)
         (toAList (inter (insert (adjust_var dest) w l)
                            (adjust_set (insert dest x d))))++xs)
@@ -3942,7 +3966,7 @@ Proof
 QED
 
 Theorem word_gc_fun_lemma_Simple = Q.prove(`
-  abs_ml_inv c (v::MAP FST stack) refs (hs,heap,be,a,sp,sp1,gens) limit ts /\
+  abs_ml_inv c (v::MAP FST stack) refs (hs,heap,be,a,sp,sp1,gens) limit /\
     good_dimindex (:'a) /\
     heap_in_memory_store heap a sp sp1 gens c s m dm limit /\
     LIST_REL (\v w. word_addr c v = w) hs (s ' Globals::MAP SND stack) /\
@@ -4054,7 +4078,7 @@ QED
 Theorem abs_ml_inv_GenState_IMP_heap_length_FILTER:
    abs_ml_inv c stack refs
         (xs,heap,be,a,sp,sp1,GenState n (t::ts))
-        (heap_length heap) tss /\
+        (heap_length heap) /\
     c.gc_kind = Generational (y::ys) /\
     heap_split (a+sp+sp1) heap = SOME (h1,h2) ==>
     EVERY isDataElement h2 /\
@@ -4168,7 +4192,7 @@ Definition alloc_size_def:
 End
 
 Theorem word_gc_fun_lemma = Q.prove(`
-  abs_ml_inv c (v::MAP FST stack) refs (hs,heap,be,a,sp,sp1,gens) limit ts /\
+  abs_ml_inv c (v::MAP FST stack) refs (hs,heap,be,a,sp,sp1,gens) limit /\
    good_dimindex (:'a) /\
    heap_in_memory_store heap a sp sp1 gens c s m dm limit /\
    LIST_REL (\v w. word_addr c v = w) hs (s ' Globals::MAP SND stack) /\
@@ -4294,7 +4318,7 @@ Theorem word_gc_fun_lemma = Q.prove(`
         \\ fs [addressTheory.word_arith_lemma2,bytes_in_word_def]
         \\ fs [word_mul_n2w,WORD_LS])
       \\ `sp1 + a + sp <= heap_length heap` by
-       (qpat_x_assum `abs_ml_inv c _ _ _ _ _` mp_tac
+       (qpat_x_assum `abs_ml_inv c _ _ _ _` mp_tac
         \\ fs [abs_ml_inv_def,unused_space_inv_def] \\ NO_TAC)
       \\ qsuff_tac `heap_length s2.h1 + heap_length s2.old ≤ a + sp`
       THEN1 (fs [good_dimindex_def] \\ rfs [] \\ fs [])
@@ -4302,7 +4326,7 @@ Theorem word_gc_fun_lemma = Q.prove(`
       \\ `FILTER isForwardPointer heap = []` by
            (fs [abs_ml_inv_def,heap_ok_def] \\ NO_TAC) \\ fs []
       \\ `EVERY isDataElement s2.old` by
-       (qpat_x_assum `abs_ml_inv c _ _ _ _ _` mp_tac
+       (qpat_x_assum `abs_ml_inv c _ _ _ _` mp_tac
         \\ fs [abs_ml_inv_def,unused_space_inv_def]
         \\ fs [gc_kind_inv_def,gen_state_ok_def,gen_start_ok_def]
         \\ strip_tac \\ fs [heap_segment_def]
@@ -4444,9 +4468,9 @@ Theorem word_gc_fun_lemma = Q.prove(`
   |> SIMP_RULE (srw_ss()) [LET_DEF,PULL_EXISTS,GSYM CONJ_ASSOC] |> SPEC_ALL;
 
 Theorem abs_ml_inv_ADD[local]:
-    abs_ml_inv c xs refs (ys,heap2,be,a2,k2 + k3,0,gens2) limit ts /\
+    abs_ml_inv c xs refs (ys,heap2,be,a2,k2 + k3,0,gens2) limit /\
     c.gc_kind = Generational l ==>
-    abs_ml_inv c xs refs (ys,heap2,be,a2,k2,k3,gens2) limit ts
+    abs_ml_inv c xs refs (ys,heap2,be,a2,k2,k3,gens2) limit
 Proof
   fs [abs_ml_inv_def,gc_kind_inv_def] \\ rw []
   \\ fs [gen_state_ok_def]
@@ -4481,12 +4505,12 @@ QED
 Theorem word_gc_fun_correct:
    good_dimindex (:'a) /\
     heap_in_memory_store heap a sp sp1 gens c s m dm limit /\
-    word_ml_inv (heap:'a ml_heap,be,a,sp,sp1,gens) limit ts c refs ((v,s ' Globals)::stack) ==>
+    word_ml_inv (heap:'a ml_heap,be,a,sp,sp1,gens) limit c refs ((v,s ' Globals)::stack) ==>
     ?stack1 m1 s1 heap1 a1 sp1 sp2 gens2 v1 xs.
       word_gc_fun c (MAP SND stack,m,dm,s) = SOME (stack1,m1,s1) /\
       heap_in_memory_store heap1 a1 sp1 sp2 gens2 c s1 m1 dm limit /\
       abs_ml_inv c (v::MAP FST (ZIP (MAP FST stack,stack1))) refs
-        (v1::xs,heap1,be,a1,sp1,sp2,gens2) limit ts /\
+        (v1::xs,heap1,be,a1,sp1,sp2,gens2) limit /\
       word_addr c v1 = s1 ' Globals /\
       LIST_REL (λv w. word_addr c v = w) xs
         (MAP SND (ZIP (MAP FST stack,stack1))) /\
@@ -4563,14 +4587,14 @@ Definition code_rel_def:
 End
 
 Definition stack_rel_def:
-  (stack_rel (Env s1 env) (StackFrame s2 ws vs NONE) <=>
-     EVERY (\(x1,x2). x1 <> 0 /\ EVEN x1) vs /\ s1 = s2 /\
+  (stack_rel (Env env) (StackFrame s2 ws vs NONE) <=>
+     EVERY (\(x1,x2). x1 <> 0 /\ EVEN x1) vs /\
      EVERY (\(x1,x2). x1 = 0) ws /\
      ALL_DISTINCT (MAP FST vs) /\
      !n. IS_SOME (lookup n env) <=>
          IS_SOME (lookup (adjust_var n) (fromAList vs))) /\
-  (stack_rel (Exc s1 env n) (StackFrame s2 ws vs (SOME (x1,x2,x3))) <=>
-     stack_rel (Env s1 env) (StackFrame s2 ws vs NONE) /\ (x1 = n)) /\
+  (stack_rel (Exc env n) (StackFrame s2 ws vs (SOME (x1,x2,x3))) <=>
+     stack_rel (Env env) (StackFrame s2 ws vs NONE) /\ (x1 = n)) /\
   (stack_rel _ _ <=> F)
 End
 
@@ -4613,16 +4637,11 @@ Proof
 QED
 
 Definition limits_inv_def:
-  limits_inv (lims:dataSem$limits) heaplength t_stack_limit c_len_size c_has_fp_ops c_has_fp_tern
-    (c_malloc_heap:bool) c_gc_kind halves <=>
-    lims.stack_limit = t_stack_limit /\
-    lims.length_limit = c_len_size /\
-    lims.arch_64_bit = (dimindex (:'a) = 64) /\
+  limits_inv heaplength (c_malloc_heap:bool) c_gc_kind halves <=>
     (~c_malloc_heap ==>
-     heaplength = SOME (Word (bytes_in_word * n2w lims.heap_limit :'a word))) /\
-    lims.heap_limit * w2n (bytes_in_word:'a word) < dimword (:'a) /\
-    lims.has_fp_ops = c_has_fp_ops /\
-    lims.has_fp_tops = c_has_fp_tern /\
+     ∃heap_limit.
+       heaplength = SOME (Word (bytes_in_word * n2w heap_limit :'a word)) /\
+       heap_limit * w2n (bytes_in_word:'a word) < dimword (:'a)) /\
     (c_malloc_heap ==> c_gc_kind = Simple /\ halves)
 End
 
@@ -4642,7 +4661,6 @@ Definition state_rel_thm:
       t.compile t.compile_oracle t.code_buffer t.data_buffer /\
     good_dimindex (:'a) /\
     shift_length c < dimindex (:'a) /\
-    IS_SOME s.tstamps /\
     (* the store *)
     EVERY (\n. n IN FDOM t.store) [Globals] /\
     (* every local is represented in word lang *)
@@ -4652,15 +4670,10 @@ Definition state_rel_thm:
     (* the stacks contain the same names, have same shape *)
     EVERY2 stack_rel s.stack t.stack /\
     EVERY2 contains_loc t.stack locs /\
-    option_le (OPTION_MAP2 $+ (stack_size t.stack) t.locals_size) t.stack_max /\
-    option_le t.stack_max s.stack_max /\
-    t.stack_size = s.stack_frame_sizes /\
-    t.locals_size = s.locals_size /\
-    limits_inv s.limits (FLOOKUP t.store HeapLength) t.stack_limit c.len_size c.has_fp_ops c.has_fp_tern
-      c.malloc_heap c.gc_kind
+    limits_inv (FLOOKUP t.store HeapLength) c.malloc_heap c.gc_kind
       (heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) t.store t.mdomain t.malloc_arena t.malloc_state) /\
     (* there exists some GC-compatible abstraction *)
-    memory_rel c t.be (THE s.tstamps) s.refs s.space t.store t.memory t.mdomain
+    memory_rel c t.be s.refs s.space t.store t.memory t.mdomain
       ((case v1 of NONE => [] | SOME vs => vs) ++
        join_env s.locals (toAList (inter t.locals (adjust_set s.locals))) ++
        [(the_global s.global,t.store ' Globals)] ++
@@ -4744,14 +4757,6 @@ Definition init_store_ok_def:
       byte_aligned curr
 End
 
-Theorem blocks_unique_empty[local]:
-  blocks_unique v (all_vs LN [])
-Proof
-  qsuff_tac ‘all_vs LN [] = {}’
-  >- rw [blocks_unique_def]
-  \\ gvs [all_vs_def, v_all_vs_def]
-QED
-
 Theorem state_rel_init:
     t.ffi = ffi ∧ t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧ ~t.heap_grow ∧
     ~c.malloc_heap ∧
@@ -4761,19 +4766,12 @@ Theorem state_rel_init:
     good_dimindex (:α) ∧
     lookup 0 t.locals = SOME (Loc l1 l2) ∧
     t.stack = [] /\
-    t.stack_max = SOME 1 /\
-    t.locals_size = SOME 0 /\
-    t.stack_limit = lim.stack_limit /\
-    c.len_size = lim.length_limit /\
     c.be = t.be /\
-    (lim.arch_64_bit ⇔ dimindex (:α) = 64) /\
-    lim.heap_limit * w2n (bytes_in_word:'a word) < dimword (:α) /\
-    t.store ' HeapLength = Word (bytes_in_word * n2w lim.heap_limit) /\
-    lim.has_fp_ops = c.has_fp_ops /\
-    lim.has_fp_tops = c.has_fp_tern /\
+    heap_limit * w2n (bytes_in_word:'a word) < dimword (:α) /\
+    t.store ' HeapLength = Word (bytes_in_word * n2w heap_limit) /\
     conf_ok (dimindex (:'a)) c /\
     init_store_ok c t.store t.memory t.mdomain t.code_buffer t.data_buffer ==>
-    state_rel c l1 l2 (initial_state ffi code co cc pe c.arch_width T lim t.stack_size t.clock)
+    state_rel c l1 l2 (initial_state ffi code co cc pe c.arch_width t.clock)
                       (t:('a,'c,'ffi) state) NONE []
 Proof
   simp_tac std_ss [word_list_exists_ADD,conf_ok_def,init_store_ok_def]
@@ -4782,11 +4780,11 @@ Proof
     miscTheory.the_def,flat_NIL,FLOOKUP_DEF] \\ strip_tac \\ fs []
   \\ fs [GSYM (EVAL ``(Smallnum 0)``)]
   \\ fs [wordSemTheory.stack_size_def]
-  \\ conj_tac THEN1 (fs [limits_inv_def])
+  \\ conj_tac THEN1 (fs [limits_inv_def] \\ metis_tac [])
   \\ match_mp_tac IMP_memory_rel_Number
   \\ fs [] \\ conj_tac
   THEN1 (EVAL_TAC \\ fs [good_dimindex_def,dimword_def])
-  \\ qsuff_tac ‘memory_rel c t.be 0 LN 0 t.store t.memory t.mdomain []’
+  \\ qsuff_tac ‘memory_rel c t.be LN 0 t.store t.memory t.mdomain []’
   >- simp []
   \\ fs [memory_rel_def]
   \\ rewrite_tac [CONJ_ASSOC]
@@ -4803,13 +4801,13 @@ Proof
            (case c.gc_kind of Generational l => limit | _ => 0),
            GenState 0
              (case c.gc_kind of
-              Generational l => MAP (K 0) l | _ => [])) limit 0’ by
+              Generational l => MAP (K 0) l | _ => [])) limit’ by
    (Cases_on ‘c.gc_kind’
     \\ fs[abs_ml_inv_def,roots_ok_def,heap_ok_def,heap_length_heap_expand,
        unused_space_inv_def,bc_stack_ref_inv_def,FDOM_EQ_EMPTY]
     \\ fs [heap_expand_def,heap_lookup_def]
     \\ rw [] \\ fs [isForwardPointer_def,bc_ref_inv_def,reachable_refs_def,
-                    gc_kind_inv_def,data_up_to_def,be_ok_def,blocks_unique_empty]
+                    gc_kind_inv_def,data_up_to_def,be_ok_def]
     \\ fs [heap_split_0]
     \\ fs [gen_state_ok_def,EVERY_MAP,gen_start_ok_def,heap_split_0]
     \\ fs [heap_split_def,el_length_def] \\ every_case_tac
@@ -4869,19 +4867,11 @@ Theorem state_rel_init_malloc:
     good_dimindex (:α) ∧
     lookup 0 t.locals = SOME (Loc l1 l2) ∧
     t.stack = [] /\
-    t.stack_max = SOME 1 /\
-    t.locals_size = SOME 0 /\
-    t.stack_limit = lim.stack_limit /\
-    c.len_size = lim.length_limit /\
     c.be = t.be /\
-    (lim.arch_64_bit ⇔ dimindex (:α) = 64) /\
-    lim.heap_limit * w2n (bytes_in_word:'a word) < dimword (:α) /\
-    lim.has_fp_ops = c.has_fp_ops /\
-    lim.has_fp_tops = c.has_fp_tern /\
     conf_ok (dimindex (:'a)) c /\
     init_store_malloc_ok c n t.store t.memory t.mdomain t.malloc_arena
       t.malloc_state t.code_buffer t.data_buffer ==>
-    state_rel c l1 l2 (initial_state ffi code co cc pe c.arch_width T lim t.stack_size t.clock)
+    state_rel c l1 l2 (initial_state ffi code co cc pe c.arch_width t.clock)
                       (t:('a,'c,'ffi) state) NONE []
 Proof
   simp_tac std_ss [conf_ok_def,init_store_malloc_ok_def]
@@ -4894,7 +4884,7 @@ Proof
   \\ match_mp_tac IMP_memory_rel_Number
   \\ fs [] \\ conj_tac
   THEN1 (EVAL_TAC \\ fs [good_dimindex_def,dimword_def])
-  \\ qsuff_tac ‘memory_rel c t.be 0 LN 0 t.store t.memory t.mdomain []’
+  \\ qsuff_tac ‘memory_rel c t.be LN 0 t.store t.memory t.mdomain []’
   >- simp []
   \\ fs [memory_rel_def]
   \\ rewrite_tac [CONJ_ASSOC]
@@ -4906,12 +4896,12 @@ Proof
   \\ fs [word_ml_inv_def]
   \\ ‘abs_ml_inv c [] LN
           (([] : 'a word_loc heap_address list),
-           heap_expand n,t.be,0,n,0,GenState 0 []) n 0’ by
+           heap_expand n,t.be,0,n,0,GenState 0 []) n’ by
    (fs[abs_ml_inv_def,roots_ok_def,heap_ok_def,heap_length_heap_expand,
        unused_space_inv_def,bc_stack_ref_inv_def,FDOM_EQ_EMPTY]
     \\ fs [heap_expand_def,heap_lookup_def]
     \\ rw [] \\ fs [isForwardPointer_def,bc_ref_inv_def,reachable_refs_def,
-                    gc_kind_inv_def,data_up_to_def,be_ok_def,blocks_unique_empty]
+                    gc_kind_inv_def,data_up_to_def,be_ok_def]
     \\ fs [heap_split_0]
     \\ fs [heap_split_def,el_length_def] \\ every_case_tac
     \\ fs [isRef_def,heap_lookup_def,isMutTag_def])
@@ -5186,7 +5176,6 @@ Proof
   \\ simp [is_some_lookup_union]
   \\ qpat_assum ‘_ t1.mdomain limit’ $ irule_at Any
   \\ simp []
-  \\ drule option_le_tl \\ strip_tac \\ simp []
   \\ rename [‘StackFrame opt’] \\ Cases_on ‘opt’ \\ gvs []
   \\ gvs [inter_union_lemma]
   \\ first_x_assum (fn th => mp_tac th THEN match_mp_tac word_ml_inv_rearrange)
@@ -5228,12 +5217,11 @@ Proof
         \\ CCONTR_TAC \\ res_tac \\ metis_tac []))
   \\ qpat_assum ‘_ t1.mdomain limit’ $ irule_at Any
   \\ simp []
-  \\ drule option_le_tl \\ strip_tac \\ simp []
   \\ (conj_tac >-
        (rpt gen_tac \\ rw [lookup_insert] \\ gvs [is_some_lookup_union]))
   \\ fs [inter_union_lemma,inter_insert_union]
   \\ rename [‘StackFrame opt’] \\ Cases_on ‘opt’ \\ gvs []
-  \\ `word_ml_inv (heap,t1.be,a',sp,sp1,gens) limit (THE s1.tstamps) c s1.refs
+  \\ `word_ml_inv (heap,t1.be,a',sp,sp1,gens) limit c s1.refs
        ((a,w)::(join_env s vs ++
          [(the_global s1.global,t1.store ' Globals)] ++ flat t ys))` by
    (first_x_assum (fn th => mp_tac th THEN match_mp_tac word_ml_inv_rearrange)
@@ -5290,25 +5278,6 @@ Proof
      \\ CCONTR_TAC \\ gvs [] \\ res_tac \\ fs [])
   \\ gvs []
   \\ conj_tac >- (rw [] \\ gvs [IS_SOME_EXISTS])
-  \\ conj_tac
-  THEN1
-   (qmatch_assum_abbrev_tac `LASTN kk t.stack = tts`
-    \\ match_mp_tac option_le_trans \\ once_rewrite_tac [CONJ_COMM]
-    \\ asm_exists_tac \\ fs []
-    \\ match_mp_tac option_le_trans \\ once_rewrite_tac [CONJ_COMM]
-    \\ qexists_tac `stack_size t.stack`
-    \\ conj_tac THEN1
-     (Cases_on `s.locals_size` \\ simp [OPTION_MAP2_DEF]
-      \\ Cases_on `stack_size t.stack` \\ simp [OPTION_MAP2_DEF])
-    \\ match_mp_tac option_le_trans
-    \\ qexists_tac `stack_size tts`
-    \\ conj_tac THEN1
-     (unabbrev_all_tac \\ fs [wordSemTheory.stack_size_def]
-      \\ rw [OPTION_MAP2_DEF] \\ fs [wordSemTheory.stack_size_frame_def]
-      \\ fs [IS_SOME_EXISTS] \\ fs [])
-    \\ `t.stack = BUTLASTN kk t.stack ++ LASTN kk t.stack` by fs [BUTLASTN_APPEND_LASTN]
-    \\ pop_assum (fn th => once_rewrite_tac [th]) \\ fs []
-    \\ rewrite_tac [option_le_stack_size_append])
   \\ `s.handler + 1 <= LENGTH s.stack /\
       s.handler + 1 <= LENGTH t.stack` by decide_tac
   \\ imp_res_tac LASTN_IMP_APPEND \\ full_simp_tac(srw_ss())[ADD1]
@@ -5326,7 +5295,7 @@ Proof
      \\ imp_res_tac ALOOKUP_MEM
      \\ gvs [MEM_MAP,EXISTS_PROD])
   \\ gvs []
-  \\ `word_ml_inv (heap,t.be,a,sp,sp1,gens) limit (THE s.tstamps) c s.refs
+  \\ `word_ml_inv (heap,t.be,a,sp,sp1,gens) limit c s.refs
        ((x,w)::(join_env e l0 ++
           (the_global s.global,t.store ' Globals) :: flat xs ys))` by
    (first_x_assum (fn th => mp_tac th THEN match_mp_tac word_ml_inv_rearrange)
@@ -5369,26 +5338,11 @@ Proof
        GSYM ADD1]
 QED
 
-Theorem stack_rel_IMP_size_of_stack:
-  !xs ys.
-    LIST_REL stack_rel xs ys ==>
-    stack_size ys = size_of_stack xs
-Proof
-  Induct \\ Cases_on `ys` \\ fs [wordSemTheory.stack_size_def,size_of_stack_def]
-  \\ rw [] \\ rpt (AP_TERM_TAC ORELSE AP_THM_TAC)
-  \\ Cases_on `h` \\ Cases_on `h'`
-  \\ rename [`StackFrame _ _ _ opt`] \\ Cases_on `opt`
-  \\ fs [stack_rel_def,size_of_stack_frame_def]
-  \\ TRY (PairCases_on `x`)
-  \\ EVAL_TAC \\ fs []
-  \\ fs [stack_rel_def,size_of_stack_frame_def]
-QED
-
 Theorem state_rel_call_env:
     get_vars args ^s.locals = SOME q /\
     get_vars (MAP adjust_var args) (t:('a,'c,'ffi) wordSem$state) = SOME ws /\
     state_rel c l5 l6 s t NONE locs ==>
-    state_rel c l1 l2 (call_env q ss (dec_clock s))
+    state_rel c l1 l2 (call_env q (dec_clock s))
       (call_env (Loc l1 l2::ws) ss (dec_clock t)) NONE locs
 Proof
   full_simp_tac(srw_ss())[state_rel_def,call_env_def,wordSemTheory.call_env_def,LET_THM,
@@ -5396,17 +5350,6 @@ Proof
   \\ srw_tac[][lookup_fromList2,lookup_fromList] \\ srw_tac[][]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ imp_res_tac wordPropsTheory.get_vars_length_lemma \\ full_simp_tac(srw_ss())[]
-  \\ imp_res_tac stack_rel_IMP_size_of_stack \\ fs []
-  THEN1
-   (Cases_on `s.stack_max` \\ fs [OPTION_MAP2_DEF]
-    \\ Cases_on `ss` \\ fs [OPTION_MAP2_DEF]
-    \\ Cases_on `size_of_stack s.stack` \\ fs [OPTION_MAP2_DEF]
-    \\ Cases_on `t.stack_max` \\ fs [OPTION_MAP2_DEF])
-  THEN1
-   (Cases_on `s.stack_max` \\ fs [OPTION_MAP2_DEF]
-    \\ Cases_on `ss` \\ fs [OPTION_MAP2_DEF]
-    \\ Cases_on `size_of_stack s.stack` \\ fs [OPTION_MAP2_DEF]
-    \\ Cases_on `t.stack_max` \\ fs [OPTION_MAP2_DEF])
   \\ first_assum (match_exists_tac o concl) \\ full_simp_tac(srw_ss())[] (* asm_exists_tac *)
   \\ full_simp_tac bool_ss [GSYM APPEND_ASSOC]
   \\ imp_res_tac word_ml_inv_get_vars_IMP
@@ -5453,7 +5396,7 @@ Theorem word_get_vars_SNOC_IMP[allow_rebind] =
   word_get_vars_SNOC_IMP
 
 Theorem word_ml_inv_CodePtr:
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c s.refs ((CodePtr n,v)::xs) ==>
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c s.refs ((CodePtr n,v)::xs) ==>
     (v = Loc n 0)
 Proof
   full_simp_tac(srw_ss())[word_ml_inv_def,PULL_EXISTS] \\ srw_tac[][]
@@ -5484,16 +5427,16 @@ Proof
   \\ imp_res_tac word_ml_inv_CodePtr
 QED
 
-Theorem find_code_thm = Q.prove(`
-  !s (t:('a,'c,'ffi)wordSem$state).
-      state_rel c l1 l2 ^s t NONE locs /\
+Theorem find_code_thm:
+      state_rel c l1 l2 ^s (t:('a,'c,'ffi)wordSem$state) NONE locs /\
       get_vars args s.locals = SOME x /\
       get_vars (0::MAP adjust_var args) t = SOME (Loc l1 l2::ws) /\
-      find_code dest x s.code fs = SOME (q,r,ss) ==>
-      ?args1 n1 n2.
+      find_code dest x s.code = SOME (q,r) ==>
+      ?args1 n1 n2 ss.
         find_code dest (Loc l1 l2::ws) t.code fs = SOME (args1,FST (comp c n1 n2 r),ss) /\
-        state_rel c l1 l2 (call_env q ss (dec_clock s))
-          (call_env args1 ss (dec_clock t)) NONE locs`,
+        state_rel c l1 l2 (call_env q (dec_clock s))
+          (call_env args1 ss (dec_clock t)) NONE locs
+Proof
   Cases_on `dest` \\ srw_tac[][] \\ full_simp_tac(srw_ss())[find_code_def]
   \\ every_case_tac \\ full_simp_tac(srw_ss())[wordSemTheory.find_code_def] \\ srw_tac[][]
   \\ `code_rel c s.code t.code` by full_simp_tac(srw_ss())[state_rel_def]
@@ -5518,9 +5461,8 @@ Theorem find_code_thm = Q.prove(`
   \\ full_simp_tac bool_ss [FRONT_SNOC]
   \\ `get_vars (0::MAP adjust_var x2) t = SOME (Loc l1 l2::y2')` by
         full_simp_tac(srw_ss())[wordSemTheory.get_vars_def]
-  \\ imp_res_tac state_rel_call_env \\ full_simp_tac(srw_ss())[]) |> SPEC_ALL;
-Theorem find_code_thm[allow_rebind] =
-  find_code_thm
+  \\ irule state_rel_call_env \\ metis_tac []
+QED
 
 Theorem cut_env_adjust_set_lookup_0:
   cut_envs (adjust_sets r) t.locals = SOME y ⇒
@@ -5629,7 +5571,7 @@ Theorem state_rel_call_env_push_opt:
     cut_env r s.locals = SOME x ∧
     cut_envs (adjust_sets r) t.locals = SOME y ⇒
     state_rel c q l
-      (call_env xs ss (push_env x (IS_SOME opt) (dec_clock s)))
+      (call_env xs (push_env x (IS_SOME opt) (dec_clock s)))
       (call_env (Loc q l::ws) ss (push_env y opt (dec_clock t))) NONE
       ((l1,l2)::locs)
 Proof
@@ -5663,11 +5605,6 @@ Proof
     \\ res_tac \\ res_tac \\ full_simp_tac(srw_ss())[IN_DEF] \\ srw_tac[][] \\ strip_tac
     \\ imp_res_tac cut_envs_SND_nonzero \\ fs []
     \\ NO_TAC)
-  \\ TRY (imp_res_tac stack_rel_IMP_size_of_stack
-          \\ fs [wordSemTheory.stack_size_def,wordSemTheory.stack_size_frame_def,
-                 size_of_stack_def,size_of_stack_frame_def]
-          \\ fs [OPTION_MAP2_DEF] \\ rw []
-          \\ fs [IS_SOME_EXISTS] \\ fs [] \\ NO_TAC)
   \\ rewrite_tac [ALOOKUP_toAList]
   \\ imp_res_tac cut_env_adjust_set_lookup_0 \\ full_simp_tac(srw_ss())[]
   \\ first_assum (match_exists_tac o concl) \\ full_simp_tac(srw_ss())[] (* asm_exists_tac *)
@@ -5724,7 +5661,7 @@ Theorem state_rel_call_env_push:
   cut_env r s.locals = SOME x ∧
   cut_envs (adjust_sets r) t.locals = SOME y ⇒
   state_rel c q l
-    (call_env xs ss (push_env x F (dec_clock s)))
+    (call_env xs (push_env x F (dec_clock s)))
     (call_env (Loc q l::ws) ss (push_env y NONE (dec_clock t))) NONE
     ((l1,l2)::locs)
 Proof
@@ -5740,7 +5677,7 @@ Theorem state_rel_call_env_push_env: (* TODO: tidy up proof *)
     get_vars (MAP adjust_var args) t = SOME ws /\
     dataSem$cut_env r s.locals = SOME x /\
     wordSem$cut_envs (adjust_sets r) t.locals = SOME y ==>
-    state_rel c q l (call_env xs ss (push_env x (IS_SOME opt) (dec_clock s)))
+    state_rel c q l (call_env xs (push_env x (IS_SOME opt) (dec_clock s)))
        (call_env (Loc q l::ws) ss (push_env y opt (dec_clock t))) NONE
        ((l1,l2)::locs)
 Proof
@@ -5760,12 +5697,12 @@ Theorem find_code_thm_ret:
       state_rel c l1 l2 s (t:('a,'c,'ffi)wordSem$state) NONE locs /\
       get_vars args s.locals = SOME xs /\
       get_vars (MAP adjust_var args) t = SOME ws /\
-      find_code dest xs s.code fs = SOME (ys,prog,ss) /\
+      find_code dest xs s.code = SOME (ys,prog) /\
       dataSem$cut_env r s.locals = SOME x /\
       wordSem$cut_envs (adjust_sets r) t.locals = SOME y ==>
-      ?args1 n1 n2.
+      ?args1 n1 n2 ss.
         find_code dest (Loc q l::ws) t.code fs = SOME (args1,FST (comp c n1 n2 prog),ss) /\
-        state_rel c q l (call_env ys ss (push_env x F (dec_clock s)))
+        state_rel c q l (call_env ys (push_env x F (dec_clock s)))
           (call_env args1 ss (push_env y NONE
           (dec_clock t))) NONE ((l1,l2)::locs)
 Proof
@@ -5799,12 +5736,12 @@ Theorem find_code_thm_handler:
       state_rel c l1 l2 s (t:('a,'c,'ffi)wordSem$state) NONE locs /\
       get_vars args s.locals = SOME xs /\
       get_vars (MAP adjust_var args) t = SOME ws /\
-      find_code dest xs s.code fs = SOME (ys,prog,ss) /\
+      find_code dest xs s.code = SOME (ys,prog) /\
       dataSem$cut_env r s.locals = SOME x /\
       wordSem$cut_envs (adjust_sets r) t.locals = SOME y ==>
-      ?args1 n1 n2.
+      ?args1 n1 n2 ss.
         find_code dest (Loc q l::ws) t.code fs = SOME (args1,FST (comp c n1 n2 prog),ss) /\
-        state_rel c q l (call_env ys ss (push_env x T (dec_clock s)))
+        state_rel c q l (call_env ys (push_env x T (dec_clock s)))
           (call_env args1 ss (push_env y
              (SOME (adjust_var x0,(prog1:wordLang$prog),nn,l + 1))
           (dec_clock t))) NONE ((l1,l2)::locs)
@@ -5835,7 +5772,7 @@ Proof
 QED
 
 Theorem data_find_code:
-   dataSem$find_code dest xs code fs = SOME(ys,prog,ss) ⇒ ¬bad_dest_args dest xs
+   dataSem$find_code dest xs code = SOME(ys,prog) ⇒ ¬bad_dest_args dest xs
 Proof
   Cases_on`dest`>>
   full_simp_tac(srw_ss())[dataSemTheory.find_code_def,wordSemTheory.bad_dest_args_def]
@@ -5981,9 +5918,9 @@ Theorem state_rel_lookup_globals:
 Proof
   rw[state_rel_def]
   \\ fs[the_global_def,miscTheory.the_def]
-  \\ qmatch_assum_abbrev_tac`word_ml_inv heapp limit stamps c refs _`
+  \\ qmatch_assum_abbrev_tac`word_ml_inv heapp limit c refs _`
   \\ qmatch_asmsub_abbrev_tac`[gg]`
-  \\ `∃rest. word_ml_inv heapp limit stamps c refs (gg::rest)`
+  \\ `∃rest. word_ml_inv heapp limit c refs (gg::rest)`
   by (
     qmatch_asmsub_abbrev_tac`a1 ++ [gg] ++ a2`
     \\ qexists_tac`a1++a2`
@@ -6034,7 +5971,7 @@ QED
 
 Theorem state_rel_get_var_Block:
    state_rel c l1 l2 s t v1 locs ∧
-   get_var n s.locals = SOME (Block ts tag vs) ⇒
+   get_var n s.locals = SOME (Block tag vs) ⇒
    ∃w. get_var (adjust_var n) t = SOME (Word w)
 Proof
   rw[]
@@ -6131,11 +6068,11 @@ Proof
 QED
 
 Theorem eval_push_env_T_Raise_IMP_stack_length:
-   evaluate (p,call_env ys ss (push_env x T (dec_clock (s:('c,'ffi)dataSem$state)))) =
+   evaluate (p,call_env ys (push_env x T (dec_clock (s:('c,'ffi)dataSem$state)))) =
        (SOME (Rerr (Rraise a)),r') ==>
     LENGTH r'.stack = LENGTH s.stack
 Proof
-  qspecl_then [`p`,`call_env ys ss (push_env x T (dec_clock s))`]
+  qspecl_then [`p`,`call_env ys (push_env x T (dec_clock s))`]
     mp_tac dataPropsTheory.evaluate_stack_swap
   \\ srw_tac[][] \\ full_simp_tac(srw_ss())[] \\ fs []
   \\ full_simp_tac(srw_ss())[call_env_def,jump_exc_def,push_env_def,dataSemTheory.dec_clock_def,LASTN_ADD1,LET_THM]
@@ -6158,11 +6095,11 @@ Proof
 QED
 
 Theorem eval_exc_stack_shorter:
-   evaluate (c,call_env ys ss (push_env x F (dec_clock (s:('c,'ffi)dataSem$state)))) =
+   evaluate (c,call_env ys (push_env x F (dec_clock (s:('c,'ffi)dataSem$state)))) =
       (SOME (Rerr (Rraise a)),r') ==>
     LENGTH r'.stack < LENGTH s.stack
 Proof
-  srw_tac[][] \\ qspecl_then [`c`,`call_env ys ss (push_env x F (dec_clock s))`]
+  srw_tac[][] \\ qspecl_then [`c`,`call_env ys (push_env x F (dec_clock s))`]
              mp_tac dataPropsTheory.evaluate_stack_swap
   \\ full_simp_tac(srw_ss())[] \\ once_rewrite_tac [EQ_SYM_EQ] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
   \\ full_simp_tac(srw_ss())[dataSemTheory.jump_exc_def,call_env_def,push_env_def,dataSemTheory.dec_clock_def]
@@ -6833,14 +6770,13 @@ Proof
 QED
 
 Theorem stack_rel_simp:
-    (stack_rel (Env i s) y <=>
-     ?rets vs. stack_rel (Env i s) y /\ (y = StackFrame i rets vs NONE)) /\
-    (stack_rel (Exc i s n) y <=>
-     ?rets vs x1 x2 x3. stack_rel (Exc i s n) y /\ (y = StackFrame i rets vs (SOME (x1,x2,x3))))
+    (stack_rel (Env s) y <=>
+     ?i rets vs. stack_rel (Env s) y /\ (y = StackFrame i rets vs NONE)) /\
+    (stack_rel (Exc s n) y <=>
+     ?i rets vs x1 x2 x3. stack_rel (Exc s n) y /\ (y = StackFrame i rets vs (SOME (x1,x2,x3))))
 Proof
   Cases_on `y` \\ fs [stack_rel_def] \\ Cases_on `o0`
   \\ fs [stack_rel_def]
-  THEN1 metis_tac []
   \\ PairCases_on `x`
   \\ fs [stack_rel_def,CONJ_ASSOC]
   \\ metis_tac []
@@ -6915,30 +6851,11 @@ Theorem word_gc_fun_EL_lemma[allow_rebind] = Q.prove(`
   \\ TRY (match_mp_tac join_env_EQ_ZIP) \\ fs []) |> SPEC_ALL
 
 Theorem word_ml_inv_cons_snoc:
-  word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs (x::xs) ⇒
-  word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs (xs ++ [x])
+  word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs (x::xs) ⇒
+  word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs (xs ++ [x])
 Proof
   match_mp_tac word_ml_inv_rearrange
   \\ fs [] \\ rw [] \\ fs []
-QED
-
-Theorem size_of_cons:
-  size_of lims (x::xs) refs seen =
-    let (n1,refs1,seen1) = size_of lims xs refs seen in
-    let (n2,refs2,seen2) = size_of lims [x] refs1 seen1 in
-      (n1 + n2,refs2,seen2)
-Proof
-  Cases_on `xs` \\ fs [size_of_def]
-  \\ CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) \\ fs []
-QED
-
-Theorem size_of_global_to_vs:
-  !xs. size_of lims (xs ++ global_to_vs x) refs seen =
-       size_of lims (xs ++ [the_global x]) refs seen
-Proof
-  Induct \\ fs []
-  THEN1 (Cases_on `x` \\ fs [the_global_def,global_to_vs_def] \\ EVAL_TAC)
-  \\ once_rewrite_tac [size_of_cons] \\ fs []
 QED
 
 Theorem toListA_mk:
@@ -7046,24 +6963,6 @@ Proof
   \\ metis_tac [adjust_var_11]
 QED
 
-Theorem flat_PERM_extract_stack:
-  !xs ys.
-    LIST_REL stack_rel xs ys ==>
-    PERM (MAP FST (flat xs ys)) (FLAT (MAP extract_stack xs))
-Proof
-  Induct \\ Cases_on `ys` \\ fs [flat_def]
-  \\ Cases \\ Cases_on `h` \\ fs [stack_rel_def]
-  \\ rename [`StackFrame opt _ _ opt2`]
-  \\ Cases_on `opt` \\ Cases_on `opt2` \\ fs [stack_rel_def]
-  \\ TRY (rename [`StackFrame _ _ _ (SOME xx)`] \\ PairCases_on `xx`
-          \\ rename [`Exc opt`] \\ Cases_on `opt` \\ fs [stack_rel_def] \\ rveq)
-  \\ rw [] \\  res_tac \\ fs [flat_def]
-  \\ match_mp_tac sortingTheory.PERM_CONG \\ fs []
-  \\ fs [extract_stack_def,join_env_def]
-  \\ fs [lookup_fromAList]
-  \\ match_mp_tac PERM_lookup_toList_lemma \\ fs []
-QED
-
 Theorem ALL_DISTINCT_data_pointers:
   !heap. ALL_DISTINCT (data_pointers heap)
 Proof
@@ -7117,273 +7016,6 @@ Inductive traverse_heap:
      traverse_heap heap (n::p1) xs p2 ==>
      traverse_heap heap p1 [Pointer n t] p2)
 End
-
-Theorem size_of_Block[local]:
-  size_of lims [Block ts tag vs] refs seen =
-  if vs = [] then ((if is_exn_tag tag then 1 else 0),refs,seen)
-  else if IS_SOME (lookup ts seen) then (0,refs,seen)
-  else let (n,refs',seen') = size_of lims vs refs (insert ts () seen)
-       in (n + LENGTH vs + 1,refs',seen')
-Proof
-  Cases_on `vs` \\ fs [size_of_def]
-QED
-
-Theorem LENGTH_n2mw_LE_bignum_digits:
-  !n m.
-    good_dimindex (:'a) /\ n <= m ==>
-    LENGTH ((n2mw n) :'a word list) <= bignum_digits (dimindex (:α) = 64) m
-Proof
-  ho_match_mp_tac multiwordTheory.n2mw_ind \\ rw []
-  \\ once_rewrite_tac [multiwordTheory.n2mw_def]
-  \\ rw [] \\ fs []
-  \\ once_rewrite_tac [bignum_digits_def] \\ fs [ADD1]
-  \\ first_x_assum match_mp_tac
-  \\ match_mp_tac LESS_EQ_TRANS
-  \\ rw[]
-  \\ qmatch_goalsub_abbrev_tac `m DIV a1`
-  \\ qexists_tac `n DIV a1` \\ qunabbrev_tac `a1`
-  \\ (conj_tac
-      THEN1 (match_mp_tac multiwordTheory.DIV_thm1 \\ fs [good_dimindex_def,dimword_def])
-      \\ match_mp_tac arithmeticTheory.DIV_LE_MONOTONE \\ fs [])
-QED
-
-Theorem soundness_size_of:
-  ∀lims roots r1 s1 root_vars
-    (vars:'a word_loc heap_address list) n2 r2 s2 p1 refs.
-    (∀n. reachable_refs root_vars refs n ∧ n ∈ FDOM f ⇒
-         bc_ref_inv c n refs (f,tf,heap,be)) /\
-    no_thunks_in_refs refs /\
-    LIST_REL (λv x. v_inv c v refs (x,f,tf,heap)) root_vars vars /\
-    PERM roots root_vars /\ good_dimindex (:'a) /\
-    IMAGE ($' tf) (domain s1) SUBSET set p1 /\
-    IMAGE ($' f) (domain refs DIFF domain r1) SUBSET set p1 /\
-    FDOM f SUBSET domain refs /\ subspt r1 refs /\
-    (lims.arch_64_bit ⇔ dimindex (:α) = 64) /\
-    size_of lims roots r1 s1 = (n2,r2,s2) ==>
-    ∃p2. SUM (MAP (lookup_len heap) p2) <= n2 + SUM (MAP (lookup_len heap) p1) /\
-         traverse_heap heap p1 vars p2 /\ subspt r2 refs /\
-         IMAGE ($' tf) (domain s2) SUBSET set p2 /\
-         IMAGE ($' f) (domain refs DIFF domain r2) SUBSET set p2
-Proof
-  ho_match_mp_tac size_of_ind \\ rw []
-  THEN1 (fs [size_of_def] \\ rveq \\ simp [Once traverse_heap_cases]
-         \\ qexists_tac `p1` \\ fs [])
-  >- (
-    pop_assum mp_tac
-    \\ simp [size_of_def]
-    \\ rpt (pairarg_tac \\ fs []) \\ strip_tac \\ rveq
-    \\ qpat_x_assum `PERM _ _` mp_tac
-    \\ once_rewrite_tac [sortingTheory.PERM_CONS_EQ_APPEND]
-    \\ strip_tac \\ rveq \\ fs [PULL_EXISTS]
-    \\ imp_res_tac data_to_word_memoryProofTheory.EVERY2_APPEND_CONS
-    \\ fs [] \\ rveq \\ fs []
-    \\ qmatch_asmsub_rename_tac
-         `LIST_REL _ (left_roots ++ head_root::right_roots)
-            (left_vars ++ [head_var] ++ right_vars)`
-    \\ last_x_assum assume_tac
-    \\ last_x_assum (qspecl_then [`left_roots ++ right_roots`,`left_vars ++ right_vars`,`p1`,`refs`] mp_tac)
-    \\ impl_tac THEN1
-     (simp [] \\ rw []
-      THEN1 (last_x_assum match_mp_tac
-        \\ fs [reachable_refs_def,EXTENSION] \\ metis_tac [])
-     \\ metis_tac [LIST_REL_APPEND,LIST_REL_LENGTH])
-    \\ disch_then (qx_choose_then `tail_visited` strip_assume_tac)
-    \\ first_x_assum (qspecl_then [`tail_visited`,`refs`,`head_var`] mp_tac)
-    \\ impl_tac THEN1
-     (simp [] \\ rw [] \\ last_x_assum match_mp_tac
-      \\ fs [reachable_refs_def,EXTENSION] \\ metis_tac [])
-    \\ disch_then (qx_choose_then `all_visited` strip_assume_tac)
-    \\ qexists_tac `all_visited` \\ fs []
-    \\ match_mp_tac (CONJUNCT2 traverse_heap_rules |> CONJUNCT1)
-    \\ asm_exists_tac \\ fs []
-    \\ asm_exists_tac \\ fs []
-    \\ fs [EXTENSION] \\ metis_tac [])
-  >~ [`Word64`] >- (
-    fs [size_of_def] \\ rveq
-    \\ fs [v_inv_def] \\ rveq \\ fs [Word64Rep_def]
-    \\ every_case_tac \\ fs []
-    \\ qmatch_asmsub_rename_tac `heap_lookup word_ptr heap = SOME _`
-    \\ qexists_tac `word_ptr :: p1`
-    \\ fs [lookup_len_def,el_length_def]
-    \\ fs [SUBSET_DEF]
-    \\ once_rewrite_tac [traverse_heap_cases] \\ fs []
-    \\ once_rewrite_tac [traverse_heap_cases] \\ fs [])
-  >~ [`Number`] >- (
-    qmatch_asmsub_rename_tac `size_of lims [Number integer_value] _ _ = _`
-    \\ fs [] \\ rveq \\ fs [v_inv_def]
-    \\ Cases_on `small_int (dimindex (:'a)) integer_value`
-    \\ fs [] \\ rveq \\ fs []
-    >- (
-      qexists_tac `p1`
-      \\ once_rewrite_tac [traverse_heap_cases]
-      \\ fs [] \\ fs [size_of_def])
-    \\ qmatch_asmsub_rename_tac `heap_lookup heap_ptr heap = SOME _`
-    \\ fs [size_of_def] \\ rveq
-    \\ fs [Bignum_def,multiwordTheory.i2mw_def]
-    \\ qexists_tac `heap_ptr :: p1`
-    \\ fs [lookup_len_def,el_length_def,bignum_size_def,SUBSET_DEF]
-    \\ conj_tac
-    >- (
-      qsuff_tac `LENGTH ((n2mw (Num (ABS integer_value))) :'a word list) <=
-        bignum_digits (dimindex (:'a) = 64) (Num (ABS integer_value))`
-      >- decide_tac
-      \\ irule LENGTH_n2mw_LE_bignum_digits \\ simp [])
-    \\ once_rewrite_tac [traverse_heap_cases] \\ fs []
-    \\ once_rewrite_tac [traverse_heap_cases] \\ fs [])
-  >~ [‘CodePtr’] >-
-   (fs [size_of_def] \\ rveq
-    \\ fs [v_inv_def] \\ rveq \\ fs []
-    \\ once_rewrite_tac [traverse_heap_cases] \\ fs []
-    \\ qexists_tac `p1` \\ fs [])
-  >~ [`RefPtr r1 r`] >- (
-    fs [size_of_def] \\ rveq
-    \\ rename [‘lookup r refs1’]
-    \\ ‘∀k e v. lookup r refs ≠ SOME (Thunk e v)’ by fs [no_thunks_in_refs_def]
-    \\ qpat_x_assum ‘v_inv _ _ _ _’ mp_tac
-    \\ simp [Once v_inv_def]
-    \\ strip_tac
-    \\ rpt var_eq_tac
-    (* Discard the unused MutBlock side condition. *)
-    \\ qpat_x_assum
-         `!tg fin ls centre rs.
-            lookup r refs = SOME (MutBlock tg fin ls centre rs) ==> ~r1`
-         kall_tac
-    \\ Cases_on ‘lookup r refs1’ \\ fs []
-    THEN1
-     (qexists_tac `p1` \\ fs [] \\ qsuff_tac `MEM (f ' r) p1`
-      THEN1 (once_rewrite_tac [traverse_heap_cases] \\ fs [])
-      \\ fs [SUBSET_DEF] \\ first_x_assum match_mp_tac
-      \\ qexists_tac `r` \\ fs [] \\ gvs [domain_lookup])
-    \\ rename [‘lookup r refs1 = SOME v’]
-    \\ reverse (Cases_on `v`) \\ fs []
-    (* Mutable blocks use the same payload traversal as value arrays. *)
-    >~ [`MutBlock tg fin ls cv rs`] >- (
-      pop_assum mp_tac
-      \\ pairarg_tac \\ fs [] \\ rw []
-      \\ first_assum (qspec_then `r` mp_tac)
-      \\ (impl_tac THEN1 fs [reachable_refs_def,get_refs_def])
-      \\ rewrite_tac [bc_ref_inv_def]
-      \\ fs [subspt_lookup]
-      \\ first_assum drule \\ strip_tac \\ fs []
-      \\ fs [FLOOKUP_DEF,BlockRep_def]
-      \\ strip_tac
-      \\ qmatch_asmsub_rename_tac
-           `heap_lookup _ heap = SOME (DataElement heap_values _ _)`
-      \\ last_x_assum
-           (qspecl_then [`ls ++ [cv] ++ rs`,`heap_values`,`f ' r :: p1`,`refs`] mp_tac)
-      \\ impl_tac THEN1
-       (fs [] \\ drule EVERY2_SWAP \\ fs [lookup_delete,SUBSET_DEF,PULL_EXISTS]
-        \\ rw [] \\ fs []
-        \\ last_x_assum match_mp_tac
-        \\ fs [reachable_refs_def,get_refs_def]
-        (* one ref_edge step out of r reaches all three parts of the payload *)
-        \\ once_rewrite_tac [RTC_CASES1] \\ disj2_tac
-        \\ rename1 `RTC (ref_edge refs) child_ref _`
-        \\ qexists_tac `child_ref` \\ fs []
-        \\ simp [ref_edge_def,get_refs_def,MEM_FLAT,MEM_MAP,PULL_EXISTS]
-        >- (disj1_tac \\ disj1_tac \\ asm_exists_tac \\ fs [])
-        >- (disj1_tac \\ disj2_tac \\ gvs [])
-        \\ disj2_tac \\ asm_exists_tac \\ fs [])
-      \\ disch_then (qx_choose_then `visited` strip_assume_tac)
-      \\ qexists_tac `visited` \\ fs []
-      \\ rfs [lookup_len_def,el_length_def]
-      \\ imp_res_tac LIST_REL_LENGTH \\ fs []
-      \\ once_rewrite_tac [traverse_heap_cases]
-      \\ rpt disj2_tac \\ fs [])
-    >~ [‘ByteArray b l’] >-
-     (rveq \\ fs [] \\ fs []
-      \\ first_x_assum (qspec_then `r` mp_tac)
-      \\ (impl_tac THEN1 fs [reachable_refs_def,get_refs_def])
-      \\ fs [bc_ref_inv_def,FLOOKUP_DEF]
-      \\ fs [subspt_lookup] \\ res_tac \\ fs [] \\ strip_tac
-      \\ fs [lookup_delete]
-      \\ qexists_tac `f ' r :: p1` \\ fs []
-      \\ fs [lookup_len_def,Bytes_def,el_length_def]
-      \\ conj_tac THEN1
-       (match_mp_tac multiwordTheory.DIV_thm1 \\ fs [good_dimindex_def,arch_size_def])
-      \\ once_rewrite_tac [traverse_heap_cases] \\ fs []
-      \\ once_rewrite_tac [traverse_heap_cases] \\ fs []
-      \\ fs [SUBSET_DEF,PULL_EXISTS] \\ metis_tac [])
-    >~ [‘Thunk t a’] >-
-     (pairarg_tac \\ gvs [PULL_EXISTS]
-      \\ gvs [subspt_lookup]
-      \\ res_tac \\ fs [])
-    \\ rename [‘ValueArray l’]
-    \\ pop_assum mp_tac
-    \\ pairarg_tac \\ fs [] \\ rw []
-    \\ first_assum (qspec_then `r` mp_tac)
-    \\ (impl_tac THEN1 fs [reachable_refs_def,get_refs_def])
-    \\ rewrite_tac [bc_ref_inv_def]
-    \\ fs [subspt_lookup]
-    \\ first_assum drule \\ strip_tac \\ fs []
-    \\ fs [FLOOKUP_DEF,RefBlock_def]
-    \\ strip_tac
-    \\ rename [`LIST_REL _ l1 l2`]
-    \\ first_x_assum (qspecl_then [`l2`,`l1`,`f ' r :: p1`,`refs`] mp_tac)
-    \\ impl_tac THEN1
-     (fs [] \\ drule EVERY2_SWAP \\ fs [lookup_delete,SUBSET_DEF,PULL_EXISTS]
-      \\ rw [] \\ fs [] \\ first_x_assum match_mp_tac
-      \\ fs [reachable_refs_def,get_refs_def]
-      \\ once_rewrite_tac [RTC_CASES1] \\ disj2_tac
-      \\ rename [`RTC _ r5 r6`] \\ qexists_tac `r5` \\ fs []
-      \\ simp [ref_edge_def,get_refs_def,MEM_FLAT,MEM_MAP,PULL_EXISTS]
-      \\ asm_exists_tac \\ fs [])
-    \\ disch_then (qx_choose_then `visited` strip_assume_tac)
-    \\ qexists_tac `visited` \\ fs []
-    \\ rfs [lookup_len_def,el_length_def]
-    \\ imp_res_tac LIST_REL_LENGTH \\ fs []
-    \\ once_rewrite_tac [traverse_heap_cases]
-    \\ rpt disj2_tac \\ fs [])
-  >~ [‘Block ts tag []’] >- (
-    Cases_on `is_exn_tag tag`
-    \\ fs [size_of_def] \\ rveq
-    \\ fs [v_inv_def] \\ rveq \\ fs []
-    >- (
-      qmatch_asmsub_rename_tac `heap_lookup exception_ptr heap = SOME _`
-      \\ qexists_tac `exception_ptr :: p1`
-      \\ fs [lookup_len_def, BlockRep_def, el_length_def, SUBSET_DEF]
-      \\ once_rewrite_tac [traverse_heap_cases] \\ fs []
-      \\ once_rewrite_tac [traverse_heap_cases] \\ fs [])
-    \\ once_rewrite_tac [traverse_heap_cases] \\ fs []
-    \\ qexists_tac `p1` \\ fs [])
-  \\ rename [‘size_of lims [Block ts tag (z0::zs0)]’]
-  \\ qmatch_asmsub_abbrev_tac `Block _ _ payload`
-  \\ `z0 INSERT set zs0 = set payload /\ payload <> []` by fs [Abbr`payload`]
-  \\ fs []
-  \\ qpat_x_assum `size_of _ _ _ _ = _` mp_tac
-  \\ fs [size_of_Block]
-  \\ IF_CASES_TAC
-  THEN1
-   (strip_tac \\ fs [] \\ rveq \\ fs []
-    \\ qexists_tac `p1` \\ fs []
-    \\ fs [v_inv_def] \\ rveq \\ fs []
-    \\ fs [FLOOKUP_DEF] \\ rveq \\ fs []
-    \\ once_rewrite_tac [traverse_heap_cases]
-    \\ qsuff_tac `MEM (tf ' ts) p1` \\ fs []
-    \\ fs [SUBSET_DEF,PULL_EXISTS]
-    \\ first_x_assum match_mp_tac
-    \\ fs [domain_lookup,IS_SOME_EXISTS])
-  \\ pairarg_tac \\ fs []
-  \\ strip_tac \\ rveq \\ fs [] \\ rveq \\ fs []
-  \\ fs [v_inv_def] \\ rveq \\ fs []
-  \\ fs [BlockRep_def]
-  \\ qmatch_asmsub_rename_tac `LIST_REL _ payload heap_values`
-  \\ first_x_assum (qspecl_then [`payload`,`heap_values`,`tf ' ts :: p1`,`refs`] mp_tac)
-  \\ impl_tac THEN1
-   (fs [] \\ reverse conj_tac THEN1 fs [SUBSET_DEF]
-    \\ rw [] \\ first_x_assum match_mp_tac
-    \\ fs [reachable_refs_def,get_refs_def,MEM_FLAT,MEM_MAP,PULL_EXISTS]
-    \\ asm_exists_tac \\ fs []
-    \\ asm_exists_tac \\ fs [])
-  \\ disch_then (qx_choose_then `visited` strip_assume_tac)
-  \\ rfs [FLOOKUP_DEF] \\ rveq \\ fs []
-  \\ fs [lookup_len_def] \\ rfs [el_length_def]
-  \\ imp_res_tac LIST_REL_LENGTH
-  \\ fs [] \\ qexists_tac `visited` \\ simp []
-  \\ once_rewrite_tac [traverse_heap_cases]
-  \\ ntac 3 (disj2_tac)
-  \\ simp []
-QED
 
 Theorem traverse_heap_reachable_set_mono:
   !heap1 ps vars ps2. traverse_heap heap1 ps vars ps2 ==>
@@ -7570,42 +7202,6 @@ Proof
   \\ fs [SUBSET_DEF] \\ metis_tac []
 QED
 
-Theorem soundness_size_of_gen:
-  !lims (roots2:dataSem$v list) dups root_vars
-   (vars:'a word_loc heap_address list) n2 r2 s2 refs c f tf heap be.
-    (!n. reachable_refs root_vars refs n /\ n IN FDOM f ==>
-         bc_ref_inv c n refs (f,tf,heap,be)) /\
-    no_thunks_in_refs refs /\
-    LIST_REL (\v x. v_inv c v refs (x,f,tf,heap)) root_vars vars /\
-    PERM roots2 (dups ++ root_vars) /\
-    set dups SUBSET set root_vars /\
-    good_dimindex (:'a) /\
-    FDOM f SUBSET domain refs /\
-    (lims.arch_64_bit <=> dimindex (:'a) = 64) /\
-    size_of lims roots2 refs LN = (n2,r2,s2) ==>
-    ?p2. SUM (MAP (lookup_len heap) p2) <= n2 /\
-         !x. reachable_addresses vars heap x ==> MEM x p2
-Proof
-  rpt strip_tac
-  \\ `?dvars. LIST_REL (\v x. v_inv c v refs (x,f,tf,heap)) dups dvars` by
-       (irule LIST_REL_exists_witness \\ rw []
-        \\ fs [SUBSET_DEF] \\ res_tac
-        \\ imp_res_tac LIST_REL_MEM_IMP \\ metis_tac [])
-  \\ qspecl_then [`lims`,`roots2`,`refs`,`LN`,`dups ++ root_vars`,
-       `dvars ++ vars`,`n2`,`r2`,`s2`,`[]`,`refs`] mp_tac soundness_size_of
-  \\ impl_tac
-  >- (fs [] \\ rpt conj_tac
-      >- (rw [] \\ first_x_assum match_mp_tac
-          \\ fs [reachable_refs_def,SUBSET_DEF] \\ metis_tac [])
-      >- (match_mp_tac listTheory.LIST_REL_APPEND_suff \\ fs [])
-      \\ fs [subspt_refl])
-  \\ strip_tac \\ fs [] \\ qexists_tac `p2` \\ fs [] \\ rw []
-  \\ qpat_x_assum `traverse_heap _ _ _ _` assume_tac
-  \\ drule traverse_heap_reachable
-  \\ disch_then irule
-  \\ fs [reachable_addresses_def] \\ metis_tac [MEM_APPEND]
-QED
-
 Theorem state_rel_gc_gen:
    state_rel c l1 l2 s (t:('a,'c,'ffi) wordSem$state) NONE locs ==>
     FLOOKUP t.store AllocSize = SOME (Word (alloc_size k)) /\
@@ -7617,22 +7213,13 @@ Theorem state_rel_gc_gen:
       dec_stack wl t.stack = SOME stack /\
       FLOOKUP st (Temp 29w) = FLOOKUP t.store (Temp 29w) /\
       FLOOKUP st AllocSize = SOME (Word (alloc_size k)) /\
-      (has_space (Word ((alloc_size k):'a word)) (t with <|store := st |>) = SOME F /\
-       c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
-         !roots2 dups n2 r2 s2.
-           PERM roots2 (dups ++ FLAT (MAP extract_stack s.stack) ++
-                        [the_global s.global]) /\
-           set dups SUBSET set (FLAT (MAP extract_stack s.stack) ++
-                                [the_global s.global]) /\
-           size_of s.limits roots2 s.refs LN = (n2,r2,s2) ==>
-           s.limits.heap_limit < n2 + k) /\
       state_rel c l1 l2 (s with space := 0)
         (t with <|stack := stack; store := st; memory := m|>) NONE locs
 Proof
   full_simp_tac(srw_ss())[state_rel_def] \\ srw_tac[][]
   \\ ‘EVERY loc_ok (MAP SND (flat s.stack t.stack)) ∧
       EVERY loc_ok (enc_stack t.stack)’ by
-    (‘word_ml_inv (heap,t.be,a,sp,sp1,gens) limit (THE s.tstamps) c s.refs
+    (‘word_ml_inv (heap,t.be,a,sp,sp1,gens) limit c s.refs
       (flat s.stack t.stack)’ by
         (first_x_assum (fn th => mp_tac th \\ match_mp_tac word_ml_inv_rearrange)
          \\ gvs [])
@@ -7681,137 +7268,16 @@ Proof
       heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) s1 t.mdomain t.malloc_arena t.malloc_state` by
     (strip_tac \\ fs [limits_inv_def] \\ drule_all word_gc_fun_heap_halves_ok
      \\ metis_tac [heap_halves_ok_IMP_inv])
-  \\ reverse conj_tac THEN1
-   (fs [code_oracle_rel_def,FLOOKUP_UPDATE]
-    \\ imp_res_tac stack_rel_IMP_size_of_stack \\ fs []
-    \\ conj_tac >- fs [limits_inv_def]
-    \\ asm_exists_tac \\ full_simp_tac(srw_ss())[]
-    \\ `word_ml_inv (heap1,t.be,a1,sp1,sp2,gens2) limit (THE s.tstamps) c
-            s.refs ((the_global s.global, s1 ' Globals) ::
-                    ZIP (MAP FST (flat s.stack t.stack),stack1))` by
-      (fs [word_ml_inv_def] \\ asm_exists_tac \\ fs [])
-    \\ first_x_assum (fn th => mp_tac th THEN match_mp_tac word_ml_inv_rearrange)
-    \\ full_simp_tac(srw_ss())[MEM] \\ srw_tac[][])
-  \\ Cases_on `c.gc_kind = Simple` \\ fs []
-  THEN1
-   (fs [wordSemTheory.has_space_def,wordSemTheory.get_store_def]
-    \\ strip_tac \\ fs []
-    \\ rename [`c.gc_kind = Simple`] (* only one case left *)
-    \\ fs [option_case_eq,CaseEq"word_loc"] \\ rveq \\ fs []
-    \\ `s.limits.arch_64_bit ⇔ dimindex (:α) = 64` by
-     (fs[limits_inv_def])
-    \\ `s.limits.heap_limit = limit` by
-     (fs [limits_inv_def,heap_in_memory_store_def]
-      \\ rpt (qpat_x_assum `FLOOKUP t.store HeapLength = _` mp_tac)
-      \\ fs [] \\ fs [heap_ok_def,word_ml_inv_def,abs_ml_inv_def]
-      \\ rveq \\ fs [bytes_in_word_def,word_mul_n2w]
-      \\ fs [good_dimindex_def] \\ fs [])
-    \\ pop_assum (fn th => fs [th])
-    \\ `sp1 + sp2 <= limit` by
-     (fs [word_ml_inv_def,abs_ml_inv_def,heap_ok_def] \\ rveq \\ fs []
-      \\ fs [unused_space_inv_def])
-    \\ rpt gen_tac \\ strip_tac
-    \\ qsuff_tac `limit - (sp1 + sp2) <= n2` THEN1 fs []
-    \\ qmatch_asmsub_abbrev_tac `_ root_vars s.refs (vars,_)`
-    \\ `limit = heap_length heap1` by fs [abs_ml_inv_def,heap_ok_def]
-    \\ pop_assum (fn th => rewrite_tac [th])
-    \\ `sp2 = 0` by fs [abs_ml_inv_def,gc_kind_inv_def] \\ rveq \\ fs []
-    \\ `PERM (FLAT (MAP extract_stack s.stack) ++ [the_global s.global])
-           root_vars` by
-      (simp [Abbr`root_vars`]
-       \\ once_rewrite_tac [PERM_SYM]
-       \\ fs [sortingTheory.PERM_TO_APPEND_SIMPS]
-       \\ match_mp_tac flat_PERM_extract_stack \\ fs [])
-    \\ `PERM roots2 (dups ++ root_vars)` by
-      (irule PERM_TRANS
-       \\ qexists_tac `dups ++ (FLAT (MAP extract_stack s.stack) ++
-                               [the_global s.global])`
-       \\ conj_tac >- fs []
-       \\ match_mp_tac PERM_CONG \\ fs [])
-    \\ `set dups SUBSET set root_vars` by
-      (qpat_x_assum `PERM (FLAT _ ++ _) _`
-         (assume_tac o MATCH_MP PERM_LIST_TO_SET)
-       \\ fs [])
-    \\ fs [abs_ml_inv_def]
-    \\ qpat_x_assum `bc_stack_ref_inv _ _ _ _ _` assume_tac
-    \\ fs [bc_stack_ref_inv_def]
-    \\ drule soundness_size_of_gen
-    \\ disch_then drule
-    \\ disch_then drule
-    \\ disch_then (qspecl_then [`s.limits`,`roots2`,`dups`,`n2`,`r2`,`s2`] mp_tac)
-    \\ impl_tac THEN1 fs []
-    \\ strip_tac
-    \\ qsuff_tac `data_length heap1 <= n2` THEN1 fs []
-    \\ irule LESS_EQ_TRANS
-    \\ qexists_tac `SUM (MAP (lookup_len heap1) p2)` \\ fs []
-    \\ fs [data_length_def]
-    \\ match_mp_tac SUM_MAP_lookup_len_LESS_EQ
-    \\ fs [set_data_pointers,ALL_DISTINCT_data_pointers]
-    \\ simp [SUBSET_DEF]
-    \\ simp [isSomeDataElement_def] \\ rw []
-    \\ qpat_x_assum `all_reachable_from_roots _ _` assume_tac
-    \\ fs [all_reachable_from_roots_def]
-    \\ pop_assum drule \\ simp [Once IN_DEF] \\ strip_tac
-    \\ first_x_assum irule \\ fs [])
-  \\ fs [wordSemTheory.has_space_def,wordSemTheory.get_store_def]
-  \\ strip_tac \\ fs []
-  \\ fs [option_case_eq,CaseEq"word_loc"] \\ rveq \\ fs []
-  \\ `s.limits.arch_64_bit ⇔ dimindex (:α) = 64` by
-   (fs [limits_inv_def])
-  \\ `s.limits.heap_limit = limit` by
-   (fs [limits_inv_def,heap_in_memory_store_def]
-    \\ rpt (qpat_x_assum `FLOOKUP t.store HeapLength = _` mp_tac)
-    \\ fs [] \\ fs [heap_ok_def,word_ml_inv_def,abs_ml_inv_def]
-    \\ rveq \\ fs [bytes_in_word_def,word_mul_n2w]
-    \\ fs [good_dimindex_def] \\ fs [])
-  \\ pop_assum (fn th => fs [th])
-  \\ `sp1 + sp2 <= limit` by
-   (fs [word_ml_inv_def,abs_ml_inv_def,heap_ok_def] \\ rveq \\ fs []
-    \\ fs [unused_space_inv_def])
-  \\ rpt gen_tac \\ strip_tac
-  \\ qsuff_tac `limit - (sp1 + sp2) <= n2` THEN1 fs []
-  \\ qmatch_asmsub_abbrev_tac `_ root_vars s.refs (vars,_)`
-  \\ `limit = heap_length heap1` by fs [abs_ml_inv_def,heap_ok_def]
-  \\ pop_assum (fn th => rewrite_tac [th])
-  \\ `PERM (FLAT (MAP extract_stack s.stack) ++ [the_global s.global])
-         root_vars` by
-    (simp [Abbr`root_vars`]
-     \\ once_rewrite_tac [PERM_SYM]
-     \\ fs [sortingTheory.PERM_TO_APPEND_SIMPS]
-     \\ match_mp_tac flat_PERM_extract_stack \\ fs [])
-  \\ `PERM roots2 (dups ++ root_vars)` by
-    (irule PERM_TRANS
-     \\ qexists_tac `dups ++ (FLAT (MAP extract_stack s.stack) ++
-                             [the_global s.global])`
-     \\ conj_tac >- fs []
-     \\ match_mp_tac PERM_CONG \\ fs [])
-  \\ `set dups SUBSET set root_vars` by
-    (qpat_x_assum `PERM (FLAT _ ++ _) _`
-       (assume_tac o MATCH_MP PERM_LIST_TO_SET)
-     \\ fs [])
-  \\ fs [abs_ml_inv_def]
-  \\ qpat_x_assum `bc_stack_ref_inv _ _ _ _ _` assume_tac
-  \\ fs [bc_stack_ref_inv_def]
-  \\ drule soundness_size_of_gen
-  \\ disch_then drule
-  \\ disch_then drule
-  \\ disch_then (qspecl_then [`s.limits`,`roots2`,`dups`,`n2`,`r2`,`s2`] mp_tac)
-  \\ impl_tac THEN1 fs []
-  \\ strip_tac
-  \\ qsuff_tac `data_length heap1 <= n2` THEN1 fs []
-  \\ irule LESS_EQ_TRANS
-  \\ qexists_tac `SUM (MAP (lookup_len heap1) p2)` \\ fs []
-  \\ fs [data_length_def]
-  \\ match_mp_tac SUM_MAP_lookup_len_LESS_EQ
-  \\ fs [set_data_pointers,ALL_DISTINCT_data_pointers]
-  \\ simp [SUBSET_DEF]
-  \\ simp [isSomeDataElement_def] \\ rw []
-  \\ qpat_x_assum `all_reachable_from_roots _ _` assume_tac
-  \\ fs [all_reachable_from_roots_def]
-  \\ pop_assum drule \\ simp [Once IN_DEF] \\ strip_tac
-  \\ first_x_assum irule \\ fs []
+  \\ fs [code_oracle_rel_def,FLOOKUP_UPDATE]
+  \\ conj_tac >- fs [limits_inv_def]
+  \\ asm_exists_tac \\ full_simp_tac(srw_ss())[]
+  \\ `word_ml_inv (heap1,t.be,a1,sp1,sp2,gens2) limit c
+          s.refs ((the_global s.global, s1 ' Globals) ::
+                  ZIP (MAP FST (flat s.stack t.stack),stack1))` by
+    (fs [word_ml_inv_def] \\ asm_exists_tac \\ fs [])
+  \\ first_x_assum (fn th => mp_tac th THEN match_mp_tac word_ml_inv_rearrange)
+  \\ full_simp_tac(srw_ss())[MEM] \\ srw_tac[][]
 QED
-
 
 Definition cut_locals_def:
   cut_locals names (s:('a,'b)dataSem$state) =
@@ -7819,14 +7285,6 @@ Definition cut_locals_def:
     | SOME env => s with locals := env
     | NONE => s with locals := LN
 End
-
-Theorem size_of_heap_call_push_env:
-  dataSem$cut_env names s.locals = SOME x ==>
-  size_of_heap (call_env [] ss (push_env x F s)) = size_of_heap (s with locals := x)
-Proof
-  fs [push_env_def,call_env_def,size_of_heap_def,stack_to_vs_def,
-      extract_stack_def,EVAL ``toList (fromList []:'a spt)``]
-QED
 
 Theorem gc_lemma_gen:
    let t0 = call_env [Loc l1 l2] ss (push_env y
@@ -7842,20 +7300,7 @@ Theorem gc_lemma_gen:
         pop_env (t0 with <|stack := stack; store := st; memory := m|>) = SOME t2 /\
         FLOOKUP t2.store (Temp 29w) = FLOOKUP t.store (Temp 29w) /\
         FLOOKUP t2.store AllocSize = SOME (Word (alloc_size k)) /\
-        (has_space (Word ((alloc_size k):'a word)) t2 = SOME F /\
-         c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
-           !roots2 dups n2 r2 s2.
-             PERM roots2 (dups ++ toList x ++ FLAT (MAP extract_stack s.stack) ++
-                          [the_global s.global]) /\
-             set dups SUBSET set (toList x ++ FLAT (MAP extract_stack s.stack) ++
-                                  [the_global s.global]) /\
-             size_of s.limits roots2 s.refs LN = (n2,r2,s2) ==>
-             s.limits.heap_limit < n2 + k) /\
-        state_rel c l1 l2 (s with <| locals := x; space := 0;
-          stack_max := OPTION_MAP2 MAX
-          (OPTION_MAP2 MAX s.stack_max
-             (size_of_stack (Env s.locals_size x::s.stack)))
-          (OPTION_MAP2 $+ (size_of_stack (Env s.locals_size x::s.stack)) ss) |>) t2 NONE locs
+        state_rel c l1 l2 (s with <| locals := x; space := 0 |>) t2 NONE locs
 Proof
   srw_tac[][] \\ fs [LET_DEF]
   \\ Q.UNABBREV_TAC `t0` \\ fs []
@@ -7877,24 +7322,7 @@ Proof
   \\ pop_assum (mp_tac o MATCH_MP
       (state_rel_pop_env_IMP |> REWRITE_RULE [GSYM AND_IMP_INTRO]
          |> Q.GEN `s2`)) \\ srw_tac[][]
-  \\ pop_assum (qspec_then `s with <| locals := x ; space := 0;
-       locals_size := s.locals_size ;
-       safe_for_space := (s.safe_for_space ∧
-         the F
-           (OPTION_MAP ($> s.limits.stack_limit)
-              (OPTION_MAP2 MAX s.stack_max
-                 (size_of_stack (Env s.locals_size x::s.stack)))) ∧
-        the F
-          (OPTION_MAP ($> s.limits.stack_limit)
-             (OPTION_MAP2 MAX
-                (OPTION_MAP2 MAX s.stack_max
-                   (size_of_stack (Env s.locals_size x::s.stack)))
-                (OPTION_MAP2 $+
-                   (size_of_stack (Env s.locals_size x::s.stack)) ss)))) ;
-       stack_max := OPTION_MAP2 MAX
-          (OPTION_MAP2 MAX s.stack_max
-             (size_of_stack (Env s.locals_size x::s.stack)))
-          (OPTION_MAP2 $+ (size_of_stack (Env s.locals_size x::s.stack)) ss) |>` mp_tac)
+  \\ pop_assum (qspec_then `s with <| locals := x ; space := 0 |>` mp_tac)
   \\ impl_tac THEN1
    (fs[pop_env_def,push_env_def,call_env_def,
       dataSemTheory.state_component_equality,AC CONJ_COMM CONJ_ASSOC])
@@ -7903,15 +7331,7 @@ Proof
   \\ Cases_on `env_to_list (SND y) t.permute` \\ fs [LET_DEF]
   \\ every_case_tac \\ fs []
   \\ srw_tac[][] \\ fs []
-  \\ fs [wordSemTheory.has_space_def,wordSemTheory.get_store_def]
-  \\ fs [call_env_def,push_env_def,extract_stack_def]
-  \\ qpat_x_assum `state_rel c l1 l2 _ _ _ _` mp_tac
-  \\ simp [state_rel_thm] \\ rpt strip_tac \\ rveq \\ fs []
-  \\ qpat_x_assum `!a b c d e. _ ==> s.limits.heap_limit < _`
-       (qspecl_then [`roots2`,`dups`,`n2`,`r2`,`s2`] mp_tac)
-  \\ impl_tac THEN1 fs [] \\ fs []
 QED
-
 
 Theorem gc_add_call_env:
    (case gc (wordSem$push_env y NONE t5) of
@@ -8097,21 +7517,13 @@ Proof
   \\ fs [state_rel_thm,code_oracle_rel_def,limits_inv_def,heap_halves_ok_IMP_inv]
 QED
 
-Theorem alloc_lemma_gen:
+Theorem alloc_lemma:
    state_rel c l1 l2 s (t:('a,'c,'ffi)wordSem$state) NONE locs /\
     dataSem$cut_env names s.locals = SOME x /\
     alloc (alloc_size k) (adjust_sets names) t =
       ((q:'a result option),r) ==>
     (q = SOME NotEnoughSpace ==>
-     r.ffi = s.ffi /\ option_le r.stack_max s.stack_max /\
-     (c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
-        !roots2 dups n2 r2 s2.
-          PERM roots2 (dups ++ toList x ++ FLAT (MAP extract_stack s.stack) ++
-                       [the_global s.global]) /\
-          set dups SUBSET set (toList x ++ FLAT (MAP extract_stack s.stack) ++
-                               [the_global s.global]) /\
-          size_of s.limits roots2 s.refs LN = (n2,r2,s2) ==>
-          s.limits.heap_limit < n2 + k)) /\
+     r.ffi = s.ffi) /\
     (q <> SOME NotEnoughSpace ==>
      state_rel c l1 l2 (s with <|locals := x; space := k|>) r NONE locs /\
      alloc_size k <> -1w:'a word /\
@@ -8159,21 +7571,6 @@ Proof
       \\ `IS_SOME (has_space (Word (alloc_size k):'a word_loc) t2)` by
            full_simp_tac(srw_ss())[wordSemTheory.has_space_def,
               wordSemTheory.get_store_def,state_rel_def,heap_in_memory_store_def]
-      \\ `option_le r.stack_max s.stack_max` by
-        (`r.stack_max = OPTION_MAP2 MAX t5.stack_max
-           (stack_size (StackFrame t5.locals_size (toAList y1) q' NONE::t5.stack))` by
-          (imp_res_tac wordPropsTheory.pop_env_const \\ fs []
-           \\ fs [CaseEq"option",pair_case_eq,CaseEq"bool"] \\ rveq \\ fs []
-           \\ fs [wordSemTheory.flush_state_def])
-         \\ qpat_x_assum `state_rel c l1 l2 s t5 NONE locs` mp_tac
-         \\ simp [state_rel_def]
-         \\ fs [wordSemTheory.stack_size_def,wordSemTheory.stack_size_frame_def]
-         \\ qpat_abbrev_tac `pat = FOLDR _ _ _` \\ strip_tac
-         \\ match_mp_tac option_le_trans
-         \\ once_rewrite_tac [CONJ_COMM] \\ asm_exists_tac \\ fs []
-         \\ Cases_on `t5.stack_max` \\ fs []
-         \\ Cases_on `s.locals_size` \\ fs []
-         \\ Cases_on `pat` \\ fs [])
       \\ reverse (Cases_on `~c.malloc_heap`)
       >- (
         `t2.ffi = s.ffi` by
@@ -8191,11 +7588,7 @@ Proof
           \\ imp_res_tac dataPropsTheory.pop_env_const \\ full_simp_tac(srw_ss())[]
           \\ imp_res_tac wordPropsTheory.pop_env_const \\ full_simp_tac(srw_ss())[]
           \\ UNABBREV_ALL_TAC
-          \\ full_simp_tac(srw_ss())[wordSemTheory.set_store_def,state_rel_def])
-      \\ qpat_x_assum `c.gc_kind <> None ∧ _ ==> _` mp_tac
-      \\ impl_tac THEN1 fs []
-      \\ disch_then (qspecl_then [`roots2`,`dups`,`n2`,`r2`,`s2`] mp_tac)
-      \\ impl_tac THEN1 fs [] \\ fs [])
+          \\ full_simp_tac(srw_ss())[wordSemTheory.set_store_def,state_rel_def]))
   >- (full_simp_tac(srw_ss())[wordSemTheory.gc_def,wordSemTheory.call_env_def,
              wordSemTheory.push_env_def]
       \\ Cases_on `env_to_list y2 t5.permute` \\ full_simp_tac(srw_ss())[LET_DEF]
@@ -8216,21 +7609,6 @@ Proof
       \\ `IS_SOME (has_space (Word (alloc_size k):'a word_loc) t1)` by
            full_simp_tac(srw_ss())[wordSemTheory.has_space_def,wordSemTheory.get_store_def,
               state_rel_def,heap_in_memory_store_def]
-      \\ `option_le r.stack_max s.stack_max` by
-        (`r.stack_max = OPTION_MAP2 MAX t5.stack_max
-           (stack_size (StackFrame t5.locals_size (toAList y1) q' NONE::t5.stack))` by
-          (imp_res_tac wordPropsTheory.pop_env_const \\ fs []
-           \\ fs [CaseEq"option",pair_case_eq,CaseEq"bool"] \\ rveq \\ fs []
-           \\ fs [wordSemTheory.flush_state_def])
-         \\ qpat_x_assum `state_rel c l1 l2 s t5 NONE locs` mp_tac
-         \\ simp [state_rel_def]
-         \\ fs [wordSemTheory.stack_size_def,wordSemTheory.stack_size_frame_def]
-         \\ qpat_abbrev_tac `pat = FOLDR _ _ _` \\ strip_tac
-         \\ match_mp_tac option_le_trans
-         \\ once_rewrite_tac [CONJ_COMM] \\ asm_exists_tac \\ fs []
-         \\ Cases_on `t5.stack_max` \\ fs []
-         \\ Cases_on `s.locals_size` \\ fs []
-         \\ Cases_on `pat` \\ fs [])
       \\ gvs [wordSemTheory.get_store_def]
       \\ Cases_on `has_space (Word (alloc_size k):'a word_loc) t1`
       \\ full_simp_tac(srw_ss())[]
@@ -8244,25 +7622,6 @@ Proof
       \\ full_simp_tac(srw_ss())[wordSemTheory.set_store_def,state_rel_def]
       \\ fs [cut_locals_def]
       \\ qpat_assum `has_space (Word (alloc_size k)) r = SOME T` assume_tac
-      THEN1
-       (reverse (rpt conj_tac)
-        THEN1
-         (asm_exists_tac \\ fs []
-          \\ qpat_x_assum `r.locals = t2.locals` (rewrite_tac o single o GSYM)
-          \\ qpat_x_assum `r.stack = t2.stack` (rewrite_tac o single o GSYM)
-          \\ asm_rewrite_tac [])
-        THEN1
-         (match_mp_tac option_le_trans \\ qexists_tac `t.stack_max`
-          \\ fs [option_le_OPTION_MAP2_MAX]
-          \\ match_mp_tac option_le_trans \\ ONCE_REWRITE_TAC [CONJ_COMM]
-          \\ asm_exists_tac \\ fs []
-          \\ rpt (pop_assum kall_tac)
-          \\ fs [wordSemTheory.stack_size_def,wordSemTheory.stack_size_frame_def]
-          \\ rw [OPTION_MAP2_DEF] \\ fs [IS_SOME_EXISTS] \\ fs [])
-        \\ imp_res_tac stack_rel_IMP_size_of_stack
-        \\ fs [wordSemTheory.stack_size_def,wordSemTheory.stack_size_frame_def]
-        \\ rpt (pop_assum kall_tac)
-        \\ rw [OPTION_MAP2_DEF] \\ fs [IS_SOME_EXISTS] \\ fs [])
       \\ simp [FLOOKUP_SIMP]
       \\ CCONTR_TAC \\ fs [wordSemTheory.has_space_def,wordSemTheory.get_store_def]
       \\ fs [AllCaseEqs()]
@@ -8271,52 +7630,13 @@ Proof
       \\ rfs [WORD_LEFT_ADD_DISTRIB,GSYM word_add_n2w,w2n_minus_1_LESS_EQ]
       \\ rfs [bytes_in_word_ADD_1_NOT_ZERO])
 QED
+
 val alloc_alt_gen =
-  SPEC_ALL alloc_lemma_gen
+  SPEC_ALL alloc_lemma
   |> ConseqConv.WEAKEN_CONSEQ_CONV_RULE
      (ConseqConv.CONSEQ_REWRITE_CONV
         ([],[],[prove(``alloc_size k <> -1w ==> T``,fs [])]))
   |> GEN_ALL;
-
-Theorem alloc_lemma:
-   state_rel c l1 l2 s (t:('a,'c,'ffi)wordSem$state) NONE locs /\
-    dataSem$cut_env names s.locals = SOME x /\
-    alloc (alloc_size k) (adjust_sets names) t =
-      ((q:'a result option),r) ==>
-    (q = SOME NotEnoughSpace ⇒
-     r.ffi = s.ffi /\ option_le r.stack_max s.stack_max /\
-     (c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
-       s.limits.heap_limit < size_of_heap (cut_locals names s) + k)) ∧
-    (q ≠ SOME NotEnoughSpace ⇒
-     state_rel c l1 l2 (s with <|locals := x; space := k|>) r NONE locs ∧
-     alloc_size k <> -1w:'a word /\
-     FLOOKUP r.store (Temp 29w) = FLOOKUP t.store (Temp 29w) /\
-     r.code = t.code /\
-     r.code_buffer = t.code_buffer /\
-     r.data_buffer = t.data_buffer /\
-     r.compile_oracle = t.compile_oracle /\
-     q = NONE)
-Proof
-  strip_tac \\ drule_all alloc_lemma_gen \\ strip_tac \\ conj_tac
-  >- (strip_tac \\ first_x_assum drule \\ strip_tac
-      \\ asm_rewrite_tac [] \\ strip_tac
-      \\ qpat_x_assum `_ ==> !roots2 dups n2 r2 s2. _` mp_tac
-      \\ impl_tac >- asm_rewrite_tac []
-      \\ disch_then (qspecl_then
-           [`toList x ++ FLAT (MAP extract_stack s.stack) ++ [the_global s.global]`,
-            `[]`] mp_tac)
-      \\ simp [dataSemTheory.size_of_heap_def,cut_locals_def,
-               dataSemTheory.stack_to_vs_def]
-      \\ CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV)
-      \\ rewrite_tac [APPEND_ASSOC]
-      \\ simp [size_of_global_to_vs]
-      \\ `?n2 r2 s2. size_of s.limits
-            (toList x ++ FLAT (MAP extract_stack s.stack) ++ [the_global s.global])
-            s.refs LN = (n2,r2,s2)` by metis_tac [pairTheory.PAIR]
-      \\ fs [sortingTheory.PERM_REFL])
-  \\ fs []
-QED
-
 
 Theorem cut_names_adjust_set_insert_ODD:
    ODD n ==> cut_names (adjust_set the_names) (insert n w s) =
@@ -8439,7 +7759,7 @@ Theorem alloc_fail:
   good_dimindex (:α) ∧ state_rel c l1 l2 ^s t NONE locs ∧
   dataSem$cut_env names s.locals = SOME x ∧
   alloc (-1w:'a word) (adjust_sets names) t = (q,r) ⇒
-  (q = SOME NotEnoughSpace ⇒ r.ffi = s.ffi ∧ option_le r.stack_max s.stack_max) ∧
+  (q = SOME NotEnoughSpace ⇒ r.ffi = s.ffi) ∧
   q = SOME NotEnoughSpace
 Proof
   metis_tac [alloc_fail_lemma]
@@ -8657,22 +7977,13 @@ Proof
   \\ strip_tac \\ Cases_on ‘n = 1’ \\ gvs []
 QED
 
-Theorem AllocVar_thm_gen:
+Theorem AllocVar_thm:
    state_rel c l1 l2 s (t:('a,'c,'ffi) wordSem$state) NONE locs /\
     dataSem$cut_env names s.locals = SOME x /\
     get_var 1 t = SOME (Word w) /\
     evaluate (AllocVar c limit names,t) = (q,r) /\
     limit < dimword (:'a) DIV 8 ==>
-    (q = SOME NotEnoughSpace ==> r.ffi = s.ffi /\ option_le r.stack_max s.stack_max /\
-          (c.gc_kind <> None /\ ~c.malloc_heap /\ w2n w DIV 2 < limit /\
-           no_thunks_in_refs s.refs ==>
-             !roots2 dups n2 r2 s2.
-               PERM roots2 (dups ++ toList x ++ FLAT (MAP extract_stack s.stack) ++
-                            [the_global s.global]) /\
-               set dups SUBSET set (toList x ++ FLAT (MAP extract_stack s.stack) ++
-                                    [the_global s.global]) /\
-               size_of s.limits roots2 s.refs LN = (n2,r2,s2) ==>
-               s.limits.heap_limit < n2 + (w2n w DIV 2 + 1))) /\
+    (q = SOME NotEnoughSpace ==> r.ffi = s.ffi) /\
     (q <> SOME NotEnoughSpace ==>
       w2n w DIV 2 < limit /\
       state_rel c l1 l2 (s with <|locals := x; space := w2n w DIV 2 + 1|>) r NONE locs /\
@@ -8741,8 +8052,6 @@ Proof
       \\ disch_then drule \\ strip_tac
       \\ `s.ffi = (s with locals := x).ffi` by fs []
       \\ pop_assum (fn th => rewrite_tac [th])
-      \\ `s.stack_max = (s with locals := x).stack_max` by fs []
-      \\ pop_assum (fn th => rewrite_tac [th])
       \\ `dataSem$cut_env names x = SOME x` by
         (fs [dataSemTheory.cut_env_def] \\ rveq
          \\ fs [lookup_inter_alt,domain_inter])
@@ -8789,11 +8098,7 @@ Proof
       \\ fs [insert_insert_3_1,alloc_with_locals_1_3]
       \\ pairarg_tac \\ gvs []
       \\ ‘res = q ∧ s1 = r’ by gvs [CaseEq"bool"] \\ gvs []
-      \\ drule_all alloc_alt_gen \\ gvs []
-      \\ rpt strip_tac \\ gvs []
-      \\ first_x_assum irule \\ fs []
-      \\ qexists_tac `dups` \\ fs []
-      \\ qexists_tac `r2` \\ qexists_tac `roots2` \\ qexists_tac `s2` \\ fs [])
+      \\ drule_all alloc_alt_gen \\ gvs [])
   \\ fs [SilentFFI_def,wordSemTheory.evaluate_def,lookup_insert]
   \\ fs [wordSemTheory.evaluate_def,SilentFFI_def,wordSemTheory.word_exp_def,
          wordSemTheory.set_var_def,EVAL ``read_bytearray a 0 m``,
@@ -8831,7 +8136,6 @@ Proof
   \\ disch_then drule
   \\ strip_tac \\ gvs []
   \\ Cases_on ‘res = SOME NotEnoughSpace’ \\ gvs []
-  >- gvs [cut_locals_def]
   \\ qpat_assum ‘state_rel c l1 l2 _ _ _ _’ mp_tac
   \\ simp_tac bool_ss [Once state_rel_def]
   \\ strip_tac
@@ -8849,47 +8153,6 @@ Proof
   \\ gvs [] \\ gvs [state_rel_def]
 QED
 
-Theorem AllocVar_thm:
-   state_rel c l1 l2 s (t:('a,'c,'ffi) wordSem$state) NONE locs ∧
-    dataSem$cut_env names s.locals = SOME x ∧
-    get_var 1 t = SOME (Word w) /\
-    evaluate (AllocVar c limit names,t) = (q,r) /\
-    limit < dimword (:'a) DIV 8 ==>
-    (q = SOME NotEnoughSpace ⇒ r.ffi = s.ffi ∧ option_le r.stack_max s.stack_max ∧
-          (c.gc_kind <> None /\ ~c.malloc_heap /\ w2n w DIV 2 < limit /\
-           no_thunks_in_refs s.refs ⇒
-           s.limits.heap_limit < size_of_heap (cut_locals names s) + w2n w DIV 2 + 1)) ∧
-    (q ≠ SOME NotEnoughSpace ⇒
-      w2n w DIV 2 < limit /\
-      state_rel c l1 l2 (s with <|locals := x; space := w2n w DIV 2 + 1|>) r NONE locs ∧
-      FLOOKUP r.store (Temp 29w) = FLOOKUP t.store (Temp 29w) /\
-      r.code = t.code /\
-      r.code_buffer = t.code_buffer /\
-      r.data_buffer = t.data_buffer /\
-      r.compile_oracle = t.compile_oracle /\
-      q = NONE)
-Proof
-  strip_tac \\ drule_all AllocVar_thm_gen \\ strip_tac \\ conj_tac
-  >- (strip_tac \\ first_x_assum drule \\ strip_tac
-      \\ asm_rewrite_tac [] \\ strip_tac
-      \\ qpat_x_assum `_ ==> !roots2 dups n2 r2 s2. _` mp_tac
-      \\ impl_tac >- asm_rewrite_tac []
-      \\ disch_then (qspecl_then
-           [`toList x ++ FLAT (MAP extract_stack s.stack) ++ [the_global s.global]`,
-            `[]`] mp_tac)
-      \\ simp [dataSemTheory.size_of_heap_def,cut_locals_def,
-               dataSemTheory.stack_to_vs_def]
-      \\ CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV)
-      \\ rewrite_tac [APPEND_ASSOC]
-      \\ simp [size_of_global_to_vs]
-      \\ `?n2 r2 s2. size_of s.limits
-            (toList x ++ FLAT (MAP extract_stack s.stack) ++ [the_global s.global])
-            s.refs LN = (n2,r2,s2)` by metis_tac [pairTheory.PAIR]
-      \\ fs [sortingTheory.PERM_REFL])
-  \\ fs []
-QED
-
-
 Theorem AllocVar_thm_nary:
   !c l1 l2 s (t:('a,'c,'ffi) wordSem$state) locs args x' xa vals i limit q r.
     state_rel c l1 l2 s t NONE locs /\
@@ -8900,11 +8163,7 @@ Theorem AllocVar_thm_nary:
     evaluate (AllocVar c limit (sptree$list_insert args x'), t) = (q,r) /\
     limit < dimword (:'a) DIV 8 ==>
     (q = SOME NotEnoughSpace ==>
-       r.ffi = s.ffi /\ option_le r.stack_max s.stack_max /\
-       (c.gc_kind <> None /\ ~c.malloc_heap /\ i < limit /\
-        no_thunks_in_refs s.refs ==>
-          s.limits.heap_limit <
-            size_of_heap_args vals (cut_locals x' s) + (i + 1))) /\
+       r.ffi = s.ffi) /\
     (q <> SOME NotEnoughSpace ==>
        i < limit /\
        state_rel c l1 l2
@@ -8917,40 +8176,9 @@ Proof
   rpt gen_tac \\ strip_tac
   \\ `w2n (n2w (2 * i) : 'a word) DIV 2 = i` by
        (fs [] \\ qspecl_then [`2`,`i`] mp_tac MULT_DIV \\ fs [])
-  \\ mp_tac (AllocVar_thm_gen |> Q.INST
+  \\ mp_tac (AllocVar_thm |> Q.INST
        [`names`|->`sptree$list_insert args x'`,`x`|->`xa`,`w`|->`n2w (2 * i)`])
   \\ impl_tac THEN1 fs []
-  \\ fs [] \\ strip_tac
-  \\ rpt strip_tac \\ fs []
-  \\ `dataSem$cut_env x' s.locals = SOME (inter s.locals x')` by
-       (fs [dataSemTheory.cut_env_def,domain_list_insert,SUBSET_DEF]
-        \\ rw [] \\ res_tac \\ fs [])
-  \\ simp [dataSemTheory.size_of_heap_args_def,cut_locals_def,
-           dataSemTheory.stack_to_vs_def]
-  \\ CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV)
-  \\ rewrite_tac [APPEND_ASSOC]
-  \\ simp [size_of_global_to_vs]
-  \\ `?res. size_of s.limits
-        (vals ++ toList (inter s.locals x') ++
-         FLAT (MAP extract_stack s.stack) ++ [the_global s.global]) s.refs LN =
-        res` by fs []
-  \\ PairCases_on `res` \\ fs []
-  \\ drule (GEN_ALL get_vars_PERM_toList_inter)
-  \\ disch_then (qspec_then `x'` strip_assume_tac)
-  \\ `xa = inter s.locals (sptree$list_insert args x')` by
-       (qpat_x_assum `cut_env (list_insert args x') s.locals = SOME xa` mp_tac
-        \\ simp [dataSemTheory.cut_env_def] \\ rw [])
-  \\ rveq
-  \\ qpat_x_assum `!a b c d e. _` (qspecl_then [`vals ++ toList (inter s.locals x') ++
-       FLAT (MAP extract_stack s.stack) ++ [the_global s.global]`,
-       `dups`,`res0`,`res1`,`res2`] mp_tac)
-  \\ impl_tac THEN1
-     (fs [] \\ conj_tac
-      >- (rewrite_tac [APPEND_ASSOC]
-          \\ match_mp_tac PERM_CONG \\ conj_tac
-          >- (match_mp_tac PERM_CONG \\ fs [])
-          \\ fs [])
-      \\ fs [SUBSET_DEF] \\ metis_tac [])
   \\ fs []
 QED
 
@@ -9033,12 +8261,12 @@ Proof
 QED
 
 Theorem memory_rel_get_vars_IMP_lemma:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      (join_env ll
         (toAList (inter t.locals (adjust_set ll))) ++ envs) ∧
     get_vars n ll = SOME x ∧
     get_vars (MAP adjust_var n) (t:('a,'c,'ffi) wordSem$state) = SOME w ⇒
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm
       (ZIP (x,w) ++
        join_env ll
          (toAList (inter t.locals (adjust_set ll))) ++ envs)
@@ -9048,12 +8276,12 @@ Proof
 QED
 
 Theorem memory_rel_get_vars_IMP:
-   memory_rel c be ts s.refs sp st m dm
+   memory_rel c be s.refs sp st m dm
      (join_env s.locals
         (toAList (inter t.locals (adjust_set s.locals))) ++ envs) ∧
     get_vars n ^s.locals = SOME x ∧
     get_vars (MAP adjust_var n) (t:('a,'c,'ffi) wordSem$state) = SOME w ⇒
-    memory_rel c be ts s.refs sp st m dm
+    memory_rel c be s.refs sp st m dm
       (ZIP (x,w) ++
        join_env s.locals
          (toAList (inter t.locals (adjust_set s.locals))) ++ envs)
@@ -9083,9 +8311,9 @@ Proof
 QED
 
 Theorem memory_rel_insert:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      ([(x,w)] ++ join_env d (toAList (inter l (adjust_set d))) ++ xs) ⇒
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm
      (join_env (insert dest x d)
         (toAList
            (inter (insert (adjust_var dest) w l)
@@ -9096,10 +8324,10 @@ Proof
 QED
 
 Theorem state_rel_IMP_Number_arg:
-   state_rel c l1 l2 (call_env xs ss s) (call_env ys ss t) NONE locs /\
+   state_rel c l1 l2 (call_env xs s) (call_env ys ss t) NONE locs /\
     n < dimword (:'a) DIV 8 /\ LENGTH ys = LENGTH xs + 1 ==>
     state_rel c l1 l2
-      (call_env (xs ++ [Number (& n)]) ss s)
+      (call_env (xs ++ [Number (& n)]) s)
       (call_env (ys ++ [Word (n2w (2 * n):'a word)]) ss t) NONE locs
 Proof
   fs [state_rel_thm,call_env_def,wordSemTheory.call_env_def] \\ rw []
@@ -9218,8 +8446,8 @@ Proof
 QED
 
 Theorem memory_rel_Temp[simp]:
-   memory_rel c be ts refs sp (st |+ (Temp i,w)) m dm vars <=>
-    memory_rel c be ts refs sp st m dm vars
+   memory_rel c be refs sp (st |+ (Temp i,w)) m dm vars <=>
+    memory_rel c be refs sp st m dm vars
 Proof
   fs [memory_rel_def,heap_in_memory_store_def,FLOOKUP_UPDATE]
 QED
