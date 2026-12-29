@@ -56,10 +56,6 @@ val _ = cml_trans (data_to_wordTheory.real_addr_def |> inline_simp);
 val _ = cml_trans data_to_wordTheory.real_offset_def;
 val _ = cml_trans data_to_wordTheory.real_byte_offset_def;
 val _ = cml_trans data_to_wordTheory.real_bit_offset_def;
-(* add_Dlet only accepts top-level vals whose code does not call functions
-   (no_ptr_eq), so the call to adjust_sets is evaluated away *)
-val _ = cml_trans (data_to_wordTheory.GiveUp_def
-                   |> REWRITE_RULE [EVAL “adjust_sets (LN:num_set)”]);
 val _ = cml_auto_trans data_to_wordTheory.WriteWord32_on_32_def;
 val _ = cml_trans data_to_wordTheory.WriteWord64_on_32_def;
 val _ = cml_trans data_to_wordTheory.WordOp64_on_32_def;

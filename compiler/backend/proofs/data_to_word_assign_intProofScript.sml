@@ -1634,7 +1634,7 @@ Proof
     \\ disch_then (strip_assume_tac o SPEC_ALL)
     \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
     \\ simp []
-    \\ fs [list_Seq_def])
+    \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [list_Seq_def])
   \\ fs []
   \\ once_rewrite_tac [list_Seq_def] \\ fs [eq_eval]
   \\ once_rewrite_tac [list_Seq_def] \\ fs [eq_eval,wordSemTheory.inst_def]
@@ -1724,8 +1724,10 @@ Proof
   \\ drule (GEN_ALL eval_Call_Mul)
   \\ disch_then (qspecl_then [`x`,`SOME x'`,`n`,`l`,`n2`,`n1`,`dest`,`a2'`,`a1'`] mp_tac)
   \\ impl_tac >- (simp [Abbr`t4`] \\ simp [get_vars_def] \\ fs [get_var_def])
-  \\ disch_then (strip_assume_tac o SPEC_ALL) \\ simp []
-  \\ fs [list_Seq_def]
+  \\ disch_then (strip_assume_tac o SPEC_ALL)
+  \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
+  \\ simp []
+  \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [list_Seq_def]
 QED
 
 Theorem word_bit_lsr_dimindex_1:
@@ -2468,7 +2470,7 @@ QED
 Theorem assign_Less:
   op = IntOp Less ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -2586,7 +2588,7 @@ QED
 Theorem assign_LessEq:
   op = IntOp LessEq ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -2746,7 +2748,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ simp [assign_def]
   \\ qpat_x_assum `do_app _ _ _ = _` mp_tac
   \\ simp [dataSemTheory.do_app_def, dataSemTheory.do_space_def,

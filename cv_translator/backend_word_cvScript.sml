@@ -310,7 +310,6 @@ val _ = data_to_wordTheory.real_bit_offset_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.make_header_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.make_byte_header_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.encode_header_def |> SRULE [] |> cv_trans;
-val _ = data_to_wordTheory.GiveUp_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.BignumHalt_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.list_Seq_def |> cv_trans;
 val _ = data_to_wordTheory.SilentFFI_def |> SRULE [] |> cv_trans;

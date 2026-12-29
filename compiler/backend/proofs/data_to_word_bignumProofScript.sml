@@ -2068,7 +2068,7 @@ Theorem eval_Call_Arith:
             <|locals := insert dest (Number r) x.locals; space := 0|>)
            r' NONE locs ∧ q = NONE)
 Proof
-  rpt strip_tac \\ drule (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ imp_res_tac state_rel_cut_IMP
   \\ Cases_on `names_opt` \\ fs []
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs []
@@ -2128,6 +2128,7 @@ Proof
      by (unabbrev_all_tac \\ fs [LET_DEF, wordSemTheory.call_env_def,
          wordSemTheory.push_env_def,wordSemTheory.dec_clock_def]  \\ pairarg_tac \\ fs [])
   \\ Cases_on `env_to_list y2 t.permute` \\ fs [LET_DEF]
+  \\ rename1 `env_to_list y2 t.permute = (q,perm)`
   (* removing abbreviated t4 here *)
   \\ qpat_x_assum `Abbrev _` kall_tac
   \\ `state_rel c l1 l2 (s with clock := MustTerminate_limit(:'a)-1)
@@ -2187,7 +2188,7 @@ Proof
            <|locals := lcnew;
              locals_size := lookup AnyArith_location t.stack_size;
              stack := StackFrame t.locals_size (toAList y1) q NONE::t.stack;
-             stack_max := smnew; permute := r'';
+             stack_max := smnew; permute := perm;
              clock := MustTerminate_limit (:α) - 2; termdep := t.termdep - 1|>`] mp_tac
          (wordPropsTheory.evaluate_stack_swap
             |> INST_TYPE [``:'b``|->``:'c``,``:'c``|->``:'ffi``])

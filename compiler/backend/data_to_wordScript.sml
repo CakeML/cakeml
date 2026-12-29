@@ -68,18 +68,26 @@ Definition Unit_def:
   Unit = wordLang$Const 0
 End
 
-Definition GiveUp_def:
-  GiveUp = Seq (Assign 1 (Const (-1)))
-               (Alloc 1 (adjust_sets (LN:num_set))) :wordLang$prog
-End
+(* Exit codes of the Halt instructions in the generated code (see also
+   cml_exit in basis/basis_ffi.c):
+     0  normal termination
+     1  heap exhausted, including an allocation request that can never fit
+        (e.g. an array whose length is a bignum)
+     2  stack exhausted (produced by stack_alloc, not here)
+     3  error in the C runtime (basis_ffi.c), not produced by the compiler
+     4  Eval: no space left in the code buffer for new code
+     5  Eval: no space left in the data buffer for new bitmaps
+   127  placeholder for a compile-time error; never in a compiled program *)
 
+(* Halt with exit code 1 unless register r holds a small integer *)
 Definition BignumHalt_def:
-  BignumHalt r = If Test r (Imm 1) Skip GiveUp
+  BignumHalt r = If Test r (Imm 1) Skip (Halt 1w)
 End
 
 (* Compile-time errors are threaded through the compiler like the next
    label l: err starts as NONE and the first error found is kept. The code
-   generated where an error is reported is GiveUp. *)
+   generated where an error is reported is Halt 127w; it never runs, since
+   compilation fails. *)
 Definition add_err_def:
   add_err (err:mlstring option) (msg:mlstring) =
     case err of NONE => SOME msg | SOME _ => err
@@ -1553,7 +1561,7 @@ val def = assign_Define `
                 (Assign (adjust_var dest) Unit),l,err)
        | Evaluated =>
            (case encode_header c (8 + 6) 1 of
-            | NONE => (GiveUp,l,add_err err header_err)
+            | NONE => (Halt 127w,l,add_err err header_err)
             | SOME header => (list_Seq
                 [Assign 1 (real_addr c (adjust_var v1));
                  Assign 3 (Const (& header));
@@ -1590,7 +1598,7 @@ val def = assign_Define `
   assign_ListAppend (c:data_to_word$config)
             (secn:num) (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
          (case encode_header c 0 2 of
-          | NONE => (GiveUp,l,add_err err header_err)
+          | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
            (MustTerminate
              (Call (SOME ([adjust_var dest],adjust_sets (get_names names),Skip,secn,l))
@@ -1604,10 +1612,10 @@ val def = assign_Define `
                     if tag < (2 ** arch_width_bits c.arch_width) DIV 4 then (* intentionally 4 rather than 2 to avoid
                                                          bignums when converting tag to int *)
                       (Assign (adjust_var dest) (Const (& (2 * tag))),l,err)
-                    else (GiveUp,l,add_err err tag_err) (* tag is too big to be represented *)
+                    else (Halt 127w,l,add_err err tag_err) (* tag is too big to be represented *)
                   else
                     (case encode_header c (4 * tag) (LENGTH args) of
-                     | NONE => (GiveUp,l,add_err err header_err)
+                     | NONE => (Halt 127w,l,add_err err header_err)
                      | SOME header => (list_Seq
                         [Assign 1 (Lookup NextFree);
                          Assign 3 (Const (& header));
@@ -1623,7 +1631,7 @@ val def = assign_Define `
 val def = assign_Define `
   assign_MutCons (c:data_to_word$config) (l:num) (err:mlstring option) (dest:num) tag args =
     case c.gc_kind of
-    | Generational _ => (GiveUp,l,add_err err mutcons_err)
+    | Generational _ => (Halt 127w,l,add_err err mutcons_err)
     | _ => assign_Cons (c:data_to_word$config) (l:num) err (dest:num) tag args
       : wordLang$prog # num # mlstring option`;
 
@@ -1758,7 +1766,7 @@ val def = assign_Define `
   assign_Build (c:data_to_word$config)
             (secn:num) (l:num) (err:mlstring option) (dest:num) (names:num_set option) ps =
     case const_parts_to_words c ps of
-    | NONE => (GiveUp,l,add_err err const_err)
+    | NONE => (Halt 127w,l,add_err err const_err)
     | SOME (w,ws) =>
       (list_Seq
         [Assign 1 (Lookup NextFree);
@@ -1773,7 +1781,7 @@ val def = assign_Define `
         (case args of
          | (old::start::len::tot::rest) =>
           (case encode_header c (4 * tag) 0 of
-             NONE => (GiveUp,l,add_err err header_err)
+             NONE => (Halt 127w,l,add_err err header_err)
            | SOME header =>
               let limit = MIN (2 ** c.len_size) ((2 ** arch_width_bits c.arch_width) DIV 16) in
               let h = ShiftN Lsl (Var (adjust_var tot))
@@ -1808,7 +1816,7 @@ val def = assign_Define `
   assign_Ref (c:data_to_word$config) (secn:num)
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) args =
           (case encode_header c 2 (LENGTH args) of
-              | NONE => (GiveUp,l,add_err err header_err)
+              | NONE => (Halt 127w,l,add_err err header_err)
               | SOME header => (list_Seq
                  [Set TriggerGC (Op Sub [Lookup TriggerGC;
                      Const (& (arch_bytes c.arch_width) * & (LENGTH args + 1))]);
@@ -1830,7 +1838,7 @@ val def = assign_Define `
                          | Evaluated => 8 + 6
                          | NotEvaluated => 0 + 6) in
            case encode_header c tag 1 of
-              | NONE => (GiveUp,l,add_err err header_err)
+              | NONE => (Halt 127w,l,add_err err header_err)
               | SOME header => (list_Seq
                  [Set TriggerGC (Op Sub [Lookup TriggerGC;
                      Const (2 * & (arch_bytes c.arch_width))]);
@@ -1994,7 +2002,7 @@ val def = assign_Define `
               (SOME WordCopy_location) [adjust_var len;1;3;5] NONE)],l+1,err)
     | [src;off;len] =>
         (case encode_header c 0 0 of
-         | NONE => (GiveUp,l,add_err err header_err)
+         | NONE => (Halt 127w,l,add_err err header_err)
          | SOME header =>
            let limit = MIN (2 ** c.len_size) ((2 ** arch_width_bits c.arch_width) DIV 16) in
              (If Equal (adjust_var len) (Imm 0)
@@ -2042,7 +2050,7 @@ val def = assign_Define `
 val def = assign_Define `
   assign_FromList (c:data_to_word$config) (secn:num)
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) tag v1 v2 =
-       if encode_header c (4 * tag) 0 = (NONE:num option) then (GiveUp,l,add_err err header_err) else
+       if encode_header c (4 * tag) 0 = (NONE:num option) then (Halt 127w,l,add_err err header_err) else
          (MustTerminate (list_Seq [
             Assign 1 (Const (& (16 * tag)));
             (Call (SOME ([adjust_var dest],adjust_sets (get_names names),Skip,secn,l))
@@ -2625,7 +2633,7 @@ val def = assign_Define `
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
        (if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
-          | NONE => (GiveUp,l,add_err err header_err)
+          | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
                 (Seq (Assign 3
                   (Op (case opw of
@@ -2645,7 +2653,7 @@ val def = assign_Define `
                    (WriteWord64 c header dest 3),l,err))
         else
          (case encode_header c word64_tag 2 of
-          | NONE => (GiveUp,l,add_err err header_err)
+          | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
             (list_Seq [
                Assign 15 (real_addr c (adjust_var v1));
@@ -2690,7 +2698,7 @@ val def = assign_Define `
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 =
          let len = if (arch_width_bits c.arch_width) < 64 then 2 else 1 in
          (case encode_header c word64_tag len of
-          | NONE => (GiveUp,l,add_err err header_err)
+          | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
             (if len = 1 then
                list_Seq
@@ -2720,7 +2728,7 @@ val def = assign_Define `
   assign_WordShiftVarW64 sh (c:data_to_word$config) (secn:num)
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
          ((case encode_header c word64_tag (if (arch_width_bits c.arch_width) < 64 then 2 else 1) of
-          | NONE => GiveUp
+          | NONE => Halt 127w
           | SOME header =>
             if (arch_width_bits c.arch_width) < 64 then
               list_Seq [
@@ -2757,7 +2765,7 @@ val def = assign_Define `
              len = if (arch_width_bits c.arch_width) < 64 then 2 else 1
            in
              case encode_header c word64_tag len of
-               NONE => (GiveUp,l,add_err err header_err)
+               NONE => (Halt 127w,l,add_err err header_err)
              | SOME header =>
                 (if len = 1 then
                    (list_Seq [Assign 3 (ShiftN Lsr (Var (adjust_var v1)) 1);
@@ -2773,7 +2781,7 @@ val def = assign_Define `
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 =
         let len = if (arch_width_bits c.arch_width) < 64 then 2 else 1 in
         (case encode_header c word64_tag len of
-         | NONE => (GiveUp,l,add_err err header_err)
+         | NONE => (Halt 127w,l,add_err err header_err)
          | SOME header =>
            (if len = 1 then
              Seq
@@ -2832,7 +2840,7 @@ val def = assign_Define `
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v =
         let len = if (arch_width_bits c.arch_width) < 64 then 2 else 1 in
         (case encode_header c 3 len of
-           | NONE => (GiveUp,l,add_err err header_err)
+           | NONE => (Halt 127w,l,add_err err header_err)
            | SOME header =>
              if len = 1 then
                (list_Seq [LoadWord64 c 3 (adjust_var v);
@@ -2842,7 +2850,7 @@ val def = assign_Define `
                             (WriteWord64 c header dest 3)], l,err)
              else
               (case encode_header c 3 1 of
-               | NONE => (GiveUp,l,add_err err header_err)
+               | NONE => (Halt 127w,l,add_err err header_err)
                | SOME header1 =>
                  (list_Seq [
                   Assign 15 (real_addr c (adjust_var v));
@@ -2918,14 +2926,14 @@ val def = assign_Define `
                    Assign 3 (Op Sub [Lookup BitmapBufferEnd; Var 1]);
                    Assign 5 (ShiftVar (arch_width_bits c.arch_width) Lsr (adjust_var v3) 1);
                    Assign 3 (ShiftVar (arch_width_bits c.arch_width) Lsr 3 (arch_shift c.arch_width));
-                   If Lower 3 (Reg 5) (* too little data space *) GiveUp Skip;
+                   If Lower 3 (Reg 5) (* too little data space *) (Halt 5w) Skip;
                    Assign 1 (Lookup CodeBuffer);
                    Assign 3 (Op Sub [Lookup CodeBufferEnd; Var 1]);
                    Assign 5 (real_addr c (adjust_var v1));
                    Assign 5 (ShiftN Lsr (Load (Var 5))
                                ((arch_width_bits c.arch_width) - arch_shift c.arch_width - c.len_size));
                    Assign 5 (Op Sub [Var 5; Const (& (arch_bytes c.arch_width))]);
-                   If Lower 3 (Reg 5) (* too little code space *) GiveUp Skip;
+                   If Lower 3 (Reg 5) (* too little code space *) (Halt 4w) Skip;
                    Assign 1 (Lookup BitmapBuffer);
                    MustTerminate
                     (Call (SOME ([adjust_var dest],
@@ -2937,7 +2945,7 @@ val def = assign_Define `
 val def = assign_Define `
   assign_FP_cmp fpc (c:data_to_word$config) (secn:num)
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
-       (if ~c.has_fp_ops then (GiveUp,l,add_err err fp_err) else
+       (if ~c.has_fp_ops then (Halt 127w,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
            ((list_Seq [
                Assign 3 (Load (Op Add
@@ -2965,10 +2973,10 @@ val def = assign_Define `
 val def = assign_Define `
   assign_FP_top fpt (c:data_to_word$config) (secn:num)
               (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 v3 =
-       (if ~c.has_fp_ops \/ ~c.has_fp_tern then (GiveUp,l,add_err err fp_err) else
+       (if ~c.has_fp_ops \/ ~c.has_fp_tern then (Halt 127w,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
-          | NONE => (GiveUp,l,add_err err header_err)
+          | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
             (list_Seq [
                Assign 3 (Load (Op Add
@@ -2985,7 +2993,7 @@ val def = assign_Define `
                WriteWord64 c header dest 3],l,err))
         else
          (case encode_header c word64_tag 2 of
-          | NONE => (GiveUp,l,add_err err header_err)
+          | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
             (list_Seq [
                Assign 15 (real_addr c (adjust_var v1));
@@ -3008,10 +3016,10 @@ val def = assign_Define `
 val def = assign_Define `
   assign_FP_bop fpb (c:data_to_word$config) (secn:num)
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
-       (if ~c.has_fp_ops then (GiveUp,l,add_err err fp_err) else
+       (if ~c.has_fp_ops then (Halt 127w,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
-          | NONE => (GiveUp,l,add_err err header_err)
+          | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
             (list_Seq [
                Assign 3 (Load (Op Add
@@ -3025,7 +3033,7 @@ val def = assign_Define `
                WriteWord64 c header dest 3],l,err))
         else
          (case encode_header c word64_tag 2 of
-          | NONE => (GiveUp,l,add_err err header_err)
+          | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
             (list_Seq [
                Assign 15 (real_addr c (adjust_var v1));
@@ -3044,10 +3052,10 @@ val def = assign_Define `
 val def = assign_Define `
   assign_FP_uop fpu (c:data_to_word$config) (secn:num)
              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 =
-       (if ~c.has_fp_ops then (GiveUp,l,add_err err fp_err) else
+       (if ~c.has_fp_ops then (Halt 127w,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
-          | NONE => (GiveUp,l,add_err err header_err)
+          | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
             (list_Seq [
                Assign 3 (Load (Op Add
@@ -3058,7 +3066,7 @@ val def = assign_Define `
                WriteWord64 c header dest 3],l,err))
         else
          (case encode_header c word64_tag 2 of
-          | NONE => (GiveUp,l,add_err err header_err)
+          | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
             (list_Seq [
                Assign 15 (real_addr c (adjust_var v1));
@@ -3226,10 +3234,10 @@ Definition assign_def:
     | IntOp Mult => with_err err (arg2 args (assign_Mult c secn l dest names) (Skip,l))
     | IntOp Div => with_err err (arg2 args (assign_Div c secn l dest names) (Skip,l))
     | IntOp Mod => with_err err (arg2 args (assign_Mod c secn l dest names) (Skip,l))
-    | IntOp IntAnd => (GiveUp,l,add_err err «integer bitwise and is not supported»)
-    | IntOp IntOr => (GiveUp,l,add_err err «integer bitwise or is not supported»)
-    | IntOp IntXor => (GiveUp,l,add_err err «integer bitwise xor is not supported»)
-    | IntOp IntShift => (GiveUp,l,add_err err «integer shifts are not supported»)
+    | IntOp IntAnd => (Halt 127w,l,add_err err «integer bitwise and is not supported»)
+    | IntOp IntOr => (Halt 127w,l,add_err err «integer bitwise or is not supported»)
+    | IntOp IntXor => (Halt 127w,l,add_err err «integer bitwise xor is not supported»)
+    | IntOp IntShift => (Halt 127w,l,add_err err «integer shifts are not supported»)
     | IntOp (SmallLsl k) => with_err err (arg1 args (assign_SmallLsl c.arch_width k l dest) (Skip,l))
     | IntOp (SmallAsr k) => with_err err (arg1 args (assign_SmallAsr c.arch_width k l dest) (Skip,l))
     | WordOp (WordOpw W8 opw) => with_err err (arg2 args (assign_WordOpW8 opw c secn l dest names) (Skip,l))
@@ -3255,7 +3263,7 @@ End
 Definition force_thunk_def:
   force_thunk (c:data_to_word$config) secn (l:num) (err:mlstring option) ret loc v1 =
     (case encode_header c (8 + 6) 1 of
-     | NONE => (GiveUp,l,add_err err header_err)
+     | NONE => (Halt 127w,l,add_err err header_err)
      | SOME header =>
      If Test (adjust_var v1) (Imm 1)
        (case ret of

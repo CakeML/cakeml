@@ -141,8 +141,7 @@ Proof
       asmTheory.word_cmp_def,word_and_one_eq_0_iff |> SIMP_RULE (srw_ss()) []]
   \\ IF_CASES_TAC \\ fs []
   THEN1 (rw [] \\ qexists_tac `t` \\ fs [state_rel_def])
-  \\ rw []
-  \\ match_mp_tac evaluate_GiveUp \\ fs []
+  \\ rw [wordSemTheory.flush_state_def] \\ fs [state_rel_def]
 QED
 
 val get_var_get_real_addr_lemma =
@@ -330,7 +329,7 @@ QED
 Theorem assign_Install:
   (op = Install) ==> ^assign_thm_link_goal
 Proof
-  rpt strip_tac \\ drule (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -400,15 +399,8 @@ Proof
   \\ once_rewrite_tac [list_Seq_def] \\ eval_tac
   \\ fs [wordSemTheory.get_var_def,lookup_insert,wordSemTheory.get_var_imm_def]
   \\ IF_CASES_TAC THEN1
-   (qmatch_goalsub_abbrev_tac `GiveUp, t6`
-    \\ qsuff_tac `state_rel c l1 l2 x t6 NONE locs`
-    THEN1 (rw [] \\ imp_res_tac evaluate_GiveUp \\ fs [])
-    \\ fs [Abbr `t6`]
-    \\ full_simp_tac(srw_ss())[state_rel_def] \\ srw_tac[][]
-    \\ full_simp_tac(srw_ss())[lookup_insert,adjust_var_NEQ_1]
-    \\ full_simp_tac(srw_ss())[inter_insert,domain_lookup,
-         lookup_1_adjust_set,lookup_3_adjust_set,lookup_5_adjust_set]
-    \\ metis_tac [])
+   (fs [] \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` mp_tac
+    \\ simp [state_rel_def])
   \\ `LENGTH q2 <= t.data_buffer.space_left` by
    (pop_assum mp_tac
     \\ fs [asmTheory.word_cmp_def,WORD_LO,NOT_LESS]
@@ -468,15 +460,8 @@ Proof
   \\ once_rewrite_tac [list_Seq_def] \\ eval_tac
   \\ fs [wordSemTheory.get_var_def,lookup_insert,wordSemTheory.get_var_imm_def]
   \\ IF_CASES_TAC THEN1
-   (qmatch_goalsub_abbrev_tac `GiveUp, t6`
-    \\ qsuff_tac `state_rel c l1 l2 x t6 NONE locs`
-    THEN1 (rw [] \\ imp_res_tac evaluate_GiveUp \\ fs [])
-    \\ fs [Abbr `t6`]
-    \\ full_simp_tac(srw_ss())[state_rel_def] \\ srw_tac[][]
-    \\ full_simp_tac(srw_ss())[lookup_insert,adjust_var_NEQ_1]
-    \\ full_simp_tac(srw_ss())[inter_insert,domain_lookup,
-         lookup_1_adjust_set,lookup_3_adjust_set,lookup_5_adjust_set]
-    \\ metis_tac [])
+   (fs [] \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` mp_tac
+    \\ simp [state_rel_def])
   \\ `LENGTH bs <= t.code_buffer.space_left` by
    (pop_assum mp_tac
     \\ fs [asmTheory.word_cmp_def,WORD_LO,NOT_LESS]
@@ -692,7 +677,7 @@ QED
 Theorem assign_FFI:
    (?n. op = FFI n) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -936,7 +921,7 @@ Theorem assign_FFI_final:
      evaluate (FST (assign c n l err dest (FFI i) args names_opt),t) = (q,r) /\
      q <> SOME (Halt 1w) /\ r.ffi = t.ffi /\ q = SOME(FinalFFI f)
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]

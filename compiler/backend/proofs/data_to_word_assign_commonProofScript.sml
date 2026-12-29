@@ -687,7 +687,7 @@ Proof
       asmTheory.word_cmp_def,word_and_one_eq_0_iff |> SIMP_RULE (srw_ss()) []]
   \\ IF_CASES_TAC \\ fs []
   THEN1 (rw [] \\ qexists_tac `t` \\ fs [state_rel_def])
-  \\ rw [] \\ match_mp_tac evaluate_GiveUp \\ fs []
+  \\ rw [wordSemTheory.flush_state_def] \\ fs [state_rel_def]
 QED
 
 Theorem state_rel_get_var_Number_IMP_alt:
@@ -839,9 +839,9 @@ Theorem assign_goal = ASSUME
    do_app op vals x = Rval (v,s2) ==>
    ?q r.
      evaluate (FST (assign c n l err dest op args names_opt),t) = (q,r) ∧
-     (q = SOME (Halt 1w) ==>
-      r.ffi = t.ffi) ∧
-     (q <> SOME (Halt 1w) ==>
+     ((?w. q = SOME (Halt w)) ==>
+      r.ffi = t.ffi ∧ q <> SOME (Halt 0w)) ∧
+     ((!w. q <> SOME (Halt w)) ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE)``;
 
 val assign_thm_goal = concl assign_goal;
@@ -856,9 +856,9 @@ Theorem assign_link_goal = ASSUME
    do_app op vals x = Rval (v,s2) ==>
    ?q r.
      evaluate (FST (assign c n l err dest op args names_opt),t) = (q,r) ∧
-     (q = SOME (Halt 1w) ==>
-      r.ffi = t.ffi) ∧
-     (q <> SOME (Halt 1w) ==>
+     ((?w. q = SOME (Halt w)) ==>
+      r.ffi = t.ffi ∧ q <> SOME (Halt 0w)) ∧
+     ((!w. q <> SOME (Halt w)) ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE ∧
       ptr_eq_link c s2 r)``;
 
@@ -927,7 +927,7 @@ Theorem assign_ptr_eq_free:
 Proof
   strip_tac
   \\ simp [assign_def, all_assign_defs, arg1_def, arg2_def, arg3_def, arg4_def]
-  \\ simp [ptr_eq_free_def, oneline AssignCmp_def, SetBool_def, GiveUp_def,
+  \\ simp [ptr_eq_free_def, oneline AssignCmp_def, SetBool_def,
            BignumHalt_def, AllocVar_def, SilentFFI_def, list_Seq_ptr_eq_free,
            StoreEach_ptr_eq_free, Make_ptr_bits_code_def,
            StoreAnyConsts_ptr_eq_free, Maxout_bits_code_def,

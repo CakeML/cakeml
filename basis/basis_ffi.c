@@ -52,8 +52,9 @@
 #include <sys/mman.h> /* POSIX */
 #endif
 
-/* This flag is on by default. It catches CakeML's out-of-memory exit codes
- * and prints a helpful message to stderr.
+/* This flag is on by default. It makes the runtime print a message to
+ * stderr that explains why a CakeML program stopped with a nonzero exit
+ * code (see cml_exit below for the meaning of each code).
  * Note that this is not specified by the basis library.
  * */
 #define STDERR_MEM_EXHAUST
@@ -762,22 +763,48 @@ static long prevOcc = 0;
 static long numAllocBytes = 0;
 #endif
 
+/* The compiled program calls cml_exit when it halts. The exit codes are
+ * chosen by the compiler (see data_to_wordScript.sml and stack_allocScript.sml):
+ *     0  normal termination
+ *     1  heap space exhausted, including an allocation request that can
+ *        never fit (e.g. an array whose length is a bignum)
+ *     2  stack space exhausted
+ *     4  Eval: no space left in the code buffer for newly compiled code
+ *     5  Eval: no space left in the data buffer for newly compiled code
+ *   127  internal error: code that the compiler only generates for a
+ *        compile-time error (it reports the error and produces no program)
+ * Exit code 3 is used by this runtime for its own errors (cml_runtime_error
+ * and cml_err). A program that exits through the Runtime.exit FFI call
+ * (ffiexit) does not come through here: its exit code is the program's own. */
 void cml_exit(int arg) {
 
   #ifdef STDERR_MEM_EXHAUST
-  if (arg != 0) {
-    fprintf(stderr,"Program exited with nonzero exit code.\n");
+  switch (arg) {
+    case 0:
+      break;
+    case 1:
+      fprintf(stderr,"CakeML: heap space exhausted.\n");
+      break;
+    case 2:
+      fprintf(stderr,"CakeML: stack space exhausted.\n");
+      break;
+    case 4:
+      fprintf(stderr,"CakeML: Eval: no space left in the code buffer.\n");
+      break;
+    case 5:
+      fprintf(stderr,"CakeML: Eval: no space left in the data buffer.\n");
+      break;
+    case 127:
+      fprintf(stderr,"CakeML: internal error: reached code generated for a compile-time error.\n");
+      break;
+    default:
+      fprintf(stderr,"CakeML: program halted with exit code %d.\n",arg);
+      break;
   }
   #endif
 
   #ifdef DEBUG_FFI
   {
-    if(arg == 1) {
-      fprintf(stderr,"CakeML heap space exhausted.\n");
-    }
-    else if(arg == 2) {
-      fprintf(stderr,"CakeML stack space exhausted.\n");
-    }
     fprintf(stderr,"GCNum: %d, GCTime(us): %ld\n",numGC,microsecs);
     fprintf(stderr,"Total allocated heap data: %ld bytes\n",numAllocBytes);
   }

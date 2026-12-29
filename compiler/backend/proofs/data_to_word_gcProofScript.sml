@@ -7694,31 +7694,20 @@ Proof
   \\ rw [] \\ gvs [lookup_insert]
 QED
 
-Theorem evaluate_GiveUp:
+(* Halt 127w is the code generated for a compile-time error *)
+Theorem evaluate_Halt_127[simp]:
+  evaluate (Halt 127w,t) = (SOME (Halt 127w),flush_state T t)
+Proof
+  simp [wordSemTheory.evaluate_def]
+QED
+
+Theorem evaluate_Halt_err:
    state_rel c l1 l2 s (t:('a,'c,'ffi) wordSem$state) NONE locs ==>
-    ?r. evaluate (GiveUp,t) = (SOME (Halt 1w),r) /\
+    ?r. evaluate (Halt 127w,t) = (SOME (Halt 127w),r) /\
         r.ffi = s.ffi /\ t.ffi = s.ffi
 Proof
-  fs [integer_wordTheory.i2w_minus_1,GiveUp_def,wordSemTheory.evaluate_def,wordSemTheory.word_exp_def]
-  \\ strip_tac
-  \\ Cases_on `alloc (-1w) (adjust_sets (LN:num_set)) (set_var 1 (Word (-1w)) t)
-                  :'a result option # ('a,'c,'ffi) wordSem$state`
-  \\ fs [wordSemTheory.set_var_def,alloc_locals_insert_1]
-  \\ `-1w = alloc_size (dimword (:'a)):'a word` by
-   (fs [alloc_size_def,state_rel_def]
-    \\ fs [good_dimindex_def,dimword_def] \\ rw [])
-  \\ pop_assum (fn th => fs [th])
-  \\ drule (alloc_lemma |> Q.INST [`names`|->`LN`,`k`|->`dimword(:'a)`] |> GEN_ALL)
-  \\ fs [dataSemTheory.cut_env_def,set_var_def]
-  \\ Cases_on `q = SOME (Halt 1w)` \\ fs []
-  \\ CCONTR_TAC \\ fs []
-  \\ rpt var_eq_tac
+  rw [wordSemTheory.evaluate_def,wordSemTheory.flush_state_def]
   \\ fs [state_rel_def]
-  \\ fs [word_ml_inv_def,abs_ml_inv_def,unused_space_inv_def,heap_ok_def]
-  \\ imp_res_tac heap_lookup_SPLIT \\ fs [heap_length_APPEND]
-  \\ fs [heap_length_def,el_length_def]
-  \\ fs [good_dimindex_def,dimword_def] \\ rw []
-  \\ rfs [] \\ fs []
 QED
 
 Theorem insert_insert_3_1:
