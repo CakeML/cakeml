@@ -3,7 +3,7 @@
 *)
 Theory parserProg[no_sig_docs]
 Ancestors
-  cmlParse cmlPEG lexerProg ml_translator semanticPrimitives
+  cmlParse cmlPEG cmlPEGError lexerProg ml_translator semanticPrimitives
 Libs
   preamble ml_translatorLib
 
@@ -264,6 +264,45 @@ Proof
 QED
 
 val _ = update_precondition cml_parse_ntopleveldecs_pre_lemma;
+
+(* parsing: error messages *)
+
+val _ = cml_trans update_furthest_def;
+val _ = cml_trans is_running_def;
+
+Definition cml_coreloop_step_def:
+  cml_coreloop_step s = coreloop_step cmlPEG s
+End
+
+val def = cml_coreloop_step_def
+  |> SRULE [coreloop_step_def, INTRO_FLOOKUP, GSYM peg_cml_rules_def]
+  |> SRULE [cmlPEG_def];
+
+val _ = cml_auto_trans def;
+
+val def = furthest_failure_def
+  |> SRULE [furthest_loop_def, pnt_def, GSYM cml_coreloop_step_def];
+
+val _ = cml_auto_trans_pre "furthest_failure_pre" def;
+
+Theorem furthest_failure_pre_lemma[local]:
+  ∀n toks. furthest_failure_pre n toks = T
+Proof
+  rewrite_tac [fetch "-" "furthest_failure_pre_def"]
+  \\ rpt gen_tac
+  \\ simp [cml_coreloop_step_def, LAMBDA_PROD]
+  \\ qspecl_then [‘n’,‘toks’] mp_tac furthest_failure_total
+  \\ rewrite_tac [IS_SOME_EXISTS, pnt_def]
+QED
+
+val _ = update_precondition furthest_failure_pre_lemma;
+
+val _ = cml_trans path_to_string_def;
+val _ = cml_trans describe_token_def;
+val _ = cml_trans expected_def;
+val _ = cml_trans or_list_def;
+val _ = cml_trans error_message_def;
+val _ = cml_trans explain_failure_def;
 
 val r = cml_auto_trans parse_prog_def;
 val _ = null (hyp r) orelse failwith "unproved preconditions";

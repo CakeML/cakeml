@@ -7,7 +7,8 @@ struct
 datatype path = Mod of string * path | End
 
 datatype token =
-    WhitespaceT of int | NewlineT | LexErrorT
+    WhitespaceT of int | NewlineT
+  | LexErrorT of string (* explains the error *)
   | HashT | LparT | RparT | StarT | CommaT | ArrowT | DotsT | ColonT | SealT
   | SemicolonT | EqualsT | DarrowT | LbrackT | RbrackT | UnderbarT | LbraceT
   | BarT | RbraceT | AndT | AndalsoT | AsT | CaseT | DatatypeT

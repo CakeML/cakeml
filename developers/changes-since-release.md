@@ -4,6 +4,8 @@ Changes since release v3757:
 
 Double literals such as `4.0` and `~0.25` can now be written directly in CakeML source code. The lexer turns them into `word64` values, which become `Float64` literals, using `string_to_fp64` (in `basis/pure/ml_doubleScript.sml`), which is proved to round correctly (to nearest, ties to even). Digits are required on both sides of the decimal point, and exponents are not supported.
 
+Parse errors now point at the token where the parser got stuck and say what was expected there, e.g. `unexpected ';'; expected ')' or ','`. Previously most errors pointed at the start of the enclosing declaration and gave no reason. The lexer also explains its errors, e.g. `unterminated string literal`, and the locations it produces are now exact: columns used to drift within a line, and the end of a location is now its last character. The PEG machinery is unchanged: when parsing fails, `explain_failure` (in `compiler/parsing/cmlPEGErrorScript.sml`) runs the PEG again to find the failure that is furthest into the input.
+
 The lexer implementation `lexer_impl` and the s-expression parser now walk the input `mlstring` by index, instead of first exploding it into a list of characters.
 
 ## Basis library

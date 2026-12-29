@@ -209,7 +209,7 @@ End
 Definition parse_cml_input_def:
   parse_cml_input input =
     case parse_prog (lexer_impl input) of
-    | Failure l _ => INL («Parsing failed at » ^ locs_to_string input (SOME l))
+    | Failure l e => INL (parse_error_to_string input l e)
     | Success _ x _ => INR x
 End
 

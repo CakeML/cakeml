@@ -153,3 +153,84 @@ val _ = topdecs_fail [
   "x", "val x", "val = 1", "fun f = 1", "structure M = struct", "val x = 1 end",
   "open", "open m.val.x", "datatype t =", "exception foo", "val x = 1 )"
   ]
+
+(* ----------------------------------------------------------------------
+    Tests: error messages
+   ---------------------------------------------------------------------- *)
+
+fun hol_error s = let
+  val s_tm = stringSyntax.fromMLstring s
+  val res = “case parse_prog (lexer_fun ^s_tm) of
+             | Failure (Locs (POSN r c) _) e => SOME (SOME (r+1,c+1), e)
+             | Failure (Locs EOFpt _) e => SOME (NONE, e)
+             | _ => NONE” |> EVAL |> concl |> rhs
+  val (l,e) = res |> optionSyntax.dest_some |> pairSyntax.dest_pair
+  val loc = if optionSyntax.is_none l then "end of input" else
+    let val (r,c) = l |> optionSyntax.dest_some |> pairSyntax.dest_pair
+    in "line " ^ Int.toString (numSyntax.int_of_term r) ^
+       ", column " ^ Int.toString (numSyntax.int_of_term c) end
+  in "Parsing failed at " ^ loc ^ ": " ^ stringSyntax.fromHOLstring e end
+
+fun sml_error s =
+  (ignore (cmlParseML.parse_topdecs [QUOTE s]); "no error")
+  handle HOL_ERR e => Feedback.message_of e
+
+fun check_error (s,expected) = let
+  val expected = "Parsing failed at " ^ expected
+  val h = hol_error s
+  val m = sml_error s
+  in if h = expected andalso m = expected then () else
+       raise Fail ("Unexpected error message for: " ^ s ^
+                   "\nExpected: " ^ expected ^
+                   "\nHOL version: " ^ h ^ "\nSML version: " ^ m) end
+
+val _ = app check_error [
+  ("val x = (1 + );",
+   "line 1, column 14: unexpected ')'; expected an expression"),
+  ("val x = f (1 + );",
+   "line 1, column 16: unexpected ')'; expected an expression"),
+  ("val y = 1;\nval x = (1, 2;\nval z = 2;",
+   "line 2, column 14: unexpected ';'; expected ')' or ','"),
+  ("val x = if a then b;",
+   "line 1, column 20: unexpected ';'; expected 'else'"),
+  ("fun f x = let val a = 1 + in a end;",
+   "line 1, column 27: unexpected 'in'; expected an expression"),
+  ("fun f x = let val a = 1 in a",
+   "end of input: unexpected end of input; expected 'end' or ';'"),
+  ("fun f x = case x of A => 1 | => 2;",
+   "line 1, column 30: unexpected '=>'; expected a pattern"),
+  ("structure M = struct val x = 1 val = 2 end;",
+   "line 1, column 36: unexpected '='; expected a pattern"),
+  ("structure M = 3;",
+   "line 1, column 15: unexpected integer literal; expected 'struct'"),
+  ("val x = M.y then;",
+   "line 1, column 13: unexpected 'then'; expected ';' or a declaration"),
+  ("val x 'a = 1;",
+   "line 1, column 7: unexpected type variable 'a; expected ':' or '='"),
+  ("fun 3 = 3;",
+   "line 1, column 5: unexpected integer literal; expected an identifier"),
+  ("val M.x = 3;",
+   "line 1, column 5: unexpected 'M.x'; expected a pattern"),
+  ("val x = op 3;",
+   "line 1, column 12: unexpected integer literal; \
+   \expected an identifier or an operator"),
+  ("datatype t = a | B;",
+   "line 1, column 14: unexpected 'a'; expected a constructor name"),
+  ("type t = ;",
+   "line 1, column 10: unexpected ';'; expected a type"),
+  ("type t = int 3;",
+   "line 1, column 14: unexpected integer literal; \
+   \expected ';' or a declaration"),
+  ("val x = \"abc\nval y = 2;",
+   "line 1, column 9: unterminated string literal"),
+  ("val x = \"\\q\";",
+   "line 1, column 9: illegal escape sequence in string literal"),
+  ("val x = #\"ab\";",
+   "line 1, column 9: character literal must contain exactly one character"),
+  ("val x = 1 (* foo", "line 1, column 11: unterminated comment"),
+  ("val x = 1 *)", "line 1, column 11: unmatched end of comment"),
+  ("val x = #(foo;", "line 1, column 9: unterminated FFI name"),
+  ("val x = M.;", "line 1, column 9: expected a name after the dot"),
+  ("val x = 0w;", "line 1, column 9: expected digits after 0w"),
+  ("val x = \195\169;", "line 1, column 9: illegal character")
+  ]

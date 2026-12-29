@@ -5,7 +5,7 @@
 *)
 Theory cmlParse
 Ancestors
-  cmlPEG cmlPtreeConversion
+  cmlPEG cmlPEGError cmlPtreeConversion
 
 
 val _ = monadsyntax.temp_add_monadsyntax()
@@ -59,13 +59,13 @@ val _ = monadsyntax.declare_monad (
 val _ = monadsyntax.temp_enable_monad "pegresult"
 
 Definition optlift_def:
-  optlift NONE : α M = (λtoks. Failure (toks_to_loc toks) "Option = NONE") ∧
+  optlift NONE : α M = (λtoks. Failure (toks_to_loc toks) "parse-tree conversion failed") ∧
   optlift (SOME a) = λtoks. Success toks a NONE
 End
 
 Definition cmlParseExpr_def:
   cmlParseExpr = do
-    pts <- destResult o cmlpegexec nE;
+    pts <- explain_failure nE (destResult o cmlpegexec nE);
     pt <- optlift $ oHD pts;
     ast <- optlift $ ptree_Expr nE pt;
     return ast
@@ -80,7 +80,7 @@ End
 Definition parse_prog_def:
   parse_prog =
     do
-      pts <- cml_parse_nTopLevelDecs;
+      pts <- explain_failure nTopLevelDecs cml_parse_nTopLevelDecs;
       pt <- optlift $ oHD pts;
       optlift $ ptree_TopLevelDecs pt;
     od
