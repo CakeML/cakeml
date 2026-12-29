@@ -16,11 +16,17 @@ The assembler checks only the instructions that depend on label offsets when the
 
 StackLang and LabLang have new `Malloc` and `Free` instructions (#1612). `Malloc` takes an address from an oracle and succeeds if the span is aligned, inside a fixed arena, and disjoint from the current memory domain. `Free` removes a span recorded by `Malloc`. Both are compiled like FFI calls that target `malloc` and `free` via helpers in `basis_ffi.c`.
 
-The GC heap can now optionally be allocated with `malloc` and resized at runtime ("malloc mode"). It is selected with the new boolean data configuration field `malloc_heap` and the compiler flag `--malloc_heap=true`. The C runtime passes a minimum and a maximum size for a heap half (environment variables `CML_HEAP_MIN` and `CML_HEAP_MAX`, in MiB) in the last free stack slots; the boot code stores them in the new store names `HeapMin` and `HeapMax`, mallocs two heap halves of the minimum size, and uses the region given by `basis_ffi.c` only for the store and the stack. After a full GC the heap is resized when needed: if less than a quarter of the used space (or less than the allocation) is free, the half size doubles, capped at the maximum; if the heap is at most 1/8 full, the half size is halved, but not below the minimum. Resizing frees the unused half, mallocs a new half, copies the live data into it, frees the old half and mallocs a second new half. Malloc mode requires the simple (non-generational) GC. The top-level correctness theorem covers both modes, but there is no space-safety guarantee in malloc mode: running out of memory is just a resource limit. The default stays the fixed heap (`malloc_heap = F`), and the Pancake compiler always uses it.
+The GC heap can now optionally be allocated with `malloc` and resized at runtime ("malloc mode"). It is selected with the new boolean data configuration field `malloc_heap` and the compiler flag `--malloc_heap=true`. The C runtime passes a minimum and a maximum size for a heap half (environment variables `CML_HEAP_MIN` and `CML_HEAP_MAX`, in MiB) in the last free stack slots; the boot code stores them in the new store names `HeapMin` and `HeapMax`, mallocs two heap halves of the minimum size, and uses the region given by `basis_ffi.c` only for the store and the stack. After a full GC the heap is resized when needed: if less than a quarter of the used space (or less than the allocation) is free, the half size doubles, capped at the maximum, or grows further, to the used space after the allocation plus a quarter, if doubling leaves too little room for the allocation; if the heap is at most 1/8 full, the half size is halved, but not below the minimum. Resizing frees the unused half, mallocs a new half, copies the live data into it, frees the old half and mallocs a second new half. Malloc mode requires the simple (non-generational) GC. The top-level correctness theorem covers both modes, but there is no space-safety guarantee in malloc mode: running out of memory is just a resource limit. The default stays the fixed heap (`malloc_heap = F`), and the Pancake compiler always uses it.
 
 The between-instruction interference oracle `next_interfer` has been removed from the machine configuration in targetSem (#1612). It was a nice idea, but was never really used.
 
 The space cost semantics of DataLang (`safe_for_space`) has been removed, together with the theorems built on it. The stack cost semantics of wordLang is unchanged.
+
+The compiler backend now reports errors as messages: `backend$compile` returns either an error message or the compiled program. `data_to_word` reports what it cannot compile (e.g. a floating-point operation on a target without FP support, or tail modulo cons with the generational GC), and `lab_to_target` reports why assembly failed (e.g. a call to an FFI that is not in the configured list of FFI names). The `cake` executable prints the message; in the REPL, such an error rejects the input with a compile error and the REPL continues. The in-logic compiler evaluation (`eval_cake`) prints it too.
+
+`source_to_flat` inlines the basis wrappers of floating-point operations (e.g. `Double.fma`) at each use, so wrappers that are not used produce no code.
+
+`GiveUp` is gone. StackLang's `Halt` and a new WordLang `Halt` take a `word8` exit code, and WordLang's `NotEnoughSpace` result is now `Halt 1w`. The generated code exits with 1 when the heap is exhausted (including allocations that can never fit), 2 when the stack is exhausted, and 4 or 5 when Eval has no space left in its code or data buffer; 127 marks code for a compile-time error, which is never run because compilation then fails. `cml_exit` in `basis_ffi.c` prints a message for each code.
 
 ## Pancake
 
@@ -44,6 +50,8 @@ Functions passed as arguments can now have preconditions, which replaces the tra
 ## Build infrastructure
 
 -Wall -Wextra -Werror -Wno-unused-parameter have been added to CFLAGS, which are now also used more.
+
+The bootstrap translation of the type inferencer (`inferProg`) translates `constrain_op` from its case form, which cuts that theory's build time from about 22 to 9 minutes.
 
 ## Proof engineering and tooling
 
