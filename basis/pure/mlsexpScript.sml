@@ -223,13 +223,518 @@ Proof
   EVAL_TAC
 QED
 
-(* Function for parsing in the style of the Standard ML basis library. *)
+Theorem read_string_aux_suffix[local]:
+  ∀input acc s rest.
+    read_string_aux input acc = INR (s,rest) ⇒ IS_SUFFIX input rest
+Proof
+  ho_match_mp_tac read_string_aux_ind \\ rpt conj_tac
+  >- simp [read_string_aux_def]
+  \\ rpt gen_tac \\ strip_tac \\ rpt gen_tac
+  \\ simp [Once read_string_aux_def]
+  \\ rw [] \\ gvs [AllCaseEqs()]
+  \\ simp [IS_SUFFIX_CONS]
+QED
+
+Theorem read_symbol_suffix[local]:
+  ∀input acc s rest.
+    read_symbol input acc = (s,rest) ⇒ IS_SUFFIX input rest
+Proof
+  Induct \\ rw [read_symbol_def] \\ res_tac \\ simp [IS_SUFFIX_CONS]
+QED
+
+Theorem lex_aux_suffix[local]:
+  ∀depth input acc toks rest.
+    lex_aux depth input acc = INR (toks,rest) ⇒ IS_SUFFIX input rest
+Proof
+  ho_match_mp_tac lex_aux_ind \\ rw []
+  \\ gvs [lex_aux_def, AllCaseEqs(), read_string_def]
+  \\ imp_res_tac read_string_aux_suffix
+  \\ imp_res_tac read_symbol_suffix
+  \\ imp_res_tac IS_SUFFIX_TRANS
+  \\ simp [IS_SUFFIX_CONS, IS_SUFFIX_REFL]
+QED
+
+(* The rest that parse returns is what is left of the input. *)
+Theorem parse_suffix:
+  parse input = INR (x,rest) ⇒ IS_SUFFIX input rest
+Proof
+  rw [parse_def, lex_def, AllCaseEqs()] \\ imp_res_tac lex_aux_suffix
+QED
+
+(* Function for parsing in the style of the Standard ML basis library.
+   Only whitespace is allowed after the s-expression. *)
 Definition fromString_def:
   fromString (input: mlstring) : sexp option =
     case parse (explode input) of
     | INL _ => NONE
-    | INR (se, _) => SOME se
+    | INR (se, rest) => if EVERY isSpace rest then SOME se else NONE
 End
+
+(*--------------------------------------------------------------*
+   Parsing by index
+ *--------------------------------------------------------------*)
+
+Definition sexp_escape_def:
+  sexp_escape e =
+    if e = #"\\" then SOME #"\\" else
+    if e = #"\"" then SOME #"\"" else
+    if e = #"0" then SOME #"\000" else
+    if e = #"n" then SOME #"\n" else
+    if e = #"r" then SOME #"\r" else
+    if e = #"t" then SOME #"\t" else NONE
+End
+
+(* Reads a string literal from index i, and returns the index after its closing
+   quote. The content is collected as chunks of the input: acc has the finished
+   ones in reverse order, and the current one is from index k up to index i. *)
+Definition sexp_string_impl_def:
+  sexp_string_impl s k i acc =
+    if strlen s ≤ i then
+      INL «read_string_aux: unterminated string literal»
+    else
+      let c = strsub s i in
+        if c = #"\"" then
+          let chunk = substring s k (i - k) in
+            INR (if NULL acc then chunk else concat (REVERSE (chunk::acc)),
+                 i + 1)
+        else if c ≠ #"\\" then sexp_string_impl s k (i + 1) acc else
+        if strlen s ≤ i + 1 then
+          INL «read_string_aux: unterminated string literal»
+        else
+          case sexp_escape (strsub s (i + 1)) of
+          | NONE => INL «read_string_aux: unrecognised escape»
+          | SOME e =>
+              sexp_string_impl s (i + 2) (i + 2n)
+                (chr_to_str e :: substring s k (i - k) :: acc)
+Termination
+  WF_REL_TAC ‘measure (λ(s,k,i,acc). strlen s - i)’
+End
+
+Definition is_symbol_end_def:
+  is_symbol_end c ⇔ c = #")" ∨ isSpace c
+End
+
+(* The first index from i on that has a closing parenthesis or whitespace, or
+   the length of s if there is none. *)
+Definition symbol_end_def:
+  symbol_end s i =
+    case str_findi is_symbol_end i s of
+    | NONE => strlen s
+    | SOME j => j
+End
+
+Theorem symbol_end_bounds:
+  i ≤ strlen s ⇒ i ≤ symbol_end s i ∧ symbol_end s i ≤ strlen s
+Proof
+  rw [symbol_end_def] \\ CASE_TAC \\ imp_res_tac str_findi_range \\ gvs []
+QED
+
+Theorem sexp_string_impl_bounds[local]:
+  ∀s k i acc x j.
+    sexp_string_impl s k i acc = INR (x,j) ⇒ i < j ∧ j ≤ strlen s
+Proof
+  ho_match_mp_tac sexp_string_impl_ind \\ rpt gen_tac \\ strip_tac
+  \\ simp [Once sexp_string_impl_def] \\ rw [] \\ gvs [AllCaseEqs()]
+QED
+
+(* xs is the content, in reverse order, of the innermost open parenthesis;
+   st has the content of the enclosing ones. *)
+Definition parse_sexp_aux_def:
+  parse_sexp_aux s i xs st =
+    if strlen s ≤ i then
+      INL (if NULL st then «parse: empty input»
+           else «lex_aux: missing closing parenthesis»)
+    else
+      let c = strsub s i in
+        if isSpace c then parse_sexp_aux s (i + 1) xs st
+        else if c = #"(" then parse_sexp_aux s (i + 1) [] (xs::st)
+        else if c = #")" then
+          case st of
+          | [] => INL «lex_aux: too many closing parenthesis»
+          | ys::st =>
+              let e = Expr (REVERSE xs) in
+                if NULL st then INR (e, i + 1)
+                else parse_sexp_aux s (i + 1) (e::ys) st
+        else if c = #"\"" then
+          case sexp_string_impl s (i + 1) (i + 1) [] of
+          | INL msg => INL msg
+          | INR (a,j) =>
+              if NULL st then INR (Atom a, j)
+              else parse_sexp_aux s j (Atom a::xs) st
+        else
+          let j = symbol_end s (i + 1) in
+          let a = Atom (substring s i (j - i)) in
+            if NULL st then INR (a, j) else parse_sexp_aux s j (a::xs) st
+Termination
+  WF_REL_TAC ‘measure (λ(s,i,xs,st). strlen s - i)’ \\ rw []
+  \\ imp_res_tac sexp_string_impl_bounds \\ simp []
+  \\ ‘i + 1 ≤ strlen s’ by simp []
+  \\ imp_res_tac symbol_end_bounds \\ simp []
+End
+
+(* Parses one s-expression from index i, and returns the index after it. *)
+Definition parse_sexp_impl_def:
+  parse_sexp_impl s i = parse_sexp_aux s i [] []
+End
+
+(* Parses a string that has one s-expression, and whitespace around it. *)
+Definition parse_sexp_whole_def:
+  parse_sexp_whole s =
+    case parse_sexp_impl s 0 of
+    | INL msg => INL msg
+    | INR (x,j) =>
+        case str_findi (λc. ¬isSpace c) j s of
+        | NONE => INR x
+        | SOME _ => INL «unexpected input after s-expression»
+End
+
+(* parse_sexp_impl computes parse *)
+
+Theorem explode_substring[local]:
+  explode (substring s i n) = TAKE n (DROP i (explode s))
+Proof
+  Cases_on ‘s’ \\ rw [substring_def]
+  \\ simp [SEG_TAKE_DROP, TAKE_LENGTH_TOO_LONG, DROP_LENGTH_TOO_LONG]
+QED
+
+Theorem DROP_explode_CONS[local]:
+  i < strlen s ⇒
+  DROP i (explode s) = strsub s i :: DROP (i + 1) (explode s)
+Proof
+  Cases_on ‘s’ \\ rw [] \\ irule DROP_EL_CONS \\ simp []
+QED
+
+Theorem DROP_explode_NIL[local]:
+  strlen s ≤ i ⇒ DROP i (explode s) = []
+Proof
+  Cases_on ‘s’ \\ rw [DROP_LENGTH_TOO_LONG]
+QED
+
+Theorem symbol_end_step[local]:
+  i < strlen s ⇒
+  symbol_end s i =
+    if is_symbol_end (strsub s i) then i else symbol_end s (i + 1)
+Proof
+  strip_tac \\ rewrite_tac [symbol_end_def]
+  \\ CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [str_findi_def])) \\ rw []
+QED
+
+Theorem read_symbol_symbol_end[local]:
+  ∀n s i acc.
+    strlen s - i = n ∧ i ≤ strlen s ⇒
+    read_symbol (DROP i (explode s)) acc =
+      (implode (REVERSE acc ++
+                TAKE (symbol_end s i - i) (DROP i (explode s))),
+       DROP (symbol_end s i) (explode s))
+Proof
+  Induct \\ rpt strip_tac
+  >- (
+    ‘symbol_end s i = strlen s’
+      by (imp_res_tac symbol_end_bounds \\ simp [])
+    \\ simp [DROP_explode_NIL, read_symbol_def])
+  \\ ‘i < strlen s’ by simp []
+  \\ drule_then assume_tac DROP_explode_CONS
+  \\ drule_then assume_tac symbol_end_step
+  \\ Cases_on ‘is_symbol_end (strsub s i)’
+  >- gvs [read_symbol_def, is_symbol_end_def]
+  \\ last_x_assum $ qspecl_then [‘s’,‘i + 1’,‘strsub s i::acc’] mp_tac
+  \\ qspecl_then [‘s’,‘i + 1’] mp_tac (GEN_ALL symbol_end_bounds)
+  \\ gvs [read_symbol_def, is_symbol_end_def, TAKE_def]
+QED
+
+Theorem TAKE_DROP_SNOC[local]:
+  k ≤ i ∧ i < strlen s ⇒
+  TAKE (i + 1 - k) (DROP k (explode s)) =
+  TAKE (i - k) (DROP k (explode s)) ++ [strsub s i]
+Proof
+  Cases_on ‘s’ \\ rw []
+  \\ ‘i + 1 - k = (i - k) + 1’ by simp []
+  \\ asm_rewrite_tac []
+  \\ DEP_REWRITE_TAC [TAKE_EL_SNOC] \\ simp [EL_DROP, SNOC_APPEND]
+QED
+
+Theorem sexp_string_impl_thm[local]:
+  ∀s k i acc.
+    k ≤ i ⇒
+    case sexp_string_impl s k i acc of
+    | INL msg =>
+        ∃rest. read_string_aux (DROP i (explode s))
+                 (REVERSE (FLAT (MAP explode (REVERSE acc)) ++
+                           TAKE (i - k) (DROP k (explode s)))) = INL (msg,rest)
+    | INR (x,j) =>
+        read_string_aux (DROP i (explode s))
+          (REVERSE (FLAT (MAP explode (REVERSE acc)) ++
+                    TAKE (i - k) (DROP k (explode s)))) =
+        INR (x, DROP j (explode s))
+Proof
+  ho_match_mp_tac sexp_string_impl_ind \\ rw []
+  \\ once_rewrite_tac [sexp_string_impl_def]
+  \\ Cases_on ‘strlen s ≤ i’
+  >- simp [DROP_explode_NIL, read_string_aux_def]
+  \\ ‘DROP i (explode s) = strsub s i :: DROP (i + 1) (explode s)’
+    by (irule DROP_explode_CONS \\ simp [])
+  \\ gvs [read_string_aux_def]
+  \\ Cases_on ‘strsub s i = #"\""’
+  >- (
+    rw [concat_thm, explode_substring]
+    \\ gvs [NULL_EQ, GSYM explode_substring])
+  \\ reverse (Cases_on ‘strsub s i = #"\\"’)
+  >- gvs [TAKE_DROP_SNOC, REVERSE_APPEND]
+  \\ gvs []
+  \\ Cases_on ‘strlen s ≤ i + 1’
+  >- simp [DROP_explode_NIL, read_string_aux_def]
+  \\ ‘DROP (i + 1) (explode s) = strsub s (i + 1) :: DROP (i + 2) (explode s)’
+    by (qspecl_then [‘s’,‘i + 1’] mp_tac (GEN_ALL DROP_explode_CONS)
+        \\ simp [])
+  \\ gvs [explode_substring, REVERSE_APPEND]
+  \\ Cases_on ‘sexp_escape (strsub s (i + 1))’
+  \\ gvs [sexp_escape_def, AllCaseEqs()]
+QED
+
+(* what parse_aux makes of the tokens that have been read, given the
+   content xs and st of the open parentheses *)
+Definition parse_aux_unwind_def:
+  parse_aux_unwind xs [] ys s = REVERSE xs ++ ys ∧
+  parse_aux_unwind xs (f::fs) ys s =
+    case s of
+    | [] => []
+    | z::zs => parse_aux_unwind f fs (Expr (REVERSE xs ++ ys)::z) zs
+End
+
+Theorem parse_aux_unwind_CONS[local]:
+  parse_aux_unwind (x::xs) st ys s = parse_aux_unwind xs st (x::ys) s
+Proof
+  Cases_on ‘st’ \\ simp [parse_aux_unwind_def]
+  \\ once_rewrite_tac [GSYM APPEND_ASSOC] \\ simp []
+QED
+
+Theorem parse_sexp_aux_thm[local]:
+  ∀s i xs st toks.
+    (∀ys s.
+       LENGTH st ≤ LENGTH s ⇒
+       parse_aux toks ys s = parse_aux_unwind xs st ys s) ∧
+    LAST (xs::st) = [] ⇒
+    parse_sexp_aux s i xs st =
+      case lex_aux (LENGTH st) (DROP i (explode s)) toks of
+      | INL (msg,_) => INL msg
+      | INR (toks,rest) =>
+          case parse_aux toks [] [] of
+          | [] => INL «parse: empty input»
+          | (v::_) => INR (v, strlen s - LENGTH rest)
+Proof
+  ho_match_mp_tac parse_sexp_aux_ind \\ rw []
+  \\ once_rewrite_tac [parse_sexp_aux_def]
+  \\ Cases_on ‘strlen s ≤ i’
+  >- (
+    Cases_on ‘st’
+    \\ gvs [DROP_explode_NIL, lex_aux_def, parse_aux_unwind_def])
+  \\ ‘DROP i (explode s) = strsub s i :: DROP (i + 1) (explode s)’
+    by (irule DROP_explode_CONS \\ simp [])
+  \\ gvs [lex_aux_def]
+  \\ Cases_on ‘isSpace (strsub s i)’
+  >- gvs []
+  \\ Cases_on ‘strsub s i = #"("’
+  >- (
+    gvs [ADD1]
+    \\ first_x_assum irule \\ rw []
+    \\ rename1 ‘parse_aux _ _ stk’ \\ Cases_on ‘stk’
+    \\ gvs [parse_aux_def, parse_aux_unwind_def])
+  \\ Cases_on ‘strsub s i = #")"’
+  >- (
+    namedCases_on ‘st’ ["","ys st1"] \\ gvs []
+    \\ Cases_on ‘st1’
+    \\ gvs [parse_aux_def, parse_aux_unwind_def, parse_aux_unwind_CONS])
+  \\ Cases_on ‘strsub s i = #"\""’
+  >- (
+    qspecl_then [‘s’,‘i + 1’,‘i + 1’,‘[]’] mp_tac sexp_string_impl_thm
+    \\ simp [read_string_def]
+    \\ namedCases_on ‘sexp_string_impl s (i + 1) (i + 1) []’ ["msg","res"]
+    >- (rw [] \\ simp [])
+    \\ PairCases_on ‘res’ \\ simp [] \\ strip_tac
+    \\ imp_res_tac sexp_string_impl_bounds
+    \\ Cases_on ‘st’ >- simp [parse_aux_def]
+    \\ gvs [] \\ first_x_assum irule \\ rw []
+    \\ simp [parse_aux_def, parse_aux_unwind_CONS])
+  \\ ‘i + 1 ≤ strlen s’ by simp []
+  \\ drule_then strip_assume_tac symbol_end_bounds
+  \\ ‘read_symbol (DROP (i + 1) (explode s)) [strsub s i] =
+      (substring s i (symbol_end s (i + 1) - i),
+       DROP (symbol_end s (i + 1)) (explode s))’ by (
+    simp [read_symbol_symbol_end]
+    \\ rewrite_tac [GSYM explode_11, explode_substring]
+    \\ simp [TAKE_def])
+  \\ gvs []
+  \\ Cases_on ‘st’ >- simp [parse_aux_def]
+  \\ gvs [] \\ first_x_assum irule \\ rw []
+  \\ simp [parse_aux_def, parse_aux_unwind_CONS]
+QED
+
+Theorem parse_sexp_impl_thm:
+  parse_sexp_impl s i =
+    case parse (DROP i (explode s)) of
+    | INL (msg,_) => INL msg
+    | INR (x,rest) => INR (x, strlen s - LENGTH rest)
+Proof
+  simp [parse_sexp_impl_def, parse_def, lex_def]
+  \\ qspecl_then [‘s’,‘i’,‘[]’,‘[]’,‘[]’] mp_tac parse_sexp_aux_thm
+  \\ simp [parse_aux_def, parse_aux_unwind_def] \\ rw []
+  \\ rpt (CASE_TAC \\ gvs [])
+QED
+
+(* The returned index is after the start index, and what is left of the input
+   from there is what parse returns. *)
+Theorem parse_sexp_impl_INR:
+  parse_sexp_impl s i = INR (x,j) ⇒
+  i < j ∧ j ≤ strlen s ∧
+  parse (DROP i (explode s)) = INR (x, DROP j (explode s))
+Proof
+  simp [parse_sexp_impl_thm, AllCaseEqs()] \\ strip_tac \\ gvs []
+  \\ drule parse_IMP_LENGTH_LESS
+  \\ drule parse_suffix
+  \\ simp [IS_SUFFIX_APPEND]
+  \\ disch_then $ qx_choose_then ‘pre’ assume_tac \\ strip_tac
+  \\ ‘LENGTH (DROP i (explode s)) = LENGTH pre + LENGTH rest’
+    by asm_rewrite_tac [LENGTH_APPEND]
+  \\ ‘DROP (LENGTH pre) (DROP i (explode s)) = rest’
+    by asm_rewrite_tac [DROP_LENGTH_APPEND]
+  \\ ‘strlen s - LENGTH rest = LENGTH pre + i’ by fs []
+  \\ fs [DROP_DROP_T]
+QED
+
+Theorem str_findi_not_space[local]:
+  ∀n s i.
+    strlen s - i = n ⇒
+    (str_findi (λc. ¬isSpace c) i s = NONE ⇔ EVERY isSpace (DROP i (explode s)))
+Proof
+  Induct \\ rpt strip_tac \\ simp [Once str_findi_def]
+  >- simp [DROP_explode_NIL]
+  \\ ‘i < strlen s’ by simp []
+  \\ drule_then assume_tac DROP_explode_CONS
+  \\ rw []
+QED
+
+Theorem parse_sexp_whole_thm:
+  parse_sexp_whole s =
+    case parse (explode s) of
+    | INL (msg,_) => INL msg
+    | INR (x,rest) =>
+        if EVERY isSpace rest then INR x
+        else INL «unexpected input after s-expression»
+Proof
+  simp [parse_sexp_whole_def]
+  \\ namedCases_on ‘parse_sexp_impl s 0’ ["msg","res"]
+  >- gvs [parse_sexp_impl_thm, AllCaseEqs()]
+  \\ PairCases_on ‘res’
+  \\ drule_then strip_assume_tac parse_sexp_impl_INR
+  \\ gvs [GSYM str_findi_not_space]
+  \\ Cases_on ‘str_findi (λc. ¬isSpace c) res1 s’ \\ simp []
+QED
+
+Theorem fromString_eq_parse_sexp_whole:
+  fromString s =
+    case parse_sexp_whole s of
+    | INL _ => NONE
+    | INR x => SOME x
+Proof
+  rw [fromString_def, parse_sexp_whole_thm]
+  \\ rpt (CASE_TAC \\ gvs [])
+QED
+
+(* parse reports empty input exactly when there is only whitespace *)
+
+Theorem sexp_string_impl_not_empty[local]:
+  ∀s k i acc. sexp_string_impl s k i acc ≠ INL «parse: empty input»
+Proof
+  ho_match_mp_tac sexp_string_impl_ind \\ rw []
+  \\ simp [Once sexp_string_impl_def] \\ rw [] \\ gvs []
+  \\ CASE_TAC \\ gvs []
+QED
+
+Theorem parse_sexp_aux_not_empty[local]:
+  ∀s i xs st.
+    st ≠ [] ⇒ parse_sexp_aux s i xs st ≠ INL «parse: empty input»
+Proof
+  ho_match_mp_tac parse_sexp_aux_ind \\ rpt gen_tac \\ strip_tac
+  \\ once_rewrite_tac [parse_sexp_aux_def]
+  \\ Cases_on ‘st’ \\ gvs []
+  \\ rw [] \\ gvs [NULL_EQ]
+  \\ namedCases_on ‘sexp_string_impl s (i + 1) (i + 1) []’ ["msg","res"]
+  >- (strip_tac \\ gvs [sexp_string_impl_not_empty])
+  \\ PairCases_on ‘res’ \\ gvs []
+QED
+
+Theorem parse_sexp_aux_empty[local]:
+  ∀n s i xs.
+    strlen s - i = n ∧
+    parse_sexp_aux s i xs [] = INL «parse: empty input» ⇒
+    EVERY isSpace (DROP i (explode s))
+Proof
+  Induct \\ rpt strip_tac
+  >- simp [DROP_explode_NIL]
+  \\ ‘i < strlen s’ by simp []
+  \\ drule_then assume_tac DROP_explode_CONS
+  \\ qpat_x_assum ‘parse_sexp_aux _ _ _ _ = _’ mp_tac
+  \\ simp [Once parse_sexp_aux_def]
+  \\ rw [parse_sexp_aux_not_empty]
+  >- (first_x_assum irule \\ simp [] \\ first_assum $ irule_at Any)
+  \\ gvs [AllCaseEqs(), sexp_string_impl_not_empty]
+QED
+
+Theorem lex_aux_spaces:
+  ∀t rest ts depth.
+    EVERY isSpace t ⇒
+    lex_aux depth (t ++ rest) ts = lex_aux depth rest ts
+Proof
+  Induct \\ rw [] \\ simp [Once lex_aux_def]
+QED
+
+Theorem lex_spaces:
+  EVERY isSpace s ⇒ lex s = INR ([],[])
+Proof
+  strip_tac
+  \\ drule_then (qspec_then ‘[]’ assume_tac) lex_aux_spaces
+  \\ gvs [lex_def, lex_aux_def]
+QED
+
+Theorem parse_empty:
+  parse s = INL («parse: empty input»,rest) ⇔ EVERY isSpace s ∧ rest = []
+Proof
+  reverse eq_tac
+  >- simp [parse_def, lex_spaces, parse_aux_def]
+  \\ strip_tac
+  \\ qspecl_then [‘implode s’,‘0’] mp_tac (GEN_ALL parse_sexp_impl_thm)
+  \\ simp [parse_sexp_impl_def] \\ strip_tac
+  \\ imp_res_tac parse_sexp_aux_empty
+  \\ gvs [parse_def, lex_spaces, parse_aux_def]
+QED
+
+Theorem test_parse_sexp_impl[local]:
+  parse_sexp_impl «(a b) (c)» 0 = INR (Expr [Atom «a»; Atom «b»], 5) ∧
+  parse_sexp_impl «(a b) (c)» 5 = INR (Expr [Atom «c»], 9) ∧
+  parse_sexp_impl «(a b) (c)» 9 = INL «parse: empty input» ∧
+  parse_sexp_impl «ab \"c\\n\" d» 0 = INR (Atom «ab», 2) ∧
+  parse_sexp_impl «ab \"c\\n\" d» 2 = INR (Atom «c\n», 8) ∧
+  parse_sexp_impl «a» 5 = INL «parse: empty input» ∧
+  parse_sexp_impl «\"\"» 0 = INR (Atom «», 2) ∧
+  parse_sexp_impl «(a b» 0 = INL «lex_aux: missing closing parenthesis» ∧
+  parse_sexp_impl «)» 0 = INL «lex_aux: too many closing parenthesis» ∧
+  parse_sexp_impl «\"a» 0 =
+    INL «read_string_aux: unterminated string literal» ∧
+  parse_sexp_impl «\"\\x\"» 0 = INL «read_string_aux: unrecognised escape»
+Proof
+  EVAL_TAC
+QED
+
+Theorem test_fromString[local]:
+  fromString «(a b)» = SOME (Expr [Atom «a»; Atom «b»]) ∧
+  fromString « (a b) \r\n» = SOME (Expr [Atom «a»; Atom «b»]) ∧
+  fromString «(a b) junk» = NONE ∧
+  fromString «(a b))» = NONE ∧
+  fromString «a b» = NONE ∧
+  parse_sexp_whole «a b» = INL «unexpected input after s-expression»
+Proof
+  EVAL_TAC
+QED
 
 (*--------------------------------------------------------------*
    Pretty printing of str_tree
@@ -507,14 +1012,6 @@ Proof
   \\ fs []
 QED
 
-Theorem lex_aux_spaces:
-  ∀t rest ts depth.
-    EVERY isSpace t ⇒
-    lex_aux depth (t ++ rest) ts = lex_aux depth rest ts
-Proof
-  Induct \\ rw [] \\ simp [Once lex_aux_def]
-QED
-
 Theorem lex_aux_sexp2tree:
   (∀x s ts depth m n indent.
      (s ≠ "" ⇒ isSpace (HD s) ∨ HD s = #")") ∧
@@ -708,5 +1205,6 @@ Theorem fromString_sexp_to_pretty_string:
   fromString (sexp_to_pretty_string x) = SOME x
 Proof
   fs [fromString_def,AllCaseEqs(),PULL_EXISTS]
-  \\ qspec_then ‘[]’ mp_tac parse_sexp_to_pretty_string \\ fs []
+  \\ qspec_then ‘[]’ mp_tac parse_sexp_to_pretty_string
+  \\ simp [EVAL “isSpace #"\n"”]
 QED

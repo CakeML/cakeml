@@ -7,7 +7,7 @@
 Theory compiler
 Ancestors
   compiler_common cmlParse infer backend_passes mlint basisProg
-  mlsexp ast_sexp sexp_impl
+  mlsexp ast_sexp
 Libs
   preamble
 
@@ -198,7 +198,7 @@ End
 Definition parse_sexp_input_def:
   parse_sexp_input input =
     let err = «Parsing of sexp syntax failed: » in
-      case parse_sexp_impl input of
+      case parse_sexp_whole input of
       | INL perr => INL (err ^ perr)
       | INR x =>
         case ast_sexp$to_dec_list x of
