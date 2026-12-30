@@ -484,7 +484,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ Cases_on `b`
@@ -613,7 +613,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]
@@ -914,7 +914,7 @@ Proof[exclude_simps = INT_OF_NUM NUM_EQ0]
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]
@@ -1403,7 +1403,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [do_app]
@@ -1468,7 +1468,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]
@@ -1648,7 +1648,7 @@ Proof
 QED
 
 val assign_WordOp64 =
-  ``assign c n l dest (WordOp (WordOpw W64 opw)) [e1; e2] names_opt``
+  ``assign c n l err dest (WordOp (WordOpw W64 opw)) [e1; e2] names_opt``
   |> SIMP_CONV (srw_ss()) [assign_def]
 
 Theorem mw2n_2_IMP:
@@ -1828,7 +1828,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]
@@ -1942,7 +1942,7 @@ QED
 Theorem assign_WordShiftW8:
   (∃sh n. op = WordOp (WordShift W8 sh n)) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ asm_rewrite_tac [] \\ pop_assum kall_tac
   \\ rpt_drule0 state_rel_cut_IMP
@@ -2321,7 +2321,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]
@@ -2730,7 +2730,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]
@@ -2802,7 +2802,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]
@@ -2903,20 +2903,20 @@ Proof
 QED
 
 val assign_FP_cmp = SIMP_CONV (srw_ss()) [assign_def]
-  ``((assign (c:data_to_word$config) (secn:num) (l:num) (dest:num) (WordOp (FP_cmp fpc))
-       (args:num list) (names:num_set option)):wordLang$prog # num)``;
+  ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_cmp fpc))
+       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
 
 val assign_FP_top = SIMP_CONV (srw_ss()) [assign_def]
-  ``((assign (c:data_to_word$config) (secn:num) (l:num) (dest:num) (WordOp (FP_top fpt))
-       (args:num list) (names:num_set option)):wordLang$prog # num)``;
+  ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_top fpt))
+       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
 
 val assign_FP_bop = SIMP_CONV (srw_ss()) [assign_def]
-  ``((assign (c:data_to_word$config) (secn:num) (l:num) (dest:num) (WordOp (FP_bop fpb))
-       (args:num list) (names:num_set option)):wordLang$prog # num)``;
+  ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_bop fpb))
+       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
 
 val assign_FP_uop = SIMP_CONV (srw_ss()) [assign_def]
-  ``((assign (c:data_to_word$config) (secn:num) (l:num) (dest:num) (WordOp (FP_uop fpu))
-       (args:num list) (names:num_set option)):wordLang$prog # num)``;
+  ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_uop fpu))
+       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
 
 Theorem w2w_select_id:
    dimindex (:'a) = 64 ==>
@@ -2977,7 +2977,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]
@@ -3077,7 +3077,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]
@@ -3206,7 +3206,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]
@@ -3316,7 +3316,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs[do_app,oneline do_word_app_def]

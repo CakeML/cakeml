@@ -108,7 +108,7 @@ Theorem compile_correct_gen_determ[local]:
     case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics st prelude input = CannotParse
     | M_failure (TypeError e) => semantics st prelude input = IllTyped
-    | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
+    | M_failure (BackendError _) => T
     | M_failure (ConfigError e) => T (* configuration string is malformed *)
     | M_success (code,data,c) =>
       ∃behaviours source_decs.
@@ -191,7 +191,7 @@ Theorem compile_correct_gen:
     case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics st prelude input = CannotParse
     | M_failure (TypeError e) => semantics st prelude input = IllTyped
-    | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
+    | M_failure (BackendError _) => T
     | M_failure (ConfigError e) => T (* configuration string is malformed *)
     | M_success (code,data,c) =>
       ∃behaviours source_decs.
@@ -222,7 +222,7 @@ Theorem compile_correct_lemma:
     case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics_init ffi prelude input = CannotParse
     | M_failure (TypeError e) => semantics_init ffi prelude input = IllTyped
-    | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
+    | M_failure (BackendError _) => T
     | M_failure (ConfigError e) => T (* configuration string is malformed *)
     | M_success (code,data,c) =>
       ∃behaviours source_decs.
@@ -274,7 +274,7 @@ Theorem compile_correct:
     case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics_init ffi prelude input = CannotParse
     | M_failure (TypeError e) => semantics_init ffi prelude input = IllTyped
-    | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
+    | M_failure (BackendError _) => T
     | M_failure (ConfigError e) => T (* configuration string is malformed *)
     | M_success (code,data,c) =>
       ∃behaviours.

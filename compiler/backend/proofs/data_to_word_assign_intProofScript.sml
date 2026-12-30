@@ -1163,7 +1163,7 @@ Proof
        metis_tac [memory_rel_Number_IMP]
   \\ gvs [get_vars_SOME_IFF,get_vars_SOME_IFF_data]
   \\ qmatch_goalsub_rename_tac
-       `assign c n l dest _ (first_arg::second_arg::_) NONE`
+       `assign c n l err dest _ (first_arg::second_arg::_) NONE`
   \\ qmatch_asmsub_abbrev_tac `smallnum_app smallop left right = SOME small_result`
   \\ mp_tac (Q.INST [`i` |-> `left`,`j` |-> `right`,`result` |-> `small_result`,
        `v1` |-> `first_arg`,`v2` |-> `second_arg`,
@@ -1366,7 +1366,7 @@ Proof
   \\ disch_then (qspecl_then [`x`,`SOME x'`,`n`,`l`,`n2`,`n1`,`dest`,`a2'`,`a1'`] mp_tac)
   \\ impl_tac >- (simp [Abbr`t4`] \\ fs [])
   \\ disch_then (strip_assume_tac o SPEC_ALL) \\ simp []
-  \\ Cases_on `q = SOME NotEnoughSpace` \\ fs [set_var_def]
+  \\ Cases_on `q = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
 Theorem small_int_w2i_Smallnum_sub:
@@ -1498,7 +1498,7 @@ Proof
   \\ disch_then (qspecl_then [`x`,`SOME x'`,`n`,`l`,`n2`,`n1`,`dest`,`a2'`,`a1'`] mp_tac)
   \\ impl_tac >- (simp [Abbr`t4`] \\ fs [])
   \\ disch_then (strip_assume_tac o SPEC_ALL) \\ simp []
-  \\ Cases_on `q = SOME NotEnoughSpace` \\ fs [set_var_def]
+  \\ Cases_on `q = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
 Theorem quad_times_div_half_double:
@@ -1634,7 +1634,7 @@ Proof
     \\ disch_then (strip_assume_tac o SPEC_ALL)
     \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
     \\ simp []
-    \\ fs [list_Seq_def])
+    \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [list_Seq_def])
   \\ fs []
   \\ once_rewrite_tac [list_Seq_def] \\ fs [eq_eval]
   \\ once_rewrite_tac [list_Seq_def] \\ fs [eq_eval,wordSemTheory.inst_def]
@@ -1724,8 +1724,10 @@ Proof
   \\ drule (GEN_ALL eval_Call_Mul)
   \\ disch_then (qspecl_then [`x`,`SOME x'`,`n`,`l`,`n2`,`n1`,`dest`,`a2'`,`a1'`] mp_tac)
   \\ impl_tac >- (simp [Abbr`t4`] \\ simp [get_vars_def] \\ fs [get_var_def])
-  \\ disch_then (strip_assume_tac o SPEC_ALL) \\ simp []
-  \\ fs [list_Seq_def]
+  \\ disch_then (strip_assume_tac o SPEC_ALL)
+  \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
+  \\ simp []
+  \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [list_Seq_def]
 QED
 
 Theorem word_bit_lsr_dimindex_1:
@@ -1987,7 +1989,7 @@ Proof
       \\ disch_then kall_tac
       \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
         (strip_assume_tac o REWRITE_RULE [state_rel_thm])
-      \\ Cases_on `call_result = SOME NotEnoughSpace` \\ fs [set_var_def])
+      \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def])
     \\ simp []
     \\ `~(small_int (dimindex (:'a)) i1 /\ 0 <= i1 /\
           small_int (dimindex (:'a)) i2 /\ 0 <= i2 /\
@@ -2016,7 +2018,7 @@ Proof
     \\ disch_then kall_tac
     \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
       (strip_assume_tac o REWRITE_RULE [state_rel_thm])
-    \\ Cases_on `call_result = SOME NotEnoughSpace` \\ fs [set_var_def])
+    \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def])
   \\ qmatch_asmsub_rename_tac `cut_state_opt (SOME retained_names) s = SOME x`
   \\ qmatch_asmsub_rename_tac
        `dataSem$get_var left_arg s.locals = SOME (Number i1)`
@@ -2121,7 +2123,7 @@ Proof
   \\ simp [Once wordSemTheory.evaluate_def]
   \\ qpat_x_assum `_ = (_,_)` mp_tac
   \\ simp [list_Seq_def] \\ disch_then kall_tac
-  \\ Cases_on `call_result = SOME NotEnoughSpace` \\ fs [set_var_def]
+  \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
 
@@ -2290,7 +2292,7 @@ Proof
     \\ disch_then kall_tac
     \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
       (strip_assume_tac o REWRITE_RULE [state_rel_thm])
-    \\ Cases_on `call_result = SOME NotEnoughSpace` \\ fs [set_var_def])
+    \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def])
   \\ qmatch_asmsub_rename_tac `cut_state_opt (SOME retained_names) s = SOME x`
   \\ qmatch_asmsub_rename_tac
        `dataSem$get_var left_arg s.locals = SOME (Number i1)`
@@ -2395,7 +2397,7 @@ Proof
   \\ simp [Once wordSemTheory.evaluate_def]
   \\ qpat_x_assum `_ = (_,_)` mp_tac
   \\ simp [list_Seq_def] \\ disch_then kall_tac
-  \\ Cases_on `call_result = SOME NotEnoughSpace` \\ fs [set_var_def]
+  \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
 
@@ -2468,7 +2470,7 @@ QED
 Theorem assign_Less:
   op = IntOp Less ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -2586,7 +2588,7 @@ QED
 Theorem assign_LessEq:
   op = IntOp LessEq ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -2746,7 +2748,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ simp [assign_def]
   \\ qpat_x_assum `do_app _ _ _ = _` mp_tac
   \\ simp [dataSemTheory.do_app_def, dataSemTheory.do_space_def,

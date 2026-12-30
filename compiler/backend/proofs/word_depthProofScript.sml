@@ -284,6 +284,8 @@ Proof
       flush_state_def]) (*FIXME should be using share_inst_const*)
   >~ [`PtrEq`]
   >- (gvs [wordSemTheory.evaluate_def,AllCaseEqs()])
+  >~ [`wordLang$Halt`]
+  >- (gvs [wordSemTheory.evaluate_def,flush_state_def,AllCaseEqs()])
   (* Call *)
   >~ [`Call`] >- suspend "Call"
 QED

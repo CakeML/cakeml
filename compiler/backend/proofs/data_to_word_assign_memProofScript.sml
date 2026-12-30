@@ -1693,8 +1693,8 @@ Theorem RefByte_thm:
     do_app (MemOp (RefByte fl)) vals s1 = Rval (v,s2) ==>
     ?q r new_c.
       evaluate (RefByte_code c,t) = (q,r) /\
-      if q = SOME NotEnoughSpace then
-        r.ffi = t.ffi
+      if (?w. q = SOME (Halt w)) then
+        r.ffi = t.ffi /\ q <> SOME (Halt 0w)
       else
         ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
              state_rel c r1 r2 (s2 with <| locals := LN;
@@ -2175,7 +2175,7 @@ val _=augment_srw_ss[rewrites[i2w_int_or,i2w_mod_pow2,compiler_ptr_bits_i2w]];
 Theorem assign_MutCons:
   (∃t k. op = MemOp (MutCons t k)) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ imp_res_tac state_rel_small_shift_length \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ imp_res_tac state_rel_small_shift_length \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ rpt_drule0 state_rel_cut_IMP
   \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` kall_tac \\ strip_tac
@@ -2248,7 +2248,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs []
   \\ fs [do_app] \\ every_case_tac \\ fs [] \\ clean_tac
@@ -2291,7 +2291,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs []
   \\ fs [do_app] \\ every_case_tac \\ fs [] \\ clean_tac
@@ -4464,7 +4464,7 @@ Theorem assign_ScanByte:
   (∃neq. op = MemOp (ScanByte neq)) ⇒ ^assign_thm_goal
 Proof
   rpt strip_tac \\ imp_res_tac state_rel_arch_width
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ ‘t.termdep ≠ 0’ by fs []
   \\ ‘names_opt ≠ NONE’ by gvs [dataLangTheory.op_requires_names_def]
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -5203,8 +5203,8 @@ Proof
   >> disch_then (CONJUNCTS_THEN2
        (assume_named_tac "copy_alloc_failure")
        (assume_named_tac "copy_alloc_success"))
-  >> Cases_on `copy_alloc_result = SOME NotEnoughSpace`
-  >~ [`copy_alloc_result = SOME NotEnoughSpace (* a *)`]
+  >> Cases_on `copy_alloc_result = SOME (Halt 1w)`
+  >~ [`copy_alloc_result = SOME (Halt 1w) (* a *)`]
     >- (
       LABEL_ASSUM "copy_alloc_failure" mp_tac
       >> simp [])
@@ -5677,7 +5677,7 @@ QED
 Theorem assign_CopyByte:
   (∃new_flag. op = MemOp (CopyByte new_flag) /\ ¬ new_flag) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by
        (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ simp [dataLangTheory.op_requires_names_def])
@@ -6897,9 +6897,9 @@ Theorem CopyByteNew_thm:
   do_app (MemOp (CopyByte T)) vals s1 = Rval (v,s2) ==>
   ?q r new_clock.
     evaluate (ByteCopyNew_code c,t) = (q,r) /\
-    (q = SOME NotEnoughSpace ==>
+    (q = SOME (Halt 1w) ==>
       r.ffi = t.ffi) /\
-    (q <> SOME NotEnoughSpace ==>
+    (q <> SOME (Halt 1w) ==>
       ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
         state_rel c r1 r2
           (s2 with <|locals := LN;
@@ -7008,7 +7008,7 @@ Proof
   \\ drule_all_then strip_assume_tac AllocVar_thm
   \\ once_rewrite_tac [list_Seq_def]
   \\ simp [Once wordSemTheory.evaluate_def]
-  \\ Cases_on `allocation_result = SOME NotEnoughSpace`
+  \\ Cases_on `allocation_result = SOME (Halt 1w)`
   \\ fs []
   \\ qmatch_asmsub_abbrev_tac
     `state_rel c l1 l2 allocated_source allocation_state NONE locs`
@@ -7369,7 +7369,7 @@ Proof
          wordSemTheory.bad_dest_args_def,wordSemTheory.find_code_def,wordSemTheory.add_ret_loc_def,
          get_names_def,domain_adjust_sets,Abbr `word_callee`,Abbr `clocked_word`]
   \\ simp []
-  \\ Cases_on `native_result = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `native_result = SOME (Halt 1w)` \\ fs []
   \\ qmatch_asmsub_rename_tac
        `state_rel c n l _ native_state (SOME [(v,copy_result_word)]) ((l1,l2)::locs)`
   \\ qmatch_asmsub_abbrev_tac
@@ -7498,7 +7498,7 @@ Theorem assign_StringCmp:
   (∃test. op = MemOp (StringCmp test) ∧ test ≠ Equal) ==> ^assign_thm_goal
 Proof
   disch_then (qx_choose_then ‘test’ strip_assume_tac)
-  \\ rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by
     (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac
@@ -7891,7 +7891,7 @@ QED
 Theorem assign_XorByte:
   op = MemOp XorByte ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -8067,7 +8067,7 @@ Proof
        simp [dataLangTheory.op_requires_names_def,dataLangTheory.op_space_reset_def]
   >> ‘?ns. names_opt = SOME ns’ by (Cases_on ‘names_opt’ >> fs [])
   >> rveq >> fs []
-  >> drule0 (data_to_word_gcProofTheory.evaluate_GiveUp |> GEN_ALL) >> rw [] >> fs []
+  >> drule0 (data_to_word_gcProofTheory.evaluate_Halt_err |> GEN_ALL) >> rw [] >> fs []
   >> ‘t.termdep <> 0’ by fs []
   >> imp_res_tac data_to_word_gcProofTheory.state_rel_cut_IMP
   >> pop_assum mp_tac >> strip_tac
@@ -8118,7 +8118,7 @@ Proof
        `if x1 = NONE then
           x2 with locals := insert (adjust_var dest) (Word 0w) x2.locals
         else x2`]
-  \\ Cases_on `x1 = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `x1 = SOME (Halt 1w)` \\ fs []
   >- (* NES arm: alloc fails; only the ffi is preserved. *)
      (first_x_assum (qspec_then `0` mp_tac)
       \\ fs [EVAL ``alloc_size 0``])
@@ -8170,7 +8170,7 @@ Proof
   \\ fs [EVAL ``alloc_size 0``]
   \\ simp []
   \\ strip_tac
-  \\ Cases_on `x1 = SOME NotEnoughSpace` \\ gvs []
+  \\ Cases_on `x1 = SOME (Halt 1w)` \\ gvs []
   >- (* NES arm: alloc fails; only the ffi is preserved. *)
      (first_x_assum (qspec_then `0` mp_tac)
       \\ fs [EVAL ``alloc_size 0``])
@@ -8236,7 +8236,7 @@ Theorem assign_RefByte:
 Proof
   (* PROLOGUE verified under single-cut (reaches the word Call to RefByte_location). *)
   rpt strip_tac
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs []
   \\ rpt_drule0 data_to_word_gcProofTheory.state_rel_cut_IMP \\ strip_tac
   \\ fs [data_to_wordTheory.assign_def] \\ rveq
@@ -8345,7 +8345,7 @@ Proof
                wordSemTheory.dec_clock_def, wordSemTheory.state_component_equality]
         \\ pairarg_tac \\ fs [] \\ Cases_on `fl` \\ fs [])
   \\ fs []
-  \\ Cases_on `q = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `?w. q = SOME (Halt w)` \\ fs []
   >- (* NES arm: alloc/Replicate fails; only the ffi is preserved. *)
      (qpat_x_assum `Abbrev (twAbv = _)`
         (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def])
@@ -8423,9 +8423,9 @@ Theorem AllocVar_thm_binary[local]:
     2 * i < dimword (:'a) ∧
     evaluate (AllocVar c limit (sptree$list_insert [a1; a2] x'), t) = (q,r) ∧
     limit < dimword (:'a) DIV 8 ⇒
-    (q = SOME NotEnoughSpace ⇒
+    (q = SOME (Halt 1w) ⇒
        r.ffi = s.ffi) ∧
-    (q ≠ SOME NotEnoughSpace ⇒
+    (q ≠ SOME (Halt 1w) ⇒
        i < limit ∧
        state_rel c l1 l2
          (s with <|locals := xa; space := i + 1|>) r NONE locs ∧
@@ -8442,7 +8442,7 @@ QED
 Theorem assign_RefArray:
   op = MemOp RefArray ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ rpt_drule0 state_rel_cut_IMP \\ strip_tac
   \\ fs [assign_def,GSYM dimword_def] \\ rveq
@@ -8536,7 +8536,7 @@ Proof
         \\ fs [state_rel_def,EVAL ``good_dimindex (:'a)``,dimword_def])
   \\ disch_then drule
   \\ strip_tac
-  \\ Cases_on `q' = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `q' = SOME (Halt 1w)` \\ fs []
   \\ qmatch_asmsub_rename_tac `evaluate (AllocVar _ _ _,_) = (NONE,ralloc)`
   \\ rveq \\ fs []
   \\ simp[list_Seq_def]
@@ -8970,7 +8970,7 @@ Proof
 QED
 
 Theorem assign_BoundsCheckArray:
-   assign c secn l dest (MemOp BoundsCheckArray) args names =
+   assign c secn l err dest (MemOp BoundsCheckArray) args names =
       case args of
       | [v1;v2] => (list_Seq [Assign 1
                                (let addr = real_addr c (adjust_var v1) in
@@ -8980,8 +8980,8 @@ Theorem assign_BoundsCheckArray:
                               Assign 3 (ShiftVar (arch_width_bits c.arch_width) Ror (adjust_var v2) 1);
                               If Lower 3 (Reg 1)
                                (Assign (adjust_var dest) TRUE_CONST)
-                               (Assign (adjust_var dest) FALSE_CONST)],l)
-      | _ => (Skip:wordLang$prog,l)
+                               (Assign (adjust_var dest) FALSE_CONST)],l,err)
+      | _ => (Skip:wordLang$prog,l,err)
 Proof
   fs [assign_def] \\ every_case_tac \\ fs []
 QED
@@ -8994,7 +8994,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [do_app] \\ rfs [] \\ every_case_tac \\ fs []
@@ -9050,7 +9050,7 @@ Proof
 QED
 
 Theorem assign_BoundsCheckByte:
-   assign c secn l dest (MemOp (BoundsCheckByte leq)) args names =
+   assign c secn l err dest (MemOp (BoundsCheckByte leq)) args names =
       case args of
       | [v1;v2] => (list_Seq [Assign 1
                                (let addr = real_addr c (adjust_var v1) in
@@ -9062,8 +9062,8 @@ Theorem assign_BoundsCheckByte:
                               (if leq then If NotLower 1 (Reg 3) else
                                            If Lower 3 (Reg 1))
                                (Assign (adjust_var dest) TRUE_CONST)
-                               (Assign (adjust_var dest) FALSE_CONST)],l)
-      | _ => (Skip:wordLang$prog,l)
+                               (Assign (adjust_var dest) FALSE_CONST)],l,err)
+      | _ => (Skip:wordLang$prog,l,err)
 Proof
   fs [assign_def,asmTheory.arch_bytes_def,shift_def] \\ every_case_tac \\ fs [asmTheory.arch_bytes_def,shift_def]
 QED
@@ -9076,7 +9076,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [do_app] \\ rfs [] \\ every_case_tac \\ fs []
@@ -9144,7 +9144,7 @@ Proof
 QED
 
 Theorem assign_BoundsCheckBit:
-   assign c secn l dest (MemOp BoundsCheckBit) args names =
+   assign c secn l err dest (MemOp BoundsCheckBit) args names =
       case args of
       | [v1;v2] => (list_Seq [Assign 1
                                (let addr = real_addr c (adjust_var v1) in
@@ -9156,8 +9156,8 @@ Theorem assign_BoundsCheckBit:
                               Assign 3 (ShiftVar (arch_width_bits c.arch_width) Ror (adjust_var v2) 1);
                               If Lower 3 (Reg 1)
                                  (Assign (adjust_var dest) TRUE_CONST)
-                                 (Assign (adjust_var dest) FALSE_CONST)],l)
-      | _ => (Skip:wordLang$prog,l)
+                                 (Assign (adjust_var dest) FALSE_CONST)],l,err)
+      | _ => (Skip:wordLang$prog,l,err)
 Proof
   fs [assign_def,asmTheory.arch_bytes_def,shift_def] \\ every_case_tac \\ fs [asmTheory.arch_bytes_def,shift_def]
 QED
@@ -9170,7 +9170,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [do_app] \\ rfs [] \\ every_case_tac \\ fs []
@@ -9252,7 +9252,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs []
   \\ fs [assign_def] \\ fs [do_app_Ref] \\ fs[do_app]
@@ -9308,7 +9308,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs []
   \\ fs [do_app] \\ every_case_tac \\ fs [] \\ clean_tac
@@ -9352,7 +9352,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs []
   \\ fs [do_app,CaseEq"list",CaseEq"dataSem$v",CaseEq"bool"]
@@ -9420,7 +9420,7 @@ Proof[exclude_simps = INT_OF_NUM NUM_EQ0]
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs[]
   \\ fs[do_app] \\ every_case_tac \\ fs[] \\ clean_tac
@@ -9523,7 +9523,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs[]
   \\ fs[do_app] \\ every_case_tac \\ fs[] \\ clean_tac
@@ -9676,7 +9676,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs[]
   \\ gvs [do_app, AllCaseEqs()]
@@ -9746,7 +9746,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs[]
   \\ gvs [do_app, AllCaseEqs()]

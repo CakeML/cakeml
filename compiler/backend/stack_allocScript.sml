@@ -462,7 +462,7 @@ End
    ffi_save_regs, so the return address is kept in Temp 0w meanwhile. *)
 Definition grow_halt_code_def:
   grow_halt_code =
-    list_Seq [const_inst 1 0; Set (Temp 0w) 1; const_inst 1 1; Halt 1]
+    list_Seq [const_inst 1 0; Set (Temp 0w) 1; Halt 1w]
 End
 
 (* computes the new length of the heap halves in register 7, see
@@ -480,7 +480,27 @@ Definition grow_len_code_def:
             [Get 7 HeapMax;
              If Lower 3 (Reg 7)
                (list_Seq [move 8 3; add_inst 8 3;
-                          If Lower 7 (Reg 8) Skip (move 7 8)])
+                          If Lower 7 (Reg 8) Skip (move 7 8);
+                          (* if doubling is not enough for the pending
+                             allocation, grow to fit it with a quarter of
+                             the used space as headroom, capped at HeapMax *)
+                          move 8 7; sub_inst 8 2;
+                          If Lower 8 (Reg 5)
+                            (list_Seq
+                               [Get 9 HeapMax; sub_inst 9 2;
+                                If Lower 9 (Reg 5) Skip
+                                  (list_Seq
+                                     [move 8 5; add_inst 8 2;
+                                      move 9 8; right_shift_inst 9 2;
+                                      add_inst 8 9;
+                                      Get 7 HeapMax;
+                                      If Lower 7 (Reg 8) Skip
+                                        (list_Seq
+                                           [move 7 8;
+                                            add_bytes_in_word_inst aw 7; sub_1_inst 7;
+                                            right_shift_inst 7 (word_shift (arch_width_bits aw));
+                                            left_shift_inst 7 (word_shift (arch_width_bits aw))])])])
+                            Skip])
                (move 7 3)])
          (list_Seq
             [move 7 3; move 8 3; right_shift_inst 8 3;
@@ -540,7 +560,7 @@ Definition word_gc_code_def:
                Set NextFree 2;
                Set TriggerGC 2;
                Set EndOfHeap 2;
-               If Test 1 (Reg 1) Skip (Seq (const_inst 1 1) (Halt 1))])
+               If Test 1 (Reg 1) Skip (Halt 1w)])
     | Simple =>
         (list_Seq
              ([Set AllocSize 1;
@@ -579,14 +599,14 @@ Definition word_gc_code_def:
               (if ~conf.malloc_heap then
                  [Get 1 AllocSize;
                   sub_inst 2 8;
-                  If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip]
+                  If Lower 2 (Reg 1) (Halt 1w) Skip]
                else
                  [grow_code aw;
                   Get 1 AllocSize;
                   Get 2 TriggerGC;
                   Get 8 NextFree;
                   sub_inst 2 8;
-                  If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip])))
+                  If Lower 2 (Reg 1) (Halt 1w) Skip])))
     | Generational gen_sizes =>
         (word_gc_partial_or_full gen_sizes
               (* gen_gc_partial *)
@@ -713,7 +733,7 @@ Definition word_gc_code_def:
                Get 1 AllocSize;
                Get 2 TriggerGC;
                sub_inst 2 3;
-               If Lower 2 (Reg 1) (Seq (const_inst 1 1) (Halt 1)) Skip ])
+               If Lower 2 (Reg 1) (Halt 1w) Skip ])
 
 End
 

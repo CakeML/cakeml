@@ -511,7 +511,7 @@ QED
 Theorem assign_StringEq:
   op = MemOp (StringCmp Equal) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by
     (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac
@@ -557,7 +557,7 @@ QED
 Theorem assign_IntEq:
   op = IntOp IntEq ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by
     (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac
@@ -654,7 +654,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs [do_app,oneline do_word_app_def]
   \\ gvs [AllCaseEqs(), LENGTH_EQ_NUM_compute]

@@ -172,6 +172,15 @@ QED
 val _ = cv_auto_trans (asm_check_aprog_ag32_def |> arch_spec);
 val _ = cv_auto_trans (asm_remove_labels_ag32_def |> arch_spec);
 val _ = cv_auto_trans (lab_to_target_ag32_def |> arch_spec);
+val pre = cv_auto_trans_pre "" (asm_first_bad_sec_ag32_def |> arch_spec);
+
+Theorem asm_first_bad_sec_ag32_pre[cv_pre,local]:
+  ∀v ffis labs pos. asm_first_bad_sec_ag32_pre ffis labs pos v
+Proof
+  Induct \\ rw [] \\ simp [Once pre]
+QED
+
+val _ = cv_auto_trans (asm_assemble_error_ag32_def |> arch_spec);
 val _ = cv_trans from_lab_ag32_def;
 
 val _ = cv_trans ((from_stack_ag32_def |> arch_spec)
@@ -247,6 +256,8 @@ val _ = cv_auto_trans
 (* main translations below *)
 
 val _ = cv_trans (backend_ag32Theory.to_livesets_ag32_def |> arch_spec);
-val _ = cv_trans (backend_ag32Theory.compile_cake_ag32_def |> arch_spec);
+val _ = cv_auto_trans ((backend_ag32Theory.compile_cake_ag32_def |> arch_spec)
+                    |> SRULE [stubs_md_def,data_to_wordTheory.stubs_def,
+                              backend_word_cvTheory.inline]);
 val _ = cv_auto_trans (backend_ag32Theory.compile_cake_explore_ag32_def |> arch_spec);
 

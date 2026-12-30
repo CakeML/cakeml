@@ -169,6 +169,15 @@ QED
 val _ = cv_auto_trans (asm_check_aprog_riscv_def |> arch_spec);
 val _ = cv_auto_trans (asm_remove_labels_riscv_def |> arch_spec);
 val _ = cv_auto_trans (lab_to_target_riscv_def |> arch_spec);
+val pre = cv_auto_trans_pre "" (asm_first_bad_sec_riscv_def |> arch_spec);
+
+Theorem asm_first_bad_sec_riscv_pre[cv_pre,local]:
+  ∀v ffis labs pos. asm_first_bad_sec_riscv_pre ffis labs pos v
+Proof
+  Induct \\ rw [] \\ simp [Once pre]
+QED
+
+val _ = cv_auto_trans (asm_assemble_error_riscv_def |> arch_spec);
 val _ = cv_trans from_lab_riscv_def;
 
 val _ = cv_trans ((from_stack_riscv_def |> arch_spec)
@@ -258,5 +267,7 @@ val _ = cv_auto_trans
                             split16_eq_chunks16]);
 
 val _ = cv_trans (backend_riscvTheory.to_livesets_riscv_def |> arch_spec);
-val _ = cv_trans (backend_riscvTheory.compile_cake_riscv_def |> arch_spec);
+val _ = cv_auto_trans ((backend_riscvTheory.compile_cake_riscv_def |> arch_spec)
+                    |> SRULE [stubs_md_def,data_to_wordTheory.stubs_def,
+                              backend_word_cvTheory.inline]);
 val _ = cv_auto_trans (backend_riscvTheory.compile_cake_explore_riscv_def |> arch_spec);

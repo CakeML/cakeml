@@ -292,7 +292,7 @@ Resume evaluate_v_ok[App_Eval]:
     qexists_tac ‘ctxt1’ \\ simp [v_ok_def]
     \\ gvs [do_eval_init_def, AllCaseEqs(), state_ok_def, eval_state_ok_def]
     \\ metis_tac [])
-  >~ [‘¬FST _’] >- (
+  >~ [‘FST _ = SOME _’] >- (
     qexists_tac ‘ctxt1’
     \\ gvs [state_ok_def, SWAP_REVERSE_SYM, v_ok_def]
     \\ metis_tac [])

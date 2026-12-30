@@ -1890,10 +1890,12 @@ Theorem compiler_closure_run:
                                       st_v; decs_v])
            s.refs s.ptr_eq_oracle (:'ffi))
       (t1 with clock := s.clock) ∧
-    (comp ((gen,id),st_v,decs) = NONE ⇒ res = Rerr (Rraise bind_exn_v)) ∧
+    (∀msg. comp ((gen,id),st_v,decs) = INL msg ⇒
+       ∃v1 v2 v3. res = Rval [Conv NONE [v1; v2; v3;
+                                         Litv (StrLit (eval_error_msg msg))]]) ∧
     (∀st_v2 bs ws.
-       comp ((gen,id),st_v,decs) = SOME (st_v2,bs,ws) ∧ data_v st_v2 ⇒
-       ∃bs_v ws_v. res = Rval [Conv NONE [st_v2; bs_v; ws_v]] ∧
+       comp ((gen,id),st_v,decs) = INR (st_v2,bs,ws) ∧ data_v st_v2 ⇒
+       ∃bs_v ws_v. res = Rval [Conv NONE [st_v2; bs_v; ws_v; Litv (StrLit «»)]] ∧
                    v_to_mlstring bs_v = SOME bs ∧
                    v_to_word64_list ws_v = SOME ws)
 Proof
@@ -1904,7 +1906,7 @@ Proof
   \\ first_x_assum (qspecl_then [‘s.refs’,‘s.ptr_eq_oracle’] strip_assume_tac)
   \\ ‘r ≠ Rerr (Rabort Rtimeout_error)’
     by (Cases_on ‘comp ((gen,id),st_v,decs)’ \\ gvs []
-        \\ rename1 ‘_ = SOME x’ \\ PairCases_on ‘x’ \\ gvs [])
+        \\ rename1 ‘_ = INR x’ \\ PairCases_on ‘x’ \\ gvs [])
   \\ qmatch_asmsub_abbrev_tac ‘do_opapp [c; arg]’
   \\ ‘closure_ptr_eq c arg s.refs s.ptr_eq_oracle (:'ffi) = po'’
     by (irule evalSemPropsTheory.closure_ptr_eq_thm \\ metis_tac [])
@@ -1917,7 +1919,7 @@ Proof
            next_type_stamp := s.next_type_stamp;
            next_exn_stamp := s.next_exn_stamp; eval_state := NONE;
            ptr_eq_oracle := s.ptr_eq_oracle;
-           eval_oracle := K (F,K (K (K 0))) |>’ mp_tac)
+           eval_oracle := K (SOME «»,K (K (K 0))) |>’ mp_tac)
   \\ simp [] \\ strip_tac
   \\ drule (CONJUNCT1 evaluate_to_evalSem_NONE) \\ simp [to_evalSem_def]
   \\ qmatch_goalsub_abbrev_tac ‘evalSem$evaluate s0 env [exp] = (s1,r)’
@@ -1928,7 +1930,7 @@ Proof
   \\ simp [] \\ strip_tac
   \\ ‘r ≠ Rerr (Rabort Rtype_error)’
     by (strip_tac \\ Cases_on ‘comp ((gen,id),st_v,decs)’ \\ gvs []
-        \\ rename1 ‘_ = SOME x’ \\ PairCases_on ‘x’ \\ gvs [])
+        \\ rename1 ‘_ = INR x’ \\ PairCases_on ‘x’ \\ gvs [])
   \\ drule_then (qspec_then ‘ck’ assume_tac) state_rel_no_eval
   \\ qpat_x_assum ‘exp_sim _ _’ (assume_tac o REWRITE_RULE [exp_sim_def])
   \\ first_x_assum drule_all \\ strip_tac
@@ -1937,13 +1939,14 @@ Proof
   \\ ‘t1.clock = 0 ∧ t1.eval_state = t.eval_state’ by gvs [state_rel_def]
   \\ ‘r1 ≠ Rerr (Rabort Rtimeout_error)’
     by (strip_tac \\ Cases_on ‘comp ((gen,id),st_v,decs)’ \\ gvs []
-        \\ rename1 ‘_ = SOME x’ \\ PairCases_on ‘x’ \\ gvs [])
+        \\ rename1 ‘_ = INR x’ \\ PairCases_on ‘x’ \\ gvs [])
   \\ qpat_assum ‘evaluate _ env2 _ = (t1,r1)’ (mp_tac o MATCH_MP lift_exp)
   \\ simp [] \\ strip_tac
   \\ drule_all state_rel_restore \\ strip_tac
   \\ qexistsl_tac [‘ck + ck'’,‘t1’,‘r1’] \\ simp []
   \\ Cases_on ‘comp ((gen,id),st_v,decs)’ \\ gvs [v_rel_data_v]
-  \\ rename1 ‘_ = SOME x’ \\ PairCases_on ‘x’ \\ gvs [v_rel_def]
+  >- gvs [v_rel_def]
+  \\ rename1 ‘_ = INR x’ \\ PairCases_on ‘x’ \\ gvs [v_rel_def]
   \\ rpt strip_tac
   \\ ‘data_v bs_v ∧ data_v ws_v’
     by (gvs [v_to_mlstring_def, AllCaseEqs()]
@@ -1968,18 +1971,19 @@ Theorem evaluate_eval_body_run:
   r.decode_decs decs_v = SOME decs ∧ data_v decs_v ∧
   data_v r.compiler_state ⇒
   let env_pe = pe with v := nsBind «x» (Conv NONE [Env env2 id; decs_v]) pe.v in
-  (r.compiler (id,r.compiler_state,decs) = NONE ⇒
+  (∀msg. r.compiler (id,r.compiler_state,decs) = INL msg ⇒
    ∃ck t1.
      (∀k. evaluate (t with clock := ck + k) env_pe [eval_body] =
             (t1 with clock := k,
-             Rval [Conv NONE [Env env2 id; Litv (StrLit «Compiler error»)]])) ∧
+             Rval [Conv NONE [Env env2 id;
+                              Litv (StrLit (eval_error_msg msg))]])) ∧
      state_rel H G C fr pe
        (s with ptr_eq_oracle :=
           eval_fail_ptr_eq [Env env1 id; decs_v] s.eval_state s.refs
             s.ptr_eq_oracle (:'ffi))
        (t1 with clock := s.clock)) ∧
   (∀st_v2 rest.
-     r.compiler (id,r.compiler_state,decs) = SOME (st_v2,rest) ∧
+     r.compiler (id,r.compiler_state,decs) = INR (st_v2,rest) ∧
      data_v st_v2 ⇒
      ∃ck t1.
        state_rel H G C fr pe
@@ -2019,7 +2023,8 @@ Proof
   \\ disch_then (qspecl_then [‘id1’,‘id0’] strip_assume_tac)
   \\ rpt conj_tac \\ rpt gen_tac \\ strip_tac
   >- (
-    qexistsl_tac [‘ck + 1’,‘t1’] \\ gvs [eval_fail_ptr_eq_def]
+    first_x_assum drule \\ strip_tac
+    \\ qexistsl_tac [‘ck + 1’,‘t1’] \\ gvs [eval_fail_ptr_eq_def]
     \\ simp [eval_body_def, full_evaluate_def, can_pmatch_all_def, pmatch_def,
              pat_bindings_def, do_app_def, store_lookup_def, nsLookup_nsBind,
              nsOptBind_def, lit_same_type_def, do_con_check_def,
@@ -2039,7 +2044,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE [state_rel_def])
   \\ gvs [eval_rel_def, prelude_ok_def, DISJ_IMP_THM, FORALL_AND_THM]
   \\ ‘C ((id0,id1),r.compiler_state,inc_compile_decs decs) =
-      SOME (st_v2,rest0,rest1)’ by gvs [decs_factor_def]
+      INR (st_v2,rest0,rest1)’ by gvs [decs_factor_def]
   \\ ‘concrete_v decs_v ∧ concrete_v st_v2 ∧ concrete_v r.compiler_state’
     by simp [data_v_concrete_v]
   \\ qpat_assum ‘∀k. evaluate _ env [e] = _’
@@ -2359,7 +2364,7 @@ Resume compile_evaluate_lemma[App]:
     \\ gvs []
     \\ drule_all evaluate_eval_body_run
     \\ disch_then (qspec_then ‘id’ mp_tac) \\ simp [] \\ strip_tac
-    >~ [‘rr.compiler _ = NONE’] >- (
+    >~ [‘rr.compiler _ = INL _’] >- (
       ‘t1.clock = st1.clock’ by gvs [state_rel_def]
       \\ qpat_x_assum ‘∀extra. evaluate (t with clock := _) env2 _ = _’
            (qspec_then ‘ck' + 1’ assume_tac)

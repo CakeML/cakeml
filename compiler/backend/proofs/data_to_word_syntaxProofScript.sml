@@ -104,7 +104,7 @@ Proof
 QED
 
 Theorem extract_labels_assignWordOp[local]:
-  assign a b c d (WordOp (WordOpw e f)) g h = (i,j) ⇒
+  assign a b c x d (WordOp (WordOpw e f)) g h = (i,j,k) ⇒
   extract_labels i = [] ∧ c ≤ j
 Proof
   simp[assign_def]>>
@@ -117,7 +117,7 @@ Proof
 QED
 
 Theorem extract_labels_assignWordShift[local]:
-  assign a b c d (WordOp (WordShift e f k)) g h = (i,j) ⇒
+  assign a b c x d (WordOp (WordShift e f k)) g h = (i,j,m) ⇒
   extract_labels i = [] ∧ c ≤ j
 Proof
   simp[assign_def]>>
@@ -136,9 +136,9 @@ Proof
 QED
 
 Theorem data_to_word_lab_pres_lem:
-  ∀c n l p.
+  ∀c n l err p.
     l ≠ 0 ⇒
-    let (cp,l') = comp c n l p in
+    let (cp,l',err') = comp c n l err p in
     l ≤ l' ∧
     EVERY (λ(l1,l2). l1 = n ∧ l ≤ l2 ∧ l2 < l') (extract_labels cp) ∧
     ALL_DISTINCT (extract_labels cp)
@@ -152,7 +152,7 @@ Proof
     res_tac>>fs[]>>
     CCONTR_TAC>>fs[]>>res_tac>>fs[])
   >- (
-    qmatch_goalsub_rename_tac `assign _ _ _ _ opname _ _`
+    qmatch_goalsub_rename_tac `assign _ _ _ _ _ opname _ _`
     \\ Cases_on `c.arch_width`
     \\ fs [asmTheory.arch_width_bits_def,asmTheory.arch_bytes_def]
     \\ Cases_on `opname`
@@ -172,11 +172,11 @@ Proof
           (Cases_on `memory_op`)
     >>> SELECT_LT_THEN (Q.RENAME_TAC [`ThunkOp thunk_op`])
           (Cases_on `thunk_op`)
-    >>~- ([`assign _ _ _ _ (WordOp (WordOpw _ _)) _ _`],
+    >>~- ([`assign _ _ _ _ _ (WordOp (WordOpw _ _)) _ _`],
       pairarg_tac \\ drule extract_labels_assignWordOp \\ simp [])
-    >>~- ([`assign _ _ _ _ (WordOp (WordShift _ _ _)) _ _`],
+    >>~- ([`assign _ _ _ _ _ (WordOp (WordShift _ _ _)) _ _`],
       pairarg_tac \\ drule extract_labels_assignWordShift \\ simp [])
-    \\ fs [extract_labels_def,GiveUp_def,assign_def,assign_def_extras,
+    \\ fs [extract_labels_def,assign_def,assign_def_extras,
            oneline AssignCmp_def,SetBool_def,
            asmTheory.arch_width_bits_def,asmTheory.arch_bytes_def]
     \\ BasicProvers.EVERY_CASE_TAC
@@ -185,7 +185,7 @@ Proof
   )
   >~ [‘force_thunk’] >- (
     pairarg_tac \\ gvs [force_thunk_def, AllCaseEqs()]
-    >- gvs [GiveUp_def, extract_labels_def]
+    >- gvs [extract_labels_def]
     \\ gvs [extract_labels_def]
     \\ CASE_TAC \\ gvs [list_Seq_def, extract_labels_def]
     \\ CASE_TAC \\ gvs [extract_labels_def])
@@ -292,8 +292,8 @@ Proof
 QED
 
 Theorem comp_no_share_inst:
-  !c secn l prog prog' l'.
-  data_to_word$comp c secn l prog = (prog',l') ==>
+  !c secn l err prog prog' l' err'.
+  data_to_word$comp c secn l err prog = (prog',l',err') ==>
   no_share_inst prog'
 Proof
   ho_match_mp_tac comp_ind >>
@@ -325,14 +325,14 @@ Resume comp_no_share_inst[Call]:
   rw[Once comp_def,AllCaseEqs()] >>
   simp[no_share_inst_def] >>
   gvs[ELIM_UNCURRY,no_share_inst_def] >>
-  metis_tac[FST_EQ_EQUIV]
+  metis_tac[PAIR]
 QED
 
 Resume comp_no_share_inst[Assign]:
   gvs[comp_def,AllCaseEqs(),assign_def,all_assign_defs,
     arg1_def,arg2_def,arg3_def,arg4_def] >>
   simp[no_share_inst_def,oneline AssignCmp_def, SetBool_def,
-    GiveUp_def,BignumHalt_def,AllocVar_def,SilentFFI_def,
+    BignumHalt_def,AllocVar_def,SilentFFI_def,
     list_Seq_no_share_inst,StoreEach_no_share_inst,
     Make_ptr_bits_code_def,StoreAnyConsts_no_share_inst,
     Maxout_bits_code_def,MemEqList_no_share_inst,no_share_inst_SmallDivMod,
@@ -349,14 +349,14 @@ Resume comp_no_share_inst[Seq]:
   first_x_assum mp_tac >>
   rw[Once comp_def] >>
   gvs[ELIM_UNCURRY,no_share_inst_def] >>
-  metis_tac[FST_EQ_EQUIV,SND_EQ_EQUIV]
+  metis_tac[PAIR]
 QED
 
 Resume comp_no_share_inst[If]:
   first_x_assum mp_tac >>
   rw[Once comp_def] >>
   gvs[ELIM_UNCURRY,no_share_inst_def] >>
-  metis_tac[FST_EQ_EQUIV,SND_EQ_EQUIV]
+  metis_tac[PAIR]
 QED
 
 Resume comp_no_share_inst[MakeSpace]:
@@ -379,7 +379,7 @@ QED
 
 Resume comp_no_share_inst[Force]:
   gvs [comp_def, force_thunk_def, AllCaseEqs()]
-  >- gvs [GiveUp_def, no_share_inst_def]
+  >- gvs [no_share_inst_def]
   \\ gvs [no_share_inst_def]
   \\ CASE_TAC \\ gvs [no_share_inst_def, list_Seq_no_share_inst]
   \\ CASE_TAC \\ gvs [no_share_inst_def]
@@ -467,7 +467,7 @@ Proof
     >>
       fs[MEM_MAP,MEM_EL,EXISTS_PROD]>>rw[]>>fs[compile_part_def]>>
       qmatch_goalsub_abbrev_tac `comp data_conf2` >>
-      Q.SPECL_THEN [`data_conf2`,`p_1`,`2n`,`p_1''`]assume_tac
+      Q.SPECL_THEN [`data_conf2`,`p_1`,`2n`,`NONE`,`p_1''`]assume_tac
         data_to_word_lab_pres_lem>>
       fs[]>>pairarg_tac>>fs[EVERY_EL,PULL_EXISTS]>>
       rw[]>>res_tac>>
@@ -523,7 +523,7 @@ Theorem assign_no_inst[local]:
    (a.has_fp_ops ⇒ 1 < ac.fp_reg_count) ∧
    (a.has_fp_tern ==> 2 < ac.fp_reg_count /\ ac.ISA = ARMv7) /\
   addr_offset_ok ac 0 /\ (∀w. -8 ≤ w ∧ w ≤ 8 ⇒ byte_offset_ok ac w)) ⇒
-  every_inst (inst_ok_less ac) (FST(assign a b c d e f g) :wordLang$prog)
+  every_inst (inst_ok_less ac) (FST(assign a b c x d e f g) :wordLang$prog)
 Proof
   Cases_on `e`
   >- suspend "Label"
@@ -555,7 +555,7 @@ Resume assign_no_inst[IntOp]:
     SmallnumDiv_def,SmallnumDivCall_def] >>
   every_case_tac >>
   simp [every_inst_SmallDivMod, every_inst_def, list_Seq_def,
-    GiveUp_def, oneline AssignCmp_def, SetBool_def, inst_ok_less_def,
+    oneline AssignCmp_def, SetBool_def, inst_ok_less_def,
     adjust_var_NEQ]
 QED
 
@@ -566,7 +566,7 @@ Resume assign_no_inst[WordOp]:
   simp [assign_def] >>
   every_case_tac >>
   simp [every_inst_def, list_Seq_def, StoreEach_no_inst,
-    Maxout_bits_code_def, GiveUp_def, StoreAnyConsts_no_inst,
+    Maxout_bits_code_def, StoreAnyConsts_no_inst,
     inst_ok_less_def, assign_def_extras, MemEqList_no_inst,
     asmTheory.fp_reg_ok_def, fp_uop_inst_def, fp_cmp_inst_def,
     fp_bop_inst_def, fp_top_inst_def, oneline AssignCmp_def,
@@ -587,7 +587,7 @@ Resume assign_no_inst[BlockOp]:
   simp [assign_def] >>
   every_case_tac >>
   simp [every_inst_def, list_Seq_def, StoreEach_no_inst,
-    Maxout_bits_code_def, GiveUp_def, StoreAnyConsts_no_inst,
+    Maxout_bits_code_def, StoreAnyConsts_no_inst,
     inst_ok_less_def, assign_def_extras, MemEqList_no_inst,
     oneline AssignCmp_def, SetBool_def, adjust_var_NEQ] >>
   Cases_on `a.call_empty_ffi` >> simp [every_inst_def]
@@ -599,7 +599,7 @@ Resume assign_no_inst[GlobOp]:
   Cases_on `global_operation` >>
   simp [assign_def] >>
   every_case_tac >>
-  simp [every_inst_def, list_Seq_def, assign_def_extras, GiveUp_def]
+  simp [every_inst_def, list_Seq_def, assign_def_extras]
 QED
 
 Resume assign_no_inst[MemOp]:
@@ -609,7 +609,7 @@ Resume assign_no_inst[MemOp]:
   simp [assign_def] >>
   every_case_tac >>
   simp [every_inst_def, list_Seq_def, StoreEach_no_inst,
-    Maxout_bits_code_def, GiveUp_def, StoreAnyConsts_no_inst,
+    Maxout_bits_code_def, StoreAnyConsts_no_inst,
     inst_ok_less_def, assign_def_extras, MemEqList_no_inst,
     oneline AssignCmp_def, SetBool_def, adjust_var_NEQ] >>
   rpt (
@@ -623,7 +623,7 @@ QED
 Resume assign_no_inst[Install]:
   simp [assign_def] >>
   every_case_tac >>
-  simp [every_inst_def, list_Seq_def, GiveUp_def, BignumHalt_def]
+  simp [every_inst_def, list_Seq_def, BignumHalt_def]
 QED
 
 Resume assign_no_inst[ThunkOp]:
@@ -632,7 +632,7 @@ Resume assign_no_inst[ThunkOp]:
   Cases_on `thunk_operation` >>
   simp [assign_def] >>
   every_case_tac >>
-  simp [every_inst_def, list_Seq_def, StoreEach_no_inst, GiveUp_def]
+  simp [every_inst_def, list_Seq_def, StoreEach_no_inst]
 QED
 
 Finalise assign_no_inst;
@@ -642,7 +642,7 @@ inst_ok_less_def
 *)
 
 Theorem comp_no_inst:
-    ∀c n m p.
+    ∀c n m err p.
   isa_bits ac = dimindex (:'a) ∧
   arch_width_bits c.arch_width = isa_bits ac ∧
   ((c.has_longdiv ⇒ (ac.ISA = x86_64)) ∧
@@ -652,7 +652,7 @@ Theorem comp_no_inst:
    (c.has_fp_ops ⇒ 1 < ac.fp_reg_count) ∧
    (c.has_fp_tern ==> 2 < ac.fp_reg_count /\ ac.ISA = ARMv7)) /\
   addr_offset_ok ac 0 /\ (∀w. -8 ≤ w ∧ w ≤ 8 ⇒ byte_offset_ok ac w) ⇒
-  every_inst (inst_ok_less ac) (FST(comp c n m p) :wordLang$prog)
+  every_inst (inst_ok_less ac) (FST(comp c n m err p) :wordLang$prog)
 Proof
   ho_match_mp_tac comp_ind>>Cases_on`p`>>rw[]>>
   simp[Once comp_def,every_inst_def,force_thunk_def]>>
@@ -839,7 +839,7 @@ QED
 (* semi-slow... *)
 Theorem word_get_code_labels_assign[local]:
   ∀x.
-    assign c secn v w x y z = (res1,res2) ⇒
+    assign c secn v e w x y z = (res1,res2,res3) ⇒
     word_get_code_labels (res1:wordLang$prog) SUBSET
     closLang$assign_get_code_label x ∪ (set(MAP FST (stubs c : (num # num # wordLang$prog) list)))
 Proof
@@ -851,7 +851,7 @@ Proof
   rw[]>>
   simp[stubs_def,list_Seq_def,wordConvsTheory.get_code_labels_def,
     word_get_code_labels_StoreEach,word_get_code_labels_MemEqList,
-    closLangTheory.assign_get_code_label_def,GiveUp_def]>>
+    closLangTheory.assign_get_code_label_def]>>
   EVAL_TAC>>
   rw[]>>simp[list_Seq_def]>>
   every_case_tac>>fs[list_Seq_def]>>
@@ -864,8 +864,8 @@ Proof
 QED
 
 Theorem data_to_word_comp_code_labels[local]:
-  ∀c secn l p.
-  word_get_code_labels ((FST (comp c secn l p)):wordLang$prog) SUBSET
+  ∀c secn l err p.
+  word_get_code_labels ((FST (comp c secn l err p)):wordLang$prog) SUBSET
   data_get_code_labels p ∪ set(MAP FST (stubs c : (num # num # wordLang$prog) list))
 Proof
   ho_match_mp_tac comp_ind>>
@@ -878,7 +878,10 @@ Proof
     fs[SUBSET_DEF]>>fs[]>>
     metis_tac[])
   >- (
-    simp[Once (GSYM FST_pair)]>> pairarg_tac>>
+    qmatch_goalsub_abbrev_tac `FST asg`>>
+    `?r1 r2 r3. asg = (r1,r2,r3)` by metis_tac[PAIR]>>
+    gvs[markerTheory.Abbrev_def]>>
+    qpat_x_assum `_ = assign _ _ _ _ _ _ _ _` (assume_tac o SYM)>>
     drule word_get_code_labels_assign>>
     simp[])
   >-
@@ -887,7 +890,7 @@ Proof
     (fs[SUBSET_DEF]>>metis_tac[])
   >~ [‘force_thunk’] >- (
     gvs [force_thunk_def]
-    \\ every_case_tac \\ gvs [GiveUp_def, SUBSET_DEF]
+    \\ every_case_tac \\ gvs [SUBSET_DEF]
     \\ EVAL_TAC \\ rpt strip_tac \\ disj1_tac \\ gvs []) >>
   EVAL_TAC>>rw[]>>fs[]
 QED
@@ -915,7 +918,7 @@ QED
 (* slow... *)
 Theorem word_good_handlers_assign[local]:
   ∀x.
-    assign c secn v w x y z = (res1,res2) ⇒
+    assign c secn v e w x y z = (res1,res2,res3) ⇒
     word_good_handlers secn res1
 Proof
   ho_match_mp_tac closLangTheory.assign_get_code_label_ind>>
@@ -926,15 +929,15 @@ Proof
   rw[]>>
   simp[stubs_def,list_Seq_def,wordConvsTheory.good_handlers_def,
     word_good_handlers_StoreEach,word_good_handlers_MemEqList,
-    closLangTheory.assign_get_code_label_def,GiveUp_def,word_good_handlers_StoreAnyConsts]>>
+    closLangTheory.assign_get_code_label_def,word_good_handlers_StoreAnyConsts]>>
   EVAL_TAC>>
   rw[]>>simp[list_Seq_def]>>
   every_case_tac>>fs[list_Seq_def]
 QED
 
 Theorem data_to_word_comp_good_handlers[local]:
-  ∀c secn l p.
-  word_good_handlers secn ((FST (comp c secn l p)):wordLang$prog)
+  ∀c secn l err p.
+  word_good_handlers secn ((FST (comp c secn l err p)):wordLang$prog)
 Proof
   ho_match_mp_tac comp_ind>>
   rw[]>>Cases_on`p`>>fs[]>>
@@ -946,12 +949,15 @@ Proof
     fs[SUBSET_DEF]>>fs[]>>
     metis_tac[])
   >- (
-    simp[Once (GSYM FST_pair)]>> pairarg_tac>>
+    qmatch_goalsub_abbrev_tac `FST asg`>>
+    `?r1 r2 r3. asg = (r1,r2,r3)` by metis_tac[PAIR]>>
+    gvs[markerTheory.Abbrev_def]>>
+    qpat_x_assum `_ = assign _ _ _ _ _ _ _ _` (assume_tac o SYM)>>
     drule word_good_handlers_assign>>
     simp[])
   >~ [‘force_thunk’] >- (
     gvs [force_thunk_def]
-    \\ every_case_tac \\ gvs [GiveUp_def]
+    \\ every_case_tac \\ gvs []
     \\ EVAL_TAC)
   >>
     EVAL_TAC>>rw[]>>fs[]

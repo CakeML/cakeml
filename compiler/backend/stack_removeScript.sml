@@ -54,10 +54,6 @@ Definition stack_err_lab_def:
   stack_err_lab = 2n
 End
 
-Definition halt_inst_def:
-  halt_inst w = Seq (const_inst 1 w) (Halt 1)
-End
-
 (*
     k is stack pointer register
     k+1 is base of store array (and last stack address)
@@ -78,7 +74,7 @@ Definition single_stack_alloc_def:
           (JumpLower k (k+1) stack_err_lab LN)
     else
        Seq (Inst (Arith (Binop Sub k k (Imm (word_offset aw n)))))
-          (If Lower k (Reg (k+1)) (halt_inst 2) Skip)
+          (If Lower k (Reg (k+1)) (Halt 2w) Skip)
 End
 
 Definition stack_alloc_def:
@@ -366,12 +362,12 @@ Definition malloc_init_code_def:
                 Set HeapMax 1; Set HeapMin 2;
                 (* malloc the two halves *)
                 Get 1 HeapMin; Malloc 1 0;
-                If Equal 1 (Imm 0) (halt_inst 1) Skip;
+                If Equal 1 (Imm 0) (Halt 1w) Skip;
                 Set CurrHeap 1; Set NextFree 1; Set GlobReal 1;
                 Get 2 HeapMin; Set HeapLength 2;
                 add_inst 1 2; Set EndOfHeap 1; Set TriggerGC 1;
                 Get 1 HeapMin; Malloc 1 0;
-                If Equal 1 (Imm 0) (halt_inst 1) Skip;
+                If Equal 1 (Imm 0) (Halt 1w) Skip;
                 Set OtherHeap 1;
                 Get 0 (Temp 0w); const_inst 1 0; Set (Temp 0w) 1]
 End
@@ -381,7 +377,7 @@ End
 Definition init_check_def:
   init_check aw =
     Seq (const_inst 5 (&(max_stack_alloc * arch_bytes aw)))
-        (If Lower 2 (Reg 5) (halt_inst 1) Skip)
+        (If Lower 2 (Reg 5) (Halt 1w) Skip)
 End
 
 (* malloc_heap is NONE (fixed heap) or SOME lim (malloc mode, where lim
@@ -399,8 +395,8 @@ Definition init_stubs_def:
     [(0n,Seq (init_prog aw jump off gen_gc max_heap malloc_heap k)
            (Call NONE (INL start) NONE (add_reserved k (insert 0 () LN))),
         Metadata (implode "_Init") [Stub]);
-     (1n,halt_inst 0, Metadata (implode "_Halt0") [Stub]);
-     (2n,halt_inst 2, Metadata (implode "_Halt2") [Stub])]
+     (1n,Halt 0w, Metadata (implode "_Halt0") [Stub]);
+     (2n,Halt 2w, Metadata (implode "_Halt2") [Stub])]
 End
 
 Definition stub_names_def:

@@ -91,13 +91,13 @@ Proof
   \\ Cases_on `op = BlockOp PtrEqual`
   >- (
     drule_all assign_PtrEqual
-    \\ disch_then (qspecl_then [`n`,`l`,`dest`] ACCEPT_TAC))
+    \\ disch_then (qspecl_then [`n`,`l`,`err`,`dest`] ACCEPT_TAC))
   \\ Cases_on `op = Install`
   >- (
     drule_all assign_Install
-    \\ disch_then (qspecl_then [`n`,`l`,`dest`] ACCEPT_TAC))
+    \\ disch_then (qspecl_then [`n`,`l`,`err`,`dest`] ACCEPT_TAC))
   \\ drule_all assign_thm
-  \\ disch_then (qspecl_then [`n`,`l`,`dest`] strip_assume_tac)
+  \\ disch_then (qspecl_then [`n`,`l`,`err`,`dest`] strip_assume_tac)
   \\ goal_assum $ drule_at Any
   \\ simp []
   \\ strip_tac
@@ -352,7 +352,7 @@ QED
 Finalise state_rel_pop_env_set_vars_IMP;
 
 Theorem data_compile_correct:
-   !prog s c n l l1 l2 res s1 (t:('a,'c,'ffi)wordSem$state) locs.
+   !prog s c n l err l1 l2 res s1 (t:('a,'c,'ffi)wordSem$state) locs.
       (dataSem$evaluate (prog,s) = (res,s1)) /\
       res <> SOME (Rerr (Rabort Rtype_error)) /\
       state_rel c l1 l2 s t NONE locs /\
@@ -360,10 +360,10 @@ Theorem data_compile_correct:
       t.termdep > 1
       ==>
       ?t1 res1.
-        (wordSem$evaluate (FST (comp c n l prog),t) = (res1,t1)) /\
-        (res1 = SOME NotEnoughSpace ==>
-           t1.ffi.io_events ≼ s1.ffi.io_events) /\
-        (res1 <> SOME NotEnoughSpace ==>
+        (wordSem$evaluate (FST (comp c n l err prog),t) = (res1,t1)) /\
+        ((?w. res1 = SOME (Halt w)) ==>
+           t1.ffi.io_events ≼ s1.ffi.io_events /\ res1 <> SOME (Halt 0w)) /\
+        ((!w. res1 <> SOME (Halt w)) ==>
          case res of
          | NONE => state_rel c l1 l2 s1 t1 NONE locs /\ (res1 = NONE) /\
                    ptr_eq_link c s1 t1
@@ -434,14 +434,14 @@ Resume data_compile_correct[Assign]:
     \\ reverse (Cases_on `do_app op xs v`) \\ fs []
     THEN1 (imp_res_tac do_app_Rerr \\ rveq \\ fs []
            \\ drule_all assign_FFI_final
-           \\ disch_then $ qspecl_then [`n`,`l`,`dest`] strip_assume_tac
+           \\ disch_then $ qspecl_then [`n`,`l`,`err`,`dest`] strip_assume_tac
            \\ asm_exists_tac >> fs[] >> rpt strip_tac \\ fs[flush_state_def]
            \\ imp_res_tac cut_state_opt_ffi \\ fs []
            \\ imp_res_tac cut_state_opt_const \\ fs[state_rel_def,flush_state_def]
            \\ fs [cut_state_opt_def,CaseEq"option",cut_state_def] \\ rveq \\ fs [])
     \\ Cases_on `a` \\ gvs [CaseEq"option"]
     \\ drule_all assign_thm_ptr_eq_link \\ fs []
-    \\ disch_then (qspecl_then [`n`,`l`,`dest`] strip_assume_tac)
+    \\ disch_then (qspecl_then [`n`,`l`,`err`,`dest`] strip_assume_tac)
     \\ fs [set_var_def]
     \\ imp_res_tac do_app_io_events_mono \\ rfs []
     \\ `s.ffi = t.ffi` by fs [state_rel_def]
@@ -629,7 +629,7 @@ Resume data_compile_correct[Force]:
       \\ IF_CASES_TAC \\ gvs []
       \\ gvs [CaseEq"prod",CaseEq"option",PULL_EXISTS]
       \\ qmatch_goalsub_abbrev_tac ‘(FST _, t8)’
-      \\ last_x_assum $ qspecl_then [‘c’,‘loc’,‘2’,‘l1’,‘l2’,‘t8’,‘locs’] mp_tac
+      \\ last_x_assum $ qspecl_then [‘c’,‘loc’,‘2’,‘NONE’,‘l1’,‘l2’,‘t8’,‘locs’] mp_tac
       \\ impl_tac >-
        (fs [state_rel_thm,dataSemTheory.call_env_def,
             dataSemTheory.dec_clock_def,wordSemTheory.dec_clock_def,
@@ -693,7 +693,7 @@ Resume data_compile_correct[Force]:
     \\ gvs [CaseEq"prod",CaseEq"option",PULL_EXISTS]
     \\ qmatch_goalsub_abbrev_tac ‘(FST _, t8)’
     \\ last_x_assum
-         $ qspecl_then [‘c’,‘loc’,‘2’,‘n’,‘l’,‘t8’,‘(l1,l2)::locs’] mp_tac
+         $ qspecl_then [‘c’,‘loc’,‘2’,‘NONE’,‘n’,‘l’,‘t8’,‘(l1,l2)::locs’] mp_tac
     \\ impl_tac >-
      (conj_tac >- (CCONTR_TAC \\ gvs [])
       \\ reverse conj_tac
@@ -722,8 +722,8 @@ Resume data_compile_correct[Force]:
     >- (Cases_on ‘res1’
     >- (gvs [] \\ gvs [AllCaseEqs()])
     \\ gvs []
-    \\ rename [‘word_res = NotEnoughSpace ⇒ _’]
-    \\ Cases_on ‘word_res = NotEnoughSpace’ \\ gvs []
+    \\ rename [‘(∀w. word_res ≠ Halt w) ⇒ _’]
+    \\ Cases_on ‘∃w. word_res = Halt w’ \\ gvs []
     >- (gvs [AllCaseEqs(),dataSemTheory.set_var_def,dataSemTheory.pop_env_def])
     \\ rename [‘dataSem$evaluate _ = (SOME data_res,s2)’]
     \\ reverse $ Cases_on ‘data_res’
@@ -834,7 +834,7 @@ Resume data_compile_correct[MakeSpace]:
       (fs [dataSemTheory.cut_env_def] \\ rveq \\ fs [lookup_inter_alt,domain_inter])
     \\ drule_then (drule_at $ Pos last) alloc_lemma
     \\ simp []
-    \\ strip_tac \\ Cases_on `res1 = SOME NotEnoughSpace`
+    \\ strip_tac \\ Cases_on `?w. res1 = SOME (Halt w)`
     >- (fs [] \\ rveq \\ rfs [add_space_def,cut_locals_def] \\ fs [GSYM NOT_LESS] \\ gvs [])
     \\ `?end next hlen curr.
           FLOOKUP s1.store CurrHeap = SOME (Word curr) /\
@@ -888,8 +888,10 @@ QED
 
 Resume data_compile_correct[Seq]:
   (once_rewrite_tac [data_to_wordTheory.comp_def] \\ fs []
-    \\ Cases_on `comp c n l c1` \\ fs [LET_DEF]
-    \\ Cases_on `comp c n r c2` \\ fs [LET_DEF]
+    \\ `?q r e3. comp c n l err c1 = (q,r,e3)` by metis_tac [PAIR]
+    \\ fs [LET_DEF]
+    \\ `?q' r' e4. comp c n r e3 c2 = (q',r',e4)` by metis_tac [PAIR]
+    \\ fs [LET_DEF]
     \\ fs [dataSemTheory.evaluate_def,wordSemTheory.evaluate_def]
     \\ Cases_on `evaluate (c1,s)` \\ fs [LET_DEF]
     \\ `q'' <> SOME (Rerr (Rabort Rtype_error))` by
@@ -897,14 +899,14 @@ Resume data_compile_correct[Seq]:
     \\ fs[GSYM AND_IMP_INTRO]
     \\ first_x_assum (drule_all_then assume_tac)
     \\ fs[]
-    \\ pop_assum (qspecl_then [`n`,`l`] mp_tac)
+    \\ pop_assum (qspecl_then [`n`,`l`,`err`] mp_tac)
     \\ rpt strip_tac \\ rfs []
     \\ reverse (Cases_on `q'' = NONE`) \\ fs []
     THEN1 (fs [] \\ rpt strip_tac \\ fs []
            \\ srw_tac[][] \\ Cases_on `q''` \\ fs []
            \\ Cases_on `x` \\ fs [] \\ Cases_on `e`
            \\ fs [] \\ PURE_TOP_CASE_TAC >> fs[])
-    \\ Cases_on `res1 = SOME NotEnoughSpace` \\ fs []
+    \\ Cases_on `?w. res1 = SOME (Halt w)` \\ fs []
     THEN1 (fs []
       \\ imp_res_tac dataPropsTheory.evaluate_io_events_mono \\ fs []
       \\ imp_res_tac IS_PREFIX_TRANS \\ fs [])
@@ -912,7 +914,7 @@ Resume data_compile_correct[Seq]:
     \\ qpat_x_assum `state_rel c l1 l2 _ _ NONE locs` (fn th =>
              first_x_assum (fn th1 => mp_tac (MATCH_MP th1 th)))
     \\ imp_res_tac wordSemTheory.evaluate_clock \\ fs[]
-    \\ strip_tac \\ pop_assum (qspecl_then [`n`,`r`] mp_tac)
+    \\ strip_tac \\ pop_assum (qspecl_then [`n`,`r`,`e3`] mp_tac)
     \\ rpt strip_tac \\ rfs [] \\ rpt strip_tac \\ fs []
     \\ BasicProvers.EVERY_CASE_TAC \\ fs [mk_loc_def] \\ fs []
     \\ imp_res_tac evaluate_mk_loc_EQ \\ fs []
@@ -923,8 +925,8 @@ QED
 Resume data_compile_correct[If]:
   (once_rewrite_tac [data_to_wordTheory.comp_def] \\ fs []
     \\ fs [LET_DEF]
-    \\ pairarg_tac \\ fs [] \\ rename1 `comp c n4 l c1 = (q4,l4)`
-    \\ pairarg_tac \\ fs [] \\ rename1 `comp c _ _ _ = (q5,l5)`
+    \\ pairarg_tac \\ fs [] \\ rename1 `comp c n4 l err c1 = (q4,l4,e4)`
+    \\ pairarg_tac \\ fs [] \\ rename1 `comp c _ _ _ _ = (q5,l5,e5)`
     \\ fs [dataSemTheory.evaluate_def,wordSemTheory.evaluate_def]
     \\ Cases_on `get_var n s.locals` \\ fs []
     \\ fs [] \\ imp_res_tac state_rel_get_var_IMP
@@ -935,13 +937,13 @@ Resume data_compile_correct[If]:
      (simp [asmTheory.word_cmp_def]
       \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` (fn th =>
                  first_x_assum (fn th1 => mp_tac (MATCH_MP th1 th)))
-      \\ strip_tac \\ pop_assum (qspecl_then [`n4`,`l`] mp_tac)
+      \\ strip_tac \\ pop_assum (qspecl_then [`n4`,`l`,`err`] mp_tac)
       \\ rpt strip_tac \\ rfs [])
     \\ Cases_on `isBool F x` \\ fs [] THEN1
      (simp [asmTheory.word_cmp_def]
       \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` (fn th =>
                  first_x_assum (fn th1 => mp_tac (MATCH_MP th1 th)))
-      \\ strip_tac \\ pop_assum (qspecl_then [`n4`,`l4`] mp_tac)
+      \\ strip_tac \\ pop_assum (qspecl_then [`n4`,`l4`,`e4`] mp_tac)
       \\ rpt strip_tac \\ rfs []))
 QED
 
@@ -977,7 +979,7 @@ Resume data_compile_correct[Call]:
     >- fs[wordSemTheory.call_env_def,wordSemTheory.dec_clock_def,
           dataSemTheory.call_env_def,dataSemTheory.dec_clock_def,
           ptr_eq_link_def]
-    \\ disch_then (qspecl_then [`n1`,`n2`] strip_assume_tac) \\ fs[]
+    \\ disch_then (qspecl_then [`n1`,`n2`,`NONE`] strip_assume_tac) \\ fs[]
     \\ `t.clock <> 0` by fs [state_rel_def]
     \\ Cases_on `res1` \\ fs [] \\ srw_tac[][] \\ fs[]
     >- (rename [‘bad_fun_return (SOME tt)’] \\ Cases_on ‘tt’ \\ fs [])
@@ -1029,9 +1031,9 @@ Resume data_compile_correct[Call]:
          wordSemTheory.env_to_list_def,wordSemTheory.dec_clock_def,
          dataSemTheory.call_env_def,dataSemTheory.push_env_def,
          dataSemTheory.dec_clock_def,ptr_eq_link_def]
-    \\ disch_then (qspecl_then [`n1`,`n2`] strip_assume_tac)
+    \\ disch_then (qspecl_then [`n1`,`n2`,`NONE`] strip_assume_tac)
     \\ full_simp_tac(srw_ss())[]
-    \\ Cases_on `res1 = SOME NotEnoughSpace` \\ full_simp_tac(srw_ss())[]
+    \\ Cases_on `?w. res1 = SOME (Halt w)` \\ full_simp_tac(srw_ss())[]
     >- (sg `s1.ffi = r'.ffi` \\ full_simp_tac(srw_ss())[]
       \\ every_case_tac \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
       \\ full_simp_tac(srw_ss())[set_var_def,dataSemTheory.set_vars_def]
@@ -1062,7 +1064,7 @@ Resume data_compile_correct[Call]:
     \\ fs [wordSemTheory.set_vars_def, dataSemTheory.set_vars_def, ptr_eq_link_def])))
   >- ((* with handler *)
   PairCases_on `x` \\ full_simp_tac(srw_ss())[]
-  \\ `?prog1 h1. comp c n (l + 2) x1 = (prog1,h1)` by METIS_TAC [PAIR]
+  \\ `?prog1 h1 e1. comp c n (l + 2) err x1 = (prog1,h1,e1)` by METIS_TAC [PAIR]
   \\ fs[wordSemTheory.evaluate_def,wordSemTheory.add_ret_loc_def]
   \\ Cases_on `find_code dest x' s.code` \\ fs[] \\ PairCases_on `x` \\ fs[]
   \\ imp_res_tac data_find_code
@@ -1094,8 +1096,8 @@ Resume data_compile_correct[Call]:
          wordSemTheory.env_to_list_def,wordSemTheory.dec_clock_def,
          dataSemTheory.call_env_def,dataSemTheory.push_env_def,
          dataSemTheory.dec_clock_def,ptr_eq_link_def]
-  \\ disch_then (qspecl_then [`n1`,`n2`] strip_assume_tac) \\ fs[]
-  \\ Cases_on `res1 = SOME NotEnoughSpace` \\ full_simp_tac(srw_ss())[]
+  \\ disch_then (qspecl_then [`n1`,`n2`,`NONE`] strip_assume_tac) \\ fs[]
+  \\ Cases_on `?w. res1 = SOME (Halt w)` \\ full_simp_tac(srw_ss())[]
   >- (full_simp_tac(srw_ss())[]
     \\ qsuff_tac `r'.ffi.io_events ≼ s1.ffi.io_events`
     THEN1
@@ -1156,7 +1158,7 @@ Resume data_compile_correct[Call]:
     fs[wordSemTheory.set_var_def,wordSemTheory.call_env_def,wordSemTheory.push_env_def,
        wordSemTheory.env_to_list_def,wordSemTheory.dec_clock_def,
        dataSemTheory.set_var_def,ptr_eq_link_def])
-  \\ disch_then (qspecl_then [`n`,`l+2`] strip_assume_tac) \\ rfs []
+  \\ disch_then (qspecl_then [`n`,`l+2`,`err`] strip_assume_tac) \\ rfs []
   \\ `jump_exc (set_var (adjust_var x0) w t1) = jump_exc t1` by
         fs[wordSemTheory.set_var_def,wordSemTheory.jump_exc_def]
   \\ full_simp_tac(srw_ss())[] \\ rpt strip_tac \\ full_simp_tac(srw_ss())[]
@@ -1182,9 +1184,9 @@ Theorem compile_correct_lemma:
       ptr_eq_link c s t ==>
       ?t1 res1.
         (wordSem$evaluate (Call NONE (SOME start) [0] NONE,t) = (res1,t1)) /\
-        (res1 = SOME NotEnoughSpace ==>
-           t1.ffi.io_events ≼ s1.ffi.io_events) /\
-        (res1 <> SOME NotEnoughSpace ==>
+        ((?w. res1 = SOME (Halt w)) ==>
+           t1.ffi.io_events ≼ s1.ffi.io_events /\ res1 <> SOME (Halt 0w)) /\
+        ((!w. res1 <> SOME (Halt w)) ==>
          case res of
         | NONE => (t1.ffi = s1.ffi) /\ (res1 = NONE)
         | SOME (Rval v) => (t1.ffi = s1.ffi) /\
@@ -1234,9 +1236,9 @@ Theorem compile_correct:
       ?ck t1 res1.
         (wordSem$evaluate (Call NONE (SOME start) [0] NONE,
            (wordProps$inc_clock ck t)) = (res1,t1)) /\
-        (res1 = SOME NotEnoughSpace ==>
-           t1.ffi.io_events ≼ s1.ffi.io_events) /\
-        (res1 <> SOME NotEnoughSpace ==>
+        ((?w. res1 = SOME (Halt w)) ==>
+           t1.ffi.io_events ≼ s1.ffi.io_events /\ res1 <> SOME (Halt 0w)) /\
+        ((!w. res1 <> SOME (Halt w)) ==>
          (t1.ffi = s1.ffi) /\
          case res of
          | NONE => (res1 = NONE)
@@ -1306,6 +1308,7 @@ Proof
   \\ `t6 = t7` by
     (unabbrev_all_tac \\ fs [] \\ fs [wordSemTheory.state_component_equality])
   \\ fs [] \\ every_case_tac \\ fs [] \\ rw[] \\ fs []
+  \\ CCONTR_TAC \\ fs []
 QED
 
 Theorem state_rel_ext_with_clock[local]:
@@ -1507,7 +1510,7 @@ Proof
     disch_then drule >>
     simp[comp_def] >> strip_tac >>
     qexists_tac`k+ck`>>full_simp_tac(srw_ss())[inc_clock_def]>>
-    Cases_on`res1=SOME NotEnoughSpace`>>full_simp_tac(srw_ss())[]>-(
+    Cases_on`?w. res1=SOME (Halt w)`>>full_simp_tac(srw_ss())[]>-(
       first_x_assum(qspec_then`k+ck`mp_tac) >> simp[] >>
       CASE_TAC >> full_simp_tac(srw_ss())[] ) >>
     ntac 2 (pop_assum mp_tac) >>
@@ -1529,7 +1532,7 @@ Proof
   disch_then drule >>
   simp[comp_def] >> strip_tac >>
   full_simp_tac(srw_ss())[inc_clock_def] >>
-  Cases_on`res1=SOME NotEnoughSpace`>>full_simp_tac(srw_ss())[]>-(
+  Cases_on`?w. res1=SOME (Halt w)`>>full_simp_tac(srw_ss())[]>-(
     first_x_assum(qspec_then`k+ck`mp_tac) >> simp[] >>
     CASE_TAC >> full_simp_tac(srw_ss())[] ) >>
   qmatch_assum_abbrev_tac`n < LENGTH (SND (evaluate (exps,s: (α, γ, 'ffi) wordSem$state))).ffi.io_events` >>

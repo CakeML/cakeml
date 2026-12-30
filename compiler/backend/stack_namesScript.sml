@@ -66,7 +66,6 @@ End
 local val comp_quotation = `
   comp f p =
     case p of
-    | Halt r => Halt (find_name f r)
     | Raise r live => Raise (find_name f r) (live_find_name f live)
     | Break n => Break n
     | Continue n => Continue n

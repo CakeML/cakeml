@@ -2215,7 +2215,7 @@ Theorem alloc_alt[local]:
              | SOME s' =>
                case grow s' of
                  NONE => (SOME Error, flush_state T s')
-               | SOME (F,s') => (SOME NotEnoughSpace, flush_state T s')
+               | SOME (F,s') => (SOME (Halt 1w), flush_state T s')
                | SOME (T,s') =>
                  case get_store AllocSize s' of
                    NONE => (SOME Error,s')
@@ -2224,7 +2224,7 @@ Theorem alloc_alt[local]:
                        NONE => (SOME Error,s')
                      | SOME T => (NONE,s')
                      | SOME F =>
-                         (SOME NotEnoughSpace, flush_state T s'))
+                         (SOME (Halt 1w), flush_state T s'))
 Proof
   fs [alloc_def]
   \\ Cases_on `cut_envs names s.locals` \\ fs []
@@ -2331,7 +2331,7 @@ Theorem alloc_IMP_alloc[local]:
         LENGTH t1.stack = LENGTH t5.stack /\
         t1.stack_space = t5.stack_space
       else
-        res = SOME NotEnoughSpace /\ res1 = SOME (Halt (Word 1w)) /\
+        res = SOME (Halt 1w) /\ res1 = SOME (Halt 1w) /\
         s1.clock = t1.clock /\ s1.ffi = t1.ffi
 Proof
   Cases_on `FST (alloc c names (s:('a,num # 'c,'ffi) wordSem$state)) = SOME (Error:'a result)`
@@ -2538,7 +2538,7 @@ Theorem alloc_IMP_alloc2[local]:
       LENGTH t1.stack = LENGTH t.stack /\
       t1.stack_space = t.stack_space
     else
-      res = SOME NotEnoughSpace /\ res1 = SOME (Halt (Word 1w)) ∧
+      res = SOME (Halt 1w) /\ res1 = SOME (Halt 1w) ∧
       s1.clock = t1.clock /\ s1.ffi = t1.ffi
 Proof
   Cases_on `FST (alloc c names (s:('a,num # 'c,'ffi) wordSem$state)) = SOME (Error:'a result)`
@@ -2615,7 +2615,7 @@ Definition compile_result_def[simp]:
   (compile_result (Result w1 w2) = Result w1) ∧
   (compile_result (Exception w1 w2) = Exception w1) ∧
   (compile_result TimeOut = TimeOut) ∧
-  (compile_result NotEnoughSpace = Halt (Word 1w)) ∧
+  (compile_result (wordSem$Halt w) = stackSem$Halt w) ∧
   (compile_result (FinalFFI f) = FinalFFI f) ∧
   (compile_result (Break k) = Break k) ∧
   (compile_result (Continue k) = Continue k) ∧
@@ -2623,10 +2623,10 @@ Definition compile_result_def[simp]:
 End
 
 Theorem Halt_EQ_compile_result[local]:
-  (Halt (Word 1w) = compile_result z <=> z = NotEnoughSpace) /\
-    (good_dimindex (:'a) ==> Halt (Word (2w:'a word)) <> compile_result z)
+  (stackSem$Halt w = compile_result z <=> z = Halt w) /\
+  (compile_result z = stackSem$Halt w <=> z = Halt w)
 Proof
-  Cases_on `z` \\ fs [] \\ fs [good_dimindex_def] \\ rw [] \\ fs [dimword_def]
+  Cases_on `z` \\ fs [] \\ metis_tac []
 QED
 
 val stack_evaluate_add_clock_NONE =
@@ -3640,14 +3640,6 @@ Proof
   res_tac>>
   simp[]>>
   metis_tac[]
-QED
-
-Theorem compile_result_NOT_2[local]:
-  good_dimindex (:'a) ==>
-    compile_result x ≠ Halt (Word (2w:'a word))
-Proof
-  Cases_on `x` \\ fs [compile_result_def]
-  \\ rw [good_dimindex_def] \\ fs [dimword_def]
 QED
 
 Theorem MAP_o_THE_FILTER_IS_SOME:
@@ -6085,7 +6077,7 @@ val goal = ``
      ?ck t1:('a,'c,'ffi) stackSem$state res1.
        (stackSem$evaluate (sprog,t with clock := t.clock + ck) = (res1,t1)) /\
        if OPTION_MAP compile_result res <> res1
-       then res1 = SOME (Halt (Word 2w)) /\
+       then res1 = SOME (Halt 2w) /\
             t1.ffi.io_events ≼ s1.ffi.io_events /\
             the (s1.stack_limit + 1) s1.stack_max > s1.stack_limit
        else
@@ -6123,6 +6115,7 @@ Proof
   >~ [`OpCurrHeap`] >- suspend "OpCurrHeap"
   >~ [`Store`] >- suspend "Store"
   >~ [`Tick`] >- suspend "Tick"
+  >~ [`evaluate (wordLang$Halt _,_)`] >- suspend "Halt"
   >~ [`MustTerminate`] >- suspend "MustTerminate"
   >~ [`wordLang$Seq`] >- suspend "Seq"
   >~ [`Return`] >- suspend "Return"
@@ -6772,6 +6765,15 @@ Resume comp_correct[Tick]:
   \\ metis_tac[]
 QED
 
+Resume comp_correct[Halt]:
+  REPEAT STRIP_TAC \\ fs[get_labels_def] \\
+  qexists_tac `0` \\
+  Cases_on `w = 2w` \\
+  gvs[wordSemTheory.evaluate_def,stackSemTheory.evaluate_def,comp_def,
+      wordSemTheory.flush_state_def,stackSemTheory.empty_env_def] \\
+  fs[state_rel_def]
+QED
+
 Resume comp_correct[MustTerminate]:
   REPEAT STRIP_TAC \\ fs[get_labels_def] \\
   fs [wordSemTheory.evaluate_def,LET_DEF,
@@ -6818,7 +6820,7 @@ Resume comp_correct[Seq]:
   >- (
     qexists_tac `ck`
     \\ last_x_assum kall_tac
-    \\ `good_dimindex (:'a)` by fs [state_rel_def]
+    \\ imp_res_tac evaluate_not_Halt_2w
     \\ fs [Halt_EQ_compile_result,stackSemTheory.evaluate_def,LET_THM]
     \\ every_case_tac \\ fs [] \\ rw [] \\ fs []
     \\ `s.ffi = t.ffi` by fs [state_rel_def]
@@ -8105,6 +8107,7 @@ Resume comp_correct[Loop]:
   REPEAT GEN_TAC \\
   DISCH_THEN $ ASSUME_NAMED_TAC "IND" \\
   REPEAT STRIP_TAC \\
+  drule_then assume_tac evaluate_not_Halt_2w \\
   fs[comp_def] \\ pairarg_tac \\ fs[] \\ rveq \\
   qpat_x_assum `evaluate (Loop _ _ _, _) = _` mp_tac \\
   simp[Once wordSemTheory.evaluate_def] \\
@@ -8136,13 +8139,13 @@ Resume comp_correct[Loop]:
     (* stack-overflow sub-case *)
     qexists_tac `ck` \\
     qexists_tac `t1_b` \\
-    qexists_tac `SOME (Halt (Word 2w))` \\
+    qexists_tac `SOME (Halt 2w)` \\
     simp[stackSemTheory.cont_loop_def, stackSemTheory.exit_loop_def] \\
     `good_dimindex (:'a)` by fs[state_rel_def] \\
-    `OPTION_MAP compile_result res ≠ SOME (Halt (Word 2w))` by (
+    `OPTION_MAP compile_result res ≠ SOME (Halt 2w)` by (
       Cases_on `res` \\ fs[] \\
       metis_tac[Halt_EQ_compile_result]) \\
-    `∀z. res = SOME z ⇒ Halt (Word 2w) ≠ compile_result z` by (
+    `∀z. res = SOME z ⇒ Halt 2w ≠ compile_result z` by (
       rpt strip_tac \\ fs[] \\ metis_tac[Halt_EQ_compile_result]) \\
     simp[] \\
     `r.ffi.io_events ≼ s1.ffi.io_events ∧
@@ -8262,6 +8265,7 @@ Resume comp_correct[Call]:
   REPEAT GEN_TAC \\
   DISCH_THEN $ ASSUME_NAMED_TAC "IND" \\
   REPEAT STRIP_TAC \\
+  drule_then assume_tac evaluate_not_Halt_2w \\
   fs[comp_def,UNCURRY_EQ]\\ rveq \\
   Cases_on `ret` \\ fs[] \\ rveq \\
   fs[get_labels_def]
@@ -8361,8 +8365,8 @@ Resume comp_correct[Call_tail]:
     \\ PURE_TOP_CASE_TAC
     THEN1 ( (* Hit stack limit case *)
       fsrw_tac[][PULL_EXISTS] \\
-      `∀z. Halt (Word 2w) ≠ compile_result (z:'a wordSem$result)` by
-         fs[state_rel_def,compile_result_NOT_2] \\
+      `∀z. res = SOME z ⇒ Halt 2w ≠ compile_result z` by
+         (rpt strip_tac \\ gvs[Halt_EQ_compile_result]) \\
       fsrw_tac[][] \\
       `t4.ffi = s.ffi` by fs[state_rel_def] \\
       fsrw_tac[][] \\
@@ -8620,8 +8624,8 @@ Resume comp_correct[Call_returning]:
     fs[] >>
     Cases_on `t.stack_space < stack_arg_count'` >> fs[]
     >- (
-       `!x. compile_result x ≠ Halt (Word 2w)`
-          by fsrw_tac[][compile_result_NOT_2,state_rel_def] >>
+       `!x. res = SOME x ==> Halt 2w ≠ compile_result x`
+          by (rpt strip_tac >> gvs[Halt_EQ_compile_result]) >>
         fsrw_tac[][] >>
         `t5.ffi = s.ffi` by fsrw_tac[][state_rel_def] >>
         `stack_arg_count' = LENGTH args1 − k` by
@@ -8752,8 +8756,8 @@ Resume comp_correct[Call_returning]:
     pop_assum (simp o single) >>
     PURE_TOP_CASE_TAC
     THEN1 ((* Hit stack limit case *)
-    `!x. compile_result x ≠ Halt (Word 2w)`
-       by fsrw_tac[][compile_result_NOT_2,state_rel_def] >>
+    `!x. res = SOME x ==> Halt 2w ≠ compile_result x`
+       by (rpt strip_tac >> gvs[Halt_EQ_compile_result]) >>
     fsrw_tac[][] >>
     `t5.ffi = s.ffi` by fsrw_tac[][state_rel_def] >>
     `stack_arg_count' = LENGTH args1 − k` by
@@ -8967,8 +8971,9 @@ Resume comp_correct[Call_returning]:
     Cases_on `OPTION_MAP compile_result qres ≠ res1` >> fsrw_tac[][]
     >- (
        rveq >> fsrw_tac[][] >>
-       `!x. compile_result x ≠ Halt (Word 2w)`
-          by fsrw_tac[][compile_result_NOT_2,state_rel_def] >>
+       `OPTION_MAP compile_result res ≠ SOME (Halt 2w)`
+          by (qpat_x_assum `res ≠ SOME (Halt 2w)` mp_tac >>
+              Cases_on `res` >> simp[Halt_EQ_compile_result]) >>
         fsrw_tac[][] >>
         fsrw_tac[][Abbr`stack_state`,stackSemTheory.dec_clock_def] >>
         fsrw_tac[][stackSemTheory.set_var_def] >>
@@ -9381,8 +9386,8 @@ Resume comp_correct[Call_returning]:
     qpat_x_assum `LENGTH _.stack = LENGTH _.stack` kall_tac >>
     simp[PushHandler_F,stackSemTheory.evaluate_def,uncurry_case_rand ``:bool``] >>
     `t5.use_stack` by fsrw_tac[][state_rel_def] >>
-    `!x. compile_result x ≠ Halt (Word 2w)`
-        by fsrw_tac[][compile_result_NOT_2,state_rel_def] >>
+    `!x. res = SOME x ==> Halt 2w ≠ compile_result x`
+        by (rpt strip_tac >> gvs[Halt_EQ_compile_result]) >>
     fsrw_tac[][] >>
     `t5.ffi = s.ffi` by fsrw_tac[][state_rel_def] >>
     `the (s.stack_limit + 1)
@@ -9455,8 +9460,8 @@ Resume comp_correct[Call_returning]:
   (*Space to store args*)
   Cases_on`t'.stack_space < stack_arg_count'`
   >- (
-    `!x. compile_result x ≠ Halt (Word 2w)`
-      by fsrw_tac[][compile_result_NOT_2,state_rel_def] >>
+    `!x. res = SOME x ==> Halt 2w ≠ compile_result x`
+      by (rpt strip_tac >> gvs[Halt_EQ_compile_result]) >>
     fsrw_tac[][] >>
     `t'.ffi = s.ffi` by fsrw_tac[][state_rel_def] >>
     `stack_arg_count' = LENGTH args1 − k` by
@@ -9583,8 +9588,8 @@ Resume comp_correct[Call_returning]:
   (*space for the function local var*)
   PURE_TOP_CASE_TAC
   >- ( (* Hit stack limit case *)
-    `!x. compile_result x ≠ Halt (Word 2w)`
-       by fsrw_tac[][compile_result_NOT_2,state_rel_def] >>
+    `!x. res = SOME x ==> Halt 2w ≠ compile_result x`
+       by (rpt strip_tac >> gvs[Halt_EQ_compile_result]) >>
     fsrw_tac[][] >>
     `t'.ffi = s.ffi` by fsrw_tac[][state_rel_def] >>
     `stack_arg_count' = LENGTH args1 − k` by
@@ -9798,8 +9803,9 @@ Resume comp_correct[Call_returning]:
   Cases_on `OPTION_MAP compile_result qres ≠ res1` >> fsrw_tac[][]
   >- (
     rveq >> fsrw_tac[][] >>
-    `!x. compile_result x ≠ Halt (Word 2w)`
-       by fsrw_tac[][compile_result_NOT_2,state_rel_def] >>
+    `OPTION_MAP compile_result res ≠ SOME (Halt 2w)`
+       by (qpat_x_assum `res ≠ SOME (Halt 2w)` mp_tac >>
+              Cases_on `res` >> simp[Halt_EQ_compile_result]) >>
      fsrw_tac[][] >>
      fsrw_tac[][Abbr`stack_state`,stackSemTheory.dec_clock_def] >>
      fsrw_tac[][stackSemTheory.set_var_def] >>
@@ -10482,7 +10488,7 @@ Theorem comp_Call[local]:
         if OPTION_MAP compile_result res = res1 then
           s1.ffi = t1.ffi /\ s1.clock = t1.clock
         else
-          res1 = SOME (Halt (Word 2w)) /\
+          res1 = SOME (Halt 2w) /\
           t1.ffi.io_events ≼ s1.ffi.io_events /\
           the (s1.stack_limit + 1) s1.stack_max > s1.stack_limit
 Proof

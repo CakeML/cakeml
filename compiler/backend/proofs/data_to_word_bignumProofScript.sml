@@ -1049,7 +1049,7 @@ Theorem AnyArith_thm:
      int_op op_index i j = SOME v ==>
      ?q r new_c.
        evaluate (AnyArith_code c,t) = (q,r) /\
-       if q = SOME NotEnoughSpace then
+       if q = SOME (Halt 1w) then
          r.ffi = t.ffi
        else
          ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
@@ -1116,7 +1116,7 @@ Proof
     \\ fs [get_vars_SOME_IFF_data]
     \\ imp_res_tac state_rel_IMP_num_size_limit \\ rfs []
     \\ fs [state_rel_def,good_dimindex_def] \\ rfs [dimword_def] \\ NO_TAC)
-  \\ strip_tac \\ Cases_on `res = SOME NotEnoughSpace` \\ fs []
+  \\ strip_tac \\ Cases_on `res = SOME (Halt 1w)` \\ fs []
   THEN1 (fs [state_rel_def])
   \\ qpat_x_assum `w2n w1 DIV 2 + 1 = _` assume_tac
   \\ `il + (jl + 1) < 2 ** c.len_size` by
@@ -2061,14 +2061,14 @@ Theorem eval_Call_Arith:
               (Call (SOME ([1],adjust_sets (get_names names_opt),Skip,n,l))
                 (SOME (Arith_location index))
                 [adjust_var a1; adjust_var a2] NONE),t)) = (q,r') ∧
-        (q = SOME NotEnoughSpace ⇒ r'.ffi = s.ffi) ∧
-        (q ≠ SOME NotEnoughSpace ⇒
+        (q = SOME (Halt 1w) ⇒ r'.ffi = s.ffi) ∧
+        (q ≠ SOME (Halt 1w) ⇒
          state_rel c l1 l2
            (x with
             <|locals := insert dest (Number r) x.locals; space := 0|>)
            r' NONE locs ∧ q = NONE)
 Proof
-  rpt strip_tac \\ drule (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ imp_res_tac state_rel_cut_IMP
   \\ Cases_on `names_opt` \\ fs []
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs []
@@ -2128,6 +2128,7 @@ Proof
      by (unabbrev_all_tac \\ fs [LET_DEF, wordSemTheory.call_env_def,
          wordSemTheory.push_env_def,wordSemTheory.dec_clock_def]  \\ pairarg_tac \\ fs [])
   \\ Cases_on `env_to_list y2 t.permute` \\ fs [LET_DEF]
+  \\ rename1 `env_to_list y2 t.permute = (q,perm)`
   (* removing abbreviated t4 here *)
   \\ qpat_x_assum `Abbrev _` kall_tac
   \\ `state_rel c l1 l2 (s with clock := MustTerminate_limit(:'a)-1)
@@ -2171,7 +2172,7 @@ Proof
            call_env_def,wordSemTheory.call_env_def]
   \\ disch_then (qspecl_then [`l2`,`l1`] strip_assume_tac)
   \\ fs []
-  \\ Cases_on `q' = SOME NotEnoughSpace`
+  \\ Cases_on `q' = SOME (Halt 1w)`
   >- fs []
   \\ fs []
   \\ rpt_drule state_rel_pop_env_IMP
@@ -2187,7 +2188,7 @@ Proof
            <|locals := lcnew;
              locals_size := lookup AnyArith_location t.stack_size;
              stack := StackFrame t.locals_size (toAList y1) q NONE::t.stack;
-             stack_max := smnew; permute := r'';
+             stack_max := smnew; permute := perm;
              clock := MustTerminate_limit (:α) - 2; termdep := t.termdep - 1|>`] mp_tac
          (wordPropsTheory.evaluate_stack_swap
             |> INST_TYPE [``:'b``|->``:'c``,``:'c``|->``:'ffi``])
