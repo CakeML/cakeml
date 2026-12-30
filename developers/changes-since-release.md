@@ -49,6 +49,8 @@ Finite maps with key type `num` or `int` are now implemented using sptrees: call
 
 ## Proof engineering and tooling
 
+The CF tools now parse CakeML concrete syntax, e.g. in `process_topdecs` and `Quote add_cakeml`, using an SML version of the lexer, parser and parse-tree conversion (in `compiler/parsing/sml`), instead of evaluating the HOL functions in the logic. This is much faster. The SML files mirror the HOL definitions and must be kept in sync with them; `compiler/parsing/tests/smlParserTestsScript.sml` checks that the two versions agree.
+
 The monadic translator accepts the same pure pointer-equality guards in `if ptr_eq x y /\ ... then m1 else m2`, where `m1` and `m2` are monadic.
 
 ## Miscellaneous

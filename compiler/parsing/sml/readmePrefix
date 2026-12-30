@@ -1,0 +1,22 @@
+An SML version of the CakeML lexer, parser and parse-tree conversion.
+
+The CF tools use this SML version to turn the CakeML concrete syntax that
+appears in proof scripts into terms for CakeML abstract syntax. This is much
+faster than evaluating the HOL functions in the logic, and nothing is lost
+since the proofs are about the resulting abstract syntax.
+
+A file `fooML.sml` is the SML version of the HOL definitions in
+`fooScript.sml`. The definitions have the same names and are in the same order
+as in HOL, which means that a change to one of the following scripts should be
+followed by the same change in the corresponding SML file. Definitions that the
+parser does not use, e.g. `toplevel_semi_dex`, are left out.
+
+- `semantics`: `ast`, `tokens`, `tokenUtils`, `lexer_fun`, `gram`,
+  `cmlPtreeConversion`
+- `compiler/parsing`: `cmlPEG`, `cmlParse`
+- `basis/pure`: `ml_double`
+- HOL's `examples/formal-languages/context-free`: `location`, `grammar`, `peg`,
+  `pegexec`
+
+The theory `../tests/smlParserTestsScript.sml` checks that the SML version and
+the HOL version give the same results.
