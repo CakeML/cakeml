@@ -45,5 +45,8 @@ Soundness and completeness proofs for the CakeML PEG.
 Definition of the compiler's s-expression parser: it walks over an mlstring
 using an index and is proved to compute the same result as mlsexp$parse.
 
+[sml](sml):
+An SML version of the CakeML lexer, parser and parse-tree conversion.
+
 [tests](tests):
 Tests for the lexer and parser.
