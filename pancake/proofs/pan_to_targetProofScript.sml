@@ -1357,7 +1357,14 @@ Proof
     strip_tac>>gs[]>>
     (* asm_insts_ok mc.target.config lprog *)
     gs[stack_to_labTheory.compile_def]>>rveq>>
-    irule stack_to_labProofTheory.prog_to_section_asm_insts_ok>>gs[]>>
+    irule stack_to_labProofTheory.prog_to_section_asm_insts_ok>>
+    reverse conj_tac >- (
+      qpat_x_assum ‘names_ok _ _ _’ mp_tac>>
+      simp[stack_namesTheory.names_ok_def,EVERY_GENLIST,asmTheory.reg_ok_def]>>
+      strip_tac>>
+      first_x_assum $ qspec_then ‘1’ mp_tac>>
+      gs[])>>
+    gs[]>>
     irule stack_namesProofTheory.stack_names_stack_asm_ok>>
     gs[]>>
     irule stack_removeProofTheory.stack_remove_stack_asm_name>>
