@@ -797,7 +797,7 @@ void cml_exit(int arg) {
       fprintf(stderr,"CakeML: Eval: no space left in the data buffer.\n");
       break;
     case 6:
-      fprintf(stderr,"CakeML: halted on an allocation that can never fit (as Runtime.fail does).\n");
+      fprintf(stderr,"CakeML: early exit was forced.\n");
       break;
     case 127:
       fprintf(stderr,"CakeML: internal error: reached code generated for a compile-time error.\n");
