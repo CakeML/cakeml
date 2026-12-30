@@ -1747,3 +1747,16 @@ Definition word_lang_safe_for_space_def:
       (∀k res t. wordSem$evaluate (prog, s with clock := k) = (res,t) ==>
         ∃max. t.stack_max = SOME max /\ max <= t.stack_limit)
 End
+
+(* exported as a simp rule by wordProps *)
+Theorem word_cmp_Word_Word:
+  wordSem$word_cmp cmp (Word c) (Word c') = SOME (asm$word_cmp cmp c c')
+Proof
+  Cases_on `cmp` \\ rw [word_cmp_def,asmTheory.word_cmp_def]
+QED
+
+(* values that the garbage collector must leave unchanged *)
+Definition is_gc_word_const_def:
+  is_gc_word_const (Loc _ _) = T /\
+  is_gc_word_const (Word w) = (w && 1w = 0w)
+End

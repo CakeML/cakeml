@@ -135,6 +135,11 @@ Part of the correctness proof for data_to_word
 Part of the correctness proof for data_to_word: heap growth in malloc
 mode (grow_heap) preserves the memory relation.
 
+[data_to_word_initPropsScript.sml](data_to_word_initPropsScript.sml):
+Conditions on the initial store that data_to_wordProof assumes and
+stack_to_labProof establishes. They are kept apart from both proofs
+so that neither proof needs to wait for the other.
+
 [data_to_word_memoryProofScript.sml](data_to_word_memoryProofScript.sml):
 Part of the correctness proof for data_to_word
 
@@ -265,6 +270,11 @@ Correctness proof for word_simp
 
 [word_to_stackProofScript.sml](word_to_stackProofScript.sml):
 Correctness proof for word_to_stack
+
+[word_to_stack_initPropsScript.sml](word_to_stack_initPropsScript.sml):
+Condition on the initial stackLang state that word_to_stackProof assumes
+and stack_to_labProof establishes. It is kept apart from both proofs
+so that neither proof needs to wait for the other.
 
 [word_to_wordProofScript.sml](word_to_wordProofScript.sml):
 Correctness proof for word_to_word

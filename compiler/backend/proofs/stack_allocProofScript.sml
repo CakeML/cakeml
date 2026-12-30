@@ -14,7 +14,10 @@ Ancestors
 val _ = temp_delsimps ["NORMEQ_CONV"]
 val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj", "fromAList_def"]
 val _ = augment_srw_ss [rewrites [integer_wordTheory.i2w_pos, integer_wordTheory.i2w_w2i,
-                                  COND_RAND |> ISPEC ``integer_word$i2w``]]
+                                  COND_RAND |> ISPEC ``integer_word$i2w``,
+                                  backendPropsTheory.PAIR_MAP_EQ_PAIR,
+                                  backendPropsTheory.OPTION_CASE_OPTION_MAP,
+                                  word_cmp_Word_Word]]
 
 val _ = (max_print_depth := 18);
 

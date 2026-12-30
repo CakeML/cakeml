@@ -6,7 +6,7 @@ Libs
   preamble
 Ancestors
   wordSem
-  data_to_word_gcProof[qualified] word_to_stackProof[qualified]
+  data_to_word_initProps[qualified] word_to_stack_initProps[qualified]
   wordSem[qualified] wordProps
   stack_namesProof stack_rawcallProof[qualified]
   stack_allocProof stack_removeProof stack_to_lab
@@ -26,6 +26,12 @@ val get_reg_value_def = targetSemTheory.get_reg_value_def;
 (* val _ = set_prover (fn (tm,_) => mk_thm([],tm)); remove *)
 
 Overload Loc = “wordSem$Loc”
+
+Theorem FLOOKUP_DOMSUB[local,simp]:
+  FLOOKUP (f \\ n) m = if m = n then NONE else FLOOKUP f m
+Proof
+  rw [DOMSUB_FLOOKUP_THM]
+QED
 
 (* -- labels -- *)
 
@@ -2996,7 +3002,7 @@ Proof
   \\ `data_conf.gc_kind = Simple ∧
       dimindex (:'a) DIV 8 ≤ heap_grow_limit (dimindex (:'a)) data_conf ∧
       heap_grow_limit (dimindex (:'a)) data_conf < dimword (:'a)` by
-    (fs [data_to_word_heap_growProofTheory.heap_grow_limit_LT])
+    (fs [data_to_word_initPropsTheory.heap_grow_limit_LT])
   \\ qpat_x_assum `data_conf.malloc_heap` (fn th =>
        RULE_ASSUM_TAC (REWRITE_RULE [th,COND_CLAUSES,data_to_wordTheory.malloc_heap_lim_def])
        \\ assume_tac th)
@@ -3134,7 +3140,7 @@ Proof
   fs [full_make_init_def,stack_allocProofTheory.make_init_def,
       stack_removeProofTheory.make_init_any_def]
   \\ CASE_TAC \\ fs [] THEN1
-   (fs [data_to_word_gcProofTheory.init_store_ok_def,FUPDATE_LIST,
+   (fs [data_to_word_initPropsTheory.init_store_ok_def,FUPDATE_LIST,
         stack_removeTheory.store_list_def,
         FLOOKUP_DEF,DOMSUB_FAPPLY_THM,FAPPLY_FUPDATE_THM]
     \\ rw [] \\ qexists_tac `0` \\ fs [word_list_exists_def]
@@ -3144,7 +3150,7 @@ Proof
     \\ EVAL_TAC \\ fs [n2w_mod])
   \\ fs [stack_removeProofTheory.make_init_opt_def]
   \\ every_case_tac \\ fs [] \\ NTAC 2 (pop_assum kall_tac) \\ rw []
-  \\ fs [data_to_word_gcProofTheory.init_store_ok_def,
+  \\ fs [data_to_word_initPropsTheory.init_store_ok_def,
          stack_removeProofTheory.init_prop_def]
   \\ rewrite_tac [DECIDE ``2 * n = n + n:num``,
        stack_removeProofTheory.word_list_exists_ADD]
@@ -3173,13 +3179,13 @@ Proof
   \\ drule (GEN_ALL stack_removeProofTheory.make_init_malloc_opt_init_prop)
   \\ simp [stack_removeProofTheory.init_prop_malloc_def] \\ strip_tac
   \\ qexists_tac `n`
-  \\ simp [data_to_word_gcProofTheory.init_store_malloc_ok_def,
-           data_to_word_heap_growProofTheory.heap_halves_inv_def,
-           data_to_word_heap_growProofTheory.heap_lims_ok_def,
+  \\ simp [data_to_word_initPropsTheory.init_store_malloc_ok_def,
+           data_to_word_initPropsTheory.heap_halves_inv_def,
+           data_to_word_initPropsTheory.heap_lims_ok_def,
            DOMSUB_FLOOKUP_THM]
   \\ `n * (dimindex (:'a) DIV 8) < dimword (:'a) /\
       n <= max_heap_limit (dimindex (:'a)) c1` by (
-    drule data_to_word_heap_growProofTheory.heap_grow_limit_LT
+    drule data_to_word_initPropsTheory.heap_grow_limit_LT
     \\ disch_then (qspec_then `c1` assume_tac)
     \\ fs [data_to_wordTheory.heap_grow_limit_def]
     \\ qabbrev_tac `D = dimindex (:'a) DIV 8`
@@ -3223,7 +3229,7 @@ Proof
   fs [full_make_init_def,stack_allocProofTheory.make_init_def,
       stack_removeProofTheory.make_init_any_def] \\ strip_tac
   \\ every_case_tac \\ fs []
-  \\ fs [word_to_stackProofTheory.init_state_ok_def,data_to_word_gcProofTheory.gc_fun_ok_word_gc_fun]
+  \\ fs [word_to_stack_initPropsTheory.init_state_ok_def,data_to_word_initPropsTheory.gc_fun_ok_word_gc_fun]
   \\ conj_tac THEN1 fs [good_dimindex_def]
   \\ qpat_x_assum`_ = fmis` sym_sub_tac \\ rveq\\ fs[]
   \\ qpat_assum `_` mp_tac
@@ -3242,7 +3248,7 @@ Proof
   \\ fs [] \\ rpt var_eq_tac \\ fs[ADD1,SNOC_APPEND]
   \\ qpat_x_assum `LENGTH t2 = x.stack_space` (assume_tac o GSYM)
   \\ fs [DROP_LENGTH_APPEND] \\ fs [FLOOKUP_DEF] >>
-  fs[data_to_word_gcProofTheory.gc_fun_ok_word_gc_fun] >>
+  fs[data_to_word_initPropsTheory.gc_fun_ok_word_gc_fun] >>
   qhdtm_x_assum `make_init_opt` mp_tac>>
   simp[stack_removeProofTheory.make_init_opt_def]>>
   every_case_tac>>fs[stack_removeProofTheory.init_reduce_def]>>rw[]>>fs[] >>
@@ -3279,8 +3285,8 @@ Proof
   \\ drule (GEN_ALL stack_removeProofTheory.make_init_malloc_opt_init_prop)
   \\ drule (GEN_ALL stack_removeProofTheory.make_init_malloc_opt_data_buffer)
   \\ simp [stack_removeProofTheory.init_prop_malloc_def] \\ rpt strip_tac
-  \\ fs [word_to_stackProofTheory.init_state_ok_def,
-         data_to_word_gcProofTheory.gc_fun_ok_word_gc_fun]
+  \\ fs [word_to_stack_initPropsTheory.init_state_ok_def,
+         data_to_word_initPropsTheory.gc_fun_ok_word_gc_fun]
   \\ conj_tac >- fs [good_dimindex_def]
   \\ reverse conj_tac >- fs [FLOOKUP_DEF]
   \\ `xxx.stack <> []` by (strip_tac \\ fs [])

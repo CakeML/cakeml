@@ -3,7 +3,7 @@
 *)
 Theory word_gcFunctions
 Ancestors
-  word_simpProof wordSem data_to_word gc_shared
+  wordSem data_to_word gc_shared
 Libs
   preamble
 
@@ -524,7 +524,7 @@ Proof
   \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[isWord_def]
   \\ UNABBREV_ALL_TAC \\ srw_tac[][] \\ pop_assum mp_tac \\ full_simp_tac(srw_ss())[]
   \\ srw_tac[][] \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
-  \\ fs[isWord_def,word_simpProofTheory.is_gc_word_const_def,
+  \\ fs[isWord_def,is_gc_word_const_def,
         word_simpTheory.is_gc_const_def]
 QED
 
@@ -546,7 +546,7 @@ Proof
   \\ srw_tac[][] \\ full_simp_tac(srw_ss())[isWord_def]
   \\ UNABBREV_ALL_TAC \\ srw_tac[][] \\ pop_assum mp_tac \\ full_simp_tac(srw_ss())[]
   \\ srw_tac[][] \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
-  \\ fs[isWord_def,word_simpProofTheory.is_gc_word_const_def,
+  \\ fs[isWord_def,is_gc_word_const_def,
         word_simpTheory.is_gc_const_def]
 QED
 
@@ -569,7 +569,7 @@ Proof
   \\ srw_tac[][] \\ full_simp_tac(srw_ss())[isWord_def]
   \\ UNABBREV_ALL_TAC \\ srw_tac[][] \\ pop_assum mp_tac \\ full_simp_tac(srw_ss())[]
   \\ srw_tac[][] \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
-  \\ fs[isWord_def,word_simpProofTheory.is_gc_word_const_def,
+  \\ fs[isWord_def,is_gc_word_const_def,
         word_simpTheory.is_gc_const_def]
 QED
 
@@ -604,6 +604,25 @@ Proof
 QED
 
 (* lemmas about has_fp_ops *)
+Theorem word_gc_fun_IMP:
+   word_gc_fun c (xs,m,dm,s) = SOME (ys,m1,s1) ==>
+    FLOOKUP s1 AllocSize = FLOOKUP s AllocSize /\
+    FLOOKUP s1 Handler = FLOOKUP s Handler /\
+    FLOOKUP s1 CodeBuffer = FLOOKUP s CodeBuffer /\
+    FLOOKUP s1 CodeBufferEnd = FLOOKUP s CodeBufferEnd /\
+    FLOOKUP s1 BitmapBuffer = FLOOKUP s BitmapBuffer /\
+    FLOOKUP s1 BitmapBufferEnd = FLOOKUP s BitmapBufferEnd /\
+    FLOOKUP s1 (Temp 29w) = FLOOKUP s (Temp 29w) /\
+    FLOOKUP s1 HeapLength = FLOOKUP s HeapLength /\
+    Globals IN FDOM s1
+Proof
+  fs[IMP_EQ_DISJ,word_gc_fun_def] \\ TOP_CASE_TAC \\ fs []
+  \\ rpt (pairarg_tac \\ fs []) \\ fs [FUPDATE_LIST,FLOOKUP_UPDATE]
+  \\ TRY TOP_CASE_TAC \\ fs []
+  \\ CCONTR_TAC \\ fs [] \\ rveq \\ fs [FUPDATE_LIST,FLOOKUP_UPDATE]
+  \\ fs [word_gc_fun_assum_def]
+QED
+
 Theorem word_gc_fun_assum_has_fp_ops[simp]:
    word_gc_fun_assum (conf with <| has_fp_ops := b1; has_fp_tern := b2 |>) s =
     word_gc_fun_assum conf s

@@ -594,3 +594,18 @@ Theorem OPTION_MAP2_MAX_ASSOC:
 Proof
   Cases_on `x` \\ Cases_on `y` \\ Cases_on `z` \\ fs [MAX_DEF]
 QED
+
+(* exported as simp rules by wordProps *)
+
+Theorem PAIR_MAP_EQ_PAIR:
+  (f ## g) p = (a,b) ⇔ ∃x y. p = (x,y) ∧ f x = a ∧ g y = b
+Proof
+  Cases_on `p` >> fs[] \\ eq_tac \\ gvs []
+QED
+
+Theorem OPTION_CASE_OPTION_MAP:
+  (option_CASE (OPTION_MAP f a) e g) = option_CASE a e (λx. g (f x))
+Proof
+  Cases_on `a`
+  >> fs[]
+QED

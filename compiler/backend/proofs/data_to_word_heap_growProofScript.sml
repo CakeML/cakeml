@@ -5,7 +5,7 @@
 Theory data_to_word_heap_growProof
 Ancestors
   data_to_word_memoryProof wordSem set_sep gc_shared misc mallocSem
-  data_to_word
+  data_to_word data_to_word_initProps
 Libs
   preamble helperLib
 
@@ -273,19 +273,7 @@ Proof
   \\ metis_tac []
 QED
 
-(* in malloc mode, both heap halves are malloc'd blocks, and their length
-   len stays within the limits HeapMin and HeapMax, which are word aligned
-   and at most lim *)
-
-Definition heap_lims_ok_def:
-  heap_lims_ok lim (st:store_name |-> 'a word_loc) (len:'a word) <=>
-    ?mn mx.
-      FLOOKUP st HeapMin = SOME (Word (bytes_in_word * n2w mn)) /\
-      FLOOKUP st HeapMax = SOME (Word (bytes_in_word * n2w mx)) /\
-      mn <= mx /\ w2n len <= mx * (dimindex (:'a) DIV 8) /\
-      mx * (dimindex (:'a) DIV 8) <= lim
-End
-
+(* heap_halves_inv_def, strengthened with a condition on EndOfHeap *)
 Definition heap_halves_ok_def:
   heap_halves_ok lim (st:store_name |-> 'a word_loc) (dm:'a word set) arena mst <=>
     ?curr other len.
@@ -293,18 +281,6 @@ Definition heap_halves_ok_def:
       FLOOKUP st OtherHeap = SOME (Word other) /\
       FLOOKUP st HeapLength = SOME (Word len) /\
       FLOOKUP st EndOfHeap = SOME (Word (curr + len)) /\
-      (curr,w2n len) IN mst /\ (other,w2n len) IN mst /\
-      malloc_inv arena dm mst /\ (!p n. (p,n) IN mst ==> 0 < n) /\
-      heap_lims_ok lim st len
-End
-
-(* the invariant kept between GCs: EndOfHeap moves when refs are allocated *)
-Definition heap_halves_inv_def:
-  heap_halves_inv lim (st:store_name |-> 'a word_loc) (dm:'a word set) arena mst <=>
-    ?curr other len.
-      FLOOKUP st CurrHeap = SOME (Word curr) /\
-      FLOOKUP st OtherHeap = SOME (Word other) /\
-      FLOOKUP st HeapLength = SOME (Word len) /\
       (curr,w2n len) IN mst /\ (other,w2n len) IN mst /\
       malloc_inv arena dm mst /\ (!p n. (p,n) IN mst ==> 0 < n) /\
       heap_lims_ok lim st len
@@ -426,20 +402,6 @@ Proof
     (fs [heap_grow_limit_def] \\ fs [good_dimindex_def] \\ gvs []
      \\ fs [X_LE_DIV] \\ decide_tac)
   \\ fs [good_dimindex_def] \\ gvs [dimword_def]
-QED
-
-Theorem heap_grow_limit_LT:
-  good_dimindex (:'a) ==> heap_grow_limit (dimindex (:'a)) c < dimword (:'a)
-Proof
-  strip_tac
-  \\ qabbrev_tac `MM = max_heap_limit (dimindex (:'a)) c`
-  \\ `MM * (2 * (dimindex (:'a) DIV 8)) <= dimword (:'a)` by
-    (simp [Abbr`MM`,max_heap_limit_def,MIN_DEF]
-     \\ fs [good_dimindex_def]
-     \\ gvs [dimword_def,EVAL ``shift 32``,EVAL ``shift 64``]
-     \\ rw [] \\ decide_tac)
-  \\ simp [heap_grow_limit_def] \\ fs [good_dimindex_def]
-  \\ gvs [dimword_def] \\ fs [DIV_LT_X] \\ decide_tac
 QED
 
 Theorem unused_space_inv_full:

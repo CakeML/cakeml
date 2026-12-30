@@ -10,7 +10,8 @@ Ancestors
   data_to_word_memoryProof data_to_word_heap_growProof dataProps copying_gc int_bitwise
   finite_map wordProps While set_sep semanticsProps alignment
   wordLang word_bignumProof gen_gc_partial gc_shared
-  word_gcFunctions gen_gc[qualified]
+  word_gcFunctions gen_gc[qualified] word_simpProof[qualified]
+  data_to_word_initProps
 
 (* The semantic environment may contain values; only its keys are needed. *)
 Definition adjust_set_def:
@@ -4726,37 +4727,6 @@ Proof
   Cases_on `xs` \\ fs [flat_def]
 QED
 
-Definition init_store_ok_def:
-  init_store_ok c store m (dm:'a word set) code_buffer data_buffer <=>
-    ?limit curr.
-      limit <= max_heap_limit (dimindex (:'a)) c /\
-      FLOOKUP store Globals = SOME (Word 0w) /\
-      FLOOKUP store GlobReal = SOME (Word curr) /\
-      FLOOKUP store GenStart = SOME (Word 0w) ∧
-      FLOOKUP store CurrHeap = SOME (Word curr) ∧
-      FLOOKUP store OtherHeap = FLOOKUP store EndOfHeap ∧
-      FLOOKUP store NextFree = SOME (Word curr) ∧
-      FLOOKUP store EndOfHeap =
-        SOME (Word (curr + bytes_in_word * n2w limit)) ∧
-      FLOOKUP store TriggerGC =
-        SOME (Word (case c.gc_kind of
-                    | Generational _ => curr
-                    | _ => curr + bytes_in_word * n2w limit)) ∧
-      FLOOKUP store HeapLength =
-        SOME (Word (bytes_in_word * n2w limit)) ∧
-      FLOOKUP store CodeBuffer = SOME (Word code_buffer.position) ∧
-      FLOOKUP store CodeBufferEnd =
-        SOME (Word (code_buffer.position + n2w code_buffer.space_left)) ∧
-      FLOOKUP store BitmapBuffer = SOME (Word data_buffer.position) ∧
-      FLOOKUP store BitmapBufferEnd = SOME
-        (Word (data_buffer.position +
-               bytes_in_word * n2w data_buffer.space_left)) ∧
-      code_buffer.buffer = [] /\
-      data_buffer.buffer = [] /\
-      (word_list_exists curr (limit + limit)) (fun2set (m,dm)) ∧
-      byte_aligned curr
-End
-
 Theorem state_rel_init:
     t.ffi = ffi ∧ t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧ ~t.heap_grow ∧
     ~c.malloc_heap ∧
@@ -4828,34 +4798,6 @@ Proof
 QED
 
 (* malloc mode: the two heap halves are separately allocated blocks *)
-
-Definition init_store_malloc_ok_def:
-  init_store_malloc_ok c n store m (dm:'a word set) arena mst
-      code_buffer data_buffer <=>
-    ?curr other.
-      n <= max_heap_limit (dimindex (:'a)) c /\
-      FLOOKUP store Globals = SOME (Word 0w) /\
-      FLOOKUP store GlobReal = SOME (Word curr) /\
-      FLOOKUP store GenStart = SOME (Word 0w) ∧
-      FLOOKUP store CurrHeap = SOME (Word curr) ∧
-      FLOOKUP store OtherHeap = SOME (Word other) ∧
-      FLOOKUP store NextFree = SOME (Word curr) ∧
-      FLOOKUP store EndOfHeap = SOME (Word (curr + bytes_in_word * n2w n)) ∧
-      FLOOKUP store TriggerGC = SOME (Word (curr + bytes_in_word * n2w n)) ∧
-      FLOOKUP store HeapLength = SOME (Word (bytes_in_word * n2w n)) ∧
-      FLOOKUP store CodeBuffer = SOME (Word code_buffer.position) ∧
-      FLOOKUP store CodeBufferEnd =
-        SOME (Word (code_buffer.position + n2w code_buffer.space_left)) ∧
-      FLOOKUP store BitmapBuffer = SOME (Word data_buffer.position) ∧
-      FLOOKUP store BitmapBufferEnd = SOME
-        (Word (data_buffer.position +
-               bytes_in_word * n2w data_buffer.space_left)) ∧
-      code_buffer.buffer = [] /\
-      data_buffer.buffer = [] /\
-      (word_list_exists curr n * word_list_exists other n) (fun2set (m,dm)) ∧
-      byte_aligned curr /\ byte_aligned other /\
-      heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) store dm arena mst
-End
 
 Theorem state_rel_init_malloc:
     t.ffi = ffi ∧ t.handler = 0 ∧ t.gc_fun = word_gc_fun c ∧
@@ -6569,25 +6511,6 @@ Proof
     \\ gvs [])
 QED
 
-Theorem word_gc_fun_IMP:
-   word_gc_fun c (xs,m,dm,s) = SOME (ys,m1,s1) ==>
-    FLOOKUP s1 AllocSize = FLOOKUP s AllocSize /\
-    FLOOKUP s1 Handler = FLOOKUP s Handler /\
-    FLOOKUP s1 CodeBuffer = FLOOKUP s CodeBuffer /\
-    FLOOKUP s1 CodeBufferEnd = FLOOKUP s CodeBufferEnd /\
-    FLOOKUP s1 BitmapBuffer = FLOOKUP s BitmapBuffer /\
-    FLOOKUP s1 BitmapBufferEnd = FLOOKUP s BitmapBufferEnd /\
-    FLOOKUP s1 (Temp 29w) = FLOOKUP s (Temp 29w) /\
-    FLOOKUP s1 HeapLength = FLOOKUP s HeapLength /\
-    Globals IN FDOM s1
-Proof
-  fs[IMP_EQ_DISJ,word_gc_fun_def] \\ TOP_CASE_TAC \\ fs []
-  \\ rpt (pairarg_tac \\ fs []) \\ fs [FUPDATE_LIST,FLOOKUP_UPDATE]
-  \\ TRY TOP_CASE_TAC \\ fs []
-  \\ CCONTR_TAC \\ fs [] \\ rveq \\ fs [FUPDATE_LIST,FLOOKUP_UPDATE]
-  \\ fs [word_gc_fun_assum_def]
-QED
-
 Theorem gc_fun_const_ok_word_gc_fun:
    gc_fun_const_ok (word_gc_fun c)
 Proof
@@ -6596,26 +6519,6 @@ Proof
   \\ imp_res_tac word_gc_IMP_EVERY2
   \\ pop_assum mp_tac
   \\ match_mp_tac LIST_REL_mono \\ fs []
-QED
-
-Theorem gc_fun_ok_word_gc_fun:
-   gc_fun_ok (word_gc_fun c1)
-Proof
-  fs [gc_fun_ok_def] \\ rpt gen_tac \\ strip_tac
-  \\ imp_res_tac word_gc_fun_LENGTH \\ fs []
-  \\ imp_res_tac word_gc_fun_IMP
-  \\ fs [FLOOKUP_DEF]
-  \\ fs [word_gc_fun_def]
-  \\ TOP_CASE_TAC \\ fs []
-  \\ rpt (pairarg_tac \\ fs []) \\ fs [] \\ rveq
-  \\ rpt IF_CASES_TAC \\ fs []
-  \\ fs [word_gen_gc_can_do_partial_def]
-  \\ fs [DOMSUB_FAPPLY_THM] \\ rveq \\ fs []
-  \\ fs [word_gc_fun_assum_def,DOMSUB_FAPPLY_THM]
-  \\ fs [fmap_EXT,FUPDATE_LIST,EXTENSION]
-  \\ fs [FAPPLY_FUPDATE_THM,DOMSUB_FAPPLY_THM] \\ rw [] \\ fs []
-  \\ eq_tac \\ rw[] \\ fs []
-  \\ metis_tac []
 QED
 
 Theorem word_gc_fun_APPEND_IMP:
@@ -7262,7 +7165,7 @@ Proof
     \\ pop_assum mp_tac
     \\ match_mp_tac LIST_REL_mono
     \\ fs [] \\ Cases \\ fs []
-    \\ fs [word_simpProofTheory.is_gc_word_const_def,isWord_def])
+    \\ fs [is_gc_word_const_def,isWord_def])
   \\ pop_assum (assume_tac o GSYM)
   \\ `c.malloc_heap ==>
       heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) s1 t.mdomain t.malloc_arena t.malloc_state` by

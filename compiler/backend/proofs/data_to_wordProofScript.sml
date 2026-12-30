@@ -14,6 +14,7 @@ Ancestors
   data_to_word_assign_thunkProof data_to_word_assign_miscProof
   wordConvs wordConvsProof While set_sep
   semanticsProps alignment word_bignum word_bignumProof
+  data_to_word_initProps
 Libs
   preamble helperLib blastLib match_goal
 

@@ -295,11 +295,6 @@ QED
 
 (* gc *)
 
-Definition is_gc_word_const_def:
-  is_gc_word_const (Loc _ _) = T /\
-  is_gc_word_const (Word w) = (w && 1w = 0w)
-End
-
 Theorem is_gc_const_i2w:
   is_gc_const i ==> is_gc_word_const (Word (i2w i:'a word))
 Proof
