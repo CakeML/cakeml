@@ -17,7 +17,6 @@ cake-sexpr: $(CAKEMLDIR)/unverified/sexpr-bootstrap/export/cake-sexpr
 #
 #cake: cake.S basis_ffi.c Makefile
 #	make cake
-#	$(CP) cake $(CAKEMLDIR)/developers/bin/cake
 
 #test-hello-cake: cake-$(ARCH).tar.gz cake
 #	make test-hello.cake   # the following lines are a basic test

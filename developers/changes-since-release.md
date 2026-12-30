@@ -45,6 +45,8 @@ Functions passed as arguments can now have preconditions, which replaces the tra
 
 -Wall -Wextra -Werror -Wno-unused-parameter have been added to CFLAGS, which are now also used more.
 
+The build no longer downloads a released CakeML compiler (`developers/bin` is gone); it uses the one built in `compiler/bootstrap/compilation/x64`.
+
 ## Proof engineering and tooling
 
 The CF tools now parse CakeML concrete syntax, e.g. in `process_topdecs` and `Quote add_cakeml`, using an SML version of the lexer, parser and parse-tree conversion (in `compiler/parsing/sml`), instead of evaluating the HOL functions in the logic. This is much faster. The SML files mirror the HOL definitions and must be kept in sync with them; `compiler/parsing/tests/smlParserTestsScript.sml` checks that the two versions agree.

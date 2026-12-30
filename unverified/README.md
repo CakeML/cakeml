@@ -21,5 +21,5 @@ HOL to CakeML then pretty-printed in Standard ML syntax.
 
 [sexpr-bootstrap](sexpr-bootstrap):
 An alternative bootstrapping process: The translated AST of the compiler is
-printed as an S-expression then fed into a previously built executable of the
-CakeML compiler.
+printed as an S-expression then fed into the CakeML compiler executable built
+in compiler/bootstrap/compilation/x64.

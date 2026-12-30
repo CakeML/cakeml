@@ -24,8 +24,6 @@ CFLAGS+=-O2
 CFLAGS+=-Wall -Wextra -Werror -Wno-unused-parameter
 LDLIBS+=-lm
 
-ARCH=x64
-
 all: $(ALL)
 
 %.cake.S: %.scm cake scheme_compiler$(SUFF)
@@ -40,14 +38,12 @@ scheme_compiler.S: ../compilation/scheme_compiler.S
 scheme_compiler$(SUFF): scheme_compiler.S ../../../basis/basis_ffi.c
 	$(CC) $(CFLAGS) -o $@ scheme_compiler.S ../../../basis/basis_ffi.c $(LDLIBS)
 
-cake.S:
-	@if [ ! -f "../../bootstrap/compilation/x64/$(@F)" ] ; then $(MAKE) download ; else cp ../../bootstrap/compilation/x64/$(@F) $@ ; fi
+cake.S: ../../bootstrap/compilation/x64/cake.S
+	cp $< $@
 
-download:
-	@echo "$(red)Could not find \`cake.S\`. Downloading the latest version from CakeML's GitHub releases.$(reset)"
-	curl -LO https://github.com/CakeML/cakeml/releases/latest/download/cake-$(ARCH).tar.gz
-	@tar -zxf cake-$(ARCH).tar.gz --strip-components 1 cake-$(ARCH)/cake.S
-	@rm cake-$(ARCH).tar.gz
+../../bootstrap/compilation/x64/cake.S:
+	@echo "Missing $@: build it by running Holmake in compiler/bootstrap/compilation/x64"
+	@exit 1
 
 cake$(SUFF): cake.S ../../../basis/basis_ffi.c
 	$(CC) $(CFLAGS) $< ../../../basis/basis_ffi.c $(LOADLIBES) $(EVALFLAG) -o $@ $(LDFLAGS) $(LDLIBS)
