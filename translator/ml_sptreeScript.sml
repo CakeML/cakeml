@@ -1,10 +1,13 @@
 (*
   Versions of sptree functions that use small number arithmetic on the keys,
-  and proofs that they are equal to the originals. Used by ml_sptreeLib.
+  and proofs that they are equal to the originals. Also contains the
+  implementation, using sptrees, of finite maps that have :num or :int as the
+  key type. Used by ml_sptreeLib.
 *)
 Theory ml_sptree
 Ancestors
-  sptree mlint arithmetic
+  sptree mlint arithmetic finite_map ml_translator misc[qualified]
+  mlmap[qualified]
 
 Definition lookup_smallnum_def:
   lookup_smallnum (k:num) (t:'a spt) =
@@ -260,3 +263,300 @@ Proof
   \\ once_rewrite_tac [foldi_inc_def]
   \\ simp [foldi_def, smallnum_add_def, lrnext_add]
 QED
+
+(* finite maps with key type :num, represented as sptrees *)
+
+Definition num_fmap_empty_def:
+  num_fmap_empty = LN : 'a spt
+End
+
+Definition num_fmap_lookup_def:
+  num_fmap_lookup (t:'a spt) k = sptree$lookup k t
+End
+
+Definition num_fmap_update_def:
+  num_fmap_update (t:'a spt) k x = sptree$insert k x t
+End
+
+Definition num_fmap_delete_def:
+  num_fmap_delete (t:'a spt) k = sptree$delete k t
+End
+
+Definition num_fmap_union_def:
+  num_fmap_union (t1:'a spt) t2 = sptree$union t1 t2
+End
+
+Definition num_fmap_diff_def:
+  num_fmap_diff (t1:'a spt) (t2:'b spt) = sptree$difference t1 t2
+End
+
+(* finite maps with key type :int, represented as pairs of sptrees: one for
+   the keys that are at least 0, and one for the negated negative keys. ABS is
+   used, instead of -, since Num (ABS i) translates without a precondition. *)
+
+Definition int_fmap_empty_def:
+  int_fmap_empty = (LN,LN) : 'a spt # 'a spt
+End
+
+Definition int_fmap_lookup_def:
+  int_fmap_lookup (p:'a spt # 'a spt) (i:int) =
+    case p of (t1,t2) =>
+      if 0 ≤ i then sptree$lookup (Num i) t1
+      else sptree$lookup (Num (ABS i)) t2
+End
+
+Definition int_fmap_update_def:
+  int_fmap_update (p:'a spt # 'a spt) (i:int) x =
+    case p of (t1,t2) =>
+      if 0 ≤ i then (sptree$insert (Num i) x t1, t2)
+      else (t1, sptree$insert (Num (ABS i)) x t2)
+End
+
+Definition int_fmap_delete_def:
+  int_fmap_delete (p:'a spt # 'a spt) (i:int) =
+    case p of (t1,t2) =>
+      if 0 ≤ i then (sptree$delete (Num i) t1, t2)
+      else (t1, sptree$delete (Num (ABS i)) t2)
+End
+
+Definition int_fmap_union_def:
+  int_fmap_union (p:'a spt # 'a spt) (q:'a spt # 'a spt) =
+    case p of (t1,t2) => case q of (u1,u2) =>
+      (sptree$union t1 u1, sptree$union t2 u2)
+End
+
+Definition int_fmap_diff_def:
+  int_fmap_diff (p:'a spt # 'a spt) (q:'b spt # 'b spt) =
+    case p of (t1,t2) => case q of (u1,u2) =>
+      (sptree$difference t1 u1, sptree$difference t2 u2)
+End
+
+Theorem num_fmap_wf[local]:
+  wf (num_fmap_empty:'a spt) ∧
+  (∀(t:'a spt) k x. wf t ⇒ wf (num_fmap_update t k x)) ∧
+  (∀(t:'a spt) k. wf t ⇒ wf (num_fmap_delete t k)) ∧
+  (∀(t1:'a spt) t2. wf t1 ∧ wf t2 ⇒ wf (num_fmap_union t1 t2)) ∧
+  (∀(t1:'a spt) (t2:'b spt). wf t1 ∧ wf t2 ⇒ wf (num_fmap_diff t1 t2))
+Proof
+  simp [num_fmap_empty_def, num_fmap_update_def, num_fmap_delete_def,
+        num_fmap_union_def, num_fmap_diff_def, wf_insert, wf_delete,
+        wf_union, wf_difference]
+QED
+
+Theorem num_fmap_eq[local]:
+  ∀t1 t2. wf t1 ∧ wf t2 ∧ (∀k. num_fmap_lookup t1 k = num_fmap_lookup t2 k) ⇒
+          t1 = t2
+Proof
+  simp [num_fmap_lookup_def, spt_eq_thm]
+QED
+
+Theorem num_fmap_thm[local]:
+  (∀k. num_fmap_lookup (num_fmap_empty:'a spt) k = NONE) ∧
+  (∀(t:'a spt) k x k'.
+     num_fmap_lookup (num_fmap_update t k x) k' =
+     if k' = k then SOME x else num_fmap_lookup t k') ∧
+  (∀(t:'a spt) k k'.
+     num_fmap_lookup (num_fmap_delete t k) k' =
+     if k' = k then NONE else num_fmap_lookup t k') ∧
+  (∀(t1:'a spt) t2 k.
+     num_fmap_lookup (num_fmap_union t1 t2) k =
+     case num_fmap_lookup t1 k of
+     | NONE => num_fmap_lookup t2 k
+     | SOME x => SOME x) ∧
+  (∀(t1:'a spt) (t2:'b spt) k.
+     num_fmap_lookup (num_fmap_diff t1 t2) k =
+     if num_fmap_lookup t2 k = NONE then num_fmap_lookup t1 k else NONE)
+Proof
+  simp [num_fmap_empty_def, num_fmap_lookup_def, num_fmap_update_def,
+        num_fmap_delete_def, num_fmap_union_def, num_fmap_diff_def,
+        lookup_def, lookup_insert, lookup_delete, lookup_union,
+        lookup_difference]
+QED
+
+Theorem Num_neg_11[local]:
+  ¬(0 ≤ i) ∧ ¬(0 ≤ j) ⇒ (Num (ABS i) = Num (ABS j) ⇔ i = j)
+Proof
+  intLib.ARITH_TAC
+QED
+
+Theorem Num_pos_11[local]:
+  0 ≤ i ∧ 0 ≤ j ⇒ (Num i = Num j ⇔ i = j)
+Proof
+  intLib.ARITH_TAC
+QED
+
+Theorem int_fmap_thm[local]:
+  (∀k. int_fmap_lookup (int_fmap_empty:'a spt # 'a spt) k = NONE) ∧
+  (∀(t:'a spt # 'a spt) k x k'.
+     int_fmap_lookup (int_fmap_update t k x) k' =
+     if k' = k then SOME x else int_fmap_lookup t k') ∧
+  (∀(t:'a spt # 'a spt) k k'.
+     int_fmap_lookup (int_fmap_delete t k) k' =
+     if k' = k then NONE else int_fmap_lookup t k') ∧
+  (∀(t1:'a spt # 'a spt) t2 k.
+     int_fmap_lookup (int_fmap_union t1 t2) k =
+     case int_fmap_lookup t1 k of
+     | NONE => int_fmap_lookup t2 k
+     | SOME x => SOME x) ∧
+  (∀(t1:'a spt # 'a spt) (t2:'b spt # 'b spt) k.
+     int_fmap_lookup (int_fmap_diff t1 t2) k =
+     if int_fmap_lookup t2 k = NONE then int_fmap_lookup t1 k else NONE)
+Proof
+  simp [pairTheory.FORALL_PROD, int_fmap_empty_def, int_fmap_lookup_def,
+        int_fmap_update_def, int_fmap_delete_def, int_fmap_union_def,
+        int_fmap_diff_def]
+  \\ rw [lookup_def, lookup_insert, lookup_delete, lookup_union,
+         lookup_difference, Num_neg_11, Num_pos_11]
+  \\ gvs []
+QED
+
+(* This makes the representation of each finite map unique; key 0 of the second
+   sptree is never used, since only negative keys are stored there. *)
+Definition int_fmap_wf_def:
+  int_fmap_wf (p:'a spt # 'a spt) ⇔
+    wf (FST p) ∧ wf (SND p) ∧ sptree$lookup 0 (SND p) = NONE
+End
+
+Theorem int_fmap_wf[local]:
+  int_fmap_wf (int_fmap_empty:'a spt # 'a spt) ∧
+  (∀(t:'a spt # 'a spt) k x.
+     int_fmap_wf t ⇒ int_fmap_wf (int_fmap_update t k x)) ∧
+  (∀(t:'a spt # 'a spt) k. int_fmap_wf t ⇒ int_fmap_wf (int_fmap_delete t k)) ∧
+  (∀(t1:'a spt # 'a spt) t2.
+     int_fmap_wf t1 ∧ int_fmap_wf t2 ⇒ int_fmap_wf (int_fmap_union t1 t2)) ∧
+  (∀(t1:'a spt # 'a spt) (t2:'b spt # 'b spt).
+     int_fmap_wf t1 ∧ int_fmap_wf t2 ⇒ int_fmap_wf (int_fmap_diff t1 t2))
+Proof
+  simp [pairTheory.FORALL_PROD, int_fmap_wf_def, int_fmap_empty_def,
+        int_fmap_update_def, int_fmap_delete_def, int_fmap_union_def,
+        int_fmap_diff_def]
+  \\ rw [wf_insert, wf_delete, wf_union, wf_difference, lookup_def,
+         lookup_insert, lookup_delete, lookup_union, lookup_difference]
+  \\ strip_tac \\ gvs []
+QED
+
+Theorem int_fmap_eq[local]:
+  ∀t1 t2. int_fmap_wf t1 ∧ int_fmap_wf t2 ∧
+          (∀k. int_fmap_lookup t1 k = int_fmap_lookup t2 k) ⇒ t1 = t2
+Proof
+  simp [pairTheory.FORALL_PROD, int_fmap_wf_def, int_fmap_lookup_def]
+  \\ rw [spt_eq_thm]
+  >- (first_x_assum (qspec_then ‘&n’ mp_tac) \\ simp [])
+  \\ Cases_on ‘n = 0’ \\ simp []
+  \\ first_x_assum (qspec_then ‘-&n’ mp_tac) \\ simp []
+QED
+
+(* The refinement invariant for finite maps that are represented as sptrees:
+   lkp is the lookup function, and r the invariant, for the representation. The
+   property P makes the representation unique, which gives EqualityType. *)
+
+Definition SPT_FMAP_TYPE_def:
+  SPT_FMAP_TYPE P (lkp:'t -> 'k -> 'a option) r (f:'k |-> 'a) (v:v) =
+    ∃t. P t ∧ r t v ∧ ∀k. FLOOKUP f k = lkp t k
+End
+
+Theorem SPT_FMAP_TYPE_Arrow[local]:
+  (∀t f. P t ∧ (∀k. FLOOKUP f k = lkp t k) ⇒ ∀u. b (op t) u ⇒ b' (op' f) u) ⇒
+  (r --> b) op v ⇒ (SPT_FMAP_TYPE P lkp r --> b') op' v
+Proof
+  rw [Arrow_def, AppReturns_def, SPT_FMAP_TYPE_def]
+  \\ qpat_x_assum ‘∀x v. r x v ⇒ _’ drule
+  \\ disch_then (qspecl_then [‘refs’,‘po’] strip_assume_tac)
+  \\ metis_tac []
+QED
+
+Theorem Arrow_weaken[local]:
+  (∀x u. b (op x) u ⇒ b' (op' x) u) ⇒
+  ∀u. (a --> b) op u ⇒ (a --> b') op' u
+Proof
+  rw [Arrow_def, AppReturns_def] \\ metis_tac []
+QED
+
+Theorem FLOOKUP_fdiff_fdom[local]:
+  FLOOKUP (mlmap$fdiff_fdom f g) k =
+  if FLOOKUP g k = NONE then FLOOKUP f k else NONE
+Proof
+  rw [mlmapTheory.fdiff_fdom_def, FDIFF_def, FLOOKUP_DRESTRICT]
+  \\ gvs [FLOOKUP_DEF]
+QED
+
+Theorem SPT_FMAP_TYPE_ops[local]:
+  (P e ∧
+   (∀t k x. P t ⇒ P (upd t k x)) ∧
+   (∀t k. P t ⇒ P (del t k)) ∧
+   (∀t1 t2. P t1 ∧ P t2 ⇒ P (un t1 t2)) ∧
+   (∀t1 t2. P t1 ∧ P' t2 ⇒ P (df t1 t2))) ∧
+  (∀k. lkp e k = NONE) ∧
+  (∀t k x k'. lkp (upd t k x) k' =
+              if k' = k then SOME x else lkp t k') ∧
+  (∀t k k'. lkp (del t k) k' = if k' = k then NONE else lkp t k') ∧
+  (∀t1 t2 k. lkp (un t1 t2) k =
+             case lkp t1 k of NONE => lkp t2 k | SOME x => SOME x) ∧
+  (∀t1 t2 k. lkp (df t1 t2) k =
+             if lkp' t2 k = NONE then lkp t1 k else NONE) ⇒
+  (r e v ⇒ SPT_FMAP_TYPE P lkp r FEMPTY v) ∧
+  ((r --> key --> OPTION_TYPE a) lkp v ⇒
+   (SPT_FMAP_TYPE P lkp r --> key --> OPTION_TYPE a) FLOOKUP v) ∧
+  ((r --> key --> a --> r) upd v ⇒
+   (SPT_FMAP_TYPE P lkp r --> key --> a --> SPT_FMAP_TYPE P lkp r)
+     fmap_update v) ∧
+  ((r --> key --> r) del v ⇒
+   (SPT_FMAP_TYPE P lkp r --> key --> SPT_FMAP_TYPE P lkp r) $\\ v) ∧
+  ((r --> r --> r) un v ⇒
+   (SPT_FMAP_TYPE P lkp r --> SPT_FMAP_TYPE P lkp r -->
+    SPT_FMAP_TYPE P lkp r) FUNION v) ∧
+  ((r --> r' --> r) df v ⇒
+   (SPT_FMAP_TYPE P lkp r --> SPT_FMAP_TYPE P' lkp' r' -->
+    SPT_FMAP_TYPE P lkp r) mlmap$fdiff_fdom v)
+Proof
+  strip_tac
+  \\ rpt conj_tac
+  >- (
+    rw [SPT_FMAP_TYPE_def]
+    \\ first_x_assum (irule_at Any)
+    \\ simp [])
+  >- (
+    match_mp_tac SPT_FMAP_TYPE_Arrow \\ rpt gen_tac \\ strip_tac
+    \\ match_mp_tac Arrow_weaken \\ simp [])
+  >- (
+    match_mp_tac SPT_FMAP_TYPE_Arrow \\ rpt gen_tac \\ strip_tac
+    \\ match_mp_tac Arrow_weaken \\ gen_tac
+    \\ match_mp_tac Arrow_weaken \\ rw [SPT_FMAP_TYPE_def]
+    \\ first_x_assum (irule_at Any)
+    \\ rw [miscTheory.fmap_update_def, FLOOKUP_UPDATE])
+  >- (
+    match_mp_tac SPT_FMAP_TYPE_Arrow \\ rpt gen_tac \\ strip_tac
+    \\ match_mp_tac Arrow_weaken \\ rw [SPT_FMAP_TYPE_def]
+    \\ first_x_assum (irule_at Any)
+    \\ rw [DOMSUB_FLOOKUP_THM])
+  >- (
+    match_mp_tac SPT_FMAP_TYPE_Arrow \\ rpt gen_tac \\ strip_tac \\ gen_tac
+    \\ match_mp_tac SPT_FMAP_TYPE_Arrow \\ rw [SPT_FMAP_TYPE_def]
+    \\ first_x_assum (irule_at Any)
+    \\ simp [FLOOKUP_FUNION])
+  >- (
+    match_mp_tac SPT_FMAP_TYPE_Arrow \\ rpt gen_tac \\ strip_tac \\ gen_tac
+    \\ match_mp_tac SPT_FMAP_TYPE_Arrow \\ rw [SPT_FMAP_TYPE_def]
+    \\ first_x_assum (irule_at Any)
+    \\ simp [FLOOKUP_fdiff_fdom])
+QED
+
+Theorem num_fmap_ops =
+  MATCH_MP SPT_FMAP_TYPE_ops (CONJ num_fmap_wf num_fmap_thm);
+
+Theorem int_fmap_ops =
+  MATCH_MP SPT_FMAP_TYPE_ops (CONJ int_fmap_wf int_fmap_thm);
+
+Theorem EqualityType_SPT_FMAP_TYPE[local]:
+  (∀t1 t2. P t1 ∧ P t2 ∧ (∀k. lkp t1 k = lkp t2 k) ⇒ t1 = t2) ⇒
+  EqualityType r ⇒ EqualityType (SPT_FMAP_TYPE P lkp r)
+Proof
+  rw [EqualityType_def, SPT_FMAP_TYPE_def, fmap_eq_flookup]
+  \\ metis_tac []
+QED
+
+Theorem EqualityType_num_fmap =
+  MATCH_MP EqualityType_SPT_FMAP_TYPE num_fmap_eq;
+
+Theorem EqualityType_int_fmap =
+  MATCH_MP EqualityType_SPT_FMAP_TYPE int_fmap_eq;

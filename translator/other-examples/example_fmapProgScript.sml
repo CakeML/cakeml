@@ -2,13 +2,14 @@
   This is a simple example of applying the translator to functions over
   finite maps. Finite maps are compiled to CakeML's balanced-tree Map
   module by registering a total order for each key type with
-  MapProgLib.add_fmap_for_cmp.
+  MapProgLib.add_fmap_for_cmp. The exceptions are the key types :num and
+  :int, for which finite maps are compiled to sptrees using ml_sptreeLib.
 *)
 Theory example_fmapProg
 Ancestors
   ml_translator MapProg misc comparison mlstring
 Libs
-  preamble ml_translatorLib ml_progLib MapProgLib
+  preamble ml_translatorLib ml_progLib MapProgLib ml_sptreeLib
 
 val _ = translation_extends "MapProg";
 
@@ -18,8 +19,9 @@ val _ = translation_extends "MapProg";
    what add_fmap_for_cmp consumes.
  *----------------------------------------------------------------------*)
 
-(* :num and :mlstring are already translated in IntProg and StringProg,
-   and both come with a TotOrd theorem, so there is nothing to do. *)
+(* The orderings for :num and :mlstring are already translated in IntProg and
+   StringProg, and both come with a TotOrd theorem, so there is nothing to do.
+   The one for :num is only used below as a part of other orderings. *)
 
 (* :num + mlstring *)
 
@@ -168,7 +170,8 @@ QED
    Register finite maps at each of the key types above
  *----------------------------------------------------------------------*)
 
-val _ = add_fmap_for_cmp TotOrd_num_cmp;
+val _ = add_num_fmap ();
+val _ = add_int_fmap ();
 val _ = add_fmap_for_cmp mlstringTheory.TotOrd_compare;
 val _ = add_fmap_for_cmp TotOrd_num_str_cmp;
 val _ = add_fmap_for_cmp TotOrd_num_str_pair_cmp;
@@ -217,6 +220,22 @@ Definition merge_maps_def:
 End
 
 val _ = cml_trans merge_maps_def;
+
+(* all of the operations, at :num and :int *)
+
+Definition num_map_test_def:
+  num_map_test (m : num |-> mlstring) (n : num |-> num) k s =
+    FLOOKUP (FUNION (mlmap$fdiff_fdom m n) (fmap_update (m \\ k) (k + 1) s)) k
+End
+
+val _ = cml_trans num_map_test_def;
+
+Definition int_map_test_def:
+  int_map_test (m : int |-> mlstring) (n : int |-> num) k s =
+    FLOOKUP (FUNION (mlmap$fdiff_fdom m n) (fmap_update (m \\ k) (k - 1) s)) k
+End
+
+val _ = cml_trans int_map_test_def;
 
 (* a finite map whose values are themselves finite maps *)
 
