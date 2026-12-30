@@ -10,7 +10,7 @@ Ancestors
   data_to_word_memoryProof data_to_word_gcProof word_bignumProof
   dataProps int_bitwise finite_map wordProps set_sep
   semanticsProps alignment word_bignum wordLang
-  gc_shared word_gcFunctions word_depthProof data_to_word_assign_commonProof
+  gc_shared word_gcFunctions data_to_word_assign_commonProof
 
 val _ = augment_srw_ss [rewrites [data_to_wordTheory.arch_size]];
 

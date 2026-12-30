@@ -8,7 +8,7 @@ Ancestors
   backendProof stackProps stack_to_labProof
   lab_to_targetProof
   pan_to_wordProof pan_to_target wordConvsProof
-  word_simpProof[qualified]
+  word_depthProof[qualified] word_simpProof[qualified]
   data_to_word_gcProof[qualified]
 Libs
   preamble blastLib[qualified]

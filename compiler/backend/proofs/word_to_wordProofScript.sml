@@ -5,7 +5,7 @@ Theory word_to_wordProof
 Ancestors
   word_to_word wordSem word_simpProof wordProps wordConvs
   word_allocProof word_instProof word_removeProof
-  word_cseProof word_elimProof word_unreachProof
+  word_cseProof word_unreachProof
   word_copyProof wordConvsProof
 Libs
   preamble
