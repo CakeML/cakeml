@@ -56,8 +56,13 @@ val _ = register_type ``:compiler_host``;
 val _ = next_ml_names := ["host_args"];
 val r = cml_trans host_args_def;
 
+(* the incremental compiler for Eval; a failure gives the message that
+   Eval returns for it, which is never empty *)
 Definition compiler_for_eval_def:
-  compiler_for_eval host = compile_inc_progs_for_eval (host_config host)
+  compiler_for_eval host x =
+    case compile_inc_progs_for_eval (host_config host) x of
+    | INL msg => INL (eval_error_msg msg)
+    | INR r => INR r
 End
 
 Definition bitmap_to_word64_def:
@@ -80,6 +85,7 @@ val compiler_for_eval_alt =
        |> SIMP_CONV std_ss
             [compiler_for_eval_def, host_config_def,
              backendTheory.compile_inc_progs_for_eval_eq,
+             GSYM from_labProgTheory.assemble_error_hash_correct,
              backendTheory.ensure_fp_conf_ok_def,
              EVAL ``x64_config.reg_count``, EVAL ``arm8_config.reg_count``,
              EVAL ``LENGTH x64_config.avoid_regs``,
@@ -117,6 +123,7 @@ Proof
 QED
 
 val _ = update_precondition semanticprimitives_ws_to_chars_pre;
+val r = cml_trans semanticPrimitivesTheory.eval_error_msg_def;
 val _ = next_ml_names := ["compiler_for_eval"];
 val r = cml_trans compiler_for_eval_alt;
 
@@ -138,13 +145,22 @@ End
 
 val _ = register_type ``:('a,'b,'c) eval_res``;
 
-(* the compiler closure given to Eval: it signals failure by raising Bind *)
+(* the compiler closure given to Eval: it returns the compiler's result
+   paired with "", or on failure the error message *)
 Quote add_cakeml:
   fun compiler_fun host (id, st, decs) =
     case compiler_for_eval host (id,(st,decs)) of
-      None => raise Bind
-    | Some (st2,(bs,ws)) => (st2,bs,ws)
+      Inl msg => (st,"",[],msg)
+    | Inr (st2,(bs,ws)) => (st2,bs,ws,"")
 End
+
+(* how the REPL reports an error message of Eval *)
+Definition compile_error_text_def:
+  compile_error_text msg = concat [«ERROR: »; msg; «\n»]
+End
+
+val _ = next_ml_names := ["compile_error_text"];
+val r = cml_trans compile_error_text_def;
 
 Quote add_cakeml:
   fun eval (env, decs) =
@@ -152,7 +168,7 @@ Quote add_cakeml:
       val (new_env, msg) = eval_prim (env, decs)
     in
       if msg = "" then Eval_result new_env
-      else Compile_error "ERROR: failed to compile input\n"
+      else Compile_error (compile_error_text msg)
     end
     handle e => Eval_exn e
 End

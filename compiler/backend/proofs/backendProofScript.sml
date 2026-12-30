@@ -2913,8 +2913,7 @@ Proof
          source_eval_semProofTheory.eval_state_ok_def,
          mk_src_eval_state_def,
          source_eval_oracleProofTheory.mk_init_eval_state_def]
-  \\ gvs [source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def,
-          optionTheory.OPTION_BIND_EQUALS_OPTION, pairTheory.EXISTS_PROD]
+  \\ gvs [source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def, AllCaseEqs()]
 QED
 
 Definition backend_from_data_tuple_cc_def:
@@ -3073,9 +3072,8 @@ Proof
   \\ rveq \\ fs []
   \\ imp_res_tac config_wf_abs_conc
   \\ rfs [opt_eval_config_wf_def]
-  \\ fs [compile_inc_progs_for_eval_def]
-  \\ rpt (pairarg_tac \\ fs [])
-  \\ rveq \\ fs []
+  \\ gvs [compile_inc_progs_for_eval_def, AllCaseEqs()]
+  \\ rpt (pairarg_tac \\ gvs [AllCaseEqs()])
 QED
 
 (* the compiler instance as seen after source_to_source: the declarations
@@ -3243,8 +3241,9 @@ Proof
     \\ rfs [opt_eval_config_wf_def, compile_inc_progs_for_eval_def]
     \\ rpt (pairarg_tac \\ fs [])
     \\ fs [compile_inc_progs_src_env]
-    \\ gvs []
-    \\ irule_at Any EQ_REFL
+    \\ qpat_x_assum ‘∀cfgs cfg. _’ (qspecl_then [‘ci.config_dom’,
+         ‘cake_configs (:'a) asm_conf ci.init_state syntax i’] assume_tac)
+    \\ gvs [AllCaseEqs()]
   )
 QED
 
@@ -3611,14 +3610,15 @@ Proof
       \\ rveq \\ fs []
     )
     >- (
-      fs [GSYM quantHeuristicsTheory.IS_SOME_EQ_NOT_NONE, IS_SOME_EXISTS]
+      fs [quantHeuristicsTheory.ISR_exists]
       \\ rpt (pairarg_tac \\ fs [])
       \\ rveq \\ fs []
       \\ simp [pure_cc_def]
       \\ ‘(SND (compile_inc_progs T asm_conf cfg (env_id,decs))).target_prog ≠ NONE’ by (
         fs [source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def]
         \\ rfs [opt_eval_config_wf_def, compile_inc_progs_for_eval_def]
-        \\ rpt (pairarg_tac \\ fs []))
+        \\ rpt (pairarg_tac \\ fs [])
+        \\ gvs [AllCaseEqs()] \\ rpt (pairarg_tac \\ gvs [AllCaseEqs()]))
       \\ DEP_REWRITE_TAC [backend_from_flat_tuple_cc_eq_compile_inc_progs]
       \\ conj_tac
       >- (
@@ -3631,7 +3631,11 @@ Proof
       \\ fs [source_eval_oracleProofTheory.mk_compiler_fun_from_ci_def]
       \\ rfs [opt_eval_config_wf_def, compile_inc_progs_for_eval_def]
       \\ rpt (pairarg_tac \\ fs [])
-      \\ rveq \\ fs []
+      \\ gvs [AllCaseEqs()] \\ rpt (pairarg_tac \\ gvs [AllCaseEqs()])
+      \\ rpt strip_tac
+      \\ qpat_x_assum ‘∀cfgs cfg. _ ∨ _’
+           (qspecl_then [‘𝕌(:config)’,‘c''’] assume_tac)
+      \\ gvs []
     )
   )
   \\ conj_tac

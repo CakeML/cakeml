@@ -2805,10 +2805,10 @@ Definition orac_rel_inner_def:
         let x = THE (dec state_v) in
         let f_decs = SND (inc_compile_prog env_id (FST x) (g decs)) in
         c.compile_oracle k = (SND x, f_decs) /\
-        (s_compiler (env_id, state_v, decs) <> NONE ==>
+        (ISR (s_compiler (env_id, state_v, decs)) ==>
             ?bytes words f_st st_v2.
             c.compile (SND x) f_decs = SOME (bytes, words, f_st) /\
-            s_compiler (env_id, state_v, decs) = SOME (st_v2, bytes, words) /\
+            s_compiler (env_id, state_v, decs) = INR (st_v2, bytes, words) /\
             (!x2. dec st_v2 = SOME x2 ==> SND x2 = f_st))
 End
 

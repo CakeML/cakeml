@@ -690,12 +690,22 @@ Definition compile_inc_progs_def:
     (c, ps)
 End
 
+(* the incremental compiler used by Eval: INR of the new config and the
+   code and data, or INL of an error message; the message comes from
+   data_to_word, or else from the assembler *)
 Definition compile_inc_progs_for_eval_def:
   compile_inc_progs_for_eval asm_conf x =
   let (env_id, c', decs) = x in
   let (c'', ps) = compile_inc_progs T asm_conf c' (env_id, decs) in
-    OPTION_MAP (\(bs, ws). (c'', bs, MAP (upper_n2w (arch_wordsize asm_conf.ISA)) (ws:num list)))
-        ps.target_prog
+    case ps.target_prog of
+    | SOME (bs, ws) =>
+        INR (c'', bs, MAP (upper_n2w (arch_wordsize asm_conf.ISA)) (ws:num list))
+    | NONE =>
+        INL (case SND (compile_parts (ensure_fp_conf_ok asm_conf c'.data_conf)
+                         ps.data_prog) of
+             | SOME msg => msg
+             | NONE => lab_to_target$assemble_error (asm_assembler asm_conf)
+                         asm_conf c'.lab_conf ps.lab_prog)
 End
 
 Theorem to_word_0_invariant:
@@ -733,7 +743,7 @@ Theorem compile_inc_progs_for_eval_eq:
     let _ = empty_ffi «finished: bvi_to_data» in
     let dc = ensure_fp_conf_ok asm_conf c.data_conf in
     let (p,err) = compile_parts dc p in
-    case err of SOME _ => NONE | NONE =>
+    case err of SOME msg => INL msg | NONE =>
     let reg_count1 = asm_conf.reg_count - (5 + LENGTH asm_conf.avoid_regs) in
     let p = MAP (\p. full_compile_single_for_eval (isa_bits asm_conf) asm_conf.two_reg_arith reg_count1
         c.word_to_word_conf.reg_alg asm_conf (p, NONE)) p in
@@ -750,19 +760,20 @@ Theorem compile_inc_progs_for_eval_eq:
     let _ = empty_ffi «finished: stack_to_lab» in
     let target = lab_to_target$compile asm_conf c.lab_conf (p:labLang$prog) in
     let _ = empty_ffi «finished: lab_to_target» in
-    let c = c with lab_conf updated_by (case target of NONE => I
-                                        | SOME (_, c') => K c') in
-      OPTION_MAP (λx. (c,implode (ws_to_chars (FST x)),
-                      MAP (upper_n2w (arch_wordsize asm_conf.ISA)) (cur_bm:num list))) target
+      case target of
+      | NONE => INL (lab_to_target$assemble_error (asm_assembler asm_conf)
+                       asm_conf c.lab_conf p)
+      | SOME (bytes,c') =>
+          INR (c with lab_conf := c',implode (ws_to_chars bytes),
+               MAP (upper_n2w (arch_wordsize asm_conf.ISA)) (cur_bm:num list))
 Proof
   fs [compile_inc_progs_for_eval_def,compile_inc_progs_def, full_compile_single_for_eval_eq,
       GSYM data_to_wordTheory.FST_compile_parts]
   \\ rpt (pairarg_tac \\ gvs [])
-  \\ Cases_on ‘err’ \\ simp []
-  \\ fs [optionTheory.OPTION_MAP_COMPOSE]
-  \\ AP_THM_TAC
-  \\ AP_TERM_TAC
-  \\ fs [FUN_EQ_THM,FORALL_PROD]
+  \\ Cases_on ‘err’ \\ gvs [keep_progs_def]
+  \\ qmatch_goalsub_abbrev_tac ‘lab_to_target$compile asm_conf c.lab_conf lp’
+  \\ Cases_on ‘lab_to_target$compile asm_conf c.lab_conf lp’ \\ simp []
+  \\ rename1 ‘_ = SOME y’ \\ PairCases_on ‘y’ \\ simp []
 QED
 
 Definition ffinames_to_string_list_def:
