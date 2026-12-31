@@ -16,17 +16,18 @@ Definition arm8_names_def:
        source 0 must represent r30 (link register),
        source 1-4 must be r0-r3 (1st 4 args),
        top three (26-28) must be callee-saved (in r19-r28) *)
-    (insert 0 30 o
-     insert 1 0 o
-     insert 2 1 o
-     insert 3 2 o
-     insert 4 3 o
-     insert 18 4 o
-     insert 25 29 o
-     insert 26 25 o
+    (FEMPTY:num |-> num) |++
+    [(0,30);
+     (1,0);
+     (2,1);
+     (3,2);
+     (4,3);
+     (18,4);
+     (25,29);
+     (26,25);
      (* Next ones are for well-formedness only *)
-     insert 29 18 o
-     insert 30 26) LN:num num_map
+     (29,18);
+     (30,26)]
 End
 
 Theorem arm8_names_def[compute,allow_rebind] =
@@ -43,7 +44,7 @@ val arm8_data_conf =
        gc_kind := Simple; malloc_heap := F |>``
 val arm8_word_conf = ``<| bitmaps_length := 0; stack_frame_size := FEMPTY |>``
 val arm8_stack_conf = ``<|jump:=F;reg_names:=arm8_names;perf_calls:=F|>``
-val arm8_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=LN;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
+val arm8_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=FEMPTY;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
 
 Definition arm8_backend_config_def:
   arm8_backend_config =

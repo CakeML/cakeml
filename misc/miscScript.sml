@@ -480,28 +480,28 @@ Definition zlookup_def:
 End
 
 Definition tlookup_def:
-  tlookup m k = case lookup k m of NONE => k | SOME k => k
+  tlookup (m : num |-> num) k = case FLOOKUP m k of NONE => k | SOME k => k
 End
 
 Theorem tlookup_bij_suff:
-   set (toList names) = domain names ⇒
+   FRANGE names = FDOM names ⇒
    BIJ (tlookup names) UNIV UNIV
 Proof
   strip_tac
   \\ match_mp_tac BIJ_support
-  \\ qexists_tac`domain names`
+  \\ qexists_tac`FDOM names`
   \\ reverse conj_tac
   >- (
     simp[]
     \\ rw[tlookup_def]
-    \\ CASE_TAC \\ fs[domain_lookup])
-  \\ `set (toList names) = IMAGE (tlookup names) (domain names)`
+    \\ CASE_TAC \\ fs[flookup_thm])
+  \\ `FRANGE names = IMAGE (tlookup names) (FDOM names)`
   by (
     pop_assum kall_tac
-    \\ simp[EXTENSION,tlookup_def,MEM_toList,domain_lookup]
-    \\ rw[EQ_IMP_THM] \\ fs[]
-    >- (qexists_tac`k` \\ fs[])
-    \\ metis_tac[] )
+    \\ rw[EXTENSION,FRANGE_DEF]
+    \\ eq_tac \\ rw[]
+    \\ first_assum (irule_at Any)
+    \\ fs[tlookup_def,FLOOKUP_DEF] )
   \\ match_mp_tac (MP_CANON CARD_IMAGE_ID_BIJ)
   \\ fs[] \\ rw[] \\ fs[EXTENSION]
   \\ metis_tac[]
@@ -509,32 +509,13 @@ QED
 
 Theorem tlookup_bij_iff:
    BIJ (tlookup names) UNIV UNIV ⇔
-   set (toList names) = domain names
+   FRANGE names = FDOM names
 Proof
   rw[EQ_IMP_THM,tlookup_bij_suff]
   \\ fs[BIJ_IFF_INV]
-  \\ rw[EXTENSION,domain_lookup,MEM_toList]
-  \\ rw[EQ_IMP_THM]
-  >- (
-    Cases_on`k=x` >- metis_tac[]
-    \\ spose_not_then strip_assume_tac
-    \\ `tlookup names x = x`
-    by (
-      simp[tlookup_def]
-      \\ CASE_TAC \\ fs[] )
-    \\ `tlookup names k = x`
-    by ( simp[tlookup_def] )
-    \\ metis_tac[] )
-  \\ Cases_on`x=v` >- metis_tac[]
-  \\ spose_not_then strip_assume_tac
-  \\ `tlookup names x = v`
-  by ( simp[tlookup_def] )
-  \\ `∀k. tlookup names k ≠ x`
-  by (
-    rw[tlookup_def]
-    \\ CASE_TAC \\ fs[]
-    \\ CCONTR_TAC \\ fs[]
-    \\ metis_tac[])
+  \\ `∀k. tlookup names k = if k ∈ FDOM names then names ' k else k` by
+       rw[tlookup_def,FLOOKUP_DEF]
+  \\ rw[EXTENSION,FRANGE_DEF]
   \\ metis_tac[]
 QED
 

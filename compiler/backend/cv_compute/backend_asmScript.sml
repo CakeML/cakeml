@@ -27,9 +27,11 @@ Definition labs_defined_def:
 End
 
 Definition fresh_names_def:
-  fresh_names init_labs [] = T ∧
+  fresh_names (init_labs : num |-> 'a) [] = T ∧
   fresh_names init_labs (k::ks) =
-    (lookup k init_labs = NONE ∧ fresh_names init_labs ks)
+    case FLOOKUP init_labs k of
+    | NONE => fresh_names init_labs ks
+    | SOME _ => F
 End
 
 Theorem asm_asms_ok_thm[local]:
@@ -45,9 +47,9 @@ Proof
 QED
 
 Theorem fresh_names_thm[local]:
-  ∀ks. EVERY (λk. lookup k init_labs = NONE) ks = fresh_names init_labs ks
+  ∀ks. EVERY (λk. FLOOKUP init_labs k = NONE) ks = fresh_names init_labs ks
 Proof
-  Induct \\ simp [fresh_names_def]
+  Induct \\ simp [fresh_names_def] \\ gen_tac \\ CASE_TAC \\ simp []
 QED
 
 Definition asm_enc_code_def:

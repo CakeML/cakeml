@@ -698,3 +698,23 @@ Proof
   \\ simp [fmap_to_spt_def, num_fmap_lookup_def, wf_fromAList,
            lookup_fromAList]
 QED
+
+(* used for translating constants that are finite maps with key type :num *)
+
+Theorem fmap_to_spt_thm:
+  fmap_to_spt FEMPTY = (LN:'a spt) ∧
+  fmap_to_spt (m |+ (k,x)) = insert k (x:'a) (fmap_to_spt m)
+Proof
+  simp [fmap_to_spt_def, spt_eq_thm, wf_fromAList, wf_insert,
+        lookup_fromAList, lookup_insert, FLOOKUP_UPDATE]
+  \\ rw []
+QED
+
+Theorem num_fmap_const:
+  t = fmap_to_spt m ⇒ r t v ⇒ SPT_FMAP_TYPE wf num_fmap_lookup r m v
+Proof
+  rw [SPT_FMAP_TYPE_def]
+  \\ first_x_assum (irule_at Any)
+  \\ simp [fmap_to_spt_def, num_fmap_lookup_def, wf_fromAList,
+           lookup_fromAList]
+QED

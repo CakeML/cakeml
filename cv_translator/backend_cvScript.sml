@@ -542,7 +542,12 @@ val _ = cv_auto_trans lab_to_targetTheory.prog_length_def;
 val _ = cv_auto_trans lab_to_targetTheory.prog_bytes_def;
 val _ = cv_auto_trans lab_to_targetTheory.lab_pos_def;
 val _ = cv_auto_trans lab_to_targetTheory.lab_defined_def;
-val _ = cv_auto_trans lab_to_targetTheory.compute_labels_def;
+val pre = cv_auto_trans_pre "" lab_to_targetTheory.compute_labels_def;
+Theorem lab_to_target_compute_labels_pre[cv_pre]:
+  ∀pos v labs. lab_to_target_compute_labels_pre pos v labs
+Proof
+  Induct_on ‘v’ \\ rpt strip_tac \\ simp [Once pre]
+QED
 val _ = cv_auto_trans lab_to_targetTheory.term_code_def;
 val _ = cv_trans lab_to_targetTheory.pad_nops_def;
 val _ = cv_trans lab_to_targetTheory.sec_pad_def;
@@ -560,24 +565,23 @@ val _ = cv_auto_trans lab_to_targetTheory.first_sec_ok_def;
 val _ = cv_auto_trans lab_to_targetTheory.get_symbols_def;
 
 Definition entry_label_def:
-  entry_label (l:num num_map) =
-    case lookup 0 l of NONE => LN | SOME p => insert 0 p LN
+  entry_label (l:num |-> num) =
+    case FLOOKUP l 0 of NONE => FEMPTY | SOME p => FEMPTY |+ (0n,p)
 End
 
 Definition map_entry_label_def:
-  map_entry_label LN = LN ∧
-  map_entry_label (LS l) = LS (entry_label l) ∧
-  map_entry_label (BN t1 t2) = BN (map_entry_label t1) (map_entry_label t2) ∧
-  map_entry_label (BS t1 l t2) =
-    BS (map_entry_label t1) (entry_label l) (map_entry_label t2)
+  map_entry_label [] = [] ∧
+  map_entry_label ((k:num,l)::xs) = (k,entry_label l) :: map_entry_label xs
 End
 
 Theorem entry_labels_cv[cv_inline]:
-  entry_labels labs = map_entry_label labs
+  entry_labels labs =
+    num_alist_to_fmap (map_entry_label (fmap_to_sorted_alist num_cmp labs))
 Proof
-  Induct_on `labs`
-  \\ fs[lab_to_targetTheory.entry_labels_def, map_entry_label_def,
-        entry_label_def, sptreeTheory.map_def]
+  rewrite_tac [lab_to_targetTheory.entry_labels_eq, GSYM alist_to_fmap_num]
+  \\ AP_TERM_TAC
+  \\ qspec_tac (`fmap_to_sorted_alist num_cmp labs`,`xs`)
+  \\ Induct \\ simp [map_entry_label_def, FORALL_PROD, entry_label_def]
 QED
 
 val _ = cv_auto_trans entry_label_def;

@@ -20,7 +20,8 @@ Definition is_riscv_machine_config_def:
 End
 
 val names_tac =
-  simp[tlookup_bij_iff] \\ EVAL_TAC
+  simp[tlookup_bij_iff, riscv_backend_config_def, riscv_names_def,
+       FRANGE_FUPDATE, DOMSUB_FUPDATE_THM] \\ EVAL_TAC
   \\ REWRITE_TAC[SUBSET_DEF] \\ EVAL_TAC
   \\ rpt strip_tac \\ rveq \\ EVAL_TAC
 

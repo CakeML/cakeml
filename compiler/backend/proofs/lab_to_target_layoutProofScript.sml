@@ -221,8 +221,8 @@ QED
 
 Theorem compute_labels_domain:
   ∀pos aprog labs.
-    domain (compute_labels pos aprog labs) =
-    set (MAP asec_num aprog) ∪ domain labs
+    FDOM (compute_labels pos aprog labs) =
+    set (MAP asec_num aprog) ∪ FDOM labs
 Proof
   ho_match_mp_tac compute_labels_ind \\ rw[compute_labels_def]
   \\ pairarg_tac \\ gvs[] \\ rw[EXTENSION] \\ metis_tac[]
@@ -539,19 +539,19 @@ Theorem compute_labels_thm:
   ∀aprog pos labs.
     ALL_DISTINCT (MAP asec_num aprog) ⇒
     (∀k. ¬MEM k (MAP asec_num aprog) ⇒
-         lookup k (compute_labels pos aprog labs) = lookup k labs) ∧
+         FLOOKUP (compute_labels pos aprog labs) k = FLOOKUP labs k) ∧
     secs_lay (λq s. case s of ASec k pad bs md =>
-                lookup k (compute_labels pos aprog labs) =
-                SOME (fromAList (REVERSE (blocks_labs q bs)))) pos aprog
+                FLOOKUP (compute_labels pos aprog labs) k =
+                SOME (alist_to_fmap (REVERSE (blocks_labs q bs)))) pos aprog
 Proof
   Induct \\ simp[compute_labels_def, secs_lay_def]
   \\ Cases \\ rename1 `ASec k pad bs md`
   \\ simp[compute_labels_def, secs_lay_def, blocks_labels_thm]
   \\ rpt gen_tac \\ strip_tac
   \\ first_x_assum (qspecl_then [`pos + LENGTH pad + blocks_length bs`,
-       `insert k (fromAList (REVERSE (blocks_labs (pos + LENGTH pad) bs))) labs`]
+       `labs |+ (k,alist_to_fmap (REVERSE (blocks_labs (pos + LENGTH pad) bs)))`]
        mp_tac)
-  \\ simp[lookup_insert] \\ strip_tac
+  \\ simp[FLOOKUP_UPDATE] \\ strip_tac
   \\ rw[] \\ simp[]
 QED
 
@@ -566,12 +566,12 @@ Proof
   \\ metis_tac[]
 QED
 
-Theorem lookup_fromAList_REVERSE_blocks_labs:
+Theorem ALOOKUP_REVERSE_blocks_labs:
   ALL_DISTINCT (block_labels bs) ⇒
-  lookup m (fromAList (REVERSE (blocks_labs q bs))) =
+  ALOOKUP (REVERSE (blocks_labs q bs)) m =
   ALOOKUP (blocks_labs q bs) m
 Proof
-  rw[lookup_fromAList]
+  rw[]
   \\ irule alookup_distinct_reverse
   \\ simp[MAP_FST_blocks_labs]
 QED
@@ -704,22 +704,22 @@ QED
 
 Definition lab_lookup_def:
   lab_lookup k1 k2 labs =
-    case lookup k1 labs of
+    case FLOOKUP labs k1 of
     | NONE => NONE
-    | SOME f => lookup k2 f
+    | SOME f => FLOOKUP f k2
 End
 
 Theorem lab_defined_lab_lookup:
   lab_defined (Lab n m) labs ⇔ ∃q. lab_lookup n m labs = SOME q
 Proof
   simp[lab_defined_def, lab_lookup_def] \\ CASE_TAC \\ simp[]
-  \\ Cases_on `lookup m x` \\ simp[]
+  \\ Cases_on `FLOOKUP x m` \\ simp[]
 QED
 
 Theorem lab_lookup_lab_pos:
   lab_lookup n m labs = SOME q ⇒ lab_pos (Lab n m) labs = q
 Proof
-  simp[lab_lookup_def, lab_pos_def, lookup_any_def, AllCaseEqs()]
+  simp[lab_lookup_def, lab_pos_def, AllCaseEqs()]
   \\ rw[] \\ simp[]
 QED
 
@@ -837,7 +837,7 @@ Theorem check_aprog_secs_lay:
   secs_lay (λq s. case s of ASec k pad bs md =>
      blocks_lay (instr_good c A ffis labs allb) (term_good c A labs allb) q bs ∧
      EVEN (lab_pos (Lab k 0) labs) ∧ ALL_DISTINCT (block_labels bs) ∧
-     lookup k labs = SOME (fromAList (REVERSE (blocks_labs q bs)))) pos aprog
+     FLOOKUP labs k = SOME (alist_to_fmap (REVERSE (blocks_labs q bs)))) pos aprog
 Proof
   rw[check_aprog_def]
   \\ drule_then (qspecl_then [`pos`,`init_labs`] strip_assume_tac)
@@ -875,6 +875,6 @@ Proof
   \\ drule find_block_blocks_labs
   \\ disch_then (qspec_then `q` strip_assume_tac) \\ gvs[]
   \\ qexists_tac `DROP j abs` \\ simp[GSYM MAP_DROP]
-  \\ simp[lab_lookup_def, lookup_fromAList_REVERSE_blocks_labs]
+  \\ simp[lab_lookup_def, ALOOKUP_REVERSE_blocks_labs]
   \\ drule blocks_lay_DROP \\ simp[]
 QED

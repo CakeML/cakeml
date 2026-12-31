@@ -8,7 +8,7 @@ Libs
   preamble ag32_targetLib
 
 Definition ag32_names_def:
-  ag32_names = LN:num num_map
+  ag32_names = FEMPTY:num |-> num
 End
 
 Theorem ag32_names_def[compute,allow_rebind] =
@@ -24,7 +24,7 @@ val ag32_data_conf =
        gc_kind := Simple; malloc_heap := F |>``
 val ag32_word_conf = ``<| bitmaps_length := 0; stack_frame_size := FEMPTY |>``
 val ag32_stack_conf = ``<|jump:=T;reg_names:=ag32_names;perf_calls:=F|>``
-val ag32_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=LN;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
+val ag32_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=FEMPTY;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
 
 Definition ag32_backend_config_def:
   ag32_backend_config =

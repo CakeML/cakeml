@@ -153,14 +153,17 @@ End
 (* -- label positions -- *)
 
 Definition lab_pos_def:
-  lab_pos (Lab k1 k2) labs = (lookup_any k2 (lookup_any k1 labs LN) 0):num
+  lab_pos (Lab k1 k2) labs =
+    case FLOOKUP labs k1 of
+    | NONE => 0:num
+    | SOME l => case FLOOKUP l k2 of NONE => 0 | SOME p => p
 End
 
 Definition lab_defined_def:
   lab_defined (Lab k1 k2) labs ⇔
-    case lookup k1 labs of
+    case FLOOKUP labs k1 of
     | NONE => F
-    | SOME l => lookup k2 l ≠ NONE
+    | SOME l => FLOOKUP l k2 ≠ NONE
 End
 
 (* the labels of the blocks of a section, given its start position *)
@@ -176,7 +179,7 @@ Definition compute_labels_def:
   compute_labels pos [] labs = labs ∧
   compute_labels pos (ASec k pad bs md :: rest) labs =
     let (pos1, ls) = blocks_labels (pos + LENGTH pad) bs [] in
-      compute_labels pos1 rest (insert k (fromAList ls) labs)
+      compute_labels pos1 rest (labs |+ (k,alist_to_fmap ls))
 End
 
 (* -- literal positions -- *)
@@ -487,7 +490,7 @@ Definition check_aprog_def:
       secs_ok c A ffis labs lits pos aprog ∧
       first_sec_ok labs pos aprog ∧
       ALL_DISTINCT names ∧
-      EVERY (λk. lookup k init_labs = NONE) names
+      EVERY (λk. FLOOKUP init_labs k = NONE) names
 End
 
 Definition remove_labels_def:
@@ -517,7 +520,7 @@ End
 
 Datatype:
   config = <|
-    labels : num num_map num_map
+    labels : num |-> num |-> num
     ; sec_pos_len : (mlstring # num # num) list
     ; pos : num
     ; init_clock : num
@@ -615,9 +618,22 @@ End
    configuration) has one entry per section; a later reference to any
    other label of earlier code fails the check. *)
 Definition entry_labels_def:
-  entry_labels (labs : num num_map num_map) =
-    map (λl. case lookup 0 l of NONE => LN | SOME p => insert 0 p LN) labs
+  entry_labels (labs : num |-> num |-> num) =
+    (λl. case FLOOKUP l 0 of NONE => FEMPTY | SOME p => FEMPTY |+ (0n,p)) o_f labs
 End
+
+(* used for translations *)
+Theorem entry_labels_eq:
+  entry_labels labs =
+    alist_to_fmap
+      (MAP (λ(k,l). (k, case FLOOKUP l 0 of
+                        | NONE => FEMPTY
+                        | SOME p => FEMPTY |+ (0,p)))
+           (fmap_to_sorted_alist num_cmp labs))
+Proof
+  rw [entry_labels_def, alist_to_fmap_MAP_values,
+      alist_to_fmap_fmap_to_sorted_alist]
+QED
 
 (* -- top-level assembler function -- *)
 

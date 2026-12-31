@@ -32,7 +32,7 @@ Theorem pan_to_lab_good_code_lemma:
   stack_to_labProof$labels_ok code ∧
   asm_insts_ok conf code
   ⇒
-  lab_to_targetProof$good_code conf LN code
+  lab_to_targetProof$good_code conf FEMPTY code
 Proof
   (* start of 'good_code' proof for initial compilation *)
   rw []
@@ -1348,7 +1348,7 @@ Proof
     (pan_to_word_compile_prog mc.target.config.ISA pan_code)’ by
     (rw[]>>simp[EVERY_MEM,FORALL_PROD])>>fs[]>>
 
-  ‘good_code mc.target.config (LN:num sptree$num_map sptree$num_map) lprog’
+  ‘good_code mc.target.config (FEMPTY:num |-> num |-> num) lprog’
     by (
     irule (pan_to_lab_good_code_lemma |>
            Q.INST [‘pan_prog’ |-> ‘pan_code’])>>

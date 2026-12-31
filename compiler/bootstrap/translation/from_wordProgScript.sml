@@ -429,8 +429,11 @@ val res = cml_trans compiler_commonTheory.parse_lab_conf_def;
 
 val res = cml_trans backendTheory.prim_src_config_eq;
 
+(* top-level vals must not call functions (no_ptr_eq), so the register name
+   maps are translated with translate_num_fmap_const *)
+
 (* x64 *)
-val res = cml_trans x64_configTheory.x64_names_def;
+val _ = ml_sptreeLib.translate_num_fmap_const x64_configTheory.x64_names_def;
 val res = cml_trans export_x64Theory.startup_def;
 val res = cml_trans export_x64Theory.ffi_asm_def;
 val res = cml_trans export_x64Theory.windows_ffi_asm_def;
@@ -442,7 +445,7 @@ val res = cml_auto_trans
              |> SIMP_RULE(srw_ss())[FUNION_FUPDATE_1]);
 
 (* riscv *)
-val res = cml_trans riscv_configTheory.riscv_names_def;
+val _ = ml_sptreeLib.translate_num_fmap_const riscv_configTheory.riscv_names_def;
 val res = cml_trans export_riscvTheory.startup_def;
 val res = cml_trans export_riscvTheory.ffi_asm_def;
 val res = cml_trans export_riscvTheory.export_func_def;
@@ -453,7 +456,7 @@ val res = cml_trans
              |> SIMP_RULE(srw_ss())[FUNION_FUPDATE_1]);
 
 (* mips *)
-val res = cml_trans mips_configTheory.mips_names_def;
+val _ = ml_sptreeLib.translate_num_fmap_const mips_configTheory.mips_names_def;
 val res = cml_trans export_mipsTheory.startup_def;
 val res = cml_trans export_mipsTheory.ffi_asm_def;
 val res = cml_trans export_mipsTheory.export_func_def;
@@ -464,7 +467,7 @@ val res = cml_trans
              |> SIMP_RULE(srw_ss())[FUNION_FUPDATE_1]);
 
 (* arm8 *)
-val res = cml_trans arm8_configTheory.arm8_names_def;
+val _ = ml_sptreeLib.translate_num_fmap_const arm8_configTheory.arm8_names_def;
 val res = cml_trans export_arm8Theory.startup_def;
 val res = cml_trans export_arm8Theory.ffi_asm_def;
 val res = cml_trans export_arm8Theory.export_func_def;
@@ -484,10 +487,7 @@ val res = cml_trans
    |> SIMP_RULE(srw_ss())[FUNION_FUPDATE_1]);
 
 (* arm7 *)
-(* top-level vals must not call functions (no_ptr_eq), so the register
-   name map is evaluated to sptree constructors (as the other targets'
-   *_names_def already are) *)
-val res = cml_trans (arm7_configTheory.arm7_names_def |> CONV_RULE (RAND_CONV EVAL));
+val _ = ml_sptreeLib.translate_num_fmap_const arm7_configTheory.arm7_names_def;
 val res = cml_trans export_arm7Theory.startup_def;
 val res = cml_trans export_arm7Theory.ffi_asm_def;
 val res = cml_trans export_arm7Theory.export_func_def;

@@ -234,6 +234,24 @@ fun add_num_fmap () =
      num_fmap_ops EqualityType_num_fmap;
    ignore (define_num_fmap_v ()));
 
+fun translate_num_fmap_const def = let
+  val c = def |> concl |> lhs
+  val (_,val_ty) = finite_mapSyntax.dest_fmap_ty (type_of c)
+  val fmap_to_spt_tm =
+    mk_thy_const {Thy = "ml_sptree", Name = "fmap_to_spt",
+                  Ty = type_of c --> mk_thy_type {Thy = "sptree", Tyop = "spt",
+                                                  Args = [val_ty]}}
+  val lemma = mk_comb (fmap_to_spt_tm, c)
+    |> (RAND_CONV (REWR_CONV def) THENC REWRITE_CONV [fmap_to_spt_thm]
+        THENC computeLib.EVAL_CONV)
+  val spt_name = fst (dest_const c) ^ "_spt"
+  val spt_tm = lemma |> concl |> rhs
+  val spt_def = new_definition (spt_name ^ "_def",
+    mk_eq (mk_var (spt_name, type_of spt_tm), spt_tm))
+  in ignore (add_user_proved_v_thm
+       (MATCH_MP (MATCH_MP num_fmap_const (TRANS spt_def (SYM lemma)))
+          (cml_trans spt_def))) end;
+
 fun add_int_fmap () =
   add_fmap “:'a spt # 'a spt”
     [int_fmap_nonneg_alist_def, int_fmap_add_neg_alist_def]

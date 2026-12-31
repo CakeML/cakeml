@@ -16,17 +16,18 @@ Definition arm7_names_def:
        source 1-4 must be r0-r3 (1st 4 arguments)
        the top three (source 11-13) must be callee-saved
        (callee-saved include: r4-r8, r10-11) *)
-    (insert 0 14 o
-     insert 1 0 o
-     insert 2 1 o
-     insert 3 2 o
-     insert 4 3 o
-     insert 12 8 o
-     insert 13 10 o
+    (FEMPTY:num |-> num) |++
+    [(0,14);
+     (1,0);
+     (2,1);
+     (3,2);
+     (4,3);
+     (12,8);
+     (13,10);
      (* the rest just ensures that the mapping is well-formed *)
-     insert 8 4 o
-     insert 10 12 o
-     insert 14 13) LN:num num_map
+     (8,4);
+     (10,12);
+     (14,13)]
 End
 
 Theorem arm7_names_def[allow_rebind] =
@@ -42,7 +43,7 @@ val arm7_data_conf =
        gc_kind := Simple; malloc_heap := F |>``
 val arm7_word_conf = ``<| bitmaps_length := 0; stack_frame_size := FEMPTY |>``
 val arm7_stack_conf = ``<|jump:=T;reg_names:=arm7_names;perf_calls:=F|>``
-val arm7_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=LN;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
+val arm7_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=FEMPTY;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
 
 Definition arm7_backend_config_def:
   arm7_backend_config =

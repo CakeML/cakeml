@@ -76,7 +76,7 @@ Definition backend_config_ok_def:
     c.bvl_conf.next_name2 = bvl_num_stubs + 2 ∧
     LENGTH asm_conf.avoid_regs + 13 ≤ asm_conf.reg_count ∧
     c.lab_conf.pos = 0 ∧
-    c.lab_conf.labels = LN ∧
+    c.lab_conf.labels = FEMPTY ∧
     conf_ok (isa_bits asm_conf) c.data_conf ∧
     (c.data_conf.malloc_heap ⇒
        c.data_conf.gc_kind = Simple ∧
@@ -1475,7 +1475,7 @@ QED
 
 Theorem compile_lab_domain_labels:
   compile_lab asm_conf c prog = SOME (b, c') ==>
-  domain c'.labels = IMAGE FST (get_code_labels prog) ∪ domain c.labels
+  FDOM c'.labels = IMAGE FST (get_code_labels prog) ∪ FDOM c.labels
 Proof
   simp [lab_to_targetTheory.compile_lab_def, lab_to_targetTheory.assemble_def, UNCURRY]
   \\ EVERY_CASE_TAC
@@ -1486,8 +1486,8 @@ QED
 
 Theorem accum_lab_conf_labels:
   compile asm_conf c prog = INR (b,bm:num list,c') ==>
-  domain (cake_configs (:'a) asm_conf c' syntax i).lab_conf.labels ⊆
-  domain c'.lab_conf.labels ∪ BIGUNION (set (MAP (set ∘ MAP Section_num ∘
+  FDOM (cake_configs (:'a) asm_conf c' syntax i).lab_conf.labels ⊆
+  FDOM c'.lab_conf.labels ∪ BIGUNION (set (MAP (set ∘ MAP Section_num ∘
     SND ∘ cake_orac (:'a) asm_conf c' syntax (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2)
     (λps. ps.lab_prog)) (COUNT_LIST i)))
 Proof
@@ -1916,11 +1916,11 @@ QED
 Theorem monotonic_DISJOINT_labels_lab:
   compile asm_conf c prog = INR (b,bm:num list,c') /\
   oracle_monotonic (set ∘ MAP Section_num ∘ SND) (≠)
-    (domain c'.lab_conf.labels)
+    (FDOM c'.lab_conf.labels)
     (cake_orac (:'a) asm_conf c' syntax (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2)
                 (λps. ps.lab_prog))
   ==>
-  DISJOINT (domain (cake_configs (:'a) asm_conf c' syntax i).lab_conf.labels)
+  DISJOINT (FDOM (cake_configs (:'a) asm_conf c' syntax i).lab_conf.labels)
     (set (MAP Section_num (SND (cake_orac (:'a) asm_conf c' syntax
       (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2) (λps. ps.lab_prog) i))))
 Proof
@@ -1955,7 +1955,7 @@ Theorem monotonic_labels_stack_to_lab:
         (λps. (ps.stack_prog,(MAP n2w ps.cur_bm:'a word list))))
  ==>
   oracle_monotonic (set ∘ MAP Section_num ∘ SND) (≠)
-    (domain c'.lab_conf.labels)
+    (FDOM c'.lab_conf.labels)
     (cake_orac (:'a) asm_conf c' syntax (SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ SND ∘ config_tuple2)
         (λps. ps.lab_prog))
 Proof
@@ -1972,7 +1972,7 @@ Proof
     \\ fs[lab_to_targetTheory.compile_def]
     \\ rpt (pairarg_tac \\ fs [])
     \\ drule compile_lab_domain_labels
-    \\ `domain c.lab_conf.labels = {}` by fs [backend_config_ok_def]
+    \\ `FDOM c.lab_conf.labels = {}` by fs [backend_config_ok_def]
     \\ fs []
     \\ rw []
     \\ simp [stack_labels_ok_FST_code_labels_Section_num]
@@ -2715,7 +2715,7 @@ Theorem to_lab_good_code_lemma:
   stack_to_labProof$labels_ok code /\
   asm_insts_ok conf code
   ==>
-  lab_to_targetProof$good_code conf LN code
+  lab_to_targetProof$good_code conf FEMPTY code
 Proof
   (* start of 'good_code' proof for initial compilation *)
   rw []

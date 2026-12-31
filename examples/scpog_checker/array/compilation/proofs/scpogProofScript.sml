@@ -17,7 +17,8 @@ val cake_scpog_terminate = UNDISCH_ALL main_semantics
   |> SRULE [scpog_compiled];
 
 val names_tac =
-  simp[tlookup_bij_iff] \\ EVAL_TAC
+  simp[tlookup_bij_iff, x64_backend_config_def, x64_names_def,
+       FRANGE_FUPDATE, DOMSUB_FUPDATE_THM] \\ EVAL_TAC
   \\ REWRITE_TAC[SUBSET_DEF] \\ EVAL_TAC
   \\ rpt strip_tac \\ rveq \\ EVAL_TAC
 

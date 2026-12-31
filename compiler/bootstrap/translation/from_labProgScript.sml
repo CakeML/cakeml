@@ -131,6 +131,7 @@ val _ = cml_auto_trans lab_to_targetTheory.instr_code_def;
 val _ = cml_trans lab_to_targetTheory.term_code_def;
 val _ = cml_trans lab_to_targetTheory.sec_pad_def;
 val _ = cml_auto_trans lab_to_targetTheory.compute_labels_def;
+val _ = cml_auto_trans lab_to_targetTheory.entry_labels_eq;
 
 (* the assembler loop, with the encodings cached in a hash table *)
 

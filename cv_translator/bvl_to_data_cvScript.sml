@@ -246,8 +246,8 @@ val _ = cv_trans bvl_handleTheory.compile_any_def;
 
 val pre = cv_auto_trans_pre "" (bvl_inlineTheory.tick_inline_sing_def |> measure_args [1,1]);
 Theorem bvl_inline_tick_inline_sing_pre[cv_pre,local]:
-  (∀(cs:('a # bvl$exp) num_map) v. bvl_inline_tick_inline_sing_pre cs v) ∧
-  (∀(cs:('a # bvl$exp) num_map) v. bvl_inline_tick_inline_list_pre cs v)
+  (∀(cs:num |-> 'a # bvl$exp) v. bvl_inline_tick_inline_sing_pre cs v) ∧
+  (∀(cs:num |-> 'a # bvl$exp) v. bvl_inline_tick_inline_list_pre cs v)
 Proof
   ho_match_mp_tac bvl_inlineTheory.tick_inline_sing_ind
   \\ rpt strip_tac \\ simp [Once pre]

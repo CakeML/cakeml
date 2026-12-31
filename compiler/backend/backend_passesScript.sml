@@ -125,7 +125,7 @@ Definition to_bvi_all_def:
     let limit = c0.inline_size_limit in
     let split_seq = c0.split_main_at_seq in
     let cut_size = c0.exp_cut in
-    let (inlines,prog1) = bvl_inline$tick_compile_prog limit LN p in
+    let (inlines,prog1) = bvl_inline$tick_compile_prog limit FEMPTY p in
     let prog = MAP (λ(name,arity,exp,md). (name,arity, HD (remove_ticks [exp]),md)) prog1 in
     let ps = ps ++ [(«after bvl_inline and remove_ticks»,Bvl prog)] in
     let prog = MAP (λ(name,arity,exp,md). (name,arity, let_op_sing exp,md)) prog in

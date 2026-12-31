@@ -22,7 +22,8 @@ End
 val _ = computeLib.add_funs [arm7_names_def];
 
 val names_tac =
-  simp[tlookup_bij_iff, arm7_names_def] \\ EVAL_TAC
+  simp[tlookup_bij_iff, arm7_backend_config_def, arm7_names_def,
+       FRANGE_FUPDATE, DOMSUB_FUPDATE_THM] \\ EVAL_TAC
   \\ REWRITE_TAC[SUBSET_DEF] \\ EVAL_TAC
   \\ rpt strip_tac \\ rveq \\ EVAL_TAC
 

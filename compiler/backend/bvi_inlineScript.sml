@@ -57,7 +57,7 @@ Definition inline_exp_def:
            case dest of
            | NONE => bvi$Call ticks NONE xs NONE
            | SOME name =>
-               case lookup name cs of
+               case FLOOKUP cs name of
                | NONE => bvi$Call ticks (SOME name) xs NONE
                | SOME (arity,body) =>
                    if LENGTH xs = arity then
@@ -82,7 +82,7 @@ Definition inline_all_def:
   (inline_all cs ((name,arity,body,md)::prog) =
      let body = inline_exp cs body in
      let cs1 = if wrapper_ok name arity body then
-                 insert name (arity,body) cs
+                 cs |+ (name,arity,body)
                else cs in
      let (cs2,prog2) = inline_all cs1 prog in
        (cs2,(name,arity,body,md)::prog2))
@@ -125,7 +125,7 @@ Definition compile_inc_def:
 End
 
 Definition compile_prog_def:
-  compile_prog prog = compile_inc LN prog
+  compile_prog prog = compile_inc FEMPTY prog
 End
 
 Theorem canonical_four_result_wrapper:
@@ -152,22 +152,22 @@ Proof
 QED
 
 Theorem inline_boundary_examples:
-  inline_exp (insert 10 (3,
+  inline_exp (FEMPTY |+ (10,3,
       LetCall 4 0 11 (GENLIST Var 3)
-        (Op (BlockOp (Cons 7)) (GENLIST Var 4))) LN)
+        (Op (BlockOp (Cons 7)) (GENLIST Var 4))))
     (Call 2 (SOME 10) [Var 4; Var 5; Var 6] NONE) =
       Let [Var 4; Var 5; Var 6]
         (bvi_mk_tick 3
           (LetCall 4 0 11 (GENLIST Var 3)
             (Op (BlockOp (Cons 7)) (GENLIST Var 4)))) ∧
-  inline_exp (insert 10 (3,
+  inline_exp (FEMPTY |+ (10,3,
       LetCall 4 0 11 (GENLIST Var 3)
-        (Op (BlockOp (Cons 7)) (GENLIST Var 4))) LN)
+        (Op (BlockOp (Cons 7)) (GENLIST Var 4))))
     (Call 2 (SOME 10) [Var 4; Var 5; Var 6] (SOME (Var 0))) =
       Call 2 (SOME 10) [Var 4; Var 5; Var 6] (SOME (Var 0)) ∧
-  inline_exp (insert 10 (3,
+  inline_exp (FEMPTY |+ (10,3,
       LetCall 4 0 11 (GENLIST Var 3)
-        (Op (BlockOp (Cons 7)) (GENLIST Var 4))) LN)
+        (Op (BlockOp (Cons 7)) (GENLIST Var 4))))
     (LetCall 1 2 10 [Var 4; Var 5; Var 6] (Return [Var 0])) =
       LetCall 1 2 10 [Var 4; Var 5; Var 6] (Return [Var 0])
 Proof

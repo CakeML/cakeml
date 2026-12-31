@@ -35,7 +35,7 @@ Definition tick_inline_def:
   (tick_inline cs [Force m n] = [Force m n]) /\
   (tick_inline cs [Call ticks dest xs] =
      case dest of NONE => [Call ticks dest (tick_inline cs xs)] | SOME n =>
-     case lookup n cs of
+     case FLOOKUP cs n of
      | NONE => [Call ticks dest (tick_inline cs xs)]
      | SOME (arity,code) => [Let (tick_inline cs xs) (mk_tick (SUC ticks) code)])
 End
@@ -61,7 +61,7 @@ Definition tick_inline_sing_def:
   (tick_inline_sing cs (Force m n) = Force m n) /\
   (tick_inline_sing cs (Call ticks dest xs) =
      case dest of NONE => Call ticks dest (tick_inline_list cs xs) | SOME n =>
-     case lookup n cs of
+     case FLOOKUP cs n of
      | NONE => Call ticks dest (tick_inline_list cs xs)
      | SOME (arity,code) =>
          Let (tick_inline_list cs xs) (mk_tick (SUC ticks) code)) ∧
@@ -71,9 +71,9 @@ Definition tick_inline_sing_def:
 End
 
 Theorem tick_inline_sing:
-  (∀(cs:('a # bvl$exp) num_map) e.
+  (∀(cs:num |-> 'a # bvl$exp) e.
      tick_inline cs [e] = [tick_inline_sing cs e]) ∧
-  (∀(cs:('a # bvl$exp) num_map) es.
+  (∀(cs:num |-> 'a # bvl$exp) es.
      tick_inline_list cs es = tick_inline cs es)
 Proof
   ho_match_mp_tac tick_inline_sing_ind
@@ -236,7 +236,7 @@ Definition tick_inline_all_def:
   (tick_inline_all limit cs [] aux = (cs,REVERSE aux)) /\
   (tick_inline_all limit cs ((n,arity:num,e1,md)::xs) aux =
      let e2 = HD (tick_inline cs [e1]) in
-     let cs2 = if must_inline n limit e2 then insert n (arity,e2) cs else cs in
+     let cs2 = if must_inline n limit e2 then cs |+ (n,arity,e2) else cs in
        tick_inline_all limit cs2 xs ((n,arity,e2,md)::aux))
 End
 
@@ -437,6 +437,6 @@ End
 
 Definition compile_prog_def:
   compile_prog limit split_seq cut_size prog =
-    compile_inc limit split_seq cut_size LN prog
+    compile_inc limit split_seq cut_size FEMPTY prog
 End
 

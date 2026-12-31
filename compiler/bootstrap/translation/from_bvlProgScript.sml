@@ -183,7 +183,7 @@ val r = cml_auto_trans_pre "bvl_inline_tick_inline_all_pre" bvl_inlineTheory.tic
 val bvl_inline_tick_inline_all_pre = Q.prove (
   `!a0 a1 a2 a3. bvl_inline_tick_inline_all_pre a0 a1 a2 a3 <=> T`,
   ho_match_mp_tac bvl_inlineTheory.tick_inline_all_ind
-  \\ `!(x:(num # bvl$exp) num_map) y. tick_inline x [y] <> []` by
+  \\ `!(x:num |-> num # bvl$exp) y. tick_inline x [y] <> []` by
    (CCONTR_TAC \\ fs []
     \\ Q.ISPECL_THEN [`x`,`[y]`] assume_tac bvl_inlineTheory.LENGTH_tick_inline
     \\ rfs [])

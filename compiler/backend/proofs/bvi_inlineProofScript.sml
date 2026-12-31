@@ -60,7 +60,7 @@ QED
 
 Theorem incremental_wrapper_example:
   ∃cs p1 p2.
-    compile_inc LN
+    compile_inc FEMPTY
       [(10,0,LetCall 0 0 11 []
         (Op (BlockOp (Cons 7)) []),empty_metadata)] = (cs,p1) ∧
     compile_inc cs
@@ -69,8 +69,8 @@ Theorem incremental_wrapper_example:
       Let [] (LetCall 0 0 11 [] (Op (BlockOp (Cons 7)) [])),empty_metadata)]
 Proof
   qexistsl
-    [‘insert 10 (0,LetCall 0 0 11 []
-        (Op (BlockOp (Cons 7)) [])) LN’,
+    [‘FEMPTY |+ (10,0,LetCall 0 0 11 []
+        (Op (BlockOp (Cons 7)) []))’,
      ‘[(10,0,LetCall 0 0 11 [] (Op (BlockOp (Cons 7)) []),empty_metadata)]’,
      ‘[(12,0,Let []
         (LetCall 0 0 11 [] (Op (BlockOp (Cons 7)) [])),empty_metadata)]’]
@@ -161,29 +161,26 @@ Proof
 QED
 
 Definition cache_code_labels_def:
-  cache_code_labels (cs : (num # bvi$exp) num_map) =
-    BIGUNION (set (MAP (bviProps$get_code_labels ∘ SND)
-      (toList cs)))
+  cache_code_labels (cs : num |-> num # bvi$exp) =
+    BIGUNION (IMAGE (bviProps$get_code_labels ∘ SND) (FRANGE cs))
 End
 
 Theorem lookup_cache_code_labels:
-  lookup n cs = SOME (arity,body) ⇒
+  FLOOKUP cs n = SOME (arity,body) ⇒
   bviProps$get_code_labels body ⊆ cache_code_labels cs
 Proof
   rw [cache_code_labels_def, SUBSET_DEF]
-  >> fs [MEM_MAP, MEM_toList]
+  >> fs [FRANGE_FLOOKUP, PULL_EXISTS]
   >> metis_tac [PAIR, FST, SND]
 QED
 
 Theorem cache_code_labels_insert:
   ∀name arity body cs.
-    cache_code_labels (insert name (arity,body) cs) ⊆
+    cache_code_labels (cs |+ (name,arity,body)) ⊆
       get_code_labels body ∪ cache_code_labels cs
 Proof
   rw [cache_code_labels_def, SUBSET_DEF]
-  >> fs [MEM_MAP, MEM_toList]
-  >> Cases_on ‘k = name’
-  >> gvs [lookup_insert]
+  >> fs [FRANGE_FLOOKUP, PULL_EXISTS, DOMSUB_FLOOKUP_THM]
   >> metis_tac [PAIR, FST, SND]
 QED
 
@@ -243,51 +240,54 @@ Theorem compile_prog_code_labels:
     BIGUNION (set (MAP (get_code_labels ∘ FST ∘ SND ∘ SND) prog))
 Proof
   rw [compile_prog_def, compile_inc_def, UNCURRY]
-  >> qspecl_then [‘LN’,‘prog’] mp_tac inline_all_code_labels
-  >> gvs [remove_ticks_prog_code_labels, cache_code_labels_def,
-          EVAL “toList LN”]
+  >> qspecl_then [‘FEMPTY’,‘prog’] mp_tac inline_all_code_labels
+  >> gvs [remove_ticks_prog_code_labels, cache_code_labels_def]
 QED
 
-Theorem subspt_insert_union_fresh:
+Theorem SUBMAP_FUPDATE_FUNION_fresh:
   ∀cs old name value.
-    subspt cs old ∧ name ∉ domain old ⇒
-    subspt (insert name value cs)
-      (union old (insert name value LN))
+    cs SUBMAP old ∧ name ∉ FDOM old ⇒
+    cs |+ (name,value) SUBMAP FUNION old (FEMPTY |+ (name,value))
 Proof
-  rw [subspt_lookup]
-  >> qmatch_assum_rename_tac
-       ‘lookup key (insert name value cs) = SOME cached_value’
-  >> Cases_on ‘key = name’
-  >- gvs [lookup_insert, lookup_union, GSYM lookup_NONE_domain]
-  >> gvs [lookup_insert]
+  rw [SUBMAP_FLOOKUP_EQN, FLOOKUP_UPDATE, FLOOKUP_FUNION]
+  >> gvs [AllCaseEqs(), GSYM (cj 1 flookup_thm)]
   >> res_tac
-  >> fs [lookup_union]
+  >> fs []
 QED
 
 Definition md_off_def:
-  md_off (code:(num # bvi$exp # metadata) num_map) = map (I ## FST) code
+  md_off (code:(num # bvi$exp # metadata) num_map) =
+    alist_to_fmap (toAList (map (I ## FST) code))
 End
 
-Theorem md_off_simps[local,simp]:
-  md_off LN = LN ∧
-  md_off (insert k (arity,body,md) code) = insert k (arity,body) (md_off code) ∧
-  md_off (union code code1) = union (md_off code) (md_off code1) ∧
-  domain (md_off code) = domain code ∧
-  lookup k (md_off code) = OPTION_MAP (I ## FST) (lookup k code)
+Theorem FLOOKUP_md_off[local,simp]:
+  FLOOKUP (md_off code) k = OPTION_MAP (I ## FST) (lookup k code)
 Proof
-  simp [md_off_def,lookup_map,map_insert,map_union,domain_map]
+  simp [md_off_def,ALOOKUP_toAList,lookup_map]
 QED
 
-Theorem inline_all_cache_subspt:
+Theorem md_off_simps[local,simp]:
+  md_off LN = FEMPTY ∧
+  md_off (insert k (arity,body,md) code) = md_off code |+ (k,arity,body) ∧
+  md_off (union code code1) = FUNION (md_off code) (md_off code1) ∧
+  FDOM (md_off code) = domain code
+Proof
+  rw [fmap_eq_flookup,EXTENSION,FDOM_FLOOKUP,domain_lookup]
+  >> simp [FLOOKUP_md_off,FLOOKUP_UPDATE,FLOOKUP_FUNION,lookup_union,
+           lookup_insert]
+  >> rpt CASE_TAC >> gvs []
+QED
+
+Theorem inline_all_cache_SUBMAP:
   ∀prog cs old final_cache out.
     inline_all cs prog = (final_cache,out) ∧
-    subspt cs old ∧
-    DISJOINT (set (MAP FST prog)) (domain old) ∧
+    cs SUBMAP old ∧
+    DISJOINT (set (MAP FST prog)) (FDOM old) ∧
     ALL_DISTINCT (MAP FST prog) ⇒
-    subspt final_cache (union old (md_off (fromAList out)))
+    final_cache SUBMAP FUNION old (md_off (fromAList out))
 Proof
   Induct_on ‘prog’
-  >- simp [inline_all_def, fromAList_def, union_LN]
+  >- simp [inline_all_def, fromAList_def]
   >> simp [FORALL_PROD]
   >> qx_genl_tac
        [‘name’,‘arity’,‘body’,‘md’,‘cs’,‘old’,‘final_cache’,‘out’]
@@ -295,26 +295,25 @@ Proof
   >> strip_tac
   >> gvs []
   >> qmatch_goalsub_abbrev_tac ‘inline_all cs1 prog’
-  >> ‘subspt cs1 (union old (insert name (arity,inline_exp cs body) LN))’
+  >> ‘cs1 SUBMAP FUNION old (FEMPTY |+ (name,arity,inline_exp cs body))’
        by (rw [Abbr ‘cs1’]
-           >- (irule subspt_insert_union_fresh
+           >- (irule SUBMAP_FUPDATE_FUNION_fresh
                >> fs [DISJOINT_DEF, EXTENSION]
                >> metis_tac [])
-           >> irule subspt_trans
+           >> irule SUBMAP_TRANS
            >> qexists ‘old’
-           >> fs [subspt_union])
+           >> fs [SUBMAP_FUNION_ID])
   >> ‘DISJOINT (set (MAP FST prog))
-        (domain (union old (insert name (arity,inline_exp cs body) LN)))’
-       by (fs [domain_union, DISJOINT_DEF, EXTENSION]
+        (FDOM (FUNION old (FEMPTY |+ (name,arity,inline_exp cs body))))’
+       by (fs [DISJOINT_DEF, EXTENSION]
            >> metis_tac [])
   >> once_rewrite_tac [fromAList_def]
   >> once_rewrite_tac [GSYM union_insert_LN]
-  >> rewrite_tac [union_assoc]
   >> first_x_assum
        (qspecl_then
-          [‘cs1’,‘union old (insert name (arity,inline_exp cs body) LN)’,
+          [‘cs1’,‘FUNION old (FEMPTY |+ (name,arity,inline_exp cs body))’,
            ‘FST (inline_all cs1 prog)’,‘SND (inline_all cs1 prog)’] mp_tac)
-  >> gvs [union_assoc]
+  >> gvs [FUNION_ASSOC]
 QED
 
 (* [exp_rel c] relates a source expression to its image under the inlining
@@ -400,7 +399,7 @@ Proof
 QED
 
 Theorem inline_call_none_exp_rel:
-  subspt cs (md_off c) ∧ LIST_REL (exp_rel c) es (inline_exps cs es) ⇒
+  cs SUBMAP md_off c ∧ LIST_REL (exp_rel c) es (inline_exps cs es) ⇒
   exp_rel c (Call ticks dest es NONE)
     (inline_exp cs (Call ticks dest es NONE))
 Proof
@@ -409,31 +408,31 @@ Proof
   >> namedCases_on ‘dest’ ["", "name"]
   >> simp []
   >- metis_tac [exp_rel_rules, OPTREL_THM]
-  >> namedCases_on ‘lookup name cs’ ["", "cached"]
+  >> namedCases_on ‘FLOOKUP cs name’ ["", "cached"]
   >> simp []
   >- metis_tac [exp_rel_rules, OPTREL_THM]
   >> PairCases_on ‘cached’
-  >> qmatch_assum_rename_tac ‘lookup name cs = SOME (arity,body)’
+  >> qmatch_assum_rename_tac ‘FLOOKUP cs name = SOME (arity,body)’
   >> simp []
   >> IF_CASES_TAC
   >- (irule exp_rel_inline
       >> simp []
-      >> fs [subspt_lookup]
+      >> fs [SUBMAP_FLOOKUP_EQN]
       >> first_x_assum drule
       >> Cases_on ‘lookup name c’
-      >> simp [md_off_def,lookup_map]
+      >> simp []
       >> PairCases_on ‘x’ >> simp [])
   >> metis_tac [exp_rel_rules, OPTREL_THM]
 QED
 
 Theorem inline_exp_rel:
-  subspt cs (md_off c) ⇒
+  cs SUBMAP md_off c ⇒
     (∀e. exp_rel c e (inline_exp cs e)) ∧
     (∀es. LIST_REL (exp_rel c) es (inline_exps cs es))
 Proof
   qsuff_tac
-    ‘(∀cs e. subspt cs (md_off c) ⇒ exp_rel c e (inline_exp cs e)) ∧
-     (∀cs es. subspt cs (md_off c) ⇒
+    ‘(∀cs e. cs SUBMAP md_off c ⇒ exp_rel c e (inline_exp cs e)) ∧
+     (∀cs es. cs SUBMAP md_off c ⇒
        LIST_REL (exp_rel c) es (inline_exps cs es))’
   >- metis_tac []
   >> ho_match_mp_tac inline_exp_ind
@@ -510,7 +509,7 @@ Definition in_state_rel_def:
     t.arch_width = s.arch_width ∧
     t.ptr_eq_oracle = s.ptr_eq_oracle ∧
     t.compile_oracle = in_co s.compile_oracle ∧
-    subspt (FST (FST (s.compile_oracle 0))) (md_off t.code) ∧
+    FST (FST (s.compile_oracle 0)) SUBMAP md_off t.code ∧
     s.compile = in_cc t.compile ∧
     domain t.code = domain s.code ∧
     (∀k arity exp md.
@@ -535,7 +534,7 @@ QED
 Theorem inline_all_ALOOKUP:
   ∀prog cs old_target final_cache out k wanted_arity wanted_body wanted_md.
     inline_all cs prog = (final_cache,out) ∧
-    subspt cs (md_off old_target) ∧
+    cs SUBMAP md_off old_target ∧
     DISJOINT (set (MAP FST prog)) (domain old_target) ∧
     ALL_DISTINCT (MAP FST prog) ∧
     ALOOKUP prog k = SOME (wanted_arity,wanted_body,wanted_md) ⇒
@@ -555,26 +554,26 @@ Proof
   >> qmatch_goalsub_abbrev_tac ‘inline_all cs1 prog’
   >> Cases_on ‘k = head_name’
   >- (gvs []
-      >> ‘subspt cs
-            (md_off (union old_target
+      >> ‘cs SUBMAP
+            md_off (union old_target
               (fromAList
                 ((head_name,head_arity,inline_exp cs head_body,head_md)::
-                 SND (inline_all cs1 prog)))))’
-           by (irule subspt_trans
+                 SND (inline_all cs1 prog))))’
+           by (irule SUBMAP_TRANS
                >> qexists ‘md_off old_target’
-               >> simp [subspt_union])
+               >> simp [SUBMAP_FUNION_ID])
       >> drule inline_exp_rel
       >> simp [])
-  >> ‘subspt cs1
-        (md_off (union old_target
-          (insert head_name (head_arity,inline_exp cs head_body,head_md) LN)))’
+  >> ‘cs1 SUBMAP
+        md_off (union old_target
+          (insert head_name (head_arity,inline_exp cs head_body,head_md) LN))’
        by (rw [Abbr ‘cs1’]
-           >- (irule subspt_insert_union_fresh
+           >- (irule SUBMAP_FUPDATE_FUNION_fresh
                >> fs [DISJOINT_DEF, EXTENSION]
                >> metis_tac [])
-           >> irule subspt_trans
+           >> irule SUBMAP_TRANS
            >> qexists ‘md_off old_target’
-           >> fs [subspt_union])
+           >> fs [SUBMAP_FUNION_ID])
   >> ‘DISJOINT (set (MAP FST prog))
         (domain
           (union old_target
@@ -647,7 +646,7 @@ QED
 
 Theorem inline_all_lookup_union[local]:
   inline_all cs prog = (final_cache,out) ∧
-  subspt cs (md_off target) ∧
+  cs SUBMAP md_off target ∧
   domain target = domain source ∧
   (∀k arity exp md. lookup k source = SOME (arity,exp,md) ⇒
      ∃exp1. lookup k target = SOME (arity,exp1,md) ∧
@@ -721,7 +720,7 @@ Proof
        by metis_tac [PAIR]
   >> gvs [UNCURRY]
   >> conj_tac
-  >- (irule inline_all_cache_subspt
+  >- (irule inline_all_cache_SUBMAP
       >> qexistsl [`oracle_cs`,`(k,prog_arity,prog_body,prog_md)::v7`]
       >> gvs [DISJOINT_SYM])
   >> rpt gen_tac
@@ -1756,7 +1755,7 @@ QED
 
 Theorem inline_initial_state_rel[local]:
   ∀prog cs1 prog1 co ffi cc clk.
-  inline_all LN prog = (cs1,prog1) ∧
+  inline_all FEMPTY prog = (cs1,prog1) ∧
   FST (FST (co 0)) = cs1 ∧
   ALL_DISTINCT (MAP FST prog) ⇒
   in_state_rel
@@ -1765,22 +1764,22 @@ Theorem inline_initial_state_rel[local]:
 Proof
   rpt strip_tac
   >> `MAP FST prog1 = MAP FST prog`
-       by (qspecl_then [`LN`,`prog`] mp_tac inline_all_MAP_FST >> fs [])
-  >> `subspt cs1 (md_off (fromAList prog1))`
-       by (qspecl_then [`prog`,`LN`,`LN`,`cs1`,`prog1`] mp_tac
-             inline_all_cache_subspt
-           >> fs [union_LN])
+       by (qspecl_then [`FEMPTY`,`prog`] mp_tac inline_all_MAP_FST >> fs [])
+  >> `cs1 SUBMAP md_off (fromAList prog1)`
+       by (qspecl_then [`prog`,`FEMPTY`,`FEMPTY`,`cs1`,`prog1`] mp_tac
+             inline_all_cache_SUBMAP
+           >> fs [])
   >> fs [in_state_rel_def, initial_state_def, domain_fromAList,
           GSYM in_co_eq_state_co, GSYM in_cc_eq_state_cc]
   >> rpt strip_tac
-  >> qspecl_then [`prog`,`LN`,`LN`,`cs1`,`prog1`] mp_tac
+  >> qspecl_then [`prog`,`FEMPTY`,`LN`,`cs1`,`prog1`] mp_tac
        inline_all_ALOOKUP
   >> fs [lookup_fromAList, union_LN]
 QED
 
 Theorem evaluate_inline_compile[local]:
   ∀prog cs1 prog1 co ffi cc k start r s.
-  inline_all LN prog = (cs1,prog1) ∧
+  inline_all FEMPTY prog = (cs1,prog1) ∧
   FST (FST (co 0)) = cs1 ∧
   ALL_DISTINCT (MAP FST prog) ∧
   evaluate ([Call 0 (SOME start) [] NONE],[],

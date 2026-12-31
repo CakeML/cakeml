@@ -189,7 +189,7 @@ End
 
 Datatype:
   config =
-  <| reg_names : num num_map
+  <| reg_names : num |-> num
    ; jump : bool (* whether to compile to JumpLower or If Lower ... in stack_remove*)
    ; perf_calls : bool (* unverified: emit C-stack shadowing for perf call graphs (x64 only) *)
    |>

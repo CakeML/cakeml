@@ -207,7 +207,7 @@ Theorem arm7_semantics_compile:
      (FST (coracle 0)).labels = c'.labels ∧
      (FST (coracle 0)).pos = LENGTH bytes ∧
      (FST (coracle 0)).ffi_names = SOME mc_conf.ffi_names) ∧
-  c.labels = LN ∧ c.pos = 0 ∧
+  c.labels = FEMPTY ∧ c.pos = 0 ∧
   assemble arm7_assembler mc_conf.target.config c (arm7_unpack code) =
     SOME (bytes,c') ∧
   c'.ffi_names = SOME mc_conf.ffi_names ∧

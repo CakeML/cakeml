@@ -18,21 +18,22 @@ Definition x64_names_def:
        in r8 and the sixth in r9.
        Callee-saved regs: r12-r15, rbx
      *)
-    (insert 1 7 o  (* arg 1 *)
-     insert 2 6 o  (* arg 2 *)
-     insert 3 2 o
-     insert 4 1 o
-     insert 5 8 o
-     insert 6 9 o
-     insert 11 14 o
-     insert 12 13 o
-     insert 13 12 o
+    (FEMPTY:num |-> num) |++
+    [(1,7);  (* arg 1 *)
+     (2,6);  (* arg 2 *)
+     (3,2);
+     (4,1);
+     (5,8);
+     (6,9);
+     (11,14);
+     (12,13);
+     (13,12);
      (* the rest just ensures that the mapping is well-formed *)
-     insert 7 3 o
-     insert 8 15 o
-     insert 9 11 o
-     insert 14 4 o
-     insert 15 5) LN:num num_map
+     (7,3);
+     (8,15);
+     (9,11);
+     (14,4);
+     (15,5)]
 End
 
 Theorem x64_names_def[compute,allow_rebind] =
@@ -51,7 +52,7 @@ val x64_word_conf = ``<| bitmaps_length := 0; stack_frame_size := FEMPTY |>``
 (* perf_calls=T yields an unverified binary suitable for
    `perf record --call-graph fp` profiling (x64 only). *)
 val x64_stack_conf = ``<|jump:=T;reg_names:=x64_names;perf_calls:=F|>``
-val x64_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=LN;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
+val x64_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=FEMPTY;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
 
 Definition x64_backend_config_def:
   x64_backend_config =

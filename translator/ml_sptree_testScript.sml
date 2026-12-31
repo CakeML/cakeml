@@ -175,6 +175,30 @@ val _ = check_eval
      int_fmap_empty (-6) T) (-2) F) (-6)) = [(-2,F)]”;
 
 (*----------------------------------------------------------------------*
+   Translation of constants that are finite maps
+ *----------------------------------------------------------------------*)
+
+Definition num_const_def:
+  num_const = FEMPTY |+ (3n,5n) |+ (0,1) |+ (7,2)
+End
+
+val _ = translate_num_fmap_const num_const_def;
+
+(* the generated code consists of constructors only *)
+val _ = let
+  val prog = get_ml_prog_state () |> ml_progLib.get_prog
+  val dec = prog |> listSyntax.dest_list |> fst |> last
+  in if can (find_term (can (match_term “App _ _”))) dec
+     then failwith "translate_num_fmap_const: function call in top-level val"
+     else () end;
+
+Definition num_const_lookup_def:
+  num_const_lookup k = FLOOKUP num_const k
+End
+
+val num_const_lookup_v_thm = cml_trans num_const_lookup_def;
+
+(*----------------------------------------------------------------------*
    The result of fmap_to_sorted_alist on some concrete finite maps
  *----------------------------------------------------------------------*)
 

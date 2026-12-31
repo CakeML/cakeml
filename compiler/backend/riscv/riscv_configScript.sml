@@ -26,20 +26,21 @@ Definition riscv_names_def:
        0 must be mapped to link reg (1)
        1-4 must be mapped to 1st-4st args (10-13)
   *)
-  (insert 0 1 o
-   insert 1 10 o
-   insert 2 11 o
-   insert 3 12 o
-   insert 4 13 o
+  (FEMPTY:num |-> num) |++
+  [(0,1);
+   (1,10);
+   (2,11);
+   (3,12);
+   (4,13);
    (* the rest to make the mapping well-formed *)
-   insert 10 27 o
-   insert 11 28 o
-   insert 12 29 o
-   insert 13 30 o
-   insert 27 0 o
-   insert 28 2 o
-   insert 29 3 o
-   insert 30 4) LN:num num_map
+   (10,27);
+   (11,28);
+   (12,29);
+   (13,30);
+   (27,0);
+   (28,2);
+   (29,3);
+   (30,4)]
 End
 
 Theorem riscv_names_def[compute,allow_rebind] =
@@ -55,7 +56,7 @@ val riscv_data_conf =
        gc_kind := Simple; malloc_heap := F |>``
 val riscv_word_conf = ``<| bitmaps_length := 0; stack_frame_size := FEMPTY |>``
 val riscv_stack_conf = ``<|jump:=F;reg_names:=riscv_names;perf_calls:=F|>``
-val riscv_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=LN;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
+val riscv_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=FEMPTY;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
 
 Definition riscv_backend_config_def:
   riscv_backend_config =

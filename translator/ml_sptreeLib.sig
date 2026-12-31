@@ -29,4 +29,11 @@ sig
   val add_num_fmap : unit -> unit
   val add_int_fmap : unit -> unit
 
+  (* translates a constant that is a finite map with key type :num, given its
+     definition, |- c = FEMPTY |+ (k1,v1) |+ ... |+ (kn,vn), where the keys are
+     numerals. The generated code consists of constructors only, i.e. it does not
+     call insert, which is not allowed in top-level values of programs that must
+     satisfy no_ptr_eq. Requires that add_num_fmap has been called. *)
+  val translate_num_fmap_const : Thm.thm -> unit
+
 end

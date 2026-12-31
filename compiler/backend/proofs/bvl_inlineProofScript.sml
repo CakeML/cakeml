@@ -568,8 +568,27 @@ val remove_ticks_CONS = prove(
 (* correctness of tick_inline *)
 
 Definition md_off_def:
-  md_off (code:(num # bvl$exp # metadata) num_map) = map (I ## FST) code
+  md_off (code:(num # bvl$exp # metadata) num_map) =
+    alist_to_fmap (toAList (map (I ## FST) code))
 End
+
+Theorem FLOOKUP_md_off[local,simp]:
+  FLOOKUP (md_off code) k = OPTION_MAP (I ## FST) (lookup k code)
+Proof
+  simp [md_off_def,ALOOKUP_toAList,lookup_map]
+QED
+
+Theorem md_off_simps[local,simp]:
+  md_off LN = FEMPTY ∧
+  md_off (insert k (arity,body,md) code) = md_off code |+ (k,arity,body) ∧
+  md_off (union code code1) = FUNION (md_off code) (md_off code1) ∧
+  FDOM (md_off code) = domain code
+Proof
+  rw [fmap_eq_flookup,EXTENSION,FDOM_FLOOKUP,domain_lookup]
+  \\ simp [FLOOKUP_md_off,FLOOKUP_UPDATE,FLOOKUP_FUNION,lookup_union,
+           lookup_insert]
+  \\ rpt CASE_TAC \\ gvs []
+QED
 
 Inductive exp_rel:
   (!cs v. exp_rel (cs: (num # bvl$exp # metadata) num_map)
@@ -624,7 +643,7 @@ Definition in_state_rel_def:
       let ((cs,cfg),progs) = s.compile_oracle n in
       let (cs1,progs) = tick_compile_prog limit cs progs in
         (cfg,progs)) ∧
-    subspt (FST (FST (s.compile_oracle 0))) (md_off t.code) /\
+    FST (FST (s.compile_oracle 0)) SUBMAP md_off t.code /\
     s.compile = in_cc limit t.compile /\
     domain t.code = domain s.code /\
     (!k arity exp md.
@@ -674,15 +693,10 @@ val tick_compile_prog_IMP = prove(
   \\ Cases_on `prog1` \\ fs []
   \\ Cases_on `h` \\ fs []);
 
-val subspt_union_lemma = prove(
-  ``(!x. lookup x t1 = lookup x t2) ==>
-    subspt x (union c t1) ==> subspt x (union c t2)``,
-  fs [subspt_def,domain_union,lookup_union,domain_lookup]);
-
 val tick_inline_all_domain = prove(
   ``!limit cs0 in1 cs1 xs.
       tick_inline_all limit cs0 in1 [] = (cs1,xs) ==>
-      domain cs1 SUBSET domain cs0 UNION set (MAP FST xs)``,
+      FDOM cs1 SUBSET FDOM cs0 UNION set (MAP FST xs)``,
   Induct_on `in1`
   \\ fs [tick_inline_all_def,FORALL_PROD] \\ rw []
   \\ pop_assum mp_tac
@@ -694,32 +708,28 @@ Theorem tick_compile_prog_res_range:
    !in1 limit in2 c cs0 cs1.
       tick_compile_prog limit cs0 in1 = (cs1,in2) /\
       ALL_DISTINCT (MAP FST in1) /\
-      subspt cs0 c /\ domain c INTER set (MAP FST in1) = EMPTY ==>
-      subspt cs1 (union c (md_off (fromAList in2)))
+      cs0 SUBMAP c /\ FDOM c INTER set (MAP FST in1) = EMPTY ==>
+      cs1 SUBMAP FUNION c (md_off (fromAList in2))
 Proof
-  Induct \\ fs [tick_compile_prog_def,md_off_def,map_insert,map_union]
-  THEN1 (fs [tick_inline_all_def,fromAList_def,md_off_def,map_insert,map_union])
+  Induct \\ fs [tick_compile_prog_def]
+  THEN1 (fs [tick_inline_all_def,fromAList_def])
   \\ fs [FORALL_PROD]
-  \\ fs [tick_inline_all_def,fromAList_def,md_off_def,map_insert,map_union]
+  \\ fs [tick_inline_all_def,fromAList_def]
   \\ rw []
   THEN1
    (qpat_x_assum `_ = (_,_)` mp_tac
     \\ once_rewrite_tac [tick_inline_all_acc]
     \\ fs [] \\ pairarg_tac \\ fs [] \\ rw [] \\ fs []
     \\ first_x_assum drule
-    \\ disch_then (qspec_then `union c
-          (insert p_1 (p_1',HD (tick_inline cs0 [p_1''])) LN)` mp_tac)
+    \\ disch_then (qspec_then `c |+
+          (p_1,p_1',HD (tick_inline cs0 [p_1'']))` mp_tac)
     \\ impl_tac
     THEN1
-     (fs [domain_union,EXTENSION]
+     (fs [EXTENSION,SUBMAP_mono_FUPDATE]
       \\ reverse conj_tac THEN1 metis_tac []
-      \\ fs [subspt_lookup,lookup_insert] \\ rw []
-      \\ fs [lookup_union,lookup_insert,lookup_def,case_eq_thms]
-      \\ metis_tac [lookup_NONE_domain])
-    \\ fs [GSYM union_assoc]
-    \\ match_mp_tac subspt_union_lemma
-    \\ fs [lookup_union,lookup_insert,lookup_def,fromAList_def,map_insert]
-    \\ fs [case_eq_thms] \\ metis_tac [])
+      \\ fs [SUBMAP_FLOOKUP_EQN,FLOOKUP_UPDATE] \\ rw [])
+    \\ `p_1 NOTIN FDOM c` by (fs [EXTENSION] \\ metis_tac [])
+    \\ fs [fromAList_def,FUNION_FUPDATE_1,FUNION_FUPDATE_2])
   \\ qpat_x_assum `_ = (_,_)` mp_tac
   \\ once_rewrite_tac [tick_inline_all_acc]
   \\ fs [] \\ pairarg_tac \\ fs [] \\ rw [] \\ fs []
@@ -727,17 +737,17 @@ Proof
   \\ disch_then drule \\ fs []
   \\ impl_tac THEN1 (fs [EXTENSION] \\ metis_tac [])
   \\ imp_res_tac tick_inline_all_names \\ fs []
-  \\ Cases_on `p_1 IN domain cs1`
+  \\ Cases_on `p_1 IN FDOM cs1`
   THEN1
    (sg `F` \\ fs []
     \\ imp_res_tac tick_inline_all_domain
     \\ fs [SUBSET_DEF] \\ res_tac
-    \\ imp_res_tac subspt_domain_SUBSET
+    \\ imp_res_tac SUBMAP_FDOM_SUBSET
     \\ fs [EXTENSION,SUBSET_DEF] \\ metis_tac [])
-  \\ fs [subspt_lookup]
-  \\ fs [lookup_union,fromAList_def,lookup_insert,lookup_map]
-  \\ rw [] \\ fs[domain_lookup]
-  \\ rw [] \\ fs []
+  \\ fs [SUBMAP_FLOOKUP_EQN]
+  \\ fs [FLOOKUP_FUNION,fromAList_def,lookup_insert]
+  \\ rw [] \\ fs[FDOM_FLOOKUP]
+  \\ Cases_on `x = p_1` \\ fs []
 QED
 
 val exp_rel_swap_lemma = prove(
@@ -766,7 +776,7 @@ val exp_rel_rw = prove(
 Theorem exp_rel_tick_inline:
    !cs0 xs.
       (∀k arity v.
-        lookup k cs0 = SOME (arity,v) ⇒
+        FLOOKUP cs0 k = SOME (arity,v) ⇒
         ∃exp md.
           lookup k src_code = SOME (arity,exp,md) ∧
           exp_rel src_code [exp] [v]) ==>
@@ -780,7 +790,7 @@ Proof
           rewrite_tac [LENGTH_tick_inline]
     \\ Cases_on `tick_inline cs0 (y::xs)` \\ fs [])
   \\ Cases_on `dest` \\ fs [] \\ fs [case_eq_thms]
-  \\ Cases_on `lookup x cs0` \\ fs []
+  \\ Cases_on `FLOOKUP cs0 x` \\ fs []
   \\ rename1 `_ = SOME aa` \\ PairCases_on `aa`
   \\ res_tac \\ fs []
   \\ qexists_tac `aa1` \\ fs []
@@ -792,11 +802,11 @@ Theorem tick_compile_prog_IMP_exp_rel[local]:
       ALOOKUP in1 k = SOME (arity,exp,md) /\
       ALL_DISTINCT (MAP FST in1) /\
       (!k arity v.
-         lookup k cs0 = SOME (arity,v) ==>
+         FLOOKUP cs0 k = SOME (arity,v) ==>
          ?exp md. lookup k src_code = SOME (arity,exp,md) /\
                exp_rel src_code [exp] [v]) /\
       DISJOINT (domain src_code) (set (MAP FST in1)) /\
-      DISJOINT (domain cs0) (set (MAP FST in1)) ==>
+      DISJOINT (FDOM cs0) (set (MAP FST in1)) ==>
       ∃exp2.
         ALOOKUP in2 k = SOME (arity,exp2,md) /\
         exp_rel (union src_code (fromAList in1)) [exp] [exp2]
@@ -828,7 +838,7 @@ Proof
       \\ fs [subspt_lookup,lookup_union])
     \\ CCONTR_TAC \\ fs [] \\ metis_tac [])
   \\ reverse (rw [])
-  \\ fs [lookup_insert,case_eq_thms] \\ rveq
+  \\ fs [FLOOKUP_UPDATE,case_eq_thms] \\ rveq
   THEN1
    (rename1 `must_inline k2 _ _`
     \\ fs [lookup_union,case_eq_thms,GSYM lookup_NONE_domain]
@@ -881,14 +891,14 @@ Proof
      (reverse (Cases_on `lookup k' t1.code`) \\ fs []
       THEN1 (fs [domain_lookup,EXTENSION] \\ metis_tac [NOT_SOME_NONE])
       \\ fs [lookup_fromAList]
-      \\ `DISJOINT (domain q0) (set (MAP FST in1))` by
-       (fs [subspt_def,md_off_def,domain_map,EXTENSION,DISJOINT_DEF,Abbr`in1`] \\ metis_tac [])
+      \\ `DISJOINT (FDOM q0) (set (MAP FST in1))` by
+       (fs [SUBMAP_DEF,EXTENSION,DISJOINT_DEF,Abbr`in1`] \\ metis_tac [])
       \\ `ALL_DISTINCT (MAP FST in1)` by fs [Abbr `in1`]
       \\ match_mp_tac tick_compile_prog_IMP_exp_rel
       \\ asm_exists_tac \\ fs []
       \\ reverse conj_tac
       THEN1 (unabbrev_all_tac \\ fs [DISJOINT_DEF,EXTENSION] \\ metis_tac [])
-      \\ rw [] \\ fs [subspt_lookup,md_off_def,lookup_map,AllCaseEqs()]
+      \\ rw [] \\ fs [SUBMAP_FLOOKUP_EQN]
       \\ first_x_assum drule \\ strip_tac
       \\ PairCases_on `z` \\ fs [] \\ rveq
       \\ rename1 `lookup k2 t1.code = SOME (arity2,v,md2)`
@@ -896,12 +906,11 @@ Proof
       THEN1 (fs [domain_eq] \\ res_tac \\ fs [])
       \\ PairCases_on `x` \\ res_tac \\ fs []
       \\ rveq \\ fs [])
-    \\ fs [md_off_def,map_union]
-    \\ drule (tick_compile_prog_res_range |> SIMP_RULE std_ss [md_off_def])
+    \\ drule tick_compile_prog_res_range
     \\ disch_then match_mp_tac \\ fs []
     \\ unabbrev_all_tac \\ fs []
     \\ CCONTR_TAC \\ fs [EXTENSION] \\ rveq \\ fs []
-    \\ fs [subspt_def,md_off_def,lookup_map,domain_map,AllCaseEqs()] \\ res_tac
+    \\ fs [SUBMAP_DEF] \\ res_tac
     \\ fs [DISJOINT_DEF,EXTENSION]
     \\ metis_tac [])
   \\ strip_tac \\ reverse (Cases_on `do_app op a s1`) \\ fs []
@@ -1109,11 +1118,11 @@ QED
 Theorem lookup_tick_inline_all[local]:
   !cs0 prog acc.
       (∀k arity v.
-          lookup k cs0 = SOME (arity,v) ⇒
+          FLOOKUP cs0 k = SOME (arity,v) ⇒
           ∃exp md.
             lookup k (union (fromAList prog) acc) = SOME (arity,exp,md) ∧
             exp_rel (union (fromAList prog) acc) [exp] [v]) /\
-      DISJOINT (set (MAP FST prog)) (domain cs0) /\
+      DISJOINT (set (MAP FST prog)) (FDOM cs0) /\
       DISJOINT (set (MAP FST prog)) (domain acc) /\
       ALL_DISTINCT (MAP FST prog) ==>
       ∀k arity exp md.
@@ -1131,7 +1140,7 @@ Proof
   \\ IF_CASES_TAC \\ rw []
   THEN1 (match_mp_tac exp_rel_tick_inline
          \\ fs [lookup_insert,lookup_union]
-         \\ rw [] \\ fs [GSYM lookup_NONE_domain]
+         \\ rw [] \\ fs [GSYM lookup_NONE_domain,GSYM (cj 1 flookup_thm)]
          \\ first_x_assum drule \\ fs [] \\ strip_tac \\ fs [])
   \\ fs [] \\ rveq
   \\ qmatch_goalsub_abbrev_tac `tick_inline_all _ cs1`
@@ -1142,7 +1151,7 @@ Proof
   \\ simp [exp_rel_insert_swap]
   \\ disch_then match_mp_tac \\ fs []
   THEN1
-   (unabbrev_all_tac \\ fs [lookup_insert] \\ rw []
+   (unabbrev_all_tac \\ fs [FLOOKUP_UPDATE] \\ rw []
     THEN1
      (fs [lookup_union,lookup_insert,lookup_fromAList]
       \\ reverse CASE_TAC \\ fs []
@@ -1150,32 +1159,33 @@ Proof
         \\ imp_res_tac ALOOKUP_MEM \\ fs [MEM_MAP,FORALL_PROD] \\ rfs [])
       \\ match_mp_tac exp_rel_tick_inline
       \\ rw [] \\ first_x_assum drule
-      \\ IF_CASES_TAC THEN1 fs [GSYM lookup_NONE_domain]
+      \\ IF_CASES_TAC THEN1 fs [GSYM lookup_NONE_domain,GSYM (cj 1 flookup_thm)]
       \\ fs [case_eq_thms] \\ strip_tac
       \\ fs [lookup_union,lookup_insert,lookup_fromAList]
       \\ rfs [exp_rel_insert_swap])
     \\ rpt strip_tac \\ first_x_assum drule
     \\ fs [lookup_union,lookup_insert]
-    \\ fs [GSYM lookup_NONE_domain] \\ fs [exp_rel_insert_swap])
+    \\ fs [GSYM lookup_NONE_domain,GSYM (cj 1 flookup_thm)] \\ fs [exp_rel_insert_swap])
   \\ rpt strip_tac \\ first_x_assum drule
   \\ fs [lookup_union,lookup_insert]
-  \\ IF_CASES_TAC \\ fs [GSYM lookup_NONE_domain] \\ fs [exp_rel_insert_swap]
+  \\ IF_CASES_TAC \\ fs [GSYM lookup_NONE_domain,GSYM (cj 1 flookup_thm)]
+  \\ fs [exp_rel_insert_swap]
 QED
 
-Theorem subspt_tick_inline[local]:
+Theorem SUBMAP_tick_inline[local]:
   !prog cs aux.
-      subspt cs (md_off (fromAList (REVERSE aux))) /\
-      EVERY (\x. ~(FST x IN domain cs)) prog /\
+      cs SUBMAP md_off (fromAList (REVERSE aux)) /\
+      EVERY (\x. ~(FST x IN FDOM cs)) prog /\
       ALL_DISTINCT (MAP FST prog ++ MAP FST aux) ==>
-      subspt (FST (tick_inline_all limit cs prog aux))
-             (md_off (fromAList (SND (tick_inline_all limit cs prog aux))))
+      FST (tick_inline_all limit cs prog aux) SUBMAP
+      md_off (fromAList (SND (tick_inline_all limit cs prog aux)))
 Proof
   Induct \\ fs [tick_inline_all_def,FORALL_PROD] \\ rw []
   \\ first_x_assum match_mp_tac
-  \\ fs [subspt_lookup,lookup_insert] \\ rw []
+  \\ fs [SUBMAP_FLOOKUP_EQN,FLOOKUP_UPDATE] \\ rw []
   \\ fs [ALL_DISTINCT_APPEND]
   \\ res_tac \\ fs []
-  \\ fs [md_off_def,lookup_map,lookup_fromAList,ALOOKUP_APPEND]
+  \\ fs [lookup_fromAList,ALOOKUP_APPEND]
   \\ fs [case_eq_thms,ALOOKUP_NONE,MAP_REVERSE]
   \\ fs [EVERY_MEM,MEM_MAP,EXISTS_PROD] \\ rw [] \\ res_tac
   \\ fs [EXISTS_OR_THM] \\ PairCases_on `x` \\ fs [] \\ metis_tac []
@@ -1186,14 +1196,14 @@ val evaluate_initial_state = prove(
      ([Call 0 (SOME start) []],env,
       initial_state ffi0 (fromAList prog) co cc pe k) = (res,s2) ∧
     in_co limit co = co1 /\ in_cc limit cc1 = cc /\
-    FST (FST (co 0)) = FST (tick_compile_prog limit LN prog) /\
+    FST (FST (co 0)) = FST (tick_compile_prog limit FEMPTY prog) /\
     ALL_DISTINCT (MAP FST prog) /\
     res ≠ Rerr (Rabort Rtype_error) ⇒
     ∃t2.
       evaluate
         ([Call 0 (SOME start) []],env,
          initial_state ffi0
-          (fromAList (SND (tick_compile_prog limit LN prog))) co1 cc1 pe k) =
+          (fromAList (SND (tick_compile_prog limit FEMPTY prog))) co1 cc1 pe k) =
         (res,t2) ∧ in_state_rel limit s2 t2``,
   strip_tac
   \\ match_mp_tac evaluate_inline
@@ -1204,32 +1214,32 @@ val evaluate_initial_state = prove(
   \\ CONV_TAC (DEPTH_CONV ETA_CONV) \\ fs []
   \\ fs [tick_compile_prog_def,domain_fromAList,MAP_FST_tick_inline_all]
   \\ conj_tac
-  THEN1 (match_mp_tac subspt_tick_inline \\ fs [])
+  THEN1 (match_mp_tac SUBMAP_tick_inline \\ fs [])
   \\ match_mp_tac (lookup_tick_inline_all
-       |> Q.SPECL [`LN`,`prog`,`LN`] |> SIMP_RULE (srw_ss()) [lookup_def])
+       |> Q.SPECL [`FEMPTY`,`prog`,`LN`] |> SIMP_RULE (srw_ss()) [lookup_def])
   \\ fs []) |> GEN_ALL |> SIMP_RULE std_ss [];
 
 val in_evaluate_Call = prove(
   ``evaluate
      ([Call 0 (SOME start) []],env,
       initial_state ffi0 (fromAList prog) co (in_cc limit cc1) pe k) = (res,s2) ∧
-    FST (FST (co 0)) = FST (tick_compile_prog limit LN prog) /\
+    FST (FST (co 0)) = FST (tick_compile_prog limit FEMPTY prog) /\
     ALL_DISTINCT (MAP FST prog) /\
     res ≠ Rerr (Rabort Rtype_error) ⇒
     ∃t2.
       evaluate
         ([Call 0 (SOME start) []],env,
          initial_state ffi0
-          (fromAList (SND (tick_compile_prog limit LN prog)))
+          (fromAList (SND (tick_compile_prog limit FEMPTY prog)))
             (in_co limit co) cc1 pe k) =
         (res,t2) ∧ s2.ffi = t2.ffi``,
   metis_tac [evaluate_initial_state,in_state_rel_def]);
 
 val semantics_tick_inline = prove(
-  ``FST (FST (co 0)) = FST (tick_compile_prog limit LN prog) /\
+  ``FST (FST (co 0)) = FST (tick_compile_prog limit FEMPTY prog) /\
     ALL_DISTINCT (MAP FST prog) ==>
     semantics ffi (fromAList prog) co (in_cc limit cc) pe start <> Fail ==>
-    semantics ffi (fromAList (SND (tick_compile_prog limit LN prog)))
+    semantics ffi (fromAList (SND (tick_compile_prog limit FEMPTY prog)))
                   (in_co limit co) cc pe start =
     semantics (ffi:'b ffi_state) (fromAList prog) co (in_cc limit cc) pe start``,
   strip_tac
@@ -1258,14 +1268,14 @@ val semantics_tick_inline = prove(
     \\ conj_tac
     >-
      (gen_tac \\ strip_tac \\ rveq \\ fs []
-      \\ qabbrev_tac `opts = (fromAList (SND (tick_compile_prog limit LN prog)))`
+      \\ qabbrev_tac `opts = (fromAList (SND (tick_compile_prog limit FEMPTY prog)))`
       \\ qmatch_assum_abbrev_tac `bvlSem$evaluate (opts1,[],sopt1) = _`
       \\ qmatch_assum_abbrev_tac `bvlSem$evaluate (exps1,[],st1) = (r,s)`
       \\ qspecl_then [`opts1`,`[]`,`sopt1`] mp_tac
           evaluate_add_to_clock_io_events_mono
       \\ qspecl_then [`exps1`,`[]`,`st1`] mp_tac
           (evaluate_add_to_clock_io_events_mono
-           |> INST_TYPE [alpha|->``:(num # bvl$exp) num_map # 'a``])
+           |> INST_TYPE [alpha|->``:(num |-> num # bvl$exp) # 'a``])
       \\ simp [inc_clock_def, Abbr`sopt1`, Abbr`st1`]
       \\ ntac 2 strip_tac
       \\ Cases_on `r` \\ fs []
@@ -1353,7 +1363,7 @@ val semantics_tick_inline = prove(
     \\ qmatch_assum_abbrev_tac `bvlSem$evaluate (exps2,[],st2) = _`
     \\ qspecl_then [`exps2`,`[]`,`st2`] mp_tac
           (evaluate_add_to_clock_io_events_mono
-           |> INST_TYPE [alpha|->``:(num # bvl$exp) num_map # 'a``])
+           |> INST_TYPE [alpha|->``:(num |-> num # bvl$exp) # 'a``])
     \\ simp [inc_clock_def, Abbr`st2`]
     \\ disch_then (qspec_then `0` strip_assume_tac)
     \\ first_assum (subterm (fn tm => Cases_on`^(assert(has_pair_type)tm)`) o concl)
@@ -1973,12 +1983,12 @@ val lets =
   |> SIMP_RULE std_ss [map_fromAList]
 
 val inline_ticks = prove(
-  ``FST (FST (co 0)) = (FST (tick_compile_prog limit LN prog)) ∧
+  ``FST (FST (co 0)) = (FST (tick_compile_prog limit FEMPTY prog)) ∧
     ALL_DISTINCT (MAP FST prog) ⇒
     semantics ffi (fromAList prog) co
       (in_cc limit (remove_ticks_cc cc)) pe start ≠ Fail ⇒
     semantics ffi (fromAList (MAP (I ## I ## (λx. HD (remove_ticks [x])) ## I)
-                                (SND (tick_compile_prog limit LN prog))))
+                                (SND (tick_compile_prog limit FEMPTY prog))))
       (remove_ticks_co ∘ in_co limit co) cc pe start =
     semantics ffi (fromAList prog) co (in_cc limit (remove_ticks_cc cc)) pe start``,
   fs [ticks] \\ strip_tac
@@ -2165,7 +2175,7 @@ Theorem tick_inline_code_labels:
    !cs xs.
      BIGUNION (set (MAP get_code_labels (tick_inline cs xs))) SUBSET
      BIGUNION (set (MAP get_code_labels xs)) UNION
-     BIGUNION (set (MAP (get_code_labels o SND) (toList cs)))
+     BIGUNION (IMAGE (get_code_labels o SND) (FRANGE cs))
 Proof
   ho_match_mp_tac bvl_inlineTheory.tick_inline_ind
   \\ rw [bvl_inlineTheory.tick_inline_def]
@@ -2182,7 +2192,7 @@ Proof
    (rename1 `option_CASE dest`
     \\ rpt (PURE_FULL_CASE_TAC \\ fs []) \\ rw []
     \\ fs [SUBSET_DEF] \\ rw []
-    \\ fs [MEM_MAP, MEM_toList]
+    \\ fs [PULL_EXISTS, FRANGE_FLOOKUP]
     \\ metis_tac [FST, SND, PAIR])
   \\ Cases_on `tick_inline cs [x1]` \\ pop_assum (mp_tac o Q.AP_TERM `LENGTH`)
   \\ Cases_on `tick_inline cs [x2]` \\ pop_assum (mp_tac o Q.AP_TERM `LENGTH`)
@@ -2198,7 +2208,7 @@ Theorem tick_inline_all_code_labels:
      BIGUNION (set (MAP (get_code_labels o FST o SND o SND) xs1)) SUBSET
      BIGUNION (set (MAP (get_code_labels o FST o SND o SND) xs)) UNION
      BIGUNION (set (MAP (get_code_labels o FST o SND o SND) aux)) UNION
-     BIGUNION (set (MAP (get_code_labels o SND) (toList cs)))
+     BIGUNION (IMAGE (get_code_labels o SND) (FRANGE cs))
 Proof
   ho_match_mp_tac bvl_inlineTheory.tick_inline_all_ind
   \\ rw [bvl_inlineTheory.tick_inline_all_def]
@@ -2211,11 +2221,8 @@ Proof
   \\ qmatch_goalsub_abbrev_tac `s1 SUBSET s2 UNION (s3 UNION (s4 UNION s5))`
   \\ fs [SUBSET_DEF] \\ rw []
   \\ rpt (first_x_assum drule \\ rw []) \\ fs []
-  \\ fs [MEM_MAP, MEM_toList, lookup_insert]
-  \\ FULL_CASE_TAC \\ fs [] \\ rw [] \\ fs []
-  \\ res_tac \\ fs []
-  \\ fs [Abbr `s3`, MEM_MAP, MEM_toList, PULL_EXISTS]
-  \\ metis_tac [PAIR, FST, SND]
+  \\ fs [Abbr `s3`, PULL_EXISTS, FRANGE_FLOOKUP, DOMSUB_FLOOKUP_THM]
+  \\ metis_tac []
 QED
 
 Theorem compile_prog_get_code_labels:
@@ -2236,5 +2243,5 @@ Proof
     \\ rw[SUBSET_DEF]
     \\ metis_tac[])
   \\ imp_res_tac tick_inline_all_code_labels
-  \\ fs [o_DEF, toList_def, toListA_def]
+  \\ fs [o_DEF]
 QED

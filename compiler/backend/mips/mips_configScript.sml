@@ -19,17 +19,18 @@ Definition mips_names_def:
        source 0 must represent r31 (link register),
        source 1-4 must be r4-r7 (1st 4 args),
        top 3 (21-23) must be callee-saved (in 16-23, 28, 30) *)
-    (insert 0 31 o
-     insert 1 4 o
-     insert 2 5 o
-     insert 3 6 o
-     insert 4 7 o
+    (FEMPTY:num |-> num) |++
+    [(0,31);
+     (1,4);
+     (2,5);
+     (3,6);
+     (4,7);
      (* the rest just ensures that the mapping is well-formed *)
-     insert 7 2 o
-     insert 5 24 o
-     insert 6 3 o
-     insert 24 0 o
-     insert 31 1) LN:num num_map
+     (7,2);
+     (5,24);
+     (6,3);
+     (24,0);
+     (31,1)]
 End
 
 Theorem mips_names_def[compute,allow_rebind] =
@@ -45,7 +46,7 @@ val mips_data_conf =
        gc_kind := Simple; malloc_heap := F |>``
 val mips_word_conf = ``<| bitmaps_length := 0; stack_frame_size := FEMPTY |>``
 val mips_stack_conf = ``<|jump:=F;reg_names:=mips_names;perf_calls:=F|>``
-val mips_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=LN;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
+val mips_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=FEMPTY;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
 
 Definition mips_backend_config_def:
   mips_backend_config =

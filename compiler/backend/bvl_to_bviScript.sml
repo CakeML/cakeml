@@ -514,8 +514,8 @@ Datatype:
             ; next_name3 : num
             ; do_tailrec : bool
             ; do_tmc : bool
-            ; inlines : (num # bvl$exp) spt
-            ; bvi_inlines : (num # bvi$exp) spt
+            ; inlines : num |-> num # bvl$exp
+            ; bvi_inlines : num |-> num # bvi$exp
             |>
 End
 
@@ -529,8 +529,8 @@ Definition default_config_def:
      ; next_name3 := num_stubs + 3
      ; do_tailrec := T
      ; do_tmc := T
-     ; inlines := LN
-     ; bvi_inlines := LN
+     ; inlines := FEMPTY
+     ; bvi_inlines := FEMPTY
      |>
 End
 
