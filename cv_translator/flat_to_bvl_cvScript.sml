@@ -815,7 +815,7 @@ Definition known_alt_def:
      let (ea1,g) = known_alt inl_factor inl_max (x1) (clos ++ vs) g in
      let (e1,a1) = ea1 in
        (((Letrec t loc_opt NONE new_fns e1,a1)),g)) ∧
-  (known_alts inl_factor inl_max [] vs (g:val_approx spt) = ([],g)) /\
+  (known_alts inl_factor inl_max [] vs (g:num |-> val_approx) = ([],g)) /\
   (known_alts inl_factor inl_max ((x:closLang$exp)::xs) vs g =
      let (eas1,g) = known_alt inl_factor inl_max (x) vs g in
      let (eas2,g) = known_alts inl_factor inl_max (xs) vs g in

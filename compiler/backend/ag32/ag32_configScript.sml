@@ -22,7 +22,7 @@ val ag32_data_conf =
        arch_width := Arch32; has_div := F; has_longdiv := F; has_imul := F; has_idiv := F;
        has_fp_ops := F; has_fp_tern := F; be := F; call_empty_ffi := F;
        gc_kind := Simple; malloc_heap := F |>``
-val ag32_word_conf = ``<| bitmaps_length := 0; stack_frame_size := LN |>``
+val ag32_word_conf = ``<| bitmaps_length := 0; stack_frame_size := FEMPTY |>``
 val ag32_stack_conf = ``<|jump:=T;reg_names:=ag32_names;perf_calls:=F|>``
 val ag32_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=LN;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
 

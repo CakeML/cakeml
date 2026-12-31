@@ -237,6 +237,8 @@ val _ = cv_trans num_list_enc_decTheory.rev_nums_to_chars_def;
 
 Theorem spt_enc_def[local,cv_inline] = num_list_enc_decTheory.spt_enc_def;
 
+Theorem num_fmap_enc_def[local,cv_inline] = num_list_enc_decTheory.num_fmap_enc_def;
+
 Theorem cv_rep_fmap_to_sorted_alist_num_cmp[cv_rep]:
   cv_rep p c (from_fmap f_a) m ∧ from_to f_a t_a ⇒
   cv_rep p (cv_toSortedAList c)
@@ -254,6 +256,20 @@ Proof
        simp [FUN_EQ_THM, num_cmp_thm, AllCaseEqs()]
   \\ simp [TotOrd_num_cmp, MEM_toSortedAList, SORTED_toSortedAList,
            lookup_fromAList]
+QED
+
+Definition num_alist_to_fmap_def:
+  num_alist_to_fmap [] = FEMPTY /\
+  num_alist_to_fmap ((n:num,x)::xs) = num_alist_to_fmap xs |+ (n,x)
+End
+
+val _ = cv_trans num_alist_to_fmap_def;
+
+Theorem alist_to_fmap_num[cv_inline]:
+  alist_to_fmap = num_alist_to_fmap
+Proof
+  simp [FUN_EQ_THM] \\ Induct
+  \\ simp [num_alist_to_fmap_def, FORALL_PROD]
 QED
 
 val _ = cv_auto_trans (num_list_enc_decTheory.num_unit_fmap_enc_def

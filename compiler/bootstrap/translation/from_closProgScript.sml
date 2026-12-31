@@ -225,8 +225,8 @@ val r = cml_auto_trans clos_knownTheory.compile_def;
 val r = cml_trans clos_knownTheory.reset_inline_factor_def;
 val r = cml_trans clos_knownTheory.compile_inc_def;
 val r = cml_auto_trans clos_knownTheory.known_compile_inc_def;
-val r = cml_trans clos_knownTheory.option_val_approx_spt_def;
-val r = cml_trans clos_knownTheory.option_upd_val_spt_def;
+val r = cml_trans clos_knownTheory.option_val_approx_fmap_def;
+val r = cml_trans clos_knownTheory.option_upd_val_fmap_def;
 val r = cml_trans clos_knownTheory.known_static_conf_def;
 
 (* ------------------------------------------------------------------------- *)

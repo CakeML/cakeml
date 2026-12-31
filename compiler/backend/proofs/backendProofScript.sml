@@ -312,11 +312,11 @@ Proof
     (Cases_on `cf.known_conf` THEN1 (fs [clos_knownTheory.compile_def] \\ rfs [])
      \\ fs [clos_knownTheory.compile_def]
      \\ pairarg_tac \\ fs [] \\ rveq \\ fs []
-     \\ qspecl_then [`x`,`clos_fvs$compile es`,`[]`,`LN`] mp_tac
+     \\ qspecl_then [`x`,`clos_fvs$compile es`,`[]`,`FEMPTY`] mp_tac
            clos_knownProofTheory.known_every_Fn_SOME
      \\ fs [] \\ impl_tac THEN1
       (simp [clos_fvsTheory.compile_def,clos_fvsProofTheory.remove_fvs_every_Fn_SOME]
-       \\ EVAL_TAC \\ fs [lookup_def])
+       \\ EVAL_TAC \\ fs [FLOOKUP_EMPTY])
      \\ strip_tac \\ fs [])
   \\ Cases_on `cf.do_call` \\ fs [clos_callTheory.compile_def] \\ rveq \\ fs []
   \\ TRY pairarg_tac \\ fs [] \\ rveq
@@ -368,7 +368,7 @@ End
 
 Definition config_tuple1_def:
   config_tuple1 c = (c.source_conf, c.clos_conf.next_loc,
-    clos_known$option_val_approx_spt c.clos_conf.known_conf,
+    clos_known$option_val_approx_fmap c.clos_conf.known_conf,
     FST c.clos_conf.call_state, config_tuple2 c)
 End
 
@@ -416,12 +416,12 @@ Proof
   \\ fs [clos_knownTheory.known_static_conf_def, clos_knownTheory.reset_inline_factor_def]
 QED
 
-Theorem known_option_upd_val_spt_eq:
-  IS_SOME (option_upd_val_spt spt kc) = IS_SOME kc /\
-  known_static_conf (option_upd_val_spt spt kc) = known_static_conf kc
+Theorem known_option_upd_val_fmap_eq:
+  IS_SOME (option_upd_val_fmap spt kc) = IS_SOME kc /\
+  known_static_conf (option_upd_val_fmap spt kc) = known_static_conf kc
 Proof
   Cases_on `kc` \\ fs [clos_knownTheory.known_static_conf_def,
-    clos_knownTheory.option_upd_val_spt_def,
+    clos_knownTheory.option_upd_val_fmap_def,
     clos_knownTheory.reset_inline_factor_def]
 QED
 
@@ -470,19 +470,19 @@ Proof
   \\ imp_res_tac known_compile_static_conf
   \\ imp_res_tac source_compile_pattern_cfg
   \\ rveq \\ fs []
-  \\ fs [known_option_upd_val_spt_eq]
+  \\ fs [known_option_upd_val_fmap_eq]
   \\ every_case_tac
   \\ simp []
 QED
 
 Theorem decide_inline_reset_spt:
-  decide_inline (kc with val_approx_spt updated_by f) = decide_inline kc
+  decide_inline (kc with val_approx_fmap updated_by f) = decide_inline kc
 Proof
   fs [clos_knownTheory.decide_inline_def, FUN_EQ_THM]
 QED
 
 Theorem known_reset_spt:
-  !kc. known (kc with val_approx_spt updated_by f) = known (kc)
+  !kc. known (kc with val_approx_fmap updated_by f) = known (kc)
 Proof
   simp [FUN_EQ_THM]
   \\ ho_match_mp_tac clos_knownTheory.known_ind
@@ -1264,7 +1264,7 @@ Proof
             clos_knownTheory.known_compile_inc_def, kcompile_inc_uncurry]
     \\ fs [known_reset_to_static_conf]
     \\ fs [clos_knownTheory.known_static_conf_def, clos_knownTheory.reset_inline_factor_def,
-clos_knownTheory.option_val_approx_spt_def, clos_knownTheory.option_upd_val_spt_def]
+clos_knownTheory.option_val_approx_fmap_def, clos_knownTheory.option_upd_val_fmap_def]
     \\ fs [Q.ISPEC `SOME z` boolTheory.EQ_SYM_EQ]
   )
 QED
@@ -2967,15 +2967,15 @@ QED
 
 Theorem known_compile_inc_retreive_spt:
   known_compile_inc (known_static_conf kcfg1)
-    (clos_known$option_val_approx_spt kcfg2) p = (spt, p') /\
+    (clos_known$option_val_approx_fmap kcfg2) p = (spt, p') /\
   IS_SOME kcfg2 = IS_SOME kcfg1 ==>
-  clos_known$option_val_approx_spt (option_upd_val_spt spt kcfg2) = spt
+  clos_known$option_val_approx_fmap (option_upd_val_fmap spt kcfg2) = spt
 Proof
-  simp [clos_knownTheory.option_val_approx_spt_def, clos_knownTheory.option_upd_val_spt_def]
+  simp [clos_knownTheory.option_val_approx_fmap_def, clos_knownTheory.option_upd_val_fmap_def]
   \\ CASE_TAC
   \\ rw []
   \\ fs [clos_knownTheory.known_static_conf_def, clos_knownTheory.known_compile_inc_def]
-  \\ rw [clos_knownTheory.option_upd_val_spt_def]
+  \\ rw [clos_knownTheory.option_upd_val_fmap_def]
 QED
 
 Theorem bytes_to_mlstring_ws_to_chars:

@@ -6832,9 +6832,9 @@ Proof
   \\ specl_args_of_then``known``clos_knownProofTheory.known_every_Fn_SOME mp_tac
   \\ specl_args_of_then``known``clos_knownProofTheory.known_every_Fn_vs_NONE mp_tac
   \\ rw[] \\ fs[]
-  \\ `clos_knownProof$globals_approx_every_Fn_SOME LN /\
-      clos_knownProof$globals_approx_every_Fn_vs_NONE LN` by
-   (fs [clos_knownProofTheory.globals_approx_every_Fn_SOME_def,lookup_def,
+  \\ `clos_knownProof$globals_approx_every_Fn_SOME FEMPTY /\
+      clos_knownProof$globals_approx_every_Fn_vs_NONE FEMPTY` by
+   (fs [clos_knownProofTheory.globals_approx_every_Fn_SOME_def,FLOOKUP_EMPTY,
         clos_knownProofTheory.globals_approx_every_Fn_vs_NONE_def]) \\ fs []
   \\ simp[clos_letopProofTheory.code_locs_let_op]
   \\ simp[clos_ticksProofTheory.code_locs_remove_ticks]
@@ -7368,7 +7368,7 @@ Theorem known_state_oracle_globals_approx:
     is_state_oracle (clos_known$compile_inc cfg')
         (pure_co ^fvs_inc ∘ co) /\
     FST (FST (co 0)) = spt /\
-    known cfg exps [] LN = (k_exps, spt) /\
+    known cfg exps [] FEMPTY = (k_exps, spt) /\
     every_Fn_vs_NONE exps /\ every_Fn_SOME exps /\
     (!k. every_Fn_vs_NONE (FST (SND (co k))) /\
         every_Fn_SOME (FST (SND (co k)))) ==>
@@ -7387,7 +7387,7 @@ Proof
             [clos_knownProofTheory.known_every_Fn_SOME,
              clos_knownProofTheory.known_every_Fn_vs_NONE], [], [])
     \\ fs [clos_knownProofTheory.globals_approx_every_Fn_vs_NONE_def,
-           sptreeTheory.lookup_def,
+           FLOOKUP_EMPTY,
            clos_knownProofTheory.globals_approx_every_Fn_SOME_def]
   )
   \\ fs []
@@ -7413,7 +7413,7 @@ Theorem known_co_facts:
     (IS_SOME kc ==>
         is_state_oracle (clos_known$compile_inc (THE kc))
             (pure_co ^fvs_inc ∘ co) /\
-        FST (FST (co 0)) = (THE kc').val_approx_spt /\
+        FST (FST (co 0)) = (THE kc').val_approx_fmap /\
         every_Fn_vs_NONE exps /\ every_Fn_SOME exps /\
         (!k. every_Fn_vs_NONE (FST (SND (co k))) /\
             every_Fn_SOME (FST (SND (co k))))) ==>
@@ -7716,7 +7716,7 @@ Theorem compile_common_semantics:
                state_co (ignore_table clos_number$compile_inc)
                    (pure_co (cond_mti_compile_inc c.do_mti c.max_app) ∘ co1)) /\
        FST (SND (FST (co1 0))) =
-           (THE (FST (compile_inc_post_kcompile c es1))).val_approx_spt ∧
+           (THE (FST (compile_inc_post_kcompile c es1))).val_approx_fmap ∧
        (∀n'. BAG_ALL_DISTINCT (elist_globals (FST (SND (co1 n')))) ∧
                EVERY esgc_free (FST (SND (co1 n'))))) ∧
    ¬contains_App_SOME c.max_app es1 ∧ clos_knownProof$syntax_ok es1 ∧
@@ -7953,7 +7953,7 @@ Definition syntax_oracle_ok_def:
    (c.do_mti ⇒ 1 ≤ c.max_app ∧ EVERY no_mti es ∧
      (∀n. EVERY no_mti (FST(SND(co n))))) ∧
    (?v. FST (co 0) = (c'.next_loc,
-       clos_known$option_val_approx_spt c'.known_conf, FST c'.call_state, v)) ∧
+       clos_known$option_val_approx_fmap c'.known_conf, FST c'.call_state, v)) ∧
    (c.do_call ⇒ every_Fn_vs_NONE es ∧
        is_state_oracle clos_call$compile_inc
            (clos_knownProof$known_co c.known_conf
@@ -8762,7 +8762,7 @@ Proof
   \\ TRY (imp_res_tac clos_knownProofTheory.known_compile_IS_SOME)
   \\ fs []
   \\ fs [num_stubs_def, IS_SOME_EXISTS,
-        clos_knownTheory.option_val_approx_spt_def]
+        clos_knownTheory.option_val_approx_fmap_def]
 QED
 
 Theorem compile_every_Fn_SOME:
@@ -9141,7 +9141,7 @@ Proof
     \\ fs [compile_inc_post_kcompile_def]
     \\ imp_res_tac clos_knownProofTheory.known_compile_IS_SOME
     \\ rw [IS_SOME_EXISTS]
-    \\ fs [clos_knownTheory.option_val_approx_spt_def, IS_SOME_EXISTS]
+    \\ fs [clos_knownTheory.option_val_approx_fmap_def, IS_SOME_EXISTS]
   )
   \\ disch_then(assume_tac o SYM) \\ fs[]
   \\ irule compile_prog_semantics

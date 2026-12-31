@@ -1085,6 +1085,13 @@ Proof
          wordConvsTheory.no_alloc_def]
 QED
 
+Theorem fromAList_fmap_to_sorted_alist[local,simp]:
+  fromAList (fmap_to_sorted_alist cmp (alist_to_fmap xs)) = fromAList xs
+Proof
+  simp [spt_eq_thm, wf_fromAList, lookup_fromAList]
+  \\ rewrite_tac [GSYM (cj 1 ALOOKUP_EQ_FLOOKUP), alist_to_fmap_fmap_to_sorted_alist]
+QED
+
 Definition compile_prog_max_def:
   compile_prog_max c mc prog =
     let asm_conf = mc.target.config in
@@ -1092,7 +1099,8 @@ Definition compile_prog_max_def:
                  (pan_to_word$compile_prog asm_conf.ISA prog) in
     let (col,wprog) = word_to_word$compile c.word_to_word_conf asm_conf prog in
     let (bm,c',fs,p) = word_to_stack$compile asm_conf F wprog in
-    let max = max_depth c'.stack_frame_size (full_call_graph InitGlobals_location (fromAList wprog)) in
+    let sfs = fromAList (fmap_to_sorted_alist num_cmp c'.stack_frame_size) in
+    let max = max_depth sfs (full_call_graph InitGlobals_location (fromAList wprog)) in
       (from_stack asm_conf c p bm, max)
 End
 

@@ -352,7 +352,7 @@ QED
 Definition known_op_def:
   (known_op (GlobOp (Global n)) as g =
    if NULL as then
-     case lookup n g of
+     case FLOOKUP g n of
        | NONE => (Other,g)
        | SOME x => (x,g)
    else (Other,g)) /\
@@ -360,9 +360,9 @@ Definition known_op_def:
      case as of
      | [] => (Other,g)
      | (a::xs) =>
-       case lookup n g of
-       | NONE => (Other, insert n a g)
-       | SOME other => (Other, insert n (merge other a) g)) /\
+       case FLOOKUP g n of
+       | NONE => (Other, g |+ (n,a))
+       | SOME other => (Other, g |+ (n,merge other a))) /\
   (known_op (BlockOp (Cons tg)) as g = (Tuple tg as,g)) /\
   (known_op (IntOp (Const i)) as g = (Int i,g)) /\
   (known_op (MemOp El) as g =
@@ -383,7 +383,7 @@ known_op op as g =
   pmatch op of
     GlobOp (Global n) =>
      if NULL as then
-       pmatch lookup n g of
+       pmatch FLOOKUP g n of
          | NONE => (Other,g)
          | SOME x => (x,g)
      else (Other,g)
@@ -391,9 +391,9 @@ known_op op as g =
     (pmatch as of
      | [] => (Other,g)
      | (a::xs) =>
-       case lookup n g of
-       | NONE => (Other, insert n a g)
-       | SOME other => (Other, insert n (merge other a) g))
+       case FLOOKUP g n of
+       | NONE => (Other, g |+ (n,a))
+       | SOME other => (Other, g |+ (n,merge other a)))
   | BlockOp (Cons tg) => (Tuple tg as,g)
   | IntOp (Const i) => (Int i,g)
   | MemOp El =>
@@ -476,7 +476,7 @@ Datatype:
   config = <| inline_max_body_size : num
             ; inline_factor : num (* As in 'Inline expansion: when and how?' by Manuel Serrano *)
             ; initial_inline_factor : num
-            ; val_approx_spt : val_approx spt (* TODO: this could replace the explicit g argument in known_def *)
+            ; val_approx_fmap : num |-> val_approx (* TODO: this could replace the explicit g argument in known_def *)
             |>
 End
 
@@ -492,7 +492,7 @@ Definition mk_config_def:
       inline_max_body_size := max_body_size
     ; inline_factor := inline_factor
     ; initial_inline_factor := inline_factor
-    ; val_approx_spt := LN
+    ; val_approx_fmap := FEMPTY
   |>
 End
 
@@ -538,7 +538,7 @@ Proof
 QED
 
 Definition known_def:
-  (known c [] vs (g:val_approx spt) = ([],g)) /\
+  (known c [] vs (g:num |-> val_approx) = ([],g)) /\
   (known c ((x:closLang$exp)::y::xs) vs g =
      let (eas1,g) = known c [x] vs g in
      let (eas2,g) = known c (y::xs) vs g in
@@ -672,10 +672,10 @@ Definition compile_def:
   compile NONE exps = (NONE, exps) /\
   compile (SOME c) exps =
     let exps = clos_fvs$compile exps in
-    let (es, g) = known c exps [] LN in
+    let (es, g) = known c exps [] FEMPTY in
     let es1 = remove_ticks (MAP FST es) in
     let es2 = let_op es1 in
-      (SOME (c with val_approx_spt := g), es2)
+      (SOME (c with val_approx_fmap := g), es2)
 End
 
 Definition compile_inc_def:
@@ -685,7 +685,7 @@ End
 
 Definition known_static_conf_def:
   known_static_conf kc = (case kc of NONE => NONE
-    | SOME kc => SOME (reset_inline_factor kc with val_approx_spt := LN))
+    | SOME kc => SOME (reset_inline_factor kc with val_approx_fmap := FEMPTY))
 End
 
 Definition known_compile_inc_def:
@@ -698,14 +698,14 @@ Definition known_compile_inc_def:
     (spt, p)
 End
 
-Definition option_val_approx_spt_def:
-  option_val_approx_spt kc = (case kc of NONE => LN
-    | SOME kcfg => kcfg.val_approx_spt)
+Definition option_val_approx_fmap_def:
+  option_val_approx_fmap kc = (case kc of NONE => FEMPTY
+    | SOME kcfg => kcfg.val_approx_fmap)
 End
 
-Definition option_upd_val_spt_def:
-  option_upd_val_spt spt NONE = NONE /\
-  option_upd_val_spt spt (SOME kc) = SOME (kc with val_approx_spt := spt)
+Definition option_upd_val_fmap_def:
+  option_upd_val_fmap spt NONE = NONE /\
+  option_upd_val_fmap spt (SOME kc) = SOME (kc with val_approx_fmap := spt)
 End
 
 (*
@@ -775,16 +775,16 @@ val inline_global = ``clos_known$compile T ^example_global``;
 
 EVAL inline_global;
 
-EVAL ``known (100,0) [^apply] [] LN``;
-EVAL ``known (100,0) [^succ] [] LN``;
+EVAL ``known (100,0) [^apply] [] FEMPTY``;
+EVAL ``known (100,0) [^succ] [] FEMPTY``;
 
-EVAL ``known (0,0) [^example_global] [] LN``;
+EVAL ``known (0,0) [^example_global] [] FEMPTY``;
 
 EVAL ``
     let exp = ^example_local in
-    let (_,g1) = known (0,0) [exp] [] LN in
+    let (_,g1) = known (0,0) [exp] [] FEMPTY in
     let (e1,g1') = known (0,0) [exp] [] g1 in
-    let (e2,g2) = known (0,0) [FST (HD e1)] [] LN in
+    let (e2,g2) = known (0,0) [FST (HD e1)] [] FEMPTY in
     (e1, e2, g1, g1')
 ``
 
@@ -845,7 +845,7 @@ EVAL ``
   val g = ``closLang$Op None (GlobOp (SetGlobal 60)) [Var None 0]``
   val exp = ``Let None [^f] (Let None [^g] (App ^t2 NONE (Var None 1) [Op None (IntOp (Const 4)) []]))``
 
-  val kn = EVAL ``(I ## sptree$toList) (known (100,2) [^exp] [] LN)``
+  val kn = EVAL ``(I ## fmap_to_alist) (known (100,2) [^exp] [] FEMPTY)``
   val ev = EVAL ``compile T ^exp``
 
   TEST 2A
@@ -879,7 +879,7 @@ EVAL ``
   val h = ``closLang$Op None (GlobOp (SetGlobal 62)) [Op None (GlobOp (Global 60)) []]``
   val exp = ``Let None [^f] (Let None [^g] (Let None [^h] (Var None 0)))``
 
-  val ev1 = EVAL ``known (0, 0) [^exp] [] LN``
+  val ev1 = EVAL ``known (0, 0) [^exp] [] FEMPTY``
 
   TEST 2C
     (* is ghastly; the g-map will never pick up a good value for global 62 *)
@@ -897,7 +897,7 @@ EVAL ``
   val exp = ``Let None [^f] (Let None [^h]
                 (Let None [^g] (App None NONE (Var None 1) [Op None (IntOp (Const 1)) []])))``
 
-  val ev1 = EVAL ``known (0, 0) [^exp] [] LN``
+  val ev1 = EVAL ``known (0, 0) [^exp] [] FEMPTY``
   val ev2 = EVAL ``known (0, 0) [^exp] [] ^(#2 (dest_pair (rhs (concl ev1))))``
 
 

@@ -17,7 +17,7 @@ Definition init_conf_def:
        clos_conf   := clos_to_bvl$default_config
                         with known_conf := SOME
                          <| inline_max_body_size := 8; inline_factor := 0;
-                            initial_inline_factor := 0; val_approx_spt := LN |>;
+                            initial_inline_factor := 0; val_approx_fmap := FEMPTY |>;
        bvl_conf    := bvl_to_bvi$default_config with
                         <| inline_size_limit := 3; exp_cut := 200 |>;
        word_to_word_conf :=

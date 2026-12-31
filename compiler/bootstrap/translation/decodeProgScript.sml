@@ -87,6 +87,7 @@ Proof
   \\ rpt $ irule_at Any (fetch_v_fun “:'a num_map” |> snd |> hd) \\ fs []
   \\ rpt $ irule_at Any (fetch_v_fun “:'a # 'b” |> snd |> hd) \\ fs []
   \\ rpt $ irule_at Any (fetch_v_fun “:clos_known$config” |> snd |> hd) \\ fs []
+  \\ rpt $ irule_at Any (fetch_v_fun “:num |-> 'a” |> snd |> hd) \\ fs []
   \\ rpt $ irule_at Any (fetch_v_fun “:'a list” |> snd |> hd) \\ fs []
   \\ rpt $ irule_at Any (fetch_v_fun “:closLang$exp” |> snd |> hd) \\ fs []
   \\ rpt $ irule_at Any (fetch_v_fun “:bvi$exp” |> snd |> hd) \\ fs []
@@ -170,6 +171,8 @@ val res = cml_trans sum_dec_def;
 val res = cml_trans spt_dec'_def;
 val res = cml_trans spt_dec''_def;
 val res = cml_trans spt_dec_def;
+val res = cml_trans (num_fmap_dec_def
+                     |> REWRITE_RULE [FUN_EQ_THM,combinTheory.o_THM]);
 val res = cml_trans (num_unit_fmap_dec_def
                      |> REWRITE_RULE [FUN_EQ_THM,combinTheory.o_THM]);
 val res = cml_trans balanced_map_dec'_def;

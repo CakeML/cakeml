@@ -131,8 +131,8 @@ Proof
 QED
 
 Definition better_definedg_def:
-  better_definedg g1 g2 ⇔
-    ∀k. k ∈ domain g1 ⇒ k ∈ domain g2 ∧ THE (lookup k g1) ◁ THE (lookup k g2)
+  better_definedg (g1:num |-> val_approx) g2 ⇔
+    ∀k. k ∈ FDOM g1 ⇒ k ∈ FDOM g2 ∧ THE (FLOOKUP g1 k) ◁ THE (FLOOKUP g2 k)
 End
 
 Theorem better_definedg_refl[simp]:
@@ -154,8 +154,8 @@ Proof
   >> simp[known_op_def, pair_case_eq, closSemTheory.case_eq_thms, va_case_eq, bool_case_eq]
   >| map Cases_on [`i`,`b`,`g'`,`m`]
   >> simp[known_op_def, pair_case_eq, closSemTheory.case_eq_thms, va_case_eq, bool_case_eq] >> rw[]
-  >> rw[better_definedg_def, lookup_insert]
-  >> rw[] >> fs[lookup_NONE_domain]
+  >> rw[better_definedg_def, FLOOKUP_UPDATE]
+  >> rw[] >> gvs[FDOM_FLOOKUP, subapprox_merge]
 QED
 
 Theorem known_better_definedg:

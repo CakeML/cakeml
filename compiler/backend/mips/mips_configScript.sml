@@ -43,7 +43,7 @@ val mips_data_conf =
        arch_width := Arch64; has_div := T; has_longdiv := F; has_imul := T; has_idiv := T;
        has_fp_ops := F; has_fp_tern := F; be := T; call_empty_ffi := F;
        gc_kind := Simple; malloc_heap := F |>``
-val mips_word_conf = ``<| bitmaps_length := 0; stack_frame_size := LN |>``
+val mips_word_conf = ``<| bitmaps_length := 0; stack_frame_size := FEMPTY |>``
 val mips_stack_conf = ``<|jump:=F;reg_names:=mips_names;perf_calls:=F|>``
 val mips_lab_conf = ``<|pos:=0;ffi_names:=NONE;labels:=LN;sec_pos_len:=[];init_clock:=5;hash_size:=104729n;shmem_extra:=[]|>``
 

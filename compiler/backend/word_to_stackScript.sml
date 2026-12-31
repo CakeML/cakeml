@@ -15,7 +15,7 @@ Libs
 (* bitmaps_length stores the current length of the bitmaps *)
 Datatype:
   config = <| bitmaps_length: num ;
-                              stack_frame_size : num spt |>
+                              stack_frame_size : num |-> num |>
 End
 
 (* -- *)
@@ -637,7 +637,7 @@ Definition compile_def:
     let init_bitmaps =
         if perf then (List [16n], 1n) else (List [4n], 1n) in
     let (progs,fs,bitmaps) = compile_word_to_stack asm_conf perf k progs init_bitmaps in
-    let sfs = fromAList (MAP (λ((i,_,_),n). (i,n)) (ZIP (progs,fs))) in
+    let sfs = alist_to_fmap (MAP (λ((i,_,_),n). (i,n)) (ZIP (progs,fs))) in
       (append (FST bitmaps),
        <| bitmaps_length := SND bitmaps;
           stack_frame_size := sfs |>, 0::fs,

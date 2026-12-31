@@ -16,8 +16,6 @@ val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj"];
 val _ = diminish_srw_ss ["ABBREV"];
 val _ = augment_srw_ss [rewrites [SNOC_APPEND]];
 
-val _ = temp_bring_to_front_overload "domain" {Name = "domain", Thy = "sptree"};
-
 fun patresolve p f th = Q.PAT_ASSUM p (mp_then (Pos f) mp_tac th);
 fun say0 pfx s g = (print (pfx ^ ": " ^ s ^ "\n"); ALL_TAC g);
 
@@ -30,12 +28,18 @@ val inlD_case_eq = TypeBase.case_eq_of ``:inliningDecision``;
 
 val result_case_eq = TypeBase.case_eq_of ``:(α,β)semanticPrimitives$result``;
 
+Theorem SUBMAP_ALT[local]:
+  f SUBMAP g <=> !k. k IN FDOM f ==> k IN FDOM g /\ FLOOKUP g k = FLOOKUP f k
+Proof
+  rw [SUBMAP_DEF, FLOOKUP_DEF] \\ metis_tac []
+QED
+
 (* simple properties of constants from clos_known: i.e., merge and known *)
 
 Theorem known_op_changed_globals:
    !opn aenv g0 a g.
      known_op opn aenv g0 = (a, g) ==>
-     !i. i ∈ domain g /\ (i ∈ domain g0 ==> lookup i g <> lookup i g0) ==>
+     !i. i ∈ FDOM g /\ (i ∈ FDOM g0 ==> FLOOKUP g i <> FLOOKUP g0 i) ==>
          i ∈ SET_OF_BAG (op_gbag opn)
 Proof
   rpt gen_tac \\ Cases_on `opn` \\ simp [known_op_def]
@@ -43,13 +47,13 @@ Proof
   \\ simp [known_op_def, case_eq_thms, op_gbag_def,
            pair_case_eq, bool_case_eq, va_case_eq]
   \\ rw []
-  \\ fs [lookup_insert, bool_case_eq]
+  \\ fs [FLOOKUP_UPDATE, bool_case_eq]
 QED
 
 Theorem known_changed_globals:
    !c xs aenv g0 alist g.
      known c xs aenv g0 = (alist, g) ==>
-     !i. i ∈ domain g ∧ (i ∈ domain g0 ==> lookup i g <> lookup i g0) ==>
+     !i. i ∈ FDOM g ∧ (i ∈ FDOM g0 ==> FLOOKUP g i <> FLOOKUP g0 i) ==>
          i ∈ SET_OF_BAG (elist_globals xs)
 Proof
   ho_match_mp_tac known_ind \\ simp [known_def] \\ rpt strip_tac
@@ -61,9 +65,9 @@ Proof
   THEN1
    (rename1 `known _ xs aenv g0 = (ee1, g1)`
     \\ imp_res_tac known_op_changed_globals
-    \\ Cases_on `i ∈ domain g1` \\ fs[]
-    \\ Cases_on `i ∈ domain g0` \\ fs[]
-    \\ Cases_on `lookup i g1 = lookup i g0` \\ fs[])
+    \\ Cases_on `i ∈ FDOM g1` \\ fs[]
+    \\ Cases_on `i ∈ FDOM g0` \\ fs[]
+    \\ Cases_on `FLOOKUP g1 i = FLOOKUP g0 i` \\ fs[])
   \\ fs [inlD_case_eq]
   \\ rpt (pairarg_tac  \\ fs []) \\ rveq
   \\ fs [bool_case_eq]
@@ -92,14 +96,14 @@ QED
 Theorem known_op_changed_globals_alt:
    !opn aenv g0 a g.
      known_op opn aenv g0 = (a, g) ==>
-       BAG_OF_SET (domain g) ≤ BAG_OF_SET (domain g0) ⊎ (op_gbag opn)
+       BAG_OF_SET (FDOM g) ≤ BAG_OF_SET (FDOM g0) ⊎ (op_gbag opn)
 Proof
   rpt gen_tac \\ Cases_on `opn` \\ simp [known_op_def]
   >| map Cases_on [`i`,`b`,`g'`,`m`]
   \\ simp [known_op_def, case_eq_thms, op_gbag_def,
            pair_case_eq, bool_case_eq, va_case_eq]
   \\ rw []
-  \\ fs [lookup_insert, bool_case_eq]
+  \\ fs [FLOOKUP_UPDATE, bool_case_eq]
   \\ fs [BAG_OF_SET, SUB_BAG, BAG_INN, BAG_UNION, GREATER_EQ, BAG_INSERT]
   \\ rw []
 QED
@@ -107,7 +111,7 @@ QED
 Theorem known_op_changed_globals_alt_set:
    !opn aenv g0 a g.
      known_op opn aenv g0 = (a, g) ==>
-       domain g ⊆ domain g0 ∪ SET_OF_BAG (op_gbag opn)
+       FDOM g ⊆ FDOM g0 ∪ SET_OF_BAG (op_gbag opn)
 Proof
   rw []
   \\ imp_res_tac known_op_changed_globals_alt
@@ -118,7 +122,7 @@ QED
 Theorem known_changed_globals_alt:
    !c xs aenv g0 alist g.
      known c xs aenv g0 = (alist, g) ==>
-       BAG_OF_SET (domain g) ≤ BAG_OF_SET (domain g0) ⊎ (elist_globals xs)
+       BAG_OF_SET (FDOM g) ≤ BAG_OF_SET (FDOM g0) ⊎ (elist_globals xs)
 Proof
   ho_match_mp_tac known_ind \\ simp [known_def] \\ rpt strip_tac
   \\ rpt (pairarg_tac \\ fs []) \\ rveq \\ fs []
@@ -135,7 +139,7 @@ QED
 Theorem known_changed_globals_alt_set:
    !c xs aenv g0 alist g.
      known c xs aenv g0 = (alist, g) ==>
-       domain g ⊆ domain g0 ∪ SET_OF_BAG (elist_globals xs)
+       FDOM g ⊆ FDOM g0 ∪ SET_OF_BAG (elist_globals xs)
 Proof
   rw []
   \\ imp_res_tac known_changed_globals_alt
@@ -272,8 +276,8 @@ Proof
 QED
 
 Definition globals_approx_sgc_free_def:
-  globals_approx_sgc_free g <=>
-  !n a. lookup n g = SOME a ==> val_approx_sgc_free a
+  globals_approx_sgc_free (g:num |-> val_approx) <=>
+  !n a. FLOOKUP g n = SOME a ==> val_approx_sgc_free a
 End
 
 (* alternative val_approx to value relation *)
@@ -361,7 +365,7 @@ QED
 Definition state_globals_approx_def:
   state_globals_approx s g <=>
     !k v a.
-      get_global k s.globals = SOME (SOME v) /\ lookup k g = SOME a ==> val_approx_val a v
+      get_global k s.globals = SOME (SOME v) /\ FLOOKUP g k = SOME a ==> val_approx_val a v
 End
 
 Theorem state_globals_approx_clock_fupd[simp]:
@@ -447,55 +451,55 @@ Proof
   simp[mglobals_extend_def, SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem subspt_better_definedg:
-   !sp1 sp2 sp3. subspt sp1 sp3 ∧ better_definedg sp1 sp2 ∧ better_definedg sp2 sp3 ⇒
-   subspt sp1 sp2
+Theorem SUBMAP_better_definedg:
+   !sp1 sp2 sp3. sp1 SUBMAP sp3 ∧ better_definedg sp1 sp2 ∧ better_definedg sp2 sp3 ⇒
+   sp1 SUBMAP sp2
 Proof
-  simp[subspt_def, better_definedg_def] >> rpt strip_tac >>
+  simp[SUBMAP_ALT, better_definedg_def] >> rpt strip_tac >>
   spose_not_then assume_tac >>
-  `k ∈ domain sp2 ∧ k ∈ domain sp3` by metis_tac [] >>
-  `∃v1 v2 v3. lookup k sp1 = SOME v1 ∧ lookup k sp2 = SOME v2 ∧
-              lookup k sp3 = SOME v3` by metis_tac[domain_lookup] >>
+  `k ∈ FDOM sp2 ∧ k ∈ FDOM sp3` by metis_tac [] >>
+  `∃v1 v2 v3. FLOOKUP sp1 k = SOME v1 ∧ FLOOKUP sp2 k = SOME v2 ∧
+              FLOOKUP sp3 k = SOME v3` by metis_tac[FDOM_FLOOKUP] >>
   `v3 = v1` by metis_tac[SOME_11] >> rveq >>
   `v1 ◁ v2 ∧ v2 ◁ v1` by metis_tac[THE_DEF] >>
   metis_tac[subapprox_antisym]
 QED
 
-Theorem subspt_known_elist_globals:
+Theorem SUBMAP_known_elist_globals:
    ∀c es1 as1 g0 al1 g1 es2 as2 al2 g2.
      known c es1 as1 g0 = (al1, g1) ∧ known c es2 as2 g1 = (al2, g2) ∧
-     subspt g0 g2 ∧ BAG_DISJOINT (elist_globals es1) (elist_globals es2) ⇒
-     subspt g0 g1 ∧ subspt g1 g2
+     g0 SUBMAP g2 ∧ BAG_DISJOINT (elist_globals es1) (elist_globals es2) ⇒
+     g0 SUBMAP g1 ∧ g1 SUBMAP g2
 Proof
   rpt gen_tac >> strip_tac >>
-  `subspt g0 g1` by metis_tac[known_better_definedg, subspt_better_definedg] >>
-  simp[] >> fs[subspt_def] >>
+  `g0 SUBMAP g1` by metis_tac[known_better_definedg, SUBMAP_better_definedg] >>
+  simp[] >> fs[SUBMAP_ALT] >>
   rpt (gen_tac ORELSE disch_then strip_assume_tac) >>
   `better_definedg g1 g2` by metis_tac[known_better_definedg] >>
-  `k ∈ domain g2` by fs[better_definedg_def] >> simp[] >>
+  `k ∈ FDOM g2` by fs[better_definedg_def] >> simp[] >>
   spose_not_then strip_assume_tac >>
   `k ∈ SET_OF_BAG (elist_globals es2)` by metis_tac[known_changed_globals] >>
-  Cases_on `k ∈ domain g0` >- metis_tac[] >>
+  Cases_on `k ∈ FDOM g0` >- metis_tac[] >>
   `k ∈ SET_OF_BAG (elist_globals es1)` by metis_tac[known_changed_globals] >>
   fs[BAG_DISJOINT, DISJOINT_DEF, EXTENSION] >> metis_tac[]
 QED
 
-Theorem subspt_known_op_elist_globals:
+Theorem SUBMAP_known_op_elist_globals:
    ∀c es as1 g0 al1 g1 opn as2 g2 a.
-      known c es as1 g0 = (al1,g1) ∧ known_op opn as2 g1 = (a,g2) ∧ subspt g0 g2 ∧
+      known c es as1 g0 = (al1,g1) ∧ known_op opn as2 g1 = (a,g2) ∧ g0 SUBMAP g2 ∧
       BAG_DISJOINT (op_gbag opn) (elist_globals es) ⇒
-      subspt g0 g1 ∧ subspt g1 g2
+      g0 SUBMAP g1 ∧ g1 SUBMAP g2
 Proof
   rpt gen_tac >> strip_tac >>
-  `subspt g0 g1`
-    by metis_tac[known_better_definedg, subspt_better_definedg,
+  `g0 SUBMAP g1`
+    by metis_tac[known_better_definedg, SUBMAP_better_definedg,
                  known_op_better_definedg] >> simp[] >>
-  fs[subspt_def] >> rpt (gen_tac ORELSE disch_then strip_assume_tac) >>
+  fs[SUBMAP_ALT] >> rpt (gen_tac ORELSE disch_then strip_assume_tac) >>
   `better_definedg g1 g2` by metis_tac[known_op_better_definedg] >>
-  `k ∈ domain g2` by fs[better_definedg_def] >> simp[] >>
+  `k ∈ FDOM g2` by fs[better_definedg_def] >> simp[] >>
   spose_not_then strip_assume_tac >>
   `k ∈ SET_OF_BAG (op_gbag opn)` by metis_tac[known_op_changed_globals] >>
-  Cases_on `k ∈ domain g0` >- metis_tac[] >>
+  Cases_on `k ∈ FDOM g0` >- metis_tac[] >>
   `k ∈ SET_OF_BAG (elist_globals es)` by metis_tac[known_changed_globals] >>
   fs[BAG_DISJOINT, DISJOINT_DEF, EXTENSION] >> metis_tac[]
 QED
@@ -643,11 +647,11 @@ Proof
   >- (fs [state_globals_approx_def] \\ res_tac \\ rfs [])
   >- (fs [state_globals_approx_def] \\ res_tac \\ rfs [])
   >- (fs [state_globals_approx_def] \\ rw []
-    \\ fs [lookup_insert, get_global_def, EL_LUPDATE]
+    \\ fs [FLOOKUP_UPDATE, get_global_def, EL_LUPDATE]
     \\ fs [bool_case_eq] \\ rveq \\ fs []
     \\ metis_tac [])
   >- (fs [state_globals_approx_def] \\ rw []
-    \\ fs [lookup_insert, get_global_def, EL_LUPDATE, bool_case_eq] \\ rveq \\ fs []
+    \\ fs [FLOOKUP_UPDATE, get_global_def, EL_LUPDATE, bool_case_eq] \\ rveq \\ fs []
     >- (irule val_approx_val_merge_I \\ simp [])
     >- metis_tac [])
   >- (fs [state_globals_approx_def, get_global_def,
@@ -1272,14 +1276,14 @@ Proof
 QED
 
 Definition gapprox_disjoint_def:
-  gapprox_disjoint g xs <=> DISJOINT (domain g) (SET_OF_BAG (elist_globals xs))
+  gapprox_disjoint g xs <=> DISJOINT (FDOM g) (SET_OF_BAG (elist_globals xs))
 End
 
 Theorem gapprox_disjoint_rw:
   (gapprox_disjoint g (x::y::xs) <=>
      gapprox_disjoint g [x] /\ gapprox_disjoint g (y::xs)) /\
   (gapprox_disjoint g [Op tr opn xs] <=>
-     gapprox_disjoint g xs /\ DISJOINT (domain g) (SET_OF_BAG (op_gbag opn)))
+     gapprox_disjoint g xs /\ DISJOINT (FDOM g) (SET_OF_BAG (op_gbag opn)))
 Proof
  simp [gapprox_disjoint_def, SET_OF_BAG_UNION, DISJOINT_SYM, AC CONJ_ASSOC CONJ_COMM]
 QED
@@ -1347,7 +1351,7 @@ Proof
     \\ metis_tac [globals_approx_sgc_free_def])
   >- (fs [case_eq_thms] \\ rveq \\ fs []
     \\ fs [globals_approx_sgc_free_def]
-    \\ rw [] \\ fs [lookup_insert, bool_case_eq]
+    \\ rw [] \\ fs [FLOOKUP_UPDATE, bool_case_eq]
     \\ metis_tac [val_approx_sgc_free_merge])
 QED
 
@@ -1614,50 +1618,50 @@ Proof
     \\ first_x_assum drule \\ simp [])
 QED
 
-(* oracle_gapprox_subspt *)
-Definition oracle_gapprox_subspt_def:
-  oracle_gapprox_subspt co <=>
-    !n. subspt (FST (FST (co n))) (FST (FST (co (SUC n))))
+(* oracle_gapprox_SUBMAP *)
+Definition oracle_gapprox_SUBMAP_def:
+  oracle_gapprox_SUBMAP co <=>
+    !n. FST (FST (co n)) SUBMAP FST (FST (co (SUC n)))
 End
 
-Theorem oracle_gapprox_subspt_add:
-   oracle_gapprox_subspt co <=>
-     !(n:num) k. subspt (FST (FST (co n))) (FST (FST (co (n + k))))
+Theorem oracle_gapprox_SUBMAP_add:
+   oracle_gapprox_SUBMAP co <=>
+     !(n:num) k. FST (FST (co n)) SUBMAP FST (FST (co (n + k)))
 Proof
   eq_tac \\ rw []
   THEN1
    (Induct_on `k`
-    \\ fs [oracle_gapprox_subspt_def]
+    \\ fs [oracle_gapprox_SUBMAP_def]
     \\ first_x_assum (qspec_then `k + n` assume_tac)
     \\ fs [ADD1, AC ADD_ASSOC ADD_COMM]
-    \\ metis_tac [subspt_trans])
-  \\ rw [oracle_gapprox_subspt_def]
+    \\ metis_tac [SUBMAP_TRANS])
+  \\ rw [oracle_gapprox_SUBMAP_def]
   \\ first_x_assum (qspecl_then [`n`, `1`] mp_tac)
   \\ simp [ADD1]
 QED
 
-Theorem oracle_gapprox_subspt_alt:
-   !co n k. oracle_gapprox_subspt co /\ n <= k ==>
-     subspt (FST (FST (co n))) (FST (FST (co k)))
+Theorem oracle_gapprox_SUBMAP_alt:
+   !co n k. oracle_gapprox_SUBMAP co /\ n <= k ==>
+     FST (FST (co n)) SUBMAP FST (FST (co k))
 Proof
-  rw [oracle_gapprox_subspt_add]
+  rw [oracle_gapprox_SUBMAP_add]
   \\ imp_res_tac LESS_EQ_ADD_EXISTS \\ rveq \\ simp []
 QED
 
-Theorem oracle_gapprox_subspt_shift_seq:
-   oracle_gapprox_subspt co ==> !k. oracle_gapprox_subspt (shift_seq k co)
+Theorem oracle_gapprox_SUBMAP_shift_seq:
+   oracle_gapprox_SUBMAP co ==> !k. oracle_gapprox_SUBMAP (shift_seq k co)
 Proof
-  rw [] \\ simp [oracle_gapprox_subspt_def, shift_seq_def]
-  \\ fs [oracle_gapprox_subspt_alt]
+  rw [] \\ simp [oracle_gapprox_SUBMAP_def, shift_seq_def]
+  \\ fs [oracle_gapprox_SUBMAP_alt]
 QED
 
-Theorem oracle_gapprox_subspt_evaluate:
+Theorem oracle_gapprox_SUBMAP_evaluate:
    !s0 xs env s0 res s.
-     oracle_gapprox_subspt s0.compile_oracle /\
+     oracle_gapprox_SUBMAP s0.compile_oracle /\
      closSem$evaluate (xs, env, s0) = (res, s) ==>
-     oracle_gapprox_subspt s.compile_oracle
+     oracle_gapprox_SUBMAP s.compile_oracle
 Proof
-  rw [] \\ imp_res_tac evaluate_code \\ simp [oracle_gapprox_subspt_shift_seq]
+  rw [] \\ imp_res_tac evaluate_code \\ simp [oracle_gapprox_SUBMAP_shift_seq]
 QED
 
 (* oracle_state_sgc_free *)
@@ -1672,7 +1676,7 @@ Proof
 QED
 
 Definition next_g_def:
-  next_g (s:(val_approx num_map#'c,'ffi) closSem$state) =
+  next_g (s:((num |-> val_approx)#'c,'ffi) closSem$state) =
     FST (FST (s.compile_oracle 0n))
 End
 
@@ -1712,19 +1716,19 @@ QED
 Theorem known_changed_globals_cases:
    !c xs aenv g0 alist g.
      known c xs aenv g0 = (alist,g) ==>
-     !k a. lookup k g = SOME a ==> lookup k g0 = SOME a \/ k ∈ SET_OF_BAG (elist_globals xs)
+     !k a. FLOOKUP g k = SOME a ==> FLOOKUP g0 k = SOME a \/ k ∈ SET_OF_BAG (elist_globals xs)
 Proof
   rw [] \\ drule known_changed_globals \\ strip_tac
-  \\ fs [domain_lookup, PULL_EXISTS] \\ metis_tac []
+  \\ fs [FDOM_FLOOKUP, PULL_EXISTS] \\ metis_tac []
 QED
 
 Theorem known_op_changed_globals_cases:
    !opn aenv g0 ea g.
      known_op opn aenv g0 = (ea,g) ==>
-     !k a. lookup k g = SOME a ==> lookup k g0 = SOME a \/ k ∈ SET_OF_BAG (op_gbag opn)
+     !k a. FLOOKUP g k = SOME a ==> FLOOKUP g0 k = SOME a \/ k ∈ SET_OF_BAG (op_gbag opn)
 Proof
   rw [] \\ drule known_op_changed_globals \\ strip_tac
-  \\ fs [domain_lookup, PULL_EXISTS] \\ metis_tac []
+  \\ fs [FDOM_FLOOKUP, PULL_EXISTS] \\ metis_tac []
 QED
 
 
@@ -1763,7 +1767,7 @@ QED
 
 Definition gapprox_extend_def:
   gapprox_extend g1 gd g2 <=>
-    !i. i ∈ domain g2 ∧ (i ∈ domain g1 ==> lookup i g2 ≠ lookup i g1) ==>
+    !i. i ∈ FDOM g2 ∧ (i ∈ FDOM g1 ==> FLOOKUP g2 i ≠ FLOOKUP g1 i) ==>
         i ∈ gd
 End
 
@@ -1777,7 +1781,7 @@ Proof
    rw [state_globals_approx_def]
    \\ fs [DISJOINT_ALT]
    \\ fs [mglobals_extend_def, gapprox_extend_def]
-   \\ fs [mapped_globals_def, domain_lookup, PULL_EXISTS]
+   \\ fs [mapped_globals_def, FDOM_FLOOKUP, PULL_EXISTS]
    \\ metis_tac []
 QED
 
@@ -1868,7 +1872,7 @@ Theorem oracle_gapprox_disjoint_Install:
 Proof
    rw []
    \\ rw [oracle_gapprox_disjoint_def, gapprox_disjoint_def,
-       DISJOINT_ALT, domain_lookup, PULL_EXISTS]
+       DISJOINT_ALT, FDOM_FLOOKUP, PULL_EXISTS]
    \\ drule known_changed_globals_cases
    \\ disch_then drule \\ reverse strip_tac
    THEN1
@@ -1880,7 +1884,7 @@ Proof
      \\ fs [GENLIST_CONS, BAG_ALL_DISTINCT_BAG_UNION, BAG_DISJOINT_BAG_IN, elist_globals_append]
      \\ fs [o_DEF, shift_seq_def, ADD1]
      \\ metis_tac [])
-   \\ fs [oracle_gapprox_disjoint_def, gapprox_disjoint_def, DISJOINT_ALT, domain_lookup, PULL_EXISTS]
+   \\ fs [oracle_gapprox_disjoint_def, gapprox_disjoint_def, DISJOINT_ALT, FDOM_FLOOKUP, PULL_EXISTS]
    \\ res_tac \\ simp [shift_seq_def]
 QED
 
@@ -1893,7 +1897,7 @@ Theorem oracle_gapprox_disjoint_shift_seq_unique_set_globals:
 Proof
    rw []
    \\ rw [oracle_gapprox_disjoint_def, gapprox_disjoint_def,
-       DISJOINT_ALT, domain_lookup, PULL_EXISTS]
+       DISJOINT_ALT, FDOM_FLOOKUP, PULL_EXISTS]
    \\ drule known_changed_globals_cases
    \\ disch_then drule \\ reverse strip_tac
    THEN1
@@ -1904,7 +1908,7 @@ Proof
      \\ drule elist_globals_first_n_exps_lemma
      \\ disch_then (qspec_then `k + n + 1` mp_tac) \\ simp []
      \\ metis_tac [])
-   \\ fs [oracle_gapprox_disjoint_def, gapprox_disjoint_def, DISJOINT_ALT, domain_lookup, PULL_EXISTS]
+   \\ fs [oracle_gapprox_disjoint_def, gapprox_disjoint_def, DISJOINT_ALT, FDOM_FLOOKUP, PULL_EXISTS]
    \\ res_tac \\ simp [shift_seq_def]
 QED
 
@@ -1924,7 +1928,7 @@ QED
 val say = say0 "known_correct_approx";
 
 Theorem known_correct_approx:
-   !c xs aenv g0 eas g env extra s0:((val_approx num_map#'c,'ffi) closSem$state) res s.
+   !c xs aenv g0 eas g env extra s0:(((num |-> val_approx)#'c,'ffi) closSem$state) res s.
    known c xs aenv g0 = (eas, g) /\
    evaluate (xs, env ++ extra, s0) = (res, s) /\
    (*fv_max (LENGTH env) xs /\*)
@@ -2220,7 +2224,7 @@ Proof
       strip_tac
       \\ drule elist_globals_first_n_exps_exists
       \\ disch_then(qx_choose_then`m`strip_assume_tac)
-      \\ fs[IN_DISJOINT, domain_lookup]
+      \\ fs[IN_DISJOINT, FDOM_FLOOKUP]
       \\ metis_tac[] )
     \\ metis_tac[])
   THEN1
@@ -2268,7 +2272,7 @@ Proof
       \\ pop_assum mp_tac \\ simp [oracle_gapprox_disjoint_first_n_exps]
       \\ rw [state_globals_approx_def]
       \\ first_x_assum (qspec_then `n` assume_tac)
-      \\ fs [gapprox_disjoint_def, DISJOINT_ALT, domain_lookup, PULL_EXISTS]
+      \\ fs [gapprox_disjoint_def, DISJOINT_ALT, FDOM_FLOOKUP, PULL_EXISTS]
       \\ pop_assum drule \\ strip_tac
       \\ fs [mglobals_extend_def]
       \\ first_x_assum drule \\ simp [] \\ strip_tac
@@ -2296,7 +2300,7 @@ Proof
         \\ pop_assum mp_tac \\ simp [oracle_gapprox_disjoint_first_n_exps]
         \\ rw [state_globals_approx_def]
         \\ first_x_assum (qspec_then `n` assume_tac)
-        \\ fs [gapprox_disjoint_def, DISJOINT_ALT, domain_lookup, PULL_EXISTS]
+        \\ fs [gapprox_disjoint_def, DISJOINT_ALT, FDOM_FLOOKUP, PULL_EXISTS]
         \\ pop_assum drule \\ strip_tac
         \\ fs [mglobals_extend_def]
         \\ first_x_assum drule \\ simp [] \\ strip_tac
@@ -2322,7 +2326,7 @@ Proof
         \\ reverse $ rw [state_globals_approx_def]
         >- (imp_res_tac evaluate_SING \\ gvs [])
         \\ first_x_assum (qspec_then `n` assume_tac)
-        \\ fs [gapprox_disjoint_def, DISJOINT_ALT, domain_lookup, PULL_EXISTS]
+        \\ fs [gapprox_disjoint_def, DISJOINT_ALT, FDOM_FLOOKUP, PULL_EXISTS]
         \\ pop_assum drule \\ strip_tac
         \\ fs [mglobals_extend_def]
         \\ first_x_assum drule \\ simp [] \\ strip_tac
@@ -2347,7 +2351,7 @@ Proof
         \\ pop_assum mp_tac \\ simp [oracle_gapprox_disjoint_first_n_exps]
         \\ rw [state_globals_approx_def]
         \\ first_x_assum (qspec_then `n` assume_tac)
-        \\ fs [gapprox_disjoint_def, DISJOINT_ALT, domain_lookup, PULL_EXISTS]
+        \\ fs [gapprox_disjoint_def, DISJOINT_ALT, FDOM_FLOOKUP, PULL_EXISTS]
         \\ pop_assum drule \\ strip_tac
         \\ fs [mglobals_extend_def]
         \\ first_x_assum drule \\ simp [] \\ strip_tac
@@ -2469,7 +2473,7 @@ Proof
       \\ pop_assum mp_tac \\ simp [oracle_gapprox_disjoint_first_n_exps]
       \\ rw [state_globals_approx_def]
       \\ first_x_assum (qspec_then `n` assume_tac)
-      \\ fs [gapprox_disjoint_def, DISJOINT_ALT, domain_lookup, PULL_EXISTS]
+      \\ fs [gapprox_disjoint_def, DISJOINT_ALT, FDOM_FLOOKUP, PULL_EXISTS]
       \\ pop_assum drule \\ strip_tac
       \\ fs [mglobals_extend_def]
       \\ first_x_assum drule \\ simp [] \\ strip_tac
@@ -2509,7 +2513,7 @@ Proof
 QED
 
 Theorem monotonic_gapprox_disjoint:
-  known c xs aenv LN = (ys, g) ==>
+  known c xs aenv FEMPTY = (ys, g) ==>
   oracle_monotonic (SET_OF_BAG o elist_globals o FST o SND)
       (<) (SET_OF_BAG b) co ==>
   b = elist_globals xs ==>
@@ -2558,16 +2562,16 @@ Proof
 QED
 
 Theorem pure_co_oracle_props:
-  oracle_gapprox_subspt (pure_co f ∘ co) = oracle_gapprox_subspt co /\
+  oracle_gapprox_SUBMAP (pure_co f ∘ co) = oracle_gapprox_SUBMAP co /\
   oracle_state_sgc_free (pure_co f ∘ co) = oracle_state_sgc_free co
 Proof
-  fs [oracle_gapprox_subspt_def, oracle_state_sgc_free_def]
+  fs [oracle_gapprox_SUBMAP_def, oracle_state_sgc_free_def]
 QED
 
-Theorem state_oracle_domain:
+Theorem state_oracle_FDOM:
   is_state_oracle (compile_inc c) co ==>
-  BAG_OF_SET (domain (FST (FST (co n)))) <= BAG_UNION
-    (BAG_OF_SET (domain (FST (FST (co 0)))))
+  BAG_OF_SET (FDOM (FST (FST (co n)))) <= BAG_UNION
+    (BAG_OF_SET (FDOM (FST (FST (co 0)))))
     (elist_globals (FLAT (first_n_exps co n)))
 Proof
   rw []
@@ -2587,7 +2591,7 @@ QED
 Definition exp_rel_def:
   exp_rel c aenv g' e1 e2 <=>
     ?g0 g apx k.
-      subspt g g' /\
+      g SUBMAP g' /\
       EVERY val_approx_sgc_free aenv /\
       globals_approx_sgc_free g0 /\
       known (c with inline_factor := k) [e1] aenv g0 = ([(e2, apx)], g)
@@ -2782,7 +2786,7 @@ Proof
 QED
 
 Definition state_rel_def:
-  state_rel c g (s:(val_approx num_map#'c,'ffi) closSem$state) (t:('c,'ffi) closSem$state) <=>
+  state_rel c g (s:((num |-> val_approx)#'c,'ffi) closSem$state) (t:('c,'ffi) closSem$state) <=>
     (!n. SND (SND (s.compile_oracle n)) = []) /\
     (!n. fv_max 0 (FST (SND (s.compile_oracle n)))) /\
     s.code = FEMPTY /\ t.code = FEMPTY /\
@@ -2808,8 +2812,8 @@ Proof
   \\ fs [v_rel_upd_inline_factor, ref_rel_upd_inline_factor]
 QED
 
-Theorem v_rel_subspt:
-   !c g v1 v2 g'. v_rel c g v1 v2 ∧ subspt g g' ⇒ v_rel c g' v1 v2
+Theorem v_rel_SUBMAP:
+   !c g v1 v2 g'. v_rel c g v1 v2 ∧ g SUBMAP g' ⇒ v_rel c g' v1 v2
 Proof
   ho_match_mp_tac v_rel_ind >> simp[PULL_EXISTS] >> rpt strip_tac
   >- (irule EVERY2_MEM_MONO >> imp_res_tac LIST_REL_LENGTH >>
@@ -2822,7 +2826,7 @@ Proof
       TRY (irule EVERY2_MEM_MONO >> imp_res_tac LIST_REL_LENGTH >>
            simp[FORALL_PROD, MEM_ZIP, PULL_EXISTS] >>
            qexists_tac `v_rel c g` >> simp[] >> metis_tac[MEM_EL]) >>
-      fs[exp_rel_def] >> metis_tac[subspt_trans])
+      fs[exp_rel_def] >> metis_tac[SUBMAP_TRANS])
   >- (qexists_tac `aenv` >>
       qexists_tac `env1a` >> simp[] >>
       qexists_tac `env2a` >> simp[] >>
@@ -2835,28 +2839,28 @@ Proof
       rename1 `nn < LENGTH _` >> first_x_assum (qspec_then `nn` mp_tac) >>
       rename1 `f_rel _ _ _ (EL nn fns1) (EL nn fns2)` >>
       Cases_on `EL nn fns1` >> Cases_on `EL nn fns2` >>
-      simp[] >> simp[f_rel_def, exp_rel_def] >> metis_tac[subspt_trans])
+      simp[] >> simp[f_rel_def, exp_rel_def] >> metis_tac[SUBMAP_TRANS])
 QED
 
-Theorem v_rel_LIST_REL_subspt:
+Theorem v_rel_LIST_REL_SUBMAP:
    ∀vs1 vs2. LIST_REL (v_rel c g) vs1 vs2 ⇒
-             ∀g'. subspt g g' ⇒ LIST_REL (v_rel c g') vs1 vs2
+             ∀g'. g SUBMAP g' ⇒ LIST_REL (v_rel c g') vs1 vs2
 Proof
-  Induct_on `LIST_REL` >> simp[] >> metis_tac[v_rel_subspt]
+  Induct_on `LIST_REL` >> simp[] >> metis_tac[v_rel_SUBMAP]
 QED
 
-Theorem ref_rel_subspt:
-   !c g r1 r2 g'. ref_rel c g r1 r2 /\ subspt g g' ==> ref_rel c g' r1 r2
+Theorem ref_rel_SUBMAP:
+   !c g r1 r2 g'. ref_rel c g r1 r2 /\ g SUBMAP g' ==> ref_rel c g' r1 r2
 Proof
-  Cases_on `r1` \\ rw [] \\ metis_tac [v_rel_LIST_REL_subspt, v_rel_subspt]
+  Cases_on `r1` \\ rw [] \\ metis_tac [v_rel_LIST_REL_SUBMAP, v_rel_SUBMAP]
 QED
 
-Theorem state_rel_subspt:
-   !c g s1 s2 g'. state_rel c g s1 s2 /\ subspt g g' ==> state_rel c g' s1 s2
+Theorem state_rel_SUBMAP:
+   !c g s1 s2 g'. state_rel c g s1 s2 /\ g SUBMAP g' ==> state_rel c g' s1 s2
 Proof
   rw [state_rel_def]
-  THEN1 (irule LIST_REL_mono \\ metis_tac [OPTREL_MONO, v_rel_subspt])
-  THEN1 (irule fmap_rel_mono \\ metis_tac [ref_rel_subspt])
+  THEN1 (irule LIST_REL_mono \\ metis_tac [OPTREL_MONO, v_rel_SUBMAP])
+  THEN1 (irule fmap_rel_mono \\ metis_tac [ref_rel_SUBMAP])
 QED
 
 Definition co_every_Fn_vs_NONE_def:
@@ -2995,20 +2999,20 @@ Proof
   fs [dest_closure_def,case_eq_thms] \\ rw [] \\ fs []
 QED
 
-Theorem state_globals_approx_subspt:
-   !g0 g s. subspt g0 g /\ state_globals_approx s g ==>
+Theorem state_globals_approx_SUBMAP:
+   !g0 g s. g0 SUBMAP g /\ state_globals_approx s g ==>
    state_globals_approx s g0
 Proof
   rw [state_globals_approx_def] \\ res_tac
-  \\ fs [subspt_def, domain_lookup]
+  \\ fs [SUBMAP_FLOOKUP_EQN]
 QED
 
-Theorem oracle_gapprox_disjoint_subspt:
-   !g0 g co. subspt g0 g /\ oracle_gapprox_disjoint g co ==>
+Theorem oracle_gapprox_disjoint_SUBMAP:
+   !g0 g co. g0 SUBMAP g /\ oracle_gapprox_disjoint g co ==>
    oracle_gapprox_disjoint g0 co
 Proof
   rw [oracle_gapprox_disjoint_def, gapprox_disjoint_def, DISJOINT_ALT]
-  \\ fs [subspt_def, domain_lookup]
+  \\ fs [SUBMAP_DEF]
 QED
 
 Theorem decide_inline_inlD_LetInline_sgc_free:
@@ -3018,12 +3022,12 @@ Proof
   \\ rveq \\ fs []
 QED
 
-Theorem known_op_subspt:
+Theorem known_op_SUBMAP:
    !opn aargs g0 a g.
      known_op opn aargs g0 = (a, g) /\
-     BAG_DISJOINT (BAG_OF_SET (domain g0)) (op_gbag opn) ==>
-     BAG_OF_SET (domain g) ≤ BAG_OF_SET (domain g0) ⊎ op_gbag opn /\
-     subspt g0 g
+     BAG_DISJOINT (BAG_OF_SET (FDOM g0)) (op_gbag opn) ==>
+     BAG_OF_SET (FDOM g) ≤ BAG_OF_SET (FDOM g0) ⊎ op_gbag opn /\
+     g0 SUBMAP g
 Proof
   cases_on_op `opn` \\ fs [known_op_def]
   \\ rpt (gen_tac ORELSE disch_then strip_assume_tac)
@@ -3032,22 +3036,20 @@ Proof
   >- fs [list_case_eq, va_case_eq, bool_case_eq]
   >- fs [bool_case_eq, option_case_eq]
   \\ fs [list_case_eq, option_case_eq] \\ rveq
-  \\ fs [BAG_DISJOINT, DISJOINT_ALT, domain_lookup, PULL_EXISTS]
+  \\ fs [BAG_DISJOINT, DISJOINT_ALT, FDOM_FLOOKUP, PULL_EXISTS]
   \\ fs [op_gbag_def]
-  \\ reverse conj_tac
-  >- (rw [subspt_lookup, lookup_insert] \\ rw [] \\ fs [])
   \\ rw [SUB_BAG, BAG_INN, BAG_OF_SET]
-  \\ Cases_on `x = n ∨ x ∈ domain g0` \\ fs [] \\ rveq
-  \\ fs [BAG_UNION, BAG_INSERT, domain_lookup]
+  \\ Cases_on `x = n ∨ x ∈ FDOM g0` \\ fs [] \\ rveq
+  \\ fs [BAG_UNION, BAG_INSERT, FDOM_FLOOKUP]
 QED
 
-Theorem known_subspt:
+Theorem known_SUBMAP:
    !c xs aenv g0 eas g.
      known c xs aenv g0 = (eas, g) /\
      EVERY esgc_free xs /\ EVERY val_approx_sgc_free aenv /\ globals_approx_sgc_free g0 /\
-     BAG_ALL_DISTINCT (BAG_OF_SET (domain g0) ⊎ elist_globals xs) ==>
-     BAG_OF_SET (domain g) ≤ BAG_OF_SET (domain g0) ⊎ elist_globals xs /\
-     subspt g0 g
+     BAG_ALL_DISTINCT (BAG_OF_SET (FDOM g0) ⊎ elist_globals xs) ==>
+     BAG_OF_SET (FDOM g) ≤ BAG_OF_SET (FDOM g0) ⊎ elist_globals xs /\
+     g0 SUBMAP g
 Proof
   ho_match_mp_tac known_ind
   \\ rpt conj_tac \\ rpt (gen_tac ORELSE disch_then strip_assume_tac)
@@ -3057,52 +3059,52 @@ Proof
   THEN1
    (rename1 `known _ _ _ g0 = (_, g1)`
     \\ last_x_assum (mp_then (Pos hd) mp_tac known_preserves_esgc_free) \\ simp [] \\ strip_tac
-    \\ patresolve `BAG_OF_SET (domain g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
+    \\ patresolve `BAG_OF_SET (FDOM g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
     \\ disch_then (qspec_then `elist_globals (y::xs)` mp_tac) \\ simp [] \\ strip_tac
     \\ fsrw_tac [bagLib.SBAG_SOLVE_ss] []
-    \\ metis_tac [subspt_trans])
+    \\ metis_tac [SUBMAP_TRANS])
   THEN1
    (rename1 `known _ _ _ g0 = (_, g1)` \\ rename1 `known _ _ _ g1 = (_, g2)`
     \\ last_x_assum (mp_then (Pos hd) mp_tac known_preserves_esgc_free) \\ simp [] \\ strip_tac
     \\ last_x_assum (mp_then (Pos hd) mp_tac known_preserves_esgc_free) \\ simp [] \\ strip_tac
-    \\ patresolve `BAG_OF_SET (domain g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
+    \\ patresolve `BAG_OF_SET (FDOM g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
     \\ disch_then (qspec_then `elist_globals [x2; x3]` mp_tac) \\ simp [] \\ strip_tac
     \\ fsrw_tac [bagLib.SBAG_SOLVE_ss] []
-    \\ patresolve `BAG_OF_SET (domain g2) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
+    \\ patresolve `BAG_OF_SET (FDOM g2) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
     \\ disch_then (qspec_then `elist_globals [x3]` mp_tac) \\ simp [] \\ strip_tac
     \\ fsrw_tac [bagLib.SBAG_SOLVE_ss] []
-    \\ metis_tac [subspt_trans])
+    \\ metis_tac [SUBMAP_TRANS])
   THEN1
    (rename1 `known _ _ _ g0 = (_, g1)`
     \\ last_x_assum (mp_then (Pos hd) mp_tac known_preserves_esgc_free) \\ simp [] \\ strip_tac
-    \\ patresolve `BAG_OF_SET (domain g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
+    \\ patresolve `BAG_OF_SET (FDOM g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
     \\ disch_then (qspec_then `elist_globals [x2]` mp_tac) \\ simp [] \\ strip_tac
     \\ fsrw_tac [bagLib.SBAG_SOLVE_ss] [BAG_DISJOINT_SYM]
-    \\ metis_tac [subspt_trans])
+    \\ metis_tac [SUBMAP_TRANS])
   THEN1
    (rename1 `known _ _ _ g0 = (_, g1)`
     \\ last_x_assum (mp_then (Pos hd) mp_tac known_preserves_esgc_free) \\ simp [] \\ strip_tac
-    \\ patresolve `BAG_OF_SET (domain g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
+    \\ patresolve `BAG_OF_SET (FDOM g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
     \\ disch_then (qspec_then `elist_globals [x2]` mp_tac) \\ simp [] \\ strip_tac
     \\ fsrw_tac [bagLib.SBAG_SOLVE_ss] [BAG_DISJOINT_SYM]
-    \\ metis_tac [subspt_trans])
+    \\ metis_tac [SUBMAP_TRANS])
   THEN1
    (rename1 `known _ _ _ g0 = (_, g1)`
-    \\ patresolve `BAG_OF_SET (domain g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
+    \\ patresolve `BAG_OF_SET (FDOM g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
     \\ disch_then (qspec_then `op_gbag op` mp_tac) \\ fs [BAG_DISJOINT_SYM] \\ strip_tac
-    \\ drule known_op_subspt \\ fs [BAG_DISJOINT_SYM] \\ strip_tac
+    \\ drule known_op_SUBMAP \\ fs [BAG_DISJOINT_SYM] \\ strip_tac
     \\ fsrw_tac [bagLib.SBAG_SOLVE_ss] [BAG_DISJOINT_SYM]
-    \\ metis_tac [subspt_trans])
+    \\ metis_tac [SUBMAP_TRANS])
   THEN1
    (rename1 `known _ _ _ g0 = (_, g1)` \\ rename1 `known _ _ _ g1 = (_, g2)`
     \\ last_x_assum (mp_then (Pos hd) mp_tac known_preserves_esgc_free) \\ simp [] \\ strip_tac
-    \\ patresolve `BAG_OF_SET (domain g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
+    \\ patresolve `BAG_OF_SET (FDOM g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
     \\ disch_then (qspec_then `elist_globals [x]` mp_tac) \\ simp [] \\ strip_tac
     \\ fsrw_tac [bagLib.SBAG_SOLVE_ss] [BAG_DISJOINT_SYM]
     \\ fs [inlD_case_eq] \\ rveq
     \\ fsrw_tac [bagLib.SBAG_SOLVE_ss] [BAG_DISJOINT_SYM]
-    THEN1 metis_tac [subspt_trans]
-    THEN1 metis_tac [subspt_trans]
+    THEN1 metis_tac [SUBMAP_TRANS]
+    THEN1 metis_tac [SUBMAP_TRANS]
     \\ imp_res_tac known_sing_EQ_E \\ rveq \\ fs [] \\ rveq
     \\ last_x_assum (mp_then (Pos hd) mp_tac known_preserves_esgc_free) \\ simp [] \\ strip_tac
     \\ drule decide_inline_inlD_LetInline_sgc_free \\ simp [] \\ strip_tac
@@ -3110,7 +3112,7 @@ Proof
     \\ rpt (pairarg_tac \\ fs [])
     \\ fs [bool_case_eq]
     \\ fsrw_tac [bagLib.SBAG_SOLVE_ss] []
-    \\ metis_tac [subspt_trans])
+    \\ metis_tac [SUBMAP_TRANS])
   THEN1
    (imp_res_tac set_globals_empty_esgc_free
     \\ fs [EVERY_REPLICATE])
@@ -3195,7 +3197,7 @@ QED
 val say = say0 "known_correct0";
 
 Theorem known_correct0[local]:
-   (!xs env1full (s0:(val_approx num_map#'c,'ffi) closSem$state) res1 s env1 xenv1
+   (!xs env1full (s0:((num |-> val_approx)#'c,'ffi) closSem$state) res1 s env1 xenv1
      env2 xenv2 t0 c g0 g aenv eas.
       evaluate (xs, env1full, s0) = (res1, s) /\
       known c xs aenv g0 = (eas, g) /\
@@ -3212,8 +3214,8 @@ Theorem known_correct0[local]:
       globals_approx_sgc_free g0 /\
       EVERY val_approx_sgc_free aenv /\
       state_globals_approx s0 (next_g s0) /\
-      subspt g0 g /\ subspt g (next_g s0) /\
-      oracle_gapprox_subspt s0.compile_oracle /\
+      g0 SUBMAP g /\ g SUBMAP next_g s0 /\
+      oracle_gapprox_SUBMAP s0.compile_oracle /\
       fv_max (LENGTH env1) xs /\
       LIST_REL (v_rel c (next_g s0)) env1 env2 /\
       unique_set_globals xs s0.compile_oracle /\
@@ -3227,7 +3229,7 @@ Theorem known_correct0[local]:
         state_globals_approx s (next_g s) /\
         is_state_oracle (compile_inc c) s.compile_oracle /\
         oracle_gapprox_disjoint (next_g s) s.compile_oracle) /\
-   (!lopt1 f1 args1 (s0:(val_approx num_map#'c,'ffi) closSem$state) res1 s lopt2 f2 args2 t0 c argsopt.
+   (!lopt1 f1 args1 (s0:((num |-> val_approx)#'c,'ffi) closSem$state) res1 s lopt2 f2 args2 t0 c argsopt.
       evaluate_app lopt1 f1 args1 s0 = (res1, s) /\
       v_rel_app c (next_g s0) f1 f2 argsopt /\
       oracle_gapprox_disjoint (next_g s0) s0.compile_oracle /\
@@ -3240,7 +3242,7 @@ Theorem known_correct0[local]:
       LIST_REL (v_rel c (next_g s0)) args1 args2 /\
       state_rel c (next_g s0) s0 t0 /\
       state_globals_approx s0 (next_g s0) /\
-      oracle_gapprox_subspt s0.compile_oracle /\
+      oracle_gapprox_SUBMAP s0.compile_oracle /\
       loptrel f2 (LENGTH args1) lopt1 lopt2 /\
       (IS_SOME argsopt ==> argsopt = SOME args1 /\ args1 <> [] /\ ?exp env. dest_closure s0.max_app lopt1 f1 args1 = SOME (Full_app exp env [])) /\
       res1 <> Rerr (Rabort Rtype_error) ==>
@@ -3266,12 +3268,12 @@ Proof
     \\ rpt (pairarg_tac \\ fs []) \\ rveq
     \\ imp_res_tac unique_set_globals_subexps \\ fs []
     \\ rename1 `known _ [_] _ g0 = (_, g1)`
-    \\ `subspt g0 g1 ∧ subspt g1 g`
-       by (irule subspt_known_elist_globals
+    \\ `g0 SUBMAP g1 ∧ g1 SUBMAP g`
+       by (irule SUBMAP_known_elist_globals
            \\ simp [] \\ rpt (goal_assum drule)
            \\ fs [unique_set_globals_def,
                   elist_globals_append, BAG_ALL_DISTINCT_BAG_UNION])
-    \\ `subspt g1 (next_g s0)` by metis_tac [subspt_trans]
+    \\ `g1 SUBMAP next_g s0` by metis_tac [SUBMAP_TRANS]
     \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
     \\ disch_then (qspec_then `xenv2` mp_tac)
     \\ reverse (fs [result_case_eq]) \\ rveq \\ fs []
@@ -3291,27 +3293,27 @@ Proof
     \\ impl_tac THEN1 (fs [unique_set_globals_def, elist_globals_append, AC ASSOC_BAG_UNION COMM_BAG_UNION])
     \\ strip_tac
     (**)
-    \\ `subspt (next_g s0) (next_g s1)`
-       by (simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
-    \\ `subspt g (next_g s1)` by metis_tac [subspt_trans]
+    \\ `next_g s0 SUBMAP next_g s1`
+       by (simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
+    \\ `g SUBMAP next_g s1` by metis_tac [SUBMAP_TRANS]
     \\ `state_oracle_mglobals_disjoint s1`
        by (match_mp_tac state_oracle_mglobals_disjoint_evaluate_suff
            \\ goal_assum drule \\ simp [])
-    \\ `oracle_gapprox_subspt s1.compile_oracle`
-       by (simp [oracle_gapprox_subspt_shift_seq])
+    \\ `oracle_gapprox_SUBMAP s1.compile_oracle`
+       by (simp [oracle_gapprox_SUBMAP_shift_seq])
     \\ rfs []
     \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
     \\ disch_then (qspecl_then [`env2`, `xenv2`] mp_tac)
-    \\ impl_tac THEN1 (conj_tac THEN1 metis_tac [v_rel_LIST_REL_subspt]
+    \\ impl_tac THEN1 (conj_tac THEN1 metis_tac [v_rel_LIST_REL_SUBMAP]
                        \\ fs [result_case_eq])
     \\ fs [result_case_eq] \\ rveq \\ fs []
     \\ strip_tac \\ fs [] \\ rveq
     \\ imp_res_tac known_sing_EQ_E \\ rveq \\ fs []
     \\ imp_res_tac evaluate_SING \\ rveq \\ fs []
-    \\ `subspt (next_g s1) (next_g s)`
+    \\ `next_g s1 SUBMAP next_g s`
        by (imp_res_tac evaluate_IMP_shift_seq
-           \\ simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
-    \\ metis_tac [v_rel_subspt])
+           \\ simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
+    \\ metis_tac [v_rel_SUBMAP])
   THEN1
    (say "Var"
     \\ fs [known_def] \\ rveq \\ fs []
@@ -3325,14 +3327,14 @@ Proof
     \\ rename1 `known _ [x1] _ g0 = (_, g1)`
     \\ rename1 `known _ [x2] _ g1 = (eas2, g2)`
     \\ rename1 `known _ [x3] _ g2 = (eas3, g)`
-    \\ patresolve `subspt g0 g` (el 3) subspt_known_elist_globals
+    \\ patresolve `g0 SUBMAP g` (el 3) SUBMAP_known_elist_globals
     \\ disch_then drule
     \\ disch_then (qspecl_then [`[x2;x3]`, `aenv`] mp_tac)
     \\ simp [known_def]
     \\ impl_tac THEN1 (imp_res_tac unique_set_globals_IMP_es_distinct_elist_globals
                        \\ fs [BAG_ALL_DISTINCT_BAG_UNION, BAG_DISJOINT_SYM])
     \\ strip_tac
-    \\ `subspt g1 (next_g s0)` by metis_tac [subspt_trans]
+    \\ `g1 SUBMAP next_g s0` by metis_tac [SUBMAP_TRANS]
     \\ fs [evaluate_def, pair_case_eq]
     \\ imp_res_tac known_sing_EQ_E
     \\ imp_res_tac unique_set_globals_subexps
@@ -3341,8 +3343,8 @@ Proof
     \\ disch_then (qspec_then `xenv2` mp_tac)
     \\ fs [result_case_eq]
     \\ strip_tac \\ rveq \\ fs []
-    \\ `subspt g1 g2 /\ subspt g2 g`
-       by (irule subspt_known_elist_globals
+    \\ `g1 SUBMAP g2 /\ g2 SUBMAP g`
+       by (irule SUBMAP_known_elist_globals
            \\ simp [] \\ rpt (goal_assum drule)
            \\ fs [unique_set_globals_def,
                   elist_globals_append, BAG_ALL_DISTINCT_BAG_UNION])
@@ -3357,8 +3359,8 @@ Proof
        by (irule state_oracle_mglobals_disjoint_evaluate_suff
            \\ goal_assum (first_assum o mp_then (Pat `closSem$evaluate`) mp_tac)
            \\ simp [])
-    \\ `subspt (next_g s0) (next_g s1)`
-       by simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt]
+    \\ `next_g s0 SUBMAP next_g s1`
+       by simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt]
     \\ fs [bool_case_eq] \\ rveq \\ fs []
     THEN
      (
@@ -3366,7 +3368,7 @@ Proof
       \\ rpt (disch_then drule \\ simp [])
       \\ simp [co_every_Fn_vs_NONE_shift_seq,
                oracle_state_sgc_free_shift_seq,
-               oracle_gapprox_subspt_shift_seq,
+               oracle_gapprox_SUBMAP_shift_seq,
                unique_set_globals_shift_seq]
       \\ rename1 `evaluate ([x_taken_branch], _, s1)`
       \\ patresolve `evaluate ([x1], _, _) = _` hd mglobals_disjoint_evaluate
@@ -3381,7 +3383,7 @@ Proof
       \\ simp []
       \\ disch_then (qspecl_then [`env2`, `xenv2`] mp_tac)
       \\ impl_tac
-      THEN1 metis_tac [subspt_trans, v_rel_LIST_REL_subspt]
+      THEN1 metis_tac [SUBMAP_TRANS, v_rel_LIST_REL_SUBMAP]
       \\ strip_tac \\ fs []))
   THEN1
    (say "Let"
@@ -3392,16 +3394,16 @@ Proof
     \\ rename1 `Let tr _ _`
     \\ rename1 `evaluate (xs, _, s0) = (_, s1)`
     \\ imp_res_tac unique_set_globals_subexps \\ fs []
-    \\ patresolve `subspt g0 g` (el 3) subspt_known_elist_globals
+    \\ patresolve `g0 SUBMAP g` (el 3) SUBMAP_known_elist_globals
     \\ rpt (disch_then drule)
     \\ impl_tac THEN1 (imp_res_tac unique_set_globals_IMP_es_distinct_elist_globals
                        \\ fs [BAG_ALL_DISTINCT_BAG_UNION, BAG_DISJOINT_SYM])
     \\ strip_tac
-    \\ `subspt g1 (next_g s0)` by metis_tac [subspt_trans]
-    \\ `subspt (next_g s0) (next_g s1) /\ subspt (next_g s1) (next_g s)`
+    \\ `g1 SUBMAP next_g s0` by metis_tac [SUBMAP_TRANS]
+    \\ `next_g s0 SUBMAP next_g s1 /\ next_g s1 SUBMAP next_g s`
        by (fs [result_case_eq] \\ rveq
            \\ imp_res_tac evaluate_IMP_shift_seq
-           \\ fs [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
+           \\ fs [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
     \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
     \\ disch_then (qspec_then `xenv2` mp_tac)
     \\ fs [result_case_eq] \\ rveq \\ strip_tac \\ fs [] \\ rveq \\ simp [PULL_EXISTS]
@@ -3412,15 +3414,15 @@ Proof
     \\ fs [unique_set_globals_shift_seq,
            co_every_Fn_vs_NONE_shift_seq,
            oracle_state_sgc_free_shift_seq,
-           oracle_gapprox_subspt_shift_seq]
+           oracle_gapprox_SUBMAP_shift_seq]
     \\ imp_res_tac evaluate_IMP_LENGTH \\ fs []
     \\ patresolve `known _ xs _ _ = _` hd known_preserves_esgc_free
     \\ simp [] \\ strip_tac
     \\ patresolve `evaluate (xs, _, _) = _` (el 2) known_correct_approx
     \\ rpt (disch_then drule \\ simp [])
-    \\ impl_tac THEN1 metis_tac [state_globals_approx_subspt, oracle_gapprox_disjoint_subspt]
+    \\ impl_tac THEN1 metis_tac [state_globals_approx_SUBMAP, oracle_gapprox_disjoint_SUBMAP]
     \\ strip_tac \\ rveq \\ fs []
-    \\ `subspt g (next_g s1)` by metis_tac [subspt_trans]
+    \\ `g SUBMAP next_g s1` by metis_tac [SUBMAP_TRANS]
     \\ simp [] \\ disch_then match_mp_tac
     \\ qexists_tac `vs ++ env1`
     \\ qexists_tac `xenv1`
@@ -3432,7 +3434,7 @@ Proof
            \\ goal_assum drule
            \\ fs [unique_set_globals_def, BAG_ALL_DISTINCT_BAG_UNION, elist_globals_append])
     \\ simp []
-    \\ metis_tac [EVERY2_APPEND_suff, v_rel_LIST_REL_subspt])
+    \\ metis_tac [EVERY2_APPEND_suff, v_rel_LIST_REL_SUBMAP])
   THEN1
    (say "Raise"
     \\ fs [known_def] \\ rpt (pairarg_tac \\ fs []) \\ rveq
@@ -3452,16 +3454,16 @@ Proof
     \\ fs [evaluate_def, pair_case_eq]
     \\ rename1 `evaluate ([x1], _, s0) = (_, s1)`
     \\ imp_res_tac unique_set_globals_subexps \\ fs []
-    \\ patresolve `subspt g0 g` (el 3) subspt_known_elist_globals
+    \\ patresolve `g0 SUBMAP g` (el 3) SUBMAP_known_elist_globals
     \\ rpt (disch_then drule)
     \\ impl_tac THEN1 (imp_res_tac unique_set_globals_IMP_es_distinct_elist_globals
                        \\ fs [BAG_ALL_DISTINCT_BAG_UNION, BAG_DISJOINT_SYM])
     \\ strip_tac
-    \\ `subspt (next_g s0) (next_g s1)`
+    \\ `next_g s0 SUBMAP next_g s1`
        by (fs [result_case_eq] \\ rveq
            \\ imp_res_tac evaluate_IMP_shift_seq
-           \\ fs [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
-    \\ `subspt g1 (next_g s0) /\ subspt g (next_g s1)` by metis_tac [subspt_trans]
+           \\ fs [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
+    \\ `g1 SUBMAP next_g s0 /\ g SUBMAP next_g s1` by metis_tac [SUBMAP_TRANS]
     \\ imp_res_tac known_sing_EQ_E \\ rveq \\ fs [] \\ rveq
     \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
     \\ disch_then (qspec_then `xenv2` mp_tac)
@@ -3473,7 +3475,7 @@ Proof
     \\ fs [unique_set_globals_shift_seq,
            co_every_Fn_vs_NONE_shift_seq,
            oracle_state_sgc_free_shift_seq,
-           oracle_gapprox_subspt_shift_seq]
+           oracle_gapprox_SUBMAP_shift_seq]
     \\ simp [PULL_EXISTS]
     \\ disch_then match_mp_tac \\ simp []
     \\ `env1 ⧺ xenv1 = env1 ⧺ xenv1` by simp []
@@ -3489,7 +3491,7 @@ Proof
                    elist_globals_append, BAG_DISJOINT_SYM])
     \\ patresolve `known _ [x1] _ _ = _` hd known_preserves_esgc_free
     \\ simp [] \\ strip_tac
-    \\ metis_tac [v_rel_LIST_REL_subspt])
+    \\ metis_tac [v_rel_LIST_REL_SUBMAP])
   THEN1
    (say "Op"
     \\ fs [known_def, evaluate_def]
@@ -3497,13 +3499,13 @@ Proof
     \\ rename1 `known _ _ _ g0 = (_, g1)`
     \\ imp_res_tac unique_set_globals_subexps \\ fs []
     \\ fs [pair_case_eq]
-    \\ drule subspt_known_op_elist_globals
+    \\ drule SUBMAP_known_op_elist_globals
     \\ rpt (disch_then drule)
     \\ impl_tac >- (
       imp_res_tac unique_set_globals_IMP_es_distinct_elist_globals
       \\ fs [BAG_ALL_DISTINCT_BAG_UNION])
     \\ strip_tac
-    \\ `subspt g1 (next_g s0)` by metis_tac [subspt_trans]
+    \\ `g1 SUBMAP next_g s0` by metis_tac [SUBMAP_TRANS]
     \\ rename [`isGlobal opn`, `gO_destApx apx`]
     \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
     \\ disch_then (qspec_then `xenv2` mp_tac)
@@ -3575,26 +3577,26 @@ Proof
                  \\ qexists_tac `OPTREL (v_rel c (FST cfg))` \\ rw []
                  \\ irule OPTREL_MONO
                  \\ qexists_tac `v_rel c (FST cfg)` \\ rw []
-                 \\ irule v_rel_subspt
+                 \\ irule v_rel_SUBMAP
                  \\ qexists_tac `FST cfg` \\ simp []
                  \\ imp_res_tac evaluate_IMP_shift_seq
                  \\ fs [shift_seq_def]
                  \\ rename1 `s0.compile_oracle kk1 = (cfg, _, _)`
-                 \\ drule oracle_gapprox_subspt_alt
+                 \\ drule oracle_gapprox_SUBMAP_alt
                  \\ disch_then (qspec_then `kk1` mp_tac)
                  \\ simp [])
           \\ irule fmap_rel_mono
           \\ goal_assum (first_assum o mp_then Any mp_tac) \\ rw[]
-          \\ irule ref_rel_subspt
+          \\ irule ref_rel_SUBMAP
           \\ goal_assum (first_assum o mp_then Any mp_tac) \\ rw[]
           \\ fs[state_cc_def]
           \\ pairarg_tac \\ fs[]
           \\ pairarg_tac \\ fs[]
           \\ fs[CaseEq"option",CaseEq"prod"] \\ rw[]
-          \\ drule_then drule oracle_gapprox_subspt_evaluate
+          \\ drule_then drule oracle_gapprox_SUBMAP_evaluate
           \\ rw []
           \\ drule_then (qspecl_then [`0`, `1`] mp_tac)
-              oracle_gapprox_subspt_alt
+              oracle_gapprox_SUBMAP_alt
           \\ simp [])
         \\ conj_tac
         THEN1
@@ -3661,24 +3663,24 @@ Proof
                \\ goal_assum (first_x_assum o mp_then Any mp_tac) \\ rw []
                \\ irule OPTREL_MONO
                \\ goal_assum (first_x_assum o mp_then Any mp_tac) \\ rw []
-               \\ irule v_rel_subspt
+               \\ irule v_rel_SUBMAP
                \\ goal_assum (first_x_assum o mp_then Any mp_tac) \\ rw []
                \\ imp_res_tac evaluate_IMP_shift_seq
                \\ fs [shift_seq_def]
                \\ rename1 `s0.compile_oracle kk1 = (cfg, _, _)`
-               \\ drule oracle_gapprox_subspt_alt
+               \\ drule oracle_gapprox_SUBMAP_alt
                \\ disch_then (qspec_then `kk1` mp_tac)
                \\ simp [])
         \\ irule fmap_rel_mono
         \\ goal_assum (first_x_assum o mp_then Any mp_tac) \\ rw []
-        \\ irule ref_rel_subspt
+        \\ irule ref_rel_SUBMAP
         \\ goal_assum (first_x_assum o mp_then Any mp_tac) \\ rw []
         \\ fs[state_cc_def]
         \\ rpt (pairarg_tac \\ fs[])
         \\ fs[CaseEq"option",CaseEq"prod"] \\ rw[]
         \\ fs[compile_inc_def]
         \\ pairarg_tac \\ fs[] \\ rveq
-        \\ drule known_subspt
+        \\ drule known_SUBMAP
         \\ fs[ssgc_free_def]
         \\ fs[oracle_state_sgc_free_def]
         \\ qpat_x_assum`∀n. globals_approx_sgc_free _`(qspec_then`kk`mp_tac)
@@ -3719,15 +3721,15 @@ Proof
       THEN1
        (patresolve `evaluate (_, _, s0) = _` (el 2) known_correct_approx
         \\ rpt (disch_then drule \\ simp [])
-        \\ impl_tac THEN1 metis_tac [state_globals_approx_subspt, oracle_gapprox_disjoint_subspt]
+        \\ impl_tac THEN1 metis_tac [state_globals_approx_SUBMAP, oracle_gapprox_disjoint_SUBMAP]
         \\ simp [] \\ strip_tac
         \\ irule state_globals_approx_known_mglobals_disjoint
         \\ fs [next_g_def] \\ goal_assum drule \\ simp []
         \\ fs [state_oracle_mglobals_disjoint_def, mglobals_disjoint_def]
         \\ metis_tac [FST, SND])
-      THEN1 simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt]
-      THEN1 simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt]
-      THEN1 simp [oracle_gapprox_subspt_shift_seq]
+      THEN1 simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt]
+      THEN1 simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt]
+      THEN1 simp [oracle_gapprox_SUBMAP_shift_seq]
       THEN1
        (qpat_x_assum `unique_set_globals _ s0.compile_oracle` mp_tac
         \\ `exps1 = FST (SND ((shift_seq kk s0.compile_oracle) 0))` by fs [shift_seq_def]
@@ -3806,13 +3808,13 @@ Proof
             \\ qpat_x_assum `evaluate (_,_,s0) = _` assume_tac
             \\ drule evaluate_IMP_shift_seq \\ rw [] \\ gvs []
             \\ gvs [shift_seq_def]
-            \\ drule (iffLR oracle_gapprox_subspt_add)
+            \\ drule (iffLR oracle_gapprox_SUBMAP_add)
             \\ disch_then $ qspecl_then [`0`, `k`] assume_tac \\ gvs []
-            \\ imp_res_tac subspt_trans)
+            \\ imp_res_tac SUBMAP_TRANS)
           >- (
             qpat_x_assum `evaluate (_,_,s0) = _` assume_tac
             \\ drule evaluate_IMP_shift_seq \\ rw []
-            \\ gvs [oracle_gapprox_subspt_shift_seq])
+            \\ gvs [oracle_gapprox_SUBMAP_shift_seq])
           >- (
             gvs [AppUnit_def, fv_max_def] \\ rw []
             \\ CCONTR_TAC
@@ -3877,13 +3879,13 @@ Proof
             \\ qpat_x_assum `evaluate (_,_,s0) = _` assume_tac
             \\ drule evaluate_IMP_shift_seq \\ rw [] \\ gvs []
             \\ gvs [shift_seq_def]
-            \\ drule (iffLR oracle_gapprox_subspt_add)
+            \\ drule (iffLR oracle_gapprox_SUBMAP_add)
             \\ disch_then $ qspecl_then [`0`, `k`] assume_tac \\ gvs []
-            \\ imp_res_tac subspt_trans)
+            \\ imp_res_tac SUBMAP_TRANS)
           >- (
             qpat_x_assum `evaluate (_,_,s0) = _` assume_tac
             \\ drule evaluate_IMP_shift_seq \\ rw []
-            \\ gvs [oracle_gapprox_subspt_shift_seq])
+            \\ gvs [oracle_gapprox_SUBMAP_shift_seq])
           >- (
             gvs [AppUnit_def, fv_max_def] \\ rw []
             \\ CCONTR_TAC
@@ -3911,10 +3913,10 @@ Proof
       \\ imp_res_tac known_LENGTH_EQ_E \\ fs [LENGTH_NIL_SYM] \\ rveq
       \\ fs [evaluate_def, do_app_def,do_int_app_def] \\ rveq \\ fs []
       \\ fs [case_eq_thms, pair_case_eq] \\ rveq \\ fs [] \\ rveq \\ fs []
-      \\ rename1 `lookup nn gg`
-      \\ Cases_on `lookup nn gg` \\ fs [] \\ rveq
-      \\ `state_globals_approx s gg` by metis_tac [state_globals_approx_subspt]
-      \\ imp_res_tac subspt_lookup \\ fs []
+      \\ rename1 `FLOOKUP gg nn`
+      \\ Cases_on `FLOOKUP gg nn` \\ fs [] \\ rveq
+      \\ `state_globals_approx s gg` by metis_tac [state_globals_approx_SUBMAP]
+      \\ imp_res_tac SUBMAP_FLOOKUP_EQN \\ fs []
       \\ fs [state_globals_approx_def] \\ res_tac
       \\ fs [])
     THEN1
@@ -3941,7 +3943,7 @@ Proof
       \\ drule known_correct_approx
       \\ disch_then drule \\ simp []
       \\ `state_globals_approx s0 g0 ∧ oracle_gapprox_disjoint g0 s0.compile_oracle`
-         by metis_tac [state_globals_approx_subspt, oracle_gapprox_disjoint_subspt]
+         by metis_tac [state_globals_approx_SUBMAP, oracle_gapprox_disjoint_SUBMAP]
       \\ simp [] \\ strip_tac
       \\ TRY (strip_tac \\ gvs [])
       \\ qpat_assum `do_app _ _ s1 = _` (mp_then Any mp_tac known_op_correct_approx)
@@ -3966,12 +3968,12 @@ Proof
       \\ rw [] \\ fs [] \\ rw []
       \\ rename1 `val_approx_val (SND ea1) v`
       \\ PairCases_on `ea1` \\ fs []
-      \\ `?aaa. lookup k g = SOME aaa /\ ea11 ◁ aaa`
-         by (fs [known_op_def, option_case_eq] \\ rw [])
+      \\ `?aaa. FLOOKUP g k = SOME aaa /\ ea11 ◁ aaa`
+         by (fs [known_op_def, option_case_eq] \\ rw [FLOOKUP_UPDATE])
       \\ imp_res_tac evaluate_IMP_shift_seq
-      \\ `subspt (next_g s0) (next_g s1)` by (simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
-      \\ `subspt g (next_g s1)` by metis_tac [next_g_def, subspt_trans]
-      \\ pop_assum (fn th => assume_tac (SIMP_RULE (srw_ss()) [next_g_def, subspt_def, domain_lookup, PULL_EXISTS] th))
+      \\ `next_g s0 SUBMAP next_g s1` by (simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
+      \\ `g SUBMAP next_g s1` by metis_tac [next_g_def, SUBMAP_TRANS]
+      \\ pop_assum (fn th => assume_tac (SIMP_RULE (srw_ss()) [next_g_def, SUBMAP_FLOOKUP_EQN, PULL_EXISTS] th))
       \\ res_tac \\ rfs []))
   THEN1
    (say "Fn"
@@ -4034,7 +4036,7 @@ Proof
     \\ qexists_tac `g0`
     \\ qexists_tac `g0`
     \\ simp [EVERY_REPLICATE]
-    \\ `subspt g0 (next_g s0)` by metis_tac [subspt_trans]
+    \\ `g0 SUBMAP next_g s0` by metis_tac [SUBMAP_TRANS]
     \\ qmatch_goalsub_abbrev_tac `(FST (HD (FST knownfn)))`
     \\ `∃ebody apx g0'. knownfn = ([(ebody,apx)],g0')` by metis_tac [known_sing]
     \\ simp []
@@ -4066,12 +4068,12 @@ Proof
     \\ Cases_on `LENGTH xs > 0` \\ fs []
     \\ fs [pair_case_eq]
     \\ rename1 `evaluate (_, _ s0) = (_, s1)`
-    \\ `subspt g0 g1 ∧ subspt g1 g`
-       by (irule subspt_known_elist_globals
+    \\ `g0 SUBMAP g1 ∧ g1 SUBMAP g`
+       by (irule SUBMAP_known_elist_globals
            \\ simp [] \\ rpt (goal_assum drule)
            \\ fs [unique_set_globals_def, elist_globals_append,
                   BAG_ALL_DISTINCT_BAG_UNION, BAG_DISJOINT_SYM])
-    \\ `subspt g1 (next_g s0)` by metis_tac [subspt_trans]
+    \\ `g1 SUBMAP next_g s0` by metis_tac [SUBMAP_TRANS]
     \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
     \\ disch_then (qspec_then `xenv2` mp_tac)
     \\ impl_tac THEN1 fs [result_case_eq] \\ strip_tac
@@ -4084,13 +4086,13 @@ Proof
     \\ simp [] \\ strip_tac
     \\ patresolve `evaluate (_, _, s0) = _` (el 2) known_correct_approx
     \\ disch_then drule \\ simp []
-    \\ `subspt g0 (next_g s0)` by metis_tac [subspt_trans]
-    \\ `subspt (next_g s0) (next_g s1)`
-       by (simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
-    \\ `subspt g (next_g s1)` by metis_tac [subspt_trans]
-    \\ `oracle_gapprox_subspt s1.compile_oracle` by simp [oracle_gapprox_subspt_shift_seq]
+    \\ `g0 SUBMAP next_g s0` by metis_tac [SUBMAP_TRANS]
+    \\ `next_g s0 SUBMAP next_g s1`
+       by (simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
+    \\ `g SUBMAP next_g s1` by metis_tac [SUBMAP_TRANS]
+    \\ `oracle_gapprox_SUBMAP s1.compile_oracle` by simp [oracle_gapprox_SUBMAP_shift_seq]
     \\ rfs []
-    \\ impl_tac THEN1 metis_tac [state_globals_approx_subspt, oracle_gapprox_disjoint_subspt]
+    \\ impl_tac THEN1 metis_tac [state_globals_approx_SUBMAP, oracle_gapprox_disjoint_SUBMAP]
     \\ strip_tac
     \\ `state_oracle_mglobals_disjoint s1`
        by (match_mp_tac state_oracle_mglobals_disjoint_evaluate_suff
@@ -4118,7 +4120,7 @@ Proof
           irule LIST_REL_mono
           \\ goal_assum(first_assum o mp_then Any mp_tac)
           \\ rw[]
-          \\ irule v_rel_subspt
+          \\ irule v_rel_SUBMAP
           \\ goal_assum(first_assum o mp_then Any mp_tac)
           \\ fs[] )
         \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
@@ -4133,15 +4135,15 @@ Proof
         \\ patresolve `evaluate ([_], _, s1) = _` (el 2) known_correct_approx
         \\ disch_then drule \\ simp []
         \\ fs [unique_set_globals_shift_seq]
-        \\ `subspt g1 (next_g s1)` by metis_tac [subspt_trans]
-        \\ impl_tac THEN1 metis_tac [state_globals_approx_subspt, oracle_gapprox_disjoint_subspt]
+        \\ `g1 SUBMAP next_g s1` by metis_tac [SUBMAP_TRANS]
+        \\ impl_tac THEN1 metis_tac [state_globals_approx_SUBMAP, oracle_gapprox_disjoint_SUBMAP]
         \\ strip_tac \\ rveq \\ fs [] \\ rveq
         \\ qmatch_assum_abbrev_tac `evaluate_app _ lhclos _ _ = _`
         \\ rename1 `evaluate (_, _, s0) = (Rval args, _)`
         \\ qmatch_goalsub_abbrev_tac `evaluate (_, _ ++ [fnclos] ++ env2 ++ xenv2, _)`
-        \\ `subspt (next_g s1) (next_g s2)` by (
+        \\ `next_g s1 SUBMAP next_g s2` by (
              simp[next_g_def, shift_seq_def]
-             \\ irule oracle_gapprox_subspt_alt
+             \\ irule oracle_gapprox_SUBMAP_alt
              \\ fs[] )
         \\ `v_rel_app c (next_g s2) lhclos (Closure (SOME m) [] ([fnclos] ++ env2 ++ xenv2) (LENGTH xs) ebody) (SOME args)`
            by (fs [Abbr `lhclos`, v_rel_app_def]
@@ -4155,7 +4157,7 @@ Proof
                \\ `g = gdead` by (match_mp_tac known_unchanged_globals
                                   \\ asm_exists_tac \\ simp [])
                \\ rw []
-               \\ metis_tac [subspt_trans])
+               \\ metis_tac [SUBMAP_TRANS])
         \\ first_x_assum drule (* inst. evaluate_app i.h. *)
         \\ `state_oracle_mglobals_disjoint s2` by (
           irule state_oracle_mglobals_disjoint_evaluate_suff
@@ -4166,13 +4168,13 @@ Proof
           irule LIST_REL_mono
           \\ goal_assum(first_assum o mp_then Any mp_tac)
           \\ rw[]
-          \\ irule v_rel_subspt
+          \\ irule v_rel_SUBMAP
           \\ goal_assum(first_assum o mp_then Any mp_tac)
           \\ fs[] )
         \\ imp_res_tac nil_unique_set_globals
         \\ simp [oracle_state_sgc_free_shift_seq,
                  co_every_Fn_vs_NONE_shift_seq,
-                 oracle_gapprox_subspt_shift_seq,
+                 oracle_gapprox_SUBMAP_shift_seq,
                  unique_set_globals_shift_seq]
         \\ rpt (disch_then drule \\ simp [] )
         \\ disch_then (qspec_then `SOME m` mp_tac)
@@ -4211,30 +4213,30 @@ Proof
           irule LIST_REL_mono
           \\ goal_assum(first_assum o mp_then Any mp_tac)
           \\ rw[]
-          \\ irule v_rel_subspt
+          \\ irule v_rel_SUBMAP
           \\ goal_assum(first_assum o mp_then Any mp_tac)
           \\ fs[])
         \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
         \\ disch_then (qspec_then `xenv2` mp_tac)
         \\ impl_tac THEN1 (fs [result_case_eq]
-                           \\ metis_tac [v_rel_LIST_REL_subspt, subspt_trans])
+                           \\ metis_tac [v_rel_LIST_REL_SUBMAP, SUBMAP_TRANS])
         \\ strip_tac
         \\ reverse (fs [result_case_eq]) \\ rveq \\ fs [] \\ rveq
         THEN1 (rename1 `evaluate ([x1], _, _) = (Rerr err_res, _)`
-               \\ drule (pure_correct |> GEN_ALL |> INST_TYPE [``:'c`` |-> ``:val_approx num_map#'c``])
+               \\ drule (pure_correct |> GEN_ALL |> INST_TYPE [``:'c`` |-> ``:(num |-> val_approx)#'c``])
                \\ disch_then (qspecl_then [`s1`, `env1 ++ xenv1`] mp_tac)
                \\ simp [] \\ strip_tac \\ Cases_on `err_res` \\ fs [])
-        \\ `subspt (next_g s1) (next_g s2)`
+        \\ `next_g s1 SUBMAP next_g s2`
            by (fs [result_case_eq]
                \\ imp_res_tac evaluate_IMP_shift_seq
-               \\ simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
+               \\ simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
         \\ patresolve `evaluate (_, _, s1) = _` hd evaluate_changed_globals
         \\ simp [] \\ strip_tac \\ fs []
         \\ imp_res_tac evaluate_SING \\ rveq \\ fs []
         \\ patresolve `evaluate (_, _, s1) = _` (el 2) known_correct_approx
         \\ rpt (disch_then drule \\ simp [])
         \\ simp [unique_set_globals_shift_seq]
-        \\ impl_tac THEN1 metis_tac [oracle_gapprox_disjoint_subspt, subspt_trans]
+        \\ impl_tac THEN1 metis_tac [oracle_gapprox_disjoint_SUBMAP, SUBMAP_TRANS]
         \\ strip_tac \\ rveq
         \\ rename1 `known (dec_inline_factor _) [body] _ g = ([(ebody, abody)], gdead)`
         \\ qmatch_assum_abbrev_tac `v_rel _ _ lhclos _`
@@ -4250,18 +4252,18 @@ Proof
                \\ simp [] \\ strip_tac
                \\ `g = gdead` by (match_mp_tac known_unchanged_globals
                                   \\ asm_exists_tac \\ simp [])
-               \\ rveq \\ metis_tac [subspt_trans])
+               \\ rveq \\ metis_tac [SUBMAP_TRANS])
         \\ first_x_assum drule (* inst. evaluate_app i.h. *)
         \\ imp_res_tac nil_unique_set_globals
         \\ simp [oracle_state_sgc_free_shift_seq,
                  co_every_Fn_vs_NONE_shift_seq,
-                 oracle_gapprox_subspt_shift_seq,
+                 oracle_gapprox_SUBMAP_shift_seq,
                  unique_set_globals_shift_seq]
         \\ `state_oracle_mglobals_disjoint s2` by (
           irule state_oracle_mglobals_disjoint_evaluate_suff
           \\ goal_assum(first_assum o mp_then (Pat`closSem$evaluate`) mp_tac)
           \\ fs[unique_set_globals_shift_seq] )
-        \\ patresolve `LIST_REL _ args _` hd v_rel_LIST_REL_subspt
+        \\ patresolve `LIST_REL _ args _` hd v_rel_LIST_REL_SUBMAP
         \\ disch_then (qspec_then `next_g s2` mp_tac) \\ simp [] \\ strip_tac
         \\ rpt (disch_then drule \\ simp [])
         \\ disch_then (qspec_then `SOME m` mp_tac)
@@ -4304,7 +4306,7 @@ Proof
       \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
       \\ disch_then (qspecl_then [`env2`, `xenv2`] mp_tac)
       \\ impl_tac THEN1 (fs [result_case_eq]
-                         \\ metis_tac [v_rel_LIST_REL_subspt, subspt_trans])
+                         \\ metis_tac [v_rel_LIST_REL_SUBMAP, SUBMAP_TRANS])
       \\ strip_tac
       \\ imp_res_tac known_sing_EQ_E
       \\ fs [result_case_eq] \\ rveq \\ fs []
@@ -4315,17 +4317,17 @@ Proof
       \\ simp [] \\ strip_tac \\ fs []
       \\ qexists_tac `NONE` \\ simp [v_rel_app_NONE]
       \\ simp [co_every_Fn_vs_NONE_shift_seq,
-               oracle_gapprox_subspt_shift_seq,
+               oracle_gapprox_SUBMAP_shift_seq,
                oracle_state_sgc_free_shift_seq,
                unique_set_globals_shift_seq]
       \\ `state_oracle_mglobals_disjoint s2`
          by (match_mp_tac state_oracle_mglobals_disjoint_evaluate_suff
              \\ goal_assum drule
              \\ simp [unique_set_globals_shift_seq])
-      \\ `subspt (next_g s1) (next_g s2)`
-         by (simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
+      \\ `next_g s1 SUBMAP next_g s2`
+         by (simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
       \\ simp []
-      \\ conj_tac THEN1 metis_tac [v_rel_LIST_REL_subspt]
+      \\ conj_tac THEN1 metis_tac [v_rel_LIST_REL_SUBMAP]
       \\ patresolve `evaluate (_, _, s1) = _` (el 2) known_correct_approx
       \\ rpt (disch_then drule \\ simp [])
       \\ simp [unique_set_globals_shift_seq]
@@ -4334,7 +4336,7 @@ Proof
        (irule oracle_gapprox_disjoint_shift_seq_unique_set_globals
         \\ goal_assum (first_assum o mp_then (Pat `known`) mp_tac)
         \\ simp []
-        \\ metis_tac [oracle_gapprox_disjoint_subspt])
+        \\ metis_tac [oracle_gapprox_disjoint_SUBMAP])
       \\ strip_tac
       \\ imp_res_tac evaluate_IMP_LENGTH
       \\ simp [loptrel_def]
@@ -4364,7 +4366,7 @@ Proof
       \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
       \\ disch_then (qspecl_then [`env2`, `xenv2`] mp_tac)
       \\ impl_tac THEN1 (fs [result_case_eq]
-                         \\ metis_tac [v_rel_LIST_REL_subspt, subspt_trans])
+                         \\ metis_tac [v_rel_LIST_REL_SUBMAP, SUBMAP_TRANS])
       \\ strip_tac
       \\ imp_res_tac known_sing_EQ_E
       \\ fs [result_case_eq] \\ rveq \\ fs []
@@ -4376,17 +4378,17 @@ Proof
       \\ qexists_tac `NONE`
       \\ simp [v_rel_app_NONE,
                co_every_Fn_vs_NONE_shift_seq,
-               oracle_gapprox_subspt_shift_seq,
+               oracle_gapprox_SUBMAP_shift_seq,
                oracle_state_sgc_free_shift_seq,
                unique_set_globals_shift_seq]
       \\ `state_oracle_mglobals_disjoint s2`
          by (match_mp_tac state_oracle_mglobals_disjoint_evaluate_suff
              \\ goal_assum drule
              \\ simp [unique_set_globals_shift_seq])
-      \\ `subspt (next_g s1) (next_g s2)`
-         by (simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
+      \\ `next_g s1 SUBMAP next_g s2`
+         by (simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
       \\ simp []
-      \\ conj_tac THEN1 metis_tac [v_rel_LIST_REL_subspt]
+      \\ conj_tac THEN1 metis_tac [v_rel_LIST_REL_SUBMAP]
       \\ simp [loptrel_def]))
   THEN1
    (say "Tick"
@@ -4509,12 +4511,12 @@ Proof
           \\ simp [set_globals_empty_unique_set_globals]
           \\ rename1 `evaluate (_, _, state1) = (_, s1)`
           \\ rveq
-          \\ `subspt (next_g state1) (next_g s1) /\ subspt (next_g s1) (next_g s)`
+          \\ `next_g state1 SUBMAP next_g s1 /\ next_g s1 SUBMAP next_g s`
              by (fs [Abbr `state1`, result_case_eq] \\ rveq
                  \\ imp_res_tac evaluate_SING \\ rveq \\ fs []
                  \\ imp_res_tac evaluate_app_IMP_shift_seq
                  \\ imp_res_tac evaluate_IMP_shift_seq \\ fs []
-                 \\ simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
+                 \\ simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
           \\ simp [mglobals_disjoint_def, compile_inc_upd_inline_factor]
           \\ fs [Abbr `fullenv1`]
           \\ impl_tac
@@ -4553,14 +4555,14 @@ Proof
            (rpt conj_tac
             THEN1 (irule EVERY2_APPEND_suff \\ simp []
                    \\ simp [LIST_REL_EL_EQN, EL_REPLICATE])
-            THEN1 metis_tac [state_globals_approx_subspt]
+            THEN1 metis_tac [state_globals_approx_SUBMAP]
             THEN1 fs [mglobals_disjoint_def]
-            THEN1 metis_tac [oracle_gapprox_disjoint_subspt])
+            THEN1 metis_tac [oracle_gapprox_disjoint_SUBMAP])
           \\ strip_tac \\ strip_tac
           \\ simp [EVERY_DROP, EVERY_REVERSE]
           \\ simp [oracle_state_sgc_free_shift_seq,
                    co_every_Fn_vs_NONE_shift_seq,
-                   oracle_gapprox_subspt_shift_seq,
+                   oracle_gapprox_SUBMAP_shift_seq,
                    unique_set_globals_shift_seq]
           \\ simp [loptrel_def]
           \\ simp [v_rel_app_NONE]
@@ -4575,7 +4577,7 @@ Proof
           \\ irule EVERY2_DROP
           \\ irule EVERY2_APPEND_suff
           \\ fs [next_g_def]
-          \\ metis_tac [v_rel_LIST_REL_subspt, v_rel_subspt])
+          \\ metis_tac [v_rel_LIST_REL_SUBMAP, v_rel_SUBMAP])
         \\ rpt (pairarg_tac \\ fs [])
         \\ rename1 `EL ii _`
         \\ qpat_assum `LIST_REL _ fns _` (fn th =>
@@ -4683,8 +4685,8 @@ Proof
                  set_globals_empty_esgc_free,
                  set_globals_empty_unique_set_globals,
                  mglobals_disjoint_def]
-        \\ `state_globals_approx s0 g0` by metis_tac [state_globals_approx_subspt]
-        \\ `oracle_gapprox_disjoint g0 s0.compile_oracle` by metis_tac [oracle_gapprox_disjoint_subspt]
+        \\ `state_globals_approx s0 g0` by metis_tac [state_globals_approx_SUBMAP]
+        \\ `oracle_gapprox_disjoint g0 s0.compile_oracle` by metis_tac [oracle_gapprox_disjoint_SUBMAP]
         \\ simp []
         \\ impl_tac
         THEN1
@@ -4697,7 +4699,7 @@ Proof
         \\ simp [EVERY_DROP, EVERY_REVERSE]
         \\ simp [oracle_state_sgc_free_shift_seq,
                  co_every_Fn_vs_NONE_shift_seq,
-                 oracle_gapprox_subspt_shift_seq,
+                 oracle_gapprox_SUBMAP_shift_seq,
                  unique_set_globals_shift_seq]
         \\ simp [loptrel_def]
         \\ simp [v_rel_app_NONE]
@@ -4712,9 +4714,9 @@ Proof
         \\ irule EVERY2_DROP
         \\ irule EVERY2_APPEND_suff
         \\ simp []
-        \\ `subspt (next_g s0) (next_g s1)`
-           by (simp [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
-        \\ metis_tac [v_rel_LIST_REL_subspt, v_rel_subspt])
+        \\ `next_g s0 SUBMAP next_g s1`
+           by (simp [next_g_def, shift_seq_def, oracle_gapprox_SUBMAP_alt])
+        \\ metis_tac [v_rel_LIST_REL_SUBMAP, v_rel_SUBMAP])
       THEN1 ((* ISSOME argsopt *)
         dsimp [] \\ disj2_tac
         \\ fs [bool_case_eq] \\ rveq \\ fs []
@@ -4879,7 +4881,7 @@ Theorem semantics_known:
    (!n exps aux. SND (co n) = (exps,aux) ==> EVERY esgc_free exps) /\
    every_Fn_vs_NONE xs /\
    co_every_Fn_vs_NONE co /\
-   oracle_gapprox_subspt co /\
+   oracle_gapprox_SUBMAP co /\
    oracle_state_sgc_free co /\
    is_state_oracle (compile_inc c) co /\
    unique_set_globals xs co /\
@@ -4887,7 +4889,7 @@ Theorem semantics_known:
    fv_max 0 xs /\
    FST (FST (co 0)) = g /\
    oracle_gapprox_disjoint g co /\
-   known c xs [] LN = (eas, g) ==>
+   known c xs [] FEMPTY = (eas, g) ==>
    semantics (ffi:'ffi ffi_state) max_app FEMPTY
      (state_co (compile_inc c) co) cc pe (MAP FST eas) =
    semantics (ffi:'ffi ffi_state) max_app FEMPTY
@@ -4906,7 +4908,7 @@ Proof
   \\ impl_tac
   THEN1
    (fs [state_rel_def, initial_state_def, fmap_rel_def]
-    \\ simp [globals_approx_sgc_free_def, lookup_def]
+    \\ simp [globals_approx_sgc_free_def, FLOOKUP_EMPTY]
     \\ simp [state_globals_approx_def, get_global_def]
     \\ simp [ssgc_free_def]
     \\ simp [state_oracle_mglobals_disjoint_def, mglobals_disjoint_def, mapped_globals_def, get_global_def]
@@ -5040,11 +5042,11 @@ Definition known_cc_def:
            (pure_cc clos_ticks$compile_inc
              (pure_cc clos_letop$compile_inc
                (cc:'b clos_cc):'b clos_cc):'b clos_cc)))
-     | NONE      => state_cc (CURRY I) cc :(val_approx num_map # 'b) clos_cc)
+     | NONE      => state_cc (CURRY I) cc :((num |-> val_approx) # 'b) clos_cc)
 End
 
 Definition known_co_def:
-  known_co known_conf (co : (val_approx num_map # 'b) clos_co) =
+  known_co known_conf (co : ((num |-> val_approx) # 'b) clos_co) =
     (case known_conf of
      | SOME kcfg => (pure_co clos_letop$compile_inc o
                        ((pure_co clos_ticks$compile_inc o
@@ -5073,7 +5075,7 @@ Definition known_mk_co_def:
   known_mk_co kc kc' mk =
     add_state_co (if IS_SOME kc then clos_known$compile_inc (THE kc)
         else CURRY I)
-    (option_val_approx_spt kc')
+    (option_val_approx_fmap kc')
     (mk o pure_co_progs (if IS_SOME kc then
           clos_letop$compile_inc
               ∘ (clos_ticks$compile_inc : clos_prog -> clos_prog)
@@ -5088,7 +5090,7 @@ Definition known_co_progs_def:
               ∘ (clos_ticks$compile_inc : clos_prog -> clos_prog)
         else I)
     o state_co_progs (if IS_SOME kc then clos_known$compile_inc (THE kc)
-        else CURRY I) (case kc' of NONE => LN | SOME kcfg => kcfg.val_approx_spt)
+        else CURRY I) (case kc' of NONE => FEMPTY | SOME kcfg => kcfg.val_approx_fmap)
     o pure_co_progs (if IS_SOME kc then clos_fvs$compile_inc else I)
 End
 
@@ -5102,7 +5104,7 @@ Proof
     backendPropsTheory.pure_co_syntax_to_full_oracle,
     backendPropsTheory.state_co_add_state_co,
     known_co_eq_pure_state,
-    option_val_approx_spt_def]
+    option_val_approx_fmap_def]
 QED
 
 Theorem fvs_compile_uncurry:
@@ -5113,7 +5115,7 @@ QED
 
 Theorem syntax_oracle_ok_state_sgc_free:
   syntax_oracle_ok c xs co g ==>
-  known c (fvs_compile xs) [] LN = (ys, g) ==>
+  known c (fvs_compile xs) [] FEMPTY = (ys, g) ==>
   oracle_state_sgc_free co
 Proof
   fs [oracle_state_sgc_free_def, syntax_oracle_ok_def]
@@ -5124,7 +5126,7 @@ Proof
     \\ drule known_preserves_esgc_free
     \\ fs [syntax_ok_def]
     \\ impl_tac \\ fs []
-    \\ fs [globals_approx_sgc_free_def, lookup_def]
+    \\ fs [globals_approx_sgc_free_def, FLOOKUP_EMPTY]
   )
   \\ fs [is_state_oracle_def, fvs_compile_uncurry]
   \\ Cases_on `SND (co n)` \\ fs [compile_inc_def]
@@ -5135,15 +5137,15 @@ Proof
   \\ fs [syntax_ok_def]
 QED
 
-Theorem syntax_oracle_ok_gapprox_subspt:
+Theorem syntax_oracle_ok_gapprox_SUBMAP:
   syntax_oracle_ok c xs co g ==>
-  known c (fvs_compile xs) [] LN = (ys, g) ==>
-  oracle_gapprox_subspt co
+  known c (fvs_compile xs) [] FEMPTY = (ys, g) ==>
+  oracle_gapprox_SUBMAP co
 Proof
   rw []
   \\ imp_res_tac (GEN_ALL syntax_oracle_ok_state_sgc_free)
-  \\ fs [oracle_gapprox_subspt_def, syntax_oracle_ok_def]
-  \\ imp_res_tac state_oracle_domain
+  \\ fs [oracle_gapprox_SUBMAP_def, syntax_oracle_ok_def]
+  \\ imp_res_tac state_oracle_FDOM
   \\ drule monotonic_unique_set_globals
   \\ impl_tac >- fs [syntax_ok_def]
   \\ fs []
@@ -5152,7 +5154,7 @@ Proof
   \\ rw []
   \\ Cases_on `SND (co n)` \\ fs [fvs_compile_uncurry, compile_inc_def]
   \\ pairarg_tac \\ fs []
-  \\ drule (Q.SPECL [`c`, `xs`, `[]`] known_subspt)
+  \\ drule (Q.SPECL [`c`, `xs`, `[]`] known_SUBMAP)
   \\ fs [fvs_compile_uncurry, clos_fvsTheory.compile_def]
   \\ impl_tac \\ fs []
   \\ fs [BAG_ALL_DISTINCT_BAG_UNION]
@@ -5177,7 +5179,7 @@ Theorem semantics_compile:
    (co1 = known_co known_conf co) ∧
    (compile known_conf xs = (known_conf', es)) ∧
    (IS_SOME known_conf ⇒
-      syntax_oracle_ok (THE known_conf) xs co (THE known_conf').val_approx_spt ∧
+      syntax_oracle_ok (THE known_conf) xs co (THE known_conf').val_approx_fmap ∧
       1 ≤ max_app)
    ⇒
    semantics ffi max_app FEMPTY co1 cc pe es =
@@ -5194,7 +5196,7 @@ Proof
   \\ disch_then (fn th => fs [GSYM th])
   \\ drule (GEN_ALL semantics_known) \\ fs []
   \\ impl_keep_tac THEN1 (
-    imp_res_tac syntax_oracle_ok_gapprox_subspt
+    imp_res_tac syntax_oracle_ok_gapprox_SUBMAP
     \\ imp_res_tac syntax_oracle_ok_state_sgc_free
     \\ fs[syntax_ok_def,syntax_oracle_ok_def]
     \\ simp[fvs_compile_uncurry]
@@ -5298,8 +5300,8 @@ Proof
 QED
 
 Definition globals_approx_every_Fn_SOME_def:
-  globals_approx_every_Fn_SOME g =
-    (∀c d. lookup c g = SOME d ⇒ val_approx_every_Fn_SOME d)
+  globals_approx_every_Fn_SOME (g:num |-> val_approx) =
+    (∀c d. FLOOKUP g c = SOME d ⇒ val_approx_every_Fn_SOME d)
 End
 
 Theorem known_op_every_Fn_SOME:
@@ -5312,7 +5314,7 @@ Proof
   rpt (disch_then strip_assume_tac) \\
   gvs[oneline known_op_def,AllCaseEqs()]
   \\ rw [] \\ fsrw_tac [ETA_ss] []
-  \\ fs [EVERY_MEM, MEM_EL, PULL_EXISTS, globals_approx_every_Fn_SOME_def, lookup_insert]
+  \\ fs [EVERY_MEM, MEM_EL, PULL_EXISTS, globals_approx_every_Fn_SOME_def, FLOOKUP_UPDATE]
   \\ rw [] \\ fs []
   \\ TRY ( match_mp_tac val_approx_every_Fn_SOME_merge \\ fs [] )
   \\ last_x_assum match_mp_tac \\ fs []
@@ -5417,8 +5419,8 @@ Proof
 QED
 
 Definition globals_approx_every_Fn_vs_NONE_def:
-  globals_approx_every_Fn_vs_NONE g =
-    (∀c d. lookup c g = SOME d ⇒ val_approx_every_Fn_vs_NONE d)
+  globals_approx_every_Fn_vs_NONE (g:num |-> val_approx) =
+    (∀c d. FLOOKUP g c = SOME d ⇒ val_approx_every_Fn_vs_NONE d)
 End
 
 Theorem known_op_every_Fn_vs_NONE:
@@ -5435,7 +5437,7 @@ Proof
   \\ fs[EVERY_MEM,MEM_EL,PULL_EXISTS,
     globals_approx_every_Fn_vs_NONE_def,
     globals_approx_every_Fn_SOME_def,
-    lookup_insert]
+    FLOOKUP_UPDATE]
   \\ rw[] \\ fs[]
   \\ TRY ( match_mp_tac val_approx_every_Fn_vs_NONE_merge \\ fs[] )
   \\ last_x_assum match_mp_tac \\ fs[]
@@ -5545,8 +5547,8 @@ Proof
 QED
 
 Definition globals_approx_no_Labels_def:
-  globals_approx_no_Labels g =
-    (∀c d. lookup c g = SOME d ⇒ val_approx_no_Labels d)
+  globals_approx_no_Labels (g:num |-> val_approx) =
+    (∀c d. FLOOKUP g c = SOME d ⇒ val_approx_no_Labels d)
 End
 
 Theorem val_approx_no_Labels_merge:
@@ -5570,7 +5572,7 @@ Proof
   rpt $ disch_then strip_assume_tac >>
   gvs[oneline clos_knownTheory.known_op_def,AllCaseEqs()]
   \\ fsrw_tac[ETA_ss][val_approx_no_Labels_def]
-  \\ fs[EVERY_MEM,MEM_EL,PULL_EXISTS,globals_approx_no_Labels_def,lookup_insert]
+  \\ fs[EVERY_MEM,MEM_EL,PULL_EXISTS,globals_approx_no_Labels_def,FLOOKUP_UPDATE]
   \\ rw[] \\ fs[]
   \\ TRY ( match_mp_tac val_approx_no_Labels_merge \\ fs[] )
   \\ last_x_assum match_mp_tac \\ fs[]
@@ -5664,16 +5666,16 @@ QED
 Theorem compile_no_Labels:
    compile (SOME c) xs = (res,ys) /\ EVERY no_Labels xs ==>
     ?c1. res = SOME c1 /\ EVERY no_Labels ys /\
-         globals_approx_no_Labels c1.val_approx_spt
+         globals_approx_no_Labels c1.val_approx_fmap
 Proof
   fs [clos_knownTheory.compile_def,clos_fvsTheory.compile_def]
   \\ rpt (pairarg_tac \\ fs [])
   \\ strip_tac \\ rveq \\ fs []
-  \\ qspecl_then [`c`,`remove_fvs 0 xs`,`[]`,`LN`]
+  \\ qspecl_then [`c`,`remove_fvs 0 xs`,`[]`,`FEMPTY`]
          mp_tac known_no_Labels
   \\ fs [clos_fvsProofTheory.remove_fvs_no_Labels]
   \\ impl_tac THEN1
-    (fs [globals_approx_no_Labels_def,lookup_def])
+    (fs [globals_approx_no_Labels_def,FLOOKUP_EMPTY])
   \\ metis_tac [clos_ticksProofTheory.remove_ticks_no_Labels,
                 clos_letopProofTheory.let_op_no_Labels]
 QED
@@ -5698,8 +5700,8 @@ Proof
 QED
 
 Definition globals_approx_obeys_max_app_def:
-  globals_approx_obeys_max_app k g =
-    (∀c d. lookup c g = SOME d ⇒ val_approx_obeys_max_app k d)
+  globals_approx_obeys_max_app k (g:num |-> val_approx) =
+    (∀c d. FLOOKUP g c = SOME d ⇒ val_approx_obeys_max_app k d)
 End
 
 Theorem val_approx_obeys_max_app_merge:
@@ -5724,7 +5726,7 @@ Proof
   \\ gvs[val_approx_obeys_max_app_def,
      oneline clos_knownTheory.known_op_def,AllCaseEqs()]
   \\ fsrw_tac[ETA_ss][]
-  \\ fs[EVERY_MEM,MEM_EL,PULL_EXISTS,globals_approx_obeys_max_app_def,lookup_insert]
+  \\ fs[EVERY_MEM,MEM_EL,PULL_EXISTS,globals_approx_obeys_max_app_def,FLOOKUP_UPDATE]
   \\ rw[] \\ fs[]
   \\ TRY ( match_mp_tac val_approx_obeys_max_app_merge \\ fs[] )
   \\ last_x_assum match_mp_tac \\ fs[]
@@ -5825,15 +5827,15 @@ QED
 Theorem compile_obeys_max_app:
    compile (SOME c) xs = (res,ys) /\ EVERY (obeys_max_app k) xs ==>
     ?c1. res = SOME c1 /\ EVERY (obeys_max_app k) ys /\
-         globals_approx_obeys_max_app k c1.val_approx_spt
+         globals_approx_obeys_max_app k c1.val_approx_fmap
 Proof
   fs [clos_knownTheory.compile_def,clos_fvsTheory.compile_def]
   \\ rpt (pairarg_tac \\ fs [])
   \\ strip_tac \\ rveq \\ fs []
-  \\ qspecl_then [`c`,`remove_fvs 0 xs`,`[]`,`LN`]
+  \\ qspecl_then [`c`,`remove_fvs 0 xs`,`[]`,`FEMPTY`]
          mp_tac known_obeys_max_app
   \\ fs [clos_fvsProofTheory.remove_fvs_obeys_max_app]
-  \\ impl_tac THEN1 (fs [globals_approx_obeys_max_app_def,lookup_def])
+  \\ impl_tac THEN1 (fs [globals_approx_obeys_max_app_def,FLOOKUP_EMPTY])
   \\ metis_tac [clos_ticksProofTheory.remove_ticks_obeys_max_app,
                 clos_letopProofTheory.let_op_obeys_max_app]
 QED
