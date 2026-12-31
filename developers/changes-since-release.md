@@ -12,6 +12,8 @@ The lexer implementation `lexer_impl` and the s-expression parser now walk the i
 
 ## Basis library
 
+The functions for reading s-expressions have changed. `Sexp.parse` now has type `string -> int -> (string, sexp * int) sum`: it reads one s-expression from the given index and returns it with the index after it, or an error message. `Sexp.fromString` now returns `None` if anything other than whitespace follows the s-expression, and the compiler's `--sexp=true` input is rejected in the same case. `Sexp.inputSexp` now returns an option: `None` if only whitespace is left in the stream. It still raises `Fail` if the s-expression is malformed.
+
 ## Compiler backend and runtime
 
 LabLang has been redone completely (#1612). A section is now a list of basic blocks and each block is a list of non-branching instructions ending in one terminator. The assembler in `lab_to_target` has been rewritten and returns only the entry label of each section. It supports literal pools (that arm7 uses). The new LabLang supports target-specific instantiations of LabLang. Special instances exist for x64 and arm7.

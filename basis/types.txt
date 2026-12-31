@@ -415,9 +415,9 @@ TextIO.foldLines: char -> (string -> 'a -> 'a) -> 'a -> string option -> 'a opti
 TextIO.foldTokens: char -> (char -> bool) -> (string -> 'a) -> ('a list -> 'b -> 'b) -> 'b -> string option -> 'b option
 Sexp.pp_sexp: Sexp.sexp -> PrettyPrinter.pp_data
 Sexp.pp_str_tree: Sexp.str_tree -> PrettyPrinter.pp_data
-Sexp.parse: char list -> (string * char list, Sexp.sexp * char list) sum
+Sexp.parse: string -> int -> (string, Sexp.sexp * int) sum
+Sexp.inputSexp: TextIO.instream -> Sexp.sexp option
 Sexp.fromString: string -> Sexp.sexp option
-Sexp.inputSexp: TextIO.instream -> Sexp.sexp
 Sexp.str_tree_to_strings: string -> Sexp.str_tree -> string list
 Sexp.toString: Sexp.sexp -> string
 Sexp.toPrettyString: Sexp.sexp -> string

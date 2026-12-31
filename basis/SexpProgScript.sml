@@ -40,49 +40,56 @@ Quote add_cakeml:
   | Trees ses => PrettyPrinter.app_block "Trees" [PrettyPrinter.pp_list pp_str_tree ses];
 End
 
-(* We will define two functions to generate s-expressions:
-   1. fromString, which is
-       - simple,
-       - fails with None (in the style of the SML basis)
-       - translated from mlsexp.
-   2. inputSexp, which is
-       - efficient (buffered input),
-       - fails with exceptions,
-       - written in CakeML, proved equivalent to definitions in mlsexp using
-         characteristic formulae (cf).
+(* There are three functions for reading s-expressions:
+   1. parse, which reads one s-expression from a string, starting at an index.
+      It returns the s-expression and the index after it, or an error message.
+   2. fromString, which reads a string that has one s-expression, and
+      whitespace around it. It fails with None.
+   3. inputSexp, which reads one s-expression from a stream. It returns None if
+      there is only whitespace left, and raises Fail with an error message if
+      the s-expression is malformed.
 
-   OPT If needed, fromString can be made more efficient by using mlstring
-     instead of a char list.
+   The first two are translated from mlsexp. The last one is written in CakeML,
+   and proved equivalent to definitions in mlsexp using characteristic formulae
+   (cf).
  *)
 
 val _ = ml_prog_update open_local_block;
 
-(* Shared, but private, helpers and types *)
+(* Private helpers for parse *)
+val r = cml_trans mlsexpTheory.sexp_escape_def;
+val r = cml_trans_pre "sexp_string_impl_pre" mlsexpTheory.sexp_string_impl_def;
+
+Theorem sexp_string_impl_pre[local]:
+  ∀s k i acc. k ≤ i ∧ i ≤ strlen s ⇒ sexp_string_impl_pre s k i acc
+Proof
+  ho_match_mp_tac mlsexpTheory.sexp_string_impl_ind
+  \\ rpt strip_tac
+  \\ once_rewrite_tac [fetch "-" "sexp_string_impl_pre_def"]
+  \\ rw []
+QED
+
+val r = cml_trans mlsexpTheory.is_symbol_end_def;
+val r = cml_trans mlsexpTheory.symbol_end_def;
+val r = cml_trans_pre "parse_sexp_aux_pre" mlsexpTheory.parse_sexp_aux_def;
+
+Theorem parse_sexp_aux_pre[local]:
+  ∀s i xs st. parse_sexp_aux_pre s i xs st
+Proof
+  ho_match_mp_tac mlsexpTheory.parse_sexp_aux_ind
+  \\ rpt strip_tac
+  \\ once_rewrite_tac [fetch "-" "parse_sexp_aux_pre_def"]
+  \\ rw [] \\ gvs [sexp_string_impl_pre]
+  \\ qspecl_then [‘s’, ‘i + 1’] mp_tac (GEN_ALL mlsexpTheory.symbol_end_bounds)
+  \\ simp []
+QED
+
+val _ = parse_sexp_aux_pre |> update_precondition;
+
+(* Private helpers for inputSexp *)
 val _ = register_type “:mlsexp$token”;
 val r = cml_trans mlsexpTheory.parse_aux_def;
 
-(* Private helpers for fromString *)
-val r = cml_trans mlsexpTheory.read_string_aux_def;
-val r = cml_trans mlsexpTheory.read_string_def;
-val r = cml_trans $ SRULE [isSpace_def] mlsexpTheory.read_symbol_def;
-
-val r = cml_trans_pre "lex_aux_pre" mlsexpTheory.lex_aux_def;
-
-Theorem lex_aux_pre[local]:
-  ∀depth cs acc. lex_aux_pre depth cs acc
-Proof
-  ho_match_mp_tac (latest_ind ())
-  \\ rpt strip_tac
-  \\ once_rewrite_tac [fetch "-" "lex_aux_pre_def"]
-  \\ rpt strip_tac
-  \\ gvs [FORALL_PROD]
-QED
-
-val _ = lex_aux_pre |> update_precondition;
-
-val r = cml_trans mlsexpTheory.lex_def;
-
-(* Private helpers for inputSexp *)
 Quote add_cakeml:
   fun read_string_aux_imp input acc =
     case TextIO.input1 input of
@@ -151,21 +158,23 @@ val _ = ml_prog_update open_local_in_block;
 (* Exported functions *)
 
 val _ = next_ml_names := ["parse"];
-val r = cml_trans mlsexpTheory.parse_def;
+val r = cml_trans mlsexpTheory.parse_sexp_impl_def;
 
-val _ = next_ml_names := ["fromString"];
-val r = cml_trans mlsexpTheory.fromString_def;
-
-(* If we were 100% consistent, we should call this parse_imp. Since it isn't a
-   neat name, and parse is already taken by the translated pure version, we
-   use inputSexp. *)
 Quote add_cakeml:
   fun inputSexp input =
     case parse_aux (lex_imp input) [] [] of
-      [] => raise Fail "parse: empty input"
-    | (v::_) => v
+      [] => None
+    | (v::_) => Some v
 End
 
+val _ = ml_prog_update open_local_block;
+
+val r = cml_trans mlsexpTheory.parse_sexp_whole_def;
+
+val _ = ml_prog_update open_local_in_block;
+
+val _ = next_ml_names := ["fromString"];
+val r = cml_trans mlsexpTheory.fromString_eq_parse_sexp_whole;
 
 val _ = ml_prog_update open_local_block;
 
@@ -224,6 +233,7 @@ Definition read_string_aux_imp_post_def:
     (case read_string_aux s acc of
      | INL (msg, rest) =>
          POSTe exn. SEP_EXISTS k.
+           STDIO (forwardFD fs fd k) *
            INSTREAM_STR fd is rest (forwardFD fs fd k) *
            &(Fail_exn msg exn)
      | INR (slit, rest) =>
@@ -337,6 +347,7 @@ Theorem read_string_imp_spec:
     (case read_string s of
      | INL (msg, rest) =>
          POSTe exn. SEP_EXISTS k.
+           STDIO (forwardFD fs fd k) *
            INSTREAM_STR fd is rest (forwardFD fs fd k) *
            &(Fail_exn msg exn)
      | INR (slit, rest) =>
@@ -428,6 +439,7 @@ Definition lex_aux_imp_post_def:
     (case lex_aux depth s acc of
      | INL (msg, rest) =>
          POSTe exn. SEP_EXISTS k.
+           STDIO (forwardFD fs fd k) *
            INSTREAM_STR fd is rest (forwardFD fs fd k) *
            &(Fail_exn msg exn)
      | INR (toks, rest) =>
@@ -515,6 +527,7 @@ Proof
     >-
      (namedCases_on ‘l’ ["msg rest"]
       \\ xlet ‘POSTe exn. SEP_EXISTS k.
+                 STDIO (forwardFD fs fd k) *
                  INSTREAM_STR fd is rest (forwardFD fs fd k) *
                  &(Fail_exn msg exn)’
       >-
@@ -571,6 +584,7 @@ Theorem lex_imp_spec:
     (case lex s of
      | INL (msg, rest) =>
        POSTe exn. SEP_EXISTS k.
+         STDIO (forwardFD fs fd k) *
          INSTREAM_STR fd is rest (forwardFD fs fd k) *
          &(Fail_exn msg exn)
      | INR (toks, rest) =>
@@ -589,24 +603,33 @@ QED
 Theorem inputSexp_spec:
   app (p:'ffi ffi_proj) Sexp_inputSexp_v [is]
     (STDIO fs * INSTREAM_STR fd is s fs)
-    (case parse s of
-     | INL (msg, rest) =>
-       POSTe exn. SEP_EXISTS k.
-         INSTREAM_STR fd is rest (forwardFD fs fd k) *
-         &(Fail_exn msg exn)
-     | INR (se, rest) =>
+    (if EVERY isSpace s then
        POSTv sev. SEP_EXISTS k.
          STDIO (forwardFD fs fd k) *
-         INSTREAM_STR fd is rest (forwardFD fs fd k) *
-         &(SEXP_TYPE se sev))
+         INSTREAM_STR fd is [] (forwardFD fs fd k) *
+         &(OPTION_TYPE SEXP_TYPE NONE sev)
+     else
+       case parse s of
+       | INL (msg, rest) =>
+         POSTe exn. SEP_EXISTS k.
+           STDIO (forwardFD fs fd k) *
+           INSTREAM_STR fd is rest (forwardFD fs fd k) *
+           &(Fail_exn msg exn)
+       | INR (se, rest) =>
+         POSTv sev. SEP_EXISTS k.
+           STDIO (forwardFD fs fd k) *
+           INSTREAM_STR fd is rest (forwardFD fs fd k) *
+           &(OPTION_TYPE SEXP_TYPE (SOME se) sev))
 Proof
   xcf_with_def $ definition "Sexp_inputSexp_v_def"
   \\ ntac 2 xlet_autop
-  \\ simp [parse_def]
   \\ namedCases_on ‘lex s’ ["l", "r"]
   >-
    (namedCases_on ‘l’ ["msg rest"]
+    \\ ‘¬EVERY isSpace s’ by (strip_tac \\ drule lex_spaces \\ simp [])
+    \\ ‘parse s = INL (msg, rest)’ by simp [parse_def]
     \\ xlet ‘POSTe exn. SEP_EXISTS k.
+               STDIO (forwardFD fs fd k) *
                INSTREAM_STR fd is rest (forwardFD fs fd k) *
              &(Fail_exn msg exn)’
     >- (xapp \\ qexistsl [‘emp’, ‘s’, ‘fs’, ‘fd’] \\ simp [] \\ xsimpl)
@@ -625,7 +648,13 @@ Proof
   \\ namedCases_on ‘parse_aux toks [] []’ ["", "se ses"]
   \\ gvs [LIST_TYPE_def]
   \\ xmatch
-  >- (xlet_autop \\ xraise \\ xsimpl \\ qexists ‘k’ \\ xsimpl \\ simp [Fail_exn_def])
-  \\ xvar
-  \\ xsimpl \\ qexists ‘k’ \\ xsimpl
+  >-
+   (‘parse s = INL («parse: empty input», rest)’ by simp [parse_def]
+    \\ gvs [parse_empty]
+    \\ xcon \\ xsimpl \\ qexists ‘k’ \\ xsimpl \\ simp [OPTION_TYPE_def])
+  \\ ‘parse s = INR (se, rest)’ by simp [parse_def]
+  \\ ‘¬EVERY isSpace s’
+    by (strip_tac \\ gvs [lex_spaces, parse_aux_def])
+  \\ simp []
+  \\ xcon \\ xsimpl \\ qexists ‘k’ \\ xsimpl \\ simp [OPTION_TYPE_def]
 QED
