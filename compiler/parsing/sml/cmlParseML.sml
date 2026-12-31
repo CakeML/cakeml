@@ -6,12 +6,19 @@
 structure cmlParseML :> cmlParseML =
 struct
 
-open hol_preludeML pegML pegexecML gramML cmlPEGML cmlPtreeConversionML
+open hol_preludeML pegML pegexecML gramML cmlPEGML cmlPEGErrorML
+open cmlPtreeConversionML
 open locationML (* last, so that Locs is the constructor from locationML *)
 
 fun ERR f s = Feedback.mk_HOL_ERR "cmlParseML" f s
 
 fun cmlpegexec n t = peg_exec cmlPEG (pnt n) t [] NONE [] done failed
+
+fun destResult (Result (Success ([],x,eo))) = Success ([],x,eo)
+  | destResult (Result (Success ((_,l)::_,_,_))) =
+      Failure (l,"Expected to be at EOF")
+  | destResult (Result (Failure (fl,fe))) = Failure (fl,fe)
+  | destResult _ = Failure (unknown_loc,"Something catastrophic happened")
 
 fun loc_to_string (Locs (POSN (r,c), _)) =
       "line " ^ Int.toString (r + 1) ^ ", column " ^ Int.toString (c + 1)
@@ -25,16 +32,15 @@ fun string_of_q [] = ""
 (* runs the lexer, the PEG for the non-terminal n and then the parse-tree
    conversion sem; raises HOL_ERR if any of them fails *)
 fun parse n sem q =
-  case cmlpegexec n (lexer_funML.lexer_fun (explode (string_of_q q))) of
-    Result (Success ([],[x],_)) =>
+  case explain_failure n (destResult o cmlpegexec n)
+         (lexer_funML.lexer_fun (explode (string_of_q q))) of
+    Success (_,x::_,_) =>
       (case sem x of
          SOME res => res
-       | NONE => raise ERR "parse" "Parse-tree conversion failed")
-  | Result (Success ((_,l)::_,_,_)) =>
-      raise ERR "parse" ("Expected to be at EOF at " ^ loc_to_string l)
-  | Result (Failure (l,e)) =>
-      raise ERR "parse" ("Parse failed at " ^ loc_to_string l ^ ": " ^ e)
-  | _ => raise ERR "parse" "Something catastrophic happened"
+       | NONE => raise ERR "parse" "parse-tree conversion failed")
+  | Success _ => raise ERR "parse" "parse-tree conversion failed"
+  | Failure (l,e) =>
+      raise ERR "parse" ("Parsing failed at " ^ loc_to_string l ^ ": " ^ e)
 
 val parse_ebase = astTermML.from_exp o parse nEbase (ptree_Expr nEbase)
 val parse_exp = astTermML.from_exp o parse nE (ptree_Expr nE)

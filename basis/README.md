@@ -51,7 +51,8 @@ Module about the built-in list type.
 Proofs about the module about the list type.
 
 [MapProgLib.sml](MapProgLib.sml):
-Functions for teaching the translator about fmap operations
+Functions for teaching the translator about fmap operations. Key types :num
+and :int are not supported here: use ml_sptreeLib for those.
 
 [MapProgScript.sml](MapProgScript.sml):
 This module contains CakeML code implementing a functional map type

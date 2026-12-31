@@ -183,7 +183,7 @@ End
 Datatype:
   compile_error = ParseError mlstring
                 | TypeError mlstring
-                | AssembleError
+                | BackendError mlstring
                 | ConfigError mlstring
 End
 
@@ -193,6 +193,12 @@ Definition ast_locs_to_string_def:
       (SOME (location$Locs (POSN (Num (ABS r1)) (Num (ABS c1)))
                            (POSN (Num (ABS r2)) (Num (ABS c2))))) ∧
   ast_locs_to_string input _ = locs_to_string input NONE
+End
+
+Definition type_error_to_string_def:
+  type_error_to_string input locs msg =
+    concat [«Type checking failed at »; ast_locs_to_string input locs; «\n»;
+            msg]
 End
 
 Definition parse_sexp_input_def:
@@ -209,7 +215,7 @@ End
 Definition parse_cml_input_def:
   parse_cml_input input =
     case parse_prog (lexer_impl input) of
-    | Failure l _ => INL («Parsing failed at » ^ locs_to_string input (SOME l))
+    | Failure l e => INL (parse_error_to_string input l e)
     | Success _ x _ => INR x
 End
 
@@ -231,8 +237,7 @@ Definition compile_def:
          else infertype_prog c.inferencer_config full_prog
        of
        | M_failure (locs, msg) =>
-           (M_failure (TypeError (concat [msg; « at »;
-               ast_locs_to_string input locs])), Nil)
+           (M_failure (TypeError (type_error_to_string input locs msg)), Nil)
        | M_success ic =>
           let _ = empty_ffi «finished: type inference» in
           if c.only_print_types then
@@ -244,8 +249,8 @@ Definition compile_def:
                («\n» ^ sexp_to_string (ast_sexp$from_dec_list full_prog)))),Nil)
           else
           case backend_passes$compile_tap c.asm_config c.backend_config full_prog of
-          | (NONE, td) => (M_failure AssembleError, td)
-          | (SOME (bytes,data,c), td) => (M_success (bytes,data,c), td)
+          | (INL msg, td) => (M_failure (BackendError msg), td)
+          | (INR (bytes,data,c), td) => (M_success (bytes,data,c), td)
 End
 
 (* The top-level compiler *)
@@ -259,7 +264,8 @@ Definition error_to_str_def:
        concat [«### ERROR: type error\n»; s; «\n»]
      else s) /\
   (error_to_str (ConfigError s) = concat [«### ERROR: config error\n»; s; «\n»]) /\
-  (error_to_str AssembleError = «### ERROR: assembly error\n»)
+  (error_to_str (BackendError s) =
+     concat [«### ERROR: compilation failed\n»; s; «\n»])
 End
 
 Definition parse_top_config_def:

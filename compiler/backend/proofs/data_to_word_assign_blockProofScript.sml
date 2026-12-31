@@ -732,7 +732,7 @@ QED
 Theorem assign_ListAppend:
   op = BlockOp ListAppend ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ imp_res_tac state_rel_small_shift_length \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ imp_res_tac state_rel_small_shift_length \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ rpt_drule0 state_rel_cut_IMP \\ strip_tac
   \\ fs [assign_def] \\ rveq
@@ -1125,7 +1125,7 @@ Proof
          (fs [Abbr`tt`,lookup_insert,Abbr`ll`]
           \\ fs [good_dimindex_def,dimword_def])
         \\ strip_tac
-        \\ Cases_on `aa1 = SOME NotEnoughSpace` \\ fs []
+        \\ Cases_on `aa1 = SOME (Halt 1w)` \\ fs []
         >- simp [Abbr `s3`, call_env_def, push_env_def, dataSemTheory.dec_clock_def]
         \\ rveq \\ fs []
           \\ qabbrev_tac `new_sp = w2n ww11 DIV 2 + 1`
@@ -1499,8 +1499,8 @@ Theorem FromList_thm:
     do_app (BlockOp (FromList tag)) [v1; v2] s1 = Rval (v,s2) ==>
     ?q r new_c.
       evaluate (FromList_code c,t) = (q,r) /\
-      if q = SOME NotEnoughSpace then
-        r.ffi = t.ffi
+      if (?w. q = SOME (Halt w)) then
+        r.ffi = t.ffi /\ q <> SOME (Halt 0w)
       else
         ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
              state_rel c r1 r2 (s2 with <| locals := LN;
@@ -1804,7 +1804,7 @@ Theorem assign_FromList:
   (?tag. op = BlockOp (FromList tag)) ==> ^assign_thm_goal
 Proof
   rpt strip_tac
-  >> drule0 (evaluate_GiveUp |> GEN_ALL) >> rw [] >> fs []
+  >> drule0 (evaluate_Halt_err |> GEN_ALL) >> rw [] >> fs []
   >> ‘t.termdep <> 0’ by fs []
   >> rpt_drule0 data_to_word_gcProofTheory.state_rel_cut_IMP >> strip_tac
   >> fs [data_to_wordTheory.assign_def] >> rveq
@@ -1919,7 +1919,7 @@ Proof
                wordSemTheory.dec_clock_def, wordSemTheory.state_component_equality]
         \\ pairarg_tac \\ fs [])
   \\ fs []
-  \\ Cases_on `q = SOME NotEnoughSpace` \\ fs []
+  \\ Cases_on `?w. q = SOME (Halt w)` \\ fs []
   >- (* FromListNES arm *)
    (qpat_x_assum `Abbrev (twAbv = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def])
     \\ simp [wordSemTheory.call_env_def, wordSemTheory.push_env_def,
@@ -2579,7 +2579,7 @@ Proof
 QED
 
 Theorem assign_BoundsCheckBlock_expand[local]:
-   assign c secn l dest (BlockOp BoundsCheckBlock) args names =
+   assign c secn l err dest (BlockOp BoundsCheckBlock) args names =
       case args of
       | [v1;v2] => (list_Seq [If Test (adjust_var v1) (Imm 1)
                                (Assign 1 (Const 0))
@@ -2591,8 +2591,8 @@ Theorem assign_BoundsCheckBlock_expand[local]:
                               Assign 3 (ShiftVar (arch_width_bits c.arch_width) Ror (adjust_var v2) 1);
                               If Lower 3 (Reg 1)
                                (Assign (adjust_var dest) TRUE_CONST)
-                               (Assign (adjust_var dest) FALSE_CONST)],l)
-      | _ => (Skip:wordLang$prog,l)
+                               (Assign (adjust_var dest) FALSE_CONST)],l,err)
+      | _ => (Skip:wordLang$prog,l,err)
 Proof
   fs [assign_def] \\ every_case_tac \\ fs []
 QED
@@ -2605,7 +2605,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [do_app] \\ rfs [] \\ every_case_tac \\ fs []
@@ -2680,7 +2680,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [do_app]
@@ -2721,7 +2721,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [do_app]
@@ -3873,7 +3873,7 @@ QED
 Theorem assign_Equal:
   op = BlockOp Equal ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -4040,7 +4040,7 @@ QED
 Theorem assign_PolyCompare:
   op = BlockOp PolyCompare ⇒ ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `names_opt ≠ NONE` by (
     qpat_x_assum `op_requires_names _ ⇎ _` mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -4152,7 +4152,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs []
   \\ fs [do_app,CaseEq"list",CaseEq"dataSem$v",CaseEq"bool"]
@@ -4262,7 +4262,7 @@ Proof
 QED
 
 Theorem assign_ConsExtend_expand =
-  ``assign c n l dest (BlockOp (ConsExtend tag)) args names_opt``
+  ``assign c n l err dest (BlockOp (ConsExtend tag)) args names_opt``
   |> SIMP_CONV (srw_ss()) [assign_def]
 
 Theorem get_vars_IMP_domain:
@@ -4514,7 +4514,7 @@ QED
 Theorem assign_ConsExtend:
   (?tag. op = BlockOp (ConsExtend tag)) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ rpt_drule0 state_rel_cut_IMP \\ strip_tac
   \\ fs [dataLangTheory.op_requires_names_def,
@@ -5141,7 +5141,7 @@ Finalise assign_ConsExtend;
 Theorem assign_Cons:
    (?tag. op = BlockOp (Cons tag)) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ imp_res_tac state_rel_small_shift_length \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ imp_res_tac state_rel_small_shift_length \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ rpt_drule0 state_rel_cut_IMP
   \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` kall_tac \\ strip_tac
@@ -5290,11 +5290,11 @@ val _ = Parse.hide "free";
 Theorem assign_Build:
    (∃parts. op = BlockOp (Build parts)) ==> ^assign_thm_goal
 Proof[exclude_simps = EXP_LE_LOG_SIMP EXP_LT_LOG_SIMP LE_EXP_LOG_SIMP LT_EXP_LOG_SIMP LOG_NUMERAL EXP_LT_1 ONE_LE_EXP TWO_LE_EXP]
-  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ rpt_drule0 state_rel_cut_IMP
   \\ qpat_x_assum `state_rel c l1 l2 s t NONE locs` kall_tac \\ strip_tac
-  \\ Cases_on `FST (assign c n l dest (BlockOp (Build parts)) args names_opt) = GiveUp`
+  \\ Cases_on `FST (assign c n l err dest (BlockOp (Build parts)) args names_opt) = Halt 127w`
   THEN1
    (asm_rewrite_tac [] >> fs [])
   \\ gvs [assign_def]

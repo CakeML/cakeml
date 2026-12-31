@@ -25,7 +25,7 @@ Theorem get_token_eqn:
  !s.
   get_token s =
     case s of
-         [] => LexErrorT
+         [] => LexErrorT «empty name»
        | [c] =>
            if c ≤ #";" then
              if c ≤ #")" then
@@ -169,7 +169,7 @@ val _ = computeLib.add_persistent_funs(["get_token_eqn"]);
 
 Definition get_token_impl_def:
   get_token_impl s =
-    if strlen s = 0 then LexErrorT else
+    if strlen s = 0 then LexErrorT «empty name» else
     let c = strsub s 0 in
       if strlen s = 1 then
         if c ≤ #";" then
@@ -385,10 +385,10 @@ End
 
 Definition read_string_impl_def:
   read_string_impl s k i acc loc =
-    if strlen s ≤ i then (LexErrorT, loc, i) else
+    if strlen s ≤ i then (LexErrorT «unterminated string literal», loc, i) else
     let c = strsub s i in
     if c = #"\"" then (StringT (join_chunks s k i acc), loc, i + 1) else
-    if c = #"\n" then (LexErrorT, next_line loc, i + 1) else
+    if c = #"\n" then (LexErrorT «unterminated string literal», loc, i) else
     if c ≠ #"\\" then read_string_impl s k (i + 1) acc (next_loc 1 loc) else
       case escape_char (peek s (i + 1)) of
       | SOME e =>
@@ -399,7 +399,10 @@ Definition read_string_impl_def:
           | SOME e =>
               read_string_impl s (i + 4) (i + 4)
                 (chr_to_str e :: substring s k (i - k) :: acc) (next_loc 4 loc)
-          | NONE => (LexErrorT, loc, i + 1n)
+          | NONE =>
+              (LexErrorT (if i + 1 < strlen s
+                          then «illegal escape sequence in string literal»
+                          else «unterminated string literal»), loc, i + 1n)
 Termination
   WF_REL_TAC ‘measure (λ(s,k,i,acc,loc). strlen s - i)’
 End
@@ -407,16 +410,18 @@ End
 Definition mk_char_token_def:
   mk_char_token t =
     case t of
-    | StringT s => if strlen s = 1 then CharT (strsub s 0) else LexErrorT
-    | _ => LexErrorT
+    | StringT s => if strlen s = 1 then CharT (strsub s 0) else
+        LexErrorT «character literal must contain exactly one character»
+    | LexErrorT s => LexErrorT s
+    | _ => LexErrorT «character literal must contain exactly one character»
 End
 
 Definition read_FFIcall_impl_def:
   read_FFIcall_impl s k i acc loc =
-    if strlen s ≤ i then (LexErrorT, loc, i) else
+    if strlen s ≤ i then (LexErrorT «unterminated FFI name», loc, i) else
     let c = strsub s i in
-    if c = #")" then (FFIT (join_chunks s k i acc), next_loc 2 loc, i + 1) else
-    if c = #"\n" then (LexErrorT, loc, i + 1) else
+    if c = #")" then (FFIT (join_chunks s k i acc), loc, i + 1) else
+    if c = #"\n" then (LexErrorT «unterminated FFI name», loc, i) else
     if isSpace c then
       read_FFIcall_impl s (i + 1) (i + 1) (substring s k (i - k) :: acc)
         (next_loc 1 loc)
@@ -464,22 +469,22 @@ QED
 
 Definition read_Ident_impl_def:
   read_Ident_impl s i loc acc =
-    if strlen s ≤ i then (LexErrorT, loc, i) else
+    if strlen s ≤ i then (LexErrorT «expected a name after the dot», loc, i) else
     let c = strsub s i in
     if is_single_char_symbol c then
       if NULL acc then
-        (get_token_impl (substring s i 1), next_loc 1 loc, i + 1)
-      else (LexErrorT, loc, i + 1)
+        (get_token_impl (substring s i 1), loc, i + 1)
+      else (LexErrorT «expected a name after the dot», loc, i + 1)
     else if isSymbol c then
       let j = scan_while isSymbol s (i + 1) in
-        (ident_token acc (substring s i (j - i)), next_loc (j - i) loc, j)
+        (ident_token acc (substring s i (j - i)), next_loc (j - i - 1) loc, j)
     else if isAlpha c then
       let j = scan_while isAlphaNumPrime s (i + 1) in
       let n = substring s i (j - i) in
-      let new_loc = next_loc (j - i) loc in
-        if peek s j = #"." then read_Ident_impl s (j + 1) new_loc (n::acc)
-        else (ident_token acc n, new_loc, j)
-    else (LexErrorT, loc, i + 1)
+        if peek s j = #"." then
+          read_Ident_impl s (j + 1) (next_loc (j - i + 1) loc) (n::acc)
+        else (ident_token acc n, next_loc (j - i - 1) loc, j)
+    else (LexErrorT «illegal character», loc, i + 1)
 Termination
   WF_REL_TAC ‘measure (λ(s,i,loc,acc). strlen s - i)’ >> rw [] >>
   qspecl_then [‘isAlphaNumPrime’,‘s’,‘i+1’] assume_tac scan_while_LESS_EQ >>
@@ -526,10 +531,11 @@ Definition next_token_impl_def:
         else if c2 = #"x" then
           let (n,j) = read_num 16 isHexDigit s (i + 3) 0 in
             SOME (WordT n, Locs loc (next_loc (j - i - 1) loc), j)
-        else SOME (LexErrorT, Locs loc loc, i + 2)
+        else
+          SOME (LexErrorT «expected digits after 0w», Locs loc (next_loc 1 loc), i + 2)
       else if c = #"0" ∧ c1 = #"x" then
         let (n,j) = read_num 16 isHexDigit s (i + 2) 0 in
-          SOME (IntT (& n), Locs loc (next_loc (j - i - 2) loc), j)
+          SOME (IntT (& n), Locs loc (next_loc (j - i - 1) loc), j)
       else
         let (n,j) = read_num 10 isDigit s (i + 1) (unhex_alt c) in
         let k = scan_frac_part s j in
@@ -542,10 +548,10 @@ Definition next_token_impl_def:
       let (n,j) = read_num 10 isDigit s (i + 1) 0 in
       let k = scan_frac_part s j in
         if k = j then
-          SOME (IntT (0 - & n), Locs loc (next_loc (j - i) loc), j)
+          SOME (IntT (0 - & n), Locs loc (next_loc (j - i - 1) loc), j)
         else
           SOME (DoubleT (string_to_fp64 (substring s i (k - i))),
-                Locs loc (next_loc (k - i) loc), k)
+                Locs loc (next_loc (k - i - 1) loc), k)
     else if c = #"'" then (* read type variable *)
       let j = scan_while isAlphaNumPrime s (i + 1) in
         SOME (TyvarT (substring s i (j - i)),
@@ -554,7 +560,7 @@ Definition next_token_impl_def:
       let (t,loc',j) = read_string_impl s (i + 1) (i + 1) [] (next_loc 1 loc) in
         SOME (t, Locs loc loc', j)
     else if c = #"*" ∧ c1 = #")" then
-      SOME (LexErrorT, Locs loc (next_loc 2 loc), i + 2)
+      SOME (LexErrorT «unmatched end of comment», Locs loc (next_loc 1 loc), i + 2)
     else if c = #"#" ∧ c1 = #"\"" then
       let (t,loc',j) = read_string_impl s (i + 2) (i + 2) [] (next_loc 2 loc) in
         SOME (mk_char_token t, Locs loc loc', j)
@@ -565,7 +571,8 @@ Definition next_token_impl_def:
         SOME (t, Locs loc loc', j)
     else if c = #"(" ∧ c1 = #"*" then
       case skip_comment_impl s (i + 2) 0 (next_loc 2 loc) of
-      | NONE => SOME (LexErrorT, Locs loc (next_loc 2 loc), strlen s)
+      | NONE =>
+          SOME (LexErrorT «unterminated comment», Locs loc (next_loc 1 loc), strlen s)
       | SOME (j,loc') => next_token_impl s j loc'
     else if c = #"_" then SOME (UnderbarT, Locs loc loc, i + 1)
     else
@@ -873,7 +880,8 @@ Theorem read_string_impl_thm[local]:
     ∃t l j.
       read_string (DROP i (explode s)) (explode (join_chunks s k i acc)) loc =
         (t, l, DROP j (explode s)) ∧
-      read_string_impl s k i acc loc = (token_of_sym t, l, j)
+      read_string_impl s k i acc loc = (token_of_sym t, l, j) ∧
+      ∀n. t ≠ OtherS n
 Proof
   ho_match_mp_tac read_string_impl_ind >> rpt gen_tac >> strip_tac >>
   strip_tac >>
@@ -1018,12 +1026,12 @@ Proof
 QED
 
 Theorem mk_char_token_thm[local]:
+  (∀n. t ≠ OtherS n) ⇒
   mk_char_token (token_of_sym t) = token_of_sym (mkCharS t)
 Proof
   Cases_on ‘t’ >>
-  simp [token_of_sym_def, mkCharS_def, mk_char_token_def]
-  >- (rename1 ‘LENGTH l’ >> Cases_on ‘l’ >> rw []) >>
-  rw [get_token_def, processIdent_def] >> CASE_TAC >> rw []
+  simp [token_of_sym_def, mkCharS_def, mk_char_token_def] >>
+  rename1 ‘LENGTH l’ >> Cases_on ‘l’ >> rw []
 QED
 
 Theorem peek_cases[local]:
@@ -1057,11 +1065,12 @@ Theorem next_sym_peek[local]:
           let (n,rest) = read_while isHexDigit str3 [] in
             SOME (WordS (num_from_hex_string n),
                   Locs loc (next_loc (LENGTH n + 2) loc), rest)
-        else SOME (ErrorS, Locs loc loc, str2)
+        else
+          SOME (ErrorS "expected digits after 0w", Locs loc (next_loc 1 loc), str2)
       else if c = #"0" ∧ c1 = #"x" then
         let (n,rest) = read_while isHexDigit str2 [] in
           SOME (NumberS (& (num_from_hex_string n)),
-                Locs loc (next_loc (LENGTH n) loc), rest)
+                Locs loc (next_loc (LENGTH n + 1) loc), rest)
       else
         let (n,rest) = read_while isDigit str1 [] in
           case read_frac_part rest of
@@ -1074,10 +1083,10 @@ Theorem next_sym_peek[local]:
       let (n,rest) = read_while isDigit str1 [] in
         case read_frac_part rest of
         | NONE => SOME (NumberS (0 - & (num_from_dec_string n)),
-                        Locs loc (next_loc (LENGTH n + 1) loc), rest)
+                        Locs loc (next_loc (LENGTH n) loc), rest)
         | SOME (f,rest) =>
             SOME (DoubleS (string_to_fp64 (implode (c::n ++ f))),
-                  Locs loc (next_loc (LENGTH n + LENGTH f + 1) loc), rest)
+                  Locs loc (next_loc (LENGTH n + LENGTH f) loc), rest)
     else if c = #"'" then
       let (n,rest) = read_while isAlphaNumPrime str1 [c] in
         SOME (OtherS n, Locs loc (next_loc (LENGTH n - 1) loc), rest)
@@ -1085,7 +1094,7 @@ Theorem next_sym_peek[local]:
       let (t,loc',rest) = read_string str1 "" (next_loc 1 loc) in
         SOME (t, Locs loc loc', rest)
     else if c = #"*" ∧ c1 = #")" then
-      SOME (ErrorS, Locs loc (next_loc 2 loc), str2)
+      SOME (ErrorS "unmatched end of comment", Locs loc (next_loc 1 loc), str2)
     else if c = #"#" ∧ c1 = #"\"" then
       let (t,loc',rest) = read_string str2 "" (next_loc 2 loc) in
         SOME (mkCharS t, Locs loc loc', rest)
@@ -1094,7 +1103,7 @@ Theorem next_sym_peek[local]:
         SOME (t, Locs loc loc', rest)
     else if c = #"(" ∧ c1 = #"*" then
       case skip_comment str2 0 (next_loc 2 loc) of
-      | NONE => SOME (ErrorS, Locs loc (next_loc 2 loc), "")
+      | NONE => SOME (ErrorS "unterminated comment", Locs loc (next_loc 1 loc), "")
       | SOME (rest,loc') => next_sym rest loc'
     else if c = #"_" then SOME (OtherS "_", Locs loc loc, str1)
     else
@@ -1202,6 +1211,7 @@ QED
 Resume next_token_impl_thm[digit]:
   qspecl_then [‘isDigit’,‘s’,‘i+1’] assume_tac scan_while_LESS_EQ >>
   qspecl_then [‘isDigit’,‘s’,‘i+2’] assume_tac scan_while_LESS_EQ >>
+  qspecl_then [‘isHexDigit’,‘s’,‘i+2’] assume_tac scan_while_LESS_EQ >>
   qspecl_then [‘isHexDigit’,‘s’,‘i+3’] assume_tac scan_while_LESS_EQ >>
   simp [read_while_scan_while, read_num_dec, read_num_hex, read_num_dec_cons,
         LENGTH_scan_while, read_frac_part_thm] >>

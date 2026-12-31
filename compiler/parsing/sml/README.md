@@ -13,7 +13,7 @@ parser does not use, e.g. `toplevel_semi_dex`, are left out.
 
 - `semantics`: `ast`, `tokens`, `tokenUtils`, `lexer_fun`, `gram`,
   `cmlPtreeConversion`
-- `compiler/parsing`: `cmlPEG`, `cmlParse`
+- `compiler/parsing`: `cmlPEG`, `cmlPEGError`, `cmlParse`
 - `basis/pure`: `ml_double`
 - HOL's `examples/formal-languages/context-free`: `location`, `grammar`, `peg`,
   `pegexec`
@@ -28,6 +28,10 @@ datatypes only have the constructors that can be produced by the parser.
 [astTermML.sml](astTermML.sml):
 Functions that convert the SML version of the CakeML AST, in astML.sml, to
 the corresponding HOL terms.
+
+[cmlPEGErrorML.sml](cmlPEGErrorML.sml):
+SML version of the definitions in compiler/parsing/cmlPEGErrorScript.sml.
+The function coreloop_step is in pegexecML.sml.
 
 [cmlPEGML.sml](cmlPEGML.sml):
 SML version of the definitions in compiler/parsing/cmlPEGScript.sml.

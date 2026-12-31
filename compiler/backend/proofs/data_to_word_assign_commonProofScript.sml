@@ -680,14 +680,14 @@ Theorem evaluate_BignumHalt2:
    state_rel c l1 l2 s t NONE locs /\
     get_var reg t = SOME (Word w) ==>
     ∃r. (evaluate (BignumHalt reg,t) =
-          if w ' 0 then (SOME NotEnoughSpace,r)
+          if w ' 0 then (SOME (Halt 6w),r)
           else (NONE,t)) ∧ r.ffi = s.ffi ∧ t.ffi = s.ffi
 Proof
   fs [BignumHalt_def,wordSemTheory.evaluate_def,word_exp_rw,
       asmTheory.word_cmp_def,word_and_one_eq_0_iff |> SIMP_RULE (srw_ss()) []]
   \\ IF_CASES_TAC \\ fs []
   THEN1 (rw [] \\ qexists_tac `t` \\ fs [state_rel_def])
-  \\ rw [] \\ match_mp_tac evaluate_GiveUp \\ fs []
+  \\ rw [wordSemTheory.flush_state_def] \\ fs [state_rel_def]
 QED
 
 Theorem state_rel_get_var_Number_IMP_alt:
@@ -838,10 +838,10 @@ Theorem assign_goal = ASSUME
    t.termdep > 1 ∧
    do_app op vals x = Rval (v,s2) ==>
    ?q r.
-     evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ∧
-     (q = SOME NotEnoughSpace ==>
-      r.ffi = t.ffi) ∧
-     (q <> SOME NotEnoughSpace ==>
+     evaluate (FST (assign c n l err dest op args names_opt),t) = (q,r) ∧
+     ((?w. q = SOME (Halt w)) ==>
+      r.ffi = t.ffi ∧ q <> SOME (Halt 0w)) ∧
+     ((!w. q <> SOME (Halt w)) ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE)``;
 
 val assign_thm_goal = concl assign_goal;
@@ -855,10 +855,10 @@ Theorem assign_link_goal = ASSUME
    t.termdep > 1 ∧
    do_app op vals x = Rval (v,s2) ==>
    ?q r.
-     evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ∧
-     (q = SOME NotEnoughSpace ==>
-      r.ffi = t.ffi) ∧
-     (q <> SOME NotEnoughSpace ==>
+     evaluate (FST (assign c n l err dest op args names_opt),t) = (q,r) ∧
+     ((?w. q = SOME (Halt w)) ==>
+      r.ffi = t.ffi ∧ q <> SOME (Halt 0w)) ∧
+     ((!w. q <> SOME (Halt w)) ==>
       state_rel c l1 l2 (set_var dest v s2) r NONE locs ∧ q = NONE ∧
       ptr_eq_link c s2 r)``;
 
@@ -923,11 +923,11 @@ Theorem assign_ptr_eq_free:
   op ≠ BlockOp PtrEqual ∧ op ≠ Install ⇒
   ptr_eq_free (set (MAP FST (stubs c)) DIFF
       {Install_location; InstallData_location})
-    (FST (assign c n l dest op args names_opt : wordLang$prog # num))
+    (FST (assign c n l err dest op args names_opt : wordLang$prog # num # mlstring option))
 Proof
   strip_tac
   \\ simp [assign_def, all_assign_defs, arg1_def, arg2_def, arg3_def, arg4_def]
-  \\ simp [ptr_eq_free_def, oneline AssignCmp_def, SetBool_def, GiveUp_def,
+  \\ simp [ptr_eq_free_def, oneline AssignCmp_def, SetBool_def,
            BignumHalt_def, AllocVar_def, SilentFFI_def, list_Seq_ptr_eq_free,
            StoreEach_ptr_eq_free, Make_ptr_bits_code_def,
            StoreAnyConsts_ptr_eq_free, Maxout_bits_code_def,
@@ -950,7 +950,7 @@ Theorem assign_ptr_eq_link:
   ptr_eq_link c s t ∧
   cut_state_opt names_opt s = SOME x ∧
   do_app op vals x = Rval (v,s2) ∧
-  evaluate (FST (assign c n l dest op args names_opt),t) = (q,r) ⇒
+  evaluate (FST (assign c n l err dest op args names_opt),t) = (q,r) ⇒
   ptr_eq_link c s2 r
 Proof
   rw [ptr_eq_link_def]

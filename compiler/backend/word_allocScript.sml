@@ -589,7 +589,8 @@ Definition ssa_cc_trans_def:
     let v1' = option_lookup ssa v1 in
     let v2' = option_lookup ssa v2 in
     let (dst',ssa',na') = next_var_rename dst ssa na in
-      (PtrEq dst' v1' v2' tw fw,ssa',na'))
+      (PtrEq dst' v1' v2' tw fw,ssa',na')) /\
+  (ssa_cc_trans bits (Halt w) ssa na lt = (Halt w,ssa,na))
 End
 
 (*Recursively applying colours to a program*)
@@ -875,7 +876,8 @@ Definition get_live_def:
   (get_live bits (Call (SOME(_,cutset,_)) dest args h) live lt =
     union (union (FST cutset) (SND cutset)) (numset_list_insert args LN)) ∧
   (get_live bits (PtrEq dst v1 v2 tw fw) live lt =
-    insert v1 () (insert v2 () (delete dst live)))
+    insert v1 () (insert v2 () (delete dst live))) ∧
+  (get_live bits (Halt w) live lt = LN)
 End
 
 (* Dead instruction removal *)
@@ -1035,6 +1037,7 @@ Definition remove_dead_def:
   (remove_dead bits (PtrEq dst v1 v2 t f) live nlive lt =
     let prog = PtrEq dst v1 v2 t f in
       (prog, get_live bits prog live lt, [])) ∧
+  (remove_dead bits (Halt w) live nlive lt = (Halt w, LN, [])) ∧
   (remove_dead bits prog live nlive lt = (prog,get_live bits prog live lt,nlive))
 End
 
@@ -1235,7 +1238,8 @@ Definition get_clash_tree_def:
         let handler_tree =
           Seq (Set (insert v' () cutset)) (get_clash_tree bits prog lt) in
         Branch (SOME live_set) ret_tree handler_tree) ∧
-  (get_clash_tree bits (PtrEq dst v1 v2 tw fw) lt = Delta [dst] [v1;v2])
+  (get_clash_tree bits (PtrEq dst v1 v2 tw fw) lt = Delta [dst] [v1;v2]) ∧
+  (get_clash_tree bits (Halt w) lt = Set LN)
 End
 
 (* Preference edges

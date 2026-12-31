@@ -13,7 +13,8 @@
     Unsafe.strsub -- unsafe version of String.sub
 
   This script also translates the functions of sptreeTheory. This is done here,
-  since the translations use unsafe arithmetic primitives internally.
+  since the translations use unsafe arithmetic primitives internally. Finite
+  maps with key type num or int are implemented using these sptree functions.
 *)
 Theory UnsafeProg
 Ancestors
@@ -125,3 +126,8 @@ val _ = ml_prog_update (close_module NONE);
 (* sptree *)
 
 val _ = ml_sptreeLib.translate_sptree ();
+
+(* finite maps with key type num or int *)
+
+val _ = ml_sptreeLib.add_num_fmap ();
+val _ = ml_sptreeLib.add_int_fmap ();

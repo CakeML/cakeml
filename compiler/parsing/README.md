@@ -15,6 +15,11 @@ PEG execution really is a function (`peg_exec` to be precise), we also have
 that execution is *deterministic*. (The necessary background theory of PEGs
 is in the main HOL distribution.)
 
+[cmlPEGErrorScript.sml](cmlPEGErrorScript.sml):
+Definitions that explain why the CakeML PEG fails on a list of tokens. They
+are only used once the parser has failed: the PEG is then run again, while
+keeping track of the failure that is furthest into the input.
+
 [cmlPEGScript.sml](cmlPEGScript.sml):
 Definition of the PEG for CakeML.
 Includes a proof that the PEG is well-formed.

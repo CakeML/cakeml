@@ -1168,6 +1168,10 @@ Proof
   Induct (* 23 subgoals *)
   >~ [`Skip`]
   >- fs[evaluate_def,copy_prop_prog_def]
+  >~ [`wordLang$Halt`]
+  >- (
+    rpt gen_tac >> strip_tac >> gvs[copy_prop_prog_def] >>
+    gvs[evaluate_def, AllCaseEqs()])
   >~ [`Move`]
   >-
     metis_tac[copy_prop_move_correct]

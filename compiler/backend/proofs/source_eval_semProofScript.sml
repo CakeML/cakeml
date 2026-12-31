@@ -31,7 +31,7 @@ Definition eval_state_ok_def:
                             r.compiler_state cl (:'ffi)) ∧
     data_v r.compiler_state ∧
     (∀id st_v decs st bs ws.
-       r.compiler (id,st_v,decs) = SOME (st,bs,ws) ⇒ data_v st)
+       r.compiler (id,st_v,decs) = INR (st,bs,ws) ⇒ data_v st)
 End
 
 Definition to_evalSem_ok_def:
@@ -168,20 +168,30 @@ Definition hist_state_def:
     | NONE => NONE
     | SOME decs =>
       case r.compiler (id,st,decs) of
-      | NONE => NONE
-      | SOME (st1,_,_) => hist_state r st1 h
+      | INL _ => NONE
+      | INR (st1,_,_) => hist_state r st1 h
 End
 
-(* the eval oracle that answers as the compiler of r; a failing call
-   consumes the pointer equality oracle entries that the compiler closure
-   consumes when it runs on the call *)
+(* the eval oracle that answers as the compiler of r, with the compiler's
+   error message when the compiler fails; a failing call consumes the
+   pointer equality oracle entries that the compiler closure consumes when
+   it runs on the call *)
 Definition compiler_oracle_def:
   compiler_oracle (r:evalSem$eval_decs_state) (:'ffi) (init,h,(id,decs_v)) =
-    ((init ∧
-      ∃st decs st1 bs ws.
-        hist_state r r.compiler_state h = SOME st ∧
-        r.decode_decs decs_v = SOME decs ∧
-        r.compiler (id,st,decs) = SOME (st1,bs,ws)),
+    ((if init ∧
+         ∃st decs st1 bs ws.
+           hist_state r r.compiler_state h = SOME st ∧
+           r.decode_decs decs_v = SOME decs ∧
+           r.compiler (id,st,decs) = INR (st1,bs,ws)
+      then NONE
+      else
+        SOME (case (init,hist_state r r.compiler_state h,
+                    r.decode_decs decs_v) of
+              | (T,SOME st,SOME decs) =>
+                  (case r.compiler (id,st,decs) of
+                   | INL msg => msg
+                   | INR _ => «»)
+              | _ => «»)),
      λcl refs po.
        case (init,hist_state r r.compiler_state h) of
        | (T,SOME st) =>
@@ -271,7 +281,7 @@ Definition sim_ok_def:
                                 r.compiler_state cl (:'ffi)) ∧
         data_v r.compiler_state ∧
         (∀id st_v decs st bs ws.
-           r.compiler (id,st_v,decs) = SOME (st,bs,ws) ⇒ data_v st) ∧
+           r.compiler (id,st_v,decs) = INR (st,bs,ws) ⇒ data_v st) ∧
         s.eval_oracle = compiler_oracle r (:'ffi) ∧
         (¬es.initialised ⇒ es.history = []) ∧
         (es.initialised ⇒
@@ -311,8 +321,8 @@ Theorem hist_state_snoc:
       | NONE => NONE
       | SOME decs =>
         case r.compiler (id,st1,decs) of
-        | NONE => NONE
-        | SOME (st2,_,_) => SOME st2
+        | INL _ => NONE
+        | INR (st2,_,_) => SOME st2
 Proof
   Induct \\ simp [hist_state_def]
   \\ PairCases \\ rw [hist_state_def]
@@ -322,13 +332,14 @@ QED
 Theorem hist_state_data_v:
   ∀h st st1.
     (∀id st_v decs st bs ws.
-       r.compiler (id,st_v,decs) = SOME (st,bs,ws) ⇒ data_v st) ∧
+       r.compiler (id,st_v,decs) = INR (st,bs,ws) ⇒ data_v st) ∧
     data_v st ∧ hist_state r st h = SOME st1 ⇒ data_v st1
 Proof
   Induct \\ simp [hist_state_def]
   \\ PairCases \\ rw [hist_state_def]
   \\ gvs [AllCaseEqs()]
-  \\ PairCases_on ‘v2’ \\ metis_tac []
+  \\ rename1 ‘r.compiler _ = INR (st2,rest)’ \\ PairCases_on ‘rest’
+  \\ metis_tac []
 QED
 
 Theorem hist_state_reach:
@@ -337,7 +348,8 @@ Theorem hist_state_reach:
 Proof
   Induct \\ simp [hist_state_def, evalSemTheory.compiler_reach_refl]
   \\ PairCases \\ rw [hist_state_def]
-  \\ gvs [AllCaseEqs()] \\ PairCases_on ‘v2’
+  \\ gvs [AllCaseEqs()]
+  \\ rename1 ‘r.compiler _ = INR (st2,rest)’ \\ PairCases_on ‘rest’
   \\ first_x_assum drule \\ strip_tac
   \\ irule evalSemPropsTheory.compiler_reach_trans
   \\ first_x_assum $ irule_at Any
@@ -394,7 +406,8 @@ Proof
           evalSemTheory.state_component_equality]
   >- (‘data_v st1’ by metis_tac []
       \\ gvs [evalSemTheory.eval_result_def] \\ metis_tac [])
-  \\ gvs [evalSemTheory.eval_fail_ptr_eq_def, evalSemPropsTheory.skip_ptr_eq_0]
+  \\ gvs [evalSemTheory.eval_fail_ptr_eq_def, evalSemPropsTheory.skip_ptr_eq_0,
+          EVAL “eval_error_msg «»”]
   \\ PairCases_on ‘id’
   \\ Cases_on ‘x.compiler ((id0,id1),st,decs)’ \\ gvs []
   >- (
@@ -406,7 +419,7 @@ Proof
     \\ SELECT_ELIM_TAC
     \\ conj_tac >- metis_tac []
     \\ rw [])
-  \\ rename1 ‘_ = SOME y’ \\ PairCases_on ‘y’ \\ gvs []
+  \\ rename1 ‘_ = INR y’ \\ PairCases_on ‘y’ \\ gvs []
 QED
 
 Theorem declare_env_sim:
@@ -636,7 +649,7 @@ QED
 Theorem to_evalSem_sim:
   to_evalSem_ok r (s:'ffi semanticPrimitives$state) ⇒
   to_evalSem r s = sim_state r s ∧
-  sim_ok r (s with eval_oracle := case r of NONE => K (F,K (K (K 0)))
+  sim_ok r (s with eval_oracle := case r of NONE => K (SOME «»,K (K (K 0)))
                                           | SOME r => compiler_oracle r (:'ffi))
 Proof
   Cases_on ‘r’ \\ Cases_on ‘s.eval_state’
@@ -657,7 +670,7 @@ Theorem to_evalSem_semantics:
 Proof
   rw [SUBSET_DEF, IN_DEF, evalSemTheory.semantics_def,
       semanticsTheory.semantics_prog_def]
-  \\ qabbrev_tac ‘eo = case r of NONE => K (F,K (K (K 0)))
+  \\ qabbrev_tac ‘eo = case r of NONE => K (SOME «»,K (K (K 0)))
                                | SOME r0 => compiler_oracle r0 (:'ffi)’
   \\ qexistsl_tac [‘po’,‘eo’]
   \\ qabbrev_tac ‘s1 = s with <| ptr_eq_oracle := po; eval_oracle := eo |>’

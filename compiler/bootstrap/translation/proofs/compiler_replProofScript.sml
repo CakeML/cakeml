@@ -15,11 +15,12 @@ val _ = (max_print_depth := 12);
 
 Definition compiler_inst_def:
   compiler_inst c = (λ(x,y,z).
-                do
-                  cfg <- v_fun_abs 𝕌(:backend$config) BACKEND_CONFIG_v y;
-                  (cfg2,bs,ws) <- compile_inc_progs_for_eval c (x,cfg,z);
-                  SOME (BACKEND_CONFIG_v cfg2,bs,ws)
-                od)
+    case v_fun_abs 𝕌(:backend$config) BACKEND_CONFIG_v y of
+    | NONE => INL «»
+    | SOME cfg =>
+      case compile_inc_progs_for_eval c (x,cfg,z) of
+      | INL msg => INL msg
+      | INR (cfg2,bs,ws) => INR (BACKEND_CONFIG_v cfg2,bs,ws))
 End
 
 val EqualityType_LIST_TYPE_DEC_TYPE =
@@ -353,9 +354,11 @@ Proof
 QED
 
 Theorem eval_env_lookups[local] =
-  “nsLookup (merge_env compiler_mainProg_env_8 init_env).v (Short «=») = SOME eq_v ∧
-   nsLookup (merge_env compiler_mainProg_env_8 init_env).v (Short «eval_prim») =
-     SOME eval_prim_v”
+  “nsLookup (merge_env compiler_mainProg_env_10 init_env).v (Short «=») = SOME eq_v ∧
+   nsLookup (merge_env compiler_mainProg_env_10 init_env).v (Short «eval_prim») =
+     SOME eval_prim_v ∧
+   nsLookup (merge_env compiler_mainProg_env_10 init_env).v
+     (Short «compile_error_text») = SOME compiler_mainprog_compile_error_text_v”
   |> (DEPTH_CONV ml_progLib.nsLookup_conv THENC SIMP_CONV (srw_ss()) [])
   |> EQT_ELIM |> REWRITE_RULE [ml_progTheory.nsLookup_eq];
 
@@ -465,13 +468,20 @@ Proof
       qexistsl_tac [‘[]’,‘shift_seq 1 st.ptr_eq_oracle’,‘st7’,‘3’,‘0’]
       \\ gvs [semanticPrimitivesTheory.state_component_equality])
     \\ Cases_on ‘a’ \\ gvs [])
+  \\ rename1 ‘_ = SOME err_msg’
   \\ simp eval_thms
   \\ IF_CASES_TAC >- simp []
   \\ simp eval_thms
   \\ IF_CASES_TAC >- simp []
   \\ simp eval_thms
   \\ CONV_TAC (DEPTH_CONV ml_progLib.nsLookup_conv) \\ simp []
-  \\ qexistsl_tac [‘4’,‘[]’]
+  \\ simp (compiler_mainprog_compile_error_text_v_def :: eval_thms)
+  \\ CONV_TAC (DEPTH_CONV ml_progLib.nsLookup_conv)
+  \\ simp eval_thms
+  \\ IF_CASES_TAC >- simp []
+  \\ simp [v_to_list_def, vs_to_string_def, evaluateTheory.list_result_def,
+           evaluateTheory.dec_clock_def, list_type_num_def]
+  \\ qexistsl_tac [‘5’,‘[]’]
   \\ simp [semanticPrimitivesTheory.state_component_equality]
 QED
 
@@ -1513,16 +1523,12 @@ Theorem compiler_fun_cl_eq =
   “compiler_fun_cl host_v”;
 
 Theorem cl_env_lookups[local] =
-  “nsLookup (merge_env compiler_mainProg_env_7 init_env).v (Short «compiler_for_eval») =
-     SOME compiler_mainprog_compiler_for_eval_v ∧
-   nsLookup (merge_env compiler_mainProg_env_7 init_env).c (Short «None») =
-     SOME (0,TypeStamp «None» 2 0) ∧
-   nsLookup (merge_env compiler_mainProg_env_7 init_env).c (Short «Some») =
-     SOME (1,TypeStamp «Some» 2 1) ∧
-   nsLookup (merge_env compiler_mainProg_env_7 init_env).c (Short «Bind») =
-     SOME (0,ExnStamp 0)”
-  |> (DEPTH_CONV ml_progLib.nsLookup_conv THENC SIMP_CONV (srw_ss()) [])
-  |> EQT_ELIM |> (fn th => CONJ th (REWRITE_RULE [ml_progTheory.nsLookup_eq] th));
+  [“nsLookup (merge_env compiler_mainProg_env_8 init_env).v (Short «compiler_for_eval»)”,
+   “nsLookup (merge_env compiler_mainProg_env_8 init_env).c (Short «Inl»)”,
+   “nsLookup (merge_env compiler_mainProg_env_8 init_env).c (Short «Inr»)”,
+   “nsLookup (merge_env compiler_mainProg_env_8 init_env).c (Short «[]»)”]
+  |> map (DEPTH_CONV ml_progLib.nsLookup_conv THENC SIMP_CONV (srw_ss()) [])
+  |> LIST_CONJ |> (fn th => CONJ th (REWRITE_RULE [ml_progTheory.nsLookup_eq] th));
 
 Theorem compiler_fun_cl_closure:
   COMPILER_MAINPROG_COMPILER_HOST_TYPE host host_v ⇒
@@ -1569,11 +1575,16 @@ Proof
        (qspec_then ‘ck2 + 1’ (qx_choose_then ‘ck1’ assume_tac))
   \\ qexistsl_tac [‘ck1 + 1’,‘junk1 ++ junk2’,‘po2’]
   \\ drule v_fun_abs_BACKEND_CONFIG_v \\ strip_tac
-  \\ simp [compiler_inst_def,GSYM compiler_for_eval_def]
-  \\ Cases_on ‘compiler_for_eval host ((gen,id),cfg,decs)’
-  \\ gvs [std_preludeTheory.OPTION_TYPE_def]
+  \\ simp [compiler_inst_def]
+  \\ Cases_on ‘compile_inc_progs_for_eval (host_config host) ((gen,id),cfg,decs)’
+  \\ gvs [compiler_for_eval_def,std_preludeTheory.SUM_TYPE_def]
   >- (
-    rpt strip_tac
+    rename1 ‘_ = INL err’
+    \\ gvs [ml_translatorTheory.STRING_TYPE_def]
+    \\ qexists_tac ‘Rval [Conv NONE [BACKEND_CONFIG_v cfg; Litv (StrLit «»);
+                                     Conv (SOME (TypeStamp «[]» 1 0)) [];
+                                     Litv (StrLit (eval_error_msg err))]]’
+    \\ simp [] \\ rpt strip_tac
     \\ qpat_x_assum ‘∀s. _ ⇒ evaluate (s with clock := ck1) _ _ = _’
          (qspec_then ‘s’ mp_tac) \\ simp [] \\ strip_tac
     \\ qpat_x_assum ‘∀s. _ ⇒ evaluate (s with clock := ck2) _ _ = _’
@@ -1582,19 +1593,22 @@ Proof
     \\ simp [evaluate_def,can_pmatch_all_def,pmatch_def,astTheory.pat_bindings_def,
              namespaceTheory.nsOptBind_def,build_rec_env_def,cl_env_lookups,
              nsLookup_Short_nsBind,do_con_check_def,build_conv_def,same_ctor_def,
-             evaluateTheory.dec_clock_def]
-    \\ EVAL_TAC)
-  \\ PairCases_on ‘x’ \\ gvs [ml_translatorTheory.PAIR_TYPE_def]
+             evaluateTheory.dec_clock_def])
+  \\ PairCases_on ‘y’ \\ gvs [ml_translatorTheory.PAIR_TYPE_def]
   \\ rename1 ‘BACKEND_CONFIG_TYPE cfg2 cfg2_v’
+  \\ rename1 ‘STRING_TYPE bs bs_v’
+  \\ rename1 ‘LIST_TYPE WORD ws ws_v’
   \\ ‘cfg2_v = BACKEND_CONFIG_v cfg2’ by metis_tac [BACKEND_CONFIG_IMP]
-  \\ gvs [] \\ irule_at Any v_to_mlstring_thm \\ first_assum (irule_at Any)
+  \\ gvs []
+  \\ qexists_tac ‘Rval [Conv NONE [BACKEND_CONFIG_v cfg2; bs_v; ws_v; Litv (StrLit «»)]]’
+  \\ simp []
+  \\ irule_at Any v_to_mlstring_thm \\ first_assum (irule_at Any)
   \\ irule_at Any v_to_word64_list_thm \\ first_assum (irule_at Any)
-  \\ simp [] \\ rpt strip_tac
-  \\ qmatch_goalsub_rename_tac ‘evaluate (s0 with clock := ck1 + 1) _ _’
+  \\ rpt strip_tac
   \\ qpat_x_assum ‘∀s. _ ⇒ evaluate (s with clock := ck1) _ _ = _’
-       (qspec_then ‘s0’ mp_tac) \\ simp [] \\ strip_tac
+       (qspec_then ‘s’ mp_tac) \\ simp [] \\ strip_tac
   \\ qpat_x_assum ‘∀s. _ ⇒ evaluate (s with clock := ck2) _ _ = _’
-       (qspec_then ‘s0 with <|refs := refs ++ junk1; ptr_eq_oracle := po1|>’ mp_tac)
+       (qspec_then ‘s with <|refs := refs ++ junk1; ptr_eq_oracle := po1|>’ mp_tac)
   \\ simp [] \\ strip_tac
   \\ simp [evaluate_def,can_pmatch_all_def,pmatch_def,astTheory.pat_bindings_def,
            namespaceTheory.nsOptBind_def,build_rec_env_def,cl_env_lookups,

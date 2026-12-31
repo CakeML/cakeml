@@ -318,7 +318,7 @@ Overload data_conf[local] = data_conf;
 
 (* assign x3 to the result of op applied to x1 and x2 *)
 Overload assign_eq[local] =
-  “λop. FST (assign data_conf 0 1 3 op [1;2] (SOME (insert 1 () (insert 2 () LN))))”;
+  “λop. FST (assign data_conf 0 1 NONE 3 op [1;2] (SOME (insert 1 () (insert 2 () LN))))”;
 
 Theorem assign_string_eq[local]:
   assign_eq (MemOp (StringCmp Equal)) =

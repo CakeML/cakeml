@@ -18,6 +18,20 @@ fun to_locs (locationML.Locs (locationML.POSN (r1,c1), locationML.POSN (r2,c2)))
     Locs ((r1,c1), (r2,c2))
   | to_locs _ = NoLocs
 
+(* The end of the last token in a parse tree. The end recorded in a node is
+   unknown if its last child is empty, e.g. at the end of a case expression. *)
+fun ptree_end (Lf (_,locationML.Locs (_,r))) = r
+  | ptree_end (Nd ((_,locationML.Locs (_,r)),args)) =
+    (if r = locationML.UNKNOWNpt then ptree_list_end args else r)
+and ptree_list_end [] = locationML.UNKNOWNpt
+  | ptree_list_end (pt::pts) =
+    let val r = ptree_list_end pts in
+      if r = locationML.UNKNOWNpt then ptree_end pt else r end
+
+(* The location of a node with location loc and children args *)
+fun node_locs (locationML.Locs (l,r)) args =
+    to_locs (locationML.Locs (l,if r = locationML.UNKNOWNpt then ptree_list_end args else r))
+
 (* ----------------------------------------------------------------------
     We'll be using the option monad quite a bit in what follows
    ---------------------------------------------------------------------- *)
@@ -303,7 +317,7 @@ fun ptree_TypeAbbrevDec ptree =
            (assert(tokcheck typetok TypeT andalso tokcheck eqtok EqualsT) >>= (fn () =>
            ptree_TypeName tynm >>= (fn (vars, nm) =>
            ptree_Type nType typ_pt >>= (fn typ =>
-           SOME(Dtabbrev (to_locs (#2 nt), vars, nm, typ))))))
+           SOME(Dtabbrev (node_locs (#2 nt) args, vars, nm, typ))))))
         | _ => NONE
       else NONE
 
@@ -780,7 +794,7 @@ fun ptree_Expr ent (Lf _) = NONE
           | _ => NONE
       else NONE
     else NONE) >>= (fn e =>
-   SOME(bind_loc e (to_locs loc))))
+   SOME(bind_loc e (node_locs loc subs))))
 
 and ptree_Exprlist nm ast =
      case ast of
@@ -1024,15 +1038,15 @@ fun ptree_Decl pt =
          case args of
              [dt] =>
              (ptree_TypeDec dt >>= (fn tydec =>
-              SOME (Dtype (to_locs locs, tydec)))) ++
+              SOME (Dtype (node_locs locs args, tydec)))) ++
              ptree_TypeAbbrevDec dt ++ ptree_Structure dt
            | [funtok, fdecls] =>
              (assert(tokcheck funtok FunT) >>= (fn () =>
               ptree_AndFDecls fdecls >>= (fn fdecs =>
-              SOME (Dletrec (to_locs locs, fdecs))))) ++
+              SOME (Dletrec (node_locs locs args, fdecs))))) ++
              (assert (tokcheck funtok ExceptionT) >>= (fn () =>
               ptree_Dconstructor fdecls >>= (fn (enm, etys) =>
-              SOME (Dexn (to_locs locs, enm, etys))))) ++
+              SOME (Dexn (node_locs locs args, enm, etys))))) ++
              (assert (tokcheck funtok OpenT) >>= (fn () =>
               ptree_ModPath fdecls >>= (fn path =>
               SOME (Dopen (to_locs locs, path)))))
@@ -1040,7 +1054,7 @@ fun ptree_Decl pt =
              (assert (tokcheckl [valtok, eqtok] [ValT, EqualsT]) >>= (fn () =>
               ptree_Pattern nPattern patpt >>= (fn pat =>
               ptree_Expr nE ept >>= (fn e =>
-              SOME (Dlet (to_locs locs, pat, e))))))
+              SOME (Dlet (node_locs locs args, pat, e))))))
            | [localtok, decls1_pt, intok, decls2_pt, endtok] =>
              (assert (tokcheckl [localtok, intok, endtok] [LocalT, InT, EndT]) >>= (fn () =>
               ptree_Decls decls1_pt >>= (fn decls1 =>
@@ -1104,7 +1118,7 @@ fun ptree_TopLevelDecs (Lf _) = fail
            (assert (tokcheck semitok SemicolonT) >>= (fn () =>
             ptree_Expr nE e_pt >>= (fn e =>
             ptree_TopLevelDecs tds_pt >>= (fn tds =>
-            return (Dlet (to_locs (#2 nt), Pvar "it", e) :: tds)))))
+            return (Dlet (node_locs (ptree_loc e_pt) [e_pt], Pvar "it", e) :: tds)))))
          | _ => NONE
 
 and ptree_NonETopLevelDecs (Lf _) = fail

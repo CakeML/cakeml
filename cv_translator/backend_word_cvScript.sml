@@ -96,7 +96,7 @@ val _ = stack_to_labTheory.loop_jump_target_def |> cv_trans;
 
 val pre = stack_to_labTheory.flatten_def |> cv_trans_pre "";
 Theorem stack_to_lab_flatten_pre[cv_pre,local]:
-  ∀t p n m cs bs. stack_to_lab_flatten_pre t p n m cs bs
+  ∀hr t p n m cs bs. stack_to_lab_flatten_pre hr t p n m cs bs
 Proof
   ho_match_mp_tac stack_to_labTheory.flatten_ind \\ rw [] \\ simp [Once pre]
 QED
@@ -113,7 +113,6 @@ val _ = stack_namesTheory.prog_comp_def |> prog_spec |> cv_trans;
 val _ = stack_namesTheory.compile_def |> prog_spec |> cv_auto_trans;
 val _ = stack_removeTheory.word_offset_def |> cv_trans;
 val _ = stack_removeTheory.store_offset_def |> cv_trans;
-val _ = stack_removeTheory.halt_inst_def |> cv_trans;
 val _ = stack_removeTheory.single_stack_alloc_def |> cv_auto_trans;
 val _ = stack_removeTheory.stack_alloc_def |> cv_auto_trans;
 val _ = stack_removeTheory.single_stack_free_def |> cv_auto_trans;
@@ -311,7 +310,6 @@ val _ = data_to_wordTheory.real_bit_offset_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.make_header_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.make_byte_header_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.encode_header_def |> SRULE [] |> cv_trans;
-val _ = data_to_wordTheory.GiveUp_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.BignumHalt_def |> SRULE [] |> cv_trans;
 val _ = data_to_wordTheory.list_Seq_def |> cv_trans;
 val _ = data_to_wordTheory.SilentFFI_def |> SRULE [] |> cv_trans;
@@ -426,6 +424,14 @@ fun defines_Equal_code th =
      |> same_const “data_to_word$Equal_code”
   handle HOL_ERR _ => false;
 
+val _ = cv_trans data_to_wordTheory.add_err_def;
+val _ = cv_trans data_to_wordTheory.with_err_def;
+val _ = cv_trans data_to_wordTheory.header_err_def;
+val _ = cv_trans data_to_wordTheory.tag_err_def;
+val _ = cv_trans data_to_wordTheory.mutcons_err_def;
+val _ = cv_trans data_to_wordTheory.const_err_def;
+val _ = cv_trans data_to_wordTheory.fp_err_def;
+
 val assigns =
   code_defs @ (data_to_wordTheory.all_assign_defs |> CONJUNCTS)
   |> map (fn th => if defines_Equal_code th then SRULE [inline, LET_THM] th
@@ -451,7 +457,7 @@ val _ = cv_trans (data_to_wordTheory.force_thunk_def);
 
 val pre = data_to_wordTheory.comp_def |> SRULE [to_adjust_vars] |> cv_trans_pre "";
 Theorem data_to_word_comp_pre[cv_pre,local]:
-  ∀c secn l p. data_to_word_comp_pre c secn l p
+  ∀c secn l err p. data_to_word_comp_pre c secn l err p
 Proof
   ho_match_mp_tac (data_to_wordTheory.comp_ind)
   \\ rw [] \\ simp [Once pre]
@@ -459,6 +465,13 @@ QED
 
 val _ = data_to_wordTheory.compile_part_def |> cv_trans;
 val _ = map_compile_part_def |> cv_trans;
+val _ = data_to_wordTheory.in_function_def |> cv_trans;
+val pre = data_to_wordTheory.compile_parts_def |> cv_trans_pre "";
+Theorem data_to_word_compile_parts_pre[cv_pre]:
+  ∀c v. data_to_word_compile_parts_pre c v
+Proof
+  gen_tac \\ Induct \\ rw [Once pre]
+QED
 
 val _ = word_bignumTheory.generated_bignum_stubs_def
   |> SPEC_ALL |> CONV_RULE (RAND_CONV EVAL) |> SRULE [] |> cv_trans;
