@@ -118,7 +118,7 @@ QED
 
 Definition subg_def:
   subg g0 g1 ⇔
-    subspt (FST g0) (FST g1) ∧
+    FST g0 SUBMAP FST g1 ∧
     (∀k v. ALOOKUP (SND g0) k = SOME v ⇒ ALOOKUP (SND g1) k = SOME v) ∧
     ALL_DISTINCT (MAP FST (SND g1))
 End
@@ -132,26 +132,26 @@ QED
 Theorem subg_trans:
    ∀g1 g2 g3. subg g1 g2 ∧ subg g2 g3 ⇒ subg g1 g3
 Proof
-  rw[subg_def] \\ metis_tac[subspt_trans,IS_SUFFIX_TRANS]
+  rw[subg_def] \\ metis_tac[SUBMAP_TRANS,IS_SUFFIX_TRANS]
 QED
 
 Definition wfg'_def:
   wfg' g ⇔
-    set (MAP FST (SND g)) ⊆ IMAGE SUC (domain (FST g))
+    set (MAP FST (SND g)) ⊆ IMAGE SUC (FDOM (FST g))
 End
 
 Definition wfg_def:
   wfg g ⇔
-    set (MAP FST (SND g)) = IMAGE SUC (domain (FST g)) ∧
+    set (MAP FST (SND g)) = IMAGE SUC (FDOM (FST g)) ∧
     ALL_DISTINCT (MAP FST (SND g))
 End
 
 Definition make_g_def:
   make_g d (code:num |-> num # closLang$exp # metadata) =
-    if IMAGE SUC (domain d) ⊆ (FDOM code) then
+    if IMAGE SUC (FDOM d) ⊆ (FDOM code) then
       SOME (d, MAP (\k. (FST k + 1,
                          (I ## FST) (THE (FLOOKUP code (FST k + 1)))))
-                   (toAList d))
+                   (fmap_to_alist d))
     else NONE
 End
 
@@ -166,8 +166,8 @@ Theorem make_g_wfg:
    make_g d (code:num |-> num # closLang$exp # metadata) = SOME g ==> wfg g
 Proof
   rw [make_g_def,wfg_def] \\ fs [MAP_MAP_o,o_DEF]
-  \\ fs [ALL_DISTINCT_MAP_FST_ADD1,ALL_DISTINCT_MAP_FST_toAList]
-  \\ fs [EXTENSION,MEM_MAP,ADD1,EXISTS_PROD,MEM_toAList,domain_lookup]
+  \\ fs [ALL_DISTINCT_MAP_FST_ADD1,ALL_DISTINCT_fmap_to_alist_keys]
+  \\ fs [EXTENSION,MEM_MAP,ADD1,EXISTS_PROD,MEM_pair_fmap_to_alist_FLOOKUP,FDOM_FLOOKUP]
   \\ fs [PULL_EXISTS]
 QED
 
@@ -183,7 +183,7 @@ Proof
   \\ disch_then(qspec_then`FEMPTY`(SUBST1_TAC o SYM))
   \\ drule (GEN_ALL FLOOKUP_FUPDATE_LIST_ALOOKUP_SOME)
   \\ disch_then(qspec_then`FEMPTY`mp_tac) \\ strip_tac
-  \\ fs[MEM_MAP, PULL_EXISTS, MEM_toAList, EXISTS_PROD,
+  \\ fs[MEM_MAP, PULL_EXISTS, MEM_pair_fmap_to_alist_FLOOKUP, EXISTS_PROD,
         backend_commonTheory.add_metadata_def]
   \\ imp_res_tac ALOOKUP_MEM
   \\ fsrw_tac[DNF_ss][EXTENSION, MEM_MAP, PULL_EXISTS, EXISTS_PROD, EQ_IMP_THM]
@@ -195,7 +195,7 @@ Proof
              MAP_MAP_o,o_DEF,ELIM_UNCURRY,FORALL_PROD,MEM_MAP,PULL_EXISTS]
     \\ qexists_tac `(k,v0,v1)` \\ fs []
     \\ CONV_TAC (DEPTH_CONV ETA_CONV) \\ fs [])
-  \\ res_tac \\ fs [ADD1,domain_lookup,FLOOKUP_FUPDATE_LIST,
+  \\ res_tac \\ fs [ADD1,FDOM_FLOOKUP,FLOOKUP_FUPDATE_LIST,
                       GSYM MAP_REVERSE,backend_commonTheory.add_metadata_def]
 QED
 
@@ -207,19 +207,13 @@ Proof
   fs [make_g_def,subg_def] \\ rw [MAP_EQ_f]
   \\ rename [`MEM kk _`]
   \\ PairCases_on `kk`
-  \\ `lookup kk0 x1 = SOME kk1` by fs [MEM_toAList]
-  \\ fs [MEM_SPLIT] \\ fs []
-  \\ full_simp_tac std_ss [APPEND,GSYM APPEND_ASSOC]
-  \\ fs [ALOOKUP_APPEND,ALL_DISTINCT_APPEND,ALL_DISTINCT]
-  \\ first_x_assum (qspec_then `kk0+1` mp_tac)
-  \\ fs [] \\ rw [] \\ fs [GSYM ALOOKUP_NONE]
+  \\ `∀y:num |-> num # closLang$exp # metadata.
+        ALOOKUP (MAP (λk. (FST k + 1,(I ## FST) (THE (FLOOKUP y (FST k + 1)))))
+             (fmap_to_alist x1)) (kk0 + 1) =
+          SOME ((I ## FST) (THE (FLOOKUP y (kk0 + 1))))` by (
+    gen_tac \\ irule ALOOKUP_ALL_DISTINCT_MEM
+    \\ fs [MAP_MAP_o,o_DEF,ALL_DISTINCT_MAP_FST_ADD1,MEM_MAP,EXISTS_PROD])
   \\ first_x_assum (qspec_then `kk0+1` mp_tac) \\ fs []
-  \\ fs [option_case_eq] \\ strip_tac
-  \\ once_rewrite_tac [EQ_SYM_EQ]
-  \\ pop_assum match_mp_tac \\ fs []
-  \\ Cases_on `ALOOKUP (MAP (λk.
-       (FST k + 1,(I ## FST) (THE (FLOOKUP x2 (FST k + 1))))) l1) (kk0 + 1)` \\ fs []
-  \\ imp_res_tac ALOOKUP_MEM \\ fs [MEM_MAP]
 QED
 
 Theorem ALOOKUP_without_metadata[local]:
@@ -230,11 +224,11 @@ Proof
 QED
 
 Theorem make_g_IMP_subg:
-   make_g (r0:num_set) code = SOME g0 /\
+   make_g (r0:num |-> unit) code = SOME g0 /\
     DISJOINT (FDOM code) (set (MAP FST progs1)) /\
     ALL_DISTINCT (MAP FST progs1) /\
-    make_g r1 (code |++ progs1) = SOME g1 /\ subspt r0 r1 /\
-    set (MAP FST progs1) SUBSET IMAGE SUC (domain r1) ==>
+    make_g r1 (code |++ progs1) = SOME g1 /\ r0 SUBMAP r1 /\
+    set (MAP FST progs1) SUBSET IMAGE SUC (FDOM r1) ==>
     subg (r1,MAP (I ## I ## FST) progs1 ⧺ SND g0) g1
 Proof
   rw [] \\ imp_res_tac make_g_wfg
@@ -242,9 +236,9 @@ Proof
   \\ fs [ALOOKUP_APPEND,option_case_eq,ALOOKUP_without_metadata]
   \\ strip_tac \\ Cases_on `ALOOKUP progs1 k` \\ fs []
   THEN1
-   (fs [GSYM MEM_ALOOKUP] \\ fs [MEM_MAP,EXISTS_PROD,MEM_toAList,ALOOKUP_NONE]
+   (fs [GSYM MEM_ALOOKUP] \\ fs [MEM_MAP,EXISTS_PROD,MEM_pair_fmap_to_alist_FLOOKUP,ALOOKUP_NONE]
     \\ rw [] \\ fs []
-    \\ imp_res_tac subspt_lookup \\ fs [FLOOKUP_FUPDATE_LIST_ALOOKUP_NONE]
+    \\ imp_res_tac FLOOKUP_SUBMAP \\ fs [FLOOKUP_FUPDATE_LIST_ALOOKUP_NONE]
     \\ `ALOOKUP (REVERSE progs1) (p_1 + 1) = NONE` by
           fs [ALOOKUP_NONE,MAP_REVERSE,MEM_REVERSE,FORALL_PROD,MEM_MAP,EXISTS_PROD]
     \\ metadata_drule (GEN_ALL FLOOKUP_FUPDATE_LIST_ALOOKUP_NONE) \\ fs [])
@@ -256,7 +250,7 @@ Proof
   \\ imp_res_tac ALOOKUP_MEM
   \\ fs [SUBSET_DEF,MEM_MAP,FORALL_PROD,PULL_EXISTS,ADD1]
   \\ first_x_assum drule \\ strip_tac
-  \\ fs [domain_lookup,MEM_toAList]
+  \\ fs [FDOM_FLOOKUP,MEM_pair_fmap_to_alist_FLOOKUP]
   \\ fs [flookup_update_list_some]
   \\ rfs [alookup_distinct_reverse]
   \\ rveq \\ fs [flookup_fupdate_list]
@@ -287,13 +281,13 @@ Definition recclosure_rel_def:
      then
        (∃tra n. fns2 = calls_list tra n loc fns1) ∧
        subg (code_list loc (ZIP (MAP FST fns1,es)) new_g) g ∧
-       set (code_locs (MAP SND fns1)) DIFF domain (FST new_g) ⊆ l ∧
+       set (code_locs (MAP SND fns1)) DIFF FDOM (FST new_g) ⊆ l ∧
        code_includes (SND (code_list loc (ZIP (MAP FST fns1,es)) new_g)) code
      else
        let (es,new_g) = calls (MAP SND fns1) g0 in
        fns2 = ZIP (MAP FST fns1, es) ∧
        subg new_g g ∧
-       set (code_locs (MAP SND fns1)) DIFF domain (FST new_g) ⊆ l ∧
+       set (code_locs (MAP SND fns1)) DIFF FDOM (FST new_g) ⊆ l ∧
        set (GENLIST (λi. 2*i+loc) (LENGTH fns1)) ⊆ l ∧
        code_includes (SND new_g) code
 End
@@ -372,8 +366,8 @@ Definition wfv_state_def:
     s.code = FEMPTY
 End
 
-Type calls_state = ``:num_set # (num, num # closLang$exp) alist``
-Type abs_calls_state = ``:num_set``
+Type calls_state = ``:(num |-> unit) # (num, num # closLang$exp) alist``
+Type abs_calls_state = ``:num |-> unit``
 
 Definition state_rel_def:
   state_rel g l (s:(abs_calls_state # 'c,'ffi) closSem$state) (t:('c,'ffi) closSem$state) ⇔
@@ -446,8 +440,8 @@ Proof
   rw[calls_list_MAPi]
 QED
 
-Theorem domain_FST_insert_each:
-   ∀p n g. domain (FST (insert_each p n g)) = set (GENLIST (λi. 2 * i + p) n) ∪ domain (FST g)
+Theorem FDOM_FST_insert_each:
+   ∀p n g. FDOM (FST (insert_each p n g)) = set (GENLIST (λi. 2 * i + p) n) ∪ FDOM (FST g)
 Proof
   ho_match_mp_tac insert_each_ind
   \\ rw[insert_each_def,GENLIST_CONS,o_DEF,ADD1,LEFT_ADD_DISTRIB]
@@ -509,13 +503,13 @@ Proof
   \\ DEEP_INTRO_TAC some_intro \\ rw[]
 QED
 
-Theorem insert_each_subspt:
-   ∀p n g. subspt (FST g) (FST (insert_each p n g))
+Theorem insert_each_SUBMAP:
+   ∀p n g. FST g SUBMAP FST (insert_each p n g)
 Proof
   ho_match_mp_tac insert_each_ind
   \\ rw[insert_each_def]
-  \\ fs[subspt_def,lookup_insert]
-  \\ rw[] \\ fs[domain_lookup]
+  \\ fs[SUBMAP_FLOOKUP_EQN,FLOOKUP_UPDATE]
+  \\ rw[] \\ fs[FDOM_FLOOKUP]
 QED
 
 Theorem code_list_IS_SUFFIX:
@@ -525,28 +519,28 @@ Proof
   \\ rw[code_list_def] \\ fs[IS_SUFFIX_APPEND]
 QED
 
-Theorem calls_subspt:
-   ∀xs g0 ys g. calls xs g0 = (ys,g) ⇒ subspt (FST g0) (FST g)
+Theorem calls_SUBMAP:
+   ∀xs g0 ys g. calls xs g0 = (ys,g) ⇒ FST g0 SUBMAP FST g
 Proof
   ho_match_mp_tac calls_ind
   \\ rw[calls_def] \\ rw[]
   \\ rpt(pairarg_tac \\ fs[]) \\ rw[]
   \\ every_case_tac \\ fs[] \\ rw[]
-  \\ metis_tac[subspt_trans,insert_each_subspt]
+  \\ metis_tac[SUBMAP_TRANS,insert_each_SUBMAP]
 QED
 
 Theorem calls_code_subset:
    ∀xs g0 ys g. calls xs g0 = (ys,g) ⇒
-      IMAGE SUC (domain (FST g0)) SUBSET IMAGE SUC (domain (FST g)) /\
+      IMAGE SUC (FDOM (FST g0)) SUBSET IMAGE SUC (FDOM (FST g)) /\
       set (MAP FST (SND g0)) SUBSET set (MAP FST (SND g)) /\
       set (MAP FST (SND g)) SUBSET
-        IMAGE SUC (domain (FST g)) UNION set (MAP FST (SND g0))
+        IMAGE SUC (FDOM (FST g)) UNION set (MAP FST (SND g0))
 Proof
   ho_match_mp_tac calls_ind
   \\ rw[calls_def] \\ rw[]
   \\ rpt(pairarg_tac \\ fs[]) \\ rw[]
   \\ every_case_tac \\ fs[] \\ rw[]
-  \\ fs [SUBSET_DEF,FST_code_list,domain_FST_insert_each]
+  \\ fs [SUBSET_DEF,FST_code_list,FDOM_FST_insert_each]
   \\ fs [PULL_EXISTS,MAP_FST_code_list,MEM_GENLIST]
   \\ rw []
   \\ TRY (
@@ -682,7 +676,7 @@ Proof
   \\ REWRITE_TAC[CONJ_ASSOC]
   \\ reverse conj_asm2_tac
   >- metis_tac[calls_ALL_DISTINCT]
-  \\ conj_tac >- metis_tac[calls_subspt]
+  \\ conj_tac >- metis_tac[calls_SUBMAP]
   \\ imp_res_tac calls_IS_SUFFIX
   \\ fs[IS_SUFFIX_APPEND]
   \\ simp[ALOOKUP_APPEND]
@@ -697,24 +691,24 @@ QED
 
 Theorem calls_domain:
    ∀xs g0 ys g. calls xs g0 = (ys,g) ⇒
-    domain (FST g) ⊆ domain (FST g0) ∪ IMAGE PRE (set (MAP FST (SND g)))
+    FDOM (FST g) ⊆ FDOM (FST g0) ∪ IMAGE PRE (set (MAP FST (SND g)))
 Proof
   ho_match_mp_tac calls_ind
   \\ rw[calls_def]
   \\ rpt(pairarg_tac \\ fs[]) \\ rw[]
   \\ fs[SUBSET_DEF] \\ rw[]
   \\ every_case_tac \\ fs[] \\ rw[]
-  \\ imp_res_tac calls_subspt
+  \\ imp_res_tac calls_SUBMAP
   \\ imp_res_tac calls_IS_SUFFIX
   \\ imp_res_tac calls_length
   \\ fs[IS_SUFFIX_APPEND] \\ fs[]
-  \\ fs[MAP_FST_code_list,MEM_GENLIST,PULL_EXISTS,GSYM ADD1,domain_FST_insert_each]
+  \\ fs[MAP_FST_code_list,MEM_GENLIST,PULL_EXISTS,GSYM ADD1,FDOM_FST_insert_each]
   \\ metis_tac[numTheory.INV_SUC,prim_recTheory.PRE,EVAL``PRE 1``]
 QED
 
 Theorem calls_domain_locs:
   ∀xs g ys g2. calls xs g = (ys, g2) ==>
-  domain (FST g2) ⊆ domain (FST g) ∪ set (code_locs xs)
+  FDOM (FST g2) ⊆ FDOM (FST g) ∪ set (code_locs xs)
 Proof
   ho_match_mp_tac calls_ind
   \\ rw [calls_def]
@@ -724,7 +718,7 @@ Proof
   \\ fs [bool_case_eq]
   \\ TRY (metis_tac [])
   \\ Cases_on `loc_opt`
-  \\ fs [domain_FST_insert_each]
+  \\ fs [FDOM_FST_insert_each]
   \\ TRY (metis_tac [FST])
 QED
 
@@ -739,7 +733,7 @@ QED
 
 Theorem wfg'_code_list:
    ∀ls g loc.
-      wfg' g ∧ set (GENLIST (λi. loc + 2 * i) (LENGTH ls)) ⊆ domain (FST g)
+      wfg' g ∧ set (GENLIST (λi. loc + 2 * i) (LENGTH ls)) ⊆ FDOM (FST g)
       ⇒ wfg' (code_list loc ls g)
 Proof
   rw[wfg'_def,SUBSET_DEF,MEM_GENLIST,MAP_FST_code_list]
@@ -798,24 +792,24 @@ Proof
     drule wfg'_insert_each \\ fs[IN_EVEN]
     \\ disch_then(qspec_then`1`mp_tac) \\ simp[] \\ rw[]
     \\ fs[wfg'_def,ADD1,closed_Fn]
-    \\ imp_res_tac calls_subspt
-    \\ fs[subspt_def,domain_lookup]
+    \\ imp_res_tac calls_SUBMAP
+    \\ fs[SUBMAP_FLOOKUP_EQN,FDOM_FLOOKUP]
     \\ first_x_assum match_mp_tac
     \\ REWRITE_TAC[ONE]
     \\ Cases_on`g0`
     \\ REWRITE_TAC[insert_each_def]
-    \\ simp[lookup_insert] )
+    \\ simp[FLOOKUP_UPDATE] )
   \\ drule wfg'_insert_each \\ rw[]
   \\ first_x_assum match_mp_tac \\ fs[]
   \\ match_mp_tac wfg'_code_list
   \\ imp_res_tac calls_length
   \\ fs[SUBSET_DEF]
-  \\ imp_res_tac calls_subspt
-  \\ fs[subspt_def,domain_lookup]
+  \\ imp_res_tac calls_SUBMAP
+  \\ fs[SUBMAP_FLOOKUP_EQN,FDOM_FLOOKUP]
   \\ rw[] \\ first_x_assum match_mp_tac
-  \\ qmatch_abbrev_tac`lookup k d = SOME _`
-  \\ `k ∈ domain d` suffices_by simp[domain_lookup]
-  \\ simp[Abbr`d`,domain_FST_insert_each]
+  \\ qmatch_abbrev_tac`FLOOKUP d k = SOME _`
+  \\ `k ∈ FDOM d` suffices_by simp[FDOM_FLOOKUP]
+  \\ simp[Abbr`d`,FDOM_FST_insert_each]
 QED
 
 Theorem calls_wfg:
@@ -969,9 +963,9 @@ Proof
 QED
 
 Definition insert_each'_def:
-  (insert_each' gt p 0 g = g) ∧
+  (insert_each' gt (p:num) 0 g = g) ∧
   (insert_each' gt p (SUC n) (g1,g2) =
-   insert_each' gt (p+2) n (insert p () g1, ((p+1,THE(ALOOKUP gt (p+1)))::g2)))
+   insert_each' gt (p+2) n (g1 |+ (p,()), ((p+1,THE(ALOOKUP gt (p+1)))::g2)))
 End
 
 val insert_each'_ind = theorem"insert_each'_ind";
@@ -979,7 +973,7 @@ val insert_each'_ind = theorem"insert_each'_ind";
 Theorem wfg_insert_each':
    ∀gt p n g.
     wfg g ∧
-    DISJOINT (set (GENLIST (λi. p+2*i) n)) (domain (FST g))
+    DISJOINT (set (GENLIST (λi. p+2*i) n)) (FDOM (FST g))
     ⇒ wfg (insert_each' gt p n g)
 Proof
   ho_match_mp_tac insert_each'_ind
@@ -1040,7 +1034,7 @@ Theorem calls_el_sing:
        subg g0 ga ∧ subg ga gb ∧ subg gb g ∧ wfg ga ∧ wfg gb ∧
        DISJOINT (IMAGE SUC (set (code_locs [EL i xs]))) (set (MAP FST (SND ga))) ∧
        set (MAP FST (SND ga)) ⊆ set (MAP FST (SND g0)) ∪ IMAGE SUC (set (code_locs (TAKE i xs))) ∧
-       (set (code_locs [EL i xs]) DIFF (domain (FST gb))) ⊆ (set (code_locs xs) DIFF (domain (FST g)))
+       (set (code_locs [EL i xs]) DIFF (FDOM (FST gb))) ⊆ (set (code_locs xs) DIFF (FDOM (FST g)))
 Proof
   ho_match_mp_tac calls_ind \\ rw[]
   \\ imp_res_tac calls_length
@@ -1309,7 +1303,7 @@ Theorem dest_closure_v_rel_lookup:
    dest_closure max_app (SOME loc) v1 env1 = SOME x ∧
    v_rel g l code v1 v2 ∧
    LIST_REL (v_rel g l code) env1 env2 ∧
-   wfg g ∧ loc ∈ domain (FST g) ∧ loc ∉ l  ⇒
+   wfg g ∧ loc ∈ FDOM (FST g) ∧ loc ∉ l  ⇒
    ∃e l1 xs n ls g01 g1 l1' tra i.
      x = Full_app e (env1++l1) [] ∧ EL n xs = (LENGTH env1,e) ∧
      calls (MAP SND xs) g01 = (ls,g1) ∧ n < LENGTH ls ∧
@@ -1553,8 +1547,8 @@ Theorem subg_insert_each':
       subg gb (FST new_g,l ++ SND (insert_each' g1 loc (LENGTH fns1) g)) /\
       SND new_g = l ++ SND g /\ LENGTH fns1 = LENGTH es
       ∧ wfg g ∧
-      DISJOINT (set (GENLIST (λi. 2*i+loc+1) (LENGTH fns1))) (IMAGE SUC (domain (FST g))) ∧
-      DISJOINT (set (MAP FST l)) (IMAGE SUC (domain (FST g))) ∧
+      DISJOINT (set (GENLIST (λi. 2*i+loc+1) (LENGTH fns1))) (IMAGE SUC (FDOM (FST g))) ∧
+      DISJOINT (set (MAP FST l)) (IMAGE SUC (FDOM (FST g))) ∧
       (∀i. i < LENGTH fns1 ⇒ ALOOKUP g1 (2*i+loc+1) = SOME (FST (EL i fns1), EL i es))
       ==>
       subg (FST new_g,l ++ SND (insert_each' g1 loc (LENGTH fns1) g))
@@ -1989,13 +1983,13 @@ Proof
   \\ fs [LIST_REL_EL_EQN,EVERY_EL]
 QED
 
-Theorem NOT_IN_domain_FST_g:
+Theorem NOT_IN_FDOM_FST_g:
    ALL_DISTINCT (code_locs xs ++ code_locs ys) ⇒
     calls ys g' = (e2,g) ⇒
     wfg g' ⇒
     MEM x (code_locs xs) ⇒
-    x ∉ domain (FST g') ⇒
-    x ∉ domain (FST g)
+    x ∉ FDOM (FST g') ⇒
+    x ∉ FDOM (FST g)
 Proof
   rw [] \\ imp_res_tac calls_domain
   \\ fs [SUBSET_DEF,DISJOINT_DEF,EXTENSION] \\ rw []
@@ -2034,9 +2028,9 @@ Definition co_ok_def:
         FST (FST (co 1)) = g' /\
         make_g g code = SOME (full_gs 0) /\
         (∀i. subg (full_gs 0) (full_gs i)) /\
-        (∀x i. MEM x (code_locs exp) ∧ x ∉ domain g' ==>
-               x ∉ domain (FST (FST (co i)))) /\
-        DISJOINT (set (code_locs exp)) (domain g) /\
+        (∀x i. MEM x (code_locs exp) ∧ x ∉ FDOM g' ==>
+               x ∉ FDOM (FST (FST (co i)))) /\
+        DISJOINT (set (code_locs exp)) (FDOM g) /\
         DISJOINT (FDOM code) (set (MAP FST aux1)) /\
         ALL_DISTINCT (MAP FST aux1) /\
         co_ok (code |++ aux1) (shift_seq 1 co) (shift_seq 1 full_gs) (k-1n)
@@ -2088,7 +2082,7 @@ Definition code_inv_def:
     (?g aux. wfg (g, aux) /\
         FST (FST (s_co 0)) = g /\
         oracle_monotonic (set o code_locs o FST o SND) (<)
-            (domain g UNION l1) s_co /\
+            (FDOM g UNION l1) s_co /\
         t_code = alist_to_fmap (add_metadata empty_metadata aux) /\
         (IS_SOME g1_opt ==> g1_opt = SOME (g, aux))) /\
     (!k. let (cfg,exp,aux) = s_co (k:num) in
@@ -2176,15 +2170,15 @@ Theorem code_rel_state_rel_install:
     r.compile_oracle 0 = (cfg,exps,aux) /\
     t.compile_oracle 0 = (cfg',progs) /\
     next_cfg = FST (shift_seq 1 r.compile_oracle 0) /\
-    DISJOINT l1 (domain (FST g1)) ==>
+    DISJOINT l1 (FDOM (FST g1)) ==>
     DISJOINT (FDOM t.code) (set (MAP FST (SND progs))) /\
     ALL_DISTINCT (MAP FST (SND progs)) /\
     ?exp1 aux1 g2 l2 next_cfg'.
     t.compile cfg' progs = SOME (bytes,data,next_cfg') /\
       progs = (exp1,aux1) /\
       next_cfg' = FST (shift_seq 1 t.compile_oracle 0) /\
-      subg g1 g2 /\ l1 ⊆ l2 /\ DISJOINT l2 (domain (FST g2)) /\
-      set (code_locs exps) DIFF domain (FST g2) ⊆ l2 /\
+      subg g1 g2 /\ l1 ⊆ l2 /\ DISJOINT l2 (FDOM (FST g2)) /\
+      set (code_locs exps) DIFF FDOM (FST g2) ⊆ l2 /\
       calls exps g1 = (exp1, g2) /\
       state_rel g2 l2
        (r with
@@ -2216,7 +2210,7 @@ Proof
   \\ rename [`calls exps (FST cfg, _) = (exps', d', new_code)`]
   \\ rename [`t.code = alist_to_fmap (add_metadata empty_metadata code)`]
   \\ `DISJOINT (set (MAP FST code)) (set (MAP FST new_code)) /\
-    DISJOINT (set (code_locs exps)) (domain (FST cfg))`
+    DISJOINT (set (code_locs exps)) (FDOM (FST cfg))`
   by (
     fs [wfg_def]
     \\ drule calls_add_SUC_code_locs
@@ -2230,7 +2224,7 @@ Proof
   \\ strip_tac
   \\ fs [FUPDATE_LIST_alist_to_fmap, SUBMAP_FUNION_ID,
         ALL_DISTINCT_alist_to_fmap_REVERSE, DISJOINT_SYM]
-  \\ qexists_tac `l1 UNION (set (code_locs exps) DIFF domain d')`
+  \\ qexists_tac `l1 UNION (set (code_locs exps) DIFF FDOM d')`
   \\ fs [pred_setTheory.DISJOINT_DIFF]
   \\ simp [compile_inc_def]
   \\ `subg (FST cfg,code) (d',new_code ++ code)` by (
@@ -2238,7 +2232,7 @@ Proof
     \\ fs [wfg_def]
     \\ qexists_tac `exps`
     \\ drule_then (fn t => simp [t]) calls_acc
-    \\ fs [DISJOINT_IMAGE_SUC]
+    \\ fs [DISJOINT_IMAGE_SUC, DISJOINT_SYM]
   )
   \\ fs [Q.ISPEC `(a, b)` EQ_SYM_EQ]
   \\ conj_tac >- (
@@ -2270,7 +2264,7 @@ Proof
   \\ conj_tac >- (
     drule_then (qspec_then `code` assume_tac) calls_acc
     \\ drule calls_wfg
-    \\ fs [wfg_def, DISJOINT_IMAGE_SUC]
+    \\ fs [wfg_def, DISJOINT_IMAGE_SUC, DISJOINT_SYM]
   )
   \\ fs [wfg_def, DISJOINT_IMAGE_SUC, DISJOINT_SYM]
   \\ drule_then irule (GEN_ALL (Q.SPEC `1` oracle_monotonic_shift_seq))
@@ -2350,8 +2344,8 @@ Theorem code_inv_g_SUB_UN_locs:
   !i cfg exps aux.
   code_inv g1o s_code s_cc s_co t_code t_cc t_co ==>
   s_co i = (cfg,exps,aux) ==>
-  x ∈ domain (FST cfg) ==>
-  (x ∈ domain (FST (FST (s_co 0))) \/
+  x ∈ FDOM (FST cfg) ==>
+  (x ∈ FDOM (FST (FST (s_co 0))) \/
     (?j. j < i /\ x ∈ set (code_locs (FST (SND (s_co j))))))
 Proof
   Induct \\ rw []
@@ -2373,7 +2367,7 @@ QED
 Theorem code_inv_DISJOINT:
   code_inv g1o s_code s_cc s_co t_code t_cc t_co ==>
   s_co i = (cfg,exps,aux) ==>
-  DISJOINT (set (code_locs exps)) (domain (FST cfg))
+  DISJOINT (set (code_locs exps)) (FDOM (FST cfg))
 Proof
   rw []
   \\ imp_res_tac code_inv_g_SUB_UN_locs
@@ -2410,7 +2404,7 @@ Proof
 QED
 
 Definition mk_code_g_def:
-  mk_code_g code = (list_to_num_set (MAP PRE (SET_TO_LIST (FDOM code))),
+  mk_code_g code = (FUN_FMAP (K ()) (IMAGE PRE (FDOM code)),
     fmap_to_alist code)
 End
 
@@ -2466,8 +2460,8 @@ Theorem calls_correct:
     EVERY (wfv g1 l1 t0.code) env1 ∧ wfv_state g1 l1 t0.code s0 ∧ wfg g0 ∧
     ALL_DISTINCT (code_locs xs) ∧
     DISJOINT (IMAGE SUC (set (code_locs xs))) (set (MAP FST (SND g0))) ∧
-    l = set (code_locs xs) DIFF domain (FST g) ∧
-    subg g g1 ∧ l ⊆ l1 ∧ DISJOINT l1 (domain (FST g1)) ∧ wfg g1 ∧
+    l = set (code_locs xs) DIFF FDOM (FST g) ∧
+    subg g g1 ∧ l ⊆ l1 ∧ DISJOINT l1 (FDOM (FST g1)) ∧ wfg g1 ∧
     env_rel (v_rel g1 l1 t0.code) env1 env2 0 (MAP (λx. (0,x)) ys) ∧
     state_rel g1 l1 s0 t0 ∧ code_includes (SND g) t0.code
     ⇒
@@ -2475,7 +2469,7 @@ Theorem calls_correct:
       code_inv (SOME g2) l2 s.code s.compile s.compile_oracle
                             t.code t.compile t.compile_oracle ∧
       wfv_state g2 l2 t.code s ∧
-      subg g1 g2 ∧ wfg g2 ∧ l1 ⊆ l2 ∧ DISJOINT l2 (domain (FST g2)) ∧
+      subg g1 g2 ∧ wfg g2 ∧ l1 ⊆ l2 ∧ DISJOINT l2 (FDOM (FST g2)) ∧
       every_result (EVERY (wfv g2 l2 t.code)) (wfv g2 l2 t.code) res ∧
       evaluate (ys,env2,t0 with clock := t0.clock + ck) = (res',t) ∧
       state_rel g2 l2 s t ∧
@@ -2487,7 +2481,7 @@ Theorem calls_correct:
                         t0.code t0.compile t0.compile_oracle ∧
     wfv g l t0.code f ∧ EVERY (wfv g l t0.code) args ∧
     wfv_state g l t0.code s0 ∧
-    wfg g ∧ DISJOINT l (domain (FST g)) ∧
+    wfg g ∧ DISJOINT l (FDOM (FST g)) ∧
     v_rel g l t0.code f f' ∧ LIST_REL (v_rel g l t0.code) args args' ∧
     state_rel g l s0 t0 ⇒
     ∃ck res' t g2 l2.
@@ -2497,7 +2491,7 @@ Theorem calls_correct:
       every_result (EVERY (wfv g2 l2 t.code)) (wfv g2 l2 t.code) res ∧
       evaluate_app loco f' args' (t0 with clock := t0.clock + ck) = (res',t) ∧
       state_rel g2 l2 s t ∧
-      subg g g2 ∧ wfg g2 ∧ l ⊆ l2 ∧ DISJOINT l2 (domain (FST g2)) ∧
+      subg g g2 ∧ wfg g2 ∧ l ⊆ l2 ∧ DISJOINT l2 (FDOM (FST g2)) ∧
       result_rel (LIST_REL (v_rel g2 l2 t.code)) (v_rel g2 l2 t.code) res res')
 Proof
   ho_match_mp_tac evaluate_ind
@@ -2543,7 +2537,7 @@ Proof
       \\ match_mp_tac SUBSET_TRANS
       \\ simp [Once CONJ_COMM] \\ asm_exists_tac \\ fs []
       \\ fs [SUBSET_DEF,DISJOINT_DEF,EXTENSION] \\ rw []
-      \\ drule (GEN_ALL NOT_IN_domain_FST_g)
+      \\ drule (GEN_ALL NOT_IN_FDOM_FST_g)
       \\ rpt (disch_then drule \\ fs []))
     \\ simp [PULL_FORALL]
     \\ disch_then (qspecl_then [`env2`] mp_tac)
@@ -2668,11 +2662,11 @@ Proof
       \\ fs [SUBSET_DEF,DISJOINT_DEF,EXTENSION] \\ rw []
       \\ `ALL_DISTINCT (code_locs [x1] ++ code_locs [x3])` by
             (imp_res_tac ALL_DISTINCT_APPEND_APPEND_IMP \\ NO_TAC)
-      \\ drule (GEN_ALL NOT_IN_domain_FST_g)
+      \\ drule (GEN_ALL NOT_IN_FDOM_FST_g)
       \\ rpt (disch_then drule \\ fs [])
       \\ `ALL_DISTINCT (code_locs [x1] ++ code_locs [x2])` by
             (imp_res_tac ALL_DISTINCT_APPEND_APPEND_IMP \\ NO_TAC)
-      \\ drule (GEN_ALL NOT_IN_domain_FST_g)
+      \\ drule (GEN_ALL NOT_IN_FDOM_FST_g)
       \\ rpt (disch_then drule \\ fs []))
     \\ simp [PULL_FORALL]
     \\ disch_then (qspecl_then [`env2`] mp_tac)
@@ -2824,7 +2818,7 @@ Proof
       \\ match_mp_tac SUBSET_TRANS
       \\ simp [Once CONJ_COMM] \\ asm_exists_tac \\ fs []
       \\ fs [SUBSET_DEF,DISJOINT_DEF,EXTENSION] \\ rw []
-      \\ drule (GEN_ALL NOT_IN_domain_FST_g)
+      \\ drule (GEN_ALL NOT_IN_FDOM_FST_g)
       \\ rpt (disch_then drule \\ fs []) \\ NO_TAC)
     \\ simp [PULL_FORALL]
     \\ disch_then (qspecl_then [`env2`] mp_tac)
@@ -2951,7 +2945,7 @@ Proof
       \\ match_mp_tac SUBSET_TRANS
       \\ simp [Once CONJ_COMM] \\ asm_exists_tac \\ fs []
       \\ fs [SUBSET_DEF,DISJOINT_DEF,EXTENSION] \\ rw []
-      \\ drule (GEN_ALL NOT_IN_domain_FST_g)
+      \\ drule (GEN_ALL NOT_IN_FDOM_FST_g)
       \\ rpt (disch_then drule \\ fs []) \\ NO_TAC)
     \\ simp [PULL_FORALL]
     \\ disch_then (qspecl_then [`env2`] mp_tac)
@@ -3289,7 +3283,7 @@ Proof
     \\ imp_res_tac calls_length \\ fs[LENGTH_EQ_NUM_compute]
     \\ fs[closed_Fn,code_locs_def,IN_EVEN,GSYM ADD1,ALL_DISTINCT_APPEND]
     \\ `subg g0 (insert_each x 1 g0)`
-    by ( simp[subg_def,insert_each_subspt] \\ fs[wfg_def])
+    by ( simp[subg_def,insert_each_SUBMAP] \\ fs[wfg_def])
     \\ `wfg g`
     by (
       qunabbrev_tac`b` \\ reverse every_case_tac \\ fs[] \\ rw[]
@@ -3297,7 +3291,7 @@ Proof
       \\ qpat_x_assum`calls _ (insert_each _ _ _) = _`assume_tac
       \\ drule calls_wfg'
       \\ impl_tac
-      >- ( fs[wfg'_def,domain_FST_insert_each,wfg_def,IN_EVEN] )
+      >- ( fs[wfg'_def,FDOM_FST_insert_each,wfg_def,IN_EVEN] )
       \\ fs[wfg'_def,wfg_def]
       \\ drule calls_ALL_DISTINCT \\ rfs[]
       \\ ntac 2 strip_tac
@@ -3316,13 +3310,13 @@ Proof
       >- (
         rw[]
         \\ first_x_assum drule
-        \\ simp[domain_FST_insert_each]
+        \\ simp[FDOM_FST_insert_each]
         \\ strip_tac \\ fs[]
         \\ rveq \\ res_tac \\ rveq
         \\ simp[] )
-      \\ imp_res_tac calls_subspt
-      \\ imp_res_tac subspt_domain_SUBSET
-      \\ fs[domain_FST_insert_each] )
+      \\ imp_res_tac calls_SUBMAP
+      \\ imp_res_tac SUBMAP_FDOM_SUBSET
+      \\ fs[FDOM_FST_insert_each] )
     \\ fs [wfg_subg_refl]
     \\ conj_asm1_tac
     >- (
@@ -3419,7 +3413,7 @@ Proof
       \\ imp_res_tac calls_add_SUC_code_locs
       \\ imp_res_tac calls_domain
       \\ imp_res_tac calls_IS_SUFFIX
-      \\ fs[domain_FST_insert_each,IS_SUFFIX_APPEND]
+      \\ fs[FDOM_FST_insert_each,IS_SUFFIX_APPEND]
       \\ fs[SUBSET_DEF,MEM_GENLIST,PULL_EXISTS,ADD1,IN_DISJOINT]
       \\ metis_tac[ADD1,numTheory.INV_SUC,ADD_ASSOC,prim_recTheory.PRE] )
     \\ qunabbrev_tac`P` \\ fs[]
@@ -3437,8 +3431,8 @@ Proof
         \\ match_mp_tac wfg'_code_list
         \\ imp_res_tac calls_length
         \\ fs[SUBSET_DEF]
-        \\ imp_res_tac calls_subspt
-        \\ fs[subspt_def,domain_lookup]
+        \\ imp_res_tac calls_SUBMAP
+        \\ fs[SUBMAP_FLOOKUP_EQN,FDOM_FLOOKUP]
         \\ conj_tac
         >- (
           match_mp_tac calls_wfg'
@@ -3449,9 +3443,9 @@ Proof
         \\ simp[ZIP_MAP,EVERY_MAP,MEM_GENLIST,PULL_EXISTS]
         \\ fs[EVERY2_EVERY,LAMBDA_PROD,closed_Fn,markerTheory.Abbrev_def]
         \\ rw[] \\ first_x_assum match_mp_tac
-        \\ qmatch_abbrev_tac`lookup k d = SOME _`
-        \\ `k ∈ domain d` suffices_by simp[domain_lookup]
-        \\ simp[Abbr`d`,domain_FST_insert_each]
+        \\ qmatch_abbrev_tac`FLOOKUP d k = SOME _`
+        \\ `k ∈ FDOM d` suffices_by simp[FDOM_FLOOKUP]
+        \\ simp[Abbr`d`,FDOM_FST_insert_each]
         \\ simp[MEM_GENLIST,PULL_EXISTS,Abbr`k`])
       \\ fs[wfg'_def]
       \\ simp[wfg_def,SET_EQ_SUBSET]
@@ -3474,7 +3468,7 @@ Proof
       \\ imp_res_tac calls_add_SUC_code_locs
       \\ imp_res_tac calls_domain
       \\ imp_res_tac calls_IS_SUFFIX
-      \\ fs[domain_FST_insert_each,IS_SUFFIX_APPEND]
+      \\ fs[FDOM_FST_insert_each,IS_SUFFIX_APPEND]
       \\ fs[SUBSET_DEF,MEM_GENLIST,PULL_EXISTS,ADD1,IN_DISJOINT]
       \\ ntac 2 strip_tac
       \\ first_x_assum drule
@@ -3610,7 +3604,7 @@ Proof
       match_mp_tac calls_wfg
       \\ asm_exists_tac \\ fs[] )
     \\ `(~(IS_SOME loco /\
-          IS_SOME (lookup (case loco of NONE => 0 | SOME loc => loc) (FST g)) /\
+          IS_SOME (FLOOKUP (FST g) (case loco of NONE => 0 | SOME loc => loc)) /\
           pure x1) ==> env_rel (v_rel g1 l1 t0.code) env env2 0 (MAP (λx. (0,x)) e1))`
     by (every_case_tac \\ fs []
         \\ imp_res_tac calls_sing \\ fs [] \\ rveq \\ fs []
@@ -3639,9 +3633,9 @@ Proof
         \\ simp[]
         \\ fs[SUBSET_DEF]
         \\ reverse conj_tac THEN1 metis_tac [code_includes_subg]
-        \\ fs[subg_def, subspt_def, SUBSET_DEF]
+        \\ fs[subg_def, SUBMAP_DEF, SUBSET_DEF]
         \\ rw []
-        \\ Cases_on`x ∉ domain (FST g)` >- metis_tac[]
+        \\ Cases_on`x ∉ FDOM (FST g)` >- metis_tac[]
         \\ fs[]
         \\ imp_res_tac calls_add_SUC_code_locs
         \\ rfs[wfg_def,SUBSET_DEF,PULL_EXISTS]
@@ -3668,9 +3662,9 @@ Proof
       \\ reverse conj_tac THEN1 metis_tac [code_includes_subg]
       \\ fs[SUBSET_DEF]
       \\ fs[subg_def]
-      \\ imp_res_tac subspt_domain_SUBSET
+      \\ imp_res_tac SUBMAP_FDOM_SUBSET
       \\ fs[SUBSET_DEF] \\ rw[]
-      \\ Cases_on`x ∉ domain (FST g)` >- metis_tac[]
+      \\ Cases_on`x ∉ FDOM (FST g)` >- metis_tac[]
       \\ fs[]
       \\ imp_res_tac calls_add_SUC_code_locs
       \\ rfs[wfg_def,SUBSET_DEF,PULL_EXISTS]
@@ -3692,7 +3686,7 @@ Proof
         \\ rw [] \\ EVERY (map (TRY o drule_then irule o GEN_ALL)
             [EVERY_wfv_subg, env_rel_subg, code_includes_SUBMAP])
         \\ fs []
-        \\ fs [subg_def, subspt_def, SUBSET_DEF]
+        \\ fs [subg_def, SUBMAP_DEF, SUBSET_DEF]
       )
       \\ strip_tac \\ rveq
       \\ strip_tac \\ rveq
@@ -3717,7 +3711,7 @@ Proof
         \\ disch_then(qspec_then`ck'`mp_tac) \\ simp[] \\ strip_tac
         \\ fs [PULL_EXISTS]
         \\ qexists_tac`ck+ck'` \\ fs[]
-        \\ asm_exists_tac \\ fs [SUBSET_DEF, subg_def, subspt_def])
+        \\ asm_exists_tac \\ fs [SUBSET_DEF, subg_def, SUBMAP_DEF])
       \\ imp_res_tac evaluate_SING \\ rveq \\ fs [] \\ rveq \\ fs []
       \\ first_x_assum drule
       \\ disch_then drule
@@ -3738,10 +3732,10 @@ Proof
       \\ qpat_x_assum`evaluate([_],env2,_) = _`(mp_tac o MATCH_MP evaluate_add_clock)
       \\ disch_then(qspec_then`ck''`mp_tac) \\ simp[] \\ strip_tac
       \\ qexists_tac`ck+ck'+ck''` \\ fs[]
-      \\ fs [subg_def, subspt_def, SUBSET_DEF])
+      \\ fs [subg_def, SUBMAP_DEF, SUBSET_DEF])
     \\ qunabbrev_tac `b` \\ gvs[IS_SOME_EXISTS]
-    \\ `x ∈ domain (FST g)` by simp[domain_lookup]
-    \\ `x ∈ domain (FST g2)` by fs [subg_def, subspt_def]
+    \\ `x ∈ FDOM (FST g)` by simp[FDOM_FLOOKUP]
+    \\ `x ∈ FDOM (FST g2)` by fs [subg_def, SUBMAP_DEF]
     \\ `x ∉ l2` by ( fs[IN_DISJOINT] \\ metis_tac[] )
     \\ IF_CASES_TAC \\ fs[] \\ strip_tac \\ rveq \\ fs[]
     \\ simp[evaluate_def]
@@ -3750,7 +3744,7 @@ Proof
           metis_tac [env_rel_env_exists]
       \\ disch_then(qspecl_then[`env5`,`t`]mp_tac)
       \\ disch_then drule
-      \\ `set (code_locs [x1]) DIFF domain (FST g) ⊆ l2` by fs [SUBSET_DEF]
+      \\ `set (code_locs [x1]) DIFF FDOM (FST g) ⊆ l2` by fs [SUBSET_DEF]
       \\ `code_includes (SND g) t.code` by
            (imp_res_tac evaluate_mono \\ fs[]
             \\ fs[env_rel_def,fv1_thm]
@@ -3787,7 +3781,7 @@ Proof
         rw []
         \\ (TRY (match_mp_tac (GEN_ALL LIST_REL_v_rel_subg) \\ asm_exists_tac))
         \\ imp_res_tac evaluate_mono
-        \\ fs [subg_def, subspt_def, IN_DISJOINT]
+        \\ fs [subg_def, SUBMAP_DEF, IN_DISJOINT]
         \\ metis_tac []
       )
       \\ strip_tac
@@ -3842,7 +3836,7 @@ Proof
         strip_tac \\ rveq
         \\ qexists_tac`ck` \\ simp[find_code_def]
         \\ asm_exists_tac
-        \\ fs [wfv_state_def, subg_def, subspt_def, SUBSET_DEF]
+        \\ fs [wfv_state_def, subg_def, SUBMAP_DEF, SUBSET_DEF]
         \\ fs [state_rel_def])
       \\ strip_tac
       \\ simp[evaluate_def,evaluate_GENLIST_Var_tra]
@@ -3857,7 +3851,7 @@ Proof
       \\ fs [evaluate_def,evaluate_GENLIST_Var_tra,dec_clock_def,
              TAKE_APPEND1,find_code_def] \\ rfs []
       \\ fs [GSYM PULL_EXISTS]
-      \\ rpt (conj_tac >- fs [subg_def, subspt_def, SUBSET_DEF])
+      \\ rpt (conj_tac >- fs [subg_def, SUBMAP_DEF, SUBSET_DEF])
       \\ IF_CASES_TAC \\ fs []
       \\ ntac 2 (qpat_x_assum`_ _ _ = (_,_)`mp_tac)
       \\ rw []
@@ -3870,7 +3864,7 @@ Proof
       \\ fs []
       \\ rw [] \\ EVERY (map (TRY o drule_then irule o GEN_ALL)
           [EVERY_wfv_subg, env_rel_subg, code_includes_SUBMAP])
-      \\ fs [subg_def, subspt_def, SUBSET_DEF])
+      \\ fs [subg_def, SUBMAP_DEF, SUBSET_DEF])
     \\ strip_tac \\ rveq
     \\ strip_tac \\ rveq
     \\ fs [] \\ rveq
@@ -3886,7 +3880,7 @@ Proof
       \\ qpat_x_assum`evaluate(es,env2,_) = _`(mp_tac o MATCH_MP evaluate_add_clock)
       \\ disch_then(qspec_then`ck'`mp_tac) \\ simp[] \\ strip_tac
       \\ qexists_tac`ck+ck'` \\ simp[]
-      \\ asm_exists_tac \\ fs [subg_def, subspt_def, SUBSET_DEF])
+      \\ asm_exists_tac \\ fs [subg_def, SUBMAP_DEF, SUBSET_DEF])
     \\ strip_tac \\ fs[]
     \\ simp[evaluate_GENLIST_Var_tra]
     \\ drule evaluate_SING \\ strip_tac \\ rveq \\ fs []
@@ -3901,7 +3895,7 @@ Proof
       \\ rw [] \\ EVERY (map (TRY o drule_then irule o GEN_ALL)
           [EVERY_wfv_subg, env_rel_subg, code_includes_SUBMAP,
            LIST_REL_v_rel_subg])
-      \\ fs [subg_def, subspt_def, SUBSET_DEF])
+      \\ fs [subg_def, SUBMAP_DEF, SUBSET_DEF])
     \\ strip_tac
     \\ qmatch_assum_rename_tac`LIST_REL (v_rel _ _ _) ev1 ev2`
     \\ Cases_on`ev1 = []` \\ fs[]
@@ -3909,7 +3903,7 @@ Proof
     \\ Cases_on`ev2 = []` \\ fs[]
     \\ fs[evaluate_app_rw]
     \\ fs [GSYM PULL_EXISTS]
-    \\ rpt (conj_tac >- fs [subg_def, subspt_def, SUBSET_DEF])
+    \\ rpt (conj_tac >- fs [subg_def, SUBMAP_DEF, SUBSET_DEF])
     \\ qpat_x_assum`_ = (res,_)`mp_tac
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     \\ drule (GEN_ALL dest_closure_v_rel_lookup)
@@ -3919,7 +3913,7 @@ Proof
       fs [] \\ rw []
       \\ (TRY (match_mp_tac (GEN_ALL LIST_REL_v_rel_subg) \\ asm_exists_tac))
       \\ imp_res_tac evaluate_mono
-      \\ fs [subg_def, subspt_def, IN_DISJOINT]
+      \\ fs [subg_def, SUBMAP_DEF, IN_DISJOINT]
       \\ metis_tac [])
     \\ strip_tac \\ fs[]
     \\ imp_res_tac state_rel_clock \\ fs[]
@@ -3952,7 +3946,7 @@ Proof
       \\ fs [SUBMAP_DEF,FLOOKUP_DEF]
       \\ imp_res_tac evaluate_IMP_LENGTH \\ fs []
       \\ asm_exists_tac
-      \\ fs [state_rel_def, wfv_state_def, subg_def, subspt_def, SUBSET_DEF])
+      \\ fs [state_rel_def, wfv_state_def, subg_def, SUBMAP_DEF, SUBSET_DEF])
     \\ strip_tac
     \\ Cases_on `ev2 = []` THEN1 fs []
     \\ fs [evaluate_app_rw]
@@ -3978,7 +3972,7 @@ Proof
       \\ fs [LENGTH_EQ_NUM_compute]
       \\ rw []
       \\ asm_exists_tac \\ fs []
-      \\ fs [subg_def, subspt_def, SUBSET_DEF])
+      \\ fs [subg_def, SUBMAP_DEF, SUBSET_DEF])
     \\ strip_tac
     \\ simp[evaluate_def,evaluate_GENLIST_Var_tra]
     \\ simp[find_code_def]
@@ -3994,7 +3988,7 @@ Proof
     \\ fs [pair_case_eq]
     \\ rewrite_tac [GSYM APPEND_ASSOC,APPEND]
     \\ fs [TAKE_APPEND1]
-    \\ rpt (conj_tac >- fs [subg_def, subspt_def, SUBSET_DEF])
+    \\ rpt (conj_tac >- fs [subg_def, SUBMAP_DEF, SUBSET_DEF])
     \\ fs [CaseEq "result", list_case_eq] \\ rveq \\ fs [] )
   (* Tick *)
   \\ conj_tac >- (
@@ -4220,7 +4214,7 @@ Proof
     \\ drule evaluate_add_clock
     \\ disch_then (qspec_then `ck'` mp_tac)
     \\ fs [] \\ rw []
-    \\ qexists_tac `ck+ck'` \\ fs [subg_def, subspt_def, SUBSET_DEF])
+    \\ qexists_tac `ck+ck'` \\ fs [subg_def, SUBMAP_DEF, SUBSET_DEF])
   \\ imp_res_tac state_rel_max_app \\ fs[]
   \\ REWRITE_TAC[calls_list_MAPi]
   \\ simp[]
@@ -4300,7 +4294,7 @@ Proof
       \\ conj_tac
       >- (
         fs[wfg_def]
-        \\ qpat_x_assum`_ = IMAGE SUC (domain (FST g0))`(assume_tac o SYM)
+        \\ qpat_x_assum`_ = IMAGE SUC (FDOM (FST g0))`(assume_tac o SYM)
         \\ fs[]
         \\ fs[IN_DISJOINT,MEM_GENLIST,MEM_MAP] )
       \\ conj_tac
@@ -4430,7 +4424,7 @@ Proof
   \\ qmatch_goalsub_abbrev_tac `_ with clock := ck22`
   \\ qsuff_tac `ck11 = ck22` \\ rw [] \\ fs []
   \\ unabbrev_all_tac
-  \\ fs [subg_def, subspt_def, SUBSET_DEF]
+  \\ fs [subg_def, SUBMAP_DEF, SUBSET_DEF]
   )
 QED
 
@@ -4537,7 +4531,7 @@ Proof
   \\ rveq \\ fs [FUPDATE_LIST]
   \\ pairarg_tac \\ fs [] \\ rveq \\ fs []
   \\ drule (calls_correct |> SIMP_RULE std_ss [] |> CONJUNCT1)
-  \\ rpt (disch_then drule) \\ fs [EVAL ``wfg (LN,[])``]
+  \\ rpt (disch_then drule) \\ fs [EVAL ``wfg (FEMPTY,[])``]
   \\ ntac 2 (pop_assum mp_tac)
   \\ simp [Once code_inv_def]
   \\ ntac 2 strip_tac
@@ -4545,7 +4539,7 @@ Proof
   \\ strip_tac \\ fs [initial_state_def]
   \\ disch_then (qspecl_then [`[]`,
       `initial_state ffi max_app (FOLDL $|+ FEMPTY (add_metadata empty_metadata aux)) co1 cc1 pe k`,
-      `set (code_locs x) DIFF domain (FST (FST (co 0)))`,
+      `set (code_locs x) DIFF FDOM (FST (FST (co 0)))`,
       `(FST (FST (co 0)), aux)`] mp_tac)
   \\ fs []
   \\ reverse impl_tac THEN1

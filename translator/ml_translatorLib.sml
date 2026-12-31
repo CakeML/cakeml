@@ -1556,11 +1556,14 @@ fun fetch_v_fun_ex extra_tms extra_thms ty = case assoc1 ty extra_tms of
     val inv_head = fst (strip_comb inv)
     (* this special case solves the issue with HOL_STRING_TYPE *)
     val (_, tys) = if is_const inv then ("s", []) else dest_type ty
+    fun last_arg_ty f = strip_fun (type_of f) |> fst |> List.last
     val f_opts = extra_thms @ eq_lemmas_for inv
         |> map (fn t => ((snd o strip_imp o concl) t, t))
         |> mapfilter (apfst ml_translatorSyntax.dest_IsTypeRep)
         |> filter (same_const inv_head o fst o strip_comb o snd o fst)
         |> map (apfst (fst o strip_comb o fst))
+        (* different types can have invariants with the same head constant *)
+        |> filter (fn (f,_) => can (match_type (last_arg_ty f)) ty)
         |> HOLset.fromList (pair_compare (Term.compare, K EQUAL)) |> HOLset.listItems
     val (f, arg_tys, thms) = case f_opts of
       [] => (DUMMY_TYPE_REP_v, [], [])
@@ -1568,8 +1571,7 @@ fun fetch_v_fun_ex extra_tms extra_thms ty = case assoc1 ty extra_tms of
     | _ => failwith ("fetch_v_fun_ex: multiple options for " ^ type_to_string ty)
     val rec_xs = map (fetch_v_fun_ex extra_tms extra_thms) arg_tys
     val arg_funs = map fst rec_xs
-    val f_arg = strip_fun (type_of f) |> fst |> List.last
-    val m = match_type f_arg ty
+    val m = match_type (last_arg_ty f) ty
   in (list_mk_comb (inst m f, arg_funs), thms @ List.concat (map snd rec_xs)) end
 
 fun mk_v_app extras v = mk_comb (fetch_v_fun_ex extras [] (type_of v) |> fst, v);

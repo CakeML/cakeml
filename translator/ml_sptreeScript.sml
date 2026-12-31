@@ -682,3 +682,19 @@ Theorem EqualityType_num_fmap =
 
 Theorem EqualityType_int_fmap =
   MATCH_MP EqualityType_SPT_FMAP_TYPE int_fmap_eq;
+
+(* the representation of a finite map with key type :num; used for IsTypeRep *)
+
+Definition fmap_to_spt_def:
+  fmap_to_spt (m:num |-> 'a) = fromAList (fmap_to_alist m)
+End
+
+Theorem IsTypeRep_num_fmap:
+  IsTypeRep f r ⇒
+  IsTypeRep (λm. f (fmap_to_spt m)) (SPT_FMAP_TYPE wf num_fmap_lookup r)
+Proof
+  rw [IsTypeRep_def, SPT_FMAP_TYPE_def]
+  \\ first_x_assum (irule_at Any)
+  \\ simp [fmap_to_spt_def, num_fmap_lookup_def, wf_fromAList,
+           lookup_fromAList]
+QED

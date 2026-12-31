@@ -200,8 +200,8 @@ Proof
 QED
 
 Definition insert_each_def:
-  (insert_each p 0 g = g) /\
-  (insert_each p (SUC n) (g1,g2) = insert_each (p+2) n (insert p () g1,g2))
+  (insert_each (p:num) 0 g = g) /\
+  (insert_each p (SUC n) (g1,g2) = insert_each (p+2) n (g1 |+ (p,()),g2))
 End
 
 Definition code_list_def:
@@ -269,7 +269,7 @@ Definition calls_def:
      let (e1,g) = calls [x] g in
      let e1 = HD e1 in
      let loc = (case loc_opt of SOME loc => loc | NONE => 0) in
-       if IS_SOME loc_opt /\ IS_SOME (lookup loc (FST g)) then
+       if IS_SOME loc_opt /\ IS_SOME (FLOOKUP (FST g) loc) then
          if pure x then ([Call t (LENGTH es) (loc+1) es],g) else
            ([Let (t§0) (SNOC e1 es)
               (Call (t§1) (LENGTH es) (loc+1) (GENLIST_Var None 2 (LENGTH es)))],g)
@@ -338,7 +338,7 @@ Definition calls_sing_def:
      let (es,g) = calls_sing_list xs g in
      let (e1,g) = calls_sing x g in
      let loc = (case loc_opt of SOME loc => loc | NONE => 0) in
-       if IS_SOME loc_opt /\ IS_SOME (lookup loc (FST g)) then
+       if IS_SOME loc_opt /\ IS_SOME (FLOOKUP (FST g) loc) then
          if pure x then (Call t (LENGTH es) (loc+1) es,g) else
            (Let (t§0) (SNOC e1 es)
               (Call (t§1) (LENGTH es) (loc+1) (GENLIST_Var None 2 (LENGTH es))),g)
@@ -392,8 +392,8 @@ Proof
 QED
 
 Definition compile_def:
-  compile F x = (x,(LN,[])) /\
-  compile T x = let (xs,g) = calls x (LN,[]) in (xs,g)
+  compile F x = (x,(FEMPTY,[])) /\
+  compile T x = let (xs,g) = calls x (FEMPTY,[]) in (xs,g)
 End
 
 Definition compile_inc_def:
@@ -403,8 +403,8 @@ Definition compile_inc_def:
 End
 
 Theorem compile_eq:
-  compile F x = (x,(LN,[])) ∧
-  compile T x = let (xs,g) = calls_sing_list x (LN,[]) in (xs,g)
+  compile F x = (x,(FEMPTY,[])) ∧
+  compile T x = let (xs,g) = calls_sing_list x (FEMPTY,[]) in (xs,g)
 Proof
   simp[compile_def, calls_sing_eq]
 QED
@@ -445,7 +445,7 @@ Proof
 QED
 
 Theorem compile_nil:
-   clos_call$compile x [] = (a,g,b) ⇒ a =[] ∧ g = LN ∧ b = []
+   clos_call$compile x [] = (a,g,b) ⇒ a =[] ∧ g = FEMPTY ∧ b = []
 Proof
   Cases_on`x` \\ rw[compile_def]
   \\ pairarg_tac \\ fs[] \\ fs[calls_def] \\ rw[]

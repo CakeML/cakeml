@@ -197,12 +197,42 @@ fun add_fmap rep_ty aux_defs defs ops_thm eq_thm = let
           |> DISCH_ALL |> store_eq_thm
   in app (ignore o add_user_proved_v_thm) fmap_v_thms end;
 
+(* defines NUM_FMAP_v, which maps finite maps to values, and stores its
+   IsTypeRep theorem for use by fetch_v_fun. The first argument of NUM_FMAP_v is
+   for the keys. It is not used, but fetch_v_fun expects one argument for each
+   argument of the type operator. *)
+
+fun define_num_fmap_v () = let
+  val fmap_ty = finite_mapSyntax.mk_fmap_ty (numSyntax.num, alpha)
+  val (spt_v,spt_reps) = fetch_v_fun “:'a spt”
+  val a_v = rand spt_v
+  val v_ty = snd (dom_rng (type_of a_v))
+  val k_v = mk_var("k_v", numSyntax.num --> v_ty)
+  val m = mk_var("m", fmap_ty)
+  val fmap_to_spt_tm = prim_mk_const {Thy = "ml_sptree", Name = "fmap_to_spt"}
+  val NUM_FMAP_v = mk_var("NUM_FMAP_v",
+    type_of k_v --> type_of a_v --> fmap_ty --> v_ty)
+  val def = new_definition("NUM_FMAP_v_def",
+    mk_eq (list_mk_comb (NUM_FMAP_v, [k_v,a_v,m]),
+           mk_comb (spt_v, mk_comb (fmap_to_spt_tm, m))))
+  val rep = def |> SPEC_ALL |> concl |> lhs |> rator
+  val mk_rep = ml_translatorSyntax.mk_IsTypeRep
+  in store_eq_thm (prove(
+       mk_imp (mk_rep (a_v, get_type_inv alpha), mk_rep (rep, get_type_inv fmap_ty)),
+       disch_tac
+       \\ CONV_TAC (RATOR_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX))))
+       \\ rewrite_tac [def]
+       \\ match_mp_tac IsTypeRep_num_fmap
+       \\ match_mp_tac (hd spt_reps)
+       \\ asm_rewrite_tac [])) end;
+
 fun add_num_fmap () =
-  add_fmap “:'a spt” []
-    [num_fmap_empty_def, num_fmap_lookup_def, num_fmap_update_def,
-     num_fmap_delete_def, num_fmap_union_def, num_fmap_diff_def,
-     num_fmap_to_alist_def]
-    num_fmap_ops EqualityType_num_fmap;
+  (add_fmap “:'a spt” []
+     [num_fmap_empty_def, num_fmap_lookup_def, num_fmap_update_def,
+      num_fmap_delete_def, num_fmap_union_def, num_fmap_diff_def,
+      num_fmap_to_alist_def]
+     num_fmap_ops EqualityType_num_fmap;
+   ignore (define_num_fmap_v ()));
 
 fun add_int_fmap () =
   add_fmap “:'a spt # 'a spt”

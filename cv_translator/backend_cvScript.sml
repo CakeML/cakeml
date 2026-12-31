@@ -237,6 +237,28 @@ val _ = cv_trans num_list_enc_decTheory.rev_nums_to_chars_def;
 
 Theorem spt_enc_def[local,cv_inline] = num_list_enc_decTheory.spt_enc_def;
 
+Theorem cv_rep_fmap_to_sorted_alist_num_cmp[cv_rep]:
+  cv_rep p c (from_fmap f_a) m ∧ from_to f_a t_a ⇒
+  cv_rep p (cv_toSortedAList c)
+    (from_list (from_pair cv$Num f_a)) (fmap_to_sorted_alist num_cmp m)
+Proof
+  rewrite_tac [cv_repTheory.cv_rep_def, from_fmap_def]
+  \\ rpt strip_tac
+  \\ first_x_assum drule
+  \\ disch_then (rewrite_tac o single o GSYM)
+  \\ drule (cv_stdTheory.cv_toSortedAList_thm |> DISCH_ALL |> GEN_ALL)
+  \\ disch_then (rewrite_tac o single o GSYM)
+  \\ AP_TERM_TAC
+  \\ irule fmap_to_sorted_alist_unique
+  \\ ‘(λx y. num_cmp x y = LESS) = $<’ by
+       simp [FUN_EQ_THM, num_cmp_thm, AllCaseEqs()]
+  \\ simp [TotOrd_num_cmp, MEM_toSortedAList, SORTED_toSortedAList,
+           lookup_fromAList]
+QED
+
+val _ = cv_auto_trans (num_list_enc_decTheory.num_unit_fmap_enc_def
+                         |> SIMP_RULE std_ss [FUN_EQ_THM]);
+
 val _ = cv_auto_trans backend_enc_decTheory.data_to_word_config_enc_def;
 val _ = cv_auto_trans backend_enc_decTheory.word_to_word_config_enc_def;
 val _ = cv_auto_trans backend_enc_decTheory.word_to_stack_config_enc_def;

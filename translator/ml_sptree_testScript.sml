@@ -100,6 +100,32 @@ End
 val _ = cml_trans apply_map_def;
 
 (*----------------------------------------------------------------------*
+   Datatypes that contain finite maps
+ *----------------------------------------------------------------------*)
+
+Datatype:
+  test_config = <| set : num |-> unit ; map : num |-> bool list ; n : num |>
+End
+
+val _ = register_type “:test_config”;
+
+(* there must be an IsTypeRep theorem for maps with key type :num ... *)
+Theorem IsTypeRep_num_fmap_test = fetch_v_fun “:num |-> 'a” |> snd |> hd;
+
+(* ... which must not be used for maps with key type :int *)
+val _ = if null (snd (fetch_v_fun “:int |-> 'a”)) then () else
+          failwith "unexpected IsTypeRep theorem";
+
+Theorem IsTypeRep_test_config:
+  IsTypeRep ML_SPTREE_TEST_TEST_CONFIG_v ML_SPTREE_TEST_TEST_CONFIG_TYPE
+Proof
+  irule (fetch_v_fun “:test_config” |> snd |> hd)
+  \\ rpt $ irule_at Any IsTypeRep_num_fmap_test
+  \\ rpt $ irule_at Any (fetch_v_fun “:'a list” |> snd |> hd)
+  \\ simp [ml_translatorTheory.IsTypeRep_NUM_BOOL]
+QED
+
+(*----------------------------------------------------------------------*
    Evaluation of the functions that implement fmap_to_sorted_alist
  *----------------------------------------------------------------------*)
 

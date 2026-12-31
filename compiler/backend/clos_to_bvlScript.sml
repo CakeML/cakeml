@@ -766,7 +766,7 @@ Datatype:
             ; do_mti : bool
             ; known_conf : clos_known$config option
             ; do_call : bool
-            ; call_state : num_set # (num, num # closLang$exp) alist
+            ; call_state : (num |-> unit) # (num, num # closLang$exp) alist
             ; max_app : num
             |>
 End
@@ -778,7 +778,7 @@ Definition default_config_def:
     do_mti := T;
     known_conf := SOME (clos_known$default_config 10);
     do_call := T;
-    call_state := (LN,[]);
+    call_state := (FEMPTY,[]);
     max_app := 10 |>
 End
 
