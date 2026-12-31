@@ -16,4 +16,16 @@ sig
   (* translates all of the supported sptree functions *)
   val translate_sptree : unit -> unit
 
+  (* teach the translator to implement finite maps with :num (add_num_fmap) or
+     :int (add_int_fmap) as the key type using sptrees. The supported operations
+     are FEMPTY, FLOOKUP, fmap_update, \\, FUNION and mlmap$fdiff_fdom. A map
+     with key type :int is represented as a pair of sptrees: one for the keys
+     that are at least 0, and one for the negated negative keys. Equality tests
+     on such maps are supported if the type of the values supports them.
+
+     Existing translations of the sptree functions are used if there are any;
+     otherwise the sptree functions that are needed are translated. *)
+  val add_num_fmap : unit -> unit
+  val add_int_fmap : unit -> unit
+
 end

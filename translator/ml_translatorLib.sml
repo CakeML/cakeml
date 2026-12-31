@@ -684,7 +684,9 @@ fun unsupported_type_reason ty =
             "e.g. one built on the basis")
     else if Thy = "finite_map" andalso Tyop = "fmap" then
       SOME ("finite maps are supported only once the key type has been " ^
-            "given a total order with MapProgLib.add_fmap_for_cmp; see " ^
+            "given a total order with MapProgLib.add_fmap_for_cmp or, for " ^
+            "the key types num and int, once ml_sptreeLib.add_num_fmap or " ^
+            "ml_sptreeLib.add_int_fmap has been called; see " ^
             "translator/other-examples/example_fmapProgScript.sml")
     else if Thy = "fcp" andalso Tyop = "cart" then
       SOME ("finite Cartesian products (fcp) are supported only as words; " ^
@@ -5669,7 +5671,9 @@ fun partly_supported_const_note tm =
     if Thy = "finite_map" then
       SOME ("Of the operations on finite maps, FEMPTY, FLOOKUP, |+, \\\\, " ^
             "FUNION and mlmap$fdiff_fdom are supported once " ^
-            "MapProgLib.add_fmap_for_cmp has been applied to the key type; " ^
+            "MapProgLib.add_fmap_for_cmp has been applied to the key type " ^
+            "(for num and int: once ml_sptreeLib.add_num_fmap or " ^
+            "ml_sptreeLib.add_int_fmap has been called); " ^
             "others need a definition in terms of these.")
     else if mem Thy ["realax", "real", "transc"] then
       SOME ("Of the operations on real numbers, only those in basis/RatProg " ^
