@@ -335,26 +335,6 @@ Proof
   Cases THEN SRW_TAC [] []
 QED
 
-(* Converts PMATCH case expressions applied to an argument, e.g.
-
-     (case x of
-       p1 => λ v1. b1 v1
-     | p2 => λ v2. b2 v2
-     | ....) a
-
-into a case expression with the argument applied in each branch
-
-     case x of
-       p1 => b1 a
-     | p2 => b2 a
-     | ....
-
-*)
-fun pmatch_app_distrib_conv tm = let
-    val (p, y) = dest_comb tm
-    val _ = patternMatchesSyntax.dest_PMATCH p
-  in patternMatchesLib.PMATCH_LIFT_CONV tm end
-
 fun full_infer_def aggressive const = let
   val def = if aggressive then
               def_of_const const
@@ -385,12 +365,13 @@ val _ = fetch "-" "apply_subst_pre_def" |> update_precondition;
 val _ = cml_trans_pre "apply_subst_list_pre" (infer_def ``apply_subst_list``);
 val _ = fetch "-" "apply_subst_list_pre_def" |> update_precondition;
 
+val _ = cml_auto_trans infer_tTheory.is_tvars_def;
 val _ = cml_trans infer_tTheory.get_tyname_def;
 
 Theorem ty_var_name_eq:
   ty_var_name n =
     concat [«'»;
-            if n < 28 then toString (CHR (n + ORD #"a")) else mlint$toString (&n)]
+            if n < 26 then toString (CHR (n + ORD #"a")) else mlint$toString (&n)]
 Proof
   rw [infer_tTheory.ty_var_name_def]
   \\ fs [mlstringTheory.concat_def,mlstringTheory.chr_to_str_def]
@@ -404,6 +385,13 @@ val _ = cml_auto_trans infer_tTheory.inf_type_to_string_rec_def;
 val _ = cml_trans infer_tTheory.inf_type_to_string_def;
 val _ = cml_trans ns_to_alist_def;
 val _ = cml_trans inf_env_to_types_string_def;
+
+val _ = cml_trans get_uvars_def;
+val _ = cml_trans uvar_index_def;
+val _ = cml_trans rename_uvars_def;
+val _ = cml_trans circular_def;
+val _ = cml_auto_trans explain_mismatch_def;
+val _ = cml_trans mismatch_def;
 
 val _ = cml_trans_pre "add_constraint_pre" (infer_def ``add_constraint``);
 
@@ -436,9 +424,13 @@ Proof
   simp [ELIM_UNCURRY]
 QED
 
-val def = infer_def ``constrain_op``
-  |> SIMP_RULE bool_ss [LET3_APP, if_apply]
-  |> CONV_RULE (DEPTH_CONV pmatch_app_distrib_conv)
+(* translating the case form takes about a minute, the PMATCH form over 10 *)
+val def = inferTheory.constrain_op_case_def
+  |> RW (!extra_preprocessing)
+  |> CONV_RULE (DEPTH_CONV BETA_CONV)
+  |> RW [op_apply,if_apply,option_case_apply]
+  |> CONV_RULE (DEPTH_CONV PairRules.PBETA_CONV)
+  |> SIMP_RULE bool_ss [LET3_APP, if_apply, pairTheory.pair_case_thm]
   |> SIMP_RULE bool_ss [listTheory.MAP_ID]
 
 val r = cml_auto_trans_pre "constrain_op_pre" def

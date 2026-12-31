@@ -101,8 +101,8 @@ val _ = use_long_names := false;
 (* Finite maps at the supported key types. *)
 
 val _ = MapProgLib.add_fmap_for_cmp mlstringTheory.TotOrd_fast_compare;
-val _ = MapProgLib.add_fmap_for_cmp mlintTheory.TotOrd_int_cmp;
-val _ = MapProgLib.add_fmap_for_cmp miscTheory.TotOrd_num_cmp;
+val _ = ml_sptreeLib.add_num_fmap ();
+val _ = ml_sptreeLib.add_int_fmap ();
 
 val RW = REWRITE_RULE;
 

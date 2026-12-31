@@ -285,6 +285,7 @@ Proof
   >~[`Break`]           >- suspend "Break"
   >~[`Continue`]        >- suspend "Continue"
   >~[`Tick`]            >- suspend "Tick"
+  >~[`wordLang$Halt`]   >- suspend "Halt"
   >~[`OpCurrHeap`]      >- suspend "OpCurrHeap"
   >~[`LocValue`]        >- suspend "LocValue"
   >~[`Install`]         >- suspend "Install"
@@ -781,6 +782,11 @@ Resume compile_single_correct[Tick]:
   fs[evaluate_def,flush_state_def,dec_clock_def,state_component_equality] >> every_case_tac >> fs[]
 QED
 
+Resume compile_single_correct[Halt]:
+  qexists_tac`st.permute`>>fs[rm_perm]>>
+  rw[evaluate_def,flush_state_def,state_component_equality]
+QED
+
 Resume compile_single_correct[OpCurrHeap]:
   fs[evaluate_def,state_component_equality] >> every_case_tac >> fs[]
 QED
@@ -1127,6 +1133,7 @@ Proof
   >~[`Break`]           >- suspend "ni_Break"
   >~[`Continue`]        >- suspend "ni_Continue"
   >~[`Tick`]            >- suspend "ni_Tick"
+  >~[`wordLang$Halt`]   >- suspend "ni_Halt"
   >~[`OpCurrHeap`]      >- suspend "ni_OpCurrHeap"
   >~[`LocValue`]        >- suspend "ni_LocValue"
   >~[`Install`]         >- suspend "ni_Install"
@@ -1218,6 +1225,11 @@ Resume no_install_no_alloc_compile_single_correct[ni_Tick]:
   fs[no_alloc_def, no_install_def] >>
   fs[evaluate_def, dec_clock_def, flush_state_def, state_component_equality] >>
   every_case_tac >> fs[]
+QED
+
+Resume no_install_no_alloc_compile_single_correct[ni_Halt]:
+  qexists_tac`st.permute`>>fs[rm_perm]>>
+  rw[evaluate_def,flush_state_def,state_component_equality]
 QED
 
 Resume no_install_no_alloc_compile_single_correct[ni_OpCurrHeap]:

@@ -661,7 +661,7 @@ Resume infer_d_complete_canon[LetPoly]:
   pop_assum (qspec_then`tvs` assume_tac)>>
   drule (GEN_ALL infer_pe_complete) >>
   rpt (disch_then drule) >>
-  disch_then (qspecl_then [`st1`,`<| loc := SOME locs; err := ienv.inf_t |>`] mp_tac) >>
+  disch_then (qspecl_then [`st1`,`<| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>`] mp_tac) >>
   rw [] >>
   simp [init_state_def, success_eqns] >>
   pairarg_tac >>
@@ -974,7 +974,7 @@ Resume infer_d_complete_canon[LetMono]:
   disch_then (qspec_then`0` mp_tac)>>
   fs[bind_tvar_def]>>
   rpt (disch_then drule) >>
-  disch_then (qspecl_then [`st1`,`<| loc := SOME locs; err := ienv.inf_t |>`] mp_tac) >>
+  disch_then (qspecl_then [`st1`,`<| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>`] mp_tac) >>
   rw [] >>
   simp[success_eqns]>>
   pairarg_tac >> fs[success_eqns]>>
@@ -1024,7 +1024,7 @@ Resume infer_d_complete_canon[Letrec]:
   `ienv.mv = ns_copy ienv.inf_v ∧ ienv.mc = ns_copy ienv.inf_c ∧
    ienv.mt = ns_copy ienv.inf_t` by fs [ienv_ok_def] >>
   drule (GEN_ALL infer_funs_complete)>>
-  disch_then (qspecl_then [`tvs`, `tenv`, `st1`, `<| loc := SOME locs; err := ienv.inf_t |>`, `funs`, `bindings`] mp_tac) >>
+  disch_then (qspecl_then [`tvs`, `tenv`, `st1`, `<| loc := SOME locs; err := ienv.inf_t; ctx := NoCtx |>`, `funs`, `bindings`] mp_tac) >>
   fs[]>>
   impl_tac>-
     fs[env_rel_def]>>

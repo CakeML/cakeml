@@ -3,7 +3,7 @@
 *)
 Theory lexer_fun
 Ancestors
-  location string list tokens ASCIInumbers
+  location string list tokens ASCIInumbers ml_double[qualified]
 Libs
   preamble stringLib intLib
 
@@ -19,18 +19,20 @@ Datatype:
   symbol = StringS string
          | CharS char
          | NumberS int
+         | DoubleS word64
          | WordS num
          | LongS (string list) string (* ["Foo";"Bar"] "<" is Foo.Bar.< *)
          | FFIS string
          | OtherS string
-         | ErrorS
+         | ErrorS string (* explains the error *)
 End
 
 (* helper functions *)
 Definition mkCharS_def:
   (mkCharS (StringS s) = if LENGTH s = 1 then CharS (HD s)
-                         else ErrorS) /\
-  (mkCharS _ = ErrorS)
+                         else ErrorS "character literal must contain exactly one character") /\
+  (mkCharS (ErrorS s) = ErrorS s) /\
+  (mkCharS _ = ErrorS "character literal must contain exactly one character")
 End
 
 Definition read_while_def:
@@ -96,9 +98,9 @@ QED
 
 Definition read_string_def:
   read_string str s (loc:locn) =
-    if str = "" then (ErrorS, loc, "") else
+    if str = "" then (ErrorS "unterminated string literal", loc, "") else
     if HD str = #"\"" then (StringS s, loc, TL str) else
-    if HD str = #"\n" then (ErrorS, next_line loc, TL str) else
+    if HD str = #"\n" then (ErrorS "unterminated string literal", loc, str) else
     if HD str <> #"\\" then
       read_string (TL str) (s ++ [HD str]) (next_loc 1 loc)
     else
@@ -114,11 +116,11 @@ Definition read_string_def:
       | #"r"::cs => read_string cs (s ++ [CHR 13]) (next_loc 2 loc)
       | c::cs => if isDigit c then
                    case read_char_as_3digits (c::cs) of
-                     NONE => (ErrorS, loc, c::cs)
+                     NONE => (ErrorS "illegal escape sequence in string literal", loc, c::cs)
                    | SOME (c, cs') => read_string cs' (s ++ [c])
                                                       (next_loc 4 loc)
-                 else (ErrorS, loc, TL str)
-      | _ => (ErrorS, loc, TL str)
+                 else (ErrorS "illegal escape sequence in string literal", loc, TL str)
+      | _ => (ErrorS "unterminated string literal", loc, TL str)
 Termination
   WF_REL_TAC `measure (LENGTH o FST)` THEN REPEAT STRIP_TAC THEN
   Cases_on `str` THEN FULL_SIMP_TAC (srw_ss()) [] THEN
@@ -171,11 +173,11 @@ Proof
 QED
 
 Definition read_FFIcall_def:
-  (read_FFIcall "" acc loc = (ErrorS, loc, "")) ∧
+  (read_FFIcall "" acc loc = (ErrorS "unterminated FFI name", loc, "")) ∧
   (read_FFIcall (c::s0) acc loc =
       if c = #")" then
-        (FFIS (REVERSE acc), next_loc 2 loc, s0)
-      else if c = #"\n" then (ErrorS, loc, s0)
+        (FFIS (REVERSE acc), loc, s0)
+      else if c = #"\n" then (ErrorS "unterminated FFI name", loc, c::s0)
       else if isSpace c then
         read_FFIcall s0 acc (next_loc 1 loc)
       else
@@ -191,11 +193,11 @@ Proof
 QED
 
 Definition read_REPLcommand_def:
-  (read_REPLcommand "" acc loc = (ErrorS, loc, "")) ∧
+  (read_REPLcommand "" acc loc = (ErrorS "unterminated command", loc, "")) ∧
   (read_REPLcommand (c::s0) acc loc =
       if c = #"}" then
         (FFIS (REVERSE acc), loc with col updated_by (+) 2, s0)
-      else if c = #"\n" then (ErrorS, loc, s0)
+      else if c = #"\n" then (ErrorS "unterminated command", loc, s0)
       else if isSpace c then
         read_REPLcommand s0 acc (loc with col updated_by (+) 1)
       else
@@ -223,34 +225,53 @@ Definition read_Ident_ret_def:
 End
 
 Definition read_Ident_def:
-  read_Ident [] loc acc = (ErrorS, loc, []) ∧
+  read_Ident [] loc acc = (ErrorS "expected a name after the dot", loc, []) ∧
   read_Ident (c::str) loc acc =
     if is_single_char_symbol c then (* single character tokens, i.e. delimiters *)
       if NULL acc then
-        (OtherS [c], next_loc 1 loc, str)
+        (OtherS [c], loc, str)
       else
-        (ErrorS, loc, str)
+        (ErrorS "expected a name after the dot", loc, str)
     else if isSymbol c then
       let (n,rest) = read_while isSymbol str [c] in
-      let new_loc = next_loc (LENGTH n) loc in
+      let new_loc = next_loc (LENGTH n - 1) loc in
         read_Ident_ret acc n new_loc rest
     else if isAlpha c then
       let (n,rest) = read_while isAlphaNumPrime str [c] in
-      let new_loc = next_loc (LENGTH n) loc in
+      let new_loc = next_loc (LENGTH n - 1) loc in
         case rest of
         | [] => read_Ident_ret acc n new_loc rest
         | c1::rest1 =>
-          if c1 = #"." then read_Ident rest1 new_loc (n::acc)
+          if c1 = #"." then
+            read_Ident rest1 (next_loc (LENGTH n + 1) loc) (n::acc)
           else read_Ident_ret acc n new_loc rest
     else (* input not recognised *)
-      (ErrorS, loc, str)
+      (ErrorS "illegal character", loc, str)
 Termination
   wf_rel_tac ‘measure (LENGTH o FST)’ \\ rw []
   \\ imp_res_tac (GSYM read_while_thm)
   \\ Cases_on ‘str’ \\ gvs []
 End
 
-(* next_sym reads the next symbol from a string, returning NONE if at eof *)
+(* reads a decimal point and the digits after it, if there are any digits *)
+Definition read_frac_part_def:
+  read_frac_part str =
+    if isPREFIX "." str ∧ TL str ≠ "" ∧ isDigit (HD (TL str)) then
+      let (n,rest) = read_while isDigit (TL str) [] in
+        SOME (#"."::n, rest)
+    else NONE
+End
+
+Theorem read_frac_part_LESS:
+  read_frac_part str = SOME (n,rest) ⇒ LENGTH rest < LENGTH str
+Proof
+  rw [read_frac_part_def] >> pairarg_tac >> gvs [] >>
+  Cases_on ‘str’ >> gvs [] >>
+  imp_res_tac read_while_thm >> gvs []
+QED
+
+(* next_sym reads the next symbol from a string, returning NONE if at eof;
+   the locations returned are those of the first and last characters *)
 Definition next_sym_def:
   (next_sym "" _ = NONE) /\
   (next_sym (c::str) loc =
@@ -260,7 +281,8 @@ Definition next_sym_def:
        next_sym str (next_loc 1 loc)
      else if isDigit c then (* read number *)
        if str ≠ "" ∧ c = #"0" ∧ HD str = #"w" then
-         if TL str = "" then SOME (ErrorS, Locs loc loc, "")
+         if TL str = "" then
+           SOME (ErrorS "expected digits after 0w", Locs loc (next_loc 1 loc), "")
          else if isDigit (HD (TL str)) then
            let (n,rest) = read_while isDigit (TL str) [] in
              SOME (WordS (num_from_dec_string n),
@@ -271,23 +293,35 @@ Definition next_sym_def:
              SOME (WordS (num_from_hex_string n),
                    Locs loc (next_loc (LENGTH n + 2) loc),
                    rest)
-         else SOME (ErrorS, Locs loc loc, TL str)
+         else
+           SOME (ErrorS "expected digits after 0w",
+                 Locs loc (next_loc 1 loc), TL str)
        else
          if str ≠ "" ∧ c = #"0" ∧ HD str = #"x" then
            let (n,rest) = read_while isHexDigit (TL str) [] in
              SOME (NumberS (& (num_from_hex_string n)),
-                   Locs loc (next_loc (LENGTH n) loc),
+                   Locs loc (next_loc (LENGTH n + 1) loc),
                    rest)
          else
            let (n,rest) = read_while isDigit str [] in
-             SOME (NumberS (&(num_from_dec_string (c::n))),
-                   Locs loc (next_loc (LENGTH n) loc),
-                   rest)
+             case read_frac_part rest of
+             | NONE => SOME (NumberS (&(num_from_dec_string (c::n))),
+                             Locs loc (next_loc (LENGTH n) loc),
+                             rest)
+             | SOME (f,rest) =>
+                 SOME (DoubleS (string_to_fp64 (implode (c::n ++ f))),
+                       Locs loc (next_loc (LENGTH n + LENGTH f) loc),
+                       rest)
      else if c = #"~" /\ str <> "" /\ isDigit (HD str) then (* read negative number *)
        let (n,rest) = read_while isDigit str [] in
-         SOME (NumberS (0- &(num_from_dec_string n)),
-               Locs loc (next_loc (LENGTH n + 1) loc),
-               rest)
+         case read_frac_part rest of
+         | NONE => SOME (NumberS (0- &(num_from_dec_string n)),
+                         Locs loc (next_loc (LENGTH n) loc),
+                         rest)
+         | SOME (f,rest) =>
+             SOME (DoubleS (string_to_fp64 (implode (c::n ++ f))),
+                   Locs loc (next_loc (LENGTH n + LENGTH f) loc),
+                   rest)
      else if c = #"'" then (* read type variable *)
        let (n,rest) = read_while isAlphaNumPrime str [c] in
          SOME (OtherS n, Locs loc (next_loc (LENGTH n - 1) loc),
@@ -296,7 +330,7 @@ Definition next_sym_def:
        let (t, loc', rest) = read_string str "" (next_loc 1 loc) in
          SOME (t, Locs loc loc', rest)
      else if isPREFIX "*)" (c::str) then
-       SOME (ErrorS, Locs loc (next_loc 2 loc), TL str)
+       SOME (ErrorS "unmatched end of comment", Locs loc (next_loc 1 loc), TL str)
      else if isPREFIX "#\"" (c::str) then
        let (t, loc', rest) = read_string (TL str) "" (next_loc 2 loc) in
          SOME (mkCharS t, Locs loc loc', rest)
@@ -305,7 +339,7 @@ Definition next_sym_def:
          SOME (t, Locs loc loc', rest)
      else if isPREFIX "(*" (c::str) then
        case skip_comment (TL str) 0 (next_loc 2 loc) of
-       | NONE => SOME (ErrorS, Locs loc (next_loc 2 loc), "")
+       | NONE => SOME (ErrorS "unterminated comment", Locs loc (next_loc 1 loc), "")
        | SOME (rest, loc') => next_sym rest loc'
      else if c = #"_" then SOME (OtherS "_", Locs loc loc, str)
      else
@@ -373,9 +407,10 @@ Proof
   \\ pop_assum mp_tac
   \\ simp [next_sym_def,AllCaseEqs()]
   \\ rpt strip_tac \\ gvs []
-  \\ rpt (pairarg_tac \\ gvs [])
+  \\ rpt (pairarg_tac \\ gvs [AllCaseEqs()])
   \\ imp_res_tac skip_comment_thm \\ simp[]
   \\ imp_res_tac read_while_thm \\ gvs []
+  \\ imp_res_tac read_frac_part_LESS \\ gvs []
   \\ imp_res_tac read_string_thm \\ gvs []
   \\ imp_res_tac read_FFIcall_reduces_input \\ gvs []
   \\ imp_res_tac read_Ident_LESS \\ gvs []
@@ -400,7 +435,7 @@ End
 Definition processIdent_def:
   processIdent s =
     case s of
-       | "" => LexErrorT
+       | "" => LexErrorT «empty name»
        | c::s =>
            if isAlpha c then
              AlphaT (implode (c::s))
@@ -474,10 +509,11 @@ End
 Definition token_of_sym_def:
   token_of_sym s =
     case s of
-    | ErrorS    => LexErrorT
+    | ErrorS s  => LexErrorT (implode s)
     | StringS s => StringT (implode s)
     | CharS c => CharT c
     | NumberS i => IntT i
+    | DoubleS w => DoubleT w
     | WordS n => WordT n
     | LongS xs s => LongidT (to_path (MAP implode xs)) (implode s)
     | FFIS s => FFIT (implode s)

@@ -15,7 +15,7 @@ Libs
 Datatype:
   compiler_instance = <|
     compiler_fun : ((num # num) # 'config # dec list) ->
-        ('config # mlstring # word64 list) option ;
+        mlstring + ('config # mlstring # word64 list) ;
     config_v : 'config -> v ;
     config_dom : 'config set ;
     decs_v : dec list -> v ;
@@ -32,9 +32,12 @@ End
 
 Definition mk_compiler_fun_from_ci_def:
   mk_compiler_fun_from_ci ci (env_id, cfg_v, decs) =
-    OPTION_BIND (v_fun_abs ci.config_dom ci.config_v cfg_v) (\cfg.
-    OPTION_BIND (ci.compiler_fun (env_id, cfg, decs)) (\(cfg2, bs, ws).
-    SOME (ci.config_v cfg2, bs, ws)))
+    case v_fun_abs ci.config_dom ci.config_v cfg_v of
+    | NONE => INL «»
+    | SOME cfg =>
+      case ci.compiler_fun (env_id, cfg, decs) of
+      | INL msg => INL msg
+      | INR (cfg2, bs, ws) => INR (ci.config_v cfg2, bs, ws)
 End
 
 Overload ci_comp[local] = ``mk_compiler_fun_from_ci``;
@@ -266,10 +269,10 @@ val _ = bossLib.augment_srw_ss [rewrites [v_rel_l_simps, v_rel_Boolv]];
 Definition recorded_orac_wf_def:
   recorded_orac_wf compiler (orac : eval_oracle_fun) <=>
   (0 < FST (FST (orac 0)) ==>
-    ?r. compiler (orac (FST (FST (orac 0)))) = SOME r /\
+    ?r. compiler (orac (FST (FST (orac 0)))) = INR r /\
         FST (SND (orac 0)) = FST r) /\
   (!j. j < FST (FST (orac 0)) /\ 0 < j ==>
-    ?r. compiler (orac j) = SOME r /\ FST (SND (orac (j + 1))) = FST r)
+    ?r. compiler (orac j) = INR r /\ FST (SND (orac (j + 1))) = FST r)
 End
 
 Definition s_rel_def:
@@ -1839,7 +1842,7 @@ Definition do_eval_oracle_def:
       let (env_id, st, decs) = orac 0 in
       (case f (env_id, st, decs), v_to_mlstring bs_v,
             v_to_word64_list ws_v of
-        | (SOME (st_v2, c_bs, c_ws), SOME bs, SOME ws) =>
+        | (INR (st_v2, c_bs, c_ws), SOME bs, SOME ws) =>
             if bs = c_bs /\ ws = c_ws /\ st_v2 = (FST (SND (orac 1)))
             then SOME (env_id, shift_seq 1 orac, g decs)
             else NONE
@@ -1869,7 +1872,7 @@ End
    respect to the compiler function *)
 Definition orac_extended_wf_def:
   orac_extended_wf f orac =
-  (!i x. f (orac i) = SOME x ==> FST x = FST (SND (orac (SUC i))))
+  (!i x. f (orac i) = INR x ==> FST x = FST (SND (orac (SUC i))))
 End
 
 Definition record_forward_def:
@@ -3052,7 +3055,7 @@ Theorem recorded_orac_wf_defined[local]:
   recorded_orac_wf compiler orac /\
   i <= FST (FST (orac 0)) /\
   0 < i ==>
-  compiler (orac i) <> NONE
+  ISR (compiler (orac i))
 Proof
   rw [recorded_orac_wf_def]
   \\ Cases_on `i = FST (FST (orac 0))`
@@ -3064,7 +3067,7 @@ QED
 Theorem extract_oracle_agrees:
   evaluate_decs (t with clock := k) env decs = (t', res) /\
   s_rel ^ci s t /\
-  (!i r. extract_oracle t env decs i = SOME r /\ ci_comp ci r <> NONE ==>
+  (!i r. extract_oracle t env decs i = SOME r /\ ISR (ci_comp ci r) ==>
     orac i = r) ==>
   orac_agrees orac (t'.eval_state)
 Proof
@@ -3226,7 +3229,7 @@ Definition precond_eval_state_def:
     | NONE => T
     | SOME (EvalDecs eds) => init_eval_decs_ok ci eds /\
         (orac_extended_wf (ci_comp ci) orac) /\
-        (!i r x. get_oracle ci s env decs i = SOME r /\ ci_comp ci r = SOME x ==>
+        (!i r x. get_oracle ci s env decs i = SOME r /\ ci_comp ci r = INR x ==>
             orac i = r)
     | SOME (EvalOracle _) => F
     | SOME (EvalRun _) => F
@@ -3288,7 +3291,7 @@ Theorem extract_oracle_SUC_st[local]:
   ~ semantics_determ s env decs Fail ==>
   ?r r' x. extract_oracle t env decs (SUC i) = SOME r' /\
   extract_oracle t env decs i = SOME r /\
-  ci_comp ci r = SOME x /\
+  ci_comp ci r = INR x /\
   FST (SND r') = FST x
 Proof
   rw []
@@ -3330,7 +3333,7 @@ Theorem get_oracle_props:
   (!r. get_oracle ci s env decs 0 = SOME r ==>
     FST (SND r) = ci.config_v ci.init_state) /\
   (!i r'. get_oracle ci s env decs (SUC i) = SOME r' ==>
-    (?r x. get_oracle ci s env decs i = SOME r /\ ci_comp ci r = SOME x /\
+    (?r x. get_oracle ci s env decs i = SOME r /\ ci_comp ci r = INR x /\
         FST (SND r') = FST x))
 Proof
   simp [get_oracle_def]
@@ -3408,7 +3411,7 @@ Proof
   \\ rpt strip_tac \\ fs []
   \\ drule_then (drule_then irule) extract_oracle_agrees
 
-  \\ simp [GSYM quantHeuristicsTheory.IS_SOME_EQ_NOT_NONE, IS_SOME_EXISTS]
+  \\ simp [quantHeuristicsTheory.ISR_exists, PULL_EXISTS]
 QED
 
 Theorem oracle_semantics_prog:

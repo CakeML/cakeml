@@ -88,6 +88,8 @@ fun define_target_specific_backend asm_config_def = let
   val th = asm_check_aprog_def |> asm_spec
   val th = asm_remove_labels_def |> asm_spec
   val th = lab_to_target_def |> asm_spec
+  val th = asm_first_bad_sec_def |> asm_spec
+  val th = asm_assemble_error_def |> asm_spec
   (* rest *)
   val th = from_lab_def |> asm_spec
   val th = from_stack_def |> asm_spec

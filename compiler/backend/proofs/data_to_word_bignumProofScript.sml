@@ -588,7 +588,7 @@ Proof
     \\ fs [get_sign_word_lemma])
   \\ fs [AnyHeader_def,eq_eval,bytes_in_word_def]
   \\ Q.MATCH_ASMSUB_RENAME_TAC `(Number i,Word w)::vars` \\ rveq
-  \\ `memory_rel c t.be (THE s.tstamps) s.refs s.space t.store t.memory t.mdomain
+  \\ `memory_rel c t.be s.refs s.space t.store t.memory t.mdomain
          ((Number 0,Word (Smallnum 0))::(Number i,Word w)::vars)` by
    (match_mp_tac IMP_memory_rel_Number
     \\ fs [] \\ EVAL_TAC \\ fs [good_dimindex_def,dimword_def])
@@ -999,19 +999,6 @@ Proof
   \\ simp [Once sptreeTheory.insert_def]
 QED
 
-Theorem bignum_digits_LENGTH_n2mw:
-  good_dimindex (:'a) ==>
-  !n. bignum_digits (dimindex (:α) = 64) n = LENGTH ((n2mw n) :'a word list)
-Proof
-  strip_tac
-  \\ recInduct multiwordTheory.n2mw_ind
-  \\ rw []
-  \\ once_rewrite_tac [multiwordTheory.n2mw_def,bignum_digits_def]
-  \\ IF_CASES_TAC \\ fs []
-  \\ rfs [good_dimindex_def,dimword_def,ADD1]
-  \\ rfs [good_dimindex_def,dimword_def,ADD1]
-QED
-
 Theorem header_or_word:
   sh < dimindex (:'a) /\ k < 2 ** sh /\
   n < 2 ** (dimindex (:'a) - sh) ==>
@@ -1062,19 +1049,12 @@ Theorem AnyArith_thm:
      int_op op_index i j = SOME v ==>
      ?q r new_c.
        evaluate (AnyArith_code c,t) = (q,r) /\
-       if q = SOME NotEnoughSpace then
-         r.ffi = t.ffi /\
-         (c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
-            let il = bignum_size s.limits.arch_64_bit i in
-            let jl = bignum_size s.limits.arch_64_bit j in
-              il + jl <= 2 ** c.len_size ==>
-              s.limits.heap_limit <
-              il + jl + size_of_heap (cut_locals (fromList [(); (); ()]) s))
+       if q = SOME (Halt 1w) then
+         r.ffi = t.ffi
        else
          ?rv. q = SOME (Result (Loc l1 l2) [rv]) /\
               state_rel c r1 r2
-                (s with <| locals := LN; locals_size := SOME 0;
-                           clock := new_c; space := 0; stack_max := NONE |>) r
+                (s with <| locals := LN; clock := new_c; space := 0 |>) r
                 (SOME [(Number v,rv)]) locs
 Proof
   rpt strip_tac \\ imp_res_tac state_rel_arch_width
@@ -1136,17 +1116,8 @@ Proof
     \\ fs [get_vars_SOME_IFF_data]
     \\ imp_res_tac state_rel_IMP_num_size_limit \\ rfs []
     \\ fs [state_rel_def,good_dimindex_def] \\ rfs [dimword_def] \\ NO_TAC)
-  \\ strip_tac \\ Cases_on `res = SOME NotEnoughSpace` \\ fs []
-  THEN1
-   (fs [state_rel_def]
-    \\ `w2n w1 DIV 2 = il + jl + 1` by decide_tac \\ fs []
-    \\ strip_tac \\ fs []
-    \\ qsuff_tac `bignum_size s.limits.arch_64_bit i = il + 1 /\
-                  bignum_size s.limits.arch_64_bit j = jl + 1`
-    THEN1 (fs [arithmeticTheory.EXP] \\ rw [] \\ fs []
-           \\ first_x_assum match_mp_tac \\ fs [DIV_EQ_X])
-    \\ fs [bignum_size_def,Abbr`il`,Abbr`jl`,multiwordTheory.i2mw_def]
-    \\ fs [limits_inv_def,bignum_digits_LENGTH_n2mw])
+  \\ strip_tac \\ Cases_on `res = SOME (Halt 1w)` \\ fs []
+  THEN1 (fs [state_rel_def])
   \\ qpat_x_assum `w2n w1 DIV 2 + 1 = _` assume_tac
   \\ `il + (jl + 1) < 2 ** c.len_size` by
      (qpat_x_assum `w2n w1 < 2 ** SUC c.len_size` mp_tac
@@ -1490,7 +1461,7 @@ Proof
       \\ qpat_x_assum `lookup 4 s1.locals = SOME (Word w)` assume_tac
       \\ `get_real_addr c s1.store w = SOME x` by
             fs [get_real_addr_def,FLOOKUP_UPDATE]
-      \\ qpat_x_assum `word_ml_inv _ _ _ _ _ _` assume_tac
+      \\ qpat_x_assum `word_ml_inv _ _ _ _ _` assume_tac
       \\ `lookup 4 s9.locals = SOME (Word w)` by
         (qunabbrev_tac `s9`
          \\ simp_tac (srw_ss()) [wordSemTheory.set_store_def,lookup_insert]
@@ -1575,7 +1546,7 @@ Proof
       \\ qpat_x_assum `lookup 2 s1.locals = SOME (Word w)` assume_tac
       \\ `get_real_addr c s1.store w = SOME x` by
             fs [get_real_addr_def,FLOOKUP_UPDATE]
-      \\ qpat_x_assum `word_ml_inv _ _ _ _ _ _` assume_tac
+      \\ qpat_x_assum `word_ml_inv _ _ _ _ _` assume_tac
       \\ `lookup 2 s9.locals = SOME (Word w)` by
         (qunabbrev_tac `s9`
          \\ simp_tac (srw_ss()) [wordSemTheory.set_store_def,lookup_insert]
@@ -1695,7 +1666,7 @@ Proof
   \\ `c.malloc_heap ==>
       heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) t2.store t2.mdomain t2.malloc_arena t2.malloc_state` by
    (strip_tac
-    \\ qpat_x_assum `limits_inv _ _ _ _ _ _ _ _ (heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) s9.store _ _ _)`
+    \\ qpat_x_assum `limits_inv _ _ _ (heap_halves_inv (heap_grow_limit (dimindex (:'a)) c) s9.store _ _ _)`
          mp_tac
     \\ qpat_x_assum `c.malloc_heap` mp_tac
     \\ qpat_x_assum `FLOOKUP t2.store CurrHeap = _` mp_tac
@@ -1719,8 +1690,7 @@ Proof
   \\ print_tac "AnyArith_thm: check point 2"
   \\ `∃new_c.
         state_rel c r1 r2
-          (s with <|locals := LN; locals_size := SOME 0; stack_max := NONE;
-                    clock := new_c; space := il + jl + 2|>)
+          (s with <|locals := LN; clock := new_c; space := il + jl + 2|>)
           (t2 with <|locals := LN; locals_size := SOME 0; stack := t9.stack|>)
              (SOME [(Number 0,Word 0w)]) locs` by
    (qmatch_asmsub_abbrev_tac `clock_write new_clock_val`
@@ -1738,34 +1708,6 @@ Proof
      (qpat_x_assum `code_oracle_rel _ s_compile s_compile_oracle t_store t_compile
                       t_compile_oracle t_code_buffer t_data_buffer` mp_tac
       \\ simp [code_oracle_rel_def,FLOOKUP_UPDATE])
-    >- (
-      pairarg_tac >> fs [] >>
-      Cases_on `res = NONE` >> fs [] >>
-      (fs [CaseEq"option", CaseEq"word_loc"] >>
-      `t2.stack_max = s1'.stack_max` by fs [wordSemTheory.state_component_equality] >>
-      ntac 4 (pop_assum mp_tac) >>
-      qpat_x_assum `option_le _ _` mp_tac >>
-      qpat_x_assum `option_le _ _` mp_tac >>
-      rpt (pop_assum kall_tac) >>
-      rw [] >>
-      fs [state_fn_updates, stack_size_eq2, wordSemTheory.stack_size_frame_def] >>
-      ho_match_mp_tac backendPropsTheory.option_le_trans >>
-      qexists_tac ` OPTION_MAP2 MAX
-                 (OPTION_MAP2 MAX max
-                    (OPTION_MAP2 $+ s1.locals_size (stack_size s1.stack)))
-                 (OPTION_MAP2 $+
-                    (OPTION_MAP2 $+ s1.locals_size (stack_size s1.stack))
-                    (lookup Bignum_location s1.stack_size))` >>
-      conj_tac
-      >- (
-        Cases_on `stack_size s1.stack` >> Cases_on ` s1.locals_size` >> Cases_on `max` >>
-        Cases_on `lookup Bignum_location s1.stack_size` >>
-        fs [MAX_DEF, OPTION_MAP2_DEF]) >>
-      dxrule evaluate_stack_max >>
-      fs [state_fn_updates, stack_size_eq2, wordSemTheory.stack_size_frame_def] >>
-      TOP_CASE_TAC >> rw [backendPropsTheory.option_le_def] >>
-      Cases_on `s1'.stack_max` >> fs [backendPropsTheory.the_eqn] >>
-      fs [miscTheory.the_def] >> rveq >> fs [MAX_DEF]))
     >- fs [state_rel_def, limits_inv_def]
     \\ rewrite_tac [GSYM (EVAL ``Smallnum 0``)]
     \\ match_mp_tac IMP_memory_rel_Number
@@ -1782,7 +1724,7 @@ Proof
     THEN1 (simp [])
     THEN1 asm_simp_tac std_ss []
     THEN1
-     (qpat_x_assum `word_ml_inv _ _ _ _ _ _` mp_tac
+     (qpat_x_assum `word_ml_inv _ _ _ _ _` mp_tac
       \\ match_mp_tac word_ml_inv_rearrange
       \\ fs [] \\ rpt strip_tac \\ asm_rewrite_tac []
       \\ full_simp_tac (srw_ss()) [FAPPLY_FUPDATE_THM,FLOOKUP_UPDATE]
@@ -2102,7 +2044,7 @@ QED
 
 val _ = numSimps.clear_arith_caches();
 
-Theorem eval_Call_Arith_max_stack_NONE:
+Theorem eval_Call_Arith:
    !index r.
       state_rel c l1 l2 ^s (t:('a,'c,'ffi) wordSem$state) NONE locs /\
       names_opt ≠ NONE /\ 1 < t.termdep /\
@@ -2119,21 +2061,14 @@ Theorem eval_Call_Arith_max_stack_NONE:
               (Call (SOME ([1],adjust_sets (get_names names_opt),Skip,n,l))
                 (SOME (Arith_location index))
                 [adjust_var a1; adjust_var a2] NONE),t)) = (q,r') ∧
-        (q = SOME NotEnoughSpace ⇒
-         r'.ffi = s.ffi /\
-         (c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
-            let il = bignum_size s.limits.arch_64_bit i1 in
-            let jl = bignum_size s.limits.arch_64_bit i2 in
-              il + jl <= 2 ** c.len_size ==>
-              s.limits.heap_limit < 2 * il + 2 * jl + size_of_heap x)) ∧
-        (q ≠ SOME NotEnoughSpace ⇒
+        (q = SOME (Halt 1w) ⇒ r'.ffi = s.ffi) ∧
+        (q ≠ SOME (Halt 1w) ⇒
          state_rel c l1 l2
            (x with
-            <|locals := insert dest (Number r) x.locals; space := 0;
-              stack_max := NONE|>)
+            <|locals := insert dest (Number r) x.locals; space := 0|>)
            r' NONE locs ∧ q = NONE)
 Proof
-  rpt strip_tac \\ drule (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ imp_res_tac state_rel_cut_IMP
   \\ Cases_on `names_opt` \\ fs []
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs []
@@ -2144,8 +2079,6 @@ Proof
   \\ imp_res_tac get_vars_2_IMP
   \\ fs [wordSemTheory.get_vars_def]
   \\ rpt_drule lookup_Arith_location \\ strip_tac \\ fs [get_names_def]
-  \\ `option_le (OPTION_MAP2 $+ (stack_size t.stack) t.locals_size) t.stack_max` by
-      fs [state_rel_def]
   \\ fs [wordSemTheory.evaluate_def,list_Seq_def,word_exp_rw,
          wordSemTheory.find_code_def,wordSemTheory.set_var_def,
          wordSemTheory.get_vars_def]
@@ -2195,6 +2128,7 @@ Proof
      by (unabbrev_all_tac \\ fs [LET_DEF, wordSemTheory.call_env_def,
          wordSemTheory.push_env_def,wordSemTheory.dec_clock_def]  \\ pairarg_tac \\ fs [])
   \\ Cases_on `env_to_list y2 t.permute` \\ fs [LET_DEF]
+  \\ rename1 `env_to_list y2 t.permute = (q,perm)`
   (* removing abbreviated t4 here *)
   \\ qpat_x_assum `Abbrev _` kall_tac
   \\ `state_rel c l1 l2 (s with clock := MustTerminate_limit(:'a)-1)
@@ -2216,9 +2150,8 @@ Proof
   \\ rpt_drule state_rel_IMP_Number_arg
   \\ strip_tac
   \\ `state_rel c n l
-        ((call_env [Number i1; Number i2; Number (&index)]
-          (lookup AnyArith_location t.stack_size)
-          (push_env x F (dec_clock (s with clock := MustTerminate_limit (:α) - 1)))) with stack_max := NONE)
+        (call_env [Number i1; Number i2; Number (&index)]
+          (push_env x F (dec_clock (s with clock := MustTerminate_limit (:α) - 1))))
        t4 NONE ((l1,l2)::locs)` by (
     rveq
     \\ fs [wordSemTheory.call_env_def, wordSemTheory.push_env_def, wordSemTheory.dec_clock_def]
@@ -2231,17 +2164,6 @@ Proof
        (fs [state_rel_def] \\ asm_exists_tac
         \\ fs [call_env_def, push_env_def, lookup_insert, fromList_def, push_env_termdep, fromList2_def, dec_clock_def]
         \\ metis_tac [])
-    >~ [`option_le _ (OPTION_MAP2 MAX _ _)`] >-
-       (fs [Once state_rel_def]
-        \\ qpat_x_assum `option_le _ (OPTION_MAP2 _ _ _)` mp_tac
-        \\ qmatch_goalsub_abbrev_tac `option_le _ stka` \\ strip_tac
-        \\ qmatch_goalsub_abbrev_tac `option_le _ stkb`
-        \\ `option_le stka stkb` by
-          (unabbrev_all_tac \\ fs [stack_size_eq2, wordSemTheory.stack_size_frame_def]
-           \\ Cases_on `t.stack_max` \\ Cases_on `s.locals_size` \\ Cases_on `stack_size t.stack`
-           \\ Cases_on `lookup (Arith_location index) s.stack_frame_sizes`
-           \\ Cases_on `lookup AnyArith_location s.stack_frame_sizes` \\ fs [MAX_DEF, OPTION_MAP2_DEF])
-        \\ metis_tac [backendPropsTheory.option_le_trans])
     \\ fs [Once state_rel_def] \\ metis_tac [])
   \\ rpt_drule AnyArith_thm
   \\ simp [Once call_env_def,wordSemTheory.dec_clock_def,do_app_def,
@@ -2250,27 +2172,8 @@ Proof
            call_env_def,wordSemTheory.call_env_def]
   \\ disch_then (qspecl_then [`l2`,`l1`] strip_assume_tac)
   \\ fs []
-  \\ Cases_on `q' = SOME NotEnoughSpace`
-  >-
-   (fs [dataSemTheory.push_env_def,dataSemTheory.dec_clock_def,cut_locals_def]
-    \\ qmatch_asmsub_abbrev_tac `dataSem$cut_env xx yy`
-    \\ `dataSem$cut_env xx yy = SOME yy` by (simp [Abbr`xx`,Abbr`yy`] \\ EVAL_TAC)
-    \\ fs [] \\ rw [] \\ fs []
-    \\ fs [size_of_heap_def,stack_to_vs_def]
-    \\ fs [Abbr`s1`]
-    \\ match_mp_tac LESS_LESS_EQ_TRANS \\ asm_exists_tac \\ fs []
-    \\ fs [extract_stack_def]
-    \\ ntac 2 (pairarg_tac \\ fs [])
-    \\ fs [Abbr`yy`]
-    \\ gs[EVAL ``toList
-             (insert 2 ((Number (&index)):dataSem$v)
-                (insert 1 (Number i2) (insert 0 (Number i1) LN)))``]
-    \\ ntac 2 (pop_assum mp_tac)
-    \\ once_rewrite_tac [size_of_cons] \\ simp [size_of_def]
-    \\ once_rewrite_tac [size_of_cons] \\ simp [size_of_def]
-    \\ `small_num s.limits.arch_64_bit (&index)` by
-         (Cases_on `s.limits.arch_64_bit` \\ fs [small_num_def]) \\ fs []
-    \\ rw [] \\ fs [])
+  \\ Cases_on `q' = SOME (Halt 1w)`
+  >- fs []
   \\ fs []
   \\ rpt_drule state_rel_pop_env_IMP
   \\ simp [push_env_def,call_env_def,pop_env_def,dataSemTheory.dec_clock_def]
@@ -2285,7 +2188,7 @@ Proof
            <|locals := lcnew;
              locals_size := lookup AnyArith_location t.stack_size;
              stack := StackFrame t.locals_size (toAList y1) q NONE::t.stack;
-             stack_max := smnew; permute := r'';
+             stack_max := smnew; permute := perm;
              clock := MustTerminate_limit (:α) - 2; termdep := t.termdep - 1|>`] mp_tac
          (wordPropsTheory.evaluate_stack_swap
             |> INST_TYPE [``:'b``|->``:'c``,``:'c``|->``:'ffi``])
@@ -2365,125 +2268,3 @@ Theorem evaluate_Assign_Const =
   “wordSem$evaluate (Assign n (Const w), s)”
   |> SIMP_CONV std_ss [wordSemTheory.evaluate_def,wordSemTheory.word_exp_def,
                        wordSemTheory.set_var_def];
-
-Theorem eval_Call_Arith:
-   !index r.
-      state_rel c l1 l2 ^s (t:('a,'c,'ffi) wordSem$state) NONE locs /\
-      names_opt ≠ NONE /\ 1 < t.termdep /\
-      get_vars [a1; a2] s.locals = SOME [Number i1; Number i2] /\
-      cut_state_opt names_opt s = SOME x /\
-      int_op index i1 i2 = SOME r ==>
-      ∃q r'.
-        (λ(res,s1).
-           if res = NONE then
-             evaluate (list_Seq [Move 2 [(adjust_var dest,1)]],s1)
-           else (res,s1))
-          (evaluate
-            (MustTerminate
-              (Call (SOME ([1],adjust_sets (get_names names_opt),Skip,n,l))
-                (SOME (Arith_location index))
-                [adjust_var a1; adjust_var a2] NONE),t)) = (q,r') ∧
-        let max = OPTION_MAP2 MAX s.stack_max
-                (OPTION_MAP2 (+) (stack_size t.stack)
-                  (OPTION_MAP2 (+) t.locals_size
-                    (OPTION_MAP2 MAX (lookup (Arith_location index) t.stack_size)
-                                     (max_depth t.stack_size AnyArith_call_tree)))) in
-        option_le r'.stack_max max /\
-        (q = SOME NotEnoughSpace ⇒
-         r'.ffi = s.ffi /\
-         (c.gc_kind <> None ∧ ~c.malloc_heap ∧ no_thunks_in_refs s.refs ==>
-            let il = bignum_size s.limits.arch_64_bit i1 in
-            let jl = bignum_size s.limits.arch_64_bit i2 in
-              il + jl <= 2 ** c.len_size ==>
-              s.limits.heap_limit <
-                2 * il + 2 * jl + size_of_heap_args [Number i1; Number i2] x)) ∧
-        (q ≠ SOME NotEnoughSpace ⇒
-         state_rel c l1 l2
-           (x with
-            <|locals := insert dest (Number r) x.locals; space := 0;
-              stack_max := max|>)
-           r' NONE locs ∧ q = NONE)
-Proof
-  simp [] \\ rw []
-  \\ mp_tac (SPEC_ALL eval_Call_Arith_max_stack_NONE)
-  \\ asm_rewrite_tac [] \\ strip_tac
-  \\ asm_exists_tac \\ fs []
-  \\ reverse conj_asm1_tac
-  THEN1
-   (strip_tac
-    >- (rpt strip_tac \\ gs []
-        \\ qspecl_then [`[Number i1; Number i2]`,`x`] mp_tac size_of_heap_LE_args
-        \\ fs [])
-    \\ fs [state_rel_thm] \\ rfs [])
-  \\ fs []
-  \\ qpat_assum `_ locs` mp_tac
-  \\ rewrite_tac [state_rel_thm] \\ simp []
-  \\ disch_then kall_tac
-  \\ rw []
-  \\ qpat_x_assum `_ = (q,_)` mp_tac
-  \\ fs [Once wordSemTheory.evaluate_def]
-  \\ fs [Once wordSemTheory.evaluate_def]
-  \\ Cases_on `q = SOME Error` THEN1 fs []
-  \\ TOP_CASE_TAC \\ fs []
-  \\ TOP_CASE_TAC \\ fs [wordSemTheory.add_ret_loc_def,wordSemTheory.find_code_def]
-  \\ `?md. lookup (Arith_location index) t.code = SOME (3, Arith_code index, md)` by
-       metis_tac [lookup_Arith_location]
-  \\ fs [domain_adjust_sets]
-  \\ ntac 4 (TOP_CASE_TAC \\ fs [])
-  \\ rveq \\ fs [Arith_code_def]
-  \\ simp [Once wordSemTheory.evaluate_def,wordSemTheory.word_exp_def,
-           evaluate_Assign_Const]
-  \\ pairarg_tac \\ fs []
-  \\ pop_assum mp_tac
-  \\ pairarg_tac \\ fs []
-  \\ pop_assum mp_tac
-  \\ qpat_abbrev_tac `pat = wordSem$evaluate _`
-  \\ Cases_on `pat`
-  \\ pop_assum (assume_tac o GSYM o REWRITE_RULE [markerTheory.Abbrev_def])
-  \\ fs []
-  \\ drule max_depth_Call_NONE
-  \\ Cases_on `q' = SOME Error`
-  THEN1 (fs [] \\ rw [] \\ fs [])
-  \\ disch_then (qspec_then `fromAList (stubs_md c)` mp_tac)
-  \\ impl_tac THEN1
-   (simp [] \\ fs [state_rel_thm,code_rel_def]
-    \\ qpat_x_assum `EVERY (λ(n,x). lookup n t.code = SOME x) (stubs_md c)` mp_tac
-    \\ simp [subspt_lookup,lookup_fromAList]
-    \\ strip_tac \\ imp_res_tac miscTheory.EVERY_ALOOKUP \\ fs [])
-  \\ strip_tac \\ fs []
-  \\ pop_assum mp_tac
-  \\ fs [wordSemTheory.push_env_def]
-  \\ pairarg_tac \\ fs []
-  \\ fs [wordSemTheory.stack_size_def,wordSemTheory.stack_size_frame_def]
-  \\ fs [GSYM wordSemTheory.stack_size_def,wordSemTheory.stack_size_frame_def]
-  \\ fs [wordSemTheory.call_env_def]
-  \\ `option_le t.stack_max s.stack_max /\
-      option_le (OPTION_MAP2 $+ (stack_size t.stack) t.locals_size)
-          t.stack_max /\
-      t.locals_size = s.locals_size` by fs [state_rel_thm]
-  \\ qpat_x_assum `evaluate (Call _ _ _ _,_) = _` kall_tac
-  \\ fs [wordSemTheory.evaluate_def,list_Seq_def]
-  \\ simp [CaseEq"option",CaseEq"wordSem$result",CaseEq"bool",pair_case_eq,
-           CaseEq"list",CaseEq"stack_frame",wordSemTheory.pop_env_def]
-  \\ rpt strip_tac \\ rveq \\ fs []
-  \\ match_mp_tac backendPropsTheory.option_le_trans
-  \\ asm_exists_tac \\ fs []
-  \\ qpat_x_assum `option_le _ _` kall_tac
-  \\ qpat_x_assum `option_le _ _` mp_tac
-  \\ fs [wordSemTheory.stack_size_def,wordSemTheory.stack_size_frame_def]
-  \\ fs [GSYM wordSemTheory.stack_size_def,wordSemTheory.stack_size_frame_def]
-  \\ assume_tac (AnyArith_call_tree_thm |> GEN_ALL |> Q.SPEC `c`)
-  \\ drule structure_le_IMP_option_le
-  \\ disch_then (qspec_then `t.stack_size` mp_tac)
-  \\ (rfs [state_rel_thm]
-  \\ strip_tac
-  \\ rename [`option_le xx yy`]
-  \\ Cases_on `yy` THEN1 fs [OPTION_MAP2_DEF]
-  \\ Cases_on `s.stack_max` THEN1 fs [OPTION_MAP2_DEF]
-  \\ Cases_on `s.locals_size` THEN1 fs [OPTION_MAP2_DEF]
-  \\ Cases_on `lookup (Arith_location index) s.stack_frame_sizes` THEN1 fs [OPTION_MAP2_DEF]
-  \\ Cases_on `xx` THEN1 fs [OPTION_MAP2_DEF]
-  \\ Cases_on `t.stack_max` THEN1 fs [OPTION_MAP2_DEF]
-  \\ Cases_on `stack_size t.stack` THEN1 fs [OPTION_MAP2_DEF]
-  \\ fs [] \\ rw [MAX_DEF] \\ fs [])
-QED

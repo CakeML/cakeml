@@ -61,6 +61,7 @@ Datatype:
        | ShareInst memop num exp (* memory operation, varname, expression for memory address *)
        | PtrEq num num num int int
          (* dest, src1, src2, value written if equal, value written if not equal *)
+       | Halt word8 (* stop the program with the given exit code *)
 End
 
 Definition raise_stub_location_def:

@@ -1610,7 +1610,7 @@ Theorem evaluate_clock_const[local]:
       "Get", "Set", "OpCurrHeap", "Store", "Return", "Raise",
       "wordLang$Break", "wordLang$Continue",
       "LocValue", "Install", "DataBufferWrite",
-      "FFI", "ShareInst", "PtrEq"]) end)
+      "FFI", "ShareInst", "PtrEq", "wordLang$Halt"]) end)
 Proof
   gvs[evaluate_def] >> rpt gen_tac >>
   rpt (CASE_ONE >> gvs[]) >>
@@ -1633,7 +1633,7 @@ Theorem evaluate_clock_with_const[local]:
       "Get", "Set", "OpCurrHeap", "Store", "Return", "Raise",
       "wordLang$Break", "wordLang$Continue",
       "LocValue", "Install", "DataBufferWrite",
-      "FFI", "ShareInst", "PtrEq"]) end)
+      "FFI", "ShareInst", "PtrEq", "wordLang$Halt"]) end)
 Proof
   gvs[evaluate_def] >> rpt strip_tac >>
   rpt (CASE_ONE >> gvs[])
@@ -1657,7 +1657,7 @@ Theorem evaluate_ptr_eq_oracle_with_const[local]:
       "Get", "Set", "OpCurrHeap", "Store", "Return", "Raise",
       "wordLang$Break", "wordLang$Continue", "Tick",
       "LocValue", "DataBufferWrite",
-      "FFI", "ShareInst"]) end)
+      "FFI", "ShareInst", "wordLang$Halt"]) end)
 Proof
   gvs[evaluate_def] >> rpt strip_tac >>
   rpt (CASE_ONE >> gvs[])
@@ -1680,7 +1680,7 @@ Theorem evaluate_compile_oracle_with_const[local]:
       "Get", "Set", "OpCurrHeap", "Store", "Return", "Raise",
       "wordLang$Break", "wordLang$Continue", "Tick",
       "LocValue", "DataBufferWrite",
-      "FFI", "ShareInst", "PtrEq"]) end)
+      "FFI", "ShareInst", "PtrEq", "wordLang$Halt"]) end)
 Proof
   gvs[evaluate_def] >> rpt strip_tac >>
   rpt (CASE_ONE >> gvs[alloc_with_const]) >>
@@ -1970,6 +1970,24 @@ Proof
     imp_res_tac cut_state_const>>rw[]>>gvs[]>>
     metis_tac[IS_PREFIX_TRANS])
   >> (metis_tac[IS_PREFIX_TRANS])
+QED
+
+(* exit code 2 is reserved for stack overflow in stackLang *)
+Theorem evaluate_not_Halt_2w:
+  ∀prog s res s1.
+    evaluate (prog,s) = (res,s1) ⇒ res ≠ SOME (Halt 2w)
+Proof
+  recInduct evaluate_ind >> rpt strip_tac >>
+  qpat_x_assum `evaluate _ = _`
+    (strip_assume_tac o SRULE[evaluate_def,LET_DEF,AllCaseEqs(),UNCURRY_EQ]) >>
+  gvs[]
+  >~ [`alloc`] >- gvs[alloc_def,AllCaseEqs()]
+  >~ [`exit_loop`] >- gvs[oneline exit_loop_def,AllCaseEqs()]
+  >~ [`share_inst`] >-
+    gvs[oneline share_inst_def,sh_mem_store_def,sh_mem_store_byte_def,
+        sh_mem_load_def,sh_mem_load_byte_def,sh_mem_load16_def,
+        sh_mem_store16_def,sh_mem_load32_def,sh_mem_store32_def,
+        oneline sh_mem_set_var_def,AllCaseEqs()]
 QED
 
 Theorem SND_alt_def[local]:
@@ -4918,10 +4936,10 @@ QED
 (* the Alloc case of evaluate_stack_swap *)
 Theorem alloc_stack_swap[local]:
   case alloc c names s of
-  | (SOME NotEnoughSpace,s1) =>
+  | (SOME (Halt w),s1) =>
       s1.stack = [] ∧ s1.locals = LN ∧
       (∀xs. s_val_eq s.stack xs ⇒
-            alloc c names (s with stack := xs) = (SOME NotEnoughSpace,s1))
+            alloc c names (s with stack := xs) = (SOME (Halt w),s1))
   | (NONE,s1) =>
       s_key_eq s.stack s1.stack ∧ s1.handler = s.handler ∧
       (∀xs. s_val_eq s.stack xs ⇒
@@ -4970,10 +4988,10 @@ Theorem evaluate_stack_swap:
                            (!xs. s_val_eq s.stack xs ==>
                                  evaluate(c,s with stack := xs) =
                                       (SOME TimeOut, s1))
-    | (SOME NotEnoughSpace,s1) => s1.stack = [] /\ s1.locals = LN /\
+    | (SOME (Halt w),s1) => s1.stack = [] /\ s1.locals = LN /\
                                   (!xs. s_val_eq s.stack xs ==>
                                         evaluate(c,s with stack := xs) =
-                                             (SOME NotEnoughSpace, s1))
+                                             (SOME (Halt w), s1))
                            (*for both errors,
                              the stack and locs should also be [] so the swapped stack
                              result should be exactly the same*)
@@ -5060,6 +5078,8 @@ Proof
     fs[evaluate_def,dec_clock_def,flush_state_def]>>every_case_tac>>
     simp[]>>
     fs[s_key_eq_refl])
+  >~[`evaluate (wordLang$Halt _,_)`] >- (
+    rw[evaluate_def,flush_state_def])
   >~[`MustTerminate`] >- (
     full_simp_tac(srw_ss())[evaluate_def]>>
     LET_ELIM_TAC >>
@@ -5311,7 +5331,7 @@ Proof
              impl_tac >- simp[] >> strip_tac >> gvs[dec_clock_def] >>
              qpat_x_assum `∀xs. s_val_eq bs.stack xs ⇒ _`
                (qspec_then `st` mp_tac) >> simp[])
-            >- (* NotEnoughSpace *)
+            >- (* Halt *)
             (gen_tac >> strip_tac >>
              `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
                 (Cases_on `evaluate(c', x with stack := xs)` >> simp[]) >>
@@ -5339,7 +5359,7 @@ Proof
          (qspec_then `xs` mp_tac) >>
        impl_tac >- simp[] >> strip_tac >> gvs[] >>
        qexists_tac `st` >> simp[]))
-     (* TimeOut/NotEnoughSpace/FinalFFI: body gives stack=[], so result is same *)
+     (* TimeOut/Halt/FinalFFI: body gives stack=[], so result is same *)
      >> (gen_tac >> strip_tac >>
          `∃q' r'. evaluate(c', x with stack := xs) = (q',r')` by
              (Cases_on `evaluate(c', x with stack := xs)` >> simp[]) >>
@@ -6129,6 +6149,12 @@ Proof
   >~[`Skip`] >- suspend "Skip"
   >~[`DataBufferWrite`] >- suspend "DataBufferWrite"
   >~[`PtrEq`] >- suspend "PtrEq"
+  >~[`evaluate (wordLang$Halt _,_)`] >- suspend "Halt"
+QED
+
+Resume locals_rel_evaluate_thm[Halt]:
+  gvs[evaluate_def,AllCaseEqs(),flush_state_def] >>
+  qexists_tac `LN` >> simp[state_component_equality]
 QED
 
 Resume locals_rel_evaluate_thm[Move]:
@@ -6742,6 +6768,11 @@ Proof
    fs [flush_state_def] >> fs [stack_size_eq2] >>
    Cases_on `s.locals_size` >> Cases_on `stack_size s.stack` >> Cases_on `s.stack_max` >>
    fs [OPTION_MAP_DEF] >> drule stack_size_some_at_least_one >> DECIDE_TAC)
+  >~[`evaluate (wordLang$Halt _,_)`]
+  >- (
+   qpat_x_assum `evaluate _ = _` mp_tac >> rw[evaluate_def] >>
+   drule_then (qspec_then `T` mp_tac) flush_state_option_le_stack_max_preserved >>
+   simp[])
  >~[`MustTerminate`]
  >-(
    gvs[evaluate_def,flush_state_def,AllCaseEqs()] >>
@@ -7579,7 +7610,7 @@ Proof
           imp_res_tac LIST_REL_LENGTH >>
           gvs[call_env_def,push_env_def,ELIM_UNCURRY,dec_clock_def,stack_size_eq] >>
           simp[state_component_equality])
-      >~ [‘evaluate _ = (SOME NotEnoughSpace,_)’]
+      >~ [‘evaluate _ = (SOME (Halt _),_)’]
       >- (drule_all_then strip_assume_tac no_alloc_find_code >>
           drule_all_then strip_assume_tac $ ONCE_REWRITE_RULE [CONJ_SYM] no_install_find_code >>
           first_x_assum drule >>

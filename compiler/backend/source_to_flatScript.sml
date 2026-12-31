@@ -20,9 +20,12 @@ Libs
 val _ = numLib.temp_prefer_num();
 val _ = temp_tight_equality ();
 
-(* what is known about the value of a global variable *)
+(* what is known about the value of a global variable; InfoFun xs op ys is
+   fn x1 => … => fn xn => op ys around a floating-point op: such a global is
+   never stored, each use is compiled to the function itself *)
 Datatype:
   glob_info = NoInfo | InfoLit lit | InfoPrim num ast$op
+            | InfoFun (mlstring list) ast$op (mlstring list)
 End
 
 Datatype:
@@ -53,12 +56,27 @@ Definition compile_var_def:
   compile_var t (Local _ s) = Var_local t s
 End
 
+Definition astOp_to_flatOp_def:
+  astOp_to_flatOp (op : ast$op) : flatLang$op =
+  case op of
+  | Opderef => flatLang$El 0
+  | _ => flatLang$Src op
+End
+
+(* the compiled form of a wrapper fn x1 => … => fn xn => op ys *)
+Definition inline_fun_def:
+  inline_fun xs op ys =
+    FOLDR (Fun «»)
+      (flatLang$App None (astOp_to_flatOp op) (MAP (Var_local None) ys)) xs
+End
+
 (* the compiled form of a variable, from the result of looking it up *)
 Definition compile_var_res_def:
   compile_var_res r =
     case r of
     | NONE => Var_local None «» (* Can't happen *)
     | SOME (Glob _ _ (InfoLit l)) => Lit None l
+    | SOME (Glob _ _ (InfoFun xs op ys)) => inline_fun xs op ys
     | SOME x => compile_var None x
 End
 
@@ -77,13 +95,6 @@ Definition compile_pat_def:
   (compile_pat env (Ptannot p t) = compile_pat env p)
 Termination
   WF_REL_TAC `measure (pat_size o SND)`
-End
-
-Definition astOp_to_flatOp_def:
-  astOp_to_flatOp (op : ast$op) : flatLang$op =
-  case op of
-  | Opderef => flatLang$El 0
-  | _ => flatLang$Src op
 End
 
 Definition type_group_id_type_def:
@@ -133,6 +144,15 @@ Definition open_compile_env_def:
       | SOME env_c => SOME <|v := env_v; c := env_c|>
 End
 
+(* the ops that a target might not support: data_to_word reports them *)
+Definition fp_op_def:
+  fp_op op =
+    case op of
+    | Arith _ ty => ty = Float64T
+    | Test _ ty => ty = Float64T
+    | _ => F
+End
+
 Definition inline_op_def:
   inline_op op ⇔
     op ≠ Opapp ∧ op ≠ Eval ∧ op ≠ ThunkOp ForceThunk ∧
@@ -161,7 +181,8 @@ Definition dest_short_vars_def:
 End
 
 (* small numeric literals, and wrappers fn x1 => … => fn xn => op x1 … xn
-   around primitives, e.g. + *)
+   around primitives, e.g. + ; a wrapper around a floating-point op may
+   take its arguments in any order *)
 Definition exp_info_def:
   exp_info (e:ast$exp) =
     case e of
@@ -173,12 +194,28 @@ Definition exp_info_def:
     | Fun _ _ =>
         (case dest_funs e of
          | (xs, App op args) =>
-             let n = LENGTH xs in
-               if n ≤ max_wrapper_arity ∧ ALL_DISTINCT xs ∧
-                  dest_short_vars args = SOME xs ∧ inline_op op
-               then InfoPrim n op else NoInfo
+             (case dest_short_vars args of
+              | NONE => NoInfo
+              | SOME ys =>
+                  let n = LENGTH xs in
+                    if n ≤ max_wrapper_arity ∧ ALL_DISTINCT xs ∧ inline_op op
+                    then
+                      if fp_op op then
+                        if EVERY (λy. MEM y xs) ys then InfoFun xs op ys
+                        else NoInfo
+                      else if ys = xs then InfoPrim n op else NoInfo
+                    else NoInfo)
          | _ => NoInfo)
     | _ => NoInfo
+End
+
+(* the arity and primitive of a wrapper whose full calls are inlined *)
+Definition prim_info_def:
+  prim_info k =
+    case k of
+    | InfoPrim n p => SOME (n, p)
+    | InfoFun xs p ys => if ys = xs then SOME (LENGTH xs, p) else NONE
+    | _ => NONE
 End
 
 Theorem dest_funs_FOLDR:
@@ -206,7 +243,10 @@ End
 Definition dest_prim_call_def:
   (dest_prim_call (env:environment) k (Var f) =
      case msLookup env.v f of
-     | SOME (Glob _ _ (InfoPrim n p)) => if n = k then SOME (p, n) else NONE
+     | SOME (Glob _ _ info) =>
+         (case prim_info info of
+          | SOME (n, p) => if n = k then SOME (p, n) else NONE
+          | NONE => NONE)
      | _ => NONE) ∧
   (dest_prim_call env k (App op cs) =
      case cs of
@@ -426,11 +466,14 @@ End
 Definition prim_spine_def:
   prim_spine r h as =
     case (r, as) of
-    | (SOME (Glob _ _ (InfoPrim n p)), a::rest) =>
-        if 0 < n ∧ n ≤ max_wrapper_arity ∧ n ≤ LENGTH as then
-          app_spine (App None (astOp_to_flatOp p) (tick_n n a :: TAKE (n - 1) rest))
-            (DROP (n - 1) rest)
-        else app_spine h as
+    | (SOME (Glob _ _ info), a::rest) =>
+        (case prim_info info of
+         | SOME (n, p) =>
+             if 0 < n ∧ n ≤ max_wrapper_arity ∧ n ≤ LENGTH as then
+               app_spine (App None (astOp_to_flatOp p) (tick_n n a :: TAKE (n - 1) rest))
+                 (DROP (n - 1) rest)
+             else app_spine h as
+         | NONE => app_spine h as)
     | _ => app_spine h as
 End
 
@@ -548,8 +591,10 @@ Theorem dest_prim_call_spine_Var:
     dest_prim_call env k (FOLDL (λg a. App Opapp [g; a]) (Var f) as) =
     if as = [] ∨ k + LENGTH as ≤ max_wrapper_arity then
       (case msLookup env.v f of
-       | SOME (Glob _ _ (InfoPrim n p)) =>
-           if n = k + LENGTH as then SOME (p, n) else NONE
+       | SOME (Glob _ _ info) =>
+           (case prim_info info of
+            | SOME (n, p) => if n = k + LENGTH as then SOME (p, n) else NONE
+            | NONE => NONE)
        | _ => NONE)
     else NONE
 Proof
@@ -593,15 +638,18 @@ QED
 Theorem prim_spine_SNOC:
   prim_spine r h (SNOC a as) =
   case r of
-  | SOME (Glob _ _ (InfoPrim n p)) =>
-      if n = LENGTH as + 1 ∧ n ≤ max_wrapper_arity then
-        inline_app p n (App None (Src Opapp) [prim_spine r h as; a])
-      else App None (Src Opapp) [prim_spine r h as; a]
+  | SOME (Glob _ _ info) =>
+      (case prim_info info of
+       | SOME (n, p) =>
+           if n = LENGTH as + 1 ∧ n ≤ max_wrapper_arity then
+             inline_app p n (App None (Src Opapp) [prim_spine r h as; a])
+           else App None (Src Opapp) [prim_spine r h as; a]
+       | NONE => App None (Src Opapp) [prim_spine r h as; a])
   | _ => App None (Src Opapp) [prim_spine r h as; a]
 Proof
   rpt TOP_CASE_TAC
   \\ gvs [prim_spine_def, app_spine_SNOC]
-  >- (
+  >~ [‘inline_app _ (LENGTH as + 1)’] >- (
     Cases_on ‘as’
     \\ gvs [GSYM app_spine_SNOC, inline_app_spine]
     \\ simp [app_spine_def, TAKE_LENGTH_ID_rwt, DROP_LENGTH_NIL_rwt])
@@ -777,6 +825,14 @@ Definition simple_dlet_def:
     | _ => NONE
 End
 
+(* the name bound by the declaration of a wrapper that is never stored *)
+Definition inline_dlet_def:
+  inline_dlet p e =
+    case (p, exp_info e) of
+    | (ast$Pvar x, InfoFun _ _ _) => SOME x
+    | _ => NONE
+End
+
 (* env includes the enclosing scope. exports holds only the bindings
    exported by declarations already compiled in this list. *)
 Definition compile_decs_acc_def:
@@ -787,6 +843,11 @@ Definition compile_decs_acc_def:
           | SOME (Glob t i k) =>
                  (n, next, <| v := msSing pv (Glob t i k); c := msEmpty |>, envs, [])
           | _ => (n, next, <| v := msEmpty; c := msEmpty |>, envs, []))
+     | NONE =>
+     case inline_dlet p e of
+     | SOME x =>
+         (n, next, <| v := msSing x (Glob om_tra next.vidx (exp_info e));
+                      c := msEmpty |>, envs, [])
      | NONE =>
          let n' = n + 4 in
          let xs = REVERSE (pat_bindings p) in

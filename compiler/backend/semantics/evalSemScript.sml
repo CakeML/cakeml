@@ -17,15 +17,16 @@ Libs
  * treated. In the source semantics, a two-argument call to Eval either
  * succeeds, evaluating its declarations and returning the new environment
  * paired with "", or fails, returning the given environment paired with
- * "Compiler error", as decided by the eval oracle. Here the
+ * an error message, as decided by the eval oracle. Here the
  * eval_state can be in an EvalPending mode, which waits for a
  * one-argument call to Eval that supplies the compiler state and a
  * closure implementing the compiler and then switches to EvalRun mode
  * (until then, a two-argument call to Eval fails), in an EvalRun mode,
  * where Eval is given only the environment and the declarations and runs
- * the compiler held in the state itself (it fails when the compiler
- * fails), in an EvalDecs mode, where Eval is given the compiler's input
- * and output, checks them and returns just the new environment, or in an
+ * the compiler held in the state itself (it fails, with the compiler's
+ * error message, when the compiler fails), in an EvalDecs mode, where
+ * Eval is given the compiler's input and output, checks them and
+ * returns just the new environment, or in an
  * EvalOracle mode, where the declarations to be evaluated by Eval are
  * provided by an oracle. The EvalOracle mode is only for use in the
  * compiler proofs. *)
@@ -40,7 +41,7 @@ Libs
 *)
 Type compiler_args = ``: ((num # num) # v # dec list)``
 Type compiler_fun = ``: compiler_args ->
-     (v # mlstring # word64 list)option``
+     mlstring + (v # mlstring # word64 list)``
 
 Datatype:
  eval_decs_state =
@@ -81,10 +82,10 @@ Termination
 End
 
 Definition compiler_agrees_def:
-  compiler_agrees (f:((num#num)#v#(dec)list ->(v#mlstring#(word64)list)option))
+  compiler_agrees (f:((num#num)#v#(dec)list ->mlstring+(v#mlstring#(word64)list)))
       args (st_v,bs_v,ws_v) ⇔
     case (f args,args,v_to_mlstring bs_v,v_to_word64_list ws_v) of
-    | (SOME (st,c_bs,c_ws),(v16,prev_st_v,_),SOME bs,SOME ws) =>
+    | (INR (st,c_bs,c_ws),(v16,prev_st_v,_),SOME bs,SOME ws) =>
         st = st_v ∧ c_bs = bs ∧ c_ws = ws ∧ concrete_v st_v ∧
         concrete_v prev_st_v
     | _ => F
@@ -92,8 +93,9 @@ End
 
 (* cl is a closure that implements the compiler on the declarations
    decoded by decode: in the source semantics without Eval, from any
-   state and given enough clock, it returns the result of the compiler,
-   or raises Bind when the compiler fails. It may allocate references,
+   state and given enough clock, it returns the result of the compiler
+   paired with "", or, when the compiler fails with message msg, a tuple
+   whose last element is eval_error_msg msg. It may allocate references,
    but changes nothing else in the state. *)
 (* the compiler states that successful compilations reach from st0 *)
 Inductive compiler_reach:
@@ -101,7 +103,7 @@ Inductive compiler_reach:
   compiler_reach (compiler:compiler_fun) st0 st0
 [~step:]
   compiler_reach compiler st0 st1 ∧
-  compiler (id,st1,decs) = SOME (st2,bs,ws) ⇒
+  compiler (id,st1,decs) = INR (st2,bs,ws) ⇒
   compiler_reach compiler st0 st2
 End
 
@@ -122,10 +124,13 @@ Definition compiler_closure_def:
                  (s with <| clock := 0; refs := refs ++ refs';
                             ptr_eq_oracle := po' |>, r)) ∧
             case compiler ((gen,id),st_v,decs) of
-            | NONE => r = Rerr (Rraise bind_exn_v)
-            | SOME (st_v2,bs,ws) =>
+            | INL msg =>
+                ∃st_v2 bs_v ws_v.
+                  r = Rval [Conv NONE [st_v2; bs_v; ws_v;
+                                       Litv (StrLit (eval_error_msg msg))]]
+            | INR (st_v2,bs,ws) =>
                 ∃bs_v ws_v.
-                  r = Rval [Conv NONE [st_v2; bs_v; ws_v]] ∧
+                  r = Rval [Conv NONE [st_v2; bs_v; ws_v; Litv (StrLit «»)]] ∧
                   v_to_mlstring bs_v = SOME bs ∧
                   v_to_word64_list ws_v = SOME ws
 End
@@ -280,9 +285,9 @@ Definition do_eval_run_def:
        | SOME decs =>
          if ¬(data_v decs_v ∧ data_v s.compiler_state) then NONE else
          case s.compiler (id,s.compiler_state,decs) of
-           NONE => SOME (INL (Conv NONE [Env env id;
-                                         Litv (StrLit «Compiler error»)]))
-         | SOME (st_v2,_,_) =>
+           INL msg => SOME (INL (Conv NONE [Env env id;
+                                            Litv (StrLit (eval_error_msg msg))]))
+         | INR (st_v2,_,_) =>
              if data_v st_v2 then
                SOME (INR (env,decs,
                           add_decs_generation (s with compiler_state := st_v2)))

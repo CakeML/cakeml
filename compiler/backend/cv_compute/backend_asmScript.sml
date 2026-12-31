@@ -160,6 +160,15 @@ Definition asm_check_aprog_def:
       fresh_names init_labs names
 End
 
+Definition asm_first_bad_sec_def:
+  asm_first_bad_sec c ffis labs pos [] = NONE ∧
+  asm_first_bad_sec c ffis labs pos (ASec k pad bs (Metadata name _) :: rest) =
+    let (pos1,ok) = asm_blocks_ok c ffis labs (pos + LENGTH pad) bs in
+      if ok ∧ EVEN (lab_pos (Lab k 0) labs) ∧ ALL_DISTINCT (block_labels bs)
+      then asm_first_bad_sec c ffis labs pos1 rest
+      else SOME name
+End
+
 (* without literals, every pool is empty *)
 Definition asm_init_blocks_def:
   asm_init_blocks [] = [] ∧
@@ -376,6 +385,36 @@ Proof
         asm_secs_ok_eq,fresh_names_thm,asm_init_sec_eq]
 QED
 
+Theorem asm_first_bad_sec_eq[local]:
+  ∀ss pos.
+    first_bad_sec c (asm_assembler c) ffis labs lits pos ss =
+    asm_first_bad_sec c ffis labs pos ss
+Proof
+  Induct \\ simp [first_bad_sec_def,asm_first_bad_sec_def]
+  \\ Cases \\ rename1 ‘ASec k pad bs md’ \\ Cases_on ‘md’
+  \\ simp [first_bad_sec_def,asm_first_bad_sec_def,asm_blocks_ok_eq]
+QED
+
+(* assemble_error for the asm instance; used by the bootstrap translation *)
+Theorem assemble_error_asm:
+  assemble_error (asm_assembler c) c lc prog =
+    let current_ffis = find_ffi_names prog [] in
+    let ffis = (case lc.ffi_names of SOME ffis => ffis | NONE => current_ffis) in
+    let missing = first_missing_ffi ffis current_ffis in
+    if IS_SOME missing then assemble_error_msg missing NONE else
+      let nop = c.encode (Inst Skip) in
+      case remove_labels_loop lc.init_clock c (asm_assembler c) nop ffis lc.pos
+             lc.labels (MAP asm_init_sec prog) of
+      | NONE => assemble_error_msg NONE NONE
+      | SOME (aprog,labs) =>
+          assemble_error_msg NONE
+            (SOME (asm_check_aprog c ffis lc.pos lc.labels labs aprog,
+                   asm_first_bad_sec c ffis labs lc.pos aprog))
+Proof
+  simp [assemble_error_def,check_aprog_def,asm_check_aprog_def,
+        asm_secs_ok_eq,fresh_names_thm,asm_init_sec_eq,asm_first_bad_sec_eq]
+QED
+
 Theorem lab_to_target_eq[local]:
   lab_to_target$compile asm_conf c prog = lab_to_target asm_conf c prog
 Proof
@@ -383,6 +422,29 @@ Proof
         lab_to_target_def,remove_labels_def,asm_remove_labels_def,
         check_aprog_def,asm_check_aprog_def,asm_remove_labels_loop_eq,
         asm_secs_ok_eq,fresh_names_thm,asm_init_sec_eq]
+QED
+
+(* assemble_error for the asm instance, in terms of the functions above *)
+Definition asm_assemble_error_def:
+  asm_assemble_error c lc prog =
+    let current_ffis = find_ffi_names prog [] in
+    let ffis = (case lc.ffi_names of SOME ffis => ffis | NONE => current_ffis) in
+    let missing = first_missing_ffi ffis current_ffis in
+    if IS_SOME missing then assemble_error_msg missing NONE else
+      let nop = c.encode (Inst Skip) in
+      case asm_remove_labels_loop lc.init_clock c nop ffis lc.pos lc.labels
+             (MAP asm_init_sec prog) of
+      | NONE => assemble_error_msg NONE NONE
+      | SOME (aprog,labs) =>
+          assemble_error_msg NONE
+            (SOME (asm_check_aprog c ffis lc.pos lc.labels labs aprog,
+                   asm_first_bad_sec c ffis labs lc.pos aprog))
+End
+
+Theorem asm_assemble_error_eq[local]:
+  assemble_error (asm_assembler c) c lc prog = asm_assemble_error c lc prog
+Proof
+  simp [assemble_error_asm,asm_assemble_error_def,asm_remove_labels_loop_eq]
 QED
 
 Definition attach_bitmaps_def:
@@ -400,7 +462,9 @@ End
 
 Definition from_lab_def:
   from_lab (asm_conf :asm_config) (c:config) p bm =
-    attach_bitmaps c bm (lab_to_target asm_conf c.lab_conf p)
+    case attach_bitmaps c bm (lab_to_target asm_conf c.lab_conf p) of
+    | NONE => INL (asm_assemble_error asm_conf c.lab_conf p)
+    | SOME r => INR r
 End
 
 (*----------------------------------------------------------------*
@@ -466,7 +530,7 @@ End
 Definition from_word_0_def:
   from_word_0 (asm_conf :asm_config) (c,p) =
     case word_to_word_inlogic asm_conf c.word_to_word_conf p of
-    | NONE => NONE
+    | NONE => INL «internal error: the register allocation oracle was rejected»
     | SOME (col,prog) =>
         let c = c with word_to_word_conf updated_by
                   (λc. c with col_oracle := col) in
@@ -480,8 +544,16 @@ End
 Definition compile_cake_def:
   compile_cake (asm_conf :asm_config) (c :config) p =
     if ml_prog$prog_syntax_ok p then
-      from_word_0 asm_conf (to_word_0 asm_conf c p)
-    else NONE
+      let (c,p) = to_data c p in
+      let dc = (c.data_conf with
+                  <| has_fp_ops := (1 < asm_conf.fp_reg_count);
+                     has_fp_tern := (asm_conf.ISA = ARMv7 /\
+                                     2 < asm_conf.fp_reg_count) |>) in
+      let (p,err) = compile_parts dc p in
+        case err of
+        | SOME msg => INL msg
+        | NONE => from_word_0 asm_conf (c, stubs_md dc ++ p)
+    else INL «the program does not satisfy prog_syntax_ok»
 End
 
 (*----------------------------------------------------------------*
@@ -490,9 +562,9 @@ End
 
 Theorem from_lab_thm[local]:
   from_lab asm_conf c p bm =
-  SOME (bytes,bytes_len,bm1,bm1_len,ffi_names,shmem_len,syms,conf_str) ⇒
+  INR (bytes,bytes_len,bm1,bm1_len,ffi_names,shmem_len,syms,conf_str) ⇒
   ∃c1.
-    backend$from_lab asm_conf c p bm = SOME (bytes,bm1,c1) ∧
+    backend$from_lab asm_conf c p bm = INR (bytes,bm1,c1) ∧
     ffi_names = ffinames_to_string_list (the [] c1.lab_conf.ffi_names) ∧
     syms = c1.symbols ∧
     LENGTH bytes = bytes_len ∧
@@ -507,9 +579,9 @@ QED
 
 Theorem from_stack_thm[local]:
   from_stack asm_conf c p bm =
-  SOME (bytes,bytes_len,bm1,bm1_len,ffi_names,shmem_len,syms,conf_str) ⇒
+  INR (bytes,bytes_len,bm1,bm1_len,ffi_names,shmem_len,syms,conf_str) ⇒
   ∃c1.
-    backend$from_stack asm_conf c p bm = SOME (bytes,bm1,c1) ∧
+    backend$from_stack asm_conf c p bm = INR (bytes,bm1,c1) ∧
     ffi_names = ffinames_to_string_list (the [] c1.lab_conf.ffi_names) ∧
     syms = c1.symbols ∧
     LENGTH bytes = bytes_len ∧
@@ -543,9 +615,9 @@ QED
 
 Theorem from_word_0_thm[local]:
   from_word_0 asm_conf (c,p) =
-  SOME (bytes,bytes_len,bm1,bm1_len,ffi_names,shmem_len,syms,conf_str) ⇒
+  INR (bytes,bytes_len,bm1,bm1_len,ffi_names,shmem_len,syms,conf_str) ⇒
   ∃c1.
-    backend$from_word_0 asm_conf c p = SOME (bytes,bm1,c1) ∧
+    backend$from_word_0 asm_conf c p = INR (bytes,bm1,c1) ∧
     ffi_names = ffinames_to_string_list (the [] c1.lab_conf.ffi_names) ∧
     syms = c1.symbols ∧
     LENGTH bytes = bytes_len ∧
@@ -566,9 +638,9 @@ QED
 Theorem compile_cake_thm:
   ∀asm_conf:asm_config.
     compile_cake asm_conf c p =
-    SOME (bytes,bytes_len,bm,bm_len,ffi_names,shmem_len,syms,conf_str) ⇒
+    INR (bytes,bytes_len,bm,bm_len,ffi_names,shmem_len,syms,conf_str) ⇒
     ∃c1.
-      backend$compile asm_conf c p = SOME (bytes,bm,c1) ∧
+      backend$compile asm_conf c p = INR (bytes,bm,c1) ∧
       ffi_names = ffinames_to_string_list (the [] c1.lab_conf.ffi_names) ∧
       syms = c1.symbols ∧
       LENGTH bytes = bytes_len ∧
@@ -578,12 +650,14 @@ Theorem compile_cake_thm:
       conf_str = encode_backend_config c1
 Proof
   rw [compile_cake_def]
-  \\ ‘∃y. to_word_0 asm_conf c p = y’ by fs []
-  \\ PairCases_on ‘y’ \\ gvs []
+  \\ rpt (pairarg_tac \\ gvs [])
+  \\ gvs [AllCaseEqs()]
   \\ drule from_word_0_thm \\ strip_tac
   \\ pop_assum $ irule_at Any
   \\ last_x_assum kall_tac
-  \\ gvs [backendTheory.compile_oracle_word_0]
+  \\ gvs [backendTheory.compile_oracle_word_0,backendTheory.data_to_word_err_def,
+          backendTheory.to_word_0_def,data_to_wordTheory.compile_0_def,
+          GSYM data_to_wordTheory.FST_compile_parts]
 QED
 
 (*----------------------------------------------------------------*
@@ -644,7 +718,7 @@ Definition to_lab_all_def:
     let ps = ps ++ [(«after stack_remove»,Stack prog)] in
     let prog = stack_names$compile stack_conf.reg_names prog in
     let ps = ps ++ [(«after stack_names»,Stack prog)] in
-    let p = MAP prog_to_section prog in
+    let p = MAP (prog_to_section (find_name stack_conf.reg_names 1)) prog in
     let ps = ps ++ [(«after stack_to_lab»,Lab p)] in
       ((ps: (mlstring # any_prog) list),bm:num list,c,p:labLang$prog)
 End

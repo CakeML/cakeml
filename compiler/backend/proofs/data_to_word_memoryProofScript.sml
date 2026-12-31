@@ -1075,11 +1075,10 @@ Definition ThunkBlock_def:
   ThunkBlock ev x = DataElement [x] 1 (ThunkTag ev,[])
 End
 
-(* v_inv conf v refs (x,f,tf,heap)
+(* v_inv conf v refs (x,f,heap)
    v    : the dataSem value
    x    : the abstract gc value
    f    : reference values in dataLang to gc address (sort of like the content of the pointer)
-   tf   : time-stamps in dataLang to gc addresses
    heap : is the gc abstract heap
  *)
 
@@ -1092,64 +1091,70 @@ Definition ref_ptr_annot_def[simp]:
   ref_ptr_annot conf _ = Word 0w
 End
 
+(* the heap cell p belongs to an unfinalised MutBlock; UpdateCons may still
+   rewrite such a cell, so no immutable Block may be represented by it *)
+Definition open_mut_cell_def:
+  open_mut_cell refs f p <=>
+    ∃k tg l c r. k ∈ FDOM f ∧ f ' k = p ∧
+                 lookup k refs = SOME (MutBlock tg F l c r)
+End
+
 Inductive v_inv_ck:
 [~NumberSmall:]
   small_int (dimindex (:'a)) i ⇒
     v_inv_ck ck conf (Number i) (refs :v ref sptree$num_map)
-               (Data (Word (Smallnum i)),f,tf,heap:'a ml_heap)
+               (Data (Word (Smallnum i)),f,heap:'a ml_heap)
 [~NumberBig:]
   ¬small_int (dimindex (:'a)) i ∧
   heap_lookup ptr heap = SOME (Bignum i) ⇒
-    v_inv_ck ck conf (Number i) refs (Pointer ptr (Word 0w),f,tf,heap:'a ml_heap)
+    v_inv_ck ck conf (Number i) refs (Pointer ptr (Word 0w),f,heap:'a ml_heap)
 [~Word64:]
   heap_lookup ptr heap = SOME (Word64Rep (:'a) w) ⇒
-    v_inv_ck ck conf (Word64 w) refs (Pointer ptr (Word 0w),f,tf,heap:'a ml_heap)
+    v_inv_ck ck conf (Word64 w) refs (Pointer ptr (Word 0w),f,heap:'a ml_heap)
 [~CodePtr:]
-  v_inv_ck ck conf (CodePtr n) refs (Data (Loc n 0),f,tf,heap:'a ml_heap)
+  v_inv_ck ck conf (CodePtr n) refs (Data (Loc n 0),f,heap:'a ml_heap)
 [~RefPtr:]
   n ∈ FDOM f ∧
   (∀ev v. lookup n refs ≠ SOME (Thunk ev v)) ∧
   (∀tg fin l c r. lookup n refs = SOME (MutBlock tg fin l c r) ⇒ ¬b) ⇒
     v_inv_ck ck conf (RefPtr b n) refs
                (Pointer (f ' n) (ref_ptr_annot conf (lookup n refs)),
-                f,tf,heap:'a ml_heap)
+                f,heap:'a ml_heap)
 [~RefPtrThunk:]
   lookup n refs = SOME (Thunk ev v) ∧
   (ev = Evaluated ⇒ dest_thunk v refs = NotThunk) ∧
   n ∈ FDOM f ∧
   heap_lookup (f ' n) heap = SOME (ThunkBlock ev x) ∧
-  (ck ≠ 0:num ⇒ v_inv_ck (ck-1) conf v refs (x,f,tf,heap)) ⇒
+  (ck ≠ 0:num ⇒ v_inv_ck (ck-1) conf v refs (x,f,heap)) ⇒
     v_inv_ck ck conf (RefPtr F n) refs
-               (Pointer (f ' n) (Word 0w),f,tf,heap:'a ml_heap)
+               (Pointer (f ' n) (Word 0w),f,heap:'a ml_heap)
 [~RefPtrThunkInlined:]
   lookup n refs = SOME (Thunk Evaluated v) ∧
   dest_thunk v refs = NotThunk ∧
-  (ck ≠ 0 ⇒ v_inv_ck (ck-1) conf v refs (x,f,tf,heap)) ⇒
-    v_inv_ck ck conf (RefPtr F n) refs (x,f,tf,heap:'a ml_heap)
+  (ck ≠ 0 ⇒ v_inv_ck (ck-1) conf v refs (x,f,heap)) ⇒
+    v_inv_ck ck conf (RefPtr F n) refs (x,f,heap:'a ml_heap)
 [~BlockNil:]
   vs = [] ∧ ¬is_exn_tag n ∧
-  n < dimword(:'a) DIV 4 ∧
-  ts = 0 ⇒
-    v_inv_ck ck conf (Block ts n vs) refs
-               (Data (Word (BlockNil n)),f,tf,heap:'a ml_heap)
+  n < dimword(:'a) DIV 4 ⇒
+    v_inv_ck ck conf (Block n vs) refs
+               (Data (Word (BlockNil n)),f,heap:'a ml_heap)
 [~BlockNilExn:]
-  is_exn_tag n ∧ ts = 0 ∧
+  is_exn_tag n ∧
   heap_lookup ptr heap = SOME (BlockRep n []) ⇒
-    v_inv_ck ck conf (Block ts n []) refs
-               (Pointer ptr (Word (ptr_bits conf n 0)),f,tf,heap:'a ml_heap)
+    v_inv_ck ck conf (Block n []) refs
+               (Pointer ptr (Word (ptr_bits conf n 0)),f,heap:'a ml_heap)
 [~BlockCons:]
   vs ≠ [] ∧
-  (ck ≠ 0 ⇒ EVERY2 (\v x. v_inv_ck (ck-1) conf v refs (x,f,tf,heap)) vs xs) ∧
-  FLOOKUP tf ts = SOME ptr ∧
-  heap_lookup ptr heap = SOME (BlockRep n xs) ⇒
-    v_inv_ck ck conf (Block ts n vs) refs
+  (ck ≠ 0 ⇒ EVERY2 (\v x. v_inv_ck (ck-1) conf v refs (x,f,heap)) vs xs) ∧
+  heap_lookup ptr heap = SOME (BlockRep n xs) ∧ ¬open_mut_cell refs f ptr ⇒
+    v_inv_ck ck conf (Block n vs) refs
                (Pointer ptr (Word (ptr_bits conf n (LENGTH xs))),
-                f,tf,heap:'a ml_heap)
+                f,heap:'a ml_heap)
 End
 
 Definition v_inv_eq:
-  v_inv conf v refs (x,f,tf,heap) =
-    ∀ck. v_inv_ck ck conf v refs (x,f,tf,heap)
+  v_inv conf v refs (x,f,heap) =
+    ∀ck. v_inv_ck ck conf v refs (x,f,heap)
 End
 
 Theorem ThunkBlock_11[simp]:
@@ -1160,9 +1165,9 @@ Proof
 QED
 
 Theorem v_inv_ck_mono:
-  ∀ck conf v refs x f tf heap.
-    v_inv_ck ck conf v refs (x,f,tf,heap) ⇒
-      ∀ck'. ck' ≤ ck ⇒ v_inv_ck ck' conf v refs (x,f,tf,heap)
+  ∀ck conf v refs x f heap.
+    v_inv_ck ck conf v refs (x,f,heap) ⇒
+      ∀ck'. ck' ≤ ck ⇒ v_inv_ck ck' conf v refs (x,f,heap)
 Proof
   Induct \\ rw []
   \\ ntac 2 $ pop_assum mp_tac
@@ -1173,16 +1178,16 @@ QED
 
 Theorem v_inv_def:
   (v_inv conf (Number i) (refs :v ref sptree$num_map)
-              (x,f,tf,heap:'a ml_heap) <=>
+              (x,f,heap:'a ml_heap) <=>
      if small_int (dimindex (:'a)) i then (x = Data (Word (Smallnum i))) else
        ?ptr. (x = Pointer ptr (Word 0w)) /\
              (heap_lookup ptr heap = SOME (Bignum i))) /\
-  (v_inv conf (Word64 w) refs (x,f,tf,heap) <=>
+  (v_inv conf (Word64 w) refs (x,f,heap) <=>
     ?ptr. (x = Pointer ptr (Word 0w)) /\
           (heap_lookup ptr heap = SOME (Word64Rep (:'a) w))) /\
-  (v_inv conf (CodePtr n) refs (x,f,tf,heap) <=>
+  (v_inv conf (CodePtr n) refs (x,f,heap) <=>
      (x = Data (Loc n 0))) /\
-  (v_inv conf (RefPtr b n) refs (x,f,tf,heap) <=>
+  (v_inv conf (RefPtr b n) refs (x,f,heap) <=>
      (n ∈ FDOM f ∧
       (∀ev v. lookup n refs ≠ SOME (Thunk ev v)) ∧
       (∀tg fin l c r. lookup n refs = SOME (MutBlock tg fin l c r) ⇒ ¬b) ∧
@@ -1192,28 +1197,27 @@ Theorem v_inv_def:
          (ev = Evaluated ⇒ dest_thunk v refs = NotThunk) ∧
          n ∈ FDOM f ∧
          heap_lookup (f ' n) heap = SOME (ThunkBlock ev y) ∧
-         v_inv conf v refs (y,f,tf,heap) ∧
+         v_inv conf v refs (y,f,heap) ∧
          ¬b ∧
          x = Pointer (f ' n) (Word 0w)) ∨
      (∃v.
          lookup n refs = SOME (Thunk Evaluated v) ∧
          dest_thunk v refs = NotThunk ∧
          ¬b ∧
-         v_inv conf v refs (x,f,tf,heap))) /\
-  (v_inv conf (Block ts n vs) refs (x,f,tf,heap) <=>
+         v_inv conf v refs (x,f,heap))) /\
+  (v_inv conf (Block n vs) refs (x,f,heap) <=>
      if vs = [] then
        if is_exn_tag n then
          ∃ptr. x = Pointer ptr (Word (ptr_bits conf n 0)) ∧
-               heap_lookup ptr heap = SOME (BlockRep n []) ∧ ts = 0
+               heap_lookup ptr heap = SOME (BlockRep n [])
        else (x = Data (Word (BlockNil n))) /\
-            n < dimword(:'a) DIV 4 /\
-            ts = 0
+            n < dimword(:'a) DIV 4
      else
        ?ptr xs.
-         EVERY2 (\v x. v_inv conf v refs (x,f,tf,heap)) vs xs /\
-         FLOOKUP tf ts = SOME ptr ∧
+         EVERY2 (\v x. v_inv conf v refs (x,f,heap)) vs xs /\
          (x = Pointer ptr (Word (ptr_bits conf n (LENGTH xs)))) /\
-         (heap_lookup ptr heap = SOME (BlockRep n xs)))
+         (heap_lookup ptr heap = SOME (BlockRep n xs)) /\
+         ¬open_mut_cell refs f ptr)
 Proof
   rw []
   >- simp [v_inv_eq, Once v_inv_ck_cases]
@@ -1264,7 +1268,7 @@ QED
    pointer annotation is always 0 *)
 Theorem v_inv_RefPtr_T:
   v_inv conf (RefPtr T n) (refs :v ref sptree$num_map)
-             (x,f,tf,heap:'a ml_heap) <=>
+             (x,f,heap:'a ml_heap) <=>
     n IN FDOM f /\
     (!ev v. lookup n refs <> SOME (Thunk ev v)) /\
     (!tg fin l c r. lookup n refs <> SOME (MutBlock tg fin l c r)) /\
@@ -1281,15 +1285,15 @@ Definition get_refs_def:
   (get_refs (Word64 _) = []) /\
   (get_refs (CodePtr _) = []) /\
   (get_refs (RefPtr _ p) = [p]) /\
-  (get_refs (Block _ _ vs) = FLAT (MAP get_refs vs))
+  (get_refs (Block _ vs) = FLAT (MAP get_refs vs))
 End
 
 Definition ref_edge_def:
   ref_edge refs x res =
     case lookup x refs of
-    | SOME (ValueArray ys) => MEM res (get_refs (Block 0 ARB ys))
-    | SOME (Thunk _ v) => MEM res (get_refs (Block 0 ARB [v]))
-    | SOME (MutBlock _ _ l c r) => MEM res (get_refs (Block 0 ARB (l ++ [c] ++ r)))
+    | SOME (ValueArray ys) => MEM res (get_refs (Block ARB ys))
+    | SOME (Thunk _ v) => MEM res (get_refs (Block ARB [v]))
+    | SOME (MutBlock _ _ l c r) => MEM res (get_refs (Block ARB (l ++ [c] ++ r)))
     | _ => F
 End
 
@@ -1307,11 +1311,11 @@ Inductive dest_evaluated_thunk_rel:
 End
 
 Definition bc_ref_inv_def:
-  bc_ref_inv conf n refs (f,tf,heap,be) =
+  bc_ref_inv conf n refs (f,heap,be) =
     case (FLOOKUP f n, lookup n refs) of
     | (SOME x, SOME (ValueArray ys)) =>
         (∃zs. heap_lookup x heap = SOME (RefBlock zs) ∧
-              EVERY2 (λz y. v_inv conf y refs (z,f,tf,heap)) zs ys)
+              EVERY2 (λz y. v_inv conf y refs (z,f,heap)) zs ys)
     | (SOME x, SOME (ByteArray flag bs)) =>
         let ws = LENGTH bs DIV (dimindex (:α) DIV 8) + 1 in
           (heap_lookup x heap = SOME (Bytes be flag bs (REPLICATE ws (0w:'a word))))
@@ -1319,30 +1323,15 @@ Definition bc_ref_inv_def:
         (∃(z:α word_loc heap_address).
            heap_lookup x heap = SOME (ThunkBlock ev z) ∧
            (ev = Evaluated ⇒ dest_thunk v refs = NotThunk) ∧
-           v_inv conf v refs (z,f,tf,heap))
+           v_inv conf v refs (z,f,heap))
     | (SOME x, SOME (MutBlock tg fin l c r)) =>
         (* a MutBlock is laid out exactly as the Block it finalises to; it is
            mutable but carries an immutable BlockTag, so it is invisible to the
-           generational GC's isRef -- hence only the other GC kinds.
-
-           While it is unfinalised, no timestamp may point at its cell: on
-           finalisation the very same pointer becomes a Block, which adds a
-           binding to tf, and INJ tf would break if one were there already.
-           MutCons allocates out of the unused space, so this holds on
-           creation; finalisation discharges it by setting fin. *)
+           generational GC's isRef -- hence only the other GC kinds. *)
         (∀gs. conf.gc_kind ≠ Generational gs) ∧
-        (¬fin ⇒ x ∉ IMAGE (FAPPLY tf) (FDOM tf)) ∧
         (∃zs. heap_lookup x heap = SOME (BlockRep tg zs) ∧
-              EVERY2 (λz y. v_inv conf y refs (z,f,tf,heap)) zs (l ++ [c] ++ r))
+              EVERY2 (λz y. v_inv conf y refs (z,f,heap)) zs (l ++ [c] ++ r))
     | _ => F
-End
-
-(* TODO: MOVE *)
-Definition v_all_ts_def:
-  v_all_ts (Block ts _ xs) = ts :: FLAT (MAP v_all_ts xs) ∧
-  v_all_ts _ = []
-Termination
-  WF_REL_TAC `measure (v_size)`
 End
 
 Definition find_ref_def[simp]:
@@ -1352,55 +1341,21 @@ Definition find_ref_def[simp]:
   find_ref _ _ = F
 End
 
-(* TODO: MOVE *)
-Definition all_ts_def:
-  all_ts refs stack =
-    let refs_v = {x | ∃n r. sptree$lookup n refs = SOME r ∧ find_ref r x}
-    in {ts | ∃x. (x ∈ refs_v ∨ MEM x stack) ∧ MEM ts (v_all_ts x)}
-End
-
 Definition be_ok_def:
   be_ok b1 b2 ⇔ b1 = b2
 End
 
-Definition v_all_vs_def:
-  v_all_vs (Block ts tag l :: xs) = Block ts tag l :: v_all_vs l ++ v_all_vs xs
-∧ v_all_vs (x::xs)                = x :: v_all_vs xs
-∧ v_all_vs [] = []
-End
-
-Definition all_vs_def:
-  all_vs refs stack =
-    { v | ∃(n:num) l. lookup n refs = SOME (ValueArray l) ∧ MEM v (v_all_vs l)} ∪
-    { v | ∃n ev x. lookup n refs = SOME (Thunk ev x) ∧ MEM v (v_all_vs [x])} ∪
-    { v | ∃n tg fin l c r. lookup n refs = SOME (MutBlock tg fin l c r) ∧
-                           MEM v (v_all_vs (l ++ [c] ++ r))} ∪
-    { v | MEM v (v_all_vs stack)}
-End
-
-Definition blocks_unique_def:
-  blocks_unique ts vs =
-    ∀t a1 xs1 a2 xs2.
-      Block t a1 xs1 ∈ vs ∧ xs1 ≠ [] ∧
-      Block t a2 xs2 ∈ vs ∧ xs2 ≠ [] ⇒
-      a1 = a2 ∧ xs1 = xs2 ∧ t < ts
-End
-
 (* THIS IS IMPORTANT *)
 Definition bc_stack_ref_inv_def:
-  bc_stack_ref_inv conf ts stack refs (roots, heap, be) =
-    ?f tf.
+  bc_stack_ref_inv conf stack refs (roots, heap, be) =
+    ?f.
       INJ (FAPPLY f) (FDOM f) { a | isSomeDataElement (heap_lookup a heap) } /\
-      FDOM f SUBSET (domain refs) /\
-      INJ (FAPPLY tf) (FDOM tf) { a | isSomeDataElement (heap_lookup a heap) } /\
-      FDOM tf SUBSET (all_ts refs stack) /\
-      FDOM tf SUBSET { n | n < ts } /\ be_ok conf.be be /\
-      blocks_unique ts (all_vs refs stack) /\
-      EVERY2 (\v x. v_inv conf v refs (x,f,tf,heap)) stack roots /\
+      FDOM f SUBSET (domain refs) /\ be_ok conf.be be /\
+      EVERY2 (\v x. v_inv conf v refs (x,f,heap)) stack roots /\
       !n.
         reachable_refs stack refs n ∧
         n ∈ FDOM f ⇒
-          bc_ref_inv conf n refs (f,tf,heap,be)
+          bc_ref_inv conf n refs (f,heap,be)
 End
 
 Definition data_up_to_def:
@@ -1451,11 +1406,11 @@ Definition gc_kind_inv_def:
 End
 
 Definition abs_ml_inv_def:
-  abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit ts <=>
+  abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit <=>
     roots_ok roots heap /\ heap_ok heap limit /\
     gc_kind_inv conf a sp sp1 gens heap /\
     unused_space_inv a (sp+sp1) heap /\
-    bc_stack_ref_inv conf ts stack refs (roots,heap,be)
+    bc_stack_ref_inv conf stack refs (roots,heap,be)
 End
 
 (* --- *)
@@ -1615,11 +1570,11 @@ Definition evaluated_thunk_ptr_def:
 End
 
 Theorem v_inv_related_lemma[local]:
-  ∀ck w refs x f tf heap1.
-    v_inv conf w refs (x,f,tf,heap1) ∧
+  ∀ck w refs x f heap1.
+    v_inv conf w refs (x,f,heap1) ∧
     gc_shared$gc_related g heap1 (heap2:'a ml_heap) ∧
     (∀ptr u. (x = Pointer ptr u) ⇒ ptr ∈ FDOM g) ⇒
-      v_inv_ck ck conf w refs (ADDR_APPLY (FAPPLY g) x,g f_o_f f,g f_o_f tf,heap2) ∧
+      v_inv_ck ck conf w refs (ADDR_APPLY (FAPPLY g) x,g f_o_f f,heap2) ∧
       EVERY (λn. n ∉ evaluated_thunk_ptr refs ⇒ f ' n ∈ FDOM g) (get_refs w)
 Proof
   completeInduct_on `ck` \\ gvs []
@@ -1644,7 +1599,7 @@ Proof
     \\ simp [ADDR_MAP_def])
   >- (
     qmatch_asmsub_rename_tac
-      ‘v_inv _ (dataSem$Block block_stamp block_tag block_fields) _ _’
+      ‘v_inv _ (dataSem$Block block_tag block_fields) _ _’
     \\ Cases_on ‘block_fields = []’
     >- (
       Cases_on ‘is_exn_tag block_tag’
@@ -1672,7 +1627,12 @@ Proof
     \\ gvs [gc_related_def, BlockRep_def]
     \\ first_assum drule_all \\ strip_tac \\ fs []
     \\ simp [LENGTH_ADDR_MAP]
-    \\ gvs [FLOOKUP_DEF, f_o_f_DEF]
+    \\ reverse conj_tac
+    >- (
+      simp [open_mut_cell_def] \\ CCONTR_TAC \\ fs []
+      \\ `(g f_o_f f) ' k = g ' (f ' k) ∧ f ' k ∈ FDOM g ∧ k ∈ FDOM f`
+           by gvs [f_o_f_DEF]
+      \\ gvs [INJ_DEF, open_mut_cell_def] \\ metis_tac [])
     \\ strip_tac
     \\ gvs [LIST_REL_EL_EQN, LENGTH_ADDR_MAP] \\ rw []
     \\ qpat_x_assum ‘∀m. m < ck ⇒ _’ (qspec_then ‘ck - 1’ mp_tac) \\ gvs []
@@ -1715,11 +1675,11 @@ Proof
 QED
 
 Theorem v_inv_related[local]:
-  ∀w x f tf.
+  ∀w x f.
     gc_shared$gc_related g heap1 (heap2:'a ml_heap) ∧
     (∀ptr u. (x = Pointer ptr u) ⇒ ptr ∈ FDOM g) ∧
-    v_inv conf w refs (x,f,tf,heap1) ⇒
-    v_inv conf w refs (ADDR_APPLY (FAPPLY g) x,g f_o_f f,g f_o_f tf,heap2) ∧
+    v_inv conf w refs (x,f,heap1) ⇒
+    v_inv conf w refs (ADDR_APPLY (FAPPLY g) x,g f_o_f f,heap2) ∧
     EVERY (λn. n ∉ evaluated_thunk_ptr refs ⇒ f ' n ∈ FDOM g)
           (get_refs w)
 Proof
@@ -1737,8 +1697,8 @@ QED
 
 Theorem bc_ref_inv_related[local]:
   gc_shared$gc_related g heap1 heap2 /\
-    bc_ref_inv conf n refs (f,tf,heap1,be) /\ (f ' n) IN FDOM g ==>
-    bc_ref_inv conf n refs (g f_o_f f,g f_o_f tf,heap2,be)
+    bc_ref_inv conf n refs (f,heap1,be) /\ (f ' n) IN FDOM g ==>
+    bc_ref_inv conf n refs (g f_o_f f,heap2,be)
 Proof
   full_simp_tac std_ss [bc_ref_inv_def] \\ strip_tac \\ full_simp_tac std_ss []
   \\ MP_TAC v_inv_related \\ asm_simp_tac std_ss []
@@ -1758,9 +1718,7 @@ Proof
     \\ first_x_assum $ drule_at (Pat `heap_lookup _ _ = SOME _`) \\ rw []
     \\ Cases_on `z` \\ gvs [ADDR_MAP_def, ADDR_APPLY_def])
   >~ [‘lookup n refs = SOME (MutBlock tg fin ll cv rr)’] >-
-   (strip_tac \\ conj_tac
-    >- (* the fresh-cell condition survives the GC's remapping: g is injective *)
-       (rw [] \\ CCONTR_TAC \\ gvs [f_o_f_DEF, INJ_DEF] \\ metis_tac [])
+   (strip_tac
     \\ res_tac \\ full_simp_tac (srw_ss()) [LENGTH_ADDR_MAP,EVERY2_ADDR_MAP]
     \\ rpt strip_tac \\ qpat_x_assum `EVERY2 qqq zs _` MP_TAC
     \\ match_mp_tac EVERY2_IMP_EVERY2 \\ simp_tac std_ss [] \\ rpt strip_tac
@@ -1850,15 +1808,15 @@ Proof
 QED
 
 Theorem gc_heap_inline_rel_v_inv_lemma[local]:
-  ∀ck v refs x1 x2 f tf heap1 heap2.
-    v_inv conf v refs (x1,f,tf,heap1) ⇒
+  ∀ck v refs x1 x2 f heap1 heap2.
+    v_inv conf v refs (x1,f,heap1) ⇒
       LIST_REL (gc_heap_inline_rel dest_evaluated_thunk_rel heap1) heap1 heap2 ∧
       (∀n.
         n ∈ FDOM f ∧
         reachable_refs [v] refs n ⇒
-          bc_ref_inv conf n refs (f,tf,heap1,be)) ∧
+          bc_ref_inv conf n refs (f,heap1,be)) ∧
       gc_inline_rel dest_evaluated_thunk_rel heap1 x1 x2 ⇒
-        v_inv_ck ck conf v refs (x2,f,tf,heap2)
+        v_inv_ck ck conf v refs (x2,f,heap2)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -1951,21 +1909,21 @@ Theorem gc_heap_inline_rel_v_inv[local]:
   (∀n.
     n ∈ FDOM f ∧
     reachable_refs [v] refs n ⇒
-      bc_ref_inv conf n refs (f,tf,heap1,be)) ∧
-  v_inv conf v refs (x1,f,tf,heap1) ∧
+      bc_ref_inv conf n refs (f,heap1,be)) ∧
+  v_inv conf v refs (x1,f,heap1) ∧
   gc_inline_rel dest_evaluated_thunk_rel heap1 x1 x2 ⇒
-    v_inv conf v refs (x2,f,tf,heap2)
+    v_inv conf v refs (x2,f,heap2)
 Proof
   metis_tac [v_inv_eq, gc_heap_inline_rel_v_inv_lemma]
 QED
 
 Theorem bc_stack_ref_inv_gc_inline[local]:
   gc_inline dest_evaluated_thunk_rel (roots1,heap1) (roots2,heap2) ∧
-  bc_stack_ref_inv conf ts stack refs (roots1,heap1,be) ⇒
-    bc_stack_ref_inv conf ts stack refs (roots2,heap2,be)
+  bc_stack_ref_inv conf stack refs (roots1,heap1,be) ⇒
+    bc_stack_ref_inv conf stack refs (roots2,heap2,be)
 Proof
   rw [bc_stack_ref_inv_def] \\ gvs []
-  \\ qexistsl [`f`, `tf`] \\ gvs [gc_inline_def]
+  \\ qexists `f` \\ gvs [gc_inline_def]
   \\ drule gc_heap_inline_rel_heap_lookup \\ rw [] \\ gvs []
   >- (
     drule gc_heap_inline_rel_v_inv \\ gvs []
@@ -2022,9 +1980,7 @@ Proof
     \\ disj2_tac \\ gvs [ref_edge_def, get_refs_def, MEM_FLAT, MEM_MAP]
     \\ pop_assum $ irule_at Any \\ gvs [])
   >- (
-    (* tf is untouched here, so the fresh-cell condition is an assumption *)
-    conj_tac >- (rw [] \\ metis_tac [])
-    \\ drule LIST_REL_gc_heap_inline_DataElement \\ gvs [BlockRep_def]
+    drule LIST_REL_gc_heap_inline_DataElement \\ gvs [BlockRep_def]
     \\ disch_then drule \\ rw [] \\ simp []
     \\ pop_assum mp_tac
     \\ rw [LIST_REL_EL_EQN] >- gvs [LIST_REL_EL_EQN]
@@ -2049,17 +2005,13 @@ QED
 
 Theorem bc_stack_ref_inv_gc_related_roots_heap:
   gc_related_roots_heap g (roots1,heap1) (roots2,heap2) ∧
-  bc_stack_ref_inv conf ts stack refs (roots1,heap1,be) ⇒
-    bc_stack_ref_inv conf ts stack refs (roots2,heap2,be)
+  bc_stack_ref_inv conf stack refs (roots1,heap1,be) ⇒
+    bc_stack_ref_inv conf stack refs (roots2,heap2,be)
 Proof
   rpt strip_tac \\ gvs [bc_stack_ref_inv_def, gc_related_roots_heap_def]
   \\ qexists_tac `g f_o_f f`
-  \\ qexists_tac `g f_o_f tf`
   \\ rpt strip_tac
   THEN1 (full_simp_tac (srw_ss()) [INJ_DEF,gc_related_def,f_o_f_DEF])
-  THEN1 (full_simp_tac (srw_ss()) [f_o_f_DEF,SUBSET_DEF])
-  THEN1 (full_simp_tac (srw_ss()) [INJ_DEF,gc_related_def,f_o_f_DEF])
-  THEN1 (full_simp_tac (srw_ss()) [f_o_f_DEF,SUBSET_DEF])
   THEN1 (full_simp_tac (srw_ss()) [f_o_f_DEF,SUBSET_DEF])
   THEN1
    (full_simp_tac std_ss [ONCE_REWRITE_RULE [CONJ_COMM] EVERY2_EVERY,
@@ -2075,8 +2027,8 @@ QED
 
 Theorem bc_stack_ref_inv_related[local]:
   gc_inline_related dest_evaluated_thunk_rel g (roots1,heap1) (roots2,heap2) ∧
-  bc_stack_ref_inv conf ts stack refs (roots1,heap1,be) ⇒
-    bc_stack_ref_inv conf ts stack refs (roots2,heap2,be)
+  bc_stack_ref_inv conf stack refs (roots1,heap1,be) ⇒
+    bc_stack_ref_inv conf stack refs (roots2,heap2,be)
 Proof
   rw [gc_inline_related_def]
   \\ metis_tac [bc_stack_ref_inv_gc_inline,
@@ -2170,13 +2122,13 @@ Proof
 QED
 
 Theorem full_gc_thm:
-   abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit ts /\
+   abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit /\
    conf.gc_kind = Simple ==>
     ?roots2 heap2 a2.
       (full_gc (roots,heap,limit) = (roots2,heap2,a2,T)) /\
        abs_ml_inv conf stack refs
         (roots2,heap2 ++ heap_expand (limit - a2),be,
-         a2,limit - a2,0,gens) limit ts /\
+         a2,limit - a2,0,gens) limit /\
       (heap_length heap2 = a2) /\
       (heap_length (heap_filter (reachable_addresses roots heap) heap) =
        heap_length heap2) /\
@@ -2371,12 +2323,12 @@ Proof
 QED
 
 Theorem gen_gc_thm:
-   abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit ts ==>
+   abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit ==>
     ?roots2 state2.
       (gen_gc (make_gc_conf limit) (roots,heap) = (roots2,state2)) /\
       abs_ml_inv conf stack refs
         (roots2,state2.h1 ++ heap_expand state2.n ++ state2.r1,be,
-         state2.a,state2.n,0,reset_gens conf state2.a) limit ts /\ state2.ok /\
+         state2.a,state2.n,0,reset_gens conf state2.a) limit /\ state2.ok /\
       (heap_length (state2.h1 ⧺ state2.r1) =
        heap_length (heap_filter (reachable_addresses roots heap) heap)) /\
       EVERY isDataElement state2.h1 /\
@@ -2474,7 +2426,7 @@ Proof
 QED
 
 Theorem gen_gc_partial_thm:
-   abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit ts /\
+   abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit /\
    has_gen gens /\ conf.gc_kind = Generational xs ==>
     ?roots2 state2.
       partial_gc
@@ -2482,7 +2434,7 @@ Theorem gen_gc_partial_thm:
         (roots,heap) = (roots2,state2) /\
       abs_ml_inv conf stack refs
         (roots2,state2.old ++ state2.h1 ++ heap_expand state2.n ++ state2.r1,be,
-         state2.a,state2.n,0,reset_gens conf state2.a) limit ts /\ state2.ok
+         state2.a,state2.n,0,reset_gens conf state2.a) limit /\ state2.ok
 Proof
   simp_tac std_ss [abs_ml_inv_def,GSYM CONJ_ASSOC,make_gc_conf_def]
   \\ rpt strip_tac \\ qmatch_goalsub_abbrev_tac `partial_gc cc`
@@ -2697,13 +2649,13 @@ Proof
 QED
 
 Theorem gc_combined_thm:
-   abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit ts /\
+   abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit /\
    (do_partial ==> has_gen gens) ==>
     ?roots2 heap2 gens2 n2 a2.
       (gc_combined (make_gc_conf limit) conf.gc_kind
             (roots,heap,gens,a+sp+sp1,do_partial) =
          (roots2,heap2,a2,n2,gens2,T)) /\
-      abs_ml_inv conf stack refs (roots2,heap2,be,a2,n2,0,gens2) limit ts /\
+      abs_ml_inv conf stack refs (roots2,heap2,be,a2,n2,0,gens2) limit /\
       (conf.gc_kind <> None /\ (conf.gc_kind <> Simple ==> ~do_partial) ==>
        all_reachable_from_roots roots2 heap2 /\
        heap_length heap2 = data_length heap2 + n2)
@@ -3042,13 +2994,65 @@ QED
 
 (* cons *)
 
+(* a cell that holds no data cannot belong to an open MutBlock *)
+Theorem open_mut_cell_not_data:
+  INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
+  ¬isSomeDataElement (heap_lookup p heap) ⇒
+  ¬open_mut_cell refs f p
+Proof
+  rw [open_mut_cell_def, INJ_DEF] \\ metis_tac []
+QED
+
+Theorem open_mut_cell_unused:
+  INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
+  unused_space_inv p l heap ∧ l ≠ 0 ⇒
+  ¬open_mut_cell refs f p
+Proof
+  rw [unused_space_inv_def] \\ irule open_mut_cell_not_data
+  \\ qexists_tac `heap` \\ gvs [isSomeDataElement_def]
+QED
+
+(* updating a ref opens no new MutBlock unless it was open already *)
+Theorem open_mut_cell_insert:
+  (∀tg l c r. x = MutBlock tg F l c r ⇒
+              ∃tg l c r. lookup k refs = SOME (MutBlock tg F l c r)) ∧
+  open_mut_cell (insert k x refs) f p ⇒ open_mut_cell refs f p
+Proof
+  rw [open_mut_cell_def, lookup_insert] \\ gvs [AllCaseEqs()]
+  \\ metis_tac []
+QED
+
+Theorem open_mut_cell_insert_not:
+  (∀tg l c r. x ≠ MutBlock tg F l c r) ∧ ¬open_mut_cell refs f p ⇒
+  ¬open_mut_cell (insert k x refs) f p
+Proof
+  metis_tac [open_mut_cell_insert]
+QED
+
+(* allocating a new non-MutBlock ref at k opens no cell *)
+Theorem open_mut_cell_insert_FUPDATE:
+  open_mut_cell (insert k x refs) (f |+ (k,c)) p ∧
+  (∀tg l c r. x ≠ MutBlock tg F l c r) ⇒
+  open_mut_cell (insert k x refs) f p
+Proof
+  rw [open_mut_cell_def, FAPPLY_FUPDATE_THM, lookup_insert]
+  \\ gvs [AllCaseEqs()] \\ metis_tac []
+QED
+
+Theorem open_mut_cell_insert_fresh:
+  k ∉ FDOM f ∧ open_mut_cell (insert k x refs) f p ⇒ open_mut_cell refs f p
+Proof
+  rw [open_mut_cell_def, lookup_insert] \\ metis_tac []
+QED
+
 Theorem v_inv_SUBMAP_lemma[local]:
-  ∀ck w refs x f tf heap.
-    v_inv conf w refs (x,f,tf,heap) ⇒
+  ∀ck w refs x f heap.
+    v_inv conf w refs (x,f,heap) ⇒
       f ⊑ f1 ∧
-      tf ⊑ tf1 ∧
+      (∀p. open_mut_cell refs f1 p ∧ isSomeDataElement (heap_lookup p heap) ⇒
+           open_mut_cell refs f p) ∧
       heap_store_rel heap heap1 ⇒
-        v_inv_ck ck conf w refs (x,f1,tf1,heap1)
+        v_inv_ck ck conf w refs (x,f1,heap1)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -3071,8 +3075,8 @@ Proof
     \\ gvs [BlockRep_def]
     \\ qexists `xs` \\ gvs []
     \\ reverse $ rw []
+    >- metis_tac [isSomeDataElement_def]
     >- (drule_all heap_store_rel_lemma \\ gvs [])
-    >- gvs [FLOOKUP_DEF, SUBMAP_DEF]
     \\ gvs [LIST_REL_EL_EQN] \\ rw []
     \\ last_x_assum $ qspec_then `ck - 1` mp_tac \\ gvs []
     \\ last_x_assum $ drule_then strip_assume_tac \\ gvs []
@@ -3092,10 +3096,12 @@ QED
 
 Theorem v_inv_SUBMAP[local]:
   !w x.
-      f SUBMAP f1 /\ tf SUBMAP tf1 /\
+      f SUBMAP f1 /\
+      (!p. open_mut_cell refs f1 p /\ isSomeDataElement (heap_lookup p heap) ==>
+           open_mut_cell refs f p) /\
       heap_store_rel heap heap1 /\
-      v_inv conf w refs (x,f,tf,heap) ==>
-      v_inv conf w refs (x,f1,tf1,heap1)
+      v_inv conf w refs (x,f,heap) ==>
+      v_inv conf w refs (x,f1,heap1)
 Proof
   metis_tac [v_inv_eq, v_inv_SUBMAP_lemma]
 QED
@@ -3103,15 +3109,15 @@ QED
 Theorem heap_store_rel_v_inv:
   !w x.
       heap_store_rel heap heap1 /\
-      v_inv conf w refs (x,f,tf,heap) ==>
-      v_inv conf w refs (x,f,tf,heap1)
+      v_inv conf w refs (x,f,heap) ==>
+      v_inv conf w refs (x,f,heap1)
 Proof
   rw [] \\ ho_match_mp_tac v_inv_SUBMAP \\ rw []
 QED
 
 Theorem heap_store_rel_bc_ref_inv[local]:
-  heap_store_rel heap heap1 ∧ bc_ref_inv conf n refs (f,tf,heap,be) ⇒
-  bc_ref_inv conf n refs (f,tf,heap1,be)
+  heap_store_rel heap heap1 ∧ bc_ref_inv conf n refs (f,heap,be) ⇒
+  bc_ref_inv conf n refs (f,heap1,be)
 Proof
   strip_tac
   \\ namedCases_on `FLOOKUP f n` ["", "ref_addr"] \\ gvs [bc_ref_inv_def]
@@ -3127,30 +3133,23 @@ QED
 
 Theorem heap_store_rel_bc_stack_ref_inv[local]:
   heap_store_rel heap heap1 ∧
-  bc_stack_ref_inv conf ts stack refs (roots,heap,be) ⇒
-  bc_stack_ref_inv conf ts stack refs (roots,heap1,be)
+  bc_stack_ref_inv conf stack refs (roots,heap,be) ⇒
+  bc_stack_ref_inv conf stack refs (roots,heap1,be)
 Proof
   strip_tac
   \\ `{a | isSomeDataElement (heap_lookup a heap)} ⊆
       {a | isSomeDataElement (heap_lookup a heap1)}` by (
     rw [SUBSET_DEF] \\ fs [heap_store_rel_def])
-  \\ qpat_x_assum `bc_stack_ref_inv _ _ _ _ _` mp_tac
+  \\ qpat_x_assum `bc_stack_ref_inv _ _ _ _` mp_tac
   \\ rewrite_tac [bc_stack_ref_inv_def]
-  \\ disch_then (qx_choose_then `ref_map`
-    (qx_choose_then `stamp_map` strip_assume_tac))
-  \\ map_every qexists_tac [`ref_map`,`stamp_map`]
+  \\ disch_then (qx_choose_then `ref_map` strip_assume_tac)
+  \\ qexists_tac `ref_map`
   \\ simp []
   \\ conj_tac
   >- (
     irule INJ_SUBSET
     \\ map_every qexists_tac
       [`FDOM ref_map`,`{a | isSomeDataElement (heap_lookup a heap)}`]
-    \\ simp [])
-  \\ conj_tac
-  >- (
-    irule INJ_SUBSET
-    \\ map_every qexists_tac
-      [`FDOM stamp_map`,`{a | isSomeDataElement (heap_lookup a heap)}`]
     \\ simp [])
   \\ conj_tac
   >- (
@@ -3399,7 +3398,7 @@ Theorem list_to_BlockReps_Pointer =
 
 Theorem list_to_v_get_refs:
    !xs t r ts.
-     MEM r (get_refs (list_to_v ts t xs)) ==>
+     MEM r (get_refs (list_to_v t xs)) ==>
        ∃x. (MEM x xs \/ x = t) /\ MEM r (get_refs x)
 Proof
   Induct \\ rw [dataSemTheory.list_to_v_def]
@@ -3407,11 +3406,11 @@ Proof
 QED
 
 Theorem v_inv_lemma:
-  ∀ck v refs y x f tf.
-    v_inv conf v refs (x,f,tf,ha++heap_expand sp++hb) ⇒
+  ∀ck v refs y x f.
+    v_inv conf v refs (x,f,ha++heap_expand sp++hb) ⇒
       0 < heap_length hs ∧
       heap_length hs ≤ sp ⇒
-        v_inv_ck ck conf v refs (x,f,tf,
+        v_inv_ck ck conf v refs (x,f,
                            ha++hs++heap_expand (sp - heap_length hs)++hb)
 Proof
   completeInduct_on `ck` \\ gvs []
@@ -3474,11 +3473,11 @@ Proof
 QED
 
 Theorem v_inv_lemma[allow_rebind]:
-  !conf v refs x f tf hs ha hb sp.
+  !conf v refs x f hs ha hb sp.
    0 < heap_length hs /\
    heap_length hs <= sp /\
-   v_inv conf v refs (x,f,tf,ha++heap_expand sp++hb) ==>
-   v_inv conf v refs (x,f,tf,ha++hs++heap_expand (sp - heap_length hs)++hb)
+   v_inv conf v refs (x,f,ha++heap_expand sp++hb) ==>
+   v_inv conf v refs (x,f,ha++hs++heap_expand (sp - heap_length hs)++hb)
 Proof
   metis_tac [v_inv_eq, v_inv_lemma]
 QED
@@ -3488,82 +3487,42 @@ Theorem v_inv_LIST_REL:
      0 < heap_length hs /\
      heap_length hs <= sp /\
      LIST_REL (\z y. v_inv conf y refs
-       (z, f, tf, ha ++ heap_expand sp ++ hb)) l1 l2
+       (z, f, ha ++ heap_expand sp ++ hb)) l1 l2
      ==>
      LIST_REL (\z y. v_inv conf y refs
-       (z, f, tf, ha ++ hs ++ heap_expand (sp - heap_length hs) ++ hb)) l1 l2
+       (z, f, ha ++ hs ++ heap_expand (sp - heap_length hs) ++ hb)) l1 l2
 Proof
   rw [LIST_REL_EL_EQN]
   \\ metis_tac [v_inv_lemma]
 QED
 
-Definition bind_each_def:
-  bind_each tf ts (k:num) i 0 = tf /\
-  bind_each tf ts (k:num) i (SUC n) = bind_each tf (ts+1n) (k+i) i n |+ (ts,k)
-End
-
-Theorem bind_each_MONO:
-  ∀n t1 t2 tf k i. t1 < t2 ∧ (∀t. t ∈ FDOM tf ⇒ t < t1)
-   ⇒ t1 ∉ FDOM (bind_each tf t2 k i n)
-Proof
- Induct
- \\ rw [bind_each_def]
- \\ CCONTR_TAC \\ fs []
- \\ first_x_assum drule
- \\ rw []
-QED
-
-Theorem bind_each_SUBMAP:
-  ∀n tf ts k i.
-   (∀t.t ∈ FDOM tf ⇒ t < ts) ⇒ tf ⊑ bind_each tf ts k i n
-Proof
-  Induct \\ rw [bind_each_def]
-  \\ ho_match_mp_tac SUBMAP_TRANS
-  \\ qexists_tac `bind_each tf (ts + 1) (k + i) i n`
-  \\ conj_tac
-  >- (first_x_assum ho_match_mp_tac \\ rw []
-     \\ first_x_assum drule \\ rw [])
-  \\ rw []
-  \\ disj1_tac
-  \\ last_x_assum (K ALL_TAC)
-  \\ ho_match_mp_tac bind_each_MONO
-  \\ rw []
-QED
-
 Theorem v_inv_list_to_v_lem:
-  !rs xs t rt ha hb sp ts.
+  !rs xs t rt ha hb sp.
     let hm = list_to_BlockReps conf rt (heap_length ha) rs in
       rs <> [] /\
-      v_inv conf t refs (rt, f, tf, ha ++ heap_expand sp ++ hb) /\
-      LIST_REL (\v x. v_inv conf v refs (x, f, tf, ha ++ heap_expand sp ++ hb)) xs rs /\
-      heap_length hm <= sp /\ (∀t. t ∈ FDOM tf ⇒ t < ts)
+      v_inv conf t refs (rt, f, ha ++ heap_expand sp ++ hb) /\
+      LIST_REL (\v x. v_inv conf v refs (x, f, ha ++ heap_expand sp ++ hb)) xs rs /\
+      heap_length hm <= sp /\
+      (!p. heap_length ha <= p /\ p < heap_length ha + sp ==>
+           ~open_mut_cell refs f p)
       ==>
-      v_inv conf (list_to_v ts t xs) refs
+      v_inv conf (list_to_v t xs) refs
         (Pointer (heap_length ha) (Word (ptr_bits conf cons_tag 2)),
-         f, bind_each tf ts (heap_length ha) 3 (LENGTH xs),
-         ha ++ hm ++ heap_expand (sp - heap_length hm) ++ hb)
+         f, ha ++ hm ++ heap_expand (sp - heap_length hm) ++ hb)
 Proof
   gen_tac \\ completeInduct_on `LENGTH rs` \\ rw []
-  \\ `ts ∉ FDOM tf`
-     by (CCONTR_TAC \\ fs []
-        \\ first_x_assum drule \\ rw [])
   \\ Cases_on `rs = []` \\ fs []
   \\ Cases_on `?r. rs = [r]` \\ fs [] \\ rveq
   >-
    (fs [list_to_v_def, list_to_BlockReps_def, v_inv_def]
     \\ unlength_tac [BlockRep_def, heap_length_APPEND, heap_lookup_APPEND,
                      heap_lookup_def, dataSemTheory.list_to_v_def]
-    \\ rewrite_tac [EVAL ``bind_each tf ts n 3 1``,FLOOKUP_UPDATE]
     \\ qmatch_goalsub_abbrev_tac `ha ++ hs ++ _`
     \\ `3 = heap_length hs` by unlength_tac [Abbr`hs`]
     \\ pop_assum (fn th => fs [th])
     \\ conj_tac
     \\ match_mp_tac v_inv_lemma
-    \\ unlength_tac [heap_expand_def, Abbr`hs`]
-    \\ qmatch_goalsub_abbrev_tac `v_inv conf tv refs _`
-    \\ qpat_x_assum `v_inv conf tv refs _`
-         (mp_then Any ho_match_mp_tac (GEN_ALL v_inv_SUBMAP))
-    \\ rw [heap_store_rel_def])
+    \\ unlength_tac [heap_expand_def, Abbr`hs`])
   \\ Cases_on `rs` \\ fs []
   \\ rw [list_to_BlockReps_def] \\ CASE_TAC \\ fs [] \\ rveq
   \\ rename1 `v::w::vs`
@@ -3574,7 +3533,7 @@ Proof
   \\ first_x_assum (qspecl_then [`w::vs`,`t`,`rt`] mp_tac)
   \\ qmatch_goalsub_abbrev_tac `ha++el::_++_`
   \\ disch_then (qspec_then `ha++[el]` mp_tac) \\ fs []
-  \\ disch_then (qspecl_then [`hb`,`sp-3`,`ts+1`] mp_tac) \\ fs []
+  \\ disch_then (qspecl_then [`hb`,`sp-3`] mp_tac) \\ fs []
   \\ impl_tac
   >-
    (`sp - 3 = sp - heap_length [el]` by unlength_tac [Abbr`el`, BlockRep_def]
@@ -3587,8 +3546,7 @@ Proof
     \\ reverse conj_tac
     >-
      (fs [list_to_BlockReps_def, BlockRep_def]
-      \\ CASE_TAC \\ unlength_tac []
-      \\ rw [] \\ first_x_assum drule \\ rw [])
+      \\ CASE_TAC \\ unlength_tac [])
     \\ reverse conj_tac
     >-
      (unlength_tac [BlockRep_def]
@@ -3612,11 +3570,7 @@ Proof
   \\ conj_tac
   >-
    (match_mp_tac v_inv_lemma
-    \\ unlength_tac [Abbr`el`, BlockRep_def, list_to_BlockReps_def]
-    \\ qmatch_goalsub_abbrev_tac `v_inv conf tv refs _`
-    \\ qpat_x_assum `v_inv conf tv refs _`
-         (mp_then Any ho_match_mp_tac (GEN_ALL v_inv_SUBMAP))
-    \\ rw [heap_store_rel_def,bind_each_SUBMAP])
+    \\ unlength_tac [Abbr`el`, BlockRep_def, list_to_BlockReps_def])
   \\ conj_tac
   >-
    (once_rewrite_tac [CONS_APPEND] \\ fs []
@@ -3624,561 +3578,38 @@ Proof
       unlength_tac [heap_length_APPEND, Abbr`el`, BlockRep_def]
     \\ fs []
     \\ `heap_length [el] = 3` by unlength_tac [Abbr`el`]
-    \\ fs [heap_length_APPEND, heap_length_def]
-    \\ qmatch_goalsub_abbrev_tac `v_inv _ tv _ (x,f,_,heap)`
-    \\ qmatch_asmsub_abbrev_tac `v_inv _ _ _ (x,f,tf',heap)`
-    \\ qpat_x_assum `v_inv _ tv _ _` (mp_then Any mp_tac (GEN_ALL v_inv_SUBMAP))
-    \\ disch_then (qspecl_then [`tf' |+ (ts,SUM (MAP el_length ha))`,`heap`,`f`] mp_tac)
-    \\ rw [Abbr `tf'`, heap_store_rel_def,bind_each_MONO]
-    \\ qpat_x_assum `v_inv conf tv refs _`
-         (mp_then Any ho_match_mp_tac (GEN_ALL v_inv_SUBMAP))
-    \\ rw [heap_store_rel_def,bind_each_def])
-  \\ conj_tac
-  >- (rw[bind_each_def,FLOOKUP_UPDATE])
+    \\ fs [heap_length_APPEND, heap_length_def])
   \\ unlength_tac [heap_lookup_APPEND, heap_length_APPEND, heap_expand_def,
                    Abbr`el`, BlockRep_def, heap_lookup_def]
+  \\ first_x_assum irule
+  \\ qpat_x_assum `heap_length (list_to_BlockReps _ _ _ _) <= sp` mp_tac
+  \\ simp [list_to_BlockReps_def, heap_length_def, BlockRep_def, el_length_def]
 QED
 
 Theorem v_inv_list_to_v =
   SIMP_RULE (srw_ss()) [LET_THM] v_inv_list_to_v_lem
 
-(* A timestamp that is not in the  *)
-
-Theorem all_ts_cons:
-  ∀refs stack ts tag xs.
-    all_ts refs (Block ts tag xs::stack) = ts INSERT all_ts refs (xs++stack)
-Proof
-  rw [all_ts_def, FUN_EQ_THM]
-  \\ EQ_TAC
-  >- (rw [] \\ fs [v_all_ts_def,MEM_FLAT,MEM_MAP]
-      \\ metis_tac [v_all_ts_def])
-  >- (rw [] \\ fs [v_all_ts_def,MEM_FLAT,MEM_MAP]
-     >- (Q.EXISTS_TAC `Block ts tag xs`
-        \\ fs [v_all_ts_def,MEM_FLAT,MEM_MAP])
-     >- metis_tac [v_all_ts_def]
-     >- (Q.EXISTS_TAC `Block ts tag xs`
-        \\ fs [v_all_ts_def,MEM_FLAT,MEM_MAP]
-        \\ metis_tac [])
-     >- metis_tac [v_all_ts_def])
-QED
-
-Theorem all_ts_cons_no_block:
-  ∀refs stack v.
-    (∀ ts tag xs. v ≠ Block ts tag xs) ⇒ all_ts refs  (v::stack) = all_ts refs stack
-Proof
-  rw [all_ts_def, FUN_EQ_THM]
-  \\ EQ_TAC \\ Cases_on `v`
-  \\ rw [] \\ fs [v_all_ts_def,MEM_FLAT,MEM_MAP]
-  \\ metis_tac [v_all_ts_def]
-QED
-
 (* NOT USED *)
-Theorem all_ts_in_no_block:
-     ∀refs stack v t.
-       (∀ts tag xs. v ≠ Block ts tag xs) ∧
-       t ∈ all_ts refs (v::stack)
-       ⇒ t ∈ all_ts refs stack
-Proof
-  rw []
-  \\ drule all_ts_cons_no_block
-  \\ rw [] \\ fs []
-QED
-
-Theorem all_ts_append:
-  ∀refs x y. all_ts refs (x ++ y) = all_ts refs x ∪ all_ts refs y
-Proof
-  rw [all_ts_def, FUN_EQ_THM]
-  \\ EQ_TAC
-  \\ rw [] \\ fs [v_all_ts_def,MEM_FLAT,MEM_MAP]
-  \\ metis_tac [v_all_ts_def]
-QED
-
-Theorem all_ts_head:
-  ∀refs x xs. all_ts refs (x::xs) = all_ts refs [x] ∪ all_ts refs xs
-Proof
-  rw [GSYM all_ts_append]
-QED
-
-Theorem v_all_vs_MEM:
-  ∀l ts tag xs. MEM (Block ts tag xs) (v_all_vs l)
-    ⇒ ∃x y. v_all_vs l =  x ++ Block ts tag xs :: v_all_vs xs ++ y
-Proof
-  ho_match_mp_tac (theorem "v_all_vs_ind")
-  \\ rw [v_all_vs_def]
-  >- (map_every qexists_tac [`[]`,`v_all_vs l'`] \\ rw [])
-  >- (first_x_assum drule \\ rw []
-     \\ map_every qexists_tac [`Block ts tag l::x`,`y ++ v_all_vs l'`]
-     \\ rw [])
-  >- (first_x_assum drule \\ rw []
-     \\ map_every qexists_tac [`Block ts tag l::v_all_vs l ++ x`,`y`]
-     \\ rw [])
-  \\ first_x_assum  drule \\ rw [] \\ rw []
-  \\ qmatch_goalsub_abbrev_tac `z::(_ ++ _)`
-  \\ map_every qexists_tac [`z::x`,`y`] \\ EVAL_TAC
-QED
-
-Theorem v_in_all_vs:
-  ∀x y stack refs.
-    x ∈ all_vs refs stack ∧ MEM y (v_all_vs [x])
-    ⇒ y ∈ all_vs refs stack
-Proof
-  rw [all_vs_def]
-  >- (ntac 3 disj1_tac
-     \\ cases_on `x` \\ fs [v_all_vs_def]
-     \\ map_every qexists_tac [`n`,`l`]
-     \\ rw []
-     \\ drule_then ASSUME_TAC v_all_vs_MEM
-     \\ fs [])
-  >- (ntac 2 disj1_tac \\ disj2_tac
-     \\ cases_on `x` \\ fs [v_all_vs_def]
-     \\ map_every qexists_tac [`n`,`ev`,`x'`]
-     \\ rw []
-     \\ drule_then ASSUME_TAC v_all_vs_MEM
-     \\ fs [])
-  >- (disj1_tac \\ disj2_tac
-     \\ cases_on `x` \\ fs [v_all_vs_def]
-     \\ map_every qexists_tac [`n`,`tg`,`fin`,`l`,`c`,`r`]
-     \\ rw []
-     \\ drule_then ASSUME_TAC v_all_vs_MEM
-     \\ fs [])
-  >- (disj2_tac
-     \\ cases_on `x` \\ fs [v_all_vs_def]
-     \\ drule_then ASSUME_TAC v_all_vs_MEM
-     \\ fs [])
-QED
-
-Theorem v_all_vs_MEM2:
-  ∀l ts tag xs. MEM (Block ts tag xs) (v_all_vs l)
-    ⇒ ∃x. MEM x l ∧ MEM (Block ts tag xs) (v_all_vs [x])
-Proof
-  Induct \\ rw [v_all_vs_def]
-  \\ Cases_on `h` \\ fs [v_all_vs_def]
-  >- metis_tac []
-  >- metis_tac []
-  >- (qexists_tac `Block n0 n l'` \\ rw [v_all_vs_def])
-  >- (qexists_tac `Block n0 n l'` \\ rw [v_all_vs_def])
-  >- (first_x_assum drule \\ rw [] \\ metis_tac [])
-  \\ metis_tac []
-QED
-
-Theorem v_all_vs_ts:
-  ∀x ts tag xs. MEM (Block ts tag xs) (v_all_vs [x]) ⇒ MEM ts (v_all_ts x)
-Proof
-  ho_match_mp_tac (theorem "v_all_ts_ind")
-  \\ rw [v_all_vs_def,v_all_ts_def]
-  \\ disj2_tac \\ drule_then ASSUME_TAC v_all_vs_MEM2
-  \\ fs [] \\ first_x_assum (drule_then ASSUME_TAC)
-  \\ first_x_assum (drule_then ASSUME_TAC)
-  \\ rw [MEM_FLAT,MEM_MAP] \\ metis_tac []
-QED
-
-Theorem MEM_v_all_vs:
-  ∀l v. MEM v l ⇒ MEM v (v_all_vs l)
-Proof
-  ho_match_mp_tac (theorem "v_all_vs_ind")
-  \\ rw [v_all_vs_def]
-  \\ metis_tac []
-QED
-
-Theorem MEM_stack_all_vs:
-  ∀v stack refs. MEM v stack ⇒ v ∈ all_vs refs stack
-Proof
-  rw [all_vs_def,MEM_v_all_vs]
-QED
-
-Theorem v_all_vs_ts_MEM:
-  ∀x y ts. MEM ts (v_all_ts x) ∧ MEM x (v_all_vs [y]) ⇒ MEM ts (v_all_ts y)
-Proof
-  ho_match_mp_tac (theorem "v_all_ts_ind")
-  \\ rw [v_all_vs_def,v_all_ts_def]
-  >- (ho_match_mp_tac v_all_vs_ts \\ metis_tac [])
-  >- (fs [MEM_FLAT,MEM_MAP]
-     \\ first_x_assum drule \\ rveq
-     \\ disch_then drule
-     \\ disch_then ho_match_mp_tac
-     \\ drule_then ASSUME_TAC v_all_vs_MEM \\ fs []
-     \\ metis_tac [MEM_v_all_vs])
-QED
-
-Theorem v_all_vs_trans:
-  ∀x y z. MEM y (v_all_vs x) ∧ MEM z (v_all_vs [y]) ⇒ MEM z (v_all_vs x)
-Proof
-  rw [] \\ Cases_on `y` \\ fs [v_all_vs_def] \\ rveq \\ fs [v_all_vs_def]
-  \\ drule_then ASSUME_TAC v_all_vs_MEM \\ fs []
-QED
-
-Theorem MEM_in_all_ts:
-  ∀x ts stack refs.
-    x ∈ all_vs refs stack ∧ MEM ts (v_all_ts x)
-    ⇒ ts ∈ all_ts refs stack
-Proof
-  Cases \\  rw [all_vs_def,all_ts_def,v_all_ts_def]
-  >- (drule_then ASSUME_TAC v_all_vs_MEM2 \\ fs []
-     \\ drule_then ASSUME_TAC v_all_vs_ts \\ fs []
-     \\ goal_assum $ drule_at Any \\ disj1_tac
-     \\ goal_assum drule \\ gvs [])
-  >- (fs [MEM_FLAT,MEM_MAP] \\ rveq
-     \\ rename1 ‘MEM ts (v_all_ts a)’
-     \\ `MEM a (v_all_vs l')`
-        by (drule_then ASSUME_TAC v_all_vs_MEM \\ fs [MEM_v_all_vs])
-     \\ drule_then ASSUME_TAC v_all_vs_MEM2 \\ fs []
-     \\ drule_then ASSUME_TAC v_all_vs_ts \\ fs []
-     \\ `MEM a (v_all_vs [Block n0 n l])` by rw [v_all_vs_def,MEM_v_all_vs]
-     \\ `MEM a (v_all_vs [x])`            by metis_tac [v_all_vs_trans]
-     \\ `MEM ts (v_all_ts x)`             by metis_tac [v_all_vs_ts_MEM]
-     \\ qexists_tac `x` \\ rw [] \\ disj1_tac
-     \\ asm_exists_tac \\ rw [])
-  >- (drule_then assume_tac v_all_vs_MEM2 \\ gvs []
-     \\ drule_then assume_tac v_all_vs_ts \\ gvs []
-     \\ goal_assum $ drule_at Any \\ disj1_tac
-     \\ goal_assum drule \\ gvs [])
-  >- (fs [MEM_FLAT,MEM_MAP] \\ rveq
-     \\ rename1 ‘MEM ts (v_all_ts a)’
-     \\ `MEM a (v_all_vs l)`
-        by (drule_then ASSUME_TAC v_all_vs_MEM \\ fs [MEM_v_all_vs])
-     \\ drule_then ASSUME_TAC v_all_vs_MEM2 \\ fs []
-     \\ drule_then ASSUME_TAC v_all_vs_ts \\ fs []
-     \\ `MEM a (v_all_vs [Block n0 n l])` by rw [v_all_vs_def,MEM_v_all_vs]
-     \\ `MEM a (v_all_vs [x])`            by metis_tac [v_all_vs_trans]
-     \\ `MEM ts (v_all_ts x)`             by metis_tac [v_all_vs_ts_MEM]
-     \\ qexists_tac `x` \\ rw [] \\ disj1_tac
-     \\ asm_exists_tac \\ rw [])
-  >- (drule_then ASSUME_TAC v_all_vs_MEM2 \\ fs []
-     \\ drule_then ASSUME_TAC v_all_vs_ts \\ fs []
-     \\ goal_assum $ drule_at Any \\ disj1_tac
-     \\ goal_assum drule \\ gvs [])
-  >- (fs [MEM_FLAT,MEM_MAP] \\ rveq
-     \\ rename1 ‘MEM ts (v_all_ts a)’
-     \\ `MEM a (v_all_vs (l' ++ [c] ++ r))`
-        by (drule_then ASSUME_TAC v_all_vs_MEM \\ fs [MEM_v_all_vs])
-     \\ drule_then ASSUME_TAC v_all_vs_MEM2 \\ fs []
-     \\ drule_then ASSUME_TAC v_all_vs_ts \\ fs []
-     \\ `MEM a (v_all_vs [Block n0 n l])` by rw [v_all_vs_def,MEM_v_all_vs]
-     \\ `MEM a (v_all_vs [x])`            by metis_tac [v_all_vs_trans]
-     \\ `MEM ts (v_all_ts x)`             by metis_tac [v_all_vs_ts_MEM]
-     \\ qexists_tac `x` \\ rw [] \\ disj1_tac
-     \\ asm_exists_tac \\ rw [])
-  >- (drule_then ASSUME_TAC v_all_vs_MEM2 \\ fs []
-     \\ drule_then ASSUME_TAC v_all_vs_ts
-     \\ metis_tac [])
-  >- (fs [MEM_FLAT,MEM_MAP] \\ rveq
-     \\ rename1 ‘MEM ts (v_all_ts a)’
-     \\ drule_then ASSUME_TAC v_all_vs_MEM2 \\ fs []
-     \\ `MEM a (v_all_vs [Block n0 n l])` by rw [v_all_vs_def,MEM_v_all_vs]
-     \\ `MEM a (v_all_vs [x])`            by metis_tac [v_all_vs_trans]
-     \\ `MEM ts (v_all_ts x)`             by metis_tac [v_all_vs_ts_MEM]
-     \\ metis_tac [])
-QED
-
-Theorem MEM_in_all_vs:
-  ∀x y refs stack. x ∈ all_vs refs stack ∧ MEM y (v_all_vs [x]) ⇒ y ∈ all_vs refs stack
-Proof
-  rw [all_vs_def]
-  \\ metis_tac [v_all_vs_trans]
-QED
-
 (* NOT USED *)
-Theorem v_all_vs_ts_list:
-  ∀x y ts. MEM x (v_all_vs y) ∧ MEM ts (v_all_ts x) ⇒ MEM ts (FLAT (MAP v_all_ts y))
-Proof
-  ho_match_mp_tac (theorem "v_all_ts_ind")
-  \\ rw [v_all_vs_def,v_all_ts_def]
-  >- (fs [MEM_FLAT,MEM_MAP]
-     \\ drule_then ASSUME_TAC v_all_vs_MEM2 \\ fs []
-     \\ drule_then ASSUME_TAC v_all_vs_ts \\ fs []
-     \\ metis_tac [])
-  >- (fs [MEM_FLAT,MEM_MAP]
-     \\ rename1 ‘l = v_all_ts a’
-     \\ drule_then ASSUME_TAC v_all_vs_MEM2 \\ fs [] \\ rveq
-     \\ drule_then ASSUME_TAC v_all_vs_ts \\ fs []
-     \\ first_x_assum drule \\ rveq \\ rw []
-     \\ qpat_assum `MEM a _` (mp_then Any ASSUME_TAC MEM_v_all_vs)
-     \\ first_x_assum drule \\ rveq \\ rw []
-     \\ first_x_assum drule \\ rveq \\ rw []
-     \\ `MEM ts' (v_all_ts (Block ts v0 xs))`
-        by (rw [v_all_ts_def] \\ disj2_tac
-           \\ fs [MEM_MAP,MEM_FLAT] \\ metis_tac [])
-     \\ drule_then ASSUME_TAC v_all_vs_ts_MEM \\ fs []
-     \\ metis_tac [])
-QED
-
-Theorem v_inv_tf_update_thm_lemma:
-  ∀ck v refs y f tf heap ts' a.
-    v_inv conf v refs (y,f,tf,heap) ∧
-    ts' ∉ FDOM tf ⇒
-      v_inv_ck ck conf v refs (y,f, tf |+ (ts',a),heap)
-Proof
-  completeInduct_on `ck` \\ gvs []
-  \\ rpt gen_tac \\ rpt disch_tac \\ gvs []
-  \\ qpat_x_assum `v_inv _ _ _ _` mp_tac
-  \\ simp [Once v_inv_ck_cases]
-  \\ Cases_on `v` \\ gvs [v_inv_def]
-  >- (IF_CASES_TAC \\ gvs [])
-  >- (
-    IF_CASES_TAC \\ gvs [] \\ rw []
-    \\ irule_at Any EQ_REFL \\ gvs [FLOOKUP_UPDATE, FLOOKUP_DEF]
-    \\ gvs [LIST_REL_EL_EQN]
-    \\ IF_CASES_TAC \\ gvs [])
-  \\ rw []
-  \\ rpt disj2_tac \\ gvs []
-QED
-
-Theorem v_inv_tf_update_thm:
-  ∀conf v refs y f tf heap ts' a.
-    v_inv conf v refs (y,f,tf,heap) ∧ ts' ∉ FDOM tf ⇒
-    v_inv conf v refs (y,f, tf |+ (ts', a),heap)
-Proof
-  metis_tac [v_inv_eq, v_inv_tf_update_thm_lemma]
-QED
-
-Theorem v_inv_tf_update_thm_alt_lemma:
-  ∀ck v refs y f tf heap ts' a.
-    v_inv conf v refs (y,f,tf,heap) ∧
-      ts' ∉ (all_ts refs stack) ∧
-      ts' ∉ set (v_all_ts v) ⇒
-        v_inv_ck ck conf v refs (y,f, tf |+ (ts', a),heap)
-Proof
-  completeInduct_on `ck` \\ gvs []
-  \\ rpt gen_tac \\ rpt disch_tac \\ gvs []
-  \\ qpat_x_assum `v_inv _ _ _ _` mp_tac
-  \\ simp [Once v_inv_ck_cases]
-  \\ Cases_on `v` \\ gvs [v_inv_def, v_all_ts_def]
-  >- (IF_CASES_TAC \\ gvs [])
-  >- (
-    IF_CASES_TAC \\ gvs [] \\ rw []
-    \\ irule_at Any EQ_REFL \\ gvs [FLOOKUP_UPDATE, FLOOKUP_DEF] \\ rw []
-    \\ qpat_x_assum `LIST_REL _ _ _` mp_tac
-    \\ ONCE_REWRITE_TAC [LIST_REL_MEM]
-    \\ ho_match_mp_tac  LIST_REL_mono
-    \\ rw [] \\ fs []
-    \\ first_x_assum irule \\ gvs []
-    \\ metis_tac [MEM_FLAT, MEM_MAP])
-  \\ rw []
-  >- (
-    disj1_tac \\ gvs [] \\ rw []
-    \\ last_x_assum irule \\ gvs [all_ts_def]
-    \\ last_x_assum $ qspec_then `v` assume_tac \\ gvs []
-    \\ last_x_assum $ qspec_then `n` assume_tac \\ gvs [])
-  \\ rpt disj2_tac \\ gvs [] \\ rw []
-  \\ last_x_assum irule \\ gvs [all_ts_def]
-  \\ last_x_assum $ qspec_then `v` assume_tac \\ gvs []
-  \\ last_x_assum $ qspec_then `n` assume_tac \\ gvs []
-QED
-
-Theorem v_inv_tf_update_thm_alt:
-  ∀conf v refs y f tf heap ts' a stack.
-    v_inv conf v refs (y,f,tf,heap) ∧
-    ts' ∉ (all_ts refs stack) ∧
-    ts' ∉ set (v_all_ts v) ⇒
-    v_inv conf v refs (y,f, tf |+ (ts', a),heap)
-Proof
-  metis_tac [v_inv_eq, v_inv_tf_update_thm_alt_lemma]
-QED
-
-Theorem v_inv_tf_update_lemma:
-  ∀ck v1 refs v2.
-    v_inv conf v1 refs v2 ⇒
-      ∀ts tag xs y f tf heap.
-        v1 = (Block ts tag xs) ∧
-        v2 = (y,f,tf,heap) ∧
-        v1 ∈ (all_vs refs stack) ∧
-        ts' ∉ all_ts refs stack ⇒
-          v_inv_ck ck conf v1 refs (y,f,tf |+ (ts',a),heap)
-Proof
-  rpt strip_tac \\ gvs []
-  \\ irule v_inv_tf_update_thm_alt_lemma
-  \\ metis_tac [MEM_in_all_ts]
-QED
-
-Theorem v_inv_tf_update:
-  ∀conf refs y f tf heap heap1 a stack ts ts' tag xs.
-     (Block ts tag xs) ∈ (all_vs refs stack) ∧
-     ts' ∉ all_ts refs stack ∧
-     v_inv conf (Block ts tag xs) refs (y,f,tf,heap)
-     ⇒ v_inv conf ((Block ts tag xs)) refs (y,f, tf |+ (ts', a),heap)
-Proof
-  metis_tac [v_inv_eq, v_inv_tf_update_lemma]
-QED
-
-Theorem v_inv_tf_restrict_lemma:
-  ∀ck v1 refs y f tf heap.
-    v_inv conf v1 refs (y,f,tf,heap) ⇒
-        (∀x. MEM x (v_all_ts v1) ⇒ x ∈ P) ∧
-        (∀x. x ∈ (all_ts refs stack) ⇒ x ∈ P) ⇒
-          v_inv_ck ck conf v1 refs (y,f,DRESTRICT tf P,heap)
-Proof
-  completeInduct_on `ck` \\ gvs []
-  \\ rpt gen_tac \\ rpt disch_tac
-  \\ simp [Once v_inv_ck_cases]
-  \\ Cases_on `v1` \\ gvs [v_inv_def]
-  >- (Cases_on `small_int (dimindex (:α)) i` \\ gvs [])
-  >- (
-    Cases_on `l = []`
-    >- (
-      qmatch_goalsub_rename_tac ‘is_exn_tag block_tag’
-      \\ Cases_on ‘is_exn_tag block_tag’ \\ gvs [])
-    \\ gvs []
-    \\ irule_at Any EQ_REFL \\ gvs []
-    \\ reverse $ rw []
-    >- gvs [v_all_ts_def, FLOOKUP_DRESTRICT]
-    \\ qpat_x_assum `LIST_REL _ _ _` mp_tac
-    \\ ONCE_REWRITE_TAC [LIST_REL_MEM]
-    \\ ho_match_mp_tac  LIST_REL_mono
-    \\ rw [] \\ fs []
-    \\ first_x_assum irule \\ rw []
-    \\ last_x_assum irule \\ rw []
-    \\ gvs [v_all_ts_def]
-    \\ Cases_on `x' = n0` \\ rw []
-    \\ drule_then assume_tac MEM_v_all_vs
-    \\ metis_tac [v_all_vs_ts_list])
-  >- (
-    disj1_tac \\ gvs [] \\ rw []
-    \\ last_x_assum irule \\ gvs [] \\ rw []
-    \\ gvs [v_all_ts_def]
-    \\ first_x_assum irule \\ rw []
-    \\ gvs [all_ts_def]
-    \\ first_assum $ irule_at Any \\ gvs []
-    \\ disj1_tac \\ gvs []
-    \\ first_x_assum $ irule_at Any \\ gvs [])
-  \\ disj2_tac \\ gvs [] \\ rw []
-  \\ last_x_assum irule \\ gvs [] \\ rw []
-  \\ gvs [v_all_ts_def]
-  \\ first_x_assum irule \\ rw []
-  \\ gvs [all_ts_def]
-  \\ first_assum $ irule_at Any \\ gvs []
-  \\ disj1_tac \\ gvs []
-  \\ first_x_assum $ irule_at Any \\ gvs []
-QED
-
-Theorem v_inv_tf_restrict:
-  ∀conf v refs stack y f tf heap P.
-     v_inv conf v refs (y,f,tf,heap) ∧
-     (∀x. MEM x (v_all_ts v) ⇒ x ∈ P) ∧
-     (∀x. x ∈ (all_ts refs stack) ⇒ x ∈ P) ⇒
-       v_inv conf v refs (y,f, DRESTRICT tf P,heap)
-Proof
-  metis_tac [v_inv_eq, v_inv_tf_restrict_lemma]
-QED
-
-Theorem v_all_vs_append:
-  ∀x y. v_all_vs (x ++ y) = v_all_vs x ++ v_all_vs y
-Proof
-  ho_match_mp_tac (theorem "v_all_vs_ind")
-  \\ rw [v_all_vs_def]
-QED
-
-Theorem MEM_v_all_vs_split:
-  ∀x v xs. MEM x (v_all_vs (v::xs)) ⇒ MEM x (v_all_vs [v]) ∨ MEM x (v_all_vs xs)
-Proof
-  once_rewrite_tac [CONS_APPEND]
-  \\ once_rewrite_tac [v_all_vs_append]
-  \\ simp [v_all_vs_def]
-QED
-
-Theorem MEM_v_all_vs_split2:
-  MEM x (v_all_vs (v::y::xs)) ⇒
-    MEM x (v_all_vs (v::xs)) ∨ MEM x (v_all_vs [y])
-Proof
-  once_rewrite_tac [CONS_APPEND]
-  \\ once_rewrite_tac [v_all_vs_append]
-  \\ simp [v_all_vs_def]
-  \\ rw []
-  >- simp [SF SFY_ss]
-  \\ Cases_on ‘y’ \\ gvs [v_all_vs_def]
-QED
-
-Theorem MEM_v_all_vs_extend_tl:
-  ∀x v xs. MEM x (v_all_vs [v]) ⇒ MEM x (v_all_vs (v::xs))
-Proof
-  once_rewrite_tac [CONS_APPEND]
-  \\ once_rewrite_tac [v_all_vs_append]
-  \\ simp [v_all_vs_def]
-QED
-
-Theorem MEM_v_all_vs_extend_hd:
-  ∀x v xs. MEM x (v_all_vs xs) ⇒ MEM x (v_all_vs (v::xs))
-Proof
-  once_rewrite_tac [CONS_APPEND]
-  \\ once_rewrite_tac [v_all_vs_append]
-  \\ simp [v_all_vs_def]
-QED
-
-Theorem MEM_v_all_vs_extend_append:
-  MEM x (v_all_vs xs) ⇒ MEM x (v_all_vs (xs ++ ys))
-Proof
-  simp [v_all_vs_append]
-QED
-
-Theorem MEM_v_all_vs_EL:
-  ∀xs i x.
-    i < LENGTH xs ∧
-    MEM x (v_all_vs [EL i xs]) ⇒
-      MEM x (v_all_vs xs)
-Proof
-  Induct \\ gvs [v_all_vs_def] \\ rw []
-  \\ once_rewrite_tac [CONS_APPEND]
-  \\ once_rewrite_tac [v_all_vs_append]
-  \\ Cases_on `i = 0` \\ gvs []
-  \\ gvs [EL_CONS, PRE_SUB1]
-  \\ disj2_tac \\ gvs []
-  \\ last_x_assum irule \\ gvs []
-  \\ goal_assum $ drule_at Any \\ gvs []
-QED
-
-Theorem MEM_v_all_vs_LUPDATE:
-  ∀xs i v x.
-    MEM x (v_all_vs (LUPDATE v i xs)) ⇒
-      MEM x (v_all_vs [v]) ∨ MEM x (v_all_vs xs)
-Proof
-  Induct \\ gvs [LUPDATE_DEF, v_all_vs_def] \\ rw []
-  \\ dxrule MEM_v_all_vs_split \\ simp []
-  \\ strip_tac \\ simp []
-  >- (drule MEM_v_all_vs_extend_hd \\ simp [])
-  >- (drule MEM_v_all_vs_extend_tl \\ simp [])
-  \\ first_x_assum $ drule_then assume_tac \\ gvs []
-  \\ drule MEM_v_all_vs_extend_hd \\ simp []
-QED
-
-Theorem all_vs_Block:
-  all_vs refs (Block t tag xs :: ys) =
-  Block t tag xs INSERT all_vs refs (xs ++ ys)
-Proof
-  fs [all_vs_def, v_all_vs_def, v_all_vs_append]
-  \\ gvs [EXTENSION]
-  \\ metis_tac []
-QED
-
-Theorem blocks_unique_cons_thm:
-  blocks_unique ts s ⇒
-  blocks_unique (ts + 1) (Block ts tag xs INSERT s)
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac \\ rpt gen_tac
-  \\ strip_tac \\ gvs []
-  \\ metis_tac [DECIDE “n < m ⇒ n < m + 1:num”, DECIDE “~ (n < n :num)”]
-QED
-
 Theorem cons_thm_alt:
-   abs_ml_inv conf (xs ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts /\
+   abs_ml_inv conf (xs ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit /\
     LENGTH xs < sp /\ xs <> [] ==>
     ?rs roots2 heap2.
       (roots = rs ++ roots2) /\ (LENGTH rs = LENGTH xs) /\
       (heap_store_unused_alt a (sp+sp1) (BlockRep tag rs) heap = (heap2,T)) /\
       abs_ml_inv conf
-        ((Block ts tag xs)::stack) refs
+        ((Block tag xs)::stack) refs
         (Pointer a (Word (ptr_bits conf tag (LENGTH xs)))::roots2,
          heap2,be,a+el_length (BlockRep tag rs),
-         sp-el_length (BlockRep tag rs),sp1,gens) limit (ts + 1)
+         sp-el_length (BlockRep tag rs),sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def]
   \\ rpt strip_tac \\ full_simp_tac std_ss [bc_stack_ref_inv_def,LIST_REL_def]
-  \\ `~(ts IN FDOM tf)` by
-     (qpat_x_assum `FDOM tf ⊆ _` mp_tac
-      \\ rpt (pop_assum kall_tac)
-      \\ rw [SUBSET_DEF] \\ CCONTR_TAC \\ fs [] \\ res_tac \\ fs [])
   \\ imp_res_tac LIST_REL_SPLIT1 \\ full_simp_tac std_ss []
   \\ Q.LIST_EXISTS_TAC [`ys1`,`ys2`] \\ full_simp_tac std_ss []
   \\ imp_res_tac EVERY2_LENGTH \\ full_simp_tac std_ss []
+  \\ `sp + sp1 <> 0` by decide_tac
+  \\ `¬open_mut_cell refs f a` by metis_tac [open_mut_cell_unused]
   \\ qpat_x_assum `unused_space_inv a (sp+sp1) heap` (fn th =>
     MATCH_MP (IMP_heap_store_unused_alt |> REWRITE_RULE [GSYM AND_IMP_INTRO]
       |> GEN_ALL) th
@@ -4215,7 +3646,6 @@ Proof
     \\ EVAL_TAC \\ rw [] \\ EVAL_TAC)
   \\ strip_tac THEN1 (full_simp_tac std_ss [el_length_def,BlockRep_def] \\ fs [])
   \\ qexists_tac `f`
-  \\ qexists_tac `tf |+ (ts, a)`
   \\ full_simp_tac std_ss []
   \\ strip_tac THEN1
    (match_mp_tac INJ_SUBSET
@@ -4224,34 +3654,16 @@ Proof
     \\ fs [SUBSET_DEF])
   \\ rpt strip_tac
   THEN1
-   (qpat_x_assum `INJ ($' tf) (FDOM tf) _` mp_tac
-    \\ rewrite_tac [INJ_DEF]
-    \\ simp_tac (srw_ss()) [FAPPLY_FUPDATE_THM]
-    \\ metis_tac [])
-  THEN1 (rw [FDOM_FUPDATE,SUBSET_INSERT_RIGHT,all_ts_cons])
-  THEN1 (fs [] \\ fs [SUBSET_DEF] \\ rw [] \\ res_tac \\ fs [])
-  THEN1
-   (simp [all_vs_Block] \\ irule blocks_unique_cons_thm \\ simp [])
-  THEN1
    (full_simp_tac (srw_ss()) [v_inv_def]
     \\ full_simp_tac std_ss [BlockRep_def,el_length_def]
     \\ qexists_tac `ys1` \\ full_simp_tac std_ss []
-    \\ full_simp_tac std_ss [EVERY2_EVERY,EVERY_MEM,MEM_ZIP,PULL_EXISTS,FLOOKUP_UPDATE]
-    \\ rpt strip_tac
-    \\ match_mp_tac v_inv_tf_update_thm \\ asm_rewrite_tac []
-    \\ match_mp_tac (GEN_ALL v_inv_SUBMAP)
-    \\ goal_assum (first_x_assum o mp_then Any mp_tac)
-    \\ qexists_tac `tf`
-    \\ qexists_tac `f`
-    \\ rewrite_tac [SUBMAP_REFL]
-    \\ first_x_assum match_mp_tac
-    \\ asm_rewrite_tac [])
+    \\ full_simp_tac std_ss [EVERY2_EVERY,EVERY_MEM,MEM_ZIP,PULL_EXISTS]
+    \\ rpt strip_tac \\ res_tac \\ imp_res_tac heap_store_rel_v_inv)
   THEN1
    (full_simp_tac std_ss [EVERY2_EVERY,EVERY_MEM,MEM_ZIP,PULL_EXISTS]
     \\ `f SUBMAP f` by full_simp_tac std_ss [SUBMAP_REFL]
     \\ rpt strip_tac \\ res_tac
     \\ `MEM (EL n stack) (xs ++ stack)` by (rw [EL_MEM])
-    \\ match_mp_tac v_inv_tf_update_thm \\ asm_rewrite_tac []
     \\ match_mp_tac (GEN_ALL v_inv_SUBMAP)
     \\ goal_assum (first_x_assum o mp_then Any mp_tac)
     \\ fs [])
@@ -4280,67 +3692,52 @@ Proof
     \\ qpat_x_assum `EVERY2 PP zs l` MP_TAC
     \\ match_mp_tac EVERY2_IMP_EVERY2 \\ full_simp_tac (srw_ss()) []
     \\ rpt strip_tac \\ res_tac
-    \\ match_mp_tac v_inv_tf_update_thm \\ asm_rewrite_tac []
     \\ match_mp_tac (GEN_ALL v_inv_SUBMAP)
     \\ goal_assum (first_x_assum o mp_then Any mp_tac)
     \\ fs [])
   >~ [‘lookup n refs = SOME (Thunk ev thunk_v)’] >-
    (fs [ThunkBlock_def]
     \\ imp_res_tac heap_store_rel_lemma \\ full_simp_tac (srw_ss()) []
-    \\ match_mp_tac v_inv_tf_update_thm \\ asm_rewrite_tac []
     \\ match_mp_tac (GEN_ALL v_inv_SUBMAP)
     \\ goal_assum (first_x_assum o mp_then Any mp_tac)
     \\ fs [])
   >~ [‘lookup n refs = SOME (MutBlock mtag mfin ml mc mr)’] >-
    (full_simp_tac std_ss [BlockRep_def]
     \\ imp_res_tac heap_store_rel_lemma \\ full_simp_tac (srw_ss()) []
-    (* the new timestamp points at the freshly allocated cell a, which was
-       unused, so it cannot be an existing MutBlock's cell *)
-    \\ conj_tac
-    >- (strip_tac \\ gen_tac \\ Cases_on `x' = ts` \\ gvs [FAPPLY_FUPDATE_THM]
-        >- (CCONTR_TAC \\ gvs [isSomeDataElement_def])
-        \\ metis_tac [])
     \\ qpat_x_assum `EVERY2 PP zs _` MP_TAC
     \\ match_mp_tac EVERY2_IMP_EVERY2 \\ full_simp_tac (srw_ss()) []
     \\ rpt strip_tac \\ res_tac \\ rveq
-    \\ match_mp_tac v_inv_tf_update_thm \\ asm_rewrite_tac []
     \\ match_mp_tac (GEN_ALL v_inv_SUBMAP)
     \\ goal_assum (first_x_assum o mp_then Any mp_tac)
     \\ fs [])
 QED
 
 Theorem cons_thm_EMPTY:
-   abs_ml_inv conf stack refs (roots,heap:'a ml_heap,be,a,sp,sp1,gens) limit ts /\
+   abs_ml_inv conf stack refs (roots,heap:'a ml_heap,be,a,sp,sp1,gens) limit /\
     tag < dimword (:'a) DIV 4 ∧ ¬is_exn_tag tag ==>
-    abs_ml_inv conf ((Block 0 tag [])::stack) refs
-      (Data (Word (BlockNil tag))::roots,heap,be,a,sp,sp1,gens) limit ts
+    abs_ml_inv conf ((Block tag [])::stack) refs
+      (Data (Word (BlockNil tag))::roots,heap,be,a,sp,sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def] \\ rpt strip_tac
   \\ full_simp_tac std_ss [bc_stack_ref_inv_def,LIST_REL_def]
   \\ full_simp_tac (srw_ss()) [roots_ok_def,MEM]
   THEN1 (rw [] \\ fs [] \\ res_tac \\ fs [])
   \\ qexists_tac `f` \\ full_simp_tac std_ss []
-  \\ qexists_tac `tf` \\ full_simp_tac std_ss []
-  \\ fs [all_ts_cons,SUBSET_INSERT_RIGHT]
   \\ full_simp_tac (srw_ss()) [v_inv_def]
-  \\ conj_tac
-  >- (simp [all_vs_Block]
-      \\ gvs [blocks_unique_def]
-      \\ metis_tac [])
   \\ rpt strip_tac \\ sg `reachable_refs stack refs n` \\ res_tac
   \\ full_simp_tac std_ss [reachable_refs_def]
-  \\ Cases_on `x = Block 0 tag []` \\ full_simp_tac std_ss []
+  \\ Cases_on `x = Block tag []` \\ full_simp_tac std_ss []
   \\ full_simp_tac (srw_ss()) [get_refs_def] \\ metis_tac []
 QED
 
 Theorem cons_thm_empty_exn:
-  abs_ml_inv conf stack refs (roots,heap:'a ml_heap,be,a,sp,sp1,gens) limit ts ∧
+  abs_ml_inv conf stack refs (roots,heap:'a ml_heap,be,a,sp,sp1,gens) limit ∧
   0 < sp ∧ is_exn_tag tag ⇒
   ∃heap2.
     heap_store_unused_alt a (sp + sp1) (BlockRep tag []) heap = (heap2,T) ∧
-    abs_ml_inv conf (Block 0 tag []::stack) refs
+    abs_ml_inv conf (Block tag []::stack) refs
       (Pointer a (Word (ptr_bits conf tag 0))::roots,heap2,
-       be,a+1,sp-1,sp1,gens) limit ts
+       be,a+1,sp-1,sp1,gens) limit
 Proof
   rw [abs_ml_inv_def]
   \\ rpt_drule IMP_heap_store_unused_alt
@@ -4384,15 +3781,11 @@ Proof
     \\ fs [Abbr `new_prefix`, EVERY_APPEND, heap_expand_not_isRef,
       isRef_def, isMutTag_def])
   \\ drule_all heap_store_rel_bc_stack_ref_inv
-  \\ qpat_x_assum `bc_stack_ref_inv _ _ _ _ (roots,heap,be)` kall_tac
+  \\ qpat_x_assum `bc_stack_ref_inv _ _ _ (roots,heap,be)` kall_tac
   \\ rewrite_tac [bc_stack_ref_inv_def]
-  \\ disch_then (qx_choose_then `ref_map`
-    (qx_choose_then `stamp_map` strip_assume_tac))
-  \\ map_every qexists_tac [`ref_map`,`stamp_map`]
-  \\ simp [all_ts_cons, SUBSET_INSERT_RIGHT, v_inv_def, BlockRep_def]
-  \\ conj_tac
-  >- (
-    simp [all_vs_Block] \\ gvs [blocks_unique_def] \\ metis_tac [])
+  \\ disch_then (qx_choose_then `ref_map` strip_assume_tac)
+  \\ qexists_tac `ref_map`
+  \\ simp [v_inv_def, BlockRep_def]
   \\ rpt strip_tac
   \\ qpat_x_assum `∀n. reachable_refs stack refs n ∧ _ ⇒ _` match_mp_tac
   \\ gvs [reachable_refs_def, get_refs_def, SF SFY_ss]
@@ -4400,17 +3793,16 @@ QED
 
 Theorem cons_thm_boxed[local]:
   abs_ml_inv conf full_stack refs
-    (roots,heap:'a ml_heap,be,a,sp,sp1,gens) limit ts ∧
+    (roots,heap:'a ml_heap,be,a,sp,sp1,gens) limit ∧
   full_stack = xs ++ stack ∧ LENGTH xs < sp ∧
   (xs ≠ [] ∨ is_exn_tag tag) ⇒
   ∃rs roots2 heap2.
     roots = rs ++ roots2 ∧ LENGTH rs = LENGTH xs ∧
     heap_store_unused_alt a (sp + sp1) (BlockRep tag rs) heap = (heap2,T) ∧
-    abs_ml_inv conf (Block (if xs = [] then 0 else ts) tag xs::stack) refs
+    abs_ml_inv conf (Block tag xs::stack) refs
       (Pointer a (Word (ptr_bits conf tag (LENGTH xs)))::roots2,
        heap2,be,a + el_length (BlockRep tag rs),
        sp - el_length (BlockRep tag rs),sp1,gens) limit
-      (if xs = [] then ts else ts + 1)
 Proof
   Cases_on `xs = []` \\ simp []
   >- (
@@ -4421,21 +3813,8 @@ QED
 
 (* word64 *)
 
-Theorem blocks_unique_Word64:
-  blocks_unique ts (all_vs refs (ws ++ stack)) ⇒
-    blocks_unique ts (all_vs refs (Word64 w64::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem word64_alt_thm:
-  abs_ml_inv conf (ws ++ stack) refs (rs ++ roots,heap,be,a,sp,sp1,gens) limit ts ∧
+  abs_ml_inv conf (ws ++ stack) refs (rs ++ roots,heap,be,a,sp,sp1,gens) limit ∧
   LENGTH ws = LENGTH rs ∧
   (Word64Rep (:'a) w64 :'a ml_el) = DataElement [] len (Word64Tag,xs) ∧
    LENGTH xs < sp
@@ -4444,7 +3823,7 @@ Theorem word64_alt_thm:
     heap_store_unused_alt a (sp + sp1) (Word64Rep (:'a) w64) heap = (heap2,T) ∧
     abs_ml_inv conf (Word64 w64::stack) refs
       (Pointer a (Word 0w)::roots,heap2,
-       be,a + len + 1,sp - len - 1,sp1,gens) limit ts
+       be,a + len + 1,sp - len - 1,sp1,gens) limit
 Proof
   rw[abs_ml_inv_def]
   \\ qpat_abbrev_tac`wr = DataElement _ _ _`
@@ -4500,18 +3879,9 @@ Proof
     \\ fs [heap_split_def]
     \\ EVAL_TAC \\ rw [] \\ EVAL_TAC)
   \\ qexists_tac`f` \\ fs[]
-  \\ qexists_tac `DRESTRICT tf (all_ts refs stack)` \\ fs []
   \\ fs[isDataElement_def]
   \\ conj_tac
   >- fs[INJ_DEF]
-  \\ conj_tac
-  >- fs[INJ_DEF,DRESTRICT_DEF]
-  \\ conj_tac
-  >- (fs [all_ts_cons_no_block,DRESTRICT_DEF])
-  \\ conj_tac
-  >- (fs [all_ts_cons_no_block,DRESTRICT_DEF,SUBSET_DEF,IN_INTER])
-  \\ conj_tac
-  >- (drule blocks_unique_Word64 \\ gvs [])
   \\ conj_tac
   >- (
     simp[v_inv_def]
@@ -4519,15 +3889,7 @@ Proof
     \\ imp_res_tac LIST_REL_APPEND_IMP
     \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
     \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘stack’ \\ gvs []
-    \\ conj_tac
-    >- (match_mp_tac v_inv_SUBMAP \\ simp[])
-    >- (rw [] \\ ho_match_mp_tac MEM_in_all_ts
-       \\ qexists_tac `p_1` \\ rw []
-       \\ ho_match_mp_tac MEM_stack_all_vs
-       \\ drule MEM_ZIP2 \\ rw []
-       \\ rw [EL_MEM]))
+    \\ match_mp_tac v_inv_SUBMAP \\ simp[])
   \\ fs[reachable_refs_def,PULL_EXISTS]
   \\ rw[]
   >- fs[get_refs_def]
@@ -4544,17 +3906,7 @@ Proof
     \\ match_mp_tac EVERY2_MEM_MONO
     \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
     \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘stack’ \\ gvs []
-    \\ conj_tac
-    >- (match_mp_tac v_inv_SUBMAP \\ simp[])
-    \\ rw [] \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `p_2` \\ rw []
-    \\ rw [all_vs_def] \\ ntac 3 disj1_tac
-    \\ map_every qexists_tac [`n`,`l`] \\ rw []
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ drule MEM_ZIP2 \\ rw []
-    \\ rw [EL_MEM])
+    \\ match_mp_tac v_inv_SUBMAP \\ simp[])
   >- (
     fs[Bytes_def]
     \\ imp_res_tac heap_store_rel_lemma)
@@ -4562,61 +3914,28 @@ Proof
     fs[ThunkBlock_def]
     \\ imp_res_tac heap_store_rel_lemma
     \\ fs[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘stack’ \\ gvs []
-    \\ conj_tac
-    >- (match_mp_tac v_inv_SUBMAP \\ simp[])
-    \\ rw [] \\ ho_match_mp_tac MEM_in_all_ts
-    \\ first_x_assum $ irule_at Any
-    \\ rw [all_vs_def] \\ ntac 2 disj1_tac \\ disj2_tac
-    \\ goal_assum drule
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ rw [EL_MEM])
+    \\ match_mp_tac v_inv_SUBMAP \\ simp[])
   >- (
     fs[BlockRep_def]
     \\ imp_res_tac heap_store_rel_lemma
     \\ fs[]
-    (* tf only shrinks here, so the fresh-cell condition is inherited *)
-    \\ conj_tac
-    >- (rw [] \\ gvs [DRESTRICT_DEF] \\ metis_tac [])
     \\ match_mp_tac EVERY2_MEM_MONO
     \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
     \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘stack’ \\ gvs []
-    \\ conj_tac
-    >- (match_mp_tac v_inv_SUBMAP \\ simp[])
-    \\ rw [] \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `p_2` \\ rw []
-    \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-    \\ first_assum $ irule_at Any \\ ho_match_mp_tac MEM_v_all_vs
-    \\ drule MEM_ZIP2 \\ rw [] \\ metis_tac [MEM_EL_APPEND_MID])
+    \\ match_mp_tac v_inv_SUBMAP \\ simp[])
 QED
 
 (* bignum *)
 
-Theorem blocks_unique_Number:
-  blocks_unique ts (all_vs refs (ws ++ stack)) ⇒
-    blocks_unique ts (all_vs refs (Number i::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem bignum_alt_thm:
-  abs_ml_inv conf (ws ++ stack) refs (rs ++ roots,heap,be,a,sp,sp1,gens) limit ts ∧
+  abs_ml_inv conf (ws ++ stack) refs (rs ++ roots,heap,be,a,sp,sp1,gens) limit ∧
   LENGTH ws = LENGTH rs ∧ ¬small_int (dimindex (:α)) i ∧
   (Bignum i :α ml_el) = DataElement [] len (tag,xs) ∧
   LENGTH xs < sp ⇒
   ∃heap2.
     heap_store_unused_alt a (sp+sp1) (Bignum i) heap = (heap2,T) ∧
     abs_ml_inv conf (Number i::stack) refs
-      (Pointer a (Word (0w:α word))::roots,heap2,be,a+len+1,sp-len-1,sp1,gens) limit ts
+      (Pointer a (Word (0w:α word))::roots,heap2,be,a+len+1,sp-len-1,sp1,gens) limit
 Proof
   rw[abs_ml_inv_def]
   \\ qmatch_assum_abbrev_tac`br = DataElement _ _ _`
@@ -4674,18 +3993,9 @@ Proof
     \\ fs [heap_split_def]
     \\ EVAL_TAC \\ rw [] \\ EVAL_TAC \\ fs [])
   \\ qexists_tac`f` \\ fs[]
-  \\ qexists_tac `DRESTRICT tf (all_ts refs stack)` \\ fs []
   \\ fs[isDataElement_def]
   \\ conj_tac
   >- fs[INJ_DEF]
-  \\ conj_tac
-  >- fs[INJ_DEF,DRESTRICT_DEF]
-  \\ conj_tac
-  >- (fs [all_ts_cons_no_block,DRESTRICT_DEF])
-  \\ conj_tac
-  >- (fs [all_ts_cons_no_block,DRESTRICT_DEF,SUBSET_DEF,IN_INTER])
-  \\ conj_tac
-  >- (drule blocks_unique_Number \\ gvs [])
   \\ conj_tac
   >- (
     simp[v_inv_def]
@@ -4693,15 +4003,7 @@ Proof
     \\ imp_res_tac LIST_REL_APPEND_IMP
     \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
     \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘stack’ \\ gvs []
-    \\ conj_tac
-    >- (match_mp_tac v_inv_SUBMAP \\ simp[])
-    >- (rw [] \\ ho_match_mp_tac MEM_in_all_ts
-       \\ qexists_tac `p_1` \\ rw []
-       \\ ho_match_mp_tac MEM_stack_all_vs
-       \\ drule MEM_ZIP2 \\ rw []
-       \\ rw [EL_MEM]))
+    \\ match_mp_tac v_inv_SUBMAP \\ simp[])
   \\ fs[reachable_refs_def,PULL_EXISTS]
   \\ rw[]
   >- fs[get_refs_def]
@@ -4718,17 +4020,7 @@ Proof
     \\ match_mp_tac EVERY2_MEM_MONO
     \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
     \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘stack’ \\ gvs []
-    \\ conj_tac
-    >- (match_mp_tac v_inv_SUBMAP \\ simp[])
-    \\ rw [] \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `p_2` \\ rw []
-    \\ rw [all_vs_def] \\ ntac 3 disj1_tac
-    \\ map_every qexists_tac [`n`,`l`] \\ rw []
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ drule MEM_ZIP2 \\ rw []
-    \\ rw [EL_MEM])
+    \\ match_mp_tac v_inv_SUBMAP \\ simp[])
   >- (
     fs[Bytes_def]
     \\ imp_res_tac heap_store_rel_lemma)
@@ -4736,42 +4028,22 @@ Proof
     fs[ThunkBlock_def]
     \\ imp_res_tac heap_store_rel_lemma
     \\ fs[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘stack’ \\ gvs []
-    \\ conj_tac
-    >- (match_mp_tac v_inv_SUBMAP \\ simp[])
-    \\ rw [] \\ ho_match_mp_tac MEM_in_all_ts
-    \\ first_x_assum $ irule_at Any
-    \\ rw [all_vs_def] \\ ntac 2 disj1_tac \\ disj2_tac
-    \\ goal_assum drule
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ rw [EL_MEM])
+    \\ match_mp_tac v_inv_SUBMAP \\ simp[])
   >- (
     fs[BlockRep_def]
     \\ imp_res_tac heap_store_rel_lemma
     \\ fs[]
-    (* tf only shrinks here, so the fresh-cell condition is inherited *)
-    \\ conj_tac
-    >- (rw [] \\ gvs [DRESTRICT_DEF] \\ metis_tac [])
     \\ match_mp_tac EVERY2_MEM_MONO
     \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
     \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘stack’ \\ gvs []
-    \\ conj_tac
-    >- (match_mp_tac v_inv_SUBMAP \\ simp[])
-    \\ rw [] \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `p_2` \\ rw []
-    \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-    \\ first_assum $ irule_at Any \\ ho_match_mp_tac MEM_v_all_vs
-    \\ drule MEM_ZIP2 \\ rw [] \\ metis_tac [MEM_EL_APPEND_MID])
+    \\ match_mp_tac v_inv_SUBMAP \\ simp[])
 QED
 
 (* update ref *)
 
 Theorem ref_edge_ValueArray[local]:
   ref_edge (insert ptr (ValueArray xs) refs) x y =
-    if x = ptr then MEM y (get_refs (Block 0 ARB xs))
+    if x = ptr then MEM y (get_refs (Block ARB xs))
                else ref_edge refs x y
 Proof
   simp_tac std_ss [FUN_EQ_THM,ref_edge_def] \\ rpt strip_tac
@@ -4782,7 +4054,7 @@ QED
 
 Theorem ref_edge_Thunk[local]:
   ref_edge (insert ptr (Thunk ev v) refs) x y =
-    if x = ptr then MEM y (get_refs (Block 0 ARB [v]))
+    if x = ptr then MEM y (get_refs (Block ARB [v]))
                else ref_edge refs x y
 Proof
   simp_tac std_ss [FUN_EQ_THM,ref_edge_def] \\ rpt strip_tac
@@ -4796,7 +4068,7 @@ Theorem reachable_refs_UPDATE[local]:
     reachable_refs (xs ++ RefPtr b ptr::stack) refs n
 Proof
   full_simp_tac std_ss [reachable_refs_def] \\ rpt strip_tac
-  \\ Cases_on `?m. MEM m (get_refs (Block 0 ARB xs)) /\
+  \\ Cases_on `?m. MEM m (get_refs (Block ARB xs)) /\
         RTC (ref_edge refs) m n` THEN1
    (full_simp_tac std_ss [get_refs_def,MEM_FLAT,MEM_MAP]
     \\ srw_tac [] [] \\ metis_tac [])
@@ -4821,7 +4093,7 @@ Theorem reachable_refs_Thunk_UPDATE[local]:
     reachable_refs (v::RefPtr b ptr::stack) refs n
 Proof
   full_simp_tac std_ss [reachable_refs_def] \\ rpt strip_tac
-  \\ Cases_on `?m. MEM m (get_refs (Block 0 ARB [v])) /\
+  \\ Cases_on `?m. MEM m (get_refs (Block ARB [v])) /\
         RTC (ref_edge refs) m n` THEN1
    (full_simp_tac std_ss [get_refs_def,MEM_FLAT,MEM_MAP]
     \\ gvs [] \\ metis_tac [])
@@ -4884,10 +4156,10 @@ Proof
 QED
 
 Theorem v_inv_ByteArray_insert_lemma:
-  ∀ck v1 refs y f tf heap.
-    v_inv conf v1 refs (y,f,tf,heap) ∧
+  ∀ck v1 refs y f heap.
+    v_inv conf v1 refs (y,f,heap) ∧
       (ptr ∈ domain refs ⇒ ∃a b. lookup ptr refs = SOME (ByteArray a b)) ⇒
-        v_inv_ck ck conf v1 (insert ptr (ByteArray fl xs) refs) (y,f,tf,heap)
+        v_inv_ck ck conf v1 (insert ptr (ByteArray fl xs) refs) (y,f,heap)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -4901,6 +4173,8 @@ Proof
       \\ Cases_on ‘is_exn_tag block_tag’ \\ gvs [])
     \\ gvs []
     \\ irule_at Any EQ_REFL \\ gvs []
+    \\ reverse conj_tac
+    >- (strip_tac \\ drule_at Any open_mut_cell_insert \\ gvs [])
     \\ gvs [LIST_REL_EL_EQN] \\ rw [])
   >- (
     gvs [lookup_insert]
@@ -4922,10 +4196,10 @@ Proof
 QED
 
 Theorem v_inv_ByteArray_insert:
-  ∀conf v1 refs v2 f tf heap ptr fl xs.
-    v_inv conf v1 refs (v2,f,tf,heap) ∧
+  ∀conf v1 refs v2 f heap ptr fl xs.
+    v_inv conf v1 refs (v2,f,heap) ∧
     (ptr ∈ domain refs ⇒ ∃a b. lookup ptr refs = SOME (ByteArray a b)) ⇒
-      v_inv conf v1 (insert ptr (ByteArray fl xs) refs) (v2,f,tf,heap)
+      v_inv conf v1 (insert ptr (ByteArray fl xs) refs) (v2,f,heap)
 Proof
   metis_tac [v_inv_eq, v_inv_ByteArray_insert_lemma]
 QED
@@ -5027,10 +4301,10 @@ Proof
 QED
 
 Theorem v_inv_Ref_lemma[local]:
-  ∀ck w refs x f tf heap.
-    v_inv conf w refs (x,f,tf,heap) ∧
+  ∀ck w refs x f heap.
+    v_inv conf w refs (x,f,heap) ∧
     RefBlock_inv heap heap2 ⇒
-      v_inv_ck ck conf w refs (x,f,tf,heap) = v_inv_ck ck conf w refs (x,f,tf,heap2)
+      v_inv_ck ck conf w refs (x,f,heap) = v_inv_ck ck conf w refs (x,f,heap2)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -5122,11 +4396,11 @@ QED
 
 Theorem v_inv_Ref[local]:
   RefBlock_inv heap heap2 ==>
-    !x h f tf. (v_inv conf x refs (h,f,tf,heap2) =
-                v_inv conf x refs (h,f,tf,heap))
+    !x h f. (v_inv conf x refs (h,f,heap2) =
+                v_inv conf x refs (h,f,heap))
 Proof
   rw []
-  \\ Cases_on ‘v_inv conf x refs (h,f,tf,heap)’ \\ gvs []
+  \\ Cases_on ‘v_inv conf x refs (h,f,heap)’ \\ gvs []
   >- (drule v_inv_Ref_lemma \\ gvs [v_inv_eq])
   \\ strip_tac
   \\ drule v_inv_Ref_lemma \\ gvs []
@@ -5135,11 +4409,11 @@ Proof
 QED
 
 Theorem v_inv_ValueArray_insert_lemma:
-  ∀ck v1 refs y f tf heap.
-    v_inv conf v1 refs (y,f,tf,heap) ∧
+  ∀ck v1 refs y f heap.
+    v_inv conf v1 refs (y,f,heap) ∧
       RefBlock_inv heap heap2 ∧
       (ptr ∈ domain refs ⇒ ∃as. lookup ptr refs = SOME (ValueArray as)) ⇒
-        v_inv_ck ck conf v1 (insert ptr (ValueArray xs) refs) (y,f,tf,heap)
+        v_inv_ck ck conf v1 (insert ptr (ValueArray xs) refs) (y,f,heap)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -5152,6 +4426,8 @@ Proof
       qmatch_goalsub_rename_tac ‘is_exn_tag block_tag’
       \\ Cases_on ‘is_exn_tag block_tag’ \\ gvs [])
     \\ irule_at Any EQ_REFL \\ gvs []
+    \\ reverse conj_tac
+    >- (strip_tac \\ drule_at Any open_mut_cell_insert \\ gvs [])
     \\ gvs [LIST_REL_EL_EQN])
   >- (gvs [lookup_insert] \\ IF_CASES_TAC \\ gvs []
       \\ Cases_on `lookup n refs` \\ gvs [domain_lookup])
@@ -5169,11 +4445,11 @@ Proof
 QED
 
 Theorem v_inv_ValueArray_insert:
-  ∀conf v1 refs v2 f tf heap ptr xs heap2.
+  ∀conf v1 refs v2 f heap ptr xs heap2.
     RefBlock_inv heap heap2 ∧
-    v_inv conf v1 refs (v2,f,tf,heap) ∧
+    v_inv conf v1 refs (v2,f,heap) ∧
     (ptr ∈ domain refs ⇒ ∃as. lookup ptr refs = SOME (ValueArray as)) ⇒
-      v_inv conf v1 (insert ptr (ValueArray xs) refs) (v2,f,tf,heap2)
+      v_inv conf v1 (insert ptr (ValueArray xs) refs) (v2,f,heap2)
 Proof
   metis_tac [v_inv_eq, v_inv_ValueArray_insert_lemma, v_inv_Ref]
 QED
@@ -5182,10 +4458,10 @@ QED
    way v_inv inspects refs is through a RefPtr, and those are confined to
    FDOM f, which sits inside domain refs *)
 Theorem v_inv_MutBlock_insert_lemma:
-  !ck v1 refs y f tf heap.
-    v_inv conf v1 refs (y,f,tf,heap) /\
+  !ck v1 refs y f heap.
+    v_inv conf v1 refs (y,f,heap) /\
     ~(ptr IN domain refs) /\ FDOM f SUBSET domain refs ==>
-      v_inv_ck ck conf v1 (insert ptr (MutBlock tag fin l cv r) refs) (y,f,tf,heap)
+      v_inv_ck ck conf v1 (insert ptr (MutBlock tag fin l cv r) refs) (y,f,heap)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -5198,7 +4474,9 @@ Proof
     >- (
       qmatch_goalsub_rename_tac ‘is_exn_tag block_tag’
       \\ Cases_on ‘is_exn_tag block_tag’ \\ gvs [])
-    \\ irule_at Any EQ_REFL \\ gvs [LIST_REL_EL_EQN])
+    \\ irule_at Any EQ_REFL \\ gvs [LIST_REL_EL_EQN]
+    \\ strip_tac \\ drule_at Any open_mut_cell_insert_fresh
+    \\ gvs [SUBSET_DEF] \\ metis_tac [])
   \\ `n <> ptr` by
        (CCONTR_TAC \\ gvs [] \\ gvs [SUBSET_DEF,domain_lookup] \\ res_tac \\ gvs [])
   \\ gvs [lookup_insert]
@@ -5207,10 +4485,10 @@ Proof
 QED
 
 Theorem v_inv_MutBlock_insert:
-  !conf v1 refs v2 f tf heap ptr tag fin l cv r.
-    v_inv conf v1 refs (v2,f,tf,heap) /\
+  !conf v1 refs v2 f heap ptr tag fin l cv r.
+    v_inv conf v1 refs (v2,f,heap) /\
     ~(ptr IN domain refs) /\ FDOM f SUBSET domain refs ==>
-      v_inv conf v1 (insert ptr (MutBlock tag fin l cv r) refs) (v2,f,tf,heap)
+      v_inv conf v1 (insert ptr (MutBlock tag fin l cv r) refs) (v2,f,heap)
 Proof
   metis_tac [v_inv_eq, v_inv_MutBlock_insert_lemma]
 QED
@@ -5219,11 +4497,11 @@ QED
    dest_thunk sends every MutBlock to NotThunk.  Flipping the flag therefore
    preserves v_inv -- this is what makes FinaliseCons a no-op at word level. *)
 Theorem v_inv_MutBlock_fin_lemma[local]:
-  !ck v1 refs y f tf heap.
-    v_inv conf v1 refs (y,f,tf,heap) /\
-    lookup ptr refs = SOME (MutBlock tag fin1 ll cv rr) ==>
+  !ck v1 refs y f heap.
+    v_inv conf v1 refs (y,f,heap) /\
+    lookup ptr refs = SOME (MutBlock tag fin1 ll cv rr) /\ (fin1 ==> fin2) ==>
       v_inv_ck ck conf v1 (insert ptr (MutBlock tag fin2 ll cv rr) refs)
-        (y,f,tf,heap)
+        (y,f,heap)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -5236,7 +4514,9 @@ Proof
     >- (
       qmatch_goalsub_rename_tac ‘is_exn_tag block_tag’
       \\ Cases_on ‘is_exn_tag block_tag’ \\ gvs [])
-    \\ irule_at Any EQ_REFL \\ gvs [LIST_REL_EL_EQN])
+    \\ irule_at Any EQ_REFL \\ gvs [LIST_REL_EL_EQN]
+    \\ strip_tac \\ drule_at Any open_mut_cell_insert \\ gvs []
+    \\ Cases_on `fin1` \\ gvs [])
   \\ gvs [lookup_insert]
   \\ gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert]
   \\ rw [] \\ gvs []
@@ -5246,64 +4526,19 @@ QED
 (* bound variables deliberately avoid the names used at the use sites, so that
    irule/MATCH_MP_TAC does not fail on a free/bound name clash *)
 Theorem v_inv_MutBlock_fin:
-  !cnf vv rfs yy ff tff hp pp tg b1 b2 l1 c1 r1.
-    v_inv cnf vv rfs (yy,ff,tff,hp) /\
-    lookup pp rfs = SOME (MutBlock tg b1 l1 c1 r1) ==>
-      v_inv cnf vv (insert pp (MutBlock tg b2 l1 c1 r1) rfs) (yy,ff,tff,hp)
+  !cnf vv rfs yy ff hp pp tg b1 b2 l1 c1 r1.
+    v_inv cnf vv rfs (yy,ff,hp) /\
+    lookup pp rfs = SOME (MutBlock tg b1 l1 c1 r1) /\ (b1 ==> b2) ==>
+      v_inv cnf vv (insert pp (MutBlock tg b2 l1 c1 r1) rfs) (yy,ff,hp)
 Proof
   metis_tac [v_inv_eq, v_inv_MutBlock_fin_lemma]
 QED
 
 (* ---- MutCons: the Cons allocation, but the value handed back is a fresh ref *)
 
-Theorem all_ts_SUBSET_gen[local]:
-  (!x. ((?n r'. lookup n refs1 = SOME r' /\ find_ref r' x) \/ MEM x stack1) ==>
-       ((?n r'. lookup n refs2 = SOME r' /\ find_ref r' x) \/ MEM x stack2)) ==>
-  all_ts refs1 stack1 SUBSET all_ts refs2 stack2
-Proof
-  rw [all_ts_def, SUBSET_DEF] \\ metis_tac []
-QED
-
-(* like all_ts_SUBSET_gen, but the witness on the right may be a different
-   value, as long as it carries the timestamp -- needed when a value only
-   survives inside a newly built Block *)
-Theorem all_ts_SUBSET_ts[local]:
-  (!x t. (((?n r'. lookup n refs1 = SOME r' /\ find_ref r' x) \/ MEM x stack1) /\
-          MEM t (v_all_ts x)) ==>
-         ?x'. ((?n r'. lookup n refs2 = SOME r' /\ find_ref r' x') \/
-               MEM x' stack2) /\ MEM t (v_all_ts x')) ==>
-  all_ts refs1 stack1 SUBSET all_ts refs2 stack2
-Proof
-  rw [all_ts_def, SUBSET_DEF] \\ metis_tac []
-QED
-
-Theorem all_ts_mutcons[local]:
-  ptr NOTIN domain refs ==>
-  all_ts refs ((l ++ [c] ++ r) ++ stack) SUBSET
-  all_ts (insert ptr (MutBlock tag F l c r) refs) (RefPtr F ptr::stack)
-Proof
-  strip_tac \\ irule all_ts_SUBSET_gen \\ rw []
-  \\ TRY (disj1_tac \\ qexists_tac `ptr` \\ gvs [lookup_insert] \\ NO_TAC)
-  \\ TRY (disj1_tac \\ qexists_tac `n` \\ gvs [lookup_insert]
-          \\ IF_CASES_TAC \\ gvs [domain_lookup] \\ NO_TAC)
-  \\ gvs []
-QED
-
-Theorem blocks_unique_mutcons[local]:
-  blocks_unique ts (all_vs refs ((l ++ [c] ++ r) ++ stack)) ==>
-  blocks_unique ts
-    (all_vs (insert ptr (MutBlock tag F l c r) refs) (RefPtr F ptr::stack))
-Proof
-  simp [blocks_unique_def] \\ strip_tac \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem ref_edge_MutBlock[local]:
   ref_edge (insert ptr (MutBlock tag fin l c r) refs) x y =
-    if x = ptr then MEM y (get_refs (Block 0 ARB (l ++ [c] ++ r)))
+    if x = ptr then MEM y (get_refs (Block ARB (l ++ [c] ++ r)))
                else ref_edge refs x y
 Proof
   simp_tac std_ss [FUN_EQ_THM,ref_edge_def] \\ rpt strip_tac
@@ -5319,7 +4554,7 @@ Theorem reachable_refs_MutCons_lemma[local]:
     RTC (ref_edge (insert ptr (MutBlock tag F l c r) refs)) r1 n ==>
     n <> ptr ==>
     RTC (ref_edge refs) r1 n \/
-    ?s. MEM s (get_refs (Block 0 ARB (l ++ [c] ++ r))) /\ RTC (ref_edge refs) s n
+    ?s. MEM s (get_refs (Block ARB (l ++ [c] ++ r))) /\ RTC (ref_edge refs) s n
 Proof
   ho_match_mp_tac RTC_INDUCT \\ rw []
   \\ gvs [ref_edge_MutBlock]
@@ -5348,20 +4583,23 @@ QED
 (* lifting a v_inv across the MutCons allocation: refs gains a fresh ref and f
    gains its binding, and the heap only grew *)
 Theorem v_inv_MutCons_step[local]:
-  v_inv conf v refs (y,f,tf,heap) /\ ~(ptr IN domain refs) /\
-  FDOM f SUBSET domain refs /\ heap_store_rel heap heap2 ==>
+  v_inv conf v refs (y,f,heap) /\ ~(ptr IN domain refs) /\
+  FDOM f SUBSET domain refs /\ heap_store_rel heap heap2 /\
+  ~isSomeDataElement (heap_lookup a heap) ==>
     v_inv conf v (insert ptr (MutBlock tag F l c r) refs)
-      (y,f |+ (ptr,a),tf,heap2)
+      (y,f |+ (ptr,a),heap2)
 Proof
   rpt strip_tac
   \\ `~(ptr IN FDOM f)` by (full_simp_tac (srw_ss()) [SUBSET_DEF] \\ metis_tac [])
   \\ `f SUBMAP (f |+ (ptr,a))` by
        (full_simp_tac (srw_ss()) [SUBMAP_DEF,FAPPLY_FUPDATE_THM] \\ metis_tac [])
-  \\ `v_inv conf v (insert ptr (MutBlock tag F l c r) refs) (y,f,tf,heap)` by
+  \\ `v_inv conf v (insert ptr (MutBlock tag F l c r) refs) (y,f,heap)` by
        (irule v_inv_MutBlock_insert \\ full_simp_tac std_ss [])
   \\ match_mp_tac (GEN_ALL v_inv_SUBMAP)
   \\ first_assum $ irule_at Any
   \\ full_simp_tac std_ss [SUBMAP_REFL]
+  \\ rw [open_mut_cell_def, FAPPLY_FUPDATE_THM]
+  \\ Cases_on `k = ptr` \\ gvs [] \\ metis_tac []
 QED
 
 Theorem take_el_drop[local]:
@@ -5386,11 +4624,10 @@ Proof
 QED
 
 (* mirrors cons_thm_alt: the allocation is the Cons allocation, but the value
-   handed back is a RefPtr into refs, so f (not tf) gains a binding and no
-   timestamp is consumed *)
+   handed back is a RefPtr into refs, so f gains a binding *)
 Theorem mutcons_thm_alt[local]:
   abs_ml_inv conf (l ++ [c] ++ r ++ stack) refs
-             (roots,heap,be,a,sp,sp1,gens) limit ts /\
+             (roots,heap,be,a,sp,sp1,gens) limit /\
   LENGTH (l ++ [c] ++ r) < sp /\ ptr NOTIN domain refs /\
   (!gs. conf.gc_kind <> Generational gs) ==>
   ?rs roots2 heap2.
@@ -5400,7 +4637,7 @@ Theorem mutcons_thm_alt[local]:
       (insert ptr (MutBlock tag F l c r) refs)
       (Pointer a (Word (ptr_bits conf tag (LENGTH (l ++ [c] ++ r))))::roots2,
        heap2,be,a+el_length (BlockRep tag rs),
-       sp-el_length (BlockRep tag rs),sp1,gens) limit ts
+       sp-el_length (BlockRep tag rs),sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def]
   \\ rpt strip_tac \\ full_simp_tac std_ss [bc_stack_ref_inv_def,LIST_REL_def]
@@ -5426,7 +4663,7 @@ Proof
   \\ strip_tac THEN1
    (fs [gc_kind_inv_def] \\ Cases_on `conf.gc_kind` \\ fs [])
   \\ strip_tac THEN1 (full_simp_tac std_ss [el_length_def,BlockRep_def] \\ fs [])
-  \\ qexists_tac `f |+ (ptr,a)` \\ qexists_tac `tf`
+  \\ qexists_tac `f |+ (ptr,a)`
   \\ `~(ptr IN FDOM f)` by (full_simp_tac (srw_ss()) [SUBSET_DEF] \\ metis_tac [])
   \\ conj_tac THEN1
    (qpat_x_assum `INJ ($' f) (FDOM f) _` mp_tac
@@ -5434,14 +4671,6 @@ Proof
     \\ simp_tac (srw_ss()) [FAPPLY_FUPDATE_THM]
     \\ metis_tac [])
   \\ conj_tac THEN1 (fs [SUBSET_DEF, sptreeTheory.domain_insert] \\ metis_tac [])
-  \\ conj_tac THEN1
-   (match_mp_tac INJ_SUBSET
-    \\ FIRST_ASSUM (match_exists_tac o concl)
-    \\ fs [SUBSET_DEF])
-  \\ conj_tac THEN1
-   (irule SUBSET_TRANS \\ irule_at Any all_ts_mutcons \\ simp [])
-  \\ conj_tac THEN1 fs []
-  \\ conj_tac THEN1 (irule blocks_unique_mutcons \\ simp [])
   \\ conj_tac THEN1
    (conj_tac
     THEN1 (simp [v_inv_def, lookup_insert, ref_ptr_annot_def, FAPPLY_FUPDATE_THM]
@@ -5452,9 +4681,6 @@ Proof
   \\ Cases_on `n = ptr`
   THEN1
    (gvs [bc_ref_inv_def, FLOOKUP_UPDATE, lookup_insert]
-    \\ conj_tac
-    THEN1 (CCONTR_TAC \\ gvs [] \\ qpat_x_assum `INJ ($' tf) _ _` mp_tac
-           \\ simp [INJ_DEF] \\ metis_tac [])
     \\ qexists_tac `ys1` \\ gvs []
     \\ fs [LIST_REL_EL_EQN] \\ rw []
     \\ first_x_assum drule \\ strip_tac
@@ -5491,7 +4717,7 @@ Proof
 QED
 
 Theorem mutcons_thm[local]:
-  abs_ml_inv conf (xs ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts /\
+  abs_ml_inv conf (xs ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit /\
   LENGTH xs < sp /\ index < LENGTH xs /\ ptr NOTIN domain refs /\
   (!gs. conf.gc_kind <> Generational gs) ==>
   ?rs roots2 heap2.
@@ -5502,13 +4728,13 @@ Theorem mutcons_thm[local]:
                                   (DROP (index+1) xs)) refs)
       (Pointer a (Word (ptr_bits conf tag (LENGTH xs)))::roots2,
        heap2,be,a+el_length (BlockRep tag rs),
-       sp-el_length (BlockRep tag rs),sp1,gens) limit ts
+       sp-el_length (BlockRep tag rs),sp1,gens) limit
 Proof
   rpt strip_tac
   \\ drule_then assume_tac take_el_drop
   \\ `abs_ml_inv conf
         (TAKE index xs ++ [EL index xs] ++ DROP (index+1) xs ++ stack) refs
-        (roots,heap,be,a,sp,sp1,gens) limit ts` by asm_rewrite_tac []
+        (roots,heap,be,a,sp,sp1,gens) limit` by asm_rewrite_tac []
   \\ drule mutcons_thm_alt
   \\ asm_rewrite_tac []
   \\ disch_then (qspecl_then [`tag`,`ptr`] mp_tac)
@@ -5598,21 +4824,21 @@ Proof
 QED
 
 Theorem v_inv_Thunk_insert_lemma[local]:
-  ∀ck v1 refs x f tf heap ptr v y q.
-    v_inv conf v1 refs (x,f,tf,heap) ∧
+  ∀ck v1 refs x f heap ptr v y q.
+    v_inv conf v1 refs (x,f,heap) ∧
     INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
     ptr ∈ FDOM f ∧
     lookup ptr refs = SOME (Thunk NotEvaluated v) ∧
     heap_lookup (f ' ptr) heap = SOME (ThunkBlock NotEvaluated y) ∧
-    v_inv conf v refs (y,f,tf,heap) ∧
+    v_inv conf v refs (y,f,heap) ∧
     (ev = Evaluated ⇒ dest_thunk h refs = NotThunk) ∧
     heap_store (f ' ptr) [ThunkBlock ev q] heap = (heap2,T) ∧
     heap_lookup (f ' ptr) heap2 = SOME (ThunkBlock ev q) ∧
     (∀m x.
        m ≠ f⟨ptr⟩ ∧ heap_lookup m heap = SOME x ⇒
        heap_lookup m heap2 = SOME x) ∧
-    v_inv conf h refs (q,f,tf,heap) ⇒
-      v_inv_ck ck conf v1 (insert ptr (Thunk ev h) refs) (x,f,tf,heap2)
+    v_inv conf h refs (q,f,heap) ⇒
+      v_inv_ck ck conf v1 (insert ptr (Thunk ev h) refs) (x,f,heap2)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -5633,7 +4859,7 @@ Proof
       \\ Cases_on ‘is_exn_tag block_tag’ \\ gvs []
       \\ first_x_assum irule \\ gvs []
       \\ CCONTR_TAC \\ gvs [ThunkBlock_def, BlockRep_def])
-    \\ irule_at Any EQ_REFL \\ gvs []
+    \\ irule_at Any EQ_REFL \\ gvs [open_mut_cell_insert_not]
     \\ reverse $ rw []
     >- (
       first_x_assum irule \\ gvs []
@@ -5773,30 +4999,15 @@ Proof
   \\ asm_exists_tac \\ fs []
 QED
 
-Theorem blocks_unique_update_ref:
-  blocks_unique ts (all_vs refs (xs ++ RefPtr b ptr::stack)) ⇒
-    blocks_unique ts
-      (all_vs (insert ptr (ValueArray xs) refs)
-         (xs ++ RefPtr b ptr::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def, lookup_insert, AllCaseEqs()]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem update_ref_thm:
    abs_ml_inv conf (xs ++ (RefPtr b ptr)::stack) refs
-    (roots,heap,be,a,sp,sp1,gens) limit ts /\
+    (roots,heap,be,a,sp,sp1,gens) limit /\
     (lookup ptr refs = SOME (ValueArray xs1)) /\ (LENGTH xs = LENGTH xs1) ==>
     ?p rs roots2 heap2 u.
       (roots = rs ++ Pointer p u :: roots2) /\
       (heap_store p [RefBlock rs] heap = (heap2,T)) /\
       abs_ml_inv conf (xs ++ (RefPtr b ptr)::stack) (insert ptr (ValueArray xs) refs)
-        (roots,heap2,be,a,sp,sp1,gens) limit ts
+        (roots,heap2,be,a,sp,sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def]
   \\ rpt strip_tac \\ full_simp_tac std_ss [bc_stack_ref_inv_def]
@@ -5858,30 +5069,16 @@ Proof
     \\ res_tac \\ full_simp_tac (srw_ss()) [isRefBlock_def,RefBlock_def]
     \\ imp_res_tac data_up_to_heap_store \\ fs [])
   \\ qexists_tac `f` \\ full_simp_tac std_ss []
-  \\ qexists_tac `DRESTRICT tf (all_ts (insert ptr (ValueArray xs) refs) (xs ++ RefPtr b ptr::stack))`
   \\ full_simp_tac std_ss []
   \\ MP_TAC v_inv_Ref
   \\ full_simp_tac std_ss [] \\ rpt strip_tac
   THEN1 (fs [SUBSET_DEF])
-  THEN1 (fs [INJ_DEF,DRESTRICT_DEF])
-  THEN1 (fs [SUBSET_DEF,DRESTRICT_DEF])
-  THEN1 (fs [SUBSET_DEF,DRESTRICT_DEF,SUBSET_DEF,IN_INTER])
-  THEN1 (drule blocks_unique_update_ref \\ gvs [])
   >- (match_mp_tac EVERY2_MEM_MONO
      \\ imp_res_tac LIST_REL_APPEND_IMP
      \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
      \\ simp[FORALL_PROD] \\ rw[]
-     \\ ho_match_mp_tac v_inv_tf_restrict
-     \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-     >- metis_tac [v_inv_ValueArray_insert]
-     >- (
-       ho_match_mp_tac MEM_in_all_ts
-       \\ qexists_tac `p_1` \\ rw []
-       \\ ho_match_mp_tac MEM_stack_all_vs
-       \\ qmatch_asmsub_abbrev_tac `MEM (_,_) (ZIP (l,_))`
-       \\ drule MEM_ZIP2 \\ rw []
-       \\ rw [EL_MEM])
-     >- gvs [all_ts_append])
+     \\ gvs [] \\ rw []
+     \\ metis_tac [v_inv_ValueArray_insert])
   \\ `reachable_refs (xs ++ RefPtr b ptr::stack) refs n`
         by imp_res_tac reachable_refs_UPDATE
   \\ Cases_on `n = ptr` \\ full_simp_tac (srw_ss()) [bc_ref_inv_def] THEN1
@@ -5891,17 +5088,8 @@ Proof
     \\ imp_res_tac LIST_REL_APPEND_IMP
     \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
     \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘RefPtr b n::stack’ \\ gvs [] \\ rw []
-    >- metis_tac [v_inv_ValueArray_insert]
-    >- (
-      ho_match_mp_tac MEM_in_all_ts
-      \\ qexists_tac `p_2` \\ rw []
-      \\ ho_match_mp_tac MEM_stack_all_vs
-      \\ qmatch_asmsub_abbrev_tac `MEM (_,_) (ZIP (l,_))`
-      \\ drule MEM_ZIP2 \\ rw []
-      \\ rw [EL_MEM])
-    >- gvs [all_ts_append]) \\ res_tac
+    \\ gvs [] \\ rw []
+    \\ metis_tac [v_inv_ValueArray_insert]) \\ res_tac
   \\ Cases_on `FLOOKUP f n` \\ full_simp_tac (srw_ss()) []
   \\ Cases_on `lookup n refs` \\ full_simp_tac (srw_ss()) []
   \\ full_simp_tac (srw_ss()) [FLOOKUP_DEF,FAPPLY_FUPDATE_THM,lookup_insert] \\ rw []
@@ -5912,19 +5100,8 @@ Proof
         \\ imp_res_tac LIST_REL_APPEND_IMP
         \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
         \\ simp[FORALL_PROD] \\ rw[]
-        \\ ho_match_mp_tac v_inv_tf_restrict
-        \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-        >- metis_tac [v_inv_ValueArray_insert]
-        >- (
-          ho_match_mp_tac MEM_in_all_ts
-          \\ qexists_tac `p_2` \\ rw []
-          \\ rw [all_vs_def] \\ ntac 3 disj1_tac
-          \\ map_every qexists_tac [`n`,`l`]
-          \\ rw [lookup_insert]
-          \\ ho_match_mp_tac MEM_v_all_vs
-          \\ drule MEM_ZIP2 \\ rw []
-          \\ rw [EL_MEM])
-        >- gvs [all_ts_append]))
+        \\ gvs [] \\ rw []
+        \\ metis_tac [v_inv_ValueArray_insert]))
   >- (full_simp_tac (srw_ss()) [INJ_DEF] \\ metis_tac [])
   >- (
     qexists `z` \\ conj_tac
@@ -5936,58 +5113,16 @@ Proof
     >- (
       gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert]
       \\ metis_tac[])
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-    >- metis_tac [v_inv_ValueArray_insert]
-    >- (
-      ho_match_mp_tac MEM_in_all_ts
-      \\ goal_assum $ drule_at Any \\ gvs []
-      \\ rw [all_vs_def] \\ ntac 2 disj1_tac \\ disj2_tac
-      \\ qexistsl [`n`, `t`, `a'`] \\ gvs []
-      \\ simp [lookup_insert]
-      \\ ho_match_mp_tac MEM_v_all_vs
-      \\ simp [EL_MEM])
-    >- gvs [all_ts_append])
-  >- ((* tf only shrinks here, so the fresh-cell condition is inherited *)
-     conj_tac >- (rw [] \\ gvs [DRESTRICT_DEF] \\ metis_tac [])
-     \\ qexists_tac `zs'` \\ conj_tac
+    \\ gvs [] \\ rw []
+    \\ metis_tac [v_inv_ValueArray_insert])
+  >- (qexists_tac `zs'` \\ conj_tac
      >- (first_x_assum ho_match_mp_tac \\ rw [] \\ CCONTR_TAC \\ metis_tac [INJ_DEF])
      >- (match_mp_tac EVERY2_MEM_MONO
         \\ imp_res_tac LIST_REL_APPEND_IMP
         \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
         \\ simp[FORALL_PROD] \\ rw[]
-        \\ ho_match_mp_tac v_inv_tf_restrict
-        \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-        >- metis_tac [v_inv_ValueArray_insert]
-        >- (
-          ho_match_mp_tac MEM_in_all_ts
-          \\ qexists_tac `p_2` \\ rw []
-          \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-          \\ map_every qexists_tac [`n`,`n'`,`b'`,`l`,`a'`,`l0`]
-          \\ rw [lookup_insert]
-          \\ ho_match_mp_tac MEM_v_all_vs
-          \\ drule MEM_ZIP2 \\ rw [] \\ metis_tac [MEM_EL_APPEND_MID])
-        >- gvs [all_ts_append]))
-QED
-
-Theorem blocks_unique_update_ref1:
-  0 < LENGTH xs ∧
-  lookup ptr refs = SOME (ValueArray xs1) ∧
-  blocks_unique ts (all_vs refs (xs ++ RefPtr b ptr::stack)) ⇒
-    blocks_unique ts
-      (all_vs (insert ptr (ValueArray (LUPDATE (HD xs) i xs1)) refs)
-         (xs ++ RefPtr b ptr::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ imp_res_tac MEM_v_all_vs_LUPDATE \\ gvs []
-  \\ Cases_on ‘xs’ \\ gvs []
-  \\ imp_res_tac MEM_v_all_vs_extend_tl \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
+        \\ gvs [] \\ rw []
+        \\ metis_tac [v_inv_ValueArray_insert]))
 QED
 
 Definition heap_deref_def:
@@ -5999,7 +5134,7 @@ End
 
 Theorem update_ref_thm1:
    abs_ml_inv conf (xs ++ RefPtr b ptr::stack) refs
-    (roots,heap,be,a,sp,sp1,gens) limit ts /\
+    (roots,heap,be,a,sp,sp1,gens) limit /\
     (lookup ptr refs = SOME (ValueArray xs1)) /\ i < LENGTH xs1 /\ 0 < LENGTH xs
     ==>
     ?p rs roots2 vs1 heap2 u.
@@ -6008,7 +5143,7 @@ Theorem update_ref_thm1:
       (heap_store p [RefBlock (LUPDATE (HD rs) i vs1)] heap = (heap2,T)) /\
       abs_ml_inv conf (xs ++ (RefPtr b ptr)::stack)
         (insert ptr (ValueArray (LUPDATE (HD xs) i xs1)) refs)
-        (roots,heap2,be,a,sp,sp1,gens) limit ts
+        (roots,heap2,be,a,sp,sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def]
   \\ rpt strip_tac \\ full_simp_tac std_ss [bc_stack_ref_inv_def]
@@ -6075,30 +5210,16 @@ Proof
     \\ res_tac \\ full_simp_tac (srw_ss()) [isRefBlock_def,RefBlock_def]
     \\ imp_res_tac data_up_to_heap_store \\ fs [])
   \\ qexists_tac `f` \\ full_simp_tac std_ss []
-  \\ qexists_tac `DRESTRICT tf (all_ts (insert ptr (ValueArray (LUPDATE (HD xs) i xs1)) refs) (xs ++ RefPtr b ptr::stack))`
   \\ full_simp_tac std_ss []
   \\ MP_TAC v_inv_Ref
   \\ full_simp_tac std_ss [] \\ rpt strip_tac
   THEN1 (fs [SUBSET_DEF])
-  THEN1 (fs [INJ_DEF,DRESTRICT_DEF])
-  THEN1 (fs [SUBSET_DEF,DRESTRICT_DEF])
-  THEN1 (fs [SUBSET_DEF,DRESTRICT_DEF,SUBSET_DEF,IN_INTER])
-  THEN1 (gvs [] \\ drule_all blocks_unique_update_ref1 \\ gvs [])
   >- (match_mp_tac EVERY2_MEM_MONO
      \\ imp_res_tac LIST_REL_APPEND_IMP
      \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
      \\ simp[FORALL_PROD] \\ rw[]
-     \\ ho_match_mp_tac v_inv_tf_restrict
-     \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-     >- metis_tac [v_inv_ValueArray_insert]
-     >- (
-       ho_match_mp_tac MEM_in_all_ts
-       \\ qexists_tac `p_1` \\ rw []
-       \\ ho_match_mp_tac MEM_stack_all_vs
-       \\ qmatch_asmsub_abbrev_tac `MEM (_,_) (ZIP (l,_))`
-       \\ drule MEM_ZIP2 \\ rw []
-       \\ rw [EL_MEM])
-     >- gvs [all_ts_append])
+     \\ gvs [] \\ rw []
+     \\ metis_tac [v_inv_ValueArray_insert])
   \\ Cases_on `n = ptr` THEN1 (
     full_simp_tac (srw_ss()) [bc_ref_inv_def]
     \\ srw_tac [] [] \\ full_simp_tac (srw_ss()) [FLOOKUP_DEF,RefBlock_def]
@@ -6110,19 +5231,8 @@ Proof
        \\ imp_res_tac LIST_REL_APPEND_IMP
        \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
        \\ simp[FORALL_PROD] \\ rw[]
-       \\ ho_match_mp_tac v_inv_tf_restrict
-       \\ qexists ‘RefPtr b n::stack’ \\ gvs [] \\ rw []
-       >- metis_tac [v_inv_ValueArray_insert]
-       >- (
-         ho_match_mp_tac MEM_in_all_ts
-         \\ qexists_tac `p_2` \\ rw []
-         \\ rw [all_vs_def] \\ ntac 3 disj1_tac
-         \\ map_every qexists_tac [`n`,`LUPDATE (HD xs) i xs1`]
-         \\ rw [FLOOKUP_UPDATE,FLOOKUP_DEF]
-         \\ ho_match_mp_tac MEM_v_all_vs
-         \\ drule MEM_ZIP2 \\ rw []
-         \\ rw [EL_MEM])
-       >- gvs [all_ts_append]))
+       \\ gvs [] \\ rw []
+       \\ metis_tac [v_inv_ValueArray_insert]))
   \\ `reachable_refs (xs ++ RefPtr b ptr::stack) refs n` by (
     match_mp_tac (GEN_ALL (MP_CANON reachable_refs_UPDATE1)) >>
     qexists_tac`LUPDATE (HD xs) i xs1` >> rw[] >>
@@ -6141,19 +5251,8 @@ Proof
         \\ imp_res_tac LIST_REL_APPEND_IMP
         \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
         \\ simp[FORALL_PROD] \\ rw[]
-        \\ ho_match_mp_tac v_inv_tf_restrict
-        \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-        >- metis_tac [v_inv_ValueArray_insert]
-        >- (
-          ho_match_mp_tac MEM_in_all_ts
-          \\ qexists_tac `p_2` \\ rw []
-          \\ rw [all_vs_def] \\ ntac 3 disj1_tac
-          \\ map_every qexists_tac [`n`,`l`]
-          \\ rw [lookup_insert]
-          \\ ho_match_mp_tac MEM_v_all_vs
-          \\ drule MEM_ZIP2 \\ rw []
-          \\ rw [EL_MEM])
-        >- gvs [all_ts_append]))
+        \\ gvs [] \\ rw []
+        \\ metis_tac [v_inv_ValueArray_insert]))
   >- (full_simp_tac (srw_ss()) [INJ_DEF] \\ metis_tac [])
   >- (
     qexists `z` \\ conj_tac
@@ -6165,53 +5264,16 @@ Proof
     >- (
       gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert]
       \\ metis_tac[])
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-    >- metis_tac [v_inv_ValueArray_insert]
-    >- (
-      ho_match_mp_tac MEM_in_all_ts
-      \\ goal_assum $ drule_at Any \\ gvs []
-      \\ rw [all_vs_def] \\ ntac 2 disj1_tac \\ disj2_tac
-      \\ qexistsl [`n`, `t`, `a'`] \\ gvs []
-      \\ simp [lookup_insert]
-      \\ ho_match_mp_tac MEM_v_all_vs
-      \\ simp [EL_MEM])
-    >- gvs [all_ts_append])
-  >- ((* tf only shrinks here, so the fresh-cell condition is inherited *)
-     conj_tac >- (rw [] \\ gvs [DRESTRICT_DEF] \\ metis_tac [])
-     \\ qexists_tac `zs'` \\ conj_tac
+    \\ gvs [] \\ rw []
+    \\ metis_tac [v_inv_ValueArray_insert])
+  >- (qexists_tac `zs'` \\ conj_tac
      >- (first_x_assum ho_match_mp_tac \\ rw [] \\ CCONTR_TAC \\ metis_tac [INJ_DEF])
      >- (match_mp_tac EVERY2_MEM_MONO
         \\ imp_res_tac LIST_REL_APPEND_IMP
         \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
         \\ simp[FORALL_PROD] \\ rw[]
-        \\ ho_match_mp_tac v_inv_tf_restrict
-        \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-        >- metis_tac [v_inv_ValueArray_insert]
-        >- (
-          ho_match_mp_tac MEM_in_all_ts
-          \\ qexists_tac `p_2` \\ rw []
-          \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-          \\ map_every qexists_tac [`n`,`n'`,`b'`,`l`,`a'`,`l0`]
-          \\ rw [lookup_insert]
-          \\ ho_match_mp_tac MEM_v_all_vs
-          \\ drule MEM_ZIP2 \\ rw [] \\ metis_tac [MEM_EL_APPEND_MID])
-        >- gvs [all_ts_append]))
-QED
-
-Theorem blocks_unique_update_thunk:
-  blocks_unique ts (all_vs refs (h::RefPtr F ptr::stack)) ⇒
-    blocks_unique ts
-      (all_vs (insert ptr (Thunk ev h) refs) (h::RefPtr F ptr::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ imp_res_tac MEM_v_all_vs_extend_tl \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
+        \\ gvs [] \\ rw []
+        \\ metis_tac [v_inv_ValueArray_insert]))
 QED
 
 Definition thunk_deref_def:
@@ -6223,7 +5285,7 @@ End
 
 Theorem update_thunk_thm:
   abs_ml_inv conf (h::RefPtr F ptr::stack) refs
-             (roots,heap,be,a,sp,sp1,gens) limit ts ∧
+             (roots,heap,be,a,sp,sp1,gens) limit ∧
   (lookup ptr refs = SOME (Thunk NotEvaluated v)) ∧
   (ev = Evaluated ⇒ dest_thunk h refs = NotThunk) ⇒
     ?p r roots2 v1 heap2 u.
@@ -6232,7 +5294,7 @@ Theorem update_thunk_thm:
       (heap_store p [ThunkBlock ev r] heap = (heap2,T)) ∧
       abs_ml_inv conf (h::(RefPtr F ptr)::stack)
         (insert ptr (Thunk ev h) refs)
-        (roots,heap2,be,a,sp,sp1,gens) limit ts
+        (roots,heap2,be,a,sp,sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def]
   \\ rpt strip_tac \\ full_simp_tac std_ss [bc_stack_ref_inv_def]
@@ -6293,69 +5355,40 @@ Proof
     THEN1 full_simp_tac (srw_ss()) [ThunkBlock_def]
     \\ imp_res_tac data_up_to_heap_store \\ fs [])
   \\ qexists_tac `f` \\ full_simp_tac std_ss []
-  \\ qexists_tac `DRESTRICT tf (all_ts (insert ptr (Thunk ev h) refs)
-                                       (h::RefPtr F ptr::stack))`
   \\ full_simp_tac std_ss []
   \\ full_simp_tac std_ss [] \\ rpt strip_tac
   THEN1 (fs [SUBSET_DEF])
-  THEN1 (fs [INJ_DEF,DRESTRICT_DEF])
-  THEN1 (fs [SUBSET_DEF,DRESTRICT_DEF])
-  THEN1 (fs [SUBSET_DEF,DRESTRICT_DEF,SUBSET_DEF,IN_INTER])
-  THEN1 (drule blocks_unique_update_thunk \\ gvs [])
-  >- (ho_match_mp_tac v_inv_tf_restrict
-     \\ qexists ‘h::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-     >- (
-      irule v_inv_Thunk_insert \\ gvs []
-      \\ goal_assum drule \\ gvs [])
-     \\ ho_match_mp_tac MEM_in_all_ts
-     \\ goal_assum $ drule_at Any \\ gvs []
-     \\ ho_match_mp_tac MEM_stack_all_vs
-     \\ rw [EL_MEM])
+  >- (gvs [] \\ rw []
+     \\ irule v_inv_Thunk_insert \\ gvs []
+     \\ goal_assum drule \\ gvs [])
   >- (
     disj1_tac \\ gvs []
     \\ rw []
     >- (
       gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert, SF DNF_ss]
       \\ CCONTR_TAC \\ gvs [])
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘h::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-    >- (
+    \\ gvs [] \\ rw []
+    \\ (
       irule v_inv_Thunk_insert \\ gvs []
-      \\ goal_assum drule \\ gvs [])
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ goal_assum $ drule_at Any \\ gvs []
-    \\ ho_match_mp_tac MEM_stack_all_vs
-    \\ rw [EL_MEM])
+      \\ goal_assum drule \\ gvs []))
   >- (match_mp_tac EVERY2_MEM_MONO
      \\ imp_res_tac LIST_REL_APPEND_IMP
      \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
      \\ simp[FORALL_PROD] \\ rw[]
-     \\ ho_match_mp_tac v_inv_tf_restrict
-     \\ qexists ‘h::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-     >- (
+     \\ gvs [] \\ rw []
+     \\ (
        irule v_inv_Thunk_insert \\ gvs []
-       \\ goal_assum drule \\ gvs [])
-     \\ ho_match_mp_tac MEM_in_all_ts
-     \\ qexists_tac `p_1` \\ rw []
-     \\ ho_match_mp_tac MEM_stack_all_vs
-     \\ qmatch_asmsub_abbrev_tac `MEM (_,_) (ZIP (l,_))`
-     \\ drule MEM_ZIP2 \\ rw []
-     \\ rw [EL_MEM])
+       \\ goal_assum drule \\ gvs []))
   \\ Cases_on `n = ptr` THEN1 (
     full_simp_tac (srw_ss()) [bc_ref_inv_def]
     \\ srw_tac [] [] \\ full_simp_tac (srw_ss()) [FLOOKUP_DEF,ThunkBlock_def]
     \\ conj_tac >- (
       strip_tac \\ gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert]
       \\ Cases_on `ptr = n` \\ gvs [])
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘h::RefPtr F n::stack’ \\ gvs [] \\ rw []
-    >- (
+    \\ gvs [] \\ rw []
+    \\ (
       irule v_inv_Thunk_insert \\ gvs [ThunkBlock_def]
-      \\ goal_assum drule \\ gvs [])
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ goal_assum $ drule_at Any \\ gvs []
-    \\ ho_match_mp_tac MEM_stack_all_vs
-    \\ rw [EL_MEM])
+      \\ goal_assum drule \\ gvs []))
   \\ `reachable_refs (h::RefPtr F ptr::stack) refs n` by (
     match_mp_tac (GEN_ALL (MP_CANON reachable_refs_Thunk_UPDATE))
     \\ metis_tac [])
@@ -6371,19 +5404,10 @@ Proof
         \\ imp_res_tac LIST_REL_APPEND_IMP
         \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
         \\ simp[FORALL_PROD] \\ rw[]
-        \\ ho_match_mp_tac v_inv_tf_restrict
-        \\ qexists ‘h::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-        >- (
+        \\ gvs [] \\ rw []
+        \\ (
           irule v_inv_Thunk_insert \\ gvs []
-          \\ goal_assum drule \\ gvs [])
-        \\ ho_match_mp_tac MEM_in_all_ts
-        \\ qexists_tac `p_2` \\ rw []
-        \\ rw [all_vs_def] \\ ntac 3 disj1_tac
-        \\ map_every qexists_tac [`n`,`l`]
-        \\ rw [lookup_insert]
-        \\ ho_match_mp_tac MEM_v_all_vs
-        \\ drule MEM_ZIP2 \\ rw []
-        \\ rw [EL_MEM]))
+          \\ goal_assum drule \\ gvs [])))
   >- (full_simp_tac (srw_ss()) [INJ_DEF] \\ metis_tac [])
   >- (
     qexists `z` \\ conj_tac
@@ -6395,45 +5419,27 @@ Proof
     >- (
       strip_tac \\ gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert]
       \\ Cases_on `ptr = ptr'` \\ gvs [])
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘h::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-    >- (
+    \\ gvs [] \\ rw []
+    \\ (
       irule v_inv_Thunk_insert \\ gvs []
-      \\ goal_assum drule \\ gvs [])
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ goal_assum $ drule_at Any \\ gvs []
-    \\ rw [all_vs_def] \\ ntac 2 disj1_tac \\ disj2_tac
-    \\ qexistsl [`n`, `t`, `a'`] \\ gvs []
-    \\ simp [lookup_insert]
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ simp [EL_MEM])
-  >- ((* tf only shrinks here, so the fresh-cell condition is inherited *)
-     conj_tac >- (rw [] \\ gvs [DRESTRICT_DEF] \\ metis_tac [])
-     \\ qexists_tac `zs` \\ conj_tac
+      \\ goal_assum drule \\ gvs []))
+  >- (qexists_tac `zs` \\ conj_tac
      >- (first_x_assum ho_match_mp_tac \\ rw [] \\ CCONTR_TAC \\ metis_tac [INJ_DEF])
      >- (match_mp_tac EVERY2_MEM_MONO
         \\ imp_res_tac LIST_REL_APPEND_IMP
         \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
         \\ simp[FORALL_PROD] \\ rw[]
-        \\ ho_match_mp_tac v_inv_tf_restrict
-        \\ qexists ‘h::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-        >- (
+        \\ gvs [] \\ rw []
+        \\ (
           irule v_inv_Thunk_insert \\ gvs []
-          \\ goal_assum drule \\ gvs [])
-        \\ ho_match_mp_tac MEM_in_all_ts
-        \\ qexists_tac `p_2` \\ rw []
-        \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-        \\ map_every qexists_tac [`n`,`n'`,`b`,`l`,`a'`,`l0`]
-        \\ rw [lookup_insert]
-        \\ ho_match_mp_tac MEM_v_all_vs
-        \\ drule MEM_ZIP2 \\ rw [] \\ metis_tac [MEM_EL_APPEND_MID]))
+          \\ goal_assum drule \\ gvs [])))
 QED
 
 (* ---- UpdateCons: writing the hole of an unfinalised MutBlock.  The cell is
    laid out as a BlockRep, so the heap-level machinery is the RefBlock/
    ThunkBlock machinery transposed to BlockRep.  What is new is that v_inv can
-   read BlockRep cells, so rewriting one is only safe because no timestamp
-   points at an unfinalised MutBlock -- exactly what bc_ref_inv records. *)
+   read BlockRep cells, so rewriting one is only safe because no immutable
+   Block sits in an unfinalised MutBlock's cell -- see open_mut_cell. *)
 
 Theorem heap_store_BlockRep_thm[local]:
   !ha. (LENGTH x = LENGTH y) ==>
@@ -6504,16 +5510,16 @@ Proof
   \\ metis_tac []
 QED
 
-(* v_inv survives rewriting a nonempty BlockRep cell outside the timestamp
-   map. Scalar heap objects have different tags, empty exceptions have no
-   fields, and nonempty constructors have cells in the range of tf. *)
+(* v_inv survives rewriting the cell of an open MutBlock. Scalar heap objects
+   have different tags, empty exceptions have no fields, and nonempty
+   constructors never sit in an open MutBlock's cell. *)
 Theorem v_inv_BlockRep_upd_lemma[local]:
-  !ck conf v1 refs x f tf heap heap2 p tag zs.
-    v_inv conf v1 refs (x,f,tf,heap) /\
+  !ck conf v1 refs x f heap heap2 p tag zs.
+    v_inv conf v1 refs (x,f,heap) /\
     heap_lookup p heap = SOME (BlockRep tag zs) /\ zs ≠ [] /\
-    (!t. t IN FDOM tf ==> tf ' t <> p) /\
+    open_mut_cell refs f p /\
     (!m y. m <> p /\ heap_lookup m heap = SOME y ==> heap_lookup m heap2 = SOME y) ==>
-      v_inv_ck ck conf v1 refs (x,f,tf,heap2)
+      v_inv_ck ck conf v1 refs (x,f,heap2)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -6537,7 +5543,7 @@ Proof
     \\ reverse $ rw []
     >- (
       first_x_assum irule \\ gvs []
-      \\ CCONTR_TAC \\ gvs [FLOOKUP_DEF] \\ res_tac \\ gvs [])
+      \\ CCONTR_TAC \\ gvs [])
     \\ gvs [LIST_REL_EL_EQN] \\ rw []
     \\ qpat_x_assum `!m. m < ck ==> _` $ qspec_then `ck-1` mp_tac
     \\ impl_tac >- gvs []
@@ -6569,11 +5575,11 @@ Theorem v_inv_BlockRep_upd[local] =
 (* v_inv cannot see what sits in a MutBlock's hole, only how long the two
    sides of it are *)
 Theorem v_inv_MutBlock_hole_lemma[local]:
-  !ck v1 refs y f tf heap.
-    v_inv conf v1 refs (y,f,tf,heap) /\
-    lookup ptr refs = SOME (MutBlock tag fin1 ll cv1 rr) ==>
-      v_inv_ck ck conf v1 (insert ptr (MutBlock tag fin2 ll cv2 rr) refs)
-        (y,f,tf,heap)
+  !ck v1 refs y f heap.
+    v_inv conf v1 refs (y,f,heap) /\
+    lookup ptr refs = SOME (MutBlock tag fin ll cv1 rr) ==>
+      v_inv_ck ck conf v1 (insert ptr (MutBlock tag fin ll cv2 rr) refs)
+        (y,f,heap)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -6586,7 +5592,8 @@ Proof
     >- (
       qmatch_goalsub_rename_tac ‘is_exn_tag block_tag’
       \\ Cases_on ‘is_exn_tag block_tag’ \\ gvs [])
-    \\ irule_at Any EQ_REFL \\ gvs [LIST_REL_EL_EQN])
+    \\ irule_at Any EQ_REFL \\ gvs [LIST_REL_EL_EQN]
+    \\ strip_tac \\ drule_at Any open_mut_cell_insert \\ gvs [])
   \\ gvs [lookup_insert]
   \\ gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert]
   \\ rw [] \\ gvs []
@@ -6594,29 +5601,12 @@ Proof
 QED
 
 Theorem v_inv_MutBlock_hole[local]:
-  !cnf vv rfs yy ff tff hp pp tg b1 b2 l1 c1 c2 r1.
-    v_inv cnf vv rfs (yy,ff,tff,hp) /\
-    lookup pp rfs = SOME (MutBlock tg b1 l1 c1 r1) ==>
-      v_inv cnf vv (insert pp (MutBlock tg b2 l1 c2 r1) rfs) (yy,ff,tff,hp)
+  !cnf vv rfs yy ff hp pp tg b1 b2 l1 c1 c2 r1.
+    v_inv cnf vv rfs (yy,ff,hp) /\
+    lookup pp rfs = SOME (MutBlock tg b l1 c1 r1) ==>
+      v_inv cnf vv (insert pp (MutBlock tg b l1 c2 r1) rfs) (yy,ff,hp)
 Proof
   metis_tac [v_inv_eq, v_inv_MutBlock_hole_lemma]
-QED
-
-Theorem blocks_unique_update_mutblock[local]:
-  lookup ptr refs = SOME (MutBlock tag fin l cv r) /\
-  blocks_unique ts (all_vs refs (h::RefPtr F ptr::stack)) ==>
-    blocks_unique ts
-      (all_vs (insert ptr (MutBlock tag fin l h r) refs)
-              (h::RefPtr F ptr::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ imp_res_tac MEM_v_all_vs_extend_tl \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
 QED
 
 Theorem ref_edge_MutBlock_UPDATE[local]:
@@ -6659,10 +5649,10 @@ Proof
 QED
 
 (* mirrors update_thunk_thm: the hole is rewritten in place, so f and the heap
-   layout are untouched and only tf shrinks *)
+   layout are untouched *)
 Theorem update_mutblock_thm[local]:
   abs_ml_inv conf (h::RefPtr F ptr::stack) refs
-             (roots,heap,be,a,sp,sp1,gens) limit ts /\
+             (roots,heap,be,a,sp,sp1,gens) limit /\
   (lookup ptr refs = SOME (MutBlock tag F l cv r)) ==>
     ?p rr roots2 vs1 heap2 u.
       (roots = rr :: Pointer p u :: roots2) /\
@@ -6671,7 +5661,7 @@ Theorem update_mutblock_thm[local]:
       (heap_store p [BlockRep tag (LUPDATE rr (LENGTH l) vs1)] heap = (heap2,T)) /\
       abs_ml_inv conf (h::RefPtr F ptr::stack)
         (insert ptr (MutBlock tag F l h r) refs)
-        (roots,heap2,be,a,sp,sp1,gens) limit ts
+        (roots,heap2,be,a,sp,sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def]
   \\ rpt strip_tac \\ full_simp_tac std_ss [bc_stack_ref_inv_def]
@@ -6690,16 +5680,15 @@ Proof
   \\ pop_assum $ qspec_then `LUPDATE x (LENGTH l) zs` mp_tac
   \\ simp [LENGTH_LUPDATE] \\ strip_tac
   \\ gvs []
-  (* the one place where the rewritten cell matters: it is not the target of
-     any timestamp, because the MutBlock is unfinalised *)
-  \\ `!v1 yy. v_inv conf v1 refs (yy,f,tf,heap) ==>
-              v_inv conf v1 refs (yy,f,tf,heap2)` by (
+  (* the one place where the rewritten cell matters: no immutable Block sits
+     in it, because the MutBlock is unfinalised *)
+  \\ `!v1 yy. v_inv conf v1 refs (yy,f,heap) ==>
+              v_inv conf v1 refs (yy,f,heap2)` by (
     rpt strip_tac \\ imp_res_tac LIST_REL_LENGTH
     \\ irule v_inv_BlockRep_upd
     \\ qexistsl [`heap`,`f ' ptr`,`tag`,`zs`] \\ gvs []
-    \\ rw [] \\ CCONTR_TAC \\ gvs []
-    \\ qpat_x_assum `!x. f ' ptr <> tf ' x \/ x NOTIN FDOM tf` (qspec_then `t` mp_tac)
-    \\ gvs [])
+    \\ simp [open_mut_cell_def] \\ conj_tac >- (strip_tac \\ gvs [])
+    \\ qexists ‘ptr’ \\ gvs [])
   \\ conj_tac THEN1 (imp_res_tac LIST_REL_LENGTH \\ gvs [])
   \\ conj_tac THEN1
    (full_simp_tac std_ss [roots_ok_def] \\ fs [] \\ metis_tac [])
@@ -6720,48 +5709,29 @@ Proof
     THEN1 full_simp_tac (srw_ss()) [BlockRep_def]
     \\ imp_res_tac data_up_to_heap_store \\ fs [])
   \\ qexists_tac `f`
-  \\ qexists_tac `DRESTRICT tf (all_ts (insert ptr (MutBlock tag F l h r) refs)
-                                       (h::RefPtr F ptr::stack))`
   \\ full_simp_tac std_ss []
   \\ rpt conj_tac
-  >- gvs [SUBSET_DEF, DRESTRICT_DEF, INJ_DEF, IN_INTER]
-  >- gvs [SUBSET_DEF, DRESTRICT_DEF, INJ_DEF, IN_INTER]
-  >- gvs [SUBSET_DEF, DRESTRICT_DEF, INJ_DEF, IN_INTER]
-  >- gvs [SUBSET_DEF, DRESTRICT_DEF, INJ_DEF, IN_INTER]
-  >- (drule_all blocks_unique_update_mutblock \\ gvs [])
+  >- gvs [SUBSET_DEF]
   >-
-   (ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists `h::RefPtr F ptr::stack` \\ gvs [] \\ rw []
-    >- (irule v_inv_MutBlock_hole
-        \\ qpat_assum `lookup _ refs = SOME (MutBlock _ F _ _ _)` $ irule_at Any
-        \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,tf,heap) ==> _` irule
-        \\ gvs [])
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ goal_assum $ drule_at Any \\ gvs []
-    \\ ho_match_mp_tac MEM_stack_all_vs \\ rw [EL_MEM])
+   (gvs [] \\ rw []
+    \\ irule v_inv_MutBlock_hole
+    \\ qpat_assum `lookup _ refs = SOME (MutBlock _ F _ _ _)` $ irule_at Any
+    \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,heap) ==> _` irule
+    \\ gvs [])
   >-
    (match_mp_tac EVERY2_MEM_MONO
     \\ imp_res_tac LIST_REL_APPEND_IMP
     \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
     \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists `h::RefPtr F ptr::stack` \\ gvs [] \\ rw []
-    >- (irule v_inv_MutBlock_hole
+    \\ gvs [] \\ rw []
+    \\ (irule v_inv_MutBlock_hole
         \\ qpat_assum `lookup _ refs = SOME (MutBlock _ F _ _ _)` $ irule_at Any
-        \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,tf,heap) ==> _` irule
-        \\ gvs [])
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `p_1` \\ rw []
-    \\ ho_match_mp_tac MEM_stack_all_vs
-    \\ qmatch_asmsub_abbrev_tac `MEM (_,_) (ZIP (ll,_))`
-    \\ drule MEM_ZIP2 \\ rw []
-    \\ rw [EL_MEM])
+        \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,heap) ==> _` irule
+        \\ gvs []))
   \\ rpt strip_tac \\ Cases_on `n = ptr`
   THEN1
    (full_simp_tac (srw_ss()) [bc_ref_inv_def]
     \\ srw_tac [] [] \\ full_simp_tac (srw_ss()) [FLOOKUP_DEF, lookup_insert]
-    \\ conj_tac
-    THEN1 (rw [] \\ gvs [DRESTRICT_DEF] \\ metis_tac [])
     \\ qexists_tac `LUPDATE x (LENGTH l) zs` \\ gvs []
     \\ `l ++ [h] ++ r = LUPDATE h (LENGTH l) (l ++ [cv] ++ r)` by
          full_simp_tac std_ss [GSYM APPEND_ASSOC, APPEND, LUPDATE_LENGTH]
@@ -6769,35 +5739,16 @@ Proof
     \\ imp_res_tac LIST_REL_LENGTH
     \\ gvs [LIST_REL_EL_EQN, EL_LUPDATE, LENGTH_LUPDATE] \\ rw []
     >~ [`v_inv conf h`]
-    >- (ho_match_mp_tac v_inv_tf_restrict
-        \\ qexists `h::RefPtr F n::stack` \\ gvs [] \\ rw []
-        >- (irule v_inv_MutBlock_hole
-            \\ qpat_assum `lookup _ refs = SOME (MutBlock _ F _ _ _)` $ irule_at Any
-            \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,tf,heap) ==> _` irule
-            \\ gvs [])
-        \\ ho_match_mp_tac MEM_in_all_ts
-        \\ goal_assum $ drule_at Any \\ gvs []
-        \\ ho_match_mp_tac MEM_stack_all_vs \\ rw [EL_MEM])
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists `h::RefPtr F n::stack` \\ gvs [] \\ rw []
-    >- (irule v_inv_MutBlock_hole
+    >- (gvs [] \\ rw []
+        \\ irule v_inv_MutBlock_hole
         \\ qpat_assum `lookup _ refs = SOME (MutBlock _ F _ _ _)` $ irule_at Any
-        \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,tf,heap) ==> _` irule
+        \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,heap) ==> _` irule
         \\ gvs [])
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ goal_assum $ drule_at Any \\ gvs []
-    \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-    \\ qexistsl [`n`,`tag`,`F`,`l`,`h`,`r`] \\ gvs [lookup_insert]
-    \\ irule MEM_v_all_vs
-    \\ simp [MEM_APPEND]
-    \\ Cases_on `n' < LENGTH l`
-    THEN1 (disj1_tac \\ disj1_tac
-           \\ `EL n' (l ++ [cv] ++ r) = EL n' l` by simp [EL_APPEND_EQN]
-           \\ simp [MEM_EL] \\ qexists_tac `n'` \\ simp [])
-    \\ disj2_tac
-    \\ `EL n' (l ++ [cv] ++ r) = EL (n' - (LENGTH l + 1)) r` by
-         (simp [EL_APPEND_EQN] \\ rw [] \\ gvs [])
-    \\ simp [MEM_EL] \\ qexists_tac `n' - (LENGTH l + 1)` \\ simp [])
+    \\ gvs [] \\ rw []
+    \\ (irule v_inv_MutBlock_hole
+        \\ qpat_assum `lookup _ refs = SOME (MutBlock _ F _ _ _)` $ irule_at Any
+        \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,heap) ==> _` irule
+        \\ gvs []))
   \\ `reachable_refs (h::RefPtr F ptr::stack) refs n` by
        (irule reachable_refs_MutBlock_UPDATE
         \\ rpt (goal_assum $ drule_at Any) \\ gvs [])
@@ -6816,17 +5767,11 @@ Proof
    (qexists_tac `zs'` \\ conj_tac
     THEN1 gvs []
     \\ gvs [LIST_REL_EL_EQN] \\ rw [] \\ first_x_assum drule \\ strip_tac
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists `h::RefPtr F ptr::stack` \\ gvs [] \\ rw []
-    >- (irule v_inv_MutBlock_hole
+    \\ gvs [] \\ rw []
+    \\ (irule v_inv_MutBlock_hole
         \\ qpat_assum `lookup _ refs = SOME (MutBlock _ F _ _ _)` $ irule_at Any
-        \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,tf,heap) ==> _` irule
-        \\ gvs [])
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ goal_assum $ drule_at Any \\ gvs []
-    \\ rw [all_vs_def] \\ ntac 3 disj1_tac
-    \\ qexistsl [`n`,`l'`] \\ gvs [lookup_insert]
-    \\ irule MEM_v_all_vs \\ simp [EL_MEM])
+        \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,heap) ==> _` irule
+        \\ gvs []))
   >- gvs []
   >-
    (qexists_tac `z` \\ conj_tac
@@ -6834,33 +5779,19 @@ Proof
     \\ conj_tac
     THEN1 (rw [] \\ gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert]
            \\ Cases_on `ptr = ptr'` \\ gvs [])
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists `h::RefPtr F ptr::stack` \\ gvs [] \\ rw []
-    >- (irule v_inv_MutBlock_hole
+    \\ gvs [] \\ rw []
+    \\ (irule v_inv_MutBlock_hole
         \\ qpat_assum `lookup _ refs = SOME (MutBlock _ F _ _ _)` $ irule_at Any
-        \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,tf,heap) ==> _` irule
-        \\ gvs [])
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ goal_assum $ drule_at Any \\ gvs []
-    \\ rw [all_vs_def] \\ ntac 2 disj1_tac \\ disj2_tac
-    \\ qexistsl [`n`,`t`,`a'`] \\ gvs [lookup_insert]
-    \\ irule MEM_v_all_vs \\ simp [])
-  \\ conj_tac
-  THEN1 (rw [] \\ gvs [DRESTRICT_DEF] \\ metis_tac [])
+        \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,heap) ==> _` irule
+        \\ gvs []))
   \\ qexists_tac `zs'` \\ conj_tac
   THEN1 gvs []
   \\ gvs [LIST_REL_EL_EQN] \\ rw [] \\ first_x_assum drule \\ strip_tac
-  \\ ho_match_mp_tac v_inv_tf_restrict
-  \\ qexists `h::RefPtr F ptr::stack` \\ gvs [] \\ rw []
-  >- (irule v_inv_MutBlock_hole
+  \\ gvs [] \\ rw []
+  \\ (irule v_inv_MutBlock_hole
       \\ qpat_assum `lookup _ refs = SOME (MutBlock _ F _ _ _)` $ irule_at Any
-      \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,tf,heap) ==> _` irule
+      \\ qpat_assum `!v1 yy. v_inv conf v1 refs (yy,f,heap) ==> _` irule
       \\ gvs [])
-  \\ ho_match_mp_tac MEM_in_all_ts
-  \\ goal_assum $ drule_at Any \\ gvs []
-  \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-  \\ qexistsl [`n`,`n'`,`b`,`l'`,`a'`,`l0`] \\ gvs [lookup_insert]
-  \\ irule MEM_v_all_vs \\ simp [EL_MEM]
 QED
 
 (* update byte ref *)
@@ -6880,9 +5811,9 @@ Proof
 QED
 
 Theorem v_inv_IMP_lemma[local]:
-  ∀ck w refs x f tf.
-    v_inv conf w refs (x,f,tf,ha ++ [Bytes be fl xs ws] ++ hb) ⇒
-      v_inv_ck ck conf w refs (x,f,tf,ha ++ [Bytes be fl ys ws] ++ hb)
+  ∀ck w refs x f.
+    v_inv conf w refs (x,f,ha ++ [Bytes be fl xs ws] ++ hb) ⇒
+      v_inv_ck ck conf w refs (x,f,ha ++ [Bytes be fl ys ws] ++ hb)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -6921,9 +5852,9 @@ Proof
 QED
 
 Theorem v_inv_IMP[local]:
-  ∀y x f tf ha.
-      v_inv conf y refs (x,f,tf,ha ++ [Bytes be fl xs ws] ++ hb) ⇒
-      v_inv conf y refs (x,f,tf,ha ++ [Bytes be fl ys ws] ++ hb)
+  ∀y x f ha.
+      v_inv conf y refs (x,f,ha ++ [Bytes be fl xs ws] ++ hb) ⇒
+      v_inv conf y refs (x,f,ha ++ [Bytes be fl ys ws] ++ hb)
 Proof
   metis_tac [v_inv_eq, v_inv_IMP_lemma]
 QED
@@ -6971,29 +5902,15 @@ Proof
   \\ rpt gen_tac \\ Cases_on `a = 0` \\ fs []
 QED
 
-Theorem blocks_unique_insert_ByteArray:
-  blocks_unique ts (all_vs refs (RefPtr b ptr::stack)) ⇒
-    blocks_unique ts
-      (all_vs (insert ptr (ByteArray fl ys) refs) (RefPtr b ptr::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem update_byte_ref_thm:
-   abs_ml_inv conf ((RefPtr b ptr)::stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts /\
+   abs_ml_inv conf ((RefPtr b ptr)::stack) refs (roots,heap,be,a,sp,sp1,gens) limit /\
     (lookup ptr refs = SOME (ByteArray fl xs)) /\ (LENGTH xs = LENGTH ys) ==>
     ?roots2 h1 h2 ws.
       (roots = Pointer (heap_length h1) ((Word 0w):'a word_loc) :: roots2) /\
       heap = h1 ++ [Bytes be fl xs ws] ++ h2 /\
       LENGTH ws = LENGTH xs DIV (dimindex (:α) DIV 8) + 1 /\
       abs_ml_inv conf ((RefPtr b ptr)::stack) (insert ptr (ByteArray fl ys) refs)
-        (roots,h1 ++ [Bytes be fl ys ws] ++ h2,be,a,sp,sp1,gens) limit ts
+        (roots,h1 ++ [Bytes be fl ys ws] ++ h2,be,a,sp,sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def]
   \\ rpt strip_tac \\ full_simp_tac std_ss [bc_stack_ref_inv_def]
@@ -7009,7 +5926,6 @@ Proof
   \\ qexists_tac `ha` \\ fs []
   \\ qexists_tac `REPLICATE ws 0w` \\ fs [PULL_EXISTS]
   \\ qexists_tac `f` \\ fs []
-  \\ qexists_tac `DRESTRICT tf (all_ts (insert ptr (ByteArray fl ys) refs) (RefPtr b ptr::stack))`
   \\ `!a. isSomeDataElement (heap_lookup a (ha ++ [Bytes be fl ys (REPLICATE ws 0w)] ++ hb)) =
           isSomeDataElement (heap_lookup a (ha ++ [Bytes be fl xs (REPLICATE ws 0w)] ++ hb))` by
    (rw [] \\ fs [isSomeDataElement_def] \\ rw []
@@ -7053,25 +5969,13 @@ Proof
         \\ rveq \\ fs[isRef_def])
     >- (rveq \\ fs[isRef_def, isMutTag_def]))
   THEN1 (imp_res_tac unused_space_inv_byte_update \\ fs [])
-  THEN1 (fs [INJ_DEF,DRESTRICT_DEF])
-  THEN1 (fs [SUBSET_DEF,DRESTRICT_DEF])
-  THEN1 (fs [SUBSET_DEF,DRESTRICT_DEF,SUBSET_DEF,IN_INTER])
-  THEN1 (drule blocks_unique_insert_ByteArray \\ gvs [])
   THEN1
    (match_mp_tac EVERY2_MEM_MONO
     \\ imp_res_tac LIST_REL_APPEND_IMP
     \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
     \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-    >- metis_tac [v_inv_IMP, v_inv_ByteArray_insert]
-    \\ rw []
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `p_1` \\ rw []
-    \\ rw [all_vs_def] \\ disj2_tac
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ drule MEM_ZIP2 \\ rw []
-    \\ rw [EL_MEM])
+    \\ gvs [] \\ rw []
+    \\ metis_tac [v_inv_IMP, v_inv_ByteArray_insert])
   \\ `reachable_refs (RefPtr b ptr::stack) refs n` by
    (ntac 2 $ pop_assum mp_tac
     \\ sg `ref_edge (insert ptr (ByteArray fl ys) refs) = ref_edge refs`
@@ -7096,18 +6000,8 @@ Proof
       \\ imp_res_tac LIST_REL_APPEND_IMP
       \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
       \\ simp[FORALL_PROD] \\ rw[]
-      \\ ho_match_mp_tac v_inv_tf_restrict
-      \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-      >- metis_tac [v_inv_IMP, v_inv_ByteArray_insert]
-      \\ rw []
-      \\ ho_match_mp_tac MEM_in_all_ts
-      \\ qexists_tac `p_2` \\ rw []
-      \\ rw [all_vs_def] \\ ntac 3 disj1_tac
-      \\ map_every qexists_tac [`n`,`l`]
-      \\ rw [lookup_insert]
-      \\ ho_match_mp_tac MEM_v_all_vs
-      \\ drule MEM_ZIP2 \\ rw []
-      \\ rw [EL_MEM])
+      \\ gvs [] \\ rw []
+      \\ metis_tac [v_inv_IMP, v_inv_ByteArray_insert])
     \\ fs [heap_lookup_def,heap_lookup_APPEND,Bytes_def,
            el_length_def,SUM_APPEND,RefBlock_def,heap_length_APPEND]
     \\ rw [] \\ fs [] \\ rfs [heap_length_def,el_length_def] \\ fs [NOT_LESS])
@@ -7125,22 +6019,11 @@ Proof
       >- (
         gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert]
         \\ metis_tac [])
-      \\ ho_match_mp_tac v_inv_tf_restrict
-      \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-      >- metis_tac [v_inv_IMP, v_inv_ByteArray_insert]
-      \\ rw []
-      \\ ho_match_mp_tac MEM_in_all_ts
-      \\ goal_assum $ drule_at Any \\ gvs []
-      \\ rw [all_vs_def] \\ ntac 2 disj1_tac \\ disj2_tac
-      \\ qexistsl [`n`, `t'`, `a'`]
-      \\ rw [lookup_insert]
-      \\ ho_match_mp_tac MEM_v_all_vs
-      \\ rw [EL_MEM])
+      \\ gvs [] \\ rw []
+      \\ metis_tac [v_inv_IMP, v_inv_ByteArray_insert])
     \\ fs [heap_lookup_def,heap_lookup_APPEND,Bytes_def,
            el_length_def,SUM_APPEND,ThunkBlock_def,heap_length_APPEND]
     \\ rw [] \\ fs [] \\ rfs [heap_length_def,el_length_def] \\ fs [NOT_LESS])
-  (* tf only shrinks here, so the fresh-cell condition is inherited *)
-  \\ conj_tac >- (rw [] \\ gvs [DRESTRICT_DEF] \\ metis_tac [])
   \\ once_rewrite_tac [CONJ_COMM] \\ qexists_tac `zs` \\ fs []
   \\ conj_tac
   THEN1
@@ -7148,17 +6031,8 @@ Proof
     \\ imp_res_tac LIST_REL_APPEND_IMP
     \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
     \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘RefPtr b ptr::stack’ \\ gvs [] \\ rw []
-    >- metis_tac [v_inv_IMP, v_inv_ByteArray_insert]
-    \\ rw []
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `p_2` \\ rw []
-    \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-    \\ map_every qexists_tac [`n`,`n'`,`b'`,`l`,`a'`,`l0`]
-    \\ rw [lookup_insert]
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ drule MEM_ZIP2 \\ rw [] \\ metis_tac [MEM_EL_APPEND_MID])
+    \\ gvs [] \\ rw []
+    \\ metis_tac [v_inv_IMP, v_inv_ByteArray_insert])
   \\ fs [heap_lookup_def,heap_lookup_APPEND,Bytes_def,
          el_length_def,SUM_APPEND,BlockRep_def,heap_length_APPEND]
   \\ rw [] \\ fs [] \\ rfs [heap_length_def,el_length_def] \\ fs [NOT_LESS]
@@ -7232,30 +6106,15 @@ QED
 
 (* new ref *)
 
-Theorem blocks_unique_new_ref:
-  blocks_unique ts (all_vs refs (xs ++ stack)) ⇒
-    blocks_unique ts
-      (all_vs (insert ptr (ValueArray xs) refs)
-         (xs ++ RefPtr T ptr::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem new_ref_thm:
-   abs_ml_inv conf (xs ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts /\
+   abs_ml_inv conf (xs ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit /\
     ~(ptr IN (domain refs)) /\ LENGTH xs + 1 <= sp ==>
     ?p rs roots2 heap2.
       (roots = rs ++ roots2) /\ LENGTH rs = LENGTH xs /\
       (heap_store_unused a (sp+sp1) (RefBlock rs) heap = (heap2,T)) /\
       abs_ml_inv conf (xs ++ (RefPtr T ptr)::stack) (insert ptr (ValueArray xs) refs)
                  (rs ++ Pointer (a+sp+sp1-(LENGTH xs + 1)) (Word 0w)::roots2,heap2,be,a,
-                  sp - (LENGTH xs + 1),sp1,gens) limit ts
+                  sp - (LENGTH xs + 1),sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def]
   \\ rpt strip_tac \\ full_simp_tac std_ss [bc_stack_ref_inv_def]
@@ -7304,7 +6163,6 @@ Proof
   \\ `~(ptr IN FDOM f)` by (full_simp_tac (srw_ss()) [SUBSET_DEF] \\ metis_tac [])
   \\ conj_tac THEN1 fs []
   \\ qexists_tac `f |+ (ptr,a+sp+sp1-(LENGTH ys1 + 1))`
-  \\ qexists_tac `DRESTRICT tf (all_ts (insert ptr (ValueArray xs) refs) (xs ++ RefPtr T ptr::stack))`
   \\ strip_tac THEN1
    (full_simp_tac (srw_ss()) [FDOM_FUPDATE]
     \\ `(FAPPLY (f |+ (ptr,a + sp + sp1 - (LENGTH ys1 + 1)))) =
@@ -7321,14 +6179,6 @@ Proof
     \\ full_simp_tac std_ss [RefBlock_def,el_length_def] \\ fs [])
   \\ strip_tac THEN1
      (full_simp_tac (srw_ss()) [SUBSET_DEF,FDOM_FUPDATE] \\ metis_tac [])
-  \\ strip_tac
-  THEN1 (fs [INJ_DEF,DRESTRICT_DEF,heap_store_rel_def])
-  \\ strip_tac
-  THEN1 (fs [DRESTRICT_DEF,SUBSET_DEF])
-  \\ strip_tac
-  THEN1 (fs [DRESTRICT_DEF,SUBSET_DEF,IN_INTER])
-  \\ strip_tac
-  THEN1 (drule blocks_unique_new_ref \\ gvs [])
   \\ Q.ABBREV_TAC `f1 = f |+ (ptr,a + sp + sp1 - (LENGTH ys1 + 1))`
   \\ `f SUBMAP f1` by
    (Q.UNABBREV_TAC `f1` \\ full_simp_tac (srw_ss()) [SUBMAP_DEF,FAPPLY_FUPDATE_THM]
@@ -7343,44 +6193,34 @@ Proof
     \\ imp_res_tac EVERY2_IMP_LENGTH
     \\ conj_tac
     >- (rw []
-       \\ ho_match_mp_tac v_inv_tf_restrict
-       \\ qexists ‘xs ++ RefPtr T ptr::stack’ \\ gvs [] \\ rw []
-       >- (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+       \\ gvs [] \\ rw []
+       \\ (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+          >~ [‘open_mut_cell’]
+          >- (gvs [markerTheory.Abbrev_def]
+              \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
           \\ irule v_inv_ValueArray_insert \\ gvs []
-          \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def])
-       \\ ho_match_mp_tac MEM_in_all_ts
-       \\ qexists_tac `EL n xs` \\ rw []
-       \\ rw [all_vs_def] \\ disj2_tac
-       \\ ho_match_mp_tac MEM_v_all_vs
-       \\ rw [MEM_APPEND,EL_MEM])
+          \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def]))
    >- (rw []
-       \\ ho_match_mp_tac v_inv_tf_restrict
-       \\ qexists ‘xs ++ RefPtr T ptr::stack’ \\ gvs [] \\ rw []
-       >- (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+       \\ gvs [] \\ rw []
+       \\ (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+           >~ [‘open_mut_cell’]
+           >- (gvs [markerTheory.Abbrev_def]
+               \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
            \\ irule v_inv_ValueArray_insert \\ gvs []
-           \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def])
-       \\ ho_match_mp_tac MEM_in_all_ts
-       \\ qexists_tac `EL n stack` \\ rw []
-       \\ rw [all_vs_def] \\ disj2_tac
-       \\ ho_match_mp_tac MEM_v_all_vs
-       \\ rw [MEM_APPEND,EL_MEM]))
+           \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def])))
   \\ rpt strip_tac
   \\ Cases_on `n = ptr` THEN1
    (Q.UNABBREV_TAC `f1` \\ asm_simp_tac (srw_ss()) [bc_ref_inv_def,FDOM_FUPDATE,
       FAPPLY_FUPDATE_THM] \\ fs [el_length_def,RefBlock_def]
     \\ full_simp_tac (srw_ss()) [FLOOKUP_DEF,EVERY2_EQ_EL]
     \\ rpt strip_tac
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘xs ++ RefPtr T ptr::stack’ \\ gvs [] \\ rw []
-    >- (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+    \\ gvs [] \\ rw []
+    \\ (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+        >~ [‘open_mut_cell’]
+        >- (gvs [markerTheory.Abbrev_def]
+            \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
         \\ irule v_inv_ValueArray_insert \\ gvs []
-        \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def])
-    \\ rw []
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `EL n' xs` \\ rw []
-    \\ rw [all_vs_def] \\ disj2_tac
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ rw [MEM_APPEND,EL_MEM])
+        \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def]))
   \\ `reachable_refs (xs ++ RefPtr T ptr::stack) refs n`
         by imp_res_tac reachable_refs_UPDATE
   \\ qpat_x_assum `reachable_refs (xs ++ RefPtr T ptr::stack)
@@ -7407,26 +6247,19 @@ Proof
     \\ res_tac \\ full_simp_tac std_ss [] \\ simp_tac (srw_ss()) [BlockRep_def]
     \\ imp_res_tac heap_store_rel_lemma
     \\ full_simp_tac (srw_ss()) []
-    (* tf only shrinks here, so the fresh-cell condition is inherited *)
-    \\ conj_tac >- (rw [] \\ gvs [DRESTRICT_DEF] \\ metis_tac [])
     \\ qexists_tac `zs` \\ conj_tac
     >- (first_x_assum ho_match_mp_tac \\ full_simp_tac std_ss [BlockRep_def])
     \\ qpat_x_assum `EVERY2 PPP zs _` MP_TAC
     \\ match_mp_tac EVERY2_IMP_EVERY2
     \\ full_simp_tac std_ss [] \\ simp_tac (srw_ss()) []
     \\ rpt strip_tac
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘xs ++ RefPtr T ptr::stack’ \\ gvs [] \\ rw []
-    \\ TRY (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+    \\ gvs [] \\ rw []
+    \\ (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+            >~ [‘open_mut_cell’]
+            >- (gvs [markerTheory.Abbrev_def]
+                \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
             \\ irule v_inv_ValueArray_insert \\ gvs []
-            \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def] \\ NO_TAC)
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ first_assum $ irule_at Any
-    \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-    \\ map_every qexists_tac [`n`,`n'`,`b`,`l`,`a'`,`l0`]
-    \\ fs [lookup_insert]
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ rw [])
+            \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def]))
   >- (
     `isSomeDataElement (heap_lookup (f ' n) heap)` by
       (full_simp_tac std_ss [RefBlock_def] \\ EVAL_TAC
@@ -7443,20 +6276,14 @@ Proof
     >- (
        gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert]
        \\ metis_tac [])
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘xs ++ RefPtr T ptr::stack’ \\ gvs [] \\ rw []
-    >- (
+    \\ gvs [] \\ rw []
+    \\ (
       ho_match_mp_tac v_inv_SUBMAP \\ rw []
+      >~ [‘open_mut_cell’]
+      >- (gvs [markerTheory.Abbrev_def]
+          \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
       \\ irule v_inv_ValueArray_insert \\ gvs []
-      \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def])
-    \\ rw []
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `a'` \\ rw []
-    \\ rw [all_vs_def] \\ ntac 2 disj1_tac \\ disj2_tac
-    \\ qexistsl [`n`,`t`, `a'`]
-    \\ fs [lookup_insert]
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ rw [])
+      \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def]))
   THEN1 (imp_res_tac heap_store_rel_lemma \\ fs [Bytes_def] \\ metis_tac[])
   \\ `isSomeDataElement (heap_lookup (f ' n) heap)` by
     (full_simp_tac std_ss [RefBlock_def] \\ EVAL_TAC
@@ -7473,29 +6300,23 @@ Proof
   \\ match_mp_tac EVERY2_IMP_EVERY2
   \\ full_simp_tac std_ss [] \\ simp_tac (srw_ss()) []
   \\ rpt strip_tac
-  \\ ho_match_mp_tac v_inv_tf_restrict
-  \\ qexists ‘xs ++ RefPtr T ptr::stack’ \\ gvs [] \\ rw []
-  >- (
+  \\ gvs [] \\ rw []
+  \\ (
     ho_match_mp_tac v_inv_SUBMAP \\ rw []
+    >~ [‘open_mut_cell’]
+    >- (gvs [markerTheory.Abbrev_def]
+        \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
     \\ irule v_inv_ValueArray_insert \\ gvs []
     \\ first_x_assum $ irule_at Any \\ gvs [RefBlock_inv_def])
-  \\ rw []
-  \\ ho_match_mp_tac MEM_in_all_ts
-  \\ qexists_tac `y` \\ rw []
-  \\ rw [all_vs_def] \\ ntac 3 disj1_tac
-  \\ map_every qexists_tac [`n`,`l`]
-  \\ fs [lookup_insert]
-  \\ ho_match_mp_tac MEM_v_all_vs
-  \\ rw []
 QED
 
 Theorem v_inv_new_Thunk_insert_lemma[local]:
-  ∀ck v refs x f tf heap ptr.
-    v_inv conf v refs (x,f,tf,heap) ∧
+  ∀ck v refs x f heap ptr.
+    v_inv conf v refs (x,f,heap) ∧
     ptr ∉ FDOM f ∧
     ptr ∉ domain refs ∧
     (ev = Evaluated ⇒ dest_thunk h refs = NotThunk) ⇒
-      v_inv_ck ck conf v (insert ptr (Thunk ev h) refs) (x,f,tf,heap)
+      v_inv_ck ck conf v (insert ptr (Thunk ev h) refs) (x,f,heap)
 Proof
   completeInduct_on `ck` \\ gvs []
   \\ rpt gen_tac \\ rpt disch_tac
@@ -7507,7 +6328,7 @@ Proof
     >- (
       qmatch_goalsub_rename_tac ‘is_exn_tag block_tag’
       \\ Cases_on ‘is_exn_tag block_tag’ \\ gvs [])
-    \\ irule_at Any EQ_REFL \\ gvs []
+    \\ irule_at Any EQ_REFL \\ gvs [open_mut_cell_insert_not]
     \\ rw []
     \\ gvs [LIST_REL_EL_EQN] \\ rw [])
   >- (
@@ -7532,24 +6353,8 @@ Theorem v_inv_new_Thunk_insert =
     |> Q.GEN `ck`
     |> SRULE [GSYM PULL_FORALL, GSYM v_inv_eq];
 
-Theorem blocks_unique_new_thunk:
-  blocks_unique ts (all_vs refs (v::stack)) ⇒
-    blocks_unique ts
-      (all_vs (insert ptr (Thunk ev v) refs) (v::RefPtr F ptr::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ imp_res_tac MEM_v_all_vs_extend_tl \\ gvs []
-  \\ imp_res_tac MEM_v_all_vs_split2 \\ gvs [v_all_vs_def]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem new_thunk_thm:
-   abs_ml_inv conf (v::stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts ∧
+   abs_ml_inv conf (v::stack) refs (roots,heap,be,a,sp,sp1,gens) limit ∧
     ¬(ptr IN (domain refs)) ∧ 2 ≤ sp ∧
     (ev = Evaluated ⇒ dest_thunk v refs = NotThunk) ⇒
     ∃p r roots2 heap2.
@@ -7557,7 +6362,7 @@ Theorem new_thunk_thm:
       (heap_store_unused a (sp+sp1) (ThunkBlock ev r) heap = (heap2,T)) /\
       abs_ml_inv conf (v::(RefPtr F ptr)::stack) (insert ptr (Thunk ev v) refs)
                  (r::Pointer (a+sp+sp1-2) (Word 0w)::roots2,heap2,be,a,
-                  sp - 2,sp1,gens) limit ts
+                  sp - 2,sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def]
   \\ rpt strip_tac \\ full_simp_tac std_ss [bc_stack_ref_inv_def]
@@ -7609,7 +6414,6 @@ Proof
   \\ `~(ptr IN FDOM f)` by (full_simp_tac (srw_ss()) [SUBSET_DEF] \\ metis_tac [])
   \\ conj_tac THEN1 fs []
   \\ qexists_tac `f |+ (ptr,a+sp+sp1-2)`
-  \\ qexists_tac `DRESTRICT tf (all_ts (insert ptr (Thunk ev v) refs) (v::RefPtr F ptr::stack))`
   \\ strip_tac THEN1
    (full_simp_tac (srw_ss()) [FDOM_FUPDATE]
     \\ `(FAPPLY (f |+ (ptr,a + sp + sp1 - 2))) =
@@ -7626,14 +6430,6 @@ Proof
     \\ full_simp_tac std_ss [ThunkBlock_def,el_length_def] \\ fs [])
   \\ strip_tac THEN1
      (full_simp_tac (srw_ss()) [SUBSET_DEF,FDOM_FUPDATE] \\ metis_tac [])
-  \\ strip_tac
-  THEN1 (fs [INJ_DEF,DRESTRICT_DEF,heap_store_rel_def])
-  \\ strip_tac
-  THEN1 (fs [DRESTRICT_DEF,SUBSET_DEF])
-  \\ strip_tac
-  THEN1 (fs [DRESTRICT_DEF,SUBSET_DEF,IN_INTER])
-  \\ strip_tac
-  THEN1 (irule blocks_unique_new_thunk \\ gvs [])
   \\ Q.ABBREV_TAC `f1 = f |+ (ptr,a + sp + sp1 - 2)`
   \\ `f SUBMAP f1` by
    (Q.UNABBREV_TAC `f1` \\ full_simp_tac (srw_ss()) [SUBMAP_DEF,FAPPLY_FUPDATE_THM]
@@ -7648,39 +6444,30 @@ Proof
       >- (
         gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert, SF DNF_ss]
         \\ CCONTR_TAC \\ gvs [domain_lookup])
-      \\ ho_match_mp_tac v_inv_tf_restrict
-      \\ qexists ‘v::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-      >- (ho_match_mp_tac v_inv_SUBMAP \\ rw []
-         \\ irule v_inv_new_Thunk_insert \\ gvs [])
-      \\ ho_match_mp_tac MEM_in_all_ts
-      \\ qexists_tac `v` \\ rw []
-      \\ rw [all_vs_def] \\ disj2_tac
-      \\ ho_match_mp_tac MEM_v_all_vs
-      \\ rw [MEM_APPEND,EL_MEM])
+      \\ gvs [] \\ rw []
+      \\ (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+         >~ [‘open_mut_cell’]
+         >- (gvs [markerTheory.Abbrev_def]
+             \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
+         \\ irule v_inv_new_Thunk_insert \\ gvs []))
     \\ full_simp_tac (srw_ss()) [v_inv_def,FAPPLY_FUPDATE_THM]
     \\ full_simp_tac std_ss [EVERY2_EQ_EL]
     \\ imp_res_tac EVERY2_IMP_LENGTH
     \\ conj_tac
     >- (rw []
-       \\ ho_match_mp_tac v_inv_tf_restrict
-       \\ qexists ‘v::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-       >- (ho_match_mp_tac v_inv_SUBMAP \\ rw []
-          \\ irule v_inv_new_Thunk_insert \\ gvs [])
-       \\ ho_match_mp_tac MEM_in_all_ts
-       \\ qexists_tac `v` \\ rw []
-       \\ rw [all_vs_def] \\ disj2_tac
-       \\ ho_match_mp_tac MEM_v_all_vs
-       \\ rw [MEM_APPEND,EL_MEM])
+       \\ gvs [] \\ rw []
+       \\ (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+          >~ [‘open_mut_cell’]
+          >- (gvs [markerTheory.Abbrev_def]
+              \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
+          \\ irule v_inv_new_Thunk_insert \\ gvs []))
    >- (rw []
-       \\ ho_match_mp_tac v_inv_tf_restrict
-       \\ qexists ‘v::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-       >- (ho_match_mp_tac v_inv_SUBMAP \\ rw []
-           \\ irule v_inv_new_Thunk_insert \\ gvs [])
-       \\ ho_match_mp_tac MEM_in_all_ts
-       \\ qexists_tac `EL n stack` \\ rw []
-       \\ rw [all_vs_def] \\ disj2_tac
-       \\ ho_match_mp_tac MEM_v_all_vs
-       \\ rw [MEM_APPEND,EL_MEM]))
+       \\ gvs [] \\ rw []
+       \\ (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+           >~ [‘open_mut_cell’]
+           >- (gvs [markerTheory.Abbrev_def]
+               \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
+           \\ irule v_inv_new_Thunk_insert \\ gvs [])))
   \\ rpt strip_tac
   \\ Cases_on `n = ptr` THEN1
    (Q.UNABBREV_TAC `f1` \\ asm_simp_tac (srw_ss()) [bc_ref_inv_def,FDOM_FUPDATE,
@@ -7690,16 +6477,12 @@ Proof
     >- (
       gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert, SF DNF_ss]
       \\ CCONTR_TAC \\ gvs [domain_lookup])
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘v::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-    >- (ho_match_mp_tac v_inv_SUBMAP \\ rw []
-        \\ irule v_inv_new_Thunk_insert \\ gvs [])
-    \\ rw []
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `v` \\ rw []
-    \\ rw [all_vs_def] \\ disj2_tac
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ rw [MEM_APPEND,EL_MEM])
+    \\ gvs [] \\ rw []
+    \\ (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+        >~ [‘open_mut_cell’]
+        >- (gvs [markerTheory.Abbrev_def]
+            \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
+        \\ irule v_inv_new_Thunk_insert \\ gvs []))
   \\ `reachable_refs (v::RefPtr F ptr::stack) refs n`
     by imp_res_tac reachable_refs_Thunk_UPDATE
   \\ qpat_x_assum `reachable_refs (v::RefPtr F ptr::stack)
@@ -7726,25 +6509,18 @@ Proof
     \\ res_tac \\ full_simp_tac std_ss [] \\ simp_tac (srw_ss()) [BlockRep_def]
     \\ imp_res_tac heap_store_rel_lemma
     \\ full_simp_tac (srw_ss()) []
-    (* tf only shrinks here, so the fresh-cell condition is inherited *)
-    \\ conj_tac >- (rw [] \\ gvs [DRESTRICT_DEF] \\ metis_tac [])
     \\ qexists_tac `zs` \\ conj_tac
     >- (first_x_assum ho_match_mp_tac \\ full_simp_tac std_ss [BlockRep_def])
     \\ qpat_x_assum `EVERY2 PPP zs _` MP_TAC
     \\ match_mp_tac EVERY2_IMP_EVERY2
     \\ full_simp_tac std_ss [] \\ simp_tac (srw_ss()) []
     \\ rpt strip_tac
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘v::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-    \\ TRY (ho_match_mp_tac v_inv_SUBMAP \\ rw []
-            \\ irule v_inv_new_Thunk_insert \\ gvs [] \\ NO_TAC)
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ first_assum $ irule_at Any
-    \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-    \\ map_every qexists_tac [`n`,`n'`,`b`,`l`,`a'`,`l0`]
-    \\ fs [lookup_insert]
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ rw [])
+    \\ gvs [] \\ rw []
+    \\ (ho_match_mp_tac v_inv_SUBMAP \\ rw []
+            >~ [‘open_mut_cell’]
+            >- (gvs [markerTheory.Abbrev_def]
+                \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
+            \\ irule v_inv_new_Thunk_insert \\ gvs []))
   >- (
     `isSomeDataElement (heap_lookup (f ' n) heap)` by
       (full_simp_tac std_ss [ThunkBlock_def] \\ EVAL_TAC
@@ -7761,19 +6537,13 @@ Proof
       strip_tac
       \\ gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert, SF DNF_ss]
       \\ CCONTR_TAC \\ gvs [domain_lookup])
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘v::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-    >- (
+    \\ gvs [] \\ rw []
+    \\ (
       ho_match_mp_tac v_inv_SUBMAP \\ rw []
-      \\ irule v_inv_new_Thunk_insert \\ gvs [])
-    \\ rw []
-    \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `a'` \\ rw []
-    \\ rw [all_vs_def] \\ ntac 2 disj1_tac \\ disj2_tac
-    \\ qexistsl [`n`,`t`, `a'`]
-    \\ fs [lookup_insert]
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ rw [])
+      >~ [‘open_mut_cell’]
+      >- (gvs [markerTheory.Abbrev_def]
+          \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
+      \\ irule v_inv_new_Thunk_insert \\ gvs []))
   THEN1 (imp_res_tac heap_store_rel_lemma \\ fs [Bytes_def] \\ metis_tac[])
   \\ `isSomeDataElement (heap_lookup (f ' n) heap)` by
     (full_simp_tac std_ss [RefBlock_def] \\ EVAL_TAC
@@ -7790,19 +6560,13 @@ Proof
   \\ match_mp_tac EVERY2_IMP_EVERY2
   \\ full_simp_tac std_ss [] \\ simp_tac (srw_ss()) []
   \\ rpt strip_tac
-  \\ ho_match_mp_tac v_inv_tf_restrict
-  \\ qexists ‘v::RefPtr F ptr::stack’ \\ gvs [] \\ rw []
-  >- (
+  \\ gvs [] \\ rw []
+  \\ (
     ho_match_mp_tac v_inv_SUBMAP \\ rw []
+    >~ [‘open_mut_cell’]
+    >- (gvs [markerTheory.Abbrev_def]
+        \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
     \\ irule v_inv_new_Thunk_insert \\ gvs [])
-  \\ rw []
-  \\ ho_match_mp_tac MEM_in_all_ts
-  \\ qexists_tac `y` \\ rw []
-  \\ rw [all_vs_def] \\ ntac 3 disj1_tac
-  \\ map_every qexists_tac [`n`,`l`]
-  \\ fs [lookup_insert]
-  \\ ho_match_mp_tac MEM_v_all_vs
-  \\ rw []
 QED
 
 (* deref *)
@@ -7816,42 +6580,8 @@ Definition heap_el_def:
   (heap_el _ _ _ = (ARB,F))
 End
 
-Theorem blocks_unique_deref1:
-  lookup ptr refs = SOME (Thunk NotEvaluated a') ∧
-  blocks_unique ts (all_vs refs (RefPtr F ptr::stack)) ⇒
-    blocks_unique ts (all_vs refs (a'::RefPtr F ptr::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append]
-  \\ imp_res_tac MEM_v_all_vs_split2 \\ gvs [v_all_vs_def]
-  \\ imp_res_tac MEM_v_all_vs_split \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
-Theorem blocks_unique_deref2:
-  n < LENGTH l ∧
-  lookup ptr refs = SOME (ValueArray l) ∧
-  blocks_unique ts (all_vs refs (RefPtr b ptr::stack)) ⇒
-    blocks_unique ts (all_vs refs (l❲n❳::RefPtr b ptr::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append]
-  \\ imp_res_tac MEM_v_all_vs_split2 \\ gvs [v_all_vs_def]
-  \\ imp_res_tac MEM_v_all_vs_split \\ gvs []
-  \\ imp_res_tac MEM_v_all_vs_EL \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem deref_thm:
-   abs_ml_inv conf (RefPtr b ptr::stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts ==>
+   abs_ml_inv conf (RefPtr b ptr::stack) refs (roots,heap,be,a,sp,sp1,gens) limit ==>
     ?r roots2.
       (roots = r::roots2) /\ ptr IN (domain refs) /\
       case THE (lookup ptr refs) of
@@ -7861,12 +6591,12 @@ Theorem deref_thm:
       !n. n < LENGTH vs ==>
           ?y. (heap_el r n heap = (y,T)) /\
                 abs_ml_inv conf (EL n vs::RefPtr b ptr::stack) refs
-                  (y::roots,heap,be,a,sp,sp1,gens) limit ts
+                  (y::roots,heap,be,a,sp,sp1,gens) limit
       | Thunk Evaluated v => T
       | Thunk NotEvaluated v =>
       ?y. (heap_el r 0 heap = (y,T)) /\
             abs_ml_inv conf (v::RefPtr b ptr::stack) refs
-              (y::roots,heap,be,a,sp,sp1,gens) limit ts
+              (y::roots,heap,be,a,sp,sp1,gens) limit
 Proof
   full_simp_tac std_ss [abs_ml_inv_def,bc_stack_ref_inv_def]
   \\ rpt strip_tac \\ Cases_on `roots` \\ full_simp_tac (srw_ss()) [LIST_REL_def]
@@ -7896,19 +6626,6 @@ Proof
       \\ FIRST_X_ASSUM match_mp_tac
       \\ metis_tac [MEM_EL])
     \\ qexists_tac `f` \\ full_simp_tac std_ss []
-    \\ qexists_tac `tf` \\ full_simp_tac std_ss []
-    \\ conj_tac
-    >- (`all_ts refs (RefPtr F ptr::stack) = all_ts refs (a'::RefPtr F ptr::stack)`
-        suffices_by metis_tac []
-        \\ rw [FUN_EQ_THM,all_ts_def]
-        \\ EQ_TAC
-        >- metis_tac []
-        \\ rw []
-        >- metis_tac []
-        >- (qexists_tac `a'` \\ rw [] \\ disj1_tac
-           \\ metis_tac [EL_MEM,FRANGE_FLOOKUP,FLOOKUP_DEF,find_ref_def])
-        \\  metis_tac [])
-    \\ conj_tac >- (irule blocks_unique_deref1 \\ gvs [])
     \\ imp_res_tac EVERY2_IMP_EL
     \\ full_simp_tac std_ss []
     \\ simp [ThunkBlock_def]
@@ -7936,19 +6653,6 @@ Proof
       \\ FIRST_X_ASSUM match_mp_tac
       \\ metis_tac [MEM_EL])
     \\ qexists_tac `f` \\ full_simp_tac std_ss []
-    \\ qexists_tac `tf` \\ full_simp_tac std_ss []
-    \\ conj_tac
-    >- (`all_ts refs (RefPtr b ptr::stack) = all_ts refs (EL n l::RefPtr b ptr::stack)`
-        suffices_by metis_tac []
-        \\ rw [FUN_EQ_THM,all_ts_def]
-        \\ EQ_TAC
-        >- metis_tac []
-        \\ rw []
-        >- metis_tac []
-        >- (qexists_tac `EL n l` \\ rw [] \\ disj1_tac
-           \\ metis_tac [EL_MEM,FRANGE_FLOOKUP,FLOOKUP_DEF,find_ref_def])
-        \\  metis_tac [])
-    \\ conj_tac >- (drule_all blocks_unique_deref2 \\ gvs [])
     \\ imp_res_tac EVERY2_IMP_EL
     \\ full_simp_tac std_ss []
     \\ rpt strip_tac
@@ -7968,30 +6672,13 @@ QED
 
 (* el *)
 
-Theorem blocks_unique_el:
-  i < LENGTH xs ∧
-  blocks_unique ts (all_vs refs (Block t0 n xs::stack)) ⇒
-    blocks_unique ts (all_vs refs (xs❲i❳::Block t0 n xs::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ imp_res_tac MEM_v_all_vs_split2 \\ gvs [v_all_vs_def]
-  \\ imp_res_tac MEM_v_all_vs_split \\ gvs []
-  \\ imp_res_tac MEM_v_all_vs_EL \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem el_thm:
-   abs_ml_inv conf (Block t0 n xs::stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts /\
+   abs_ml_inv conf (Block n xs::stack) refs (roots,heap,be,a,sp,sp1,gens) limit /\
     i < LENGTH xs ==>
     ?r roots2 y.
       (roots = r :: roots2) /\ (heap_el r i heap = (y,T)) /\
-      abs_ml_inv conf (EL i xs::Block t0 n xs::stack) refs
-                      (y::roots,heap,be,a,sp,sp1,gens) limit ts
+      abs_ml_inv conf (EL i xs::Block n xs::stack) refs
+                      (y::roots,heap,be,a,sp,sp1,gens) limit
 Proof
   full_simp_tac std_ss [abs_ml_inv_def,bc_stack_ref_inv_def]
   \\ rpt strip_tac \\ Cases_on `roots` \\ full_simp_tac (srw_ss()) [LIST_REL_def]
@@ -8009,33 +6696,13 @@ Proof
     \\ sg `?u'. MEM (Pointer ptr' u') xs'` \\ res_tac
     \\ full_simp_tac std_ss [MEM_EL] \\ metis_tac [])
   \\ qexists_tac `f`  \\ full_simp_tac std_ss []
-  \\ qexists_tac `tf` \\ full_simp_tac std_ss []
-  \\ conj_tac
-  THEN1 (
-    `∀x y. FDOM tf ⊆ y ∧ x = y ⇒ FDOM tf ⊆ x` by metis_tac []
-    \\ qpat_x_assum `FDOM tf ⊆ _` kall_tac
-    \\ pop_assum drule
-    \\ disch_then ho_match_mp_tac
-    \\ rw [FUN_EQ_THM,all_ts_def]
-    \\ EQ_TAC
-    >- (rw []
-       >- metis_tac []
-       >- (qexists_tac `Block t0 n xs` \\ rw [v_all_ts_def]
-          \\ disj2_tac \\ rw [ETA_THM]
-          \\ ho_match_mp_tac v_all_vs_ts_list
-          \\ qexists_tac `EL i xs` \\ rw []
-          \\ ho_match_mp_tac MEM_v_all_vs
-          \\ rw [EL_MEM])
-       \\ metis_tac [])
-    \\ metis_tac [])
-  \\ conj_tac >- (irule blocks_unique_el \\ gvs [])
   \\ strip_tac THEN1 (full_simp_tac std_ss [EVERY2_EVERY,EVERY_MEM,MEM_ZIP,PULL_EXISTS])
   \\ rpt strip_tac
   \\ qpat_x_assum `!xx.bbb` match_mp_tac
   \\ full_simp_tac std_ss [reachable_refs_def]
   \\ reverse (Cases_on `x = EL i xs`)
   THEN1 (full_simp_tac std_ss [MEM] \\ metis_tac [])
-  \\ Q.LIST_EXISTS_TAC [`Block t0 n xs`,`r`]
+  \\ Q.LIST_EXISTS_TAC [`Block n xs`,`r`]
   \\ asm_simp_tac std_ss [MEM]
   \\ full_simp_tac std_ss [get_refs_def,MEM_FLAT,MEM_MAP,PULL_EXISTS]
   \\ qexists_tac `EL i xs` \\ full_simp_tac std_ss []
@@ -8045,22 +6712,8 @@ QED
 
 (* new byte array *)
 
-Theorem blocks_unique_new_byte_alt:
-  blocks_unique ts (all_vs refs stack) ⇒
-    blocks_unique ts
-      (all_vs (insert ptr (ByteArray fl bs) refs) (RefPtr b ptr::stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem new_byte_alt_thm:
-    abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit ts /\
+    abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit /\
     Abbrev (ws = LENGTH bs DIV (dimindex (:α) DIV 8) + 1) /\
     ~(ptr IN (domain refs)) /\ ws + 1 <= sp ==>
     ?heap2.
@@ -8068,7 +6721,7 @@ Theorem new_byte_alt_thm:
         (Bytes be fl bs (REPLICATE ws (0w:'a word))) heap = (heap2,T)) /\
       abs_ml_inv conf ((RefPtr b ptr)::stack) (insert ptr (ByteArray fl bs) refs)
                  (Pointer a (Word 0w)::roots,heap2,be,a + ws + 1,
-                  sp - (ws + 1),sp1,gens) limit ts
+                  sp - (ws + 1),sp1,gens) limit
 Proof
   simp_tac std_ss [abs_ml_inv_def]
   \\ rpt strip_tac \\ full_simp_tac std_ss [bc_stack_ref_inv_def]
@@ -8113,7 +6766,6 @@ Proof
   \\ `unused_space_inv (a + ws + 1) (sp + sp1 - (ws + 1)) heap2` by fs [Bytes_def,el_length_def] \\ fs []
   \\ `~(ptr IN FDOM f)` by (full_simp_tac (srw_ss()) [SUBSET_DEF] \\ metis_tac [])
   \\ qexists_tac `f |+ (ptr,a)`
-  \\ qexists_tac `tf`
   \\ strip_tac THEN1
    (full_simp_tac (srw_ss()) [FDOM_FUPDATE]
     \\ `(FAPPLY (f |+ (ptr,a))) =
@@ -8131,35 +6783,19 @@ Proof
     \\ fs [isDataElement_def])
   \\ strip_tac THEN1
      (full_simp_tac (srw_ss()) [SUBSET_DEF,FDOM_FUPDATE] \\ metis_tac [])
-  \\ strip_tac THEN1 fs [INJ_DEF]
-  \\ strip_tac THEN1
-      (`∀x y. FDOM tf ⊆ y ∧ x = y ⇒ FDOM tf ⊆ x` by metis_tac []
-      \\ qpat_x_assum `FDOM tf ⊆ _` kall_tac
-      \\ pop_assum drule
-      \\ disch_then ho_match_mp_tac
-      \\ fs [all_ts_cons_no_block]
-      \\ rw [FUN_EQ_THM,all_ts_def]
-      \\ EQ_TAC
-      >- (rw [] \\ fs [lookup_insert] \\ every_case_tac \\ fs []
-         \\ goal_assum $ drule_at Any \\ gvs []
-         \\ metis_tac [])
-      \\ rw []
-      >- (`ptr ≠ n` by (CCONTR_TAC \\ fs[GSYM lookup_NONE_domain])
-         \\ metis_tac [lookup_insert])
-      \\ metis_tac [])
-  \\ strip_tac THEN1 asm_rewrite_tac []
-  \\ conj_tac >- (irule blocks_unique_new_byte_alt \\ gvs [])
   \\ Q.ABBREV_TAC `f1 = f |+ (ptr,a)`
   \\ `f SUBMAP f1` by
    (Q.UNABBREV_TAC `f1` \\ full_simp_tac (srw_ss()) [SUBMAP_DEF,FAPPLY_FUPDATE_THM]
     \\ metis_tac [])
-  \\ `tf SUBMAP tf` by rw []
   \\ strip_tac THEN1
    (full_simp_tac std_ss [LIST_REL_def]
     \\ strip_tac THEN1 (UNABBREV_ALL_TAC \\ fs [v_inv_def])
     \\ full_simp_tac std_ss [EVERY2_EQ_EL]
     \\ imp_res_tac EVERY2_IMP_LENGTH \\ rw []
     \\ ho_match_mp_tac v_inv_SUBMAP \\ rw []
+    >~ [‘open_mut_cell’]
+    >- (gvs [markerTheory.Abbrev_def]
+        \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
     \\ irule v_inv_ByteArray_insert \\ gvs [])
   \\ rpt strip_tac
   \\ Cases_on `n = ptr` THEN1
@@ -8195,21 +6831,25 @@ Proof
   \\ rpt strip_tac
   >- (
     ho_match_mp_tac v_inv_SUBMAP \\ gvs []
+    \\ conj_tac
+    >- (rpt strip_tac \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
     \\ gvs [heap_store_rel_def, isSomeDataElement_def, PULL_EXISTS]
     \\ irule v_inv_ByteArray_insert \\ gvs [])
   >- (
     gvs [oneline dest_thunk_def, AllCaseEqs(), lookup_insert]
     \\ metis_tac [])
-  \\ ho_match_mp_tac v_inv_SUBMAP \\ gvs []
-  \\ gvs [heap_store_rel_def, isSomeDataElement_def, PULL_EXISTS]
-  \\ irule v_inv_ByteArray_insert \\ gvs []
+  \\ (ho_match_mp_tac v_inv_SUBMAP \\ gvs []
+      \\ conj_tac
+      >- (rpt strip_tac \\ drule_at Any open_mut_cell_insert_FUPDATE \\ gvs [])
+      \\ gvs [heap_store_rel_def, isSomeDataElement_def, PULL_EXISTS]
+      \\ irule v_inv_ByteArray_insert \\ gvs [])
 QED
 
 (* equality *)
 
 Theorem ref_eq_thm:
    abs_ml_inv conf (RefPtr T p1::RefPtr T p2::stack) refs
-      (r1::r2::roots,heap,be,a,sp,sp1,gens) limit ts ==>
+      (r1::r2::roots,heap,be,a,sp,sp1,gens) limit ==>
     ((p1 = p2) <=> (r1 = r2)) /\
     ?p1 p2. r1 = Pointer p1 (Word 0w) /\ r2 = Pointer p2 (Word 0w)
 Proof
@@ -8220,7 +6860,7 @@ QED
 
 Theorem num_eq_thm:
     abs_ml_inv conf (Number i1::Number i2::stack) refs
-      (r1::r2::roots,heap,be,a,sp,sp1,gens) limit ts /\
+      (r1::r2::roots,heap,be,a,sp,sp1,gens) limit /\
     small_int (dimindex (:'a)) i1 /\
     small_int (dimindex (:'a)) i2 ==>
     ((i1 = i2) <=> (r1 = r2)) /\
@@ -8261,14 +6901,6 @@ Proof
   \\ imp_res_tac small_int_IMP_MIN_MAX
   \\ fs [integer_wordTheory.w2i_i2w]
   \\ intLib.COOPER_TAC
-QED
-
-Theorem small_num_small_int[simp]:
-  good_dimindex (:α) ==>
-  small_num (dimindex (:α) = 64) = small_int (dimindex (:α))
-Proof
-  fs [small_num_def,small_int_def,FUN_EQ_THM,good_dimindex_def]
-  \\ rw [] \\ fs [dimword_def]
 QED
 
 Theorem signed_floor_decomposition[local]:
@@ -8547,20 +7179,6 @@ QED
 
 (* permute stack *)
 
-Theorem all_ts_permute:
-  ∀(refs : v ref num_map) stack stack'.
-    PERM stack stack' ⇒ all_ts refs stack = all_ts refs stack'
-Proof
-  strip_tac
-  \\ ho_match_mp_tac PERM_IND
-  \\ rw []
-  \\ ONCE_REWRITE_TAC [all_ts_head] \\ rw []
-  \\ qmatch_goalsub_abbrev_tac `all_ts refs x' ∪ _ = all_ts refs y' ∪ _`
-  \\ ONCE_REWRITE_TAC [all_ts_head] \\ rw [UNION_ASSOC]
-  \\ ONCE_REWRITE_TAC [UNION_COMM] \\ AP_TERM_TAC
-  \\ rw [Once UNION_COMM]
-QED
-
 Theorem reachable_refs_stack_subset:
   ∀x y refs n. reachable_refs y refs n ∧ set y ⊆ set x ⇒ reachable_refs x refs n
 Proof
@@ -8571,160 +7189,31 @@ Proof
   \\ fs [SUBSET_DEF,LIST_TO_SET_DEF,MEM]
 QED
 
-Theorem MEM_v_all_vs_FST:
-  ∀xs h0 h1 x.
-  MEM (h0,h1) xs ∧
-  MEM x (v_all_vs [h0]) ⇒
-    MEM x (v_all_vs (MAP FST xs))
-Proof
-  Induct \\ gvs [v_all_vs_def] \\ rw [] \\ gvs []
-  \\ once_rewrite_tac [CONS_APPEND]
-  \\ once_rewrite_tac [v_all_vs_append]
-  \\ gvs []
-  \\ disj2_tac \\ gvs []
-  \\ last_x_assum irule \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
-Theorem MEM_v_all_vs_SUBSET:
-  ∀ys xs x.
-    set ys ⊆ set xs ∧
-    MEM x (v_all_vs (MAP FST ys)) ⇒
-      MEM x (v_all_vs (MAP FST xs))
-Proof
-  Induct \\ gvs [v_all_vs_def] \\ rw []
-  \\ pop_assum mp_tac
-  \\ once_rewrite_tac [CONS_APPEND]
-  \\ once_rewrite_tac [v_all_vs_append]
-  \\ strip_tac \\ gvs []
-  \\ PairCases_on `h` \\ gvs []
-  \\ irule MEM_v_all_vs_FST \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
-Theorem blocks_unique_stack_permute:
-  set ys ⊆ set xs ∧
-  blocks_unique ts (all_vs refs (MAP FST xs ++ stack)) ⇒
-    blocks_unique ts (all_vs refs (MAP FST ys ++ stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ imp_res_tac MEM_v_all_vs_SUBSET \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem abs_ml_inv_stack_permute:
   !xs ys.
       abs_ml_inv conf (MAP FST xs ++ stack) refs
-        (MAP SND xs ++ roots,heap,be,a,sp,sp1,gens) limit ts /\
+        (MAP SND xs ++ roots,heap,be,a,sp,sp1,gens) limit /\
       set ys SUBSET set xs ==>
       abs_ml_inv conf (MAP FST ys ++ stack) refs
-        (MAP SND ys ++ roots,heap,be,a,sp,sp1,gens) limit ts
+        (MAP SND ys ++ roots,heap,be,a,sp,sp1,gens) limit
 Proof
   full_simp_tac std_ss [abs_ml_inv_def,bc_stack_ref_inv_def] \\ rpt strip_tac
   \\ full_simp_tac std_ss [roots_ok_def]
   THEN1 (full_simp_tac std_ss [MEM_APPEND,SUBSET_DEF,MEM_MAP] \\ metis_tac [])
   \\ qexists_tac `f` \\ full_simp_tac std_ss []
-  \\ qexists_tac `DRESTRICT tf (all_ts refs (MAP FST ys ++ stack))` \\ full_simp_tac std_ss []
-  \\ conj_tac
-  >- fs[INJ_DEF,DRESTRICT_DEF]
-  \\ conj_tac
-  >- fs[SUBSET_DEF,DRESTRICT_DEF]
-  \\ conj_tac
-  >- fs[SUBSET_DEF,DRESTRICT_DEF,IN_INTER]
-  \\ conj_tac
-  >- (drule_all blocks_unique_stack_permute \\ gvs [])
-  \\ conj_tac
-  >- (full_simp_tac std_ss [LIST_REL_APPEND_EQ,LENGTH_MAP]
-     \\ conj_tac
-     >- (full_simp_tac std_ss [EVERY2_MAP_FST_SND]
-        \\ full_simp_tac std_ss [EVERY_MEM,SUBSET_DEF]
-        \\ rw [] \\ pairarg_tac \\ rw []
-        \\ ho_match_mp_tac v_inv_tf_restrict
-        \\ qexists ‘MAP FST ys ++ stack’ \\ gvs [] \\ rw []
-        >- (pop_assum (fn t => first_assum (fn t' => mp_then Any ASSUME_TAC t' t))
-           \\ pop_assum (fn t => first_assum (fn t' => mp_then Any ASSUME_TAC t' t))
-           \\ fs [])
-        >- (rw [all_ts_def] \\ qexists_tac `v`
-           \\ rw [] \\ disj2_tac \\ disj1_tac
-           \\ drule mem_exists_set
-           \\ rw [MEM,MEM_MAP]
-           \\ metis_tac []))
-     >- (match_mp_tac EVERY2_MEM_MONO
-        \\ imp_res_tac LIST_REL_APPEND_IMP
-        \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
-        \\ simp[FORALL_PROD] \\ rw[]
-        \\ ho_match_mp_tac v_inv_tf_restrict
-        \\ qexists ‘MAP FST ys ++ stack’ \\ gvs []
-        \\ rw [] \\ ho_match_mp_tac MEM_in_all_ts
-        \\ qexists_tac `p_1` \\ rw []
-        \\ ho_match_mp_tac MEM_stack_all_vs
-        \\ drule MEM_ZIP2 \\ rw []
-        \\ rw [EL_MEM]))
-  \\ rw []
-  \\ drule_then (qspec_then `MAP FST xs ++ stack` mp_tac) reachable_refs_stack_subset
-  \\ impl_tac
-  >- (fs [SUBSET_DEF,LIST_TO_SET_DEF,MEM_MAP] \\ metis_tac [])
-  (* TODO: lookup for flip combinator *)
-  \\ disch_then (fn t1 => first_x_assum (fn t2 => mp_then Any mp_tac t2 t1))
-  \\ fs[bc_ref_inv_def]
-  \\ Cases_on `FLOOKUP f n` \\ fs []
-  \\ Cases_on `lookup n refs` \\ fs []
-  \\ rename [‘lookup n refs = SOME x_ref’]
-  \\ Cases_on ‘x_ref’ \\ rw []
-  >~ [‘_ ∉ FDOM (DRESTRICT _ _)’] >-
-   ((* tf only shrinks here, so the fresh-cell condition is inherited *)
-    gvs [DRESTRICT_DEF] \\ metis_tac [])
-  >~ [‘RefBlock’] >-
-   (qexists_tac `zs` \\ rw []
-    \\ match_mp_tac EVERY2_MEM_MONO
-    \\ imp_res_tac LIST_REL_APPEND_IMP
-    \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
-    \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘MAP FST ys ++ stack’ \\ gvs []
-    \\ rw [] \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `p_2` \\ rw []
-    \\ rw [all_vs_def] \\ rpt disj1_tac
-    \\ map_every qexists_tac [`n`,`l`] \\ rw []
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ drule MEM_ZIP2 \\ rw []
-    \\ rw [EL_MEM])
-  >~ [‘ThunkBlock’] >-
-   (qexists_tac `z` \\ rw []
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘MAP FST ys ++ stack’ \\ gvs []
-    \\ rw [] \\ ho_match_mp_tac MEM_in_all_ts
-    \\ pop_assum $ irule_at $ Pos last
-    \\ rw [all_vs_def] \\ ntac 2 disj1_tac \\ disj2_tac
-    \\ first_x_assum $ irule_at $ Pos hd
-    \\ irule MEM_v_all_vs \\ simp [])
-  >~ [‘BlockRep’] >-
-   (qexists_tac `zs` \\ rw []
-    \\ match_mp_tac EVERY2_MEM_MONO
-    \\ imp_res_tac LIST_REL_APPEND_IMP
-    \\ first_assum(part_match_exists_tac(last o strip_conj) o concl)
-    \\ simp[FORALL_PROD] \\ rw[]
-    \\ ho_match_mp_tac v_inv_tf_restrict
-    \\ qexists ‘MAP FST ys ++ stack’ \\ gvs []
-    \\ rw [] \\ ho_match_mp_tac MEM_in_all_ts
-    \\ qexists_tac `p_2` \\ rw []
-    \\ rw [all_vs_def] \\ disj1_tac \\ disj2_tac
-    \\ first_assum $ irule_at Any \\ rw []
-    \\ ho_match_mp_tac MEM_v_all_vs
-    \\ drule MEM_ZIP2 \\ rw [] \\ metis_tac [MEM_EL_APPEND_MID])
+  \\ full_simp_tac std_ss [LIST_REL_APPEND_EQ,LENGTH_MAP]
+  \\ full_simp_tac std_ss [EVERY2_MAP_FST_SND]
+  \\ full_simp_tac std_ss [EVERY_MEM,SUBSET_DEF]
+  \\ full_simp_tac std_ss [reachable_refs_def,MEM_APPEND,MEM_MAP]
+  \\ metis_tac []
 QED
 
 (* pop *)
 
 Theorem pop_thm:
-   abs_ml_inv conf (xs ++ stack) refs (rs ++ roots,heap,be,a,sp,sp1,gens) limit ts /\
+   abs_ml_inv conf (xs ++ stack) refs (rs ++ roots,heap,be,a,sp,sp1,gens) limit /\
     (LENGTH xs = LENGTH rs) ==>
-    abs_ml_inv conf (stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts
+    abs_ml_inv conf (stack) refs (roots,heap,be,a,sp,sp1,gens) limit
 Proof
   strip_tac
   \\ irule (abs_ml_inv_stack_permute |> Q.SPECL [‘xs’,‘[]’] |> SRULE [])
@@ -8734,30 +7223,14 @@ QED
 
 (* duplicate *)
 
-Theorem blocks_unique_duplicate:
-  blocks_unique ts (all_vs refs (xs ++ stack)) ⇒
-    blocks_unique ts (all_vs refs (xs ++ xs ++ stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem duplicate_thm:
-   abs_ml_inv conf (xs ++ stack) refs (rs ++ roots,heap,be,a,sp,sp1,gens) limit ts /\
+   abs_ml_inv conf (xs ++ stack) refs (rs ++ roots,heap,be,a,sp,sp1,gens) limit /\
    (LENGTH xs = LENGTH rs) ==>
-   abs_ml_inv conf (xs ++ xs ++ stack) refs (rs ++ rs ++ roots,heap,be,a,sp,sp1,gens) limit ts
+   abs_ml_inv conf (xs ++ xs ++ stack) refs (rs ++ rs ++ roots,heap,be,a,sp,sp1,gens) limit
 Proof
   full_simp_tac std_ss [abs_ml_inv_def,bc_stack_ref_inv_def] \\ rpt strip_tac
   \\ full_simp_tac std_ss [roots_ok_def] THEN1 metis_tac [MEM_APPEND]
   \\ qexists_tac `f` \\ full_simp_tac std_ss []
-  \\ qexists_tac `tf` \\ full_simp_tac std_ss []
-  \\ conj_tac >- fs [all_ts_def]
-  \\ conj_tac >- (irule blocks_unique_duplicate \\ gvs [])
   \\ imp_res_tac LIST_REL_APPEND_EQ \\ full_simp_tac std_ss []
   \\ full_simp_tac std_ss [APPEND_ASSOC]
   \\ full_simp_tac std_ss [reachable_refs_def,MEM_APPEND] \\ metis_tac []
@@ -8769,36 +7242,20 @@ Theorem duplicate1_thm =
 
 (* move *)
 
-Theorem blocks_unique_move:
-  blocks_unique ts (all_vs refs (xs1 ++ xs2 ++ xs3 ++ stack)) ⇒
-    blocks_unique ts (all_vs refs (xs1 ++ xs3 ++ xs2 ++ stack))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem move_thm:
    !xs1 rs1 xs2 rs2 xs3 rs3.
       abs_ml_inv conf (xs1 ++ xs2 ++ xs3 ++ stack) refs
-                      (rs1 ++ rs2 ++ rs3 ++ roots,heap,be,a,sp,sp1,gens) limit ts /\
+                      (rs1 ++ rs2 ++ rs3 ++ roots,heap,be,a,sp,sp1,gens) limit /\
       (LENGTH xs1 = LENGTH rs1) /\
       (LENGTH xs2 = LENGTH rs2) /\
       (LENGTH xs3 = LENGTH rs3) ==>
       abs_ml_inv conf (xs1 ++ xs3 ++ xs2 ++ stack) refs
-                      (rs1 ++ rs3 ++ rs2 ++ roots,heap,be,a,sp,sp1,gens) limit ts
+                      (rs1 ++ rs3 ++ rs2 ++ roots,heap,be,a,sp,sp1,gens) limit
 Proof
   REPEAT GEN_TAC
   \\ full_simp_tac std_ss [abs_ml_inv_def,bc_stack_ref_inv_def] \\ rpt strip_tac
   \\ full_simp_tac std_ss [roots_ok_def] THEN1 metis_tac [MEM_APPEND]
   \\ qexists_tac `f` \\ full_simp_tac std_ss []
-  \\ qexists_tac `tf` \\ full_simp_tac std_ss []
-  \\ conj_tac >- (fs [all_ts_def,SUBSET_DEF] \\ metis_tac [])
-  \\ conj_tac >- (irule blocks_unique_move \\ gvs [])
   \\ strip_tac THEN1 fs[LIST_REL_APPEND_EQ]
   \\ full_simp_tac std_ss [reachable_refs_def,MEM_APPEND] \\ metis_tac []
 QED
@@ -8806,7 +7263,7 @@ QED
 (* splits *)
 
 Theorem split1_thm:
-   abs_ml_inv conf (xs1 ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts ==>
+   abs_ml_inv conf (xs1 ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit ==>
     ?rs1 roots1. (roots = rs1 ++ roots1) /\ (LENGTH rs1 = LENGTH xs1)
 Proof
   full_simp_tac std_ss [abs_ml_inv_def,bc_stack_ref_inv_def,GSYM APPEND_ASSOC]
@@ -8816,7 +7273,7 @@ Proof
 QED
 
 Theorem split2_thm:
-   abs_ml_inv conf (xs1 ++ xs2 ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts ==>
+   abs_ml_inv conf (xs1 ++ xs2 ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit ==>
     ?rs1 rs2 roots1. (roots = rs1 ++ rs2 ++ roots1) /\
       (LENGTH rs1 = LENGTH xs1) /\ (LENGTH rs2 = LENGTH xs2)
 Proof
@@ -8827,7 +7284,7 @@ Proof
 QED
 
 Theorem split3_thm:
-   abs_ml_inv conf (xs1 ++ xs2 ++ xs3 ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts ==>
+   abs_ml_inv conf (xs1 ++ xs2 ++ xs3 ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit ==>
     ?rs1 rs2 rs3 roots1. (roots = rs1 ++ rs2 ++ rs3 ++ roots1) /\
       (LENGTH rs1 = LENGTH xs1) /\ (LENGTH rs2 = LENGTH xs2) /\
       (LENGTH rs3 = LENGTH xs3)
@@ -8839,17 +7296,14 @@ Proof
 QED
 
 Theorem abs_ml_inv_Num:
-   abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit ts /\ small_int (dimindex (:α)) i ==>
+   abs_ml_inv conf stack refs (roots,heap,be,a,sp,sp1,gens) limit /\ small_int (dimindex (:α)) i ==>
     abs_ml_inv conf (Number i::stack) refs
-      (Data (Word ((Smallnum i):'a word))::roots,heap,be,a,sp,sp1,gens) limit ts
+      (Data (Word ((Smallnum i):'a word))::roots,heap,be,a,sp,sp1,gens) limit
 Proof
   fs [abs_ml_inv_def,roots_ok_def,bc_stack_ref_inv_def,v_inv_def]
   \\ fs [reachable_refs_def]
   \\ rw [] \\ fs [] \\ res_tac \\ fs []
   \\ qexists_tac `f` \\ fs []
-  \\ qexists_tac `tf` \\ fs []
-  \\ conj_tac >- (fs [all_ts_def,SUBSET_DEF] \\ metis_tac [])
-  \\ conj_tac >- (irule blocks_unique_Number \\ qexists `[]` \\ gvs [])
   \\ rw [] \\ fs [get_refs_def] \\ metis_tac []
 QED
 
@@ -9113,8 +7567,8 @@ Definition heap_in_memory_store_def:
 End
 
 Definition word_ml_inv_def:
-  word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs stack <=>
-    ?hs. abs_ml_inv c (MAP FST stack) refs (hs,heap,be,a,sp,sp1,gens) limit ts /\
+  word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs stack <=>
+    ?hs. abs_ml_inv c (MAP FST stack) refs (hs,heap,be,a,sp,sp1,gens) limit /\
          EVERY2 (\v w. word_addr c v = w) hs (MAP SND stack)
 End
 
@@ -9125,10 +7579,10 @@ Proof
 QED
 
 Definition memory_rel_def:
-  memory_rel c be ts refs space st (m:'a word -> 'a word_loc) dm vars <=>
+  memory_rel c be refs space st (m:'a word -> 'a word_loc) dm vars <=>
     ∃heap limit a sp sp1 gens.
        heap_in_memory_store heap a sp sp1 gens c st m dm limit ∧
-       word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs vars ∧
+       word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs vars ∧
        (limit+3) * (dimindex (:α) DIV 8) + 1 < dimword (:α) ∧ space ≤ sp
 End
 
@@ -9172,8 +7626,8 @@ QED
 
 Theorem word_ml_inv_rearrange:
    (!x. MEM x ys ==> MEM x xs) ==>
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs xs ==>
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs ys
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs xs ==>
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs ys
 Proof
   full_simp_tac(srw_ss())[word_ml_inv_def] \\ srw_tac[][]
   \\ qexists_tac `MAP (\y. THE (ALOOKUP (ZIP(xs,hs)) y)) ys`
@@ -9188,7 +7642,7 @@ Proof
     \\ srw_tac[][] \\ qexists_tac `n'` \\ full_simp_tac(srw_ss())[EL_MAP]
     \\ match_mp_tac IMP_THE_EQ
     \\ imp_res_tac ALOOKUP_ZIP_EL)
-  \\ qpat_x_assum `abs_ml_inv c (MAP FST xs) refs (hs,heap,be,a,sp,sp1,gens) limit ts` mp_tac
+  \\ qpat_x_assum `abs_ml_inv c (MAP FST xs) refs (hs,heap,be,a,sp,sp1,gens) limit` mp_tac
   \\ `MAP FST ys = MAP FST (MAP (\y. FST y, THE (ALOOKUP (ZIP (xs,hs)) y)) ys) /\
       MAP (λy. THE (ALOOKUP (ZIP (xs,hs)) y)) ys =
         MAP SND (MAP (\y. FST y, THE (ALOOKUP (ZIP (xs,hs)) y)) ys)` by
@@ -9218,25 +7672,25 @@ QED
 
 Theorem memory_rel_rearrange:
    (∀x. MEM x ys ⇒ MEM x xs) ⇒
-   memory_rel c be ts refs sp st m dm xs ==>
-   memory_rel c be ts refs sp st m dm ys
+   memory_rel c be refs sp st m dm xs ==>
+   memory_rel c be refs sp st m dm ys
 Proof
   fs [memory_rel_def] \\ rw [] \\ asm_exists_tac \\ fs []
-  \\ qpat_x_assum `word_ml_inv _ _ _ _ _ _` mp_tac
+  \\ qpat_x_assum `word_ml_inv _ _ _ _ _` mp_tac
   \\ match_mp_tac word_ml_inv_rearrange \\ fs []
 QED
 
 Theorem memory_rel_tl:
-   memory_rel c be ts refs sp st m dm (x::xs) ==>
-   memory_rel c be ts refs sp st m dm xs
+   memory_rel c be refs sp st m dm (x::xs) ==>
+   memory_rel c be refs sp st m dm xs
 Proof
   match_mp_tac memory_rel_rearrange \\ fs []
 QED
 
 Theorem word_ml_inv_Unit:
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs ws /\
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs ws /\
     good_dimindex (:'a) ==>
-    word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs
+    word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs
       ((Unit,Word (0w:'a word))::ws)
 Proof
   fs [word_ml_inv_def,PULL_EXISTS] \\ rw []
@@ -9250,8 +7704,8 @@ Proof
 QED
 
 Theorem memory_rel_Unit:
-   memory_rel c be ts refs sp st m dm xs /\ good_dimindex (:'a) ==>
-   memory_rel c be ts refs sp st m dm ((Unit,Word (0w:'a word))::xs)
+   memory_rel c be refs sp st m dm xs /\ good_dimindex (:'a) ==>
+   memory_rel c be refs sp st m dm ((Unit,Word (0w:'a word))::xs)
 Proof
   fs [memory_rel_def] \\ rw [] \\ asm_exists_tac \\ fs []
   \\ match_mp_tac word_ml_inv_Unit \\ fs []
@@ -9419,10 +7873,10 @@ Proof
 QED
 
 Theorem word_ml_inv_num:
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c s.refs ws /\
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c s.refs ws /\
     good_dimindex (:'a) /\
     small_enough_int (&n) ==>
-    word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c s.refs
+    word_ml_inv (heap,be,a,sp,sp1,gens) limit c s.refs
       ((Number (&n),Word (n2w (2 * n):'a word))::ws)
 Proof
   fs [word_ml_inv_def,PULL_EXISTS] \\ rw []
@@ -9452,10 +7906,10 @@ Proof
 QED
 
 Theorem word_ml_inv_neg_num:
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c s.refs ws /\
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c s.refs ws /\
     good_dimindex (:'a) /\
     small_enough_int (-&n) /\ n <> 0 ==>
-    word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c s.refs
+    word_ml_inv (heap,be,a,sp,sp1,gens) limit c s.refs
       ((Number (-&n),Word (-n2w (2 * n):'a word))::ws)
 Proof
   fs [word_ml_inv_def,PULL_EXISTS] \\ rw []
@@ -9478,37 +7932,18 @@ Proof
                 GSYM word_add_n2w,WORD_LEFT_ADD_DISTRIB]
 QED
 
-Theorem all_ts_head_eq:
-  ∀v refs stack ts.
-   v  ∈ all_vs refs stack
-   ⇒ all_ts refs stack = all_ts refs (v::stack)
-Proof
-  rw [FUN_EQ_THM]
-  \\ EQ_TAC
-  >- (rw [all_ts_def,all_vs_def] \\ metis_tac [])
-  \\ fs [all_ts_def,all_vs_def] \\ rw []
-  \\ TRY (metis_tac [] \\ NO_TAC)
-  \\ Cases_on `v` \\ fs [v_all_ts_def]
-  \\ drule_then assume_tac v_all_vs_MEM2 \\ rw []
-  \\ qmatch_asmsub_abbrev_tac `MEM (Block _ _ _) (v_all_vs [ww])`
-  \\ qexists_tac `ww` \\ rw [Abbr`ww`]
-  \\ TRY (ho_match_mp_tac v_all_vs_ts_MEM \\ first_assum $ irule_at Any
-          \\ rw [v_all_ts_def] \\ NO_TAC)
-  \\ gvs [] \\ TRY disj1_tac \\ first_assum $ irule_at Any \\ gvs []
-QED
-
 Theorem memory_rel_El':
-   memory_rel c be ts refs sp st m dm
-     ((Block ts' tag vals,ptr)::vars) /\
+   memory_rel c be refs sp st m dm
+     ((Block tag vals,ptr)::vars) /\
     good_dimindex (:'a) /\
     index < LENGTH vals ==>
     ?ptr_w i_w x:'a word.
       ptr = Word ptr_w /\
       get_real_addr c st ptr_w = SOME x /\
       (x + bytes_in_word + bytes_in_word * n2w index) IN dm /\
-      memory_rel c be ts refs sp st m dm
+      memory_rel c be refs sp st m dm
         ((EL index vals,m (x + bytes_in_word + bytes_in_word * n2w index))::
-         (Block ts' tag vals,ptr)::vars)
+         (Block tag vals,ptr)::vars)
 Proof
   rewrite_tac [CONJ_ASSOC]
   \\ once_rewrite_tac [CONJ_COMM]
@@ -9530,7 +7965,7 @@ Proof
   \\ imp_res_tac heap_lookup_SPLIT
   \\ rename1 `heap = ha ++ DataElement (ys1 ++ y::ys2) tt yy::hb`
   \\ PairCases_on `yy`
-  \\ qpat_x_assum `abs_ml_inv _ _ _ _ _ _` kall_tac
+  \\ qpat_x_assum `abs_ml_inv _ _ _ _ _` kall_tac
   \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def,BlockRep_def]
   \\ clean_tac
   \\ fs [word_heap_APPEND,word_heap_def,word_el_def,word_payload_def]
@@ -9539,8 +7974,8 @@ Proof
 QED
 
 Theorem memory_rel_El:
-   memory_rel c be ts refs sp st m dm
-     ((Block ts' tag vals,ptr)::(Number (&index),i)::vars) /\
+   memory_rel c be refs sp st m dm
+     ((Block tag vals,ptr)::(Number (&index),i)::vars) /\
     good_dimindex (:'a) /\
     index < LENGTH vals ==>
     ?ptr_w i_w x y:'a word.
@@ -9548,9 +7983,9 @@ Theorem memory_rel_El:
       get_real_addr c st ptr_w = SOME x /\
       get_real_offset i_w = SOME y /\
       (x + y) IN dm /\
-      memory_rel c be ts refs sp st m dm
+      memory_rel c be refs sp st m dm
         ((EL index vals,m (x + y))::
-         (Block ts' tag vals,ptr)::(Number (&index),i)::vars)
+         (Block tag vals,ptr)::(Number (&index),i)::vars)
 Proof
   rewrite_tac [CONJ_ASSOC]
   \\ once_rewrite_tac [CONJ_COMM]
@@ -9568,7 +8003,7 @@ Proof
   \\ ‘vals ≠ []’ by (strip_tac \\ gvs [])
   \\ `word_addr c v' = Word (n2w (2 * index))` by
    (imp_res_tac heap_lookup_SPLIT
-    \\ qpat_x_assum `abs_ml_inv _ _ _ _ _ _` kall_tac
+    \\ qpat_x_assum `abs_ml_inv _ _ _ _ _` kall_tac
     \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def,BlockRep_def]
     \\ clean_tac
     \\ fs [word_heap_APPEND,word_heap_def,word_el_def,word_payload_def]
@@ -9587,7 +8022,7 @@ Proof
   \\ imp_res_tac heap_lookup_SPLIT
   \\ rename1 `heap = ha ++ DataElement (ys1 ++ y::ys2) tt yy::hb`
   \\ PairCases_on `yy`
-  \\ qpat_x_assum `abs_ml_inv _ _ _ _ _ _` kall_tac
+  \\ qpat_x_assum `abs_ml_inv _ _ _ _ _` kall_tac
   \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def,BlockRep_def]
   \\ clean_tac
   \\ fs [word_heap_APPEND,word_heap_def,word_el_def,word_payload_def]
@@ -9596,14 +8031,14 @@ Proof
 QED
 
 Theorem memory_rel_swap:
-   memory_rel c be ts refs sp st m dm (x::y::z) ==>
-   memory_rel c be ts refs sp st m dm (y::x::z)
+   memory_rel c be refs sp st m dm (x::y::z) ==>
+   memory_rel c be refs sp st m dm (y::x::z)
 Proof
   match_mp_tac memory_rel_rearrange \\ rw[] \\ rw[]
 QED
 
 Theorem memory_rel_Deref':
-   memory_rel c be ts refs sp st m dm ((RefPtr bl nn,ptr)::vars) /\
+   memory_rel c be refs sp st m dm ((RefPtr bl nn,ptr)::vars) /\
     lookup nn refs = SOME (ValueArray vals) /\
     good_dimindex (:'a) /\
     index < LENGTH vals ==>
@@ -9611,7 +8046,7 @@ Theorem memory_rel_Deref':
       ptr = Word ptr_w /\
       get_real_addr c st ptr_w = SOME x /\
       (x + bytes_in_word + bytes_in_word * n2w index) IN dm /\
-      memory_rel c be ts refs sp st m dm
+      memory_rel c be refs sp st m dm
         ((EL index vals,m (x + bytes_in_word + bytes_in_word * n2w index))::
          (RefPtr bl nn,ptr)::vars)
 Proof
@@ -9644,16 +8079,16 @@ QED
 Theorem memory_rel_collect_fields:
   (∀copy_index copy_roots.
      copy_index < LENGTH copy_values ∧
-     memory_rel c be ts refs sp st copy_memory copy_domain (copy_root::copy_roots) ⇒
+     memory_rel c be refs sp st copy_memory copy_domain (copy_root::copy_roots) ⇒
      copy_base + n2w copy_index * bytes_in_word ∈ copy_domain ∧
-     memory_rel c be ts refs sp st copy_memory copy_domain
+     memory_rel c be refs sp st copy_memory copy_domain
        ((EL copy_index copy_values,
          copy_memory (copy_base + n2w copy_index * bytes_in_word))::
         copy_root::copy_roots)) ⇒
   ∀copy_count copy_roots.
     copy_count ≤ LENGTH copy_values ∧
-    memory_rel c be ts refs sp st copy_memory copy_domain (copy_root::copy_roots) ⇒
-    memory_rel c be ts refs sp st copy_memory copy_domain
+    memory_rel c be refs sp st copy_memory copy_domain (copy_root::copy_roots) ⇒
+    memory_rel c be refs sp st copy_memory copy_domain
       (eq_explode copy_base copy_memory copy_domain (TAKE copy_count copy_values) ++
        copy_root::copy_roots) ∧
     eq_assum copy_base copy_memory copy_domain (TAKE copy_count copy_values)
@@ -9677,7 +8112,7 @@ Proof
   >> disch_then (CONJUNCTS_THEN2
        (assume_named_tac "copy_prefix_related")
        (assume_named_tac "copy_prefix_mapped"))
-  >> `memory_rel c be ts refs sp st copy_memory copy_domain
+  >> `memory_rel c be refs sp st copy_memory copy_domain
         (copy_root::(eq_explode copy_base copy_memory copy_domain
           (TAKE copy_count copy_values) ++ copy_roots))` by (
     LABEL_ASSUM "copy_prefix_related" mp_tac
@@ -9705,7 +8140,7 @@ QED
 
 Definition word_copy_source_def:
   word_copy_source refs copy_source copy_values ⇔
-    (∃copy_stamp copy_tag. copy_source = Block copy_stamp copy_tag copy_values) ∨
+    (∃copy_tag. copy_source = Block copy_tag copy_values) ∨
     (∃copy_flag copy_location.
        copy_source = RefPtr copy_flag copy_location ∧
        lookup copy_location refs = SOME (ValueArray copy_values))
@@ -9716,9 +8151,9 @@ Theorem memory_rel_copy_source_fields:
   word_copy_source refs copy_source copy_values ⇒
   ∀copy_count copy_roots.
     copy_count ≤ LENGTH copy_values ∧
-    memory_rel c be ts refs sp st copy_memory copy_domain
+    memory_rel c be refs sp st copy_memory copy_domain
       ((copy_source,Word copy_pointer)::copy_roots) ⇒
-    memory_rel c be ts refs sp st copy_memory copy_domain
+    memory_rel c be refs sp st copy_memory copy_domain
       (eq_explode (copy_address + bytes_in_word:'a word) copy_memory copy_domain
          (TAKE copy_count copy_values) ++
        (copy_source,Word copy_pointer)::copy_roots) ∧
@@ -9730,7 +8165,7 @@ Proof
   >> qx_genl_tac [`copy_index`,`copy_roots`]
   >> strip_tac
   >> gvs [word_copy_source_def]
-  >~ [`Block _ _ _`] >- (
+  >~ [`Block _ _`] >- (
     drule_all memory_rel_El'
     >> strip_tac
     >> gvs [])
@@ -9741,10 +8176,10 @@ QED
 
 Theorem memory_rel_fields_slice:
   copy_offset + copy_count ≤ LENGTH copy_values ∧
-  memory_rel c be ts refs sp st copy_memory copy_domain
+  memory_rel c be refs sp st copy_memory copy_domain
     (eq_explode copy_base copy_memory copy_domain copy_values ++ copy_roots) ∧
   eq_assum copy_base copy_memory copy_domain copy_values ⇒
-  memory_rel c be ts refs sp st copy_memory copy_domain
+  memory_rel c be refs sp st copy_memory copy_domain
     (ZIP (TAKE copy_count (DROP copy_offset copy_values),
       GENLIST (λi. copy_memory
         (copy_base + n2w copy_offset * bytes_in_word + n2w i * bytes_in_word))
@@ -9761,7 +8196,7 @@ Proof
     >> LABEL_ASSUM "copy_slice_bound" mp_tac
     >> decide_tac)
   >> conj_tac
-  >~ [`memory_rel c be ts refs sp st copy_memory copy_domain _ (* g *)`]
+  >~ [`memory_rel c be refs sp st copy_memory copy_domain _ (* g *)`]
   >- (
     LABEL_ASSUM "copy_fields_related" mp_tac
     >> match_mp_tac memory_rel_rearrange
@@ -9789,7 +8224,7 @@ QED
 
 
 Theorem memory_rel_Deref:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      ((RefPtr bl nn,ptr)::(Number (&index),i)::vars) /\
     lookup nn refs = SOME (ValueArray vals) /\
     good_dimindex (:'a) /\
@@ -9799,7 +8234,7 @@ Theorem memory_rel_Deref:
       get_real_addr c st ptr_w = SOME x /\
       get_real_offset i_w = SOME y /\
       (x + y) IN dm /\
-      memory_rel c be ts refs sp st m dm
+      memory_rel c be refs sp st m dm
         ((EL index vals,m (x + y))::
          (RefPtr bl nn,ptr)::(Number (&index),i)::vars)
 Proof
@@ -9818,7 +8253,7 @@ Proof
   \\ rpt_drule get_real_addr_get_addr \\ fs []
   \\ disch_then kall_tac
   \\ `word_addr c v' = Word (n2w (2 * index))` by
-   (qpat_x_assum `abs_ml_inv _ _ _ _ _ _` kall_tac
+   (qpat_x_assum `abs_ml_inv _ _ _ _ _` kall_tac
     \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def,BlockRep_def]
     \\ clean_tac
     \\ fs [word_heap_APPEND,word_heap_def,word_el_def,word_payload_def]
@@ -9924,7 +8359,7 @@ Proof
 QED
 
 Theorem memory_rel_Update':
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      ((h,w)::(RefPtr bl nn,ptr)::vars) /\
     lookup nn refs = SOME (ValueArray vals) /\
     good_dimindex (:'a) /\
@@ -9933,7 +8368,7 @@ Theorem memory_rel_Update':
       ptr = Word ptr_w /\
       data_to_word_memoryProof$get_real_addr c st ptr_w = SOME x /\
       (x + bytes_in_word + bytes_in_word * n2w index) IN dm /\
-      memory_rel c be ts (insert nn (ValueArray (LUPDATE h index vals)) refs) sp st
+      memory_rel c be (insert nn (ValueArray (LUPDATE h index vals)) refs) sp st
         ((x + bytes_in_word + bytes_in_word * n2w index =+ w) m) dm
         ((h,w)::(RefPtr bl nn,ptr)::vars)
 Proof
@@ -9953,7 +8388,7 @@ Proof
   \\ rpt_drule get_real_addr_get_addr \\ fs []
   \\ disch_then kall_tac
   \\ `n = LENGTH l` by
-   (qpat_x_assum `abs_ml_inv _ _ _ _ _ _` kall_tac
+   (qpat_x_assum `abs_ml_inv _ _ _ _ _` kall_tac
     \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def,BlockRep_def]
     \\ clean_tac
     \\ fs [word_heap_APPEND,word_heap_def,word_el_def,word_payload_def]
@@ -10016,12 +8451,12 @@ Theorem memory_rel_store_array_slice:
     good_dimindex (:'a) ∧ get_real_addr c st copy_pointer = SOME copy_address ∧
     LENGTH copy_values = LENGTH copy_words ∧
     copy_offset + LENGTH copy_values ≤ LENGTH copy_array ∧
-    memory_rel c be ts copy_refs sp st copy_memory copy_domain
+    memory_rel c be copy_refs sp st copy_memory copy_domain
       (ZIP (copy_values,copy_words) ++
        (RefPtr copy_flag copy_location,Word copy_pointer)::copy_roots) ∧
     store_list (copy_address + bytes_in_word + n2w copy_offset * bytes_in_word:'a word)
       copy_words copy_memory copy_domain = SOME copy_result ⇒
-    memory_rel c be ts
+    memory_rel c be
       (insert copy_location
         (ValueArray (TAKE copy_offset copy_array ++ copy_values ++
           DROP (copy_offset + LENGTH copy_values) copy_array)) copy_refs)
@@ -10042,12 +8477,12 @@ Proof
   >> namedCases_on `copy_words` ["","copy_word copy_tail_words"]
   >~ [`LENGTH []`] >- simp []
   >> strip_tac
-  >> qpat_x_assum `memory_rel c be ts copy_refs sp st copy_memory copy_domain _`
+  >> qpat_x_assum `memory_rel c be copy_refs sp st copy_memory copy_domain _`
        (assume_named_tac "copy_values_related")
   >> qpat_x_assum `store_list _ _ _ _ = SOME _`
        (assume_named_tac "copy_slice_stores")
   >> `copy_offset < LENGTH copy_old_values` by fs []
-  >> `memory_rel c be ts copy_refs sp st copy_memory copy_domain
+  >> `memory_rel c be copy_refs sp st copy_memory copy_domain
         ((copy_head,copy_word)::
          (RefPtr copy_flag copy_location,Word copy_pointer)::
          (ZIP (copy_tail,copy_tail_words) ++ copy_roots))` by (
@@ -10057,9 +8492,9 @@ Proof
   >> drule_all (memory_rel_Update' |> Q.INST [`index` |-> `copy_offset`])
   >> strip_tac
   >> gvs []
-  >> qpat_x_assum `memory_rel c be ts (insert copy_location _ copy_refs) _ _ _ _ _`
+  >> qpat_x_assum `memory_rel c be (insert copy_location _ copy_refs) _ _ _ _ _`
        (assume_named_tac "copy_step_related")
-  >> `memory_rel c be ts
+  >> `memory_rel c be
         (insert copy_location (ValueArray (LUPDATE copy_head copy_offset copy_old_values))
           copy_refs) sp st
         ((copy_address + bytes_in_word + bytes_in_word * n2w copy_offset =+ copy_word)
@@ -10097,7 +8532,7 @@ Proof
 QED
 
 Theorem memory_rel_Update:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      ((h,w)::(RefPtr bl nn,ptr)::(Number (&index),i)::vars) /\
     lookup nn refs = SOME (ValueArray vals) /\
     good_dimindex (:'a) /\
@@ -10107,7 +8542,7 @@ Theorem memory_rel_Update:
       get_real_addr c st ptr_w = SOME x /\
       get_real_offset i_w = SOME y /\
       (x + y) IN dm /\
-      memory_rel c be ts (insert nn (ValueArray (LUPDATE h index vals)) refs) sp st
+      memory_rel c be (insert nn (ValueArray (LUPDATE h index vals)) refs) sp st
         ((x + y =+ w) m) dm
         ((h,w)::(RefPtr bl nn,ptr)::(Number (&index),i)::vars)
 Proof
@@ -10127,7 +8562,7 @@ Proof
   \\ rpt_drule get_real_addr_get_addr \\ fs []
   \\ disch_then kall_tac
   \\ `word_addr c v'' = Word (n2w (2 * index)) /\ n = LENGTH l` by
-   (qpat_x_assum `abs_ml_inv _ _ _ _ _ _` kall_tac
+   (qpat_x_assum `abs_ml_inv _ _ _ _ _` kall_tac
     \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def,BlockRep_def]
     \\ clean_tac
     \\ fs [word_heap_APPEND,word_heap_def,word_el_def,word_payload_def]
@@ -10171,7 +8606,7 @@ QED
 (* mirrors memory_rel_Update: writing the hole of an unfinalised MutBlock is
    the same single memory write as updating a reference's payload *)
 Theorem memory_rel_UpdateCons:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      ((h,w)::(RefPtr bl nn,ptr)::(Number (&index),i)::vars) /\
     lookup nn refs = SOME (MutBlock tag F l cv r) /\
     good_dimindex (:'a) /\
@@ -10181,7 +8616,7 @@ Theorem memory_rel_UpdateCons:
       get_real_addr c st ptr_w = SOME x /\
       get_real_offset i_w = SOME y /\
       (x + y) IN dm /\
-      memory_rel c be ts (insert nn (MutBlock tag F l h r) refs) sp st
+      memory_rel c be (insert nn (MutBlock tag F l h r) refs) sp st
         ((x + y =+ w) m) dm
         ((h,w)::(RefPtr bl nn,ptr)::(Number (&index),i)::vars)
 Proof
@@ -10205,7 +8640,7 @@ Proof
   \\ rpt_drule get_real_addr_get_addr \\ fs []
   \\ disch_then kall_tac
   \\ `word_addr c v'' = Word (n2w (2 * LENGTH l))` by
-     (qpat_x_assum `abs_ml_inv _ _ _ _ _ _` kall_tac
+     (qpat_x_assum `abs_ml_inv _ _ _ _ _` kall_tac
       \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def,BlockRep_def]
       \\ clean_tac
       \\ imp_res_tac heap_lookup_SPLIT
@@ -10323,7 +8758,7 @@ Proof
 QED
 
 Theorem memory_rel_UpdateThunk_NotEvaluated:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      ((h,w)::(RefPtr F nn,ptr)::vars) /\
     lookup nn refs = SOME (Thunk NotEvaluated v) /\
     good_dimindex (:'a) ==>
@@ -10331,7 +8766,7 @@ Theorem memory_rel_UpdateThunk_NotEvaluated:
       ptr = Word ptr_w /\
       get_real_addr c st ptr_w = SOME x /\
       (x + bytes_in_word) IN dm /\
-      memory_rel c be ts (insert nn (Thunk NotEvaluated h) refs) sp st
+      memory_rel c be (insert nn (Thunk NotEvaluated h) refs) sp st
         ((x + bytes_in_word =+ w) m) dm
         ((h,w)::(RefPtr F nn,ptr)::vars)
 Proof
@@ -10351,7 +8786,7 @@ Proof
   \\ rpt_drule get_real_addr_get_addr \\ fs []
   \\ disch_then kall_tac
   \\ `LENGTH l = 1 ∧ n = 1` by
-    (qpat_x_assum `abs_ml_inv _ _ _ _ _ _` kall_tac
+    (qpat_x_assum `abs_ml_inv _ _ _ _ _` kall_tac
      \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def]
      \\ clean_tac
      \\ fs [word_heap_APPEND,word_heap_def,word_el_def,word_payload_def]
@@ -10388,7 +8823,7 @@ Proof
 QED
 
 Theorem memory_rel_UpdateThunk_Evaluated:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      ((h,w)::(RefPtr F nn,ptr)::vars) /\
     lookup nn refs = SOME (Thunk NotEvaluated v) /\
     encode_header c (8 + 6) 1 = SOME hdr /\
@@ -10398,7 +8833,7 @@ Theorem memory_rel_UpdateThunk_Evaluated:
       ptr = Word ptr_w /\
       get_real_addr c st ptr_w = SOME x /\
       x IN dm /\ (x + bytes_in_word) IN dm /\
-      memory_rel c be ts (insert nn (Thunk Evaluated h) refs) sp st
+      memory_rel c be (insert nn (Thunk Evaluated h) refs) sp st
         (m =++ [x, Word (n2w hdr); x + bytes_in_word,w]) dm
         ((h,w)::(RefPtr F nn,ptr)::vars)
 Proof
@@ -10419,7 +8854,7 @@ Proof
   \\ disch_then kall_tac
   \\ rename1 `SOME (DataElement l1 n1 (ThunkTag NotEvaluated,[]))`
   \\ `LENGTH l1 = 1 ∧ n1 = 1` by
-    (qpat_x_assum `abs_ml_inv _ _ _ _ _ _` kall_tac
+    (qpat_x_assum `abs_ml_inv _ _ _ _ _` kall_tac
      \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def]
      \\ clean_tac
      \\ fs [word_heap_APPEND,word_heap_def,word_el_def,word_payload_def]
@@ -10637,7 +9072,7 @@ Proof
 QED
 
 Theorem memory_rel_Word64_alt:
-   memory_rel c be ts refs sp st m dm (vs ++ vars) ∧ good_dimindex (:'a) ∧
+   memory_rel c be refs sp st m dm (vs ++ vars) ∧ good_dimindex (:'a) ∧
    (Word64Rep (:'a) w64 : 'a ml_el) = DataElement [] (LENGTH ws) (Word64Tag,ws) ∧
    LENGTH ws < sp ∧
    encode_header c word64_tag (LENGTH ws) = SOME hd
@@ -10646,7 +9081,7 @@ Theorem memory_rel_Word64_alt:
      FLOOKUP st NextFree = SOME (Word ne) ∧
      FLOOKUP st CurrHeap = SOME (Word curr) ∧
      store_list ne (Word (n2w hd)::ws) m dm = SOME m1 ∧
-     memory_rel c be ts refs (sp - (LENGTH ws + 1))
+     memory_rel c be refs (sp - (LENGTH ws + 1))
         (st |+ (NextFree,Word (ne + bytes_in_word * n2w (LENGTH ws + 1)))) m1  dm
         ((Word64 w64, make_ptr c (ne - curr) (0w:'a word) (LENGTH ws))::vars)
 Proof
@@ -10719,7 +9154,7 @@ Theorem memory_rel_WordOp64_alt =
   |> CONV_RULE(LAND_CONV(SIMP_CONV(srw_ss())[]))
 
 Theorem IMP_memory_rel_bignum_alt[local]:
-  memory_rel c be ts refs sp st m dm (vs ++ vars) ∧
+  memory_rel c be refs sp st m dm (vs ++ vars) ∧
    good_dimindex (:α) ∧ ¬small_int (dimindex (:α)) i ∧
    (Bignum i :α ml_el) = DataElement [] (LENGTH ws) (NumTag is_neg,MAP Word ws) ∧
    LENGTH ws < sp ∧
@@ -10729,7 +9164,7 @@ Theorem IMP_memory_rel_bignum_alt[local]:
      FLOOKUP st NextFree = SOME (Word next) ∧
      FLOOKUP st CurrHeap = SOME (Word curr) ∧
      (store_list next (Word (n2w hd)::MAP Word ws) m dm = SOME m1 ∧
-      memory_rel c be ts refs (sp - (LENGTH ws + 1))
+      memory_rel c be refs (sp - (LENGTH ws + 1))
         (st |+ (NextFree,Word (next + bytes_in_word * n2w (LENGTH ws + 1))))
         m1 dm ((Number i,make_ptr c (next - curr) (0w:α word) (LENGTH ws))::vars))
 Proof
@@ -10812,7 +9247,7 @@ Theorem IMP_memory_rel_bignum_alt =
   IMP_memory_rel_bignum_alt |> Q.INST [`vs`|->`[]`] |> SIMP_RULE std_ss [APPEND]
 
 Theorem memory_rel_Cons1:
-   memory_rel c be ts refs sp st m dm (ZIP (vals,ws) ++ vars) /\
+   memory_rel c be refs sp st m dm (ZIP (vals,ws) ++ vars) /\
     LENGTH vals = LENGTH (ws:'a word_loc list) /\ (vals = [] ⇒ is_exn_tag tag) /\
     encode_header c (4 * tag) (LENGTH ws) = SOME hd /\
     LENGTH ws < sp /\ good_dimindex (:'a) ==>
@@ -10821,9 +9256,9 @@ Theorem memory_rel_Cons1:
       FLOOKUP st CurrHeap = SOME (Word curr) /\
       let w = free + bytes_in_word * n2w (LENGTH ws + 1) in
         store_list free (Word (n2w hd)::ws) m dm = SOME m1 /\
-        memory_rel c be (if vals = [] then ts else ts+1) refs (sp - (LENGTH ws + 1))
+        memory_rel c be refs (sp - (LENGTH ws + 1))
           (st |+ (NextFree,Word w)) m1 dm
-          ((Block (if vals = [] then 0 else ts) tag vals,make_cons_ptr c (free - curr) tag (LENGTH ws))::vars)
+          ((Block tag vals,make_cons_ptr c (free - curr) tag (LENGTH ws))::vars)
 Proof
   simp_tac std_ss [LET_THM]
   \\ rewrite_tac [CONJ_ASSOC]
@@ -10858,29 +9293,6 @@ Proof
   \\ clean_tac \\ fs [GSYM word_add_n2w,WORD_LEFT_ADD_DISTRIB]
   \\ fs [heap_store_unused_alt_def,el_length_def]
   \\ every_case_tac \\ fs []
-  >~ [`store_list _ [Word _] _ _`] >- (
-    gvs []
-    \\ imp_res_tac heap_lookup_SPLIT \\ fs [] \\ clean_tac
-    \\ full_simp_tac std_ss [APPEND, GSYM APPEND_ASSOC]
-    \\ fs [heap_store_lemma] \\ clean_tac \\ fs []
-    \\ fs [word_heap_APPEND, word_heap_def, word_el_def, word_payload_def,
-           SEP_CLAUSES, word_heap_heap_expand]
-    \\ fs [word_list_exists_ADD |> Q.SPECL [`1`,`n`]
-           |> ONCE_REWRITE_RULE [ADD_COMM]]
-    \\ drule encode_header_IMP \\ fs [] \\ strip_tac
-    \\ fs [encode_header_def, AllCaseEqs()]
-    \\ simp [WORD_MUL_LSL, word_mul_n2w]
-    \\ fs [SEP_CLAUSES, STAR_ASSOC]
-    \\ fs [el_length_def, heap_length_APPEND, heap_length_heap_expand,
-           heap_length_def, GSYM word_add_n2w, WORD_LEFT_ADD_DISTRIB, ADD1]
-    \\ qpat_x_assum `_ (fun2set (m,dm))` mp_tac
-    \\ qpat_abbrev_tac `available = word_list_exists _ 1`
-    \\ simp_tac std_ss [AC STAR_COMM STAR_ASSOC]
-    \\ qunabbrev_tac `available` \\ strip_tac
-    \\ drule (store_list_thm |> Q.SPEC `[Word (n2w hd):'a word_loc]`
-           |> SIMP_RULE std_ss [LENGTH])
-    \\ disch_then (qspec_then `hd` strip_assume_tac)
-    \\ fs [AC STAR_COMM STAR_ASSOC])
   \\ imp_res_tac heap_lookup_SPLIT \\ fs [] \\ clean_tac
   \\ full_simp_tac std_ss [APPEND,GSYM APPEND_ASSOC]
   \\ fs [heap_store_lemma] \\ clean_tac \\ fs []
@@ -10921,7 +9333,7 @@ QED
    the abstract value handed back is a RefPtr into refs rather than a Block,
    and no timestamp is consumed *)
 Theorem memory_rel_MutCons:
-   memory_rel c be ts refs sp st m dm (ZIP (vals,ws) ++ vars) /\
+   memory_rel c be refs sp st m dm (ZIP (vals,ws) ++ vars) /\
     LENGTH vals = LENGTH (ws:'a word_loc list) /\ vals <> [] /\
     encode_header c (4 * tag) (LENGTH ws) = SOME hd /\
     LENGTH ws < sp /\ good_dimindex (:'a) /\
@@ -10932,7 +9344,7 @@ Theorem memory_rel_MutCons:
       FLOOKUP st CurrHeap = SOME (Word curr) /\
       let w = free + bytes_in_word * n2w (LENGTH ws + 1) in
         store_list free (Word (n2w hd)::ws) m dm = SOME m1 /\
-        memory_rel c be ts
+        memory_rel c be
           (insert ptr (MutBlock tag F (TAKE index vals) (EL index vals)
                                       (DROP (index + 1) vals)) refs)
           (sp - (LENGTH ws + 1))
@@ -11006,16 +9418,9 @@ Proof
   \\ fs [AC STAR_ASSOC STAR_COMM] \\ fs [STAR_ASSOC]
 QED
 
-Theorem INJ_FUPDATE:
-  INJ (FAPPLY tf) (FDOM tf) s ∧ ts2 ∉ FDOM tf ∧ x ∉ FRANGE tf ∧ x ∈ s ⇒
-  INJ (FAPPLY tf⟨ts2 ↦ x⟩) (FDOM tf⟨ts2 ↦ x⟩) s
-Proof
-  gvs [INJ_DEF, FRANGE_DEF, FAPPLY_FUPDATE_THM] \\ metis_tac []
-QED
-
 Theorem finalise_cons_none[local]:
-  ∀v refs ts_opt v' refs' ts'.
-    finalise_cons v refs ts_opt = SOME (v',refs',ts') ∧
+  ∀v refs v' refs'.
+    finalise_cons v refs = SOME (v',refs') ∧
     lookup ptr refs = NONE ⇒
     lookup ptr refs' = NONE
 Proof
@@ -11029,16 +9434,16 @@ Proof
 QED
 
 Theorem v_inv_swap_refs:
-  ∀c v refs1 x f tf heap refs.
-    v_inv c v refs1 (x,f,tf,heap) ∧
+  ∀c v refs1 x f heap refs.
+    v_inv c v refs1 (x,f,heap) ∧
     (∀n. sptree$lookup n refs = lookup n refs1) ⇒
-    v_inv c v refs (x,f,tf,heap)
+    v_inv c v refs (x,f,heap)
 Proof
   qsuff_tac
-  ‘∀ck c v refs1 x f tf heap refs.
-     v_inv_ck ck c v refs1 (x,f,tf,heap) ∧
+  ‘∀ck c v refs1 x f heap refs.
+     v_inv_ck ck c v refs1 (x,f,heap) ∧
      (∀n. sptree$lookup n refs = lookup n refs1) ⇒
-     v_inv_ck ck c v refs (x,f,tf,heap)’
+     v_inv_ck ck c v refs (x,f,heap)’
   >- (rewrite_tac [v_inv_eq] \\ metis_tac [])
   \\ Induct_on ‘v_inv_ck’
   \\ rw []
@@ -11047,24 +9452,22 @@ Proof
   \\ ‘dest_thunk v refs = dest_thunk v refs1’ by gvs [dest_thunk_def |> oneline]
   \\ gvs []
   \\ gvs [BlockRep_def]
-  \\ gvs [LIST_REL_EL_EQN]
+  \\ gvs [LIST_REL_EL_EQN, open_mut_cell_def]
 QED
 
 Theorem bc_stack_ref_inv_swap_refs:
-  bc_stack_ref_inv c ts vars refs (xs,heap,be) ∧
+  bc_stack_ref_inv c vars refs (xs,heap,be) ∧
   (∀n. sptree$lookup n refs = lookup n refs1) ⇒
-  bc_stack_ref_inv c ts vars refs1 (xs,heap,be)
+  bc_stack_ref_inv c vars refs1 (xs,heap,be)
 Proof
   rw [bc_stack_ref_inv_def]
-  \\ qexists ‘f’ \\ qexists ‘tf’ \\ fs []
+  \\ qexists ‘f’ \\ fs []
   \\ gvs [domain_lookup, SUBSET_DEF]
-  \\ conj_tac >- fs [all_ts_def, all_vs_def]
-  \\ conj_tac >- fs [all_ts_def, all_vs_def]
   \\ conj_tac >- (fs [LIST_REL_EL_EQN] \\ metis_tac [v_inv_swap_refs])
   \\ rw []
   \\ ‘∀v. v_inv c v refs1 = v_inv c v refs’ by
     (simp [FUN_EQ_THM, FORALL_PROD] \\ metis_tac [v_inv_swap_refs])
-  \\ sg ‘bc_ref_inv c n refs (f,tf,heap,be)’
+  \\ sg ‘bc_ref_inv c n refs (f,heap,be)’
   >-
    (first_x_assum irule \\ gvs []
     \\ gvs [reachable_refs_def]
@@ -11078,121 +9481,11 @@ QED
 
 (* ---- FinaliseCons: the MutBlock at ptr keeps its payload and only flips its
    fin flag, and the value handed back is the Block that payload denotes.
-   Neither all_ts, all_vs, ref_edge nor dest_thunk can observe fin, so the
+   Neither ref_edge nor dest_thunk can observe fin, so the
    only real work is relocating the payload from the ref into the new Block. *)
-
-Theorem blocks_unique_SUBSET[local]:
-  blocks_unique ts vs2 ∧ vs1 ⊆ vs2 ⇒ blocks_unique ts vs1
-Proof
-  rw [blocks_unique_def, SUBSET_DEF] \\ metis_tac []
-QED
-
-Theorem blocks_unique_INSERT[local]:
-  blocks_unique ts vs ⇒ blocks_unique (SUC ts) (Block ts tag l INSERT vs)
-Proof
-  rw [blocks_unique_def] \\ gvs []
-  \\ metis_tac [prim_recTheory.LESS_REFL, prim_recTheory.LESS_SUC]
-QED
-
-Theorem all_ts_CONS_SUBSET[local]:
-  all_ts refs stack ⊆ all_ts refs (x::stack)
-Proof
-  irule all_ts_SUBSET_gen \\ rw [] \\ metis_tac []
-QED
-
-Theorem in_all_vs_stack[local]:
-  MEM v (v_all_vs stack) ⇒ v ∈ all_vs refs stack
-Proof
-  rw [all_vs_def]
-QED
-
-Theorem in_all_vs_MutBlock[local]:
-  lookup n refs = SOME (MutBlock tg fin l c r) ∧
-  MEM v (v_all_vs (l ++ [c] ++ r)) ⇒
-  v ∈ all_vs refs stack
-Proof
-  rw [all_vs_def, v_all_vs_append]
-  \\ disj1_tac \\ disj2_tac
-  \\ qexistsl [‘n’,‘tg’,‘fin’,‘l’,‘c’,‘r’] \\ gvs []
-QED
-
-Theorem all_vs_CONS_SUBSET[local]:
-  x ∈ all_vs refs stack ⇒ all_vs refs (x::stack) ⊆ all_vs refs stack
-Proof
-  rw [SUBSET_DEF]
-  \\ qpat_x_assum ‘_ ∈ all_vs _ (_::_)’ mp_tac
-  \\ once_rewrite_tac [CONS_APPEND]
-  \\ disch_then (strip_assume_tac o
-                 SIMP_RULE (srw_ss()) [all_vs_def, v_all_vs_append])
-  (* ValueArray, Thunk, the three parts of a MutBlock, the new head, the
-     rest of the stack *)
-  >- simp [all_vs_def, SF SFY_ss]
-  >- simp [all_vs_def, SF SFY_ss]
-  >- (irule in_all_vs_MutBlock \\ first_assum $ irule_at Any
-      \\ gvs [v_all_vs_append])
-  >- (irule in_all_vs_MutBlock \\ first_assum $ irule_at Any
-      \\ gvs [v_all_vs_append])
-  >- (irule in_all_vs_MutBlock \\ first_assum $ irule_at Any
-      \\ gvs [v_all_vs_append])
-  >- (irule v_in_all_vs
-      \\ qpat_x_assum ‘MEM _ (v_all_vs [_])’ $ irule_at Any \\ gvs [])
-  \\ simp [all_vs_def, SF SFY_ss]
-QED
-
-Theorem all_vs_MutBlock_centre[local]:
-  lookup ptr refs = SOME (MutBlock tag fin left cen right) ⇒
-  all_vs refs (cen::stack) ⊆ all_vs refs stack
-Proof
-  strip_tac \\ irule all_vs_CONS_SUBSET
-  \\ irule in_all_vs_MutBlock \\ first_assum $ irule_at Any
-  \\ irule MEM_v_all_vs \\ simp []
-QED
 
 (* every value reachable after finalisation was reachable before, except the
    new Block itself *)
-Theorem all_vs_MutBlock_T[local]:
-  lookup ptr refs = SOME (MutBlock tag F left cen right) ⇒
-  all_vs (insert ptr (MutBlock tag T left cen right) refs)
-         (Block ts2 tag (left ++ [res] ++ right)::vars) ⊆
-  Block ts2 tag (left ++ [res] ++ right) INSERT
-  all_vs refs (res::RefPtr b ptr::vars)
-Proof
-  rw [SUBSET_DEF]
-  \\ qpat_x_assum ‘_ ∈ all_vs _ _’ mp_tac
-  \\ disch_then (strip_assume_tac o SIMP_RULE (srw_ss())
-       [all_vs_def, v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()])
-  (* refs: ValueArray, Thunk, then the MutBlock at ptr (whose payload is
-     unchanged) and the MutBlocks elsewhere; then the new stack: the new Block
-     itself, its left part, the written value, its right part, and the rest *)
-  >- (disj2_tac \\ simp [all_vs_def, SF SFY_ss])
-  >- (disj2_tac \\ simp [all_vs_def, SF SFY_ss])
-  >- (gvs [] \\ disj2_tac \\ irule in_all_vs_MutBlock
-      \\ first_assum (fn th => irule_at (Pos hd) th \\ gvs [v_all_vs_append]))
-  >- (gvs [] \\ disj2_tac \\ irule in_all_vs_MutBlock
-      \\ first_assum (fn th => irule_at (Pos hd) th \\ gvs [v_all_vs_append]))
-  >- (gvs [] \\ disj2_tac \\ irule in_all_vs_MutBlock
-      \\ first_assum (fn th => irule_at (Pos hd) th \\ gvs [v_all_vs_append]))
-  >- (disj2_tac \\ irule in_all_vs_MutBlock
-      \\ first_assum (fn th => irule_at (Pos hd) th \\ gvs [v_all_vs_append]))
-  >- (disj2_tac \\ irule in_all_vs_MutBlock
-      \\ first_assum (fn th => irule_at (Pos hd) th \\ gvs [v_all_vs_append]))
-  >- (disj2_tac \\ irule in_all_vs_MutBlock
-      \\ first_assum (fn th => irule_at (Pos hd) th \\ gvs [v_all_vs_append]))
-  >- simp []
-  >- (disj2_tac \\ irule in_all_vs_MutBlock
-      \\ first_assum (fn th => irule_at (Pos hd) th \\ gvs [v_all_vs_append]))
-  >- (disj2_tac \\ irule in_all_vs_stack
-      \\ ‘res::RefPtr b ptr::vars = [res] ++ ([RefPtr b ptr] ++ vars)’ by simp []
-      \\ pop_assum (fn th => rewrite_tac [th])
-      \\ gvs [v_all_vs_append])
-  >- (disj2_tac \\ irule in_all_vs_MutBlock
-      \\ first_assum (fn th => irule_at (Pos hd) th \\ gvs [v_all_vs_append]))
-  \\ disj2_tac \\ irule in_all_vs_stack
-  \\ ‘res::RefPtr b ptr::vars = [res] ++ ([RefPtr b ptr] ++ vars)’ by simp []
-  \\ pop_assum (fn th => rewrite_tac [th])
-  \\ gvs [v_all_vs_append]
-QED
-
 (* the hole of a MutBlock is reachable from the pointer to it *)
 Theorem reachable_refs_MutBlock_centre[local]:
   lookup ptr refs = SOME (MutBlock tag fin left cen right) ∧
@@ -11219,7 +9512,7 @@ QED
    reaches are the ones the pointer used to reach *)
 Theorem reachable_refs_MutBlock_T[local]:
   lookup ptr refs = SOME (MutBlock tag F left cen right) ∧
-  reachable_refs (Block ts2 tag (left ++ [res] ++ right)::vars)
+  reachable_refs (Block tag (left ++ [res] ++ right)::vars)
                  (insert ptr (MutBlock tag T left cen right) refs) n ⇒
   reachable_refs (res::RefPtr b ptr::vars) refs n
 Proof
@@ -11250,13 +9543,13 @@ Proof
 QED
 
 Theorem bc_stack_ref_inv_MutBlock_centre:
-  bc_stack_ref_inv c ts (RefPtr b ptr::vars) refs (x::xs,heap,be) ∧
+  bc_stack_ref_inv c (RefPtr b ptr::vars) refs (x::xs,heap,be) ∧
   lookup ptr refs = SOME (MutBlock tag F left cen right) ⇒
   ∃ptr_n zs.
     x = Pointer ptr_n (ref_ptr_annot c (lookup ptr refs)) ∧
     heap_lookup ptr_n heap = SOME (BlockRep tag zs) ∧
     LENGTH zs = LENGTH left + 1 + LENGTH right ∧
-    bc_stack_ref_inv c ts (cen :: RefPtr b ptr :: vars) refs
+    bc_stack_ref_inv c (cen :: RefPtr b ptr :: vars) refs
                           (EL (LENGTH left) zs :: x :: xs,heap,be)
 Proof
   rw [bc_stack_ref_inv_def]
@@ -11269,11 +9562,7 @@ Proof
   \\ imp_res_tac LIST_REL_LENGTH
   \\ qexists ‘zs’ \\ gvs []
   \\ qexists ‘f’ \\ gvs []
-  \\ qexists ‘tf’ \\ gvs []
   \\ rpt conj_tac
-  >- (irule SUBSET_TRANS \\ irule_at Any all_ts_CONS_SUBSET \\ gvs [])
-  >- (irule blocks_unique_SUBSET \\ irule_at Any all_vs_MutBlock_centre \\ gvs []
-      \\ first_assum $ irule_at Any)
   >- (gvs [LIST_REL_EL_EQN]
       \\ first_x_assum $ qspec_then ‘LENGTH left’ mp_tac
       \\ simp [EL_APPEND_EQN])
@@ -11282,9 +9571,9 @@ Proof
 QED
 
 Theorem bc_stack_ref_inv_union_del_ins_lemma[local]:
-  bc_stack_ref_inv c ts vars (union refs frame) (xs,heap,be) ∧
+  bc_stack_ref_inv c vars (union refs frame) (xs,heap,be) ∧
   lookup ptr refs = SOME x ⇒
-  bc_stack_ref_inv c ts vars (union (delete ptr refs) (insert ptr x frame)) (xs,heap,be)
+  bc_stack_ref_inv c vars (union (delete ptr refs) (insert ptr x frame)) (xs,heap,be)
 Proof
   rw [] \\ irule bc_stack_ref_inv_swap_refs
   \\ last_x_assum $ irule_at Any \\ rw []
@@ -11295,14 +9584,14 @@ Proof
 QED
 
 Theorem bc_stack_ref_inv_MutBlock_F:
-  bc_stack_ref_inv c ts2
+  bc_stack_ref_inv c
     (res::RefPtr b ptr::vars) refs
     (zs❲LENGTH left❳:: Pointer ptr_n
        (Word (ptr_bits c tag (LENGTH left + (LENGTH right + 1))))::xs,heap,be) ∧
   heap_lookup ptr_n heap = SOME (BlockRep tag zs) ∧
   lookup ptr refs = SOME (MutBlock tag F left cen right) ⇒
-  bc_stack_ref_inv c (SUC ts2)
-    (Block ts2 tag (left ++ [res] ++ right)::vars)
+  bc_stack_ref_inv c
+    (Block tag (left ++ [res] ++ right)::vars)
     (insert ptr (MutBlock tag T left cen right) refs)
     (Pointer ptr_n
        (Word (ptr_bits c tag (LENGTH left + (LENGTH right + 1))))::xs,heap,be)
@@ -11310,8 +9599,6 @@ Proof
   strip_tac
   \\ gvs [bc_stack_ref_inv_def]
   \\ qexists ‘f’
-  \\ qexists ‘tf |+ (ts2, f ' ptr)’
-  \\ irule_at Any INJ_FUPDATE
   \\ simp []
   \\ qpat_x_assum ‘v_inv c (RefPtr b ptr) refs _’ mp_tac
   \\ simp [Once v_inv_def]
@@ -11322,55 +9609,33 @@ Proof
   \\ simp [Once FLOOKUP_DEF]
   \\ strip_tac
   \\ simp []
-  \\ sg ‘ts2 ∉ FDOM tf’
-  >- (CCONTR_TAC \\ gvs [SUBSET_DEF] \\ res_tac \\ gvs [])
-  \\ sg ‘f⟨ptr⟩ ∉ FRANGE tf’
-  >- (gvs [FRANGE_DEF] \\ metis_tac [])
   \\ sg ‘FDOM f ⊆ ptr INSERT domain refs’
   >- gvs [SUBSET_DEF]
-  \\ sg ‘FDOM tf ⊆ {n | n < SUC ts2}’
-  >- (irule SUBSET_TRANS \\ first_assum $ irule_at Any \\ gvs [SUBSET_DEF])
   \\ asm_rewrite_tac [GSYM CONJ_ASSOC]
-  \\ conj_tac >- gvs [BlockRep_def, isSomeDataElement_def]
-  \\ conj_tac >- simp [all_ts_def, SF DNF_ss, v_all_ts_def]
-  \\ conj_tac
-  >-
-   (irule SUBSET_TRANS
-    \\ last_assum $ irule_at $ Pos hd
-    \\ irule all_ts_SUBSET_ts \\ rw []
-    >- (qexists ‘x’ \\ conj_tac
-        >- (disj1_tac \\ qexists ‘n’ \\ gvs [lookup_insert] \\ rw [] \\ gvs [])
-        \\ gvs [])
-    >- (qexists ‘Block ts2 tag (left ++ [res] ++ right)’
-        \\ gvs [v_all_ts_def, MEM_FLAT, MEM_MAP] \\ metis_tac [])
-    >- gvs [v_all_ts_def]
-    \\ qexists ‘x’ \\ gvs [])
   \\ rpt conj_tac
-  >~ [‘blocks_unique’]
+  >~ [‘v_inv c (Block tag (left ++ [res] ++ right))’]
   >-
-   (irule blocks_unique_SUBSET
-    \\ irule_at Any all_vs_MutBlock_T
-    \\ qexists ‘F’ \\ simp []
-    \\ irule blocks_unique_INSERT \\ simp [])
-  >~ [‘v_inv c (Block ts2 tag (left ++ [res] ++ right))’]
-  >-
-   (simp [v_inv_def, FLOOKUP_UPDATE]
-    \\ qexists ‘zs'’ \\ gvs [LIST_REL_EL_EQN]
-    \\ rw [] \\ first_x_assum drule \\ strip_tac
-    \\ irule v_inv_SUBMAP \\ qexistsl [‘f’,‘heap’,‘tf’]
-    \\ gvs [SUBMAP_FUPDATE_EQN, heap_store_rel_def]
-    \\ irule v_inv_MutBlock_fin \\ first_assum $ irule_at Any \\ gvs []
-    \\ Cases_on ‘n = LENGTH left’ \\ gvs [EL_APPEND_EQN]
-    \\ gvs [BlockRep_def])
+   (simp [v_inv_def]
+    \\ qexists ‘zs'’
+    \\ imp_res_tac LIST_REL_LENGTH \\ gvs []
+    \\ conj_tac
+    >- (
+      gvs [LIST_REL_EL_EQN]
+      \\ rw [] \\ first_x_assum drule \\ strip_tac
+      \\ irule v_inv_MutBlock_fin \\ first_assum $ irule_at Any \\ gvs []
+      \\ Cases_on ‘n = LENGTH left’ \\ gvs [EL_APPEND_EQN]
+      \\ gvs [BlockRep_def])
+    \\ simp [open_mut_cell_def, lookup_insert] \\ rw []
+    \\ CCONTR_TAC \\ gvs [INJ_DEF]
+    \\ first_x_assum (qspecl_then [‘k’,‘ptr’] mp_tac)
+    \\ gvs [BlockRep_def, isSomeDataElement_def])
   >~ [‘LIST_REL _ _ _’]
   >-
    (gvs [LIST_REL_EL_EQN]
     \\ rw [] \\ first_x_assum drule \\ strip_tac
-    \\ irule v_inv_SUBMAP \\ qexistsl [‘f’,‘heap’,‘tf’]
-    \\ gvs [SUBMAP_FUPDATE_EQN, heap_store_rel_def]
     \\ irule v_inv_MutBlock_fin \\ first_assum $ irule_at Any \\ gvs [])
   \\ rpt strip_tac
-  \\ sg ‘bc_ref_inv c n refs (f,tf,heap,be)’
+  \\ sg ‘bc_ref_inv c n refs (f,heap,be)’
   >-
    (first_x_assum irule \\ simp []
     \\ irule reachable_refs_MutBlock_T
@@ -11384,8 +9649,6 @@ Proof
    (strip_tac
     \\ gvs [BlockRep_def,LIST_REL_EL_EQN]
     \\ rpt strip_tac \\ first_x_assum drule \\ strip_tac
-    \\ irule v_inv_SUBMAP \\ qexistsl [‘f’,‘heap’,‘tf’]
-    \\ gvs [SUBMAP_FUPDATE_EQN, heap_store_rel_def]
     \\ irule v_inv_MutBlock_fin \\ first_assum $ irule_at Any \\ gvs [])
   \\ Cases_on ‘lookup n refs’ \\ fs []
   \\ rename [‘lookup n refs = SOME y’] \\ Cases_on ‘y’ \\ fs []
@@ -11394,41 +9657,24 @@ Proof
    (strip_tac \\ gvs []
     \\ drule dest_thunk_insert_MutBlock \\ simp []
     \\ disch_then kall_tac
-    \\ irule v_inv_SUBMAP \\ qexistsl [‘f’,‘heap’,‘tf’]
-    \\ gvs [SUBMAP_FUPDATE_EQN, heap_store_rel_def]
     \\ irule v_inv_MutBlock_fin \\ first_assum $ irule_at Any \\ gvs [])
   >~ [‘RefBlock’]
   >-
    (strip_tac \\ gvs [RefBlock_def]
     \\ gvs [BlockRep_def,LIST_REL_EL_EQN]
     \\ rpt strip_tac \\ first_x_assum drule \\ strip_tac
-    \\ irule v_inv_SUBMAP \\ qexistsl [‘f’,‘heap’,‘tf’]
-    \\ gvs [SUBMAP_FUPDATE_EQN, heap_store_rel_def]
     \\ irule v_inv_MutBlock_fin \\ first_assum $ irule_at Any \\ gvs [])
   \\ strip_tac
-  \\ gvs [FAPPLY_FUPDATE_THM, SF DNF_ss]
-  \\ gvs [BlockRep_def,LIST_REL_EL_EQN]
-  \\ conj_tac
-  >-
-   (rw []
-    \\ last_x_assum mp_tac
-    \\ simp [INJ_DEF]
-    \\ strip_tac \\ fs []
-    \\ fs [FLOOKUP_DEF]
-    \\ metis_tac [])
   \\ gvs [BlockRep_def,LIST_REL_EL_EQN]
   \\ rpt strip_tac \\ first_x_assum drule \\ strip_tac
-  \\ irule v_inv_SUBMAP \\ qexistsl [‘f’,‘heap’,‘tf’]
-  \\ gvs [SUBMAP_FUPDATE_EQN, heap_store_rel_def]
   \\ irule v_inv_MutBlock_fin \\ first_assum $ irule_at Any \\ gvs []
 QED
 
 Theorem bc_stack_ref_inv_FinaliseCons_lemma[local]:
-  ∀v refs ts_opt v' refs' ts' ts vars w frame x xs.
-    finalise_cons v refs ts_opt = SOME (v',refs',ts') ∧ ts_opt = SOME ts ∧
-    bc_stack_ref_inv c ts (v::vars) (union refs frame) (x::xs,heap,be) ⇒
-    IS_SOME ts' /\
-    bc_stack_ref_inv c (THE ts') (v'::vars) (union refs' frame) (x::xs,heap,be)
+  ∀v refs v' refs' vars frame x xs.
+    finalise_cons v refs = SOME (v',refs') ∧
+    bc_stack_ref_inv c (v::vars) (union refs frame) (x::xs,heap,be) ⇒
+    bc_stack_ref_inv c (v'::vars) (union refs' frame) (x::xs,heap,be)
 Proof
   ho_match_mp_tac finalise_cons_ind \\ rpt conj_tac
   >~ [‘Number’]  >- gvs [finalise_cons_def]
@@ -11444,9 +9690,7 @@ Proof
   \\ drule_all bc_stack_ref_inv_MutBlock_centre \\ strip_tac \\ gvs []
   \\ drule_all bc_stack_ref_inv_union_del_ins_lemma \\ strip_tac
   \\ last_x_assum drule
-  \\ rename [‘bc_stack_ref_inv c (THE ts2) (c2::RefPtr b ptr::vars) (union refs2 _)’]
-  \\ Cases_on ‘ts2’ \\ gvs []
-  \\ rename [‘_ = SOME (res,refs2,SOME ts2)’]
+  \\ rename [‘_ = SOME (res,refs2)’]
   \\ strip_tac
   \\ drule bc_stack_ref_inv_MutBlock_F
   \\ ‘lookup ptr refs2 = NONE’ by
@@ -11458,10 +9702,9 @@ Proof
 QED
 
 Theorem memory_rel_FinaliseCons:
-   memory_rel c be ts refs sp st m dm ((v,w)::vars) /\
-    finalise_cons v refs (SOME ts) = SOME (v',refs',ts') ==>
-    IS_SOME ts' /\
-    memory_rel c be (THE ts') refs' sp st m dm ((v',w)::vars)
+   memory_rel c be refs sp st m dm ((v,w)::vars) /\
+    finalise_cons v refs = SOME (v',refs') ==>
+    memory_rel c be refs' sp st m dm ((v',w)::vars)
 Proof
   fs [memory_rel_def] \\ strip_tac
   \\ last_assum $ irule_at Any \\ simp []
@@ -11469,18 +9712,18 @@ Proof
   \\ qpat_x_assum ‘LIST_REL _ _ _’ $ irule_at Any
   \\ irule_at Any EQ_REFL
   \\ gvs [abs_ml_inv_def]
-  \\ rename [‘bc_stack_ref_inv c ts (v::MAP FST vars) refs (x::xs,heap,be)’]
-  \\ rename [‘finalise_cons v refs (SOME ts) = SOME (v1,refs1,ts1)’]
-  \\ ‘bc_stack_ref_inv c ts (v::MAP FST vars) (union refs LN) (x::xs,heap,be)’ by fs []
-  \\ drule_at (Pos $ el 3) bc_stack_ref_inv_FinaliseCons_lemma
+  \\ rename [‘bc_stack_ref_inv c (v::MAP FST vars) refs (x::xs,heap,be)’]
+  \\ rename [‘finalise_cons v refs = SOME (v1,refs1)’]
+  \\ ‘bc_stack_ref_inv c (v::MAP FST vars) (union refs LN) (x::xs,heap,be)’ by fs []
+  \\ drule_at (Pos $ el 2) bc_stack_ref_inv_FinaliseCons_lemma
   \\ disch_then drule \\ simp []
 QED
 
 Theorem memory_rel_Cons_empty:
-   memory_rel c be ts refs sp st m (dm:'a word set) vars /\
+   memory_rel c be refs sp st m (dm:'a word set) vars /\
     tag < dimword (:α) DIV 4 /\ ¬is_exn_tag tag /\ good_dimindex (:'a) ==>
-    memory_rel c be ts refs sp st m dm
-      ((Block 0 tag [],Word (BlockNil tag))::vars)
+    memory_rel c be refs sp st m dm
+      ((Block tag [],Word (BlockNil tag))::vars)
 Proof
   fs [memory_rel_def] \\ rw []
   \\ asm_exists_tac \\ fs []
@@ -11494,15 +9737,15 @@ Proof
 QED
 
 Theorem IMP_memory_rel_Cons_empty:
-  memory_rel c be ts refs sp st m dm vars ∧ tag < dimword (:α) DIV 4 ∧
+  memory_rel c be refs sp st m dm vars ∧ tag < dimword (:α) DIV 4 ∧
   ¬is_exn_tag tag ∧ good_dimindex (:α) ∧ w = BlockNil tag ⇒
-  memory_rel c be ts refs sp st m dm ((Block 0 tag [],Word (w:'a word))::vars)
+  memory_rel c be refs sp st m dm ((Block tag [],Word (w:'a word))::vars)
 Proof
   metis_tac [memory_rel_Cons_empty]
 QED
 
 Theorem memory_rel_Ref:
-   memory_rel c be ts refs sp st m dm (ZIP (vals,ws) ++ vars) /\
+   memory_rel c be refs sp st m dm (ZIP (vals,ws) ++ vars) /\
     LENGTH vals = LENGTH (ws:'a word_loc list) /\
     encode_header c 2 (LENGTH ws) = SOME hd /\ ~(new IN (domain refs)) /\
     LENGTH ws < sp /\ good_dimindex (:'a) ==>
@@ -11513,7 +9756,7 @@ Theorem memory_rel_Ref:
       let w = eoh - bytes_in_word * n2w (LENGTH ws + 1) in
       let w1 = trig - bytes_in_word * n2w (LENGTH ws + 1) in
         store_list w (Word (n2w hd)::ws) m dm = SOME m1 /\
-        memory_rel c be ts (insert new (ValueArray vals) refs) (sp - (LENGTH ws + 1))
+        memory_rel c be (insert new (ValueArray vals) refs) (sp - (LENGTH ws + 1))
           (st |+ (EndOfHeap,Word w) |+ (TriggerGC,Word w1)) m1 dm
           ((RefPtr T new,make_ptr c (w - curr) 0w (LENGTH ws))::vars)
 Proof
@@ -11568,7 +9811,7 @@ Proof
 QED
 
 Theorem memory_rel_AllocThunk:
-  memory_rel c be ts refs sp st m dm ((v,w)::vars) /\
+  memory_rel c be refs sp st m dm ((v,w)::vars) /\
   encode_header c (case ev of
                    | Evaluated => 14
                    | NotEvaluated => 6) 1 = SOME hd /\
@@ -11582,7 +9825,7 @@ Theorem memory_rel_AllocThunk:
      let w' = eoh - bytes_in_word * 2w in
      let w1 = trig - bytes_in_word * 2w in
        store_list w' [Word (n2w hd); w] m dm = SOME m1 /\
-       memory_rel c be ts (insert new (Thunk ev v) refs) (sp - 2)
+       memory_rel c be (insert new (Thunk ev v) refs) (sp - 2)
          (st |+ (EndOfHeap,Word w') |+ (TriggerGC,Word w1)) m1 dm
          ((RefPtr F new,make_ptr c (w' - curr) 0w 1)::vars)
 Proof
@@ -11596,9 +9839,9 @@ Proof
   \\ rfs [] \\ fs [] \\ clean_tac
   \\ rewrite_tac [GSYM CONJ_ASSOC]
   \\ once_rewrite_tac [METIS_PROVE [] ``b1 /\ b2 /\ b3 <=> b2 /\ b1 /\ b3:bool``]
-  \\ qmatch_asmsub_abbrev_tac `abs_ml_inv _ (v::l1) _ (v'::l2,_,_,_,_,_,_) _ _`
+  \\ qmatch_asmsub_abbrev_tac `abs_ml_inv _ (v::l1) _ (v'::l2,_,_,_,_,_,_) _`
   \\ `abs_ml_inv c ([v]++l1) (insert new (Thunk ev v) refs)
-                 ([v']++l2,heap2,be,a,sp'-2,sp1,gens) limit ts` by gvs []
+                 ([v']++l2,heap2,be,a,sp'-2,sp1,gens) limit` by gvs []
   \\ unabbrev_all_tac
   \\ drule pop_thm \\ fs []
   \\ strip_tac \\ asm_exists_tac \\ fs [word_addr_def]
@@ -11643,13 +9886,13 @@ Proof
 QED
 
 Theorem memory_rel_write:
-   memory_rel c be ts refs sp st m dm vars ==>
+   memory_rel c be refs sp st m dm vars ==>
     ?(free:'a word).
       FLOOKUP st NextFree = SOME (Word free) /\
       !n.
         n < sp ==>
         let a = free + bytes_in_word * n2w n in
-          a IN dm /\ memory_rel c be ts refs sp st ((a =+ w) m) dm vars
+          a IN dm /\ memory_rel c be refs sp st ((a =+ w) m) dm vars
 Proof
   fs [LET_THM,memory_rel_def,heap_in_memory_store_def]
   \\ strip_tac \\ fs [word_ml_inv_def,abs_ml_inv_def]
@@ -11714,7 +9957,7 @@ Proof
 QED
 
 Theorem memory_rel_Cons_alt:
-   memory_rel c be ts refs sp st m dm (ZIP (vals,ws) ++ vars) /\
+   memory_rel c be refs sp st m dm (ZIP (vals,ws) ++ vars) /\
     LENGTH vals = LENGTH (ws:'a word_loc list) /\ (vals = [] ⇒ is_exn_tag tag) /\
     encode_header c (4 * tag) (LENGTH ws) = SOME hd /\
     LENGTH ws < sp /\ good_dimindex (:'a) ==>
@@ -11722,9 +9965,9 @@ Theorem memory_rel_Cons_alt:
       FLOOKUP st NextFree = SOME (Word free) /\
       FLOOKUP st CurrHeap = SOME (Word curr) /\
       ((word_list free (Word (n2w hd)::ws) * SEP_T) (fun2set(m,dm)) ==>
-       memory_rel c be (if vals = [] then ts else ts+1) refs (sp - (LENGTH ws + 1))
+       memory_rel c be refs (sp - (LENGTH ws + 1))
          (st |+ (NextFree,Word (free + bytes_in_word * n2w (LENGTH ws + 1)))) m dm
-         ((Block (if vals = [] then 0 else ts) tag vals,make_cons_ptr c (free - curr) tag (LENGTH ws))::vars))
+         ((Block tag vals,make_cons_ptr c (free - curr) tag (LENGTH ws))::vars))
 Proof
   simp_tac std_ss [LET_THM]
   \\ rewrite_tac [CONJ_ASSOC]
@@ -11785,15 +10028,6 @@ Proof
   \\ fs [EVERY2_f_EQ] \\ rveq \\ fs []
   \\ fs [AC STAR_ASSOC STAR_COMM] \\ fs [STAR_ASSOC]
   \\ fs [wordsTheory.n2w_sub,GSYM word_add_n2w,WORD_LEFT_ADD_DISTRIB]
-  >~ [`word_list _ [Word _]`] >- (
-    qmatch_goalsub_rename_tac `free_words + other_words - 1`
-    \\ `free_words + other_words - 1 = free_words - 1 + other_words` by fs []
-    \\ asm_rewrite_tac [word_list_exists_ADD]
-    \\ simp_tac std_ss [AC STAR_ASSOC STAR_COMM]
-    \\ pop_assum kall_tac
-    \\ fs [wordsTheory.n2w_sub, GSYM word_add_n2w, WORD_LEFT_ADD_DISTRIB]
-    \\ CONV_TAC (DEPTH_CONV ETA_CONV)
-    \\ simp_tac std_ss [AC STAR_ASSOC STAR_COMM])
   \\ `(sp' + sp1 − (LENGTH rs + 1)) = (sp' − (LENGTH rs + 1)) + sp1` by fs []
   \\ asm_rewrite_tac [word_list_exists_ADD]
   \\ simp_tac std_ss [AC STAR_ASSOC STAR_COMM]
@@ -11804,8 +10038,8 @@ Proof
 QED
 
 Theorem memory_rel_REPLICATE:
-   memory_rel c be ts refs sp st m dm ((v,w)::vars) ==>
-    memory_rel c be ts refs sp st m dm (REPLICATE n (v,w) ++ vars)
+   memory_rel c be refs sp st m dm ((v,w)::vars) ==>
+    memory_rel c be refs sp st m dm (REPLICATE n (v,w) ++ vars)
 Proof
   match_mp_tac memory_rel_rearrange \\ fs [] \\ rw [] \\ fs []
   \\ Induct_on `n` \\ fs [REPLICATE] \\ rw [] \\ fs []
@@ -12351,7 +10585,7 @@ Proof
 QED
 
 Theorem memory_rel_RefByte_content:
-   memory_rel c be ts refs sp st m dm vars ∧
+   memory_rel c be refs sp st m dm vars ∧
    new ∉ (domain refs) ∧ byte_len (dimindex (:'a)) n < sp ∧
    byte_len (dimindex (:'a)) n < 2 ** (dimindex (:α) − 4) /\
    byte_len (dimindex (:'a)) n < 2 ** c.len_size /\ n = LENGTH bytes ∧
@@ -12363,7 +10597,7 @@ Theorem memory_rel_RefByte_content:
       let ws = REPLICATE (byte_len (dimindex (:'a)) n) 0w in
       let ws = write_bytes bytes ws be in
         store_list free (Word (n2w (make_byte_header c fl n))::MAP Word ws) m dm = SOME m1 ∧
-        memory_rel c be ts (insert new (ByteArray fl bytes) refs)
+        memory_rel c be (insert new (ByteArray fl bytes) refs)
           (sp − (byte_len (dimindex (:'a)) n + 1)) (st |+ (NextFree,Word (free + w'))) m1 dm
           ((RefPtr T new,make_ptr c (free − curr) (0w:'a word) (byte_len (dimindex (:'a)) n))::vars))
 Proof
@@ -12432,7 +10666,7 @@ Proof
 QED
 
 Theorem memory_rel_RefByte_alt:
-  memory_rel c be ts refs sp st m dm vars ∧
+  memory_rel c be refs sp st m dm vars ∧
    new ∉ (domain refs) ∧ byte_len (dimindex (:'a)) n < sp ∧
    byte_len (dimindex (:'a)) n < 2 ** (dimindex (:α) − 4) /\
    byte_len (dimindex (:'a)) n < 2 ** c.len_size /\
@@ -12445,7 +10679,7 @@ Theorem memory_rel_RefByte_alt:
       let nb = (n MOD (dimindex(:'a) DIV 8)) in
       let ws = LUPDATE (Word (last_bytes nb w 0w 0w be)) (byte_len (dimindex (:'a)) n - 1) ws in
         store_list free (Word (n2w (make_byte_header c fl n))::ws) m dm = SOME m1 ∧
-        memory_rel c be ts (insert new (ByteArray fl (REPLICATE n w)) refs)
+        memory_rel c be (insert new (ByteArray fl (REPLICATE n w)) refs)
           (sp − (byte_len (dimindex (:'a)) n + 1)) (st |+ (NextFree,Word (free + w'))) m1 dm
           ((RefPtr T new,make_ptr c (free − curr) 0w (byte_len (dimindex (:'a)) n))::vars))
 Proof
@@ -12541,21 +10775,21 @@ Proof
 QED
 
 Theorem memory_rel_tail:
-   memory_rel c be ts refs sp st m dm (v::vars) ==>
-    memory_rel c be ts refs sp st m dm vars
+   memory_rel c be refs sp st m dm (v::vars) ==>
+    memory_rel c be refs sp st m dm vars
 Proof
   match_mp_tac memory_rel_rearrange \\ fs []
 QED
 
 Theorem memory_rel_drop:
-   memory_rel c be ts refs sp st m dm (vs ++ vars) ==>
-    memory_rel c be ts refs sp st m dm vars
+   memory_rel c be refs sp st m dm (vs ++ vars) ==>
+    memory_rel c be refs sp st m dm vars
 Proof
   match_mp_tac memory_rel_rearrange \\ fs []
 QED
 
 Theorem memory_rel_IMP_word_list_exists:
-   memory_rel c be ts refs sp st m dm vars /\ n <= sp /\
+   memory_rel c be refs sp st m dm vars /\ n <= sp /\
     FLOOKUP st NextFree = SOME (Word f) ==>
     (word_list_exists f n * SEP_T) (fun2set (m,dm))
 Proof
@@ -12597,22 +10831,9 @@ Proof
   \\ eq_tac \\ rw []
 QED
 
-Theorem blocks_unique_CodePtr:
-  blocks_unique ts (all_vs refs (MAP FST vars)) ⇒
-    blocks_unique ts (all_vs refs (CodePtr lab::MAP FST vars))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
 Theorem memory_rel_CodePtr:
-   memory_rel c be ts refs sp st m dm vars ==>
-    memory_rel c be ts refs sp st m dm ((CodePtr lab,Loc lab 0)::vars)
+   memory_rel c be refs sp st m dm vars ==>
+    memory_rel c be refs sp st m dm ((CodePtr lab,Loc lab 0)::vars)
 Proof
   fs [memory_rel_def] \\ rw [] \\ asm_exists_tac \\ fs []
   \\ fs [word_ml_inv_def,PULL_EXISTS,word_addr_eq_Loc]
@@ -12620,11 +10841,9 @@ Proof
   \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def,
          roots_ok_def,reachable_refs_def]
   \\ rw [] \\ fs [] \\ res_tac \\ fs [PULL_EXISTS]
-  \\ qexists_tac `f` \\ qexists_tac `tf`
+  \\ qexists_tac `f`
   \\ fs [PULL_EXISTS] \\ rw [] \\ fs []
   \\ fs [get_refs_def] \\ res_tac
-  \\ fs [all_ts_cons_no_block]
-  \\ irule blocks_unique_CodePtr \\ gvs []
 QED
 
 Theorem block_header_lowbits[local]:
@@ -12651,12 +10870,12 @@ Proof
 QED
 
 Theorem memory_rel_Block_IMP:
-   memory_rel c be ts refs sp st m dm ((Block ts' tag vals,v:'a word_loc)::vars) /\
+   memory_rel c be refs sp st m dm ((Block tag vals,v:'a word_loc)::vars) /\
     good_dimindex (:'a) ==>
     ?w. v = Word w /\
         if vals = [] ∧ ¬is_exn_tag tag then
           w = n2w (2 * tag) /\ ~(w ' 0) /\
-          tag < dimword (:'a) DIV 4 /\ ts' = 0
+          tag < dimword (:'a) DIV 4
         else
           ?a x hd.
             w ' 0 /\ ~(word_bit 3 x) /\ ~(word_bit 2 x) /\
@@ -12664,8 +10883,7 @@ Theorem memory_rel_Block_IMP:
             decode_length c x = n2w (LENGTH vals) /\
             LENGTH vals < 2 ** (dimindex (:'a) − 4) /\
             encode_header c (4 * tag) (LENGTH vals) = SOME hd /\
-            x = n2w hd /\
-            (if vals = [] then ts' = 0 else ts' < ts)
+            x = n2w hd
 Proof
   fs [memory_rel_def,word_ml_inv_def,PULL_EXISTS,abs_ml_inv_def,
       bc_stack_ref_inv_def,v_inv_def]
@@ -12696,8 +10914,8 @@ QED
 
 Theorem IMP_memory_rel_Number:
    good_dimindex (:'a) /\ small_int (dimindex (:'a)) i /\
-    memory_rel c be ts refs sp st m dm vars ==>
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm vars ==>
+    memory_rel c be refs sp st m dm
      ((Number i,(Word (Smallnum i):'a word_loc))::vars)
 Proof
   fs [memory_rel_def,word_ml_inv_def,PULL_EXISTS] \\ rpt strip_tac
@@ -12709,21 +10927,21 @@ Proof
 QED
 
 Theorem memory_rel_El_any:
-   memory_rel c be ts refs sp st m dm ((Block ts' tag vals,ptr:'a word_loc)::vars) /\
+   memory_rel c be refs sp st m dm ((Block tag vals,ptr:'a word_loc)::vars) /\
     good_dimindex (:'a) /\
     index < LENGTH vals ==>
     ?ptr_w x y:'a word.
       ptr = Word ptr_w /\
       get_real_addr c st ptr_w = SOME x /\
       (x + bytes_in_word + bytes_in_word * n2w index) IN dm /\
-      memory_rel c be ts refs sp st m dm
+      memory_rel c be refs sp st m dm
         ((EL index vals,m (x + bytes_in_word + bytes_in_word * n2w index))::
-         (Block ts' tag vals,ptr)::vars)
+         (Block tag vals,ptr)::vars)
 Proof
   rw [] \\ rpt_drule memory_rel_Block_IMP \\ rw [] \\ fs []
   \\ Cases_on `vals = []` \\ fs []
-  \\ `memory_rel c be ts refs sp st m dm
-           ((Block ts' tag vals,Word w)::(Number (&index),
+  \\ `memory_rel c be refs sp st m dm
+           ((Block tag vals,Word w)::(Number (&index),
               Word (Smallnum (&index)))::vars)` by
    (match_mp_tac memory_rel_swap
     \\ match_mp_tac IMP_memory_rel_Number \\ fs []
@@ -12752,7 +10970,7 @@ End
 
 Theorem copy_list_thm = Q.prove(`
   !v k vs b m vars a x frame.
-      memory_rel c be ts refs sp st m dm ((v,a:'a word_loc)::vars) /\
+      memory_rel c be refs sp st m dm ((v,a:'a word_loc)::vars) /\
       v_to_list v = SOME vs /\
       (word_list_exists (b + bytes_in_word * n2w k) (SUC (LENGTH vs)) * frame)
          (fun2set (m,dm)) /\
@@ -12763,7 +10981,7 @@ Theorem copy_list_thm = Q.prove(`
         copy_list c st (LENGTH vs) (a,x,b + bytes_in_word * n2w k,m,dm) =
            SOME (b + bytes_in_word * n2w (k + LENGTH vs + 1),m1) /\
         LENGTH vs = LENGTH xs /\
-        memory_rel c be ts refs sp st m1 dm (ZIP (vs,xs) ++ vars) /\
+        memory_rel c be refs sp st m1 dm (ZIP (vs,xs) ++ vars) /\
         (word_list (b + bytes_in_word * n2w k) (x::xs) * frame) (fun2set (m1,dm))`,
   Induct_on `vs`
   THEN1
@@ -12803,8 +11021,8 @@ Theorem copy_list_thm = Q.prove(`
   \\ pop_assum kall_tac \\ strip_tac \\ rveq
   \\ rename1 `v_to_list h2 = SOME vs`
   \\ rename1 `get_real_addr c st w7 = SOME a7`
-  \\ `memory_rel c be ts refs sp st m0 dm
-         ((Block n0 cons_tag [h; h2],Word w7)::
+  \\ `memory_rel c be refs sp st m0 dm
+         ((Block cons_tag [h; h2],Word w7)::
               (Number 1,Word (Smallnum 1))::(Number 0,Word (Smallnum 0))::
               vars)` by (pop_assum mp_tac
         \\ match_mp_tac memory_rel_rearrange \\ fs [] \\ rw [] \\ fs [])
@@ -12813,8 +11031,8 @@ Theorem copy_list_thm = Q.prove(`
     (fs [good_dimindex_def]
      \\ rfs [get_real_offset_def,good_dimindex_def,
          Smallnum_def,bytes_in_word_def,WORD_MUL_LSL] \\ NO_TAC) \\ rveq \\ fs []
-  \\ `memory_rel c be ts refs sp st m0 dm
-         ((Block n0 cons_tag [h; h2],Word w7)::
+  \\ `memory_rel c be refs sp st m0 dm
+         ((Block cons_tag [h; h2],Word w7)::
           (Number 0,Word (Smallnum 0))::
               (h2,m0 (a7 + 2w * bytes_in_word))::vars)` by (pop_assum mp_tac
         \\ match_mp_tac memory_rel_rearrange \\ fs [] \\ rw [] \\ fs [])
@@ -12825,7 +11043,7 @@ Theorem copy_list_thm = Q.prove(`
           Smallnum_def,bytes_in_word_def,WORD_MUL_LSL] \\ NO_TAC) \\ rveq \\ fs []
   \\ qabbrev_tac `w2 = m0 (a7 + 2w * bytes_in_word)`
   \\ qabbrev_tac `w1 = m0 (a7 + bytes_in_word)`
-  \\ `memory_rel c be ts refs sp st m0 dm
+  \\ `memory_rel c be refs sp st m0 dm
          ((h2,w2)::(h,w1)::vars)` by (first_assum
              (fn th => mp_tac th \\ match_mp_tac memory_rel_rearrange)
                  \\ fs [] \\ rw [] \\ fs [])
@@ -12847,16 +11065,16 @@ Theorem copy_list_thm = Q.prove(`
 
 Theorem memory_rel_FromList:
    v_to_list v = SOME vs /\ (vs = [] ⇒ is_exn_tag tag) /\
-    memory_rel c be ts refs sp st m dm ((v,a:'a word_loc)::vars) /\
+    memory_rel c be refs sp st m dm ((v,a:'a word_loc)::vars) /\
     encode_header c (4 * tag) (LENGTH vs) = SOME hd ∧ LENGTH vs < sp ∧
     good_dimindex (:α) ==>
     ?free curr m1 f1 xs.
       FLOOKUP st NextFree = SOME (Word free) ∧
       FLOOKUP st CurrHeap = SOME (Word curr) ∧
       copy_list c st (LENGTH vs) (a,Word (n2w hd),free,m,dm) = SOME (f1,m1) /\
-      memory_rel c be (if vs = [] then ts else ts+1) refs (sp − (LENGTH vs + 1))
+      memory_rel c be refs (sp − (LENGTH vs + 1))
         (st |+ (NextFree,Word f1)) m1 dm
-        ((Block (if vs = [] then 0 else ts) tag vs,
+        ((Block tag vs,
           make_cons_ptr c (free − curr) tag (LENGTH vs))::vars)
 Proof
   strip_tac
@@ -13052,7 +11270,7 @@ Proof
 QED
 
 Theorem memory_rel_tag_limit:
-   memory_rel c be ts refs sp st m dm ((Block ts' tag l,(w:'a word_loc))::rest) /\
+   memory_rel c be refs sp st m dm ((Block tag l,(w:'a word_loc))::rest) /\
     good_dimindex (:'a) ==>
     tag < dimword (:'a) DIV 4
 Proof
@@ -13077,11 +11295,12 @@ Proof
 QED
 
 Theorem memory_rel_test_nil_eq:
-   memory_rel c be ts refs sp st m dm ((Block ts' tag l,w:'a word_loc)::rest) /\
+   memory_rel c be refs sp st m dm ((Block tag l,w:'a word_loc)::rest) /\
     n < dimword (:'a) DIV 4 /\ ¬is_exn_tag n /\ good_dimindex (:'a) ==>
     ?v. w = Word v /\ (v = n2w (2 * n) <=> tag = n /\ l = [])
 Proof
   strip_tac \\ drule memory_rel_Block_IMP \\ fs [] \\ rw []
+  \\ Cases_on ‘l = []’ \\ gvs []
   >- (
     Cases_on ‘is_exn_tag tag’ \\ gvs []
     >- (rw [EQ_IMP_THM] \\ fs [word_index,bitTheory.ADD_BIT0,MULT_BIT0])
@@ -13091,7 +11310,7 @@ QED
 
 Theorem memory_rel_test_none_eq:
    encode_header c (4 * n) len = (NONE:num option) /\
-    memory_rel c be ts refs sp st m dm ((Block ts' tag l,w:'a word_loc)::rest) /\
+    memory_rel c be refs sp st m dm ((Block tag l,w:'a word_loc)::rest) /\
     len <> 0 /\ good_dimindex (:'a) ==>
     ~(tag = n /\ LENGTH l = len)
 Proof
@@ -13261,7 +11480,7 @@ Proof
 QED
 
 Theorem memory_rel_ValueArray_IMP:
-   memory_rel c be ts refs sp st m dm ((RefPtr bl p,v:'a word_loc)::vars) /\
+   memory_rel c be refs sp st m dm ((RefPtr bl p,v:'a word_loc)::vars) /\
     lookup p refs = SOME (ValueArray vals) /\ good_dimindex (:'a) ==>
     ?w a x.
       v = Word w /\ w ' 0 /\ word_bit 3 x /\ ~word_bit 2 x /\ ~word_bit 4 x /\
@@ -13273,7 +11492,7 @@ Theorem memory_rel_ValueArray_IMP:
 Proof
   fs [memory_rel_def,word_ml_inv_def,PULL_EXISTS,abs_ml_inv_def,
       bc_stack_ref_inv_def,v_inv_def,word_addr_def] \\ rw [get_addr_0]
-  \\ `bc_ref_inv c p refs (f,tf,heap,be)` by
+  \\ `bc_ref_inv c p refs (f,heap,be)` by
     (first_x_assum match_mp_tac \\ fs [reachable_refs_def]
      \\ qexists_tac `RefPtr bl p` \\ fs [get_refs_def])
   \\ pop_assum mp_tac \\ simp [bc_ref_inv_def]
@@ -13292,13 +11511,13 @@ Proof
 QED
 
 Theorem memory_rel_copy_source_IMP:
-  memory_rel c be ts refs sp st m dm ((copy_source,v:'a word_loc)::vars) ∧
+  memory_rel c be refs sp st m dm ((copy_source,v:'a word_loc)::vars) ∧
   word_copy_source refs copy_source copy_values ∧ good_dimindex (:'a) ⇒
   ∃w. v = Word w ∧ LENGTH copy_values < dimword (:'a) DIV 16 ∧
       (copy_values ≠ [] ⇒ ∃a. get_real_addr c st w = SOME a)
 Proof
   rw [word_copy_source_def]
-  >~ [`Block _ _ _`] >- (
+  >~ [`Block _ _`] >- (
     drule_all memory_rel_Block_IMP
     >> rw []
     >> Cases_on `copy_values = []`
@@ -13306,38 +11525,6 @@ Proof
   >> drule_all memory_rel_ValueArray_IMP
   >> rw []
   >> gvs [good_dimindex_def,dimword_def]
-QED
-
-Theorem blocks_unique_Thunk:
-  lookup p refs = SOME (Thunk ev x) ∧
-  blocks_unique ts (all_vs refs (RefPtr bl p::MAP FST vars)) ⇒
-    blocks_unique ts (all_vs refs (x::MAP FST vars))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ imp_res_tac MEM_v_all_vs_split \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
-Theorem blocks_unique_Thunk2:
-  lookup p refs = SOME (Thunk ev v') ∧
-  blocks_unique ts (all_vs refs (RefPtr F p::MAP FST vars)) ⇒
-    blocks_unique ts (all_vs refs (v'::RefPtr F p::MAP FST vars))
-Proof
-  strip_tac
-  \\ drule_all blocks_unique_Thunk \\ simp []
-  \\ simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ imp_res_tac MEM_v_all_vs_split2 \\ gvs [v_all_vs_def]
-  \\ simp [SF SFY_ss] \\ metis_tac []
 QED
 
 Theorem block_header_not_thunk[local]:
@@ -13354,13 +11541,13 @@ Proof
 QED
 
 Theorem memory_rel_Thunk_IMP:
-  memory_rel c be ts refs sp st m dm ((RefPtr bl p,v :α word_loc)::vars) ∧
+  memory_rel c be refs sp st m dm ((RefPtr bl p,v :α word_loc)::vars) ∧
   lookup p refs = SOME (Thunk ev z) ∧
   good_dimindex (:α) ⇒
     (¬bl ∧
      ev = Evaluated ∧
      ∀w. v = Word w ∧ w ' 0 ⇒
-        memory_rel c be ts refs sp st m dm ((z,v)::vars) ∧
+        memory_rel c be refs sp st m dm ((z,v)::vars) ∧
         ∃a x. get_real_addr c st w = SOME a ∧
               m a = Word x ∧ a ∈ dm ∧
               (x && 0b111100w) ≠ n2w ((0 + 6) * 4) ∧
@@ -13374,7 +11561,7 @@ Theorem memory_rel_Thunk_IMP:
       (a + bytes_in_word) ∈ dm ∧
       decode_length c x = 1w ∧
       (word_bit 5 x ⇔ ev = Evaluated) ∧
-      memory_rel c be ts refs sp st m dm
+      memory_rel c be refs sp st m dm
         ((z,m (a + bytes_in_word))::(RefPtr bl p,v)::vars)
 Proof
 
@@ -13406,13 +11593,8 @@ Proof
         \\ pure_rewrite_tac [GSYM CONJ_ASSOC]
         \\ asm_exists_tac \\ gvs []
         \\ simp [bc_stack_ref_inv_def]
-        \\ qexistsl [‘f’, ‘tf’] \\ gvs []
+        \\ qexists ‘f’ \\ gvs []
         \\ rw []
-        >- (
-          gvs [SUBSET_DEF, IN_DEF, all_ts_def] \\ rw []
-          \\ res_tac \\ gvs [v_all_ts_def]
-          \\ metis_tac[])
-        >- (irule blocks_unique_Number \\ qexists `[RefPtr F p]` \\ gvs [])
         >- gvs [v_inv_def, word_addr_def, get_addr_0]
         >- (
           first_x_assum irule \\ gvs []
@@ -13445,13 +11627,8 @@ Proof
         \\ pure_rewrite_tac [GSYM CONJ_ASSOC]
         \\ asm_exists_tac \\ gvs []
         \\ simp [bc_stack_ref_inv_def]
-        \\ qexistsl [‘f’, ‘tf’] \\ gvs []
+        \\ qexists ‘f’ \\ gvs []
         \\ rw []
-        >- (
-          gvs [SUBSET_DEF, IN_DEF, all_ts_def] \\ rw []
-          \\ res_tac \\ gvs [v_all_ts_def]
-          \\ metis_tac[])
-        >- (irule blocks_unique_Word64 \\ qexists `[RefPtr F p]` \\ gvs [])
         >- gvs [v_inv_def, word_addr_def, get_addr_0]
         >- (
           first_x_assum irule \\ gvs []
@@ -13482,13 +11659,8 @@ Proof
         \\ pure_rewrite_tac [GSYM CONJ_ASSOC]
         \\ asm_exists_tac \\ gvs []
         \\ simp [bc_stack_ref_inv_def]
-        \\ qexistsl [‘f’, ‘tf’] \\ gvs []
+        \\ qexists ‘f’ \\ gvs []
         \\ rw []
-        >- (
-          gvs [SUBSET_DEF, IN_DEF, all_ts_def] \\ rw []
-          \\ res_tac \\ gvs [v_all_ts_def]
-          \\ metis_tac[])
-        >- (drule_all blocks_unique_Thunk \\ gvs [])
         >- gvs [v_inv_def, word_addr_def, get_addr_0, BlockRep_def]
         >- (
           first_x_assum irule \\ gvs []
@@ -13517,13 +11689,8 @@ Proof
           \\ asm_exists_tac \\ gvs []
           \\ simp [word_addr_def]
           \\ simp [bc_stack_ref_inv_def]
-          \\ qexistsl [‘f’, ‘tf’] \\ gvs []
+          \\ qexists ‘f’ \\ gvs []
           \\ rw []
-          >- (
-            gvs [SUBSET_DEF, IN_DEF, all_ts_def] \\ rw []
-            \\ res_tac \\ gvs [v_all_ts_def]
-            \\ metis_tac[])
-          >- (drule_all blocks_unique_Thunk \\ gvs [])
           >- gvs [v_inv_def, word_addr_def]
           >- (
             first_x_assum irule \\ gvs []
@@ -13573,13 +11740,8 @@ Proof
           \\ asm_exists_tac \\ gvs []
           \\ simp [word_addr_def]
           \\ simp [bc_stack_ref_inv_def]
-          \\ qexistsl [‘f’, ‘tf’] \\ gvs []
+          \\ qexists ‘f’ \\ gvs []
           \\ rw []
-          >- (
-            gvs [SUBSET_DEF, IN_DEF, all_ts_def] \\ rw []
-            \\ res_tac \\ gvs [v_all_ts_def]
-            \\ metis_tac[])
-          >- (drule_all blocks_unique_Thunk \\ gvs [])
           >- gvs [v_inv_def, word_addr_def, get_addr_0]
           >- (
             first_x_assum irule \\ gvs []
@@ -13628,13 +11790,8 @@ Proof
           \\ asm_exists_tac \\ gvs []
           \\ simp [word_addr_def]
           \\ simp [bc_stack_ref_inv_def]
-          \\ qexistsl [‘f’, ‘tf’] \\ gvs []
+          \\ qexists ‘f’ \\ gvs []
           \\ rw []
-          >- (
-            gvs [SUBSET_DEF, IN_DEF, all_ts_def] \\ rw []
-            \\ res_tac \\ gvs [v_all_ts_def]
-            \\ metis_tac[])
-          >- (drule_all blocks_unique_Thunk \\ gvs [])
           >- gvs [v_inv_def, word_addr_def, get_addr_0]
           >- (
             first_x_assum irule \\ gvs []
@@ -13676,14 +11833,14 @@ Proof
         \\ Cases_on `v8` \\ EVAL_TAC \\ gvs [])))
   \\ disj2_tac
   \\ simp [word_addr_def, get_addr_0]
-  \\ ‘bc_ref_inv c p refs (f,tf,heap,be)’ by (
+  \\ ‘bc_ref_inv c p refs (f,heap,be)’ by (
     first_x_assum match_mp_tac \\ gvs [reachable_refs_def]
     \\ qexists_tac ‘RefPtr F p’ \\ fs [get_refs_def])
   \\ pop_assum mp_tac \\ simp [bc_ref_inv_def]
   \\ fs [FLOOKUP_DEF] \\ rw []
   \\ fs [heap_in_memory_store_def, word_addr_def]
   \\ rpt_drule get_real_addr_get_addr \\ disch_then kall_tac
-  \\ ‘memory_rel c be ts refs sp st m dm
+  \\ ‘memory_rel c be refs sp st m dm
               ((v',m (curr + bytes_in_word + bytes_in_word * n2w (f ' p)))::
                  (RefPtr F p,Word (get_addr c (f ' p) (Word 0w)))::vars)’ by (
     gvs [memory_rel_def, heap_in_memory_store_def]
@@ -13714,21 +11871,7 @@ Proof
       \\ res_tac \\ full_simp_tac std_ss [MEM]
       \\ FIRST_X_ASSUM match_mp_tac
       \\ metis_tac [MEM_EL])
-    \\ qexistsl [‘f’, ‘tf’] \\ gvs []
-    \\ conj_tac
-    >- (
-      ‘all_ts refs (RefPtr F p::MAP FST vars) =
-         all_ts refs (v'::RefPtr F p::MAP FST vars)’ suffices_by metis_tac []
-      \\ rw [FUN_EQ_THM,all_ts_def]
-      \\ EQ_TAC
-      >- metis_tac []
-      \\ rw []
-      >- metis_tac []
-      >- (
-        qexists_tac ‘v'’ \\ rw [] \\ disj1_tac
-        \\ metis_tac [EL_MEM,FRANGE_FLOOKUP,FLOOKUP_DEF,find_ref_def])
-      \\ metis_tac [])
-    \\ conj_tac >- (drule_all blocks_unique_Thunk2 \\ gvs [])
+    \\ qexists ‘f’ \\ gvs []
     \\ imp_res_tac EVERY2_IMP_EL
     \\ full_simp_tac std_ss []
     \\ rpt strip_tac
@@ -13756,12 +11899,12 @@ Proof
 QED
 
 Theorem memory_rel_Thunk_inlined:
-  memory_rel c be ts refs sp st m dm ((RefPtr bl p,(w :α word_loc))::vars) ∧
+  memory_rel c be refs sp st m dm ((RefPtr bl p,(w :α word_loc))::vars) ∧
   ((∃l1 l2. w = Loc l1 l2) ∨ (∃w1. w = Word w1 ∧ ¬(w1 ' 0))) ∧
   lookup p refs = SOME (Thunk ev z) ∧
   good_dimindex (:α) ⇒
     ev = Evaluated ∧
-    memory_rel c be ts refs sp st m dm ((z,w)::vars)
+    memory_rel c be refs sp st m dm ((z,w)::vars)
 Proof
   rw []
   >>~- ([‘ev = Evaluated’], drule_all memory_rel_Thunk_IMP \\ gvs [])
@@ -13771,13 +11914,8 @@ Proof
     \\ gvs [word_ml_inv_def, PULL_EXISTS]
     \\ rpt (goal_assum $ drule_at Any \\ gvs [])
     \\ gvs [abs_ml_inv_def, bc_stack_ref_inv_def]
-    \\ qexistsl [‘f’, ‘tf’] \\ gvs []
+    \\ qexists ‘f’ \\ gvs []
     \\ rw []
-    >- (
-      gvs [SUBSET_DEF, IN_DEF, all_ts_def] \\ rw []
-      \\ res_tac \\ gvs [v_all_ts_def]
-      \\ metis_tac[])
-    >- (drule_all blocks_unique_Thunk \\ gvs [])
     >- gvs [v_inv_def, word_addr_def, get_addr_0]
     >- (
       first_x_assum irule \\ gvs []
@@ -14217,7 +12355,7 @@ Proof
 QED
 
 Theorem memory_rel_ByteArray_IMP:
-   memory_rel c be ts refs sp st m dm ((RefPtr bl p,v:'a word_loc)::vars) /\
+   memory_rel c be refs sp st m dm ((RefPtr bl p,v:'a word_loc)::vars) /\
    lookup p refs = SOME (ByteArray fl vals) /\ good_dimindex (:'a) ==>
    ?w a x l.
      v = Word w /\ w ' 0 /\
@@ -14231,7 +12369,7 @@ Theorem memory_rel_ByteArray_IMP:
           SOME (EL i vals)) /\
      (∀i w. i < LENGTH vals ⇒
        let addr = a + bytes_in_word + n2w i in
-       memory_rel c be ts (insert p (ByteArray fl (LUPDATE w i vals)) refs) sp st
+       memory_rel c be (insert p (ByteArray fl (LUPDATE w i vals)) refs) sp st
          ((byte_align addr =+
            Word (set_byte addr w (theWord (m (byte_align addr))) be)) m) dm
            ((RefPtr bl p,v)::vars)) ∧
@@ -14252,7 +12390,7 @@ Proof
   \\ qhdtm_x_assum`abs_ml_inv`mp_tac \\ rfs[]
   \\ simp[abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def,word_addr_def]
   \\ rw [get_addr_0]
-  \\ `bc_ref_inv c p refs (f,tf,heap,be)` by
+  \\ `bc_ref_inv c p refs (f,heap,be)` by
     (first_x_assum match_mp_tac \\ fs [reachable_refs_def]
      \\ qexists_tac `RefPtr bl p` \\ fs [get_refs_def])
   \\ pop_assum mp_tac \\ simp [bc_ref_inv_def]
@@ -14459,13 +12597,13 @@ Proof
 QED
 
 Theorem memory_rel_RefPtr_IMP_lemma:
-   memory_rel c be ts refs sp st m dm ((RefPtr bl p,v:'a word_loc)::vars) ==>
+   memory_rel c be refs sp st m dm ((RefPtr bl p,v:'a word_loc)::vars) ==>
     ?res. lookup p refs = SOME res
 Proof
   fs [memory_rel_def,word_ml_inv_def,PULL_EXISTS,abs_ml_inv_def,
       bc_stack_ref_inv_def,v_inv_def,word_addr_def] \\ rw []
   >- (
-    `bc_ref_inv c p refs (f,tf,heap,be)` by (
+    `bc_ref_inv c p refs (f,heap,be)` by (
        first_x_assum match_mp_tac \\ fs [reachable_refs_def]
        \\ qexists_tac `RefPtr bl p` \\ fs [get_refs_def])
     \\ fs [SUBSET_DEF,domain_lookup])
@@ -14475,7 +12613,7 @@ QED
 (* a compare-by-pointer RefPtr can never point at a MutBlock: v_inv's RefPtr
    case demands ~b when the ref is a MutBlock *)
 Theorem memory_rel_MutBlock_IMP_F[local]:
-  memory_rel c be ts refs sp st m dm ((RefPtr T p,v:'a word_loc)::vars) /\
+  memory_rel c be refs sp st m dm ((RefPtr T p,v:'a word_loc)::vars) /\
   lookup p refs = SOME (MutBlock tg fin ls cv rs) ==> F
 Proof
   strip_tac
@@ -14484,7 +12622,7 @@ Proof
 QED
 
 Theorem memory_rel_RefPtr_T_IMP:
-  memory_rel c be ts refs sp st m dm ((RefPtr T p,v)::vars) ∧
+  memory_rel c be refs sp st m dm ((RefPtr T p,v)::vars) ∧
   good_dimindex (:α) ⇒
     ∃w a x.
       v = Word w ∧ w ' 0 ∧ (*(word_bit 4 x ⇒ word_bit 2 x) ∧ *)
@@ -14505,7 +12643,7 @@ QED
 (* the MutBlock exclusion is needed: a MutBlock is laid out with a BlockTag
    header, whose bits 2 and 3 are both clear, so the conclusion below fails *)
 Theorem memory_rel_RefPtr_IMP:
-  memory_rel c be ts refs sp st m dm ((RefPtr bl p,v)::vars) ∧
+  memory_rel c be refs sp st m dm ((RefPtr bl p,v)::vars) ∧
   good_dimindex (:α) ∧
   (∀t a. lookup p refs ≠ SOME (Thunk t a)) ∧
   (∀tg fin l cv rs. lookup p refs ≠ SOME (MutBlock tg fin l cv rs)) ⇒
@@ -14524,7 +12662,7 @@ Proof
 QED
 
 Theorem memory_rel_RefPtr_gen_IMP:
-  memory_rel c be ts refs sp st m dm ((RefPtr bl p,v)::vars) ∧
+  memory_rel c be refs sp st m dm ((RefPtr bl p,v)::vars) ∧
   good_dimindex (:α) ⇒
   ∃r. lookup p refs = SOME r ∧
   case r of
@@ -14572,7 +12710,7 @@ QED
 
 Theorem memory_rel_any_Number_IMP:
    good_dimindex (:'a) /\
-    memory_rel c be ts refs sp st m dm ((Number i,v:'a word_loc)::vars) ==>
+    memory_rel c be refs sp st m dm ((Number i,v:'a word_loc)::vars) ==>
     ?w. v = Word w /\ (w ' 0 <=> ~small_int (dimindex (:'a)) i)
 Proof
   fs [memory_rel_def,word_ml_inv_def,PULL_EXISTS,abs_ml_inv_def,
@@ -14586,7 +12724,7 @@ QED
 
 Theorem memory_rel_Number_IMP:
    good_dimindex (:'a) /\ small_int (dimindex (:'a)) i /\
-    memory_rel c be ts refs sp st m dm ((Number i,v:'a word_loc)::vars) ==>
+    memory_rel c be refs sp st m dm ((Number i,v:'a word_loc)::vars) ==>
     v = Word (Smallnum i)
 Proof
   fs [memory_rel_def,word_ml_inv_def,PULL_EXISTS,abs_ml_inv_def,
@@ -14597,7 +12735,7 @@ Proof
 QED
 
 Theorem memory_rel_Number_bignum_IMP_ALT:
-   memory_rel c be ts refs sp st m dm ((Number i,v)::vars) /\
+   memory_rel c be refs sp st m dm ((Number i,v)::vars) /\
     ~small_int (dimindex (:'a)) i /\ good_dimindex (:'a) ==>
     ?ff w x a y.
       v = Word w /\ (w && 1w) <> (0w:'a word) /\
@@ -14658,7 +12796,7 @@ Proof
 QED
 
 Theorem memory_rel_Number_bignum_header:
-   memory_rel c be ts refs sp st m dm ((Number i,v:'a word_loc)::vars) /\
+   memory_rel c be refs sp st m dm ((Number i,v:'a word_loc)::vars) /\
     ~small_int (dimindex (:'a)) i /\ good_dimindex (:'a) ==>
     ?ff w x a y.
       v = Word w /\ get_real_addr c st w = SOME a /\
@@ -14685,7 +12823,7 @@ Proof
 QED
 
 Theorem memory_rel_bignum_cmp:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
         ((Number i1,v1)::(Number i2,v2:'a word_loc)::vars) /\
     good_dimindex (:'a) /\ ~small_int (dimindex (:'a)) i1 /\ ~small_int (dimindex (:'a)) i2 ==>
     ?w1 w2 a1 a2 x1 x2.
@@ -14711,7 +12849,7 @@ Proof
 QED
 
 Theorem memory_rel_Number_bignum_IMP:
-   memory_rel c be ts refs sp st m dm ((Number i,v)::vars) /\
+   memory_rel c be refs sp st m dm ((Number i,v)::vars) /\
     ~small_int (dimindex (:'a)) i /\ good_dimindex (:'a) ==>
     ?w x a y.
       v = Word w /\ (w && 1w) <> (0w:'a word) /\
@@ -14725,7 +12863,7 @@ Proof
 QED
 
 Theorem memory_rel_Word64_IMP:
-   memory_rel c be ts refs sp st m dm ((Word64 w64,v:'a word_loc)::vars) /\
+   memory_rel c be refs sp st m dm ((Word64 w64,v:'a word_loc)::vars) /\
    good_dimindex (:'a) ==>
    ?ptr x w.
      v = Word (get_addr c ptr (Word 0w)) ∧
@@ -14772,8 +12910,8 @@ QED
 
 Theorem IMP_memory_rel_Number_num3:
    good_dimindex (:'a) /\ n < 2 ** (dimindex (:'a) - 2) /\
-    memory_rel c be ts refs sp st m dm vars ==>
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm vars ==>
+    memory_rel c be refs sp st m dm
      ((Number (&n),Word ((n2w n << 1):'a word))::vars)
 Proof
   strip_tac \\ mp_tac (IMP_memory_rel_Number |> Q.INST [`i`|->`&n`]) \\ fs []
@@ -14785,8 +12923,8 @@ QED
 
 Theorem IMP_memory_rel_Number_num:
    good_dimindex (:'a) /\ n < 2 ** (dimindex (:'a) - 4) /\
-    memory_rel c be ts refs sp st m dm vars ==>
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm vars ==>
+    memory_rel c be refs sp st m dm
      ((Number (&n),Word ((n2w n << 1):'a word))::vars)
 Proof
   strip_tac \\ mp_tac (IMP_memory_rel_Number |> Q.INST [`i`|->`&n`]) \\ fs []
@@ -14797,7 +12935,7 @@ Proof
 QED
 
 Theorem memory_rel_Number_EQ:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((Number i1,w1)::(Number i2,w2)::vars) /\
     (small_int (dimindex (:'a)) i1 \/ small_int (dimindex (:'a)) i2) /\
     good_dimindex (:'a) ==>
@@ -14821,7 +12959,7 @@ Proof
 QED
 
 Theorem memory_rel_Number_LESS:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((Number i1,w1)::(Number i2,w2)::vars) /\
     small_int (dimindex (:'a)) i1 /\
     small_int (dimindex (:'a)) i2 /\
@@ -14836,7 +12974,7 @@ Proof
 QED
 
 Theorem memory_rel_Number_LESS_EQ:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((Number i1,w1)::(Number i2,w2)::vars) /\
     small_int (dimindex (:'a)) i1 /\
     small_int (dimindex (:'a)) i2 /\
@@ -14849,7 +12987,7 @@ Proof
 QED
 
 Theorem memory_rel_Number_word_msb:
-   memory_rel c be ts refs sp st m dm ((Number i1,Word (w:'a word))::vars) /\
+   memory_rel c be refs sp st m dm ((Number i1,Word (w:'a word))::vars) /\
     good_dimindex(:'a) /\ small_int (dimindex (:'a)) i1 ==>
     (word_msb w <=> i1 < 0)
 Proof
@@ -14880,7 +13018,7 @@ Proof
 QED
 
 Theorem memory_rel_RefPtr_EQ:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((RefPtr T i1,w1)::(RefPtr T i2,w2)::vars) /\ good_dimindex (:'a) ==>
       ?v1 v2. w1 = Word v1 /\ w2 = Word (v2:'a word) /\ (v1 = v2 <=> i1 = i2)
 Proof
@@ -14889,8 +13027,8 @@ Proof
   \\ fs [word_addr_def,get_addr_def]
   \\ eq_tac \\ rw [] \\ fs [get_lowerbits_def]
   \\ fs [abs_ml_inv_def,bc_stack_ref_inv_def,v_inv_def]
-  \\ `bc_ref_inv c i1 refs (f,tf,heap,be) /\
-      bc_ref_inv c i2 refs (f,tf,heap,be)` by
+  \\ `bc_ref_inv c i1 refs (f,heap,be) /\
+      bc_ref_inv c i2 refs (f,heap,be)` by
    (rpt strip_tac \\ first_x_assum match_mp_tac
     \\ fs [reachable_refs_def]
     \\ metis_tac [get_refs_def,MEM,RTC_CASES1])
@@ -14912,7 +13050,7 @@ Proof
 QED
 
 Theorem memory_rel_RefPtr_EQ_IMP:
-  memory_rel c be ts refs sp st m (dm:'a word set)
+  memory_rel c be refs sp st m (dm:'a word set)
     ((RefPtr b1 i1, Word w1)::(RefPtr b2 i1, Word w2)::vars) ∧ good_dimindex (:α) ∧
   lookup i1 refs = SOME (ByteArray ys_fl ys) ⇒
   w1 = w2
@@ -14923,8 +13061,8 @@ Proof
 QED
 
 Theorem memory_rel_Boolv_T:
-   memory_rel c be ts refs sp st m dm vars ∧ good_dimindex (:'a)
-   ⇒ memory_rel c be ts refs sp st m dm ((Boolv T,Word (2w:'a word))::vars)
+   memory_rel c be refs sp st m dm vars ∧ good_dimindex (:'a)
+   ⇒ memory_rel c be refs sp st m dm ((Boolv T,Word (2w:'a word))::vars)
 Proof
   fs [memory_rel_def] \\ rw [] \\ asm_exists_tac \\ fs []
   \\ fs [word_ml_inv_def,PULL_EXISTS,EVAL ``Boolv F``,EVAL ``Boolv T``]
@@ -14936,8 +13074,8 @@ Proof
 QED
 
 Theorem memory_rel_Boolv_F:
-   memory_rel c be ts refs sp st m dm vars ∧ good_dimindex (:'a)
-   ⇒ memory_rel c be ts refs sp st m dm ((Boolv F,Word (0w:'a word))::vars)
+   memory_rel c be refs sp st m dm vars ∧ good_dimindex (:'a)
+   ⇒ memory_rel c be refs sp st m dm ((Boolv F,Word (0w:'a word))::vars)
 Proof
   fs [memory_rel_def] \\ rw [] \\ asm_exists_tac \\ fs []
   \\ fs [word_ml_inv_def,PULL_EXISTS,EVAL ``Boolv F``,EVAL ``Boolv T``]
@@ -14949,9 +13087,9 @@ Proof
 QED
 
 Theorem memory_rel_Boolv:
-  memory_rel c be ts refs sp st m dm vars ∧ good_dimindex (:α) ∧
+  memory_rel c be refs sp st m dm vars ∧ good_dimindex (:α) ∧
   (b ⇒ v = Word 2w) ∧ (~b ⇒ v = Word (0w:'a word)) ⇒
-  memory_rel c be ts refs sp st m dm ((Boolv b,v)::vars)
+  memory_rel c be refs sp st m dm ((Boolv b,v)::vars)
 Proof
   rw [] \\ Cases_on ‘b’ \\ gvs []
   >- (irule memory_rel_Boolv_T \\ gvs [])
@@ -14959,7 +13097,7 @@ Proof
 QED
 
 Theorem word_ml_inv_SP_LIMIT:
-   word_ml_inv (heap,be,a,sp,sp1,gens) limit ts c refs stack ==> sp <= limit
+   word_ml_inv (heap,be,a,sp,sp1,gens) limit c refs stack ==> sp <= limit
 Proof
   srw_tac[][] \\ Cases_on `sp = 0`
   \\ full_simp_tac(srw_ss())[word_ml_inv_def,abs_ml_inv_def,
@@ -14980,11 +13118,11 @@ Proof
 QED
 
 Theorem memory_rel_Add:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((Number i,Word wi)::(Number j,Word wj)::vars) /\
     ~word_bit 0 wi /\ ~word_bit 0 wj /\
     good_dimindex (:'a) /\ (w2i (wi + wj) = w2i wi + w2i wj) ==>
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm
       ((Number (i + j),Word (wi + wj:'a word))::vars)
 Proof
   strip_tac
@@ -15006,11 +13144,11 @@ Proof
 QED
 
 Theorem memory_rel_Sub:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((Number i,Word wi)::(Number j,Word wj)::vars) /\
     ~word_bit 0 wi /\ ~word_bit 0 wj /\
     good_dimindex (:'a) /\ (w2i (wi - wj) = w2i wi - w2i wj) ==>
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm
       ((Number (i - j),Word (wi - wj:'a word))::vars)
 Proof
   strip_tac
@@ -15046,10 +13184,10 @@ Proof
 QED
 
 Theorem memory_rel_And:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((Number (&(w2n (i:word8))),Word wi)::(Number (&(w2n j)),Word wj)::vars) /\
     good_dimindex (:'a) ==>
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm
       ((Number (&w2n(i && j)),Word (wi && wj:'a word))::vars)
 Proof
   rw [] \\ imp_res_tac memory_rel_Number_IMP \\ fs []
@@ -15075,10 +13213,10 @@ Proof
 QED
 
 Theorem memory_rel_Or:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((Number (&(w2n (i:word8))),Word wi)::(Number (&(w2n j)),Word wj)::vars) /\
     good_dimindex (:'a) ==>
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm
       ((Number (&w2n(i || j)),Word (wi || wj:'a word))::vars)
 Proof
   rw [] \\ imp_res_tac memory_rel_Number_IMP \\ fs []
@@ -15103,10 +13241,10 @@ Proof
 QED
 
 Theorem memory_rel_Xor:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((Number (&(w2n (i:word8))),Word wi)::(Number (&(w2n j)),Word wj)::vars) /\
     good_dimindex (:'a) ==>
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm
       ((Number (&w2n(word_xor i j)),Word (word_xor wi wj:'a word))::vars)
 Proof
   rw [] \\ imp_res_tac memory_rel_Number_IMP \\ fs []
@@ -15131,14 +13269,14 @@ Proof
 QED
 
 Theorem memory_rel_Number_IMP_Word:
-   memory_rel c be ts refs sp st m dm ((Number i,v)::vars) ==> ?w. v = Word w
+   memory_rel c be refs sp st m dm ((Number i,v)::vars) ==> ?w. v = Word w
 Proof
   fs [memory_rel_def,word_ml_inv_def,PULL_EXISTS,abs_ml_inv_def,
       bc_stack_ref_inv_def,v_inv_def] \\ rw [] \\ fs [word_addr_def]
 QED
 
 Theorem memory_rel_Number_IMP_Word_2:
-   memory_rel c be ts refs sp st m dm ((Number i,v)::(Number j,w)::vars) ==>
+   memory_rel c be refs sp st m dm ((Number i,v)::(Number j,w)::vars) ==>
     ?w1 w2. v = Word w1 /\ w = Word w2
 Proof
   fs [memory_rel_def,word_ml_inv_def,PULL_EXISTS,abs_ml_inv_def,
@@ -15146,16 +13284,16 @@ Proof
 QED
 
 Theorem memory_rel_zero_space:
-   memory_rel c be ts refs sp st m dm vars ==>
-    memory_rel c be ts refs 0 st m dm vars
+   memory_rel c be refs sp st m dm vars ==>
+    memory_rel c be refs 0 st m dm vars
 Proof
   fs [memory_rel_def,heap_in_memory_store_def]
   \\ rw [] \\ fs [] \\ rpt (asm_exists_tac \\ fs []) \\ metis_tac []
 QED
 
 Theorem memory_rel_less_space:
-   memory_rel c be ts refs sp st m dm vars ∧ sp' ≤ sp ⇒
-   memory_rel c be ts refs sp' st m dm vars
+   memory_rel c be refs sp st m dm vars ∧ sp' ≤ sp ⇒
+   memory_rel c be refs sp' st m dm vars
 Proof
   rw[memory_rel_def] \\ asm_exists_tac \\ simp[]
 QED
@@ -15263,7 +13401,7 @@ Proof
 QED
 
 Theorem memory_rel_Number_cmp:
-   memory_rel c be ts refs sp st m dm ((Number i1,v1)::(Number i2,v2)::vars) /\
+   memory_rel c be refs sp st m dm ((Number i1,v1)::(Number i2,v2)::vars) /\
    good_dimindex (:'a) ==>
    ?w1 w2.
      v1 = Word w1 /\ v2 = Word (w2:'a word) /\
@@ -15377,7 +13515,7 @@ val good_dimindex_def = good_dimindex_def;
 Definition v_same_type_def[simp]:
   (v_same_type (Number _) (Number _) = T) ∧
   (v_same_type (Word64 _) (Word64 _) = T) ∧
-  (v_same_type (Block _ t1 l1) (Block _ t2 l2) = (t1 = t2 ∧ LENGTH l1 = LENGTH l2 ⇒ LIST_REL v_same_type l1 l2)) ∧
+  (v_same_type (Block t1 l1) (Block t2 l2) = (t1 = t2 ∧ LENGTH l1 = LENGTH l2 ⇒ LIST_REL v_same_type l1 l2)) ∧
   (v_same_type (CodePtr _) (CodePtr _) = T) ∧
   (v_same_type (RefPtr _ _) (RefPtr _ _) = T) ∧
   (v_same_type _ _ = F)
@@ -15386,14 +13524,14 @@ Termination
 End
 
 Theorem memory_rel_Block_MEM:
-   memory_rel c be ts refs sp st m dm ((Block ts' n ls,(v:'a word_loc))::vars) ∧
+   memory_rel c be refs sp st m dm ((Block n ls,(v:'a word_loc))::vars) ∧
    i < LENGTH ls ∧
    good_dimindex (:'a)
    ⇒
    ∃w a y.
    get_real_offset (Smallnum (&i)) = SOME y ∧
    v = Word w ∧ get_real_addr c st w = SOME a ∧ (a + y) IN dm /\
-   memory_rel c be ts refs sp st m dm ((EL i ls,m (a + y))::(Block ts' n ls,v)::vars)
+   memory_rel c be refs sp st m dm ((EL i ls,m (a + y))::(Block n ls,v)::vars)
 Proof
   rw[]
   \\ rpt_drule memory_rel_Block_IMP
@@ -15422,24 +13560,15 @@ Proof
 QED
 
 Theorem memory_rel_rotate3[local]:
-    memory_rel c be ts refs sp st m dm (x1::x2::x3::vars) ==>
-    memory_rel c be ts refs sp st m dm (x3::x1::x2::vars)
+    memory_rel c be refs sp st m dm (x1::x2::x3::vars) ==>
+    memory_rel c be refs sp st m dm (x3::x1::x2::vars)
 Proof
   match_mp_tac memory_rel_rearrange
   \\ fs [] \\ rw [] \\ fs []
 QED
 
-Definition v_depth_def[simp]:
-  (v_depth (Block _ _ ls) = (if NULL ls then 0 else 1) + MAX_LIST (MAP v_depth ls)) ∧
-  (v_depth _ = 0n)
-Termination
-  WF_REL_TAC`measure v_size`
-End
-
-val v_depth_ind = theorem"v_depth_ind";
-
 Theorem v_inv_Block_tag_limit:
-   v_inv c (Block ts n l) refs (v,f,tf,(heap:'a ml_heap)) ∧
+   v_inv c (Block n l) refs (v,f,(heap:'a ml_heap)) ∧
    heap_in_memory_store heap a sp sp1 gens c s m (dm:'a word set) limit
   ⇒ n < dimword(:'a) DIV 4
 Proof
@@ -15452,86 +13581,6 @@ Proof
   \\ fs[LEFT_ADD_DISTRIB,dimword_def]
   \\ rfs []
   \\ decide_tac
-QED
-
-Definition elements_list_def[simp]:
-  (elements_list [] = T) ∧
-  (elements_list [v] = T) ∧
-  (elements_list (v::w::vs) =
-   ∃ts t ls1 ls2.
-     w = Block ts t (ls1++[v]++ls2) ∧
-     (*EVERY (λe. ∀p. e ≠ RefPtr F p) ls1 ∧*)
-     elements_list (w::vs))
-End
-
-val elements_list_ind = theorem"elements_list_ind";
-
-Theorem memory_rel_depth_limit:
-   ∀v w vars.
-    memory_rel c b ts refs sp st m dm ((v,(w:'a word_loc))::vars) ∧
-    elements_list (v::(MAP FST vars)) ∧ good_dimindex(:'a)
-    ⇒
-    ∃ls.
-       memory_rel c b ts refs sp st m dm (ls ++ (v,w)::vars) ∧
-       v_depth v = LENGTH ls ∧
-       elements_list (MAP FST ls ++ (v::(MAP FST vars)))
-Proof
-  ho_match_mp_tac dataSemTheory.v_induction
-  \\ rw[v_depth_def,LENGTH_NIL_SYM,NULL_EQ]
-  \\ fsrw_tac[ETA_ss][]
-  \\ `MEM (MAX_LIST (MAP v_depth l)) (MAP v_depth l)`
-    by (match_mp_tac MAX_LIST_MEM \\ rw[] )
-  \\ fs[MEM_MAP,EVERY_MEM]
-  \\ qmatch_assum_rename_tac`MEM e l`
-  \\ first_x_assum(qspec_then`e`mp_tac) \\ simp[]
-  \\ pop_assum(strip_assume_tac o REWRITE_RULE[MEM_EL]) \\ rveq
-  \\ rpt_drule memory_rel_Block_MEM \\ rw[]
-  \\ first_x_assum drule
-  \\ impl_tac >- (
-    simp[MEM_EL]
-    \\ drule LESS_LENGTH \\ strip_tac \\ gvs []
-    \\ rewrite_tac [GSYM APPEND_ASSOC, APPEND]
-    \\ DEP_REWRITE_TAC [EL_APPEND2]
-    \\ simp []
-    \\ irule_at Any EQ_REFL)
-  \\ rw[] \\ rw[]
-  \\ qmatch_asmsub_rename_tac`MAP FST ls ++ EL i l::_`
-  \\ qmatch_asmsub_abbrev_tac`(EL i l,wi)`
-  \\ qexists_tac`ls ++ [(EL i l,wi)]`
-  \\ simp[]
-  \\ metis_tac[CONS_APPEND,APPEND_ASSOC]
-QED
-
-Theorem not_all_distinct_map_snd[local]:
-  ~ ALL_DISTINCT (MAP SND xs) ⇒
-  ∃xs1 xs2 xs3 x y1 y2. xs = xs1 ++ [(y1,x)] ++ xs2 ++ [(y2,x)] ++ xs3
-Proof
-  Induct_on ‘xs’ \\ fs [] \\ rw [] \\ gvs []
-  >- (PairCases_on ‘h’ \\ gvs []
-      \\ qexists_tac ‘[]’ \\ fs []
-      \\ gvs [MEM_MAP,EXISTS_PROD]
-      \\ gvs [MEM_SPLIT]
-      \\ irule_at Any EQ_REFL)
-  \\ qexists_tac ‘h::xs1’ \\ fs []
-  \\ irule_at Any EQ_REFL
-QED
-
-Theorem IN_all_vs_HD:
-  x ∈ all_vs refs (x::xs)
-Proof
-  Cases_on ‘x’ \\ gvs [all_vs_def, v_all_vs_def]
-QED
-
-Theorem IN_all_vs_TL:
-  x ∈ all_vs refs xs ⇒
-  x ∈ all_vs refs (y::xs)
-Proof
-  gvs [all_vs_def, v_all_vs_def] \\ rw [] \\ gvs []
-  >- metis_tac []
-  >- metis_tac []
-  >- metis_tac []
-  \\ rpt disj2_tac
-  \\ Cases_on ‘y’ \\ gvs [all_vs_def, v_all_vs_def]
 QED
 
 Theorem get_lowerbits_shift_length[local]:
@@ -15570,10 +13619,10 @@ Proof
 QED
 
 Theorem memory_rel_Block_ptr_eq:
-  memory_rel c be ts refs sp st m (dm:'a word set)
-    ((Block t1 a1 b1,x) :: (Block t2 a2 b2,x) :: rest) ∧
+  memory_rel c be refs sp st m (dm:'a word set)
+    ((Block a1 b1,x) :: (Block a2 b2,x) :: rest) ∧
   good_dimindex (:'a) ⇒
-  Block t1 a1 b1 = Block t2 a2 b2
+  a1 = a2 ∧ LENGTH b1 = LENGTH b2
 Proof
   gvs [memory_rel_def] \\ strip_tac
   \\ gvs [word_ml_inv_def, abs_ml_inv_def]
@@ -15623,14 +13672,50 @@ Proof
     Cases_on `is_exn_tag a1` \\ Cases_on `b2 = []`
     \\ gvs [v_inv_def, BlockRep_def, BlockNil_def]
     \\ gvs [word_lsl_n2w, good_dimindex_def, dimword_def])
-  \\ ‘b2 ≠ []’ by (strip_tac \\ gvs [v_inv_def, BlockRep_def])
-  \\ ‘t1 = t2’ by gvs [v_inv_def, FLOOKUP_DEF, INJ_DEF] \\ gvs []
-  \\ gvs [blocks_unique_def]
-  \\ last_x_assum $ qspecl_then [‘t1’,‘a1’,‘b1’,‘a2’,‘b2’] mp_tac
-  \\ reverse impl_tac >- simp []
-  \\ simp [IN_all_vs_HD]
-  \\ irule IN_all_vs_TL
-  \\ simp [IN_all_vs_HD]
+  \\ ‘b2 ≠ []’ by
+    (strip_tac \\ Cases_on ‘is_exn_tag a2’ \\ gvs [v_inv_def, BlockRep_def])
+  \\ gvs [v_inv_def, BlockRep_def]
+  \\ imp_res_tac LIST_REL_LENGTH \\ gvs []
+QED
+
+(* two Blocks represented by the same pointer have their fields represented
+   pairwise by the same words *)
+Theorem memory_rel_Block_ptr_eq_EL:
+  memory_rel c be refs sp st m (dm:'a word set)
+    ((Block a1 b1,x) :: (Block a2 b2,x) :: rest) ∧
+  good_dimindex (:'a) ∧ i < LENGTH b1 ∧ i < LENGTH b2 ⇒
+  ∃w. memory_rel c be refs sp st m dm ((EL i b1,w)::(EL i b2,w)::rest)
+Proof
+  rw []
+  \\ drule_all memory_rel_Block_MEM \\ strip_tac \\ gvs []
+  \\ ‘memory_rel c be refs sp st m dm
+        ((Block a2 b2,Word w)::(EL i b1,m (a + y))::rest)’ by
+    (irule memory_rel_rearrange
+     \\ qpat_assum ‘memory_rel _ _ _ _ _ _ _ ((EL _ _,_)::_)’ $ irule_at Any
+     \\ simp [SF DNF_ss])
+  \\ drule memory_rel_Block_MEM
+  \\ disch_then (qspec_then ‘i’ mp_tac) \\ simp [] \\ strip_tac \\ gvs []
+  \\ qexists ‘m (a + y)’
+  \\ irule memory_rel_rearrange
+  \\ qpat_assum ‘memory_rel _ _ _ _ _ _ _ ((EL i b2,_)::_)’ $ irule_at Any
+  \\ simp [SF DNF_ss]
+QED
+
+Theorem do_cmp_list_zero[local]:
+  ∀l1 l2 result.
+    do_cmp_list refs l1 l2 = Cmp_val result ∧ LENGTH l1 = LENGTH l2 ∧
+    (∀i r. i < LENGTH l1 ∧ do_cmp refs (EL i l1) (EL i l2) = Cmp_val r ⇒
+           r = 0) ⇒
+    result = 0
+Proof
+  Induct \\ rpt gen_tac \\ Cases_on ‘l2’ \\ gvs []
+  \\ rename1 ‘do_cmp refs x y’
+  \\ strip_tac
+  \\ first_assum (qspec_then ‘0’ mp_tac) \\ simp []
+  \\ Cases_on ‘do_cmp refs x y’ \\ gvs [] \\ strip_tac \\ gvs []
+  \\ qpat_x_assum ‘∀l2 result. do_cmp_list _ _ _ = _ ∧ _ ⇒ _’ irule
+  \\ first_assum $ irule_at Any \\ gvs []
+  \\ rw [] \\ first_x_assum (qspec_then ‘SUC i’ mp_tac) \\ gvs []
 QED
 
 Theorem do_cmp_refl[local]:
@@ -15658,11 +13743,12 @@ Theorem memory_rel_pointer_eq_lemma[local]:
   ∀v1 v2 w result.
    good_dimindex (:'a) ∧
    do_cmp refs v1 v2 = Cmp_val result ∧
-   memory_rel c be ts refs sp st m dm ((v1,(w:'a word_loc))::(v2,w)::vars) ⇒
+   memory_rel c be refs sp st m dm ((v1,(w:'a word_loc))::(v2,w)::vars) ⇒
    result = 0
 Proof
-  rpt gen_tac \\ strip_tac
-  \\ Cases_on `v1` \\ Cases_on `v2`
+  ho_match_mp_tac dataSemTheory.v_induction \\ rpt conj_tac
+  \\ rpt strip_tac
+  \\ Cases_on `v2`
   \\ gvs [Once do_cmp_def, Excl "do_cmp_def",
           semanticPrimitivesTheory.compare_int_eq_zero]
   >- (
@@ -15693,12 +13779,23 @@ Proof
     \\ rpt(first_x_assum(qspec_then`p`mp_tac))
     \\ simp[fcpTheory.FCP_BETA,w2w])
   >- (
-    drule_all memory_rel_Block_ptr_eq \\ strip_tac
-    \\ gvs [Excl "do_cmp_def"]
-    \\ rename1 `isClos tag block_fields`
-    \\ Cases_on `isClos tag block_fields` \\ gvs [Excl "do_cmp_def"]
-    \\ metis_tac [CONJUNCT2 do_cmp_refl])
-  \\ rename1 `memory_rel c be ts refs sp st m dm
+    drule_all memory_rel_Block_ptr_eq \\ strip_tac \\ gvs []
+    \\ rename1 ‘memory_rel _ _ _ _ _ _ _ ((Block tag l1,_)::(Block _ l2,_)::_)’
+    \\ ‘isClos tag l1 = isClos tag l2’ by
+      (Cases_on ‘l1’ \\ Cases_on ‘l2’ \\ gvs [dataSemTheory.isClos_def])
+    \\ Cases_on ‘isClos tag l2’ \\ gvs []
+    \\ drule do_cmp_list_zero \\ disch_then irule \\ gvs []
+    \\ rw []
+    \\ ‘∃wi. memory_rel c be refs sp st m dm
+            ((EL i l1,wi)::(EL i l2,wi)::vars)’ by
+      (irule memory_rel_Block_ptr_eq_EL \\ gvs []
+       \\ first_assum $ irule_at Any)
+    \\ last_x_assum (qspec_then ‘EL i l1’ mp_tac)
+    \\ impl_tac >- simp [EL_MEM]
+    \\ disch_then irule
+    \\ first_assum $ irule_at Any \\ simp []
+    \\ first_assum $ irule_at Any)
+  \\ rename1 `memory_rel c be refs sp st m dm
        ((RefPtr left_flag left_id,w)::(RefPtr right_flag right_id,w)::vars)`
   \\ Cases_on `left_flag` \\ Cases_on `right_flag`
   \\ gvs [Excl "do_cmp_def"]
@@ -15715,174 +13812,12 @@ Theorem memory_rel_pointer_eq =
   memory_rel_pointer_eq_lemma
   |> REWRITE_RULE [CONJ_ASSOC] |> ONCE_REWRITE_RULE [CONJ_COMM];
 
-Theorem elements_list_all_blocks:
-  elements_list xs ∧ xs ≠ [] ∧ (∃t a b. HD xs = Block t a b) ⇒
-  EVERY (λx. ∃t a b. x = Block t a b) xs ∧
-  SORTED (λx y. vb_size x < vb_size y) xs
-Proof
-  Induct_on ‘xs’ \\ fs []
-  \\ Cases_on ‘xs’ \\ fs []
-  \\ gen_tac \\ strip_tac
-  \\ gvs [vb_size_def,MAP_APPEND,SUM_APPEND]
-QED
-
-Theorem memory_rel_elements_list_distinct_lemma[local]:
-   ∀vs vars tag a b.
-     memory_rel c be ts refs sp st m (dm:'a word set) vars ∧
-     elements_list vs ∧ vs = MAP FST vars ∧
-     good_dimindex (:'a) ∧
-     vs ≠ [] ∧
-     HD vs = Block tag a b
-     ⇒
-     ALL_DISTINCT (MAP SND vars)
-Proof
-  rw []
-  \\ CCONTR_TAC
-  \\ dxrule not_all_distinct_map_snd
-  \\ strip_tac \\ gvs []
-  \\ ‘memory_rel c be ts refs sp st m dm [(y1,x);(y2,x)]’ by
-    (last_x_assum mp_tac
-     \\ match_mp_tac memory_rel_rearrange
-     \\ gvs [SF DNF_ss])
-  \\ last_x_assum kall_tac
-  \\ ‘∃t1 a1 b1 t2 a2 b2.
-        y1 = Block t1 a1 b1 ∧
-        y2 = Block t2 a2 b2 ∧
-        vb_size y1 < vb_size y2’ by
-   (drule elements_list_all_blocks
-    \\ impl_tac >- gvs []
-    \\ gvs [] \\ rw []
-    \\ pop_assum mp_tac
-    \\ DEP_REWRITE_TAC [SORTED_APPEND]
-    \\ conj_tac >- gvs [transitive_def]
-    \\ gvs [SF DNF_ss])
-  \\ gvs []
-  \\ drule_all memory_rel_Block_ptr_eq
-  \\ strip_tac \\ gvs []
-QED
-
-Theorem memory_rel_elements_list_distinct:
-   ∀vs vars.
-     memory_rel c be ts refs sp st m (dm:'a word set) vars ∧
-     elements_list vs ∧ vs = MAP FST vars ∧
-     good_dimindex (:'a)
-     ⇒
-     ALL_DISTINCT (MAP SND (TL vars))
-Proof
-  rpt gen_tac
-  \\ Cases_on `vars` \\ gvs [] \\ rw []
-  \\ dxrule memory_rel_tl \\ strip_tac
-  \\ Cases_on `t = []` \\ simp []
-  \\ drule memory_rel_elements_list_distinct_lemma \\ simp []
-  \\ disch_then irule
-  \\ Cases_on `t` \\ gvs []
-QED
-
-Theorem memory_rel_elements_list_words:
-  ∀vs vars.
-    memory_rel c be ts refs sp st m (dm:'a word set) vars ∧
-    elements_list vs ∧ vs = MAP FST vars ∧
-    good_dimindex(:'a)
-    ⇒ vars ≠ [] ==> EVERY isWord (TL (MAP SND vars))
-Proof
-  ho_match_mp_tac elements_list_ind
-  \\ rw[] \\ rw[] \\ Cases_on`vars` \\ fs[]
-  \\ qmatch_assum_rename_tac`_ :: _ = MAP FST l1` \\ rveq
-  \\ Cases_on`l1` \\ fs[] \\ rveq
-  \\ qmatch_assum_rename_tac`Block _ _ _ = FST p`
-  \\ Cases_on`p` \\ fs[]
-  \\ Cases_on`h` \\ fs[] \\ rveq
-  \\ rpt_drule memory_rel_tail \\ strip_tac
-  \\ rpt_drule memory_rel_Block_IMP \\ strip_tac
-  \\ rw[isWord_def]
-  \\ first_x_assum drule \\ simp[]
-QED
-
-Theorem memory_rel_depth_size_limit:
-   ∀v w vars.
-   memory_rel c be ts refs sp st m dm ((v,w:'a word_loc)::vars) ∧
-   good_dimindex (:'a)
-   ⇒
-   vb_size v ≤ dimword(:'a) ** (v_depth v + 1)
-Proof
-  ho_match_mp_tac dataSemTheory.v_induction \\ rw[vb_size_def,EXP,NULL_EQ]
-  >>~- ([‘1 ≤ dimword (:'a)’], fs[dimword_def])
-  >- (
-    rpt_drule memory_rel_Block_IMP
-    \\ rw [X_LT_DIV]
-    \\ Cases_on `is_exn_tag n` \\ gvs []
-    \\ `arch_width_bits c.arch_width = dimindex (:'a)` by
-      fs [memory_rel_def, heap_in_memory_store_def]
-    \\ qpat_x_assum `encode_header _ _ _ = SOME _` mp_tac
-    \\ simp [encode_header_def, dimword_def, X_LT_DIV])
-  \\ fsrw_tac[ETA_ss][EXP_ADD]
-  \\ rpt_drule memory_rel_Block_IMP \\ strip_tac
-  \\ `LENGTH l < dimword(:'a) DIV 16` by (
-    fs[dimword_def] \\
-    qspecl_then[`dimindex(:'a)`,`4`,`2`]mp_tac EXP_SUB
-    \\ impl_tac >- fs[good_dimindex_def]
-    \\ strip_tac \\ fs[X_LT_DIV] )
-  \\ `SUM (MAP vb_size l) <= MAX_LIST (MAP vb_size l) * LENGTH l`
-    by metis_tac[MAX_LIST_sum_bound,LENGTH_MAP]
-  \\ `n < dimword(:'a) DIV 16`
-  by (
-    `arch_width_bits c.arch_width = dimindex (:'a)` by
-      fs [memory_rel_def,heap_in_memory_store_def]
-    \\ qpat_x_assum `encode_header _ _ _ = SOME _` mp_tac
-    \\ fs[encode_header_def,X_LT_DIV,dimword_def]
-    \\ rfs [] \\ decide_tac )
-  \\ `n + LENGTH l + 1 < dimword(:'a) DIV 8` by ( fs[X_LT_DIV] )
-  \\ match_mp_tac LESS_EQ_TRANS
-  \\ qexists_tac`SUM (MAP vb_size l) + dimword(:'a) DIV 8`
-  \\ conj_tac >- simp[]
-  \\ qabbrev_tac`f = λx.  dimword(:'a) * dimword(:'a) ** x`
-  \\ `MAX_LIST (MAP vb_size l) <= MAX_LIST (MAP (f o v_depth) l)`
-  by (
-    match_mp_tac MAX_LIST_bounded_elements
-    \\ fs[LIST_REL_EL_EQN,EVERY_MEM,MEM_EL,EL_MAP,Abbr`f`,PULL_EXISTS]
-    \\ rw[] \\ first_x_assum (match_mp_tac o MP_CANON) \\ rw[]
-    \\ rpt_drule memory_rel_Block_MEM \\ rw[]
-    \\ metis_tac[CONS_APPEND] )
-  \\ Q.ISPECL_THEN[`f`,`MAP v_depth l`]mp_tac MAX_LIST_MAP
-  \\ simp[NULL_EQ,Abbr`f`]
-  \\ rewrite_tac[TWO,EXP,ONE]
-  \\ rewrite_tac[GSYM ONE,MULT_RIGHT_1]
-  \\ rewrite_tac[GSYM MULT_ASSOC]
-  \\ disch_then(CHANGED_TAC o SUBST_ALL_TAC o SYM)
-  \\ fs[MAP_MAP_o]
-  \\ qmatch_goalsub_abbrev_tac`MAP (f o v_depth)`
-  \\ qmatch_goalsub_abbrev_tac`(z:num) + dw DIV 8 <= _`
-  \\ qmatch_assum_abbrev_tac`z <= ll * sz`
-  \\ qmatch_assum_abbrev_tac`sz <= dz`
-  \\ fs[X_LT_DIV]
-  \\ fs[LEFT_ADD_DISTRIB]
-  \\ match_mp_tac LESS_EQ_TRANS
-  \\ qexists_tac`dw DIV 8 + ll * sz` \\ simp[]
-  \\ match_mp_tac LESS_EQ_TRANS
-  \\ qexists_tac`(ll + dw DIV 8) * sz`
-  \\ simp[LEFT_ADD_DISTRIB]
-  \\ conj_tac
-  >- (
-    Cases_on`sz` \\ fs[Abbr`z`,SUM_eq_0]
-    \\ Cases_on`l` \\ fs[]
-    \\ fsrw_tac[DNF_ss][]
-    \\ Cases_on`h` \\ fs[vb_size_def] )
-  \\ CONV_TAC(LAND_CONV(LAND_CONV(REWR_CONV MULT_COMM)))
-  \\ simp[GSYM LEFT_ADD_DISTRIB]
-  \\ CONV_TAC(LAND_CONV(REWR_CONV MULT_COMM))
-  \\ match_mp_tac LESS_MONO_MULT2 \\ simp[]
-  \\ match_mp_tac LESS_EQ_TRANS
-  \\ qexists_tac`dw DIV 16 + dw DIV 8`
-  \\ fs[X_LE_DIV]
-  \\ fs[Abbr`dw`,dimword_def,good_dimindex_def]
-QED
-
 Definition vb_cmp_size_def:
-  (vb_cmp_size refs (Block ts1 t1 l1) (Block ts2 t2 l2) =
+  (vb_cmp_size refs (Block t1 l1) (Block t2 l2) =
      if ¬isClos t1 l1 ∧ ¬isClos t2 l2 ∧ t1 = t2 ∧ LENGTH l1 = LENGTH l2 then
        OPTION_MAP (λ(n,result). (n+1,result)) (vb_cmp_size_list refs l1 l2)
      else
-       case do_cmp refs (Block ts1 t1 l1) (Block ts2 t2 l2) of
+       case do_cmp refs (Block t1 l1) (Block t2 l2) of
          Cmp_val result => SOME (1:num,result)
        | Cmp_type_error => NONE) ∧
   (vb_cmp_size refs v1 v2 =
@@ -15902,76 +13837,553 @@ Definition vb_cmp_size_def:
            | SOME (m,result) => SOME (m+n+1,result))
 End
 
-Theorem vb_cmp_size_IMP_vb_size:
-  (∀(refs :α ref sptree$num_map) v1 v2 n b.
-    vb_cmp_size refs v1 v2 = SOME (n,b) ⇒ n ≤ vb_size v1) ∧
-  (∀(refs :α ref sptree$num_map) v1 v2 n b.
-    vb_cmp_size_list refs v1 v2 = SOME (n,b) ⇒ n ≤ SUM (MAP vb_size v1) + LENGTH v1)
+Theorem Smallnum_11[local]:
+  good_dimindex (:'a) ∧ small_int (dimindex (:'a)) i ∧
+  small_int (dimindex (:'a)) j ⇒ ((Smallnum i : 'a word) = Smallnum j ⇔ i = j)
 Proof
-  ho_match_mp_tac vb_cmp_size_ind
-  \\ simp [vb_cmp_size_def, vb_size_def, Excl "do_cmp_def"]
-  \\ rw [] \\ gvs [Excl "do_cmp_def"]
+  rw [] \\ eq_tac \\ rw []
+  \\ `w2i (Smallnum i : 'a word) = 2 * i` by metis_tac [small_int_w2i_Smallnum]
+  \\ `w2i (Smallnum j : 'a word) = 2 * j` by metis_tac [small_int_w2i_Smallnum]
+  \\ gvs []
+QED
+
+Theorem Smallnum_BlockNil[local]:
+  good_dimindex (:'a) ∧ small_int (dimindex (:'a)) i ∧ t < dimword (:'a) DIV 4 ∧
+  (Smallnum i : 'a word) = BlockNil t ⇒ i = &t
+Proof
+  strip_tac
+  \\ `w2i (BlockNil t : 'a word) = &(2 * t)` by
+    (gvs [BlockNil_def, word_lsl_n2w, good_dimindex_def, dimword_def]
+     \\ irule integer_wordTheory.w2i_n2w_pos \\ gvs [wordsTheory.INT_MIN_def])
+  \\ `w2i (Smallnum i : 'a word) = 2 * i` by metis_tac [small_int_w2i_Smallnum]
+  \\ gvs [] \\ intLib.COOPER_TAC
+QED
+
+Theorem Word64Rep_11[local]:
+  good_dimindex (:'a) ⇒ (Word64Rep (:'a) w1 = Word64Rep (:'a) w2 ⇔ w1 = w2)
+Proof
+  rw [good_dimindex_def, Word64Rep_def] \\ eq_tac \\ rw []
+  \\ gvs [fcpTheory.CART_EQ, word_extract_def, word_bits_def, w2w,
+          fcpTheory.FCP_BETA]
+  \\ rw [] \\ Cases_on `i < 32` \\ gvs []
+  \\ qpat_x_assum `!i. i < 32 ==> (w1 ' (i + 32) <=> _)` (qspec_then `i - 32` mp_tac)
+  \\ simp []
+QED
+
+Theorem Bignum_11[local]:
+  (Bignum i : 'a ml_el) = Bignum j ⇔ i = j
+Proof
+  eq_tac \\ rw [Bignum_def, i2mw_def]
+  \\ `n2mw (Num (ABS i)) = (n2mw (Num (ABS j)) : 'a word list)` by
+    (irule (Q.ISPEC `Word` INJ_MAP_EQ) \\ simp [INJ_DEF])
+  \\ `Num (ABS i) = Num (ABS j)` by metis_tac [mw2n_n2mw]
+  \\ intLib.COOPER_TAC
+QED
+
+Theorem heap_cells_distinct[local]:
+  Word64Rep (:'a) w ≠ BlockRep t xs ∧ Word64Rep (:'a) w ≠ Bignum i ∧
+  Word64Rep (:'a) w ≠ RefBlock zs ∧ Word64Rep (:'a) w ≠ Bytes be fl bs ws ∧
+  Bignum i ≠ (BlockRep t xs : 'a ml_el) ∧ Bignum i ≠ (RefBlock zs : 'a ml_el) ∧
+  Bignum i ≠ (Bytes be fl bs ws : 'a ml_el) ∧
+  (BlockRep t xs : 'a ml_el) ≠ RefBlock zs ∧
+  (BlockRep t xs : 'a ml_el) ≠ Bytes be fl bs ws
+Proof
+  rw [Word64Rep_def, BlockRep_def, Bignum_def, i2mw_def, RefBlock_def,
+      Bytes_def]
+QED
+
+Theorem BlockRep_11[local]:
+  (BlockRep t xs : 'a ml_el) = BlockRep t' xs' ⇔ t = t' ∧ xs = xs'
+Proof
+  rw [BlockRep_def] \\ eq_tac \\ rw []
+QED
+
+Theorem BlockNil_11[local]:
+  good_dimindex (:'a) ∧ t < dimword (:'a) DIV 4 ∧ t' < dimword (:'a) DIV 4 ⇒
+  ((BlockNil t : 'a word) = BlockNil t' ⇔ t = t')
+Proof
+  rw [BlockNil_def, word_lsl_n2w]
+  \\ gvs [good_dimindex_def, dimword_def]
+QED
+
+Theorem vb_cmp_size_RefPtr_F[local]:
+  vb_cmp_size refs (RefPtr F k) v = NONE ∧ vb_cmp_size refs v (RefPtr F k) = NONE
+Proof
+  Cases_on `v` \\ simp [vb_cmp_size_def]
+QED
+
+Theorem bc_ref_inv_not_block[local]:
+  bc_ref_inv conf n refs (f,heap,be) ∧
+  (∀tg fin l c r. lookup n refs ≠ SOME (MutBlock tg fin l c r)) ∧
+  (∀ev v. lookup n refs ≠ SOME (Thunk ev v)) ⇒
+  (∃zs. heap_lookup (f ' n) heap = SOME (RefBlock zs)) ∨
+  (∃fl bs ws. heap_lookup (f ' n) heap = SOME (Bytes be fl bs ws))
+Proof
+  rw [bc_ref_inv_def, FLOOKUP_DEF]
+  \\ Cases_on `n ∈ FDOM f` \\ gvs []
+  \\ Cases_on `lookup n refs` \\ gvs []
+  \\ rename1 `lookup n refs = SOME r`
+  \\ Cases_on `r` \\ gvs [] \\ metis_tac []
+QED
+
+Theorem v_inv_RefPtr_T_same_word[local]:
+  v_inv conf (RefPtr T k) refs (x,f,heap:'a ml_heap) ∧
+  v_inv conf u' refs (x,f,heap) ∧
+  INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
+  bc_ref_inv conf k refs (f,heap,be) ∧ (∀k. u' ≠ RefPtr F k) ⇒
+  u' = RefPtr T k
+Proof
+  rpt strip_tac
+  \\ gvs [v_inv_def]
+  \\ drule_all bc_ref_inv_not_block \\ strip_tac
+  \\ Cases_on `u'` \\ gvs [v_inv_def, COND_EXPAND_OR, heap_cells_distinct]
+  \\ gvs [INJ_DEF] \\ first_x_assum irule \\ simp []
+QED
+
+Theorem v_inv_same_word[local]:
+  v_inv conf u refs (x,f,heap:'a ml_heap) ∧ v_inv conf u' refs (x,f,heap) ∧
+  INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
+  (∀k. k ∈ R ∧ k ∈ FDOM f ⇒ bc_ref_inv conf k refs (f,heap,be)) ∧
+  set (get_refs u) ⊆ R ∧ set (get_refs u') ⊆ R ∧
+  (∀k. u ≠ RefPtr F k) ∧ (∀k. u' ≠ RefPtr F k) ∧ good_dimindex (:'a) ⇒
+  (∃t l l' xs.
+     u = Block t l ∧ u' = Block t l' ∧
+     LIST_REL (λv x. v_inv conf v refs (x,f,heap)) l xs ∧
+     LIST_REL (λv x. v_inv conf v refs (x,f,heap)) l' xs) ∨
+  (∃t. u = Number (&t) ∧ u' = Block t [] ∧ ¬is_exn_tag t) ∨
+  (∃t. u = Block t [] ∧ u' = Number (&t) ∧ ¬is_exn_tag t) ∨
+  (u = u' ∧ ∀t l. u ≠ Block t l)
+Proof
+  rpt strip_tac
+  \\ Cases_on `∃k. u = RefPtr T k`
   >- (
-    rename1 `vb_cmp_size_list refs v1 v2 = SOME counted`
-    \\ PairCases_on `counted` \\ gvs [SF ETA_ss])
-  \\ gvs [AllCaseEqs(), Excl "do_cmp_def"]
+    gvs [get_refs_def]
+    \\ `bc_ref_inv conf k refs (f,heap,be)` by
+      (first_x_assum irule \\ gvs [v_inv_def])
+    \\ metis_tac [v_inv_RefPtr_T_same_word])
+  \\ Cases_on `∃k. u' = RefPtr T k`
+  >- (
+    gvs [get_refs_def]
+    \\ `bc_ref_inv conf k refs (f,heap,be)` by
+      (first_x_assum irule \\ gvs [v_inv_def])
+    \\ metis_tac [v_inv_RefPtr_T_same_word])
+  \\ Cases_on `u` \\ Cases_on `u'` \\ gvs [get_refs_def, v_inv_def]
+  \\ gvs [COND_EXPAND_OR]
+  \\ gvs [heap_cells_distinct, Bignum_11, Word64Rep_11, Smallnum_11, BlockRep_11,
+          BlockNil_11]
+  \\ metis_tac [Smallnum_BlockNil]
+QED
+
+Theorem vb_cmp_size_leaf[local]:
+  vb_cmp_size (refs:v ref num_map) u1 u2 = SOME (n,r) ∧
+  (∀t1 l1 t2 l2. ¬(u1 = Block t1 l1 ∧ u2 = Block t2 l2)) ⇒
+  n = 1 ∧
+  ((∃i j. u1 = Number i ∧ u2 = Number j) ∨
+   (∃w1 w2. u1 = Word64 w1 ∧ u2 = Word64 w2) ∨
+   (∃k1 k2. u1 = RefPtr T k1 ∧ u2 = RefPtr T k2))
+Proof
+  Cases_on `u1` \\ Cases_on `u2` \\ gvs [vb_cmp_size_def, AllCaseEqs()]
+QED
+
+Theorem vb_cmp_size_same_word_leaf[local]:
+  vb_cmp_size refs u1 u2 = SOME (n,r) ∧ vb_cmp_size refs u1' u2' = SOME (n',r') ∧
+  (∀t1 l1 t2 l2. ¬(u1 = Block t1 l1 ∧ u2 = Block t2 l2)) ∧
+  v_inv conf u1 refs (x1,f,heap:'a ml_heap) ∧ v_inv conf u1' refs (x1,f,heap) ∧
+  v_inv conf u2 refs (x2,f,heap) ∧ v_inv conf u2' refs (x2,f,heap) ∧
+  INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
+  (∀k. k ∈ R ∧ k ∈ FDOM f ⇒ bc_ref_inv conf k refs (f,heap,be)) ∧
+  set (get_refs u1) ⊆ R ∧ set (get_refs u1') ⊆ R ∧
+  set (get_refs u2) ⊆ R ∧ set (get_refs u2') ⊆ R ∧ good_dimindex (:'a) ⇒
+  n = n' ∧ r = r'
+Proof
+  strip_tac
+  \\ `(∀k. u1 ≠ RefPtr F k) ∧ (∀k. u1' ≠ RefPtr F k) ∧
+      (∀k. u2 ≠ RefPtr F k) ∧ (∀k. u2' ≠ RefPtr F k)` by
+    (rpt strip_tac \\ gvs [vb_cmp_size_RefPtr_F])
+  \\ mp_tac vb_cmp_size_leaf \\ impl_tac >- (rpt conj_tac \\ first_assum ACCEPT_TAC) \\ strip_tac
+  \\ mp_tac (Q.INST [`u`|->`u1`,`u'`|->`u1'`,`x`|->`x1`] v_inv_same_word)
+  \\ impl_tac >- (rpt conj_tac \\ first_assum ACCEPT_TAC) \\ strip_tac
+  \\ mp_tac (Q.INST [`u`|->`u2`,`u'`|->`u2'`,`x`|->`x2`] v_inv_same_word)
+  \\ impl_tac >- (rpt conj_tac \\ first_assum ACCEPT_TAC) \\ strip_tac
+  \\ gvs [vb_cmp_size_def]
+  \\ gvs [dataSemTheory.isClos_def, AllCaseEqs(),
+          semanticPrimitivesTheory.compare_int_def]
+QED
+
+Theorem do_cmp_Block_LENGTH[local]:
+  LENGTH l1 = LENGTH l1' ∧ LENGTH l2 = LENGTH l2' ∧
+  ¬(¬isClos t1 l1 ∧ ¬isClos t2 l2 ∧ t1 = t2 ∧ LENGTH l1 = LENGTH l2) ⇒
+  do_cmp refs (Block t1 l1) (Block t2 l2) =
+  do_cmp refs (Block t1 l1') (Block t2 l2')
+Proof
+  Cases_on `l1` \\ Cases_on `l1'` \\ Cases_on `l2` \\ Cases_on `l2'`
+  \\ gvs [dataSemTheory.isClos_def]
+QED
+
+Theorem vb_cmp_size_Block_same_word[local]:
+  vb_cmp_size refs (Block t1 l1) (Block t2 l2) = SOME (n,r) ∧
+  vb_cmp_size refs u1' u2' = SOME (n',r') ∧
+  v_inv conf (Block t1 l1) refs (x1,f,heap:'a ml_heap) ∧
+  v_inv conf u1' refs (x1,f,heap) ∧
+  v_inv conf (Block t2 l2) refs (x2,f,heap) ∧ v_inv conf u2' refs (x2,f,heap) ∧
+  INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
+  (∀k. k ∈ R ∧ k ∈ FDOM f ⇒ bc_ref_inv conf k refs (f,heap,be)) ∧
+  set (get_refs (Block t1 l1)) ⊆ R ∧ set (get_refs u1') ⊆ R ∧
+  set (get_refs (Block t2 l2)) ⊆ R ∧ set (get_refs u2') ⊆ R ∧
+  good_dimindex (:'a) ⇒
+  (n = n' ∧ r = r') ∨
+  (¬isClos t1 l1 ∧ ¬isClos t2 l2 ∧ t1 = t2 ∧ LENGTH l1 = LENGTH l2 ∧
+   ∃m1 m2 xs1 xs2 k k'.
+     n = k + 1 ∧ n' = k' + 1 ∧
+     vb_cmp_size_list refs l1 l2 = SOME (k,r) ∧
+     vb_cmp_size_list refs m1 m2 = SOME (k',r') ∧
+     LIST_REL (λv x. v_inv conf v refs (x,f,heap)) l1 xs1 ∧
+     LIST_REL (λv x. v_inv conf v refs (x,f,heap)) m1 xs1 ∧
+     LIST_REL (λv x. v_inv conf v refs (x,f,heap)) l2 xs2 ∧
+     LIST_REL (λv x. v_inv conf v refs (x,f,heap)) m2 xs2 ∧
+     set (get_refs (Block 0 m1)) ⊆ R ∧ set (get_refs (Block 0 m2)) ⊆ R)
+Proof
+  strip_tac
+  \\ `(∀k. u1' ≠ RefPtr F k) ∧ (∀k. u2' ≠ RefPtr F k)` by
+    (rpt strip_tac \\ gvs [vb_cmp_size_RefPtr_F])
+  \\ mp_tac (Q.INST [`u`|->`Block t1 l1`,`u'`|->`u1'`,`x`|->`x1`] v_inv_same_word)
+  \\ impl_tac >- simp []
+  \\ strip_tac
+  \\ mp_tac (Q.INST [`u`|->`Block t2 l2`,`u'`|->`u2'`,`x`|->`x2`] v_inv_same_word)
+  \\ impl_tac >- simp []
+  \\ strip_tac \\ gvs []
+  >~ [`vb_cmp_size refs (Block _ _) (Number _) = _`] >- gvs [vb_cmp_size_def]
+  >~ [`vb_cmp_size refs (Number _) (Block _ _) = _`] >- gvs [vb_cmp_size_def]
+  >~ [`vb_cmp_size refs (Number _) (Number _) = _`]
+  >- gvs [vb_cmp_size_def, dataSemTheory.isClos_def, AllCaseEqs(),
+          semanticPrimitivesTheory.compare_int_def]
+  \\ qmatch_asmsub_rename_tac `vb_cmp_size refs (Block t1 l1) (Block t2 l2) = SOME (n,r)`
+  \\ qmatch_asmsub_rename_tac `vb_cmp_size refs (Block t1 m1) (Block t2 m2) = SOME (n',r')`
+  \\ `LENGTH m1 = LENGTH l1 ∧ LENGTH m2 = LENGTH l2` by
+    (imp_res_tac LIST_REL_LENGTH \\ gvs [])
+  \\ `isClos t1 m1 = isClos t1 l1 ∧ isClos t2 m2 = isClos t2 l2` by
+    (rw [dataSemTheory.isClos_def]
+     \\ Cases_on `l1` \\ Cases_on `m1` \\ Cases_on `l2` \\ Cases_on `m2` \\ gvs [])
+  \\ Cases_on `¬isClos t1 l1 ∧ ¬isClos t2 l2 ∧ t1 = t2 ∧ LENGTH l1 = LENGTH l2`
+  >- (
+    disj2_tac \\ gvs [vb_cmp_size_def, get_refs_def]
+    \\ qmatch_asmsub_rename_tac `vb_cmp_size_list refs l1 l2 = SOME p`
+    \\ qmatch_asmsub_rename_tac `vb_cmp_size_list refs m1 m2 = SOME q`
+    \\ PairCases_on `p` \\ PairCases_on `q` \\ gvs []
+    \\ metis_tac [])
+  \\ `do_cmp refs (Block t1 l1) (Block t2 l2) = do_cmp refs (Block t1 m1) (Block t2 m2)` by
+    (irule do_cmp_Block_LENGTH \\ gvs [])
+  \\ gvs [vb_cmp_size_def]
+QED
+
+
+Theorem vb_cmp_size_same_word[local]:
+  (∀refs u1 u2 n r u1' u2' x1 x2 n' r'.
+     vb_cmp_size refs u1 u2 = SOME (n,r) ∧
+     vb_cmp_size refs u1' u2' = SOME (n',r') ∧
+     v_inv conf u1 refs (x1,f,heap:'a ml_heap) ∧ v_inv conf u1' refs (x1,f,heap) ∧
+     v_inv conf u2 refs (x2,f,heap) ∧ v_inv conf u2' refs (x2,f,heap) ∧
+     INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
+     (∀k. k ∈ R ∧ k ∈ FDOM f ⇒ bc_ref_inv conf k refs (f,heap,be)) ∧
+     set (get_refs u1) ⊆ R ∧ set (get_refs u1') ⊆ R ∧
+     set (get_refs u2) ⊆ R ∧ set (get_refs u2') ⊆ R ∧ good_dimindex (:'a) ⇒
+     n = n' ∧ r = r') ∧
+  (∀refs l1 l2 n r l1' l2' xs1 xs2 n' r'.
+     vb_cmp_size_list refs l1 l2 = SOME (n,r) ∧
+     vb_cmp_size_list refs l1' l2' = SOME (n',r') ∧
+     LIST_REL (λv x. v_inv conf v refs (x,f,heap:'a ml_heap)) l1 xs1 ∧
+     LIST_REL (λv x. v_inv conf v refs (x,f,heap)) l1' xs1 ∧
+     LIST_REL (λv x. v_inv conf v refs (x,f,heap)) l2 xs2 ∧
+     LIST_REL (λv x. v_inv conf v refs (x,f,heap)) l2' xs2 ∧
+     INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
+     (∀k. k ∈ R ∧ k ∈ FDOM f ⇒ bc_ref_inv conf k refs (f,heap,be)) ∧
+     set (get_refs (Block 0 l1)) ⊆ R ∧ set (get_refs (Block 0 l1')) ⊆ R ∧
+     set (get_refs (Block 0 l2)) ⊆ R ∧ set (get_refs (Block 0 l2')) ⊆ R ∧
+     good_dimindex (:'a) ⇒
+     n = n' ∧ r = r')
+Proof
+  ho_match_mp_tac vb_cmp_size_ind \\ rpt conj_tac \\ rpt gen_tac
+  >~ [`vb_cmp_size refs (Block t1 l1) (Block t2 l2) = _`] >- (
+    strip_tac \\ rpt gen_tac \\ strip_tac
+    \\ mp_tac vb_cmp_size_Block_same_word
+    \\ impl_tac >- (rpt conj_tac \\ first_assum ACCEPT_TAC)
+    \\ strip_tac >- simp []
+    \\ qpat_x_assum `_ ⇒ ∀n r l1' l2' xs1 xs2 n' r'. _` mp_tac
+    \\ impl_tac >- simp []
+    \\ disch_then (qspecl_then [`k`,`r`,`m1`,`m2`,`xs1`,`xs2`,`k'`,`r'`] mp_tac)
+    \\ gvs [get_refs_def])
+  >~ [`vb_cmp_size_list refs (v1::vs1) (v2::vs2) = _`] >- (
+    strip_tac \\ rpt gen_tac \\ strip_tac \\ gvs []
+    \\ qmatch_asmsub_rename_tac `vb_cmp_size_list refs (w1::ws1) (w2::ws2) = SOME (n',r')`
+    \\ qmatch_asmsub_rename_tac `v_inv conf v1 refs (z1,f,heap)`
+    \\ qmatch_asmsub_rename_tac `v_inv conf v2 refs (z2,f,heap)`
+    \\ qmatch_asmsub_rename_tac `LIST_REL _ vs1 zs1`
+    \\ qmatch_asmsub_rename_tac `LIST_REL _ vs2 zs2`
+    \\ `∀h hr h' hr'. vb_cmp_size refs v1 v2 = SOME (h,hr) ∧
+                      vb_cmp_size refs w1 w2 = SOME (h',hr') ⇒ h = h' ∧ hr = hr'` by
+      (rpt gen_tac \\ strip_tac
+       \\ qpat_x_assum `∀n r u1' u2' x1 x2 n' r'. vb_cmp_size refs v1 v2 = _ ∧ _ ⇒ _`
+            (qspecl_then [`h`,`hr`,`w1`,`w2`,`z1`,`z2`,`h'`,`hr'`] mp_tac)
+       \\ gvs [get_refs_def])
+    \\ `∀m mr m' mr' h. vb_cmp_size refs v1 v2 = SOME (h,0) ∧
+                        vb_cmp_size_list refs vs1 vs2 = SOME (m,mr) ∧
+                        vb_cmp_size_list refs ws1 ws2 = SOME (m',mr') ⇒ m = m' ∧ mr = mr'` by
+      (rpt gen_tac \\ strip_tac
+       \\ qpat_x_assum `∀n. vb_cmp_size refs v1 v2 = SOME (n,0) ⇒ _` drule
+       \\ disch_then (qspecl_then [`m`,`mr`,`ws1`,`ws2`,`zs1`,`zs2`,`m'`,`mr'`] mp_tac)
+       \\ gvs [get_refs_def])
+    \\ qpat_x_assum `∀n r u1' u2' x1 x2 n' r'. _` kall_tac
+    \\ qpat_x_assum `∀n. vb_cmp_size refs v1 v2 = SOME (n,0) ⇒ _` kall_tac
+    \\ qpat_x_assum `vb_cmp_size_list refs (v1::vs1) _ = _` mp_tac
+    \\ qpat_x_assum `vb_cmp_size_list refs (w1::ws1) _ = _` mp_tac
+    \\ ONCE_REWRITE_TAC [vb_cmp_size_def]
+    \\ Cases_on `vb_cmp_size refs v1 v2` \\ simp []
+    \\ Cases_on `vb_cmp_size refs w1 w2` \\ simp []
+    \\ qmatch_asmsub_rename_tac `vb_cmp_size refs v1 v2 = SOME p1`
+    \\ qmatch_asmsub_rename_tac `vb_cmp_size refs w1 w2 = SOME p2`
+    \\ PairCases_on `p1` \\ PairCases_on `p2`
+    \\ gvs []
+    \\ Cases_on `p11 = 0` \\ gvs []
+    \\ Cases_on `vb_cmp_size_list refs vs1 vs2` \\ gvs []
+    \\ Cases_on `vb_cmp_size_list refs ws1 ws2` \\ gvs []
+    \\ qmatch_asmsub_rename_tac `vb_cmp_size_list refs vs1 vs2 = SOME q1`
+    \\ qmatch_asmsub_rename_tac `vb_cmp_size_list refs ws1 ws2 = SOME q2`
+    \\ PairCases_on `q1` \\ PairCases_on `q2` \\ gvs [])
+  >~ [`vb_cmp_size_list _ [] [] = _`] >- (rpt strip_tac \\ gvs [vb_cmp_size_def])
+  >~ [`vb_cmp_size_list _ [] (_::_) = _`] >- (rpt strip_tac \\ gvs [vb_cmp_size_def])
+  >~ [`vb_cmp_size_list _ (_::_) [] = _`] >- (rpt strip_tac \\ gvs [vb_cmp_size_def])
+  \\ rpt strip_tac
+  \\ metis_tac [vb_cmp_size_same_word_leaf, dataSemTheory.v_distinct]
+QED
+
+Theorem vb_cmp_size_list_bound[local]:
+  ∀l1 l2 m r.
+    vb_cmp_size_list (refs:v ref num_map) l1 l2 = SOME (m,r) ∧
+    LENGTH l1 = LENGTH l2 ∧
+    (∀i ni ri. i < LENGTH l1 ∧
+               vb_cmp_size refs (EL i l1) (EL i l2) = SOME (ni,ri) ∧
+               ni < m ⇒ ni ≤ B) ⇒
+    m ≤ LENGTH l1 * (B + 1)
+Proof
+  Induct >- (Cases_on `l2` \\ gvs [vb_cmp_size_def])
+  \\ gen_tac \\ Cases \\ rpt gen_tac \\ strip_tac
+  \\ gvs [vb_cmp_size_def, AllCaseEqs()]
+  \\ first_assum (qspec_then `0` mp_tac) \\ simp [] \\ strip_tac
+  >- simp [MULT_CLAUSES]
+  \\ qpat_x_assum `∀l2 m r. vb_cmp_size_list _ _ _ = _ ∧ _ ⇒ _` drule
+  \\ impl_tac
+  >- (
+    simp [] \\ rpt strip_tac
+    \\ first_x_assum (qspec_then `SUC i` mp_tac) \\ simp [])
+  \\ simp [MULT_CLAUSES]
+QED
+
+Theorem vb_cmp_size_not_rec[local]:
+  vb_cmp_size (refs:v ref num_map) u1 u2 = SOME (n,r) ∧
+  ¬(∃t l1 l2. u1 = Block t l1 ∧ u2 = Block t l2 ∧ ¬isClos t l1 ∧
+              ¬isClos t l2 ∧ LENGTH l1 = LENGTH l2 ∧ l1 ≠ []) ⇒
+  n = 1
+Proof
+  Cases_on `u1` \\ Cases_on `u2` \\ gvs [vb_cmp_size_def, AllCaseEqs()]
+  \\ strip_tac \\ gvs [LENGTH_NIL_SYM, vb_cmp_size_def]
+QED
+
+Theorem heap_lookup_BlockRep_LENGTH[local]:
+  heap_lookup p heap = SOME (BlockRep t xs) ⇒
+  p < heap_length heap ∧ LENGTH xs < heap_length heap
+Proof
+  strip_tac \\ drule heap_lookup_SPLIT \\ strip_tac
+  \\ gvs [heap_length_APPEND, heap_length_def, el_length_def, BlockRep_def]
+QED
+
+Theorem CARD_DIFF_INSERT_LESS[local]:
+  FINITE U ∧ x ∈ U ∧ x ∉ A ⇒
+  CARD (U DIFF (x INSERT A)) < CARD (U DIFF A)
+Proof
+  strip_tac
+  \\ `U DIFF (x INSERT A) = (U DIFF A) DELETE x` by
+    (simp [EXTENSION] \\ metis_tac [])
+  \\ `FINITE (U DIFF A) ∧ x ∈ U DIFF A` by simp []
+  \\ simp [CARD_DELETE]
+  \\ `CARD (U DIFF A) ≠ 0` by metis_tac [CARD_EQ_0, MEMBER_NOT_EMPTY]
+  \\ decide_tac
+QED
+
+Theorem vb_cmp_size_same_ptr[local]:
+  n < n' ∧
+  vb_cmp_size refs (Block t1 l1) (Block t2 l2) = SOME (n,r) ∧
+  vb_cmp_size refs (Block t1' l1') (Block t2' l2') = SOME (n',r') ∧
+  l1 ≠ [] ∧ l2 ≠ [] ∧ l1' ≠ [] ∧ l2' ≠ [] ∧
+  v_inv conf (Block t1 l1) refs (Pointer p1 w1,f,heap:'a ml_heap) ∧
+  v_inv conf (Block t1' l1') refs (Pointer p1 w1',f,heap) ∧
+  v_inv conf (Block t2 l2) refs (Pointer p2 w2,f,heap) ∧
+  v_inv conf (Block t2' l2') refs (Pointer p2 w2',f,heap) ∧
+  INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
+  (∀k. k ∈ R ∧ k ∈ FDOM f ⇒ bc_ref_inv conf k refs (f,heap,be)) ∧
+  set (get_refs (Block t1 l1)) ⊆ R ∧ set (get_refs (Block t1' l1')) ⊆ R ∧
+  set (get_refs (Block t2 l2)) ⊆ R ∧ set (get_refs (Block t2' l2')) ⊆ R ∧
+  good_dimindex (:'a) ⇒ F
+Proof
+  strip_tac
+  \\ `w1' = w1 ∧ w2' = w2` by gvs [v_inv_def, BlockRep_11]
+  \\ gvs []
+  \\ mp_tac (CONJUNCT1 vb_cmp_size_same_word)
+  \\ disch_then (qspecl_then [`refs`,`Block t1 l1`,`Block t2 l2`,`n`,`r`,
+       `Block t1' l1'`,`Block t2' l2'`,`Pointer p1 w1`,`Pointer p2 w2`,`n'`,`r'`] mp_tac)
+  \\ simp []
+QED
+
+Theorem vb_cmp_size_bound[local]:
+  ∀k A u1 u2 x1 x2 n r.
+    vb_cmp_size refs u1 u2 = SOME (n,r) ∧
+    v_inv conf u1 refs (x1,f,heap:'a ml_heap) ∧
+    v_inv conf u2 refs (x2,f,heap) ∧
+    INJ (FAPPLY f) (FDOM f) {a | isSomeDataElement (heap_lookup a heap)} ∧
+    (∀k. k ∈ R ∧ k ∈ FDOM f ⇒ bc_ref_inv conf k refs (f,heap,be)) ∧
+    set (get_refs u1) ⊆ R ∧ set (get_refs u2) ⊆ R ∧ good_dimindex (:'a) ∧
+    A ⊆ count (heap_length heap) × count (heap_length heap) ∧
+    CARD (count (heap_length heap) × count (heap_length heap) DIFF A) ≤ k ∧
+    (∀p1 p2. (p1,p2) ∈ A ⇒
+       ∃t1 l1 t2 l2 w1 w2 na ra.
+         l1 ≠ [] ∧ l2 ≠ [] ∧
+         v_inv conf (Block t1 l1) refs (Pointer p1 w1,f,heap) ∧
+         v_inv conf (Block t2 l2) refs (Pointer p2 w2,f,heap) ∧
+         set (get_refs (Block t1 l1)) ⊆ R ∧ set (get_refs (Block t2 l2)) ⊆ R ∧
+         vb_cmp_size refs (Block t1 l1) (Block t2 l2) = SOME (na,ra) ∧ n < na) ⇒
+    n ≤ (heap_length heap + 2) ** (k + 1)
+Proof
+  completeInduct_on `k` \\ rpt gen_tac \\ strip_tac
+  \\ reverse (Cases_on `∃t l1 l2. u1 = Block t l1 ∧ u2 = Block t l2 ∧ ¬isClos t l1 ∧
+                         ¬isClos t l2 ∧ LENGTH l1 = LENGTH l2 ∧ l1 ≠ []`)
+  >- (
+    drule_all vb_cmp_size_not_rec \\ strip_tac \\ gvs []
+    \\ `0 < (heap_length heap + 2) ** (k + 1)` by simp [ZERO_LT_EXP]
+    \\ decide_tac)
+  \\ gvs []
+  \\ `l2 ≠ []` by (strip_tac \\ gvs [])
+  \\ `∃p1 ys1. x1 = Pointer p1 (Word (ptr_bits conf t (LENGTH ys1))) ∧
+              heap_lookup p1 heap = SOME (BlockRep t ys1) ∧
+              LIST_REL (λv x. v_inv conf v refs (x,f,heap)) l1 ys1` by
+    (qpat_x_assum `v_inv conf (Block t l1) refs (x1,f,heap)` mp_tac
+     \\ simp [Once v_inv_def] \\ metis_tac [])
+  \\ `∃p2 ys2. x2 = Pointer p2 (Word (ptr_bits conf t (LENGTH ys2))) ∧
+              heap_lookup p2 heap = SOME (BlockRep t ys2) ∧
+              LIST_REL (λv x. v_inv conf v refs (x,f,heap)) l2 ys2` by
+    (qpat_x_assum `v_inv conf (Block t l2) refs (x2,f,heap)` mp_tac
+     \\ simp [Once v_inv_def] \\ metis_tac [])
+  \\ gvs []
+  \\ `(p1,p2) ∉ A` by
+    (strip_tac
+     \\ qpat_x_assum `∀p1 p2. (p1,p2) ∈ A ⇒ _` drule \\ strip_tac
+     \\ drule_all vb_cmp_size_same_ptr \\ simp [])
+  \\ imp_res_tac heap_lookup_BlockRep_LENGTH
+  \\ `∃m. vb_cmp_size_list refs l1 l2 = SOME (m,r) ∧ n = m + 1` by
+    (qpat_x_assum `vb_cmp_size refs (Block t l1) (Block t l2) = _` mp_tac
+     \\ simp [Once vb_cmp_size_def, OPTION_MAP_EQ_SOME, EXISTS_PROD, PULL_EXISTS])
+  \\ qabbrev_tac `H = heap_length heap`
+  \\ qabbrev_tac `U = count H × count H`
+  \\ `CARD (U DIFF ((p1,p2) INSERT A)) < CARD (U DIFF A)` by
+    (irule CARD_DIFF_INSERT_LESS \\ simp [Abbr `U`, FINITE_CROSS])
+  \\ `∀i ni ri. i < LENGTH l1 ∧ vb_cmp_size refs (EL i l1) (EL i l2) = SOME (ni,ri) ∧
+               ni < m ⇒ ni ≤ (H + 2) ** k` by
+    (rpt strip_tac
+     \\ qpat_x_assum `∀m. m < k ⇒ _`
+          (qspec_then `CARD (U DIFF ((p1,p2) INSERT A))` mp_tac)
+     \\ impl_tac >- simp []
+     \\ disch_then (qspecl_then [`(p1,p2) INSERT A`,`EL i l1`,`EL i l2`,
+          `EL i ys1`,`EL i ys2`,`ni`,`ri`] mp_tac)
+     \\ impl_tac
+     >- (
+       rpt conj_tac
+       >- simp []
+       >- gvs [LIST_REL_EL_EQN]
+       >- gvs [LIST_REL_EL_EQN]
+       >- (
+         gvs [get_refs_def, SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS]
+         \\ metis_tac [EL_MEM])
+       >- (
+         gvs [get_refs_def, SUBSET_DEF, MEM_FLAT, MEM_MAP, PULL_EXISTS]
+         \\ metis_tac [EL_MEM])
+       >- gvs [Abbr `U`]
+       >- simp []
+       \\ rw []
+       >- (
+         qexistsl [`t`,`l1`,`t`,`l2`,`Word (ptr_bits conf t (LENGTH ys1))`,
+                   `Word (ptr_bits conf t (LENGTH ys2))`,`m + 1`,`r`]
+         \\ simp [])
+       \\ qpat_x_assum `∀p1 p2. (p1,p2) ∈ A ⇒ _` drule \\ strip_tac
+       \\ metis_tac [DECIDE ``∀a b c:num. a < b ∧ b + 1 < c ⇒ a < c``])
+     \\ strip_tac
+     \\ `(H + 2) ** (CARD (U DIFF ((p1,p2) INSERT A)) + 1) ≤ (H + 2) ** k` by
+       (irule EXP_BASE_LEQ_MONO_IMP \\ simp [])
+     \\ decide_tac)
+  \\ mp_tac (Q.INST [`B` |-> `(H + 2) ** k`] vb_cmp_size_list_bound)
+  \\ disch_then (qspecl_then [`l1`,`l2`,`m`,`r`] mp_tac)
+  \\ impl_tac >- (rpt conj_tac \\ first_assum ACCEPT_TAC)
+  \\ strip_tac
+  \\ `0 < k` by decide_tac
+  \\ qabbrev_tac `B = (H + 2) ** k`
+  \\ `H + 2 ≤ B` by simp [Abbr `B`, X_LE_X_EXP]
+  \\ `(H + 2) ** (k + 1) = H * B + 2 * B` by
+    simp [Abbr `B`, EXP_ADD, RIGHT_ADD_DISTRIB]
+  \\ `LENGTH l1 ≤ H ∧ B * LENGTH l1 ≤ B * H` by
+    (imp_res_tac LIST_REL_LENGTH \\ simp [])
+  \\ qpat_x_assum `(H + 2) ** (k + 1) = _` SUBST1_TAC
+  \\ qpat_x_assum `n = _` SUBST1_TAC
+  \\ decide_tac
 QED
 
 Theorem memory_rel_limit:
   ∀v w.
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm
       ((v1,w1:'a word_loc)::(v2,w2:'a word_loc)::vars) ∧
     vb_cmp_size refs v1 v2 = SOME (n,b) ∧
     good_dimindex (:'a)
     ==>
     n * dimword (:'a) < MustTerminate_limit (:'a) - dimword (:'a)
 Proof
-  rw[]
-  \\ `n ≤ dimword (:α) ** (v_depth v1 + 1)` by
-    (irule LESS_EQ_TRANS
-     \\ drule_all memory_rel_depth_size_limit
-     \\ disch_then $ irule_at Any
-     \\ imp_res_tac vb_cmp_size_IMP_vb_size)
-  \\ `memory_rel c be ts refs sp st m dm [(v1,w1)]`
-  by (
-    qhdtm_x_assum`memory_rel`mp_tac
-    \\ match_mp_tac memory_rel_rearrange
-    \\ rw[] )
-  \\ rpt_drule memory_rel_depth_limit
-  \\ simp[] \\ strip_tac
-  \\ rpt_drule memory_rel_elements_list_distinct \\ strip_tac
-  \\ rpt_drule memory_rel_elements_list_words \\ strip_tac
-  \\ gvs [MAP_TL]
-  \\ rpt_drule word_list_limit \\ strip_tac
-  \\ fs[EXP_ADD]
-  \\ simp[MustTerminate_limit_def]
-  \\ match_mp_tac LESS_EQ_LESS_TRANS
-  \\ qexists_tac`dimword(:'a) * (dimword (:'a) * dimword(:'a) ** LENGTH ls)`
-  \\ conj_tac
+  rw []
+  \\ gvs [memory_rel_def, word_ml_inv_def, abs_ml_inv_def, bc_stack_ref_inv_def,
+          heap_ok_def]
+  \\ qmatch_asmsub_rename_tac `v_inv c v1 refs (r1,f,heap)`
+  \\ qmatch_asmsub_rename_tac `v_inv c v2 refs (r2,f,heap)`
+  \\ mp_tac (Q.INST [`conf` |-> `c`,
+                     `R` |-> `{k | reachable_refs
+                                (v1::v2::MAP FST (vars:(v # 'a word_loc) list)) refs k}`]
+               vb_cmp_size_bound)
+  \\ disch_then (qspecl_then [`heap_length heap * heap_length heap`, `∅`,
+       `v1`, `v2`, `r1`, `r2`, `n`, `b`] mp_tac)
+  \\ impl_tac
   >- (
-    irule LESS_EQ_TRANS
-    \\ qexists `dimword (:'a) * n`
-    \\ conj_tac >- simp []
-    \\ match_mp_tac LESS_MONO_MULT2 \\ simp[])
-  \\ match_mp_tac LESS_EQ_LESS_TRANS
-  \\ qexists_tac`dimword(:'a) * (dimword (:'a) * dimword(:'a) ** dimword(:'a))`
-  \\ conj_tac
-  >- ( match_mp_tac LESS_MONO_MULT2 \\ simp[] )
-  \\ match_mp_tac LESS_EQ_LESS_TRANS
-  \\ qexists_tac`dimword(:'a) ** dimword(:'a) ** dimword(:'a)`
-  \\ reverse conj_tac
-  >- ( assume_tac ZERO_LT_dimword \\ simp[MustTerminate_limit_def] )
-  \\ rewrite_tac[GSYM EXP]
-  \\ match_mp_tac EXP_BASE_LEQ_MONO_IMP
-  \\ simp[]
-  \\ match_mp_tac LESS_EQ_TRANS
-  \\ qexists_tac`dimword (:'a) * dimword (:'a)`
-  \\ simp[]
-  \\ fs[good_dimindex_def,dimword_def]
+    simp [CARD_CROSS]
+    \\ simp [SUBSET_DEF, reachable_refs_def]
+    \\ metis_tac [MEM, relationTheory.RTC_REFL])
+  \\ strip_tac
+  \\ qabbrev_tac `H = heap_length heap`
+  \\ `H + 2 < dimword (:'a)` by (gvs [good_dimindex_def] \\ decide_tac)
+  \\ simp [MustTerminate_limit_def]
+  \\ qabbrev_tac `D = dimword (:'a)`
+  \\ `n ≤ D ** (D * D)` by
+    (irule LESS_EQ_TRANS \\ qexists_tac `(H + 2) ** (H * H + 1)` \\ simp []
+     \\ irule LESS_EQ_TRANS \\ qexists_tac `D ** (H * H + 1)`
+     \\ conj_tac >- simp [EXP_EXP_LE_MONO]
+     \\ irule EXP_BASE_LEQ_MONO_IMP \\ simp []
+     \\ `(H + 1) * (H + 1) ≤ D * D` by (irule LESS_MONO_MULT2 \\ simp [])
+     \\ gvs [LEFT_ADD_DISTRIB, RIGHT_ADD_DISTRIB])
+  \\ `n * D ≤ D ** (D * D + 1)` by
+    (rewrite_tac [EXP_ADD, EXP_1] \\ irule LESS_MONO_MULT \\ simp [])
+  \\ `D * D + 1 ≤ D ** D` by
+    (`D ** 3 ≤ D ** D` by (irule EXP_BASE_LEQ_MONO_IMP \\ simp [])
+     \\ `D * D * 2 ≤ D * D * D` by (irule LESS_MONO_MULT2 \\ simp [])
+     \\ `D ** 3 = D * D * D` by simp []
+     \\ `1 ≤ D * D` by simp []
+     \\ decide_tac)
+  \\ `D ** (D * D + 1) ≤ D ** D ** D` by (irule EXP_BASE_LEQ_MONO_IMP \\ simp [])
+  \\ decide_tac
 QED
 
 Theorem memory_rel_ptr_eq:
-   memory_rel c be ts refs sp st m dm ((v1,x1)::(v2,x1:'a word_loc)::vars) ∧
+   memory_rel c be refs sp st m dm ((v1,x1)::(v2,x1:'a word_loc)::vars) ∧
    do_cmp refs v1 v2 = Cmp_val result ∧
    good_dimindex (:'a) ⇒ result = 0
 Proof
@@ -15979,8 +14391,8 @@ Proof
 QED
 
 Theorem memory_rel_Block_Block_small_eq[local]:
-    memory_rel c be ts refs sp st m dm
-      ((Block ts1 t1 v1,Word (w1:'a word))::(Block ts2 t2 v2,Word w2)::vars) /\
+    memory_rel c be refs sp st m dm
+      ((Block t1 v1,Word (w1:'a word))::(Block t2 v2,Word w2)::vars) /\
     good_dimindex (:'a) /\ w1 <> w2 /\ ¬word_bit 0 w1 ==>
     LENGTH v1 <> LENGTH v2 \/ t1 <> t2
 Proof
@@ -15993,7 +14405,7 @@ Proof
 QED
 
 Theorem memory_rel_simple_eq:
-   memory_rel c be ts refs sp st m dm ((v1,x1)::(v2,x2)::vars) /\
+   memory_rel c be refs sp st m dm ((v1,x1)::(v2,x2)::vars) /\
    do_cmp refs v1 v2 = Cmp_val result /\
    good_dimindex (:'a) ==>
    ?w1 w2:'a word.
@@ -16020,9 +14432,9 @@ Proof
     \\ pop_assum kall_tac
     \\ rpt strip_tac \\ fs [get_addr_0, GSYM word_bit])
   >- (
-    rename1 `memory_rel c be ts refs sp st m dm
-      ((Block left_stamp left_tag left_fields,x1)::
-       (Block right_stamp right_tag right_fields,x2)::vars)`
+    rename1 `memory_rel c be refs sp st m dm
+      ((Block left_tag left_fields,x1)::
+       (Block right_tag right_fields,x2)::vars)`
     \\ drule_all memory_rel_Block_IMP \\ strip_tac
     \\ imp_res_tac memory_rel_tail
     \\ drule_all memory_rel_Block_IMP \\ strip_tac
@@ -16041,7 +14453,7 @@ Proof
     \\ gvs [CaseEq "bool", NULL_EQ,
             semanticPrimitivesTheory.compare_int_def, Excl "do_cmp_def"]
     \\ strip_tac \\ gvs [])
-  \\ rename1 `memory_rel c be ts refs sp st m dm
+  \\ rename1 `memory_rel c be refs sp st m dm
        ((RefPtr left_flag left_id,x1)::(RefPtr right_flag right_id,x2)::vars)`
   \\ Cases_on `left_flag` \\ Cases_on `right_flag`
   \\ gvs [Excl "do_cmp_def"]
@@ -16305,7 +14717,7 @@ Proof
 QED
 
 Theorem memory_rel_str_cmp:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      ((RefPtr bl1 p1,v1:'a word_loc)::(RefPtr bl2 p2,v2:'a word_loc)::vars) ∧
    lookup p1 refs = SOME (ByteArray fl1 vals1) ∧
    lookup p2 refs = SOME (ByteArray fl2 vals2) ∧
@@ -16372,7 +14784,7 @@ Proof
 QED
 
 Theorem memory_rel_be:
-  memory_rel c be ts refs sp st (m:'a word -> 'a word_loc) dm vars ==> c.be = be
+  memory_rel c be refs sp st (m:'a word -> 'a word_loc) dm vars ==> c.be = be
 Proof
   strip_tac
   \\ gvs [memory_rel_def,word_ml_inv_def,abs_ml_inv_def,bc_stack_ref_inv_def,be_ok_def]
@@ -16411,7 +14823,7 @@ Definition word_num_cmp_def:
 End
 
 Theorem memory_rel_Number_word_num_cmp:
-  memory_rel c be ts refs sp st m dm
+  memory_rel c be refs sp st m dm
     ((Number i1,Word w1)::(Number i2,Word (w2:'a word))::vars) ∧
   good_dimindex (:'a) ⇒
   word_num_cmp c st dm m w1 w2 = SOME (word_cmp_res i1 i2)
@@ -16631,7 +15043,7 @@ Proof
 QED
 
 Theorem memory_rel_isClos[local]:
-    memory_rel c be ts refs sp st m dm ((Block ts1 t1 v1,Word (w1:'a word))::vars) /\
+    memory_rel c be refs sp st m dm ((Block t1 v1,Word (w1:'a word))::vars) /\
     word_bit 0 w1 /\
     get_real_addr c st w1 = SOME a' /\ m a' = Word x' /\ good_dimindex (:'a) ==>
     (isClos t1 v1 <=> word_is_clos c x')
@@ -16654,15 +15066,16 @@ Proof
   \\ fs [good_dimindex_def,dimword_def,
          backend_commonTheory.partial_app_tag_def,
          backend_commonTheory.closure_tag_def]
+  \\ Cases_on `v1` \\ gvs [] \\ decide_tac
 QED
 
 Theorem memory_rel_Block_explode_lemma[local]:
     !n.
-      memory_rel c be ts refs sp st m dm ((Block ts1 t1 v1,Word w1)::vars) /\
+      memory_rel c be refs sp st m dm ((Block t1 v1,Word w1)::vars) /\
       word_bit 0 w1 /\ get_real_addr c st w1 = SOME a /\ good_dimindex (:α) ==>
-      memory_rel c be ts refs sp st m dm
+      memory_rel c be refs sp st m dm
         (eq_explode (a + bytes_in_word) m dm (TAKE n v1) ++
-         (Block ts1 t1 v1,Word (w1:'a word))::vars) /\
+         (Block t1 v1,Word (w1:'a word))::vars) /\
       eq_assum (a + bytes_in_word) m dm (TAKE n v1)
 Proof
   Induct THEN1
@@ -16674,10 +15087,10 @@ Proof
   \\ drule (GSYM SNOC_EL_TAKE)
   \\ fs [SNOC_APPEND] \\ ntac 2 strip_tac
   \\ fs [eq_explode_APPEND,eq_explode_def,eq_assum_APPEND,eq_assum_def]
-  \\ `memory_rel c be ts refs sp st m dm
-        ((Block ts1 t1 v1,Word w1)::
+  \\ `memory_rel c be refs sp st m dm
+        ((Block t1 v1,Word w1)::
          (eq_explode (a + bytes_in_word) m dm (TAKE n v1) ++ vars))` by
-   (qpat_x_assum `memory_rel c be ts refs sp st m dm _` kall_tac
+   (qpat_x_assum `memory_rel c be refs sp st m dm _` kall_tac
     \\ first_x_assum (fn th => mp_tac th THEN match_mp_tac memory_rel_rearrange)
     \\ fs [] \\ rw [] \\ fs [] \\ NO_TAC)
   \\ rpt_drule memory_rel_Block_MEM \\ fs []
@@ -16690,9 +15103,9 @@ Proof
 QED
 
 Theorem memory_rel_Block_explode:
-   memory_rel c be ts refs sp st m dm ((Block ts1 t1 v1,Word w1)::vars) /\
+   memory_rel c be refs sp st m dm ((Block t1 v1,Word w1)::vars) /\
     word_bit 0 w1 /\ get_real_addr c st w1 = SOME a /\ good_dimindex (:α) ==>
-    memory_rel c be ts refs sp st m dm
+    memory_rel c be refs sp st m dm
       (eq_explode (a + bytes_in_word:'a word) m dm v1 ++ vars) /\
     eq_assum (a + bytes_in_word) m dm v1
 Proof
@@ -16704,7 +15117,7 @@ Proof
 QED
 
 Theorem memory_rel_Loc:
-   memory_rel c be ts refs sp st m dm ((v1,Loc n k)::vars) ∧
+   memory_rel c be refs sp st m dm ((v1,Loc n k)::vars) ∧
    (∀ptr. v1 ≠ RefPtr F ptr) ⇒
    v1 = CodePtr n
 Proof
@@ -16715,7 +15128,7 @@ Proof
 QED
 
 Theorem memory_rel_ByteArray_words_IMP:
-   memory_rel c be ts refs sp st m dm ((RefPtr bl p,Word (w:'a word))::vars) ∧
+   memory_rel c be refs sp st m dm ((RefPtr bl p,Word (w:'a word))::vars) ∧
    lookup p refs = SOME (ByteArray fl vals) ∧
    good_dimindex(:'a) ∧
    get_real_addr c st w = SOME a ⇒
@@ -16932,7 +15345,7 @@ Proof
 QED
 
 Theorem memory_rel_ptr_vb_eq:
-  memory_rel c be ts refs sp st m dm ((v1,x1)::(v2,x1:'a word_loc)::vars) /\
+  memory_rel c be refs sp st m dm ((v1,x1)::(v2,x1:'a word_loc)::vars) /\
   vb_cmp_size refs v1 v2 = SOME (n,b) /\
   good_dimindex (:'a) ==> b = 0
 Proof
@@ -16985,8 +15398,8 @@ Proof
 QED
 
 Theorem memory_rel_Block_header[local]:
-  memory_rel c be ts refs sp st m dm
-    ((Block stamp tag block_fields,Word (w:'a word))::vars) ∧
+  memory_rel c be refs sp st m dm
+    ((Block tag block_fields,Word (w:'a word))::vars) ∧
   good_dimindex (:'a) ∧ ¬(block_fields = [] ∧ ¬is_exn_tag tag) ⇒
   ∃addr hd.
     word_bit 0 w ∧ word_header c st w dm m = SOME (addr,n2w hd) ∧
@@ -17006,7 +15419,7 @@ Proof
 QED
 
 Theorem memory_rel_do_cmp_Word[local]:
-  memory_rel c be ts refs sp st m dm ((v1,w1:'a word_loc)::vars) ∧
+  memory_rel c be refs sp st m dm ((v1,w1:'a word_loc)::vars) ∧
   (do_cmp refs v1 v2 = Cmp_val result ∨
    do_cmp refs v2 v1 = Cmp_val result) ⇒
   ∃w. w1 = Word w
@@ -17060,22 +15473,22 @@ QED
 
 Theorem word_eq_thm0:
   (!refs v1 v2 l ck b w1 w2 n.
-       memory_rel c be ts refs sp st m dm
+       memory_rel c be refs sp st m dm
           ((v1,Word w1)::(v2,Word w2:'a word_loc)::vars) /\
        vb_cmp_size refs v1 v2 = SOME (n,b) /\
-       ck = MIN (vs_depth v1) (vs_depth v2) /\
+       n <= ck /\
        n * dimword (:'a) < l /\
        good_dimindex (:'a) ==>
        ?res l1 ck1. word_eq c st dm m l ck w1 w2 = SOME (res,l1,ck1) /\
                 res = word_cmp_res b 0 /\
                 l <= l1 + n * dimword (:'a)) /\
     (!refs v1 v2 l ck b w1 w2 t1 t2 n.
-       memory_rel c be ts refs sp st m dm
+       memory_rel c be refs sp st m dm
           (eq_explode w1 m dm v1 ++ eq_explode w2 m dm v2 ++ vars) /\
        LENGTH v2 = LENGTH v1 /\ LENGTH v1 < dimword (:'a) /\
        eq_assum w1 m dm v1 /\ eq_assum w2 m dm v2 /\
        vb_cmp_size_list refs v1 v2 = SOME (n,b) /\
-       ck = MIN (vs_depth_list v1) (vs_depth_list v2) /\
+       n <= ck /\
        n * dimword (:'a) < l /\
        good_dimindex (:'a) ==>
        ?res l1 ck1. word_eq_list c st dm m l ck (n2w (LENGTH v1)) w1 w2 = SOME (res,l1,ck1) /\
@@ -17087,7 +15500,7 @@ Proof
   >~ [`((Number _,_)::_::_)`] >- suspend "Number"
   >~ [`((Word64 _,_)::_::_)`] >- suspend "Word64"
   >~ [`((RefPtr _ _,_)::_::_)`] >- suspend "RefPtr"
-  >~ [`((Block _ _ _,_)::_::_)`] >- suspend "Block"
+  >~ [`((Block _ _,_)::_::_)`] >- suspend "Block"
   >~ [`vb_cmp_size_list _ [] []`] >- suspend "Nil"
   >- suspend "Cons"
 QED
@@ -17096,7 +15509,7 @@ Resume word_eq_thm0[Number]:
   rpt gen_tac
   \\ rename1 `do_cmp refs (Number i1) v2`
   \\ Cases_on `v2` \\ simp []
-  \\ rw [] \\ gvs [vs_depth_def, word_cmp_res_compare_int]
+  \\ rw [] \\ gvs [word_cmp_res_compare_int]
   \\ drule_all memory_rel_Number_word_num_cmp \\ strip_tac
   \\ Cases_on `w1 = w2`
   >- (
@@ -17145,7 +15558,7 @@ Resume word_eq_thm0[Word64]:
   rpt gen_tac
   \\ rename1 `do_cmp refs (Word64 left_word) v2`
   \\ Cases_on `v2` \\ simp []
-  \\ rw [] \\ gvs [vs_depth_def, word_cmp_res_compare_int]
+  \\ rw [] \\ gvs [word_cmp_res_compare_int]
   \\ Cases_on `w1 = w2`
   >- (
     gvs [] \\ drule memory_rel_ptr_eq \\ simp [] \\ strip_tac
@@ -17168,7 +15581,7 @@ Resume word_eq_thm0[Word64]:
     \\ simp [Once WORD_AND_COMM, make_header_tag_mask,
              asmTheory.arch_width_bits_def]
     \\ gvs [WORD_MUL_LSL]
-    \\ rename1 `memory_rel c be ts refs sp st m dm
+    \\ rename1 `memory_rel c be refs sp st m dm
         ((Word64 right_word,_)::(Word64 left_word,_)::vars)`
     \\ qpat_x_assum `32 = dimindex (:'a)` (fn th =>
       rewrite_tac [GSYM th] \\ assume_tac (SYM th))
@@ -17185,10 +15598,10 @@ Resume word_eq_thm0[RefPtr]:
   rpt gen_tac
   \\ rename1 `do_cmp refs (RefPtr left_flag left_id) v2`
   \\ Cases_on `v2` \\ simp []
-  \\ rename1 `memory_rel c be ts refs sp st m dm
+  \\ rename1 `memory_rel c be refs sp st m dm
       ((RefPtr left_flag left_id,_)::(RefPtr right_flag right_id,_)::vars)`
   \\ Cases_on `left_flag` \\ Cases_on `right_flag` \\ simp []
-  \\ rw [] \\ gvs [vs_depth_def]
+  \\ rw [] \\ gvs []
   >- (
     drule_all memory_rel_RefPtr_EQ \\ strip_tac \\ gvs []
     \\ simp [Once word_eq_def]
@@ -17220,7 +15633,7 @@ Resume word_eq_thm0[RefPtr]:
   >- (
     rename1 `lookup left_id refs = SOME (ByteArray left_immutable left_bytes)`
     \\ drule_all memory_rel_ByteArray_IMP \\ strip_tac \\ gvs [word_bit]
-    \\ qpat_x_assum `∀i w. _ ⇒ memory_rel _ _ _ _ _ _ _ _ _` kall_tac
+    \\ qpat_x_assum `∀i w. _ ⇒ memory_rel _ _ _ _ _ _ _ _` kall_tac
     \\ Cases_on `left_immutable` \\ gvs []
     >- (
       Cases_on `right_cell` \\ gvs []
@@ -17249,9 +15662,9 @@ QED
 
 Resume word_eq_thm0[Block]:
   map_every qx_gen_tac
-    [`refs`,`left_ts`,`left_tag`,`left_fields`,`right_ts`,`right_tag`,`right_fields`]
+    [`refs`,`left_tag`,`left_fields`,`right_tag`,`right_fields`]
   \\ strip_tac
-  \\ map_every qx_gen_tac [`l`,`result`,`left_word`,`right_word`,`cost`]
+  \\ map_every qx_gen_tac [`l`,`ck`,`result`,`left_word`,`right_word`,`cost`]
   \\ strip_tac
   \\ Cases_on `isClos left_tag left_fields`
   \\ Cases_on `isClos right_tag right_fields` \\ gvs []
@@ -17264,14 +15677,14 @@ Resume word_eq_thm0[Block]:
     \\ dxrule memory_rel_swap \\ strip_tac
     \\ drule_all memory_rel_Block_IMP \\ strip_tac
     \\ gvs [word_bit, word_header_def])
-  \\ `vb_cmp_size refs (Block left_ts left_tag left_fields)
-      (Block right_ts right_tag right_fields) = SOME (cost,result)` by
+  \\ `vb_cmp_size refs (Block left_tag left_fields)
+      (Block right_tag right_fields) = SOME (cost,result)` by
     simp [Once vb_cmp_size_def]
   \\ Cases_on `left_word = right_word`
   >- (
     gvs [] \\ drule_all memory_rel_ptr_vb_eq \\ strip_tac
     \\ simp [Once word_eq_def, word_cmp_res_def])
-  \\ qpat_x_assum `vb_cmp_size _ (Block _ _ _) (Block _ _ _) = _` kall_tac
+  \\ qpat_x_assum `vb_cmp_size _ (Block _ _) (Block _ _) = _` kall_tac
   \\ Cases_on `left_tag = right_tag` \\ gvs []
   >- (
     Cases_on `LENGTH left_fields = LENGTH right_fields`
@@ -17301,23 +15714,23 @@ Resume word_eq_thm0[Block]:
       \\ gvs []
       \\ gvs [word_header_def, AllCaseEqs()]
       \\ drule_all memory_rel_Block_explode \\ strip_tac
-      \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ (_::_::_)` kall_tac
-      \\ `memory_rel c be ts refs sp st m dm
-          ((Block left_ts left_tag left_fields,Word left_word)::
+      \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ (_::_::_)` kall_tac
+      \\ `memory_rel c be refs sp st m dm
+          ((Block left_tag left_fields,Word left_word)::
            (eq_explode (right_addr + bytes_in_word) m dm right_fields ++ vars))` by (
-        qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ (_ ++ _)` mp_tac
+        qpat_x_assum `memory_rel _ _ _ _ _ _ _ (_ ++ _)` mp_tac
         \\ match_mp_tac memory_rel_rearrange \\ rw [] \\ gvs [])
       \\ drule_all memory_rel_Block_explode \\ strip_tac
-      \\ qpat_x_assum `∀l' w1 w2. _`
-        (qspecl_then [`l-1`,`left_addr + bytes_in_word`,`right_addr + bytes_in_word`]
-          mp_tac)
+      \\ qpat_x_assum `∀l' ck' w1 w2. _`
+        (qspecl_then [`l-1`,`ck`,`left_addr + bytes_in_word`,
+                      `right_addr + bytes_in_word`] mp_tac)
       \\ impl_tac
       >- (
         simp [APPEND_ASSOC]
         \\ fs [LEFT_ADD_DISTRIB] \\ decide_tac)
       \\ disch_then (qx_choose_then `remaining_clock`
         (qx_choose_then `remaining_stack` strip_assume_tac))
-      \\ simp [Once word_eq_def, word_header_def, vs_depth_def]
+      \\ simp [Once word_eq_def, word_header_def]
       \\ `0 < dimword (:'a)` by simp []
       \\ fs [LEFT_ADD_DISTRIB] \\ decide_tac)
     \\ `arch_width_bits c.arch_width = dimindex (:'a) ∧
@@ -17450,14 +15863,14 @@ QED
 Resume word_eq_thm0[Cons]:
   map_every qx_gen_tac [`refs`,`left_val`,`left_tail`,`right_val`,`right_tail`]
   \\ strip_tac
-  \\ map_every qx_gen_tac [`l`,`result`,`left_addr`,`right_addr`,`cost`]
+  \\ map_every qx_gen_tac [`l`,`ck`,`result`,`left_addr`,`right_addr`,`cost`]
   \\ strip_tac \\ gvs [eq_assum_def, eq_explode_def]
   \\ qpat_x_assum `vb_cmp_size_list _ (_::_) (_::_) = _` mp_tac
   \\ namedCases_on `vb_cmp_size refs left_val right_val` ["", "head_comparison"]
   \\ simp [Once vb_cmp_size_def]
   \\ PairCases_on `head_comparison`
   \\ rename1 `vb_cmp_size refs left_val right_val = SOME (head_cost,head_result)`
-  \\ `memory_rel c be ts refs sp st m dm
+  \\ `memory_rel c be refs sp st m dm
       ((left_val,m left_addr)::(right_val,m right_addr)::vars)` by (
     irule memory_rel_rearrange \\ goal_assum (drule_at Any)
     \\ rw [] \\ gvs [])
@@ -17466,7 +15879,7 @@ Resume word_eq_thm0[Cons]:
     irule memory_rel_do_cmp_Word \\ goal_assum (drule_at Any)
     \\ map_every qexists_tac [`head_result`,`right_val`] \\ simp [])
   \\ rename1 `m left_addr = Word left_word`
-  \\ `memory_rel c be ts refs sp st m dm [(right_val,m right_addr)]` by (
+  \\ `memory_rel c be refs sp st m dm [(right_val,m right_addr)]` by (
     irule memory_rel_rearrange \\ goal_assum (drule_at Any)
     \\ rw [] \\ gvs [])
   \\ `∃word. m right_addr = Word word` by (
@@ -17478,40 +15891,32 @@ Resume word_eq_thm0[Cons]:
   \\ `1 < dimword (:'a)` by gvs [good_dimindex_def, dimword_def]
   \\ `head_cost * dimword (:'a) < l - 1` by (
     gvs [LEFT_ADD_DISTRIB, RIGHT_ADD_DISTRIB] \\ decide_tac)
-  \\ qpat_x_assum `∀l' w1 w2. _ ⇒ ∃l1 ck1. word_eq _ _ _ _ _ _ _ _ = _ ∧ _`
-    (qspecl_then [`l-1`,`left_word`,`right_word`] mp_tac)
+  \\ qpat_x_assum `∀l' ck' w1 w2. _ ⇒ ∃l1 ck1. word_eq _ _ _ _ _ _ _ _ = _ ∧ _`
+    (qspecl_then [`l-1`,`ck-1`,`left_word`,`right_word`] mp_tac)
   \\ simp []
   \\ disch_then (qx_choosel_then [`head_clock`,`head_stack`] strip_assume_tac)
-  \\ drule_then (qspecl_then
-    [`vs_depth_list left_tail - 1`,`vs_depth_list right_tail - 1`]
-    strip_assume_tac) (CONJUNCT1 word_eq_min_max_clock)
   >- (
     rename1 `vb_cmp_size_list refs left_tail right_tail = SOME (tail_cost,result)`
     \\ `tail_cost * dimword (:'a) < head_clock - 1` by (
       gvs [LEFT_ADD_DISTRIB, RIGHT_ADD_DISTRIB] \\ decide_tac)
     \\ `1 < head_clock` by decide_tac
-    \\ `memory_rel c be ts refs sp st m dm
+    \\ `memory_rel c be refs sp st m dm
         (eq_explode (left_addr + bytes_in_word) m dm left_tail ++
          eq_explode (right_addr + bytes_in_word) m dm right_tail ++ vars)` by (
-      qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ (_::(_ ++ _))` mp_tac
+      qpat_x_assum `memory_rel _ _ _ _ _ _ _ (_::(_ ++ _))` mp_tac
       \\ match_mp_tac memory_rel_rearrange \\ rw [] \\ gvs [])
-    \\ qpat_x_assum `∀l' w1 w2. _ ⇒ ∃l1 ck1. word_eq_list _ _ _ _ _ _ _ _ _ = _ ∧ _`
-      (qspecl_then [`head_clock-1`,`left_addr+bytes_in_word`,`right_addr+bytes_in_word`]
-        mp_tac)
+    \\ qpat_x_assum `∀l' ck' w1 w2. _ ⇒ ∃l1 ck1. word_eq_list _ _ _ _ _ _ _ _ _ = _ ∧ _`
+      (qspecl_then [`head_clock-1`,`ck`,`left_addr+bytes_in_word`,
+                    `right_addr+bytes_in_word`] mp_tac)
     \\ simp []
     \\ disch_then (qx_choosel_then [`tail_clock`,`tail_stack`] strip_assume_tac)
-    \\ drule_then (qspecl_then
-      [`vs_depth left_val + 1`,`vs_depth right_val + 1`]
-      strip_assume_tac) (CONJUNCT2 word_eq_min_max_clock)
     \\ once_rewrite_tac [word_eq_def]
-    \\ gvs [last (CONJUNCTS vs_depth_def), MIN_SUB, MAX_SUB, MAX_COMM,
-            ADD1, word_add_n2w, word_cmp_res_eq_one]
+    \\ gvs [ADD1, word_add_n2w, word_cmp_res_eq_one]
     \\ once_rewrite_tac [GSYM word_add_n2w] \\ gvs []
     \\ gvs [good_dimindex_def, dimword_def, LEFT_ADD_DISTRIB, RIGHT_ADD_DISTRIB]
     \\ decide_tac)
   \\ once_rewrite_tac [word_eq_def]
-  \\ gvs [last (CONJUNCTS vs_depth_def), MIN_SUB, MAX_SUB, ADD1, word_add_n2w,
-          word_cmp_res_eq_one]
+  \\ gvs [ADD1, word_add_n2w, word_cmp_res_eq_one]
   \\ assume_tac ZERO_LT_dimword
   \\ gvs [LEFT_ADD_DISTRIB, RIGHT_ADD_DISTRIB] \\ decide_tac
 QED
@@ -17519,55 +15924,23 @@ QED
 Finalise word_eq_thm0;
 
 Theorem word_eq_thm:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((v1,Word w1)::(v2,Word w2:'a word_loc)::vars) /\
     do_cmp refs v1 v2 = Cmp_val b /\ good_dimindex (:'a) ==>
     ?res l1 ck1.
        word_eq c st dm m (MustTerminate_limit (:'a) - 1)
-         (MIN (vs_depth v1) (vs_depth v2)) w1 w2 = SOME (res,l1,ck1) /\
+         (MustTerminate_limit (:'a)) w1 w2 = SOME (res,l1,ck1) /\
        res = word_cmp_res b 0
 Proof
   rw []
   \\ drule do_cmp_IMP_vb_cmp_size \\ strip_tac
   \\ imp_res_tac memory_rel_limit
   \\ drule (word_eq_thm0 |> CONJUNCT1)
-  \\ fs []
-  \\ disch_then $ qspec_then `MustTerminate_limit (:α) - 1` mp_tac
+  \\ disch_then drule
+  \\ disch_then (qspecl_then [`MustTerminate_limit (:α) - 1`,
+                               `MustTerminate_limit (:α)`] mp_tac)
   \\ impl_tac >- gvs [dimword_def, good_dimindex_def]
   \\ strip_tac \\ rw []
-QED
-
-Theorem vs_depth_le_v_depth[local]:
-  (∀v. vs_depth v ≤ v_depth v) ∧
-  (∀vs. vs_depth_list vs ≤ (if NULL vs then 0 else 1) + MAX_LIST (MAP v_depth vs))
-Proof
-  ho_match_mp_tac vs_depth_ind
-  \\ simp [vs_depth_def, MAX_LIST_def, SF ETA_ss]
-  \\ rw []
-  \\ `vs_depth_list vs ≤ MAX_LIST (MAP v_depth vs) + 1` by (Cases_on `NULL vs` \\ gvs [])
-  \\ `MAX_LIST (MAP v_depth vs) ≤ MAX (v_depth v) (MAX_LIST (MAP v_depth vs))`
-       by simp [MAX_DEF]
-  \\ intLib.ARITH_TAC
-QED
-
-Theorem memory_rel_v_depth_limit[local]:
-  memory_rel c be ts refs sp st m dm ((v1,w1:'a word_loc)::vars) ∧
-  good_dimindex (:'a) ⇒
-  v_depth v1 ≤ dimword (:'a)
-Proof
-  rw []
-  \\ `memory_rel c be ts refs sp st m dm [(v1,w1)]`
-       by (qhdtm_x_assum `memory_rel` mp_tac
-           \\ match_mp_tac memory_rel_rearrange \\ rw [])
-  \\ `elements_list [v1]` by simp []
-  \\ qpat_x_assum `memory_rel c be ts refs sp st m dm ((v1,w1)::vars)` kall_tac
-  \\ rpt_drule memory_rel_depth_limit
-  \\ simp []
-  \\ disch_then (qx_choose_then `ls` strip_assume_tac)
-  \\ rpt_drule memory_rel_elements_list_distinct \\ strip_tac
-  \\ rpt_drule memory_rel_elements_list_words \\ strip_tac
-  \\ gvs [MAP_TL]
-  \\ rpt_drule word_list_limit \\ strip_tac
 QED
 
 Definition word_ptr_eq_def:
@@ -17579,31 +15952,13 @@ Definition word_ptr_eq_def:
 End
 
 Theorem word_ptr_eq_thm:
-  memory_rel c be ts refs sp st m dm
+  memory_rel c be refs sp st m dm
     ((v1,Word w1)::(v2,Word w2:'a word_loc)::vars) ∧
   do_cmp refs v1 v2 = Cmp_val b ∧ good_dimindex (:'a) ⇒
   (word_ptr_eq c m dm st w1 w2 ⇔ b = 0)
 Proof
   rw []
-  \\ drule_all word_eq_thm
-  \\ disch_then (qx_choosel_then [`res`,`l1`,`ck1`] strip_assume_tac)
-  \\ `v_depth v1 ≤ dimword (:'a)` by (drule_all memory_rel_v_depth_limit \\ simp [])
-  \\ `vs_depth v1 ≤ dimword (:'a)` by (
-    irule LESS_EQ_TRANS \\ qexists_tac `v_depth v1`
-    \\ simp [cj 1 vs_depth_le_v_depth])
-  \\ `MIN (vs_depth v1) (vs_depth v2) ≤ MustTerminate_limit (:'a)` by
-       (rw [MIN_DEF, MustTerminate_limit_def] \\ intLib.ARITH_TAC)
-  \\ drule (cj 1 word_eq_add_clock)
-  \\ disch_then (qspec_then
-        `MustTerminate_limit (:'a) - MIN (vs_depth v1) (vs_depth v2)` assume_tac)
-  \\ `word_eq c st dm m (MustTerminate_limit (:'a) - 1)
-        (MustTerminate_limit (:'a)) w1 w2 =
-      SOME (res,l1,ck1 + (MustTerminate_limit (:'a) -
-                         MIN (vs_depth v1) (vs_depth v2)))` by (
-    `MIN (vs_depth v1) (vs_depth v2) +
-      (MustTerminate_limit (:'a) - MIN (vs_depth v1) (vs_depth v2)) =
-      MustTerminate_limit (:'a)` by simp []
-    \\ fs [])
+  \\ drule_all word_eq_thm \\ strip_tac
   \\ `w1 = w2 ⇒ b = 0` by
        (strip_tac \\ gvs [] \\ drule_all memory_rel_ptr_eq \\ simp [])
   \\ simp [word_ptr_eq_def, word_cmp_res_eq_one]
@@ -17643,7 +15998,7 @@ Definition bignum_words_def:
 End
 
 Theorem memory_rel_Number_const_test:
-   memory_rel c be ts refs sp st m dm ((Number i,Word (w:'a word))::vars) /\
+   memory_rel c be refs sp st m dm ((Number i,Word (w:'a word))::vars) /\
     good_dimindex (:'a) ==>
     if small_int (dimindex (:'a)) j then
       (Smallnum j = w <=> i = j)
@@ -17712,7 +16067,7 @@ Proof
 QED
 
 Theorem memory_rel_Word64_const_test:
-  memory_rel c be ts refs sp st m dm ((Word64 i,v)::vars) /\
+  memory_rel c be refs sp st m dm ((Word64 i,v)::vars) /\
   good_dimindex (:'a) ==>
     ∃(w:'a word) a words h.
       v = Word w ∧ get_real_addr c st w = SOME a ∧
@@ -17866,7 +16221,7 @@ Proof
 QED
 
 Theorem memory_rel_String_const_test:
-  memory_rel c be ts refs sp st m dm ((RefPtr bl i,v)::vars) /\
+  memory_rel c be refs sp st m dm ((RefPtr bl i,v)::vars) /\
   lookup i refs = SOME (ByteArray T other) /\
   good_dimindex (:'a) ==>
   let t = implode (MAP (CHR o w2n) other) in
@@ -17988,12 +16343,12 @@ Proof
 QED
 
 Theorem memory_rel_Number_single_mul:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((Number i1,Word (w1:'a word))::(Number i2,Word w2)::vars) /\
     good_dimindex(:'a) ==>
       let (lw,hw) = single_mul w1 w2 0w in
         (hw || ((w1 || w2) && 1w)) = 0w ==>
-        memory_rel c be ts refs sp st m dm ((Number (i1 * i2),Word (lw >>> 1))::vars)
+        memory_rel c be refs sp st m dm ((Number (i1 * i2),Word (lw >>> 1))::vars)
 Proof
   Cases_on `i2 = 0` \\ fs []
   \\ rpt strip_tac \\ fs [word_or_eq_0,word_bit_or]
@@ -18028,7 +16383,7 @@ Proof
   THEN1 (fs [word_bit_or] \\fs [word_bit_def])
   \\ strip_tac \\ rveq \\ fs []
   \\ rpt_drule memory_rel_Number_IMP
-  \\ qpat_x_assum `memory_rel c be ts refs sp st m dm _` kall_tac
+  \\ qpat_x_assum `memory_rel c be refs sp st m dm _` kall_tac
   \\ qpat_x_assum `small_int (dimindex (:'a)) i2` mp_tac
   \\ rpt_drule memory_rel_Number_IMP
   \\ rw [] \\ fs []
@@ -18090,7 +16445,7 @@ Proof
 QED
 
 Theorem memory_rel_bounds_check:
-   memory_rel c be ts refs sp st m dm ((Number i1,Word (w1:'a word))::vars) /\
+   memory_rel c be refs sp st m dm ((Number i1,Word (w1:'a word))::vars) /\
     small_int (dimindex (:'a)) (& n) /\ good_dimindex (:'a) ==>
     (word_ror w1 1 <+ n2w n <=> 0 <= i1 /\ i1 < & n) /\
     (word_ror w1 1 <=+ n2w n <=> 0 <= i1 /\ i1 <= & n)
@@ -18156,11 +16511,11 @@ Proof
 QED
 
 Theorem memory_rel_ByteArray_IMP_store:
-   memory_rel c be ts refs sp st m dm ((RefPtr bl p,Word (w:'a word))::vars) ∧
+   memory_rel c be refs sp st m dm ((RefPtr bl p,Word (w:'a word))::vars) ∧
     lookup p refs = SOME (ByteArray fl vals) ∧ good_dimindex (:α) /\
     get_real_addr c st w = SOME a /\ i < LENGTH vals ==>
     ?m1. mem_store_byte_aux m dm be (a + bytes_in_word + n2w i) b = SOME m1 /\
-         memory_rel c be ts (insert p (ByteArray fl (LUPDATE b i vals)) refs) sp st m1 dm
+         memory_rel c be (insert p (ByteArray fl (LUPDATE b i vals)) refs) sp st m1 dm
            ((RefPtr bl p,Word (w:'a word))::vars)
 Proof
   rw [] \\ rpt_drule memory_rel_ByteArray_IMP
@@ -18245,7 +16600,7 @@ End
 
 Theorem word_copy_fwd_thm:
    !n xp yp ys ys1 m.
-      memory_rel c be ts (insert p2 (ByteArray fl_ys ys) refs)
+      memory_rel c be (insert p2 (ByteArray fl_ys ys) refs)
         sp st m dm ((RefPtr bl1 p1,v1)::(RefPtr bl2 p2,v2)::vars) /\
       lookup p1 refs = SOME (ByteArray fl_xs xs) /\
       list_copy_fwd n xp xs yp ys = SOME ys1 /\
@@ -18256,7 +16611,7 @@ Theorem word_copy_fwd_thm:
         get_real_addr c st w2 = SOME a2 /\
         word_copy_fwd be (n2w n) (a1 + bytes_in_word + n2w xp)
           (a2 + bytes_in_word + n2w yp) m dm = SOME m1 /\
-        memory_rel c be ts (insert p2 (ByteArray fl_ys ys1) refs)
+        memory_rel c be (insert p2 (ByteArray fl_ys ys1) refs)
           sp st m1 dm ((RefPtr bl1 p1,v1)::(RefPtr bl2 p2,v2)::vars)
 Proof
   completeInduct_on `n` \\ fs [PULL_FORALL,AND_IMP_INTRO]
@@ -18338,7 +16693,7 @@ QED
 
 Theorem word_copy_fwd_alias_thm:
    !n xp yp ys ys1 m.
-      memory_rel c be ts (insert p2 (ByteArray fl_ys ys) refs)
+      memory_rel c be (insert p2 (ByteArray fl_ys ys) refs)
         sp st m dm ((RefPtr bl p2,v2)::vars) /\
       list_copy_fwd_alias n xp yp ys = SOME ys1 /\
       good_dimindex (:'a) /\ n < dimword (:'a) ==>
@@ -18347,7 +16702,7 @@ Theorem word_copy_fwd_alias_thm:
         get_real_addr c st w2 = SOME a2 /\
         word_copy_fwd be (n2w n) (a2 + bytes_in_word + n2w xp)
           (a2 + bytes_in_word + n2w yp) m dm = SOME m1 /\
-        memory_rel c be ts (insert p2 (ByteArray fl_ys ys1) refs)
+        memory_rel c be (insert p2 (ByteArray fl_ys ys1) refs)
           sp st m1 dm ((RefPtr bl p2,v2)::vars)
 Proof
   completeInduct_on `n` \\ fs [PULL_FORALL,AND_IMP_INTRO]
@@ -18498,7 +16853,7 @@ val list_copy_bwd_alias_def = list_copy_bwd_alias_def
 
 Theorem word_copy_bwd_thm:
    !n xp yp ys ys1 m.
-      memory_rel c be ts (insert p2 (ByteArray fl_ys ys) refs)
+      memory_rel c be (insert p2 (ByteArray fl_ys ys) refs)
         sp st m dm ((RefPtr bl1 p1,v1)::(RefPtr bl2 p2,v2)::vars) /\
       lookup p1 refs = SOME (ByteArray fl_xs xs) /\
       list_copy_bwd n xp xs yp ys = SOME ys1 /\
@@ -18509,7 +16864,7 @@ Theorem word_copy_bwd_thm:
         get_real_addr c st w2 = SOME a2 /\
         word_copy_bwd be (n2w n) (a1 + bytes_in_word + n2w xp)
           (a2 + bytes_in_word + n2w yp) m dm = SOME m1 /\
-        memory_rel c be ts  (insert p2 (ByteArray fl_ys ys1) refs)
+        memory_rel c be  (insert p2 (ByteArray fl_ys ys1) refs)
           sp st m1 dm ((RefPtr bl1 p1,v1)::(RefPtr bl2 p2,v2)::vars)
 Proof
   completeInduct_on `n` \\ fs [PULL_FORALL,AND_IMP_INTRO]
@@ -18607,7 +16962,7 @@ QED
 
 Theorem word_copy_bwd_alias_thm:
    !n xp yp ys ys1 m.
-      memory_rel c be ts (insert p2 (ByteArray fl_ys ys) refs)
+      memory_rel c be (insert p2 (ByteArray fl_ys ys) refs)
         sp st m dm ((RefPtr bl p2,v2)::vars) /\
       list_copy_bwd_alias n xp yp ys = SOME ys1 /\
       good_dimindex (:'a) /\ n < dimword (:'a) ==>
@@ -18616,7 +16971,7 @@ Theorem word_copy_bwd_alias_thm:
         get_real_addr c st w2 = SOME a2 /\
         word_copy_bwd be (n2w n) (a2 + bytes_in_word + n2w xp)
           (a2 + bytes_in_word + n2w yp) m dm = SOME m1 /\
-        memory_rel c be ts (insert p2 (ByteArray fl_ys ys1) refs)
+        memory_rel c be (insert p2 (ByteArray fl_ys ys1) refs)
           sp st m1 dm ((RefPtr bl p2,v2)::vars)
 Proof
   completeInduct_on `n` \\ fs [PULL_FORALL,AND_IMP_INTRO]
@@ -18939,7 +17294,7 @@ QED
 
 Theorem word_copy_array_thm:
    !n xp yp xs ys ys1 m.
-      memory_rel c be ts refs sp st m dm ((RefPtr bl1 p1,v1)::(RefPtr bl2 p2,v2)::vars) /\
+      memory_rel c be refs sp st m dm ((RefPtr bl1 p1,v1)::(RefPtr bl2 p2,v2)::vars) /\
       lookup p1 refs = SOME (ByteArray fl_xs xs) /\
       lookup p2 refs = SOME (ByteArray fl_ys ys) /\
       copy_array (xs, &xp) (& n) (SOME (ys, &yp)) = SOME ys1 /\
@@ -18950,7 +17305,7 @@ Theorem word_copy_array_thm:
         get_real_addr c st w2 = SOME a2 /\
         word_copy_array be (n2w n) (a1 + bytes_in_word) (n2w xp)
           (a2 + bytes_in_word) (n2w yp) m dm = SOME m1 /\
-        memory_rel c be ts (insert p2 (ByteArray fl_ys ys1) refs)
+        memory_rel c be (insert p2 (ByteArray fl_ys ys1) refs)
           sp st m1 dm ((RefPtr bl1 p1,v1)::(RefPtr bl2 p2,v2)::vars)
 Proof
   rw [] \\ drule list_copy_thm
@@ -18963,7 +17318,7 @@ Proof
     \\ drule memory_rel_swap \\ strip_tac
     \\ rpt_drule memory_rel_ByteArray_IMP \\ strip_tac
     \\ fs [good_dimindex_def,dimword_def] \\ rfs [])
-  \\ `memory_rel c be ts (insert p2 (ByteArray fl_ys ys) refs) sp st m dm
+  \\ `memory_rel c be (insert p2 (ByteArray fl_ys ys) refs) sp st m dm
         ((RefPtr bl1 p1,v1)::(RefPtr bl2 p2,v2)::vars)` by
    (qsuff_tac `insert p2 (ByteArray fl_ys ys) refs = refs` \\ fs []
     \\ fs [fmap_EXT,EXTENSION,lookup_def,insert_unchanged])
@@ -18988,7 +17343,7 @@ QED
 
 Theorem word_copy_array_alias_thm:
    !n xp yp ys ys1 m.
-      memory_rel c be ts refs sp st m dm ((RefPtr bl p2,v2)::vars) /\
+      memory_rel c be refs sp st m dm ((RefPtr bl p2,v2)::vars) /\
       lookup p2 refs = SOME (ByteArray fl_ys ys) /\
       copy_array (ys, &xp) (& n) (SOME (ys, &yp)) = SOME ys1 /\
       good_dimindex (:'a) ==>
@@ -18997,7 +17352,7 @@ Theorem word_copy_array_alias_thm:
         get_real_addr c st w2 = SOME a2 /\
         word_copy_array be (n2w n) (a2 + bytes_in_word) (n2w xp)
           (a2 + bytes_in_word) (n2w yp) m dm = SOME m1 /\
-        memory_rel c be ts (insert p2 (ByteArray fl_ys ys1) refs)
+        memory_rel c be (insert p2 (ByteArray fl_ys ys1) refs)
           sp st m1 dm ((RefPtr bl p2,v2)::vars)
 Proof
   rw [] \\ drule list_copy_alias_thm
@@ -19008,7 +17363,7 @@ Proof
   \\ `LENGTH ys < dimword (:'a)` by
    (rpt_drule memory_rel_ByteArray_IMP \\ strip_tac
     \\ fs [good_dimindex_def,dimword_def] \\ rfs [])
-  \\ `memory_rel c be ts (insert p2 (ByteArray fl_ys ys) refs) sp st m dm
+  \\ `memory_rel c be (insert p2 (ByteArray fl_ys ys) refs) sp st m dm
         ((RefPtr bl p2,v2)::vars)` by
    (qsuff_tac `insert p2 (ByteArray fl_ys ys) refs = refs` \\ fs []
     \\ fs [fmap_EXT,EXTENSION,lookup_insert,insert_unchanged]
@@ -19062,7 +17417,7 @@ val memory_rel_copy_array_NONE_lemma =
        LET_THM,LUPDATE_REPLICATE]
 
 Theorem memory_rel_copy_array_NONE:
-   memory_rel c be ts refs sp st m dm ((RefPtr bl p1,v1:'a word_loc)::vars) ∧
+   memory_rel c be refs sp st m dm ((RefPtr bl p1,v1:'a word_loc)::vars) ∧
     new ∉ (domain refs) ∧
     lookup p1 refs = SOME (ByteArray fl_xs xs) /\
     copy_array (xs, &xp) (& n) NONE = SOME ys /\
@@ -19080,7 +17435,7 @@ Theorem memory_rel_copy_array_NONE:
              REPLICATE (byte_len (dimindex (:α)) n) (Word 0w)) m dm = SOME m1 /\
       word_copy_fwd be (n2w n) (a1 + bytes_in_word + n2w xp)
         (a2 + bytes_in_word) m1 dm = SOME m2 /\
-      memory_rel c be ts (insert new (ByteArray fl ys) refs)
+      memory_rel c be (insert new (ByteArray fl ys) refs)
        (sp − (byte_len (dimindex (:α)) n + 1))
        (st |+ (NextFree,
                Word (free + bytes_in_word * n2w (byte_len (dimindex (:α)) n + 1)))) m2 dm
@@ -19138,10 +17493,10 @@ QED
 
 Theorem memory_rel_write_bytearray_lemma[local]:
   ∀rest bytes bytes0 m refs.
-    memory_rel c be stm refs sp st m dm ((RefPtr b n,Word (w:'a word))::vs) ∧
+    memory_rel c be refs sp st m dm ((RefPtr b n,Word (w:'a word))::vs) ∧
     lookup n refs = SOME (ByteArray F (bytes0 ++ rest)) ∧ LENGTH bytes = LENGTH bytes0 ∧
     get_real_simple_addr c st w = SOME a ∧ good_dimindex (:'a) ⇒
-    memory_rel c be stm (insert n (ByteArray F (bytes ++ rest)) refs) sp st
+    memory_rel c be (insert n (ByteArray F (bytes ++ rest)) refs) sp st
       (write_bytearray (a + bytes_in_word) bytes m dm be)
       dm ((RefPtr b n,Word w)::vs)
 Proof
@@ -19178,12 +17533,12 @@ Theorem memory_rel_write_bytearray =
   memory_rel_write_bytearray_lemma |> Q.SPEC ‘[]’ |> SRULE [] |> SPEC_ALL;
 
 Theorem memory_rel_space_max:
-   memory_rel c be ts refs old_sp st m dm vars ==>
+   memory_rel c be refs old_sp st m dm vars ==>
     ?next_free trig_gc sp.
       FLOOKUP st NextFree = SOME (Word next_free) /\
       FLOOKUP st TriggerGC = SOME (Word trig_gc) /\
       trig_gc - next_free = bytes_in_word * n2w sp :'a word /\ old_sp <= sp /\
-      memory_rel c be ts refs sp st m dm vars /\
+      memory_rel c be refs sp st m dm vars /\
       (good_dimindex (:'a) ==> (dimindex (:α) DIV 8) * sp < dimword (:'a))
 Proof
   fs [memory_rel_def,heap_in_memory_store_def] \\ strip_tac \\ fs []
@@ -19318,143 +17673,6 @@ Proof
   \\ fs [AC STAR_COMM STAR_ASSOC, ptr_bits_lemma]
 QED
 
-Theorem bind_each_eq_tf:
-  ∀k tf ts n i x.
-    (∀t. t ∈ FDOM tf ⇒ t < ts) ∧ x < ts
-    ⇒ bind_each tf ts n i k ' x = tf ' x
-Proof
-  Induct
-  \\ rw [bind_each_def,FAPPLY_FUPDATE_THM]
-  \\ first_x_assum ho_match_mp_tac
-  \\ rw [] \\ first_x_assum drule
-  \\ rw []
-QED
-
-Theorem bind_each_FDOM:
-  ∀n tf ts k i.
-   FDOM (bind_each tf ts k i n) = FDOM tf ∪ { x | ts ≤ x ∧ x < ts + n}
-Proof
- Induct \\ rw [bind_each_def,Once INSERT_SING_UNION]
- \\ qmatch_goalsub_abbrev_tac `_ ∪ (_ ∪ s1) = _ ∪ s2`
- \\ `s2 = {ts}  ∪ s1`
-    suffices_by  metis_tac [UNION_ASSOC,UNION_COMM]
- \\ ONCE_REWRITE_TAC [GSYM INSERT_SING_UNION]
- \\ UNABBREV_ALL_TAC \\ rw [INSERT_DEF,FUN_EQ_THM]
-QED
-
-Theorem bind_each_eq_tf_FDOM:
-  ∀k tf ts n i x.
-    (∀t. t ∈ FDOM tf ⇒ t < ts) ∧ x < ts ∧ x ∈ FDOM (bind_each tf ts n i k)
-    ⇒  x ∈ FDOM tf
-Proof
-  rw [bind_each_FDOM] \\  fs []
-QED
-
-Theorem bind_each_eq_lt_FAPPLY:
-  ∀n tf ts k i x.
-   bind_each tf ts k i n ' x < k
-   ⇒ bind_each tf ts k i n ' x = tf ' x
-Proof
-  Induct
-  \\ rw [bind_each_def]
-  \\ Cases_on `x = ts`
-  \\ fs [bind_each_def,FAPPLY_FUPDATE_THM]
-QED
-
-Theorem bind_each_eq_lt_FDOM:
-  ∀n tf ts k i x.
-   x ∈ FDOM (bind_each tf ts k i n)
-   ∧ bind_each tf ts k i n ' x < k
-   ⇒ x ∈ FDOM tf
-Proof
-  Induct \\ rw [bind_each_def,FAPPLY_FUPDATE_THM]
-  \\ first_x_assum ho_match_mp_tac
-  \\ asm_exists_tac
-  \\ rw []
-QED
-
-Theorem bind_each_eq_gt_FAPPLY:
-  ∀n tf ts k i x.
-   i*n + k < bind_each tf ts k i n ' x
-   ⇒ bind_each tf ts k i n ' x = tf ' x
-Proof
-  Induct
-  \\ rw [bind_each_def]
-  \\ Cases_on `x = ts`
-  \\ fs [bind_each_def,FAPPLY_FUPDATE_THM]
-  \\ first_x_assum ho_match_mp_tac
-  \\ rw []
-  \\ `i + (k + i * n) = k + i * SUC n` suffices_by rw []
-  \\ rw [MULT_SUC]
-QED
-
-Theorem bind_each_eq_gt_FDOM:
-  ∀n tf ts k i x.
-   x ∈ FDOM (bind_each tf ts k i n)
-   ∧ i*n + k < bind_each tf ts k i n ' x
-   ⇒ x ∈ FDOM tf
-Proof
-  Induct \\ rw [bind_each_def,FAPPLY_FUPDATE_THM]
-  \\ first_x_assum ho_match_mp_tac
-  \\ asm_exists_tac
-  \\ rw []
-  \\ `i + (k + i * n) = k + i * SUC n` suffices_by rw []
-  \\ rw [MULT_SUC]
-QED
-
-Theorem bind_each_eq_ge_FDOM:
-  ∀n tf ts k i x.
-   x ∈ FDOM (bind_each tf ts k i n)
-   ∧ i*n + k ≤ bind_each tf ts k i n ' x
-   ∧ i ≠ 0
-   ⇒ x ∈ FDOM tf
-Proof
-  Induct \\ rw [bind_each_def,FAPPLY_FUPDATE_THM]
-  \\ first_x_assum ho_match_mp_tac >- fs [MULT_SUC]
-  \\ asm_exists_tac
-  \\ rw []
-  \\ `i + (k + i * n) = k + i * SUC n` suffices_by rw []
-  \\ rw [MULT_SUC]
-QED
-
-Theorem bind_each_fdom_limit:
-  ∀k tf ts n i x.
-    (∀t. t ∈ FDOM tf ⇒ t < ts) ∧ ts + k < x
-    ⇒ x ∉ FDOM (bind_each tf ts n i k)
-Proof
-  Induct \\ rw [bind_each_def]
-  >- (CCONTR_TAC \\ fs [] \\ first_x_assum drule \\ rw [])
-  \\ first_x_assum ho_match_mp_tac
-  \\ rw [] \\ RES_TAC \\ rw []
-QED
-
-Theorem bind_each_FUPDATE:
-  ∀n i tf ts1 ts2 k1 k2.
-   ts1 < ts2 ∧ k1 < k2
-   ⇒ bind_each (tf |+ (ts1,k1)) ts2 k2 i n = bind_each tf ts2 k2 i n |+ (ts1,k1)
-Proof
-  Induct \\ rw [bind_each_def]
-  \\ qmatch_goalsub_abbrev_tac `f1 |+ _ |+ _`
-  \\ ho_match_mp_tac FUPDATE_COMMUTES
-  \\ rw []
-QED
-
-Theorem bind_each_MINUS:
-  ∀n tf ts x k1 k2 i.
-   (∀t. t ∈ FDOM tf ⇒ t < ts)
-   ∧ x ∈ { x | ts ≤ x ∧ x < ts + n}
-   ∧ k2 ≤ k1
-   ⇒ bind_each tf ts k1 i n ' x - k2 = bind_each tf ts (k1 - k2) i n ' x
-Proof
-  Induct \\ rw [bind_each_def]
-  \\ Cases_on `x = ts` >- (EVAL_TAC \\ rw [])
-  \\ rw [FAPPLY_FUPDATE_THM]
-  \\ first_x_assum ho_match_mp_tac
-  \\ rw []
-  \\ first_x_assum drule
-  \\ rw []
-QED
-
 Theorem isSomeDataElement_heap_lookup[allow_rebind]:
   ∀n a sp b.
    isSomeDataElement (heap_lookup n (a ++ [Unused sp] ++ b))
@@ -19481,321 +17699,8 @@ Proof
   \\ asm_exists_tac \\ rw []
 QED
 
-Theorem bind_each_isSomeDataElement:
-  ∀l tf ts x p k conf.
-   l ≠ []
-   ∧ x ∈ { x | ts ≤ x ∧ x < ts + (LENGTH l)}
-   ∧ (∀t. t ∈ FDOM tf ⇒ t < ts)
-   ⇒ isSomeDataElement (heap_lookup ((bind_each tf ts 0 3 (LENGTH l) ' x))
-                       (list_to_BlockReps conf p k l))
-Proof
-  Induct \\ rw []
-  \\ Cases_on `l` >- (EVAL_TAC \\ fs [])
-  \\ rw [bind_each_def]
-  \\ Cases_on `x = ts` >- (EVAL_TAC \\ rw[])
-  \\ first_x_assum (qspecl_then [`tf`,`ts + 1`,`x`,`p`,`k`,`conf`] mp_tac)
-  \\ impl_tac
-  >- (fs [] \\ rw [] \\ rw []
-     \\ ho_match_mp_tac LESS_TRANS \\ qexists_tac `ts` \\ rw [])
-  \\ rw [bind_each_FUPDATE]
-  \\ fs [FAPPLY_FUPDATE_THM]
-  \\ every_case_tac
-  >- (fs [list_to_BlockReps_def
-        , BlockRep_def
-        , heap_lookup_def
-        , el_length_def]
-     \\ every_case_tac
-     \\ rw [heap_lookup_def,isSomeDataElement_def])
-  \\ rw [list_to_BlockReps_def,heap_lookup_def]
-  >- rw [isSomeDataElement_def,BlockRep_def]
-  >- (fs [el_length_def,BlockRep_def]
-     \\ `x ∉ FDOM tf` by (CCONTR_TAC \\ fs [] \\ first_x_assum drule \\ rw [])
-     \\ `x ∈ FDOM (bind_each tf (ts + 2) 6 3 (LENGTH t))`
-        by rw [bind_each_FDOM]
-     \\ drule bind_each_eq_lt_FDOM
-     \\ impl_tac \\ rw [])
-  \\ fs [el_length_def,BlockRep_def]
-  \\ qspecl_then [`LENGTH t`,`tf`,`ts+2`,`x`,`6`,`3`,`3`] mp_tac bind_each_MINUS
-  \\ impl_tac \\ rw []
-  >- (first_x_assum drule \\ rw [])
-  \\ fs [list_to_BlockReps_def]
-  \\ every_case_tac \\ fs [bind_each_def,BlockRep_def]
-  \\ fs [heap_lookup_def] \\ reverse every_case_tac
-  >- (fs [el_length_def]
-     \\ qmatch_goalsub_abbrev_tac `heap_lookup n1 (list_to_BlockReps _ _ k1 ls)`
-     \\ qmatch_asmsub_abbrev_tac `list_to_BlockReps conf p k2 _`
-     \\ ho_match_mp_tac isSomeDataElement_heap_lookup_eq
-     \\ asm_exists_tac \\ rw [])
-  \\ fs [isSomeDataElement_def,el_length_def]
-QED
-
-Theorem bind_each_eq_INJ:
-  ∀n x y tf ts k i.
-  bind_each tf ts k i n ' x = bind_each tf ts k i n ' y
-  ∧ i ≠ 0
-  ∧ x ∈ { x | ts ≤ x ∧ x < ts + n} ∧ x ∉ FDOM tf
-  ∧ y ∈ { x | ts ≤ x ∧ x < ts + n} ∧ y ∉ FDOM tf
-  ⇒ x = y
-Proof
-  Induct \\ rw [bind_each_def]
-  \\ fs [FAPPLY_FUPDATE_THM]
-  \\ every_case_tac \\ fs []
-  >- (qspecl_then [`n`,`tf`,`ts+1`,`i + k`,`i`,`y`] mp_tac bind_each_eq_lt_FDOM
-     \\ impl_tac \\ rw [] \\ fs [bind_each_FDOM])
-  >- (qspecl_then [`n`,`tf`,`ts+1`,`i + k`,`i`,`x`] mp_tac bind_each_eq_lt_FDOM
-     \\ impl_tac \\ rw [] \\ fs [bind_each_FDOM])
-  \\ first_x_assum ho_match_mp_tac
-  \\ map_every qexists_tac [`tf |+ (ts,k)`,`ts + 1`,`k+i`,`i`]
-  \\ rw [FAPPLY_FUPDATE_THM,bind_each_FUPDATE]
-QED
-
-Theorem all_ts_list_to_v_SUBSET:
-  ∀xs ts (refs: v ref num_map) t.
-   {x | ts <= x ∧ x < ts + LENGTH xs} ⊆ all_ts refs [list_to_v ts t xs]
-Proof
-  Induct \\ rw [list_to_v_def,all_ts_cons]
-  \\ fs [SUBSET_DEF]
-  \\ Cases_on `h` \\ rw [all_ts_cons_no_block]
-  \\ Cases_on `x = ts` \\ rw []
-  \\ rw [all_ts_cons]
-  \\ Cases_on `x = n0` \\ rw []
-  \\ rw [all_ts_append]
-QED
-
-Theorem all_ts_SUBSET_list_to_v:
-  !refs t xs stack ts.
-    all_ts refs (t::(xs ++ stack)) ⊆
-    all_ts refs (list_to_v ts t xs::stack)
-Proof
-  Induct_on `xs` \\ fs [list_to_v_def,all_ts_cons] \\ rw []
-  \\ pop_assum (qspecl_then [`refs`,`t`,`h::stack`,`ts+1`] mp_tac)
-  \\ fs [all_ts_def,SUBSET_DEF]
-  \\ simp [AC DISJ_COMM DISJ_ASSOC]
-  \\ rw []
-  \\ DISJ2_TAC
-  \\ first_x_assum match_mp_tac
-  \\ fs []
-  \\ metis_tac []
-QED
-
-Theorem new_all_ts_SUBSET_list_to_v:
-  !refs t xs stack ts.
-    {x | ts <= x ∧ x < ts + LENGTH xs} ⊆
-    all_ts refs (list_to_v ts t xs::stack)
-Proof
-  Induct_on `xs` \\ fs [list_to_v_def,all_ts_cons] \\ rw []
-  \\ pop_assum (qspecl_then [`refs`,`t`,`h::stack`,`ts+1`] mp_tac)
-  \\ fs [all_ts_def,SUBSET_DEF]
-  \\ ntac 2 strip_tac
-  \\ Cases_on `x = ts` \\ simp [ADD1]
-  \\ rw []
-  \\ `ts + 1 <= x` by fs []
-  \\ metis_tac []
-QED
-
-Theorem FDOM_bind_each_lemma:
-  !tf k ts h.
-    FDOM tf ⊆ {n | n < ts} ⇒
-    FDOM (bind_each tf ts h n k) ⊆ {n | n < ts + k}
-Proof
-  Induct_on `k` \\ fs [bind_each_def,ADD1] \\ rw []
-  \\ first_x_assum match_mp_tac
-  \\ fs [SUBSET_DEF] \\ rw [] \\ res_tac \\ fs []
-QED
-
-Theorem v_all_vs_list_to_v1:
-  ∀xs stack ts t t1 a1 xs1.
-    t1 < ts ∧
-    MEM (Block t1 a1 xs1) (v_all_vs (list_to_v ts t xs::stack)) ⇒
-      MEM (Block t1 a1 xs1) (v_all_vs (t::(xs++stack)))
-Proof
-  Induct \\ gvs [list_to_v_def, v_all_vs_def] \\ rw [] \\ gvs []
-  >- (
-    imp_res_tac MEM_v_all_vs_split \\ gvs []
-    >- simp [SF SFY_ss, MEM_v_all_vs_extend_hd, MEM_v_all_vs_extend_tl]
-    \\ last_x_assum $ drule_at_then (Pat `MEM _ _`) assume_tac \\ gvs []
-    \\ drule MEM_v_all_vs_split \\ gvs []
-    \\ strip_tac \\ gvs []
-    >- simp [SF SFY_ss, MEM_v_all_vs_extend_tl]
-    >- simp [SF SFY_ss, MEM_v_all_vs_extend_hd, MEM_v_all_vs_extend_append])
-  \\ gvs [SF SFY_ss, MEM_v_all_vs_extend_hd]
-QED
-
-Theorem blocks_unique_GT_ts:
-  blocks_unique ts (all_vs refs (t::(xs++stack))) ∧
-  t' ≥ ts ∧
-  xs1 ≠ [] ⇒
-    Block t' a1 xs1 ∉ all_vs refs (t::(xs ++ stack))
-Proof
-  rw []
-  \\ gvs [blocks_unique_def]
-  \\ spose_not_then assume_tac \\ gvs []
-  \\ first_x_assum drule \\ gvs []
-  \\ simp [SF SFY_ss] \\ metis_tac []
-QED
-
-Theorem Block_NOT_IN_all_vs:
-  ∀xs t t' a2 xs2 h stack refs.
-  Block t' a2 xs2 ∉ all_vs refs (t::h::(xs ++ stack)) ⇒
-    ∀m. m > 0 ⇒ ¬MEM (Block t' a2 xs2) (v_all_vs [list_to_v (t' + m) t xs])
-Proof
-  Induct \\ gvs []
-  >- (
-    simp [list_to_v_def, v_all_vs_def]
-    \\ rpt gen_tac
-    \\ rw [all_vs_def]
-    \\ spose_not_then assume_tac \\ gvs []
-    \\ imp_res_tac MEM_v_all_vs_extend_tl \\ gvs [])
-  \\ simp [list_to_v_def, v_all_vs_def]
-  \\ rw []
-  \\ ‘Block t' a2 xs2 ∉ all_vs refs (t::h::(xs ++ stack))’ by (
-    qpat_x_assum ‘Block _ a2 _ ∉ all_vs _ _’ mp_tac
-    \\ simp [all_vs_def]
-    \\ ntac 4 (
-      once_rewrite_tac [CONS_APPEND]
-      \\ once_rewrite_tac [v_all_vs_append]
-      \\ simp [v_all_vs_def]))
-  \\ last_x_assum drule
-  \\ disch_then $ qspec_then `m + 1` assume_tac \\ gvs []
-  \\ once_rewrite_tac [CONS_APPEND]
-  \\ once_rewrite_tac [v_all_vs_append]
-  \\ simp []
-  \\ qpat_x_assum ‘Block _ a2 _ ∉ all_vs _ _’ mp_tac
-  \\ simp [all_vs_def]
-  \\ ntac 2 (
-    once_rewrite_tac [CONS_APPEND]
-    \\ once_rewrite_tac [v_all_vs_append]
-    \\ simp [v_all_vs_def])
-QED
-
-Theorem v_all_vs_list_to_v2:
-  ∀xs t' a1 a2 xs1 xs2 ts t stack refs.
-  MEM (Block t' a1 xs1) (v_all_vs (list_to_v ts t xs::stack)) ∧
-  xs1 ≠ [] ∧
-  MEM (Block t' a2 xs2) (v_all_vs (list_to_v ts t xs::stack)) ∧
-  xs2 ≠ [] ∧
-  Block t' a1 xs1 ∉ all_vs refs (t::(xs ++ stack)) ∧
-  Block t' a2 xs2 ∉ all_vs refs (t::(xs ++ stack)) ⇒
-    a1 = a2 ∧ xs1 = xs2 ∧ t' < ts + LENGTH xs
-Proof
-  Induct \\ simp []
-  >- (
-    simp [list_to_v_def]
-    \\ rpt gen_tac \\ strip_tac
-    \\ gvs [all_vs_def])
-  \\ rpt gen_tac
-  \\ simp [list_to_v_def, v_all_vs_def]
-  \\ once_rewrite_tac [CONS_APPEND]
-  \\ once_rewrite_tac [v_all_vs_append]
-  \\ simp []
-  \\ strip_tac \\ gvs []
-  \\ TRY (
-    spose_not_then kall_tac
-    \\ qpat_x_assum `Block _ a1 xs1 ∉ _` mp_tac
-    \\ simp [all_vs_def]
-    \\ disj2_tac
-    \\ ntac 3 (
-      once_rewrite_tac [CONS_APPEND]
-      \\ once_rewrite_tac [v_all_vs_append]
-      \\ simp [])
-    \\ NO_TAC)
-  \\ TRY (
-    spose_not_then kall_tac
-    \\ qpat_x_assum `Block _ a2 xs2 ∉ _` mp_tac
-    \\ simp [all_vs_def]
-    \\ disj2_tac
-    \\ ntac 3 (
-      once_rewrite_tac [CONS_APPEND]
-      \\ once_rewrite_tac [v_all_vs_append]
-      \\ simp [])
-    \\ NO_TAC)
-  >- (
-    spose_not_then kall_tac
-    \\ qpat_x_assum `Block _ a2 _ ∉ all_vs _ _` assume_tac
-    \\ drule Block_NOT_IN_all_vs
-    \\ simp []
-    \\ qexists `1` \\ gvs [])
-  >- (
-    spose_not_then kall_tac
-    \\ qpat_x_assum `Block _ a1 _ ∉ all_vs _ _` assume_tac
-    \\ drule Block_NOT_IN_all_vs
-    \\ simp []
-    \\ qexists `1` \\ gvs [])
-  \\ simp [ADD1]
-  \\ `a1 = a2 ∧ xs1 = xs2 ∧ t' < (ts + 1) + LENGTH xs` suffices_by simp []
-  \\ last_x_assum irule \\ gvs []
-  \\ qexistsl [`refs`, `stack`, `t`]
-  \\ simp []
-  \\ conj_tac
-  >- (
-    qpat_x_assum `Block _ a1 _ ∉ _ _ _` mp_tac
-    \\ simp [all_vs_def]
-    \\ ntac 3 (
-      once_rewrite_tac [CONS_APPEND]
-      \\ once_rewrite_tac [v_all_vs_append]
-      \\ simp [v_all_vs_def]))
-  \\ conj_tac
-  >- (
-    qpat_x_assum `Block _ a2 _ ∉ _ _ _` mp_tac
-    \\ simp [all_vs_def]
-    \\ ntac 3 (
-      once_rewrite_tac [CONS_APPEND]
-      \\ once_rewrite_tac [v_all_vs_append]
-      \\ simp [v_all_vs_def]))
-  \\ conj_tac
-  >- (
-    qpat_x_assum `MEM (Block _ a1 _) _` mp_tac
-    \\ once_rewrite_tac [CONS_APPEND]
-    \\ once_rewrite_tac [v_all_vs_append]
-    \\ simp [v_all_vs_def])
-  \\ qpat_x_assum `MEM (Block _ a2 _) _` mp_tac
-  \\ once_rewrite_tac [CONS_APPEND]
-  \\ once_rewrite_tac [v_all_vs_append]
-  \\ simp [v_all_vs_def]
-QED
-
-Theorem blocks_unique_cons_multi:
-  blocks_unique ts (all_vs refs (t::(xs ++ stack))) ⇒
-    blocks_unique (ts + LENGTH xs) (all_vs refs (list_to_v ts t xs::stack))
-Proof
-  rw []
-  \\ simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac
-  \\ simp [all_vs_def]
-  \\ Cases_on `t' < ts` \\ gvs []
-  >- (
-    gvs [blocks_unique_def]
-    \\ strip_tac \\ gvs []
-    \\ (
-      imp_res_tac v_all_vs_list_to_v1 \\ gvs []
-      \\ `a1 = a2 ∧ xs1 = xs2 ∧ t' < ts` suffices_by gvs []
-      \\ last_x_assum irule \\ gvs []
-      \\ simp [all_vs_def]
-      \\ simp [SF SFY_ss]))
-  \\ gvs [NOT_LESS]
-  \\ `t' ≥ ts` by gvs [] \\ gvs []
-  \\ strip_tac \\ gvs []
-  >>~- ([`MEM (Block t' a2 xs2) (v_all_vs (list_to_v ts t xs::stack))`],
-    TRY (
-      rename1 `MEM (Block _ a1 xs1) (v_all_vs _)`
-      \\ spose_not_then kall_tac
-      \\ imp_res_tac blocks_unique_GT_ts
-      \\ first_x_assum $ qspec_then `a1` assume_tac \\ gvs []
-      \\ gvs [all_vs_def]
-      \\ metis_tac [])
-    \\ imp_res_tac blocks_unique_GT_ts
-    \\ first_x_assum $ qspec_then `a1` assume_tac \\ gvs []
-    \\ first_x_assum $ qspec_then `a2` assume_tac \\ gvs []
-    \\ dxrule_all v_all_vs_list_to_v2 \\ gvs [])
-  \\ spose_not_then kall_tac
-  \\ drule_all_then (qspec_then `a2` mp_tac) blocks_unique_GT_ts
-  \\ simp [all_vs_def]
-  \\ metis_tac []
-QED
-
 Theorem cons_multi_thm:
-  abs_ml_inv conf (t::xs ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit ts /\
+  abs_ml_inv conf (t::xs ++ stack) refs (roots,heap,be,a,sp,sp1,gens) limit /\
   3 * LENGTH xs <= sp /\ xs <> [] ==>
      ?rt rs roots2 heap1 heap2.
        let Allocd = list_to_BlockReps conf rt a rs in
@@ -19803,15 +17708,15 @@ Theorem cons_multi_thm:
          heap = heap1 ++ heap_expand (sp + sp1) ++ heap2 /\
          a = heap_length heap1 /\
          abs_ml_inv conf
-           (list_to_v ts t xs :: stack) refs
+           (list_to_v t xs :: stack) refs
            (Pointer a (Word (ptr_bits conf cons_tag 2))::roots2,
             heap1 ++ Allocd
                   ++ heap_expand (sp + sp1 - heap_length Allocd)
                   ++ heap2, be,
-            a + heap_length Allocd, sp - heap_length Allocd, sp1, gens) limit (ts + LENGTH xs)
+            a + heap_length Allocd, sp - heap_length Allocd, sp1, gens) limit
 Proof
   rw [abs_ml_inv_def]
-  \\ qpat_x_assum `bc_stack_ref_inv _ _ _ _ _` mp_tac
+  \\ qpat_x_assum `bc_stack_ref_inv _ _ _ _` mp_tac
   \\ simp [Once bc_stack_ref_inv_def] \\ strip_tac
   \\ imp_res_tac LIST_REL_SPLIT1 \\ rw []
   \\ imp_res_tac LIST_REL_LENGTH \\ fs [] \\ rfs []
@@ -19932,7 +17837,6 @@ Proof
     \\ irule (SIMP_RULE (srw_ss()) [] list_to_BlockReps_data_up_to) \\ fs [])
   \\ fs [bc_stack_ref_inv_def]
   \\ qexists_tac `f`
-  \\ qexists_tac `bind_each tf ts (heap_length ha) 3 (LENGTH xs)`
   \\ conj_tac
   >-
    (match_mp_tac INJ_SUBSET
@@ -19942,120 +17846,6 @@ Proof
     \\ unlength_tac [heap_lookup_APPEND, heap_lookup_def]
     \\ simp [SUBSET_DEF, isSomeDataElement_def] \\ rw [] \\ fs [])
   \\ fs []
-  \\ conj_tac
-  >- (qpat_x_assum `INJ _ (FDOM tf) _` assume_tac
-     \\ qpat_x_assum `heap_length _ <= sp` assume_tac
-     \\ qmatch_goalsub_abbrev_tac `INJ _ _ a0`
-     \\ drule_then (qspecl_then [`FDOM tf`,`a0`] mp_tac) INJ_SUBSET
-     \\ impl_tac
-     >- (rw [Abbr `a0`]
-        \\ rw [SUBSET_DEF]
-        \\ unlength_tac [heap_lookup_APPEND, heap_length_APPEND]
-        \\ every_case_tac \\ rw [] \\ fs []
-        \\ fs [heap_lookup_def,isSomeDataElement_def]
-        \\ map_every qexists_tac [`ys`,`l`,`d`]
-        \\ qmatch_goalsub_abbrev_tac `heap_lookup x0 hb`
-        \\ qmatch_asmsub_abbrev_tac `heap_lookup x1 hb`
-        \\ `x0 = x1` suffices_by fs []
-        \\ UNABBREV_ALL_TAC \\ fs [])
-     \\ rw [Abbr `a0`]
-     \\ pop_assum mp_tac
-     \\ ONCE_REWRITE_TAC [GSYM APPEND_ASSOC]
-     \\ ONCE_REWRITE_TAC [GSYM APPEND_ASSOC]
-     \\ qmatch_goalsub_abbrev_tac `(ha ++ (Allocd ++ hb1))`
-     \\ strip_tac
-     \\ `∀t. t ∈ FDOM tf ⇒ t < ts` by (fs [SUBSET_DEF])
-     \\ ntac 21 (last_x_assum (K all_tac)) (* make proofs faster *)
-     \\ (fs [INJ_DEF] \\ rw []
-     >- (Cases_on `x' < ts`
-        >- (drule bind_each_eq_tf
-           \\ disch_then drule \\ rw []
-           \\ first_x_assum ho_match_mp_tac
-           \\ ho_match_mp_tac bind_each_eq_tf_FDOM
-           \\ metis_tac [])
-        \\ qmatch_goalsub_abbrev_tac `isSomeDataElement (heap_lookup tf1 _)`
-        \\ `heap_length Allocd = 3 * LENGTH ys1`
-           by rw [Abbr`Allocd`, list_to_BlockReps_heap_length]
-        \\ Cases_on `tf1 < heap_length ha`
-        >- (fs [Abbr `tf1`] \\ drule bind_each_eq_lt_FAPPLY \\ rw []
-           \\ first_x_assum ho_match_mp_tac \\ ho_match_mp_tac bind_each_eq_lt_FDOM
-           \\ asm_exists_tac \\ rw [])
-        \\ fs [NOT_LESS]
-        \\ Cases_on `heap_length ha +  heap_length Allocd < tf1`
-        >- (fs [Abbr `tf1`] \\ rfs [] \\ drule bind_each_eq_gt_FAPPLY \\ rw []
-           \\ first_x_assum ho_match_mp_tac \\ ho_match_mp_tac bind_each_eq_gt_FDOM
-           \\ asm_exists_tac \\ rw [])
-        \\ fs [NOT_LESS]
-        \\ `x' ∉ FDOM tf` by (CCONTR_TAC \\ fs [] \\ first_x_assum drule \\ rw [])
-        \\ fs [heap_lookup_APPEND,heap_length_APPEND]
-        \\ every_case_tac \\ fs []
-        \\ rw []
-        \\ fs [heap_length_def,el_length_def]
-        >- (rw[Abbr`tf1`]
-           \\ drule_then (qspecl_then [ `LENGTH ys1`,`x'`
-                                      , `SUM (MAP el_length ha)`
-                                      , `SUM (MAP el_length ha)`
-                                      , `3`] mp_tac) bind_each_MINUS
-           \\ impl_tac >- fs [bind_each_FDOM]
-           \\ rw[Abbr`Allocd`]
-           \\ ho_match_mp_tac bind_each_isSomeDataElement
-           \\ rw [] \\ fs [bind_each_FDOM])
-        \\ fs[NOT_LESS,Abbr`tf1`]
-        \\ drule bind_each_eq_ge_FDOM
-        \\ rw [])
-        \\ rpt (qpat_x_assum `_ ∈ FDOM _`
-                        (fn asm => assume_tac (SIMP_RULE std_ss [bind_each_FDOM] asm)
-                                    \\ mp_tac asm))
-        \\ rpt (strip_tac)
-        \\ fs []
-        >- (RES_TAC \\ first_x_assum ho_match_mp_tac
-           \\ IMP_RES_TAC bind_each_eq_tf
-           \\ fs [])
-        >- (first_assum drule \\ strip_tac
-           \\ drule bind_each_eq_tf \\ disch_then drule
-           \\ strip_tac \\ fs []
-           \\ RES_TAC \\ fs []
-           \\ drule isSomeDataElement_heap_lookup \\ strip_tac
-           \\ `x' ∉ FDOM tf` by (CCONTR_TAC \\ fs [] \\ first_x_assum drule \\ rw [])
-           \\ qpat_x_assum `y ∈ FDOM (bind_each _ _ _ _ _)` (K all_tac)
-           >- (qpat_x_assum `bind_each _ _ _ _ _ ' x' = _` (assume_tac o GSYM)
-              \\ fs [] \\ drule bind_each_eq_lt_FDOM \\ rw [])
-           \\ TRY (`sp1 = 0 /\ sp = heap_length Allocd` by fs []) \\ fs []
-           \\ drule bind_each_eq_ge_FDOM
-           \\ rw [] \\ fs [el_length_def]
-           \\ ho_match_mp_tac LESS_EQ_TRANS
-           \\ qexists_tac `heap_length Allocd - 1 + 1 + heap_length ha`
-           \\ rw [] \\ rw [Abbr`Allocd`,list_to_BlockReps_heap_length])
-        >- (first_assum drule \\ strip_tac
-           \\ drule bind_each_eq_tf \\ disch_then drule
-           \\ strip_tac \\ fs []
-           \\ RES_TAC \\ fs []
-           \\ drule isSomeDataElement_heap_lookup \\ strip_tac
-           \\ `y ∉ FDOM tf` by (CCONTR_TAC \\ fs [] \\ first_x_assum drule \\ rw [])
-           \\ qpat_x_assum `x' ∈ FDOM (bind_each _ _ _ _ _)` (K all_tac)
-           >- (fs [] \\ drule bind_each_eq_lt_FDOM \\ rw [])
-           \\ TRY (`sp1 = 0 /\ sp = heap_length Allocd` by fs []) \\ fs []
-           \\ drule bind_each_eq_ge_FDOM
-           \\ rw [] \\ fs [el_length_def]
-           \\ ho_match_mp_tac LESS_EQ_TRANS
-           \\ qexists_tac `heap_length Allocd - 1 + 1 + heap_length ha`
-           \\ rw [] \\ rw [Abbr`Allocd`,list_to_BlockReps_heap_length])
-        \\ ho_match_mp_tac bind_each_eq_INJ
-        \\ asm_exists_tac \\ rw [] \\ CCONTR_TAC
-        \\ fs [] \\ first_x_assum drule \\ rw []))
-  \\ conj_tac
-  >- (rw [bind_each_FDOM]
-     \\ imp_res_tac LIST_REL_LENGTH \\ fs []
-     \\ imp_res_tac LIST_REL_LENGTH \\ fs []
-     \\ TRY (qpat_x_assum `LENGTH xs = _` (assume_tac o GSYM))
-     \\ fs [new_all_ts_SUBSET_list_to_v]
-     \\ ho_match_mp_tac SUBSET_TRANS
-     \\ qexists_tac `all_ts refs (t::(xs++stack))` \\ rw []
-     \\ fs [all_ts_SUBSET_list_to_v])
-  \\ conj_tac
-  >- (match_mp_tac FDOM_bind_each_lemma \\ fs [])
-  \\ conj_tac
-  >- (drule_all blocks_unique_cons_multi \\ gvs [])
   \\ reverse conj_tac
   >-
    (rpt strip_tac
@@ -20067,34 +17857,6 @@ Proof
     \\ simp [bc_ref_inv_def] \\ fs []
     \\ fs [RefBlock_def, Bytes_def, ThunkBlock_def, BlockRep_def]
     \\ ntac 3 TOP_CASE_TAC \\ fs []
-    (* the MutBlock fresh-cell condition: each new timestamp binds to an address
-       in the freshly allocated region, which was unused in the old heap and so
-       cannot be an existing MutBlock's cell *)
-    \\ TRY (match_mp_tac (DECIDE ``((p ==> q) /\ (p ==> r)) ==> (p ==> q /\ r)``)
-        \\ conj_tac
-        >- (rw [] \\ CCONTR_TAC \\ gvs []
-            \\ Cases_on `x'' IN FDOM tf`
-            >- (`x'' < ts` by (qpat_x_assum `FDOM tf SUBSET _` mp_tac \\ fs [SUBSET_DEF])
-                \\ `(bind_each tf ts (heap_length ha) 3 (LENGTH ys1)) ' x'' = tf ' x''` by
-                     (irule bind_each_eq_tf \\ fs [SUBSET_DEF])
-                \\ qpat_x_assum `!y. _ = tf ' y ==> _` (qspec_then `x''` mp_tac) \\ gvs [])
-            \\ `heap_length ha <= (bind_each tf ts (heap_length ha) 3 (LENGTH ys1)) ' x''` by
-                 (CCONTR_TAC \\ fs [NOT_LESS_EQUAL]
-                  \\ imp_res_tac bind_each_eq_lt_FDOM \\ fs [])
-            \\ `(bind_each tf ts (heap_length ha) 3 (LENGTH ys1)) ' x'' <
-                  heap_length ha + 3 * LENGTH ys1` by
-                 (CCONTR_TAC \\ fs [NOT_LESS]
-                  \\ `3 * LENGTH ys1 + heap_length ha <=
-                        (bind_each tf ts (heap_length ha) 3 (LENGTH ys1)) ' x''` by decide_tac
-                  \\ imp_res_tac bind_each_eq_ge_FDOM \\ fs [])
-            \\ `3 * LENGTH ys1 <= sp + sp1` by
-                 (`heap_length Allocd <= sp + sp1` by fs []
-                  \\ `3 * LENGTH ys1 = heap_length Allocd` by
-                       metis_tac [list_to_BlockReps_heap_length]
-                  \\ fs [])
-            \\ qpat_x_assum `heap_lookup _ _ = SOME (DataElement _ _ _)` mp_tac
-            \\ unlength_tac [heap_lookup_APPEND, heap_length_APPEND]
-            \\ rw [] \\ fs [heap_lookup_def, el_length_def]))
     \\ unlength_tac [heap_lookup_APPEND, heap_length_APPEND]
     \\ `0 < heap_length Allocd /\ heap_length Allocd <= sp + sp1` by fs []
     \\ drule (GEN_ALL v_inv_LIST_REL)
@@ -20110,10 +17872,6 @@ Proof
       \\ unlength_tac []
       \\ pop_assum mp_tac
       \\ ho_match_mp_tac  LIST_REL_mono \\ rw []
-      \\ pop_assum (mp_then Any ho_match_mp_tac (GEN_ALL v_inv_SUBMAP))
-      \\ rw [heap_store_rel_def]
-      \\ ho_match_mp_tac bind_each_SUBMAP
-      \\ fs [SUBSET_DEF]
       \\ NO_TAC)
     \\ TRY
      (first_x_assum drule \\ rw [])
@@ -20124,10 +17882,6 @@ Proof
         suffices_by gvs []
       \\ unabbrev_all_tac
       \\ first_x_assum irule \\ gvs []
-      \\ pop_assum (mp_then Any ho_match_mp_tac (GEN_ALL v_inv_SUBMAP))
-      \\ rw [heap_store_rel_def]
-      \\ ho_match_mp_tac bind_each_SUBMAP
-      \\ fs [SUBSET_DEF]
       \\ NO_TAC)
     \\ unlength_tac [])
   \\ reverse conj_tac
@@ -20142,25 +17896,26 @@ Proof
     \\ fs [LIST_REL_APPEND_EQ]
     \\ imp_res_tac EVERY2_SWAP \\ fs []
     \\ qpat_x_assum `LIST_REL _ _ stack` mp_tac
-    \\ ho_match_mp_tac LIST_REL_mono \\ rw []
-    \\ pop_assum (mp_then Any ho_match_mp_tac (GEN_ALL v_inv_SUBMAP))
-    \\ rw [heap_store_rel_def]
-    \\ ho_match_mp_tac bind_each_SUBMAP
-    \\ fs [SUBSET_DEF])
+    \\ ho_match_mp_tac LIST_REL_mono \\ rw [])
   \\ qmatch_goalsub_abbrev_tac `ha ++ _ ++ hm ++ _`
   \\ `hm = heap_expand (sp+sp1 - heap_length Allocd)` by
     unlength_tac [Abbr`hm`, heap_expand_def]
   \\ pop_assum (fn th => fs [th])
   \\ qunabbrev_tac `Allocd`
-  \\ `∀t. t ∈ FDOM tf ⇒ t < ts` by fs [SUBSET_DEF]
   \\ qpat_x_assum `LENGTH xs = _` (assume_tac o GSYM)
   \\ rw []
   \\ match_mp_tac (Q.INST [`sp`|->`sp+sp1`] (SPEC_ALL v_inv_list_to_v))
   \\ unlength_tac [heap_expand_def]
+  \\ rpt gen_tac \\ strip_tac
+  \\ simp [open_mut_cell_def] \\ CCONTR_TAC \\ gvs [INJ_DEF]
+  \\ qpat_x_assum `!x. x IN FDOM f ==> _` drule
+  \\ gvs [heap_lookup_APPEND, heap_length_APPEND, heap_lookup_def,
+          isSomeDataElement_def, heap_length_def, el_length_def]
+  \\ rw []
 QED
 
 Theorem memory_rel_append:
-   memory_rel c be ts refs sp st m1 dm
+   memory_rel c be refs sp st m1 dm
       ((v,h)::ZIP (in1,ws) ++ vars) /\
     (word_list next_free
       (append_writes c init_ptr (n2w (make_header c 0 2)) ws h) * SEP_T)
@@ -20171,10 +17926,10 @@ Theorem memory_rel_append:
     Word init_ptr = make_cons_ptr c (next_free - curr) 0 2 /\
     FLOOKUP st CurrHeap = SOME (Word curr) /\
     FLOOKUP st NextFree = SOME (Word (next_free:'a word)) ==>
-    memory_rel c be (ts + LENGTH in1) refs (sp - 3 * LENGTH in1)
+    memory_rel c be refs (sp - 3 * LENGTH in1)
        (st |+ (NextFree,
                Word (next_free + bytes_in_word * n2w (3 * LENGTH in1)))) m1 dm
-       ((list_to_v ts v in1 ,Word init_ptr)::vars)
+       ((list_to_v v in1 ,Word init_ptr)::vars)
 Proof
   rw []
   \\ qabbrev_tac `p1 = ptr_bits c 0 2`
@@ -20184,14 +17939,14 @@ Proof
   \\ imp_res_tac MAP_ZIP
   \\ fs [word_ml_inv_def]
   \\ mp_tac (GEN_ALL cons_multi_thm)
-  \\ disch_then (qspecl_then [`in1`,`ts`,`v`] mp_tac)
+  \\ disch_then (qspecl_then [`in1`,`v`] mp_tac)
   \\ fs []
   \\ disch_then drule
   \\ impl_tac
   >- (Cases_on `ws` \\ Cases_on `in1` \\ fs [])
   \\ rw []
   \\ rw [memory_rel_def, word_ml_inv_def, PULL_EXISTS]
-  \\ qmatch_asmsub_abbrev_tac `abs_ml_inv _ _ _ (r0::rs0,h0,_,a0,sp0,_) _ _`
+  \\ qmatch_asmsub_abbrev_tac `abs_ml_inv _ _ _ (r0::rs0,h0,_,a0,sp0,_) _`
   \\ Q.LIST_EXISTS_TAC [`h0`,`limit`,`a0`,`sp0`,`sp1`,`gens`,`r0`,`rs0`] \\ fs []
   \\ unabbrev_all_tac
   \\ reverse conj_tac
@@ -20251,7 +18006,7 @@ Definition walk_def:
 End
 
 Theorem v_inv_v_to_list_lemma:
-   v_inv c v refs (y,f,tf,heap) /\
+   v_inv c v refs (y,f,heap) /\
    v_to_list v = SOME vs /\
    vs <> [] ==>
     ?p ys. y = Pointer p (Word (ptr_bits c cons_tag 2)) /\
@@ -20264,7 +18019,7 @@ QED
 
 Theorem walk_LENGTH:
    !vs ptr ps v ts.
-     v_inv c v refs (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,tf,heap) /\
+     v_inv c v refs (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,heap) /\
      v_to_list v = SOME vs /\
      vs <> [] /\
      walk c heap ptr (LENGTH vs) = ps
@@ -20350,7 +18105,7 @@ QED
 Theorem walk_heap_lookup:
    !vs p ps v ts.
      v_inv c v refs
-       (Pointer p (Word (ptr_bits c cons_tag 2)),f,tf,heap) /\
+       (Pointer p (Word (ptr_bits c cons_tag 2)),f,heap) /\
      v_to_list v = SOME vs /\
      vs <> [] /\
      walk c heap p (LENGTH vs) = ps
@@ -20373,7 +18128,7 @@ Proof
 QED
 
 Theorem walk_MEM:
-   v_inv c v refs (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,tf,heap) /\
+   v_inv c v refs (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,heap) /\
    v_to_list v = SOME vs /\
    vs <> []
    ==>
@@ -20399,7 +18154,7 @@ QED
 
 Theorem walk_EL:
    !vs ptr ps v ts.
-     v_inv c v refs (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,tf,heap) /\
+     v_inv c v refs (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,heap) /\
      v_to_list v = SOME vs /\
      vs <> [] /\
      walk c heap ptr (LENGTH vs) = ps
@@ -20436,8 +18191,8 @@ QED
 
 Theorem v_to_list_same_LENGTH:
    !xs x ys v1 v2 ts1 ts2.
-     v_inv c v1 refs (x,f,tf,heap) /\
-     v_inv c v2 refs (x,f,tf,heap) /\
+     v_inv c v1 refs (x,f,heap) /\
+     v_inv c v2 refs (x,f,heap) /\
      v_to_list v1 = SOME xs   /\
      v_to_list v2 = SOME ys
      ==>
@@ -20465,13 +18220,13 @@ QED
 
 Definition block_drop_def:
   block_drop 0 v                           = SOME v
-∧ block_drop (SUC n) (Block ts tag [h;vl]) = block_drop n vl
+∧ block_drop (SUC n) (Block tag [h;vl]) = block_drop n vl
 ∧ block_drop _ _                           = NONE
 End
 
 Theorem v_to_list_DROP:
    !vs ptr ps k v ts.
-   v_inv c v refs (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,tf,heap) /\
+   v_inv c v refs (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,heap) /\
    v_to_list v = SOME vs /\
    vs <> [] /\
    walk c heap ptr (LENGTH vs) = ps /\
@@ -20479,7 +18234,7 @@ Theorem v_to_list_DROP:
    k < LENGTH vs
    ==>
    v_inv c (THE (block_drop k v)) refs
-     (Pointer (EL k ps) (Word (ptr_bits c cons_tag 2)),f,tf,heap)
+     (Pointer (EL k ps) (Word (ptr_bits c cons_tag 2)),f,heap)
 Proof
   Induct >- rw []
   \\ ntac 3 strip_tac
@@ -20518,7 +18273,7 @@ Proof
   \\ pop_assum mp_tac
   \\ simp [Once walk_def, BlockRep_def]
   \\ Cases_on `vs` \\ fs []
-  \\ qpat_x_assum `v_to_list (Block ts' _ _) = _`  assume_tac
+  \\ qpat_x_assum `v_to_list (Block _ _) = _`  assume_tac
   \\ disch_then (first_x_assum o mp_then Any mp_tac)
   \\ Cases_on `k = 0` \\ fs []
   >- (rw [] \\ once_rewrite_tac [ONE]
@@ -20542,7 +18297,7 @@ QED
 
 Theorem walk_ALL_DISTINCT:
    !vs ptr ps v ts.
-     v_inv c v refs (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,tf,heap) /\
+     v_inv c v refs (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,heap) /\
      v_to_list v = SOME vs /\
      vs <> [] /\
      walk c heap ptr (LENGTH vs) = ps
@@ -20553,7 +18308,7 @@ Proof
   \\ drule v_to_list_SOME_CONS_IMP \\ strip_tac
   \\ fs [] \\ rveq \\ fs []
   \\ fs [v_inv_def] \\ rveq \\ fs []
-  \\ rename1 `(y,f,tf,heap)`
+  \\ rename1 `(y,f,heap)`
   \\ rename1 `SUC (LENGTH vs)`
   \\ drule (GEN_ALL v_inv_v_to_list_lemma)
   \\ disch_then drule \\ strip_tac
@@ -20576,10 +18331,10 @@ Proof
   \\ fs [MEM_EL]
   \\ `LENGTH ps = LENGTH vs` by metis_tac [walk_LENGTH]
   \\ sg `v_inv c (THE (block_drop n ys)) refs
-           (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,tf,heap)`
+           (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,heap)`
   >- (rpt_drule (GEN_ALL v_to_list_DROP) \\ fs [])
-  \\ sg `v_inv c (Block ts' cons_tag [h;ys]) refs
-           (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,tf,heap)`
+  \\ sg `v_inv c (Block cons_tag [h;ys]) refs
+           (Pointer ptr (Word (ptr_bits c cons_tag 2)),f,heap)`
   >- rw [v_inv_def, BlockRep_def]
   \\ sg `LENGTH (h::vs) = LENGTH (DROP n vs)`
   >- (drule v_to_list_same_LENGTH \\ disch_then ho_match_mp_tac
@@ -20589,7 +18344,7 @@ Proof
 QED
 
 Theorem v_to_list_heap_length:
-   v_inv c v refs (x,f,tf,heap) /\
+   v_inv c v refs (x,f,heap) /\
    v_to_list v = SOME vs /\
    vs <> []
    ==>
@@ -20602,7 +18357,7 @@ QED
 (* ------------------------------------------------------------------------- *)
 
 Theorem memory_rel_list_limit:
-   memory_rel c be ts refs sp0 st m dm ((v, (w: 'a word_loc))::vars) /\
+   memory_rel c be refs sp0 st m dm ((v, (w: 'a word_loc))::vars) /\
    v_to_list v = SOME xs /\
    good_dimindex (:'a)
    ==>
@@ -20633,7 +18388,7 @@ Proof
 QED
 
 Theorem memory_rel_header_length_bound[local]:
-  memory_rel c be ts refs sp st m dm ((v,(w:'a word_loc))::vars) ==>
+  memory_rel c be refs sp st m dm ((v,(w:'a word_loc))::vars) ==>
   !header:'a word. 1024 * w2n (decode_length c header) < dimword (:'a)
 Proof
   rpt strip_tac
@@ -20643,7 +18398,7 @@ QED
 
 Theorem memory_rel_smallnum_witness_length:
   good_dimindex (:'a) /\
-  memory_rel c be ts refs sp st m dm ((witness,(value:'a word_loc))::vars) /\
+  memory_rel c be refs sp st m dm ((witness,(value:'a word_loc))::vars) /\
   smallnum_witness_length refs witness = SOME len ==>
   4 * len < dimword (:'a)
 Proof
@@ -20651,7 +18406,7 @@ Proof
   \\ Cases_on `witness`
   \\ gvs [smallnum_witness_length_def]
   >- (
-    rename1 `Block n0 0 entries`
+    rename1 `Block 0 entries`
     \\ `1024 * LENGTH entries < dimword (:'a)` by (
       drule_all memory_rel_Block_IMP
       \\ strip_tac
@@ -20663,7 +18418,7 @@ Proof
       \\ disch_then (qspec_then `n2w header` mp_tac)
       \\ simp []
       \\ gvs [good_dimindex_def, dimword_def])
-    \\ Cases_on `v_to_list (Block n0 0 entries)` \\ gvs [MAX_DEF]
+    \\ Cases_on `v_to_list (Block 0 entries)` \\ gvs [MAX_DEF]
     \\ drule_all memory_rel_list_limit
     \\ gvs [good_dimindex_def, dimword_def])
   \\ gvs [AllCaseEqs()]
@@ -20694,7 +18449,7 @@ QED
 
 Theorem memory_rel_index_in_bounds_small_int:
   good_dimindex (:'a) /\
-  memory_rel c be ts refs sp st m dm ((witness,(value:'a word_loc))::vars) /\
+  memory_rel c be refs sp st m dm ((witness,(value:'a word_loc))::vars) /\
   smallnum_witness_length refs witness = SOME len /\
   semanticPrimitives$index_in_bounds (SOME len) i ==>
   small_int (dimindex (:'a)) i
@@ -20755,16 +18510,10 @@ Definition build_words_def:
       | SOME (r,ys) => SOME (r,xs ++ ys)
 End
 
-Theorem do_part_SOME_IMP_SOME:
-  do_part map0 h refs (SOME ts) = (x,s1,ts1) ⇒ ∃ts'. ts1 = SOME ts'
-Proof
-  Cases_on ‘h’ \\ rw [do_part_def]
-QED
-
 Theorem memory_rel_IMP_MAP_UPDATE:
-  memory_rel c be ts refs sp st m dm
+  memory_rel c be refs sp st m dm
           ((b,w) :: MAP (λk. (map0 k, map0' k)) ks ++ vars) ⇒
-  memory_rel c be ts refs sp st m dm
+  memory_rel c be refs sp st m dm
           (MAP (λk. (map0⦇i ↦ b⦈ k, (map0'⦇i ↦ w⦈ k))) ks ++ vars)
 Proof
   match_mp_tac memory_rel_rearrange
@@ -20811,17 +18560,17 @@ QED
 val _ = Parse.hide "free";
 
 Theorem memory_rel_do_build:
-  ∀parts i st free curr sp map0 map0' refs ts refs1 v m v ws.
-    do_build map0 i parts refs (SOME ts) = (v,refs1,SOME ts1) ∧
+  ∀parts i st free curr sp map0 map0' refs refs1 v m v ws.
+    do_build map0 i parts refs = (v,refs1) ∧
     build_words c map0' i parts (free − curr :'a word) = SOME (w,ws) ∧
     SUM (MAP part_space_req parts) ≤ sp ∧
     FLOOKUP st NextFree = SOME (Word free) ∧
     FLOOKUP st CurrHeap = SOME (Word curr) ∧
-    (∀ks. memory_rel c be ts refs sp st m dm (MAP (λk. (map0 k, (map0' k))) ks ++ vars)) ∧
+    (∀ks. memory_rel c be refs sp st m dm (MAP (λk. (map0 k, (map0' k))) ks ++ vars)) ∧
     good_dimindex (:'a) ==>
     ∃m1.
       let nf = free + bytes_in_word * n2w (LENGTH ws) in
-        memory_rel c be ts1 refs1 (sp − LENGTH ws)
+        memory_rel c be refs1 (sp − LENGTH ws)
           (st |+ (NextFree,Word nf)) m1 dm ((v,w)::vars) ∧
         store_list free ws m dm = SOME m1
 Proof
@@ -20836,7 +18585,6 @@ Proof
   \\ fs [do_build_def,build_words_def,store_list_def] \\ rw []
   \\ gvs [AllCaseEqs()]
   \\ pairarg_tac \\ gvs []
-  \\ imp_res_tac do_part_SOME_IMP_SOME \\ gvs []
   \\ last_x_assum drule \\ strip_tac
   \\ fs [store_list_append]
   \\ Cases_on ‘∃t. h = Con t []’
@@ -20848,7 +18596,7 @@ Proof
     >- (
       gvs [build_part_words_def, data_spaceTheory.part_space_req_def, AllCaseEqs()]
       \\ qmatch_asmsub_rename_tac `encode_header c (4 * constructor_tag) 0 = SOME header_bits`
-      \\ qpat_assum `∀ks. memory_rel c be ts refs sp st m dm _`
+      \\ qpat_assum `∀ks. memory_rel c be refs sp st m dm _`
            (qspec_then `[]` (mp_tac o SIMP_RULE std_ss [MAP, APPEND]))
       \\ strip_tac
       \\ drule (memory_rel_Cons1 |> Q.INST [`vals` |-> `[]`, `ws` |-> `[]`]
@@ -20867,7 +18615,7 @@ Proof
       \\ goal_assum (drule_at Any)
       \\ qx_gen_tac `keys`
       \\ irule memory_rel_IMP_MAP_UPDATE
-      \\ qpat_assum `∀ks. memory_rel c be ts refs sp st m dm _`
+      \\ qpat_assum `∀ks. memory_rel c be refs sp st m dm _`
            (qspec_then `keys` assume_tac)
       \\ drule (memory_rel_Cons1 |> Q.INST [`vals` |-> `[]`, `ws` |-> `[]`]
              |> SIMP_RULE std_ss [ZIP, APPEND, LENGTH] |> GEN_ALL)
@@ -20890,7 +18638,7 @@ Proof
     \\ qabbrev_tac ‘vals = MAP map0 l’
     \\ qabbrev_tac ‘ws = MAP (map0') l’
     \\ `vals ≠ []` by fs [Abbr `vals`, MAP_EQ_NIL]
-    \\ ‘memory_rel c be ts refs sp st m dm (ZIP (vals,ws) ++ vars) ∧
+    \\ ‘memory_rel c be refs sp st m dm (ZIP (vals,ws) ++ vars) ∧
          LENGTH vals = LENGTH ws ∧ LENGTH ws = LENGTH l’ by
            (unabbrev_all_tac \\ fs [ZIP_MAP_MAP])
     \\ drule (GEN_ALL memory_rel_Cons1) \\ fs []
@@ -20908,7 +18656,7 @@ Proof
     \\ irule memory_rel_IMP_MAP_UPDATE
     \\ rewrite_tac [make_cons_ptr_def,wordSemTheory.theWord_def]
     \\ rewrite_tac [GSYM make_cons_ptr_def,wordSemTheory.theWord_def]
-    \\ ‘memory_rel c be ts refs sp st m dm (ZIP (vals,ws) ++
+    \\ ‘memory_rel c be refs sp st m dm (ZIP (vals,ws) ++
            (MAP (λk. (map0 k,(map0' k))) ks ++ vars))’ by
            (unabbrev_all_tac \\ fs [ZIP_MAP_MAP]
             \\ last_x_assum (qspec_then ‘l ++ ks’ mp_tac) \\ fs [])
@@ -21461,9 +19209,9 @@ Proof
 QED
 
 Theorem memory_rel_do_build_const:
-do_build_const parts refs (SOME ts) = (v,refs1,SOME ts1) ∧
+do_build_const parts refs = (v,refs1) ∧
   const_parts_to_words c parts = SOME (w,ws) ∧
-  memory_rel c be ts refs sp st m dm vars ∧
+  memory_rel c be refs sp st m dm vars ∧
   SUM (MAP part_space_req parts) ≤ sp ∧
   FLOOKUP st NextFree = SOME (Word free) ∧
   FLOOKUP st CurrHeap = SOME (Word curr) ∧
@@ -21471,7 +19219,7 @@ do_build_const parts refs (SOME ts) = (v,refs1,SOME ts1) ∧
   ∃m1.
     let nf = free + bytes_in_word * n2w (LENGTH ws) in
     let adjust = const_word c (free − curr :'a word) in
-      memory_rel c be ts1 refs1 (sp − LENGTH ws)
+      memory_rel c be refs1 (sp − LENGTH ws)
         (st |+ (NextFree,Word nf)) m1 dm ((v,adjust w)::vars) ∧
       store_list free (MAP adjust ws) m dm = SOME m1
 Proof
@@ -21812,24 +19560,8 @@ Proof
   gvs [el_length_def,Bytes_def]
 QED
 
-Theorem blocks_unique_insert_ByteArray2:
-  blocks_unique ts
-    (all_vs refs (RefPtr bl1 p1::RefPtr bl2 p2::MAP FST vars)) ⇒
-    blocks_unique ts
-      (all_vs (insert p2 (ByteArray fl2 res_vals) refs)
-         (RefPtr bl1 p1::RefPtr bl2 p2::MAP FST vars))
-Proof
-  simp [blocks_unique_def]
-  \\ strip_tac
-  \\ rpt gen_tac \\ strip_tac
-  \\ first_x_assum irule \\ gvs []
-  \\ gvs [all_vs_def]
-  \\ rw [] \\ gvs [v_all_vs_def, v_all_vs_append, lookup_insert, AllCaseEqs()]
-  \\ metis_tac []
-QED
-
 Theorem memory_rel_xor_bytes:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
      ((RefPtr bl1 p1,v1:'a word_loc)::(RefPtr bl2 p2,v2:'a word_loc)::vars) ∧
    lookup p1 refs = SOME (ByteArray fl1 vals1) ∧
    lookup p2 refs = SOME (ByteArray fl2 vals2) ∧
@@ -21844,7 +19576,7 @@ Theorem memory_rel_xor_bytes:
      m a1 = Word x1 ∧ a1 ∈ dm ∧
      word_xor_bytes (a1 + bytes_in_word) (a2 + bytes_in_word)
                     (decode_length c x1) dm m = SOME m1 ∧
-     memory_rel c be ts (insert p2 (ByteArray fl2 res_vals) refs) sp st m1 dm
+     memory_rel c be (insert p2 (ByteArray fl2 res_vals) refs) sp st m1 dm
        ((RefPtr bl1 p1,v1:'a word_loc)::(RefPtr bl2 p2,v2:'a word_loc)::vars)
 Proof
   strip_tac
@@ -21868,12 +19600,12 @@ Proof
   \\ first_assum $ irule_at $ Pos last
   \\ first_assum $ irule_at $ Pos last
   \\ gvs [abs_ml_inv_def,bc_stack_ref_inv_def,PULL_EXISTS]
-  \\ qrefinel [‘_’,‘_’,‘f’,‘tf’] \\ gvs []
+  \\ qrefinel [‘_’,‘_’,‘f’] \\ gvs []
   \\ ‘∃curr. FLOOKUP st CurrHeap = SOME (Word curr) ∧
              heap_length heap ≤ dimword (:α) DIV 2 ** shift_length c’ by
     gvs [heap_in_memory_store_def]
-  \\ ‘bc_ref_inv c p1 refs (f,tf,heap,be) ∧
-      bc_ref_inv c p2 refs (f,tf,heap,be)’ by
+  \\ ‘bc_ref_inv c p1 refs (f,heap,be) ∧
+      bc_ref_inv c p2 refs (f,heap,be)’ by
    (conj_tac
     \\ first_x_assum irule
     \\ gvs [reachable_refs_def,SF DNF_ss,get_refs_def,v_inv_def])
@@ -21988,22 +19720,6 @@ Proof
          \\ simp [AllCaseEqs()]
          \\ rw [] \\ gvs [SF SFY_ss]
          \\ gvs [Bytes_def,isRef_def,isMutTag_def])
-      \\ ‘all_ts (insert p2 (ByteArray fl2 res_vals) refs) =
-          all_ts refs’ by
-        (gvs [all_ts_def,FUN_EQ_THM,lookup_insert,CaseEq"bool"]
-         \\ rpt gen_tac
-         \\ eq_tac \\ gvs []
-         >- (rw [] \\ gvs [find_ref_def] \\ metis_tac [])
-         \\ rw [] \\ gvs []
-         >- (
-          goal_assum $ drule_at Any \\ gvs []
-          \\ Cases_on `r` \\ gvs []
-          \\ (
-            disj1_tac \\ gvs []
-            \\ qmatch_asmsub_abbrev_tac `lookup n refs = SOME rv`
-            \\ qexistsl [`n`, `rv`] \\ gvs [Abbr`rv`]
-            \\ CCONTR_TAC \\ gvs []))
-          \\ metis_tac [])
       \\ ‘∀vs. reachable_refs vs (insert p2 (ByteArray fl2 res_vals) refs) =
                reachable_refs vs refs’ by
         (gen_tac
@@ -22019,7 +19735,6 @@ Proof
         (simp [EXTENSION] \\ rw [] \\ eq_tac \\ rw [] \\ simp [domain_lookup])
       \\ simp [] \\ gvs [roots_ok_def,SF DNF_ss, SF SFY_ss]
       \\ disj1_tac
-      \\ conj_tac >- (irule blocks_unique_insert_ByteArray2 \\ gvs [])
       \\ conj_tac >- (
         rpt strip_tac \\ gvs [lookup_insert]
         \\ Cases_on `p1 = p2` \\ gvs [])
@@ -22440,7 +20155,7 @@ QED
 
 
 Theorem memory_rel_ByteArray_loads:
-  memory_rel c be ts refs sp st m dm ((RefPtr flag p,Word (w:'a word))::vars) /\
+  memory_rel c be refs sp st m dm ((RefPtr flag p,Word (w:'a word))::vars) /\
   lookup p refs = SOME (ByteArray array_flag xs) /\ good_dimindex (:'a) /\
   get_real_addr c st w = SOME a ==>
   !i. i < LENGTH xs ==>
@@ -22452,14 +20167,14 @@ Proof
 QED
 
 Theorem memory_rel_get_small_num:
-  memory_rel c be ts refs sp st m dm vars /\
+  memory_rel c be refs sp st m dm vars /\
   n < dimword (:'a) DIV 8 /\ good_dimindex (:'a) /\
   MEM (Number (&n),value:'a word_loc) vars ==>
   value = Word (n2w (2 * n))
 Proof
   strip_tac
-  \\ `memory_rel c be ts refs sp st m dm [(Number (&n),value)]` by (
-    qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ _` mp_tac
+  \\ `memory_rel c be refs sp st m dm [(Number (&n),value)]` by (
+    qpat_x_assum `memory_rel _ _ _ _ _ _ _ _` mp_tac
     \\ match_mp_tac memory_rel_rearrange
     \\ fs [])
   \\ `small_int (dimindex (:'a)) (&n)` by (
@@ -22470,7 +20185,7 @@ Proof
 QED
 
 Theorem memory_rel_byte_arrays_disjoint:
-  memory_rel c be ts refs sp st m dm
+  memory_rel c be refs sp st m dm
     ((RefPtr flag1 p1,Word (w1:'a word))::(RefPtr flag2 p2,Word w2)::vars) /\
   lookup p1 refs = SOME (ByteArray array_flag1 xs) /\
   lookup p2 refs = SOME (ByteArray array_flag2 ys) /\
@@ -22482,12 +20197,12 @@ Proof
   rpt strip_tac
   \\ qabbrev_tac `other_byte = (EL i xs + 1w:word8)`
   \\ `other_byte <> EL i xs` by simp [Abbr `other_byte`,WORD_ADD_INV_0_EQ]
-  \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ _`
+  \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _`
        (assume_tac o MATCH_MP memory_rel_swap)
   \\ drule_all_then
        (qspec_then `other_byte` (qx_choose_then `updated` strip_assume_tac))
        memory_rel_ByteArray_IMP_store
-  \\ qpat_x_assum `memory_rel _ _ _ (insert _ _ _) _ _ _ _ _`
+  \\ qpat_x_assum `memory_rel _ _ (insert _ _ _) _ _ _ _ _`
        (assume_tac o MATCH_MP memory_rel_tl)
   \\ `lookup p1 (insert p2 (ByteArray array_flag2 (LUPDATE other_byte j ys)) refs) =
         SOME (ByteArray array_flag1 xs)` by simp [lookup_insert]
@@ -22522,21 +20237,21 @@ Proof
 QED
 
 Theorem memory_rel_next_free_addr:
-  memory_rel c be ts refs sp st m dm vars /\ good_dimindex (:'a) /\ 0 < sp /\
+  memory_rel c be refs sp st m dm vars /\ good_dimindex (:'a) /\ 0 < sp /\
   FLOOKUP st NextFree = SOME (Word (next_free:'a word)) /\
   FLOOKUP st CurrHeap = SOME (Word curr) /\
   make_ptr c (next_free - curr) 0w (len:num) = Word ptr ==>
   get_real_addr c st ptr = SOME next_free /\ byte_aligned next_free
 Proof
   strip_tac
-  \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ _`
+  \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _`
        (qx_choosel_then [`allocation_heap`,`heap_limit`,`free_index`,`free_words`,
                         `other_free_words`,`heap_generations`] strip_assume_tac o
         REWRITE_RULE [memory_rel_def])
   \\ qpat_x_assum `heap_in_memory_store _ _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [heap_in_memory_store_def])
   \\ gvs []
-  \\ qpat_x_assum `word_ml_inv _ _ _ _ _ _`
+  \\ qpat_x_assum `word_ml_inv _ _ _ _ _`
        (strip_assume_tac o
         REWRITE_RULE [word_ml_inv_def,abs_ml_inv_def,unused_space_inv_def])
   \\ `free_words <> 0` by decide_tac

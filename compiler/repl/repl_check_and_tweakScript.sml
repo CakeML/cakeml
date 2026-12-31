@@ -19,8 +19,7 @@ Definition check_and_tweak_def:
         if decs_allowed new_decs then INR (new_decs, new_types)
         else INL «ERROR: input contains reserved constructor/FFI names»
     | M_failure (loc,msg) =>
-        INL (concat [«ERROR: »; msg; « at »;
-                     ast_locs_to_string input_str loc])
+        INL (concat [«ERROR: »; type_error_to_string input_str loc msg; «\n»])
 End
 
 (* main correctness result *)

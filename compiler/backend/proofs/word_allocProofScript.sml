@@ -1096,7 +1096,7 @@ Proof
       fs[STOP_def])>>
     qexists_tac`perm'`>>Cases_on `n`>>gvs[LLOOKUP_def])
   >- ((* TimeOut *) qexists_tac`perm'`>>simp[])
-  >- ((* NotEnoughSpace *) qexists_tac`perm'`>>simp[])
+  >- ((* Halt *) qexists_tac`perm'`>>simp[])
   >- ((* FinalFFI *) qexists_tac`perm'`>>simp[])
   >- ((* Error *) qexists_tac`perm'`>>simp[])
 QED
@@ -1162,6 +1162,7 @@ Proof
   >~[`Raise`] >- suspend "Raise"
   >~[`Return`] >- suspend "Return"
   >~[`Tick`] >- suspend "Tick"
+  >~[`wordLang$Halt`] >- suspend "Halt"
   >~[`OpCurrHeap`] >- suspend "OpCurrHeap"
   >~[`LocValue`] >- suspend "LocValue"
   >~[`Install`] >- suspend "Install"
@@ -2166,6 +2167,10 @@ QED
 
 Resume evaluate_apply_colour[Tick]:
   exists_tac>>IF_CASES_TAC>>full_simp_tac(srw_ss())[call_env_def, flush_state_def,dec_clock_def]
+QED
+
+Resume evaluate_apply_colour[Halt]:
+  exists_tac>>IF_CASES_TAC>>full_simp_tac(srw_ss())[flush_state_def]
 QED
 
 Resume evaluate_apply_colour[OpCurrHeap]:
@@ -3277,6 +3282,9 @@ Proof
       metis_tac[UNION_COMM,UNION_ASSOC]
       )
   >- ((* PtrEq *) suspend "PtrEq")
+  >- ((* Halt *)
+    fs[check_col_def, hide_def] >> rw[] >>
+    simp[toAList_def, foldi_def, fromAList_def])
 QED
 
 Resume clash_tree_colouring_ok[Loop]:
@@ -3919,7 +3927,7 @@ Proof
   gvs[state_component_equality]
 ))
   >- ((* TimeOut *) gvs[])
-  >- ((* NotEnoughSpace *) gvs[])
+  >- ((* Halt *) gvs[])
   >> ((* FinalFFI *) gvs[])
 QED
 
@@ -3975,6 +3983,7 @@ Proof
   >~[`Skip`] >- suspend "Skip"
   >~[`StoreConsts`] >- suspend "StoreConsts"
   >~[`Tick`] >- suspend "Tick"
+  >~[`wordLang$Halt`] >- suspend "Halt"
   >~[`Install`] >- suspend "Install"
   >~[`DataBufferWrite`] >- suspend "DataBufferWrite"
   >~[`FFI`] >- suspend "FFI"
@@ -4405,6 +4414,11 @@ QED
 Resume evaluate_remove_dead[Tick]:
   gvs[evaluate_def,remove_dead_def,AllCaseEqs(),get_live_def,
     flush_state_def,dec_clock_def,state_component_equality]
+QED
+
+Resume evaluate_remove_dead[Halt]:
+  gvs[evaluate_def,remove_dead_def,AllCaseEqs(),
+    flush_state_def,state_component_equality]
 QED
 
 Resume evaluate_remove_dead[Install]:
@@ -7627,7 +7641,7 @@ Proof
       Cases_on `ssa_reconcile ssa' ssa_refreshed exit_names = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
-  >- ((* NotEnoughSpace *)
+  >- ((* Halt *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
       `cut_loop (SOME names) (st with permute := perm') =
@@ -7716,6 +7730,7 @@ Proof
   >~[`Raise`] >- suspend "Raise"
   >~[`Return`] >- suspend "Return"
   >~[`Tick`] >- suspend "Tick"
+  >~[`wordLang$Halt`] >- suspend "Halt"
   >~[`OpCurrHeap`] >- suspend "OpCurrHeap"
   >~[`LocValue`] >- suspend "LocValue"
   >~[`Install`] >- suspend "Install"
@@ -9749,6 +9764,12 @@ QED
 Resume ssa_cc_trans_correct[Tick]:
     exists_tac>>
     EVERY_CASE_TAC>>full_simp_tac(srw_ss())[call_env_def, flush_state_def,dec_clock_def]
+QED
+
+Resume ssa_cc_trans_correct[Halt]:
+  exists_tac>>
+  full_simp_tac(srw_ss())[ssa_cc_trans_def]>>
+  IF_CASES_TAC>>full_simp_tac(srw_ss())[flush_state_def]
 QED
 
 Resume ssa_cc_trans_correct[OpCurrHeap]:

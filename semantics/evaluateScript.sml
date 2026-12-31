@@ -28,8 +28,9 @@ End
 (* a two-argument call to Eval: the eval oracle decides whether it
    succeeds, returning INR of the environment and declarations to evaluate
    and starting a new epoch of the pointer equality oracle, or fails,
-   returning INL of the result value and consuming the number of pointer
-   equality oracle entries that the eval oracle gives *)
+   returning INL of the result value, which carries the error message, and
+   consuming the number of pointer equality oracle entries that the eval
+   oracle gives *)
 Definition do_eval_res_def:
   do_eval_res vs (s:'ffi state) :
     'ffi state # (v + v sem_env # dec list, v) result =
@@ -38,18 +39,19 @@ Definition do_eval_res_def:
     | SOME (env1,decs,es1) =>
       case (s.eval_state,vs) of
       | (SOME es,[Env env id; decs_v]) =>
-        if FST (s.eval_oracle (es.initialised,es.history,(id,decs_v))) then
+        (case FST (s.eval_oracle (es.initialised,es.history,(id,decs_v))) of
+         | NONE =>
           (s with <| eval_state := es1
                    ; ptr_eq_oracle := shift_seq 1 s.ptr_eq_oracle |>,
            Rval (INR (env1,decs)))
-        else
+         | SOME msg =>
           (s with ptr_eq_oracle :=
              skip_ptr_eq
                (SND (s.eval_oracle (es.initialised,es.history,(id,decs_v)))
                   es.closure s.refs s.ptr_eq_oracle)
                s.ptr_eq_oracle,
            Rval (INL (Conv NONE [Env env id;
-                                 Litv (StrLit «Compiler error»)])))
+                                 Litv (StrLit (eval_error_msg msg))]))))
       | _ => (s,Rerr (Rabort Rtype_error))
 End
 

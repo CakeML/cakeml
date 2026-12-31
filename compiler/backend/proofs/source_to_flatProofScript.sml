@@ -209,15 +209,36 @@ Definition glob_info_rel_def[simp]:
     (inline_op op ∧
      ∃env x xs. n = LENGTH xs + 1 ∧ ALL_DISTINCT (x::xs) ∧
        v = Closure env x
-             (FOLDR Fun (App op (MAP (λy. Var (Short y)) (x::xs))) xs))
+             (FOLDR Fun (App op (MAP (λy. Var (Short y)) (x::xs))) xs)) ∧
+  glob_info_rel (InfoFun xs op ys) v =
+    (inline_op op ∧
+     ∃env x xs'. xs = x::xs' ∧ ALL_DISTINCT xs ∧ EVERY (λy. MEM y xs) ys ∧
+       v = Closure env x (FOLDR Fun (App op (MAP (λy. Var (Short y)) ys)) xs'))
 End
+
+(* the flat counterpart of the value of a global with info k: a global with
+   InfoFun is not stored, each use compiles to the function itself *)
+Definition glob_val_rel_def[simp]:
+  glob_val_rel R globals n (InfoFun (x::xs) op ys) value =
+    (∀env. R value (flatSem$Closure env x (inline_fun xs op ys))) ∧
+  glob_val_rel R globals n k value =
+    (n < LENGTH globals ∧
+     ∃value'. EL n globals = SOME value' ∧ R value value')
+End
+
+Theorem glob_val_rel_mono[mono]:
+  (∀value value'. R1 value value' ⇒ R2 value value') ⇒
+  glob_val_rel R1 globals n k value ⇒
+  glob_val_rel R2 globals n k value
+Proof
+  simp [oneline glob_val_rel_def] \\ rpt TOP_CASE_TAC \\ metis_tac []
+QED
 
 Definition lookup_var_rel_def:
   lookup_var_rel R globals locals id value name ⇔
     case name of
     | Glob t n k =>
-        n < LENGTH globals ∧ glob_info_rel k value ∧
-        ∃value'. EL n globals = SOME value' ∧ R value value'
+        glob_info_rel k value ∧ glob_val_rel R globals n k value
     | Local t n =>
         id = Short n ∧
         ∃value'. ALOOKUP locals n = SOME value' ∧ R value value'
@@ -239,7 +260,7 @@ Theorem lookup_var_rel_mono[local]:
   lookup_var_rel R1 globals locals id value name ⇒
   lookup_var_rel R2 globals locals id value name
 Proof
-  Cases_on `name` >> rw [lookup_var_rel_def] >> metis_tac []
+  Cases_on `name` >> rw [lookup_var_rel_def] >> metis_tac [glob_val_rel_mono]
 QED
 
 Theorem lookup_env_rel_mono[mono]:
@@ -403,11 +424,9 @@ Inductive v_rel:
        x ∉ IMAGE Short shadowers ∧
        nsLookup env.v x = SOME v
        ⇒
-       ?n v' t k.
+       ?n t k.
          nsLookup (ms_to_ns comp_map.v) x = SOME (Glob t n k) ∧
-         n < LENGTH genv.v ∧
-         EL n genv.v = SOME v' ∧
-         v_rel genv v v' ∧ glob_info_rel k v) ∧
+         glob_val_rel (v_rel genv) genv.v n k v ∧ glob_info_rel k v) ∧
     (!x arity stamp.
       nsLookup env.c x = SOME (arity, stamp) ⇒
       ∃cn ty_gp. nsLookup (ms_to_ns comp_map.c) x = SOME (cn, ty_gp) ∧
@@ -661,6 +680,15 @@ Proof
   fs []
 QED
 
+Theorem glob_val_rel_weak[local]:
+  subglobals g1 g2 ∧ (∀value value'. R1 value value' ⇒ R2 value value') ∧
+  glob_val_rel R1 g1 n k v ⇒
+  glob_val_rel R2 g2 n k v
+Proof
+  simp [oneline glob_val_rel_def, subglobals_def] \\ rpt TOP_CASE_TAC \\ rw []
+  \\ metis_tac [IS_SOME_DEF, LESS_LESS_EQ_TRANS]
+QED
+
 Theorem subglobals_refl_append[local]:
   !g1 g2 g3.
     subglobals (g1 ++ g2) (g1 ++ g3) = subglobals g2 g3 ∧
@@ -698,8 +726,7 @@ Proof
   >- (
     map_every qx_gen_tac [`id`, `value`, `name`] >>
     Cases_on `name` >> rw [lookup_var_rel_def] >>
-    fs [subglobals_def] >>
-    metis_tac [IS_SOME_DEF, LESS_LESS_EQ_TRANS]) >>
+    metis_tac [glob_val_rel_weak]) >>
   simp [FORALL_PROD] >> metis_tac [SUBMAP_FLOOKUP_EQN]
 QED
 
@@ -742,12 +769,10 @@ Proof
     metis_tac [IS_SOME_DEF, LESS_LESS_EQ_TRANS])
   >- (
     rw [v_rel_global_eqn] >>
-    res_tac >>
-    rw [] >>
-    res_tac >>
-    rveq >> fs [] >>
-    rveq >> fs [] >>
-    rfs []
+    first_x_assum drule_all >> strip_tac >>
+    goal_assum drule >> simp [] >>
+    irule glob_val_rel_weak >> goal_assum (drule_at Any) >>
+    simp [subglobals_def]
   )
 QED
 
@@ -788,6 +813,7 @@ Proof
     simp [subglobals_refl, SUBMAP_FLOOKUP_EQN])
   >- (
     fs [v_rel_global_eqn] >>
+    RULE_ASSUM_TAC (CONV_RULE (DEPTH_CONV ETA_CONV)) >>
     rw [] >>
     res_tac >>
     fs [] >>
@@ -2157,14 +2183,13 @@ Proof
   fs [] >>
   rw [] >>
   fs [] >> rveq >> fs [] >>
-  goal_assum (first_assum o mp_then (Pat `EL _ _ = _`) mp_tac) >>
+  goal_assum (first_assum o mp_then (Pat `glob_val_rel _ _ _ _ _`) mp_tac) >>
   simp [] >>
   Cases_on `x` >>
   fs [] >> rw []
   >- (
     `Short n' ∉ nsDom env'` by metis_tac [nsLookup_nsDom, NOT_SOME_NONE] >>
-    qexistsl_tac [`t`, `k`] >>
-    reverse conj_tac >- simp [] >>
+    qexists_tac `t` >>
     disj2_tac >>
     rw [ALOOKUP_NONE] >>
     qpat_x_assum `_ = nsDom _` (assume_tac o GSYM) >>
@@ -2573,16 +2598,15 @@ QED
 
 Theorem global_env_inv_lookup_env_rel[local]:
   global_env_inv genv comp_map {} env ∧ env_domain_eq comp_map env ⇒
-  lookup_env_rel (v_rel genv) genv comp_map env []
+  lookup_env_rel (v_rel genv) genv comp_map env locals
 Proof
   rw [v_rel_global_eqn, env_domain_eq_def, lookup_env_rel_def] >>
   irule nsAll2_from_lookup_domains >> simp [FORALL_PROD]
   >- (
     rw [] >> first_x_assum drule >>
-    disch_then (qx_choosel_then [`slot`, `flat_value`, `trace`, `info`]
+    disch_then (qx_choosel_then [`slot`, `trace`, `info`]
       strip_assume_tac) >>
-    qexists_tac `Glob trace slot info` >> simp [lookup_var_rel_def] >>
-    metis_tac []) >>
+    qexists_tac `Glob trace slot info` >> simp [lookup_var_rel_def]) >>
   simp [EXISTS_PROD]
 QED
 
@@ -2648,7 +2672,7 @@ Proof
           [`mk_id (path ++ id_to_mods x) (id_to_n x)`, `v`] mp_tac) >>
       impl_tac >- metis_tac [nsLookup_after_nsOpen] >>
       rw [] >>
-      qexistsl_tac [`n`, `v'`, `t`] >>
+      qexistsl_tac [`n`, `t`] >>
       metis_tac [nsLookup_after_nsOpen])
     >- (
       qpat_x_assum
@@ -2689,7 +2713,7 @@ Proof
   first_x_assum drule >>
   rw [] >> rw []
   >- (
-    goal_assum (first_assum o mp_then (Pat `EL _ _ = _`) mp_tac) >>
+    goal_assum (first_assum o mp_then (Pat `glob_val_rel _ _ _ _ _`) mp_tac) >>
     rw [] >>
     fs [EXTENSION, namespacePropsTheory.nsLookup_nsDom,
         namespaceTheory.nsDomMod_def, GSPECIFICATION, EXISTS_PROD] >>
@@ -2838,10 +2862,10 @@ Definition orac_rel_inner_def:
         let x = THE (dec state_v) in
         let f_decs = SND (inc_compile_prog env_id (FST x) (g decs)) in
         c.compile_oracle k = (SND x, f_decs) /\
-        (s_compiler (env_id, state_v, decs) <> NONE ==>
+        (ISR (s_compiler (env_id, state_v, decs)) ==>
             ?bytes words f_st st_v2.
             c.compile (SND x) f_decs = SOME (bytes, words, f_st) /\
-            s_compiler (env_id, state_v, decs) = SOME (st_v2, bytes, words) /\
+            s_compiler (env_id, state_v, decs) = INR (st_v2, bytes, words) /\
             (!x2. dec st_v2 = SOME x2 ==> SND x2 = f_st))
 End
 
@@ -4660,13 +4684,15 @@ Proof
   \\ metis_tac [subglobals_trans, subglobals_refl]
 QED
 
-(* curried calls of a closure held in a global *)
+(* curried calls of a closure, the value of h in any state with more
+   globals *)
 Theorem evaluate_app_spine_closure[local]:
-  ∀es e1 ys b s.
-    i < LENGTH s.globals ∧
-    EL i s.globals = SOME (Closure cenv x (FOLDR (flatLang$Fun tr) b ys)) ∧
+  ∀es e1 ys b (s:('c,'ffi) flatSem$state).
+    (∀s1:('c,'ffi) flatSem$state. subglobals s.globals s1.globals ⇒
+       flatSem$evaluate env s1 [h] =
+         (s1, Rval [Closure cenv x (FOLDR (flatLang$Fun tr) b ys)])) ∧
     LENGTH ys = LENGTH es ⇒
-    flatSem$evaluate env s [app_spine (App t (GlobalVarLookup i) []) (e1 :: es)] =
+    flatSem$evaluate env s [app_spine h (e1 :: es)] =
     case evaluate env s (REVERSE (e1 :: es)) of
     | (s1, Rval vs) =>
         if s1.clock ≤ LENGTH es then
@@ -4685,10 +4711,8 @@ Proof
     \\ Cases_on ‘rb’ \\ simp []
     \\ imp_res_tac evaluate_subglobals \\ imp_res_tac evaluate_sing \\ gvs []
     \\ rename1 ‘evaluate env s [e1] = (sb, Rval [v1])’
-    \\ ‘i < LENGTH sb.globals ∧ EL i sb.globals = EL i s.globals’
-      by (gvs [subglobals_def] \\ metis_tac [IS_SOME_DEF, LESS_LESS_EQ_TRANS])
-    \\ ‘do_app sb (GlobalVarLookup i) [] = SOME (sb, Rval (Closure cenv x b))’
-      by gvs [do_app_def]
+    \\ ‘flatSem$evaluate env sb [h] = (sb, Rval [Closure cenv x b])’
+      by (qpat_x_assum ‘∀s1. _ ⇒ flatSem$evaluate env s1 [h] = _’ irule \\ simp [])
     \\ asm_rewrite_tac [] \\ simp [do_opapp_def, dec_clock_def]
     \\ ‘cenv with v updated_by (λl. (x, v1) :: l) = <| v := (x, v1) :: cenv.v |>’
       by simp [flatSemTheory.environment_component_equality]
@@ -4703,10 +4727,11 @@ Proof
   \\ Cases_on ‘evaluate env s [en]’ \\ rename1 ‘_ = (sa, ra)’
   \\ Cases_on ‘ra’ \\ simp []
   \\ imp_res_tac evaluate_subglobals \\ imp_res_tac evaluate_sing \\ gvs []
-  \\ ‘i < LENGTH sa.globals ∧ EL i sa.globals = EL i s.globals’
-    by (gvs [subglobals_def] \\ metis_tac [IS_SOME_DEF, LESS_LESS_EQ_TRANS])
   \\ first_x_assum (qspecl_then [‘e1’, ‘ys’, ‘Fun tr y b’, ‘sa’] mp_tac)
-  \\ impl_tac >- gvs [FOLDR_SNOC]
+  \\ impl_tac >- (
+    gvs [FOLDR_SNOC] \\ rpt strip_tac
+    \\ qpat_x_assum ‘∀s1. subglobals s.globals _ ⇒ _’ irule
+    \\ metis_tac [subglobals_trans])
   \\ strip_tac \\ simp []
   \\ Cases_on ‘evaluate env sa (REVERSE es ++ [e1])’ \\ rename1 ‘_ = (s1, r1)’
   \\ Cases_on ‘r1’ \\ simp []
@@ -4748,15 +4773,16 @@ QED
 
 (* the inlined primitive of a wrapper behaves as the call of the wrapper *)
 Theorem evaluate_inline_prim[local]:
-  i < LENGTH s.globals ∧
-  EL i s.globals =
-    SOME (Closure cenv x
-      (FOLDR (flatLang$Fun tr)
-         (App t3 fop (Var_local t4 x :: MAP (Var_local t4) ys)) ys)) ∧
+  (∀s1:('c,'ffi) flatSem$state. subglobals s.globals s1.globals ⇒
+     flatSem$evaluate env s1 [h] =
+       (s1, Rval [Closure cenv x
+         (FOLDR (flatLang$Fun tr)
+            (App t3 fop (Var_local t4 x :: MAP (Var_local t4) ys)) ys)])) ∧
   ALL_DISTINCT (x::ys) ∧ LENGTH ys = LENGTH es ∧ n = LENGTH ys + 1 ∧
   fop ≠ Src Opapp ∧ fop ≠ Src Eval ∧ fop ≠ Src (ThunkOp ForceThunk) ⇒
-  flatSem$evaluate env s [App t0 fop (tick_n n e1 :: es)] =
-  evaluate env s [app_spine (App t (GlobalVarLookup i) []) (e1 :: es)]
+  flatSem$evaluate env (s:('c,'ffi) flatSem$state)
+    [App t0 fop (tick_n n e1 :: es)] =
+  evaluate env s [app_spine h (e1 :: es)]
 Proof
   rpt strip_tac \\ gvs []
   \\ qspecl_then [‘es’, ‘e1’, ‘ys’,
@@ -4792,9 +4818,10 @@ QED
 Theorem dest_prim_call_SOME[local]:
   ∀env k c p n.
     dest_prim_call env k c = SOME (p, n) ⇒
-    ∃f as t i.
+    ∃f as t i info.
       c = FOLDL (λg a. App Opapp [g; a]) (Var f) as ∧ n = k + LENGTH as ∧
-      nsLookup (ms_to_ns env.v) f = SOME (Glob t i (InfoPrim n p))
+      nsLookup (ms_to_ns env.v) f = SOME (Glob t i info) ∧
+      prim_info info = SOME (n, p)
 Proof
   ho_match_mp_tac dest_prim_call_ind \\ rw [dest_prim_call_def, AllCaseEqs()]
   >- (qexistsl [‘f’, ‘[]’] \\ simp [])
@@ -4805,9 +4832,10 @@ QED
 
 Theorem dest_inline_SOME[local]:
   dest_inline comp_map op es = SOME (p, k) ⇒
-  op = Opapp ∧ ∃f as e t n.
+  op = Opapp ∧ ∃f as e t n info.
     es = [FOLDL (λg a. App Opapp [g; a]) (Var f) as; e] ∧ k = LENGTH as + 1 ∧
-    nsLookup (ms_to_ns comp_map.v) f = SOME (Glob t n (InfoPrim k p))
+    nsLookup (ms_to_ns comp_map.v) f = SOME (Glob t n info) ∧
+    prim_info info = SOME (k, p)
 Proof
   rw [dest_inline_def, AllCaseEqs()]
   \\ drule dest_prim_call_SOME \\ rw []
@@ -4846,14 +4874,25 @@ QED
 
 (* a wrapper of arity n applied to fewer than n arguments compiles as a call *)
 Theorem compile_exp_spine_wrapper[local]:
-  nsLookup (ms_to_ns env.v) f = SOME (Glob tr i (InfoPrim n p)) ∧ LENGTH as < n ⇒
+  nsLookup (ms_to_ns env.v) f = SOME (Glob tr i k) ∧ prim_info k = SOME (n, p) ∧
+  LENGTH as < n ⇒
   compile_exp t env (FOLDL (λg a. App Opapp [g; a]) (Var f) as) =
-  app_spine (App None (GlobalVarLookup i) []) (compile_exps t env as)
+  app_spine (compile_var_res (SOME (Glob tr i k))) (compile_exps t env as)
 Proof
   strip_tac
-  \\ simp [compile_exp_spine_Var, prim_spine_def, compile_var_res_def,
-           compile_exps_length]
-  \\ TOP_CASE_TAC \\ gvs [compile_var_def]
+  \\ simp [compile_exp_spine_Var, prim_spine_def, compile_exps_length]
+  \\ TOP_CASE_TAC \\ gvs []
+QED
+
+Theorem evaluate_GlobalVarLookup_subglobals[local]:
+  i < LENGTH (s:('c,'ffi) flatSem$state).globals ∧ EL i s.globals = SOME v ⇒
+  ∀env t (s1:('c,'ffi) flatSem$state). subglobals s.globals s1.globals ⇒
+    flatSem$evaluate env s1 [App t (GlobalVarLookup i) []] = (s1, Rval [v])
+Proof
+  rw [subglobals_def]
+  \\ ‘i < LENGTH s1.globals ∧ EL i s1.globals = SOME v’
+    by metis_tac [IS_SOME_DEF, LESS_LESS_EQ_TRANS]
+  \\ simp [evaluate_def, do_app_def]
 QED
 
 Theorem evaluate_compile_App_inline[local]:
@@ -4867,13 +4906,32 @@ Proof
   \\ drule dest_inline_SOME \\ strip_tac \\ gvs []
   \\ gvs [env_all_rel_cases, lookup_env_rel_def]
   \\ drule_all nsAll2_nsLookup2 \\ strip_tac
-  \\ gvs [lookup_var_rel_def]
+  \\ ‘LENGTH as < LENGTH as + 1’ by simp []
+  \\ drule_all compile_exp_spine_wrapper \\ strip_tac
+  \\ gvs [lookup_var_rel_def, prim_info_def, AllCaseEqs()]
+  >~ [‘InfoFun’] >- (
+    imp_res_tac inline_op_props
+    \\ simp [compile_exp_def, dest_inline_def, compile_op_app_def,
+             GSYM app_spine_SNOC]
+    \\ ‘∃a1 rest. SNOC (compile_exp t comp_map e) (compile_exps t comp_map as) =
+                  a1 :: rest ∧ LENGTH rest = LENGTH xs'’
+      by (Cases_on ‘as’ \\ gvs [compile_exp_def, compile_exps_length])
+    \\ qpat_x_assum ‘SNOC _ _ = _’ SUBST1_TAC
+    \\ simp [inline_app_spine]
+    \\ ‘∀s1:('a,'b) flatSem$state.
+          subglobals s_i1.globals s1.globals ⇒
+          flatSem$evaluate env_i1 s1
+            [compile_var_res (SOME (Glob t' n (InfoFun (x::xs') p (x::xs'))))] =
+          (s1, Rval [Closure env_i1 x
+            (FOLDR (Fun «»)
+               (App None (astOp_to_flatOp p)
+                  (Var_local None x :: MAP (Var_local None) xs')) xs')])’
+      by simp [compile_var_res_def, inline_fun_def, evaluate_def]
+    \\ drule_at (Pos hd) evaluate_inline_prim
+    \\ disch_then irule \\ simp [])
   \\ qpat_x_assum ‘v_rel _ _ _’ mp_tac
   \\ imp_res_tac inline_op_props
   \\ simp [Once v_rel_cases] \\ strip_tac
-  \\ ‘compile_exp t comp_map (FOLDL (λg a. App Opapp [g; a]) (Var f) as) =
-      app_spine (App None (GlobalVarLookup n) []) (compile_exps t comp_map as)’
-    by (irule compile_exp_spine_wrapper \\ simp [])
   \\ qpat_x_assum ‘_ = Closure _ _ _’ SUBST_ALL_TAC
   \\ qpat_x_assum ‘EL n genv.v = SOME _’ mp_tac
   \\ qpat_x_assum ‘s_i1.globals = _’ (SUBST_ALL_TAC o SYM)
@@ -4887,7 +4945,9 @@ Proof
     by (Cases_on ‘as’ \\ gvs [compile_exp_def, compile_exps_length])
   \\ qpat_x_assum ‘SNOC _ _ = _’ SUBST1_TAC
   \\ simp [inline_app_spine]
-  \\ drule_at (Pos (el 2)) evaluate_inline_prim
+  \\ drule evaluate_GlobalVarLookup_subglobals \\ disch_then drule
+  \\ disch_then (qspecl_then [‘env_i1’, ‘None’] assume_tac)
+  \\ drule_at (Pos hd) evaluate_inline_prim
   \\ disch_then irule \\ simp []
 QED
 
@@ -4918,9 +4978,12 @@ Proof
   \\ simp [Once dest_funs_def] \\ pairarg_tac \\ simp []
   \\ rename1 ‘dest_funs body = (ys, b)’
   \\ Cases_on ‘b’ \\ simp []
+  \\ rename1 ‘dest_short_vars args’
+  \\ Cases_on ‘dest_short_vars args’ \\ simp []
   \\ IF_CASES_TAC \\ simp []
   \\ drule dest_funs_FOLDR \\ strip_tac
   \\ gvs [evalSemTheory.evaluate_def, dest_short_vars_SOME]
+  \\ rpt IF_CASES_TAC \\ simp []
   \\ qexists_tac ‘ys’ \\ simp [ADD1]
 QED
 
@@ -5297,7 +5360,14 @@ Resume compile_correct[Var]:
   fs [lookup_var_rel_def, compile_var_res_def, compile_var_def, evaluate_def] >>
   imp_res_tac invariant_globals >> rveq >>
   TRY TOP_CASE_TAC >>
-  fs [evaluate_def, do_app_def, result_rel_eqns] >>
+  fs [evaluate_def, do_app_def, result_rel_eqns]
+  >~ [‘inline_fun’] >- (
+    gvs [] >>
+    qmatch_goalsub_rename_tac ‘inline_fun (x::xs) op ys’ >>
+    ‘inline_fun (x::xs) op ys = Fun «» x (inline_fun xs op ys)’
+      by simp [inline_fun_def] >>
+    simp [evaluate_def] >>
+    qexists_tac `genv` >> simp [subglobals_refl]) >>
   qexists_tac `genv` >> simp [subglobals_refl] >>
   gvs [v_rel_eqns]
 QED
@@ -6234,6 +6304,47 @@ Resume compile_correct[Dlet]:
     gvs [nsLookup_nsBind_If] >>
     res_tac \\ gvs []) >>
   pop_assum $ full_simp_tac std_ss o single >>
+  reverse $ Cases_on ‘inline_dlet p e’
+  >- (
+    qpat_x_assum ‘inline_dlet _ _ = SOME _’ mp_tac >>
+    simp [inline_dlet_def, AllCaseEqs()] >> strip_tac >> gvs [] >>
+    rename1 ‘exp_info e = InfoFun xs op ys’ >>
+    ‘∃y b. e = Fun y b’ by (Cases_on ‘e’ >> gvs [exp_info_def, AllCaseEqs()]) >>
+    gvs [] >>
+    ‘evaluate s env [Fun y b] = (s, Rval [Closure env y b])’
+      by simp [evalSemTheory.evaluate_def] >>
+    drule evaluate_exp_info >> asm_rewrite_tac [] >> strip_tac >>
+    gvs [evalSemTheory.evaluate_def, semanticPrimitivesTheory.pmatch_def] >>
+    simp [flatSemTheory.evaluate_def] >>
+    qexists_tac ‘genv’ >> simp [subglobals_refl] >>
+    conj_tac >- simp [env_domain_eq_def] >>
+    simp [v_rel_global_eqn, nsLookup_nsBind_If] >>
+    rw [] >>
+    imp_res_tac global_env_inv_ms_wf >>
+    ‘inline_fun xs' op ys =
+     compile_exp [] (comp_map with v := msBind y (Local None y) comp_map.v)
+       (FOLDR Fun (App op (MAP (λy. Var (Short y)) ys)) xs')’
+      by (
+        imp_res_tac inline_op_props >>
+        ‘compile_exps []
+           (comp_map with v :=
+              FOLDL (λv z. msBind z (Local None z) v)
+                (msBind y (Local None y) comp_map.v) xs')
+           (MAP (λy. Var (Short y)) ys) = MAP (Var_local None) ys’
+          by (
+            irule compile_exps_short_vars >> rw [] >>
+            gvs [EVERY_MEM] >> first_x_assum drule >> strip_tac >>
+            simp [nsLookup_FOLDL_Local,
+                  mlstring_namespacePropsTheory.ms_wf_simps]) >>
+        simp [compile_exp_FOLDR_Fun, inline_fun_def, compile_exp_def,
+              dest_inline_def, compile_op_app_def, join_all_names_def,
+              join_all_names_aux_def, mlstringTheory.concat_def]) >>
+    pop_assum SUBST1_TAC >>
+    simp [Once v_rel_cases] >>
+    qexistsl_tac [‘comp_map’, ‘[]’, ‘None’] >> simp [] >>
+    irule global_env_inv_lookup_env_rel >> simp []) >>
+  qpat_x_assum ‘inline_dlet _ _ = NONE’
+    (fn th => full_simp_tac std_ss [th] >> assume_tac th) >>
   rw [] >> fs [pair_case_eq] >> fs [] >>
   `env_all_rel genv comp_map env <|v := []|>` by (
     simp [env_all_rel_cases] >>
@@ -6307,7 +6418,8 @@ Resume compile_correct[Dlet]:
   pop_assum SUBST1_TAC >>
   simp [Once v_rel_cases] >> strip_tac >>
   simp [Once v_rel_cases] >> rw [] >>
-  gvs [nsLookup_nsBind_If, AllCaseEqs()]
+  gvs [nsLookup_nsBind_If, AllCaseEqs()] >>
+  Cases_on ‘exp_info e’ >> gvs [inline_dlet_def]
 QED
 
 Resume compile_correct[Dletrec]:
@@ -7093,6 +7205,12 @@ Proof
   \\ gvs [EVERY_REVERSE]
 QED
 
+Theorem inline_fun_no_exit[local]:
+  no_exit (inline_fun xs op ys)
+Proof
+  simp [inline_fun_def] \\ Induct_on ‘xs’ \\ simp [EVERY_MAP]
+QED
+
 Theorem compile_exp_no_exit:
   (∀tra env exp. no_exit (compile_exp tra env exp)) ∧
   (∀tra env exps. EVERY no_exit (compile_exps tra env exps)) ∧
@@ -7105,7 +7223,8 @@ Proof
   \\ rpt disch_tac
   \\ fs [compile_exp_def, compile_var_res_def]
   \\ rpt (TOP_CASE_TAC \\ fs [])
-  \\ simp [Bool_def, compile_var_def, inline_app_no_exit, compile_op_app_no_exit]
+  \\ simp [Bool_def, compile_var_def, inline_app_no_exit, compile_op_app_no_exit,
+           inline_fun_no_exit]
 QED
 
 Theorem make_varls_no_exit[local]:
@@ -7224,6 +7343,15 @@ Proof
   \\ TOP_CASE_TAC \\ gvs [op_gbag_astOp_to_flatOp]
 QED
 
+Theorem inline_fun_esgc_free[local]:
+  esgc_free (inline_fun xs op ys) ∧ set_globals (inline_fun xs op ys) = {||}
+Proof
+  ‘EVERY esgc_free (MAP (Var_local None) ys) ∧
+   elist_globals (MAP (Var_local None) ys) = {||}’
+    by (Induct_on ‘ys’ \\ simp [])
+  \\ simp [inline_fun_def] \\ Induct_on ‘xs’ \\ simp [op_gbag_astOp_to_flatOp]
+QED
+
 Theorem compile_op_app_esgc_free[local]:
   EVERY esgc_free ces ∧ elist_globals ces = {||} ⇒
   esgc_free (compile_op_app op ces) ∧ set_globals (compile_op_app op ces) = {||}
@@ -7261,7 +7389,7 @@ Proof
   \\ fs [compile_exp_def, compile_var_res_def]
   \\ rpt (TOP_CASE_TAC \\ fs [])
   \\ simp [op_gbag_def, Bool_def, op_gbag_astOp_to_flatOp, compile_var_def,
-          inline_app_esgc_free, compile_op_app_esgc_free]
+          inline_app_esgc_free, compile_op_app_esgc_free, inline_fun_esgc_free]
 QED
 
 (* - esgc_free theorems for compile_decs ----------------------------------- *)
@@ -7398,7 +7526,11 @@ QED
 
 Definition num_bindings_def[simp]:
    (num_bindings (Dlet _ p e) =
-     case simple_dlet p e of SOME _ => 0 | _ => LENGTH (pat_bindings p)) ∧
+     case simple_dlet p e of
+     | SOME _ => 0
+     | NONE => (case inline_dlet p e of
+                | SOME _ => 0
+                | NONE => LENGTH (pat_bindings p))) ∧
    (num_bindings (Dletrec _ f) = LENGTH f) ∧
    (num_bindings (Dmod _ ds) = SUM (MAP num_bindings ds)) ∧
    (num_bindings (Dlocal lds ds) = SUM (MAP num_bindings lds)

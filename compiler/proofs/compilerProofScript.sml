@@ -101,18 +101,14 @@ Definition read_limits_def:
   read_limits cc mc ms = backendProof$read_limits cc.asm_config cc.backend_config mc ms
 End
 
-Definition is_safe_for_space_def:
-  is_safe_for_space (:'a) ffi po cc = backendProof$is_safe_for_space (:'a) ffi po cc.asm_config cc.backend_config
-End
-
 Theorem compile_correct_gen_determ[local]:
    ∀(st:'ffi semantics$state) (cc:compiler$config) prelude input
      (mc:(α,β,γ) machine_config) data_sp cbspace.
     initial_condition st cc mc ⇒
-    case FST (compiler$compile cc prelude input) of
+    case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics st prelude input = CannotParse
     | M_failure (TypeError e) => semantics st prelude input = IllTyped
-    | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
+    | M_failure (BackendError _) => T
     | M_failure (ConfigError e) => T (* configuration string is malformed *)
     | M_success (code,data,c) =>
       ∃behaviours source_decs.
@@ -123,18 +119,16 @@ Theorem compile_correct_gen_determ[local]:
             (heap_regs cc.backend_config.stack_conf.reg_names) mc c.lab_conf.shmem_extra ms
             ⇒
             ∃po. machine_sem mc st.sem_st.ffi ms ⊆
-              extend_with_resource_limit'
-                (is_safe_for_space (:α) st.sem_st.ffi po cc
-                   (prelude ++ source_decs) (read_limits cc mc ms))
+              extend_with_resource_limit
                 (semantics_determ (st.sem_st with ptr_eq_oracle := po)
                    st.sem_env (prelude ++ source_decs))
 Proof
   rpt strip_tac
-  \\ simp[compilerTheory.compile_def,read_limits_def,is_safe_for_space_def]
+  \\ simp[compilerTheory.compile_def]
   \\ qpat_abbrev_tac `tt = if _ then _ else _`
   \\ BasicProvers.CASE_TAC
   \\ fs[initial_condition_def,Abbr`tt`]
-  \\ fs[parse_cml_input_def]
+  \\ fs[parse_cml_input_def,lexer_implTheory.lexer_impl_thm]
   \\ BasicProvers.CASE_TAC
   \\ fs[initial_condition_def]
   \\ imp_res_tac parse_prog_correct
@@ -181,23 +175,12 @@ Proof
   \\ metis_tac[]
 QED
 
-Theorem extend_with_resource_limit'_semantics_prog[local]:
-  extend_with_resource_limit' (b po)
+Theorem extend_with_resource_limit_semantics_prog[local]:
+  extend_with_resource_limit
     (semantics_determ (s with ptr_eq_oracle := po) env prog) ⊆
-  extend_with_resource_limit' (∀po. b po) (semantics_prog s env prog)
+  extend_with_resource_limit (semantics_prog s env prog)
 Proof
-  Cases_on `∀po. b po`
-  >- (
-    `b po` by fs [] \\
-    simp [semanticsPropsTheory.extend_with_resource_limit'_def,
-          semanticsPropsTheory.semantics_determ_SUBSET_semantics_prog])
-  \\ `extend_with_resource_limit' (∀po. b po) (semantics_prog s env prog) =
-      extend_with_resource_limit (semantics_prog s env prog)`
-    by asm_rewrite_tac [semanticsPropsTheory.extend_with_resource_limit'_def]
-  \\ pop_assum SUBST1_TAC
-  \\ irule SUBSET_TRANS
-  \\ irule_at Any semanticsPropsTheory.extend_with_resource_limit'_SUBSET
-  \\ irule extend_with_resource_limit_MONO
+  irule extend_with_resource_limit_MONO
   \\ simp [semanticsPropsTheory.semantics_determ_SUBSET_semantics_prog]
 QED
 
@@ -205,10 +188,10 @@ Theorem compile_correct_gen:
    ∀(st:'ffi semantics$state) (cc:compiler$config) prelude input
      (mc:(α,β,γ) machine_config) data_sp cbspace.
     initial_condition st cc mc ⇒
-    case FST (compiler$compile cc prelude input) of
+    case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics st prelude input = CannotParse
     | M_failure (TypeError e) => semantics st prelude input = IllTyped
-    | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
+    | M_failure (BackendError _) => T
     | M_failure (ConfigError e) => T (* configuration string is malformed *)
     | M_success (code,data,c) =>
       ∃behaviours source_decs.
@@ -219,29 +202,27 @@ Theorem compile_correct_gen:
             (heap_regs cc.backend_config.stack_conf.reg_names) mc c.lab_conf.shmem_extra ms
             ⇒
             machine_sem mc st.sem_st.ffi ms ⊆
-              extend_with_resource_limit'
-                (∀po. is_safe_for_space (:α) st.sem_st.ffi po cc
-                        (prelude ++ source_decs) (read_limits cc mc ms))
+              extend_with_resource_limit
                 (semantics_prog st.sem_st st.sem_env (prelude ++ source_decs))
 Proof
   rpt strip_tac
   \\ drule compile_correct_gen_determ
   \\ disch_then (qspecl_then [`prelude`,`input`,`data_sp`,`cbspace`] mp_tac)
-  \\ Cases_on `FST (compiler$compile cc prelude input)` \\ simp []
+  \\ Cases_on `FST (compiler$compile cc prelude (implode input))` \\ simp []
   \\ PairCases_on `a` \\ rw [] \\ simp []
   \\ rw [] \\ first_x_assum drule \\ strip_tac
   \\ irule SUBSET_TRANS \\ first_x_assum $ irule_at Any
-  \\ simp [extend_with_resource_limit'_semantics_prog]
+  \\ simp [extend_with_resource_limit_semantics_prog]
 QED
 
 Theorem compile_correct_lemma:
   ∀(ffi:'ffi ffi_state) prelude input (cc:compiler$config)
     (mc:(α,β,γ) machine_config) data_sp cbspace.
     config_ok cc mc ⇒
-    case FST (compiler$compile cc prelude input) of
+    case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics_init ffi prelude input = CannotParse
     | M_failure (TypeError e) => semantics_init ffi prelude input = IllTyped
-    | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
+    | M_failure (BackendError _) => T
     | M_failure (ConfigError e) => T (* configuration string is malformed *)
     | M_success (code,data,c) =>
       ∃behaviours source_decs.
@@ -250,9 +231,7 @@ Theorem compile_correct_lemma:
         ∀ms.
           installed code cbspace data data_sp c.lab_conf.ffi_names (heap_regs cc.backend_config.stack_conf.reg_names) mc c.lab_conf.shmem_extra ms ⇒
             machine_sem mc ffi ms ⊆
-              extend_with_resource_limit'
-                (∀po. is_safe_for_space (:α) ffi po cc
-                        (prelude ++ source_decs) (read_limits cc mc ms))
+              extend_with_resource_limit
                 (semantics_prog (FST (THE (prim_sem_env ffi)))
                    (SND (THE (prim_sem_env ffi))) (prelude ++ source_decs))
 Proof
@@ -289,36 +268,13 @@ Proof
   \\ simp[]
 QED
 
-Theorem compile_correct_safe_for_space:
-  ∀(ffi:'ffi ffi_state) prelude input (cc:compiler$config)
-    (mc:(α,β,γ) machine_config) data_sp cbspace code data c c'.
-    config_ok cc mc ⇒
-    compiler$compile cc prelude input = (M_success (code,data,c), c') ⇒
-      ∃behaviours source_decs.
-        (semantics_init ffi prelude input = Execute behaviours) ∧
-        parse (lexer_fun input) = SOME source_decs ∧
-        ∀ms.
-          (∀po. is_safe_for_space (:α) ffi po cc (prelude ++ source_decs)
-            (read_limits cc mc ms)) ∧
-          installed code cbspace data data_sp c.lab_conf.ffi_names
-            (heap_regs cc.backend_config.stack_conf.reg_names) mc c.lab_conf.shmem_extra ms ⇒
-          machine_sem mc ffi ms ⊆
-            semantics_prog (FST (THE (prim_sem_env ffi)))
-              (SND (THE (prim_sem_env ffi))) (prelude ++ source_decs)
-Proof
-  rw [] \\ mp_tac (SPEC_ALL compile_correct_lemma) \\ fs []
-  \\ strip_tac \\ fs [] \\ rw []
-  \\ first_x_assum drule
-  \\ fs [semanticsPropsTheory.extend_with_resource_limit'_def]
-QED
-
 Theorem compile_correct:
   ∀(ffi:'ffi ffi_state) prelude input (cc:compiler$config) mc data_sp cbspace.
     config_ok cc mc ⇒
-    case FST (compiler$compile cc prelude input) of
+    case FST (compiler$compile cc prelude (implode input)) of
     | M_failure (ParseError e) => semantics_init ffi prelude input = CannotParse
     | M_failure (TypeError e) => semantics_init ffi prelude input = IllTyped
-    | M_failure AssembleError => T (* see theorem about to_lab to avoid AssembleError *)
+    | M_failure (BackendError _) => T
     | M_failure (ConfigError e) => T (* configuration string is malformed *)
     | M_success (code,data,c) =>
       ∃behaviours.
@@ -328,8 +284,6 @@ Theorem compile_correct:
             (heap_regs cc.backend_config.stack_conf.reg_names) mc c.lab_conf.shmem_extra ms ⇒
           machine_sem mc ffi ms ⊆
             extend_with_resource_limit behaviours
-          (* see the compile_correct_safe_for_space version above
-             for the one without the ⊆ and extend_with_resource_limit *)
 Proof
   rw [] \\ mp_tac (SPEC_ALL compile_correct_lemma)
   \\ fs [] \\ TOP_CASE_TAC \\ fs []

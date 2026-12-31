@@ -1288,7 +1288,7 @@ Definition stack_prog_to_display_def:
                             « := bitmap[»;
                             num_to_hex_mlstring m;
                             «]»])] ∧
-   stack_prog_to_display (SUC k) ns (Halt n) = item_with_num «halt» n  ∧
+   stack_prog_to_display (SUC k) ns (Halt w) = item_with_num «halt» (w2n w)  ∧
    stack_prog_to_display (SUC k) ns (Malloc n1 n2) = item_with_nums «malloc» [n1; n2] ∧
    stack_prog_to_display (SUC k) ns (Free n1 n2) = item_with_nums «free» [n1; n2] ∧
   (stack_prog_to_display_list k ns [] = []) ∧
@@ -1488,6 +1488,8 @@ Definition word_prog_to_display_def:
   (word_prog_to_display (SUC k) ns (wordLang$PtrEq dst v1 v2 tw fw) = Item NONE «ptr_eq»
     [num_to_display dst; num_to_display v1; num_to_display v2;
      int_to_display tw; int_to_display fw]) ∧
+  (word_prog_to_display (SUC k) ns (wordLang$Halt w) =
+     item_with_num «halt» (w2n w)) ∧
   (word_prog_to_display_list k ns [] = []) ∧
   (word_prog_to_display_list k ns (x::xs) =
     case k of 0 => []

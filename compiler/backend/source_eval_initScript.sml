@@ -110,12 +110,14 @@ Definition init_body_def:
 End
 
 (* $eval (env,decs) fails, returning (env, "Compiler error"), unless
-   $init has been called and the compiler closure succeeds on the
-   compiler state and decs; otherwise it stores the new compiler state,
+   $init has been called. It then runs the compiler closure on the
+   compiler state and decs, which returns a tuple (st2,bs,ws,msg). If msg
+   is "", the compiler succeeded: $eval stores the new compiler state,
    calls Eval with the compiler's input and output, and pairs the
-   resulting environment with "". The compiler closure signals failure
-   by raising an exception, which is caught and turned into a result
-   tagged 1; a successful result is tagged 0. *)
+   resulting environment with "". Otherwise, the compiler failed with
+   the error message msg, and $eval returns (env, msg). The result of the
+   compiler closure is tagged 0; an exception that it raises is caught and
+   turned into a failure tagged 1. *)
 Definition eval_fail_def:
   eval_fail =
     Con NONE [Var (Short «env»); Lit (StrLit «Compiler error»)]
@@ -139,9 +141,11 @@ Definition eval_body_def:
                         Con NONE [Lit (IntLit 1);
                                   Con NONE [Lit (IntLit 0);
                                             Lit (IntLit 0);
+                                            Lit (IntLit 0);
                                             Lit (IntLit 0)]])])
                  [(Pcon NONE [Plit (IntLit 0);
-                              Pcon NONE [Pvar «st2»; Pvar «bs»; Pvar «ws»]], NONE,
+                              Pcon NONE [Pvar «st2»; Pvar «bs»; Pvar «ws»;
+                                         Plit (StrLit «»)]], NONE,
                    Let NONE
                      (App Opassign [Var (Short «state»); Var (Short «st2»)])
                      (Con NONE
@@ -149,6 +153,9 @@ Definition eval_body_def:
                                    Var (Short «decs»); Var (Short «st2»);
                                    Var (Short «bs»); Var (Short «ws»)];
                          Lit (StrLit «»)]));
+                  (Pcon NONE [Plit (IntLit 0);
+                              Pcon NONE [Pany; Pany; Pany; Pvar «msg»]], NONE,
+                   Con NONE [Var (Short «env»); Var (Short «msg»)]);
                   (Pany, NONE, eval_fail)]));
            (Pany, NONE, eval_fail)])]
 End

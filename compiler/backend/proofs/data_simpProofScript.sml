@@ -53,8 +53,7 @@ Proof
     \\ fs [evaluate_def]
     \\ every_case_tac >> fs[evaluate_def,LET_THM]
     \\ rpt (pairarg_tac \\ fs []) \\ rveq
-    \\ rename1 `evaluate (r,set_var q a r'') = (hres,hst)`
-    \\ Cases_on `hres` \\ gvs [])
+    \\ qpat_x_assum ‘(if _ then _ else _) = _’ mp_tac \\ rw [])
   \\ fs [simp_def,evaluate_def,LET_DEF,evaluate_pSeq,evaluate_pSeq]
   \\ Cases_on `evaluate (c1,s)` \\ fs [lam_skip_id]
   \\ Cases_on `evaluate (c2,r)` \\ fs [lam_skip_id]

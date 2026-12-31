@@ -2157,10 +2157,10 @@ Proof
   `ienv_ok (count st'.next_uvar) ienv` by metis_tac [ienv_ok_more] >>
   (* the pattern *)
   drule (cj 1 infer_p_complete) >>
-  disch_then (qspecl_then [`l`, `s'`, `ienv`, `st'`, `constraints'`] mp_tac) >>
+  disch_then (qspecl_then [`pat_info l e`, `s'`, `ienv`, `st'`, `constraints'`] mp_tac) >>
   impl_tac >- (fs [ienv_ok_def, env_rel_complete_def] >> rfs []) >>
   strip_tac >>
-  rename1 `infer_p l ienv p st' = (M_success (tp,env1), st1)` >>
+  rename1 `infer_p _ ienv p st' = (M_success (tp,env1), st1)` >>
   rename1 `sub_completion _ st1.next_uvar st1.subst c1 s1` >>
   `t_wfs st1.subst` by metis_tac [infer_p_wfs] >>
   `t_wfs s1` by metis_tac [sub_completion_wfs] >>
@@ -2171,10 +2171,11 @@ Proof
   `t_walkstar s1 t1' = t_walkstar s1 tp`
     by metis_tac [t_compat_ground_walkstar, check_t_empty_unconvert_convert_id] >>
   mp_tac (Q.INST [`st` |-> `st1`, `s` |-> `s1`, `constraints` |-> `c1`,
-                  `n` |-> `num_tvs tenvE`, `t1` |-> `t1'`, `t2` |-> `tp`]
+                  `n` |-> `num_tvs tenvE`, `t1` |-> `t1'`, `t2` |-> `tp`,
+                  `l` |-> `pat_mismatch_info l e`]
             add_constraint_complete) >>
   simp [] >> strip_tac >>
-  rename1 `add_constraint l t1' tp st1 = (_, st1 with subst := sa)` >>
+  rename1 `add_constraint _ t1' tp st1 = (_, st1 with subst := sa)` >>
   rename1 `sub_completion _ _ sa ca si` >>
   `t_wfs sa`
     by (
@@ -2207,7 +2208,10 @@ Proof
      (case g of
         NONE => st_ex_return ()
       | SOME ge => st_ex_bind (infer_e l ienv2 ge)
-                     (λt. add_constraint l t (Infer_Tapp [] Tbool_num)))
+                     (λt. add_constraint
+                            (exp_info l ge «the guard has type»
+                               «but the expected type is»)
+                            t (Infer_Tapp [] Tbool_num)))
        (st1 with subst := sa) = (M_success (), st3) ∧
      st1.next_uvar ≤ st3.next_uvar ∧ t_wfs st3.subst ∧
      sub_completion (num_tvs tenvE) st3.next_uvar st3.subst c3 s3 ∧
@@ -2232,10 +2236,12 @@ Proof
           simp [t_walkstar_eqn1, unconvert_t_def]) >>
       mp_tac (Q.INST [`st` |-> `st2`, `s` |-> `s2`, `constraints` |-> `c2`,
                       `n` |-> `num_tvs tenvE`, `t1` |-> `tg`,
-                      `t2` |-> `Infer_Tapp [] Tbool_num`]
+                      `t2` |-> `Infer_Tapp [] Tbool_num`,
+                      `l` |-> `exp_info l ge «the guard has type»
+                                 «but the expected type is»`]
                 add_constraint_complete) >>
       simp [] >> strip_tac >>
-      rename1 `add_constraint l tg _ st2 = (_, st2 with subst := sb)` >>
+      rename1 `add_constraint _ tg _ st2 = (_, st2 with subst := sb)` >>
       rename1 `sub_completion _ _ sb cb sj` >>
       simp [] >>
       qexistsl_tac [`sj`, `cb`] >> simp [] >>
@@ -2257,10 +2263,12 @@ Proof
   `t_walkstar s4 t2' = t_walkstar s4 te`
     by metis_tac [t_compat_ground_walkstar, check_t_empty_unconvert_convert_id] >>
   mp_tac (Q.INST [`st` |-> `st4`, `s` |-> `s4`, `constraints` |-> `c4`,
-                  `n` |-> `num_tvs tenvE`, `t1` |-> `t2'`, `t2` |-> `te`]
+                  `n` |-> `num_tvs tenvE`, `t1` |-> `t2'`, `t2` |-> `te`,
+                  `l` |-> `exp_info l e «the previous results have type»
+                             «but this one has type»`]
             add_constraint_complete) >>
   simp [] >> strip_tac >>
-  rename1 `add_constraint l t2' te st4 = (_, st4 with subst := sb)` >>
+  rename1 `add_constraint _ t2' te st4 = (_, st4 with subst := sb)` >>
   rename1 `sub_completion _ _ sb cb sj` >>
   `t_wfs sb`
     by (
@@ -2271,7 +2279,7 @@ Proof
    infer_pes l ienv pes t1' t2' (st4 with subst := sb)`
     by (
       `∀f:mlstring -> mlstring.
-         check_dups l f (MAP FST env1) st1 = (M_success (), st1)`
+         check_dups (pat_info l e) f (MAP FST env1) st1 = (M_success (), st1)`
         by (imp_res_tac infer_p_bindings >> fs [success_eqns]) >>
       Cases_on `g` >>
       fs [infer_e_def, ml_monadBaseTheory.st_ex_bind_def,
@@ -2570,7 +2578,7 @@ Proof
         irule env_rel_complete_t_compat >> simp [] >>
         qexists_tac `s` >> simp [SUBSET_DEF]) >>
     qspecl_then [`st.next_uvar`, `tenvE`, `tenv`, `te`, `t`,
-                 `Infer_Tapp [] Texn_num`, `Tapp [] Texn_num`, `loc`, `ienv`,
+                 `Infer_Tapp [] Texn_num`, `Tapp [] Texn_num`, `loc with ctx := NoCtx`, `ienv`,
                  `pes`, `st1`, `c1`, `s1`] mp_tac (GEN_ALL infer_pes_complete) >>
     impl_tac
     >- (
@@ -2817,7 +2825,7 @@ Proof
       rfs[sub_completion_def]>>
       first_x_assum match_mp_tac>>fs[]>>
       metis_tac[infer_e_wfs,pure_add_constraints_wfs])>>
-    Q.SPECL_THEN [`ts'`,`ts`,`t`,`st'`,`s'`,`op`,`loc`,`constraints'`,`num_tvs tenvE`] mp_tac
+    Q.SPECL_THEN [`ts'`,`ts`,`t`,`st'`,`s'`,`op`,`app_info loc op es`,`constraints'`,`num_tvs tenvE`] mp_tac
       (GEN_ALL constrain_op_complete)>>
     impl_keep_tac>- (fs[]>>metis_tac[infer_e_wfs])>>
     fs[]>>metis_tac[t_compat_trans])
@@ -3021,7 +3029,7 @@ Proof
         irule env_rel_complete_t_compat >> simp [] >>
         qexists_tac `s1` >> simp [SUBSET_DEF]) >>
     qspecl_then [`st.next_uvar`, `tenvE`, `tenv`, `Infer_Tuvar st1.next_uvar`,
-                 `t'`, `te`, `t`, `loc`, `ienv`, `pes`,
+                 `t'`, `te`, `t`, `match_info loc e pes`, `ienv`, `pes`,
                  `st1 with next_uvar := st1.next_uvar + 1`,
                  `c1 ++ [(Infer_Tuvar st1.next_uvar,unconvert_t t')]`, `s2`]
       mp_tac (GEN_ALL infer_pes_complete) >>

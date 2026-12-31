@@ -56,10 +56,6 @@ val _ = cml_trans (data_to_wordTheory.real_addr_def |> inline_simp);
 val _ = cml_trans data_to_wordTheory.real_offset_def;
 val _ = cml_trans data_to_wordTheory.real_byte_offset_def;
 val _ = cml_trans data_to_wordTheory.real_bit_offset_def;
-(* add_Dlet only accepts top-level vals whose code does not call functions
-   (no_ptr_eq), so the call to adjust_sets is evaluated away *)
-val _ = cml_trans (data_to_wordTheory.GiveUp_def
-                   |> REWRITE_RULE [EVAL “adjust_sets (LN:num_set)”]);
 val _ = cml_auto_trans data_to_wordTheory.WriteWord32_on_32_def;
 val _ = cml_trans data_to_wordTheory.WriteWord64_on_32_def;
 val _ = cml_trans data_to_wordTheory.WordOp64_on_32_def;
@@ -117,6 +113,14 @@ val _ = cml_trans data_to_wordTheory.SmallnumDivMod_def;
 val _ = cml_auto_trans (data_to_wordTheory.SmallnumDivCall_def
                    |> SIMP_RULE std_ss [loc_values]);
 val _ = cml_trans data_to_wordTheory.SmallnumDiv_def;
+
+val _ = cml_trans data_to_wordTheory.add_err_def;
+val _ = cml_trans data_to_wordTheory.with_err_def;
+val _ = cml_trans data_to_wordTheory.header_err_def;
+val _ = cml_trans data_to_wordTheory.tag_err_def;
+val _ = cml_trans data_to_wordTheory.mutcons_err_def;
+val _ = cml_trans data_to_wordTheory.const_err_def;
+val _ = cml_trans data_to_wordTheory.fp_err_def;
 
 fun tweak_assign_def th =
   th |> SIMP_RULE std_ss [loc_values] |> inline_simp;
@@ -222,6 +226,16 @@ val res = cml_auto_trans (data_to_wordTheory.compile_def
 val _ = res |> hyp |> null orelse
         failwith ("Unproved precondition in the translation of " ^
                   "data_to_wordTheory.compile_def.");
+
+val _ = cml_trans data_to_wordTheory.in_function_def;
+val _ = cml_trans data_to_wordTheory.compile_parts_def;
+val res = cml_auto_trans (data_to_wordTheory.compile_err_def
+                     |> SIMP_RULE std_ss [data_to_wordTheory.stubs_md_def, data_to_wordTheory.stubs_def, loc_values]
+                     );
+
+val _ = res |> hyp |> null orelse
+        failwith ("Unproved precondition in the translation of " ^
+                  "data_to_wordTheory.compile_err_def.");
 
 val _ = cml_trans backendTheory.from_data_def;
 

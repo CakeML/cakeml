@@ -1,5 +1,6 @@
 (*
-  Functions for teaching the translator about fmap operations
+  Functions for teaching the translator about fmap operations. Key types :num
+  and :int are not supported here: use ml_sptreeLib for those.
 *)
 structure MapProgLib :> MapProgLib =
 struct
@@ -13,8 +14,18 @@ open MapProgTheory;
   val th = mlstringTheory.TotOrd_compare;
 *)
 
+(* finite maps with these key types are implemented using sptrees instead *)
+fun check_key_type ty = let
+  fun reject name =
+    failwith ("add_fmap_for_cmp: finite maps with key type " ^ name ^
+              " are not supported by MapProgLib; use ml_sptreeLib.add_" ^
+              name ^ "_fmap () instead")
+  in if ty = numSyntax.num then reject "num" else
+     if ty = intSyntax.int_ty then reject "int" else () end
+
 fun add_fmap_for_cmp th = let
   val cmp_tm = th |> concl |> rand
+  val _ = check_key_type (type_of cmp_tm |> dom_rng |> fst)
   val _ = translate_tm cmp_tm handle UnableToTranslate _ =>
           failwith "Ordering must the translated first"
   fun find_name name i = let

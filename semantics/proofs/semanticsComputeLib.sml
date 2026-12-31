@@ -100,6 +100,7 @@ val add_lexparse_compset = computeLib.extend_compset
       ,next_sym_def
       ,token_of_sym_def
       ,read_while_def
+      ,read_frac_part_def
       ,read_string_def
       ,skip_comment_def
       ,isSymbol_def
@@ -111,6 +112,15 @@ val add_lexparse_compset = computeLib.extend_compset
       ,init_loc_def
       ,next_loc_def
       ,next_line_def
+      ]
+    end,
+   computeLib.Defs
+    let open ml_doubleTheory in
+      [string_to_fp64_def
+      ,read_decimal_def
+      ,read_fraction_def
+      ,frac_to_bits_def
+      ,find_scale_compute
       ]
     end,
    computeLib.Defs
@@ -126,6 +136,7 @@ val add_lexparse_compset = computeLib.extend_compset
       ,destTyvarPT_def
       ,destLongidT_def
       ,destCharT_def
+      ,destDoubleT_def
       ,isLongidT_def
       ,isWhitespaceT_def
       ,isString_def

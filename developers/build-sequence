@@ -23,6 +23,7 @@ translator
 
 # characteristic formulae
 compiler/parsing
+compiler/parsing/sml
 characteristic
 
 # monadic translator

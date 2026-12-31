@@ -3347,6 +3347,9 @@ Proof
   >~ [`wordLang$ShareInst`] >- suspend "ShareInst"
   >~ [`Break`] >- (gvs[word_cse_def, evaluate_def])
   >~ [`Continue`] >- (gvs[word_cse_def, evaluate_def])
+  >~ [`wordLang$Halt`] >- (
+    rpt gen_tac \\ strip_tac \\ gvs[word_cse_def]
+    \\ gvs[evaluate_def, AllCaseEqs()])
   >~ [`wordLang$PtrEq`] >- suspend "PtrEq"
   >~ [`Loop`] >- suspend "Loop"
 QED

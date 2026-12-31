@@ -846,7 +846,7 @@ Proof
   \\ first_x_assum (qspecl_then [‘refs’,‘po’] strip_assume_tac)
   \\ ‘r ≠ Rerr (Rabort Rtimeout_error)’
     by (Cases_on ‘comp ((gen,id),st_v,decs)’ \\ gvs []
-        \\ rename1 ‘_ = SOME x’ \\ PairCases_on ‘x’ \\ gvs [])
+        \\ rename1 ‘_ = INR x’ \\ PairCases_on ‘x’ \\ gvs [])
   \\ drule_all closure_ptr_eq_thm \\ strip_tac \\ simp []
   \\ qabbrev_tac ‘s0 = <| clock := ck; refs := refs; ffi := ARB;
                           next_type_stamp := 0; next_exn_stamp := 0;

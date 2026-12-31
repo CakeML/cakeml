@@ -15,7 +15,7 @@ Datatype:
          | Exception ('w word_loc)
          | Break num
          | Continue num
-         | Halt ('w word_loc)
+         | Halt word8
          | TimeOut
          | FinalFFI final_event
          | Error
@@ -411,7 +411,7 @@ Definition alloc_def:
       | SOME s =>
       case grow s of
       | NONE => (SOME Error,s)
-      | SOME (F,s) => (SOME (Halt (Word (1w:'a word))),empty_env s)
+      | SOME (F,s) => (SOME (Halt 1w),empty_env s)
       | SOME (T,s) =>
          (* read how much space should be allocated *)
          (case FLOOKUP s.store AllocSize of
@@ -423,7 +423,7 @@ Definition alloc_def:
             | SOME T => (* success there is that much space *)
                         (NONE,s)
             | SOME F => (* fail, GC didn't free up enough space *)
-                        (SOME (Halt (Word (1w:'a word))),empty_env s)))
+                        (SOME (Halt 1w),empty_env s)))
 End
 
 Definition assign_def:
@@ -818,10 +818,7 @@ End
 
 Definition evaluate_def:
   (evaluate (Skip:stackLang$prog,s) = (NONE,s:('a,'c,'ffi) stackSem$state)) /\
-  (evaluate (Halt v,s) =
-     case get_var v s of
-     | SOME w => (SOME (Halt w), empty_env s)
-     | NONE => (SOME Error, s)) /\
+  (evaluate (Halt w,s) = (SOME (Halt w), empty_env s)) /\
   (evaluate (Alloc n,s) =
      if ~s.use_alloc then (SOME Error,s) else
      case get_var n s of
@@ -1042,7 +1039,7 @@ Definition evaluate_def:
      else (SOME Error,s)) /\
   (evaluate (StackAlloc n,s) =
      if ~s.use_stack then (SOME Error,s) else
-     if s.stack_space < n then (SOME (Halt (Word 2w)),empty_env s) else
+     if s.stack_space < n then (SOME (Halt 2w),empty_env s) else
        (NONE, s with stack_space := s.stack_space - n)) /\
   (evaluate (StackFree n,s) =
      if ~s.use_stack then (SOME Error,s) else
@@ -1206,7 +1203,7 @@ Definition semantics_def:
   let prog = Call NONE (INL start) NONE live in
   if ∃k. let res = FST (evaluate (prog, s with clock := k)) in
            res <> SOME TimeOut /\ res <> SOME (Result (Loc 1 0)) /\
-           (!w. res <> SOME (Halt (Word w))) /\ !f. res <> SOME (FinalFFI f)
+           (!w. res <> SOME (Halt w)) /\ !f. res <> SOME (FinalFFI f)
   then Fail
   else
     case some res.
@@ -1214,7 +1211,7 @@ Definition semantics_def:
         evaluate (prog, s with clock := k) = (SOME r,t) ∧
         (case r of
          | FinalFFI e => outcome = FFI_outcome e
-         | Halt w => outcome = if w = Word 0w then Success
+         | Halt w => outcome = if w = 0w then Success
                                else Resource_limit_hit
          | Result _ => outcome = Success
          | _ => F) ∧

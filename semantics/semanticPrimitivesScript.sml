@@ -218,10 +218,11 @@ End
    covers both a compiler that rejects decs and a missing initialisation.
    On success, it evaluates decs in env and returns the pair
    (Env env' id', ""), where env' is the resulting environment, and the
-   call is added to history. On failure, it returns
-   (Env env id, "Compiler error") without evaluating anything, but it
-   may consume entries of the pointer equality oracle (the compiled code
-   runs the compiler closure, which may use pointer equality). *)
+   call is added to history. On failure, it returns (Env env id, msg)
+   without evaluating anything, where msg is the error message that the
+   eval oracle gives (see eval_error_msg), but it may consume entries of
+   the pointer equality oracle (the compiled code runs the compiler
+   closure, which may use pointer equality). *)
 Datatype:
   source_eval_state =
   <|
@@ -250,17 +251,32 @@ Datatype:
       install epoch, which advances at every successful Eval, and then by
       position within that epoch. *)
    ; ptr_eq_oracle : num -> num -> bool
-   (* oracle deciding whether a two-argument call to Eval succeeds (T) or
-      fails (F), given whether Eval has been initialised, the history of
-      successful calls and the env id and declarations of this call. Like
-      a compiler, it gives the same answer to the same call. It also gives
-      the number of pointer equality oracle entries that a failing call
-      consumes, as a function of the compiler closure, the store and the
-      pointer equality oracle. *)
+   (* oracle deciding whether a two-argument call to Eval succeeds (NONE)
+      or fails with an error message (SOME msg), given whether Eval has
+      been initialised, the history of successful calls and the env id and
+      declarations of this call. Like a compiler, it gives the same answer
+      to the same call. It also gives the number of pointer equality oracle
+      entries that a failing call consumes, as a function of the compiler
+      closure, the store and the pointer equality oracle. *)
    ; eval_oracle : bool # ((num # num) # v) list # ((num # num) # v) ->
-                   bool # (v -> v store -> (num -> num -> bool) -> num)
+                   mlstring option #
+                   (v -> v store -> (num -> num -> bool) -> num)
    |>
 End
+
+(* the message that a failed two-argument call to Eval returns for the
+   error message msg: never empty, since the empty message signals
+   success *)
+Definition eval_error_msg_def:
+  eval_error_msg (msg:mlstring) =
+    if msg = «» then «Compiler error» else msg
+End
+
+Theorem eval_error_msg_not_empty[simp]:
+  eval_error_msg msg ≠ «» ∧ «» ≠ eval_error_msg msg
+Proof
+  rw [eval_error_msg_def]
+QED
 
 (* Other primitives *)
 (* Check that a constructor is properly applied *)

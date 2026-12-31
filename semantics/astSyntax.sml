@@ -18,7 +18,8 @@ structure astSyntax = struct
   val pat_ty = mk_thy_type{Thy="ast",Tyop="pat",Args=[]};
   val exp_ty = mk_thy_type{Thy="ast",Tyop="exp",Args=[]};
   val dec_ty = mk_thy_type{Thy="ast",Tyop="dec",Args=[]};
-  val pat_exp_ty = pairSyntax.mk_prod(pat_ty,exp_ty);
+  val pat_exp_ty =
+    pairSyntax.list_mk_prod [pat_ty,optionSyntax.mk_option exp_ty,exp_ty];
   val decs_ty = listSyntax.mk_list_type dec_ty;
   (* constants *)
   val Aalloc = prim_mk_const{Thy="ast",Name="Aalloc"};

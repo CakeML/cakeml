@@ -4,7 +4,7 @@
 *)
 Theory tokens
 Ancestors[qualified]
-  integer mlstring
+  integer mlstring words
 
 Datatype:
   path = Mod mlstring path | End
@@ -12,7 +12,8 @@ End
 
 Datatype:
   token =
-    WhitespaceT num | NewlineT | LexErrorT
+    WhitespaceT num | NewlineT
+  | LexErrorT mlstring (* explains the error *)
   | HashT | LparT | RparT | StarT | CommaT | ArrowT | DotsT | ColonT | SealT
   | SemicolonT | EqualsT | DarrowT | LbrackT | RbrackT | UnderbarT | LbraceT
   | BarT | RbraceT | AndT | AndalsoT | AsT | CaseT | DatatypeT
@@ -23,7 +24,7 @@ Datatype:
   | IntT int
   | HexintT mlstring
   | WordT num
-  | RealT mlstring
+  | DoubleT word64
   | StringT mlstring
   | CharT char
   | TyvarT mlstring

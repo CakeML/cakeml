@@ -13,12 +13,6 @@ val s = ``s:('c,'ffi) dataSem$state``
 val f = ``f: ('c,'ffi) M``
 val g = ``g: ('c,'ffi) M``
 
-Theorem OPTION_MAP2_ADD_SOME_0[simp]:
-  (OPTION_MAP2 $+ x (SOME 0n)) = x
-Proof
-  Cases_on `x` \\ fs []
-QED
-
 Definition skip_def[simp]:
   (skip : ('c,'ffi) M) s =
     (NONE, s)
@@ -61,12 +55,12 @@ Definition tailcall_def:
     case get_vars args s.locals of
     | NONE => fail s
     | SOME vs =>
-      case find_code dest vs s.code s.stack_frame_sizes of
+      case find_code dest vs s.code of
       | NONE => fail s
-      | SOME (args,prog,ss) =>
+      | SOME (args,prog) =>
         if s.clock = 0
         then timeout (flush_state T s)
-        else let (res,s) = evaluate (prog, call_env args ss (dec_clock s))
+        else let (res,s) = evaluate (prog, call_env args (dec_clock s))
              in case res of
                 | NONE => fail s
                 | SOME (Rerr(Rraise (ExitTo _ _))) => fail s
@@ -78,18 +72,18 @@ Definition call_def:
      case get_vars args s.locals of
      | NONE => fail s
      | SOME xs =>
-       (case find_code dest xs s.code s.stack_frame_sizes of
+       (case find_code dest xs s.code of
         | NONE => fail s
-        | SOME (args1,prog,ss) =>
+        | SOME (args1,prog) =>
           if ¬ALL_DISTINCT ns then fail s else
           (case cut_env names s.locals of
            | NONE => fail s
            | SOME env =>
-             let s1 = call_env args1 ss
+             let s1 = call_env args1
                         (push_env env (IS_SOME handler) (dec_clock s))
              in if s.clock = 0
                 then timeout (s1 with <| stack := [] ; locals := LN |>)
-                else (case evaluate (prog, call_env args1 ss
+                else (case evaluate (prog, call_env args1
                             (push_env env (IS_SOME handler) (dec_clock s))) of
                       | (SOME (Rval xs),s2) =>
                         (if LENGTH xs = LENGTH ns then
@@ -124,8 +118,8 @@ Definition assign_def:
         | NONE => fail s
         | SOME s =>
           case do_app op xs s of
-          | Rerr e => (SOME (Rerr e), flush_state T (install_sfs op s))
-          | Rval (v,s) => (NONE, set_var dest v (install_sfs op s))
+          | Rerr e => (SOME (Rerr e), flush_state T s)
+          | Rval (v,s) => (NONE, set_var dest v s)
 End
 
 Definition force_def:
@@ -144,15 +138,15 @@ Definition force_def:
              | NONE => fail s
              | SOME env => (NONE, set_var dest v (s with locals := env))))
       | IsThunk NotEvaluated f =>
-        (case find_code (SOME loc) [thunk_v; f] s.code s.stack_frame_sizes of
+        (case find_code (SOME loc) [thunk_v; f] s.code of
          | NONE => fail s
-         | SOME (args1,prog,ss) =>
+         | SOME (args1,prog) =>
            (case ret of
             | NONE =>
               (if s.clock = 0 then
                  timeout (s with <| stack := []; locals := LN |>)
                else
-                 (case evaluate (prog, call_env args1 ss (dec_clock s)) of
+                 (case evaluate (prog, call_env args1 (dec_clock s)) of
                   | (NONE,s) => fail s
                   | (SOME (Rerr(Rraise (ExitTo _ _))),s) => fail s
                   | (SOME res,s) => (SOME res,s)))
@@ -160,7 +154,7 @@ Definition force_def:
               (case cut_env names s.locals of
                | NONE => fail s
                | SOME env =>
-                   let s1 = call_env args1 ss (push_env env F (dec_clock s)) in
+                   let s1 = call_env args1 (push_env env F (dec_clock s)) in
                      if s.clock = 0 then
                        timeout (s1 with <| stack := []; locals := LN |>)
                      else
@@ -306,68 +300,3 @@ val challenge_program =
 val to_shallow_thm =
   ``to_shallow ^challenge_program``
   |> REWRITE_CONV [to_shallow_def]
-
-val res = ``(res:(v list, v raised) result option)``
-
-Definition data_safe_def:
-  data_safe (^res ,^s) = s.safe_for_space
-End
-
-Theorem data_safe_res:
-  ∀p f. data_safe p ∧ (∀x. (SND o f) x = SND x) ⇒ data_safe (f p)
-Proof
-  Cases \\ rw [data_safe_def]
-  \\ Cases_on `f (q,r)`
-  \\ fs [data_safe_def]
-  \\ first_x_assum (qspec_then `(q,r)` assume_tac)
-  \\ fs [] \\ rfs []
-QED
-
-Theorem data_safe_bind:
-  ∀f g s.
-   data_safe (f s) ∧ data_safe (g (SND (f s)))
-   ⇒ data_safe (bind f g s)
-Proof
- rw [data_safe_def,bind_def]
- \\ Cases_on `f s` \\ Cases_on `q` \\ fs []
-QED
-
-Theorem data_safe_move:
-  ∀s dest src. s.safe_for_space ⇒ data_safe (move dest src s)
-Proof
-  rw [move_def] \\ every_case_tac \\ rw [data_safe_def,set_var_def]
-QED
-
-Theorem set_var_safe_for_space:
-  ∀s v x. s.safe_for_space ⇒ (set_var v x s).safe_for_space
-Proof
-  rw [set_var_def]
-QED
-
-Theorem pop_env_safe_for_space:
-  ∀s x. s.safe_for_space ∧ (pop_env s = SOME x) ⇒ x.safe_for_space
-Proof
-  rw [pop_env_def] \\ EVERY_CASE_TAC \\ fs [state_component_equality]
-QED
-
-Theorem data_safe_bind_return:
-  ∀f n s. data_safe (f s) ⇒ data_safe (bind f (return n) s)
-Proof
-  rw [bind_def,return_def]
-  \\ EVERY_CASE_TAC
-  \\ fs [data_safe_def,call_env_def,flush_state_def]
-QED
-
-Theorem data_safe_bind_error:
-  ∀f g s s' err. data_safe (f s) ∧ (f s = (SOME (Rerr err),s')) ⇒ data_safe (bind f g s)
-Proof
-  rw [data_safe_def,bind_def]
-  \\ rw [] \\ fs [data_safe_def]
-QED
-
-Theorem data_safe_bind_some:
-  ∀f g s s' err. data_safe (f s) ∧ (f s = (SOME err,s')) ⇒ data_safe (bind f g s)
-Proof
-  rw [data_safe_def,bind_def]
-  \\ rw [] \\ fs [data_safe_def]
-QED

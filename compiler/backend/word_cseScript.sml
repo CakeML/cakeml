@@ -617,6 +617,7 @@ Definition word_cse_def:
   (word_cse data (Raise r) = (data, Raise r)) ∧
   (word_cse data (Return r1 r2) = (data, Return r1 r2)) ∧
   (word_cse data (Tick) = (data, Tick)) ∧
+  (word_cse data (Halt w) = (data, Halt w)) ∧
   (word_cse data (Alloc r m) = (empty_data, Alloc r m)) ∧
   (word_cse data (Install p l cp dp dpe m) = (empty_data, Install p l cp dp dpe m)) ∧
   (* Buffer writes touch only the data buffer, nothing we track. *)

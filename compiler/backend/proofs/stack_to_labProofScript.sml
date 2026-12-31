@@ -30,7 +30,7 @@ Overload Loc = “wordSem$Loc”
 (* -- labels -- *)
 
 Theorem MAP_prog_to_section_FST[local]:
-  MAP (λs. case s of Section n v _ => n) (MAP prog_to_section prog) =
+  MAP (λs. case s of Section n v _ => n) (MAP (prog_to_section hr) prog) =
   MAP FST prog
 Proof
   simp [MAP_MAP_o,o_DEF,MAP_EQ_f,FORALL_PROD,prog_to_section_def]
@@ -38,11 +38,11 @@ Proof
 QED
 
 Theorem MAP_prog_to_section_Section_num:
-    MAP Section_num (MAP prog_to_section prog) =
+    MAP Section_num (MAP (prog_to_section hr) prog) =
   MAP FST prog
 Proof
-  fs[GSYM MAP_prog_to_section_FST, MAP_EQ_f]>>
-  Cases>>fs[]
+  simp [MAP_MAP_o,o_DEF,MAP_EQ_f,FORALL_PROD,prog_to_section_def]
+  \\ rpt strip_tac \\ pairarg_tac \\ fs []
 QED
 
 Definition labels_ok_def:
@@ -106,10 +106,10 @@ Proof
 QED
 
 Theorem flatten_labels:
-  ∀t p n nl cs bs.
+  ∀hr t p n nl cs bs.
     EVERY (λ(l1,l2). l1 = n ∧ l2 ≠ 0 ∧ l2 ≠ 1) (extract_labels p) ∧
     ALL_DISTINCT (extract_labels p) ∧ ¬t ∧ next_lab p 2 ≤ nl ⇒
-    let (cp,nr,nl') = flatten t p n nl cs bs in
+    let (cp,nr,nl') = flatten hr t p n nl cs bs in
       ALL_DISTINCT (item_labels (append cp)) ∧
       (∀l. MEM l (item_labels (append cp)) ⇒
            MEM (n,l) (extract_labels p) ∨ nl ≤ l ∧ l < nl') ∧
@@ -123,8 +123,8 @@ Proof
     \\ qpat_x_assum `next_lab _ 2 ≤ _` mp_tac \\ simp[Once next_lab_thm] \\ strip_tac
     \\ fs[stackPropsTheory.extract_labels_def, ALL_DISTINCT_APPEND]
     \\ simp[Once flatten_def]
-    \\ `∃xs nr1 m1. flatten F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃xs nr1 m1. flatten hr F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ fs[ALL_DISTINCT_APPEND]
     \\ rpt conj_tac \\ rpt strip_tac \\ res_tac
     \\ rpt (qpat_x_assum `_ ∨ _` mp_tac) \\ rw[]
@@ -136,8 +136,8 @@ Proof
     \\ qpat_x_assum `next_lab _ 2 ≤ _` mp_tac \\ simp[Once next_lab_thm] \\ strip_tac
     \\ fs[stackPropsTheory.extract_labels_def, ALL_DISTINCT_APPEND]
     \\ simp[Once flatten_def]
-    \\ `∃xs nr1 m1. flatten F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃xs nr1 m1. flatten hr F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ fs[]
     \\ rw[] \\ fs[item_labels_def, ALL_DISTINCT_APPEND]
     \\ rpt conj_tac \\ rpt strip_tac \\ res_tac
@@ -150,7 +150,7 @@ Proof
     \\ qpat_x_assum `next_lab _ 2 ≤ _` mp_tac \\ simp[Once next_lab_thm] \\ strip_tac
     \\ fs[stackPropsTheory.extract_labels_def]
     \\ simp[Once flatten_def]
-    \\ `∃xs nr1 m1. flatten F p1 n (m+2) (m::conts) ((m+1)::breaks) = (xs,nr1,m1)`
+    \\ `∃xs nr1 m1. flatten hr F p1 n (m+2) (m::conts) ((m+1)::breaks) = (xs,nr1,m1)`
          by metis_tac[PAIR]
     \\ fs[]
     \\ rw[] \\ fs[item_labels_def, ALL_DISTINCT_APPEND]
@@ -166,14 +166,14 @@ Proof
       once_rewrite_tac [flatten_def]
       \\ Cases_on `dest` \\ simp[compile_jump_def, item_labels_def])
     \\ rename1 `SOME rr` \\ PairCases_on `rr` \\ fs[stackPropsTheory.extract_labels_def]
-    \\ `∃xs nr1 m1. flatten F rr0 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃xs nr1 m1. flatten hr F rr0 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
     \\ Cases_on `handler` \\ fs[]
     >- (
       once_rewrite_tac [flatten_def] \\ simp[]
       \\ Cases_on `dest` \\ fs[compile_jump_def, item_labels_def]
       \\ rpt conj_tac \\ rpt strip_tac \\ res_tac \\ gvs[])
     \\ rename1 `stackLang$Call _ _ (SOME hh)` \\ PairCases_on `hh` \\ gvs[]
-    \\ `∃ys nr2 m2. flatten F hh0 hh1 m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F hh0 hh1 m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ once_rewrite_tac [flatten_def] \\ simp[] \\ Cases_on `nr1`
     \\ Cases_on `dest` \\ fs[compile_jump_def, item_labels_def, ALL_DISTINCT_APPEND]
     \\ rpt conj_tac \\ rpt strip_tac \\ res_tac
@@ -184,7 +184,7 @@ Proof
 QED
 
 Theorem flatten_T_F:
-  ¬is_Seq p ⇒ flatten T p n m cs bs = flatten F p n m cs bs
+  ¬is_Seq p ⇒ flatten hr T p n m cs bs = flatten hr F p n m cs bs
 Proof
   Cases_on `p` \\ simp[is_Seq_def] \\ once_rewrite_tac [flatten_def] \\ simp[]
 QED
@@ -195,7 +195,7 @@ Theorem prog_to_section_labels_ok:
              EVERY (λ(l1,l2).l1 = n ∧ l2 ≠ 0 ∧ l2 ≠ 1) labs ∧
              ALL_DISTINCT labs) prog ∧
   ALL_DISTINCT (MAP FST prog) ⇒
-  labels_ok (MAP prog_to_section prog)
+  labels_ok (MAP (prog_to_section hr) prog)
 Proof
   strip_tac
   \\ fs[labels_ok_def, MAP_prog_to_section_FST, Once EVERY_MEM, FORALL_PROD,
@@ -212,26 +212,26 @@ Proof
   >- (
     Cases_on `body` \\ fs[is_Seq_def]
     \\ rename1 `Seq p1 p2`
-    \\ qpat_x_assum `flatten T _ _ _ _ _ = _` (mp_tac o ONCE_REWRITE_RULE [flatten_def])
+    \\ qpat_x_assum `flatten hr T _ _ _ _ _ = _` (mp_tac o ONCE_REWRITE_RULE [flatten_def])
     \\ simp[]
-    \\ `∃xs nr1 m1. flatten F p1 name (next_lab (Seq p1 p2) 2) [] [] = (xs,nr1,m1)`
+    \\ `∃xs nr1 m1. flatten hr F p1 name (next_lab (Seq p1 p2) 2) [] [] = (xs,nr1,m1)`
          by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F p2 name m1 [] [] = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F p2 name m1 [] [] = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ simp[] \\ strip_tac \\ gvs[]
     \\ fs[stackPropsTheory.extract_labels_def, ALL_DISTINCT_APPEND]
     \\ `next_lab p1 2 ≤ next_lab (Seq p1 p2) 2 ∧ next_lab p2 2 ≤ next_lab (Seq p1 p2) 2`
          by (qspec_then `Seq p1 p2` mp_tac next_lab_thm \\ simp[MAX_DEF])
-    \\ qspecl_then [`F`,`p1`,`name`,`next_lab (Seq p1 p2) 2`,`[]`,`[]`] mp_tac flatten_labels
+    \\ qspecl_then [`hr`,`F`,`p1`,`name`,`next_lab (Seq p1 p2) 2`,`[]`,`[]`] mp_tac flatten_labels
     \\ fs[] \\ strip_tac
     \\ `next_lab p2 2 ≤ m1` by fs[]
-    \\ qspecl_then [`F`,`p2`,`name`,`m1`,`[]`,`[]`] mp_tac flatten_labels
+    \\ qspecl_then [`hr`,`F`,`p2`,`name`,`m1`,`[]`,`[]`] mp_tac flatten_labels
     \\ fs[] \\ strip_tac
     \\ fs[item_labels_def, ALL_DISTINCT_APPEND, EVERY_MEM, FORALL_PROD]
     \\ rpt strip_tac \\ res_tac
     \\ rpt (qpat_x_assum `_ ∨ _` mp_tac) \\ rw[]
     \\ res_tac \\ imp_res_tac extract_labels_next_lab \\ fs[])
   \\ fs[flatten_T_F]
-  \\ qspecl_then [`F`,`body`,`name`,`next_lab body 2`,`[]`,`[]`] mp_tac flatten_labels
+  \\ qspecl_then [`hr`,`F`,`body`,`name`,`next_lab body 2`,`[]`,`[]`] mp_tac flatten_labels
   \\ fs[] \\ strip_tac
   \\ fs[ALL_DISTINCT_APPEND, EVERY_MEM, FORALL_PROD]
   \\ rpt strip_tac \\ res_tac
@@ -567,11 +567,11 @@ QED
 
 Theorem installed_prog_to_section:
   find_section n code = SOME bs ∧
-  Section n bs md = prog_to_section (n,prog,md) ∧
+  Section n bs md = prog_to_section hr (n,prog,md) ∧
   ALL_DISTINCT (extract_labels bs) ⇒
   ∃b t c bs1 q.
     fetch (Lab n 0) code = SOME (Block (SOME 0) b t c :: bs1) ∧
-    installed n (append (FST (flatten T prog n (next_lab prog 2) [] [])))
+    installed n (append (FST (flatten hr T prog n (next_lab prog 2) [] [])))
       (b,t,c,bs1) q code
 Proof
   rw[prog_to_section_def] \\ pairarg_tac \\ fs[]
@@ -610,8 +610,8 @@ QED
 
 Theorem find_section_MAP_prog_to_section:
   ∀ps. ALOOKUP ps n = SOME (prog,md) ⇒
-       ∃bs. find_section n (MAP prog_to_section ps) = SOME bs ∧
-            prog_to_section (n,prog,md) = Section n bs md
+       ∃bs. find_section n (MAP (prog_to_section hr) ps) = SOME bs ∧
+            prog_to_section hr (n,prog,md) = Section n bs md
 Proof
   Induct \\ simp[] \\ PairCases \\ rw[]
   \\ simp[find_section_def, prog_to_section_def] \\ pairarg_tac \\ simp[]
@@ -626,15 +626,16 @@ Theorem installed_MAP_prog_to_section:
                     ALL_DISTINCT (extract_labels p)) ps ∧
   ALOOKUP ps n = SOME (prog,md) ∧ ¬MEM n (MAP Section_num code) ⇒
   ∃b t c bs q.
-    fetch (Lab n 0) (code ++ MAP prog_to_section ps) =
+    fetch (Lab n 0) (code ++ MAP (prog_to_section hr) ps) =
       SOME (Block (SOME 0) b t c :: bs) ∧
-    installed n (append (FST (flatten T prog n (next_lab prog 2) [] [])))
-      (b,t,c,bs) q (code ++ MAP prog_to_section ps)
+    installed n (append (FST (flatten hr T prog n (next_lab prog 2) [] [])))
+      (b,t,c,bs) q (code ++ MAP (prog_to_section hr) ps)
 Proof
   strip_tac \\ irule installed_prog_to_section
-  \\ drule find_section_MAP_prog_to_section \\ strip_tac
+  \\ drule_then (qspec_then `hr` strip_assume_tac)
+       find_section_MAP_prog_to_section
   \\ qexists_tac `bs` \\ qexists_tac `md` \\ simp[find_section_append_NOT_MEM]
-  \\ `labels_ok (MAP prog_to_section ps)` by (
+  \\ `labels_ok (MAP (prog_to_section hr) ps)` by (
     irule prog_to_section_labels_ok \\ fs[EVERY_MEM, FORALL_PROD] \\ metis_tac[])
   \\ drule labels_ok_imp \\ simp[EVERY_MEM, MEM_MAP, PULL_EXISTS] \\ strip_tac
   \\ imp_res_tac ALOOKUP_MEM \\ first_x_assum drule \\ simp[]
@@ -654,7 +655,7 @@ Definition state_rel_def:
        call_args prog t.ptr_reg t.len_reg t.ptr2_reg t.len2_reg t.link_reg ∧
        EVERY (λ(l1,l2). l1 = n) (extract_labels prog) ∧ no_ticks prog ∧
        ∃b tm c bs q. fetch (Lab n 0) t.code = SOME (Block (SOME 0) b tm c :: bs) ∧
-         installed n (append (FST (flatten T prog n (next_lab prog 2) [] [])))
+         installed n (append (FST (flatten t.ptr_reg T prog n (next_lab prog 2) [] [])))
            (b,tm,c,bs) q t.code) ∧
     domain s.code = set (MAP Section_num t.code) ∧
     t.link_reg ≠ t.len_reg ∧ t.link_reg ≠ t.ptr_reg ∧
@@ -665,9 +666,9 @@ Definition state_rel_def:
     (∀x. x ∈ s.mdomain ⇒ w2n x MOD (dimindex (:'a) DIV 8) = 0) ∧
     (∀x. x ∈ s.sh_mdomain ⇒ w2n x MOD (dimindex (:'a) DIV 8) = 0) ∧
     s.code_buffer = t.code_buffer ∧
-    s.compile = (λc p. t.compile c (MAP prog_to_section p)) ∧
+    s.compile = (λc p. t.compile c (MAP (prog_to_section t.ptr_reg) p)) ∧
     t.compile_oracle = (λn. let (c,p,_) = s.compile_oracle n in
-                              (c, MAP prog_to_section p)) ∧
+                              (c, MAP (prog_to_section t.ptr_reg) p)) ∧
     (∀k. let (c,ps,_) = s.compile_oracle k in
       EVERY (λ(n,p,md).
         call_args p t.ptr_reg t.len_reg t.ptr2_reg t.len2_reg t.link_reg ∧
@@ -746,7 +747,7 @@ Theorem state_rel_code:
   call_args prog t.ptr_reg t.len_reg t.ptr2_reg t.len2_reg t.link_reg ∧
   EVERY (λ(l1,l2). l1 = n) (extract_labels prog) ∧ no_ticks prog ∧
   ∃b tm c bs q. fetch (Lab n 0) t.code = SOME (Block (SOME 0) b tm c :: bs) ∧
-    installed n (append (FST (flatten T prog n (next_lab prog 2) [] [])))
+    installed n (append (FST (flatten t.ptr_reg T prog n (next_lab prog 2) [] [])))
       (b,tm,c,bs) q t.code
 Proof
   rw[state_rel_def] \\ first_x_assum drule \\ simp[]
@@ -918,8 +919,8 @@ QED
 (* -- flatten_correct -- *)
 
 Theorem no_ret_correct:
-  ∀t p y z cs bs.
-    FST (SND (flatten t p y z cs bs)) ⇒
+  ∀hr t p y z cs bs.
+    FST (SND (flatten hr t p y z cs bs)) ⇒
     ∀s:('a,'c,'ffi) stackSem$state. IS_SOME (FST (stackSem$evaluate (p,s)))
 Proof
   ho_match_mp_tac flatten_ind \\ rpt gen_tac \\ strip_tac
@@ -928,8 +929,8 @@ Proof
   >~ [`evaluate (Loop _,_)`] >- (pairarg_tac \\ simp[])
   >~ [`evaluate (Seq _ _,_)`]
   >- (
-    `∃xs nr1 m1. flatten F p' y z cs bs = (xs,nr1,m1)` by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F p0 y m1 cs bs = (ys,nr2,m2)` by metis_tac[PAIR]
+    `∃xs nr1 m1. flatten hr F p' y z cs bs = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F p0 y m1 cs bs = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ Cases_on `t` \\ fs[] \\ rpt strip_tac
     \\ simp[stackSemTheory.evaluate_def, stackSemTheory.fix_clock_evaluate]
     \\ Cases_on `evaluate (p',s)` \\ rename1 `evaluate (p',s) = (res,s1)`
@@ -941,8 +942,8 @@ Proof
     `∀q s':('a,'c,'ffi) stackSem$state.
        is_loop_jump q ⇒ IS_SOME (FST (stackSem$evaluate (q,s')))` by (
       Cases \\ simp[is_loop_jump_def, stackSemTheory.evaluate_def])
-    \\ `∃xs nr1 m1. flatten F p' y z cs bs = (xs,nr1,m1)` by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F p0 y m1 cs bs = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃xs nr1 m1. flatten hr F p' y z cs bs = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F p0 y m1 cs bs = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ fs[] \\ strip_tac
     \\ `(nr1 ∨ is_loop_jump p') ∧ (nr2 ∨ is_loop_jump p0)` by (every_case_tac \\ fs[])
     \\ rpt strip_tac \\ simp[stackSemTheory.evaluate_def]
@@ -979,14 +980,9 @@ Definition result_view_def[simp]:
   (result_view _ _ _ _                       = Verr)
 End
 
-Definition halt_word_view_def[simp]:
-  (halt_word_view (Word 0w) = Halt Success) ∧
-  (halt_word_view (Word _) = Halt Resource_limit_hit) ∧
-  (halt_word_view _ = Error)
-End
-
 Definition halt_view_def[simp]:
-  (halt_view (SOME (Halt w)) = SOME (halt_word_view w)) ∧
+  (halt_view (SOME (stackSem$Halt w)) =
+     SOME (Halt (if w = 0w then Success else Resource_limit_hit))) ∧
   (halt_view (SOME (FinalFFI outcome)) = SOME (Halt (FFI_outcome outcome))) ∧
   (halt_view _ = NONE)
 End
@@ -1185,13 +1181,20 @@ Proof
   \\ fs[view_def]
 QED
 
+Theorem w2w_word8_eq_0[local]:
+  good_dimindex (:'a) ⇒ ((w2w (w:word8) : 'a word) = 0w ⇔ w = 0w)
+Proof
+  rw[] >> Cases_on `w` >> gvs[w2w_n2w, good_dimindex_def] >>
+  gvs[dimword_def, bitTheory.BITS_ZERO3]
+QED
+
 Theorem flatten_correct:
   ∀prog s1 r s2 t n l cs bs (t1:('a,'c,'ffi,inst,asm_cond)labSem$state) P Q.
     stackSem$evaluate (prog,s1) = (r,s2) ∧ r ≠ SOME Error ∧
     state_rel s1 t1 ∧
     call_args prog t1.ptr_reg t1.len_reg t1.ptr2_reg t1.len2_reg t1.link_reg ∧
     EVERY (λ(l1,l2). l1 = n) (extract_labels prog) ∧ no_ticks prog ∧
-    installed n (append (FST (flatten t prog n l cs bs))) P Q t1.code
+    installed n (append (FST (flatten t1.ptr_reg t prog n l cs bs))) P Q t1.code
     ⇒
     ∃ck t2. view P Q n cs bs r s2 t1 ck t2
 Proof
@@ -1233,16 +1236,17 @@ Resume flatten_correct[Skip]:
 QED
 
 Resume flatten_correct[Halt]:
-  rpt gen_tac \\ simp[view_def, stackSemTheory.evaluate_def]
-  \\ Cases_on `get_var v s` \\ simp[] \\ strip_tac \\ gvs[call_args_def]
-  \\ qpat_x_assum `installed _ _ _ _ _` mp_tac \\ simp[Once flatten_def] \\ strip_tac
-  \\ `t1.ds.flags = FEMPTY` by fs[state_rel_def]
-  \\ imp_res_tac state_rel_get_var
-  \\ qexists_tac `0` \\ qexists_tac `t1` \\ simp[]
+  rpt gen_tac \\ simp[view_def, stackSemTheory.evaluate_def] \\ strip_tac \\ gvs[]
+  \\ qpat_x_assum `installed _ _ _ _ _` mp_tac \\ simp[Once flatten_def]
+  \\ strip_tac \\ drule installed_CONS_imp \\ strip_tac
+  \\ `t1.ds.flags = FEMPTY ∧ good_dimindex (:'a) ∧ t1.ffi = s.ffi` by
+    fs[state_rel_def]
+  \\ qexists_tac `0` \\ simp[]
+  \\ drule_then (simp o single) installed_Ins_run
+  \\ simp[exec_instr_def, asm_instance_def, asm_isem_def, set_reg_def]
   \\ drule_then (simp o single) installed_Trm_run
-  \\ fs[step_term_def, get_word_def, get_reg_def, stackSemTheory.empty_env_def]
-  \\ rename1 `SOME x` \\ Cases_on `x` \\ simp[]
-  \\ fs[state_rel_def] \\ rw[]
+  \\ simp[step_term_def, get_word_def, FLOOKUP_UPDATE,
+          w2w_word8_eq_0, stackSemTheory.empty_env_def]
 QED
 
 Resume flatten_correct[Alloc]:
@@ -1296,8 +1300,8 @@ Resume flatten_correct[Seq]:
   \\ Cases_on `evaluate (c1,s)` \\ rename1 `evaluate (c1,s) = (res1,s1)` \\ simp[]
   \\ strip_tac
   \\ fs[call_args_def, no_ticks_def, stackPropsTheory.extract_labels_def]
-  \\ `∃xs nr1 m1. flatten F c1 n l cs bs = (xs,nr1,m1)` by metis_tac[PAIR]
-  \\ `∃ys nr2 m2. flatten F c2 n m1 cs bs = (ys,nr2,m2)` by metis_tac[PAIR]
+  \\ `∃xs nr1 m1. flatten t1.ptr_reg F c1 n l cs bs = (xs,nr1,m1)` by metis_tac[PAIR]
+  \\ `∃ys nr2 m2. flatten t1.ptr_reg F c2 n m1 cs bs = (ys,nr2,m2)` by metis_tac[PAIR]
   \\ `t1.ds.flags = FEMPTY` by fs[state_rel_def]
   \\ `∃P1 P2. installed n (append xs) P P1 t1.code ∧
               installed n (append ys) P2 Q t1.code ∧
@@ -1381,8 +1385,8 @@ Resume flatten_correct[If]:
     qpat_x_assum `stackSem$evaluate _ = _` mp_tac
     \\ simp[Once stackSemTheory.evaluate_def, AllCaseEqs()] \\ rw[] \\ simp[])
   \\ gvs[]
-  \\ `∃xs nr1 m1. flatten F c1 n l cs bs = (xs,nr1,m1)` by metis_tac[PAIR]
-  \\ `∃ys nr2 m2. flatten F c2 n m1 cs bs = (ys,nr2,m2)` by metis_tac[PAIR]
+  \\ `∃xs nr1 m1. flatten t1.ptr_reg F c1 n l cs bs = (xs,nr1,m1)` by metis_tac[PAIR]
+  \\ `∃ys nr2 m2. flatten t1.ptr_reg F c2 n m1 cs bs = (ys,nr2,m2)` by metis_tac[PAIR]
   \\ qpat_x_assum `installed _ _ _ _ _` (mp_tac o ONCE_REWRITE_RULE [flatten_def])
   \\ simp[]
   \\ Cases_on `c1 = Skip ∧ c2 = Skip`
@@ -1499,7 +1503,7 @@ Resume flatten_correct[If]:
     >- (
       first_x_assum (qspecl_then [`F`,`n`,`l`,`cs`,`bs`,`t1`,`q`,`qx`] mp_tac)
       \\ simp[] \\ strip_tac
-      \\ qspecl_then [`F`,`c1`,`n`,`l`,`cs`,`bs`] mp_tac no_ret_correct
+      \\ qspecl_then [`t1.ptr_reg`,`F`,`c1`,`n`,`l`,`cs`,`bs`] mp_tac no_ret_correct
       \\ simp[] \\ disch_then (qspec_then `s` mp_tac) \\ simp[] \\ strip_tac
       \\ `view q Q n cs bs r s2 t1 ck t2` by (
         Cases_on `r` \\ fs[] \\ metis_tac[view_SOME])
@@ -1534,7 +1538,7 @@ Resume flatten_correct[If]:
       \\ simp[])
     \\ first_x_assum (qspecl_then [`F`,`n`,`m1`,`cs`,`bs`,`t1`,`q`,`qy`] mp_tac)
     \\ simp[] \\ strip_tac
-    \\ qspecl_then [`F`,`c2`,`n`,`m1`,`cs`,`bs`] mp_tac no_ret_correct
+    \\ qspecl_then [`t1.ptr_reg`,`F`,`c2`,`n`,`m1`,`cs`,`bs`] mp_tac no_ret_correct
     \\ simp[] \\ disch_then (qspec_then `s` mp_tac) \\ simp[] \\ strip_tac
     \\ `view q Q n cs bs r s2 t1 ck t2` by (
       Cases_on `r` \\ fs[] \\ metis_tac[view_SOME])
@@ -1601,7 +1605,7 @@ Resume flatten_correct[Loop]:
   rpt gen_tac \\ strip_tac \\ rpt gen_tac \\ strip_tac
   \\ fs[call_args_def, no_ticks_def, stackPropsTheory.extract_labels_def]
   \\ `t1.ds.flags = FEMPTY` by fs[state_rel_def]
-  \\ `∃xs nr m'. flatten F c1 n (l+2) (l::cs) (l+1::bs) = (xs,nr,m')`
+  \\ `∃xs nr m'. flatten t1.ptr_reg F c1 n (l+2) (l::cs) (l+1::bs) = (xs,nr,m')`
        by metis_tac[PAIR]
   \\ qpat_assum `installed _ _ _ _ _` (mp_tac o ONCE_REWRITE_RULE [flatten_def])
   \\ simp[] \\ PairCases_on `P` \\ simp[Once installed_def] \\ strip_tac \\ rveq
@@ -1737,9 +1741,9 @@ Resume flatten_correct[RawCall]:
   \\ drule_all state_rel_code \\ strip_tac
   \\ Cases_on `prog` \\ gvs[stackSemTheory.dest_Seq_def]
   \\ fs[call_args_def, no_ticks_def, stackPropsTheory.extract_labels_def]
-  \\ `∃xs nr1 m1. flatten F p dest (next_lab (Seq p body) 2) [] [] = (xs,nr1,m1)`
+  \\ `∃xs nr1 m1. flatten t1.ptr_reg F p dest (next_lab (Seq p body) 2) [] [] = (xs,nr1,m1)`
        by metis_tac[PAIR]
-  \\ `∃ys nr2 m2. flatten F body dest m1 [] [] = (ys,nr2,m2)` by metis_tac[PAIR]
+  \\ `∃ys nr2 m2. flatten t1.ptr_reg F body dest m1 [] [] = (ys,nr2,m2)` by metis_tac[PAIR]
   \\ qpat_x_assum `installed dest _ _ _ _` mp_tac
   \\ once_rewrite_tac [flatten_def] \\ simp[installed_append] \\ strip_tac
   \\ drule_all installed_Lbl_run \\ strip_tac \\ rveq
@@ -1811,7 +1815,7 @@ Resume flatten_correct[Call]:
   \\ fs[call_args_def, no_ticks_def, stackPropsTheory.extract_labels_def]
   \\ `l1 = n` by (Cases_on `handler` \\ fs[] \\ PairCases_on `x` \\ fs[])
   \\ pop_assum SUBST_ALL_TAC
-  \\ `∃xs nr1 m1. flatten F rp n l cs bs = (xs,nr1,m1)` by metis_tac[PAIR]
+  \\ `∃xs nr1 m1. flatten t1.ptr_reg F rp n l cs bs = (xs,nr1,m1)` by metis_tac[PAIR]
   \\ qpat_x_assum `stackSem$evaluate _ = _` mp_tac
   \\ simp[Once stackSemTheory.evaluate_def, stackSemTheory.fix_clock_evaluate]
   \\ strip_tac
@@ -1823,7 +1827,7 @@ Resume flatten_correct[Call]:
         installed n (append xs) (b3,t3,c3,bs3) Qx t1.code ∧
         (handler = NONE ⇒ Qx = Q) ∧
         (∀p2 k1 k2. handler = SOME (p2,k1,k2) ⇒
-           ∃ys nr2 m2 bk tk kc bsk Qy. flatten F p2 n m1 cs bs = (ys,nr2,m2) ∧
+           ∃ys nr2 m2 bk tk kc bsk Qy. flatten t1.ptr_reg F p2 n m1 cs bs = (ys,nr2,m2) ∧
              fetch (Lab n k2) t1.code = SOME (Block (SOME k2) bk tk kc :: bsk) ∧
              installed n (append ys) (bk,tk,kc,bsk) Qy t1.code ∧
              (nr1 ⇒ Qy = Q) ∧
@@ -1835,7 +1839,7 @@ Resume flatten_correct[Call]:
       rw[] \\ dxrule installed_Lbl_CONS \\ strip_tac
       \\ simp[PULL_EXISTS] \\ rpt (first_assum (irule_at Any)))
     \\ PairCases_on `x`
-    \\ `∃ys nr2 m2. flatten F x0 n m1 cs bs = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten t1.ptr_reg F x0 n m1 cs bs = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ Cases_on `nr1` \\ simp[installed_append, installed_CONS] \\ rw[]
     \\ dxrule installed_Lbl_CONS \\ rw[]
     \\ fs[installed_append, installed_CONS]
@@ -1928,7 +1932,7 @@ Resume flatten_correct[Call]:
     >- (
       rw[] \\ Cases_on `nr1` \\ gvs[]
       >- (
-        qspecl_then [`F`,`rp`,`n`,`l`,`cs`,`bs`] mp_tac no_ret_correct
+        qspecl_then [`t1.ptr_reg`,`F`,`rp`,`n`,`l`,`cs`,`bs`] mp_tac no_ret_correct
         \\ simp[] \\ disch_then (qspec_then `s1` mp_tac) \\ simp[])
       \\ qpat_x_assum `view P Qx _ _ _ NONE _ _ _ _`
            (strip_assume_tac o SIMP_RULE (srw_ss()) [view_def])
@@ -1996,8 +2000,8 @@ Resume flatten_correct[Install]:
   \\ `¬s.use_stack` by fs[state_rel_def]
   \\ gvs[AllCaseEqs()]
   \\ `t1.compile_oracle =
-        (λn. (λ(c,p,_). (c,MAP prog_to_section p)) (s.compile_oracle n)) ∧
-      s.compile = (λc p. t1.compile c (MAP prog_to_section p)) ∧
+        (λn. (λ(c,p,_). (c,MAP (prog_to_section t1.ptr_reg) p)) (s.compile_oracle n)) ∧
+      s.compile = (λc p. t1.compile c (MAP (prog_to_section t1.ptr_reg) p)) ∧
       s.code_buffer = t1.code_buffer ∧ t1.ds.mem = s.memory ∧
       t1.ds.mem_domain = s.mdomain ∧ t1.ds.be = s.be ∧
       (∀r v. FLOOKUP s.regs r = SOME v ⇒ FLOOKUP t1.ds.regs r = SOME v)`
@@ -2013,13 +2017,13 @@ Resume flatten_correct[Install]:
   \\ qexists_tac `0` \\ qexists_tac `SND (install t1)` \\ simp[view_def]
   \\ drule_then (simp o single) installed_Ins_run
   \\ PairCases_on `v17`
-  \\ `∃kbs. prog_to_section (k,v170,v171) = Section k kbs v171` by (
+  \\ `∃kbs. prog_to_section t1.ptr_reg (k,v170,v171) = Section k kbs v171` by (
     simp[prog_to_section_def] \\ pairarg_tac \\ simp[])
   \\ `∃c1 p1 b1. s.compile_oracle 1 = (c1,p1,b1)` by metis_tac[PAIR]
   \\ gvs[exec_instr_def, clear_flags_id, install_def, shift_seq_def, call_regs_def,
          lab_ext_def]
-  \\ `Section k kbs v171::MAP prog_to_section v7 =
-      MAP prog_to_section ((k,v170,v171)::v7)` by simp[]
+  \\ `Section k kbs v171::MAP (prog_to_section t1.ptr_reg) v7 =
+      MAP (prog_to_section t1.ptr_reg) ((k,v170,v171)::v7)` by simp[]
   \\ pop_assum SUBST1_TAC
   \\ qabbrev_tac `ps = (k,v170,v171)::v7`
   \\ `EVERY (λ(n,p,md).
@@ -2225,7 +2229,7 @@ Definition halt_assum_def:
   halt_assum (:(α#'ffi#'c)) code <=>
    !(s:(α,'c,'ffi)stackSem$state).
      subspt code s.code /\ s.clock <> 0 ==>
-     ∃t. evaluate (Call NONE (INL 1) NONE LN,s) = (SOME (Halt (Word 0w)),t) /\
+     ∃t. evaluate (Call NONE (INL 1) NONE LN,s) = (SOME (Halt 0w),t) /\
          t.ffi = s.ffi /\ t.clock = s.clock - 1
 End
 
@@ -2235,13 +2239,13 @@ Theorem flatten_call_correct:
   t1.pc = Lab start 0 ∧ s1.clock ≠ 0 ∧
   halt_assum (:'a#'ffi#'c) s1.code ∧
   (res = SOME TimeOut ∨ res = SOME (Result (Loc 1 0)) ∨
-   (∃w. res = SOME (Halt (Word w))) ∨ (∃f. res = SOME (FinalFFI f))) ⇒
+   (∃w. res = SOME (Halt w)) ∨ (∃f. res = SOME (FinalFFI f))) ⇒
   ∃ck r2 t2.
     asm_evaluate (t1 with clock := t1.clock - 1 + ck) = (r2,t2) ∧
     t2.ffi = s2.ffi ∧
     (res = SOME TimeOut ⇒ r2 = TimeOut) ∧
     (res = SOME (Result (Loc 1 0)) ⇒ r2 = Halt Success) ∧
-    (∀w. res = SOME (Halt (Word w)) ⇒
+    (∀w. res = SOME (Halt w) ⇒
          r2 = Halt (if w = 0w then Success else Resource_limit_hit)) ∧
     (∀f. res = SOME (FinalFFI f) ⇒ r2 = Halt (FFI_outcome f))
 Proof
@@ -2282,7 +2286,7 @@ Theorem stack_semantics_not_fail:
     FST (stackSem$evaluate (Call NONE (INL start) NONE live,s with clock := k)) =
       SOME (Result (Loc 1 0)) ∨
     (∃w. FST (stackSem$evaluate (Call NONE (INL start) NONE live,s with clock := k)) =
-           SOME (Halt (Word w))) ∨
+           SOME (Halt w)) ∨
     (∃f. FST (stackSem$evaluate (Call NONE (INL start) NONE live,s with clock := k)) =
            SOME (FinalFFI f))
 Proof
@@ -2435,7 +2439,7 @@ Definition make_init_def:
      ; use_stack := F
      ; use_store := F
      ; use_alloc := F
-     ; compile := (λc p. s.compile c (MAP prog_to_section p))
+     ; compile := (λc p. s.compile c (MAP (prog_to_section s.ptr_reg) p))
      ; compile_oracle := coracle
      ; code_buffer := s.code_buffer
      ; clock   := s.clock
@@ -2539,7 +2543,7 @@ QED
 
 Theorem full_make_init_compile:
    (FST(full_make_init aw a b c d e f g h i j k)).compile =
-   (λc. (λp. h.compile c (MAP prog_to_section (MAP (prog_comp a.reg_names) (MAP (prog_comp aw a.jump e d) p)))) o MAP prog_comp)
+   (λc. (λp. h.compile c (MAP (prog_to_section h.ptr_reg) (MAP (prog_comp a.reg_names) (MAP (prog_comp aw a.jump e d) p)))) o MAP prog_comp)
 Proof
   fs [full_make_init_def,stack_allocProofTheory.make_init_def]
   \\ CASE_TAC
@@ -2588,11 +2592,10 @@ Proof
          stack_removeTheory.compile_def,
          stack_removeTheory.init_stubs_def,
          subspt_def,
-         lookup_fromAList,domain_fromAList,
-         EVAL ``stack_names$comp f (halt_inst 0)``]
+         lookup_fromAList,domain_fromAList]
   \\ first_x_assum(qspec_then`1`mp_tac) \\ simp[]
-  \\ fs [stackSemTheory.evaluate_def,EVAL ``inst (Const n 0) (dec_clock s)``,
-         get_var_def,FLOOKUP_UPDATE]
+  \\ simp [stack_namesTheory.comp_def, stackSemTheory.evaluate_def,
+          stackSemTheory.empty_env_def, stackSemTheory.dec_clock_def]
 QED
 
 Theorem state_rel_make_init:
@@ -2602,7 +2605,7 @@ Theorem state_rel_make_init:
        call_args prog t.ptr_reg t.len_reg t.ptr2_reg t.len2_reg t.link_reg ∧
        EVERY (λ(l1,l2). l1 = n) (extract_labels prog) ∧ no_ticks prog ∧
        ∃b tm c bs q. fetch (Lab n 0) t.code = SOME (Block (SOME 0) b tm c :: bs) ∧
-         installed n (append (FST (flatten T prog n (next_lab prog 2) [] [])))
+         installed n (append (FST (flatten t.ptr_reg T prog n (next_lab prog 2) [] [])))
            (b,tm,c,bs) q t.code) ∧
     t.ds.flags = FEMPTY ∧
     domain code = set (MAP Section_num t.code) ∧
@@ -2612,7 +2615,7 @@ Theorem state_rel_make_init:
     (∀x. x ∈ t.ds.mem_domain ⇒ w2n x MOD (dimindex (:'a) DIV 8) = 0) ∧
     (∀x. x ∈ t.shared_mem_domain ⇒ w2n x MOD (dimindex (:'a) DIV 8) = 0) ∧
     t.compile_oracle = (λn. let (c,p,_) = coracle n in
-                              (c, MAP prog_to_section p)) ∧
+                              (c, MAP (prog_to_section t.ptr_reg) p)) ∧
     (∀k. let (c,ps,_) = coracle k in
       EVERY (λ(n,p,md).
         call_args p t.ptr_reg t.len_reg t.ptr2_reg t.len2_reg t.link_reg ∧
@@ -3330,10 +3333,10 @@ Proof
 QED
 
 Theorem flatten_get_labels:
-  ∀t p n m cs bs.
-    BIGUNION (IMAGE item_get_labels (set (append (FST (flatten t p n m cs bs))))) ⊆
+  ∀hr t p n m cs bs.
+    BIGUNION (IMAGE item_get_labels (set (append (FST (flatten hr t p n m cs bs))))) ⊆
     (n,0) INSERT set (MAP (λl. (n,l)) (cs ++ bs)) ∪
-    IMAGE (λl. (n,l)) (set (item_labels (append (FST (flatten t p n m cs bs))))) ∪
+    IMAGE (λl. (n,l)) (set (item_labels (append (FST (flatten hr t p n m cs bs))))) ∪
     get_code_labels p
 Proof
   recInduct flatten_ind \\ rpt gen_tac \\ strip_tac
@@ -3351,23 +3354,23 @@ Proof
   >~ [`Seq p1 p2`]
   >- (
     once_rewrite_tac [flatten_def] \\ simp[]
-    \\ `∃xs nr1 m1. flatten F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃xs nr1 m1. flatten hr F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ fs[] \\ rw[]
     \\ fs[SUBSET_DEF, PULL_EXISTS, MEM_MAP, item_labels_def]
     \\ rw[] \\ res_tac \\ fs[] \\ metis_tac[])
   >~ [`If c r ri p1 p2`]
   >- (
     once_rewrite_tac [flatten_def] \\ simp[]
-    \\ `∃xs nr1 m1. flatten F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃xs nr1 m1. flatten hr F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ fs[] \\ rw[] \\ gvs[is_loop_jump_eq, loop_jump_target_def]
     \\ fs[SUBSET_DEF, PULL_EXISTS, MEM_MAP, item_labels_def]
     \\ rw[] \\ res_tac \\ fs[] \\ metis_tac[find_lab_cases])
   >~ [`Loop p1`]
   >- (
     once_rewrite_tac [flatten_def] \\ simp[]
-    \\ `∃xs nr1 m1. flatten F p1 n (m+2) (m::conts) ((m+1)::breaks) = (xs,nr1,m1)`
+    \\ `∃xs nr1 m1. flatten hr F p1 n (m+2) (m::conts) ((m+1)::breaks) = (xs,nr1,m1)`
          by metis_tac[PAIR]
     \\ fs[] \\ rw[]
     \\ fs[SUBSET_DEF, PULL_EXISTS, MEM_MAP, item_labels_def]
@@ -3382,14 +3385,14 @@ Proof
     \\ Cases_on `handler`
     >- (
       once_rewrite_tac [flatten_def] \\ simp[]
-      \\ `∃xs nr1 m1. flatten F rr0 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+      \\ `∃xs nr1 m1. flatten hr F rr0 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
       \\ Cases_on `dest`
       \\ fs[compile_jump_def, SUBSET_DEF, PULL_EXISTS, MEM_MAP, item_labels_def]
       \\ rw[] \\ res_tac \\ fs[] \\ metis_tac[])
     \\ rename1 `stackLang$Call _ _ (SOME hh)` \\ PairCases_on `hh`
     \\ once_rewrite_tac [flatten_def] \\ simp[]
-    \\ `∃xs nr1 m1. flatten F rr0 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F hh0 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃xs nr1 m1. flatten hr F rr0 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F hh0 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ Cases_on `nr1` \\ Cases_on `dest`
     \\ fs[compile_jump_def, SUBSET_DEF, PULL_EXISTS, MEM_MAP, item_labels_def]
     \\ rw[] \\ res_tac \\ fs[] \\ metis_tac[])
@@ -3398,31 +3401,31 @@ Proof
 QED
 
 Theorem flatten_handler_labels:
-  ∀t p n m cs bs.
+  ∀hr t p n m cs bs.
     stack_get_handler_labels n p ⊆
-    IMAGE (λl. (n,l)) (set (item_labels (append (FST (flatten t p n m cs bs)))))
+    IMAGE (λl. (n,l)) (set (item_labels (append (FST (flatten hr t p n m cs bs)))))
 Proof
   recInduct flatten_ind \\ rpt gen_tac \\ strip_tac
   \\ Cases_on `p`
   >~ [`Seq p1 p2`]
   >- (
     once_rewrite_tac [flatten_def] \\ simp[]
-    \\ `∃xs nr1 m1. flatten F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃xs nr1 m1. flatten hr F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ fs[] \\ rw[] \\ fs[SUBSET_DEF, PULL_EXISTS, item_labels_def]
     \\ rw[] \\ res_tac \\ fs[])
   >~ [`If c r ri p1 p2`]
   >- (
     once_rewrite_tac [flatten_def] \\ simp[]
-    \\ `∃xs nr1 m1. flatten F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃xs nr1 m1. flatten hr F p1 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F p2 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ fs[] \\ rw[] \\ gvs[is_loop_jump_eq]
     \\ fs[SUBSET_DEF, PULL_EXISTS, item_labels_def]
     \\ rw[] \\ res_tac \\ fs[])
   >~ [`Loop p1`]
   >- (
     once_rewrite_tac [flatten_def] \\ simp[]
-    \\ `∃xs nr1 m1. flatten F p1 n (m+2) (m::conts) ((m+1)::breaks) = (xs,nr1,m1)`
+    \\ `∃xs nr1 m1. flatten hr F p1 n (m+2) (m::conts) ((m+1)::breaks) = (xs,nr1,m1)`
          by metis_tac[PAIR]
     \\ fs[] \\ rw[] \\ fs[SUBSET_DEF, PULL_EXISTS, item_labels_def]
     \\ rw[] \\ res_tac \\ fs[])
@@ -3433,20 +3436,20 @@ Proof
     \\ Cases_on `handler`
     >- (
       once_rewrite_tac [flatten_def] \\ simp[]
-      \\ `∃xs nr1 m1. flatten F rr0 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+      \\ `∃xs nr1 m1. flatten hr F rr0 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
       \\ fs[SUBSET_DEF, PULL_EXISTS, item_labels_def] \\ rw[] \\ res_tac \\ fs[])
     \\ rename1 `stackLang$Call _ _ (SOME hh)` \\ PairCases_on `hh`
     \\ once_rewrite_tac [flatten_def] \\ simp[]
-    \\ `∃xs nr1 m1. flatten F rr0 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
-    \\ `∃ys nr2 m2. flatten F hh0 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
+    \\ `∃xs nr1 m1. flatten hr F rr0 n m conts breaks = (xs,nr1,m1)` by metis_tac[PAIR]
+    \\ `∃ys nr2 m2. flatten hr F hh0 n m1 conts breaks = (ys,nr2,m2)` by metis_tac[PAIR]
     \\ Cases_on `nr1` \\ fs[SUBSET_DEF, PULL_EXISTS, item_labels_def]
     \\ rw[] \\ res_tac \\ fs[])
   \\ simp[]
 QED
 
 Theorem get_labels_MAP_prog_to_section_SUBSET_code_labels_lemma:
-  ∀p. get_labels (MAP prog_to_section p) ⊆
-      get_code_labels (MAP prog_to_section p) ∪
+  ∀p. get_labels (MAP (prog_to_section hr) p) ⊆
+      get_code_labels (MAP (prog_to_section hr) p) ∪
       BIGUNION (IMAGE get_code_labels (set (MAP (FST o SND) p)))
 Proof
   Induct \\ simp[FORALL_PROD, labPropsTheory.get_labels_def]
@@ -3454,39 +3457,39 @@ Proof
   \\ fs[GSYM labPropsTheory.get_labels_def, get_labels_cons, get_code_labels_cons,
         prog_to_section_def]
   \\ pairarg_tac \\ fs[get_labels_blocks_aux, extract_labels_blocks_aux, item_labels_def]
-  \\ rename1 `flatten T prog name nl [] [] = (items,_,_)`
-  \\ qspecl_then [`T`,`prog`,`name`,`nl`,`[]`,`[]`] mp_tac flatten_get_labels
+  \\ rename1 `flatten hr T prog name nl [] [] = (items,_,_)`
+  \\ qspecl_then [`hr`,`T`,`prog`,`name`,`nl`,`[]`,`[]`] mp_tac flatten_get_labels
   \\ fs[SUBSET_DEF, PULL_EXISTS] \\ metis_tac[]
 QED
 
 Theorem MAP_prog_to_section_preserves_handler_labels:
   ∀p. BIGUNION (set (MAP (λ(n,pp,md). stack_get_handler_labels n pp) p)) ⊆
-      get_code_labels (MAP prog_to_section p)
+      get_code_labels (MAP (prog_to_section hr) p)
 Proof
   Induct \\ simp[FORALL_PROD, get_code_labels_cons, prog_to_section_def]
   \\ rpt gen_tac \\ pairarg_tac \\ simp[extract_labels_blocks_aux, item_labels_def]
-  \\ rename1 `flatten T prog name nl [] [] = (items,_,_)`
-  \\ qspecl_then [`T`,`prog`,`name`,`nl`,`[]`,`[]`] mp_tac flatten_handler_labels
+  \\ rename1 `flatten hr T prog name nl [] [] = (items,_,_)`
+  \\ qspecl_then [`hr`,`T`,`prog`,`name`,`nl`,`[]`,`[]`] mp_tac flatten_handler_labels
   \\ fs[SUBSET_DEF, PULL_EXISTS] \\ metis_tac[]
 QED
 
 Theorem one_prog_section:
-  IMAGE (λn. (n,1)) (set (MAP FST p)) ⊆ get_code_labels (MAP prog_to_section p)
+  IMAGE (λn. (n,1)) (set (MAP FST p)) ⊆ get_code_labels (MAP (prog_to_section hr) p)
 Proof
   rw[SUBSET_DEF, MEM_MAP, labPropsTheory.get_code_labels_def, PULL_EXISTS]
   \\ PairCases_on `y` \\ qexists_tac `(y0,y1,y2)` \\ simp[prog_to_section_def]
   \\ pairarg_tac \\ simp[extract_labels_blocks_aux, item_labels_def]
   \\ IF_CASES_TAC \\ simp[]
   \\ Cases_on `y1` \\ fs[is_Seq_def]
-  \\ qpat_x_assum `flatten _ _ _ _ _ _ = _` mp_tac
+  \\ qpat_x_assum `flatten _ _ _ _ _ _ _ = _` mp_tac
   \\ once_rewrite_tac [flatten_def] \\ simp[]
   \\ rpt (pairarg_tac \\ simp[]) \\ rw[] \\ simp[item_labels_def]
 QED
 
 Theorem nonzero_get_labels_MAP_prog_to_section_SUBSET_code_labels:
   ∀p. stack_good_handler_labels p ⇒
-      restrict_nonzero (get_labels (MAP prog_to_section p)) ⊆
-      get_code_labels (MAP prog_to_section p)
+      restrict_nonzero (get_labels (MAP (prog_to_section hr) p)) ⊆
+      get_code_labels (MAP (prog_to_section hr) p)
 Proof
   rw[]>>
   assume_tac (Q.SPEC `p` get_labels_MAP_prog_to_section_SUBSET_code_labels_lemma) >>
@@ -3688,7 +3691,7 @@ Proof
   match_mp_tac stack_good_handler_labels_append>>rw[]
   >-
     (simp[stack_good_handler_labels_def]>>
-    simp[stack_removeTheory.init_stubs_def,get_code_labels_def,stack_removeTheory.halt_inst_def,restrict_nonzero_union]>>
+    simp[stack_removeTheory.init_stubs_def,get_code_labels_def,restrict_nonzero_union]>>
     qmatch_goalsub_abbrev_tac` A ⊆ _`>>
     qsuff_tac`A = {}`
     >-
@@ -3980,7 +3983,7 @@ Proof
   recInduct stack_removeTheory.stack_alloc_ind \\ rw []
   \\ once_rewrite_tac [stack_removeTheory.stack_alloc_def] \\ rw []>>
   fs [no_shmemop_def,stack_removeTheory.single_stack_alloc_def]>>
-  IF_CASES_TAC >> fs [no_shmemop_def,stack_removeTheory.halt_inst_def]
+  IF_CASES_TAC >> fs [no_shmemop_def]
 QED
 
 Theorem stack_remove_comp_no_shmemop:
@@ -4053,10 +4056,10 @@ Proof
 QED
 
 Theorem flatten_no_share_mem_inst:
-  ∀t p n m cs bs.
+  ∀hr t p n m cs bs.
     no_shmemop p ⇒
     EVERY (λx. ∀i. x = Ins i ⇒ ∀op r a. i ≠ ShareMem op r a)
-          (append (FST (flatten t p n m cs bs)))
+          (append (FST (flatten hr t p n m cs bs)))
 Proof
   recInduct flatten_ind \\ rpt gen_tac \\ strip_tac \\ strip_tac
   \\ Cases_on `p` \\ once_rewrite_tac [flatten_def] \\ fs[no_shmemop_def]
@@ -4066,7 +4069,7 @@ QED
 
 Theorem prog_to_section_no_share_mem_inst:
   ∀prog. EVERY (λ(a,p,md). no_shmemop p) prog ⇒
-         no_share_mem_inst (MAP prog_to_section prog)
+         no_share_mem_inst (MAP (prog_to_section hr) prog)
 Proof
   Induct \\ simp[no_share_mem_inst_def, FORALL_PROD]
   \\ rpt strip_tac \\ fs[no_share_mem_inst_def]
@@ -4074,7 +4077,7 @@ Proof
   \\ irule blocks_aux_EVERY
   \\ qexists_tac `λi. ∀op r a. i ≠ ShareMem op r a` \\ simp[]
   \\ drule flatten_no_share_mem_inst
-  \\ disch_then (qspecl_then [`T`,`p_1`,`next_lab p_1' 2`,`[]`,`[]`] mp_tac)
+  \\ disch_then (qspecl_then [`hr`,`T`,`p_1`,`next_lab p_1' 2`,`[]`,`[]`] mp_tac)
   \\ simp[]
 QED
 
@@ -4116,28 +4119,28 @@ QED
 (*** asm_insts_ok ***)
 
 Theorem flatten_asm_insts_ok:
-  ∀t p n m cs bs.
-    stack_asm_ok c p ⇒
+  ∀hr t p n m cs bs.
+    stack_asm_ok c p ∧ reg_ok hr c ⇒
     EVERY (λx. ∀i. x = Ins i ⇒ ∀j. i = Asm j ⇒ inst_ok j c)
-          (append (FST (flatten t p n m cs bs)))
+          (append (FST (flatten hr t p n m cs bs)))
 Proof
   recInduct flatten_ind \\ rpt gen_tac \\ strip_tac \\ strip_tac
   \\ Cases_on `p` \\ once_rewrite_tac [flatten_def]
   \\ fs[stackPropsTheory.stack_asm_ok_def]
   \\ every_case_tac \\ fs[]
-  \\ rpt (pairarg_tac \\ fs[]) \\ rw[] \\ fs[]
+  \\ rpt (pairarg_tac \\ fs[]) \\ rw[] \\ fs[asmTheory.inst_ok_def]
 QED
 
 Theorem prog_to_section_asm_insts_ok:
-  ∀prog. EVERY (λ(n,p,md). stack_asm_ok c p) prog ⇒
-         asm_insts_ok c (MAP prog_to_section prog)
+  ∀prog. EVERY (λ(n,p,md). stack_asm_ok c p) prog ∧ reg_ok hr c ⇒
+         asm_insts_ok c (MAP (prog_to_section hr) prog)
 Proof
   Induct \\ simp[asm_insts_ok_def, FORALL_PROD]
   \\ rpt strip_tac \\ fs[asm_insts_ok_def]
   \\ simp[prog_to_section_def] \\ pairarg_tac \\ simp[]
   \\ irule blocks_aux_EVERY
   \\ qexists_tac `λi. ∀j. i = Asm j ⇒ inst_ok j c` \\ simp[]
-  \\ drule flatten_asm_insts_ok
+  \\ drule_all flatten_asm_insts_ok
   \\ disch_then (qspecl_then [`T`,`p_1`,`next_lab p_1' 2`,`[]`,`[]`] mp_tac)
   \\ simp[]
 QED
@@ -4164,6 +4167,10 @@ Theorem stack_to_lab_compile_asm_insts_ok:
 Proof
   rw[stack_to_labTheory.compile_def]>>
   match_mp_tac prog_to_section_asm_insts_ok>>fs[]>>
+  reverse conj_tac >- (
+    fs [stack_namesTheory.names_ok_def,EVERY_GENLIST,
+        stackPropsTheory.reg_name_def,asmTheory.reg_ok_def]
+    \\ first_x_assum (qspec_then `1` mp_tac) \\ simp []) >>
   match_mp_tac stack_names_stack_asm_ok>>fs[]>>
   match_mp_tac stack_remove_stack_asm_name>>gvs[stackPropsTheory.reg_name_def]>>
   match_mp_tac stack_alloc_stack_asm_convs>>fs[stackPropsTheory.reg_name_def]>>
@@ -4266,7 +4273,7 @@ Proof
   fs [stackPropsTheory.no_install_def,
       stack_removeTheory.single_stack_alloc_def]>>
   IF_CASES_TAC >>
-  fs [stackPropsTheory.no_install_def,stack_removeTheory.halt_inst_def]
+  fs [stackPropsTheory.no_install_def]
 QED
 
 Theorem stack_remove_comp_no_install:
@@ -4341,10 +4348,10 @@ Proof
 QED
 
 Theorem flatten_no_install:
-  ∀t p n m cs bs.
+  ∀hr t p n m cs bs.
     no_install p ⇒
     EVERY (λx. ∀i. x = Ins i ⇒ i ≠ Install)
-          (append (FST (flatten t p n m cs bs)))
+          (append (FST (flatten hr t p n m cs bs)))
 Proof
   recInduct flatten_ind \\ rpt gen_tac \\ strip_tac \\ strip_tac
   \\ Cases_on `p` \\ once_rewrite_tac [flatten_def]
@@ -4355,7 +4362,7 @@ QED
 
 Theorem prog_to_section_no_install:
   ∀prog. EVERY (λ(a,p,md). no_install p) prog ⇒
-         no_install (MAP prog_to_section prog)
+         no_install (MAP (prog_to_section hr) prog)
 Proof
   Induct \\ simp[labPropsTheory.no_install_def, FORALL_PROD]
   \\ rpt strip_tac \\ fs[labPropsTheory.no_install_def]
@@ -4364,7 +4371,7 @@ Proof
   \\ qexists_tac `λi. i ≠ Install` \\ simp[]
   \\ conj_tac >- (simp[EVERY_MEM] \\ metis_tac[])
   \\ drule flatten_no_install
-  \\ disch_then (qspecl_then [`T`,`p_1`,`next_lab p_1' 2`,`[]`,`[]`] mp_tac)
+  \\ disch_then (qspecl_then [`hr`,`T`,`p_1`,`next_lab p_1' 2`,`[]`,`[]`] mp_tac)
   \\ simp[]
 QED
 
