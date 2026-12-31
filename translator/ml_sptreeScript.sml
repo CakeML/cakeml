@@ -264,6 +264,22 @@ Proof
   \\ simp [foldi_def, smallnum_add_def, lrnext_add]
 QED
 
+(* a test for LN that does not use =, since that would require EqualityType for
+   the type of the values *)
+
+Definition is_LN_def:
+  is_LN (t:'a spt) = case t of LN => T | _ => F
+End
+
+Theorem isEmpty_eq_is_LN[local]:
+  isEmpty t = is_LN t
+Proof
+  Cases_on ‘t’ \\ simp [is_LN_def]
+QED
+
+Theorem spts_to_alist_aux_eq =
+  spts_to_alist_aux_def |> REWRITE_RULE [isEmpty_eq_is_LN];
+
 (* finite maps with key type :num, represented as sptrees *)
 
 Definition num_fmap_empty_def:
@@ -288,6 +304,10 @@ End
 
 Definition num_fmap_diff_def:
   num_fmap_diff (t1:'a spt) (t2:'b spt) = sptree$difference t1 t2
+End
+
+Definition num_fmap_to_alist_def:
+  num_fmap_to_alist (t:'a spt) = sptree$toSortedAList t
 End
 
 (* finite maps with key type :int, represented as pairs of sptrees: one for
@@ -329,6 +349,26 @@ Definition int_fmap_diff_def:
   int_fmap_diff (p:'a spt # 'a spt) (q:'b spt # 'b spt) =
     case p of (t1,t2) => case q of (u1,u2) =>
       (sptree$difference t1 u1, sptree$difference t2 u2)
+End
+
+Definition int_fmap_nonneg_alist_def:
+  int_fmap_nonneg_alist [] = [] ∧
+  int_fmap_nonneg_alist ((n:num,x:'a)::xs) =
+    (&n:int,x) :: int_fmap_nonneg_alist xs
+End
+
+(* negation reverses the order of the keys, and so does the accumulator *)
+Definition int_fmap_add_neg_alist_def:
+  int_fmap_add_neg_alist [] acc = acc ∧
+  int_fmap_add_neg_alist ((n:num,x:'a)::xs) acc =
+    int_fmap_add_neg_alist xs ((-&n:int,x) :: acc)
+End
+
+Definition int_fmap_to_alist_def:
+  int_fmap_to_alist (p:'a spt # 'a spt) =
+    case p of (t1,t2) =>
+      int_fmap_add_neg_alist (sptree$toSortedAList t2)
+        (int_fmap_nonneg_alist (sptree$toSortedAList t1))
 End
 
 Theorem num_fmap_wf[local]:
@@ -446,6 +486,78 @@ Proof
   \\ first_x_assum (qspec_then ‘-&n’ mp_tac) \\ simp []
 QED
 
+Theorem num_fmap_to_alist_thm[local]:
+  ∀(t:'a spt) f.
+    wf t ∧ (∀k. FLOOKUP f k = num_fmap_lookup t k) ⇒
+    num_fmap_to_alist t = fmap_to_sorted_alist num_cmp f
+Proof
+  rw [num_fmap_to_alist_def, num_fmap_lookup_def]
+  \\ irule EQ_SYM
+  \\ irule miscTheory.fmap_to_sorted_alist_unique
+  \\ ‘(λx y. num_cmp x y = LESS) = $<’ by
+       simp [FUN_EQ_THM, miscTheory.num_cmp_thm, AllCaseEqs()]
+  \\ simp [miscTheory.TotOrd_num_cmp, MEM_toSortedAList, SORTED_toSortedAList]
+QED
+
+Theorem int_fmap_nonneg_alist_eq[local]:
+  ∀xs. int_fmap_nonneg_alist (xs:(num # 'a) list) = MAP (λ(n,x). (&n,x)) xs
+Proof
+  Induct \\ simp [pairTheory.FORALL_PROD, int_fmap_nonneg_alist_def]
+QED
+
+Theorem int_fmap_add_neg_alist_eq[local]:
+  ∀xs acc. int_fmap_add_neg_alist (xs:(num # 'a) list) acc =
+           REVERSE (MAP (λ(n,x). (-&n,x)) xs) ++ acc
+Proof
+  Induct \\ simp [pairTheory.FORALL_PROD, int_fmap_add_neg_alist_def]
+QED
+
+Theorem transitive_int_lt[local]:
+  transitive ($< : int -> int -> bool)
+Proof
+  simp [relationTheory.transitive_def] \\ intLib.ARITH_TAC
+QED
+
+Theorem SORTED_int_keys[local]:
+  ∀xs : (num # 'a) list.
+    SORTED $< (MAP FST xs) ⇒
+    SORTED ($< : int -> int -> bool) (MAP FST (MAP (λ(n,x). (&n,x)) xs)) ∧
+    SORTED ($< : int -> int -> bool)
+      (REVERSE (MAP FST (MAP (λ(n,x). (-&n,x)) xs)))
+Proof
+  Induct
+  \\ simp [pairTheory.FORALL_PROD, sortingTheory.SORTED_EQ, transitive_int_lt,
+           sortingTheory.SORTED_APPEND, listTheory.MEM_MAP, PULL_EXISTS,
+           pairTheory.EXISTS_PROD]
+  \\ metis_tac []
+QED
+
+Theorem int_fmap_to_alist_thm[local]:
+  ∀(t:'a spt # 'a spt) f.
+    int_fmap_wf t ∧ (∀k. FLOOKUP f k = int_fmap_lookup t k) ⇒
+    int_fmap_to_alist t = fmap_to_sorted_alist int_cmp f
+Proof
+  Cases \\ rename [‘(t1,t2)’]
+  \\ simp [int_fmap_wf_def, int_fmap_lookup_def, int_fmap_to_alist_def,
+           int_fmap_nonneg_alist_eq, int_fmap_add_neg_alist_eq]
+  \\ rpt strip_tac
+  \\ irule EQ_SYM
+  \\ irule miscTheory.fmap_to_sorted_alist_unique
+  \\ ‘(λx y. int_cmp x y = LESS) = $<’ by
+       simp [FUN_EQ_THM, mlintTheory.int_cmp_def, AllCaseEqs()]
+  \\ simp [mlintTheory.TotOrd_int_cmp]
+  \\ conj_tac
+  >- (
+    rpt gen_tac
+    \\ simp [listTheory.MEM_MAP, pairTheory.EXISTS_PROD, MEM_toSortedAList]
+    \\ Cases_on ‘k’ \\ simp [])
+  \\ simp [sortingTheory.SORTED_APPEND, transitive_int_lt, SORTED_int_keys,
+           SORTED_toSortedAList, listTheory.MAP_REVERSE]
+  \\ simp [listTheory.MEM_MAP, pairTheory.EXISTS_PROD, MEM_toSortedAList,
+           PULL_EXISTS]
+  \\ rpt strip_tac \\ gvs []
+QED
+
 (* The refinement invariant for finite maps that are represented as sptrees:
    lkp is the lookup function, and r the invariant, for the representation. The
    property P makes the representation unique, which gives EqualityType. *)
@@ -493,7 +605,9 @@ Theorem SPT_FMAP_TYPE_ops[local]:
   (∀t1 t2 k. lkp (un t1 t2) k =
              case lkp t1 k of NONE => lkp t2 k | SOME x => SOME x) ∧
   (∀t1 t2 k. lkp (df t1 t2) k =
-             if lkp' t2 k = NONE then lkp t1 k else NONE) ⇒
+             if lkp' t2 k = NONE then lkp t1 k else NONE) ∧
+  (∀t f. P t ∧ (∀k. FLOOKUP f k = lkp t k) ⇒
+         al t = fmap_to_sorted_alist cmp f) ⇒
   (r e v ⇒ SPT_FMAP_TYPE P lkp r FEMPTY v) ∧
   ((r --> key --> OPTION_TYPE a) lkp v ⇒
    (SPT_FMAP_TYPE P lkp r --> key --> OPTION_TYPE a) FLOOKUP v) ∧
@@ -507,7 +621,10 @@ Theorem SPT_FMAP_TYPE_ops[local]:
     SPT_FMAP_TYPE P lkp r) FUNION v) ∧
   ((r --> r' --> r) df v ⇒
    (SPT_FMAP_TYPE P lkp r --> SPT_FMAP_TYPE P' lkp' r' -->
-    SPT_FMAP_TYPE P lkp r) mlmap$fdiff_fdom v)
+    SPT_FMAP_TYPE P lkp r) mlmap$fdiff_fdom v) ∧
+  ((r --> LIST_TYPE (PAIR_TYPE key a)) al v ⇒
+   (SPT_FMAP_TYPE P lkp r --> LIST_TYPE (PAIR_TYPE key a))
+     (fmap_to_sorted_alist cmp) v)
 Proof
   strip_tac
   \\ rpt conj_tac
@@ -539,13 +656,18 @@ Proof
     \\ match_mp_tac SPT_FMAP_TYPE_Arrow \\ rw [SPT_FMAP_TYPE_def]
     \\ first_x_assum (irule_at Any)
     \\ simp [FLOOKUP_fdiff_fdom])
+  >- (
+    match_mp_tac SPT_FMAP_TYPE_Arrow \\ rpt gen_tac \\ strip_tac
+    \\ metis_tac [])
 QED
 
 Theorem num_fmap_ops =
-  MATCH_MP SPT_FMAP_TYPE_ops (CONJ num_fmap_wf num_fmap_thm);
+  MATCH_MP SPT_FMAP_TYPE_ops
+    (LIST_CONJ (num_fmap_wf :: CONJUNCTS num_fmap_thm @ [num_fmap_to_alist_thm]));
 
 Theorem int_fmap_ops =
-  MATCH_MP SPT_FMAP_TYPE_ops (CONJ int_fmap_wf int_fmap_thm);
+  MATCH_MP SPT_FMAP_TYPE_ops
+    (LIST_CONJ (int_fmap_wf :: CONJUNCTS int_fmap_thm @ [int_fmap_to_alist_thm]));
 
 Theorem EqualityType_SPT_FMAP_TYPE[local]:
   (∀t1 t2. P t1 ∧ P t2 ∧ (∀k. lkp t1 k = lkp t2 k) ⇒ t1 = t2) ⇒

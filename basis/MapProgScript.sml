@@ -157,7 +157,7 @@ val _ = cml_trans mlmapTheory.map_def;
 val _ = next_ml_names := ["mapWithKey"];
 val _ = cml_trans mlmapTheory.mapWithKey_def;
 val _ = next_ml_names := ["toAscList"];
-val _ = cml_trans mlmapTheory.toAscList_def;
+val mlmap_toAscList_v_thm = cml_trans mlmapTheory.toAscList_def;
 val _ = next_ml_names := ["fromList"];
 val _ = cml_trans mlmapTheory.fromList_def;
 val _ = next_ml_names := ["isSubmapBy"];
@@ -282,6 +282,15 @@ Proof
   \\ metis_tac [mlmapTheory.diff_thm]
 QED
 
+Theorem IMP_FMAP_TYPE_fmap_to_sorted_alist[local]:
+  (MAP_TYPE b a --> LIST_TYPE (PAIR_TYPE b a)) mlmap$toAscList v ⇒
+  (FMAP_TYPE cmp b a --> LIST_TYPE (PAIR_TYPE b a)) (fmap_to_sorted_alist cmp) v
+Proof
+  fs [ml_translatorTheory.Arrow_def,FMAP_TYPE_def,
+      ml_translatorTheory.AppReturns_def]
+  \\ rw [] \\ simp [GSYM (mlmapTheory.toAscList_thm)]
+QED
+
 Theorem IMP_FMAP_TYPE_ops:
   MAP_TYPE (key:'k -> v -> bool) (a:'a -> v -> bool) (mlmap$empty cmp) v ∧ TotOrd cmp ⇒
   FMAP_TYPE cmp key a FEMPTY v ∧
@@ -294,7 +303,9 @@ Theorem IMP_FMAP_TYPE_ops:
   ((MAP_TYPE key a --> MAP_TYPE key a --> MAP_TYPE key a) mlmap$union v1 ⇒
    (FMAP_TYPE cmp key a --> FMAP_TYPE cmp key a --> FMAP_TYPE cmp key a) FUNION v1) ∧
   ((MAP_TYPE key a --> MAP_TYPE key c --> MAP_TYPE key a) mlmap$diff v1 ⇒
-   (FMAP_TYPE cmp key a --> FMAP_TYPE cmp key c --> FMAP_TYPE cmp key a) mlmap$fdiff_fdom v1)
+   (FMAP_TYPE cmp key a --> FMAP_TYPE cmp key c --> FMAP_TYPE cmp key a) mlmap$fdiff_fdom v1) ∧
+  ((MAP_TYPE key a --> LIST_TYPE (PAIR_TYPE key a)) mlmap$toAscList v1 ⇒
+   (FMAP_TYPE cmp key a --> LIST_TYPE (PAIR_TYPE key a)) (fmap_to_sorted_alist cmp) v1)
 Proof
   rw []
   >- (irule MAP_TYPE_empty_IMP_FMAP_TYPE \\ simp [])
@@ -303,6 +314,7 @@ Proof
   >- (irule IMP_FMAP_TYPE_DOMSUB \\ simp [])
   >- (irule IMP_FMAP_TYPE_FUNION \\ simp [])
   >- (irule IMP_FMAP_TYPE_fdiff_fdom \\ simp [])
+  >- (irule IMP_FMAP_TYPE_fmap_to_sorted_alist \\ simp [])
 QED
 
 Theorem mlmap_op_v_thms =
@@ -310,4 +322,5 @@ Theorem mlmap_op_v_thms =
              mlmap_diff_v_thm,
              mlmap_union_v_thm,
              mlmap_delete_v_thm,
-             mlmap_insert_v_thm];
+             mlmap_insert_v_thm,
+             mlmap_toAscList_v_thm];

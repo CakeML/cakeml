@@ -3357,6 +3357,73 @@ Proof
   rw [comparisonTheory.pair_cmp_lexTO, totoTheory.TO_lexTO]
 QED
 
+(* the bindings of a finite map as a list that is sorted by key according to cmp *)
+Definition fmap_to_sorted_alist_def:
+  fmap_to_sorted_alist cmp f =
+    QSORT (λx y. cmp (FST x) (FST y) ≠ GREATER) (fmap_to_alist f)
+End
+
+Theorem MEM_fmap_to_sorted_alist:
+  MEM (k,v) (fmap_to_sorted_alist cmp f) ⇔ FLOOKUP f k = SOME v
+Proof
+  simp [fmap_to_sorted_alist_def, QSORT_MEM]
+QED
+
+Theorem ALL_DISTINCT_MAP_FST_fmap_to_sorted_alist:
+  ALL_DISTINCT (MAP FST (fmap_to_sorted_alist cmp f))
+Proof
+  rewrite_tac [fmap_to_sorted_alist_def]
+  \\ metis_tac [QSORT_PERM, PERM_MAP, ALL_DISTINCT_PERM,
+                ALL_DISTINCT_fmap_to_alist_keys]
+QED
+
+Theorem SORTED_fmap_to_sorted_alist:
+  TotOrd cmp ⇒
+  SORTED (λx y. cmp x y = LESS) (MAP FST (fmap_to_sorted_alist cmp f))
+Proof
+  strip_tac
+  \\ ‘∀x y. cmp x y ≠ GREATER ⇔ x = y ∨ cmp x y = LESS’ by (
+    rpt gen_tac \\ Cases_on ‘cmp x y’ \\ simp []
+    \\ metis_tac [totoTheory.TotOrd, TypeBase.distinct_of “:ordering”])
+  \\ ‘∀l. SORTED (λx y. FST x = FST y ∨ cmp (FST x) (FST y) = LESS) l ∧
+          ALL_DISTINCT (MAP FST l) ⇒
+          SORTED (λx y. cmp x y = LESS) (MAP FST l)’ by (
+    Induct \\ simp []
+    \\ Cases_on ‘l’ \\ simp [SORTED_DEF]
+    \\ rpt strip_tac \\ fs [])
+  \\ pop_assum irule
+  \\ simp [ALL_DISTINCT_MAP_FST_fmap_to_sorted_alist, fmap_to_sorted_alist_def]
+  \\ irule QSORT_SORTED
+  \\ fs [transitive_def, total_def, totoTheory.TotOrd]
+  \\ metis_tac []
+QED
+
+Theorem fmap_to_sorted_alist_unique:
+  TotOrd cmp ∧ SORTED (λx y. cmp x y = LESS) (MAP FST xs) ∧
+  (∀k v. MEM (k,v) xs ⇔ FLOOKUP f k = SOME v) ⇒
+  fmap_to_sorted_alist cmp f = xs
+Proof
+  strip_tac
+  \\ ‘irreflexive (λx y. cmp x y = LESS) ∧ transitive (λx y. cmp x y = LESS)’ by (
+    fs [irreflexive_def, transitive_def, totoTheory.TotOrd]
+    \\ metis_tac [TypeBase.distinct_of “:ordering”])
+  \\ irule (SORTED_ALL_DISTINCT_LIST_TO_SET_EQ |> SIMP_RULE std_ss [PULL_FORALL, AND_IMP_INTRO])
+  \\ rpt conj_tac
+  >- metis_tac [ALL_DISTINCT_MAP, ALL_DISTINCT_MAP_FST_fmap_to_sorted_alist]
+  >- metis_tac [SORTED_ALL_DISTINCT, ALL_DISTINCT_MAP]
+  >- simp [EXTENSION, FORALL_PROD, MEM_fmap_to_sorted_alist]
+  \\ qexists_tac ‘inv_image (λx y. cmp x y = LESS) FST’
+  \\ simp [GSYM sorted_map, SORTED_fmap_to_sorted_alist, transitive_inv_image]
+  \\ fs [antisymmetric_def, irreflexive_def, transitive_def, inv_image_def]
+  \\ metis_tac []
+QED
+
+Theorem fmap_to_sorted_alist_FEMPTY[simp]:
+  fmap_to_sorted_alist cmp FEMPTY = []
+Proof
+  simp [fmap_to_sorted_alist_def, QSORT_DEF]
+QED
+
 Theorem ALOOKUP_MAP_3:
   ALOOKUP (MAP (λ(x,y,z). (x, f x y, z)) al) x =
   OPTION_MAP (f x ## I) (ALOOKUP al x)

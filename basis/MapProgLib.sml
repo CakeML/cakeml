@@ -98,6 +98,15 @@ fun add_fmap_for_cmp th = let
   val th2a = INST i1 (INST_TYPE i2 th2)
   val fdiff_fdom_thm = MATCH_MP th1 th2a
   val _ = add_user_proved_v_thm fdiff_fdom_thm
+  (* fmap_to_sorted_alist *)
+  val th1 = cj 7 ops_thm
+  val th2 = cj 6 mlmap_op_v_thms
+  val tm1 = th1 |> concl |> dest_imp |> fst |> rator |> rator
+  val tm2 = th2 |> concl |> rator |> rator
+  val (i1,i2) = match_term tm2 tm1
+  val th2a = INST i1 (INST_TYPE i2 th2)
+  val to_sorted_alist_thm = MATCH_MP th1 th2a
+  val _ = add_user_proved_v_thm to_sorted_alist_thm
   in () end;
 
 end

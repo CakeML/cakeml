@@ -676,3 +676,21 @@ Proof
   \\ Cases_on `k ∈ FDOM (to_fmap (Map f b))` \\ fs []
   \\ fs [FLOOKUP_DEF]
 QED
+
+Theorem toAscList_thm:
+  map_ok t ⇒
+  toAscList t = misc$fmap_to_sorted_alist (cmp_of t) (to_fmap t)
+Proof
+  strip_tac
+  \\ irule EQ_SYM
+  \\ irule fmap_to_sorted_alist_unique
+  \\ drule MAP_FST_toAscList \\ strip_tac
+  \\ simp []
+  \\ reverse conj_tac
+  >- (Cases_on ‘t’ \\ fs [map_ok_def, cmp_of_def])
+  \\ rpt gen_tac \\ eq_tac \\ strip_tac
+  >- metis_tac [MEM_toAscList]
+  \\ ‘k ∈ FDOM (to_fmap t)’ by fs [flookup_thm]
+  \\ gvs [MEM_MAP, EXISTS_PROD]
+  \\ metis_tac [MEM_toAscList, SOME_11]
+QED

@@ -237,6 +237,20 @@ End
 
 val _ = cml_trans int_map_test_def;
 
+(* sorted association lists; the ordering must be the one that was given to
+   add_fmap_for_cmp, or num_cmp for :num and int_cmp for :int *)
+
+Definition sorted_bindings_def:
+  sorted_bindings (m1 : ekey |-> num) (m2 : mlstring |-> 'a)
+                  (m3 : num |-> 'a) (m4 : int |-> 'a) =
+    (fmap_to_sorted_alist ekey_cmp m1,
+     fmap_to_sorted_alist mlstring$compare m2,
+     fmap_to_sorted_alist num_cmp m3,
+     fmap_to_sorted_alist int_cmp m4)
+End
+
+val _ = cml_trans sorted_bindings_def;
+
 (* a finite map whose values are themselves finite maps *)
 
 Definition insert_inner_def:

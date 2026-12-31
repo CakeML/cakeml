@@ -58,6 +58,10 @@ key type. Used by ml_sptreeLib.
 [ml_sptree_demoScript.sml](ml_sptree_demoScript.sml):
 Demonstration of using ml_sptreeLib to translate the sptree functions.
 
+[ml_sptree_testScript.sml](ml_sptree_testScript.sml):
+Tests for ml_sptreeLib: turning finite maps that have :num or :int as the key
+type into sorted association lists.
+
 [ml_translatorLib.sml](ml_translatorLib.sml):
 The HOL to CakeML translator itself.
 The main entry points are cml_trans and cml_trans_pre, and their variants
