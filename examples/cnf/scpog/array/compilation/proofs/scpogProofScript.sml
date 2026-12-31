@@ -6,31 +6,9 @@
 Theory scpogProof
 Ancestors
   semanticsProps backendProof x64_configProof TextIOProof
-  cnf dimacs scpog scpog_check scpog_arrayFullProg scpogCompile
+  cnf dimacs scpog scpog_check scpog_arrayFullProg scpogCompile checker_configProof
 Libs
   preamble
-
-(* The compiler configuration of cake_scpog: the default one with a heap that
-   is allocated with malloc *)
-Theorem x64_malloc_config_ok:
-  backend_config_ok x64_config x64_malloc_config
-Proof
-  mp_tac x64_backend_config_ok>>
-  simp[backend_config_ok_def,x64_malloc_config_def,
-    data_to_wordTheory.conf_ok_def,data_to_wordTheory.shift_length_def,
-    data_to_wordTheory.max_heap_limit_def]>>
-  strip_tac>>
-  EVAL_TAC
-QED
-
-Theorem is_x64_machine_config_malloc_IMP:
-  is_x64_machine_config mc ⇒
-  mc_conf_ok mc ∧ mc_init_ok x64_config x64_malloc_config mc
-Proof
-  strip_tac>>
-  drule is_x64_machine_config_IMP>>
-  simp[mc_init_ok_def,x64_malloc_config_def]
-QED
 
 val cake_scpog_terminate = UNDISCH_ALL check_unsat_semantics
   |> SIMP_RULE bool_ss [RIGHT_EXISTS_AND_THM]
@@ -41,30 +19,14 @@ Theorem cake_scpog_compiled_thm =
   MATCH_MP compile_correct (cj 1 scpog_array_compiled)
   |> SIMP_RULE(srw_ss())[LET_THM,ml_progTheory.init_state_env_thm,GSYM AND_IMP_INTRO]
   |> C MATCH_MP (cj 1 cake_scpog_terminate)
-  |> C MATCH_MP x64_malloc_config_ok
+  |> C MATCH_MP x64_checker_config_ok
   |> Q.GEN ‘mc’ |> ISPEC (x64_init_ok |> concl |> rand |> rand) |> UNDISCH_ALL
   |> MATCH_MP (cj 2 cake_scpog_terminate)
   |> REWRITE_RULE [targetPropsTheory.machine_sem_sing] |> DISCH_ALL
-  |> CONJ (UNDISCH is_x64_machine_config_malloc_IMP)
+  |> CONJ (UNDISCH is_x64_machine_config_checker_IMP)
   |> SRULE [SF CONJ_ss] |> CONJUNCT2 |> DISCH_ALL
   |> REWRITE_RULE [AND_IMP_INTRO, GSYM CONJ_ASSOC]
   |> check_thm
-
-(* Prettifying the standard parts of all the theorems *)
-Definition installed_x64_def:
-  installed_x64 ((code, data, cfg) :
-      (word8 list # num list # backend$config))
-    mc ms
-  <=>
-    ?cbspace data_sp.
-      is_x64_machine_config mc /\
-      installed
-        code cbspace
-        data data_sp
-        cfg.lab_conf.ffi_names
-        (heap_regs x64_malloc_config.stack_conf.reg_names) mc
-        cfg.lab_conf.shmem_extra ms
-End
 
 Definition cake_scpog_code_def:
   cake_scpog_code = (code, data, info)

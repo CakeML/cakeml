@@ -1124,7 +1124,7 @@ QED
 
 Definition node_error_def:
   node_error (n:num) s =
-  concat [«c Node »; toString (&n:int); « of the circuit »; s; «\n»]
+  concat [«c Node »; toString n; « of the circuit »; s; «\n»]
 End
 
 val res = cml_trans node_error_def;
@@ -3126,7 +3126,7 @@ Proof
   simp[store_ok_delete]
 QED
 
-(* An empty clause *)
+(* Deriving the empty clause finishes a proof: no assignment is missing *)
 Theorem no_assignments:
   (∀a. a ∈ M ⇒ satisfies_vcclause a (Vector [])) ⇒ M = {}
 Proof
@@ -3159,7 +3159,6 @@ Definition file_missing_def:
     a ∈ missing nv X (bdnnf_dag bd) bd.root fml}
 End
 
-(* The clauses of the formula hold for every missing assignment *)
 Theorem store_ok_formula:
   EVERY (λc. EVERY (λl. l ≠ 0 ∧ var_ilit l ≤ nv) (toList c)) fml ∧ nv < sz ⇒
   store_ok (file_missing nv X fcs fml) (build_cfml_list k fml n)
@@ -3275,7 +3274,6 @@ Proof
   fs[]
 QED
 
-(* Node j is nd *)
 Definition is_held_def:
   is_held n nd1 nd2 j nd ⇔ j = n ∧ nd = nd1 ∨ j + 1 = n:num ∧ nd = nd2
 End

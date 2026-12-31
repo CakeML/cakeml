@@ -3,9 +3,10 @@
 *)
 Theory lrupCompileARM8
 Ancestors
-  lrup_arrayFullProg
+  lrup_arrayFullProg checker_config
 Libs
   preamble eval_cake_compile_arm8Lib
 
 Theorem lrup_array_compiled =
-  eval_cake_compile_arm8 "" check_unsat_prog_def "cake_lrup_arm8.S";
+  eval_cake_compile_arm8_with_conf "" arm8_checker_config_def check_unsat_prog_def
+    "cake_lrup_arm8.S";

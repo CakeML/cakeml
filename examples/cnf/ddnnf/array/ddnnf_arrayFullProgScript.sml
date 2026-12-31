@@ -97,8 +97,6 @@ End
 
 (*** Models ***)
 
-(* The models of the circuit of a file: the assignments that satisfy its
-  root *)
 Definition circuit_models_def:
   circuit_models b = {w | sat w (bdnnf_dag b) b.root}
 End
@@ -107,17 +105,18 @@ Definition formula_models_def:
   formula_models fml = {w | satisfies_cnf w (set fml)}
 End
 
-(* The number of assignments to the data variables that extend to a model in
-  ws *)
+(* The number of models in ws, projected to X *)
 Definition count_models_def:
-  count_models nv D ws = CARD (models (data_vars nv D) ws)
+  count_models X ws = CARD (models X ws)
 End
 
 (*** The three kinds of run. Each says what it means that out was printed on
-  the standard output, for a formula file f and a circuit file c. ***)
+  the standard output, for a formula file f and a circuit file c. Any
+  projection, properties, count or definitions in the circuit file play no
+  role. ***)
 
 Definition count_msg_def:
-  count_msg n = «s VERIFIED DDNNF, MODEL COUNT » ^ toString (&n:int) ^ «\n»
+  count_msg (n:num) = «s VERIFIED DDNNF, MODEL COUNT » ^ toString n ^ «\n»
 End
 
 Definition forward_msg_def:
@@ -125,14 +124,10 @@ Definition forward_msg_def:
 End
 
 Definition backward_msg_def:
-  backward_msg n =
-    «s VERIFIED BACKWARD PASS, CIRCUIT COUNT » ^ toString (&n:int) ^ «\n»
+  backward_msg (n:num) =
+    «s VERIFIED BACKWARD PASS, CIRCUIT COUNT » ^ toString n ^ «\n»
 End
 
-(* A full run: the circuit is a d-DNNF over the variables of the formula, it
-  has the models of the formula on the data variables, and their number is
-  printed. The projection, the properties and the count that the circuit file
-  itself may claim, and the definitions it may have, play no role. *)
 Definition full_sem_def:
   full_sem fs f c out ⇔
   ∃nv D fml b.
@@ -142,11 +137,10 @@ Definition full_sem_def:
     ddnnf (data_vars nv D) (bdnnf_dag b) b.root ∧
     models (data_vars nv D) (circuit_models b) =
       models (data_vars nv D) (formula_models fml) ∧
-    out = count_msg (count_models nv D (formula_models fml))
+    out = count_msg (count_models (data_vars nv D) (formula_models fml))
 End
 
-(* A forward run: the circuit has every model of the formula on the data
-  variables, if it is decomposable. A forward run does not check that. *)
+(* A forward run does not check that the circuit is decomposable. *)
 Definition forward_sem_def:
   forward_sem fs f c out ⇔
   ∃nv D fml b.
@@ -159,8 +153,6 @@ Definition forward_sem_def:
     out = forward_msg
 End
 
-(* A backward run: the circuit is a d-DNNF, all its models are models of the
-  formula, and the number of its models on the data variables is printed *)
 Definition backward_sem_def:
   backward_sem fs f c out ⇔
   ∃nv D fml b.
@@ -169,7 +161,7 @@ Definition backward_sem_def:
     b.nvars = nv ∧
     ddnnf (data_vars nv D) (bdnnf_dag b) b.root ∧
     circuit_models b ⊆ formula_models fml ∧
-    out = backward_msg (count_models nv D (circuit_models b))
+    out = backward_msg (count_models (data_vars nv D) (circuit_models b))
 End
 
 (*** The command line ***)
@@ -178,10 +170,8 @@ Datatype:
   mode = Full | Forward | Backward
 End
 
-(* Separates the flag from the file names. At most one of --forward and
-  --backward can be given; without one the run is a full one. A bare -- ends
-  the flags; any other argument starting with -- before it is unknown and
-  gives NONE, and so does a second flag. *)
+(* At most one flag can be given, and a bare -- ends the flags. NONE for a
+  second or an unknown flag. *)
 Definition split_flags_def:
   split_flags m [] = (SOME m, []) ∧
   split_flags m (a::as) =
@@ -193,7 +183,6 @@ Definition split_flags_def:
       case split_flags m as of (r, ps) => (r, a::ps)
 End
 
-(* The guarantee for a command line cl *)
 Definition check_ddnnf_sem_def:
   check_ddnnf_sem fs cl out ⇔
   case split_flags Full (TL cl) of
@@ -210,8 +199,6 @@ Definition two_free_fds_def:
   CARD (set (MAP FST fs.infds)) + 1 < MIN fs.maxFD (256 ** 8)
 End
 
-(* A forward and a backward run on the same files are as good as a full one,
-  with the count that the backward run printed *)
 Theorem forward_backward_full:
   forward_sem fs f c out1 ∧ backward_sem fs f c out2 ⇒
   ∃n. out2 = backward_msg n ∧ full_sem fs f c (count_msg n)
@@ -312,7 +299,6 @@ Proof
   xsimpl
 QED
 
-(* What is held of a stream does not change when another file is opened *)
 Theorem HELD_openFileFS[local]:
   fd ≠ nextFD fs ⇒
   HELD (openFileFS c fs md off) k fd is s = HELD fs k fd is s
@@ -527,7 +513,7 @@ Theorem run_backward_spec:
     (STDIO fs)
     (RES (STDIO fs) (λw.
       &(∃b. get_bdnnf fs c = SOME b ∧ b.nvars = nv ∧
-        NUM (count_models nv d (circuit_models b)) w ∧
+        NUM (count_models (data_vars nv d) (circuit_models b)) w ∧
         ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
         ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml)))
 Proof
@@ -567,7 +553,7 @@ Proof
   qabbrev_tac`fd = nextFD fs`>>
   xlet`RES (SEP_EXISTS s. READ fss fd is s) (λw.
     &(∃b. parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
-      NUM (count_models nv d (circuit_models b)) w ∧
+      NUM (count_models (data_vars nv d) (circuit_models b)) w ∧
       ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
       ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml))`
   >- (
@@ -576,7 +562,7 @@ Proof
         READ fss fd is s *
         &(SUM_TYPE STRING_TYPE $= (INR w) v ∧
           parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
-          NUM (count_models nv d (circuit_models b)) w ∧
+          NUM (count_models (data_vars nv d) (circuit_models b)) w ∧
           ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
           ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml))
       (λe. SEP_EXISTS s. READ fss fd is s * &Fail_exn e)`
@@ -585,7 +571,7 @@ Proof
         (λw. SEP_EXISTS s b.
           READ fss fd is s *
           &(parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
-            NUM (count_models nv d (circuit_models b)) w ∧
+            NUM (count_models (data_vars nv d) (circuit_models b)) w ∧
             ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
             ∀w. sat w (bdnnf_dag b) b.root ⇒
               EVERY (satisfies_vcclause w) fml))
@@ -621,7 +607,7 @@ Proof
   xlet`POSTv u. STDIO fs *
     (case r of INL err => emp | INR w =>
       &(∃b. parse_bdnnf cs = SOME b ∧ b.nvars = nv ∧
-        NUM (count_models nv d (circuit_models b)) w ∧
+        NUM (count_models (data_vars nv d) (circuit_models b)) w ∧
         ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
         ∀w. sat w (bdnnf_dag b) b.root ⇒ EVERY (satisfies_vcclause w) fml))`
   >- (
@@ -983,7 +969,6 @@ QED
 
 (* == What the passes say about the files =================================== *)
 
-(* The clauses that a run works with *)
 Theorem get_pcnf_conv:
   get_pcnf fs f = SOME (nv,d,fml) ⇒
   data_vars nv d ⊆ count (nv + 1) ∧ 0 ∉ data_vars nv d ∧
@@ -1030,7 +1015,8 @@ Theorem backward_sem_intro:
   ddnnf (data_vars nv d) (bdnnf_dag b) b.root ∧
   (∀w. sat w (bdnnf_dag b) b.root ⇒
     EVERY (satisfies_vcclause w) (conv_cfml fml)) ⇒
-  backward_sem fs f c (backward_msg (count_models nv d (circuit_models b)))
+  backward_sem fs f c
+    (backward_msg (count_models (data_vars nv d) (circuit_models b)))
 Proof
   rw[backward_sem_def,circuit_models_def,formula_models_def,SUBSET_DEF]>>
   metis_tac[get_pcnf_conv]
@@ -1160,7 +1146,6 @@ Quote add_cakeml:
               | Inr u => Inr (count_msg n))
 End
 
-(* What a run guarantees when it succeeds with output out *)
 Definition mode_sem_def:
   mode_sem mode fs f c out =
   case mode of

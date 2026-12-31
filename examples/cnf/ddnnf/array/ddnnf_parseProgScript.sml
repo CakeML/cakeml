@@ -2057,7 +2057,6 @@ Proof
   rw[READ_def,HELD_def]
 QED
 
-(* The first stream alone, and the second one *)
 Theorem READ2_fst:
   fd1 ≠ fd2 ⇒
   READ2 fs fd1 is1 s1 fd2 is2 s2 =

@@ -20,13 +20,13 @@
 
 /* Sizes in MiB. The heap consists of two halves, the limits are for one half. */
 #ifndef CML_HEAP_MIN
-#define CML_HEAP_MIN 128
+#define CML_HEAP_MIN 512
 #endif
 #ifndef CML_HEAP_MAX
-#define CML_HEAP_MAX 2048
+#define CML_HEAP_MAX 4096
 #endif
 #ifndef CML_STACK_SIZE
-#define CML_STACK_SIZE 4096
+#define CML_STACK_SIZE 512
 #endif
 
 /* This flag is on by default. It catches CakeML's out-of-memory exit codes
@@ -173,17 +173,25 @@ void fficlose (unsigned char *c, long clen, unsigned char *a, long alen) {
   else a[0] = 1;
 }
 
-/* Host runtime: optional evaluation */
-static void cml_init_eval(int local_argc, char **local_argv) {
-  (void)local_argc;
-  (void)local_argv;
-}
-
 /* Host runtime: exit handling */
 void cml_exit(int arg) {
 #ifdef STDERR_MEM_EXHAUST
-  if (arg == 1) fprintf(stderr, "CakeML heap space exhausted.\n");
-  if (arg == 2) fprintf(stderr, "CakeML stack space exhausted.\n");
+  switch (arg) {
+    case 0:
+      break;
+    case 1:
+      fprintf(stderr,"CakeML: heap space exhausted.\n");
+      break;
+    case 2:
+      fprintf(stderr,"CakeML: stack space exhausted.\n");
+      break;
+    case 6:
+      fprintf(stderr,"CakeML: early exit was forced.\n");
+      break;
+    default:
+      fprintf(stderr,"CakeML: program halted with exit code %d.\n",arg);
+      break;
+  }
 #endif
   exit(arg);
 }
@@ -286,10 +294,21 @@ static void cml_parse_wrapper_args(size_t *heap_min, size_t *heap_max,
 }
 
 static void cml_init_memory(void) {
-  size_t heap_min = cml_memory_size("--CML_HEAP_MIN", NULL, CML_HEAP_MIN);
-  size_t heap_max = cml_memory_size("--CML_HEAP_MAX", NULL, CML_HEAP_MAX);
+  size_t heap_min = 0, heap_max = 0; /* 0 if not given */
   size_t stack_size = cml_memory_size("--CML_STACK_SIZE", NULL, CML_STACK_SIZE);
   cml_parse_wrapper_args(&heap_min, &heap_max, &stack_size);
+  if (heap_max != 0 && heap_max < heap_min) {
+    cml_runtime_error(0, "--CML_HEAP_MAX is smaller than --CML_HEAP_MIN");
+  }
+  /* A default gives way to the limit that is given. */
+  if (heap_max == 0) {
+    heap_max = cml_memory_size("--CML_HEAP_MAX", NULL, CML_HEAP_MAX);
+    if (heap_max < heap_min) heap_max = heap_min;
+  }
+  if (heap_min == 0) {
+    heap_min = cml_memory_size("--CML_HEAP_MIN", NULL, CML_HEAP_MIN);
+    if (heap_max < heap_min) heap_min = heap_max;
+  }
 
   /**
    *  CakeML and its default assembly wrapper expects the following memory layout:
@@ -327,7 +346,6 @@ int main(int local_argc, char **local_argv) {
   argc = local_argc;
   argv = local_argv;
   cml_init_memory();
-  cml_init_eval(local_argc, local_argv);
   cml_main();
   return 0;
 }

@@ -47,12 +47,10 @@ Definition add_occ_def:
     if w' = w then (w,smallnum_or m' m)::rest else (w,m)::occs
 End
 
-(* A clause with a literal and its negation *)
 Definition is_taut_def:
   is_taut (ls:int list) ⇔ EXISTS (λl. MEM (-l) ls) ls
 End
 
-(* Clauses that are not tautologies *)
 (* TMC *)
 Definition drop_tauts_def:
   (drop_tauts [] = []) ∧
@@ -74,7 +72,6 @@ Definition exp2_def:
       if k MOD 2 = 0 then h * h else 2 * (h * h)
 End
 
-(* n doubled k times *)
 Definition double_times_def:
   double_times n k = if k = 0n then n else n * exp2 k
 End
@@ -95,12 +92,10 @@ Definition num_missing_def:
       (if get_bit xm x ∧ ¬get_bit row x then k + 1n else k)
 End
 
-(* Doubled for every shown variable among vs *)
 Definition double_shown_def:
   double_shown xm vs n = double_times n (num_shown xm vs 0)
 End
 
-(* Doubled for every shown variable from 1 to x that is not in the row *)
 Definition double_missing_def:
   double_missing xm row x n = double_times n (num_missing xm row x 0)
 End
@@ -812,7 +807,6 @@ Proof
   metis_tac[is_taut_satisfied]
 QED
 
-(* Clause j of cs holds *)
 Definition clause_holds_def:
   clause_holds cs j w ⇔ satisfies_cclause w (EL j cs)
 End
@@ -860,7 +854,6 @@ Definition occ_of_def:
   (occ_of ps qs (Neg x) = EL x qs)
 End
 
-(* The clauses with literal l *)
 Definition lit_clauses_def:
   lit_clauses vw ps qs l = occ_clauses vw (occ_of ps qs l)
 End
@@ -933,7 +926,6 @@ Definition vals_ok_def:
     ddnnf X ns c
 End
 
-(* The rows of vals are well formed *)
 Definition rows_ok_def:
   rows_ok vw w vals ⇔
   ∀c. c < LENGTH vals ∧ LENGTH (child_row vals c) = w ⇒
@@ -961,7 +953,6 @@ Proof
   fs[row_ok_def]
 QED
 
-(* The literals of a node are in range *)
 Definition lits_ok_def:
   lits_ok nv ls ⇔ EVERY (λl. var_lit l ≠ 0 ∧ var_lit l ≤ nv) ls
 End
@@ -1930,7 +1921,6 @@ End
   true for the given values of the shown variables
  ***)
 
-(* w on the variables of the formula, N on the nodes *)
 Definition node_ext_def:
   node_ext nv N (w:num -> bool) x = if x ≤ nv then w x else N (x - nv)
 End

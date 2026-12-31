@@ -42,9 +42,8 @@ End
   Semantics
  ***)
 
-(* A circuit is evaluated in an algebra: values for false and true, binary
-   operations for disjunction and conjunction, and a value for each
-   literal. *)
+(* A circuit is evaluated in an algebra, so that satisfaction and general
+   counting can share one definition. *)
 Datatype:
   alg = <| zero : 'b; one : 'b; plus : 'b -> 'b -> 'b; times : 'b -> 'b -> 'b;
            lit : 'a lit -> 'b |>
@@ -58,31 +57,27 @@ Definition alg_prod_def:
   alg_prod A xs = FOLDR A.times A.one xs
 End
 
-(* A free variable v is the tautology v ∨ ¬v *)
 Definition free_val_def:
   free_val A v = A.plus (A.lit (Pos v)) (A.lit (Neg v))
 End
 
-(* The value of an arc: its literals times its child *)
 Definition arc_val_def:
   arc_val A f (ls,c) = A.times (alg_prod A (MAP A.lit ls)) (f c)
 End
 
-(* The value of a node, given the values f of its children *)
 Definition node_val_def:
   (node_val A f (And cs us fs) =
     alg_prod A (MAP f cs ++ MAP A.lit us ++ MAP (free_val A) fs)) ∧
   (node_val A f (Or arcs) = alg_sum A (MAP (arc_val A f) arcs))
 End
 
-(* The value of node r; a node that is not in the circuit has value zero *)
+(* A node that is not in the circuit has value zero *)
 Definition eval_def:
   (eval A ([]:'a dag) (r:num) = A.zero) ∧
   (eval A ((i,n)::ns) r =
     if i = r then node_val A (λc. eval A ns c) n else eval A ns r)
 End
 
-(* Boolean evaluation under an assignment *)
 Definition bool_alg_def:
   bool_alg w =
     <| zero := F; one := T; plus := $\/; times := $/\;
@@ -103,19 +98,16 @@ QED
   Structural properties
  ***)
 
-(* The variables of an arc: those of its literals and of its child *)
 Definition arc_vars_def:
   arc_vars f (ls,c) = set (MAP var_lit ls) ∪ f c
 End
 
-(* The variables of a node, given the variables f of its children *)
 Definition node_vars_def:
   (node_vars f (And cs us fs) =
     BIGUNION (set (MAP f cs)) ∪ set (MAP var_lit us) ∪ set fs) ∧
   (node_vars f (Or arcs) = BIGUNION (set (MAP (arc_vars f) arcs)))
 End
 
-(* The variables mentioned by node r and the nodes below it *)
 Definition vars_def:
   (vars ([]:'a dag) (r:num) = {}) ∧
   (vars ((i,n)::ns) r =
@@ -158,7 +150,6 @@ Definition deterministic_def:
   deterministic X dag r ⇔ every_node (deterministic_node X) dag r
 End
 
-(* d-DNNF: decomposable, and deterministic on the variables in X *)
 Definition ddnnf_def:
   ddnnf X dag r ⇔ decomposable dag r ∧ deterministic X dag r
 End
@@ -179,7 +170,6 @@ Proof
   Induct>>simp[FORALL_PROD,dag_ok_def]
 QED
 
-(* Later nodes do not matter to a node *)
 Theorem eval_APPEND:
   ∀ms. dag_ok (ms ++ ns) ∧ r < LENGTH ns ⇒
   eval A (ms ++ ns) r = eval A ns r
@@ -205,19 +195,16 @@ Datatype:
     root : num |>
 End
 
-(* The circuit of a file, with the constants as nodes 0 and 1 *)
 Definition bdnnf_dag_def:
   bdnnf_dag b = b.nodes ++ [(1, And [] [] []); (0, Or [])]
 End
 
 (*** Bytes and numbers. A reader returns what it read and the rest of s. ***)
 
-(* The next n characters *)
 Definition rd_chars_def:
   rd_chars n s = if n ≤ LENGTH s then SOME (TAKE n s, DROP n s) else NONE
 End
 
-(* Skips n characters *)
 Definition rd_skip_def:
   rd_skip n s = if n ≤ LENGTH s then SOME (DROP n s) else NONE
 End
@@ -246,7 +233,6 @@ Definition rd_varint_def:
       od)
 End
 
-(* n items, each read by f *)
 Definition rd_list_def:
   (rd_list f 0 s = SOME ([],s)) ∧
   (rd_list f (SUC n) s =
@@ -327,7 +313,6 @@ Definition code_lit_def:
     if EVEN code then Pos (code DIV 2) else Neg (code DIV 2)
 End
 
-(* The variables of a circuit over nvars variables *)
 Definition is_var_def:
   is_var nvars v ⇔ 1 ≤ v ∧ v ≤ nvars:num
 End
@@ -362,7 +347,6 @@ Definition rd_ref_def:
     od
 End
 
-(* An arc of an Or: literals and a child *)
 Definition rd_arc_def:
   rd_arc nvars self s =
     do
@@ -372,8 +356,7 @@ Definition rd_arc_def:
     od
 End
 
-(* Node self. The tag is 1 for an Or. For an And, bit 2 stands for units and
-  bit 3 for free variables. *)
+(* In the tag of an And, bit 2 stands for units and bit 3 for free variables. *)
 Definition rd_node_def:
   rd_node nvars self s =
     do
@@ -394,7 +377,6 @@ Definition rd_node_def:
     od
 End
 
-(* n nodes after the nodes ns *)
 Definition rd_nodes_def:
   (rd_nodes nvars 0 ns s = SOME (ns,s)) ∧
   (rd_nodes nvars (SUC n) ns s =
@@ -435,9 +417,8 @@ Proof
   simp[]
 QED
 
-(* All nodes and the root, when ns have been read. Frames have nodes (kind 1),
-  the footer (2), definitions (3) or, as an extension of the format, nodes that
-  are not used any more (4). Kinds 3 and 4 are skipped. *)
+(* Frame kinds: nodes (1), the footer (2), definitions (3) and, as an extension
+  of the format, nodes that are not used any more (4). *)
 Definition rd_frames_def:
   rd_frames nvars ns s =
     do
@@ -464,7 +445,6 @@ Termination
   fs[]
 End
 
-(* The circuit of a file with the characters s *)
 Definition parse_bdnnf_def:
   parse_bdnnf s =
     do
@@ -622,7 +602,6 @@ Proof
   simp[]
 QED
 
-(* The circuit is well-formed, over the variables 1..nvars, and has the root *)
 Theorem parse_bdnnf_ok:
   parse_bdnnf s = SOME b ⇒
   dag_ok (bdnnf_dag b) ∧
@@ -640,7 +619,6 @@ QED
   Truth values
  ***)
 
-(* The truth values, with any values for the literals *)
 Definition lit_alg_def:
   lit_alg L =
     <| zero := F; one := T; plus := $\/; times := $/\; lit := L |>
@@ -1129,7 +1107,6 @@ Proof
   metis_tac[DISJOINT_SYM]
 QED
 
-(* Two lists of literals have opposite literals of a variable in X *)
 Definition opposite_def:
   opposite X ls ls' ⇔
   ∃l l'. MEM l ls ∧ MEM l' ls' ∧ l ≠ l' ∧ var_lit l = var_lit l' ∧
@@ -1142,7 +1119,6 @@ Definition all_opposite_def:
     EVERY (λ(ls',c'). opposite X ls ls') arcs ∧ all_opposite X arcs)
 End
 
-(* Models of two arcs with opposite literals differ on a variable in X *)
 Theorem opposite_arc_val:
   opposite X ls ls' ∧
   arc_val (bool_alg w) f (ls,c) ∧ arc_val (bool_alg w') f' (ls',c') ⇒

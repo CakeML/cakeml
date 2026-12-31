@@ -6,7 +6,7 @@
 Theory xlrupProof
 Ancestors
   semanticsProps backendProof x64_configProof TextIOProof
-  xlrup_cnf xlrup xlrup_arrayFullProg xlrupCompile
+  xlrup_cnf xlrup xlrup_arrayFullProg xlrupCompile checker_configProof
 Libs
   preamble
 
@@ -19,30 +19,14 @@ Theorem cake_xlrup_compiled_thm =
   MATCH_MP compile_correct (cj 1 xlrup_array_compiled)
   |> SIMP_RULE(srw_ss())[LET_THM,ml_progTheory.init_state_env_thm,GSYM AND_IMP_INTRO]
   |> C MATCH_MP (cj 1 cake_xlrup_terminate)
-  |> C MATCH_MP x64_backend_config_ok
+  |> C MATCH_MP x64_checker_config_ok
   |> Q.GEN ‘mc’ |> ISPEC (x64_init_ok |> concl |> rand |> rand) |> UNDISCH_ALL
   |> MATCH_MP (cj 2 cake_xlrup_terminate)
   |> REWRITE_RULE [targetPropsTheory.machine_sem_sing] |> DISCH_ALL
-  |> CONJ (UNDISCH is_x64_machine_config_IMP)
+  |> CONJ (UNDISCH is_x64_machine_config_checker_IMP)
   |> SRULE [SF CONJ_ss] |> CONJUNCT2 |> DISCH_ALL
   |> REWRITE_RULE [AND_IMP_INTRO, GSYM CONJ_ASSOC]
   |> check_thm
-
-(* Prettifying the standard parts of all the theorems *)
-Definition installed_x64_def:
-  installed_x64 ((code, data, cfg) :
-      (word8 list # num list # backend$config))
-    mc ms
-  <=>
-    ?cbspace data_sp.
-      is_x64_machine_config mc /\
-      installed
-        code cbspace
-        data data_sp
-        cfg.lab_conf.ffi_names
-        (heap_regs x64_backend_config.stack_conf.reg_names) mc
-        cfg.lab_conf.shmem_extra ms
-End
 
 Definition cake_xlrup_code_def:
   cake_xlrup_code = (code, data, info)

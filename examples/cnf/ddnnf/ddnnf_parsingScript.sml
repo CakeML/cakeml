@@ -47,7 +47,6 @@ QED
   something is the position after it, or 0 if it is malformed or cut off.
  ***)
 
-(* The child of node self that is given by the number r *)
 Definition child_def:
   child self r = if r < 2 then r else self + 1 - r:num
 End
@@ -207,7 +206,6 @@ Definition get_and_def:
            (if frees then vars_at s u else []),e)
 End
 
-(* Node self *)
 Definition get_node_def:
   get_node nv self s j =
   if has_byte s j then
@@ -255,12 +253,10 @@ Definition footer_at_def:
     if e ≠ 0 ∧ e ≤ j + len ∧ root < self then SOME root else NONE
 End
 
-(* The end mark, in a trailer at position j *)
 Definition trailer_ok_def:
   trailer_ok s j ⇔ substring s (j + 8) 8 = «BDNNFEND»
 End
 
-(* Is the start mark of a BDNNF file at position j? *)
 Definition start_ok_def:
   start_ok s j ⇔ substring s j 8 = implode (CHR 0x89 :: "BDNNF\r\n")
 End
@@ -274,12 +270,10 @@ End
 
 (*** What is read this way is what the specification reads ***)
 
-(* The input from position j of the string s on, when t comes after s *)
 Definition input_def:
   input s j t = DROP j (explode s) ++ t
 End
 
-(* The part of it that ends at position stop of s *)
 Definition part_def:
   part stop s j t = TAKE (stop - j) (input s j t)
 End
@@ -371,7 +365,6 @@ Proof
   simp[]
 QED
 
-(* The children of node self *)
 Theorem refs_end_list:
   ∀k j.
     refs_end self k s j ≠ 0 ⇒
@@ -612,7 +605,6 @@ Proof
   simp[lits_end_list,vars_end_list]
 QED
 
-(* Node self *)
 Theorem get_node_node:
   get_node nv self s j = (nd,e) ∧ e ≠ 0 ⇒
   j < e ∧ e ≤ strlen s ∧
