@@ -13,7 +13,7 @@ parser does not use, e.g. `toplevel_semi_dex`, are left out.
 
 - `semantics`: `ast`, `tokens`, `tokenUtils`, `lexer_fun`, `gram`,
   `cmlPtreeConversion`
-- `compiler/parsing`: `cmlPEG`, `cmlParse`
+- `compiler/parsing`: `cmlPEG`, `cmlPEGError`, `cmlParse`
 - `basis/pure`: `ml_double`
 - HOL's `examples/formal-languages/context-free`: `location`, `grammar`, `peg`,
   `pegexec`

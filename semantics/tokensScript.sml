@@ -12,7 +12,8 @@ End
 
 Datatype:
   token =
-    WhitespaceT num | NewlineT | LexErrorT
+    WhitespaceT num | NewlineT
+  | LexErrorT mlstring (* explains the error *)
   | HashT | LparT | RparT | StarT | CommaT | ArrowT | DotsT | ColonT | SealT
   | SemicolonT | EqualsT | DarrowT | LbrackT | RbrackT | UnderbarT | LbraceT
   | BarT | RbraceT | AndT | AndalsoT | AsT | CaseT | DatatypeT

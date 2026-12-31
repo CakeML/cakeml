@@ -1964,7 +1964,7 @@ Proof
   Q.SPECL_THEN [`num_tvs tenvE`,`tenv`,`q`,`t1`,`bindings`] assume_tac
     (fst (CONJ_PAIR infer_p_complete))>>rfs[]>>
   fs[ienv_ok_def,env_rel_complete_def]>>
-  pop_assum(qspecl_then [`l`, `s'`,`ienv`,`st'`,`constraints'`] assume_tac)>>rfs[]>>
+  pop_assum(qspecl_then [`pat_info l r`, `s'`,`ienv`,`st'`,`constraints'`] assume_tac)>>rfs[]>>
   imp_res_tac infer_p_bindings>>fs[]>>
   qpat_abbrev_tac`ls = [(t1',t')]`>>
   `check_t (num_tvs tenvE) {} (t_walkstar s'' t')` by
@@ -2382,7 +2382,7 @@ Proof
     `check_t (num_tvs tenvE) {} (t_walkstar s' t')` by
       metis_tac[sub_completion_completes]>>
     fs[]>>
-    disch_then (qspecl_then [`st.next_uvar`,`tenvE`,`tenv`,`t'`,`t`,`Infer_Tapp [] Texn_num`,`Tapp [] Texn_num`,`loc`,`ienv`,`st'`,`constraints'`,`s'`] mp_tac)>>
+    disch_then (qspecl_then [`st.next_uvar`,`tenvE`,`tenv`,`t'`,`t`,`Infer_Tapp [] Texn_num`,`Tapp [] Texn_num`,`loc with ctx := NoCtx`,`ienv`,`st'`,`constraints'`,`s'`] mp_tac)>>
     impl_keep_tac >-
       (fs[env_rel_complete_def]>>rw[]
       >-
@@ -2644,7 +2644,7 @@ Proof
       rfs[sub_completion_def]>>
       first_x_assum match_mp_tac>>fs[]>>
       metis_tac[infer_e_wfs,pure_add_constraints_wfs])>>
-    Q.SPECL_THEN [`ts'`,`ts`,`t`,`st'`,`s'`,`op`,`loc`,`constraints'`,`num_tvs tenvE`] mp_tac
+    Q.SPECL_THEN [`ts'`,`ts`,`t`,`st'`,`s'`,`op`,`app_info loc op es`,`constraints'`,`num_tvs tenvE`] mp_tac
       (GEN_ALL constrain_op_complete)>>
     impl_keep_tac>- (fs[]>>metis_tac[infer_e_wfs])>>
     fs[]>>metis_tac[t_compat_trans])
@@ -2886,7 +2886,7 @@ Proof
     assume_tac (GEN_ALL infer_pes_complete)>>
     pop_assum (qspecl_then
       [`st.next_uvar`,`tenvE`,`tenv`,`Infer_Tuvar
-      st'.next_uvar`,`t'`,`t''`,`convert_t(t_walkstar s' t'')`,`loc`,`ienv`,`pes`,`st''`,`constraints''`,`s''`] mp_tac)>>
+      st'.next_uvar`,`t'`,`t''`,`convert_t(t_walkstar s' t'')`,`match_info loc e pes`,`ienv`,`pes`,`st''`,`constraints''`,`s''`] mp_tac)>>
     impl_tac
     >- (fs[Abbr`st''`,sub_completion_def]>>
        imp_res_tac infer_e_next_uvar_mono>>fs[]>>

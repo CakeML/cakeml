@@ -248,7 +248,7 @@ Definition parse_cakeml_syntax_def:
   parse_cakeml_syntax input =
   case parse_prog (lexer_impl input) of
   | Success _ x _ => INR x
-  | Failure l _ => INL («Parsing failed at » ^ locs_to_string input (SOME l))
+  | Failure l e => INL (parse_error_to_string input l e)
 End
 
 val _ = next_ml_names := ["parse_cakeml_syntax"];

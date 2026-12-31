@@ -195,6 +195,12 @@ Definition ast_locs_to_string_def:
   ast_locs_to_string input _ = locs_to_string input NONE
 End
 
+Definition type_error_to_string_def:
+  type_error_to_string input locs msg =
+    concat [«Type checking failed at »; ast_locs_to_string input locs; «\n»;
+            msg]
+End
+
 Definition parse_sexp_input_def:
   parse_sexp_input input =
     let err = «Parsing of sexp syntax failed: » in
@@ -209,7 +215,7 @@ End
 Definition parse_cml_input_def:
   parse_cml_input input =
     case parse_prog (lexer_impl input) of
-    | Failure l _ => INL («Parsing failed at » ^ locs_to_string input (SOME l))
+    | Failure l e => INL (parse_error_to_string input l e)
     | Success _ x _ => INR x
 End
 
@@ -231,8 +237,7 @@ Definition compile_def:
          else infertype_prog c.inferencer_config full_prog
        of
        | M_failure (locs, msg) =>
-           (M_failure (TypeError (concat [msg; « at »;
-               ast_locs_to_string input locs])), Nil)
+           (M_failure (TypeError (type_error_to_string input locs msg)), Nil)
        | M_success ic =>
           let _ = empty_ffi «finished: type inference» in
           if c.only_print_types then
