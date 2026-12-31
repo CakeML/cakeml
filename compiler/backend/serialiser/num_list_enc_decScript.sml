@@ -4,7 +4,7 @@
 *)
 Theory num_list_enc_dec
 Ancestors
-  mlstring mlstring_namespace
+  mlstring mlstring_namespace mlint[qualified]
 Libs
   preamble
 
@@ -594,6 +594,81 @@ Proof
     \\ match_mp_tac prod_enc_dec_ok
     \\ fs [num_enc_dec_ok])
   \\ rw [] \\ fs [fromAList_toAList]
+QED
+
+(* finite maps with key type :num or :int -- as alists sorted by key, or as
+   sorted lists of keys if the type of the values is :unit *)
+
+Definition num_fmap_enc_def:
+  num_fmap_enc e =
+    list_enc (prod_enc num_enc e) o fmap_to_sorted_alist num_cmp
+End
+
+Definition num_fmap_dec_def:
+  num_fmap_dec d = (alist_to_fmap ## I) o list_dec (prod_dec num_dec d)
+End
+
+Theorem num_fmap_enc_dec_ok:
+  enc_dec_ok e d ⇒
+  enc_dec_ok (num_fmap_enc e) (num_fmap_dec d)
+Proof
+  rw [num_fmap_enc_def,num_fmap_dec_def]
+  \\ irule enc_dec_ok_o
+  \\ simp [list_enc_dec_ok,prod_enc_dec_ok,num_enc_dec_ok]
+QED
+
+Definition num_unit_fmap_enc_def:
+  num_unit_fmap_enc =
+    list_enc num_enc o (λm. MAP FST (fmap_to_sorted_alist num_cmp m))
+End
+
+Definition num_unit_fmap_dec_def:
+  num_unit_fmap_dec =
+    ((λks. alist_to_fmap (MAP (λk. (k,())) ks)) ## I) o list_dec num_dec
+End
+
+Theorem num_unit_fmap_enc_dec_ok:
+  enc_dec_ok num_unit_fmap_enc num_unit_fmap_dec
+Proof
+  rewrite_tac [num_unit_fmap_enc_def,num_unit_fmap_dec_def]
+  \\ irule enc_dec_ok_o
+  \\ simp [list_enc_dec_ok,num_enc_dec_ok]
+QED
+
+Definition int_fmap_enc_def:
+  int_fmap_enc e =
+    list_enc (prod_enc int_enc e) o fmap_to_sorted_alist mlint$int_cmp
+End
+
+Definition int_fmap_dec_def:
+  int_fmap_dec d = (alist_to_fmap ## I) o list_dec (prod_dec int_dec d)
+End
+
+Theorem int_fmap_enc_dec_ok:
+  enc_dec_ok e d ⇒
+  enc_dec_ok (int_fmap_enc e) (int_fmap_dec d)
+Proof
+  rw [int_fmap_enc_def,int_fmap_dec_def]
+  \\ irule enc_dec_ok_o
+  \\ simp [list_enc_dec_ok,prod_enc_dec_ok,int_enc_dec_ok]
+QED
+
+Definition int_unit_fmap_enc_def:
+  int_unit_fmap_enc =
+    list_enc int_enc o (λm. MAP FST (fmap_to_sorted_alist mlint$int_cmp m))
+End
+
+Definition int_unit_fmap_dec_def:
+  int_unit_fmap_dec =
+    ((λks. alist_to_fmap (MAP (λk. (k,())) ks)) ## I) o list_dec int_dec
+End
+
+Theorem int_unit_fmap_enc_dec_ok:
+  enc_dec_ok int_unit_fmap_enc int_unit_fmap_dec
+Proof
+  rewrite_tac [int_unit_fmap_enc_def,int_unit_fmap_dec_def]
+  \\ irule enc_dec_ok_o
+  \\ simp [list_enc_dec_ok,int_enc_dec_ok]
 QED
 
 (* balanced_map -- its depth bounds the decoder's recursion *)

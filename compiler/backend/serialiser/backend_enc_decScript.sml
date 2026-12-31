@@ -62,6 +62,16 @@ fun get_enc_dec_for ty =
     let val (e1,d1) = ty |> dest_type |> snd |> el 1 |> get_enc_dec_for
         val (e2,d2) = ty |> dest_type |> snd |> el 2 |> get_enc_dec_for
     in (“pair_enc' ^e1 ^e2”,“pair_dec' ^d1 ^d2”) end
+  else if ty = “:num |-> unit” then
+    (“num_unit_fmap_enc'”,“num_unit_fmap_dec'”)
+  else if ty = “:int |-> unit” then
+    (“int_unit_fmap_enc'”,“int_unit_fmap_dec'”)
+  else if can (match_type “:num |-> 'a”) ty then
+    let val (x,y) = ty |> dest_type |> snd |> el 2 |> get_enc_dec_for
+    in (“num_fmap_enc' ^x”,“num_fmap_dec' ^y”) end
+  else if can (match_type “:int |-> 'a”) ty then
+    let val (x,y) = ty |> dest_type |> snd |> el 2 |> get_enc_dec_for
+    in (“int_fmap_enc' ^x”,“int_fmap_dec' ^y”) end
   else
     let val (_,x,y) = first (fn (x,_,_) => x = ty) (!enc_dec_mapping)
     in (x,y) end handle HOL_ERR _ => failwith ("Missing type: " ^ type_to_string ty)
@@ -402,10 +412,13 @@ fun define_abbrev name tm = let
   val _ = allowing_rebind save_thm(thm_name ^ "[compute]",def |> SIMP_RULE std_ss [FUN_EQ_THM,LAMBDA_PROD] |> SPEC_ALL)
   in def end
 
+(* the first match is used, i.e. the unit versions must come before the others *)
 val builtin = [bool_enc_dec_ok, unit_enc_dec_ok, num_enc_dec_ok,
                int_enc_dec_ok, char_enc_dec_ok, list_enc_dec_ok,
                word_enc_dec_ok, prod_enc_dec_ok, option_enc_dec_ok,
                sum_enc_dec_ok, spt_enc_dec_ok,
+               num_unit_fmap_enc_dec_ok, int_unit_fmap_enc_dec_ok,
+               num_fmap_enc_dec_ok, int_fmap_enc_dec_ok,
                mlstring_enc_dec_ok, mlstring_namespace_enc_dec_ok]
               |> map UNDISCH_ALL;
 

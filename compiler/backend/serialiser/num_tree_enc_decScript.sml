@@ -391,3 +391,68 @@ Theorem mlstring_dec_enc'[simp]:
 Proof
   Cases_on ‘s’ \\ fs [mlstring_dec'_def, mlstring_enc'_def]
 QED
+
+(* finite maps with key type :num or :int -- as alists sorted by key, or as
+   sorted lists of keys if the type of the values is :unit *)
+
+Definition num_fmap_enc'_def:
+  num_fmap_enc' f m =
+    list_enc' (pair_enc' num_enc' f) (fmap_to_sorted_alist num_cmp m)
+End
+
+Definition num_fmap_dec'_def:
+  num_fmap_dec' f t = alist_to_fmap (list_dec' (pair_dec' num_dec' f) t)
+End
+
+Theorem num_fmap_enc'_thm[simp]:
+  (∀x. g (f x) = x) ⇒
+  num_fmap_dec' g (num_fmap_enc' f m) = m
+Proof
+  simp [num_fmap_dec'_def,num_fmap_enc'_def]
+QED
+
+Definition num_unit_fmap_enc'_def:
+  num_unit_fmap_enc' (m : num |-> unit) =
+    list_enc' num_enc' (MAP FST (fmap_to_sorted_alist num_cmp m))
+End
+
+Definition num_unit_fmap_dec'_def:
+  num_unit_fmap_dec' t = alist_to_fmap (MAP (λk. (k,())) (list_dec' num_dec' t))
+End
+
+Theorem num_unit_fmap_enc'_thm[simp]:
+  num_unit_fmap_dec' (num_unit_fmap_enc' m) = m
+Proof
+  simp [num_unit_fmap_dec'_def,num_unit_fmap_enc'_def]
+QED
+
+Definition int_fmap_enc'_def:
+  int_fmap_enc' f m =
+    list_enc' (pair_enc' int_enc' f) (fmap_to_sorted_alist mlint$int_cmp m)
+End
+
+Definition int_fmap_dec'_def:
+  int_fmap_dec' f t = alist_to_fmap (list_dec' (pair_dec' int_dec' f) t)
+End
+
+Theorem int_fmap_enc'_thm[simp]:
+  (∀x. g (f x) = x) ⇒
+  int_fmap_dec' g (int_fmap_enc' f m) = m
+Proof
+  simp [int_fmap_dec'_def,int_fmap_enc'_def]
+QED
+
+Definition int_unit_fmap_enc'_def:
+  int_unit_fmap_enc' (m : int |-> unit) =
+    list_enc' int_enc' (MAP FST (fmap_to_sorted_alist mlint$int_cmp m))
+End
+
+Definition int_unit_fmap_dec'_def:
+  int_unit_fmap_dec' t = alist_to_fmap (MAP (λk. (k,())) (list_dec' int_dec' t))
+End
+
+Theorem int_unit_fmap_enc'_thm[simp]:
+  int_unit_fmap_dec' (int_unit_fmap_enc' m) = m
+Proof
+  simp [int_unit_fmap_dec'_def,int_unit_fmap_enc'_def]
+QED

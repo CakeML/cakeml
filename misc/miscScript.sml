@@ -3424,6 +3424,25 @@ Proof
   simp [fmap_to_sorted_alist_def, QSORT_DEF]
 QED
 
+Theorem alist_to_fmap_fmap_to_sorted_alist[simp]:
+  alist_to_fmap (fmap_to_sorted_alist cmp m) = m
+Proof
+  rw [fmap_eq_flookup]
+  \\ rename1 ‘FLOOKUP m k’
+  \\ Cases_on ‘FLOOKUP m k’
+  >- simp [ALOOKUP_NONE,MEM_MAP,FORALL_PROD,MEM_fmap_to_sorted_alist]
+  \\ irule ALOOKUP_ALL_DISTINCT_MEM
+  \\ simp [MEM_fmap_to_sorted_alist,ALL_DISTINCT_MAP_FST_fmap_to_sorted_alist]
+QED
+
+Theorem alist_to_fmap_unit_keys[simp]:
+  alist_to_fmap (MAP (λk. (k,())) (MAP FST (fmap_to_sorted_alist cmp m))) = m
+Proof
+  ‘(λk. (k,())) o FST = (I : 'a # unit -> 'a # unit)’ by
+    simp [FUN_EQ_THM,FORALL_PROD]
+  \\ simp [MAP_MAP_o]
+QED
+
 Theorem ALOOKUP_MAP_3:
   ALOOKUP (MAP (λ(x,y,z). (x, f x y, z)) al) x =
   OPTION_MAP (f x ## I) (ALOOKUP al x)
