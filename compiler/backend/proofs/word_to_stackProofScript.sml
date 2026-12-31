@@ -10,7 +10,7 @@ Ancestors
   stackLang (* for list_Seq *)
   stackProps (* for extract_labels *)
   backend_common
-  wordProps stackSem wordSem word_to_stack
+  wordProps stackSem wordSem word_to_stack word_to_stack_initProps
 Ancestors[ignore_grammar]
   wordConvs parmove
 
@@ -10763,33 +10763,6 @@ Proof
   fsrw_tac[ARITH_ss][IS_PREFIX_APPEND]>>
   simp[EL_APPEND1]
 QED
-
-Definition init_state_ok_def:
-  init_state_ok (ac:asm_config) k ^t coracle <=>
-    4n < k /\ good_dimindex (:'a) /\ isa_bits ac = dimindex (:'a) /\
-    8 <= dimindex (:'a) /\
-    t.use_stack /\ t.use_store /\ t.use_alloc /\ gc_fun_ok t.gc_fun /\
-    t.stack_space <= LENGTH t.stack /\
-    FLOOKUP t.regs 0 = SOME (Loc 1 0) /\
-    LENGTH t.bitmaps + 1 < dimword (:'a) /\
-    [4w] ≼ t.bitmaps /\
-    LENGTH t.stack < dimword (:'a) /\
-    DROP t.stack_space t.stack = [Word 0w] /\
-    Handler IN FDOM t.store /\
-    LENGTH t.bitmaps + LENGTH t.data_buffer.buffer +
-       t.data_buffer.space_left + 1 < dimword (:'a) /\
-    t.compile_oracle = (λn.
-      let ((bm0,cfg),progs) = coracle n in
-      let (progs,fs,bm) = word_to_stack$compile_word_to_stack ac F k progs (Nil, bm0) in
-        (cfg,progs,MAP n2w (append (FST bm)))) ∧
-    (∀n. let ((bm0,cfg),progs) = coracle n in
-        EVERY (post_alloc_conventions (dimindex (:α)) k o FST o SND o SND) progs ∧
-        EVERY (flat_exp_conventions o FST o SND o SND) progs ∧
-        EVERY ((<>) raise_stub_location o FST) progs ∧
-        EVERY ((<>) store_consts_stub_location o FST) progs ∧
-        (n = 0 ⇒ bm0 = LENGTH t.bitmaps))
-End
-
 
 Definition make_init_def:
   make_init (ac:asm_config) k ^t code coracle pe_rel =

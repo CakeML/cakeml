@@ -7,13 +7,14 @@ Ancestors
   backend[qualified] dataSem
   data_to_word_gcProof word_to_wordProof wordProps data_to_word
   wordLang wordSem[qualified] dataProps int_bitwise
-  finite_map data_to_word_memoryProof data_to_word_bignumProof
+  finite_map data_to_word_memoryProof
   data_to_word_assign_commonProof data_to_word_assign_intProof
   data_to_word_assign_wordProof data_to_word_assign_blockProof
   data_to_word_assign_globProof data_to_word_assign_memProof
   data_to_word_assign_thunkProof data_to_word_assign_miscProof
-  wordConvs wordConvsProof While set_sep
+  While set_sep
   semanticsProps alignment word_bignum word_bignumProof
+  data_to_word_initProps
 Libs
   preamble helperLib blastLib match_goal
 

@@ -11,7 +11,7 @@ Ancestors
   wordSem[qualified] data_to_word int_bitwise dataProps
   wordProps While set_sep
   semanticsProps alignment backendProps word_bignum wordLang
-  word_bignumProof gc_shared word_gcFunctions word_simpProof wordConvs
+  word_bignumProof gc_shared word_gcFunctions
   data_to_word_assign_commonProof
 
 val assign_thm_goal = concl assign_goal;

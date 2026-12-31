@@ -10,7 +10,7 @@ Ancestors
   data_to_word_memoryProof data_to_word_gcProof word_bignumProof
   dataProps int_bitwise finite_map wordProps set_sep
   semanticsProps alignment word_bignum wordLang
-  gc_shared word_gcFunctions word_depthProof data_to_word_assign_commonProof
+  gc_shared word_gcFunctions data_to_word_assign_commonProof
 
 val _ = augment_srw_ss [rewrites [data_to_wordTheory.arch_size]];
 
@@ -1684,8 +1684,8 @@ Proof
     \\ qpat_x_assum `t2.malloc_state = _` SUBST1_TAC
     \\ simp_tac (srw_ss()) [wordSemTheory.set_store_def,FLOOKUP_UPDATE,
                             limits_inv_def,
-                            data_to_word_heap_growProofTheory.heap_halves_inv_def,
-                            data_to_word_heap_growProofTheory.heap_lims_ok_def]
+                            data_to_word_initPropsTheory.heap_halves_inv_def,
+                            data_to_word_initPropsTheory.heap_lims_ok_def]
     \\ rpt strip_tac \\ gvs [])
   \\ print_tac "AnyArith_thm: check point 2"
   \\ `∃new_c.

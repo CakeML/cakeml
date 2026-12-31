@@ -109,22 +109,13 @@ Proof
    fs[state_component_equality]
 QED
 
-Theorem PAIR_MAP_EQ_PAIR[simp]:
-  (f ## g) p = (a,b) ⇔ ∃x y. p = (x,y) ∧ f x = a ∧ g y = b
-Proof
-  Cases_on `p` >> fs[] \\ eq_tac \\ gvs []
-QED
+val _ = export_rewrites ["backendProps.PAIR_MAP_EQ_PAIR"];
 
 (*TODO Weaken this simplification
 What that is needed to be pulled down is when
 f is a record update like (λs. s with clock := k)
 *)
-Theorem OPTION_CASE_OPTION_MAP[simp]:
-  (option_CASE (OPTION_MAP f a) e g) = option_CASE a e (λx. g (f x))
-Proof
-  Cases_on `a`
-  >> fs[]
-QED
+val _ = export_rewrites ["backendProps.OPTION_CASE_OPTION_MAP"];
 
 (*USEFUL to clean up proofs with the previous lemma*)
 Theorem OPTION_CASE_MAP:
@@ -7870,8 +7861,4 @@ Proof
   simp[state_component_equality]
 QED
 
-Theorem word_cmp_Word_Word[simp]:
-  word_cmp cmp (Word c) (Word c') = SOME (word_cmp cmp c c')
-Proof
-  Cases_on `cmp` \\ rw [wordSemTheory.word_cmp_def,word_cmp_def]
-QED
+val _ = export_rewrites ["wordSem.word_cmp_Word_Word"];

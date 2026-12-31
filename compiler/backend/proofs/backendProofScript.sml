@@ -3998,7 +3998,7 @@ Theorem IMP_init_state_ok_any[local]:
            (Nil, bm0))) (word_oracle n)) ∧
     (stack_to_labProof$full_make_init aw scc dc max_heap stk stoff bitmaps p6 lab_st save_regs data_sp stack_oracle = (fmis,SOME xxx))
     ==>
-    word_to_stackProof$init_state_ok ac kkk fmis word_oracle
+    word_to_stack_initProps$init_state_ok ac kkk fmis word_oracle
 Proof
   strip_tac \\ reverse (Cases_on `dc.malloc_heap`)
   >- (drule_all IMP_init_state_ok \\ simp [])
@@ -4370,16 +4370,16 @@ Resume compile_correct_evalSem[data_word]:
           \\ simp [data_to_wordTheory.heap_grow_limit_def,
                    data_to_wordTheory.max_heap_limit_def,
                    data_to_wordTheory.shift_length_def])
-        \\ qmatch_goalsub_abbrev_tac `data_to_word_gcProof$init_store_malloc_ok cc`
+        \\ qmatch_goalsub_abbrev_tac `data_to_word_initProps$init_store_malloc_ok cc`
         \\ `!x (st:store_name |-> 'a word_loc) (m:'a word -> 'a word_loc) dm ar ms
              (cb:('a,8) buffer) (db:('a,'a) buffer).
-              data_to_word_gcProof$init_store_malloc_ok cc x st m dm ar ms cb db =
-              data_to_word_gcProof$init_store_malloc_ok c.data_conf x st m dm ar ms cb db`
+              data_to_word_initProps$init_store_malloc_ok cc x st m dm ar ms cb db =
+              data_to_word_initProps$init_store_malloc_ok c.data_conf x st m dm ar ms cb db`
              by (
                `max_heap_limit (dimindex (:'a)) cc = max_heap_limit (dimindex (:'a)) c.data_conf` by
                  simp [Abbr`cc`,data_to_wordTheory.max_heap_limit_def,
                        data_to_wordTheory.shift_length_def]
-               \\ simp [data_to_word_gcProofTheory.init_store_malloc_ok_def,
+               \\ simp [data_to_word_initPropsTheory.init_store_malloc_ok_def,
                        data_to_wordTheory.heap_grow_limit_def])
         \\ pop_assum (rewrite_tac o single)
         \\ Cases_on `stack_st_opt` \\ fs []

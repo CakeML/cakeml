@@ -8,6 +8,8 @@ Ancestors
   backendProof stackProps stack_to_labProof
   lab_to_targetProof
   pan_to_wordProof pan_to_target wordConvsProof
+  word_depthProof[qualified] word_simpProof[qualified]
+  data_to_word_gcProof[qualified]
 Libs
   preamble blastLib[qualified]
 
@@ -1667,7 +1669,7 @@ Proof
   disch_then (qspecl_then [‘wst’, ‘InitGlobals_location’, ‘wst with code := fromAList (add_metadata empty_metadata
     (pan_to_word_compile_prog mc.target.config.ISA pan_code))’] mp_tac)>>
   gs[]>>
-  ‘gc_fun_const_ok wst.gc_fun ∧
+  ‘word_simpProof$gc_fun_const_ok wst.gc_fun ∧
    no_install_code (fromAList (add_metadata empty_metadata
     (pan_to_word_compile_prog mc.target.config.ISA pan_code))) ∧
    no_alloc_code (fromAList (add_metadata empty_metadata
