@@ -17,19 +17,19 @@ val _ = temp_delsimps ["fromAList_def", "domain_union",
 Theorem compile_correct:
   ∀v v1 res s1 lt locals prog1 l1 l0.
     evaluate (v,v1) = (res,s1) ∧ res ≠ SOME Error ∧
-    shrink lt v l0 = (prog1,l1) ∧ subspt (inter v1.locals l1) locals ⇒
+    shrink lt v l0 = (prog1,l1) ∧ subspt (inter v1.locals (fmap_to_spt l1)) locals ⇒
     ∃new_locals.
       evaluate (prog1,v1 with locals := locals) =
       (res,s1 with locals := new_locals) ∧
       case res of
-        NONE => subspt (inter s1.locals l0) new_locals
+        NONE => subspt (inter s1.locals (fmap_to_spt l0)) new_locals
       | SOME (Result v5) => new_locals = s1.locals
       | SOME (Exception v6) => new_locals = s1.locals
       | SOME (Break n) => (case oEL n lt of
-                           | SOME (_, brk) => subspt (inter s1.locals brk) new_locals
+                           | SOME (_, brk) => subspt (inter s1.locals (fmap_to_spt brk)) new_locals
                            | NONE => T)
       | SOME (Continue n) => (case oEL n lt of
-                              | SOME (cont, _) => subspt (inter s1.locals cont) new_locals
+                              | SOME (cont, _) => subspt (inter s1.locals (fmap_to_spt cont)) new_locals
                               | NONE => T)
       | SOME TimeOut => new_locals = s1.locals
       | SOME (FinalFFI v7) => new_locals = s1.locals
@@ -136,18 +136,17 @@ QED
 
 Theorem subspt_inter_domain_cut[local]:
   ∀X m1 m2.
-    domain X ⊆ domain m1 ∧ subspt (inter m1 X) m2 ⇒
-    domain X ⊆ domain m2
+    FDOM X ⊆ domain m1 ∧ subspt (inter m1 (fmap_to_spt X)) m2 ⇒
+    FDOM X ⊆ domain m2
 Proof
-  rw [SUBSET_DEF, domain_lookup, subspt_lookup, lookup_inter_alt]
-  \\ res_tac \\ fs []
-  \\ first_x_assum drule
-  \\ disch_then (qspec_then ‘v’ mp_tac) \\ fs []
+  rw [SUBSET_DEF, domain_lookup, FDOM_FLOOKUP, subspt_lookup, lookup_inter_alt]
+  \\ metis_tac []
 QED
 
 Theorem subspt_inter_union_R[local]:
   ∀A B C D.
-    subspt (inter A (union B C)) D ⇒ subspt (inter A C) D
+    subspt (inter A (fmap_to_spt (FUNION B C))) D ⇒
+    subspt (inter A (fmap_to_spt C)) D
 Proof
   rw [subspt_lookup, lookup_inter_alt]
   \\ first_x_assum (qspec_then ‘x’ mp_tac)
@@ -163,19 +162,19 @@ Resume compile_correct[Loop]:
   >- ((* Loop_cut_fail: cut failed *)
       strip_tac
       \\ gvs [cut_res_def, cut_state_def, CaseEq"option", CaseEq"bool"]
-      >- (Cases_on ‘shrink ((live_in,inter live_out l0)::lt) body
-                           (union live_in (inter live_out l0))’
+      >- (Cases_on ‘shrink ((live_in,FINTER live_out l0)::lt) body
+                           (FUNION live_in (FINTER live_out l0))’
           \\ gvs []
           \\ once_rewrite_tac [evaluate_def]
           \\ gvs [cut_res_def, cut_state_def]
-          \\ ‘domain l1 ⊆ domain locals’ by
+          \\ ‘FDOM l1 ⊆ domain locals’ by
              (irule subspt_inter_domain_cut
               \\ qexists_tac ‘s.locals’ \\ fs [])
           \\ gvs [])
       \\ Cases_on ‘v’ \\ gvs []
       \\ once_rewrite_tac [evaluate_def]
       \\ gvs [cut_res_def, cut_state_def]
-      \\ ‘domain (inter live_in r) ⊆ domain locals’ by
+      \\ ‘FDOM (FINTER live_in r) ⊆ domain locals’ by
          (irule subspt_inter_domain_cut
           \\ qexists_tac ‘s.locals’
           \\ fs [SUBSET_DEF, domain_inter])
@@ -186,19 +185,19 @@ Resume compile_correct[Loop]:
   >- ((* Loop_body_NONE: body returned NONE *)
       rpt strip_tac \\ gvs []
       >- ((* no_fix case *)
-          Cases_on ‘shrink ((live_in, inter live_out l0)::lt) body
-                           (union live_in (inter live_out l0))’
+          Cases_on ‘shrink ((live_in, FINTER live_out l0)::lt) body
+                           (FUNION live_in (FINTER live_out l0))’
           \\ gvs []
           \\ once_rewrite_tac [loopSemTheory.evaluate_def]
           \\ gvs [loopSemTheory.cut_res_def, loopSemTheory.cut_state_def]
-          \\ ‘domain l1 ⊆ domain locals’ by
+          \\ ‘FDOM l1 ⊆ domain locals’ by
              (irule subspt_inter_domain_cut
               \\ qexists_tac ‘s.locals’ \\ fs [])
           \\ gvs []
           \\ qpat_x_assum ‘shrink _ body _ = _’ mp_tac
           \\ disch_then assume_tac
           \\ first_assum (fn th => drule_then mp_tac th)
-          \\ disch_then (qspec_then ‘inter locals l1’ mp_tac)
+          \\ disch_then (qspec_then ‘inter locals (fmap_to_spt l1)’ mp_tac)
           \\ impl_tac
           >- (fs [subspt_lookup, lookup_inter_alt, CaseEq"option"]
               \\ rw [] \\ res_tac \\ gvs [])
@@ -206,7 +205,7 @@ Resume compile_correct[Loop]:
           \\ fs [loopSemTheory.dec_clock_def]
           \\ qpat_x_assum ‘∀_ _ _ _ _. shrink _ (Loop _ _ _) _ = _ ∧ _ ⇒ _’
                (qspecl_then [‘lt’, ‘new_locals’,
-                             ‘loopLang$Loop l1 q (inter live_out l0)’,
+                             ‘loopLang$Loop l1 q (FINTER live_out l0)’,
                              ‘l1’, ‘l0’] mp_tac)
           \\ impl_tac
           >- (once_rewrite_tac [loop_liveTheory.shrink_def] \\ fs []
@@ -218,14 +217,14 @@ Resume compile_correct[Loop]:
          drule fixedpoint_thm \\ strip_tac
       \\ once_rewrite_tac [loopSemTheory.evaluate_def]
       \\ gvs [loopSemTheory.cut_res_def, loopSemTheory.cut_state_def]
-      \\ ‘domain (inter live_in v2) ⊆ domain locals’ by
+      \\ ‘FDOM (FINTER live_in v2) ⊆ domain locals’ by
          (irule subspt_inter_domain_cut
           \\ qexists_tac ‘s.locals’ \\ fs [SUBSET_DEF, domain_inter])
       \\ gvs []
       \\ qpat_x_assum ‘shrink _ body _ = _’ mp_tac
       \\ disch_then assume_tac
       \\ first_assum (fn th => drule_then mp_tac th)
-      \\ disch_then (qspec_then ‘inter locals (inter live_in v2)’ mp_tac)
+      \\ disch_then (qspec_then ‘inter locals (fmap_to_spt (FINTER live_in v2))’ mp_tac)
       \\ impl_tac
       >- (fs [subspt_lookup, lookup_inter_alt, CaseEq"option"]
           \\ rw [] \\ res_tac \\ gvs [domain_inter])
@@ -233,8 +232,8 @@ Resume compile_correct[Loop]:
       \\ fs [loopSemTheory.dec_clock_def]
       \\ qpat_x_assum ‘∀_ _ _ _ _. shrink _ (Loop _ _ _) _ = _ ∧ _ ⇒ _’
            (qspecl_then [‘lt’, ‘new_locals’,
-                         ‘loopLang$Loop (inter live_in v2) v1 (inter live_out l0)’,
-                         ‘inter live_in v2’, ‘l0’] mp_tac)
+                         ‘loopLang$Loop (FINTER live_in v2) v1 (FINTER live_out l0)’,
+                         ‘FINTER live_in v2’, ‘l0’] mp_tac)
       \\ impl_tac
       >- (once_rewrite_tac [loop_liveTheory.shrink_def] \\ fs []
           \\ fs [subspt_lookup, lookup_inter_alt, CaseEq"option", domain_union,
@@ -243,7 +242,7 @@ Resume compile_correct[Loop]:
       \\ strip_tac
       \\ asm_exists_tac \\ fs [])
   \\ fs [PULL_EXISTS]
-  \\ reverse (Cases_on ‘fixedpoint lt live_in LN (inter live_out l0) body’) \\ fs []
+  \\ reverse (Cases_on ‘fixedpoint lt live_in FEMPTY (FINTER live_out l0) body’) \\ fs []
   >- ((* Loop_fix *)
       rpt strip_tac
       \\ gvs []
@@ -251,15 +250,15 @@ Resume compile_correct[Loop]:
       \\ drule fixedpoint_thm \\ strip_tac
       \\ once_rewrite_tac [evaluate_def]
       \\ gvs [cut_res_def, cut_state_def]
-      \\ ‘domain (inter live_in v2) ⊆ domain locals’ by
+      \\ ‘FDOM (FINTER live_in v2) ⊆ domain locals’ by
          (irule subspt_inter_domain_cut
           \\ qexists_tac ‘s.locals’
           \\ fs [SUBSET_DEF, domain_inter])
       \\ gvs []
       \\ last_x_assum
-           (qspecl_then [‘(inter live_in v2, inter live_out l0)::lt’,
-                         ‘inter locals (inter live_in v2)’,
-                         ‘v1’, ‘v2’, ‘union live_in (inter live_out l0)’] mp_tac)
+           (qspecl_then [‘(FINTER live_in v2, FINTER live_out l0)::lt’,
+                         ‘inter locals (fmap_to_spt (FINTER live_in v2))’,
+                         ‘v1’, ‘v2’, ‘FUNION live_in (FINTER live_out l0)’] mp_tac)
       \\ impl_tac
       >- (fs []
           \\ fs [subspt_lookup, lookup_inter_alt, CaseEq"option", domain_inter]
@@ -269,14 +268,14 @@ Resume compile_correct[Loop]:
       \\ Cases_on ‘n’ \\ gvs [oEL_def, LLOOKUP_def]
       >- ((* Loop_fix_Break_0 *)
           imp_res_tac subspt_inter_union_R
-          \\ Cases_on ‘domain live_out ⊆ domain r'.locals’ \\ gvs []
-          \\ ‘domain (inter live_out l0) ⊆ domain new_locals’ by
+          \\ Cases_on ‘FDOM live_out ⊆ domain r'.locals’ \\ gvs []
+          \\ ‘FDOM (FINTER live_out l0) ⊆ domain new_locals’ by
              (irule subspt_inter_domain_cut
               \\ qexists_tac ‘r'.locals’
               \\ fs [SUBSET_DEF, domain_inter])
           \\ gvs []
           \\ Cases_on ‘r'.clock = 0’ \\ gvs []
-          \\ qexists_tac ‘inter new_locals (inter live_out l0)’
+          \\ qexists_tac ‘inter new_locals (fmap_to_spt (FINTER live_out l0))’
           \\ fs [loopSemTheory.state_component_equality]
           \\ fs [subspt_lookup, lookup_inter_alt, CaseEq"option"]
           \\ rw [] \\ res_tac \\ fs [domain_inter] \\ res_tac \\ fs [])
@@ -284,8 +283,8 @@ Resume compile_correct[Loop]:
       >- ((* Loop_fix_Continue_0 *)
           first_x_assum
             (qspecl_then [‘lt’, ‘new_locals’,
-                          ‘Loop (inter live_in v2) v1 (inter live_out l0)’,
-                          ‘inter live_in v2’, ‘l0’] mp_tac)
+                          ‘Loop (FINTER live_in v2) v1 (FINTER live_out l0)’,
+                          ‘FINTER live_in v2’, ‘l0’] mp_tac)
           \\ impl_tac
           >- (once_rewrite_tac [shrink_def] \\ fs [])
           \\ strip_tac \\ asm_exists_tac \\ fs [])
@@ -293,19 +292,19 @@ Resume compile_correct[Loop]:
   >- ((* Loop_no_fix *)
       rpt strip_tac
       \\ gvs []
-      \\ Cases_on ‘shrink ((live_in,inter live_out l0)::lt) body
-                           (union live_in (inter live_out l0))’
+      \\ Cases_on ‘shrink ((live_in,FINTER live_out l0)::lt) body
+                           (FUNION live_in (FINTER live_out l0))’
       \\ gvs []
       \\ ‘x ≠ Error’ by (Cases_on ‘x’ \\ gvs [])
       \\ once_rewrite_tac [evaluate_def]
       \\ gvs [cut_res_def, cut_state_def]
-      \\ ‘domain l1 ⊆ domain locals’ by
+      \\ ‘FDOM l1 ⊆ domain locals’ by
          (irule subspt_inter_domain_cut
           \\ qexists_tac ‘s.locals’ \\ fs [])
       \\ gvs []
       \\ last_x_assum
-           (qspecl_then [‘(l1,inter live_out l0)::lt’, ‘inter locals l1’,
-                         ‘q’, ‘r’, ‘union l1 (inter live_out l0)’] mp_tac)
+           (qspecl_then [‘(l1,FINTER live_out l0)::lt’, ‘inter locals (fmap_to_spt l1)’,
+                         ‘q’, ‘r’, ‘FUNION l1 (FINTER live_out l0)’] mp_tac)
       \\ impl_tac
       >- (fs []
           \\ fs [subspt_lookup, lookup_inter_alt, CaseEq"option"]
@@ -314,21 +313,21 @@ Resume compile_correct[Loop]:
       \\ Cases_on ‘x’ \\ gvs [dec_clock_def, cut_res_def, cut_state_def]
       \\ Cases_on ‘n’ \\ gvs [oEL_def, LLOOKUP_def]
       >- ((* Loop_no_fix_Break_0 *)
-          Cases_on ‘domain live_out ⊆ domain r'.locals’ \\ gvs []
-          \\ ‘domain (inter live_out l0) ⊆ domain new_locals’ by
+          Cases_on ‘FDOM live_out ⊆ domain r'.locals’ \\ gvs []
+          \\ ‘FDOM (FINTER live_out l0) ⊆ domain new_locals’ by
              (irule subspt_inter_domain_cut
               \\ qexists_tac ‘r'.locals’
               \\ fs [SUBSET_DEF, domain_inter])
           \\ gvs []
           \\ Cases_on ‘r'.clock = 0’ \\ gvs []
-          \\ qexists_tac ‘inter new_locals (inter live_out l0)’
+          \\ qexists_tac ‘inter new_locals (fmap_to_spt (FINTER live_out l0))’
           \\ fs [loopSemTheory.state_component_equality]
           \\ fs [subspt_lookup, lookup_inter_alt, CaseEq"option"]
           \\ rw [] \\ res_tac \\ fs [domain_inter] \\ res_tac \\ fs [])
       >- (qexists_tac ‘new_locals’ \\ fs [])
       >- ((* Loop_no_fix_Continue_0 *)
           first_x_assum
-            (qspecl_then [‘lt’, ‘new_locals’, ‘Loop l1 q (inter live_out l0)’,
+            (qspecl_then [‘lt’, ‘new_locals’, ‘Loop l1 q (FINTER live_out l0)’,
                           ‘l1’, ‘l0’] mp_tac)
           \\ impl_tac
           >- (once_rewrite_tac [shrink_def] \\ fs [])
@@ -338,39 +337,39 @@ QED
 
 Theorem vars_of_exp_acc:
   ∀(exp:loopLang$exp) l.
-     domain (vars_of_exp exp l) =
-     domain (union (vars_of_exp exp LN) l)
+     FDOM (vars_of_exp exp l) =
+     FDOM (FUNION (vars_of_exp exp FEMPTY) l)
 Proof
   qsuff_tac ‘
-    (∀(exp:loopLang$exp) (l_unused:num_set).
-       ∀l. domain (vars_of_exp exp l) =
-           domain (union (vars_of_exp exp LN) l)) ∧
-    (∀(exps:loopLang$exp list) (l_unused:num_set).
-       ∀l. domain (vars_of_exp_list exps l) =
-           domain (union (vars_of_exp_list exps LN) l))’
+    (∀(exp:loopLang$exp) (l_unused:num |-> unit).
+       ∀l. FDOM (vars_of_exp exp l) =
+           FDOM (FUNION (vars_of_exp exp FEMPTY) l)) ∧
+    (∀(exps:loopLang$exp list) (l_unused:num |-> unit).
+       ∀l. FDOM (vars_of_exp_list exps l) =
+           FDOM (FUNION (vars_of_exp_list exps FEMPTY) l))’
   THEN1 metis_tac []
   \\ ho_match_mp_tac vars_of_exp_ind
   \\ rpt conj_tac
   >- (* Var *) (rpt strip_tac \\ once_rewrite_tac [vars_of_exp_def]
-                \\ fs [domain_union] \\ ASM_SET_TAC [])
+                \\ fs [FDOM_FUNION] \\ ASM_SET_TAC [])
   >- (* Const *) (rpt strip_tac \\ once_rewrite_tac [vars_of_exp_def]
-                  \\ fs [domain_union])
+                  \\ fs [FDOM_FUNION])
   >- (* BaseAddr *) (rpt strip_tac \\ once_rewrite_tac [vars_of_exp_def]
-                     \\ fs [domain_union])
+                     \\ fs [FDOM_FUNION])
   >- (* TopAddr *) (rpt strip_tac \\ once_rewrite_tac [vars_of_exp_def]
-                    \\ fs [domain_union])
+                    \\ fs [FDOM_FUNION])
   >- (* Lookup *) (rpt strip_tac \\ once_rewrite_tac [vars_of_exp_def]
-                   \\ fs [domain_union])
+                   \\ fs [FDOM_FUNION])
   >- (* Load *) (rpt strip_tac \\ once_rewrite_tac [vars_of_exp_def]
                  \\ metis_tac [])
   >- (* Op *) (rpt strip_tac \\ once_rewrite_tac [vars_of_exp_def]
                \\ metis_tac [])
   >- (* Shift *) (rpt strip_tac \\ once_rewrite_tac [vars_of_exp_def]
-                  \\ PURE_ONCE_REWRITE_TAC[domain_union]
+                  \\ PURE_ONCE_REWRITE_TAC[FDOM_FUNION]
                   \\ last_x_assum $ PURE_ONCE_REWRITE_TAC o single
-                  \\ PURE_ONCE_REWRITE_TAC[domain_union]
+                  \\ PURE_ONCE_REWRITE_TAC[FDOM_FUNION]
                   \\ last_x_assum $ PURE_ONCE_REWRITE_TAC o single
-                  \\ gvs[domain_union,UNION_ASSOC])
+                  \\ gvs[FDOM_FUNION,UNION_ASSOC])
   >- suspend "list_case"
 QED
 
@@ -378,7 +377,7 @@ Resume vars_of_exp_acc[list_case]:
   rpt strip_tac \\ once_rewrite_tac [vars_of_exp_def]
   \\ Cases_on ‘exps’
   >- (rewrite_tac [listTheory.list_case_def] \\ BETA_TAC
-      \\ rewrite_tac [sptreeTheory.union_LN])
+      \\ rewrite_tac [FUNION_FEMPTY_1])
   \\ rewrite_tac [listTheory.list_case_def] \\ BETA_TAC
   \\ qpat_x_assum ‘∀exp xs'. _’ (qspecl_then [‘h’, ‘t’] mp_tac)
   \\ impl_tac >- simp []
@@ -386,31 +385,21 @@ Resume vars_of_exp_acc[list_case]:
   \\ qpat_x_assum ‘∀x exps'. _’ (qspecl_then [‘h’, ‘t’] mp_tac)
   \\ impl_tac >- simp []
   \\ strip_tac
-  \\ qpat_x_assum ‘∀l. domain (vars_of_exp h l) = _’ (fn th =>
+  \\ qpat_x_assum ‘∀l. FDOM (vars_of_exp h l) = _’ (fn th =>
        assume_tac (Q.SPEC ‘vars_of_exp_list t l’ th) \\
-       assume_tac (Q.SPEC ‘vars_of_exp_list t LN’ th))
+       assume_tac (Q.SPEC ‘vars_of_exp_list t FEMPTY’ th))
   \\ first_x_assum (qspec_then ‘l’ assume_tac)
   \\ pop_assum mp_tac \\ pop_assum mp_tac \\ pop_assum mp_tac
-  \\ rewrite_tac [domain_union]
+  \\ rewrite_tac [FDOM_FUNION]
   \\ ASM_SET_TAC []
 QED
 
 Finalise vars_of_exp_acc;
 
 Theorem vars_of_exp_mono:
-  ∀exp l. subspt l (vars_of_exp exp l)
+  ∀exp l. FDOM l ⊆ FDOM (vars_of_exp exp l)
 Proof
-  qsuff_tac ‘
-   (∀(exp:loopLang$exp) (l:num_set).
-      subspt l (vars_of_exp exp l)) ∧
-   (∀(exp:loopLang$exp list) (l:num_set).
-      subspt l (vars_of_exp_list exp l))’ THEN1 metis_tac []
-  \\ ho_match_mp_tac vars_of_exp_ind \\ rw []
-  \\ once_rewrite_tac [vars_of_exp_def] >>
-  fs [pan_commonPropsTheory.subspt_insert]>>
-  Cases_on ‘exp’ \\ fs []>>
-  irule subspt_trans>>
-  metis_tac[]
+  rw [] \\ once_rewrite_tac [vars_of_exp_acc] \\ fs []
 QED
 
 Theorem eval_lemma':
@@ -443,7 +432,7 @@ QED
 Theorem eval_lemma:
   ∀s exp w l.
     eval s exp = SOME w ∧
-    subspt (inter s.locals (vars_of_exp exp l)) locals ⇒
+    subspt (inter s.locals (fmap_to_spt (vars_of_exp exp l))) locals ⇒
     eval (s with locals := locals) exp = SOME w
 Proof
   ho_match_mp_tac eval_ind \\ rw [] \\ fs [eval_def]
@@ -523,7 +512,7 @@ Resume compile_correct[LocValue]:
   THEN1
    (fs [evaluate_def,CaseEq"bool"] \\ rveq \\ fs [set_var_def]
     \\ fs [state_component_equality]
-    \\ ‘~(r IN domain l0)’ by fs [domain_lookup]
+    \\ ‘r NOTIN FDOM l0’ by fs [FDOM_FLOOKUP]
     \\ fs [subspt_lookup,lookup_inter_alt,lookup_insert]
     \\ rw [] \\ fs [])
   \\ fs [evaluate_def,CaseEq"bool"] \\ rveq \\ fs [set_var_def]
@@ -558,21 +547,15 @@ Resume compile_correct[If]:
   \\ fs [subspt_lookup,lookup_inter_alt,domain_inter]
 QED
 
-Theorem domain_list_delete[simp]:
-  ∀vs s. domain (list_delete vs s) = domain s DIFF set vs
-Proof
-  Induct \\ gvs [list_delete_def] \\ rw [EXTENSION] \\ metis_tac []
-QED
-
 Resume compile_correct[Call]:
   rw [] \\ fs [evaluate_def]
   \\ Cases_on ‘get_vars argvars s’ \\ fs []
   \\ Cases_on ‘find_code dest x s.code’ \\ fs []
   \\ rename [‘_ = SOME y’] \\ PairCases_on ‘y’ \\ fs []
-  \\ ‘set argvars SUBSET domain l1’ by
+  \\ ‘set argvars SUBSET FDOM l1’ by
    (Cases_on ‘ret’ \\ Cases_on ‘handler’ \\ fs [shrink_def,CaseEq"prod"]
     \\ rpt (pairarg_tac \\ fs [])
-    \\ rveq \\ fs [domain_union,domain_fromAList,MAP_MAP_o,o_DEF,SUBSET_DEF])
+    \\ rveq \\ fs [domain_union,MAP_MAP_o,o_DEF,SUBSET_DEF])
   \\ ‘get_vars argvars (s with locals := locals) = SOME x’ by
     (pop_assum mp_tac \\ pop_assum kall_tac
      \\ ntac 2 (pop_assum mp_tac)
@@ -594,11 +577,11 @@ Resume compile_correct[Call]:
   \\ Cases_on ‘handler’ \\ fs [shrink_def] \\ rveq \\ fs []
   >- ((* no handler *)
       fs [evaluate_def,cut_res_def,cut_state_def]
-      \\ Cases_on ‘domain z1 ⊆ domain s.locals’ \\ fs []
+      \\ Cases_on ‘FDOM z1 ⊆ domain s.locals’ \\ fs []
       \\ reverse IF_CASES_TAC \\ fs []
       \\ imp_res_tac subspt_IMP_domain
-      \\ rfs [SUBSET_DEF, domain_inter, domain_union, domain_list_delete,
-              domain_fromAList, MEM_MAP, EXISTS_PROD]
+      \\ rfs [SUBSET_DEF, domain_inter, domain_union,
+              MEM_MAP, EXISTS_PROD]
       \\ IF_CASES_TAC \\ fs [] \\ rveq \\ fs [dec_clock_def]
       \\ fs [CaseEq"prod",CaseEq"option"] \\ rveq \\ fs []
       \\ fs [CaseEq"loopSem$result"] \\ rveq \\ fs [set_var_def,set_vars_def]
@@ -607,26 +590,27 @@ Resume compile_correct[Call]:
            (CCONTR_TAC \\ fs [] \\ rveq \\ fs [])
       \\ fs [] \\ rveq \\ fs []
       \\ qexists_tac
-           ‘alist_insert z0 retvs (inter locals (list_delete z0 (inter l0 z1)))’
+           ‘alist_insert z0 retvs (inter locals
+              (fmap_to_spt (fmap_list_delete z0 (FINTER l0 z1))))’
       \\ fs [state_component_equality,subspt_lookup,
              lookup_inter_alt,lookup_alist_insert_any]
       \\ rw [] \\ Cases_on ‘ALOOKUP (ZIP (z0,retvs)) x'’ \\ fs []
       \\ ‘MAP FST (ZIP (z0,retvs)) = z0’ by fs [MAP_ZIP]
       \\ fs [ALOOKUP_NONE, domain_inter]
       \\ first_x_assum irule
-      \\ fs [domain_union, domain_list_delete, domain_inter])
+      \\ fs [domain_union, domain_inter])
   \\ (* handler *)
   PairCases_on ‘x'’ \\ fs []
   \\ fs [evaluate_def,cut_res_def,cut_state_def]
-  \\ Cases_on ‘domain z1 ⊆ domain s.locals’ \\ fs []
+  \\ Cases_on ‘FDOM z1 ⊆ domain s.locals’ \\ fs []
   \\ rpt (pairarg_tac \\ fs []) \\ rveq
   \\ fs [evaluate_def,cut_res_def,cut_state_def]
   \\ reverse IF_CASES_TAC \\ fs []
   \\ imp_res_tac subspt_IMP_domain
-  \\ rfs [SUBSET_DEF, domain_inter, domain_union, domain_list_delete,
-          domain_delete, domain_fromAList, MEM_MAP, EXISTS_PROD]
-  \\ ‘∀x. x ∈ domain z1 ∧
-          (x ∈ domain l2 ∧ ¬MEM x z0 ∨ x ∈ domain l3 ∧ x ≠ x'0) ⇒
+  \\ rfs [SUBSET_DEF, domain_inter, domain_union,
+          domain_delete, MEM_MAP, EXISTS_PROD]
+  \\ ‘∀x. x ∈ FDOM z1 ∧
+          (x ∈ FDOM l2 ∧ ¬MEM x z0 ∨ x ∈ FDOM l3 ∧ x ≠ x'0) ⇒
           x ∈ domain locals’ by metis_tac []
   \\ fs []
   \\ Cases_on ‘s.clock = 0’ \\ fs [] \\ rveq
@@ -642,7 +626,7 @@ Resume compile_correct[Call]:
   >~ [‘evaluate (y1,_) = (SOME (loopSem$Result _),_)’] >-
    (Cases_on ‘LENGTH l ≠ LENGTH z0’ \\ fs [] \\ rveq \\ fs [state_component_equality]
     \\ qmatch_goalsub_abbrev_tac ‘evaluate (r',st1)’
-    \\ Cases_on ‘evaluate (x'2,st with locals := alist_insert z0 l (inter s.locals z1))’
+    \\ Cases_on ‘evaluate (x'2,st with locals := alist_insert z0 l (inter s.locals (fmap_to_spt z1)))’
     \\ fs []
     \\ Cases_on ‘q = SOME Error’
     >- fs [cut_res_def]
@@ -656,11 +640,11 @@ Resume compile_correct[Call]:
         \\ Cases_on ‘ALOOKUP (ZIP (z0,l)) k’ \\ fs []
         \\ ‘¬MEM k z0’ by gvs [ALOOKUP_NONE]
         \\ rw []
-        \\ ‘k ∈ domain (inter z1 (union (list_delete z0 l2) (delete x'0 l3)))’ by
-             fs [domain_inter,domain_union,domain_list_delete]
+        \\ ‘k ∈ FDOM (FINTER z1 (FUNION (fmap_list_delete z0 l2) (l3 \\ x'0)))’ by
+             fs [domain_inter,domain_union]
         \\ fs []
         \\ first_x_assum irule
-        \\ fs [domain_union,domain_inter,domain_fromAList])
+        \\ fs [domain_union,domain_inter])
     \\ strip_tac \\ fs []
     \\ unabbrev_all_tac \\ fs []
     \\ reverse (Cases_on ‘q’) \\ fs []
@@ -673,9 +657,9 @@ Resume compile_correct[Call]:
     \\ fs [SUBSET_DEF] \\ rw []
     \\ rpt (qpat_x_assum ‘inter _ _ = _’ (assume_tac o GSYM)) \\ fs []
     \\ fs [subspt_lookup,lookup_inter_alt,domain_inter]
-    \\ fs [domain_lookup] \\ res_tac \\ res_tac \\ fs [])
+    \\ fs [domain_lookup,FDOM_FLOOKUP] \\ res_tac \\ res_tac \\ fs [])
   \\ qmatch_goalsub_abbrev_tac ‘evaluate (h',st1)’
-  \\ Cases_on ‘evaluate (x'1,st with locals := insert x'0 w (inter s.locals z1))’
+  \\ Cases_on ‘evaluate (x'1,st with locals := insert x'0 w (inter s.locals (fmap_to_spt z1)))’
   \\ fs []
   \\ Cases_on ‘q = SOME Error’
   >- fs [cut_res_def]
@@ -684,8 +668,7 @@ Resume compile_correct[Call]:
   \\ disch_then (qspec_then ‘st1.locals’ mp_tac)
   \\ impl_tac
   >- (fs [Abbr‘st1’,subspt_lookup,lookup_inter_alt,lookup_insert,
-          domain_union,domain_inter,domain_list_delete,domain_delete,
-          domain_fromAList]
+          domain_union,domain_inter,domain_delete]
       \\ rw [] \\ fs [])
   \\ strip_tac \\ fs []
   \\ unabbrev_all_tac \\ fs []
@@ -699,7 +682,7 @@ Resume compile_correct[Call]:
   \\ fs [SUBSET_DEF] \\ rw []
   \\ rpt (qpat_x_assum ‘inter _ _ = _’ (assume_tac o GSYM)) \\ fs []
   \\ fs [subspt_lookup,lookup_inter_alt,domain_inter]
-  \\ fs [domain_lookup] \\ res_tac \\ res_tac \\ fs []
+  \\ fs [domain_lookup,FDOM_FLOOKUP] \\ res_tac \\ res_tac \\ fs []
 QED
 
 Resume compile_correct[Store]:
@@ -759,7 +742,7 @@ Resume compile_correct[FFI]:
   \\ fs [shrink_def] \\ rveq \\ fs []
   \\ fs [subspt_lookup,evaluate_def,lookup_inter_alt,domain_insert,
          cut_state_def, domain_inter]
-  \\ ‘domain cutset ∩ domain l0 ⊆ domain locals’ by (
+  \\ ‘FDOM cutset ∩ FDOM l0 ⊆ domain locals’ by (
     fs [SUBSET_DEF]
     \\ rw []
     \\ res_tac \\ fs []
@@ -771,11 +754,9 @@ Resume compile_correct[FFI]:
   \\ Cases_on ‘res’ \\ fs []
   \\ fs [SUBSET_DEF,call_env_def]
   \\ rveq \\ fs []
-  \\ qexists_tac ‘inter locals (inter cutset l0)’
+  \\ qexists_tac ‘inter locals (fmap_to_spt (FINTER cutset l0))’
   \\ fs []
-  \\ rw [lookup_inter, domain_lookup]
-  \\ fs [CaseEq "option"]
-  \\ res_tac \\ fs [domain_lookup]
+  \\ rw [lookup_inter_alt]
 QED
 
 Resume compile_correct[Arith]:
@@ -790,10 +771,9 @@ Resume compile_correct[Arith]:
 QED
 
 Theorem dom_vars_of_exp_in:
-  v ∈ domain l ⇒ v ∈ domain (vars_of_exp x l)
+  v ∈ FDOM l ⇒ v ∈ FDOM (vars_of_exp x l)
 Proof
-  qid_spec_tac ‘v’>>
-  simp[GSYM subspt_domain,GSYM SUBSET_DEF, vars_of_exp_mono]
+  metis_tac [vars_of_exp_mono,SUBSET_DEF]
 QED
 
 Resume compile_correct[ShMem]:
@@ -818,17 +798,16 @@ Resume compile_correct[ShMem]:
   rpt strip_tac>>
   every_case_tac>>fs[]>>
   first_x_assum $ irule_at Any>>fs[]>>
-  ‘∃y. lookup x (vars_of_exp ad (insert v () l0)) = SOME y’ by
-    (simp[GSYM domain_lookup]>>
+  ‘∃y. FLOOKUP (vars_of_exp ad (l0 |+ (v,()))) x = SOME y’ by
+    (simp[GSYM FDOM_FLOOKUP]>>
      irule dom_vars_of_exp_in>>
-     fs[domain_insert]>>fs[domain_lookup]>>
-     CCONTR_TAC>>Cases_on ‘lookup x l0’>>fs[])>>fs[]
+     Cases_on ‘FLOOKUP l0 x’>>fs[FDOM_FLOOKUP,FLOOKUP_UPDATE])>>fs[]
 QED
 
 Theorem get_vars_subspt[local]:
   ∀rhss ws s extra locals.
     get_vars rhss s = SOME ws ∧
-    subspt (inter s.locals (list_insert rhss extra)) locals ⇒
+    subspt (inter s.locals (fmap_to_spt (fmap_list_insert rhss extra))) locals ⇒
     get_vars rhss (s with locals := locals) = SOME ws
 Proof
   Induct \\ fs [get_vars_def,CaseEq"option",PULL_EXISTS]
@@ -852,7 +831,7 @@ Resume compile_correct[Primitive]:
   \\ ‘MAP FST (ZIP (lhss,res_ws)) = lhss’ by fs [MAP_ZIP]
   \\ ‘¬MEM k lhss’ by gvs [ALOOKUP_NONE]
   \\ first_x_assum (qspec_then ‘k’ mp_tac)
-  \\ fs [domain_list_insert,domain_list_delete]
+  \\ fs []
 QED
 
 Finalise compile_correct;
@@ -939,7 +918,7 @@ Proof
   strip_tac
   \\ drule compile_correct \\ fs []
   \\ fs [comp_def]
-  \\ Cases_on ‘shrink [] prog LN’ \\ fs []
+  \\ Cases_on ‘shrink [] prog FEMPTY’ \\ fs []
   \\ disch_then drule
   \\ disch_then (qspec_then ‘s.locals’ mp_tac)
   \\ impl_tac THEN1 fs [subspt_lookup,lookup_inter_alt]

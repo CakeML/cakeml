@@ -36,7 +36,7 @@ Definition prog_if_def:
    p ++ q ++ [
     Assign n e; Assign m e';
     If cmp n (Reg m)
-    (Assign n (Const 1)) (Assign n (Const 0)) (list_insert [n; m] l)]
+    (Assign n (Const 1)) (Assign n (Const 0)) (fmap_list_insert [n; m] l)]
 End
 
 Definition compile_crepop_def:
@@ -56,25 +56,25 @@ Definition compile_exp_def:
    let (p, le, tmp, l) = compile_exp ctxt tmp l ad in (p, Load le, tmp, l)) /\
   (compile_exp ctxt tmp l (Load32 ad) =
    let (p, le, tmp, l) = compile_exp ctxt tmp l ad in
-    (p ++ [Assign tmp le; Load32 tmp tmp], Var tmp, tmp + 1, insert tmp () l)) /\
+    (p ++ [Assign tmp le; Load32 tmp tmp], Var tmp, tmp + 1, l |+ (tmp,()))) /\
   (compile_exp ctxt tmp l (LoadByte ad) =
    let (p, le, tmp, l) = compile_exp ctxt tmp l ad in
-    (p ++ [Assign tmp le; LoadByte tmp tmp], Var tmp, tmp + 1, insert tmp () l)) /\
+    (p ++ [Assign tmp le; LoadByte tmp tmp], Var tmp, tmp + 1, l |+ (tmp,()))) /\
   (compile_exp ctxt tmp l (LoadGlob gadr) = ([], Lookup gadr, tmp, l)) /\
   (compile_exp ctxt tmp l (Op bop es) =
    let (p, les, tmp, l) = compile_exps ctxt tmp l es in
    (p, Op bop les, tmp, l)) /\
   (compile_exp ctxt tmp'' l (Crepop cop es) =
    let (p, les, tmp, l) = compile_exps ctxt tmp'' l es;
-       (p',tmp') = compile_crepop cop ctxt.target tmp (tmp+1) (tmp+LENGTH les) $ list_insert (GENLIST ($+ tmp) (LENGTH les)) l
+       (p',tmp') = compile_crepop cop ctxt.target tmp (tmp+1) (tmp+LENGTH les) $ fmap_list_insert (GENLIST ($+ tmp) (LENGTH les)) l
     in
    (p ++ MAPi (λn. Assign (tmp+n)) les ++ p',
-    Var tmp', tmp'+1, insert tmp' () $ list_insert (GENLIST ($+ tmp) (tmp'-tmp)) l)) /\
+    Var tmp', tmp'+1, fmap_list_insert (GENLIST ($+ tmp) (tmp'-tmp)) l |+ (tmp',()))) /\
   (compile_exp ctxt tmp l (Cmp cmp e e') =
    let (p, le, tmp, l) = compile_exp ctxt tmp l e in
    let (p', le', tmp', l) = compile_exp ctxt tmp l e' in
      (prog_if cmp p p' le le' (tmp' + 1) (tmp' + 2) l, Var (tmp' + 1), tmp' + 3,
-      list_insert [tmp' + 1; tmp' + 2] l)) /\
+      fmap_list_insert [tmp' + 1; tmp' + 2] l)) /\
   (compile_exp ctxt tmp l (Shift sh e e') =
    let (p, le, tmp, l) = compile_exp ctxt tmp l e in
    let (p', le', tmp', l) = compile_exp ctxt tmp l e' in
@@ -165,7 +165,7 @@ Definition compile_def:
     let (p,le,tmp,nl) = compile_exp ctxt (ctxt.vmax + 1) l e;
          nctxt = ctxt with <|vars := ctxt.vars |+ (v,tmp);
                              vmax := tmp|>;
-         fl = insert tmp () l;
+         fl = l |+ (tmp,());
          lp = compile nctxt fl prog in
      Seq (nested_seq p) (Seq (Assign tmp le) lp)) /\
   (compile ctxt l (If e p q) =
@@ -229,7 +229,7 @@ Definition comp_func_def:
   comp_func target fs params body =
     let vmap = make_vmap params;
         vmax = LENGTH params - 1;
-        l = list_to_num_set (GENLIST I (LENGTH params)) in
+        l = fmap_list_insert (GENLIST I (LENGTH params)) FEMPTY in
     compile (mk_ctxt target vmap fs vmax) l body
 End
 

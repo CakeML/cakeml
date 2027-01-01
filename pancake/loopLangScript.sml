@@ -4,6 +4,7 @@
 Theory loopLang
 Ancestors
   sptree (* for num_set *)
+  finite_map (* for cut-sets *)
   asm (* for importing binop and cmp *)
   backend_common (* for overloading shift operation  *)
   panLang (* for primop *)
@@ -39,8 +40,8 @@ Datatype:
        | Store32 num num
        | StoreByte num num
        | Seq prog prog
-       | If cmp num reg_imm prog prog num_set
-       | Loop num_set prog num_set     (* names in, body, names out *)
+       | If cmp num reg_imm prog prog (num |-> unit)
+       | Loop (num |-> unit) prog (num |-> unit) (* names in, body, names out *)
        | Break num
        | Continue num
        | Raise num
@@ -50,14 +51,14 @@ Datatype:
        | Mark prog
        | Fail
        | LocValue num num  (* assign v1 := Loc v2 0 *)
-       | Call ((num list # num_set) option) (* return var *)
+       | Call ((num list # (num |-> unit)) option) (* return var *)
               (num option) (* target of call *)
               (num list)   (* arguments *)
-              ((num # prog # prog # num_set) option) (* var to store exception,
+              ((num # prog # prog # (num |-> unit)) option) (* var to store exception,
                                                         exception-handler code,
                                                         normal-return handler code,
                                                         live vars after call *)
-       | FFI mlstring num num num num num_set
+       | FFI mlstring num num num num (num |-> unit)
          (* FFI name, conf_ptr, conf_len, array_ptr, array_len, cut-set *)
 End
 

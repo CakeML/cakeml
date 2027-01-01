@@ -38,7 +38,6 @@ Libs
     preserves label_rel: full_ssa_cc_trans_lab_pres (equality on labels)
 
     preserves flat_exp_conventions: full_ssa_cc_trans_flat_exp_conventions
-    creates wf_cutsets: full_ssa_cc_trans_wf_cutsets
 
     TODO: move these out of word_allocProof somehow
       preserves full_inst_ok_less: full_ssa_cc_trans_full_inst_ok_less
@@ -58,7 +57,6 @@ Libs
     preserves full_inst_ok_less: remove_dead_prog_conventions
     preserves pre_alloc_conventions: remove_dead_prog_conventions
     preserves every_inst: remove_dead_prog_conventions
-    preserves wf_cutsets: remove_dead_prog_conventions
 
     preserves subprogs (no export): remove_dead_prog_not_created_subprogs
     preserves code_labels (no export): word_get_code_labels_remove_dead_prog
@@ -69,7 +67,6 @@ Libs
     preserves label_rel: extract_labels_word_common_subexp_elim (equality on labels)
 
     preserves flat_exp_conventions: flat_exp_conventions_word_common_subexp_elim
-    preserves wf_cutsets: wf_cutsets_word_common_subexp_elim
 
     TODO: move these out of word_cseProof somehow
       preserves full_inst_ok_less: full_inst_ok_less_word_common_subexp_elim
@@ -90,7 +87,6 @@ Libs
     preserves full_inst_ok_less: full_inst_ok_less_copy_prop
     preserves pre_alloc_conventions: pre_alloc_conventions_copy_prop
     preserves every_inst_distinct_tar_reg: every_inst_distinct_tar_reg_copy_prop
-    preserves wf_cutsets: wf_cutsets_copy_prop
 
     preserves subprogs (no export): copy_prop_not_created_subprogs
     preserves code_labels (no export):   word_get_code_labels_copy_prop
@@ -104,7 +100,6 @@ Libs
     preserves full_inst_ok_less :three_to_two_reg_prog_full_inst_ok_less:
     preserves pre_alloc_conventions: three_to_two_reg_prog_pre_alloc_conventions
     creates two_reg_inst (from distinct_tar_reg): three_to_two_reg_prog_two_reg_inst
-    preserves wf_cutsets: three_to_two_reg_prog_wf_cutsets
 
     preserves subprogs (no export): three_to_two_reg_prog_not_created_subprogs
     preserves code_labels (no export): word_get_code_labels_three_to_two_reg_prog
@@ -118,7 +113,6 @@ Libs
     preserves full_inst_ok_less: full_inst_ok_less_remove_unreach
     preserves pre_alloc_conventions: pre_alloc_conventions_remove_unreach
     preserves every_inst: every_inst_remove_unreach
-    preserves wf_cutsets: wf_cutsets_remove_unreach
 
     preserves subprogs (no export): remove_unreach_not_created_subprogs
     preserves code_labels (no export):   word_get_code_labels_remove_unreach
@@ -1096,12 +1090,6 @@ Proof
   Induct>>fs[flat_exp_conventions_def,fake_move_def]
 QED
 
-Theorem fake_seq_wf_cutsets[local]:
-  ∀ls. wf_cutsets (FOLDR Seq Skip (MAP (λr. fake_move r) ls))
-Proof
-  Induct>>fs[wf_cutsets_def,fake_move_def]
-QED
-
 Theorem ssa_reconcile_no_labs[local]:
   extract_labels (ssa_reconcile cur_ssa tgt_ssa ns) = []
 Proof
@@ -1124,12 +1112,6 @@ Theorem ssa_reconcile_flat_exp_conventions[local]:
   flat_exp_conventions (ssa_reconcile cur_ssa tgt_ssa ns)
 Proof
   rw[ssa_reconcile_def,flat_exp_conventions_def]
-QED
-
-Theorem ssa_reconcile_wf_cutsets[local]:
-  wf_cutsets (ssa_reconcile cur_ssa tgt_ssa ns)
-Proof
-  rw[ssa_reconcile_def,wf_cutsets_def]
 QED
 
 Theorem loop_setup_no_labs[local]:
@@ -1174,17 +1156,6 @@ Proof
   fs[flat_exp_conventions_def,list_next_var_rename_move_def]>>
   rpt(pairarg_tac>>fs[])>>rveq>>
   fs[flat_exp_conventions_def,fake_seq_flat_exp_conventions]
-QED
-
-Theorem loop_setup_wf_cutsets[local]:
-  loop_setup names exit_names ssa na = (setup_prog,ssa',na') ⇒
-  wf_cutsets setup_prog
-Proof
-  rw[loop_setup_def]>>
-  rpt(pairarg_tac>>fs[])>>rveq>>
-  fs[wf_cutsets_def,list_next_var_rename_move_def]>>
-  rpt(pairarg_tac>>fs[])>>rveq>>
-  fs[wf_cutsets_def,fake_seq_wf_cutsets]
 QED
 
 Theorem full_ssa_cc_trans_lab_pres:
@@ -1562,49 +1533,8 @@ Proof
   metis_tac[ssa_cc_trans_flat_exp_conventions,FST]
 QED
 
-Theorem fake_moves_wf_cutsets[local]:
-  ∀ls A B C L R D E G.
-  fake_moves prio ls A B C = (L,R,D,E,G) ⇒
-  wf_cutsets L ∧ wf_cutsets R
-Proof
-  Induct>>fs[fake_moves_def,wf_cutsets_def]>>rw[]>>
-  pairarg_tac>>fs[]>>EVERY_CASE_TAC>>fs[]>>
-  rveq>>fs[wf_cutsets_def,fake_move_def]>>
-  metis_tac[]
-QED
-Theorem ssa_cc_trans_wf_cutsets[local]:
-  ∀bits prog ssa na lt.
-  let (prog',ssa',na') = ssa_cc_trans bits prog ssa na lt in
-  wf_cutsets prog'
-Proof
-  ho_match_mp_tac ssa_cc_trans_ind>>
-  rw[]>>
-  fs[wf_cutsets_def,ssa_cc_trans_def,fix_inconsistencies_def,list_next_var_rename_move_def]>>
-  rpt(pairarg_tac >> gvs[]) >> gvs[wf_cutsets_def] >>
-  gvs[AllCaseEqs(),wf_cutsets_def,oneline ssa_cc_trans_inst_def, wf_fromAList] >>
-  rpt(pairarg_tac >> gvs[]) >>
-  gvs[wf_cutsets_def,wf_names_def,apply_nummaps_key_def,wf_fromAList]
-  >> imp_res_tac fake_moves_wf_cutsets
-  >> imp_res_tac loop_setup_wf_cutsets
-  >> every_case_tac
-  >> rw[wf_cutsets_def, ssa_reconcile_wf_cutsets]
-QED
-
-Theorem full_ssa_cc_trans_wf_cutsets:
-  ∀n prog.
-  wf_cutsets (full_ssa_cc_trans bits n prog)
-Proof
-  fs[full_ssa_cc_trans_def,setup_ssa_def,list_next_var_rename_move_def]>>
-  rw[]>>pairarg_tac>>fs[]>>
-  pairarg_tac>>fs[]>>
-  pairarg_tac>>fs[]>>
-  rveq>>fs[wf_cutsets_def]>>
-  Q.ISPECL_THEN [`bits`,`prog`,`ssa`,`n'`,`[]:(num sptree$num_map # sptree$num_set # sptree$num_set) list`] assume_tac ssa_cc_trans_wf_cutsets>>
-  rfs[]
-QED
-
 (*** remove_dead_prog bits ***)
-val convs = [flat_exp_conventions_def,full_inst_ok_less_def,every_inst_def,pre_alloc_conventions_def,call_arg_convention_def,every_stack_var_def,every_var_def,extract_labels_def,wf_cutsets_def];
+val convs = [flat_exp_conventions_def,full_inst_ok_less_def,every_inst_def,pre_alloc_conventions_def,call_arg_convention_def,every_stack_var_def,every_var_def,extract_labels_def];
 
 Theorem remove_dead_not_created_subprogs[local]:
   ∀bits prog q r lt.
@@ -1637,7 +1567,6 @@ Theorem remove_dead_conventions[local]:
     (full_inst_ok_less c p ⇒ full_inst_ok_less c comp) ∧
     (pre_alloc_conventions p ⇒ pre_alloc_conventions comp) ∧
     (every_inst P p ⇒ every_inst P comp) ∧
-    (wf_cutsets p ⇒ wf_cutsets comp) ∧
     (extract_labels p = extract_labels comp)
 Proof
   ho_match_mp_tac remove_dead_ind>>rw[]>>
@@ -1886,56 +1815,6 @@ Proof
   \\ drule_all word_cse_flat_exp_conventions \\ simp []
 QED
 
-Theorem word_cse_wf_cutsets[local]:
-  ∀p data data' (q:prog).
-    wf_cutsets p ∧ word_cse data p = (data',q) ⇒
-    wf_cutsets q
-Proof
-  Induct
-  \\ simp []
-  \\ rpt gen_tac \\ strip_tac
-  >~ [`Inst`] >- (
-    gvs [word_cse_def]
-    \\ pairarg_tac \\ gvs []
-    \\ namedCases_on ‘i’ ["", "r w", "a", "m r ad", "fp"]
-    >- gvs [word_cseInst_def, wf_cutsets_def]
-    >- gvs [word_cseInst_def, add_to_data_const_def,
-            AllCaseEqs(), wf_cutsets_def]
-    >- gvs [word_cseInst_def, add_to_data_def, add_to_data_aux_def,
-            AllCaseEqs(), wf_cutsets_def]
-    >- (namedCases_on ‘ad’ ["ar ofs"]
-        \\ gvs [word_cseInst_def, add_to_load_aux_def, AllCaseEqs(),
-                wf_cutsets_def])
-    \\ gvs [word_cseInst_def, wf_cutsets_def])
-  >~ [`MustTerminate`] >- (
-    gvs [word_cse_def, wf_cutsets_def]
-    \\ pairarg_tac \\ gvs [wf_cutsets_def]
-    \\ first_x_assum drule_all \\ simp [])
-  >~ [`wordLang$Seq`] >- (
-    gvs [word_cse_def, wf_cutsets_def]
-    \\ pairarg_tac \\ gvs []
-    \\ pairarg_tac \\ gvs [wf_cutsets_def]
-    \\ res_tac \\ simp [])
-  >~ [`wordLang$If`] >- (
-    gvs [word_cse_def, wf_cutsets_def]
-    \\ pairarg_tac \\ gvs []
-    \\ pairarg_tac \\ gvs [wf_cutsets_def]
-    \\ res_tac \\ simp [])
-  >~ [`Loop`] >- (
-    gvs [word_cse_def, wf_cutsets_def]
-    \\ pairarg_tac \\ gvs [wf_cutsets_def]
-    \\ first_x_assum drule_all \\ simp [])
-  >> gvs [word_cse_def, add_to_data_aux_def, wf_cutsets_def, AllCaseEqs()]
-QED
-
-Theorem wf_cutsets_word_common_subexp_elim:
-  wf_cutsets p ⇒ wf_cutsets (word_common_subexp_elim p)
-Proof
-  strip_tac
-  \\ fs [word_common_subexp_elim_def] \\ pairarg_tac \\ gvs []
-  \\ drule_all word_cse_wf_cutsets \\ simp []
-QED
-
 
 (*** copy_prop ***)
 
@@ -1957,19 +1836,6 @@ fun boring_tac def =
     every_case_tac>>simp[def]>>
     pairarg_tac>>simp[def]
   );
-
-Theorem wf_cutsets_copy_prop_aux[local]:
-  ∀p cs. wf_cutsets p ⇒
-    wf_cutsets (FST (copy_prop_prog p cs))
-Proof
-  boring_tac wf_cutsets_def
-QED
-
-Theorem wf_cutsets_copy_prop:
-  wf_cutsets p ⇒ wf_cutsets (copy_prop p)
-Proof
-  metis_tac[wf_cutsets_copy_prop_aux,copy_prop_def]
-QED
 
 Theorem every_inst_distinct_tar_reg_copy_prop_aux[local]:
   ∀p cs.
@@ -2317,17 +2183,6 @@ Proof
   rw[]>>fs[every_inst_def,two_reg_inst_def,three_to_two_reg_def,LET_THM]>>
   EVERY_CASE_TAC>>
   fs[]
-QED
-
-Theorem three_to_two_reg_prog_wf_cutsets:
-  ∀prog.
-  wf_cutsets prog ⇒ wf_cutsets (three_to_two_reg_prog b prog)
-Proof
-  simp[three_to_two_reg_prog_def]>>
-  ho_match_mp_tac three_to_two_reg_ind>>
-  rw[]>>
-  fs[wf_cutsets_def,three_to_two_reg_def]>>
-  EVERY_CASE_TAC>>fs[]
 QED
 
 Theorem three_to_two_reg_prog_pre_alloc_conventions:
@@ -2758,43 +2613,6 @@ Proof
   rw[remove_unreach_def] >>
   irule full_inst_ok_less_Seq_assoc_right_lemma >>
   simp[full_inst_ok_less_def]
-QED
-
-Theorem wf_cutsets_SimpSeq[local]:
-  wf_cutsets p1 ∧ wf_cutsets p2 ⇒
-  wf_cutsets (SimpSeq p1 p2)
-Proof
-  rw [SimpSeq_def,wf_cutsets_def]
-  \\ Cases_on ‘p1’ \\ rw [wf_cutsets_def]
-  \\ Cases_on ‘dest_Seq_Move p2’ \\ gvs []
-  \\ rw [wf_cutsets_def] \\ gvs [SUBSET_DEF]
-  \\ PairCases_on ‘x’ \\ gvs []
-  \\ pop_assum mp_tac \\ rw []
-  \\ gvs [oneline dest_Seq_Move_def, AllCaseEqs(), wf_cutsets_def]
-QED
-
-Theorem wf_cutsets_Seq_assoc_right_lemma[local]:
-  ∀p1 p2.
-  wf_cutsets p1 ∧ wf_cutsets p2 ⇒
-  wf_cutsets (Seq_assoc_right p1 p2)
-Proof
-  HO_MATCH_MP_TAC Seq_assoc_right_ind \\ fs [] \\ rw []
-  \\ fs [Seq_assoc_right_def,wf_cutsets_def]
-  >~ [`Call`]
-  >- (
-    every_case_tac \\ gvs[wf_cutsets_def]
-    \\ match_mp_tac wf_cutsets_SimpSeq
-    \\ gvs[wf_cutsets_def])
-  \\ match_mp_tac wf_cutsets_SimpSeq
-  \\ gvs[wf_cutsets_def]
-QED
-
-Theorem wf_cutsets_remove_unreach:
-  wf_cutsets p ⇒ wf_cutsets (remove_unreach p)
-Proof
-  rw[remove_unreach_def]
-  \\ irule wf_cutsets_Seq_assoc_right_lemma
-  \\ gvs[wf_cutsets_def]
 QED
 
 Theorem every_inst_SimpSeq[local]:

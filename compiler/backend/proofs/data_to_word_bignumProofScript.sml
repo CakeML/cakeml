@@ -716,10 +716,17 @@ Proof
 QED
 
 Theorem cut_env_fromList_sing:
-   cut_env (fromList [()]) (insert 0 (Loc l1 l2) LN) =
+   cut_env (FEMPTY |+ (0,())) (insert 0 (Loc l1 l2) LN) =
     SOME (insert 0 (Loc l1 l2) LN)
 Proof
-  EVAL_TAC
+  simp [cut_env_def] \\ EVAL_TAC
+QED
+
+Theorem cut_envs_sing[local]:
+  cut_envs (FEMPTY |+ (0,()),FEMPTY) (insert 0 (Loc l1 l2) LN) =
+  SOME (LS (Loc l1 l2),LN)
+Proof
+  simp [wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def] \\ EVAL_TAC
 QED
 
 Theorem single_div_pre_IMP_single_div_full:
@@ -845,7 +852,7 @@ Proof
   \\ imp_res_tac state_rel_arch_width
   \\ fs [state_rel_thm,code_rel_def,stubs_def,stubs_md_def,MAP_MAP_o,o_DEF]
   \\ fs [EVAL ``LongDiv_location``,div_location_def]
-  \\ qpat_abbrev_tac `x = cut_envs (LS (),LN) _`
+  \\ qpat_abbrev_tac `x = cut_envs (FEMPTY |+ (0,()),FEMPTY) _`
   \\ `x = SOME (insert 0 ret_val LN,LN)` by
     (unabbrev_all_tac
      \\ gvs [wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def]
@@ -932,7 +939,7 @@ Theorem Replicate_code_alt_thm:
       2 * n < dimword (:'a) /\
       n < r.clock ==>
       ?max.
-        evaluate (Call (SOME ([0],(fromList [()],LN),Skip,l1,l2))
+        evaluate (Call (SOME ([0],(FEMPTY |+ (0,()),FEMPTY),Skip,l1,l2))
                     (SOME Replicate_location) [a2;a3;a4;0] NONE,r) =
         (NONE,
          r with <| memory := m1 ; clock := r.clock - n - 1;
@@ -943,7 +950,6 @@ Proof
   rw [] \\ fs [wordSemTheory.evaluate_def]
   \\ simp [wordSemTheory.get_vars_def,wordSemTheory.bad_dest_args_def,
         wordSemTheory.find_code_def,wordSemTheory.add_ret_loc_def]
-  \\ fs [EVAL ``sptree$fromList [()]``]
   \\ fs [wordSemTheory.cut_env_def,wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def,
          wordSemTheory.get_var_def,domain_lookup]
   \\ rw [] \\ simp [Replicate_code_def]
@@ -957,7 +963,7 @@ Proof
          word_exp_rw,bytes_in_word_def,fromList2_def,
          asmTheory.word_cmp_def,wordSemTheory.dec_clock_def]
   \\ fs [store_list_def,bytes_in_word_def,REPLICATE]
-  \\ `inter r.locals (LS ()) = insert 0 ret_val LN` by
+  \\ `inter r.locals (insert 0 () LN) = insert 0 ret_val LN` by
     (fs [spt_eq_thm,wf_insert,wf_def]
      \\ fs [lookup_inter,lookup_def,lookup_insert]
      \\ rw [] \\ every_case_tac \\ fs [])
@@ -1087,7 +1093,7 @@ Proof
    (unabbrev_all_tac
     \\ fs [wordSemTheory.set_var_def,state_rel_insert_1,state_rel_set_store_Temp]
     \\ NO_TAC)
-  \\ `dataSem$cut_env (fromList [(); (); ()]) s.locals = SOME
+  \\ `dataSem$cut_env (FEMPTY |+ (0,()) |+ (1,()) |+ (2,())) s.locals = SOME
          (fromList [Number i; Number j; Number (&op_index)])` by
    (fs [cut_env_def,SUBSET_DEF,domain_lookup,fromList_def,
         lookup_insert,lookup_def] \\ strip_tac \\ rw []
@@ -1309,8 +1315,7 @@ Proof
   \\ asm_rewrite_tac []
   \\ Cases_on `word_bignum$compile (dimindex(:α)) Bignum_location 2 1 (Bignum_location + 1,[]) mc_iop_code`
   \\ PairCases_on `r`
-  \\ simp_tac (srw_ss())[APPEND,EVERY_DEF,EVAL ``domain (fromList [()]) = ∅``,
-                         EVAL “cut_envs (fromList [()],LN) (insert 0 (Loc l1 l2) LN)”]
+  \\ simp_tac (srw_ss())[APPEND,EVERY_DEF,cut_envs_sing]
   \\ strip_tac
   \\ `il + (jl + 1) < dimword (:α) DIV 8` by
         (imp_res_tac LESS_TRANS \\ fs [])

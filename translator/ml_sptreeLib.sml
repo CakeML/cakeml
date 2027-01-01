@@ -188,7 +188,8 @@ fun prove_EqualityType ty = let
 
 fun add_fmap rep_ty aux_defs defs ops_thm eq_thm = let
   val _ = translate_consts [] (map const_for
-            ["lookup","insert","delete","union","difference","toSortedAList"])
+            ["lookup","insert","delete","union","difference","inter",
+             "toSortedAList"])
   val _ = app (ignore o cml_trans) aux_defs
   val fmap_v_thms = map2 MATCH_MP (CONJUNCTS ops_thm) (map cml_trans defs)
   val fmap_inv = hd fmap_v_thms |> concl |> rator |> rator
@@ -209,7 +210,7 @@ fun define_num_fmap_v () = let
   val v_ty = snd (dom_rng (type_of a_v))
   val k_v = mk_var("k_v", numSyntax.num --> v_ty)
   val m = mk_var("m", fmap_ty)
-  val fmap_to_spt_tm = prim_mk_const {Thy = "ml_sptree", Name = "fmap_to_spt"}
+  val fmap_to_spt_tm = prim_mk_const {Thy = "misc", Name = "fmap_to_spt"}
   val NUM_FMAP_v = mk_var("NUM_FMAP_v",
     type_of k_v --> type_of a_v --> fmap_ty --> v_ty)
   val def = new_definition("NUM_FMAP_v_def",
@@ -230,19 +231,21 @@ fun add_num_fmap () =
   (add_fmap “:'a spt” []
      [num_fmap_empty_def, num_fmap_lookup_def, num_fmap_update_def,
       num_fmap_delete_def, num_fmap_union_def, num_fmap_diff_def,
-      num_fmap_to_alist_def]
+      num_fmap_inter_def, num_fmap_to_alist_def]
      num_fmap_ops EqualityType_num_fmap;
+   ignore (add_user_proved_v_thm
+     (MATCH_MP num_fmap_to_spt_thm (cml_trans num_fmap_to_spt_def)));
    ignore (define_num_fmap_v ()));
 
 fun translate_num_fmap_const def = let
   val c = def |> concl |> lhs
   val (_,val_ty) = finite_mapSyntax.dest_fmap_ty (type_of c)
   val fmap_to_spt_tm =
-    mk_thy_const {Thy = "ml_sptree", Name = "fmap_to_spt",
+    mk_thy_const {Thy = "misc", Name = "fmap_to_spt",
                   Ty = type_of c --> mk_thy_type {Thy = "sptree", Tyop = "spt",
                                                   Args = [val_ty]}}
   val lemma = mk_comb (fmap_to_spt_tm, c)
-    |> (RAND_CONV (REWR_CONV def) THENC REWRITE_CONV [fmap_to_spt_thm]
+    |> (RAND_CONV (REWR_CONV def) THENC REWRITE_CONV [miscTheory.fmap_to_spt_thm]
         THENC computeLib.EVAL_CONV)
   val spt_name = fst (dest_const c) ^ "_spt"
   val spt_tm = lemma |> concl |> rhs
@@ -257,7 +260,7 @@ fun add_int_fmap () =
     [int_fmap_nonneg_alist_def, int_fmap_add_neg_alist_def]
     [int_fmap_empty_def, int_fmap_lookup_def, int_fmap_update_def,
      int_fmap_delete_def, int_fmap_union_def, int_fmap_diff_def,
-     int_fmap_to_alist_def]
+     int_fmap_inter_def, int_fmap_to_alist_def]
     int_fmap_ops EqualityType_int_fmap;
 
 end

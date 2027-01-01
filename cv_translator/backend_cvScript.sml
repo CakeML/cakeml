@@ -258,20 +258,6 @@ Proof
            lookup_fromAList]
 QED
 
-Definition num_alist_to_fmap_def:
-  num_alist_to_fmap [] = FEMPTY /\
-  num_alist_to_fmap ((n:num,x)::xs) = num_alist_to_fmap xs |+ (n,x)
-End
-
-val _ = cv_trans num_alist_to_fmap_def;
-
-Theorem alist_to_fmap_num[cv_inline]:
-  alist_to_fmap = num_alist_to_fmap
-Proof
-  simp [FUN_EQ_THM] \\ Induct
-  \\ simp [num_alist_to_fmap_def, FORALL_PROD]
-QED
-
 val _ = cv_auto_trans (num_list_enc_decTheory.num_unit_fmap_enc_def
                          |> SIMP_RULE std_ss [FUN_EQ_THM]);
 

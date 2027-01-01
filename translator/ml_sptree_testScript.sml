@@ -1,6 +1,6 @@
 (*
-  Tests for ml_sptreeLib: turning finite maps that have :num or :int as the key
-  type into sorted association lists.
+  Tests for ml_sptreeLib: finite maps that have :num or :int as the key type,
+  e.g. turning them into sorted association lists.
 *)
 Theory ml_sptree_test
 Ancestors
@@ -83,6 +83,21 @@ End
 val _ = cml_trans LENGTH;
 val _ = cml_trans mixed_def;
 
+(* intersection, and conversion to sptree *)
+
+Definition num_inter_def:
+  num_inter (m : num |-> 'a) (n : num |-> 'b) = fmap_to_spt (FINTER m n)
+End
+
+val _ = cml_trans num_inter_def;
+
+Definition int_inter_def:
+  int_inter (m : int |-> 'a) (n : int |-> 'b) =
+    fmap_to_sorted_alist int_cmp (FINTER m n)
+End
+
+val _ = cml_trans int_inter_def;
+
 (* values that do not support equality tests *)
 
 Definition apply_all_def:
@@ -124,6 +139,23 @@ Proof
   \\ rpt $ irule_at Any (fetch_v_fun “:'a list” |> snd |> hd)
   \\ simp [ml_translatorTheory.IsTypeRep_NUM_BOOL]
 QED
+
+(* pattern matching on constructors that have finite maps as arguments *)
+
+val _ = patternMatchesSyntax.temp_enable_pmatch();
+
+Datatype:
+  test_prog = Skip | Call (num option) (num + num) (num |-> unit)
+End
+
+Definition dest_call_def:
+  dest_call p =
+    pmatch p of
+    | Call NONE (INL n) live => SOME (n,live)
+    | _ => NONE
+End
+
+val _ = cml_trans dest_call_def;
 
 (*----------------------------------------------------------------------*
    Evaluation of the functions that implement fmap_to_sorted_alist

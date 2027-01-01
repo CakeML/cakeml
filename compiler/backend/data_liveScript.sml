@@ -114,44 +114,44 @@ QED
 
 Definition compile_def:
   (compile Skip live = (Skip,live)) /\
-  (compile (Return ns) live = (Return ns, list_insert ns LN)) /\
-  (compile (Raise n) live = (Raise n, insert n () LN)) /\
+  (compile (Return ns) live = (Return ns, fmap_list_insert ns FEMPTY)) /\
+  (compile (Raise n) live = (Raise n, FEMPTY |+ (n,()))) /\
   (compile (Move n1 n2) live =
-    (Move n1 n2, insert n2 () (delete n1 live))) /\
+    (Move n1 n2, (live \\ n1) |+ (n2,()))) /\
   (compile (Seq c1 c2) live =
      let (d2,l2) = compile c2 live in
      let (d1,l1) = compile c1 l2 in
        (Seq d1 d2, l1)) /\
   (compile Tick live = (Tick,live)) /\
   (compile (MakeSpace k names) live =
-     let l1 = inter names live in (MakeSpace k l1,l1)) /\
+     let l1 = FINTER names live in (MakeSpace k l1,l1)) /\
   (compile (Assign v op vs NONE) live =
-     if IS_NONE (lookup v live) /\ is_pure op then (Skip,live) else
-       let l1 = list_insert vs (delete v live) in
+     if IS_NONE (FLOOKUP live v) /\ is_pure op then (Skip,live) else
+       let l1 = fmap_list_insert vs (live \\ v) in
          (Assign v op vs NONE,l1)) /\
   (compile (Assign v op vs (SOME names)) live =
-     let l1 = inter names (delete v live) in
-       (Assign v op vs (SOME l1),list_insert vs l1)) /\
+     let l1 = FINTER names (live \\ v) in
+       (Assign v op vs (SOME l1),fmap_list_insert vs l1)) /\
   (compile (If n c2 c3) live =
      let (d3,l3) = compile c3 live in
      let (d2,l2) = compile c2 live in
-       (If n d2 d3, insert n () (union l2 l3))) /\
+       (If n d2 d3, FUNION l2 l3 |+ (n,()))) /\
   (compile (Force NONE loc src) live =
-     (Force NONE loc src,insert src () LN)) /\
+     (Force NONE loc src,FEMPTY |+ (src,()))) /\
   (compile (Force (SOME (n,names)) loc src) live =
-     let l1 = inter names (delete n live) in
-     let l2 = insert src () l1 in
+     let l1 = FINTER names (live \\ n) in
+     let l2 = l1 |+ (src,()) in
        (Force (SOME (n,l1)) loc src,l2)) /\
   (compile (Call NONE dest vs handler) live =
-     (Call NONE dest vs handler,list_to_num_set vs)) /\
+     (Call NONE dest vs handler,fmap_list_insert vs FEMPTY)) /\
   (compile (Call (SOME (ns,names)) dest vs NONE) live =
-     let l1 = inter names (list_delete ns live) in
-     let l2 = list_insert vs l1 in
+     let l1 = FINTER names (fmap_list_delete ns live) in
+     let l2 = fmap_list_insert vs l1 in
        (Call (SOME (ns,l1)) dest vs NONE,l2)) /\
   (compile (Call (SOME (ns,names)) dest vs (SOME (v,c))) live =
      let (d,l3) = compile c live in
-     let l0 = union (list_delete ns live) (delete v l3) in
-     let l1 = inter names l0 in
-     let l2 = list_insert vs l1 in
+     let l0 = FUNION (fmap_list_delete ns live) (l3 \\ v) in
+     let l1 = FINTER names l0 in
+     let l2 = fmap_list_insert vs l1 in
        (Call (SOME (ns,l1)) dest vs (SOME (v,d)),l2))
 End

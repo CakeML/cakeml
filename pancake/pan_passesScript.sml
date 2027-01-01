@@ -591,7 +591,7 @@ Definition loop_prog_to_display_def:
        separate_lines «seq» (MAP (loop_prog_to_display ns) xs))) /\
   (loop_prog_to_display ns (FFI nm n1 n2 n3 n4 ms) =
     Item NONE «ffi» (string_imp nm :: MAP num_to_display [n1; n2; n3; n4]
-        ++ [num_set_to_display ms])) ∧
+        ++ [num_fmap_to_display ms])) ∧
   (loop_prog_to_display ns (Raise n) = item_with_num «raise» n) ∧
   (loop_prog_to_display ns (Return ns0) = item_with_nums «return» ns0) ∧
   (loop_prog_to_display ns Tick = empty_item «tick») ∧
@@ -616,12 +616,12 @@ Definition loop_prog_to_display_def:
       [Tuple [asm_cmp_to_display cmp;
               num_to_display n;
               asm_reg_imm_to_display reg];
-       loop_prog_to_display ns p1; loop_prog_to_display ns p2; num_set_to_display ms]) ∧
+       loop_prog_to_display ns p1; loop_prog_to_display ns p2; num_fmap_to_display ms]) ∧
   (loop_prog_to_display ns (Loop ms1 p ms2) =
     Item NONE «loop»
-      [num_set_to_display ms1;
+      [num_fmap_to_display ms1;
        loop_prog_to_display ns p;
-       num_set_to_display ms2]) ∧
+       num_fmap_to_display ms2]) ∧
   (loop_prog_to_display ns (Mark prog) = Item NONE «mark»
     [loop_prog_to_display ns prog]) ∧
   (loop_prog_to_display ns (Store exp n) = Tuple
@@ -638,7 +638,7 @@ Definition loop_prog_to_display_def:
                 Item NONE «call»
                  [option_to_display (λn. String (attach_name ns (SOME n))) b;
                   list_to_display num_to_display c;
-                  num_set_to_display ms;
+                  num_fmap_to_display ms;
                   loop_prog_to_display_handler ns d]]) ∧
   (loop_prog_to_display_handler ns NONE = empty_item «no_handler») /\
   (loop_prog_to_display_handler ns (SOME (n1, p1, p2, ms)) =
@@ -647,12 +647,12 @@ Definition loop_prog_to_display_def:
          [num_to_display n1;
           loop_prog_to_display ns p1;
           loop_prog_to_display ns p2;
-          num_set_to_display ms]])
+          num_fmap_to_display ms]])
 Termination
   WF_REL_TAC ‘measure $ \x. case x of
         | INL (_,p) => loopLang$prog_size p
         | INR (_,p) => option_size (\(a,b,c,d).
-          a + prog_size b + prog_size c + spt_size one_size d
+          a + prog_size b + prog_size c
         ) p’
   \\ rw []
   \\ imp_res_tac MEM_append_loop_seqs \\ fs []

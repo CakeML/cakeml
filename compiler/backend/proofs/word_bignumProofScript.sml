@@ -1009,7 +1009,7 @@ Proof
      (simp [Once evaluate_def] \\ simp [Once evaluate_def]
       \\ `t1.clock <> 0` by fs [state_rel_def]
       \\ simp [get_vars_def,bad_dest_args_def,add_ret_loc_def,find_code_def]
-      \\ `wordSem$cut_envs (LS (),LN) t1.locals = SOME (insert 0 ret_val LN,LN)` by
+      \\ `wordSem$cut_envs (FEMPTY |+ (0,()),FEMPTY) t1.locals = SOME (insert 0 ret_val LN,LN)` by
        (fs [wordSemTheory.cut_envs_def,cut_names_def,
             domain_lookup,get_var_def]
        \\ fs [spt_eq_thm,wf_insert,wf_def,lookup_insert,
@@ -1060,7 +1060,7 @@ Proof
     \\ simp [Once evaluate_def] \\ simp [Once evaluate_def]
     \\ `t1.clock <> 0` by fs [state_rel_def]
     \\ simp [get_vars_def,bad_dest_args_def,add_ret_loc_def,find_code_def]
-    \\ `wordSem$cut_envs (LS (),LN) t1.locals = SOME (insert 0 ret_val LN,LN)` by
+    \\ `wordSem$cut_envs (FEMPTY |+ (0,()),FEMPTY) t1.locals = SOME (insert 0 ret_val LN,LN)` by
      (fs [wordSemTheory.cut_envs_def,cut_names_def,domain_lookup,get_var_def]
       \\ fs [spt_eq_thm,wf_insert,wf_def,lookup_insert,
              lookup_def,lookup_inter_alt] \\ NO_TAC) \\ fs []
@@ -1136,10 +1136,10 @@ Proof
       \\ imp_res_tac env_to_list_lookup_equiv
       \\ gvs[cut_envs_def,cut_names_def,AllCaseEqs()]
       \\ fs [EXTENSION,domain_lookup,ALOOKUP_toAList,
-          lookup_fromAList,lookup_inter]
+          lookup_fromAList,lookup_inter,FLOOKUP_fmap_list_insert]
       \\ gvs[AllCaseEqs()] \\
       rpt gen_tac \\ EQ_TAC \\ rpt strip_tac
-      \\ gvs[lookup_def])
+      \\ gvs[lookup_def,lookup_insert])
     \\ qmatch_goalsub_abbrev_tac `evaluate (_,t7)`
     \\ `EVERY2 (λn v. lookup (n+2) t7.locals = SOME (Word v)) save_regs vals` by
      (fs [cut_env_def] \\ rveq \\ unabbrev_all_tac

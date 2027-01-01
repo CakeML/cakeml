@@ -19,9 +19,13 @@ Definition adjust_set_def:
 End
 
 Theorem compiler_adjust_set[simp]:
-  data_to_word$adjust_set names = adjust_set names
+  fmap_to_spt (data_to_word$adjust_set names) = adjust_set (fmap_to_spt names) ∧
+  FDOM (data_to_word$adjust_set names) = domain (adjust_set (fmap_to_spt names)) ∧
+  FLOOKUP (data_to_word$adjust_set names) k =
+  lookup k (adjust_set (fmap_to_spt names))
 Proof
-  simp [data_to_wordTheory.adjust_set_def,adjust_set_def]
+  simp [data_to_wordTheory.adjust_set_def,adjust_set_def,domain_fromAList,
+        lookup_fromAList]
 QED
 
 val _ = augment_srw_ss [rewrites [data_to_wordTheory.arch_size]];
@@ -5032,7 +5036,7 @@ Proof
   \\ gvs [MEM_MAP,EXISTS_PROD]
   \\ rename [‘adjust_var a ∈ domain t.locals’]
   \\ gvs [MEM_toAList]
-  \\ gvs [domain_lookup]
+  \\ gvs [domain_lookup,FDOM_FLOOKUP]
   \\ first_x_assum drule \\ rw []
   \\ first_x_assum $ qspec_then ‘a’ mp_tac \\ gvs []
   \\ Cases_on ‘lookup (adjust_var a) t.locals’ \\ gvs []
@@ -5475,9 +5479,9 @@ QED
 
 Theorem cut_env_IMP_MEM:
    dataSem$cut_env s r = SOME x ==>
-    (IS_SOME (lookup n x) <=> IS_SOME (lookup n s))
+    (IS_SOME (lookup n x) <=> IS_SOME (FLOOKUP s n))
 Proof
-  full_simp_tac(srw_ss())[cut_env_def,SUBSET_DEF,domain_lookup]
+  full_simp_tac(srw_ss())[cut_env_def,SUBSET_DEF,domain_lookup,FDOM_FLOOKUP]
   \\ srw_tac[][] \\ full_simp_tac(srw_ss())[lookup_inter] \\ every_case_tac \\ full_simp_tac(srw_ss())[]
   \\ res_tac \\ full_simp_tac(srw_ss())[]
 QED
@@ -5494,26 +5498,26 @@ Proof
 QED
 
 Theorem cut_env_IMP_lookup_EQ:
-   dataSem$cut_env r y = SOME x /\ n IN domain r ==>
+   dataSem$cut_env r y = SOME x /\ n IN FDOM r ==>
     lookup n x = lookup n y
 Proof
-  fs [dataSemTheory.cut_env_def,SUBSET_DEF,domain_lookup]
+  fs [dataSemTheory.cut_env_def,SUBSET_DEF,domain_lookup,FDOM_FLOOKUP]
   \\ srw_tac[][] \\ fs [lookup_inter] \\ every_case_tac \\ fs []
 QED
 
 Theorem cut_env_res_IS_SOME_IMP:
    wordSem$cut_envs r x = SOME y /\ IS_SOME (lookup k (SND y)) ==>
-    IS_SOME (lookup k x) /\ IS_SOME (lookup k (SND r))
+    IS_SOME (lookup k x) /\ IS_SOME (FLOOKUP (SND r) k)
 Proof
   gvs [wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def,AllCaseEqs()]
   \\ rw [IS_SOME_EXISTS] \\ gvs [lookup_inter_alt,AllCaseEqs()]
-  \\ gvs [domain_lookup]
+  \\ gvs [domain_lookup,FDOM_FLOOKUP]
 QED
 
 Theorem adjust_var_cut_env_IMP_MEM:
    wordSem$cut_envs (adjust_sets s) r = SOME x ==>
     domain (SND x) SUBSET EVEN /\
-    (IS_SOME (lookup (adjust_var n) (SND x)) <=> IS_SOME (lookup n s))
+    (IS_SOME (lookup (adjust_var n) (SND x)) <=> IS_SOME (FLOOKUP s n))
 Proof
   gvs [wordSemTheory.cut_env_def,wordSemTheory.cut_envs_def,adjust_sets_def]
   \\ gvs [AllCaseEqs()] \\ strip_tac
@@ -5528,7 +5532,7 @@ Proof
     \\ gvs [adjust_var_def,IN_DEF]
     \\ gvs [EVEN_ADD]
     \\ gvs [EVEN_MULT])
-  \\ Cases_on ‘lookup n s’ \\ gvs []
+  \\ Cases_on ‘FLOOKUP s n’ \\ gvs []
   \\ qsuff_tac ‘adjust_var n ∈ domain r’
   >- (rw [domain_lookup] \\ gvs [])
   \\ gvs [SUBSET_DEF]
@@ -5648,7 +5652,7 @@ Proof
   \\ full_simp_tac(srw_ss())[unit_some_eq_IS_SOME,IS_SOME_ALOOKUP_EQ,MEM_MAP,EXISTS_PROD]
   \\ srw_tac[][adjust_var_11,adjust_var_DIV_2]
   \\ imp_res_tac MEM_toAList \\ full_simp_tac(srw_ss())[]
-  \\ full_simp_tac(srw_ss())[dataSemTheory.cut_env_def,SUBSET_DEF,domain_lookup]
+  \\ full_simp_tac(srw_ss())[dataSemTheory.cut_env_def,SUBSET_DEF,domain_lookup,FDOM_FLOOKUP]
   \\ res_tac \\ full_simp_tac(srw_ss())[MEM_toAList]
   \\ rpt var_eq_tac
   \\ imp_res_tac lookup_adjust_var_after_cut \\ gvs []
@@ -5955,15 +5959,15 @@ Proof
   \\ qexists_tac `q` \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
   THEN1
    (AP_TERM_TAC
-    \\ full_simp_tac(srw_ss())[FUN_EQ_THM,lookup_inter_alt,MEM_toAList,domain_lookup]
-    \\ full_simp_tac(srw_ss())[SUBSET_DEF,IN_DEF,domain_lookup] \\ srw_tac[][]
+    \\ full_simp_tac(srw_ss())[FUN_EQ_THM,lookup_inter_alt,MEM_toAList,domain_lookup,FDOM_FLOOKUP]
+    \\ full_simp_tac(srw_ss())[SUBSET_DEF,IN_DEF,domain_lookup,FDOM_FLOOKUP] \\ srw_tac[][]
     \\ imp_res_tac IMP_adjust_var
     \\ `lookup (adjust_var ((q - 2) DIV 2))
-           (adjust_set (inter s.locals names)) = NONE` by
+           (adjust_set (inter s.locals (fmap_to_spt names))) = NONE` by
      (simp [lookup_adjust_var_adjust_set_NONE,lookup_inter_alt]
-      \\ full_simp_tac(srw_ss())[domain_lookup]) \\ rev_full_simp_tac(srw_ss())[])
+      \\ full_simp_tac(srw_ss())[domain_lookup,FDOM_FLOOKUP]) \\ rev_full_simp_tac(srw_ss())[])
   \\ full_simp_tac(srw_ss())[MEM_toAList,lookup_inter_alt]
-  \\ full_simp_tac(srw_ss())[domain_lookup,unit_some_eq_IS_SOME,adjust_set_def,lookup_fromAList]
+  \\ full_simp_tac(srw_ss())[domain_lookup,FDOM_FLOOKUP,unit_some_eq_IS_SOME,adjust_set_def,lookup_fromAList]
   \\ rev_full_simp_tac(srw_ss())[IS_SOME_ALOOKUP_EQ,MEM_MAP] \\ srw_tac[][]
   \\ Cases_on `y'` \\ full_simp_tac(srw_ss())[] \\ srw_tac[][EXISTS_PROD,adjust_var_11]
   \\ full_simp_tac(srw_ss())[MEM_toAList,lookup_inter_alt]
@@ -7793,8 +7797,9 @@ Proof
          dataSemTheory.cut_env_def,wordSemTheory.cut_names_def]
     \\ pop_assum mp_tac
     \\ simp [IS_SOME_EXISTS,GSYM domain_lookup]
-    \\ simp [Once $ GSYM adjust_var_IN_adjust_set]
-    \\ gvs [SUBSET_DEF])
+    \\ strip_tac
+    \\ conj_asm2_tac >- gvs [SUBSET_DEF]
+    \\ simp [adjust_var_IN_adjust_set])
   \\ fs []
   \\ pop_assum mp_tac
   \\ match_mp_tac (METIS_PROVE [] ``x = y ==> f x ==> f y``)
@@ -7832,14 +7837,14 @@ Proof
   \\ gvs [wordSemTheory.cut_env_def,adjust_sets_def,
        wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def]
   \\ Cases_on ‘n = 0’ \\ gvs []
-  \\ ‘inter (insert n w t) (LS ()) = inter t (LS ())’ by
+  \\ ‘inter (insert n w t) (insert 0 () LN) = inter t (insert 0 () LN)’ by
         gvs [lookup_inter_alt,lookup_insert]
-  \\ ‘inter (insert n w t) (adjust_set names) =
-      inter t (adjust_set names)’ by
+  \\ ‘inter (insert n w t) (adjust_set (fmap_to_spt names)) =
+      inter t (adjust_set (fmap_to_spt names))’ by
        (gvs [lookup_inter_alt,lookup_insert] \\ rw [] \\ gvs []
         \\ imp_res_tac domain_adjust_set_EVEN \\ gvs [EVEN_ODD])
-  \\ ‘domain (adjust_set names) ⊆ n INSERT domain t ⇔
-      domain (adjust_set names) ⊆ domain t’ by
+  \\ ‘domain (adjust_set (fmap_to_spt names)) ⊆ n INSERT domain t ⇔
+      domain (adjust_set (fmap_to_spt names)) ⊆ domain t’ by
    (gvs [SUBSET_DEF]
     \\ rw [] \\ eq_tac \\ rw []
     \\ imp_res_tac domain_adjust_set_EVEN \\ gvs [EVEN_ODD]
@@ -7856,14 +7861,14 @@ Proof
   \\ gvs [wordSemTheory.cut_env_def,adjust_sets_def,
        wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def]
   \\ Cases_on ‘n = 0’ \\ gvs []
-  \\ ‘inter (insert n w t) (LS ()) = inter t (LS ())’ by
+  \\ ‘inter (insert n w t) (insert 0 () LN) = inter t (insert 0 () LN)’ by
         gvs [lookup_inter_alt,lookup_insert]
-  \\ ‘inter (insert n w t) (adjust_set names) =
-      inter t (adjust_set names)’ by
+  \\ ‘inter (insert n w t) (adjust_set (fmap_to_spt names)) =
+      inter t (adjust_set (fmap_to_spt names))’ by
        (gvs [lookup_inter_alt,lookup_insert] \\ rw [] \\ gvs []
         \\ imp_res_tac domain_adjust_set_EVEN \\ gvs [EVEN_ODD])
-  \\ ‘domain (adjust_set names) ⊆ n INSERT domain t ⇔
-      domain (adjust_set names) ⊆ domain t’ by
+  \\ ‘domain (adjust_set (fmap_to_spt names)) ⊆ n INSERT domain t ⇔
+      domain (adjust_set (fmap_to_spt names)) ⊆ domain t’ by
    (gvs [SUBSET_DEF]
     \\ rw [] \\ eq_tac \\ rw []
     \\ imp_res_tac domain_adjust_set_EVEN \\ gvs [EVEN_ODD]
@@ -7872,14 +7877,14 @@ Proof
 QED
 
 Theorem cut_names_insert_1_insert_1:
-  wordSem$cut_names (insert 1 () (adjust_set names)) (insert 1 w t) =
+  wordSem$cut_names (adjust_set names |+ (1,())) (insert 1 w t) =
   case wordSem$cut_names (adjust_set names) (t:'a num_map) of
   | NONE => NONE
   | SOME e => SOME $ insert 1 w e
 Proof
   fs [wordSemTheory.cut_names_def]
-  \\ ‘∀t. domain (adjust_set names) ⊆ 1 INSERT domain (t:'a num_map) ⇔
-          domain (adjust_set names) ⊆ domain t’ by
+  \\ ‘∀t. domain (adjust_set (fmap_to_spt names)) ⊆ 1 INSERT domain (t:'a num_map) ⇔
+          domain (adjust_set (fmap_to_spt names)) ⊆ domain t’ by
     (rw [] \\ eq_tac \\ rw [SUBSET_DEF]
      \\ res_tac \\ gvs [] \\ fs [domain_lookup,lookup_adjust_set])
   \\ fs [] \\ IF_CASES_TAC \\ fs []
@@ -7936,15 +7941,15 @@ Proof
 QED
 
 Theorem cut_env_insert_1:
-  cut_env (FST (adjust_sets names), insert 1 () (SND (adjust_sets names))) (insert 1 w t) =
+  cut_env (FST (adjust_sets names), SND (adjust_sets names) |+ (1,())) (insert 1 w t) =
   case cut_env (adjust_sets names) t of NONE => NONE | SOME v => SOME (insert 1 w v)
 Proof
   gvs [wordSemTheory.cut_env_def,wordSemTheory.cut_envs_def,adjust_sets_def]
-  \\ ‘cut_names (LS ()) (insert 1 w t) = cut_names (LS ()) t’ by
+  \\ ‘cut_names (FEMPTY |+ (0,())) (insert 1 w t) = cut_names (FEMPTY |+ (0,())) t’ by
     (rw [wordSemTheory.cut_names_def]
      \\ rw [lookup_inter_alt] \\ gvs [lookup_insert])
   \\ gvs []
-  \\ qsuff_tac ‘cut_names (insert 1 () (adjust_set names)) (insert 1 w t) =
+  \\ qsuff_tac ‘cut_names (adjust_set names |+ (1,())) (insert 1 w t) =
                 case cut_names (adjust_set names) t of
                 | NONE => NONE
                 | SOME r => SOME (insert 1 w r)’ \\ gvs []
@@ -7955,8 +7960,8 @@ Proof
       \\ rpt $ irule_at Any wf_union
       \\ imp_res_tac cut_names_imp_wf \\ gvs [])
   \\ gvs [wordSemTheory.cut_names_def]
-  \\ ‘domain (adjust_set names) ⊆ 1 INSERT domain t ⇔
-      domain (adjust_set names) ⊆ domain t’ by
+  \\ ‘domain (adjust_set (fmap_to_spt names)) ⊆ 1 INSERT domain t ⇔
+      domain (adjust_set (fmap_to_spt names)) ⊆ domain t’ by
    (eq_tac \\ gvs [SUBSET_DEF] \\ rw []
     \\ res_tac \\ gvs [NOT_1_domain])
   \\ gvs [] \\ IF_CASES_TAC \\ gvs []
@@ -8145,11 +8150,11 @@ QED
 Theorem AllocVar_thm_nary:
   !c l1 l2 s (t:('a,'c,'ffi) wordSem$state) locs args x' xa vals i limit q r.
     state_rel c l1 l2 s t NONE locs /\
-    dataSem$cut_env (sptree$list_insert args x') s.locals = SOME xa /\
+    dataSem$cut_env (fmap_list_insert args x') s.locals = SOME xa /\
     get_vars args s.locals = SOME vals /\
     get_var 1 t = SOME (Word (n2w (2 * i))) /\
     2 * i < dimword (:'a) /\
-    evaluate (AllocVar c limit (sptree$list_insert args x'), t) = (q,r) /\
+    evaluate (AllocVar c limit (fmap_list_insert args x'), t) = (q,r) /\
     limit < dimword (:'a) DIV 8 ==>
     (q = SOME (Halt 1w) ==>
        r.ffi = s.ffi) /\
@@ -8166,7 +8171,7 @@ Proof
   \\ `w2n (n2w (2 * i) : 'a word) DIV 2 = i` by
        (fs [] \\ qspecl_then [`2`,`i`] mp_tac MULT_DIV \\ fs [])
   \\ mp_tac (AllocVar_thm |> Q.INST
-       [`names`|->`sptree$list_insert args x'`,`x`|->`xa`,`w`|->`n2w (2 * i)`])
+       [`names`|->`fmap_list_insert args x'`,`x`|->`xa`,`w`|->`n2w (2 * i)`])
   \\ impl_tac THEN1 fs []
   \\ fs []
 QED

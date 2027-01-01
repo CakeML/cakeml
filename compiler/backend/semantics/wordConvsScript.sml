@@ -352,37 +352,6 @@ Definition full_inst_ok_less_def:
   (full_inst_ok_less c prog ⇔ T)
 End
 
-(*** All cutsets are well-formed ***)
-Definition wf_names_def:
-  wf_names t =
-    (wf (FST t) ∧ wf (SND t))
-End
-
-Definition wf_cutsets_def:
-  (wf_cutsets (Alloc n s) = wf_names s) ∧
-  (wf_cutsets (Install _ _ _ _ _ s) = wf_names s) ∧
-  (wf_cutsets (Call ret dest args h) =
-    (case ret of
-      NONE => T
-    | SOME (v,cutset,ret_handler,l1,l2) =>
-      wf_names cutset ∧
-      wf_cutsets ret_handler ∧
-      (case h of
-        NONE => T
-      | SOME (v,prog,l1,l2) =>
-        wf_cutsets prog))) ∧
-  (wf_cutsets (FFI x1 y1 x2 y2 z args) = wf_names args) ∧
-  (wf_cutsets (MustTerminate s) = wf_cutsets s) ∧
-  (wf_cutsets (Seq s1 s2) =
-    (wf_cutsets s1 ∧ wf_cutsets s2)) ∧
-  (wf_cutsets (Loop names p exit_names) ⇔
-    wf names ∧ wf exit_names ∧ wf_cutsets p) ∧
-  (wf_cutsets (If cmp r1 ri e2 e3) =
-    (wf_cutsets e2 ∧
-     wf_cutsets e3)) ∧
-  (wf_cutsets _ = T)
-End
-
 (*** Conventions for args to instructions ***)
 Definition inst_arg_convention_def:
   (inst_arg_convention (Arith (AddCarry r1 r2 r3 r4)) ⇔ r4 = 0) ∧
@@ -560,10 +529,10 @@ Definition not_created_subprogs_def:
     (case h of NONE => T | SOME (_, p, h1, _) =>
         P (wordLang$Call NONE NONE [] (SOME (0, Skip, h1, 0))) /\
         not_created_subprogs P p)) /\
-  not_created_subprogs P (Alloc _ _) = P (Alloc 0 (LN,LN)) /\
+  not_created_subprogs P (Alloc _ _) = P (Alloc 0 (FEMPTY,FEMPTY)) /\
   not_created_subprogs P (LocValue _ l) = P (LocValue 0 l) /\
   not_created_subprogs P (ShareInst _ _ _) = P (ShareInst ARB 0 (Var 0)) /\
-  not_created_subprogs P (Install _ _ _ _ _ _) = P (Install 0 0 0 0 0 (LN,LN)) /\
+  not_created_subprogs P (Install _ _ _ _ _ _) = P (Install 0 0 0 0 0 (FEMPTY,FEMPTY)) /\
   not_created_subprogs P (PtrEq _ _ _ _ _) = P (wordLang$PtrEq 0 0 0 0 0) /\
   not_created_subprogs _ _ = T
 End
@@ -576,7 +545,7 @@ Theorem not_created_subprogs_P_def = not_created_subprogs_def
 
 (* no_alloc specialisation *)
 
-val no_alloc_P = ``((<>) (Alloc 0 (LN,LN)))``
+val no_alloc_P = ``((<>) (Alloc 0 (FEMPTY,FEMPTY)))``
 
 Definition no_alloc_subprogs_def:
   no_alloc p = not_created_subprogs ^no_alloc_P p
@@ -586,7 +555,7 @@ Theorem no_alloc_def = not_created_subprogs_P_def
   |> ISPEC no_alloc_P
   |> REWRITE_RULE [GSYM no_alloc_subprogs_def]
 
-val no_install_P = ``((<>) (Install 0 0 0 0 0 (LN,LN)))``
+val no_install_P = ``((<>) (Install 0 0 0 0 0 (FEMPTY,FEMPTY)))``
 
 Definition no_install_subprogs_def:
   no_install p = not_created_subprogs ^no_install_P p

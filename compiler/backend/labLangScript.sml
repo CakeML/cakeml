@@ -57,7 +57,7 @@ End
    control to a label, only the registers in the cutset stay. NONE
    keeps all registers. *)
 Datatype:
-  block = Block (num option) ('i instr list) ('j term) (num_set option)
+  block = Block (num option) ('i instr list) ('j term) ((num |-> unit) option)
 End
 
 (* A program is a list of sections, of type ('i,'j) sec list. *)

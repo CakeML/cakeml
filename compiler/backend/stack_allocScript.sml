@@ -738,7 +738,7 @@ Definition word_gc_code_def:
 End
 
 Definition stubs_def:
-  stubs aw conf = [(gc_stub_location, Seq (word_gc_code aw conf) (Return 0 LN),
+  stubs aw conf = [(gc_stub_location, Seq (word_gc_code aw conf) (Return 0 FEMPTY),
                  Metadata «_GC» [Stub])]
 End
 
@@ -800,7 +800,7 @@ val comp_quotation = `
               let (q2,m) = comp n m p2 in
                 (Call (SOME (q1,lr,l1,l2)) dest (SOME (q2,k1,k2)) live,m))
     | Alloc k =>
-        (Call (SOME (Skip,0,n,m)) (INL gc_stub_location) NONE (insert k () LN),m+1)
+        (Call (SOME (Skip,0,n,m)) (INL gc_stub_location) NONE (FEMPTY |+ (k,())),m+1)
     | StoreConsts k1 k2 (SOME loc) =>
         (Call (SOME (Skip,0,n,m)) (INL loc) NONE (store_consts_live k2),m+1)
     | _ => (p,m) `

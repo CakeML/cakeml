@@ -128,9 +128,9 @@ Theorem optimise_correct:
 Proof
   fs[optimise_def] \\ REPEAT STRIP_TAC \\ Cases_on `evaluate (c,s)` \\ fs[]
   \\ qspecl_then [`c`,`s`] ASSUME_TAC data_liveProofTheory.compile_correct   \\ rfs []
-  \\ qspecl_then [`FST (compile c LN)`,`s`] (ASSUME_TAC o GSYM) simp_correct \\ rfs []
+  \\ qspecl_then [`FST (compile c FEMPTY)`,`s`] (ASSUME_TAC o GSYM) simp_correct \\ rfs []
   \\ pop_assum (ASSUME_TAC o GSYM)
-  \\ qspecl_then [`simp (FST (compile c LN)) Skip`,`s`] ASSUME_TAC data_spaceProofTheory.compile_correct
+  \\ qspecl_then [`simp (FST (compile c FEMPTY)) Skip`,`s`] ASSUME_TAC data_spaceProofTheory.compile_correct
   \\ rfs []
 QED
 
@@ -802,36 +802,6 @@ Proof
           state_rel_def, lookup_map, AllCaseEqs()]
 QED
 
-Theorem domain_list_insert2[local]:
-   domain (list_insert xs t) = set xs UNION domain t
-Proof
-ASM_SET_TAC[domain_list_insert]
-QED
-
-Theorem domain_list_to_num_set2[local]:
-   domain (list_to_num_set xs) = set xs
-Proof
-ASM_SET_TAC[domain_list_to_num_set]
-QED
-
-Theorem list_insert_list_to_num_set[simp,local]:
-  list_insert xs (list_to_num_set (xs ++ ys ++ zs)) =
-  list_to_num_set (xs ++ ys ++ zs)
-Proof
-  DEP_REWRITE_TAC [spt_eq_thm] >>
-  CONJ_TAC >- (simp[] >>
-   `!xs A. wf A ==> wf (list_insert xs A)` by
-     (Induct_on `xs` >> rw[list_insert_def] >>
-      metis_tac[wf_insert ]) >> fs[]) >>
-  rw[] >>
-  qmatch_goalsub_abbrev_tac `lookup n A = lookup n B` >>
-  Cases_on `lookup n A` >>
-  Cases_on `lookup n B` >>
-  fs[] >> UNABBREV_ALL_TAC >>
-  MAP_EVERY imp_res_tac [lookup_NONE_domain ,domain_lookup] >>
-  fs[domain_list_insert2,domain_list_to_num_set2] >> metis_tac[]
-QED
-
 Theorem state_rel_do_app_FFI_err[local]:
   ∀i z r t x.
     state_rel r t ∧
@@ -1199,9 +1169,9 @@ Resume compile_correct[Op]:
     \\ Cases_on `pres`
     \\ FULL_SIMP_TAC (srw_ss()) []
     THEN1 (SRW_TAC [] [evaluate_def])
-    \\ `domain (list_to_num_set (REVERSE vs ++ live ++ corr)) SUBSET
+    \\ `FDOM (fmap_list_insert (REVERSE vs ++ live ++ corr) FEMPTY) SUBSET
         domain (map data_to_bvi_v t2.locals)` by
-      (fs [SUBSET_DEF,domain_lookup,lookup_list_to_num_set,EVERY_MEM]
+      (fs [SUBSET_DEF,domain_lookup,FLOOKUP_fmap_list_insert,EVERY_MEM]
        \\ rpt strip_tac \\ res_tac
        \\ fs [var_corr_def,get_var_def,lookup_map]
        \\ imp_res_tac LIST_REL_MEM_IMP \\ fs []
@@ -1209,19 +1179,18 @@ Resume compile_correct[Op]:
        \\ Cases_on `lookup live_index t1.locals` \\ fs []
        \\ res_tac \\ fs [])
     \\ full_simp_tac(srw_ss())[]
-    \\ Q.ABBREV_TAC `env1 = mk_wf (inter t2.locals (list_to_num_set (REVERSE vs++live++corr)))`
-    \\ Q.ABBREV_TAC `env2 = mk_wf (inter t2.locals (list_insert vs (list_to_num_set (REVERSE vs++live++corr))))`
+    \\ Q.ABBREV_TAC `env1 = mk_wf (inter t2.locals (fmap_to_spt (fmap_list_insert (REVERSE vs++live++corr) FEMPTY)))`
+    \\ Q.ABBREV_TAC `env2 = mk_wf (inter t2.locals (fmap_to_spt (fmap_list_insert vs (fmap_list_insert (REVERSE vs++live++corr) FEMPTY))))`
     \\ `var_corr (REVERSE a) (REVERSE vs) (map data_to_bvi_v env1)` by
       (UNABBREV_ALL_TAC
        \\ full_simp_tac(srw_ss())[var_corr_def,get_var_def,state_rel_def,
-                                  lookup_inter_EQ,lookup_list_to_num_set,lookup_map]
+                                  lookup_inter_EQ,FLOOKUP_fmap_list_insert,lookup_map]
        \\ Q.PAT_X_ASSUM `LIST_REL rrr xs1 xs2` MP_TAC
        \\ ONCE_REWRITE_TAC [LIST_REL_MEM]
        \\ full_simp_tac(srw_ss())[EVERY2_REVERSE] \\ NO_TAC)
     \\ `env2 = env1`
       by (UNABBREV_ALL_TAC \\
-      simp[spt_eq_thm,lookup_inter_alt,domain_list_insert2,
-       domain_list_to_num_set2,SF DISJ_ss])
+      simp[spt_eq_thm,lookup_inter_alt,SF DISJ_ss])
     \\ POP_ASSUM $ ASSUME_NAMED_TAC "ENV2=ENV1"
     \\ IMP_RES_TAC get_vars_thm
     \\ IMP_RES_TAC get_vars_lift_thm
@@ -1247,7 +1216,7 @@ Resume compile_correct[Op]:
         `do_app (FFI ffi_name) _ _ = Rerr (Rabort (Rffi_error ffi_error))`
       \\ `get_vars (REVERSE vs) t2.locals = SOME (REVERSE arg_values)` by
          (unabbrev_all_tac \\ imp_res_tac get_vars_inter \\ fs[])
-      \\ `cut_env (list_to_num_set (REVERSE vs ++ live ++ corr)) t2.locals = SOME env1` by
+      \\ `cut_env (fmap_list_insert (REVERSE vs ++ live ++ corr) FEMPTY) t2.locals = SOME env1` by
          (unabbrev_all_tac \\ fs[cut_env_def])
       \\ `do_app (FFI ffi_name) (REVERSE arg_values) (t2 with locals := env1) =
             Rerr (Rabort (Rffi_error ffi_error))` by
@@ -1338,14 +1307,14 @@ Resume compile_correct[Op]:
        >- ( simp[Abbr`env1`] \\ fs[lookup_inter_alt] )
        \\ conj_tac >- (
          fs[LIST_REL_EL_EQN]
-         \\ rw[Abbr`env1`,lookup_inter_EQ,lookup_list_to_num_set]
+         \\ rw[Abbr`env1`,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
          >- ( res_tac \\ fs[] )
          \\ METIS_TAC[MEM_EL] )
        \\ conj_tac >- (
          rw[Abbr`env1`,lookup_inter_alt] \\ res_tac \\ fs[] )
        \\ conj_tac >- (
          rw[Abbr`env1`,lookup_inter_alt]
-         \\ fs [domain_list_to_num_set])
+         \\ fs [])
        \\ reverse conj_tac >- (
          fs[compile_prog_def,compile_part_thm,Abbr`progs1`,data_to_bvi_v_def]
          \\ fs[markerTheory.Abbrev_def] )
@@ -1357,7 +1326,7 @@ Resume compile_correct[Op]:
       (fs [dataLangTheory.op_requires_names_def, dataLangTheory.op_space_reset_def]
        \\ fs [dataSemTheory.evaluate_def,cut_state_opt_def]
        \\ fs [cut_state_def,cut_env_def,domain_map]
-       \\ fs[domain_list_insert2,domain_list_to_num_set2]
+       \\ fs[]
        \\ fs [dataLangTheory.op_requires_names_def]
        \\ imp_res_tac get_vars_reverse \\ fs []
        \\ qpat_x_assum `bviSem$do_app _ _ _ = _` mp_tac
@@ -1392,22 +1361,22 @@ Resume compile_correct[Op]:
               \\ Q.MATCH_ASSUM_RENAME_TAC `l < LENGTH env`
               \\ IF_CASES_TAC \\ fs []
               \\ res_tac THEN1 (qpat_assum `EL l corr = n1` assume_tac \\ fs [])
-              \\ fs [domain_lookup,lookup_list_to_num_set]
+              \\ fs [domain_lookup,FLOOKUP_fmap_list_insert]
               \\ METIS_TAC [MEM_EL])
        THEN1 (
          qmatch_goalsub_rename_tac `local_index < n1 + 1`
          \\ Cases_on `local_index = n1` \\ full_simp_tac(srw_ss())[]
          \\ UNABBREV_ALL_TAC
-         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, lookup_list_to_num_set]
+         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, FLOOKUP_fmap_list_insert]
          \\ RES_TAC \\ DECIDE_TAC)
        THEN1 (
          qmatch_asmsub_rename_tac `lookup local_index t1.locals = SOME _`
          \\ `local_index <> n1` by
            (REPEAT STRIP_TAC \\ RES_TAC \\ full_simp_tac(srw_ss())[] \\ NO_TAC)
          \\ full_simp_tac(srw_ss())[] \\ UNABBREV_ALL_TAC
-         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, lookup_list_to_num_set]
+         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, FLOOKUP_fmap_list_insert]
          \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[]
-         \\ fs [lookup_list_to_num_set,domain_lookup])
+         \\ fs [FLOOKUP_fmap_list_insert,domain_lookup])
        THEN1 (POP_ASSUM MP_TAC \\ Cases_on `jump_exc t1` \\ full_simp_tac(srw_ss())[]
               \\ IMP_RES_TAC jump_exc_IMP
               \\ POP_ASSUM MP_TAC \\ POP_ASSUM MP_TAC
@@ -1416,7 +1385,7 @@ Resume compile_correct[Op]:
       (fs [dataLangTheory.op_requires_names_def, dataLangTheory.op_space_reset_def]
        \\ fs [dataSemTheory.evaluate_def,cut_state_opt_def]
        \\ fs [cut_state_def,cut_env_def,domain_map]
-       \\ fs[domain_list_insert2,domain_list_to_num_set2]
+       \\ fs[]
        \\ fs [dataLangTheory.op_requires_names_def]
        \\ imp_res_tac get_vars_reverse \\ fs []
        \\ qpat_x_assum `bviSem$do_app _ _ _ = _` mp_tac
@@ -1451,22 +1420,22 @@ Resume compile_correct[Op]:
               \\ Q.MATCH_ASSUM_RENAME_TAC `l < LENGTH env`
               \\ IF_CASES_TAC \\ fs []
               \\ res_tac THEN1 (qpat_assum `EL l corr = n1` assume_tac \\ fs [])
-              \\ fs [domain_lookup,lookup_list_to_num_set]
+              \\ fs [domain_lookup,FLOOKUP_fmap_list_insert]
               \\ METIS_TAC [MEM_EL])
        THEN1 (
          qmatch_goalsub_rename_tac `local_index < n1 + 1`
          \\ Cases_on `local_index = n1` \\ full_simp_tac(srw_ss())[]
          \\ UNABBREV_ALL_TAC
-         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, lookup_list_to_num_set]
+         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, FLOOKUP_fmap_list_insert]
          \\ RES_TAC \\ DECIDE_TAC)
        THEN1 (
          qmatch_asmsub_rename_tac `lookup local_index t1.locals = SOME _`
          \\ `local_index <> n1` by
            (REPEAT STRIP_TAC \\ RES_TAC \\ full_simp_tac(srw_ss())[] \\ NO_TAC)
          \\ full_simp_tac(srw_ss())[] \\ UNABBREV_ALL_TAC
-         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, lookup_list_to_num_set]
+         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, FLOOKUP_fmap_list_insert]
          \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[]
-         \\ fs [lookup_list_to_num_set,domain_lookup])
+         \\ fs [FLOOKUP_fmap_list_insert,domain_lookup])
        THEN1 (POP_ASSUM MP_TAC \\ Cases_on `jump_exc t1` \\ full_simp_tac(srw_ss())[]
               \\ IMP_RES_TAC jump_exc_IMP
               \\ POP_ASSUM MP_TAC \\ POP_ASSUM MP_TAC
@@ -1513,22 +1482,22 @@ Resume compile_correct[Op]:
               \\ Q.MATCH_ASSUM_RENAME_TAC `l < LENGTH env`
               \\ IF_CASES_TAC \\ fs []
               \\ res_tac THEN1 (qpat_assum `EL l corr = n1` assume_tac \\ fs [])
-              \\ fs [domain_lookup,lookup_list_to_num_set]
+              \\ fs [domain_lookup,FLOOKUP_fmap_list_insert]
               \\ METIS_TAC [MEM_EL])
        THEN1 (
          qmatch_goalsub_rename_tac `local_index < n1 + 1`
          \\ Cases_on `local_index = n1` \\ full_simp_tac(srw_ss())[]
          \\ UNABBREV_ALL_TAC
-         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, lookup_list_to_num_set]
+         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, FLOOKUP_fmap_list_insert]
          \\ RES_TAC \\ DECIDE_TAC)
        THEN1 (
          qmatch_asmsub_rename_tac `lookup local_index t1.locals = SOME _`
          \\ `local_index <> n1` by
            (REPEAT STRIP_TAC \\ RES_TAC \\ full_simp_tac(srw_ss())[] \\ NO_TAC)
          \\ full_simp_tac(srw_ss())[] \\ UNABBREV_ALL_TAC
-         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, lookup_list_to_num_set]
+         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, FLOOKUP_fmap_list_insert]
          \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[]
-         \\ fs [lookup_list_to_num_set,domain_lookup])
+         \\ fs [FLOOKUP_fmap_list_insert,domain_lookup])
        THEN1 (POP_ASSUM MP_TAC \\ Cases_on `jump_exc t1` \\ full_simp_tac(srw_ss())[]
               \\ IMP_RES_TAC jump_exc_IMP
               \\ POP_ASSUM MP_TAC \\ POP_ASSUM MP_TAC
@@ -1575,22 +1544,22 @@ Resume compile_correct[Op]:
               \\ Q.MATCH_ASSUM_RENAME_TAC `l < LENGTH env`
               \\ IF_CASES_TAC \\ fs []
               \\ res_tac THEN1 (qpat_assum `EL l corr = n1` assume_tac \\ fs [])
-              \\ fs [domain_lookup,lookup_list_to_num_set]
+              \\ fs [domain_lookup,FLOOKUP_fmap_list_insert]
               \\ METIS_TAC [MEM_EL])
        THEN1 (
          qmatch_goalsub_rename_tac `local_index < n1 + 1`
          \\ Cases_on `local_index = n1` \\ full_simp_tac(srw_ss())[]
          \\ UNABBREV_ALL_TAC
-         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, lookup_list_to_num_set]
+         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, FLOOKUP_fmap_list_insert]
          \\ RES_TAC \\ DECIDE_TAC)
        THEN1 (
          qmatch_asmsub_rename_tac `lookup local_index t1.locals = SOME _`
          \\ `local_index <> n1` by
            (REPEAT STRIP_TAC \\ RES_TAC \\ full_simp_tac(srw_ss())[] \\ NO_TAC)
          \\ full_simp_tac(srw_ss())[] \\ UNABBREV_ALL_TAC
-         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, lookup_list_to_num_set]
+         \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ, FLOOKUP_fmap_list_insert]
          \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[]
-         \\ fs [lookup_list_to_num_set,domain_lookup])
+         \\ fs [FLOOKUP_fmap_list_insert,domain_lookup])
        THEN1 (POP_ASSUM MP_TAC \\ Cases_on `jump_exc t1` \\ full_simp_tac(srw_ss())[]
               \\ IMP_RES_TAC jump_exc_IMP
               \\ POP_ASSUM MP_TAC \\ POP_ASSUM MP_TAC
@@ -1634,13 +1603,13 @@ Resume compile_correct[Op]:
        \\ fs[] \\ rveq
        \\ conj_tac >- (
          fs[LIST_REL_EL_EQN]
-         \\ rw[Abbr`env1`,lookup_inter_EQ,lookup_list_to_num_set]
+         \\ rw[Abbr`env1`,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
          \\ METIS_TAC[MEM_EL,prim_recTheory.LESS_REFL] )
        \\ conj_tac >- (
-         rw[Abbr`env1`,lookup_inter_EQ,lookup_list_to_num_set]
+         rw[Abbr`env1`,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
          \\ res_tac \\ fs[] )
        \\ conj_tac >- (
-         fs[Abbr`env1`,lookup_inter_EQ,lookup_list_to_num_set]
+         fs[Abbr`env1`,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
          \\ METIS_TAC[prim_recTheory.LESS_REFL] )
        \\ rw[] \\ res_tac
        \\ fs[jump_exc_def]
@@ -1685,13 +1654,13 @@ Resume compile_correct[Op]:
        \\ fs[] \\ rveq
        \\ conj_tac >- (
          fs[LIST_REL_EL_EQN]
-         \\ rw[Abbr`env1`,lookup_inter_EQ,lookup_list_to_num_set]
+         \\ rw[Abbr`env1`,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
          \\ METIS_TAC[MEM_EL,prim_recTheory.LESS_REFL] )
        \\ conj_tac >- (
-         rw[Abbr`env1`,lookup_inter_EQ,lookup_list_to_num_set]
+         rw[Abbr`env1`,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
          \\ res_tac \\ fs[] )
        \\ conj_tac >- (
-         fs[Abbr`env1`,lookup_inter_EQ,lookup_list_to_num_set]
+         fs[Abbr`env1`,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
          \\ METIS_TAC[prim_recTheory.LESS_REFL] )
        \\ rw[] \\ res_tac
        \\ fs[jump_exc_def]
@@ -1736,13 +1705,13 @@ Resume compile_correct[Op]:
        \\ fs[] \\ rveq
        \\ conj_tac >- (
          fs[LIST_REL_EL_EQN]
-         \\ rw[Abbr`env1`,lookup_inter_EQ,lookup_list_to_num_set]
+         \\ rw[Abbr`env1`,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
          \\ METIS_TAC[MEM_EL,prim_recTheory.LESS_REFL] )
        \\ conj_tac >- (
-         rw[Abbr`env1`,lookup_inter_EQ,lookup_list_to_num_set]
+         rw[Abbr`env1`,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
          \\ res_tac \\ fs[] )
        \\ conj_tac >- (
-         fs[Abbr`env1`,lookup_inter_EQ,lookup_list_to_num_set]
+         fs[Abbr`env1`,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
          \\ METIS_TAC[prim_recTheory.LESS_REFL] )
        \\ rw[] \\ res_tac
        \\ fs[jump_exc_def]
@@ -1806,14 +1775,14 @@ Resume compile_correct[Op]:
                 `lookup (EL l corr) t2.locals = SOME retained_value`
               \\ qpat_x_assum `!v. _ = SOME v ==> _ <> data_to_bvi_v v`
                 (qspec_then `retained_value` assume_tac)
-              \\ rfs[lookup_inter_EQ,lookup_list_to_num_set]
+              \\ rfs[lookup_inter_EQ,FLOOKUP_fmap_list_insert]
               \\ full_simp_tac(srw_ss())[] \\ METIS_TAC [MEM_EL])
             THEN1 (
               qmatch_goalsub_rename_tac `local_index < n1 + 1`
               \\ pop_assum mp_tac \\
               Cases_on `local_index = n1` \\ full_simp_tac(srw_ss())[] \\ UNABBREV_ALL_TAC
               \\ rfs[lookup_insert,lookup_inter_EQ,
-                          lookup_list_to_num_set]
+                          FLOOKUP_fmap_list_insert]
               \\ simp[SF CONJ_ss]
               \\ DISCH_THEN (CONJUNCTS_THEN ASSUME_TAC)
               \\ RES_TAC \\ DECIDE_TAC)
@@ -1824,7 +1793,7 @@ Resume compile_correct[Op]:
                 \\ full_simp_tac(srw_ss())[] \\ NO_TAC)
               \\ full_simp_tac(srw_ss())[] \\ UNABBREV_ALL_TAC
               \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ,
-                                         lookup_list_to_num_set]
+                                         FLOOKUP_fmap_list_insert]
               \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[])
             THEN1 (
               POP_ASSUM MP_TAC \\ Cases_on `jump_exc t1` \\ full_simp_tac(srw_ss())[]
@@ -1871,13 +1840,13 @@ Resume compile_correct[Op]:
               `lookup (EL l1 corr) t2.locals = SOME retained_value`
             \\ qpat_x_assum `!v. _ = SOME v ==> _ <> data_to_bvi_v v`
               (qspec_then `retained_value` assume_tac)
-            \\ rfs[lookup_inter_EQ,lookup_list_to_num_set]
+            \\ rfs[lookup_inter_EQ,FLOOKUP_fmap_list_insert]
             \\ full_simp_tac(srw_ss())[] \\ METIS_TAC [MEM_EL])
           THEN1 (
             qmatch_goalsub_rename_tac `local_index < n1 + 1`
             \\ Cases_on `local_index = n1` \\ full_simp_tac(srw_ss())[] \\ UNABBREV_ALL_TAC
             \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ,
-                                            lookup_list_to_num_set]
+                                            FLOOKUP_fmap_list_insert]
             \\ RES_TAC \\ DECIDE_TAC)
           THEN1 (
             qmatch_asmsub_rename_tac `lookup local_index t1.locals = SOME _`
@@ -1886,7 +1855,7 @@ Resume compile_correct[Op]:
               \\ full_simp_tac(srw_ss())[] \\ NO_TAC)
             \\ full_simp_tac(srw_ss())[] \\ UNABBREV_ALL_TAC
             \\ full_simp_tac(srw_ss())[lookup_insert,
-                                       lookup_inter_EQ,lookup_list_to_num_set]
+                                       lookup_inter_EQ,FLOOKUP_fmap_list_insert]
             \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[])
           THEN1 (
             POP_ASSUM MP_TAC \\ Cases_on `jump_exc t1` \\ full_simp_tac(srw_ss())[]
@@ -1928,18 +1897,18 @@ Resume compile_correct[Op]:
               `lookup (EL l1 corr) t2.locals = SOME retained_value`
             \\ qpat_x_assum `!v. _ = SOME v ==> _ <> data_to_bvi_v v`
               (qspec_then `retained_value` assume_tac)
-            \\ rfs[lookup_inter_EQ,lookup_list_to_num_set]
+            \\ rfs[lookup_inter_EQ,FLOOKUP_fmap_list_insert]
             \\ full_simp_tac(srw_ss())[] \\ METIS_TAC [MEM_EL])
           >- (
             qmatch_goalsub_rename_tac `local_index < n1 + 1`
             \\ Cases_on `local_index = n1` \\ full_simp_tac(srw_ss())[] \\ UNABBREV_ALL_TAC
-            \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ,lookup_list_to_num_set]
+            \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
             \\ RES_TAC \\ DECIDE_TAC)
           >- (
             qmatch_asmsub_rename_tac `lookup local_index t1.locals = SOME _`
             \\ `local_index <> n1` by (REPEAT STRIP_TAC \\ RES_TAC \\ full_simp_tac(srw_ss())[] \\ NO_TAC)
             \\ full_simp_tac(srw_ss())[] \\ UNABBREV_ALL_TAC
-            \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ,lookup_list_to_num_set]
+            \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_EQ,FLOOKUP_fmap_list_insert]
             \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[])
           >- (
             POP_ASSUM MP_TAC \\ Cases_on `jump_exc t1` \\ full_simp_tac(srw_ss())[]
@@ -1977,8 +1946,8 @@ Resume compile_correct[Force]:
       \\ Cases_on `tail` \\ gvs []
       >- gvs [state_rel_def, flush_state_def]
       \\ gvs [cut_env_def]
-      \\ `domain (list_to_num_set (live ++ corr)) ⊆ domain t1.locals` by (
-        gvs [SUBSET_DEF, domain_lookup, lookup_list_to_num_set]
+      \\ `FDOM (fmap_list_insert (live ++ corr) FEMPTY) ⊆ domain t1.locals` by (
+        gvs [SUBSET_DEF, domain_lookup, FLOOKUP_fmap_list_insert]
         \\ rw []
         >- (
           gvs [EVERY_EL, MEM_EL]
@@ -1988,15 +1957,14 @@ Resume compile_correct[Force]:
           gvs [MEM_EL]
           \\ first_x_assum drule \\ rw []
           \\ simp [SF SFY_ss]))
-      \\ gvs [set_var_def, state_rel_def, lookup_insert, lookup_inter_alt,
-              domain_list_to_num_set, lookup_map] \\ rw []
+      \\ gvs [set_var_def, state_rel_def, lookup_insert, lookup_inter_alt, lookup_map] \\ rw []
       >- (last_x_assum drule \\ rw [])
       >- gvs [MEM_EL]
       >- (
-        gvs [SUBSET_DEF, domain_list_to_num_set]
+        gvs [SUBSET_DEF]
         \\ rpt (first_x_assum $ qspec_then `k` assume_tac \\ gvs []))
       >- (
-        gvs [SUBSET_DEF, domain_list_to_num_set]
+        gvs [SUBSET_DEF]
         \\ rpt (first_x_assum $ qspec_then `k` assume_tac \\ gvs []))
       >- gvs [MEM_EL]
       >- gvs [MEM_EL]
@@ -2013,8 +1981,8 @@ Resume compile_correct[Force]:
       \\ Cases_on `tail` \\ gvs []
       >- gvs [state_rel_def]
       \\ gvs [cut_env_def]
-      \\ `domain (list_to_num_set (live ++ corr)) ⊆ domain t1.locals` by (
-        gvs [SUBSET_DEF, domain_lookup, lookup_list_to_num_set]
+      \\ `FDOM (fmap_list_insert (live ++ corr) FEMPTY) ⊆ domain t1.locals` by (
+        gvs [SUBSET_DEF, domain_lookup, FLOOKUP_fmap_list_insert]
         \\ rw []
         >- (
           gvs [EVERY_EL, MEM_EL]
@@ -2051,7 +2019,7 @@ Resume compile_correct[Force]:
     \\ Cases_on `e` \\ gvs [data_to_bvi_result_def])
     >- (last_x_assum $ qspecl_then [
       `call_env args' (push_env (inter t1.locals
-          (list_to_num_set (live ++ corr))) F (dec_clock t1))`,
+          (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY))) F (dec_clock t1))`,
       `LENGTH args'`, `COUNT_LIST (LENGTH args')`, `T`, `[]`] mp_tac
     \\ gvs [COUNT_LIST_GENLIST, dec_clock_def, bviSemTheory.dec_clock_def]
     \\ impl_tac
@@ -2060,8 +2028,8 @@ Resume compile_correct[Force]:
                 state_rel_def, jump_exc_def, AllCaseEqs(), LASTN_TL])
     \\ rw [] \\ gvs []
     \\ Cases_on `pres` \\ gvs [PULL_EXISTS]
-    \\ `domain (list_to_num_set (live ++ corr)) ⊆ domain t1.locals` by (
-      gvs [SUBSET_DEF, domain_lookup, lookup_list_to_num_set]
+    \\ `FDOM (fmap_list_insert (live ++ corr) FEMPTY) ⊆ domain t1.locals` by (
+      gvs [SUBSET_DEF, domain_lookup, FLOOKUP_fmap_list_insert]
       \\ rw []
       >- (
         gvs [EVERY_EL, MEM_EL]
@@ -2073,7 +2041,7 @@ Resume compile_correct[Force]:
         \\ simp [SF SFY_ss]))
     \\ gvs [cut_env_def, PULL_EXISTS, compile_exp_def, COUNT_LIST_GENLIST]
     \\ qspecl_then [`prog`,
-      `call_env args' (push_env (inter t1.locals (list_to_num_set (live ++ corr)))
+      `call_env args' (push_env (inter t1.locals (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY)))
                    F (t1 with clock := s.clock − 1))`]
                     assume_tac optimise_correct \\ gvs []
     \\ reverse $ Cases_on `x` \\ gvs []
@@ -2082,7 +2050,7 @@ Resume compile_correct[Force]:
     \\ Cases_on `a` \\ gvs []
     \\ `pop_env t2 =
        SOME (t2 with <| stack := t1.stack;
-                        locals := inter t1.locals (list_to_num_set (live ++ corr)) |>)`
+                        locals := inter t1.locals (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY)) |>)`
       by (Q.PAT_X_ASSUM `xx = t2.stack` (ASSUME_TAC o GSYM)
           \\ FULL_SIMP_TAC (srw_ss()) [call_env_def,push_env_def,flush_state_def,
                                        pop_env_def,dataSemTheory.dec_clock_def,bviSemTheory.dec_clock_def,
@@ -2091,12 +2059,15 @@ Resume compile_correct[Force]:
             lookup_map]
     \\ rw []
     >- (last_x_assum drule \\ rw [])
-    >- gvs [domain_list_to_num_set, MEM_EL]
+    >- gvs [MEM_EL]
     >- (
-      gvs [domain_list_to_num_set]
+      gvs []
       \\ rpt (first_x_assum $ qspec_then `k` assume_tac \\ gvs []))
-    >- gvs [domain_list_to_num_set]
-    >- gvs [domain_list_to_num_set]
+    >- (
+      gvs []
+      \\ rpt (first_x_assum $ qspec_then `k` assume_tac \\ gvs []))
+    >- gvs []
+    >- gvs []
     >- gvs [call_env_def, push_env_def]
     >- gvs [jump_exc_def, call_env_def, push_env_def, AllCaseEqs()])
     >- (gvs [compile_exp_def]
@@ -2117,7 +2088,7 @@ Resume compile_correct[Force]:
     \\ gvs [state_component_equality])
     >- (last_x_assum $ qspecl_then [
       `call_env args' (push_env (inter t1.locals
-          (list_to_num_set (live ++ corr))) F (dec_clock t1))`,
+          (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY))) F (dec_clock t1))`,
       `LENGTH args'`, `COUNT_LIST (LENGTH args')`, `T`, `[]`] mp_tac
     \\ gvs [COUNT_LIST_GENLIST, dec_clock_def, bviSemTheory.dec_clock_def]
     \\ impl_tac
@@ -2126,8 +2097,8 @@ Resume compile_correct[Force]:
                 state_rel_def, jump_exc_def, AllCaseEqs(), LASTN_TL])
     \\ rw [] \\ gvs []
     \\ Cases_on `pres` \\ gvs [PULL_EXISTS]
-    \\ `domain (list_to_num_set (live ++ corr)) ⊆ domain t1.locals` by (
-      gvs [SUBSET_DEF, domain_lookup, lookup_list_to_num_set]
+    \\ `FDOM (fmap_list_insert (live ++ corr) FEMPTY) ⊆ domain t1.locals` by (
+      gvs [SUBSET_DEF, domain_lookup, FLOOKUP_fmap_list_insert]
       \\ rw []
       >- (
         gvs [EVERY_EL, MEM_EL]
@@ -2139,7 +2110,7 @@ Resume compile_correct[Force]:
         \\ simp [SF SFY_ss]))
     \\ gvs [cut_env_def, PULL_EXISTS, compile_exp_def, COUNT_LIST_GENLIST]
     \\ qspecl_then [`prog`,
-      `call_env args' (push_env (inter t1.locals (list_to_num_set (live ++ corr)))
+      `call_env args' (push_env (inter t1.locals (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY)))
                    F (t1 with clock := s.clock − 1))`]
                     assume_tac optimise_correct \\ gvs []
     \\ gvs [state_rel_def, jump_exc_def, call_env_def, push_env_def,
@@ -2162,7 +2133,7 @@ Resume compile_correct[Force]:
     \\ gvs [state_rel_def, call_env_def, data_to_bvi_result_def])
     >- (last_x_assum $ qspecl_then [
       `call_env args' (push_env (inter t1.locals
-          (list_to_num_set (live ++ corr))) F (dec_clock t1))`,
+          (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY))) F (dec_clock t1))`,
       `LENGTH args'`, `COUNT_LIST (LENGTH args')`, `T`, `[]`] mp_tac
     \\ gvs [COUNT_LIST_GENLIST, dec_clock_def, bviSemTheory.dec_clock_def]
     \\ impl_tac
@@ -2171,8 +2142,8 @@ Resume compile_correct[Force]:
                 state_rel_def, jump_exc_def, AllCaseEqs(), LASTN_TL])
     \\ rw [] \\ gvs []
     \\ Cases_on `pres` \\ gvs [PULL_EXISTS]
-    \\ `domain (list_to_num_set (live ++ corr)) ⊆ domain t1.locals` by (
-      gvs [SUBSET_DEF, domain_lookup, lookup_list_to_num_set]
+    \\ `FDOM (fmap_list_insert (live ++ corr) FEMPTY) ⊆ domain t1.locals` by (
+      gvs [SUBSET_DEF, domain_lookup, FLOOKUP_fmap_list_insert]
       \\ rw []
       >- (
         gvs [EVERY_EL, MEM_EL]
@@ -2184,7 +2155,7 @@ Resume compile_correct[Force]:
         \\ simp [SF SFY_ss]))
     \\ gvs [cut_env_def, PULL_EXISTS, compile_exp_def, COUNT_LIST_GENLIST]
     \\ qspecl_then [`prog`,
-      `call_env args' (push_env (inter t1.locals (list_to_num_set (live ++ corr)))
+      `call_env args' (push_env (inter t1.locals (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY)))
                    F (t1 with clock := s.clock − 1))`]
                     assume_tac optimise_correct \\ gvs []
     \\ Cases_on `x` \\ gvs [data_to_bvi_result_def]
@@ -2218,8 +2189,8 @@ Resume compile_correct[Call]:
         \\ first_x_assum (first_assum o (mp_then Any assume_tac))
         \\ fs [] \\ rveq
         \\ FULL_SIMP_TAC (srw_ss()) [] \\ POP_ASSUM (K ALL_TAC)
-        \\ `domain (list_to_num_set (live ++ corr)) SUBSET domain t2.locals` by
-          (full_simp_tac(srw_ss())[SUBSET_DEF,domain_lookup,lookup_list_to_num_set,EVERY_MEM]
+        \\ `FDOM (fmap_list_insert (live ++ corr) FEMPTY) SUBSET domain t2.locals` by
+          (full_simp_tac(srw_ss())[SUBSET_DEF,domain_lookup,FLOOKUP_fmap_list_insert,EVERY_MEM]
            \\ REPEAT STRIP_TAC \\ RES_TAC THEN1
             (`lookup x t1.locals <> NONE` by METIS_TAC []
              \\ Cases_on `lookup x t1.locals` \\ full_simp_tac(srw_ss())[] \\ METIS_TAC [])
@@ -2273,7 +2244,7 @@ Resume compile_correct[Call]:
           \\ `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r) = (res,s2)` by
               (Cases_on `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks+1) r)`
                \\ gvs [AllCaseEqs()]) \\ full_simp_tac(srw_ss())[]
-          \\ Q.ABBREV_TAC `env2 = (inter t2.locals (list_to_num_set (live ++ corr)))`
+          \\ Q.ABBREV_TAC `env2 = (inter t2.locals (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY)))`
           \\ FIRST_X_ASSUM (qspecl_then
                             [`call_env args' (push_env env2 F (FUNPOW dec_clock (ticks + 1) t2))`,
                              `LENGTH args'`,
@@ -2343,7 +2314,7 @@ Resume compile_correct[Call]:
             \\ UNABBREV_ALL_TAC \\ full_simp_tac(srw_ss())[lookup_inter]
             \\ POP_ASSUM MP_TAC \\ full_simp_tac(srw_ss())[]
             \\ `MEM (EL l corr) corr` by METIS_TAC [MEM_EL]
-            \\ full_simp_tac(srw_ss())[lookup_list_to_num_set])
+            \\ full_simp_tac(srw_ss())[FLOOKUP_fmap_list_insert])
           THEN1
            (FULL_SIMP_TAC (srw_ss()) [var_corr_def,get_var_def,lookup_insert]
             \\ Cases_on `k = n1` \\ FULL_SIMP_TAC std_ss []
@@ -2354,8 +2325,8 @@ Resume compile_correct[Call]:
            (`lookup k t2.locals = SOME x` by
               (FIRST_X_ASSUM MATCH_MP_TAC \\ full_simp_tac(srw_ss())[])
             \\ UNABBREV_ALL_TAC \\ full_simp_tac(srw_ss())[lookup_inter,lookup_insert]
-            \\ `lookup k (list_to_num_set (live ++ corr)) = SOME ()` by
-              (full_simp_tac(srw_ss())[lookup_list_to_num_set]
+            \\ `FLOOKUP (fmap_list_insert (live ++ corr) FEMPTY) k = SOME ()` by
+              (full_simp_tac(srw_ss())[FLOOKUP_fmap_list_insert]
                \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[])
             \\ sg `k <> n1` \\ full_simp_tac(srw_ss())[] \\ CCONTR_TAC \\ full_simp_tac(srw_ss())[]
             \\ RES_TAC \\ FULL_SIMP_TAC std_ss [])
@@ -2390,8 +2361,8 @@ Resume compile_correct[Call]:
       \\ Q.MATCH_ASSUM_RENAME_TAC `find_code dest a r.code = SOME (args,exp)`
       \\ FULL_SIMP_TAC (srw_ss()) []
       \\ `t2.clock = r.clock` by FULL_SIMP_TAC std_ss [state_rel_def]
-      \\ `domain (list_to_num_set (live ++ corr)) SUBSET domain t2.locals` by
-        (full_simp_tac(srw_ss())[SUBSET_DEF,domain_lookup,lookup_list_to_num_set,EVERY_MEM]
+      \\ `FDOM (fmap_list_insert (live ++ corr) FEMPTY) SUBSET domain t2.locals` by
+        (full_simp_tac(srw_ss())[SUBSET_DEF,domain_lookup,FLOOKUP_fmap_list_insert,EVERY_MEM]
          \\ REPEAT STRIP_TAC \\ RES_TAC THEN1
           (Cases_on `lookup x' t1.locals` \\ full_simp_tac(srw_ss())[] \\ METIS_TAC [])
          \\ full_simp_tac(srw_ss())[var_corr_def,get_var_def]
@@ -2419,7 +2390,7 @@ Resume compile_correct[Call]:
           `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r) = (res4,r4)`
       \\ Cases_on `isException res4`
       >- (Cases_on `res4` \\ full_simp_tac(srw_ss())[LET_DEF] \\ full_simp_tac(srw_ss())[]
-        \\ Q.ABBREV_TAC `env2 = (inter t2.locals (list_to_num_set (live ++ corr)))`
+        \\ Q.ABBREV_TAC `env2 = (inter t2.locals (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY)))`
         \\ FIRST_X_ASSUM (qspecl_then
                           [`call_env args' (push_env env2 T (FUNPOW dec_clock (ticks+1) t2))`,
                            `LENGTH args'`,
@@ -2453,7 +2424,7 @@ Resume compile_correct[Call]:
           \\ full_simp_tac(srw_ss())[dataSemTheory.state_component_equality]
           \\ Q.PAT_X_ASSUM `env2 = t2'.locals` (ASSUME_TAC o GSYM) \\ full_simp_tac(srw_ss())[]
           \\ Q.UNABBREV_TAC `env2` \\ full_simp_tac(srw_ss())[lookup_inter_alt]
-          \\ full_simp_tac(srw_ss())[domain_lookup,lookup_list_to_num_set]
+          \\ full_simp_tac(srw_ss())[domain_lookup,FLOOKUP_fmap_list_insert]
           \\ REPEAT STRIP_TAC
           THEN1 (Cases_on `evaluate ([x],data_to_bvi_v z'::env,r4)` \\ gvs[])
           THEN1
@@ -2533,7 +2504,7 @@ Resume compile_correct[Call]:
                          LASTN_LENGTH_ID |> Q.SPEC `x::xs` |> RW [LENGTH,ADD1]]
                 \\ rw [state_component_equality]
                 \\ pop_assum (assume_tac o GSYM)
-                \\ fs [lookup_inter_alt,domain_lookup,lookup_list_to_num_set]
+                \\ fs [lookup_inter_alt,domain_lookup,FLOOKUP_fmap_list_insert]
                 \\ metis_tac [])
               \\ fs [jump_exc_NONE] \\ fs [jump_exc_def]
               \\ Cases_on `LASTN (r'.handler + 1) r'.stack` \\ fs []
@@ -2541,7 +2512,7 @@ Resume compile_correct[Call]:
             \\ Cases_on `evaluate ([x],data_to_bvi_v z'::env,r4)` \\ gvs [AllCaseEqs()])))))
       >- (`(res4,r4) = (res,s2)`
           by (Cases_on `res4` \\ gvs [AllCaseEqs()])
-        \\ Q.ABBREV_TAC `env2 = (inter t2.locals (list_to_num_set (live ++ corr)))`
+        \\ Q.ABBREV_TAC `env2 = (inter t2.locals (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY)))`
         \\ FIRST_X_ASSUM (qspecl_then
                           [`res4`,`r4`,
                            `call_env args' (push_env env2 T (FUNPOW dec_clock (ticks+1) t2))`,
@@ -2594,14 +2565,14 @@ Resume compile_correct[Call]:
           \\ full_simp_tac(srw_ss())[lookup_insert,lookup_inter_alt]
           \\ `k ≠ n2` by DECIDE_TAC
           \\ full_simp_tac(srw_ss())[]
-          \\ simp[AllCaseEqs()])
+          \\ rw [])
         >- (FULL_SIMP_TAC (srw_ss()) [var_corr_def,get_var_def,lookup_insert,lookup_map]
           \\ FULL_SIMP_TAC std_ss [listTheory.LIST_REL_EL_EQN]
           \\ REPEAT STRIP_TAC
           \\ Q.MATCH_ASSUM_RENAME_TAC `l < LENGTH env`
           \\ RES_TAC
           \\ UNABBREV_ALL_TAC \\ full_simp_tac(srw_ss())[lookup_inter_alt]
-          \\ full_simp_tac(srw_ss())[domain_lookup,lookup_list_to_num_set]
+          \\ full_simp_tac(srw_ss())[domain_lookup,FLOOKUP_fmap_list_insert]
           \\ `EL l corr ≠ n2` by
             (CCONTR_TAC>>fs[LIST_REL_EL_EQN]>>
              last_x_assum(qspec_then `l` assume_tac)>>
@@ -2618,7 +2589,7 @@ Resume compile_correct[Call]:
           \\ fs[])
         >- (FULL_SIMP_TAC (srw_ss()) [var_corr_def,get_var_def,lookup_insert]
           \\ UNABBREV_ALL_TAC \\ full_simp_tac(srw_ss())[lookup_inter_alt]
-          \\ full_simp_tac(srw_ss())[domain_lookup,lookup_list_to_num_set]
+          \\ full_simp_tac(srw_ss())[domain_lookup,FLOOKUP_fmap_list_insert]
           \\ `k ≠ n2` by
             (`n ≤ n2` by fs[]>>CCONTR_TAC>>fs[]>>res_tac>>fs[])
           \\ METIS_TAC [])
@@ -2660,8 +2631,8 @@ Resume compile_correct[LetCall]:
       \\ first_x_assum (first_assum o (mp_then Any assume_tac))
       \\ fs [] \\ rveq
       \\ FULL_SIMP_TAC (srw_ss()) [] \\ POP_ASSUM (K ALL_TAC)
-      \\ `domain (list_to_num_set (live ++ corr)) SUBSET domain t2.locals` by
-        (full_simp_tac(srw_ss())[SUBSET_DEF,domain_lookup,lookup_list_to_num_set,EVERY_MEM]
+      \\ `FDOM (fmap_list_insert (live ++ corr) FEMPTY) SUBSET domain t2.locals` by
+        (full_simp_tac(srw_ss())[SUBSET_DEF,domain_lookup,FLOOKUP_fmap_list_insert,EVERY_MEM]
          \\ REPEAT STRIP_TAC \\ RES_TAC THEN1
           (`lookup x t1.locals <> NONE` by METIS_TAC []
            \\ Cases_on `lookup x t1.locals` \\ full_simp_tac(srw_ss())[] \\ METIS_TAC [])
@@ -2732,8 +2703,8 @@ Resume compile_correct[LetCall]:
       \\ first_x_assum (first_assum o (mp_then Any assume_tac))
       \\ fs [] \\ rveq
       \\ FULL_SIMP_TAC (srw_ss()) [] \\ POP_ASSUM (K ALL_TAC)
-      \\ `domain (list_to_num_set (live ++ corr)) SUBSET domain t2.locals` by
-        (full_simp_tac(srw_ss())[SUBSET_DEF,domain_lookup,lookup_list_to_num_set,EVERY_MEM]
+      \\ `FDOM (fmap_list_insert (live ++ corr) FEMPTY) SUBSET domain t2.locals` by
+        (full_simp_tac(srw_ss())[SUBSET_DEF,domain_lookup,FLOOKUP_fmap_list_insert,EVERY_MEM]
          \\ REPEAT STRIP_TAC \\ RES_TAC THEN1
           (`lookup x t1.locals <> NONE` by METIS_TAC []
            \\ Cases_on `lookup x t1.locals` \\ full_simp_tac(srw_ss())[] \\ METIS_TAC [])
@@ -2753,7 +2724,7 @@ Resume compile_correct[LetCall]:
       \\ Q.MATCH_ASSUM_RENAME_TAC
            `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r) = (res4,r4)`
       \\ `res4 ≠ Rerr (Rabort Rtype_error)` by (Cases_on `res4` \\ gvs[AllCaseEqs()])
-      \\ Q.ABBREV_TAC `env2 = (inter t2.locals (list_to_num_set (live ++ corr)))`
+      \\ Q.ABBREV_TAC `env2 = (inter t2.locals (fmap_to_spt (fmap_list_insert (live ++ corr) FEMPTY)))`
       \\ qpat_x_assum `∀res' s2' t1' n' corr' tail' live'. _`
            (qspecl_then [`res4`,`r4`,
               `call_env args' (push_env env2 F (FUNPOW dec_clock (ticks+1) t2))`,
@@ -2832,7 +2803,7 @@ Resume compile_correct[LetCall]:
                    simp[ALOOKUP_NONE, MAP_ZIP, LENGTH_GENLIST]
               \\ simp[] \\ Q.UNABBREV_TAC `env2` \\ simp[lookup_inter_alt]
               \\ simp[lookup_fromAList]
-              \\ `k ∈ domain (list_to_num_set (live ++ corr))` by simp[domain_list_to_num_set]
+              \\ `k ∈ FDOM (fmap_list_insert (live ++ corr) FEMPTY)` by simp[]
               \\ simp[])
           \\ fs[var_corr_def, LIST_REL_EL_EQN] \\ rw[]
           \\ `MEM (EL n' corr) corr` by (simp[MEM_EL] \\ metis_tac[])
@@ -2848,7 +2819,7 @@ Resume compile_correct[LetCall]:
           \\ rw[] \\ first_x_assum irule \\ simp[])
           >- (Q.UNABBREV_TAC `t1d` \\ fs[set_vars_def] \\ fs[state_rel_def])
           >- (Q.UNABBREV_TAC `t1d` \\ simp[set_vars_def, EVERY_MEM] \\ Q.X_GEN_TAC `m` \\ strip_tac
-          \\ `m ∈ domain (list_to_num_set (live ++ corr))` by simp[domain_list_to_num_set, MEM_APPEND]
+          \\ `m ∈ FDOM (fmap_list_insert (live ++ corr) FEMPTY)` by simp[MEM_APPEND]
           \\ simp[lookup_union, lookup_fromAList]
           \\ Cases_on `ALOOKUP (ZIP (GENLIST (λi. i + n1) rets,a)) m` \\ simp[]
           \\ Q.UNABBREV_TAC `env2` \\ simp[lookup_inter_alt]
@@ -2879,8 +2850,7 @@ Resume compile_correct[LetCall]:
                   \\ `ALOOKUP (ZIP (GENLIST (λi. i + n1) (LENGTH a),a)) k = NONE` by
                        simp[ALOOKUP_NONE, MAP_ZIP, LENGTH_GENLIST]
                   \\ simp[] \\ Q.UNABBREV_TAC `env2` \\ simp[lookup_inter_alt]
-                  \\ `k ∈ domain (list_to_num_set (live ++ corr))` by
-                       (simp[domain_list_to_num_set, MEM_APPEND] \\ metis_tac[])
+                  \\ `MEM k live ∨ MEM k corr` by metis_tac[]
                   \\ simp[])
               >- (strip_tac \\ fs[jump_exc_def]
                   \\ Cases_on `LASTN (t2''.handler + 1) t2''.stack` \\ fs[] \\ Cases_on `h` \\ fs[]))

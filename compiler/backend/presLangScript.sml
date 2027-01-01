@@ -909,6 +909,10 @@ Definition num_set_to_display_def:
                      «}»]
 End
 
+Definition num_fmap_to_display_def:
+  num_fmap_to_display m = num_set_to_display (fmap_to_spt m)
+End
+
 Definition data_seqs_def:
   data_seqs z =
     case z of
@@ -941,21 +945,21 @@ Definition data_prog_to_display_def:
     | Call rets target args NONE => Item NONE «call»
         [option_to_display (\(x, y). Tuple
                 [list_to_display num_to_display x;
-                 num_set_to_display y]) rets;
+                 num_fmap_to_display y]) rets;
             String (attach_name ns target);
             list_to_display num_to_display args;
             empty_item «none»]
      | Call rets target args (SOME (v, handler)) => Item NONE «call»
         [option_to_display (\(x, y). Tuple
                 [list_to_display num_to_display x;
-                 num_set_to_display y]) rets;
+                 num_fmap_to_display y]) rets;
             String (attach_name ns target);
             list_to_display num_to_display args;
             Item NONE «some» [Tuple [num_to_display v;
                 data_prog_to_display k ns handler]]]
     | Force ret loc src => Item NONE «force»
         [option_to_display (\(x, y). Tuple
-                [num_to_display x; num_set_to_display y]) ret;
+                [num_to_display x; num_fmap_to_display y]) ret;
          num_to_display loc;
          num_to_display src]
     | Assign n op args n_set => Tuple
@@ -963,14 +967,14 @@ Definition data_prog_to_display_def:
          String «:=»;
          clos_op_to_display ns op;
             list_to_display num_to_display args;
-            option_to_display num_set_to_display n_set]
+            option_to_display num_fmap_to_display n_set]
     | Seq x y =>
         (let xs = append (Append (data_seqs x) (data_seqs y)) in
            separate_lines «seq» (data_prog_to_display_list k ns xs))
     | If n x y => Item NONE «if»
         [num_to_display n; data_prog_to_display k ns x; data_prog_to_display k ns y]
     | MakeSpace n ns => Item NONE «make_space»
-        [num_to_display n; num_set_to_display ns]
+        [num_to_display n; num_fmap_to_display ns]
     | Raise n => Item NONE «raise» [num_to_display n]
     | Return ns => Item NONE «return» [list_to_display num_to_display ns]
     | Tick => empty_item «tick»
@@ -1185,7 +1189,7 @@ Definition stack_prog_to_display_def:
                    [String (attach_name ns (SOME l1));
                     num_to_display l2;
                     stack_prog_to_display k ns p]);
-         num_set_to_display live] ∧
+         num_fmap_to_display live] ∧
    stack_prog_to_display (SUC k) ns (Seq x y) =
         (let xs = append (Append (stack_seqs x) (stack_seqs y)) in
            separate_lines «seq» (stack_prog_to_display_list k ns xs)) ∧
@@ -1198,13 +1202,13 @@ Definition stack_prog_to_display_def:
    stack_prog_to_display (SUC k) ns (JumpLower n1 n2 n3 live) =
      Item NONE «jump_lower»
        [num_to_display n1; num_to_display n2; num_to_display n3;
-        num_set_to_display live] ∧
+        num_fmap_to_display live] ∧
    stack_prog_to_display (SUC k) ns (Alloc n) = item_with_num «alloc» n ∧
    stack_prog_to_display (SUC k) ns (StoreConsts n1 n2 _) = item_with_nums «store_consts» [n1; n2] ∧
    stack_prog_to_display (SUC k) ns (Raise n live) =
-     Item NONE «raise» [num_to_display n; num_set_to_display live] ∧
+     Item NONE «raise» [num_to_display n; num_fmap_to_display live] ∧
    stack_prog_to_display (SUC k) ns (Return n live) =
-     Item NONE «return» [num_to_display n; num_set_to_display live] ∧
+     Item NONE «return» [num_to_display n; num_fmap_to_display live] ∧
    stack_prog_to_display (SUC k) ns (Break n) = item_with_num «break» n ∧
    stack_prog_to_display (SUC k) ns (Continue n) = item_with_num «continue» n ∧
    stack_prog_to_display (SUC k) ns (FFI nm cp cl ap al ra) = Item NONE «ffi»
@@ -1223,7 +1227,7 @@ Definition stack_prog_to_display_def:
      item_with_nums «data_buffer_write» [n1; n2] ∧
    stack_prog_to_display (SUC k) ns (RawCall n live) =
      Item NONE «raw_call»
-       [String (attach_name ns (SOME n)); num_set_to_display live] ∧
+       [String (attach_name ns (SOME n)); num_fmap_to_display live] ∧
    stack_prog_to_display (SUC k) ns (StackAlloc n) = item_with_num «stack_alloc» n ∧
    stack_prog_to_display (SUC k) ns (StackFree n) = item_with_num «stack_free» n ∧
    stack_prog_to_display (SUC k) ns (StackStore n m) =
@@ -1306,7 +1310,7 @@ Definition lab_block_to_display_def:
       [(case lo of NONE => empty_item «none» | SOME l => num_to_display l);
        List (MAP (lab_instr_to_display ns) body);
        lab_term_to_display ns t;
-       (case c of NONE => empty_item «keep_all» | SOME live => num_set_to_display live)]
+       (case c of NONE => empty_item «keep_all» | SOME live => num_fmap_to_display live)]
 End
 
 Definition lab_fun_to_display_def:
@@ -1364,8 +1368,8 @@ End
 
 Definition num_sets_to_display_def:
   num_sets_to_display (l,r) =
-    Tuple [num_set_to_display l;
-           num_set_to_display r]
+    Tuple [num_fmap_to_display l;
+           num_fmap_to_display r]
 End
 
 Definition word_prog_to_display_def:
@@ -1413,9 +1417,9 @@ Definition word_prog_to_display_def:
        word_prog_to_display k ns p1; word_prog_to_display k ns p2]) /\
   (word_prog_to_display (SUC k) ns (Loop ns1 p ns2) =
     Item NONE «Loop»
-      [num_set_to_display ns1;
+      [num_fmap_to_display ns1;
        word_prog_to_display k ns p;
-       num_set_to_display ns2]) /\
+       num_fmap_to_display ns2]) /\
   (word_prog_to_display (SUC k) ns (Alloc n ms) = Item NONE «alloc»
     [num_to_display n; num_sets_to_display ms]) /\
   (word_prog_to_display (SUC k) ns (StoreConsts a b c d ws) = Item NONE «store_consts»

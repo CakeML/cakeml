@@ -99,7 +99,7 @@ End
 Datatype:
   ablock = ABlock (num option) (('i instr # ('i,'j) icode # word8 list) list)
                   ('j term # ('i,'j) icode # word8 list # word8 list list)
-                  (num_set option)
+                  ((num |-> unit) option)
 End
 
 (* A section has padding before its first block, which keeps the

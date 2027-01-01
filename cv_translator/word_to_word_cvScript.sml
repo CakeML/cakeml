@@ -96,8 +96,10 @@ Theorem check_clash_tree'_eq = reg_allocTheory.check_clash_tree_def |> set_f
 Theorem apply_colour'_eq = word_allocTheory.apply_colour_def |> set_f
 Theorem apply_colour_inst'_eq = word_allocTheory.apply_colour_inst_def |> set_f
 Theorem apply_colour_imm'_eq = word_allocTheory.apply_colour_imm_def |> set_f
-Theorem apply_colour_nummap_key'_eq = word_allocTheory.apply_nummap_key_def |> set_f
-Theorem apply_colour_nummaps_key'_eq = word_allocTheory.apply_nummaps_key_def |> set_f
+Theorem apply_colour_nummap_key'_eq = word_allocTheory.apply_nummap_key_def
+  |> ISPEC tm |> set_f
+Theorem apply_colour_nummaps_key'_eq = word_allocTheory.apply_nummaps_key_def
+  |> ISPEC tm |> set_f
 Theorem apply_colour_exp'_eq =
   (CONJUNCTS word_allocTheory.apply_colour_exp_def @
    map (Q.ISPEC ‘apply_colour_exp' f’) (CONJUNCTS MAP))

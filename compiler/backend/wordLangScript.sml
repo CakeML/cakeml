@@ -22,7 +22,7 @@ End
 
 Overload ShiftN = “λsh e n. Shift sh e (Const (& n))”;
 
-Type cutsets = “:num_set # num_set” (* non-GCed cutset, GCed cutset *)
+Type cutsets = “:(num |-> unit) # (num |-> unit)” (* non-GCed cutset, GCed cutset *)
 
 Datatype:
   prog = Skip
@@ -41,7 +41,7 @@ Datatype:
               (* handler: varname, exception-handler code, labels l1,l2*)
        | Seq wordLang$prog wordLang$prog
        | If cmp num reg_imm wordLang$prog wordLang$prog
-       | Loop num_set wordLang$prog num_set
+       | Loop (num |-> unit) wordLang$prog (num |-> unit)
        | Alloc num cutsets
        | StoreConsts num num num num ((bool # int) list)
        | Raise num
@@ -123,8 +123,8 @@ End (*catchall*)
 
 Definition every_name_def:
   every_name P (t:cutsets) ⇔
-  EVERY P (MAP FST (toAList (FST t))) ∧
-  EVERY P (MAP FST (toAList (SND t)))
+  EVERY P (MAP FST (toAList (fmap_to_spt (FST t)))) ∧
+  EVERY P (MAP FST (toAList (fmap_to_spt (SND t))))
 End
 
 Definition every_var_def:
@@ -167,8 +167,8 @@ Definition every_var_def:
   (every_var bits P (Set n exp) = every_var_exp P exp) ∧
   (every_var bits P (ShareInst op num exp) = (P num /\ every_var_exp P exp)) /\
   (every_var bits P (wordLang$Loop names body exit_names) =
-    (EVERY P (MAP FST (toAList names)) ∧ every_var bits P body ∧
-     EVERY P (MAP FST (toAList exit_names)))) ∧
+    (EVERY P (MAP FST (toAList (fmap_to_spt names))) ∧ every_var bits P body ∧
+     EVERY P (MAP FST (toAList (fmap_to_spt exit_names))))) ∧
   (every_var bits P (PtrEq dst v1 v2 t f) = (P dst ∧ P v1 ∧ P v2)) ∧
   (every_var bits P p = T)
 End
@@ -246,7 +246,7 @@ End
 
 Definition cutsets_max_def[simp]:
   cutsets_max (c:cutsets) =
-    MAX (MAX_LIST (MAP FST (toAList (FST c)))) (MAX_LIST (MAP FST (toAList (SND c))))
+    MAX (MAX_LIST (MAP FST (toAList (fmap_to_spt (FST c))))) (MAX_LIST (MAP FST (toAList (fmap_to_spt (SND c)))))
 End
 
 Definition max_var_def:
@@ -291,9 +291,9 @@ Definition max_var_def:
   (max_var bits (Set n exp) = max_var_exp exp) ∧
   (max_var bits (ShareInst op num exp) = MAX num (max_var_exp exp)) /\
   (max_var bits (Loop names body exit_names) =
-    max3 (MAX_LIST (MAP FST (toAList names)))
+    max3 (MAX_LIST (MAP FST (toAList (fmap_to_spt names))))
          (max_var bits body)
-         (MAX_LIST (MAP FST (toAList exit_names)))) /\
+         (MAX_LIST (MAP FST (toAList (fmap_to_spt exit_names))))) /\
   (max_var bits (PtrEq dst v1 v2 t f) = MAX_LIST [dst;v1;v2]) /\
   (max_var bits p = 0)
 End

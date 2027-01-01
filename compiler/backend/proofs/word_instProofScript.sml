@@ -1004,12 +1004,12 @@ Proof
   >- (
     simp[lookup_inter]>>
     rw[]>>every_case_tac>>fs[]>>
-    fs[domain_lookup]>>
+    fs[domain_lookup,FDOM_FLOOKUP]>>
     res_tac >> fs[] >>
     res_tac >> fs[])
   >>
   res_tac >> fs[] >>
-  PURE_REWRITE_TAC[GSYM NOT_EVERY,EVERY_MEM,toAList_domain] >>
+  PURE_REWRITE_TAC[GSYM NOT_EVERY,EVERY_MEM,toAList_domain,miscTheory.domain_fmap_to_spt] >>
   metis_tac[domain_lookup]
 QED
 
@@ -1089,8 +1089,8 @@ Theorem inst_select_Loop_helper:
     evaluate (Loop names prog exit_names, s) = (res, rst) /\
     res <> SOME Error /\
     every_var (dimindex (:α)) (\x. x < temp) prog /\
-    every_name (\x. x < temp) (names, LN) /\
-    every_name (\x. x < temp) (exit_names, LN) /\
+    every_name (\x. x < temp) (names, FEMPTY) /\
+    every_name (\x. x < temp) (exit_names, FEMPTY) /\
     locals_rel temp s.locals loc ==>
     ?loc'.
       evaluate (Loop names (inst_select (dimindex (:α)) c temp prog) exit_names,
@@ -1105,8 +1105,8 @@ Proof
   \\ qpat_x_assum `evaluate (Loop _ _ _, _) = _` mp_tac
   \\ once_rewrite_tac [evaluate_def]
   \\ simp [cut_state_def, UNCURRY, STOP_def]
-  \\ Cases_on `cut_env (names,LN) s.locals` \\ gvs[]
-  \\ `cut_env (names,LN) loc = SOME x` by (
+  \\ Cases_on `cut_env (names,FEMPTY) s.locals` \\ gvs[]
+  \\ `cut_env (names,FEMPTY) loc = SOME x` by (
     irule locals_rel_cut_env \\ metis_tac[])
   \\ Cases_on `evaluate (prog,s with locals := x)` \\ simp []
   \\ strip_tac
@@ -1130,8 +1130,8 @@ Proof
     \\ Cases_on `x'` \\ gvs[cont_loop_def])
   \\ IF_CASES_TAC \\ gvs []
   >- (
-    Cases_on `cut_env (exit_names,LN) r.locals` \\ gvs[]
-    \\ `cut_env (exit_names,LN) loc' = SOME x'` by (
+    Cases_on `cut_env (exit_names,FEMPTY) r.locals` \\ gvs[]
+    \\ `cut_env (exit_names,FEMPTY) loc' = SOME x'` by (
       irule locals_rel_cut_env \\ metis_tac[])
     \\ gvs[]
     \\ simp[state_component_equality, locals_rel_def])

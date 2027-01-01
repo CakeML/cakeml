@@ -3,7 +3,7 @@
 *)
 Theory data_spaceProof
 Ancestors
-  data_space dataSem dataProps
+  data_space dataSem dataProps misc[qualified] finite_map
 Libs
   preamble
 
@@ -43,7 +43,7 @@ QED
 
 Theorem cut_env_inter[local]:
   cut_env n1 l = SOME e1 ∧ cut_env n2 e1 = SOME e2 ⇒
-  cut_env (inter n1 n2) l = SOME e2
+  cut_env (FINTER n1 n2) l = SOME e2
 Proof
   rw [cut_env_def] \\ gvs [SUBSET_DEF, domain_inter]
   \\ rw [lookup_inter_alt, domain_inter] \\ gvs []
@@ -144,26 +144,26 @@ Resume evaluate_compile[Seq]:
   \\ qpat_x_assum ‘evaluate (Seq _ _,_) = _’ mp_tac
   \\ Cases_on ‘c1’ \\ simp [space_def, pMakeSpace_def]
   >~ [‘evaluate (Seq Skip _,_)’] >- (simp [evaluate_def] \\ metis_tac [])
-  >~ [‘evaluate (Seq (Seq (MakeSpace _ _) Skip) _,_)’] >- (
+  >~ [‘evaluate (Seq (Seq (MakeSpace _ names) Skip) _,_)’] >- (
     simp [evaluate_def, Seq_Skip]
-    \\ Cases_on ‘cut_env s' l’ \\ simp []
-    \\ rename1 ‘cut_env s' l = SOME e1’
+    \\ Cases_on ‘cut_env names l’ \\ simp []
+    \\ rename1 ‘cut_env names l = SOME e1’
     \\ Cases_on ‘cut_env y1 e1’ \\ simp [add_space_def]
     \\ rename1 ‘cut_env y1 e1 = SOME e2’
     \\ drule_all cut_env_inter \\ simp []
     \\ rpt strip_tac \\ qexists_tac ‘w’ \\ simp [])
-  >~ [‘evaluate (Seq (MakeSpace _ (insert _ () (delete _ _))) (Seq (Move _ _) _),_)’] >- (
+  >~ [‘evaluate (Seq (MakeSpace _ ((_ \\ _) |+ _)) (Seq (Move _ _) _),_)’] >- (
     simp [evaluate_def]
     \\ Cases_on ‘get_var n0 l’ \\ simp []
     \\ rename1 ‘get_var n0 l = SOME x’
     \\ simp [set_var_def]
     \\ Cases_on ‘cut_env y1 (insert n x l)’ \\ simp []
     \\ rename1 ‘cut_env y1 (insert n x l) = SOME e2’
-    \\ sg ‘∃e3. cut_env (insert n0 () (delete n y1)) l = SOME e3 ∧ lookup n0 e3 = SOME x ∧
+    \\ sg ‘∃e3. cut_env ((y1 \\ n) |+ (n0,())) l = SOME e3 ∧ lookup n0 e3 = SOME x ∧
            locals_ok e2 (insert n x e3)’
     >- (
       gvs [cut_env_def, SUBSET_DEF, get_var_def, locals_ok_def, lookup_inter_alt,
-           lookup_insert, domain_lookup, lookup_delete]
+           lookup_insert, domain_lookup, DOMSUB_FLOOKUP_THM]
       \\ rw [] \\ gvs []
       \\ metis_tac [])
     \\ gvs []
@@ -187,7 +187,7 @@ Resume evaluate_compile[Seq]:
         \\ drule do_app_const \\ strip_tac \\ simp []
         \\ Cases_on ‘cut_env y1 (insert dest vr0 l)’ \\ simp []
         \\ rename1 ‘cut_env y1 (insert dest vr0 l) = SOME e2’
-        \\ sg ‘∃e3. cut_env (list_insert args (delete dest y1)) l = SOME e3 ∧
+        \\ sg ‘∃e3. cut_env (fmap_list_insert args (y1 \\ dest)) l = SOME e3 ∧
                    get_vars args e3 = SOME vs ∧ locals_ok e2 (insert dest vr0 e3)’
         >- (
           qpat_x_assum ‘cut_env y1 _ = _’ mp_tac
@@ -196,14 +196,14 @@ Resume evaluate_compile[Seq]:
             (rpt strip_tac \\ drule_all get_vars_IMP_domain \\ simp [])
           \\ rpt conj_tac
           >~ [‘get_vars _ (inter _ _) = SOME _’] >- (
-            ‘get_vars args (inter vr1.locals (list_insert args (delete dest y1))) =
+            ‘get_vars args (inter vr1.locals (fmap_to_spt (fmap_list_insert args (y1 \\ dest)))) =
              get_vars args vr1.locals’ by
-              (irule EVERY_get_vars \\ simp [EVERY_MEM, lookup_inter_alt, domain_list_insert])
+              (irule EVERY_get_vars \\ simp [EVERY_MEM, lookup_inter_alt])
             \\ simp [])
           >~ [‘locals_ok (inter _ _) _’] >- (
-            simp [locals_ok_def, lookup_inter_alt, lookup_insert, domain_list_insert]
+            simp [locals_ok_def, lookup_inter_alt, lookup_insert]
             \\ rw [] \\ gvs [])
-          \\ gvs [SUBSET_DEF, domain_list_insert] \\ metis_tac [])
+          \\ gvs [SUBSET_DEF] \\ metis_tac [])
         \\ imp_res_tac get_vars_IMP_LENGTH
         \\ drule_all do_app_space_bump
         \\ disch_then (qspecl_then [‘e3’,‘y0’] mp_tac)

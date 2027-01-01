@@ -887,8 +887,8 @@ Proof
     strip_tac >> qpat_x_assum `alloc _ _ _ = _` mp_tac >>
     fs[alloc_def] >>
     fs[cut_envs_def,cut_names_def] >>
-    Cases_on `domain (FST n) ⊆ domain s.locals` >> fs[] >>
-    Cases_on `domain (SND n) ⊆ domain s.locals` >> fs[] >>
+    Cases_on `FDOM (FST n) ⊆ domain s.locals` >> fs[] >>
+    Cases_on `FDOM (SND n) ⊆ domain s.locals` >> fs[] >>
     disch_tac >>
     qmatch_asmsub_abbrev_tac `gc s_state` >>
     qmatch_goalsub_abbrev_tac `gc t_state` >>
@@ -1412,11 +1412,11 @@ Resume word_removal_lemma[Call]:
        strip_tac >> fs[])
   >> qmatch_asmsub_rename_tac`add_ret_loc (SOME l)`
   >>  PairCases_on `l` >> fs[] >>
-      Cases_on `domain l1 = {} ∨ ¬ALL_DISTINCT l0` >> fs[] >>
+      Cases_on `FDOM l1 = {} ∨ ¬ALL_DISTINCT l0` >> fs[] >>
       fs[cut_envs_def,cut_names_def] >>
-      Cases_on `domain l1 ⊆ domain s.locals` >>
+      Cases_on `FDOM l1 ⊆ domain s.locals` >>
       fs[] >>
-      Cases_on `domain l2 ⊆ domain s.locals` >>
+      Cases_on `FDOM l2 ⊆ domain s.locals` >>
       fs[] >>
       Cases_on `s.clock = 0` >> fs[]
       >- (strip_tac >> rveq >>
@@ -1464,8 +1464,8 @@ Resume word_removal_lemma[Call]:
                   metis_tac[lookup_fromAList])
                   ) >>
           `word_state_rel reachable (call_env q r' (push_env
-              (inter s.locals l1,inter s.locals l2) handler (dec_clock s)))
-              (call_env q r' (push_env (inter s.locals l1,inter s.locals l2) handler
+              (inter s.locals (fmap_to_spt l1),inter s.locals (fmap_to_spt l2)) handler (dec_clock s)))
+              (call_env q r' (push_env (inter s.locals (fmap_to_spt l1),inter s.locals (fmap_to_spt l2)) handler
               (dec_clock removed_state)))` by (
                  rpt (qpat_x_assum `!x. _` kall_tac) >>
                   `∀ e . MEM e q ⇒ (case dest_word_loc e of | NONE => {}
@@ -1499,7 +1499,7 @@ Resume word_removal_lemma[Call]:
                         fs[dest_word_loc_def])
                     >- fs[stack_list_rearrange_lemma])) >>
           Cases_on `evaluate (q', call_env q r' (push_env
-              (inter s.locals l1,inter s.locals l2) handler (dec_clock s)))` >> fs[] >>
+              (inter s.locals (fmap_to_spt l1),inter s.locals (fmap_to_spt l2)) handler (dec_clock s)))` >> fs[] >>
           Cases_on `q'' = SOME Error` >> fs[] >>
           last_x_assum (drule_at (Pos hd)) >>
           impl_tac >- (fs[] >> imp_res_tac no_install_find_code) >>
@@ -1583,7 +1583,7 @@ Resume word_removal_lemma[Loop]:
     simp[wordSemTheory.cut_env_def, wordSemTheory.cut_envs_def,
          wordSemTheory.cut_names_def, AllCaseEqs()] >>
     strip_tac >> gvs[] >>
-    `domain (get_locals (inter s.locals names)) SUBSET domain reachable` by (
+    `domain (get_locals (inter s.locals (fmap_to_spt names))) SUBSET domain reachable` by (
       simp[SUBSET_DEF, domain_get_locals_lookup, lookup_inter, AllCaseEqs()] >>
       rw[] >>
       `x IN domain (find_loc_state s)` suffices_by fs[SUBSET_DEF] >>
@@ -1593,11 +1593,11 @@ Resume word_removal_lemma[Loop]:
     `res <> SOME Error` by (
       strip_tac >> gvs[wordSemTheory.exit_loop_def, wordSemTheory.cont_loop_def]) >>
     qpat_x_assum `!v. cut_state _ _ = SOME v ==> _`
-      (qspec_then `s with locals := inter s.locals names` mp_tac) >>
+      (qspec_then `s with locals := inter s.locals (fmap_to_spt names)` mp_tac) >>
     simp[wordSemTheory.cut_state_def, wordSemTheory.cut_env_def,
          wordSemTheory.cut_envs_def, wordSemTheory.cut_names_def] >>
     disch_then (qspecl_then [`reachable`,
-        `removed_state with locals := inter s.locals names`] mp_tac) >>
+        `removed_state with locals := inter s.locals (fmap_to_spt names)`] mp_tac) >>
     (impl_tac
      >- fs[word_state_rel_def, domain_find_loc_state, no_install_def,
             find_word_ref_def, find_loc_state_def, domain_union]) >>
@@ -1609,7 +1609,7 @@ Resume word_removal_lemma[Loop]:
     >- ( (* cont_loop iteration: cont_loop, clock <> 0 *)
       IF_CASES_TAC >> gvs[] >>
       last_x_assum (qspecl_then
-        [`s with locals := inter s.locals names`, `res`, `s1`] mp_tac) >>
+        [`s with locals := inter s.locals (fmap_to_spt names)`, `res`, `s1`] mp_tac) >>
       simp[wordSemTheory.cut_state_def, wordSemTheory.cut_env_def,
            wordSemTheory.cut_envs_def, wordSemTheory.cut_names_def,
            STOP_def] >>

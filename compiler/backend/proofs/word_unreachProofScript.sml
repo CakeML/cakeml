@@ -293,7 +293,7 @@ Proof
   \\ Cases_on ‘bad_dest_args dest args’ \\ gvs [add_ret_loc_def]
   \\ Cases_on ‘find_code dest (Loc x4 x5::x) s.code s.stack_size’ \\ gvs []
   \\ rename [‘_ = SOME y’] \\ PairCases_on ‘y’ \\ gvs []
-  \\ Cases_on ‘domain x1 = ∅’ \\ gvs []
+  \\ Cases_on ‘FDOM x1 = ∅’ \\ gvs []
   \\ Cases_on ‘cut_envs (x1, x2) s.locals’ \\ gvs []
   \\ Cases_on ‘s.clock = 0’
   >-

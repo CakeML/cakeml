@@ -40,6 +40,41 @@ val _ = List.app (fn ty => List.app cv_trans (TypeBase.accessors_of ty))
    “:data_to_word$config”, “:word_to_word$config”, “:word_to_stack$config”,
    “:stack_to_lab$config”, “:lab_to_target$config”, “:presLang$tap_config”];
 
+(* finite maps with key type num *)
+
+Theorem cv_rep_fmap_to_spt[cv_rep]:
+  from_sptree_sptree_spt f (fmap_to_spt m) = from_fmap f m
+Proof
+  simp [from_fmap_def, miscTheory.fmap_to_spt_def]
+QED
+
+Theorem cv_rep_FINTER[cv_rep]:
+  from_fmap f (FINTER m1 m2) = cv_inter (from_fmap f m1) (from_fmap g m2)
+Proof
+  simp [from_fmap_def, GSYM miscTheory.fmap_to_spt_def,
+        miscTheory.fmap_to_spt_FINTER, GSYM cv_stdTheory.cv_inter_thm]
+QED
+
+Definition num_alist_to_fmap_def:
+  num_alist_to_fmap [] = FEMPTY /\
+  num_alist_to_fmap ((n:num,x)::xs) = num_alist_to_fmap xs |+ (n,x)
+End
+
+val _ = cv_trans num_alist_to_fmap_def;
+
+Theorem alist_to_fmap_num[cv_inline]:
+  alist_to_fmap = num_alist_to_fmap
+Proof
+  simp [FUN_EQ_THM] \\ Induct
+  \\ simp [num_alist_to_fmap_def, FORALL_PROD]
+QED
+
+val _ = cv_auto_trans (miscTheory.fmap_list_insert_def
+                         |> INST_TYPE [alpha|->“:num”]
+                         |> SRULE [miscTheory.fmap_update_def]);
+val _ = cv_auto_trans (miscTheory.fmap_list_delete_def
+                         |> INST_TYPE [alpha|->“:num”]);
+
 (* functions *)
 
 val _ = cv_trans integerTheory.INT_ABS;

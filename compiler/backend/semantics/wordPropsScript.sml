@@ -2035,7 +2035,7 @@ Proof
   >~[`Loop`]
   >-(
     PURE_ONCE_REWRITE_TAC[evaluate_def] >>
-    Cases_on `cut_state (names,LN) s` >> simp[] >>
+    Cases_on `cut_state (names,FEMPTY) s` >> simp[] >>
     imp_res_tac cut_state_const >> gvs[] >>
     Cases_on `evaluate (c,s with locals := l)` >>
     Cases_on `evaluate (c,s with <|locals := l; clock := extra + s.clock|>)` >>
@@ -2049,7 +2049,7 @@ Proof
             Cases_on `evaluate (STOP (Loop names c exit_names), dec_clock r')` >>
             imp_res_tac evaluate_io_events_mono >> gvs[dec_clock_def])
         >- (Cases_on `q' = SOME (Break 0)` >> gvs[] >>
-            Cases_on `cut_state (exit_names,LN) r'` >> gvs[] >>
+            Cases_on `cut_state (exit_names,FEMPTY) r'` >> gvs[] >>
             imp_res_tac cut_state_const >> gvs[]))
     (* Non-timeout: evaluate_add_clock unifies both sides *)
     >- (imp_res_tac evaluate_add_clock >> fs[] >>
@@ -2061,7 +2061,7 @@ Proof
                                 r with clock := extra − 1)` >>
             imp_res_tac evaluate_io_events_mono >> gvs[])
         >- (Cases_on `q = SOME (Break 0)` >> gvs[] >>
-            Cases_on `cut_state (exit_names,LN) r` >> gvs[] >>
+            Cases_on `cut_state (exit_names,FEMPTY) r` >> gvs[] >>
             imp_res_tac cut_state_const >> gvs[])))
   >> fs[evaluate_clock_with_const] >> gvs[SND_alt_def]
   >> rpt (pairarg_tac >> gvs[])
@@ -2170,7 +2170,7 @@ Definition ptr_eq_trace_def:
           | NONE => [[]])
      | _ => [[]]) ∧
   (ptr_eq_trace (Loop names c exit_names) s =
-     case cut_state (names,LN) s of
+     case cut_state (names,FEMPTY) s of
      | NONE => [[]]
      | SOME s0 =>
          (let (res,s1) = evaluate (c,s0) in
@@ -2193,7 +2193,7 @@ Definition ptr_eq_trace_def:
                     ptr_eq_trace prog1 (call_env args1 ss (dec_clock s))
                   else [[]])
              | SOME (n,names,ret_handler,l1,l2) =>
-                 if domain (FST names) = {} ∨ ¬ALL_DISTINCT n then [[]]
+                 if FDOM (FST names) = {} ∨ ¬ALL_DISTINCT n then [[]]
                  else
                    (case cut_envs names s.locals of
                     | NONE => [[]]
@@ -2474,9 +2474,9 @@ QED
 Resume ptr_eq_trace_agrees[Loop]:
   qpat_x_assum`evaluate (Loop _ _ _,_) = _`
     (mp_tac o SIMP_RULE (srw_ss()) [Once evaluate_def])>>
-  Cases_on`cut_state (names,LN) s`
+  Cases_on`cut_state (names,FEMPTY) s`
   >- (simp[evaluate_def]>>rw[]>>metis_tac[])>>
-  rename1`cut_state (names,LN) s = SOME s0`>>simp[]>>
+  rename1`cut_state (names,FEMPTY) s = SOME s0`>>simp[]>>
   Cases_on`evaluate (c,s0)`>>simp[]>>
   rename1`evaluate (c,s0) = (res,s1)`>>
   `trace_agrees (ptr_eq_trace c s0) po` by
@@ -2486,7 +2486,7 @@ Resume ptr_eq_trace_agrees[Loop]:
   imp_res_tac cut_state_const>>gvs[]>>
   res_tac>>gvs[]>>
   simp[evaluate_def]>>
-  `cut_state (names,LN) (s with ptr_eq_oracle := SOME po) =
+  `cut_state (names,FEMPTY) (s with ptr_eq_oracle := SOME po) =
      SOME (s with <|locals := l; ptr_eq_oracle := SOME po|>)` by gvs[]>>
   gvs[]>>
   reverse (Cases_on`cont_loop res`)
@@ -2495,7 +2495,7 @@ Resume ptr_eq_trace_agrees[Loop]:
        ptr_eq_trace c (s with locals := l)` by
       (simp[Once ptr_eq_trace_def]>>gvs[])>>
     gvs[]>>
-    Cases_on`cut_state (exit_names,LN) s1`>>
+    Cases_on`cut_state (exit_names,FEMPTY) s1`>>
     gvs[oneline exit_loop_def,AllCaseEqs()]>>
     rw[]>>gvs[]>>metis_tac[])>>
   gvs[]>>
@@ -2559,7 +2559,7 @@ Resume ptr_eq_trace_agrees[Call]:
     simp[evaluate_def,Once ptr_eq_trace_def]>>rw[]>>gvs[]>>
     qexists_tac`po`>>gvs[])>>
   PairCases_on`x`>>gvs[]>>
-  Cases_on`domain x1 = {} ∨ ¬ALL_DISTINCT x0`>>gvs[]
+  Cases_on`FDOM x1 = {} ∨ ¬ALL_DISTINCT x0`>>gvs[]
   >- (
     simp[evaluate_def,Once ptr_eq_trace_def]>>rw[]>>gvs[]>>
     qexists_tac`po`>>gvs[])
@@ -2990,7 +2990,7 @@ QED
    select one branch of the clause. *)
 
 Theorem ptr_eq_trace_Loop_NONE[local]:
-  cut_state (names,LN) s = NONE ⇒
+  cut_state (names,FEMPTY) s = NONE ⇒
   ptr_eq_trace (Loop names c exit_names) s = [[]]
 Proof
   rw[]>>simp[Once ptr_eq_trace_def]
@@ -3036,7 +3036,7 @@ Theorem ptr_eq_trace_Call_ret[local]:
   get_vars args s = SOME xs ∧ ¬bad_dest_args dest args ∧
   find_code dest (add_ret_loc (SOME (rn,(n1,n2),ret_handler,l1,l2)) xs) s.code
     s.stack_size = SOME (args1,prog1,ss) ∧
-  domain n1 ≠ ∅ ∧ ALL_DISTINCT rn ∧
+  FDOM n1 ≠ ∅ ∧ ALL_DISTINCT rn ∧
   cut_envs (n1,n2) s.locals = SOME envs ∧ s.clock ≠ 0 ∧
   evaluate (prog1,call_env args1 ss (push_env envs handler (dec_clock s))) =
     (bres,bst) ⇒
@@ -3076,7 +3076,7 @@ Theorem ptr_eq_trace_Call_ret_bound[local]:
   get_vars args s = SOME xs ∧ ¬bad_dest_args dest args ∧
   find_code dest (add_ret_loc (SOME (rn,(n1,n2),ret_handler,l1,l2)) xs) s.code
     s.stack_size = SOME (args1,prog1,ss) ∧
-  domain n1 ≠ ∅ ∧ ALL_DISTINCT rn ∧
+  FDOM n1 ≠ ∅ ∧ ALL_DISTINCT rn ∧
   cut_envs (n1,n2) s.locals = SOME envs ∧ s.clock ≠ 0 ∧
   evaluate (prog1,call_env args1 ss (push_env envs handler (dec_clock s))) =
     (bres,bst) ⇒
@@ -3107,7 +3107,7 @@ Proof
 QED
 
 Theorem ptr_eq_trace_Loop_SOME[local]:
-  cut_state (names,LN) s = SOME s0 ∧ evaluate (c,s0) = (res,s1) ⇒
+  cut_state (names,FEMPTY) s = SOME s0 ∧ evaluate (c,s0) = (res,s1) ⇒
   ptr_eq_trace (Loop names c exit_names) s =
     if cont_loop res ∧ s1.clock ≠ 0 then
       epoch_append (ptr_eq_trace c s0)
@@ -3309,7 +3309,7 @@ QED
 
 Resume evaluate_compile_oracle_prefix[Loop]:
   rpt(qpat_x_assum`∀a. _`mp_tac)>>
-  Cases_on`cut_state (names,LN) s`
+  Cases_on`cut_state (names,FEMPTY) s`
   >- (
     qpat_x_assum`evaluate (Loop _ _ _,_) = _`
       (mp_tac o SIMP_RULE (srw_ss()) [Once evaluate_def])>>
@@ -3321,17 +3321,17 @@ Resume evaluate_compile_oracle_prefix[Loop]:
        [[]]` by (irule ptr_eq_trace_Loop_NONE>>simp[])>>
     ntac 2 (pop_assum (fn th => PURE_REWRITE_TAC[th]))>>
     simp[])>>
-  rename1`cut_state (names,LN) s = SOME s0`>>
-  `cut_state (names,LN) (s with compile_oracle := co') =
+  rename1`cut_state (names,FEMPTY) s = SOME s0`>>
+  `cut_state (names,FEMPTY) (s with compile_oracle := co') =
      SOME (s0 with compile_oracle := co')` by simp[]>>
   `s0.compile_oracle = s.compile_oracle` by
     (imp_res_tac cut_state_const>>simp[])>>
   `s0.ptr_eq_oracle = NONE` by (imp_res_tac cut_state_const>>simp[])>>
-  qpat_assum`cut_state (names,LN) (s with compile_oracle := co') = _`
+  qpat_assum`cut_state (names,FEMPTY) (s with compile_oracle := co') = _`
     (fn cs2 =>
        qpat_x_assum`evaluate (Loop _ _ _,_ with compile_oracle := _) = _`
          (mp_tac o SIMP_RULE (srw_ss()) [Once evaluate_def, cs2]))>>
-  qpat_assum`cut_state (names,LN) s = SOME s0`
+  qpat_assum`cut_state (names,FEMPTY) s = SOME s0`
     (fn cs =>
        qpat_x_assum`evaluate (Loop _ _ _,_) = _`
          (mp_tac o SIMP_RULE (srw_ss()) [Once evaluate_def, cs]))>>
@@ -3421,7 +3421,7 @@ Resume evaluate_compile_oracle_prefix[Loop]:
       qpat_x_assum`s1 = s1 with compile_oracle := _` kall_tac>>
       Cases_on`cont_loop res`>>gvs[]>>
       Cases_on`res = SOME (Break 0)`>>gvs[]>>
-      Cases_on`cut_state (exit_names,LN) s1`>>gvs[])) >>
+      Cases_on`cut_state (exit_names,FEMPTY) s1`>>gvs[])) >>
   Cases_on`LENGTH (ptr_eq_trace c (s0 with compile_oracle := co')) ≤ n + 1 ∧
            res' ≠ SOME Error`
   >- (
@@ -3580,19 +3580,19 @@ Resume evaluate_compile_oracle_prefix[Call]:
         strip_tac>>strip_tac>>rpt (disch_then kall_tac)>>gvs[]))
     >- (
       PairCases_on`x`>>
-      Cases_on`domain x1 = {} ∨ ¬ALL_DISTINCT x0`
+      Cases_on`FDOM x1 = {} ∨ ¬ALL_DISTINCT x0`
       >- (
         qpat_assum`get_vars args s = _`(fn gv =>
           qpat_assum`¬bad_dest_args dest args`(fn bd =>
             qpat_assum`find_code _ _ _ _ = _`(fn fc =>
-              qpat_assum`domain _ = ∅ ∨ _`(fn dc =>
+              qpat_assum`FDOM _ = ∅ ∨ _`(fn dc =>
                 qpat_x_assum`evaluate (Call _ _ _ _,_ with compile_oracle := _) = _`
                   (mp_tac o SIMP_RULE (srw_ss())
                      [Once evaluate_def, gv, bd, fc, dc])))))>>
         qpat_assum`get_vars args s = _`(fn gv =>
           qpat_assum`¬bad_dest_args dest args`(fn bd =>
             qpat_assum`find_code _ _ _ _ = _`(fn fc =>
-              qpat_assum`domain _ = ∅ ∨ _`(fn dc =>
+              qpat_assum`FDOM _ = ∅ ∨ _`(fn dc =>
                 qpat_x_assum`evaluate (Call _ _ _ _,_) = _`
                   (mp_tac o SIMP_RULE (srw_ss())
                      [Once evaluate_def, gv, bd, fc, dc])))))>>
@@ -3611,7 +3611,7 @@ Resume evaluate_compile_oracle_prefix[Call]:
         qpat_assum`get_vars args s = _`(fn gv =>
           qpat_assum`¬bad_dest_args dest args`(fn bd =>
             qpat_assum`find_code _ _ _ _ = _`(fn fc =>
-              qpat_assum`¬(domain _ = ∅ ∨ _)`(fn dc =>
+              qpat_assum`¬(FDOM _ = ∅ ∨ _)`(fn dc =>
                 qpat_assum`cut_envs _ _ = NONE`(fn ce =>
                   qpat_x_assum`evaluate (Call _ _ _ _,_ with compile_oracle := _) = _`
                     (mp_tac o SIMP_RULE (srw_ss())
@@ -3619,7 +3619,7 @@ Resume evaluate_compile_oracle_prefix[Call]:
         qpat_assum`get_vars args s = _`(fn gv =>
           qpat_assum`¬bad_dest_args dest args`(fn bd =>
             qpat_assum`find_code _ _ _ _ = _`(fn fc =>
-              qpat_assum`¬(domain _ = ∅ ∨ _)`(fn dc =>
+              qpat_assum`¬(FDOM _ = ∅ ∨ _)`(fn dc =>
                 qpat_assum`cut_envs _ _ = NONE`(fn ce =>
                   qpat_x_assum`evaluate (Call _ _ _ _,_) = _`
                     (mp_tac o SIMP_RULE (srw_ss())
@@ -3640,7 +3640,7 @@ Resume evaluate_compile_oracle_prefix[Call]:
         qpat_assum`get_vars args s = _`(fn gv =>
           qpat_assum`¬bad_dest_args dest args`(fn bd =>
             qpat_assum`find_code _ _ _ _ = _`(fn fc =>
-              qpat_assum`¬(domain _ = ∅ ∨ _)`(fn dc =>
+              qpat_assum`¬(FDOM _ = ∅ ∨ _)`(fn dc =>
                 qpat_assum`cut_envs _ _ = SOME _`(fn ce =>
                   qpat_assum`s.clock = 0`(fn ck =>
                     qpat_x_assum
@@ -3650,7 +3650,7 @@ Resume evaluate_compile_oracle_prefix[Call]:
         qpat_assum`get_vars args s = _`(fn gv =>
           qpat_assum`¬bad_dest_args dest args`(fn bd =>
             qpat_assum`find_code _ _ _ _ = _`(fn fc =>
-              qpat_assum`¬(domain _ = ∅ ∨ _)`(fn dc =>
+              qpat_assum`¬(FDOM _ = ∅ ∨ _)`(fn dc =>
                 qpat_assum`cut_envs _ _ = SOME _`(fn ce =>
                   qpat_assum`s.clock = 0`(fn ck =>
                     qpat_x_assum`evaluate (Call _ _ _ _,_) = _`
@@ -3674,7 +3674,7 @@ Resume evaluate_compile_oracle_prefix[Call]:
         qpat_assum`get_vars args s = _`(fn gv =>
           qpat_assum`¬bad_dest_args dest args`(fn bd =>
             qpat_assum`find_code _ _ _ _ = _`(fn fc =>
-              qpat_assum`¬(domain _ = ∅ ∨ _)`(fn dc =>
+              qpat_assum`¬(FDOM _ = ∅ ∨ _)`(fn dc =>
                 qpat_assum`cut_envs _ _ = SOME _`(fn ce =>
                   qpat_assum`s.clock ≠ 0`(fn ck =>
                     qpat_x_assum
@@ -3684,7 +3684,7 @@ Resume evaluate_compile_oracle_prefix[Call]:
         qpat_assum`get_vars args s = _`(fn gv =>
           qpat_assum`¬bad_dest_args dest args`(fn bd =>
             qpat_assum`find_code _ _ _ _ = _`(fn fc =>
-              qpat_assum`¬(domain _ = ∅ ∨ _)`(fn dc =>
+              qpat_assum`¬(FDOM _ = ∅ ∨ _)`(fn dc =>
                 qpat_assum`cut_envs _ _ = SOME _`(fn ce =>
                   qpat_assum`s.clock ≠ 0`(fn ck =>
                     qpat_x_assum`evaluate (Call _ _ _ _,_) = _`
@@ -3702,7 +3702,7 @@ Resume evaluate_compile_oracle_prefix[Call]:
         rename1`evaluate (v31,
           call_env v30 v32 (push_env envs handler (dec_clock s)) with
             compile_oracle := co') = (bres2,bst2)`>>
-        qpat_x_assum`¬(domain _ = ∅ ∨ _)`
+        qpat_x_assum`¬(FDOM _ = ∅ ∨ _)`
           (strip_assume_tac o SIMP_RULE (srw_ss()) [])>>
         `(call_env v30 v32 (push_env envs handler (dec_clock s))).ptr_eq_oracle =
            s.ptr_eq_oracle` by simp[]>>
@@ -5128,7 +5128,7 @@ Proof
     metis_tac [])
   >~[`Loop`] >- (
     fs[evaluate_def] >>
-    Cases_on `cut_state (names,LN) s` >> gvs[AllCaseEqs()] >>
+    Cases_on `cut_state (names,FEMPTY) s` >> gvs[AllCaseEqs()] >>
     Cases_on `evaluate(c',x)` >> gvs[] >>
     rename1 `evaluate(c',x) = (bres,bs)` >>
     `x.stack = s.stack ∧ x.handler = s.handler` by
@@ -5272,7 +5272,7 @@ Proof
      >- (* Break *)
      (Cases_on `n = 0` >> gvs[]
       >- (* Break 0: cut_state exit_names *)
-      (Cases_on `cut_state (exit_names,LN) bs` >> gvs[] >>
+      (Cases_on `cut_state (exit_names,FEMPTY) bs` >> gvs[] >>
        `x'.stack = bs.stack ∧ x'.handler = bs.handler` by
          (qpat_x_assum `cut_state _ _ = SOME _` mp_tac >>
           simp[cut_state_def,AllCaseEqs()] >> strip_tac >> gvs[]) >>
@@ -6143,12 +6143,12 @@ Proof
     >- (
     simp[lookup_inter]>>
     rw[]>>every_case_tac>>fs[]>>
-    fs[domain_lookup]>>
+    fs[domain_lookup,FDOM_FLOOKUP]>>
     res_tac >> fs[] >>
     res_tac >> fs[])
     >>
   res_tac >> fs[] >>
-  PURE_REWRITE_TAC[GSYM NOT_EVERY,EVERY_MEM,toAList_domain] >>
+  PURE_REWRITE_TAC[GSYM NOT_EVERY,EVERY_MEM,toAList_domain,miscTheory.domain_fmap_to_spt] >>
   metis_tac[domain_lookup]
 QED
 
@@ -6315,16 +6315,17 @@ Resume locals_rel_evaluate_thm[If]:
 QED
 
 Resume locals_rel_evaluate_thm[Loop]:
+  rename1 `Loop names body exit_names` >>
   simp[every_name_def] >>
-  `every_name (\x. x < temp) (s0,LN)` by (simp[every_name_def] >> EVAL_TAC) >>
-  `cut_env (s0,LN) loc = cut_env (s0,LN) st.locals` by (
+  `every_name (\x. x < temp) (names,FEMPTY)` by (simp[every_name_def] >> EVAL_TAC) >>
+  `cut_env (names,FEMPTY) loc = cut_env (names,FEMPTY) st.locals` by (
     qpat_x_assum `evaluate _ = _` mp_tac >>
     simp[evaluate_def,cut_state_def] >>
-    Cases_on `cut_env (s0,LN) st.locals` >> fs[] >>
+    Cases_on `cut_env (names,FEMPTY) st.locals` >> fs[] >>
     strip_tac >>
     imp_res_tac locals_rel_cut_env >> fs[]) >>
-  `evaluate (Loop s0 p s, st with locals := loc) =
-   evaluate (Loop s0 p s, st)` suffices_by (
+  `evaluate (Loop names body exit_names, st with locals := loc) =
+   evaluate (Loop names body exit_names, st)` suffices_by (
     disch_then (fn th => rewrite_tac[th]) >> fs[] >>
     qexists_tac `rst.locals` >>
     fs[state_component_equality] >>
@@ -6332,7 +6333,7 @@ Resume locals_rel_evaluate_thm[Loop]:
   simp[Once evaluate_def, cut_state_def] >>
   qpat_x_assum `evaluate (Loop _ _ _, st) = _` mp_tac >>
   simp[Once evaluate_def, cut_state_def] >>
-  Cases_on `cut_env (s0,LN) st.locals` >> simp[]
+  Cases_on `cut_env (names,FEMPTY) st.locals` >> simp[]
 QED
 
 Resume locals_rel_evaluate_thm[Alloc]:
@@ -7120,7 +7121,7 @@ Proof
       fs[call_env_def,option_le_max]) >>
     (* Returning calls *)
     fs[CaseEq"prod"] >> rveq >> fs[] >> rveq >> fs[] >>
-    Cases_on `domain (FST names) = ∅` >> fs[] >> rveq >> fs[] >>
+    Cases_on `FDOM (FST names) = ∅` >> fs[] >> rveq >> fs[] >>
     Cases_on `cut_envs names s.locals` >> fs[] >> rveq >> fs[] >>
     reverse(Cases_on `s.clock`) >- (
       fs[dec_clock_def,ADD1] >>
@@ -7821,8 +7822,8 @@ QED
 
 Resume permute_swap_lemma2[Loop]:
   fs[evaluate_def] >>
-  Cases_on `cut_state (names,LN) st` >> fs[] >>
-  `cut_state (names,LN) (st with <|permute := perm; stack := stack|>) =
+  Cases_on `cut_state (names,FEMPTY) st` >> fs[] >>
+  `cut_state (names,FEMPTY) (st with <|permute := perm; stack := stack|>) =
    SOME (x with <|permute := perm; stack := stack|>)` by
     (fs[cut_state_def] >> every_case_tac >> gvs[]) >>
   Cases_on `evaluate(prog,x)` >> fs[STOP_def] >>

@@ -308,7 +308,7 @@ End
 
 
 Definition all_names_def[simp]:
-  all_names (n,m) = union n m
+  all_names (n,m) = fmap_to_spt (FUNION n m)
 End
 
 Overload delete_all[local] = “λn l. FOLDR delete l n”

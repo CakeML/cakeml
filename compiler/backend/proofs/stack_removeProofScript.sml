@@ -283,8 +283,8 @@ QED
 
 Theorem state_rel_cut_regs:
   state_rel aw jump off k s t ⇒
-  state_rel aw jump off k (s with regs := DRESTRICT s.regs (domain live))
-    (t with regs := DRESTRICT t.regs (domain (add_reserved k live)))
+  state_rel aw jump off k (s with regs := DRESTRICT s.regs (FDOM live))
+    (t with regs := DRESTRICT t.regs (FDOM (add_reserved k live)))
 Proof
   simp[state_rel_def,add_reserved_def,FLOOKUP_DRESTRICT] \\ strip_tac
   \\ rw[] \\ metis_tac[]
@@ -1845,8 +1845,8 @@ Proof
     THEN1 (srw_tac[][] \\ qexists_tac`t1.clock` \\ full_simp_tac(srw_ss())[state_rel_def,code_rel_def])
     \\ split_pair_case_tac \\ gvs[CaseEq"bool"]
     \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
-    \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
-          (dec_clock (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
+    \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (FDOM live)))
+          (dec_clock (t1 with regs := DRESTRICT t1.regs (FDOM (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
     \\ res_tac \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
     \\ qexists_tac`ck`
     \\ fsrw_tac[ARITH_ss][get_var_def,dec_clock_def]
@@ -1863,8 +1863,8 @@ Proof
     \\ `t1.clock = s.clock` by fs [state_rel_def]
     \\ fs [CaseEq"bool",pair_case_eq,CaseEq"option"] \\ rveq \\ fs []
     THEN1 (qexists_tac `0` \\ fs [] \\ fs [state_rel_def])
-    \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
-          (dec_clock (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
+    \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (FDOM live)))
+          (dec_clock (t1 with regs := DRESTRICT t1.regs (FDOM (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
     \\ first_x_assum drule \\ fs [dec_clock_def]
     \\ disch_then match_mp_tac
     \\ pop_assum kall_tac
@@ -1880,15 +1880,15 @@ Proof
         \\ full_simp_tac(srw_ss())[evaluate_def,Once comp_def,reg_bound_def]
         \\ imp_res_tac find_code_lemma \\ full_simp_tac(srw_ss())[] \\ pop_assum (K all_tac)
         \\ full_simp_tac(srw_ss())[state_rel_def,code_rel_def])
-      \\ Cases_on `evaluate (x,dec_clock (s with regs := DRESTRICT s.regs (domain live)))` \\ full_simp_tac(srw_ss())[]
+      \\ Cases_on `evaluate (x,dec_clock (s with regs := DRESTRICT s.regs (FDOM live)))` \\ full_simp_tac(srw_ss())[]
       \\ Cases_on `bad_fun_return q` \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
       \\ simp [evaluate_def,Once comp_def,reg_bound_def]
       \\ full_simp_tac(srw_ss())[reg_bound_def]
       \\ `find_code dest t1.regs t1.code = SOME (comp aw jump off k x) /\ reg_bound x k` by
            (match_mp_tac find_code_lemma \\ full_simp_tac(srw_ss())[]) \\ full_simp_tac(srw_ss())[]
       \\ `t1.clock <> 0` by full_simp_tac(srw_ss())[state_rel_def] \\ full_simp_tac(srw_ss())[]
-      \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
-          (dec_clock (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
+      \\ `state_rel aw jump off k (dec_clock (s with regs := DRESTRICT s.regs (FDOM live)))
+          (dec_clock (t1 with regs := DRESTRICT t1.regs (FDOM (add_reserved k live))))` by metis_tac [state_rel_IMP,state_rel_cut_regs]
       \\ first_x_assum drule \\ full_simp_tac(srw_ss())[]
       \\ strip_tac \\ full_simp_tac(srw_ss())[]
       \\ qexists_tac`ck`
@@ -1919,9 +1919,9 @@ Proof
     >- (
       strip_tac \\ rveq \\ fs[]
       \\ `state_rel aw jump off k
-                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (FDOM live))))
                 (dec_clock (set_var x1 (Loc x2 x3)
-                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+                   (t1 with regs := DRESTRICT t1.regs (FDOM (add_reserved k live)))))`
            by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
@@ -1938,9 +1938,9 @@ Proof
     >- (
       strip_tac \\ rveq \\ fs[]
       \\ `state_rel aw jump off k
-                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (FDOM live))))
                 (dec_clock (set_var x1 (Loc x2 x3)
-                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+                   (t1 with regs := DRESTRICT t1.regs (FDOM (add_reserved k live)))))`
            by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
@@ -1958,9 +1958,9 @@ Proof
       BasicProvers.TOP_CASE_TAC \\ fs[]
       \\ strip_tac \\ fs[] \\ rfs[]
       \\ `state_rel aw jump off k
-                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (FDOM live))))
                 (dec_clock (set_var x1 (Loc x2 x3)
-                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+                   (t1 with regs := DRESTRICT t1.regs (FDOM (add_reserved k live)))))`
            by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule \\ simp[]
       \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
@@ -1980,9 +1980,9 @@ Proof
     >- (
       strip_tac \\ rveq \\ fs[]
       \\ `state_rel aw jump off k
-                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (FDOM live))))
                 (dec_clock (set_var x1 (Loc x2 x3)
-                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+                   (t1 with regs := DRESTRICT t1.regs (FDOM (add_reserved k live)))))`
            by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
@@ -2000,9 +2000,9 @@ Proof
     >- (
       strip_tac \\ rveq
       \\ `state_rel aw jump off k
-                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+                (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (FDOM live))))
                 (dec_clock (set_var x1 (Loc x2 x3)
-                   (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+                   (t1 with regs := DRESTRICT t1.regs (FDOM (add_reserved k live)))))`
            by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
       \\ first_x_assum drule
       \\ simp[]
@@ -2020,9 +2020,9 @@ Proof
     \\ BasicProvers.TOP_CASE_TAC \\ fs[]
     \\ strip_tac \\ fs[] \\ rfs[]
     \\ `state_rel aw jump off k
-              (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (domain live))))
+              (dec_clock (set_var x1 (Loc x2 x3) (s with regs := DRESTRICT s.regs (FDOM live))))
               (dec_clock (set_var x1 (Loc x2 x3)
-                 (t1 with regs := DRESTRICT t1.regs (domain (add_reserved k live)))))`
+                 (t1 with regs := DRESTRICT t1.regs (FDOM (add_reserved k live)))))`
          by metis_tac[state_rel_IMP,state_rel_set_var,state_rel_cut_regs]
     \\ first_x_assum drule \\ simp[]
     \\ disch_then (qx_choosel_then [`ckx`,`t2x`] strip_assume_tac)
@@ -4146,7 +4146,7 @@ Definition init_pre_def:
   init_pre aw gen_gc max_heap bitmaps data_sp k start s <=>
     (?md. lookup 0 s.code = SOME (Seq (init_code aw gen_gc max_heap k)
                                 (Call NONE (INL start) NONE
-                                   (add_reserved k (insert 0 () LN))),md)) /\
+                                   (add_reserved k (FEMPTY |+ (0,())))),md)) /\
     init_code_pre aw k bitmaps data_sp s /\ max_stack_alloc ≤ max_heap
 End
 
@@ -4226,8 +4226,8 @@ Proof
 QED
 
 Theorem cut_regs_id[local]:
-  FDOM s.regs ⊆ domain live ⇒
-  (s:('a,'c,'ffi) stackSem$state) with regs := DRESTRICT s.regs (domain live) = s
+  FDOM s.regs ⊆ FDOM live ⇒
+  (s:('a,'c,'ffi) stackSem$state) with regs := DRESTRICT s.regs (FDOM live) = s
 Proof
   rw[state_component_equality,fmap_EXT,DRESTRICT_DEF,EXTENSION]
   \\ fs[SUBSET_DEF] \\ metis_tac[]
@@ -4235,7 +4235,7 @@ QED
 
 (* the start-up stub 0 runs a clock-neutral prefix ic and then calls start *)
 Theorem init_seq_semantics[local]:
-  FDOM s.regs ⊆ domain live0 /\
+  FDOM s.regs ⊆ FDOM live0 /\
   lookup 0 s.code = SOME (Seq ic (Call NONE (INL start) NONE live),md) /\
   clock_neutral ic /\ evaluate (ic,s) = (res,t) /\ t.ffi = s.ffi ==>
   (res = NONE ==> semantics live0 0 s = semantics live start t) /\
@@ -4313,7 +4313,7 @@ Proof
 QED
 
 Theorem init_semantics:
-   FDOM s.regs ⊆ domain live0 /\
+   FDOM s.regs ⊆ FDOM live0 /\
    (?md. lookup stack_err_lab s.code = SOME (Halt 2w,md)) /\
     code_rel aw jump off k code s.code /\
     init_pre aw gen_gc max_heap bitmaps data_sp k start s ∧
@@ -4322,7 +4322,7 @@ Theorem init_semantics:
     ==>
     case evaluate (init_code aw gen_gc max_heap k,s) of
     | (NONE,t) =>
-        (semantics live0 0 s = semantics (add_reserved k (insert 0 () LN)) start t) /\
+        (semantics live0 0 s = semantics (add_reserved k (FEMPTY |+ (0,()))) start t) /\
         ?r. make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code s = SOME r /\
             state_rel aw jump off k r t
     | _ => F
@@ -4338,7 +4338,7 @@ Proof
 QED
 
 Theorem make_init_opt_SOME_semantics:
-   FDOM s2.regs ⊆ domain live0 /\
+   FDOM s2.regs ⊆ FDOM live0 /\
    init_pre aw gen_gc max_heap bitmaps data_sp k start s2 /\
     s2.compile_oracle = ((I ## MAP (prog_comp aw jump off k) ## I) o coracle) /\
     (∀n i p md. MEM (i,p,md) (FST(SND(coracle n))) ⇒ reg_bound p k ∧ num_stubs ≤ i+1) ∧
@@ -4346,8 +4346,8 @@ Theorem make_init_opt_SOME_semantics:
     (?md. lookup stack_err_lab s2.code = SOME (Halt 2w,md)) ==>
     ?s1.
       make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code s2 = SOME s1 /\
-      (semantics (insert 0 () LN) start s1 <> Fail ==>
-       semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
+      (semantics (FEMPTY |+ (0,())) start s1 <> Fail ==>
+       semantics live0 0 s2 = semantics (FEMPTY |+ (0,())) start s1)
 Proof
   srw_tac[][] \\ imp_res_tac init_semantics \\ pop_assum (assume_tac o SPEC_ALL)
   \\ every_case_tac \\ full_simp_tac(srw_ss())[] \\ fs [] \\ rw []
@@ -4506,14 +4506,14 @@ Definition propagate_these_def:
 End
 
 Theorem make_init_semantics:
-   FDOM s2.regs ⊆ domain live0 /\
+   FDOM s2.regs ⊆ FDOM live0 /\
    discharge_these aw jump off gen_gc max_heap NONE k start coracle code s2 /\
    propagate_these s2 bitmaps data_sp ==>
    ?s1.
      make_init_opt aw gen_gc max_heap (bitmaps:'a word list) data_sp coracle jump off k (fromAList code) s2 = SOME s1 /\
-     (semantics (insert 0 () LN) start s1 <> Fail
+     (semantics (FEMPTY |+ (0,())) start s1 <> Fail
       ==>
-      semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
+      semantics live0 0 s2 = semantics (FEMPTY |+ (0,())) start s1)
 Proof
   rw[discharge_these_def]
   \\ match_mp_tac (GEN_ALL make_init_opt_SOME_semantics)
@@ -4812,7 +4812,7 @@ Definition make_init_malloc_opt_def:
 End
 
 Theorem make_init_semantics_malloc:
-   FDOM s2.regs ⊆ domain live0 /\
+   FDOM s2.regs ⊆ FDOM live0 /\
    discharge_these aw jump off gen_gc max_heap (SOME lim) k start coracle code s2 /\
    propagate_these s2 bitmaps data_sp /\
    (!a. a IN s2.mdomain ==> ?w. s2.memory a = Word w) /\
@@ -4822,9 +4822,9 @@ Theorem make_init_semantics_malloc:
      make_init_malloc_opt aw gen_gc lim (bitmaps:'a word list) data_sp coracle
        jump off k (fromAList code) s2 = SOME s1 /\
      init_prop_malloc lim data_sp s1 /\
-     (semantics (insert 0 () LN) start s1 <> Fail
+     (semantics (FEMPTY |+ (0,())) start s1 <> Fail
       ==>
-      semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
+      semantics live0 0 s2 = semantics (FEMPTY |+ (0,())) start s1)
 Proof
   rw [discharge_these_def,propagate_these_def]
   \\ imp_res_tac IMP_code_rel
@@ -4832,7 +4832,7 @@ Proof
                                  comp aw jump off k (malloc_init_code aw lim)]`
   \\ `?md. lookup 0 s2.code =
            SOME (Seq ic (Call NONE (INL start) NONE
-                           (add_reserved k (insert 0 () LN))),md)` by
+                           (add_reserved k (FEMPTY |+ (0,())))),md)` by
     simp [Abbr`ic`,lookup_fromAList,compile_def,ALOOKUP_APPEND,
           init_stubs_def,init_prog_def]
   \\ `?md. lookup stack_err_lab s2.code = SOME (Halt 2w,md)` by
@@ -4947,8 +4947,8 @@ Proof
       \\ simp [] \\ strip_tac
       \\ `state_rel aw jump off k (u with clock := t.clock) (t2 with clock := t.clock)`
         by (irule state_rel_with_clock \\ simp [])
-      \\ `semantics (insert 0 () LN) start (u with clock := t.clock) =
-          semantics (insert 0 () LN) start u` by simp [semantics_def]
+      \\ `semantics (FEMPTY |+ (0,())) start (u with clock := t.clock) =
+          semantics (FEMPTY |+ (0,())) start u` by simp [semantics_def]
       \\ metis_tac [compile_semantics])
     \\ rename1 `SOME r1` \\ Cases_on `r1` \\ gvs []
     \\ disj1_tac

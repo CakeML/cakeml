@@ -196,8 +196,8 @@ End
 
 (* keep only the registers in the cutset live *)
 Overload cut_regs[local] =
-  “λ(live:num_set) (s:('a,'c,'ffi) stackSem$state).
-     s with regs := DRESTRICT s.regs (domain live)”
+  “λ(live:num |-> unit) (s:('a,'c,'ffi) stackSem$state).
+     s with regs := DRESTRICT s.regs (FDOM live)”
 
 Definition sh_mem_store_def:
   sh_mem_store r (a:'a word) (s:('a,'c,'ffi) stackSem$state):'a result option # ('a,'c,'ffi) stackSem$state =

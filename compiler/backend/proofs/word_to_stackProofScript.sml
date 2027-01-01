@@ -88,7 +88,7 @@ Proof
 QED
 
 Theorem domain_live_regs:
-  x ∈ domain (live_regs perf k vs) ⇔
+  x ∈ FDOM (live_regs perf k vs) ⇔
     (perf ∧ (x = perf_rsp ∨ x = perf_rbp)) ∨
     (x < k ∧ ∃v. MEM v vs ∧ v DIV 2 = x)
 Proof
@@ -101,7 +101,7 @@ Theorem live_regs_ret_arg[local]:
   args = GENLIST (λx. 2 * (x + 1)) (LENGTH args) ∧
   isPREFIX args1 (h::xs) ∧ LENGTH xs = LENGTH args ∧
   lookup nn (fromList2 args1) = SOME v ∧ nn ≠ 0 ∧ nn DIV 2 < k ⇒
-  nn DIV 2 ∈ domain (live_regs perf k args)
+  nn DIV 2 ∈ FDOM (live_regs perf k args)
 Proof
   strip_tac \\ simp[domain_live_regs] \\ disj2_tac
   \\ imp_res_tac IS_PREFIX_LENGTH
@@ -112,7 +112,7 @@ Proof
 QED
 
 Theorem domain_store_consts_live[local]:
-  x ∈ domain (store_consts_live t2) ⇔ 0 < x ∧ x ≤ t2
+  x ∈ FDOM (store_consts_live t2) ⇔ 0 < x ∧ x ≤ t2
 Proof
   rw[store_consts_live_def,domain_fromAList,MAP_GENLIST,MEM_GENLIST]
   \\ eq_tac \\ rw[] \\ qexists_tac `x - 1` \\ simp[]
@@ -1080,8 +1080,8 @@ End
    register that holds a local stays *)
 Theorem state_rel_cut_regs:
   state_rel ac k f f' s t lens extra ∧
-  (∀n v. lookup n s.locals = SOME v ∧ n DIV 2 < k ⇒ n DIV 2 ∈ domain live) ⇒
-  state_rel ac k f f' s (t with regs := DRESTRICT t.regs (domain live)) lens extra
+  (∀n v. lookup n s.locals = SOME v ∧ n DIV 2 < k ⇒ n DIV 2 ∈ FDOM live) ⇒
+  state_rel ac k f f' s (t with regs := DRESTRICT t.regs (FDOM live)) lens extra
 Proof
   rw[state_rel_def,FLOOKUP_DRESTRICT] \\ fs[]
   \\ rpt strip_tac \\ res_tac \\ fs[]
@@ -1113,7 +1113,7 @@ val convs_def = LIST_CONJ
 (*
 Theorem LENGTH_write_bitmap[local]:
   state_rel ac k f f' (s:('a,'ffi) wordSem$state) t /\ 1 <= f ==>
-    (LENGTH ((write_bitmap (names:num_set) k f'):'a word list) + f' = f)
+    (LENGTH ((write_bitmap (names:num |-> unit) k f'):'a word list) + f' = f)
 Proof
   fs [state_rel_def,write_bitmap_def,LET_DEF]
   \\ fs [LENGTH_word_list] \\ rpt strip_tac
@@ -1295,7 +1295,7 @@ QED
 Theorem read_bitmap_write_bitmap:
    8 ≤ dimindex (:α) ⇒
    read_bitmap (MAP n2w (write_bitmap (dimindex (:α)) names k f'):α word list) =
-   SOME (GENLIST (λx. MEM x (MAP (λ(r,y). f' - 1 - (r DIV 2 - k)) (toAList names))) f')
+   SOME (GENLIST (λx. MEM x (MAP (λ(r,y). f' - 1 - (r DIV 2 - k)) (toAList (fmap_to_spt names)))) f')
 Proof
   rw[write_bitmap_def]
   \\ imp_res_tac read_bitmap_bitmap_words
@@ -1475,8 +1475,8 @@ QED
 
 Theorem evaluate_wLive[local]:
   wLive (isa_bits ac) names (bs,n) (k,f,f') = (wlive_prog,(bs',n')) /\
-  (∀x. x ∈ domain (FST names) ⇒ EVEN x /\ k ≤ x DIV 2) /\
-  (∀x. x ∈ domain (SND names) ⇒ EVEN x /\ k ≤ x DIV 2) /\
+  (∀x. x ∈ FDOM (FST names) ⇒ EVEN x /\ k ≤ x DIV 2) /\
+  (∀x. x ∈ FDOM (SND names) ⇒ EVEN x /\ k ≤ x DIV 2) /\
   state_rel ac k f f' (s:('a,num # 'c,'ffi) wordSem$state) t lens 0 /\
   1 <= f /\
   (cut_envs names s.locals = SOME envs) /\
@@ -1582,7 +1582,7 @@ Proof
       qpat_x_assum`cut_envs _ _ = SOME _` mp_tac>>
       simp[cut_envs_def,cut_names_def,AllCaseEqs()]>>
       strip_tac>>
-      gvs[ALOOKUP_toAList,lookup_inter,AllCaseEqs(),domain_lookup,ALOOKUP_NONE,MEM_MAP]>>
+      gvs[ALOOKUP_toAList,lookup_inter,AllCaseEqs(),domain_lookup,FDOM_FLOOKUP,ALOOKUP_NONE,MEM_MAP]>>
       last_x_assum drule>>
       strip_tac>>
       first_assum drule>>
@@ -1592,7 +1592,7 @@ Proof
         CCONTR_TAC>>fs[]>>
         fs[MEM_toAList]>>
         last_x_assum drule>>
-        fs[SUBSET_DEF,domain_lookup]>>
+        fs[SUBSET_DEF,domain_lookup,FDOM_FLOOKUP]>>
         first_x_assum drule>>
         strip_tac>>
         last_x_assum drule>>
@@ -1626,7 +1626,7 @@ Proof
     \\ qpat_abbrev_tac`ls = MAP _ (toAList _)`
     \\ `!x. MEM x ls <=>
             ?n. x = f' - 1 - (n DIV 2 - k) /\ n IN domain envs1` by (
-      fs[MEM_MAP,EXISTS_PROD,MEM_toAList,Abbr`ls`,lookup_inter_alt,domain_lookup,SUBSET_DEF,Abbr`envs1`]
+      fs[MEM_MAP,EXISTS_PROD,MEM_toAList,Abbr`ls`,lookup_inter_alt,domain_lookup,FDOM_FLOOKUP,SUBSET_DEF,Abbr`envs1`]
       \\ metis_tac [])
     \\ fsrw_tac[] []
     \\ ntac 2 (pop_assum kall_tac)
@@ -1685,7 +1685,7 @@ Proof
     \\ `LENGTH (TAKE f' t') = f'` by ( simp[LENGTH_TAKE_EQ] )
     \\ srw_tac[][EQ_IMP_THM]
     >- (
-      fsrw_tac[][domain_lookup,PULL_EXISTS]
+      fsrw_tac[][domain_lookup,FDOM_FLOOKUP,PULL_EXISTS]
       \\ ONCE_REWRITE_TAC[CONJ_COMM]
       \\ asm_exists_tac \\ simp[]
       \\ first_x_assum drule >> strip_tac
@@ -1697,7 +1697,7 @@ Proof
       \\ fsrw_tac[][MULT_COMM,MULT_DIV]
       \\ fsrw_tac[ARITH_ss][EL_CONS,PRE_SUB1]
       \\ simp[EL_index_list] )
-    \\ fsrw_tac[][domain_lookup]
+    \\ fsrw_tac[][domain_lookup,FDOM_FLOOKUP]
     \\ first_x_assum drule >> strip_tac
     \\ first_x_assum drule
     \\ last_x_assum drule
@@ -2316,8 +2316,8 @@ QED
 
 Theorem alloc_IMP_alloc[local]:
   (wordSem$alloc c names (s:('a,num # 'c,'ffi) wordSem$state) = (res:'a result option,s1)) /\
-    (∀x. x ∈ domain (FST names) ⇒ EVEN x /\ k ≤ x DIV 2) /\
-    (∀x. x ∈ domain (SND names) ⇒ EVEN x /\ k ≤ x DIV 2) /\
+    (∀x. x ∈ FDOM (FST names) ⇒ EVEN x /\ k ≤ x DIV 2) /\
+    (∀x. x ∈ FDOM (SND names) ⇒ EVEN x /\ k ≤ x DIV 2) /\
     1 ≤ f /\
     state_rel ac k f f' s t5 lens 0 /\
     state_rel ac k 0 0 (push_env envs ^nn s with <|locals := LN; locals_size := SOME 0|>) t5 (f'::lens) 0 /\
@@ -2430,7 +2430,7 @@ Proof
       strip_tac>>gvs[]>>
       simp[lookup_inter,AllCaseEqs()]>>
       strip_tac>>
-      `n ∈ domain (FST names)` by metis_tac[domain_lookup]>>
+      `n ∈ FDOM (FST names)` by metis_tac[FDOM_FLOOKUP]>>
       first_x_assum drule>>
       first_x_assum drule>>
       simp[]>>
@@ -2456,7 +2456,7 @@ Proof
       simp[cut_envs_def,cut_names_def,AllCaseEqs()]>>
       strip_tac>>gvs[]>>
       `n ∈ domain (fromAList l)` by metis_tac[domain_lookup]>>
-      `n ∈ domain (union (FST names) (SND names)) ∧ n ∈ domain s.locals` by (
+      `n ∈ FDOM (FST names) ∪ FDOM (SND names) ∧ n ∈ domain s.locals` by (
         qpat_x_assum`_ ∪ _ = _`mp_tac>>
         simp[EXTENSION,domain_inter,domain_union]>>
         disch_then(qspec_then`n` mp_tac)>>
@@ -2527,8 +2527,8 @@ QED
 Theorem alloc_IMP_alloc2[local]:
   (wordSem$alloc c names (s:('a,num # 'c,'ffi) wordSem$state) = (res:'a result option,s1)) ∧
   state_rel ac k 0 0 s t lens 0 ∧
-  domain (FST names) = {} ∧
-  domain (SND names) = {} ∧
+  FDOM (FST names) = {} ∧
+  FDOM (SND names) = {} ∧
   res ≠ SOME Error ⇒
   ∃(t1:('a,'c,'ffi) stackSem$state) res1.
     (stackSem$alloc c t = (res1:'a stackSem$result option,t1)) ∧
@@ -6163,7 +6163,7 @@ Resume comp_correct[Alloc]:
     \\ impl_keep_tac
     THEN1 (
       fs[convs_def,reg_allocTheory.is_phy_var_def,EVEN_MOD2]>>
-      fs[GSYM toAList_domain,EVERY_MEM]>>
+      fs[toAList_domain,EVERY_MEM]>>
       fs[X_LE_DIV,reg_allocTheory.is_phy_var_def,LET_THM]>>
       rw[]>>res_tac>>DECIDE_TAC)
     \\ REPEAT STRIP_TAC \\ fs []
@@ -6180,19 +6180,19 @@ Resume comp_correct[Alloc]:
   `t.use_alloc` by fs[state_rel_def] >>
   fs[wLive_def]>>rveq>>fs[stackSemTheory.evaluate_def,LET_THM]>>
   fs[cut_env_def]>>
-  `domain (FST names) = {}` by (
+  `FDOM (FST names) = {}` by (
     CCONTR_TAC>>fs[convs_def,wordLangTheory.max_var_def]>>
-    `∃x. x ∈ domain (FST names)` by fs[MEMBER_NOT_EMPTY]>>
-    fs[GSYM toAList_domain]>>
+    `∃x. x ∈ FDOM (FST names)` by fs[MEMBER_NOT_EMPTY]>>
+    `MEM x (MAP FST (toAList (fmap_to_spt (FST names))))` by fs[toAList_domain]>>
     drule MAX_LIST_PROPERTY >>
-    fs[EVERY_MEM] >> res_tac >>
+    fs[EVERY_MEM,toAList_domain] >> res_tac >>
     DECIDE_TAC) >>
-  `domain (SND names) = {}` by (
+  `FDOM (SND names) = {}` by (
     CCONTR_TAC>>fs[convs_def,wordLangTheory.max_var_def]>>
-    `∃x. x ∈ domain (SND names)` by fs[MEMBER_NOT_EMPTY]>>
-    fs[GSYM toAList_domain]>>
+    `∃x. x ∈ FDOM (SND names)` by fs[MEMBER_NOT_EMPTY]>>
+    `MEM x (MAP FST (toAList (fmap_to_spt (SND names))))` by fs[toAList_domain]>>
     drule MAX_LIST_PROPERTY >>
-    fs[EVERY_MEM] >> res_tac >>
+    fs[EVERY_MEM,toAList_domain] >> res_tac >>
     DECIDE_TAC) >>
   drule_all alloc_IMP_alloc2>>
   fs[PULL_EXISTS]>>
@@ -7463,7 +7463,7 @@ QED
 
 Resume comp_correct[FFI]:
   REPEAT STRIP_TAC \\ fs[get_labels_def] \\
-  fs [EVAL ``post_alloc_conventions (dimindex (:α)) k (FFI ffi_index ptr1 len1 ptr2 len2 names)``]
+  fs [convs_def]
   \\ rw [] \\ fs [] \\ rw []
   \\ fs [wordSemTheory.evaluate_def]
   \\ qpat_x_assum `aaa = (res,s1)` mp_tac
@@ -7495,10 +7495,8 @@ Resume comp_correct[FFI]:
   \\ ntac 3 strip_tac
   \\ gvs[cut_env_def,cut_envs_def,cut_names_def,AllCaseEqs()]
   \\ fs [lookup_union,lookup_inter_alt,AllCaseEqs()]
-  \\ fs [CONV_RULE (DEPTH_CONV ETA_CONV) (GSYM toAList_def)
-         |> INST_TYPE [``:'a``|->``:unit``] |> SIMP_RULE (srw_ss()) []]
   \\ fs [EVERY_MEM,MEM_MAP,PULL_EXISTS,DIV_LT_X,FORALL_PROD,MEM_toAList]
-  \\ fs [domain_lookup] \\ res_tac
+  \\ fs [domain_lookup,FDOM_FLOOKUP] \\ res_tac
   \\ `~(n' < k * 2)` by decide_tac \\ fs []
 QED
 
@@ -8088,7 +8086,7 @@ QED
 
 Theorem state_rel_cut_state[local]:
   state_rel ac k f f' s t lens 0 ∧
-  cut_state (names, LN) s = SOME s' ⇒
+  cut_state (names, FEMPTY) s = SOME s' ⇒
   state_rel ac k f f' s' t lens 0
 Proof
   rw[wordSemTheory.cut_state_def, AllCaseEqs()] \\
@@ -8111,7 +8109,7 @@ Resume comp_correct[Loop]:
   fs[comp_def] \\ pairarg_tac \\ fs[] \\ rveq \\
   qpat_x_assum `evaluate (Loop _ _ _, _) = _` mp_tac \\
   simp[Once wordSemTheory.evaluate_def] \\
-  Cases_on `cut_state (names,LN) s` \\ fs[] \\
+  Cases_on `cut_state (names,FEMPTY) s` \\ fs[] \\
   Cases_on `evaluate (c,x)` \\ fs[] \\
   strip_tac \\
   `q ≠ SOME Error` by (
@@ -8254,9 +8252,9 @@ Resume comp_correct[Loop]:
     Cases_on `x'` \\ fs[] \\ gvs[] \\
     rpt (qexists_tac `t1_b`) \\ gvs[] \\
     metis_tac[]) \\
-  (* Break 0: s1 = cut_state (exit_names,LN) r *)
+  (* Break 0: s1 = cut_state (exit_names,FEMPTY) r *)
   qexists_tac `ck` \\
-  Cases_on `cut_state (exit_names, LN) r` \\ gvs[] \\
+  Cases_on `cut_state (exit_names, FEMPTY) r` \\ gvs[] \\
   metis_tac[state_rel_cut_state]
 QED
 
@@ -8422,7 +8420,7 @@ Resume comp_correct[Call_tail]:
             imp_res_tac lookup_fromList2_prefix >>
             res_tac) >>
         IF_CASES_TAC>-
-          (`n' DIV 2 ∈ domain (live_regs F k args)` by (
+          (`n' DIV 2 ∈ FDOM (live_regs F k args)` by (
              simp[domain_live_regs] \\ qexists_tac `n'` \\ simp[] \\
              fs[convs_def,lookup_fromList2,lookup_fromList,EVEN_EXISTS] \\ rveq \\
              qpat_x_assum `args = _` (once_rewrite_tac o single) \\
@@ -8536,7 +8534,7 @@ Resume comp_correct[Call_returning]:
     LABEL_X_ASSUM "IND" kall_tac >>
     fsrw_tac[][convs_def,lambdify reg_allocTheory.is_phy_var_def,
     GSYM EVEN_MOD2,SF ETA_ss]>>
-    fsrw_tac[][GSYM toAList_domain,EVERY_MEM]>>
+    fsrw_tac[][toAList_domain,EVERY_MEM]>>
     fsrw_tac[][X_LE_DIV,LET_THM]>>
     qhdtm_x_assum `cut_envs` mp_tac >>
     Cases_on `live` >> simp[cut_envs_def,AllCaseEqs()] >>
@@ -8565,11 +8563,12 @@ Resume comp_correct[Call_returning]:
       simp[]) >>
     CONJ_TAC
     >- (
-    `∃nn. MEM nn (MAP FST (toAList q'))` by
+    `∃nn. MEM nn (MAP FST (toAList (fmap_to_spt q')))` by
       (CCONTR_TAC>>
       fsrw_tac[][toAList_domain]>>
-      `domain q' = {}` by
+      `FDOM q' = {}` by
         fsrw_tac[][EXTENSION])>>
+    `nn ∈ FDOM q'` by fs[toAList_domain]>>
     first_x_assum drule>>
     drule MAX_LIST_PROPERTY >>
     rpt strip_tac >>
@@ -8868,7 +8867,7 @@ Resume comp_correct[Call_returning]:
         qpat_x_assum`args=A` SUBST_ALL_TAC>>
         imp_res_tac get_vars_fromList2_eq_cons)>>
       IF_CASES_TAC>- (
-        `nn DIV 2 ∈ domain (live_regs F k args)` by
+        `nn DIV 2 ∈ FDOM (live_regs F k args)` by
           (imp_res_tac get_vars_length_lemma >> drule_all live_regs_ret_arg >> simp[]) >>
         `nn DIV 2 ≠ 0 ∧ nn DIV 2 ≠ k` by (
           fsrw_tac[][lookup_fromList2,lookup_fromList]>>
@@ -9261,9 +9260,9 @@ Resume comp_correct[Call_returning]:
       rveq >> full_simp_tac(srw_ss())[domain_inter]  >>
       strip_tac >>
       rename [`EVEN nn`] >>
-      `nn ∈ domain (inter s.locals (FST live))`
+      `nn ∈ domain (inter s.locals (fmap_to_spt (FST live)))`
          by (fs[domain_lookup]) >>
-      `nn ∈ domain (FST live) ∧ nn ∈ domain s.locals` by (
+      `nn ∈ FDOM (FST live) ∧ nn ∈ domain s.locals` by (
           full_simp_tac(srw_ss())[domain_inter]) >>
       fsrw_tac[][domain_lookup]>>
       first_x_assum (qspecl_then [`nn`,`v''`]mp_tac)>>
@@ -9708,7 +9707,7 @@ Resume comp_correct[Call_returning]:
       qpat_x_assum`args=A` SUBST_ALL_TAC>>
       imp_res_tac get_vars_fromList2_eq_cons)>>
     IF_CASES_TAC>- (
-      `nn DIV 2 ∈ domain (live_regs F k args)` by
+      `nn DIV 2 ∈ FDOM (live_regs F k args)` by
         (imp_res_tac get_vars_length_lemma >> drule_all live_regs_ret_arg >> simp[]) >>
       `nn DIV 2 ≠ 0 ∧ nn DIV 2 ≠ k` by (
         fsrw_tac[][lookup_fromList2,lookup_fromList]>>
@@ -10114,9 +10113,9 @@ Resume comp_correct[Call_returning]:
     rveq >> full_simp_tac(srw_ss())[domain_inter]  >>
     strip_tac >>
     rename [`EVEN nn`] >>
-    `nn ∈ domain (inter s.locals (FST live))`
+    `nn ∈ domain (inter s.locals (fmap_to_spt (FST live)))`
        by (fs[domain_lookup]) >>
-    `nn ∈ domain (FST live) ∧ nn ∈ domain s.locals` by (
+    `nn ∈ FDOM (FST live) ∧ nn ∈ domain s.locals` by (
         full_simp_tac(srw_ss())[domain_inter]) >>
     fsrw_tac[][domain_lookup]>>
     first_x_assum (qspecl_then [`nn`,`v''`]mp_tac)>>
@@ -10483,7 +10482,7 @@ Theorem comp_Call[local]:
       evaluate (Call NONE (SOME start) [0] NONE,s) = (res,s1) /\
       res ≠ SOME Error /\ state_rel ac k 0 0 s t lens 0 ⇒
       ∃ck t1:(α,'c,'ffi)stackSem$state res1.
-        evaluate (Call NONE (INL start) NONE (insert 0 () LN),t with clock := t.clock + ck) =
+        evaluate (Call NONE (INL start) NONE (FEMPTY |+ (0,())),t with clock := t.clock + ck) =
         (res1,t1) /\ 1w <> (0w:'a word) /\ 2w <> (0w:'a word) /\
         if OPTION_MAP compile_result res = res1 then
           s1.ffi = t1.ffi /\ s1.clock = t1.clock
@@ -10497,7 +10496,7 @@ Proof
   \\ disch_then(qspecl_then[`LENGTH t.bitmaps`,`Nil`] mp_tac)
   \\ fs [] \\ strip_tac
   \\ `0 < 2 * k` by (fs [state_rel_def] \\ decide_tac) \\ fs []
-  \\ `live_regs F k [0] = insert 0 () LN` by
+  \\ `live_regs F k [0] = FEMPTY |+ (0,())` by
        (`0 < k` by fs [state_rel_def] \\ simp [live_regs_def,fromAList_def])
   \\ fs []
   \\ fs[evaluate_Seq_Skip]
@@ -10547,7 +10546,7 @@ QED
 
 Theorem state_rel_IMP_semantics:
    state_rel ac k 0 0 ^s ^t lens 0 /\ semantics s start <> Fail ==>
-   semantics (insert 0 () LN) start t IN extend_with_resource_limit { semantics s start }
+   semantics (FEMPTY |+ (0,())) start t IN extend_with_resource_limit { semantics s start }
 Proof
   simp[GSYM AND_IMP_INTRO] >> ntac 1 strip_tac >>
   `2 MOD (dimword(:'a)) ≠ 0` by (
@@ -10883,7 +10882,7 @@ val init_state_ok_semantics =
 Theorem state_rel_IMP_semantics':
    state_rel ac k 0 0 ^s ^t lens 0 /\ semantics s start <> Fail /\
    word_lang_safe_for_space ^s start ==>
-   semantics (insert 0 () LN) start t = semantics s start
+   semantics (FEMPTY |+ (0,())) start t = semantics s start
 Proof
   rw [] >>
   `2 MOD (dimword(:'a)) ≠ 0` by (
@@ -11126,7 +11125,7 @@ Theorem compile_semantics:
     EVERY (λ(n,m,prog,md). flat_exp_conventions prog /\
     post_alloc_conventions (dimindex (:α)) (asm_conf.reg_count - (5 + LENGTH asm_conf.avoid_regs)) prog) code /\
     semantics (make_init asm_conf k t (fromAList code) coracle pe_rel) start <> Fail ==>
-    semantics (insert 0 () LN) start t IN
+    semantics (FEMPTY |+ (0,())) start t IN
     extend_with_resource_limit' (word_lang_safe_for_space
                    (make_init asm_conf k t (fromAList code) coracle pe_rel) start)
         {semantics (make_init asm_conf k t (fromAList code) coracle pe_rel) start}

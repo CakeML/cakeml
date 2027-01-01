@@ -283,7 +283,8 @@ val _ = cv_trans data_to_wordTheory.adjust_var_def;
 val _ = cv_trans adjust_vars_def;
 val _ = cv_auto_trans data_to_wordTheory.adjust_set_def;
 val _ = data_to_wordTheory.adjust_sets_def |> cv_trans;
-val _ = cv_trans data_to_wordTheory.get_names_def;
+val _ = cv_trans (data_to_wordTheory.get_names_def
+                    |> INST_TYPE [alpha|->“:num”,beta|->“:unit”]);
 val _ = cv_trans data_to_wordTheory.lookup_word_op_def;
 val _ = cv_trans data_to_wordTheory.fp_cmp_inst_def;
 val _ = cv_trans data_to_wordTheory.fp_top_inst_def;

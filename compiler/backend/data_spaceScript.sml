@@ -86,13 +86,13 @@ Definition space_def:
        | INR (k2,names2,c4) =>
           (case c1 of
            | Skip => INR (k2,names2,c4)
-           | MakeSpace k1 names1 => INR (k2,inter names1 names2,c4)
+           | MakeSpace k1 names1 => INR (k2,FINTER names1 names2,c4)
            | Move dest src =>
-               INR (k2,insert src () (delete dest names2),
+               INR (k2,(names2 \\ dest) |+ (src,()),
                     Seq (Move dest src) c4)
            | Assign dest op args NONE =>
                INR (op_space_req op (LENGTH args) + k2,
-                    list_insert args (delete dest names2),
+                    fmap_list_insert args (names2 \\ dest),
                     Seq (Assign dest op args NONE) c4)
            | _ => INL (Seq d1 (pMakeSpace x2)))) /\
   (space (If n c2 c3) =
@@ -117,13 +117,13 @@ Theorem space_pmatch:
        | INR (k2,names2,c4) =>
           (pmatch c1 of
            | Skip => INR (k2,names2,c4)
-           | MakeSpace k1 names1 => INR (k2,inter names1 names2,c4)
+           | MakeSpace k1 names1 => INR (k2,FINTER names1 names2,c4)
            | Move dest src =>
-               INR (k2,insert src () (delete dest names2),
+               INR (k2,(names2 \\ dest) |+ (src,()),
                     Seq (Move dest src) c4)
            | Assign dest op args NONE =>
                INR (op_space_req op (LENGTH args) + k2,
-                    list_insert args (delete dest names2),
+                    fmap_list_insert args (names2 \\ dest),
                     Seq (Assign dest op args NONE) c4)
            | _ => INL (Seq d1 (pMakeSpace x2))))
     | If n c2 c3 =>

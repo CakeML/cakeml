@@ -3424,6 +3424,131 @@ Proof
   \\ simp [MAP_MAP_o]
 QED
 
+(* finite maps with key type :num as sptrees; the translators, which represent
+   such maps as sptrees, implement this as the identity function *)
+Definition fmap_to_spt_def:
+  fmap_to_spt (m:num |-> 'a) = fromAList (fmap_to_alist m)
+End
+
+Theorem wf_fmap_to_spt[simp]:
+  wf (fmap_to_spt m)
+Proof
+  simp [fmap_to_spt_def, wf_fromAList]
+QED
+
+Theorem lookup_fmap_to_spt[simp]:
+  lookup k (fmap_to_spt m) = FLOOKUP m k
+Proof
+  simp [fmap_to_spt_def, lookup_fromAList]
+QED
+
+Theorem domain_fmap_to_spt[simp]:
+  domain (fmap_to_spt m) = FDOM m
+Proof
+  simp [EXTENSION, domain_lookup, FLOOKUP_DEF]
+QED
+
+Theorem fmap_to_spt_thm[simp]:
+  fmap_to_spt FEMPTY = (LN:'a spt) ∧
+  fmap_to_spt (m |+ (k,x)) = insert k (x:'a) (fmap_to_spt m)
+Proof
+  simp [spt_eq_thm, wf_insert, lookup_insert, FLOOKUP_UPDATE, wf_def]
+  \\ rw []
+QED
+
+Theorem fmap_to_spt_alist_to_fmap[simp]:
+  fmap_to_spt (alist_to_fmap xs) = fromAList xs
+Proof
+  simp [spt_eq_thm, wf_fromAList, lookup_fromAList]
+QED
+
+Theorem fmap_to_spt_FUNION:
+  fmap_to_spt (FUNION m1 m2) = union (fmap_to_spt m1) (fmap_to_spt m2)
+Proof
+  simp [spt_eq_thm, wf_union, lookup_union, FLOOKUP_FUNION]
+QED
+
+Theorem fmap_to_spt_FINTER:
+  fmap_to_spt (FINTER m1 m2) = inter (fmap_to_spt m1) (fmap_to_spt m2)
+Proof
+  simp [spt_eq_thm, wf_inter, lookup_inter, FLOOKUP_FINTER]
+  \\ rw [] \\ every_case_tac \\ gvs [FLOOKUP_DEF]
+QED
+
+Theorem fmap_to_spt_DOMSUB:
+  fmap_to_spt (m \\ k) = delete k (fmap_to_spt m)
+Proof
+  simp [spt_eq_thm, wf_delete, lookup_delete, DOMSUB_FLOOKUP_THM]
+  \\ metis_tac []
+QED
+
+Theorem fmap_to_spt_11[simp]:
+  fmap_to_spt m1 = fmap_to_spt m2 ⇔ m1 = m2
+Proof
+  simp [spt_eq_thm, fmap_eq_flookup]
+QED
+
+Theorem fmap_to_spt_eq_LN[simp]:
+  fmap_to_spt m = LN ⇔ m = FEMPTY
+Proof
+  metis_tac [fmap_to_spt_11, fmap_to_spt_thm]
+QED
+
+Theorem FDOM_FINTER[simp]:
+  FDOM (FINTER m1 m2) = FDOM m1 ∩ FDOM m2
+Proof
+  simp [FINTER_def, FDOM_DRESTRICT]
+QED
+
+Theorem fmap_unit_eq:
+  (m1 : 'a |-> unit) = m2 ⇔ FDOM m1 = FDOM m2
+Proof
+  simp [fmap_EXT, oneTheory.one]
+QED
+
+(* sets as finite maps to unit *)
+Definition fmap_list_insert_def:
+  fmap_list_insert [] m = m ∧
+  fmap_list_insert (k::ks) m = fmap_list_insert ks (fmap_update m k ())
+End
+
+Theorem FDOM_fmap_list_insert[simp]:
+  ∀ks m. FDOM (fmap_list_insert ks m) = set ks ∪ FDOM m
+Proof
+  Induct \\ rw [fmap_list_insert_def, EXTENSION] \\ metis_tac []
+QED
+
+Theorem FLOOKUP_fmap_list_insert:
+  FLOOKUP (fmap_list_insert ks m) k =
+  if MEM k ks then SOME () else FLOOKUP m k
+Proof
+  rw [FLOOKUP_DEF] \\ gvs []
+QED
+
+Theorem fmap_to_spt_fmap_list_insert:
+  ∀ks m. fmap_to_spt (fmap_list_insert ks m) = list_insert ks (fmap_to_spt m)
+Proof
+  Induct \\ simp [fmap_list_insert_def, list_insert_def]
+QED
+
+Definition fmap_list_delete_def:
+  fmap_list_delete [] m = m ∧
+  fmap_list_delete (k::ks) m = fmap_list_delete ks (m \\ k)
+End
+
+Theorem FDOM_fmap_list_delete[simp]:
+  ∀ks m. FDOM (fmap_list_delete ks m) = FDOM m DIFF set ks
+Proof
+  Induct \\ rw [fmap_list_delete_def, EXTENSION] \\ metis_tac []
+QED
+
+Theorem FLOOKUP_fmap_list_delete:
+  ∀ks m. FLOOKUP (fmap_list_delete ks m) k =
+         if MEM k ks then NONE else FLOOKUP m k
+Proof
+  Induct \\ rw [fmap_list_delete_def, DOMSUB_FLOOKUP_THM] \\ gvs []
+QED
+
 Theorem ALOOKUP_MAP_3:
   ALOOKUP (MAP (λ(x,y,z). (x, f x y, z)) al) x =
   OPTION_MAP (f x ## I) (ALOOKUP al x)

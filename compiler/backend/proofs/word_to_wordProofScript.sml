@@ -62,16 +62,8 @@ Proof
     mp_tac word_alloc_correct>>
   impl_tac >- (
     fs[even_starting_locals_def]>>
-    rw[word_allocTheory.even_list_def,MEM_GENLIST,reg_allocTheory.is_phy_var_def]
-    >- is_phy_var_tac>>
-    unabbrev_all_tac>>fs[full_ssa_cc_trans_wf_cutsets]>>
-    irule (remove_dead_prog_conventions |> CONJUNCTS |> el 5)>>
-    irule wf_cutsets_remove_unreach >>
-    irule three_to_two_reg_prog_wf_cutsets>>
-    irule wf_cutsets_copy_prop>>
-    irule wf_cutsets_word_common_subexp_elim >>
-    irule (remove_dead_prog_conventions |> CONJUNCTS |> el 5)>>
-    fs[full_ssa_cc_trans_wf_cutsets])>>
+    rw[word_allocTheory.even_list_def,MEM_GENLIST,reg_allocTheory.is_phy_var_def]>>
+    is_phy_var_tac)>>
   rw[]>>
 
   (* SSA *)
@@ -657,7 +649,7 @@ Resume compile_single_correct[Loop]:
   TOP_CASE_TAC >> simp[]
   >- (
     (* SOME case: cut_state succeeds *)
-    rename1`cut_state (names,LN) st = SOME stt` >>
+    rename1`cut_state (names,FEMPTY) st = SOME stt` >>
     `stt.code = st.code ∧ stt.compile = st.compile ∧
      stt.compile_oracle = st.compile_oracle ∧ stt.gc_fun = st.gc_fun ∧
      stt.clock = st.clock ∧ stt.termdep = st.termdep ∧
@@ -733,7 +725,7 @@ Resume compile_single_correct[Loop]:
       qpat_x_assum `evaluate (body, stt with permute := perm') = _` (fn th => simp[th]) >>
       qpat_x_assum `rst1 = _` SUBST1_TAC >>
       simp[] >>
-      Cases_on `cut_state (exit_names, LN) rst` >> simp[] >>
+      Cases_on `cut_state (exit_names, FEMPTY) rst` >> simp[] >>
       imp_res_tac cut_state_const >> fs[] >>
       simp[state_component_equality]) >>
     qexists_tac `perm'` >>
@@ -994,7 +986,7 @@ Proof
     fs[EL_MAP,EL_ZIP]>>
     fs[compile_single_def]>>
     fs[GSYM (el 5 rmt_thms),GSYM word_alloc_lab_pres]>>
-    fs[GSYM (el 6 rmd_thms)]>>
+    fs[GSYM (el 5 rmd_thms)]>>
     strip_tac>>
     irule_at Any (labels_rel_TRANS)>>
     irule_at (Pos last) labels_rel_remove_unreach>>
@@ -1079,10 +1071,10 @@ QED
 
 Theorem code_rel_P[local] = Q.GEN `P` code_rel_not_created_subprogs;
 
-Theorem code_rel_no_alloc[local] = code_rel_P |> Q.SPEC `(<>) (Alloc 0 (LN,LN))`
+Theorem code_rel_no_alloc[local] = code_rel_P |> Q.SPEC `(<>) (Alloc 0 (FEMPTY,FEMPTY))`
     |> REWRITE_RULE [GSYM no_alloc_subprogs_def]
 
-Theorem code_rel_no_install[local] = code_rel_P |> Q.SPEC `(<>) (Install 0 0 0 0 0 (LN,LN))`
+Theorem code_rel_no_install[local] = code_rel_P |> Q.SPEC `(<>) (Install 0 0 0 0 0 (FEMPTY,FEMPTY))`
     |> REWRITE_RULE [GSYM no_install_subprogs_def]
 
 
@@ -1347,13 +1339,13 @@ Resume no_install_no_alloc_compile_single_correct[ni_Loop]:
   fs[evaluate_def] >>
   TOP_CASE_TAC >> simp[]
   >- (
-    rename1`cut_state (names,LN) st = SOME stt` >>
+    rename1`cut_state (names,FEMPTY) st = SOME stt` >>
     `stt.code = st.code ∧ stt.gc_fun = st.gc_fun ∧
      stt.clock = st.clock ∧ stt.termdep = st.termdep ∧
      stt.permute = st.permute ∧ stt.compile = st.compile ∧
      stt.compile_oracle = st.compile_oracle` by
       (imp_res_tac cut_state_const >> fs[]) >>
-    `cut_state (names,LN) (st with code := l) = SOME (stt with code := l)` by (
+    `cut_state (names,FEMPTY) (st with code := l) = SOME (stt with code := l)` by (
       fs[cut_state_def] >> every_case_tac >> fs[state_component_equality]) >>
     simp[] >>
     `no_install body ∧ no_alloc body` by
@@ -1426,7 +1418,7 @@ Resume no_install_no_alloc_compile_single_correct[ni_Loop]:
       qpat_x_assum `evaluate (body, stt with permute := perm') = _` (fn th => simp[th]) >>
       qpat_x_assum `rst1 = _` SUBST1_TAC >>
       simp[] >>
-      Cases_on `cut_state (exit_names, LN) rst` >> simp[] >>
+      Cases_on `cut_state (exit_names, FEMPTY) rst` >> simp[] >>
       imp_res_tac cut_state_const >> fs[] >>
       simp[state_component_equality]) >>
     qexists_tac `perm'` >>

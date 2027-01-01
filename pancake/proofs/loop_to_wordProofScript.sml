@@ -387,15 +387,15 @@ Proof
 QED
 
 Theorem domain_mk_new_cutset_not_empty:
-  domain (mk_new_cutset ctxt x1) ≠ ∅
+  FDOM (mk_new_cutset ctxt x1) ≠ ∅
 Proof
   fs [mk_new_cutset_def]
 QED
 
 Theorem cut_env_mk_new_cutset:
-  locals_rel ctxt l1 l2 ∧ domain x1 ⊆ domain l1 ∧ lookup 0 l2 = SOME y ⇒
-  ∃env1. cut_env (mk_new_cutset ctxt x1,LN) l2 = SOME env1 ∧
-         locals_rel ctxt (inter l1 x1) env1
+  locals_rel ctxt l1 l2 ∧ FDOM x1 ⊆ domain l1 ∧ lookup 0 l2 = SOME y ⇒
+  ∃env1. cut_env (mk_new_cutset ctxt x1,FEMPTY) l2 = SOME env1 ∧
+         locals_rel ctxt (inter l1 (fmap_to_spt x1)) env1
 Proof
   fs [locals_rel_def,SUBSET_DEF,cut_env_def,cut_envs_def,cut_names_def,AllCaseEqs()]
   >> fs [lookup_inter_alt]
@@ -417,8 +417,8 @@ Proof
 QED
 
 Theorem cut_env_LN_IMP:
-  cut_env (s,LN) l = SOME env ⇒
-  cut_envs (s,LN) l = SOME (env,LN)
+  cut_env (s,FEMPTY) l = SOME env ⇒
+  cut_envs (s,FEMPTY) l = SOME (env,LN)
 Proof
   gvs [cut_env_def,cut_envs_def,cut_names_def]
   \\ IF_CASES_TAC \\ gvs []
@@ -436,7 +436,7 @@ Proof
 QED
 
 Theorem cut_env_mk_new_cutset_IMP:
-  cut_env (mk_new_cutset ctxt x1,LN) l1 = SOME l2 ⇒
+  cut_env (mk_new_cutset ctxt x1,FEMPTY) l1 = SOME l2 ⇒
   lookup 0 l2 = lookup 0 l1
 Proof
   fs [cut_env_def,cut_envs_def,cut_names_def] >> rw []
@@ -590,12 +590,12 @@ Resume compile_correct[Loop]:
   simp [Once evaluate_def] >>
   simp [evaluate_def] >>
   fs [cut_state_def, dec_clock_def] >>
-  Cases_on ‘evaluate (body,dec_clock (s with locals := inter s.locals live_in))’ >>
+  Cases_on ‘evaluate (body,dec_clock (s with locals := inter s.locals (fmap_to_spt live_in)))’ >>
   rename1 ‘evaluate _ = (resb,sb)’ >>
   strip_tac >>
   ‘resb ≠ SOME Error’ by (strip_tac >> gvs []) >>
   qpat_x_assum ‘∀s'. cut_res live_in (NONE,s) = (NONE,s') ⇒ _’
-    (qspec_then ‘dec_clock (s with locals := inter s.locals live_in)’ mp_tac) >>
+    (qspec_then ‘dec_clock (s with locals := inter s.locals (fmap_to_spt live_in))’ mp_tac) >>
   impl_tac
   >- simp [loopSemTheory.cut_res_def, loopSemTheory.cut_state_def,
            loopSemTheory.dec_clock_def] >>
@@ -623,12 +623,12 @@ Resume compile_correct[Loop_bodyNONE]:
     qpat_x_assum ‘evaluate (Loop _ _ _,sb) = _’ mp_tac >>
     simp [Once loopSemTheory.evaluate_def,
           loopSemTheory.cut_res_def, loopSemTheory.cut_state_def] >>
-    Cases_on ‘domain live_in ⊆ domain sb.locals’ >> fs [] >>
+    Cases_on ‘FDOM live_in ⊆ domain sb.locals’ >> fs [] >>
     strip_tac >> gvs []
   ) >>
   qpat_x_assum ‘∀s' s''. cut_res live_in (NONE,s) = (NONE,s') ∧
                           evaluate (body,s') = (NONE,s'') ⇒ _’
-    (qspecl_then [‘dec_clock (s with locals := inter s.locals live_in)’, ‘sb’] mp_tac) >>
+    (qspecl_then [‘dec_clock (s with locals := inter s.locals (fmap_to_spt live_in))’, ‘sb’] mp_tac) >>
   impl_tac
   >- (
     simp [loopSemTheory.cut_res_def, loopSemTheory.cut_state_def,
@@ -669,7 +669,7 @@ Resume compile_correct[Loop_Break]:
   Cases_on ‘bn’ >> gvs [] >>
   qpat_x_assum ‘cut_res live_out (NONE, sb) = _’ mp_tac >>
   simp [Once loopSemTheory.cut_res_def, loopSemTheory.cut_state_def] >>
-  Cases_on ‘domain live_out ⊆ domain sb.locals’ >> fs [] >>
+  Cases_on ‘FDOM live_out ⊆ domain sb.locals’ >> fs [] >>
   drule cut_env_mk_new_cutset >>
   rpt (disch_then drule) >> strip_tac >>
   drule cut_env_mk_new_cutset_IMP >> strip_tac >>
@@ -690,12 +690,12 @@ Resume compile_correct[Loop_Continue]:
     qpat_x_assum ‘evaluate (Loop _ _ _,sb) = _’ mp_tac >>
     simp [Once loopSemTheory.evaluate_def,
           loopSemTheory.cut_res_def, loopSemTheory.cut_state_def] >>
-    Cases_on ‘domain live_in ⊆ domain sb.locals’ >> fs [] >>
+    Cases_on ‘FDOM live_in ⊆ domain sb.locals’ >> fs [] >>
     strip_tac >> gvs []
   ) >>
   qpat_x_assum ‘∀s' s''. cut_res live_in (NONE,s) = (NONE,s') ∧
                           evaluate (body,s') = (SOME (Continue 0),s'') ⇒ _’
-    (qspecl_then [‘dec_clock (s with locals := inter s.locals live_in)’, ‘sb’] mp_tac) >>
+    (qspecl_then [‘dec_clock (s with locals := inter s.locals (fmap_to_spt live_in))’, ‘sb’] mp_tac) >>
   impl_tac
   >- (
     simp [loopSemTheory.cut_res_def, loopSemTheory.cut_state_def,
@@ -1155,7 +1155,7 @@ Resume compile_correct[Call_NOhandler]:
   (* NOhandler: handler = NONE *)
       fs [evaluate_def,add_ret_loc_def,domain_mk_new_cutset_not_empty,cut_res_def]
       >> fs [loopSemTheory.cut_state_def]
-      >> Cases_on ‘domain x1 ⊆ domain s.locals’ >> fs []
+      >> Cases_on ‘FDOM x1 ⊆ domain s.locals’ >> fs []
       >> qpat_x_assum ‘locals_rel _ s.locals _’ assume_tac
       >> drule cut_env_mk_new_cutset
       >> rpt (disch_then drule) >> strip_tac >> fs []
@@ -1226,7 +1226,7 @@ Resume compile_correct[Call_SOMEhandler]:
   >> rpt (pairarg_tac >> fs [])
   >> fs [evaluate_def, add_ret_loc_def, domain_mk_new_cutset_not_empty, cut_res_def]
   >> fs [loopSemTheory.cut_state_def]
-  >> Cases_on ‘domain x1 ⊆ domain s.locals’ >> fs []
+  >> Cases_on ‘FDOM x1 ⊆ domain s.locals’ >> fs []
   >> qpat_x_assum ‘locals_rel _ s.locals _’ assume_tac
   >> drule cut_env_mk_new_cutset
   >> rpt (disch_then drule) >> strip_tac >> fs []
@@ -1256,7 +1256,7 @@ Resume compile_correct[Call_SOMEhandler]:
   >> fs [loopSemTheory.dec_clock_def]
   >- ((* SOMEhandler_Result: res2 = Result *)
       Cases_on ‘LENGTH l = LENGTH x0’ >> fs []
-      >> Cases_on ‘evaluate (x2,set_vars x0 l (st with locals := inter s.locals x1))’ >> fs []
+      >> Cases_on ‘evaluate (x2,set_vars x0 l (st with locals := inter s.locals (fmap_to_spt x1)))’ >> fs []
       >> Cases_on ‘q = SOME Error’ >- fs [cut_res_def] >> fs []
       >> fs [pop_env_def,Abbr‘tt’] >> fs [call_env_def,push_env_def]
       >> pairarg_tac >> fs [dec_clock_def,loopSemTheory.dec_clock_def]
@@ -1303,7 +1303,7 @@ Resume compile_correct[Call_SOMEhandler]:
       >- ((* qNONE *)
           rename [‘cut_state names s9’]
           >> fs [loopSemTheory.cut_state_def]
-          >> Cases_on ‘domain names ⊆ domain s9.locals’ >> fs []
+          >> Cases_on ‘FDOM names ⊆ domain s9.locals’ >> fs []
           >> imp_res_tac state_rel_IMP >> fs []
           >> qpat_x_assum ‘evaluate (p2',tt) = _’ mp_tac
           >> qpat_x_assum ‘evaluate (FST _,tt) = _’ mp_tac
@@ -1348,7 +1348,7 @@ Resume compile_correct[Call_SOMEhandler]:
   (* SOMEhandler_Exception *)
      qpat_x_assum ‘∀x. _’ (assume_tac o REWRITE_RULE [IMP_DISJ_THM])
   >> rename [‘loopSem$set_var hvar w _’]
-  >> Cases_on ‘evaluate (x1',set_var hvar w (st with locals := inter s.locals x1))’ >> fs []
+  >> Cases_on ‘evaluate (x1',set_var hvar w (st with locals := inter s.locals (fmap_to_spt x1)))’ >> fs []
   >> Cases_on ‘q = SOME Error’ >- fs [cut_res_def] >> fs []
   >> fs [pop_env_def,Abbr‘tt’] >> fs [call_env_def,push_env_def]
   >> pairarg_tac >> fs [dec_clock_def,loopSemTheory.dec_clock_def]
@@ -1379,7 +1379,7 @@ Resume compile_correct[Call_SOMEhandler]:
            (irule find_var_neq_0_ctxt >> fs [locals_rel_def] >> metis_tac [])
       >> fs []
       >> imp_res_tac cut_env_mk_new_cutset_IMP >> fs []
-      >> qspecl_then [‘[hvar]’,‘[w]’,‘inter s.locals x1’,‘env1’] mp_tac
+      >> qspecl_then [‘[hvar]’,‘[w]’,‘inter s.locals (fmap_to_spt x1)’,‘env1’] mp_tac
             locals_rel_alist_insert_toAList
       >> simp [alist_insert_def]
       >> strip_tac >> simp [lookup_insert, lookup_fromAList_toAList])
@@ -1425,7 +1425,7 @@ Resume compile_correct[FFI]:
   rveq >> fs [] >>
   fs [lookup_inter] >>
   TOP_CASE_TAC >>
-  fs [mk_new_cutset_def]
+  fs [mk_new_cutset_def,FLOOKUP_fmap_list_insert]
 QED
 
 Resume compile_correct[Arith]:

@@ -24,14 +24,14 @@ End
 
 Definition survives_def:
   (survives n (If c r ri p q cs) <=>
-     survives n p ∧ survives n q ∧ n ∈ domain cs) ∧
+     survives n p ∧ survives n q ∧ n ∈ FDOM cs) ∧
   (survives n (Loop il p ol) <=>
-    n ∈ domain il ∧ n ∈ domain ol ∧ survives n p) ∧
+    n ∈ FDOM il ∧ n ∈ FDOM ol ∧ survives n p) ∧
   (survives n (Call (SOME (m,cs)) trgt args NONE) <=>
-     n ∈ domain cs) ∧
+     n ∈ FDOM cs) ∧
   (survives n (Call (SOME (m,cs)) trgt args (SOME (r,p,q,ps))) <=>
-     n ∈ domain cs ∧ n ∈ domain ps ∧ survives n p ∧ survives n q) ∧
-  (survives n (FFI fi ptr1 len1 ptr2 len2 cs) <=> n ∈ domain cs) ∧
+     n ∈ FDOM cs ∧ n ∈ FDOM ps ∧ survives n p ∧ survives n q) ∧
+  (survives n (FFI fi ptr1 len1 ptr2 len2 cs) <=> n ∈ FDOM cs) ∧
   (survives n (Mark p) <=> survives n p) ∧
   (survives n (Seq p q) <=> survives n p ∧ survives n q) ∧
   (survives n p <=> T)
@@ -39,17 +39,17 @@ End
 
 Definition cut_sets_def:
   (cut_sets l Skip = l) ∧
-  (cut_sets l (LocValue n m) = insert n () l) ∧
-  (cut_sets l (Assign n e) = insert n () l) ∧
-  (cut_sets l (Load32 n m) = insert m () l) ∧
-  (cut_sets l (LoadByte n m) = insert m () l) ∧
+  (cut_sets l (LocValue n m) = l |+ (n,())) ∧
+  (cut_sets l (Assign n e) = l |+ (n,())) ∧
+  (cut_sets l (Load32 n m) = l |+ (m,())) ∧
+  (cut_sets l (LoadByte n m) = l |+ (m,())) ∧
   (cut_sets l (Seq p q) = cut_sets (cut_sets l p) q) ∧
   (cut_sets l (If _ _ _ p q nl) = nl) ∧
   (cut_sets l (Arith arith) =
    case arith of
-     LLongDiv r1 r2 _ _ _ => insert r1 () $ insert r2 () l
-   | LLongMul r1 r2 _ _ => insert r1 () $ insert r2 () l
-   | LDiv r1 _ _ => insert r1 () l
+     LLongDiv r1 r2 _ _ _ => l |+ (r2,()) |+ (r1,())
+   | LLongMul r1 r2 _ _ => l |+ (r2,()) |+ (r1,())
+   | LDiv r1 _ _ => l |+ (r1,())
   ) ∧
   (cut_sets l _ = l)
 End
@@ -66,7 +66,7 @@ Definition comp_syntax_ok_def:
   (comp_syntax_ok l (Seq p q) = (comp_syntax_ok l p ∧ comp_syntax_ok (cut_sets l p) q)) ∧
   (comp_syntax_ok l (If c n r p q nl) =
    (comp_syntax_ok l p ∧ comp_syntax_ok l q ∧
-    ∃ns. nl = FOLDL (λsp n. insert n () sp) l ns))
+    ∃ns. nl = fmap_list_insert ns l))
     ∧
   (comp_syntax_ok _ _ = F)
 End
@@ -366,7 +366,7 @@ Resume unassigned_vars_evaluate_same[FFI]:
   rw [] >>
   fs [Once evaluate_def,AllCaseEqs(), assigned_vars_def, survives_def] >>
   rveq >> fs [cut_state_def] >> rveq >>
-  fs [lookup_inter,AllCaseEqs(), domain_lookup]
+  fs [lookup_inter,AllCaseEqs(), domain_lookup, FDOM_FLOOKUP]
 QED
 
 Resume unassigned_vars_evaluate_same[Seq]:
@@ -386,7 +386,7 @@ Resume unassigned_vars_evaluate_same[If]:
   cases_on ‘evaluate (c1,s)’ >> fs [] >>
   cases_on ‘q’ >> fs [cut_res_def, AllCaseEqs(), dec_clock_def, cut_state_def] >>
   rveq >> fs [lookup_inter, AllCaseEqs()] >>
-  res_tac >> rfs [domain_lookup]
+  res_tac >> rfs [domain_lookup, FDOM_FLOOKUP]
 QED
 
 Resume unassigned_vars_evaluate_same[Loop]:
@@ -394,16 +394,16 @@ Resume unassigned_vars_evaluate_same[Loop]:
   qpat_x_assum ‘evaluate (Loop _ _ _,_) = _’ mp_tac >>
   once_rewrite_tac [evaluate_def] >>
   rewrite_tac [cut_res_def, cut_state_def, dec_clock_def] >>
-  reverse (cases_on ‘domain live_in ⊆ domain s.locals’)
+  reverse (cases_on ‘FDOM live_in ⊆ domain s.locals’)
   >- rw [] >>
   rw [] >>
   qpat_x_assum ‘survives n _’ mp_tac >>
   qpat_x_assum ‘¬MEM n (assigned_vars _)’ mp_tac >>
   rewrite_tac [survives_def, assigned_vars_def] >>
   rpt strip_tac >>
-  ‘lookup n (inter s.locals live_in) = SOME v’ by
+  ‘lookup n (inter s.locals (fmap_to_spt live_in)) = SOME v’ by
     (simp [lookup_inter_alt] >> ASM_REWRITE_TAC []) >>
-  Cases_on ‘evaluate (body, s with <|locals := inter s.locals live_in;
+  Cases_on ‘evaluate (body, s with <|locals := inter s.locals (fmap_to_spt live_in);
                                      clock := s.clock - 1|>)’ >>
   qpat_x_assum ‘_ = (res,t)’ mp_tac
   >~ [‘_ = (NONE,_)’] >- suspend "Loop_resN"
@@ -419,7 +419,7 @@ Resume unassigned_vars_evaluate_same[Loop_resN]:
                     cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ∧
                     evaluate (body,s') = (v,s'') ∧ v = NONE ⇒ _’
         (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
+                      ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                 clock := s.clock - 1|>’,
                       ‘NONE’, ‘r’] mp_tac) >>
       simp [cut_res_def, cut_state_def, dec_clock_def] >>
@@ -428,7 +428,7 @@ Resume unassigned_vars_evaluate_same[Loop_resN]:
       ASM_REWRITE_TAC [] >>
       qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
         (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
+                      ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                 clock := s.clock - 1|>’] mp_tac) >>
       simp [cut_res_def, cut_state_def, dec_clock_def] >>
       disch_then (qspecl_then [‘NONE’, ‘r’, ‘n’, ‘v’] mp_tac) >>
@@ -445,7 +445,7 @@ Resume unassigned_vars_evaluate_same[Loop_resN]:
                         evaluate (body,s') = (v,s'') ∧ v = SOME v3 ∧
                         v3 = Continue v12 ∧ v12 = 0 ⇒ _’
             (qspecl_then [‘NONE’,
-                          ‘s with <|locals := inter s.locals live_in;
+                          ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                     clock := s.clock - 1|>’,
                           ‘SOME (Continue 0)’, ‘r’,
                           ‘Continue 0’, ‘0’] mp_tac) >>
@@ -455,7 +455,7 @@ Resume unassigned_vars_evaluate_same[Loop_resN]:
           ASM_REWRITE_TAC [] >>
           qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
             (qspecl_then [‘NONE’,
-                          ‘s with <|locals := inter s.locals live_in;
+                          ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                     clock := s.clock - 1|>’] mp_tac) >>
           simp [cut_res_def, cut_state_def, dec_clock_def] >>
           disch_then (qspecl_then [‘SOME (Continue 0)’, ‘r’, ‘n’, ‘v’] mp_tac) >>
@@ -465,18 +465,18 @@ Resume unassigned_vars_evaluate_same[Loop_resN]:
   >~ [‘(SOME (Break _), _)’]
   >- (rename1 ‘Break brk_k’ >>
       Cases_on ‘brk_k’ >> simp []
-      >- (Cases_on ‘domain live_out ⊆ domain r.locals’ >> simp [] >>
+      >- (Cases_on ‘FDOM live_out ⊆ domain r.locals’ >> simp [] >>
           IF_CASES_TAC >> simp [] >>
           rw [] >>
-          simp [lookup_inter_alt, domain_lookup] >>
+          simp [lookup_inter_alt] >>
           qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
             (qspecl_then [‘NONE’,
-                          ‘s with <|locals := inter s.locals live_in;
+                          ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                     clock := s.clock - 1|>’] mp_tac) >>
           simp [cut_res_def, cut_state_def, dec_clock_def] >>
           disch_then (qspecl_then [‘SOME (Break 0)’, ‘r’, ‘n’, ‘v’] mp_tac) >>
           simp [assigned_vars_def, survives_def] >>
-          ASM_REWRITE_TAC [domain_lookup])
+          ASM_REWRITE_TAC [])
       >> rw [])
   >> rw []
 QED
@@ -489,7 +489,7 @@ Resume unassigned_vars_evaluate_same[Loop_resC]:
                     cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ∧
                     evaluate (body,s') = (v,s'') ∧ v = NONE ⇒ _’
         (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
+                      ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                 clock := s.clock - 1|>’,
                       ‘NONE’, ‘r’] mp_tac) >>
       simp [cut_res_def, cut_state_def, dec_clock_def] >>
@@ -498,7 +498,7 @@ Resume unassigned_vars_evaluate_same[Loop_resC]:
       ASM_REWRITE_TAC [] >>
       qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
         (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
+                      ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                 clock := s.clock - 1|>’] mp_tac) >>
       simp [cut_res_def, cut_state_def, dec_clock_def] >>
       disch_then (qspecl_then [‘NONE’, ‘r’, ‘n’, ‘v’] mp_tac) >>
@@ -515,7 +515,7 @@ Resume unassigned_vars_evaluate_same[Loop_resC]:
                         evaluate (body,s') = (v,s'') ∧ v = SOME v3 ∧
                         v3 = Continue v12 ∧ v12 = 0 ⇒ _’
             (qspecl_then [‘NONE’,
-                          ‘s with <|locals := inter s.locals live_in;
+                          ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                     clock := s.clock - 1|>’,
                           ‘SOME (Continue 0)’, ‘r’,
                           ‘Continue 0’, ‘0’] mp_tac) >>
@@ -525,7 +525,7 @@ Resume unassigned_vars_evaluate_same[Loop_resC]:
           ASM_REWRITE_TAC [] >>
           qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
             (qspecl_then [‘NONE’,
-                          ‘s with <|locals := inter s.locals live_in;
+                          ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                     clock := s.clock - 1|>’] mp_tac) >>
           simp [cut_res_def, cut_state_def, dec_clock_def] >>
           disch_then (qspecl_then [‘SOME (Continue 0)’, ‘r’, ‘n’, ‘v’] mp_tac) >>
@@ -534,7 +534,7 @@ Resume unassigned_vars_evaluate_same[Loop_resC]:
       >- (strip_tac >> rveq >>
           qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
             (qspecl_then [‘NONE’,
-                          ‘s with <|locals := inter s.locals live_in;
+                          ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                     clock := s.clock - 1|>’] mp_tac) >>
           simp [cut_res_def, cut_state_def, dec_clock_def] >>
           disch_then irule >>
@@ -542,7 +542,7 @@ Resume unassigned_vars_evaluate_same[Loop_resC]:
           ASM_REWRITE_TAC []))
   >- (rename1 ‘evaluate (body, _) = (SOME (Break brk_k), _)’ >>
       Cases_on ‘brk_k’ >> simp []
-      >- (Cases_on ‘domain live_out ⊆ domain r.locals’ >> simp [] >>
+      >- (Cases_on ‘FDOM live_out ⊆ domain r.locals’ >> simp [] >>
           IF_CASES_TAC >> simp []))
 QED
 
@@ -554,7 +554,7 @@ Resume unassigned_vars_evaluate_same[Loop_resB]:
                     cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ∧
                     evaluate (body,s') = (v,s'') ∧ v = NONE ⇒ _’
         (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
+                      ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                 clock := s.clock - 1|>’,
                       ‘NONE’, ‘r’] mp_tac) >>
       simp [cut_res_def, cut_state_def, dec_clock_def] >>
@@ -563,7 +563,7 @@ Resume unassigned_vars_evaluate_same[Loop_resB]:
       ASM_REWRITE_TAC [] >>
       qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
         (qspecl_then [‘NONE’,
-                      ‘s with <|locals := inter s.locals live_in;
+                      ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                 clock := s.clock - 1|>’] mp_tac) >>
       simp [cut_res_def, cut_state_def, dec_clock_def] >>
       disch_then (qspecl_then [‘NONE’, ‘r’, ‘n’, ‘v’] mp_tac) >>
@@ -580,7 +580,7 @@ Resume unassigned_vars_evaluate_same[Loop_resB]:
                         evaluate (body,s') = (v,s'') ∧ v = SOME v3 ∧
                         v3 = Continue v12 ∧ v12 = 0 ⇒ _’
             (qspecl_then [‘NONE’,
-                          ‘s with <|locals := inter s.locals live_in;
+                          ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                     clock := s.clock - 1|>’,
                           ‘SOME (Continue 0)’, ‘r’,
                           ‘Continue 0’, ‘0’] mp_tac) >>
@@ -590,7 +590,7 @@ Resume unassigned_vars_evaluate_same[Loop_resB]:
           ASM_REWRITE_TAC [] >>
           qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
             (qspecl_then [‘NONE’,
-                          ‘s with <|locals := inter s.locals live_in;
+                          ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                     clock := s.clock - 1|>’] mp_tac) >>
           simp [cut_res_def, cut_state_def, dec_clock_def] >>
           disch_then (qspecl_then [‘SOME (Continue 0)’, ‘r’, ‘n’, ‘v’] mp_tac) >>
@@ -599,12 +599,12 @@ Resume unassigned_vars_evaluate_same[Loop_resB]:
   >~ [‘evaluate (body, _) = (SOME (Break _), _)’]
   >- (rename1 ‘evaluate (body, _) = (SOME (Break brk_k), _)’ >>
       Cases_on ‘brk_k’ >> simp []
-      >- (Cases_on ‘domain live_out ⊆ domain r.locals’ >> simp [] >>
+      >- (Cases_on ‘FDOM live_out ⊆ domain r.locals’ >> simp [] >>
           IF_CASES_TAC >> simp [])
       >- (strip_tac >> rveq >>
           qpat_x_assum ‘∀v4 s'. cut_res live_in (NONE,s) = (v4,s') ∧ v4 = NONE ⇒ _’
             (qspecl_then [‘NONE’,
-                          ‘s with <|locals := inter s.locals live_in;
+                          ‘s with <|locals := inter s.locals (fmap_to_spt live_in);
                                     clock := s.clock - 1|>’] mp_tac) >>
           simp [cut_res_def, cut_state_def, dec_clock_def] >>
           disch_then irule >>
@@ -621,7 +621,7 @@ Resume unassigned_vars_evaluate_same[Call]:
       dec_clock_def, set_var_def, set_vars_def] >>
   rpt strip_tac >> fs [] >> rveq >>
   fs [assigned_vars_def, survives_def, lookup_inter, AllCaseEqs(),
-      domain_lookup, lookup_alist_insert_any, lookup_insert]
+      domain_lookup, FDOM_FLOOKUP, lookup_alist_insert_any, lookup_insert]
   >~ [‘ALOOKUP _ _ = NONE’]
   >- (disj1_tac >> simp [ALOOKUP_NONE] >>
       CCONTR_TAC >> fs [MEM_MAP, MEM_ZIP] >>
@@ -629,7 +629,7 @@ Resume unassigned_vars_evaluate_same[Call]:
       imp_res_tac MEM_ZIP2 >> rveq >> fs [] >>
       metis_tac [EL_MEM])
   >~ [‘cut_res _ (evaluate (_, st with locals := alist_insert ns retvs _)) = (NONE, _)’]
-  >- (cases_on ‘evaluate (r,st with locals := alist_insert ns retvs (inter s.locals live))’ >>
+  >- (cases_on ‘evaluate (r,st with locals := alist_insert ns retvs (inter s.locals (fmap_to_spt live)))’ >>
       fs [cut_res_def, AllCaseEqs(), cut_state_def, dec_clock_def] >> rveq >> fs [] >>
       last_x_assum (qspecl_then [‘n’,‘v’] mp_tac) >>
       impl_tac
@@ -637,9 +637,9 @@ Resume unassigned_vars_evaluate_same[Call]:
           simp [ALOOKUP_NONE] >> CCONTR_TAC >> fs [MEM_MAP] >>
           Cases_on ‘y’ >> fs [] >> imp_res_tac MEM_ZIP2 >> rveq >>
           fs [] >> metis_tac [EL_MEM]) >>
-      strip_tac >> fs [lookup_inter, domain_lookup])
+      strip_tac >> fs [lookup_inter, domain_lookup, FDOM_FLOOKUP])
   >~ [‘cut_res _ (evaluate (_, st with locals := alist_insert ns retvs _)) = (SOME (Continue _), _)’]
-  >- (cases_on ‘evaluate (r,st with locals := alist_insert ns retvs (inter s.locals live))’ >>
+  >- (cases_on ‘evaluate (r,st with locals := alist_insert ns retvs (inter s.locals (fmap_to_spt live)))’ >>
       fs [cut_res_def, AllCaseEqs(), cut_state_def, dec_clock_def] >> rveq >> fs [] >>
       last_x_assum (qspecl_then [‘n’,‘v’] mp_tac) >>
       impl_tac
@@ -647,9 +647,9 @@ Resume unassigned_vars_evaluate_same[Call]:
           simp [ALOOKUP_NONE] >> CCONTR_TAC >> fs [MEM_MAP] >>
           Cases_on ‘y’ >> fs [] >> imp_res_tac MEM_ZIP2 >> rveq >>
           fs [] >> metis_tac [EL_MEM]) >>
-      strip_tac >> fs [lookup_inter, domain_lookup])
+      strip_tac >> fs [lookup_inter, domain_lookup, FDOM_FLOOKUP])
   >~ [‘cut_res _ (evaluate (_, st with locals := alist_insert ns retvs _)) = (SOME (Break _), _)’]
-  >- (cases_on ‘evaluate (r,st with locals := alist_insert ns retvs (inter s.locals live))’ >>
+  >- (cases_on ‘evaluate (r,st with locals := alist_insert ns retvs (inter s.locals (fmap_to_spt live)))’ >>
       fs [cut_res_def, AllCaseEqs(), cut_state_def, dec_clock_def] >> rveq >> fs [] >>
       last_x_assum (qspecl_then [‘n’,‘v’] mp_tac) >>
       impl_tac
@@ -657,18 +657,18 @@ Resume unassigned_vars_evaluate_same[Call]:
           simp [ALOOKUP_NONE] >> CCONTR_TAC >> fs [MEM_MAP] >>
           Cases_on ‘y’ >> fs [] >> imp_res_tac MEM_ZIP2 >> rveq >>
           fs [] >> metis_tac [EL_MEM]) >>
-      strip_tac >> fs [lookup_inter, domain_lookup])
+      strip_tac >> fs [lookup_inter, domain_lookup, FDOM_FLOOKUP])
   >~ [‘cut_res _ (evaluate (_, st with locals := insert exn_v exn_val _)) = (NONE, _)’]
-  >- (cases_on ‘evaluate (h,st with locals := insert exn_v exn_val (inter s.locals live))’ >>
+  >- (cases_on ‘evaluate (h,st with locals := insert exn_v exn_val (inter s.locals (fmap_to_spt live)))’ >>
       fs [cut_res_def, AllCaseEqs(), cut_state_def, dec_clock_def] >> rveq >> fs [] >>
       qpat_x_assum ‘∀a b. _ ⇒ lookup _ _ = SOME _’ (qspecl_then [‘n’,‘v’] mp_tac) >>
       impl_tac >- simp [] >>
-      strip_tac >> fs [lookup_inter, domain_lookup])
+      strip_tac >> fs [lookup_inter, domain_lookup, FDOM_FLOOKUP])
   >~ [‘cut_res _ (evaluate (_, st with locals := insert exn_v exn_val _)) = (SOME (Continue _), _)’]
-  >- (cases_on ‘evaluate (h,st with locals := insert exn_v exn_val (inter s.locals live))’ >>
+  >- (cases_on ‘evaluate (h,st with locals := insert exn_v exn_val (inter s.locals (fmap_to_spt live)))’ >>
       fs [cut_res_def, AllCaseEqs(), cut_state_def, dec_clock_def] >> rveq >> fs []) >>
   (* Call_Exn_Break catchall. *)
-  cases_on ‘evaluate (h,st with locals := insert n'' exn (inter s.locals live))’ >>
+  cases_on ‘evaluate (h,st with locals := insert n'' exn (inter s.locals (fmap_to_spt live)))’ >>
   fs [cut_res_def, AllCaseEqs(), cut_state_def, dec_clock_def] >> rveq >> fs []
 QED
 
@@ -774,74 +774,35 @@ Proof
   fs [cut_sets_def]
 QED
 
-Theorem cut_sets_union_accumulate:
-  ∀p l. comp_syntax_ok l p ==> (* need this assumption for the If case *)
-   ∃(l' :sptree$num_set). cut_sets l p = union l l'
-Proof
-  Induct >> rw [] >>
-  TRY (fs [Once comp_syntax_ok_def] >> NO_TAC) >>
-  fs [cut_sets_def] >>
-  TRY (qexists_tac ‘LN’ >> fs [] >> NO_TAC) >>
-  TRY (
-  rename [‘insert vn () l’] >>
-  qexists_tac ‘insert vn () LN’ >>
-  fs [Once insert_union, union_num_set_sym] >> NO_TAC)
-  >- (rename1 ‘Arith l’ >> Cases_on ‘l’  >> rw[] >>
-      simp[Once insert_union,union_num_set_sym] >>
-      simp[Once insert_union,SimpR “union”, union_num_set_sym] >>
-      metis_tac[union_num_set_sym,union_assoc])
-  >- (
-   gvs[comp_syntax_ok_def] >>
-   res_tac >>
-   simp[] >>
-   metis_tac[union_assoc]) >>
-  gvs[comp_syntax_ok_def] >>
-  rpt $ pop_assum kall_tac >>
-  qid_spec_tac ‘l’ >>
-  Induct_on ‘ns’ >>
-  rw[]
-  >- metis_tac[union_LN] >>
-  rename1 ‘insert x () sp’ >>
-  first_x_assum $ qspec_then ‘insert x () sp’ strip_assume_tac >>
-  rw[] >>
-  metis_tac[union_num_set_sym,union_assoc,union_insert_LN]
-QED
-
 Theorem cut_sets_union_domain_subset:
   !p l. comp_syntax_ok l p ==>
-    domain l ⊆ domain (cut_sets l p)
+    FDOM l ⊆ FDOM (cut_sets l p)
 Proof
-  rw [] >>
-  drule cut_sets_union_accumulate >>
-  strip_tac >> fs [] >>
-  fs [domain_union]
+  Induct >> rw []
+  >~ [‘Arith’] >- (
+   rename1 ‘loopLang$Arith arith’ >> Cases_on ‘arith’ >>
+   simp [cut_sets_def, SUBSET_DEF])
+  >~ [‘Seq’] >- (
+   gvs [comp_syntax_ok_def, cut_sets_def] >>
+   metis_tac [SUBSET_TRANS])
+  >~ [‘If’] >- (
+   gvs [comp_syntax_ok_def, cut_sets_def]) >>
+  fs [Once comp_syntax_ok_def, cut_sets_def, SUBSET_DEF]
 QED
 
 Theorem cut_sets_union_domain_union:
   !p l. comp_syntax_ok l p ==>
-   ?(l' :sptree$num_set). domain (cut_sets l p) = domain l ∪ domain l'
+   ?(l' :num |-> unit). FDOM (cut_sets l p) = FDOM l ∪ FDOM l'
 Proof
   rw [] >>
-  drule cut_sets_union_accumulate >>
-  strip_tac >> fs [] >>
-  qexists_tac ‘l'’ >>
-  fs [domain_union]
-QED
-
-Theorem comp_syn_impl_cut_sets_subspt:
-  !p l. comp_syntax_ok l p ==>
-  subspt l (cut_sets l p)
-Proof
-  rw [] >>
-  drule cut_sets_union_accumulate >>
-  strip_tac >>
-  fs [subspt_union]
+  drule cut_sets_union_domain_subset >>
+  metis_tac [SUBSET_UNION_ABSORPTION]
 QED
 
 Theorem comp_syn_cut_sets_mem_domain:
   !p l n .
-   comp_syntax_ok l p /\ n ∈ domain l ==>
-    n ∈ domain (cut_sets l p)
+   comp_syntax_ok l p /\ n ∈ FDOM l ==>
+    n ∈ FDOM (cut_sets l p)
 Proof
   rw [] >>
   drule cut_sets_union_domain_union >>
@@ -907,7 +868,7 @@ QED
 Theorem comp_syn_ok_lookup_locals_eq:
   !p s res t l n.
    evaluate (p,s) = (res,t) /\ res <> SOME TimeOut /\
-   comp_syntax_ok l p /\ n ∈ domain l /\
+   comp_syntax_ok l p /\ n ∈ FDOM l /\
     ~MEM n (assigned_vars p) ==>
   lookup n t.locals = lookup n s.locals
 Proof
@@ -1108,7 +1069,7 @@ Theorem nested_seq_pure_evaluation:
     comp_syntax_ok (cut_sets l (nested_seq p)) (nested_seq q) /\
     (!n. MEM n (assigned_vars (nested_seq p)) ==> n < m) /\
     (!n. MEM n (assigned_vars (nested_seq q)) ==> m <= n) /\
-    (!n. MEM n (locals_touched e) ==> n < m /\ n ∈ domain (cut_sets l (nested_seq p))) /\
+    (!n. MEM n (locals_touched e) ==> n < m /\ n ∈ FDOM (cut_sets l (nested_seq p))) /\
     eval st e = SOME v ==>
     eval r e = SOME v
 Proof
@@ -1187,11 +1148,11 @@ Resume evaluate_io_events_mono[Call]:
       dec_clock_def, set_var_def, set_vars_def] >>
   strip_tac >> fs [] >> rveq >> fs []
   >- (
-   cases_on ‘evaluate (r,st with locals := alist_insert ns retvs (inter s.locals live))’ >>
+   cases_on ‘evaluate (r,st with locals := alist_insert ns retvs (inter s.locals (fmap_to_spt live)))’ >>
    fs [AllCaseEqs(), cut_res_def, cut_state_def,
        dec_clock_def, set_var_def] >> rveq >> fs [] >>
    metis_tac [IS_PREFIX_TRANS]) >>
-  cases_on ‘evaluate (h,st with locals := insert n exn (inter s.locals live))’ >>
+  cases_on ‘evaluate (h,st with locals := insert n exn (inter s.locals (fmap_to_spt live)))’ >>
   fs [AllCaseEqs(), cut_res_def, cut_state_def,
       dec_clock_def, set_var_def] >> rveq >> fs [] >>
   metis_tac [IS_PREFIX_TRANS]
@@ -1279,7 +1240,7 @@ Resume evaluate_add_clock_io_events_mono[Loop]:
    (fs [cut_res_def, AllCaseEqs ()] >> gvs [] >>
     Cases_on ‘extra = 0’ >> gvs [cut_state_def, dec_clock_def] >>
     Cases_on
-      ‘evaluate (body, s with <|locals := inter s.locals live_in; clock := extra - 1|>)’ >>
+      ‘evaluate (body, s with <|locals := inter s.locals (fmap_to_spt live_in); clock := extra - 1|>)’ >>
     drule_then assume_tac evaluate_io_events_mono >> fs [] >>
     Cases_on ‘q’ >> fs []
     >- (Cases_on ‘evaluate (Loop live_in body live_out, r)’ >>
@@ -1370,12 +1331,12 @@ Resume evaluate_add_clock_io_events_mono[Call]:
   PairCases_on ‘x'’ >> fs [] >>
   IF_CASES_TAC >> fs [] >>
   fs [cut_res_def, cut_state_def] >>
-  Cases_on ‘domain x'1 ⊆ domain s.locals’ >> fs [] >>
+  Cases_on ‘FDOM x'1 ⊆ domain s.locals’ >> fs [] >>
   Cases_on ‘s.clock = 0’ >> fs [] >> rveq >> fs []
   >- (* s.clock = 0: IHs vacuous. evaluate_io_events_mono + IS_PREFIX_TRANS chains throughout. *)
    (Cases_on ‘extra = 0’ >> fs [] >>
     (* extra = 0: both sides give TimeOut with same .ffi. extra ≠ 0 continues. *)
-    Cases_on ‘evaluate (r,dec_clock (s with <|locals := inter s.locals x'1; clock := extra|>) with locals := q)’ >> fs [] >>
+    Cases_on ‘evaluate (r,dec_clock (s with <|locals := inter s.locals (fmap_to_spt x'1); clock := extra|>) with locals := q)’ >> fs [] >>
     drule evaluate_io_events_mono >> fs [dec_clock_def] >> strip_tac >>
     (* derived: s.ffi.io_events ≼ r'.ffi.io_events *)
     Cases_on ‘q'’ >> fs [] >>
@@ -1385,7 +1346,7 @@ Resume evaluate_add_clock_io_events_mono[Call]:
     >- (IF_CASES_TAC >> fs [] >>
         TOP_CASE_TAC >> fs [set_vars_def] >>
         rpt (TOP_CASE_TAC >> fs []) >>
-        Cases_on ‘evaluate (q',r' with locals := alist_insert x'0 l (inter s.locals x'1))’ >> fs [] >>
+        Cases_on ‘evaluate (q',r' with locals := alist_insert x'0 l (inter s.locals (fmap_to_spt x'1)))’ >> fs [] >>
         drule evaluate_io_events_mono >> fs [] >> strip_tac >>
         fs [cut_res_def, cut_state_def, dec_clock_def] >>
         every_case_tac >> fs [] >> rveq >> fs [] >>
@@ -1393,7 +1354,7 @@ Resume evaluate_add_clock_io_events_mono[Call]:
     >~ [‘evaluate _ = (SOME (Exception _),_)’]
     >- (TOP_CASE_TAC >> fs [] >>
         rpt (TOP_CASE_TAC >> fs []) >>
-        Cases_on ‘evaluate (q'',set_var q' w (r' with locals := inter s.locals x'1))’ >> fs [] >>
+        Cases_on ‘evaluate (q'',set_var q' w (r' with locals := inter s.locals (fmap_to_spt x'1)))’ >> fs [] >>
         drule evaluate_io_events_mono >> fs [set_var_def] >> strip_tac >>
         fs [cut_res_def, cut_state_def, dec_clock_def] >>
         every_case_tac >> fs [] >> rveq >> fs [] >>
@@ -1413,8 +1374,8 @@ Resume evaluate_add_clock_io_events_mono[Call]:
       TOP_CASE_TAC >> fs [set_vars_def] >>
       namedCases_on ‘x'’ ["v1 v3 hr live_out"] >> fs [] >>
       first_x_assum (qspec_then ‘extra’ assume_tac) >>
-      Cases_on ‘evaluate (hr,r' with locals := alist_insert x'0 l (inter s.locals x'1))’ >> fs [] >>
-      Cases_on ‘evaluate (hr,r' with <|locals := alist_insert x'0 l (inter s.locals x'1); clock := extra + r'.clock|>)’ >> fs [] >>
+      Cases_on ‘evaluate (hr,r' with locals := alist_insert x'0 l (inter s.locals (fmap_to_spt x'1)))’ >> fs [] >>
+      Cases_on ‘evaluate (hr,r' with <|locals := alist_insert x'0 l (inter s.locals (fmap_to_spt x'1)); clock := extra + r'.clock|>)’ >> fs [] >>
       fs [cut_res_def, cut_state_def, dec_clock_def] >>
       every_case_tac >> fs [] >> rveq >> fs [])
   >~ [‘evaluate _ = (SOME (Exception _),_)’]
@@ -1423,8 +1384,8 @@ Resume evaluate_add_clock_io_events_mono[Call]:
       TOP_CASE_TAC >> fs [] >>
       namedCases_on ‘x'’ ["nh hh vh live_out"] >> fs [set_var_def] >>
       first_x_assum (qspec_then ‘extra’ assume_tac) >>
-      Cases_on ‘evaluate (hh,r' with locals := insert nh w (inter s.locals x'1))’ >> fs [] >>
-      Cases_on ‘evaluate (hh,r' with <|locals := insert nh w (inter s.locals x'1); clock := extra + r'.clock|>)’ >> fs [] >>
+      Cases_on ‘evaluate (hh,r' with locals := insert nh w (inter s.locals (fmap_to_spt x'1)))’ >> fs [] >>
+      Cases_on ‘evaluate (hh,r' with <|locals := insert nh w (inter s.locals (fmap_to_spt x'1)); clock := extra + r'.clock|>)’ >> fs [] >>
       fs [cut_res_def, cut_state_def, dec_clock_def] >>
       every_case_tac >> fs [] >> rveq >> fs [])
   >~ [‘evaluate _ = (SOME TimeOut,_)’]
@@ -1436,7 +1397,7 @@ Resume evaluate_add_clock_io_events_mono[Call]:
       >- (IF_CASES_TAC >> fs [] >>
           TOP_CASE_TAC >> fs [set_vars_def] >>
           rpt (TOP_CASE_TAC >> fs []) >>
-          Cases_on ‘evaluate (q',r'' with locals := alist_insert x'0 l (inter s.locals x'1))’ >> fs [] >>
+          Cases_on ‘evaluate (q',r'' with locals := alist_insert x'0 l (inter s.locals (fmap_to_spt x'1)))’ >> fs [] >>
           drule evaluate_io_events_mono >> fs [] >> strip_tac >>
           fs [cut_res_def, cut_state_def, dec_clock_def] >>
           every_case_tac >> fs [] >> rveq >> fs [] >>
@@ -1444,7 +1405,7 @@ Resume evaluate_add_clock_io_events_mono[Call]:
       >~ [‘evaluate _ = (SOME (Exception _),_)’]
       >- (TOP_CASE_TAC >> fs [] >>
           namedCases_on ‘x'’ ["nh hh vh live_out"] >> fs [] >>
-          Cases_on ‘evaluate (hh,set_var nh w (r'' with locals := inter s.locals x'1))’ >> fs [] >>
+          Cases_on ‘evaluate (hh,set_var nh w (r'' with locals := inter s.locals (fmap_to_spt x'1)))’ >> fs [] >>
           drule evaluate_io_events_mono >> fs [set_var_def] >> strip_tac >>
           fs [cut_res_def, cut_state_def, dec_clock_def] >>
           every_case_tac >> fs [] >> rveq >> fs [] >>

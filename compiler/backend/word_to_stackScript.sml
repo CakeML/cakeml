@@ -248,8 +248,8 @@ Termination
 End
 
 Definition write_bitmap_def:
-  (write_bitmap bits (live:num_set) k f'):num list =
-    let names = MAP (\(r,y). (f' -1) - (r DIV 2 - k)) (toAList live) in
+  (write_bitmap bits (live:num |-> unit) k f'):num list =
+    let names = MAP (\(r,y). (f' -1) - (r DIV 2 - k)) (toAList (fmap_to_spt live)) in
       word_list (GENLIST (\x. MEM x names) f' ++ [T]) (bits - 1)
 End
 
@@ -357,9 +357,9 @@ End
    wordLang variables vs: the registers of those that are not stack
    variables, and in perf mode the two perf registers. *)
 Definition live_regs_def:
-  live_regs perf (k:num) (vs:num list) : num_set =
+  live_regs perf (k:num) (vs:num list) : num |-> unit =
     let rs = FILTER (λr. r < k) (MAP (λv. v DIV 2) vs) in
-      fromAList (MAP (λr. (r,())) (if perf then perf_rsp :: perf_rbp :: rs else rs))
+      alist_to_fmap (MAP (λr. (r,())) (if perf then perf_rsp :: perf_rbp :: rs else rs))
 End
 
 Definition handler_slots_def:

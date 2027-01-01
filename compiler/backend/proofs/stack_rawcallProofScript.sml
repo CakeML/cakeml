@@ -255,8 +255,8 @@ Resume comp_correct[RawCall]:
   \\ qpat_assum `state_rel i s t` (fn th => mp_tac (REWRITE_RULE [state_rel_thm] th))
   \\ strip_tac \\ fs [find_code_def]
   \\ res_tac
-  \\ `state_rel i' (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
-                   (dec_clock (t with regs := DRESTRICT t.regs (domain live)))` by
+  \\ `state_rel i' (dec_clock (s with regs := DRESTRICT s.regs (FDOM live)))
+                   (dec_clock (t with regs := DRESTRICT t.regs (FDOM live)))` by
         fs [state_rel_thm,dec_clock_def]
   \\ last_x_assum drule
   \\ strip_tac \\ fs [] \\ simp [comp_top_def,dest_Seq_def]
@@ -281,8 +281,8 @@ Resume comp_correct[JumpLower]:
     \\ qpat_assum `state_rel i s t` (fn th => mp_tac (REWRITE_RULE [state_rel_thm] th))
     \\ strip_tac \\ fs [find_code_def]
     \\ first_x_assum drule \\ strip_tac
-    \\ `state_rel i' (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
-                   (dec_clock (t with regs := DRESTRICT t.regs (domain live)))` by
+    \\ `state_rel i' (dec_clock (s with regs := DRESTRICT s.regs (FDOM live)))
+                   (dec_clock (t with regs := DRESTRICT t.regs (FDOM live)))` by
           fs [state_rel_thm,dec_clock_def]
     \\ first_x_assum drule \\ strip_tac \\ fs [dec_clock_def]
     \\ qexists_tac `ck` \\ fs [] \\ rfs []
@@ -496,8 +496,8 @@ Resume comp_correct[Call]:
     \\ fs [state_rel_thm,empty_env_def,evaluate_def] \\ rfs []
     \\ fs [state_component_equality])
   THEN1
-   (`state_rel i' (dec_clock (s with regs := DRESTRICT s.regs (domain live)))
-                   (dec_clock (t with regs := DRESTRICT t.regs (domain live)))` by fs [dec_clock_def,state_rel_thm]
+   (`state_rel i' (dec_clock (s with regs := DRESTRICT s.regs (FDOM live)))
+                   (dec_clock (t with regs := DRESTRICT t.regs (FDOM live)))` by fs [dec_clock_def,state_rel_thm]
     \\ first_x_assum drule \\ strip_tac
     \\ qexists_tac `ck` \\ qexists_tac `t1`
     \\ fs [evaluate_def] \\ rfs [state_rel_thm,dec_clock_def]
@@ -524,7 +524,7 @@ Resume comp_correct[Call]:
   \\ reverse (fs [CaseEq"result"]) \\ rveq \\ fs []
   \\ first_x_assum (qspecl_then
        [`dec_clock (set_var link_reg (Loc l1 l2)
-           (t with regs := DRESTRICT t.regs (domain live)))`,`i'`] mp_tac)
+           (t with regs := DRESTRICT t.regs (FDOM live)))`,`i'`] mp_tac)
   \\ (impl_tac THEN1 fs [state_rel_thm,set_var_def,dec_clock_def])
   \\ strip_tac
   THEN1

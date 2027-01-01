@@ -725,7 +725,7 @@ Proof
 QED
 
 Resume memory_swap_lemma1[Loop]:
-  Cases_on ‘cut_state (names,LN) s’ \\ gvs []
+  Cases_on ‘cut_state (names,FEMPTY) s’ \\ gvs []
   >- (qexists_tac ‘rst with memory := m’
       \\ simp [cut_state_with_mem_const,
                wordSemTheory.state_component_equality])
@@ -767,7 +767,7 @@ Resume memory_swap_lemma1[Loop]:
   )
   \\ Cases_on ‘q = SOME (Break 0)’ \\ gvs []
   >- (
-    Cases_on ‘cut_state (exit_names,LN) r’ \\ gvs []
+    Cases_on ‘cut_state (exit_names,FEMPTY) r’ \\ gvs []
     >- (imp_res_tac wordPropsTheory.cut_state_const \\ gvs [])
     \\ qexists_tac ‘r with memory := mem'’
     \\ simp [wordSemTheory.state_component_equality]
@@ -1538,7 +1538,7 @@ Proof
 
   (* apply stack_to_lab *)
   strip_tac>>
-  ‘semantics (insert 0 () LN) InitGlobals_location sst ≠ Fail ⇒
+  ‘semantics (FEMPTY |+ (0,())) InitGlobals_location sst ≠ Fail ⇒
    labSem$semantics asm_instance labst ≠ Fail’ by rw[]>>
   pop_assum $ irule_at Any>>
 
@@ -1644,7 +1644,7 @@ Proof
 
   (* elim stackSem ≠ Fail *)
   ‘semantics wst InitGlobals_location ≠ Fail ⇒
-   semantics (insert 0 () LN) InitGlobals_location sst ≠ Fail’
+   semantics (FEMPTY |+ (0,())) InitGlobals_location sst ≠ Fail’
     by (rw[]>>
         gs[semanticsPropsTheory.extend_with_resource_limit'_def]>>
         gs[semanticsPropsTheory.extend_with_resource_limit_def]>>

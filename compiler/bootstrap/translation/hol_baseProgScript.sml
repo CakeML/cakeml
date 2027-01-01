@@ -124,6 +124,9 @@ val _ = cml_trans (miscTheory.fmap_update_def |> GSYM |> oneline
 val _ = cml_trans (miscTheory.fmap_update_def |> GSYM |> oneline
                                               |> INST_TYPE [alpha|->“:num”]);
 
+val _ = cml_trans (miscTheory.fmap_list_insert_def |> INST_TYPE [alpha|->“:num”]);
+val _ = cml_trans (miscTheory.fmap_list_delete_def |> INST_TYPE [alpha|->“:num”]);
+
 val _ = use_long_names := true;
 
 val res = cml_trans (finite_mapTheory.FUPDATE_LIST_THM |> INST_TYPE [alpha |-> “:mlstring”]);

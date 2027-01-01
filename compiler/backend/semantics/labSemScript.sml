@@ -339,8 +339,8 @@ End
 (* the cutset of a block: on a jump only its registers stay *)
 Definition cut_regs_def:
   cut_regs NONE s = s ∧
-  cut_regs (SOME (live:num_set)) s =
-    s with ds := (s.ds with regs := DRESTRICT s.ds.regs (domain live))
+  cut_regs (SOME (live:num |-> unit)) s =
+    s with ds := (s.ds with regs := DRESTRICT s.ds.regs (FDOM live))
 End
 
 Definition goto_def:

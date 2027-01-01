@@ -26,7 +26,7 @@
 Theory dataLang
 Ancestors[qualified]
   closLang (* for op *)
-  misc (* for num_set *)
+  finite_map (* for cut-sets *)
 Libs
   preamble
 
@@ -73,18 +73,18 @@ End
 Datatype:
   prog = Skip
        | Move num num
-       | Call ((num list # num_set) option) (* return var, cut-set *)
+       | Call ((num list # (num |-> unit)) option) (* return var, cut-set *)
                                (num option) (* target of call *)
                                  (num list) (* arguments *)
                       ((num # prog) option) (* handler: varname, handler code *)
-       | Assign num op (num list) (num_set option)
+       | Assign num op (num list) ((num |-> unit) option)
        | Seq prog prog
        | If num prog prog
-       | MakeSpace num num_set
+       | MakeSpace num (num |-> unit)
        | Raise num
        | Return (num list)
        | Tick
-       | Force ((num # num_set) option) num num
+       | Force ((num # (num |-> unit)) option) num num
 End
 
 Definition mk_ticks_def:

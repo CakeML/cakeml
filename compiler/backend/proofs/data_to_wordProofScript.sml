@@ -173,7 +173,7 @@ Proof
   \\ last_assum $ irule_at Any \\ simp []
   \\ fs [lookup_inter_alt,IN_domain_adjust_set_inter]
   \\ rw [] \\ fs []
-  \\ imp_res_tac IN_adjust_set_IN
+  \\ imp_res_tac IN_adjust_set_IN \\ fs []
 QED
 
 Theorem jump_exc_locals:
@@ -678,9 +678,10 @@ Resume data_compile_correct[Force]:
     \\ Cases_on ‘cut_env force_names s.locals’ \\ gvs []
     \\ simp [cut_envs_adjust_sets_insert_ODD]
     \\ pop_assum mp_tac
-    \\ simp [cut_env_def, SUBSET_DEF, domain_lookup] \\ strip_tac \\ gvs []
+    \\ simp [cut_env_def, SUBSET_DEF, domain_lookup, FDOM_FLOOKUP] \\ strip_tac \\ gvs []
     \\ simp [adjust_sets_def, adjust_set_def, wordSemTheory.cut_envs_def,
-             wordSemTheory.cut_names_def, domain_lookup, domain_fromAList]
+             wordSemTheory.cut_names_def, domain_lookup, domain_fromAList,
+             FDOM_FLOOKUP]
     \\ simp [SUBSET_DEF, MEM_MAP, PULL_EXISTS]
     \\ reverse $ IF_CASES_TAC \\ gvs []
     >- (
@@ -705,8 +706,8 @@ Resume data_compile_correct[Force]:
       \\ conj_tac >-
       (fs [cut_envs_adjust_sets_ODD]
        \\ qexists_tac ‘force_names’
-       \\ ‘cut_env force_names s.locals = SOME (inter s.locals force_names)’ by
-         simp [dataSemTheory.cut_env_def,SUBSET_DEF,domain_lookup]
+       \\ ‘cut_env force_names s.locals = SOME (inter s.locals (fmap_to_spt force_names))’ by
+         simp [dataSemTheory.cut_env_def,SUBSET_DEF,domain_lookup,FDOM_FLOOKUP]
        \\ drule_all state_rel_cut_env_IMP_cut_env
        \\ strip_tac \\ simp []
        \\ drule cut_env_IMP_cut_envs \\ strip_tac
@@ -988,7 +989,7 @@ Resume data_compile_correct[Call]:
            wordSemTheory.dec_clock_def]
     \\ BasicProvers.EVERY_CASE_TAC \\ fs [mk_loc_def])
   \\ Cases_on `x` \\ full_simp_tac(srw_ss())[LET_DEF]
-  \\ `domain (FST (adjust_sets r)) <> {}` by fs[adjust_sets_def,domain_fromAList]
+  \\ `FDOM (FST (adjust_sets r)) <> {}` by fs[adjust_sets_def]
   (* dataSem now has the up-front `ALL_DISTINCT q` guard (matching wordSem), so
      `res <> Rtype_error` forces `ALL_DISTINCT q`. *)
   \\ `ALL_DISTINCT q` by (Cases_on `ALL_DISTINCT q` \\ fs[] \\ gvs[AllCaseEqs()])

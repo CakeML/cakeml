@@ -318,16 +318,27 @@ Overload data_conf[local] = data_conf;
 
 (* assign x3 to the result of op applied to x1 and x2 *)
 Overload assign_eq[local] =
-  “λop. FST (assign data_conf 0 1 NONE 3 op [1;2] (SOME (insert 1 () (insert 2 () LN))))”;
+  “λop. FST (assign data_conf 0 1 NONE 3 op [1;2] (SOME (FEMPTY |+ (2,()) |+ (1,()))))”;
+
+(* EVAL cannot evaluate fmap_to_spt, which is used in adjust_sets *)
+Theorem adjust_sets_eq[local]:
+  adjust_sets (FEMPTY |+ (2,()) |+ (1,())) =
+    (FEMPTY |+ (0,()),FEMPTY |+ (6,()) |+ (4,()))
+Proof
+  simp [data_to_wordTheory.adjust_sets_def,data_to_wordTheory.adjust_set_def]
+  \\ EVAL_TAC
+QED
 
 Theorem assign_string_eq[local]:
   assign_eq (MemOp (StringCmp Equal)) =
   If Equal 4 (Reg 6) (Assign 8 TRUE_CONST)
     (MustTerminate
-       (Call (SOME ([8],(insert 0 () LN,insert 4 () (insert 6 () LN)),Skip,0,1))
+       (Call (SOME ([8],(FEMPTY |+ (0,()),FEMPTY |+ (6,()) |+ (4,())),Skip,0,1))
           (SOME WordsEq_location) [4; 6] NONE))
 Proof
-  EVAL_TAC
+  CONV_TAC (LAND_CONV (computeLib.RESTR_EVAL_CONV [“adjust_sets”]))
+  \\ rewrite_tac [adjust_sets_eq]
+  \\ EVAL_TAC
 QED
 
 Theorem assign_int_eq[local]:
@@ -336,10 +347,12 @@ Theorem assign_int_eq[local]:
     (If Test 4 (Imm 1) (Assign 8 FALSE_CONST)
        (If Test 6 (Imm 1) (Assign 8 FALSE_CONST)
           (MustTerminate
-             (Call (SOME ([8],(insert 0 () LN,insert 4 () (insert 6 () LN)),Skip,0,1))
+             (Call (SOME ([8],(FEMPTY |+ (0,()),FEMPTY |+ (6,()) |+ (4,())),Skip,0,1))
                 (SOME WordsEq_location) [4; 6] NONE))))
 Proof
-  EVAL_TAC
+  CONV_TAC (LAND_CONV (computeLib.RESTR_EVAL_CONV [“adjust_sets”]))
+  \\ rewrite_tac [adjust_sets_eq]
+  \\ EVAL_TAC
 QED
 
 Theorem assign_word64_eq[local]:

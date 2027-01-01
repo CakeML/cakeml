@@ -406,7 +406,7 @@ Proof
 QED
 
 Resume word_remove_correct[Loop]:
-  Cases_on `cut_state (names,LN) s` \\ fs[] \\
+  Cases_on `cut_state (names,FEMPTY) s` \\ fs[] \\
   pairarg_tac \\ fs[] \\
   `x.compile = s.compile` by
     (fs[cut_state_def,cut_env_def] \\ every_case_tac \\ gvs[]) \\

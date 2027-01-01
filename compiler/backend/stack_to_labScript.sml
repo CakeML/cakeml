@@ -18,7 +18,7 @@ val _ = patternMatchesSyntax.temp_enable_pmatch();
    blocks: an instruction, a label (which starts a new block), or a
    terminator (which ends the current block). *)
 Datatype:
-  item = Ins ('i instr) | Lbl num | Trm ('j term) (num_set option)
+  item = Ins ('i instr) | Lbl num | Trm ('j term) ((num |-> unit) option)
 End
 
 Definition compile_jump_def:
@@ -124,7 +124,7 @@ local val flatten_quotation = `
     | Call (SOME (p1,lr,l1,l2)) dest handler live =>
         let (xs,nr1,m) = flatten hr F p1 n m conts breaks in
         let prefix = List [Ins (LocValue lr (Lab n l2));
-                           compile_jump dest (SOME (insert lr () live)); Lbl l2] ++ xs in
+                           compile_jump dest (SOME (live |+ (lr,()))); Lbl l2] ++ xs in
         (case handler of
         | NONE => (prefix, nr1, m)
         | SOME (p2,k1,k2) =>

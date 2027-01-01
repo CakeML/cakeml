@@ -771,20 +771,20 @@ Theorem cut_state_ScanByte[local]:
   ∀(t:('a,'c,'ffi) wordSem$state) ret needle addr count index.
   wordSem$get_vars [0;2;4;6;8] (t:('a,'c,'ffi) wordSem$state) =
     SOME [ret;needle;addr;count;index] ⇒
-  cut_state (fromAList [(0,());(2,());(4,());(6,());(8,())],LN) t =
+  cut_state (FEMPTY |+ (0,()) |+ (2,()) |+ (4,()) |+ (6,()) |+ (8,()),FEMPTY) t =
     SOME (t with locals :=
       fromAList [(0,ret);(2,needle);(4,addr);(6,count);(8,index)])
 Proof
   qx_genl_tac [‘t’,‘ret’,‘needle’,‘pointer’,‘remaining’,‘result_index’]
   \\ strip_tac
   \\ gvs [wordSemTheory.get_vars_def,wordSemTheory.get_var_def,AllCaseEqs()]
-  \\ ‘domain (fromAList [(0,());(2,());(4,());(6,());(8,())]) SUBSET
+  \\ ‘FDOM (FEMPTY |+ (0,()) |+ (2,()) |+ (4,()) |+ (6,()) |+ (8,())) SUBSET
       domain t.locals’
   by (
     simp [domain_fromAList,SUBSET_DEF]
     \\ rw [domain_lookup] \\ simp [])
   \\ simp [wordSemTheory.cut_state_def,wordSemTheory.cut_env_def,
-           wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def]
+           wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def,domain_lookup]
   \\ simp [spt_eq_thm,wf_fromAList,lookup_inter_alt,domain_fromAList,
            lookup_fromAList]
   \\ gen_tac \\ rw [] \\ simp []
@@ -794,23 +794,24 @@ Theorem cut_state_ScanByte_word[local]:
   ∀(t:('a,'c,'ffi) wordSem$state) ret needle addr count index broadcast.
     wordSem$get_vars [0;2;4;6;8;10] t =
       SOME [ret;needle;addr;count;index;broadcast] ⇒
-    cut_state (insert 10 () (fromAList [(0,());(2,());(4,());(6,());(8,())]),LN) t =
+    cut_state (FEMPTY |+ (0,()) |+ (2,()) |+ (4,()) |+ (6,()) |+ (8,())
+                      |+ (10,()),FEMPTY) t =
       SOME (t with locals := fromAList
         [(0,ret);(2,needle);(4,addr);(6,count);(8,index);(10,broadcast)])
 Proof
   qx_genl_tac [‘t’,‘ret’,‘needle’,‘pointer’,‘remaining’,‘result_index’,‘broadcast’]
   \\ strip_tac
   \\ gvs [wordSemTheory.get_vars_def,wordSemTheory.get_var_def,AllCaseEqs()]
-  \\ ‘domain (insert 10 () (fromAList [(0,());(2,());(4,());(6,());(8,())])) SUBSET
+  \\ ‘FDOM (FEMPTY |+ (0,()) |+ (2,()) |+ (4,()) |+ (6,()) |+ (8,()) |+ (10,())) SUBSET
       domain t.locals’
   by (
     simp [domain_insert,domain_fromAList,SUBSET_DEF]
     \\ rw [domain_lookup] \\ simp [])
   \\ simp [wordSemTheory.cut_state_def,wordSemTheory.cut_env_def,
-           wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def]
+           wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def,domain_lookup]
   \\ simp [spt_eq_thm,wf_fromAList,lookup_inter_alt,domain_fromAList,
            lookup_fromAList,domain_insert,lookup_insert,domain_lookup]
-  \\ gen_tac \\ rw [] \\ simp [] \\ gvs []
+  \\ gen_tac \\ rw [] \\ simp [] \\ gvs [lookup_def]
 QED
 
 Theorem evaluate_ScanByte_tail[local]:
@@ -827,9 +828,9 @@ Theorem evaluate_ScanByte_tail[local]:
     get_var 8 t = SOME (Word index) ⇒
     ∃ck.
       evaluate
-        (Loop (fromAList [(0,());(2,());(4,());(6,());(8,())])
+        (Loop (fmap_list_insert [0;2;4;6;8] FEMPTY)
           (If Equal 6 (Imm 0) (Return 0 [8]) (ScanByte_step neq))
-          (fromAList [(0,());(2,());(4,());(6,());(8,())]),t) =
+          (fmap_list_insert [0;2;4;6;8] FEMPTY),t) =
       (SOME (Result (Loc ret1 ret2)
         [Word (index + 2w * n2w
           (LENGTH (FST (SPLITP (λw. (w = needle) ⇔ ¬neq) bs))))]),
@@ -881,7 +882,8 @@ Proof
       \\ qpat_x_assum ‘∀i. i < SUC (LENGTH bs) ⇒ _’
         (qspec_then ‘SUC offset’ mp_tac)
       \\ simp [n2w_SUC,WORD_ADD_ASSOC])
-    \\ simp [n2w_SUC,WORD_LEFT_ADD_DISTRIB,WORD_ADD_ASSOC,Abbr‘next_state’])
+    \\ simp [n2w_SUC,WORD_LEFT_ADD_DISTRIB,WORD_ADD_ASSOC,Abbr‘next_state’,
+             fmap_list_insert_def])
   \\ rewrite_tac [GSYM (ScanByte_step_def |> SPEC F |> REWRITE_RULE [list_Seq_def]),
                STOP_def]
   \\ qmatch_goalsub_abbrev_tac ‘evaluate (_,next_state)’
@@ -896,7 +898,8 @@ Proof
     \\ qpat_x_assum ‘∀i. i < SUC (LENGTH bs) ⇒ _’
       (qspec_then ‘SUC offset’ mp_tac)
     \\ simp [n2w_SUC,WORD_ADD_ASSOC])
-  \\ simp [n2w_SUC,WORD_LEFT_ADD_DISTRIB,WORD_ADD_ASSOC,Abbr‘next_state’]
+  \\ simp [n2w_SUC,WORD_LEFT_ADD_DISTRIB,WORD_ADD_ASSOC,Abbr‘next_state’,
+             fmap_list_insert_def]
 QED
 
 Theorem evaluate_ScanByte_word_body[local]:
@@ -1022,7 +1025,7 @@ Proof
   \\ once_rewrite_tac [wordSemTheory.evaluate_def]
   \\ simp_tac std_ss [Abbr‘bulk_loop’]
   \\ once_rewrite_tac [wordSemTheory.evaluate_def]
-  \\ simp []
+  \\ simp [fmap_list_insert_def]
   \\ qmatch_goalsub_abbrev_tac ‘evaluate (ScanByte_word_body c neq,word_state)’
   \\ qspecl_then [‘c’,‘neq’,‘raw’,‘needle’,‘pointer’,‘index’,‘LENGTH bs’,‘word_state’]
     mp_tac evaluate_ScanByte_word_body
@@ -1068,7 +1071,8 @@ Proof
   \\ rewrite_tac [STOP_def]
   \\ simp_tac std_ss [Abbr‘tail_loop’]
   \\ rewrite_tac [GSYM evaluate_Seq_step,
-      GSYM (ScanByte_bulk_def |> SIMP_RULE std_ss [LET_THM])]
+      GSYM (ScanByte_bulk_def |> SIMP_RULE std_ss
+             [LET_THM,fmap_list_insert_def,fmap_update_def])]
   \\ qmatch_goalsub_abbrev_tac ‘evaluate (_,next_state)’
   \\ ‘0 < dimindex (:'a) DIV 8’ by gvs [good_dimindex_def]
   \\ ‘LENGTH (DROP (dimindex (:'a) DIV 8) bs) < LENGTH bs’ by (
@@ -1322,7 +1326,8 @@ Proof
   \\ rewrite_tac [STOP_def]
   \\ simp_tac std_ss [Abbr‘rest’]
   \\ rewrite_tac [GSYM evaluate_Seq_step,
-      GSYM (ScanByte_code_def |> SIMP_RULE std_ss [LET_THM,list_Seq_def])]
+      GSYM (ScanByte_code_def |> SIMP_RULE std_ss
+             [LET_THM,list_Seq_def,fmap_list_insert_def,fmap_update_def])]
   \\ qmatch_goalsub_abbrev_tac ‘evaluate (_,next_state)’
   \\ qpat_x_assum ‘∀c neq needle addr index t ret1 ret2. _’
     (qspecl_then [‘c’,‘neq’,‘needle’,‘pointer + 1w’,‘index + 2w’,‘next_state’,
@@ -1772,15 +1777,15 @@ Proof
   \\ `state_rel c l1 l2 s (set_var 1 (Word wA) t) NONE locs` by
         fs [wordSemTheory.set_var_def,state_rel_insert_1]
   \\ rpt_drule0 AllocVar_thm
-  \\ `?x. dataSem$cut_env (fromList [();();()]) s.locals = SOME x` by
-    (fs [EVAL ``sptree$fromList [(); (); ()]``,cut_env_def,domain_lookup,
+  \\ `?x. dataSem$cut_env (fmap_list_insert [0;1;2] FEMPTY) s.locals = SOME x` by
+    (fs [EVAL ``fmap_list_insert [0;1;2] FEMPTY``,cut_env_def,domain_lookup,
          get_var_def,get_vars_SOME_IFF_data] \\ NO_TAC)
   \\ disch_then drule0
   \\ fs [wordSemTheory.get_vars_def,wordSemTheory.get_var_def]
   \\ qabbrev_tac `limit = MIN (2 ** c.len_size) (dimword (:α) DIV 16)`
   \\ fs [get_var_set_var_thm]
   \\ Cases_on `evaluate
-       (AllocVar c limit (fromList [(); (); ()]),set_var 1 (Word wA) t)` \\ fs []
+       (AllocVar c limit (fmap_list_insert [0;1;2] FEMPTY),set_var 1 (Word wA) t)` \\ fs []
   \\ disch_then drule0
   \\ impl_tac THEN1 (unabbrev_all_tac \\ fs []
                      \\ fs [state_rel_def,EVAL ``good_dimindex (:'a)``,dimword_def])
@@ -2122,7 +2127,7 @@ Proof
   \\ simp [sptreeTheory.spt_eq_thm, sptreeTheory.wf_inter,
            sptreeTheory.lookup_inter, AllCaseEqs()]
   \\ rw []
-  \\ Cases_on ‘lookup x s_locals’ \\ Cases_on ‘lookup x ns’ \\ simp []
+  \\ Cases_on ‘lookup x s_locals’ \\ Cases_on ‘FLOOKUP ns x’ \\ simp []
 QED
 
 (* The three heap-store FLOOKUPs follow directly from state_rel.
@@ -5180,7 +5185,7 @@ Proof
     simp [Abbr `copy_alloc_start`,wordSemTheory.get_var_def,lookup_insert])
   >> `copy_limit < dimword (:'a) DIV 8` by (
     fs [Abbr `copy_limit`,good_dimindex_def,dimword_def] >> rfs [])
-  >> `domain copy_kept_names ⊆ domain s.locals` by (
+  >> `FDOM copy_kept_names ⊆ domain s.locals` by (
     fs [dataSemTheory.cut_state_opt_def,dataSemTheory.cut_state_def,
         dataSemTheory.cut_env_def,AllCaseEqs()])
   >> `set [copy_source_var;copy_source_offset_var;copy_length_var] ⊆ domain s.locals` by (
@@ -5199,7 +5204,7 @@ Proof
        `copy_count`,`copy_limit`,`copy_alloc_result`,`copy_alloc_state`]
        mp_tac AllocVar_thm_nary
   >> impl_tac
-  >- fs [Abbr `copy_alloc_names`,list_insert_def]
+  >- fs [Abbr `copy_alloc_names`,fmap_list_insert_def]
   >> disch_then (CONJUNCTS_THEN2
        (assume_named_tac "copy_alloc_failure")
        (assume_named_tac "copy_alloc_success"))
@@ -5481,7 +5486,7 @@ Proof
     irule cut_env_cut_env_list_insert
     >> qexistsl_tac
          [`s.locals`,`[copy_source_var;copy_source_offset_var;copy_length_var]`]
-    >> simp [list_insert_def,Abbr `copy_alloc_names`])
+    >> simp [fmap_list_insert_def,Abbr `copy_alloc_names`])
   >> `cut_state_opt (SOME copy_kept_names)
         (s with <|locals := copy_alloc_locals;space := copy_count + 1|>) =
         SOME (x with space := copy_count + 1)` by (
@@ -5644,7 +5649,7 @@ Proof
     >> rpt (pop_assum kall_tac)
     >> simp [dataSemTheory.cut_env_def,AllCaseEqs()]
     >> strip_tac
-    >> qpat_x_assum `inter copy_alloc_locals copy_kept_names = x.locals`
+    >> qpat_x_assum `inter copy_alloc_locals (fmap_to_spt copy_kept_names) = x.locals`
          (rewrite_tac o single o GSYM)
     >> rw [lookup_inter_alt,AllCaseEqs()] >> gvs [])
   >> pop_assum (assume_named_tac "copy_data_submap")
@@ -5939,10 +5944,10 @@ Proof
     \\ simp [SF DNF_ss]
     \\ fs [join_env_def,inter_union_distrib]
     \\ drule_all cut_envs_inter \\ strip_tac \\ simp []
-    \\ `cut_source.locals = inter s.locals kept_names` by (
+    \\ `cut_source.locals = inter s.locals (fmap_to_spt kept_names)` by (
       imp_res_tac cut_state_opt_SOME_eq
       \\ asm_rewrite_tac [] \\ simp [mk_wf_inter])
-    \\ `gc_env = inter t.locals (adjust_set kept_names)` by (
+    \\ `gc_env = inter t.locals (adjust_set (fmap_to_spt kept_names))` by (
       qpat_x_assum `cut_envs _ _ = SOME (non_gc_env,gc_env)` mp_tac
       \\ simp [wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def,
                adjust_sets_def,AllCaseEqs()]
@@ -5951,14 +5956,14 @@ Proof
          inter t.locals (adjust_set cut_source.locals)` by (
       simp [spt_eq_thm,lookup_inter_alt,lookup_fromAList,adjust_set_inter,domain_inter])
     \\ qpat_x_assum `inter (fromAList saved_env) _ = _` (PURE_ONCE_REWRITE_TAC o single)
-    \\ qpat_assum `cut_source.locals = inter s.locals kept_names` (PURE_REWRITE_TAC o single)
+    \\ qpat_assum `cut_source.locals = inter s.locals (fmap_to_spt kept_names)` (PURE_REWRITE_TAC o single)
     \\ rpt strip_tac \\ disj2_tac \\ disj1_tac
     \\ gvs [MEM_MAP,MEM_FILTER,EXISTS_PROD,MEM_toAList,lookup_inter,AllCaseEqs()]
     \\ qmatch_asmsub_rename_tac
-         `lookup register_name (adjust_set (inter s.locals kept_names)) = SOME ()`
+         `lookup register_name (adjust_set (inter s.locals (fmap_to_spt kept_names))) = SOME ()`
     \\ qexists_tac `register_name`
     \\ simp []
-    \\ qpat_x_assum `lookup register_name (adjust_set (inter s.locals kept_names)) = SOME ()`
+    \\ qpat_x_assum `lookup register_name (adjust_set (inter s.locals (fmap_to_spt kept_names))) = SOME ()`
          mp_tac
     \\ rpt (pop_assum kall_tac)
     \\ simp [lookup_adjust_set,domain_inter,domain_lookup,AllCaseEqs()]
@@ -6048,15 +6053,15 @@ Proof
   \\ qsuff_tac ‘inter (fromAList q) (adjust_set x.locals) = inter t.locals (adjust_set x.locals)’
   >-
    (disch_then SUBST1_TAC
-    \\ ‘x.locals = mk_wf (inter s.locals kept_names)’ by
+    \\ ‘x.locals = mk_wf (inter s.locals (fmap_to_spt kept_names))’ by
          (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac [] \\ simp [])
     \\ rpt strip_tac \\ disj2_tac \\ disj1_tac \\ disj1_tac
     \\ gvs [MEM_MAP, MEM_FILTER, EXISTS_PROD, MEM_toAList, lookup_inter, AllCaseEqs()]
     \\ qexists_tac ‘p_1’
-    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals kept_names)) = SOME ()’ mp_tac
+    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals (fmap_to_spt kept_names))) = SOME ()’ mp_tac
     \\ simp [lookup_adjust_set, domain_inter, AllCaseEqs(), domain_lookup]
     \\ rw []
-    \\ qpat_x_assum ‘lookup _ (inter s.locals kept_names) = SOME _’ mp_tac
+    \\ qpat_x_assum ‘lookup _ (inter s.locals (fmap_to_spt kept_names)) = SOME _’ mp_tac
     \\ simp [lookup_inter, AllCaseEqs()] \\ rw [] \\ simp [])
   \\ fs [spt_eq_thm,lookup_inter_alt]
   \\ rw [] \\ fs []
@@ -6069,17 +6074,17 @@ Proof
   \\ fs [IN_domain_adjust_set_inter]
   \\ gvs [adjust_sets_def]
   \\ qpat_x_assum ‘_ ∈ domain (adjust_set x.locals)’ mp_tac
-  \\ qpat_x_assum ‘_ ∉ domain (adjust_set kept_names)’ mp_tac
-  \\ ‘domain x.locals = domain s.locals ∩ domain kept_names’ by
+  \\ qpat_x_assum ‘_ ∉ domain (adjust_set (fmap_to_spt kept_names))’ mp_tac
+  \\ ‘domain x.locals = domain s.locals ∩ FDOM kept_names’ by
        (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac []
         \\ simp [domain_mk_wf, domain_inter])
   \\ simp [domain_lookup, lookup_adjust_set, AllCaseEqs()]
-  \\ rw [] \\ gvs [domain_lookup]
+  \\ rw [] \\ gvs [domain_lookup,FDOM_FLOOKUP]
   \\ qpat_x_assum ‘lookup _ x.locals = SOME _’ mp_tac
   \\ qpat_x_assum ‘domain x.locals = _’ mp_tac
-  \\ qpat_x_assum ‘lookup _ kept_names ≠ _’ mp_tac
+  \\ qpat_x_assum ‘FLOOKUP kept_names _ ≠ _’ mp_tac
   \\ rpt (pop_assum kall_tac)
-  \\ simp [domain_lookup, EXTENSION, IN_INTER]
+  \\ simp [domain_lookup, FDOM_FLOOKUP, EXTENSION, IN_INTER]
   \\ metis_tac [oneTheory.one])
     >- (
   once_rewrite_tac [wordSemTheory.evaluate_def]
@@ -6146,15 +6151,15 @@ Proof
   \\ qsuff_tac ‘inter (fromAList q) (adjust_set x.locals) = inter t.locals (adjust_set x.locals)’
   >-
    (disch_then SUBST1_TAC
-    \\ ‘x.locals = mk_wf (inter s.locals kept_names)’ by
+    \\ ‘x.locals = mk_wf (inter s.locals (fmap_to_spt kept_names))’ by
          (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac [] \\ simp [])
     \\ rpt strip_tac \\ disj2_tac \\ disj1_tac \\ disj1_tac
     \\ gvs [MEM_MAP, MEM_FILTER, EXISTS_PROD, MEM_toAList, lookup_inter, AllCaseEqs()]
     \\ qexists_tac ‘p_1’
-    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals kept_names)) = SOME ()’ mp_tac
+    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals (fmap_to_spt kept_names))) = SOME ()’ mp_tac
     \\ simp [lookup_adjust_set, domain_inter, AllCaseEqs(), domain_lookup]
     \\ rw []
-    \\ qpat_x_assum ‘lookup _ (inter s.locals kept_names) = SOME _’ mp_tac
+    \\ qpat_x_assum ‘lookup _ (inter s.locals (fmap_to_spt kept_names)) = SOME _’ mp_tac
     \\ simp [lookup_inter, AllCaseEqs()] \\ rw [] \\ simp [])
   \\ fs [spt_eq_thm,lookup_inter_alt]
   \\ rw [] \\ fs []
@@ -6167,17 +6172,17 @@ Proof
   \\ fs [IN_domain_adjust_set_inter]
   \\ gvs [adjust_sets_def]
   \\ qpat_x_assum ‘_ ∈ domain (adjust_set x.locals)’ mp_tac
-  \\ qpat_x_assum ‘_ ∉ domain (adjust_set kept_names)’ mp_tac
-  \\ ‘domain x.locals = domain s.locals ∩ domain kept_names’ by
+  \\ qpat_x_assum ‘_ ∉ domain (adjust_set (fmap_to_spt kept_names))’ mp_tac
+  \\ ‘domain x.locals = domain s.locals ∩ FDOM kept_names’ by
        (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac []
         \\ simp [domain_mk_wf, domain_inter])
   \\ simp [domain_lookup, lookup_adjust_set, AllCaseEqs()]
-  \\ rw [] \\ gvs [domain_lookup]
+  \\ rw [] \\ gvs [domain_lookup,FDOM_FLOOKUP]
   \\ qpat_x_assum ‘lookup _ x.locals = SOME _’ mp_tac
   \\ qpat_x_assum ‘domain x.locals = _’ mp_tac
-  \\ qpat_x_assum ‘lookup _ kept_names ≠ _’ mp_tac
+  \\ qpat_x_assum ‘FLOOKUP kept_names _ ≠ _’ mp_tac
   \\ rpt (pop_assum kall_tac)
-  \\ simp [domain_lookup, EXTENSION, IN_INTER]
+  \\ simp [domain_lookup, FDOM_FLOOKUP, EXTENSION, IN_INTER]
   \\ metis_tac [oneTheory.one]))
     \\ ‘memory_rel c t.be s.refs s.space t.store t.memory t.mdomain
           ((RefPtr src_b src,Word wa1)::(RefPtr dst_b dst,Word wa2)::
@@ -6252,15 +6257,15 @@ Proof
   \\ qsuff_tac ‘inter (fromAList q) (adjust_set x.locals) = inter t.locals (adjust_set x.locals)’
   >-
    (disch_then SUBST1_TAC
-    \\ ‘x.locals = mk_wf (inter s.locals kept_names)’ by
+    \\ ‘x.locals = mk_wf (inter s.locals (fmap_to_spt kept_names))’ by
          (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac [] \\ simp [])
     \\ rpt strip_tac \\ disj2_tac \\ disj2_tac \\ disj1_tac \\ disj1_tac
     \\ gvs [MEM_MAP, MEM_FILTER, EXISTS_PROD, MEM_toAList, lookup_inter, AllCaseEqs()]
     \\ qexists_tac ‘p_1’
-    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals kept_names)) = SOME ()’ mp_tac
+    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals (fmap_to_spt kept_names))) = SOME ()’ mp_tac
     \\ simp [lookup_adjust_set, domain_inter, AllCaseEqs(), domain_lookup]
     \\ rw []
-    \\ qpat_x_assum ‘lookup _ (inter s.locals kept_names) = SOME _’ mp_tac
+    \\ qpat_x_assum ‘lookup _ (inter s.locals (fmap_to_spt kept_names)) = SOME _’ mp_tac
     \\ simp [lookup_inter, AllCaseEqs()] \\ rw [] \\ simp [])
   \\ fs [spt_eq_thm,lookup_inter_alt]
   \\ rw [] \\ fs []
@@ -6273,17 +6278,17 @@ Proof
   \\ fs [IN_domain_adjust_set_inter]
   \\ gvs [adjust_sets_def]
   \\ qpat_x_assum ‘_ ∈ domain (adjust_set x.locals)’ mp_tac
-  \\ qpat_x_assum ‘_ ∉ domain (adjust_set kept_names)’ mp_tac
-  \\ ‘domain x.locals = domain s.locals ∩ domain kept_names’ by
+  \\ qpat_x_assum ‘_ ∉ domain (adjust_set (fmap_to_spt kept_names))’ mp_tac
+  \\ ‘domain x.locals = domain s.locals ∩ FDOM kept_names’ by
        (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac []
         \\ simp [domain_mk_wf, domain_inter])
   \\ simp [domain_lookup, lookup_adjust_set, AllCaseEqs()]
-  \\ rw [] \\ gvs [domain_lookup]
+  \\ rw [] \\ gvs [domain_lookup,FDOM_FLOOKUP]
   \\ qpat_x_assum ‘lookup _ x.locals = SOME _’ mp_tac
   \\ qpat_x_assum ‘domain x.locals = _’ mp_tac
-  \\ qpat_x_assum ‘lookup _ kept_names ≠ _’ mp_tac
+  \\ qpat_x_assum ‘FLOOKUP kept_names _ ≠ _’ mp_tac
   \\ rpt (pop_assum kall_tac)
-  \\ simp [domain_lookup, EXTENSION, IN_INTER]
+  \\ simp [domain_lookup, FDOM_FLOOKUP, EXTENSION, IN_INTER]
   \\ metis_tac [oneTheory.one])
     \\ once_rewrite_tac [wordSemTheory.evaluate_def]
     \\ simp [wordSemTheory.get_var_def,wordSemTheory.get_var_imm_def,
@@ -6349,15 +6354,15 @@ Proof
     \\ qsuff_tac ‘inter (fromAList q) (adjust_set x.locals) = inter t.locals (adjust_set x.locals)’
     >-
      (disch_then SUBST1_TAC
-      \\ ‘x.locals = mk_wf (inter s.locals kept_names)’ by
+      \\ ‘x.locals = mk_wf (inter s.locals (fmap_to_spt kept_names))’ by
            (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac [] \\ simp [])
       \\ rpt strip_tac \\ disj2_tac \\ disj2_tac \\ disj1_tac \\ disj1_tac
       \\ gvs [MEM_MAP, MEM_FILTER, EXISTS_PROD, MEM_toAList, lookup_inter, AllCaseEqs()]
       \\ qexists_tac ‘p_1’
-      \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals kept_names)) = SOME ()’ mp_tac
+      \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals (fmap_to_spt kept_names))) = SOME ()’ mp_tac
       \\ simp [lookup_adjust_set, domain_inter, AllCaseEqs(), domain_lookup]
       \\ rw []
-      \\ qpat_x_assum ‘lookup _ (inter s.locals kept_names) = SOME _’ mp_tac
+      \\ qpat_x_assum ‘lookup _ (inter s.locals (fmap_to_spt kept_names)) = SOME _’ mp_tac
       \\ simp [lookup_inter, AllCaseEqs()] \\ rw [] \\ simp [])
     \\ fs [spt_eq_thm,lookup_inter_alt]
     \\ rw [] \\ fs []
@@ -6370,17 +6375,17 @@ Proof
     \\ fs [IN_domain_adjust_set_inter]
     \\ gvs [adjust_sets_def]
     \\ qpat_x_assum ‘_ ∈ domain (adjust_set x.locals)’ mp_tac
-    \\ qpat_x_assum ‘_ ∉ domain (adjust_set kept_names)’ mp_tac
-    \\ ‘domain x.locals = domain s.locals ∩ domain kept_names’ by
+    \\ qpat_x_assum ‘_ ∉ domain (adjust_set (fmap_to_spt kept_names))’ mp_tac
+    \\ ‘domain x.locals = domain s.locals ∩ FDOM kept_names’ by
          (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac []
           \\ simp [domain_mk_wf, domain_inter])
     \\ simp [domain_lookup, lookup_adjust_set, AllCaseEqs()]
-    \\ rw [] \\ gvs [domain_lookup]
+    \\ rw [] \\ gvs [domain_lookup,FDOM_FLOOKUP]
     \\ qpat_x_assum ‘lookup _ x.locals = SOME _’ mp_tac
     \\ qpat_x_assum ‘domain x.locals = _’ mp_tac
-    \\ qpat_x_assum ‘lookup _ kept_names ≠ _’ mp_tac
+    \\ qpat_x_assum ‘FLOOKUP kept_names _ ≠ _’ mp_tac
     \\ rpt (pop_assum kall_tac)
-    \\ simp [domain_lookup, EXTENSION, IN_INTER]
+    \\ simp [domain_lookup, FDOM_FLOOKUP, EXTENSION, IN_INTER]
     \\ metis_tac [oneTheory.one]
 QED
 
@@ -6989,12 +6994,12 @@ Proof
     \\ fs [ADD_DIV_EQ,DIV_DIV_DIV_MULT])
   \\ `state_rel c l1 l2 s (set_var 1 (Word allocation_size) t) NONE locs` by
        simp [wordSemTheory.set_var_def,state_rel_insert_1]
-  \\ `?retained_locals. dataSem$cut_env (fromList [();();()]) s.locals =
+  \\ `?retained_locals. dataSem$cut_env (fmap_list_insert [0;1;2] FEMPTY) s.locals =
        SOME retained_locals` by
-       fs [EVAL ``sptree$fromList [();();()]``,dataSemTheory.cut_env_def,
+       fs [EVAL ``fmap_list_insert [0;1;2] FEMPTY``,dataSemTheory.cut_env_def,
            domain_lookup,dataSemTheory.get_var_def,get_vars_SOME_IFF_data]
   \\ qmatch_goalsub_abbrev_tac
-       `AllocVar c allocation_limit (fromList [();();()])`
+       `AllocVar c allocation_limit (fmap_list_insert [0;1;2] FEMPTY)`
   \\ `allocation_limit < dimword (:'a) DIV 8` by (
     rw [Abbr `allocation_limit`,MIN_DEF]
     \\ fs [good_dimindex_def,dimword_def]
@@ -7002,7 +7007,7 @@ Proof
   \\ `get_var 1 (set_var 1 (Word allocation_size) t) = SOME (Word allocation_size)` by
        simp [get_var_set_var_thm]
   \\ namedCases_on
-       `evaluate (AllocVar c allocation_limit (fromList [();();()]),
+       `evaluate (AllocVar c allocation_limit (fmap_list_insert [0;1;2] FEMPTY),
                   set_var 1 (Word allocation_size) t)`
        ["allocation_result allocation_state"]
   \\ drule_all_then strip_assume_tac AllocVar_thm
@@ -7375,9 +7380,9 @@ Proof
   \\ qmatch_asmsub_abbrev_tac
        `state_rel c n l copy_return_source native_state
           (SOME [(v,copy_result_word)]) ((l1,l2)::locs)`
-  \\ `s2.stack = s.stack /\ s2.locals = inter s.locals kept_names /\ s2.clock = t.clock` by (
+  \\ `s2.stack = s.stack /\ s2.locals = inter s.locals (fmap_to_spt kept_names) /\ s2.clock = t.clock` by (
     qpat_assum `do_app (MemOp (CopyByte T)) _
-       (s with locals := inter s.locals kept_names) = Rval (v,s2)`
+       (s with locals := inter s.locals (fmap_to_spt kept_names)) = Rval (v,s2)`
       (strip_assume_tac o MATCH_MP dataPropsTheory.do_app_const)
     \\ gvs [state_rel_thm])
   \\ `dataSem$pop_env copy_return_source = SOME (s2 with clock := native_clock)` by
@@ -7578,16 +7583,16 @@ Proof
     \\ qpat_x_assum ‘x.stack = s.stack’ (fn th => rewrite_tac [th])
     \\ qpat_x_assum ‘memory_rel _ _ _ _ _ _ _ (join_env s.locals _ ++ _)’ mp_tac
     \\ match_mp_tac memory_rel_rearrange
-    \\ ‘x.locals = mk_wf (inter s.locals kept_names)’ by
+    \\ ‘x.locals = mk_wf (inter s.locals (fmap_to_spt kept_names))’ by
          (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac [] \\ simp [])
     \\ simp [SF DNF_ss]
     \\ rpt strip_tac \\ disj1_tac
     \\ gvs [join_env_def, MEM_MAP, MEM_FILTER, EXISTS_PROD, MEM_toAList, lookup_inter, AllCaseEqs()]
     \\ qexists_tac ‘p_1’
-    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals kept_names)) = SOME ()’ mp_tac
+    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals (fmap_to_spt kept_names))) = SOME ()’ mp_tac
     \\ simp [lookup_adjust_set, domain_inter, AllCaseEqs(), domain_lookup]
     \\ rw []
-    \\ qpat_x_assum ‘lookup _ (inter s.locals kept_names) = SOME _’ mp_tac
+    \\ qpat_x_assum ‘lookup _ (inter s.locals (fmap_to_spt kept_names)) = SOME _’ mp_tac
     \\ simp [lookup_inter, AllCaseEqs()] \\ rw [] \\ simp [])
   (* slow path: StringCmpLoop Call *)
   \\ simp [list_Seq_def,eq_eval]
@@ -7655,15 +7660,15 @@ Proof
   \\ qsuff_tac ‘inter (fromAList q) (adjust_set x.locals) = inter t.locals (adjust_set x.locals)’
   >-
    (disch_then (fn th => rewrite_tac [th])
-    \\ ‘x.locals = mk_wf (inter s.locals kept_names)’ by
+    \\ ‘x.locals = mk_wf (inter s.locals (fmap_to_spt kept_names))’ by
          (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac [] \\ simp [])
     \\ rpt strip_tac \\ disj2_tac \\ disj2_tac \\ disj1_tac
     \\ gvs [MEM_MAP, MEM_FILTER, EXISTS_PROD, MEM_toAList, lookup_inter, AllCaseEqs()]
     \\ qexists_tac ‘p_1’
-    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals kept_names)) = SOME ()’ mp_tac
+    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals (fmap_to_spt kept_names))) = SOME ()’ mp_tac
     \\ simp [lookup_adjust_set, domain_inter, AllCaseEqs(), domain_lookup]
     \\ rw []
-    \\ qpat_x_assum ‘lookup _ (inter s.locals kept_names) = SOME _’ mp_tac
+    \\ qpat_x_assum ‘lookup _ (inter s.locals (fmap_to_spt kept_names)) = SOME _’ mp_tac
     \\ simp [lookup_inter, AllCaseEqs()] \\ rw [] \\ simp [])
   \\ fs [spt_eq_thm,lookup_inter_alt]
   \\ rw [] \\ fs []
@@ -7676,17 +7681,17 @@ Proof
   \\ fs [IN_domain_adjust_set_inter]
   \\ gvs [adjust_sets_def]
   \\ qpat_x_assum ‘_ ∈ domain (adjust_set x.locals)’ mp_tac
-  \\ qpat_x_assum ‘_ ∉ domain (adjust_set kept_names)’ mp_tac
-  \\ ‘domain x.locals = domain s.locals ∩ domain kept_names’ by
+  \\ qpat_x_assum ‘_ ∉ domain (adjust_set (fmap_to_spt kept_names))’ mp_tac
+  \\ ‘domain x.locals = domain s.locals ∩ FDOM kept_names’ by
        (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac []
         \\ simp [domain_mk_wf, domain_inter])
   \\ simp [domain_lookup, lookup_adjust_set, AllCaseEqs()]
-  \\ rw [] \\ gvs [domain_lookup]
+  \\ rw [] \\ gvs [domain_lookup,FDOM_FLOOKUP]
   \\ qpat_x_assum ‘lookup _ x.locals = SOME _’ mp_tac
   \\ qpat_x_assum ‘domain x.locals = _’ mp_tac
-  \\ qpat_x_assum ‘lookup _ kept_names ≠ _’ mp_tac
+  \\ qpat_x_assum ‘FLOOKUP kept_names _ ≠ _’ mp_tac
   \\ rpt (pop_assum kall_tac)
-  \\ simp [domain_lookup, EXTENSION, IN_INTER]
+  \\ simp [domain_lookup, FDOM_FLOOKUP, EXTENSION, IN_INTER]
   \\ metis_tac [oneTheory.one])
   \\ simp [assign_def, arg2_def, assign_StringCmp_def]
   \\ qpat_x_assum ‘word_str_cmp F _ _ t.mdomain t.memory t.be c = SOME (r1,r2)’ mp_tac
@@ -7785,15 +7790,15 @@ Proof
   \\ qsuff_tac ‘inter (fromAList q) (adjust_set x.locals) = inter t.locals (adjust_set x.locals)’
   >-
    (disch_then (fn th => rewrite_tac [th])
-    \\ ‘x.locals = mk_wf (inter s.locals kept_names)’ by
+    \\ ‘x.locals = mk_wf (inter s.locals (fmap_to_spt kept_names))’ by
          (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac [] \\ simp [])
     \\ rpt strip_tac \\ disj2_tac \\ disj2_tac \\ disj1_tac
     \\ gvs [MEM_MAP, MEM_FILTER, EXISTS_PROD, MEM_toAList, lookup_inter, AllCaseEqs()]
     \\ qexists_tac ‘p_1’
-    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals kept_names)) = SOME ()’ mp_tac
+    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals (fmap_to_spt kept_names))) = SOME ()’ mp_tac
     \\ simp [lookup_adjust_set, domain_inter, AllCaseEqs(), domain_lookup]
     \\ rw []
-    \\ qpat_x_assum ‘lookup _ (inter s.locals kept_names) = SOME _’ mp_tac
+    \\ qpat_x_assum ‘lookup _ (inter s.locals (fmap_to_spt kept_names)) = SOME _’ mp_tac
     \\ simp [lookup_inter, AllCaseEqs()] \\ rw [] \\ simp [])
   \\ fs [spt_eq_thm,lookup_inter_alt]
   \\ rw [] \\ fs []
@@ -7806,17 +7811,17 @@ Proof
   \\ fs [IN_domain_adjust_set_inter]
   \\ gvs [adjust_sets_def]
   \\ qpat_x_assum ‘_ ∈ domain (adjust_set x.locals)’ mp_tac
-  \\ qpat_x_assum ‘_ ∉ domain (adjust_set kept_names)’ mp_tac
-  \\ ‘domain x.locals = domain s.locals ∩ domain kept_names’ by
+  \\ qpat_x_assum ‘_ ∉ domain (adjust_set (fmap_to_spt kept_names))’ mp_tac
+  \\ ‘domain x.locals = domain s.locals ∩ FDOM kept_names’ by
        (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac []
         \\ simp [domain_mk_wf, domain_inter])
   \\ simp [domain_lookup, lookup_adjust_set, AllCaseEqs()]
-  \\ rw [] \\ gvs [domain_lookup]
+  \\ rw [] \\ gvs [domain_lookup,FDOM_FLOOKUP]
   \\ qpat_x_assum ‘lookup _ x.locals = SOME _’ mp_tac
   \\ qpat_x_assum ‘domain x.locals = _’ mp_tac
-  \\ qpat_x_assum ‘lookup _ kept_names ≠ _’ mp_tac
+  \\ qpat_x_assum ‘FLOOKUP kept_names _ ≠ _’ mp_tac
   \\ rpt (pop_assum kall_tac)
-  \\ simp [domain_lookup, EXTENSION, IN_INTER]
+  \\ simp [domain_lookup, FDOM_FLOOKUP, EXTENSION, IN_INTER]
   \\ metis_tac [oneTheory.one]
 QED
 
@@ -8015,15 +8020,15 @@ Proof
   \\ qsuff_tac ‘inter (fromAList q) (adjust_set x.locals) = inter t.locals (adjust_set x.locals)’
   >-
    (disch_then (fn th => rewrite_tac [th])
-    \\ ‘x.locals = mk_wf (inter s.locals kept_names)’ by
+    \\ ‘x.locals = mk_wf (inter s.locals (fmap_to_spt kept_names))’ by
          (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac [] \\ simp [])
     \\ rpt strip_tac \\ disj2_tac \\ disj2_tac \\ disj1_tac
     \\ gvs [MEM_MAP, MEM_FILTER, EXISTS_PROD, MEM_toAList, lookup_inter, AllCaseEqs()]
     \\ qexists_tac ‘p_1’
-    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals kept_names)) = SOME ()’ mp_tac
+    \\ qpat_x_assum ‘lookup p_1 (adjust_set (inter s.locals (fmap_to_spt kept_names))) = SOME ()’ mp_tac
     \\ simp [lookup_adjust_set, domain_inter, AllCaseEqs(), domain_lookup]
     \\ rw []
-    \\ qpat_x_assum ‘lookup _ (inter s.locals kept_names) = SOME _’ mp_tac
+    \\ qpat_x_assum ‘lookup _ (inter s.locals (fmap_to_spt kept_names)) = SOME _’ mp_tac
     \\ simp [lookup_inter, AllCaseEqs()] \\ rw [] \\ simp [])
   \\ fs [spt_eq_thm,lookup_inter_alt]
   \\ rw [] \\ fs []
@@ -8036,17 +8041,17 @@ Proof
   \\ fs [IN_domain_adjust_set_inter]
   \\ gvs [adjust_sets_def]
   \\ qpat_x_assum ‘_ ∈ domain (adjust_set x.locals)’ mp_tac
-  \\ qpat_x_assum ‘_ ∉ domain (adjust_set kept_names)’ mp_tac
-  \\ ‘domain x.locals = domain s.locals ∩ domain kept_names’ by
+  \\ qpat_x_assum ‘_ ∉ domain (adjust_set (fmap_to_spt kept_names))’ mp_tac
+  \\ ‘domain x.locals = domain s.locals ∩ FDOM kept_names’ by
        (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac []
         \\ simp [domain_mk_wf, domain_inter])
   \\ simp [domain_lookup, lookup_adjust_set, AllCaseEqs()]
-  \\ rw [] \\ gvs [domain_lookup]
+  \\ rw [] \\ gvs [domain_lookup,FDOM_FLOOKUP]
   \\ qpat_x_assum ‘lookup _ x.locals = SOME _’ mp_tac
   \\ qpat_x_assum ‘domain x.locals = _’ mp_tac
-  \\ qpat_x_assum ‘lookup _ kept_names ≠ _’ mp_tac
+  \\ qpat_x_assum ‘FLOOKUP kept_names _ ≠ _’ mp_tac
   \\ rpt (pop_assum kall_tac)
-  \\ simp [domain_lookup, EXTENSION, IN_INTER]
+  \\ simp [domain_lookup, FDOM_FLOOKUP, EXTENSION, IN_INTER]
   \\ metis_tac [oneTheory.one]
 QED
 
@@ -8417,11 +8422,11 @@ QED
 Theorem AllocVar_thm_binary[local]:
   ∀c l1 l2 s (t:('a,'c,'ffi) wordSem$state) locs a1 a2 x' xa i vv limit q r.
     state_rel c l1 l2 s t NONE locs ∧
-    dataSem$cut_env (sptree$list_insert [a1; a2] x') s.locals = SOME xa ∧
+    dataSem$cut_env (fmap_list_insert [a1; a2] x') s.locals = SOME xa ∧
     get_vars [a1; a2] s.locals = SOME [Number (&i); vv] ∧
     get_var 1 t = SOME (Word (n2w (2 * i))) ∧
     2 * i < dimword (:'a) ∧
-    evaluate (AllocVar c limit (sptree$list_insert [a1; a2] x'), t) = (q,r) ∧
+    evaluate (AllocVar c limit (fmap_list_insert [a1; a2] x'), t) = (q,r) ∧
     limit < dimword (:'a) DIV 8 ⇒
     (q = SOME (Halt 1w) ⇒
        r.ffi = s.ffi) ∧
@@ -8513,16 +8518,16 @@ Proof
       \\ fs [state_rel_def,EVAL ``good_dimindex (:'a)``,dimword_def])
   \\ strip_tac \\ fs [set_vars_sing]
   \\ fs[get_names_def]
-  \\ rename [‘list_insert [a1; a2]’]
-  \\ sg `?xa. dataSem$cut_env (list_insert [a1; a2] x') s.locals = SOME xa`
+  \\ rename [‘fmap_list_insert [a1; a2]’]
+  \\ sg `?xa. dataSem$cut_env (fmap_list_insert [a1; a2] x') s.locals = SOME xa`
   >- (qpat_x_assum `dataSem$cut_env x' s.locals = SOME x.locals` mp_tac
       \\ qpat_x_assum `get_var a1 s.locals = SOME (Number (&i))` mp_tac
       \\ qpat_x_assum `get_var a2 s.locals = SOME w` mp_tac
       \\ rpt (pop_assum kall_tac)
-      \\ rw[cut_env_def,get_var_def,list_insert_def,domain_insert,domain_lookup]
+      \\ rw[cut_env_def,get_var_def,fmap_list_insert_def,domain_insert,domain_lookup]
       \\ gvs[SUBSET_DEF])
   \\ pop_assum strip_assume_tac
-  \\ Cases_on `evaluate (AllocVar c limit (list_insert [a1; a2] x'),
+  \\ Cases_on `evaluate (AllocVar c limit (fmap_list_insert [a1; a2] x'),
                  set_var 1 (Word (n2w (2 * i))) t)`
   \\ `get_var 1 (set_var 1 (Word (n2w (2 * i))) t) = SOME (Word (n2w (2 * i)))`
         by fs[get_var_set_var_thm,wordSemTheory.get_var_def,
@@ -8550,11 +8555,11 @@ Proof
   \\ fs[]
   \\ fs[wordSemTheory.get_vars_def,wordSemTheory.get_var_def,domain_adjust_sets]
   \\ `get_var a1 xa = SOME (Number (&i)) /\ get_var a2 xa = SOME w` by
-       (qpat_x_assum `dataSem$cut_env (list_insert [a1; a2] x') s.locals = SOME xa` mp_tac
+       (qpat_x_assum `dataSem$cut_env (fmap_list_insert [a1; a2] x') s.locals = SOME xa` mp_tac
         \\ qpat_x_assum `get_var a1 s.locals = SOME (Number (&i))` mp_tac
         \\ qpat_x_assum `get_var a2 s.locals = SOME w` mp_tac
         \\ rpt (pop_assum kall_tac)
-        \\ rw [cut_env_def,get_var_def,list_insert_def]
+        \\ rw [cut_env_def,get_var_def,fmap_list_insert_def]
         \\ gvs [lookup_mk_wf,lookup_inter_alt])
   \\ drule state_rel_get_var_IMP
   \\ simp[]
@@ -8682,7 +8687,7 @@ Proof
             \\ simp [dataSemTheory.cut_env_def, AllCaseEqs()]
             \\ strip_tac \\ rpt strip_tac
             \\ qpat_x_assum ‘lookup _ x.locals = SOME _’ mp_tac
-            \\ qpat_x_assum ‘inter xa x' = x.locals’ (fn th => rewrite_tac [GSYM th])
+            \\ qpat_x_assum ‘inter xa (fmap_to_spt x') = x.locals’ (fn th => rewrite_tac [GSYM th])
             \\ simp [lookup_inter_alt])
       \\ ‘∀k v. lookup k (union y2 y1) = SOME v ⇒ lookup k ralloc.locals = SOME v’ by
            (rpt strip_tac \\ drule_all cut_env_lookup \\ simp [])
@@ -8828,8 +8833,9 @@ Resume assign_RefArray[replicate]:
       \\ rpt $ pop_assum kall_tac
       \\ rewrite_tac [IS_SOME_EXISTS,GSYM domain_lookup]
       \\ gvs [cut_env_def,CaseEq"option"]
-      \\ strip_tac
-      \\ metis_tac [domain_inter,IN_INTER])
+      \\ rpt strip_tac \\ disj2_tac
+      \\ qpat_x_assum ‘inter _ _ = x.locals’ (assume_tac o GSYM)
+      \\ fs [domain_inter,FDOM_FLOOKUP])
   \\ conj_tac
   >- gvs [FLOOKUP_SIMP]
   \\ simp [wordSemTheory.set_vars_def,alist_insert_def,lookup_insert,

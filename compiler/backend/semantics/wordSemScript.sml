@@ -626,9 +626,9 @@ Definition jump_exc_def:
 End
 
 Definition cut_names_def:
-  cut_names name_set env =
-      if domain name_set SUBSET domain env
-      then SOME (inter env name_set)
+  cut_names (name_set:num |-> unit) env =
+      if FDOM name_set SUBSET domain env
+      then SOME (inter env (fmap_to_spt name_set))
       else NONE
 End
 
@@ -1347,7 +1347,7 @@ Definition evaluate_def:
       | NONE => (SOME Error,s))
     | _ => (SOME Error,s))) /\
   (evaluate (Loop names c exit_names,s) =
-     case cut_state (names,LN) s of
+     case cut_state (names,FEMPTY) s of
      | NONE => (SOME Error,s)
      | SOME s =>
          let (res,s1) = fix_clock s (evaluate (c,s)) in
@@ -1355,7 +1355,7 @@ Definition evaluate_def:
              (if s1.clock = 0 then (SOME TimeOut, flush_state T s1) else
                 evaluate (STOP (Loop names c exit_names), dec_clock s1))
            else if res = SOME (Break 0) then
-             case cut_state (exit_names,LN) s1 of
+             case cut_state (exit_names,FEMPTY) s1 of
              | NONE => (SOME Error,s1)
              | SOME s2 => (NONE,s2)
            else (exit_loop res,s1)) /\
@@ -1453,7 +1453,7 @@ Definition evaluate_def:
                          | (res,s) => if bad_fun_return res then (SOME Error,s) else (res,s))
                  else (SOME Error,s)
              | SOME (n,names,ret_handler,l1,l2) (* returning call, returns into var n *) =>
-                 if domain (FST names) = {} ∨ ¬ALL_DISTINCT n then (SOME Error,s)
+                 if FDOM (FST names) = {} ∨ ¬ALL_DISTINCT n then (SOME Error,s)
                  else
                    (case cut_envs names s.locals of
                     | NONE => (SOME Error,s)

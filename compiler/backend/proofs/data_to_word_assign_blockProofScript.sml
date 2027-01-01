@@ -828,7 +828,7 @@ Proof
         \\ pop_assum mp_tac \\ match_mp_tac memory_rel_rearrange \\ rw [] \\ fs []
         \\ disj2_tac \\ disj1_tac \\ disj1_tac
         \\ `∀k v. lookup k x.locals = SOME v ⇒ lookup k s.locals = SOME v` by
-             (`x.locals = mk_wf (inter s.locals x')` by
+             (`x.locals = mk_wf (inter s.locals (fmap_to_spt x'))` by
                 (qpat_x_assum `cut_env x' s.locals = SOME x.locals` mp_tac
                  \\ rpt (pop_assum kall_tac)
                  \\ simp [dataSemTheory.cut_env_def, AllCaseEqs()] \\ metis_tac [])
@@ -990,7 +990,7 @@ Proof
               \\ metis_tac [WORD_OR_ASSOC, WORD_OR_COMM, WORD_OR_IDEM])
           \\ disj2_tac \\ disj1_tac \\ disj1_tac
           \\ `∀k v. lookup k x.locals = SOME v ⇒ lookup k s.locals = SOME v` by
-               (`x.locals = mk_wf (inter s.locals x')` by
+               (`x.locals = mk_wf (inter s.locals (fmap_to_spt x'))` by
                   (qpat_x_assum `cut_env x' s.locals = SOME x.locals` mp_tac
                    \\ rpt (pop_assum kall_tac)
                    \\ simp [dataSemTheory.cut_env_def, AllCaseEqs()] \\ metis_tac [])
@@ -1607,8 +1607,8 @@ Proof
        fs [wordSemTheory.set_var_def,
            data_to_word_gcProofTheory.state_rel_insert_1]
   \\ rpt_drule0 data_to_word_gcProofTheory.AllocVar_thm
-  \\ ‘?cut_x. dataSem$cut_env (fromList [();();()]) s.locals = SOME cut_x’ by
-       (fs [EVAL ``sptree$fromList [();();()]``, dataSemTheory.cut_env_def,
+  \\ ‘?cut_x. dataSem$cut_env (fmap_list_insert [0;1;2] FEMPTY) s.locals = SOME cut_x’ by
+       (fs [EVAL ``fmap_list_insert [0;1;2] FEMPTY``, dataSemTheory.cut_env_def,
             sptreeTheory.domain_lookup,
             dataSemTheory.get_var_def,
             data_to_word_gcProofTheory.get_vars_SOME_IFF_data])
@@ -1899,7 +1899,7 @@ Proof
                  dataSemTheory.dec_clock_def, sptreeTheory.lookup_fromList])
   (* do_app on s_pop reproduces the assign's result value v (same vs). *)
   \\ `?s2_inner. do_app (BlockOp (FromList tag)) [Number (&LENGTH vs); v'] s_pop = Rval (Block tag vs, s2_inner)` by
-       (`x = s with locals := mk_wf (inter s.locals x')` by
+       (`x = s with locals := mk_wf (inter s.locals (fmap_to_spt x'))` by
           (`cut_state_opt (SOME x') s = SOME x` by fs [dataSemTheory.cut_state_opt_def]
            \\ drule cut_state_opt_SOME_eq \\ simp [])
         \\ simp [Abbr `s_pop`]
@@ -3190,7 +3190,7 @@ Theorem Equal_code_byte_loop[local]:
     let answer n = Seq (Assign 2 (Const n)) (Return 0 [2]) in
     let cmp left right = If Equal left (Reg right) (answer 1)
                           (If Lower left (Reg right) (answer 0) (answer 2)) in
-    let names = list_insert [0;6;8;10;20;40] LN in
+    let names = fmap_list_insert [0;6;8;10;20;40] FEMPTY in
     ∃ck.
       evaluate
         (Loop names
@@ -3222,7 +3222,7 @@ Proof
       simp [domain_lookup]
     \\ simp [eq_eval,wordSemTheory.cut_state_def,wordSemTheory.cut_env_def,
              wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def,
-             list_insert_def,domain_insert,SUBSET_DEF,DISJ_IMP_THM,FORALL_AND_THM,
+             fmap_list_insert_def,FDOM_FUPDATE,SUBSET_DEF,DISJ_IMP_THM,FORALL_AND_THM,
              lookup_inter_alt,lookup_union]
     \\ simp [lookup_def,lookup_inter_alt,lookup_union,asmTheory.word_cmp_def,
              wordSemTheory.word_cmp_def,word_cmp_res_words,
@@ -3242,7 +3242,7 @@ Proof
     \\ `t.clock ≠ 0` by decide_tac
     \\ simp [eq_eval,wordSemTheory.cut_state_def,wordSemTheory.cut_env_def,
              wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def,
-             list_insert_def,domain_insert,SUBSET_DEF,DISJ_IMP_THM,FORALL_AND_THM,
+             fmap_list_insert_def,FDOM_FUPDATE,SUBSET_DEF,DISJ_IMP_THM,FORALL_AND_THM,
              lookup_inter_alt,lookup_union,lookup_def,list_Seq_def,
              wordSemTheory.inst_def]
     \\ qmatch_goalsub_abbrev_tac `evaluate (STOP loop_code,next_state)`
@@ -3255,7 +3255,7 @@ Proof
       \\ decide_tac)
     \\ disch_then (qx_choose_then `loop_clock` strip_assume_tac)
     \\ qexists_tac `loop_clock`
-    \\ fs [Abbr `next_state`,Abbr `loop_code`,wordSemTheory.STOP_def,list_insert_def,list_Seq_def,
+    \\ fs [Abbr `next_state`,Abbr `loop_code`,wordSemTheory.STOP_def,fmap_list_insert_def,list_Seq_def,
            wordSemTheory.state_component_equality])
   \\ fs [wordSemTheory.get_var_def] \\ rveq
   \\ `w2n left_byte < dimword (:'a) ∧ w2n right_byte < dimword (:'a)` by (
@@ -3269,7 +3269,7 @@ Proof
     simp [domain_lookup]
   \\ simp [eq_eval,wordSemTheory.cut_state_def,wordSemTheory.cut_env_def,
            wordSemTheory.cut_envs_def,wordSemTheory.cut_names_def,
-           list_insert_def,domain_insert,SUBSET_DEF,DISJ_IMP_THM,FORALL_AND_THM,
+           fmap_list_insert_def,FDOM_FUPDATE,SUBSET_DEF,DISJ_IMP_THM,FORALL_AND_THM,
            lookup_inter_alt,lookup_union,lookup_def,list_Seq_def,
            wordSemTheory.inst_def,word_cmp_res_words]
   \\ Cases_on `(w2w left_byte:'a word) <+ w2w right_byte`
@@ -3701,7 +3701,7 @@ Resume Equal_code_lemma[Value]:
         \\ disch_then (qx_choose_then `string_clock` strip_assume_tac)
         \\ qexists_tac `string_clock` \\ qexists_tac `t.permute`
         \\ qexists_tac `t.stack_max`
-        \\ fs [Abbr `byte_loop`,Abbr `string_state`,list_insert_def,list_Seq_def,
+        \\ fs [Abbr `byte_loop`,Abbr `string_state`,fmap_list_insert_def,list_Seq_def,
                wordSemTheory.state_component_equality,option_le_max_right])
       \\ qmatch_goalsub_abbrev_tac `evaluate (byte_loop,string_state)`
       \\ qspecl_then [`dimword (:'a)`,`c`,`left_addr + bytes_in_word`,
@@ -3716,7 +3716,7 @@ Resume Equal_code_lemma[Value]:
       \\ disch_then (qx_choose_then `string_clock` strip_assume_tac)
       \\ qexists_tac `string_clock` \\ qexists_tac `t.permute`
       \\ qexists_tac `t.stack_max`
-      \\ fs [Abbr `byte_loop`,Abbr `string_state`,list_insert_def,list_Seq_def,
+      \\ fs [Abbr `byte_loop`,Abbr `string_state`,fmap_list_insert_def,list_Seq_def,
              wordSemTheory.state_component_equality,option_le_max_right])
     \\ strip_tac \\ rveq
     \\ fs [list_Seq_def,eq_eval,word_bit_test]
@@ -4321,7 +4321,7 @@ Theorem get_vars_cut_env:
    !vs bs.
       dataSem$cut_env nms x1 = SOME x2 /\
       dataSem$get_vars vs x1 = SOME bs /\
-      EVERY (\v. v IN domain nms) vs ==>
+      EVERY (\v. v IN FDOM nms) vs ==>
       dataSem$get_vars vs x2 = SOME bs
 Proof
   Induct \\ fs [get_vars_def] \\ rw [] \\ fs []
@@ -4492,7 +4492,7 @@ Theorem cut_envs_adjust_sets_insert_ODD:
 Proof
   rw [adjust_sets_def,wordSemTheory.cut_envs_def]
   \\ gvs [adjust_set_def,cut_names_adjust_set_insert_ODD]
-  \\ qsuff_tac ‘cut_names (LS ()) (insert n w t) = cut_names (LS ()) t’
+  \\ qsuff_tac ‘cut_names (FEMPTY |+ (0,())) (insert n w t) = cut_names (FEMPTY |+ (0,())) t’
   >- gvs []
   \\ gvs [wordSemTheory.cut_names_def]
   \\ Cases_on ‘n = 0’ \\ gvs []
@@ -4575,7 +4575,7 @@ Resume assign_ConsExtend[header]:
        (unabbrev_all_tac \\ fs [state_rel_insert_1])
   \\ fs [get_names_def]
   \\ qmatch_goalsub_abbrev_tac `AllocVar c lim _` \\ fs [] \\ strip_tac
-  \\ `?xa. dataSem$cut_env (list_insert (a1::a2::a3::a4::t7) x') s.locals =
+  \\ `?xa. dataSem$cut_env (fmap_list_insert (a1::a2::a3::a4::t7) x') s.locals =
            SOME xa` by
    (qpat_x_assum `get_vars (a1::a2::a3::a4::t7) s.locals = SOME _` mp_tac
     \\ qpat_x_assum `cut_state x' s = SOME x` mp_tac
@@ -4583,7 +4583,7 @@ Resume assign_ConsExtend[header]:
     \\ simp [cut_state_def,CaseEq"option",dataSemTheory.cut_env_def]
     \\ rpt strip_tac \\ rveq
     \\ imp_res_tac get_vars_IMP_domain
-    \\ gvs [domain_list_insert,SUBSET_DEF,EVERY_MEM]
+    \\ gvs [SUBSET_DEF,EVERY_MEM]
     \\ rw [] \\ fs [])
   \\ `get_var 1 t5 = SOME (Word (n2w (2 * (len + LENGTH t7))))` by
    (fs [wordSemTheory.get_var_def,Abbr`t5`,lookup_insert] \\ rveq
@@ -4647,7 +4647,7 @@ Resume assign_ConsExtend[after_alloc]:
           SOME (Block n' l'::Number (&startptr)::Number (&len)::
               Number (&tot_len)::ys7)` by
       (rpt_drule0 get_vars_cut_env \\ disch_then match_mp_tac
-       \\ fs [Abbr`tot_len`,domain_list_insert,EVERY_MEM])
+       \\ fs [Abbr`tot_len`,EVERY_MEM])
     \\ `?w1 w2 w3 w4 ws1. get_vars
           (adjust_var a1::adjust_var a2::adjust_var a3::adjust_var a4::
            MAP adjust_var t7) s1 = SOME (w1::w2::w3::w4::ws1) /\
@@ -4724,7 +4724,7 @@ Resume assign_ConsExtend[after_alloc]:
         \\ simp [dataSemTheory.cut_env_def, AllCaseEqs()]
         \\ strip_tac \\ rpt strip_tac
         \\ qpat_x_assum `lookup _ x.locals = SOME _` mp_tac
-        \\ qpat_x_assum `inter xa x' = x.locals`
+        \\ qpat_x_assum `inter xa (fmap_to_spt x') = x.locals`
            (fn th => rewrite_tac [GSYM th])
         \\ simp [lookup_inter_alt])
     \\ rw [] \\ fs []
@@ -4913,17 +4913,9 @@ Resume assign_ConsExtend[after_header]:
     \\ strip_tac \\ fs []
     \\ fs [domain_lookup,GSYM IS_SOME_EXISTS]
     \\ first_x_assum match_mp_tac
-    \\ qpat_x_assum `dataSem$cut_env
-           (list_insert t7 (insert a4 () (insert a3 ()
-              (insert a2 () (insert a1 () x'))))) s.locals = SOME xa`
-           (strip_assume_tac o
-            REWRITE_RULE [dataSemTheory.cut_env_def,AllCaseEqs()])
-    \\ qpat_x_assum `cut_state x' s = SOME x`
-          (strip_assume_tac o
-           REWRITE_RULE [cut_state_def,dataSemTheory.cut_env_def,AllCaseEqs()])
-    \\ gvs [lookup_inter_alt,domain_list_insert,IS_SOME_EXISTS,
-            domain_lookup,SUBSET_DEF]
-    \\ gvs [lookup_insert] \\ res_tac \\ fs [])
+    \\ qpat_x_assum `dataSem$cut_env x' xa = SOME x.locals` mp_tac
+    \\ simp [dataSemTheory.cut_env_def,AllCaseEqs(),SUBSET_DEF,domain_lookup,
+             IS_SOME_EXISTS])
   \\ pop_assum strip_assume_tac
   \\ drule cut_env_IMP_cut_envs \\ strip_tac
   \\ fs [] \\ simp [wordSemTheory.push_env_def]
@@ -4995,7 +4987,7 @@ Resume assign_ConsExtend[after_memcopy_eval]:
              wordSemTheory.cut_names_def,CaseEq"option"]
     \\ strip_tac \\ rpt var_eq_tac
     \\ simp [domain_inter,adjust_var_IN_adjust_set]
-    \\ `kk ∈ domain x'` by
+    \\ `kk ∈ FDOM x'` by
          (qpat_x_assum `cut_state x' s = SOME x` mp_tac
           \\ qpat_x_assum `kk ∈ domain x.locals` mp_tac
           \\ rpt (pop_assum kall_tac)
@@ -5034,7 +5026,7 @@ Resume assign_ConsExtend[after_memcopy_eval]:
     \\ qpat_x_assum `dataSem$cut_env x' s.locals = SOME x.locals` mp_tac
     \\ simp [dataSemTheory.cut_env_def,AllCaseEqs()]
     \\ strip_tac \\ gvs [domain_inter]
-    \\ qpat_x_assum `inter s.locals x' = x.locals` (fn th => fs [GSYM th])
+    \\ qpat_x_assum `inter s.locals (fmap_to_spt x') = x.locals` (fn th => fs [GSYM th])
     \\ gvs [domain_inter])
   \\ fs [] \\ pop_assum kall_tac
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
@@ -5105,7 +5097,7 @@ Resume assign_ConsExtend[empty_len]:
       \\ simp [dataSemTheory.cut_env_def,AllCaseEqs()]
       \\ rpt strip_tac
       \\ gvs [lookup_inter_alt,IS_SOME_EXISTS,AllCaseEqs()]
-      \\ qpat_x_assum `inter xa x' = x.locals` (fn th => fs [GSYM th])
+      \\ qpat_x_assum `inter xa (fmap_to_spt x') = x.locals` (fn th => fs [GSYM th])
       \\ gvs [lookup_inter_alt,AllCaseEqs()])
     \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
     \\ match_mp_tac memory_rel_insert \\ fs []

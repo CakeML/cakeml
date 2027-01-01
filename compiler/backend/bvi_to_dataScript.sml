@@ -84,7 +84,7 @@ QED
 Definition iAssign_def:
   iAssign n1 op vs live env =
     if op_requires_names op then
-      let xs = SOME (list_to_num_set (vs++live++env)) in
+      let xs = SOME (fmap_list_insert (vs++live++env) FEMPTY) in
         if op = IntOp Greater then
           Assign n1 (IntOp Less) (REVERSE vs) xs
         else if op = IntOp GreaterEq then
@@ -100,7 +100,7 @@ Definition iAssign_def:
              Assign n1 (WordOp $ WordTest W8 (Compare Leq)) (REVERSE vs) NONE
            else
              Assign n1 op vs NONE)
-        else Seq (MakeSpace k (list_to_num_set (vs++live++env)))
+        else Seq (MakeSpace k (fmap_list_insert (vs++live++env) FEMPTY))
                  (Assign n1 op vs NONE)
 End
 
@@ -147,17 +147,17 @@ Definition compile_def:
   (compile n env tail live [Force loc v] =
      let var = any_el v env 0n in
      let ret = (if tail then NONE
-                else SOME (n, list_to_num_set (live ++ env))) in
+                else SOME (n, fmap_list_insert (live ++ env) FEMPTY)) in
        (Force ret loc var, [n], MAX (n+1) (var+1))) ∧
   (compile n env tail live [Call ticks dest xs NONE] =
      let (c1,vs,n1) = compile n env F live xs in
      let ret = (if tail then NONE
-                else SOME ([n1], list_to_num_set (live ++ env))) in
+                else SOME ([n1], fmap_list_insert (live ++ env) FEMPTY)) in
        (Seq c1 (mk_ticks ticks (Call ret dest vs NONE)), [n1], n1+1)) /\
   (compile n env tail live [Call ticks dest xs (SOME handler)] =
      let (c1,vs,n1) = compile n env F live xs in
      let (c2,v,n2) = compile (n1+1) (n1::env) F live [handler] in
-     let ret = SOME ([n2], list_to_num_set (live ++ env)) in
+     let ret = SOME ([n2], fmap_list_insert (live ++ env) FEMPTY) in
      let c3 = (if tail then Return [n2] else Skip) in
        (Seq c1 (mk_ticks ticks (Seq (Call ret dest vs (SOME (n1,Seq c2 (Move n2 (HD v))))) c3)), [n2], n2+1)) /\
   (compile n env tail live [LetCall rets ticks dest xs y] =
@@ -169,7 +169,7 @@ Definition compile_def:
          (* non-tailcall *)
          let rs = GENLIST (\i. n1+i) rets in
          let (c2,v,n2) = compile (n1+rets) (rs ++ env) tail live [y] in
-         let ret = (SOME (rs, list_to_num_set (live ++ env))) in
+         let ret = (SOME (rs, fmap_list_insert (live ++ env) FEMPTY)) in
            (Seq (Seq c1 (mk_ticks ticks (Call ret (SOME dest) vs NONE))) c2, v, n2))
 End
 
@@ -208,17 +208,17 @@ Definition compile_sing_def:
   (compile_sing n env tail live (Force loc v) =
      let var = any_el v env 0n in
      let ret = (if tail then NONE
-                else SOME (n, list_to_num_set (live ++ env))) in
+                else SOME (n, fmap_list_insert (live ++ env) FEMPTY)) in
        (Force ret loc var, n, MAX (n+1) (var+1))) ∧
   (compile_sing n env tail live (Call ticks dest xs NONE) =
      let (c1,vs,n1) = compile_list n env live xs in
      let ret = (if tail then NONE
-                else SOME ([n1], list_to_num_set (live ++ env))) in
+                else SOME ([n1], fmap_list_insert (live ++ env) FEMPTY)) in
        (Seq c1 (mk_ticks ticks (Call ret dest vs NONE)), n1, n1+1)) /\
   (compile_sing n env tail live (Call ticks dest xs (SOME handler)) =
      let (c1,vs,n1) = compile_list n env live xs in
      let (c2,v,n2) = compile_sing (n1+1) (n1::env) F live handler in
-     let ret = SOME ([n2], list_to_num_set (live ++ env)) in
+     let ret = SOME ([n2], fmap_list_insert (live ++ env) FEMPTY) in
      let c3 = (if tail then Return [n2] else Skip) in
        (Seq c1 (mk_ticks ticks
           (Seq (Call ret dest vs (SOME (n1,Seq c2 (Move n2 v)))) c3)),
@@ -232,7 +232,7 @@ Definition compile_sing_def:
          (* non-tailcall *)
          let rs = GENLIST (\i. n1+i) rets in
          let (c2,v,n2) = compile_sing (n1+rets) (rs ++ env) tail live y in
-         let ret = (SOME (rs, list_to_num_set (live ++ env))) in
+         let ret = (SOME (rs, fmap_list_insert (live ++ env) FEMPTY)) in
            (Seq (Seq c1 (mk_ticks ticks (Call ret (SOME dest) vs NONE))) c2, v, n2)) /\
   (compile_list (n:num) (env:num list) live [] =
     (Skip,[]:num list,n)) /\
@@ -313,7 +313,7 @@ QED
 (* combine dataLang optimisations *)
 
 Definition optimise_def:
-  optimise prog = data_space$compile (simp (FST (data_live$compile prog LN)) Skip)
+  optimise prog = data_space$compile (simp (FST (data_live$compile prog FEMPTY)) Skip)
 End
 
 (* the top-level compiler includes the optimisations, because the correctness

@@ -85,7 +85,7 @@ Definition code_rel_def:
            nctxt = ctxt_fc ctxt.target ctxt.funcs ns args in
        lookup loc t_code =
           SOME (args,
-                ocompile nctxt (list_to_num_set args) prog)
+                ocompile nctxt (fmap_list_insert args FEMPTY) prog)
 End
 
 Definition ctxt_max_def:
@@ -100,11 +100,11 @@ Definition distinct_vars_def:
 End
 
 Definition locals_rel_def:
-  locals_rel ctxt (l:sptree$num_set) (s_locals:num |-> 'a word) t_locals <=>
-  distinct_vars ctxt.vars /\ ctxt_max ctxt.vmax ctxt.vars /\ domain l ⊆ domain t_locals /\
+  locals_rel ctxt (l:num |-> unit) (s_locals:num |-> 'a word) t_locals <=>
+  distinct_vars ctxt.vars /\ ctxt_max ctxt.vmax ctxt.vars /\ FDOM l ⊆ domain t_locals /\
   ∀vname v.
     FLOOKUP s_locals vname = SOME v ==>
-    ∃n. FLOOKUP ctxt.vars vname = SOME n ∧ n ∈ domain l ∧
+    ∃n. FLOOKUP ctxt.vars vname = SOME n ∧ n ∈ FDOM l ∧
     lookup n t_locals = SOME (wlab_wloc v)
 End
 
@@ -176,10 +176,10 @@ QED
 
 Theorem locals_rel_intro:
   locals_rel ctxt l (s_locals:num |-> 'a word) t_locals ==>
-   distinct_vars ctxt.vars /\ ctxt_max ctxt.vmax ctxt.vars /\ domain l ⊆ domain t_locals /\
+   distinct_vars ctxt.vars /\ ctxt_max ctxt.vmax ctxt.vars /\ FDOM l ⊆ domain t_locals /\
    ∀vname v.
     FLOOKUP s_locals vname = SOME v ==>
-    ∃n. FLOOKUP ctxt.vars vname = SOME n ∧ n ∈ domain l ∧
+    ∃n. FLOOKUP ctxt.vars vname = SOME n ∧ n ∈ FDOM l ∧
     lookup n t_locals = SOME (wlab_wloc v)
 Proof
   rw [locals_rel_def]
@@ -196,7 +196,7 @@ Theorem code_rel_intro:
            nctxt = ctxt_fc ctxt.target ctxt.funcs ns args in
        lookup loc t_code =
           SOME (args,
-                ocompile nctxt (list_to_num_set args) prog)
+                ocompile nctxt (fmap_list_insert args FEMPTY) prog)
 Proof
   rw [code_rel_def]
 QED
@@ -241,11 +241,11 @@ Theorem locals_rel_cutset_prop:
   !ct cset lcl lcl' cset' lcl''.
    locals_rel ct cset lcl lcl' /\
    locals_rel ct cset' lcl lcl'' /\
-   subspt cset cset' ==>
+   FDOM cset ⊆ FDOM cset' ==>
     locals_rel ct cset lcl lcl''
 Proof
   rw [locals_rel_def]
-  >- metis_tac [subspt_domain, SUBSET_TRANS] >>
+  >- metis_tac [SUBSET_TRANS] >>
   res_tac >> fs [] >> rveq >> fs []
 QED
 
@@ -377,10 +377,10 @@ QED
 Theorem cut_sets_MAPi_Assign:
   ∀les cs offset.
     cut_sets cs (nested_seq (MAPi (λn. Assign (n + offset)) les)) =
-    list_insert (GENLIST ($+ offset) (LENGTH les)) cs
+    fmap_list_insert (GENLIST ($+ offset) (LENGTH les)) cs
 Proof
   Induct_on ‘les’ \\
-  rw[nested_seq_def,cut_sets_def,list_insert_def,o_DEF,GENLIST_CONS] \\
+  rw[nested_seq_def,cut_sets_def,fmap_list_insert_def,o_DEF,GENLIST_CONS] \\
   PURE_ONCE_REWRITE_TAC[DECIDE “∀n m. n + SUC m = m + SUC n”] \\
   first_x_assum $ PURE_REWRITE_TAC o single \\
   rpt (AP_THM_TAC ORELSE AP_TERM_TAC) \\
@@ -412,20 +412,6 @@ Proof
   simp[FUN_EQ_THM]
 QED
 
-Theorem insert_insert_eq:
-  insert a b $ insert a b c = insert a b c
-Proof
-  rw[Once insert_insert]
-QED
-
-Theorem list_insert_SNOC:
-  ∀y l x.
-  list_insert (SNOC x y) l =
-  insert x () $ list_insert y l
-Proof
-  Induct_on ‘y’ \\ rw[list_insert_def]
-QED
-
 Theorem compile_exps_alt:
   compile_exps ctxt tmp l [] = ([],[],tmp,l) ∧
   compile_exps ctxt tmp l (e::es) =
@@ -436,20 +422,6 @@ Theorem compile_exps_alt:
     (p ++ p1,le::les,tmp'',l'')
 Proof
   rw[] \\ rw[Once compile_exp_def]
-QED
-
-Theorem list_insert_insert:
-  ∀x xs l. insert x () $ list_insert xs l = list_insert xs $ insert x () l
-Proof
-  Induct_on ‘xs’ \\ rw[list_insert_def] \\
-  rename1 ‘insert a () $ insert b () _’ \\
-  Cases_on ‘a = b’ \\ rw[insert_shadow,insert_swap]
-QED
-
-Theorem list_insert_append:
-  ∀xs ys l. list_insert (xs ++ ys) l = list_insert xs $ list_insert ys l
-Proof
-  Induct \\ rw[list_insert_def,list_insert_insert]
 QED
 
 Theorem compile_exp_out_rel_cases:
@@ -487,7 +459,7 @@ Proof
    qmatch_goalsub_abbrev_tac ‘p' ++ np’ >>
    fs [cut_sets_nested_seq] >>
    fs [Abbr ‘np’] >> pop_assum kall_tac >>
-   fs [nested_seq_def, cut_sets_def, Once insert_insert])
+   fs [nested_seq_def, cut_sets_def])
   >~ [‘compile_exp _ _ _ (LoadByte e)’] >- (
    rpt gen_tac >> strip_tac >>
    conj_asm1_tac
@@ -508,7 +480,7 @@ Proof
    qmatch_goalsub_abbrev_tac ‘p' ++ np’ >>
    fs [cut_sets_nested_seq] >>
    fs [Abbr ‘np’] >> pop_assum kall_tac >>
-   fs [nested_seq_def, cut_sets_def, Once insert_insert])
+   fs [nested_seq_def, cut_sets_def])
   >~ [‘compile_exp _ _ _ (Op _ _)’] >- (
    fs [Once compile_exp_def] >>
    pairarg_tac >> fs [] >> rveq >>
@@ -549,16 +521,11 @@ Proof
             rw[]) >>
         simp[cut_sets_nested_seq,nested_seq_def,cut_sets_def,cut_sets_MAPi_Assign,
              comp_syntax_ok_def] >>
-        simp[insert_swap] >>
-        conj_tac >> qexists_tac ‘[]’ >> simp[insert_swap,insert_shadow])) >>
+        qexists_tac ‘[]’ >>
+        simp[fmap_list_insert_def,fmap_unit_eq,EXTENSION] >> metis_tac[])) >>
    rw[] >>
    simp[cut_sets_nested_seq,nested_seq_def,cut_sets_def,cut_sets_MAPi_Assign] >>
-   simp[insert_insert_eq] >>
-   simp[Once insert_insert,SimpR “$=”,insert_insert_eq] >>
-   simp[insert_insert_eq,GSYM ADD1,GENLIST,list_insert_SNOC] >>
-   simp[insert_swap,insert_shadow] >>
-   rw[CONV_RULE (STRIP_QUANT_CONV $ LHS_CONV $ PURE_ONCE_REWRITE_CONV [ADD_SYM]) GENLIST_APPEND] \\
-   rw[list_insert_append,list_insert_insert,list_insert_def,insert_swap,ADD1])
+   simp[fmap_unit_eq,GSYM ADD1,GENLIST,LIST_TO_SET_SNOC,EXTENSION] >> metis_tac[])
   >- (
    rename [‘compile_exp _ _ _ (Cmp _ _ _)’] >>
    rpt gen_tac >> strip_tac >>
@@ -573,17 +540,15 @@ Proof
     >- (
      match_mp_tac comp_syn_ok_nested_seq >>
      fs []) >>
-    fs [list_insert_def, nested_seq_def, cut_sets_def] >>
+    fs [fmap_list_insert_def, nested_seq_def, cut_sets_def] >>
     fs [comp_syntax_ok_def] >>
     fs [cut_sets_def] >>
-    rw [Once comp_syntax_ok_def, list_insert_def] >>
+    rw [Once comp_syntax_ok_def, fmap_list_insert_def] >>
     fs [cut_sets_nested_seq] >>
-    qmatch_goalsub_abbrev_tac ‘insert t2 _ (insert t1 _ cc)’ >>
-    qexists_tac ‘[t1;t2]’ >>
-    simp[] >>
-    Cases_on ‘t1 = t2’ >> simp[insert_swap,insert_shadow]) >>
+    qexists_tac ‘[]’ >>
+    simp[fmap_list_insert_def]) >>
    res_tac >> fs [] >>
-   qmatch_goalsub_abbrev_tac ‘list_insert _ ll’ >>
+   qmatch_goalsub_abbrev_tac ‘fmap_list_insert _ ll’ >>
    fs [prog_if_def] >>
    qmatch_goalsub_abbrev_tac ‘p' ++ p'' ++ np’ >>
    ‘comp_syntax_ok l (nested_seq (p' ++ p''))’ by (
@@ -592,12 +557,10 @@ Proof
    ‘comp_syntax_ok (cut_sets l (nested_seq (p' ++ p''))) (nested_seq np)’ by (
      fs [Abbr ‘np’, nested_seq_def] >>
      ntac 3 (rw [Once comp_syntax_ok_def]) >>
-     rw [Once comp_syntax_ok_def, cut_sets_def, Abbr ‘l''’, list_insert_def] >>
+     rw [Once comp_syntax_ok_def, cut_sets_def, Abbr ‘l''’, fmap_list_insert_def] >>
      fs [cut_sets_nested_seq,comp_syntax_ok_def] >>
-     qmatch_goalsub_abbrev_tac ‘insert t2 _ (insert t1 _ cc)’ >>
-     qexists_tac ‘[t1;t2]’ >>
-     simp[] >>
-     Cases_on ‘t1 = t2’ >> simp[insert_swap,insert_shadow]) >>
+     qexists_tac ‘[]’ >>
+     simp[fmap_list_insert_def]) >>
    qpat_x_assum ‘comp_syntax_ok l (nested_seq (p' ++ p''))’ assume_tac >>
    fs [cut_sets_nested_seq] >>
    fs [Abbr ‘np’, nested_seq_def, cut_sets_def]) >>
@@ -617,7 +580,7 @@ Proof
    fs [compile_exp_def] >>
    strip_tac >> rveq >> fs []) >>
   strip_tac >> fs [] >> rveq >>
-  conj_tac >- metis_tac [subspt_trans, comp_syn_ok_nested_seq] >>
+  conj_tac >- metis_tac [comp_syn_ok_nested_seq] >>
   fs [cut_sets_nested_seq]
 QED
 
@@ -717,13 +680,13 @@ Theorem compile_exp_le_tmp_domain_cases:
   (!ct tmp l e p le tmp' l' n.
     ctxt_max ct.vmax ct.vars /\
     compile_exp ct tmp l e = (p,le,tmp', l') /\ ct.vmax < tmp /\
-    (!n. MEM n (var_cexp e) ==> ?m. FLOOKUP ct.vars n = SOME m /\ m ∈ domain l) /\
-    MEM n (locals_touched le) ==> n < tmp' /\ n ∈ domain l') /\
+    (!n. MEM n (var_cexp e) ==> ?m. FLOOKUP ct.vars n = SOME m /\ m ∈ FDOM l) /\
+    MEM n (locals_touched le) ==> n < tmp' /\ n ∈ FDOM l') /\
   (!ct tmp l es p les tmp' l' n.
     ctxt_max ct.vmax ct.vars /\
     compile_exps ct tmp l es = (p,les,tmp', l') /\ ct.vmax < tmp /\
-    (!n. MEM n (FLAT (MAP var_cexp es)) ==> ?m. FLOOKUP ct.vars n = SOME m /\ m ∈ domain l) /\
-    MEM n (FLAT (MAP locals_touched les)) ==> n < tmp' /\ n ∈ domain l')
+    (!n. MEM n (FLAT (MAP var_cexp es)) ==> ?m. FLOOKUP ct.vars n = SOME m /\ m ∈ FDOM l) /\
+    MEM n (FLAT (MAP locals_touched les)) ==> n < tmp' /\ n ∈ FDOM l')
 Proof
   ho_match_mp_tac compile_exp_ind >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
@@ -779,7 +742,7 @@ Proof
       metis_tac [compile_exp_out_rel_cases] >>
     fs [MAP]
     >- (
-     res_tac >> fs [subspt_domain] >>
+     res_tac >> fs [] >>
      drule compile_exps_out_rel >>
      strip_tac >>
      drule cut_sets_union_domain_union >>
@@ -787,7 +750,7 @@ Proof
     last_x_assum match_mp_tac >>
     fs [] >>
     rw [] >>
-    res_tac >> fs [subspt_domain] >>
+    res_tac >> fs [] >>
     drule compile_exp_out_rel >>
     strip_tac >>
     drule cut_sets_union_domain_union >>
@@ -796,7 +759,7 @@ Proof
   TRY (pairarg_tac >> fs []) >> rveq >>
   TRY (pairarg_tac >> fs []) >> rveq >>
   fs [locals_touched_def, find_var_def, crepLangTheory.var_cexp_def,
-      ctxt_max_def, list_insert_def] >>
+      ctxt_max_def, fmap_list_insert_def] >>
   rfs [] >> rveq >> res_tac >> fs []
 QED
 
@@ -994,7 +957,7 @@ Proof
      simp[set_var_def,wlab_wloc_def,lookup_insert,GSYM word_mul_def] >>
      simp[word_mul_def] >>
      conj_tac >- gvs[state_rel_def] >>
-     gvs[locals_rel_def,list_insert_def] >>
+     gvs[locals_rel_def,fmap_list_insert_def] >>
      conj_tac
      >- (drule_then match_mp_tac SUBSET_TRANS >>
          rw[SUBSET_DEF]) >>
@@ -1237,11 +1200,11 @@ Proof
     pop_assum kall_tac >>
     fs [] >> rfs [] >> rveq >>
     fs [lookup_insert] >>
-    fs [get_var_imm_def, integer_wordTheory.i2w_0, list_insert_def] >>
+    fs [get_var_imm_def, integer_wordTheory.i2w_0, fmap_list_insert_def] >>
     cases_on ‘word_cmp cmp w1 w2’ >>
     fs [loopSemTheory.evaluate_def, loopSemTheory.eval_def,
         loopSemTheory.set_var_def] >> (
-     fs [cut_res_def, list_insert_def] >>
+     fs [cut_res_def, fmap_list_insert_def] >>
      fs [cut_state_def] >>
      imp_res_tac locals_rel_intro >>
      fs [SUBSET_INSERT_RIGHT] >>
@@ -1249,12 +1212,12 @@ Proof
      fs [lookup_inter, lookup_insert] >>
      conj_tac >- EVAL_TAC >>
      conj_tac >- fs [state_rel_def] >>
-     fs [list_insert_def, locals_rel_def, domain_inter, SUBSET_INSERT_RIGHT] >>
+     fs [fmap_list_insert_def, locals_rel_def, domain_inter, SUBSET_INSERT_RIGHT] >>
      rw [] >>
      fs [lookup_inter, lookup_insert] >>
      res_tac >> fs [] >> rveq >> fs [] >>
      ‘n <= tmp2’ by (fs [ctxt_max_def] >> res_tac >> fs []) >>
-     fs [domain_lookup])) >>
+     fs [domain_lookup, FDOM_FLOOKUP])) >>
   fs [crepSemTheory.eval_def, compile_exp_def] >> rveq >>
   fs [nested_seq_def, evaluate_def, eval_def, wlab_wloc_def, state_rel_clock_add_zero]>>
   qexists_tac ‘0’ >>
@@ -1343,11 +1306,11 @@ QED
 
 Theorem member_cutset_survives_comp_exp_cases:
   (!ct tmp l e p le ntmp nl n.
-   n ∈ domain l /\
+   n ∈ FDOM l /\
    compile_exp ct tmp l e = (p,le,ntmp,nl) ==>
      survives n (nested_seq p)) /\
   (!ct tmp l e p le ntmp nl n.
-   n ∈ domain l /\
+   n ∈ FDOM l /\
    compile_exps ct tmp l e = (p,le,ntmp,nl) ==>
      survives n (nested_seq p))
 Proof
@@ -1403,11 +1366,11 @@ Proof
     strip_tac >> fs [] >> rveq >>
     drule cut_sets_union_domain_subset >>
     rpt strip_tac >>
-    ‘n ∈ domain (cut_sets l (nested_seq p'))’ by
+    ‘n ∈ FDOM (cut_sets l (nested_seq p'))’ by
       fs [SUBSET_DEF] >>
     fs []) >>
    fs [nested_seq_def, survives_def] >>
-   fs [list_insert_def] >>
+   fs [fmap_list_insert_def] >>
    imp_res_tac compile_exp_out_rel >> rveq >>
    fs [] >>
    imp_res_tac cut_sets_union_domain_subset >>
@@ -1457,7 +1420,7 @@ Theorem member_cutset_survives_comp_exps_flip[local] =
 
 Theorem member_cutset_survives_comp_prog:
   !ctxt l p n.
-   n ∈ domain l ==>
+   n ∈ FDOM l ==>
    survives n (compile ctxt l p)
 Proof
   ho_match_mp_tac (name_ind_cases [] compile_ind)
@@ -1738,7 +1701,7 @@ Resume ncompile_correct[Return]:
     >- (
       fs[GSYM opt_mmap_eq_some] >> drule_all opt_mmap_eval_some_var_cexp_local_lookup
       >> disch_tac >> fs[]
-      >> qpat_x_assum `!_ _. _ ⇒ ?_. _ ∧ _ ∈ domain l ∧ _` imp_res_tac >> fs[]
+      >> qpat_x_assum `!_ _. _ ⇒ ?_. _ ∧ _ ∈ FDOM l ∧ _` imp_res_tac >> fs[]
     )
     >> fs[MEM_GENLIST]
   )
@@ -1850,10 +1813,10 @@ Resume ncompile_correct[Store]:
   rveq >> fs [state_rel_def] >>
   reverse conj_tac
   >- (
-   ‘subspt l sl’ by (
+   ‘FDOM l ⊆ FDOM sl’ by (
      imp_res_tac compile_exp_out_rel >> fs [] >>
-     imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
-     rveq >> metis_tac [subspt_trans]) >>
+     imp_res_tac cut_sets_union_domain_subset >> fs [] >>
+     rveq >> metis_tac [SUBSET_TRANS]) >>
    match_mp_tac locals_rel_insert_gt_vmax >>
    imp_res_tac compile_exp_out_rel >>
    fs [] >>
@@ -1949,10 +1912,10 @@ Resume ncompile_correct[Store32]:
   drule_all mem_store_32_mem_rel >> strip_tac >>
   gvs [lookup_insert] >>
   fs [state_rel_def] >>
-  ‘subspt l sl’ by (
+  ‘FDOM l ⊆ FDOM sl’ by (
     imp_res_tac compile_exp_out_rel >> fs [] >>
-    imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
-    rveq >> metis_tac [subspt_trans]) >>
+    imp_res_tac cut_sets_union_domain_subset >> fs [] >>
+    rveq >> metis_tac [SUBSET_TRANS]) >>
   match_mp_tac locals_rel_insert_gt_vmax >>
   imp_res_tac compile_exp_out_rel >>
   fs [] >>
@@ -2050,10 +2013,10 @@ Resume ncompile_correct[StoreByte]:
   drule_all mem_store_byte_mem_rel >> strip_tac >>
   gvs [lookup_insert] >>
   fs [state_rel_def] >>
-  ‘subspt l sl’ by (
+  ‘FDOM l ⊆ FDOM sl’ by (
     imp_res_tac compile_exp_out_rel >> fs [] >>
-    imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
-    rveq >> metis_tac [subspt_trans]) >>
+    imp_res_tac cut_sets_union_domain_subset >> fs [] >>
+    rveq >> metis_tac [SUBSET_TRANS]) >>
   match_mp_tac locals_rel_insert_gt_vmax >>
   imp_res_tac compile_exp_out_rel >>
   fs [] >>
@@ -2082,10 +2045,10 @@ Resume ncompile_correct[StoreGlob]:
   fs [state_rel_def] >>
   reverse conj_tac
   >- (
-   ‘subspt l l'’ by (
+   ‘FDOM l ⊆ FDOM l'’ by (
      imp_res_tac compile_exp_out_rel >> fs [] >>
-     imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
-     rveq >> metis_tac [subspt_trans]) >>
+     imp_res_tac cut_sets_union_domain_subset >> fs [] >>
+     rveq >> metis_tac [SUBSET_TRANS]) >>
    match_mp_tac locals_rel_cutset_prop >>
    metis_tac []) >>
   imp_res_tac globals_rel_intro >>
@@ -2129,7 +2092,7 @@ Resume ncompile_correct[ShMem]:
      >- (imp_res_tac compile_exp_out_rel \\ rveq
          \\ drule cut_sets_union_domain_subset \\ strip_tac
          \\ match_mp_tac SUBSET_TRANS
-         \\ qexists_tac ‘domain (cut_sets l (nested_seq p))’ \\ fs []
+         \\ qexists_tac ‘FDOM (cut_sets l (nested_seq p))’ \\ fs []
          \\ metis_tac [SUBSET_INSERT_RIGHT])
      \\ fs [lookup_insert, FLOOKUP_UPDATE]
      \\ FULL_CASE_TAC >- gvs [wlab_wloc_def]
@@ -2146,7 +2109,7 @@ Resume ncompile_correct[ShMem]:
      >- (imp_res_tac compile_exp_out_rel \\ rveq
          \\ drule cut_sets_union_domain_subset \\ strip_tac
          \\ match_mp_tac SUBSET_TRANS
-         \\ qexists_tac ‘domain (cut_sets l (nested_seq p))’ \\ fs []
+         \\ qexists_tac ‘FDOM (cut_sets l (nested_seq p))’ \\ fs []
          \\ metis_tac [SUBSET_INSERT_RIGHT])
      \\ fs [lookup_insert, FLOOKUP_UPDATE]
      \\ FULL_CASE_TAC >- gvs [wlab_wloc_def]
@@ -2163,7 +2126,7 @@ Resume ncompile_correct[ShMem]:
      >- (imp_res_tac compile_exp_out_rel \\ rveq
          \\ drule cut_sets_union_domain_subset \\ strip_tac
          \\ match_mp_tac SUBSET_TRANS
-         \\ qexists_tac ‘domain (cut_sets l (nested_seq p))’ \\ fs []
+         \\ qexists_tac ‘FDOM (cut_sets l (nested_seq p))’ \\ fs []
          \\ metis_tac [SUBSET_INSERT_RIGHT])
      \\ fs [lookup_insert, FLOOKUP_UPDATE]
      \\ FULL_CASE_TAC >- gvs [wlab_wloc_def]
@@ -2180,7 +2143,7 @@ Resume ncompile_correct[ShMem]:
      >- (imp_res_tac compile_exp_out_rel \\ rveq
          \\ drule cut_sets_union_domain_subset \\ strip_tac
          \\ match_mp_tac SUBSET_TRANS
-         \\ qexists_tac ‘domain (cut_sets l (nested_seq p))’ \\ fs []
+         \\ qexists_tac ‘FDOM (cut_sets l (nested_seq p))’ \\ fs []
          \\ metis_tac [SUBSET_INSERT_RIGHT])
      \\ fs [lookup_insert, FLOOKUP_UPDATE]
      \\ FULL_CASE_TAC >- gvs [wlab_wloc_def]
@@ -2195,37 +2158,37 @@ Resume ncompile_correct[ShMem]:
    >- (fs[CaseEq"word_loc",CaseEq"bool",
           CaseEq"ffi_result"]>>
        rveq>>fs[]>>gvs[wlab_wloc_def]>>
-       ‘subspt l l'’ by (
+       ‘FDOM l ⊆ FDOM l'’ by (
          imp_res_tac compile_exp_out_rel >> fs [] >>
-         imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
-         rveq >> metis_tac [subspt_trans]) >>
+         imp_res_tac cut_sets_union_domain_subset >> fs [] >>
+         rveq >> metis_tac [SUBSET_TRANS]) >>
        match_mp_tac locals_rel_cutset_prop >>
        metis_tac [])
    >- (fs[CaseEq"word_loc",CaseEq"bool",
           CaseEq"ffi_result"]>>
        rveq>>fs[]>>gvs[wlab_wloc_def]>>
-       ‘subspt l l'’ by (
+       ‘FDOM l ⊆ FDOM l'’ by (
          imp_res_tac compile_exp_out_rel >> fs [] >>
-         imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
-         rveq >> metis_tac [subspt_trans]) >>
+         imp_res_tac cut_sets_union_domain_subset >> fs [] >>
+         rveq >> metis_tac [SUBSET_TRANS]) >>
        match_mp_tac locals_rel_cutset_prop >>
        metis_tac [])
    >- (fs[CaseEq"word_loc",CaseEq"bool",
           CaseEq"ffi_result"]>>
        rveq>>fs[]>>gvs[wlab_wloc_def]>>
-       ‘subspt l l'’ by (
+       ‘FDOM l ⊆ FDOM l'’ by (
          imp_res_tac compile_exp_out_rel >> fs [] >>
-         imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
-         rveq >> metis_tac [subspt_trans]) >>
+         imp_res_tac cut_sets_union_domain_subset >> fs [] >>
+         rveq >> metis_tac [SUBSET_TRANS]) >>
        match_mp_tac locals_rel_cutset_prop >>
        metis_tac [])
    >- (fs[CaseEq"word_loc",CaseEq"bool",
           CaseEq"ffi_result"]>>
        rveq>>fs[]>>gvs[wlab_wloc_def]>>
-       ‘subspt l l'’ by (
+       ‘FDOM l ⊆ FDOM l'’ by (
          imp_res_tac compile_exp_out_rel >> fs [] >>
-         imp_res_tac comp_syn_impl_cut_sets_subspt >> fs [] >>
-         rveq >> metis_tac [subspt_trans]) >>
+         imp_res_tac cut_sets_union_domain_subset >> fs [] >>
+         rveq >> metis_tac [SUBSET_TRANS]) >>
        match_mp_tac locals_rel_cutset_prop >>
        metis_tac [])
 QED
@@ -2257,7 +2220,7 @@ Resume ncompile_correct[Assign]:
   rw []
   >- (
    match_mp_tac SUBSET_TRANS >>
-   qexists_tac ‘domain (cut_sets l (nested_seq p))’ >> fs [] >>
+   qexists_tac ‘FDOM (cut_sets l (nested_seq p))’ >> fs [] >>
    metis_tac [SUBSET_INSERT_RIGHT]) >>
   fs [FLOOKUP_UPDATE] >> reverse FULL_CASE_TAC >> rveq >> fs []
   >- (
@@ -2278,7 +2241,7 @@ Theorem opt_mmap_rhss_locals_rel[local]:
     ∃nrhss.
       OPT_MMAP (FLOOKUP ctxt.vars) rhss = SOME nrhss ∧
       LENGTH nrhss = LENGTH rhss ∧
-      EVERY (λn. n ∈ domain l) nrhss ∧
+      EVERY (λn. n ∈ FDOM l) nrhss ∧
       get_vars nrhss t = SOME (MAP wlab_wloc ws)
 Proof
   Induct >> rw [OPT_MMAP_def, loopSemTheory.get_vars_def] >>
@@ -2295,7 +2258,7 @@ Theorem opt_mmap_lhss_locals_rel[local]:
     locals_rel ctxt l s.locals t.locals ⇒
     ∃nlhss.
       OPT_MMAP (FLOOKUP ctxt.vars) lhss = SOME nlhss ∧
-      LENGTH nlhss = LENGTH lhss ∧ EVERY (λn. n ∈ domain l) nlhss ∧
+      LENGTH nlhss = LENGTH lhss ∧ EVERY (λn. n ∈ FDOM l) nlhss ∧
       ALL_DISTINCT nlhss
 Proof
   Induct >> rw [OPT_MMAP_def] >>
@@ -2344,12 +2307,12 @@ Resume ncompile_correct[Primitive]:
   rw [] >>
   gvs [crepSemTheory.evaluate_def, evaluate_def, compile_def, AllCaseEqs ()] >>
   ‘∃nrhss. OPT_MMAP (FLOOKUP ctxt.vars) rhss = SOME nrhss ∧
-           LENGTH nrhss = LENGTH rhss ∧ EVERY (λn. n ∈ domain l) nrhss ∧
+           LENGTH nrhss = LENGTH rhss ∧ EVERY (λn. n ∈ FDOM l) nrhss ∧
            get_vars nrhss t = SOME (MAP wlab_wloc ws)’
     by metis_tac [opt_mmap_rhss_locals_rel] >>
   simp [] >>
   ‘∃nlhss. OPT_MMAP (FLOOKUP ctxt.vars) lhss = SOME nlhss ∧
-           LENGTH nlhss = LENGTH lhss ∧ EVERY (λn. n ∈ domain l) nlhss ∧
+           LENGTH nlhss = LENGTH lhss ∧ EVERY (λn. n ∈ FDOM l) nlhss ∧
            ALL_DISTINCT nlhss’
     by metis_tac [opt_mmap_lhss_locals_rel] >>
   simp [] >>
@@ -2405,7 +2368,7 @@ Resume ncompile_correct[Dec]:
   last_x_assum (qspecl_then
                 [‘st' with locals := insert tmp (wlab_wloc value) st'.locals’,
                  ‘ctxt with <|vars := ctxt.vars |+ (v,tmp); vmax := tmp|>’,
-                 ‘insert tmp () l’] mp_tac) >>
+                 ‘l |+ (tmp,())’] mp_tac) >>
   impl_tac
   >- (
     fs [] >>
@@ -2596,10 +2559,10 @@ Resume ncompile_correct[If]:
    >- (
     drule cut_sets_union_domain_subset >>
     strip_tac >>
-    ‘domain l ⊆ domain st.locals’
+    ‘FDOM l ⊆ domain st.locals’
     suffices_by fs [SUBSET_INSERT_RIGHT] >>
     match_mp_tac SUBSET_TRANS >>
-    qexists_tac ‘domain (cut_sets l (nested_seq np))’ >>
+    qexists_tac ‘FDOM (cut_sets l (nested_seq np))’ >>
     fs []) >>
    res_tac >> fs [] >> rveq >>
    ‘n <> tmp’ suffices_by fs [lookup_insert] >>
@@ -2641,10 +2604,10 @@ Resume ncompile_correct[If]:
    TRY (
    fs [domain_inter] >>
    match_mp_tac SUBSET_TRANS >>
-   qexists_tac ‘domain (cut_sets l (nested_seq np))’ >>
+   qexists_tac ‘FDOM (cut_sets l (nested_seq np))’ >>
    fs [] >> NO_TAC) >>
    res_tac >> rfs [] >>
-   fs [lookup_inter, domain_lookup]) >>
+   fs [lookup_inter, domain_lookup, FDOM_FLOOKUP]) >>
   qpat_x_assum ‘evaluate (nested_seq np, _) = _’ assume_tac >>
   drule evaluate_add_clock_eq >>
   fs [] >>
@@ -2685,7 +2648,7 @@ Resume ncompile_correct[ExtCall]:
     fs [domain_inter] >>
     rw [] >>
     res_tac >> fs [] >> rveq >>
-    rfs [lookup_inter, domain_lookup]) >>
+    rfs [lookup_inter, domain_lookup, FDOM_FLOOKUP]) >>
    match_mp_tac write_bytearray_mem_rel >>
    ‘LENGTH new_bytes = LENGTH bytes2’ by
      gvs [ffiTheory.call_FFI_def, AllCaseEqs ()] >>
@@ -2707,7 +2670,7 @@ Resume ncompile_correct[While]:
    rw [compile_def] >>
    pairarg_tac >> fs [] >>
    drule comp_exp_preserves_eval >>
-   disch_then (qspecl_then [‘t with locals := inter t.locals l’,
+   disch_then (qspecl_then [‘t with locals := inter t.locals (fmap_to_spt l)’,
                             ‘ctxt’, ‘ctxt.vmax + 1’, ‘l’,
                             ‘np’,‘le’,‘tmp’,‘nl’] mp_tac) >>
    fs [] >>
@@ -2718,13 +2681,13 @@ Resume ncompile_correct[While]:
     fs [domain_inter] >>
     rw [] >>
     res_tac >> fs [] >>
-    fs [lookup_inter, domain_lookup]) >>
+    fs [lookup_inter, domain_lookup, FDOM_FLOOKUP]) >>
    strip_tac >>
    fs [wlab_wloc_def] >>
    qexists_tac ‘ck + 2’ >>
    fs [Once evaluate_def] >>
    fs [cut_res_def, cut_state_def] >>
-   ‘domain l ⊆ domain t.locals’ by (
+   ‘FDOM l ⊆ domain t.locals’ by (
      fs [locals_rel_def]) >>
    fs [dec_clock_def] >>
    qmatch_goalsub_abbrev_tac ‘nested_seq (_ ++ pp)’ >>
@@ -2756,14 +2719,14 @@ Resume ncompile_correct[While]:
    fs [Once evaluate_def] >>
    fs [cut_res_def] >> rveq >>
    fs [] >>
-   ‘domain l ⊆ tmp INSERT domain st.locals’ by (
+   ‘FDOM l ⊆ tmp INSERT domain st.locals’ by (
      imp_res_tac compile_exp_out_rel >>
      rveq >>
      imp_res_tac locals_rel_intro >>
      drule cut_sets_union_domain_subset >>
      strip_tac >>
      match_mp_tac SUBSET_TRANS >>
-     qexists_tac ‘domain (cut_sets l (nested_seq np))’ >>
+     qexists_tac ‘FDOM (cut_sets l (nested_seq np))’ >>
      fs [] >>
      fs [SUBSET_INSERT_RIGHT]) >>
    fs [] >>
@@ -2777,7 +2740,7 @@ Resume ncompile_correct[While]:
      imp_res_tac compile_exp_out_rel >>
      rveq >>
      fs [ctxt_max_def] >> res_tac >> rfs []) >>
-   fs [lookup_inter, lookup_insert, domain_lookup]) >>
+   fs [lookup_inter, lookup_insert, domain_lookup, FDOM_FLOOKUP]) >>
   TOP_CASE_TAC >> fs [] >> rveq >> rfs []
   >- (
    (* Timeout case *)
@@ -2785,21 +2748,21 @@ Resume ncompile_correct[While]:
    fs [Once compile_def] >>
    pairarg_tac >> fs [] >>
    ‘t.clock = 0’ by fs [state_rel_def] >>
-   ‘domain l ⊆ domain t.locals’ by fs [locals_rel_def] >>
+   ‘FDOM l ⊆ domain t.locals’ by fs [locals_rel_def] >>
    qexists_tac ‘0’ >>
    fs [Once evaluate_def] >>
    fs [cut_res_def, cut_state_def] >>
    gvs [state_rel_def, crepSemTheory.empty_locals_def]) >>
   pairarg_tac >> fs [] >>
   ‘t.clock <> 0’ by fs [state_rel_def] >>
-  ‘domain l ⊆ domain t.locals’ by fs [locals_rel_def] >>
+  ‘FDOM l ⊆ domain t.locals’ by fs [locals_rel_def] >>
   ‘eval (dec_clock s) e = SOME c'’ by (
     fs [crepSemTheory.dec_clock_def] >>
     fs [crepPropsTheory.eval_upd_clock_eq]) >>
   fs [compile_def] >>
   pairarg_tac >> fs [] >>
   drule comp_exp_preserves_eval >>
-  disch_then (qspecl_then [‘t with <|locals := inter t.locals l; clock := t.clock - 1|>’,
+  disch_then (qspecl_then [‘t with <|locals := inter t.locals (fmap_to_spt l); clock := t.clock - 1|>’,
                            ‘ctxt’, ‘ctxt.vmax + 1’, ‘l’,
                            ‘np’,‘le’,‘tmp’,‘nl’] mp_tac) >>
   fs [crepSemTheory.dec_clock_def] >>
@@ -2811,7 +2774,7 @@ Resume ncompile_correct[While]:
    rw [] >>
    last_x_assum drule >>
    strip_tac >> fs [] >>
-   fs [lookup_inter, domain_lookup]) >>
+   fs [lookup_inter, domain_lookup, FDOM_FLOOKUP]) >>
   strip_tac >> fs [] >>
   fs [wlab_wloc_def] >>
   rfs [] >>
@@ -2834,7 +2797,7 @@ Resume ncompile_correct[While]:
      drule cut_sets_union_domain_subset >>
      strip_tac >>
      match_mp_tac SUBSET_TRANS >>
-     qexists_tac ‘domain (cut_sets l (nested_seq np))’ >>
+     qexists_tac ‘FDOM (cut_sets l (nested_seq np))’ >>
      fs [] >>
      fs [SUBSET_INSERT_RIGHT]) >>
     rw [] >> last_assum drule >> strip_tac >> fs [] >>
@@ -2851,7 +2814,7 @@ Resume ncompile_correct[While]:
       strip_tac >>
       disch_then kall_tac >>
       gvs[]) >>
-    fs [lookup_insert,domain_lookup]) >>
+    fs [lookup_insert,domain_lookup, FDOM_FLOOKUP]) >>
    strip_tac >> fs [] >>
    TOP_CASE_TAC >> fs [] >>
    strip_tac >> rveq >> fs []
@@ -2894,7 +2857,7 @@ Resume ncompile_correct[While]:
        strip_tac >> fs [] >>
        rveq >> fs [cut_res_def] >>
        rveq >> fs [] >>
-       ‘domain l ⊆ domain t1.locals’ by
+       ‘FDOM l ⊆ domain t1.locals’ by
          fs [locals_rel_def] >>
        fs [] >>
        conj_tac >- fs [state_rel_def] >>
@@ -2907,7 +2870,7 @@ Resume ncompile_correct[While]:
          imp_res_tac compile_exp_out_rel >>
          rveq >>
          fs [ctxt_max_def] >> res_tac >> rfs []) >>
-       fs [lookup_inter, lookup_insert, domain_lookup]
+       fs [lookup_inter, lookup_insert, domain_lookup, FDOM_FLOOKUP]
      )
      >> gvs[]
      >> qmatch_goalsub_abbrev_tac `_ ++ comp_prog`
@@ -3050,7 +3013,7 @@ Resume ncompile_correct[While]:
     drule cut_sets_union_domain_subset >>
     strip_tac >>
     match_mp_tac SUBSET_TRANS >>
-    qexists_tac ‘domain (cut_sets l (nested_seq np))’ >>
+    qexists_tac ‘FDOM (cut_sets l (nested_seq np))’ >>
     fs [] >>
     fs [SUBSET_INSERT_RIGHT]) >>
    rw [] >> last_assum drule >> strip_tac >> fs [] >>
@@ -3067,7 +3030,7 @@ Resume ncompile_correct[While]:
      strip_tac >>
      disch_then kall_tac >>
      gvs[]) >>
-   fs [lookup_insert, domain_lookup]) >>
+   fs [lookup_insert, domain_lookup, FDOM_FLOOKUP]) >>
   strip_tac >> fs [] >>
   first_x_assum drule_all >>
   strip_tac >> fs [] >>
@@ -3132,7 +3095,7 @@ Theorem call_preserve_state_code_locals_rel:
                  (ZIP (lns, MAP wlab_wloc args));
              clock := st.clock − 1|>) ∧
         code_rel nctxt s.code st.code ∧
-        locals_rel nctxt (list_to_num_set lns)
+        locals_rel nctxt (fmap_list_insert lns FEMPTY)
           (FEMPTY |++ ZIP (ns,args))
           (fromAList
              (ZIP (lns, MAP wlab_wloc args)))
@@ -3191,7 +3154,7 @@ Proof
    fs [GSYM PULL_FORALL] >>
    strip_tac >> fs [] >>
    fs [SUBSET_DEF] >> rw [] >>
-   fs [domain_list_to_num_set]) >>
+   fs []) >>
   rw [] >>
   ‘LENGTH ns = LENGTH args’ by fs [] >>
   drule fm_empty_zip_flookup >>
@@ -3210,7 +3173,7 @@ Proof
    fs [])>>
   conj_tac
   >- (
-   fs [domain_list_to_num_set] >>
+   fs [] >>
    metis_tac [EL_MEM]) >>
   ‘lookup (EL n lns) (fromAList (ZIP (lns,MAP wlab_wloc args))) =
    SOME (EL n (MAP wlab_wloc args))’ by (
@@ -3294,18 +3257,18 @@ Theorem locals_rel_lookup_same[local]:
   (! n. lookup n locs2 = lookup n locs3) ==>
   locals_rel ctxt l locs1 locs3
 Proof
-  simp [locals_rel_def, SUBSET_DEF, domain_lookup]
+  simp [locals_rel_def, SUBSET_DEF, domain_lookup, FDOM_FLOOKUP]
   \\ metis_tac []
 QED
 
 Theorem locals_rel_inter_helper[local]:
   locals_rel ctxt l locs1 locs2 ==>
-  EVERY (\i. lookup i l = NONE) xs ==>
+  EVERY (\i. FLOOKUP l i = NONE) xs ==>
   LENGTH xs = LENGTH ys ==>
   locals_rel ctxt l locs1
-    (inter (alist_insert xs ys locs2) l)
+    (inter (alist_insert xs ys locs2) (fmap_to_spt l))
 Proof
-  simp [locals_rel_def, SUBSET_DEF, domain_lookup, lookup_inter, lookup_alist_insert]
+  simp [locals_rel_def, SUBSET_DEF, domain_lookup, FDOM_FLOOKUP, lookup_inter, lookup_alist_insert]
   \\ rw []
   >- (
     res_tac
@@ -3471,8 +3434,8 @@ Resume ncompile_correct[Call]:
     \\ disch_then $ qspecl_then [`ctxt.vmax + 1`, `ctxt`] mp_tac \\ impl_tac
     >- fs[locals_rel_def]
     \\ rw []
-    \\ qmatch_goalsub_abbrev_tac ‘domain l SUBSET rhs’
-    \\ reverse (qsuff_tac `domain l SUBSET rhs`)
+    \\ qmatch_goalsub_abbrev_tac ‘FDOM l SUBSET rhs’
+    \\ reverse (qsuff_tac `FDOM l SUBSET rhs`)
     >- (
       fs [Abbr `rhs`]
       \\ imp_res_tac compile_exps_out_rel
@@ -3546,7 +3509,7 @@ Resume ncompile_correct[Call]:
       \\ DEP_REWRITE_TAC [flookup_fupdate_zip_not_mem] \\ fs[]
       \\ disch_tac \\ res_tac
       \\ qrefine `n'` \\ simp[lookup_inter, CaseEq "option", lookup_alist_insert_any]
-      \\ fs[domain_lookup]
+      \\ fs[domain_lookup, FDOM_FLOOKUP]
       \\ DEP_REWRITE_TAC [ALOOKUP_ZIP_FAIL]
       \\ conj_tac
       >- (fs[LENGTH_MAP, gen_temps_def, LENGTH_GENLIST] \\ imp_res_tac opt_mmap_length_eq \\ fs[])
@@ -3593,8 +3556,8 @@ Resume ncompile_correct[Call]:
     \\ disch_then $ qspecl_then [`ctxt.vmax + 1`, `ctxt`] mp_tac \\ impl_tac
     >- fs[locals_rel_def]
     \\ rw []
-    \\ qmatch_goalsub_abbrev_tac ‘domain l SUBSET rhs’
-    \\ reverse (qsuff_tac `domain l SUBSET rhs`)
+    \\ qmatch_goalsub_abbrev_tac ‘FDOM l SUBSET rhs’
+    \\ reverse (qsuff_tac `FDOM l SUBSET rhs`)
     >- (
       fs [Abbr `rhs`]
       \\ imp_res_tac compile_exps_out_rel
@@ -3635,7 +3598,7 @@ Resume ncompile_correct[Call]:
         \\ imp_res_tac opt_mmap_length_eq \\ fs[]
       )
       \\ qunabbrev_tac `rhs` \\ fs[]
-      \\ qmatch_goalsub_abbrev_tac `domain _ ⊆ superset ∩ domain _ ∪ _`
+      \\ qmatch_goalsub_abbrev_tac `FDOM _ ⊆ superset ∩ FDOM _ ∪ _`
       \\ fs[SUBSET_INTER2, dec_clock_def]
       \\ disch_tac \\ fs[]
       \\ pop_assum $ fs o single o GSYM
@@ -3655,7 +3618,7 @@ Resume ncompile_correct[Call]:
         \\ imp_res_tac compile_exps_out_rel
         \\ imp_res_tac opt_mmap_length_eq \\ fs[]
       )
-      \\ qunabbrev_tac `superset` \\ qmatch_goalsub_abbrev_tac `domain _ ⊆ superset ∩ domain _ ∪ _`
+      \\ qunabbrev_tac `superset` \\ qmatch_goalsub_abbrev_tac `FDOM _ ⊆ superset ∩ FDOM _ ∪ _`
       \\ fs[SUBSET_INTER2]
       \\ rpt strip_tac
       \\ Cases_on `MEM vname rts`
@@ -3676,7 +3639,7 @@ Resume ncompile_correct[Call]:
         \\ reverse conj_tac
         >- (
           qpat_x_assum `EVERY _ _` $ assume_tac o SRULE[EVERY_MEM, MEM_EL]
-          \\ pop_assum $ qspec_then `EL n nrhss` mp_tac \\ impl_tac \\ fs[domain_lookup]
+          \\ pop_assum $ qspec_then `EL n nrhss` mp_tac \\ impl_tac \\ fs[domain_lookup, FDOM_FLOOKUP]
           \\ qrefine `n` \\ fs[]
         )
         \\ disj2_tac
@@ -3695,7 +3658,7 @@ Resume ncompile_correct[Call]:
       \\ disch_tac \\ res_tac
       \\ qrefine `n'` \\ simp[lookup_inter, CaseEq "option", lookup_alist_insert_any]
       \\ reverse conj_tac
-      >- fs[domain_lookup]
+      >- fs[domain_lookup, FDOM_FLOOKUP]
       \\ DEP_REWRITE_TAC [ALOOKUP_ZIP_FAIL]
       \\ conj_tac
       >- (fs[LENGTH_MAP, gen_temps_def, LENGTH_GENLIST] \\ imp_res_tac opt_mmap_length_eq \\ fs[])
@@ -3712,7 +3675,7 @@ Resume ncompile_correct[Call]:
         \\ pop_assum  dxrule_all \\ disch_tac \\ gvs[]
       )
       \\ reverse conj_tac
-      >- fs[domain_lookup]
+      >- fs[domain_lookup, FDOM_FLOOKUP]
       \\ disj1_tac \\ gvs[gen_temps_def]
       \\ CCONTR_TAC \\ fs[MEM_GENLIST]
       \\ qpat_x_assum `ctxt_max ctxt.vmax ctxt.vars` $ assume_tac o SRULE[ctxt_max_def]
@@ -3754,7 +3717,7 @@ Resume ncompile_correct[Call]:
           \\ simp [LENGTH_TAKE_EQ, case_le]
           \\ DEP_REWRITE_TAC [last (RES_CANON ALOOKUP_NONE), hd (RES_CANON MAP_ZIP)]
           \\ simp [LENGTH_TAKE_EQ, case_le, MEM_GENLIST]
-          \\ fs [domain_lookup]
+          \\ fs [domain_lookup, FDOM_FLOOKUP]
           \\ fs [ctxt_max_def]
           \\ rw [] \\ res_tac \\ fs []
         )
@@ -3774,7 +3737,7 @@ Resume ncompile_correct[Call]:
           \\ simp [locals_rel_def, domain_inter, lookup_inter]
           \\ rw [] \\ imp_res_tac locals_rel_intro \\ fs []
           \\ simp [CaseEq "option"]
-          \\ fs [domain_lookup]
+          \\ fs [domain_lookup, FDOM_FLOOKUP]
         )
         >- (
           fs [cut_res_def]
@@ -4204,7 +4167,7 @@ Proof
   \\ simp []
   \\ fs [code_rel2_def]
   \\ disch_then (drule_at (Pat `code_rel _ _ _`))
-  \\ disch_then (qspec_then `LN` mp_tac)
+  \\ disch_then (qspec_then `FEMPTY` mp_tac)
   \\ simp [state_rel_def, locals_rel_def]
   \\ gvs[]
   \\ simp [crep_to_loopTheory.compile_def]

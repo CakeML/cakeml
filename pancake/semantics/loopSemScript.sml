@@ -179,8 +179,8 @@ End
 
 Definition cut_state_def:
   cut_state live s =
-    if domain live SUBSET domain s.locals then
-      SOME (s with locals := inter s.locals live)
+    if FDOM live SUBSET domain s.locals then
+      SOME (s with locals := inter s.locals (fmap_to_spt live))
     else NONE
 End
 

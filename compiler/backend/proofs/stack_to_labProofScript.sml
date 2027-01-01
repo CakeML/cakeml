@@ -698,7 +698,7 @@ QED
 
 Theorem state_rel_cut_both:
   state_rel s t ⇒
-  state_rel (s with regs := DRESTRICT s.regs (domain live))
+  state_rel (s with regs := DRESTRICT s.regs (FDOM live))
             (cut_regs (SOME live) t)
 Proof
   rw[state_rel_def,FLOOKUP_DRESTRICT,cut_regs_def] \\ res_tac \\ fs[]
@@ -706,8 +706,8 @@ QED
 
 Theorem state_rel_cut_set_var:
   state_rel s t ⇒
-  state_rel (set_var r v (s with regs := DRESTRICT s.regs (domain live)))
-            (cut_regs (SOME (insert r () live)) (t with ds := set_reg r v t.ds))
+  state_rel (set_var r v (s with regs := DRESTRICT s.regs (FDOM live)))
+            (cut_regs (SOME (live |+ (r,()))) (t with ds := set_reg r v t.ds))
 Proof
   rw[state_rel_def, stackSemTheory.set_var_def, set_reg_def, cut_regs_def,
      FLOOKUP_DRESTRICT, FLOOKUP_UPDATE]
@@ -1756,8 +1756,8 @@ Resume flatten_correct[RawCall]:
        `cut_regs (SOME live) (dec_clock t1) with pc := Lab dest 1`,`(b1,tm1,c1,bs1)`,`q`] mp_tac)
   \\ impl_tac >- (
     conj_tac >- (
-      `dec_clock (s with regs := DRESTRICT s.regs (domain live)) =
-       dec_clock s with regs := DRESTRICT (dec_clock s).regs (domain live)`
+      `dec_clock (s with regs := DRESTRICT s.regs (FDOM live)) =
+       dec_clock s with regs := DRESTRICT (dec_clock s).regs (FDOM live)`
         by simp[stackSemTheory.dec_clock_def]
       \\ pop_assum SUBST1_TAC \\ rewrite_tac[state_rel_with_pc]
       \\ irule state_rel_cut_both \\ irule state_rel_dec_clock \\ simp[])
@@ -1800,8 +1800,8 @@ Resume flatten_correct[Call]:
     \\ impl_tac >- (
       conj_tac >- (
         simp[Abbr`tc`]
-        \\ `dec_clock (s with regs := DRESTRICT s.regs (domain live)) =
-            dec_clock s with regs := DRESTRICT (dec_clock s).regs (domain live)`
+        \\ `dec_clock (s with regs := DRESTRICT s.regs (FDOM live)) =
+            dec_clock s with regs := DRESTRICT (dec_clock s).regs (FDOM live)`
              by simp[stackSemTheory.dec_clock_def]
         \\ pop_assum SUBST1_TAC \\ irule state_rel_cut_both
         \\ irule state_rel_dec_clock \\ simp[])
@@ -1825,7 +1825,7 @@ Resume flatten_correct[Call]:
   \\ strip_tac
   \\ `∃P1 P2 Qx b3 t3 c3 bs3.
         installed n [Ins (LocValue t1.link_reg (Lab n l2))] P P1 t1.code ∧
-        installed n [compile_jump dest (SOME (insert t1.link_reg () live))]
+        installed n [compile_jump dest (SOME (live |+ (t1.link_reg,())))]
           P1 P2 t1.code ∧
         fetch (Lab n l2) t1.code = SOME (Block (SOME l2) b3 t3 c3 :: bs3) ∧
         installed n (append xs) (b3,t3,c3,bs3) Qx t1.code ∧
@@ -1859,7 +1859,7 @@ Resume flatten_correct[Call]:
           if c = 0 then
             (TimeOut, t1 with <| ds := set_reg t1.link_reg (Loc n l2) t1.ds;
                                  clock := 0 |>)
-          else asm_evaluate (cut_regs (SOME (insert t1.link_reg () live))
+          else asm_evaluate (cut_regs (SOME (live |+ (t1.link_reg,())))
                    (t1 with <| ds := set_reg t1.link_reg (Loc n l2) t1.ds;
                                clock := c - 1 |>) with pc := Lab d 0)` by (
     gen_tac \\ drule_then (simp o single) installed_Ins_run
@@ -1873,7 +1873,7 @@ Resume flatten_correct[Call]:
     \\ simp[stackSemTheory.empty_env_def])
   \\ drule_all state_rel_code \\ strip_tac
   \\ rename1 `installed d _ (b0,tm0,c0,bs0) q0 _`
-  \\ qabbrev_tac `tc = cut_regs (SOME (insert t1.link_reg () live))
+  \\ qabbrev_tac `tc = cut_regs (SOME (live |+ (t1.link_reg,())))
                          (dec_clock (t1 with ds := set_reg t1.link_reg (Loc n l2) t1.ds))
                          with pc := Lab d 0`
   \\ `∀x. lab_cont P (t1 with clock := t1.clock + x) =
@@ -1882,7 +1882,7 @@ Resume flatten_correct[Call]:
     \\ drule_then (simp o single) asm_evaluate_fetch)
   \\ qpat_x_assum `∀c. lab_cont P (t1 with clock := c) = _` kall_tac
   \\ Cases_on `evaluate (prog,dec_clock (set_var t1.link_reg (Loc n l2)
-                 (s with regs := DRESTRICT s.regs (domain live))))`
+                 (s with regs := DRESTRICT s.regs (FDOM live))))`
   \\ rename1 `_ = (r1,s1)`
   \\ simp[] \\ strip_tac
   \\ `r1 ≠ SOME Error` by (strip_tac \\ gvs[])
@@ -2222,7 +2222,7 @@ Proof
   \\ disch_then (qspecl_then [`T`,`start`,`next_lab z0 2`,`[]`,`[]`,
        `t1 with clock := t1.clock - 1`,`(b,tm,cc,bs)`,`q`] mp_tac)
   \\ impl_tac >- (
-    drule_then (qspec_then `domain live` assume_tac) state_rel_cut_regs
+    drule_then (qspec_then `FDOM live` assume_tac) state_rel_cut_regs
     \\ drule state_rel_dec_clock
     \\ simp[stackSemTheory.dec_clock_def, labSemTheory.dec_clock_def])
   \\ simp[]
@@ -2233,7 +2233,7 @@ Definition halt_assum_def:
   halt_assum (:(α#'ffi#'c)) code <=>
    !(s:(α,'c,'ffi)stackSem$state).
      subspt code s.code /\ s.clock <> 0 ==>
-     ∃t. evaluate (Call NONE (INL 1) NONE LN,s) = (SOME (Halt 0w),t) /\
+     ∃t. evaluate (Call NONE (INL 1) NONE FEMPTY,s) = (SOME (Halt 0w),t) /\
          t.ffi = s.ffi /\ t.clock = s.clock - 1
 End
 
@@ -2775,17 +2775,17 @@ Theorem full_make_init_semantics_gen:
    ⇒
    Abbrev ((data_conf.malloc_heap /\
             semantics asm_instance t = Terminate Resource_limit_hit t.ffi.io_events) \/
-           (opt <> NONE /\ (semantics (insert 0 () LN) InitGlobals_location s ≠ Fail ⇒
-            semantics asm_instance t = semantics (insert 0 () LN) InitGlobals_location s)))
+           (opt <> NONE /\ (semantics (FEMPTY |+ (0,())) InitGlobals_location s ≠ Fail ⇒
+            semantics asm_instance t = semantics (FEMPTY |+ (0,())) InitGlobals_location s)))
 Proof
   srw_tac[][full_make_init_def,GSYM contain_def]
   \\ last_x_assum mp_tac \\ LET_ELIM_TAC
   \\ rewrite_tac [contain_def]
-  \\ `stackSem$semantics (insert 2 () (insert 3 () (insert 4 () LN))) 0 s2 ≠ Fail ⇒
-         labSem$semantics asm_instance t = stackSem$semantics (insert 2 () (insert 3 () (insert 4 () LN))) 0 s2` by (
+  \\ `stackSem$semantics (FEMPTY |+ (4,()) |+ (3,()) |+ (2,())) 0 s2 ≠ Fail ⇒
+         labSem$semantics asm_instance t = stackSem$semantics (FEMPTY |+ (4,()) |+ (3,()) |+ (2,())) 0 s2` by (
     strip_tac
-    \\ `stackSem$semantics (live_find_name stack_conf.reg_names (insert 2 () (insert 3 () (insert 4 () LN)))) 0 s3 =
-        stackSem$semantics (insert 2 () (insert 3 () (insert 4 () LN))) 0 s2` by (
+    \\ `stackSem$semantics (live_find_name stack_conf.reg_names (FEMPTY |+ (4,()) |+ (3,()) |+ (2,()))) 0 s3 =
+        stackSem$semantics (FEMPTY |+ (4,()) |+ (3,()) |+ (2,())) 0 s2` by (
       simp[Abbr`s2`]
       \\ irule stack_namesProofTheory.make_init_semantics
       \\ simp[Abbr`s3`, make_init_def, Abbr`code3`, Abbr`coracle3`]
@@ -2930,7 +2930,7 @@ Proof
         make_init_def,BIJ_FLOOKUP_MAP_KEYS]
     \\ fs[memory_assumption_def,FLOOKUP_DRESTRICT])
   \\ `t.ffi = s2.ffi` by (unabbrev_all_tac >> EVAL_TAC)
-  \\ `FDOM s2.regs ⊆ domain (insert 2 () (insert 3 () (insert 4 () LN)))` by (
+  \\ `FDOM s2.regs ⊆ FDOM (FEMPTY |+ (4,()) |+ (3,()) |+ (2,()))` by (
     `INJ (find_name stack_conf.reg_names) UNIV UNIV` by
       (qpat_x_assum `BIJ (find_name _) _ _` mp_tac \\ simp[BIJ_DEF])
     \\ drule_then assume_tac LINV_DEF
@@ -2947,7 +2947,7 @@ Proof
       \\ assume_tac th)
     \\ (stack_allocProofTheory.make_init_semantics
         |> Q.GENL[`live`,`start`,`c`,`s`,`oracle`,`code`]
-        |> Q.ISPECL_THEN[`insert 0 () LN`,`InitGlobals_location`,`data_conf`,`s1`,
+        |> Q.ISPECL_THEN[`FEMPTY |+ (0,())`,`InitGlobals_location`,`data_conf`,`s1`,
                  `coracle`,`stack_rawcall$compile code`]mp_tac)
     \\ `¬(stack_num_stubs ≤ gc_stub_location)` by EVAL_TAC
     \\ rewrite_tac [CONJ_ASSOC]
@@ -2978,7 +2978,7 @@ Proof
     \\ disch_then(assume_tac o GSYM)
     \\ drule_at (Pat `discharge_these _ _ _ _ _ _ _ _ _ _ _`)
          stack_removeProofTheory.make_init_semantics
-    \\ disch_then (qspecl_then [`insert 2 () (insert 3 () (insert 4 () LN))`,
+    \\ disch_then (qspecl_then [`FEMPTY |+ (4,()) |+ (3,()) |+ (2,())`,
          `data_sp`,`bitmaps`] mp_tac)
     \\ simp [] \\ strip_tac \\ simp []
     \\ fs [] \\ rveq \\ fs []
@@ -3035,7 +3035,7 @@ Proof
      \\ fs [init_prop_malloc_def])
   \\ (stack_allocProofTheory.make_init_semantics
       |> Q.GENL[`live`,`start`,`c`,`s`,`oracle`,`code`]
-      |> Q.ISPECL_THEN[`insert 0 () LN`,`InitGlobals_location`,`data_conf`,`s1m`,
+      |> Q.ISPECL_THEN[`FEMPTY |+ (0,())`,`InitGlobals_location`,`data_conf`,`s1m`,
                `coracle`,`stack_rawcall$compile code`]mp_tac)
   \\ `¬(stack_num_stubs ≤ gc_stub_location)` by EVAL_TAC
   \\ rewrite_tac [CONJ_ASSOC]
@@ -3108,8 +3108,8 @@ Theorem full_make_init_semantics:
    find_name stack_conf.reg_names 0 = t.link_reg ∧
    BIJ (find_name stack_conf.reg_names) UNIV UNIV
    ⇒
-   Abbrev (opt <> NONE /\ (semantics (insert 0 () LN) InitGlobals_location s ≠ Fail ⇒
-   semantics asm_instance t = semantics (insert 0 () LN) InitGlobals_location s))
+   Abbrev (opt <> NONE /\ (semantics (FEMPTY |+ (0,())) InitGlobals_location s ≠ Fail ⇒
+   semantics asm_instance t = semantics (FEMPTY |+ (0,())) InitGlobals_location s))
 Proof
   rpt strip_tac
   \\ drule full_make_init_semantics_gen

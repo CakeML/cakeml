@@ -306,8 +306,16 @@ Definition num_fmap_diff_def:
   num_fmap_diff (t1:'a spt) (t2:'b spt) = sptree$difference t1 t2
 End
 
+Definition num_fmap_inter_def:
+  num_fmap_inter (t1:'a spt) (t2:'b spt) = sptree$inter t1 t2
+End
+
 Definition num_fmap_to_alist_def:
   num_fmap_to_alist (t:'a spt) = sptree$toSortedAList t
+End
+
+Definition num_fmap_to_spt_def:
+  num_fmap_to_spt (t:'a spt) = t
 End
 
 (* finite maps with key type :int, represented as pairs of sptrees: one for
@@ -351,6 +359,12 @@ Definition int_fmap_diff_def:
       (sptree$difference t1 u1, sptree$difference t2 u2)
 End
 
+Definition int_fmap_inter_def:
+  int_fmap_inter (p:'a spt # 'a spt) (q:'b spt # 'b spt) =
+    case p of (t1,t2) => case q of (u1,u2) =>
+      (sptree$inter t1 u1, sptree$inter t2 u2)
+End
+
 Definition int_fmap_nonneg_alist_def:
   int_fmap_nonneg_alist [] = [] ∧
   int_fmap_nonneg_alist ((n:num,x:'a)::xs) =
@@ -376,11 +390,12 @@ Theorem num_fmap_wf[local]:
   (∀(t:'a spt) k x. wf t ⇒ wf (num_fmap_update t k x)) ∧
   (∀(t:'a spt) k. wf t ⇒ wf (num_fmap_delete t k)) ∧
   (∀(t1:'a spt) t2. wf t1 ∧ wf t2 ⇒ wf (num_fmap_union t1 t2)) ∧
-  (∀(t1:'a spt) (t2:'b spt). wf t1 ∧ wf t2 ⇒ wf (num_fmap_diff t1 t2))
+  (∀(t1:'a spt) (t2:'b spt). wf t1 ∧ wf t2 ⇒ wf (num_fmap_diff t1 t2)) ∧
+  (∀(t1:'a spt) (t2:'b spt). wf t1 ∧ wf t2 ⇒ wf (num_fmap_inter t1 t2))
 Proof
   simp [num_fmap_empty_def, num_fmap_update_def, num_fmap_delete_def,
-        num_fmap_union_def, num_fmap_diff_def, wf_insert, wf_delete,
-        wf_union, wf_difference]
+        num_fmap_union_def, num_fmap_diff_def, num_fmap_inter_def, wf_insert,
+        wf_delete, wf_union, wf_difference, wf_inter]
 QED
 
 Theorem num_fmap_eq[local]:
@@ -405,12 +420,16 @@ Theorem num_fmap_thm[local]:
      | SOME x => SOME x) ∧
   (∀(t1:'a spt) (t2:'b spt) k.
      num_fmap_lookup (num_fmap_diff t1 t2) k =
-     if num_fmap_lookup t2 k = NONE then num_fmap_lookup t1 k else NONE)
+     if num_fmap_lookup t2 k = NONE then num_fmap_lookup t1 k else NONE) ∧
+  (∀(t1:'a spt) (t2:'b spt) k.
+     num_fmap_lookup (num_fmap_inter t1 t2) k =
+     if num_fmap_lookup t2 k = NONE then NONE else num_fmap_lookup t1 k)
 Proof
   simp [num_fmap_empty_def, num_fmap_lookup_def, num_fmap_update_def,
         num_fmap_delete_def, num_fmap_union_def, num_fmap_diff_def,
-        lookup_def, lookup_insert, lookup_delete, lookup_union,
-        lookup_difference]
+        num_fmap_inter_def, lookup_def, lookup_insert, lookup_delete,
+        lookup_union, lookup_difference, lookup_inter]
+  \\ rw [] \\ BasicProvers.EVERY_CASE_TAC \\ gvs []
 QED
 
 Theorem Num_neg_11[local]:
@@ -440,14 +459,17 @@ Theorem int_fmap_thm[local]:
      | SOME x => SOME x) ∧
   (∀(t1:'a spt # 'a spt) (t2:'b spt # 'b spt) k.
      int_fmap_lookup (int_fmap_diff t1 t2) k =
-     if int_fmap_lookup t2 k = NONE then int_fmap_lookup t1 k else NONE)
+     if int_fmap_lookup t2 k = NONE then int_fmap_lookup t1 k else NONE) ∧
+  (∀(t1:'a spt # 'a spt) (t2:'b spt # 'b spt) k.
+     int_fmap_lookup (int_fmap_inter t1 t2) k =
+     if int_fmap_lookup t2 k = NONE then NONE else int_fmap_lookup t1 k)
 Proof
   simp [pairTheory.FORALL_PROD, int_fmap_empty_def, int_fmap_lookup_def,
         int_fmap_update_def, int_fmap_delete_def, int_fmap_union_def,
-        int_fmap_diff_def]
+        int_fmap_diff_def, int_fmap_inter_def]
   \\ rw [lookup_def, lookup_insert, lookup_delete, lookup_union,
-         lookup_difference, Num_neg_11, Num_pos_11]
-  \\ gvs []
+         lookup_difference, lookup_inter, Num_neg_11, Num_pos_11]
+  \\ BasicProvers.EVERY_CASE_TAC \\ gvs []
 QED
 
 (* This makes the representation of each finite map unique; key 0 of the second
@@ -465,13 +487,16 @@ Theorem int_fmap_wf[local]:
   (∀(t1:'a spt # 'a spt) t2.
      int_fmap_wf t1 ∧ int_fmap_wf t2 ⇒ int_fmap_wf (int_fmap_union t1 t2)) ∧
   (∀(t1:'a spt # 'a spt) (t2:'b spt # 'b spt).
-     int_fmap_wf t1 ∧ int_fmap_wf t2 ⇒ int_fmap_wf (int_fmap_diff t1 t2))
+     int_fmap_wf t1 ∧ int_fmap_wf t2 ⇒ int_fmap_wf (int_fmap_diff t1 t2)) ∧
+  (∀(t1:'a spt # 'a spt) (t2:'b spt # 'b spt).
+     int_fmap_wf t1 ∧ int_fmap_wf t2 ⇒ int_fmap_wf (int_fmap_inter t1 t2))
 Proof
   simp [pairTheory.FORALL_PROD, int_fmap_wf_def, int_fmap_empty_def,
         int_fmap_update_def, int_fmap_delete_def, int_fmap_union_def,
-        int_fmap_diff_def]
-  \\ rw [wf_insert, wf_delete, wf_union, wf_difference, lookup_def,
-         lookup_insert, lookup_delete, lookup_union, lookup_difference]
+        int_fmap_diff_def, int_fmap_inter_def]
+  \\ rw [wf_insert, wf_delete, wf_union, wf_difference, wf_inter, lookup_def,
+         lookup_insert, lookup_delete, lookup_union, lookup_difference,
+         lookup_inter]
   \\ strip_tac \\ gvs []
 QED
 
@@ -562,7 +587,8 @@ QED
    lkp is the lookup function, and r the invariant, for the representation. The
    property P makes the representation unique, which gives EqualityType. *)
 
-Definition SPT_FMAP_TYPE_def:
+(* nocompute, because the translator uses EVAL on goals that contain this *)
+Definition SPT_FMAP_TYPE_def[nocompute]:
   SPT_FMAP_TYPE P (lkp:'t -> 'k -> 'a option) r (f:'k |-> 'a) (v:v) =
     ∃t. P t ∧ r t v ∧ ∀k. FLOOKUP f k = lkp t k
 End
@@ -597,7 +623,8 @@ Theorem SPT_FMAP_TYPE_ops[local]:
    (∀t k x. P t ⇒ P (upd t k x)) ∧
    (∀t k. P t ⇒ P (del t k)) ∧
    (∀t1 t2. P t1 ∧ P t2 ⇒ P (un t1 t2)) ∧
-   (∀t1 t2. P t1 ∧ P' t2 ⇒ P (df t1 t2))) ∧
+   (∀t1 t2. P t1 ∧ P' t2 ⇒ P (df t1 t2)) ∧
+   (∀t1 t2. P t1 ∧ P' t2 ⇒ P (it t1 t2))) ∧
   (∀k. lkp e k = NONE) ∧
   (∀t k x k'. lkp (upd t k x) k' =
               if k' = k then SOME x else lkp t k') ∧
@@ -606,6 +633,8 @@ Theorem SPT_FMAP_TYPE_ops[local]:
              case lkp t1 k of NONE => lkp t2 k | SOME x => SOME x) ∧
   (∀t1 t2 k. lkp (df t1 t2) k =
              if lkp' t2 k = NONE then lkp t1 k else NONE) ∧
+  (∀t1 t2 k. lkp (it t1 t2) k =
+             if lkp' t2 k = NONE then NONE else lkp t1 k) ∧
   (∀t f. P t ∧ (∀k. FLOOKUP f k = lkp t k) ⇒
          al t = fmap_to_sorted_alist cmp f) ⇒
   (r e v ⇒ SPT_FMAP_TYPE P lkp r FEMPTY v) ∧
@@ -622,6 +651,9 @@ Theorem SPT_FMAP_TYPE_ops[local]:
   ((r --> r' --> r) df v ⇒
    (SPT_FMAP_TYPE P lkp r --> SPT_FMAP_TYPE P' lkp' r' -->
     SPT_FMAP_TYPE P lkp r) mlmap$fdiff_fdom v) ∧
+  ((r --> r' --> r) it v ⇒
+   (SPT_FMAP_TYPE P lkp r --> SPT_FMAP_TYPE P' lkp' r' -->
+    SPT_FMAP_TYPE P lkp r) FINTER v) ∧
   ((r --> LIST_TYPE (PAIR_TYPE key a)) al v ⇒
    (SPT_FMAP_TYPE P lkp r --> LIST_TYPE (PAIR_TYPE key a))
      (fmap_to_sorted_alist cmp) v)
@@ -657,6 +689,12 @@ Proof
     \\ first_x_assum (irule_at Any)
     \\ simp [FLOOKUP_fdiff_fdom])
   >- (
+    match_mp_tac SPT_FMAP_TYPE_Arrow \\ rpt gen_tac \\ strip_tac \\ gen_tac
+    \\ match_mp_tac SPT_FMAP_TYPE_Arrow \\ rw [SPT_FMAP_TYPE_def]
+    \\ first_x_assum (irule_at Any)
+    \\ simp [FLOOKUP_FINTER]
+    \\ gen_tac \\ BasicProvers.CASE_TAC \\ simp [])
+  >- (
     match_mp_tac SPT_FMAP_TYPE_Arrow \\ rpt gen_tac \\ strip_tac
     \\ metis_tac [])
 QED
@@ -683,11 +721,18 @@ Theorem EqualityType_num_fmap =
 Theorem EqualityType_int_fmap =
   MATCH_MP EqualityType_SPT_FMAP_TYPE int_fmap_eq;
 
-(* the representation of a finite map with key type :num; used for IsTypeRep *)
+(* fmap_to_spt is the representation of a finite map with key type :num *)
 
-Definition fmap_to_spt_def:
-  fmap_to_spt (m:num |-> 'a) = fromAList (fmap_to_alist m)
-End
+Theorem num_fmap_to_spt_thm:
+  (r --> r) (num_fmap_to_spt:'a spt -> 'a spt) v ⇒
+  (SPT_FMAP_TYPE wf num_fmap_lookup r --> r) fmap_to_spt v
+Proof
+  match_mp_tac SPT_FMAP_TYPE_Arrow \\ rpt gen_tac \\ strip_tac
+  \\ ‘fmap_to_spt f = num_fmap_to_spt t’ by
+    (gvs [num_fmap_to_spt_def, num_fmap_lookup_def]
+     \\ simp [spt_eq_thm])
+  \\ simp []
+QED
 
 Theorem IsTypeRep_num_fmap:
   IsTypeRep f r ⇒
@@ -695,26 +740,15 @@ Theorem IsTypeRep_num_fmap:
 Proof
   rw [IsTypeRep_def, SPT_FMAP_TYPE_def]
   \\ first_x_assum (irule_at Any)
-  \\ simp [fmap_to_spt_def, num_fmap_lookup_def, wf_fromAList,
-           lookup_fromAList]
+  \\ simp [num_fmap_lookup_def]
 QED
 
 (* used for translating constants that are finite maps with key type :num *)
-
-Theorem fmap_to_spt_thm:
-  fmap_to_spt FEMPTY = (LN:'a spt) ∧
-  fmap_to_spt (m |+ (k,x)) = insert k (x:'a) (fmap_to_spt m)
-Proof
-  simp [fmap_to_spt_def, spt_eq_thm, wf_fromAList, wf_insert,
-        lookup_fromAList, lookup_insert, FLOOKUP_UPDATE]
-  \\ rw []
-QED
 
 Theorem num_fmap_const:
   t = fmap_to_spt m ⇒ r t v ⇒ SPT_FMAP_TYPE wf num_fmap_lookup r m v
 Proof
   rw [SPT_FMAP_TYPE_def]
   \\ first_x_assum (irule_at Any)
-  \\ simp [fmap_to_spt_def, num_fmap_lookup_def, wf_fromAList,
-           lookup_fromAList]
+  \\ simp [num_fmap_lookup_def]
 QED

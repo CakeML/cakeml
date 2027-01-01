@@ -90,7 +90,7 @@ QED
   3. connect check_clash_tree to colouring_ok bits
   4. word_alloc_correct (connect 1 and 3)
   5. ssa_cc_trans bits correctness proof (including an invariant property), followed by full_ssa_cc_trans bits correctness
-  6. ssa syntactic things (pre_alloc_conventions, wf_cutsets)
+  6. ssa syntactic things (pre_alloc_conventions)
   7. word_alloc bits syntactic things
   8. misc
  *)
@@ -116,7 +116,7 @@ Definition colouring_ok_def:
       colouring_ok bits f e2 live lt ∧ colouring_ok bits f e3 live lt) ∧
   (colouring_ok bits f (Call(SOME(v,cutset,ret_handler,l1,l2))dest args h) live lt =
     let args_set = numset_list_insert args LN in
-    let all_names = union (SND cutset) (FST cutset) in
+    let all_names = fmap_to_spt (FUNION (FST cutset) (SND cutset)) in
     INJ f (domain (union all_names args_set)) UNIV ∧
     INJ f (domain (numset_list_insert v all_names )) UNIV ∧
     (*returning handler*)
@@ -130,9 +130,10 @@ Definition colouring_ok_def:
   (colouring_ok bits f (MustTerminate p) live lt =
     colouring_ok bits f p live lt) ∧
   (colouring_ok bits f (Loop names body exit_names) live lt =
-    (INJ f (domain names) UNIV ∧
-    INJ f (domain exit_names) UNIV ∧
-    colouring_ok bits f body names ((names,exit_names)::lt))) ∧
+    (INJ f (FDOM names) UNIV ∧
+    INJ f (FDOM exit_names) UNIV ∧
+    colouring_ok bits f body (fmap_to_spt names)
+      ((fmap_to_spt names,fmap_to_spt exit_names)::lt))) ∧
   (colouring_ok bits f prog live lt =
     (*live before must be fine, and clash set must be fine*)
     let lset = get_live bits prog live lt in
@@ -271,25 +272,24 @@ val size_tac= (full_simp_tac(srw_ss())[prog_size_def]>>DECIDE_TAC);
 
 Theorem apply_nummap_key_domain[local]:
   ∀f names.
-  domain (apply_nummap_key f names) =
-  IMAGE f (domain names)
+  FDOM (apply_nummap_key f names) =
+  IMAGE f (FDOM names)
 Proof
-  full_simp_tac(srw_ss())[domain_def,domain_fromAList]>>
   full_simp_tac(srw_ss())[MEM_MAP,MAP_MAP_o,EXTENSION,EXISTS_PROD]>>
-  metis_tac[MEM_toAList,domain_lookup]
+  metis_tac[MEM_toAList,lookup_fmap_to_spt,FDOM_FLOOKUP,oneTheory.one]
 QED
 
 Theorem cut_names_lemma:
   ∀names sloc tloc x f.
-  INJ f (domain names) UNIV ∧
+  INJ f (FDOM names) UNIV ∧
   cut_names names sloc = SOME x ∧
-  strong_locals_rel f (domain names) sloc tloc
+  strong_locals_rel f (FDOM names) sloc tloc
   ⇒
   ∃y. cut_names (apply_nummap_key f names) tloc = SOME y ∧
       domain y = IMAGE f (domain x) ∧
-      strong_locals_rel f (domain names) x y ∧
+      strong_locals_rel f (FDOM names) x y ∧
       INJ f (domain x) UNIV ∧
-      domain x = domain names
+      domain x = FDOM names
 Proof
   rpt strip_tac>>
   full_simp_tac(srw_ss())[domain_inter,cut_names_def,apply_nummap_key_domain
@@ -300,38 +300,38 @@ Proof
   CONJ_ASM1_TAC>-
     (Q.ISPECL_THEN[`f`,`names`] assume_tac apply_nummap_key_domain>>
     rveq >>
-    full_simp_tac(srw_ss())[SUBSET_INTER_ABSORPTION,INTER_COMM,apply_nummap_key_def]
+    full_simp_tac(srw_ss())[SUBSET_INTER_ABSORPTION,INTER_COMM,apply_nummap_key_def,domain_fromAList]
     )>>
   srw_tac[][]>-
     (srw_tac[][]>>full_simp_tac(srw_ss())[lookup_inter]>>
     Cases_on`lookup n sloc`>>full_simp_tac(srw_ss())[]>>
-    Cases_on`lookup n names`>>full_simp_tac(srw_ss())[]>>
+    Cases_on`FLOOKUP names n`>>full_simp_tac(srw_ss())[]>>
     res_tac>>
     imp_res_tac MEM_toAList>>
     full_simp_tac(srw_ss())[lookup_fromAList]>>
     EVERY_CASE_TAC>>
-    full_simp_tac(srw_ss())[ALOOKUP_NONE,MEM_MAP,FORALL_PROD]>>metis_tac[])
+    full_simp_tac(srw_ss())[ALOOKUP_NONE,MEM_MAP,FORALL_PROD,MEM_toAList]>>metis_tac[])
   >>
     full_simp_tac(srw_ss())[domain_inter,SUBSET_INTER_ABSORPTION,INTER_COMM]
 QED
 
 Theorem cut_envs_lemma:
-  INJ f (domain n1) UNIV ∧
-  INJ f (domain n2) UNIV ∧
+  INJ f (FDOM n1) UNIV ∧
+  INJ f (FDOM n2) UNIV ∧
   cut_envs (n1,n2) sloc = SOME (x1,x2) ∧
-  strong_locals_rel f (domain n1) sloc tloc ∧
-  strong_locals_rel f (domain n2) sloc tloc
+  strong_locals_rel f (FDOM n1) sloc tloc ∧
+  strong_locals_rel f (FDOM n2) sloc tloc
   ⇒
   ∃y1 y2.
     cut_envs (apply_nummaps_key f (n1,n2)) tloc = SOME (y1,y2) ∧
-    domain y1 = IMAGE f (domain n1) ∧
-    domain y2 = IMAGE f (domain n2) ∧
-    strong_locals_rel f (domain n1) x1 y1 ∧
-    strong_locals_rel f (domain n2) x2 y2 ∧
+    domain y1 = IMAGE f (FDOM n1) ∧
+    domain y2 = IMAGE f (FDOM n2) ∧
+    strong_locals_rel f (FDOM n1) x1 y1 ∧
+    strong_locals_rel f (FDOM n2) x2 y2 ∧
     INJ f (domain x1) UNIV ∧
     INJ f (domain x2) UNIV ∧
-    domain x1 = domain n1 ∧
-    domain x2 = domain n2
+    domain x1 = FDOM n1 ∧
+    domain x2 = FDOM n2
 Proof
   rw[]>>
   fs[cut_envs_def,apply_nummaps_key_def,AllCaseEqs()]>>
@@ -343,16 +343,16 @@ Proof
 QED
 
 Theorem cut_env_lemma:
-  INJ f (domain (FST names) ∪ domain (SND names)) UNIV ∧
+  INJ f (FDOM (FST names) ∪ FDOM (SND names)) UNIV ∧
   cut_env names sloc = SOME x ∧
-  strong_locals_rel f (domain (FST names) ∪ domain (SND names)) sloc tloc
+  strong_locals_rel f (FDOM (FST names) ∪ FDOM (SND names)) sloc tloc
   ⇒
   ∃y.
     cut_env (apply_nummaps_key f names) tloc = SOME y ∧
     domain y = IMAGE f (domain x) ∧
-    strong_locals_rel f (domain (FST names) ∪ domain (SND names)) x y ∧
+    strong_locals_rel f (FDOM (FST names) ∪ FDOM (SND names)) x y ∧
     INJ f (domain x) UNIV ∧
-    domain x = domain (FST names) ∪ domain (SND names)
+    domain x = FDOM (FST names) ∪ FDOM (SND names)
 Proof
   rw[]>>
   gvs[cut_env_def,AllCaseEqs()]>>
@@ -369,7 +369,7 @@ Proof
   DISCH_THEN (assume_tac o CONJUNCT2)>>
   fs[lookup_union,AllCaseEqs()]
   >- (
-    `n ∈ domain q ∧ n ∉ domain r` by (
+    `n ∈ FDOM q ∧ n ∉ FDOM r` by (
       fs[domain_lookup,EXTENSION]>>
       metis_tac[option_CLAUSES])>>
     `(f n) ∉ domain y2` by (
@@ -956,14 +956,14 @@ Theorem evaluate_apply_colour_Loop_helper[local]:
                   strong_locals_rel f (domain live) rst.locals rcst.locals
               | SOME (Break n) =>
                   (case oEL n lt of
-                   | SOME (_,exit_names) =>
-                       strong_locals_rel f (domain exit_names)
+                   | SOME (_,ns) =>
+                       strong_locals_rel f (domain ns)
                          rst.locals rcst.locals
                    | NONE => T)
               | SOME (Continue n) =>
                   (case oEL n lt of
-                   | SOME (names,_) =>
-                       strong_locals_rel f (domain names)
+                   | SOME (ns,_) =>
+                       strong_locals_rel f (domain ns)
                          rst.locals rcst.locals
                    | NONE => T)
               | SOME _ => rst.locals = rcst.locals))
@@ -982,14 +982,14 @@ Theorem evaluate_apply_colour_Loop_helper[local]:
                strong_locals_rel f (domain live) rst.locals rcst.locals
            | SOME (Break n) =>
                (case oEL n lt of
-                | SOME (_,exit_names) =>
-                    strong_locals_rel f (domain exit_names)
+                | SOME (_,ns) =>
+                    strong_locals_rel f (domain ns)
                       rst.locals rcst.locals
                 | NONE => T)
            | SOME (Continue n) =>
                (case oEL n lt of
-                | SOME (names,_) =>
-                    strong_locals_rel f (domain names)
+                | SOME (ns,_) =>
+                    strong_locals_rel f (domain ns)
                       rst.locals rcst.locals
                 | NONE => T)
            | SOME _ => rst.locals = rcst.locals)
@@ -1000,7 +1000,7 @@ Proof
   fs[get_live_def]>>
   simp[Once evaluate_def,apply_colour_def]>>
   simp[Once evaluate_def]>>
-  Cases_on `cut_state (names,LN) st`
+  Cases_on `cut_state (names,FEMPTY) st`
   >- (qexists_tac`cst.permute`>>simp[])>>
   simp[]>>
   fs[cut_state_def,AllCaseEqs()]>>
@@ -1013,12 +1013,12 @@ Proof
   strip_tac>>
   fs[apply_nummaps_key_def,apply_nummap_key_def]>>
   gvs[sptreeTheory.toAList_def,sptreeTheory.foldi_def,sptreeTheory.fromAList_def]>>
-  last_assum (qspecl_then [`st with locals := env`,`cst with locals := y`,`f`,`names`,`(names,exit_names)::lt`] mp_tac)>>
+  last_assum (qspecl_then [`st with locals := env`,`cst with locals := y`,`f`,`fmap_to_spt names`,`(fmap_to_spt names,fmap_to_spt exit_names)::lt`] mp_tac)>>
   impl_tac>- (
     fs[colouring_ok_def]>>
     fs[word_state_eq_rel_def]>>
     irule strong_locals_rel_extend_aux>>
-    qexists_tac`domain names`>>
+    qexists_tac`FDOM names`>>
     simp[])>>
   strip_tac>>
   Cases_on `evaluate (body,st with <|locals := env; permute := perm'|>)`>>
@@ -1059,7 +1059,7 @@ Proof
     >- ((* Break 0: both sides cut on exit_names *)
       qexists_tac`perm'`>>
       gvs[LLOOKUP_def]>>
-      Cases_on `cut_env (exit_names,LN) r.locals` >> fs[]>>
+      Cases_on `cut_env (exit_names,FEMPTY) r.locals` >> fs[]>>
       drule_at (Pos (el 2)) cut_env_lemma>>
       disch_then (qspecl_then [`r'.locals`,`f`] mp_tac)>>
       impl_tac>- (
@@ -1530,8 +1530,8 @@ Resume evaluate_apply_colour[Call]:
   `cst.code = st.code /\ cst.stack_size = st.stack_size` by
       full_simp_tac(srw_ss())[word_state_eq_rel_def] >>
   fs[] >>
-  Cases_on`domain (FST names) = {} ∨ ¬ALL_DISTINCT n`>>full_simp_tac(srw_ss())[]>>
-  `domain (FST (apply_nummaps_key f names)) <> ∅`
+  Cases_on`FDOM (FST names) = {} ∨ ¬ALL_DISTINCT n`>>full_simp_tac(srw_ss())[]>>
+  `FDOM (FST (apply_nummaps_key f names)) <> ∅`
   by (PURE_REWRITE_TAC[nummaps_to_nummap,apply_nummap_key_domain] >>
   simp[]) >>
   `ALL_DISTINCT (MAP f n)` by (
@@ -1548,7 +1548,6 @@ Resume evaluate_apply_colour[Call]:
   Cases_on `cut_names (FST names) st.locals` >> full_simp_tac(srw_ss())[] >>
   Cases_on `cut_names (SND names) st.locals` >> full_simp_tac(srw_ss())[] >>
   imp_res_tac cut_names_lemma >>
-  pop_assum kall_tac >>
   pop_assum (qspecl_then [`cst.locals`,`f`] mp_tac)>>
   pop_assum (qspecl_then [`cst.locals`,`f`] mp_tac)>>
   impl_tac >-
@@ -1764,7 +1763,7 @@ Resume evaluate_apply_colour[Call]:
     >>
       full_simp_tac(srw_ss())[EXISTS_PROD,MEM_toAList]>>
       metis_tac[domain_lookup])>>
-  `domain (SND names) = set (MAP FST lss)` by
+  `FDOM (SND names) = set (MAP FST lss)` by
     (qpat_x_assum `A = MAP FST lss` (SUBST1_TAC o SYM)>>
       full_simp_tac(srw_ss())[EXTENSION,MEM_MAP,sort_MEM,MEM_toAList
         ,EXISTS_PROD,domain_lookup])>>
@@ -1779,7 +1778,7 @@ Resume evaluate_apply_colour[Call]:
     >>
       full_simp_tac(srw_ss())[EXISTS_PROD,MEM_toAList]>>
       metis_tac[domain_lookup])>>
-  `domain (FST names) = set (MAP FST e0)` by
+  `FDOM (FST names) = set (MAP FST e0)` by
      (full_simp_tac(srw_ss())[EXTENSION,MEM_MAP,sort_MEM,MEM_toAList
         ,EXISTS_PROD,domain_lookup])>>
   `set (MAP FST e0') = IMAGE f (domain x')` by
@@ -2022,7 +2021,7 @@ Resume evaluate_apply_colour[Alloc]:
         fs[s_key_eq_def,s_frame_key_eq_def,MAP_EQ_f,MAP_MAP_o,MAP_EQ_f,FORALL_PROD]>>
       `LENGTH (MAP FST lsB) = LENGTH (MAP SND l)` by
         metis_tac[LENGTH_MAP]>>
-      `nn ∈ domain (union p0 p1)` by (
+      `nn ∈ FDOM p0 ∪ FDOM p1` by (
         fs[AllCaseEqs()]>>drule ALOOKUP_MEM>>
         simp[MEM_toAList,domain_union]
         >- metis_tac[domain_lookup]>>
@@ -2931,7 +2930,6 @@ QED
 
 Theorem clash_tree_colouring_ok:
   ∀bits prog lt f live flive livein flivein.
-  wf_cutsets prog ∧
   wf live ∧
   EVERY (λ(n,e). wf n ∧ wf e) lt ∧
   domain flive = IMAGE f (domain live) ∧
@@ -2987,7 +2985,7 @@ Proof
     fs[get_reads_exp_get_live_exp,wf_delete,wf_get_live_exp])
   >-
     (*Seq*)
-    (EVERY_CASE_TAC>>fs[wf_cutsets_def]>>
+    (EVERY_CASE_TAC>>fs[]>>
     res_tac>>
     rpt (qpat_x_assum `!P. Q` kall_tac)>>
     fs[hide_def]>>
@@ -2996,7 +2994,7 @@ Proof
     (*If*)
     (EVERY_CASE_TAC>>fs[check_clash_tree_def]>>
     EVERY_CASE_TAC>>fs[]>>
-    fs[wf_cutsets_def]>>res_tac>>
+    res_tac>>
     ntac 2(last_x_assum kall_tac)>>
     fs[hide_def]>>
     (fs[numset_list_delete_def]>>
@@ -3027,7 +3025,7 @@ Proof
     >>
       Cases_on`lookup n (get_live bits prog' live lt)`>>fs[])
   >-
-    metis_tac[wf_cutsets_def]
+    metis_tac[]
   >-
     (
     Cases_on `numset` >>
@@ -3037,10 +3035,10 @@ Proof
     imp_res_tac check_partial_col_INJ>>
     rpt (qpat_x_assum `!P. Q` kall_tac)>>
     rfs[AND_IMP_INTRO]>>
-    fs[hide_def,numset_list_insert_def,wf_cutsets_def,wf_names_def,wf_union])
+    fs[hide_def,numset_list_insert_def,wf_union])
   >- (* Install *)
     (
-    fs[case_eq_thms,list_insert_def,wf_cutsets_def]>>
+    fs[case_eq_thms,list_insert_def]>>
     drule check_partial_col_INJ>>
     rpt(disch_then drule) >>
     Cases_on `v''` >>
@@ -3053,11 +3051,8 @@ Proof
     rpt(disch_then drule)>>
     rw[]>>
     fs[numset_list_delete_def]>>
-    qpat_x_assum`wf_names numset` assume_tac>>
-    `wf (union (FST numset) (SND numset))` by
-      fs[wf_names_def,wf_union] >>
-    drule check_partial_col_INJ>>
-    rpt (disch_then drule)>>
+    drule_at (Pos last) check_partial_col_INJ>>
+    impl_tac >- simp[]>>
     rw[hide_def]
     >-
       (fs[domain_numset_list_insert]>>
@@ -3069,7 +3064,7 @@ Proof
     >>
       fs[numset_list_insert_def])
   >- (* DBW *)
-    (fs[case_eq_thms,numset_list_delete_def,wf_cutsets_def]>>
+    (fs[case_eq_thms,numset_list_delete_def]>>
     drule check_partial_col_INJ>> rpt (disch_then drule)>>
     rw[hide_def,numset_list_insert_def,list_insert_def]>>
     fs[domain_insert])
@@ -3080,7 +3075,7 @@ Proof
     imp_res_tac check_partial_col_INJ>>
     rpt (qpat_x_assum `!P. Q` kall_tac)>>
     rfs[AND_IMP_INTRO]>>
-    fs[hide_def,numset_list_insert_def,wf_cutsets_def,wf_names_def,wf_union])
+    fs[hide_def,numset_list_insert_def,wf_union])
   >- (* Raise *)
     (imp_res_tac check_col_INJ>>
     rveq>>
@@ -3222,7 +3217,7 @@ Proof
   >- (*Call*)
     (Cases_on`ret`>>fs[]
     >-
-      (fs[check_clash_tree_def,hide_def,wf_cutsets_def,colouring_ok_def,get_live_def,get_writes_def]>>
+      (fs[check_clash_tree_def,hide_def,colouring_ok_def,get_live_def,get_writes_def]>>
       imp_res_tac check_col_INJ>>
       fs[]>>
       rveq>>fs[]>>
@@ -3231,7 +3226,6 @@ Proof
     PairCases_on`x`>>Cases_on`h`>>fs[check_clash_tree_def,colouring_ok_def,get_live_def]
     >-
       (EVERY_CASE_TAC>>
-      fs[wf_cutsets_def]>>
       res_tac>>
       rpt (qpat_x_assum `!P. Q` kall_tac)>>
       fs[hide_def,numset_list_delete_def]>>
@@ -3239,13 +3233,13 @@ Proof
       imp_res_tac check_col_INJ>>
       rveq>>
       fs[numset_list_insert_swap,wf_def,
-      wf_names_def,wf_union,domain_union,
+      wf_union,domain_union,
       domain_numset_list_insert] >>
       metis_tac[UNION_COMM,UNION_ASSOC])
     >>
       PairCases_on`x`>>fs[check_clash_tree_def]>>
       EVERY_CASE_TAC>>
-      fs[wf_cutsets_def,check_clash_tree_def]>>
+      fs[check_clash_tree_def]>>
       TRY(EVERY_CASE_TAC>>fs[])>>
       res_tac>>
       rpt (qpat_x_assum `!P. Q` kall_tac)>>
@@ -3254,7 +3248,7 @@ Proof
       imp_res_tac check_col_INJ>>
       rveq>>
       fs[numset_list_insert_swap,wf_def,
-      wf_names_def,wf_union,domain_union,
+      wf_union,domain_union,
       domain_numset_list_insert] >>
       metis_tac[UNION_COMM,UNION_ASSOC]
       )
@@ -3265,7 +3259,6 @@ Proof
 QED
 
 Resume clash_tree_colouring_ok[Loop]:
-  fs[wf_cutsets_def]>>
   every_case_tac>>fs[]>>
   imp_res_tac check_col_INJ>>
   rveq>>
@@ -3418,8 +3411,7 @@ QED
 Theorem word_alloc_correct:
   ∀bits fc c alg prog k col_opt (st:('a,'c,'ffi) wordSem$state).
   bits = dimindex (:'a) ∧ isa_bits c = bits ∧
-  even_starting_locals st.locals ∧
-  wf_cutsets prog
+  even_starting_locals st.locals
   ⇒
   ∃perm'.
   let (res,rst) = evaluate(prog,st with permute:=perm') in
@@ -3475,9 +3467,8 @@ Proof
       drule check_clash_tree_INJ >>
       disch_then(qspecl_then[`tree`,`sp_default spcol`,`LN`,`LN`,`LN`] assume_tac)>>
       rfs[]>>
-      drule (Q.SPEC `dimindex (:α)` clash_tree_colouring_ok)>>
       fs[GSYM total_colour_alt]>>
-      disch_then(qspecl_then[`[]:(num_set#num_set) list`,`total_colour spcol`,`LN`,`LN`,`livein`,`gliveout`] assume_tac)>>
+      Q.ISPECL_THEN [`dimindex (:α)`,`prog`,`[]:(num_set#num_set) list`,`total_colour spcol`,`LN:num_set`,`LN:num_set`,`livein`,`gliveout`] assume_tac clash_tree_colouring_ok>>
       rfs[wf_def]>>
       fs[hide_def])
     >-
@@ -3658,7 +3649,7 @@ Proof
 QED
 
 Theorem strong_locals_rel_I_cut_envs[local]:
-  strong_locals_rel I (domain (FST cutset) ∪ domain (SND cutset)) stl t ∧
+  strong_locals_rel I (FDOM (FST cutset) ∪ FDOM (SND cutset)) stl t ∧
   cut_envs cutset stl = SOME x ⇒
   cut_envs cutset t = SOME x
 Proof
@@ -3667,14 +3658,14 @@ Proof
   >- (
     DEP_REWRITE_TAC [spt_eq_thm]>>
     simp[wf_union,lookup_union,lookup_inter]>>
-    rw[]>>every_case_tac>>fs[domain_lookup]>>
+    rw[]>>every_case_tac>>fs[domain_lookup,FDOM_FLOOKUP]>>
     res_tac>>fs[])
   >>
-    metis_tac[domain_lookup]
+    metis_tac[domain_lookup,FDOM_FLOOKUP]
 QED
 
 Theorem strong_locals_rel_I_cut_env[local]:
-  strong_locals_rel I (domain (FST cutset) ∪ domain (SND cutset)) st.locals t ∧
+  strong_locals_rel I (FDOM (FST cutset) ∪ FDOM (SND cutset)) st.locals t ∧
   cut_env cutset st.locals = SOME x ⇒
   cut_env cutset t = SOME x
 Proof
@@ -3760,7 +3751,7 @@ Theorem evaluate_remove_dead_Loop_helper[local]:
        strong_locals_rel I (domain livein') st'.locals t' ∧
        live_store_rel nlivein' st'.store tstore' ∧
        evaluate (body,st') = (res',rst') ∧
-       remove_dead bits body names [] ((names,exit_names)::lt) =
+       remove_dead bits body (fmap_to_spt names) [] ((fmap_to_spt names,fmap_to_spt exit_names)::lt) =
          (prog'',livein',nlivein') ∧
        res' ≠ SOME Error ⇒
        ∃t'' tstore''.
@@ -3768,19 +3759,19 @@ Theorem evaluate_remove_dead_Loop_helper[local]:
            (res',rst' with <|locals := t''; store := tstore''|>) ∧
          (case res' of
             NONE =>
-              strong_locals_rel I (domain names) rst'.locals t'' ∧
+              strong_locals_rel I (FDOM names) rst'.locals t'' ∧
               live_store_rel [] rst'.store tstore''
           | SOME (Break n) =>
               rst'.store = tstore'' ∧
-              (case oEL n ((names,exit_names)::lt) of
-                 SOME (_,exit_names) =>
-                   strong_locals_rel I (domain exit_names) rst'.locals t''
+              (case oEL n ((fmap_to_spt names,fmap_to_spt exit_names)::lt) of
+                 SOME (_,ns) =>
+                   strong_locals_rel I (domain ns) rst'.locals t''
                | NONE => T)
           | SOME (Continue n) =>
               rst'.store = tstore'' ∧
-              (case oEL n ((names,exit_names)::lt) of
-                 SOME (names,_) =>
-                   strong_locals_rel I (domain names) rst'.locals t''
+              (case oEL n ((fmap_to_spt names,fmap_to_spt exit_names)::lt) of
+                 SOME (ns,_) =>
+                   strong_locals_rel I (domain ns) rst'.locals t''
                | NONE => T)
           | SOME _ => rst'.locals = t'' ∧ rst'.store = tstore''))
   ⇒
@@ -3794,14 +3785,14 @@ Theorem evaluate_remove_dead_Loop_helper[local]:
        | SOME (Break n) =>
            rst.store = tstore' ∧
            (case oEL n lt of
-              SOME (_,exit_names) =>
-                strong_locals_rel I (domain exit_names) rst.locals t'
+              SOME (_,ns) =>
+                strong_locals_rel I (domain ns) rst.locals t'
             | NONE => T)
        | SOME (Continue n) =>
            rst.store = tstore' ∧
            (case oEL n lt of
-              SOME (names,_) =>
-                strong_locals_rel I (domain names) rst.locals t'
+              SOME (ns,_) =>
+                strong_locals_rel I (domain ns) rst.locals t'
             | NONE => T)
        | SOME _ => rst.locals = t' ∧ rst.store = tstore')
 Proof
@@ -3810,18 +3801,19 @@ Proof
   pairarg_tac>>gvs[]>>
   qpat_x_assum `evaluate (Loop _ _ _, _) = _` mp_tac>>
   simp[Once evaluate_def]>>
-  Cases_on `cut_state (livein,LN) st`
+  Cases_on `cut_state (names,FEMPTY) st`
   >- (fs[]>>strip_tac>>gvs[])>>
   gvs[cut_state_def,AllCaseEqs()]>>
-  `cut_env (livein,LN) t = SOME env` by (
-    qspecl_then [`env`,`t`,`st`,`(livein,LN)`] mp_tac
+  `cut_env (names,FEMPTY) t = SOME env` by (
+    qspecl_then [`env`,`t`,`st`,`(names,FEMPTY)`] mp_tac
       (GEN_ALL strong_locals_rel_I_cut_env)>>
     fs[domain_union])>>
   ONCE_REWRITE_TAC[evaluate_def]>>
   simp[cut_state_def]>>
   pairarg_tac>>fs[]>>
   strip_tac>>
-  rename1 `remove_dead bits body livein [] ((livein,exit_names)::lt) =
+  rename1 `remove_dead bits body (fmap_to_spt names) []
+    ((fmap_to_spt names,fmap_to_spt exit_names)::lt) =
     (body',bodylivein,bodynlivein)`>>
   qpat_assum `∀st' t' tstore' res' rst'. _` mp_tac>>
   disch_then (qspecl_then
@@ -3851,8 +3843,8 @@ Proof
   disch_then (qspec_then `dec_clock s1` mp_tac)>>
   simp[dec_clock_def]>>
   disch_then (qspecl_then
-    [`t''`,`livein`,`body`,`exit_names`,`live`,`nlive`,`lt`,
-     `Loop livein body' exit_names`,`livein`,`res`,`rst`] mp_tac)>>
+    [`t''`,`names`,`body`,`exit_names`,`live`,`nlive`,`lt`,
+     `Loop names body' exit_names`,`fmap_to_spt names`,`res`,`rst`] mp_tac)>>
   impl_tac>- (
     qpat_x_assum `evaluate (STOP _,_) = _` mp_tac>>
     simp[STOP_def,dec_clock_def,remove_dead_def]>>
@@ -3871,10 +3863,10 @@ Proof
   gvs[]>>
   IF_CASES_TAC>>fs[LLOOKUP_def]
   >- ((* Break 0: cut exit_names *)
-    Cases_on `cut_env (exit_names,LN) s1.locals`>>gvs[]>>
+    Cases_on `cut_env (exit_names,FEMPTY) s1.locals`>>gvs[]>>
     rename1 `cut_env _ _ = SOME exit_env`>>
-    `cut_env (exit_names,LN) t'' = SOME exit_env` by (
-      qspecl_then [`exit_env`,`t''`,`s1`,`(exit_names,LN)`] mp_tac
+    `cut_env (exit_names,FEMPTY) t'' = SOME exit_env` by (
+      qspecl_then [`exit_env`,`t''`,`s1`,`(exit_names,FEMPTY)`] mp_tac
         (GEN_ALL strong_locals_rel_I_cut_env)>>
       fs[domain_union])>>
     simp[]>>
@@ -3898,8 +3890,8 @@ Proof
     disch_then (qspec_then `dec_clock s1` mp_tac)>>
     simp[dec_clock_def]>>
     disch_then (qspecl_then
-      [`t''`,`livein`,`body`,`exit_names`,`live`,`nlive`,`lt`,
-       `Loop livein body' exit_names`,`livein`,`res`,`rst`] mp_tac)>>
+      [`t''`,`names`,`body`,`exit_names`,`live`,`nlive`,`lt`,
+       `Loop names body' exit_names`,`fmap_to_spt names`,`res`,`rst`] mp_tac)>>
     impl_tac>- (
       qpat_x_assum `evaluate (STOP _,_) = _` mp_tac>>
       simp[STOP_def,dec_clock_def,remove_dead_def]>>
@@ -4307,8 +4299,8 @@ Resume evaluate_remove_dead[Loop]:
   gvs[remove_dead_def]>>
   rpt (pairarg_tac>>fs[])>>gvs[]>>
   qspecl_then
-    [`dimindex(:α)`,`st`,`t`,`st.store`,`live`,`prog`,`exit_names`,`live'`,`nlive`,`lt`,
-     `Loop live body' exit_names`,`live`,`[]`,`res`,`rst`]
+    [`dimindex(:α)`,`st`,`t`,`st.store`,`names0`,`prog`,`exit_names0`,`live`,`nlive`,`lt`,
+     `Loop names0 body' exit_names0`,`fmap_to_spt names0`,`[]`,`res`,`rst`]
     mp_tac evaluate_remove_dead_Loop_helper>>
   simp[remove_dead_def,flat_exp_conventions_def]
 QED
@@ -6240,7 +6232,7 @@ Resume ssa_cc_trans_props[Loop]:
   drule_then assume_tac list_next_var_rename_move_props >>
   rfs[] >>
   unabbrev_all_tac >>
-  `ssa_map_ok na_refreshed (inter ssa_refreshed names)` by
+  `ssa_map_ok na_refreshed (inter ssa_refreshed (fmap_to_spt names0))` by
     (match_mp_tac ssa_map_ok_inter >> first_x_assum ACCEPT_TAC) >>
   qpat_x_assum `_ ∧ is_alloc_var na_refreshed ⇒ _` mp_tac >>
   impl_tac >- simp[] >>
@@ -6503,8 +6495,8 @@ QED
 
 Theorem cut_envs_domain_SUBSET:
   cut_envs (x1,x2) locs = SOME x ⇒
-  domain x1 ⊆ domain locs ∧
-  domain x2 ⊆ domain locs
+  FDOM x1 ⊆ domain locs ∧
+  FDOM x2 ⊆ domain locs
 Proof
   rw[cut_envs_def,cut_names_def]>>gvs[AllCaseEqs()]
 QED
@@ -7075,10 +7067,10 @@ Proof
   simp[evaluate_def]
 QED
 
-(* fromAList (MAP f (toAList LN)) behaves like LN in cut_env. *)
+(* alist_to_fmap (MAP f (toAList LN)) behaves like FEMPTY in cut_env. *)
 Theorem cut_env_fromAList_LN[local]:
-  cut_env (a, fromAList (MAP (g:num#unit -> num#unit) (toAList LN))) v =
-  cut_env (a, LN) v
+  cut_env (a, alist_to_fmap (MAP (g:num#unit -> num#unit) (toAList LN))) v =
+  cut_env (a, FEMPTY) v
 Proof
   simp[cut_env_def, cut_envs_def, cut_names_def,
        sptreeTheory.toAList_def, sptreeTheory.foldi_def,
@@ -7093,22 +7085,22 @@ Theorem ssa_cc_trans_Loop_helper[local]:
   ∀(st:('a,'b,'c) wordSem$state) cst ssa_refreshed na_refreshed
     names body exit_names lt body' ssa' na'.
     word_state_eq_rel st cst ∧
-    strong_locals_rel (option_lookup ssa_refreshed) (domain names)
+    strong_locals_rel (option_lookup ssa_refreshed) (FDOM names)
       st.locals cst.locals ∧
-    (∀v. v ∈ domain names ⇒
+    (∀v. v ∈ FDOM names ⇒
        option_lookup ssa_refreshed v ∈ domain cst.locals) ∧
     ssa_map_ok na_refreshed ssa_refreshed ∧
     is_alloc_var na_refreshed ∧
     every_var bits (λx. x < na_refreshed) body ∧
-    INJ (option_lookup ssa_refreshed) (domain names) UNIV ∧
-    INJ (option_lookup ssa_refreshed) (domain exit_names) UNIV ∧
-    domain names ⊆ domain ssa_refreshed ∧
-    domain exit_names ⊆ domain ssa_refreshed ∧
-    EVERY (λx. x < na_refreshed) (MAP FST (toAList names)) ∧
-    EVERY (λx. x < na_refreshed) (MAP FST (toAList exit_names)) ∧
+    INJ (option_lookup ssa_refreshed) (FDOM names) UNIV ∧
+    INJ (option_lookup ssa_refreshed) (FDOM exit_names) UNIV ∧
+    FDOM names ⊆ domain ssa_refreshed ∧
+    FDOM exit_names ⊆ domain ssa_refreshed ∧
+    EVERY (λx. x < na_refreshed) (MAP FST (toAList (fmap_to_spt names))) ∧
+    EVERY (λx. x < na_refreshed) (MAP FST (toAList (fmap_to_spt exit_names))) ∧
     lt_ok lt ∧
-    ssa_cc_trans bits body (inter ssa_refreshed names) na_refreshed
-      ((ssa_refreshed,names,exit_names)::lt) = (body',ssa',na') ∧
+    ssa_cc_trans bits body (inter ssa_refreshed (fmap_to_spt names)) na_refreshed
+      ((ssa_refreshed,fmap_to_spt names,fmap_to_spt exit_names)::lt) = (body',ssa',na') ∧
     (∀(st':('a,'b,'c) wordSem$state) cst' ssa'' na'' lt'.
        word_state_eq_rel st' cst' ∧
        ssa_locals_rel na'' ssa'' st'.locals cst'.locals ∧
@@ -7127,17 +7119,17 @@ Theorem ssa_cc_trans_Loop_helper[local]:
                | SOME (Break n) =>
                    (case oEL n lt' of
                       NONE => T
-                    | SOME (tgt_ssa,_,exit_names) =>
+                    | SOME (tgt_ssa,_,ns) =>
                         strong_locals_rel (option_lookup tgt_ssa)
-                          (domain exit_names) rst.locals rcst.locals)
+                          (domain ns) rst.locals rcst.locals)
                | SOME (Continue n') =>
                    (case oEL n' lt' of
                       NONE => T
-                    | SOME (tgt_ssa,names,_) =>
+                    | SOME (tgt_ssa,ns,_) =>
                         strong_locals_rel (option_lookup tgt_ssa)
-                          (domain names) rst.locals rcst.locals)
+                          (domain ns) rst.locals rcst.locals)
                | SOME _ => rst.locals = rcst.locals))) ⇒
-    let back_moves = ssa_reconcile ssa' ssa_refreshed names in
+    let back_moves = ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) in
     let body_final = if back_moves = Skip then body' else Seq body' back_moves in
     let ssa_names = apply_nummap_key (option_lookup ssa_refreshed) names in
     let ssa_exit = apply_nummap_key (option_lookup ssa_refreshed) exit_names in
@@ -7148,20 +7140,20 @@ Theorem ssa_cc_trans_Loop_helper[local]:
             res = SOME Error ∨
             res = res' ∧ word_state_eq_rel rst rcst ∧
             case res of
-              NONE => ssa_locals_rel na' (inter ssa_refreshed exit_names)
+              NONE => ssa_locals_rel na' (inter ssa_refreshed (fmap_to_spt exit_names))
                         rst.locals rcst.locals
             | SOME (Break n) =>
                 (case oEL n lt of
                    NONE => T
-                 | SOME (tgt_ssa,_,exit_names) =>
+                 | SOME (tgt_ssa,_,ns) =>
                      strong_locals_rel (option_lookup tgt_ssa)
-                       (domain exit_names) rst.locals rcst.locals)
+                       (domain ns) rst.locals rcst.locals)
             | SOME (Continue n') =>
                 (case oEL n' lt of
                    NONE => T
-                 | SOME (tgt_ssa,names,_) =>
+                 | SOME (tgt_ssa,ns,_) =>
                      strong_locals_rel (option_lookup tgt_ssa)
-                       (domain names) rst.locals rcst.locals)
+                       (domain ns) rst.locals rcst.locals)
             | SOME _ => rst.locals = rcst.locals)
           (evaluate (Loop names body exit_names, st with permute := perm'))
 Proof
@@ -7182,15 +7174,15 @@ Proof
            combinTheory.o_DEF, SUBSET_DEF, MEM_MAP, EXISTS_PROD,
            MEM_toAList, AllCaseEqs(), PULL_EXISTS] >>
       rpt strip_tac >>
-      fs[SUBSET_DEF, domain_lookup] >>
+      fs[SUBSET_DEF, domain_lookup, FDOM_FLOOKUP] >>
       metis_tac[]) >>
   (* main: source cut split *)
   rename1 `cut_state _ cst = SOME cut_cst` >>
   strip_tac >>
-  Cases_on `cut_state (names,LN) st`
+  Cases_on `cut_state (names,FEMPTY) st`
   >- (qexists_tac `cst.permute` >>
       simp[Once evaluate_def]) >>
-  rename1 `cut_state (names,LN) st = SOME cut_st` >>
+  rename1 `cut_state (names,FEMPTY) st = SOME cut_st` >>
   (* core: drive cut_env_lemma *)
   simp[Once evaluate_def] >>
   fs[cut_state_def, AllCaseEqs()] >>
@@ -7207,9 +7199,9 @@ Proof
   last_assum (qspecl_then
     [`st with locals := env'`,
      `cst with locals := env`,
-     `inter ssa_refreshed names`,
+     `inter ssa_refreshed (fmap_to_spt names)`,
      `na_refreshed`,
-     `(ssa_refreshed,names,exit_names)::lt`] mp_tac) >>
+     `(ssa_refreshed,fmap_to_spt names,fmap_to_spt exit_names)::lt`] mp_tac) >>
   impl_tac
   >- (rpt conj_tac
       >- fs[word_state_eq_rel_def]
@@ -7219,13 +7211,13 @@ Proof
           >- ((* blr_case_inter_dom *)
               rename1 `lookup k1 (inter _ _) = SOME _` >>
               qexists_tac `k1` >>
-              Cases_on `lookup k1 names` >>
+              Cases_on `FLOOKUP names k1` >>
               gvs[sptreeTheory.lookup_inter_EQ, option_lookup_def,
-                  sptreeTheory.domain_lookup])
+                  sptreeTheory.domain_lookup, FDOM_FLOOKUP])
           >- ((* blr_case_dom_ssa *)
               `x ∈ domain env'` by
                 (simp[sptreeTheory.domain_lookup] >> metis_tac[]) >>
-              `x ∈ domain names` by metis_tac[] >>
+              `x ∈ FDOM names` by metis_tac[] >>
               fs[SUBSET_DEF])
           >- ((* blr_case_dom_names *)
               `x ∈ domain env'` by
@@ -7234,7 +7226,7 @@ Proof
           >- ((* blr_case_lookup_env *)
               subgoal `x ∈ domain env'`
               >- (simp[sptreeTheory.domain_lookup] >> metis_tac[]) >>
-              subgoal `x ∈ domain names` >- metis_tac[] >>
+              subgoal `x ∈ FDOM names` >- metis_tac[] >>
               subgoal `x ∈ domain ssa_refreshed`
               >- metis_tac[SUBSET_DEF] >>
               Cases_on `lookup x ssa_refreshed`
@@ -7248,7 +7240,7 @@ Proof
           >- ((* blr_case_alloc *)
               `x ∈ domain env'` by
                 (simp[sptreeTheory.domain_lookup] >> metis_tac[]) >>
-              `x ∈ domain names` by metis_tac[] >>
+              `x ∈ FDOM names` by metis_tac[] >>
               fs[EVERY_MEM, toAList_domain]))
       >- fs[]
       >- fs[every_var_def]
@@ -7263,7 +7255,7 @@ Proof
   Cases_on `bres = SOME Error`
   >- (qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) st = SOME (st with locals := env')` by
+      `cut_state (names,FEMPTY) st = SOME (st with locals := env')` by
         fs[wordSemTheory.cut_state_def] >>
       gvs[wordSemTheory.exit_loop_def, wordSemTheory.cont_loop_def]) >>
   fs[] >>
@@ -7283,8 +7275,9 @@ Proof
   mp_tac (let val tvs = type_vars_in_term (Thm.concl evaluate_ssa_reconcile)
               val delta = List.hd tvs
               val typed = INST_TYPE [delta |-> Type`:unit`] evaluate_ssa_reconcile
-          in Q.SPECL [`ssa_refreshed`, `brst.locals`, `names`,
+          in Q.SPECL [`ssa_refreshed`, `brst.locals`, `fmap_to_spt names`,
                       `na'`, `ssa'`, `brcst`] (GEN_ALL typed) end) >>
+  rewrite_tac[miscTheory.domain_fmap_to_spt] >>
   impl_tac
   >- (conj_tac >- first_assum ACCEPT_TAC >> first_assum ACCEPT_TAC) >>
   strip_tac >>
@@ -7292,11 +7285,11 @@ Proof
   >- ((* TimeOut case *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) st = SOME (st with locals := env')` by
+      `cut_state (names,FEMPTY) st = SOME (st with locals := env')` by
         fs[wordSemTheory.cut_state_def] >>
       simp[] >>
       gvs[] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >>
       gvs[wordSemTheory.evaluate_def, wordSemTheory.cont_loop_def]
       >- (`brcst.clock = 0` by fs[word_state_eq_rel_def] >>
           gvs[wordSemTheory.flush_state_def, word_state_eq_rel_def]) >>
@@ -7305,11 +7298,11 @@ Proof
   (* clock != 0: source recursive Loop on dec_clock brst, target on dec_clock cst' *)
   `brst.clock = brcst.clock` by fs[word_state_eq_rel_def] >>
   `brcst.clock = cst'.clock` by fs[word_state_eq_rel_def] >>
-  Cases_on `cut_env (names, LN) brst.locals`
+  Cases_on `cut_env (names,FEMPTY) brst.locals`
   >- ((* source recursive cut fails: source returns Error *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_state (names,FEMPTY) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
         fs[wordSemTheory.cut_state_def] >>
       simp[] >>
@@ -7325,19 +7318,19 @@ Proof
   impl_keep_tac >- simp[] >>
   disch_then (qspec_then `dec_clock cst'` mp_tac) >>
   simp[] >>
-  `domain names ⊆ domain brst.locals` by
-    (qpat_x_assum `cut_env (names,LN) brst.locals = _`
+  `FDOM names ⊆ domain brst.locals` by
+    (qpat_x_assum `cut_env (names,FEMPTY) brst.locals = _`
        (mp_tac o REWRITE_RULE [wordSemTheory.cut_env_def]) >>
      simp[AllCaseEqs()] >>
      rpt strip_tac >>
      drule cut_envs_domain_SUBSET >>
      strip_tac >> first_assum ACCEPT_TAC) >>
-  `∀v. v ∈ domain names ⇒
+  `∀v. v ∈ FDOM names ⇒
          option_lookup ssa_refreshed v ∈ domain cst'.locals` by
     (rpt strip_tac >>
      `∃v''. lookup v brst.locals = SOME v''` by
        (`v ∈ domain brst.locals` by
-          (qpat_x_assum `domain names ⊆ domain brst.locals` mp_tac >>
+          (qpat_x_assum `FDOM names ⊆ domain brst.locals` mp_tac >>
            simp[SUBSET_DEF] >> disch_then drule >> simp[]) >>
         qpat_x_assum `v ∈ domain brst.locals` mp_tac >>
         simp[domain_lookup]) >>
@@ -7363,7 +7356,7 @@ Proof
   first_x_assum (qspec_then `res'` mp_tac) >>
   disch_then (qspec_then `rcst` mp_tac) >>
   impl_tac
-  >- (Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >> gvs[]
+  >- (Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >> gvs[]
       >- ((* Skip case: derive cst' = brcst, then unfold STOP to match asm *)
           `cst' = brcst` by
             (qpat_x_assum `evaluate (Skip, brcst) = _` mp_tac >>
@@ -7373,7 +7366,7 @@ Proof
             (mp_tac o REWRITE_RULE [STOP_def]) >>
           rw[])
       >- ((* non-Skip case: body_final = Seq body' ssa_reconcile *)
-          `evaluate (Seq body' (ssa_reconcile ssa' ssa_refreshed names),
+          `evaluate (Seq body' (ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names)),
                      cst with locals := env) = (NONE, cst')` by
             (simp[Once wordSemTheory.evaluate_def] >> gvs[]) >>
           gvs[wordSemTheory.cont_loop_def, wordSemTheory.fix_clock_def,
@@ -7399,19 +7392,19 @@ Proof
   >- ((* Result *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_state (names,FEMPTY) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
         fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
   >- ((* Exception *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_state (names,FEMPTY) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
         fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
   >- ((* Break n *)
@@ -7419,15 +7412,15 @@ Proof
       >- ((* Break 0: Loop catches Break 0, cuts on exit_names, returns NONE *)
           qexists_tac `perm'` >>
           simp[Once wordSemTheory.evaluate_def] >>
-          `cut_state (names,LN) (st with permute := perm') =
+          `cut_state (names,FEMPTY) (st with permute := perm') =
              SOME (st with <|permute := perm'; locals := env'|>)` by
             fs[wordSemTheory.cut_state_def] >>
-          Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+          Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >>
           gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
               wordSemTheory.evaluate_def, LLOOKUP_def,
               wordSemTheory.cut_state_def] >>
           (
-  Cases_on `cut_env (exit_names,LN) brst.locals` >> gvs[] >>
+  Cases_on `cut_env (exit_names,FEMPTY) brst.locals` >> gvs[] >>
   drule_at (Pos (el 2)) cut_env_lemma >>
   disch_then (qspecl_then [`brcst.locals`, `option_lookup ssa_refreshed`] mp_tac) >>
   impl_tac
@@ -7443,9 +7436,9 @@ Proof
        `x' ∈ domain x` by
          (rewrite_tac[sptreeTheory.domain_lookup] >>
           qexists_tac `y'` >> first_assum ACCEPT_TAC) >>
-       `x' ∈ domain exit_names` by gvs[] >>
+       `x' ∈ FDOM exit_names` by gvs[] >>
        fs[SUBSET_DEF] >> NO_TAC) >>
-  TRY (rename1 `_ ∈ domain exit_names` >>
+  TRY (rename1 `_ ∈ FDOM exit_names` >>
        `x' ∈ domain x` by
          (rewrite_tac[sptreeTheory.domain_lookup] >>
           qexists_tac `y'` >> first_assum ACCEPT_TAC) >>
@@ -7454,9 +7447,9 @@ Proof
        `x' ∈ domain x` by
          (rewrite_tac[sptreeTheory.domain_lookup] >>
           qexists_tac `y'` >> first_assum ACCEPT_TAC) >>
-       `x' ∈ domain exit_names` by gvs[] >>
+       `x' ∈ FDOM exit_names` by gvs[] >>
        `x' ∈ domain ssa_refreshed` by
-         (qpat_x_assum `domain exit_names ⊆ domain ssa_refreshed`
+         (qpat_x_assum `FDOM exit_names ⊆ domain ssa_refreshed`
             (assume_tac o SIMP_RULE std_ss [SUBSET_DEF]) >>
           first_x_assum drule >> simp[]) >>
        Cases_on `lookup x' ssa_refreshed`
@@ -7470,9 +7463,9 @@ Proof
        `x' ∈ domain x` by
          (rewrite_tac[sptreeTheory.domain_lookup] >>
           qexists_tac `y'` >> first_assum ACCEPT_TAC) >>
-       `x' ∈ domain exit_names` by gvs[] >>
+       `x' ∈ FDOM exit_names` by gvs[] >>
        `x' < na_refreshed` by fs[EVERY_MEM, toAList_domain] >>
-       `ssa_map_ok na_refreshed (inter ssa_refreshed names)` by
+       `ssa_map_ok na_refreshed (inter ssa_refreshed (fmap_to_spt names))` by
          (irule ssa_map_ok_inter >> first_assum ACCEPT_TAC) >>
        drule ssa_cc_trans_props >>
        impl_tac >- gvs[] >>
@@ -7485,10 +7478,10 @@ Proof
 ))
       >- (qexists_tac `perm'` >>
           simp[Once wordSemTheory.evaluate_def] >>
-          `cut_state (names,LN) (st with permute := perm') =
+          `cut_state (names,FEMPTY) (st with permute := perm') =
              SOME (st with <|permute := perm'; locals := env'|>)` by
             fs[wordSemTheory.cut_state_def] >>
-          Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+          Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >>
           gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
               wordSemTheory.evaluate_def, LLOOKUP_def]))
   >- ((* Continue n *)
@@ -7503,23 +7496,23 @@ Proof
   >- ((* TimeOut: clock=0 → both sides flush *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_state (names,FEMPTY) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
         fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.flush_state_def, wordSemTheory.evaluate_def,
           word_state_eq_rel_def])
   >- ((* clock != 0: recursive via clock-IH *)
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >> fs[]
+      Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >> fs[]
       >- ((* Skip case: body_final = body' *)
           gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
               STOP_def] >>
-          Cases_on `cut_env (names, LN) brst.locals`
+          Cases_on `cut_env (names,FEMPTY) brst.locals`
           >- ((* recursive cut fails: source returns Error *)
               qexists_tac `perm'` >>
               simp[Once wordSemTheory.evaluate_def] >>
-              `cut_state (names,LN) (st with permute := perm') =
+              `cut_state (names,FEMPTY) (st with permute := perm') =
                  SOME (st with <|permute := perm'; locals := env'|>)` by
                 fs[wordSemTheory.cut_state_def] >>
               simp[] >>
@@ -7536,22 +7529,22 @@ Proof
           impl_keep_tac >- simp[] >>
           disch_then (qspec_then `dec_clock brcst` mp_tac) >>
           simp[] >>
-          `strong_locals_rel (option_lookup ssa_refreshed) (domain names)
+          `strong_locals_rel (option_lookup ssa_refreshed) (FDOM names)
              brst.locals brcst.locals` by
             (simp[strong_locals_rel_def] >> first_assum ACCEPT_TAC) >>
-          `domain names ⊆ domain brst.locals` by
-            (qpat_x_assum `cut_env (names,LN) brst.locals = _`
+          `FDOM names ⊆ domain brst.locals` by
+            (qpat_x_assum `cut_env (names,FEMPTY) brst.locals = _`
                (mp_tac o REWRITE_RULE [wordSemTheory.cut_env_def]) >>
              simp[AllCaseEqs()] >>
              rpt strip_tac >>
              drule cut_envs_domain_SUBSET >>
              strip_tac >> first_assum ACCEPT_TAC) >>
-          `∀v. v ∈ domain names ⇒
+          `∀v. v ∈ FDOM names ⇒
                  option_lookup ssa_refreshed v ∈ domain brcst.locals` by
             (rpt strip_tac >>
              `∃v''. lookup v brst.locals = SOME v''` by
                (`v ∈ domain brst.locals` by
-                  (qpat_x_assum `domain names ⊆ domain brst.locals` mp_tac >>
+                  (qpat_x_assum `FDOM names ⊆ domain brst.locals` mp_tac >>
                    simp[SUBSET_DEF] >> disch_then drule >> simp[]) >>
                 qpat_x_assum `v ∈ domain brst.locals` mp_tac >>
                 simp[domain_lookup]) >>
@@ -7591,17 +7584,17 @@ Proof
           fs[STOP_def, wordSemTheory.cont_loop_def] >>
           gvs[])
       >- ((* non-Skip case: body_final = Seq body' ssa_reconcile *)
-          `evaluate (Seq body' (ssa_reconcile ssa' ssa_refreshed names),
+          `evaluate (Seq body' (ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names)),
                      cst with locals := env) = (SOME (Continue 0), brcst)` by
             (simp[Once wordSemTheory.evaluate_def] >> gvs[]) >>
           fs[] >>
           gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
               STOP_def] >>
-          Cases_on `cut_env (names, LN) brst.locals`
+          Cases_on `cut_env (names,FEMPTY) brst.locals`
           >- ((* recursive cut fails: source returns Error *)
               qexists_tac `perm'` >>
               simp[Once wordSemTheory.evaluate_def] >>
-              `cut_state (names,LN) (st with permute := perm') =
+              `cut_state (names,FEMPTY) (st with permute := perm') =
                  SOME (st with <|permute := perm'; locals := env'|>)` by
                 fs[wordSemTheory.cut_state_def] >>
               simp[] >>
@@ -7617,19 +7610,19 @@ Proof
           impl_keep_tac >- simp[] >>
           disch_then (qspec_then `dec_clock brcst` mp_tac) >>
           simp[] >>
-          `domain names ⊆ domain brst.locals` by
-            (qpat_x_assum `cut_env (names,LN) brst.locals = _`
+          `FDOM names ⊆ domain brst.locals` by
+            (qpat_x_assum `cut_env (names,FEMPTY) brst.locals = _`
                (mp_tac o REWRITE_RULE [wordSemTheory.cut_env_def]) >>
              simp[AllCaseEqs()] >>
              rpt strip_tac >>
              drule cut_envs_domain_SUBSET >>
              strip_tac >> first_assum ACCEPT_TAC) >>
-          `∀v. v ∈ domain names ⇒
+          `∀v. v ∈ FDOM names ⇒
                  option_lookup ssa_refreshed v ∈ domain brcst.locals` by
             (rpt strip_tac >>
              `∃v''. lookup v brst.locals = SOME v''` by
                (`v ∈ domain brst.locals` by
-                  (qpat_x_assum `domain names ⊆ domain brst.locals` mp_tac >>
+                  (qpat_x_assum `FDOM names ⊆ domain brst.locals` mp_tac >>
                    simp[SUBSET_DEF] >> disch_then drule >> simp[]) >>
                 qpat_x_assum `v ∈ domain brst.locals` mp_tac >>
                 simp[domain_lookup]) >>
@@ -7671,48 +7664,48 @@ Proof
 ))
       >- (qexists_tac `perm'` >>
           simp[Once wordSemTheory.evaluate_def] >>
-          `cut_state (names,LN) (st with permute := perm') =
+          `cut_state (names,FEMPTY) (st with permute := perm') =
              SOME (st with <|permute := perm'; locals := env'|>)` by
             fs[wordSemTheory.cut_state_def] >>
-          Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+          Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >>
           gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
               wordSemTheory.evaluate_def, LLOOKUP_def]))
   >- ((* TimeOut *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_state (names,FEMPTY) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
         fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
   >- ((* Halt *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_state (names,FEMPTY) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
         fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
   >- ((* FinalFFI *)
       qexists_tac `perm'` >>
       simp[Once wordSemTheory.evaluate_def] >>
-      `cut_state (names,LN) (st with permute := perm') =
+      `cut_state (names,FEMPTY) (st with permute := perm') =
          SOME (st with <|permute := perm'; locals := env'|>)` by
         fs[wordSemTheory.cut_state_def] >>
-      Cases_on `ssa_reconcile ssa' ssa_refreshed names = Skip` >>
+      Cases_on `ssa_reconcile ssa' ssa_refreshed (fmap_to_spt names) = Skip` >>
       gvs[wordSemTheory.cont_loop_def, wordSemTheory.exit_loop_def,
           wordSemTheory.evaluate_def])
   >- gvs[]  (* Error case: contradiction with bres ≠ SOME Error *)
 QED
 
 Theorem ssa_cut_inter_lemma[local]:
-  domain ssa' ∩ domain (union x1 x2) = domain x1 ∪ domain x2 ⇒
-  xx ∈ domain (union x1 x2) ⇒
+  domain ssa' ∩ (FDOM x1 ∪ FDOM x2) = FDOM x1 ∪ FDOM x2 ⇒
+  xx ∈ FDOM x1 ∪ FDOM x2 ⇒
   xx ∈ domain ssa'
 Proof
-  rw[EXTENSION,IN_INTER,domain_union] >>
+  rw[EXTENSION,IN_INTER] >>
   metis_tac[]
 QED
 
@@ -8416,7 +8409,7 @@ Resume ssa_cc_trans_correct[Call_returning]:
     full_simp_tac(srw_ss())[Abbr`all_names`,evaluate_def,add_ret_loc_def]>>
     ntac 7 (TOP_CASE_TAC>>full_simp_tac(srw_ss())[])>>
     drule_then assume_tac cut_envs_domain_SUBSET>>
-    `domain (FST stack_set) ≠ {}` by
+    `FDOM (FST stack_set) ≠ {}` by
       full_simp_tac(srw_ss())[Abbr`stack_set`,domain_fromAList,toAList_not_empty,nummaps_to_nummap]>>
     `ALL_DISTINCT regs` by
       fs[Abbr`regs`,ALL_DISTINCT_GENLIST]>>
@@ -8448,13 +8441,13 @@ Resume ssa_cc_trans_correct[Call_returning]:
       (full_simp_tac(srw_ss())[Abbr`conv_args`,ALL_DISTINCT_GENLIST]>>
       srw_tac[][]>>DECIDE_TAC)>>
     (*Establish invariants about ssa_cut to use later*)
-    `domain ssa_cut = domain x1 ∪ domain x2` by (
+    `domain ssa_cut = FDOM x1 ∪ FDOM x2` by (
       full_simp_tac(srw_ss())[EXTENSION,Abbr`ssa_cut`,domain_inter,domain_union]>>
       srw_tac[][EQ_IMP_THM]>>
       gvs[SUBSET_DEF]>>
       first_x_assum drule>>
       fs[ssa_locals_rel_def]>>
-      metis_tac[domain_lookup])>>
+      metis_tac[domain_lookup,FDOM_FLOOKUP])>>
     `∀x y. lookup x ssa_cut = SOME y ⇒ lookup x ssa' = SOME y` by
       (srw_tac[][]>>full_simp_tac(srw_ss())[Abbr`ssa_cut`,lookup_inter]>>
       EVERY_CASE_TAC>>full_simp_tac(srw_ss())[])>>
@@ -8502,7 +8495,7 @@ Resume ssa_cc_trans_correct[Call_returning]:
       full_simp_tac(srw_ss())[word_state_eq_rel_def]>>
       qabbrev_tac`f = option_lookup ssa'`>>
       (*Try to use cut_envs_lemma from word_live*)
-      `INJ f (domain x1 ∪ domain x2) UNIV` by (
+      `INJ f (FDOM x1 ∪ FDOM x2) UNIV` by (
         srw_tac[][INJ_DEF]>>
         drule list_next_var_rename_move_distinct>>
         disch_then match_mp_tac>>
@@ -8603,20 +8596,22 @@ Resume ssa_cc_trans_correct[Call_returning]:
             rw[]>>
             qpat_x_assum`_ ∪ _ = _` kall_tac>>
             qpat_x_assum`_ ∪ _ = _` sym_sub_tac>>
-            gvs[lookup_inter,lookup_union,AllCaseEqs(),option_lookup_def]>>
-            metis_tac[domain_lookup])>>
+            gvs[lookup_inter,lookup_union,FLOOKUP_FUNION,AllCaseEqs(),option_lookup_def]>>
+            metis_tac[domain_lookup,FDOM_FLOOKUP])>>
           rpt gen_tac>>
           rename1`lookup xx`>>
           strip_tac>>
-          `xx ∈ domain (union x1 x2)` by
-            metis_tac[domain_lookup,UNION_COMM,domain_union]>>
+          `xx ∈ FDOM x1 ∪ FDOM x2` by
+            metis_tac[domain_lookup,UNION_COMM]>>
           `xx ∈ domain ssa'` by metis_tac[ssa_cut_inter_lemma]>>
           rpt CONJ_TAC
           >- gvs[domain_union]
           >- (
-            `xx ∈ domain (inter ssa' (union x1 x2))` by
+            `xx ∈ domain (inter ssa' (fmap_to_spt (FUNION x1 x2)))` by
               fs[domain_inter,domain_union]>>
-            pop_assum mp_tac>> simp[domain_lookup]>>
+            pop_assum mp_tac>>
+            qpat_x_assum`xx ∈ _ ∪ _` (ASSUME_NAMED_TAC "xx_dom")>>
+            simp[domain_lookup]>>
             strip_tac>>
             `v = f xx` by full_simp_tac(srw_ss())[Abbr`f`,option_lookup_def,lookup_inter,lookup_union,AllCaseEqs()]>>
             rveq>>
@@ -8635,6 +8630,7 @@ Resume ssa_cc_trans_correct[Call_returning]:
             Q.ISPECL_THEN [`MAP SND lll`, `xx`, `MAP FST lll`,`f`]
               MP_TAC $  GEN_ALL ALOOKUP_key_remap_INJ >>
             impl_tac >- (
+              LABEL_X_ASSUM "xx_dom" assume_tac>>
               simp[]>>
               irule INJ_less>>
               last_x_assum (irule_at Any)>>
@@ -8642,10 +8638,10 @@ Resume ssa_cc_trans_correct[Call_returning]:
               metis_tac[])>>
             strip_tac>>fs[ZIP_MAP_FST_SND_EQ]>>
             TOP_CASE_TAC>> fs[]>>
-            qpat_x_assum`strong_locals_rel f (domain x1) yy0 y1` mp_tac>>
+            qpat_x_assum`strong_locals_rel f (FDOM x1) yy0 y1` mp_tac>>
             simp[strong_locals_rel_def]>>
             fs[ALOOKUP_toAList]>>
-            metis_tac[domain_lookup])
+            metis_tac[domain_lookup,FDOM_FLOOKUP])
           >- (
             strip_tac>>
             `xx < na` by (
@@ -8662,7 +8658,7 @@ Resume ssa_cc_trans_correct[Call_returning]:
           full_simp_tac(srw_ss())[]>>
           rw[EVERY_MEM,Abbr`regs`,MEM_GENLIST]>>
           is_phy_var_tac)>>
-        qspecl_then [`y`,`ssa_cut`,`na'+2`,`MAP FST (toAList (union x1 x2))`
+        qspecl_then [`y`,`ssa_cut`,`na'+2`,`MAP FST (toAList (fmap_to_spt (FUNION x1 x2)))`
                      ,`(set_vars regs l' y')`] mp_tac
                      list_next_var_rename_move_preserve>>
         impl_tac>- (
@@ -8836,7 +8832,7 @@ Resume ssa_cc_trans_correct[Call_returning]:
       is_phy_var_tac) >>
     full_simp_tac(srw_ss())[word_state_eq_rel_def]>>
     qabbrev_tac`f = option_lookup ssa'`>>
-    `INJ f (domain x1 ∪ domain x2) UNIV` by (
+    `INJ f (FDOM x1 ∪ FDOM x2) UNIV` by (
       srw_tac[][INJ_DEF]>>
       drule list_next_var_rename_move_distinct>>
       disch_then match_mp_tac>>
@@ -8951,20 +8947,22 @@ Resume ssa_cc_trans_correct[Call_returning]:
           rw[]>>
           qpat_x_assum`_ ∪ _ = _` kall_tac>>
           qpat_x_assum`_ ∪ _ = _` sym_sub_tac>>
-          gvs[lookup_inter,lookup_union,AllCaseEqs(),option_lookup_def]>>
-          metis_tac[domain_lookup])>>
+          gvs[lookup_inter,lookup_union,FLOOKUP_FUNION,AllCaseEqs(),option_lookup_def]>>
+          metis_tac[domain_lookup,FDOM_FLOOKUP])>>
         rpt gen_tac>>
         rename1`lookup xx`>>
         strip_tac>>
-        `xx ∈ domain (union x1 x2)` by
-          metis_tac[domain_lookup,UNION_COMM,domain_union]>>
+        `xx ∈ FDOM x1 ∪ FDOM x2` by
+          metis_tac[domain_lookup,UNION_COMM]>>
         `xx ∈ domain ssa'` by metis_tac[ssa_cut_inter_lemma]>>
         rpt CONJ_TAC
         >- gvs[domain_union]
         >- (
-          `xx ∈ domain (inter ssa' (union x1 x2))` by
+          `xx ∈ domain (inter ssa' (fmap_to_spt (FUNION x1 x2)))` by
             fs[domain_inter,domain_union]>>
-          pop_assum mp_tac>> simp[domain_lookup]>>
+          pop_assum mp_tac>>
+          qpat_x_assum`xx ∈ _ ∪ _` (ASSUME_NAMED_TAC "xx_dom")>>
+          simp[domain_lookup]>>
           strip_tac>>
           `v = f xx` by full_simp_tac(srw_ss())[Abbr`f`,option_lookup_def,lookup_inter,lookup_union,AllCaseEqs()]>>
           rveq>>
@@ -8983,6 +8981,7 @@ Resume ssa_cc_trans_correct[Call_returning]:
           Q.ISPECL_THEN [`MAP SND lll`, `xx`, `MAP FST lll`,`f`]
             MP_TAC $  GEN_ALL ALOOKUP_key_remap_INJ >>
           impl_tac >- (
+            LABEL_X_ASSUM "xx_dom" assume_tac>>
             simp[]>>
             irule INJ_less>>
             last_x_assum (irule_at Any)>>
@@ -8990,10 +8989,10 @@ Resume ssa_cc_trans_correct[Call_returning]:
             metis_tac[])>>
           strip_tac>>fs[ZIP_MAP_FST_SND_EQ]>>
           TOP_CASE_TAC>> fs[]>>
-          qpat_x_assum`strong_locals_rel f (domain x1) yy0 y1` mp_tac>>
+          qpat_x_assum`strong_locals_rel f (FDOM x1) yy0 y1` mp_tac>>
           simp[strong_locals_rel_def]>>
           fs[ALOOKUP_toAList]>>
-          metis_tac[domain_lookup])
+          metis_tac[domain_lookup,FDOM_FLOOKUP])
         >- (
           strip_tac>>
           `xx < na` by (
@@ -9008,7 +9007,7 @@ Resume ssa_cc_trans_correct[Call_returning]:
         full_simp_tac(srw_ss())[]>>
         rw[EVERY_MEM,Abbr`regs`,MEM_GENLIST]>>
         is_phy_var_tac)>>
-      qspecl_then [`y`,`ssa_cut`,`na'+2`,`MAP FST (toAList (union x1 x2))`
+      qspecl_then [`y`,`ssa_cut`,`na'+2`,`MAP FST (toAList (fmap_to_spt (FUNION x1 x2)))`
                    ,`(set_vars regs l' y')`] mp_tac
                    list_next_var_rename_move_preserve>>
       impl_tac>- (
@@ -9161,7 +9160,7 @@ Resume ssa_cc_trans_correct[Call_returning]:
       `set (MAP FST e0'') = domain y1` by
         metis_tac[set_MAP_FST_toAList_domain]>>
       full_simp_tac(srw_ss()) [AC UNION_COMM UNION_ASSOC]>>
-      qabbrev_tac`ssa_cut = inter ssa' (union x1 x2)`>>
+      qabbrev_tac`ssa_cut = inter ssa' (fmap_to_spt (FUNION x1 x2))`>>
       qpat_abbrev_tac`cres=r with <|locals:= A;stack := B;handler:=C|>`>>
       `ssa_locals_rel na' ssa_cut r.locals cres.locals ∧
        word_state_eq_rel r cres` by (
@@ -9174,8 +9173,8 @@ Resume ssa_cc_trans_correct[Call_returning]:
         last_x_assum kall_tac>>
         CONJ_TAC  >- (
           rw[]>>
-          gvs[lookup_inter,lookup_union,AllCaseEqs(),option_lookup_def,domain_union,domain_fromAList]>>
-          metis_tac[domain_lookup])>>
+          gvs[lookup_inter,lookup_union,FLOOKUP_FUNION,AllCaseEqs(),option_lookup_def,domain_union,domain_fromAList]>>
+          metis_tac[domain_lookup,FDOM_FLOOKUP])>>
         rpt gen_tac>>
         rename1`lookup xx`>>
         strip_tac>>
@@ -9183,17 +9182,18 @@ Resume ssa_cc_trans_correct[Call_returning]:
         `domain (fromAList lss) = domain yy1 ∧
           domain (fromAList e0) = domain yy0` by
           metis_tac[domain_fromAList,set_MAP_FST_toAList_domain]>>
-        CONJ_ASM1_TAC >- (
-          CONJ_ASM2_TAC >- (
-            qpat_x_assum `_ ∩ _ = _` mp_tac>>
-            fs[EXTENSION,domain_union]>>
-            metis_tac[domain_union])>>
-          gvs[lookup_union,AllCaseEqs(),domain_union]>>
+        qpat_x_assum`FDOM x2 = _` (assume_tac o GSYM)>>
+        `xx ∈ FDOM x1 ∪ FDOM x2` by (
+          gvs[lookup_union,AllCaseEqs()]>>
           metis_tac[domain_lookup])>>
+        `xx ∈ domain ssa'` by metis_tac[ssa_cut_inter_lemma]>>
+        CONJ_TAC >- metis_tac[IN_UNION]>>
         CONJ_TAC >- (
-          `xx ∈ domain (inter ssa' (union x1 x2))` by
+          `xx ∈ domain (inter ssa' (fmap_to_spt (FUNION x1 x2)))` by
             fs[domain_inter]>>
-          pop_assum mp_tac>> simp[domain_lookup]>>
+          pop_assum mp_tac>>
+          qpat_x_assum`xx ∈ _ ∪ _` (ASSUME_NAMED_TAC "xx_dom")>>
+          simp[domain_lookup]>>
           strip_tac>>
           `v = (option_lookup ssa') xx` by full_simp_tac(srw_ss())[option_lookup_def,lookup_inter,lookup_union,AllCaseEqs()]>>
           rveq>>
@@ -9207,6 +9207,7 @@ Resume ssa_cc_trans_correct[Call_returning]:
           Q.ISPECL_THEN [`MAP SND lll`, `xx`, `MAP FST lll`,`f`]
             MP_TAC $  GEN_ALL ALOOKUP_key_remap_INJ >>
           impl_tac >- (
+            LABEL_X_ASSUM "xx_dom" assume_tac>>
             simp[]>>
             irule INJ_less>>
             last_x_assum (irule_at Any)>>
@@ -9214,10 +9215,10 @@ Resume ssa_cc_trans_correct[Call_returning]:
             metis_tac[])>>
           strip_tac>>fs[ZIP_MAP_FST_SND_EQ]>>
           TOP_CASE_TAC>> fs[]>>
-          qpat_x_assum`strong_locals_rel f (domain x1) yy0 y1` mp_tac>>
+          qpat_x_assum`strong_locals_rel f (FDOM x1) yy0 y1` mp_tac>>
           simp[strong_locals_rel_def]>>
           fs[ALOOKUP_toAList]>>
-          metis_tac[domain_lookup])>>
+          metis_tac[domain_lookup,FDOM_FLOOKUP])>>
         strip_tac>>
         `xx < na` by (
           qpat_x_assum `every_var (dimindex(:α)) _ _` mp_tac >>
@@ -9232,7 +9233,7 @@ Resume ssa_cc_trans_correct[Call_returning]:
         (set_var 2 w0 cres).locals` by
         (match_mp_tac ssa_locals_rel_ignore_set_var>>
         full_simp_tac(srw_ss())[]>>srw_tac[][]>> is_phy_var_tac)>>
-      Q.SPECL_THEN [`r`,`ssa_cut`,`na'+2`,`(MAP FST (toAList (union x1 x2)))`
+      Q.SPECL_THEN [`r`,`ssa_cut`,`na'+2`,`(MAP FST (toAList (fmap_to_spt (FUNION x1 x2))))`
                    ,`(set_var 2 w0 cres)`] mp_tac
                    list_next_var_rename_move_preserve>>
       impl_tac>- (
@@ -9481,7 +9482,7 @@ Resume ssa_cc_trans_correct[Alloc]:
     full_simp_tac(srw_ss())[alloc_def]>>
     PairCases_on`p`>>
     PairCases_on`x`>>
-    `INJ (option_lookup ssa') (domain p0 UNION domain p1 ) 𝕌(:num)` by(
+    `INJ (option_lookup ssa') (FDOM p0 UNION FDOM p1 ) 𝕌(:num)` by(
       rw[INJ_DEF] >> (
         drule list_next_var_rename_move_distinct>>
         disch_then match_mp_tac>>
@@ -9567,7 +9568,7 @@ Resume ssa_cc_trans_correct[Alloc]:
        by fs[s_key_eq_def,s_frame_key_eq_def2] >>
     POP_ASSUM SUBST_ALL_TAC >>
     (*Establish invariants about ssa_cut to use later*)
-    qabbrev_tac `s = union p0 p1`>>
+    qabbrev_tac `s = fmap_to_spt (FUNION p0 p1)`>>
     qabbrev_tac `ssa_cut = inter ssa' s` >>
     `domain ssa_cut = domain x0 ∪ domain x1` by
       (full_simp_tac(srw_ss())[EXTENSION,Abbr`ssa_cut`,domain_inter,Abbr`s`,domain_union]>>
@@ -9576,7 +9577,7 @@ Resume ssa_cc_trans_correct[Alloc]:
       full_simp_tac(srw_ss())[SUBSET_DEF]>>
       last_x_assum kall_tac >>
       full_simp_tac(srw_ss())[ssa_locals_rel_def]>>
-      metis_tac[domain_lookup])>>
+      metis_tac[domain_lookup,FDOM_FLOOKUP])>>
     `∀x y. lookup x ssa_cut = SOME y ⇒
       lookup x ssa' = SOME y` by (
       srw_tac[][]>>full_simp_tac(srw_ss())[Abbr`ssa_cut`,lookup_inter]>>
@@ -9600,7 +9601,7 @@ Resume ssa_cc_trans_correct[Alloc]:
         CONJ_TAC
         >- (
           qpat_x_assum`A=domain _` sym_sub_tac>>
-          simp[lookup_inter,AllCaseEqs(),lookup_union,domain_lookup]>>
+          simp[lookup_inter,AllCaseEqs(),FLOOKUP_FUNION,FDOM_FLOOKUP]>>
           simp[option_lookup_def,AllCaseEqs()]>>
           metis_tac[])>>
         rpt gen_tac>>
@@ -9626,7 +9627,7 @@ Resume ssa_cc_trans_correct[Alloc]:
         impl_tac >-
           (simp[] >>
           irule INJ_SUBSET >>
-          Q.EXISTS_TAC `(domain p0 UNION domain p1)` >>
+          Q.EXISTS_TAC `(FDOM p0 UNION FDOM p1)` >>
           first_x_assum (irule_at (Pos last)) >>
           simp[] >> ASM_SET_TAC[]) >>
         disch_tac >>
@@ -9660,7 +9661,7 @@ Resume ssa_cc_trans_correct[Alloc]:
         simp[AllCaseEqs(),DISJ_IMP_THM] >>
         MAP_EVERY Q.UNABBREV_TAC [`A`,`B`,`C`,`D`] >>
         strip_tac >>
-        qpat_x_assum `strong_locals_rel (option_lookup ssa') (domain p0) x0 y1` mp_tac>>
+        qpat_x_assum `strong_locals_rel (option_lookup ssa') (FDOM p0) x0 y1` mp_tac>>
         simp[strong_locals_rel_def] >>
         disch_then (qspec_then `xx` mp_tac) >>
         full_simp_tac(bool_ss)[ALOOKUP_toAList] >>
@@ -9709,7 +9710,7 @@ Resume ssa_cc_trans_correct[Alloc]:
           (srw_tac[][SUBSET_DEF]>>
           full_simp_tac(srw_ss())[MEM_MAP,Abbr`s`]>>
           Cases_on`y`>>
-          full_simp_tac(srw_ss())[MEM_toAList,domain_lookup,lookup_union]>>
+          full_simp_tac(srw_ss())[MEM_toAList,FDOM_FLOOKUP,FLOOKUP_FUNION]>>
           pop_assum mp_tac>>simp[AllCaseEqs()]>>
           metis_tac[])
         >-
@@ -9883,7 +9884,7 @@ Resume ssa_cc_trans_correct[Install]:
     qpat_abbrev_tac`rcst_mov = set_vars _ _ rcst`>>
     drule_at Any cut_env_lemma>>
     disch_then (qspecl_then[`rcst_mov.locals`,`option_lookup ssa''`] mp_tac)>>
-    `domain p0 ∪ domain p1 = domain s` by
+    `FDOM p0 ∪ FDOM p1 = domain s` by
       simp[Abbr`s`,domain_union]>>
     simp[]>>
     impl_keep_tac >- (
@@ -10049,7 +10050,7 @@ Resume ssa_cc_trans_correct[FFI]:
     full_simp_tac(srw_ss())[]>>
     drule_at Any cut_env_lemma>>
     disch_then (qspecl_then[`rcstlocs`,`f`] mp_tac)>>
-    `domain p0 ∪ domain p1 = domain all_names` by
+    `FDOM p0 ∪ FDOM p1 = domain all_names` by
       simp[Abbr`all_names`,domain_union]>>
     simp[]>>
     impl_tac>-
@@ -10091,9 +10092,8 @@ Resume ssa_cc_trans_correct[FFI]:
        ,word_state_eq_rel_def,ssa_locals_rel_def]>>
        srw_tac[][]
        >-
-         (qexists_tac`x'''`>>unabbrev_all_tac>>
-         full_simp_tac(srw_ss())[option_lookup_def,lookup_inter]>>
-         pop_assum mp_tac >>EVERY_CASE_TAC>>full_simp_tac(srw_ss())[domain_lookup])
+         (qexists_tac`x'''`>>
+         fs[Abbr`ssa_cut`,Abbr`f`,option_lookup_def,lookup_inter,AllCaseEqs(),domain_lookup])
        >-
          metis_tac[domain_lookup]
        >-
@@ -10179,14 +10179,14 @@ Resume ssa_cc_trans_correct[Loop]:
   strip_tac >>
   drule evaluate_seq_collapse >>
   strip_tac >>
-  qpat_x_assum `inter ssa_refreshed exit_names = ssa'` (assume_tac o GSYM) >>
+  qpat_x_assum `inter ssa_refreshed (fmap_to_spt exit_names) = ssa'` (assume_tac o GSYM) >>
   qpat_x_assum `na'' = na'` (assume_tac o GSYM) >>
   fs[] >>
-  `domain names ⊆ domain ssa_refreshed ∧
-   domain exit_names ⊆ domain ssa_refreshed` by (
+  `FDOM names ⊆ domain ssa_refreshed ∧
+   FDOM exit_names ⊆ domain ssa_refreshed` by (
     qpat_x_assum `domain ssa_refreshed = _` SUBST1_TAC >>
     simp[domain_union, SUBSET_DEF]) >>
-  `strong_locals_rel (option_lookup ssa_refreshed) (domain names)
+  `strong_locals_rel (option_lookup ssa_refreshed) (FDOM names)
      st.locals rcst'.locals` by (
     rw[strong_locals_rel_def] >>
     `n ∈ domain ssa_refreshed ∧
@@ -10552,16 +10552,16 @@ Proof
 QED
 
 Theorem every_name_def2:
-  every_name P t = EVERY P (MAP FST (toAList (union (FST t) (SND t))))
+  every_name P t = EVERY P (MAP FST (toAList (fmap_to_spt (FUNION (FST t) (SND t)))))
 Proof
   simp[every_name_def] >>
   simp[EVERY_MEM,set_MAP_FST_toAList_domain,domain_union,DISJ_IMP_THM,FORALL_AND_THM]
 QED
 
 Theorem union_apply_nummaps_key[local]:
-   domain (union (FST (apply_nummaps_key (f) p))
-                       (SND (apply_nummaps_key (f) p))) =
-   domain (apply_nummap_key (f) (union (FST p) (SND p)) )
+   domain (fmap_to_spt (FUNION (FST (apply_nummaps_key (f) p))
+                       (SND (apply_nummaps_key (f) p)))) =
+   FDOM (apply_nummap_key (f) (FUNION (FST p) (SND p)))
 Proof
   simp[nummaps_to_nummap] >>
   simp[domain_fromAList,domain_union] >>
@@ -10989,12 +10989,12 @@ Proof
         qmatch_asmsub_abbrev_tac `list_next_var_rename_move _ _ ls` >>
         qspecl_then [`ret`, `ssa''`, `na''`]  assume_tac list_next_var_rename_props >>
         qspecl_then [`ls`, `ssa`, `na`]  assume_tac list_next_var_rename_move_props_2 >>
-        qspecl_then [`ls`, `(inter ssa' (union (FST numset) (SND numset)))`, `na'`]  assume_tac list_next_var_rename_move_props_2 >>
+        qspecl_then [`ls`, `(inter ssa' (fmap_to_spt (FUNION (FST numset) (SND numset))))`, `na'`]  assume_tac list_next_var_rename_move_props_2 >>
         ntac 3 (pop_assum mp_tac) >>
         full_simp_tac(srw_ss())[]>>
         rpt disch_tac >>
         full_simp_tac(srw_ss())[]>>
-       `ssa_map_ok na' (inter ssa' (union (FST numset) (SND numset)))` by
+       `ssa_map_ok na' (inter ssa' (fmap_to_spt (FUNION (FST numset) (SND numset))))` by
         metis_tac[ssa_map_ok_inter]>>
         full_simp_tac(srw_ss())[]>>
         match_mp_tac every_var_mono>>HINT_EXISTS_TAC>>
@@ -11012,12 +11012,12 @@ Proof
         qmatch_asmsub_abbrev_tac `list_next_var_rename_move _ _ ls` >>
         qspecl_then [`ret`, `ssa''`, `na''`]  assume_tac list_next_var_rename_props >>
         qspecl_then [`ls`, `ssa`, `na`]  assume_tac list_next_var_rename_move_props_2 >>
-        qspecl_then [`ls`, `(inter ssa' (union (FST numset) (SND numset)))`, `na'`]  assume_tac list_next_var_rename_move_props_2 >>
+        qspecl_then [`ls`, `(inter ssa' (fmap_to_spt (FUNION (FST numset) (SND numset))))`, `na'`]  assume_tac list_next_var_rename_move_props_2 >>
         ntac 3 (pop_assum mp_tac) >>
         full_simp_tac(srw_ss())[]>>
         rpt disch_tac >>
         full_simp_tac(srw_ss())[]>>
-        `ssa_map_ok na' (inter ssa' (union (FST numset) (SND numset)))` by
+        `ssa_map_ok na' (inter ssa' (fmap_to_spt (FUNION (FST numset) (SND numset))))` by
           metis_tac[ssa_map_ok_inter]>>
         full_simp_tac(srw_ss())[]>>
         match_mp_tac every_var_mono>>
@@ -11031,13 +11031,13 @@ Proof
         qmatch_asmsub_abbrev_tac `list_next_var_rename_move _ _ ls` >>
         qspecl_then [`ret`, `ssa''`, `na''`]  assume_tac list_next_var_rename_props >>
         qspecl_then [`ls`, `ssa`, `na`]  assume_tac list_next_var_rename_move_props_2 >>
-        qspecl_then [`ls`, `(inter ssa' (union (FST numset) (SND numset)))`, `na'`]  assume_tac list_next_var_rename_move_props_2 >>
+        qspecl_then [`ls`, `(inter ssa' (fmap_to_spt (FUNION (FST numset) (SND numset))))`, `na'`]  assume_tac list_next_var_rename_move_props_2 >>
         ntac 3 (pop_assum mp_tac) >>
         full_simp_tac(srw_ss())[]>>
         rpt disch_tac >>
         full_simp_tac(srw_ss())[]>>
         full_simp_tac(srw_ss())[next_var_rename_def]>>
-        `ssa_map_ok na' (inter ssa' (union (FST numset) (SND numset)))` by
+        `ssa_map_ok na' (inter ssa' (fmap_to_spt (FUNION (FST numset) (SND numset))))` by
           metis_tac[ssa_map_ok_inter]>>
         rev_full_simp_tac(srw_ss())[]>>srw_tac[][]
         >-
@@ -11377,8 +11377,8 @@ QED
 
 Theorem every_apply_nummap_key_helper[local]:
   ∀f names P Q.
-  EVERY P (MAP FST (toAList names)) ∧ (∀x. P x ⇒ Q (f x)) ⇒
-  EVERY Q (MAP FST (toAList (fromAList (MAP (λ(x:num,y:unit). (f x,())) (toAList names)))))
+  EVERY P (MAP FST (toAList (fmap_to_spt names))) ∧ (∀x. P x ⇒ Q (f x)) ⇒
+  EVERY Q (MAP FST (toAList (fmap_to_spt (alist_to_fmap (MAP (λ(x:num,y:unit). (f x,())) (toAList (fmap_to_spt names)))))))
 Proof
   rw[EVERY_MEM, MEM_MAP, EXISTS_PROD, MEM_toAList, domain_lookup, lookup_fromAList]>>
   imp_res_tac ALOOKUP_MEM>>
@@ -11402,22 +11402,22 @@ Proof
   >- (Cases_on `names` >>
     full_simp_tac(srw_ss())[every_name_def,EVERY_MEM,toAList_domain,apply_nummaps_key_def]>>
     full_simp_tac(srw_ss())[domain_fromAList,MEM_MAP,ZIP_MAP]>>srw_tac[][]>>
-    Cases_on`y'`>>full_simp_tac(srw_ss())[MEM_toAList,domain_lookup])
+    Cases_on`y'`>>full_simp_tac(srw_ss())[MEM_toAList,FDOM_FLOOKUP])
   >- (Cases_on `names` >>
     full_simp_tac(srw_ss())[every_name_def,EVERY_MEM,toAList_domain,apply_nummaps_key_def]>>
     full_simp_tac(srw_ss())[domain_fromAList,MEM_MAP,ZIP_MAP]>>srw_tac[][]>>
-    Cases_on`y'`>>full_simp_tac(srw_ss())[MEM_toAList,domain_lookup])
+    Cases_on`y'`>>full_simp_tac(srw_ss())[MEM_toAList,FDOM_FLOOKUP])
   >- (EVERY_CASE_TAC>>unabbrev_all_tac>>full_simp_tac(srw_ss())[every_var_def,EVERY_MAP,EVERY_MEM]>>
     rename1 `(apply_nummaps_key f names)` >>
     Cases_on `names` >>
     full_simp_tac(srw_ss())[every_name_def,EVERY_MEM,toAList_domain,apply_nummaps_key_def]>>
     srw_tac[][]>>full_simp_tac(srw_ss())[domain_fromAList,MEM_MAP,ZIP_MAP]>>
-    Cases_on`y'`>>full_simp_tac(srw_ss())[MEM_toAList,domain_lookup])
+    Cases_on`y'`>>full_simp_tac(srw_ss())[MEM_toAList,FDOM_FLOOKUP])
   >- (Cases_on`ri`>>full_simp_tac(srw_ss())[every_var_imm_def])
   >- (Cases_on `numset` >>
     full_simp_tac(srw_ss())[every_name_def,EVERY_MEM,toAList_domain,apply_nummaps_key_def]>>
     full_simp_tac(srw_ss())[domain_fromAList,MEM_MAP,ZIP_MAP]>>srw_tac[][]>>
-    Cases_on`y'`>>full_simp_tac(srw_ss())[MEM_toAList,domain_lookup])
+    Cases_on`y'`>>full_simp_tac(srw_ss())[MEM_toAList,FDOM_FLOOKUP])
   >- metis_tac[every_var_exp_apply_colour_exp]
   >- metis_tac[every_var_exp_apply_colour_exp]
   >- (* Loop names *)
@@ -11440,7 +11440,7 @@ Proof
     TRY (rename1 `(apply_nummaps_key f names)` >> Cases_on `names`) >>
     full_simp_tac(srw_ss())[every_name_def,EVERY_MEM,toAList_domain,apply_nummaps_key_def]>>
     srw_tac[][]>>full_simp_tac(srw_ss())[domain_fromAList,MEM_MAP,ZIP_MAP]>>
-    Cases_on`y'`>>full_simp_tac(srw_ss())[MEM_toAList,domain_lookup])
+    Cases_on`y'`>>full_simp_tac(srw_ss())[MEM_toAList,FDOM_FLOOKUP])
 QED
 
 Theorem every_var_exp_get_reads_exp[local]:

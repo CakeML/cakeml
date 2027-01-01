@@ -868,12 +868,12 @@ Proof
   fs [LIST_REL_def] \\ Cases_on `y` \\ fs [sf_gc_consts_def, pop_env_def] \\ rfs [] \\ rveq \\ fs [] \\
   rw [get_var_def, lookup_fromAList] \\
   PairCases_on ‘names’ \\
-  gvs [cut_envs_def,AllCaseEqs(),lookup_union,lookup_fromAList,cut_names_def,get_var_def,ALOOKUP_toAList,
+  gvs [cut_envs_def,AllCaseEqs(),lookup_union,FLOOKUP_FUNION,lookup_fromAList,cut_names_def,get_var_def,ALOOKUP_toAList,
        lookup_inter] \\
-  Cases_on ‘lookup v names1’ \\ fs []
+  Cases_on ‘FLOOKUP names1 v’ \\ fs []
   \\ TRY
      (disj1_tac
-      \\ Cases_on ‘lookup v names0’ \\ fs []
+      \\ Cases_on ‘FLOOKUP names0 v’ \\ fs []
       \\ irule ALOOKUP_LIST_REL_sf_gc_consts_NONE
       \\ first_x_assum $ irule_at Any
       \\ fs [ALOOKUP_NONE,MEM_MAP,mem_list_rearrange,sort_MEM]
@@ -1286,8 +1286,8 @@ Proof
 
    (fs [const_fp_loop_def] \\ rw [evaluate_def] \\
     gvs [AllCaseEqs(), cut_env_def, get_var_def, lookup_inter, cut_envs_def] \\
-    PairCases_on ‘names’ \\ gvs [lookup_inter,lookup_union,AllCaseEqs(),cut_names_def] \\
-    res_tac \\ fs [] \\ Cases_on ‘lookup v names1’ \\ fs [])
+    PairCases_on ‘names’ \\ gvs [lookup_inter,lookup_union,FLOOKUP_FUNION,AllCaseEqs(),cut_names_def] \\
+    res_tac \\ fs [] \\ Cases_on ‘FLOOKUP names1 v’ \\ fs [])
   >- (** LocValue **)
   (fs [const_fp_loop_def] \\ rw [evaluate_def] \\
   metis_tac [cs_delete_if_set])
@@ -1318,8 +1318,8 @@ Proof
     rw[]>>
     gvs[lookup_inter,case_eq_thms] \\
     PairCases_on ‘names’ \\
-    gvs [cut_envs_def,cut_names_def,AllCaseEqs(),lookup_union,lookup_inter] \\
-    Cases_on ‘lookup v names1’ \\ fs [] \\
+    gvs [cut_envs_def,cut_names_def,AllCaseEqs(),lookup_union,FLOOKUP_FUNION,lookup_inter] \\
+    Cases_on ‘FLOOKUP names1 v’ \\ fs [] \\
     Cases_on ‘lookup v s.locals’ \\ fs [])
 
   >- (** Store **)

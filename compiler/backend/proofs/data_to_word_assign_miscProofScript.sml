@@ -893,7 +893,7 @@ Proof
   \\ dxrule memory_rel_tl \\ strip_tac
   \\ qpat_x_assum ‘memory_rel _ _ (insert dp _ _) _ _ _ _ (join_env s.locals _ ++ _)’ mp_tac
   \\ match_mp_tac memory_rel_rearrange
-  \\ ‘x.locals = mk_wf (inter s.locals kept_names)’ by
+  \\ ‘x.locals = mk_wf (inter s.locals (fmap_to_spt kept_names))’ by
        (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
   \\ gen_tac \\ simp [MEM_APPEND]
   \\ strip_tac \\ simp []

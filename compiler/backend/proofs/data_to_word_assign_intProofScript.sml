@@ -1681,17 +1681,17 @@ Proof
   \\ match_mp_tac memory_rel_rearrange
   \\ rw [] \\ fs [MEM_APPEND]
   \\ disj2_tac \\ disj1_tac
-  \\ `x.locals = mk_wf (inter s.locals x')` by
+  \\ `x.locals = mk_wf (inter s.locals (fmap_to_spt x'))` by
        (imp_res_tac cut_state_opt_SOME_eq \\ fs [])
   \\ qpat_x_assum `MEM x'' (join_env x.locals _)` mp_tac
   \\ asm_rewrite_tac []
   \\ simp [join_env_def, MEM_MAP, MEM_FILTER, MEM_toAList, EXISTS_PROD, PULL_EXISTS,
            lookup_inter_alt, lookup_mk_wf]
   \\ rw []
-  \\ `(p_1 - 2) DIV 2 ∈ domain x' /\ (p_1 - 2) DIV 2 ∈ domain s.locals` by
-       (qpat_x_assum `p_1 ∈ domain (adjust_set (inter s.locals x'))` mp_tac
+  \\ `(p_1 - 2) DIV 2 ∈ FDOM x' /\ (p_1 - 2) DIV 2 ∈ domain s.locals` by
+       (qpat_x_assum `p_1 ∈ domain (adjust_set (inter s.locals (fmap_to_spt x')))` mp_tac
         \\ simp [domain_lookup, lookup_adjust_set, AllCaseEqs(), lookup_inter_alt]
-        \\ rw [] \\ fs [domain_lookup])
+        \\ rw [] \\ fs [domain_lookup,FDOM_FLOOKUP])
   \\ disj1_tac \\ qexists_tac `p_1`
   \\ simp [lookup_adjust_set, domain_lookup, lookup_inter_alt]
   \\ fs [EVEN_ODD])

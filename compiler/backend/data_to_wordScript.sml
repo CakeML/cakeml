@@ -55,13 +55,13 @@ Definition adjust_var_def:
 End
 
 Definition adjust_set_def:
-  adjust_set (names:num_set) =
-    (fromAList (MAP (\(n,k). (adjust_var n,())) (toAList names))):num_set
+  adjust_set (names:num |-> unit) =
+    alist_to_fmap (MAP (\(n,k). (adjust_var n,())) (toAList (fmap_to_spt names)))
 End
 
 Definition adjust_sets_def:
-  adjust_sets (names:num_set) =
-    (LS (),adjust_set names):num_set # num_set
+  adjust_sets (names:num |-> unit) =
+    (FEMPTY |+ (0n,()),adjust_set names)
 End
 
 Definition Unit_def:
@@ -478,7 +478,7 @@ Definition SilentFFI_def:
 End
 
 Definition AllocVar_def:
-  AllocVar c (limit:num) (names:num_set) =
+  AllocVar c (limit:num) (names:num |-> unit) =
     list_Seq [Assign 1 (ShiftN Lsr (Var 1) 1);
               If Lower 1 (Imm (&limit))
                 (Assign 1 (ShiftN Lsl (Op Add [Var 1; Const 1]) (arch_shift c.arch_width)))
@@ -486,7 +486,7 @@ Definition AllocVar_def:
               Assign 3 (Op Sub [Lookup TriggerGC; Lookup NextFree]);
               If Lower 3 (Reg 1)
                 (list_Seq [SilentFFI c 3 (FST (adjust_sets names),
-                                          insert 1 () (SND (adjust_sets names)));
+                                          SND (adjust_sets names) |+ (1,()));
                            Alloc 1 (adjust_sets names);
                            SilentFFI c 3 (adjust_sets names)]) Skip] :wordLang$prog
 End
@@ -533,7 +533,7 @@ Definition RefByte_code_def:
         list_Seq
           [BignumHalt 2;
            Assign 1 x;
-           AllocVar c limit (fromList [();();()]);
+           AllocVar c limit (fmap_list_insert [0;1;2] FEMPTY);
            (* compute length *)
            Assign 5 (ShiftN Lsr h (arch_shift c.arch_width));
            Assign 7 (ShiftN Lsl (Var 5) 1);
@@ -592,7 +592,7 @@ Definition FromList_code_def:
              (If Lower 6 (Imm 160) immediate
                (If Test 6 (Imm 16) Skip immediate)) Skip;
            BignumHalt 2;
-           Assign 1 (Var 2); AllocVar c limit (fromList [();();()]);
+           Assign 1 (Var 2); AllocVar c limit (fmap_list_insert [0;1;2] FEMPTY);
            Assign 1 (Lookup NextFree);
            Assign 5 (Op Or [h; Const 3; Var 6]);
            Assign 7 (ShiftN Lsr (Var 2) 1);
@@ -720,7 +720,7 @@ Definition AnyArith_code_def:
       AddNumSize c 0;
       AddNumSize c 1;
       Set (Temp 29w) (Var 1);
-      AllocVar c (2 ** c.len_size) (fromList [();();()]);
+      AllocVar c (2 ** c.len_size) (fmap_list_insert [0;1;2] FEMPTY);
       (* convert smallnums to bignum if necessary *)
       AnyHeader c 2 F 0w 31w 12w;
       AnyHeader c 4 T 1w 30w 11w;
@@ -734,11 +734,11 @@ Definition AnyArith_code_def:
       Set (Temp 3w) (ShiftN Lsr (Var 6) 1);
       Assign 3 (Const 0);
       (* zero out result array *)
-      Call (SOME ([0],(fromList [()],LN),Skip,AnyArith_location,2))
+      Call (SOME ([0],(FEMPTY |+ (0,()),FEMPTY),Skip,AnyArith_location,2))
         (SOME Replicate_location) [2;3;1;0] NONE;
       (* perform bignum calculation *)
       Set (Temp 29w) (Op Add [Lookup (Temp 29w); Const (& (arch_bytes c.arch_width))]);
-      Call (SOME ([1],(fromList [()],LN),Skip,AnyArith_location,3))
+      Call (SOME ([1],(FEMPTY |+ (0,()),FEMPTY),Skip,AnyArith_location,3))
         (SOME Bignum_location) [] NONE;
       (* convert bignum to smallnum if possible without loss of info *)
       Get 1 (Temp 10w);
@@ -815,7 +815,7 @@ Definition Install_code_def:
                 Assign 3 (Op Add [Var 3; Const (& (arch_bytes c.arch_width))]);
                 Set BitmapBuffer (Var 2);
                 Set CodeBuffer (Op Add [Var 5; Var 7]);
-                Install 3 7 5 1 2 (LS (),LN);
+                Install 3 7 5 1 2 (FEMPTY |+ (0,()),FEMPTY);
                 Return 0 [3]]
    :wordLang$prog
 End
@@ -902,7 +902,7 @@ Definition Equal1_code_def:
         (Seq (Assign 2 (Const 1)) (Return 0 [2])) Skip;
       Assign 1 (Load (Var 4));
       Assign 3 (Load (Var 6));
-      Call (SOME ([5],(list_insert [0;2;4;6] LN,LN),Skip,Equal1_location,2))
+      Call (SOME ([5],(fmap_list_insert [0;2;4;6] FEMPTY,FEMPTY),Skip,Equal1_location,2))
         (SOME Equal_location) [1;3] NONE;
       If Equal 5 (Imm 1) Skip (Return 0 [5]);
       Assign 2 (Op Sub [Var 2; Const 1]);
@@ -920,7 +920,7 @@ Definition Equal_code_def:
         (If test left (Reg right) (answer 0) (answer 2)) in
     let bytes = &(arch_bytes c.arch_width) in
     let len_shift = arch_width_bits c.arch_width - c.len_size in
-    let byte_names = list_insert [0;6;8;10;20;40] LN in
+    let byte_names = fmap_list_insert [0;6;8;10;20;40] FEMPTY in
     list_Seq [
       If Equal 2 (Reg 4) (answer 1) Skip;
       Assign 1 (Op Or [Var 2; Var 4]);
@@ -1103,7 +1103,7 @@ Definition AppendLenLoop_code_def:
          Assign 1 (Op Add [Var 4; ShiftVar (arch_width_bits c.arch_width) Lsr 1 (arch_shift c.arch_width - 1)]);
          Assign 4 (Lookup (Temp 0w));
          Assign 2 (Lookup (Temp 1w));
-         AllocVar c ((2 ** arch_width_bits c.arch_width) DIV 8 - 1) (fromList [();()]);
+         AllocVar c ((2 ** arch_width_bits c.arch_width) DIV 8 - 1) (fmap_list_insert [0;1] FEMPTY);
          Call NONE (SOME Append_location) [0; 4; 2] NONE])
       (list_Seq
         [Assign 2 (Load (Op Add [real_addr c 2; Const (2 * & (arch_bytes c.arch_width))]));
@@ -1163,7 +1163,7 @@ End
 
 Definition ScanByte_tail_code_def:
   ScanByte_tail_code neq =
-    let names = fromAList [(0,());(2,());(4,());(6,());(8,())] in
+    let names = fmap_list_insert [0;2;4;6;8] FEMPTY in
     Loop names
       (If Equal 6 (Imm 0) (Return 0 [8]) (ScanByte_step neq)) names
       :wordLang$prog
@@ -1189,15 +1189,15 @@ End
 
 Definition ScanByte_bulk_def:
   ScanByte_bulk c neq =
-    let names = fromAList [(0,());(2,());(4,());(6,());(8,())] in
-    Seq (Loop (insert 10 () names) (ScanByte_word_body c neq) names)
+    let names = fmap_list_insert [0;2;4;6;8] FEMPTY in
+    Seq (Loop (names |+ (10,())) (ScanByte_word_body c neq) names)
       (ScanByte_tail_code neq) :wordLang$prog
 End
 
 Definition ScanByte_code_def:
   ScanByte_code c neq =
     let bytes = arch_bytes c.arch_width in
-    let names = fromAList [(0,());(2,());(4,());(6,());(8,())] in
+    let names = fmap_list_insert [0;2;4;6;8] FEMPTY in
     list_Seq
       [(* Scan the unaligned prefix. *)
        Loop names
@@ -1222,7 +1222,7 @@ Definition ScanNeq_code_def:
 End
 
 Definition get_names_def:
-  (get_names NONE = LN) /\
+  (get_names NONE = FEMPTY) /\
   (get_names (SOME x) = x)
 End
 
@@ -1598,7 +1598,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_ListAppend (c:data_to_word$config)
-            (secn:num) (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
+            (secn:num) (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v1 v2 =
          (case encode_header c 0 2 of
           | NONE => (Halt 127w,l,add_err err header_err)
           | SOME header =>
@@ -1639,7 +1639,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_ConfigGC (c:data_to_word$config)
-            (secn:num) (l:num) (dest:num) (names:num_set option) v1 v2 =
+            (secn:num) (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
              (list_Seq [SilentFFI c 3 (adjust_sets (get_names names));
                         Assign 1 (Const 0);
                         Alloc 1 (adjust_sets (get_names names)); (* runs GC *)
@@ -1766,7 +1766,7 @@ End
 
 val def = assign_Define `
   assign_Build (c:data_to_word$config)
-            (secn:num) (l:num) (err:mlstring option) (dest:num) (names:num_set option) ps =
+            (secn:num) (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) ps =
     case const_parts_to_words c ps of
     | NONE => (Halt 127w,l,add_err err const_err)
     | SOME (w,ws) =>
@@ -1779,7 +1779,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_ConsExtend (c:data_to_word$config)
-            (secn:num) (l:num) (err:mlstring option) (dest:num) (names:num_set option) tag args =
+            (secn:num) (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) tag args =
         (case args of
          | (old::start::len::tot::rest) =>
           (case encode_header c (4 * tag) 0 of
@@ -1791,7 +1791,7 @@ val def = assign_Define `
                 (list_Seq
                   [BignumHalt (adjust_var tot);
                    Assign 1 (Var (adjust_var tot));
-                   AllocVar c limit (list_insert args (get_names names));
+                   AllocVar c limit (fmap_list_insert args (get_names names));
                    Assign 1 (Lookup NextFree);
                    Assign 5 (Op Or [h; Const (& header)]);
                    Assign 7 (ShiftN Lsr (Var (adjust_var tot)) 1);
@@ -1816,7 +1816,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_Ref (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) args =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) args =
           (case encode_header c 2 (LENGTH args) of
               | NONE => (Halt 127w,l,add_err err header_err)
               | SOME header => (list_Seq
@@ -1835,7 +1835,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_AllocThunk (ev : thunk_mode) (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) arg =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) arg =
           (let tag = (case ev of
                          | Evaluated => 8 + 6
                          | NotEvaluated => 0 + 6) in
@@ -1857,7 +1857,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_RefByte (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) immutable v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) immutable v1 v2 =
          (Seq
            (Assign 1 (Const (if immutable then 0 else 16))) (* n.b. this would have been better done with Set Temp *)
            (MustTerminate
@@ -1868,7 +1868,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_ScanByte (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) neq start end needle array =
+             (l:num) (dest:num) (names:(num |-> unit) option) neq start end needle array =
     (If Lower (adjust_var start) (Reg (adjust_var end))
       (list_Seq [
         Assign 1 (ShiftN Lsr (Var (adjust_var needle)) 1);
@@ -1887,7 +1887,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_XorByte (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
     (list_Seq [
         Assign 1 (real_addr c (adjust_var v1));
         Assign 3 (real_addr c (adjust_var v2));
@@ -1916,7 +1916,7 @@ End
 
 val def = assign_Define `
   assign_StringEq (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (If Equal (adjust_var v1) (Reg (adjust_var v2))
            (Assign (adjust_var dest) TRUE_CONST)
            (MustTerminate
@@ -1926,7 +1926,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_IntEq (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (If Equal (adjust_var v1) (Reg (adjust_var v2))
            (Assign (adjust_var dest) TRUE_CONST)
            (* different small integers, or a small integer and a bignum *)
@@ -1941,7 +1941,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_StringCmp (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) (b:bool) (cmp:ast$opb) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) (b:bool) (cmp:ast$opb) v1 v2 =
     (let k = ((arch_width_bits c.arch_width) − c.len_size - arch_shift c.arch_width) in
       list_Seq [
           Assign 1 (real_addr c (adjust_var v1)); (* address to header *)
@@ -1971,7 +1971,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_CopyByte (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) args =
+             (l:num) (dest:num) (names:(num |-> unit) option) args =
       (case args of
        | [v1;v2;v3;v4;v5] (* alloc_new is F *) =>
            (MustTerminate
@@ -1990,7 +1990,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_CopyWord (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) args =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) args =
     case args of
     | [src;off;len;dst;dstoff] =>
         (list_Seq [
@@ -2012,7 +2012,7 @@ val def = assign_Define `
                (list_Seq [
                  BignumHalt (adjust_var len);
                  Assign 1 (Var (adjust_var len));
-                 AllocVar c limit (list_insert args (get_names names));
+                 AllocVar c limit (fmap_list_insert args (get_names names));
                  Assign 1 (Lookup NextFree);
                  Assign 5 (Op Or [Const (& header);
                    ShiftN Lsl (Var (adjust_var len))
@@ -2034,14 +2034,14 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_RefArray (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
       let limit = MIN (2 ** c.len_size) ((2 ** arch_width_bits c.arch_width) DIV 16)
       in
          (list_Seq
           [
           BignumHalt (adjust_var v1);
           Move 0 [(1,adjust_var v1)];
-          AllocVar c limit (list_insert [v1; v2] (get_names names));
+          AllocVar c limit (fmap_list_insert [v1; v2] (get_names names));
           MustTerminate
             (Call (SOME ([adjust_var dest],adjust_sets (get_names names),Skip,secn,l))
                (SOME RefArray_location)
@@ -2051,7 +2051,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_FromList (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) tag v1 v2 =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) tag v1 v2 =
        if encode_header c (4 * tag) 0 = (NONE:num option) then (Halt 127w,l,add_err err header_err) else
          (MustTerminate (list_Seq [
             Assign 1 (Const (& (16 * tag)));
@@ -2156,7 +2156,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_BoundsCheckByte (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) leq v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) leq v1 v2 =
                    (list_Seq [Assign 1
                                (let addr = real_addr c (adjust_var v1) in
                                 let header = Load addr in
@@ -2172,7 +2172,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_BoundsCheckBit (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
                    (list_Seq [Assign 1
                                (let addr = real_addr c (adjust_var v1) in
                                 let header = Load addr in
@@ -2188,7 +2188,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_BoundsCheckArray (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
                    (list_Seq [Assign 1
                                (let addr = real_addr c (adjust_var v1) in
                                 let header = Load addr in
@@ -2202,7 +2202,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_BoundsCheckBlock (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
                    (list_Seq [If Test (adjust_var v1) (Imm 1)
                                (Assign 1 (Const 0))
                                (Assign 1
@@ -2218,7 +2218,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_Equal (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (list_Seq [Assign 1 (Var (adjust_var v1));
                    Assign 3 (Var (adjust_var v2));
                    Assign 5 (Op And [Var 1; Var 3]);
@@ -2235,7 +2235,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_PolyCompare (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (list_Seq [
            MustTerminate
              (Call (SOME ([1],adjust_sets (get_names names),Skip,secn,l))
@@ -2245,7 +2245,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_Less (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (list_Seq [Assign 1 (Var (adjust_var v1));
                    Assign 3 (Var (adjust_var v2));
                    Assign 5 (Op Or [Var 1; Var 3]);
@@ -2261,7 +2261,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_LessEq (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (list_Seq [Assign 1 (Var (adjust_var v1));
                    Assign 3 (Var (adjust_var v2));
                    Assign 5 (Op Or [Var 1; Var 3]);
@@ -2277,7 +2277,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_LengthBlock (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 =
                         (If Test (adjust_var v1) (Imm 1)
                            (Assign (adjust_var dest) (Const 0))
                            (Assign (adjust_var dest)
@@ -2290,7 +2290,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_Length (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 =
                           (Assign (adjust_var dest)
                               (let addr = real_addr c (adjust_var v1) in
                                let header = Load addr in
@@ -2301,7 +2301,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_LengthByte (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 =
             (Assign (adjust_var dest)
                (let addr = real_addr c (adjust_var v1) in
                 let header = Load addr in
@@ -2313,7 +2313,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_TagLenEq (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) tag len v1 =
+             (l:num) (dest:num) (names:(num |-> unit) option) tag len v1 =
                         (if len = 0 /\ ~is_exn_tag tag then
                            if tag < (2 ** arch_width_bits c.arch_width) DIV 4 then
                              (If Equal (adjust_var v1) (Imm (&(2 * tag)))
@@ -2344,7 +2344,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_LenEq (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) len v1 =
+             (l:num) (dest:num) (names:(num |-> unit) option) len v1 =
                         (if len = 0 then
                            (list_Seq [
                               Assign 1 (Const 0);
@@ -2381,7 +2381,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_TagEq (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) tag v1 =
+             (l:num) (dest:num) (names:(num |-> unit) option) tag v1 =
                (if tag < (2 ** arch_width_bits c.arch_width) DIV 4 then
                  (list_Seq
                    [Assign 1 (Var (adjust_var v1));
@@ -2397,7 +2397,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_Add (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (list_Seq [(* perform addition *)
                    Inst (Arith (AddOverflow 1 (adjust_var v1)
                                               (adjust_var v2) 3));
@@ -2413,7 +2413,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_Sub (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (list_Seq [(* perform subtraction *)
                    Inst (Arith (SubOverflow 1 (adjust_var v1)
                                               (adjust_var v2) 3));
@@ -2429,7 +2429,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_Mult (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (if c.has_imul then
            list_Seq [Assign 1 (ShiftVar (arch_width_bits c.arch_width) Asr (adjust_var v1) 1);
                      Inst (Arith (IMul 1 1 (adjust_var v2) 3));
@@ -2546,7 +2546,7 @@ End
 
 val def = assign_Define `
   assign_Div (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (if c.has_idiv then
            let signed = list_Seq
                  [SmallDivMod F v1 v2;
@@ -2588,7 +2588,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_Mod (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (if c.has_idiv then
            list_Seq
              [Assign 1 (Op Or [Var (adjust_var v1); Var (adjust_var v2)]);
@@ -2621,7 +2621,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_WordOpW8 opw (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
            (Assign (adjust_var dest)
             (case lookup_word_op opw of
              | Bitwise op => Op op [Var (adjust_var v1); Var (adjust_var v2)]
@@ -2632,7 +2632,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_WordOpW64 opw (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v1 v2 =
        (if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
           | NONE => (Halt 127w,l,add_err err header_err)
@@ -2670,7 +2670,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_WordShiftW8 sh n (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 =
         (Assign (adjust_var dest)
            (case sh of
             | Lsl =>
@@ -2697,7 +2697,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_WordShiftW64 sh n (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v1 =
          let len = if (arch_width_bits c.arch_width) < 64 then 2 else 1 in
          (case encode_header c word64_tag len of
           | NONE => (Halt 127w,l,add_err err header_err)
@@ -2718,7 +2718,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_WordShiftVarW8 sh (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
         (list_Seq
            [Assign 1 (ShiftN Lsr (Var (adjust_var v2)) 1);
             if sh = Ror then Assign 1 (Op And [Var 1; Const 7])
@@ -2728,7 +2728,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_WordShiftVarW64 sh (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v1 v2 =
          ((case encode_header c word64_tag (if (arch_width_bits c.arch_width) < 64 then 2 else 1) of
           | NONE => Halt 127w
           | SOME header =>
@@ -2755,7 +2755,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_WordFromWord b (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v1 =
           if b then
             (list_Seq [Assign 1 (real_addr c (adjust_var v1));
                        Assign 1 (Load (Op Add [Var 1;
@@ -2780,7 +2780,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_WordFromInt (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v1 =
         let len = if (arch_width_bits c.arch_width) < 64 then 2 else 1 in
         (case encode_header c word64_tag len of
          | NONE => (Halt 127w,l,add_err err header_err)
@@ -2839,7 +2839,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_WordToInt (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) v =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v =
         let len = if (arch_width_bits c.arch_width) < 64 then 2 else 1 in
         (case encode_header c 3 len of
            | NONE => (Halt 127w,l,add_err err header_err)
@@ -2869,7 +2869,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_FFI ffi_index (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 =
       if ¬c.call_empty_ffi ∧ ffi_index = «» then (Assign (adjust_var dest) Unit,l) else
         let addr1 = real_addr c (adjust_var v1) in
         let header1 = Load addr1 in
@@ -2883,14 +2883,14 @@ val def = assign_Define `
           Assign 3 (Op Sub [fakelen1; Const (& (arch_bytes c.arch_width))]);
           Assign 5 (if ffi_index = «» then Const 0 else (Op Add [addr2; Const (& (arch_bytes c.arch_width))]));
           Assign 7 (if ffi_index = «» then Const 0 else (Op Sub [fakelen2; Const (& (arch_bytes c.arch_width))]));
-          FFI ffi_index 1 3 5 7 (adjust_sets (case names of SOME names => names | NONE => LN));
+          FFI ffi_index 1 3 5 7 (adjust_sets (case names of SOME names => names | NONE => FEMPTY));
           Assign (adjust_var dest) Unit]
         , l)
       : wordLang$prog # num`;
 
 val def = assign_Define `
   assign_EqualConst p (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v =
+             (l:num) (dest:num) (names:(num |-> unit) option) v =
     case part_to_words c LN p 0 of
     | SOME ((F,w),_) =>
         (If Equal (adjust_var v) (Imm (w))
@@ -2922,7 +2922,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_Install (c:data_to_word$config) (secn:num)
-             (l:num) (dest:num) (names:num_set option) v1 v2 v3 =
+             (l:num) (dest:num) (names:(num |-> unit) option) v1 v2 v3 =
         (list_Seq [BignumHalt (adjust_var v3); (* length must be smallint *)
                    Assign 1 (Lookup BitmapBuffer);
                    Assign 3 (Op Sub [Lookup BitmapBufferEnd; Var 1]);
@@ -2946,7 +2946,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_FP_cmp fpc (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v1 v2 =
        (if ~c.has_fp_ops then (Halt 127w,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
            ((list_Seq [
@@ -2974,7 +2974,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_FP_top fpt (c:data_to_word$config) (secn:num)
-              (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 v3 =
+              (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v1 v2 v3 =
        (if ~c.has_fp_ops \/ ~c.has_fp_tern then (Halt 127w,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
@@ -3017,7 +3017,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_FP_bop fpb (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 v2 =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v1 v2 =
        (if ~c.has_fp_ops then (Halt 127w,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
@@ -3053,7 +3053,7 @@ val def = assign_Define `
 
 val def = assign_Define `
   assign_FP_uop fpu (c:data_to_word$config) (secn:num)
-             (l:num) (err:mlstring option) (dest:num) (names:num_set option) v1 =
+             (l:num) (err:mlstring option) (dest:num) (names:(num |-> unit) option) v1 =
        (if ~c.has_fp_ops then (Halt 127w,l,add_err err fp_err) else
         if (arch_width_bits c.arch_width) = 64 then
          (case encode_header c word64_tag 1 of
@@ -3152,7 +3152,7 @@ Theorem all_assign_defs =
 Definition assign_def:
   assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option)
     (dest:num) (op:closLang$op)
-    (args:num list) (names:num_set option) =
+    (args:num list) (names:(num |-> unit) option) =
     case op of
     | IntOp (Const i) => with_err err (assign_Const i l dest)
     | IntOp (IsSmallnum allow_neg) =>
@@ -3624,7 +3624,7 @@ Definition ByteCopyNew_code_def:
     list_Seq [
       BignumHalt 6;
       Assign 1 (SmallLsr h (arch_shift c.arch_width - 1));
-      AllocVar c limit (fromList [();();()]);
+      AllocVar c limit (fmap_list_insert [0;1;2] FEMPTY);
       ByteCopyNewInit_code c;
       Assign 8 (Op Or [Const 1;
         ShiftN Lsl (Op Sub [Var 9; Lookup CurrHeap])

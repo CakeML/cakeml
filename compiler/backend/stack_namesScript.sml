@@ -59,8 +59,8 @@ Definition dest_find_name_def:
 End
 
 Definition live_find_name_def:
-  live_find_name f (live:num_set) : num_set =
-    fromAList (MAP (λ(r,u). (find_name f r,u)) (toAList live))
+  live_find_name f (live:num |-> unit) : num |-> unit =
+    alist_to_fmap (MAP (λ(r,u). (find_name f r,u)) (toAList (fmap_to_spt live)))
 End
 
 local val comp_quotation = `

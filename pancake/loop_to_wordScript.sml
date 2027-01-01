@@ -49,8 +49,8 @@ Definition fromNumSet_def:
 End
 
 Definition mk_new_cutset_def:
-  mk_new_cutset ctxt (l:num_set) =
-    insert 0 () (toNumSet (MAP (find_var ctxt) (fromNumSet l)))
+  mk_new_cutset ctxt (l:num |-> unit) =
+    fmap_list_insert (0::MAP (find_var ctxt) (fromNumSet (fmap_to_spt l))) FEMPTY
 End
 
 Definition comp_def:
@@ -134,17 +134,17 @@ Definition comp_def:
          let live = mk_new_cutset ctxt live in
          let new_l = (FST l, SND l+1) in
            case handler of
-           | NONE => (wordLang$Call (SOME (vs,(live,LN),Skip,l)) dest args NONE, new_l)
+           | NONE => (wordLang$Call (SOME (vs,(live,FEMPTY),Skip,l)) dest args NONE, new_l)
            | SOME (n,p1,p2,_) =>
               let (p1,l1) = comp ctxt p1 new_l in
               let (p2,l1) = comp ctxt p2 l1 in
               let new_l = (FST l1, SND l1+1) in
-                (Seq (Call (SOME (vs,(live,LN),p2,l)) dest args
+                (Seq (Call (SOME (vs,(live,FEMPTY),p2,l)) dest args
                    (SOME (find_var ctxt n,p1,l1))) Tick, new_l)) /\
    (comp ctxt (FFI f ptr1 len1 ptr2 len2 live) l =
       let live = mk_new_cutset ctxt live in
         (FFI f (find_var ctxt ptr1) (find_var ctxt len1)
-               (find_var ctxt ptr2) (find_var ctxt len2) (live,LN),l)) ∧
+               (find_var ctxt ptr2) (find_var ctxt len2) (live,FEMPTY),l)) ∧
    (comp ctxt (ShMem memop n e) l =
       (ShareInst memop (find_var ctxt n) (comp_exp ctxt e),l))
 End

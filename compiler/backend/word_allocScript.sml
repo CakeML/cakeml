@@ -22,13 +22,12 @@ Overload Move1[inferior] = ``Move 1n``;
 (*SSA form*)
 Definition apply_nummap_key_def[simp]:
   apply_nummap_key f names =
-  fromAList (MAP (λx,y.f x,y) (toAList names))
+  alist_to_fmap (MAP (λx,y.f x,y) (toAList (fmap_to_spt names)))
 End
 
 Definition apply_nummaps_key_def:
   apply_nummaps_key f names =
-  (fromAList (MAP (λx,y.f x,y) (toAList (FST names))),
-   fromAList (MAP (λx,y.f x,y) (toAList (SND names))))
+  (apply_nummap_key f (FST names), apply_nummap_key f (SND names))
 End
 
 Definition option_lookup_def:
@@ -421,7 +420,7 @@ Definition ssa_cc_trans_def:
     (If cmp r1' ri' (Seq e2' e2_cons) (Seq e3' e3_cons),ssa_fin,na_fin)) ∧
   (*For cutsets, we must restart the ssa mapping to maintain consistency*)
   (ssa_cc_trans bits (Alloc num numset) ssa na lt =
-    let all_names = union (FST numset) (SND numset) in
+    let all_names = fmap_to_spt (FUNION (FST numset) (SND numset)) in
     let ls = MAP FST (toAList all_names) in
     (*This trick allows us to not keep the "next stack" variable by
       simply starting from the next available stack location
@@ -459,7 +458,7 @@ Definition ssa_cc_trans_def:
     let (r',ssa',na') = next_var_rename r ssa na in
       (LocValue r' l1,ssa',na')) ∧
   (ssa_cc_trans bits (Install ptr len cptr dptr dptr_end numset) ssa na lt =
-    let all_names = union (FST numset) (SND numset) in
+    let all_names = fmap_to_spt (FUNION (FST numset) (SND numset)) in
     let ls = MAP FST (toAList all_names) in
     let (stack_mov,ssa',na') = list_next_var_rename_move ssa (na+2) ls in
     let stack_set = apply_nummaps_key (option_lookup ssa') numset in
@@ -482,7 +481,7 @@ Definition ssa_cc_trans_def:
     let r2' = option_lookup ssa r2 in
     (DataBufferWrite r1' r2',ssa,na)) ∧
   (ssa_cc_trans bits (FFI ffi_index ptr1 len1 ptr2 len2 numset) ssa na lt =
-    let all_names = union (FST numset) (SND numset) in
+    let all_names = fmap_to_spt (FUNION (FST numset) (SND numset)) in
     let ls = MAP FST (toAList all_names) in
     let (stack_mov,ssa',na') = list_next_var_rename_move ssa (na+2) ls in
     let stack_set = apply_nummaps_key (option_lookup ssa') numset in
@@ -504,7 +503,7 @@ Definition ssa_cc_trans_def:
     let prog = Seq move_args (Call NONE dest conv_args h) in
       (prog,ssa,na)) ∧
   (ssa_cc_trans bits (Call (SOME(ret,numset,ret_handler,l1,l2)) dest args h) ssa na lt =
-    let all_names = union (FST numset) (SND numset) in
+    let all_names = fmap_to_spt (FUNION (FST numset) (SND numset)) in
     let ls = MAP FST (toAList all_names) in
     let (stack_mov,ssa',na') = list_next_var_rename_move ssa (na+2) ls in
     let stack_set = apply_nummaps_key (option_lookup ssa') numset in
@@ -557,11 +556,13 @@ Definition ssa_cc_trans_def:
     the Loop, establishing INJ on their domains by construction. Body sees
     ssa restricted to names; lt carries ssa_refreshed (full) for
     Break/Continue reconciliation.*)
-  (ssa_cc_trans bits (Loop names body exit_names) ssa na lt =
+  (ssa_cc_trans bits (Loop names0 body exit_names0) ssa na lt =
+    let names = fmap_to_spt names0 in
+    let exit_names = fmap_to_spt exit_names0 in
     let (setup_prog, ssa_refreshed, na_refreshed) =
       loop_setup names exit_names ssa na in
-    let ssa_names = apply_nummap_key (option_lookup ssa_refreshed) names in
-    let ssa_exit = apply_nummap_key (option_lookup ssa_refreshed) exit_names in
+    let ssa_names = apply_nummap_key (option_lookup ssa_refreshed) names0 in
+    let ssa_exit = apply_nummap_key (option_lookup ssa_refreshed) exit_names0 in
     let ssa_body = inter ssa_refreshed names in
     let (body', ssa', na') =
       ssa_cc_trans bits body ssa_body na_refreshed
@@ -828,16 +829,16 @@ Definition get_live_def:
     let union_live = union e2_live e3_live in
        case ri of Reg r2 => insert r2 () (insert r1 () union_live)
       | _ => insert r1 () union_live) ∧
-  (get_live bits (Alloc num numset) live lt = insert num () (union (FST numset) (SND numset))) ∧
+  (get_live bits (Alloc num numset) live lt = insert num () (fmap_to_spt (FUNION (FST numset) (SND numset)))) ∧
   (get_live bits (StoreConsts a b c d ws) live lt =
     insert c () (insert d () (delete a (delete b live)))) ∧
   (get_live bits (Install r1 r2 r3 r4 r5 numset) live lt =
-    list_insert [r1;r2;r3;r4;r5] (union (FST numset) (SND numset))) ∧
+    list_insert [r1;r2;r3;r4;r5] (fmap_to_spt (FUNION (FST numset) (SND numset)))) ∧
   (get_live bits (DataBufferWrite r1 r2) live lt =
     list_insert [r1;r2] live) ∧
   (get_live bits (FFI ffi_index ptr1 len1 ptr2 len2 numset) live lt =
    insert ptr1 () (insert len1 ()
-     (insert ptr2 () (insert len2 () (union (FST numset) (SND numset)) )))) ∧
+     (insert ptr2 () (insert len2 () (fmap_to_spt (FUNION (FST numset) (SND numset))) )))) ∧
   (get_live bits (StoreConsts a b c d ws) live lt =
      (insert c () (insert d () live))) ∧
   (* Nothing after a Raise or Return runs: only what they read is live *)
@@ -856,7 +857,7 @@ Definition get_live_def:
     covered by cut state (domain names), handled via strong_locals_rel
     extension at proof time.
     Break/Continue handle exit_names/names via lt.*)
-  (get_live bits (Loop names body exit_names) live lt = names) ∧
+  (get_live bits (Loop names body exit_names) live lt = fmap_to_spt names) ∧
   (*Break n: exit_names from enclosing Loop at nesting level n*)
   (get_live bits (Break n) live lt =
     case oEL n lt of
@@ -874,7 +875,7 @@ Definition get_live_def:
   *)
   (get_live bits (Call NONE dest args h) live lt = numset_list_insert args LN) ∧
   (get_live bits (Call (SOME(_,cutset,_)) dest args h) live lt =
-    union (union (FST cutset) (SND cutset)) (numset_list_insert args LN)) ∧
+    union (fmap_to_spt (FUNION (FST cutset) (SND cutset))) (numset_list_insert args LN)) ∧
   (get_live bits (PtrEq dst v1 v2 tw fw) live lt =
     insert v1 () (insert v2 () (delete dst live))) ∧
   (get_live bits (Halt w) live lt = LN)
@@ -989,7 +990,7 @@ Definition remove_dead_def:
   (remove_dead bits (Call(SOME(v,cutsets,ret_handler,l1,l2))dest args h) live nlive lt =
     (*top level*)
     let args_set = numset_list_insert args LN in
-    let cutset = union (FST cutsets) (SND cutsets) in
+    let cutset = fmap_to_spt (FUNION (FST cutsets) (SND cutsets)) in
     let live_set = union cutset args_set in
     let (ret_handler,_) = remove_dead bits ret_handler live nlive lt in
     let h =
@@ -1020,10 +1021,12 @@ Definition remove_dead_def:
      analysis could eliminate Sets whose overwrites live on a later
      iteration).  Cost: no store-DCE across Loops; ordinary locals-DCE
      inside the body still applies. *)
-  (remove_dead bits (Loop names body exit_names) live nlive lt =
+  (remove_dead bits (Loop names0 body exit_names0) live nlive lt =
+    let names = fmap_to_spt names0 in
+    let exit_names = fmap_to_spt exit_names0 in
     let lt' = (names,exit_names)::lt in
     let (body', _, _) = remove_dead bits body names [] lt' in
-    (Loop names body' exit_names, names, [])) ∧
+    (Loop names0 body' exit_names0, names, [])) ∧
   (* Break/Continue reset nlive to [] because they jump past whatever
      follows, so store-DCE cannot propagate dead-set info across them. *)
   (remove_dead bits (Break n) live nlive lt =
@@ -1190,13 +1193,13 @@ Definition get_clash_tree_def:
   (get_clash_tree bits (MustTerminate s) lt =
     get_clash_tree bits s lt) ∧
   (get_clash_tree bits (Alloc num numset) lt =
-    Seq (Delta [] [num]) (Set (union (FST numset) (SND numset)))) ∧
+    Seq (Delta [] [num]) (Set (fmap_to_spt (FUNION (FST numset) (SND numset))))) ∧
   (get_clash_tree bits (Install r1 r2 r3 r4 r5 numset) lt =
-    Seq (Delta [] [r5;r4;r3;r2;r1]) (Seq (Set (union (FST numset) (SND numset))) (Delta [r1] []))) ∧
+    Seq (Delta [] [r5;r4;r3;r2;r1]) (Seq (Set (fmap_to_spt (FUNION (FST numset) (SND numset)))) (Delta [r1] []))) ∧
   (get_clash_tree bits (DataBufferWrite r1 r2) lt =
     Delta [] [r2;r1]) ∧
   (get_clash_tree bits (FFI ffi_index ptr1 len1 ptr2 len2 numset) lt =
-    Seq (Delta [] [ptr1;len1;ptr2;len2]) (Set (union (FST numset) (SND numset)))) ∧
+    Seq (Delta [] [ptr1;len1;ptr2;len2]) (Set (fmap_to_spt (FUNION (FST numset) (SND numset))))) ∧
   (get_clash_tree bits (Raise num) lt = Set (insert num () LN)) ∧
   (get_clash_tree bits (Return num1 nums) lt =
     Set (insert num1 () (numset_list_insert nums LN))) ∧
@@ -1208,7 +1211,9 @@ Definition get_clash_tree_def:
   (get_clash_tree bits (ShareInst op v exp) lt = if op = Store ∨ op = Store8 ∨ op = Store16 ∨ op = Store32
     then Delta [] (v::get_reads_exp exp)
     else Delta [v] $ get_reads_exp exp) ∧
-  (get_clash_tree bits (Loop names body exit_names) lt =
+  (get_clash_tree bits (Loop names0 body exit_names0) lt =
+    let names = fmap_to_spt names0 in
+    let exit_names = fmap_to_spt exit_names0 in
     Seq (Set names)
       (Seq (Set exit_names)
         (Seq (get_clash_tree bits body ((names,exit_names)::lt))
@@ -1228,7 +1233,7 @@ Definition get_clash_tree_def:
     case ret of
       NONE => Set args_set
     | SOME (vs,cutsets,ret_handler,_,_) =>
-      let cutset = union (FST cutsets) (SND cutsets) in
+      let cutset = fmap_to_spt (FUNION (FST cutsets) (SND cutsets)) in
       let live_set = union cutset args_set in
       (*Might be inefficient..*)
       let ret_tree = Seq (Set (numset_list_insert vs cutset)) (get_clash_tree bits ret_handler lt) in
@@ -1777,7 +1782,7 @@ Definition get_stack_only_aux_def:
      their uses have been seen when that definition is reached: treat them
      as register uses *)
   (get_stack_only_aux bits (ts,rs,fs) (Loop names body exit_names) =
-    get_stack_only_aux bits (ts, union names rs, fs) body) ∧
+    get_stack_only_aux bits (ts, union (fmap_to_spt names) rs, fs) body) ∧
   (* The clash tree of Raise and Return is a Set, which the last case ignores *)
   (get_stack_only_aux bits tfs (Raise num) = add_stack_reads [num] tfs) ∧
   (get_stack_only_aux bits tfs (Return num1 nums) = add_stack_reads (num1::nums) tfs) ∧

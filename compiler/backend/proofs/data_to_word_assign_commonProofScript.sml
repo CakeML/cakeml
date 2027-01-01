@@ -43,7 +43,7 @@ Theorem eq_eval =
              wordSemTheory.call_env_def,fromList2_def,wordSemTheory.mem_load_def,
              wordSemTheory.bad_dest_args_def,wordSemTheory.get_vars_def,
              wordSemTheory.find_code_def,wordSemTheory.add_ret_loc_def,
-             list_insert_def,wordSemTheory.dec_clock_def,wordSemTheory.the_words_def,
+             fmap_list_insert_def,wordSemTheory.dec_clock_def,wordSemTheory.the_words_def,
              wordSemTheory.word_op_def]
 
 Theorem word_exp_set_var_ShiftVar_lemma:
@@ -206,7 +206,7 @@ Proof
 QED
 
 Theorem domain_adjust_sets:
-  domain (FST (adjust_sets kept_names)) ≠ {}
+  FDOM (FST (adjust_sets kept_names)) ≠ {}
 Proof
   gvs [adjust_sets_def]
 QED
@@ -347,7 +347,7 @@ Proof
 QED
 
 Theorem cut_env_IMP_domain:
-   wordSem$cut_names x y = SOME t ==> domain t = domain x
+   wordSem$cut_names x y = SOME t ==> domain t = FDOM x
 Proof
   fs [wordSemTheory.cut_names_def] \\ rw []
   \\ fs [SUBSET_DEF,EXTENSION,domain_inter] \\ metis_tac []
@@ -358,13 +358,6 @@ Theorem cut_envs_wf:
 Proof
   gvs [wordSemTheory.cut_envs_def,AllCaseEqs()] \\ rw []
   \\ gvs [wordSemTheory.cut_names_def]
-QED
-
-Theorem domain_list_insert_thm:
-  !l names.
-    domain (list_insert l names) = set l ∪ domain names
-Proof
- Induct_on `l` >> rw[list_insert_def] >> rw[UNION_DEF,EQ_IMP_THM,FUN_EQ_THM] >> rw[]
 QED
 
 Theorem cut_env_lookup:
@@ -1060,7 +1053,7 @@ QED
 
 Theorem cut_state_opt_SOME_eq:
   cut_state_opt (SOME names) s = SOME x ==>
-  x = s with locals := mk_wf (inter s.locals names)
+  x = s with locals := mk_wf (inter s.locals (fmap_to_spt names))
 Proof
   rw [dataSemTheory.cut_state_opt_def, dataSemTheory.cut_state_def,
       dataSemTheory.cut_env_def, AllCaseEqs()]
@@ -1077,12 +1070,12 @@ Theorem state_rel_cut_state_opt_set_var:
 Proof
   strip_tac
   \\ imp_res_tac cut_state_opt_SOME_eq
-  \\ `domain names SUBSET domain s2.locals` by
+  \\ `FDOM names SUBSET domain s2.locals` by
     (fs [dataSemTheory.cut_state_opt_def, dataSemTheory.cut_state_def,
          dataSemTheory.cut_env_def, AllCaseEqs()])
   \\ gvs [dataSemTheory.set_var_def, mk_wf_inter]
-  \\ `cut_env (insert dest () names) (insert dest v s2.locals) =
-      SOME (insert dest v (inter s2.locals names))` by (
+  \\ `cut_env (names |+ (dest,())) (insert dest v s2.locals) =
+      SOME (insert dest v (inter s2.locals (fmap_to_spt names)))` by (
     rw [dataSemTheory.cut_env_def]
     >- (rw [domain_insert, SUBSET_DEF] \\ fs [SUBSET_DEF, domain_lookup])
     \\ DEP_REWRITE_TAC [spt_eq_thm]
@@ -1095,22 +1088,20 @@ Proof
   \\ disch_then imp_res_tac
 QED
 
-(* Two-stage cut: narrowing an args-augmented cut (list_insert args ns) down to
+(* Two-stage cut: narrowing an args-augmented cut (fmap_list_insert args ns) down to
    ns gives the same env as cutting ns directly. *)
 
 Theorem cut_env_cut_env_list_insert:
-  dataSem$cut_env (list_insert vs ns) env = SOME env_wide /\
+  dataSem$cut_env (fmap_list_insert vs ns) env = SOME env_wide /\
   dataSem$cut_env ns env = SOME env_narrow ==>
   dataSem$cut_env ns env_wide = SOME env_narrow
 Proof
   rw [dataSemTheory.cut_env_def, AllCaseEqs()]
-  >- gvs [sptreeTheory.domain_inter, sptreeTheory.domain_list_insert,
-          pred_setTheory.SUBSET_DEF]
+  >- gvs [sptreeTheory.domain_inter, pred_setTheory.SUBSET_DEF]
   \\ simp [sptreeTheory.spt_eq_thm, sptreeTheory.wf_mk_wf,
            sptreeTheory.lookup_mk_wf, sptreeTheory.lookup_inter]
   \\ rw [] \\ rpt (CASE_TAC \\ rw [])
-  \\ fs [sptreeTheory.lookup_NONE_domain, sptreeTheory.domain_list_insert,
-         sptreeTheory.domain_lookup]
+  \\ fs [FLOOKUP_fmap_list_insert, FDOM_FLOOKUP]
 QED
 
 (* A join_env pair-list over (l1,l2) is contained in the one over any

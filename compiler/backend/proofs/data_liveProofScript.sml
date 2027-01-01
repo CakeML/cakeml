@@ -3,7 +3,7 @@
 *)
 Theory data_liveProof
 Ancestors
-  data_live dataSem dataProps
+  data_live dataSem dataProps misc[qualified] finite_map
 Libs
   preamble
 
@@ -19,14 +19,14 @@ Proof
 QED
 
 Definition state_rel_def:
-  state_rel (s1:('a,'ffi) dataSem$state) (t1:('a,'ffi) dataSem$state) (live:num_set) <=>
+  state_rel (s1:('a,'ffi) dataSem$state) (t1:('a,'ffi) dataSem$state) (live:num |-> unit) <=>
     s1.code = t1.code /\ s1.clock = t1.clock /\ s1.space = t1.space /\
     s1.arch_width = t1.arch_width /\
     s1.ffi = t1.ffi /\ s1.refs = t1.refs /\ s1.global = t1.global /\
     s1.handler = t1.handler /\ (LENGTH s1.stack = LENGTH t1.stack) /\
     s1.compile = t1.compile /\ s1.compile_oracle = t1.compile_oracle /\
     s1.ptr_eq_oracle = t1.ptr_eq_oracle /\
-    (!x. x IN domain live ==> (lookup x s1.locals = lookup x t1.locals))
+    (!x. x IN FDOM live ==> (lookup x s1.locals = lookup x t1.locals))
 End
 
 Theorem state_rel_ID[local]:
@@ -38,9 +38,9 @@ QED
 Theorem jump_exc_IMP_state_rel[local]:
   !s1 t1 s2 t2.
       (jump_exc s1 = SOME s2) /\ (jump_exc t1 = SOME t2) /\
-      state_rel s1 t1 LN /\ (LENGTH s2.stack = LENGTH t2.stack) ==>
+      state_rel s1 t1 FEMPTY /\ (LENGTH s2.stack = LENGTH t2.stack) ==>
       state_rel (s2 with handler := s1.handler)
-                (t2 with handler := t1.handler) LN
+                (t2 with handler := t1.handler) FEMPTY
 Proof
   REPEAT STRIP_TAC
   \\ FULL_SIMP_TAC std_ss [jump_exc_def]
@@ -78,14 +78,14 @@ QED
 
 Theorem state_rel_IMP_get_vars[local]:
   !args s1 t1 t xs.
-      state_rel s1 t1 (list_insert args t) /\
+      state_rel s1 t1 (fmap_list_insert args t) /\
       (get_vars args s1.locals = SOME xs) ==>
       (get_vars args t1.locals = SOME xs)
 Proof
   Induct \\ fs [get_vars_def] \\ REPEAT STRIP_TAC
-  \\ `state_rel s1 t1 (list_insert args t) /\
+  \\ `state_rel s1 t1 (fmap_list_insert args t) /\
       (get_var h s1.locals = get_var h t1.locals)` by
-   (fs [state_rel_def,list_insert_def,domain_list_insert,get_var_def]
+   (fs [state_rel_def,miscTheory.fmap_list_insert_def,get_var_def]
     \\ METIS_TAC []) \\ fs []
   \\ every_case_tac >> fs[]
   \\ RES_TAC \\ fs [] \\ SRW_TAC [] []
@@ -106,13 +106,6 @@ Proof
   \\ gvs [do_app_def, do_space_def, dataLangTheory.op_space_reset_def,
           data_spaceTheory.op_space_req_def, do_app_aux_def, do_int_op_def,
           do_block_op_def, do_glob_op_def, do_mem_op_def, AllCaseEqs()]
-QED
-
-Theorem domain_list_delete[local]:
-  domain (list_delete xs l) = domain l DIFF set xs
-Proof
-  rw [EXTENSION, domain_lookup, backend_commonTheory.lookup_list_delete]
-  \\ Cases_on `MEM x xs` \\ fs []
 QED
 
 Theorem jump_exc_push_Env[local]:
@@ -140,11 +133,11 @@ Theorem evaluate_compile[local]:
       (evaluate (c,s1) = (res,s2)) /\ state_rel s1 t1 l1 /\
       (compile c l2 = (d,l1)) /\ (res <> SOME (Rerr (Rabort Rtype_error))) /\
       (!s3. (jump_exc s1 = SOME s3) ==>
-            ?t3. (jump_exc t1 = SOME t3) /\ state_rel s3 t3 LN /\
+            ?t3. (jump_exc t1 = SOME t3) /\ state_rel s3 t3 FEMPTY /\
                  (t3.handler = s3.handler) /\
                  (LENGTH t3.stack = LENGTH s3.stack)) ==>
       ?t2. (evaluate (d,t1) = (res,t2)) /\
-           state_rel s2 t2 (case res of NONE => l2 | _ => LN)
+           state_rel s2 t2 (case res of NONE => l2 | _ => FEMPTY)
 Proof
   ONCE_REWRITE_TAC [EQ_SYM_EQ]
   \\ recInduct evaluate_ind \\ REPEAT STRIP_TAC
@@ -182,7 +175,7 @@ Resume evaluate_compile[Assign]:
          \\ every_case_tac \\ fs [] \\ rpt var_eq_tac
          \\ imp_res_tac is_pure_do_app_Rerr_IMP \\ fs []
          \\ imp_res_tac is_pure_do_app_Rval_IMP \\ fs [] \\ rpt var_eq_tac
-         \\ fs [state_rel_def,set_var_def,lookup_insert,domain_lookup] \\ rw [])
+         \\ fs [state_rel_def,set_var_def,lookup_insert,FDOM_FLOOKUP] \\ rw [])
        \\ pop_assum kall_tac \\ fs [] \\ strip_tac \\ rpt var_eq_tac
        \\ fs [evaluate_def,get_var_def,LET_DEF,cut_state_opt_def]
        \\ every_case_tac >> fs[] \\ SRW_TAC [] []
@@ -193,40 +186,36 @@ Resume evaluate_compile[Assign]:
        \\ fs [] \\ IMP_RES_TAC state_rel_IMP_do_app_err
        \\ fs [state_rel_def,set_var_def,lookup_insert]
        \\ SRW_TAC [] [call_env_def,flush_state_def] \\ IMP_RES_TAC do_app_const
-       \\ fs [domain_list_insert,state_component_equality] \\ rfs [])
+       \\ fs [state_component_equality] \\ rfs [])
      \\ fs [evaluate_def,get_var_def,LET_DEF]
      \\ every_case_tac >> fs[] \\ SRW_TAC [] []
      \\ fs [compile_def,LET_DEF,evaluate_def,cut_state_opt_def]
      \\ Q.MATCH_ASSUM_RENAME_TAC `do_app op vs t = _`
-     \\ Cases_on `domain (list_insert args x) SUBSET domain s.locals` \\ fs []
+     \\ Cases_on `FDOM (fmap_list_insert args x) SUBSET domain s.locals` \\ fs []
      \\ fs [cut_state_def,cut_env_def]
-     \\ Cases_on ‘domain x ⊆ domain r.locals’ \\ gvs []
-     \\ (`domain (list_insert args (inter x (delete dest l2))) ⊆
+     \\ Cases_on ‘FDOM x ⊆ domain r.locals’ \\ gvs []
+     \\ (`FDOM (fmap_list_insert args (FINTER x (l2 \\ dest))) ⊆
                  domain t1.locals` by
-      (`domain (list_insert args x) ⊆ domain s.locals` by
-         (Cases_on `domain x ⊆ domain s.locals` \\ gvs []
-          \\ gvs [sptreeTheory.domain_list_insert,SUBSET_DEF]
+      (`FDOM (fmap_list_insert args x) ⊆ domain s.locals` by
+         (Cases_on `FDOM x ⊆ domain s.locals` \\ gvs []
+          \\ gvs [SUBSET_DEF]
           \\ rw [] \\ drule_all get_vars_IMP_domain \\ simp [])
        \\ simp [SUBSET_DEF] \\ qx_gen_tac `v` \\ strip_tac
-       \\ `v ∈ domain s.locals` by gvs [SUBSET_DEF,domain_list_insert,domain_inter]
+       \\ `v ∈ domain s.locals` by gvs [SUBSET_DEF,domain_inter]
        \\ fs [state_rel_def] \\ res_tac \\ gvs [domain_lookup]))
-     \\ `domain (list_insert args x) ⊆ domain s.locals` by
-          (Cases_on `domain x ⊆ domain s.locals` \\ gvs []
-           \\ gvs [sptreeTheory.domain_list_insert,SUBSET_DEF]
+     \\ `FDOM (fmap_list_insert args x) ⊆ domain s.locals` by
+          (Cases_on `FDOM x ⊆ domain s.locals` \\ gvs []
+           \\ gvs [SUBSET_DEF]
            \\ rw [] \\ drule_all get_vars_IMP_domain \\ simp [])
      \\ fs []
-     \\ `domain x ⊆ domain s.locals` by
-          gvs [sptreeTheory.domain_list_insert,SUBSET_DEF]
+     \\ `FDOM x ⊆ domain s.locals` by
+          gvs [SUBSET_DEF]
      \\ `get_vars args t1.locals = SOME vs` by
           (irule state_rel_IMP_get_vars \\ metis_tac [])
      \\ fs [cut_state_def,cut_env_def]
-     \\ `domain x ∩ (domain l2 DELETE dest) ⊆ domain t1.locals` by
-          (qpat_x_assum `domain (list_insert args (inter x (delete dest l2))) ⊆ _` mp_tac
-           \\ rewrite_tac [sptreeTheory.domain_list_insert,sptreeTheory.domain_inter,
-                           sptreeTheory.domain_delete,SUBSET_DEF]
-           \\ rw [] \\ metis_tac [])
      \\ simp []
-     \\ `state_rel t (t1 with locals := inter t1.locals (inter x (delete dest l2))) LN` by
+     \\ `state_rel (s with locals := inter s.locals (fmap_to_spt x))
+                   (t1 with locals := inter t1.locals (fmap_to_spt (FINTER x (l2 \\ dest)))) FEMPTY` by
           gvs [state_rel_def]
      \\ IMP_RES_TAC state_rel_IMP_do_app
      \\ IMP_RES_TAC state_rel_IMP_do_app_err
@@ -236,8 +225,7 @@ Resume evaluate_compile[Assign]:
      \\ rewrite_tac [state_rel_def, set_var_def, flush_state_def]
      \\ rpt conj_tac
      \\ rpt strip_tac
-     \\ gvs [lookup_insert, lookup_inter_alt, domain_inter, domain_delete,
-             sptreeTheory.domain_list_insert])
+     \\ gvs [lookup_insert, lookup_inter_alt, domain_inter, domain_delete])
 QED
 
 Resume evaluate_compile[Tick]:
@@ -248,11 +236,11 @@ QED
 
 Resume evaluate_compile[MakeSpace]:
   (fs [evaluate_def,compile_def,get_var_def,state_rel_def,LET_DEF,cut_env_def]
-    \\ Cases_on `domain names SUBSET domain s.locals` \\ fs []
+    \\ Cases_on `FDOM names SUBSET domain s.locals` \\ fs []
     \\ SRW_TAC [] [add_space_def]
     \\ fs [domain_inter,lookup_inter_assoc,lookup_inter_alt]
     \\ fs [domain_lookup,PULL_EXISTS,lookup_inter_EQ,SUBSET_DEF]
-    \\ Cases_on `lookup x names` \\ fs [lookup_inter,oneTheory.one]
+    \\ Cases_on `FLOOKUP names x` \\ fs [lookup_inter,oneTheory.one]
     \\ REPEAT BasicProvers.CASE_TAC \\ METIS_TAC [])
 QED
 
@@ -294,7 +282,7 @@ Resume evaluate_compile[Seq]:
     \\ RES_TAC
     \\ IMP_RES_TAC evaluate_NONE_jump_exc_ALT \\ POP_ASSUM (K ALL_TAC)
     \\ POP_ASSUM (K ALL_TAC) \\ fs []
-    \\ `state_rel u1 t2 LN` by fs [state_rel_def]
+    \\ `state_rel u1 t2 FEMPTY` by fs [state_rel_def]
     \\ MP_TAC (Q.SPECL [`u1`,`t2`] jump_exc_IMP_state_rel) \\ fs []
     \\ ASM_SIMP_TAC (srw_ss()) [state_rel_def])
 QED
@@ -425,7 +413,7 @@ Resume evaluate_compile[Force_SOME]:
     \\ fs [cut_env_def] \\ reverse (srw_tac [] [])
     >- (
       pop_assum mp_tac \\ fs []
-      \\ fs [SUBSET_DEF,domain_list_insert,domain_inter,
+      \\ fs [SUBSET_DEF,domain_inter,
              domain_delete,state_rel_def]
       \\ rpt strip_tac \\ imp_res_tac get_vars_IMP_domain
       \\ fs [domain_lookup] \\ metis_tac [])
@@ -433,9 +421,9 @@ Resume evaluate_compile[Force_SOME]:
     >- (gvs [state_rel_def, call_env_def, push_env_def, dec_clock_def,
             flush_state_def])
     \\ qabbrev_tac `t5 = call_env args1 (push_env
-             ((inter t1.locals (inter names (delete v l2)))) F (dec_clock t1))`
+             ((inter t1.locals (fmap_to_spt (FINTER names (l2 \\ v))))) F (dec_clock t1))`
     \\ qabbrev_tac `t4 =
-         call_env args1 (push_env ((inter s.locals names)) F (dec_clock s))`
+         call_env args1 (push_env ((inter s.locals (fmap_to_spt names))) F (dec_clock s))`
     \\ ‘t5 = t4 with stack := t5.stack’ by
      (unabbrev_all_tac
       \\ fs [call_env_def,push_env_def,dec_clock_def,state_rel_def,
@@ -476,14 +464,14 @@ Resume evaluate_compile[Force_SOME]:
       \\ simp [Once jump_exc_def, AllCaseEqs()] \\ strip_tac \\ gvs []
       \\ rename1 ‘LASTN _ t1.stack = Exc te tn::txs’
       \\ qpat_x_assum ‘∀xs s7. _’
-           (qspecl_then [‘Env (inter t1.locals (inter names (delete v l2)))::t1.stack’,
+           (qspecl_then [‘Env (inter t1.locals (fmap_to_spt (FINTER names (l2 \\ v))))::t1.stack’,
                          ‘s with <|locals := te; stack := txs; handler := tn;
                                    clock := s.clock − 1|>’] mp_tac)
       \\ impl_tac >- simp [jump_exc_push_Env, jump_exc_def]
       \\ strip_tac \\ simp []
       \\ gvs [state_rel_def]
       \\ qspecl_then [‘prog’,‘s with <|locals := fromList args1;
-                        stack := Env (inter s.locals names)::s.stack;
+                        stack := Env (inter s.locals (fmap_to_spt names))::s.stack;
                         clock := s.clock − 1|>’] mp_tac evaluate_stack
       \\ simp [jump_exc_push_Env, jump_exc_def] \\ rw [] \\ simp [])
     \\ Cases_on ‘a’ \\ gvs []
@@ -581,17 +569,17 @@ Resume evaluate_compile[Call_returning_no_handler]:
   \\ rename1 ‘find_code _ _ _ = SOME (args1,prog)’
   \\ Cases_on `cut_env names s.locals` \\ fs []
   \\ fs [cut_env_def] \\ reverse (SRW_TAC [] []) >- (POP_ASSUM MP_TAC \\ fs []
-    \\ fs [SUBSET_DEF,domain_list_insert,domain_inter,
-           domain_delete,domain_list_delete,state_rel_def]
+    \\ fs [SUBSET_DEF,domain_inter,
+           domain_delete,state_rel_def]
     \\ REPEAT STRIP_TAC \\ IMP_RES_TAC get_vars_IMP_domain
     \\ fs [domain_lookup] \\ METIS_TAC [])
   \\ Cases_on ‘ALL_DISTINCT v’ \\ gvs []
   \\ Cases_on ‘s.clock = 0’ \\ gvs []
   >- gvs [state_rel_def, call_env_def, push_env_def, dec_clock_def]
   \\ qabbrev_tac `t5 = call_env args1 (push_env
-           ((inter t1.locals (inter names (list_delete v l2)))) F (dec_clock t1))`
+           ((inter t1.locals (fmap_to_spt (FINTER names (fmap_list_delete v l2))))) F (dec_clock t1))`
   \\ qabbrev_tac `t4 =
-       call_env args1 (push_env ((inter s.locals names)) F (dec_clock s))`
+       call_env args1 (push_env ((inter s.locals (fmap_to_spt names))) F (dec_clock s))`
   \\ ‘t5 = t4 with stack := t5.stack’ by
    (unabbrev_all_tac
     \\ fs [call_env_def,push_env_def,dec_clock_def,state_rel_def,
@@ -619,10 +607,10 @@ Resume evaluate_compile[Call_returning_no_handler]:
     \\ Cases_on ‘ALOOKUP (ZIP (v,a)) z’ \\ fs []
     \\ ‘¬MEM z v’ by
       (‘MAP FST (ZIP (v,a)) = v’ by metis_tac [MAP_ZIP] \\ fs [ALOOKUP_NONE])
-    \\ simp [lookup_inter_alt, domain_inter, domain_list_delete]
+    \\ simp [lookup_inter_alt, domain_inter]
     \\ rw []
-    \\ qpat_x_assum ‘∀x. _ ∈ domain (list_insert _ _) ⇒ _’ irule
-    \\ simp [domain_list_insert, domain_inter, domain_list_delete])
+    \\ qpat_x_assum ‘∀x. _ ∈ FDOM (fmap_list_insert _ _) ⇒ _’ irule
+    \\ simp [domain_inter])
   \\ Cases_on ‘e’ \\ fs []
   >- (
     strip_tac
@@ -640,14 +628,14 @@ Resume evaluate_compile[Call_returning_no_handler]:
     \\ simp [Once jump_exc_def, AllCaseEqs()] \\ strip_tac \\ gvs []
     \\ rename1 ‘LASTN _ t1.stack = Exc te tn::txs’
     \\ qpat_x_assum ‘∀xs s7. _’
-         (qspecl_then [‘Env (inter t1.locals (inter names (list_delete v l2)))::t1.stack’,
+         (qspecl_then [‘Env (inter t1.locals (fmap_to_spt (FINTER names (fmap_list_delete v l2))))::t1.stack’,
                        ‘s with <|locals := te; stack := txs; handler := tn;
                                  clock := s.clock − 1|>’] mp_tac)
     \\ impl_tac >- simp [jump_exc_push_Env, jump_exc_def]
     \\ strip_tac \\ simp []
     \\ gvs [state_rel_def]
     \\ qspecl_then [‘prog’,‘s with <|locals := fromList args1;
-                      stack := Env (inter s.locals names)::s.stack;
+                      stack := Env (inter s.locals (fmap_to_spt names))::s.stack;
                       clock := s.clock − 1|>’] mp_tac evaluate_stack
     \\ simp [jump_exc_push_Env, jump_exc_def] \\ rw [] \\ simp [])
   \\ Cases_on ‘a’ \\ gvs []
@@ -670,18 +658,18 @@ Resume evaluate_compile[Call_returning_with_handler]:
   \\ rename1 ‘find_code _ _ _ = SOME (args1,prog)’
   \\ Cases_on `cut_env names s.locals` \\ fs []
   \\ fs [cut_env_def] \\ reverse (SRW_TAC [] []) >- (POP_ASSUM MP_TAC \\ fs []
-    \\ fs [SUBSET_DEF,domain_list_insert,domain_inter,
-           domain_delete,domain_list_delete,state_rel_def]
+    \\ fs [SUBSET_DEF,domain_inter,
+           domain_delete,state_rel_def]
     \\ REPEAT STRIP_TAC \\ IMP_RES_TAC get_vars_IMP_domain
     \\ fs [domain_lookup] \\ METIS_TAC [])
   \\ Cases_on ‘ALL_DISTINCT v’ \\ gvs []
   \\ Cases_on ‘s.clock = 0’ \\ gvs []
   >- gvs [state_rel_def, call_env_def, push_env_def, dec_clock_def]
   \\ qabbrev_tac `t5 = call_env args1 (push_env
-           ((inter t1.locals (inter names
-              (union (list_delete v l2) (delete var l6))))) T (dec_clock t1))`
+           ((inter t1.locals (fmap_to_spt (FINTER names
+              (FUNION (fmap_list_delete v l2) (l6 \\ var)))))) T (dec_clock t1))`
   \\ qabbrev_tac `t4 =
-       call_env args1 (push_env ((inter s.locals names)) T (dec_clock s))`
+       call_env args1 (push_env ((inter s.locals (fmap_to_spt names))) T (dec_clock s))`
   \\ ‘t5 = t4 with stack := t5.stack’ by
    (unabbrev_all_tac
     \\ fs [call_env_def,push_env_def,dec_clock_def,state_rel_def,
@@ -709,17 +697,17 @@ Resume evaluate_compile[Call_returning_with_handler]:
     \\ Cases_on ‘ALOOKUP (ZIP (v,a)) z’ \\ fs []
     \\ ‘¬MEM z v’ by
       (‘MAP FST (ZIP (v,a)) = v’ by metis_tac [MAP_ZIP] \\ fs [ALOOKUP_NONE])
-    \\ simp [lookup_inter_alt, domain_inter, domain_list_delete, domain_union]
+    \\ simp [lookup_inter_alt, domain_inter, domain_union]
     \\ rw []
-    \\ qpat_x_assum ‘∀x. _ ∈ domain (list_insert _ _) ⇒ _’ irule
-    \\ simp [domain_list_insert, domain_inter, domain_list_delete, domain_union])
+    \\ qpat_x_assum ‘∀x. _ ∈ FDOM (fmap_list_insert _ _) ⇒ _’ irule
+    \\ simp [domain_inter, domain_union])
   \\ Cases_on ‘e’ \\ fs []
   >- (
     strip_tac
     \\ ‘s.handler = t1.handler ∧ LENGTH s.stack = LENGTH t1.stack’ by
       (qpat_x_assum ‘state_rel s t1 _’ mp_tac \\ simp [state_rel_def])
     \\ qabbrev_tac ‘tenv = inter t1.locals
-                    (inter names (union (list_delete v l2) (delete var l6)))’
+                    (fmap_to_spt (FINTER names (FUNION (fmap_list_delete v l2) (l6 \\ var))))’
     \\ qpat_x_assum ‘∀xs s7. _’
          (qspecl_then [‘t5.stack’, ‘t5 with <|locals := tenv; stack := t1.stack;
                                               handler := t1.handler|>’] mp_tac)
@@ -730,7 +718,7 @@ Resume evaluate_compile[Call_returning_with_handler]:
                  LASTN_LEMMA])
     \\ qpat_x_assum ‘t5 = _’ (fn th => rewrite_tac [GSYM th])
     \\ strip_tac \\ simp []
-    \\ ‘u1.locals = inter s.locals names ∧ u1.stack = s.stack ∧
+    \\ ‘u1.locals = inter s.locals (fmap_to_spt names) ∧ u1.stack = s.stack ∧
         u1.handler = s.handler’ by
       (qpat_x_assum ‘jump_exc t4 = _’ mp_tac
        \\ simp_tac (srw_ss()) [Abbr ‘t4’, call_env_def, push_env_def,
@@ -747,8 +735,7 @@ Resume evaluate_compile[Call_returning_with_handler]:
       >- (
         qpat_x_assum ‘state_rel s t1 _’ mp_tac
         \\ simp [state_rel_def, set_var_def, lookup_insert, Abbr ‘tenv’,
-                 lookup_inter_alt, domain_inter, domain_union, domain_delete,
-                 domain_list_delete, domain_list_insert]
+                 lookup_inter_alt, domain_inter, domain_union, domain_delete]
         \\ rw [] \\ gvs [lookup_inter_alt])
       \\ rpt strip_tac
       \\ ‘jump_exc (set_var var a u1) =
@@ -779,20 +766,20 @@ Finalise evaluate_compile;
 Theorem compile_correct:
    !c s. FST (evaluate (c,s)) <> SOME (Rerr(Rabort Rtype_error)) /\
          FST (evaluate (c,s)) <> NONE ==>
-           evaluate (FST (compile c LN),s) = evaluate (c,s)
+           evaluate (FST (compile c FEMPTY),s) = evaluate (c,s)
 Proof
   REPEAT STRIP_TAC
   \\ (evaluate_compile |> ONCE_REWRITE_RULE [SPLIT_PAIR]
-       |> SIMP_RULE std_ss [] |> Q.SPECL [`c`,`s`,`LN`,`s`]
+       |> SIMP_RULE std_ss [] |> Q.SPECL [`c`,`s`,`FEMPTY`,`s`]
        |> SIMP_RULE std_ss [state_rel_ID] |> MP_TAC)
   \\ fs [] \\ REPEAT STRIP_TAC
   \\ Cases_on `evaluate (c,s)` \\ fs []
-  \\ Cases_on `evaluate (FST (compile c LN),s)` \\ fs []
+  \\ Cases_on `evaluate (FST (compile c FEMPTY),s)` \\ fs []
   \\ SRW_TAC [] [] \\ Cases_on `q` \\ fs []
   \\ IMP_RES_TAC evaluate_locals_LN
   \\ fs [state_rel_def,state_component_equality]
   \\ (Q.ISPECL_THEN [`c`,`s`] mp_tac evaluate_stack)
-  \\ (Q.ISPECL_THEN [`FST (compile c LN)`,`s`]mp_tac evaluate_stack)
+  \\ (Q.ISPECL_THEN [`FST (compile c FEMPTY)`,`s`]mp_tac evaluate_stack)
   \\ fs [] \\ Cases_on `x` \\ fs []
   \\ Cases_on`e`>>fs[] \\ Cases_on`a`>>fs[]
   \\ REPEAT STRIP_TAC \\ fs [] \\ SRW_TAC [] [] \\ fs []

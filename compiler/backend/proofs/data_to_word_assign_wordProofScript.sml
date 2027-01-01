@@ -2904,19 +2904,19 @@ QED
 
 val assign_FP_cmp = SIMP_CONV (srw_ss()) [assign_def]
   ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_cmp fpc))
-       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
+       (args:num list) (names:(num |-> unit) option)):wordLang$prog # num # mlstring option)``;
 
 val assign_FP_top = SIMP_CONV (srw_ss()) [assign_def]
   ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_top fpt))
-       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
+       (args:num list) (names:(num |-> unit) option)):wordLang$prog # num # mlstring option)``;
 
 val assign_FP_bop = SIMP_CONV (srw_ss()) [assign_def]
   ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_bop fpb))
-       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
+       (args:num list) (names:(num |-> unit) option)):wordLang$prog # num # mlstring option)``;
 
 val assign_FP_uop = SIMP_CONV (srw_ss()) [assign_def]
   ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_uop fpu))
-       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
+       (args:num list) (names:(num |-> unit) option)):wordLang$prog # num # mlstring option)``;
 
 Theorem w2w_select_id:
    dimindex (:'a) = 64 ==>

@@ -945,9 +945,9 @@ Definition jump_exc_def:
 End
 
 Definition cut_env_def:
-  cut_env (name_set:num_set) env =
-    if domain name_set SUBSET domain env
-    then SOME (mk_wf (inter env name_set))
+  cut_env (name_set:num |-> unit) env =
+    if FDOM name_set SUBSET domain env
+    then SOME (mk_wf (inter env (fmap_to_spt name_set)))
     else NONE
 End
 

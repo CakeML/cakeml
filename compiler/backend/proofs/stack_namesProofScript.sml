@@ -314,18 +314,18 @@ Proof
 QED
 
 Theorem domain_live_find_name:
-  domain (live_find_name f live) = IMAGE (find_name f) (domain live)
+  FDOM (live_find_name f live) = IMAGE (find_name f) (FDOM live)
 Proof
   simp[live_find_name_def,domain_fromAList,MAP_MAP_o,o_DEF,LAMBDA_PROD,
        EXTENSION,MEM_MAP,EXISTS_PROD,MEM_toAList]
-  \\ simp[domain_lookup]
+  \\ simp[FDOM_FLOOKUP]
 QED
 
 Theorem rename_state_cut_regs:
   BIJ (find_name f) UNIV UNIV ⇒
   rename_state c f s with regs :=
-    DRESTRICT (rename_state c f s).regs (domain (live_find_name f live)) =
-  rename_state c f (s with regs := DRESTRICT s.regs (domain live))
+    DRESTRICT (rename_state c f s).regs (FDOM (live_find_name f live)) =
+  rename_state c f (s with regs := DRESTRICT s.regs (FDOM live))
 Proof
   rw[rename_state_def,domain_live_find_name,state_component_equality]
   \\ irule DRESTRICT_MAP_KEYS_IMAGE \\ fs[BIJ_DEF]
@@ -619,17 +619,17 @@ Proof
       \\ simp[Once evaluate_def, empty_env_rename_state]
       \\ simp[empty_env_def, state_component_equality])
     \\ `rename_state c f s0 with regs :=
-          DRESTRICT (rename_state c f s0).regs (domain (live_find_name f live)) =
-        rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live))`
+          DRESTRICT (rename_state c f s0).regs (FDOM (live_find_name f live)) =
+        rename_state c f (s0 with regs := DRESTRICT s0.regs (FDOM live))`
       by (irule rename_state_cut_regs \\ fs[])
     \\ pop_assum (fn th => rewrite_tac [th] \\ RULE_ASSUM_TAC (REWRITE_RULE [th]))
     \\ `∃res2 t2. evaluate (comp f q1,
-            dec_clock (rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live)))) =
+            dec_clock (rename_state c f (s0 with regs := DRESTRICT s0.regs (FDOM live)))) =
           (res2,t2)`
       by metis_tac[PAIR]
     \\ first_x_assum (qspecl_then [`w1`,`w2`,`comp f q1`] mp_tac) \\ simp[]
     \\ disch_then (qspecl_then [`q1`,
-         `dec_clock (s0 with regs := DRESTRICT s0.regs (domain live))`] mp_tac)
+         `dec_clock (s0 with regs := DRESTRICT s0.regs (FDOM live))`] mp_tac)
     \\ simp[dec_clock_rename_state, dec_clock_def]
     \\ strip_tac \\ rveq \\ strip_tac
     \\ qexists_tac `ck` \\ qexists_tac `s1`
@@ -654,18 +654,18 @@ Proof
       \\ simp[Once evaluate_def, empty_env_rename_state]
       \\ simp[empty_env_def, state_component_equality])
     \\ `rename_state c f s0 with regs :=
-          DRESTRICT (rename_state c f s0).regs (domain (live_find_name f live)) =
-        rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live))`
+          DRESTRICT (rename_state c f s0).regs (FDOM (live_find_name f live)) =
+        rename_state c f (s0 with regs := DRESTRICT s0.regs (FDOM live))`
       by (irule rename_state_cut_regs \\ fs[])
     \\ pop_assum (fn th => rewrite_tac [th] \\ RULE_ASSUM_TAC (REWRITE_RULE [th]))
     \\ `∃res2 t2. evaluate (comp f pq1,
-            dec_clock (rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live)))) =
+            dec_clock (rename_state c f (s0 with regs := DRESTRICT s0.regs (FDOM live)))) =
           (res2,t2)`
       by metis_tac[PAIR]
     \\ first_x_assum (qspecl_then [`comp f pm0`,`pm1`,`comp f pq0`,`comp f pq1`] mp_tac)
     \\ simp[lookup_rename_state_code, dest_Seq_comp]
     \\ disch_then (qspecl_then [`pq1`,
-         `dec_clock (s0 with regs := DRESTRICT s0.regs (domain live))`] mp_tac)
+         `dec_clock (s0 with regs := DRESTRICT s0.regs (FDOM live))`] mp_tac)
     \\ simp[dec_clock_rename_state, dec_clock_def]
     \\ strip_tac \\ rveq \\ strip_tac
     \\ qexists_tac `ck` \\ qexists_tac `s1`
@@ -689,16 +689,16 @@ Proof
       \\ simp[Once evaluate_def, empty_env_rename_state]
       \\ simp[empty_env_def, state_component_equality])
     \\ `rename_state c f s0 with regs :=
-          DRESTRICT (rename_state c f s0).regs (domain (live_find_name f live)) =
-        rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live))`
+          DRESTRICT (rename_state c f s0).regs (FDOM (live_find_name f live)) =
+        rename_state c f (s0 with regs := DRESTRICT s0.regs (FDOM live))`
       by (irule rename_state_cut_regs \\ fs[])
     \\ pop_assum (fn th => rewrite_tac [th] \\ RULE_ASSUM_TAC (REWRITE_RULE [th]))
     \\ `∃res2 t2. evaluate (comp f q1,
-            dec_clock (rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live)))) = (res2,t2)`
+            dec_clock (rename_state c f (s0 with regs := DRESTRICT s0.regs (FDOM live)))) = (res2,t2)`
       by metis_tac[PAIR]
     \\ drule fix_clock_evaluate \\ strip_tac
     \\ first_x_assum (qspec_then `comp f q1` mp_tac) \\ simp[]
-    \\ disch_then (qspecl_then [`q1`,`dec_clock (s0 with regs := DRESTRICT s0.regs (domain live))`] mp_tac)
+    \\ disch_then (qspecl_then [`q1`,`dec_clock (s0 with regs := DRESTRICT s0.regs (FDOM live))`] mp_tac)
     \\ simp[dec_clock_rename_state, dec_clock_def]
     \\ strip_tac \\ rveq \\ strip_tac
     \\ qexists_tac `ck` \\ qexists_tac `s1`
@@ -718,20 +718,20 @@ Proof
     \\ simp[Once evaluate_def, empty_env_rename_state]
     \\ simp[empty_env_def, state_component_equality])
   \\ `rename_state c f s0 with regs :=
-        DRESTRICT (rename_state c f s0).regs (domain (live_find_name f live)) =
-      rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live))`
+        DRESTRICT (rename_state c f s0).regs (FDOM (live_find_name f live)) =
+      rename_state c f (s0 with regs := DRESTRICT s0.regs (FDOM live))`
     by (irule rename_state_cut_regs \\ fs[])
   \\ pop_assum (fn th => rewrite_tac [th] \\ RULE_ASSUM_TAC (REWRITE_RULE [th]))
-  \\ `dec_clock (set_var (find_name f rr1) (Loc rr2 rr3) (rename_state c f (s0 with regs := DRESTRICT s0.regs (domain live)))) =
-   rename_state c f (dec_clock (set_var rr1 (Loc rr2 rr3) (s0 with regs := DRESTRICT s0.regs (domain live))))`
+  \\ `dec_clock (set_var (find_name f rr1) (Loc rr2 rr3) (rename_state c f (s0 with regs := DRESTRICT s0.regs (FDOM live)))) =
+   rename_state c f (dec_clock (set_var rr1 (Loc rr2 rr3) (s0 with regs := DRESTRICT s0.regs (FDOM live))))`
     by metis_tac[set_var_find_name, dec_clock_rename_state]
   \\ pop_assum (fn th => fs[th])
   \\ `∃res2 t2. evaluate (comp f q1,
-        rename_state c f (dec_clock (set_var rr1 (Loc rr2 rr3) (s0 with regs := DRESTRICT s0.regs (domain live))))) = (res2,t2)`
+        rename_state c f (dec_clock (set_var rr1 (Loc rr2 rr3) (s0 with regs := DRESTRICT s0.regs (FDOM live))))) = (res2,t2)`
     by metis_tac[PAIR]
   \\ first_x_assum (qspec_then `comp f q1` mp_tac)
   \\ simp[find_code_rename_state_domsub]
-  \\ disch_then (qspecl_then [`q1`,`dec_clock (set_var rr1 (Loc rr2 rr3) (s0 with regs := DRESTRICT s0.regs (domain live)))`] mp_tac)
+  \\ disch_then (qspecl_then [`q1`,`dec_clock (set_var rr1 (Loc rr2 rr3) (s0 with regs := DRESTRICT s0.regs (FDOM live)))`] mp_tac)
   \\ simp[dec_clock_def, set_var_def]
   \\ strip_tac \\ rveq
   \\ drule fix_clock_evaluate \\ strip_tac

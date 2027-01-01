@@ -486,7 +486,7 @@ End
 Definition DivCode_def:
   DivCode l1 l2 n1 n2 n3 n4 n5 =
     MustTerminate
-      (Seq (Call (SOME ([n1],(LS (),LN),Skip,l1,l2)) (SOME div_location) [n3;n4;n5] NONE)
+      (Seq (Call (SOME ([n1],(FEMPTY |+ (0,()),FEMPTY),Skip,l1,l2)) (SOME div_location) [n3;n4;n5] NONE)
            (Assign n2 (Lookup (Temp 28w))))
 End
 
@@ -505,15 +505,15 @@ Definition compile_def:
   (compile bits n l i cs Continue = (Call NONE (SOME n) [0] NONE,l,i,cs)) /\
   (compile bits n l i cs (Rec save_regs names) =
      (LoadRegs save_regs
-       (Call (SOME ([1],(LS (),list_insert (MAP (\n.n+2) save_regs) LN),
+       (Call (SOME ([1],(FEMPTY |+ (0,()),fmap_list_insert (MAP (\n.n+2) save_regs) FEMPTY),
           SaveRegs save_regs,n,l)) (SOME n) [] NONE),l+1,i,cs)) /\
   (compile bits n l i cs (Loop rec_calls vs body) =
      case has_compiled body cs of
      | INL existing_index =>
-         (Call (SOME ([i],(LS (),LN),Skip,n,l)) (SOME existing_index) [] NONE,l+1,i+1,cs)
+         (Call (SOME ([i],(FEMPTY |+ (0,()),FEMPTY),Skip,n,l)) (SOME existing_index) [] NONE,l+1,i+1,cs)
      | INR new_index =>
          let (new_code,a,b,cs) = compile bits new_index 2 1 (code_acc_next cs) body in
-           (Call (SOME ([i],(LS (),LN),Skip,n,l)) (SOME new_index) [] NONE,l+1,i+1,
+           (Call (SOME ([i],(FEMPTY |+ (0,()),FEMPTY),Skip,n,l)) (SOME new_index) [] NONE,l+1,i+1,
             install (body,new_index,new_code) cs)) /\
   (compile bits n l i cs (LoopBody b) = compile bits n l i cs b) /\
   (compile bits n l i cs (Seq p1 p2) =

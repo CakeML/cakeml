@@ -5468,7 +5468,7 @@ Theorem alloc_correct[local]:
       arch_width_bits aw = dimindex (:'a) ==>
     ?ck l2.
        evaluate
-          (Call (SOME (Skip,0,n',m)) (INL gc_stub_location) NONE (insert 1 () LN),
+          (Call (SOME (Skip,0,n',m)) (INL gc_stub_location) NONE (FEMPTY |+ (1,())),
            s with
            <| use_store := T; use_stack := T; use_alloc := F;
               use_alloc := F; clock := s.clock + ck; regs := l; gc_fun := anything;
@@ -5480,11 +5480,11 @@ Theorem alloc_correct[local]:
               regs := l2; gc_fun := anything|>) /\ t.regs SUBMAP l2
 Proof
   `find_code (INL gc_stub_location) (l \\ 0) (fromAList (compile aw c (toAList s.code))) =
-      SOME (Seq (word_gc_code aw c) (Return 0 LN))` by
+      SOME (Seq (word_gc_code aw c) (Return 0 FEMPTY))` by
      simp[find_code_def,lookup_fromAList,compile_def,ALOOKUP_APPEND,stubs_def]
   \\ tac \\ fs [] \\ strip_tac
   \\ mp_tac (Q.GENL [`conf`,`l`,`ret`] alloc_correct_lemma) \\ fs []
-  \\ disch_then (qspecl_then [`c`,`DRESTRICT l (domain (insert 1 () LN)) |+ (0,Loc n' m)`] mp_tac)
+  \\ disch_then (qspecl_then [`c`,`DRESTRICT l (FDOM (FEMPTY |+ (1,()))) |+ (0,Loc n' m)`] mp_tac)
   \\ fs [FLOOKUP_UPDATE,FLOOKUP_DRESTRICT] \\ strip_tac
   \\ qexists_tac `ck+1` \\ fs []
   \\ Cases_on `r` \\ fs [state_component_equality]
@@ -5660,7 +5660,7 @@ Proof
 QED
 
 Theorem domain_store_consts_live[local]:
-  x ∈ domain (store_consts_live t2) ⇔ 0 < x ∧ x ≤ t2
+  x ∈ FDOM (store_consts_live t2) ⇔ 0 < x ∧ x ≤ t2
 Proof
   rw[store_consts_live_def,domain_fromAList,MAP_GENLIST,MEM_GENLIST]
   \\ eq_tac \\ rw[] \\ qexists_tac `x - 1` \\ simp[]
@@ -5775,8 +5775,8 @@ Proof
     \\ IF_CASES_TAC >- simp[]
     \\ strip_tac
     \\ `3 < t2` by decide_tac
-    \\ `1 ∈ domain (store_consts_live t2) ∧ 2 ∈ domain (store_consts_live t2) ∧
-        3 ∈ domain (store_consts_live t2) ∧ t2 ∈ domain (store_consts_live t2)`
+    \\ `1 ∈ FDOM (store_consts_live t2) ∧ 2 ∈ FDOM (store_consts_live t2) ∧
+        3 ∈ FDOM (store_consts_live t2) ∧ t2 ∈ FDOM (store_consts_live t2)`
          by (simp[domain_store_consts_live] \\ decide_tac)
     \\ fs [evaluate_def,store_const_sem_def,get_var_def,AllCaseEqs(),
            check_store_consts_opt_def,FLOOKUP_UPDATE,FLOOKUP_DRESTRICT]
@@ -6021,9 +6021,9 @@ Proof
     \\ rw[evaluate_def,get_var_def,find_code_def]
     \\ first_x_assum(qspecl_then[`c`,`aw`]strip_assume_tac) \\ fs[]
     \\ fs[PULL_FORALL,dec_clock_def]
-    \\ `DRESTRICT s.regs (domain live) ⊑ DRESTRICT regs (domain live)`
+    \\ `DRESTRICT s.regs (FDOM live) ⊑ DRESTRICT regs (FDOM live)`
          by (irule SUBMAP_DRESTRICT_MONOTONE \\ simp[])
-    \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live)`]mp_tac)
+    \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (FDOM live)`]mp_tac)
     \\ match_mp_tac IMP_IMP \\ conj_tac
     \\ TRY (srw_tac[][] \\ res_tac \\ full_simp_tac(srw_ss())[] \\ NO_TAC)
     \\ strip_tac \\ full_simp_tac(srw_ss())[]
@@ -6050,9 +6050,9 @@ Proof
        \\ rfs [] \\ fs [] \\ qpat_x_assum `[] = _` (assume_tac o GSYM) \\ fs [])
      \\ fs [CaseEq"option",pair_case_eq,CaseEq"bool"] \\ rveq \\ fs [dec_clock_def]
      \\ rename [`comp m4 m5 p0 = (q2,m6)`]
-     \\ `DRESTRICT s.regs (domain live) ⊑ DRESTRICT regs (domain live)`
+     \\ `DRESTRICT s.regs (FDOM live) ⊑ DRESTRICT regs (FDOM live)`
           by (irule SUBMAP_DRESTRICT_MONOTONE \\ simp[])
-     \\ last_x_assum (qspecl_then [`m5`,`m4`,`c`,`DRESTRICT regs (domain live)`] mp_tac) \\ fs []
+     \\ last_x_assum (qspecl_then [`m5`,`m4`,`c`,`DRESTRICT regs (FDOM live)`] mp_tac) \\ fs []
      \\ impl_tac THEN1 (res_tac \\ fs [alloc_arg_def] \\ rw [] \\ res_tac)
      \\ strip_tac \\ fs [] \\ qexists_tac `ck` \\ fs []
      \\ fs [state_component_equality] )
@@ -6073,9 +6073,9 @@ Proof
       THEN1 (qexists_tac `0` \\ full_simp_tac(srw_ss())[empty_env_def,state_component_equality])
       THEN1 (qexists_tac `0` \\ full_simp_tac(srw_ss())[empty_env_def,state_component_equality])
       \\ full_simp_tac(srw_ss())[dec_clock_def]
-      \\ `DRESTRICT s.regs (domain live) ⊑ DRESTRICT regs (domain live)`
+      \\ `DRESTRICT s.regs (FDOM live) ⊑ DRESTRICT regs (FDOM live)`
            by (irule SUBMAP_DRESTRICT_MONOTONE \\ simp[])
-      \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live)`]mp_tac)
+      \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (FDOM live)`]mp_tac)
       \\ match_mp_tac IMP_IMP \\ conj_tac
       \\ TRY (srw_tac[][] \\ res_tac \\ full_simp_tac(srw_ss())[] \\ NO_TAC) \\ strip_tac \\ full_simp_tac(srw_ss())[]
       \\ `ck + s.clock - 1 = ck + (s.clock - 1)` by decide_tac
@@ -6089,9 +6089,9 @@ Proof
     by (
       simp[GSYM SUBMAP_DOMSUB_gen]
       \\ metis_tac[SUBMAP_TRANS,SUBMAP_DOMSUB] )
-    \\ `DRESTRICT s.regs (domain live) ⊑ DRESTRICT regs (domain live)`
+    \\ `DRESTRICT s.regs (FDOM live) ⊑ DRESTRICT regs (FDOM live)`
     by (irule SUBMAP_DRESTRICT_MONOTONE \\ simp[])
-    \\ `DRESTRICT s.regs (domain live) \\ z1 ⊑ DRESTRICT regs (domain live) \\ z1`
+    \\ `DRESTRICT s.regs (FDOM live) \\ z1 ⊑ DRESTRICT regs (FDOM live) \\ z1`
     by (
       simp[GSYM SUBMAP_DOMSUB_gen]
       \\ metis_tac[SUBMAP_TRANS,SUBMAP_DOMSUB] )
@@ -6105,7 +6105,7 @@ Proof
       \\ TRY pairarg_tac \\ full_simp_tac(srw_ss())[evaluate_def]
       \\ qexists_tac `0` \\ full_simp_tac(srw_ss())[]
       \\ fs[empty_env_def,state_component_equality])
-    \\ Cases_on `evaluate (x,dec_clock (set_var z1 (Loc z2 z3) (s with regs := DRESTRICT s.regs (domain live))))`
+    \\ Cases_on `evaluate (x,dec_clock (set_var z1 (Loc z2 z3) (s with regs := DRESTRICT s.regs (FDOM live))))`
     \\ Cases_on `q` \\ full_simp_tac(srw_ss())[]
     \\ Cases_on `x'` \\ full_simp_tac(srw_ss())[] \\ srw_tac[][]
     \\ TRY (
@@ -6114,7 +6114,7 @@ Proof
       every_case_tac \\ full_simp_tac(srw_ss())[] \\ TRY pairarg_tac
       \\ full_simp_tac(srw_ss())[evaluate_def,dec_clock_def,set_var_def]
       \\ qpat_abbrev_tac`pp = (z1,_)`
-      \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live) |+ pp`]mp_tac)
+      \\ first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (FDOM live) |+ pp`]mp_tac)
       \\ match_mp_tac IMP_IMP \\ conj_tac
       \\ TRY (srw_tac[][] \\ res_tac \\ full_simp_tac(srw_ss())[]
         \\ qunabbrev_tac`pp`
@@ -6127,7 +6127,7 @@ Proof
       \\ NO_TAC))
     THEN1
      (Cases_on `w = Loc z2 z3` \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
-      \\ last_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live) |+ (z1,Loc z2 z3) `]mp_tac)
+      \\ last_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (FDOM live) |+ (z1,Loc z2 z3) `]mp_tac)
       \\ impl_tac
       >- (
         imp_res_tac evaluate_consts \\ fs[]
@@ -6171,7 +6171,7 @@ Proof
     \\ Cases_on `handler` \\ full_simp_tac(srw_ss())[]
     \\ full_simp_tac(srw_ss())[evaluate_def,dec_clock_def,set_var_def]
     THEN1
-     (first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live) |+ (z1,Loc z2 z3)`]mp_tac)
+     (first_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (FDOM live) |+ (z1,Loc z2 z3)`]mp_tac)
       \\ impl_tac
       >- (
         imp_res_tac evaluate_consts \\ full_simp_tac(srw_ss())[]
@@ -6188,7 +6188,7 @@ Proof
     \\ pairarg_tac \\ full_simp_tac(srw_ss())[]
     \\ full_simp_tac(srw_ss())[evaluate_def,dec_clock_def,set_var_def]
     \\ Cases_on `w = Loc x'1 x'2` \\ srw_tac[][] \\ full_simp_tac(srw_ss())[]
-    \\ last_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (domain live) |+ (z1,Loc z2 z3)`]mp_tac)
+    \\ last_x_assum (qspecl_then[`n1`,`m1`,`c`,`DRESTRICT regs (FDOM live) |+ (z1,Loc z2 z3)`]mp_tac)
     \\ impl_tac
     >- (
       imp_res_tac evaluate_consts \\ full_simp_tac(srw_ss())[]

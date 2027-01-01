@@ -18,8 +18,9 @@ sig
 
   (* teach the translator to implement finite maps with :num (add_num_fmap) or
      :int (add_int_fmap) as the key type using sptrees. The supported operations
-     are FEMPTY, FLOOKUP, fmap_update, \\, FUNION, mlmap$fdiff_fdom, and
-     fmap_to_sorted_alist num_cmp or fmap_to_sorted_alist int_cmp. A map
+     are FEMPTY, FLOOKUP, fmap_update, \\, FUNION, FINTER, mlmap$fdiff_fdom,
+     fmap_to_sorted_alist num_cmp or fmap_to_sorted_alist int_cmp, and, for
+     key type :num only, fmap_to_spt, which is the identity function. A map
      with key type :int is represented as a pair of sptrees: one for the keys
      that are at least 0, and one for the negated negative keys. Equality tests
      on such maps are supported if the type of the values supports them.

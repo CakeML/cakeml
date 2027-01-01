@@ -62,8 +62,8 @@ End
 
 (* the reserved registers k, k+1 and k+2 are live everywhere *)
 Definition add_reserved_def:
-  add_reserved k (live:num_set) =
-    insert k () (insert (k+1) () (insert (k+2) () live))
+  add_reserved k (live:num |-> unit) =
+    live |+ (k+2,()) |+ (k+1,()) |+ (k,())
 End
 
 Definition single_stack_alloc_def:
@@ -71,7 +71,7 @@ Definition single_stack_alloc_def:
     if jump
     then
       Seq (Inst (Arith (Binop Sub k k (Imm (word_offset aw n)))))
-          (JumpLower k (k+1) stack_err_lab LN)
+          (JumpLower k (k+1) stack_err_lab FEMPTY)
     else
        Seq (Inst (Arith (Binop Sub k k (Imm (word_offset aw n)))))
           (If Lower k (Reg (k+1)) (Halt 2w) Skip)
@@ -393,7 +393,7 @@ End
 Definition init_stubs_def:
   init_stubs aw jump off gen_gc max_heap malloc_heap k start =
     [(0n,Seq (init_prog aw jump off gen_gc max_heap malloc_heap k)
-           (Call NONE (INL start) NONE (add_reserved k (insert 0 () LN))),
+           (Call NONE (INL start) NONE (add_reserved k (FEMPTY |+ (0,())))),
         Metadata (implode "_Init") [Stub]);
      (1n,Halt 0w, Metadata (implode "_Halt0") [Stub]);
      (2n,Halt 2w, Metadata (implode "_Halt2") [Stub])]
