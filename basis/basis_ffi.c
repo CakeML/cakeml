@@ -944,11 +944,18 @@ static void cml_init_memory(void) {
   const size_t mib = 1024 * 1024;
   size_t heap_size = cml_memory_size("CML_HEAP_SIZE", 1024 * mib);
   size_t stack_size = cml_memory_size("CML_STACK_SIZE", 1024 * mib);
-  size_t heap_min = cml_memory_size("CML_HEAP_MIN", 16 * mib);
-  size_t heap_max = cml_memory_size("CML_HEAP_MAX", SIZE_MAX);
+  size_t heap_min = cml_memory_size("CML_HEAP_MIN", 0); /* 0 if not given */
+  size_t heap_max = cml_memory_size("CML_HEAP_MAX", 0);
   if (heap_size > SIZE_MAX - stack_size) {
     cml_runtime_error(0, "heap and stack size overflow");
   }
+  if (heap_max != 0 && heap_max < heap_min) {
+    cml_runtime_error(0, "CML_HEAP_MAX is smaller than CML_HEAP_MIN");
+  }
+  if (heap_max == 0) heap_max = SIZE_MAX;
+  if (heap_min == 0) heap_min = 16 * mib;
+  /* Only the default minimum can still be above the maximum. */
+  if (heap_min > heap_max) heap_min = heap_max;
 
   /**
    *  CakeML and its default assembly wrapper expects the following memory layout:

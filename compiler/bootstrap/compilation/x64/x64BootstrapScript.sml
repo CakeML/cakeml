@@ -20,6 +20,9 @@ Definition init_conf_def:
                             initial_inline_factor := 0; val_approx_spt := LN |>;
        bvl_conf    := bvl_to_bvi$default_config with
                         <| inline_size_limit := 3; exp_cut := 200 |>;
+       data_conf   :=
+        (x64_config$x64_backend_config.data_conf with
+           malloc_heap := T);
        word_to_word_conf :=
         (x64_config$x64_backend_config.word_to_word_conf with
            reg_alg := 0) |>

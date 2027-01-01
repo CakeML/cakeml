@@ -169,9 +169,7 @@ space and 512 MiB of stack space by invoking it as follows:
 
 Observe that these variables `CML_HEAP_SIZE` and `CML_STACK_SIZE` are
 supplied to the _compiled_ CakeML program `fac.cake` rather than the
-CakeML compiler. Note that, since the CakeML compiler is just another
-CakeML program, the values of these environment variables also affect
-the compiler's execution.
+CakeML compiler.
 
 Both variables accept positive decimal numbers of mebibytes (1024 * 1024
 bytes). To change the compiled-in default, adjust the default returned by
@@ -180,15 +178,20 @@ bytes). To change the compiled-in default, adjust the default returned by
 Alternatively, a program can be compiled with `--malloc_heap=true`
 (together with `--gc=simple`). Such a program allocates its heap with
 `malloc`. Each of the two heap halves starts at `CML_HEAP_MIN` mebibytes
-(default 16) and is resized after a full GC: it doubles when the heap is
-more than about 80% full, but never beyond `CML_HEAP_MAX` mebibytes
-(default unlimited), and it halves when the heap is at most 1/8 full, but
-never below `CML_HEAP_MIN`. In this mode, `CML_HEAP_SIZE` only adds to
-the stack space. Note that there is no proof that a program compiled
-this way stays within its memory limits.
+(default 16, or `CML_HEAP_MAX` if that is smaller) and is resized after a
+full GC: it doubles when the heap is more than about 80% full, but never
+beyond `CML_HEAP_MAX` mebibytes (default unlimited), and it halves when
+the heap is at most 1/8 full, but never below `CML_HEAP_MIN`. It is an
+error to set `CML_HEAP_MAX` below `CML_HEAP_MIN`. In this mode,
+`CML_HEAP_SIZE` only adds to the stack space. Note that there is no proof
+that a program compiled this way stays within its memory limits.
 
     $ rm -f fac.cake ; export CAKEFLAGS='--gc=simple --malloc_heap=true' ; make fac.cake
     $ export CML_HEAP_MIN=64 ; export CML_HEAP_MAX=4096 ; ./fac.cake 50
+
+The CakeML compiler is itself a CakeML program that is compiled this way
+for x64 and ARMv8, so `CML_HEAP_MIN`, `CML_HEAP_MAX` and `CML_STACK_SIZE`
+also affect the compiler's execution.
 
 Huge pages on Linux
 -------------------
