@@ -1,6 +1,7 @@
 ARCH = x64
-CAKE_BIN = $(CAKEMLDIR)/developers/bin/cake
-INCLUDES = $(CAKEMLDIR)/unverified/sexpr-bootstrap/export
+CAKE_BIN = $(CAKEMLDIR)/compiler/bootstrap/compilation/x64/cake
+INCLUDES = $(CAKEMLDIR)/unverified/sexpr-bootstrap/export \
+           $(CAKEMLDIR)/compiler/bootstrap/compilation/x64
 all: $(DEFAULT_TARGETS) README.md cake-unverified-$(ARCH).tar.gz
 .PHONY: all
 

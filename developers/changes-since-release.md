@@ -69,6 +69,8 @@ Finite maps with key type `num` or `int` are now implemented using sptrees: call
 
 -Wall -Wextra -Werror -Wno-unused-parameter have been added to CFLAGS, which are now also used more.
 
+The build no longer downloads a released CakeML compiler (`developers/bin` is gone); it uses the one built in `compiler/bootstrap/compilation/x64`.
+
 The bootstrap translation of the type inferencer (`inferProg`) translates `constrain_op` from its case form, which cuts that theory's build time from about 22 to 9 minutes.
 
 ## Proof engineering and tooling

@@ -17,17 +17,13 @@ CFLAGS+=-O2
 CFLAGS+=-Wall -Wextra -Werror -Wno-unused-parameter
 LDLIBS+=-lm
 
-ARCH=x64
-
-lib/cake.S:
+lib/cake.S: ../../bootstrap/compilation/x64/cake.S
 	@mkdir -p $(@D)
-	@if [ ! -f "../../bootstrap/compilation/x64/$(@F)" ] ; then $(MAKE) download ; else cp ../../bootstrap/compilation/x64/$(@F) $@ ; fi
+	cp $< $@
 
-download:
-	@echo "$(red)Could not find \`cake.S\`. Downloading the latest version from CakeML's GitHub releases.$(reset)"
-	curl -LO https://github.com/CakeML/cakeml/releases/latest/download/cake-$(ARCH).tar.gz
-	@tar -zxf cake-$(ARCH).tar.gz -C lib --strip-components 1 cake-$(ARCH)/cake.S
-	@rm cake-$(ARCH).tar.gz
+../../bootstrap/compilation/x64/cake.S:
+	@echo "Missing $@: build it by running Holmake in compiler/bootstrap/compilation/x64"
+	@exit 1
 
 lib/cake: lib/cake.S ../../../basis/basis_ffi.c
 	@mkdir -p $(@D)
