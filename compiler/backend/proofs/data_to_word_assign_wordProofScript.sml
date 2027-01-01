@@ -57,7 +57,8 @@ val state_rel_def = data_to_word_gcProofTheory.state_rel_def;
 val do_app = LIST_CONJ [do_app_def,do_app_aux_def,do_space_def,
   data_spaceTheory.op_space_req_def,
   dataLangTheory.op_space_reset_def,
-  do_stack_def,stack_consumed_def];
+  do_int_op_def,do_block_op_def,do_glob_op_def,
+  do_mem_op_def,do_thunk_op_def,do_ffi_def];
 
 val eval_tac = fs [wordSemTheory.evaluate_def,
   wordSemTheory.word_exp_def, wordSemTheory.set_var_def, set_var_def,
@@ -78,7 +79,7 @@ val get_var_get_real_addr_lemma =
                      get_real_addr_lemma)
 
 Theorem evaluate_LoadWord64:
-   memory_rel c be ts refs sp t.store t.memory t.mdomain ((Word64 w,v)::vars) ∧
+   memory_rel c be refs sp t.store t.memory t.mdomain ((Word64 w,v)::vars) ∧
    shift_length c < dimindex(:α) ∧ dimindex(:α) = 64 ∧
    get_var src (t:('a,'c,'ffi) state) = SOME v
    ==>
@@ -98,7 +99,7 @@ Proof
 QED
 
 Theorem evaluate_WriteWord64:
-   memory_rel c be ts refs sp t.store t.memory t.mdomain
+   memory_rel c be refs sp t.store t.memory t.mdomain
      (join_env_locals sl t.locals ++ vars) ∧
    get_var src (t:('a,'c,'ffi) state) = SOME (Word w) ∧
    shift_length c < dimindex(:α) ∧
@@ -111,7 +112,7 @@ Theorem evaluate_WriteWord64:
      evaluate (WriteWord64 c header dest src,t) =
        (NONE, t with <| store := t.store |+ (NextFree, nf);
                         memory := m'; locals := locals'|>) ∧
-     memory_rel c be ts refs (sp-2) (t.store |+ (NextFree, nf)) m' t.mdomain
+     memory_rel c be refs (sp-2) (t.store |+ (NextFree, nf)) m' t.mdomain
        (join_env_locals (insert dest (Word64 (w2w w)) sl) locals' ++ vars) ∧
      (∀n. IS_SOME (lookup n sl) ⇒ IS_SOME (lookup (adjust_var n) locals')) ∧
      IS_SOME (lookup (adjust_var dest) locals') ∧
@@ -144,8 +145,8 @@ Proof
   \\ match_mp_tac memory_rel_insert
   \\ fs[inter_insert_ODD_adjust_set_alt]
   \\ rw[] \\ fs[make_ptr_def,shift_def] \\ rfs[]
-  \\ qmatch_abbrev_tac`memory_rel c be ts refs sp' st' m' md vars'`
-  \\ qmatch_assum_abbrev_tac`memory_rel c be ts refs sp' st' m'' md vars'`
+  \\ qmatch_abbrev_tac`memory_rel c be refs sp' st' m' md vars'`
+  \\ qmatch_assum_abbrev_tac`memory_rel c be refs sp' st' m'' md vars'`
   \\ `m' = m''` suffices_by simp[]
   \\ simp[Abbr`m'`,Abbr`m''`,FUN_EQ_THM,APPLY_UPDATE_THM]
   \\ rw[] \\ fs[]
@@ -155,7 +156,7 @@ Proof
 QED
 
 Theorem evaluate_WriteWord64_on_32:
-   memory_rel c be ts refs sp t.store t.memory t.mdomain
+   memory_rel c be refs sp t.store t.memory t.mdomain
      (join_env_locals sl t.locals ++ vars) ∧
    get_var src1 (t:('a,'c,'ffi) state) = SOME (Word ((31 >< 0) w)) ∧
    get_var src2 (t:('a,'c,'ffi) state) = SOME (Word ((63 >< 32) w)) ∧
@@ -169,7 +170,7 @@ Theorem evaluate_WriteWord64_on_32:
      evaluate (WriteWord64_on_32 c header dest src1 src2,t) =
        (NONE, t with <| store := t.store |+ (NextFree, nf);
                         memory := m'; locals := locals'|>) ∧
-     memory_rel c be ts refs (sp-3) (t.store |+ (NextFree, nf)) m' t.mdomain
+     memory_rel c be refs (sp-3) (t.store |+ (NextFree, nf)) m' t.mdomain
        (join_env_locals (insert dest (Word64 w) sl) locals' ++ vars) ∧
      (∀n. IS_SOME (lookup n sl) ⇒ IS_SOME (lookup (adjust_var n) locals')) ∧
      IS_SOME (lookup (adjust_var dest) locals') ∧
@@ -208,8 +209,8 @@ Proof
   \\ match_mp_tac memory_rel_insert
   \\ fs[inter_insert_ODD_adjust_set_alt]
   \\ rw[] \\ fs[make_ptr_def,shift_def] \\ rfs[]
-  \\ qmatch_abbrev_tac`memory_rel c be ts refs sp' st' m' md vars'`
-  \\ qmatch_assum_abbrev_tac`memory_rel c be ts refs sp' st' m'' md vars'`
+  \\ qmatch_abbrev_tac`memory_rel c be refs sp' st' m' md vars'`
+  \\ qmatch_assum_abbrev_tac`memory_rel c be refs sp' st' m'' md vars'`
   \\ `m' = m''` suffices_by simp[]
   \\ simp[Abbr`m'`,Abbr`m''`,FUN_EQ_THM,APPLY_UPDATE_THM]
   \\ rw[] \\ fs[]
@@ -225,7 +226,7 @@ Proof
 QED
 
 Theorem evaluate_WriteWord64_on_32_num:
-   memory_rel c be ts refs sp t.store t.memory t.mdomain
+   memory_rel c be refs sp t.store t.memory t.mdomain
      (join_env_locals sl t.locals ++ vars) ∧
    get_var src1 (t:('a,'c,'ffi) state) = SOME (Word w1) ∧
    get_var src2 (t:('a,'c,'ffi) state) = SOME (Word w2) ∧
@@ -239,7 +240,7 @@ Theorem evaluate_WriteWord64_on_32_num:
      evaluate (WriteWord64_on_32 c header dest src2 src1,t) =
        (NONE, t with <| store := t.store |+ (NextFree, nf);
                         memory := m'; locals := locals'|>) ∧
-     memory_rel c be ts refs (sp-3) (t.store |+ (NextFree, nf)) m' t.mdomain
+     memory_rel c be refs (sp-3) (t.store |+ (NextFree, nf)) m' t.mdomain
        (join_env_locals (insert dest (Number (&(w2n w2 * dimword (:'a) + w2n w1))) sl) locals' ++ vars) ∧
      (∀n. IS_SOME (lookup n sl) ⇒ IS_SOME (lookup (adjust_var n) locals')) ∧
      IS_SOME (lookup (adjust_var dest) locals') ∧
@@ -290,8 +291,8 @@ Proof
   \\ match_mp_tac memory_rel_insert
   \\ fs[inter_insert_ODD_adjust_set_alt]
   \\ rw[] \\ fs[make_ptr_def,shift_def] \\ rfs[]
-  \\ qmatch_abbrev_tac`memory_rel c be ts refs sp' st' m' md vars'`
-  \\ qmatch_assum_abbrev_tac`memory_rel c be ts refs sp' st' m'' md vars'`
+  \\ qmatch_abbrev_tac`memory_rel c be refs sp' st' m' md vars'`
+  \\ qmatch_assum_abbrev_tac`memory_rel c be refs sp' st' m'' md vars'`
   \\ `m' = m''` suffices_by simp[]
   \\ simp[Abbr`m'`,Abbr`m''`,FUN_EQ_THM,APPLY_UPDATE_THM]
   \\ rw[] \\ fs[]
@@ -302,7 +303,7 @@ Proof
 QED
 
 Theorem evaluate_WriteWord32_bignum:
-   memory_rel c be ts refs sp t.store t.memory t.mdomain
+   memory_rel c be refs sp t.store t.memory t.mdomain
      (join_env_locals sl t.locals ++ vars) ∧
    get_var src (t:('a,'c,'ffi) state) = SOME (Word w) ∧
    shift_length c < dimindex(:α) ∧
@@ -315,7 +316,7 @@ Theorem evaluate_WriteWord32_bignum:
    ∃nf m' locals' v.
      evaluate (WriteWord32_on_32 c header dest src,t) = (NONE, t with
        <| store := t.store |+ (NextFree, nf); memory := m'; locals := locals'|>) ∧
-     memory_rel c be ts refs (sp-2) (t.store |+ (NextFree, nf)) m' t.mdomain
+     memory_rel c be refs (sp-2) (t.store |+ (NextFree, nf)) m' t.mdomain
        (join_env_locals (insert dest (Number (&w2n w)) sl) locals' ++ vars) ∧
      (∀n. IS_SOME (lookup n sl) ⇒ IS_SOME (lookup (adjust_var n) locals')) ∧
      IS_SOME (lookup (adjust_var dest) locals') ∧
@@ -357,8 +358,8 @@ Proof
   \\ match_mp_tac memory_rel_insert
   \\ fs[inter_insert_ODD_adjust_set_alt]
   \\ rw[] \\ fs[make_ptr_def,shift_def] \\ rfs[]
-  \\ qmatch_abbrev_tac`memory_rel c be ts refs sp' st' m' md vars'`
-  \\ qmatch_assum_abbrev_tac`memory_rel c be ts refs sp' st' m'' md vars'`
+  \\ qmatch_abbrev_tac`memory_rel c be refs sp' st' m' md vars'`
+  \\ qmatch_assum_abbrev_tac`memory_rel c be refs sp' st' m'' md vars'`
   \\ `m' = m''` suffices_by simp[]
   \\ simp[Abbr`m'`,Abbr`m''`,FUN_EQ_THM,APPLY_UPDATE_THM]
   \\ rw[] \\ fs[]
@@ -368,7 +369,7 @@ Proof
 QED
 
 Theorem evaluate_WriteWord64_bignum:
-   memory_rel c be ts refs sp t.store t.memory t.mdomain
+   memory_rel c be refs sp t.store t.memory t.mdomain
      (join_env_locals sl t.locals ++ vars) ∧
    get_var src (t:('a,'c,'ffi) state) = SOME (Word w) ∧
    shift_length c < dimindex(:α) ∧
@@ -381,7 +382,7 @@ Theorem evaluate_WriteWord64_bignum:
    ∃nf m' locals' v.
      evaluate (WriteWord64 c header dest src,t) = (NONE, t with
        <| store := t.store |+ (NextFree, nf); memory := m'; locals := locals'|>) ∧
-     memory_rel c be ts refs (sp-2) (t.store |+ (NextFree, nf)) m' t.mdomain
+     memory_rel c be refs (sp-2) (t.store |+ (NextFree, nf)) m' t.mdomain
        (join_env_locals (insert dest (Number (&w2n w)) sl) locals' ++ vars) ∧
      (∀n. IS_SOME (lookup n sl) ⇒ IS_SOME (lookup (adjust_var n) locals')) ∧
      IS_SOME (lookup (adjust_var dest) locals') ∧
@@ -423,8 +424,8 @@ Proof
   \\ match_mp_tac memory_rel_insert
   \\ fs[inter_insert_ODD_adjust_set_alt]
   \\ rw[] \\ fs[make_ptr_def,shift_def] \\ rfs[]
-  \\ qmatch_abbrev_tac`memory_rel c be ts refs sp' st' m' md vars'`
-  \\ qmatch_assum_abbrev_tac`memory_rel c be ts refs sp' st' m'' md vars'`
+  \\ qmatch_abbrev_tac`memory_rel c be refs sp' st' m' md vars'`
+  \\ qmatch_assum_abbrev_tac`memory_rel c be refs sp' st' m'' md vars'`
   \\ `m' = m''` suffices_by simp[]
   \\ simp[Abbr`m'`,Abbr`m''`,FUN_EQ_THM,APPLY_UPDATE_THM]
   \\ rw[] \\ fs[]
@@ -434,7 +435,7 @@ Proof
 QED
 
 Theorem evaluate_LoadBignum:
-   memory_rel c be ts refs sp t.store t.memory t.mdomain ((Number i,v)::vars) ∧
+   memory_rel c be refs sp t.store t.memory t.mdomain ((Number i,v)::vars) ∧
    ¬small_int (dimindex (:α)) i ∧ good_dimindex (:α) ∧ shift_length c < dimindex (:α) ∧
    get_var src (t:(α,'c,'ffi) state) = SOME v ∧ header ≠ w1
    ⇒
@@ -456,13 +457,6 @@ QED
 
 val evaluate_Assign =
   SIMP_CONV(srw_ss())[wordSemTheory.evaluate_def]``evaluate (Assign _ _, _)``
-
-Theorem consume_space_stack_max:
-  consume_space a x = SOME s ⇒ x.stack_max = s.stack_max
-Proof
-  rw[consume_space_def]>>
-  simp[]
-QED
 
 val _=augment_srw_ss[rewrites[i2w_int_or,i2w_mod_pow2,compiler_ptr_bits_i2w]];
 
@@ -490,12 +484,12 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ Cases_on `b`
   THEN1
-   (fs[do_app,oneline do_word_app_def,case_eq_thms,allowed_op_def]
+   (fs[do_app,oneline do_word_app_def,case_eq_thms]
     \\ every_case_tac \\ fs[]
     \\ clean_tac
     \\ drule state_rel_get_vars_IMP
@@ -538,7 +532,7 @@ Proof
     \\ fs [bitTheory.BITS_THM]
     \\ rw [] \\ rewrite_tac [GSYM (EVAL ``256n * 16777216``)]
     \\ rewrite_tac [MATCH_MP MOD_MULT_MOD (DECIDE ``0 < 256n /\ 0 < 16777216n``)])
-  \\ fs[do_app,oneline do_word_app_def, allowed_op_def,case_eq_thms]
+  \\ fs[do_app,oneline do_word_app_def,case_eq_thms]
   \\ every_case_tac \\ fs[]
   \\ clean_tac
   \\ imp_res_tac state_rel_get_vars_IMP
@@ -567,30 +561,6 @@ Proof
       \\ Cases_on `w` \\ fs [dimword_def]
       \\ once_rewrite_tac [MULT_COMM] \\ fs [MULT_DIV]))
   \\ rveq \\ fs []
-  >- (
-    conj_tac
-    >- (
-      imp_res_tac consume_space_stack_max
-      \\ simp [option_le_max_right]
-      \\ metis_tac [option_le_trans])
-    \\ strip_tac \\ spose_not_then strip_assume_tac
-    \\ qpat_x_assum `encode_header _ _ _ = NONE` mp_tac
-    \\ simp_tac bool_ss [] \\ irule encode_header_word64_tag_NOT_NONE
-    \\ fs [state_rel_def, heap_in_memory_store_def]
-    \\ imp_res_tac memory_rel_len_size
-    \\ rw [] \\ gvs [good_dimindex_def, consume_space_def, limits_inv_def])
-  >- (
-    conj_tac
-    >- (
-      imp_res_tac consume_space_stack_max
-      \\ simp [option_le_max_right]
-      \\ metis_tac [option_le_trans])
-    \\ strip_tac \\ spose_not_then strip_assume_tac
-    \\ qpat_x_assum `encode_header _ _ _ = NONE` mp_tac
-    \\ simp_tac bool_ss [] \\ irule encode_header_word64_tag_NOT_NONE
-    \\ fs [state_rel_def, heap_in_memory_store_def]
-    \\ imp_res_tac memory_rel_len_size
-    \\ rw [] \\ gvs [good_dimindex_def, consume_space_def, limits_inv_def])
   THEN1
    (assume_tac (GEN_ALL evaluate_WriteWord64_on_32)
     \\ SEP_I_TAC "evaluate"
@@ -624,7 +594,6 @@ Proof
     \\ strip_tac \\ fs [w2w_def]
     \\ fs [consume_space_def] \\ rveq \\ fs[]
     \\ conj_tac THEN1 rw []
-    \\ conj_tac THEN1 simp [option_le_max_right]
     \\ conj_tac THEN1
       (qhdtm_x_assum `limits_inv` mp_tac
       \\ simp[limits_inv_def,FLOOKUP_UPDATE])
@@ -644,10 +613,10 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ gvs [AllCaseEqs()]
   \\ clean_tac
   \\ imp_res_tac state_rel_get_vars_IMP
@@ -671,27 +640,8 @@ Proof
   \\ simp[assign_def]
   \\ Cases_on `dimindex (:α) = 32` \\ simp []
   THEN1
-   (BasicProvers.TOP_CASE_TAC >-
-      (simp[] >>
-       conj_tac >- metis_tac[consume_space_stack_max,backendPropsTheory.option_le_trans,option_le_max_right] >>
-       strip_tac >> spose_not_then strip_assume_tac >>
-       fs[encode_header_def,state_rel_def,good_dimindex_def,limits_inv_def,dimword_def,
-          memory_rel_def,heap_in_memory_store_def,consume_space_def] >> rfs[NOT_LESS] >>
-       rveq >> rfs[] >>
-       `2 <= 30 - c.len_size` by simp[] >>
-       dxrule_then (strip_assume_tac o GSYM) LESS_EQ_ADD_EXISTS >>
-       fs[EXP_ADD] >> assume_tac bitTheory.TWOEXP_NOT_ZERO >>
-       pop_assum(qspec_then `p` assume_tac) >>
-       Cases_on `2 ** p` >> fs[])
-    \\ BasicProvers.TOP_CASE_TAC >-
-      (simp[]>>
-       conj_tac >- metis_tac[consume_space_stack_max,backendPropsTheory.option_le_trans,option_le_max_right] >>
-       strip_tac >> spose_not_then strip_assume_tac >>
-       fs[encode_header_def,state_rel_def,good_dimindex_def,limits_inv_def,dimword_def,
-          memory_rel_def,heap_in_memory_store_def,consume_space_def] >> rfs[NOT_LESS] >>
-       rveq >> rfs[] >>
-       Cases_on `c.len_size` >> fs[EXP] >>
-       Cases_on `2 ** n` >> fs[])
+   (BasicProvers.TOP_CASE_TAC >- fs []
+    \\ BasicProvers.TOP_CASE_TAC >- fs []
     \\ eval_tac
     \\ `shift_length c < dimindex (:α)` by (fs [memory_rel_def] \\ NO_TAC)
     \\ once_rewrite_tac [list_Seq_def] \\ eval_tac
@@ -782,7 +732,6 @@ Proof
         \\ fs [DIV_EQ_X])
       \\ strip_tac \\ fs [consume_space_def] \\ rveq \\ fs []
       \\ conj_tac THEN1 rw []
-      \\ conj_tac THEN1 simp[option_le_max_right]
       \\ conj_tac >-
         fs[limits_inv_def,FLOOKUP_UPDATE]
       \\ fs [GSYM join_env_locals_def]
@@ -800,19 +749,7 @@ Proof
              bitTheory.BITS_THM2,dimword_def] \\ rfs []
       \\ fs [DIV_MOD_MOD_DIV]
       \\ fs [DIV_EQ_X] \\ rfs []))
-  \\ BasicProvers.TOP_CASE_TAC >-
-      (simp[]>>
-       conj_tac >- metis_tac[consume_space_stack_max,
-                             backendPropsTheory.option_le_trans,option_le_max_right] >>
-       qsuff_tac ‘F’ >- simp [] >>
-       pop_assum mp_tac >>
-       gvs [encode_header_def,good_dimindex_def,dimword_def] >>
-       gvs [limits_inv_def] >>
-       gvs[encode_header_def,state_rel_def,good_dimindex_def,limits_inv_def,dimword_def,
-          memory_rel_def,heap_in_memory_store_def,consume_space_def] >> rfs[NOT_LESS] >>
-       irule LESS_LESS_EQ_TRANS >>
-       qexists_tac ‘2 ** 2’ >>
-       gvs [])
+  \\ BasicProvers.TOP_CASE_TAC >- fs []
   \\ `dimindex (:'a) = 64` by fs [good_dimindex_def] \\ simp []
   \\ simp[list_Seq_def]
   \\ simp[Once wordSemTheory.evaluate_def]
@@ -977,10 +914,10 @@ Proof[exclude_simps = INT_OF_NUM NUM_EQ0]
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ every_case_tac \\ fs[]
   \\ clean_tac
   \\ imp_res_tac state_rel_get_vars_IMP
@@ -992,18 +929,7 @@ Proof[exclude_simps = INT_OF_NUM NUM_EQ0]
   \\ fs[wordSemTheory.get_vars_def]
   \\ every_case_tac \\ fs[] \\ clean_tac
   \\ simp[assign_def]
-  \\ BasicProvers.TOP_CASE_TAC
-  >- (
-    simp []
-    \\ conj_tac
-    >- metis_tac [backendPropsTheory.option_le_trans,
-                  consume_space_stack_max, option_le_max_right]
-    \\ strip_tac \\ spose_not_then strip_assume_tac
-    \\ qpat_x_assum `encode_header _ _ _ = NONE` mp_tac
-    \\ simp_tac bool_ss [] \\ irule encode_header_word64_tag_NOT_NONE
-    \\ fs [state_rel_def, heap_in_memory_store_def]
-    \\ imp_res_tac memory_rel_len_size
-    \\ rw [] \\ gvs [good_dimindex_def, consume_space_def, limits_inv_def])
+  \\ BasicProvers.TOP_CASE_TAC >- fs []
   \\ reverse BasicProvers.TOP_CASE_TAC >- suspend "word32"
   \\ simp[Once wordSemTheory.evaluate_def]
   \\ simp[Once wordSemTheory.evaluate_def,wordSemTheory.get_var_imm_def]
@@ -1198,7 +1124,6 @@ simp[Once wordSemTheory.evaluate_def]
       \\ conj_tac >-
         (fs[adjust_var_def]>>
         metis_tac[])
-      \\ conj_tac >- simp[option_le_max_right]
       \\ conj_tac >-
         (qhdtm_x_assum `limits_inv` mp_tac
         \\ simp[limits_inv_def,FLOOKUP_UPDATE])
@@ -1478,7 +1403,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [do_app]
@@ -1491,7 +1416,7 @@ Proof
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ rpt_drule0 (memory_rel_get_vars_IMP |> GEN_ALL)
   \\ strip_tac
-  \\ gvs [oneline do_word_app_def,AllCaseEqs(),allowed_op_def]
+  \\ gvs [oneline do_word_app_def,AllCaseEqs()]
   \\ fs [LENGTH_EQ_2] \\ clean_tac \\ fs [ZIP]
   \\ fs [LENGTH_EQ_2] \\ clean_tac \\ fs [ZIP]
   \\ drule_at (Pos last) memory_rel_Number_IMP \\ simp []
@@ -1543,10 +1468,10 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ every_case_tac \\ fs[]
   \\ clean_tac
   \\ imp_res_tac state_rel_get_vars_IMP
@@ -1723,7 +1648,7 @@ Proof
 QED
 
 val assign_WordOp64 =
-  ``assign c n l dest (WordOp (WordOpw W64 opw)) [e1; e2] names_opt``
+  ``assign c n l err dest (WordOp (WordOpw W64 opw)) [e1; e2] names_opt``
   |> SIMP_CONV (srw_ss()) [assign_def]
 
 Theorem mw2n_2_IMP:
@@ -1903,10 +1828,10 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ gvs [AllCaseEqs()]
   \\ imp_res_tac state_rel_get_vars_IMP
   \\ fs[LENGTH_EQ_NUM_compute]
@@ -1928,15 +1853,6 @@ Proof
   \\ simp [assign_WordOp64(*assign_def*)]
   \\ Cases_on `dimindex (:'a) = 64` \\ simp [] >-
    (TOP_CASE_TAC \\ fs []
-    >- (
-      conj_tac
-      >- metis_tac [backendPropsTheory.option_le_trans, consume_space_stack_max]
-      \\ strip_tac \\ spose_not_then strip_assume_tac
-      \\ qpat_x_assum `encode_header _ _ _ = NONE` mp_tac
-      \\ simp_tac bool_ss [] \\ irule encode_header_word64_tag_NOT_NONE
-      \\ fs [state_rel_def, heap_in_memory_store_def]
-      \\ imp_res_tac memory_rel_len_size
-      \\ rw [] \\ gvs [good_dimindex_def, consume_space_def, limits_inv_def])
     \\ clean_tac
     \\ eval_tac
     \\ `shift_length c < dimindex (:α)` by (fs [memory_rel_def] \\ NO_TAC)
@@ -1981,18 +1897,6 @@ Proof
     \\ match_mp_tac (GEN_ALL memory_rel_less_space) \\ fs []
     \\ asm_exists_tac \\ fs [])
   \\ TOP_CASE_TAC \\ fs []
-  >- (conj_tac >- metis_tac[backendPropsTheory.option_le_trans,consume_space_stack_max]
-      \\ qsuff_tac ‘F’ \\ simp []
-      \\ pop_assum mp_tac \\ rewrite_tac []
-      \\ irule IMP_encode_header_NOT_NONE
-      \\ gvs [good_dimindex_def,limits_inv_def,state_rel_def,
-              memory_rel_def,heap_in_memory_store_def,consume_space_def]
-      \\ CCONTR_TAC
-      \\ ‘c.len_size = 1’ by decide_tac
-      \\ qpat_x_assum ‘decode_length _ _ = 2w’ mp_tac
-      \\ simp [decode_length_def,make_header_def]
-      \\ EVAL_TAC \\ simp [dimword_def]
-      \\ EVAL_TAC \\ simp [dimword_def])
   \\ `dimindex (:'a) = 32` by rfs [good_dimindex_def] \\ fs [] \\ rveq
   \\ eval_tac
   \\ `shift_length c < dimindex (:α)` by (fs [memory_rel_def] \\ NO_TAC)
@@ -2038,7 +1942,7 @@ QED
 Theorem assign_WordShiftW8:
   (∃sh n. op = WordOp (WordShift W8 sh n)) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ imp_res_tac state_rel_arch_width \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ asm_rewrite_tac [] \\ pop_assum kall_tac
   \\ rpt_drule0 state_rel_cut_IMP
@@ -2047,7 +1951,7 @@ Proof
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ every_case_tac \\ fs[]
   \\ clean_tac
   \\ fs[LENGTH_EQ_NUM_compute]
@@ -2417,10 +2321,10 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ every_case_tac \\ fs[]
   \\ clean_tac
   \\ imp_res_tac state_rel_get_vars_IMP
@@ -2428,18 +2332,6 @@ Proof
   \\ clean_tac
   \\ simp[assign_def]
   \\ TOP_CASE_TAC \\ fs[]
-  >- (
-    conj_tac
-    >- (
-      fs [state_rel_def]
-      \\ metis_tac [backendPropsTheory.option_le_trans,
-                    consume_space_stack_max, option_le_max_right])
-    \\ strip_tac \\ spose_not_then strip_assume_tac
-    \\ qpat_x_assum `encode_header _ _ _ = NONE` mp_tac
-    \\ simp_tac bool_ss [] \\ irule encode_header_word64_tag_NOT_NONE
-    \\ fs [state_rel_def, heap_in_memory_store_def]
-    \\ imp_res_tac memory_rel_len_size
-    \\ rw [] \\ gvs [good_dimindex_def, consume_space_def, limits_inv_def])
   \\ TOP_CASE_TAC \\ fs[]
   THEN1 (* dimindex (:'a) = 64 *)
    (
@@ -2482,8 +2374,8 @@ Proof
     \\ conj_tac >- rw[]
     \\ match_mp_tac (GEN_ALL memory_rel_less_space)
     \\ qexists_tac`s.space-2` \\ simp[]
-    \\ qmatch_abbrev_tac`memory_rel c be ts refs sp' st' m' md vars'`
-    \\ qmatch_assum_abbrev_tac`memory_rel c be ts refs sp' st' m' md vars''`
+    \\ qmatch_abbrev_tac`memory_rel c be refs sp' st' m' md vars'`
+    \\ qmatch_assum_abbrev_tac`memory_rel c be refs sp' st' m' md vars''`
     \\ `vars' = vars''` suffices_by simp[]
     \\ simp[Abbr`vars'`,Abbr`vars''`]
     \\ simp[Abbr`st'`,FAPPLY_FUPDATE_THM]
@@ -2838,10 +2730,10 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ every_case_tac \\ fs[]
   \\ clean_tac
   \\ imp_res_tac state_rel_get_vars_IMP
@@ -2910,10 +2802,10 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ every_case_tac \\ fs[]
   \\ clean_tac
   \\ imp_res_tac state_rel_get_vars_IMP
@@ -2921,18 +2813,6 @@ Proof
   \\ clean_tac
   \\ simp[assign_def]
   \\ TOP_CASE_TAC \\ fs[]
-  >- (
-    conj_tac
-    >- (
-      fs [state_rel_def]
-      \\ metis_tac [backendPropsTheory.option_le_trans,
-                    consume_space_stack_max, option_le_max_right])
-    \\ strip_tac \\ spose_not_then strip_assume_tac
-    \\ qpat_x_assum `encode_header _ _ _ = NONE` mp_tac
-    \\ simp_tac bool_ss [] \\ irule encode_header_word64_tag_NOT_NONE
-    \\ fs [state_rel_def, heap_in_memory_store_def]
-    \\ imp_res_tac memory_rel_len_size
-    \\ rw [] \\ gvs [good_dimindex_def, consume_space_def, limits_inv_def])
   \\ IF_CASES_TAC
   >- (`dimindex (:'a) = 32` by fs [state_rel_def,good_dimindex_def]
       \\ fs [] \\ clean_tac
@@ -2967,7 +2847,7 @@ Proof
       \\ full_simp_tac std_ss [GSYM APPEND_ASSOC,APPEND]
       \\ disch_then (qspecl_then [‘shift_lookup sh c'' (w2n c')’,
            ‘(the_global s.global, t.store ' Globals)::flat s.stack t.stack’,
-           ‘THE s.tstamps’, ‘s.space’, ‘s.locals’, ‘s.refs’, ‘t.be’] mp_tac)
+           ‘s.space’, ‘s.locals’, ‘s.refs’, ‘t.be’] mp_tac)
       \\ drule_then (fn th => rewrite_tac [th]) inter_adjust_set_EVEN
       \\ impl_tac >- (fs [consume_space_def, EVEN_adjust_var] \\ rw [] \\ fs [])
       \\ strip_tac \\ fs []
@@ -3023,20 +2903,20 @@ Proof
 QED
 
 val assign_FP_cmp = SIMP_CONV (srw_ss()) [assign_def]
-  ``((assign (c:data_to_word$config) (secn:num) (l:num) (dest:num) (WordOp (FP_cmp fpc))
-       (args:num list) (names:num_set option)):wordLang$prog # num)``;
+  ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_cmp fpc))
+       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
 
 val assign_FP_top = SIMP_CONV (srw_ss()) [assign_def]
-  ``((assign (c:data_to_word$config) (secn:num) (l:num) (dest:num) (WordOp (FP_top fpt))
-       (args:num list) (names:num_set option)):wordLang$prog # num)``;
+  ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_top fpt))
+       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
 
 val assign_FP_bop = SIMP_CONV (srw_ss()) [assign_def]
-  ``((assign (c:data_to_word$config) (secn:num) (l:num) (dest:num) (WordOp (FP_bop fpb))
-       (args:num list) (names:num_set option)):wordLang$prog # num)``;
+  ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_bop fpb))
+       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
 
 val assign_FP_uop = SIMP_CONV (srw_ss()) [assign_def]
-  ``((assign (c:data_to_word$config) (secn:num) (l:num) (dest:num) (WordOp (FP_uop fpu))
-       (args:num list) (names:num_set option)):wordLang$prog # num)``;
+  ``((assign (c:data_to_word$config) (secn:num) (l:num) (err:mlstring option) (dest:num) (WordOp (FP_uop fpu))
+       (args:num list) (names:num_set option)):wordLang$prog # num # mlstring option)``;
 
 Theorem w2w_select_id:
    dimindex (:'a) = 64 ==>
@@ -3097,10 +2977,10 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ gvs [AllCaseEqs()]
   \\ imp_res_tac state_rel_get_vars_IMP
   \\ fs[LENGTH_EQ_NUM_compute]
@@ -3119,9 +2999,7 @@ Proof
   \\ simp[] \\ ntac 2 strip_tac
   \\ clean_tac
   \\ simp [assign_FP_cmp]
-  \\ TOP_CASE_TAC >-
-    (fs [state_rel_def,limits_inv_def]>>
-    metis_tac[backendPropsTheory.option_le_trans,option_le_max_right])
+  \\ TOP_CASE_TAC >- fs []
   \\ Cases_on `dimindex (:'a) = 64` \\ simp [] THEN1
    (fs [] \\ clean_tac
     \\ `shift_length c < dimindex (:α)` by (fs [memory_rel_def] \\ NO_TAC)
@@ -3199,10 +3077,10 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def,space_consumed_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ gvs [AllCaseEqs()]
   \\ imp_res_tac state_rel_get_vars_IMP
   \\ fs[LENGTH_EQ_NUM_compute]
@@ -3223,25 +3101,9 @@ Proof
   \\ simp[] \\ ntac 3 strip_tac
   \\ clean_tac
   \\ simp [assign_FP_top]
-  \\ TOP_CASE_TAC
-  >-
-    (fs[state_rel_def,limits_inv_def] >>
-     conj_tac >- metis_tac[backendPropsTheory.option_le_trans,
-                           consume_space_stack_max,option_le_max_right] >>
-     fs[consume_space_def,CaseEq"option"] >> rveq >> simp[] >>
-     metis_tac[option_le_trans]
-    )
+  \\ TOP_CASE_TAC >- fs []
   \\ Cases_on `dimindex (:'a) = 64` \\ simp [] THEN1
    (TOP_CASE_TAC \\ fs []
-    >- (fs[state_rel_def,limits_inv_def]>>
-        conj_tac >- metis_tac[backendPropsTheory.option_le_trans,
-                              consume_space_stack_max,option_le_max_right]
-        \\ qsuff_tac ‘F’ >- rewrite_tac []
-        \\ pop_assum mp_tac
-        \\ simp [encode_header_def,word64_tag_def,dimword_def]
-        \\ irule_at Any LESS_LESS_EQ_TRANS
-        \\ qexists_tac ‘2 ** 2’ \\ simp []
-        \\ gvs [state_rel_thm,limits_inv_def,memory_rel_def,heap_in_memory_store_def])
     \\ clean_tac
     \\ `shift_length c < dimindex (:α)` by (fs [memory_rel_def] \\ NO_TAC)
     \\ rpt_drule0 get_var_get_real_addr_lemma
@@ -3283,23 +3145,6 @@ Proof
     \\ rpt_drule0 memory_rel_less_space
     \\ disch_then match_mp_tac \\ fs [])
   \\ TOP_CASE_TAC \\ fs []
-  >-
-    (fs[state_rel_def,limits_inv_def]>>
-     conj_tac >- metis_tac[backendPropsTheory.option_le_trans,
-                           consume_space_stack_max,option_le_max_right]
-     \\ qsuff_tac ‘F’ >- rewrite_tac []
-     \\ qpat_x_assum ‘encode_header _ _ _ = NONE’ mp_tac
-     \\ gvs [encode_header_def,word64_tag_def,dimword_def]
-     \\ `dimindex (:'a) = 32` by rfs [good_dimindex_def] \\ fs [] \\ rveq
-     \\ irule_at Any LESS_LESS_EQ_TRANS
-     \\ qexists_tac ‘2 ** 2’ \\ gvs []
-     \\ gvs [state_rel_thm,limits_inv_def,memory_rel_def,heap_in_memory_store_def]
-     \\ CCONTR_TAC
-     \\ ‘c.len_size = 1’ by decide_tac
-     \\ qpat_x_assum ‘decode_length _ _ = 2w’ mp_tac
-     \\ simp [decode_length_def,make_header_def]
-     \\ EVAL_TAC \\ simp [dimword_def]
-     \\ EVAL_TAC \\ simp [dimword_def])
   \\ `dimindex (:'a) = 32` by rfs [good_dimindex_def] \\ fs [] \\ rveq
   \\ eval_tac
   \\ `shift_length c < dimindex (:α)` by (fs [memory_rel_def] \\ NO_TAC)
@@ -3361,10 +3206,10 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ every_case_tac \\ fs[]
   \\ clean_tac
   \\ imp_res_tac state_rel_get_vars_IMP
@@ -3384,25 +3229,9 @@ Proof
   \\ simp[] \\ ntac 2 strip_tac
   \\ clean_tac
   \\ simp [assign_FP_bop]
-  \\ TOP_CASE_TAC
-  >-
-    (fs[state_rel_def,limits_inv_def] >>
-     conj_tac >- metis_tac[backendPropsTheory.option_le_trans,
-                           consume_space_stack_max,option_le_max_right] >>
-     fs[consume_space_def,CaseEq"option"] >> rveq >> simp[] >>
-     metis_tac[option_le_trans]
-    )
+  \\ TOP_CASE_TAC >- fs []
   \\ Cases_on `dimindex (:'a) = 64` \\ simp [] THEN1
    (TOP_CASE_TAC \\ fs []
-    >- (fs[state_rel_def,limits_inv_def]>>
-        conj_tac >- metis_tac[backendPropsTheory.option_le_trans,
-                              consume_space_stack_max,option_le_max_right]
-        \\ qsuff_tac ‘F’ >- rewrite_tac []
-        \\ pop_assum mp_tac
-        \\ simp [encode_header_def,word64_tag_def,dimword_def]
-        \\ irule_at Any LESS_LESS_EQ_TRANS
-        \\ qexists_tac ‘2 ** 2’ \\ simp []
-        \\ gvs [state_rel_thm,limits_inv_def,memory_rel_def,heap_in_memory_store_def])
     \\ clean_tac
     \\ `shift_length c < dimindex (:α)` by (fs [memory_rel_def] \\ NO_TAC)
     \\ rpt_drule0 get_var_get_real_addr_lemma
@@ -3438,23 +3267,6 @@ Proof
     \\ rpt_drule0 memory_rel_less_space
     \\ disch_then match_mp_tac \\ fs []))
   \\ TOP_CASE_TAC \\ fs []
-  >-
-    (fs[state_rel_def,limits_inv_def]>>
-     conj_tac >- metis_tac[backendPropsTheory.option_le_trans,
-                           consume_space_stack_max,option_le_max_right]
-     \\ qsuff_tac ‘F’ >- rewrite_tac []
-     \\ qpat_x_assum ‘encode_header _ _ _ = NONE’ mp_tac
-     \\ gvs [encode_header_def,word64_tag_def,dimword_def]
-     \\ `dimindex (:'a) = 32` by rfs [good_dimindex_def] \\ fs [] \\ rveq
-     \\ irule_at Any LESS_LESS_EQ_TRANS
-     \\ qexists_tac ‘2 ** 2’ \\ gvs []
-     \\ gvs [state_rel_thm,limits_inv_def,memory_rel_def,heap_in_memory_store_def]
-     \\ CCONTR_TAC
-     \\ ‘c.len_size = 1’ by decide_tac
-     \\ qpat_x_assum ‘decode_length _ _ = 2w’ mp_tac
-     \\ simp [decode_length_def,make_header_def]
-     \\ EVAL_TAC \\ simp [dimword_def]
-     \\ EVAL_TAC \\ simp [dimword_def])
   \\ `dimindex (:'a) = 32` by rfs [good_dimindex_def] \\ fs [] \\ rveq
   \\ eval_tac
   \\ `shift_length c < dimindex (:α)` by (fs [memory_rel_def] \\ NO_TAC)
@@ -3504,10 +3316,10 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs[do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs[do_app,oneline do_word_app_def]
   \\ every_case_tac \\ fs[]
   \\ clean_tac
   \\ imp_res_tac state_rel_get_vars_IMP
@@ -3524,25 +3336,9 @@ Proof
   \\ strip_tac
   \\ clean_tac \\ rfs []
   \\ simp [assign_FP_uop]
-  \\ TOP_CASE_TAC
-  >-
-    (fs[state_rel_def,limits_inv_def] >>
-     conj_tac >- metis_tac[backendPropsTheory.option_le_trans,
-                           consume_space_stack_max,option_le_max_right] >>
-     fs[consume_space_def,CaseEq"option"] >> rveq >> simp[] >>
-     metis_tac[option_le_trans]
-    )
+  \\ TOP_CASE_TAC >- fs []
   \\ Cases_on `dimindex (:'a) = 64` \\ simp [] THEN1
    (TOP_CASE_TAC \\ fs []
-    >- (fs[state_rel_def,limits_inv_def]>>
-        conj_tac >- metis_tac[backendPropsTheory.option_le_trans,
-                              consume_space_stack_max,option_le_max_right]
-        \\ qsuff_tac ‘F’ >- rewrite_tac []
-        \\ pop_assum mp_tac
-        \\ simp [encode_header_def,word64_tag_def,dimword_def]
-        \\ irule_at Any LESS_LESS_EQ_TRANS
-        \\ qexists_tac ‘2 ** 2’ \\ simp []
-        \\ gvs [state_rel_thm,limits_inv_def,memory_rel_def,heap_in_memory_store_def])
     \\ clean_tac
     \\ `shift_length c < dimindex (:α)` by (fs [memory_rel_def] \\ NO_TAC)
     \\ rpt_drule0 get_var_get_real_addr_lemma
@@ -3571,23 +3367,6 @@ Proof
     \\ rpt_drule0 memory_rel_less_space
     \\ disch_then match_mp_tac \\ fs [])
   \\ TOP_CASE_TAC \\ fs []
-  >-
-    (fs[state_rel_def,limits_inv_def]>>
-     conj_tac >- metis_tac[backendPropsTheory.option_le_trans,
-                           consume_space_stack_max,option_le_max_right]
-     \\ qsuff_tac ‘F’ >- rewrite_tac []
-     \\ qpat_x_assum ‘encode_header _ _ _ = NONE’ mp_tac
-     \\ gvs [encode_header_def,word64_tag_def,dimword_def]
-     \\ `dimindex (:'a) = 32` by rfs [good_dimindex_def] \\ fs [] \\ rveq
-     \\ irule_at Any LESS_LESS_EQ_TRANS
-     \\ qexists_tac ‘2 ** 2’ \\ gvs []
-     \\ gvs [state_rel_thm,limits_inv_def,memory_rel_def,heap_in_memory_store_def]
-     \\ CCONTR_TAC
-     \\ ‘c.len_size = 1’ by decide_tac
-     \\ qpat_x_assum ‘decode_length _ _ = 2w’ mp_tac
-     \\ simp [decode_length_def,make_header_def]
-     \\ EVAL_TAC \\ simp [dimword_def]
-     \\ EVAL_TAC \\ simp [dimword_def])
   \\ `dimindex (:'a) = 32` by rfs [good_dimindex_def] \\ fs [] \\ rveq
   \\ eval_tac
   \\ `shift_length c < dimindex (:α)` by (fs [memory_rel_def] \\ NO_TAC)

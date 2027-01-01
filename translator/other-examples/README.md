@@ -23,7 +23,8 @@ algorithm-level model of a copying garbage collector.
 This is a simple example of applying the translator to functions over
 finite maps. Finite maps are compiled to CakeML's balanced-tree Map
 module by registering a total order for each key type with
-MapProgLib.add_fmap_for_cmp.
+MapProgLib.add_fmap_for_cmp. The exceptions are the key types :num and
+:int, for which finite maps are compiled to sptrees using ml_sptreeLib.
 
 [example_parser_genScript.sml](example_parser_genScript.sml):
 This is a simple example of applying the translator to a

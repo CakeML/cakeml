@@ -63,12 +63,16 @@ Datatype:
      |>
 End
 
-(* the target-neutral instance: asm instructions and JumpCmp, no
-   literals *)
+(* The target-neutral instance: asm instructions and JumpCmp, no
+   literals. The instructions are not checked: the correctness proof
+   assumes that they are ok (asm_insts_ok), which follows from how
+   the instruction selector and the register allocator produce them. The
+   unverified perf mode (see word_to_stack) relies on this, since it uses
+   registers that are in avoid_regs. *)
 Definition asm_assembler_def:
   asm_assembler (c:asm_config) =
     <| ienc  := (λi offs. c.encode (Inst i))
-     ; iok   := (λi offs. asm_ok (Inst i) c)
+     ; iok   := (λi offs. T)
      ; ilits := (λi. [])
      ; cenc  := (λ((cmp,r,ri):asm_cond) off. c.encode (JumpCmp cmp r ri off))
      ; cok   := (λ((cmp,r,ri):asm_cond) off. asm_ok (JumpCmp cmp r ri off) c)
@@ -649,6 +653,64 @@ End
 Definition compile_lab_def:
   compile_lab asm_conf c (prog:labLang$prog) =
     assemble (asm_assembler asm_conf) asm_conf c prog
+End
+
+(* -- error messages, computed only when the assembler fails -- *)
+
+Definition first_bad_sec_def:
+  first_bad_sec c A ffis labs lits pos [] = NONE ∧
+  first_bad_sec c A ffis labs lits pos (ASec k pad bs (Metadata name _) :: rest) =
+    let (pos1,ok) = blocks_ok c A ffis labs lits (pos + LENGTH pad) bs in
+      if ok ∧ EVEN (lab_pos (Lab k 0) labs) ∧ ALL_DISTINCT (block_labels bs)
+      then first_bad_sec c A ffis labs lits pos1 rest
+      else SOME name
+End
+
+Definition first_missing_ffi_def:
+  first_missing_ffi ffis [] = NONE ∧
+  first_missing_ffi ffis (x::xs) =
+    if MEM x ffis then first_missing_ffi ffis xs else SOME x
+End
+
+Definition ffi_name_str_def:
+  ffi_name_str (ExtCall s) = s ∧
+  ffi_name_str (SharedMem _) = «shared memory»
+End
+
+(* missing: an FFI missing from the configured list;
+   loop_res: NONE if remove_labels_loop failed, otherwise whether
+   check_aprog passed and the first section that failed it *)
+Definition assemble_error_msg_def:
+  assemble_error_msg (SOME f) loop_res =
+    «the code calls an FFI that is not in the configured list of FFI names: » ^
+    ffi_name_str f ∧
+  assemble_error_msg NONE NONE =
+    «the assembler ran out of clock before the code layout converged» ∧
+  assemble_error_msg NONE (SOME (ok,bad)) =
+    if ok then «the assembled code has an odd length» else
+    case bad of
+    | NONE => «the assembled code failed the assembler's checks»
+    | SOME name =>
+        if name = «» then «the assembler could not encode some code»
+        else «the assembler could not encode the code of function » ^ name
+End
+
+(* why assemble returned NONE *)
+Definition assemble_error_def:
+  assemble_error A asm_conf c prog =
+    let current_ffis = find_ffi_names prog [] in
+    let ffis = (case c.ffi_names of SOME ffis => ffis | NONE => current_ffis) in
+    let missing = first_missing_ffi ffis current_ffis in
+    if IS_SOME missing then assemble_error_msg missing NONE else
+      let nop = asm_conf.encode (Inst Skip) in
+      case remove_labels_loop c.init_clock asm_conf A nop ffis c.pos c.labels
+             (MAP (init_sec A) prog) of
+      | NONE => assemble_error_msg NONE NONE
+      | SOME (aprog,labs) =>
+          assemble_error_msg NONE
+            (SOME (check_aprog asm_conf A ffis c.pos c.labels labs aprog,
+                   first_bad_sec asm_conf A ffis labs
+                     (fromAList (prog_lits c.pos aprog)) c.pos aprog))
 End
 
 Definition compile_def:

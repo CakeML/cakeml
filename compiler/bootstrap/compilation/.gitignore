@@ -4,5 +4,8 @@ x64/cake-sexpr
 x64/test-hello.cake
 x64/output
 x64/expected_output
+x64/test-perf.cake
+x64/perf_output
+x64/perf_expected_output
 x64/repl_input.out
 arm8/cake-sexpr

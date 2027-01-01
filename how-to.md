@@ -223,6 +223,19 @@ Overhead  Command   Shared Object      Symbol
   ...
 ```
 
+To see which functions the time-consuming functions were called from,
+compile the program with `--perf_callgraph=true` and ask `perf` to
+record call graphs using frame pointers:
+
+```
+$ rm -f fac.cake ; make fac.cake CAKEFLAGS='--perf_callgraph=true'
+$ perf record --call-graph fp ./fac.cake 30000
+$ perf report
+```
+
+This option is only for x64. Note that the compiler's correctness proof
+does not cover programs compiled with this option.
+
 How CakeML differs from SML and OCaml
 -------------------------------------
 

@@ -132,11 +132,6 @@ val _ = cml_trans lab_to_targetTheory.term_code_def;
 val _ = cml_trans lab_to_targetTheory.sec_pad_def;
 val _ = cml_auto_trans lab_to_targetTheory.compute_labels_def;
 
-(* used by later translations (reg_allocProg) *)
-val _ = cml_trans sptreeTheory.lrnext_def;
-val _ = cml_trans sptreeTheory.foldi_def;
-val _ = cml_trans sptreeTheory.toAList_def;
-
 (* the assembler loop, with the encodings cached in a hash table *)
 
 val _ = cml_m_trans_pre "monadic_enc64_lookup_ins_table_64_pre"
@@ -316,7 +311,40 @@ val res = cml_trans (lab_to_targetTheory.compile_def);
 
 val _ = cml_trans backendTheory.attach_bitmaps_def;
 
-val _ = cml_trans backendTheory.from_lab_def;
+(* the error message for when lab_to_target fails *)
+
+val _ = cml_trans lab_to_targetTheory.first_missing_ffi_def;
+val _ = cml_trans lab_to_targetTheory.ffi_name_str_def;
+val _ = cml_trans lab_to_targetTheory.assemble_error_msg_def;
+val _ = cml_trans backend_asmTheory.asm_first_bad_sec_def;
+
+Definition assemble_error_hash_def:
+  assemble_error_hash c lc prog =
+    let current_ffis = find_ffi_names prog [] in
+    let ffis = (case lc.ffi_names of SOME ffis => ffis | NONE => current_ffis) in
+    let missing = first_missing_ffi ffis current_ffis in
+    if IS_SOME missing then assemble_error_msg missing NONE else
+      let nop = c.encode (Inst Skip) in
+      case remove_labels_loop_64 lc.init_clock c lc.hash_size nop ffis lc.pos
+             lc.labels (MAP asm_init_sec prog) of
+      | NONE => assemble_error_msg NONE NONE
+      | SOME (aprog,labs) =>
+          assemble_error_msg NONE
+            (SOME (asm_check_aprog c ffis lc.pos lc.labels labs aprog,
+                   asm_first_bad_sec c ffis labs lc.pos aprog))
+End
+
+Theorem assemble_error_hash_correct:
+  assemble_error_hash c lc prog = assemble_error (asm_assembler c) c lc prog
+Proof
+  simp [assemble_error_hash_def,backend_asmTheory.assemble_error_asm,
+        monadic_enc64Theory.remove_labels_loop_64_correct]
+QED
+
+val _ = cml_trans assemble_error_hash_def;
+
+val _ = cml_trans (backendTheory.from_lab_def
+                   |> REWRITE_RULE [GSYM assemble_error_hash_correct]);
 
 (* explorer specific functions *)
 

@@ -1,7 +1,7 @@
 ARCH = x64
 INCLUDES = $(CAKEMLDIR)/unverified/sexpr-bootstrap/export
-all: $(DEFAULT_TARGETS) README.md cake-$(ARCH).tar.gz test-hello-cake test-repl-input
-.PHONY: all test-hello-cake test-repl-input
+all: $(DEFAULT_TARGETS) README.md cake-$(ARCH).tar.gz test-hello-cake test-perf-callgraph test-repl-input
+.PHONY: all test-hello-cake test-perf-callgraph test-repl-input
 
 README_SOURCES = $(wildcard *Script.sml) $(wildcard *Lib.sml) \
                  $(wildcard *Syntax.sml) candle_boot.cml
@@ -23,6 +23,14 @@ test-hello-cake: cake-$(ARCH).tar.gz cake
 	echo 'Hello!'>expected_output
 	diff output expected_output   # returns non-zero if files differ
 
+# --perf_callgraph is unverified, so only a test can tell whether it works
+test-perf-callgraph: cake test-hello.cml basis_ffi.c Makefile
+	./cake --perf_callgraph=true <test-hello.cml >test-perf.cake.S
+	make test-perf.cake
+	./test-perf.cake >perf_output
+	echo 'Hello!'>perf_expected_output
+	diff perf_output perf_expected_output
+
 # GNU timeout ensures callback/nontermination regressions cannot hang the test.
 test-repl-input: cake config_enc_str.txt repl_input.cml repl_boot.cml
 	timeout 600 ./cake --repl < repl_input.cml > repl_input.out
@@ -32,7 +40,7 @@ test-repl-input: cake config_enc_str.txt repl_input.cml repl_boot.cml
 cake-$(ARCH).tar.gz: cake.S basis_ffi.c Makefile hello.cml how-to.md cake-sexpr config_enc_str.txt candle_boot.cml repl_boot.cml
 	tar -chzf $@ --transform='s|^|cake-$(ARCH)/|' cake.S basis_ffi.c Makefile hello.cml how-to.md cake-sexpr config_enc_str.txt candle_boot.cml repl_boot.cml
 
-EXTRA_CLEANS = cake.S cake-$(ARCH).tar.gz cake test-hello.cake output expected_output repl_input.out
+EXTRA_CLEANS = cake.S cake-$(ARCH).tar.gz cake test-hello.cake output expected_output test-perf.cake.S test-perf.cake perf_output perf_expected_output repl_input.out
 
 ifdef POLY
 HOLHEAP = $(CAKEMLDIR)/cv_translator/cake_compile_heap

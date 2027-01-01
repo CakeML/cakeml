@@ -55,6 +55,11 @@ Definition isWordT_def[simp]:
   (isWordT _ ⇔ F)
 End
 
+Definition isDoubleT_def[simp]:
+  (isDoubleT (DoubleT _) ⇔ T) ∧
+  (isDoubleT _ ⇔ F)
+End
+
 Definition isLongidT_def[simp]:
   (isLongidT (LongidT _ _) ⇔ T) ∧
   (isLongidT _ ⇔ F)
@@ -123,6 +128,11 @@ End
 Definition destWordT_def[simp]:
   (destWordT (WordT w) = SOME w) ∧
   (destWordT _ = NONE)
+End
+
+Definition destDoubleT_def[simp]:
+  (destDoubleT (DoubleT w) = SOME w) ∧
+  (destDoubleT _ = NONE)
 End
 
 Definition destFFIT_def[simp]:

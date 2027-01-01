@@ -1,6 +1,8 @@
 (*
   Functions for translating the functions of sptreeTheory. Functions that do
   arithmetic on keys are translated via their versions in ml_sptreeTheory.
+  Also teaches the translator to implement finite maps that have :num or :int
+  as the key type using the translations of the sptree functions.
 *)
 structure ml_sptreeLib :> ml_sptreeLib =
 struct
@@ -114,7 +116,9 @@ fun is_translated c = can lookup_v_thm c;
 
 fun const_name c = fst (dest_const c);
 
-fun translate_consts requested = let
+(* translates the functions in requested, and makes sure that the functions in
+   needed, and those that they depend on, have translations *)
+fun translate_consts requested needed = let
   val done = ref ([]:term list)
   fun mem_const c = exists (same_const c)
   (* An existing translation of a function that was not requested is reused if
@@ -135,15 +139,56 @@ fun translate_consts requested = let
                       ("shadowing previous translation of " ^ const_name c)
           val _ = trans ()
           in done := c :: !done end
-  in without_sub_check (app translate_const) requested end;
+  in without_sub_check (app translate_const) (requested @ needed) end;
 
-fun translate_sptree_funs names = let
-  fun const_for name =
-    case List.find (fn (c,_,_) => const_name c = name) supported of
-      SOME (c,_,_) => c
-    | NONE => failwith ("ml_sptreeLib: unsupported function: " ^ name)
-  in translate_consts (map const_for names) end;
+fun const_for name =
+  case List.find (fn (c,_,_) => const_name c = name) supported of
+    SOME (c,_,_) => c
+  | NONE => failwith ("ml_sptreeLib: unsupported function: " ^ name);
 
-fun translate_sptree () = translate_consts (map #1 supported);
+fun translate_sptree_funs names = translate_consts (map const_for names) [];
+
+fun translate_sptree () = translate_consts (map #1 supported) [];
+
+(* proves EqualityType a ==> EqualityType inv, where inv is for type ty with type
+   variable 'a, using the registered lemmas about the constants in inv;
+   EqualityType_rule is not used, since it loops on goals with assumptions *)
+fun prove_EqualityType ty = let
+  val inv = get_type_inv ty
+  val mk_EqualityType = ml_translatorSyntax.mk_EqualityType
+  fun is_relevant th = let
+    val inv1 = th |> concl |> strip_imp |> snd
+                  |> ml_translatorSyntax.dest_EqualityType
+    in can (find_term (same_const (head_const inv1))) inv end
+    handle HOL_ERR _ => false
+  in prove(mk_imp (mk_EqualityType (get_type_inv alpha), mk_EqualityType inv),
+           metis_tac (filter is_relevant (eq_lemmas ()))) end;
+
+(* finite maps; ops_thm is a conjunction of implications, one for each of the
+   definitions, from the certificate of the defined function to the certificate
+   of the corresponding operation on finite maps, starting with FEMPTY; eq_thm
+   gives EqualityType for finite maps from EqualityType for rep_ty *)
+
+fun add_fmap rep_ty defs ops_thm eq_thm = let
+  val _ = translate_consts [] (map const_for
+            ["lookup","insert","delete","union","difference"])
+  val fmap_v_thms = map2 MATCH_MP (CONJUNCTS ops_thm) (map cml_trans defs)
+  val fmap_inv = hd fmap_v_thms |> concl |> rator |> rator
+  val _ = add_type_inv fmap_inv rep_ty
+  val _ = prove_EqualityType rep_ty |> UNDISCH |> MATCH_MP eq_thm
+          |> DISCH_ALL |> store_eq_thm
+  in app (ignore o add_user_proved_v_thm) fmap_v_thms end;
+
+fun add_num_fmap () =
+  add_fmap “:'a spt”
+    [num_fmap_empty_def, num_fmap_lookup_def, num_fmap_update_def,
+     num_fmap_delete_def, num_fmap_union_def, num_fmap_diff_def]
+    num_fmap_ops EqualityType_num_fmap;
+
+fun add_int_fmap () =
+  add_fmap “:'a spt # 'a spt”
+    [int_fmap_empty_def, int_fmap_lookup_def, int_fmap_update_def,
+     int_fmap_delete_def, int_fmap_union_def, int_fmap_diff_def]
+    int_fmap_ops EqualityType_int_fmap;
 
 end

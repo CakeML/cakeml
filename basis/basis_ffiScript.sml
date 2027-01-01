@@ -828,6 +828,14 @@ Proof
   \\ srw_tac[DNF_ss][] \\ fs[ffi_exit_def]
 QED
 
+Theorem parts_ok_basis_ffi[local]:
+  parts_ok (basis_ffi ext cls fs) (basis_proj1, basis_proj2)
+Proof
+  mp_tac parts_ok_basis_st
+  \\ match_mp_tac EQ_IMPLIES \\ AP_THM_TAC \\ AP_TERM_TAC
+  \\ EVAL_TAC
+QED
+
 (* TODO: move somewhere else? *)
 Theorem SPLIT_exists:
    (A * B) s /\ s ⊆ C
@@ -882,27 +890,8 @@ Proof
      is_refs_basis_def]
   \\ qmatch_goalsub_abbrev_tac`parts_ok ffii (basis_proj1,basis_proj2)`
   \\ strip_tac
-  \\ `parts_ok ffii (basis_proj1,basis_proj2)` by
-    (fs[Abbr`ffii`]
-     \\ rw[cfStoreTheory.parts_ok_def]
-     >- EVAL_TAC
-     >- EVAL_TAC
-     >~ [‘_ |++ _’]
-     >- (imp_res_tac oracle_parts
-         \\ first_x_assum $ qspec_then ‘res_st’ mp_tac
-         \\ fs [basis_ffi_def])
-    \\ qpat_x_assum`MEM _ basis_proj2`mp_tac
-    \\ simp[basis_proj2_def,basis_ffi_part_defs,cfHeapsBaseTheory.mk_proj2_def]
-    \\ TRY (qpat_x_assum`_ = SOME _`mp_tac)
-    \\ simp[basis_proj1_def,basis_ffi_part_defs,cfHeapsBaseTheory.mk_proj1_def,FUPDATE_LIST_THM]
-    \\ rw[] \\ rw[] \\ pairarg_tac \\ fs[FLOOKUP_UPDATE] \\ rw[]
-    \\ fs [AllCaseEqs(), SF DNF_ss, basis_ffi_def]
-    \\ fs[FAPPLY_FUPDATE_THM,cfHeapsBaseTheory.mk_ffi_next_def]
-    \\ TRY PURE_FULL_CASE_TAC
-    \\ fs[]
-    \\ EVERY (map imp_res_tac (CONJUNCTS basis_ffi_length_thms))
-    \\ fs[fs_ffi_no_ffi_div,cl_ffi_no_ffi_div]
-    \\ srw_tac[DNF_ss][] \\ simp[basis_ffi_oracle_def])
+  \\ `parts_ok ffii (basis_proj1,basis_proj2)`
+    by fs[Abbr`ffii`, parts_ok_basis_ffi]
   \\ fs[Abbr`ffii`, SEP_CLAUSES]
   \\ simp [cfStoreTheory.store2heap_def,cfStoreTheory.store2heap_aux_def]
   \\ irule SPLIT_eq_SUBSET
@@ -973,27 +962,8 @@ Proof
      is_refs_basis_def]
   \\ qmatch_goalsub_abbrev_tac`parts_ok ffii (basis_proj1,basis_proj2)`
   \\ strip_tac
-  \\ `parts_ok ffii (basis_proj1,basis_proj2)` by
-    (fs[Abbr`ffii`]
-     \\ rw[cfStoreTheory.parts_ok_def]
-     >- EVAL_TAC
-     >- EVAL_TAC
-     >~ [‘_ |++ _’]
-     >- (imp_res_tac oracle_parts
-         \\ first_x_assum $ qspec_then ‘res_st’ mp_tac
-         \\ fs [basis_ffi_def])
-    \\ qpat_x_assum`MEM _ basis_proj2`mp_tac
-    \\ simp[basis_proj2_def,basis_ffi_part_defs,cfHeapsBaseTheory.mk_proj2_def]
-    \\ TRY (qpat_x_assum`_ = SOME _`mp_tac)
-    \\ simp[basis_proj1_def,basis_ffi_part_defs,cfHeapsBaseTheory.mk_proj1_def,FUPDATE_LIST_THM]
-    \\ rw[] \\ rw[] \\ pairarg_tac \\ fs[FLOOKUP_UPDATE] \\ rw[]
-    \\ fs [AllCaseEqs(), SF DNF_ss, basis_ffi_def]
-    \\ fs[FAPPLY_FUPDATE_THM,cfHeapsBaseTheory.mk_ffi_next_def]
-    \\ TRY PURE_FULL_CASE_TAC
-    \\ fs[]
-    \\ EVERY (map imp_res_tac (CONJUNCTS basis_ffi_length_thms))
-    \\ fs[fs_ffi_no_ffi_div,cl_ffi_no_ffi_div]
-    \\ srw_tac[DNF_ss][] \\ simp[basis_ffi_oracle_def])
+  \\ `parts_ok ffii (basis_proj1,basis_proj2)`
+    by fs[Abbr`ffii`, parts_ok_basis_ffi]
   \\ fs[Abbr`ffii`, SEP_CLAUSES]
   \\ simp [cfStoreTheory.store2heap_def,cfStoreTheory.store2heap_aux_def]
   \\ irule SPLIT_eq_SUBSET

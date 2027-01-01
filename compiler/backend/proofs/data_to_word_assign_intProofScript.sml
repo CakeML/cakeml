@@ -893,7 +893,8 @@ val code_rel_def = data_to_word_gcProofTheory.code_rel_def;
 val do_app = LIST_CONJ [do_app_def,do_app_aux_def,do_space_def,
   data_spaceTheory.op_space_req_def,
   dataLangTheory.op_space_reset_def,
-  do_stack_def,stack_consumed_def];
+  do_int_op_def,do_block_op_def,do_glob_op_def,
+  do_mem_op_def,do_thunk_op_def,do_ffi_def];
 
 val eval_tac = fs [wordSemTheory.evaluate_def,
   wordSemTheory.word_exp_def, wordSemTheory.set_var_def, set_var_def,
@@ -930,7 +931,7 @@ Proof
   \\ qmatch_asmsub_rename_tac
        `get_vars [adjust_var arg] t = SOME [Word w]`
   \\ fs [get_vars_SOME_IFF_data, get_vars_SOME_IFF,
-         is_smallnum_small_int, allowed_op_def]
+         is_smallnum_small_int]
   \\ `small_int (dimindex (:'a)) i ==> (word_msb w <=> i < 0)` by (
     strip_tac
     \\ imp_res_tac memory_rel_Number_IMP
@@ -962,15 +963,13 @@ Theorem SmallnumDivCall_state_rel[local]:
   small_int (dimindex (:'a)) (if is_mod then i % j else i / j) /\
   wordSem$get_vars [adjust_var v1;adjust_var v2] t =
     SOME [Word (Smallnum i);Word (Smallnum j)] /\
-  dataSem$cut_env names s.locals = SOME retained_locals /\
-  stack_consumed s.stack_frame_sizes s.limits op vs =
-    lookup SmallnumDivMod_location s.stack_frame_sizes ==>
+  dataSem$cut_env names s.locals = SOME retained_locals ==>
   ?r.
     wordSem$evaluate (SmallnumDivCall is_mod secn l dest (SOME names) v1 v2,t) =
       (NONE,r) /\
     state_rel c l1 l2
       (dataSem$set_var dest (Number (if is_mod then i % j else i / j))
-        (do_stack op vs (s with locals := retained_locals))) r NONE locs
+        (s with locals := retained_locals)) r NONE locs
 Proof
   strip_tac
   \\ drule state_rel_arch_width \\ disch_tac
@@ -995,21 +994,13 @@ Proof
        simp [spt_eq_thm,wf_fromAList,lookup_fromAList]
   \\ qpat_assum `state_rel c l1 l2 (s with locals := _) _ NONE locs`
        (assume_tac o REWRITE_RULE [state_rel_thm])
-  \\ fs [state_rel_thm,dataSemTheory.set_var_def,dataSemTheory.do_stack_def,
+  \\ fs [state_rel_thm,dataSemTheory.set_var_def,
        wordSemTheory.set_var_def,wordSemTheory.set_vars_def,alist_insert_def,
        fromAList_toAList,lookup_insert,stack_size_eq]
   \\ conj_tac
   >- (
     qx_gen_tac `local_index` \\ Cases_on `local_index = dest`
     \\ simp [adjust_var_11])
-  \\ conj_tac >- simp [option_le_max_right,option_add_comm]
-  \\ `stack_size t.stack = size_of_stack s.stack` by (
-    irule stack_rel_IMP_size_of_stack \\ first_assum (irule_at Any))
-  \\ conj_tac
-  >- (
-    simp [option_le_max,option_le_max_right,option_add_comm,option_le_add]
-    \\ disj2_tac
-    \\ irule (ONCE_REWRITE_RULE [option_add_comm] option_le_add))
   \\ simp [inter_insert_ODD_adjust_set]
   \\ rewrite_tac [GSYM APPEND_ASSOC,APPEND]
   \\ irule memory_rel_insert \\ rewrite_tac [APPEND]
@@ -1024,15 +1015,13 @@ Theorem SmallnumDiv_state_rel[local]:
   k = (if is_mod then i % j else i / j) /\ small_int (dimindex (:'a)) k /\
   wordSem$get_vars [adjust_var v1;adjust_var v2] t =
     SOME [Word (Smallnum i);Word (Smallnum j)] /\
-  dataSem$cut_env names s.locals = SOME retained_locals /\
-  stack_consumed s.stack_frame_sizes s.limits op vs =
-    lookup SmallnumDivMod_location s.stack_frame_sizes ==>
+  dataSem$cut_env names s.locals = SOME retained_locals ==>
   ?r.
     wordSem$evaluate (SmallnumDiv c is_mod secn l dest (SOME names) v1 v2,t) =
       (NONE,r) /\
     state_rel c l1 l2
       (dataSem$set_var dest (Number k)
-        (do_stack op vs (s with locals := retained_locals))) r NONE locs
+        (s with locals := retained_locals)) r NONE locs
 Proof
   strip_tac \\ rveq
   \\ Cases_on `c.has_idiv`
@@ -1057,7 +1046,7 @@ Proof
       \\ imp_res_tac domain_adjust_set_EVEN \\ fs [])
     \\ qpat_assum `state_rel c l1 l2 (s with locals := _) t NONE locs`
          (assume_tac o REWRITE_RULE [state_rel_thm])
-    \\ simp [state_rel_thm,dataSemTheory.set_var_def,dataSemTheory.do_stack_def,
+    \\ simp [state_rel_thm,dataSemTheory.set_var_def,
          lookup_insert,option_le_max_right]
     \\ fs []
     \\ conj_tac
@@ -1105,7 +1094,7 @@ Proof
     \\ qpat_x_assum `!left right. smallnum_app _ left right = _` (fn th =>
          gvs [th,dataSemTheory.do_app_def,dataSemTheory.do_space_def,
            data_spaceTheory.op_space_req_def,dataLangTheory.op_space_reset_def,
-           dataSemTheory.do_app_aux_def,oneline do_int_app_def,
+           dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def,oneline do_int_app_def,
            backendPropsTheory.bounded_smallnum_app_def,
            backendPropsTheory.arch_smallnum_app_def,AllCaseEqs()])
     \\ qmatch_asmsub_rename_tac
@@ -1121,16 +1110,16 @@ Proof
     \\ fs [LENGTH_EQ_2,LENGTH_EQ_3]
     \\ gvs []
     \\ qmatch_asmsub_rename_tac
-         `memory_rel _ _ _ _ _ _ _ _ ((Number left,left_word)::
+         `memory_rel _ _ _ _ _ _ _ ((Number left,left_word)::
             (Number right,right_word)::_)`
-    \\ qpat_assum `memory_rel _ _ _ _ _ _ _ _ ((Number left,_)::_)`
+    \\ qpat_assum `memory_rel _ _ _ _ _ _ _ ((Number left,_)::_)`
          (assume_tac o MATCH_MP memory_rel_tail)
-    \\ qpat_assum `memory_rel _ _ _ _ _ _ _ _ ((Number right,_)::_)`
+    \\ qpat_assum `memory_rel _ _ _ _ _ _ _ ((Number right,_)::_)`
          (assume_tac o MATCH_MP memory_rel_tail)
     \\ qmatch_goalsub_abbrev_tac `set_var dest (Number arith_result) _`
     \\ `small_int (dimindex (:'a)) left /\ small_int (dimindex (:'a)) right /\
          small_int (dimindex (:'a)) arith_result` by (
-      fs [Abbr `arith_result`, is_smallnum_small_int, dataSemTheory.do_stack_def]
+      fs [Abbr `arith_result`, is_smallnum_small_int]
       \\ metis_tac [index_in_bounds_NONE_small_int,
                     memory_rel_index_in_bounds_small_int])
     \\ `left_word = Word (Smallnum left) /\ right_word = Word (Smallnum right)` by
@@ -1140,7 +1129,7 @@ Proof
     \\ qexists_tac `NONE` \\ simp []
     \\ irule SmallnumDiv_state_rel
     \\ simp [PULL_EXISTS] \\ qexistsl_tac [`left`, `right`]
-    \\ simp [stack_consumed_def,allowed_op_def,wordSemTheory.get_vars_def,
+    \\ simp [wordSemTheory.get_vars_def,
          wordSemTheory.get_var_def])
   \\ gvs [dataLangTheory.op_requires_names_def,dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
@@ -1152,18 +1141,18 @@ Proof
   \\ disch_then (qx_choose_then `word_args` strip_assume_tac)
   \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
        (assume_tac o REWRITE_RULE [state_rel_thm])
-  \\ fs [allowed_op_def]
+  \\ fs []
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ drule_all memory_rel_get_vars_IMP \\ strip_tac
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ fs [LENGTH_EQ_2,LENGTH_EQ_3]
   \\ gvs []
   \\ qmatch_asmsub_rename_tac
-       `memory_rel _ _ _ _ _ _ _ _ ((Number left,left_word)::
+       `memory_rel _ _ _ _ _ _ _ ((Number left,left_word)::
           (Number right,right_word)::_)`
-  \\ qpat_assum `memory_rel _ _ _ _ _ _ _ _ ((Number left,_)::_)`
+  \\ qpat_assum `memory_rel _ _ _ _ _ _ _ ((Number left,_)::_)`
        (assume_tac o MATCH_MP memory_rel_tail)
-  \\ qpat_assum `memory_rel _ _ _ _ _ _ _ _ ((Number right,_)::_)`
+  \\ qpat_assum `memory_rel _ _ _ _ _ _ _ ((Number right,_)::_)`
        (assume_tac o MATCH_MP memory_rel_tail)
   \\ gvs [backendPropsTheory.bounded_smallnum_app_def,
           backendPropsTheory.arch_smallnum_app_def,
@@ -1174,7 +1163,7 @@ Proof
        metis_tac [memory_rel_Number_IMP]
   \\ gvs [get_vars_SOME_IFF,get_vars_SOME_IFF_data]
   \\ qmatch_goalsub_rename_tac
-       `assign c n l dest _ (first_arg::second_arg::_) NONE`
+       `assign c n l err dest _ (first_arg::second_arg::_) NONE`
   \\ qmatch_asmsub_abbrev_tac `smallnum_app smallop left right = SOME small_result`
   \\ mp_tac (Q.INST [`i` |-> `left`,`j` |-> `right`,`result` |-> `small_result`,
        `v1` |-> `first_arg`,`v2` |-> `second_arg`,
@@ -1237,7 +1226,7 @@ val eval_Call_Mod = Q.SPEC `6` eval_Call_Arith
   |> SIMP_RULE std_ss [int_op_def,Arith_location_def];
 
 Theorem memory_rel_small_int:
-  memory_rel c be ts refs sp st m dm ((Number i,Word(w:'a word))::vars) ∧
+  memory_rel c be refs sp st m dm ((Number i,Word(w:'a word))::vars) ∧
   word_bit 0 w ∧ good_dimindex (:α) ⇒
   ~small_int (dimindex (:'a)) i
 Proof
@@ -1277,13 +1266,6 @@ Proof
  simp[integer_wordTheory.w2i_i2w,integerTheory.INT_LDISTRIB]
 QED
 
-Theorem state_rel_IMP_arch_64_bit:
-  state_rel c l1 l2 s (t:('a,'c,'ffi) wordSem$state) xs locs ==>
-  (s.limits.arch_64_bit = (dimindex (:'a) = 64))
-Proof
-  fs [state_rel_def,limits_inv_def]
-QED
-
 Theorem assign_Add:
   op = IntOp Add ==> ^assign_thm_goal
 Proof
@@ -1292,7 +1274,6 @@ Proof
   \\ `names_opt <> NONE` by (qpat_x_assum `_ ⇎ _` mp_tac \\ EVAL_TAC)
   \\ Cases_on `names_opt` \\ fs []
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
-  \\ drule state_rel_IMP_arch_64_bit \\ strip_tac
   \\ fs [do_app,oneline do_int_app_def] \\ gvs [AllCaseEqs()]
   \\ qmatch_asmsub_rename_tac
        `get_vars args s.locals = SOME [Number n1; Number n2]`
@@ -1323,9 +1304,6 @@ Proof
     \\ fs [wordSemTheory.get_vars_def,wordSemTheory.get_var_def,lookup_insert,
            wordSemTheory.set_vars_def,wordSemTheory.set_var_def,alist_insert_def]
     \\ conj_tac >- (rw [] \\ fs [adjust_var_11] \\ res_tac \\ fs [])
-    \\ conj_tac
-    >- (irule option_le_trans \\ qexists_tac `x.stack_max`
-        \\ fs [option_le_max_right])
     \\ fs [lookup_insert,adjust_var_NEQ,adjust_var_11]
     \\ fs [inter_insert_ODD_adjust_set]
     \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
@@ -1335,28 +1313,28 @@ Proof
          (qpat_x_assum `get_vars [a1'; a2'] s.locals = _` mp_tac
           \\ simp [get_vars_def, get_var_def, AllCaseEqs()])
     \\ `small_int (dimindex (:'a)) n1` by
-         (qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+         (qpat_x_assum `memory_rel _ _ _ _ _ _ _
             ((Number n1,Word w1)::(Number n2,Word w2)::_)` assume_tac
           \\ drule_all memory_rel_any_Number_IMP \\ strip_tac
           \\ rfs [word_bit_def] \\ fs [word_bit_def])
     \\ `small_int (dimindex (:'a)) n2` by
-         (qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+         (qpat_x_assum `memory_rel _ _ _ _ _ _ _
             ((Number n1,Word w1)::(Number n2,Word w2)::_)` assume_tac
           \\ drule memory_rel_swap \\ strip_tac
           \\ drule_all memory_rel_any_Number_IMP \\ strip_tac
           \\ rfs [word_bit_def] \\ fs [word_bit_def])
     \\ `small_int (dimindex (:'a)) (n1 + n2)` by
-         (qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+         (qpat_x_assum `memory_rel _ _ _ _ _ _ _
             ((Number (n1 + n2),Word (w1 + w2))::_)` assume_tac
           \\ drule_all memory_rel_any_Number_IMP \\ strip_tac
           \\ gvs [WORD_ADD_BIT0, word_bit_def])
     \\ `w1 = Smallnum n1` by
-         (qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+         (qpat_x_assum `memory_rel _ _ _ _ _ _ _
             ((Number n1,Word w1)::(Number n2,Word w2)::_)` assume_tac
           \\ pop_assum (mp_then (Pos last) mp_tac memory_rel_Number_IMP)
           \\ impl_tac >- fs [] \\ simp [])
     \\ `w2 = Smallnum n2` by
-         (qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+         (qpat_x_assum `memory_rel _ _ _ _ _ _ _
             ((Number n1,Word w1)::(Number n2,Word w2)::_)` assume_tac
           \\ drule memory_rel_swap \\ strip_tac
           \\ pop_assum (mp_then (Pos last) mp_tac memory_rel_Number_IMP)
@@ -1365,7 +1343,7 @@ Proof
          (asm_rewrite_tac [] \\ irule small_int_Smallnum_add \\ fs [])
     \\ asm_rewrite_tac []
     \\ irule IMP_memory_rel_Number \\ simp []
-    \\ qpat_x_assum `memory_rel c t.be (THE x.tstamps) x.refs x.space t.store
+    \\ qpat_x_assum `memory_rel c t.be x.refs x.space t.store
             t.memory t.mdomain
             (join_env x.locals (toAList (inter t.locals (adjust_set x.locals))) ++
              [(the_global x.global,t.store⟨Globals⟩)] ++ flat x.stack t.stack)`
@@ -1380,7 +1358,7 @@ Proof
         \\ CCONTR_TAC \\ fs[]
         \\ qpat_x_assum `w2i _ ≠ _` mp_tac
         \\ fs[small_int_w2i_Smallnum_add])
-  \\ simp [stack_consumed_def,OPTION_MAP2_NONE,miscTheory.the_def]
+  \\ simp [OPTION_MAP2_NONE,miscTheory.the_def]
   \\ unabbrev_all_tac
   \\ qmatch_goalsub_abbrev_tac `evaluate (_,t4)`
   \\ `state_rel c l1 l2 s t4 NONE locs` by fs [Abbr`t4`,state_rel_insert_3_1]
@@ -1388,56 +1366,7 @@ Proof
   \\ disch_then (qspecl_then [`x`,`SOME x'`,`n`,`l`,`n2`,`n1`,`dest`,`a2'`,`a1'`] mp_tac)
   \\ impl_tac >- (simp [Abbr`t4`] \\ fs [])
   \\ disch_then (strip_assume_tac o SPEC_ALL) \\ simp []
-  \\ qpat_x_assum `let max = _ in _` (strip_assume_tac o CONV_RULE (DEPTH_CONV let_CONV))
-  \\ unabbrev_all_tac
-  \\ `x.limits = s.limits` by (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
-  \\ `x.stack = s.stack /\ x.stack_max = s.stack_max /\
-      x.stack_frame_sizes = s.stack_frame_sizes /\ x.locals_size = s.locals_size` by
-       (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
-  \\ imp_res_tac data_to_word_gcProofTheory.stack_rel_IMP_size_of_stack
-  \\ reverse (Cases_on `q = SOME NotEnoughSpace`) \\ simp[]
-  >- (first_x_assum drule \\ simp [state_rel_thm] \\ strip_tac
-      \\ qpat_x_assum `option_le r'.stack_max _` mp_tac
-      \\ qpat_x_assum `stack_size t.stack = _` mp_tac
-      \\ rpt (qpat_x_assum `t.locals_size = _` mp_tac)
-      \\ rpt (qpat_x_assum `t.stack_size = _` mp_tac)
-      \\ simp [AC option_add_comm option_add_assoc])
-  \\ conj_tac
-  >- (qpat_x_assum `option_le r'.stack_max _` mp_tac
-      \\ qpat_x_assum `stack_size t.stack = _` mp_tac
-      \\ rpt (qpat_x_assum `t.locals_size = _` mp_tac)
-      \\ rpt (qpat_x_assum `t.stack_size = _` mp_tac)
-      \\ simp [AC option_add_comm option_add_assoc])
-  \\ strip_tac \\ disj1_tac \\ CCONTR_TAC
-  \\ `s.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-  \\ `s.limits.length_limit = c.len_size` by fs [limits_inv_def]
-  \\ `space_consumed x (IntOp Add) [Number n1; Number n2] =
-       2 * bignum_size (dimindex (:α) = 64) n1 +
-       2 * bignum_size (dimindex (:α) = 64) n2` by
-       (`x.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-        \\ asm_simp_tac (srw_ss()) [space_consumed_def, small_num_small_int]
-        \\ simp [LET_THM])
-  \\ `bignum_size (dimindex (:α) = 64) n1 + bignum_size (dimindex (:α) = 64) n2 <=
-        2 ** s.limits.length_limit /\
-      size_of_heap_args [Number n1; Number n2] x +
-        space_consumed x (IntOp Add) [Number n1; Number n2] <= s.limits.heap_limit` by
-       (qpat_x_assum `~(_ \/ _)` mp_tac \\ fs [])
-  \\ `bignum_size s.limits.arch_64_bit n1 + bignum_size s.limits.arch_64_bit n2 <=
-        2 ** c.len_size` by
-       (qpat_x_assum `s.limits.arch_64_bit ⇔ _` (fn th => rewrite_tac [th])
-        \\ qpat_x_assum `s.limits.length_limit = c.len_size` (fn th => rewrite_tac [GSYM th])
-        \\ first_x_assum ACCEPT_TAC)
-  \\ ‘no_thunks_in_refs x.refs’ by fs []
-  \\ ‘no_thunks_in_refs s.refs’ by
-   (qpat_x_assum ‘cut_state_opt _ _ = _’ mp_tac
-    \\ simp [cut_state_opt_def] \\ strip_tac
-    \\ imp_res_tac cut_state_refs_same \\ gvs [])
-  \\ res_tac
-  \\ qpat_x_assum `s.limits.heap_limit < _` mp_tac
-  \\ qpat_x_assum `size_of_heap_args _ _ + space_consumed _ _ _ <= _` mp_tac
-  \\ qpat_x_assum `space_consumed _ _ _ = _` (fn th => rewrite_tac [th])
-  \\ qpat_x_assum `s.limits.arch_64_bit ⇔ _` (fn th => rewrite_tac [th])
-  \\ DECIDE_TAC
+  \\ Cases_on `q = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
 Theorem small_int_w2i_Smallnum_sub:
@@ -1476,7 +1405,6 @@ Proof
   \\ `names_opt <> NONE` by (qpat_x_assum `_ ⇎ _` mp_tac \\ EVAL_TAC)
   \\ Cases_on `names_opt` \\ fs []
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
-  \\ drule state_rel_IMP_arch_64_bit \\ strip_tac
   \\ fs [do_app,oneline do_int_app_def] \\ gvs [AllCaseEqs()]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [get_var_def]
@@ -1506,9 +1434,6 @@ Proof
     \\ fs [wordSemTheory.get_vars_def,wordSemTheory.get_var_def,lookup_insert,
            wordSemTheory.set_vars_def,wordSemTheory.set_var_def,alist_insert_def]
     \\ conj_tac >- (rw [] \\ fs [adjust_var_11] \\ res_tac \\ fs [])
-    \\ conj_tac
-    >- (irule option_le_trans \\ qexists_tac `x.stack_max`
-        \\ fs [option_le_max_right])
     \\ fs [lookup_insert,adjust_var_NEQ,adjust_var_11]
     \\ fs [inter_insert_ODD_adjust_set]
     \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
@@ -1518,30 +1443,30 @@ Proof
          (qpat_x_assum `get_vars [a1'; a2'] s.locals = _` mp_tac
           \\ simp [get_vars_def, get_var_def, AllCaseEqs()])
     \\ `small_int (dimindex (:'a)) n1` by
-         (qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+         (qpat_x_assum `memory_rel _ _ _ _ _ _ _
             ((Number n1,Word w1)::(Number n2,Word w2)::_)` assume_tac
           \\ drule_all memory_rel_any_Number_IMP \\ strip_tac
           \\ rfs [word_bit_def] \\ fs [word_bit_def])
     \\ `small_int (dimindex (:'a)) n2` by
-         (qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+         (qpat_x_assum `memory_rel _ _ _ _ _ _ _
             ((Number n1,Word w1)::(Number n2,Word w2)::_)` assume_tac
           \\ drule memory_rel_swap \\ strip_tac
           \\ drule_all memory_rel_any_Number_IMP \\ strip_tac
           \\ rfs [word_bit_def] \\ fs [word_bit_def])
     \\ `w1 = Smallnum n1` by
-         (qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+         (qpat_x_assum `memory_rel _ _ _ _ _ _ _
             ((Number n1,Word w1)::(Number n2,Word w2)::_)` assume_tac
           \\ pop_assum (mp_then (Pos last) mp_tac memory_rel_Number_IMP)
           \\ impl_tac >- fs [] \\ simp [])
     \\ `w2 = Smallnum n2` by
-         (qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+         (qpat_x_assum `memory_rel _ _ _ _ _ _ _
             ((Number n1,Word w1)::(Number n2,Word w2)::_)` assume_tac
           \\ drule memory_rel_swap \\ strip_tac
           \\ pop_assum (mp_then (Pos last) mp_tac memory_rel_Number_IMP)
           \\ impl_tac >- fs [] \\ simp [])
     \\ `~word_bit 0 (w1 + -1w * w2)` by (irule word_bit_0_sub_lemma \\ fs [])
     \\ `small_int (dimindex (:'a)) (n1 - n2)` by
-         (qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+         (qpat_x_assum `memory_rel _ _ _ _ _ _ _
             ((Number (n1 - n2),Word (w1 + -1w * w2))::_)` assume_tac
           \\ drule_all memory_rel_any_Number_IMP \\ strip_tac
           \\ fs [wordsTheory.word_bit_def])
@@ -1550,7 +1475,7 @@ Proof
           \\ irule small_int_Smallnum_sub \\ fs [])
     \\ asm_rewrite_tac []
     \\ irule IMP_memory_rel_Number \\ simp []
-    \\ qpat_x_assum `memory_rel c t.be (THE x.tstamps) x.refs x.space t.store
+    \\ qpat_x_assum `memory_rel c t.be x.refs x.space t.store
             t.memory t.mdomain
             (join_env x.locals (toAList (inter t.locals (adjust_set x.locals))) ++
              [(the_global x.global,t.store⟨Globals⟩)] ++ flat x.stack t.stack)`
@@ -1565,7 +1490,7 @@ Proof
         \\ CCONTR_TAC \\ fs[]
         \\ qpat_x_assum `w2i _ ≠ _` mp_tac
         \\ fs[GSYM small_int_w2i_Smallnum_sub])
-  \\ simp [stack_consumed_def,OPTION_MAP2_NONE,miscTheory.the_def]
+  \\ simp [OPTION_MAP2_NONE,miscTheory.the_def]
   \\ unabbrev_all_tac
   \\ qmatch_goalsub_abbrev_tac `evaluate (_,t4)`
   \\ `state_rel c l1 l2 s t4 NONE locs` by fs [Abbr`t4`,state_rel_insert_3_1]
@@ -1573,56 +1498,7 @@ Proof
   \\ disch_then (qspecl_then [`x`,`SOME x'`,`n`,`l`,`n2`,`n1`,`dest`,`a2'`,`a1'`] mp_tac)
   \\ impl_tac >- (simp [Abbr`t4`] \\ fs [])
   \\ disch_then (strip_assume_tac o SPEC_ALL) \\ simp []
-  \\ qpat_x_assum `let max = _ in _` (strip_assume_tac o CONV_RULE (DEPTH_CONV let_CONV))
-  \\ unabbrev_all_tac
-  \\ `x.limits = s.limits` by (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
-  \\ `x.stack = s.stack /\ x.stack_max = s.stack_max /\
-      x.stack_frame_sizes = s.stack_frame_sizes /\ x.locals_size = s.locals_size` by
-       (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
-  \\ imp_res_tac data_to_word_gcProofTheory.stack_rel_IMP_size_of_stack
-  \\ reverse (Cases_on `q = SOME NotEnoughSpace`) \\ simp[]
-  >- (first_x_assum drule \\ simp [state_rel_thm] \\ strip_tac
-      \\ qpat_x_assum `option_le r'.stack_max _` mp_tac
-      \\ qpat_x_assum `stack_size t.stack = _` mp_tac
-      \\ rpt (qpat_x_assum `t.locals_size = _` mp_tac)
-      \\ rpt (qpat_x_assum `t.stack_size = _` mp_tac)
-      \\ simp [AC option_add_comm option_add_assoc])
-  \\ conj_tac
-  >- (qpat_x_assum `option_le r'.stack_max _` mp_tac
-      \\ qpat_x_assum `stack_size t.stack = _` mp_tac
-      \\ rpt (qpat_x_assum `t.locals_size = _` mp_tac)
-      \\ rpt (qpat_x_assum `t.stack_size = _` mp_tac)
-      \\ simp [AC option_add_comm option_add_assoc])
-  \\ strip_tac \\ disj1_tac \\ CCONTR_TAC
-  \\ `s.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-  \\ `s.limits.length_limit = c.len_size` by fs [limits_inv_def]
-  \\ `space_consumed x (IntOp Sub) [Number n1; Number n2] =
-       2 * bignum_size (dimindex (:α) = 64) n1 +
-       2 * bignum_size (dimindex (:α) = 64) n2` by
-       (`x.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-        \\ asm_simp_tac (srw_ss()) [space_consumed_def, small_num_small_int]
-        \\ simp [LET_THM])
-  \\ `bignum_size (dimindex (:α) = 64) n1 + bignum_size (dimindex (:α) = 64) n2 <=
-        2 ** s.limits.length_limit /\
-      size_of_heap_args [Number n1; Number n2] x +
-        space_consumed x (IntOp Sub) [Number n1; Number n2] <= s.limits.heap_limit` by
-       (qpat_x_assum `~(_ \/ _)` mp_tac \\ fs [])
-  \\ `bignum_size s.limits.arch_64_bit n1 + bignum_size s.limits.arch_64_bit n2 <=
-        2 ** c.len_size` by
-       (qpat_x_assum `s.limits.arch_64_bit ⇔ _` (fn th => rewrite_tac [th])
-        \\ qpat_x_assum `s.limits.length_limit = c.len_size` (fn th => rewrite_tac [GSYM th])
-        \\ first_x_assum ACCEPT_TAC)
-  \\ ‘no_thunks_in_refs x.refs’ by fs []
-  \\ ‘no_thunks_in_refs s.refs’ by
-   (qpat_x_assum ‘cut_state_opt _ _ = _’ mp_tac
-    \\ simp [cut_state_opt_def] \\ strip_tac
-    \\ imp_res_tac cut_state_refs_same \\ gvs [])
-  \\ res_tac
-  \\ qpat_x_assum `s.limits.heap_limit < _` mp_tac
-  \\ qpat_x_assum `size_of_heap_args _ _ + space_consumed _ _ _ <= _` mp_tac
-  \\ qpat_x_assum `space_consumed _ _ _ = _` (fn th => rewrite_tac [th])
-  \\ qpat_x_assum `s.limits.arch_64_bit ⇔ _` (fn th => rewrite_tac [th])
-  \\ DECIDE_TAC
+  \\ Cases_on `q = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
 Theorem quad_times_div_half_double:
@@ -1651,7 +1527,6 @@ Proof
   \\ `names_opt <> NONE` by (qpat_x_assum `_ ⇎ _` mp_tac \\ EVAL_TAC)
   \\ Cases_on `names_opt` \\ fs []
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
-  \\ drule state_rel_IMP_arch_64_bit \\ strip_tac
   \\ fs [do_app,oneline do_int_app_def] \\ gvs [AllCaseEqs()]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [get_var_def]
@@ -1690,12 +1565,12 @@ Proof
         drule_all memory_rel_any_Number_IMP
         \\ strip_tac
         \\ fs [word_bit_def])
-      \\ `memory_rel c t.be (THE s.tstamps) s.refs s.space t.store t.memory t.mdomain
+      \\ `memory_rel c t.be s.refs s.space t.store t.memory t.mdomain
           ((Number n2,Word w2)::
            (join_env s.locals (toAList (inter t.locals (adjust_set s.locals))) ++
             [(the_global s.global,t.store ' Globals)] ++ flat s.stack t.stack))`
       by (
-        qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ ((Number n1,Word w1)::_)`
+        qpat_x_assum `memory_rel _ _ _ _ _ _ _ ((Number n1,Word w1)::_)`
           (assume_tac o MATCH_MP memory_rel_tail)
         \\ asm_rewrite_tac [])
       \\ `small_int (dimindex (:'a)) n2` by (
@@ -1716,11 +1591,6 @@ Proof
         \\ fs [adjust_var_11]
         \\ res_tac
         \\ fs [])
-      \\ conj_tac
-      >- (
-        irule option_le_trans
-        \\ qexists_tac `x.stack_max`
-        \\ fs [option_le_max_right])
       \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
       \\ match_mp_tac memory_rel_insert \\ fs []
       \\ match_mp_tac IMP_memory_rel_Number \\ fs []
@@ -1731,7 +1601,7 @@ Proof
       CCONTR_TAC
       \\ qpat_x_assum `~~(small_int _ n1 /\ small_int _ n2 /\ small_int _ (n1 * n2))`
            (strip_assume_tac o REWRITE_RULE [NOT_CLAUSES])
-      \\ qpat_assum `memory_rel _ _ _ _ _ _ _ _ ((Number n1,Word w1)::_)`
+      \\ qpat_assum `memory_rel _ _ _ _ _ _ _ ((Number n1,Word w1)::_)`
            (assume_tac o MATCH_MP memory_rel_tail)
       \\ imp_res_tac memory_rel_Number_IMP
       \\ fs [word_bit_def, Smallnum_0]
@@ -1739,7 +1609,7 @@ Proof
       \\ mp_tac (Q.INST [`i` |-> `n1`, `j` |-> `n2`] small_int_Smallnum_imul)
       \\ simp [WORD_MULT_COMM])
     \\ unabbrev_all_tac
-    \\ simp [stack_consumed_def, OPTION_MAP2_NONE, miscTheory.the_def, list_Seq_def]
+    \\ simp [OPTION_MAP2_NONE, miscTheory.the_def, list_Seq_def]
     \\ qmatch_goalsub_abbrev_tac `evaluate (_,t4)`
     \\ `state_rel c l1 l2 s t4 NONE locs` by
          simp [Abbr`t4`, insert_shadow, state_rel_insert_3_1]
@@ -1764,53 +1634,7 @@ Proof
     \\ disch_then (strip_assume_tac o SPEC_ALL)
     \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
     \\ simp []
-    \\ qpat_x_assum `let max = _ in _`
-         (strip_assume_tac o CONV_RULE (DEPTH_CONV let_CONV))
-    \\ qpat_x_assum `_ = (call_result,call_state)` mp_tac
-    \\ simp [list_Seq_def]
-    \\ disch_then kall_tac
-    \\ unabbrev_all_tac
-    \\ `x.limits = s.limits` by (
-      imp_res_tac cut_state_opt_SOME_eq
-      \\ gvs [])
-    \\ `x.stack = s.stack /\ x.stack_max = s.stack_max /\
-        x.stack_frame_sizes = s.stack_frame_sizes /\ x.locals_size = s.locals_size`
-    by (
-      imp_res_tac cut_state_opt_SOME_eq
-      \\ gvs [])
-    \\ imp_res_tac data_to_word_gcProofTheory.stack_rel_IMP_size_of_stack
-    \\ reverse (Cases_on `call_result = SOME NotEnoughSpace`)
-    \\ simp []
-    >- (
-      qpat_x_assum `call_result <> SOME NotEnoughSpace ==> _` mp_tac
-      \\ simp [state_rel_thm, AC option_add_comm option_add_assoc]
-      \\ strip_tac
-      \\ fs [])
-    \\ conj_tac
-    >- (
-      qpat_x_assum `option_le call_state.stack_max _` mp_tac
-      \\ simp [AC option_add_comm option_add_assoc])
-    \\ `space_consumed x (IntOp Mult) [Number n1; Number n2] =
-        2 * bignum_size (dimindex (:'a) = 64) n1 +
-        2 * bignum_size (dimindex (:'a) = 64) n2` by
-         simp [space_consumed_def, small_num_small_int, LET_THM]
-    \\ `x.refs = s.refs` by (
-      imp_res_tac cut_state_opt_SOME_eq
-      \\ gvs [])
-    \\ `s.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-    \\ `s.limits.length_limit = c.len_size` by fs [limits_inv_def]
-    \\ strip_tac
-    \\ disj1_tac
-    \\ qpat_assum `call_result = SOME NotEnoughSpace ==> _`
-         (fn th => qpat_assum `call_result = SOME NotEnoughSpace`
-           (fn result => assume_tac (CONJUNCT2 (MATCH_MP th result))))
-    \\ qpat_assum
-         `~(small_int _ n1 /\ 0 <= n1 /\ small_int _ n2 /\ 0 <= n2 /\
-            small_int _ (n1 * n2))`
-         (assume_tac o REWRITE_RULE [DE_MORGAN_THM])
-    \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
-    \\ asm_rewrite_tac []
-    \\ decide_tac)
+    \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [list_Seq_def])
   \\ fs []
   \\ once_rewrite_tac [list_Seq_def] \\ fs [eq_eval]
   \\ once_rewrite_tac [list_Seq_def] \\ fs [eq_eval,wordSemTheory.inst_def]
@@ -1834,13 +1658,10 @@ Proof
          dataSemTheory.set_var_def,wordSemTheory.set_vars_def]
   \\ fs [state_rel_thm,lookup_insert,adjust_var_11]
   \\ conj_tac >- (rw [] \\ fs [adjust_var_11] \\ res_tac \\ fs [])
-  \\ conj_tac
-  >- (irule option_le_trans \\ qexists_tac `x.stack_max`
-      \\ fs [option_le_max_right])
   \\ fs [inter_insert_ODD_adjust_set]
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ match_mp_tac memory_rel_insert \\ fs []
-  \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _
+  \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _
        ((Number n1,Word w1)::(Number n2,Word w2)::_)` assume_tac
   \\ drule memory_rel_swap \\ strip_tac
   \\ first_x_assum (mp_then (Pos hd) mp_tac (memory_rel_Number_single_mul
@@ -1849,12 +1670,12 @@ Proof
        |> SIMP_RULE std_ss [LET_THM,AND_IMP_INTRO]))
   \\ simp []
   \\ disch_then assume_tac
-  \\ `x.refs = s.refs /\ x.tstamps = s.tstamps /\ x.global = s.global /\
+  \\ `x.refs = s.refs /\ x.global = s.global /\
       x.stack = s.stack` by
        (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac [] \\ simp [])
   \\ PURE_ONCE_REWRITE_TAC [Q.SPECL [`n1`,`n2`] integerTheory.INT_MUL_COMM]
   \\ asm_rewrite_tac []
-  \\ qpat_x_assum `memory_rel c t.be (THE s.tstamps) s.refs s.space t.store
+  \\ qpat_x_assum `memory_rel c t.be s.refs s.space t.store
         t.memory t.mdomain ((Number (n2 * n1),Word _)::_)`
        (fn th => mp_tac (MATCH_MP memory_rel_zero_space th))
   \\ match_mp_tac memory_rel_rearrange
@@ -1896,69 +1717,17 @@ Proof
     \\ rfs[w2n_lsr] \\ fs [Smallnum_def,small_int_def, X_LT_DIV] \\ fs [small_int_def]
     \\ qpat_x_assum `dimword (:α) <= _` mp_tac \\ simp [GSYM NOT_LESS]
     \\ fs [good_dimindex_def, dimword_def] \\ rfs [] \\ fs [quad_times_div_half_double])
-  \\ simp [stack_consumed_def,OPTION_MAP2_NONE,miscTheory.the_def,list_Seq_def]
+  \\ simp [OPTION_MAP2_NONE,miscTheory.the_def,list_Seq_def]
   \\ qmatch_goalsub_abbrev_tac `evaluate (_,t4)`
   \\ `state_rel c l1 l2 s t4 NONE locs` by
         (fs [Abbr`t4`,state_rel_thm,lookup_insert] \\ rfs [inter_insert_ODD_adjust_set_alt])
   \\ drule (GEN_ALL eval_Call_Mul)
   \\ disch_then (qspecl_then [`x`,`SOME x'`,`n`,`l`,`n2`,`n1`,`dest`,`a2'`,`a1'`] mp_tac)
   \\ impl_tac >- (simp [Abbr`t4`] \\ simp [get_vars_def] \\ fs [get_var_def])
-  \\ disch_then (strip_assume_tac o SPEC_ALL) \\ simp []
-  \\ qpat_x_assum `let max = _ in _` (strip_assume_tac o CONV_RULE (DEPTH_CONV let_CONV))
-  \\ qpat_x_assum `_ = (_,_)` mp_tac
-  \\ simp [list_Seq_def] \\ disch_then kall_tac
-  \\ unabbrev_all_tac
-  \\ `x.limits = s.limits` by (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
-  \\ `x.stack = s.stack /\ x.stack_max = s.stack_max /\
-      x.stack_frame_sizes = s.stack_frame_sizes /\ x.locals_size = s.locals_size` by
-       (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
-  \\ imp_res_tac data_to_word_gcProofTheory.stack_rel_IMP_size_of_stack
-  \\ reverse (Cases_on `q = SOME NotEnoughSpace`) \\ simp[]
-  >- (IF_CASES_TAC THEN1 (rfs [] \\ fs [])
-      \\ first_x_assum drule \\ simp [state_rel_thm]
-      \\ strip_tac
-      \\ qpat_x_assum `option_le _ _` mp_tac \\ simp []
-      \\ qpat_x_assum `option_le _ _` mp_tac \\ simp []
-      \\ simp [AC option_add_comm option_add_assoc])
-  \\ IF_CASES_TAC THEN1 (rfs [] \\ fs [])
-  \\ conj_tac
-  >- (qpat_x_assum `option_le r'.stack_max _` mp_tac
-      \\ qpat_x_assum `stack_size t.stack = _` mp_tac
-      \\ rpt (qpat_x_assum `t.locals_size = _` mp_tac)
-      \\ rpt (qpat_x_assum `t.stack_size = _` mp_tac)
-      \\ simp [AC option_add_comm option_add_assoc])
-  \\ strip_tac \\ disj1_tac \\ CCONTR_TAC
-  \\ `s.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-  \\ `s.limits.length_limit = c.len_size` by fs [limits_inv_def]
-  \\ `space_consumed x (IntOp Mult) [Number n1; Number n2] =
-       2 * bignum_size (dimindex (:α) = 64) n1 +
-       2 * bignum_size (dimindex (:α) = 64) n2` by
-       (`x.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-        \\ `~(small_int (dimindex (:α)) n1 ∧ 0 ≤ n1 ∧ small_int (dimindex (:α)) n2 ∧ 0 ≤ n2 ∧
-              small_int (dimindex (:α)) (n1 * n2))` by metis_tac []
-        \\ asm_simp_tac (srw_ss()) [space_consumed_def, small_num_small_int]
-        \\ simp [LET_THM])
-  \\ `bignum_size (dimindex (:α) = 64) n1 + bignum_size (dimindex (:α) = 64) n2 <=
-        2 ** s.limits.length_limit /\
-      size_of_heap_args [Number n1; Number n2] x +
-        space_consumed x (IntOp Mult) [Number n1; Number n2] <= s.limits.heap_limit` by
-       (qpat_x_assum `~(_ \/ _)` mp_tac \\ fs [])
-  \\ `bignum_size s.limits.arch_64_bit n1 + bignum_size s.limits.arch_64_bit n2 <=
-        2 ** c.len_size` by
-       (qpat_x_assum `s.limits.arch_64_bit ⇔ _` (fn th => rewrite_tac [th])
-        \\ qpat_x_assum `s.limits.length_limit = c.len_size` (fn th => rewrite_tac [GSYM th])
-        \\ first_x_assum ACCEPT_TAC)
-  \\ ‘no_thunks_in_refs x.refs’ by fs []
-  \\ ‘no_thunks_in_refs s.refs’ by
-   (qpat_x_assum ‘cut_state_opt _ _ = _’ mp_tac
-    \\ simp [cut_state_opt_def] \\ strip_tac
-    \\ imp_res_tac cut_state_refs_same \\ gvs [])
-  \\ res_tac
-  \\ qpat_x_assum `s.limits.heap_limit < _` mp_tac
-  \\ qpat_x_assum `size_of_heap_args _ _ + space_consumed _ _ _ <= _` mp_tac
-  \\ qpat_x_assum `space_consumed _ _ _ = _` (fn th => rewrite_tac [th])
-  \\ qpat_x_assum `s.limits.arch_64_bit ⇔ _` (fn th => rewrite_tac [th])
-  \\ DECIDE_TAC
+  \\ disch_then (strip_assume_tac o SPEC_ALL)
+  \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
+  \\ simp []
+  \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [list_Seq_def]
 QED
 
 Theorem word_bit_lsr_dimindex_1:
@@ -2026,7 +1795,6 @@ Proof
   \\ `names_opt <> NONE` by (qpat_x_assum `_ ⇎ _` mp_tac \\ EVAL_TAC)
   \\ Cases_on `names_opt` \\ fs []
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
-  \\ drule state_rel_IMP_arch_64_bit \\ strip_tac
   \\ fs [do_app,oneline do_int_app_def] \\ gvs [AllCaseEqs()]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [get_var_def]
@@ -2125,11 +1893,6 @@ Proof
             rw []
             \\ res_tac
             \\ fs [])
-          \\ conj_tac
-          >- (
-            irule option_le_trans
-            \\ qexists_tac `x.stack_max`
-            \\ fs [option_le_max_right])
           \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
           \\ match_mp_tac memory_rel_insert \\ fs []
           \\ match_mp_tac IMP_memory_rel_Number \\ fs []
@@ -2154,11 +1917,6 @@ Proof
           rw []
           \\ res_tac
           \\ fs [])
-        \\ conj_tac
-        >- (
-          irule option_le_trans
-          \\ qexists_tac `x.stack_max`
-          \\ fs [option_le_max_right])
         \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
         \\ match_mp_tac memory_rel_insert \\ fs []
         \\ match_mp_tac IMP_memory_rel_Number \\ fs []
@@ -2203,11 +1961,6 @@ Proof
           rw []
           \\ res_tac
           \\ fs [])
-        \\ conj_tac
-        >- (
-          irule option_le_trans
-          \\ qexists_tac `x.stack_max`
-          \\ fs [option_le_max_right])
         \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
         \\ match_mp_tac memory_rel_insert \\ fs []
         \\ match_mp_tac IMP_memory_rel_Number \\ fs []
@@ -2215,7 +1968,7 @@ Proof
       \\ simp []
       \\ qpat_x_assum `~((c.has_div \/ c.has_longdiv) /\ 0 <= i1 /\ 0 <= i2)` kall_tac
       \\ unabbrev_all_tac
-      \\ simp [stack_consumed_def, small_num_small_int, OPTION_MAP2_NONE, miscTheory.the_def]
+      \\ simp [OPTION_MAP2_NONE, miscTheory.the_def]
       \\ qmatch_goalsub_abbrev_tac `evaluate (MustTerminate _,call_input)`
       \\ `state_rel c l1 l2 s call_input NONE locs` by
         gvs [Abbr`call_input`, state_rel_thm, lookup_insert, adjust_var_11,
@@ -2230,53 +1983,13 @@ Proof
         \\ fs [get_var_def])
       \\ disch_then (strip_assume_tac o SPEC_ALL)
       \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
-      \\ simp [small_num_small_int]
-      \\ qpat_x_assum `let max = _ in _`
-        (strip_assume_tac o CONV_RULE (DEPTH_CONV let_CONV))
+      \\ simp []
       \\ qpat_x_assum `_ = (call_result,call_state)` mp_tac
       \\ simp [list_Seq_def, eq_eval]
       \\ disch_then kall_tac
-      \\ unabbrev_all_tac
-      \\ `x.limits = s.limits` by (
-        imp_res_tac cut_state_opt_SOME_eq
-        \\ gvs [])
-      \\ `x.stack = s.stack /\ x.stack_max = s.stack_max /\
-          x.stack_frame_sizes = s.stack_frame_sizes /\ x.locals_size = s.locals_size`
-      by (
-        imp_res_tac cut_state_opt_SOME_eq
-        \\ gvs [])
       \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
         (strip_assume_tac o REWRITE_RULE [state_rel_thm])
-      \\ imp_res_tac data_to_word_gcProofTheory.stack_rel_IMP_size_of_stack
-      \\ reverse (Cases_on `call_result = SOME NotEnoughSpace`)
-      \\ simp []
-      >- (
-        qpat_x_assum `call_result <> SOME NotEnoughSpace ==> _` mp_tac
-        \\ simp [state_rel_thm, dataSemTheory.set_var_def,
-                 AC option_add_comm option_add_assoc]
-        \\ strip_tac
-        \\ fs [])
-      \\ conj_tac
-      >- (
-        qpat_x_assum `option_le call_state.stack_max _` mp_tac
-        \\ simp [AC option_add_comm option_add_assoc])
-      \\ `space_consumed x (IntOp Div) [Number i1; Number i2] =
-          2 * bignum_size (dimindex (:'a) = 64) i1 +
-          2 * bignum_size (dimindex (:'a) = 64) i2` by
-        simp [space_consumed_def, small_num_small_int, LET_THM]
-      \\ `x.refs = s.refs` by (
-        imp_res_tac cut_state_opt_SOME_eq
-        \\ gvs [])
-      \\ `s.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-      \\ `s.limits.length_limit = c.len_size` by fs [limits_inv_def]
-      \\ strip_tac
-      \\ disj1_tac
-      \\ qpat_assum `call_result = SOME NotEnoughSpace ==> _`
-        (fn th => qpat_assum `call_result = SOME NotEnoughSpace`
-          (fn result => assume_tac (CONJUNCT2 (MATCH_MP th result))))
-      \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
-      \\ asm_rewrite_tac []
-      \\ decide_tac)
+      \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def])
     \\ simp []
     \\ `~(small_int (dimindex (:'a)) i1 /\ 0 <= i1 /\
           small_int (dimindex (:'a)) i2 /\ 0 <= i2 /\
@@ -2285,7 +1998,7 @@ Proof
       qpat_assum `~(small_int _ i1 /\ small_int _ i2)` mp_tac
       \\ tautLib.TAUT_TAC)
     \\ unabbrev_all_tac
-    \\ simp [stack_consumed_def, OPTION_MAP2_NONE, miscTheory.the_def]
+    \\ simp [OPTION_MAP2_NONE, miscTheory.the_def]
     \\ qmatch_goalsub_abbrev_tac `evaluate (MustTerminate _,call_input)`
     \\ `state_rel c l1 l2 s call_input NONE locs` by
       simp [Abbr`call_input`, state_rel_insert_1]
@@ -2299,57 +2012,13 @@ Proof
       \\ fs [get_var_def])
     \\ disch_then (strip_assume_tac o SPEC_ALL)
     \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
-    \\ simp [small_num_small_int]
-    \\ qpat_x_assum `let max = _ in _`
-      (strip_assume_tac o CONV_RULE (DEPTH_CONV let_CONV))
-    \\ qpat_x_assum `_ = (call_result,call_state)` mp_tac
     \\ simp []
+    \\ qpat_x_assum `_ = (call_result,call_state)` mp_tac
+    \\ simp [list_Seq_def, eq_eval]
     \\ disch_then kall_tac
-    \\ unabbrev_all_tac
-    \\ `x.limits = s.limits` by (
-      imp_res_tac cut_state_opt_SOME_eq
-      \\ gvs [])
-    \\ `x.stack = s.stack /\ x.stack_max = s.stack_max /\
-        x.stack_frame_sizes = s.stack_frame_sizes /\ x.locals_size = s.locals_size`
-    by (
-      imp_res_tac cut_state_opt_SOME_eq
-      \\ gvs [])
     \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
       (strip_assume_tac o REWRITE_RULE [state_rel_thm])
-    \\ imp_res_tac data_to_word_gcProofTheory.stack_rel_IMP_size_of_stack
-    \\ reverse (Cases_on `call_result = SOME NotEnoughSpace`)
-    \\ simp []
-    >- (
-      qpat_x_assum `call_result <> SOME NotEnoughSpace ==> _` mp_tac
-      \\ simp [state_rel_thm, dataSemTheory.set_var_def,
-               AC option_add_comm option_add_assoc]
-      \\ strip_tac
-      \\ fs [])
-    \\ conj_tac
-    >- (
-      qpat_x_assum `option_le call_state.stack_max _` mp_tac
-      \\ simp [AC option_add_comm option_add_assoc])
-    \\ `space_consumed x (IntOp Div) [Number i1; Number i2] =
-        2 * bignum_size (dimindex (:'a) = 64) i1 +
-        2 * bignum_size (dimindex (:'a) = 64) i2` by
-      simp [space_consumed_def, small_num_small_int, LET_THM]
-    \\ `x.refs = s.refs` by (
-      imp_res_tac cut_state_opt_SOME_eq
-      \\ gvs [])
-    \\ `s.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-    \\ `s.limits.length_limit = c.len_size` by fs [limits_inv_def]
-    \\ strip_tac
-    \\ disj1_tac
-    \\ qpat_assum `call_result = SOME NotEnoughSpace ==> _`
-      (fn th => qpat_assum `call_result = SOME NotEnoughSpace`
-        (fn result => assume_tac (CONJUNCT2 (MATCH_MP th result))))
-    \\ qpat_assum
-      `~(small_int _ i1 /\ 0 <= i1 /\ small_int _ i2 /\ 0 <= i2 /\
-         small_int _ (i1 / i2))`
-      (assume_tac o REWRITE_RULE [DE_MORGAN_THM])
-    \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
-    \\ asm_rewrite_tac []
-    \\ decide_tac)
+    \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def])
   \\ qmatch_asmsub_rename_tac `cut_state_opt (SOME retained_names) s = SOME x`
   \\ qmatch_asmsub_rename_tac
        `dataSem$get_var left_arg s.locals = SOME (Number i1)`
@@ -2405,11 +2074,11 @@ Proof
          SmallnumDivCall_state_rel)
     \\ impl_tac
     >- fs [Abbr `call_input`,wordSemTheory.get_vars_def,wordSemTheory.get_var_def,
-         lookup_insert,Smallnum_def,stack_consumed_def,small_num_small_int,allowed_op_def]
+         lookup_insert,Smallnum_def]
     \\ disch_then (qx_choose_then `result_state` strip_assume_tac)
     \\ qexists_tac `NONE` \\ qexists_tac `result_state` \\ simp []
     \\ qpat_x_assum `state_rel _ _ _ _ result_state NONE _` mp_tac
-    \\ simp [state_rel_thm,dataSemTheory.set_var_def,dataSemTheory.do_stack_def])
+    \\ simp [state_rel_thm,dataSemTheory.set_var_def])
   \\ `get_vars [left_arg;right_arg] s.locals = SOME [Number i1; Number i2]` by fs [get_vars_def]
   \\ `get_vars (MAP adjust_var [left_arg;right_arg]) t = SOME [Word left_word; Word right_word]` by
         fs [wordSemTheory.get_vars_def, wordSemTheory.get_var_def]
@@ -2419,7 +2088,6 @@ Proof
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ rpt_drule0 (memory_rel_get_vars_IMP |> GEN_ALL)
   \\ strip_tac \\ fs []
-  \\ drule state_rel_IMP_arch_64_bit \\ strip_tac
   \\ `~(small_int (dimindex (:'a)) i1 ∧ small_int (dimindex (:'a)) i2 ∧ 0 <= i1 /\ 0 <= i2 /\
         small_int (dimindex (:'a)) (i1 / i2))` by
    (CCONTR_TAC \\ fs []
@@ -2442,7 +2110,7 @@ Proof
     \\ fs [word_msb_n2w_numeric, small_int_def,
        INT_MIN_def, good_dimindex_def, dimword_def] \\ rveq \\ fs []
     \\ rfs [] \\ fs [])
-  \\ simp [stack_consumed_def,OPTION_MAP2_NONE,miscTheory.the_def,list_Seq_def]
+  \\ simp [OPTION_MAP2_NONE,miscTheory.the_def,list_Seq_def]
   \\ qmatch_goalsub_abbrev_tac `evaluate (_,t4)`
   \\ `state_rel c l1 l2 s t4 NONE locs` by
         fs [Abbr`t4`,insert_shadow,state_rel_insert_1]
@@ -2452,71 +2120,12 @@ Proof
   \\ disch_then (strip_assume_tac o SPEC_ALL)
   \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
   \\ simp []
-  \\ qpat_x_assum `let max = _ in _` (strip_assume_tac o CONV_RULE (DEPTH_CONV let_CONV))
   \\ simp [Once wordSemTheory.evaluate_def]
   \\ qpat_x_assum `_ = (_,_)` mp_tac
   \\ simp [list_Seq_def] \\ disch_then kall_tac
-  \\ unabbrev_all_tac
-  \\ `x.limits = s.limits` by (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
-  \\ `x.stack = s.stack /\ x.stack_max = s.stack_max /\
-      x.stack_frame_sizes = s.stack_frame_sizes /\ x.locals_size = s.locals_size` by
-       (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
-  \\ imp_res_tac data_to_word_gcProofTheory.stack_rel_IMP_size_of_stack
-  \\ reverse (Cases_on `call_result = SOME NotEnoughSpace`) \\ simp[]
-  >- (
-    `~(small_int (dimindex (:α)) i1 ∧ 0 ≤ i1 ∧ small_int (dimindex (:α)) i2 ∧ 0 ≤ i2 ∧
-      small_int (dimindex (:α)) (i1 / i2))` by metis_tac []
-    \\ asm_simp_tac std_ss []
-    \\ first_x_assum drule
-    \\ simp [state_rel_thm, dataSemTheory.set_var_def] \\ strip_tac
-    \\ qpat_x_assum `option_le call_state.stack_max _` mp_tac
-    \\ qpat_x_assum `stack_size t.stack = _` mp_tac
-    \\ rpt (qpat_x_assum `t.locals_size = _` mp_tac)
-    \\ rpt (qpat_x_assum `t.stack_size = _` mp_tac)
-    \\ simp [AC option_add_comm option_add_assoc])
-  \\ conj_tac
-  >- (
-    `~(small_int (dimindex (:α)) i1 ∧ 0 ≤ i1 ∧ small_int (dimindex (:α)) i2 ∧ 0 ≤ i2 ∧
-      small_int (dimindex (:α)) (i1 / i2))` by metis_tac []
-    \\ asm_simp_tac std_ss []
-    \\ qpat_x_assum `option_le call_state.stack_max _` mp_tac
-    \\ qpat_x_assum `stack_size t.stack = _` mp_tac
-    \\ rpt (qpat_x_assum `t.locals_size = _` mp_tac)
-    \\ rpt (qpat_x_assum `t.stack_size = _` mp_tac)
-    \\ simp [AC option_add_comm option_add_assoc])
-  \\ strip_tac \\ disj1_tac \\ CCONTR_TAC
-  \\ `s.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-  \\ `s.limits.length_limit = c.len_size` by fs [limits_inv_def]
-  \\ `space_consumed x (IntOp Div) [Number i1; Number i2] =
-       2 * bignum_size (dimindex (:α) = 64) i1 +
-       2 * bignum_size (dimindex (:α) = 64) i2` by
-       (`x.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-        \\ `~(small_int (dimindex (:α)) i1 ∧ 0 ≤ i1 ∧ small_int (dimindex (:α)) i2 ∧ 0 ≤ i2 ∧
-              small_int (dimindex (:α)) (i1 / i2))` by metis_tac []
-        \\ asm_simp_tac (srw_ss()) [space_consumed_def, small_num_small_int]
-        \\ simp [LET_THM])
-  \\ `bignum_size (dimindex (:α) = 64) i1 + bignum_size (dimindex (:α) = 64) i2 <=
-        2 ** s.limits.length_limit /\
-      size_of_heap_args [Number i1; Number i2] x +
-        space_consumed x (IntOp Div) [Number i1; Number i2] <= s.limits.heap_limit` by
-       (qpat_x_assum `~(_ \/ _)` mp_tac \\ fs [])
-  \\ `bignum_size s.limits.arch_64_bit i1 + bignum_size s.limits.arch_64_bit i2 <=
-        2 ** c.len_size` by
-       (qpat_x_assum `s.limits.arch_64_bit ⇔ _` (fn th => rewrite_tac [th])
-        \\ qpat_x_assum `s.limits.length_limit = c.len_size` (fn th => rewrite_tac [GSYM th])
-        \\ first_x_assum ACCEPT_TAC)
-  \\ ‘no_thunks_in_refs x.refs’ by fs []
-  \\ ‘no_thunks_in_refs s.refs’ by
-    (qpat_x_assum ‘cut_state_opt _ _ = _’ mp_tac
-    \\ simp [cut_state_opt_def] \\ strip_tac
-    \\ imp_res_tac cut_state_refs_same \\ gvs [])
-  \\ res_tac
-  \\ qpat_x_assum `s.limits.heap_limit < _` mp_tac
-  \\ qpat_x_assum `size_of_heap_args _ _ + space_consumed _ _ _ <= _` mp_tac
-  \\ qpat_x_assum `space_consumed _ _ _ = _` (fn th => rewrite_tac [th])
-  \\ qpat_x_assum `s.limits.arch_64_bit ⇔ _` (fn th => rewrite_tac [th])
-  \\ DECIDE_TAC
+  \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
+
 
 Theorem assign_Mod:
   op = (IntOp Mod) ==> ^assign_thm_goal
@@ -2526,7 +2135,6 @@ Proof
   \\ `names_opt <> NONE` by (qpat_x_assum `_ ⇎ _` mp_tac \\ EVAL_TAC)
   \\ Cases_on `names_opt` \\ fs []
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
-  \\ drule state_rel_IMP_arch_64_bit \\ strip_tac
   \\ fs [do_app,oneline do_int_app_def] \\ gvs [AllCaseEqs()]
   \\ imp_res_tac get_vars_IMP_LENGTH \\ fs [] \\ rw []
   \\ fs [get_var_def]
@@ -2621,11 +2229,6 @@ Proof
           rw []
           \\ res_tac
           \\ fs [])
-        \\ conj_tac
-        >- (
-          irule option_le_trans
-          \\ qexists_tac `x.stack_max`
-          \\ fs [option_le_max_right])
         \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
         \\ match_mp_tac memory_rel_insert \\ fs []
         \\ irule (Q.INST [`i` |-> `&(num_left MOD num_right)`] IMP_memory_rel_Number
@@ -2655,11 +2258,6 @@ Proof
         rw []
         \\ res_tac
         \\ fs [])
-      \\ conj_tac
-      >- (
-        irule option_le_trans
-        \\ qexists_tac `x.stack_max`
-        \\ fs [option_le_max_right])
       \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
       \\ match_mp_tac memory_rel_insert \\ fs []
       \\ match_mp_tac IMP_memory_rel_Number \\ fs []
@@ -2674,7 +2272,7 @@ Proof
       qpat_assum `~(small_int _ i1 /\ small_int _ i2)` mp_tac
       \\ tautLib.TAUT_TAC)
     \\ unabbrev_all_tac
-    \\ simp [stack_consumed_def, OPTION_MAP2_NONE, miscTheory.the_def]
+    \\ simp [OPTION_MAP2_NONE, miscTheory.the_def]
     \\ qmatch_goalsub_abbrev_tac `evaluate (MustTerminate _,call_input)`
     \\ `state_rel c l1 l2 s call_input NONE locs` by
       simp [Abbr`call_input`, state_rel_insert_1]
@@ -2688,57 +2286,13 @@ Proof
       \\ fs [get_var_def])
     \\ disch_then (strip_assume_tac o SPEC_ALL)
     \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
-    \\ simp [small_num_small_int]
-    \\ qpat_x_assum `let max = _ in _`
-      (strip_assume_tac o CONV_RULE (DEPTH_CONV let_CONV))
+    \\ simp []
     \\ qpat_x_assum `_ = (call_result,call_state)` mp_tac
     \\ simp [list_Seq_def, eq_eval]
     \\ disch_then kall_tac
-    \\ unabbrev_all_tac
-    \\ `x.limits = s.limits` by (
-      imp_res_tac cut_state_opt_SOME_eq
-      \\ gvs [])
-    \\ `x.stack = s.stack /\ x.stack_max = s.stack_max /\
-        x.stack_frame_sizes = s.stack_frame_sizes /\ x.locals_size = s.locals_size`
-    by (
-      imp_res_tac cut_state_opt_SOME_eq
-      \\ gvs [])
     \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
       (strip_assume_tac o REWRITE_RULE [state_rel_thm])
-    \\ imp_res_tac data_to_word_gcProofTheory.stack_rel_IMP_size_of_stack
-    \\ reverse (Cases_on `call_result = SOME NotEnoughSpace`)
-    \\ simp []
-    >- (
-      qpat_x_assum `call_result <> SOME NotEnoughSpace ==> _` mp_tac
-      \\ simp [state_rel_thm, dataSemTheory.set_var_def,
-               AC option_add_comm option_add_assoc]
-      \\ strip_tac
-      \\ fs [])
-    \\ conj_tac
-    >- (
-      qpat_x_assum `option_le call_state.stack_max _` mp_tac
-      \\ simp [AC option_add_comm option_add_assoc])
-    \\ `space_consumed x (IntOp Mod) [Number i1; Number i2] =
-        2 * bignum_size (dimindex (:'a) = 64) i1 +
-        2 * bignum_size (dimindex (:'a) = 64) i2` by
-      simp [space_consumed_def, small_num_small_int, LET_THM]
-    \\ `x.refs = s.refs` by (
-      imp_res_tac cut_state_opt_SOME_eq
-      \\ gvs [])
-    \\ `s.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-    \\ `s.limits.length_limit = c.len_size` by fs [limits_inv_def]
-    \\ strip_tac
-    \\ disj1_tac
-    \\ qpat_assum `call_result = SOME NotEnoughSpace ==> _`
-      (fn th => qpat_assum `call_result = SOME NotEnoughSpace`
-        (fn result => assume_tac (CONJUNCT2 (MATCH_MP th result))))
-    \\ qpat_assum
-      `~(small_int _ i1 /\ 0 <= i1 /\ small_int _ i2 /\ 0 <= i2 /\
-         small_int _ (i1 % i2))`
-      (assume_tac o REWRITE_RULE [DE_MORGAN_THM])
-    \\ qpat_x_assum `c.gc_kind <> None /\ ~c.malloc_heap /\ no_thunks_in_refs s.refs ==> _` mp_tac
-    \\ asm_rewrite_tac []
-    \\ decide_tac)
+    \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def])
   \\ qmatch_asmsub_rename_tac `cut_state_opt (SOME retained_names) s = SOME x`
   \\ qmatch_asmsub_rename_tac
        `dataSem$get_var left_arg s.locals = SOME (Number i1)`
@@ -2794,11 +2348,11 @@ Proof
          SmallnumDivCall_state_rel)
     \\ impl_tac
     >- fs [Abbr `call_input`,wordSemTheory.get_vars_def,wordSemTheory.get_var_def,
-         lookup_insert,Smallnum_def,stack_consumed_def,small_num_small_int,allowed_op_def]
+         lookup_insert,Smallnum_def]
     \\ disch_then (qx_choose_then `result_state` strip_assume_tac)
     \\ qexists_tac `NONE` \\ qexists_tac `result_state` \\ simp []
     \\ qpat_x_assum `state_rel _ _ _ _ result_state NONE _` mp_tac
-    \\ simp [state_rel_thm,dataSemTheory.set_var_def,dataSemTheory.do_stack_def])
+    \\ simp [state_rel_thm,dataSemTheory.set_var_def])
   \\ `get_vars [left_arg;right_arg] s.locals = SOME [Number i1; Number i2]` by fs [get_vars_def]
   \\ `get_vars (MAP adjust_var [left_arg;right_arg]) t = SOME [Word left_word; Word right_word]` by
         fs [wordSemTheory.get_vars_def, wordSemTheory.get_var_def]
@@ -2808,7 +2362,6 @@ Proof
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ rpt_drule0 (memory_rel_get_vars_IMP |> GEN_ALL)
   \\ strip_tac \\ fs []
-  \\ drule state_rel_IMP_arch_64_bit \\ strip_tac
   \\ `~(small_int (dimindex (:'a)) i1 ∧ small_int (dimindex (:'a)) i2 ∧ 0 <= i1 /\ 0 <= i2 /\
         small_int (dimindex (:'a)) (i1 % i2))` by
    (CCONTR_TAC \\ fs []
@@ -2831,7 +2384,7 @@ Proof
     \\ fs [word_msb_n2w_numeric, small_int_def,
        INT_MIN_def, good_dimindex_def, dimword_def] \\ rveq \\ fs []
     \\ rfs [] \\ fs [])
-  \\ simp [stack_consumed_def,OPTION_MAP2_NONE,miscTheory.the_def,list_Seq_def]
+  \\ simp [OPTION_MAP2_NONE,miscTheory.the_def,list_Seq_def]
   \\ qmatch_goalsub_abbrev_tac `evaluate (_,t4)`
   \\ `state_rel c l1 l2 s t4 NONE locs` by
         fs [Abbr`t4`,insert_shadow,state_rel_insert_1]
@@ -2841,74 +2394,15 @@ Proof
   \\ disch_then (strip_assume_tac o SPEC_ALL)
   \\ qmatch_asmsub_rename_tac `_ = (call_result,call_state)`
   \\ simp []
-  \\ qpat_x_assum `let max = _ in _` (strip_assume_tac o CONV_RULE (DEPTH_CONV let_CONV))
   \\ simp [Once wordSemTheory.evaluate_def]
   \\ qpat_x_assum `_ = (_,_)` mp_tac
   \\ simp [list_Seq_def] \\ disch_then kall_tac
-  \\ unabbrev_all_tac
-  \\ `x.limits = s.limits` by (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
-  \\ `x.stack = s.stack /\ x.stack_max = s.stack_max /\
-      x.stack_frame_sizes = s.stack_frame_sizes /\ x.locals_size = s.locals_size` by
-       (imp_res_tac cut_state_opt_SOME_eq \\ gvs [])
-  \\ imp_res_tac data_to_word_gcProofTheory.stack_rel_IMP_size_of_stack
-  \\ reverse (Cases_on `call_result = SOME NotEnoughSpace`) \\ simp[]
-  >- (
-    `~(small_int (dimindex (:α)) i1 ∧ 0 ≤ i1 ∧ small_int (dimindex (:α)) i2 ∧ 0 ≤ i2 ∧
-      small_int (dimindex (:α)) (i1 % i2))` by metis_tac []
-    \\ asm_simp_tac std_ss []
-    \\ first_x_assum drule
-    \\ simp [state_rel_thm, dataSemTheory.set_var_def] \\ strip_tac
-    \\ qpat_x_assum `option_le call_state.stack_max _` mp_tac
-    \\ qpat_x_assum `stack_size t.stack = _` mp_tac
-    \\ rpt (qpat_x_assum `t.locals_size = _` mp_tac)
-    \\ rpt (qpat_x_assum `t.stack_size = _` mp_tac)
-    \\ simp [AC option_add_comm option_add_assoc])
-  \\ conj_tac
-  >- (
-    `~(small_int (dimindex (:α)) i1 ∧ 0 ≤ i1 ∧ small_int (dimindex (:α)) i2 ∧ 0 ≤ i2 ∧
-      small_int (dimindex (:α)) (i1 % i2))` by metis_tac []
-    \\ asm_simp_tac std_ss []
-    \\ qpat_x_assum `option_le call_state.stack_max _` mp_tac
-    \\ qpat_x_assum `stack_size t.stack = _` mp_tac
-    \\ rpt (qpat_x_assum `t.locals_size = _` mp_tac)
-    \\ rpt (qpat_x_assum `t.stack_size = _` mp_tac)
-    \\ simp [AC option_add_comm option_add_assoc])
-  \\ strip_tac \\ disj1_tac \\ CCONTR_TAC
-  \\ `s.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-  \\ `s.limits.length_limit = c.len_size` by fs [limits_inv_def]
-  \\ `space_consumed x (IntOp Mod) [Number i1; Number i2] =
-       2 * bignum_size (dimindex (:α) = 64) i1 +
-       2 * bignum_size (dimindex (:α) = 64) i2` by
-       (`x.limits.arch_64_bit = (dimindex (:'a) = 64)` by fs []
-        \\ `~(small_int (dimindex (:α)) i1 ∧ 0 ≤ i1 ∧ small_int (dimindex (:α)) i2 ∧ 0 ≤ i2 ∧
-              small_int (dimindex (:α)) (i1 % i2))` by metis_tac []
-        \\ asm_simp_tac (srw_ss()) [space_consumed_def, small_num_small_int]
-        \\ simp [LET_THM])
-  \\ `bignum_size (dimindex (:α) = 64) i1 + bignum_size (dimindex (:α) = 64) i2 <=
-        2 ** s.limits.length_limit /\
-      size_of_heap_args [Number i1; Number i2] x +
-        space_consumed x (IntOp Mod) [Number i1; Number i2] <= s.limits.heap_limit` by
-       (qpat_x_assum `~(_ \/ _)` mp_tac \\ fs [])
-  \\ `bignum_size s.limits.arch_64_bit i1 + bignum_size s.limits.arch_64_bit i2 <=
-        2 ** c.len_size` by
-       (qpat_x_assum `s.limits.arch_64_bit ⇔ _` (fn th => rewrite_tac [th])
-        \\ qpat_x_assum `s.limits.length_limit = c.len_size` (fn th => rewrite_tac [GSYM th])
-        \\ first_x_assum ACCEPT_TAC)
-  \\ ‘no_thunks_in_refs x.refs’ by fs []
-  \\ ‘no_thunks_in_refs s.refs’ by
-    (qpat_x_assum ‘cut_state_opt _ _ = _’ mp_tac
-    \\ simp [cut_state_opt_def] \\ strip_tac
-    \\ imp_res_tac cut_state_refs_same \\ gvs [])
-  \\ res_tac
-  \\ qpat_x_assum `s.limits.heap_limit < _` mp_tac
-  \\ qpat_x_assum `size_of_heap_args _ _ + space_consumed _ _ _ <= _` mp_tac
-  \\ qpat_x_assum `space_consumed _ _ _ = _` (fn th => rewrite_tac [th])
-  \\ qpat_x_assum `s.limits.arch_64_bit ⇔ _` (fn th => rewrite_tac [th])
-  \\ DECIDE_TAC
+  \\ Cases_on `call_result = SOME (Halt 1w)` \\ fs [set_var_def]
 QED
 
+
 Theorem Compare_code_thm:
-   memory_rel c be ts refs sp st m dm
+   memory_rel c be refs sp st m dm
       ((Number i1,Word v1)::(Number i2,Word v2)::vars) /\
     dm = (t:('a,'c,'ffi) wordSem$state).mdomain /\
     m = t.memory /\
@@ -2976,7 +2470,7 @@ QED
 Theorem assign_Less:
   op = IntOp Less ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -3008,8 +2502,6 @@ Proof
     \\ fs [wordSemTheory.get_var_imm_def,asmTheory.word_cmp_def]
     \\ IF_CASES_TAC \\ fs [lookup_insert,inter_insert_ODD_adjust_set]
     \\ (conj_tac >- (fs [lookup_insert,adjust_var_11] \\ rw []))
-    \\ (conj_tac >- rfs[option_le_max_right])
-    \\ (conj_tac >- rfs[option_le_max_right])
     \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
     \\ match_mp_tac memory_rel_insert \\ fs []
     \\ rpt (match_mp_tac memory_rel_Boolv_T \\ fs [])
@@ -3081,21 +2573,6 @@ Proof
   \\ Cases_on ‘n1 < n2’ \\ gvs [lookup_insert, inter_insert_ODD_adjust_set]
   \\ ( (* two subgoals *)
     conj_tac >- rw []
-    \\ conj_tac >-
-        (rfs[option_le_max_right,option_le_max,stack_size_eq2,wordSemTheory.stack_size_frame_def,
-             AC option_add_comm option_add_assoc])
-    \\ conj_tac >-
-        (match_mp_tac option_le_trans \\ goal_assum drule \\
-         rpt(qpat_x_assum `option_le _.stack_max _.stack_max` mp_tac) \\
-         simp[] \\
-         imp_res_tac stack_rel_IMP_size_of_stack \\
-         rpt (qpat_x_assum `stack_size _ = size_of_stack _` mp_tac) \\
-         rpt(pop_assum kall_tac) \\
-         rw[option_le_max_right,option_le_max,stack_size_eq2,
-            wordSemTheory.stack_size_frame_def,
-            AC option_add_comm option_add_assoc,state_rel_def,
-            option_map2_max_add,option_le_eq_eqns,
-            option_le_add])
     \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
     \\ match_mp_tac memory_rel_insert \\ fs [inter_insert_ODD_adjust_set_alt]
     \\ match_mp_tac (GEN_ALL memory_rel_zero_space)
@@ -3111,7 +2588,7 @@ QED
 Theorem assign_LessEq:
   op = IntOp LessEq ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac \\ EVAL_TAC \\ simp [])
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
@@ -3144,7 +2621,6 @@ Proof
     \\ gvs [WORD_LESS_OR_EQ,WORD_NOT_LESS]
     \\ IF_CASES_TAC \\ fs [lookup_insert,inter_insert_ODD_adjust_set]
     \\ (conj_tac >- (fs [lookup_insert,adjust_var_11] \\ rw []))
-    \\ (conj_tac >- rfs[option_le_max_right])
     \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
     \\ match_mp_tac memory_rel_insert \\ fs []
     \\ gvs [integerTheory.INT_LE_LT]
@@ -3217,21 +2693,6 @@ Proof
   \\ Cases_on ‘n1 ≤ n2’ \\ gvs [lookup_insert, inter_insert_ODD_adjust_set]
   \\ (
     conj_tac >- rw []
-    \\ conj_tac >-
-        (rfs[option_le_max_right,option_le_max,stack_size_eq2,wordSemTheory.stack_size_frame_def,
-             AC option_add_comm option_add_assoc])
-    \\ conj_tac >-
-        (match_mp_tac option_le_trans \\ goal_assum drule \\
-         rpt(qpat_x_assum `option_le _.stack_max _.stack_max` mp_tac) \\
-         simp[] \\
-         imp_res_tac stack_rel_IMP_size_of_stack \\
-         rpt (qpat_x_assum `stack_size _ = size_of_stack _` mp_tac) \\
-         rpt(pop_assum kall_tac) \\
-         rw[option_le_max_right,option_le_max,stack_size_eq2,
-            wordSemTheory.stack_size_frame_def,
-            AC option_add_comm option_add_assoc,state_rel_def,
-            option_map2_max_add,option_le_eq_eqns,
-            option_le_add])
     \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
     \\ match_mp_tac memory_rel_insert \\ fs [inter_insert_ODD_adjust_set_alt]
     \\ match_mp_tac (GEN_ALL memory_rel_zero_space)
@@ -3253,7 +2714,7 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ gvs [do_app,AllCaseEqs(),allowed_op_def]
+  \\ gvs [do_app,AllCaseEqs()]
   \\ Cases_on ‘i’
   \\ fs [assign_def,eq_eval,wordSemTheory.get_store_def]
   \\ fs [state_rel_def,wordSemTheory.set_var_def,set_var_def,
@@ -3274,7 +2735,8 @@ QED
 Theorem do_app_aux_IntOp_state[local]:
   do_app_aux (IntOp i) vs s = Rval (v,s2) ==> s2 = s
 Proof
-  simp [dataSemTheory.do_app_aux_def, AllCaseEqs()] \\ rw []
+  Cases_on `i`
+  \\ simp [dataSemTheory.do_app_aux_def,dataSemTheory.do_int_op_def, AllCaseEqs()] \\ rw []
 QED
 
 Theorem assign_IntBitwise:
@@ -3286,19 +2748,15 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ simp [assign_def]
   \\ qpat_x_assum `do_app _ _ _ = _` mp_tac
   \\ simp [dataSemTheory.do_app_def, dataSemTheory.do_space_def,
            dataLangTheory.op_space_reset_def, CaseEq "option"]
   \\ strip_tac
-  \\ `s1.stack_max = s.stack_max` by (
-    qpat_x_assum `(if _ then _ else _) = _` mp_tac
-    \\ rw [dataSemTheory.consume_space_def] \\ gvs [])
   \\ imp_res_tac do_app_aux_IntOp_state
-  \\ gvs [dataSemTheory.do_stack_def]
+  \\ gvs []
   \\ fs [state_rel_def, limits_inv_def]
-  \\ metis_tac [backendPropsTheory.option_le_trans, option_le_max_right]
 QED
 
 Theorem evaluate_assign_SmallShift[local]:
@@ -3352,7 +2810,7 @@ Proof
   \\ disch_then (qx_choose_then `word_args` strip_assume_tac)
   \\ qpat_assum `state_rel c l1 l2 s t NONE locs`
        (assume_tac o REWRITE_RULE [state_rel_thm])
-  \\ fs [allowed_op_def]
+  \\ fs []
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ drule_all memory_rel_get_vars_IMP \\ strip_tac
   \\ imp_res_tac get_vars_IMP_LENGTH
@@ -3360,7 +2818,7 @@ Proof
   \\ gvs []
   \\ qmatch_asmsub_rename_tac `get_vars [arg] s.locals = SOME _`
   \\ qmatch_asmsub_rename_tac
-       `memory_rel _ _ _ _ _ _ _ _ ((Number i,arg_word)::_)`
+       `memory_rel _ _ _ _ _ _ _ ((Number i,arg_word)::_)`
   \\ `small_int (dimindex (:'a)) i` by
        metis_tac [index_in_bounds_NONE_small_int]
   \\ `arg_word = Word (Smallnum i)` by metis_tac [memory_rel_Number_IMP]

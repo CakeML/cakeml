@@ -261,7 +261,7 @@ QED
 Theorem firstSet_nEliteral[simp]:
   firstSet cmlG [NT (mkNT nEliteral)] =
   {IntT i | T} ∪ {StringT s | T} ∪ {CharT c | T} ∪ {WordT w | T} ∪
-               {FFIT s | T}
+               {DoubleT d | T} ∪ {FFIT s | T}
 Proof
   simp[Once firstSet_NT, cmlG_FDOM, cmlG_applied] >>
   dsimp[Once EXTENSION] >> gen_tac >> eq_tac >> rw[]
@@ -749,6 +749,7 @@ Theorem NOTIN_firstSet_nV[simp]:
   SemicolonT ∉ firstSet cmlG [NN nV] ∧ ColonT ∉ firstSet cmlG [NN nV] ∧
   OpenT ∉ firstSet cmlG [NN nV] ∧
   StructureT ∉ firstSet cmlG [NN nV] ∧ WordT w ∉ firstSet cmlG [NN nV] ∧
+  DoubleT d ∉ firstSet cmlG [NN nV] ∧
   SymbolT «::» ∉ firstSet cmlG [NN nV] ∧
   HandleT ∉ firstSet cmlG [NN nV]
 Proof
@@ -792,6 +793,7 @@ Theorem NOTIN_firstSet_nFQV[simp]:
   UnderbarT ∉ firstSet cmlG [NN nFQV] ∧
   ValT ∉ firstSet cmlG [NN nFQV] ∧
   WordT w ∉ firstSet cmlG [NN nFQV] ∧
+  DoubleT d ∉ firstSet cmlG [NN nFQV] ∧
   HandleT ∉ firstSet cmlG [NN nV]
 Proof
   simp[firstSet_nFQV]
@@ -835,7 +837,8 @@ Theorem NOTIN_firstSet_nConstructorName[simp]:
   TypeT ∉ firstSet cmlG [NN nConstructorName] ∧
   UnderbarT ∉ firstSet cmlG [NN nConstructorName] ∧
   ValT ∉ firstSet cmlG [NN nConstructorName] ∧
-  WordT w ∉ firstSet cmlG [NN nConstructorName]
+  WordT w ∉ firstSet cmlG [NN nConstructorName] ∧
+  DoubleT d ∉ firstSet cmlG [NN nConstructorName]
 Proof
   simp[firstSet_nConstructorName]
 QED

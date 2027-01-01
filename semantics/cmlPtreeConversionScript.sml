@@ -27,6 +27,24 @@ Definition to_locs_def:
   to_locs _ = NoLocs
 End
 
+(* The end of the last token in a parse tree. The end recorded in a node is
+   unknown if its last child is empty, e.g. at the end of a case expression. *)
+Definition ptree_end_def:
+  ptree_end (Lf (_,location$Locs _ r)) = r ∧
+  ptree_end (Nd (_,location$Locs _ r) args) =
+    (if r = UNKNOWNpt then ptree_list_end args else r) ∧
+  ptree_list_end [] = UNKNOWNpt ∧
+  ptree_list_end (pt::pts) =
+    let r = ptree_list_end pts in
+      if r = UNKNOWNpt then ptree_end pt else r
+End
+
+(* The location of a node with location loc and children args *)
+Definition node_locs_def:
+  node_locs (location$Locs l r) args =
+    to_locs (location$Locs l (if r = UNKNOWNpt then ptree_list_end args else r))
+End
+
 Definition empty_PCstate0_def:
   empty_PCstate0 = <| fixities := FEMPTY ; ctr_arities := FEMPTY |>
 End
@@ -475,7 +493,7 @@ Definition ptree_TypeAbbrevDec_def:
             assert(tokcheck typetok TypeT ∧ tokcheck eqtok EqualsT) ;
             (vars, nm) <- ptree_TypeName tynm;
             typ <- ptree_Type nType typ_pt;
-            SOME(Dtabbrev (to_locs (SND nt)) vars nm typ)
+            SOME(Dtabbrev (node_locs (SND nt) args) vars nm typ)
           od
         | _ => NONE
       else NONE
@@ -843,6 +861,7 @@ Definition ptree_Eliteral_def:
        do c <- destCharT t ; return (Lit (Char c)) od ++
        do s <- destStringT t ; return (Lit (StrLit s)) od ++
        do n <- destWordT t ; return (Lit (Word64 (n2w n))) od ++
+       do w <- destDoubleT t ; return (Lit (Float64 w)) od ++
        do s <- destFFIT t ; return (App (FFI s) []) od)
     od
 End
@@ -1103,7 +1122,7 @@ Definition ptree_Expr_def[nocompute]:
           | _ => NONE
       else NONE
     else NONE);
-    SOME(bind_loc e (to_locs loc))
+    SOME(bind_loc e (node_locs loc subs))
   od  ∧
   (ptree_Exprlist nm ast =
      case ast of
@@ -1452,18 +1471,18 @@ Definition ptree_Decl_def:
              [dt] =>
              do
                tydec <- ptree_TypeDec dt;
-               SOME (Dtype (to_locs locs) tydec)
+               SOME (Dtype (node_locs locs args) tydec)
              od ++ ptree_TypeAbbrevDec dt ++ ptree_Structure dt
            | [funtok; fdecls] =>
              do
                assert(tokcheck funtok FunT);
                fdecs <- ptree_AndFDecls fdecls;
-               SOME (Dletrec (to_locs locs) fdecs)
+               SOME (Dletrec (node_locs locs args) fdecs)
              od ++
              do
                assert (tokcheck funtok ExceptionT);
                (enm, etys) <- ptree_Dconstructor fdecls;
-               SOME (Dexn (to_locs locs) enm etys)
+               SOME (Dexn (node_locs locs args) enm etys)
              od ++
              do
                assert (tokcheck funtok OpenT);
@@ -1475,7 +1494,7 @@ Definition ptree_Decl_def:
                assert (tokcheckl [valtok; eqtok] [ValT; EqualsT]);
                pat <- ptree_Pattern nPattern patpt;
                e <- ptree_Expr nE ept;
-               SOME (Dlet (to_locs locs) pat e)
+               SOME (Dlet (node_locs locs args) pat e)
              od
            | [localtok; decls1_pt; intok; decls2_pt; endtok] =>
              do
@@ -1551,7 +1570,7 @@ Definition ptree_TopLevelDecs_def:
              assert (tokcheck semitok SemicolonT);
              e <- ptree_Expr nE e_pt;
              tds <- ptree_TopLevelDecs tds_pt;
-             return (Dlet (to_locs (SND nt)) (Pvar «it») e :: tds)
+             return (Dlet (node_locs (ptree_loc e_pt) [e_pt]) (Pvar «it») e :: tds)
            od
          | _ => NONE) ∧
   (ptree_NonETopLevelDecs (Lf _) = fail) ∧

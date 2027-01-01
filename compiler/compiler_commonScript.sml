@@ -52,13 +52,26 @@ Definition locs_to_string_def:
        (let line = get_nth_line r input 0 in
         let len = strlen line in
         let stop =
-          (case endl of POSN r1 c1 => (if r1 = r then c1 else len) | _ => len) in
+          (case endl of
+           | POSN r1 c1 => (if r1 = r then c1 else len - 1)
+           | _ => len - 1) in
+        (* keep any tabs so that the underline is aligned with the line *)
+        let margin = translate (λx. if x = #"\t" then x else #" ")
+                       (safe_substring line 0 c) in
         let underline =
-          concat (REPLICATE c « » ++ REPLICATE ((stop - c) + 1) (strlit [CHR 94])) in
+          concat (margin :: REPLICATE (c - strlen margin) « » ++
+                  REPLICATE ((stop - c) + 1) (strlit [CHR 94])) in
           concat [«line »; toString (r+1); «\n\n»;
                   line; «\n»;
                   underline;  «\n»])
+    | EOFpt => «end of input\n»
     | _ => implode "unknown location")
+End
+
+Definition parse_error_to_string_def:
+  parse_error_to_string input l e =
+    concat [«Parsing failed at »; locs_to_string input (SOME l); «\n»;
+            implode e]
 End
 
 Definition is_error_msg_def:

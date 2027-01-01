@@ -9,7 +9,7 @@ Libs
 
 Datatype:
   compile_error = ParseError mlstring
-                | AssembleError
+                | BackendError mlstring
                 | ConfigError mlstring
                 | StaticError staterr
 End
@@ -100,7 +100,8 @@ Definition error_to_str_def:
   (error_to_str (ParseError s) =
      concat [«### ERROR: parse error\n»; s; «\n»]) /\
   (error_to_str (ConfigError s) = concat [«### ERROR: config error\n»; s; «\n»]) /\
-  (error_to_str AssembleError = «### ERROR: assembly error\n») /\
+  (error_to_str (BackendError s) =
+     concat [«### ERROR: compilation failed\n»; s; «\n»]) /\
   (error_to_str (StaticError e) =
     case e of
       ScopeErr   s => concat [«### ERROR: scope error\n»;  s; «\n»]
@@ -124,8 +125,8 @@ Definition compile_pancake_def:
       | (return (), warns) =>
           let _ = empty_ffi «finished: lexing and parsing» in
           case pan_passes$pan_compile_tap asm_conf c funs of
-          | (NONE,td) => (M_failure AssembleError, td, MAP StaticError warns)
-          | (SOME (bytes,data:num list,c),td) => (M_success (bytes,data,c), td, MAP StaticError warns)
+          | (INL msg,td) => (M_failure (BackendError msg), td, MAP StaticError warns)
+          | (INR (bytes,data:num list,c),td) => (M_success (bytes,data,c), td, MAP StaticError warns)
 End
 
 Definition print_bool_def:

@@ -25,7 +25,13 @@ val _ = r |> hyp |> null orelse
                   \dafny_compilerTheory.main_function_def");
 
 Quote main = cakeml:
-  print (main_function (Sexp.parse (TextIO.openStdIn ())));
+  fun input_error msg =
+    (TextIO.print_err ("Parsing of sexp syntax failed: " ^ msg ^ "\n");
+     Runtime.exit 1);
+  (case Sexp.inputSexp (TextIO.openStdIn ()) of
+     None => input_error "empty input"
+   | Some sexp => print (main_function sexp))
+  handle Fail msg => input_error msg;
 End
 
 val prog =

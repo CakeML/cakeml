@@ -235,6 +235,7 @@ Datatype:
   | TokenCheck_isString
   | TokenCheck_isChar
   | TokenCheck_isWord
+  | TokenCheck_isDouble
   | TokenCheck_isFFI
   | TokenCheck_alpha token_alpha_check
   | TokenCheck_symbol token_symbol_check
@@ -258,6 +259,7 @@ Definition eval_token_check_def:
   | TokenCheck_isString => isString t
   | TokenCheck_isChar => isCharT t
   | TokenCheck_isWord => isWordT t
+  | TokenCheck_isDouble => isDoubleT t
   | TokenCheck_isFFI => IS_SOME (destFFIT t)
   | TokenCheck_alpha a =>
       (case destAlphaT t of
@@ -411,7 +413,9 @@ Definition nt_rule_fo_def:
             (Tok_fo TokenCheck_isChar (TokenMap_bindNT (INL nEliteral)))
             (Choice_fo
               (Tok_fo TokenCheck_isWord (TokenMap_bindNT (INL nEliteral)))
-              (Tok_fo TokenCheck_isFFI (TokenMap_bindNT (INL nEliteral))))))) ∧
+              (Choice_fo
+                (Tok_fo TokenCheck_isDouble (TokenMap_bindNT (INL nEliteral)))
+                (Tok_fo TokenCheck_isFFI (TokenMap_bindNT (INL nEliteral)))))))) ∧
   nt_rule_fo (INL nEbase) =
     SOME
       (Choice_fo
@@ -1791,6 +1795,7 @@ val _ = cv_trans tokenUtilsTheory.isInt_def;
 val _ = cv_trans tokenUtilsTheory.isString_def;
 val _ = cv_trans tokenUtilsTheory.isCharT_def;
 val _ = cv_trans tokenUtilsTheory.isWordT_def;
+val _ = cv_trans tokenUtilsTheory.isDoubleT_def;
 val _ = cv_trans tokenUtilsTheory.isTyvarT_def;
 val _ = cv_trans tokenUtilsTheory.isAlphaSym_def;
 val _ = cv_trans tokenUtilsTheory.isLongidT_def;

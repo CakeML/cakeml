@@ -365,7 +365,7 @@ Theorem cake_extract_writes:
    else if has_version_flag (TL cl) then
      (out = explode current_build_info_str) ∧ (err = "")
    else
-     let (cout, cerr) = compile_main (TL cl) inp in
+     let (cout, cerr) = compile_main (TL cl) (implode inp) in
        (out = explode (concat (append cout))) ∧
        (err = explode cerr)
 Proof
@@ -411,7 +411,7 @@ Proof
         \\ pop_assum mp_tac \\ rw[]
         \\ fs[])
       >- ( rw[] \\ rw[OPTREL_def]))))>>
-  rename1 `compile_main (TL cl) inp = (compiler_output,compiler_error)`
+  rename1 `compile_main (TL cl) (implode inp) = (compiler_output,compiler_error)`
   \\ simp[TextIOProofTheory.add_stdout_fastForwardFD, STD_streams_stdin_fs]
   \\ DEP_REWRITE_TAC[TextIOProofTheory.add_stderr_fastForwardFD]
   \\ simp[TextIOProofTheory.STD_streams_add_stdout, STD_streams_stdin_fs]

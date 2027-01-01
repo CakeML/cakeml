@@ -297,7 +297,7 @@ Datatype:
          | Break num
          | Continue num
          | TimeOut
-         | NotEnoughSpace
+         | Halt word8
          | FinalFFI final_event
          | Error
 End
@@ -729,11 +729,23 @@ End
 
 (* The new length (in bytes) of the heap halves, given their current
    length, the used space, the pending allocation and the limits; the
-   heap only shrinks if the pending allocation still fits. *)
+   heap only shrinks if the pending allocation still fits. When growing,
+   the heap doubles (within mx), or, if that is not enough for the pending
+   allocation but mx is, grows to fit it plus a quarter of the resulting
+   used space as headroom (rounded up to a whole word), capped at mx. *)
 Definition heap_new_len_def:
   heap_new_len (len:'a word) used asz mn mx =
     if heap_grow_needed (len - used) (used >>> 2) asz then
-      (if len <₊ mx then (if mx <₊ len + len then mx else len + len) else len)
+      (if len <₊ mx then
+         (let d = (if mx <₊ len + len then mx else len + len) in
+            if d - used <₊ asz ∧ ¬(mx - used <₊ asz) then
+              (let t = asz + used in
+               let n = t + (t >>> 2) in
+                 if mx <₊ n then mx
+                 else ((n + bytes_in_word - 1w) >>> word_shift (dimindex (:'a)))
+                        << word_shift (dimindex (:'a)))
+            else d)
+       else len)
     else if used ≤₊ len >>> 3 ∧ mn <₊ len then
       (let h = (len >>> (word_shift (dimindex (:'a)) + 1)) <<
                word_shift (dimindex (:'a)) in
@@ -860,7 +872,7 @@ Definition alloc_def:
          (* grow the heap if needed, in malloc mode *)
          (case grow s of
           | NONE => (SOME Error,flush_state T s)
-          | SOME (F,s) => (SOME NotEnoughSpace,flush_state T s)
+          | SOME (F,s) => (SOME (Halt 1w),flush_state T s)
           | SOME (T,s) =>
          (* read how much space should be allocated *)
          (case get_store AllocSize s of
@@ -872,7 +884,7 @@ Definition alloc_def:
             | SOME T => (* success there is that much space *)
                         (NONE,s)
             | SOME F => (* fail, GC didn't free up enough space *)
-                        (SOME NotEnoughSpace,flush_state T s))))))
+                        (SOME (Halt 1w),flush_state T s))))))
 End
 
 Definition assign_def:
@@ -1489,7 +1501,10 @@ Definition evaluate_def:
               let s1 = s with ptr_eq_oracle :=
                          SOME ((0 =+ shift_seq 1 (po 0)) po) in
                 (NONE, set_var dst (Word (i2w (if r then t else f))) s1))
-     | _ => (SOME Error, s))
+     | _ => (SOME Error, s)) /\
+  (evaluate (Halt w,s) =
+     (* exit code 2 is reserved for stack overflow in stackLang *)
+     if w = 2w then (SOME Error,s) else (SOME (Halt w),flush_state T s))
 Termination
   WF_REL_TAC `(inv_image (measure I LEX measure I LEX measure prog_size)
                (\(xs,^s). (s.termdep,s.clock,xs)))`
@@ -1713,7 +1728,8 @@ Definition semantics_def:
         (case r of
          | (SOME (FinalFFI e)) => outcome = FFI_outcome e
          | (SOME (Result _ _)) => outcome = Success
-         | (SOME NotEnoughSpace) => outcome = Resource_limit_hit
+         | (SOME (Halt w)) => outcome = if w = 0w then Success
+                                       else Resource_limit_hit
          | _ => F) ∧
         res = Terminate outcome t.ffi.io_events
       of

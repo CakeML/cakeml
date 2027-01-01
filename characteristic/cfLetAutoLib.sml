@@ -706,7 +706,7 @@ fun find_spec ctxt g =
           cf_spec ctxt ffi_ty k thm)
        | NONE =>
           raise ERR "find_spec" ("Could not find a specification for " ^
-                             fst (dest_const f))
+                             term_to_string f)
   end;
 
 (* [rename_dest_foralls]
@@ -737,7 +737,7 @@ fun xlet_find_spec ctxt g =
   let
     (* Find the specification *)
     val dummy_spec = `POSTv (v:v). &T`
-    val g' = xlet dummy_spec g ctxt |> #1 |> List.hd
+    val g' = xlet_first dummy_spec g ctxt |> #1 |> List.hd
   in
     SPEC_ALL(find_spec ctxt g')
   end;
@@ -760,8 +760,9 @@ fun xlet_dest_app_spec asl let_pre specH =
 *)
 fun xlet_subst_parameters env app_info asl let_pre app_spec  =
   let
-      (* Retrieve the list of free variables *)
-      val fvset = FVL ((concl app_spec)::app_info::let_pre::asl) empty_varset
+      (* Retrieve the list of free variables; those of env include the
+         values of the parameters *)
+      val fvset = FVL ((concl app_spec)::app_info::env::let_pre::asl) empty_varset
       val fvl = HOLset.listItems fvset
 
       (* Retrieve the type variables *)
@@ -773,8 +774,17 @@ fun xlet_subst_parameters env app_info asl let_pre app_spec  =
       val spec_typevars =
           HOLset.foldr (fn (a, ts) => HOLset.addList(ts, type_vars (type_of a)))
                        (HOLset.empty Type.compare) spec_atoms
-      val redundant_typevars = HOLset.intersection(asl_typevars, spec_typevars)
-                                                       |> HOLset.listItems
+      (* the type variables of the free variables of the specification
+         (those of a specification from the assumptions) are those of the
+         goal: they are not renamed *)
+      val fixed_typevars =
+          HOLset.foldr (fn (a, ts) => HOLset.addList(ts, type_vars (type_of a)))
+                       (HOLset.empty Type.compare)
+                       (FVL [concl app_spec] empty_varset)
+      val redundant_typevars =
+          HOLset.difference (HOLset.intersection(asl_typevars, spec_typevars),
+                             fixed_typevars)
+          |> HOLset.listItems
       val all_typevars = HOLset.union(asl_typevars, spec_typevars)
                                          |> HOLset.listItems
       val all_typevars_names = HOLset.addList (HOLset.empty String.compare,
@@ -855,6 +865,12 @@ fun xlet_subst_parameters env app_info asl let_pre app_spec  =
              end
            | ([], []) => ([], [])
            | _ => failwith "create_subst")
+      val _ = length spec_params_tm_list = length params_tm_list orelse
+              raise ERR "xlet_subst_parameters"
+                ("the specification has " ^
+                 Int.toString (length spec_params_tm_list) ^
+                 " parameters, the application " ^
+                 Int.toString (length params_tm_list))
       val (tm_pairs, ty_subst) = create_subst (spec_ffi::spec_params_tm_list) (ffi::params_tm_list)
       val params_subst = List.map (fn (x, y) => (Term.inst ty_subst x |-> y)) tm_pairs
 
@@ -1023,8 +1039,12 @@ fun rename_post_variables ri_thms asl post_condition =
  * Match heap preconditions
  *
  ************************************************************************************)
-(* [match_heap_conditions] *)
-fun match_heap_conditions hcond sub_hcond =
+(* [match_heap_conditions_known]
+   With SOME known, a predicate of sub_hcond that a frame theorem pairs
+   with one of hcond, but only by equations that instantiate no variable
+   (for example the weak injection theorem of STDIO), is also matched
+   against it: its variables that are not known are instantiated. *)
+fun match_heap_conditions_known known hcond sub_hcond =
   let
       val extract_thms = get_frame_thms ()
 
@@ -1038,12 +1058,26 @@ fun match_heap_conditions hcond sub_hcond =
                               List.filter (fn x => (not (same_const cfHeapsBaseSyntax.emp_tm x)))
 
       (* Perfom the matching *)
-      fun try_match obj pat_pair =
+      fun inst_unknowns h1 h2 =
+        case known of
+            NONE => []
+          | SOME kn =>
+            (case match_term h2 h1 of
+                 (s, []) =>
+                 if List.all (fn {redex, ...} =>
+                                is_var redex andalso
+                                not (HOLset.member (kn, redex))) s
+                 then s else []
+               | _ => [])
+            handle HOL_ERR _ => []
+      fun try_match h1 h2 obj pat_pair =
         let
             val tsubst = match_term (fst pat_pair) obj |> fst
             val eqs = Term.subst tsubst (snd pat_pair)
+            val subs = convert_eqs_to_subs eqs
         in
-            convert_eqs_to_subs eqs
+            if List.exists (fn {redex, ...} => is_var redex) subs then subs
+            else inst_unknowns h1 h2 @ subs
         end
 
       (* Interior loop *)
@@ -1052,7 +1086,7 @@ fun match_heap_conditions hcond sub_hcond =
           if h1 ~~ h2 then ([], hl2)
           else
               (let
-                  val result = tryfind (try_match (mk_sep_imp_hprop (h1, h2))) extr_pairs
+                  val result = tryfind (try_match h1 h2 (mk_sep_imp_hprop (h1, h2))) extr_pairs
               in
                   (result, hl2)
               end
@@ -1074,25 +1108,34 @@ fun match_heap_conditions hcond sub_hcond =
       match_loop_ext hc_hpl shc_hpl
   end;
 
+fun match_heap_conditions hcond sub_hcond =
+  match_heap_conditions_known NONE hcond sub_hcond;
+
 (* [match_hconds] : match two pre-conditions in order to extract a frame *)
-fun match_hconds rewrite_thms avoid_tms let_pre app_spec =
+fun match_hconds fallback known rewrite_thms avoid_tms let_pre app_spec =
   let
       val sset = get_default_simpset ()
 
       val app_pre = concl (UNDISCH_ALL app_spec) |> list_dest dest_imp |> List.last |>
                           dest_comb |> fst |> dest_comb |> snd
-      val (substsl, _, _) = match_heap_conditions let_pre app_pre
+      val (substsl, _, _) =
+          match_heap_conditions_known (if fallback then SOME known else NONE)
+                                      let_pre app_pre
       val filt_subst =
           List.filter (fn {redex = x, residue = y} => not (HOLset.member (avoid_tms, x))) substsl
       val used_subst = List.map (fn {redex = x, residue = y} => x) filt_subst
 
-      (* Instantiate the variables *)
+      (* Instantiate the variables that are not known; the equations for
+         the others become hypotheses *)
       val (vars_subst, terms_subst) =
-          List.partition (fn {redex = x, residue = y} => is_var x) filt_subst
+          List.partition (fn {redex = x, residue = y} =>
+                            is_var x andalso not (HOLset.member (known, x)))
+                         filt_subst
       val app_spec1 = Thm.INST vars_subst app_spec
 
-      (* And add the other equalities as new hypotheses *)
-      val terms_eqs = List.map (fn {redex = x, residue = y} => mk_eq(x, y)) terms_subst
+      (* And add the other equalities, instantiated, as new hypotheses *)
+      val terms_eqs = List.map (fn {redex = x, residue = y} =>
+                                   Term.subst vars_subst (mk_eq(x, y))) terms_subst
       val app_spec2 = List.foldr (fn (eq, th) => ADD_ASSUM eq th) app_spec1 terms_eqs
       val app_spec3 = List.foldr (fn (eq, th) => DISCH eq th) app_spec2 terms_eqs
       val app_spec4 = PURE_REWRITE_RULE [AND_IMP_INTRO] app_spec3
@@ -1414,7 +1457,7 @@ fun find_equality_types asl eqTypeThms =
 
 
 (* [inst_refinement_invariants] : find instantiations for the quantified refinement invariants *)
-fun inst_refinement_invariants eq_type_thms asl app_spec =
+fun inst_refinement_invariants env_fvs eq_type_thms asl app_spec =
   let
       (* Retrieve information from the assumptions list *)
       fun is_eqtype_clause t =
@@ -1432,7 +1475,7 @@ fun inst_refinement_invariants eq_type_thms asl app_spec =
                         (fn x => snd(dest_comb (concl x))) eq_types_thmsl)
 
       (* Find the known and unknown variables *)
-      val knwn_vars = FVL asl empty_varset
+      val knwn_vars = FVL asl env_fvs
       val unkwn_vars = HOLset.difference (FVL [concl app_spec] empty_varset, knwn_vars)
 
       (* Destroy the conjunctions in the hypotheses of the app specification *)
@@ -1500,12 +1543,12 @@ fun inst_refinement_invariants eq_type_thms asl app_spec =
 
 (* [simplify_spec] : simplify an app specification by instantiating the quantified variables
    in a safe manner *)
-fun simplify_spec let_pre asl app_spec =
+fun simplify_spec env_fvs let_pre asl app_spec =
   let
       val sset = get_default_simpset()
       val asl_thms = List.map ASSUME asl
 
-      val knwn_vars = FVL (let_pre::asl) empty_varset
+      val knwn_vars = FVL (let_pre::asl) env_fvs
 
       (* Perform the simplification *)
       val compos_conv = (INTRO_REWRITE_CONV (get_intro_rewrite_thms()) asl)
@@ -1543,18 +1586,22 @@ fun XLET_ERR_MSG (fname, msg, app_spec) =
 (* Quantifies the variables in app_spec and returns a XLET_ERR -
    use this function to prevent the ffi to be quantified: prettier and performance
    is not an issue... *)
-fun generate_XLET_ERR fname msg asl let_pre app_spec =
+fun generate_XLET_ERR fname msg env_fvs asl let_pre app_spec =
   let
-      val knwn_vars = FVL (let_pre::asl) empty_varset
+      val knwn_vars = FVL (let_pre::asl) env_fvs
       val unkwn_vars = HOLset.difference(FVL [concl app_spec] empty_varset, knwn_vars)
       val quant_app_spec = GENL (HOLset.listItems unkwn_vars) app_spec
   in
       XLET_ERR (fname, msg, quant_app_spec)
   end;
 
-(* [xlet_simp_spec] *)
-fun xlet_simp_spec asl app_info let_pre app_spec =
+(* [xlet_simp_spec]
+   The free variables of env, such as the values of the parameters, are
+   known: they must not be instantiated. *)
+fun xlet_simp_spec asl app_info env let_pre app_spec =
   let
+      val env_fvs = FVL [env] empty_varset
+      val knwn_hc = FVL (let_pre::asl) env_fvs
       val rw_thms = get_rewrite_thms ()
       val sset = get_default_simpset ()
 
@@ -1580,34 +1627,36 @@ fun xlet_simp_spec asl app_info let_pre app_spec =
       val norm_app_spec' = CONV_RULE (RATOR_CONV constElimConv) norm_app_spec
 
       (* Recursive modifications *)
-      fun rec_simplify used_subst app_spec =
+      fun rec_simplify fallback used_subst app_spec =
         let
             (* Match the pre-conditions *)
-            val (app_spec1, new_subst) = match_hconds all_rw_thms used_subst let_pre app_spec
+            val (app_spec1, new_subst) = match_hconds fallback knwn_hc all_rw_thms used_subst let_pre app_spec
 
             (* Update the used substitutions (prevents loopings) *)
             val used_subst' = HOLset.addList (used_subst, new_subst)
 
             (* Instantiate the refinement invariants and get rid of the constants *)
-            val app_spec2 = inst_refinement_invariants local_equality_types_thms (let_pre::rw_asl_concl) app_spec1
+            val app_spec2 = inst_refinement_invariants env_fvs local_equality_types_thms (let_pre::rw_asl_concl) app_spec1
                                                  |> CONV_RULE (RATOR_CONV constElimConv)
 
             (* Perform the simplification *)
-            val app_spec3 = (rec_simplify used_subst'
-                        (simplify_spec let_pre rw_asl_concl app_spec2) handle HOL_ERR _ => app_spec2)
+            val app_spec3 = (rec_simplify fallback used_subst'
+                        (simplify_spec env_fvs let_pre rw_asl_concl app_spec2) handle HOL_ERR _ => app_spec2)
         in
             app_spec3
         end
 
-      val simp_app_spec = rec_simplify empty_tmset norm_app_spec'
-                                       (* Get rid of T ==> _ and some other expressions *)
-                |> PURE_REWRITE_RULE [ConseqConvTheory.IMP_CLAUSES_TX]
+      fun simp_spec fallback app_spec =
+        rec_simplify fallback empty_tmset app_spec
+        (* Get rid of T ==> _ and some other expressions *)
+        |> PURE_REWRITE_RULE [ConseqConvTheory.IMP_CLAUSES_TX]
+      val simp_app_spec = simp_spec false norm_app_spec'
 
       (* Check that all variables have been instantiated *)
       fun all_instantiated asl let_pre app_info app_spec =
         let
             val app_spec_fvs = FVL [concl app_spec] empty_varset
-            val original_fvs = FVL (app_info::let_pre::asl) empty_varset
+            val original_fvs = FVL (app_info::let_pre::asl) env_fvs
         in
             HOLset.isSubset (app_spec_fvs, original_fvs)
         end
@@ -1634,7 +1683,15 @@ fun xlet_simp_spec asl app_info let_pre app_spec =
         else app_spec (* instantiation is re-tested below *)
 
       (* To perform the matching, we give both the rewritten asl and the original asl to match against- in some situations, it might be too expensive *)
-      val hsimp_app_spec = heuristic_inst (rw_asl_concl@asl) let_pre simp_app_spec
+      val hsimp_app_spec0 = heuristic_inst (rw_asl_concl@asl) let_pre simp_app_spec
+
+      (* If variables are left, match the heap predicates that the frame
+         theorems only relate by equations (such as STDIO) *)
+      val hsimp_app_spec =
+          if all_instantiated (rw_asl_concl@asl) let_pre app_info hsimp_app_spec0
+          then hsimp_app_spec0
+          else heuristic_inst (rw_asl_concl@asl) let_pre
+                              (simp_spec true hsimp_app_spec0)
 
        (* Modify the post-condition inside the app_spec *)
       fun simplify_app_post app_spec =
@@ -1671,7 +1728,7 @@ fun xlet_simp_spec asl app_info let_pre app_spec =
                           dest_comb |> fst |> dest_comb |> snd
       val (vars_subst, frame_hpl, rest) = match_heap_conditions let_pre app_pre
       val () = if List.null rest then () else
-               raise (generate_XLET_ERR "xlet_simp_spec" "cannot extract the frame" asl let_pre hsimp_app_spec')
+               raise (generate_XLET_ERR "xlet_simp_spec" "cannot extract the frame" env_fvs asl let_pre hsimp_app_spec')
 
       (* Replace the assumptions in the spec by the original asl *)
       val final_spec = MP_ASSUML ((List.map ASSUME asl)@rw_asl) hsimp_app_spec'
@@ -1681,12 +1738,12 @@ fun xlet_simp_spec asl app_info let_pre app_spec =
 
       (* Have all the variables been instantiated? *)
       val _ = if all_instantiated asl let_pre app_info final_spec then final_spec
-              else raise (generate_XLET_ERR "xlet_simp_spec" "cannot instantiate the variables" asl let_pre final_spec)
+              else raise (generate_XLET_ERR "xlet_simp_spec" "cannot instantiate the variables" env_fvs asl let_pre final_spec)
 
       (*
       val _ = if (not o HOLset.isSubset) (FVL [concl final_spec] empty_varset,
                                           FVL (app_info::let_pre::asl) empty_varset)
-              then raise (generate_XLET_ERR "xlet_simp_spec" "cannot instantiate the variables" asl let_pre final_spec)
+              then raise (generate_XLET_ERR "xlet_simp_spec" "cannot instantiate the variables" env_fvs asl let_pre final_spec)
               else ()
       *)
   in
@@ -1736,21 +1793,15 @@ fun xlet_mk_post_condition asl frame_hpl app_spec =
   end;
 
 (* [xlet_app_auto] *)
-fun xlet_app_auto ctxt app_info env let_pre opt_app_spec (g as (asl, w)) =
+fun xlet_app_auto_with app_info env let_pre app_spec (asl, w) =
   let
-      (* Find the specification  *)
-      val app_spec =
-          case opt_app_spec of
-              SOME spec => spec
-            | NONE => xlet_find_spec ctxt g |> DISCH_ALL |> GEN_ALL
-
       (* Substitute the paramaters *)
       val subst_app_spec =
           xlet_subst_parameters env app_info asl let_pre app_spec
 
       (* Perform the matching *)
       val (final_app_spec, frame_hpl) =
-          xlet_simp_spec asl app_info let_pre subst_app_spec
+          xlet_simp_spec asl app_info env let_pre subst_app_spec
 
       (* Compute the let post-condition *)
       val let_post_condition =
@@ -1767,19 +1818,62 @@ fun xlet_app_auto ctxt app_info env let_pre opt_app_spec (g as (asl, w)) =
       (final_app_spec, let_post_condition')
   end;
 
-(* Construct the post-condition for a literal or constructor expression. *)
+(* [xlet_app_auto]
+   A specification from the assumptions has them as hypotheses. All its
+   free variables are generalised first: the antecedent it gets can then
+   also be discharged by an instance of another assumption (for example
+   another induction hypothesis). If that fails, the free variables of
+   the assumptions, which are those of the goal, are kept. *)
+fun xlet_app_auto ctxt app_info env let_pre opt_app_spec (g as (asl, w)) =
+  case opt_app_spec of
+      SOME spec => xlet_app_auto_with app_info env let_pre spec g
+    | NONE => let
+        val th = xlet_find_spec ctxt g
+        val gen_all = xlet_app_auto_with app_info env let_pre
+                        (th |> DISCH_ALL |> GEN_ALL)
+        val hyp_fvs = FVL (hyp th) empty_varset
+        val vs = filter (fn v => not (HOLset.member (hyp_fvs, v)))
+                        (free_vars (concl th))
+        fun keep_fvs () = xlet_app_auto_with app_info env let_pre
+                            (GENL vs (DISCH_ALL th)) g
+        fun retry e = keep_fvs () handle HOL_ERR _ => raise e
+                                       | XLET_ERR _ => raise e
+      in
+        if null (hyp th) then gen_all g
+        else gen_all g handle e as HOL_ERR _ => retry e
+                            | e as XLET_ERR _ => retry e
+      end;
+
+val cf_ref_tm = prim_mk_const {Thy = "cf", Name = "cf_ref"}
+val Var_tm = prim_mk_const {Thy = "ast", Name = "Ident"} (* Var *)
+val REF_tm = prim_mk_const {Thy = "cfHeapsBase", Name = "REF"}
+
+fun is_cf_value_aux let_expr =
+  let val expr_op = let_expr |> strip_comb |> #1 in
+    same_const cf_con_tm expr_op orelse same_const cf_lit_tm expr_op orelse
+    same_const cf_var_tm expr_op orelse same_const cf_ref_tm expr_op
+  end
+  handle HOL_ERR _ => false;
+
+(* Construct the post-condition for a literal, constructor, variable or
+   reference allocation expression. *)
 fun xlet_expr_value let_expr asl w env pre =
   let
       (* Create a new variable for the Postv abstraction *)
-      val nvar_ = mk_var("v",semanticPrimitivesSyntax.v_ty)
+      val (expr_op, expr_args) = strip_comb let_expr
+      val is_ref = same_const expr_op cf_ref_tm
+      val nvar_ = mk_var(if is_ref then "r" else "v",semanticPrimitivesSyntax.v_ty)
       val varsl = free_varsl (w :: asl)
       val nvar = variant varsl nvar_
 
       (* Compute the value of the expression *)
-      val (expr_op, expr_args) = strip_comb let_expr
       val value_tm =
         if same_const expr_op cf_lit_tm then
           semanticPrimitivesSyntax.mk_Litv (hd expr_args)
+        else if same_const expr_op cf_var_tm then
+          get_value env (mk_comb (Var_tm, hd expr_args))
+        else if is_ref then
+          get_value env (hd expr_args)
         else let
           val con_name = el 1 expr_args
           val con_args = el 2 expr_args
@@ -1794,9 +1888,13 @@ fun xlet_expr_value let_expr asl w env pre =
         end
 
       (* Build the post-condition *)
-      val nvar_eqn = mk_eq(nvar,value_tm)
       val post_condition =
-        cfHeapsBaseSyntax.mk_postv(nvar,helperLib.mk_star(mk_cond_hprop nvar_eqn,pre))
+        if is_ref then
+          cfHeapsBaseSyntax.mk_postv(nvar,helperLib.mk_star(
+            list_mk_comb (REF_tm, [nvar, value_tm]), pre))
+        else
+          cfHeapsBaseSyntax.mk_postv(nvar,helperLib.mk_star(
+            mk_cond_hprop (mk_eq(nvar,value_tm)),pre))
 
       (* Apply some conversions to the post condition *)
 
@@ -1825,8 +1923,7 @@ fun xlet_expr_auto let_expr env pre post (g as (asl, w))   =
   let
       val (let_expr_op, _) = strip_comb let_expr
   in
-      if same_const let_expr_op cf_con_tm orelse
-         same_const let_expr_op cf_lit_tm then
+      if is_cf_value_aux let_expr then
         let
             val let_post_condition =
                 xlet_expr_value let_expr asl w env pre
@@ -1845,11 +1942,6 @@ fun xlet_expr_auto let_expr env pre post (g as (asl, w))   =
   end;
 
 (* Auxiliary functions to test that a given term is of the given form (the standard is_cf_con,... don't work in the cases I need them) *)
-fun is_cf_value_aux let_expr =
-  let val expr_op = let_expr |> strip_comb |> #1 in
-    same_const cf_con_tm expr_op orelse same_const cf_lit_tm expr_op
-  end
-  handle HOL_ERR _ => false;
 
 fun is_cf_app_aux let_expr =
   same_const cf_app_tm (let_expr |> strip_comb |> #1)
@@ -1880,8 +1972,29 @@ fun xlet_find_auto ctxt (g as (asl, w)) =
   else
       raise (ERR "xlet_find_auto" "Not a cf_let expression");
 
-(* [xlet_auto_spec] *)
-fun xlet_auto_spec (opt_spec : thm option) (g as (asl, w)) ctxt =
+(* [xapp_spec_fixed H] is xapp_spec H, except that the free variables of H
+   that are free in the goal stay fixed: xapp_spec (through irule)
+   generalises the free variables of H that are not in its hypotheses, so
+   they are added in a hypothesis (vs = vs), which is then proved. *)
+fun xapp_spec_fixed H (g as (asl, w)) ctxt = let
+  val gfvs = FVL (w :: asl) empty_tmset
+  val hfvs = FVL (hyp H) empty_tmset
+  val fixed = filter (fn v => HOLset.member (gfvs, v) andalso
+                              not (HOLset.member (hfvs, v)))
+                     (free_vars (concl H))
+in
+  if null fixed then xapp_spec H g ctxt
+  else let
+    val vs = pairSyntax.list_mk_pair fixed
+    val vs_th = REFL vs
+    val (gs, vf) = xapp_spec (ADD_ASSUM (concl vs_th) H) g ctxt
+  in (gs, PROVE_HYP vs_th o vf) end
+end
+
+(* [xlet_auto_spec_gen fixed opt_spec]: with fixed, the side goal of the
+   application keeps the variables of the goal (xapp_spec_fixed), otherwise
+   it quantifies them again, as it always did (xapp_spec) *)
+fun xlet_auto_spec_gen fixed (opt_spec : thm option) (g as (asl, w)) ctxt =
    if is_cf_let w then
       let
           val (goal_op, goal_args) = strip_comb w
@@ -1896,7 +2009,9 @@ fun xlet_auto_spec (opt_spec : thm option) (g as (asl, w)) ctxt =
           else if is_cf_app_aux let_expr then
               let val (H, c) =
                       xlet_app_auto ctxt let_expr env pre opt_spec g
-              in (xlet `^c` THEN_LT (NTH_GOAL (xapp_spec H) 1)) g ctxt end
+              in (xlet `^c` THEN_LT
+                  (NTH_GOAL (if fixed then xapp_spec_fixed H else xapp_spec H) 1))
+                   g ctxt end
               handle XLET_ERR err =>
                      (print (XLET_ERR_MSG err);
                       raise ERR "xlet_auto" "unable to find the post-condition")
@@ -1906,6 +2021,9 @@ fun xlet_auto_spec (opt_spec : thm option) (g as (asl, w)) ctxt =
   else
       raise (ERR "xlet_auto_spec" "Not a cf_let expression");
 
+(* [xlet_auto_spec] *)
+fun xlet_auto_spec opt_spec = xlet_auto_spec_gen false opt_spec;
+
 (* [xlet_auto] *)
 fun xlet_auto (g as (asl, w)) ctxt =
   xlet_auto_spec NONE g ctxt
@@ -1913,8 +2031,25 @@ fun xlet_auto (g as (asl, w)) ctxt =
          => raise (ERR "xlet_auto" (message_of e));
 
 (* A version of xlet_auto that tries to generate less side goals.
-   The heuristics are derived from common patterns seen in the wild. *)
-val xlet_autop = xlet_auto >- (TRY xcon \\ xsimpl);
+   The heuristics are derived from common patterns seen in the wild.
+   It must solve the first goal of xlet_auto, the application; the other
+   goals (such as the side goal of an exception post-condition, and the
+   rest of the program) are left. If xlet_auto has solved the application
+   already, the first goal is the rest of the program. Proofs rely on
+   where it fails (rpt xlet_autop), so this stays as it always was.
+   The side goal keeps the variables of the goal (they are not quantified
+   again), which helps xsimpl. *)
+local
+fun xlet_autop_solve (g as (_, w)) =
+  ((if same_const cf_ref_tm (fst (strip_comb w)) then xref else TRY xcon) \\
+   xsimpl \\ NO_TAC) g
+in
+val xlet_autop =
+  (fn g => fn ctxt => xlet_auto_spec_gen true NONE g ctxt
+                      handle HOL_ERR e => raise (ERR "xlet_auto" (message_of e)))
+  THEN_LT
+  NTH_GOAL xlet_autop_solve 1;
+end
 
 end
 
@@ -1941,7 +2076,7 @@ val app_spec = subst_app_spec
 xlet_simp_spec asl app_info let_pre app_spec
 
 val (final_app_spec, frame_hpl) =
-          xlet_simp_spec asl app_info let_pre subst_app_spec
+          xlet_simp_spec asl app_info env let_pre subst_app_spec
 
 xlet_app_auto app_info env let_pre NONE g
 xlet_auto g

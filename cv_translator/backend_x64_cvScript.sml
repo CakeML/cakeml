@@ -262,6 +262,15 @@ QED
 val _ = cv_auto_trans (asm_check_aprog_x64_def |> arch_spec);
 val _ = cv_auto_trans (asm_remove_labels_x64_def |> arch_spec);
 val _ = cv_auto_trans (lab_to_target_x64_def |> arch_spec);
+val pre = cv_auto_trans_pre "" (asm_first_bad_sec_x64_def |> arch_spec);
+
+Theorem asm_first_bad_sec_x64_pre[cv_pre,local]:
+  ∀v ffis labs pos. asm_first_bad_sec_x64_pre ffis labs pos v
+Proof
+  Induct \\ rw [] \\ simp [Once pre]
+QED
+
+val _ = cv_auto_trans (asm_assemble_error_x64_def |> arch_spec);
 val _ = cv_trans from_lab_x64_def;
 
 val _ = cv_trans ((from_stack_x64_def |> arch_spec)
@@ -363,5 +372,7 @@ val _ = cv_auto_trans
 (* main translations below *)
 
 val _ = cv_trans (backend_x64Theory.to_livesets_x64_def |> arch_spec);
-val _ = cv_trans (backend_x64Theory.compile_cake_x64_def |> arch_spec);
+val _ = cv_auto_trans ((backend_x64Theory.compile_cake_x64_def |> arch_spec)
+                    |> SRULE [stubs_md_def,data_to_wordTheory.stubs_def,
+                              backend_word_cvTheory.inline]);
 val _ = cv_auto_trans (backend_x64Theory.compile_cake_explore_x64_def |> arch_spec);

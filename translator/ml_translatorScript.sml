@@ -32,7 +32,7 @@ Definition empty_state_def:
     next_exn_stamp := 0;
     eval_state := NONE;
     ptr_eq_oracle := K (K F);
-    eval_oracle := K (F,K (K (K 0)))|>
+    eval_oracle := K (SOME «»,K (K (K 0)))|>
 End
 
 Definition build_state_def:

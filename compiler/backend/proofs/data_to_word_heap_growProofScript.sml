@@ -230,10 +230,10 @@ Proof
 QED
 
 Theorem abs_ml_inv_heap_grow:
-  abs_ml_inv conf stack refs (roots,H ++ heap_expand sp,be,a,sp,0,gens) limit ts /\
+  abs_ml_inv conf stack refs (roots,H ++ heap_expand sp,be,a,sp,0,gens) limit /\
   heap_length H = a /\ conf.gc_kind = Simple ==>
   abs_ml_inv conf stack refs
-    (roots,H ++ heap_expand sp2,be,a,sp2,0,gens) (a + sp2) ts
+    (roots,H ++ heap_expand sp2,be,a,sp2,0,gens) (a + sp2)
 Proof
   rw [abs_ml_inv_def]
   >- (fs [roots_ok_def,isSomeDataElement_heap_expand] \\ metis_tac [])
@@ -555,6 +555,57 @@ Proof
   \\ fs [LE_MULT_RCANCEL]
 QED
 
+(* growing the heap to fit the pending allocation, with a quarter of the
+   resulting used space as headroom, rounded up to a whole word, stays
+   within the limit when the headroom does *)
+Theorem heap_round_up_thm[local]:
+  good_dimindex (:'a) /\ 2 ** word_shift (dimindex (:'a)) = d /\ a <= MX /\
+  (!x. x <= 2 * MX ==> d * x < dimword (:'a)) /\
+  ~(n2w (d * MX) - n2w (d * a) <+ (asz:'a word)) /\
+  ~(n2w (d * MX) <+ asz + n2w (d * a) + (asz + n2w (d * a)) >>> 2) ==>
+  ?N. ((asz + n2w (d * a) + (asz + n2w (d * a)) >>> 2 + n2w d - 1w) >>>
+         word_shift (dimindex (:'a))) << word_shift (dimindex (:'a)) =
+      n2w (d * N) /\ a <= N /\ N <= MX
+Proof
+  strip_tac
+  \\ `0 < d /\ d < dimword (:'a)` by
+    (qpat_x_assum `2 ** _ = _` (SUBST_ALL_TAC o SYM)
+     \\ fs [good_dimindex_def] \\ fs [dimword_def,backend_commonTheory.word_shift_def])
+  \\ Cases_on `asz` \\ rename1 `n2w A`
+  \\ `d * a <= d * MX` by simp []
+  \\ `d * MX < dimword (:'a) /\ d * (2 * MX) < dimword (:'a)` by simp []
+  \\ `n2w (d * MX) - n2w (d * a) = n2w (d * MX - d * a) :'a word` by
+    (irule (GSYM n2w_sub) \\ simp [])
+  \\ `A <= d * MX - d * a` by
+    (qpat_x_assum `~(_ - _ <+ _)` mp_tac \\ simp [word_lo_n2w])
+  \\ qabbrev_tac `t = A + d * a`
+  \\ `d * a <= t /\ t <= d * MX /\ t DIV 4 <= t` by simp [Abbr `t`,DIV_LESS_EQ]
+  \\ `t + t DIV 4 < dimword (:'a)` by
+    (`d * (2 * MX) = d * MX + d * MX` by simp []
+     \\ decide_tac)
+  \\ `n2w A + n2w (d * a) + (n2w A + n2w (d * a)) >>> 2 =
+      n2w (t + t DIV 4) :'a word` by
+    simp [word_add_n2w,n2w_lsr_DIV,Abbr `t`]
+  \\ `t + t DIV 4 <= d * MX` by
+    (qpat_x_assum `~(_ <+ _ + _ + _)` mp_tac
+     \\ asm_rewrite_tac [] \\ simp [word_lo_n2w])
+  \\ qabbrev_tac `tot = t + t DIV 4 + d - 1`
+  \\ `tot < dimword (:'a)` by
+    (`MX <> 0 ==> d * MX + d < dimword (:'a)` by
+       (strip_tac \\ qpat_x_assum `!x. _` (qspec_then `MX + 1` mp_tac)
+        \\ simp [LEFT_ADD_DISTRIB])
+     \\ `MX = 0 ==> d * MX = 0` by simp []
+     \\ simp_tac std_ss [Abbr `tot`] \\ decide_tac)
+  \\ `n2w (t + t DIV 4) + n2w d - 1w = n2w tot :'a word` by
+    (`n2w d - 1w = n2w (d - 1) :'a word` by (irule (GSYM n2w_sub) \\ simp [])
+     \\ asm_rewrite_tac [WORD_ADD_SUB_ASSOC,word_add_n2w]
+     \\ simp [Abbr `tot`])
+  \\ asm_rewrite_tac []
+  \\ simp [n2w_lsr_DIV,WORD_MUL_LSL,word_mul_n2w]
+  \\ qexists_tac `tot DIV d`
+  \\ simp [X_LE_DIV,DIV_LE_X,ZERO_LESS_MULT,Abbr `tot`]
+QED
+
 Theorem heap_new_len_thm:
   good_dimindex (:'a) /\ a <= L /\ L <= MX /\ MN <= MX /\
   2 * (MX * (dimindex (:'a) DIV 8)) < dimword (:'a) ==>
@@ -606,15 +657,18 @@ Proof
      \\ CONV_TAC (LAND_CONV (RAND_CONV (REWR_CONV MULT_ASSOC)))
      \\ simp [LT_MULT_RCANCEL])
   \\ `d = 4 \/ d = 8` by fs [good_dimindex_def,Abbr`d`]
+  \\ rpt IF_CASES_TAC
+  >>~- ([`(asz + _ + _ + _ - _) >>> _`],
+        irule heap_round_up_thm \\ asm_rewrite_tac [] \\ decide_tac)
   \\ qpat_x_assum `Abbrev _` kall_tac
   \\ qpat_x_assum `2 ** _ = _` kall_tac
-  \\ rpt IF_CASES_TAC \\ irule_at (Pos hd) EQ_REFL
+  \\ irule_at (Pos hd) EQ_REFL
   \\ rfs [word_lo_n2w,word_ls_n2w]
   \\ gvs [] \\ decide_tac
 QED
 
 Theorem grow_assemble_mem:
-  word_ml_inv (H ++ heap_expand sp,be,heap_length H,sp,0,gens) L ts c refs vars /\
+  word_ml_inv (H ++ heap_expand sp,be,heap_length H,sp,0,gens) L c refs vars /\
   L = sp + heap_length H /\ c.gc_kind = Simple /\ good_dimindex (:'a) /\
   LENGTH xs = heap_length H /\
   (!(curr1:'a word) frame1 m1 dm1. (word_list curr1 xs * frame1) (fun2set (m1,dm1)) ==>
@@ -633,7 +687,7 @@ Theorem grow_assemble_mem:
   shift (dimindex (:'a)) <= shift_length c /\ c.len_size <> 0 /\
   arch_width_bits c.arch_width = dimindex (:'a) /\
   c.len_size + 9 < dimindex (:'a) /\ shift_length c < dimindex (:'a) ==>
-  memory_rel c be ts refs 0
+  memory_rel c be refs 0
     (st |+ (HeapLength,Word (bytes_in_word * n2w N)) |++
             [(OtherHeap,Word a2); (CurrHeap,Word a1);
              (NextFree,Word (a1 + bytes_in_word * n2w (heap_length H)));
@@ -735,7 +789,7 @@ QED
 
 
 Theorem memory_rel_grow_heap:
-  memory_rel c be ts refs sp st m dm vars /\ c.gc_kind = Simple /\
+  memory_rel c be refs sp st m dm vars /\ c.gc_kind = Simple /\
   good_dimindex (:'a) /\ heap_halves_ok lim st dm arena mst /\
   lim <= heap_grow_limit (dimindex (:'a)) c /\
   FLOOKUP st AllocSize = SOME (Word asz) ==>
@@ -743,15 +797,15 @@ Theorem memory_rel_grow_heap:
     grow_heap arena (m,dm,st,mst,orc) = SOME (r,m1,dm1,st1,mst1,orc1) /\
     (r = SOME F ==> m1 = m /\ dm1 = dm /\ st1 = st /\ mst1 = mst /\ orc1 = orc) /\
     (r = SOME T ==>
-     memory_rel c be ts refs 0 st1 m1 (dm1:'a word set) vars /\
+     memory_rel c be refs 0 st1 m1 (dm1:'a word set) vars /\
      heap_halves_ok lim st1 dm1 arena mst1)
 Proof
   simp [heap_halves_ok_def,heap_lims_ok_def] \\ strip_tac
-  \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _ _` (strip_assume_tac o
+  \\ qpat_x_assum `memory_rel _ _ _ _ _ _ _ _` (strip_assume_tac o
        SIMP_RULE (srw_ss()) [memory_rel_def,heap_in_memory_store_def])
   \\ fs []
   \\ `sp1 = 0` by
-    (qpat_x_assum `word_ml_inv _ _ _ _ _ _` mp_tac
+    (qpat_x_assum `word_ml_inv _ _ _ _ _` mp_tac
      \\ qpat_x_assum `c.gc_kind = Simple` mp_tac \\ rpt (pop_assum kall_tac)
      \\ rw [word_ml_inv_def,abs_ml_inv_def,gc_kind_inv_def] \\ fs [])
   \\ gvs []

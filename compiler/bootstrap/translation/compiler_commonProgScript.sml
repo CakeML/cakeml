@@ -49,6 +49,9 @@ val r = backend_passesTheory.to_stack_all_def |> cml_trans;
 
 val r = backend_passesTheory.to_lab_all_def |> cml_trans;
 
+val r = backendTheory.data_to_word_err_def
+          |> REWRITE_RULE [GSYM backend_passesTheory.to_data_thm] |> cml_trans;
+
 val r = backend_passesTheory.to_target_all_def |> cml_trans;
 
 val r = backend_passesTheory.any_prog_lang_def |> cml_trans;
@@ -66,7 +69,11 @@ val _ = r |> hyp |> null orelse
 (* compilerTheory *)
 
 val _ = cml_trans compilerTheory.ast_locs_to_string_def;
+val _ = cml_trans compilerTheory.type_error_to_string_def;
+val _ = cml_trans compiler_commonTheory.parse_error_to_string_def;
 val _ = cml_trans compilerTheory.parse_cml_input_def;
+
+val _ = cml_trans mlsexpTheory.parse_sexp_whole_def;
 val _ = cml_trans compilerTheory.parse_sexp_input_def;
 
 val res = cml_trans compilerTheory.compile_def;

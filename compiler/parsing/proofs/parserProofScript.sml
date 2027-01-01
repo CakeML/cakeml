@@ -4,7 +4,7 @@
 *)
 Theory parserProof
 Ancestors
-  semantics cmlParse pegComplete pegSound
+  semantics cmlParse cmlPEGError pegComplete pegSound
 Libs
   preamble
 
@@ -12,8 +12,11 @@ Theorem parse_prog_correct0:
   (parse_prog s = Failure fl fe ⇒ parse s = NONE) ∧
   (parse_prog s = Success s' a eo ⇒ parse s = SOME a ∧ s' = [])
 Proof
-  simp[parse_prog_def, parse_def, pegresult_bind_def, cmlPEGTheory.pnt_def,
-       cml_parse_nTopLevelDecs_def] >>
+  simp[parse_prog_def, parse_def, pegresult_bind_def] >>
+  qmatch_goalsub_abbrev_tac ‘explain_failure n f s’ >>
+  qspecl_then [‘n’,‘f’,‘s’] strip_assume_tac explain_failure_cases >>
+  pop_assum (rewrite_tac o single) >>
+  simp[Abbr ‘n’, Abbr ‘f’, cml_parse_nTopLevelDecs_def, cmlPEGTheory.pnt_def] >>
   ‘∃r. peg_eval cmlPEG (s, nt (mkNT nTopLevelDecs) I) r’
     by simp[pegTheory.peg_eval_total] >>
   drule_then assume_tac pegexecTheory.pegexec >>

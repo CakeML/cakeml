@@ -77,7 +77,7 @@ Proof
 QED
 
 Theorem memory_rel_String_words[local]:
-  memory_rel c be ts refs sp st m dm ((RefPtr bl p,v)::vars) ∧
+  memory_rel c be refs sp st m dm ((RefPtr bl p,v)::vars) ∧
   lookup p refs = SOME (ByteArray T bs) ∧ good_dimindex (:'a) ⇒
   ∃(w:'a word) a ff.
     v = Word w ∧ get_real_addr c st w = SOME a ∧ a ∈ dm ∧
@@ -131,7 +131,7 @@ Proof
 QED
 
 Theorem memory_rel_String_heap_words_eq:
-  memory_rel c be ts refs sp st m dm
+  memory_rel c be refs sp st m dm
     ((RefPtr bl1 p1,v1)::(RefPtr bl2 p2,v2)::vars) ∧
   lookup p1 refs = SOME (ByteArray T bs1) ∧
   lookup p2 refs = SOME (ByteArray T bs2) ∧ good_dimindex (:'a) ⇒
@@ -143,12 +143,12 @@ Proof
       arch_width_bits c.arch_width = dimindex (:'a)’ by
     fs [memory_rel_def, heap_in_memory_store_def]
   \\ drule memory_rel_tl \\ strip_tac
-  \\ qpat_x_assum ‘memory_rel _ _ _ _ _ _ _ _ ((RefPtr bl1 p1,v1)::_)’
+  \\ qpat_x_assum ‘memory_rel _ _ _ _ _ _ _ ((RefPtr bl1 p1,v1)::_)’
        (mp_tac o Q.INST [‘bs’ |-> ‘bs1’] o
         MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] memory_rel_String_words))
   \\ asm_rewrite_tac []
   \\ disch_then (qx_choosel_then [‘w1’,‘a1’,‘ff1’] strip_assume_tac)
-  \\ qpat_x_assum ‘memory_rel _ _ _ _ _ _ _ _ ((RefPtr bl2 p2,v2)::_)’
+  \\ qpat_x_assum ‘memory_rel _ _ _ _ _ _ _ ((RefPtr bl2 p2,v2)::_)’
        (mp_tac o Q.INST [‘bs’ |-> ‘bs2’] o
         MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] memory_rel_String_words))
   \\ asm_rewrite_tac []
@@ -180,7 +180,7 @@ QED
 
 
 Theorem memory_rel_Number_heap_words_eq:
-  memory_rel c be ts refs sp st m dm ((Number i,v1)::(Number j,v2)::vars) ∧
+  memory_rel c be refs sp st m dm ((Number i,v1)::(Number j,v2)::vars) ∧
   good_dimindex (:'a) ⇒
   ∃(w1:'a word) w2.
     v1 = Word w1 ∧ v2 = Word w2 ∧
@@ -198,13 +198,13 @@ Proof
   \\ IF_CASES_TAC
   >- (
     fs []
-    \\ qpat_x_assum ‘memory_rel _ _ _ _ _ _ _ _ ((Number i,_)::_)’ assume_tac
+    \\ qpat_x_assum ‘memory_rel _ _ _ _ _ _ _ ((Number i,_)::_)’ assume_tac
     \\ drule memory_rel_Number_bignum_header \\ simp [] \\ strip_tac
     \\ drule memory_rel_Number_bignum_IMP_ALT \\ simp [] \\ strip_tac
     \\ gvs []
     \\ rename1 ‘get_real_addr c st w1 = SOME a1’
     \\ rename1 ‘(word_list (a1 + bytes_in_word) _ * ff1) _’
-    \\ qpat_x_assum ‘memory_rel _ _ _ _ _ _ _ _ ((Number j,_)::_)’ assume_tac
+    \\ qpat_x_assum ‘memory_rel _ _ _ _ _ _ _ ((Number j,_)::_)’ assume_tac
     \\ drule memory_rel_Number_bignum_header \\ simp [] \\ strip_tac
     \\ drule memory_rel_Number_bignum_IMP_ALT \\ simp [] \\ strip_tac
     \\ gvs []
@@ -384,15 +384,7 @@ Theorem evaluate_WordsEq_call:
                              adjust_sets (get_names (SOME kept_names)),Skip,secn,l))
                    (SOME WordsEq_location) [adjust_var a1; adjust_var a2] NONE),t) =
       (NONE,r) ∧
-    ∀sfs. state_rel c l1 l2
-      (set_var dest (Boolv b)
-         (x with <| stack_max :=
-            OPTION_MAP2 MAX x.stack_max
-              (OPTION_MAP2 $+
-                 (OPTION_MAP2 MAX (lookup WordsEq_location x.stack_frame_sizes)
-                    (lookup WordsEqLoop_location x.stack_frame_sizes))
-                 (OPTION_MAP2 $+ (size_of_stack x.stack) x.locals_size));
-            safe_for_space := sfs |>)) r NONE locs
+    state_rel c l1 l2 (set_var dest (Boolv b) x) r NONE locs
 Proof
   strip_tac
   \\ ‘(∃md. lookup WordsEq_location t.code = SOME (3,WordsEq_code c,md)) ∧
@@ -446,24 +438,6 @@ Proof
   \\ gvs [state_rel_thm,dataSemTheory.set_var_def,lookup_insert,adjust_var_11]
   \\ rpt conj_tac
   >- (rw [] \\ fs [])
-  >- (
-    imp_res_tac evaluate_stack_max_le \\ fs [option_le_max]
-    \\ irule option_le_trans \\ qexists_tac ‘t.stack_max’ \\ fs [])
-  >- (
-    qpat_x_assum ‘option_le smx _’
-      (fn th => irule (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-                                  option_le_trans) th))
-    \\ ‘stack_size t.stack = size_of_stack x.stack’ by
-      (irule stack_rel_IMP_size_of_stack \\ first_assum (irule_at Any))
-    \\ asm_rewrite_tac [stack_size_eq2,wordSemTheory.stack_size_frame_def,
-                        option_le_max]
-    \\ qpat_x_assum ‘option_le t.stack_max x.stack_max’ mp_tac
-    \\ rpt (pop_assum kall_tac)
-    \\ Cases_on ‘t.stack_max’ \\ Cases_on ‘x.stack_max’
-    \\ Cases_on ‘x.locals_size’ \\ Cases_on ‘size_of_stack x.stack’
-    \\ Cases_on ‘lookup WordsEq_location x.stack_frame_sizes’
-    \\ Cases_on ‘lookup WordsEqLoop_location x.stack_frame_sizes’
-    \\ simp [MAX_DEF])
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ match_mp_tac memory_rel_insert \\ fs [inter_insert_ODD_adjust_set_alt]
   \\ irule memory_rel_Boolv \\ simp []
@@ -502,7 +476,8 @@ val state_rel_def = data_to_word_gcProofTheory.state_rel_def;
 val do_app = LIST_CONJ [do_app_def,do_app_aux_def,do_space_def,
   data_spaceTheory.op_space_req_def,
   dataLangTheory.op_space_reset_def,
-  do_stack_def,stack_consumed_def];
+  do_int_op_def,do_block_op_def,do_glob_op_def,
+  do_mem_op_def,do_thunk_op_def,do_ffi_def];
 
 Theorem str_test_Equal_bytes[local]:
   str_test Equal (implode (MAP (CHR ∘ w2n) (ws1:word8 list)))
@@ -518,10 +493,9 @@ Proof
 QED
 
 Theorem state_rel_set_var_Boolv[local]:
-  state_rel c l1 l2 x (t with locals := ls) NONE locs ∧
-  option_le x.stack_max sm ⇒
+  state_rel c l1 l2 x (t with locals := ls) NONE locs ⇒
   state_rel c l1 l2
-    (set_var dest (Boolv b) (x with <| stack_max := sm; safe_for_space := sfs |>))
+    (set_var dest (Boolv b) x)
     (t with locals := insert (adjust_var dest) (Word (if b then 2w else 0w))
                         ls) NONE locs
 Proof
@@ -529,8 +503,6 @@ Proof
   \\ strip_tac
   \\ rpt conj_tac
   >- (rw [] \\ fs [])
-  >- fs []
-  >- metis_tac [option_le_trans]
   \\ full_simp_tac std_ss [GSYM APPEND_ASSOC]
   \\ match_mp_tac memory_rel_insert \\ fs [inter_insert_ODD_adjust_set_alt]
   \\ irule memory_rel_Boolv \\ simp []
@@ -539,7 +511,7 @@ QED
 Theorem assign_StringEq:
   op = MemOp (StringCmp Equal) ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by
     (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac
@@ -547,7 +519,7 @@ Proof
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
   \\ rename [‘cut_state_opt (SOME kept_names) s’]
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
-  \\ fs [do_app,dataSemTheory.allowed_op_def] \\ clean_tac
+  \\ fs [do_app] \\ clean_tac
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ gvs [AllCaseEqs()]
   \\ gvs [LENGTH_EQ_NUM_compute]
@@ -555,7 +527,7 @@ Proof
        ‘get_vars [a1; a2] s.locals = SOME [RefPtr b1 p1; RefPtr b2 p2]’
   \\ qmatch_asmsub_rename_tac
        ‘get_vars [adjust_var a1; adjust_var a2] t = SOME [v1; v2]’
-  \\ ‘x.refs = s.refs’ by
+  \\ ‘s2.refs = s.refs’ by
     (imp_res_tac cut_state_opt_SOME_eq \\ asm_rewrite_tac [] \\ simp [])
   \\ fs []
   \\ qpat_x_assum ‘state_rel c l1 l2 s t NONE locs’
@@ -576,7 +548,7 @@ Proof
              wordSemTheory.set_var_def, integer_wordTheory.i2w_pos]
     \\ irule (Q.INST [‘b’ |-> ‘T’] state_rel_set_var_Boolv |> SIMP_RULE std_ss [])
     \\ simp [option_le_max_right])
-  \\ mp_tac (Q.INST [‘b’ |-> ‘(ws1:word8 list) = ws2’, ‘secn’ |-> ‘n’]
+  \\ mp_tac (Q.INST [‘b’ |-> ‘(ws1:word8 list) = ws2’, ‘secn’ |-> ‘n’, ‘x’ |-> ‘s2’]
             evaluate_WordsEq_call)
   \\ impl_tac >- simp []
   \\ strip_tac \\ simp []
@@ -585,7 +557,7 @@ QED
 Theorem assign_IntEq:
   op = IntOp IntEq ==> ^assign_thm_goal
 Proof
-  rpt strip_tac \\ drule0 (evaluate_GiveUp |> GEN_ALL) \\ rw [] \\ fs []
+  rpt strip_tac \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ `t.termdep <> 0` by fs[]
   \\ ‘names_opt ≠ NONE’ by
     (qpat_x_assum ‘op_requires_names _ ⇎ _’ mp_tac
@@ -593,7 +565,7 @@ Proof
   \\ gvs [GSYM IS_SOME_EQ_NOT_NONE,IS_SOME_EXISTS]
   \\ rename [‘cut_state_opt (SOME kept_names) s’]
   \\ drule_all state_rel_cut_state_opt_SOME \\ strip_tac
-  \\ fs [do_app,dataSemTheory.allowed_op_def,oneline do_int_app_def] \\ clean_tac
+  \\ fs [do_app,oneline do_int_app_def] \\ clean_tac
   \\ imp_res_tac get_vars_IMP_LENGTH
   \\ gvs [AllCaseEqs()]
   \\ gvs [LENGTH_EQ_NUM_compute]
@@ -638,7 +610,7 @@ Proof
     \\ irule (Q.INST [‘b’ |-> ‘F’] state_rel_set_var_Boolv |> SIMP_RULE std_ss [])
     \\ simp [option_le_max_right])
   \\ gvs []
-  \\ mp_tac (Q.INST [‘b’ |-> ‘(i1:int) = i2’, ‘secn’ |-> ‘n’]
+  \\ mp_tac (Q.INST [‘b’ |-> ‘(i1:int) = i2’, ‘secn’ |-> ‘n’, ‘x’ |-> ‘s2’]
             evaluate_WordsEq_call)
   \\ impl_tac >- simp []
   \\ strip_tac \\ simp []
@@ -682,9 +654,9 @@ Proof
   \\ gvs [dataLangTheory.op_requires_names_def,
           dataLangTheory.op_space_reset_def,
           dataSemTheory.cut_state_opt_def]
-  \\ drule0 (evaluate_GiveUp2 |> GEN_ALL) \\ rw [] \\ fs []
+  \\ drule0 (evaluate_Halt_err |> GEN_ALL) \\ rw [] \\ fs []
   \\ imp_res_tac get_vars_IMP_LENGTH
-  \\ fs [do_app,oneline do_word_app_def,allowed_op_def]
+  \\ fs [do_app,oneline do_word_app_def]
   \\ gvs [AllCaseEqs(), LENGTH_EQ_NUM_compute]
   \\ qmatch_asmsub_rename_tac
        ‘get_vars [a1; a2] s.locals = SOME [Word64 w1; Word64 w2]’

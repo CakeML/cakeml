@@ -579,6 +579,7 @@ Definition comp_def:
         (wRegWrite1 (\dst_r. If Equal r1 (Reg r2)
                                (const_inst dst_r tw)
                                (const_inst dst_r fw)) dst kf),bs)) /\
+  (comp conf perf (wordLang$Halt w) bs kf = (stackLang$Halt w,bs)) /\
   (comp conf perf _ bs kf = (Skip,bs) (* impossible *))
 End
 

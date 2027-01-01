@@ -51,6 +51,16 @@ fun write_cv_char_list_to_file filename cv_char_list_tm = let
   val _ = loop cv_char_list_tm
   in TextIO.closeOut f end;
 
+(* reads a cv encoding of a string, i.e. a list of character codes *)
+fun cv_string_to_string tm = let
+  fun loop tm acc =
+    if can cvSyntax.dest_cv_pair tm then let
+      val (n,rest) = cvSyntax.dest_cv_pair tm
+      val c = cvSyntax.dest_cv_num n |> numSyntax.int_of_term |> chr
+      in loop rest (c::acc) end
+    else String.implode (rev acc)
+  in loop tm [] end;
+
 fun allowing_rebind f = HOLFlags.trace ("Theory.allow_rebinds", 1) f;
 
 fun report s = print (String.concat ["eval_cake: ", s, " --- ",
@@ -122,14 +132,24 @@ fun eval_cake_compile_general (arch : arch_thms) (input : comp_input) = let
   val input_tm = compile_cake_def |> GEN_ALL
     |> SPEC (prog_def |> concl |> lhs)
     |> SPEC c_oracle_tm |> concl |> lhs
-  val to_option_some = cv_typeTheory.to_option_def |> cj 2
+  (* to_sum t1 t2 (Pair (Num 1) y) = INR (t2 y) *)
+  val to_sum_inr = cv_typeTheory.to_sum_def |> cj 2 |> SPEC_ALL
+    |> INST [mk_var("x",cvSyntax.cv) |->
+               cvSyntax.mk_cv_num (numSyntax.term_of_int 1)]
+    |> SIMP_RULE (srw_ss()) [cvTheory.Num_11]
   val to_pair = cv_typeTheory.to_pair_def |> cj 1
   val _ = report "about to run cv_eval_raw on complie_cake_def"
   val th1 = cv_eval_raw input_tm
             |> CONV_RULE (PATH_CONV "lr" (REWRITE_CONV [GSYM c]))
   val _ = report "cv_eval_raw complie_cake_def finished"
-  val th2 = th1 |> CONV_RULE (PATH_CONV "r" (REWR_CONV to_option_some))
-            handle HOL_ERR _ => failwith "compiler returned NONE"
+  (* the result is INL msg when compilation failed *)
+  val (tag,payload) = th1 |> concl |> rhs |> rand |> cvSyntax.dest_cv_pair
+  val _ = if aconv tag (cvSyntax.mk_cv_num numSyntax.zero_tm) then let
+            val msg = cv_string_to_string payload
+            val _ = print ("\n### ERROR: compilation failed\n" ^ msg ^ "\n\n")
+            in failwith ("compilation failed: " ^ msg) end
+          else ()
+  val th2 = th1 |> CONV_RULE (PATH_CONV "r" (REWR_CONV to_sum_inr))
   val c2n_Num = cvTheory.c2n_def |> cj 1
   val th3 = th2 |> CONV_RULE (PATH_CONV "rr" (REWR_CONV to_pair)
                         THENC PATH_CONV "rrr" (REWR_CONV to_pair)
