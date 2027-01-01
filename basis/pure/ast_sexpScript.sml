@@ -204,6 +204,7 @@ Definition from_pat_def:
      Expr [Atom «Pcon»; from_option from_id io; Expr (from_pats ps)]) ∧
   (from_pat (Pref p)      = Expr [Atom «Pref»; from_pat p]) ∧
   (from_pat (Pas p n)     = Expr [Atom «Pas»; from_pat p; Atom n]) ∧
+  (from_pat (Por p1 p2)   = Expr [Atom «Por»; from_pat p1; from_pat p2]) ∧
   (from_pat (Ptannot p t) = Expr [Atom «Ptannot»; from_pat p; from_ast_t t]) ∧
   (from_pats []           = []) ∧
   (from_pats (p::ps)      = from_pat p :: from_pats ps)
@@ -259,7 +260,10 @@ Definition from_exp_def:
   (from_exps []             = []) ∧
   (from_exps (e::es)        = from_exp e :: from_exps es) ∧
   (from_pes []              = []) ∧
-  (from_pes ((p,e)::pes)    = Expr [from_pat p; from_exp e] :: from_pes pes) ∧
+  (from_pes ((p,g,e)::pes)  =
+     Expr [from_pat p; from_guard g; from_exp e] :: from_pes pes) ∧
+  (from_guard NONE          = Atom «NONE») ∧
+  (from_guard (SOME e)      = Expr [Atom «SOME»; from_exp e]) ∧
   (from_funs []             = []) ∧
   (from_funs ((f,x,e)::funs) =
      Expr [Atom f; Atom x; from_exp e] :: from_funs funs)
@@ -749,6 +753,12 @@ Definition to_pat_def:
          n <- dest_atom (nth args 1);
          return (Pas p n)
        od
+     else if tag = «Por» ∧ LENGTH args = 2 then
+       do
+         p1 <- to_pat (nth args 0);
+         p2 <- to_pat (nth args 1);
+         return (Por p1 p2)
+       od
      else if tag = «Ptannot» ∧ LENGTH args = 2 then
        do
          p <- to_pat (nth args 0);
@@ -771,7 +781,7 @@ Termination
   >> rw []
   >> imp_res_tac dest_tagged_sexp_size
   >> imp_res_tac dest_expr_sexp_size
-  >> gvs [nth_def, HD_MEM]
+  >> gvs [nth_def, EL_MEM, HD_MEM]
   >> irule LESS_TRANS
   >> first_assum $ irule_at (Pos hd)
   >> simp [EL_MEM]
@@ -965,11 +975,20 @@ Definition to_exp_def:
   (to_pes (s::ss) =
    do
      ls <- dest_expr s;
-     assert (LENGTH ls = 2);
+     assert (LENGTH ls = 3);
      p <- to_pat (nth ls 0);
-     e <- to_exp (nth ls 1);
+     g <- to_guard (nth ls 1);
+     e <- to_exp (nth ls 2);
      pes <- to_pes ss;
-     return ((p, e)::pes)
+     return ((p, g, e)::pes)
+   od) ∧
+  (to_guard (Atom s) = if s = «NONE» then return NONE else fail) ∧
+  (to_guard sexp =
+   do
+     (tag, args) <- dest_tagged sexp;
+     assert (tag = «SOME» ∧ LENGTH args = 1);
+     e <- to_exp (nth args 0);
+     return (SOME e)
    od) ∧
   (to_funs [] = return []) ∧
   (to_funs (s::ss) =
@@ -987,7 +1006,8 @@ Termination
                             | INL s => sexp_size s
                             | INR (INL ss) => list_size sexp_size ss
                             | INR (INR (INL ss)) => list_size sexp_size ss
-                            | INR (INR (INR ss)) => list_size sexp_size ss)’
+                            | INR (INR (INR (INL s))) => sexp_size s
+                            | INR (INR (INR (INR ss))) => list_size sexp_size ss)’
   >> rw []
   >> imp_res_tac dest_tagged_sexp_size
   >> imp_res_tac dest_expr_sexp_size
@@ -1290,6 +1310,7 @@ Theorem to_from_exp_ok:
   (∀e. to_exp (from_exp e) = SOME e) ∧
   (∀es. to_exps (from_exps es) = SOME es) ∧
   (∀pes. to_pes (from_pes pes) = SOME pes) ∧
+  (∀g. to_guard (from_guard g) = SOME g) ∧
   (∀funs. to_funs (from_funs funs) = SOME funs)
 Proof
   ho_match_mp_tac from_exp_ind >> rw []

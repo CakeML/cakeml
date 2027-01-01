@@ -132,7 +132,11 @@ Definition intro_multi_def:
   (intro_multi max_app [Letrec t NONE (SOME fvs) funs e] =
      [Letrec t NONE (SOME fvs) funs (HD (intro_multi max_app [e]))]) ∧
   (intro_multi max_app [Op t op es] =
-    [Op t op (intro_multi max_app es)])
+    [Op t op (intro_multi max_app es)]) ∧
+  (intro_multi max_app [Join t n e1 e2] =
+    [Join t n (HD (intro_multi max_app [e1])) (HD (intro_multi max_app [e2]))]) ∧
+  (intro_multi max_app [Exit t n es] =
+    [Exit t n (intro_multi max_app es)])
 Termination
   WF_REL_TAC `measure (list_size exp_size o SND)` >>
   rw[]>>
@@ -253,9 +257,7 @@ Proof
       res_tac >>
       rev_full_simp_tac(srw_ss())[] >>
       metis_tac [intro_multi_sing, HD, collect_args_idem, PAIR_EQ, FST, SND])
-  >- metis_tac [intro_multi_sing, HD]
-  >- metis_tac [intro_multi_sing, HD]
-  >- metis_tac [intro_multi_sing, HD]
+  >> metis_tac [intro_multi_sing, HD]
 QED
 
 Definition compile_def:

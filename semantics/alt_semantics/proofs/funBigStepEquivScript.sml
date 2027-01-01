@@ -57,6 +57,19 @@ Proof
   rw[evaluate_def,run_eval_def,
      result_return_def,result_bind_def] >>
   gvs []
+  >~ [`pmatch _ _ _ _ _`]
+  >- (
+    gvs[get_store_def, result_raise_def] >>
+    Cases_on `pmatch env.c s.refs p v []` >> gvs[list_result_def] >>
+    rename1 `alist_to_ns binds` >>
+    qabbrev_tac `env1 = env with v := nsAppend (alist_to_ns binds) env.v` >>
+    Cases_on `g` >> gvs[]
+    >- (rpt CASE_TAC >> gvs[list_result_def]) >>
+    rename1 `run_eval env1 ge s` >>
+    Cases_on `run_eval env1 ge s` >> rename1 `run_eval env1 ge s = (s1,res)` >>
+    Cases_on `res` >> gvs[list_result_def] >>
+    drule (cj 1 eval_no_eval_simulation) >> rw[] >> gvs[list_result_def] >>
+    rpt CASE_TAC >> gvs[list_result_def])
   >~[‘op = Opapp’]
   >- (
     ntac 2 TOP_CASE_TAC >> gs[] >>

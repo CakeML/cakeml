@@ -115,7 +115,7 @@ Definition comp_def:
   (comp ctxt (Loop l1 body l2) l =
     let (wbody,l) = comp ctxt body l in
       (Seq Tick
-         (Seq (wordLang$Loop (mk_new_cutset ctxt l1) wbody (mk_new_cutset ctxt l2))
+         (Seq (wordLang$Loop (SOME (mk_new_cutset ctxt l1)) wbody (mk_new_cutset ctxt l2))
               Tick),l)) /\
   (comp ctxt (Break n) l    = (Break n,l)) /\
   (comp ctxt (Continue n) l = (Continue n,l)) /\

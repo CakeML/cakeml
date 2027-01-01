@@ -143,6 +143,34 @@ Proof
   Cases >> Cases >> simp[semanticPrimitivesTheory.lit_same_type_def]
 QED
 
+Theorem MAP_FST_reorder_bindings[simp]:
+  MAP FST (reorder_bindings names binds) = names
+Proof
+  simp [reorder_bindings_def, MAP_MAP_o, o_DEF]
+QED
+
+Theorem pmatch_acc:
+  (!envc store p v env env' env2.
+    (pmatch envc store p v env = Match env' ⇔
+     pmatch envc store p v (env++env2) = Match (env'++env2)) ∧
+    (pmatch envc store p v env = No_match ⇔
+     pmatch envc store p v (env++env2) = No_match) ∧
+    (pmatch envc store p v env = Match_type_error ⇔
+     pmatch envc store p v (env++env2) = Match_type_error)) ∧
+  (!envc store ps vs env env' env2.
+    (pmatch_list envc store ps vs env = Match env' ⇔
+     pmatch_list envc store ps vs (env++env2) = Match (env'++env2)) ∧
+    (pmatch_list envc store ps vs env = No_match ⇔
+     pmatch_list envc store ps vs (env++env2) = No_match) ∧
+    (pmatch_list envc store ps vs env = Match_type_error ⇔
+     pmatch_list envc store ps vs (env++env2) = Match_type_error))
+Proof
+ ho_match_mp_tac pmatch_ind
+ >> rw [pmatch_def]
+ >> rpt (CASE_TAC >> rw [])
+ >> metis_tac [match_result_distinct, match_result_11]
+QED
+
 Theorem pmatch_append:
  (!(cenv : env_ctor) (st : v store) p v env env' env''.
     (pmatch cenv st p v env = Match env') ⇒
@@ -151,11 +179,7 @@ Theorem pmatch_append:
     (pmatch_list cenv st ps v env = Match env') ⇒
     (pmatch_list cenv st ps v (env++env'') = Match (env'++env'')))
 Proof
-ho_match_mp_tac pmatch_ind >>
-srw_tac[][pmatch_def] >>
-every_case_tac >>
-full_simp_tac(srw_ss())[] >>
-metis_tac []
+  metis_tac [pmatch_acc]
 QED
 
 Theorem pmatch_extend:
@@ -207,6 +231,7 @@ Proof
     )
   >- (TOP_CASE_TAC >> gvs[] >> TOP_CASE_TAC >> gvs[])
   >- (TOP_CASE_TAC >> gvs[] >> TOP_CASE_TAC >> gvs[])
+  >>~- ([`PERM _ _`], gvs[AllCaseEqs()])
   >- (
     pop_assum mp_tac >> TOP_CASE_TAC >> gvs[] >>
     TOP_CASE_TAC >> gvs[]
@@ -219,34 +244,6 @@ QED
 
 Theorem pmatch_nsAppend_No_match = pmatch_nsAppend |> cj 1 |> cj 1;
 Theorem pmatch_nsAppend_Match = pmatch_nsAppend |> cj 1 |> cj 2;
-
-Theorem pmatch_acc:
-  (!envc store p v env env' env2.
-    (pmatch envc store p v env = Match env' ⇔
-     pmatch envc store p v (env++env2) = Match (env'++env2)) ∧
-    (pmatch envc store p v env = No_match ⇔
-     pmatch envc store p v (env++env2) = No_match) ∧
-    (pmatch envc store p v env = Match_type_error ⇔
-     pmatch envc store p v (env++env2) = Match_type_error)) ∧
-  (!envc store ps vs env env' env2.
-    (pmatch_list envc store ps vs env = Match env' ⇔
-     pmatch_list envc store ps vs (env++env2) = Match (env'++env2)) ∧
-    (pmatch_list envc store ps vs env = No_match ⇔
-     pmatch_list envc store ps vs (env++env2) = No_match) ∧
-    (pmatch_list envc store ps vs env = Match_type_error ⇔
-     pmatch_list envc store ps vs (env++env2) = Match_type_error))
-Proof
- ho_match_mp_tac pmatch_ind
- >> rw [pmatch_def]
- >- (every_case_tac >> rw [])
- >- (every_case_tac >> rw [])
- >- (every_case_tac >> rw [])
- >- (every_case_tac >> rw [])
- >- (every_case_tac >> rw [])
- >- (every_case_tac >> rw [])
- >> rpt (CASE_TAC >> rw [])
- >> metis_tac [match_result_distinct, match_result_11]
-QED
 
 val eqs = LIST_CONJ (map TypeBase.case_eq_of
   [``:op``, ``:'a list``, ``:'a option``, ``:v``, ``:'a store_v``, ``:lit``,
@@ -411,6 +408,12 @@ Proof
   Cases_on `ctor1` >> Cases_on `ctor2` >> fs []
 QED
 
+Theorem OPTION_ALL_FORALL:
+  OPTION_ALL P opt ⇔ ∀x. opt = SOME x ⇒ P x
+Proof
+  Cases_on `opt` >> simp []
+QED
+
 Theorem check_exp_constructors_nsAll2:
   ∀env1 e env2.
     nsAll2 (λid x y. FST x = FST y) env1 env2 ⇒
@@ -418,7 +421,7 @@ Theorem check_exp_constructors_nsAll2:
 Proof
   ho_match_mp_tac check_exp_constructors_ind >>
   rw [check_exp_constructors_def] >>
-  fs [EVERY_MEM, FORALL_PROD]
+  fs [EVERY_MEM, FORALL_PROD, OPTION_ALL_FORALL]
   >~ [`nsOpen _ _`] >- (
     Cases_on `nsOpen path env1`
     >- (
@@ -743,8 +746,11 @@ Definition FV_def[simp]:
   (FV_list [] = {}) ∧
   (FV_list (e::es) = FV e ∪ FV_list es) ∧
   (FV_pes [] = {}) ∧
-  (FV_pes ((p,e)::pes) =
-     (FV e DIFF (IMAGE Short (set (pat_bindings p)))) ∪ FV_pes pes) ∧
+  (FV_pes ((p,g,e)::pes) =
+     ((FV_guard g ∪ FV e) DIFF (IMAGE Short (set (pat_bindings p)))) ∪
+     FV_pes pes) ∧
+  (FV_guard NONE = {}) ∧
+  (FV_guard (SOME e) = FV e) ∧
   (FV_defs [] = {}) ∧
   (FV_defs ((_,x,e)::defs) =
      (FV e DIFF {Short x}) ∪ FV_defs defs)
@@ -753,7 +759,7 @@ End
 Overload SFV = ``λe. {x | Short x ∈ FV e}``
 
 Theorem FV_pes_MAP:
-   FV_pes pes = BIGUNION (IMAGE (λ(p,e). FV e DIFF (IMAGE Short (set (pat_bindings p)))) (set pes))
+   FV_pes pes = BIGUNION (IMAGE (λ(p,g,e). (FV_guard g ∪ FV e) DIFF (IMAGE Short (set (pat_bindings p)))) (set pes))
 Proof
   Induct_on`pes`>>simp[]>>
   qx_gen_tac`p`>>PairCases_on`p`>>srw_tac[][]
@@ -766,7 +772,7 @@ Proof
 QED
 
 Definition FV_dec_def[simp]:
-  (FV_dec (Dlet locs p e) = FV (Mat e [(p,Lit ARB)])) ∧
+  (FV_dec (Dlet locs p e) = FV (Mat e [(p,NONE,Lit ARB)])) ∧
   (FV_dec (Dletrec locs defs) = FV (Letrec defs (Lit ARB)))∧
   (FV_dec (Dtype _ _) = {}) ∧
   (FV_dec (Dtabbrev _ _ _ _) = {}) ∧

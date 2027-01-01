@@ -152,7 +152,7 @@ val _ = List.app prove_assign_pre
 
 val res = cml_trans (data_to_wordTheory.assign_def |> tweak_assign_def);
 val _ = cml_trans data_to_wordTheory.force_thunk_def;
-val _ = cml_trans (data_to_wordTheory.comp_def |> SIMP_RULE std_ss [LET_THM]);
+val _ = cml_auto_trans (data_to_wordTheory.comp_def |> SIMP_RULE std_ss [LET_THM]);
 
 val _ = cml_auto_trans(data_to_wordTheory.FromList_code_def )
 val _ = cml_trans(data_to_wordTheory.FromList1_code_def |> inline_simp)

@@ -339,10 +339,11 @@ Proof
   IF_CASES_TAC \\ gvs[]
   >- (
     IF_CASES_TAC \\ gvs[] \\
+    IF_CASES_TAC \\ gvs[] \\
     first_x_assum (qspec_then `s1'.clock - 1` mp_tac) \\
     impl_tac >- (
       imp_res_tac evaluate_clock \\
-      `x.clock = s.clock` by (fs[cut_state_def, cut_env_def] \\ every_case_tac \\ gvs[]) \\
+      `x.clock = s.clock` by (fs[cut_loop_def, cut_state_def, cut_env_def] \\ every_case_tac \\ gvs[]) \\
       gvs[]) \\
     disch_then (qspec_then `dec_clock s1'` mp_tac) \\
     simp[dec_clock_def] \\ gvs[])

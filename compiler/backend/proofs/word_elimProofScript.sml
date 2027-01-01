@@ -1575,51 +1575,45 @@ Resume word_removal_lemma[Call]:
 QED
 
 Resume word_removal_lemma[Loop]:
-    simp[wordSemTheory.evaluate_def, find_word_ref_def, no_install_def,
-         wordSemTheory.cut_state_def] >>
-    TOP_CASE_TAC >> fs[] >>
-    pairarg_tac >> fs[] >>
-    qpat_x_assum `_ = SOME x` mp_tac >>
-    simp[wordSemTheory.cut_env_def, wordSemTheory.cut_envs_def,
-         wordSemTheory.cut_names_def, AllCaseEqs()] >>
-    strip_tac >> gvs[] >>
-    `domain (get_locals (inter s.locals names)) SUBSET domain reachable` by (
-      simp[SUBSET_DEF, domain_get_locals_lookup, lookup_inter, AllCaseEqs()] >>
-      rw[] >>
-      `x IN domain (find_loc_state s)` suffices_by fs[SUBSET_DEF] >>
-      simp[find_loc_state_def, domain_union, domain_get_locals_lookup] >>
-      disj1_tac >> disj1_tac >> metis_tac[]) >>
+    simp[wordSemTheory.evaluate_def, find_word_ref_def, no_install_def] >>
+    Cases_on `cut_loop names s` >> simp[] >>
+    rename1 `cut_loop names s = SOME s0` >>
+    pairarg_tac >> simp[] >>
     strip_tac >>
-    `res <> SOME Error` by (
-      strip_tac >> gvs[wordSemTheory.exit_loop_def, wordSemTheory.cont_loop_def]) >>
-    qpat_x_assum `!v. cut_state _ _ = SOME v ==> _`
-      (qspec_then `s with locals := inter s.locals names` mp_tac) >>
-    simp[wordSemTheory.cut_state_def, wordSemTheory.cut_env_def,
-         wordSemTheory.cut_envs_def, wordSemTheory.cut_names_def] >>
-    disch_then (qspecl_then [`reachable`,
-        `removed_state with locals := inter s.locals names`] mp_tac) >>
+    `∃entry_locals.
+       s0 = s with locals := entry_locals ∧
+       cut_loop names removed_state =
+         SOME (removed_state with locals := entry_locals) ∧
+       domain (get_locals entry_locals) SUBSET domain reachable` by (
+      fs[word_state_rel_def, domain_find_loc_state] >>
+      Cases_on `names` >>
+      gvs[wordSemTheory.cut_state_def, wordSemTheory.cut_env_def,
+          wordSemTheory.cut_envs_def, wordSemTheory.cut_names_def,
+          AllCaseEqs(), wordSemTheory.state_component_equality] >>
+      metis_tac[get_locals_inter_subset, SUBSET_TRANS]) >>
+    gvs[] >>
+    `res <> SOME Error` by (strip_tac >> gvs[]) >>
+    first_x_assum (qspecl_then [`reachable`,
+        `removed_state with locals := entry_locals`] mp_tac) >>
     (impl_tac
      >- fs[word_state_rel_def, domain_find_loc_state, no_install_def,
-            find_word_ref_def, find_loc_state_def, domain_union]) >>
-    strip_tac >> pairarg_tac >> gvs[]
+            find_word_ref_def]) >>
+    strip_tac >> gvs[AllCaseEqs()]
     >- ( (* timeout: cont_loop, clock = 0 *)
-      IF_CASES_TAC >>
       gvs[dest_result_loc_def, flush_state_def, word_state_rel_def,
           domain_find_loc_state, get_locals_def, get_store_def, get_stack_def])
     >- ( (* cont_loop iteration: cont_loop, clock <> 0 *)
-      IF_CASES_TAC >> gvs[] >>
-      last_x_assum (qspecl_then
-        [`s with locals := inter s.locals names`, `res`, `s1`] mp_tac) >>
-      simp[wordSemTheory.cut_state_def, wordSemTheory.cut_env_def,
-           wordSemTheory.cut_envs_def, wordSemTheory.cut_names_def,
-           STOP_def] >>
-      fs[dec_clock_def, word_state_rel_def, domain_find_loc_state,
+      `s'.clock <> 0` by fs[word_state_rel_def] >> simp[] >>
+      last_x_assum irule >>
+      fs[STOP_def, dec_clock_def, word_state_rel_def, domain_find_loc_state,
          find_loc_state_def, domain_union, find_word_ref_def, no_install_def] >>
       imp_res_tac evaluate_consts >> gvs[] >>
       imp_res_tac no_install_evaluate_const_code >> gvs[])
     >- ( (* Break 0 *)
       gvs[word_state_rel_def, dest_result_loc_def, domain_find_loc_state,
-          wordSemTheory.cut_envs_def, wordSemTheory.cut_names_def] >>
+          wordSemTheory.cut_state_def, wordSemTheory.cut_env_def,
+          wordSemTheory.cut_envs_def, wordSemTheory.cut_names_def,
+          AllCaseEqs()] >>
       imp_res_tac evaluate_consts >> gvs[] >>
       match_mp_tac SUBSET_TRANS >>
       qexists_tac `domain (get_locals s1.locals)` >>

@@ -242,7 +242,7 @@ Theorem do_app_lemma[local]:
     state_rel s t /\ LIST_REL v_rel xs ys ==>
     case do_app opp xs s of
       | Rerr err1 => ?err2. do_app opp ys t = Rerr err2 /\
-                            exc_rel v_rel err1 err2
+                            exc_rel (raised_rel v_rel) err1 err2
       | Rval (x, s1) => ?y t1. v_rel x y /\ state_rel s1 t1 /\
                                do_app opp ys t = Rval (y, t1)
 Proof
@@ -254,7 +254,7 @@ Theorem do_install_lemma[local]:
     state_rel s t /\ LIST_REL v_rel xs ys ==>
     case do_install xs s of
       | (Rerr err1, s1) => ?err2 t1. do_install ys t = (Rerr err2, t1) /\
-                            exc_rel v_rel err1 err2 /\ state_rel s1 t1
+                            exc_rel (raised_rel v_rel) err1 err2 /\ state_rel s1 t1
       | (Rval exps1, s1) => ?exps2 t1. state_rel s1 t1 /\ (~ (exps1 = [])) /\
                                code_rel 0 exps1 exps2 /\
                                do_install ys t = (Rval exps2, t1)
@@ -321,7 +321,7 @@ Theorem evaluate_remove_fvs:
       code_rel (LENGTH env1) xs ys ==>
       ?res2 t2.
         evaluate (ys, env2, t1) = (res2, t2) /\
-        result_rel (LIST_REL v_rel) v_rel res1 res2 /\
+        result_rel (LIST_REL v_rel) (raised_rel v_rel) res1 res2 /\
         state_rel s2 t2) /\
    (!loc_opt f1 args1 (s1:('c,'ffi) closSem$state) res1 s2 f2 args2 t1.
       evaluate_app loc_opt f1 args1 s1 = (res1, s2) /\
@@ -329,7 +329,7 @@ Theorem evaluate_remove_fvs:
       state_rel s1 t1 ==>
       ?res2 t2.
         evaluate_app loc_opt f2 args2 t1 = (res2, t2) /\
-        result_rel (LIST_REL v_rel) v_rel res1 res2 /\
+        result_rel (LIST_REL v_rel) (raised_rel v_rel) res1 res2 /\
         state_rel s2 t2)
 Proof
   ho_match_mp_tac (evaluate_ind |> Q.SPEC `\(x1,x2,x3). P0 x1 x2 x3`
@@ -414,7 +414,7 @@ Proof
     \\ first_x_assum drule
     \\ ntac 2 (disch_then drule)
     \\ strip_tac \\ fs []
-    \\ fs [case_eq_thms] \\ rveq \\ fs []
+    \\ fs [case_eq_thms, CaseEq "raised"] \\ rveq \\ fs []
     \\ fsrw_tac[DNF_ss][ADD1])
   \\ conj_tac THEN1 (* Op *)
    (fs [code_rel_def, remove_fvs_def] \\ rveq
@@ -432,9 +432,11 @@ Proof
       \\ fs [CaseEq "prod"]
       \\ TOP_CASE_TAC \\ rw [] \\ fs [] \\ rveq \\ fs []
       \\ fs [CaseEq "prod"] \\ rfs []
+      \\ drule_then strip_assume_tac block_exits_imp
       \\ fs [code_rel_def]
       \\ FIRST_X_ASSUM drule
       \\ rw [] \\ fs []
+      \\ drule_then drule block_exits_rel \\ strip_tac \\ fs []
       \\ fs [CaseEq "prod", CaseEq "result"] \\ rveq \\ fs []
       \\ ho_match_mp_tac LIST_REL_LAST
       \\ fs []
@@ -538,6 +540,27 @@ Proof
     \\ strip_tac \\ rveq
     \\ fs [state_rel_def, find_code_def]
     \\ rveq \\ fs [])
+  \\ conj_tac THEN1 (* Join *)
+   (fs [code_rel_def, remove_fvs_def] \\ rpt strip_tac \\ rveq
+    \\ fs [evaluate_def]
+    \\ fs [pair_case_eq]
+    \\ first_x_assum drule
+    \\ ntac 2 (disch_then drule)
+    \\ strip_tac \\ fs []
+    \\ rename1 ‘evaluate ([body],env1,s1) = (res,s3)’
+    \\ reverse (Cases_on ‘∃vs. res = Rerr (Rraise (ExitTo 0 vs)) ∧ LENGTH vs = n’)
+    >- (gvs [AllCaseEqs()] \\ imp_res_tac LIST_REL_LENGTH \\ gvs [])
+    \\ gvs [] \\ imp_res_tac LIST_REL_LENGTH \\ gvs []
+    \\ first_x_assum irule \\ simp []
+    \\ irule EVERY2_APPEND_suff \\ simp [])
+  \\ conj_tac THEN1 (* Exit *)
+   (fs [code_rel_def, remove_fvs_def] \\ rpt strip_tac \\ rveq
+    \\ fs [evaluate_def]
+    \\ fs [pair_case_eq]
+    \\ first_x_assum drule
+    \\ ntac 2 (disch_then drule)
+    \\ strip_tac \\ fs []
+    \\ gvs [AllCaseEqs()])
   \\ conj_tac THEN1 (* evaluate_app NIL *)
    (simp [])
   (* evaluate_app CONS *)
@@ -589,12 +612,14 @@ Proof
   \\ rw[evaluate_def] \\ fs[] \\ rveq \\ fs[]
   THEN1 fs [state_rel_def]
   \\ fs [pair_case_eq] \\ fs []
+  \\ drule_then strip_assume_tac block_exits_imp
   \\ first_x_assum drule
   \\ qmatch_goalsub_abbrev_tac `evaluate (xxx2, _, sss2)`
-  \\ disch_then (qspecl_then [`xxx2`, `sss2`] mp_tac)
+  \\ disch_then (qspecl_then [`xxx2`, `env2`, `sss2`] mp_tac)
   \\ unabbrev_all_tac \\ simp []
   \\ impl_tac THEN1 fs [dec_clock_def, state_rel_def]
   \\ strip_tac \\ fs []
+  \\ drule_then drule block_exits_rel \\ strip_tac \\ fs []
   \\ fs [case_eq_thms] \\ rveq \\ fs []
 QED
 
@@ -604,7 +629,7 @@ Theorem remove_fvs_correct:
        LIST_REL v_rel env1 env2 /\ state_rel s1 t1 ==>
        ?res2 t2.
          evaluate (remove_fvs (LENGTH env1) xs, env2, t1) = (res2, t2) /\
-         result_rel (LIST_REL v_rel) v_rel res1 res2 /\
+         result_rel (LIST_REL v_rel) (raised_rel v_rel) res1 res2 /\
          state_rel s2 t2
 Proof
   rpt strip_tac \\ drule (CONJUNCT1 evaluate_remove_fvs) \\ simp [code_rel_def]
@@ -636,6 +661,7 @@ Proof
   \\ fs [state_rel_def]
   \\ Cases_on `res1` \\ fs []
   \\ Cases_on `e` \\ fs []
+  \\ imp_res_tac raised_rel_IMP_T \\ fs []
 QED
 
 (* syntactic properties *)

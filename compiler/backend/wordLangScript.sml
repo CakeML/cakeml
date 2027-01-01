@@ -41,7 +41,9 @@ Datatype:
               (* handler: varname, exception-handler code, labels l1,l2*)
        | Seq wordLang$prog wordLang$prog
        | If cmp num reg_imm wordLang$prog wordLang$prog
-       | Loop num_set wordLang$prog num_set
+       | Loop (num_set option) wordLang$prog num_set
+              (* cut-set on entry (NONE: Continue is not allowed), body,
+                 cut-set on exit; falling through the body exits the loop *)
        | Alloc num cutsets
        | StoreConsts num num num num ((bool # int) list)
        | Raise num
@@ -127,6 +129,12 @@ Definition every_name_def:
   EVERY P (MAP FST (toAList (SND t)))
 End
 
+(* the variables that must be live on entry to each iteration of a Loop *)
+Definition entry_names_def[simp]:
+  entry_names NONE = (LN:num_set) ∧
+  entry_names (SOME names) = names
+End
+
 Definition every_var_def:
   (every_var bits P (Skip:prog) ⇔ T) ∧
   (every_var bits P (Move pri ls) = (EVERY P (MAP FST ls) ∧ EVERY P (MAP SND ls))) ∧
@@ -167,7 +175,7 @@ Definition every_var_def:
   (every_var bits P (Set n exp) = every_var_exp P exp) ∧
   (every_var bits P (ShareInst op num exp) = (P num /\ every_var_exp P exp)) /\
   (every_var bits P (wordLang$Loop names body exit_names) =
-    (EVERY P (MAP FST (toAList names)) ∧ every_var bits P body ∧
+    (EVERY P (MAP FST (toAList (entry_names names))) ∧ every_var bits P body ∧
      EVERY P (MAP FST (toAList exit_names)))) ∧
   (every_var bits P (PtrEq dst v1 v2 t f) = (P dst ∧ P v1 ∧ P v2)) ∧
   (every_var bits P p = T)
@@ -291,7 +299,7 @@ Definition max_var_def:
   (max_var bits (Set n exp) = max_var_exp exp) ∧
   (max_var bits (ShareInst op num exp) = MAX num (max_var_exp exp)) /\
   (max_var bits (Loop names body exit_names) =
-    max3 (MAX_LIST (MAP FST (toAList names)))
+    max3 (MAX_LIST (MAP FST (toAList (entry_names names))))
          (max_var bits body)
          (MAX_LIST (MAP FST (toAList exit_names)))) /\
   (max_var bits (PtrEq dst v1 v2 t f) = MAX_LIST [dst;v1;v2]) /\

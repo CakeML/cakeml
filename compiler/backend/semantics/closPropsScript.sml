@@ -154,6 +154,12 @@ Definition code_locs_def:
      let c2 = code_locs [x2] in
        c1 ++ c2) /\
   (code_locs [Call _ ticks dest xs] =
+     code_locs xs) /\
+  (code_locs [Join _ n x1 x2] =
+     let c2 = code_locs [x2] in
+     let c1 = code_locs [x1] in
+       c2 ++ c1) /\
+  (code_locs [Exit _ n xs] =
      code_locs xs)
 Termination
   WF_REL_TAC `measure (list_size exp_size)` \\ rw []
@@ -225,6 +231,11 @@ Definition contains_App_SOME_def:
      contains_App_SOME max_app [x1] ∨
      contains_App_SOME max_app [x2]) /\
   (contains_App_SOME max_app [Call _ ticks dest xs] ⇔
+     contains_App_SOME max_app xs) /\
+  (contains_App_SOME max_app [Join _ n x1 x2] ⇔
+     contains_App_SOME max_app [x1] ∨
+     contains_App_SOME max_app [x2]) /\
+  (contains_App_SOME max_app [Exit _ n xs] ⇔
      contains_App_SOME max_app xs)
 Termination
   WF_REL_TAC `measure (list_size exp_size o SND)`
@@ -271,6 +282,11 @@ Definition every_Fn_SOME_def[simp]:
      every_Fn_SOME [x1] ∧
      every_Fn_SOME [x2]) ∧
   (every_Fn_SOME [Call _ ticks dest xs] ⇔
+     every_Fn_SOME xs) ∧
+  (every_Fn_SOME [Join _ n x1 x2] ⇔
+     every_Fn_SOME [x1] ∧
+     every_Fn_SOME [x2]) ∧
+  (every_Fn_SOME [Exit _ n xs] ⇔
      every_Fn_SOME xs)
 Termination
   WF_REL_TAC `measure (list_size exp_size)`
@@ -323,6 +339,11 @@ Definition every_Fn_vs_NONE_def[simp]:
      every_Fn_vs_NONE [x1] ∧
      every_Fn_vs_NONE [x2]) ∧
   (every_Fn_vs_NONE [Call _ ticks dest xs] ⇔
+     every_Fn_vs_NONE xs) ∧
+  (every_Fn_vs_NONE [Join _ n x1 x2] ⇔
+     every_Fn_vs_NONE [x1] ∧
+     every_Fn_vs_NONE [x2]) ∧
+  (every_Fn_vs_NONE [Exit _ n xs] ⇔
      every_Fn_vs_NONE xs)
 Termination
   WF_REL_TAC `measure (list_size exp_size)`
@@ -382,6 +403,11 @@ Definition every_Fn_vs_SOME_def[simp]:
      every_Fn_vs_SOME [x1] ∧
      every_Fn_vs_SOME [x2]) ∧
   (every_Fn_vs_SOME [Call _ ticks dest xs] ⇔
+     every_Fn_vs_SOME xs) ∧
+  (every_Fn_vs_SOME [Join _ n x1 x2] ⇔
+     every_Fn_vs_SOME [x1] ∧
+     every_Fn_vs_SOME [x2]) ∧
+  (every_Fn_vs_SOME [Exit _ n xs] ⇔
      every_Fn_vs_SOME xs)
 Termination
   WF_REL_TAC `measure (list_size exp_size)`
@@ -429,6 +455,11 @@ Definition no_mti_def:
     no_mti e /\ opt1 = NONE /\ opt2 = NONE /\
     EVERY (\x. FST x = 1 /\ no_mti (SND x)) funs) ∧
   (no_mti (closLang$Op t op es) <=>
+    EVERY no_mti es) ∧
+  (no_mti (Join t n e1 e2) <=>
+    no_mti e1 /\
+    no_mti e2) ∧
+  (no_mti (Exit t n es) <=>
     EVERY no_mti es)
 Termination
   WF_REL_TAC `measure exp_size` \\ simp []
@@ -454,7 +485,10 @@ Definition fv_def:
      EXISTS (\(num_args, x). fv (n + num_args + LENGTH fns) [x]) fns \/ fv (n + LENGTH fns) [x1]) /\
   (fv n [Handle _ x1 x2] <=>
      fv n [x1] \/ fv (n+1) [x2]) /\
-  (fv n [Call _ ticks dest xs] <=> fv n xs)
+  (fv n [Call _ ticks dest xs] <=> fv n xs) /\
+  (fv n [Join _ k x1 x2] <=>
+     fv (n+k) [x1] \/ fv n [x2]) /\
+  (fv n [Exit _ k xs] <=> fv n xs)
 Termination
   WF_REL_TAC `measure (list_size exp_size o SND)` \\ rw []
   \\ gvs [list_size_pair_size_MAP_FST_SND]
@@ -686,6 +720,7 @@ val evaluate_const_lemma = prove(
   \\ ONCE_REWRITE_TAC [evaluate_def] \\ full_simp_tac(srw_ss())[LET_THM]
   \\ BasicProvers.EVERY_CASE_TAC \\ full_simp_tac(srw_ss())[] \\ rev_full_simp_tac(srw_ss())[]
   \\ BasicProvers.EVERY_CASE_TAC \\ full_simp_tac(srw_ss())[] \\ rev_full_simp_tac(srw_ss())[]
+  \\ gvs [block_exits_cases]
   \\ IMP_RES_TAC do_app_const
   \\ IMP_RES_TAC do_install_const
   \\ full_simp_tac(srw_ss())[dec_clock_def])
@@ -709,102 +744,76 @@ Proof
   \\ full_simp_tac(srw_ss())[]
 QED
 
-val evaluate_code_ind =
-  evaluate_ind
-  |> Q.SPEC `\(xs,env,s).
-       (case evaluate (xs,env,s) of (_,s1) =>
-          ∃n.
-            s1.compile_oracle = shift_seq n s.compile_oracle ∧
-            let ls = FLAT (MAP (SND o SND) (GENLIST s.compile_oracle n)) in
-            s1.code = s.code |++ ls ∧
-            ALL_DISTINCT (MAP FST ls) ∧
-            DISJOINT (FDOM s.code) (set(MAP FST ls)))`
-  |> Q.SPEC `\x1 x2 x3 s.
-       (case evaluate_app x1 x2 x3 s of (_,s1) =>
-          ∃n.
-            s1.compile_oracle = shift_seq n s.compile_oracle ∧
-            let ls = FLAT (MAP (SND o SND) (GENLIST s.compile_oracle n)) in
-            s1.code = s.code |++ ls ∧
-            ALL_DISTINCT (MAP FST ls) ∧
-            DISJOINT (FDOM s.code) (set(MAP FST ls)))`;
+Definition code_ext_def[local]:
+  code_ext s s1 ⇔
+    ∃n. s1.compile_oracle = shift_seq n s.compile_oracle ∧
+        let ls = FLAT (MAP (SND o SND) (GENLIST s.compile_oracle n)) in
+        s1.code = s.code |++ ls ∧
+        ALL_DISTINCT (MAP FST ls) ∧
+        DISJOINT (FDOM s.code) (set (MAP FST ls))
+End
 
-val evaluate_code_lemma = prove(
-  evaluate_code_ind |> concl |> rand,
-  MATCH_MP_TAC evaluate_code_ind \\ rw[]
-  \\ ONCE_REWRITE_TAC [evaluate_def] \\ fs[] \\ rw []
-  \\ every_case_tac \\ fs[] \\ rfs[shift_seq_def,FUN_EQ_THM]
-  \\ fs[dec_clock_def]
-  \\ TRY(qexists_tac`0` \\ simp[FUPDATE_LIST_THM] \\ NO_TAC)
-  \\ TRY (
-    qmatch_goalsub_rename_tac`(n1 + (n2 + (n3 + _)))` \\
-    qexists_tac`n3+n2+n1` \\
-    fs[GENLIST_APPEND,GSYM FUPDATE_LIST_APPEND,ALL_DISTINCT_APPEND] \\
-    fsrw_tac[ETA_ss][GSYM FUN_EQ_THM] \\
-    rfs[IN_DISJOINT,FDOM_FUPDATE_LIST] \\
-    metis_tac[])
-  \\ TRY (
-    qmatch_goalsub_rename_tac`(z1 + (z2 + _))` \\
-    qexists_tac`z2+z1` \\
-    fs[GENLIST_APPEND,GSYM FUPDATE_LIST_APPEND,ALL_DISTINCT_APPEND] \\
-    fsrw_tac[ETA_ss][GSYM FUN_EQ_THM] \\
-    rfs[IN_DISJOINT,FDOM_FUPDATE_LIST] \\
-    metis_tac[])
-  \\ TRY (
-    qmatch_goalsub_rename_tac`(z1 + (z2 + _))` \\
-    qexists_tac`z1+z2` \\
-    fs[GENLIST_APPEND,GSYM FUPDATE_LIST_APPEND,ALL_DISTINCT_APPEND] \\
-    fsrw_tac[ETA_ss][GSYM FUN_EQ_THM] \\
-    rfs[IN_DISJOINT,FDOM_FUPDATE_LIST] \\
-    metis_tac[])
-  \\ TRY (
-    qmatch_asmsub_rename_tac`_ = _ ((nn:num) + _)` \\
-    qexists_tac`nn` \\
-    imp_res_tac do_app_const \\
-    fs[] \\ NO_TAC)
-  \\ TRY
-   (qmatch_asmsub_rename_tac`_ = _ ((z:num) + _)`
-    \\ qmatch_asmsub_rename_tac`s.compile_oracle (y + _)`
-    \\ gvs[do_install_def,case_eq_thms,pair_case_eq,UNCURRY,bool_case_eq,shift_seq_def]
-    \\ qexists_tac`1+y`
-    \\ fs[GENLIST_APPEND,FUPDATE_LIST_APPEND,ALL_DISTINCT_APPEND] \\ rfs[]
-    \\ fs[IN_DISJOINT,FDOM_FUPDATE_LIST] \\ rveq \\ fs[]
-    \\ metis_tac[])
-  \\ TRY
-   (qmatch_asmsub_rename_tac`_ = _ ((z:num) + _)`
-    \\ qmatch_asmsub_rename_tac`s.compile_oracle (y + _)`
-    \\ gvs[do_install_def,case_eq_thms,pair_case_eq,UNCURRY,bool_case_eq,shift_seq_def]
-    \\ qexists_tac`z+1+y`
-    \\ fs[GENLIST_APPEND,FUPDATE_LIST_APPEND,ALL_DISTINCT_APPEND] \\ rfs[]
-    \\ fs[IN_DISJOINT,FDOM_FUPDATE_LIST] \\ rveq \\ fs[]
-    \\ metis_tac[])
-  >-
-   (fs [do_install_def]
-    \\ fs [case_eq_thms, pair_case_eq, UNCURRY, bool_case_eq] \\ TRY (metis_tac [])
-    \\ rw [] \\ fs [shift_seq_def]
-    \\ qmatch_goalsub_rename_tac `nn + _`
-    \\ qexists_tac `nn+1` \\ fs []
-    \\ once_rewrite_tac [ADD_COMM]
-    \\ fs [GENLIST_APPEND] \\ rfs []
-    \\ last_x_assum (qspec_then `0` (assume_tac o GSYM)) \\ fs []
-    \\ fs [FUPDATE_LIST_APPEND, ALL_DISTINCT_APPEND, IN_DISJOINT]
-    \\ rfs []
-    \\ fs [FDOM_FUPDATE_LIST]
-    \\ metis_tac [])
-  \\ qmatch_goalsub_rename_tac`(n1 + (n2 + (n3 + _)))`
-  \\ qexists_tac `n1+n2+n3` \\ fs []
-  \\ sg `GENLIST r.compile_oracle n1 = GENLIST (\x. s.compile_oracle (n2 + x)) n1`
-  >- fsrw_tac [ETA_ss] [GSYM FUN_EQ_THM]
-  \\ fs []
-  \\ rfs []
-  \\ sg `GENLIST r'.compile_oracle n3 = GENLIST (\x. s.compile_oracle (n1 + (n2 + x))) n3`
-  >- (fsrw_tac [ETA_ss] [GSYM FUN_EQ_THM] \\ fs [])
-  \\ fs []
-  \\ once_rewrite_tac [ADD_ASSOC]
-  \\ once_rewrite_tac [ADD_COMM]
-  \\ fs [GSYM FUPDATE_LIST_APPEND, GENLIST_APPEND, ALL_DISTINCT_APPEND,
-         IN_DISJOINT, FDOM_FUPDATE_LIST]
-  \\ metis_tac [])
-  |> SIMP_RULE std_ss [FORALL_PROD];
+Theorem code_ext_refl[local]:
+  s1.code = s.code ∧ s1.compile_oracle = s.compile_oracle ⇒ code_ext s s1
+Proof
+  rw [code_ext_def] \\ qexists_tac ‘0’
+  \\ simp [FUPDATE_LIST_THM, shift_seq_def, FUN_EQ_THM]
+QED
+
+Theorem code_ext_trans[local]:
+  code_ext s1 s2 ∧ code_ext s2 s3 ⇒ code_ext s1 s3
+Proof
+  rw [code_ext_def]
+  \\ rename1 ‘s2.compile_oracle = shift_seq n1 _’
+  \\ rename1 ‘s3.compile_oracle = shift_seq n2 _’
+  \\ qexists_tac ‘n2 + n1’
+  \\ gvs [GENLIST_APPEND, shift_seq_def, FUN_EQ_THM, FUPDATE_LIST_APPEND,
+          ALL_DISTINCT_APPEND, FDOM_FUPDATE_LIST, IN_DISJOINT]
+  \\ ‘GENLIST s2.compile_oracle n2 =
+      GENLIST (λt. s1.compile_oracle (n1 + t)) n2’
+    by simp [GENLIST_FUN_EQ]
+  \\ gvs [] \\ metis_tac []
+QED
+
+Theorem code_ext_dec_clock[local,simp]:
+  code_ext (dec_clock n s) t = code_ext s t ∧
+  code_ext (s with clock := k) t = code_ext s t ∧
+  code_ext s (dec_clock n t) = code_ext s t ∧
+  code_ext s (t with clock := k) = code_ext s t ∧
+  code_ext s (t with refs := rs) = code_ext s t
+Proof
+  simp [code_ext_def, dec_clock_def]
+QED
+
+Theorem do_install_code_ext[local]:
+  do_install vs s = (r,s1) ⇒ code_ext s s1
+Proof
+  Cases_on ‘s.compile_oracle 0’
+  \\ simp [do_install_def, AllCaseEqs()] \\ rw []
+  \\ simp [code_ext_refl]
+  \\ rw [code_ext_def] \\ qexists_tac ‘1’
+  \\ gvs []
+QED
+
+Theorem do_app_code_ext[local]:
+  do_app op vs s = Rval (v,s1) ⇒ code_ext s s1
+Proof
+  rw [] \\ imp_res_tac do_app_const \\ simp [code_ext_refl]
+QED
+
+Theorem evaluate_code_lemma[local]:
+  (∀p. code_ext (SND (SND p)) (SND (evaluate p) : ('c,'ffi) closSem$state)) ∧
+  (∀loc_opt f args (s:('c,'ffi) closSem$state). code_ext s (SND (evaluate_app loc_opt f args s)))
+Proof
+  ho_match_mp_tac evaluate_ind \\ rw []
+  \\ once_rewrite_tac [evaluate_def] \\ simp []
+  \\ rpt (CASE_TAC \\ gvs [])
+  \\ simp [code_ext_refl]
+  \\ gvs [block_exits_cases]
+  \\ imp_res_tac do_install_code_ext
+  \\ imp_res_tac do_app_code_ext
+  \\ metis_tac [code_ext_trans]
+QED
 
 Theorem evaluate_code:
    (evaluate (xs,env,s) = (res,s1)) ==>
@@ -814,9 +823,9 @@ Theorem evaluate_code:
           ALL_DISTINCT (MAP FST ls) ∧
           DISJOINT (FDOM s.code) (set (MAP FST ls))
 Proof
-  REPEAT STRIP_TAC
-  \\ (evaluate_code_lemma |> CONJUNCT1 |> Q.ISPECL_THEN [`xs`,`env`,`s`] mp_tac)
-  \\ fs[]
+  strip_tac
+  \\ qspec_then ‘(xs,env,s)’ mp_tac (CONJUNCT1 evaluate_code_lemma)
+  \\ gvs [code_ext_def]
 QED
 
 Theorem evaluate_app_code:
@@ -827,9 +836,9 @@ Theorem evaluate_app_code:
           ALL_DISTINCT (MAP FST ls) ∧
           DISJOINT (FDOM s.code) (set (MAP FST ls))
 Proof
-  REPEAT STRIP_TAC
-  \\ (evaluate_code_lemma |> CONJUNCT2 |> Q.ISPECL_THEN [`lopt`,`f`,`args`,`s`] mp_tac)
-  \\ fs[]
+  strip_tac
+  \\ qspecl_then [‘lopt’,‘f’,‘args’,‘s’] mp_tac (CONJUNCT2 evaluate_code_lemma)
+  \\ gvs [code_ext_def]
 QED
 
 Theorem evaluate_mono:
@@ -903,7 +912,7 @@ Theorem evaluate_app_rw:
            if s.clock < (LENGTH args - LENGTH rest_args) then
              (Rerr(Rabort Rtimeout_error),s with clock := 0)
            else
-             case evaluate ([exp],env,dec_clock (LENGTH args - LENGTH rest_args) s) of
+             case block_exits (evaluate ([exp],env,dec_clock (LENGTH args - LENGTH rest_args) s)) of
                 | (Rval [v], s1) =>
                     evaluate_app loc_opt v rest_args s1
                 | res => res)
@@ -1383,20 +1392,16 @@ Proof
  >- ( (* args2 full app *)
    imp_res_tac dest_closure_full_addargs >>
    simp [] >>
-   srw_tac[][] >>
-   every_case_tac >>
-   imp_res_tac evaluate_SING >>
-   full_simp_tac(srw_ss())[] >>
-   srw_tac[][] >>
-   first_x_assum (qspec_then `LENGTH l0` mp_tac) >>
-   srw_tac[][] >>
+   IF_CASES_TAC >> simp [] >>
+   `?res s1. block_exits (evaluate ([e],l,
+       dec_clock (LENGTH args2 - LENGTH l0) s)) = (res,s1)`
+     by metis_tac [PAIR] >>
+   simp [] >>
+   Cases_on `res` >> gvs [] >>
+   imp_res_tac evaluate_SING >> gvs [] >>
    `LENGTH l0 < LENGTH args2` by metis_tac [dest_closure_rest_length] >>
-   full_simp_tac(srw_ss())[] >>
-   first_x_assum (qspec_then `l0` mp_tac) >>
-   srw_tac[][] >>
-   pop_assum (qspecl_then [`h`, `args1`, `r`] mp_tac) >>
-   imp_res_tac evaluate_const >> fs[dec_clock_def] >>
-   simp [])
+   first_x_assum drule >>
+   imp_res_tac evaluate_const >> gvs [dec_clock_def])
 QED
 
 Theorem revnil[local]:
@@ -1551,6 +1556,28 @@ QED
 
 val s = ``s:('c,'ffi) closSem$state``;
 
+Theorem dec_clock_add_to_clock[local]:
+  ¬(s.clock < k) ⇒
+  dec_clock k (s with clock := extra + s.clock) =
+  dec_clock k s with clock := extra + (dec_clock k s).clock
+Proof
+  simp [dec_clock_def, state_component_equality]
+QED
+
+Theorem do_install_add_to_clock_any[local]:
+  do_install vs s = (r,s') ∧ r ≠ Rerr (Rabort Rtimeout_error) ⇒
+  do_install vs (s with clock := extra + s.clock) =
+    (r,s' with clock := extra + s'.clock)
+Proof
+  rw [] \\ Cases_on ‘r’
+  >- (drule do_install_add_to_clock \\ simp [])
+  \\ imp_res_tac do_install_not_Rraise
+  \\ imp_res_tac do_install_not_Rffi_error
+  \\ Cases_on ‘e’ \\ gvs []
+  \\ Cases_on ‘a’ \\ gvs []
+  \\ drule do_install_type_error_add_to_clock \\ simp []
+QED
+
 Theorem evaluate_add_to_clock:
    (∀p es env ^s r s'.
        p = (es,env,s) ∧
@@ -1565,45 +1592,11 @@ Theorem evaluate_add_to_clock:
          (r,s' with clock := s'.clock + extra))
 Proof
   ho_match_mp_tac evaluate_ind >>
-  srw_tac[][evaluate_def] >> full_simp_tac(srw_ss())[evaluate_def] >>
-  TRY (
-    rename1`Boolv T` >>
-    first_assum(split_pair_case0_tac o lhs o concl) >> full_simp_tac(srw_ss())[] >>
-    BasicProvers.CASE_TAC >> full_simp_tac(srw_ss())[] >>
-    reverse(BasicProvers.CASE_TAC) >> full_simp_tac(srw_ss())[] >- (
-      every_case_tac >> full_simp_tac(srw_ss())[] >> srw_tac[][] >> full_simp_tac(srw_ss())[] ) >>
-    srw_tac[][] >> full_simp_tac(srw_ss())[] >- (
-      every_case_tac >> full_simp_tac(srw_ss())[] >> srw_tac[][] )
-    >- (
-      qpat_x_assum`_ = (r,_)`mp_tac >>
-      BasicProvers.CASE_TAC >> full_simp_tac(srw_ss())[] )
-    >> ( every_case_tac >> full_simp_tac(srw_ss())[] >> srw_tac[][] )) >>
-  TRY (
-    rename1`dest_closure` >>
-    BasicProvers.CASE_TAC >> full_simp_tac(srw_ss())[] >>
-    BasicProvers.CASE_TAC >> full_simp_tac(srw_ss())[] >>
-    BasicProvers.CASE_TAC >> full_simp_tac(srw_ss())[] >>
-    every_case_tac >> full_simp_tac(srw_ss())[] >> srw_tac[][] >>
-    imp_res_tac evaluate_length_imp >>
-    fsrw_tac[ARITH_ss][] >> rev_full_simp_tac(srw_ss())[] >>
-    full_simp_tac(srw_ss())[dec_clock_def] >>
-    simp[state_component_equality] >>
-    rename1`extra + (s.clock - (SUC n - m))` >>
-    `extra + (s.clock - (SUC n - m)) = extra + s.clock - (SUC n - m)` by DECIDE_TAC >>
-    full_simp_tac(srw_ss())[] >> srw_tac[][] ) >>
-  unabbrev_all_tac >>
-  every_case_tac >> full_simp_tac(srw_ss())[do_app_add_to_clock,LET_THM] >> srw_tac[][] >> rev_full_simp_tac(srw_ss())[] >>
-  every_case_tac >> full_simp_tac(srw_ss())[do_app_add_to_clock,LET_THM] >> srw_tac[][] >> rev_full_simp_tac(srw_ss())[] >>
-  rev_full_simp_tac(srw_ss()++ARITH_ss)[dec_clock_def] >>
-  imp_res_tac do_install_add_to_clock >> fs[] >> rw[] >>
-  qpat_x_assum `evaluate (xs,env,s) = _` assume_tac >>
-  TRY (drule do_install_add_to_clock \\ fs [] \\ NO_TAC) >>
-  rename1 `_ = (Rerr e4,_)` >>
-  Cases_on `e4` >> fs [] >>
-  imp_res_tac do_install_not_Rraise >> fs [] >>
-  imp_res_tac do_install_not_Rffi_error >> fs [] >>
-  rename1`Rerr(Rabort abt)` >> Cases_on`abt` \\ fs[] >>
-  imp_res_tac do_install_type_error_add_to_clock \\ fs[]
+  rw [] >>
+  gvs [evaluate_def, AllCaseEqs(), block_exits_cases,
+       ONCE_REWRITE_RULE [ADD_COMM] do_app_add_to_clock,
+       dec_clock_add_to_clock] >>
+  imp_res_tac do_install_add_to_clock_any >> gvs []
 QED
 
 Theorem evaluate_add_clock =
@@ -1639,6 +1632,7 @@ Theorem evaluate_io_events_mono:
 Proof
   ho_match_mp_tac evaluate_ind >> srw_tac[][evaluate_def] >>
   every_case_tac >> full_simp_tac(srw_ss())[] >> rev_full_simp_tac(srw_ss())[] >> full_simp_tac(srw_ss())[dec_clock_def] >>
+  gvs[block_exits_cases] >>
   metis_tac[IS_PREFIX_TRANS,do_app_io_events_mono,do_install_const]
 QED
 
@@ -1653,23 +1647,42 @@ Theorem with_clock_ffi[local]:
    (s with clock := k).ffi = s.ffi
 Proof EVAL_TAC
 QED
-val lemma = DECIDE``¬(x < y - z) ⇒ ((a:num) + x - (y - z) = x - (y - z) + a)``
-val lemma2 = DECIDE``x ≠ 0n ⇒ a + (x - 1) = a + x - 1``
-val lemma3 = DECIDE``¬(x:num < t+1) ⇒ a + (x - (t+1)) = a + x - (t+1)``
 
-val tac =
-  imp_res_tac evaluate_add_to_clock >> rev_full_simp_tac(srw_ss())[] >> full_simp_tac(srw_ss())[] >> srw_tac[][] >>
-  imp_res_tac evaluate_io_events_mono_imp >> full_simp_tac(srw_ss())[] >> srw_tac[][] >> rev_full_simp_tac(srw_ss())[] >>
-  full_simp_tac(srw_ss())[dec_clock_def] >> full_simp_tac(srw_ss())[do_app_add_to_clock] >>
-  imp_res_tac do_install_add_to_clock >> fs[] >>
-  TRY(first_assum(split_uncurry_arg_tac o rhs o concl) >> full_simp_tac(srw_ss())[]) >>
-  imp_res_tac do_app_io_events_mono >>
+Theorem evaluate_app_io_events_mono_imp[local]:
+  evaluate_app l v r s = (res,s') ⇒
+    s.ffi.io_events ≼ s'.ffi.io_events
+Proof
+  metis_tac[evaluate_io_events_mono,FST,SND,PAIR]
+QED
+
+Theorem timeout_add_to_clock_io_events[local]:
+   (∀p es env ^s s'.
+     p = (es,env,s) ∧
+     evaluate (es,env,s) = (Rerr (Rabort Rtimeout_error),s') ⇒
+     s'.ffi.io_events ≼
+     (SND(evaluate (es,env,s with clock := s.clock + extra))).ffi.io_events) ∧
+   (∀l v r ^s s'.
+     evaluate_app l v r s = (Rerr (Rabort Rtimeout_error),s') ⇒
+     s'.ffi.io_events ≼
+     (SND(evaluate_app l v r (s with clock := s.clock + extra))).ffi.io_events)
+Proof
+  ho_match_mp_tac evaluate_ind >>
+  rw [] >>
+  gvs [evaluate_def, AllCaseEqs(), block_exits_cases,
+       ONCE_REWRITE_RULE [ADD_COMM] do_app_add_to_clock,
+       dec_clock_add_to_clock] >>
+  imp_res_tac do_install_add_to_clock_any >> gvs [] >>
+  imp_res_tac evaluate_add_to_clock >> gvs [] >>
+  rpt (CASE_TAC >>
+       gvs [block_exits_cases, ONCE_REWRITE_RULE [ADD_COMM] do_app_add_to_clock]) >>
   imp_res_tac do_install_const >>
-  rveq >>
-  fsrw_tac[ARITH_ss][AC ADD_ASSOC ADD_COMM] >>
-  rveq >> fs[] >>
-  gvs[AppUnit_def] >>
-  metis_tac[evaluate_io_events_mono,with_clock_ffi,FST,SND,IS_PREFIX_TRANS,lemma,Boolv_11,lemma2,lemma3]
+  imp_res_tac do_app_io_events_mono >>
+  imp_res_tac evaluate_io_events_mono_imp >>
+  imp_res_tac evaluate_app_io_events_mono_imp >>
+  gvs [dec_clock_add_to_clock, dec_clock_ffi] >>
+  metis_tac [IS_PREFIX_TRANS, dec_clock_ffi, with_clock_ffi,
+             evaluate_io_events_mono |> SRULE [FORALL_PROD]]
+QED
 
 Theorem evaluate_add_to_clock_io_events_mono:
    (∀p es env ^s.
@@ -1680,21 +1693,18 @@ Theorem evaluate_add_to_clock_io_events_mono:
      (SND(evaluate_app l v r s)).ffi.io_events ≼
      (SND(evaluate_app l v r (s with clock := s.clock + extra))).ffi.io_events)
 Proof
-  ho_match_mp_tac evaluate_ind >> srw_tac[][evaluate_def] >>
-  TRY (
-    rename1`Boolv T` >>
-    qmatch_assum_rename_tac`IS_SOME _.ffi.final_event` >>
-    ntac 6 (BasicProvers.CASE_TAC >> full_simp_tac(srw_ss())[] >> rev_full_simp_tac(srw_ss())[]) >>
-    srw_tac[][] >> full_simp_tac(srw_ss())[] >> rev_full_simp_tac(srw_ss())[] >> tac) >>
-  TRY (
-    rename1`dest_closure` >>
-    ntac 4 (BasicProvers.CASE_TAC >> full_simp_tac(srw_ss())[] >> rev_full_simp_tac(srw_ss())[dec_clock_ffi]) >>
-    every_case_tac >> full_simp_tac(srw_ss())[] >> rev_full_simp_tac(srw_ss())[] >> full_simp_tac(srw_ss())[dec_clock_def] >>
-    imp_res_tac lemma >> full_simp_tac(srw_ss())[] >>
-    fsrw_tac[ARITH_ss][] >> tac) >>
-  unabbrev_all_tac >> full_simp_tac(srw_ss())[LET_THM] >>
-  every_case_tac >> full_simp_tac(srw_ss())[evaluate_def] >>
-  tac
+  rpt strip_tac >> rveq
+  >- (
+    Cases_on ‘evaluate (es,env,s)’ >>
+    rename1 ‘_ = (res,s1)’ >>
+    Cases_on ‘res = Rerr (Rabort Rtimeout_error)’ >> gvs []
+    >- (drule (cj 1 timeout_add_to_clock_io_events |> SRULE []) >> simp []) >>
+    drule (cj 1 evaluate_add_to_clock |> SRULE []) >> simp []) >>
+  Cases_on ‘evaluate_app l v r s’ >>
+  rename1 ‘_ = (res,s1)’ >>
+  Cases_on ‘res = Rerr (Rabort Rtimeout_error)’ >> gvs []
+  >- (drule (cj 2 timeout_add_to_clock_io_events) >> simp []) >>
+  drule (cj 2 evaluate_add_to_clock) >> simp []
 QED
 
 Theorem do_app_never_timesout[simp]:
@@ -1711,14 +1721,9 @@ Theorem evaluate_timeout_clocks0:
        evaluate_app locopt v env s = (Rerr (Rabort Rtimeout_error), s') ⇒
        s'.clock = 0)
 Proof
-  ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
-  dsimp[evaluate_def, case_eq_thms, pair_case_eq, bool_case_eq] >>
-  rw[] >> pop_assum mp_tac
-  >~ [`do_install`] >- (
-    simp_tac (srw_ss()) [do_install_def,case_eq_thms,bool_case_eq,pair_case_eq,UNCURRY,LET_THM] >>
-    rw[] >> fs [])
-  >~ [`dest_thunk`] >- (
-    gvs [oneline dest_thunk_def, AllCaseEqs()] \\ rw [] \\ gvs [])
+  ho_match_mp_tac evaluate_ind >> rw [] >>
+  gvs [evaluate_def, AllCaseEqs(), block_exits_cases] >>
+  gvs [do_install_def, AllCaseEqs(), UNCURRY]
 QED
 
 Theorem evaluate_eq_nil[simp]:
@@ -1751,6 +1756,8 @@ Definition set_globals_def[simp]:
   (set_globals (Letrec _ _ _ fbinds bod) =
     set_globals bod ⊎ elist_globals (MAP SND fbinds)) ∧
   (set_globals (Op _ opn args) = op_gbag opn ⊎ elist_globals args) ∧
+  (set_globals (Join _ _ e1 e2) = set_globals e1 ⊎ set_globals e2) ∧
+  (set_globals (Exit _ _ args) = elist_globals args) ∧
   (elist_globals [] = {||}) ∧
   (elist_globals (e::es) = set_globals e ⊎ elist_globals es)
 Termination
@@ -1796,7 +1803,8 @@ QED
 Definition rsgc_free_def[simp]:
   (rsgc_free (Rval vs) ⇔ EVERY vsgc_free vs) ∧
   (rsgc_free (Rerr (Rabort _)) ⇔ T) ∧
-  (rsgc_free (Rerr (Rraise v)) ⇔ vsgc_free v)
+  (rsgc_free (Rerr (Rraise (Exn v))) ⇔ vsgc_free v) ∧
+  (rsgc_free (Rerr (Rraise (ExitTo _ vs))) ⇔ EVERY vsgc_free vs)
 End
 
 Definition esgc_free_def:
@@ -1811,7 +1819,9 @@ Definition esgc_free_def:
   (esgc_free (Fn _ _ _ _ b) ⇔ set_globals b = {||}) ∧
   (esgc_free (Letrec _ _ _ binds bod) ⇔
     elist_globals (MAP SND binds) = {||} ∧ esgc_free bod) ∧
-  (esgc_free (Op _ _ args) ⇔ EVERY esgc_free args)
+  (esgc_free (Op _ _ args) ⇔ EVERY esgc_free args) ∧
+  (esgc_free (Join _ _ e1 e2) ⇔ esgc_free e1 ∧ esgc_free e2) ∧
+  (esgc_free (Exit _ _ args) ⇔ EVERY esgc_free args)
 Termination
   WF_REL_TAC `measure exp_size` >> simp[]
 End
@@ -2319,14 +2329,14 @@ Theorem simple_val_rel_do_app_rev:
     sr s (t:('c,'ffi) closSem$state) /\ LIST_REL vr xs ys ==>
     case do_app opp ys t of
     | Rerr err2 => (?err1. do_app opp xs s = Rerr err1 /\
-                           exc_rel vr err1 err2)
+                           exc_rel (raised_rel vr) err1 err2)
     | Rval (y,t1) => ?x s1. vr x y /\ sr s1 t1 /\
                             do_app opp xs s = Rval (x,s1)
 Proof
   qsuff_tac `
     simple_val_rel vr /\ simple_state_rel vr sr ==>
     sr s (t:('c,'ffi) closSem$state) /\ LIST_REL vr xs ys ==>
-    result_rel (vr ### sr) vr (do_app opp xs s) (do_app opp ys t)`
+    result_rel (vr ### sr) (raised_rel vr) (do_app opp xs s) (do_app opp ys t)`
   THEN1 (
      rw[] >> Cases_on `do_app opp ys t` >> fs[] >>
      rename1 `(_ ### _) a' a` >>
@@ -2833,7 +2843,7 @@ Theorem simple_val_rel_do_app:
     sr s (t:('c,'ffi) closSem$state) /\ LIST_REL vr xs ys ==>
     case do_app opp xs s of
     | Rerr err1 => (?err2. do_app opp ys t = Rerr err2 /\
-                           exc_rel vr err1 err2)
+                           exc_rel (raised_rel vr) err1 err2)
     | Rval (x,s1) => ?y t1. vr x y /\ sr s1 t1 /\
                             do_app opp ys t = Rval (y,t1)
 Proof
@@ -2918,7 +2928,7 @@ Theorem simple_val_rel_do_install:
     sr s (t:('c,'ffi) closSem$state) /\ LIST_REL vr xs ys ==>
     case do_install xs s of
       | (Rerr err1, s1) => ?err2 t1. do_install ys t = (Rerr err2, t1) /\
-                            exc_rel vr err1 err2 /\ sr s1 t1
+                            exc_rel (raised_rel vr) err1 err2 /\ sr s1 t1
       | (Rval exps1, s1) => ?exps2 t1. sr s1 t1 /\ (~ (exps1 = [])) /\
                                cr exps1 exps2 /\
                                do_install ys t = (Rval exps2, t1)
@@ -2995,7 +3005,7 @@ Definition eval_sim_def:
       ?ck res2 t2.
         evaluate (es2,[],
           initial_state ffi max_app code2 co2 cc2 pe (k+ck)) = (res2,t2) /\
-        result_rel (\x y. T) (\x y. T) res1 res2 /\ s2.ffi = t2.ffi
+        result_rel (\x y. T) (raised_rel (\x y. T)) res1 res2 /\ s2.ffi = t2.ffi
 End
 
 val evaluate_add_to_clock_io_events_mono_alt =
@@ -3012,25 +3022,25 @@ Proof
   fs [initial_state_def]
 QED
 
-Theorem IMP_semantics_eq:
+Theorem IMP_semantics_eq_lemma[local]:
    eval_sim ffi max_app pe code1 co1 cc1 es1 code2 co2 cc2 es2 rel F /\
-   semantics (ffi:'ffi ffi_state) max_app code1 co1 cc1 pe es1 <> Fail ==>
+   semantics_body (ffi:'ffi ffi_state) max_app code1 co1 cc1 pe es1 <> Fail ==>
    rel code1 co1 cc1 es1 code2 co2 cc2 es2 ==>
-   semantics ffi max_app code2 co2 cc2 pe es2 =
-   semantics ffi max_app code1 co1 cc1 pe es1
+   semantics_body ffi max_app code2 co2 cc2 pe es2 =
+   semantics_body ffi max_app code1 co1 cc1 pe es1
 Proof
   rewrite_tac [GSYM AND_IMP_INTRO]
   \\ strip_tac
-  \\ simp [Once semantics_def]
+  \\ simp [Once semantics_body_def]
   \\ IF_CASES_TAC \\ fs [] \\ disch_then kall_tac
   \\ strip_tac
   \\ once_rewrite_tac [EQ_SYM_EQ]
-  \\ simp [Once semantics_def] \\ rw []
+  \\ simp [Once semantics_body_def] \\ rw []
   \\ DEEP_INTRO_TAC some_intro \\ simp []
   \\ conj_tac
   >-
    (gen_tac \\ strip_tac \\ rveq \\ simp []
-    \\ simp [semantics_def]
+    \\ simp [semantics_body_def]
     \\ IF_CASES_TAC \\ fs [] THEN1
      (first_x_assum (qspec_then `k'` mp_tac)
       \\ strip_tac
@@ -3094,7 +3104,7 @@ Proof
     \\ rveq \\ fs [] \\ rveq \\ fs []
     \\ every_case_tac \\ fs [])
   \\ strip_tac
-  \\ simp [semantics_def]
+  \\ simp [semantics_body_def]
   \\ IF_CASES_TAC \\ fs []
   THEN1
    (last_x_assum (qspec_then `k` assume_tac) \\ rfs [FST_EQ_LEMMA]
@@ -3172,17 +3182,17 @@ Proof
          initial_state_with_clock,SND,ADD_SYM]
 QED
 
-Theorem IMP_semantics_eq_no_fail:
+Theorem IMP_semantics_eq_no_fail_lemma[local]:
    eval_sim ffi max_app pe code1 co1 cc1 es1 code2 co2 cc2 es2 rel T ==>
    rel code1 co1 cc1 es1 code2 co2 cc2 es2 ==>
-   semantics ffi max_app code2 co2 cc2 pe es2 =
-   semantics ffi max_app code1 co1 cc1 pe es1
+   semantics_body ffi max_app code2 co2 cc2 pe es2 =
+   semantics_body ffi max_app code1 co1 cc1 pe es1
 Proof
   strip_tac
   \\ once_rewrite_tac [EQ_SYM_EQ]
-  \\ simp [Once semantics_def] \\ rw []
+  \\ simp [Once semantics_body_def] \\ rw []
   THEN1
-   (fs[semantics_def] \\ IF_CASES_TAC \\ fs []
+   (fs[semantics_body_def] \\ IF_CASES_TAC \\ fs []
     \\ sg `F` \\ fs [FST_EQ_LEMMA]
     \\ fs [eval_sim_def]
     \\ last_x_assum drule \\ fs []
@@ -3191,7 +3201,7 @@ Proof
   \\ conj_tac
   >-
    (gen_tac \\ strip_tac \\ rveq \\ simp []
-    \\ simp [semantics_def]
+    \\ simp [semantics_body_def]
     \\ IF_CASES_TAC \\ fs [] THEN1
      (first_x_assum (qspec_then `k'` mp_tac)
       \\ strip_tac
@@ -3249,7 +3259,7 @@ Proof
     \\ rveq \\ fs [] \\ rveq \\ fs []
     \\ every_case_tac \\ fs [])
   \\ strip_tac
-  \\ simp [semantics_def]
+  \\ simp [semantics_body_def]
   \\ IF_CASES_TAC \\ fs []
   THEN1
    (last_x_assum (qspec_then `k` assume_tac) \\ rfs [FST_EQ_LEMMA]
@@ -3325,6 +3335,94 @@ Proof
          initial_state_with_clock,SND,ADD_SYM]
 QED
 
+Theorem result_rel_T_refl[simp]:
+  result_rel (λx y. T) (raised_rel (λx y. T)) res res
+Proof
+  Cases_on ‘res’ \\ simp []
+  \\ rename1 ‘exc_rel _ err _’ \\ Cases_on ‘err’ \\ simp []
+  \\ rename1 ‘raised_rel _ rr _’ \\ Cases_on ‘rr’ \\ simp [LIST_REL_EL_EQN]
+QED
+
+Theorem raised_rel_IMP_T:
+  raised_rel R x y ⇒
+  raised_rel (λx y. T) x y ∧ raised_rel (λx y. T) y x
+Proof
+  Cases_on ‘x’ \\ Cases_on ‘y’ \\ rw [LIST_REL_EL_EQN]
+QED
+
+Theorem eval_sim_no_exit[local]:
+  eval_sim ffi max_app pe code1 co1 cc1 es1 code2 co2 cc2 es2 rel allow_fail ∧
+  rel code1 co1 cc1 es1 code2 co2 cc2 es2 ∧
+  (allow_fail ∨
+   ∀k. FST (evaluate (es1,[],initial_state ffi max_app code1 co1 cc1 pe k)) ≠
+       Rerr (Rabort Rtype_error)) ∧
+  FST (evaluate (es2,[],initial_state ffi max_app code2 co2 cc2 pe k)) =
+    Rerr (Rraise (ExitTo n vs)) ⇒
+  ∃vs1. FST (evaluate (es1,[],initial_state ffi max_app code1 co1 cc1 pe k)) =
+        Rerr (Rraise (ExitTo n vs1))
+Proof
+  strip_tac
+  \\ Cases_on ‘evaluate (es1,[],initial_state ffi max_app code1 co1 cc1 pe k)’
+  \\ rename1 ‘_ = (res1,s2)’
+  \\ ‘allow_fail ∨ res1 ≠ Rerr (Rabort Rtype_error)’ by metis_tac [FST]
+  \\ qpat_x_assum ‘eval_sim _ _ _ _ _ _ _ _ _ _ _ _ _’
+       (mp_tac o REWRITE_RULE [eval_sim_def])
+  \\ disch_then drule \\ simp []
+  \\ strip_tac
+  \\ Cases_on ‘evaluate (es2,[],initial_state ffi max_app code2 co2 cc2 pe k)’
+  \\ gvs []
+  \\ drule evaluate_add_clock_initial_state \\ simp []
+  \\ disch_then (qspec_then ‘ck’ mp_tac)
+  \\ rw [] \\ gvs []
+  \\ rename1 ‘raised_rel _ rr _’
+  \\ Cases_on ‘rr’ \\ gvs []
+QED
+
+Theorem IMP_semantics_eq:
+   eval_sim ffi max_app pe code1 co1 cc1 es1 code2 co2 cc2 es2 rel F /\
+   semantics (ffi:'ffi ffi_state) max_app code1 co1 cc1 pe es1 <> Fail ==>
+   rel code1 co1 cc1 es1 code2 co2 cc2 es2 ==>
+   semantics ffi max_app code2 co2 cc2 pe es2 =
+   semantics ffi max_app code1 co1 cc1 pe es1
+Proof
+  simp [semantics_def]
+  \\ IF_CASES_TAC \\ simp []
+  \\ rpt strip_tac
+  \\ drule_all IMP_semantics_eq_lemma \\ strip_tac
+  \\ IF_CASES_TAC \\ simp []
+  \\ ‘∀k. FST (evaluate (es1,[],initial_state ffi max_app code1 co1 cc1 pe k)) ≠
+          Rerr (Rabort Rtype_error)’ by
+    (rpt strip_tac \\ fs [semantics_body_def] \\ metis_tac [])
+  \\ metis_tac [eval_sim_no_exit]
+QED
+
+Theorem IMP_semantics_eq_no_fail:
+   eval_sim ffi max_app pe code1 co1 cc1 es1 code2 co2 cc2 es2 rel T ==>
+   rel code1 co1 cc1 es1 code2 co2 cc2 es2 ==>
+   semantics ffi max_app code2 co2 cc2 pe es2 =
+   semantics ffi max_app code1 co1 cc1 pe es1
+Proof
+  rpt strip_tac
+  \\ drule_all IMP_semantics_eq_no_fail_lemma
+  \\ strip_tac
+  \\ simp [semantics_def]
+  \\ ‘(∃k n vs. FST (evaluate (es2,[],
+                   initial_state ffi max_app code2 co2 cc2 pe k)) =
+                 Rerr (Rraise (ExitTo n vs))) ⇔
+      (∃k n vs. FST (evaluate (es1,[],
+                   initial_state ffi max_app code1 co1 cc1 pe k)) =
+                 Rerr (Rraise (ExitTo n vs)))’ suffices_by simp []
+  \\ eq_tac
+  >- metis_tac [eval_sim_no_exit]
+  \\ strip_tac
+  \\ fs [eval_sim_def,FST_EQ_LEMMA]
+  \\ first_x_assum drule \\ strip_tac
+  \\ gvs []
+  \\ rename1 ‘raised_rel _ _ rr’
+  \\ Cases_on ‘rr’ \\ gvs []
+  \\ metis_tac []
+QED
+
 Definition adj_orac_rel_def:
   adj_orac_rel cc f s1 s2 ⇔
      (!n x y. s1.compile_oracle n = (x, y) ==>
@@ -3365,8 +3463,14 @@ Proof
   \\ fs [closSemTheory.state_component_equality, o_DEF]
 QED
 
+Theorem raised_rel_eq[local,simp]:
+  raised_rel $= = $=
+Proof
+  simp [FUN_EQ_THM] \\ Cases \\ Cases \\ simp []
+QED
+
 Theorem do_app_lemma_simp[local]:
-  (exc_rel $= err1 err2 <=> err1 = err2) /\
+  (exc_rel (raised_rel $=) err1 err2 <=> err1 = err2) /\
     LIST_REL $= xs xs /\
     simple_state_rel $= (adj_orac_rel cc f) /\
     simple_val_rel $=
@@ -3443,7 +3547,7 @@ Proof
     \\ imp_res_tac do_app_adj_orac_Rval
     \\ imp_res_tac do_app_adj_orac_Rerr
     \\ fs [adj_orac_rel_def] \\ fsrw_tac [SATISFY_ss] []
-    \\ gvs [AllCaseEqs(), AppUnit_def, dec_clock_def]
+    \\ gvs [AllCaseEqs(), block_exits_cases, AppUnit_def, dec_clock_def]
     \\ rveq \\ fs[]
     \\ fs [adj_orac_rel_def] \\ fsrw_tac [SATISFY_ss] [])
   \\ TRY (
@@ -3453,6 +3557,7 @@ Proof
           CaseEq"semanticPrimitives$result",
           CaseEq"app_kind",
           CaseEq"error_result",
+          CaseEq"raised", block_exits_cases,
           dec_clock_def]
     \\ rw[]
     \\ fs[PULL_EXISTS]
@@ -3518,7 +3623,7 @@ QED
 Theorem semantics_nil[simp]:
    semantics ffi maxapp code co cc pe [] = Terminate Success ffi.io_events
 Proof
-  rw[semantics_def, evaluate_def]
+  rw[semantics_def, semantics_body_def, evaluate_def]
   \\ DEEP_INTRO_TAC some_intro
   \\ rw[] \\ EVAL_TAC
 QED
@@ -3582,7 +3687,7 @@ Proof
 QED
 
 Theorem do_app_lemma_simp[local]:
-    (exc_rel $= err1 err2 <=> err1 = err2) /\
+    (exc_rel (raised_rel $=) err1 err2 <=> err1 = err2) /\
     LIST_REL $= xs xs /\
     simple_state_rel $= SUBMAP_rel /\
     simple_val_rel $=
@@ -3626,14 +3731,18 @@ Proof
   \\ pop_assum (assume_tac o SPEC_ALL) \\ rfs []
 QED
 
-Theorem SUBMAP_refs_clocks_eqs[local]:
-  SUBMAP_rel s1 s2 ⇒ s1.refs = s2.refs ∧ s1.clock = s2.clock
+Theorem SUBMAP_rel_eqs[local]:
+  SUBMAP_rel s1 s2 ⇒
+  s2.refs = s1.refs ∧ s2.clock = s1.clock ∧ s2.max_app = s1.max_app
 Proof
   rw [SUBMAP_rel_def, state_component_equality]
 QED
 
-Theorem SUBMAP_dec_clock[local]:
-  SUBMAP_rel s1 s2 ⇒ SUBMAP_rel (dec_clock 1 s1) (dec_clock 1 s2)
+Theorem SUBMAP_rel_updates[local]:
+  SUBMAP_rel s1 s2 ⇒
+  SUBMAP_rel (dec_clock n s1) (dec_clock n s2) ∧
+  SUBMAP_rel (s1 with clock := k) (s2 with clock := k) ∧
+  SUBMAP_rel (s1 with refs := refs) (s2 with refs := refs)
 Proof
   rw [SUBMAP_rel_def, dec_clock_def, state_component_equality]
 QED
@@ -3658,88 +3767,20 @@ Theorem evaluate_code_SUBMAP:
     SUBMAP_rel s1 s2)
 Proof
   ho_match_mp_tac closSemTheory.evaluate_ind
-  \\ rw[closSemTheory.evaluate_def]
-  >>~-([`dest_closure`],
-    imp_res_tac SUBMAP_rel_def
-    \\ imp_res_tac closSemTheory.state_component_equality
-    \\ fs[CaseEq"option",CaseEq"app_kind",CaseEq"bool",closSemTheory.dec_clock_def]
-    \\ rveq \\ res_tac \\ fs[]
-    \\ fs[SUBMAP_rel_def,closSemTheory.state_component_equality] \\ rw[] \\ rfs[]
-    \\ fs[CaseEq"prod",CaseEq"semanticPrimitives$result",CaseEq"list",PULL_EXISTS]
-    \\ rveq \\ fsrw_tac[DNF_ss][] \\ rfs[]
-    \\ fs[GSYM CONJ_ASSOC]
-    \\ qmatch_goalsub_abbrev_tac`evaluate (_,_,ss)`
-    \\ fs[AND_IMP_INTRO]
-    \\ last_x_assum(qspec_then`ss`(fn th => mp_tac th \\ impl_tac >- fs[Abbr`ss`]))
-    \\ strip_tac \\ fs[])
-  \\ TRY (
-       fs[closSemTheory.evaluate_def,
-          bool_case_eq,
-          CaseEq"prod", CaseEq"option", CaseEq"list",
-          CaseEq"semanticPrimitives$result",
-          CaseEq"app_kind",
-          CaseEq"error_result",
-          closSemTheory.dec_clock_def]
-    \\ rw[]
-    \\ fs[PULL_EXISTS]
-    \\ TRY (
-            Q.EXISTS_TAC `z2` \\
-            fs[closSemTheory.state_component_equality,SUBMAP_rel_def] \\
-            NO_TAC)
-    \\ TRY (fs[closSemTheory.state_component_equality,SUBMAP_rel_def] \\
-            HINT_EXISTS_TAC \\ fs[] \\ NO_TAC)
-    \\ res_tac \\ fs[]
-    \\ rpt(qpat_x_assum`(_,_) = _`(assume_tac o SYM) \\ fs[])
-    \\ res_tac \\ fs[]
-    \\ fs[CaseEq"prod", CaseEq"option", bool_case_eq, PULL_EXISTS]
-    \\ rveq \\ fs[] \\ rfs[]
-    \\ fsrw_tac[DNF_ss][]
-    \\ imp_res_tac find_code_SUBMAP_rel \\ fs[]
-    \\ qmatch_goalsub_abbrev_tac`evaluate (_,_,ss)`
-    \\ TRY(last_x_assum(qspec_then`ss`mp_tac) \\ simp[Abbr`ss`]
-           \\ strip_tac \\ fs[SUBMAP_rel_def,closSemTheory.state_component_equality]
-           \\ rfs[]
-           \\ HINT_EXISTS_TAC \\ fs[]
-           \\ first_x_assum(CHANGED_TAC o SUBST1_TAC o SYM)
-           \\ rpt(AP_TERM_TAC ORELSE AP_THM_TAC)
-           \\ fs[closSemTheory.state_component_equality]
-           \\ NO_TAC)
-    \\ TRY(first_x_assum(qspec_then`ss`mp_tac) \\ simp[Abbr`ss`]
-           \\ strip_tac \\ fs[SUBMAP_rel_def,closSemTheory.state_component_equality]
-           \\ rfs[]
-           \\ HINT_EXISTS_TAC \\ fs[]
-           \\ first_x_assum(CHANGED_TAC o SUBST1_TAC o SYM)
-           \\ rpt(AP_TERM_TAC ORELSE AP_THM_TAC)
-           \\ fs[closSemTheory.state_component_equality]
-           \\ NO_TAC)
-    \\ NO_TAC)
-    (* only Install and do_app *)
-  \\ fs[CaseEq"option",CaseEq"prod",CaseEq"semanticPrimitives$result",PULL_EXISTS] \\ fs[]
-  \\ rveq \\ fs[] \\ res_tac \\ fs[]
-  \\ Cases_on`op = Install`
-  \\ fs[CaseEq"prod",CaseEq"semanticPrimitives$result",PULL_EXISTS]
-  \\ rveq \\ fs[]
-  \\ TRY (
-    drule (GEN_ALL do_install_SUBMAP)
-    \\ simp[]
-    \\ disch_then drule
-    \\ rw[] \\ fs[]
-    \\ fs[PULL_EXISTS]
-    \\ res_tac \\ fs[]
-    \\ NO_TAC )
-  \\ Cases_on`op = ThunkOp ForceThunk`
-  \\ fs[CaseEq"prod",CaseEq"semanticPrimitives$result",PULL_EXISTS]
-  \\ rveq \\ fs[]
-  >- (
-    gvs [oneline dest_thunk_def, AllCaseEqs(), PULL_EXISTS]
-    \\ imp_res_tac SUBMAP_refs_clocks_eqs \\ gvs [PULL_EXISTS]
-    \\ imp_res_tac SUBMAP_dec_clock \\ gvs []
-    \\ last_x_assum drule \\ rw []
-    \\ goal_assum drule \\ rw []
-    \\ gvs [SUBMAP_rel_def, state_component_equality])
-  \\ imp_res_tac do_app_SUBMAP_Rval
-  \\ fs[]
-  \\ imp_res_tac do_app_SUBMAP_Rerr
+  \\ rpt strip_tac
+  \\ gvs [closSemTheory.evaluate_def, AllCaseEqs(), block_exits_cases]
+  \\ simp [PULL_EXISTS]
+  \\ rpt (first_x_assum (drule_then strip_assume_tac) \\ gvs [])
+  \\ imp_res_tac SUBMAP_rel_eqs \\ gvs []
+  \\ imp_res_tac do_install_SUBMAP \\ gvs []
+  \\ imp_res_tac do_app_SUBMAP_Rval \\ gvs []
+  \\ imp_res_tac do_app_SUBMAP_Rerr \\ gvs []
+  \\ imp_res_tac find_code_SUBMAP_rel \\ gvs []
+  \\ imp_res_tac SUBMAP_rel_updates \\ gvs []
+  \\ rpt (first_x_assum (drule_then strip_assume_tac) \\ gvs [])
+  \\ qpat_x_assum ‘∀n. SUBMAP_rel _ _’ (fn th =>
+       first_x_assum (resolve_then Any strip_assume_tac th))
+  \\ res_tac \\ gvs []
 QED
 
 Definition obeys_max_app_def:
@@ -3753,7 +3794,9 @@ Definition obeys_max_app_def:
   (obeys_max_app m (App _ _ e es) ⇔ LENGTH es ≤ m ∧ obeys_max_app m e ∧ EVERY (obeys_max_app m) es) ∧
   (obeys_max_app m (Fn _ _ _ _ e) ⇔ obeys_max_app m e) ∧
   (obeys_max_app m (Letrec _ _ _ es e) ⇔ EVERY (obeys_max_app m) (MAP SND es) ∧ obeys_max_app m e) ∧
-  (obeys_max_app m (Op _ _ es) ⇔ EVERY (obeys_max_app m) es)
+  (obeys_max_app m (Op _ _ es) ⇔ EVERY (obeys_max_app m) es) ∧
+  (obeys_max_app m (Join _ _ e1 e2) ⇔ obeys_max_app m e1 ∧ obeys_max_app m e2) ∧
+  (obeys_max_app m (Exit _ _ es) ⇔ EVERY (obeys_max_app m) es)
 Termination
   wf_rel_tac`measure (exp_size o SND)`
   \\ rw [list_size_pair_size_MAP_FST_SND]
@@ -3777,7 +3820,9 @@ Definition no_Labels_def:
   (no_Labels (App _ _ e es) ⇔ no_Labels e ∧ EVERY no_Labels es) ∧
   (no_Labels (Fn _ _ _ _ e) ⇔ no_Labels e) ∧
   (no_Labels (Letrec _ _ _ es e) ⇔ EVERY no_Labels (MAP SND es) ∧ no_Labels e) ∧
-  (no_Labels (Op _ op es) ⇔ (∀n. op ≠ Label n) ∧ EVERY no_Labels es)
+  (no_Labels (Op _ op es) ⇔ (∀n. op ≠ Label n) ∧ EVERY no_Labels es) ∧
+  (no_Labels (Join _ _ e1 e2) ⇔ no_Labels e1 ∧ no_Labels e2) ∧
+  (no_Labels (Exit _ _ es) ⇔ EVERY no_Labels es)
 Termination
   wf_rel_tac `measure exp_size`
   \\ rw [list_size_pair_size_MAP_FST_SND]
@@ -3830,7 +3875,13 @@ Definition app_call_dests_def:
        c1 ∪ c2) /\
   (app_call_dests opt [Call _ ticks dest xs] =
      if opt = SOME F then app_call_dests opt xs else
-       dest INSERT app_call_dests opt xs)
+       dest INSERT app_call_dests opt xs) /\
+  (app_call_dests opt [Join _ n x1 x2] =
+     let c1 = app_call_dests opt [x1] in
+     let c2 = app_call_dests opt [x2] in
+       c1 ∪ c2) /\
+  (app_call_dests opt [Exit _ n xs] =
+     app_call_dests opt xs)
 Termination
   wf_rel_tac `measure (list_size exp_size o SND)`
   \\ rw [list_size_pair_size_MAP_FST_SND]
@@ -3924,7 +3975,12 @@ Definition get_code_labels_def:
     BIGUNION (set (MAP get_code_labels (MAP SND es)))) ∧
   (get_code_labels (Op _ op es) =
     BIGUNION (set (MAP get_code_labels es)) ∪
-    closLang$assign_get_code_label op)
+    closLang$assign_get_code_label op) ∧
+  (get_code_labels (Join _ _ e1 e2) =
+    get_code_labels e1 ∪
+    get_code_labels e2) ∧
+  (get_code_labels (Exit _ _ es) =
+    BIGUNION (set (MAP get_code_labels es)))
 Termination
   wf_rel_tac `measure exp_size`
   \\ rw [list_size_pair_size_MAP_FST_SND]
@@ -3946,25 +4002,16 @@ Theorem get_code_labels_code_locs:
 Proof
   recInduct code_locs_ind
   \\ rw[code_locs_def, app_call_dests_def] \\ fs[]
-  >- ( rw[EXTENSION] \\ metis_tac[] )
-  >- ( rw[EXTENSION] \\ metis_tac[] )
-  >- ( rw[EXTENSION] \\ metis_tac[] )
+  >~ [`assign_get_code_label op`]
   >- ( Cases_on`op` \\ fs[closLangTheory.assign_get_code_label_def] )
-  >- (
-    rw[EXTENSION]
-    \\ PURE_TOP_CASE_TAC \\ fs[]
-    \\ metis_tac[] )
-  >- (
-    fs[IS_SOME_EXISTS]
-    \\ rw[EXTENSION]
-    \\ metis_tac[] )
+  >~ [`GENLIST`]
   >- (
     fs[IS_SOME_EXISTS]
     \\ fs[MAP_MAP_o]
     \\ rw[EXTENSION, MEM_GENLIST, MEM_MAP, PULL_EXISTS, code_locs_map, MEM_FLAT]
     \\ metis_tac[] )
-  >- ( rw[EXTENSION] \\ metis_tac[] )
-  >- ( rw[EXTENSION] \\ metis_tac[] )
+  \\ fs[IS_SOME_EXISTS] \\ rw[EXTENSION]
+  \\ metis_tac[]
 QED
 
 Theorem initial_state_clock:
@@ -3973,4 +4020,92 @@ Theorem initial_state_clock:
    initial_state ffi max_app f co cc pe k)
 Proof
   EVAL_TAC
+QED
+
+(* exits and value relations *)
+
+Theorem raised_rel_simps[simp]:
+  (raised_rel R (Exn v) y ⇔ ∃w. y = Exn w ∧ R v w) ∧
+  (raised_rel R x (Exn w) ⇔ ∃v. x = Exn v ∧ R v w) ∧
+  (raised_rel R (ExitTo m vs) y ⇔ ∃ws. y = ExitTo m ws ∧ LIST_REL R vs ws) ∧
+  (raised_rel R x (ExitTo n ws) ⇔ ∃vs. x = ExitTo n vs ∧ LIST_REL R vs ws)
+Proof
+  Cases_on ‘x’ \\ Cases_on ‘y’ \\ simp [] \\ metis_tac []
+QED
+
+Theorem block_exits_rel:
+  block_exits (r1:(closSem$v list, closSem$v raised) result,s1:'s) = (q1,s2) ∧
+  result_rel R (raised_rel Q) r1 (r2:(closSem$v list, closSem$v raised) result) ⇒
+  s2 = s1 ∧
+  ∃q2. (∀t:'s. block_exits (r2,t) = (q2,t)) ∧ result_rel R (raised_rel Q) q1 q2
+Proof
+  rw [block_exits_cases] \\ gvs []
+  \\ qexists_tac ‘r2’ \\ CCONTR_TAC \\ gvs []
+QED
+
+Theorem block_exits_rel_rev:
+  block_exits (r2:(closSem$v list, closSem$v raised) result,t1:'s) = (q2,t2) ∧
+  result_rel R (raised_rel Q) (r1:(closSem$v list, closSem$v raised) result) r2 ⇒
+  t2 = t1 ∧
+  ∃q1. (∀s:'s. block_exits (r1,s) = (q1,s)) ∧ result_rel R (raised_rel Q) q1 q2
+Proof
+  rw [block_exits_cases] \\ gvs []
+  \\ qexists_tac ‘r1’ \\ CCONTR_TAC \\ gvs []
+QED
+
+Theorem block_exits_imp:
+  block_exits x = (r,s) ⇒ ∃q. x = (q,s) ∧ block_exits (q,s) = (r,s)
+Proof
+  rw [block_exits_cases] \\ simp []
+QED
+
+Theorem block_exits_ok:
+  block_exits x = (r,s) ∧ r ≠ Rerr (Rabort Rtype_error) ⇒
+  x = (r,s) ∧ ∀n vs. r ≠ Rerr (Rraise (ExitTo n vs))
+Proof
+  rw [block_exits_cases] \\ gvs []
+QED
+
+Theorem block_exits_same[simp]:
+  (∀n vs. r ≠ Rerr (Rraise (ExitTo n vs))) ⇒ block_exits (r,s) = (r,s)
+Proof
+  rw [block_exits_cases]
+QED
+
+Theorem block_exits_idem[simp]:
+  block_exits (block_exits r) = block_exits r
+Proof
+  Cases_on ‘block_exits r’ \\ gvs [block_exits_cases]
+QED
+
+Theorem block_exits_rel_ok:
+  result_rel R (raised_rel Q) r1 r2 ∧
+  (∀n vs. r1 ≠ Rerr (Rraise (ExitTo n vs))) ⇒
+  ∀n vs. r2 ≠ Rerr (Rraise (ExitTo n vs))
+Proof
+  rpt strip_tac \\ gvs []
+QED
+
+Theorem block_exits_rel_rev_ok:
+  result_rel R (raised_rel Q) r1 r2 ∧
+  (∀n vs. r2 ≠ Rerr (Rraise (ExitTo n vs))) ⇒
+  ∀n vs. r1 ≠ Rerr (Rraise (ExitTo n vs))
+Proof
+  rpt strip_tac \\ gvs []
+QED
+
+Theorem block_exits_exc_rel_rev_ok:
+  exc_rel (raised_rel Q) e1 e2 ∧
+  (∀n vs. e2 ≠ Rraise (ExitTo n vs)) ⇒
+  ∀n vs. e1 ≠ Rraise (ExitTo n vs)
+Proof
+  rpt strip_tac \\ gvs []
+QED
+
+Theorem block_exits_exc_rel_ok:
+  exc_rel (raised_rel Q) e1 e2 ∧
+  (∀n vs. e1 ≠ Rraise (ExitTo n vs)) ⇒
+  ∀n vs. e2 ≠ Rraise (ExitTo n vs)
+Proof
+  rpt strip_tac \\ gvs []
 QED

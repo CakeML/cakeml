@@ -77,7 +77,14 @@ Definition alt_free_def:
        ([Handle t (HD c1) (HD c2)],mk_Union l1 (Shift 1 l2))) /\
   (alt_free [Call t ticks dest xs] =
      let (c1,l1) = alt_free xs in
-       ([Call t ticks dest c1],l1))
+       ([Call t ticks dest c1],l1)) /\
+  (alt_free [Join t n x1 x2] =
+     let (c1,l1) = alt_free [x1] in
+     let (c2,l2) = alt_free [x2] in
+       ([Join t n (HD c1) (HD c2)],mk_Union (Shift n l1) l2)) /\
+  (alt_free [Exit t n xs] =
+     let (c1,l1) = alt_free xs in
+       ([Exit t n c1],l1))
 End
 
 Definition alt_free_sing_def:
@@ -129,7 +136,14 @@ Definition alt_free_sing_def:
        (Handle t c1 c2,mk_Union l1 (Shift 1 l2))) /\
   (alt_free_sing (Call t ticks dest xs) =
      let (c1,l1) = alt_free_list xs in
-       (Call t ticks dest c1,l1)) ∧
+       (Call t ticks dest c1,l1)) /\
+  (alt_free_sing (Join t n x1 x2) =
+     let (c1,l1) = alt_free_sing x1 in
+     let (c2,l2) = alt_free_sing x2 in
+       (Join t n c1 c2,mk_Union (Shift n l1) l2)) /\
+  (alt_free_sing (Exit t n xs) =
+     let (c1,l1) = alt_free_list xs in
+       (Exit t n c1,l1)) ∧
 
   (alt_free_list [] = ([],Empty)) ∧
   (alt_free_list ((x:closLang$exp)::xs) =
@@ -288,7 +302,14 @@ Definition shift_def:
        ([Handle t (HD c1) (HD c2)])) /\
   (shift [Call t ticks dest xs] m l i =
      let c1 = shift xs m l i in
-       ([Call t ticks dest c1]))
+       ([Call t ticks dest c1])) /\
+  (shift [Join t n x1 x2] m l i =
+     let c1 = shift [x1] m (l+n) i in
+     let c2 = shift [x2] m l i in
+       ([Join t n (HD c1) (HD c2)])) /\
+  (shift [Exit t n xs] m l i =
+     let c1 = shift xs m l i in
+       ([Exit t n c1]))
 End
 
 Definition shift_sing_def:
@@ -339,7 +360,14 @@ Definition shift_sing_def:
        (Handle t c1 c2)) /\
   (shift_sing (Call t ticks dest xs) m l i =
      let c1 = shift_list xs m l i in
-       (Call t ticks dest c1)) ∧
+       (Call t ticks dest c1)) /\
+  (shift_sing (Join t n x1 x2) m l i =
+     let c1 = shift_sing x1 m (l+n) i in
+     let c2 = shift_sing x2 m l i in
+       (Join t n c1 c2)) /\
+  (shift_sing (Exit t n xs) m l i =
+     let c1 = shift_list xs m l i in
+       (Exit t n c1)) ∧
 
   (shift_list [] (m:num) (l:num) (i:num num_map) = []) /\
   (shift_list ((x:closLang$exp)::xs) m l i =

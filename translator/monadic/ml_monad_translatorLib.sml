@@ -1387,7 +1387,8 @@ local
                   |> rator |> rand |> rand |> rand |> type_of |> dest_type |> snd
 
       fun dest_branch tm = let
-        val (pat,exp) = dest_pair tm
+        val (pat,g_exp) = dest_pair tm
+        val exp = snd (dest_pair g_exp)
         val (name,pats) = astSyntax.dest_Pcon pat
         val vars = pats |> listSyntax.dest_list |> fst |> List.map astSyntax.dest_Pvar
         in (name,listSyntax.mk_list(vars,string_ty),exp) end

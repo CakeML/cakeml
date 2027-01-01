@@ -18,7 +18,7 @@ Theorem list_mem[local,cv_inline] = listTheory.MEM;
    too big for me to try everything separately. *)
 val bvl_names =
   ["Var", "If", "Let", "Raise", "Handle", "Tick", "Force", "Call", "Op", "Bool",
-   "mk_tick"];
+   "mk_tick", "Join", "Exit"];
 val _ = app (fn name =>
   temp_bring_to_front_overload name {Name=name, Thy="bvl"}) bvl_names;
 
@@ -225,6 +225,17 @@ Proof
 QED
 
 val _ = cv_trans bvl_handleTheory.compile_exp_eq;
+Theorem compile_exp_ex_eq[local]:
+  compile_exp_ex cut_size arity e =
+    let (d,l,s,nr,ex) =
+      compile_sing cut_size arity (handle_simp (bvl_const$compile_exp e)) in
+        (d, (ex = 0n))
+Proof
+  rw [bvl_handleTheory.compile_exp_ex_def, bvl_handleTheory.compile_sing_eq]
+  \\ rpt (pairarg_tac \\ gvs [])
+QED
+
+val _ = cv_trans compile_exp_ex_eq;
 val _ = bvl_handleTheory.dest_Seq_def |> CONJUNCT2 |> oneline |> cv_trans;
 
 val pre = cv_auto_trans_pre_rec "" bvl_handleTheory.compile_seqs_def
@@ -601,7 +612,7 @@ val _ = cv_trans num_size_eq_acc;
 
 val pre = cv_auto_trans_pre "" data_liveTheory.compile_def;
 Theorem data_live_compile_pre[cv_pre]:
-  ∀v live. data_live_compile_pre v live
+  ∀v js live. data_live_compile_pre v js live
 Proof
   ho_match_mp_tac data_liveTheory.compile_ind \\ rw [] \\ simp [Once pre]
 QED
@@ -609,23 +620,24 @@ QED
 val _ = cv_auto_trans bvi_to_dataTheory.optimise_def;
 val _ = cv_auto_trans bvi_to_dataTheory.op_requires_names_eqn;
 
-val pre = cv_auto_trans_pre "" (bvi_to_dataTheory.compile_sing_def |> measure_args [4,3]);
+val pre = cv_auto_trans_pre "" (bvi_to_dataTheory.compile_sing_def |> measure_args [5,4]);
+
+Theorem GENLIST_ADD_COMM[local]:
+  GENLIST (λi. i + n:num) k = GENLIST (λi. n + i) k
+Proof
+  simp [LIST_EQ_REWRITE]
+QED
 
 Theorem bvi_to_data_compile_sing_pre[cv_pre]:
-  (∀n env tail live v. bvi_to_data_compile_sing_pre n env tail live v) ∧
-  (∀n env live v. bvi_to_data_compile_list_pre n env live v)
+  (∀n env tail live js v. bvi_to_data_compile_sing_pre n env tail live js v) ∧
+  (∀n env live js v. bvi_to_data_compile_list_pre n env live js v)
 Proof
   ho_match_mp_tac bvi_to_dataTheory.compile_sing_ind
   \\ rpt strip_tac \\ simp [Once pre]
-  \\ rw[]
-  \\ first_x_assum (fn th => drule (GSYM th))
-  \\ gvs[GSYM cv_stdTheory.genlist_eq_GENLIST]
-  \\ qmatch_goalsub_abbrev_tac `GENLIST xx _`
-  \\ strip_tac
-  \\ qmatch_goalsub_abbrev_tac `GENLIST yy _`
-  \\ qsuff_tac `xx = yy`
-  >- metis_tac[]
-  \\ unabbrev_all_tac \\ simp[FUN_EQ_THM]
+  \\ rpt strip_tac
+  \\ gvs [GSYM cv_stdTheory.genlist_eq_GENLIST]
+  \\ rule_assum_tac (REWRITE_RULE [GENLIST_ADD_COMM])
+  \\ metis_tac []
 QED
 
 val _ = cv_auto_trans rich_listTheory.COUNT_LIST_GENLIST;

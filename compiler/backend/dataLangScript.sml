@@ -85,6 +85,9 @@ Datatype:
        | Return (num list)
        | Tick
        | Force ((num # num_set) option) num num
+       | Join num_set prog num_set prog num_set
+           (* live at entry, body, live at join point, join point, live after *)
+       | Exit num (* jump to join point of the given enclosing Join *)
 End
 
 Definition mk_ticks_def:

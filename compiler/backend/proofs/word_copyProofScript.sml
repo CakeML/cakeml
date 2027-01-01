@@ -1149,8 +1149,10 @@ Proof
   \\ fs [] \\ strip_tac \\ gvs []
   \\ IF_CASES_TAC \\ gvs []
   \\ IF_CASES_TAC \\ gvs []
+  \\ IF_CASES_TAC \\ gvs []
   \\ first_x_assum irule
   \\ imp_res_tac evaluate_clock
+  \\ imp_res_tac cut_state_const
   \\ gvs [dec_clock_def, AllCaseEqs()]
   \\ qexists_tac `c` \\ fs []
 QED
@@ -1388,12 +1390,20 @@ QED
 Resume copy_prop_correct[Loop]:
   rpt gen_tac >> strip_tac >>
   gvs[copy_prop_prog_def] >> rpt (pairarg_tac >> gvs[]) >>
-  conj_tac
+  reverse conj_tac
+  >- simp[empty_eq_model] >>
+  rename1 `Loop names prog exit_names` >>
+  Cases_on `names = NONE` >> gvs[]
+  >- (
+    drule_all evaluate_Loop_NONE_not_Error >> strip_tac >>
+    Cases_on `evaluate (prog,st)` >> gvs[] >>
+    first_x_assum drule_all >> strip_tac >>
+    qpat_x_assum `evaluate (Loop _ _ _,_) = _` (rewrite_tac o single o GSYM) >>
+    irule evaluate_Loop_NONE_cong >> simp[])
   >- (irule evaluate_Loop_body_cong_err >> fs [] >>
       qexists_tac `prog` >> fs [] >> rw [] >>
       first_x_assum (qspecl_then [`empty_eq`,`v`,`c'`,`_0`,`res`,`s'`] mp_tac) >>
       simp [empty_eq_inv, empty_eq_model])
-  >- simp[empty_eq_model]
 QED
 
 Finalise copy_prop_correct;

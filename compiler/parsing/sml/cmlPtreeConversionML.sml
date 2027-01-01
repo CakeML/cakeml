@@ -569,7 +569,7 @@ fun mkAst_App a1 a2 =
          | _ => App (Opapp, [a1,a2])) end
 
 fun dePat (Pvar v) b = (v, b)
-  | dePat p b = ("", Mat (Ident (Short ""), [(p, b)]))
+  | dePat p b = ("", Mat (Ident (Short ""), [(p, NONE, b)]))
 
 fun mkFun p b = Fun (dePat p b)
 
@@ -592,7 +592,7 @@ fun letFromPat p rhs body =
     case p of
       Pany => Let (NONE, rhs, body)
     | Pvar v => Let (SOME v, rhs, body)
-    | _ => Mat (rhs, [(p,body)])
+    | _ => Mat (rhs, [(p,NONE,body)])
 
 fun ptree_StructName (Lf _) = NONE
   | ptree_StructName (Nd (nm, args)) =
@@ -904,7 +904,7 @@ and ptree_PEs (Lf _) = NONE
           (assert(tokcheck arrow_pt DarrowT) >>= (fn () =>
            ptree_Pattern nPattern pattern_pt >>= (fn pat =>
            ptree_PE pe_pt >>= (fn (e, pes) =>
-           SOME((pat,e)::pes)))))
+           SOME((pat,NONE,e)::pes)))))
         | _ => NONE
 
 and ptree_PE (Lf _) = NONE

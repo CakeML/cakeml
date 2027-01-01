@@ -123,19 +123,23 @@ QED
 
 Definition type_pes_def:
   type_pes tvs tvs' tenv tenvE pes t1 t2 ⇔
-    (∀(p,e)::set pes.
+    (∀(p,g,e)::set pes.
       ∃bindings.
         ALL_DISTINCT (pat_bindings p) ∧
         type_p tvs tenv p t1 bindings ∧
+        (∀ge. g = SOME ge ⇒
+              type_e tenv (bind_var_list tvs' bindings tenvE) ge Tbool) ∧
         type_e tenv (bind_var_list tvs' bindings tenvE) e t2)
 End
 
 Theorem type_pes_cons:
-   !tvs tvs' tenv tenvE p e pes t1 t2.
-    type_pes tvs tvs' tenv tenvE ((p,e)::pes) t1 t2 ⇔
+   !tvs tvs' tenv tenvE p g e pes t1 t2.
+    type_pes tvs tvs' tenv tenvE ((p,g,e)::pes) t1 t2 ⇔
     (ALL_DISTINCT (pat_bindings p) ∧
      (?bindings.
          type_p tvs tenv p t1 bindings ∧
+         (∀ge. g = SOME ge ⇒
+               type_e tenv (bind_var_list tvs' bindings tenvE) ge Tbool) ∧
          type_e tenv (bind_var_list tvs' bindings tenvE) e t2) ∧
      type_pes tvs tvs' tenv tenvE pes t1 t2)
 Proof
@@ -144,10 +148,10 @@ Proof
  rw [] >>
  rw []
  >- (
-   pop_assum (qspec_then `(p,e)` mp_tac)
+   pop_assum (qspec_then `(p,g,e)` mp_tac)
    >> rw [])
  >- (
-   pop_assum (qspec_then `(p,e)` mp_tac)
+   pop_assum (qspec_then `(p,g,e)` mp_tac)
    >> rw []
    >> metis_tac [])
  >> metis_tac []
@@ -965,6 +969,16 @@ srw_tac[][check_freevars_def, bind_tvar_def, bind_var_list_def] >>
 metis_tac []
 QED
 
+Theorem type_p_pat_bindings:
+ (∀tvs tenv p t new_bindings.
+  type_p tvs tenv p t new_bindings ⇒ MAP FST new_bindings = pat_bindings p) ∧
+ (∀tvs tenv ps ts new_bindings.
+  type_ps tvs tenv ps ts new_bindings ⇒ MAP FST new_bindings = pats_bindings ps)
+Proof
+ ho_match_mp_tac type_p_ind >>
+ rw [pat_bindings_def]
+QED
+
 Theorem type_p_subst:
  (!n tenv p t new_bindings. type_p n tenv p t new_bindings ⇒
     !targs' inc tvs targs.
@@ -1003,6 +1017,11 @@ Proof
      srw_tac[][]
      >- metis_tac [check_freevars_lem, EVERY_MEM]
      >- metis_tac [type_subst_deBruijn_subst_list, tenv_ctor_ok_lookup])
+ >- (rename1 `PERM _ bindings2` >>
+     qexists_tac `MAP (λ(x,t). (x, deBruijn_subst inc
+                        (MAP (deBruijn_inc 0 inc) targs) t)) bindings2` >>
+     simp [sortingTheory.PERM_MAP] >>
+     fs [MAP_MAP_o, o_DEF, LAMBDA_PROD, FST_pair])
  >- (conj_asm1_tac
      >- (match_mp_tac nil_deBruijn_subst >>
          match_mp_tac check_freevars_type_name_subst >>
@@ -1387,7 +1406,7 @@ Resume type_e_subst[Handle]:
      srw_tac[][] >>
      PairCases_on `x` >>
      full_simp_tac(srw_ss())[MEM_MAP] >>
-     qpat_x_assum `!x. MEM x pes ⇒ P x` (MP_TAC o Q.SPEC `(x0,x1)`) >>
+     qpat_x_assum `!x. MEM x pes ⇒ P x` (MP_TAC o Q.SPEC `(x0,x1,x2)`) >>
      srw_tac[][] >>
      qexists_tac `MAP (\(x,t). (x, deBruijn_subst (num_tvs tenvE1) (MAP (deBruijn_inc 0 (num_tvs tenvE1)) targs) t))
                       bindings` >>
@@ -1396,6 +1415,16 @@ Resume type_e_subst[Handle]:
        REWRITE_TAC [GSYM type_p_tenvV_indep] >>
        first_assum (mp_tac o MATCH_MP (hd (CONJUNCTS type_p_subst))) >>
        srw_tac[][deBruijn_subst_def])
+     >- (
+       pop_assum (MATCH_MP_TAC o
+                  SIMP_RULE (srw_ss()) [num_tvs_bind_var_list, deBruijn_subst_E_bvl,
+                                        db_merge_bvl] o
+                  Q.SPECL [`bind_var_list 0 bindings tenvE1`, `targs`, `tvs`]) >>
+       rw [] >>
+       irule tenv_val_exp_ok_bvl >>
+       simp [] >>
+       drule (CONJUNCT1 type_p_freevars) >>
+       rw [])
      >- (pop_assum (qspecl_then [`bind_var_list 0 tenv' tenvE1`, `targs`, `tvs`]
                     (MATCH_MP_TAC o
                      SIMP_RULE (srw_ss()) [num_tvs_bind_var_list, deBruijn_subst_E_bvl,
@@ -1543,13 +1572,23 @@ Resume type_e_subst[Mat]:
      srw_tac[][] >>
      PairCases_on `x` >>
      full_simp_tac(srw_ss())[MEM_MAP] >>
-     qpat_x_assum `!x. MEM x pes ⇒ P x` (MP_TAC o Q.SPEC `(x0,x1)`) >>
+     qpat_x_assum `!x. MEM x pes ⇒ P x` (MP_TAC o Q.SPEC `(x0,x1,x2)`) >>
      srw_tac[][] >>
      qexists_tac `MAP (\(x,t). (x, deBruijn_subst (num_tvs tenvE1) (MAP (deBruijn_inc 0 (num_tvs tenvE1)) targs) t))
                       bindings` >>
      srw_tac[][] >- (
        REWRITE_TAC [GSYM type_p_tenvV_indep] >>
-       metis_tac [type_p_subst]) >>
+       metis_tac [type_p_subst])
+     >- (
+       pop_assum (MATCH_MP_TAC o
+                  SIMP_RULE (srw_ss()) [num_tvs_bind_var_list, deBruijn_subst_E_bvl,
+                                        db_merge_bvl] o
+                  Q.SPECL [`bind_var_list 0 bindings tenvE1`, `targs`, `tvs`]) >>
+       rw [] >>
+       irule tenv_val_exp_ok_bvl >>
+       simp [] >>
+       drule (CONJUNCT1 type_p_freevars) >>
+       rw []) >>
      pop_assum (MATCH_MP_TAC o
                 SIMP_RULE (srw_ss()) [num_tvs_bind_var_list, deBruijn_subst_E_bvl,
                                       db_merge_bvl] o

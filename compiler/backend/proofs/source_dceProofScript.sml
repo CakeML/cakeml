@@ -31,8 +31,9 @@ Definition fvs_def:
   fvs_list [] = {} ∧
   fvs_list (e::es) = fvs e ∪ fvs_list es ∧
   fvs_pes [] = {} ∧
-  fvs_pes ((p,e)::pes) =
-    (fvs e DIFF set (MAP Short (pat_bindings p))) ∪ fvs_pes pes ∧
+  fvs_pes ((p,g,e)::pes) =
+    (((case g of NONE => {} | SOME ge => fvs ge) ∪ fvs e) DIFF
+       set (MAP Short (pat_bindings p))) ∪ fvs_pes pes ∧
   fvs_funs [] = {} ∧
   fvs_funs ((g,x,e)::funs) = (fvs e DELETE Short x) ∪ fvs_funs funs
 Termination
@@ -40,7 +41,8 @@ Termination
                            | INL e => exp_size e
                            | INR (INL es) => list_size exp_size es
                            | INR (INR (INL pes)) =>
-                               list_size (pair_size pat_size exp_size) pes
+                               list_size (pair_size pat_size
+                                 (pair_size (option_size exp_size) exp_size)) pes
                            | INR (INR (INR funs)) =>
                                list_size (pair_size mlstring_size
                                  (pair_size mlstring_size exp_size)) funs)’
@@ -181,6 +183,9 @@ Theorem names_set_free_vars[local]:
 Proof
   ho_match_mp_tac free_vars_ind
   \\ rpt conj_tac \\ rpt gen_tac \\ rpt strip_tac
+  >~ [‘free_vars_pes _ _ ((p,g,e)::pes)’]
+  >- (Cases_on ‘g’ \\ gvs [free_vars_def, fvs_def, LIST_TO_SET_MAP]
+      \\ gvs [EXTENSION, MEM_MAP] \\ metis_tac [])
   \\ gvs [free_vars_def, fvs_def, names_set_add_name, LIST_TO_SET_MAP]
   \\ rw [] \\ gvs [names_set_add_name, EXTENSION, MEM_MAP] \\ metis_tac []
 QED
@@ -199,7 +204,7 @@ QED
 
 Theorem no_Open_thm[local,simp]:
   (no_Open (Raise e) ⇔ no_Open e) ∧
-  (no_Open (Handle e pes) ⇔ no_Open e ∧ EVERY (λ(p,e). no_Open e) pes) ∧
+  (no_Open (Handle e pes) ⇔ no_Open e ∧ EVERY (λ(p,g,e). OPTION_ALL no_Open g ∧ no_Open e) pes) ∧
   (no_Open (Lit l) ⇔ T) ∧
   (no_Open (Con cn es) ⇔ EVERY no_Open es) ∧
   (no_Open (Var v) ⇔ T) ∧
@@ -207,7 +212,7 @@ Theorem no_Open_thm[local,simp]:
   (no_Open (App op es) ⇔ EVERY no_Open es) ∧
   (no_Open (Log lop e1 e2) ⇔ no_Open e1 ∧ no_Open e2) ∧
   (no_Open (If e1 e2 e3) ⇔ no_Open e1 ∧ no_Open e2 ∧ no_Open e3) ∧
-  (no_Open (Mat e pes) ⇔ no_Open e ∧ EVERY (λ(p,e). no_Open e) pes) ∧
+  (no_Open (Mat e pes) ⇔ no_Open e ∧ EVERY (λ(p,g,e). OPTION_ALL no_Open g ∧ no_Open e) pes) ∧
   (no_Open (Let xo e1 e2) ⇔ no_Open e1 ∧ no_Open e2) ∧
   (no_Open (Letrec funs e) ⇔
      no_Open e ∧ EVERY (λ(f,x,e). no_Open e) funs) ∧
@@ -450,6 +455,20 @@ Proof
       \\ impl_tac \\ gvs [])
   >~ [‘pmatch envC refs1 (Pas p i) v1 bs1’]
   >- (gvs [pmatch_def] \\ last_x_assum irule \\ gvs [])
+  >~ [‘pmatch envC refs1 (Por p1 p2) v1 bs1’]
+  >- (
+    gvs [pmatch_def]
+    \\ reverse IF_CASES_TAC \\ gvs []
+    \\ last_x_assum (qspecl_then [‘refs2’,‘v2’,‘bs2’,‘f’] mp_tac)
+    \\ last_x_assum (qspecl_then [‘refs2’,‘v2’,‘f’] mp_tac)
+    \\ simp []
+    \\ Cases_on ‘pmatch envC refs1 p1 v1 bs1’ \\ simp []
+    \\ Cases_on ‘pmatch envC refs1 p2 v1 []’ \\ simp []
+    \\ rw [] \\ simp []
+    \\ irule LIST_REL_APPEND_suff \\ simp []
+    \\ irule LIST_REL_reorder_bindings \\ simp []
+    \\ imp_res_tac (cj 1 pmatch_extend) \\ gvs []
+    \\ metis_tac [MEM_PERM])
   >~ [‘pmatch envC refs1 (Ptannot p t) v1 bs1’]
   >- (gvs [pmatch_def] \\ last_x_assum irule \\ gvs [])
   >~ [‘pmatch_list envC refs1 (p::ps) (v1::vs1) bs1’]
@@ -1203,7 +1222,7 @@ Theorem evaluate_v_rel[local]:
      res1 ≠ Rerr (Rabort Rtype_error) ⇒
      ∀f s2 env2 v2 err_v2.
        state_rel f s1 s2 ∧ env_rel f (fvs_pes pes) env1 env2 ∧
-       EVERY (λ(p,e). no_Open e) pes ∧
+       EVERY (λ(p,g,e). OPTION_ALL no_Open g ∧ no_Open e) pes ∧
        v_rel f v1 v2 ∧ v_rel f err_v1 err_v2 ⇒
        ∃f' s2' res2.
          evaluate_match s2 env2 v2 pes err_v2 = (s2',res2) ∧ f ⊑ f' ∧
@@ -1231,7 +1250,7 @@ Proof
   >~ [‘Open path e’]                    >- gvs []
   >~ [‘Assert e sa’]                    >- suspend "Assert"
   >~ [‘evaluate_match _ _ _ [] _’]      >- suspend "match_empty"
-  >~ [‘evaluate_match _ _ _ ((p,e)::pes) _’] >- suspend "match_cons"
+  >~ [‘evaluate_match _ _ _ ((p,g,e)::pes) _’] >- suspend "match_cons"
 QED
 
 Resume evaluate_v_rel[empty]:
@@ -1588,12 +1607,52 @@ Resume evaluate_v_rel[match_cons]:
       \\ drule_then irule env_rel_mono \\ simp [fvs_def, SUBSET_DEF])
   \\ strip_tac \\ gvs []
   \\ imp_res_tac (cj 1 pmatch_extend) \\ gvs []
-  \\ last_x_assum irule \\ gvs []
-  \\ irule env_rel_nsAppend \\ conj_tac >- simp []
-  \\ qexists_tac ‘fvs_pes ((p,e)::pes)’ \\ simp []
-  \\ gvs [fvs_def, SUBSET_DEF, MAP_MAP_o]
-  \\ qpat_x_assum ‘MAP FST a = pat_bindings p’ (assume_tac o GSYM)
-  \\ gvs [MAP_MAP_o]
+  \\ rename [‘LIST_REL _ bs1 bs2’]
+  \\ ‘env_rel f ((case g of NONE => {} | SOME ge => fvs ge) ∪ fvs e)
+        (env1 with v := nsAppend (alist_to_ns bs1) env1.v)
+        (env2 with v := nsAppend (alist_to_ns bs2) env2.v)’ by
+   (irule env_rel_nsAppend \\ conj_tac >- simp []
+    \\ qexists_tac ‘fvs_pes ((p,g,e)::pes)’ \\ simp []
+    \\ gvs [fvs_def, SUBSET_DEF, MAP_MAP_o]
+    \\ qpat_x_assum ‘MAP FST bs1 = pat_bindings p’ (assume_tac o GSYM)
+    \\ gvs [MAP_MAP_o])
+  \\ Cases_on ‘g’ \\ gvs []
+  >- (last_x_assum irule \\ simp [fvs_def])
+  \\ gvs [CaseEq "prod"]
+  \\ rename [‘evaluate s1 _ [ge] = (st1,r1)’]
+  \\ Cases_on ‘r1 = Rerr (Rabort Rtype_error)’ \\ gvs []
+  \\ last_x_assum drule
+  \\ disch_then (qspec_then ‘env2 with v := nsAppend (alist_to_ns bs2) env2.v’
+       mp_tac)
+  \\ impl_tac
+  >- (simp [fvs_def] \\ drule_then irule env_rel_mono \\ simp [SUBSET_DEF])
+  \\ strip_tac \\ gvs []
+  \\ reverse (Cases_on ‘r1’) \\ gvs []
+  >- (first_assum $ irule_at Any \\ simp [])
+  \\ imp_res_tac evaluate_length \\ gvs [LENGTH_EQ_NUM_compute]
+  \\ rename [‘evaluate s2 _ [ge] = (st2,Rval [b2])’]
+  \\ rename [‘v_rel f1 b1 b2’]
+  \\ Cases_on ‘b1 = Boolv T’ \\ gvs []
+  >- (last_x_assum drule
+      \\ disch_then (qspec_then ‘env2 with v :=
+           nsAppend (alist_to_ns bs2) env2.v’ mp_tac)
+      \\ impl_tac
+      >- (simp [fvs_def] \\ drule_then irule env_rel_mono \\ simp [SUBSET_DEF])
+      \\ strip_tac \\ gvs []
+      \\ first_assum $ irule_at Any \\ imp_res_tac SUBMAP_TRANS \\ simp [])
+  \\ gvs [CaseEq "bool"]
+  \\ ‘can_pmatch_all env2.c st2.refs (MAP FST pes) v2’ by
+       (irule can_pmatch_all_v_rel
+        \\ last_assum $ irule_at Any
+        \\ gvs [state_rel_def] \\ metis_tac [v_rel_submap])
+  \\ gvs []
+  \\ last_x_assum drule
+  \\ disch_then (qspecl_then [‘env2’,‘v2’,‘err_v2’] mp_tac)
+  \\ impl_tac
+  >- (gvs [] \\ imp_res_tac v_rel_submap \\ simp []
+      \\ drule_then irule env_rel_mono \\ simp [fvs_def, SUBSET_DEF])
+  \\ strip_tac \\ gvs []
+  \\ first_assum $ irule_at Any \\ imp_res_tac SUBMAP_TRANS \\ simp []
 QED
 
 Finalise evaluate_v_rel[local]
@@ -1795,6 +1854,40 @@ Proof
   \\ Cases_on ‘x = x'’ \\ gvs []
 QED
 
+Theorem pat_bindings_prune_pat[local]:
+  (∀used p.
+     pat_bindings (prune_pat used p) =
+     FILTER (is_used used) (pat_bindings p)) ∧
+  (∀used ps.
+     pats_bindings (prune_pat_list used ps) =
+     FILTER (is_used used) (pats_bindings ps))
+Proof
+  ho_match_mp_tac prune_pat_ind
+  \\ rw [prune_pat_def, astTheory.pat_bindings_def, FILTER_APPEND]
+QED
+
+Theorem ALOOKUP_reorder_bindings[local]:
+  ALOOKUP (reorder_bindings names binds) x =
+  if MEM x names then SOME (THE (ALOOKUP binds x)) else NONE
+Proof
+  simp [reorder_bindings_def] \\ Induct_on ‘names’ \\ rw [] \\ gvs []
+QED
+
+Theorem binds_rel_reorder[local]:
+  binds_rel f used binds1 binds2 ∧ binds_rel f used bs1 bs2 ∧
+  (∀n. MEM n names ⇒ MEM n (MAP FST binds1)) ⇒
+  binds_rel f used (reorder_bindings names binds1 ++ bs1)
+    (reorder_bindings (FILTER (is_used used) names) binds2 ++ bs2)
+Proof
+  rw [binds_rel_def, MEM_FILTER] \\ simp []
+  \\ gvs [ALOOKUP_APPEND, ALOOKUP_reorder_bindings, MEM_FILTER,
+          is_used_names_set]
+  \\ Cases_on ‘MEM x names’ \\ gvs []
+  \\ first_x_assum drule
+  \\ Cases_on ‘ALOOKUP binds1 x’ \\ gvs [ALOOKUP_NONE]
+  \\ first_x_assum drule_all \\ strip_tac \\ simp []
+QED
+
 Theorem pmatch_prune_pat[local]:
   (∀envC refs1 p v1 bs1 refs2 v2 bs2 f used.
      v_rel f v1 v2 ∧ binds_rel f used bs1 bs2 ∧
@@ -1862,6 +1955,19 @@ Proof
       >- (last_x_assum irule \\ gvs [] \\ irule binds_rel_cons \\ gvs [])
       \\ last_x_assum irule \\ gvs [] \\ irule binds_rel_cons_unused
       \\ gvs [])
+  >~ [‘pmatch envC refs1 (Por p1 p2) v1 bs1’]
+  >- (
+    gvs [pmatch_def, prune_pat_def, pat_bindings_prune_pat]
+    \\ reverse IF_CASES_TAC \\ gvs [PERM_FILTER]
+    \\ last_x_assum (qspecl_then [‘refs2’,‘v2’,‘bs2’,‘f’,‘used’] mp_tac)
+    \\ last_x_assum (qspecl_then [‘refs2’,‘v2’,‘[]’,‘f’,‘used’] mp_tac)
+    \\ simp [Once binds_rel_def]
+    \\ Cases_on ‘pmatch envC refs1 p1 v1 bs1’ \\ simp []
+    \\ Cases_on ‘pmatch envC refs1 p2 v1 []’ \\ simp []
+    \\ rw [] \\ simp []
+    \\ irule binds_rel_reorder \\ simp []
+    \\ imp_res_tac (cj 1 pmatch_extend) \\ gvs []
+    \\ metis_tac [MEM_PERM])
   >~ [‘pmatch envC refs1 (Ptannot p t) v1 bs1’]
   >- (gvs [pmatch_def, prune_pat_def] \\ last_x_assum irule \\ gvs [])
   >~ [‘pmatch_list envC refs1 (p::ps) (v1::vs1) bs1’]

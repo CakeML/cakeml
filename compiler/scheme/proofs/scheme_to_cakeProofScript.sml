@@ -240,8 +240,8 @@ Inductive val_cont_rels:
   ⇒
   cont_rel ((se, CondK te fe) :: ks)
     (Closure env «t» $ Mat (Var (Short «t»)) [
-      (Pcon (SOME $ Short «SBool») [Pcon (SOME $ Short «False») []], cps_transform fe «k»);
-      (Pany, cps_transform te «k»)
+      (Pcon (SOME $ Short «SBool») [Pcon (SOME $ Short «False») []], NONE, cps_transform fe «k»);
+      (Pany, NONE, cps_transform te «k»)
     ])
 [~ApplyK_NONE:]
   cont_rel ks kv ∧

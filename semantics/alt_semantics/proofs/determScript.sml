@@ -38,7 +38,8 @@ Proof
   res_tac >>
   fs [] >>
   rw [] >>
-  gs[] >> res_tac >> gs[] >>
+  gs[] >> res_tac >> gs[]
+  >>~- ([‘Boolv _ = Boolv _’], fs [Boolv_def]) >>
   qpat_x_assum ‘REVERSE vs = _’ (mp_tac o AP_TERM “LENGTH : v list -> num”) >>
   simp []
 QED

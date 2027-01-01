@@ -73,23 +73,19 @@ val r = cml_auto_trans bvi_to_dataTheory.op_requires_names_pmatch;
 val res = cml_auto_trans_pre "bvi_to_data_compile_pre" bvi_to_dataTheory.compile_def;
 
 Theorem bvi_to_data_compile_pre[local]:
-  ∀a b c d e. bvi_to_data_compile_pre a b c d e ⇔ T
+  ∀a b c d e f. bvi_to_data_compile_pre a b c d e f ⇔ T
 Proof
   ho_match_mp_tac bvi_to_dataTheory.compile_ind>>
-  `∀a b c d e f g. bvi_to_data$compile a b c d [e] ≠ (f,[],g)` by
+  `∀a b c d js e f g. bvi_to_data$compile a b c d js [e] ≠ (f,[],g)` by
     (CCONTR_TAC>>fs[]>>
     imp_res_tac bvi_to_dataTheory.compile_SING_IMP>>
     fs[])>>
+  `∀m:num. (λi. i + m) = $+ m` by simp[FUN_EQ_THM]>>
   rw[]>>
   simp[Once (fetch "-" "bvi_to_data_compile_pre_def")]>>
-  fs[FALSE_def]
+  fs[FALSE_def, SF ETA_ss]
   >~[`Return _`]
-  >- (
-    rw[]>>first_x_assum (fn th => drule (GSYM th))>>
-    rw[]>>
-    rename1`_ ($+ xx) _`>>
-    qsuff_tac`$+ xx = (\i. i + xx)` >> rw[]>>
-    simp[FUN_EQ_THM]) >>
+  >- metis_tac[ADD_COMM]>>
   metis_tac[]
 QED
 

@@ -12,7 +12,9 @@ val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj"]
 Overload num_stubs[local] = ``bvl_num_stubs``
 
 Datatype:
-  exn_or_ret = Exn bvlSem$v | Ret (bvlSem$v list)  (* exception or multi-value return *)
+  exn_or_ret = Exn bvlSem$v          (* exception *)
+             | Ret (bvlSem$v list)   (* multi-value return *)
+             | Jump num (bvlSem$v list) (* jump to an enclosing Join *)
 End
 
 Type bvi_result = “: (bvlSem$v list, exn_or_ret) semanticPrimitives$result ”
@@ -219,7 +221,7 @@ Definition do_app_def:
     | SOME NONE => (case bvlSem$do_app op vs (bvi_to_bvl s) of
                     | Rval (v,t) => Rval (v, bvl_to_bvi t s)
                     | Rerr (Rabort a) => Rerr (Rabort a)
-                    | Rerr (Rraise v) => Rerr (Rraise (Exn v)))
+                    | Rerr (Rraise v) => Rerr (Rabort Rtype_error : exn_or_ret error_result))
 End
 
 Datatype:
@@ -315,6 +317,7 @@ Definition evaluate_def:
                   else
                     (case evaluate ([exp],args,dec_clock 1 s) of
                      | (Rerr(Rraise (Ret _)),s1) => (Rerr(Rabort Rtype_error),s1)
+                     | (Rerr(Rraise (Jump _ _)),s1) => (Rerr(Rabort Rtype_error),s1)
                      | res => res))) /\
   (evaluate ([Call ticks dest xs handler],env,s1) =
      if IS_NONE dest /\ IS_SOME handler then (Rerr(Rabort Rtype_error),s1) else
@@ -347,7 +350,19 @@ Definition evaluate_def:
                 | (Rerr(Rraise (Ret ret_vs)),s) =>
                     if LENGTH ret_vs = rets then evaluate ([y],ret_vs ++ env,s)
                     else (Rerr(Rabort Rtype_error),s)
+                | (Rerr(Rraise (Jump _ _)),s) => (Rerr(Rabort Rtype_error),s)
                 | res => res)
+     | res => res) ∧
+  (evaluate ([Join n rhs body],env,s1) =
+     case fix_clock s1 (evaluate ([body],env,s1)) of
+     | (Rerr(Rraise (Jump k vs)),s) =>
+         if k ≠ 0 then (Rerr(Rraise (Jump (k-1) vs)),s)
+         else if LENGTH vs = n then evaluate ([rhs],vs ++ env,s)
+         else (Rerr(Rabort Rtype_error),s)
+     | res => res) ∧
+  (evaluate ([Exit n xs],env,s) =
+     case evaluate (xs,env,s) of
+     | (Rval vs,s) => (Rerr(Rraise (Jump n vs)),s)
      | res => res)
 Termination
   WF_REL_TAC `(inv_image (measure I LEX measure (list_size exp_size))

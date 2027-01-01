@@ -213,6 +213,10 @@ Theorem unique_set_globals_subexps:
   (unique_set_globals [Tick t x1] co ==>
      unique_set_globals [x1] co) /\
   (unique_set_globals [Call t ticks dest xs] co ==>
+     unique_set_globals xs co) /\
+  (unique_set_globals [Join t k x1 x2] co ==>
+     unique_set_globals [x1] co /\ unique_set_globals [x2] co) /\
+  (unique_set_globals [Exit t k xs] co ==>
      unique_set_globals xs co)
 Proof
   rpt strip_tac
@@ -556,7 +560,9 @@ Theorem fv_max_rw:
       EVERY (\(num_args, x). fv_max (n + num_args + LENGTH fns) [x]) fns /\
       fv_max (n + LENGTH fns) [x1]) /\
    (fv_max n [Handle tr x1 x2] <=> fv_max n [x1] /\ fv_max (n + 1) [x2]) /\
-   (fv_max n [Call tr ticks dest xs] <=> fv_max n xs)
+   (fv_max n [Call tr ticks dest xs] <=> fv_max n xs) /\
+   (fv_max n [Join tr k x1 x2] <=> fv_max (n + k) [x1] /\ fv_max n [x2]) /\
+   (fv_max n [Exit tr k xs] <=> fv_max n xs)
 Proof
   rpt conj_tac \\ fs [fv_max_def]
   \\ dsimp [Once fv1_def, fv_def]
@@ -590,6 +596,11 @@ Proof
     THEN1 (first_x_assum (qspec_then `v - 1` assume_tac)
            \\ Cases_on `v < 1` \\ fs [])
     THEN1 (first_x_assum (qspec_then `v + 1` assume_tac) \\ fs []))
+  THEN1
+   (eq_tac \\ rw []
+    THEN1 (last_x_assum (qspec_then `v - k` assume_tac)
+           \\ Cases_on `v < k` \\ fs [])
+    THEN1 (last_x_assum (qspec_then `v + k` assume_tac) \\ fs []))
 QED
 
 Theorem fv_max_mk_Ticks[simp]:
@@ -726,7 +737,7 @@ Theorem do_app_ssgc:
             vsgc_free v /\ ssgc_free s /\
             s.compile_oracle = s0.compile_oracle /\
             mglobals_extend s0.globals (SET_OF_BAG (op_gbag opn)) s.globals) /\
-     (!v. res = Rerr (Rraise v) ==> vsgc_free v)
+     (!v. res = Rerr (Rraise v) ==> rsgc_free (Rerr (Rraise v)))
 Proof
   gen_tac >>
   `?this_is_case. this_is_case = opn` by metis_tac [] >>
@@ -911,6 +922,14 @@ Proof
     \\ rpt (first_x_assum drule \\ rw []))
 QED
 
+Theorem block_exits_rsgc_free[local]:
+  block_exits x = (res,s) ⇒
+  ∃res1. x = (res1,s) ∧ (rsgc_free res1 ⇒ rsgc_free res) ∧
+         (∀vs. res = Rval vs ⇒ res1 = Rval vs)
+Proof
+  rw [block_exits_cases] \\ simp []
+QED
+
 val say = say0 "evaluate_changed_globals_0";
 
 (* Evaluate  *)
@@ -1010,7 +1029,7 @@ Proof
     \\ rveq \\ imp_res_tac evaluate_SING \\ fs [])
   THEN1
    (say "Handle"
-    \\ fs [evaluate_def, pair_case_eq, case_eq_thms]
+    \\ fs [evaluate_def, pair_case_eq, case_eq_thms, CaseEq "raised"]
     \\ rveq \\ fs []
     \\ fs [SET_OF_BAG_UNION]
     THEN1 (qexists_tac `n` \\ simp []
@@ -1025,6 +1044,10 @@ Proof
            \\ fs [elist_globals_append, SET_OF_BAG_UNION]
            \\ unabbrev_all_tac \\ rpt (pop_assum kall_tac)
            \\ metis_tac [UNION_ASSOC, UNION_COMM])
+    THEN1 (qexists_tac `n` \\ simp []
+           \\ match_mp_tac mglobals_extend_SUBSET
+           \\ goal_assum drule
+           \\ metis_tac [UNION_ASSOC, UNION_COMM, SUBSET_UNION])
     THEN1 (qexists_tac `n` \\ simp []
            \\ match_mp_tac mglobals_extend_SUBSET
            \\ goal_assum drule
@@ -1055,11 +1078,12 @@ Proof
                 \\ metis_tac [mglobals_extend_SUBSET, UNION_ASSOC, SUBSET_UNION]))
       \\ drule do_install_ssgc
       \\ disch_then drule
-      \\ strip_tac \\ fs []
+      \\ strip_tac \\ fs [block_exits_cases] \\ rveq \\ fs []
       \\ TRY (rename1 `evaluate (exps, [], _) = (Rval vals, _)`
               \\ `vals ≠ []` by metis_tac [NOT_NIL_EQ_LENGTH_NOT_0, evaluate_IMP_LENGTH]
               \\ simp [EVERY_LAST])
-      \\ qexists_tac `n' + (1 + n)`
+      \\ rename1 `s.compile_oracle = shift_seq (n + (n1 + 1)) _`
+      \\ qexists_tac `n1 + (1 + n)`
       \\ simp [first_n_exps_shift_seq]
       \\ rename1 `do_install _ _ = (_, s2)`
       \\ qmatch_asmsub_abbrev_tac `mglobals_extend s0.globals g1 s1.globals`
@@ -1067,11 +1091,15 @@ Proof
       \\ qmatch_asmsub_abbrev_tac `mglobals_extend s2.globals g3 s.globals`
       \\ qmatch_goalsub_abbrev_tac `mglobals_extend s0.globals g4 s.globals`
       \\ rfs []
-      \\ `g1 ∪ g2 ∪ g3 ⊆ g4` suffices_by metis_tac [mglobals_extend_trans, mglobals_extend_SUBSET]
-      \\ unabbrev_all_tac
-      \\ rpt (pop_assum kall_tac)
-      \\ fs [elist_globals_append, SET_OF_BAG_UNION]
-      \\ metis_tac [UNION_ASSOC, UNION_COMM, SUBSET_UNION])
+      \\ `g1 ∪ g2 ∪ g3 ⊆ g4` by
+        (unabbrev_all_tac
+         \\ rpt (pop_assum kall_tac)
+         \\ fs [elist_globals_append, SET_OF_BAG_UNION]
+         \\ simp [SUBSET_DEF])
+      \\ irule mglobals_extend_SUBSET
+      \\ pop_assum (irule_at Any)
+      \\ irule mglobals_extend_trans \\ qexists_tac `s2.globals` \\ fs []
+      \\ irule mglobals_extend_trans \\ qexists_tac `s1.globals` \\ fs [])
     \\ Cases_on `op = ThunkOp ForceThunk` \\ gvs []
     THEN1
      (
@@ -1143,7 +1171,7 @@ Proof
     \\ drule do_app_ssgc \\ fs [EVERY_REVERSE]
     \\ strip_tac \\ rveq \\ fs []
     THEN1 (rename1 `do_app _ _ _ = Rerr err`
-           \\ Cases_on `err` \\ simp []
+           \\ Cases_on `err` \\ fs []
            \\ qexists_tac `n` \\ fs [SET_OF_BAG_UNION]
            \\ metis_tac [mglobals_extend_SUBSET, UNION_ASSOC, SUBSET_UNION])
     \\ qexists_tac `n` \\ simp []
@@ -1215,6 +1243,7 @@ Proof
     \\ rveq \\ fs []
     \\ fs [dec_clock_def]
     >- metis_tac[]
+    \\ drule block_exits_rsgc_free \\ strip_tac \\ fs []
     \\ rename [`find_code _ _ s1.code = SOME (args, code)`]
     \\ fs [find_code_def, case_eq_thms, pair_case_eq, bool_case_eq]
     \\ rveq \\ fs []
@@ -1227,6 +1256,35 @@ Proof
     \\ `g3 = g1 ∪ g2` suffices_by metis_tac [mglobals_extend_trans]
     \\ fs [elist_globals_append, SET_OF_BAG_UNION]
     \\ metis_tac [UNION_ASSOC, UNION_COMM])
+  THEN1
+   (say "Join"
+    \\ fs [evaluate_def, pair_case_eq]
+    \\ rename1 `evaluate ([body],env,s0) = (res1,s1)`
+    \\ reverse (Cases_on `?vs. res1 = Rerr (Rraise (ExitTo 0 vs)) /\ LENGTH vs = n`)
+    THEN1 (Cases_on `res1` \\ gvs [AllCaseEqs()]
+           \\ rename1 `shift_seq n1 _`
+           \\ qexists_tac `n1` \\ simp [SET_OF_BAG_UNION]
+           \\ match_mp_tac mglobals_extend_SUBSET
+           \\ goal_assum drule
+           \\ simp [SUBSET_DEF])
+    \\ gvs []
+    \\ rename1 `s1.compile_oracle = shift_seq n1 _`
+    \\ rename1 `s.compile_oracle = shift_seq (n1 + n2) _`
+    \\ qexists_tac `n2 + n1` \\ simp [first_n_exps_shift_seq]
+    \\ qmatch_asmsub_abbrev_tac `mglobals_extend s0.globals g1 s1.globals`
+    \\ qmatch_asmsub_abbrev_tac `mglobals_extend s1.globals g2 s.globals`
+    \\ qmatch_goalsub_abbrev_tac `mglobals_extend s0.globals g3 s.globals`
+    \\ `g1 ∪ g2 ⊆ g3` by
+      (unabbrev_all_tac
+       \\ rpt (pop_assum kall_tac)
+       \\ simp [elist_globals_append, SET_OF_BAG_UNION, SUBSET_DEF])
+    \\ irule mglobals_extend_SUBSET
+    \\ pop_assum (irule_at Any)
+    \\ irule mglobals_extend_trans \\ qexists_tac `s1.globals` \\ fs [])
+  THEN1
+   (say "Exit"
+    \\ gvs [evaluate_def, AllCaseEqs()]
+    \\ goal_assum (first_assum o mp_then Any mp_tac) \\ simp [])
   THEN1
    (say "evaluate_app NIL"
     \\ fs [] \\ rveq \\ simp []
@@ -1246,16 +1304,23 @@ Proof
     \\ fs [bool_case_eq] \\ rveq \\ fs []
     THEN1 (qexists_tac `0` \\ simp [])
     \\ fs [pair_case_eq] \\ fs []
+    \\ drule block_exits_rsgc_free \\ strip_tac \\ fs []
     \\ drule dest_closure_Full_sgc_free \\ simp [] \\ strip_tac
     \\ fs [set_globals_empty_esgc_free, dec_clock_def]
     \\ fs [case_eq_thms] \\ rveq \\ fs []
-    THEN1 (qexists_tac `n' + n` \\ simp [first_n_exps_shift_seq]
+    >~ [`evaluate_app _ _ _ s1 = _`]
+    THEN1 (rename1 `s.compile_oracle = shift_seq (n1 + n2) _`
+           \\ qexists_tac `n2 + n1` \\ simp [first_n_exps_shift_seq]
            \\ qmatch_asmsub_abbrev_tac `mglobals_extend s0.globals g1 s1.globals`
            \\ qmatch_asmsub_abbrev_tac `mglobals_extend s1.globals g2 s.globals`
            \\ qmatch_goalsub_abbrev_tac `mglobals_extend s0.globals g3 s.globals`
-           \\ `g3 = g1 ∪ g2` suffices_by metis_tac [mglobals_extend_trans]
-           \\ fs [elist_globals_append, SET_OF_BAG_UNION]
-           \\ metis_tac [UNION_ASSOC, UNION_COMM])
+           \\ `g1 ∪ g2 ⊆ g3` by
+             (unabbrev_all_tac
+              \\ rpt (pop_assum kall_tac)
+              \\ simp [elist_globals_append, SET_OF_BAG_UNION, SUBSET_DEF])
+           \\ irule mglobals_extend_SUBSET
+           \\ pop_assum (irule_at Any)
+           \\ irule mglobals_extend_trans \\ qexists_tac `s1.globals` \\ fs [])
     \\ qexists_tac `n` \\ fs [])
 QED
 
@@ -1689,6 +1754,10 @@ Theorem mglobals_disjoint_rw:
      mglobals_disjoint s xs /\ mglobals_disjoint s [x]) /\
   (mglobals_disjoint s [Handle tr x1 x2] <=>
      mglobals_disjoint s [x1] /\ mglobals_disjoint s [x2]) /\
+  (mglobals_disjoint s [Join tr k x1 x2] <=>
+     mglobals_disjoint s [x1] /\ mglobals_disjoint s [x2]) /\
+  (mglobals_disjoint s [Exit tr k xs] <=>
+     mglobals_disjoint s xs) /\
   (mglobals_disjoint s [If tr x1 x2 x3] <=>
      mglobals_disjoint s [x1] /\ mglobals_disjoint s [x2] /\ mglobals_disjoint s [x3]) /\
   (mglobals_disjoint s [Raise tr x] <=>
@@ -2131,7 +2200,16 @@ Proof
     \\ fs [evaluate_def, pair_case_eq]
     \\ imp_res_tac unique_set_globals_subexps
     \\ fs[mglobals_disjoint_rw, fv_max_rw]
-    \\ reverse(fs[evaluate_def, result_case_eq, CaseEq"error_result"]) \\ rveq
+    \\ reverse(fs[evaluate_def, result_case_eq, CaseEq"error_result", CaseEq"raised"]) \\ rveq
+    >- (
+      first_x_assum drule \\ fs[]
+      \\ strip_tac
+      \\ irule state_globals_approx_known_mglobals_disjoint
+      \\ asm_exists_tac \\ rw[]
+      \\ irule mglobals_disjoint_evaluate
+      \\ goal_assum(first_assum o mp_then (Pat`closSem$evaluate`) mp_tac)
+      \\ fs[unique_set_globals_def,elist_globals_append]
+      \\ fs[BAG_ALL_DISTINCT_BAG_UNION, BAG_DISJOINT_SYM])
     >- (
       first_x_assum drule \\ fs[]
       \\ strip_tac
@@ -2206,6 +2284,7 @@ Proof
     \\ `set_globals exp = {||} /\ EVERY vsgc_free args`
        by (fs [find_code_def, case_eq_thms, pair_case_eq]
            \\ metis_tac [ssgc_free_def])
+    \\ drule block_exits_rsgc_free \\ strip_tac
     \\ patresolve `evaluate ([exp],_,_) = _` (el 1) evaluate_changed_globals
     \\ simp [dec_clock_def, set_globals_empty_esgc_free] \\ strip_tac
     \\ last_assum(mp_then Any mp_tac oracle_gapprox_disjoint_lemma)
@@ -2252,6 +2331,7 @@ Proof
         \\ pairarg_tac \\ fs []
         \\ fs [bool_case_eq, pair_case_eq, case_eq_thms] \\ rveq \\ fs [])
       \\ rename1 `do_install _ _ = (_, s2)`
+      \\ imp_res_tac block_exits_rsgc_free
       \\ `?n. s.compile_oracle = shift_seq n s1.compile_oracle /\
               mglobals_extend s1.globals (SET_OF_BAG (elist_globals (FLAT (first_n_exps s1.compile_oracle n)))) s.globals`
          by (drule evaluate_changed_globals
@@ -2410,12 +2490,15 @@ Proof
         \\ `g = gdead` by (match_mp_tac known_unchanged_globals \\ goal_assum drule \\ simp [])
         \\ fs [TAKE_LENGTH_ID_rwt]
         \\ fs [DROP_NIL |> SPEC_ALL |> EQ_IMP_RULE |> snd]
-        \\ rename1 `evaluate (_,_, dec_clock _ _) = (rr, ss)`
+        \\ rename1 `block_exits (evaluate (_,_, dec_clock _ _)) = (rr, ss)`
         \\ `rr = res /\ ss = s` by (fs [case_eq_thms] \\ rveq \\ fs []) \\ rveq
+        \\ drule block_exits_rsgc_free \\ strip_tac
         \\ imp_res_tac set_globals_empty_esgc_free \\ simp []
-        \\ first_x_assum match_mp_tac
-        \\ goal_assum drule \\ simp []
-        \\ simp [dec_clock_def]
+        \\ qpat_x_assum `evaluate (_, _, dec_clock _ _) = _` mp_tac
+        \\ simp [dec_clock_def] \\ strip_tac
+        \\ first_x_assum drule
+        \\ reverse impl_tac THEN1 (strip_tac \\ simp [] \\ rw [] \\ gvs [])
+        \\ simp []
         \\ patresolve `evaluate (_, _, s1) = _` hd evaluate_changed_globals
         \\ simp [] \\ strip_tac
         \\ simp [mglobals_disjoint_def]
@@ -2506,6 +2589,66 @@ Proof
     \\ simp [EVERY_GENLIST]
     \\ irule EVERY2_APPEND_suff \\ simp []
     \\ fs [case_eq_thms] \\ rveq \\ simp [LIST_REL_GENLIST])
+  THEN1
+   (say "Join"
+    \\ rpt (pairarg_tac \\ fs []) \\ rveq
+    \\ imp_res_tac known_sing_EQ_E \\ fs [] \\ rveq
+    \\ rename1 `known limit [x2] _ g0 = ([(e2,a2)], g1)`
+    \\ rename1 `known limit [x1] _ g1 = ([(e1,a1)], g)`
+    \\ fs [evaluate_def, pair_case_eq]
+    \\ rename1 `evaluate ([x2],_,s0) = (res1,s1)`
+    \\ imp_res_tac unique_set_globals_subexps
+    \\ fs [mglobals_disjoint_rw, fv_max_rw]
+    \\ last_x_assum drule \\ fs [] \\ strip_tac
+    \\ reverse (Cases_on `?vs. res1 = Rerr (Rraise (ExitTo 0 vs)) /\ LENGTH vs = n`)
+    >- (
+      `s1 = s /\ (!vs. res = Rval vs ==> res1 = Rval vs)` by
+        (Cases_on `res1` \\ gvs [AllCaseEqs()])
+      \\ rveq \\ conj_tac
+      >- (
+        drule state_globals_approx_evaluate
+        \\ disch_then drule
+        \\ disch_then irule
+        \\ fs [unique_set_globals_def,elist_globals_append]
+        \\ fs [BAG_ALL_DISTINCT_BAG_UNION, BAG_DISJOINT_SYM])
+      \\ rw [] \\ gvs []
+      \\ irule val_approx_val_merge_I \\ fs [])
+    \\ fs [] \\ rveq \\ fs []
+    \\ `vs ++ env ++ extra = (vs ++ env) ++ extra` by fs []
+    \\ pop_assum SUBST_ALL_TAC
+    \\ first_x_assum drule \\ fs []
+    \\ impl_tac
+    >- (
+      conj_tac
+      >- metis_tac [unique_set_globals_evaluate]
+      \\ conj_tac
+      >- (
+        irule EVERY2_APPEND_suff
+        \\ simp [LIST_REL_EL_EQN, EL_REPLICATE])
+      \\ conj_tac
+      >- (
+        irule mglobals_disjoint_evaluate
+        \\ goal_assum(first_assum o mp_then (Pat`closSem$evaluate`) mp_tac)
+        \\ fs[unique_set_globals_def,elist_globals_append]
+        \\ fs[BAG_ALL_DISTINCT_BAG_UNION, BAG_DISJOINT_SYM])
+      \\ conj_tac
+      >- (
+        last_assum(mp_then (Pat`closSem$evaluate`)mp_tac oracle_gapprox_disjoint_lemma)
+        \\ disch_then drule \\ fs[] )
+      \\ last_assum(mp_then Any mp_tac evaluate_changed_globals)
+      \\ fs[] \\ strip_tac
+      \\ last_assum(mp_then (Pat`known`) mp_tac known_preserves_esgc_free)
+      \\ fs[EVERY_REPLICATE] )
+    \\ rw[]
+    \\ irule val_approx_val_merge_I \\ fs[])
+  THEN1
+   (say "Exit"
+    \\ rpt (pairarg_tac \\ fs []) \\ rveq
+    \\ fs [evaluate_def, pair_case_eq]
+    \\ fs [mglobals_disjoint_rw]
+    \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
+    \\ strip_tac
+    \\ gvs [AllCaseEqs()])
 QED
 
 Theorem monotonic_gapprox_disjoint:
@@ -2932,7 +3075,7 @@ Theorem do_app_lemma[local]:
   !c g s t xs ys opp. state_rel c g s t /\ LIST_REL (v_rel c g) xs ys ==>
     case do_app opp xs s of
       | Rerr err1 => ?err2. do_app opp ys t = Rerr err2 /\
-                            exc_rel (v_rel c g) err1 err2
+                            exc_rel (raised_rel (v_rel c g)) err1 err2
       | Rval (x, s1) => ?y t1. v_rel c g x y /\ state_rel c g s1 t1 /\
                                do_app opp ys t = Rval (y, t1)
 Proof
@@ -2957,7 +3100,7 @@ Theorem evaluate_app_exact_rw:
    if s.clock < LENGTH args then
      (Rerr (Rabort Rtimeout_error), s with clock := 0)
    else
-     evaluate ([body], args ++ env, dec_clock num_args s)
+     block_exits (evaluate ([body], args ++ env, dec_clock num_args s))
 Proof
   strip_tac
   \\ simp [evaluate_app_rw, dest_closure_def, check_loc_def]
@@ -3118,6 +3261,13 @@ Proof
    (last_x_assum irule \\ CASE_TAC
     THEN1 simp [EVERY_REPLICATE]
     \\ simp [clos_gen_noinline_eq, EVERY_GENLIST])
+  \\ rename1 `known _ _ _ g0 = (_, g1)`
+  \\ last_x_assum (mp_then (Pos hd) mp_tac known_preserves_esgc_free) \\ simp [] \\ strip_tac
+  \\ patresolve `BAG_OF_SET (domain g1) ≤ _` hd BAG_DISJOINT_SUB_BAG \\ simp []
+  \\ disch_then (qspec_then `elist_globals [x1]` mp_tac) \\ simp [] \\ strip_tac
+  \\ fs [EVERY_REPLICATE]
+  \\ fsrw_tac [bagLib.SBAG_SOLVE_ss] [BAG_DISJOINT_SYM]
+  \\ metis_tac [subspt_trans]
 QED
 
 
@@ -3222,7 +3372,8 @@ Theorem known_correct0[local]:
       res1 <> Rerr (Rabort Rtype_error) ==>
       ?res2 t.
         evaluate (MAP FST eas, env2 ++ xenv2, t0) = (res2, t) /\
-        result_rel (LIST_REL (v_rel c (next_g s))) (v_rel c (next_g s)) res1 res2 /\
+        result_rel (LIST_REL (v_rel c (next_g s)))
+          (raised_rel (v_rel c (next_g s))) res1 res2 /\
         state_rel c (next_g s) s t /\
         state_globals_approx s (next_g s) /\
         is_state_oracle (compile_inc c) s.compile_oracle /\
@@ -3246,7 +3397,8 @@ Theorem known_correct0[local]:
       res1 <> Rerr (Rabort Rtype_error) ==>
       ?res2 t.
         evaluate_app lopt2 f2 args2 t0 = (res2, t) /\
-        result_rel (LIST_REL (v_rel c (next_g s))) (v_rel c (next_g s)) res1 res2 /\
+        result_rel (LIST_REL (v_rel c (next_g s)))
+          (raised_rel (v_rel c (next_g s))) res1 res2 /\
         state_rel c (next_g s) s t /\
         state_globals_approx s (next_g s) /\
         is_state_oracle (compile_inc c) s.compile_oracle /\
@@ -3466,6 +3618,7 @@ Proof
     \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
     \\ disch_then (qspec_then `xenv2` mp_tac)
     \\ fs [case_eq_thms] \\ rw [] \\ fs [] \\ rw []
+    \\ rename1 `raised_rel _ rr _` \\ Cases_on `rr` \\ gvs []
     \\ first_x_assum drule
     \\ rpt (disch_then drule \\ simp [])
     \\ patresolve `evaluate ([x1], _, _) = _` hd evaluate_changed_globals
@@ -3634,13 +3787,17 @@ Proof
              )
       \\ qmatch_goalsub_abbrev_tac `evaluate (_, [], tgoal)`
       \\ fs [pair_case_eq]
+      \\ drule block_exits_ok
+      \\ impl_tac THEN1 (strip_tac \\ fs [])
+      \\ strip_tac
       \\ first_x_assum drule
       \\ disch_then drule
       \\ simp [reset_inline_factor_def, v_rel_upd_inline_factor, state_rel_upd_inline_factor]
       \\ disch_then (qspecl_then [`[]`, `tgoal`] mp_tac)
       \\ reverse impl_tac
       THEN1
-       (fs [result_case_eq] \\ strip_tac \\ rw [] \\ fs []
+       (strip_tac \\ drule_all block_exits_rel_ok \\ strip_tac
+        \\ fs [result_case_eq] \\ rw [] \\ fs []
         \\ fs [compile_inc_upd_inline_factor]
         \\ irule LIST_REL_IMP_LAST \\ simp []
         \\ metis_tac [LIST_REL_LENGTH, evaluate_IMP_LENGTH, NOT_NIL_EQ_LENGTH_NOT_0])
@@ -4192,9 +4349,12 @@ Proof
         \\ `args2 <> []` by fs [NOT_NIL_EQ_LENGTH_NOT_0]
         \\ simp [evaluate_app_exact_rw]
         \\ strip_tac
+        \\ rename1 `result_rel _ _ res1 res2`
+        \\ `res2 <> Rerr (Rabort Rtype_error)` by (strip_tac \\ fs [])
         \\ `t2.clock = s2.clock` by fs [state_rel_def]
         \\ simp [evaluate_mk_Ticks_rw]
         \\ fs [bool_case_eq] \\ rveq \\ fs []
+        \\ imp_res_tac block_exits_ok \\ fs []
         \\ rewrite_tac [GSYM APPEND_ASSOC, APPEND]
         \\ goal_assum drule \\ simp [])
       THEN1
@@ -4281,13 +4441,17 @@ Proof
         \\ `args2 <> []` by fs [NOT_NIL_EQ_LENGTH_NOT_0]
         \\ simp [evaluate_app_exact_rw]
         \\ strip_tac
+        \\ rename1 `result_rel _ _ res1 res2`
+        \\ `res2 <> Rerr (Rabort Rtype_error)` by (strip_tac \\ fs [])
         \\ `t2.clock = s2.clock` by fs [state_rel_def]
         \\ patresolve `known _ [x1] _ _ = ([e1, _], _)` hd known_preserves_pure
         \\ simp [] \\ strip_tac
         \\ drule (GEN_ALL pure_correct)
         \\ disch_then (qspecl_then [`t`, `env2 ++ xenv2`] mp_tac)
         \\ simp [] \\ strip_tac \\ rveq \\ fs []
-        \\ simp [evaluate_mk_Ticks_rw]))
+        \\ simp [evaluate_mk_Ticks_rw]
+        \\ fs [bool_case_eq] \\ rveq \\ fs []
+        \\ imp_res_tac block_exits_ok \\ fs []))
     THEN1
      ((* inlD_Annotate *)
       simp [evaluate_def]
@@ -4416,6 +4580,70 @@ Proof
     \\ fs [result_case_eq] \\ rw []
     \\ fs [state_rel_def, find_code_def])
   THEN1
+   (say "Join"
+    \\ fs [known_def]
+    \\ rpt (pairarg_tac \\ fs []) \\ rveq
+    \\ rename1 `known _ [x2] _ g0 = (_, g1)`
+    \\ rename1 `known _ [x1] _ g1 = (_, g)`
+    \\ fs [evaluate_def, pair_case_eq]
+    \\ rename1 `evaluate ([x2], _, s0) = (r1, s1)`
+    \\ imp_res_tac unique_set_globals_subexps \\ fs []
+    \\ patresolve `subspt g0 g` (el 3) subspt_known_elist_globals
+    \\ rpt (disch_then drule)
+    \\ impl_tac THEN1 (imp_res_tac unique_set_globals_IMP_es_distinct_elist_globals
+                       \\ fs [BAG_ALL_DISTINCT_BAG_UNION, BAG_DISJOINT_SYM])
+    \\ strip_tac
+    \\ `subspt (next_g s0) (next_g s1)`
+       by (imp_res_tac evaluate_IMP_shift_seq
+           \\ fs [next_g_def, shift_seq_def, oracle_gapprox_subspt_alt])
+    \\ `subspt g1 (next_g s0) /\ subspt g (next_g s1)` by metis_tac [subspt_trans]
+    \\ imp_res_tac known_sing_EQ_E \\ rveq \\ fs [] \\ rveq
+    \\ `r1 <> Rerr (Rabort Rtype_error)` by (rpt strip_tac \\ fs [])
+    \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
+    \\ disch_then (qspec_then `xenv2` mp_tac)
+    \\ strip_tac \\ simp []
+    \\ reverse (Cases_on `?vs. r1 = Rerr (Rraise (ExitTo 0 vs)) /\ LENGTH vs = n`)
+    THEN1 (Cases_on `r1` \\ gvs [AllCaseEqs()]
+           \\ imp_res_tac LIST_REL_LENGTH \\ gvs [])
+    \\ fs [] \\ rveq \\ fs []
+    \\ rename1 `LIST_REL _ vs1 vs2`
+    \\ imp_res_tac LIST_REL_LENGTH \\ fs []
+    \\ first_x_assum drule
+    \\ rpt (disch_then drule \\ simp [])
+    \\ patresolve `evaluate ([x2], _, _) = _` hd evaluate_changed_globals
+    \\ simp [] \\ strip_tac \\ fs []
+    \\ fs [unique_set_globals_shift_seq,
+           co_every_Fn_vs_NONE_shift_seq,
+           oracle_state_sgc_free_shift_seq,
+           oracle_gapprox_subspt_shift_seq]
+    \\ `state_oracle_mglobals_disjoint s1`
+        by (match_mp_tac state_oracle_mglobals_disjoint_evaluate_suff
+            \\ goal_assum drule \\ simp [])
+    \\ `mglobals_disjoint s1.globals [x1]`
+        by (match_mp_tac mglobals_disjoint_evaluate
+            \\ goal_assum drule
+            \\ fs [unique_set_globals_def, BAG_ALL_DISTINCT_BAG_UNION,
+                   elist_globals_append, BAG_DISJOINT_SYM])
+    \\ patresolve `known _ [x2] _ _ = _` hd known_preserves_esgc_free
+    \\ simp [] \\ strip_tac
+    \\ disch_then match_mp_tac \\ simp []
+    \\ qexistsl_tac [`vs1 ++ env1`,`xenv1`]
+    \\ simp [EVERY_REPLICATE]
+    \\ conj_tac
+    THEN1 (irule EVERY2_APPEND_suff \\ simp [LIST_REL_EL_EQN, EL_REPLICATE])
+    \\ irule EVERY2_APPEND_suff \\ simp []
+    \\ metis_tac [v_rel_LIST_REL_subspt])
+  THEN1
+   (say "Exit"
+    \\ fs [known_def] \\ rpt (pairarg_tac \\ fs []) \\ rveq
+    \\ fs [evaluate_def, pair_case_eq]
+    \\ rename1 `evaluate (_, _, s0) = (r1, s1)`
+    \\ `r1 <> Rerr (Rabort Rtype_error)` by (rpt strip_tac \\ fs [])
+    \\ imp_res_tac unique_set_globals_subexps
+    \\ first_x_assum drule \\ rpt (disch_then drule \\ simp [])
+    \\ disch_then (qspec_then `xenv2` strip_assume_tac)
+    \\ Cases_on `r1` \\ gvs [])
+  THEN1
    (say "evaluate_app NIL"
     \\ fs [evaluate_def, v_rel_app_NONE] \\ rveq \\ fs [])
   THEN1
@@ -4485,6 +4713,9 @@ Proof
           THEN1 fs [state_rel_def, next_g_def]
           \\ fs [pair_case_eq]
           \\ rfs [SUB_SUB]
+          \\ drule block_exits_ok
+          \\ impl_tac THEN1 (strip_tac \\ fs [])
+          \\ strip_tac
           \\ first_x_assum drule
           \\ fs [exp_rel_def]
           \\ rename1 `known _ _ _ g0 = (_, g1)`
@@ -4525,7 +4756,8 @@ Proof
             THEN1 (irule EVERY2_APPEND_suff \\ simp []
                    \\ simp [LIST_REL_EL_EQN, EL_REPLICATE])
             \\ fs [result_case_eq])
-          \\ strip_tac \\ fs []
+          \\ strip_tac
+          \\ drule_all block_exits_rel_ok \\ strip_tac \\ fs []
           \\ fs [result_case_eq] \\ rveq \\ fs [] \\ rveq
           \\ imp_res_tac evaluate_SING \\ rveq \\ fs []
           \\ reverse (Cases_on `lopt1 = lopt2`)
@@ -4594,6 +4826,9 @@ Proof
         THEN1 (fs [state_rel_def, next_g_def])
         \\ fs [pair_case_eq]
         \\ rfs [SUB_SUB]
+        \\ drule block_exits_ok
+        \\ impl_tac THEN1 (strip_tac \\ fs [])
+        \\ strip_tac
         \\ first_x_assum drule
         \\ fs [exp_rel_def]
         \\ rename1 `known _ _ _ g0 = (_, g1)`
@@ -4657,7 +4892,8 @@ Proof
             \\ CASE_TAC
             \\ simp [LIST_REL_EL_EQN, EL_REPLICATE, clos_gen_noinline_eq])
           \\ fs [result_case_eq])
-        \\ strip_tac \\ fs []
+        \\ strip_tac
+        \\ drule_all block_exits_rel_ok \\ strip_tac \\ fs []
         \\ fs [result_case_eq] \\ rveq \\ fs [] \\ rveq
         \\ imp_res_tac evaluate_SING \\ rveq \\ fs []
         \\ reverse (Cases_on `lopt1 = lopt2`)
@@ -4755,6 +4991,9 @@ Proof
                              \\ fs [check_loc_def])
           \\ simp [Abbr `loc_is_ok`]
           \\ fs [pair_case_eq]
+          \\ drule block_exits_ok
+          \\ impl_tac THEN1 (strip_tac \\ fs [])
+          \\ strip_tac
           \\ first_x_assum drule
           \\ fs [exp_rel_def]
           \\ rename1 `known _ _ _ g0 = (_, g1)`
@@ -4788,6 +5027,7 @@ Proof
                      state_oracle_mglobals_disjoint_def, mglobals_disjoint_def]
                  \\ fs [result_case_eq] \\ metis_tac [EVERY2_APPEND_suff])
           \\ strip_tac
+          \\ drule_all block_exits_rel_ok \\ strip_tac \\ fs []
           \\ fs [result_case_eq] \\ rveq \\ fs []
           \\ imp_res_tac evaluate_SING \\ fs [] \\ rveq
           \\ simp [DROP_LENGTH_TOO_LONG])
@@ -4809,6 +5049,9 @@ Proof
                  \\ fs [check_loc_def, DROP_NIL])
           \\ simp [Abbr `loc_is_ok`]
           \\ fs [pair_case_eq]
+          \\ drule block_exits_ok
+          \\ impl_tac THEN1 (strip_tac \\ fs [])
+          \\ strip_tac
           \\ first_x_assum drule
           \\ qmatch_asmsub_abbrev_tac `f_rel _ aenvcase`
           \\ `f_rel c aenvcase (next_g s0) (EL i funs1) (EL i funs2)` by fs [LIST_REL_EL_EQN]
@@ -4865,6 +5108,7 @@ Proof
           \\ fs [next_g_def, state_oracle_mglobals_disjoint_def, mglobals_disjoint_def]
           \\ impl_tac THEN1 fs [result_case_eq]
           \\ strip_tac
+          \\ drule_all block_exits_rel_ok \\ strip_tac \\ fs []
           \\ fs [result_case_eq] \\ rveq \\ fs [] \\ rveq
           \\ imp_res_tac evaluate_SING \\ rveq \\ fs [] \\ rveq \\ fs []
           \\ fs [CONV_RULE (LHS_CONV SYM_CONV) REVERSE_EQ_NIL, DROP_NIL]
@@ -4918,6 +5162,7 @@ Proof
   \\ fs [state_rel_def]
   \\ Cases_on `res1` \\ fs []
   \\ Cases_on `e` \\ fs []
+  \\ imp_res_tac raised_rel_IMP_T \\ fs []
 QED
 
 Theorem code_locs_mk_Ticks[simp]:

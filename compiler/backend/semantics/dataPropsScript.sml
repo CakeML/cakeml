@@ -362,6 +362,22 @@ Proof
   \\ Cases_on `evaluate (c,s)` \\ full_simp_tac(srw_ss())[LET_DEF] \\ SRW_TAC [] []
 QED
 
+Theorem jump_exc_swap[local]:
+  s1.handler = s.handler ∧ s1.stack = s.stack ⇒
+  (∀env.
+     jump_exc (s1 with locals := env) =
+     OPTION_MAP (λr. s1 with <|locals := r.locals; stack := r.stack;
+                               handler := r.handler|>)
+       (jump_exc s)) ∧
+  (∀env xs.
+     jump_exc (s1 with <|locals := env; stack := xs|>) =
+     OPTION_MAP (λr. s1 with <|locals := r.locals; stack := r.stack;
+                               handler := r.handler|>)
+       (jump_exc (s with stack := xs)))
+Proof
+  rw [jump_exc_def] \\ every_case_tac \\ gvs []
+QED
+
 Theorem evaluate_stack_swap:
   !c ^s.
      case evaluate (c,s) of
@@ -370,13 +386,13 @@ Theorem evaluate_stack_swap:
               /\ (!xs. (LENGTH s.stack = LENGTH xs) ==>
                        evaluate (c,s with stack := xs) =
                          (SOME (Rerr(Rabort a)),s1))
-          | (SOME (Rerr (Rraise t)),s1) =>
+          | (SOME (Rerr (Rraise (Exn t))),s1) =>
                 (?s2. (jump_exc s = SOME s2) /\ (s2.locals = s1.locals) /\
                       (s2.stack = s1.stack)  /\ (s2.handler = s1.handler) /\
                       (!xs s7. (jump_exc (s with stack := xs) = SOME s7) /\
                                (LENGTH s.stack = LENGTH xs) ==>
                                (evaluate (c,s with stack := xs) =
-                                  (SOME (Rerr (Rraise t)),
+                                  (SOME (Rerr (Rraise (Exn t))),
                                    s1 with <| stack := s7.stack ;
                                               handler := s7.handler ;
                                               locals := s7.locals |>))))
@@ -386,6 +402,10 @@ Theorem evaluate_stack_swap:
                                   (res, s1 with stack := xs))
 Proof
   recInduct evaluate_ind \\ rpt strip_tac
+  >~ [`Join`]
+  >- suspend "Join"
+  >~ [`Exit`]
+  >- suspend "Exit"
   >- suspend "Skip"
   >- suspend "Move"
   >- suspend "Assign"
@@ -480,8 +500,8 @@ Resume evaluate_stack_swap[Force]:
   \\ Cases_on ‘evaluate (fc1,s1)’ \\ rename1 ‘evaluate (fc1,s1) = (r2,s2)’
   \\ Cases_on ‘r2’ \\ gvs [] \\ Cases_on ‘x’ \\ gvs []
   >- (Cases_on ‘LENGTH a = 1’ \\ gvs [pop_env_def, set_var_def])
-  \\ Cases_on ‘e’ \\ gvs [] \\ gvs [jump_exc_def, AllCaseEqs(), PULL_EXISTS, LASTN_ALT]
-  \\ Cases_on ‘a’ \\ gvs []
+  \\ reverse (Cases_on ‘e’) \\ gvs [] \\ Cases_on ‘a’ \\ gvs []
+  \\ gvs [jump_exc_def, AllCaseEqs(), PULL_EXISTS, LASTN_ALT]
 QED
 
 Resume evaluate_stack_swap[Call]:
@@ -514,8 +534,8 @@ Resume evaluate_stack_swap[Call]:
     \\ Cases_on ‘evaluate (fc1,s1)’ \\ rename1 ‘evaluate (fc1,s1) = (r2,s2)’
     \\ Cases_on ‘r2’ \\ gvs [] \\ Cases_on ‘x’ \\ gvs []
     >- (Cases_on ‘LENGTH a = LENGTH rp0’ \\ gvs [pop_env_def, set_vars_def])
-    \\ Cases_on ‘e’ \\ gvs [] \\ gvs [jump_exc_def, AllCaseEqs(), PULL_EXISTS, LASTN_ALT]
-    \\ Cases_on ‘a’ \\ gvs [])
+    \\ reverse (Cases_on ‘e’) \\ gvs [] \\ Cases_on ‘a’ \\ gvs []
+    \\ gvs [jump_exc_def, AllCaseEqs(), PULL_EXISTS, LASTN_ALT])
   \\ PairCases_on ‘x’
   \\ qabbrev_tac ‘s1 = call_env fc0 (push_env env T (dec_clock s))’
   \\ ‘s1.stack = Exc env s.handler :: s.stack ∧ s1.handler = LENGTH s.stack ∧
@@ -529,17 +549,50 @@ Resume evaluate_stack_swap[Call]:
   >- (Cases_on ‘LENGTH a = LENGTH rp0’ \\ gvs [pop_env_def, set_vars_def])
   \\ reverse (Cases_on ‘e’) \\ gvs []
   >- (Cases_on ‘a’ \\ gvs [])
+  \\ namedCases_on ‘a’ ["v", "k ws"] \\ gvs []
   \\ qpat_x_assum ‘jump_exc s1 = _’ mp_tac
   \\ simp [jump_exc_def, LASTN_ALT] \\ strip_tac \\ gvs []
   \\ ‘∀xs. LENGTH xs = LENGTH s2.stack ⇒
            evaluate (fc1, s1 with stack := HD s1.stack :: xs) =
-           (SOME (Rerr (Rraise a)), s2 with stack := xs)’ by
+           (SOME (Rerr (Rraise (Exn v))), s2 with stack := xs)’ by
     (rw []
      \\ qpat_x_assum ‘∀xs s7. _’ (qspecl_then [‘HD s1.stack :: xs’,
            ‘s1 with <|locals := s2.locals; stack := xs; handler := s2.handler|>’] mp_tac)
      \\ simp [jump_exc_def, LASTN_ALT, state_component_equality])
   \\ gvs [set_var_def] \\ rpt (TOP_CASE_TAC \\ gvs [])
   \\ gvs [jump_exc_def, AllCaseEqs(), PULL_EXISTS]
+QED
+
+Resume evaluate_stack_swap[Join]:
+  fs [evaluate_def]
+  \\ Cases_on `cut_env names0 s.locals` \\ gvs []
+  \\ rename1 `cut_env names0 s.locals = SOME env0`
+  \\ Cases_on `evaluate (c1,s with locals := env0)`
+  \\ rename1 `evaluate (c1,_) = (res1,s1)`
+  \\ `∀env. jump_exc (s with locals := env) = jump_exc s` by simp [jump_exc_def]
+  \\ `∀env xs. jump_exc (s with <|locals := env; stack := xs|>) =
+               jump_exc (s with stack := xs)`
+    by simp [jump_exc_def]
+  \\ fs []
+  \\ Cases_on `∃vs env1. res1 = SOME (Rerr (Rraise (ExitTo 0 vs))) ∧
+                         cut_env names1 s1.locals = SOME env1`
+  >- (
+    gvs []
+    \\ Cases_on `evaluate (c2,s1 with locals := env1)`
+    \\ rename1 `evaluate (c2,_) = (res2,s2)`
+    \\ drule_all jump_exc_swap \\ strip_tac
+    \\ Cases_on `cut_env names2 s2.locals` \\ Cases_on `res2` \\ gvs []
+    \\ rpt (TOP_CASE_TAC \\ gvs [])
+    \\ gvs [PULL_EXISTS]
+    \\ rpt strip_tac \\ first_x_assum drule_all \\ simp [])
+  \\ last_x_assum kall_tac
+  \\ rpt (TOP_CASE_TAC \\ gvs [])
+  \\ gvs [AllCaseEqs()]
+  \\ rpt strip_tac \\ first_x_assum drule_all \\ simp []
+QED
+
+Resume evaluate_stack_swap[Exit]:
+  simp [evaluate_def]
 QED
 
 Finalise evaluate_stack_swap;
@@ -549,7 +602,7 @@ Theorem evaluate_stack:
       case evaluate (c,s) of
       | (SOME (Rerr(Rabort Rtype_error)),s1) => T
       | (SOME (Rerr(Rabort _)),s1) => (s1.stack = [])
-      | (SOME (Rerr _),s1) =>
+      | (SOME (Rerr (Rraise (Exn _))),s1) =>
             (?s2. (jump_exc s = SOME s2) /\ (s2.locals = s1.locals) /\
                   (s2.stack = s1.stack) /\ (s2.handler = s1.handler))
       | (_,s1) => (s1.stack = s.stack) /\ (s1.handler = s.handler)
@@ -681,7 +734,8 @@ Theorem evaluate_locals:
       res <> SOME (Rerr(Rabort Rtype_error)) /\ (evaluate (c,s) = (res,s2)) /\
       locals_ok s.locals l ==>
       ?w. (evaluate (c, s with locals := l) =
-             (res,if res = NONE then s2 with locals := w else s2)) /\
+             (res,if res = NONE ∨ ∃k vs. res = SOME (Rerr (Rraise (ExitTo k vs)))
+                  then s2 with locals := w else s2)) /\
           locals_ok s2.locals w
 Proof
   recInduct evaluate_ind \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[evaluate_def]
@@ -695,6 +749,8 @@ Proof
   >- suspend "Seq"
   >- suspend "If"
   >- suspend "Force"
+  >- suspend "Join"
+  >- suspend "Exit"
   \\ suspend "Call"
 QED
 
@@ -832,6 +888,16 @@ Resume evaluate_locals[Call]:
          \\ fs[state_component_equality,dec_clock_def,call_env_def,push_env_def])
   \\ gvs []
   \\ qexists_tac ‘s2.locals’ \\ simp [with_same_locals, locals_ok_refl]
+QED
+
+Resume evaluate_locals[Join]:
+  Cases_on `cut_env names0 s.locals` \\ gvs []
+  \\ drule_all locals_ok_cut_env \\ strip_tac \\ gvs []
+  \\ qexists_tac `s2.locals` \\ simp [with_same_locals, locals_ok_refl]
+QED
+
+Resume evaluate_locals[Exit]:
+  gvs [] \\ simp [state_component_equality]
 QED
 
 Finalise evaluate_locals;
@@ -1016,6 +1082,10 @@ Theorem evaluate_add_clock:
     ∀ck. evaluate (exps,s1 with clock := s1.clock + ck) = (res, s2 with clock := s2.clock + ck)
 Proof
   recInduct evaluate_ind \\ rpt strip_tac
+  >~ [`Join`]
+  >- suspend "Join"
+  >~ [`Exit`]
+  >- suspend "Exit"
   >- suspend "Skip"
   >- suspend "Move"
   >- suspend "Assign"
@@ -1104,7 +1174,7 @@ Resume evaluate_add_clock[Call]:
     Cases_on ‘handler’ \\ gvs []
     \\ Cases_on ‘evaluate (fc1,call_env fc0 (dec_clock s))’
     \\ rename1 ‘evaluate (fc1,call_env fc0 (dec_clock s)) = (r2,t2)’
-    \\ Cases_on ‘r2’ \\ gvs [] \\ rw [] \\ gvs [])
+    \\ Cases_on ‘r2’ \\ gvs [] \\ rw [] \\ gvs [AllCaseEqs()])
   \\ PairCases_on ‘rp’ \\ gvs []
   \\ Cases_on ‘ALL_DISTINCT rp0’ \\ gvs []
   \\ Cases_on ‘cut_env rp1 s.locals’ \\ gvs []
@@ -1113,6 +1183,14 @@ Resume evaluate_add_clock[Call]:
   \\ Cases_on ‘evaluate (fc1,s1)’ \\ rename1 ‘evaluate (fc1,s1) = (r2,t2)’
   \\ Cases_on ‘r2 = SOME (Rerr (Rabort Rtimeout_error))’ \\ gvs []
   \\ rw [] \\ gvs [AllCaseEqs(), pop_env_def, set_vars_def, set_var_def]
+QED
+
+Resume evaluate_add_clock[Join]:
+  gvs [evaluate_def, AllCaseEqs(), PULL_EXISTS]
+QED
+
+Resume evaluate_add_clock[Exit]:
+  gvs [evaluate_def]
 QED
 
 Finalise evaluate_add_clock;
@@ -1154,6 +1232,10 @@ Theorem evaluate_io_events_mono:
     s1.ffi.io_events ≼ s2.ffi.io_events
 Proof
   recInduct evaluate_ind \\ rpt strip_tac
+  >~ [`Join`]
+  >- suspend "Join"
+  >~ [`Exit`]
+  >- suspend "Exit"
   >- suspend "Skip"
   >- suspend "Move"
   >- suspend "Assign"
@@ -1220,6 +1302,14 @@ Resume evaluate_io_events_mono[Call]:
   \\ metis_tac [IS_PREFIX_TRANS]
 QED
 
+Resume evaluate_io_events_mono[Join]:
+  gvs [evaluate_def, AllCaseEqs()] \\ metis_tac [IS_PREFIX_TRANS]
+QED
+
+Resume evaluate_io_events_mono[Exit]:
+  gvs [evaluate_def]
+QED
+
 Finalise evaluate_io_events_mono;
 
 Theorem with_clock_ffi:
@@ -1234,6 +1324,10 @@ Theorem evaluate_add_clock_io_events_mono:
     (SND(evaluate(exps,s with clock := s.clock + extra))).ffi.io_events
 Proof
   recInduct evaluate_ind \\ rpt strip_tac
+  >~ [`Join`]
+  >- suspend "Join"
+  >~ [`Exit`]
+  >- suspend "Exit"
   >- suspend "Skip"
   >- suspend "Move"
   >- suspend "Assign"
@@ -1398,6 +1492,37 @@ Resume evaluate_add_clock_io_events_mono[Call]:
   \\ rpt (TOP_CASE_TAC \\ gvs [pop_env_with_const, set_var_with_const])
 QED
 
+Resume evaluate_add_clock_io_events_mono[Join]:
+  fs [evaluate_def]
+  \\ Cases_on `cut_env names0 s.locals` \\ fs []
+  \\ rename1 `cut_env names0 s.locals = SOME env0`
+  \\ Cases_on `evaluate (c1,s with locals := env0)`
+  \\ rename1 `evaluate (c1,_) = (res1,s1)`
+  \\ reverse (Cases_on `res1 = SOME (Rerr (Rabort Rtimeout_error))`) \\ fs []
+  >- (
+    drule evaluate_add_clock \\ simp [] \\ disch_then kall_tac
+    \\ Cases_on `∃vs env1. res1 = SOME (Rerr (Rraise (ExitTo 0 vs))) ∧
+                           cut_env names1 s1.locals = SOME env1`
+    \\ gvs []
+    >- (
+      rpt (first_x_assum (qspec_then `extra` mp_tac)) \\ simp []
+      \\ Cases_on `evaluate (c2,s1 with locals := env1)`
+      \\ Cases_on `evaluate (c2,s1 with <|locals := env1; clock := extra + s1.clock|>)`
+      \\ fs [] \\ rpt (TOP_CASE_TAC \\ fs []))
+    \\ rpt (TOP_CASE_TAC \\ fs []))
+  \\ last_x_assum (qspec_then `extra` mp_tac)
+  \\ Cases_on `evaluate (c1,s with <|locals := env0; clock := extra + s.clock|>)`
+  \\ rename1 `evaluate (c1,s with <|locals := env0; clock := _|>) = (res3,s3)`
+  \\ fs [] \\ strip_tac
+  \\ irule IS_PREFIX_TRANS \\ first_x_assum $ irule_at Any
+  \\ rpt (TOP_CASE_TAC \\ fs [])
+  \\ imp_res_tac evaluate_io_events_mono \\ fs []
+QED
+
+Resume evaluate_add_clock_io_events_mono[Exit]:
+  simp [evaluate_def]
+QED
+
 Finalise evaluate_add_clock_io_events_mono;
 
 Theorem semantics_Div_IMP_LPREFIX:
@@ -1451,6 +1576,7 @@ Definition get_code_labels_def[simp]:
   (get_code_labels (Seq p1 p2) = get_code_labels p1 ∪ get_code_labels p2) ∧
   (get_code_labels (If _ p1 p2) = get_code_labels p1 ∪ get_code_labels p2) ∧
   (get_code_labels (Assign _ op _ _) = closLang$assign_get_code_label op) ∧
+  (get_code_labels (Join _ p1 _ p2 _) = get_code_labels p1 ∪ get_code_labels p2) ∧
   (get_code_labels _ = {})
 End
 

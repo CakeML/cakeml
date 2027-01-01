@@ -5,6 +5,7 @@ Theory closSem
 Ancestors
   closLang flatLang
   semanticPrimitivesProps (* for opw_lookup_def and others *)
+  raised
   backendProps[qualified]
 Libs
   preamble
@@ -127,7 +128,7 @@ Definition Unit_def:
 End
 
 Overload Error[local] =
-  ``(Rerr(Rabort Rtype_error)):(closSem$v#(('c,'ffi) closSem$state), closSem$v)result``
+  ``(Rerr(Rabort Rtype_error)):(closSem$v#(('c,'ffi) closSem$state), closSem$v raised)result``
 
 Definition v_to_mlstring_def:
   v_to_mlstring lv =
@@ -167,7 +168,7 @@ Definition do_install_def:
                           if s.clock = 0
                           then (Rerr(Rabort Rtimeout_error),s')
                           else (Rval exps, s'))
-                      else ((Rerr(Rabort Rtype_error):(closLang$exp list,v)result),s)
+                      else ((Rerr(Rabort Rtype_error):(closLang$exp list,v raised)result),s)
                   | _ => (Rerr(Rabort Rtype_error),s))
                   else (Rerr(Rabort Rtype_error),s))
             | _ => (Rerr(Rabort Rtype_error),s))
@@ -834,6 +835,9 @@ Definition exp_alt_size_def[simp]:
     (option_size (list_size (λx. x)) a2 + (exp1_alt_size a3 + exp_alt_size a4)))) ∧
   exp_alt_size (Op a0 a1 a2) = 1 + (tra_size a0 + (op_size a1 + exp3_alt_size a2))
     + (if a1 = ThunkOp ForceThunk then 100 else 0) ∧
+  exp_alt_size (Join a0 a1 a2 a3) =
+  1 + (tra_size a0 + (a1 + (exp_alt_size a2 + exp_alt_size a3))) ∧
+  exp_alt_size (Exit a0 a1 a2) = 1 + (tra_size a0 + (a1 + exp3_alt_size a2)) ∧
   exp1_alt_size [] = 0 ∧
   exp1_alt_size (a0::a1) = 1 + (exp2_alt_size a0 + exp1_alt_size a1) ∧
   exp2_alt_size (a0,a1) = 1 + (a0 + exp_alt_size a1) ∧ exp3_alt_size [] = 0 ∧
@@ -844,6 +848,46 @@ Theorem exp3_alt_size[local,simp]:
   exp3_alt_size xs = list_size exp_alt_size xs
 Proof
   Induct_on `xs` \\ simp []
+QED
+
+(* Exits must not escape function bodies; this is the counterpart of
+   raised$stop_exits for languages that return the result before the state. *)
+Definition block_exits_def[simp]:
+  block_exits (Rval x,s) = (Rval x,s) ∧
+  block_exits (Rerr (Rabort a),s) = (Rerr (Rabort a),s) ∧
+  block_exits (Rerr (Rraise (Exn v)),s) = (Rerr (Rraise (Exn v)),s) ∧
+  block_exits (Rerr (Rraise (ExitTo n vs)),s) = (Rerr (Rabort Rtype_error),s)
+End
+
+Theorem SND_block_exits[simp]:
+  SND (block_exits x) = SND x
+Proof
+  PairCases_on ‘x’ \\ Cases_on ‘x0’ \\ simp []
+  \\ Cases_on ‘e’ \\ simp [] \\ Cases_on ‘a’ \\ simp []
+QED
+
+Theorem block_exits_cases:
+  block_exits x = (r,s) ⇔
+    x = (r,s) ∧ (∀n vs. r ≠ Rerr (Rraise (ExitTo n vs))) ∨
+    ∃n vs. x = (Rerr (Rraise (ExitTo n vs)),s) ∧ r = Rerr (Rabort Rtype_error)
+Proof
+  PairCases_on ‘x’ \\ Cases_on ‘x0’
+  >- (simp [] \\ eq_tac \\ rw [] \\ simp [])
+  \\ Cases_on ‘e’
+  >- (Cases_on ‘a’ \\ simp [] \\ eq_tac \\ rw [] \\ simp [])
+  \\ simp [] \\ eq_tac \\ rw [] \\ simp []
+QED
+
+Theorem block_exits_eq[simp]:
+  (block_exits x = (Rval y,s) ⇔ x = (Rval y,s)) ∧
+  (block_exits x = (Rerr (Rraise (Exn v)),s) ⇔ x = (Rerr (Rraise (Exn v)),s)) ∧
+  (block_exits x = (Rerr (Rabort Rtimeout_error),s) ⇔
+   x = (Rerr (Rabort Rtimeout_error),s)) ∧
+  (block_exits x = (Rerr (Rabort (Rffi_error f)),s) ⇔
+   x = (Rerr (Rabort (Rffi_error f)),s)) ∧
+  block_exits x ≠ (Rerr (Rraise (ExitTo n vs)),s)
+Proof
+  simp [block_exits_cases]
 QED
 
 Definition evaluate_def[nocompute]:
@@ -870,11 +914,12 @@ Definition evaluate_def[nocompute]:
      | res => res) /\
   (evaluate ([Raise _ x1],env,s) =
      case evaluate ([x1],env,s) of
-     | (Rval vs,s) => (Rerr(Rraise (HD vs)),s)
+     | (Rval vs,s) => (Rerr(Rraise (Exn (HD vs))),s)
      | res => res) /\
   (evaluate ([Handle _ x1 x2],env,s1) =
      case fix_clock s1 (evaluate ([x1],env,s1)) of
-     | (Rerr(Rraise v),s) => evaluate ([x2],v::env,s)
+     | (Rerr(Rraise (Exn v)),s) => evaluate ([x2],v::env,s)
+     | (Rerr(Rraise (ExitTo _ _)),s) => (Rerr(Rabort Rtype_error),s)
      | res => res) /\
   (evaluate ([Op _ op xs],env,s) =
      case fix_clock s (evaluate (xs,env,s)) of
@@ -882,7 +927,7 @@ Definition evaluate_def[nocompute]:
        if op = Install then
        (case do_install (REVERSE vs) s of
         | (Rval es,s) =>
-            (case evaluate (es,[],s) of
+            (case block_exits (evaluate (es,[],s)) of
              | (Rval vs,s) => (Rval [LAST vs],s)
              | res => res)
         | (Rerr err,s) => (Rerr err,s))
@@ -947,7 +992,18 @@ Definition evaluate_def[nocompute]:
           | NONE => (Rerr(Rabort Rtype_error),s)
           | SOME (args,exp) =>
               if (s.clock < ticks+1) then (Rerr(Rabort Rtimeout_error),s with clock := 0) else
-                  evaluate ([exp],args,dec_clock (ticks+1) s))
+                  block_exits (evaluate ([exp],args,dec_clock (ticks+1) s)))
+     | res => res) ∧
+  (evaluate ([Join _ n rhs body],env,s1) =
+     case fix_clock s1 (evaluate ([body],env,s1)) of
+     | (Rerr(Rraise (ExitTo k vs)),s) =>
+         if k ≠ 0 then (Rerr(Rraise (ExitTo (k-1) vs)),s)
+         else if LENGTH vs = n then evaluate ([rhs],vs ++ env,s)
+         else (Rerr(Rabort Rtype_error),s)
+     | res => res) ∧
+  (evaluate ([Exit _ n xs],env,s) =
+     case evaluate (xs,env,s) of
+     | (Rval vs,s) => (Rerr(Rraise (ExitTo n vs)),s)
      | res => res) ∧
   (evaluate_app loc_opt f [] s = (Rval [f], s)) ∧
   (evaluate_app loc_opt f args s =
@@ -962,7 +1018,7 @@ Definition evaluate_def[nocompute]:
          then (Rerr(Rabort Rtimeout_error),s with clock := 0)
          else
              case fix_clock (dec_clock (LENGTH args - LENGTH rest_args) s)
-                    (evaluate ([exp],env,dec_clock (LENGTH args - LENGTH rest_args) s)) of
+                    (block_exits (evaluate ([exp],env,dec_clock (LENGTH args - LENGTH rest_args) s))) of
            | (Rval [v], s1) =>
                evaluate_app loc_opt v rest_args s1
            | res => res)
@@ -1011,6 +1067,7 @@ Proof
   \\ POP_ASSUM MP_TAC \\ ONCE_REWRITE_TAC [evaluate_def]
   \\ FULL_SIMP_TAC std_ss [LET_THM] \\ BasicProvers.EVERY_CASE_TAC
   \\ REPEAT STRIP_TAC \\ SRW_TAC [] []
+  \\ FULL_SIMP_TAC (srw_ss()) [block_exits_cases] \\ SRW_TAC [] []
   \\ RES_TAC \\ IMP_RES_TAC fix_clock_IMP
   \\ FULL_SIMP_TAC std_ss [PULL_FORALL] \\ RES_TAC
   \\ IMP_RES_TAC fix_clock_IMP
@@ -1038,11 +1095,20 @@ QED
 
 (* Finally, we remove fix_clock from the induction and definition theorems. *)
 
+Theorem fix_clock_block_exits[local]:
+  fix_clock s (block_exits (evaluate (xs,env,s))) =
+  block_exits (evaluate (xs,env,s))
+Proof
+  Cases_on ‘block_exits (evaluate (xs,env,s))’ \\ fs [block_exits_cases]
+  \\ imp_res_tac evaluate_clock
+  \\ fs [fix_clock_def,MIN_DEF,theorem "state_component_equality"]
+QED
+
 Theorem evaluate_def[compute,allow_rebind] =
-  REWRITE_RULE [fix_clock_evaluate] evaluate_def;
+  REWRITE_RULE [fix_clock_evaluate,fix_clock_block_exits] evaluate_def;
 
 Theorem evaluate_ind[allow_rebind] =
-  REWRITE_RULE [fix_clock_evaluate] evaluate_ind;
+  REWRITE_RULE [fix_clock_evaluate,fix_clock_block_exits] evaluate_ind;
 
 (* observational semantics *)
 
@@ -1060,8 +1126,8 @@ Definition initial_state_def:
   |>
 End
 
-Definition semantics_def:
-  semantics ffi ma code co cc pe es =
+Definition semantics_body_def:
+  semantics_body ffi ma code co cc pe es =
     let st = initial_state ffi ma code co cc pe in
       if ∃k. FST (evaluate (es,[],st k)) = Rerr (Rabort Rtype_error)
         then Fail
@@ -1080,4 +1146,13 @@ Definition semantics_def:
            (build_lprefix_lub
              (IMAGE (λk. fromList
                 (SND (evaluate (es,[],st k))).ffi.io_events) UNIV))
+End
+
+(* an exit that is not caught by a Join within the program is an error *)
+Definition semantics_def:
+  semantics ffi ma code co cc pe es =
+    if ∃k n vs. FST (evaluate (es,[],initial_state ffi ma code co cc pe k)) =
+                Rerr (Rraise (ExitTo n vs))
+    then Fail
+    else semantics_body ffi ma code co cc pe es
 End

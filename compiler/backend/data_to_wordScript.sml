@@ -980,7 +980,7 @@ Definition Equal_code_def:
           If Lower 8 (Reg 6) (Assign 10 (Var 8)) Skip;
           Assign 20 (Op Add [Var 20; Const bytes]);
           Assign 40 (Op Add [Var 40; Const bytes]);
-          Loop byte_names
+          Loop (SOME byte_names)
             (If Equal 10 (Imm bytes) (cmp Lower 6 8)
               (list_Seq [
                 Inst (Mem Load8 1 (Addr 20 0));
@@ -988,7 +988,8 @@ Definition Equal_code_def:
                 If Equal 1 (Reg 3) Skip (cmp Lower 1 3);
                 Assign 20 (Op Add [Var 20; Const 1]);
                 Assign 40 (Op Add [Var 40; Const 1]);
-                Assign 10 (Op Sub [Var 10; Const 1])])) byte_names]) Skip;
+                Assign 10 (Op Sub [Var 10; Const 1]);
+                Continue 0])) byte_names]) Skip;
       Assign 1 (Op And [Var 21; Const (tag_mask c)]);
       If Equal 1 (Imm (&(4 * word64_tag)))
         (list_Seq [
@@ -1158,13 +1159,14 @@ Definition ScanByte_step_def:
        If (if neq then NotEqual else Equal) 1 (Reg 2) (Return 0 [8]) Skip;
        Assign 4 (Op Add [Var 4; Const 1]);
        Assign 6 (Op Sub [Var 6; Const 1]);
-       Assign 8 (Op Add [Var 8; Const 2])] :wordLang$prog
+       Assign 8 (Op Add [Var 8; Const 2]);
+       Continue 0] :wordLang$prog
 End
 
 Definition ScanByte_tail_code_def:
   ScanByte_tail_code neq =
     let names = fromAList [(0,());(2,());(4,());(6,());(8,())] in
-    Loop names
+    Loop (SOME names)
       (If Equal 6 (Imm 0) (Return 0 [8]) (ScanByte_step neq)) names
       :wordLang$prog
 End
@@ -1184,13 +1186,14 @@ Definition ScanByte_word_body_def:
                If NotTest 3 (Imm (128 * ones)) (Break 0) Skip]);
          Assign 4 (Op Add [Var 4; Const (&bytes)]);
          Assign 6 (Op Sub [Var 6; Const (&bytes)]);
-         Assign 8 (Op Add [Var 8; Const (2 * &bytes)])]) :wordLang$prog
+         Assign 8 (Op Add [Var 8; Const (2 * &bytes)]);
+         Continue 0]) :wordLang$prog
 End
 
 Definition ScanByte_bulk_def:
   ScanByte_bulk c neq =
     let names = fromAList [(0,());(2,());(4,());(6,());(8,())] in
-    Seq (Loop (insert 10 () names) (ScanByte_word_body c neq) names)
+    Seq (Loop (SOME (insert 10 () names)) (ScanByte_word_body c neq) names)
       (ScanByte_tail_code neq) :wordLang$prog
 End
 
@@ -1200,7 +1203,7 @@ Definition ScanByte_code_def:
     let names = fromAList [(0,());(2,());(4,());(6,());(8,())] in
     list_Seq
       [(* Scan the unaligned prefix. *)
-       Loop names
+       Loop (SOME names)
          (If Equal 6 (Imm 0) (Return 0 [8])
            (If Test 4 (Imm (&bytes - 1)) (Break 0) (ScanByte_step neq)))
          names;
@@ -3297,7 +3300,7 @@ Definition force_thunk_def:
 End
 
 Definition comp_def:
-  comp c (secn:num) (l:num) (err:mlstring option) (p:dataLang$prog) =
+  comp c (secn:num) (l:num) (err:mlstring option) (js:num list) (p:dataLang$prog) =
     case p of
     | Skip => (Skip:wordLang$prog,l,err)
     | Tick => (Tick,l,err)
@@ -3305,12 +3308,12 @@ Definition comp_def:
     | Return ns => (Return 0 (MAP adjust_var ns),l,err)
     | Move n1 n2 => (Move 0 [(adjust_var n1 ,adjust_var n2)],l,err)
     | Seq p1 p2 =>
-        let (q1,l1,err1) = comp c secn l err p1 in
-        let (q2,l2,err2) = comp c secn l1 err1 p2 in
+        let (q1,l1,err1) = comp c secn l err js p1 in
+        let (q2,l2,err2) = comp c secn l1 err1 js p2 in
           (Seq q1 q2,l2,err2)
     | If n p1 p2 =>
-        let (q1,l1,err1) = comp c secn l err p1 in
-        let (q2,l2,err2) = comp c secn l1 err1 p2 in
+        let (q1,l1,err1) = comp c secn l err js p1 in
+        let (q2,l2,err2) = comp c secn l1 err1 js p2 in
           (If Equal (adjust_var n) (Imm 2) q1 q2,l2,err2)
     | MakeSpace n names =>
         let k = arch_bytes c.arch_width in
@@ -3323,6 +3326,17 @@ Definition comp_def:
                             SilentFFI c 3 (adjust_sets names)])
                 Skip),l,err)
     | Assign dest op args names => assign c secn l err dest op args names
+    | Exit k => (Break (any_el k js 0),l,err)
+    | Join names0 p1 names1 p2 names2 =>
+        (* neither loop is ever repeated: body jumps to p2 by leaving the inner
+           loop; js maps each enclosing Join to the number of loops to leave *)
+        let (q1,l1,err1) = comp c secn l err (0 :: MAP (λk. k+2) js) p1 in
+        let (q2,l2,err2) = comp c secn l1 err1 (MAP (λk. k+1) js) p2 in
+          (Loop NONE
+             (Seq (Loop NONE (Seq q1 (Break 1))
+                        (insert 0 () (adjust_set names1)))
+                  q2)
+             (insert 0 () (adjust_set names2)),l2,err2)
     | Force ret loc v => force_thunk c secn l err ret loc v
     | Call ret target args handler =>
         case ret of
@@ -3332,13 +3346,13 @@ Definition comp_def:
               case handler of
               | NONE => (Call ret target (MAP adjust_var args) NONE, l+1, err)
               | SOME (n,p) =>
-                  let (q1,l1,err1) = comp c secn (l+2) err p in
+                  let (q1,l1,err1) = comp c secn (l+2) err js p in
                   let handler = SOME (adjust_var n, q1, secn, l+1) in
                     (Call ret target (MAP adjust_var args) handler, l1, err1)
 End
 
 Definition compile_part_def:
-  compile_part c (n,arg_count,p,md) = (n,arg_count+1n,FST (comp c n 2 NONE p),md)
+  compile_part c (n,arg_count,p,md) = (n,arg_count+1n,FST (comp c n 2 NONE [] p),md)
 End
 
 Definition in_function_def:
@@ -3350,7 +3364,7 @@ End
 Definition compile_parts_def:
   compile_parts c [] = ([],NONE) ∧
   compile_parts c ((n,arg_count,p,md)::ps) =
-    let (q,_,err) = comp c n 2 NONE p in
+    let (q,_,err) = comp c n 2 NONE [] p in
     let (qs,errs) = compile_parts c ps in
       ((n,arg_count+1n,q,md)::qs,
        case err of

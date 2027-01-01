@@ -657,7 +657,7 @@ Resume compile_single_correct[Loop]:
   TOP_CASE_TAC >> simp[]
   >- (
     (* SOME case: cut_state succeeds *)
-    rename1`cut_state (names,LN) st = SOME stt` >>
+    rename1`cut_loop names st = SOME stt` >>
     `stt.code = st.code ∧ stt.compile = st.compile ∧
      stt.compile_oracle = st.compile_oracle ∧ stt.gc_fun = st.gc_fun ∧
      stt.clock = st.clock ∧ stt.termdep = st.termdep ∧
@@ -678,6 +678,8 @@ Resume compile_single_correct[Loop]:
       (qpat_x_assum `rst1 = _` SUBST1_TAC >> simp[]) >>
     Cases_on `cont_loop res` >> fs[]
     >- (
+      Cases_on `names = NONE`
+      >- (qexists_tac `perm'` >> simp[]) >>
       Cases_on `rst1.clock = 0` >> fs[]
       >- (
         qexists_tac`perm'` >>
@@ -727,7 +729,7 @@ Resume compile_single_correct[Loop]:
       simp[dec_clock_def] >> strip_tac >>
       qpat_x_assum `rst1' = _` SUBST1_TAC >>
       simp[]) >>
-    Cases_on `res = SOME (Break 0)` >> fs[]
+    Cases_on `break_loop res` >> fs[]
     >- (
       qexists_tac `perm'` >>
       qpat_x_assum `evaluate (body, stt with permute := perm') = _` (fn th => simp[th]) >>
@@ -1347,14 +1349,13 @@ Resume no_install_no_alloc_compile_single_correct[ni_Loop]:
   fs[evaluate_def] >>
   TOP_CASE_TAC >> simp[]
   >- (
-    rename1`cut_state (names,LN) st = SOME stt` >>
+    rename1`cut_loop names st = SOME stt` >>
     `stt.code = st.code ∧ stt.gc_fun = st.gc_fun ∧
      stt.clock = st.clock ∧ stt.termdep = st.termdep ∧
      stt.permute = st.permute ∧ stt.compile = st.compile ∧
      stt.compile_oracle = st.compile_oracle` by
       (imp_res_tac cut_state_const >> fs[]) >>
-    `cut_state (names,LN) (st with code := l) = SOME (stt with code := l)` by (
-      fs[cut_state_def] >> every_case_tac >> fs[state_component_equality]) >>
+    `cut_loop names (st with code := l) = SOME (stt with code := l)` by simp[] >>
     simp[] >>
     `no_install body ∧ no_alloc body` by
       (gs[no_install_subprogs_def, no_alloc_subprogs_def, not_created_subprogs_def]) >>
@@ -1372,6 +1373,8 @@ Resume no_install_no_alloc_compile_single_correct[ni_Loop]:
       (qpat_x_assum `rst1 = _` SUBST1_TAC >> simp[]) >>
     Cases_on `cont_loop res` >> fs[]
     >- (
+      Cases_on `names = NONE`
+      >- (qexists_tac `perm'` >> simp[]) >>
       Cases_on `rst1.clock = 0` >> fs[]
       >- (
         qexists_tac`perm'` >>
@@ -1420,7 +1423,7 @@ Resume no_install_no_alloc_compile_single_correct[ni_Loop]:
       simp[dec_clock_def] >> strip_tac >>
       qpat_x_assum `rst1' = _` SUBST1_TAC >>
       simp[]) >>
-    Cases_on `res = SOME (Break 0)` >> fs[]
+    Cases_on `break_loop res` >> fs[]
     >- (
       qexists_tac `perm'` >>
       qpat_x_assum `evaluate (body, stt with permute := perm') = _` (fn th => simp[th]) >>

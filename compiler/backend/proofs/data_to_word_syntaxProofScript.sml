@@ -136,9 +136,9 @@ Proof
 QED
 
 Theorem data_to_word_lab_pres_lem:
-  ∀c n l err p.
+  ∀c n l err js p.
     l ≠ 0 ⇒
-    let (cp,l',err') = comp c n l err p in
+    let (cp,l',err') = comp c n l err js p in
     l ≤ l' ∧
     EVERY (λ(l1,l2). l1 = n ∧ l ≤ l2 ∧ l2 < l') (extract_labels cp) ∧
     ALL_DISTINCT (extract_labels cp)
@@ -292,8 +292,8 @@ Proof
 QED
 
 Theorem comp_no_share_inst:
-  !c secn l err prog prog' l' err'.
-  data_to_word$comp c secn l err prog = (prog',l',err') ==>
+  !c secn l err js prog prog' l' err'.
+  data_to_word$comp c secn l err js prog = (prog',l',err') ==>
   no_share_inst prog'
 Proof
   ho_match_mp_tac comp_ind >>
@@ -310,6 +310,8 @@ Proof
   >- suspend "Return"
   >- suspend "Tick"
   >- suspend "Force"
+  >- suspend "Join"
+  >- suspend "Exit"
 QED
 
 Resume comp_no_share_inst[Skip]:
@@ -383,6 +385,17 @@ Resume comp_no_share_inst[Force]:
   \\ gvs [no_share_inst_def]
   \\ CASE_TAC \\ gvs [no_share_inst_def, list_Seq_no_share_inst]
   \\ CASE_TAC \\ gvs [no_share_inst_def]
+QED
+
+Resume comp_no_share_inst[Join]:
+  qpat_x_assum `comp _ _ _ _ _ (Join _ _ _ _ _) = _` mp_tac >>
+  simp[Once comp_def] >>
+  rpt (pairarg_tac >> gvs[]) >>
+  strip_tac >> gvs[no_share_inst_def]
+QED
+
+Resume comp_no_share_inst[Exit]:
+  gvs[comp_def,no_share_inst_def]
 QED
 
 Finalise comp_no_share_inst;
@@ -467,7 +480,7 @@ Proof
     >>
       fs[MEM_MAP,MEM_EL,EXISTS_PROD]>>rw[]>>fs[compile_part_def]>>
       qmatch_goalsub_abbrev_tac `comp data_conf2` >>
-      Q.SPECL_THEN [`data_conf2`,`p_1`,`2n`,`NONE`,`p_1''`]assume_tac
+      Q.SPECL_THEN [`data_conf2`,`p_1`,`2n`,`NONE`,`[]`,`p_1''`]assume_tac
         data_to_word_lab_pres_lem>>
       fs[]>>pairarg_tac>>fs[EVERY_EL,PULL_EXISTS]>>
       rw[]>>res_tac>>
@@ -642,7 +655,7 @@ inst_ok_less_def
 *)
 
 Theorem comp_no_inst:
-    ∀c n m err p.
+    ∀c n m err js p.
   isa_bits ac = dimindex (:'a) ∧
   arch_width_bits c.arch_width = isa_bits ac ∧
   ((c.has_longdiv ⇒ (ac.ISA = x86_64)) ∧
@@ -652,7 +665,7 @@ Theorem comp_no_inst:
    (c.has_fp_ops ⇒ 1 < ac.fp_reg_count) ∧
    (c.has_fp_tern ==> 2 < ac.fp_reg_count /\ ac.ISA = ARMv7)) /\
   addr_offset_ok ac 0 /\ (∀w. -8 ≤ w ∧ w ≤ 8 ⇒ byte_offset_ok ac w) ⇒
-  every_inst (inst_ok_less ac) (FST(comp c n m err p) :wordLang$prog)
+  every_inst (inst_ok_less ac) (FST(comp c n m err js p) :wordLang$prog)
 Proof
   ho_match_mp_tac comp_ind>>Cases_on`p`>>rw[]>>
   simp[Once comp_def,every_inst_def,force_thunk_def]>>
@@ -864,8 +877,8 @@ Proof
 QED
 
 Theorem data_to_word_comp_code_labels[local]:
-  ∀c secn l err p.
-  word_get_code_labels ((FST (comp c secn l err p)):wordLang$prog) SUBSET
+  ∀c secn l err js p.
+  word_get_code_labels ((FST (comp c secn l err js p)):wordLang$prog) SUBSET
   data_get_code_labels p ∪ set(MAP FST (stubs c : (num # num # wordLang$prog) list))
 Proof
   ho_match_mp_tac comp_ind>>
@@ -891,7 +904,9 @@ Proof
   >~ [‘force_thunk’] >- (
     gvs [force_thunk_def]
     \\ every_case_tac \\ gvs [SUBSET_DEF]
-    \\ EVAL_TAC \\ rpt strip_tac \\ disj1_tac \\ gvs []) >>
+    \\ EVAL_TAC \\ rpt strip_tac \\ disj1_tac \\ gvs [])
+  >~ [‘word_get_code_labels _ ⊆ _ ∧ word_get_code_labels _ ⊆ _’]
+  >- (fs[SUBSET_DEF]>>metis_tac[]) >>
   EVAL_TAC>>rw[]>>fs[]
 QED
 
@@ -936,8 +951,8 @@ Proof
 QED
 
 Theorem data_to_word_comp_good_handlers[local]:
-  ∀c secn l err p.
-  word_good_handlers secn ((FST (comp c secn l err p)):wordLang$prog)
+  ∀c secn l err js p.
+  word_good_handlers secn ((FST (comp c secn l err js p)):wordLang$prog)
 Proof
   ho_match_mp_tac comp_ind>>
   rw[]>>Cases_on`p`>>fs[]>>

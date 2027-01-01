@@ -8111,7 +8111,7 @@ Resume comp_correct[Loop]:
   fs[comp_def] \\ pairarg_tac \\ fs[] \\ rveq \\
   qpat_x_assum `evaluate (Loop _ _ _, _) = _` mp_tac \\
   simp[Once wordSemTheory.evaluate_def] \\
-  Cases_on `cut_state (names,LN) s` \\ fs[] \\
+  Cases_on `cut_loop names s` \\ fs[] \\
   Cases_on `evaluate (c,x)` \\ fs[] \\
   strip_tac \\
   `q ≠ SOME Error` by (
@@ -8123,7 +8123,8 @@ Resume comp_correct[Loop]:
     [`k`,`f`,`f'`,`t`,`bs`,`n`,`bs'`,`n'`,`q1`,`lens`] mp_tac) \\
   impl_tac
   >- (
-    conj_tac >- (drule_all state_rel_cut_state \\ simp[]) \\
+    conj_tac >- (Cases_on `names` \\ gvs[wordSemTheory.cut_loop_def] \\
+                 drule_all state_rel_cut_state \\ simp[]) \\
     fs[wordConvsTheory.post_alloc_conventions_def,
        wordConvsTheory.call_arg_convention_def,
        wordConvsTheory.flat_exp_conventions_def,
@@ -8153,13 +8154,14 @@ Resume comp_correct[Loop]:
       qpat_x_assum `_ = (res, s1)` mp_tac \\
       Cases_on `cont_loop q` \\ fs[]
       >- (
+        Cases_on `names = NONE` >- (strip_tac \\ gvs[]) \\ fs[] \\
         Cases_on `r.clock = 0` \\ fs[]
         >- (strip_tac \\ rveq \\ fs[wordSemTheory.flush_state_def]) \\
         simp[wordSemTheory.STOP_def] \\ strip_tac \\
         imp_res_tac wordPropsTheory.evaluate_io_events_mono \\
         imp_res_tac wordPropsTheory.evaluate_stack_limit_stack_max \\
         fs[wordSemTheory.dec_clock_def]) \\
-      Cases_on `q = SOME (Break 0)` \\ fs[]
+      Cases_on `break_loop q` \\ fs[]
       >- (every_case_tac \\ strip_tac \\ rveq \\ fs[] \\
           fs[wordSemTheory.cut_state_def, AllCaseEqs()] \\ rveq \\ fs[]) \\
       strip_tac \\ rveq \\ fs[]) \\
@@ -8170,7 +8172,7 @@ Resume comp_correct[Loop]:
      branch gives us state_rel-like facts about r and t1_b per q. *)
   Cases_on `cont_loop q` \\ fs[]
   >- (
-    (* cont_loop q: either q = NONE or q = SOME (Continue 0) *)
+    `names ≠ NONE` by (strip_tac \\ gvs[]) \\ fs[] \\
     Cases_on `r.clock = 0` \\ fs[]
     >- (
       (* TimeOut: s1 = flush_state T r, res = SOME TimeOut *)
@@ -8233,7 +8235,7 @@ Resume comp_correct[Loop]:
     `evaluate (q1, t with clock := ck + ck' + t.clock) =
      (res_b, t1_b with clock := t1_b.clock + ck')` by fs[] \\
     `x.handler = s.handler` by
-      (fs[wordSemTheory.cut_state_def, AllCaseEqs()] \\ rveq \\ fs[]) \\
+      (imp_res_tac wordPropsTheory.cut_state_const \\ fs[]) \\
     `r.handler = s.handler` by
       (drule_all evaluate_cont_loop_handler \\ fs[]) \\
     simp[wordSemTheory.STOP_def, stackSemTheory.STOP_def,
@@ -8244,20 +8246,23 @@ Resume comp_correct[Loop]:
     >- (qpat_x_assum `evaluate (Loop q1,_) = _` mp_tac \\
         simp[stackSemTheory.dec_clock_def]) \\
     fs[]) \\
-  reverse (Cases_on `q = SOME (Break 0)`) \\ fs[]
+  reverse (Cases_on `break_loop q`) \\ fs[]
   >- (
     (* passthrough: s1 = r, stack exit_loop matches *)
     qexists_tac `ck` \\
     `x.handler = s.handler` by
-      (fs[wordSemTheory.cut_state_def, AllCaseEqs()] \\ rveq \\ fs[]) \\
+      (imp_res_tac wordPropsTheory.cut_state_const \\ fs[]) \\
     Cases_on `q` \\ gvs[] \\
     Cases_on `x'` \\ fs[] \\ gvs[] \\
     rpt (qexists_tac `t1_b`) \\ gvs[] \\
     metis_tac[]) \\
-  (* Break 0: s1 = cut_state (exit_names,LN) r *)
+  (* falling through or Break 0: s1 = cut_state (exit_names,LN) r *)
   qexists_tac `ck` \\
+  `state_rel ac k f f' r t1_b lens 0 ∧ ¬cont_loop res_b ∧
+   exit_loop res_b = NONE` by
+    gvs[oneline wordSemTheory.break_loop_def, AllCasePreds()] \\
   Cases_on `cut_state (exit_names, LN) r` \\ gvs[] \\
-  metis_tac[state_rel_cut_state]
+  drule_all state_rel_cut_state \\ simp[]
 QED
 
 

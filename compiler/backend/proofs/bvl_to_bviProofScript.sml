@@ -39,6 +39,11 @@ End
 
 val adjust_bv_ind = theorem"adjust_bv_ind";
 
+Definition adjust_exn_def[simp]:
+  adjust_exn b (raised$Exn v) = bviSem$Exn (adjust_bv b v) /\
+  adjust_exn b (ExitTo n vs) = Jump n (MAP (adjust_bv b) vs)
+End
+
 Theorem adjust_bv_Unit[simp]:
    adjust_bv x Unit = Unit
 Proof
@@ -680,6 +685,17 @@ Proof
   \\ fs [SNOC_APPEND,EVERY_APPEND]
 QED
 
+Theorem dest_thunk_bv_ok[local]:
+  bvlSem$dest_thunk env❲n❳ (s:('c,'ffi) bvlSem$state).refs = IsThunk m v /\
+  state_ok s /\ EVERY (bv_ok s.refs) env /\ n < LENGTH env ==>
+  bv_ok s.refs env❲n❳ /\ bv_ok s.refs v
+Proof
+  strip_tac
+  \\ conj_asm1_tac >- gvs [EVERY_EL]
+  \\ gvs [oneline bvlSemTheory.dest_thunk_def, AllCaseEqs(), state_ok_def]
+  \\ first_x_assum $ qspec_then ‘ptr’ assume_tac \\ gvs []
+QED
+
 Theorem evaluate_ok:
    !xs env s res t.
       (evaluate (xs,env,s) = (res,t)) /\
@@ -687,60 +703,76 @@ Theorem evaluate_ok:
       state_ok t /\
       (case res of
        | Rval vs => EVERY (bv_ok t.refs) vs
-       | Rerr(Rraise v) => bv_ok t.refs v
+       | Rerr(Rraise (raised$Exn v)) => bv_ok t.refs v
+       | Rerr(Rraise (ExitTo n vs)) => EVERY (bv_ok t.refs) vs
        | _ => T) /\
       EVERY (bv_ok t.refs) env
 Proof
-  recInduct bvlSemTheory.evaluate_ind \\ rpt strip_tac
-  >>~ [‘Force’]
-  >- (
-    gvs [bvlSemTheory.evaluate_def, AllCaseEqs()]
-    >- gvs [state_ok_def]
-    \\ last_x_assum mp_tac \\ impl_tac \\ rw []
-    >- gvs [state_ok_def, bvlSemTheory.dec_clock_def]
-    \\ gvs [find_code_def, AllCaseEqs(), EVERY_EL, state_ok_def,
-            oneline bvlSemTheory.dest_thunk_def, bv_ok_def, FLOOKUP_DEF]
-    \\ rpt (first_x_assum $ qspec_then ‘ptr’ assume_tac \\ gvs []))
-  >- (
-    gvs [bvlSemTheory.evaluate_def, AllCaseEqs()]
-    >- (
-      gvs [oneline bvlSemTheory.dest_thunk_def, AllCaseEqs(), state_ok_def]
-      \\ first_x_assum $ qspec_then ‘ptr’ assume_tac \\ gvs [])
-    \\ rpt (CASE_TAC \\ gvs [])
-    >- (
-      pop_assum mp_tac \\ impl_tac \\ rw []
-      >- gvs [state_ok_def, bvlSemTheory.dec_clock_def]
-      \\ gvs [find_code_def, AllCaseEqs(), EVERY_EL, state_ok_def,
-              oneline bvlSemTheory.dest_thunk_def, bv_ok_def, FLOOKUP_DEF]
-      \\ rpt (first_x_assum $ qspec_then ‘ptr’ assume_tac \\ gvs []))
-    \\ qpat_x_assum ‘_ ⇒ _’ mp_tac \\ impl_tac \\ rw []
-    >- gvs [state_ok_def, bvlSemTheory.dec_clock_def]
-    \\ gvs [find_code_def, AllCaseEqs(), EVERY_EL, state_ok_def,
-            oneline bvlSemTheory.dest_thunk_def, bv_ok_def, FLOOKUP_DEF]
-    \\ rpt (first_x_assum $ qspec_then ‘ptr’ assume_tac \\ gvs []))
-  >- (
-    gvs [bvlSemTheory.evaluate_def, AllCaseEqs()]
-    \\ rpt (FULL_CASE_TAC \\ gvs [])
-    \\ drule (GEN_ALL evaluate_IMP_bv_ok) \\ rw [])
-  \\ fs[bvlSemTheory.evaluate_def] \\ rw [] \\ fs []
-  \\ fs [case_eq_thms] \\ rveq \\ fs []
-  \\ imp_res_tac evaluate_SING \\ fs[] \\ rveq \\ fs []
-  \\ imp_res_tac evaluate_IMP_bv_ok \\ fs []
-  \\ fs [case_eq_thms] \\ rveq \\ fs []
-  \\ TRY (full_simp_tac(srw_ss())[EVERY_EL] \\ NO_TAC)
-  \\ TRY (qpat_x_assum `(_,_) = _` (assume_tac o GSYM)) \\ fs []
-  \\ imp_res_tac evaluate_SING \\ fs[] \\ rveq \\ fs []
-  \\ TRY (fs [state_ok_def,evaluate_ok_lemma] \\ NO_TAC)
-  \\ TRY (do_app_ok |> REWRITE_RULE [CONJ_ASSOC]
-         |> ONCE_REWRITE_RULE [CONJ_COMM] |> GEN_ALL |> drule)
-  \\ fs [EVERY_REVERSE]
-  \\ every_case_tac \\ fs []
-  \\ imp_res_tac bvlPropsTheory.do_app_err \\ fs[evaluate_ok_lemma]
-  \\ rfs []
-  \\ drule (GEN_ALL find_code_bv_ok) \\ fs []
-  \\ disch_then drule \\ rw [] \\ fs [] \\ rfs []
-  \\ drule (GEN_ALL evaluate_IMP_bv_ok) \\ fs [dec_clock_def]
+  recInduct bvlSemTheory.evaluate_ind \\ rpt conj_tac \\ rpt gen_tac \\ strip_tac
+  >~ [‘bvl$Call’]
+  >- suspend "Ca"
+  >~ [‘bvl$Op’]
+  >- suspend "Op"
+  >~ [‘bvl$Tick’]
+  >- suspend "Tick"
+  >~ [‘_::_::_’]
+  >- suspend "CONS"
+  >~ [‘bvl$Force’]
+  >- suspend "Force"
+  \\ rpt gen_tac \\ strip_tac
+  \\ gvs [bvlSemTheory.evaluate_def, AllCaseEqs()]
+  \\ imp_res_tac evaluate_SING \\ gvs [EVERY_EL]
 QED
+
+Resume evaluate_ok[Force]:
+  rpt gen_tac \\ strip_tac
+  \\ gvs [bvlSemTheory.evaluate_def, AllCaseEqs()]
+  \\ drule_all dest_thunk_bv_ok \\ strip_tac
+  >- gvs [state_ok_def]
+  \\ drule find_code_bv_ok
+  \\ disch_then (qspec_then `s.refs` mp_tac)
+  \\ impl_tac >- simp []
+  \\ strip_tac \\ gvs [evaluate_ok_lemma]
+  \\ Cases_on ‘evaluate ([exp],args,dec_clock 1 s)’ \\ gvs []
+  \\ imp_res_tac evaluate_IMP_bv_ok \\ gvs [evaluate_ok_lemma]
+  \\ gvs [closSemTheory.block_exits_cases]
+QED
+
+Resume evaluate_ok[Ca]:
+  rpt gen_tac \\ strip_tac
+  \\ gvs [bvlSemTheory.evaluate_def, AllCaseEqs()]
+  >- gvs [state_ok_def]
+  \\ gvs [evaluate_ok_lemma]
+  \\ drule_all find_code_bv_ok \\ strip_tac \\ gvs []
+  \\ Cases_on ‘evaluate ([exp],args,dec_clock (ticks + 1) s)’ \\ gvs []
+  \\ imp_res_tac evaluate_IMP_bv_ok \\ gvs [evaluate_ok_lemma]
+  \\ gvs [closSemTheory.block_exits_cases]
+QED
+
+Resume evaluate_ok[Op]:
+  rpt gen_tac \\ strip_tac
+  \\ gvs [bvlSemTheory.evaluate_def, AllCaseEqs()]
+  >- (
+    drule_at (Pos last) do_app_ok
+    \\ disch_then (mp_tac o SPEC_ALL) \\ simp [EVERY_REVERSE])
+  \\ imp_res_tac bvlPropsTheory.do_app_err \\ gvs []
+QED
+
+Resume evaluate_ok[Tick]:
+  rpt gen_tac \\ strip_tac
+  \\ gvs [bvlSemTheory.evaluate_def, AllCaseEqs()]
+  \\ gvs [evaluate_ok_lemma]
+  \\ gvs [state_ok_def]
+QED
+
+Resume evaluate_ok[CONS]:
+  rpt gen_tac \\ strip_tac
+  \\ gvs [bvlSemTheory.evaluate_def, AllCaseEqs()]
+  \\ imp_res_tac evaluate_SING \\ gvs []
+  \\ imp_res_tac evaluate_IMP_bv_ok
+QED
+
+Finalise evaluate_ok;
 
 (* semantics lemmas *)
 
@@ -787,8 +819,10 @@ Proof
          \\ FIRST_X_ASSUM MATCH_MP_TAC
          \\ IMP_RES_TAC bvlPropsTheory.evaluate_IMP_LENGTH
          \\ full_simp_tac(srw_ss())[AC ADD_COMM ADD_ASSOC])
-  THEN1 (gvs [] \\ rpt (PURE_CASE_TAC \\ gvs [])
+  >~ [‘dest_thunk’]
+  >- (gvs [] \\ rpt (PURE_CASE_TAC \\ gvs [])
          \\ gvs [oneline bvlSemTheory.dest_thunk_def, AllCaseEqs(), EL_APPEND])
+  \\ rpt (CASE_TAC \\ gvs [ADD_COMM])
 QED
 
 val iEval_def = bviSemTheory.evaluate_def;
@@ -1186,6 +1220,43 @@ Theorem iEval_bVarBound[local]:
      evaluate (FST (compile_exps n xs),vs,s))
 Proof
   recInduct bVarBound_ind \\ REPEAT STRIP_TAC
+  >~ [‘bvl$Join’]
+  >- (
+    fs [compile_exps_def,bVarBound_def,handle_ok_def]
+    \\ rpt (pairarg_tac \\ gvs [])
+    \\ imp_res_tac compile_exps_SING \\ gvs []
+    \\ rename1 `compile_exps n1 [x1] = ([y1],_,n2)`
+    \\ rename1 `compile_exps n [x2] = ([y2],_,n1)`
+    \\ qpat_x_assum `!n vs s env. _ ==> evaluate (FST (compile_exps n [x1]),_,_) = _`
+         (qspec_then `n1` assume_tac)
+    \\ qpat_x_assum `!n vs s env. _ ==> evaluate (FST (compile_exps n [x2]),_,_) = _`
+         (qspec_then `n` assume_tac)
+    \\ gvs [iEval_def]
+    \\ rpt (CASE_TAC \\ gvs [ADD_COMM]))
+  >~ [‘bvl$Exit’]
+  >- (
+    fs [compile_exps_def,bVarBound_def,handle_ok_def]
+    \\ pairarg_tac \\ gvs [iEval_def]
+    \\ first_x_assum (qspec_then `n` mp_tac) \\ simp [])
+  >~ [‘bvl$Handle’]
+  >- (
+    fs [compile_exps_def,bVarBound_def,handle_ok_def]
+    \\ Cases_on `x1` \\ gvs [destLet_def]
+    \\ rpt (pairarg_tac \\ gvs [])
+    \\ imp_res_tac compile_exps_SING \\ gvs []
+    \\ rename1 `compile_exps n2 [x2] = ([y],_,n3)`
+    \\ qpat_x_assum `!n vs' s env. _ ==> evaluate (FST (compile_exps n [x2]),_,_) = _`
+         (qspec_then `n2` assume_tac)
+    \\ drule compile_exps_Var_list
+    \\ disch_then (qspec_then `n` strip_assume_tac) \\ gvs []
+    \\ drule_all evaluate_MAP_Var2
+    \\ disch_then (qspecl_then [`s`,`env`] strip_assume_tac)
+    \\ `!a (s1:('c,'ffi) bviSem$state).
+         evaluate ([y],a::(vs ++ env),s1) = evaluate ([y],a::vs,s1)` by (
+      rpt gen_tac
+      \\ first_x_assum (qspecl_then [`a::vs`,`s1`,`env`] mp_tac)
+      \\ simp [ADD1])
+    \\ simp [iEval_def])
   \\ full_simp_tac(srw_ss())[iEval_def,bVarBound_def,compile_exps_def]
   \\ SRW_TAC [] []
   \\ full_simp_tac(srw_ss())[bEvery_def,handle_ok_def] \\ SRW_TAC [] []
@@ -1290,26 +1361,7 @@ Proof
     rpt (PURE_CASE_TAC \\ gvs [])
     \\ unabbrev_all_tac \\ gvs [EL_APPEND])
   \\ full_simp_tac(srw_ss())[iEval_def]
-  \\ TRY (FIRST_X_ASSUM (MP_TAC o Q.SPECL [`n`,`vs`]) \\ full_simp_tac(srw_ss())[] \\ NO_TAC)
-  \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`n2`]) \\ full_simp_tac(srw_ss())[]
   \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`n`,`vs`]) \\ full_simp_tac(srw_ss())[]
-  \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[]
-  \\ IMP_RES_TAC compile_exps_SING \\ SRW_TAC [] []
-  \\ Cases_on `x1` \\ fs [] \\ rveq
-  \\ Cases_on `e` \\ fs [] \\ rveq
-  \\ fs [destLet_def,markerTheory.Abbrev_def] \\ rveq
-  \\ IMP_RES_TAC compile_exps_Var_list
-  \\ first_x_assum(qspec_then`n`strip_assume_tac)
-  \\ full_simp_tac(srw_ss())[] \\ SRW_TAC [] []
-  \\ full_simp_tac(srw_ss())[bVarBound_def]
-  \\ (evaluate_MAP_Var2 |> MP_TAC) \\ full_simp_tac(srw_ss())[]
-  \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[]
-  \\ BasicProvers.TOP_CASE_TAC \\ fs []
-  \\ BasicProvers.TOP_CASE_TAC \\ fs []
-  \\ IF_CASES_TAC \\ fs []
-  \\ ONCE_REWRITE_TAC [APPEND |> SPEC_ALL |> CONJUNCT2 |> GSYM]
-  \\ qpat_x_assum ‘∀vs' s env. bVarBound (LENGTH vs') [x2] ∧ _ ⇒ _’
-       (fn th => gvs [th, ADD1])
 QED
 
 Theorem v_to_list_adjust[local]:
@@ -1703,7 +1755,7 @@ Theorem eval_ind_alt:
      (∀x1 x2 env s1.
         (∀v3 s v8 v.
            evaluate ([x1],env,s1) = (v3,s) ∧ v3 = Rerr v8 ∧
-           v8 = Rraise v ⇒
+           v8 = Rraise (raised$Exn v) ⇒
            P ([x2],v::env,s)) ∧
         (∀xs env. list_size exp_size xs <= exp_size x1 ⇒ P (xs,env,s1)) ⇒
         P ([Handle x1 x2],env,s1)) ∧
@@ -1725,7 +1777,14 @@ Theorem eval_ind_alt:
            find_code dest vs s.code = SOME v ∧ v = (args,exp) ∧
            ¬(s.clock < ticks + 1) ⇒
            P ([exp],args,dec_clock (ticks + 1) s)) ∧ P (xs,env,s1) ⇒
-        P ([Call ticks dest xs],env,s1)) ⇒
+        P ([Call ticks dest xs],env,s1)) ∧
+     (∀k x1 x2 env s.
+        (∀vs s1.
+           evaluate ([x2],env,s) = (Rerr (Rraise (ExitTo 0 vs)),s1) ∧
+           LENGTH vs = k ⇒
+           P ([x1],vs ++ env,s1)) ∧ P ([x2],env,s) ⇒
+        P ([Join k x1 x2],env,s)) ∧
+     (∀k xs env s. P (xs,env,s) ⇒ P ([Exit k xs],env,s)) ⇒
      ∀v v1 v2. P (v,v1,v2:('c,'ffi) bvlSem$state)
 Proof
   rpt strip_tac
@@ -2193,19 +2252,21 @@ Proof
 QED
 
 (* the compiled bvi Call handler post-processes its result, rejecting an
-   escaping Ret; a mapped bvl handler result (raised values lifted through Exn)
-   never raises a Ret, so the post-processing is the identity *)
+   escaping Ret; a mapped bvl handler result never raises a Ret, so the
+   post-processing is the identity *)
 Theorem call_SOME_handler_result[local]:
-  ∀f g r t.
-    (case map_result f (λv. Exn (g v)) r of
+  ∀f b r t.
+    (case map_result f (adjust_exn b) r of
        Rval v6 => (Rval v6,t)
      | Rerr (Rraise (Exn v14)) => (Rerr (Rraise (Exn v14)),t)
      | Rerr (Rraise (Ret v15)) => (Rerr (Rabort Rtype_error),t)
+     | Rerr (Rraise (Jump v16 v17)) => (Rerr (Rraise (Jump v16 v17)),t)
      | Rerr (Rabort v11) => (Rerr (Rabort v11),t)) =
-    (map_result f (λv. Exn (g v)) r,t)
+    (map_result f (adjust_exn b) r,t)
 Proof
   rpt gen_tac \\ Cases_on ‘r’ \\ gvs[]
   \\ rename1 ‘map_error_result _ ee’ \\ Cases_on ‘ee’ \\ gvs[]
+  \\ rename1 ‘adjust_exn _ x’ \\ Cases_on ‘x’ \\ gvs[]
 QED
 
 fun note_tac s g = (print ("compile_exps_correct: " ^ s ^ "\n"); ALL_TAC g);
@@ -2222,7 +2283,7 @@ val goal = ``
      ==>
      ?t2 b2 c.
         (evaluate (ys,MAP (adjust_bv b2) env,inc_clock c t1) =
-           (map_result (MAP (adjust_bv b2)) (λv. Exn (adjust_bv b2 v)) res,t2)) /\
+           (map_result (MAP (adjust_bv b2)) (adjust_exn b2) res,t2)) /\
         state_rel b2 s2 t2 /\
         (MAP (adjust_bv b1) env = MAP (adjust_bv b2) env) /\
         (!a. a IN FDOM s1.refs ==> (b1 a = b2 a))``
@@ -2238,7 +2299,7 @@ Theorem compile_exps_correct:
      ==>
      ?t2 b2 c.
         (evaluate (ys,MAP (adjust_bv b2) env,inc_clock c t1) =
-           (map_result (MAP (adjust_bv b2)) (λv. Exn (adjust_bv b2 v)) res,t2)) /\
+           (map_result (MAP (adjust_bv b2)) (adjust_exn b2) res,t2)) /\
         state_rel b2 s2 t2 /\
         (MAP (adjust_bv b1) env = MAP (adjust_bv b2) env) /\
         (!a. a IN FDOM s1.refs ==> (b1 a = b2 a))
@@ -2256,6 +2317,8 @@ Proof
   >~ [`bvl$Force`] >- suspend "Force"
   >~ [`bvl$Tick`] >- suspend "Tick"
   >~ [`bvl$Call`] >- suspend "Call"
+  >~ [`bvl$Join`] >- suspend "Join"
+  >~ [`bvl$Exit`] >- suspend "Exit"
 QED
 
 Resume compile_exps_correct[Op]:
@@ -3518,7 +3581,7 @@ Resume compile_exps_correct[CONS]:
     \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[GSYM PULL_FORALL]
     \\ Q.MATCH_ASSUM_RENAME_TAC
         `evaluate (c2,MAP (adjust_bv b3) env,inc_clock c4 t2) =
-           (map_result (MAP (adjust_bv b3)) (λv. Exn (adjust_bv b3 v)) res6,t3)`
+           (map_result (MAP (adjust_bv b3)) (adjust_exn b3) res6,t3)`
     \\ IMP_RES_TAC evaluate_inv_clock
     \\ full_simp_tac(srw_ss())[inc_clock_ADD]
     \\ ONCE_REWRITE_TAC [bviPropsTheory.evaluate_CONS] \\ full_simp_tac(srw_ss())[]
@@ -3654,7 +3717,7 @@ Resume compile_exps_correct[Let]:
       \\ Q.MATCH_ASSUM_RENAME_TAC
           `evaluate ([d],MAP (adjust_bv b3) a ++
                       MAP (adjust_bv b3) env,inc_clock c4 t2) =
-             (map_result (MAP (adjust_bv b3)) (λv. Exn (adjust_bv b3 v)) res6,t3)`
+             (map_result (MAP (adjust_bv b3)) (adjust_exn b3) res6,t3)`
       \\ IMP_RES_TAC evaluate_inv_clock
       \\ full_simp_tac(srw_ss())[inc_clock_ADD]
       \\ ONCE_REWRITE_TAC [iEval_def] \\ full_simp_tac(srw_ss())[]
@@ -3730,6 +3793,9 @@ Resume compile_exps_correct[Let]:
            (EVAL_TAC \\ fs [] \\ NO_TAC)
     \\ fs [] \\ Cases_on `res` \\ fs [semanticPrimitivesPropsTheory.map_result_def]
     \\ Cases_on `e'` \\ fs [semanticPrimitivesPropsTheory.map_error_result_def]
+    \\ rename1 `adjust_exn _ x` \\ Cases_on `x` \\ fs []
+    \\ fs [bvl_handleProofTheory.exits_below_def]
+    \\ imp_res_tac bvl_handleProofTheory.evaluate_exits_below \\ fs []
 QED
 
 Resume compile_exps_correct[Raise]:
@@ -3824,7 +3890,8 @@ Resume compile_exps_correct[Handle]:
       \\ full_simp_tac(srw_ss())[EVERY_MEM] \\ RES_TAC)
     \\ (Cases_on`e'`) \\ full_simp_tac(srw_ss())[]
     THEN1 (* Raise case *)
-     (SRW_TAC [] [] \\ FIRST_X_ASSUM (qspecl_then [`vs`,`n`] mp_tac)
+     (rename1 `Rerr (Rraise x)` \\ Cases_on `x` \\ full_simp_tac(srw_ss())[]
+      \\ SRW_TAC [] [] \\ FIRST_X_ASSUM (qspecl_then [`vs`,`n`] mp_tac)
       \\ full_simp_tac(srw_ss())[compile_exps_def,compile_exps_Var_list,LET_DEF]
       \\ STRIP_TAC \\ POP_ASSUM (MP_TAC o Q.SPECL [`t1`,`b1`])
       \\ full_simp_tac(srw_ss())[]
@@ -3937,14 +4004,16 @@ Resume compile_exps_correct[Force]:
       \\ first_x_assum drule \\ rw [] \\ gvs []
       \\ pairarg_tac \\ gvs [])
     >- (
-      gvs [oneline bvlSemTheory.dest_thunk_def, oneline dest_thunk_def,
-           AllCaseEqs()]
+      drule_all closPropsTheory.block_exits_ok \\ qpat_x_assum `block_exits _ = _` kall_tac
+      \\ strip_tac
+      \\ gvs [oneline bvlSemTheory.dest_thunk_def, oneline dest_thunk_def,
+              AllCaseEqs()]
       \\ ‘state_rel b1 (dec_clock 1 s) (dec_clock 1 t1)’
         by gvs [state_rel_def, dec_clock_def, bvlSemTheory.dec_clock_def]
       \\ last_x_assum $ drule_at (Pat ‘state_rel _ _ _’) \\ gvs []
       \\ gvs [find_code_def, AllCaseEqs(), bv_ok_def]
-      \\ pop_assum kall_tac
-      \\ qpat_x_assum ‘state_rel _ _ _’ mp_tac
+      \\ qpat_x_assum ‘state_rel b1 (dec_clock 1 s) _’ kall_tac
+      \\ qpat_x_assum ‘state_rel b1 s t1’ mp_tac
       \\ rw [Once state_rel_def]
       \\ first_x_assum drule \\ rw []
       \\ pairarg_tac \\ gvs []
@@ -3959,13 +4028,16 @@ Resume compile_exps_correct[Force]:
       \\ gvs [adjust_bv_def, inc_clock_def, dec_clock_def]
       \\ goal_assum $ drule_at (Pat ‘state_rel _ _ _’) \\ gvs []
       \\ simp [evaluate_def, EL_MAP, adjust_bv_def, dest_thunk_def] \\ gvs []
-      \\ last_x_assum $ qspec_then ‘ptr’ assume_tac
+      \\ qpat_x_assum ‘∀k. option_CASE (FLOOKUP s.refs k) _ _’
+           (qspec_then ‘ptr’ assume_tac)
       \\ gvs [find_code_def, AllCaseEqs(), PULL_EXISTS, dec_clock_def]
       \\ imp_res_tac compile_exps_SING \\ gvs []
       \\ imp_res_tac bvi_letProofTheory.evaluate_compile_exp \\ gvs []
       \\ goal_assum $ drule_at (Pat ‘evaluate _ = _’) \\ gvs []
       \\ conj_tac
-      >- (Cases_on `res` \\ gvs [] \\ Cases_on `e` \\ gvs [])
+      >- (
+        Cases_on `res` \\ gvs [] \\ Cases_on `e` \\ gvs []
+        \\ rename1 `adjust_exn _ x` \\ Cases_on `x` \\ gvs [])
       \\ gvs [MAP_EQ_f] \\ rw []
       \\ irule (GEN_ALL bv_ok_IMP_adjust_bv_eq)
       \\ qexists ‘s.refs’ \\ gvs []
@@ -4045,6 +4117,8 @@ Resume compile_exps_correct[Call]:
       \\ full_simp_tac(srw_ss())[state_rel_def] \\ RES_TAC
       \\ `?x1 x2 x3. compile_exps n'' [r] = (x1,x2,x3)` by METIS_TAC [PAIR]
       \\ full_simp_tac(srw_ss())[LET_DEF])
+    \\ drule_all closPropsTheory.block_exits_ok \\ qpat_x_assum `block_exits _ = _` kall_tac
+    \\ strip_tac
     \\ Q.MATCH_ASSUM_RENAME_TAC `find_code dest a s5.code = SOME (args,body)`
     \\ `?n7. let (c7,aux7,n8) = compile_exps n7 [body] in
                (find_code (case dest of NONE => NONE
@@ -4069,7 +4143,7 @@ Resume compile_exps_correct[Call]:
       \\ Cases_on `lookup n' s5.code` \\ full_simp_tac(srw_ss())[]
       \\ PairCases_on `x` \\ full_simp_tac(srw_ss())[]
       \\ SRW_TAC [] []
-      \\ Q.PAT_X_ASSUM `!x1 x2. bbb` (MP_TAC o Q.SPECL [`n'`])
+      \\ Q.PAT_X_ASSUM `!x1 x2 x3. bbb` (MP_TAC o Q.SPECL [`n'`])
       \\ full_simp_tac(srw_ss())[]
       \\ REPEAT STRIP_TAC \\ Q.EXISTS_TAC `n''`
       \\ `?c2 aux2 n2. compile_exps n'' [body] = (c2,aux2,n2)` by METIS_TAC [PAIR]
@@ -4079,7 +4153,7 @@ Resume compile_exps_correct[Call]:
     \\ `¬(t2.clock < ticks + 1)` by (full_simp_tac(srw_ss())[state_rel_def] \\ REV_FULL_SIMP_TAC std_ss [])
     \\ full_simp_tac(srw_ss())[] \\ IMP_RES_TAC compile_exps_LENGTH
     \\ `?d. c7 = [d]` by (Cases_on `c7` \\ full_simp_tac(srw_ss())[LENGTH_NIL]) \\ full_simp_tac(srw_ss())[]
-    \\ Q.PAT_X_ASSUM `!nn mm. bbb` (MP_TAC o Q.SPEC `n7`) \\ full_simp_tac(srw_ss())[]
+    \\ Q.PAT_X_ASSUM `!nn mm kk. bbb` (MP_TAC o Q.SPEC `n7`) \\ full_simp_tac(srw_ss())[]
     \\ STRIP_TAC
     \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`dec_clock (ticks + 1) t2`,`b2`]) \\ full_simp_tac(srw_ss())[]
     \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
@@ -4115,7 +4189,63 @@ Resume compile_exps_correct[Call]:
       (imp_res_tac bvi_letProofTheory.evaluate_compile_exp \\ fs[])
     >>
       (imp_res_tac bvi_letProofTheory.evaluate_compile_exp \\ fs[]
-      \\ Cases_on`e` \\ full_simp_tac(srw_ss())[])
+      \\ Cases_on`e` \\ full_simp_tac(srw_ss())[]
+      \\ rename1 `adjust_exn _ x` \\ Cases_on `x` \\ full_simp_tac(srw_ss())[])
+QED
+
+Resume compile_exps_correct[Join]:
+  rpt strip_tac
+  \\ fs [compile_exps_def,handle_ok_def]
+  \\ rpt (pairarg_tac \\ gvs [])
+  \\ Cases_on `evaluate ([x2],env,s)`
+  \\ rename1 `evaluate ([x2],env,s) = (r1,s1)`
+  \\ `r1 <> Rerr (Rabort Rtype_error)` by
+    (strip_tac \\ gvs [bvlSemTheory.evaluate_def])
+  \\ imp_res_tac compile_exps_SING \\ gvs []
+  \\ imp_res_tac aux_code_installed_APPEND
+  \\ rename1 `compile_exps n [x2] = ([y2],aux1,n1)`
+  \\ rename1 `compile_exps n1 [x1] = ([y1],aux2,n2)`
+  \\ first_x_assum drule
+  \\ rpt (disch_then drule) \\ strip_tac
+  \\ reverse (Cases_on `?vs. r1 = Rerr (Rraise (ExitTo 0 vs)) /\ LENGTH vs = k`)
+  >- (
+    qexistsl [`t2`,`b2`,`c`]
+    \\ fs [bvlSemTheory.evaluate_def,bviSemTheory.evaluate_def]
+    \\ gvs [AllCaseEqs()])
+  \\ gvs [bvlSemTheory.evaluate_def]
+  \\ first_x_assum drule
+  \\ disch_then (qspecl_then [`t2`,`b2`] mp_tac)
+  \\ impl_tac
+  >- (
+    imp_res_tac evaluate_ok \\ gvs []
+    \\ imp_res_tac bviPropsTheory.evaluate_code_mono \\ fs [inc_clock_def]
+    \\ imp_res_tac evaluate_global_mono \\ gvs []
+    \\ match_mp_tac aux_code_installed_subspt
+    \\ asm_exists_tac \\ fs [])
+  \\ disch_then (qx_choosel_then [`t3`,`b3`,`c3`] strip_assume_tac)
+  \\ qexistsl [`t3`,`b3`,`c + c3`]
+  \\ qpat_x_assum `bviSem$evaluate ([y2],_,_) = _` assume_tac
+  \\ drule bviPropsTheory.evaluate_add_clock
+  \\ disch_then (qspec_then `c3` mp_tac)
+  \\ simp [inc_clock_ADD] \\ strip_tac
+  \\ imp_res_tac evaluate_refs_SUBSET
+  \\ fs [MAP_APPEND_MAP_EQ,bviSemTheory.evaluate_def]
+  \\ gvs [SUBSET_DEF]
+QED
+
+Resume compile_exps_correct[Exit]:
+  rpt strip_tac
+  \\ fs [bvlSemTheory.evaluate_def,compile_exps_def,handle_ok_def]
+  \\ pairarg_tac \\ gvs []
+  \\ Cases_on `evaluate (xs,env,s)`
+  \\ rename1 `evaluate (xs,env,s) = (res1,s1)`
+  \\ `res1 <> Rerr (Rabort Rtype_error)` by (strip_tac \\ gvs [])
+  \\ gvs []
+  \\ first_x_assum $ drule_then drule
+  \\ rpt (disch_then drule) \\ strip_tac
+  \\ qexistsl [`t2`,`b2`,`c`]
+  \\ simp [bviSemTheory.evaluate_def]
+  \\ Cases_on `res1` \\ gvs []
 QED
 
 Finalise compile_exps_correct;
@@ -4129,7 +4259,7 @@ Theorem compile_single_evaluate:
    ⇒
    ∃ck b2 t2.
      evaluate ([Call 0 (SOME (num_stubs + nss * start))[] NONE],[],inc_clock ck t1) =
-       (map_result (MAP (adjust_bv b2)) (λv. Exn (adjust_bv b2 v)) res,t2) ∧
+       (map_result (MAP (adjust_bv b2)) (adjust_exn b2) res,t2) ∧
      state_rel b2 s2 (t2:('c,'ffi) bviSem$state)
 Proof
   srw_tac[][] >>
@@ -4146,6 +4276,8 @@ Proof
     qexists_tac`b1` >>
     full_simp_tac(srw_ss())[state_rel_def] ) >>
   `t1.clock ≠ 0` by (full_simp_tac(srw_ss())[state_rel_def] >> simp[]) >>
+  drule_all closPropsTheory.block_exits_ok >>
+  qpat_x_assum `block_exits _ = _` kall_tac >> strip_tac >>
   drule compile_exps_correct >> simp[] >>
   disch_then drule >>
   `state_rel b1 (dec_clock 1 s1) (dec_clock 1 t1)` by (
@@ -4162,7 +4294,9 @@ Proof
   simp[] >>
   imp_res_tac bvi_letProofTheory.evaluate_compile_exp >> rfs[] >>
   Cases_on`res`>>simp[] >- METIS_TAC[] >>
-  Cases_on`e`>>simp[] >> METIS_TAC[]
+  Cases_on`e`>>fs[] >- (
+    rename1 `adjust_exn _ x` >> Cases_on `x` >> fs[] >> METIS_TAC[]) >>
+  METIS_TAC[]
 QED
 
 Theorem evaluate_REPLICATE_0[local]:
@@ -4300,6 +4434,14 @@ Proof
   fs[backend_commonTheory.bvl_to_bvi_namespaces_def]
 QED
 
+Theorem evaluate_Call_not_ExitTo[local,simp]:
+  bvlSem$evaluate ([Call 0 (SOME start) []],env,s) <>
+    (Rerr (Rraise (ExitTo l vs)),t)
+Proof
+  strip_tac
+  \\ gvs [bvlSemTheory.evaluate_def,AllCaseEqs(),closSemTheory.block_exits_cases]
+QED
+
 Theorem compile_prog_evaluate:
    compile_prog start n prog = (start', prog', n') ∧
    evaluate ([Call 0 (SOME start) []],[],
@@ -4314,8 +4456,8 @@ Theorem compile_prog_evaluate:
    ∃ck b2 s2.
    evaluate ([Call 0 (SOME start') [] NONE],[],
              initial_state ffi0 (fromAList prog') (state_co compile_inc co) cc pe aw (k+ck)) =
-     (map_result (MAP (adjust_bv b2)) (λv. Exn (adjust_bv b2 v))
-       (case r of Rerr(Rraise v) => Rval [v] | _ => r),s2) ∧
+     (map_result (MAP (adjust_bv b2)) (adjust_exn b2)
+       (case r of Rerr(Rraise (raised$Exn v)) => Rval [v] | _ => r),s2) ∧
    state_rel b2 s (s2:('c,'ffi) bviSem$state)
 Proof
 (*
@@ -4453,8 +4595,12 @@ Proof
   simp[] >>
   rpt var_eq_tac >>
   fsrw_tac[ARITH_ss][inc_clock_def] >>
-  Cases_on`r`>>full_simp_tac(srw_ss())[]>>
-  TRY(Cases_on`e`)>>full_simp_tac(srw_ss())[] >>
+  `!l vs. r <> Rerr (Rraise (ExitTo l vs))` by (
+    rpt strip_tac >> gvs []) >>
+  Cases_on`r`>>full_simp_tac(srw_ss())[] >- PROVE_TAC[ADD_ASSOC,ADD_COMM] >>
+  Cases_on`e`>>full_simp_tac(srw_ss())[] >- (
+    rename1 `adjust_exn _ x` >> Cases_on `x` >>
+    full_simp_tac(srw_ss())[] >> PROVE_TAC[ADD_ASSOC,ADD_COMM]) >>
   PROVE_TAC[ADD_ASSOC,ADD_COMM]
 QED
 
@@ -4497,7 +4643,8 @@ Proof
       full_simp_tac(srw_ss())[] >> rveq >>
       spose_not_then strip_assume_tac >>
       rveq >> full_simp_tac(srw_ss())[] >>
-      Cases_on`a`>>full_simp_tac(srw_ss())[]
+      Cases_on`a`>>full_simp_tac(srw_ss())[] >> rveq >>
+      full_simp_tac(srw_ss())[]
       ) >>
     DEEP_INTRO_TAC some_intro >> simp[] >>
     conj_tac >- (
@@ -4541,6 +4688,9 @@ Proof
     disch_then (qspec_then `aw` strip_assume_tac) >>
     asm_exists_tac >> fs[] >>
     Cases_on `q` >> fs[] >> Cases_on `e` >> fs[]
+    >- (
+      qpat_x_assum `_ = (Rerr (Rraise _),_)` mp_tac >>
+      rename1 `Rerr (Rraise x)` >> Cases_on `x` >> fs[])
     >> TOP_CASE_TAC >> fs[]
     >- metis_tac[FST]
     >> qpat_x_assum `evaluate _ = (r,s)` assume_tac >>
@@ -5596,6 +5746,8 @@ Proof
   >- (
     Cases_on`dest` \\ fs[] \\ rw[] \\ res_tac \\ fs[]
     \\ metis_tac[LESS_LESS_EQ_TRANS, LESS_TRANS, LESS_EQ_TRANS, LESS_EQ_LESS_TRANS, DECIDE``n < n+1n``])
+  \\ rw[] \\ res_tac \\ fs[]
+  \\ metis_tac[LESS_LESS_EQ_TRANS, LESS_TRANS, LESS_EQ_TRANS, LESS_EQ_LESS_TRANS]
 QED
 
 Theorem compile_exps_aux_contains:
@@ -5638,6 +5790,9 @@ Proof
     \\ fs[NOT_LESS]
     \\ `k = n3` by decide_tac \\ rveq \\ fs[]
     \\ fs[bvl_to_bviTheory.compile_aux_def] )
+  \\ rename1`compile_exps _ _ = (_,aux1,m1)`
+  \\ Cases_on`k < m1` >- metis_tac[]
+  \\ fs[NOT_LESS]
 QED
 
 Theorem compile_single_get_code_labels:

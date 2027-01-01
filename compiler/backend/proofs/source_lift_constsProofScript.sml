@@ -8,6 +8,77 @@ Ancestors
 Libs
   preamble
 
+(* ------------------------------------------------------------------------
+   Rows with guards and their flattened form
+   ------------------------------------------------------------------------ *)
+
+Theorem EVERY_flatten_rows[local]:
+  ∀pes.
+    EVERY (λ(p,e). P e) (flatten_rows pes) ⇔
+    EVERY (λ(p,g,e). OPTION_ALL P g ∧ P e) pes
+Proof
+  ho_match_mp_tac flatten_rows_ind \\ rw [flatten_rows_def] \\ metis_tac []
+QED
+
+Theorem EVERY_flatten_rows_CONJ[local]:
+  ∀pes.
+    EVERY (λ(p,e). P e ∧ Q e) (flatten_rows pes) ⇔
+    EVERY (λ(p,g,e). OPTION_ALL P g ∧ P e) pes ∧
+    EVERY (λ(p,g,e). OPTION_ALL Q g ∧ Q e) pes
+Proof
+  ho_match_mp_tac flatten_rows_ind \\ rw [flatten_rows_def] \\ metis_tac []
+QED
+
+Theorem EVERY_unflatten_rows[local]:
+  ∀pes rows.
+    EVERY (λ(p,e). P e) rows ⇒
+    EVERY (λ(p,g,e). OPTION_ALL P g ∧ P e) (unflatten_rows pes rows)
+Proof
+  ho_match_mp_tac unflatten_rows_ind \\ rw [unflatten_rows_def]
+QED
+
+Theorem flatten_unflatten_rows[local]:
+  ∀pes rows.
+    MAP FST rows = MAP FST (flatten_rows pes) ⇒
+    flatten_rows (unflatten_rows pes rows) = rows
+Proof
+  ho_match_mp_tac unflatten_rows_ind
+  \\ rw [unflatten_rows_def, flatten_rows_def] \\ gvs []
+QED
+
+Theorem unflatten_rows_shape[local]:
+  ∀pes rows.
+    MAP FST rows = MAP FST (flatten_rows pes) ⇒
+    MAP (λ(p,g,e). (p,IS_SOME g)) (unflatten_rows pes rows) =
+    MAP (λ(p,g,e). (p,IS_SOME g)) pes
+Proof
+  ho_match_mp_tac flatten_rows_ind \\ rw [flatten_rows_def]
+  >- simp [unflatten_rows_def]
+  >- (
+    namedCases_on ‘rows’ ["","r rs"] \\ gvs []
+    \\ PairCases_on ‘r’ \\ gvs [unflatten_rows_def])
+  \\ namedCases_on ‘rows’ ["","r rs"] \\ gvs []
+  \\ namedCases_on ‘rs’ ["","r1 rs1"] \\ gvs []
+  \\ PairCases_on ‘r’ \\ PairCases_on ‘r1’ \\ gvs [unflatten_rows_def]
+QED
+
+Theorem rows_shape_patterns[local]:
+  MAP (λ(p,g,e). (p,IS_SOME g)) pes = MAP (λ(p,g,e). (p,IS_SOME g)) pes' ⇒
+  MAP FST pes = MAP FST pes'
+Proof
+  disch_then (mp_tac o Q.AP_TERM ‘MAP FST’)
+  \\ simp [MAP_MAP_o, o_DEF, ELIM_UNCURRY, SF ETA_ss]
+QED
+
+Theorem MEM_flatten_rows[local]:
+  ∀pes p x.
+    MEM (p,x) (flatten_rows pes) ⇔ ∃g e. MEM (p,g,e) pes ∧ (x = e ∨ g = SOME x)
+Proof
+  ho_match_mp_tac flatten_rows_ind
+  \\ rw [flatten_rows_def, RIGHT_AND_OVER_OR, EXISTS_OR_THM, LEFT_AND_OVER_OR]
+  \\ eq_tac \\ rw [] \\ simp [SF SFY_ss]
+QED
+
 Theorem delete_all_lookup[local]:
   FLOOKUP (delete_all xs fm) x =
     if MEM x xs then NONE else FLOOKUP fm x
@@ -407,7 +478,8 @@ Proof
   ho_match_mp_tac annotate_exp_ind
     >> rpt conj_tac >> rpt gen_tac >> rw [Once annotate_exp_def]
     >> rpt (pairarg_tac >> gvs [])
-    >> gvs [tree_constructors_Lift,check_exp_constructors_def]
+    >> gvs [tree_constructors_Lift,check_exp_constructors_def,EVERY_flatten_rows,
+             SF ETA_ss]
     >- metis_tac [annotate_LENGTH]
     >> Cases_on ‘NULL es’ >> gvs []
 QED
@@ -442,6 +514,7 @@ Proof
     >> rpt conj_tac >> rpt gen_tac >> rw [Once lift_exp_def]
     >> rpt (pairarg_tac >> gvs [])
     >> gvs [tree_constructors_Lift,check_exp_constructors_def]
+    >>~- ([‘unflatten_rows _ _’],irule EVERY_unflatten_rows >> metis_tac [])
     >> metis_tac [emit_value_constructors,CONJUNCT1 lift_output_lengths]
 QED
 
@@ -507,7 +580,7 @@ QED
 
 Definition exp_names_def:
   exp_names (Raise e) = exp_names e ∧
-  exp_names (Handle e pes) = exp_names e ∪ exp_names_pes pes ∧
+  exp_names (Handle e pes) = exp_names e ∪ exp_names_pes (flatten_rows pes) ∧
   exp_names (Lit l) = {} ∧
   exp_names (Con cn es) = exp_names_exps es ∧
   exp_names (Var (Short x)) = {x} ∧
@@ -516,7 +589,7 @@ Definition exp_names_def:
   exp_names (App op es) = exp_names_exps es ∧
   exp_names (Log op e1 e2) = exp_names e1 ∪ exp_names e2 ∧
   exp_names (If e1 e2 e3) = exp_names e1 ∪ exp_names e2 ∪ exp_names e3 ∧
-  exp_names (Mat e pes) = exp_names e ∪ exp_names_pes pes ∧
+  exp_names (Mat e pes) = exp_names e ∪ exp_names_pes (flatten_rows pes) ∧
   exp_names (Let NONE e1 e2) = exp_names e1 ∪ exp_names e2 ∧
   exp_names (Let (SOME x) e1 e2) = x INSERT (exp_names e1 ∪ exp_names e2) ∧
   exp_names (Letrec funs e) = exp_names_funs funs ∪ exp_names e ∧
@@ -536,15 +609,18 @@ Termination
   WF_REL_TAC ‘inv_image $< $ λx. case x of
    | INL e => exp_size e
    | INR (INL es) => list_size exp_size es
-   | INR (INR (INL pes)) => list_size (pair_size pat_size exp_size) pes
+   | INR (INR (INL pes)) => list_size (pair_size (K 0) exp_size) pes
    | INR (INR (INR funs)) =>
        list_size (pair_size mlstring_size
                   (pair_size mlstring_size exp_size)) funs’
+  \\ rw [] \\ irule LESS_EQ_LESS_TRANS
+  \\ irule_at Any flatten_rows_size \\ qexists_tac ‘pat_size’ \\ simp []
 End
 
 Theorem no_Open_thm[local]:
   (no_Open (Raise e) ⇔ no_Open e) ∧
-  (no_Open (Handle e pes) ⇔ no_Open e ∧ EVERY (λ(p,e). no_Open e) pes) ∧
+  (no_Open (Handle e pes) ⇔
+     no_Open e ∧ EVERY (λ(p,g,e). OPTION_ALL no_Open g ∧ no_Open e) pes) ∧
   (no_Open (Lit l) ⇔ T) ∧
   (no_Open (Con cn es) ⇔ EVERY no_Open es) ∧
   (no_Open (Var v) ⇔ T) ∧
@@ -552,7 +628,8 @@ Theorem no_Open_thm[local]:
   (no_Open (App op es) ⇔ EVERY no_Open es) ∧
   (no_Open (Log lop e1 e2) ⇔ no_Open e1 ∧ no_Open e2) ∧
   (no_Open (If e1 e2 e3) ⇔ no_Open e1 ∧ no_Open e2 ∧ no_Open e3) ∧
-  (no_Open (Mat e pes) ⇔ no_Open e ∧ EVERY (λ(p,e). no_Open e) pes) ∧
+  (no_Open (Mat e pes) ⇔
+     no_Open e ∧ EVERY (λ(p,g,e). OPTION_ALL no_Open g ∧ no_Open e) pes) ∧
   (no_Open (Let xo e1 e2) ⇔ no_Open e1 ∧ no_Open e2) ∧
   (no_Open (Letrec funs e) ⇔
      no_Open e ∧ EVERY (λ(f,x,e). no_Open e) funs) ∧
@@ -599,7 +676,7 @@ Theorem annotate_all_name_bound[local]:
 Proof
   ho_match_mp_tac annotate_exp_ind >> rpt conj_tac >> rpt gen_tac
   >> rw [Once annotate_exp_def] >> rpt (pairarg_tac >> gvs [])
-  >> gvs [exp_names_def,no_Open_thm]
+  >> gvs [exp_names_def,no_Open_thm,EVERY_flatten_rows]
   >- metis_tac [bump_mono,ZERO_LESS_EQ]
   >- metis_tac [bump_le,LESS_EQ_TRANS]
   >- metis_tac [bump_all_le,MAX_LE,LESS_EQ_TRANS]
@@ -682,6 +759,14 @@ Proof
     namedCases_on ‘nsLookup envC n’ ["","entry"] >> simp [lift_match_rel_def]
     >> PairCases_on ‘entry’ >> rw [lift_match_rel_def] >> metis_tac [])
   >- (IF_CASES_TAC >> gvs [lift_match_rel_def] >> metis_tac [])
+  >~ [‘reorder_bindings (pat_bindings p1)’] >- (
+    reverse IF_CASES_TAC >> gvs [lift_match_rel_def]
+    >> first_x_assum drule_all >> strip_tac
+    >> first_x_assum drule_all >> strip_tac
+    >> gvs [lift_match_rel_cases]
+    >> irule LIST_REL_APPEND_suff >> simp []
+    >> irule LIST_REL_reorder_bindings >> simp []
+    >> imp_res_tac (cj 1 pmatch_extend) >> gvs [] >> metis_tac [MEM_PERM])
   >- (
     qmatch_goalsub_rename_tac ‘store_lookup location refs’
     >> qpat_assum ‘∀loc. OPTREL _ _ _’ (qspec_then ‘location’ mp_tac)
@@ -733,7 +818,8 @@ QED
 
 Definition exp_free_names_def:
   exp_free_names (Raise e) = exp_free_names e ∧
-  exp_free_names (Handle e pes) = exp_free_names e ∪ exp_free_names_pes pes ∧
+  exp_free_names (Handle e pes) =
+    exp_free_names e ∪ exp_free_names_pes (flatten_rows pes) ∧
   exp_free_names (Lit l) = {} ∧
   exp_free_names (Con cn es) = exp_free_names_exps es ∧
   exp_free_names (Var (Short x)) = {x} ∧
@@ -743,7 +829,8 @@ Definition exp_free_names_def:
   exp_free_names (Log op e1 e2) = exp_free_names e1 ∪ exp_free_names e2 ∧
   exp_free_names (If e1 e2 e3) =
     exp_free_names e1 ∪ exp_free_names e2 ∪ exp_free_names e3 ∧
-  exp_free_names (Mat e pes) = exp_free_names e ∪ exp_free_names_pes pes ∧
+  exp_free_names (Mat e pes) =
+    exp_free_names e ∪ exp_free_names_pes (flatten_rows pes) ∧
   exp_free_names (Let NONE e1 e2) = exp_free_names e1 ∪ exp_free_names e2 ∧
   exp_free_names (Let (SOME x) e1 e2) =
     exp_free_names e1 ∪ (exp_free_names e2 DELETE x) ∧
@@ -765,10 +852,12 @@ Termination
   WF_REL_TAC ‘inv_image $< $ λx. case x of
    | INL e => exp_size e
    | INR (INL es) => list_size exp_size es
-   | INR (INR (INL pes)) => list_size (pair_size pat_size exp_size) pes
+   | INR (INR (INL pes)) => list_size (pair_size (K 0) exp_size) pes
    | INR (INR (INR funs)) =>
        list_size (pair_size mlstring_size
                   (pair_size mlstring_size exp_size)) funs’
+  \\ rw [] \\ irule LESS_EQ_LESS_TRANS
+  \\ irule_at Any flatten_rows_size \\ qexists_tac ‘pat_size’ \\ simp []
 End
 
 Theorem annotate_free_names[local]:
@@ -790,7 +879,7 @@ Proof
   ho_match_mp_tac annotate_exp_ind >> rpt conj_tac >> rpt gen_tac
   >> rw [Once annotate_exp_def] >> rpt (pairarg_tac >> gvs [])
   >> gvs [exp_free_names_def,FDOM_FUNION,FDOM_DOMSUB,
-          delete_all_domain,str_empty_def,no_Open_thm]
+          delete_all_domain,str_empty_def,no_Open_thm,EVERY_flatten_rows]
   >- metis_tac [UNION_COMM]
   >- (
     qmatch_goalsub_rename_tac ‘exp_free_names (Var identifier)’
@@ -1211,6 +1300,18 @@ Theorem lift_annotated_pes_patterns[local]:
 Proof
   strip_tac
   >> drule_all (cj 2 annotate_LENGTH) >> strip_tac >> drule lift_pes_patterns >> simp []
+QED
+
+Theorem lift_annotated_rows[local]:
+  annotate_pes t (flatten_rows pes) = (trees,n,fvs) ∧
+  lift_pes mode bound ren st (MAP FST (flatten_rows pes)) trees = (rows,st1) ⇒
+  flatten_rows (unflatten_rows pes rows) = rows ∧
+  MAP (λ(p,g,e). (p,IS_SOME g)) (unflatten_rows pes rows) =
+  MAP (λ(p,g,e). (p,IS_SOME g)) pes
+Proof
+  strip_tac
+  >> drule_all lift_annotated_pes_patterns
+  >> simp [flatten_unflatten_rows,unflatten_rows_shape]
 QED
 
 Theorem lift_value_rel_opapp[local]:
@@ -2799,6 +2900,7 @@ Proof
     >> fs [exp_free_names_def,lift_renamed_names_def,SUBSET_DEF]
     >> metis_tac [rename_var_shadow,rename_var_shadow_other,namespaceTheory.id_11])
   >> gvs [Once lift_exp_def] >> rpt (pairarg_tac >> gvs [])
+  >> imp_res_tac lift_annotated_rows >> gvs [EVERY_flatten_rows,SF ETA_ss]
   >> imp_res_tac lift_exp_state_extends >> imp_res_tac lift_state_extends_used
   >> fs [exp_free_names_def,lift_renamed_names_def,SUBSET_DEF] >> metis_tac []
 QED
@@ -3845,14 +3947,16 @@ Theorem lift_evaluate_match_list_refinement[local]:
   ∀pes pes' (s:'ffi evalSem$state) s' v v' err err'.
     LIST_REL (λ(p,e) (p',e'). p = p' ∧
       ∀(t:'ffi evalSem$state) t' bindings bindings'.
-        t.clock ≤ s.clock ∧ MAP FST bindings = pat_bindings p ∧
+        t.clock ≤ clock ∧ MAP FST bindings = pat_bindings p ∧
         lift_state_rel (lift_value_rel C E) D t t' ∧
         LIST_REL (λa b. FST a = FST b ∧ lift_value_rel C E (SND a) (SND b))
           bindings bindings' ⇒
         lift_eval_refinement (lift_value_rel C E) D (LIST_REL (lift_value_rel C E))
           (evaluate t (env with v := nsAppend (alist_to_ns bindings) env.v) [e])
           (evaluate t' (env' with v := nsAppend (alist_to_ns bindings') env'.v) [e']))
-      pes pes' ∧
+      (flatten_rows pes) (flatten_rows pes') ∧
+    MAP (λ(p,g,e). (p,IS_SOME g)) pes = MAP (λ(p,g,e). (p,IS_SOME g)) pes' ∧
+    s.clock ≤ clock ∧
     env.c = env'.c ∧ lift_state_rel (lift_value_rel C E) D s s' ∧
     lift_value_rel C E v v' ∧ lift_value_rel C E err err' ⇒
     lift_eval_refinement (lift_value_rel C E) D (LIST_REL (lift_value_rel C E))
@@ -3865,17 +3969,37 @@ Proof
   >- simp [evaluate_def,lift_eval_refinement_def,lift_eval_result_rel_def,
            lift_result_rel_def]
   >> qmatch_goalsub_rename_tac ‘evaluate_match s env v (source_entry::pes) err’
-  >> namedCases_on ‘source_entry’ ["pattern source_body"]
-  >> namedCases_on ‘target_entry’ ["target_pattern target_body"] >> rw [evaluate_def]
+  >> namedCases_on ‘source_entry’ ["pattern source_guard source_body"]
+  >> namedCases_on ‘target_entry’ ["target_pattern target_guard target_body"]
+  >> namedCases_on ‘source_guard’ ["","guard"]
+  >> namedCases_on ‘target_guard’ ["","guard'"]
+  >> rw [evaluate_def,flatten_rows_def]
   >> gvs [lift_eval_result_rel_def,lift_result_rel_def,lift_eval_refinement_def]
   >> ‘LIST_REL (sv_rel (lift_value_rel C E)) s.refs s'.refs’ by fs [lift_state_rel_def]
-  >> have ‘lift_match_rel (lift_value_rel C E)
+  >> ‘lift_match_rel (lift_value_rel C E)
         (pmatch env'.c s.refs pattern v [])
-        (pmatch env'.c s'.refs pattern v' [])’
-  >- (irule (CONJUNCT1 lift_value_rel_pmatch) >> simp [LIST_REL_OPTREL_store_lookup])
+        (pmatch env'.c s'.refs pattern v' [])’ by
+    (irule (CONJUNCT1 lift_value_rel_pmatch) >> simp [LIST_REL_OPTREL_store_lookup])
   >> gvs [lift_match_rel_cases,lift_eval_result_rel_def,lift_result_rel_def,
           lift_eval_refinement_def]
-  >> imp_res_tac (cj 1 pmatch_extend) >> gvs [] >> metis_tac [LESS_EQ_REFL]
+  >> imp_res_tac (cj 1 pmatch_extend) >> gvs []
+  >> ‘lift_eval_refinement (lift_value_rel C E) D (LIST_REL (lift_value_rel C E))
+        (evaluate s (env with v := nsAppend (alist_to_ns bs) env.v) [guard])
+        (evaluate s' (env' with v := nsAppend (alist_to_ns bs') env'.v) [guard'])’ by
+    (simp [lift_eval_refinement_def] >> first_x_assum irule >> simp [])
+  >> drule lift_eval_refinement_single >> strip_tac
+  >> gvs [lift_eval_result_rel_def,lift_result_rel_def]
+  >> rename1 ‘evaluate s _ [guard] = (t,Rval [b])’
+  >> rename1 ‘evaluate s' _ [guard'] = (t',Rval [b'])’
+  >> ‘(b = Boolv T ⇔ b' = Boolv T) ∧ (b = Boolv F ⇔ b' = Boolv F)’ by
+    metis_tac [lift_value_rel_bool]
+  >> ‘LIST_REL (sv_rel (lift_value_rel C E)) t.refs t'.refs’ by fs [lift_state_rel_def]
+  >> ‘can_pmatch_all env'.c t.refs (MAP FST pes) v =
+      can_pmatch_all env'.c t'.refs (MAP FST target_tail) v'’ by
+    metis_tac [lift_can_pmatch_all,rows_shape_patterns]
+  >> ‘t.clock ≤ clock’ by decide_tac
+  >> Cases_on ‘b = Boolv T’ >> gvs []
+  >> IF_CASES_TAC >> gvs []
 QED
 
 Theorem lift_evaluate_mat_refinement[local]:
@@ -4354,7 +4478,8 @@ Theorem lift_runtime_evaluate_match_refinement[local]:
       lift_eval_refinement lift_runtime_rel D (LIST_REL lift_runtime_rel)
         (evaluate t (source with v := nsBindList bindings source.v) [body])
         (evaluate t' (target with v := nsBindList bindings' target.v) [body']))
-    pes compiled ∧
+    (flatten_rows pes) (flatten_rows compiled) ∧
+  MAP (λ(p,g,e). (p,IS_SOME g)) pes = MAP (λ(p,g,e). (p,IS_SOME g)) compiled ∧
   (s:'ffi evalSem$state).clock ≤ clock ∧ source.c = target.c ∧
   lift_state_rel lift_runtime_rel D s s' ∧
   lift_runtime_rel value value' ∧ lift_runtime_rel err err' ⇒
@@ -4365,7 +4490,8 @@ Proof
   strip_tac
   >> irule (runtime_inst lift_evaluate_match_list_refinement)
   >> simp [namespacePropsTheory.nsAppend_to_nsBindList]
-  >> qmatch_asmsub_abbrev_tac ‘LIST_REL branch_rel pes compiled’ >> irule LIST_REL_mono
+  >> qexists_tac ‘clock’ >> simp []
+  >> qmatch_asmsub_abbrev_tac ‘LIST_REL branch_rel _ _’ >> irule LIST_REL_mono
   >> qexists_tac ‘branch_rel’ >> simp [Abbr ‘branch_rel’,FORALL_PROD]
   >> qx_genl_tac [‘pattern’,‘body’,‘compiled_body’] >> strip_tac
   >> qx_genl_tac [‘source_state’,‘target_state’,‘bindings’,‘bindings'’] >> strip_tac
@@ -5373,7 +5499,7 @@ Proof
 QED
 
 Theorem lift_exp_sim_handle_mat[local]:
-  (∀p x. MEM (p,x) pes ⇒ lift_exp_sim (:'ffi) clock D x) ∧
+  (∀p x. MEM (p,x) (flatten_rows pes) ⇒ lift_exp_sim (:'ffi) clock D x) ∧
   lift_exp_sim (:'ffi) clock D e ⇒
   lift_exp_sim (:'ffi) clock D (Handle e pes) ∧ lift_exp_sim (:'ffi) clock D (Mat e pes)
 Proof
@@ -5381,16 +5507,19 @@ Proof
   >> simp [lift_exp_sim_def] >> conj_tac >> rpt gen_tac
   >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th))
   >> namedCases_on ‘annotate_exp [] e’ ["t1 l1 c1"]
-  >> namedCases_on ‘annotate_pes [] pes’ ["bs l2 c2"] >> qpat_x_assum ‘_ ∨ _’ mp_tac
+  >> namedCases_on ‘annotate_pes [] (flatten_rows pes)’ ["bs l2 c2"] >> qpat_x_assum ‘_ ∨ _’ mp_tac
   >> gvs [annotate_exp_def,cj 1 lift_exp_def] >> strip_tac
   >> fs [cj 13 lift_exp_def,cj 14 lift_exp_def]
   >> namedCases_on ‘lift_exp mode bound ren (n,ds,used) t1’ ["r1 n2 ds2 u2"]
-  >> namedCases_on ‘lift_pes mode bound ren (n2,ds2,u2) (MAP FST pes) bs’ ["rs n3 ds3 u3"]
+  >> namedCases_on ‘lift_pes mode bound ren (n2,ds2,u2) (MAP FST (flatten_rows pes)) bs’
+       ["rs n3 ds3 u3"]
+  >> drule_all lift_annotated_rows >> strip_tac
   >> gvs [exp_names_def,no_Open_thm,check_exp_constructors_def]
   >> drule_at (Pos last) lift_exp_pes_sim
   >> disch_then (qspecl_then [‘clock’,‘D’,‘e’,‘t1’,‘l1’,‘c1’,‘l2’,‘c2’,‘n’,‘ds’,
        ‘used’,‘initial’,‘base’,‘r1’] mp_tac)
-  >> (impl_tac >- (fs [EVERY_MEM,FORALL_PROD] >> metis_tac []))
+  >> (impl_tac >- (
+    fs [EVERY_flatten_rows_CONJ,SF ETA_ss] >> metis_tac []))
   >> disch_then (qx_choose_then ‘final’ strip_assume_tac)
   >> qexists_tac ‘final’ >> asm_rewrite_tac [] >> qx_genl_tac [‘source’,‘locals’] >> strip_tac
   >> first_x_assum drule >> strip_tac >> simp [] >> rpt strip_tac
@@ -5398,7 +5527,7 @@ Proof
   >> (impl_tac >- (
     rw [] >> first_x_assum irule
     >> rw [] >> gvs [exp_free_names_def] >> metis_tac []))
-  >> rw [] >> ‘MAP FST rs = MAP FST pes’ by metis_tac [lift_annotated_pes_patterns]
+  >> rw [] >> drule rows_shape_patterns >> strip_tac
   >> qpat_assum ‘lift_scope _ _ bound ren _ source final locals’
        (assume_tac o CONJUNCT1 o REWRITE_RULE [lift_env_rel_def] o
         MATCH_MP lift_scope_env_rel)
@@ -5996,7 +6125,13 @@ Proof
     >> simp [annotate_exp_def,cj 16 evaluate_def,exp_names_def,no_Open_thm,
          check_exp_constructors_def])
   >~ [‘Open _ _’] >- simp [lift_exp_sim_def,no_Open_thm]
-  >> metis_tac [lift_exp_sim_raise,lift_exp_sim_assert,lift_exp_sim_handle_mat,lift_exp_sim_lit,lift_exp_sim_con,
+  >~ [‘Handle _ _’] >- (
+    strip_tac >> irule (cj 1 lift_exp_sim_handle_mat)
+    >> rw [MEM_flatten_rows] >> metis_tac [])
+  >~ [‘Mat _ _’] >- (
+    strip_tac >> irule (cj 2 lift_exp_sim_handle_mat)
+    >> rw [MEM_flatten_rows] >> metis_tac [])
+  >> metis_tac [lift_exp_sim_raise,lift_exp_sim_assert,lift_exp_sim_lit,lift_exp_sim_con,
        lift_exp_sim_var,lift_exp_sim_fun,lift_exp_sim_app,lift_exp_sim_log,lift_exp_sim_if,
        lift_exp_sim_let,lift_exp_sim_letrec]
 QED
@@ -6717,7 +6852,7 @@ Proof
 QED
 
 Theorem lift_evaluate_runtime_match_refinement[local]:
-  (∀pattern body. MEM (pattern,body) pes ⇒
+  (∀pattern body. MEM (pattern,body) (flatten_rows pes) ⇒
     ∀(t:'ffi evalSem$state) t' source target.
       t.clock ≤ clock ∧ lift_state_rel lift_runtime_rel D t t' ∧
       lift_runtime_env lift_runtime_rel source target ⇒
@@ -6733,10 +6868,12 @@ Proof
   strip_tac
   >> ‘env.c = env'.c’ by fs [lift_runtime_env_def]
   >> irule (runtime_inst lift_evaluate_match_list_refinement)
+  >> simp [] >> qexists_tac ‘clock’
   >> simp [LIST_REL_EL_EQN,ELIM_UNCURRY] >> qx_gen_tac ‘index’ >> strip_tac
   >> qx_genl_tac [‘t’,‘t'’,‘bindings’,‘bindings'’] >> strip_tac
   >> qpat_x_assum ‘∀pattern body. _’
-       (qspecl_then [‘FST (EL index pes)’,‘SND (EL index pes)’] mp_tac)
+       (qspecl_then [‘FST (EL index (flatten_rows pes))’,
+          ‘SND (EL index (flatten_rows pes))’] mp_tac)
   >> simp [EL_MEM] >> disch_then irule >> simp [] >> irule lift_runtime_env_bindings
   >> simp [LIST_REL_EL_EQN]
 QED
@@ -6763,7 +6900,7 @@ Proof
     >> ‘env.c = env'.c’ by fs [lift_runtime_env_def]
     >> irule (runtime_inst lift_evaluate_handle_refinement)
     >> simp [] >> rpt strip_tac >> irule lift_evaluate_runtime_match_refinement >> simp []
-    >> qexists_tac ‘clock’ >> simp [] >> qpat_x_assum ‘∀pat e. _’ ACCEPT_TAC)
+    >> qexists_tac ‘clock’ >> simp [] >> rw [MEM_flatten_rows] >> metis_tac [])
   >- (
     rpt strip_tac
     >> simp [evaluate_def,lift_eval_refinement_def,lift_eval_result_rel_def,
@@ -6818,7 +6955,7 @@ Proof
     >> simp [lift_runtime_rel_refl] >> rpt strip_tac
     >> irule lift_evaluate_runtime_match_refinement >> simp [lift_runtime_rel_refl]
     >> qexists_tac ‘clock’ >> simp [lift_runtime_rel_refl]
-    >> qpat_x_assum ‘∀pat e. _’ ACCEPT_TAC)
+    >> rw [MEM_flatten_rows] >> metis_tac [])
   >- (
     qx_genl_tac [‘binding’,‘rhs’,‘body’] >> strip_tac
     >> qx_genl_tac [‘s’,‘s'’,‘env’,‘env'’] >> strip_tac

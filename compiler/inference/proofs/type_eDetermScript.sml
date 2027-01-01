@@ -18,16 +18,6 @@ Proof
  metis_tac []
 QED
 
-Theorem type_p_pat_bindings:
- (∀tvs tenv p t new_bindings.
-  type_p tvs tenv p t new_bindings ⇒ MAP FST new_bindings = pat_bindings p) ∧
- (∀tvs tenv ps ts new_bindings.
-  type_ps tvs tenv ps ts new_bindings ⇒ MAP FST new_bindings = pats_bindings ps)
-Proof
- ho_match_mp_tac type_p_ind >>
- rw [pat_bindings_def]
-QED
-
 Theorem infer_pe_complete:
    ienv_ok {} ienv ∧
     env_rel_complete FEMPTY ienv tenv (bind_tvar tvs Empty) ∧

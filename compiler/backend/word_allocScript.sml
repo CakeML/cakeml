@@ -556,8 +556,20 @@ Definition ssa_cc_trans_def:
   (*Loop: use loop_setup to refresh ssa for (names ∪ exit_names) before
     the Loop, establishing INJ on their domains by construction. Body sees
     ssa restricted to names; lt carries ssa_refreshed (full) for
-    Break/Continue reconciliation.*)
-  (ssa_cc_trans bits (Loop names body exit_names) ssa na lt =
+    Break/Continue reconciliation. Falling through the body is a Break 0.
+    A Loop without entry names has no back edge: the body starts from the
+    current ssa and only the targets of the exit moves are allocated.*)
+  (ssa_cc_trans bits (Loop NONE body exit_names) ssa na lt =
+    let (_, ssa_tgt, na_tgt) =
+      list_next_var_rename (MAP FST (toAList exit_names)) ssa na in
+    let (body', ssa', na') =
+      ssa_cc_trans bits body ssa na_tgt ((ssa_tgt, LN, exit_names)::lt) in
+    let exit_moves = ssa_reconcile ssa' ssa_tgt exit_names in
+    let body_final = if exit_moves = Skip then body'
+                     else Seq body' exit_moves in
+    (Loop NONE body_final (apply_nummap_key (option_lookup ssa_tgt) exit_names),
+     inter ssa_tgt exit_names, na')) /\
+  (ssa_cc_trans bits (Loop (SOME names) body exit_names) ssa na lt =
     let (setup_prog, ssa_refreshed, na_refreshed) =
       loop_setup names exit_names ssa na in
     let ssa_names = apply_nummap_key (option_lookup ssa_refreshed) names in
@@ -566,10 +578,10 @@ Definition ssa_cc_trans_def:
     let (body', ssa', na') =
       ssa_cc_trans bits body ssa_body na_refreshed
         ((ssa_refreshed, names, exit_names)::lt) in
-    let back_moves = ssa_reconcile ssa' ssa_refreshed names in
-    let body_final = if back_moves = Skip then body'
-                     else Seq body' back_moves in
-    (Seq setup_prog (Loop ssa_names body_final ssa_exit),
+    let exit_moves = ssa_reconcile ssa' ssa_refreshed exit_names in
+    let body_final = if exit_moves = Skip then body'
+                     else Seq body' exit_moves in
+    (Seq setup_prog (Loop (SOME ssa_names) body_final ssa_exit),
      inter ssa_refreshed exit_names, na')) /\
   (*Break n: reconcile current ssa with target exit ssa*)
   (ssa_cc_trans bits (Break n) ssa na lt =
@@ -690,7 +702,7 @@ Definition apply_colour_def[simp]:
   (apply_colour f (OpCurrHeap b n1 n2) = OpCurrHeap b (f n1) (f n2)) ∧
   (apply_colour f (ShareInst op v exp) = ShareInst op (f v) (apply_colour_exp f exp)) ∧
   (apply_colour f (Loop names body exit_names) =
-    Loop (apply_nummap_key f names) (apply_colour f body) (apply_nummap_key f exit_names)) ∧
+    Loop (OPTION_MAP (apply_nummap_key f) names) (apply_colour f body) (apply_nummap_key f exit_names)) ∧
   (apply_colour f (PtrEq dst v1 v2 tw fw) =
     PtrEq (f dst) (f v1) (f v2) tw fw) ∧
   (apply_colour f p = p )
@@ -855,8 +867,12 @@ Definition get_live_def:
   (*Loop: entry-live is names (for cut_state). Body's entry-live must be
     covered by cut state (domain names), handled via strong_locals_rel
     extension at proof time.
-    Break/Continue handle exit_names/names via lt.*)
-  (get_live bits (Loop names body exit_names) live lt = names) ∧
+    Break/Continue handle exit_names/names via lt.
+    A Loop without entry names is not repeated: what is live on entry is
+    what is live at the start of its body.*)
+  (get_live bits (Loop NONE body exit_names) live lt =
+    get_live bits body exit_names ((LN,exit_names)::lt)) ∧
+  (get_live bits (Loop (SOME names) body exit_names) live lt = names) ∧
   (*Break n: exit_names from enclosing Loop at nesting level n*)
   (get_live bits (Break n) live lt =
     case oEL n lt of
@@ -1021,9 +1037,10 @@ Definition remove_dead_def:
      iteration).  Cost: no store-DCE across Loops; ordinary locals-DCE
      inside the body still applies. *)
   (remove_dead bits (Loop names body exit_names) live nlive lt =
-    let lt' = (names,exit_names)::lt in
-    let (body', _, _) = remove_dead bits body names [] lt' in
-    (Loop names body' exit_names, names, [])) ∧
+    let lt' = (entry_names names,exit_names)::lt in
+    let (body', live', _) = remove_dead bits body exit_names [] lt' in
+    (Loop names body' exit_names,
+     (case names of NONE => live' | SOME names => names), [])) ∧
   (* Break/Continue reset nlive to [] because they jump past whatever
      follows, so store-DCE cannot propagate dead-set info across them. *)
   (remove_dead bits (Break n) live nlive lt =
@@ -1209,10 +1226,12 @@ Definition get_clash_tree_def:
     then Delta [] (v::get_reads_exp exp)
     else Delta [v] $ get_reads_exp exp) ∧
   (get_clash_tree bits (Loop names body exit_names) lt =
-    Seq (Set names)
-      (Seq (Set exit_names)
-        (Seq (get_clash_tree bits body ((names,exit_names)::lt))
-          (Set names)))) ∧
+    let body_tree = Seq (get_clash_tree bits body
+                           ((entry_names names,exit_names)::lt))
+                        (Set exit_names) in
+      case names of
+        NONE => body_tree
+      | SOME names => Seq (Set names) body_tree) ∧
   (*Break n: exit_names vars must all be live*)
   (get_clash_tree bits (Break n) lt =
     case oEL n lt of
@@ -1777,7 +1796,7 @@ Definition get_stack_only_aux_def:
      their uses have been seen when that definition is reached: treat them
      as register uses *)
   (get_stack_only_aux bits (ts,rs,fs) (Loop names body exit_names) =
-    get_stack_only_aux bits (ts, union names rs, fs) body) ∧
+    get_stack_only_aux bits (ts, union (entry_names names) rs, fs) body) ∧
   (* The clash tree of Raise and Return is a Set, which the last case ignores *)
   (get_stack_only_aux bits tfs (Raise num) = add_stack_reads [num] tfs) ∧
   (get_stack_only_aux bits tfs (Return num1 nums) = add_stack_reads (num1::nums) tfs) ∧

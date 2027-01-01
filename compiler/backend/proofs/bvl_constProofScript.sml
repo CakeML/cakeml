@@ -308,6 +308,13 @@ Proof
   metis_tac [SmartOp_flip_thm, SmartOp2_thm]
 QED
 
+Theorem env_rel_REPLICATE_NONE[local]:
+  ∀vs. env_rel (:'c) (:'ffi) (REPLICATE (LENGTH vs) NONE ++ ax)
+         (vs ++ env1) (vs ++ env2) ⇔ env_rel (:'c) (:'ffi) ax env1 env2
+Proof
+  Induct \\ fs [env_rel_def]
+QED
+
 Theorem evaluate_env_rel:
    !xs env1 (s1:('c,'ffi) bvlSem$state) ax env2 res s2 ys.
       (evaluate (xs,env1,s1) = (res,s2)) /\
@@ -364,10 +371,13 @@ Proof
     \\ Cases_on `q` \\ fs [] \\ rw [] \\ res_tac \\ fs []
     \\ every_case_tac \\ fs [])
   THEN1
-   (Cases_on `evaluate ([x1],env,s1)` \\ fs [] \\ Cases_on `q` \\ fs []
-    \\ res_tac \\ rw [] \\ Cases_on `e` \\ fs [] \\ rw [] \\ fs []
+   (gvs [AllCaseEqs()] \\ res_tac \\ gvs []
     \\ first_x_assum match_mp_tac
     \\ fs [env_rel_def])
+  >~ [‘REPLICATE’] >- (
+    gvs [AllCaseEqs()] \\ res_tac \\ gvs []
+    \\ first_x_assum match_mp_tac
+    \\ simp [env_rel_REPLICATE_NONE])
   >~ [‘dest_thunk’] >- (
     imp_res_tac env_rel_length \\ gvs []
     \\ rpt (PURE_CASE_TAC \\ gvs [])
@@ -464,6 +474,12 @@ Proof
   \\ EVAL_TAC
 QED
 
+Theorem FILTER_IS_SOME_REPLICATE_NONE[local]:
+  FILTER IS_SOME (REPLICATE n NONE) = []
+Proof
+  Induct_on `n` \\ fs []
+QED
+
 Theorem compile_code_labels:
    ∀x y. BIGUNION (set (MAP get_code_labels (bvl_const$compile x y))) ⊆
          BIGUNION (set (MAP get_code_labels y)) ∪
@@ -504,6 +520,8 @@ Proof
     \\ simp [MEM_EL, PULL_EXISTS]
     \\ goal_assum (first_assum o mp_then Any mp_tac) \\ simp []
     \\ FULL_CASE_TAC \\ gvs [])
+  \\ fs [FILTER_APPEND, FILTER_IS_SOME_REPLICATE_NONE]
+  \\ metis_tac []
 QED
 
 Theorem compile_exp_code_labels:

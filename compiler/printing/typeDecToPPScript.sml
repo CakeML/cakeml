@@ -60,7 +60,7 @@ Definition pp_of_ast_t_def:
   ) /\
   pp_of_ast_t fixes (Attup ts) = (Fun «x» (App Opapp
     [Var (mod_pp (Short «tuple»)); Mat (Var (Short «x»))
-        [(con_x_i_pat NONE (LENGTH ts), x_i_list_f_apps (pp_of_ast_ts fixes ts))]])) ∧
+        [(con_x_i_pat NONE (LENGTH ts), NONE, x_i_list_f_apps (pp_of_ast_ts fixes ts))]])) ∧
   pp_of_ast_ts fixes [] = [] ∧
   pp_of_ast_ts fixes (h::tl) = pp_of_ast_t fixes h::pp_of_ast_ts fixes tl
 End
@@ -69,7 +69,7 @@ Definition mk_pps_for_type_def:
   mk_pps_for_type fixes (tvars, nm, conss) =
     let (v, exp) = FOLDR (\nm (v, exp). (pppre nm, Fun v exp))
         («x», Mat (Var (Short «x»))
-            (MAP (\(conN, ts). (con_x_i_pat (SOME (Short conN)) (LENGTH ts),
+            (MAP (\(conN, ts). (con_x_i_pat (SOME (Short conN)) (LENGTH ts), NONE,
                 Apps (Var (mod_pp (Short «app_block»))) [Lit (StrLit conN);
                     (x_i_list_f_apps (MAP (pp_of_ast_t fixes) ts))])) conss)) tvars
     in

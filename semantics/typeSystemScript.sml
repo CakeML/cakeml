@@ -676,6 +676,15 @@ type_p tvs tenv (Pref p) (Tref t) bindings)
 ==>
 type_p tvs tenv (Pas pat v) t (bindings ++ [(v,t)]))
 
+(* Both sides must bind the same names at the same types, in any order *)
+/\ (! tvs tenv p1 p2 t bindings bindings'.
+(type_p tvs tenv p1 t bindings /\
+type_p tvs tenv p2 t bindings' /\
+ALL_DISTINCT (MAP FST bindings) /\
+PERM bindings bindings')
+==>
+type_p tvs tenv (Por p1 p2) t bindings)
+
 /\ (! tvs tenv p t bindings.
 (check_freevars_ast [] t /\
 check_type_names tenv.t t /\
@@ -752,9 +761,11 @@ type_e tenv tenvE (Raise e) t)
 
 /\ (! tenv tenvE e pes t.
 (type_e tenv tenvE e t /\ ~ (pes = []) /\
-(! ((p,e) :: LIST_TO_SET pes). ? bindings.
+(! ((p,g,e) :: LIST_TO_SET pes). ? bindings.
    ALL_DISTINCT (pat_bindings p) /\
    type_p (num_tvs tenvE) tenv p Texn bindings /\
+   (! ge. (g = SOME ge) ==>
+      type_e tenv (bind_var_list(( 0 : num)) bindings tenvE) ge Tbool) /\
    type_e tenv (bind_var_list(( 0 : num)) bindings tenvE) e t))
 ==>
 type_e tenv tenvE (Handle e pes) t)
@@ -807,9 +818,11 @@ type_e tenv tenvE (If e1 e2 e3) t)
 
 /\ (! tenv tenvE e pes t1 t2.
 (type_e tenv tenvE e t1 /\ ~ (pes = []) /\
-(! ((p,e) :: LIST_TO_SET pes) . ? bindings.
+(! ((p,g,e) :: LIST_TO_SET pes) . ? bindings.
    ALL_DISTINCT (pat_bindings p) /\
    type_p (num_tvs tenvE) tenv p t1 bindings /\
+   (! ge. (g = SOME ge) ==>
+      type_e tenv (bind_var_list(( 0 : num)) bindings tenvE) ge Tbool) /\
    type_e tenv (bind_var_list(( 0 : num)) bindings tenvE) e t2))
 ==>
 type_e tenv tenvE (Mat e pes) t2)

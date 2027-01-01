@@ -3,7 +3,7 @@
 *)
 Theory dataSem
 Ancestors
-  data_simp data_live data_space dataLang bvlSem multiword
+  data_simp data_live data_space dataLang bvlSem raised multiword
 Libs
   preamble
 
@@ -140,7 +140,7 @@ Definition do_cmp_def[simp]:
 End
 
 Overload Error[local] =
-  ``(Rerr(Rabort Rtype_error)):(dataSem$v#('c,'ffi) dataSem$state, dataSem$v)result``
+  ``(Rerr(Rabort Rtype_error)):(dataSem$v#('c,'ffi) dataSem$state, dataSem$v raised)result``
 
 Definition do_install_def:
   do_install vs ^s =
@@ -1042,7 +1042,7 @@ Definition evaluate_def:
      | SOME x =>
        (case jump_exc s of
         | NONE => (SOME (Rerr(Rabort Rtype_error)),s)
-        | SOME s => (SOME (Rerr(Rraise x)),s))) /\
+        | SOME s => (SOME (Rerr(Rraise (Exn x))),s))) /\
   (evaluate (Return ns,s) =
      case get_vars ns s.locals of
      | NONE => (SOME (Rerr(Rabort Rtype_error)),s)
@@ -1083,6 +1083,8 @@ Definition evaluate_def:
                    else
                      (case evaluate (prog, call_env args1 (dec_clock s)) of
                       | (NONE,s) => (SOME (Rerr(Rabort Rtype_error)),s)
+                      | (SOME (Rerr(Rraise (ExitTo _ _))),s) =>
+                          (SOME (Rerr(Rabort Rtype_error)),s)
                       | (SOME res,s) => (SOME res,s)))
                | SOME (dest,names) =>
                  (case cut_env names s.locals of
@@ -1102,7 +1104,31 @@ Definition evaluate_def:
                               else
                                 (SOME (Rerr(Rabort Rtype_error)),s2))
                            | (NONE,s) => (SOME (Rerr(Rabort Rtype_error)),s)
+                           | (SOME (Rerr(Rraise (ExitTo _ _))),s) =>
+                               (SOME (Rerr(Rabort Rtype_error)),s)
                            | res => res)))))) /\
+  (evaluate (Join names0 c1 names1 c2 names2,s) =
+     case cut_env names0 s.locals of
+     | NONE => (SOME (Rerr(Rabort Rtype_error)),s)
+     | SOME env =>
+       (case fix_clock s (evaluate (c1,s with locals := env)) of
+        | (NONE,s1) =>
+            (case cut_env names2 s1.locals of
+             | NONE => (SOME (Rerr(Rabort Rtype_error)),s1)
+             | SOME env => (NONE,s1 with locals := env))
+        | (SOME (Rerr(Rraise (ExitTo k vs))),s1) =>
+            if k ≠ 0 then (SOME (Rerr(Rraise (ExitTo (k-1) vs))),s1) else
+              (case cut_env names1 s1.locals of
+               | NONE => (SOME (Rerr(Rabort Rtype_error)),s1)
+               | SOME env =>
+                 (case evaluate (c2,s1 with locals := env) of
+                  | (NONE,s2) =>
+                      (case cut_env names2 s2.locals of
+                       | NONE => (SOME (Rerr(Rabort Rtype_error)),s2)
+                       | SOME env => (NONE,s2 with locals := env))
+                  | res => res))
+        | res => res)) /\
+  (evaluate (Exit k,s) = (SOME (Rerr(Rraise (ExitTo k []))),s)) /\
   (evaluate (Call ret dest args handler,s) =
      case get_vars args s.locals of
      | NONE => (SOME (Rerr(Rabort Rtype_error)),s)
@@ -1119,6 +1145,8 @@ Definition evaluate_def:
                else
                  (case evaluate (prog, call_env args1 (dec_clock s)) of
                   | (NONE,s) => (SOME (Rerr(Rabort Rtype_error)),s)
+                  | (SOME (Rerr(Rraise (ExitTo _ _))),s) =>
+                      (SOME (Rerr(Rabort Rtype_error)),s)
                   | (SOME res,s) => (SOME res,s))
                else (SOME (Rerr(Rabort Rtype_error)),s)
            | SOME (ns,names) (* returning call, returns into var n *) =>
@@ -1139,12 +1167,14 @@ Definition evaluate_def:
                                | SOME s1 => (NONE, set_vars ns xs s1))
                             else
                               (SOME (Rerr(Rabort Rtype_error)),s2))
-                         | (SOME (Rerr(Rraise x)),s2) =>
+                         | (SOME (Rerr(Rraise (Exn x))),s2) =>
                            (* if handler is present, then handle exc *)
                            (case handler of
-                            | NONE => (SOME (Rerr(Rraise x)),s2)
+                            | NONE => (SOME (Rerr(Rraise (Exn x))),s2)
                             | SOME (n,h) => evaluate (h, set_var n x s2))
                          | (NONE,s) => (SOME (Rerr(Rabort Rtype_error)),s)
+                         | (SOME (Rerr(Rraise (ExitTo _ _))),s) =>
+                             (SOME (Rerr(Rabort Rtype_error)),s)
                          | res => res)))))
 Termination
   WF_REL_TAC `(inv_image (measure I LEX measure prog_size)
@@ -1201,23 +1231,14 @@ Theorem evaluate_clock:
   !xs s1 vs s2. (evaluate (xs,s1) = (vs,s2)) ==> s2.clock <= s1.clock
 Proof
   recInduct evaluate_ind >> rw[evaluate_def] >>
-  every_case_tac >>
-  full_simp_tac(srw_ss())[ set_var_def  , cut_state_opt_def , cut_state_def
-                         , call_env_def , dec_clock_def     , add_space_def
-                         , jump_exc_def , push_env_clock    , flush_state_def]
-  \\ rw[] >> rfs[]
-  \\ fs [CaseEq"option"] \\ rw [] \\ fs [] >>
-  imp_res_tac fix_clock_IMP >> fs[] >>
+  rpt (pairarg_tac >> gvs []) >>
+  gvs [AllCaseEqs()] >>
+  imp_res_tac fix_clock_IMP >>
   imp_res_tac pop_env_clock >>
   imp_res_tac do_app_clock >>
-  imp_res_tac do_app_clock >> fs[] >>
-  every_case_tac >> rw[] >> simp[] >> rfs[]
-  \\ rpt (pairarg_tac \\ fs [CaseEq"bool"]) \\ rveq \\ fs []
-  \\ imp_res_tac fix_clock_IMP >> fs[]
-  \\ full_simp_tac(srw_ss())[ set_var_def  , cut_state_opt_def , cut_state_def
-                            , call_env_def , dec_clock_def     , add_space_def
-                            , jump_exc_def , push_env_clock    , flush_state_def]
-  \\ fs []
+  gvs [set_var_def, cut_state_opt_def, cut_state_def, call_env_def,
+       dec_clock_def, add_space_def, jump_exc_def, push_env_clock,
+       flush_state_def, AllCaseEqs()]
 QED
 
 Theorem fix_clock_evaluate:
@@ -1228,13 +1249,22 @@ Proof
   \\ fs [MIN_DEF,theorem "state_component_equality"]
 QED
 
+Theorem fix_clock_evaluate_locals[local]:
+  fix_clock s (evaluate (xs,s with locals := env)) =
+  evaluate (xs,s with locals := env)
+Proof
+  Cases_on ‘evaluate (xs,s with locals := env)’ \\ fs [fix_clock_def]
+  \\ imp_res_tac evaluate_clock
+  \\ fs [MIN_DEF,theorem "state_component_equality"]
+QED
+
 (* Finally, we remove fix_clock from the induction and definition theorems. *)
 
 Theorem evaluate_def[compute,allow_rebind] =
-  REWRITE_RULE [fix_clock_evaluate] evaluate_def;
+  REWRITE_RULE [fix_clock_evaluate,fix_clock_evaluate_locals] evaluate_def;
 
 Theorem evaluate_ind[allow_rebind] =
-  REWRITE_RULE [fix_clock_evaluate] evaluate_ind;
+  REWRITE_RULE [fix_clock_evaluate,fix_clock_evaluate_locals] evaluate_ind;
 
 (* observational semantics *)
 

@@ -580,21 +580,55 @@ Inductive small_eval_match:
      pmatch env.c (FST s) p v [] = Match env' ∧
      small_eval (env with v := nsAppend (alist_to_ns env') env.v) s e [] r
      ⇒
-     small_eval_match env s v ((p,e)::pes) err_v r) ∧
-  (!env s e p pes r v err_v.
+     small_eval_match env s v ((p,NONE,e)::pes) err_v r) ∧
+  (!env s s2 p g e pes r v err_v.
+     ALL_DISTINCT (pat_bindings p) ∧
+     pmatch env.c (FST s) p v [] = Match env' ∧
+     small_eval (env with v := nsAppend (alist_to_ns env') env.v) s g []
+       (s2, Rval (Boolv T)) ∧
+     small_eval (env with v := nsAppend (alist_to_ns env') env.v) s2 e [] r
+     ⇒
+     small_eval_match env s v ((p,SOME g,e)::pes) err_v r) ∧
+  (!env s s2 p g e pes r v err_v.
+     ALL_DISTINCT (pat_bindings p) ∧
+     pmatch env.c (FST s) p v [] = Match env' ∧
+     small_eval (env with v := nsAppend (alist_to_ns env') env.v) s g []
+       (s2, Rval (Boolv F)) ∧
+     can_pmatch_all env.c (FST s2) (MAP FST pes) v ∧
+     small_eval_match env s2 v pes err_v r
+     ⇒
+     small_eval_match env s v ((p,SOME g,e)::pes) err_v r) ∧
+  (!env s s2 p g e pes v err_v gv.
+     ALL_DISTINCT (pat_bindings p) ∧
+     pmatch env.c (FST s) p v [] = Match env' ∧
+     small_eval (env with v := nsAppend (alist_to_ns env') env.v) s g []
+       (s2, Rval gv) ∧
+     gv ≠ Boolv T ∧
+     (gv = Boolv F ⇒ ¬can_pmatch_all env.c (FST s2) (MAP FST pes) v)
+     ⇒
+     small_eval_match env s v ((p,SOME g,e)::pes) err_v
+       (s2,  Rerr (Rabort Rtype_error))) ∧
+  (!env s s2 p g e pes v err_v err.
+     ALL_DISTINCT (pat_bindings p) ∧
+     pmatch env.c (FST s) p v [] = Match env' ∧
+     small_eval (env with v := nsAppend (alist_to_ns env') env.v) s g []
+       (s2, Rerr err)
+     ⇒
+     small_eval_match env s v ((p,SOME g,e)::pes) err_v (s2, Rerr err)) ∧
+  (!env s g e p pes r v err_v.
      ALL_DISTINCT (pat_bindings p) ∧
      (pmatch env.c (FST s) p v [] = No_match) ∧
      small_eval_match env s v pes err_v r
      ⇒
-     small_eval_match env s v ((p,e)::pes) err_v r) ∧
-  (!env s p e pes v err_v.
+     small_eval_match env s v ((p,g,e)::pes) err_v r) ∧
+  (!env s p g e pes v err_v.
      ¬(ALL_DISTINCT (pat_bindings p))
      ⇒
-     small_eval_match env s v ((p,e)::pes) err_v (s,  Rerr (Rabort Rtype_error))) ∧
-  (!env s p e pes v err_v.
+     small_eval_match env s v ((p,g,e)::pes) err_v (s,  Rerr (Rabort Rtype_error))) ∧
+  (!env s p g e pes v err_v.
      (pmatch env.c (FST s) p v [] = Match_type_error)
      ⇒
-     small_eval_match env s v ((p,e)::pes) err_v (s,  Rerr (Rabort Rtype_error)))
+     small_eval_match env s v ((p,g,e)::pes) err_v (s,  Rerr (Rabort Rtype_error)))
 End
 
 Definition alt_small_eval_def:
@@ -609,6 +643,39 @@ Definition alt_small_eval_def:
        (e_step (env',s2,e',c') = Eabort (a)))
 End
 
+Theorem small_eval_eq_alt_small_eval[local]:
+  small_eval env s e c r = alt_small_eval env s (Exp e) c r
+Proof
+  PairCases_on `r` >> Cases_on `r3` >> simp[small_eval_def, alt_small_eval_def] >>
+  rename1 `Rerr err` >> Cases_on `err` >> simp[small_eval_def, alt_small_eval_def]
+QED
+
+Theorem alt_small_eval_prefix[local]:
+  e_step_reln^* (env1,s1,e1,c1) (env2,s2,e2,c2) ∧
+  alt_small_eval env2 s2 e2 c2 r ⇒
+  alt_small_eval env1 s1 e1 c1 r
+Proof
+  PairCases_on `r` >> Cases_on `r3` >> rw[alt_small_eval_def]
+  >- metis_tac[RTC_RTC] >>
+  rename1 `Rerr err` >> Cases_on `err` >> gvs[alt_small_eval_def] >>
+  metis_tac[RTC_RTC]
+QED
+
+(* Evaluation of a guard happens within a Cguard frame *)
+Theorem e_step_guard:
+  ALL_DISTINCT (pat_bindings p) ∧
+  pmatch env.c (FST s) p v [] = Match env' ∧
+  e_step_reln^* (env with v := nsAppend (alist_to_ns env') env.v,s,Exp g,[])
+                (env3,s2,ev,c) ⇒
+  e_step_reln^* (env2,s,Val v,[(Cmat () ((p,SOME g,e)::pes) err_v,env)])
+                (env3,s2,ev,c ++ [(Cguard () env' e pes v err_v,env)])
+Proof
+  rw[] >>
+  irule_at Any $ cj 2 RTC_rules >>
+  simp[e_step_reln_def, e_step_def, continue_def] >>
+  drule e_step_add_ctxt >> simp[]
+QED
+
 Theorem small_eval_match_thm:
   !env s v pes err_v r.
     small_eval_match env s v pes err_v r ⇒
@@ -619,24 +686,49 @@ Proof
   >- (qexists_tac `env` >>
       match_mp_tac RTC_SINGLE >>
       srw_tac[][e_step_reln_def, e_step_def, continue_def])
-  >- (PairCases_on `r` >>
-      cases_on `r3` >|
-      [all_tac,
-       cases_on `e'`] >>
-      full_simp_tac(srw_ss())[alt_small_eval_def, small_eval_def]
-      >- (srw_tac[][Once RTC_CASES1, e_step_reln_def] >>
-          srw_tac[][e_step_def, continue_def] >>
-          metis_tac[])
-      >- (srw_tac[][Once RTC_CASES1, e_step_reln_def] >>
-          srw_tac[][e_step_def, continue_def] >>
-          metis_tac []) >>
-      srw_tac[][] >>
-      srw_tac[][Once RTC_CASES1, e_step_reln_def] >>
-      qexists_tac `env''` >>
-      qexists_tac `e'` >>
-      qexists_tac `c'` >>
-      srw_tac[][] >>
-      srw_tac[][e_step_def, continue_def])
+  >- ((* no guard *)
+      irule alt_small_eval_prefix >>
+      gvs[small_eval_eq_alt_small_eval] >>
+      first_x_assum $ irule_at Any >>
+      irule RTC_SINGLE >>
+      simp[e_step_reln_def, e_step_def, continue_def])
+  >- ((* guard returns true *)
+      irule alt_small_eval_prefix >>
+      gvs[small_eval_def, small_eval_eq_alt_small_eval] >>
+      drule_all e_step_guard >> disch_then $ irule_at Any >>
+      irule alt_small_eval_prefix >>
+      first_x_assum $ irule_at Any >>
+      irule RTC_SINGLE >>
+      simp[e_step_reln_def, e_step_def, continue_def])
+  >- ((* guard returns false *)
+      irule alt_small_eval_prefix >>
+      gvs[small_eval_def] >>
+      drule_all e_step_guard >> disch_then $ irule_at Any >>
+      irule alt_small_eval_prefix >>
+      first_x_assum $ irule_at Any >>
+      irule_at Any $ cj 2 RTC_rules >>
+      simp[e_step_reln_def, e_step_def, continue_def, Boolv_def] >>
+      irule_at Any RTC_SINGLE >>
+      simp[e_step_reln_def, e_step_def, continue_def, return_def])
+  >- ((* type error after evaluation of the guard *)
+      gvs[small_eval_def] >>
+      Cases_on `gv = Boolv F` >> gvs[]
+      >- (
+        irule_at Any RTC_RTC >>
+        drule_all e_step_guard >> disch_then $ irule_at Any >>
+        irule_at Any RTC_SINGLE >>
+        simp[e_step_reln_def, e_step_def, continue_def, Boolv_def]) >>
+      drule_all e_step_guard >> disch_then $ irule_at Any >>
+      simp[e_step_def, continue_def])
+  >- ((* guard raises an exception or aborts *)
+      Cases_on `err` >> gvs[small_eval_def, alt_small_eval_def]
+      >- (
+        irule_at Any RTC_RTC >>
+        drule_all e_step_guard >> disch_then $ irule_at Any >>
+        irule_at Any RTC_SINGLE >>
+        simp[e_step_reln_def, e_step_def]) >>
+      drule_all e_step_guard >> disch_then $ irule_at Any >>
+      irule e_single_error_add_ctxt >> simp[])
   >- (PairCases_on `r` >>
       cases_on `r3` >|
       [all_tac,
@@ -656,7 +748,7 @@ Proof
        srw_tac[][e_step_def, push_def, continue_def]])
   >- (qexists_tac `env2` >>
       qexists_tac `Val v` >>
-      qexists_tac `[(Cmat () ((p,e)::pes) err_v,env)]` >>
+      qexists_tac `[(Cmat () ((p,g,e)::pes) err_v,env)]` >>
       srw_tac[][RTC_REFL] >>
       srw_tac[][e_step_def, continue_def]
       (* PairCases_on `env` >>
@@ -664,7 +756,7 @@ Proof
       metis_tac []*))
   >- (qexists_tac `env2` >>
       qexists_tac `Val v` >>
-      qexists_tac `[(Cmat () ((p,e)::pes) err_v,env)]` >>
+      qexists_tac `[(Cmat () ((p,g,e)::pes) err_v,env)]` >>
       srw_tac[][RTC_REFL] >>
       srw_tac[][e_step_def, continue_def]
       (* PairCases_on `env` >>
@@ -903,23 +995,62 @@ Inductive e_step_to_match:
    pmatch env.c (FST s) p v [] = Match env' ∧
    RTC e_step_reln (env with v := nsAppend (alist_to_ns env') env.v, s,  Exp e, [])
     (env'', s', ev, cs)
-  ⇒ e_step_to_match env s v ((p,e)::pes) s') ∧
+  ⇒ e_step_to_match env s v ((p,NONE,e)::pes) s') ∧
+
+  (ALL_DISTINCT (pat_bindings p) ∧
+   pmatch env.c (FST s) p v [] = Match env' ∧
+   RTC e_step_reln (env with v := nsAppend (alist_to_ns env') env.v, s,  Exp g, [])
+    (env'', s', ev, cs)
+  ⇒ e_step_to_match env s v ((p,SOME g,e)::pes) s') ∧
+
+  (ALL_DISTINCT (pat_bindings p) ∧
+   pmatch env.c (FST s) p v [] = Match env' ∧
+   RTC e_step_reln (env with v := nsAppend (alist_to_ns env') env.v, s,  Exp g, [])
+    (env3, s2, Val (Boolv T), []) ∧
+   RTC e_step_reln (env with v := nsAppend (alist_to_ns env') env.v, s2,  Exp e, [])
+    (env'', s', ev, cs)
+  ⇒ e_step_to_match env s v ((p,SOME g,e)::pes) s') ∧
+
+  (ALL_DISTINCT (pat_bindings p) ∧
+   pmatch env.c (FST s) p v [] = Match env' ∧
+   RTC e_step_reln (env with v := nsAppend (alist_to_ns env') env.v, s,  Exp g, [])
+    (env3, s2, Val (Boolv F), []) ∧
+   can_pmatch_all env.c (FST s2) (MAP FST pes) v ∧
+   e_step_to_match env s2 v pes s'
+  ⇒ e_step_to_match env s v ((p,SOME g,e)::pes) s') ∧
 
   (ALL_DISTINCT (pat_bindings p) ∧
    pmatch env.c (FST s) p v [] = No_match ∧
    e_step_to_match env s v pes s'
-  ⇒ e_step_to_match env s v ((p,e)::pes) s' )
+  ⇒ e_step_to_match env s v ((p,guard,e)::pes) s' )
 End
 
 Theorem e_step_to_match_Cmat:
   ∀env s v pes s'.  e_step_to_match env s v pes s'  ⇒
-  ∀env''. ∃ev env' cs.
-    RTC e_step_reln (env'', s,  Val v, [(Cmat () pes v, env)]) (env', s', ev, cs)
+  ∀env'' err_v. ∃ev env' cs.
+    RTC e_step_reln (env'', s,  Val v, [(Cmat () pes err_v, env)]) (env', s', ev, cs)
 Proof
-  ntac 3 strip_tac >> ho_match_mp_tac e_step_to_match_ind >> rw[] >>
+  gen_tac >> ho_match_mp_tac e_step_to_match_ind >> rw[]
+  >~ [`Boolv T`]
+  >- (
+    irule_at Any RTC_RTC >>
+    drule_all e_step_guard >> disch_then $ irule_at Any >>
+    irule_at Any $ cj 2 RTC_rules >>
+    simp[e_step_reln_def, e_step_def, continue_def, SF SFY_ss])
+  >~ [`Boolv F`]
+  >- (
+    irule_at Any RTC_RTC >>
+    drule_all e_step_guard >> disch_then $ irule_at Any >>
+    irule_at Any $ cj 2 RTC_rules >>
+    simp[e_step_reln_def, e_step_def, continue_def, Boolv_def] >>
+    irule_at Any $ cj 2 RTC_rules >>
+    simp[e_step_reln_def, e_step_def, continue_def, return_def])
+  >~ [`SOME g`, `pmatch _ _ _ _ _ = Match _`]
+  >- (
+    drule_all e_step_guard >> disch_then $ irule_at Any) >>
   irule_at Any $ cj 2 RTC_rules >>
   simp[e_step_reln_def, e_step_def, continue_def, SF SFY_ss] >>
-  first_x_assum $ qspec_then ‘env’ strip_assume_tac >>
+  first_x_assum $ qspecl_then [‘env’,‘err_v’] strip_assume_tac >>
   first_x_assum $ irule_at Any
 QED
 

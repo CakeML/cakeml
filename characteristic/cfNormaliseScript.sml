@@ -228,6 +228,8 @@ Definition strip_annot_pat_def:
   strip_annot_pat (Plit l) = Plit l /\
   strip_annot_pat (Pcon c xs) = Pcon c (strip_annot_pat_list xs) /\
   strip_annot_pat (Pref a) = Pref (strip_annot_pat a) /\
+  strip_annot_pat (Por p1 p2) =
+    Por (strip_annot_pat p1) (strip_annot_pat p2) /\
   strip_annot_pat (Ptannot p _) = strip_annot_pat p /\
   strip_annot_pat Pany = Pany /\
   strip_annot_pat_list [] = [] /\
@@ -285,8 +287,12 @@ Definition strip_annot_exp_def:
   ∧
   (strip_annot_pes [] = [])
   ∧
-  (strip_annot_pes ((p,e)::pes) =
-    (strip_annot_pat p, strip_annot_exp e)
+  (strip_annot_pes ((p,NONE,e)::pes) =
+    (strip_annot_pat p, NONE, strip_annot_exp e)
+    :: strip_annot_pes pes)
+  ∧
+  (strip_annot_pes ((p,SOME g,e)::pes) =
+    (strip_annot_pat p, SOME (strip_annot_exp g), strip_annot_exp e)
     :: strip_annot_pes pes)
   ∧
   (strip_annot_funs [] = [])

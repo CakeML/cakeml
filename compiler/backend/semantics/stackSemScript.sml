@@ -806,7 +806,6 @@ Definition bad_fun_return_def[simp]:
 End
 
 Definition cont_loop_def[simp]:
-  cont_loop NONE = T ∧
   cont_loop (SOME (Continue n)) = (n = 0) ∧
   cont_loop _ = F
 End

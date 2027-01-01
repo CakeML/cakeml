@@ -406,7 +406,8 @@ Definition const_fp_loop_def:
   (const_fp_loop bits (ShareInst Store32 v e) cs =
     (ShareInst Store32 v (const_fp_exp bits e cs), cs)) /\
   (const_fp_loop bits (Loop names body exit_names) cs =
-    (Loop names (FST (const_fp_loop bits body LN)) exit_names, LN)) /\
+    (Loop names (FST (const_fp_loop bits body (if names = NONE then cs else LN)))
+       exit_names, LN)) /\
   (const_fp_loop bits (PtrEq dst v1 v2 tw fw) cs =
     (PtrEq dst v1 v2 tw fw, delete dst cs)) /\
   (const_fp_loop bits p cs = (p, cs))

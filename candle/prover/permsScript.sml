@@ -234,6 +234,7 @@ Proof
     \\ gs [store_lookup_def, MEM_EL, PULL_EXISTS, EL_MAP, SF DNF_ss]
     \\ first_x_assum drule \\ gs [perms_ok_ref_def])
   \\ gvs [CaseEqs ["bool", "option", "prod", "match_result"], SF DNF_ss]
+  \\ drule_all EVERY_reorder_bindings \\ simp []
 QED
 
 Theorem perms_ok_env_extend_dec_env:
@@ -694,6 +695,32 @@ Proof
     \\ strip_tac \\ gvs [])
 QED
 
+Theorem perms_ok_env_pmatch:
+  pmatch env.c s.refs p v [] = Match binds ∧
+  perms_ok ps v ∧
+  perms_ok_state ps s ∧
+  (RefAlloc ∈ ps ⇒ IMAGE RefMention UNIV ⊆ ps) ∧
+  perms_ok_env ps (fvs DIFF set (MAP Short (pat_bindings p))) env ⇒
+    perms_ok_env ps fvs (env with v := nsAppend (alist_to_ns binds) env.v)
+Proof
+  strip_tac
+  \\ drule_then (qspec_then ‘ps’ mp_tac) (CONJUNCT1 pmatch_perms_ok)
+  \\ gs [perms_ok_state_def, perms_ok_env_def]
+  \\ strip_tac
+  \\ Cases \\ simp [nsLookup_nsBind_compute]
+  \\ rw [] \\ gs [nsLookup_nsAppend_some, nsLookup_alist_to_ns_some,
+                  nsLookup_alist_to_ns_none]
+  >~ [‘ALOOKUP _ _ = SOME _’] >- (
+    drule_then assume_tac ALOOKUP_MEM
+    \\ gs [EVERY_MEM, MEM_MAP, EXISTS_PROD, PULL_EXISTS, SF SFY_ss])
+  \\ gs [ALOOKUP_NONE]
+  \\ first_x_assum irule
+  \\ first_assum (irule_at Any)
+  \\ drule_then assume_tac (CONJUNCT1 pmatch_extend) \\ gs []
+  \\ pop_assum (SUBST_ALL_TAC o SYM)
+  \\ gs [MEM_MAP]
+QED
+
 Theorem evaluate_perms_ok:
   (∀s:'ffi semanticPrimitives$state. ∀env xs s' res.
      EVERY (perms_ok_exp ps) xs ∧
@@ -715,10 +742,10 @@ Theorem evaluate_perms_ok:
        | Rval vs => EVERY (perms_ok ps) vs
        | _ => T) ∧
   (∀s:'ffi semanticPrimitives$state. ∀env v pes errv s' res.
-     EVERY (perms_ok_exp ps) (MAP SND pes) ∧
-     EVERY (λ(p,x). perms_ok_env ps (freevars x DIFF
-                                     set (MAP Short (pat_bindings p))) env)
-           pes ∧
+     EVERY (λ(p,g,e). OPTION_ALL (perms_ok_exp ps) g ∧ perms_ok_exp ps e) pes ∧
+     EVERY (λ(p,g,e). perms_ok_env ps
+              ((freevars e ∪ (case g of NONE => {} | SOME x => freevars x)) DIFF
+               set (MAP Short (pat_bindings p))) env) pes ∧
      perms_ok_state ps s ∧
      perms_ok ps v ∧
      perms_ok ps errv ∧
@@ -997,23 +1024,26 @@ Proof
   >~ [‘[]’] >- (
     gvs [evaluate_def])
   >~ [‘_::_’] >- (
-    gvs [evaluate_def, CaseEqs ["bool", "match_result", "result"]]
-    \\ last_x_assum mp_tac \\ impl_tac \\ gs []
-    \\ drule_then (qspec_then ‘ps’ mp_tac) (CONJUNCT1 pmatch_perms_ok)
-    \\ gs [perms_ok_state_def, perms_ok_env_def]
-    \\ strip_tac
-    \\ Cases \\ simp [nsLookup_nsBind_compute]
-    \\ rw [] \\ gs [nsLookup_nsAppend_some, nsLookup_alist_to_ns_some,
-                    nsLookup_alist_to_ns_none]
-    >~ [‘ALOOKUP _ _ = SOME _’] >- (
-      drule_then assume_tac ALOOKUP_MEM
-      \\ gs [EVERY_MEM, MEM_MAP, EXISTS_PROD, PULL_EXISTS, SF SFY_ss])
-    \\ gs [ALOOKUP_NONE]
-    \\ first_x_assum irule
-    \\ first_assum (irule_at Any)
-    \\ drule_then assume_tac (CONJUNCT1 pmatch_extend) \\ gs []
-    \\ pop_assum (SUBST_ALL_TAC o SYM)
-    \\ gs [MEM_MAP])
+    pop_assum strip_assume_tac
+    \\ pop_assum (mp_tac o SIMP_RULE std_ss [evaluate_match_def])
+    \\ reverse (Cases_on `ALL_DISTINCT (pat_bindings p)`)
+    >- (simp [] \\ rw [] \\ simp [])
+    \\ Cases_on `pmatch env.c s.refs p v []` \\ simp []
+    >- (strip_tac \\ fs [])
+    >- (rw [] \\ simp [])
+    \\ rename1 `pmatch _ _ _ _ _ = Match binds`
+    \\ qabbrev_tac `env1 = env with v := nsAppend (alist_to_ns binds) env.v`
+    \\ `perms_ok_env ps
+          (freevars e ∪ (case g of NONE => {} | SOME x => freevars x)) env1`
+      by (qunabbrev_tac `env1` \\ drule_then irule perms_ok_env_pmatch \\ fs [])
+    \\ fs [perms_ok_env_UNION]
+    \\ Cases_on `g` \\ fs []
+    \\ rename1 `evaluate s env1 [ge]`
+    \\ Cases_on `evaluate s env1 [ge]`
+    \\ rename1 `evaluate s env1 [ge] = (s1,r)`
+    \\ reverse (Cases_on `r`) \\ fs []
+    >- (strip_tac \\ gvs [])
+    \\ rpt IF_CASES_TAC \\ fs [] \\ strip_tac \\ gvs [] \\ metis_tac [])
   >~ [‘[]’] >- (
     gvs [evaluate_decs_def]
     \\ simp [perms_ok_env_def])

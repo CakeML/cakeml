@@ -607,7 +607,7 @@ Proof
 QED
 
 Theorem cont_loop_IMP:
-  cont_loop res ⇒ res = NONE ∨ res = SOME (Continue 0)
+  cont_loop res ⇒ res = SOME (Continue 0)
 Proof
   Cases_on ‘res’ \\ gvs [] \\ rename [‘SOME y’] \\ Cases_on ‘y’ \\ gvs []
 QED

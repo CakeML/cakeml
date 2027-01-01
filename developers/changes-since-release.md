@@ -2,6 +2,8 @@ Changes since release v3757:
 
 ## Source language and front‑end
 
+The abstract syntax now supports pattern guards and or-patterns. Each row of `Mat` and `Handle` is a triple `(p,g,e)`, where `g` is an optional guard. A guard is evaluated with the variables of `p` in scope and may have side effects; if it returns false, matching continues with the next row in the updated state. The new pattern `Por p1 p2` tries `p1` first, and the type system requires both sides to bind the same names at the same types. All of the semantics, the type soundness proof, the type inferencer and its proofs, and the s-expression format have been updated. There is no concrete syntax for guards or or-patterns yet, but they can be written as s-expressions: a row is now `(p g e)`, where `g` is `NONE` or `(SOME e)`, and an or-pattern is `(Por p1 p2)`.
+
 Double literals such as `4.0` and `~0.25` can now be written directly in CakeML source code. The lexer turns them into `word64` values, which become `Float64` literals, using `string_to_fp64` (in `basis/pure/ml_doubleScript.sml`), which is proved to round correctly (to nearest, ties to even). Digits are required on both sides of the decimal point, and exponents are not supported.
 
 Parse errors now point at the token where the parser got stuck and say what was expected there, e.g. `unexpected ';'; expected ')' or ','`. Previously most errors pointed at the start of the enclosing declaration and gave no reason. The lexer also explains its errors, e.g. `unterminated string literal`, and the locations it produces are now exact: columns used to drift within a line, and the end of a location is now its last character. The PEG machinery is unchanged: when parsing fails, `explain_failure` (in `compiler/parsing/cmlPEGErrorScript.sml`) runs the PEG again to find the failure that is furthest into the input.
@@ -15,6 +17,12 @@ The lexer implementation `lexer_impl` and the s-expression parser now walk the i
 The functions for reading s-expressions have changed. `Sexp.parse` now has type `string -> int -> (string, sexp * int) sum`: it reads one s-expression from the given index and returns it with the index after it, or an error message. `Sexp.fromString` now returns `None` if anything other than whitespace follows the s-expression, and the compiler's `--sexp=true` input is rejected in the same case. `Sexp.inputSexp` now returns an option: `None` if only whitespace is left in the stream. It still raises `Fail` if the s-expression is malformed.
 
 ## Compiler backend and runtime
+
+The pattern-match compiler in `flat_pattern` has been rewritten. It compiles the rows of a match, including guards and or-patterns, to a decision tree that never repeats a test. Simple matches still become plain `If`s, but a large right-hand side that is reached from several places in the tree is now shared as a join point instead of being copied. The unused directory `compiler/backend/pattern_matching` has been removed.
+
+The languages from FlatLang to DataLang have new constructs for join points: `Join` and `Exit`. `Exit n` jumps to the right-hand side of the `n`:th enclosing `Join`, counting from zero. In the semantics, an exit propagates like an exception, but it cannot leave a function or the expression that a `Handle` protects. `data_to_word` compiles `Join` to WordLang's `Loop` and `Exit` to `Break`.
+
+Falling through the body of a `Loop` in WordLang and StackLang now exits the loop, i.e. it means `Break 0`; repeating the body requires an explicit `Continue 0`. The entry cutset of WordLang's `Loop` is now optional, where `NONE` means that the loop is never repeated.
 
 LabLang has been redone completely (#1612). A section is now a list of basic blocks and each block is a list of non-branching instructions ending in one terminator. The assembler in `lab_to_target` has been rewritten and returns only the entry label of each section. It supports literal pools (that arm7 uses). The new LabLang supports target-specific instantiations of LabLang. Special instances exist for x64 and arm7.
 
@@ -35,6 +43,8 @@ The compiler backend now reports errors as messages: `backend$compile` returns e
 `GiveUp` is gone. StackLang's `Halt` and a new WordLang `Halt` take a `word8` exit code, and WordLang's `NotEnoughSpace` result is now `Halt 1w`. The generated code exits with 1 when the heap is exhausted, 2 when the stack is exhausted, 4 or 5 when Eval has no space left in its code or data buffer, and 6 on an allocation that can never fit because its length is a bignum (this is how `Runtime.fail` exits, and how the `cake` executable exits after reporting an error); 127 marks code for a compile-time error, which is never run because compilation then fails. `cml_exit` in `basis_ffi.c` prints a message for each code.
 
 ## Pancake
+
+`Loop` in LoopLang has changed in the same way as in WordLang and StackLang: falling through the body exits the loop, and repeating it requires `Continue 0`. Pancake's source language is unaffected.
 
 ## Candle
 
@@ -62,6 +72,8 @@ Finite maps with key type `num` or `int` are now implemented using sptrees: call
 The bootstrap translation of the type inferencer (`inferProg`) translates `constrain_op` from its case form, which cuts that theory's build time from about 22 to 9 minutes.
 
 ## Proof engineering and tooling
+
+CF, the translators and the cv translator have been adapted to the new match rows. CF does not support guards or or-patterns: `cf` gives no usable specification for a row with a guard, and `Por` is, like `Pref` and `Pas`, not supported in patterns.
 
 The CF tools now parse CakeML concrete syntax, e.g. in `process_topdecs` and `Quote add_cakeml`, using an SML version of the lexer, parser and parse-tree conversion (in `compiler/parsing/sml`), instead of evaluating the HOL functions in the logic. This is much faster. The SML files mirror the HOL definitions and must be kept in sync with them; `compiler/parsing/tests/smlParserTestsScript.sml` checks that the two versions agree.
 

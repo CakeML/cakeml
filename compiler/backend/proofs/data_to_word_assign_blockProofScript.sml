@@ -3193,7 +3193,7 @@ Theorem Equal_code_byte_loop[local]:
     let names = list_insert [0;6;8;10;20;40] LN in
     ∃ck.
       evaluate
-        (Loop names
+        (Loop (SOME names)
           (If Equal 10 (Imm (&arch_bytes c.arch_width)) (cmp 6 8)
             (list_Seq [
               Inst (Mem Load8 1 (Addr 20 0));
@@ -3201,7 +3201,8 @@ Theorem Equal_code_byte_loop[local]:
               If Equal 1 (Reg 3) Skip (cmp 1 3);
               Assign 20 (Op Add [Var 20; Const 1]);
               Assign 40 (Op Add [Var 40; Const 1]);
-              Assign 10 (Op Sub [Var 10; Const 1])])) names,t) =
+              Assign 10 (Op Sub [Var 10; Const 1]);
+              Continue 0])) names,t) =
       (SOME (Result (Loc l1 l2) [Word (word_cmp_res (&w2n x1) (&w2n x2))]),
        t with <|clock := ck; locals := LN; locals_size := SOME 0|>) ∧
       t.clock < fuel + ck

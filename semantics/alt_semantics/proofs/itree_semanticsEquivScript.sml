@@ -242,6 +242,7 @@ Proof
       CASE_TAC >> simp[SF itree_ss] >>
       PairCases_on `h` >> simp[continue_def] >>
       EVERY_CASE_TAC >> gvs[get_ffi_def, ctxt_frame_rel_cases])
+    >- (EVERY_CASE_TAC >> gvs[get_ffi_def, ctxt_frame_rel_cases])
     >- (
       TOP_CASE_TAC >> gvs[SF itree_ss] >>
       EVERY_CASE_TAC >> gvs[get_ffi_def, ctxt_frame_rel_cases])
@@ -404,7 +405,7 @@ Proof
   [‘(Cmat l _, h1)’]
   >- (
     Cases_on `l` >> gvs[SF itree_ss] >> rename [‘Cmat (m::ms) _’] >>
-    Cases_on `m` >> gvs[SF itree_ss] >> every_case_tac >> gvs[]
+    PairCases_on `m` >> gvs[SF itree_ss] >> every_case_tac >> gvs[]
     ) >~
   [‘Capp _ _ l0’] >>
   Cases_on `l0` >> gvs[SF itree_ss] >> reverse eq_tac >> rw[]

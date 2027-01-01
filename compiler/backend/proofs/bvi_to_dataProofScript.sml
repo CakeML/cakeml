@@ -123,40 +123,33 @@ QED
 
 Theorem optimise_correct:
    !c s. FST (evaluate (c,s)) <> SOME (Rerr(Rabort Rtype_error)) /\
-         FST (evaluate (c,s)) <> NONE ==>
+         FST (evaluate (c,s)) <> NONE /\
+         (!k vs. FST (evaluate (c,s)) <> SOME (Rerr(Rraise (ExitTo k vs)))) ==>
          evaluate (optimise c,s) = evaluate (c,s)
 Proof
   fs[optimise_def] \\ REPEAT STRIP_TAC \\ Cases_on `evaluate (c,s)` \\ fs[]
   \\ qspecl_then [`c`,`s`] ASSUME_TAC data_liveProofTheory.compile_correct   \\ rfs []
-  \\ qspecl_then [`FST (compile c LN)`,`s`] (ASSUME_TAC o GSYM) simp_correct \\ rfs []
+  \\ qspecl_then [`FST (compile c [] LN)`,`s`] (ASSUME_TAC o GSYM) simp_correct \\ rfs []
   \\ pop_assum (ASSUME_TAC o GSYM)
-  \\ qspecl_then [`simp (FST (compile c LN)) Skip`,`s`] ASSUME_TAC data_spaceProofTheory.compile_correct
+  \\ qspecl_then [`simp (FST (compile c [] LN)) Skip`,`s`] ASSUME_TAC data_spaceProofTheory.compile_correct
   \\ rfs []
 QED
 
-Theorem compile_RANGE_lemma[local]:
-  !n env tail live xs.
-      EVERY (\v. v < (SND (SND (compile n env tail live xs))))
-        (FST (SND (compile n env tail live xs)))
+Theorem compile_RANGE[local]:
+  !n env tail live js xs ys vs k.
+    compile n env tail live js xs = (ys,vs,k) ==> EVERY (\v. v < k) vs
 Proof
   HO_MATCH_MP_TAC compile_ind \\ REPEAT STRIP_TAC
-  \\ SIMP_TAC std_ss [compile_def] \\ SRW_TAC [] []
-  \\ FULL_SIMP_TAC (srw_ss()) []
-  \\ IMP_RES_TAC compile_SING_IMP
-  \\ full_simp_tac(srw_ss())[EVERY_MEM]
-  \\ rw[]
-  \\ RES_TAC
-  \\ IMP_RES_TAC compile_LESS_EQ
-  \\ TRY (Cases_on `tail`) \\ full_simp_tac(srw_ss())[] \\ DECIDE_TAC
-QED
-
-Theorem compile_RANGE[local]:
-  (compile n env tail live xs = (ys,vs,k)) ==> EVERY (\v.  v < k) vs
-Proof
-  REPEAT STRIP_TAC \\ MP_TAC (compile_RANGE_lemma |> SPEC_ALL) \\ full_simp_tac(srw_ss())[]
+  \\ fs [compile_def]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ gvs [AllCaseEqs()]
+  \\ imp_res_tac compile_SING_IMP \\ gvs []
+  \\ imp_res_tac compile_LESS_EQ \\ fs []
+  \\ fs [EVERY_MEM] \\ rw [] \\ res_tac \\ fs []
 QED
 
 Overload isException = ``λx. ∃v. x = Rerr(Rraise (Exn v))``
+Overload isJump = ``λx. ∃k vs. x = Rerr(Rraise (Jump k vs))``
 Overload isReturn = ``λx. ∃vs. x = Rerr(Rraise (Ret vs))``
 Overload isResult = ``λx. ∃v. x = Rval v``
 
@@ -173,7 +166,10 @@ QED
 (* Projection for results, injective upto `dataSem$v` *)
 Definition data_to_bvi_result_def[simp]:
   data_to_bvi_result (Rval vs) = Rval (MAP data_to_bvi_v vs)
-∧ data_to_bvi_result (Rerr (Rraise v)) = Rerr (Rraise (Exn (data_to_bvi_v v)))
+∧ data_to_bvi_result (Rerr (Rraise (Exn v))) =
+    Rerr (Rraise (Exn (data_to_bvi_v v)))
+∧ data_to_bvi_result (Rerr (Rraise (ExitTo k vs))) =
+    Rerr (Rraise (Jump k (MAP data_to_bvi_v vs)))
 ∧ data_to_bvi_result (Rerr (Rabort err)) = Rerr (Rabort err)
 End
 
@@ -415,11 +411,22 @@ val [data_to_bvi_eq_ByteArray, data_to_bvi_eq_ValueArray,
 (* Construction of the pre-image of `data_to_bvi_result` *)
 Theorem data_to_bvi_result_eq[simp]:
    ∀x v. data_to_bvi_result x = Rerr (Rraise v)
-    <=> ∃z. x = Rerr (Rraise z) ∧ Exn (data_to_bvi_v z) = v
+    <=> (∃z. x = Rerr (Rraise (Exn z)) ∧ Exn (data_to_bvi_v z) = v) ∨
+        (∃k vs. x = Rerr (Rraise (ExitTo k vs)) ∧
+                Jump k (MAP data_to_bvi_v vs) = v)
 Proof
   Cases_on `x` \\ fs [data_to_bvi_result_def]
   \\ Cases_on `e` \\ fs [data_to_bvi_result_def]
+  \\ rename1 `Rraise e` \\ Cases_on `e` \\ fs [data_to_bvi_result_def]
   \\ rw[EQ_IMP_THM]
+QED
+
+Theorem data_to_bvi_result_Rerr_eq[local,simp]:
+  data_to_bvi_result (Rerr e) <> Rval v /\
+  (data_to_bvi_result (Rerr e) = Rerr (Rabort a) <=> e = Rabort a)
+Proof
+  Cases_on `e` \\ fs [data_to_bvi_result_def]
+  \\ rename1 `Rraise r` \\ Cases_on `r` \\ fs [data_to_bvi_result_def]
 QED
 
 Theorem data_to_bvi_v_list_to_v_Nil:
@@ -872,10 +879,207 @@ Proof
   \\ simp[ETA_AX,TAKE_LENGTH_APPEND]
 QED
 
+Definition js_ok_def:
+  js_ok n js corr live <=>
+    EVERY (\ts. ALL_DISTINCT ts /\
+      EVERY (\v. v < n:num /\ ~MEM v corr /\ ~MEM v live) ts) js
+End
+
+Theorem js_ok_nil[local,simp]:
+  js_ok n [] corr live
+Proof
+  simp [js_ok_def]
+QED
+
+Theorem js_ok_mono[local]:
+  js_ok n js corr live /\ n <= m /\
+  (!v. MEM v corr1 \/ MEM v live1 ==> n <= v \/ MEM v corr \/ MEM v live) ==>
+  js_ok m js corr1 live1
+Proof
+  rw [js_ok_def,EVERY_MEM] \\ res_tac \\ fs []
+  \\ strip_tac \\ res_tac \\ fs []
+QED
+
+Theorem js_ok_LESS_EQ[local]:
+  js_ok n js corr live /\ n <= m ==> js_ok m js corr live
+Proof
+  metis_tac [js_ok_mono]
+QED
+
+(* what holds after an exit to one of the enclosing joins, whose variables
+   are listed in js *)
+Definition jump_rel_def:
+  jump_rel js live corr (t1:('c,'ffi) dataSem$state) (t2:('c,'ffi) dataSem$state)
+      (res:(bvlSem$v list, exn_or_ret) result)
+      (r:(dataSem$v list, dataSem$v raised) result) <=>
+    !k ws. res = Rerr (Rraise (Jump k ws)) ==>
+      r = Rerr (Rraise (ExitTo k [])) /\
+      t1.stack = t2.stack /\ t1.handler = t2.handler /\
+      (!i x. lookup i t1.locals = SOME x /\ (~MEM i live ==> MEM i corr) ==>
+             lookup i t2.locals = SOME x) /\
+      (k < LENGTH js /\ LENGTH (EL k js) = LENGTH ws ==>
+       var_corr ws (EL k js) (map data_to_bvi_v t2.locals))
+End
+
+Theorem jump_rel_simp[local,simp]:
+  (!k ws. res <> Rerr (Rraise (Jump k ws))) ==>
+  jump_rel js live corr t1 t2 res r
+Proof
+  simp [jump_rel_def]
+QED
+
+Theorem jump_rel_clock[local,simp]:
+  jump_rel js live corr (t1 with clock := k) t2 res r =
+  jump_rel js live corr t1 t2 res r
+Proof
+  simp [jump_rel_def]
+QED
+
+Theorem jump_rel_trans[local]:
+  jump_rel js live1 corr1 t2 t3 res r /\
+  t1.stack = t2.stack /\ t1.handler = t2.handler /\
+  (!i x. lookup i t1.locals = SOME x /\ (~MEM i live ==> MEM i corr) ==>
+         lookup i t2.locals = SOME x) /\
+  (!i. MEM i live \/ MEM i corr ==> MEM i live1 \/ MEM i corr1) ==>
+  jump_rel js live corr t1 t3 res r
+Proof
+  rw [jump_rel_def] \\ fs [] \\ metis_tac []
+QED
+
+Theorem evaluate_moves[local]:
+  !ts vs vals (t:('c,'ffi) dataSem$state).
+    ALL_DISTINCT ts /\ EVERY (\v. ~MEM v ts) vs /\
+    var_corr vals vs (map data_to_bvi_v t.locals) ==>
+    ?l.
+      evaluate (moves ts vs, t) = (NONE, t with locals := l) /\
+      (!i. ~MEM i ts ==> lookup i l = lookup i t.locals) /\
+      (LENGTH ts = LENGTH vs ==> var_corr vals ts (map data_to_bvi_v l))
+Proof
+  Induct
+  >- (rpt strip_tac \\ simp [moves_def,evaluate_def]
+      \\ qexists_tac `t.locals`
+      \\ fs [state_component_equality] \\ rw [] \\ fs [])
+  \\ rpt strip_tac \\ rename1 `t1::ts` \\ namedCases_on `vs` ["","v1 vs1"]
+  >- (simp [moves_def,evaluate_def]
+      \\ qexists_tac `t.locals` \\ simp [state_component_equality])
+  \\ namedCases_on `vals` ["","y1 ys1"]
+  \\ fs [var_corr_def,moves_def,evaluate_def,get_var_def,lookup_map]
+  \\ first_x_assum (qspecl_then [`vs1`,`ys1`,`set_var t1 z t`] mp_tac)
+  \\ impl_tac
+  >- (fs [set_var_def,LIST_REL_EL_EQN,EVERY_EL,lookup_insert]
+      \\ rw [] \\ metis_tac [])
+  \\ strip_tac \\ fs [set_var_def]
+  \\ qexists_tac `l` \\ rw []
+  \\ simp [lookup_insert]
+QED
+
+Theorem compile_vars[local]:
+  !n corr tail live js xs env s r s1 c vs n1.
+    bviSem$evaluate (xs,env,s) = (Rval r,s1) /\ LENGTH corr = LENGTH env /\
+    compile n corr tail live js xs = (c,vs,n1) ==>
+    EVERY (\v. n <= v \/ MEM v corr) vs
+Proof
+  recInduct compile_ind \\ rpt strip_tac
+  \\ fs [compile_def,bviSemTheory.evaluate_def]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ gvs [AllCaseEqs()]
+  \\ imp_res_tac compile_LESS_EQ \\ fs []
+  \\ imp_res_tac bviPropsTheory.evaluate_IMP_LENGTH
+  \\ imp_res_tac compile_LENGTH
+  \\ imp_res_tac compile_SING_IMP \\ gvs []
+  \\ rpt (first_x_assum drule) \\ simp [] \\ rpt strip_tac
+  \\ fs [any_el_ALT,EL_MEM]
+  \\ fs [EVERY_MEM] \\ rpt strip_tac
+  \\ res_tac \\ fs [] \\ res_tac \\ fs [MEM_GENLIST]
+QED
+
+Theorem case_not_ExitTo[local]:
+  (!k vs. x <> Rerr (Rraise (ExitTo k vs))) ==>
+  (case x of
+   | Rval v => (SOME (Rval v),t)
+   | Rerr (Rraise (Exn e)) => (SOME (Rerr (Rraise (Exn e))),t)
+   | Rerr (Rraise (ExitTo k vs)) => (SOME (Rerr (Rabort Rtype_error)),t)
+   | Rerr (Rabort a) => (SOME (Rerr (Rabort a)),t)) = (SOME x,t)
+Proof
+  every_case_tac \\ fs []
+QED
+
+Theorem cut_env_list[local]:
+  !xs l.
+    EVERY (\x. lookup x l <> NONE) xs ==>
+    ?l1. cut_env (list_to_num_set xs) l = SOME l1 /\
+         !k. lookup k l1 = if MEM k xs then lookup k l else NONE
+Proof
+  rw [dataSemTheory.cut_env_def,lookup_inter_alt,domain_list_to_num_set]
+  \\ fs [SUBSET_DEF,EVERY_MEM,domain_list_to_num_set] \\ rpt strip_tac
+  \\ res_tac \\ Cases_on `lookup x l` \\ fs [domain_lookup]
+QED
+
+Theorem var_corr_cong[local]:
+  var_corr a vs (map f l) /\ (!v. MEM v vs ==> lookup v l1 = lookup v l) ==>
+  var_corr a vs (map f l1)
+Proof
+  rw [var_corr_def,get_var_def,lookup_map,LIST_REL_EL_EQN]
+  \\ res_tac \\ metis_tac [MEM_EL]
+QED
+
+Theorem var_corr_MEM[local]:
+  var_corr a vs (map f l) /\ MEM v vs ==> lookup v l <> NONE
+Proof
+  rw [var_corr_def,get_var_def,lookup_map,LIST_REL_EL_EQN,MEM_EL]
+  \\ res_tac \\ fs []
+QED
+
+(* the end of a non-tail branch of a Join *)
+Theorem evaluate_join_end[local]:
+  !c s0 t w v live corr n1 t1 s2 env.
+    evaluate (c,s0) = (NONE,t) /\ var_corr [w] [v] (map data_to_bvi_v t.locals) /\
+    var_corr env corr (map data_to_bvi_v t.locals) /\ state_rel s2 t /\
+    (!k x. lookup k t1.locals = SOME x /\ (~MEM k live ==> MEM k corr) ==>
+           lookup k t.locals = SOME x) /\
+    (!k. MEM k live \/ MEM k corr ==> lookup k t1.locals <> NONE) /\
+    (!k. MEM k live \/ MEM k corr ==> k < n1) /\
+    t1.stack = t.stack /\ t1.handler = t.handler ==>
+    ?z l.
+      evaluate (Seq c (Move n1 v),s0) = (NONE,set_var n1 z t) /\
+      cut_env (list_to_num_set (n1::live ++ corr)) (set_var n1 z t).locals = SOME l /\
+      state_rel s2 (set_var n1 z t with locals := l) /\
+      (!k. n1 + 1 <= k ==> lookup k l = NONE) /\
+      var_corr env corr (map data_to_bvi_v l) /\
+      (!k x. lookup k l = SOME x ==> k < n1 + 1) /\
+      (!k x. lookup k t1.locals = SOME x /\ (~MEM k live ==> MEM k corr) ==>
+             lookup k l = SOME x) /\
+      (set_var n1 z t).stack = t.stack /\ (set_var n1 z t).handler = t.handler /\
+      (jump_exc t1 <> NONE ==>
+       jump_exc (set_var n1 z t with locals := l) <> NONE) /\
+      var_corr [w] [n1] (map data_to_bvi_v l)
+Proof
+  rpt strip_tac
+  \\ `?z. lookup v t.locals = SOME z /\ w = data_to_bvi_v z` by
+    fs [var_corr_def,get_var_def,lookup_map]
+  \\ `!k. MEM k live \/ MEM k corr ==> lookup k t.locals <> NONE` by
+    metis_tac [NOT_SOME_NONE,option_CASES]
+  \\ simp [evaluate_def,get_var_def]
+  \\ qspecl_then [`n1::live ++ corr`,`(set_var n1 z t).locals`] mp_tac cut_env_list
+  \\ impl_tac
+  >- (fs [set_var_def,lookup_insert,EVERY_MEM] \\ rw [] \\ fs [])
+  \\ strip_tac \\ fs [set_var_def,lookup_insert]
+  \\ `!k. MEM k live \/ MEM k corr ==> k <> n1` by
+    (rpt strip_tac \\ res_tac \\ fs [])
+  \\ qexistsl_tac [`z`,`l1`] \\ simp [] \\ rpt conj_tac
+  >- fs [state_rel_def]
+  >- (rw [] \\ res_tac \\ fs [])
+  >- (irule var_corr_cong \\ qexists_tac `t.locals` \\ rw [] \\ metis_tac [])
+  >- (rw [] \\ res_tac \\ fs [])
+  >- (rw [] \\ metis_tac [])
+  >- (fs [jump_exc_def] \\ rw [] \\ every_case_tac \\ gvs [])
+  \\ simp [var_corr_def,get_var_def,lookup_map]
+QED
+
 fun note_tac s g = (print ("compile_correct: " ^ s ^ "\n"); ALL_TAC g);
 
 Theorem compile_correct:
-  ∀xs env s1 res s2 t1 n corr tail live.
+  ∀xs env s1 res s2 t1 n corr tail live js.
      evaluate (xs,env,s1) = (res,s2) ∧
      res ≠ Rerr(Rabort Rtype_error) ∧
      var_corr env corr (map data_to_bvi_v t1.locals) ∧
@@ -883,14 +1087,15 @@ Theorem compile_correct:
      (∀k. n ≤ k ⇒ (lookup k t1.locals = NONE)) ∧
      state_rel s1 t1 ∧
      EVERY (\n. lookup n t1.locals ≠ NONE) live ∧
-     (isException res ⇒ jump_exc t1 ≠ NONE)
+     (isException res ⇒ jump_exc t1 ≠ NONE) ∧
+     js_ok n js corr live
      ⇒ ∃t2 prog pres vs next_var.
-         compile n corr tail live xs = (prog,vs,next_var) ∧
+         compile n corr tail live js xs = (prog,vs,next_var) ∧
          evaluate (prog,t1) = (pres,t2) ∧
          state_rel s2 t2 ∧
          (case pres of
           | SOME r =>
-             ((¬isReturn res ⇒ data_to_bvi_result r = res) ∧
+             ((¬isReturn res ∧ ¬isJump res ⇒ data_to_bvi_result r = res) ∧
               (isReturn res ⇒
                  ∃vs'. r = Rval vs' ∧
                        res = Rerr (Rraise (Ret (MAP data_to_bvi_v vs')))) ∧
@@ -901,7 +1106,8 @@ Theorem compile_correct:
               (isException res ⇒
                  (jump_exc (t2 with <| stack := t1.stack;
                                        handler := t1.handler |>) =
-                    SOME t2)))
+                    SOME t2)) ∧
+              jump_rel js live corr t1 t2 res r)
           | NONE => ~tail ∧  n <= next_var ∧
                     EVERY (\v. v < next_var) vs ∧
                     (∀k. next_var <= k ⇒ (lookup k t2.locals = NONE)) ∧
@@ -931,6 +1137,8 @@ Proof
   >- suspend "Force"
   >- suspend "Call"
   >- suspend "LetCall"
+  >- suspend "Join"
+  >- suspend "Exit"
 QED
 
 Resume compile_correct[NIL]:
@@ -942,20 +1150,30 @@ QED
 
 Resume compile_correct[CONS]:
    (note_tac "CONS"
-    \\ `?c1 v1 n1. compile n corr F live [x] = (c1,v1,n1)` by METIS_TAC [PAIR]
-    \\ `?c2 vs n2. compile n1 corr F (HD v1::live) (y::xs) = (c2,vs,n2)` by
+    \\ `?c1 v1 n1. compile n corr F live js [x] = (c1,v1,n1)` by METIS_TAC [PAIR]
+    \\ `?c2 vs n2. compile n1 corr F (HD v1::live) js (y::xs) = (c2,vs,n2)` by
       METIS_TAC [PAIR]
     \\ FULL_SIMP_TAC std_ss [LET_DEF,evaluate_def]
     \\ Cases_on `evaluate ([x],env,s)`
     \\ Cases_on `q` \\ FULL_SIMP_TAC (srw_ss()) []
     \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[]
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
     \\ FULL_SIMP_TAC std_ss [] \\ REPEAT STRIP_TAC
     \\ Cases_on `pres` \\ FULL_SIMP_TAC std_ss []
     \\ Cases_on `evaluate (y::xs,env,r)`
     \\ Cases_on `q` \\ FULL_SIMP_TAC (srw_ss()) []
     \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[]
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n1`,`corr`,`F`,`HD v1::live`])
+    \\ `js_ok n1 js corr (HD v1::live)` by
+      (irule js_ok_mono
+       \\ qpat_x_assum `js_ok _ _ _ _` $ irule_at Any
+       \\ `LENGTH corr = LENGTH env` by
+         (fs [var_corr_def] \\ imp_res_tac LIST_REL_LENGTH)
+       \\ qspecl_then [`n`,`corr`,`F`,`live`,`js`,`[x]`,`env`,`s`]
+            mp_tac compile_vars
+       \\ simp [] \\ strip_tac
+       \\ IMP_RES_TAC compile_SING_IMP \\ gvs []
+       \\ IMP_RES_TAC compile_LESS_EQ \\ metis_tac [])
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n1`,`corr`,`F`,`HD v1::live`,`js`])
     \\ simp[]
     \\ `EVERY (\n. lookup n t2.locals <> NONE) (HD v1::live)` by
       (IMP_RES_TAC evaluate_SING_IMP \\ FULL_SIMP_TAC (srw_ss()) []
@@ -967,10 +1185,14 @@ Resume compile_correct[CONS]:
     \\ Cases_on `pres` \\ FULL_SIMP_TAC (srw_ss()) [var_corr_def]
     \\ IMP_RES_TAC evaluate_SING_IMP \\ FULL_SIMP_TAC (srw_ss()) []
     \\ IMP_RES_TAC compile_SING_IMP \\ FULL_SIMP_TAC (srw_ss()) []
-    \\ REPEAT STRIP_TAC THEN1 DECIDE_TAC THEN1 DECIDE_TAC
-    \\ FULL_SIMP_TAC std_ss [EVERY_MEM]
-    \\ FULL_SIMP_TAC std_ss [get_var_def,lookup_map]
-    \\ metis_tac [])
+    >- (REPEAT STRIP_TAC THEN1 DECIDE_TAC THEN1 DECIDE_TAC
+        \\ FULL_SIMP_TAC std_ss [EVERY_MEM]
+        \\ FULL_SIMP_TAC std_ss [get_var_def,lookup_map]
+        \\ metis_tac [])
+    \\ simp []
+    \\ irule jump_rel_trans
+    \\ qpat_x_assum `jump_rel _ _ _ _ _ _ _` $ irule_at Any
+    \\ fs [] \\ metis_tac [])
 QED
 
 Resume compile_correct[Var]:
@@ -995,15 +1217,15 @@ QED
 
 Resume compile_correct[If]:
    (note_tac "If"
-    \\ `?c1 v1 n1. compile n corr F live [x1] = (c1,v1,n1)` by METIS_TAC [PAIR]
-    \\ `?c2 v2 n2. compile n1 corr tail live [x2] = (c2,v2,n2)` by METIS_TAC [PAIR]
-    \\ `?c3 v3 n3. compile n2 corr tail live [x3] = (c3,v3,n3)` by METIS_TAC [PAIR]
+    \\ `?c1 v1 n1. compile n corr F live js [x1] = (c1,v1,n1)` by METIS_TAC [PAIR]
+    \\ `?c2 v2 n2. compile n1 corr tail live js [x2] = (c2,v2,n2)` by METIS_TAC [PAIR]
+    \\ `?c3 v3 n3. compile n2 corr tail live js [x3] = (c3,v3,n3)` by METIS_TAC [PAIR]
     \\ FULL_SIMP_TAC std_ss [LET_DEF,evaluate_def]
     \\ Cases_on `tail` \\ FULL_SIMP_TAC std_ss []
     \\ SIMP_TAC std_ss [evaluate_def]
     \\ Cases_on `evaluate ([x1],env,s)` \\ FULL_SIMP_TAC (srw_ss()) []
     \\ Cases_on `q` \\ FULL_SIMP_TAC (srw_ss()) []
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
     \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[] >> strip_tac
     \\ Cases_on `pres`
     \\ FULL_SIMP_TAC (srw_ss()) []
@@ -1017,6 +1239,12 @@ Resume compile_correct[If]:
     \\ FULL_SIMP_TAC std_ss [LET_DEF]
     \\ CONV_TAC (DEPTH_CONV (DEPTH_CONV PairRules.PBETA_CONV))
     \\ IMP_RES_TAC compile_LESS_EQ
+    \\ `js_ok n1 js corr live /\ js_ok n2 js corr live` by
+          metis_tac [js_ok_LESS_EQ,LESS_EQ_TRANS]
+    \\ `!t3 res r. jump_rel js live corr t2 t3 res r ==>
+                  jump_rel js live corr t1 t3 res r` by
+          (rpt strip_tac \\ irule jump_rel_trans
+           \\ first_assum $ irule_at Any \\ fs [])
     THEN1
      (`EVERY (\n. lookup n t2.locals <> NONE) live` by
         (full_simp_tac(srw_ss())[EVERY_MEM] \\ REPEAT STRIP_TAC \\ RES_TAC
@@ -1027,16 +1255,23 @@ Resume compile_correct[If]:
       THEN1
        (Q.PAT_X_ASSUM `(res,s2) = bb` (ASSUME_TAC o GSYM)
         \\ FULL_SIMP_TAC std_ss []
-        \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n1`,`corr`,`T`,`live`])
-        \\ FULL_SIMP_TAC std_ss [])
+        \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n1`,`corr`,`T`,`live`,`js`])
+        \\ FULL_SIMP_TAC std_ss []
+        \\ STRIP_TAC
+        \\ FULL_SIMP_TAC std_ss []
+        \\ Cases_on `pres` \\ FULL_SIMP_TAC (srw_ss()) []
+        \\ rw [])
       \\ Q.PAT_X_ASSUM `(res,s2) = bb` (ASSUME_TAC o GSYM)
       \\ FULL_SIMP_TAC std_ss []
-      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n2`,`corr`,`T`,`live`])
+      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n2`,`corr`,`T`,`live`,`js`])
       \\ FULL_SIMP_TAC std_ss []
       \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC
       THEN1
        (REPEAT STRIP_TAC \\ FIRST_X_ASSUM MATCH_MP_TAC \\ DECIDE_TAC)
-      \\ FULL_SIMP_TAC std_ss [])
+      \\ STRIP_TAC
+      \\ FULL_SIMP_TAC std_ss []
+      \\ Cases_on `pres` \\ FULL_SIMP_TAC (srw_ss()) []
+      \\ rw [])
     \\ `EVERY (\n. lookup n t2.locals <> NONE) live` by
            (full_simp_tac(srw_ss())[EVERY_MEM] \\ REPEAT STRIP_TAC \\ RES_TAC
             \\ Cases_on `lookup n' t1.locals` \\ full_simp_tac(srw_ss())[] \\ METIS_TAC [])
@@ -1046,7 +1281,7 @@ Resume compile_correct[If]:
     THEN1
      (Q.PAT_X_ASSUM `(res,s2) = bb` (ASSUME_TAC o GSYM)
       \\ FULL_SIMP_TAC std_ss []
-      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n1`,`corr`,`F`,`live`])
+      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n1`,`corr`,`F`,`live`,`js`])
       \\ FULL_SIMP_TAC std_ss [] \\ STRIP_TAC
       \\ FULL_SIMP_TAC std_ss []
       \\ Cases_on `pres` \\ FULL_SIMP_TAC (srw_ss()) []
@@ -1083,7 +1318,7 @@ Resume compile_correct[If]:
     THEN1
      (Q.PAT_X_ASSUM `(res,s3) = bb` (ASSUME_TAC o GSYM)
       \\ FULL_SIMP_TAC std_ss []
-      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n2`,`corr`,`F`,`live`])
+      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n2`,`corr`,`F`,`live`,`js`])
       \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
        (FULL_SIMP_TAC std_ss [] \\ REPEAT STRIP_TAC
         \\ FIRST_X_ASSUM MATCH_MP_TAC \\ DECIDE_TAC)
@@ -1121,13 +1356,13 @@ QED
 
 Resume compile_correct[Let]:
    (note_tac "Let"
-    \\ `?c1 vs n1. compile n corr F live xs = (c1,vs,n1)` by METIS_TAC [PAIR]
-    \\ `?c2 v2 n2. compile n1 (vs ++ corr) tail live [x2] =
+    \\ `?c1 vs n1. compile n corr F live js xs = (c1,vs,n1)` by METIS_TAC [PAIR]
+    \\ `?c2 v2 n2. compile n1 (vs ++ corr) tail live js [x2] =
        (c2,v2,n2)` by METIS_TAC [PAIR]
     \\ FULL_SIMP_TAC std_ss [LET_DEF,evaluate_def]
     \\ Cases_on `evaluate (xs,env,s)`
     \\ reverse (Cases_on `q`) \\ FULL_SIMP_TAC (srw_ss()) []
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
     \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[] >> strip_tac
     \\ Cases_on `pres`
     \\ FULL_SIMP_TAC (srw_ss()) []
@@ -1137,7 +1372,20 @@ Resume compile_correct[Let]:
       (FULL_SIMP_TAC (srw_ss()) [var_corr_def]
        \\ MATCH_MP_TAC (GEN_ALL EVERY2_APPEND_suff)
        \\ FULL_SIMP_TAC std_ss [LIST_REL_REVERSE_EQ])
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n1`,`vs ++ corr`,`tail`,`live`])
+    \\ `js_ok n1 js (vs ++ corr) live` by
+      (irule js_ok_mono
+       \\ qpat_x_assum `js_ok _ _ _ _` $ irule_at Any
+       \\ `LENGTH corr = LENGTH env` by
+         (fs [var_corr_def] \\ imp_res_tac LIST_REL_LENGTH)
+       \\ qspecl_then [`n`,`corr`,`F`,`live`,`js`,`xs`,`env`,`s`]
+            mp_tac compile_vars
+       \\ simp []
+       \\ IMP_RES_TAC compile_LESS_EQ \\ fs [EVERY_MEM] \\ metis_tac [])
+    \\ `!t3 res r. jump_rel js live (vs ++ corr) t2 t3 res r ==>
+                  jump_rel js live corr t1 t3 res r` by
+          (rpt strip_tac \\ irule jump_rel_trans
+           \\ first_assum $ irule_at Any \\ fs [] \\ metis_tac [])
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t2`,`n1`,`vs ++ corr`,`tail`,`live`,`js`])
     \\ `EVERY (\n. lookup n t2.locals <> NONE) live` by
       (full_simp_tac(srw_ss())[EVERY_MEM] \\ REPEAT STRIP_TAC \\ RES_TAC
        \\ Cases_on `lookup n' t1.locals` \\ full_simp_tac(srw_ss())[] \\ METIS_TAC [])
@@ -1154,11 +1402,11 @@ QED
 
 Resume compile_correct[Raise]:
    (note_tac "Raise"
-    \\ `?c1 v1 n1. compile n corr F live [x1] = (c1,v1,n1)` by METIS_TAC [PAIR]
+    \\ `?c1 v1 n1. compile n corr F live js [x1] = (c1,v1,n1)` by METIS_TAC [PAIR]
     \\ FULL_SIMP_TAC std_ss [LET_DEF,evaluate_def,call_env_def,flush_state_def]
     \\ Cases_on `evaluate ([x1],env,s)` \\ FULL_SIMP_TAC (srw_ss()) []
     \\ Cases_on `q` \\ FULL_SIMP_TAC (srw_ss()) []
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
     \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[] >> strip_tac
     \\ Cases_on `pres`
     \\ FULL_SIMP_TAC (srw_ss()) []
@@ -1175,11 +1423,11 @@ QED
 
 Resume compile_correct[Return]:
    (note_tac "Return"
-    \\ `?c1 v1 n1. compile n corr F live xs = (c1,v1,n1)` by METIS_TAC [PAIR]
+    \\ `?c1 v1 n1. compile n corr F live js xs = (c1,v1,n1)` by METIS_TAC [PAIR]
     \\ FULL_SIMP_TAC std_ss [LET_DEF,evaluate_def]
     \\ Cases_on `evaluate (xs,env,s)` \\ FULL_SIMP_TAC (srw_ss()) []
     \\ Cases_on `q` \\ FULL_SIMP_TAC (srw_ss()) []
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
     \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[] >> strip_tac
     \\ Cases_on `pres` \\ FULL_SIMP_TAC (srw_ss()) []
     >- (imp_res_tac get_vars_lift_thm
@@ -1188,12 +1436,12 @@ QED
 
 Resume compile_correct[Op]:
     note_tac "Op"
-    \\ `?c1 vs n1. compile n corr F live xs = (c1,vs,n1)` by METIS_TAC [PAIR]
+    \\ `?c1 vs n1. compile n corr F live js xs = (c1,vs,n1)` by METIS_TAC [PAIR]
     \\ FULL_SIMP_TAC std_ss [LET_DEF,evaluate_def]
     \\ namedCases_on `evaluate (xs,env,s)` ["arg_result r"]
     \\ reverse (namedCases_on `arg_result` ["a", "arg_error"])
     \\ FULL_SIMP_TAC (srw_ss()) []
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
     \\ rpt var_eq_tac \\ full_simp_tac(srw_ss())[]
     \\ disch_then (qx_choosel_then [`t2`,`pres`] strip_assume_tac)
     \\ Cases_on `pres`
@@ -1951,7 +2199,7 @@ QED
 
 Resume compile_correct[Tick]:
    (note_tac "Tick"
-    \\ `?c1 v1 n1. compile n corr tail live [x] = (c1,v1,n1)` by METIS_TAC [PAIR]
+    \\ `?c1 v1 n1. compile n corr tail live js [x] = (c1,v1,n1)` by METIS_TAC [PAIR]
     \\ FULL_SIMP_TAC std_ss [LET_DEF,evaluate_def]
     \\ Cases_on `t1.clock = 0` \\ FULL_SIMP_TAC std_ss []
     THEN1 (full_simp_tac(srw_ss())[state_rel_def,call_env_def,flush_state_def,data_to_bvi_result_def])
@@ -1959,7 +2207,7 @@ Resume compile_correct[Tick]:
     \\ FULL_SIMP_TAC std_ss []
     \\ Q.PAT_X_ASSUM `(res,s2) = bb` (ASSUME_TAC o GSYM)
     \\ FULL_SIMP_TAC std_ss [LENGTH]
-    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`dec_clock t1`,`n`,`corr`,`tail`,`live`])
+    \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`dec_clock t1`,`n`,`corr`,`tail`,`live`,`js`])
     \\ FULL_SIMP_TAC std_ss []
     \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC
     \\ FULL_SIMP_TAC (srw_ss()) [var_corr_def,dataSemTheory.dec_clock_def,
@@ -2037,7 +2285,7 @@ Resume compile_correct[Force]:
     >- (gvs [compile_exp_def]
     \\ last_x_assum
       $ qspecl_then [`call_env args' (dec_clock t1)`, `LENGTH args'`,
-                     `COUNT_LIST (LENGTH args')`, `T`, `[]`] mp_tac
+                     `COUNT_LIST (LENGTH args')`, `T`, `[]`,`[]`] mp_tac
     \\ gvs [] \\ impl_tac
     >- (rw []
         \\ gvs [COUNT_LIST_GENLIST, EL_MAP, dec_clock_def, call_env_def,
@@ -2052,7 +2300,7 @@ Resume compile_correct[Force]:
     >- (last_x_assum $ qspecl_then [
       `call_env args' (push_env (inter t1.locals
           (list_to_num_set (live ++ corr))) F (dec_clock t1))`,
-      `LENGTH args'`, `COUNT_LIST (LENGTH args')`, `T`, `[]`] mp_tac
+      `LENGTH args'`, `COUNT_LIST (LENGTH args')`, `T`, `[]`,`[]`] mp_tac
     \\ gvs [COUNT_LIST_GENLIST, dec_clock_def, bviSemTheory.dec_clock_def]
     \\ impl_tac
     >- (rw []
@@ -2076,8 +2324,7 @@ Resume compile_correct[Force]:
       `call_env args' (push_env (inter t1.locals (list_to_num_set (live ++ corr)))
                    F (t1 with clock := s.clock − 1))`]
                     assume_tac optimise_correct \\ gvs []
-    \\ reverse $ Cases_on `x` \\ gvs []
-    >- (Cases_on `e` \\ gvs [data_to_bvi_result_def])
+    \\ Cases_on `x` \\ gvs []
     \\ imp_res_tac bviPropsTheory.evaluate_SING_IMP
     \\ Cases_on `a` \\ gvs []
     \\ `pop_env t2 =
@@ -2102,7 +2349,7 @@ Resume compile_correct[Force]:
     >- (gvs [compile_exp_def]
     \\ last_x_assum
       $ qspecl_then [`call_env args' (dec_clock t1)`, `LENGTH args'`,
-                     `COUNT_LIST (LENGTH args')`, `T`, `[]`] mp_tac
+                     `COUNT_LIST (LENGTH args')`, `T`, `[]`,`[]`] mp_tac
     \\ gvs [] \\ impl_tac
     >- (rw []
         \\ gvs [COUNT_LIST_GENLIST, EL_MAP, dec_clock_def, call_env_def,
@@ -2118,7 +2365,7 @@ Resume compile_correct[Force]:
     >- (last_x_assum $ qspecl_then [
       `call_env args' (push_env (inter t1.locals
           (list_to_num_set (live ++ corr))) F (dec_clock t1))`,
-      `LENGTH args'`, `COUNT_LIST (LENGTH args')`, `T`, `[]`] mp_tac
+      `LENGTH args'`, `COUNT_LIST (LENGTH args')`, `T`, `[]`,`[]`] mp_tac
     \\ gvs [COUNT_LIST_GENLIST, dec_clock_def, bviSemTheory.dec_clock_def]
     \\ impl_tac
     >- (rw []
@@ -2148,7 +2395,7 @@ Resume compile_correct[Force]:
     >- (gvs [compile_exp_def]
     \\ last_x_assum
       $ qspecl_then [`call_env args' (dec_clock t1)`, `LENGTH args'`,
-                     `COUNT_LIST (LENGTH args')`, `T`, `[]`] mp_tac
+                     `COUNT_LIST (LENGTH args')`, `T`, `[]`,`[]`] mp_tac
     \\ gvs [] \\ impl_tac
     >- (rw []
         \\ gvs [COUNT_LIST_GENLIST, EL_MAP, dec_clock_def, call_env_def,
@@ -2156,14 +2403,13 @@ Resume compile_correct[Force]:
     \\ rw [] \\ gvs []
     \\ Cases_on `pres` \\ gvs []
     \\ Cases_on `x` \\ gvs [dec_clock_def, data_to_bvi_result_def]
-    \\ Cases_on `e` \\ gvs [data_to_bvi_result_def]
     \\ qspecl_then [`prog`,`call_env args' (t1 with clock := s.clock - 1)`]
                    assume_tac optimise_correct \\ gvs []
     \\ gvs [state_rel_def, call_env_def, data_to_bvi_result_def])
     >- (last_x_assum $ qspecl_then [
       `call_env args' (push_env (inter t1.locals
           (list_to_num_set (live ++ corr))) F (dec_clock t1))`,
-      `LENGTH args'`, `COUNT_LIST (LENGTH args')`, `T`, `[]`] mp_tac
+      `LENGTH args'`, `COUNT_LIST (LENGTH args')`, `T`, `[]`,`[]`] mp_tac
     \\ gvs [COUNT_LIST_GENLIST, dec_clock_def, bviSemTheory.dec_clock_def]
     \\ impl_tac
     >- (rw []
@@ -2188,7 +2434,6 @@ Resume compile_correct[Force]:
                    F (t1 with clock := s.clock − 1))`]
                     assume_tac optimise_correct \\ gvs []
     \\ Cases_on `x` \\ gvs [data_to_bvi_result_def]
-    \\ Cases_on `e` \\ gvs [data_to_bvi_result_def]
     \\ gvs [state_rel_def, call_env_def, push_env_def, data_to_bvi_result_def])
 QED
 
@@ -2197,12 +2442,12 @@ Resume compile_correct[Call]:
     \\ Cases_on `handler`
     >- (
       note_tac "Call without handler"
-        \\ `?c1 vs n1. compile n corr F live xs = (c1,vs,n1)` by METIS_TAC [PAIR]
+        \\ `?c1 vs n1. compile n corr F live js xs = (c1,vs,n1)` by METIS_TAC [PAIR]
         \\ FULL_SIMP_TAC std_ss [LET_DEF,evaluate_def,call_env_def,flush_state_def,compile_def,
                                  evaluate_mk_ticks,flush_state_def]
         \\ Cases_on `evaluate (xs,env,s1)`
         \\ reverse (Cases_on `q`) \\ FULL_SIMP_TAC (srw_ss()) []
-        \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+        \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
         \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[]>> strip_tac
         \\ Cases_on `pres`
         \\ FULL_SIMP_TAC (srw_ss()) []
@@ -2239,14 +2484,15 @@ Resume compile_correct[Call]:
         \\ FULL_SIMP_TAC std_ss []
         \\ Cases_on `tail`
         >- (
-          `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r) = (res,s2)` by
+          `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r) = (res,s2) ∧
+              (∀k ws. res ≠ Rerr (Rraise (Jump k ws)))` by
             (Cases_on `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks+1) r)`
              \\ gvs [AllCaseEqs()]) \\ full_simp_tac(srw_ss())[]
           \\ fs [NOT_LESS]
           \\ FIRST_X_ASSUM (qspecl_then
                             [`call_env args' (FUNPOW dec_clock (ticks+1) t2)`,
                              `LENGTH args'`,
-                             `GENLIST I (LENGTH args')`,`T`,`[]`]mp_tac)
+                             `GENLIST I (LENGTH args')`,`T`,`[]`,`[]`]mp_tac)
           \\ FULL_SIMP_TAC std_ss []
           \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
            (FULL_SIMP_TAC (srw_ss()) [state_rel_def,dataSemTheory.dec_clock_def,
@@ -2259,7 +2505,7 @@ Resume compile_correct[Call]:
           \\ full_simp_tac(srw_ss())[] \\ SIMP_TAC std_ss [call_env_def,flush_state_def]
           \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
            (BasicProvers.FULL_CASE_TAC \\ full_simp_tac(srw_ss())[funpow_dec_clock_clock]
-            \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[data_to_bvi_result_def])
+            \\ REPEAT STRIP_TAC \\ gvs [data_to_bvi_result_def])
           \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[COUNT_LIST_GENLIST,LET_DEF]
           \\ full_simp_tac(srw_ss())[FUNPOW_dec_clock_code,LET_DEF]
           \\ full_simp_tac(srw_ss())[GSYM ADD1,FUNPOW_SUC]
@@ -2267,17 +2513,22 @@ Resume compile_correct[Call]:
           \\ REPEAT STRIP_TAC \\ FULL_SIMP_TAC std_ss []
           \\ FULL_SIMP_TAC (srw_ss()) [call_env_def,flush_state_def,
                                        bviSemTheory.dec_clock_def,dataSemTheory.dec_clock_def,LET_DEF]
-          \\ REV_FULL_SIMP_TAC (srw_ss()) [FUNPOW_dec_clock_code])
+          \\ REV_FULL_SIMP_TAC (srw_ss()) [FUNPOW_dec_clock_code]
+          \\ `!k ws. x <> Rerr (Rraise (ExitTo k ws))` by
+            (rpt strip_tac \\ Cases_on `isReturn res` \\ gvs [])
+          \\ full_simp_tac(srw_ss())[case_not_ExitTo]
+          \\ first_assum ACCEPT_TAC)
         >- (
           full_simp_tac(srw_ss())[cut_env_def]
-          \\ `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r) = (res,s2)` by
+          \\ `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r) = (res,s2) ∧
+              (∀k ws. res ≠ Rerr (Rraise (Jump k ws)))` by
               (Cases_on `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks+1) r)`
                \\ gvs [AllCaseEqs()]) \\ full_simp_tac(srw_ss())[]
           \\ Q.ABBREV_TAC `env2 = (inter t2.locals (list_to_num_set (live ++ corr)))`
           \\ FIRST_X_ASSUM (qspecl_then
                             [`call_env args' (push_env env2 F (FUNPOW dec_clock (ticks + 1) t2))`,
                              `LENGTH args'`,
-                             `GENLIST I (LENGTH args')`,`T`,`[]`]mp_tac)
+                             `GENLIST I (LENGTH args')`,`T`,`[]`,`[]`]mp_tac)
           \\ FULL_SIMP_TAC std_ss []
           \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
            (FULL_SIMP_TAC (srw_ss()) [state_rel_def,dataSemTheory.dec_clock_def,
@@ -2298,7 +2549,7 @@ Resume compile_correct[Call]:
           \\ SIMP_TAC std_ss [call_env_def,flush_state_def]
           \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
            (BasicProvers.FULL_CASE_TAC \\ full_simp_tac(srw_ss())[]
-            \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[data_to_bvi_result_def])
+            \\ REPEAT STRIP_TAC \\ gvs [data_to_bvi_result_def])
           \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[]
           \\ full_simp_tac(srw_ss())[FUNPOW_dec_clock_code,COUNT_LIST_GENLIST]
           \\ full_simp_tac(srw_ss())[GSYM ADD1,FUNPOW_SUC]
@@ -2308,6 +2559,7 @@ Resume compile_correct[Call]:
           \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[data_to_bvi_result_def]
           >- (
             Cases_on `e` \\ gvs [data_to_bvi_result_def]
+            \\ rename1 `Rerr (Rraise r1)` \\ Cases_on `r1` \\ gvs [data_to_bvi_result_def]
             \\ gvs [push_env_def, dataSemTheory.dec_clock_def, FUNPOW_dec_clock_code,
                     jump_exc_Env_cons])
           >- (`¬isReturn res` by (strip_tac \\ gvs [])
@@ -2368,8 +2620,8 @@ Resume compile_correct[Call]:
                      \\ rveq \\ FULL_SIMP_TAC (srw_ss()) []))))
     >- (
       note_tac "call with handle"
-      \\ `?c1 vs n1. compile n corr F live xs = (c1,vs,n1)` by METIS_TAC [PAIR]
-      \\ `?c2 v n2. compile (n1+1) (n1::corr) F live [x] = (c2,v,n2)` by
+      \\ `?c1 vs n1. compile n corr F live js xs = (c1,vs,n1)` by METIS_TAC [PAIR]
+      \\ `?c2 v n2. compile (n1+1) (n1::corr) F live js [x] = (c2,v,n2)` by
         METIS_TAC [PAIR]
       \\ full_simp_tac(srw_ss())[LET_DEF,evaluate_def,evaluate_mk_ticks,
                                  call_env_def,compile_def,flush_state_def]
@@ -2377,11 +2629,11 @@ Resume compile_correct[Call]:
       \\ Cases_on `dest = NONE` \\ full_simp_tac(srw_ss())[]
       \\ reverse (Cases_on `q`)
       >- (FULL_SIMP_TAC (srw_ss()) []
-          \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+          \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
           \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[]>> strip_tac
           \\ Cases_on `pres` \\ FULL_SIMP_TAC (srw_ss()) [])
       \\ FULL_SIMP_TAC (srw_ss()) []
-      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
       \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[]>> strip_tac
       \\ Cases_on `pres`
       \\ FULL_SIMP_TAC (srw_ss()) []
@@ -2423,7 +2675,7 @@ Resume compile_correct[Call]:
         \\ FIRST_X_ASSUM (qspecl_then
                           [`call_env args' (push_env env2 T (FUNPOW dec_clock (ticks+1) t2))`,
                            `LENGTH args'`,
-                           `GENLIST I (LENGTH args')`,`T`,`[]`] mp_tac)
+                           `GENLIST I (LENGTH args')`,`T`,`[]`,`[]`] mp_tac)
         \\ FULL_SIMP_TAC std_ss []
         \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
          (FULL_SIMP_TAC (srw_ss()) [state_rel_def,dataSemTheory.dec_clock_def,
@@ -2440,10 +2692,13 @@ Resume compile_correct[Call]:
         \\ SIMP_TAC std_ss [call_env_def,flush_state_def] \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[]
         \\ fs [] \\ rveq
         \\ Cases_on `evaluate (c2,set_var n1 z' t2')` \\ full_simp_tac(srw_ss())[]
+        \\ `js_ok (n1+1) js (n1::corr) live` by
+          (irule js_ok_mono \\ qexistsl_tac [`corr`,`live`,`n`]
+           \\ rw [] \\ simp [])
         \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL
                           [`FST (evaluate ([x],data_to_bvi_v z'::env,r4))`,
                            `SND (evaluate ([x],data_to_bvi_v z'::env,r4))`,
-                           `set_var n1 z' t2'`,`n1+1`,`n1::corr`,`F`,`live`]) \\ full_simp_tac(srw_ss())[]
+                           `set_var n1 z' t2'`,`n1+1`,`n1::corr`,`F`,`live`,`js`]) \\ full_simp_tac(srw_ss())[]
         >- (MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
          (full_simp_tac(srw_ss())[var_corr_def,state_rel_def,set_var_def,lookup_insert,get_var_def,lookup_map]
           \\ full_simp_tac(srw_ss())[jump_exc_def,call_env_def,flush_state_def
@@ -2483,7 +2738,22 @@ Resume compile_correct[Call]:
                \\ rw [] \\ gvs [state_component_equality])
             \\ gvs [set_var_def]
             \\ namedCases_on `evaluate ([x],data_to_bvi_v z'::env,r4)` ["hres hst"]
-            \\ gvs [AllCaseEqs()])
+            \\ gvs [AllCaseEqs()]
+            >- (
+              `t2'.locals = env2` by
+                (qpat_x_assum `jump_exc _ = SOME t2'` mp_tac
+                 \\ simp [jump_exc_def, call_env_def, push_env_def, dataSemTheory.dec_clock_def,
+                          FUNPOW_dec_clock_code, LASTN_LENGTH_ID |> Q.SPEC `x::xs` |> RW [LENGTH,ADD1]]
+                 \\ rw [] \\ gvs [state_component_equality])
+              \\ irule jump_rel_trans
+              \\ qpat_x_assum `jump_rel _ _ _ _ _ _ _` $ irule_at Any
+              \\ simp [lookup_insert]
+              \\ conj_tac >- metis_tac []
+              \\ qx_genl_tac [`k`,`y`] \\ strip_tac
+              \\ `lookup k t2.locals = SOME y` by simp []
+              \\ `k < n1` by res_tac
+              \\ simp [Abbr `env2`,lookup_inter_alt,domain_list_to_num_set]
+              \\ metis_tac []))
           >- (
             Cases_on `res` \\ full_simp_tac(srw_ss())[] \\ full_simp_tac(srw_ss())[]
             >- (
@@ -2539,14 +2809,14 @@ Resume compile_correct[Call]:
               \\ Cases_on `LASTN (r'.handler + 1) r'.stack` \\ fs []
               \\ Cases_on `h` \\ fs [])
             \\ Cases_on `evaluate ([x],data_to_bvi_v z'::env,r4)` \\ gvs [AllCaseEqs()])))))
-      >- (`(res4,r4) = (res,s2)`
+      >- (`(res4,r4) = (res,s2) ∧ (∀k ws. res ≠ Rerr (Rraise (Jump k ws)))`
           by (Cases_on `res4` \\ gvs [AllCaseEqs()])
         \\ Q.ABBREV_TAC `env2 = (inter t2.locals (list_to_num_set (live ++ corr)))`
         \\ FIRST_X_ASSUM (qspecl_then
                           [`res4`,`r4`,
                            `call_env args' (push_env env2 T (FUNPOW dec_clock (ticks+1) t2))`,
                            `LENGTH args'`,
-                           `GENLIST I (LENGTH args')`,`T`,`[]`] mp_tac)
+                           `GENLIST I (LENGTH args')`,`T`,`[]`,`[]`] mp_tac)
         \\ FULL_SIMP_TAC std_ss []
         \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
          (FULL_SIMP_TAC (srw_ss()) [state_rel_def,dataSemTheory.dec_clock_def,
@@ -2560,7 +2830,7 @@ Resume compile_correct[Call]:
         \\ SIMP_TAC std_ss [call_env_def,flush_state_def]
         \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
          (BasicProvers.FULL_CASE_TAC \\ full_simp_tac(srw_ss())[]
-          \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[data_to_bvi_result_def])
+          \\ REPEAT STRIP_TAC \\ gvs [data_to_bvi_result_def])
         \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[]
         \\ full_simp_tac(srw_ss())[FUNPOW_dec_clock_code,COUNT_LIST_GENLIST]
         \\ full_simp_tac(srw_ss())[GSYM ADD1,FUNPOW_SUC]
@@ -2626,12 +2896,14 @@ Resume compile_correct[Call]:
           \\ Cases_on `LASTN (t2.handler + 1) t2.stack` \\ full_simp_tac(srw_ss())[]
           \\ rename1 `LASTN _ _ = sf::rest` \\ Cases_on `sf` \\ full_simp_tac(srw_ss())[])
         >- (fs[var_corr_def,get_var_def,lookup_insert,lookup_map])))
-        >- (Cases_on `e` \\ full_simp_tac(srw_ss())[data_to_bvi_result_def,state_rel_def]))))
+        >- (Cases_on `e` \\ full_simp_tac(srw_ss())[data_to_bvi_result_def,state_rel_def]
+          \\ rename1 `Rerr (Rraise r1)` \\ Cases_on `r1`
+          \\ gvs [data_to_bvi_result_def]))))
 QED
 
 Resume compile_correct[LetCall]:
    (note_tac "LetCall"
-    \\ `?c1 vs1 n1. compile n corr F live xs = (c1,vs1,n1)` by METIS_TAC [PAIR]
+    \\ `?c1 vs1 n1. compile n corr F live js xs = (c1,vs1,n1)` by METIS_TAC [PAIR]
     \\ full_simp_tac(srw_ss())[LET_DEF]
     \\ Cases_on `y = Return (GENLIST Var rets)` \\ full_simp_tac(srw_ss())[]
     >- (
@@ -2640,11 +2912,11 @@ Resume compile_correct[LetCall]:
       \\ Cases_on `evaluate (xs,env,s1)`
       \\ reverse (Cases_on `q`) \\ FULL_SIMP_TAC (srw_ss()) []
       >- (
-        FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+        FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
         \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[] >> strip_tac
         \\ Cases_on `pres`
         \\ FULL_SIMP_TAC (srw_ss()) [])
-      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
       \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[] >> strip_tac
       \\ Cases_on `pres`
       \\ FULL_SIMP_TAC (srw_ss()) []
@@ -2679,14 +2951,15 @@ Resume compile_correct[LetCall]:
       \\ FULL_SIMP_TAC std_ss [compile_exp_def]
       \\ Q.PAT_X_ASSUM `(res,s2) = bb` (ASSUME_TAC o GSYM)
       \\ FULL_SIMP_TAC std_ss []
-      \\ `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r) = (res,s2)` by
+      \\ `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r) = (res,s2) ∧
+              (∀k ws. res ≠ Rerr (Rraise (Jump k ws)))` by
           (Cases_on `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks+1) r)`
            \\ gvs [AllCaseEqs(),evaluate_Return_GENLIST_Var]) \\ full_simp_tac(srw_ss())[]
       \\ fs [NOT_LESS]
       \\ FIRST_X_ASSUM (qspecl_then
                         [`call_env args' (FUNPOW dec_clock (ticks+1) t2)`,
                          `LENGTH args'`,
-                         `GENLIST I (LENGTH args')`,`T`,`[]`]mp_tac)
+                         `GENLIST I (LENGTH args')`,`T`,`[]`,`[]`]mp_tac)
       \\ FULL_SIMP_TAC std_ss []
       \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
        (FULL_SIMP_TAC (srw_ss()) [state_rel_def,dataSemTheory.dec_clock_def,
@@ -2699,7 +2972,7 @@ Resume compile_correct[LetCall]:
       \\ full_simp_tac(srw_ss())[] \\ SIMP_TAC std_ss [call_env_def,flush_state_def]
       \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
        (BasicProvers.FULL_CASE_TAC \\ full_simp_tac(srw_ss())[funpow_dec_clock_clock]
-        \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[data_to_bvi_result_def])
+        \\ REPEAT STRIP_TAC \\ gvs [data_to_bvi_result_def])
       \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[COUNT_LIST_GENLIST,LET_DEF]
       \\ full_simp_tac(srw_ss())[FUNPOW_dec_clock_code,LET_DEF]
       \\ full_simp_tac(srw_ss())[GSYM ADD1,FUNPOW_SUC]
@@ -2707,16 +2980,21 @@ Resume compile_correct[LetCall]:
       \\ REPEAT STRIP_TAC \\ FULL_SIMP_TAC std_ss []
       \\ FULL_SIMP_TAC (srw_ss()) [call_env_def,flush_state_def,
                                    bviSemTheory.dec_clock_def,dataSemTheory.dec_clock_def,LET_DEF]
-      \\ REV_FULL_SIMP_TAC (srw_ss()) [FUNPOW_dec_clock_code])
+      \\ REV_FULL_SIMP_TAC (srw_ss()) [FUNPOW_dec_clock_code]
+      \\ `!k ws. x <> Rerr (Rraise (ExitTo k ws))` by
+        (rpt strip_tac \\ Cases_on `isReturn res` \\ gvs [])
+      \\ full_simp_tac(srw_ss())[case_not_ExitTo]
+      \\ conj_tac >- first_assum ACCEPT_TAC
+      \\ strip_tac \\ gvs [])
     >- (
-      `?c2 vy n2. compile (n1 + rets) (GENLIST (λi. n1 + i) rets ++ corr) tail live [y] =
+      `?c2 vy n2. compile (n1 + rets) (GENLIST (λi. n1 + i) rets ++ corr) tail live js [y] =
           (c2,vy,n2)` by METIS_TAC [PAIR]
       \\ full_simp_tac(srw_ss())[LET_DEF]
       \\ FULL_SIMP_TAC std_ss [LET_DEF,evaluate_def,call_env_def,flush_state_def,
                                evaluate_mk_ticks,flush_state_def]
       \\ Cases_on `evaluate (xs,env,s1)`
       \\ reverse (Cases_on `q`) \\ FULL_SIMP_TAC (srw_ss()) []
-      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`])
+      \\ FIRST_X_ASSUM (MP_TAC o Q.SPECL [`t1`,`n`,`corr`,`F`,`live`,`js`])
       \\ rpt var_eq_tac >> full_simp_tac(srw_ss())[] >> strip_tac
       \\ Cases_on `pres`
       \\ FULL_SIMP_TAC (srw_ss()) []
@@ -2752,12 +3030,13 @@ Resume compile_correct[LetCall]:
       \\ Cases_on `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r)`
       \\ Q.MATCH_ASSUM_RENAME_TAC
            `evaluate ([exp],MAP data_to_bvi_v args',dec_clock (ticks + 1) r) = (res4,r4)`
-      \\ `res4 ≠ Rerr (Rabort Rtype_error)` by (Cases_on `res4` \\ gvs[AllCaseEqs()])
+      \\ `res4 ≠ Rerr (Rabort Rtype_error) ∧
+          (∀k ws. res4 ≠ Rerr (Rraise (Jump k ws)))` by (Cases_on `res4` \\ gvs[AllCaseEqs()])
       \\ Q.ABBREV_TAC `env2 = (inter t2.locals (list_to_num_set (live ++ corr)))`
-      \\ qpat_x_assum `∀res' s2' t1' n' corr' tail' live'. _`
+      \\ qpat_x_assum `∀res' s2' t1' n' corr' tail' live' js'. _`
            (qspecl_then [`res4`,`r4`,
               `call_env args' (push_env env2 F (FUNPOW dec_clock (ticks+1) t2))`,
-              `LENGTH args'`,`GENLIST I (LENGTH args')`,`T`,`[]`] mp_tac)
+              `LENGTH args'`,`GENLIST I (LENGTH args')`,`T`,`[]`,`[]`] mp_tac)
       \\ FULL_SIMP_TAC std_ss []
       \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
        (FULL_SIMP_TAC (srw_ss()) [state_rel_def,dataSemTheory.dec_clock_def,
@@ -2780,7 +3059,7 @@ Resume compile_correct[LetCall]:
         \\ SIMP_TAC std_ss [call_env_def,flush_state_def]
         \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC THEN1
          (BasicProvers.FULL_CASE_TAC \\ full_simp_tac(srw_ss())[]
-          \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[data_to_bvi_result_def])
+          \\ REPEAT STRIP_TAC \\ gvs [data_to_bvi_result_def])
         \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[]
         \\ full_simp_tac(srw_ss())[FUNPOW_dec_clock_code,COUNT_LIST_GENLIST]
         \\ full_simp_tac(srw_ss())[GSYM ADD1,FUNPOW_SUC]
@@ -2799,8 +3078,11 @@ Resume compile_correct[LetCall]:
                                               bviSemTheory.dec_clock_def,FUNPOW_dec_clock_code,LET_DEF])
           \\ full_simp_tac(srw_ss())[]
           \\ qmatch_goalsub_abbrev_tac `evaluate (c2, t1d)`
+          \\ `js_ok (n1 + rets) js (GENLIST (λi. i+n1) rets ++ corr) live` by
+            (irule js_ok_mono \\ qexistsl_tac [`corr`,`live`,`n`]
+             \\ rw [MEM_GENLIST] \\ simp [])
           \\ first_x_assum (qspecl_then
-               [`res`,`s2`,`t1d`,`n1+rets`,`GENLIST (λi. i+n1) rets ++ corr`,`tail`,`live`] mp_tac)
+               [`res`,`s2`,`t1d`,`n1+rets`,`GENLIST (λi. i+n1) rets ++ corr`,`tail`,`live`,`js`] mp_tac)
           \\ MATCH_MP_TAC IMP_IMP \\ STRIP_TAC
           >- (rpt conj_tac
           >- full_simp_tac(srw_ss())[]
@@ -2859,48 +3141,218 @@ Resume compile_correct[LetCall]:
                (Q.UNABBREV_TAC `t1d` \\ simp[set_vars_def])
           \\ fs[jump_exc_def]
           \\ Cases_on `LASTN (t2.handler + 1) t2.stack` \\ fs[]
-          \\ Cases_on `h` \\ fs[]))
+          \\ Cases_on `h` \\ fs[])
+          >- simp [])
           >- (
             strip_tac
             \\ `t1d.stack = t2.stack ∧ t1d.handler = t2.handler` by
                  (Q.UNABBREV_TAC `t1d` \\ simp[set_vars_def])
             \\ gvs[]
+            \\ `∀k x. lookup k t1.locals = SOME x ∧ (¬MEM k live ⇒ MEM k corr) ⇒
+                     lookup k t1d.locals = SOME x` by (
+              rpt strip_tac
+              \\ `lookup k t2.locals = SOME x` by metis_tac[]
+              \\ `k < n1` by res_tac
+              \\ Q.UNABBREV_TAC `t1d` \\ simp[set_vars_def, lookup_union, lookup_fromAList]
+              \\ `~MEM k (GENLIST (λi. i + n1) (LENGTH a))` by rw[MEM_GENLIST]
+              \\ `ALOOKUP (ZIP (GENLIST (λi. i + n1) (LENGTH a),a)) k = NONE` by
+                   simp[ALOOKUP_NONE, MAP_ZIP, LENGTH_GENLIST]
+              \\ simp[] \\ Q.UNABBREV_TAC `env2` \\ simp[lookup_inter_alt]
+              \\ `k ∈ domain (list_to_num_set (live ++ corr))` by
+                   (simp[domain_list_to_num_set, MEM_APPEND] \\ metis_tac[])
+              \\ simp[])
             \\ Cases_on `pres` \\ gvs[]
             >- (
               rpt conj_tac
               >- (qpat_x_assum `var_corr (MAP data_to_bvi_v a ++ env) _ _` mp_tac
                   \\ simp[var_corr_def, LENGTH_GENLIST, listTheory.LIST_REL_APPEND_EQ])
-              >- (rpt strip_tac
-                  \\ `lookup k t2.locals = SOME x` by metis_tac[]
-                  \\ `k < n1` by res_tac
-                  \\ first_x_assum irule \\ simp[]
-                  \\ Q.UNABBREV_TAC `t1d` \\ simp[set_vars_def, lookup_union, lookup_fromAList]
-                  \\ `~MEM k (GENLIST (λi. i + n1) (LENGTH a))` by rw[MEM_GENLIST]
-                  \\ `ALOOKUP (ZIP (GENLIST (λi. i + n1) (LENGTH a),a)) k = NONE` by
-                       simp[ALOOKUP_NONE, MAP_ZIP, LENGTH_GENLIST]
-                  \\ simp[] \\ Q.UNABBREV_TAC `env2` \\ simp[lookup_inter_alt]
-                  \\ `k ∈ domain (list_to_num_set (live ++ corr))` by
-                       (simp[domain_list_to_num_set, MEM_APPEND] \\ metis_tac[])
-                  \\ simp[])
               >- (strip_tac \\ fs[jump_exc_def]
                   \\ Cases_on `LASTN (t2''.handler + 1) t2''.stack` \\ fs[] \\ Cases_on `h` \\ fs[]))
-            >- first_assum ACCEPT_TAC))
+            >- (conj_tac >- first_assum ACCEPT_TAC
+                \\ irule jump_rel_trans
+                \\ qpat_x_assum `jump_rel _ _ _ _ _ _ _` $ irule_at Any
+                \\ simp [] \\ metis_tac [])))
         >- (
           Cases_on `e` \\ gvs [data_to_bvi_result_def]
+          \\ rename1 `Rerr (Rraise r1)` \\ Cases_on `r1` \\ gvs [data_to_bvi_result_def]
           \\ gvs [push_env_def, dataSemTheory.dec_clock_def, FUNPOW_dec_clock_code,
                   jump_exc_Env_cons]))))
+QED
+
+Resume compile_correct[Join]:
+   (note_tac "Join"
+    \\ once_rewrite_tac [GSYM (List.nth (CONJUNCTS compile_def,13))]
+    \\ qabbrev_tac `ts = GENLIST (\i. n' + i) n`
+    \\ `?c2 v2 n2. compile (n' + n) corr tail live (ts::js) [body] = (c2,v2,n2)`
+         by METIS_TAC [PAIR]
+    \\ `?c1 v1 n1. compile n2 (ts ++ corr) tail live js [rhs] = (c1,v1,n1)`
+         by METIS_TAC [PAIR]
+    \\ qabbrev_tac `d2 = if tail then c2 else Seq c2 (Move n1 (HD v2))`
+    \\ qabbrev_tac `d1 = if tail then c1 else Seq c1 (Move n1 (HD v1))`
+    \\ qabbrev_tac `m2 = if tail then LN else list_to_num_set (n1::live ++ corr)`
+    \\ `compile n' corr tail live js [Join n rhs body] =
+          (Join (list_to_num_set (live ++ corr)) d2
+             (list_to_num_set (ts ++ live ++ corr)) d1 m2,[n1],n1+1)` by
+      (simp_tac std_ss [compile_def,LET_THM] \\ asm_simp_tac std_ss []
+       \\ rw [Abbr`d1`,Abbr`d2`,Abbr`m2`])
+    \\ asm_rewrite_tac [] \\ simp [evaluate_def]
+    \\ `!k. MEM k live \/ MEM k corr ==> lookup k t1.locals <> NONE` by
+      (rpt strip_tac >- (fs [EVERY_MEM] \\ res_tac)
+       \\ imp_res_tac var_corr_MEM)
+    \\ `!k. MEM k live \/ MEM k corr ==> k < n'` by metis_tac [NOT_LESS]
+    \\ `?l0. cut_env (list_to_num_set (live ++ corr)) t1.locals = SOME l0 /\
+              !k. lookup k l0 =
+                  if MEM k (live ++ corr) then lookup k t1.locals else NONE` by
+      (irule cut_env_list \\ fs [EVERY_MEM])
+    \\ `?res1 r1. evaluate ([body],env,s1) = (res1,r1)` by METIS_TAC [PAIR]
+    \\ `res1 <> Rerr (Rabort Rtype_error)` by (strip_tac \\ gvs [])
+    \\ first_x_assum (qspecl_then
+         [`res1`,`r1`,`t1 with locals := l0`,`n'+n`,`corr`,`tail`,`live`,`ts::js`]
+         mp_tac)
+    \\ impl_tac >- (
+        `js_ok (n' + n) (ts::js) corr live` by
+          (`js_ok (n' + n) js corr live` by
+             (irule js_ok_LESS_EQ \\ qexists_tac `n'` \\ simp [])
+           \\ `!i. MEM (n' + i) corr \/ MEM (n' + i) live ==> F` by
+             (rpt strip_tac \\ res_tac \\ fs [])
+           \\ fs [js_ok_def,Abbr`ts`,ALL_DISTINCT_GENLIST,EVERY_GENLIST])
+        \\ simp [] \\ rpt conj_tac
+        >- (irule var_corr_cong \\ qexists_tac `t1.locals` \\ simp [])
+        >- fs [state_rel_def]
+        >- fs [EVERY_MEM]
+        \\ strip_tac \\ gvs [jump_exc_NONE])
+    \\ strip_tac
+    \\ Cases_on `?ws. res1 = Rerr (Rraise (Jump 0 ws))`
+    >- (
+        gvs [] \\ Cases_on `pres` \\ gvs [jump_rel_def]
+        \\ `LENGTH ws = n` by (CCONTR_TAC \\ gvs [])
+        \\ `LENGTH ts = n` by simp [Abbr`ts`]
+        \\ `evaluate (d2,t1 with locals := l0) =
+              (SOME (Rerr (Rraise (ExitTo 0 []))),t2)` by rw [Abbr`d2`,evaluate_def]
+        \\ gvs []
+        \\ `!k x. lookup k t1.locals = SOME x /\ (~MEM k live ==> MEM k corr) ==>
+                   lookup k t2.locals = SOME x` by
+          (rpt strip_tac \\ first_x_assum irule \\ simp [] \\ metis_tac [])
+        \\ `!k. MEM k live \/ MEM k corr ==> lookup k t2.locals <> NONE` by
+          (rpt strip_tac \\ Cases_on `lookup k t1.locals` \\ res_tac \\ fs []
+           \\ metis_tac [NOT_SOME_NONE])
+        \\ qspecl_then [`ts ++ live ++ corr`,`t2.locals`] mp_tac cut_env_list
+        \\ impl_tac
+        >- (fs [EVERY_MEM] \\ rpt strip_tac \\ imp_res_tac var_corr_MEM)
+        \\ strip_tac \\ simp []
+        \\ imp_res_tac compile_LESS_EQ
+        \\ `!k. MEM k ts ==> n' <= k /\ k < n2` by
+          (rw [Abbr`ts`,MEM_GENLIST] \\ fs [])
+        \\ first_x_assum (qspecl_then
+             [`res`,`s2`,`t2 with locals := l1`,`n2`,`ts ++ corr`,`tail`,`live`,`js`]
+             mp_tac)
+        \\ impl_tac
+        >- (simp [] \\ rpt conj_tac
+            >- (fs [var_corr_def] \\ irule EVERY2_APPEND_suff
+                \\ fs [GSYM var_corr_def] \\ rw []
+                \\ irule var_corr_cong
+                >- (qexists_tac `t2.locals` \\ simp [])
+                \\ qexists_tac `t1.locals` \\ rw []
+                \\ Cases_on `lookup v t1.locals` \\ metis_tac [NOT_SOME_NONE])
+            >- (rw [] \\ res_tac \\ fs [])
+            >- fs [state_rel_def]
+            >- fs [EVERY_MEM]
+            >- (strip_tac \\ fs [jump_exc_def] \\ every_case_tac \\ gvs [])
+            \\ irule js_ok_mono \\ qexistsl_tac [`corr`,`live`,`n'`]
+            \\ simp [] \\ metis_tac [])
+        \\ strip_tac \\ gvs []
+        \\ rename1 `evaluate (c1,t2 with locals := l1) = (pres,t3)`
+        \\ `!k x. lookup k t1.locals = SOME x /\ (~MEM k live ==> MEM k corr) ==>
+                   lookup k l1 = SOME x` by (rw [] \\ metis_tac [])
+        \\ reverse (Cases_on `pres`)
+        >- (rename1 `evaluate (c1,_) = (SOME r3,t3)`
+            \\ `evaluate (d1,t2 with locals := l1) = (SOME r3,t3)` by
+               rw [Abbr`d1`,evaluate_def]
+            \\ fs []
+            \\ conj_tac >- (strip_tac \\ fs [])
+            \\ rpt strip_tac \\ gvs []
+            \\ first_x_assum irule \\ Cases_on `MEM i live` \\ fs [])
+        \\ Cases_on `res` \\ fs []
+        \\ imp_res_tac compile_SING_IMP \\ gvs []
+        \\ `?w. a = [w]` by gvs [var_corr_def,LIST_REL_CONS2]
+        \\ gvs []
+        \\ rename1 `compile n2 _ _ _ _ _ = (c1,[v1],n1)`
+        \\ qspecl_then [`c1`,`t2 with locals := l1`,`t3`,`w`,`v1`,`live`,`corr`,`n1`,
+             `t1`,`s2`,`env`] mp_tac evaluate_join_end
+        \\ impl_tac
+        >- (simp [] \\ rpt conj_tac
+            >- gvs [var_corr_def,LIST_REL_APPEND_EQ]
+            >- (rpt strip_tac \\ first_x_assum irule
+                \\ Cases_on `MEM k live` \\ fs [])
+            \\ rpt strip_tac \\ res_tac \\ fs [])
+        \\ strip_tac \\ fs [Abbr`d1`,Abbr`m2`])
+    \\ fs [] \\ rveq
+    \\ `!k x. lookup k t1.locals = SOME x /\ (~MEM k live ==> MEM k corr) ==>
+           lookup k l0 = SOME x` by (rw [] \\ metis_tac [])
+    \\ reverse (Cases_on `pres`)
+    >- (rename1 `evaluate (c2,_) = (SOME r2,t2)`
+        \\ `evaluate (d2,t1 with locals := l0) = (SOME r2,t2)` by
+           rw [Abbr`d2`,evaluate_def]
+        \\ fs []
+        \\ Cases_on `isJump res1`
+        >- (gvs [jump_rel_def] \\ Cases_on `k` \\ gvs [] \\ metis_tac [])
+        \\ `res = res1 /\ s2 = r1` by (every_case_tac \\ gvs [])
+        \\ gvs []
+        \\ `!k ws. r2 <> Rerr (Rraise (ExitTo k ws))` by
+          (rpt strip_tac \\ Cases_on `isReturn res` \\ gvs [])
+        \\ MAP_EVERY qexists_tac [`t2`,`SOME r2`]
+        \\ conj_tac >- (every_case_tac \\ gvs [])
+        \\ fs [] \\ strip_tac \\ fs [])
+    \\ Cases_on `res1` \\ gvs []
+    \\ imp_res_tac compile_LESS_EQ
+    \\ imp_res_tac compile_SING_IMP \\ gvs []
+    \\ `?w. a = [w]` by gvs [var_corr_def,LIST_REL_CONS2]
+    \\ gvs []
+    \\ rename1 `compile _ _ _ _ _ [body] = (c2,[v2],n2)`
+    \\ qspecl_then [`c2`,`t1 with locals := l0`,`t2`,`w`,`v2`,`live`,`corr`,`n1`,
+         `t1`,`r1`,`env`] mp_tac evaluate_join_end
+    \\ impl_tac
+    >- (simp [] \\ rpt strip_tac \\ res_tac \\ fs [])
+    \\ strip_tac \\ fs [Abbr`d2`,Abbr`m2`])
+QED
+
+Resume compile_correct[Exit]:
+   (note_tac "Exit"
+    \\ `?c1 vs n1. compile n' corr F live js xs = (c1,vs,n1)` by METIS_TAC [PAIR]
+    \\ `?res1 r. evaluate (xs,env,s) = (res1,r)` by METIS_TAC [PAIR]
+    \\ first_x_assum (qspecl_then
+         [`res1`,`r`,`t1`,`n'`,`corr`,`F`,`live`,`js`] mp_tac)
+    \\ impl_tac >- (Cases_on `res1` \\ gvs [])
+    \\ strip_tac \\ gvs [evaluate_def]
+    \\ reverse (Cases_on `res1`) \\ Cases_on `pres` \\ gvs []
+    \\ `LENGTH corr = LENGTH env` by
+      (fs [var_corr_def] \\ imp_res_tac LIST_REL_LENGTH)
+    \\ drule_all compile_vars \\ strip_tac
+    \\ `ALL_DISTINCT (any_el n js []) /\
+        EVERY (\v. v < n' /\ ~MEM v corr /\ ~MEM v live) (any_el n js [])` by
+      (rw [any_el_ALT] \\ fs [js_ok_def,EVERY_EL])
+    \\ qspecl_then [`any_el n js []`,`vs`,`a`,`t2`] mp_tac evaluate_moves
+    \\ impl_tac
+    >- (fs [EVERY_MEM] \\ rpt strip_tac \\ res_tac \\ fs [])
+    \\ strip_tac \\ simp []
+    \\ conj_tac >- fs [state_rel_def]
+    \\ simp [jump_rel_def] \\ rw []
+    >- (fs [EVERY_MEM] \\ metis_tac [])
+    \\ fs [any_el_ALT,var_corr_def] \\ imp_res_tac LIST_REL_LENGTH
+    \\ fs [])
 QED
 
 Finalise compile_correct;
 
 val compile_exp_lemma = compile_correct
-  |> Q.SPECL [`[exp]`,`env`,`s1`,`res`,`s2`,`t1`,`n`,`GENLIST I n`,`T`,`[]`]
+  |> Q.SPECL [`[exp]`,`env`,`s1`,`res`,`s2`,`t1`,`n`,`GENLIST I n`,`T`,`[]`,`[]`]
   |> SIMP_RULE std_ss [LENGTH,GSYM compile_exp_def,option_case_NONE_F,
        PULL_EXISTS,EVERY_DEF];
 
 Theorem compile_exp_correct:
    ^(compile_exp_lemma |> concl |> dest_imp |> fst) ∧
-   (∀vs. res ≠ Rerr (Rraise (Ret vs))) ==>
+   (∀vs. res ≠ Rerr (Rraise (Ret vs))) ∧
+   (∀k vs. res ≠ Rerr (Rraise (Jump k vs))) ==>
     ∃t2 prog vs next_var r.
       evaluate (compile_exp n exp,t1) = (SOME r,t2) /\
       state_rel s2 t2 /\ data_to_bvi_result r = res
@@ -2908,7 +3360,7 @@ Proof
   REPEAT STRIP_TAC \\ MP_TAC compile_exp_lemma \\ full_simp_tac(srw_ss())[]
   \\ REPEAT STRIP_TAC \\ full_simp_tac(srw_ss())[compile_exp_def,LET_DEF]
   \\ MP_TAC (Q.SPECL [`prog`,`t1`] optimise_correct) \\ full_simp_tac(srw_ss())[]
-  \\ impl_tac >- (rpt strip_tac >> full_simp_tac(srw_ss())[data_to_bvi_result_def])
+  \\ impl_tac >- (rpt strip_tac \\ gvs [data_to_bvi_result_def])
   \\ srw_tac[][COUNT_LIST_GENLIST]
   \\ Q.EXISTS_TAC `t2`
   \\ Q.EXISTS_TAC `r`
@@ -3028,7 +3480,8 @@ Proof
         \\ impl_tac >- ( srw_tac[][] >> strip_tac >> full_simp_tac(srw_ss())[])
         \\ strip_tac >> full_simp_tac(srw_ss())[] >> rveq
         \\ every_case_tac >> full_simp_tac(srw_ss())[]
-        \\ Cases_on `e` >> fs [data_to_bvi_result_def])
+        \\ Cases_on `e` >> fs [data_to_bvi_result_def]
+        \\ rename1 `Rraise rr` \\ Cases_on `rr` \\ fs [data_to_bvi_result_def])
      \\ DEEP_INTRO_TAC some_intro >> simp[]
      \\ conj_tac
      >- (gen_tac >> strip_tac >> rveq >> simp[]
@@ -3078,7 +3531,8 @@ Proof
      \\ strip_tac
      \\ full_simp_tac(srw_ss())[] >> srw_tac[][]
      \\ every_case_tac >> full_simp_tac(srw_ss())[]
-     \\ Cases_on `e` >> fs [data_to_bvi_result_def])
+     \\ Cases_on `e` >> fs [data_to_bvi_result_def]
+     \\ rename1 `Rraise rr` \\ Cases_on `rr` \\ fs [data_to_bvi_result_def])
   \\ DEEP_INTRO_TAC some_intro >> simp[]
   \\ conj_tac
   >- (spose_not_then strip_assume_tac
@@ -3115,8 +3569,14 @@ Proof
   \\ EVAL_TAC
 QED
 
+Theorem get_code_labels_moves[local,simp]:
+  !ts vs. get_code_labels (moves ts vs) = {}
+Proof
+  Induct \\ Cases_on `vs` \\ simp [bvi_to_dataTheory.moves_def]
+QED
+
 Theorem get_code_labels_compile:
-   ∀a b c d e. get_code_labels (FST (compile a b c d e)) ⊆
+   ∀a b c d js e. get_code_labels (FST (compile a b c d js e)) ⊆
     BIGUNION (set (MAP get_code_labels e))
 Proof
   recInduct bvi_to_dataTheory.compile_ind
@@ -3153,13 +3613,13 @@ Proof
   \\ simp_tac std_ss [SUBSET_DEF]
   \\ disch_then drule
   \\ rw[Abbr`a`,Abbr`b`]
-  \\ qmatch_asmsub_abbrev_tac`FST (compile a b)`
-  \\ qspecl_then[`a`,`b`]mp_tac data_liveProofTheory.get_code_labels_compile
+  \\ qmatch_asmsub_abbrev_tac`FST (compile a b c)`
+  \\ qspecl_then[`a`,`b`,`c`]mp_tac data_liveProofTheory.get_code_labels_compile
   \\ simp[SUBSET_DEF]
   \\ disch_then drule
-  \\ rw[Abbr`a`, Abbr`b`]
-  \\ qmatch_asmsub_abbrev_tac`FST (compile a b c d e)`
-  \\ qspecl_then[`a`,`b`,`c`,`d`,`e`]mp_tac get_code_labels_compile
+  \\ rw[Abbr`a`, Abbr`b`, Abbr`c`]
+  \\ qmatch_asmsub_abbrev_tac`FST (compile a b c d js e)`
+  \\ qspecl_then[`a`,`b`,`c`,`d`,`js`,`e`]mp_tac get_code_labels_compile
   \\ simp[SUBSET_DEF,Abbr`c`]
   \\ disch_then drule
   \\ simp[Abbr`e`]

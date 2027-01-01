@@ -12,6 +12,9 @@ val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj", "fromAList_def"]
 
 (* removal of ticks *)
 
+val case_eq_thms =
+  LIST_CONJ [case_eq_thms, closSemTheory.block_exits_cases, CaseEq "raised"];
+
 Definition state_rel_def:
   state_rel (s:('c,'ffi) bvlSem$state) (t:('c,'ffi) bvlSem$state) <=>
     t = s with <| code := map (I ## (\x. HD (remove_ticks [x])) ## I) s.code
@@ -84,6 +87,35 @@ Theorem evaluate_remove_ticks:
 Proof
   strip_tac \\ completeInduct_on `k` \\ fs [PULL_FORALL,AND_IMP_INTRO]
   \\ recInduct remove_ticks_ind \\ rw []
+  >~ [`Join n x1 x2`]
+  >- (
+    fs [evaluate_def,remove_ticks_def]
+    \\ pop_assum mp_tac \\ TOP_CASE_TAC
+    \\ first_x_assum drule \\ fs []
+    \\ disch_then drule \\ strip_tac
+    \\ rpt strip_tac
+    \\ `∀env s' (t:('c,'ffi) bvlSem$state) res s''.
+           state_rel t s' ∧ s'.clock <= s.clock ∧
+           evaluate (remove_ticks [x1],env,s') = (res,s'') ⇒
+           ∃ck t'.
+             evaluate ([x1],env,t with clock := ck + t.clock) = (res,t') ∧
+             state_rel t' s''` by metis_tac [LESS_OR_EQ]
+    \\ reverse (Cases_on `∃vs. q = Rerr (Rraise (ExitTo 0 vs)) ∧ LENGTH vs = n`)
+    >- (qexists_tac `ck` \\ gvs [AllCaseEqs()])
+    \\ gvs []
+    \\ first_x_assum drule
+    \\ imp_res_tac evaluate_clock \\ fs []
+    \\ disch_then drule \\ strip_tac
+    \\ qexists_tac `ck+ck'`
+    \\ qpat_x_assum `evaluate ([x2],_) = _` assume_tac
+    \\ drule evaluate_add_clock \\ fs [inc_clock_def])
+  >~ [`Exit n xs`]
+  >- (
+    fs [evaluate_def,remove_ticks_def]
+    \\ pop_assum mp_tac \\ TOP_CASE_TAC
+    \\ first_x_assum drule \\ fs []
+    \\ disch_then drule \\ strip_tac
+    \\ rw [] \\ gvs [AllCaseEqs()] \\ qexists_tac `ck` \\ fs [])
   THEN1 (* NIL *)
    (fs [evaluate_def,remove_ticks_def] \\ rveq
     \\ qexists_tac `0` \\ fs [state_rel_def,state_component_equality])
@@ -193,6 +225,8 @@ Proof
     THEN1 (rw [] \\ fs [] \\ qexists_tac `ck` \\ fs [])
     \\ reverse (Cases_on `e`) \\ fs []
     THEN1 (rw [] \\ fs [] \\ qexists_tac `ck` \\ fs [])
+    \\ reverse (Cases_on `a`) \\ fs []
+    THEN1 (rw [] \\ fs [] \\ qexists_tac `ck` \\ fs [])
     \\ rpt strip_tac
     \\ `∀env s' (t:('c,'ffi) bvlSem$state) res s''.
            state_rel t s' ∧ s'.clock <= s.clock ∧
@@ -228,7 +262,7 @@ Proof
   THEN1
    (gvs [remove_ticks_def, evaluate_def, oneline dest_thunk_def,
          AllCaseEqs(), PULL_EXISTS, state_rel_def, find_code_def,
-         lookup_map, dec_clock_def]
+         lookup_map, dec_clock_def, closSemTheory.block_exits_cases]
     >- (qexistsl [‘0’, ‘t with clock := 0’] \\ gvs [])
     \\ last_x_assum $ drule_at (Pat ‘evaluate _ = _’)
     \\ disch_then $ qspec_then ‘t with clock := t.clock - 1’ assume_tac
@@ -278,12 +312,16 @@ Proof
    (Cases_on `dest` \\ fs [state_rel_def,find_code_def] \\ rveq \\ fs []
     \\ every_case_tac \\ fs [lookup_map] \\ rveq \\ fs []
     \\ rveq \\ fs [])
-  \\ fs [] \\ disch_then drule \\ strip_tac
+  \\ Cases_on `evaluate (remove_ticks [a2],x0,dec_clock 1 r)`
+  \\ fs [closSemTheory.block_exits_cases] \\ disch_then drule \\ strip_tac
   \\ ntac 2 (pop_assum mp_tac)
+  \\ qpat_x_assum `evaluate (xs,_) = _` assume_tac
   \\ drule evaluate_add_clock \\ fs [inc_clock_def]
   \\ disch_then (qspec_then `ticks+ck'` assume_tac)
-  \\ rw [] \\ qexists_tac `ticks + ck+ck'` \\ fs [dec_clock_def]
-  \\ qsuff_tac `t'.clock <> 0` \\ rpt strip_tac \\ fs []
+  \\ rw [] \\ qexists_tac `ticks + ck+ck'`
+  \\ fs [dec_clock_def]
+  \\ qsuff_tac `t'.clock <> 0` \\ rpt strip_tac
+  \\ fs [closSemTheory.block_exits_cases]
   \\ fs [state_rel_def]
 QED
 
@@ -601,7 +639,12 @@ Inductive exp_rel:
   (exp_rel cs xs ys /\ lookup n cs = SOME (arity, x, md) /\
    exp_rel cs [x] [y] ==>
    exp_rel cs [Call ticks (SOME n) xs]
-              [Let ys (mk_tick (SUC ticks) y)])
+              [Let ys (mk_tick (SUC ticks) y)]) /\
+  (exp_rel cs [x1] [y1] /\
+   exp_rel cs [x2] [y2] ==>
+   exp_rel cs [Join k x1 x2] [Join k y1 y2]) /\
+  (exp_rel cs xs ys ==>
+   exp_rel cs [Exit k xs] [Exit k ys])
 End
 
 Definition in_cc_def:
@@ -951,6 +994,25 @@ Theorem evaluate_inline:
            in_state_rel limit s2 t2
 Proof
   recInduct evaluate_ind \\ rw [] \\ fs []
+  >~ [`Join n rhs body`]
+  >- (
+    qpat_x_assum `exp_rel _ _ _` mp_tac
+    \\ once_rewrite_tac [exp_rel_cases] \\ fs [] \\ strip_tac \\ gvs []
+    \\ Cases_on `evaluate ([body],env,s1)`
+    \\ rename1 `evaluate ([body],env,s1) = (res1,s3)`
+    \\ `res1 ≠ Rerr (Rabort Rtype_error)` by (strip_tac \\ gvs [evaluate_def])
+    \\ first_x_assum drule \\ fs []
+    \\ disch_then drule \\ strip_tac
+    \\ imp_res_tac evaluate_mono
+    \\ imp_res_tac subspt_exp_rel
+    \\ gvs [evaluate_def,case_eq_thms])
+  >~ [`Exit n xs`]
+  >- (
+    qpat_x_assum `exp_rel _ _ _` mp_tac
+    \\ once_rewrite_tac [exp_rel_cases] \\ fs [] \\ strip_tac \\ gvs []
+    \\ gvs [evaluate_def,case_eq_thms]
+    \\ first_x_assum drule
+    \\ disch_then drule \\ strip_tac \\ gvs [])
   \\ fs [evaluate_def] \\ rveq \\ fs []
   \\ qpat_x_assum `exp_rel _ _ _` mp_tac
   \\ once_rewrite_tac [exp_rel_cases] \\ fs [] \\ rw []
@@ -1029,6 +1091,7 @@ Proof
       \\ first_x_assum drule \\ rw [] \\ gvs [])
     \\ ‘in_state_rel limit (dec_clock 1 s) (dec_clock 1 t1)’
       by gvs [in_state_rel_def, dec_clock_def]
+    \\ gvs [closSemTheory.block_exits_cases]
     \\ last_x_assum drule \\ rw []
     \\ gvs [find_code_def, AllCaseEqs(), in_state_rel_def, PULL_EXISTS]
     \\ last_x_assum drule \\ rw [] \\ gvs [])
@@ -1050,7 +1113,8 @@ Proof
     \\ `in_state_rel limit (dec_clock (ticks + 1) s) (dec_clock (ticks + 1) t2)`
               by fs [in_state_rel_def,dec_clock_def]
     \\ first_x_assum drule
-    \\ disch_then match_mp_tac \\ fs [])
+    \\ disch_then drule \\ strip_tac
+    \\ fs [closSemTheory.block_exits_cases])
   \\ reverse (fs [case_eq_thms] \\ rveq \\ fs [])
   \\ first_x_assum drule
   \\ disch_then drule \\ strip_tac
@@ -1557,6 +1621,14 @@ Theorem evaluate_let_op:
       ?t2. evaluate (let_op es,env,t1) = (res,t2) /\ let_state_rel q4 l4 s2 t2
 Proof
   recInduct evaluate_ind \\ rw [] \\ fs [let_op_def]
+  >~ [`Join n _ _`]
+  >- (
+    gvs [evaluate_def,case_eq_thms]
+    \\ res_tac \\ fs [] \\ res_tac \\ fs [])
+  >~ [`Exit n _`]
+  >- (
+    gvs [evaluate_def,AllCaseEqs()]
+    \\ res_tac \\ fs [])
   \\ fs [evaluate_def]
   THEN1
    (once_rewrite_tac [evaluate_CONS]
@@ -1623,6 +1695,7 @@ Proof
     \\ rename1 ‘let_state_rel q l s t’
     \\ ‘let_state_rel q l (dec_clock 1 s) (dec_clock 1 t)’
       by gvs [let_state_rel_def, dec_clock_def]
+    \\ gvs [closSemTheory.block_exits_cases]
     \\ last_x_assum drule \\ rw []
     \\ gvs [oneline dest_thunk_def, AllCaseEqs(), PULL_EXISTS]
     \\ ‘FLOOKUP t.refs ptr = SOME (Thunk NotEvaluated v)’
@@ -1634,7 +1707,7 @@ Proof
            compile_any q l (LENGTH args) (let_op_sing exp))’
       by gvs [find_code_def, AllCaseEqs(), let_state_rel_def, lookup_map,
               let_opt_def]
-    \\ gvs []
+    \\ gvs [closSemTheory.block_exits_cases]
     \\ match_mp_tac bvl_handleProofTheory.compile_any_correct \\ fs []
     \\ gvs [let_op_sing_thm])
   THEN1
@@ -1659,7 +1732,7 @@ Proof
           by fs [let_state_rel_def,dec_clock_def]
     \\ res_tac \\ fs [] \\ rfs [let_state_rel_def]
     \\ rename1 `_ = (res,t9)`
-    \\ qexists_tac `t9` \\ fs []
+    \\ qexists_tac `t9` \\ fs [closSemTheory.block_exits_cases]
     \\ match_mp_tac bvl_handleProofTheory.compile_any_correct \\ fs []
     \\ fs [let_op_sing_thm,HD_let_op])
 QED

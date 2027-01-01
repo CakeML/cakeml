@@ -116,7 +116,7 @@ Definition do_cmp_def[simp]:
     | bad => bad)
 End
 
-Overload Error[local] = ``(Rerr(Rabort Rtype_error)):(bvlSem$v#('c,'ffi) bvlSem$state, bvlSem$v)result``
+Overload Error[local] = ``(Rerr(Rabort Rtype_error)):(bvlSem$v#('c,'ffi) bvlSem$state, bvlSem$v raised)result``
 
 Definition v_to_mlstring_def:
   v_to_mlstring refs lv =
@@ -745,11 +745,12 @@ Definition evaluate_def:
      | res => res) /\
   (evaluate ([Raise x1],env,s) =
      case evaluate ([x1],env,s) of
-     | (Rval vs,s) => (Rerr(Rraise (HD vs)),s)
+     | (Rval vs,s) => (Rerr(Rraise (Exn (HD vs))),s)
      | res => res) /\
   (evaluate ([Handle x1 x2],env,s1) =
      case fix_clock s1 (evaluate ([x1],env,s1)) of
-     | (Rerr(Rraise v),s) => evaluate ([x2],v::env,s)
+     | (Rerr(Rraise (Exn v)),s) => evaluate ([x2],v::env,s)
+     | (Rerr(Rraise (ExitTo _ _)),s) => (Rerr(Rabort Rtype_error),s)
      | res => res) /\
   (evaluate ([Op op xs],env,s) =
      case fix_clock s (evaluate (xs,env,s)) of
@@ -775,7 +776,7 @@ Definition evaluate_def:
                   if s.clock = 0 then
                     (Rerr(Rabort Rtimeout_error),s with clock := 0)
                   else
-                    evaluate ([exp],args,dec_clock 1 s))) /\
+                    block_exits (evaluate ([exp],args,dec_clock 1 s)))) /\
   (evaluate ([Call ticks dest xs],env,s1) =
      case fix_clock s1 (evaluate (xs,env,s1)) of
      | (Rval vs,s) =>
@@ -783,7 +784,18 @@ Definition evaluate_def:
           | NONE => (Rerr(Rabort Rtype_error),s)
           | SOME (args,exp) =>
               if s.clock < ticks + 1 then (Rerr(Rabort Rtimeout_error),s with clock := 0) else
-                  evaluate ([exp],args,dec_clock (ticks + 1) s))
+                  block_exits (evaluate ([exp],args,dec_clock (ticks + 1) s)))
+     | res => res) /\
+  (evaluate ([Join n rhs body],env,s1) =
+     case fix_clock s1 (evaluate ([body],env,s1)) of
+     | (Rerr(Rraise (ExitTo k vs)),s) =>
+         if k ≠ 0 then (Rerr(Rraise (ExitTo (k-1) vs)),s)
+         else if LENGTH vs = n then evaluate ([rhs],vs ++ env,s)
+         else (Rerr(Rabort Rtype_error),s)
+     | res => res) /\
+  (evaluate ([Exit n xs],env,s) =
+     case evaluate (xs,env,s) of
+     | (Rval vs,s) => (Rerr(Rraise (ExitTo n vs)),s)
      | res => res)
 Termination
   WF_REL_TAC `(inv_image (measure I LEX measure (list_size exp_size))
@@ -838,8 +850,7 @@ Theorem evaluate_clock:
      (evaluate (xs,env,s1) = (vs,s2)) ==> s2.clock <= s1.clock
 Proof
   recInduct evaluate_ind >> rw[evaluate_def] >>
-  every_case_tac >>
-  full_simp_tac(srw_ss())[dec_clock_def] >> rw[] >> rfs[] >>
+  gvs [AllCaseEqs(),block_exits_cases,dec_clock_def] >>
   imp_res_tac fix_clock_IMP >> fs[] >>
   imp_res_tac do_app_const >> fs[]
 QED
@@ -854,11 +865,20 @@ QED
 
 (* Finally, we remove fix_clock from the induction and definition theorems. *)
 
+Theorem fix_clock_block_exits[local]:
+  fix_clock s (block_exits (evaluate (xs,env,s))) =
+  block_exits (evaluate (xs,env,s))
+Proof
+  Cases_on ‘block_exits (evaluate (xs,env,s))’ \\ fs [block_exits_cases]
+  \\ imp_res_tac evaluate_clock
+  \\ fs [fix_clock_def,MIN_DEF,theorem "state_component_equality"]
+QED
+
 Theorem evaluate_def[compute,allow_rebind] =
-  REWRITE_RULE [fix_clock_evaluate] evaluate_def;
+  REWRITE_RULE [fix_clock_evaluate,fix_clock_block_exits] evaluate_def;
 
 Theorem evaluate_ind[allow_rebind] =
-  REWRITE_RULE [fix_clock_evaluate] evaluate_ind;
+  REWRITE_RULE [fix_clock_evaluate,fix_clock_block_exits] evaluate_ind;
 
 (* observational semantics *)
 

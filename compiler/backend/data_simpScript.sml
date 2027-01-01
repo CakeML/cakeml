@@ -35,6 +35,9 @@ Definition simp_def:
      pSeq (If n (simp c2 Skip) (simp c3 Skip)) c) /\
   (simp (Call ret dest args (SOME (v,handler))) c =
      pSeq (Call ret dest args (SOME (v,simp handler Skip))) c) /\
+  (simp (Join l0 c1 l1 c2 l2) c =
+     pSeq (Join l0 (simp c1 Skip) l1 (simp c2 Skip) l2) c) /\
+  (simp (Exit k) c = Exit k) /\
   (simp c1 c2 = pSeq c1 c2)
 End
 

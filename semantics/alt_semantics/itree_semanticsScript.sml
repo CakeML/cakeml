@@ -488,13 +488,14 @@ End
 
 Datatype:
   ctxt_frame = Craise
-             | Chandle ((pat # exp) list)
+             | Chandle ((pat # exp option # exp) list)
              | Capp op (v list) (exp list)
              | Cforce num
              | Clog lop exp
              | Cif exp exp
-             | Cmat_check ((pat # exp) list) v
-             | Cmat ((pat # exp) list) v
+             | Cmat_check ((pat # exp option # exp) list) v
+             | Cmat ((pat # exp option # exp) list) v
+             | Cguard ((varN # v) list) exp ((pat # exp option # exp) list) v v
              | Clet (varN option) exp
              | Ccon (((modN, conN) id) option) (v list) (exp list)
              | Ctannot ast_t
@@ -600,14 +601,22 @@ Definition continue_def:
     else Etype_error) ∧
   continue s v ((Cmat [] err_v, env) :: c) =
     Estep (env, s, Exn err_v, c) ∧
-  continue s v ((Cmat ((p,e)::pes) err_v, env) :: c) = (
+  continue s v ((Cmat ((p,g,e)::pes) err_v, env) :: c) = (
     if ALL_DISTINCT (pat_bindings p) then (
       case pmatch env.c (FST s) p v [] of
         Match_type_error => Etype_error
       | No_match => Estep (env, s, Val v, (Cmat pes err_v, env)::c)
       | Match env' =>
-          Estep (
-            env with <| v := nsAppend (alist_to_ns env') env.v |>, s, Exp e, c))
+          let env1 = env with <| v := nsAppend (alist_to_ns env') env.v |> in
+            case g of
+              NONE => Estep (env1, s, Exp e, c)
+            | SOME ge => Estep (env1, s, Exp ge, (Cguard env' e pes v err_v, env)::c))
+    else Etype_error ) ∧
+  continue s gv ((Cguard env' e pes v err_v, env) :: c) = (
+    if gv = Boolv T then
+      Estep (env with <| v := nsAppend (alist_to_ns env') env.v |>, s, Exp e, c)
+    else if gv = Boolv F then
+      Estep (env, s, Val v, (Cmat_check pes err_v, env)::c)
     else Etype_error ) ∧
   continue s v ((Clet n e, env) :: c) =
     Estep (env with <| v := nsOptBind n v env.v |>, s, Exp e, c) ∧

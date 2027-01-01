@@ -67,6 +67,8 @@ Definition no_mutcons_def[simp]:
   (no_mutcons (Force loc n) ⇔ T) ∧
   (no_mutcons (LetCall rets ticks dest xs y) ⇔ EVERY no_mutcons xs ∧ no_mutcons y) ∧
   (no_mutcons (Return xs) ⇔ EVERY no_mutcons xs) ∧
+  (no_mutcons (Join k x y) ⇔ no_mutcons x ∧ no_mutcons y) ∧
+  (no_mutcons (Exit k xs) ⇔ EVERY no_mutcons xs) ∧
   (no_mutcons (Op op xs) ⇔ no_mutcons_op op ∧ EVERY no_mutcons xs)
 Termination
   WF_REL_TAC ‘measure exp_size’
@@ -490,6 +492,8 @@ QED
 Definition eor_rel_def[simp]:
   (eor_rel f (Exn v1) (Exn v2) ⇔ v_rel f v1 v2) ∧
   (eor_rel f (Ret vs1) (Ret vs2) ⇔ LIST_REL (v_rel f) vs1 vs2) ∧
+  (eor_rel f (Jump n1 vs1) (Jump n2 vs2) ⇔
+     n1 = n2 ∧ LIST_REL (v_rel f) vs1 vs2) ∧
   (eor_rel f _ _ ⇔ F)
 End
 
@@ -2425,6 +2429,16 @@ Proof
   rw [] >> gvs [rewrite_wrapper_def]
 QED
 
+Theorem wrapper_strip_join:
+  rewrite_wrapper loc loc_opt n (Join k x1 x2) = SOME w ⇒
+  ∃w1 w2.
+    w = Join k w1 w2 ∧
+    (rewrite_wrapper loc loc_opt (n + k) x1 = SOME w1 ∨ w1 = x1) ∧
+    (rewrite_wrapper loc loc_opt n x2 = SOME w2 ∨ w2 = x2)
+Proof
+  rw [rewrite_wrapper_def] >> gvs [AllCaseEqs()]
+QED
+
 Definition is_block_op_cons_def:
   is_block_op_cons op ⇔
     ∃block_tag.
@@ -2876,12 +2890,11 @@ Proof
     >> gvs [evaluate_def, AllCaseEqs()])
   >- gvs [CaseEq "option", CaseEq "prod", CaseEq "sum"]
   >- gvs [CaseEq "option", CaseEq "prod", CaseEq "sum"]
-  >- (rename1 ‘pure_exp n (Var k)’
-      >> gvs [pure_exp_def] >> qexists ‘[env❲k❳]’ >> gvs [])
-  >- gvs [pure_exp_def]
+  >~ [‘pure_exp n (Var k)’]
+  >- (gvs [pure_exp_def] >> qexists ‘[env❲k❳]’ >> gvs [])
+  >~ [‘pure_exp n (Let es e)’]
   >-
-   (rename1 ‘pure_exp n (Let es e)’
-    >> ‘pure_exps n [Let es e]’ by gvs [pure_exp_def]
+   (‘pure_exps n [Let es e]’ by gvs [pure_exp_def]
     >> ‘∃w. ∀(s:('c,'ffi) bviSem$state). evaluate ([Let es e],env,s) = (Rval w,s)’
          by metis_tac [evaluate_pure_exps]
     >> qexists ‘w’
@@ -2889,11 +2902,7 @@ Proof
     >> first_assum $ qspec_then ‘s’ assume_tac
     >> imp_res_tac evaluate_SING_IMP
     >> gvs [evaluate_def])
-  >- gvs [pure_exp_def]
-  >- gvs [pure_exp_def]
-  >- gvs [pure_exp_def]
-  >- gvs [pure_exp_def]
-  >- gvs [pure_exp_def]
+  >> gvs [pure_exp_def]
   >-
    (gvs [CaseEq "option"]
     >> gvs [CaseEq "prod"]
@@ -3001,18 +3010,7 @@ Proof
     >> rw []
     >- gvs [CaseEq "result", CaseEq "error_result"]
     >> gvs [CaseEq "result", CaseEq "error_result"])
-  >- gvs [bvi_to_cb_aux_def]
-  >- gvs [bvi_to_cb_aux_def]
-  >- gvs [bvi_to_cb_aux_def]
-  >- gvs [bvi_to_cb_aux_def]
-  >- gvs [bvi_to_cb_aux_def]
-  >- gvs [bvi_to_cb_aux_def]
-  >- gvs [bvi_to_cb_aux_def]
-  >- gvs [bvi_to_cb_aux_def]
-  (* [] *)
-  >- gvs [bvi_to_cb_aux_def]
-  (* [exp] - dispatch to the single-expression case *)
-  >- (gvs [bvi_to_cb_aux_def] >> first_x_assum drule >> gvs [])
+  >> gvs [bvi_to_cb_aux_def]
   (* Cons *)
   >> rename [‘CallBlock _ left child right’, ‘evaluate ([Op _ (x1::x2::xs)],_,_) = _’]
   >> gvs [bvi_to_cb_aux_def, CaseEq "prod", CaseEq "option", CaseEq "sum", CaseEq "call_block", CaseEq "list"]
@@ -3564,6 +3562,114 @@ Definition optimised_code_def:
       rewrite_worker loc loc_opt arity (arity + 1) arity body = body_work
 End
 
+(* what evaluation preserves about the heap, see evaluate_rewrite_tmc *)
+Definition heap_ok_def:
+  heap_ok f refs f1 refs1 changed ⇔
+    f SUBMAP f1 ∧
+    only_fresh f f1 refs ∧
+    holes_unchanged_except f refs refs1 changed ∧
+    holes_still_not_finalised f refs refs1
+End
+
+Theorem heap_ok_trans:
+  heap_ok f refs f1 refs1 changed1 ∧
+  heap_ok f1 refs1 f2 refs2 changed2 ∧
+  changed1 SUBSET changed ∧ changed2 SUBSET changed ∧
+  FDOM refs SUBSET FDOM refs1 ⇒
+  heap_ok f refs f2 refs2 changed
+Proof
+  rw [heap_ok_def]
+  >- imp_res_tac SUBMAP_TRANS
+  >- (irule only_fresh_trans >> rpt $ first_assum $ irule_at Any)
+  >- metis_tac [holes_unchanged_except_trans, holes_unchanged_except_subset]
+  >> imp_res_tac holes_still_not_finalised_trans
+QED
+
+Theorem hole_has_some_val:
+  hole_has_val f env1 env2 refs c ∧
+  heap_ok f refs f1 refs1 changed ⇒
+  ∃c1. hole_has_val f1 env1 env2 refs1 c1
+Proof
+  rw [hole_has_val_def,heap_ok_def]
+  >> gvs [holes_unchanged_except_def]
+  >> first_x_assum drule_all
+  >> strip_tac >> gvs []
+  >> spose_not_then assume_tac
+  >> gvs [only_fresh_def]
+  >> first_x_assum drule_all
+  >> gvs [FLOOKUP_DEF]
+QED
+
+Definition leave_join_def[simp]:
+  leave_join (Rerr (Rraise (Jump n vs))) = Rerr (Rraise (Jump (n-1) vs)) ∧
+  leave_join res = res
+End
+
+Theorem evaluate_Join_leave:
+  evaluate ([body],env,s) = (res,s1) ∧
+  (∀vs. res ≠ Rerr (Rraise (Jump 0 vs))) ⇒
+  evaluate ([Join k rhs body],env,s) = (leave_join res,s1)
+Proof
+  rw [evaluate_def] >> rpt (CASE_TAC >> gvs [])
+QED
+
+Theorem evaluate_Join_rhs:
+  evaluate ([body],env,s) = (Rerr (Rraise (Jump 0 vs)),s1) ⇒
+  evaluate ([Join (LENGTH vs) rhs body],env,s) = evaluate ([rhs],vs ++ env,s1)
+Proof
+  rw [evaluate_def]
+QED
+
+Theorem result_rel_leave_join:
+  result_rel (LIST_REL (v_rel f)) (eor_rel f) r r' ⇒
+  result_rel (LIST_REL (v_rel f)) (eor_rel f) (leave_join r) (leave_join r') ∧
+  ((∃vs. r' = Rerr (Rraise (Jump 0 vs))) ⇔ ∃vs. r = Rerr (Rraise (Jump 0 vs)))
+Proof
+  Cases_on ‘r’ >> Cases_on ‘r'’ >> gvs []
+  >> rename1 ‘exc_rel _ e1 e2’
+  >> Cases_on ‘e1’ >> Cases_on ‘e2’ >> gvs []
+  >> rename1 ‘eor_rel _ x1 x2’
+  >> Cases_on ‘x1’ >> Cases_on ‘x2’ >> gvs [] >> rw []
+QED
+
+Theorem opt_res_rel_leave_join:
+  opt_res_rel f r r' ⇒
+  opt_res_rel f (leave_join r) (leave_join r') ∧
+  ((∃vs. r' = Rerr (Rraise (Jump 0 vs))) ⇔ ∃vs. r = Rerr (Rraise (Jump 0 vs))) ∧
+  ∀v. leave_join r = Rval v ⇒ r = Rval v
+Proof
+  Cases_on ‘r’ >> Cases_on ‘r'’ >> gvs [opt_res_rel_def]
+  >> rename1 ‘exc_rel _ e1 e2’
+  >> Cases_on ‘e1’ >> Cases_on ‘e2’ >> gvs []
+  >> rename1 ‘eor_rel _ x1 x2’
+  >> Cases_on ‘x1’ >> Cases_on ‘x2’ >> gvs [] >> rw []
+QED
+
+Theorem eor_rel_Jump:
+  eor_rel f (Jump n vs) v ⇔ ∃vs'. v = Jump n vs' ∧ LIST_REL (v_rel f) vs vs'
+Proof
+  Cases_on ‘v’ >> gvs [] >> metis_tac []
+QED
+
+Theorem opt_res_rel_Jump:
+  opt_res_rel f (Rerr (Rraise (Jump n vs))) r ⇔
+    ∃vs'. r = Rerr (Rraise (Jump n vs')) ∧ LIST_REL (v_rel f) vs vs'
+Proof
+  Cases_on ‘r’ >> gvs [opt_res_rel_def, eor_rel_Jump, PULL_EXISTS]
+QED
+
+Theorem optimised_code_mono:
+  optimised_code loc loc_opt s1.code s2.code ∧
+  evaluate (xs,env1,s1) = (r1,u1) ∧
+  evaluate (ys,env2,s2) = (r2,u2) ⇒
+  optimised_code loc loc_opt u1.code u2.code
+Proof
+  rw [optimised_code_def]
+  >> imp_res_tac evaluate_code_mono
+  >> gvs [subspt_def, domain_lookup, PULL_EXISTS]
+  >> res_tac >> gvs []
+QED
+
 Theorem evaluate_rewrite_tmc:
   ∀n xs ^s env1 r t opt f s' env2 loc.
     evaluate (xs,env1,s) = (r,t) ∧
@@ -3648,6 +3754,8 @@ Proof
   >~ [‘Call ticks dest xs handler’] >- suspend "call_non_opt"
   >~ [‘LetCall rets ticks dest args x’] >- suspend "letcall"
   >~ [‘Return es’] >- suspend "return"
+  >~ [‘Join k rhs body’] >- suspend "join"
+  >~ [‘Exit k es’] >- suspend "exit"
 QED
 
 Resume evaluate_rewrite_tmc[op_non_opt]:
@@ -6179,7 +6287,8 @@ Resume evaluate_rewrite_tmc[force]:
   >> gvs []
   >- (‘∃q u. evaluate ([exp],args,dec_clock 1 s) = (q,u)’ by
         (Cases_on ‘evaluate ([exp],args,dec_clock 1 s)’ >> gvs [])
-      >> ‘(q,u) = (r,t) ∧ ∀vs. r ≠ Rerr (Rraise (Ret vs))’ by
+      >> ‘(q,u) = (r,t) ∧ (∀vs. r ≠ Rerr (Rraise (Ret vs))) ∧
+       ∀k vs. r ≠ Rerr (Rraise (Jump k vs))’ by
         (Cases_on ‘q’ >> gvs [] >> every_case_tac >> gvs [])
       >> gvs []
       >> first_x_assum $ qspecl_then [‘[exp]’, ‘dec_clock 1 s’] mp_tac
@@ -6197,6 +6306,7 @@ Resume evaluate_rewrite_tmc[force]:
                  Rval v6 => (Rval v6,t')
                | Rerr (Rraise (Exn v14)) => (Rerr (Rraise (Exn v14)),t')
                | Rerr (Rraise (Ret v15)) => (Rerr (Rabort Rtype_error),t')
+               | Rerr (Rraise (Jump v16 v17)) => (Rerr (Rabort Rtype_error),t')
                | Rerr (Rabort v11) => (Rerr (Rabort v11),t')) = (r',t')’ by
              (Cases_on ‘q’ >> gvs [] >> every_case_tac >> gvs [])
           >> gvs []
@@ -6219,6 +6329,7 @@ Resume evaluate_rewrite_tmc[force]:
                  Rval v6 => (Rval v6,tb)
                | Rerr (Rraise (Exn v14)) => (Rerr (Rraise (Exn v14)),tb)
                | Rerr (Rraise (Ret v15)) => (Rerr (Rabort Rtype_error),tb)
+               | Rerr (Rraise (Jump v16 v17)) => (Rerr (Rabort Rtype_error),tb)
                | Rerr (Rabort v11) => (Rerr (Rabort v11),tb)) = (rb,tb)’ by
               (Cases_on ‘q’ >> gvs [] >> every_case_tac >> gvs [])
           >> gvs []
@@ -6505,6 +6616,293 @@ Resume evaluate_rewrite_tmc[return]:
   >> irule holes_unchanged_except_subset
   >> first_assum $ irule_at Any
   >> gvs []
+QED
+
+Resume evaluate_rewrite_tmc[exit]:
+  gvs [evaluate_def]
+  >> gvs [CaseEq "prod", PULL_EXISTS]
+  >> rename [‘evaluate (es,env1,s) = (v,u)’]
+  >> first_x_assum $ qspecl_then [‘es’, ‘s’, ‘env1’, ‘v’, ‘u’, ‘F’] mp_tac
+  >> asm_simp_tac std_ss [EVERY_DEF]
+  >> impl_tac >- gvs []
+  >> rpt $ disch_then drule
+  >> ‘env_rel F f env1 env2’ by (irule env_rel_relax_opt >> first_assum $ irule_at Any)
+  >> disch_then drule
+  >> disch_then drule
+  >> impl_tac
+  >- (spose_not_then assume_tac >> gvs [])
+  >> disch_then $ qspec_then ‘loc’ mp_tac
+  >> strip_tac
+  >> gvs [PULL_EXISTS, GSYM PULL_FORALL]
+  >> rpt $ first_assum $ irule_at Any
+  >> gvs [CaseEq "result"]
+  >> (rw [] >- gvs [evaluate_def, rewrite_wrapper_def])
+  >> gvs [evaluate_def, rewrite_worker_def, fill_hole_def, opt_res_rel_def]
+  >> first_assum $ irule_at Any
+  >> gvs []
+  >> irule holes_unchanged_except_subset
+  >> first_assum $ irule_at Any
+  >> gvs []
+QED
+
+Resume evaluate_rewrite_tmc[join]:
+  Cases_on ‘evaluate ([body],env1,s)’
+  >> rename1 ‘evaluate ([body],env1,s) = (r1,s1)’
+  >> ‘r1 ≠ Rerr (Rabort Rtype_error)’ by (strip_tac >> gvs [evaluate_def])
+  >> first_assum $ qspecl_then [‘[body]’, ‘s’, ‘env1’, ‘r1’, ‘s1’, ‘opt’, ‘f’,
+                                ‘s'’, ‘env2’, ‘loc’] mp_tac
+  >> impl_tac >- simp []
+  >> impl_tac >- gvs []
+  >> disch_then $ qx_choosel_then [‘t1’,‘f1’,‘r1'’] strip_assume_tac
+  >> reverse $ Cases_on ‘∃vs. r1 = Rerr (Rraise (Jump 0 vs))’
+  >- (
+    ‘∀rhs1 body1 env (s2:('c,'ffi) bviSem$state) r2 t2.
+          evaluate ([body1],env,s2) = (r2,t2) ∧
+          ((∃vs. r2 = Rerr (Rraise (Jump 0 vs))) ⇔
+           ∃vs. r1 = Rerr (Rraise (Jump 0 vs))) ⇒
+          evaluate ([Join k rhs1 body1],env,s2) = (leave_join r2,t2)’ by
+      (rpt strip_tac >> irule evaluate_Join_leave >> gvs [])
+    >> qspecl_then [‘s1’, ‘s’, ‘rhs’, ‘r1’, ‘k’, ‘env1’, ‘body’] mp_tac
+         (GEN_ALL evaluate_Join_leave)
+    >> impl_tac >- gvs []
+    >> strip_tac
+    >> gvs [GSYM PULL_FORALL]
+    >> qexistsl [‘t1’, ‘f1’, ‘leave_join r1'’]
+    >> imp_res_tac result_rel_leave_join
+    >> simp []
+    >> last_x_assum kall_tac
+    >> conj_tac >- (first_x_assum irule >> simp [] >> metis_tac [])
+    >> gen_tac >> strip_tac
+    >> qpat_x_assum ‘∀loc_opt. optimised_code _ _ _ _ ⇒ _’ drule >> strip_tac
+    >> conj_tac
+    >- (
+      rpt strip_tac
+      >> drule wrapper_strip_join >> strip_tac
+      >> ‘∃r3 f3 t3.
+            evaluate ([w2],env2,s') = (r3,t3) ∧
+            result_rel (LIST_REL (v_rel f3)) (eor_rel f3) r1 r3 ∧
+            state_rel f3 s1 t3 ∧ f ⊑ f3 ∧ only_fresh f f3 s'.refs ∧
+            holes_unchanged_except f s'.refs t3.refs ∅ ∧
+            holes_still_not_finalised f s'.refs t3.refs’ by metis_tac []
+      >> qexistsl [‘t3’, ‘f3’, ‘leave_join r3’]
+      >> drule result_rel_leave_join >> strip_tac
+      >> simp []
+      >> first_x_assum irule >> rpt strip_tac >> gvs [])
+    >> strip_tac >> gvs []
+    >> gen_tac >> strip_tac
+    >> first_x_assum $ qspec_then ‘hole_ptr’ mp_tac
+    >> impl_tac >- (simp [] >> metis_tac [])
+    >> strip_tac
+    >> drule opt_res_rel_leave_join >> strip_tac
+    >> qexistsl [‘leave_join r_work’, ‘f_work’, ‘t_work’]
+    >> simp [rewrite_worker_def]
+    >> first_x_assum irule >> rpt strip_tac >> gvs [])
+  >> gvs []
+  >> ‘LENGTH vs = k’ by (spose_not_then assume_tac >> gvs [evaluate_def])
+  >> gvs []
+  >> ‘evaluate ([rhs],vs ++ env1,s1) = (r,t)’ by gvs [evaluate_def]
+  >> ‘∀g1 u1 ws changed.
+        LIST_REL (v_rel g1) vs ws ∧ state_rel g1 s1 u1 ∧
+        heap_ok f s'.refs g1 u1.refs changed ∧
+        FDOM s'.refs SUBSET FDOM u1.refs ⇒
+        ∃t2 f2 r2.
+          evaluate ([rhs],ws ++ env2,u1) = (r2,t2) ∧
+          result_rel (LIST_REL (v_rel f2)) (eor_rel f2) r r2 ∧
+          state_rel f2 t t2 ∧ heap_ok f s'.refs f2 t2.refs changed ∧
+          ∀loc_opt.
+            optimised_code loc loc_opt s1.code u1.code ⇒
+            (∀w. rewrite_wrapper loc loc_opt (LENGTH env1 + LENGTH vs) rhs = SOME w ⇒
+                 ∃r3 f3 t3.
+                   evaluate ([w],ws ++ env2,u1) = (r3,t3) ∧
+                   result_rel (LIST_REL (v_rel f3)) (eor_rel f3) r r3 ∧
+                   state_rel f3 t t3 ∧ heap_ok f s'.refs f3 t3.refs changed) ∧
+            (∀hole_ptr c.
+               opt ∧ hole_has_val f env1 env2 s'.refs c ∧
+               hole_not_finalised s'.refs hole_ptr ∧
+               env2❲LENGTH env1❳ = RefPtr F hole_ptr ∧
+               hole_ptr ∈ changed ⇒
+               ∃r3 f3 t3. ∀res_v.
+                 evaluate ([rewrite_worker loc loc_opt
+                              (LENGTH env1 + LENGTH vs)
+                              (LENGTH env1 + LENGTH vs + 1)
+                              (LENGTH env1 + LENGTH vs) rhs],
+                           ws ++ env2,u1) = (r3,t3) ∧
+                 opt_res_rel f3 r r3 ∧ state_rel f3 t t3 ∧
+                 heap_ok f s'.refs f3 t3.refs changed ∧
+                 (r = Rval [res_v] ⇒
+                  ∃res_v'.
+                    mb_rel f3 s'.refs (t3.refs \\ hole_ptr) res_v res_v' ∧
+                    hole_has_val f env1 env2 t3.refs res_v'))’ by (
+    rpt gen_tac >> strip_tac
+    >> imp_res_tac evaluate_clock
+    >> first_x_assum $ qspecl_then [‘[rhs]’, ‘s1’, ‘vs ++ env1’, ‘r’, ‘t’, ‘opt’,
+                                    ‘g1’, ‘u1’, ‘ws ++ env2’, ‘loc’] mp_tac
+    >> impl_tac >- simp []
+    >> ‘f SUBMAP g1’ by gvs [heap_ok_def]
+    >> imp_res_tac env_rel_submap
+    >> imp_res_tac env_rel_append
+    >> simp [GSYM PULL_FORALL]
+    >> disch_then $ qx_choosel_then [‘t2’,‘f2’,‘r2’] strip_assume_tac
+    >> qexistsl [‘t2’, ‘f2’, ‘r2’]
+    >> simp []
+    >> conj_tac
+    >- (
+      irule heap_ok_trans
+      >> qexistsl [‘changed’, ‘∅’, ‘g1’, ‘u1.refs’]
+      >> simp [] >> gvs [heap_ok_def])
+    >> gen_tac >> strip_tac
+    >> first_x_assum drule >> strip_tac
+    >> conj_tac
+    >- (
+      rpt strip_tac
+      >> first_x_assum drule >> strip_tac
+      >> qexistsl [‘r_wrap’, ‘f_wrap’, ‘t_wrap’]
+      >> simp []
+      >> irule heap_ok_trans
+      >> qexistsl [‘changed’, ‘∅’, ‘g1’, ‘u1.refs’]
+      >> simp [] >> gvs [heap_ok_def])
+    >> rpt gen_tac >> strip_tac
+    >> imp_res_tac LIST_REL_LENGTH
+    >> ‘∃c1. hole_has_val g1 (vs ++ env1) (ws ++ env2) u1.refs c1’ by
+      (drule_all hole_has_some_val >> strip_tac
+       >> qexists ‘c1’ >> irule hole_has_val_append >> simp [])
+    >> ‘hole_not_finalised u1.refs hole_ptr’ by
+      gvs [heap_ok_def, holes_still_not_finalised_def, hole_has_val_def]
+    >> qpat_x_assum ‘opt ⇒ _’ mp_tac
+    >> simp [PULL_EXISTS]
+    >> disch_then drule
+    >> simp [EL_APPEND_EQN]
+    >> strip_tac
+    >> qexistsl [‘r_work’, ‘f_work’, ‘t_work’]
+    >> simp []
+    >> conj_tac
+    >- (
+      irule heap_ok_trans
+      >> qexistsl [‘changed’, ‘{hole_ptr}’, ‘g1’, ‘u1.refs’]
+      >> simp [] >> gvs [heap_ok_def])
+    >> rpt strip_tac >> gvs []
+    >> irule_at Any mb_rel_refs_old_subset
+    >> first_assum $ irule_at Any
+    >> simp []
+    >> irule hole_has_val_submap
+    >> imp_res_tac hole_has_val_unappend
+    >> first_assum $ irule_at Any
+    >> gvs [])
+  >> last_x_assum kall_tac
+  >> gvs [GSYM PULL_FORALL, eor_rel_Jump, opt_res_rel_Jump]
+  >> rename1 ‘LIST_REL (v_rel f1) vs ws’
+  >> first_assum $ qspecl_then [‘f1’, ‘t1’, ‘ws’, ‘∅’] mp_tac
+  >> imp_res_tac evaluate_refs_SUBSET
+  >> impl_tac >- simp [heap_ok_def]
+  >> strip_tac
+  >> qexistsl [‘t2’, ‘f2’, ‘r2’]
+  >> ‘LENGTH ws = LENGTH vs’ by (imp_res_tac LIST_REL_LENGTH >> simp [])
+  >> conj_tac
+  >- (
+    qpat_x_assum ‘LENGTH ws = _’ (assume_tac o GSYM)
+    >> drule evaluate_Join_rhs >> simp [])
+  >> simp []
+  >> qpat_x_assum ‘heap_ok _ _ _ _ _’
+       (strip_assume_tac o SRULE [heap_ok_def])
+  >> simp []
+  >> gen_tac >> strip_tac
+  >> qpat_x_assum ‘∀loc_opt. optimised_code _ _ s.code _ ⇒ _’ drule
+  >> strip_tac
+  >> conj_tac
+  >- (
+    rpt strip_tac
+    >> drule wrapper_strip_join
+    >> disch_then $ qx_choosel_then [‘w1’,‘w2’]
+         (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN assume_tac))
+    >> ‘∃ws3 f3 t3.
+          evaluate ([w2],env2,s') = (Rerr (Rraise (Jump 0 ws3)),t3) ∧
+          LIST_REL (v_rel f3) vs ws3 ∧ state_rel f3 s1 t3 ∧
+          heap_ok f s'.refs f3 t3.refs ∅’ by
+      (Cases_on ‘w2 = body’
+       >- (
+         qexistsl [‘ws’, ‘f1’, ‘t1’]
+         >> rewrite_tac [heap_ok_def]
+         >> qpat_x_assum ‘w2 = body’ (once_rewrite_tac o single)
+         >> rpt conj_tac >> first_assum ACCEPT_TAC)
+       >> ‘rewrite_wrapper loc loc_opt (LENGTH env1) body = SOME w2’ by
+         (qpat_x_assum ‘_ ∨ w2 = body’ strip_assume_tac)
+       >> qpat_x_assum ‘∀wrap. rewrite_wrapper _ _ _ body = _ ⇒ _’ drule
+       >> disch_then $ qx_choosel_then [‘t5’,‘f5’,‘r5’] strip_assume_tac
+       >> rename1 ‘LIST_REL (v_rel f5) vs ws4’
+       >> qexistsl [‘ws4’, ‘f5’, ‘t5’]
+       >> rewrite_tac [heap_ok_def]
+       >> gvs [])
+    >> ‘optimised_code loc loc_opt s1.code t3.code’ by
+      (irule optimised_code_mono
+       >> qpat_assum ‘evaluate ([body],env1,s) = _’ $ irule_at Any
+       >> qpat_assum ‘evaluate ([w2],env2,_) = _’ $ irule_at Any
+       >> first_assum ACCEPT_TAC)
+    >> ‘LENGTH ws3 = LENGTH vs’ by
+      (qpat_x_assum ‘LIST_REL _ vs ws3’ (ACCEPT_TAC o GSYM o MATCH_MP LIST_REL_LENGTH))
+    >> ‘FDOM s'.refs ⊆ FDOM t3.refs’ by
+      (qpat_x_assum ‘evaluate ([w2],env2,_) = _’
+         (ACCEPT_TAC o MATCH_MP evaluate_refs_SUBSET))
+    >> qpat_x_assum ‘∀g1 u1 ws changed. _’ $
+         qspecl_then [‘f3’, ‘t3’, ‘ws3’, ‘∅’] mp_tac
+    >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)
+    >> disch_then $ qx_choosel_then [‘t4’,‘f4’,‘r4’] strip_assume_tac
+    >> qpat_x_assum ‘∀loc_opt. optimised_code _ _ _ t3.code ⇒ _’ drule
+    >> disch_then (assume_tac o CONJUNCT1)
+    >> ‘evaluate ([wrap],env2,s') = evaluate ([w1],ws3 ++ env2,t3)’ by (
+      qpat_x_assum ‘wrap = _’ (once_rewrite_tac o single)
+      >> qpat_x_assum ‘LENGTH ws3 = _’ (once_rewrite_tac o single o GSYM)
+      >> irule evaluate_Join_rhs
+      >> first_assum ACCEPT_TAC)
+    >> pop_assum (once_rewrite_tac o single)
+    >> Cases_on ‘w1 = rhs’
+    >- (
+      qpat_x_assum ‘heap_ok f s'.refs f4 _ _’
+        (strip_assume_tac o SRULE [heap_ok_def])
+      >> qpat_x_assum ‘w1 = rhs’ (once_rewrite_tac o single)
+      >> qexistsl [‘t4’, ‘f4’, ‘r4’]
+      >> rpt conj_tac >> first_assum ACCEPT_TAC)
+    >> ‘rewrite_wrapper loc loc_opt (LENGTH env1 + LENGTH vs) rhs = SOME w1’ by
+      (qpat_x_assum ‘_ ∨ w1 = rhs’ strip_assume_tac)
+    >> qpat_x_assum ‘∀w. rewrite_wrapper _ _ _ rhs = _ ⇒ _’ drule
+    >> disch_then $ qx_choosel_then [‘r5’,‘f5’,‘t5’] strip_assume_tac
+    >> qpat_x_assum ‘heap_ok f s'.refs f5 _ _’
+         (strip_assume_tac o SRULE [heap_ok_def])
+    >> qexistsl [‘t5’, ‘f5’, ‘r5’]
+    >> rpt conj_tac >> first_assum ACCEPT_TAC)
+  >> strip_tac >> gvs []
+  >> gen_tac >> strip_tac
+  >> first_x_assum $ qspec_then ‘hole_ptr’ mp_tac
+  >> impl_tac >- (simp [] >> metis_tac [])
+  >> strip_tac
+  >> rename1 ‘LIST_REL (v_rel f_work) vs ws3’
+  >> ‘optimised_code loc loc_opt s1.code t_work.code’ by
+    (irule optimised_code_mono
+     >> qpat_assum ‘evaluate ([body],env1,s) = _’ $ irule_at Any
+     >> qpat_assum ‘evaluate ([rewrite_worker _ _ _ _ _ body],env2,_) = _’ $
+          irule_at Any
+     >> first_assum ACCEPT_TAC)
+  >> ‘LENGTH ws3 = LENGTH vs’ by
+    (qpat_x_assum ‘LIST_REL _ vs ws3’ (ACCEPT_TAC o GSYM o MATCH_MP LIST_REL_LENGTH))
+  >> ‘FDOM s'.refs ⊆ FDOM t_work.refs’ by
+    (qpat_x_assum ‘evaluate ([rewrite_worker _ _ _ _ _ body],env2,_) = _’
+       (assume_tac o MATCH_MP evaluate_refs_SUBSET) >> first_assum ACCEPT_TAC)
+  >> first_x_assum $ qspecl_then [‘f_work’, ‘t_work’, ‘ws3’, ‘{hole_ptr}’] mp_tac
+  >> impl_tac >- simp [heap_ok_def]
+  >> strip_tac
+  >> first_x_assum drule >> strip_tac
+  >> first_x_assum $ qspecl_then [‘hole_ptr’, ‘c’] mp_tac
+  >> impl_tac >- simp []
+  >> strip_tac
+  >> qexistsl [‘r3’, ‘f3’, ‘t3’]
+  >> gvs [heap_ok_def, GSYM PULL_FORALL]
+  >> qpat_x_assum ‘evaluate ([rewrite_worker _ _ _ _ _ body],_,_) = _’
+       (mp_tac o MATCH_MP (GEN_ALL evaluate_Join_rhs))
+  >> qpat_x_assum ‘LENGTH ws3 = _’ (once_rewrite_tac o single)
+  >> qpat_x_assum ‘evaluate ([rewrite_worker _ _ _ _ _ rhs],_,_) = _’ mp_tac
+  >> simp_tac (srw_ss()) [rewrite_worker_def, LET_THM, AC ADD_COMM ADD_ASSOC]
+  >> ntac 2 disch_tac
+  >> pop_assum (rewrite_tac o single)
+  >> first_assum ACCEPT_TAC
 QED
 
 Finalise evaluate_rewrite_tmc;

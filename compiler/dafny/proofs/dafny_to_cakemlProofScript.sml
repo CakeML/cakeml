@@ -4691,7 +4691,7 @@ Theorem find_recfun_main[local]:
       cml_param ≠ cml_int_to_string_name ∧
       find_recfun «dfy_Main» cml_funs =
         SOME (cml_param,
-              Handle cml_body [(Pcon (SOME (Short «Return»)) [], Unit)])
+              Handle cml_body [(Pcon (SOME (Short «Return»)) [], NONE, Unit)])
 Proof
   Induct
   \\ simp [get_member_aux_def]
@@ -4739,7 +4739,7 @@ Theorem valid_main_nslookup[local]:
     cml_param ≠ cml_int_to_string_name ∧
     find_recfun «dfy_Main» cml_funs =
       SOME (cml_param,
-            Handle cml_body [(Pcon (SOME (Short «Return»)) [], Unit)]) ∧
+            Handle cml_body [(Pcon (SOME (Short «Return»)) [], NONE, Unit)]) ∧
     nsLookup (nsAppend (build_rec_env cml_funs cl_env env) env₁v)
       (Short «dfy_Main») =
     SOME (Recclosure cl_env cml_funs «dfy_Main»)

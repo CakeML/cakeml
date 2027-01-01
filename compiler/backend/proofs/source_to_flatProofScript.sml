@@ -8,7 +8,7 @@ Ancestors
   semanticPrimitivesProps lprefix_lub[qualified]
   backend_common[qualified] misc[qualified] backendProps
   source_eval_oracleProof
-  semanticPrimitives flatLang flatSem
+  semanticPrimitives flatLang flatSem raised
   flat_ticksProof[qualified] flat_patternProof[qualified]
 Libs
   preamble experimentalLib
@@ -909,6 +909,52 @@ Theorem result_rel_eqns[local]:
 Proof
   srw_tac[][result_rel_cases] >>
   metis_tac []
+QED
+
+Definition exn_error_def[simp]:
+  exn_error (Rraise v) = Rraise (Exn v) ∧
+  exn_error (Rabort a) = Rabort a
+End
+
+Theorem exn_error_11[simp]:
+  exn_error e1 = exn_error e2 ⇔ e1 = e2
+Proof
+  Cases_on ‘e1’ \\ Cases_on ‘e2’ \\ simp []
+QED
+
+Theorem exn_error_eq[simp]:
+  (exn_error e = Rraise (Exn v) ⇔ e = Rraise v) ∧
+  (exn_error e = Rabort a ⇔ e = Rabort a) ∧
+  (Rraise (Exn v) = exn_error e ⇔ e = Rraise v) ∧
+  (Rabort a = exn_error e ⇔ e = Rabort a)
+Proof
+  Cases_on ‘e’ \\ simp [] \\ metis_tac []
+QED
+
+Theorem exn_result_Rerr[local,simp]:
+  exn_result (Rerr e) = Rerr (exn_error e)
+Proof
+  Cases_on ‘e’ \\ simp []
+QED
+
+Theorem exn_result_11[local,simp]:
+  exn_result r1 = exn_result r2 ⇔ r1 = r2
+Proof
+  Cases_on ‘r1’ \\ Cases_on ‘r2’ \\ simp []
+QED
+
+Theorem stop_exits_exn_result[local,simp]:
+  stop_exits (s, exn_result r) = (s, exn_result r)
+Proof
+  Cases_on ‘r’ \\ simp [] \\ Cases_on ‘e’ \\ simp []
+QED
+
+Theorem exn_result_eq_sym[local,simp]:
+  (Rval x = exn_result r ⇔ r = Rval x) ∧
+  (Rerr (Rabort a) = exn_result r ⇔ r = Rerr (Rabort a)) ∧
+  (Rerr (Rraise (Exn v)) = exn_result r ⇔ r = Rerr (Rraise v))
+Proof
+  rpt conj_tac \\ CONV_TAC (LAND_CONV (REWR_CONV EQ_SYM_EQ)) \\ simp []
 QED
 
 Inductive sv_rel:
@@ -2474,6 +2520,17 @@ Proof
     \\ first_x_assum irule \\ gs []
     \\ simp [env_rel_bind_one])
   >- (
+    IF_CASES_TAC \\ simp [match_result_rel_def] \\ fs []
+    \\ first_x_assum (qspecl_then [‘s_i1’, ‘v_i1’, ‘st'’] mp_tac)
+    \\ first_x_assum (qspecl_then [‘env'’, ‘env''’, ‘env_i1’, ‘s_i1’, ‘v_i1’, ‘st'’] mp_tac)
+    \\ simp [] \\ rpt strip_tac
+    \\ imp_res_tac match_result_rel_imp \\ fs [match_result_rel_def]
+    \\ drule (CONJUNCT1 semanticPrimitivesPropsTheory.pmatch_extend) \\ strip_tac
+    \\ fs [env_rel_LIST_REL]
+    \\ irule EVERY2_APPEND_suff \\ simp []
+    \\ irule evalSemPropsTheory.LIST_REL_reorder_bindings
+    \\ gvs [] \\ metis_tac [MEM_PERM])
+  >- (
       rfs [] >>
       first_x_assum (qsubterm_then
           `pmatch _ (compile_pat _ _) _ _` mp_tac) >>
@@ -3066,19 +3123,25 @@ Proof
   simp [EXISTS_PROD]
 QED
 
-Theorem can_pmatch_all_IMP_pmatch_rows:
+Theorem MAP_FST_compile_pes[local]:
+  ∀pes. MAP FST (compile_pes t comp_map pes) = MAP (compile_pat comp_map o FST) pes
+Proof
+  Induct \\ simp [compile_exp_def, FORALL_PROD]
+  \\ qx_genl_tac [‘p’, ‘g’, ‘e’] \\ Cases_on ‘g’ \\ simp [compile_exp_def]
+QED
+
+Theorem can_pmatch_all_compile_pes:
   can_pmatch_all env.c st.refs (MAP FST pes) v /\
   invariant interp g gen genv idxs st s_i1 /\
   env_all_rel genv comp_map env env_i1 /\
   v_rel genv v v' ==>
-  pmatch_rows
-    (compile_pes t comp_map pes)
-    s_i1 v' ≠ Match_type_error
+  can_pmatch_all s_i1 (MAP FST (compile_pes t comp_map pes)) v'
 Proof
-  Induct_on `pes`
-  \\ fs [pmatch_rows_def,compile_exp_def,FORALL_PROD]
+  simp [MAP_FST_compile_pes]
+  \\ Induct_on `pes`
+  \\ fs [can_pmatch_all_def,FORALL_PROD]
   \\ rw []
-  \\ fs [can_pmatch_all_def]
+  \\ fs [can_pmatch_all_def, semanticPrimitivesTheory.can_pmatch_all_def]
   \\ rename1 `semanticPrimitives$pmatch env.c st.refs pattern v [] ≠ Match_type_error`
   \\ imp_res_tac env_all_rel_global_env_inv
   \\ fs [invariant_def, env_all_rel_cases]
@@ -3090,7 +3153,6 @@ Proof
   \\ simp [evalSemTheory.state_component_equality, v_rel_rules]
   \\ rw []
   \\ imp_res_tac match_result_rel_imp \\ fs [match_result_rel_def]
-  \\ TOP_CASE_TAC \\ fs []
 QED
 
 val s = mk_var("s",
@@ -4603,6 +4665,9 @@ Theorem evaluate_subglobals[local]:
   (∀env (s:('c,'ffi) flatSem$state) es s' r.
      flatSem$evaluate env s es = (s',r) ⇒
      subglobals s.globals s'.globals) ∧
+  (∀env (s:('c,'ffi) flatSem$state) v pes err s' r.
+     flatSem$evaluate_match env s v pes err = (s',r) ⇒
+     subglobals s.globals s'.globals) ∧
   (∀(s:('c,'ffi) flatSem$state) d s' r. flatSem$evaluate_dec s d = (s',r) ⇒
      subglobals s.globals s'.globals) ∧
   (∀(s:('c,'ffi) flatSem$state) ds s' r. flatSem$evaluate_decs s ds = (s',r) ⇒
@@ -4612,7 +4677,7 @@ Proof
   \\ rpt strip_tac
   \\ pop_assum mp_tac
   \\ simp [Once evaluate_def]
-  \\ rpt (TOP_CASE_TAC \\ gvs [fix_clock_def, dec_clock_def])
+  \\ rpt (TOP_CASE_TAC \\ gvs [fix_clock_def, dec_clock_def, stop_exits_cases])
   \\ rw [] \\ gvs [subglobals_refl]
   \\ imp_res_tac do_app_subglobals
   \\ res_tac \\ gvs []
@@ -4633,8 +4698,9 @@ Theorem evaluate_app_spine_closure[local]:
         if s1.clock ≤ LENGTH es then
           (s1 with clock := 0, Rerr (Rabort Rtimeout_error))
         else
-          evaluate (cenv with v := ZIP (REVERSE (x::ys), vs) ++ cenv.v)
-            (s1 with clock := s1.clock - (LENGTH es + 1)) [b]
+          stop_exits
+            (evaluate (cenv with v := ZIP (REVERSE (x::ys), vs) ++ cenv.v)
+              (s1 with clock := s1.clock - (LENGTH es + 1)) [b])
     | res => res
 Proof
   ho_match_mp_tac SNOC_INDUCT \\ conj_tac
@@ -4695,7 +4761,7 @@ Theorem evaluate_wrapper_body[local]:
     [App t3 fop (MAP (Var_local t4) ks)] =
   case do_app st fop (REVERSE vs) of
   | NONE => (st, Rerr (Rabort Rtype_error))
-  | SOME (st', r) => (st', list_result r)
+  | SOME (st', r) => (st', exn_result (list_result r))
 Proof
   rpt strip_tac
   \\ ‘evaluate (cenv with v := ZIP (REVERSE ks, vs) ++ cenv.v) st
@@ -4735,7 +4801,8 @@ Proof
   \\ IF_CASES_TAC \\ simp []
   \\ qspecl_then [‘x::ys’, ‘vsa ++ [v1]’, ‘s1 with clock := s1.clock − (LENGTH es + 1)’]
        mp_tac evaluate_wrapper_body
-  \\ simp []
+  \\ simp [] \\ strip_tac
+  \\ rpt (CASE_TAC \\ simp [])
 QED
 
 Theorem inline_op_props[local]:
@@ -5056,7 +5123,7 @@ Theorem compile_correct:
     es_i1 = compile_exps t comp_map es
     ⇒
     ?s'_i1 r_i1 genv'.
-    flatSem$evaluate env_i1 s_i1 es_i1 = (s'_i1, r_i1) ∧
+    flatSem$evaluate env_i1 s_i1 es_i1 = (s'_i1, exn_result r_i1) ∧
     result_rel (LIST_REL o v_rel) genv' r r_i1 ∧
     s_rel genv' s' s'_i1 ∧
     (~ abort r ⇒
@@ -5076,11 +5143,11 @@ Theorem compile_correct:
     env_gen_rel gen s.eval_state ∧
     r ≠ Rerr (Rabort Rtype_error) ∧
     pes_i1 = compile_pes t comp_map pes ∧
-    pmatch_rows pes_i1 s_i1 v_i1 <> Match_type_error ∧
     v_rel genv err_v err_v_i1
     ⇒
     ?s'_i1 r_i1 genv'.
-    flatProps$evaluate_match env_i1 s_i1 v_i1 pes_i1 err_v_i1 = (s'_i1, r_i1) ∧
+    flatSem$evaluate_match env_i1 s_i1 v_i1 pes_i1 err_v_i1 =
+      (s'_i1, exn_result r_i1) ∧
     result_rel (LIST_REL o v_rel) genv' r r_i1 ∧
     s_rel genv' s' s'_i1 ∧
     (~ abort r ⇒
@@ -5125,12 +5192,12 @@ Theorem compile_correct:
       r = Rerr err
       ⇒
       ?err_i1.
-        r_i1 = SOME err_i1 ∧
+        r_i1 = SOME (exn_error err_i1) ∧
         result_rel (\a b (c:'a). T) genv' (Rerr err) (Rerr err_i1))
   )
 Proof
   ho_match_mp_tac (name_ind_cases [] evalSemTheory.full_evaluate_ind)
-  \\ rw [evalSemTheory.full_evaluate_def, flat_evaluate_def,
+  \\ rw [evalSemTheory.full_evaluate_def, evaluate_def,
     compile_exp_def, compile_decs_nil, compile_decs_single,
     REWRITE_RULE [GSYM compile_decs_def] compile_decs_acc_def]
   \\ imp_res_tac invariant_IMP_s_rel
@@ -5149,7 +5216,7 @@ Proof
   >~ [‘Case [Letrec _ _]’] >- suspend "Letrec"
   >~ [`Case [Open _ _]`] >- suspend "Open"
   >~ [‘Case [Assert _ _]’] >- suspend "Assert"
-  >~ [‘Case ((_, _) :: _)’] >- suspend "pattern"
+  >~ [‘Case ((_, _, _) :: _)’] >- suspend "pattern"
   >~ [‘Case ([] : ast$dec list)’] >- suspend "empty_decs"
   >~ [‘Case ((_ :: _ :: _) : ast$dec list)’] >- suspend "cons_decs"
   >~ [‘Case [Dlet _ _ _]’] >- suspend "Dlet"
@@ -5245,9 +5312,8 @@ Resume compile_correct[Handle]:
   \\ rw []
   \\ first_x_assum (drule_then drule)
   \\ rpt (disch_then drule)
-  \\ disch_then (first_assum o mp_then (Pat `v_rel`) mp_tac)
   \\ disch_then (qspec_then ‘t’ mp_tac)
-  \\ DEP_REWRITE_TAC [GEN_ALL can_pmatch_all_IMP_pmatch_rows]
+  \\ DEP_REWRITE_TAC [GEN_ALL can_pmatch_all_compile_pes]
   \\ rw [] \\ fs []
   \\ metis_tac trans_thms
 QED
@@ -5391,14 +5457,12 @@ Proof
   )
 QED
 
-Theorem pmatch_rows_drop_4[local]:
+Theorem pmatch_drop_4[local]:
   LENGTH vs = 6 ==>
-  pmatch_rows [(Pcon NONE [Pany; Pany; Pany; Pany; Pvar b; Pvar w], exp)]
-    st (Conv NONE vs) =
-  Match ([(w, LAST vs); (b, EL 4 vs)],
-    Pcon NONE [Pany; Pany; Pany; Pany; Pvar b; Pvar w], exp)
+  pmatch st (Pcon NONE [Pany; Pany; Pany; Pany; Pvar b; Pvar w]) (Conv NONE vs) [] =
+  Match [(w, LAST vs); (b, EL 4 vs)]
 Proof
-  simp [pmatch_rows_def, pmatch_def, pmatch_stamps_ok_cases]
+  simp [pmatch_def, pmatch_stamps_ok_cases]
   \\ rpt (
     rename [`pmatch_list _ _ pm_vs _`]
     \\ Cases_on `pm_vs` \\ simp [pmatch_def, ADD1]
@@ -5494,8 +5558,8 @@ Resume compile_correct[App]:
     \\ drule_then drule (Q.SPEC `REVERSE ys` do_eval)
     \\ simp []
     \\ disch_then drule
-    \\ rw []
-    \\ simp [pmatch_rows_drop_4, pat_bindings_def]
+    \\ rpt strip_tac \\ rveq
+    \\ simp [pmatch_drop_4, pat_bindings_def, can_pmatch_all_def]
     \\ simp [evaluate_def, drop_4_via_el]
     \\ drule_then assume_tac invariant_dec_clock
     \\ fs [bool_case_eq] \\ rveq \\ fs []
@@ -5509,7 +5573,7 @@ Resume compile_correct[App]:
     \\ rpt (pairarg_tac \\ fs [])
     \\ rveq \\ fs []
     \\ simp [glob_alloc_def, evaluate_def, do_app_def, Unitv_def]
-    \\ first_x_assum (qsubterm_then `compile_decs _ _ _ _ _ _` mp_tac)
+    \\ first_x_assum (qsubterm_then `source_to_flat$compile_decs _ _ _ _ _ _` mp_tac)
     \\ fs [dec_clock_def, evalSemTheory.dec_clock_def]
     \\ rfs []
     \\ disch_then drule
@@ -5924,7 +5988,7 @@ Resume compile_correct[Mat]:
   \\ first_x_assum (drule_then (drule_then (drule_then drule)))
   \\ disch_then (qspec_then `bind_exn_v` mp_tac)
   \\ disch_then (qspec_then ‘t’ mp_tac)
-  \\ DEP_REWRITE_TAC [GEN_ALL can_pmatch_all_IMP_pmatch_rows]
+  \\ DEP_REWRITE_TAC [GEN_ALL can_pmatch_all_compile_pes]
   \\ conj_tac >- metis_tac []
   \\ impl_tac >- (fs [invariant_def, v_rel_lems])
   \\ rw []
@@ -6007,37 +6071,84 @@ Resume compile_correct[Letrec]:
   simp [EVAL ``bind_locals [] [] ns``, MAP_MAP_o, o_DEF, LAMBDA_PROD, FST_triple]
 QED
 
-Resume compile_correct[pattern]:
-  rw [] >> fs [pair_case_eq] >>
-  drule_then drule pmatch_invariant >>
-  disch_then (qsubterm_then `pmatch _ _ _ _` mp_tac) >>
-  simp [] >>
-  disch_then drule >>
-  strip_tac >>
-  imp_res_tac match_result_rel_imp >> fs []
-  >- (
-    last_x_assum (qsubterm_then `evaluate_match _ _ _ _ _` mp_tac) >>
-    disch_then drule >>
-    fs [pmatch_rows_def]
-  ) >>
+Theorem env_all_rel_pattern[local]:
+  env_all_rel genv comp_map env env_i1 ∧
+  pmatch env.c refs p v [] = Match env1 ∧
+  env_rel genv (alist_to_ns env1) env2 ⇒
+  env_all_rel genv
+    (comp_map with v :=
+       msBindList (MAP (λx. (x,Local None x)) (pat_bindings p)) comp_map.v)
+    (env with v := nsAppend (alist_to_ns env1) env.v)
+    (env_i1 with v := env2 ++ env_i1.v)
+Proof
+  strip_tac \\
+  fs [env_all_rel_cases] \\
   qspecl_then [`comp_map.v`, `pat_bindings p`] mp_tac
     (Q.GEN `comp_map`
       (Q.INST [`ts` |-> `[]`, `locals` |-> `[]`, `t` |-> `None`]
-        msBindList_Local_bind_locals)) >>
-  simp [EVAL ``bind_locals [] [] ns``] >>
-  strip_tac >> fs [] >>
-  last_x_assum (qsubterm_then `evaluate _ _ _` mp_tac) >>
-  disch_then drule >> simp [] >>
-  reverse IF_CASES_TAC >- fs [pmatch_rows_def] >>
-  impl_tac >> fs [] >> simp [s_rel_cases] >>
-  fs [env_all_rel_cases, match_result_rel_def] >> rveq >> fs [] >>
-  drule (CONJUNCT1 pmatch_extend) >> strip_tac >>
-  drule env_rel_dom >> strip_tac >> fs [] >>
-  `LENGTH (pat_bindings p) = LENGTH env2` by metis_tac [LENGTH_MAP] >>
-  drule lookup_env_rel_bind_locals >>
+        msBindList_Local_bind_locals)) \\
+  simp [EVAL ``bind_locals [] [] ns``] \\
+  strip_tac \\ fs [] \\
+  drule (CONJUNCT1 pmatch_extend) \\ strip_tac \\
+  drule env_rel_dom \\ strip_tac \\ fs [] \\
+  `LENGTH (pat_bindings p) = LENGTH env2` by metis_tac [LENGTH_MAP] \\
+  drule lookup_env_rel_bind_locals \\
   disch_then (qspecl_then
-    [`REPLICATE (LENGTH env2) None`, `comp_map`, `env`, `env_i1.v`] mp_tac) >>
+    [`REPLICATE (LENGTH env2) None`, `comp_map`, `env`, `env_i1.v`] mp_tac) \\
   asm_rewrite_tac [LENGTH_REPLICATE]
+QED
+
+Resume compile_correct[pattern]:
+  drule_then drule pmatch_invariant
+  \\ disch_then (qspecl_then [`v_i1`, `v`, `p`, `comp_map`] mp_tac)
+  \\ simp [] \\ strip_tac
+  \\ imp_res_tac match_result_rel_imp \\ fs []
+  >- (
+    first_x_assum (drule_then (drule_then (drule_then drule)))
+    \\ disch_then (qspecl_then [`err_v_i1`, `t`] mp_tac) \\ simp []
+    \\ Cases_on `g'` \\ simp [compile_exp_def, evaluate_def])
+  \\ fs [match_result_rel_def]
+  \\ drule_all env_all_rel_pattern \\ strip_tac
+  \\ Cases_on `g'` \\ fs [compile_exp_def, evaluate_def]
+  \\ Cases_on `evaluate s (env with v := nsAppend (alist_to_ns env1) env.v) [x]`
+  \\ rename1 `_ = (s1,gr)` \\ fs []
+  \\ `gr ≠ Rerr (Rabort Rtype_error)` by (strip_tac \\ gvs [])
+  \\ first_x_assum (drule_then drule) \\ simp []
+  \\ disch_then (qspec_then `t` strip_assume_tac)
+  \\ rename1 `result_rel _ genv1 gr gr1`
+  \\ rename1 `s_rel genv1 s1 t1`
+  \\ simp []
+  \\ reverse (Cases_on `gr`)
+  >- (
+    Cases_on `gr1` \\ gvs [result_rel_cases]
+    \\ qexists_tac `genv1` \\ gvs [])
+  \\ fs [result_rel_eqns]
+  \\ imp_res_tac evalSemPropsTheory.evaluate_sing \\ gvs []
+  \\ rename1 `v_rel genv1 w w1`
+  \\ drule_then drule env_all_rel_weak \\ simp [] \\ strip_tac
+  \\ `genv_c_ok genv1.c` by imp_res_tac invariant_genv_c_ok
+  \\ imp_res_tac v_rel_Bool_eqn
+  \\ Cases_on `w = Boolv T` \\ gvs []
+  >- (
+    first_x_assum (drule_then (drule_then drule)) \\ simp []
+    \\ disch_then (qspec_then `t` strip_assume_tac)
+    \\ simp []
+    \\ metis_tac trans_thms)
+  \\ Cases_on `w = Boolv F` \\ gvs []
+  \\ qpat_x_assum `_ = (s',r)` mp_tac
+  \\ reverse IF_CASES_TAC >- (strip_tac \\ gvs [])
+  \\ strip_tac \\ fs []
+  \\ `env_all_rel genv1 comp_map env env_i1` by
+       (qpat_x_assum `env_all_rel genv comp_map env env_i1` assume_tac
+        \\ drule_then irule env_all_rel_weak \\ simp [])
+  \\ `v_rel genv1 v v_i1 ∧ v_rel genv1 err_v err_v_i1` by
+       metis_tac [v_rel_weak]
+  \\ first_x_assum (drule_then (drule_then (drule_then drule))) \\ simp []
+  \\ disch_then (qspecl_then [`err_v_i1`, `t`] mp_tac) \\ simp [] \\ strip_tac
+  \\ DEP_REWRITE_TAC [GEN_ALL can_pmatch_all_compile_pes]
+  \\ conj_tac >- metis_tac []
+  \\ simp [Boolv_11]
+  \\ metis_tac trans_thms
 QED
 
 Resume compile_correct[empty_decs]:
@@ -6257,13 +6368,12 @@ Resume compile_correct[Dlet]:
   imp_res_tac result_rel_imp >> fs [] >> rveq >> fs [result_rel_eqns] >>
   TRY (asm_exists_tac >> simp []) >>
   imp_res_tac evaluate_sing >>
-  fs [] >> rveq >> fs [pmatch_rows_def] >>
+  fs [] >> rveq >> fs [can_pmatch_all_def] >>
   drule_then drule env_all_rel_weak >>
   simp [] >> disch_tac >>
-  drule pmatch_invariant >>
-  disch_then (qsubterm_then `pmatch _ _ _ _ _` mp_tac) >>
-  disch_then (qsubterm_then `flatSem$pmatch _ _ _` mp_tac) >>
-  disch_then drule >>
+  drule_then drule pmatch_invariant >>
+  disch_then (first_assum o mp_then (Pat `v_rel`) mp_tac) >>
+  disch_then (qspecl_then [`p`, `comp_map`] mp_tac) >>
   simp [] >> disch_tac >>
   imp_res_tac invariant_genv_c_ok >>
   imp_res_tac match_result_rel_imp >> fs [] >>
@@ -6876,7 +6986,7 @@ Theorem compile_prog_correct:
   evaluate_decs s_i1 ds' = (s_i1', r_i1) ∧
   s_rel genv' s' s_i1' ∧
   (! res. r = Rval res ⇒ r_i1 = NONE) ∧
-  (! err. r = Rerr err ⇒ ? err'. r_i1 = SOME err' ∧ err' <> Rabort Rtype_error
+  (! err. r = Rerr err ⇒ ? err'. r_i1 = SOME (exn_error err') ∧ err' <> Rabort Rtype_error
         ∧ result_rel (\a (b : unit) (c : unit). T) genv' (Rerr err) (Rerr err'))
 Proof
   simp [compile_prog_def]
@@ -7044,6 +7154,7 @@ QED
 Theorem compile_flat_correct:
    flat_ticksProof$install_conf_rel ec1 ec /\
    flat_patternProof$install_conf_rel cfg ec ec2 /\
+   EVERY no_exit prog /\
    semantics ec1 ffi pe prog <> Fail
    ==>
    semantics ec1 ffi pe prog =
@@ -7052,7 +7163,122 @@ Proof
   rw [compile_flat_def]
   \\ drule_then (qspecl_then [‘pe’, ‘ffi’, ‘prog’] assume_tac)
        flat_ticksProofTheory.remove_ticks_decs_semantics
-  \\ metis_tac [flat_patternProofTheory.compile_decs_semantics]
+  \\ metis_tac [flat_patternProofTheory.compile_decs_semantics,
+                 flat_ticksProofTheory.remove_ticks_decs_no_exit]
+QED
+
+(* - source_to_flat does not generate join points -------------------------- *)
+
+Theorem tick_n_no_exit[local,simp]:
+  ∀n e. no_exit (tick_n n e) ⇔ no_exit e
+Proof
+  Induct \\ ONCE_REWRITE_TAC [tick_n_def] \\ rw []
+QED
+
+Theorem dest_calls_no_exit[local]:
+  ∀n e as. dest_calls n e = SOME as ∧ no_exit e ⇒ EVERY no_exit as
+Proof
+  Induct \\ simp [Once dest_calls_def]
+  \\ rpt strip_tac \\ gvs [oneline dest_call_def, AllCaseEqs()]
+  \\ first_x_assum drule
+  \\ gvs [SNOC_APPEND]
+QED
+
+Theorem inline_app_no_exit[local]:
+  no_exit c ⇒ no_exit (inline_app p n c)
+Proof
+  strip_tac
+  \\ simp [inline_app_def] \\ TOP_CASE_TAC \\ simp []
+  \\ drule_all dest_calls_no_exit
+  \\ TOP_CASE_TAC \\ gvs []
+QED
+
+Theorem compile_op_app_no_exit[local]:
+  EVERY no_exit ces ⇒ no_exit (compile_op_app op ces)
+Proof
+  strip_tac
+  \\ ‘∀b es. no_exit b ∧ EVERY no_exit es ⇒
+             no_exit (FOLDR (Let None NONE) b es)’
+    by (gen_tac \\ Induct \\ gvs [])
+  \\ rw [compile_op_app_def]
+  \\ rpt (TOP_CASE_TAC \\ gvs [])
+  \\ gvs [EVERY_REVERSE]
+QED
+
+Theorem inline_fun_no_exit[local]:
+  no_exit (inline_fun xs op ys)
+Proof
+  simp [inline_fun_def] \\ Induct_on ‘xs’ \\ simp [EVERY_MAP]
+QED
+
+Theorem compile_exp_no_exit:
+  (∀tra env exp. no_exit (compile_exp tra env exp)) ∧
+  (∀tra env exps. EVERY no_exit (compile_exps tra env exps)) ∧
+  (∀tra env pes. EVERY no_exit (row_exps (compile_pes tra env pes))) ∧
+  (∀tra env funs. EVERY no_exit (MAP (SND o SND) (compile_funs tra env funs)))
+Proof
+  ho_match_mp_tac compile_exp_ind
+  \\ rpt conj_tac
+  \\ rpt gen_tac
+  \\ rpt disch_tac
+  \\ fs [compile_exp_def, compile_var_res_def]
+  \\ rpt (TOP_CASE_TAC \\ fs [])
+  \\ simp [Bool_def, compile_var_def, inline_app_no_exit, compile_op_app_no_exit,
+           inline_fun_no_exit]
+QED
+
+Theorem make_varls_no_exit[local]:
+  ∀n t idx xs. no_exit (make_varls n t idx xs)
+Proof
+  ho_match_mp_tac make_varls_ind
+  \\ rw [make_varls_def]
+QED
+
+Theorem compile_decs_acc_no_exit[local]:
+  (∀t n next env envs d n' next' env' envs' decs'.
+    source_to_flat$compile_dec t n next env envs d = (n', next', env', envs', decs')
+     ⇒
+     EVERY no_exit decs') ∧
+  (∀t n next env envs decs acc n' next' env' envs' decs'.
+    compile_decs_acc t n next env envs decs acc = (n', next', env', envs', decs')
+     ⇒
+     EVERY no_exit decs')
+Proof
+  ho_match_mp_tac compile_decs_acc_ind
+  \\ rw [compile_decs_acc_def]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ gvs [AllCaseEqs()]
+  \\ fs [compile_exp_no_exit, make_varls_no_exit]
+  \\ fs [EVERY_MAP, EVERY_FILTER, MAP_FILTER]
+  \\ simp [EVERY_MEM, MEM_MAPi, PULL_EXISTS, UNCURRY, env_id_tuple_def]
+QED
+
+Theorem compile_decs_no_exit[local]:
+  source_to_flat$compile_decs t n next env envs decs = (n', next', env', envs', decs')
+  ⇒
+  EVERY no_exit decs'
+Proof
+  rw [compile_decs_def]
+  \\ drule (cj 2 compile_decs_acc_no_exit)
+  \\ simp []
+QED
+
+Theorem compile_prog_no_exit:
+  EVERY no_exit (SND (compile_prog c p))
+Proof
+  rw [compile_prog_def]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ simp [glob_alloc_def, alloc_env_ref_def]
+  \\ metis_tac [compile_decs_no_exit]
+QED
+
+Theorem inc_compile_prog_no_exit:
+  EVERY no_exit (SND (inc_compile_prog env_id c p))
+Proof
+  rw [inc_compile_prog_def]
+  \\ rpt (pairarg_tac \\ fs [])
+  \\ simp [glob_alloc_def, store_env_id_def, env_id_tuple_def]
+  \\ metis_tac [compile_decs_no_exit]
 QED
 
 Definition precondition_def:
@@ -7076,6 +7302,7 @@ Proof
   \\ ‘c'.pattern_cfg = cfg.pattern_cfg’
     by (fs [compile_prog_def] \\ rpt (pairarg_tac \\ fs []) \\ rveq \\ fs [])
   \\ ‘semantics ec1 s.ffi s.ptr_eq_oracle p' ≠ Fail’ by (strip_tac \\ fs [])
+  \\ ‘EVERY no_exit p'’ by metis_tac [compile_prog_no_exit, SND]
   \\ drule_all compile_flat_correct
   \\ disch_then (assume_tac o GSYM) \\ fs []
 QED
@@ -7149,8 +7376,8 @@ Theorem compile_exp_esgc_free:
       EVERY esgc_free (compile_exps tra env exps) /\
       elist_globals (compile_exps tra env exps) = {||}) /\
    (!tra env pes.
-      EVERY esgc_free (MAP SND (compile_pes tra env pes)) /\
-      elist_globals (MAP SND (compile_pes tra env pes)) = {||}) /\
+      EVERY esgc_free (row_exps (compile_pes tra env pes)) /\
+      elist_globals (row_exps (compile_pes tra env pes)) = {||}) /\
    (!tra env funs.
       EVERY esgc_free (MAP (SND o SND) (compile_funs tra env funs)) /\
       elist_globals (MAP (SND o SND) (compile_funs tra env funs)) = {||})

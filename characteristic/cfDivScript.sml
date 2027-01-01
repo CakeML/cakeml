@@ -283,7 +283,8 @@ Definition mk_single_app_def:
     od) /\
    (mk_single_apps fname allow_fname [] =
     SOME []) /\
-   (mk_single_appps fname allow_fname ((p,e)::pes) =
+   (mk_single_appps fname allow_fname ((p,SOME g,e)::pes) = NONE) /\
+   (mk_single_appps fname allow_fname ((p,NONE,e)::pes) =
     let fname' = if EXISTS ($= fname o SOME) (pat_bindings p)
                  then NONE
                  else fname
@@ -291,7 +292,7 @@ Definition mk_single_app_def:
     do
       e <- mk_single_app fname' allow_fname e;
       pes <- mk_single_appps fname allow_fname pes;
-      SOME((p,e)::pes)
+      SOME((p,NONE,e)::pes)
     od) /\
    (mk_single_appps fname allow_fname [] =
     SOME []) /\
@@ -309,7 +310,8 @@ Termination
   WF_REL_TAC `inv_image $< (\x. case x of INL (t,x,e) => exp_size e
    | INR (INL (t,x,es)) => list_size exp_size es
    | INR (INR (INL (t,x,pes))) =>
-       list_size (pair_size pat_size exp_size) pes
+       list_size (pair_size pat_size
+                    (pair_size (option_size exp_size) exp_size)) pes
    | INR (INR (INR (t,x,funs))) =>
        list_size (pair_size mlstring_size
                   (pair_size mlstring_size exp_size)) funs)`
@@ -490,7 +492,8 @@ Theorem mk_single_appps_MAP_FST:
     MAP FST pes = MAP FST pes'
 Proof
   Induct \\ fs [mk_single_app_def,FORALL_PROD]
-  \\ rw [] \\ fs [] \\ res_tac \\ fs []
+  \\ rpt gen_tac \\ rename [`(p,g,e)::pes`] \\ Cases_on `g`
+  \\ rw [mk_single_app_def] \\ res_tac \\ fs []
 QED
 
 Theorem mk_single_app_NONE_evaluate[local]:
@@ -643,7 +646,8 @@ Proof
       fs[evaluate_def] >> rveq >>
       fs[mk_inr_res_def])
   (* Pmatch cons *)
-  >- (fs[mk_single_app_def] >> rveq >>
+  >- (rename [`(p,g,e)::pes`] >> Cases_on `g` >>
+      fs[mk_single_app_def] >> rveq >>
       fs[Once evaluate_def] >> rveq >>
       reverse IF_CASES_TAC >-
         (fs[] >> rveq >> fs[mk_inr_res_def]) >>
@@ -958,7 +962,8 @@ Proof
   >- (fs[mk_single_app_def] >> rveq >>
       simp[partially_evaluates_to_match_def,evaluate_def])
   (* Pmatch cons *)
-  >- (fs[mk_single_app_def] >> rveq >>
+  >- (rename [`(p,g,e)::pes`] >> Cases_on `g` >>
+      fs[mk_single_app_def] >> rveq >>
       PURE_FULL_CASE_TAC >> FULL_SIMP_TAC std_ss [] >>
       fs[partially_evaluates_to_match_def,evaluate_def] >>
       rw[] >>
@@ -2470,7 +2475,8 @@ Definition make_single_app_def:
       SOME(e::es)
     od) /\
    (make_single_apps fname [] = SOME []) /\
-   (make_single_appps fname allow_fname ((p,e)::pes) =
+   (make_single_appps fname allow_fname ((p,SOME g,e)::pes) = NONE) /\
+   (make_single_appps fname allow_fname ((p,NONE,e)::pes) =
     let fname' = if EXISTS ($= fname o SOME) (pat_bindings p)
                  then NONE
                  else fname
@@ -2478,7 +2484,7 @@ Definition make_single_app_def:
     do
       e <- make_single_app fname' allow_fname e;
       pes <- make_single_appps fname allow_fname pes;
-      SOME((p,e)::pes)
+      SOME((p,NONE,e)::pes)
     od) /\
    (make_single_appps fname allow_fname [] =
     SOME []) /\
@@ -2496,7 +2502,8 @@ Termination
                                  | INL (t,x,e) => exp_size e
                                  | INR (INL (t,es)) => list_size exp_size es
                                  | INR (INR (INL (t,x,pes))) =>
-                                     list_size (pair_size pat_size exp_size) pes
+                                     list_size (pair_size pat_size
+                    (pair_size (option_size exp_size) exp_size)) pes
                                  | INR (INR (INR (t,funs))) =>
        list_size (pair_size mlstring_size
                   (pair_size mlstring_size exp_size)) funs)`
@@ -2580,7 +2587,8 @@ Theorem make_single_appps_MAP_FST:
     MAP FST pes = MAP FST pes'
 Proof
   Induct \\ fs [make_single_app_def,FORALL_PROD]
-  \\ rw [] \\ fs [] \\ res_tac \\ fs []
+  \\ rpt gen_tac \\ rename [`(p,g,e)::pes`] \\ Cases_on `g`
+  \\ rw [make_single_app_def] \\ res_tac \\ fs []
 QED
 
 Theorem make_single_app_NONE_evaluate:
@@ -2759,6 +2767,7 @@ Theorem make_single_app_SOME_evaluate:
 Proof
   ho_match_mp_tac make_single_app_ind
   \\ rpt conj_tac \\ simp []
+  >~ [`(_,SOME _,_)::_`] >- fs [make_single_app_def]
   >~ [`make_single_app _ _ (Open _ _)`] >- (
     rw [make_single_app_def, part_evaluates_to_def]
     >> qmatch_goalsub_rename_tac

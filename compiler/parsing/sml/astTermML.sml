@@ -90,7 +90,8 @@ fun from_exp (Raise e) = mk_Raise (from_exp e)
 and from_exps es = mk_list from_exp exp_ty es
 
 and from_pes pes =
-  mk_list (fn (p,e) => pairSyntax.mk_pair (from_pat p, from_exp e)) pat_exp_ty pes
+  mk_list (fn (p,g,e) => pairSyntax.list_mk_pair
+    [from_pat p, mk_option from_exp exp_ty g, from_exp e]) pat_exp_ty pes
 
 and from_funs funs =
   mk_list (fn (f,(x,e)) => pairSyntax.list_mk_pair [from_str f, from_str x, from_exp e])

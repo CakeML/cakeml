@@ -72,7 +72,7 @@ datatype locs = NoLocs | Locs of (int * int) * (int * int)
 (* Expressions *)
 datatype exp =
     Raise of exp
-  | Handle of exp * (pat * exp) list
+  | Handle of exp * (pat * exp option * exp) list
   | Lit of lit
   (* Constructor application.
      A Nothing constructor indicates a tuple pattern. *)
@@ -86,7 +86,7 @@ datatype exp =
   | Log of lop * exp * exp
   | If of exp * exp * exp
   (* Pattern matching *)
-  | Mat of exp * (pat * exp) list
+  | Mat of exp * (pat * exp option * exp) list
   (* A let expression
      A Nothing value for the binding indicates that this is a
      sequencing expression, that is: (e1; e2). *)

@@ -40,6 +40,25 @@ Proof
   >> simp [compiler_agrees_def]
 QED
 
+(* the bindings of an or-pattern's right side are put in the order of the
+   left side; this preserves relations between bindings *)
+Theorem LIST_REL_reorder_bindings:
+  LIST_REL (λx y. FST x = FST y ∧ R (SND x) (SND y)) binds1 binds2 ∧
+  (∀n. MEM n names ⇒ MEM n (MAP FST binds1)) ⇒
+  LIST_REL (λx y. FST x = FST y ∧ R (SND x) (SND y))
+    (reorder_bindings names binds1) (reorder_bindings names binds2)
+Proof
+  strip_tac
+  \\ simp [reorder_bindings_def, EVERY2_MAP]
+  \\ irule EVERY2_refl \\ rw []
+  \\ first_x_assum drule
+  \\ qpat_x_assum ‘LIST_REL _ _ _’ mp_tac
+  \\ qid_spec_tac ‘binds2’
+  \\ Induct_on ‘binds1’
+  \\ simp [PULL_EXISTS, FORALL_PROD]
+  \\ rw [] \\ gvs []
+QED
+
 Theorem evaluate_add_to_clock_all:
   (∀(s:'ffi state) env es s' r.
      evaluate s env es = (s',r) ∧ r ≠ Rerr (Rabort Rtimeout_error) ⇒

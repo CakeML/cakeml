@@ -16,7 +16,7 @@ val _ = temp_delsimps ["lift_disj_eq", "lift_imp_disj"]
 Definition no_ptr_eq_def[simp]:
   (no_ptr_eq (Raise e) = no_ptr_eq e) ∧
   (no_ptr_eq (Handle e pes) =
-    (no_ptr_eq e ∧ EVERY (λ(p,e). no_ptr_eq e) pes)) ∧
+    (no_ptr_eq e ∧ EVERY (λ(p,g,e). OPTION_ALL no_ptr_eq g ∧ no_ptr_eq e) pes)) ∧
   (no_ptr_eq (Lit l) = T) ∧
   (no_ptr_eq (Con cn es) = EVERY no_ptr_eq es) ∧
   (no_ptr_eq (Ident n) = T) ∧
@@ -28,7 +28,7 @@ Definition no_ptr_eq_def[simp]:
   (no_ptr_eq (If e1 e2 e3) =
     (no_ptr_eq e1 ∧ no_ptr_eq e2 ∧ no_ptr_eq e3)) ∧
   (no_ptr_eq (Mat e pes) =
-    (no_ptr_eq e ∧ EVERY (λ(p,e). no_ptr_eq e) pes)) ∧
+    (no_ptr_eq e ∧ EVERY (λ(p,g,e). OPTION_ALL no_ptr_eq g ∧ no_ptr_eq e) pes)) ∧
   (no_ptr_eq (Let n e1 e2) = (no_ptr_eq e1 ∧ no_ptr_eq e2)) ∧
   (no_ptr_eq (Letrec funs e) = no_ptr_eq e) ∧
   (no_ptr_eq (Tannot e t) = no_ptr_eq e) ∧
@@ -44,7 +44,7 @@ Theorem evaluate_no_ptr_eq:
     ∀oracle. evaluate (st with ptr_eq_oracle := oracle) env es =
       (st' with ptr_eq_oracle := oracle,res)) ∧
   (∀(st:'ffi state) env v pes err_v st' res.
-    EVERY (λ(p,e). no_ptr_eq e) pes ∧
+    EVERY (λ(p,g,e). OPTION_ALL no_ptr_eq g ∧ no_ptr_eq e) pes ∧
     evaluate_match st env v pes err_v = (st',res) ⇒
     st'.ptr_eq_oracle = st.ptr_eq_oracle ∧
     ∀oracle. evaluate_match (st with ptr_eq_oracle := oracle)
@@ -177,7 +177,12 @@ Theorem evaluate_call_FFI_rel:
       RTC call_FFI_rel s.ffi (FST (evaluate_decs s e ds)).ffi)
 Proof
   ho_match_mp_tac full_evaluate_ind >>
-  srw_tac[][full_evaluate_def] >>
+  srw_tac[][full_evaluate_def]
+  >~ [`evaluate_match _ _ _ pes _`, `ALL_DISTINCT (pat_bindings p)`]
+  >- (
+    fs[] >>
+    rpt (TOP_CASE_TAC >> gvs[]) >>
+    metis_tac[RTC_RTC]) >>
   every_case_tac >> full_simp_tac(srw_ss())[] >>
   imp_res_tac do_app_call_FFI_rel >>
   imp_res_tac do_eval_res_ffi >>

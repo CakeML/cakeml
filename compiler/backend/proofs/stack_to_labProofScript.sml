@@ -1139,10 +1139,17 @@ Theorem view_exit_loop:
   view P Q' n (l::cs) (l+1::bs) res s2
     (t1:('a,'c,'ffi,inst,asm_cond) labSem$state) ck t2 ∧
   ¬cont_loop res ∧
+  (∀s:('a,'c,'ffi,inst,asm_cond) labSem$state. s.ds.flags = FEMPTY ⇒
+     lab_cont Q' s = lab_cont (b,tm,c,bs1) s) ∧
   fetch (Lab n (l+1)) t1.code = SOME (Block (SOME (l+1)) b tm c :: bs1) ⇒
   ∃t3. view P (b,tm,c,bs1) n cs bs (exit_loop res) s2 t1 ck t3
 Proof
   strip_tac
+  \\ Cases_on `res = NONE`
+  >- (
+    gvs[view_def] \\ qexists_tac `t2`
+    \\ `t2.ds.flags = FEMPTY` by fs[state_rel_def]
+    \\ simp[])
   \\ Cases_on `res = SOME (Break 0)`
   >- (
     gvs[view_def, find_lab_def, oEL_def]
@@ -1607,17 +1614,12 @@ Resume flatten_correct[Loop]:
   \\ rename1 `installed n (append xs) (b0,tm0,c0,bs0) qx t1.code`
   \\ `∃bq tq cq bsq. Q = (bq,tq,cq,bsq) ∧
         fetch (Lab n (l+1)) t1.code = SOME (Block (SOME (l+1)) bq tq cq :: bsq) ∧
-        (¬nr ⇒ ∀s:('a,'c,'ffi,inst,asm_cond) labSem$state. s.ds.flags = FEMPTY ⇒
-                 lab_cont qx s = if s.clock = 0 then (TimeOut,s)
-                                 else asm_evaluate (dec_clock s with pc := Lab n l))` by (
-    Cases_on `nr` \\ fs[installed_CONS]
-    \\ qpat_x_assum `installed n [Lbl (l+1)] _ _ _`
-         (strip_assume_tac o MATCH_MP installed_Lbl_CONS)
-    \\ qpat_x_assum `installed n [] _ _ _` (assume_tac o REWRITE_RULE [installed_def])
-    \\ rveq \\ simp[] \\ rw[]
-    \\ drule_then (simp o single) installed_Trm_run
-    \\ simp[step_term_def, goto_def] \\ rw[])
-  \\ qpat_x_assum `installed n (append (if nr then _ else _)) _ _ _` kall_tac
+        ∀s:('a,'c,'ffi,inst,asm_cond) labSem$state. s.ds.flags = FEMPTY ⇒
+          lab_cont qx s = lab_cont (bq,tq,cq,bsq) s` by (
+    PairCases_on `qx` \\ PairCases_on `Q`
+    \\ qpat_x_assum `installed n [Lbl (l+1)] _ _ _` mp_tac
+    \\ simp[installed_def] \\ rw[] \\ simp[lab_cont_enter])
+  \\ qpat_x_assum `installed n [Lbl (l+1)] _ _ _` kall_tac
   \\ `∀s':('a,'c,'ffi,inst,asm_cond) labSem$state. s'.ds.flags = FEMPTY ⇒
         lab_cont ([],FallThrough,P2,Block (SOME l) b0 tm0 c0::bs0) s' =
         lab_cont (b0,tm0,c0,bs0) s'` by simp[lab_cont_enter]
@@ -1639,12 +1641,6 @@ Resume flatten_correct[Loop]:
                             else asm_evaluate (dec_clock s' with pc := Lab n l)) ∧
          state_rel s1 t2 ∧ lab_ext t1 t2` by (
       Cases_on `res` \\ fs[]
-      >- (
-        Cases_on `nr`
-        >- (
-          qspecl_then [`t1.ptr_reg`,`F`,`c1`,`n`,`l+2`,`l::cs`,`l+1::bs`] mp_tac no_ret_correct
-          \\ simp[] \\ disch_then (qspec_then `s` mp_tac) \\ simp[])
-        \\ fs[view_def] \\ qexists_tac `qx` \\ simp[])
       \\ rename1 `cont_loop (SOME x)` \\ Cases_on `x` \\ fs[]
       \\ fs[view_def, find_lab_def, oEL_def]
       \\ qexists_tac `([],Goto (Lab n l),NONE,bs')` \\ simp[]

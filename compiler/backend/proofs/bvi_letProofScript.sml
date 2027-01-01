@@ -207,6 +207,10 @@ Proof
   >- suspend "LetCall"
   \\ Cases_on `?ys y. h = Let ys y` \\ fs []
   >- suspend "Let"
+  \\ Cases_on `?n es. h = Exit n es` \\ fs []
+  >- suspend "Exit"
+  \\ Cases_on `?n rhs body. h = Join n rhs body` \\ fs []
+  >- suspend "Join"
   \\ Cases_on `h` \\ fs []
 QED
 
@@ -377,6 +381,31 @@ Resume evaluate_env_rel[Let]:
    \\ rpt (disch_then drule) \\ strip_tac \\ fs [] \\ fs [AND_IMP_INTRO]
    \\ first_x_assum match_mp_tac \\ fs []
    \\ asm_exists_tac \\ fs [])
+QED
+
+Resume evaluate_env_rel[Exit]:
+  (rw [] \\ qpat_x_assum `!_ _ _ _ _. bb` mp_tac
+   \\ once_rewrite_tac [IMP_COMM] \\ strip_tac
+   \\ gvs [compile_def,evaluate_def]
+   \\ gvs [evaluate_def,CaseEq"prod"]
+   \\ pop_assum $ drule_at $ Pos $ el 2 \\ gvs []
+   \\ disch_then drule
+   \\ impl_tac >- (CCONTR_TAC \\ gvs []) \\ gvs [])
+QED
+
+Resume evaluate_env_rel[Join]:
+  (rw [] \\ qpat_x_assum `!_ _ _ _ _. bb` mp_tac
+   \\ once_rewrite_tac [IMP_COMM] \\ strip_tac
+   \\ gvs [compile_def]
+   \\ first_assum $ qspec_then ‘[body]’ mp_tac \\ gvs []
+   \\ fs [evaluate_def,CaseEq"prod",CaseEq"bool"]
+   \\ disch_then $ drule_then drule
+   \\ impl_tac >- (CCONTR_TAC \\ gvs []) \\ gvs [compile_HD_SING]
+   \\ gvs [AllCaseEqs()]
+   \\ rw []
+   \\ first_x_assum irule \\ gvs []
+   \\ first_x_assum $ irule_at Any
+   \\ irule env_rel_REPLICATE_0 \\ fs [])
 QED
 
 Finalise evaluate_env_rel;

@@ -353,6 +353,13 @@ Inductive exp_rel:
 [~Return:]
   (∀c xs ys. LIST_REL (exp_rel c) xs ys ⇒
      exp_rel c (Return xs) (Return ys))
+[~Join:]
+  (∀c n x1 x2 y1 y2.
+     exp_rel c x1 y1 ∧ exp_rel c x2 y2 ⇒
+     exp_rel c (Join n x1 x2) (Join n y1 y2))
+[~Exit:]
+  (∀c n xs ys. LIST_REL (exp_rel c) xs ys ⇒
+     exp_rel c (Exit n xs) (Exit n ys))
 [~inline:]
   (∀c ticks n xs ys arity body md.
      LIST_REL (exp_rel c) xs ys ∧ lookup n c = SOME (arity,body,md) ∧
@@ -779,6 +786,10 @@ Theorem exp_rel_inv[local,simp]:
      ∃ys. y = Op op ys ∧ LIST_REL (exp_rel c) xs ys) ∧
   (exp_rel c (Return xs) y ⇔
      ∃ys. y = Return ys ∧ LIST_REL (exp_rel c) xs ys) ∧
+  (exp_rel c (Join n x1 x2) y ⇔
+     ∃y1 y2. y = Join n y1 y2 ∧ exp_rel c x1 y1 ∧ exp_rel c x2 y2) ∧
+  (exp_rel c (Exit n xs) y ⇔
+     ∃ys. y = Exit n ys ∧ LIST_REL (exp_rel c) xs ys) ∧
   (exp_rel c (LetCall rets ticks target xs x) y ⇔
      ∃ys y1. y = LetCall rets ticks target ys y1 ∧
        LIST_REL (exp_rel c) xs ys ∧ exp_rel c x y1) ∧
@@ -828,7 +839,7 @@ Proof
   >> gvs []
   >> namedCases_on `body_err` ["raised", "abort_kind"]
   >> gvs []
-  >> namedCases_on `raised` ["exn_val", "ret_vals"]
+  >> namedCases_on `raised` ["exn_val", "ret_vals", "jump_n jump_vals"]
   >> gvs []
 QED
 
@@ -852,6 +863,8 @@ Proof
   >- suspend "Force"
   >- suspend "Call"
   >- suspend "LetCall"
+  >- suspend "Join"
+  >- suspend "Exit"
 QED
 
 Resume evaluate_inline[CONS]:
@@ -1090,7 +1103,7 @@ Resume evaluate_inline[Call]:
   >> gvs []
   >> namedCases_on `body_err` ["raised", "abort_kind"]
   >> gvs []
-  >> namedCases_on `raised` ["exn_val", "ret_vals"]
+  >> namedCases_on `raised` ["exn_val", "ret_vals", "jump_n jump_vals"]
   >> gvs []
   >> namedCases_on `handler` ["", "handler_exp"]
   >> gvs [OPTREL_def]
@@ -1112,7 +1125,7 @@ Resume evaluate_inline[Call]:
   >> gvs []
   >> namedCases_on `h_err` ["h_raised", "h_abort"]
   >> gvs []
-  >> namedCases_on `h_raised` ["h_exn", "h_ret"]
+  >> namedCases_on `h_raised` ["h_exn", "h_ret", "h_n h_vals"]
   >> gvs []
 QED
 
@@ -1163,7 +1176,7 @@ Resume evaluate_inline[LetCall]:
   >> gvs []
   >> namedCases_on `body_err` ["raised", "abort_kind"]
   >> gvs []
-  >> namedCases_on `raised` ["exn_val", "ret_vals"]
+  >> namedCases_on `raised` ["exn_val", "ret_vals", "jump_n jump_vals"]
   >> gvs []
   >> IF_CASES_TAC
   >> gvs []
@@ -1177,6 +1190,38 @@ Resume evaluate_inline[LetCall]:
   >> simp []
 QED
 
+
+Resume evaluate_inline[Join]:
+  gvs []
+  >> qpat_x_assum `evaluate ([Join _ _ _],_,_) = _` mp_tac
+  >> simp [evaluate_def]
+  >> namedCases_on `evaluate ([body],env,s1)` ["body_res body_state"]
+  >> strip_tac
+  >> `body_res ≠ Rerr (Rabort Rtype_error)` by (strip_tac >> gvs [])
+  >> qpat_x_assum `∀res1 st t1 es. in_state_rel s1 t1 ∧ _ ⇒ _`
+       (qspecl_then [`body_res`,`body_state`,`t`,`[y2]`] mp_tac)
+  >> simp []
+  >> strip_tac
+  >> gvs []
+  >> `exp_rel t1.code rhs y1` by metis_tac [exp_rel_evaluate_mono]
+  >> gvs [AllCaseEqs()]
+QED
+
+Resume evaluate_inline[Exit]:
+  gvs []
+  >> qpat_x_assum `evaluate ([Exit _ _],_,_) = _` mp_tac
+  >> simp [evaluate_def]
+  >> namedCases_on `evaluate (xs,env,s)` ["ret_res ret_state"]
+  >> namedCases_on `ret_res` ["ret_vals", "ret_err"]
+  >> gvs []
+  >> strip_tac
+  >> gvs []
+  >> qpat_x_assum `∀t1 es. in_state_rel s t1 ∧ _ ⇒ _`
+       (qspecl_then [`t`,`ys`] mp_tac)
+  >> simp []
+  >> strip_tac
+  >> gvs []
+QED
 
 Finalise evaluate_inline;
 
@@ -1337,6 +1382,8 @@ Proof
   >- suspend "Op"
   >- suspend "LetCall"
   >- suspend "Return"
+  >- suspend "Join"
+  >- suspend "Exit"
   >- suspend "NIL"
   >- suspend "CONS"
 QED
@@ -1638,6 +1685,48 @@ QED
 
 
 Resume evaluate_remove_ticks_mutual[Return]:
+  gvs [remove_ticks_exp_def, evaluate_def]
+  >> namedCases_on `evaluate (remove_ticks_exps es,env,t)`
+       ["args_res args_st"]
+  >> qpat_x_assum
+       `∀env t s res t1. _ ∧ _ ∧ evaluate (remove_ticks_exps es,_,_) = _ ⇒ _`
+       (qspecl_then [`env`,`t`,`s`,`args_res`,`args_st`] mp_tac)
+  >> simp []
+  >> disch_then (qx_choosel_then [`args_extra`,`args_src`] strip_assume_tac)
+  >> namedCases_on `args_res` ["args_vals", "args_err"]
+  >> gvs []
+  >> qexistsl [`args_extra`,`args_src`]
+  >> gvs []
+QED
+
+Resume evaluate_remove_ticks_mutual[Join]:
+  gvs [remove_ticks_exp_def, evaluate_def]
+  >> rename1 `evaluate ([remove_ticks_exp body],env,t)`
+  >> namedCases_on `evaluate ([remove_ticks_exp body],env,t)`
+       ["body_res body_state"]
+  >> qpat_x_assum
+       `∀env t s res t1. _ ∧ _ ∧ evaluate ([remove_ticks_exp body],_,_) = _ ⇒ _`
+       (qspecl_then [`env`,`t`,`s`,`body_res`,`body_state`] mp_tac)
+  >> simp []
+  >> disch_then (qx_choosel_then [`body_extra`,`body_src`] strip_assume_tac)
+  >> reverse (Cases_on `∃vals. body_res = Rerr (Rraise (Jump 0 vals)) ∧
+                               LENGTH vals = n`)
+  >- (qexistsl [`body_extra`,`body_src`] >> gvs [AllCaseEqs()])
+  >> gvs []
+  >> `body_state.clock ≤ k` by (imp_res_tac evaluate_clock >> gvs [])
+  >> first_x_assum drule_all
+  >> disch_then (qx_choosel_then [`rhs_extra`,`rhs_src`] strip_assume_tac)
+  >> qspecl_then
+       [`[body]`,`env`,`s`,`Rerr (Rraise (Jump 0 vals))`,`body_src`,
+        `body_extra`,`rhs_extra`]
+       mp_tac evaluate_add_extra_clock
+  >> simp []
+  >> strip_tac
+  >> qexistsl [`body_extra + rhs_extra`,`rhs_src`]
+  >> gvs []
+QED
+
+Resume evaluate_remove_ticks_mutual[Exit]:
   gvs [remove_ticks_exp_def, evaluate_def]
   >> namedCases_on `evaluate (remove_ticks_exps es,env,t)`
        ["args_res args_st"]

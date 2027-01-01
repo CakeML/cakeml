@@ -675,6 +675,36 @@ End
 Theorem check_type_definition_expand = check_type_definition_def
   |> SRULE [check_dups_eq_find_dup,FUN_EQ_THM,st_ex_return_def];
 
+(* The first of the names that is missing from the other list *)
+Definition find_missing_def:
+  find_missing [] ys = NONE ∧
+  find_missing (x::xs) ys = if MEM x ys then find_missing xs ys else SOME x
+End
+
+(* The two sides of an or pattern must bind the same names *)
+Definition check_same_names_def:
+  check_same_names l xs ys =
+    case find_missing xs ys of
+    | SOME n =>
+      failwith l (concat [«Variable »; n;
+                          « is only bound by the left side of an or pattern»])
+    | NONE =>
+      case find_missing ys xs of
+      | SOME n =>
+        failwith l (concat [«Variable »; n;
+                            « is only bound by the right side of an or pattern»])
+      | NONE => return ()
+End
+
+(* The types that tenv2 gives to the names of tenv1, in the order of tenv1. The
+   NONE case cannot happen once check_same_names has succeeded. *)
+Definition or_pat_types_def:
+  or_pat_types [] tenv2 = [] ∧
+  or_pat_types ((n,t)::tenv1) tenv2 =
+    (case ALOOKUP tenv2 n of NONE => t | SOME t2 => t2) ::
+    or_pat_types tenv1 tenv2
+End
+
 Definition infer_p_def:
   (infer_p l ienv (Pvar n) =
     do t <- fresh_uvar;
@@ -722,6 +752,18 @@ Definition infer_p_def:
     do (t,tenv) <- infer_p l ienv p;
       return (t, tenv++[(v,t)])
     od) ∧
+  (infer_p l ienv (Por p1 p2) =
+    do (t1,tenv1) <- infer_p l ienv p1;
+       check_dups l (\n. concat [«Duplicate variable »; n; « in pattern»])
+                 (MAP FST tenv1);
+       (t2,tenv2) <- infer_p l ienv p2;
+       check_dups l (\n. concat [«Duplicate variable »; n; « in pattern»])
+                 (MAP FST tenv2);
+       () <- check_same_names l (MAP FST tenv1) (MAP FST tenv2);
+       () <- add_constraint l t1 t2;
+       () <- add_constraints l (MAP SND tenv1) (or_pat_types tenv1 tenv2);
+       return (t1, tenv1)
+    od) ∧
   (infer_p l ienv (Ptannot p t) =
    do (t',tenv) <- infer_p l ienv p;
       t'' <- type_name_check_subst l
@@ -750,7 +792,7 @@ Proof
 QED
 
 Theorem infer_p_expand = infer_p_def
-  |> SRULE [ignore_bind_guard,bind_guard,bind_type_name_check_subst]
+  |> SRULE [check_dups_eq_find_dup,ignore_bind_guard,bind_guard,bind_type_name_check_subst]
   |> SRULE [st_ex_bind_triple]
   |> SRULE [st_ex_bind_pair]
   |> SRULE [st_ex_bind_def,st_ex_ignore_bind_def,FUN_EQ_THM,st_ex_return_def,
@@ -1353,13 +1395,22 @@ Definition infer_e_def:
     od) ∧
   (infer_pes l ienv [] t1 t2 =
      return ()) ∧
-  (infer_pes l ienv ((p,e)::pes) t1 t2 =
+  (infer_pes l ienv ((p,g,e)::pes) t1 t2 =
     do (t1', env') <- infer_p (pat_info l e) ienv p;
       check_dups (pat_info l e) (\n. concat [«Duplicate variable »; n; « in pattern»])
                 (MAP FST env');
        () <- add_constraint (pat_mismatch_info l e) t1 t1' ;
-       t2' <- infer_e l (ienv with <| inf_v := nsAppend (alist_to_ns (MAP (\(n,t). (n,(0,t))) env')) ienv.inf_v;
-                                      mv := msBindList (MAP (\(n,t). (n,(0,t))) env') ienv.mv |>) e;
+       ienv' <- return (ienv with <| inf_v := nsAppend (alist_to_ns (MAP (\(n,t). (n,(0,t))) env')) ienv.inf_v;
+                                     mv := msBindList (MAP (\(n,t). (n,(0,t))) env') ienv.mv |>);
+       () <- (case g of
+              | NONE => return ()
+              | SOME ge =>
+                do t <- infer_e l ienv' ge;
+                   add_constraint
+                     (exp_info l ge «the guard has type» «but the expected type is»)
+                     t (Infer_Tapp [] Tbool_num)
+                od);
+       t2' <- infer_e l ienv' e;
        () <- add_constraint
                (exp_info l e «the previous results have type» «but this one has type»)
                t2 t2';
@@ -1378,7 +1429,8 @@ Termination
   WF_REL_TAC ‘measure (\x. case x of
   | INL (_,_,e) => exp_size e
   | INR (INL (_,_,es)) => list_size exp_size es
-  | INR (INR (INL (_,_,pes,_,_))) => list_size (pair_size pat_size exp_size) pes
+  | INR (INR (INL (_,_,pes,_,_))) => list_size (pair_size pat_size
+         (pair_size (option_size exp_size) exp_size)) pes
   | INR (INR (INR (_,_,funs))) =>
     list_size (pair_size mlstring_size
          (pair_size mlstring_size exp_size)) funs)’ >>

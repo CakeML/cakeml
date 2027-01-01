@@ -113,7 +113,7 @@ Theorem evaluate_no_ptr_eq_oracles[local]:
               env es =
             (st' with <| ptr_eq_oracle := po; eval_oracle := eo |>,res)) ∧
   (∀(st:'ffi state) env v pes err_v st' res.
-    EVERY (λ(p,e). no_ptr_eq e) pes ∧
+    EVERY (λ(p,g,e). OPTION_ALL no_ptr_eq g ∧ no_ptr_eq e) pes ∧
     evaluate_match st env v pes err_v = (st',res) ⇒
     ∀po eo. evaluate_match
               (st with <| ptr_eq_oracle := po; eval_oracle := eo |>)

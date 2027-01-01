@@ -97,6 +97,8 @@ Definition space_def:
            | _ => INL (Seq d1 (pMakeSpace x2)))) /\
   (space (If n c2 c3) =
      INL (If n (pMakeSpace (space c2)) (pMakeSpace (space c3)))) /\
+  (space (Join l0 c1 l1 c2 l2) =
+     INL (Join l0 (pMakeSpace (space c1)) l1 (pMakeSpace (space c2)) l2)) /\
   (space c = INL c)
 End
 
@@ -128,6 +130,8 @@ Theorem space_pmatch:
            | _ => INL (Seq d1 (pMakeSpace x2))))
     | If n c2 c3 =>
       INL (If n (pMakeSpace (space c2)) (pMakeSpace (space c3)))
+    | Join l0 c1 l1 c2 l2 =>
+      INL (Join l0 (pMakeSpace (space c1)) l1 (pMakeSpace (space c2)) l2)
     | c => INL c
 Proof
   rpt strip_tac

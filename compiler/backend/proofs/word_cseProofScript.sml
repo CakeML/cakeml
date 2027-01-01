@@ -3774,26 +3774,28 @@ QED
 
 Resume comp_correct[Loop]:
   rpt gen_tac >> strip_tac >>
-  gvs [word_cse_def] >> rpt (pairarg_tac >> gvs []) >>
   rpt gen_tac >> strip_tac >>
+  gvs [word_cse_def] >> rpt (pairarg_tac >> gvs []) >>
   qpat_x_assum ‘evaluate (Loop _ _ _, _) = _’ mp_tac >>
   once_rewrite_tac [evaluate_def] >>
-  simp [cut_state_def, UNCURRY, STOP_def] >>
+  simp [UNCURRY, STOP_def] >>
   TOP_CASE_TAC >> simp [] >>
   Cases_on ‘evaluate (c, x)’ >> simp [] >> strip_tac >>
   ‘q ≠ SOME Error’ by
     (CCONTR_TAC >> gvs [cont_loop_def, exit_loop_def, AllCaseEqs()]) >>
   ‘evaluate (c', x) = (q, r)’ by
-    (qpat_x_assum ‘∀v. cut_state _ _ = SOME v ⇒ _’ (qspec_then ‘x’ mp_tac) >>
-     impl_tac >- gvs [cut_state_def, AllCaseEqs()] >>
-     disch_then (qspecl_then [‘q’,‘r’,‘empty_data’,‘c'’,‘_0’] mp_tac) >>
-     gvs [flat_exp_conventions_def, data_inv_empty]) >>
+    (qpat_x_assum ‘∀v. SOME x = SOME v ⇒ _’ (qspec_then ‘x’ mp_tac) >>
+     impl_tac >- simp [] >>
+     disch_then (qspecl_then [‘q’,‘r’,‘if names = NONE then data else empty_data’,
+       ‘c'’,‘_0’] mp_tac) >>
+     rw [data_inv_empty] >> gvs [flat_exp_conventions_def, cut_loop_def]) >>
   simp [] >>
   qpat_x_assum ‘(if cont_loop _ then _ else _) = _’ mp_tac >>
   IF_CASES_TAC >> simp []
-  >- (IF_CASES_TAC >> simp [] >> strip_tac >>
+  >- (IF_CASES_TAC >> simp [] >>
+      IF_CASES_TAC >> simp [] >> strip_tac >>
       first_x_assum (qspecl_then [‘x’,‘q’,‘r’] mp_tac) >>
-      impl_tac >- gvs [cut_state_def, AllCaseEqs()] >>
+      impl_tac >- gvs [] >>
       disch_then (qspecl_then [‘res’,‘s'’,‘empty_data’,
         ‘Loop names c' exit_names’,‘empty_data’] mp_tac) >>
       simp [STOP_def, flat_exp_conventions_def, data_inv_empty, word_cse_def] >>

@@ -455,12 +455,29 @@ val _ = cv_trans (data_to_wordTheory.assign_def |> SRULE
 
 val _ = cv_trans (data_to_wordTheory.force_thunk_def);
 
-val pre = data_to_wordTheory.comp_def |> SRULE [to_adjust_vars] |> cv_trans_pre "";
+Definition add_all_def:
+  add_all n [] = [] ∧
+  add_all n (k::ks) = (k + n:num) :: add_all n ks
+End
+
+val _ = cv_trans add_all_def;
+
+Theorem to_add_all[local]:
+  ∀js.
+    MAP (λk. k + 1n) js = add_all 1 js ∧
+    MAP (λk. k + 2n) js = add_all 2 js
+Proof
+  Induct \\ simp [add_all_def]
+QED
+
+val pre = data_to_wordTheory.comp_def |> SRULE [to_adjust_vars, to_add_all]
+            |> cv_trans_pre "";
 Theorem data_to_word_comp_pre[cv_pre,local]:
-  ∀c secn l err p. data_to_word_comp_pre c secn l err p
+  ∀c secn l err js p. data_to_word_comp_pre c secn l err js p
 Proof
   ho_match_mp_tac (data_to_wordTheory.comp_ind)
   \\ rw [] \\ simp [Once pre]
+  \\ rpt strip_tac \\ gvs [to_add_all]
 QED
 
 val _ = data_to_wordTheory.compile_part_def |> cv_trans;

@@ -163,9 +163,8 @@ Theorem known_better_definedg:
      known c es apxs g0 = (alist, g) ⇒ better_definedg g0 g
 Proof
   ho_match_mp_tac known_ind >> simp[known_def] >>
-  reverse (rpt strip_tac) >> rpt (pairarg_tac >> fs[]) >> rw[]
-  >- (EVERY_CASE_TAC >> rpt (pairarg_tac >> fs[]) >> fs [] >>
-      metis_tac[better_definedg_trans, known_op_better_definedg]) >>
+  rpt strip_tac >> rpt (pairarg_tac >> fs[]) >> rw[] >>
+  EVERY_CASE_TAC >> rpt (pairarg_tac >> fs[]) >> fs [] >>
   metis_tac[better_definedg_trans, known_op_better_definedg]
 QED
 

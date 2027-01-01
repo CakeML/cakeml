@@ -294,6 +294,23 @@ Definition match_res_rel_def[simp]:
   (match_res_rel R _ _ ⇔ F)
 End
 
+Theorem LIST_REL_reorder_bindings[local]:
+  LIST_REL (λ(n,v) (m,w). n = m ∧ R v w) binds1 binds2 ∧
+  (∀n. MEM n names ⇒ MEM n (MAP FST binds1)) ⇒
+    LIST_REL (λ(n,v) (m,w). n = m ∧ R v w)
+      (reorder_bindings names binds1) (reorder_bindings names binds2)
+Proof
+  strip_tac
+  \\ simp [reorder_bindings_def, EVERY2_MAP]
+  \\ irule EVERY2_refl \\ rw []
+  \\ first_x_assum drule
+  \\ qpat_x_assum ‘LIST_REL _ _ _’ mp_tac
+  \\ qid_spec_tac ‘binds2’
+  \\ Induct_on ‘binds1’
+  \\ simp [PULL_EXISTS, FORALL_PROD]
+  \\ rw [] \\ gvs []
+QED
+
 Theorem pmatch_update:
   (∀envC s p v ws res.
     pmatch envC s p v ws = res ⇒
@@ -329,6 +346,15 @@ Theorem pmatch_update:
                      env env') res res')
 Proof[exclude_simps = option.OPTREL_NONE]
   ho_match_mp_tac pmatch_ind \\ rw [] \\ gvs [pmatch_def, v_rel_def, SF SFY_ss]
+  >~ [‘reorder_bindings _ _’] >- (
+    IF_CASES_TAC \\ gs []
+    \\ rpt (first_x_assum drule_all \\ strip_tac)
+    \\ every_case_tac \\ gs []
+    \\ irule LIST_REL_APPEND_suff \\ simp []
+    \\ irule LIST_REL_reorder_bindings \\ simp []
+    \\ qpat_x_assum `pmatch envC s _ v [] = Match _` assume_tac
+    \\ drule (cj 1 semanticPrimitivesPropsTheory.pmatch_extend)
+    \\ rw [] \\ gvs [] \\ metis_tac [MEM_PERM])
   >- (rw [] \\ gs [])
   >- (
     gvs [CaseEqs ["bool", "option", "prod"], v_rel_def, pmatch_def]
@@ -496,8 +522,8 @@ Proof
   >~ [`Lannot`] >- suspend "Lannot"
   >~ [`ast$Open`] >- suspend "Open"
   >~ [`Assert`] >- suspend "Assert"
-  >~ [`[] : (pat # exp) list`] >- suspend "pmatch_Nil"
-  >~ [`_::_ : (pat # exp) list`] >- suspend "pmatch_Cons"
+  >~ [`[] : (pat # exp option # exp) list`] >- suspend "pmatch_Nil"
+  >~ [`_::_ : (pat # exp option # exp) list`] >- suspend "pmatch_Cons"
   >~ [`[]:dec list`] >- suspend "decs_Nil"
   >~ [`_::_::_:dec list`] >- suspend "decs_Cons"
   >~ [`Dlet`] >- suspend "decs_Dlet"
@@ -2667,39 +2693,65 @@ Resume evaluate_update[pmatch_Nil]:
   \\ first_assum (irule_at Any) \\ gs []
 QED
 
-Resume evaluate_update[pmatch_Cons]:
-  rw [evaluate_def]
-  \\ gs [CaseEqs ["match_result"]]
-  >~ [‘¬ALL_DISTINCT _’] >- (
-    first_assum (irule_at Any) \\ gs [])
-  >~ [‘res = Rerr (Rabort Rtype_error)’] >- (
-    first_assum (irule_at Any) \\ gs []
-    \\ gs [state_rel_def, env_rel_def]
-    \\ drule (CONJUNCT1 pmatch_update)
-    \\ rpt (disch_then drule) \\ simp []
-    \\ rpt (disch_then drule) \\ rw []
-    \\ Cases_on ‘pmatch env1.c t.refs p w []’ \\ gs [])
+Theorem pmatch_state_rel[local]:
+  state_rel l fr ft fe s t ∧
+  env_rel fr ft fe env env1 ∧
+  v_rel fr ft fe v w ⇒
+    match_res_rel (LIST_REL (λ(n,v) (m,w). n = m ∧ v_rel fr ft fe v w))
+      (pmatch env.c s.refs p v []) (pmatch env1.c t.refs p w []) ∧
+    (can_pmatch_all env.c s.refs ps v ⇔ can_pmatch_all env1.c t.refs ps w)
+Proof
+  strip_tac
+  \\ gvs [state_rel_def, Once env_rel_def]
+  \\ conj_tac
   >- (
-    first_x_assum (drule_all_then strip_assume_tac) \\ gs []
-    \\ first_assum (irule_at Any) \\ gs []
-    \\ first_assum (irule_at Any) \\ gs []
-    \\ gs [state_rel_def, env_rel_def]
-    \\ drule (CONJUNCT1 pmatch_update)
-    \\ rpt (disch_then drule) \\ simp []
-    \\ rpt (disch_then drule) \\ rw []
-    \\ Cases_on ‘pmatch env1.c t.refs p w []’ \\ gs [])
-  \\ qpat_assum ‘env_rel _ _ _ _ _’ mp_tac
-  \\ qpat_assum ‘state_rel _ _ _ _ _ _’ mp_tac
-  \\ simp_tac std_ss [Once env_rel_def, Once state_rel_def]
-  \\ rpt strip_tac
-  \\ drule (CONJUNCT1 pmatch_update)
+    qspecl_then [`env.c`,`s.refs`,`p`,`v`,`[]`] mp_tac (cj 1 pmatch_update)
+    \\ simp []
+    \\ rpt (disch_then drule) \\ simp [SF ETA_ss])
+  \\ drule can_pmatch_all_thm \\ simp []
   \\ rpt (disch_then drule) \\ simp []
-  \\ rpt (disch_then drule) \\ rw []
-  \\ Cases_on ‘pmatch env1.c t.refs p w []’ \\ gs []
-  \\ first_assum (irule_at Any) \\ gs []
-  \\ gs [env_rel_def]
-  \\ irule nsAll2_nsAppend \\ gs []
-  \\ irule nsAll2_alist_to_ns \\ gs []
+QED
+
+Resume evaluate_update[pmatch_Cons]:
+  rpt gen_tac \\ strip_tac \\ rpt gen_tac \\ strip_tac
+  \\ qpat_x_assum `evaluate_match _ _ _ (_::_) _ = _`
+       (mp_tac o SIMP_RULE std_ss [evaluate_match_def])
+  \\ simp [evaluate_match_def]
+  \\ reverse (Cases_on `ALL_DISTINCT (pat_bindings p)`)
+  >- (rw [] \\ metis_tac [SUBMAP_REFL])
+  \\ qpat_x_assum `v_rel _ _ _ v w` assume_tac
+  \\ drule_all pmatch_state_rel
+  \\ disch_then (qspecl_then [`[]`,`p`] (assume_tac o CONJUNCT1))
+  \\ Cases_on `pmatch env.c st.refs p v []`
+  \\ Cases_on `pmatch env1.c t.refs p w []` \\ fs []
+  >- (rw [] \\ metis_tac [SUBMAP_REFL])
+  \\ rename1 `LIST_REL _ binds binds1`
+  \\ qabbrev_tac `env2 = env with v := nsAppend (alist_to_ns binds) env.v`
+  \\ qabbrev_tac `env3 = env1 with v := nsAppend (alist_to_ns binds1) env1.v`
+  \\ `env_rel fr ft fe env2 env3`
+    by (gs [env_rel_def, Abbr `env2`, Abbr `env3`]
+        \\ irule nsAll2_nsAppend \\ gs []
+        \\ irule nsAll2_alist_to_ns \\ gs [])
+  \\ namedCases_on `g` ["","grd"] \\ fs []
+  \\ Cases_on `evaluate st env2 [grd]`
+  \\ rename1 `evaluate st env2 [grd] = (s2,r)` \\ fs []
+  \\ first_x_assum drule_all \\ strip_tac
+  \\ `env_rel fr1 ft1 fe1 env2 env3 ∧ env_rel fr1 ft1 fe1 env env1 ∧
+      v_rel fr1 ft1 fe1 v w ∧ v_rel fr1 ft1 fe1 err_v errw`
+    by metis_tac [env_rel_update, v_rel_update]
+  \\ reverse (Cases_on `r`) \\ Cases_on `res1` \\ fs []
+  >- (rw [] \\ metis_tac [])
+  \\ rename1 `LIST_REL _ xs ys`
+  \\ `∃x y. xs = [x] ∧ ys = [y]` by metis_tac [evaluate_sing]
+  \\ fs []
+  \\ `∀b. x = Boolv b ⇔ y = Boolv b` by metis_tac [v_rel_Boolv]
+  \\ `can_pmatch_all env.c s2.refs (MAP FST pes) v ⇔
+      can_pmatch_all env1.c t1.refs (MAP FST pes) w`
+    by metis_tac [pmatch_state_rel]
+  \\ fs []
+  \\ rpt IF_CASES_TAC \\ fs [] \\ strip_tac
+  >~ [`Rerr (Rabort Rtype_error)`] >- metis_tac []
+  \\ first_x_assum drule_all \\ metis_tac [SUBMAP_TRANS]
 QED
 
 Resume evaluate_update[decs_Nil]:

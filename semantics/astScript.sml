@@ -189,6 +189,9 @@ Datatype:
   | Pref pat
   (* Pattern alias. *)
   | Pas pat varN
+  (* Or pattern: the left pattern is tried first. Both sides must bind the
+     same names. *)
+  | Por pat pat
   | Ptannot pat ast_t
 End
 
@@ -219,7 +222,8 @@ End
 Datatype:
  exp =
     Raise exp
-  | Handle exp ((pat # exp) list)
+  (* Each row is a pattern, an optional guard and a body, see Mat. *)
+  | Handle exp ((pat # exp option # exp) list)
   | Lit lit
   (* Constructor application.
      A Nothing constructor indicates a tuple pattern. *)
@@ -232,8 +236,11 @@ Datatype:
   (* Logical operations (and, or) *)
   | Log lop exp exp
   | If exp exp exp
-  (* Pattern matching *)
-  | Mat exp ((pat # exp) list)
+  (* Pattern matching. Each row is a pattern, an optional guard and a body.
+     A guard is evaluated in the scope of the pattern's bindings, and may have
+     side effects. If it returns false, then matching continues with the
+     next row. *)
+  | Mat exp ((pat # exp option # exp) list)
   (* A let expression
      A Nothing value for the binding indicates that this is a
      sequencing expression, that is: (e1; e2). *)
@@ -307,6 +314,7 @@ Definition pat_bindings_def:
   pat_bindings (Pcon v0 ps) = pats_bindings ps ∧
   pat_bindings (Pref p) = pat_bindings p ∧
   pat_bindings (Pas p i) = pat_bindings p ++ [i] ∧
+  pat_bindings (Por p1 p2) = pat_bindings p1 ∧
   pat_bindings (Ptannot p v1) = pat_bindings p ∧
   pats_bindings [] = [] ∧
   pats_bindings (p::ps) = pats_bindings ps ++ pat_bindings p
@@ -316,7 +324,7 @@ Definition every_exp_def[simp]:
   (every_exp p (Raise e) ⇔
              p (Raise e) ∧ every_exp p e) ∧
   (every_exp p (Handle e pes) ⇔
-             p (Handle e pes) ∧ every_exp p e ∧ EVERY (λ(pat,e). every_exp p e) pes) ∧
+             p (Handle e pes) ∧ every_exp p e ∧ EVERY (λ(pat,g,e). OPTION_ALL (every_exp p) g ∧ every_exp p e) pes) ∧
   (every_exp p (ast$Lit l) ⇔
              p (ast$Lit l)) ∧
   (every_exp p (Con cn es) ⇔
@@ -332,7 +340,7 @@ Definition every_exp_def[simp]:
   (every_exp p (If e1 e2 e3) ⇔
              p (If e1 e2 e3) ∧ every_exp p e1 ∧ every_exp p e2 ∧ every_exp p e3) ∧
   (every_exp p (Mat e pes) ⇔
-             p (Mat e pes) ∧ every_exp p e ∧ EVERY (λ(pat,e). every_exp p e) pes) ∧
+             p (Mat e pes) ∧ every_exp p e ∧ EVERY (λ(pat,g,e). OPTION_ALL (every_exp p) g ∧ every_exp p e) pes) ∧
   (every_exp p (Let x e1 e2) ⇔
              p (Let x e1 e2) ∧ every_exp p e1 ∧ every_exp p e2) ∧
   (every_exp p (Tannot e a) ⇔

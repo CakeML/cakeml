@@ -6,7 +6,7 @@
 Theory flat_ticksProof
 Ancestors
   misc flatLang flat_ticks flatSem flatProps backendProps
-  semanticPrimitivesProps
+  semanticPrimitivesProps raised evalSemProps[qualified]
 Libs
   preamble
 
@@ -122,9 +122,9 @@ QED
 
 Theorem mk_Ticks_suff:
   (∃ck s2 r1. evaluate env (s with clock := s.clock + ck) [y] = (s2,r1) ∧
-              result_rel (LIST_REL v_rel) v_rel r2 r1 ∧ state_rel t2 s2) ⇒
+              result_rel (LIST_REL v_rel) (raised_rel v_rel) r2 r1 ∧ state_rel t2 s2) ⇒
   (∃ck s2 r1. evaluate env (s with clock := s.clock + ck) [mk_Ticks ts y] =
-              (s2,r1) ∧ result_rel (LIST_REL v_rel) v_rel r2 r1 ∧
+              (s2,r1) ∧ result_rel (LIST_REL v_rel) (raised_rel v_rel) r2 r1 ∧
               state_rel t2 s2)
 Proof
   rw [evaluate_mk_Ticks]
@@ -158,6 +158,16 @@ Definition match_rel_def:
     | _ => F
 End
 
+Theorem nv_rel_reorder_bindings:
+  nv_rel binds1 binds2 ∧ set names ⊆ set (MAP FST binds1) ⇒
+  nv_rel (reorder_bindings names binds1) (reorder_bindings names binds2)
+Proof
+  ‘(λ(n1:varN,v1) (n2,v2). n1 = n2 ∧ v_rel v1 v2) =
+   (λx y. FST x = FST y ∧ v_rel (SND x) (SND y))’ by simp [FUN_EQ_THM, FORALL_PROD]
+  \\ rw [SUBSET_DEF]
+  \\ irule evalSemPropsTheory.LIST_REL_reorder_bindings \\ simp []
+QED
+
 Theorem pmatch_thm:
   (∀(t:('c,'ffi) flatSem$state) p v1 bs1 s v2 bs2.
      state_rel t s ∧ v_rel v1 v2 ∧ nv_rel bs1 bs2 ⇒
@@ -176,30 +186,69 @@ Proof
     \\ rename1 ‘sv_rel _ x1 x2’ \\ Cases_on ‘x1’ \\ Cases_on ‘x2’
     \\ simp [sv_rel_def]
     \\ strip_tac \\ first_x_assum drule_all \\ simp [])
+  >~ [‘PERM _ _’] >- (
+    rename1 ‘PERM (pat_bindings p) (pat_bindings q)’
+    \\ rpt (first_x_assum drule_all) \\ rpt strip_tac
+    \\ Cases_on ‘pmatch t p v1 bs1’ \\ Cases_on ‘pmatch s p v2 bs2’ \\ gvs []
+    \\ Cases_on ‘pmatch t q v1 []’ \\ Cases_on ‘pmatch s q v2 []’ \\ gvs []
+    \\ irule EVERY2_APPEND_suff \\ simp []
+    \\ irule nv_rel_reorder_bindings \\ simp []
+    \\ qpat_x_assum ‘pmatch t q v1 [] = _’ assume_tac
+    \\ drule (cj 1 flatPropsTheory.pmatch_extend) \\ rw []
+    \\ imp_res_tac PERM_LIST_TO_SET \\ simp [])
   \\ first_x_assum (qspecl_then [‘s’,‘y’,‘bs2’] mp_tac) \\ simp []
   \\ Cases_on ‘pmatch t p v1 bs1’ \\ Cases_on ‘pmatch s p y bs2’ \\ simp []
   \\ rpt strip_tac \\ gvs []
-  \\ first_x_assum drule_all \\ simp []
+  \\ fs [] \\ first_x_assum drule_all \\ simp []
   \\ every_case_tac \\ gvs []
 QED
 
-Theorem pmatch_rows_thm:
-  ∀pes (t:('c,'ffi) flatSem$state) s v1 v2.
+Theorem can_pmatch_all_thm:
+  ∀ps (t:('c,'ffi) flatSem$state) s v1 v2.
     state_rel t s ∧ v_rel v1 v2 ⇒
-    case pmatch_rows (remove_ticks_pes pes) t v1 of
-    | Match (env1, p, e1) =>
-        ∃env2 e2. pmatch_rows pes s v2 = Match (env2, p, e2) ∧
-                  nv_rel env1 env2 ∧ e1 = remove_ticks_exp e2
-    | No_match => pmatch_rows pes s v2 = No_match
-    | Match_type_error => pmatch_rows pes s v2 = Match_type_error
+    can_pmatch_all t ps v1 = can_pmatch_all s ps v2
 Proof
-  Induct \\ TRY PairCases \\ rw [remove_ticks_exp_def, pmatch_rows_def]
-  \\ ‘match_rel (pmatch t h0 v1 []) (pmatch s h0 v2 [])’
+  Induct \\ rw [can_pmatch_all_def]
+  \\ rename1 ‘pmatch t p v1 []’
+  \\ ‘match_rel (pmatch t p v1 []) (pmatch s p v2 [])’
     by (irule (CONJUNCT1 pmatch_thm) \\ simp [])
-  \\ first_x_assum drule_all
-  \\ Cases_on ‘pmatch t h0 v1 []’ \\ Cases_on ‘pmatch s h0 v2 []’
+  \\ first_x_assum drule_all \\ simp [] \\ strip_tac
+  \\ Cases_on ‘pmatch t p v1 []’ \\ Cases_on ‘pmatch s p v2 []’
   \\ gvs [match_rel_def]
-  \\ every_case_tac \\ gvs []
+QED
+
+Theorem MAP_FST_remove_ticks_pes:
+  ∀pes. MAP FST (remove_ticks_pes pes) = MAP FST pes
+Proof
+  Induct \\ fs [remove_ticks_exps_MAP, FORALL_PROD]
+QED
+
+Theorem can_pmatch_all_ticks:
+  state_rel (t:('c,'ffi) flatSem$state) s ∧ v_rel v1 v2 ⇒
+  can_pmatch_all t (MAP FST (MAP (λ(p,g,e).
+    (p, OPTION_MAP remove_ticks_exp g, remove_ticks_exp e)) l)) v1 =
+  can_pmatch_all s (MAP FST l) v2
+Proof
+  rewrite_tac [GSYM remove_ticks_exps_MAP, MAP_FST_remove_ticks_pes]
+  \\ simp [can_pmatch_all_thm]
+QED
+
+Theorem stop_exits_related:
+  result_rel (LIST_REL v_rel) (raised_rel v_rel) r2 r1 ∧
+  state_rel t2 s2 ∧ stop_exits (t2,r2) = (t3,r3) ⇒
+  ∃s3 r4. stop_exits (s2,r1) = (s3,r4) ∧ s3.clock = s2.clock ∧
+          result_rel (LIST_REL v_rel) (raised_rel v_rel) r3 r4 ∧
+          state_rel t3 s3
+Proof
+  Cases_on ‘r2’ \\ Cases_on ‘r1’ \\ rw [] \\ gvs []
+  \\ rename1 ‘exc_rel _ e1 e2’ \\ Cases_on ‘e1’ \\ Cases_on ‘e2’ \\ gvs []
+  \\ rename1 ‘raised_rel _ x1 x2’ \\ Cases_on ‘x1’ \\ Cases_on ‘x2’ \\ gvs []
+QED
+
+Theorem v_rel_bind_exn_v:
+  v_rel bind_exn_v bind_exn_v
+Proof
+  simp [bind_exn_v_def, v_rel_l_cases]
 QED
 
 (* function application *)
@@ -260,6 +309,13 @@ Theorem v_rel_Unitv:
 Proof
   Cases_on ‘x’ \\ rw [v_rel_l_cases, Unitv_def] \\ gvs []
   \\ Cases_on ‘l’ \\ Cases_on ‘vs2’ \\ gvs []
+QED
+
+Theorem v_rel_Boolv:
+  v_rel x y ⇒ (x = Boolv b ⇔ y = Boolv b)
+Proof
+  Cases_on ‘x’ \\ Cases_on ‘b’ \\ rw [v_rel_l_cases, Boolv_def] \\ gvs []
+  \\ rename1 ‘LIST_REL _ xs ys’ \\ Cases_on ‘xs’ \\ Cases_on ‘ys’ \\ gvs []
 QED
 
 Theorem do_if_thm:
@@ -439,7 +495,7 @@ Theorem evaluate_dec_more_clock:
   evaluate_dec (s with clock := ck + ck' + s.clock) d =
     (s2 with clock := ck' + s2.clock, r)
 Proof
-  rw [] \\ drule (CONJUNCT1 (CONJUNCT2 evaluate_add_to_clock)) \\ simp []
+  rw [] \\ drule (cj 3 evaluate_add_to_clock) \\ simp []
   \\ disch_then (qspec_then ‘ck'’ mp_tac) \\ simp []
 QED
 
@@ -467,21 +523,31 @@ Theorem evaluate_remove_ticks:
        ys = MAP remove_ticks_exp xs ∧ env_rel env1 env2 ∧ state_rel t1 s1 ⇒
        ∃ck s2 r1.
          evaluate env2 (s1 with clock := s1.clock + ck) xs = (s2, r1) ∧
-         result_rel (LIST_REL v_rel) v_rel r2 r1 ∧ state_rel t2 s2) ∧
+         result_rel (LIST_REL v_rel) (raised_rel v_rel) r2 r1 ∧ state_rel t2 s2) ∧
+  (∀env1 (t1:('c,'ffi) flatSem$state) v1 rows1 err1 t2 r2.
+     evaluate_match env1 t1 v1 rows1 err1 = (t2, r2) ⇒
+     ∀env2 s1 v2 rows2 err2.
+       rows1 = remove_ticks_pes rows2 ∧ env_rel env1 env2 ∧ state_rel t1 s1 ∧
+       v_rel v1 v2 ∧ v_rel err1 err2 ⇒
+       ∃ck s2 r1.
+         evaluate_match env2 (s1 with clock := s1.clock + ck) v2 rows2 err2 =
+           (s2, r1) ∧
+         result_rel (LIST_REL v_rel) (raised_rel v_rel) r2 r1 ∧
+         state_rel t2 s2) ∧
   (∀(t1:('c,'ffi) flatSem$state) d t2 r2.
      evaluate_dec t1 d = (t2, r2) ⇒
      ∀s1 x.
        d = remove_ticks_exp x ∧ state_rel t1 s1 ⇒
        ∃ck s2 r1.
          evaluate_dec (s1 with clock := s1.clock + ck) x = (s2, r1) ∧
-         OPTREL (exc_rel v_rel) r2 r1 ∧ state_rel t2 s2) ∧
+         OPTREL (exc_rel (raised_rel v_rel)) r2 r1 ∧ state_rel t2 s2) ∧
   (∀(t1:('c,'ffi) flatSem$state) ds t2 r2.
      evaluate_decs t1 ds = (t2, r2) ⇒
      ∀s1 xs.
        ds = MAP remove_ticks_exp xs ∧ state_rel t1 s1 ⇒
        ∃ck s2 r1.
          evaluate_decs (s1 with clock := s1.clock + ck) xs = (s2, r1) ∧
-         OPTREL (exc_rel v_rel) r2 r1 ∧ state_rel t2 s2)
+         OPTREL (exc_rel (raised_rel v_rel)) r2 r1 ∧ state_rel t2 s2)
 Proof
   ho_match_mp_tac evaluate_ind \\ rpt strip_tac
   \\ TRY (qpat_x_assum ‘_ = MAP remove_ticks_exp _’ (assume_tac o GSYM))
@@ -508,6 +574,10 @@ Proof
     \\ rename1 ‘remove_ticks_exp x0’
     \\ qspec_then ‘x0’ strip_assume_tac remove_ticks_exp_cases \\ gvs []
     \\ Cases_on ‘y’ \\ gvs [remove_ticks_exp_def])
+  >~ [‘evaluate _ _ [Join _ _ _ _] = _’] >- suspend "Join"
+  >~ [‘evaluate _ _ [Exit _ _ _] = _’] >- suspend "Exit"
+  >~ [‘evaluate_match _ _ _ [] _ = _’] >- suspend "match_nil"
+  >~ [‘evaluate_match _ _ _ (_::_) _ = _’] >- suspend "match_cons"
   >~ [‘evaluate_dec _ _ = _’] >- suspend "dec"
   >~ [‘evaluate_decs _ [] = _’] >- (
     gvs [evaluate_def] \\ qexists_tac ‘0’ \\ simp [state_component_equality])
@@ -561,21 +631,15 @@ Resume evaluate_remove_ticks[Handle]:
   >- (qexists_tac ‘ck’ \\ simp [evaluate_def])
   \\ reverse (Cases_on ‘e’) \\ gvs []
   >- (qexists_tac ‘ck’ \\ simp [evaluate_def])
-  \\ rename1 ‘v_rel v1 v2’
-  \\ qspecl_then [‘l’,‘t1'’,‘s2’,‘v1’,‘v2’] mp_tac
-       (REWRITE_RULE [remove_ticks_exps_MAP] pmatch_rows_thm)
-  \\ simp []
-  \\ Cases_on ‘pmatch_rows (MAP (λ(p,e). (p,remove_ticks_exp e)) l) t1' v1’
-  \\ gvs []
-  >- (strip_tac \\ qexists_tac ‘ck’ \\ simp [evaluate_def])
-  >- (strip_tac \\ qexists_tac ‘ck’ \\ simp [evaluate_def])
-  \\ PairCases_on ‘a’ \\ gvs [] \\ strip_tac \\ gvs []
-  \\ reverse (Cases_on ‘ALL_DISTINCT (pat_bindings a1)’) \\ gvs []
+  \\ rename1 ‘raised_rel _ x1 x2’
+  \\ reverse (Cases_on ‘x1’) \\ Cases_on ‘x2’ \\ gvs []
   >- (qexists_tac ‘ck’ \\ simp [evaluate_def])
-  \\ first_x_assum (qspecl_then [‘<|v := env2' ++ env2.v|>’, ‘s2’, ‘[e2]’] mp_tac)
-  \\ impl_tac
-  >- (gvs [env_rel_def] \\ irule EVERY2_APPEND_suff \\ simp [])
-  \\ strip_tac
+  \\ rename1 ‘v_rel v1 v2’
+  \\ drule_all can_pmatch_all_ticks \\ disch_then (qspec_then ‘l’ assume_tac)
+  \\ reverse (Cases_on ‘can_pmatch_all s2 (MAP FST l) v2’) \\ fs []
+  >- (qexists_tac ‘ck’ \\ gvs [evaluate_def])
+  \\ first_x_assum (qspecl_then [‘env2’,‘s2’,‘v2’,‘l’,‘v2’] mp_tac)
+  \\ simp [remove_ticks_exps_MAP, v_rel_bind_exn_v] \\ strip_tac
   \\ qexists_tac ‘ck + ck'’
   \\ qpat_assum ‘evaluate _ (s1 with clock := _) _ = _’
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] evaluate_more_clock))
@@ -652,7 +716,10 @@ Resume evaluate_remove_ticks[App]:
     \\ ‘t1'.clock = s2.clock’ by fs [state_rel_def]
     \\ Cases_on ‘s2.clock = 0’ \\ gvs []
     >- (qexists_tac ‘ck’ \\ simp [Once evaluate_def])
-    \\ first_x_assum (qspecl_then [‘env2'’, ‘dec_clock s2’, ‘[e2]’] mp_tac)
+    \\ Cases_on ‘evaluate x0 (dec_clock t1') [remove_ticks_exp e2]’
+    \\ rename1 ‘_ = (t3, q3)’
+    \\ first_x_assum (qspecl_then [‘t3’, ‘q3’] mp_tac) \\ simp []
+    \\ disch_then (qspecl_then [‘env2'’, ‘dec_clock s2’, ‘[e2]’] mp_tac)
     \\ impl_tac >- simp [state_rel_dec_clock]
     \\ strip_tac
     \\ qexists_tac ‘ck + ck'’
@@ -663,7 +730,8 @@ Resume evaluate_remove_ticks[App]:
     \\ simp [Once evaluate_def]
     \\ gvs [dec_clock_def]
     \\ ‘ck' + s2.clock - 1 = ck' + (s2.clock - 1)’ by decide_tac
-    \\ simp [])
+    \\ simp []
+    \\ drule_all stop_exits_related \\ strip_tac \\ simp [])
   \\ Cases_on ‘o' = Src Eval’ \\ gvs []
   >- (
     (* Eval *)
@@ -733,10 +801,11 @@ Resume evaluate_remove_ticks[App]:
                                evaluate_more_clock))
     \\ simp [] \\ strip_tac
     \\ simp [Once evaluate_def]
-    \\ Cases_on ‘q3’ \\ Cases_on ‘r1’ \\ gvs []
-    \\ rename1 ‘LIST_REL v_rel a1 b1’
-    \\ qspecl_then [‘t3’, ‘s2'’, ‘vs1’, ‘vs2’, ‘a1’, ‘b1’] mp_tac
-         update_thunk_thm
+    \\ Cases_on ‘stop_exits (t3,q3)’ \\ rename1 ‘_ = (t4,q4)’
+    \\ drule_all stop_exits_related \\ strip_tac \\ simp []
+    \\ Cases_on ‘q4’ \\ Cases_on ‘r4’ \\ gvs []
+    \\ rename1 ‘LIST_REL v_rel a1 b1’ \\ rename1 ‘state_rel t3 s4’
+    \\ qspecl_then [‘t3’, ‘s4’, ‘vs1’, ‘vs2’, ‘a1’, ‘b1’] mp_tac update_thunk_thm
     \\ simp []
     \\ Cases_on ‘update_thunk vs1 t3.refs a1’ \\ gvs [] \\ rw [] \\ simp [])
   (* primitive operations *)
@@ -751,6 +820,7 @@ Resume evaluate_remove_ticks[App]:
   \\ drule_then (qspecl_then [‘s2’, ‘REVERSE vs2’] mp_tac) do_app_thm
   \\ simp [EVERY2_REVERSE] \\ strip_tac \\ simp []
   \\ Cases_on ‘z1’ \\ gvs [evaluateTheory.list_result_def]
+  \\ rename1 ‘exc_rel _ e1 e2’ \\ Cases_on ‘e1’ \\ Cases_on ‘e2’ \\ gvs []
 QED
 
 Resume evaluate_remove_ticks[If]:
@@ -791,21 +861,11 @@ Resume evaluate_remove_ticks[Mat]:
   >- (qexists_tac ‘ck’ \\ simp [evaluate_def])
   \\ imp_res_tac evaluate_sing \\ gvs []
   \\ rename1 ‘v_rel v1 v2’
-  \\ qspecl_then [‘l’,‘t1'’,‘s2’,‘v1’,‘v2’] mp_tac
-       (REWRITE_RULE [remove_ticks_exps_MAP] pmatch_rows_thm)
-  \\ simp []
-  \\ Cases_on ‘pmatch_rows (MAP (λ(p,e). (p,remove_ticks_exp e)) l) t1' v1’
-  \\ gvs []
-  >- (strip_tac \\ qexists_tac ‘ck’ \\ simp [evaluate_def]
-      \\ simp [bind_exn_v_def, v_rel_l_cases])
-  >- (strip_tac \\ qexists_tac ‘ck’ \\ simp [evaluate_def])
-  \\ PairCases_on ‘a’ \\ gvs [] \\ strip_tac \\ gvs []
-  \\ reverse (Cases_on ‘ALL_DISTINCT (pat_bindings a1)’) \\ gvs []
-  >- (qexists_tac ‘ck’ \\ simp [evaluate_def])
-  \\ first_x_assum (qspecl_then [‘<|v := env2' ++ env2.v|>’, ‘s2’, ‘[e2]’] mp_tac)
-  \\ impl_tac
-  >- (gvs [env_rel_def] \\ irule EVERY2_APPEND_suff \\ simp [])
-  \\ strip_tac
+  \\ drule_all can_pmatch_all_ticks \\ disch_then (qspec_then ‘l’ assume_tac)
+  \\ reverse (Cases_on ‘can_pmatch_all s2 (MAP FST l) v2’) \\ fs []
+  >- (qexists_tac ‘ck’ \\ gvs [evaluate_def])
+  \\ first_x_assum (qspecl_then [‘env2’,‘s2’,‘v2’,‘l’,‘bind_exn_v’] mp_tac)
+  \\ simp [remove_ticks_exps_MAP, v_rel_bind_exn_v] \\ strip_tac
   \\ qexists_tac ‘ck + ck'’
   \\ qpat_assum ‘evaluate _ (s1 with clock := _) _ = _’
        (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] evaluate_more_clock))
@@ -857,6 +917,136 @@ Resume evaluate_remove_ticks[Letrec]:
   \\ rw [] \\ qexists_tac ‘0’ \\ simp [evaluate_def] \\ fs [state_rel_def]
 QED
 
+Resume evaluate_remove_ticks[Join]:
+  sing_tac
+  \\ rename1 ‘Join tt xs rhs body’
+  \\ qpat_x_assum ‘evaluate _ _ [Join _ _ _ _] = _’ mp_tac
+  \\ simp [Once evaluate_def]
+  \\ Cases_on ‘evaluate env1 t1 [remove_ticks_exp body]’
+  \\ rename1 ‘_ = (t1', q1)’
+  \\ first_x_assum (qspecl_then [‘t1'’, ‘q1’] mp_tac) \\ simp []
+  \\ disch_then (qspecl_then [‘env2’, ‘s1’, ‘[body]’] mp_tac) \\ simp []
+  \\ rpt strip_tac
+  \\ Cases_on ‘q1’ \\ gvs []
+  >- (qexists_tac ‘ck’ \\ simp [evaluate_def])
+  \\ rename1 ‘exc_rel _ e1 _’
+  \\ reverse (Cases_on ‘e1’) \\ gvs []
+  >- (qexists_tac ‘ck’ \\ simp [evaluate_def])
+  \\ rename1 ‘raised_rel _ x1 x2’
+  \\ Cases_on ‘x1’ \\ Cases_on ‘x2’ \\ gvs []
+  >- (qexists_tac ‘ck’ \\ simp [evaluate_def])
+  \\ rename1 ‘LIST_REL v_rel vs1 vs2’ \\ imp_res_tac LIST_REL_LENGTH
+  \\ rename1 ‘ExitTo n _’ \\ reverse (Cases_on ‘n = 0’) \\ gvs []
+  >- (qexists_tac ‘ck’ \\ simp [evaluate_def])
+  \\ reverse (Cases_on ‘LENGTH xs = LENGTH vs2 ∧ ALL_DISTINCT xs’)
+  >- (
+    qexists_tac ‘ck’
+    \\ Cases_on ‘LENGTH xs = LENGTH vs2’ \\ Cases_on ‘ALL_DISTINCT xs’
+    \\ gvs [evaluate_def])
+  \\ fs []
+  \\ first_x_assum (qspecl_then [‘<|v := ZIP (xs,vs2) ++ env2.v|>’, ‘s2’, ‘[rhs]’] mp_tac)
+  \\ impl_tac
+  >- (gvs [env_rel_def] \\ irule EVERY2_APPEND_suff
+      \\ gvs [LIST_REL_EL_EQN, EL_ZIP])
+  \\ strip_tac
+  \\ qexists_tac ‘ck + ck'’
+  \\ qpat_assum ‘evaluate _ (s1 with clock := _) _ = _’
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] evaluate_more_clock))
+  \\ simp [] \\ strip_tac
+  \\ simp [evaluate_def]
+QED
+
+Resume evaluate_remove_ticks[Exit]:
+  sing_tac
+  \\ qpat_x_assum ‘evaluate _ _ [Exit _ _ _] = _’ mp_tac
+  \\ simp [Once evaluate_def]
+  \\ Cases_on ‘evaluate env1 t1 (REVERSE (MAP remove_ticks_exp l))’
+  \\ rename1 ‘_ = (t1', q1)’
+  \\ first_x_assum (qspecl_then [‘t1'’, ‘q1’] mp_tac) \\ simp []
+  \\ disch_then (qspecl_then [‘env2’, ‘s1’, ‘REVERSE l’] mp_tac)
+  \\ simp [MAP_REVERSE]
+  \\ rpt strip_tac \\ qexists_tac ‘ck’ \\ Cases_on ‘q1’ \\ gvs [evaluate_def]
+  \\ simp [EVERY2_REVERSE]
+QED
+
+Resume evaluate_remove_ticks[match_nil]:
+  Cases_on ‘rows2’ \\ gvs [remove_ticks_exps_MAP, evaluate_def]
+  \\ qexists_tac ‘0’ \\ simp [state_component_equality]
+QED
+
+Resume evaluate_remove_ticks[match_cons]:
+  Cases_on ‘rows2’ >- gvs [remove_ticks_exp_def]
+  \\ rename1 ‘remove_ticks_pes (row::rows2)’ \\ PairCases_on ‘row’
+  \\ rename1 ‘(p2,g2,e2)::rows2’
+  \\ ‘p2 = p ∧ e = remove_ticks_exp e2 ∧ g = OPTION_MAP remove_ticks_exp g2 ∧
+      rows1 = remove_ticks_pes rows2’ by
+    (Cases_on ‘g2’ \\ gvs [remove_ticks_exp_def])
+  \\ qpat_x_assum ‘_ = remove_ticks_pes (_::_)’ kall_tac \\ gvs []
+  \\ reverse (Cases_on ‘ALL_DISTINCT (pat_bindings p)’)
+  >- (
+    gvs [evaluate_def] \\ qexists_tac ‘0’ \\ simp [state_component_equality])
+  \\ ‘match_rel (pmatch t1 p v1 []) (pmatch s1 p v2 [])’
+    by (irule (CONJUNCT1 pmatch_thm) \\ simp [])
+  \\ Cases_on ‘pmatch t1 p v1 []’ \\ Cases_on ‘pmatch s1 p v2 []’
+  \\ fs [match_rel_def]
+  >- (
+    qpat_x_assum ‘evaluate_match _ _ _ _ _ = _’ mp_tac
+    \\ simp [Once evaluate_def] \\ strip_tac
+    \\ first_x_assum drule
+    \\ disch_then (qspecl_then [‘env2’,‘s1’,‘v2’,‘rows2’,‘err2’] mp_tac)
+    \\ simp [] \\ strip_tac
+    \\ qexists_tac ‘ck’ \\ simp [Once evaluate_def, pmatch_ignore_clock])
+  >- (
+    gvs [evaluate_def, pmatch_ignore_clock]
+    \\ qexists_tac ‘0’ \\ simp [state_component_equality])
+  \\ rename1 ‘nv_rel bs1 bs2’
+  \\ ‘env_rel <|v := bs1 ++ env1.v|> <|v := bs2 ++ env2.v|>’ by
+    (gvs [env_rel_def] \\ irule EVERY2_APPEND_suff \\ simp [])
+  \\ Cases_on ‘g2’ \\ fs []
+  >- (
+    qpat_x_assum ‘evaluate_match _ _ _ _ _ = _’ mp_tac
+    \\ simp [Once evaluate_def] \\ strip_tac
+    \\ first_x_assum drule
+    \\ disch_then (qspecl_then [‘<|v := bs2 ++ env2.v|>’,‘s1’,‘[e2]’] mp_tac)
+    \\ simp [] \\ strip_tac
+    \\ qexists_tac ‘ck’ \\ simp [Once evaluate_def, pmatch_ignore_clock])
+  \\ qpat_x_assum ‘evaluate_match _ _ _ _ _ = _’ mp_tac
+  \\ simp [Once evaluate_def]
+  \\ Cases_on ‘evaluate <|v := bs1 ++ env1.v|> t1 [remove_ticks_exp x]’
+  \\ rename1 ‘_ = (t1', q1)’
+  \\ first_x_assum (qspecl_then [‘t1'’, ‘q1’] mp_tac) \\ simp []
+  \\ disch_then (qspecl_then [‘<|v := bs2 ++ env2.v|>’, ‘s1’, ‘[x]’] mp_tac)
+  \\ simp [] \\ rpt strip_tac
+  \\ reverse (Cases_on ‘q1’) \\ gvs []
+  >- (qexists_tac ‘ck’ \\ simp [evaluate_def, pmatch_ignore_clock])
+  \\ imp_res_tac evaluate_sing \\ gvs []
+  \\ rename1 ‘v_rel w1 w2’
+  \\ drule_then assume_tac (GEN_ALL v_rel_Boolv)
+  \\ Cases_on ‘w2 = Boolv T’ \\ fs []
+  >- (
+    first_x_assum (qspecl_then [‘<|v := bs2 ++ env2.v|>’, ‘s2’, ‘[e2]’] mp_tac)
+    \\ simp [] \\ strip_tac
+    \\ qexists_tac ‘ck + ck'’
+    \\ qpat_assum ‘evaluate _ (s1 with clock := _) _ = _’
+         (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] evaluate_more_clock))
+    \\ simp [] \\ strip_tac
+    \\ simp [evaluate_def, pmatch_ignore_clock])
+  \\ reverse (Cases_on ‘w2 = Boolv F’) \\ fs []
+  >- (qexists_tac ‘ck’ \\ gvs [evaluate_def, pmatch_ignore_clock])
+  \\ ‘can_pmatch_all t1' (MAP FST rows2) v1 = can_pmatch_all s2 (MAP FST rows2) v2’
+    by simp [can_pmatch_all_thm]
+  \\ reverse (Cases_on ‘can_pmatch_all s2 (MAP FST rows2) v2’)
+  \\ fs [MAP_FST_remove_ticks_pes]
+  >- (qexists_tac ‘ck’ \\ gvs [evaluate_def, pmatch_ignore_clock])
+  \\ first_x_assum (qspecl_then [‘env2’,‘s2’,‘v2’,‘rows2’,‘err2’] mp_tac)
+  \\ simp [] \\ strip_tac
+  \\ qexists_tac ‘ck + ck'’
+  \\ qpat_assum ‘evaluate _ (s1 with clock := _) _ = _’
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] evaluate_more_clock))
+  \\ simp [] \\ strip_tac
+  \\ simp [evaluate_def, pmatch_ignore_clock]
+QED
+
 Resume evaluate_remove_ticks[dec]:
   qpat_x_assum ‘evaluate_dec _ _ = _’ mp_tac
   \\ simp [Once evaluate_def]
@@ -866,7 +1056,9 @@ Resume evaluate_remove_ticks[dec]:
   \\ disch_then (qspecl_then [‘<|v := []|>’, ‘s1’, ‘[x]’] mp_tac)
   \\ simp [env_rel_def]
   \\ rpt strip_tac \\ qexists_tac ‘ck’ \\ simp [evaluate_def]
-  \\ Cases_on ‘q1’ \\ gvs []
+  \\ Cases_on ‘stop_exits (t1',q1)’ \\ rename1 ‘_ = (t4, q4)’
+  \\ drule_all stop_exits_related \\ strip_tac
+  \\ Cases_on ‘q4’ \\ gvs []
   \\ imp_res_tac evaluate_sing \\ gvs []
   \\ rename1 ‘v_rel a1 b1’
   \\ drule v_rel_Unitv \\ rw [] \\ gvs []
@@ -904,7 +1096,7 @@ Theorem remove_ticks_decs_eval_sim:
   eval_sim ffi pe (remove_ticks_decs ds) ds ic2 ic1 (λds1 ds2. ds1 = remove_ticks_decs ds2) T
 Proof
   rw [eval_sim_def]
-  \\ drule (CONJUNCT2 (CONJUNCT2 evaluate_remove_ticks))
+  \\ drule (cj 4 evaluate_remove_ticks)
   \\ disch_then (qspecl_then [‘initial_state ffi k ic1 pe’, ‘ds’] mp_tac)
   \\ impl_tac
   >- simp [remove_ticks_decs_def, remove_ticks_exps_MAP, state_rel_def,
@@ -930,8 +1122,8 @@ QED
 Theorem remove_ticks_set_globals:
   (∀e. set_globals (remove_ticks_exp e) = set_globals e) ∧
   (∀es. elist_globals (remove_ticks_exps es) = elist_globals es) ∧
-  (∀pes. elist_globals (MAP SND (remove_ticks_pes pes)) =
-         elist_globals (MAP SND pes)) ∧
+  (∀pes. elist_globals (row_exps (remove_ticks_pes pes)) =
+         elist_globals (row_exps pes)) ∧
   (∀fs. elist_globals (MAP (SND o SND) (remove_ticks_funs fs)) =
         elist_globals (MAP (SND o SND) fs))
 Proof
@@ -941,12 +1133,29 @@ QED
 Theorem remove_ticks_esgc_free:
   (∀e. esgc_free (remove_ticks_exp e) ⇔ esgc_free e) ∧
   (∀es. EVERY esgc_free (remove_ticks_exps es) ⇔ EVERY esgc_free es) ∧
-  (∀pes. EVERY esgc_free (MAP SND (remove_ticks_pes pes)) ⇔
-         EVERY esgc_free (MAP SND pes)) ∧
+  (∀pes. EVERY esgc_free (row_exps (remove_ticks_pes pes)) ⇔
+         EVERY esgc_free (row_exps pes)) ∧
   (∀fs:(varN # varN # exp) list. T)
 Proof
   ho_match_mp_tac remove_ticks_exp_ind
   \\ rw [remove_ticks_exp_def, remove_ticks_set_globals]
+QED
+
+Theorem remove_ticks_no_exit:
+  (∀e. no_exit (remove_ticks_exp e) ⇔ no_exit e) ∧
+  (∀es. EVERY no_exit (remove_ticks_exps es) ⇔ EVERY no_exit es) ∧
+  (∀pes. EVERY no_exit (row_exps (remove_ticks_pes pes)) ⇔
+         EVERY no_exit (row_exps pes)) ∧
+  (∀fs. EVERY no_exit (MAP (SND o SND) (remove_ticks_funs fs)) ⇔
+        EVERY no_exit (MAP (SND o SND) fs))
+Proof
+  ho_match_mp_tac remove_ticks_exp_ind \\ rw [remove_ticks_exp_def]
+QED
+
+Theorem remove_ticks_decs_no_exit:
+  EVERY no_exit (remove_ticks_decs ds) ⇔ EVERY no_exit ds
+Proof
+  simp [remove_ticks_decs_def, remove_ticks_no_exit]
 QED
 
 Theorem remove_ticks_decs_esgc_free:

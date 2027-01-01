@@ -789,7 +789,7 @@ Theorem EvalM_otherwise:
      ((a1 ==> EvalM ro env st exp1 (MONAD a b x1) H) /\
      (!st i. a2 st ==> EvalM ro (write n i env) st exp2 (MONAD a b x2) H)) ==>
      (a1 /\ !st'. (CONTAINER(SND(x1 st) = st') ==> a2 st')) ==>
-     EvalM ro env st (Handle exp1 [(Pvar n,exp2)])
+     EvalM ro env st (Handle exp1 [(Pvar n,NONE,exp2)])
        (MONAD a b (x1 otherwise x2)) ^H
 Proof
   simp [EvalM_def, EvalM_def, evaluate_def] \\ rpt strip_tac
@@ -929,7 +929,7 @@ QED
 Theorem EvalM_PMATCH_NIL:
    !H b x xv a.
       Eval env x (a xv) ==>
-      pmatch_all_no_type_error env.c a ([]:(pat # exp) list) /\
+      pmatch_all_no_type_error env.c a ([]:(pat # exp option # exp) list) /\
       (CONTAINER F ==>
        EvalM ro env st (Mat x []) (b (PMATCH xv [])) ^H)
 Proof
@@ -947,10 +947,10 @@ Theorem EvalM_PMATCH:
         EvalPatBind env a pt pat vars env2 ∧ pt2 vars ⇒
         EvalM ro env2 st e (b (res vars)) H) ⇒
       pmatch_all_no_type_error env.c a ys ⇒
-      pmatch_all_no_type_error env.c a ((pt,e)::ys) /\
+      pmatch_all_no_type_error env.c a ((pt,NONE,e)::ys) /\
       ((∀vars. PMATCH_ROW_COND pat (K T) xv vars ⇒ pt2 vars) ∧
        ((∀vars. ¬PMATCH_ROW_COND pat (K T) xv vars) ⇒ pt1 xv) ⇒
-       EvalM ro env st (Mat x ((pt,e)::ys))
+       EvalM ro env st (Mat x ((pt,NONE,e)::ys))
          (b (PMATCH xv ((PMATCH_ROW pat (K T) res)::yrs))) ^H)
 Proof
   rpt gen_tac \\ rewrite_tac [AND_IMP_INTRO] \\ strip_tac
@@ -1142,7 +1142,7 @@ Theorem EvalM_handle:
     ==>
       EvalM ro env st
         (Handle exp1 [(Pcon (SOME cons_name)
-                            (MAP (\x. Pvar x) bind_names),exp2)])
+                            (MAP (\x. Pvar x) bind_names),NONE,exp2)])
         (MONAD a EXN_TYPE (handle_fun x1 x2)) H
 Proof
   rw [EvalM_def]
@@ -2126,7 +2126,7 @@ Theorem EvalM_R_Marray_sub_handle:
      Eval env nexp (NUM n) ==>
      Eval env rexp (EXC_TYPE e) ==>
      EvalM ro env st (Handle (App Asub [App Opderef [Var (Short vname)]; nexp])
-                [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+                [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
      ((MONAD TYPE EXC_TYPE) (Marray_sub get_arr e n))
      ((λrefs. RARRAY_REL TYPE loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -2305,7 +2305,7 @@ Theorem EvalM_R_Marray_update_handle:
    Eval env rexp (EXC_TYPE e) ==>
    Eval env xexp (TYPE x) ==>
    EvalM ro env st (Handle (App Aupdate [App Opderef [Var (Short vname)]; nexp; xexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD UNIT_TYPE EXC_TYPE) (Marray_update get_arr set_arr e n x))
    ((λrefs. RARRAY_REL TYPE loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -2600,7 +2600,7 @@ Theorem EvalM_F_Marray_sub_handle:
    Eval env nexp (NUM n) ==>
    Eval env rexp (EXC_TYPE e) ==>
    EvalM ro env st (Handle (App Asub [Var (Short vname); nexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD TYPE EXC_TYPE) (Marray_sub get_arr e n))
    ((λrefs. ARRAY_REL TYPE loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -2751,7 +2751,7 @@ Theorem EvalM_F_Marray_update_handle:
    Eval env rexp (EXC_TYPE e) ==>
    Eval env xexp (TYPE x) ==>
    EvalM ro env st (Handle (App Aupdate [Var (Short vname); nexp; xexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD UNIT_TYPE EXC_TYPE) (Marray_update get_arr set_arr e n x))
    ((λrefs. ARRAY_REL TYPE loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -2935,7 +2935,7 @@ Theorem EvalM_B_Marray_sub_handle:
    Eval env nexp (NUM n) ==>
    Eval env rexp (EXC_TYPE e) ==>
    EvalM ro env st (Handle (App Aw8sub [Var (Short vname); nexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD WORD EXC_TYPE) (Marray_sub get_arr e n))
    ((λrefs. W8ARRAY loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -3073,7 +3073,7 @@ Theorem EvalM_B_Marray_update_handle:
    Eval env rexp (EXC_TYPE e) ==>
    Eval env xexp (WORD x) ==>
    EvalM ro env st (Handle (App Aw8update [Var (Short vname); nexp; xexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD UNIT_TYPE EXC_TYPE) (Marray_update get_arr set_arr e n x))
    ((λrefs. W8ARRAY loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -3276,7 +3276,7 @@ Theorem EvalM_RB_Marray_sub_handle:
    Eval env nexp (NUM n) ==>
    Eval env rexp (EXC_TYPE e) ==>
    EvalM ro env st (Handle (App Aw8sub [App Opderef [Var (Short vname)]; nexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD WORD EXC_TYPE) (Marray_sub get_arr e n))
    ((λrefs. RW8ARRAY loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -3386,7 +3386,7 @@ Theorem EvalM_RB_Marray_update_handle:
    Eval env rexp (EXC_TYPE e) ==>
    Eval env xexp (WORD x) ==>
    EvalM ro env st (Handle (App Aw8update [App Opderef [Var (Short vname)]; nexp; xexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD UNIT_TYPE EXC_TYPE) (Marray_update get_arr set_arr e n x))
    ((λrefs. RW8ARRAY loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -3604,7 +3604,7 @@ Theorem EvalM_BITS_Marray_sub_handle:
    Eval env nexp (NUM n) ==>
    Eval env rexp (EXC_TYPE e) ==>
    EvalM ro env st (Handle (App Aw8subBit [Var (Short vname); nexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD BOOL EXC_TYPE) (Marray_sub get_arr e n))
    ((λrefs. BITARRAY loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -3740,7 +3740,7 @@ Theorem EvalM_BITS_Marray_update_handle:
    Eval env rexp (EXC_TYPE e) ==>
    Eval env xexp (BOOL x) ==>
    EvalM ro env st (Handle (App Aw8updateBit [Var (Short vname); nexp; xexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD UNIT_TYPE EXC_TYPE) (Marray_update get_arr set_arr e n x))
    ((λrefs. BITARRAY loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -3884,7 +3884,7 @@ Theorem EvalM_RBITS_Marray_sub_handle:
    Eval env nexp (NUM n) ==>
    Eval env rexp (EXC_TYPE e) ==>
    EvalM ro env st (Handle (App Aw8subBit [App Opderef [Var (Short vname)]; nexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD BOOL EXC_TYPE) (Marray_sub get_arr e n))
    ((λrefs. RBITARRAY loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -4004,7 +4004,7 @@ Theorem EvalM_RBITS_Marray_update_handle:
    Eval env xexp (BOOL x) ==>
    EvalM ro env st
      (Handle (App Aw8updateBit [App Opderef [Var (Short vname)]; nexp; xexp])
-              [(Pcon (SOME (Short(«Subscript»))) [], Raise rexp)])
+              [(Pcon (SOME (Short(«Subscript»))) [], NONE, Raise rexp)])
    ((MONAD UNIT_TYPE EXC_TYPE) (Marray_update get_arr set_arr e n x))
    ((λrefs. RBITARRAY loc (get_arr refs) * H refs),p:'ffi ffi_proj)
 Proof
@@ -4344,7 +4344,7 @@ QED
 Definition handle_mult_def:
   handle_mult [] exp1 ename = exp1 /\
   handle_mult (_:string list) exp1 ename =
-    Handle exp1 [(Pvar «e»,(Con (SOME (Short ename)) [Var (Short «e»)]))]
+    Handle exp1 [(Pvar «e»,NONE,(Con (SOME (Short ename)) [Var (Short «e»)]))]
 End
 
 Theorem evaluate_handle_mult_Rval[local]:
@@ -4375,7 +4375,7 @@ val EVERY_CONJ_1 = GSYM EVERY_CONJ |> SPEC_ALL |> EQ_IMP_RULE
 
 Definition handle_all_def:
   handle_all exp ename =
-    Handle exp [(Pvar «e»,(Con (SOME (Short ename)) [Var (Short «e»)]))]
+    Handle exp [(Pvar «e»,NONE,(Con (SOME (Short ename)) [Var (Short «e»)]))]
 End
 
 Theorem evaluate_handle_all_Rval[local]:

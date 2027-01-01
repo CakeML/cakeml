@@ -62,6 +62,9 @@ changing the instance: a generic simulation theorem.
 Definitions shared by the semantics of Malloc and Free in stackLang,
 labLang and the target machine semantics.
 
+[raisedScript.sml](raisedScript.sml):
+Payloads for Rraise in the semantics of languages with join points.
+
 [stackPropsScript.sml](stackPropsScript.sml):
 Properties about stackLang and its semantics
 

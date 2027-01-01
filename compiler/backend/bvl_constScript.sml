@@ -327,7 +327,11 @@ Definition compile_def:
      | SOME NONE => [Force loc v]
      | SOME (SOME (Var i)) => [Force loc (v + i)]
      | SOME (SOME x) => [Force loc v]) /\
-  (compile env [Call t dest xs] = [Call t dest (compile env xs)])
+  (compile env [Call t dest xs] = [Call t dest (compile env xs)]) /\
+  (compile env [Join n x1 x2] =
+     [Join n (HD (compile (REPLICATE n NONE ++ env) [x1]))
+             (HD (compile env [x2]))]) /\
+  (compile env [Exit n xs] = [Exit n (compile env xs)])
 End
 
 Definition compile_sing_def:
@@ -361,6 +365,10 @@ Definition compile_sing_def:
      | SOME (SOME (Var i)) => Force loc (v + i)
      | SOME (SOME x) => Force loc v) ∧
   (compile_sing env (Call t dest xs) = Call t dest (compile_list env xs)) ∧
+  (compile_sing env (Join n x1 x2) =
+     Join n (compile_sing (REPLICATE n NONE ++ env) x1)
+            (compile_sing env x2)) ∧
+  (compile_sing env (Exit n xs) = Exit n (compile_list env xs)) ∧
 
   (compile_list env [] = []) /\
   (compile_list env (x::xs) = compile_sing env x :: compile_list env xs)

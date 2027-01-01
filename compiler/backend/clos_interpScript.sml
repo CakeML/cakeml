@@ -34,6 +34,8 @@ Definition can_interpret_def:
   can_interpret (App _ opt e es) =
     (IS_NONE opt ∧ can_interpret e ∧ can_interpret_list es ∧ LENGTH es = 1) ∧
   can_interpret (Letrec _ _ _ fns e) = F ∧
+  can_interpret (Join _ _ e1 e2) = F ∧
+  can_interpret (Exit _ _ es) = F ∧
   can_interpret_list [] = T ∧
   can_interpret_list (x::xs) = (can_interpret x ∧ can_interpret_list xs)
 End
@@ -70,6 +72,8 @@ Definition check_size_def:
     (let k = check_size (k - 1) e in if k = 0 then 0 else
        check_size_list k es) ∧
   check_size k (Letrec _ _ _ fns e) = k ∧
+  check_size k (Join _ _ e1 e2) = k ∧
+  check_size k (Exit _ _ es) = k ∧
   check_size_list k [] = k ∧
   check_size_list k (x::xs) =
     (let k = check_size k x in if k = 0 then 0 else
@@ -107,6 +111,8 @@ Definition to_constant_def:
   to_constant (Fn _ _ _ _ e) = ConstInt 0 ∧
   to_constant (Call _ _ _ es) = ConstInt 0 ∧
   to_constant (Letrec _ _ _ fns e) = ConstInt 0 ∧
+  to_constant (Join _ _ e1 e2) = ConstInt 0 ∧
+  to_constant (Exit _ _ es) = ConstInt 0 ∧
   to_constant_list [] = ConstCons 0 [] ∧
   to_constant_list (x::xs) = ConstCons 0 [to_constant x; to_constant_list xs]
 Termination

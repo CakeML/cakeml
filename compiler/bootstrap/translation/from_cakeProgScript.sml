@@ -90,6 +90,9 @@ val _ = (length (hyp res) = 0)
 (* source_dce                                                                *)
 (* ------------------------------------------------------------------------- *)
 
+val res = cml_trans (astTheory.every_exp_def
+                     |> PURE_REWRITE_RULE [oneline OPTION_ALL_def]);
+
 val res = cml_auto_trans source_dceTheory.open_free_dec_def;
 
 Theorem IN_FDOM_FLOOKUP[local]:
@@ -118,7 +121,7 @@ Proof
   \\ rpt strip_tac
   \\ once_rewrite_tac [source_dce_free_vars_pre_def]
   \\ rpt strip_tac
-  \\ fs []
+  \\ fs [SF ETA_ss]
 QED
 
 val _ = source_dce_free_vars_pre |> update_precondition;
@@ -313,7 +316,8 @@ val _ = (length (hyp res) = 0)
 val res = cml_trans source_eval_initTheory.rename_def;
 val res = cml_trans source_eval_initTheory.rename_id_def;
 val res = cml_trans source_eval_initTheory.compile_pat_def;
-val res = cml_trans source_eval_initTheory.compile_exp_def;
+val res = cml_trans (source_eval_initTheory.compile_exp_def
+                     |> PURE_REWRITE_RULE [oneline OPTION_MAP_DEF]);
 val res = cml_trans source_eval_initTheory.compile_dec_def;
 val res = cml_trans source_eval_initTheory.init_body_def;
 val res = cml_trans source_eval_initTheory.eval_fail_def;
@@ -334,15 +338,28 @@ val _ = (length (hyp res) = 0)
 (* ------------------------------------------------------------------------- *)
 
 val _ = cml_trans flatLangTheory.SmartIf_PMATCH
-val _ = cml_trans pattern_compTheory.is_True_def
-val _ = cml_trans pattern_compTheory.is_Any_def
-val _ = cml_trans pattern_compTheory.take_until_Any_def
-val _ = cml_auto_trans pattern_compTheory.comp_def
 
 val res = cml_auto_trans flat_patternTheory.enc_num_to_name_def;
 
 val res = cml_trans (flat_patternTheory.sum_string_ords_def |> RW [GSYM sub_check_def]);
 val res = cml_trans flat_patternTheory.dec_name_to_num_def;
+
+val res = cml_trans flatLangTheory.pat_bindings_def;
+
+val flat_pattern_joins_exp_pre_def =
+  cml_auto_trans_pre "flat_pattern_joins_exp_pre"
+    (flat_patternTheory.joins_exp_def |> RW [GSYM sub_check_def]);
+
+Theorem flat_pattern_joins_exp_pre[local]:
+  ∀t late fail m rows x. flat_pattern_joins_exp_pre t late fail m rows x
+Proof
+  ho_match_mp_tac flat_patternTheory.joins_exp_ind
+  \\ rpt strip_tac
+  \\ once_rewrite_tac [flat_pattern_joins_exp_pre_def]
+  \\ gvs [FORALL_PROD, sub_check_def]
+QED
+
+val _ = flat_pattern_joins_exp_pre |> update_precondition;
 
 val res = cml_auto_trans flat_patternTheory.compile_dec_def;
 

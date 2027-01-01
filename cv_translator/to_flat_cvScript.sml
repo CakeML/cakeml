@@ -54,7 +54,9 @@ Definition no_Open_alt_def:
   no_Open_list [] = T ∧
   no_Open_list (e::es) = (no_Open_alt e ∧ no_Open_list es) ∧
   no_Open_pes [] = T ∧
-  no_Open_pes ((p,e)::pes) = (no_Open_alt e ∧ no_Open_pes pes) ∧
+  no_Open_pes ((p,g,e)::pes) =
+    ((case g of NONE => T | SOME ge => no_Open_alt ge) ∧
+     no_Open_alt e ∧ no_Open_pes pes) ∧
   no_Open_funs [] = T ∧
   no_Open_funs ((f,x,e)::funs) = (no_Open_alt e ∧ no_Open_funs funs)
 Termination
@@ -62,7 +64,8 @@ Termination
                            | INL e => exp_size e
                            | INR (INL es) => list_size exp_size es
                            | INR (INR (INL pes)) =>
-                               list_size (pair_size pat_size exp_size) pes
+                               list_size (pair_size pat_size
+                                 (pair_size (option_size exp_size) exp_size)) pes
                            | INR (INR (INR funs)) =>
                                list_size (pair_size mlstring_size
                                  (pair_size mlstring_size exp_size)) funs)’
@@ -71,13 +74,14 @@ End
 Theorem no_Open_alt_thm:
   (∀e. no_Open_alt e = no_Open e) ∧
   (∀es. no_Open_list es = EVERY no_Open es) ∧
-  (∀pes. no_Open_pes pes = EVERY (λ(p,e). no_Open e) pes) ∧
+  (∀pes. no_Open_pes pes = EVERY (λ(p,g,e). OPTION_ALL no_Open g ∧ no_Open e) pes) ∧
   (∀funs. no_Open_funs funs = EVERY (λ(f,x,e). no_Open e) funs)
 Proof
   ‘no_Open = every_exp (λx. ¬is_Open x)’
     by simp [FUN_EQ_THM, source_dceTheory.no_Open_def]
   \\ ho_match_mp_tac no_Open_alt_ind
-  \\ rw [no_Open_alt_def, source_dceTheory.is_Open_def, SF ETA_ss]
+  \\ rw [no_Open_alt_def, source_dceTheory.is_Open_def, SF ETA_ss, CONJ_ASSOC]
+  \\ Cases_on ‘g’ \\ gvs []
 QED
 
 val pre = cv_auto_trans_pre "" (no_Open_alt_def |> measure_args [0,0,0,0]);
@@ -172,9 +176,13 @@ Definition free_vars_alt_def:
   free_vars_alt_list locals acc (e::es) =
     free_vars_alt_list locals (free_vars_alt locals acc e) es ∧
   free_vars_alt_pes locals acc [] = acc ∧
-  free_vars_alt_pes locals acc ((p,e)::pes) =
+  free_vars_alt_pes locals acc ((p,NONE,e)::pes) =
     free_vars_alt_pes locals
       (free_vars_alt (pat_bindings p ++ locals) acc e) pes ∧
+  free_vars_alt_pes locals acc ((p,SOME g,e)::pes) =
+    (let locals1 = pat_bindings p ++ locals in
+       free_vars_alt_pes locals
+         (free_vars_alt locals1 (free_vars_alt locals1 acc g) e) pes) ∧
   free_vars_alt_funs locals acc [] = acc ∧
   free_vars_alt_funs locals acc ((f,x,e)::funs) =
     free_vars_alt_funs locals (free_vars_alt (x::locals) acc e) funs
@@ -183,7 +191,8 @@ Termination
                            | INL (_,_,e) => exp_size e
                            | INR (INL (_,_,es)) => list_size exp_size es
                            | INR (INR (INL (_,_,pes))) =>
-                               list_size (pair_size pat_size exp_size) pes
+                               list_size (pair_size pat_size
+                                 (pair_size (option_size exp_size) exp_size)) pes
                            | INR (INR (INR (_,_,funs))) =>
                                list_size (pair_size mlstring_size
                                  (pair_size mlstring_size exp_size)) funs)’
@@ -281,7 +290,8 @@ End
 
 Definition pes_pats_def:
   pes_pats [] = [] ∧
-  pes_pats ((p,e:ast$exp)::pes) = p :: pes_pats pes
+  pes_pats ((p,NONE:ast$exp option,e:ast$exp)::pes) = p :: pes_pats pes ∧
+  pes_pats ((p,SOME g,e)::pes) = p :: p :: pes_pats pes
 End
 
 Theorem lift_consts_list_thms[local]:
@@ -289,11 +299,14 @@ Theorem lift_consts_list_thms[local]:
   (∀kvs m. fupdate_pairs m kvs = m |++ kvs) ∧
   (∀funs. fun_params funs = MAP (FST o SND) funs) ∧
   (∀funs. fun_heads funs = MAP (λ(f,x,e). (f,x)) funs) ∧
-  (∀pes. pes_pats pes = MAP FST pes)
+  (∀pes. pes_pats pes = MAP FST (flatten_rows pes))
 Proof
   rpt conj_tac \\ Induct
   \\ simp [every_tree_value_def, fupdate_pairs_def, fun_params_def,
-           fun_heads_def, pes_pats_def, FUPDATE_LIST_THM, FORALL_PROD]
+           fun_heads_def, pes_pats_def, FUPDATE_LIST_THM, FORALL_PROD,
+           source_lift_constsTheory.flatten_rows_def]
+  \\ rpt gen_tac \\ rename1 ‘(p,g,e)’ \\ Cases_on ‘g’
+  \\ simp [pes_pats_def, source_lift_constsTheory.flatten_rows_def]
 QED
 
 (* lift_exp calls lower_exp on the same tree. Inlining lift_exp at each call
@@ -411,13 +424,13 @@ Definition lower_alt_def:
   (lower_alt mode bound ren st (Lift (Mat e pes) fvs value (a::bs)) =
      let (e,st) = lift_finish (lift_now mode bound a)
                     (lower_alt (pick_mode mode bound a) bound ren st a) in
-     let (pes,st) = pes_alt mode bound ren st (pes_pats pes) bs in
-       (Mat e pes,st)) ∧
+     let (rows,st) = pes_alt mode bound ren st (pes_pats pes) bs in
+       (Mat e (unflatten_rows pes rows),st)) ∧
   (lower_alt mode bound ren st (Lift (Handle e pes) fvs value (a::bs)) =
      let (e,st) = lift_finish (lift_now mode bound a)
                     (lower_alt (pick_mode mode bound a) bound ren st a) in
-     let (pes,st) = pes_alt mode bound ren st (pes_pats pes) bs in
-       (Handle e pes,st)) ∧
+     let (rows,st) = pes_alt mode bound ren st (pes_pats pes) bs in
+       (Handle e (unflatten_rows pes rows),st)) ∧
   (lower_alt mode bound ren st (Lift e fvs value children) = (e,st)) ∧
   (lifts_alt mode bound ren st [] = ([],st)) ∧
   (lifts_alt mode bound ren st (a::bs) =
@@ -484,7 +497,42 @@ val _ = cv_trans source_lift_constsTheory.tree_value_def;
 val _ = cv_trans source_lift_constsTheory.is_Fun_def;
 val _ = cv_trans every_tree_value_def;
 
-val pre = cv_trans_pre "" (source_lift_constsTheory.annotate_exp_def
+(* annotate_pes on flattened rows, without building the flattened rows *)
+Definition annotate_rows_def:
+  annotate_rows t pes = annotate_pes t (flatten_rows pes)
+End
+
+Theorem annotate_rows_eq[local]:
+  annotate_rows t [] = ([],0,str_empty) ∧
+  annotate_rows t ((p,NONE,e)::pes) =
+    (let (a,n,fvs) = annotate_exp t e in
+     let fvs' = delete_all (pat_bindings p) fvs in
+     let (bs,n',fvs1) = annotate_rows t pes in
+       (a::bs,MAX (bump_pat n p) n',FUNION fvs' fvs1)) ∧
+  annotate_rows t ((p,SOME g,e)::pes) =
+    (let names = pat_bindings p in
+     let (a,n,fvs) = annotate_exp t g in
+     let (a2,n2,fvs2) = annotate_exp t e in
+     let (bs,n3,fvs3) = annotate_rows t pes in
+       (a::a2::bs,MAX (bump_pat n p) (MAX (bump_pat n2 p) n3),
+        FUNION (delete_all names fvs) (FUNION (delete_all names fvs2) fvs3)))
+Proof
+  simp [annotate_rows_def, source_lift_constsTheory.flatten_rows_def,
+        source_lift_constsTheory.annotate_exp_def]
+  \\ rpt (pairarg_tac \\ gvs [])
+QED
+
+val annotate_eqs =
+  let
+    val thms = source_lift_constsTheory.annotate_exp_def |> CONJUNCTS
+                 |> map (REWRITE_RULE [GSYM annotate_rows_def])
+    fun is_pes th = th |> concl |> strip_forall |> snd |> lhs |> strip_comb
+                       |> fst |> same_const “annotate_pes”
+  in
+    LIST_CONJ (filter (not o is_pes) thms @ CONJUNCTS annotate_rows_eq)
+  end;
+
+val pre = cv_trans_pre "" (annotate_eqs
                             |> PURE_REWRITE_RULE [GSYM lift_consts_list_thms,
                                                   GSYM fun_names_thm]
                             |> measure_args [1,1,1,1]);
@@ -492,11 +540,34 @@ val pre = cv_trans_pre "" (source_lift_constsTheory.annotate_exp_def
 Theorem source_lift_consts_annotate_exp_pre[cv_pre]:
   (∀t v. source_lift_consts_annotate_exp_pre t v) ∧
   (∀t v. source_lift_consts_annotate_exps_pre t v) ∧
-  (∀t v. source_lift_consts_annotate_pes_pre t v) ∧
+  (∀t v. annotate_rows_pre t v) ∧
   (∀t v. source_lift_consts_annotate_funs_pre t v)
 Proof
-  ho_match_mp_tac source_lift_constsTheory.annotate_exp_ind
-  \\ rw [] \\ rw [Once pre] \\ gvs [fun_names_thm]
+  qsuff_tac
+    ‘(∀t v. source_lift_consts_annotate_exp_pre t v) ∧
+     (∀t v. source_lift_consts_annotate_exps_pre t v) ∧
+     (∀t rows v. rows = flatten_rows v ⇒ annotate_rows_pre t v) ∧
+     (∀t v. source_lift_consts_annotate_funs_pre t v)’ >- simp []
+  \\ ho_match_mp_tac source_lift_constsTheory.annotate_exp_ind
+  \\ rpt strip_tac
+  >~ [‘(p,e)::rows = flatten_rows pes’]
+  >- (
+    namedCases_on ‘pes’ ["","row pes1"]
+    \\ gvs [source_lift_constsTheory.flatten_rows_def]
+    \\ PairCases_on ‘row’ \\ Cases_on ‘row1’
+    \\ gvs [source_lift_constsTheory.flatten_rows_def]
+    \\ namedCases_on ‘annotate_exp t e’ ["a n fvs"] \\ gvs []
+    >- (simp [Once pre] \\ gvs [])
+    \\ first_x_assum $ qspec_then ‘(p,NONE,row2)::pes1’ mp_tac
+    \\ simp [source_lift_constsTheory.flatten_rows_def]
+    \\ simp [Once pre] \\ strip_tac
+    \\ simp [Once pre] \\ gvs [])
+  >~ [‘[] = flatten_rows pes’]
+  >- (
+    namedCases_on ‘pes’ ["","row pes1"] >- simp [Once pre]
+    \\ PairCases_on ‘row’ \\ Cases_on ‘row1’
+    \\ gvs [source_lift_constsTheory.flatten_rows_def])
+  \\ rw [Once pre] \\ gvs [fun_names_thm]
 QED
 
 Theorem is_trivial_alt[local]:
@@ -533,6 +604,7 @@ val _ = cv_trans (fupdate_pairs_def
 val _ = cv_trans fun_params_def;
 val _ = cv_trans fun_heads_def;
 val _ = cv_trans pes_pats_def;
+val _ = cv_auto_trans source_lift_constsTheory.unflatten_rows_def;
 val _ = cv_trans lift_now_def;
 val _ = cv_trans pick_mode_def;
 val _ = cv_trans lift_finish_def;
@@ -586,6 +658,8 @@ Definition sei_compile_pat_alt_def:
   sei_compile_pat_alt (Pref p) = Pref (sei_compile_pat_alt p) ∧
   sei_compile_pat_alt (Pas p n) =
     Pas (sei_compile_pat_alt p) (source_eval_init$rename n) ∧
+  sei_compile_pat_alt (Por p1 p2) =
+    Por (sei_compile_pat_alt p1) (sei_compile_pat_alt p2) ∧
   sei_compile_pat_alt (Ptannot p t) = Ptannot (sei_compile_pat_alt p) t ∧
   sei_compile_pats_alt [] = [] ∧
   sei_compile_pats_alt (p::ps) =
@@ -668,8 +742,12 @@ Definition sei_compile_exp_alt_def:
   sei_compile_exps_alt (e::es) =
     sei_compile_exp_alt e :: sei_compile_exps_alt es ∧
   sei_compile_pes_alt [] = [] ∧
-  sei_compile_pes_alt ((p,e)::pes) =
-    (source_eval_init$compile_pat p, sei_compile_exp_alt e) ::
+  sei_compile_pes_alt ((p,NONE,e)::pes) =
+    (source_eval_init$compile_pat p, NONE, sei_compile_exp_alt e) ::
+    sei_compile_pes_alt pes ∧
+  sei_compile_pes_alt ((p,SOME g,e)::pes) =
+    (source_eval_init$compile_pat p, SOME (sei_compile_exp_alt g),
+     sei_compile_exp_alt e) ::
     sei_compile_pes_alt pes ∧
   sei_compile_funs_alt [] = [] ∧
   sei_compile_funs_alt ((f,x,e)::funs) =
@@ -680,7 +758,8 @@ Termination
                            | INL e => exp_size e
                            | INR (INL es) => list_size exp_size es
                            | INR (INR (INL pes)) =>
-                               list_size (pair_size pat_size exp_size) pes
+                               list_size (pair_size pat_size
+                                 (pair_size (option_size exp_size) exp_size)) pes
                            | INR (INR (INR funs)) =>
                                list_size (pair_size mlstring_size
                                  (pair_size mlstring_size exp_size)) funs)’
@@ -690,8 +769,9 @@ Theorem sei_compile_exp_alt_thm:
   (∀e. sei_compile_exp_alt e = source_eval_init$compile_exp e) ∧
   (∀es. sei_compile_exps_alt es = MAP source_eval_init$compile_exp es) ∧
   (∀pes. sei_compile_pes_alt pes =
-         MAP (λ(p,e). (source_eval_init$compile_pat p,
-                       source_eval_init$compile_exp e)) pes) ∧
+         MAP (λ(p,g,e). (source_eval_init$compile_pat p,
+                         OPTION_MAP source_eval_init$compile_exp g,
+                         source_eval_init$compile_exp e)) pes) ∧
   (∀funs. sei_compile_funs_alt funs =
           MAP (λ(f,x,e). (source_eval_init$rename f, source_eval_init$rename x,
                           source_eval_init$compile_exp e)) funs)
@@ -769,6 +849,8 @@ Definition compile_pat_alt_def:
       (compile_pats_alt env ps)) ∧
   (compile_pat_alt env (Pref p) = Pref (compile_pat_alt env p)) ∧
   (compile_pat_alt env (Pas p i) = Pas (compile_pat_alt env p) i) ∧
+  (compile_pat_alt env (Por p1 p2) =
+     Por (compile_pat_alt env p1) (compile_pat_alt env p2)) ∧
   (compile_pat_alt env (Ptannot p t) = compile_pat_alt env p) ∧
   (compile_pats_alt env [] = []) ∧
   (compile_pats_alt env (p::ps) = compile_pat_alt env p::compile_pats_alt env ps)
@@ -869,6 +951,8 @@ Definition compile_pat_bindings_clocked_def:
         flatLang$Let t (SOME nm) (App t (El j) [x]) exp) exp2 j_nms_used in
     let spt2 = if NULL j_nms_used then spt else insert k () spt in
     (spt2, exp3)) /\
+  compile_pat_bindings_clocked (SUC ck) t i ((Por _ _, _, _) :: m) exp =
+    compile_pat_bindings_clocked ck t i m exp /\
   compile_pat_bindings_clocked (SUC ck) t i ((Pas p v, k, x) :: m) exp = (
     let nm = enc_num_to_name (i + 1) in
     let (spt, exp2) = compile_pat_bindings_clocked ck t (i + 2)
@@ -932,6 +1016,7 @@ Definition pat_size_alt_def:
            c + pat_sizes_alt ps) ∧
   pat_size_alt (Pas p s) = 1 + (pat_size_alt p + mlstring_size s) ∧
   pat_size_alt (Pref p) = 1 + pat_size_alt p ∧
+  pat_size_alt (Por p1 p2) = 1 + (pat_size_alt p1 + pat_size_alt p2) ∧
   pat_sizes_alt [] = 0 ∧
   pat_sizes_alt (p::ps) = 1 + (pat_size_alt p + pat_sizes_alt ps)
 End
@@ -949,101 +1034,136 @@ val _ = cv_trans $ GSYM $ cj 1 pat_size_alt_thm;
 
 val _ = cv_auto_trans compile_pat_bindings_clocked_eq
 
-Definition naive_pattern_match_clocked_def:
-  naive_pattern_match_clocked 0 t xs = Bool t T /\
-  naive_pattern_match_clocked (SUC ck) t [] = Bool t T /\
-  naive_pattern_match_clocked (SUC ck) t ((flatLang$Pany, _) :: mats) = naive_pattern_match_clocked ck t mats
-  /\
-  naive_pattern_match_clocked (SUC ck) t ((Pvar _, _) :: mats) = naive_pattern_match_clocked ck t mats /\
-  naive_pattern_match_clocked (SUC ck) t ((Plit l, v) :: mats) = SmartIf t
-    (App t (Src Equality) [v; Lit t l]) (naive_pattern_match_clocked ck t mats) (Bool t F) /\
-  naive_pattern_match_clocked (SUC ck) t ((Pcon NONE ps, v) :: mats) =
-    naive_pattern_match_clocked ck t (MAPi (\i p. (p, App t (El i) [v])) ps ++ mats) /\
-  naive_pattern_match_clocked (SUC ck) t ((Pas p i, v) :: mats) =
-    naive_pattern_match_clocked ck t ((p, v) :: mats) /\
-  naive_pattern_match_clocked (SUC ck) t ((Pcon (SOME stmp) ps, v) :: mats) =
-    SmartIf t (App t (TagLenEq (encode_ctor_tag (FST stmp) (OPTION_MAP FST (SND stmp))) (LENGTH ps)) [v])
-      (naive_pattern_match_clocked ck t (MAPi (\i p. (p, App t (El i) [v])) ps ++ mats))
-      (Bool t F)
-  /\
-  naive_pattern_match_clocked (SUC ck) t ((Pref p, v) :: mats) =
-    naive_pattern_match_clocked ck t ((p, App t (El 0) [v]) :: mats)
+val _ = cv_auto_trans flat_patternTheory.compile_pat_rhs_def;
+
+(* first-order versions of the uses of MAP in alts *)
+
+Definition map_cons_def:
+  map_cons x [] = [] ∧
+  map_cons x (y::ys) = (x::y) :: map_cons x ys
 End
 
-val pre = cv_auto_trans_pre "" naive_pattern_match_clocked_def
-
-Theorem naive_pattern_match_clocked_pre[cv_pre]:
-  ∀v0 t v. naive_pattern_match_clocked_pre v0 t v
-Proof
-  ho_match_mp_tac naive_pattern_match_clocked_ind >>
-  rw[] >> rw[Once $ fetch "-" "naive_pattern_match_clocked_pre_cases"] >>
-  gvs[MAPi_eq_list_mapi]
-QED
-
-Theorem naive_pattern_match_clocked_thm:
-  ∀ck t xs. SUM (MAP (pat_size o FST) xs) + LENGTH xs ≤ ck ⇒
-  naive_pattern_match_clocked ck t xs = naive_pattern_match t xs
-Proof
-  ho_match_mp_tac naive_pattern_match_clocked_ind >>
-  rw[naive_pattern_match_clocked_def,flat_patternTheory.naive_pattern_match_def] >>
-  (PRED_ASSUM is_imp mp_tac >>
-   impl_tac
-   >- (gvs[list_size_SUM_MAP,SUM_APPEND,
-           LENGTH_enumerate, MAP_enumerate_MAPi, flat_patternTheory.MAPi_eq_MAP,
-           ADD1,o_DEF,MAP_MAP_o]) >>
-   strip_tac >>
-   gvs[] >>
-   metis_tac[FST,SND,PAIR])
-QED
-
-Theorem naive_pattern_matched_clocked_eq:
-  naive_pattern_match t xs = naive_pattern_match_clocked (SUM (MAP (pat_size o FST) xs) + LENGTH xs) t xs
-Proof
-  irule $ GSYM naive_pattern_match_clocked_thm >> rw[]
-QED
-
-val _ = cv_auto_trans naive_pattern_matched_clocked_eq
-
-Definition encode_pat_alt_def:
-  encode_pat_alt (flatLang$Pany) = pattern_semantics$Any /\
-  encode_pat_alt (Plit l) = Lit l /\
-  encode_pat_alt (Pvar _) = Any /\
-  encode_pat_alt (flatLang$Pcon stmp ps) = Cons
-    (case stmp of NONE => NONE
-      | SOME (i, NONE) => SOME (encode_ctor_tag i NONE, NONE)
-      | SOME (i, SOME (ty, ctors)) =>
-          SOME (encode_ctor_tag i (SOME ty),
-            SOME (MAP (\(tag,arity). (encode_ctor_tag tag (SOME ty),arity)) ctors)))
-    (encode_pats_alt ps) /\
-  encode_pat_alt (Pas p v) = encode_pat_alt p /\
-  encode_pat_alt (Pref p) = Ref (encode_pat_alt p) ∧
-  encode_pats_alt [] = [] ∧
-  encode_pats_alt (x::xs) = encode_pat_alt x::encode_pats_alt xs
+Definition map_Pcon_def:
+  map_Pcon stmp [] = [] ∧
+  map_Pcon stmp (ps::pss) = flatLang$Pcon stmp ps :: map_Pcon stmp pss
 End
 
-Theorem encode_pat_alt_thm:
-  (∀p. encode_pat_alt p = encode_pat p) ∧
-  (∀ps. encode_pats_alt ps = MAP encode_pat ps)
+Definition map_Pas_def:
+  map_Pas v [] = [] ∧
+  map_Pas v (p::ps) = flatLang$Pas p v :: map_Pas v ps
+End
+
+Definition map_Pref_def:
+  map_Pref [] = [] ∧
+  map_Pref (p::ps) = flatLang$Pref p :: map_Pref ps
+End
+
+Theorem map_alts_thms[local]:
+  (∀xs. map_cons x xs = MAP (CONS x) xs) ∧
+  (∀xs. map_Pcon stmp xs = MAP (Pcon stmp) xs) ∧
+  (∀xs. map_Pas v xs = MAP (λp. flatLang$Pas p v) xs) ∧
+  (∀xs. map_Pref xs = MAP Pref xs)
 Proof
-  ho_match_mp_tac encode_pat_alt_ind >>
-  rw[encode_pat_alt_def,flat_patternTheory.encode_pat_def]
+  rpt conj_tac \\ Induct
+  \\ simp [map_cons_def, map_Pcon_def, map_Pas_def, map_Pref_def]
 QED
 
-val _ = cv_auto_trans encode_pat_alt_def
+val _ = cv_trans (map_cons_def |> INST_TYPE [alpha |-> “:flatLang$pat”]);
+val _ = cv_trans map_Pcon_def;
+val _ = cv_trans map_Pas_def;
+val _ = cv_trans map_Pref_def;
+val _ = cv_trans (flat_patternTheory.cons_all_def
+                    |> INST_TYPE [alpha |-> “:flatLang$pat”]
+                    |> PURE_REWRITE_RULE [GSYM map_alts_thms]);
+val _ = cv_auto_trans (flat_patternTheory.alts_def
+                         |> PURE_REWRITE_RULE [GSYM map_alts_thms]);
 
-val _ = cv_trans $ GSYM $ cj 1 encode_pat_alt_thm
+(* formulas *)
 
-val _ = cv_trans pattern_exhTheory.mk_refs_def;
-val _ = cv_trans pattern_exhTheory.mk_conses_def;
-val _ = cv_trans pattern_exhTheory.add_head_def;
-val _ = cv_trans pattern_exhTheory.mk_prods_def;
-val _ = cv_trans pattern_exhTheory.expand_def;
+val _ = cv_trans flat_patternTheory.is_TT_def;
+val _ = cv_trans flat_patternTheory.is_FF_def;
+val _ = cv_trans flat_patternTheory.mk_and_def;
+val _ = cv_trans flat_patternTheory.mk_or_def;
+val _ = cv_trans flat_patternTheory.all_same_def;
+val _ = cv_trans flat_patternTheory.mk_tag_def;
+val _ = cv_auto_trans (flat_patternTheory.form_def |> measure_args [1,2]);
+val _ = cv_trans flat_patternTheory.remove_pair_def;
+val _ = cv_auto_trans flat_patternTheory.assume_test_def;
+val _ = cv_auto_trans flat_patternTheory.assume_def;
+val _ = cv_auto_trans flat_patternTheory.cheap_test_def;
+val _ = cv_trans flat_patternTheory.first_test_def;
 
-val _ = cv_auto_trans pattern_exhTheory.exh_rows_eq;
+(* decision trees *)
 
-val _ = cv_auto_trans pattern_compTheory.pat_to_guard_def
+val _ = cv_trans flat_patternTheory.assume_rows_def;
+val _ = cv_trans flat_patternTheory.drop_row_def;
 
-val _ = cv_auto_trans flat_patternTheory.compile_pats_def
+Theorem cv_fuel_less[local]:
+  cv$c2b (cv_lt (cv$Num 0) x) ⇒
+  cv_size (cv_sub x (cv$Num 1)) < cv_size x ∧
+  cv_size (cv_min y (cv_sub x (cv$Num 1))) < cv_size x
+Proof
+  Cases_on ‘x’ \\ Cases_on ‘y’ \\ simp [cv_primTheory.cv_min_def]
+  \\ rw [] \\ pop_assum mp_tac \\ rw [cvTheory.b2c_if]
+QED
+
+val pre = cv_auto_trans_pre_rec "" flat_patternTheory.comp_def
+  (WF_REL_TAC ‘inv_image ($< LEX $<) (λ(fuel,rows). (cv_size fuel,cv_size rows))’
+   \\ rpt strip_tac \\ simp [cv_fuel_less]
+   \\ Cases_on ‘cv_v’ \\ gvs []);
+
+Theorem flat_pattern_comp_pre[cv_pre,local]:
+  ∀fuel v. flat_pattern_comp_pre fuel v
+Proof
+  ho_match_mp_tac flat_patternTheory.comp_ind
+  \\ rpt strip_tac \\ simp [Once pre] \\ rw [] \\ gvs []
+QED
+
+val _ = cv_auto_trans flat_patternTheory.seq_def;
+val _ = cv_trans flat_patternTheory.uses_def;
+
+(* code for decision trees *)
+
+val _ = cv_auto_trans flat_patternTheory.path_exp_def;
+val _ = cv_auto_trans flat_patternTheory.test_exp_def;
+val _ = cv_auto_trans flat_patternTheory.form_exp_def;
+val _ = cv_auto_trans flat_patternTheory.atom_exp_def;
+val _ = cv_auto_trans flat_patternTheory.small_exp_def;
+val _ = cv_auto_trans flat_patternTheory.share_rows_def;
+val _ = cv_auto_trans flat_patternTheory.leaf_exp_def;
+val _ = cv_auto_trans flat_patternTheory.guard_exp_def;
+val _ = cv_auto_trans flat_patternTheory.tree_exp_def;
+val _ = cv_auto_trans flat_patternTheory.joins_exp_def;
+val _ = cv_auto_trans flat_patternTheory.rows_exp_def;
+val _ = cv_auto_trans flat_patternTheory.expand_rows_def;
+val _ = cv_auto_trans flat_patternTheory.late_exp_def;
+val _ = cv_auto_trans flat_patternTheory.split_rows_def;
+val _ = cv_auto_trans flat_patternTheory.split_exp_def;
+val _ = cv_trans (flat_patternTheory.no_ref_def |> measure_args [0,0]);
+val _ = cv_auto_trans flat_patternTheory.guards_ok_def;
+val _ = cv_auto_trans flat_patternTheory.compile_rows_def;
+
+(* conditionals *)
+
+val pre = cv_auto_trans_pre "" flat_patternTheory.cond_uses_def;
+Theorem flat_pattern_cond_uses_pre[cv_pre,local]:
+  ∀v. flat_pattern_cond_uses_pre v
+Proof
+  ho_match_mp_tac flat_patternTheory.cond_uses_ind
+  \\ rpt strip_tac \\ simp [Once pre] \\ rw [] \\ gvs []
+QED
+
+val _ = cv_auto_trans flat_patternTheory.shift_exit_def;
+
+val pre = cv_auto_trans_pre "" flat_patternTheory.push_if_def;
+Theorem flat_pattern_push_if_pre[cv_pre,local]:
+  ∀t v th el. flat_pattern_push_if_pre t v th el
+Proof
+  ho_match_mp_tac flat_patternTheory.push_if_ind
+  \\ rpt strip_tac \\ simp [Once pre] \\ rw [] \\ gvs []
+QED
+
+val _ = cv_auto_trans flat_patternTheory.cond_exp_def;
 
 val _ = cv_trans_rec flat_patternTheory.sum_string_ords_def
   (wf_rel_tac ‘measure $ λ(x,y). cv_size(cv_mlstring_strlen y) - cv_size x’ >>
@@ -1073,8 +1193,8 @@ Definition compile_exp_alt_def:
     let nm = enc_num_to_name k in
     let v = Var_local t nm in
     let r = Raise t v in
-    let exp = compile_pats cfg sgp t k v r ps2 in
-    (k, sgx \/ sgp, Handle t y [(Pvar nm, exp)])) /\
+    let exp = compile_rows cfg sgp t (k + 2) v r ps2 in
+    (k, sgx \/ sgp, Handle t y [(Pvar nm, NONE, exp)])) /\
   (compile_exp_alt cfg (Con t ts xs) =
     let (i, sg, ys) = compile_exp_alts_alt cfg (REVERSE xs) in
     (i, sg, Con t ts (REVERSE ys))) /\
@@ -1091,7 +1211,7 @@ Definition compile_exp_alt_def:
     let nm = enc_num_to_name k in
     let v = Var_local t nm in
     let r = Raise t (Con t (SOME (bind_tag, NONE)) []) in
-    let exp = compile_pats cfg sgp t k v r ps2 in
+    let exp = compile_rows cfg sgp t (k + 2) v r ps2 in
     (k, sgx \/ sgp, Let t (SOME nm) y exp)) /\
   (compile_exp_alt cfg (Let t v x1 x2) =
     let (i, sg1, y1) = compile_exp_alt cfg x1 in
@@ -1109,10 +1229,18 @@ Definition compile_exp_alt_def:
     let (i, sg1, y1) = compile_exp_alt cfg x1 in
     let (j, sg2, y2) = compile_exp_alt cfg x2 in
     let (k, sg3, y3) = compile_exp_alt cfg x3 in
-    (MAX i (MAX j k), sg1 \/ sg2 \/ sg3, SmartIf t y1 y2 y3)) /\
+    let sg = (sg1 \/ sg2 \/ sg3) in
+    (MAX i (MAX j k), sg, cond_exp t sg y1 y2 y3)) /\
   (compile_exp_alt cfg (flatLang$Tick t x) =
     let (i, sg, y) = compile_exp_alt cfg x in
     (i, sg, flatLang$Tick t y)) /\
+  (compile_exp_alt cfg (Join t vs x1 x2) =
+    let (i, sg1, y1) = compile_exp_alt cfg x1 in
+    let (j, sg2, y2) = compile_exp_alt cfg x2 in
+    (MAX i j, sg1 \/ sg2, Join t vs y1 y2)) /\
+  (compile_exp_alt cfg (Exit t n xs) =
+    let (i, sg, ys) = compile_exp_alts_alt cfg xs in
+    (i, sg, Exit t n ys)) /\
   (compile_exp_alt cfg exp = (0, F, exp)) /\
   (compile_exp_alts_alt cfg [] = (0, F, [])) /\
   (compile_exp_alts_alt cfg (x::xs) =
@@ -1123,11 +1251,17 @@ Definition compile_exp_alt_def:
   (compile_letexps_alt cfg ((a,b,c)::xs) =
    (a,b,compile_exp_alt cfg c)::compile_letexps_alt cfg xs) ∧
   (compile_match_alt cfg [] = (0, F, [])) /\
-  (compile_match_alt cfg ((p, x)::ps) =
+  (compile_match_alt cfg ((p, NONE, x)::ps) =
     let (i, sgx, y) = compile_exp_alt cfg x in
     let j = max_dec_name (pat_bindings p) in
     let (k, sgp, ps2) = compile_match_alt cfg ps in
-    (MAX i (MAX j k), sgx \/ sgp, ((p, y) :: ps2)))
+    (MAX i (MAX j k), sgx \/ sgp, ((p, NONE, y) :: ps2))) /\
+  (compile_match_alt cfg ((p, SOME g, x)::ps) =
+    let (h, sgg, g1) = compile_exp_alt cfg g in
+    let (i, sgx, y) = compile_exp_alt cfg x in
+    let j = max_dec_name (pat_bindings p) in
+    let (k, sgp, ps2) = compile_match_alt cfg ps in
+    (MAX h (MAX i (MAX j k)), sgg \/ sgx \/ sgp, ((p, SOME g1, y) :: ps2)))
 End
 
 val pre = cv_auto_trans_pre_rec "" compile_exp_alt_def

@@ -506,7 +506,7 @@ Proof
   TRY(qmatch_goalsub_rename_tac`FST pp` >> PairCases_on`pp`) >> fs[] >>
   TRY(match_mp_tac add_constraints_pre_thm >> fs[]) >>
   every_case_tac >> fs[] >> rw[] >>
-  metis_tac[infer_p_wfs,PAIR]
+  metis_tac[infer_p_wfs,unifyTheory.t_unify_wfs,PAIR]
 QED
 
 val _ = cml_trans (infer_def ``ienv_con_arity``);
@@ -542,7 +542,7 @@ val inter_e_lemma1 = prove(
                | pat => infer_es l ienv pat y) /\
     (infer_pes l ienv pes z1 z2 tt =
        case pes of [] => infer_pes l ienv [] z1 z2 tt
-                | ((x1,x2)::xs) => infer_pes l ienv ((x1,x2)::xs) z1 z2 tt) /\
+                | ((x1,x2,x3)::xs) => infer_pes l ienv ((x1,x2,x3)::xs) z1 z2 tt) /\
     (infer_funs l ienv funs y =
        case funs of [] => infer_funs l ienv [] y
                | ((x1,x2,x3)::xs) => infer_funs l ienv ((x1,x2,x3)::xs) y)``,
@@ -602,11 +602,12 @@ Proof
          imp_res_tac infer_p_wfs >>
          imp_res_tac infer_e_wfs >>
          imp_res_tac unifyTheory.t_unify_wfs >> fs [])
-  THEN1 (fs [bool_case_eq] \\ rveq >> fs [pair_abs_hack] >>
-         rename1 `SND x26` \\ PairCases_on `x26` >> fs [] >>
-         imp_res_tac infer_p_wfs >>
-         imp_res_tac infer_e_wfs >>
-         imp_res_tac unifyTheory.t_unify_wfs >> fs [])
+  \\ rename1 `infer_p _ _ _ _ = (M_success pr, _)` \\ PairCases_on `pr`
+  \\ gvs [AllCaseEqs(), add_constraint_success]
+  \\ imp_res_tac infer_p_wfs
+  \\ imp_res_tac unifyTheory.t_unify_wfs \\ gvs []
+  \\ imp_res_tac infer_e_wfs
+  \\ imp_res_tac unifyTheory.t_unify_wfs \\ gvs []
 QED
 
 (* the joint induction of infer_d and infer_ds_acc, for the translator *)

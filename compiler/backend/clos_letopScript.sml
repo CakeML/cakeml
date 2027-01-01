@@ -51,7 +51,11 @@ Definition let_op_def:
   (let_op [Letrec t loc_opt vs fns x1] =
      let new_fns = MAP (\(num_args, x). (num_args, HD (let_op [x]))) fns in
      [Letrec t loc_opt vs new_fns (HD (let_op [x1]))]) /\
-  (let_op [Fn t loc_opt vs num_args x1] = [Fn t loc_opt vs num_args (HD (let_op [x1]))])
+  (let_op [Fn t loc_opt vs num_args x1] = [Fn t loc_opt vs num_args (HD (let_op [x1]))]) /\
+  (let_op [Join t n x1 x2] =
+     [Join t n (HD (let_op [x1]))
+               (HD (let_op [x2]))]) /\
+  (let_op [Exit t n xs] = [Exit t n (let_op xs)])
 End
 
 val let_op_ind = theorem "let_op_ind";
@@ -89,6 +93,9 @@ Definition let_op_sing_def:
      let new_fns = let_op_let fns in
      (Letrec t loc_opt vs new_fns ( (let_op_sing (x1))))) /\
   (let_op_sing (Fn t loc_opt vs num_args x1) = (Fn t loc_opt vs num_args ( (let_op_sing (x1))))) ∧
+  (let_op_sing (Join t n x1 x2) =
+     (Join t n (let_op_sing x1) (let_op_sing x2))) /\
+  (let_op_sing (Exit t n xs) = (Exit t n (let_op_list xs))) ∧
   (let_op_list [] = []) /\
   (let_op_list ((x:closLang$exp)::xs) =
    let_op_sing x :: let_op_list xs) ∧

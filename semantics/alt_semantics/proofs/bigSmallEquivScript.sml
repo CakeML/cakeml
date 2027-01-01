@@ -878,11 +878,9 @@ Proof
        >> metis_tac[small_eval_list_rules])
    >- (Cases_on ‘err’ >> gs[small_eval_def] >>
        metis_tac[small_eval_list_rules])
-   >- metis_tac [small_eval_match_rules]
-   >- metis_tac [small_eval_match_rules, FST, pair_CASES, to_small_st_def]
-   >- metis_tac [small_eval_match_rules, FST, pair_CASES, to_small_st_def]
-   >- metis_tac [small_eval_match_rules, FST, pair_CASES, to_small_st_def]
-   >- metis_tac [small_eval_match_rules]
+   >> simp [Once small_eval_match_cases]
+   >> gvs [to_small_st_def]
+   >> metis_tac [FST]
 QED
 
 Theorem evaluate_ctxts_cons:
@@ -1037,7 +1035,14 @@ Proof
     )
   >- (
     gvs[continue_def] >>
-    Cases_on `c` >> gvs[] >> PairCases_on `h` >> gvs[] >> Cases_on `h0` >> gvs[] >>
+    Cases_on `c` >> gvs[] >> PairCases_on `h` >> gvs[] >> Cases_on `h0` >> gvs[]
+    >~ [`evaluate_state _ (_,_,Val _,(Cmat () _ _,_)::_) _`]
+    >- (
+      gvs[AllCaseEqs()] >>
+      gvs[evaluate_state_cases, evaluate_ctxts_cons, evaluate_ctxt_cases, SF SFY_ss] >>
+      simp[Once (cj 3 evaluate_cases)] >>
+      metis_tac[]
+      ) >>
     every_case_tac >> gvs[push_def, return_def, application_thm] >>
     gvs[evaluate_state_cases, evaluate_ctxts_cons, evaluate_ctxt_cases,
         evaluate_ctxts_cons, evaluate_ctxt_cases, ADD1, SF SFY_ss]
@@ -1082,13 +1087,7 @@ Proof
       Cases_on ‘op’ >>
       gs[do_app_def, AllCaseEqs()] >>
       gvs[evaluate_ctxts_cons] >> gvs[evaluate_ctxt_cases, SF SFY_ss]
-      )
-    >~ [`evaluate_match`]
-    >- simp[Once evaluate_cases, SF SFY_ss]
-    >~ [‘pmatch _ _ _ _ _ = _’]
-    >- simp[Once evaluate_cases, SF SFY_ss]
-    >~ [‘pmatch _ _ _ _ _ = _’]
-    >- simp[Once evaluate_cases, SF SFY_ss] >>
+      ) >>
     once_rewrite_tac[cj 2 evaluate_cases] >> simp[SF DNF_ss, ADD1] >>
     metis_tac[CONS_APPEND, APPEND_ASSOC]
   )
@@ -1173,7 +1172,7 @@ Proof
   cases_on `h` >> full_simp_tac(srw_ss())[] >>
   cases_on `q` >> full_simp_tac(srw_ss())[] >>
   every_case_tac >>
-  full_simp_tac(srw_ss())[evaluate_state_cases, push_def, return_def] >>
+  full_simp_tac(srw_ss())[evaluate_state_cases, push_def, return_def, LET_THM] >>
   srw_tac[][evaluate_ctxts_cons, evaluate_ctxt_cases, to_small_st_def] >>
   srw_tac[][PULL_EXISTS] (* 20 *)
   >- (
@@ -2018,10 +2017,7 @@ Proof
     simp[Once RTC_CASES_RTC_TWICE] >> goal_assum dxrule >>
     irule_at Any $ cj 2 RTC_rules >>
     simp[e_step_reln_def, e_step_def, continue_def, Once to_small_st_def] >>
-    pop_assum mp_tac >> ntac 2 $ pop_assum kall_tac >>
-    Induct_on `e_step_to_match` >> rw[] >>
-    irule_at Any $ cj 2 RTC_rules >>
-    simp[e_step_reln_def, e_step_def, continue_def, SF SFY_ss]
+    dxrule e_step_to_match_Cmat >> disch_then $ irule_at Any
     )
   >- ( (* Mat - before match *)
     irule_at Any $ cj 2 RTC_rules >>
@@ -2070,10 +2066,16 @@ Proof
     simp[Once e_step_to_match_cases] >> disj1_tac >>
     simp[Once to_small_st_def, SF SFY_ss]
     )
-  >- ( (* match *)
-    simp[Once e_step_to_match_cases] >> disj2_tac >>
-    simp[Once to_small_st_def, SF SFY_ss]
-    )
+  (* match - guard is true or false *)
+  >>~- ([`Boolv _`],
+    qpat_x_assum `evaluate _ _ _ _ (_,Rval _)` assume_tac >>
+    dxrule big_clocked_to_unclocked >> rw[] >>
+    dxrule $ cj 1 big_exp_to_small_exp >> rw[to_small_res_def, small_eval_def] >>
+    simp[Once e_step_to_match_cases] >> gvs[to_small_st_def] >>
+    metis_tac[FST]) >>
+  (* match - guard times out, or a later row *)
+  simp[Once e_step_to_match_cases] >> gvs[to_small_st_def] >>
+  metis_tac[]
 QED
 
 Theorem big_exp_to_small_exp_timeout:
@@ -2377,7 +2379,12 @@ Proof
   Induct >> rw[Once evaluate_cases, SF DNF_ss] >> PairCases_on `h` >> gvs[] >>
   Cases_on `ALL_DISTINCT (pat_bindings h0)` >> gvs[] >>
   Cases_on `pmatch env.c s.refs h0 v []` >> gvs[] >>
-  metis_tac[big_clocked_total]
+  Cases_on `h1` >> gvs[]
+  >- metis_tac[big_clocked_total] >>
+  rename1 `evaluate T env1 s ge (_,Rval (Boolv T))` >>
+  qspecl_then [`s`,`env1`,`ge`] strip_assume_tac big_clocked_total >> gvs[] >>
+  rename1 `evaluate T env1 s ge guard_res` >> PairCases_on `guard_res` >>
+  Cases_on `guard_res1` >> metis_tac[big_clocked_total]
 QED
 
 Theorem evaluate_ctxt_T_total:
@@ -2438,6 +2445,7 @@ Proof
     metis_tac[evaluate_match_T_total]
     )
   >- metis_tac[evaluate_match_T_total]
+  >- metis_tac[evaluate_match_T_total, big_clocked_total]
   >- metis_tac[big_clocked_total]
   >- (
     Cases_on ‘do_con_check env.c o' (LENGTH l0 + (LENGTH l + 1))’ >> gvs[] >>

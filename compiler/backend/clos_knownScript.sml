@@ -59,6 +59,13 @@ Definition get_size_sc_aux_def:
   (get_size_sc_aux n [App t loc_opt x1 xs] =
      let n = n - 1 in if n = 0 then 0 else
      let n = get_size_sc_aux n [x1] in if n = 0 then 0 else
+       get_size_sc_aux n xs) /\
+  (get_size_sc_aux n [Join t k x1 x2] =
+     let n = n - 1 in if n = 0 then 0 else
+     let n = get_size_sc_aux n [x1] in if n = 0 then 0 else
+       get_size_sc_aux n [x2]) /\
+  (get_size_sc_aux n [Exit t k xs] =
+     let n = n - 1 in if n = 0 then 0 else
        get_size_sc_aux n xs)
 Termination
   WF_REL_TAC `measure (list_size exp_size o SND)`
@@ -95,7 +102,11 @@ Definition get_size_aux_def:
   (get_size_aux [Letrec t loc_opt ws_opt fns x1] =
      1 + get_size_aux (MAP SND fns) + get_size_aux [x1]) /\
   (get_size_aux [App t loc_opt x1 xs] =
-     1 + get_size_aux [x1] + get_size_aux xs)
+     1 + get_size_aux [x1] + get_size_aux xs) /\
+  (get_size_aux [Join t k x1 x2] =
+     1 + get_size_aux [x1] + get_size_aux [x2]) /\
+  (get_size_aux [Exit t k xs] =
+     1 + get_size_aux xs)
 Termination
   WF_REL_TAC `measure (list_size exp_size)`
   \\ simp [list_size_pair_size_MAP_FST_SND]
@@ -169,7 +180,14 @@ Definition free_def:
        ([Handle t (HD c1) (HD c2)],mk_Union l1 (Shift 1 l2))) /\
   (free [Call t ticks dest xs] =
      let (c1,l1) = free xs in
-       ([Call t ticks dest c1],l1))
+       ([Call t ticks dest c1],l1)) /\
+  (free [Join t n x1 x2] =
+     let (c1,l1) = free [x1] in
+     let (c2,l2) = free [x2] in
+       ([Join t n (HD c1) (HD c2)],mk_Union (Shift n l1) l2)) /\
+  (free [Exit t n xs] =
+     let (c1,l1) = free xs in
+       ([Exit t n c1],l1))
 End
 
 (*
@@ -247,7 +265,11 @@ Definition contains_closures_def:
   (contains_closures [Letrec t loc_opt ws_opt fns x1] = T) /\
   (contains_closures [App t loc_opt x1 xs] =
      if contains_closures [x1] then T else
-       contains_closures xs)
+       contains_closures xs) /\
+  (contains_closures [Join t n x1 x2] =
+     if contains_closures [x1] then T else
+       contains_closures [x2]) /\
+  (contains_closures [Exit t n xs] = contains_closures xs)
 End
 
 (* -----------------------------------------------------------------
@@ -271,7 +293,7 @@ Datatype:
   | Tuple num (val_approx list) (* conses or tuples *)
   | Int int                     (* used to index tuples *)
   | Other                       (* unknown *)
-  | Impossible                  (* value 'returned' by Raise *)
+  | Impossible                  (* value 'returned' by Raise and Exit *)
 End
 val val_approx_size_def = definition "val_approx_size_def"
 
@@ -626,7 +648,16 @@ Definition known_def:
                       (num_args,FST (HD (FST res)))) fns in
      let (ea1,g) = known c [x1] (clos ++ vs) g in
      let (e1,a1) = HD ea1 in
-       ([(Letrec t loc_opt NONE new_fns e1,a1)],g))
+       ([(Letrec t loc_opt NONE new_fns e1,a1)],g)) /\
+  (known c [Join t n x1 x2] vs g =
+     let (ea2,g) = known c [x2] vs g in
+     let (ea1,g) = known c [x1] (REPLICATE n Other ++ vs) g in
+     let (e1,a1) = HD ea1 in
+     let (e2,a2) = HD ea2 in
+       ([(Join t n e1 e2,merge a2 a1)],g)) /\
+  (known c [Exit t n xs] vs g =
+     let (ea1,g) = known c xs vs g in
+       ([(Exit t n (MAP FST ea1),Impossible)],g))
 Termination
   wf_rel_tac `inv_image (measure I LEX measure I)
                         (\(c, xs, vs, g). (c.inline_factor, list_size exp_size xs))`

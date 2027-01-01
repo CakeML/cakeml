@@ -578,13 +578,25 @@ Definition evaluate_def[nocompute]:
   ∧
   evaluate_match st env v [] err_v = (st,Rerr (Rraise err_v))
   ∧
-  evaluate_match st env v ((p,e)::pes) err_v =
+  evaluate_match st env v ((p,g,e)::pes) err_v =
     (if ALL_DISTINCT (pat_bindings p) then
        case pmatch env.c st.refs p v [] of
          No_match => evaluate_match st env v pes err_v
        | Match_type_error => (st,Rerr (Rabort Rtype_error))
        | Match env_v' =>
-         evaluate st (env with v := nsAppend (alist_to_ns env_v') env.v) [e]
+         let env' = env with v := nsAppend (alist_to_ns env_v') env.v in
+           case g of
+             NONE => evaluate st env' [e]
+           | SOME ge =>
+             case fix_clock st (evaluate st env' [ge]) of
+               (st',Rval gv) =>
+                 if HD gv = Boolv T then evaluate st' env' [e]
+                 else if HD gv = Boolv F ∧
+                         (* the guard might have updated the store *)
+                         can_pmatch_all env.c st'.refs (MAP FST pes) v
+                 then evaluate_match st' env v pes err_v
+                 else (st',Rerr (Rabort Rtype_error))
+             | (st',Rerr err) => (st',Rerr err)
      else (st,Rerr (Rabort Rtype_error)))
   ∧
   evaluate_decs st env [] = (st,Rval <|v := nsEmpty; c := nsEmpty|>)
@@ -664,7 +676,7 @@ Termination
   WF_REL_TAC ‘inv_image ($< LEX $<)
     (λx. case x of
          | INL(s,_,es) => (s.clock,list_size exp_size es)
-         | INR(INL (s,_,_,pes,_)) => (s.clock,list_size (pair_size pat_size exp_size) pes)
+         | INR(INL (s,_,_,pes,_)) => (s.clock,list_size (pair_size pat_size (pair_size (option_size exp_size) exp_size)) pes)
          | INR(INR (s,_,ds)) => (s.clock,list_size dec_size ds))’
   \\ rw [do_if_def,do_log_def,do_eval_res_def,dec_clock_def]
   \\ imp_res_tac fix_clock_IMP \\ fs []

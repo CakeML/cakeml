@@ -34,16 +34,23 @@ Proof
   >-
    (induct_on ‘pes’ >>
     rw [Once evaluate_cases] >>
-    ‘(?p e. h = (p,e))’ by metis_tac [pair_CASES] >>
+    ‘(?p g e. h = (p,g,e))’ by metis_tac [pair_CASES] >>
     rw [] >>
     rw [] >>
     cases_on ‘pmatch env.c st.refs p v []’ >>
     rw []
     >- metis_tac []
     >- metis_tac []
-    >- (‘?s' r. evaluate T (env with v := nsAppend (alist_to_ns a) env.v) st e (s',r)’ by
+    >- (Cases_on ‘g’
+        >- (‘?s' r. evaluate T (env with v := nsAppend (alist_to_ns a) env.v) st e (s',r)’ by
+              metis_tac [big_clocked_total, pair_CASES] >>
+            metis_tac []) >>
+        rename1 ‘SOME ge’ >>
+        ‘?s1 r1. evaluate T (env with v := nsAppend (alist_to_ns a) env.v) st ge (s1,r1)’ by
           metis_tac [big_clocked_total, pair_CASES] >>
-        metis_tac []))
+        ‘?s2 r2. evaluate T (env with v := nsAppend (alist_to_ns a) env.v) s1 e (s2,r2)’ by
+          metis_tac [big_clocked_total, pair_CASES] >>
+        metis_tac [result_nchotomy]))
 QED
 
 Theorem run_eval_spec =
@@ -311,15 +318,30 @@ Theorem run_eval_def:
      run_eval_match env v [] err_v
      =
      raise (Rraise err_v)) ∧
-  (!env v p e pes err_v.
-     run_eval_match env v ((p,e)::pes) err_v
+  (!env v p g e pes err_v.
+     run_eval_match env v ((p,g,e)::pes) err_v
      =
      do ^st <- get_store;
         if ALL_DISTINCT (pat_bindings p) then
           case pmatch env.c st.refs p v [] of
             Match_type_error => raise (Rabort Rtype_error)
           | No_match => run_eval_match env v pes err_v
-          | Match env' => run_eval (env with v := nsAppend (alist_to_ns env') env.v) e
+          | Match env' =>
+              let env1 = env with v := nsAppend (alist_to_ns env') env.v in
+                case g of
+                  NONE => run_eval env1 e
+                | SOME ge =>
+                    do gv <- run_eval env1 ge;
+                       ^st <- get_store;
+                       if gv = Boolv T then
+                         run_eval env1 e
+                       else if gv = Boolv F ∧
+                               can_pmatch_all env.c st.refs (MAP FST pes) v
+                       then
+                         run_eval_match env v pes err_v
+                       else
+                         raise (Rabort Rtype_error)
+                    od
         else
           raise (Rabort Rtype_error)
      od)

@@ -483,7 +483,7 @@ Theorem do_app_lemma:
     | Rerr err1 =>
         ∃err2.
           do_app opp ys t = Rerr err2 ∧
-          exc_rel (v_rel s.max_app) err1 err2
+          exc_rel (raised_rel (v_rel s.max_app)) err1 err2
 Proof
   match_mp_tac do_app_inst \\ fs [simple_val_rel, simple_state_rel]
   \\ metis_tac []
@@ -654,7 +654,7 @@ Theorem renumber_code_locs_correct:
      state_rel s1 t1 ==>
      ?res' t2.
         (evaluate (SND(renumber_code_locs_list n xs),env',t1) = (res',t2)) /\
-        result_rel (LIST_REL (v_rel s1.max_app)) (v_rel s1.max_app) res res' /\
+        result_rel (LIST_REL (v_rel s1.max_app)) (raised_rel (v_rel s1.max_app)) res res' /\
         state_rel s2 t2) ∧
    (!loc f args (s:(num#'c,'ffi) closSem$state) res s2 f' args' t1.
        evaluate_app loc f args s = (res,s2) /\ res <> Rerr (Rabort Rtype_error) ⇒
@@ -665,7 +665,7 @@ Theorem renumber_code_locs_correct:
        ⇒
        ?res' t2.
           (evaluate_app loc f' args' t1 = (res',t2)) /\
-          result_rel (LIST_REL (v_rel s.max_app)) (v_rel s.max_app) res res' /\
+          result_rel (LIST_REL (v_rel s.max_app)) (raised_rel (v_rel s.max_app)) res res' /\
           state_rel s2 t2)
 Proof
   ho_match_mp_tac evaluate_ind \\ srw_tac[][]
@@ -756,7 +756,9 @@ Proof
     disch_then(fn th => first_x_assum(qspec_then`n`STRIP_ASSUME_TAC o MATCH_MP th)) >> rev_full_simp_tac(srw_ss())[] >>
     imp_res_tac evaluate_const >> fs[] >>
     Cases_on `r1` \\ full_simp_tac(srw_ss())[] >> srw_tac[][] >> full_simp_tac(srw_ss())[] >>
-    Cases_on`e`>>full_simp_tac(srw_ss())[] >> srw_tac[][])
+    Cases_on`e`>>full_simp_tac(srw_ss())[] >> srw_tac[][] >>
+    rename1 `raised_rel _ rr _` >>
+    Cases_on`rr`>>full_simp_tac(srw_ss())[] >> srw_tac[][])
   THEN1 (* Op *)
    (full_simp_tac(srw_ss())[renumber_code_locs_def,LET_THM,UNCURRY]
     \\ `?r1 s2. evaluate (xs,env,s) = (r1,s2)` by METIS_TAC [PAIR] \\ full_simp_tac(srw_ss())[] >>
@@ -783,11 +785,13 @@ Proof
         \\ rename1 `aa = Rtimeout_error ==> _`
         \\ Cases_on `aa` \\ fs []
         \\ imp_res_tac do_install_not_Rffi_error \\ fs[])
+      \\ imp_res_tac block_exits_ok \\ rfs [] \\ fs []
       \\ first_x_assum drule
       \\ fs [compile_inc_def]
       \\ qmatch_goalsub_abbrev_tac`renumber_code_locs_list nn`
       \\ disch_then(qspec_then`nn`strip_assume_tac)
       \\ rveq \\ fs[]
+      \\ imp_res_tac block_exits_exc_rel_ok \\ fs []
       THEN1
        (rename [`LIST_REL (v_rel t1.max_app) a vss`]
         \\ Q.ISPEC_THEN`vss`FULL_STRUCT_CASES_TAC SNOC_CASES
@@ -972,6 +976,33 @@ Proof
     full_simp_tac(srw_ss())[find_code_def] >>
     `FDOM s2'.code = FDOM t2.code` by full_simp_tac(srw_ss())[state_rel_def,fmap_rel_def] >>
     fs [FLOOKUP_DEF,state_rel_def])
+  THEN1 (* Join *)
+   (fs [renumber_code_locs_def,UNCURRY,evaluate_def,contains_App_SOME_def]
+    \\ rename1 ‘evaluate ([body],env,s1)’
+    \\ qmatch_goalsub_rename_tac ‘renumber_code_locs m body’
+    \\ Cases_on ‘evaluate ([body],env,s1)’ \\ fs []
+    \\ rename1 ‘evaluate ([body],env,s1) = (r1,s3)’
+    \\ ‘r1 ≠ Rerr (Rabort Rtype_error)’ by (strip_tac \\ fs [])
+    \\ fs [] \\ first_x_assum drule_all
+    \\ disch_then (qspec_then ‘m’ strip_assume_tac)
+    \\ rfs [renumber_code_locs_def,UNCURRY]
+    \\ ‘s1.max_app = s3.max_app’ by (imp_res_tac evaluate_const \\ fs [])
+    \\ fs []
+    \\ reverse (Cases_on ‘∃vs. r1 = Rerr (Rraise (ExitTo 0 vs)) ∧ LENGTH vs = n’)
+    >- (Cases_on ‘r1’ \\ gvs [AllCaseEqs()] \\ imp_res_tac LIST_REL_LENGTH \\ gvs [])
+    \\ gvs [] \\ imp_res_tac LIST_REL_LENGTH \\ gvs []
+    \\ first_x_assum irule \\ simp []
+    \\ irule EVERY2_APPEND_suff \\ simp [])
+  THEN1 (* Exit *)
+   (fs [renumber_code_locs_def,UNCURRY,evaluate_def,contains_App_SOME_def]
+    \\ rename1 ‘evaluate (xs,env,s1)’
+    \\ qmatch_goalsub_rename_tac ‘renumber_code_locs_list m xs’
+    \\ Cases_on ‘evaluate (xs,env,s1)’ \\ fs []
+    \\ rename1 ‘evaluate (xs,env,s1) = (r1,s3)’
+    \\ ‘r1 ≠ Rerr (Rabort Rtype_error)’ by (strip_tac \\ fs [])
+    \\ fs [] \\ first_x_assum drule_all
+    \\ disch_then (qspec_then ‘m’ strip_assume_tac)
+    \\ Cases_on ‘r1’ \\ gvs [AllCaseEqs()])
   THEN1 (* App empty *)
    (full_simp_tac(srw_ss())[evaluate_def] >> srw_tac[][])
   THEN1 (* Real App *)
@@ -1005,9 +1036,11 @@ Proof
     srw_tac[][] >>
     full_simp_tac(srw_ss())[]
     >- metis_tac [state_rel_with_clock] >>
-    Cases_on `evaluate ([e],l,dec_clock (SUC (LENGTH ys) − LENGTH args2') s)` >>
+    Cases_on `block_exits (evaluate ([e],l,dec_clock (SUC (LENGTH ys) − LENGTH args2') s))` >>
     srw_tac[][] >>
     full_simp_tac(srw_ss())[] >>
+    `q <> Rerr (Rabort Rtype_error)` by (strip_tac >> fs []) >>
+    drule_all block_exits_ok >> strip_tac >>
     Cases_on `q` >>
     full_simp_tac(srw_ss())[] >>
     srw_tac[][] >>
@@ -1017,6 +1050,7 @@ Proof
     full_simp_tac(srw_ss())[dec_clock_def] >>
     rev_full_simp_tac(srw_ss())[state_rel_with_clock] >>
     full_simp_tac(srw_ss())[renumber_code_locs_def, LET_THM, helper] >>
+    imp_res_tac block_exits_exc_rel_ok >> full_simp_tac(srw_ss())[] >>
     BasicProvers.EVERY_CASE_TAC >>
     full_simp_tac(srw_ss())[] >> srw_tac[][] >>
     imp_res_tac state_rel_max_app >>
@@ -1141,6 +1175,20 @@ Proof
   rw[]
   \\ strip_assume_tac(SPEC_ALL (CONJUNCT1 renumber_code_locs_EVEN)) \\ rfs[]
   \\ strip_assume_tac(SPEC_ALL (CONJUNCT2 renumber_code_locs_EVEN)) \\ rfs[]
+QED
+
+Theorem even_ranges_UNION[local]:
+  EVEN m ∧ EVEN n ∧ m ≤ n ∧ n ≤ k ⇒
+  {2 * i + n | i | 2 * i + n < k} ∪ {2 * i + m | i | 2 * i + m < n} =
+  {2 * i + m | i | 2 * i + m < k:num}
+Proof
+  rw [EVEN_EXISTS] \\ rw [EXTENSION, EQ_IMP_THM]
+  >- (rename1 ‘2 * i + 2 * a < k’ \\ rename1 ‘2 * b ≤ 2 * a’
+      \\ qexists_tac ‘i + a - b’ \\ fs [])
+  >- (qexists_tac ‘i’ \\ fs [])
+  \\ rename1 ‘2 * i + 2 * b < k’ \\ rename1 ‘2 * b ≤ 2 * a’
+  \\ Cases_on ‘i + b < a’ \\ fs []
+  \\ qexists_tac ‘i + b - a’ \\ fs []
 QED
 
 Theorem renumber_code_locs_get_code_labels:
@@ -1328,6 +1376,9 @@ Proof
       \\ fs[LESS_EQ_EXISTS] \\ rveq
       \\ qexists_tac`k-p`
       \\ simp[] ))
+  >- (irule even_ranges_UNION \\ fs [])
+  >- (
+    first_x_assum irule \\ fs[EVERY_MEM] )
 QED
 
 Theorem renumber_code_locs_any_dests:
@@ -1375,4 +1426,5 @@ Proof
   \\ fs [state_rel_def]
   \\ Cases_on `res1` \\ fs []
   \\ Cases_on `e` \\ fs []
+  \\ imp_res_tac raised_rel_IMP_T \\ fs []
 QED

@@ -54,6 +54,8 @@ Datatype:
       | LetCall num num num (exp list) exp
       (* return-multi-value: returns values of given expressions *)
       | Return (exp list)
+      | Join num exp exp (* number of arguments, join point, body *)
+      | Exit num (exp list) (* index of the enclosing Join, arguments *)
 End
 
 Overload mk_unit = “bvi$Op (BlockOp (Cons 0)) []”

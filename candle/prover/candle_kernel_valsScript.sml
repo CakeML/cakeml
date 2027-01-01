@@ -357,7 +357,7 @@ QED
 
 Theorem evaluate_unit_check:
   evaluate ^s (env with v := nsBind v w env1)
-    [Mat (Var (Short v)) [(Pcon NONE [],ee)]] = (s',res) ⇒
+    [Mat (Var (Short v)) [(Pcon NONE [], NONE, ee)]] = (s',res) ⇒
   ^safe_error_goal ∨ UNIT_TYPE () w
 Proof
   csimp [evaluate_def,same_ctor_def,pmatch_def,do_con_check_def]
@@ -368,7 +368,7 @@ QED
 
 Theorem evaluate_mat_pair:
   evaluate ^s env
-    [Mat (Var (Short v)) [(Pcon NONE [Pvar a1; Pvar a2], ee)]] = (s',res) ∧
+    [Mat (Var (Short v)) [(Pcon NONE [Pvar a1; Pvar a2], NONE, ee)]] = (s',res) ∧
   nsLookup env.v (Short v) = SOME w ⇒
   ^safe_error_goal ∨
   ∃v1 v2.
@@ -386,7 +386,7 @@ QED
 Theorem evaluate_mat_thm:
   evaluate ^s env
     [Mat (Var (Short v))
-       [(Pcon (SOME (Short «Sequent»)) [Pvar a1; Pvar a2], ee)]] = (s',res) ∧
+       [(Pcon (SOME (Short «Sequent»)) [Pvar a1; Pvar a2], NONE, ee)]] = (s',res) ∧
   nsLookup env.c (Short «Sequent») = SOME (2,TypeStamp «Sequent» thm_stamp_n 0) ∧
   nsLookup env.v (Short v) = SOME w ⇒
   ^safe_error_goal ∨

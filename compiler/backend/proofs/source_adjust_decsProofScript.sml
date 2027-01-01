@@ -655,6 +655,34 @@ QED
 
 Resume adjust_decs_evaluate[match_cons]:
   gvs [full_evaluate_def, AllCaseEqs()]
+  >- (
+    qexists_tac ‘ck’
+    \\ gvs [])
+  >- (
+    qexists_tac ‘ck’
+    \\ gvs [])
+  >- (
+    rename1 ‘evaluate s _ [ge] = (st1, _)’
+    \\ qmatch_asmsub_rename_tac ‘ck1 + s.clock’
+    \\ qmatch_asmsub_rename_tac ‘ck2 + st1.clock’
+    \\ qpat_x_assum ‘evaluate _ _ [ge] = (s_adjust g C _, _)’
+      (mp_tac o MATCH_MP (cj 1 lift_clock))
+    \\ disch_then (qspec_then ‘ck2’ mp_tac)
+    \\ simp []
+    \\ strip_tac
+    \\ qexists_tac ‘ck1 + ck2’
+    \\ gvs [])
+  >- (
+    rename1 ‘evaluate s _ [ge] = (st1, _)’
+    \\ qmatch_asmsub_rename_tac ‘ck1 + s.clock’
+    \\ qmatch_asmsub_rename_tac ‘ck2 + st1.clock’
+    \\ qpat_x_assum ‘evaluate _ _ [ge] = (s_adjust g C _, _)’
+      (mp_tac o MATCH_MP (cj 1 lift_clock))
+    \\ disch_then (qspec_then ‘ck2’ mp_tac)
+    \\ simp []
+    \\ strip_tac
+    \\ qexists_tac ‘ck1 + ck2’
+    \\ gvs [])
   \\ qexists_tac ‘ck’
   \\ gvs []
 QED

@@ -1288,6 +1288,32 @@ val pat_sound_tac =
  fs [] >>
  NO_TAC;
 
+Theorem reorder_bindings_sound[local]:
+  LIST_REL (λ(x,v) (x',t). x = x' ∧ R v t) binds tbinds' ∧
+  PERM tbinds tbinds' ∧ ALL_DISTINCT (MAP FST tbinds) ⇒
+  LIST_REL (λ(x,v) (x',t). x = x' ∧ R v t)
+    (reorder_bindings (MAP FST tbinds) binds) tbinds
+Proof
+  rw[] >>
+  `∀xs ys. LIST_REL (λ(x,v) (x',t). x = x' ∧ R v t) xs ys ⇒
+           MAP FST xs = MAP FST ys` by (
+    Induct_on `LIST_REL` >> simp[FORALL_PROD]) >>
+  first_x_assum drule >> strip_tac >>
+  `ALL_DISTINCT (MAP FST binds)` by metis_tac[PERM_MAP, ALL_DISTINCT_PERM] >>
+  simp[reorder_bindings_def, LIST_REL_EL_EQN, EL_MAP] >> rw[] >>
+  rename1 `EL n tbinds` >> Cases_on `EL n tbinds` >>
+  rename1 `EL n tbinds = (x,t)` >> simp[] >>
+  `MEM (x,t) tbinds'` by metis_tac[MEM_PERM, MEM_EL] >>
+  gvs[MEM_EL, LIST_REL_EL_EQN] >>
+  rename1 `(x,t) = EL m tbinds'` >>
+  first_x_assum drule >>
+  qpat_x_assum `(x,t) = _` (assume_tac o GSYM) >>
+  Cases_on `EL m binds` >> rw[] >> rename1 `EL m binds = (x,v)` >>
+  `ALOOKUP binds x = SOME v` by (
+    irule ALOOKUP_ALL_DISTINCT_MEM >> simp[MEM_EL] >> metis_tac[]) >>
+  simp[]
+QED
+
 Theorem pat_type_sound:
   (∀(cenv : env_ctor) st p v bindings tenv ctMap tbindings t new_tbindings tenvS tvs.
    ctMap_ok ctMap ∧
@@ -1322,6 +1348,26 @@ Proof
          >> simp [Once type_p_cases])
  >> rw []
  >> rw [bind_var_list_def]
+ >~ [`reorder_bindings _ _`]
+ >- (
+   first_x_assum drule_all
+   >> strip_tac
+   >> first_x_assum drule_all
+   >> strip_tac
+   >> gvs[]
+   >> imp_res_tac (GSYM type_p_pat_bindings)
+   >> gvs[]
+   >> irule LIST_REL_APPEND_suff
+   >> simp[]
+   >> irule reorder_bindings_sound
+   >> simp[]
+   >> metis_tac[])
+ >~ [`¬PERM _ _`]
+ >- (
+   CCONTR_TAC
+   >> gvs [Once type_p_cases]
+   >> imp_res_tac (GSYM type_p_pat_bindings)
+   >> metis_tac [PERM_MAP])
  >- pat_sound_tac
  >- (
    qpat_x_assum `type_v _ _ _ _ _` mp_tac
@@ -1419,6 +1465,23 @@ Proof
    >> metis_tac [])
  >- pat_sound_tac
  >- pat_sound_tac
+QED
+
+Theorem type_pes_can_pmatch_all[local]:
+  type_pes tvs tvs' tenv tenvE pes t1 t2 ∧
+  ctMap_ok ctMap ∧
+  nsAll2 (type_ctor ctMap) cenv tenv.c ∧
+  type_v tvs ctMap tenvS v t1 ∧
+  type_s ctMap st tenvS ⇒
+  can_pmatch_all cenv st (MAP FST pes) v
+Proof
+  rw[type_pes_def, can_pmatch_all_EVERY, EVERY_MEM, MEM_MAP] >>
+  rename1 `MEM row pes` >> PairCases_on `row` >>
+  gvs[RES_FORALL] >> first_x_assum drule >> rw[] >>
+  strip_tac >>
+  drule (CONJUNCT1 pat_type_sound) >>
+  rpt (disch_then drule) >>
+  disch_then (qspecl_then [`[]`,`[]`] mp_tac) >> simp[]
 QED
 
 Theorem lookup_var_sound:
@@ -2282,56 +2345,87 @@ Proof
    >> metis_tac [store_type_extension_refl])
  >- metis_tac [store_type_extension_refl]
  >- (
-   fs [type_pes_def, RES_FORALL]
-   >> first_assum (qspec_then `(p,e)` mp_tac)
-   >> simp_tac (srw_ss()) []
-   >> rw []
-   >> imp_res_tac type_v_freevars
-   >> fs []
-   >> qpat_x_assum `type_v _ _ _ _ (Tapp [] TC_exn)` mp_tac
-   >> drule (hd (CONJUNCTS pat_type_sound))
-   >> fs [type_all_env_def]
-   >> rpt (disch_then drule)
-   >> disch_then (qspecl_then [`[]`, `[]`] mp_tac)
-   >> rw []
+   fs [type_pes_cons]
+   >> `nsAll2 (type_ctor ctMap) env.c tenv.c` by fs [type_all_env_def]
+   >> qspecl_then [`env.c`, `s.refs`, `p`, `v`, `[]`, `tenv`, `ctMap`, `[]`, `t1`,
+                   `bindings`, `tenvS`, `tvs`] mp_tac (CONJUNCT1 pat_type_sound)
+   >> simp []
+   >> strip_tac
    >> fs []
    >- (
      first_x_assum irule
      >> simp []
      >> metis_tac [])
+   >> rename1 `pmatch _ _ _ _ _ = Match binds`
+   >> qabbrev_tac `env1 = env with v := nsAppend (alist_to_ns binds) env.v`
+   >> imp_res_tac type_v_freevars
+   >> `tenv_val_exp_ok (bind_var_list tvs bindings tenvE)`
+     by metis_tac [type_p_bvl]
+   >> `type_all_env ctMap tenvS env1
+         (tenv with v := add_tenvE (bind_var_list tvs bindings tenvE) tenv.v)`
+     by (
+       fs [Abbr `env1`, type_all_env_def, nsAppend_to_nsBindList, add_tenvE_bvl]
+       >> irule nsAll2_nsBindList
+       >> fs [LIST_REL_EL_EQN]
+       >> rpt strip_tac
+       >> rfs [EL_MAP]
+       >> first_x_assum drule
+       >> rpt (pairarg_tac >> simp [])
+       >> fs []
+       >> rfs [EL_MAP])
+   >> Cases_on `g`
+   >> fs []
    >- (
-     `tenv_val_exp_ok (bind_var_list tvs bindings tenvE)`
-       by metis_tac [type_p_bvl]
-     >> rename1`pmatch _ _ _ _ _ = Match bindings'`
-     >> `nsAll2 (λi v (tvs,t). type_v tvs ctMap tenvS v t)
-           (nsAppend (alist_to_ns bindings') env.v)
-           (add_tenvE (bind_var_list tvs bindings tenvE) tenv.v)`
-       by (
-         simp [nsAppend_to_nsBindList, add_tenvE_bvl]
-         >> irule nsAll2_nsBindList
-         >> simp []
-         >> fs [LIST_REL_EL_EQN]
-         >> rw []
-         >> rfs []
-         >> first_x_assum drule
-         >> rpt (pairarg_tac >> simp [])
-         >> fs []
-         >> rfs [EL_MAP])
-     >> first_x_assum drule
-     >> simp []
-     >> rpt (disch_then drule)
-     >> simp []
-     >> rpt (disch_then drule)
-     >> disch_then (qspecl_then [`[t2]`, `0`] mp_tac)
+     first_x_assum (qspecl_then [`tenv`, `bind_var_list tvs bindings tenvE`,
+                                 `[t2]`, `0`, `tenvS`] mp_tac)
      >> simp [bind_tvar_def]
      >> rw []
      >> Cases_on `r`
      >> fs []
-     >> metis_tac [type_v_weakening, weakCT_refl, weakS_refl]))
+     >> metis_tac [type_v_weakening, weakCT_refl, weakS_refl])
+   >> rename1 `evaluate s env1 [ge]`
+   >> Cases_on `evaluate s env1 [ge]`
+   >> rename1 `evaluate s env1 [ge] = (s1,guard_res)`
+   >> fs []
+   >> qpat_x_assum `∀tenv' tenvE' ts tvs' tenvS'. _`
+        (qspecl_then [`tenv`, `bind_var_list tvs bindings tenvE`,
+                      `[Tapp [] Tbool_num]`, `0`, `tenvS`] mp_tac)
+   >> simp [bind_tvar_def]
+   >> strip_tac
+   >> rename1 `store_type_extension tenvS tenvS1`
+   >> reverse (Cases_on `guard_res`)
+   >- (gvs [] >> metis_tac [])
+   >> gvs []
+   >> rename1 `type_v 0 ctMap tenvS1 gv (Tapp [] Tbool_num)`
+   >> `weakS tenvS1 tenvS` by metis_tac [store_type_extension_weakS]
+   >> drule_all prim_canonical_Boolv_cases
+   >> strip_tac
+   >> gvs []
+   >- ((* the guard is true *)
+     first_x_assum (qspecl_then [`tenv`, `bind_var_list tvs bindings tenvE`,
+                                 `[t2]`, `0`, `tenvS1`] mp_tac)
+     >> simp [bind_tvar_def]
+     >> impl_tac
+     >- metis_tac [type_all_env_weakening, weakCT_refl]
+     >> rw []
+     >> Cases_on `r`
+     >> fs []
+     >> metis_tac [type_v_weakening, weakCT_refl, weakS_refl,
+                   store_type_extension_trans])
+   >> (* the guard is false: the remaining rows still match without type error *)
+   `type_v tvs ctMap tenvS1 v t1 ∧
+    type_v 0 ctMap tenvS1 err_v (Tapp [] Texn_num) ∧
+    type_all_env ctMap tenvS1 env (tenv with v := add_tenvE tenvE tenv.v)`
+     by metis_tac [type_v_weakening, type_all_env_weakening, weakCT_refl]
+   >> `can_pmatch_all env.c s1.refs (MAP FST pes) v`
+     by metis_tac [type_pes_can_pmatch_all]
+   >> fs []
+   >> first_x_assum drule_all
+   >> metis_tac [store_type_extension_trans])
  >- (
    CCONTR_TAC
    >> fs [type_pes_def, RES_FORALL]
-   >> pop_assum (qspec_then `(p,e)` mp_tac)
+   >> pop_assum (qspec_then `(p,g,e)` mp_tac)
    >> simp [])
 QED
 
@@ -2497,7 +2591,7 @@ Proof
   ho_match_mp_tac type_e_strongind >>
   rw [check_exp_constructors_def] >> fs []
   >- (
-    fs [FORALL_PROD, RES_FORALL,EVERY_MEM]>>
+    fs [FORALL_PROD, RES_FORALL,EVERY_MEM,OPTION_ALL_FORALL]>>
     metis_tac[])
   >- (
     imp_res_tac nsAll2_nsLookup2>>
@@ -2507,7 +2601,7 @@ Proof
     drule type_es_length>>simp[])
   >- simp[do_con_check_def]
   >- (
-    fs [FORALL_PROD, RES_FORALL,EVERY_MEM]>>
+    fs [FORALL_PROD, RES_FORALL,EVERY_MEM,OPTION_ALL_FORALL]>>
     metis_tac[])
   >> drule open_tenv_success_components >> strip_tac
   >> drule_all type_ctor_nsAll2_before_open >> strip_tac

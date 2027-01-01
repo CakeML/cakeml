@@ -156,6 +156,11 @@ Datatype:
       | Fn mlstring (num option) (num list option) num exp
       | Letrec (mlstring list) (num option) (num list option) ((num # exp) list) exp
       | Op tra op (exp list)
+      (* Join t n rhs body: evaluate the body; an Exit in the body that targets
+         this Join evaluates rhs with the n arguments of the Exit in scope *)
+      | Join tra num exp exp
+      (* Exit t n args: jump to the n:th enclosing Join, counting from zero *)
+      | Exit tra num (exp list)
 End
 
 Definition has_install_def:
@@ -168,6 +173,8 @@ Definition has_install_def:
   has_install (Fn _ _ _ _ e) = has_install e ∧
   has_install (Handle t e1 e2) = (has_install e1 ∨ has_install e2) ∧
   has_install (Call _ _ _ es) = has_install_list es ∧
+  has_install (Join t n e1 e2) = (has_install e1 ∨ has_install e2) ∧
+  has_install (Exit t n es) = has_install_list es ∧
   has_install (App _ _ e es) = (has_install e ∨ has_install_list es) ∧
   has_install (Letrec _ _ _ fns e) = (has_install_list (MAP SND fns) ∨ has_install e) ∧
   has_install_list [] = F ∧
@@ -225,6 +232,10 @@ Definition pure_def:
   (pure (Letrec _ _ _ _ x) ⇔ pure x)
     ∧
   (pure (Op _ opn es) ⇔ EVERY pure es ∧ pure_op opn)
+    ∧
+  (pure (Join _ _ _ _) ⇔ F)
+    ∧
+  (pure (Exit _ _ _) ⇔ F)
 End
 
 (* used in proofs about closLang, BVL, BVI and dataLang *)

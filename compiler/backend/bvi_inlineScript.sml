@@ -68,6 +68,9 @@ Definition inline_exp_def:
   (inline_exp cs (bvi$LetCall rets ticks dest xs y) =
      bvi$LetCall rets ticks dest (inline_exps cs xs) (inline_exp cs y)) ∧
   (inline_exp cs (bvi$Return xs) = bvi$Return (inline_exps cs xs)) ∧
+  (inline_exp cs (bvi$Join n x y) =
+     bvi$Join n (inline_exp cs x) (inline_exp cs y)) ∧
+  (inline_exp cs (bvi$Exit n xs) = bvi$Exit n (inline_exps cs xs)) ∧
   (inline_exps cs [] = []) ∧
   (inline_exps cs (x::xs) = inline_exp cs x :: inline_exps cs xs)
 Termination
@@ -107,6 +110,10 @@ Definition remove_ticks_exp_def:
        (remove_ticks_exp y)) ∧
   (remove_ticks_exp (bvi$Return xs) =
      bvi$Return (remove_ticks_exps xs)) ∧
+  (remove_ticks_exp (bvi$Join n x y) =
+     bvi$Join n (remove_ticks_exp x) (remove_ticks_exp y)) ∧
+  (remove_ticks_exp (bvi$Exit n xs) =
+     bvi$Exit n (remove_ticks_exps xs)) ∧
   (remove_ticks_exps [] = []) ∧
   (remove_ticks_exps (x::xs) =
      remove_ticks_exp x :: remove_ticks_exps xs)

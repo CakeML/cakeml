@@ -656,7 +656,7 @@ Theorem test_alias_reference_and_typed_pattern_capture[local]:
             (
               (Pas
                 (Pcon NONE [(Pvar «x»); (Pref (Ptannot (Pvar «y») (Atvar «a»)))])
-                «whole»),
+                «whole»), NONE,
               (Let (SOME «f»)
                 (Fun «z»
                   (Con NONE
@@ -678,7 +678,7 @@ Theorem test_alias_reference_and_typed_pattern_capture[local]:
                 (
                   (Pas
                     (Pcon NONE [(Pvar «x»); (Pref (Ptannot (Pvar «y») (Atvar «a»)))])
-                    «whole»),
+                    «whole»), NONE,
                   (Let (SOME «f»)
                     (Fun «z»
                       (Con NONE
@@ -702,7 +702,7 @@ Theorem test_exception_handler_binding_is_a_capture[local]:
       (Fun «err»
         (Handle (Raise (Var (Short «err»)))
           [
-            ((Pcon (SOME (Short «E»)) [(Pvar «message»)]) ,
+            ((Pcon (SOME (Short «E»)) [(Pvar «message»)]) , NONE,
               (App Opapp
                 [
                   (Fun «x» (Con NONE [(Var (Short «message»)); (Var (Short «x»))]));
@@ -716,7 +716,7 @@ Theorem test_exception_handler_binding_is_a_capture[local]:
           (Fun «err»
             (Handle (Raise (Var (Short «err»)))
               [
-                ((Pcon (SOME (Short «E»)) [(Pvar «message»)]) ,
+                ((Pcon (SOME (Short «E»)) [(Pvar «message»)]) , NONE,
                   (App Opapp
                     [
                       (Fun «x» (Con NONE [(Var (Short «message»)); (Var (Short «x»))]));
@@ -896,7 +896,7 @@ Theorem test_freshness_against_unused_pattern_alias[local]:
         (Mat (Var (Short «n»))
           [
             (
-              (Pas (Pcon NONE [(Pvar «x»); (Pvar «y»)]) «constant_»),
+              (Pas (Pcon NONE [(Pvar «x»); (Pvar «y»)]) «constant_»), NONE,
               (Con NONE
                 [(Var (Short «x»)); (Con NONE [(Lit (IntLit 11)); (Lit (IntLit 12))])]))])))
   =
@@ -910,7 +910,7 @@ Theorem test_freshness_against_unused_pattern_alias[local]:
             (Mat (Var (Short «n»))
               [
                 (
-                  (Pas (Pcon NONE [(Pvar «x»); (Pvar «y»)]) «constant_»),
+                  (Pas (Pcon NONE [(Pvar «x»); (Pvar «y»)]) «constant_»), NONE,
                   (Con NONE
                     [(Var (Short «x»)); (Var (Short «constant___________»))]))])))])
 Proof
@@ -948,7 +948,7 @@ Theorem test_freshness_against_unused_exception_payload[local]:
         (Handle (Raise (Var (Short «err»)))
           [
             (
-              (Pcon (SOME (Short «E»)) [(Pvar «constant_»)]),
+              (Pcon (SOME (Short «E»)) [(Pvar «constant_»)]), NONE,
               (Con NONE [(Lit (IntLit 11)); (Lit (IntLit 12))]))])))
   =
     (Dlocal
@@ -961,7 +961,7 @@ Theorem test_freshness_against_unused_exception_payload[local]:
             (Handle (Raise (Var (Short «err»)))
               [
                 (
-                  (Pcon (SOME (Short «E»)) [(Pvar «constant_»)]),
+                  (Pcon (SOME (Short «E»)) [(Pvar «constant_»)]), NONE,
                   (Var (Short «constant___________»)))])))])
 Proof
   EVAL_TAC

@@ -606,12 +606,25 @@ Proof
       irule type_rep_complete_below_list >> simp [] >>
       irule type_rep_complete_implies_below >> fs [Tstring_def]) >>
   `type_rep_complete_below (v_size value) tvs ctMap tenvS
-    (Ttup [Tapp [] (identities «pat»);Tapp [] (identities «exp»)])
-    (PAIR_TYPE PAT_TYPE EXP_TYPE)` by (
+    (Tapp [Tapp [] (identities «exp»)] option_id) (OPTION_TYPE EXP_TYPE)` by (
+      irule type_rep_complete_below_option >> simp []) >>
+  `type_rep_complete_below (v_size value) tvs ctMap tenvS
+    (Ttup [Tapp [Tapp [] (identities «exp»)] option_id;
+           Tapp [] (identities «exp»)])
+    (PAIR_TYPE (OPTION_TYPE EXP_TYPE) EXP_TYPE)` by (
       irule type_rep_complete_below_pair >> fs []) >>
   `type_rep_complete_below (v_size value) tvs ctMap tenvS
-    (Tlist (Ttup [Tapp [] (identities «pat»);Tapp [] (identities «exp»)]))
-    (LIST_TYPE (PAIR_TYPE PAT_TYPE EXP_TYPE))` by (
+    (Ttup [Tapp [] (identities «pat»);
+           Ttup [Tapp [Tapp [] (identities «exp»)] option_id;
+                 Tapp [] (identities «exp»)]])
+    (PAIR_TYPE PAT_TYPE (PAIR_TYPE (OPTION_TYPE EXP_TYPE) EXP_TYPE))` by (
+      irule type_rep_complete_below_pair >> fs [Ttup_def]) >>
+  `type_rep_complete_below (v_size value) tvs ctMap tenvS
+    (Tlist (Ttup [Tapp [] (identities «pat»);
+                  Ttup [Tapp [Tapp [] (identities «exp»)] option_id;
+                        Tapp [] (identities «exp»)]]))
+    (LIST_TYPE (PAIR_TYPE PAT_TYPE
+      (PAIR_TYPE (OPTION_TYPE EXP_TYPE) EXP_TYPE)))` by (
       irule type_rep_complete_below_list >> fs [Ttup_def]) >>
   `type_rep_complete_below (v_size value) tvs ctMap tenvS
     (Ttup [Tstring;Tapp [] (identities «exp»)])
@@ -1118,7 +1131,9 @@ Theorem ast_expression_encoder_self[local]:
   (!arg. v_rel fr ft fe (EXP_v_aux_3 arg) (EXP_v_aux_3 arg)) /\
   (!arg. v_rel fr ft fe (EXP_v_aux_4 arg) (EXP_v_aux_4 arg)) /\
   (!arg. v_rel fr ft fe (EXP_v_aux_5 arg) (EXP_v_aux_5 arg)) /\
-  (!arg. v_rel fr ft fe (EXP_v_aux_6 arg) (EXP_v_aux_6 arg))
+  (!arg. v_rel fr ft fe (EXP_v_aux_6 arg) (EXP_v_aux_6 arg)) /\
+  (!arg. v_rel fr ft fe (EXP_v_aux_7 arg) (EXP_v_aux_7 arg)) /\
+  (!arg. v_rel fr ft fe (EXP_v_aux_8 arg) (EXP_v_aux_8 arg))
 Proof
   strip_tac >>
   mp_tac (SPEC_ALL ast_leaf_encoders_self) >> simp [] >> strip_tac >>

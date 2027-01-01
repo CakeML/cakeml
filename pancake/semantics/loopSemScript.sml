@@ -349,7 +349,7 @@ Definition evaluate_def:
     (case cut_res live_in (NONE,s) of
      | (NONE,s) =>
         (case fix_clock s (evaluate (body,s)) of
-         | (NONE,s) => evaluate (Loop live_in body live_out,s)
+         | (NONE,s) => cut_res live_out (NONE,s)
          | (SOME (Continue 0),s) => evaluate (Loop live_in body live_out,s)
          | (SOME (Break 0),s) => cut_res live_out (NONE,s)
          | (res,s) => (exit_loop res,s))

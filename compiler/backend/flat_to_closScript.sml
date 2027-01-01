@@ -13,25 +13,22 @@ Libs
 val _ = patternMatchesSyntax.temp_enable_pmatch();
 
 Definition dest_pat_def:
-  dest_pat [(Pvar v, h)] = SOME (v:mlstring,h) /\
+  dest_pat [(Pvar v, NONE, h)] = SOME (v:mlstring,h) /\
   dest_pat _ = NONE
 End
 
 Theorem dest_pat_pmatch:
   dest_pat x =
-    pmatch x of [(Pvar v, h)] => SOME (v:mlstring,h) | _ => NONE
+    pmatch x of [(Pvar v, NONE, h)] => SOME (v:mlstring,h) | _ => NONE
 Proof
   CONV_TAC(RAND_CONV patternMatchesLib.PMATCH_ELIM_CONV)
   \\ every_case_tac \\ fs [dest_pat_def]
 QED
 
 Theorem dest_pat_thm:
-  dest_pat pes = SOME (p_1,p_2) <=> pes = [(Pvar p_1, p_2)]
+  dest_pat pes = SOME (p_1,p_2) <=> pes = [(Pvar p_1, NONE, p_2)]
 Proof
-  Cases_on `pes` \\ fs [dest_pat_def]
-  \\ Cases_on `t` \\ fs [dest_pat_def]
-  \\ Cases_on `h` \\ fs [dest_pat_def]
-  \\ Cases_on `q` \\ fs [dest_pat_def]
+  simp [oneline dest_pat_def, AllCaseEqs()]
 QED
 
 Definition compile_lit_def:
@@ -553,7 +550,13 @@ Definition compile_def:
           (MAP ( \ (f,v,x). (1, HD (compile (SOME v :: new_m) [x]))) funs)
           (HD (compile new_m [e]))]) /\
   (compile m [flatLang$Tick t e] =
-     [closLang$Let t [HD (compile m [e])] (closLang$Tick t (Var t 0))])
+     [closLang$Let t [HD (compile m [e])] (closLang$Tick t (Var t 0))]) /\
+  (compile m [flatLang$Join t xs rhs body] =
+     [closLang$Join t (LENGTH xs)
+        (HD (compile (REVERSE (MAP SOME xs) ++ m) [rhs]))
+        (HD (compile m [body]))]) /\
+  (compile m [flatLang$Exit t n es] =
+     [closLang$Exit t n (compile m (REVERSE es))])
 Termination
   WF_REL_TAC `measure (list_size flatLang$exp_size o SND)` \\ rw []
   \\ gvs [dest_nop_thm, dest_pat_thm]

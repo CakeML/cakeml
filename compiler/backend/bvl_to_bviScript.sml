@@ -60,6 +60,10 @@ Definition alloc_glob_count_def:
   (alloc_glob_count [Op op xs] =
      if op = GlobOp AllocGlobal then 1 + alloc_glob_count xs
                                 else alloc_glob_count xs) /\
+  (alloc_glob_count [Join _ x y] =
+     alloc_glob_count [x] +
+     alloc_glob_count [y]) /\
+  (alloc_glob_count [Exit _ xs] = alloc_glob_count xs) /\
   (alloc_glob_count [_] = 0) (* Impossible *)
 End
 
@@ -81,6 +85,10 @@ Definition global_count_sing_def:
   (global_count_sing (Op op xs) =
      if op = GlobOp AllocGlobal then 1 + global_count_list xs
                                 else global_count_list xs) /\
+  (global_count_sing (Join _ x y) =
+     global_count_sing x +
+     global_count_sing y) /\
+  (global_count_sing (Exit _ xs) = global_count_list xs) /\
   (global_count_list [] = 0:num) /\
   (global_count_list (x::xs) =
      global_count_sing x + global_count_list xs)
@@ -362,7 +370,14 @@ Definition compile_exps_def:
        ([Call ticks
               (case dest of
                | NONE => NONE
-               | SOME n => SOME (num_stubs + nss * n)) c1 NONE],aux1,n1))
+               | SOME n => SOME (num_stubs + nss * n)) c1 NONE],aux1,n1)) /\
+  (compile_exps n [Join k x1 x2] =
+     let (c2,aux1,n1) = compile_exps n [x2] in
+     let (c1,aux2,n2) = compile_exps n1 [x1] in
+       ([Join k (HD c1) (HD c2)],aux1++aux2,n2)) /\
+  (compile_exps n [Exit k xs] =
+     let (c1,aux1,n1) = compile_exps n xs in
+       ([Exit k c1],aux1,n1))
 Termination
   WF_REL_TAC `measure (list_size exp_size o SND)`
   \\ rpt strip_tac
@@ -415,6 +430,13 @@ Definition compile_exps_sing_def:
               (case dest of
                | NONE => NONE
                | SOME n => SOME (num_stubs + nss * n)) c1 NONE),aux1,n1)) /\
+  (compile_exps_sing n (Join k x1 x2) =
+     let (c2,aux1,n1) = compile_exps_sing n x2 in
+     let (c1,aux2,n2) = compile_exps_sing n1 x1 in
+       (Join k c1 c2,aux1++aux2,n2)) /\
+  (compile_exps_sing n (Exit k xs) =
+     let (c1,aux1,n1) = compile_exps_list n xs in
+       (Exit k c1,aux1,n1)) /\
   (compile_exps_list n [] = ([],Nil,n)) /\
   (compile_exps_list n ((x:bvl$exp)::xs) =
      let (c1,aux1,n1) = compile_exps_sing n x in

@@ -3,7 +3,7 @@
 *)
 Theory flatSem
 Ancestors
-  flatLang semanticPrimitivesProps fpSem[qualified] evaluate
+  flatLang semanticPrimitivesProps fpSem[qualified] evaluate raised
   backendProps[qualified]
 Libs
   preamble
@@ -841,6 +841,16 @@ Definition pmatch_def:
       No_match) ∧
   (pmatch s (Pas p i) v bindings =
     pmatch s p v ((i,v)::bindings)) ∧
+  (pmatch s (Por p1 p2) v bindings =
+    if PERM (pat_bindings p1) (pat_bindings p2) then
+      case (pmatch s p1 v bindings, pmatch s p2 v []) of
+      | (Match_type_error, _) => Match_type_error
+      | (_, Match_type_error) => Match_type_error
+      | (Match bindings', _) => Match bindings'
+      | (No_match, No_match) => No_match
+      | (No_match, Match binds) =>
+          Match (reorder_bindings (pat_bindings p1) binds ++ bindings)
+    else Match_type_error) ∧
   (pmatch s (Pref p) (Loc _ lnum) bindings =
     case store_lookup lnum s.refs of
     | SOME (Refv v) => pmatch s p v bindings
@@ -862,16 +872,11 @@ Termination
   \\ simp []
 End
 
-Definition pmatch_rows_def:
-  pmatch_rows [] s v = No_match /\
-  pmatch_rows ((p,e)::pes) s v =
-    case pmatch s p v [] of
-    | Match_type_error => Match_type_error
-    | No_match => pmatch_rows pes s v
-    | Match env =>
-       case pmatch_rows pes s v of
-       | Match_type_error => Match_type_error
-       | _ => Match (env, p, e)
+(* none of the patterns leads to a type error *)
+Definition can_pmatch_all_def:
+  can_pmatch_all s [] v = T ∧
+  can_pmatch_all s (p::ps) v =
+    (pmatch s p v [] ≠ Match_type_error ∧ can_pmatch_all s ps v)
 End
 
 Definition dec_clock_def:
@@ -939,13 +944,21 @@ Definition exp_alt_size_def[simp]:
   exp_alt_size (Letrec a0 a1 a2) =
   1 + (mlstring_size a0 + (exp1_alt_size a1 + exp_alt_size a2)) ∧
   exp_alt_size (Tick a0 a1) = 1 + (tra_size a0 + exp_alt_size a1) ∧
+  exp_alt_size (Join a0 a1 a2 a3) =
+  1 + (tra_size a0 + (list_size mlstring_size a1 +
+       (exp_alt_size a2 + exp_alt_size a3))) ∧
+  exp_alt_size (Exit a0 a1 a2) = 1 + (tra_size a0 + (a1 + exp6_alt_size a2)) ∧
   exp1_alt_size [] = 0 ∧
   exp1_alt_size (a0::a1) = 1 + (exp2_alt_size a0 + exp1_alt_size a1) ∧
   exp2_alt_size (a0,a1) = 1 + (mlstring_size a0 + exp4_alt_size a1) ∧
   exp3_alt_size [] = 0 ∧
   exp3_alt_size (a0::a1) = 1 + (exp5_alt_size a0 + exp3_alt_size a1) ∧
   exp4_alt_size (a0,a1) = 1 + (mlstring_size a0 + exp_alt_size a1) ∧
-  exp5_alt_size (a0,a1) = 1 + (pat_size a0 + exp_alt_size a1) ∧ exp6_alt_size [] = 0 ∧
+  exp5_alt_size (a0,a1) = 1 + (pat_size a0 + exp7_alt_size a1) ∧
+  exp7_alt_size (a0,a1) = 1 + (exp8_alt_size a0 + exp_alt_size a1) ∧
+  exp8_alt_size NONE = 0 ∧
+  exp8_alt_size (SOME a0) = 1 + exp_alt_size a0 ∧
+  exp6_alt_size [] = 0 ∧
   exp6_alt_size (a0::a1) = 1 + (exp_alt_size a0 + exp6_alt_size a1)
 End
 
@@ -953,15 +966,6 @@ Theorem exp6_alt_size:
   exp6_alt_size xs = LENGTH xs + SUM (MAP exp_alt_size xs)
 Proof
   Induct_on `xs` \\ simp []
-QED
-
-Theorem pmatch_rows_Match_exp_alt_size:
-  !pes s v env e.
-    pmatch_rows pes s v = Match (env',p,e) ==>
-    exp_alt_size e < exp3_alt_size pes
-Proof
-  Induct \\ fs [pmatch_rows_def,FORALL_PROD,CaseEq"match_result",CaseEq"bool"]
-  \\ rw [] \\ res_tac \\ fs []
 QED
 
 Definition dec_alt_size_def[simp]:
@@ -981,18 +985,15 @@ Definition evaluate_def:
   (evaluate env s [Lit _ l] = (s, Rval [Litv l])) ∧
   (evaluate env s [Raise _ e] =
    case evaluate env s [e] of
-   | (s, Rval v) => (s, Rerr (Rraise (HD v)))
+   | (s, Rval v) => (s, Rerr (Rraise (Exn (HD v))))
    | res => res) ∧
   (evaluate env s [Handle _ e pes] =
    case fix_clock s (evaluate env s [e]) of
-   | (s, Rerr (Rraise v)) =>
-       (case pmatch_rows pes s v of
-        | Match_type_error => (s, Rerr (Rabort Rtype_error))
-        | No_match => (s, Rerr (Rraise v))
-        | Match (env', p', e') =>
-           if ALL_DISTINCT (pat_bindings p')
-           then evaluate (env with v := env' ++ env.v) s [e']
-           else (s, Rerr (Rabort Rtype_error)))
+   | (s, Rerr (Rraise (Exn v))) =>
+       if can_pmatch_all s (MAP FST pes) v then
+         evaluate_match env s v pes v
+       else (s, Rerr (Rabort Rtype_error))
+   | (s, Rerr (Rraise (ExitTo n vs))) => (s, Rerr (Rabort Rtype_error))
    | res => res) ∧
   (evaluate env s [Con _ NONE es] =
     case evaluate env s (REVERSE es) of
@@ -1016,7 +1017,7 @@ Definition evaluate_def:
             if s.clock = 0 then
               (s, Rerr (Rabort Rtimeout_error))
             else
-              evaluate env' (dec_clock s) [e]
+              stop_exits (evaluate env' (dec_clock s) [e])
           | NONE => (s, Rerr (Rabort Rtype_error)))
        else if op = Src Eval then
          (case do_eval (REVERSE vs) s.eval_config of
@@ -1035,8 +1036,8 @@ Definition evaluate_def:
           | NotThunk => (s, Rerr (Rabort Rtype_error))
           | IsThunk Evaluated v => (s, Rval [v])
           | IsThunk NotEvaluated f =>
-             (case evaluate <| v := [(«f»,f)] |> s
-                    [AppUnit (Var_local None «f»)] of
+             (case stop_exits (evaluate <| v := [(«f»,f)] |> s
+                    [AppUnit (Var_local None «f»)]) of
               | (s, Rval vs2) =>
                   (case update_thunk vs s.refs vs2 of
                    | NONE => (s, Rerr (Rabort Rtype_error))
@@ -1045,7 +1046,7 @@ Definition evaluate_def:
        else
         (case (do_app s op (REVERSE vs)) of
          | NONE => (s, Rerr (Rabort Rtype_error))
-         | SOME (s',r) => (s', evaluate$list_result r))
+         | SOME (s',r) => (s', exn_result (evaluate$list_result r)))
    | res => res) ∧
   (evaluate env s [If _ e1 e2 e3] =
    case fix_clock s (evaluate env s [e1]) of
@@ -1057,13 +1058,9 @@ Definition evaluate_def:
   (evaluate env s [Mat _ e pes] =
    case fix_clock s (evaluate env s [e]) of
    | (s, Rval v) =>
-       (case pmatch_rows pes s (HD v) of
-        | Match_type_error => (s, Rerr (Rabort Rtype_error))
-        | No_match => (s, Rerr (Rraise bind_exn_v))
-        | Match (env', p', e') =>
-           if ALL_DISTINCT (pat_bindings p')
-           then evaluate (env with v := env' ++ env.v) s [e']
-           else (s, Rerr (Rabort Rtype_error)))
+       if can_pmatch_all s (MAP FST pes) (HD v) then
+         evaluate_match env s (HD v) pes bind_exn_v
+       else (s, Rerr (Rabort Rtype_error))
    | res => res) ∧
   (evaluate env s [Let _ n e1 e2] =
    case fix_clock s (evaluate env s [e1]) of
@@ -1079,8 +1076,40 @@ Definition evaluate_def:
        if s.clock = 0 then (s, Rerr (Rabort Rtimeout_error))
        else (dec_clock s, Rval vs)
    | res => res) ∧
+  (evaluate env s [Join _ xs rhs body] =
+   case fix_clock s (evaluate env s [body]) of
+   | (s, Rerr (Rraise (ExitTo n vs))) =>
+       if n ≠ 0 then (s, Rerr (Rraise (ExitTo (n - 1) vs)))
+       else if LENGTH xs = LENGTH vs ∧ ALL_DISTINCT xs then
+         evaluate (env with v := ZIP (xs,vs) ++ env.v) s [rhs]
+       else (s, Rerr (Rabort Rtype_error))
+   | res => res) ∧
+  (evaluate env s [Exit _ n es] =
+   case evaluate env s (REVERSE es) of
+   | (s, Rval vs) => (s, Rerr (Rraise (ExitTo n (REVERSE vs))))
+   | res => res) ∧
+  (* match v against the rows in turn; raise err if no row applies *)
+  (evaluate_match env s v [] err = (s, Rerr (Rraise (Exn err)))) ∧
+  (evaluate_match env s v ((p,g,e)::pes) err =
+   if ALL_DISTINCT (pat_bindings p) then
+     (case pmatch s p v [] of
+      | Match_type_error => (s, Rerr (Rabort Rtype_error))
+      | No_match => evaluate_match env s v pes err
+      | Match env' =>
+        (case g of
+         | NONE => evaluate (env with v := env' ++ env.v) s [e]
+         | SOME ge =>
+           (case fix_clock s (evaluate (env with v := env' ++ env.v) s [ge]) of
+            | (s, Rval vs) =>
+                if HD vs = Boolv T then
+                  evaluate (env with v := env' ++ env.v) s [e]
+                else if HD vs = Boolv F ∧ can_pmatch_all s (MAP FST pes) v then
+                  evaluate_match env s v pes err
+                else (s, Rerr (Rabort Rtype_error))
+            | res => res)))
+   else (s, Rerr (Rabort Rtype_error))) ∧
   (evaluate_dec s e =
-   case evaluate <| v := [] |> s [e] of
+   case stop_exits (evaluate <| v := [] |> s [e]) of
    | (s, Rval x) =>
      if x = [Unitv] then
        (s, NONE)
@@ -1096,13 +1125,13 @@ Termination
   wf_rel_tac `inv_image ($< LEX $<)
     (\x. case x of
         | INL (env,s,exps) => (s.clock, SUM (MAP exp_alt_size exps) + LENGTH exps)
-        | (INR(INL(s,d))) => (s.clock,dec_alt_size d + 1)
-        | (INR(INR(s,ds))) => (s.clock,SUM (MAP dec_alt_size ds) + LENGTH ds + 1))`
+        | (INR(INL(env,s,v,pes,err))) => (s.clock,exp3_alt_size pes + 1)
+        | (INR(INR(INL(s,d)))) => (s.clock,dec_alt_size d + 1)
+        | (INR(INR(INR(s,ds)))) => (s.clock,SUM (MAP dec_alt_size ds) + LENGTH ds + 1))`
   \\ simp [dec_clock_def]
   \\ rw []
   \\ imp_res_tac fix_clock_IMP
   \\ imp_res_tac do_if_either_or
-  \\ imp_res_tac pmatch_rows_Match_exp_alt_size
   \\ fs []
   \\ simp [MAP_REVERSE, SUM_REVERSE, exp6_alt_size, AppUnit_def, char_size_def]
 End
@@ -1126,20 +1155,24 @@ QED
 
 Theorem evaluate_clock:
    (∀env ^s e r s2. evaluate env s e = (s2,r) ⇒ s2.clock ≤ s.clock) ∧
+   (∀env ^s v pes err r s2.
+      evaluate_match env s v pes err = (s2,r) ⇒ s2.clock ≤ s.clock) ∧
    (∀^s e r s2. evaluate_dec s e = (s2,r) ⇒ s2.clock ≤ s.clock) ∧
    (∀^s e r s2. evaluate_decs s e = (s2,r) ⇒ s2.clock ≤ s.clock)
 Proof
   ho_match_mp_tac evaluate_ind >> rw[evaluate_def] >>
-  every_case_tac >> fs[dec_clock_def] >> rw[] >> rfs[] >>
+  every_case_tac >> fs[dec_clock_def, stop_exits_cases] >> rw[] >> rfs[] >>
   imp_res_tac fix_clock_IMP >> imp_res_tac do_app_const >> fs[]
 QED
 
 Theorem fix_clock_evaluate:
    fix_clock s (evaluate env s e) = evaluate env s e /\
+   fix_clock s (evaluate_match env s v pes err) = evaluate_match env s v pes err /\
    fix_clock s (evaluate_dec s d) = evaluate_dec s d /\
    fix_clock s (evaluate_decs s ds) = evaluate_decs s ds
 Proof
   Cases_on `evaluate env s e` \\ fs [fix_clock_def]
+  \\ Cases_on `evaluate_match env s v pes err` \\ fs [fix_clock_def]
   \\ Cases_on `evaluate_dec s d` \\ fs [fix_clock_def]
   \\ Cases_on `evaluate_decs s ds` \\ fs [fix_clock_def]
   \\ imp_res_tac evaluate_clock

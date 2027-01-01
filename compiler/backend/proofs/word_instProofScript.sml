@@ -1089,7 +1089,7 @@ Theorem inst_select_Loop_helper:
     evaluate (Loop names prog exit_names, s) = (res, rst) /\
     res <> SOME Error /\
     every_var (dimindex (:α)) (\x. x < temp) prog /\
-    every_name (\x. x < temp) (names, LN) /\
+    every_name (\x. x < temp) (entry_names names, LN) /\
     every_name (\x. x < temp) (exit_names, LN) /\
     locals_rel temp s.locals loc ==>
     ?loc'.
@@ -1105,15 +1105,23 @@ Proof
   \\ qpat_x_assum `evaluate (Loop _ _ _, _) = _` mp_tac
   \\ once_rewrite_tac [evaluate_def]
   \\ simp [cut_state_def, UNCURRY, STOP_def]
-  \\ Cases_on `cut_env (names,LN) s.locals` \\ gvs[]
-  \\ `cut_env (names,LN) loc = SOME x` by (
-    irule locals_rel_cut_env \\ metis_tac[])
+  \\ `cut_loop names s = NONE ∨
+      ∃x y. cut_loop names s = SOME (s with locals := x) ∧
+            cut_loop names (s with locals := loc) = SOME (s with locals := y) ∧
+            locals_rel temp x y` by (
+    Cases_on `names` \\ gvs [cut_loop_def, cut_state_def]
+    >- (qexists_tac `s.locals` \\ simp [state_component_equality])
+    \\ rename1 `cut_env (entry,LN) _`
+    \\ Cases_on `cut_env (entry,LN) s.locals` \\ gvs []
+    \\ drule_all locals_rel_cut_env \\ strip_tac
+    \\ simp [state_component_equality, locals_rel_def])
+  \\ gvs []
   \\ Cases_on `evaluate (prog,s with locals := x)` \\ simp []
   \\ strip_tac
   \\ `q <> SOME Error` by (
     CCONTR_TAC \\ gvs [cont_loop_def, exit_loop_def, AllCaseEqs()])
   \\ qpat_assum `!st. _`
-    (qspecl_then [`s with locals := x`,`q`,`r`,`x`] mp_tac)
+    (qspecl_then [`s with locals := x`,`q`,`r`,`y`] mp_tac)
   \\ impl_tac >- gvs[locals_rel_def]
   \\ strip_tac
   \\ gvs[state_component_equality]
@@ -1122,21 +1130,22 @@ Proof
   \\ IF_CASES_TAC \\ gvs []
   >- (
     IF_CASES_TAC \\ gvs []
+    \\ IF_CASES_TAC \\ gvs []
     \\ imp_res_tac evaluate_clock
     \\ gvs [dec_clock_def]
     \\ first_x_assum irule
-    \\ gvs [AllCaseEqs()]
-    \\ Cases_on `q` \\ gvs[cont_loop_def]
-    \\ Cases_on `x'` \\ gvs[cont_loop_def])
+    \\ gvs [oneline cont_loop_def, AllCasePreds()])
   \\ IF_CASES_TAC \\ gvs []
   >- (
     Cases_on `cut_env (exit_names,LN) r.locals` \\ gvs[]
-    \\ `cut_env (exit_names,LN) loc' = SOME x'` by (
-      irule locals_rel_cut_env \\ metis_tac[])
+    \\ `locals_rel temp r.locals loc'` by
+      gvs [oneline break_loop_def, AllCasePreds()]
+    \\ drule_all locals_rel_cut_env \\ strip_tac
     \\ gvs[]
     \\ simp[state_component_equality, locals_rel_def])
-  \\ Cases_on `q` \\ gvs[exit_loop_def, cont_loop_def]
-  \\ Cases_on `x'` \\ gvs[exit_loop_def, cont_loop_def]
+  \\ Cases_on `q` \\ gvs[]
+  \\ rename1 `evaluate (prog,_) = (SOME res,_)`
+  \\ Cases_on `res` \\ gvs[]
 QED
 
 Resume inst_select_thm[Loop]:
@@ -1172,8 +1181,10 @@ Proof
   \\ fs [] \\ strip_tac \\ gvs []
   \\ IF_CASES_TAC \\ gvs []
   \\ IF_CASES_TAC \\ gvs []
+  \\ IF_CASES_TAC \\ gvs []
   \\ first_x_assum irule
   \\ imp_res_tac evaluate_clock
+  \\ imp_res_tac cut_state_const
   \\ gvs [dec_clock_def, AllCaseEqs()]
 QED
 
@@ -1244,6 +1255,7 @@ Proof
     \\ gvs []
     \\ qpat_x_assum `(if _ then _ else _) = _` mp_tac
     \\ simp [STOP_def] \\ strip_tac \\ gvs []
+    \\ IF_CASES_TAC \\ gvs []
     \\ IF_CASES_TAC \\ gvs []
     \\ IF_CASES_TAC \\ gvs []
     \\ irule three_to_two_reg_Loop

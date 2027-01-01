@@ -194,8 +194,8 @@ Proof
   >~ [`Assert`] >- suspend "Assert"
   >~ [`Lannot`] >- suspend "Lannot"
   >~ [`Open`] >- suspend "Open"
-  >~ [`[] : (pat # exp) list`] >- suspend "pmatch_Nil"
-  >~ [`_::_ : (pat # exp) list`] >- suspend "pmatch_Cons"
+  >~ [`[] : (pat # exp option # exp) list`] >- suspend "pmatch_Nil"
+  >~ [`_::_ : (pat # exp option # exp) list`] >- suspend "pmatch_Cons"
   >~ [`[]:dec list`] >- suspend "decs_Nil"
   >~ [`_::_::_:dec list`] >- suspend "decs_Cons"
   >~ [`Dlet`] >- suspend "decs_Dlet"
@@ -1050,25 +1050,63 @@ Proof
   \\ rw [ELIM_UNCURRY]
 QED
 
-Resume evaluate_ok[pmatch_Cons]:
-  rw [evaluate_def] \\ gs [CaseEqs ["match_result"]]
-  \\ rename1 ‘env_ok st (env with v := nsAppend (alist_to_ns env1) env.v)’
-  \\ drule pmatch_ok \\ rw [] \\ gs []
-  \\ ‘env_ok st (env with v := nsAppend (alist_to_ns env1) env.v)’
-    by (gs [env_ok_def, env_rel_def]
-        \\ irule nsAll2_nsAppend \\ gs []
-        \\ irule nsAll2_alist_to_ns
-        \\ gs [EVERY2_MAP, EVERY_EL]
-        \\ rw [LIST_REL_EL_EQN, ELIM_UNCURRY]
-        \\ gs [GSYM v_ok_def, EL_MAP])
-  \\ drule_all_then assume_tac evaluate_env_ok_mono \\ gs []
-  \\ gs [env_ok_def]
+Theorem env_ok_pmatch:
+  pmatch env.c s.refs p v [] = Match binds ∧
+  state_ok s ∧
+  env_ok s env ∧
+  v_ok s v ⇒
+    env_ok s (env with v := nsAppend (alist_to_ns binds) env.v)
+Proof
+  strip_tac
+  \\ drule pmatch_ok \\ simp [] \\ strip_tac
+  \\ gs [env_ok_def, env_rel_def]
+  \\ irule nsAll2_nsAppend \\ gs []
+  \\ irule nsAll2_alist_to_ns
+  \\ gs [EVERY2_MAP, EVERY_EL]
+  \\ rw [LIST_REL_EL_EQN, ELIM_UNCURRY]
+  \\ gs [GSYM v_ok_def, EL_MAP]
+QED
+
+Theorem evaluate_other_env_ok_mono:
+  evaluate s env1 xs = (t, res) ⇒
+    ∀env. env_ok s env ⇒ env_ok t env
+Proof
+  rw []
   \\ drule_then assume_tac (CONJUNCT1 evaluate_next_type_stamp_mono)
   \\ drule_then assume_tac (CONJUNCT1 evaluate_next_exn_stamp_mono)
   \\ drule_then assume_tac (CONJUNCT1 evaluate_refs_length_mono)
+  \\ gs [env_ok_def]
   \\ irule env_rel_update
   \\ first_assum (irule_at Any)
   \\ gs [FUN_FMAP_SUBMAP_SUBSET, COUNT_MONO]
+QED
+
+Resume evaluate_ok[pmatch_Cons]:
+  rpt gen_tac \\ strip_tac \\ rpt gen_tac \\ strip_tac
+  \\ qpat_x_assum `evaluate_match _ _ _ (_::_) _ = _`
+       (mp_tac o SIMP_RULE std_ss [evaluate_match_def])
+  \\ reverse (Cases_on `ALL_DISTINCT (pat_bindings p)`)
+  >- (rw [] \\ gvs [])
+  \\ reverse (Cases_on `∃binds. pmatch env.c st.refs p v [] = Match binds`)
+  >- (Cases_on `pmatch env.c st.refs p v []` \\ fs [])
+  \\ pop_assum (CHOOSE_THEN (fn th => assume_tac th \\ rewrite_tac [th]))
+  \\ drule_all_then assume_tac env_ok_pmatch
+  (* simplify the induction hypotheses one by one: used as rewrites they loop *)
+  \\ namedCases_on `g` ["","grd"]
+  \\ qpat_x_assum `ALL_DISTINCT _` (fn th =>
+       rule_assum_tac (SIMP_RULE (srw_ss()) [th])
+       \\ simp_tac (srw_ss()) [th, LET_THM])
+  \\ qabbrev_tac `env1 = env with v := nsAppend (alist_to_ns binds) env.v`
+  >- (strip_tac \\ drule_then assume_tac evaluate_other_env_ok_mono \\ fs [])
+  \\ Cases_on `evaluate st env1 [grd]`
+  \\ rename1 `evaluate st env1 [grd] = (s1,r)`
+  \\ rule_assum_tac (SIMP_RULE (srw_ss()) [])
+  \\ drule_then assume_tac evaluate_other_env_ok_mono
+  \\ drule_then assume_tac evaluate_v_ok_mono
+  \\ reverse (Cases_on `r`)
+  >- (strip_tac \\ gvs [])
+  \\ fs [] \\ rpt IF_CASES_TAC \\ strip_tac \\ fs []
+  \\ metis_tac [evaluate_other_env_ok_mono]
 QED
 
 Resume evaluate_ok[decs_Nil]:
