@@ -2579,6 +2579,37 @@ Definition memory_assumption_def:
        (fun2set (t.ds.mem,t.ds.mem_domain))
 End
 
+(* A version of memory_assumption without assumptions about the contents of the
+   first five words of the heap. It is for code that does not use the bitmaps
+   and the code and data buffers (outside of one unreachable stub). *)
+Definition memory_assumption_words_def:
+  memory_assumption_words rnames (bitmaps:'a word list) data_sp start code
+      (t:('a,'c,'ffi,inst,asm_cond) labSem$state) <=>
+    LENGTH bitmaps + data_sp + 1 < dimword (:'a) /\
+    (?stub. no_bitmaps_code stub (fromAList code) /\ start <> stub /\ stub <> 1) /\
+    (!r x. FLOOKUP t.ds.regs r = SOME x ==> ?w. x = Word w) /\
+    (!a. ?w. t.ds.mem a = Word w) /\
+    ∃ptr2 ptr3 ptr4.
+      FLOOKUP t.ds.regs (find_name rnames 2) = SOME (Word ptr2) ∧
+      FLOOKUP t.ds.regs (find_name rnames 3) = SOME (Word ptr3) ∧
+      FLOOKUP t.ds.regs (find_name rnames 4) = SOME (Word ptr4) ∧
+      t.code_buffer.buffer = [] /\
+      t.malloc_state = {} /\ DISJOINT t.ds.mem_domain t.malloc_arena /\
+      ptr2 ≤₊ ptr4 ∧ byte_aligned ptr2 /\ byte_aligned ptr4 /\
+      1024w * bytes_in_word ≤₊ ptr4 + -1w * ptr2 /\
+      word_list_exists ptr2
+        (w2n (ptr4 + -1w * ptr2) DIV w2n (bytes_in_word:'a word))
+        (fun2set (t.ds.mem,t.ds.mem_domain))
+End
+
+(* the two ways to establish the assumption about the initial memory *)
+Definition memory_assumption_either_def:
+  memory_assumption_either rnames (bitmaps:'a word list) data_sp start code mh
+      (t:('a,'c,'ffi,inst,asm_cond) labSem$state) <=>
+    memory_assumption rnames bitmaps data_sp t \/
+    ~mh /\ memory_assumption_words rnames bitmaps data_sp start code t
+End
+
 Theorem halt_assum_lemma[local]:
   halt_assum (:α#'ffi#'c)
      (fromAList (stack_names$compile f
@@ -2740,7 +2771,40 @@ Definition contain_def:
   contain b = Abbrev b
 End
 
-Theorem full_make_init_semantics_gen:
+Theorem memory_assumption_propagate[local]:
+  memory_assumption rn (bitmaps:'a word list) data_sp t /\
+  BIJ (find_name rn) UNIV UNIV /\ good_dimindex (:'a) ==>
+  propagate_these
+    (stack_namesProof$make_init rn code2 coracle2
+       (stack_to_labProof$make_init hg code3 coracle3
+          [find_name rn 2; find_name rn 3; find_name rn 4] save_regs t))
+    bitmaps data_sp
+Proof
+  rw [propagate_these_def,stack_namesProofTheory.make_init_def,
+      make_init_def,BIJ_FLOOKUP_MAP_KEYS]
+  \\ fs [memory_assumption_def,FLOOKUP_DRESTRICT]
+QED
+
+Theorem memory_assumption_words_propagate[local]:
+  memory_assumption_words rn (bitmaps:'a word list) data_sp start code1 t /\
+  BIJ (find_name rn) UNIV UNIV /\ good_dimindex (:'a) ==>
+  propagate_either
+    (stack_namesProof$make_init rn code2 coracle2
+       (stack_to_labProof$make_init hg code3 coracle3
+          [find_name rn 2; find_name rn 3; find_name rn 4] save_regs t))
+    bitmaps data_sp start code1
+Proof
+  rewrite_tac [memory_assumption_words_def,propagate_either_def] \\ strip_tac
+  \\ disj2_tac \\ reverse conj_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC
+      \\ qexists_tac `stub` \\ asm_rewrite_tac [])
+  \\ simp [propagate_words_def,stack_namesProofTheory.make_init_def,
+           make_init_def,BIJ_FLOOKUP_MAP_KEYS]
+  \\ simp [FLOOKUP_DRESTRICT]
+  \\ rw [] \\ res_tac \\ fs []
+QED
+
+Theorem full_make_init_semantics_either:
    full_make_init aw stack_conf data_conf max_heap sp offset
     (bitmaps:'a word list) code t save_regs data_sp coracle = (s,opt) ∧
    good_dimindex(:'a) ∧ arch_width_bits aw = dimindex (:'a) ∧
@@ -2752,7 +2816,9 @@ Theorem full_make_init_semantics_gen:
    t.compile_oracle = (λn.
      let (c,p,b) = coracle n in
        (c,compile_no_stubs aw stack_conf.reg_names stack_conf.jump offset sp p)) ∧
-   memory_assumption stack_conf.reg_names bitmaps data_sp t ∧
+   memory_assumption_either stack_conf.reg_names bitmaps data_sp InitGlobals_location
+     (stack_alloc$compile aw data_conf (stack_rawcall$compile code))
+     data_conf.malloc_heap t ∧
    max_stack_alloc ≤ max_heap ∧
    t.link_reg ∉ save_regs ∧ t.ffi_save_regs = save_regs ∧
    t.pc = start_pc t.code ∧ t.ds.flags = FEMPTY ∧
@@ -2920,11 +2986,14 @@ Proof
     \\ conj_tac >- EVAL_TAC
     \\ fs[]
     \\ metis_tac[LINV_DEF,IN_UNIV,BIJ_DEF] )
-  \\ `propagate_these s2 bitmaps data_sp` by (
-    fs[propagate_these_def,Abbr`s2`,Abbr`s3`,
-        stack_namesProofTheory.make_init_def,
-        make_init_def,BIJ_FLOOKUP_MAP_KEYS]
-    \\ fs[memory_assumption_def,FLOOKUP_DRESTRICT])
+  \\ `(data_conf.malloc_heap ⇒ propagate_these s2 bitmaps data_sp) ∧
+      propagate_either s2 bitmaps data_sp InitGlobals_location code1` by (
+    qpat_x_assum `memory_assumption_either _ _ _ _ _ _ _` mp_tac
+    \\ rewrite_tac [memory_assumption_either_def]
+    \\ qunabbrev_tac `s2` \\ qunabbrev_tac `s3` \\ qunabbrev_tac `code1`
+    \\ strip_tac
+    >- metis_tac [memory_assumption_propagate,propagate_either_def]
+    \\ metis_tac [memory_assumption_words_propagate])
   \\ `t.ffi = s2.ffi` by (unabbrev_all_tac >> EVAL_TAC)
   \\ `FDOM s2.regs ⊆ domain (insert 2 () (insert 3 () (insert 4 () LN)))` by (
     `INJ (find_name stack_conf.reg_names) UNIV UNIV` by
@@ -2973,7 +3042,7 @@ Proof
       \\ fs[Abbr`s2`,Abbr`s3`,stack_namesProofTheory.make_init_def,make_init_def])
     \\ disch_then(assume_tac o GSYM)
     \\ drule_at (Pat `discharge_these _ _ _ _ _ _ _ _ _ _ _`)
-         stack_removeProofTheory.make_init_semantics
+         stack_removeProofTheory.make_init_semantics_either
     \\ disch_then (qspecl_then [`insert 2 () (insert 3 () (insert 4 () LN))`,
          `data_sp`,`bitmaps`] mp_tac)
     \\ simp [] \\ strip_tac \\ simp []
@@ -3078,6 +3147,45 @@ Proof
   \\ metis_tac []
 QED
 
+Theorem full_make_init_semantics_gen:
+   full_make_init aw stack_conf data_conf max_heap sp offset
+    (bitmaps:'a word list) code t save_regs data_sp coracle = (s,opt) ∧
+   good_dimindex(:'a) ∧ arch_width_bits aw = dimindex (:'a) ∧
+   (data_conf.malloc_heap ⇒
+        data_conf.gc_kind = Simple ∧
+        dimindex (:'a) DIV 8 ≤ heap_grow_limit (dimindex (:'a)) data_conf ∧
+        ∀a. a ∈ t.ds.mem_domain ⇒ ∃w. t.ds.mem a = Word w) ∧
+   t.code = stack_to_lab$compile aw stack_conf data_conf max_heap sp offset code ∧
+   t.compile_oracle = (λn.
+     let (c,p,b) = coracle n in
+       (c,compile_no_stubs aw stack_conf.reg_names stack_conf.jump offset sp p)) ∧
+   memory_assumption stack_conf.reg_names bitmaps data_sp t ∧
+   max_stack_alloc ≤ max_heap ∧
+   t.link_reg ∉ save_regs ∧ t.ffi_save_regs = save_regs ∧
+   t.pc = start_pc t.code ∧ t.ds.flags = FEMPTY ∧
+   (∀x. x ∈ t.ds.mem_domain ⇒ w2n x MOD (dimindex(:'a) DIV 8) = 0) ∧
+   (∀x. x ∈ t.shared_mem_domain ⇒ w2n x MOD (dimindex(:'a) DIV 8) = 0) ∧
+   good_code sp code ∧
+   (∀n. good_code sp (FST(SND(coracle n)))) ∧
+   10 <= sp ∧
+   EVERY (λr. (find_name stack_conf.reg_names (r+sp-2)) ∈ save_regs) [2;3;4] ∧
+   find_name stack_conf.reg_names 4 = t.len2_reg ∧
+   find_name stack_conf.reg_names 3 = t.ptr2_reg ∧
+   find_name stack_conf.reg_names 2 = t.len_reg ∧
+   find_name stack_conf.reg_names 1 = t.ptr_reg ∧
+   find_name stack_conf.reg_names 0 = t.link_reg ∧
+   BIJ (find_name stack_conf.reg_names) UNIV UNIV
+   ⇒
+   Abbrev ((data_conf.malloc_heap /\
+            semantics asm_instance t = Terminate Resource_limit_hit t.ffi.io_events) \/
+           (opt <> NONE /\ (semantics (insert 0 () LN) InitGlobals_location s ≠ Fail ⇒
+            semantics asm_instance t = semantics (insert 0 () LN) InitGlobals_location s)))
+Proof
+  rpt strip_tac
+  \\ drule_then irule full_make_init_semantics_either
+  \\ asm_rewrite_tac [memory_assumption_either_def]
+QED
+
 Theorem full_make_init_semantics:
    full_make_init aw stack_conf data_conf max_heap sp offset
     (bitmaps:'a word list) code t save_regs data_sp coracle = (s,opt) ∧
@@ -3114,6 +3222,45 @@ QED
 
 Theorem full_make_init_semantics[allow_rebind] =
   full_make_init_semantics |> REWRITE_RULE [markerTheory.Abbrev_def]
+
+(* a version for a heap that starts with arbitrary words *)
+Theorem full_make_init_semantics_words:
+   full_make_init aw stack_conf data_conf max_heap sp offset
+    (bitmaps:'a word list) code t save_regs data_sp coracle = (s,opt) ∧
+   good_dimindex(:'a) ∧ arch_width_bits aw = dimindex (:'a) ∧
+   ~data_conf.malloc_heap ∧
+   t.code = stack_to_lab$compile aw stack_conf data_conf max_heap sp offset code ∧
+   t.compile_oracle = (λn.
+     let (c,p,b) = coracle n in
+       (c,compile_no_stubs aw stack_conf.reg_names stack_conf.jump offset sp p)) ∧
+   memory_assumption_words stack_conf.reg_names bitmaps data_sp InitGlobals_location
+     (stack_alloc$compile aw data_conf (stack_rawcall$compile code)) t ∧
+   max_stack_alloc ≤ max_heap ∧
+   t.link_reg ∉ save_regs ∧ t.ffi_save_regs = save_regs ∧
+   t.pc = start_pc t.code ∧ t.ds.flags = FEMPTY ∧
+   (∀x. x ∈ t.ds.mem_domain ⇒ w2n x MOD (dimindex(:'a) DIV 8) = 0) ∧
+   (∀x. x ∈ t.shared_mem_domain ⇒ w2n x MOD (dimindex(:'a) DIV 8) = 0) ∧
+   good_code sp code ∧
+   (∀n. good_code sp (FST(SND(coracle n)))) ∧
+   10 <= sp ∧
+   EVERY (λr. (find_name stack_conf.reg_names (r+sp-2)) ∈ save_regs) [2;3;4] ∧
+   find_name stack_conf.reg_names 4 = t.len2_reg ∧
+   find_name stack_conf.reg_names 3 = t.ptr2_reg ∧
+   find_name stack_conf.reg_names 2 = t.len_reg ∧
+   find_name stack_conf.reg_names 1 = t.ptr_reg ∧
+   find_name stack_conf.reg_names 0 = t.link_reg ∧
+   BIJ (find_name stack_conf.reg_names) UNIV UNIV
+   ⇒
+   Abbrev (opt <> NONE /\ (semantics (insert 0 () LN) InitGlobals_location s ≠ Fail ⇒
+   semantics asm_instance t = semantics (insert 0 () LN) InitGlobals_location s))
+Proof
+  rpt strip_tac
+  \\ drule full_make_init_semantics_either
+  \\ fs [memory_assumption_either_def,markerTheory.Abbrev_def]
+QED
+
+Theorem full_make_init_semantics_words[allow_rebind] =
+  full_make_init_semantics_words |> REWRITE_RULE [markerTheory.Abbrev_def]
 
 Theorem IMP_init_store_ok:
    max_heap = 2 * max_heap_limit (dimindex (:'a)) c1 -1 /\ ~c1.malloc_heap /\

@@ -25,6 +25,10 @@ Correctness proof for pan_globals
 Proof of correspondence between functional big-step semantics
 and itree semantics for Pancake.
 
+[pan_no_bitmapsProofScript.sml](pan_no_bitmapsProofScript.sml):
+Pancake programs never use the bitmaps, the data buffer or the code buffer:
+the compiled stackLang code satisfies no_bitmaps_code.
+
 [pan_simpProofScript.sml](pan_simpProofScript.sml):
 Correctness proof for pan_simp
 

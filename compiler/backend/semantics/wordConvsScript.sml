@@ -543,6 +543,23 @@ End
 
 (*** not_created_subprogs ***)
 
+(* Reads of the store in expressions: inst_select turns Lookup into Get. *)
+Definition not_created_exp_def[simp]:
+  not_created_exp P (Lookup name) = P (Get 0 name : prog) /\
+  not_created_exp P (Load e) = not_created_exp P e /\
+  not_created_exp P (Op op es) = EVERY (not_created_exp P) es /\
+  not_created_exp P (Shift sh e1 e2) =
+    (not_created_exp P e1 /\ not_created_exp P e2) /\
+  not_created_exp P _ = T
+End
+
+Theorem not_created_exp_T:
+  !P e. (!name. P (Get 0 name)) ==> not_created_exp P e
+Proof
+  ho_match_mp_tac not_created_exp_ind
+  \\ rw [not_created_exp_def,EVERY_MEM]
+QED
+
 (* Examines various syntactic elements within programs that some phases are
    expected to possibly remove but not create. *)
 Definition not_created_subprogs_def:
@@ -562,9 +579,17 @@ Definition not_created_subprogs_def:
         not_created_subprogs P p)) /\
   not_created_subprogs P (Alloc _ _) = P (Alloc 0 (LN,LN)) /\
   not_created_subprogs P (LocValue _ l) = P (LocValue 0 l) /\
-  not_created_subprogs P (ShareInst _ _ _) = P (ShareInst ARB 0 (Var 0)) /\
+  not_created_subprogs P (ShareInst _ _ e) =
+    (P (ShareInst ARB 0 (Var 0)) /\ not_created_exp P e) /\
   not_created_subprogs P (Install _ _ _ _ _ _) = P (Install 0 0 0 0 0 (LN,LN)) /\
   not_created_subprogs P (PtrEq _ _ _ _ _) = P (wordLang$PtrEq 0 0 0 0 0) /\
+  not_created_subprogs P (StoreConsts _ _ _ _ _) = P (StoreConsts 0 0 0 0 []) /\
+  not_created_subprogs P (DataBufferWrite _ _) = P (DataBufferWrite 0 0) /\
+  not_created_subprogs P (Get _ name) = P (Get 0 name) /\
+  not_created_subprogs P (Set name e) =
+    (P (Set name (Var 0)) /\ not_created_exp P e) /\
+  not_created_subprogs P (Assign _ e) = not_created_exp P e /\
+  not_created_subprogs P (Store e _) = not_created_exp P e /\
   not_created_subprogs _ _ = T
 End
 
@@ -584,6 +609,7 @@ End
 
 Theorem no_alloc_def = not_created_subprogs_P_def
   |> ISPEC no_alloc_P
+  |> SIMP_RULE bool_ss [not_created_exp_T,wordLangTheory.prog_distinct]
   |> REWRITE_RULE [GSYM no_alloc_subprogs_def]
 
 val no_install_P = ``((<>) (Install 0 0 0 0 0 (LN,LN)))``
@@ -594,6 +620,7 @@ End
 
 Theorem no_install_def = not_created_subprogs_P_def
   |> ISPEC no_install_P
+  |> SIMP_RULE bool_ss [not_created_exp_T,wordLangTheory.prog_distinct]
   |> REWRITE_RULE [GSYM no_install_subprogs_def]
 
 (****** no_mt : no MustTerminate ******)
@@ -606,6 +633,7 @@ End
 
 Theorem no_mt_def = not_created_subprogs_P_def
   |> ISPEC no_mt_P
+  |> SIMP_RULE bool_ss [not_created_exp_T,wordLangTheory.prog_distinct]
   |> REWRITE_RULE [GSYM no_mt_subprogs_def]
 
 (* no_share_inst: no ShareInst *)
@@ -618,6 +646,7 @@ End
 
 Theorem no_share_inst_def = not_created_subprogs_P_def
   |> ISPEC no_share_inst_P
+  |> SIMP_RULE bool_ss [not_created_exp_T,wordLangTheory.prog_distinct]
   |> REWRITE_RULE [GSYM no_share_inst_subprogs_def]
 
 (* ptr_eq_free ns p: p contains no PtrEq and no Install, and every call in p
