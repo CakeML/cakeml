@@ -88,9 +88,6 @@ rawBridge program example: forward Ethernet frames between two interfaces.
 [sat_encodings](sat_encodings):
 Encodings of puzzles to CNF, to use as SAT-solver input.
 
-[scpog_checker](scpog_checker):
-A checker for SCPOG format in CakeML.
-
 [socketEchoProgScript.sml](socketEchoProgScript.sml):
 socketEcho program example: echo a client's data over a Unix domain socket.
 

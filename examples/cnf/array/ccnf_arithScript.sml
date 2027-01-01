@@ -54,6 +54,34 @@ Proof
   simp[]
 QED
 
+Theorem num_add_vec_spec:
+  ∀i iv j jv a xs w p.
+  NUM i iv ∧ NUM j jv ∧ VECTOR_TYPE a xs w ∧
+  i + j ≤ 256 * length xs ⇒
+  app p Unsafe_addWitness_v [iv; jv; w] emp (POSTv v. &NUM (i + j) v)
+Proof
+  rw[NUM_def]>>
+  `(&(i + j)):int = &i + &j` by simp[integerTheory.INT_ADD]>>
+  pop_assum SUBST1_TAC>>
+  irule unsafe_arith_add_vector_spec>>
+  first_assum (irule_at Any)>>
+  simp[integerTheory.INT_ADD]
+QED
+
+Theorem num_le_vec_spec:
+  ∀i iv j jv a xs w p.
+  NUM i iv ∧ NUM j jv ∧ VECTOR_TYPE a xs w ∧
+  i ≤ 256 * length xs ∧ j ≤ 256 * length xs ⇒
+  app p Unsafe_leWitness_v [iv; jv; w] emp (POSTv v. &BOOL (i ≤ j) v)
+Proof
+  rw[NUM_def]>>
+  `i ≤ j ⇔ (&i:int) ≤ &j` by intLib.ARITH_TAC>>
+  pop_assum SUBST1_TAC>>
+  irule unsafe_arith_le_vector_spec>>
+  first_assum (irule_at Any)>>
+  simp[]
+QED
+
 (*** Array witness ***)
 
 Theorem num_sub_arr_spec:
@@ -84,6 +112,52 @@ Proof
   irule unsafe_arith_add_witness_spec>>
   irule_at Any index_witness_array_of>>
   simp[integerTheory.INT_ADD]
+QED
+
+Theorem num_mul_arr_spec:
+  ∀A i iv j jv xs av p.
+  NUM i iv ∧ NUM j jv ∧
+  i ≤ 256 * LENGTH xs ∧ j ≤ 256 * LENGTH xs ∧ i * j ≤ 256 * LENGTH xs ⇒
+  app p Unsafe_mulWitness_v [iv; jv; av] (ARRAY_OF A av xs)
+    (POSTv v. &NUM (i * j) v * ARRAY_OF A av xs)
+Proof
+  rw[NUM_def]>>
+  `(&(i * j)):int = &i * &j` by simp[integerTheory.INT_MUL]>>
+  pop_assum SUBST1_TAC>>
+  irule unsafe_arith_mul_witness_spec>>
+  irule_at Any index_witness_array_of>>
+  simp[integerTheory.INT_MUL]
+QED
+
+Theorem num_div_arr_spec:
+  ∀A i iv j jv xs av p.
+  NUM i iv ∧ NUM j jv ∧
+  0 < j ∧ i ≤ 256 * LENGTH xs ∧ j ≤ 256 * LENGTH xs ⇒
+  app p Unsafe_divWitness_v [iv; jv; av] (ARRAY_OF A av xs)
+    (POSTv v. &NUM (i DIV j) v * ARRAY_OF A av xs)
+Proof
+  rw[NUM_def]>>
+  `i DIV j ≤ i` by simp[DIV_LESS_EQ]>>
+  `(&(i DIV j)):int = &i / &j` by simp[integerTheory.INT_DIV]>>
+  pop_assum SUBST1_TAC>>
+  irule unsafe_arith_div_witness_spec>>
+  irule_at Any index_witness_array_of>>
+  simp[integerTheory.INT_DIV]
+QED
+
+Theorem num_eq_arr_spec:
+  ∀A i iv j jv xs av p.
+  NUM i iv ∧ NUM j jv ∧
+  i ≤ 256 * LENGTH xs ∧ j ≤ 256 * LENGTH xs ⇒
+  app p Unsafe_eqWitness_v [iv; jv; av] (ARRAY_OF A av xs)
+    (POSTv v. &BOOL (i = j) v * ARRAY_OF A av xs)
+Proof
+  rw[NUM_def]>>
+  `i = j ⇔ (&i:int) = &j` by intLib.ARITH_TAC>>
+  pop_assum SUBST1_TAC>>
+  irule unsafe_arith_eq_witness_spec>>
+  irule_at Any index_witness_array_of>>
+  simp[]
 QED
 
 Theorem num_gt_arr_spec:

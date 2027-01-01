@@ -6,17 +6,17 @@
 Theory npbc_fullProofARM8
 Ancestors
   semanticsProps backendProof arm8_asl_configProof TextIOProof
-  npbc_fullProg npbc_fullCompile npbc_compile_config npbc_compile_configProof
+  npbc_fullProg npbc_fullCompile checker_config checker_configProof
 Libs
   preamble
 
-Theorem arm8_asl_init_ok_pb:
+Theorem arm8_asl_init_ok_checker:
   is_arm8_asl_machine_config mc ⇒
-  mc_init_ok arm8_config arm8_config_pb mc
+  mc_init_ok arm8_config arm8_checker_config mc
 Proof
   strip_tac>>
   drule arm8_asl_init_ok>>
-  simp[arm8_config_pb_def]
+  simp[mc_init_ok_def,arm8_checker_config_def]
 QED
 
 val cake_pb_terminate = UNDISCH_ALL main_semantics
@@ -28,12 +28,11 @@ Theorem cake_pb_compiled_thm =
   MATCH_MP compile_correct (cj 1 npbc_full_compiled_arm8)
   |> SIMP_RULE(srw_ss())[LET_THM,ml_progTheory.init_state_env_thm,GSYM AND_IMP_INTRO]
   |> C MATCH_MP (cj 1 cake_pb_terminate)
-  |> C MATCH_MP arm8_backend_config_ok_pb
-  |> REWRITE_RULE[arm8_config_pb_stack_conf]
-  |> Q.GEN ‘mc’ |> ISPEC (arm8_asl_init_ok_pb |> concl |> rand |> rand) |> UNDISCH_ALL
+  |> C MATCH_MP arm8_checker_config_ok
+  |> Q.GEN ‘mc’ |> ISPEC (arm8_asl_init_ok_checker |> concl |> rand |> rand) |> UNDISCH_ALL
   |> MATCH_MP (cj 2 cake_pb_terminate)
   |> REWRITE_RULE [targetPropsTheory.machine_sem_sing] |> DISCH_ALL
-  |> CONJ (CONJ (UNDISCH arm8_asl_machine_config_ok) (UNDISCH arm8_asl_init_ok_pb))
+  |> CONJ (CONJ (UNDISCH arm8_asl_machine_config_ok) (UNDISCH arm8_asl_init_ok_checker))
   |> SRULE [SF CONJ_ss] |> CONJUNCT2 |> DISCH_ALL
   |> REWRITE_RULE [AND_IMP_INTRO, GSYM CONJ_ASSOC]
   |> check_thm
@@ -50,7 +49,7 @@ Definition installed_arm8_asl_def:
         code cbspace
         data data_sp
         cfg.lab_conf.ffi_names
-        (heap_regs arm8_backend_config.stack_conf.reg_names) mc
+        (heap_regs arm8_checker_config.stack_conf.reg_names) mc
         cfg.lab_conf.shmem_extra ms
 End
 

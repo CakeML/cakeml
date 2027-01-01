@@ -59,6 +59,30 @@ Proof
   simp[PULL_EXISTS]
 QED
 
+Theorem satisfies_cfml_SUBSET:
+  fml' ⊆ fml ∧
+  satisfies_cfml w fml ⇒
+  satisfies_cfml w fml'
+Proof
+  rw[satisfies_cfml_def,satisfies_fml_gen_def,SUBSET_DEF]
+QED
+
+Theorem satisfies_cfml_INSERT:
+  satisfies_cfml w (C INSERT fml) ⇔
+  satisfies_cclause w C ∧ satisfies_cfml w fml
+Proof
+  rw[satisfies_cfml_def,satisfies_fml_gen_def]>>
+  metis_tac[]
+QED
+
+Theorem satisfies_cfml_UNION:
+  satisfies_cfml w (fml ∪ fml') ⇔
+  satisfies_cfml w fml ∧ satisfies_cfml w fml'
+Proof
+  rw[satisfies_cfml_def,satisfies_fml_gen_def]>>
+  metis_tac[]
+QED
+
 Theorem satsifies_cclause_SUBSET:
   satisfies_cclause w c ∧ set c ⊆ set d ⇒
   satisfies_cclause w d
@@ -111,6 +135,88 @@ Proof
   >- (`Num (ABS l) = Num l` by intLib.ARITH_TAC>>simp[])>>
   `Num (ABS l) = Num (-l)` by intLib.ARITH_TAC>>
   simp[]
+QED
+
+(* The variable of a literal *)
+Definition var_ilit_def:
+  var_ilit (l:ilit) = Num (ABS l)
+End
+
+Theorem var_ilit_num[simp]:
+  var_ilit (&n) = n
+Proof
+  rw[var_ilit_def]
+QED
+
+Theorem var_ilit_eq_0[simp]:
+  var_ilit l = 0 ⇔ l = 0
+Proof
+  rw[var_ilit_def]>>
+  intLib.ARITH_TAC
+QED
+
+Theorem var_ilit_int[simp]:
+  n > 0 ⇒
+  &var_ilit n = n
+Proof
+  rw[var_ilit_def]>>
+  intLib.ARITH_TAC
+QED
+
+Theorem satisfies_ilit_eq:
+  w (var_ilit e) = w' (var_ilit e)
+  ⇒
+  (satisfies_ilit w e ⇔ satisfies_ilit w' e)
+Proof
+  rw[satisfies_ilit_ABS,var_ilit_def]
+QED
+
+Theorem satisfies_ilit_num:
+  v ≠ 0 ⇒
+  (satisfies_ilit w (&v) ⇔ w v)
+Proof
+  strip_tac>>
+  `&v > 0:int` by intLib.ARITH_TAC>>
+  rw[satisfies_ilit_def]
+QED
+
+Theorem satisfies_ilit_neg_num:
+  v ≠ 0 ⇒
+  (satisfies_ilit w (-&v) ⇔ ¬w v)
+Proof
+  rw[satisfies_ilit_neg,satisfies_ilit_num]
+QED
+
+(* The variables of a clause and of a formula *)
+Definition vars_clause_def:
+  vars_clause C = IMAGE var_ilit (set C) DELETE 0n
+End
+
+Definition vars_fml_def:
+  vars_fml fml = BIGUNION (IMAGE vars_clause fml)
+End
+
+Theorem vars_fml_SUBSET:
+  x ⊆ y ⇒
+  vars_fml x ⊆ vars_fml y
+Proof
+  rw[vars_fml_def]>>
+  match_mp_tac SUBSET_BIGUNION>>
+  simp[]
+QED
+
+Theorem vars_fml_INSERT[simp]:
+  vars_fml (C INSERT fml) =
+  vars_clause C ∪ vars_fml fml
+Proof
+  rw[vars_fml_def]
+QED
+
+Theorem vars_fml_UNION[simp]:
+  vars_fml (fml ∪ fml') =
+  vars_fml fml ∪ vars_fml fml'
+Proof
+  rw[vars_fml_def]
 QED
 
 Theorem satisfies_vcclause_length_1:
@@ -223,7 +329,7 @@ Proof
   DEP_REWRITE_TAC[TAKE_EL_SNOC]>>
   fs[REVERSE_SNOC,all_assigned_def,sub_def]>>
   rw[]>>gvs[]>>
-  every_case_tac>>gvs[]>>
+  rpt TOP_CASE_TAC>>gvs[]>>
   metis_tac[]
 QED
 
@@ -317,7 +423,7 @@ Proof
   fs[REVERSE_SNOC,delete_literals_sing_def,sub_def]>>
   IF_CASES_TAC>>gvs[]>>
   DEP_REWRITE_TAC[all_assigned_vec]>>simp[]>>
-  every_case_tac>>gvs[]
+  rpt TOP_CASE_TAC>>gvs[]
 QED
 
 Theorem delete_literals_sing_vec:
@@ -786,6 +892,22 @@ Proof
   metis_tac[lit_map_REVERSE]
 QED
 
+(* Unit propagation reads only the hinted clauses *)
+Theorem unit_prop_vec_DRESTRICT:
+  ∀is dm.
+  EVERY (λi. i ∈ s) is ⇒
+  unit_prop_vec (DRESTRICT fml s) dm is = unit_prop_vec fml dm is
+Proof
+  Induct>>rw[unit_prop_vec_def,FLOOKUP_DRESTRICT]
+QED
+
+Theorem is_rup_DRESTRICT:
+  EVERY (λi. i ∈ s) is ⇒
+  (is_rup (DRESTRICT fml s) v is ⇔ is_rup fml v is)
+Proof
+  rw[is_rup_def,unit_prop_vec_DRESTRICT]
+QED
+
 Theorem is_rup_vb_sound:
   is_rup_vb fml v s ∧
   satisfies_vcfml w (FRANGE fml) ⇒
@@ -918,7 +1040,7 @@ Theorem parse_vclause:
   OPTION_MAP (Vector o to_cclause) (parse_lits maxvar ls)
 Proof
   rw[parse_vclause_def,parse_lits_def]>>
-  every_case_tac>>
+  rpt TOP_CASE_TAC>>
   gvs[check_maxvar_def,EVERY_MAP,var_lit_mk_lit,to_cclause_def,
     MAP_MAP_o,o_DEF,to_ilit_mk_lit]>>
   fs[EVERY_MEM,EXISTS_MEM]>>
@@ -944,11 +1066,10 @@ Theorem parse_dimacs_toks_gen_parse_vclause:
   OPTION_MAP (λ(v,n,cs). (v,n,conv_cfml cs))
     (parse_dimacs_toks_gen parse_lits tokss)
 Proof
-  simp[parse_dimacs_toks_gen_def]>>
-  every_case_tac>>
-  gvs[]>>
-  qspecl_then [`t`,`q`,`[]`] mp_tac parse_body_gen_parse_vclause>>
-  simp[conv_cfml_def]
+  simp[parse_dimacs_toks_gen_def,
+    parse_body_gen_parse_vclause |> Q.SPECL [`ss`,`mv`,`[]`]
+      |> REWRITE_RULE [conv_cfml_def,MAP]]>>
+  rpt TOP_CASE_TAC>>gvs[]
 QED
 
 (*** Recovering the parsed formula from the checker's representation ***)

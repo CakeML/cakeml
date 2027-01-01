@@ -151,6 +151,7 @@ examples/lpr_checker/array/compilation/proofsARM8
 
 examples/cnf
 examples/cnf/array
+examples/cnf/array/compilation
 examples/cnf/dist
 examples/cnf/dist/array
 examples/cnf/dist/array/compilation
@@ -167,16 +168,19 @@ examples/cnf/lsr
 examples/cnf/lsr/array
 examples/cnf/lsr/array/compilation
 examples/cnf/lsr/array/compilation/proofs
+examples/cnf/scpog
+examples/cnf/scpog/array
+examples/cnf/scpog/array/compilation
+examples/cnf/scpog/array/compilation/proofs
+examples/cnf/ddnnf
+examples/cnf/ddnnf/array
+examples/cnf/ddnnf/array/compilation
+examples/cnf/ddnnf/array/compilation/proofs
 
 examples/hwmcc_checker
 examples/hwmcc_checker/translation
 examples/hwmcc_checker/compilation
 examples/hwmcc_checker/compilation/proofs
-
-examples/scpog_checker
-examples/scpog_checker/array
-examples/scpog_checker/array/compilation
-examples/scpog_checker/array/compilation/proofs
 
 examples/pseudo_bool
 examples/pseudo_bool/cnf_encoding

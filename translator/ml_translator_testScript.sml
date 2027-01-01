@@ -1191,6 +1191,74 @@ val _ = List.app (fn (name, primitive) => let
    ("smallint_mod_str_pre_test", “UnsafeIndexArith (ast$Mod RoundDown)”),
    ("smallint_lt_str_pre_test", “UnsafeIndexTest (Compare Lt)”)];
 
+(* The bitwise operations, each without a witness, with a vector and with a
+   string *)
+Definition smallnum_and_forms_test_def:
+  smallnum_and_forms_test i j (vec:num vector) str =
+    (smallnum_and i j, smallnum_and_vec i j vec, smallnum_and_str i j str)
+End
+
+Definition smallnum_or_forms_test_def:
+  smallnum_or_forms_test i j (vec:num vector) str =
+    (smallnum_or i j, smallnum_or_vec i j vec, smallnum_or_str i j str)
+End
+
+Definition smallnum_xor_forms_test_def:
+  smallnum_xor_forms_test i j (vec:num vector) str =
+    (smallnum_xor i j, smallnum_xor_vec i j vec, smallnum_xor_str i j str)
+End
+
+Definition smallint_and_forms_test_def:
+  smallint_and_forms_test i j (vec:num vector) str =
+    (smallint_and i j, smallint_and_vec i j vec, smallint_and_str i j str)
+End
+
+Definition smallint_or_forms_test_def:
+  smallint_or_forms_test i j (vec:num vector) str =
+    (smallint_or i j, smallint_or_vec i j vec, smallint_or_str i j str)
+End
+
+Definition smallint_xor_forms_test_def:
+  smallint_xor_forms_test i j (vec:num vector) str =
+    (smallint_xor i j, smallint_xor_vec i j vec, smallint_xor_str i j str)
+End
+
+Definition smallint_shift_forms_test_def:
+  smallint_shift_forms_test i j (vec:num vector) str =
+    (smallint_shift i j, smallint_shift_vec i j vec, smallint_shift_str i j str)
+End
+
+val _ = List.app (fn (def, primitive, inputs, result, others) => let
+    val bounds = [“NONE:num option”, “SOME (256 * length (vec:num vector))”,
+                  “SOME (32 * strlen str)”]
+    val in_bounds = List.concat (map (fn bound =>
+      map (fn i => “index_in_bounds ^bound ^i”) (inputs @ [result])) bounds)
+    val args = def |> SPEC_ALL |> concl |> lhs |> strip_comb |> snd
+    val _ = check_precondition def
+      (list_mk_abs (args, list_mk_conj (in_bounds @ others)))
+    val name = def |> SPEC_ALL |> concl |> lhs |> strip_comb |> fst
+                   |> dest_const |> fst
+    val code = fetch "-" (name ^ "_v_def") |> concl |> rhs
+    val calls = find_terms (can (match_term “App ^primitive args”)) code
+    val arities = map (length o fst o listSyntax.dest_list o rand) calls
+    in if Listsort.sort Int.compare arities = [2,3,3] then () else
+       failwith (name ^ " translated with the wrong primitives") end)
+  let
+    val nums = [“&(i:num):int”, “&(j:num):int”]
+    val ints = [“i:int”, “j:int”]
+    fun num_case def primitive result =
+      (def, primitive, nums, “&(Num ^result):int”, [“0i ≤ ^result”])
+    fun int_case def primitive result = (def, primitive, ints, result, [])
+  in
+    [num_case smallnum_and_forms_test_def “UnsafeIndexArith And” “int_and (&i) (&j)”,
+     num_case smallnum_or_forms_test_def “UnsafeIndexArith Or” “int_or (&i) (&j)”,
+     num_case smallnum_xor_forms_test_def “UnsafeIndexArith Xor” “int_xor (&i) (&j)”,
+     int_case smallint_and_forms_test_def “UnsafeIndexArith And” “int_and i j”,
+     int_case smallint_or_forms_test_def “UnsafeIndexArith Or” “int_or i j”,
+     int_case smallint_xor_forms_test_def “UnsafeIndexArith Xor” “int_xor i j”,
+     int_case smallint_shift_forms_test_def “UnsafeIndexArith (Shift Lsl)” “int_shift i j”]
+  end;
+
 (* if ptr_eq: a pointer-equality fast path. The proof obligation
    x = y ⇒ t1 = t2 is discharged automatically when simp can prove it. *)
 Definition ptr_eq_fast_eq_def:

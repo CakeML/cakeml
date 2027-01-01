@@ -604,6 +604,17 @@ Quote add_cakeml:
     end
 End
 
+(* The input that is already in the buffer, or if there is none, the input that
+   the next read puts there; None at the end of the file *)
+Quote add_cakeml:
+  fun inputChunk is =
+    let val s = inputBuff is in
+      if 0 < String.size s then Some s
+      else if refillBuffer_with_read_guard is then None
+      else Some (inputBuff is)
+    end
+End
+
 Quote add_cakeml:
   fun inputAll is = inputAll_aux is []
 End

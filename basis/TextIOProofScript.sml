@@ -8209,6 +8209,97 @@ Proof
   \\ Cases_on ‘active’ \\ gvs []
 QED
 
+Theorem INSTREAM_STR'_IMP[local]:
+  INSTREAM_STR' fd is s fs ne ie ==>> INSTREAM_STR' fd is s fs F F * GC
+Proof
+  simp [INSTREAM_STR'_def]
+  \\ xpull
+  \\ rename1 ‘s = active ++ left’
+  \\ xsimpl
+  \\ qexistsl_tac [‘active’,‘left’]
+  \\ simp []
+  \\ xsimpl
+QED
+
+Theorem inputChunk_spec:
+  app (p:'ffi ffi_proj) TextIO_inputChunk_v [is]
+    (STDIO fs * INSTREAM_STR fd is text fs)
+    (POSTv v.
+       SEP_EXISTS k xs rest.
+         STDIO (forwardFD fs fd k) *
+         INSTREAM_STR fd is rest (forwardFD fs fd k) *
+         & (text = xs ++ rest ∧ (xs = "" ⇒ rest = "") ∧
+            OPTION_TYPE STRING_TYPE
+              (if xs = "" then NONE else SOME (implode xs)) v))
+Proof
+  xcf_with_def TextIO_inputChunk_v_def
+  \\ simp [GSYM INSTREAM_STR'_F_F]
+  \\ xlet ‘POSTv v. SEP_EXISTS xs ys.
+       & (text = xs ++ ys ∧ STRING_TYPE (implode xs) v) *
+       INSTREAM_STR' fd is ys fs F T * STDIO fs’
+  >-
+   (xapp_spec inputBuff_spec
+    \\ qexistsl_tac [‘emp’,‘text’,‘F’,‘F’,‘fs’,‘fd’]
+    \\ xsimpl)
+  \\ rpt xlet_autop
+  \\ Cases_on ‘xs = ""’
+  \\ gvs [LENGTH_NOT_NULL,NULL_EQ]
+  \\ xif
+  \\ first_assum $ irule_at Any
+  \\ simp []
+  >-
+   (xlet ‘POSTv v. SEP_EXISTS k.
+         & BOOL (NULL text) v *
+         STDIO (forwardFD fs fd k) *
+         INSTREAM_STR' fd is text (forwardFD fs fd k) (~NULL text) (NULL text)’
+    >-
+     (xapp_spec refillBuffer_with_read_guard_spec_STR
+      \\ qexistsl_tac [‘emp’,‘text’,‘fs’,‘fd’]
+      \\ xsimpl
+      \\ qx_genl_tac [‘retv’,‘k’]
+      \\ strip_tac
+      \\ qexists_tac ‘k’
+      \\ xsimpl)
+    \\ Cases_on ‘text = ""’
+    \\ gvs [NULL_EQ]
+    \\ xif
+    \\ asm_exists_tac
+    \\ simp []
+    >-
+     (xcon
+      \\ xsimpl
+      \\ qexists_tac ‘k’
+      \\ simp [std_preludeTheory.OPTION_TYPE_def]
+      \\ xsimpl
+      \\ simp [INSTREAM_STR'_IMP])
+    \\ xlet ‘POSTv v. SEP_EXISTS xs ys.
+         & (text = xs ++ ys ∧ xs ≠ "" ∧ STRING_TYPE (implode xs) v) *
+         INSTREAM_STR' fd is ys (forwardFD fs fd k) F T *
+         STDIO (forwardFD fs fd k)’
+    >-
+     (xapp_spec inputBuff_spec
+      \\ qexistsl_tac [‘emp’,‘text’,‘T’,‘F’,‘forwardFD fs fd k’,‘fd’]
+      \\ xsimpl
+      \\ qx_genl_tac [‘sv’,‘xs’,‘ys’]
+      \\ strip_tac
+      \\ qexistsl_tac [‘xs’,‘ys’]
+      \\ Cases_on ‘xs = ""’
+      \\ gvs []
+      \\ xsimpl)
+    \\ xcon
+    \\ xsimpl
+    \\ qexistsl_tac [‘k’,‘xs’,‘ys’]
+    \\ simp [std_preludeTheory.OPTION_TYPE_def]
+    \\ xsimpl
+    \\ simp [INSTREAM_STR'_IMP])
+  \\ xcon
+  \\ xsimpl
+  \\ qexistsl_tac [‘0’,‘xs’,‘ys’]
+  \\ simp [std_preludeTheory.OPTION_TYPE_def,fsFFIPropsTheory.forwardFD_0]
+  \\ xsimpl
+  \\ simp [INSTREAM_STR'_IMP]
+QED
+
 Theorem inputAll_aux_spec[local]:
   ∀text acc is fd fs ne ie accv.
     LIST_TYPE STRING_TYPE acc accv ⇒

@@ -405,6 +405,7 @@ TextIO.inputLineTokens: char -> TextIO.instream -> (char -> bool) -> (string -> 
 TextIO.inputLines: char -> TextIO.instream -> string list
 TextIO.inputLinesFile: char -> string -> string list option
 TextIO.inputLinesStdIn: char -> string list
+TextIO.inputChunk: TextIO.instream -> string option
 TextIO.inputAll: TextIO.instream -> string
 TextIO.inputAllFrom: string option -> string option
 TextIO.inputAllTokens: char -> TextIO.instream -> (char -> bool) -> (string -> 'a) -> 'a list list
