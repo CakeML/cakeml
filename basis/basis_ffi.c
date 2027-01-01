@@ -953,7 +953,7 @@ static void cml_init_memory(void) {
     cml_runtime_error(0, "CML_HEAP_MAX is smaller than CML_HEAP_MIN");
   }
   if (heap_max == 0) heap_max = SIZE_MAX;
-  if (heap_min == 0) heap_min = 16 * mib;
+  if (heap_min == 0) heap_min = 1024 * mib;
   /* Only the default minimum can still be above the maximum. */
   if (heap_min > heap_max) heap_min = heap_max;
 
