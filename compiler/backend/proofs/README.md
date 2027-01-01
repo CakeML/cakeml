@@ -224,6 +224,11 @@ Correctness proof for stack_alloc
 [stack_namesProofScript.sml](stack_namesProofScript.sml):
 Correctness proof for stack_names
 
+[stack_no_bitmapsProofScript.sml](stack_no_bitmapsProofScript.sml):
+A swap lemma for stackLang: a program that does not use the bitmaps and the
+code and data buffers does not depend on them, and does not depend on the
+store slots with their addresses
+
 [stack_rawcallProofScript.sml](stack_rawcallProofScript.sml):
 Correctness proof for stack_rawcall
 

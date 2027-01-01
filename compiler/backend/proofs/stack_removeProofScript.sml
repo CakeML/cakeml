@@ -7,7 +7,7 @@ Libs
 Ancestors
   wordSem
   stack_remove stackLang stackSem stackProps set_sep
-  semanticsProps mallocSem
+  semanticsProps mallocSem stack_no_bitmapsProof
 
 val _ = temp_delsimps ["NORMEQ_CONV"]
 val _ = diminish_srw_ss ["ABBREV"]
@@ -3132,6 +3132,75 @@ Definition init_code_pre_def:
         (fun2set (s.memory,s.mdomain))
 End
 
+(* Versions of init_prop and init_code_pre for a heap that starts with five
+   arbitrary words w0,w1,w2,w3,w4. The code from init_code copies these words
+   to the store: w0 to BitmapBase (shifted), w1 to BitmapBuffer, w2 to
+   BitmapBufferEnd, w3 to CodeBuffer and w4 to CodeBufferEnd. *)
+
+Definition init_prop_words_def:
+  init_prop_words gen_gc max_heap data_sp stack_heap_lim (w0,w1,w2,w3,w4)
+      (s:('a,'c,'ffi)stackSem$state) =
+    ?curr other len.
+       FLOOKUP s.store CurrHeap = SOME (Word curr) /\
+       FLOOKUP s.store NextFree = SOME (Word curr) /\
+       FLOOKUP s.store TriggerGC = SOME (Word (if gen_gc then curr else other)) /\
+       FLOOKUP s.store EndOfHeap = SOME (Word other) /\
+       FLOOKUP s.store OtherHeap = SOME (Word other) /\
+       FLOOKUP s.store BitmapBase = SOME (Word (w0 >>> word_shift (dimindex (:'a)))) /\
+       FLOOKUP s.store HeapLength = SOME (Word (n2w len * bytes_in_word)) /\
+       FLOOKUP s.store ProgStart = SOME (Word 0w) /\
+       FLOOKUP s.store AllocSize = SOME (Word 0w) /\
+       FLOOKUP s.store Globals = SOME (Word 0w) /\
+       FLOOKUP s.store GlobReal = SOME (Word curr) /\
+       FLOOKUP s.store Handler = SOME (Word 0w) /\
+       FLOOKUP s.store GenStart = SOME (Word 0w) /\
+       FLOOKUP s.store CodeBuffer = SOME (Word w3) /\
+       FLOOKUP s.store CodeBufferEnd = SOME (Word w4) /\
+       FLOOKUP s.store BitmapBuffer = SOME (Word w1) /\
+       FLOOKUP s.store BitmapBufferEnd = SOME (Word w2) /\
+       stack_heap_limit_ok s stack_heap_lim ∧
+       s.code_buffer.buffer = [] ∧ s.data_buffer.buffer = [] ∧
+       s.use_stack /\ s.use_store /\
+       FLOOKUP s.regs 0 = SOME (Loc 1 0) /\
+       LENGTH s.bitmaps + data_sp + 1 < dimword (:'a) /\
+       LENGTH s.stack < dimword (:'a) /\
+       (other = curr + bytes_in_word * n2w len) /\
+       byte_aligned curr /\
+       LAST s.stack = Word 0w /\
+       LENGTH s.stack = SUC s.stack_space /\
+       LENGTH s.stack * (dimindex (:α) DIV 8) < dimword (:α) /\
+       len + len <= max_heap /\
+       (word_list_exists curr len * word_list_exists other len)
+          (fun2set (s.memory,s.mdomain))
+End
+
+Definition init_code_words_pre_def:
+  init_code_words_pre aw k bitmaps data_sp (w0,w1,w2,w3,w4) s <=>
+    ?ptr2 ptr3 ptr4 bitmap_ptr.
+      good_dimindex (:'a) /\ arch_width_bits aw = dimindex (:'a) /\
+      8 <= k /\ 1 ∈ domain s.code /\
+      {k; k + 1; k + 2} SUBSET s.ffi_save_regs /\
+      ~s.use_stack /\ ~s.use_store /\ ~s.use_alloc /\
+      s.malloc_state = {} /\ DISJOINT s.mdomain s.malloc_arena /\
+      FLOOKUP s.regs 2 = SOME (Word (ptr2:'a word)) /\
+      FLOOKUP s.regs 3 = SOME (Word ptr3) /\
+      FLOOKUP s.regs 4 = SOME (Word ptr4) /\
+      s.memory ptr2 = Word w0 /\
+      s.memory (ptr2 + bytes_in_word) = Word w1 /\
+      s.memory (ptr2 + 2w * bytes_in_word) = Word w2 /\
+      s.memory (ptr2 + 3w * bytes_in_word) = Word w3 /\
+      s.memory (ptr2 + 4w * bytes_in_word) = Word w4 /\
+      w0 >>> word_shift (dimindex (:'a)) = bitmap_ptr >>> word_shift (dimindex (:'a)) /\
+      byte_aligned bitmap_ptr /\
+      ptr2 <=+ ptr4 ∧ 1024w * bytes_in_word <=+ ptr4 - ptr2 /\
+      byte_aligned ptr2 ∧ byte_aligned ptr4 /\
+      s.code_buffer.buffer = [] /\
+      (word_list bitmap_ptr (MAP Word bitmaps) *
+       word_list_exists (bitmap_ptr + bytes_in_word * n2w (LENGTH bitmaps)) data_sp *
+       word_list_exists ptr2 (w2n (ptr4 - ptr2) DIV w2n (bytes_in_word:'a word)))
+        (fun2set (s.memory,s.mdomain))
+End
+
 Theorem byte_aligned_bytes_in_word_MULT[local]:
   good_dimindex (:'a) ==>
     byte_aligned (bytes_in_word * w:'a word)
@@ -3394,8 +3463,8 @@ Proof
   gs[]
 QED
 
-Theorem init_code_gen_thm:
-   init_code_pre aw k bitmaps data_sp s /\ code_rel aw jump off k code s.code /\
+Theorem init_code_words_thm:
+   init_code_words_pre aw k bitmaps data_sp (b0,b1,b2,b3,b4) s /\ code_rel aw jump off k code s.code /\
     s.compile_oracle = (I ## MAP (prog_comp aw jump off k) ## I) o coracle /\
     (∀n i p md. MEM (i,p,md) (FST(SND(coracle n))) ⇒ reg_bound p k ∧ num_stubs ≤ i+1) ∧
     (?md. lookup stack_err_lab s.code = SOME (Halt 2w,md)) /\
@@ -3421,7 +3490,8 @@ Theorem init_code_gen_thm:
          FLOOKUP s.regs 3 = SOME (Word w3)) ∧
          state_rel aw jump off k (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t) t /\
          t.ffi = s.ffi /\
-         init_prop gen_gc max_heap data_sp (get_stack_heap_limit max_heap (read_pointers s))
+         init_prop_words gen_gc max_heap data_sp (get_stack_heap_limit max_heap (read_pointers s))
+                   (b0,b1,b2,b3,b4)
                    (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t) ∧
          s.mdomain = t.mdomain ∧
          s.sh_mdomain = t.sh_mdomain ∧
@@ -3435,7 +3505,7 @@ Theorem init_code_gen_thm:
               EL (LENGTH t0.stack - 3) t0.stack = s.memory (w4 - 3w * bytes_in_word) ∧
               w4 - 2w * bytes_in_word ∈ s.mdomain ∧ w4 - 3w * bytes_in_word ∈ s.mdomain)
 Proof
-  simp_tac std_ss [init_code_pre_def] \\ strip_tac
+  simp_tac std_ss [init_code_words_pre_def] \\ strip_tac
   \\ `k <> 3 /\ k <> 4 /\ k <> 5` by decide_tac
   \\ full_simp_tac std_ss [init_code_def,LET_DEF]
   \\ qpat_abbrev_tac `max_heap_i = if _ then _ else _`
@@ -3772,7 +3842,7 @@ Proof
   \\ suspend "Store"
 QED
 
-Resume init_code_gen_thm[Store]:
+Resume init_code_words_thm[Store]:
   drule (store_list_code_thm |> Q.GENL [`t`,`a`])
   \\ disch_then (qspecl_then [`aw`,`0`,`k+1`,
        `(MAP (store_init gen_gc k) (REVERSE store_list))`,`s7`] mp_tac)
@@ -3839,7 +3909,7 @@ Resume init_code_gen_thm[Store]:
          FLOOKUP_UPDATE,word_store_def,mem_val_def,FAPPLY_FUPDATE_THM]
   \\ fs [FLOOKUP_DEF,GSYM word_add_n2w,WORD_LEFT_ADD_DISTRIB]
   \\ fs [ONCE_REWRITE_RULE [MULT_COMM] MULT_DIV,LENGTH_read_mem,
-         wordSemTheory.theWord_def,init_prop_def,the_SOME_Word_def,
+         wordSemTheory.theWord_def,init_prop_words_def,the_SOME_Word_def,
          is_SOME_Word_def, FLOOKUP_UPDATE]
   \\ fs [GSYM CONJ_ASSOC]
   \\ `read_mem (n2w (d * h2)) m1 (LENGTH heap) = heap` by
@@ -3865,7 +3935,7 @@ Resume init_code_gen_thm[Store]:
   \\ suspend "Memory"
 QED
 
-Resume init_code_gen_thm[Memory]:
+Resume init_code_words_thm[Memory]:
   `n2w (d * h2 + d * LENGTH heap) >>> word_shift (dimindex (:'a)) =
       n2w (h2 + LENGTH heap):'a word` by
    (simp_tac std_ss [GSYM w2n_11,w2n_lsr] \\ fs []
@@ -4091,7 +4161,145 @@ Resume init_code_gen_thm[Memory]:
   simp[Abbr`dm`]
 QED
 
-Finalise init_code_gen_thm;
+Finalise init_code_words_thm;
+
+Theorem clock_neutral_store_list_code:
+   !xs n k. clock_neutral (store_list_code aw n k xs)
+Proof
+  Induct \\ fs [clock_neutral_def,store_list_code_def]
+  \\ Cases \\ fs [clock_neutral_def,store_list_code_def,list_Seq_def]
+QED
+
+Theorem clock_neutral_init_code:
+   clock_neutral (init_code aw gen_gc max_heap k)
+Proof
+  fs [clock_neutral_def,init_code_def] \\ rw []
+  \\ fs [clock_neutral_def,init_code_def,
+         list_Seq_def,init_memory_def,clock_neutral_store_list_code]
+QED
+
+Theorem inst_code_buffer[local]:
+  inst i s = SOME t ==> t.code_buffer = s.code_buffer
+Proof
+  Cases_on `i` \\ strip_tac
+  \\ gvs [inst_def,assign_def,word_exp_def,mem_store_def,set_var_def,
+          set_fp_var_def,AllCaseEqs(),UNCURRY_EQ]
+QED
+
+Theorem clock_neutral_code_buffer[local]:
+  !p s r t. evaluate (p,s) = (r,t) /\ clock_neutral p ==> t.code_buffer = s.code_buffer
+Proof
+  recInduct evaluate_ind \\ rpt conj_tac \\ rpt gen_tac
+  \\ simp [clock_neutral_def] \\ rpt strip_tac
+  \\ gvs [evaluate_def,AllCaseEqs(),UNCURRY_EQ]
+  \\ imp_res_tac inst_code_buffer \\ gvs [empty_env_def]
+QED
+
+Theorem byte_aligned_lsr_lsl[local]:
+  good_dimindex (:'a) /\ byte_aligned (w:'a word) ==>
+  w >>> word_shift (dimindex (:'a)) << word_shift (dimindex (:'a)) = w
+Proof
+  rw [good_dimindex_def,alignmentTheory.byte_aligned_def] \\ gvs [word_shift_def]
+  \\ fs [alignmentTheory.aligned_def,alignmentTheory.align_shift]
+QED
+
+Theorem init_reduce_BitmapBase[local]:
+  FLOOKUP (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t).store
+    BitmapBase = SOME (t.regs ' 3)
+Proof
+  simp [init_reduce_def,store_list_def,store_init_def,UPDATE_LIST_THM,
+        combinTheory.APPLY_UPDATE_THM,FUPDATE_LIST_THM,FLOOKUP_UPDATE]
+QED
+
+Theorem init_reduce_buffers[local]:
+  good_dimindex (:'a) /\ byte_aligned (bp:'a word) /\
+  FLOOKUP (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t).store
+    BitmapBase = SOME (Word (bp >>> word_shift (dimindex (:'a)))) ==>
+  (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t).data_buffer =
+    <| buffer := []; position := bp + bytes_in_word * n2w (LENGTH bitmaps);
+       space_left := data_sp |> /\
+  (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t).code_buffer =
+    t.code_buffer
+Proof
+  rewrite_tac [init_reduce_BitmapBase] \\ strip_tac \\ fs []
+  \\ simp [init_reduce_def,wordSemTheory.theWord_def,byte_aligned_lsr_lsl]
+QED
+
+Theorem init_code_gen_thm:
+   init_code_pre aw k bitmaps data_sp s /\ code_rel aw jump off k code s.code /\
+    s.compile_oracle = (I ## MAP (prog_comp aw jump off k) ## I) o coracle /\
+    (∀n i p md. MEM (i,p,md) (FST(SND(coracle n))) ⇒ reg_bound p k ∧ num_stubs ≤ i+1) ∧
+    (?md. lookup stack_err_lab s.code = SOME (Halt 2w,md)) /\
+    (max_heap < max_stack_alloc ==>
+     max_heap = 0 /\
+     !w. FLOOKUP s.regs 2 = SOME (Word (w:'a word)) ==>
+         max_stack_alloc * (dimindex (:'a) DIV 8) <= w2n w) ==>
+    case evaluate (init_code aw gen_gc max_heap k,s) of
+    | (SOME res,t) => F
+    | (NONE,t) =>
+         (∃w2 w3 (w4:'a word).
+         FLOOKUP s.regs 2 = SOME (Word w2) ∧ byte_aligned w2 ∧
+         FLOOKUP t.regs (k+2) = SOME (Word w2) ∧
+         FLOOKUP s.regs 4 = SOME (Word w4) ∧ byte_aligned w4 ∧ w2 <+ w4 ∧
+         FLOOKUP t.regs k = SOME (Word (w4 - bytes_in_word)) ∧
+         (w2 + n2w max_stack_alloc * bytes_in_word ≤₊ w3 ∧
+          w3 ≤₊ w4 - n2w max_stack_alloc * bytes_in_word ∧
+          w2n (-1w * w2 + w3) ≤ max_heap * w2n (bytes_in_word:'a word) ∧
+          (w2n (bytes_in_word:'a word)) * max_heap < dimword (:α) ⇒
+          FLOOKUP t.regs (k+1) =
+          SOME (Word (((w3 + -1w * w2) ⋙ (shift (dimindex (:α)) + 1) ≪ (shift (dimindex (:α)) + 1))
+                      + w2 + (bytes_in_word:'a word) * (n2w (LENGTH store_list))))) ∧
+         FLOOKUP s.regs 3 = SOME (Word w3)) ∧
+         state_rel aw jump off k (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t) t /\
+         t.ffi = s.ffi /\
+         init_prop gen_gc max_heap data_sp (get_stack_heap_limit max_heap (read_pointers s))
+                   (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t) ∧
+         s.mdomain = t.mdomain ∧
+         s.sh_mdomain = t.sh_mdomain ∧
+         (let t0 = init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t in
+            fun2set (s.memory, t0.mdomain) = fun2set (t.memory, t0.mdomain)) ∧
+         (* the last free stack slots keep their initial contents *)
+         (∀w4. FLOOKUP s.regs 4 = SOME (Word w4) ⇒
+            let t0 = init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t in
+              3 ≤ LENGTH t0.stack ∧
+              EL (LENGTH t0.stack - 2) t0.stack = s.memory (w4 - 2w * bytes_in_word) ∧
+              EL (LENGTH t0.stack - 3) t0.stack = s.memory (w4 - 3w * bytes_in_word) ∧
+              w4 - 2w * bytes_in_word ∈ s.mdomain ∧ w4 - 3w * bytes_in_word ∈ s.mdomain)
+Proof
+  strip_tac
+  \\ qabbrev_tac `bp = theWord (s.memory (theWord (s.regs ' 2)))`
+  \\ `init_code_words_pre aw k bitmaps data_sp
+        (bp, bp + bytes_in_word * n2w (LENGTH bitmaps),
+         bp + bytes_in_word * n2w (LENGTH bitmaps) + bytes_in_word * n2w data_sp,
+         s.code_buffer.position,
+         s.code_buffer.position + n2w s.code_buffer.space_left) s /\
+      byte_aligned bp /\ good_dimindex (:'a)` by (
+    qpat_x_assum `init_code_pre _ _ _ _ _` mp_tac
+    \\ rewrite_tac [init_code_pre_def,init_code_words_pre_def] \\ strip_tac
+    \\ `bp = bitmap_ptr` by fs [Abbr`bp`,FLOOKUP_DEF,wordSemTheory.theWord_def]
+    \\ qpat_x_assum `Abbrev _` kall_tac \\ pop_assum SUBST_ALL_TAC
+    \\ conj_tac >- (qexistsl_tac [`ptr2`,`ptr3`,`ptr4`,`bitmap_ptr`]
+                    \\ asm_rewrite_tac [])
+    \\ asm_rewrite_tac [])
+  \\ drule_then (qspecl_then [`off`,`max_heap`,`jump`,`gen_gc`,`coracle`,`code`]
+                  mp_tac) init_code_words_thm
+  \\ impl_tac >- (rpt conj_tac \\ TRY (first_assum ACCEPT_TAC) \\ metis_tac [])
+  \\ Cases_on `evaluate (init_code aw gen_gc max_heap k,s)`
+  \\ rename [`_ = (res,t)`] \\ Cases_on `res` \\ simp_tac (srw_ss()) []
+  \\ strip_tac
+  \\ `t.code_buffer = s.code_buffer` by
+    (irule clock_neutral_code_buffer \\ goal_assum (drule_at Any)
+     \\ simp [clock_neutral_init_code])
+  \\ `init_prop gen_gc max_heap data_sp (get_stack_heap_limit max_heap (read_pointers s))
+        (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t)` by (
+    qpat_x_assum `init_prop_words _ _ _ _ _ _` mp_tac
+    \\ Cases_on `get_stack_heap_limit max_heap (read_pointers s)`
+    \\ rewrite_tac [init_prop_words_def,init_prop_def] \\ strip_tac
+    \\ qexistsl_tac [`curr`,`other`,`bp >>> word_shift (dimindex (:'a))`,`len`]
+    \\ drule_all init_reduce_buffers \\ strip_tac
+    \\ rpt conj_tac \\ fs [] \\ metis_tac [])
+  \\ rpt conj_tac \\ TRY (first_assum ACCEPT_TAC) \\ metis_tac []
+QED
 
 Theorem init_code_thm:
    init_code_pre aw k bitmaps data_sp s /\ code_rel aw jump off k code s.code /\
@@ -4132,14 +4340,98 @@ Proof
   \\ Cases_on `q` \\ simp [] \\ strip_tac \\ fs [] \\ metis_tac []
 QED
 
+(* the store slots for the code and data buffers, with the addresses that
+   the semantics gives to these buffers *)
+Definition set_slots_def:
+  set_slots (s:('a,'c,'ffi)stackSem$state) =
+    s with store := s.store |++
+      [(CodeBuffer,Word s.code_buffer.position);
+       (CodeBufferEnd,Word (s.code_buffer.position + n2w s.code_buffer.space_left));
+       (BitmapBuffer,Word s.data_buffer.position);
+       (BitmapBufferEnd,Word (s.data_buffer.position +
+                              bytes_in_word * n2w s.data_buffer.space_left))]
+End
+
+Theorem set_slots_const[simp]:
+  (set_slots s).regs = s.regs /\ (set_slots s).fp_regs = s.fp_regs /\
+  (set_slots s).stack = s.stack /\ (set_slots s).stack_space = s.stack_space /\
+  (set_slots s).memory = s.memory /\ (set_slots s).mdomain = s.mdomain /\
+  (set_slots s).sh_mdomain = s.sh_mdomain /\ (set_slots s).bitmaps = s.bitmaps /\
+  (set_slots s).compile = s.compile /\
+  (set_slots s).compile_oracle = s.compile_oracle /\
+  (set_slots s).code_buffer = s.code_buffer /\
+  (set_slots s).data_buffer = s.data_buffer /\ (set_slots s).gc_fun = s.gc_fun /\
+  (set_slots s).use_stack = s.use_stack /\ (set_slots s).use_store = s.use_store /\
+  (set_slots s).use_alloc = s.use_alloc /\ (set_slots s).clock = s.clock /\
+  (set_slots s).code = s.code /\ (set_slots s).ffi = s.ffi /\
+  (set_slots s).ffi_save_regs = s.ffi_save_regs /\ (set_slots s).be = s.be /\
+  (set_slots s).heap_grow = s.heap_grow /\
+  (set_slots s).malloc_state = s.malloc_state /\
+  (set_slots s).malloc_arena = s.malloc_arena /\
+  (set_slots s).malloc_oracle = s.malloc_oracle
+Proof
+  simp [set_slots_def]
+QED
+
+Theorem set_slots_compile_oracle:
+  set_slots (s with compile_oracle := c) = set_slots s with compile_oracle := c
+Proof
+  simp [set_slots_def]
+QED
+
+Theorem FLOOKUP_set_slots:
+  FLOOKUP (set_slots s).store n =
+    if n = CodeBuffer then SOME (Word s.code_buffer.position) else
+    if n = CodeBufferEnd then
+      SOME (Word (s.code_buffer.position + n2w s.code_buffer.space_left)) else
+    if n = BitmapBuffer then SOME (Word s.data_buffer.position) else
+    if n = BitmapBufferEnd then
+      SOME (Word (s.data_buffer.position +
+                  bytes_in_word * n2w s.data_buffer.space_left)) else
+    FLOOKUP s.store n
+Proof
+  simp [set_slots_def,FUPDATE_LIST_THM,FLOOKUP_UPDATE] \\ rw [] \\ fs []
+QED
+
+Theorem set_slots_id:
+  init_prop gen_gc max_heap data_sp lim s ==> set_slots s = s
+Proof
+  Cases_on `lim` \\ rw [init_prop_def]
+  \\ simp [state_component_equality]
+  \\ simp [fmap_eq_flookup,FLOOKUP_set_slots] \\ rw [] \\ fs []
+QED
+
+Theorem init_prop_set_slots:
+  init_prop_words gen_gc max_heap 0 lim ws
+    (init_reduce aw gen_gc jump off k code [] 0 coracle (t:('a,'c,'ffi)stackSem$state)) /\
+  LENGTH bitmaps + data_sp + 1 < dimword (:'a) ==>
+  init_prop gen_gc max_heap data_sp lim
+    (set_slots (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t))
+Proof
+  PairCases_on `ws` \\ Cases_on `lim`
+  \\ simp [init_prop_def,init_prop_words_def,stack_heap_limit_ok_def,FLOOKUP_set_slots]
+  \\ simp [init_reduce_def] \\ rw []
+  \\ rpt (goal_assum drule) \\ fs []
+  \\ metis_tac []
+QED
+
+Theorem bitmaps_rel_init_reduce:
+  bitmaps_rel (init_reduce aw gen_gc jump off k code [] 0 coracle t)
+    (set_slots (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t))
+Proof
+  simp [bitmaps_rel_def,state_component_equality,FLOOKUP_set_slots]
+  \\ rw [bitmap_slot_def] \\ simp [init_reduce_def]
+QED
+
 Definition make_init_opt_def:
   make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code (s:('a,'c,'ffi)stackSem$state) =
     case evaluate (init_code aw gen_gc max_heap k,s) of
     | (SOME _,t) => NONE
-    | (NONE,t) => if init_prop gen_gc max_heap data_sp
-                       (get_stack_heap_limit max_heap (read_pointers s))
-                       (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t)
-                  then SOME (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t) else NONE
+    | (NONE,t) =>
+        let t1 = set_slots (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t) in
+          if init_prop gen_gc max_heap data_sp
+               (get_stack_heap_limit max_heap (read_pointers s)) t1
+          then SOME t1 else NONE
 End
 
 Definition init_pre_def:
@@ -4168,22 +4460,7 @@ Proof
   \\ impl_tac >- metis_tac[]
   \\ CASE_TAC \\ CASE_TAC
   \\ fs [make_init_opt_def]
-  \\ strip_tac \\ fs[]
-QED
-
-Theorem clock_neutral_store_list_code:
-   !xs n k. clock_neutral (store_list_code aw n k xs)
-Proof
-  Induct \\ fs [clock_neutral_def,store_list_code_def]
-  \\ Cases \\ fs [clock_neutral_def,store_list_code_def,list_Seq_def]
-QED
-
-Theorem clock_neutral_init_code:
-   clock_neutral (init_code aw gen_gc max_heap k)
-Proof
-  fs [clock_neutral_def,init_code_def] \\ rw []
-  \\ fs [clock_neutral_def,init_code_def,
-         list_Seq_def,init_memory_def,clock_neutral_store_list_code]
+  \\ strip_tac \\ imp_res_tac set_slots_id \\ fs[]
 QED
 
 Theorem evaluate_init_code_clock[local]:
@@ -4355,6 +4632,123 @@ Proof
   \\ full_simp_tac(srw_ss())[] \\ srw_tac[][] \\ metis_tac []
 QED
 
+Theorem inst_store_stack[local]:
+  inst i s = SOME t ==>
+  inst i (s with <| store := st; stack := sk |>) =
+    SOME (t with <| store := st; stack := sk |>)
+Proof
+  Cases_on `i`
+  \\ full_simp_tac(srw_ss())[inst_def,assign_def,word_exp_def,set_var_def,
+       LET_DEF,state_component_equality,set_fp_var_def]
+  \\ rpt (srw_tac[][state_component_equality]
+          \\ every_case_tac
+          \\ full_simp_tac(srw_ss())[word_exp_def,mem_load_def,get_var_def,
+               get_vars_def,mem_store_def,get_fp_var_def]
+          \\ srw_tac[][state_component_equality])
+QED
+
+(* the clock-neutral boot code does not put the address of the stub in the
+   registers or the memory *)
+Theorem clock_neutral_no_loc:
+  !p s r t.
+    evaluate (p,s) = (r,t) /\ clock_neutral p /\ (stub,0) NOTIN get_code_labels p /\
+    no_loc stub (s with <| store := FEMPTY; stack := [] |>) ==>
+    no_loc stub (t with <| store := FEMPTY; stack := [] |>)
+Proof
+  recInduct evaluate_ind \\ rpt conj_tac \\ rpt gen_tac
+  \\ simp [clock_neutral_def] \\ rpt strip_tac
+  \\ gvs [evaluate_def,AllCaseEqs(),UNCURRY_EQ]
+  \\ imp_res_tac inst_store_stack
+  \\ TRY (first_x_assum (qspecl_then [`FEMPTY`,`[]`] assume_tac)
+          \\ imp_res_tac inst_no_loc \\ NO_TAC)
+  \\ fs [no_loc_def,set_var_def,empty_env_def,FLOOKUP_UPDATE,FLOOKUP_DRESTRICT]
+  \\ rw []
+QED
+
+Theorem get_code_labels_init_code:
+  stub <> 1 ==> (stub,0) NOTIN get_code_labels (init_code aw gen_gc max_heap k)
+Proof
+  strip_tac
+  \\ `!xs n k. get_code_labels (store_list_code aw n k xs) = {}` by
+    (Induct \\ simp [store_list_code_def] \\ Cases
+     \\ simp [store_list_code_def,list_Seq_def])
+  \\ rw [init_code_def,list_Seq_def,init_memory_def]
+QED
+
+Theorem MEM_read_mem[local]:
+  !n a m x. MEM x (read_mem a m n) ==> ?b. x = m b
+Proof
+  Induct \\ rw [read_mem_def] \\ metis_tac []
+QED
+
+Theorem no_loc_init_reduce:
+  no_loc stub (t with <| store := FEMPTY; stack := [] |>) /\
+  init_prop_words gen_gc max_heap dsp lim ws
+    (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t) ==>
+  no_loc stub (init_reduce aw gen_gc jump off k code bitmaps data_sp coracle t)
+Proof
+  PairCases_on `ws` \\ rw [no_loc_def]
+  >- simp [init_reduce_def]
+  >- (
+    qpat_x_assum `init_prop_words _ _ _ _ _ _` mp_tac
+    \\ simp [init_prop_words_def,init_reduce_def,store_list_def,store_init_def,
+             UPDATE_LIST_THM,combinTheory.APPLY_UPDATE_THM,FUPDATE_LIST_THM,
+             FLOOKUP_UPDATE]
+    \\ strip_tac \\ rw [] \\ fs [])
+  >- simp [init_reduce_def]
+  \\ simp [init_reduce_def] \\ strip_tac
+  \\ imp_res_tac MEM_read_mem \\ metis_tac []
+QED
+
+(* The boot code when the first five words of the heap are arbitrary. This
+   needs code that does not use the bitmaps and the code and data buffers. *)
+Theorem make_init_opt_SOME_semantics_words:
+   FDOM s2.regs ⊆ domain live0 /\
+   (?md. lookup 0 s2.code = SOME (Seq (init_code aw gen_gc max_heap k)
+                                (Call NONE (INL start) NONE
+                                   (add_reserved k (insert 0 () LN))),md)) /\
+   init_code_words_pre aw k [] 0 ws s2 /\ max_stack_alloc ≤ max_heap /\
+   LENGTH bitmaps + data_sp + 1 < dimword (:'a) /\
+   no_bitmaps_code stub code /\ start <> stub /\ stub <> 1 /\
+   (!r. FLOOKUP s2.regs r <> SOME (Loc stub 0)) /\
+   (!a. s2.memory a <> Loc stub 0) /\
+    s2.compile_oracle = ((I ## MAP (prog_comp aw jump off k) ## I) o coracle) /\
+    (∀n i p md. MEM (i,p,md) (FST(SND(coracle n))) ⇒ reg_bound p k ∧ num_stubs ≤ i+1) ∧
+    code_rel aw jump off k code s2.code /\
+    (?md. lookup stack_err_lab s2.code = SOME (Halt 2w,md)) ==>
+    ?s1.
+      make_init_opt aw gen_gc max_heap bitmaps data_sp coracle jump off k code
+        (s2:('a,'c,'ffi)stackSem$state) = SOME s1 /\
+      (semantics (insert 0 () LN) start s1 <> Fail ==>
+       semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
+Proof
+  PairCases_on `ws` \\ strip_tac
+  \\ drule_then (qspecl_then [`off`,`max_heap`,`jump`,`gen_gc`,`coracle`,`code`]
+                  mp_tac) init_code_words_thm
+  \\ impl_tac >- (rw [] \\ gvs [] \\ metis_tac [])
+  \\ Cases_on `evaluate (init_code aw gen_gc max_heap k,s2)`
+  \\ rename [`_ = (res,t)`]
+  \\ Cases_on `res` \\ simp [] \\ strip_tac
+  \\ simp [make_init_opt_def]
+  \\ drule_all init_prop_set_slots \\ simp [] \\ disch_then kall_tac
+  \\ strip_tac
+  \\ qmatch_assum_abbrev_tac `state_rel _ _ _ _ s0 t`
+  \\ qmatch_goalsub_abbrev_tac `semantics _ start s1`
+  \\ `bitmaps_rel s0 s1` by simp [Abbr`s0`,Abbr`s1`,bitmaps_rel_init_reduce]
+  \\ `no_loc stub s0` by (
+    simp [Abbr`s0`] \\ irule no_loc_init_reduce
+    \\ reverse conj_tac >- metis_tac []
+    \\ irule clock_neutral_no_loc
+    \\ goal_assum (drule_at Any)
+    \\ simp [no_loc_def] \\ simp [get_code_labels_init_code,clock_neutral_init_code])
+  \\ `s0.code = code` by simp [Abbr`s0`,init_reduce_def]
+  \\ `semantics (insert 0 () LN) start s1 = semantics (insert 0 () LN) start s0` by
+    (irule semantics_bitmaps_rel \\ simp [] \\ metis_tac [])
+  \\ `semantics live0 0 s2 = semantics (add_reserved k (insert 0 () LN)) start t` by
+    (drule_then drule init_seq_semantics \\ simp [clock_neutral_init_code])
+  \\ fs [] \\ irule compile_semantics \\ simp [] \\ metis_tac []
+QED
+
 Theorem IMP_code_rel[local]:
   EVERY (\(n,p,md). reg_bound p k /\ num_stubs ≤ n+1) code1 /\
    code2 = fromAList (compile aw jump off gen_gc max_heap mh k start code1) ==>
@@ -4419,7 +4813,7 @@ Proof
       init_reduce aw gen_gc jump off k code bitmaps data_sp coracle' r with
         compile_oracle := coracle` by simp [init_reduce_def]
   \\ pop_assum (fn th => rewrite_tac [th])
-  \\ simp [init_prop_compile_oracle]
+  \\ simp [init_prop_compile_oracle,set_slots_compile_oracle]
   \\ IF_CASES_TAC
   \\ simp []
 QED
@@ -4521,6 +4915,99 @@ Proof
   \\ fs[init_pre_def,init_code_pre_def,propagate_these_def]
   \\ simp[lookup_fromAList,compile_def,ALOOKUP_APPEND,init_stubs_def,init_prog_def,stack_err_lab_def]
   \\ first_assum ACCEPT_TAC
+QED
+
+(* A version of propagate_these without assumptions about the contents of the
+   first five words of the heap, and with no bitmaps in the memory *)
+Definition propagate_words_def:
+  propagate_words (s:('a,'c,'ffi) stackSem$state) ⇔
+  good_dimindex(:'a) /\
+  s.malloc_state = {} /\ DISJOINT s.mdomain s.malloc_arena /\
+  (!r x. FLOOKUP s.regs r = SOME x ==> ?w. x = Word w) /\
+  (!a. ?w. s.memory a = Word w) /\
+  ∃ptr2 ptr3 ptr4.
+       FLOOKUP s.regs 2 = SOME (Word ptr2) ∧
+       FLOOKUP s.regs 3 = SOME (Word ptr3) ∧
+       FLOOKUP s.regs 4 = SOME (Word ptr4) ∧
+       s.code_buffer.buffer = [] /\
+       ptr2 ≤₊ ptr4 ∧ byte_aligned ptr2 /\ byte_aligned ptr4 /\
+       1024w * bytes_in_word ≤₊ ptr4 + -1w * ptr2 /\
+       word_list_exists ptr2
+         (w2n (ptr4 + -1w * ptr2) DIV w2n (bytes_in_word:'a word))
+         (fun2set (s.memory,s.mdomain))
+End
+
+Theorem propagate_words_IMP:
+  propagate_words s /\ arch_width_bits aw = dimindex (:'a) /\ 8 <= k /\
+  1 ∈ domain s.code /\ {k; k + 1; k + 2} SUBSET s.ffi_save_regs /\
+  ~s.use_stack /\ ~s.use_store /\ ~s.use_alloc ==>
+  ?ws. init_code_words_pre aw k [] 0 ws (s:('a,'c,'ffi) stackSem$state)
+Proof
+  rw [propagate_words_def]
+  \\ `?w0 w1 w2 w3 w4.
+        s.memory ptr2 = Word w0 /\
+        s.memory (ptr2 + bytes_in_word) = Word w1 /\
+        s.memory (ptr2 + 2w * bytes_in_word) = Word w2 /\
+        s.memory (ptr2 + 3w * bytes_in_word) = Word w3 /\
+        s.memory (ptr2 + 4w * bytes_in_word) = Word w4` by metis_tac []
+  \\ qexists_tac `(w0,w1,w2,w3,w4)`
+  \\ simp [init_code_words_pre_def]
+  \\ qexists_tac `w0 >>> word_shift (dimindex (:'a)) << word_shift (dimindex (:'a))`
+  \\ simp [word_list_def,word_list_exists_thm,SEP_CLAUSES]
+  \\ conj_tac
+  >- (simp [fcpTheory.CART_EQ,word_lsl_def,word_lsr_def,fcpTheory.FCP_BETA]
+      \\ rw [] \\ eq_tac \\ rw [] \\ gvs [fcpTheory.FCP_BETA])
+  \\ fs [good_dimindex_def,word_shift_def,alignmentTheory.byte_aligned_def]
+  \\ simp [GSYM alignmentTheory.align_shift,alignmentTheory.aligned_align]
+QED
+
+Theorem make_init_semantics_words:
+   FDOM s2.regs ⊆ domain live0 /\
+   discharge_these aw jump off gen_gc max_heap NONE k start coracle code s2 /\
+   propagate_words s2 /\ LENGTH bitmaps + data_sp + 1 < dimword (:'a) /\
+   no_bitmaps_code stub (fromAList code) /\ start <> stub /\ stub <> 1 ==>
+   ?s1.
+     make_init_opt aw gen_gc max_heap (bitmaps:'a word list) data_sp coracle jump off k (fromAList code) s2 = SOME s1 /\
+     (semantics (insert 0 () LN) start s1 <> Fail
+      ==>
+      semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
+Proof
+  rw[discharge_these_def]
+  \\ match_mp_tac (GEN_ALL make_init_opt_SOME_semantics_words)
+  \\ imp_res_tac IMP_code_rel
+  \\ `?ws. init_code_words_pre aw k [] 0 ws s2` by
+    (irule propagate_words_IMP \\ fs [])
+  \\ `(!r. FLOOKUP s2.regs r <> SOME (Loc stub 0)) /\
+      (!a. s2.memory a <> Loc stub 0)` by
+    (fs [propagate_words_def] \\ rpt strip_tac \\ res_tac \\ fs []
+     \\ metis_tac [word_loc_distinct])
+  \\ qexistsl_tac [`ws`,`stub`]
+  \\ fs []
+  \\ simp[lookup_fromAList,compile_def,ALOOKUP_APPEND,init_stubs_def,init_prog_def,stack_err_lab_def]
+  \\ first_assum ACCEPT_TAC
+QED
+
+(* the two ways to establish the assumption about the initial memory *)
+Definition propagate_either_def:
+  propagate_either s (bitmaps:'a word list) data_sp start code <=>
+    propagate_these s bitmaps data_sp \/
+    propagate_words s /\ LENGTH bitmaps + data_sp + 1 < dimword (:'a) /\
+    ?stub. no_bitmaps_code stub (fromAList code) /\ start <> stub /\ stub <> 1
+End
+
+Theorem make_init_semantics_either:
+   FDOM s2.regs ⊆ domain live0 /\
+   discharge_these aw jump off gen_gc max_heap NONE k start coracle code s2 /\
+   propagate_either s2 bitmaps data_sp start code ==>
+   ?s1.
+     make_init_opt aw gen_gc max_heap (bitmaps:'a word list) data_sp coracle jump off k (fromAList code) s2 = SOME s1 /\
+     (semantics (insert 0 () LN) start s1 <> Fail
+      ==>
+      semantics live0 0 s2 = semantics (insert 0 () LN) start s1)
+Proof
+  rw [propagate_either_def]
+  >- (irule make_init_semantics \\ fs [])
+  \\ irule make_init_semantics_words \\ fs [] \\ metis_tac []
 QED
 
 (* malloc mode: init_code sets up an empty heap and then
@@ -4875,6 +5362,7 @@ Proof
     \\ Cases_on `evaluate (init_code aw gen_gc 0 k,s0)`
     \\ rename1 `_ = (res0,t)`
     \\ Cases_on `res0` \\ simp [] \\ strip_tac
+    \\ imp_res_tac set_slots_id
     \\ qabbrev_tac `u0 = init_reduce aw gen_gc jump off k (fromAList code)
                             bitmaps data_sp coracle t`
     \\ `make_init_opt aw gen_gc 0 bitmaps data_sp coracle jump off k

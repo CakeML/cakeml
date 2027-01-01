@@ -575,6 +575,16 @@ Proof
   rw[]
 QED
 
+Theorem not_created_exp_const_fp_exp[local]:
+  !bits e cs. not_created_exp P e ==> not_created_exp P (const_fp_exp bits e cs)
+Proof
+  ho_match_mp_tac const_fp_exp_ind
+  \\ rw [const_fp_exp_def,not_created_exp_def]
+  \\ every_case_tac \\ fs [not_created_exp_def,EVERY_MAP]
+  \\ fs [EVERY_MEM] \\ rw []
+  \\ res_tac \\ gvs [not_created_exp_def]
+QED
+
 Theorem not_created_subprogs_const_fp_loop[local]:
   !bits p cs p1 cs1.
   const_fp_loop bits p cs = (p1,cs1) ==>
@@ -587,8 +597,8 @@ Proof
   \\ rpt (pairarg_tac \\ fs [])
   \\ gvs [CaseEq "exp", CaseEq "option", CaseEq "bool", CaseEq "prod", not_created_subprogs_def]
   \\ rpt (pairarg_tac \\ fs [])
-  \\ gvs [not_created_subprogs_def]
-  \\ metis_tac [PAIR]
+  \\ gvs [not_created_subprogs_def, not_created_exp_const_fp_exp]
+  \\ metis_tac [PAIR, not_created_exp_const_fp_exp, not_created_exp_def]
 QED
 
 Theorem not_created_subprogs_const_fp[local]:
@@ -965,7 +975,64 @@ Proof
   metis_tac[inst_select_exp_flat_exp_conventions]
 QED
 
+Theorem not_created_exp_pull_ops[local]:
+  !op xs acc.
+    EVERY (not_created_exp P) xs /\ EVERY (not_created_exp P) acc ==>
+    EVERY (not_created_exp P) (pull_ops op xs acc)
+Proof
+  Induct_on `xs` \\ rw [word_instTheory.pull_ops_def]
+  \\ every_case_tac \\ gvs [not_created_exp_def]
+  \\ first_x_assum irule \\ fs [] \\ metis_tac []
+QED
+
+Theorem not_created_exp_optimize_consts[local]:
+  EVERY (not_created_exp P) xs ==>
+  not_created_exp P (optimize_consts op xs)
+Proof
+  rw [word_instTheory.optimize_consts_def]
+  \\ pairarg_tac \\ gvs []
+  \\ `PERM xs (const_ls ++ nconst_ls)` by metis_tac [PERM_PARTITION]
+  \\ `EVERY (not_created_exp P) (const_ls ++ nconst_ls)`
+      by metis_tac [PERM_EVERY]
+  \\ every_case_tac \\ gvs [not_created_exp_def]
+  \\ simp [oneline word_instTheory.reduce_const_def]
+  \\ every_case_tac \\ gvs [not_created_exp_def]
+QED
+
+Theorem not_created_exp_convert_sub[local]:
+  !xs. EVERY (not_created_exp P) xs ==> not_created_exp P (convert_sub xs)
+Proof
+  ho_match_mp_tac word_instTheory.convert_sub_ind
+  \\ rw [word_instTheory.convert_sub_def,not_created_exp_def]
+QED
+
+Theorem not_created_exp_op_consts[local,simp]:
+  not_created_exp P (op_consts op)
+Proof
+  Cases_on `op` \\ simp [word_instTheory.op_consts_def,not_created_exp_def]
+QED
+
+Theorem not_created_exp_pull_exp[local]:
+  !e. not_created_exp P e ==> not_created_exp P (pull_exp e)
+Proof
+  ho_match_mp_tac word_instTheory.pull_exp_ind
+  \\ rw [word_instTheory.pull_exp_def,not_created_exp_def]
+  >- (irule not_created_exp_convert_sub \\ fs [EVERY_MAP,EVERY_MEM])
+  \\ irule not_created_exp_optimize_consts
+  \\ irule not_created_exp_pull_ops
+  \\ fs [EVERY_MAP,EVERY_MEM]
+QED
+
+Theorem not_created_exp_flatten_exp[local]:
+  !e. not_created_exp P e ==> not_created_exp P (flatten_exp e)
+Proof
+  ho_match_mp_tac word_instTheory.flatten_exp_ind
+  \\ rw [word_instTheory.flatten_exp_def,not_created_exp_def]
+  \\ fs [EVERY_MAP,EVERY_MEM]
+QED
+
 Theorem inst_select_exp_not_created_subprogs[local]:
+  not_created_exp P exp ==>
   not_created_subprogs P (inst_select_exp bits c c' n exp)
 Proof
   MAP_EVERY qid_spec_tac [‘exp’, ‘n’, ‘c'’, ‘c’, ‘bits’]>>
@@ -982,6 +1049,9 @@ Proof
   MAP_EVERY qid_spec_tac [‘prog’, ‘n’, ‘c’, ‘bits’]>>
   ho_match_mp_tac word_instTheory.inst_select_ind>>
   rw[not_created_subprogs_def]>>
+  TRY (rename1 ‘not_created_exp P ee’ >>
+       drule_then assume_tac not_created_exp_pull_exp >>
+       dxrule_then assume_tac not_created_exp_flatten_exp)>>
   every_case_tac>>
   gs[inst_select_exp_not_created_subprogs, word_instTheory.inst_select_def,
      not_created_subprogs_def]>>
@@ -1255,6 +1325,14 @@ Proof
   fs[not_created_subprogs_def,word_allocTheory.list_next_var_rename_move_def]>>
   rpt(pairarg_tac>>fs[])>>rveq>>
   fs[not_created_subprogs_def,fake_seq_not_created_subprogs]
+QED
+
+Theorem not_created_exp_ssa_cc_trans_exp[local,simp]:
+  !t e. not_created_exp P (ssa_cc_trans_exp t e) = not_created_exp P e
+Proof
+  ho_match_mp_tac word_allocTheory.ssa_cc_trans_exp_ind
+  \\ rw [word_allocTheory.ssa_cc_trans_exp_def,not_created_exp_def,EVERY_MAP]
+  \\ fs [EVERY_MEM] \\ metis_tac []
 QED
 
 Theorem ssa_cc_trans_not_created_subprogs[local]:
@@ -2268,6 +2346,13 @@ Proof
   >- (every_case_tac \\ TRY (pairarg_tac) \\ fs[])
 QED
 
+Theorem not_created_exp_copy_prop_share[local]:
+  not_created_exp P e ==> not_created_exp P (copy_prop_share e cs)
+Proof
+  rw [oneline copy_prop_share_def]
+  \\ every_case_tac \\ gvs [not_created_exp_def]
+QED
+
 Theorem copy_prop_not_created_subprogs[local]:
   not_created_subprogs P prog ⇒
   not_created_subprogs P (copy_prop prog)
@@ -2277,7 +2362,7 @@ Proof
   \\ qid_spec_tac `s`
   \\ qid_spec_tac `ps`
   \\ ho_match_mp_tac copy_prop_prog_ind
-  \\ unabbrev_all_tac \\ simp[copy_prop_prog_def,not_created_subprogs_def]
+  \\ unabbrev_all_tac \\ simp[copy_prop_prog_def,not_created_subprogs_def,not_created_exp_copy_prop_share]
   \\ rw[] \\ rpt (pairarg_tac \\ gvs[])
   \\ fs[not_created_subprogs_def]
   >- (simp[oneline copy_prop_inst_def] \\ every_case_tac \\
@@ -2945,6 +3030,14 @@ Proof
   rpt (pairarg_tac>>fs[])>>
   EVERY_CASE_TAC>>fs[]>>
   metis_tac[word_alloc_two_reg_inst_lem]
+QED
+
+Theorem not_created_exp_apply_colour_exp[local,simp]:
+  !f e. not_created_exp P (apply_colour_exp f e) = not_created_exp P e
+Proof
+  ho_match_mp_tac word_allocTheory.apply_colour_exp_ind
+  \\ rw [word_allocTheory.apply_colour_exp_def,not_created_exp_def,EVERY_MAP]
+  \\ fs [EVERY_MEM] \\ metis_tac []
 QED
 
 Theorem apply_colour_not_created_subprogs[local]:

@@ -7,9 +7,9 @@ Theory pan_to_targetProof
 Ancestors
   backendProof stackProps stack_to_labProof
   lab_to_targetProof
-  pan_to_wordProof pan_to_target wordConvsProof
+  pan_to_wordProof pan_to_target pan_no_bitmapsProof wordConvsProof
 Libs
-  preamble blastLib[qualified]
+  preamble helperLib blastLib[qualified]
 
 Overload stack_remove_prog_comp[local] = ``stack_remove$prog_comp``
 Overload stack_alloc_prog_comp[local] = ``stack_alloc$prog_comp``
@@ -99,6 +99,44 @@ Proof
   metis_tac[FST,SND,PAIR]
 QED
 
+Theorem pan_to_word_to_word_labels:
+  pan_to_word$compile_prog mc.target.config.ISA pan_code = wprog0 ∧
+  word_to_word_compile c.word_to_word_conf mc.target.config
+    (add_metadata empty_metadata wprog0) =(col,wprog) ∧ mc.target.config.ISA ≠ Ag32 ∧
+  ALL_DISTINCT (MAP FST (functions pan_code)) ⇒
+  EVERY
+  (λ(n,m,p,md).
+     (let
+        labs = extract_labels p
+      in
+        EVERY (λ(l1,l2). l1 = n ∧ l2 ≠ 0 ∧ l2 ≠ 1) labs ∧
+        ALL_DISTINCT labs)) wprog
+Proof
+  strip_tac>>
+  drule pan_to_wordProofTheory.pan_to_word_compile_lab_pres>>strip_tac>>
+  gs[]>>
+  drule backendProofTheory.compile_to_word_conventions2>>
+  impl_tac
+  >- (irule_at Any EVERY_MONOTONIC>>
+      qexists ‘λ_. mc.target.config.ISA ≠ Ag32’>>
+      simp[FORALL_PROD])>>
+  strip_tac>>
+  drule pan_to_wordProofTheory.first_compile_prog_all_distinct>>
+  strip_tac>>gs[]>>
+  qpat_x_assum ‘MAP FST _ = MAP FST _’ mp_tac>>
+  gs[LIST_REL_EL_EQN,EVERY_EL,backend_commonTheory.add_metadata_def]>>
+  strip_tac>>rpt strip_tac>>
+  rpt (first_x_assum $ qspec_then ‘n’ mp_tac)>>
+  ‘EL n (MAP FST wprog) = EL n (MAP FST wprog0)’ by
+    gs[MAP_MAP_o,o_DEF,ELIM_UNCURRY,ETA_THM]>>
+  gs[EL_MAP]>>
+  ‘∃n0 m0 p0. EL n wprog0 = (n0,m0,p0)’ by metis_tac[PAIR]>>
+  ‘∃n1 m1 p1 md1. EL n wprog = (n1,m1,p1,md1)’ by metis_tac[PAIR]>>
+  gs[wordConvsTheory.labels_rel_def,SUBSET_DEF,GSYM EVERY_EL]>>
+  rpt strip_tac>>gvs[]>>
+  fs[EVERY_MEM,FORALL_PROD]>>metis_tac[]
+QED
+
 Theorem pan_to_stack_compile_lab_pres:
   pan_to_word$compile_prog mc.target.config.ISA pan_code = wprog0 ∧
   word_to_word_compile c.word_to_word_conf mc.target.config
@@ -126,26 +164,7 @@ Proof
   strip_tac>>
   drule pan_to_wordProofTheory.first_compile_prog_all_distinct>>
   strip_tac>>gs[]>>
-  ‘EVERY
-   (λ(n,m,p,md).
-      (let
-         labs = extract_labels p
-       in
-         EVERY (λ(l1,l2). l1 = n ∧ l2 ≠ 0 ∧ l2 ≠ 1) labs ∧
-         ALL_DISTINCT labs)) wprog’
-    by (gs[EVERY2_EVERY]>>gs[EVERY_EL]>>ntac 2 strip_tac>>
-        ntac 3 (first_x_assum $ qspec_then ‘n’ assume_tac)>>
-        pairarg_tac>>gs[EL_ZIP, wordConvsTheory.labels_rel_def]>>
-        pairarg_tac>>gs[EL_MAP,backend_commonTheory.add_metadata_def]>>strip_tac>>strip_tac>>
-        ‘EL n (MAP FST wprog) = EL n (MAP FST wprog0)’ by rfs[]>>
-        gs[EL_MAP]>>
-        pairarg_tac>>gs[]>>
-        ‘(l1, l2) ∈ set (extract_labels p'')’
-          by (gs[MEM_SET_TO_LIST, SUBSET_DEF]>>
-              first_assum irule>>metis_tac[MEM_EL])>>
-        gs[MEM_EL]>>
-        first_x_assum $ qspec_then ‘n''''’ assume_tac>>
-        gs[]>>pairarg_tac>>gs[])>>
+  drule_all pan_to_word_to_word_labels>>strip_tac>>
   drule (INST_TYPE [alpha|->“:ε”] word_to_stackProofTheory.word_to_stack_compile_lab_pres)>>
   disch_then $ qspec_then ‘mc.target.config’ assume_tac>>
   drule_all pan_to_stack_first_ALL_DISTINCT>>
@@ -270,7 +289,7 @@ Theorem make_init_any_be[local]:
 Proof
   simp[stack_removeProofTheory.make_init_any_def,
        stack_removeProofTheory.make_init_opt_def]>>
-  every_case_tac>>simp[stack_removeProofTheory.init_reduce_def]>>
+  every_case_tac>>simp[stack_removeProofTheory.init_reduce_def,stack_removeProofTheory.set_slots_def]>>
   imp_res_tac stackPropsTheory.evaluate_consts>>fs[]
 QED
 
@@ -282,7 +301,7 @@ Proof
        stack_removeProofTheory.make_init_malloc_opt_def,make_init_any_be]>>
   every_case_tac>>
   gvs[make_init_any_be,stack_removeProofTheory.make_init_opt_def,AllCaseEqs(),
-      stack_removeProofTheory.init_reduce_def]>>
+      stack_removeProofTheory.init_reduce_def,stack_removeProofTheory.set_slots_def]>>
   imp_res_tac stackPropsTheory.evaluate_consts>>gvs[]
 QED
 
@@ -297,6 +316,9 @@ Proof
   EVAL_TAC
 QED
 
+(* Like installed, but without assumptions on the initial contents of the heap:
+   compiled Pancake programs use neither the bitmaps nor the code buffer, so the
+   start of the heap does not have to hold their addresses. *)
 Definition pan_installed_def:
   pan_installed bytes cbspace bitmaps data_sp ffi_names (r1,r2) (mc_conf:('a,'state,'b) machine_config) shmem_extra ms p_mem p_dom sdm' ⇔
   ∃t m bitmap_ptr bitmaps_dm sdm.
@@ -310,16 +332,6 @@ Definition pan_installed_def:
     t.regs r1 ≤₊ t.regs r2 /\
     1024w * bytes_in_word ≤₊ t.regs r2 - t.regs r1 /\
     DISJOINT heap_stack_dm bitmaps_dm ∧
-    m (t.regs r1) = Word bitmap_ptr ∧
-    m (t.regs r1 + bytes_in_word) =
-    Word (bitmap_ptr + bytes_in_word * n2w (LENGTH bitmaps)) ∧
-    m (t.regs r1 + 2w * bytes_in_word) =
-    Word (bitmap_ptr + bytes_in_word * n2w data_sp +
-          bytes_in_word * n2w (LENGTH bitmaps)) ∧
-    m (t.regs r1 + 3w * bytes_in_word) =
-    Word (mc_conf.target.get_pc ms + n2w (LENGTH bytes)) ∧
-    m (t.regs r1 + 4w * bytes_in_word) =
-    Word (mc_conf.target.get_pc ms + n2w cbspace + n2w (LENGTH bytes)) ∧
     (word_list bitmap_ptr (MAP (Word o n2w) bitmaps) *
      word_list_exists (bitmap_ptr + bytes_in_word * n2w (LENGTH bitmaps)) data_sp)
     (fun2set (m,byte_aligned ∩ bitmaps_dm)) ∧
@@ -335,12 +347,102 @@ Definition pan_installed_def:
     cbspace + LENGTH bytes + ffi_offset * (i + 5) < dimword (:'a))
 End
 
-Theorem pan_installed_imp_installed:
-  pan_installed bytes cbspace bitmaps data_sp ffi_names (r1,r2) mc_conf shmem_extra ms p_mem p_dom sdm ⇒
-  installed bytes cbspace bitmaps data_sp ffi_names (r1,r2) mc_conf shmem_extra ms
+Theorem word_list_LENGTH_bound[local]:
+  (word_list (a:'a word) ls * r) (fun2set (m,d)) ∧ good_dimindex (:'a) ⇒
+  LENGTH ls ≤ dimword (:'a) DIV (dimindex (:'a) DIV 8)
 Proof
-  rw[pan_installed_def, targetSemTheory.installed_def]>>
-  metis_tac[]
+  CCONTR_TAC \\ fs[]
+  \\ Q.ISPECL_THEN [`ls`,`a`] mp_tac
+       (GEN_ALL stack_removeProofTheory.word_list_wrap)
+  \\ impl_tac >- fs[NOT_LESS_EQUAL]
+  \\ strip_tac
+  \\ `b ≠ a` by (
+    qpat_x_assum `b = a` kall_tac
+    \\ qpat_x_assum `_ (fun2set _)` mp_tac
+    \\ asm_rewrite_tac[] \\ simp[miscTheory.word_list_def] \\ strip_tac
+    \\ SEP_NEQ_TAC)
+QED
+
+Theorem bitmaps_LENGTH_bound[local]:
+  (word_list (a:'a word) (MAP (Word o n2w) (xs:num list)) *
+   word_list_exists (a + bytes_in_word * n2w (LENGTH xs)) n) (fun2set (m,d)) ∧
+  good_dimindex (:'a) ⇒
+  LENGTH xs + n + 1 < dimword (:'a)
+Proof
+  rw[miscTheory.word_list_exists_def,set_sepTheory.SEP_CLAUSES,set_sepTheory.SEP_EXISTS_THM]
+  \\ full_simp_tac (std_ss++sep_cond_ss) [set_sepTheory.cond_STAR]
+  \\ rename1 `LENGTH ys = n`
+  \\ `(word_list a (MAP (Word o n2w) xs ++ ys) * emp) (fun2set (m,d))` by
+       fs[stack_removeProofTheory.word_list_APPEND,set_sepTheory.SEP_CLAUSES]
+  \\ drule_all word_list_LENGTH_bound
+  \\ fs[good_dimindex_def,dimword_def]
+QED
+
+Theorem bytes_in_mem_SUBSET[local]:
+  ∀bytes pc.
+    bytes_in_mem pc bytes m md (dm ∪ dm1) ⇒ bytes_in_mem pc bytes m md dm
+Proof
+  Induct \\ fs[miscTheory.bytes_in_mem_def]
+QED
+
+Theorem good_init_state_SUBSET[local]:
+  good_init_state mc ms bytes cbspace t m (dm ∪ dm1) sdm ∧
+  (∀a. byte_align a ∈ dm ⇒ a ∈ dm) ⇒
+  good_init_state mc ms bytes cbspace t m dm sdm
+Proof
+  rw[targetSemTheory.good_init_state_def]
+  \\ TRY (fs[SUBSET_DEF] \\ NO_TAC)
+  \\ TRY (qpat_x_assum `∀a. ∃w. _` (qspec_then `a` strip_assume_tac) \\ metis_tac[])
+  \\ TRY (first_x_assum drule \\ fs[] \\ NO_TAC)
+  \\ imp_res_tac bytes_in_mem_SUBSET \\ gvs[]
+QED
+
+Theorem good_init_state_mem[local]:
+  good_init_state mc ms bytes cbspace t m dm sdm ∧
+  (∀a w. m a = Word w ⇒ m1 a = Word w) ⇒
+  good_init_state mc ms bytes cbspace t m1 dm sdm
+Proof
+  rw[targetSemTheory.good_init_state_def] \\ fs[]
+  \\ qpat_x_assum `∀a. ∃w. _` (qspec_then `a` strip_assume_tac)
+  \\ res_tac \\ metis_tac[]
+QED
+
+(* Only the heap/stack part of the memory is needed, and all of it can be
+   taken to hold words. *)
+Theorem pan_installed_IMP[local]:
+  pan_installed bytes cbspace bitmaps data_sp ffi_names (r1,r2)
+    (mc_conf:('a,'state,'b) machine_config) shmem_extra ms p_mem p_dom sdm' ∧
+  good_dimindex (:'a) ⇒
+  ∃t m sdm.
+    (∀a w. a ∈ p_dom ∧ p_mem a = SOME w ⇒ m a = Word w) ∧
+    (∀a. ∃w. m a = Word w) ∧
+    good_init_state mc_conf ms bytes cbspace t m
+      {w | t.regs r1 ≤₊ w ∧ w <₊ t.regs r2} sdm ∧
+    sdm' = sdm ∩ byte_aligned ∧
+    byte_aligned (t.regs r1) ∧ byte_aligned (t.regs r2) ∧
+    t.regs r1 ≤₊ t.regs r2 ∧
+    1024w * bytes_in_word ≤₊ t.regs r2 - t.regs r1 ∧
+    LENGTH bitmaps + data_sp + 1 < dimword (:'a) ∧
+    ffi_names = SOME mc_conf.ffi_names ∧
+    (∀i. mmio_pcs_min_index mc_conf.ffi_names = SOME i ⇒
+         MAP (λrec. w2n (mc_conf.target.get_pc ms) + rec.entry_pc) shmem_extra =
+         DROP i (MAP w2n mc_conf.ffi_entry_pcs) ∧
+         mc_conf.mmio_info =
+         ZIP (GENLIST (λindex. index + i) (LENGTH shmem_extra),
+             (MAP (λrec. (rec.nbytes, Addr rec.addr_reg rec.addr_off, rec.reg,
+                        n2w rec.exit_pc + mc_conf.target.get_pc ms))
+                                                           shmem_extra)) ∧
+         cbspace + LENGTH bytes + ffi_offset * (i + 5) < dimword (:'a))
+Proof
+  rw[pan_installed_def]
+  \\ qexistsl_tac [`t`,`λa. case m a of Word w => Word w | _ => Word 0w`,`sdm`]
+  \\ imp_res_tac bitmaps_LENGTH_bound \\ fs[]
+  \\ conj_tac >- (rw[] \\ res_tac \\ simp[])
+  \\ conj_tac >- (rw[] \\ CASE_TAC \\ simp[])
+  \\ irule good_init_state_mem \\ qexists_tac `m` \\ simp[]
+  \\ irule good_init_state_SUBSET
+  \\ conj_tac >- metis_tac[miscTheory.byte_align_IN_IMP_IN_range]
+  \\ metis_tac[]
 QED
 
 (* memory update *)
@@ -1161,7 +1263,7 @@ QED
 Theorem word_list_exists_addresses:
   (word_list_exists a n) (fun2set (d, addresses (a:'a word) m)) ∧ good_dimindex(:'a) ∧ m < dimword(:'a) DIV w2n(bytes_in_word:'a word) ⇒ n = m
 Proof
-  rw[word_list_exists_def,set_sepTheory.SEP_EXISTS_THM] >>
+  rw[miscTheory.word_list_exists_def,set_sepTheory.SEP_EXISTS_THM] >>
   imp_res_tac data_to_word_gcProofTheory.word_list_IMP_limit >>
   gvs[word_list_exists_def,set_sepTheory.SEP_EXISTS_THM,set_sepTheory.fun2set_def,
      set_sepTheory.STAR_def,set_sepTheory.SPLIT_def,set_sepTheory.cond_def] >>
@@ -1216,6 +1318,60 @@ Proof
   \\ fs[bytes_in_word_def, word_mul_n2w, dimword_def]
 QED
 
+(* init_code_words_thm, for the facts needed here *)
+Theorem init_code_heap_thm[local]:
+  init_code_words_pre aw k [] 0 ws (s:('a,'c,'ffi) stackSem$state) ∧ stack_removeProof$code_rel aw jump off k code s.code ∧
+  s.compile_oracle = (I ## MAP (stack_remove_prog_comp aw jump off k) ## I) ∘ coracle ∧
+  (∀n i p md. MEM (i,p,md) (FST(SND(coracle n))) ⇒ reg_bound p k ∧ stack_num_stubs ≤ i+1) ∧
+  (∃md. lookup stack_err_lab s.code = SOME (Halt 2w,md)) ∧
+  max_stack_alloc ≤ max_heap ∧
+  evaluate (init_code aw ggc max_heap k,s) = (NONE,t) ⇒
+  (∃w2 w3 (w4:'a word).
+     FLOOKUP s.regs 2 = SOME (Word w2) ∧ byte_aligned w2 ∧
+     FLOOKUP t.regs (k+2) = SOME (Word w2) ∧
+     FLOOKUP s.regs 4 = SOME (Word w4) ∧ byte_aligned w4 ∧ w2 <₊ w4 ∧
+     FLOOKUP t.regs k = SOME (Word (w4 - bytes_in_word)) ∧
+     (w2 + n2w max_stack_alloc * bytes_in_word ≤₊ w3 ∧
+      w3 ≤₊ w4 - n2w max_stack_alloc * bytes_in_word ∧
+      w2n (-1w * w2 + w3) ≤ max_heap * w2n (bytes_in_word:'a word) ∧
+      (w2n (bytes_in_word:'a word)) * max_heap < dimword (:α) ⇒
+      FLOOKUP t.regs (k+1) =
+      SOME (Word (((w3 + -1w * w2) ⋙ (backend_common$word_shift (dimindex (:α)) + 1) ≪
+                   (backend_common$word_shift (dimindex (:α)) + 1))
+                  + w2 + (bytes_in_word:'a word) * (n2w (LENGTH store_list))))) ∧
+     FLOOKUP s.regs 3 = SOME (Word w3)) ∧
+  t.ffi = s.ffi ∧ s.mdomain = t.mdomain ∧ s.sh_mdomain = t.sh_mdomain ∧
+  (let t0 = init_reduce aw ggc jump off k code bitmaps data_sp coracle t in
+     fun2set (s.memory, t0.mdomain) = fun2set (t.memory, t0.mdomain))
+Proof
+  PairCases_on ‘ws’>>strip_tac>>
+  drule_then (qspecl_then [‘off’,‘max_heap’,‘jump’,‘ggc’,‘coracle’,‘code’]
+    mp_tac) stack_removeProofTheory.init_code_words_thm>>
+  impl_tac >- (rw[]>>gvs[]>>metis_tac[])>>
+  asm_simp_tac std_ss [pair_case_thm,optionTheory.option_case_def]>>
+  strip_tac>>
+  fs[stack_removeProofTheory.init_reduce_def]>>
+  rpt (first_assum $ irule_at Any)>>simp[]
+QED
+
+Theorem pan_to_target_no_bitmaps_code[local]:
+  word_to_word_compile c.word_to_word_conf mc.target.config
+    (add_metadata empty_metadata
+       (pan_to_word_compile_prog mc.target.config.ISA pan_code)) = (col,wprog) ∧
+  word_to_stack_compile mc.target.config F wprog = (bm,c'',fs,p) ∧
+  mc.target.config.ISA ≠ Ag32 ∧
+  ALL_DISTINCT (MAP FST (functions pan_code)) ∧ dc.gc_kind = None ⇒
+  no_bitmaps_code store_consts_stub_location
+    (fromAList (stack_alloc$compile aw dc (stack_rawcall$compile p)))
+Proof
+  strip_tac>>
+  ‘EVERY (λ(n,m,p,md).
+            EVERY (λ(l1,l2). l2 ≠ 0) (wordConvs$extract_labels p)) wprog’
+    by (mp_tac (SRULE [] (Q.GEN ‘wprog0’ pan_to_word_to_word_labels))>>
+        simp[]>>simp[EVERY_MEM,FORALL_PROD]>>metis_tac[])>>
+  drule_all pan_to_stack_no_bitmaps_code>>simp[]
+QED
+
 (* resource_limit' *)
 Theorem pan_to_target_compile_semantics:
   compile_prog_max c mc pan_code = (INR (bytes, nbitmaps, c'), stack_max) ∧
@@ -1228,6 +1384,7 @@ Theorem pan_to_target_compile_semantics:
   size_of_eids pan_code < dimword (:α) ∧
   s.eshapes = FEMPTY ∧
   backend_config_ok mc.target.config c ∧ ~c.data_conf.malloc_heap ∧
+  c.data_conf.gc_kind = None ∧
   lab_to_targetProof$mc_conf_ok mc ∧
   mc_init_ok mc.target.config c mc ∧ mc.target.config.ISA ≠ Ag32 ∧
   0w <₊ mc.target.get_reg ms mc.len_reg ∧
@@ -1322,7 +1479,10 @@ Proof
   gs[backendProofTheory.mc_init_ok_def]>>
   gs[backendTheory.attach_bitmaps_def]>>
   gs[backendProofTheory.backend_config_ok_def]>>
-  gs[pan_installed_def]>>gs[]>>
+  ‘good_dimindex (:'a)’ by fs[lab_to_targetProofTheory.mc_conf_ok_def]>>
+  drule_all pan_installed_IMP>>
+  qpat_x_assum ‘pan_installed _ _ _ _ _ _ _ _ _ _ _ _’ kall_tac>>
+  strip_tac>>gs[]>>
   ‘∀b. malloc_heap_lim b c.data_conf = NONE’
     by gs[data_to_wordTheory.malloc_heap_lim_def]>>
 
@@ -1414,11 +1574,12 @@ Proof
   drule_all backendProofTheory.compile_lab_IMP_mmio_pcs_min_index>>
   strip_tac>>
   fs[]>>rfs[]>>
+  qexists_tac ‘c.lab_conf’>>gs[]>>
   conj_tac>- (Cases_on ‘c.lab_conf.ffi_names’>>fs[])>>
 
   qmatch_goalsub_abbrev_tac ‘labSem$semantics _ labst’>>
 
-  mp_tac (GEN_ALL stack_to_labProofTheory.full_make_init_semantics
+  mp_tac (GEN_ALL stack_to_labProofTheory.full_make_init_semantics_words
             |> INST_TYPE [beta|-> “:lab_to_target$config”, gamma|-> “:'ffi”])>>
 
   gs[lab_to_targetProofTheory.mc_conf_ok_def]>>
@@ -1473,67 +1634,65 @@ Proof
         gs[stack_to_labProofTheory.good_code_def])>>
   gs[]>>
 
-  ‘memory_assumption c.stack_conf.reg_names bitmaps data_sp labst’
+  ‘memory_assumption_words c.stack_conf.reg_names bitmaps data_sp
+     InitGlobals_location
+     (stack_alloc$compile (arch_wordsize mc.target.config.ISA) c.data_conf
+        (stack_rawcall$compile p)) labst’
     by (
-    gs[stack_to_labProofTheory.memory_assumption_def]>>
+    rewrite_tac[stack_to_labProofTheory.memory_assumption_words_def]>>
+    conj_tac >- simp[]>>
+    conj_tac >- (
+      qexists_tac ‘store_consts_stub_location’>>
+      reverse conj_tac >- EVAL_TAC>>
+      drule_all pan_to_target_no_bitmaps_code>>simp[])>>
     qpat_assum ‘Abbrev (labst = _)’ mp_tac>>
     rewrite_tac[markerTheory.Abbrev_def]>>
     rewrite_tac[lab_to_targetProofTheory.make_init_def,
                 labSemTheory.state_component_equality]>>
     simp[]>>strip_tac>>gs[]>>
+    conj_tac >- (rw[FLOOKUP_FUN_FMAP,FINITE_DIFF]>>simp[])>>
     gs[backendProofTheory.heap_regs_def]>>
     drule_then strip_assume_tac targetPropsTheory.good_init_state_DISJOINT_arena>>
     gs[FLOOKUP_FUN_FMAP, FINITE_DIFF, asmTheory.reg_ok_def]>>
-
-    qpat_x_assum ‘_ (fun2set _)’ assume_tac>>
-
-    rewrite_tac[Once INTER_COMM]>>
-    rewrite_tac[UNION_OVER_INTER]>>
-    rewrite_tac[Once UNION_COMM]>>
-    irule miscTheory.fun2set_disjoint_union>>
-    gs[]>>
-    simp[Abbr ‘bitmaps’, MAP_MAP_o]>>
-    conj_tac >- (
       irule backendProofTheory.word_list_exists_imp>>
-      gs[]>>
-      ‘(w2n:'a word -> num) bytes_in_word = dimindex (:α) DIV 8’ by
-        rfs [miscTheory.good_dimindex_def,bytes_in_word_def,dimword_def]>>
-      conj_tac >- (
-        fs [] \\ match_mp_tac IMP_MULT_DIV_LESS \\ fs [w2n_lt]
-        \\ rfs [miscTheory.good_dimindex_def])>>
-      fs [stack_removeProofTheory.addresses_thm]>>
-      ‘0 < dimindex (:α) DIV 8’ by
-        rfs [miscTheory.good_dimindex_def]>>
-      gs[]
-      \\ qabbrev_tac `a = t.regs q`
-      \\ qabbrev_tac `b = t.regs r`
-      \\ qpat_x_assum `a <=+ b` assume_tac
-      \\ drule WORD_LS_IMP \\ strip_tac \\ fs [EXTENSION]
-      \\ fs [IN_DEF,PULL_EXISTS,bytes_in_word_def,word_mul_n2w]
-      \\ rw [] \\ reverse eq_tac THEN1
-       (rw [] \\ fs [] \\ qexists_tac `i * (dimindex (:α) DIV 8)` \\ fs []
-        \\ `0 < dimindex (:α) DIV 8` by rfs [miscTheory.good_dimindex_def]
-        \\ drule X_LT_DIV \\ disch_then (fn th => fs [th])
-        \\ fs [RIGHT_ADD_DISTRIB]
-        \\ fs [GSYM word_mul_n2w,GSYM bytes_in_word_def]
-        \\ fs [byte_aligned_mult])
-      \\ rw [] \\ fs []
-      \\ `i < dimword (:'a)` by metis_tac [LESS_TRANS,w2n_lt] \\ fs []
-      \\ qexists_tac `i DIV (dimindex (:α) DIV 8)`
-      \\ rfs [alignmentTheory.byte_aligned_def,
-              ONCE_REWRITE_RULE [WORD_ADD_COMM] alignmentTheory.aligned_add_sub]
-      \\ fs [aligned_w2n]
-      \\ drule DIVISION
-      \\ disch_then (qspec_then `i` (strip_assume_tac o GSYM))
-      \\ `2 ** LOG2 (dimindex (:α) DIV 8) = dimindex (:α) DIV 8` by
-        (fs [miscTheory.good_dimindex_def] \\ NO_TAC)
-      \\ fs [] \\ rfs [] \\ `-1w * a + b = b - a` by fs []
-      \\ full_simp_tac std_ss []
-      \\ Cases_on `a` \\ Cases_on `b`
-      \\ full_simp_tac std_ss [WORD_LS,addressTheory.word_arith_lemma2]
-      \\ fs [] \\ match_mp_tac DIV_LESS_DIV \\ fs []
-      \\ rfs [] \\ fs [] \\ match_mp_tac MOD_SUB_LEMMA \\ fs [])>>
-    irule DISJOINT_INTER>>gs[DISJOINT_SYM])>>
+    gs[]>>
+    ‘(w2n:'a word -> num) bytes_in_word = dimindex (:α) DIV 8’ by
+      rfs [miscTheory.good_dimindex_def,bytes_in_word_def,dimword_def]>>
+    conj_tac >- (
+      fs [] \\ match_mp_tac IMP_MULT_DIV_LESS \\ fs [w2n_lt]
+      \\ rfs [miscTheory.good_dimindex_def])>>
+    fs [stack_removeProofTheory.addresses_thm]>>
+    ‘0 < dimindex (:α) DIV 8’ by
+      rfs [miscTheory.good_dimindex_def]>>
+    gs[]
+    \\ qabbrev_tac `a = t.regs q`
+    \\ qabbrev_tac `b = t.regs r`
+    \\ qpat_x_assum `a <=+ b` assume_tac
+    \\ drule WORD_LS_IMP \\ strip_tac \\ fs [EXTENSION]
+    \\ fs [IN_DEF,PULL_EXISTS,bytes_in_word_def,word_mul_n2w]
+    \\ rw [] \\ reverse eq_tac THEN1
+     (rw [] \\ fs [] \\ qexists_tac `i * (dimindex (:α) DIV 8)` \\ fs []
+      \\ `0 < dimindex (:α) DIV 8` by rfs [miscTheory.good_dimindex_def]
+      \\ drule X_LT_DIV \\ disch_then (fn th => fs [th])
+      \\ fs [RIGHT_ADD_DISTRIB]
+      \\ fs [GSYM word_mul_n2w,GSYM bytes_in_word_def]
+      \\ fs [byte_aligned_mult])
+    \\ rw [] \\ fs []
+    \\ `i < dimword (:'a)` by metis_tac [LESS_TRANS,w2n_lt] \\ fs []
+    \\ qexists_tac `i DIV (dimindex (:α) DIV 8)`
+    \\ rfs [alignmentTheory.byte_aligned_def,
+            ONCE_REWRITE_RULE [WORD_ADD_COMM] alignmentTheory.aligned_add_sub]
+    \\ fs [aligned_w2n]
+    \\ drule DIVISION
+    \\ disch_then (qspec_then `i` (strip_assume_tac o GSYM))
+    \\ `2 ** LOG2 (dimindex (:α) DIV 8) = dimindex (:α) DIV 8` by
+      (fs [miscTheory.good_dimindex_def] \\ NO_TAC)
+    \\ fs [] \\ rfs [] \\ `-1w * a + b = b - a` by fs []
+    \\ full_simp_tac std_ss []
+    \\ Cases_on `a` \\ Cases_on `b`
+    \\ full_simp_tac std_ss [WORD_LS,addressTheory.word_arith_lemma2]
+    \\ fs [] \\ match_mp_tac DIV_LESS_DIV \\ fs []
+    \\ rfs [] \\ fs [] \\ match_mp_tac MOD_SUB_LEMMA \\ fs [])>>
   gs[]>>
 
   (* apply stack_to_lab *)
@@ -1567,7 +1726,7 @@ Proof
     Cases_on ‘make_init_opt (arch_wordsize mc.target.config.ISA) gengc max_heap bitmaps data_sp coracle jump off sp code s'’>>
     gs[stackSemTheory.state_component_equality]>>
     gs[stack_removeProofTheory.make_init_opt_def]>>
-    gs[stack_removeProofTheory.init_reduce_def]>>
+    gs[stack_removeProofTheory.init_reduce_def,stack_removeProofTheory.set_slots_def]>>
     gs[stack_removeProofTheory.init_prop_def]>>
     rveq>>gs[stackSemTheory.state_component_equality,Abbr ‘bitmaps’])>>
 
@@ -1803,15 +1962,10 @@ Proof
      gs[stack_removeTheory.init_stubs_def,
         stack_removeTheory.stack_err_lab_def])>>
   gs[Abbr ‘initc’]>>
-  drule_at Any (stack_removeProofTheory.init_code_thm
-    |> INST_TYPE [beta |-> “:lab_to_target$config”, gamma |-> “:'ffi”])>>
   ‘ssx.compile_oracle =
    (I ## MAP (stack_remove_prog_comp (arch_wordsize mc.target.config.ISA) jump off sp) ## I)
    ∘ (I ## MAP stack_alloc_prog_comp ## I) ∘ (λn. (ltconf,[],[]))’
     by gs[Abbr ‘ssx’,o_DEF]>>
-  disch_then $ drule_at Any>>
-  simp[o_DEF]>>
-  pop_assum kall_tac>> (* ssx.compile_oracle *)
 
   ‘code_rel (arch_wordsize mc.target.config.ISA) jump off sp mprog ssx.code’
     by (
@@ -1875,17 +2029,18 @@ Proof
       by (gs[MEM_MAP]>>first_assum $ irule_at (Pos last)>>gs[])>>gs[]>>
     gs[EVERY_MEM]>>
     first_x_assum $ qspec_then ‘p1’ assume_tac>>gs[])>>
-  disch_then $ drule_at Any>>
-  ‘init_code_pre (arch_wordsize mc.target.config.ISA) sp bitmaps data_sp ssx’
+  ‘∃ws. init_code_words_pre (arch_wordsize mc.target.config.ISA) sp [] 0 ws ssx’
     by
-    (simp[stack_removeProofTheory.init_code_pre_def]>>
-     gs[stack_to_labProofTheory.memory_assumption_def]>>
+    (irule stack_removeProofTheory.propagate_words_IMP>>
+     simp[stack_removeProofTheory.propagate_words_def]>>
+     gs[stack_to_labProofTheory.memory_assumption_words_def]>>
      gs[Abbr ‘ssx’]>>
      gs[FLOOKUP_MAP_KEYS_LINV, FLOOKUP_DRESTRICT]>>
      gs[]>>
      gs[flookup_fupdate_list]>>
      gs[REVERSE_DEF, ALOOKUP_APPEND]>>
      gs[]>>
+     conj_tac >- (rpt strip_tac>>res_tac>>simp[])>>
      conj_tac >- simp[domain_fromAList, stack_removeTheory.compile_def,
                       stack_removeTheory.init_stubs_def]>>
      conj_tac >-
@@ -1899,8 +2054,13 @@ Proof
      (qpat_x_assum ‘MEM (_ _ (_+2)) _’ $ irule_at Any>>
       simp[Once EQ_SYM_EQ]>>irule LINV_DEF>>
       gs[BIJ_DEF]>>metis_tac[]))>>
-  disch_then $ drule_at Any>>
-  disch_then $ qspec_then ‘gck’ assume_tac>>gs[]>>
+  drule init_code_heap_thm>>
+  disch_then drule>>
+  disch_then drule>>
+  disch_then $ drule_at (Pat ‘evaluate _ = _’)>>
+  disch_then $ qspecl_then [‘data_sp’,‘bitmaps’] mp_tac>>
+  impl_tac >- simp[]>>
+  strip_tac>>gs[]>>
 
   ‘(w2n:'a word -> num) bytes_in_word = dimindex (:α) DIV 8’
     by fs[good_dimindex_def,bytes_in_word_def,dimword_def]>>
@@ -1919,8 +2079,8 @@ Proof
 
     gs[stack_removeProofTheory.init_prop_def]>>
 
-    qpat_x_assum ‘init_reduce _ _ _ _ _ _ _ _ _ _ = x'’ (assume_tac o GSYM)>>fs[]>>
-    fs[stack_removeProofTheory.init_reduce_def]>>
+    qpat_x_assum ‘set_slots _ = x'’ (assume_tac o GSYM)>>fs[]>>
+    fs[stack_removeProofTheory.init_reduce_def,stack_removeProofTheory.set_slots_def]>>
 
     gs[FLOOKUP_MAP_KEYS_LINV]>>
     gs[flookup_fupdate_list]>>
@@ -2102,7 +2262,7 @@ Proof
 
       gs[Abbr ‘wst’, Abbr ‘worac’,
          word_to_stackProofTheory.make_init_def]>>gvs[]>>
-      fs[stack_removeProofTheory.init_reduce_def]>>
+      fs[stack_removeProofTheory.init_reduce_def,stack_removeProofTheory.set_slots_def]>>
       gs[wordSemTheory.theWord_def]>>
 
       ‘store_init gck sp CurrHeap =
@@ -2324,8 +2484,8 @@ Proof
   gs[Abbr ‘wst’, Abbr ‘worac’]>>
   gs[word_to_stackProofTheory.make_init_def]>>
   qpat_x_assum ‘_ = sst’ $ assume_tac o GSYM>>gs[]>>
-  qpat_x_assum ‘init_reduce _ _ _ _ _ _ _ _ _ _ = x'’ $ assume_tac o GSYM>>gs[]>>
-  gs[stack_removeProofTheory.init_reduce_def]>>
+  qpat_x_assum ‘set_slots _ = x'’ $ assume_tac o GSYM>>gs[]>>
+  gs[stack_removeProofTheory.init_reduce_def,stack_removeProofTheory.set_slots_def]>>
   gs[stack_removeProofTheory.LENGTH_read_mem]>>
   pop_assum kall_tac>>
   pop_assum kall_tac>>

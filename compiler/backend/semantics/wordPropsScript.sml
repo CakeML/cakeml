@@ -7406,7 +7406,7 @@ Theorem get_code_labels_not_created:
     sp <> LocValue 0 x) p))
 Proof
   ho_match_mp_tac get_code_labels_ind
-  \\ fs [not_created_subprogs_def]
+  \\ fs [not_created_subprogs_def,not_created_exp_T]
   \\ rw []
   \\ every_case_tac \\ fs []
   \\ EQ_TAC \\ rw [] \\ fs []

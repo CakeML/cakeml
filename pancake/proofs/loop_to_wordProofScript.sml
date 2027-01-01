@@ -1909,13 +1909,15 @@ QED
 
 Theorem loop_to_word_comp_not_created:
   (!x. (case x of ShareInst _ _ _ => T | Call _ _ _ _ => T
-        | LocValue _ _ => T | _ => F) ==>
+        | LocValue _ _ => T | Get _ _ => T | Set _ _ => T | _ => F) ==>
     P x) ==>
   !ctxt prog l wprog l2.
   comp ctxt prog l = (wprog, l2) ==>
   not_created_subprogs P wprog
 Proof
   disch_tac
+  \\ `!e. not_created_exp P e` by
+    (strip_tac \\ irule not_created_exp_T \\ rw [])
   \\ recInduct comp_ind
   \\ rw [comp_def]
   \\ gs [not_created_subprogs_def]
@@ -1927,7 +1929,7 @@ QED
 
 Theorem loop_to_word_comp_func_not_created:
   (!x. (case x of ShareInst _ _ _ => T | Call _ _ _ _ => T
-        | LocValue _ _ => T | _ => F) ==>
+        | LocValue _ _ => T | Get _ _ => T | Set _ _ => T | _ => F) ==>
     P x) ==>
   !body name params. not_created_subprogs P (comp_func name params body)
 Proof
@@ -1940,7 +1942,7 @@ QED
 Theorem loop_to_word_compile_not_created:
   !pan_prog.
   (!x. (case x of ShareInst _ _ _ => T | Call _ _ _ _ => T
-        | LocValue _ _ => T | _ => F) ==>
+        | LocValue _ _ => T | Get _ _ => T | Set _ _ => T | _ => F) ==>
     P x) ==>
   EVERY (not_created_subprogs P) (MAP (SND o SND) (compile_prog pan_prog))
 Proof
@@ -1952,7 +1954,7 @@ QED
 Theorem loop_to_word_compile_not_created_MEM[local]:
   MEM (a, b, p) (compile_prog pan_prog) ==>
   (!x. (case x of ShareInst _ _ _ => T | Call _ _ _ _ => T
-        | LocValue _ _ => T | _ => F) ==>
+        | LocValue _ _ => T | Get _ _ => T | Set _ _ => T | _ => F) ==>
     P x) ==>
   not_created_subprogs P p
 Proof
