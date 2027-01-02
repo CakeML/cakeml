@@ -4,9 +4,8 @@ the theorem is still derivable in the pruned context.
 See [Pruning printed contexts](PRUNING.md) for an overview of the argument.
 
 [holLightPruneScript.sml](holLightPruneScript.sml):
-Regression tests on the recorded HOL Light session. The three
-sequents require neither subtype, the singleton type, and the
-product type, respectively.
+Pruning preserves the recognition of a context's foundations.
+Regression tests on the recorded HOL Light session.
 
 [holPruneChoiceScript.sml](holPruneChoiceScript.sml):
 Derived rules in a theory with the Boolean definitions and the eta and

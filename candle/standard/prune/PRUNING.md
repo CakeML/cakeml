@@ -49,6 +49,22 @@ If neither test succeeds, `shrink_context` returns `NONE` and
 in a hypothesis adds the singleton type and its constant. Using the pair
 constructor adds `mk_pair`, the product type and the constructor.
 
+## Consistency of a printed context
+
+In a legal context, pruning removes neither the axioms nor the updates that
+they depend on. So a legal context recognised by `fhol_light_ctxt` or
+`hol_light_ctxt` is still recognised after pruning, whether or not one of
+the tests above succeeds (`prune_fhol_light_ctxt`, `prune_hol_light_ctxt`).
+A reader can therefore decode the printed context, evaluate
+`fhol_light_ctxt` or `hol_light_ctxt` on it, and apply the matching
+consistency theorem from
+[`holLightConsistency`](../semantics/holLightConsistencyScript.sml). The
+[semantics README](../semantics/README.md) explains which one applies.
+
+For example, no axiom depends on disjunction. The 17 updates printed with
+truth omit it and are recognised, as are the 18 printed when a hypothesis
+mentions it (`measured_recognition`).
+
 ## Why a proof can lose definitions
 
 An intermediate proof step can mention a removed symbol. Also, a

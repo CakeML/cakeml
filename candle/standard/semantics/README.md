@@ -1,5 +1,20 @@
 Semantics, soundness, and consistency for the HOL inference system.
 
+A context that extends `init_ctxt`, such as one decoded from a theorem that
+Candle printed, has a consistent theory if one of the following applies.
+
+- It asserts no axioms: `init_light_consistent`.
+- `fhol_light_ctxt` holds of it, so its axioms are among HOL Light's eta and
+  choice axioms, and the symbols they rely on have their standard definitions:
+  `fhol_light_consistent`.
+- `hol_light_ctxt` holds of it, which also allows the infinity axiom:
+  `hol_light_consistent`. This one assumes that the set theory has an infinite
+  set. If the infinity axiom is not asserted, then
+  `hol_light_no_infinity_consistent` applies without that assumption.
+
+Both predicates can be evaluated on a concrete context. They are defined in
+[holLightConsistencyScript.sml](holLightConsistencyScript.sml).
+
 [holAxiomsScript.sml](holAxiomsScript.sml):
 Prove consistency of each of the axioms. (For the axiom of infinity, this
 requires an additional assumption on the set theory.)
@@ -21,7 +36,12 @@ be extended to a model of the context obtained by applying one of the
 non-axiomatic context updates.
 
 [holLightConsistencyScript.sml](holLightConsistencyScript.sml):
-Consistency of the contexts that HOL Light actually builds.
+Consistency of the contexts that HOL Light sessions build.
+
+[holReferenceModelScript.sml](holReferenceModelScript.sml):
+Recognises contexts by the axioms they assert and the standard updates
+those axioms rely on, in any legal order, and shows that a recognised
+context has a model whenever one reference context does.
 
 [holSemanticsExtraScript.sml](holSemanticsExtraScript.sml):
 Some lemmas about the semantics.
