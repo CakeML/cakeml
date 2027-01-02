@@ -5,8 +5,10 @@
 # produce executables. It is designed to work on GNU/Linux, macOS, and Windows.
 
 # To set the stack and heap sizes for CakeML programs, set the
-# CML_STACK_SIZE and CML_HEAP_SIZE environment variables (or see basis_ffi.c)
-# The unit of measure for both arguments is mebibytes (1024 * 1024 bytes).
+# CML_STACK_SIZE and CML_HEAP_SIZE environment variables (or see basis_ffi.c).
+# For the x64 and arm8 compilers themselves, the heap is set by CML_HEAP_MIN
+# and CML_HEAP_MAX.
+# The unit of measure for all of these is mebibytes (1024 * 1024 bytes).
 
 OS ?= $(shell uname)
 
@@ -53,19 +55,19 @@ endif
 # about five minutes
 
 cake_verbose$(SUFF): cake-sexpr basis_ffi.c cake$(SUFF)
-	CML_STACK_SIZE=1000 CML_HEAP_SIZE=6000 $(PREF)cake$(SUFF) --sexp=true --exclude_prelude=true --skip_type_inference=true --emit_empty_ffi=true --reg_alg=0 < $< > $<.S
+	$(PREF)cake$(SUFF) --sexp=true --exclude_prelude=true --skip_type_inference=true --emit_empty_ffi=true --reg_alg=0 --malloc_heap=true < $< > $<.S
 	$(CC) $(CFLAGS) -DDEBUG_FFI -o $@ $<.S basis_ffi.c $(LDFLAGS) $(LDLIBS)
 
 # *UNVERIFIED* build of the fused compiler
 
 cake_unverified$(SUFF): cake-sexpr basis_ffi.c cake$(SUFF)
-	CML_STACK_SIZE=1000 CML_HEAP_SIZE=6000 $(PREF)cake$(SUFF) --sexp=true --exclude_prelude=true --skip_type_inference=true --reg_alg=0 < $< > $<.S
+	$(PREF)cake$(SUFF) --sexp=true --exclude_prelude=true --skip_type_inference=true --reg_alg=0 --malloc_heap=true < $< > $<.S
 	$(CC) $(CFLAGS) -o $@ $<.S basis_ffi.c $(LDFLAGS) $(LDLIBS)
 
 # Example of cross-compiling the compiler itself
 RISCV_CC ?= riscv64-unknown-linux-gnu-cc
 cake_riscv_host: cake-sexpr basis_ffi.c cake$(SUFF)
-	CML_STACK_SIZE=1000 CML_HEAP_SIZE=6000 $(PREF)cake$(SUFF) --sexp=true --exclude_prelude=true --skip_type_inference=true --target=riscv --reg_alg=0 < $< > $<.riscv.S
+	$(PREF)cake$(SUFF) --sexp=true --exclude_prelude=true --skip_type_inference=true --target=riscv --reg_alg=0 < $< > $<.riscv.S
 	$(RISCV_CC) $(CFLAGS) -o $@ $<.riscv.S basis_ffi.c $(LDFLAGS) $(LDLIBS)
 
 # Using the CakeML compiler
