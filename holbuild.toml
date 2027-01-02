@@ -28,6 +28,13 @@ from = "hol"
 path = "."
 manifest = "holextra.manifest.toml"
 
+# Optional Armv9.4-A ASL target. Both packages must use the same HOL pin.
+# The arm64-hol revision below requires HOL 5da890e716bb47caff1dd1adb23f074a83dd9ec2.
+# Align the pins and share the overlapping HOL example theories before enabling.
+# [dependencies.arm64-hol]
+# git = "https://github.com/SequentAI/arm64-hol.git"
+# rev = "c604898a1e8cecf94b30d9f6bc2964214e2dfa81"
+
 # Keep the existing proofs where tighter limits would require scaffolding.
 [build.theory_tactic_timeouts]
 "pancake/semantics/pan_itreePropsScript.sml" = 10.0
